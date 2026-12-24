@@ -284,14 +284,18 @@ theorem rfc8032_vectors_2_and_3_all_four_policies :
 
 /-! ### 3. Chalkias–Garillot–Nikolaenko (`ed25519-speccheck`) 4-policy divergence matrix -/
 
-/-- Small-order `(A, R, S = 0)` policy-divergence matrix and concrete MBS/CEO/DEO witnesses:
+/-- Small-order `(A, R, S = 0)` policy-divergence matrix and concrete MBS and malicious-key
+(both-keys-adversarial) CEO/DEO-style cross-key collision witnesses (standard honest-`pk₁` CEO/DEO
+where `pk₁` comes from `Ed25519.keygen` is not broken by small-order keys; see
+`speccheck_small_order_outside_keygen_and_honest_sig_rejection`):
 * Identity `A = 0, R = 0, S = 0` yields `(true, true, false, true)`, separating `rejectSmallOrderA`
   from `requireSubgroupA` (since `0 ∈ ed25519Subgroup`).
 * Unmatched small-order `A = T₈, R = T₂, S = 0` (`k % 8 = 2`) yields `(true, false, false, true)`.
 * Matched small-order `A = T₈, R = T₄, S = 0` (`msg = [0x03]`, `k % 8 = 6`, `R + k•A = 0`) yields
   `(true, true, false, true)`, proving cofactorless alone still accepts small-order keys.
-* Distinct messages `[0x01]`/`[0x02]` and distinct keys `T₈`/`T₄` verify the identical signature
-  `encT8_4 ++ scalarZero` under cofactored `Ed25519.verify` while `verifyStrict` rejects all. -/
+* Distinct messages `[0x01]`/`[0x02]` and distinct maliciously chosen small-order keys `T₈`/`T₄`
+  verify the identical signature `encT8_4 ++ scalarZero` under cofactored `Ed25519.verify` while
+  `verifyStrict` rejects all. -/
 theorem speccheck_small_order_divergence_and_buff_matrix :
     let sigZero := encZero ++ scalarZero
     let sigT2 := encT8_4 ++ scalarZero
@@ -307,6 +311,37 @@ theorem speccheck_small_order_divergence_and_buff_matrix :
     policyMatrix4 encT8_2 [0x01] sigT2 = (true, false, false, true) := by
   simp only [policyMatrix4_eq_eval]
   decide +kernel
+
+/-- Separation between malicious-key small-order collisions and standard honest-`pk₁` CEO/DEO:
+* `smallOrder_key_breaks_mbs_and_maliciousKey_eo` witnesses a cross-key/cross-message collision on
+  `(encodePoint 0, encodePoint order2Point)`.
+* `encZero`, `encT8_1` (`order8Point`), `encT8_2` (`order4Point`), and `encT8_4` (`order2Point`)
+  all lie strictly outside `Ed25519.keygen`'s image (`keygen_ne_encodePoint_of_smallOrder`).
+* Honest RFC 8032 TV2 signature `rfc8032Tv2Sig` (`Ed25519.sign rfc8032Tv2Sk [0x72]`) is rejected
+  `(false, false, false, false)` under `encZero`, `encT8_1`, `encT8_2`, and `encT8_4`. -/
+theorem speccheck_small_order_outside_keygen_and_honest_sig_rejection :
+    (encodePoint (0 : Ed25519Point) ≠ encodePoint Ed25519.order2Point ∧
+      Ed25519.verify (encodePoint (0 : Ed25519Point)) [0x01]
+        (encodePoint (0 : Ed25519Point) ++ natToBytesLE 32 0) = true ∧
+      Ed25519.verify (encodePoint Ed25519.order2Point) [0x02]
+        (encodePoint (0 : Ed25519Point) ++ natToBytesLE 32 0) = true) ∧
+    (∀ sk : List Byte,
+      Ed25519.keygen sk ≠ encZero ∧
+      Ed25519.keygen sk ≠ encT8_1 ∧
+      Ed25519.keygen sk ≠ encT8_2 ∧
+      Ed25519.keygen sk ≠ encT8_4) ∧
+    policyMatrix4 encZero [0x72] rfc8032Tv2Sig = (false, false, false, false) ∧
+    policyMatrix4 encT8_1 [0x72] rfc8032Tv2Sig = (false, false, false, false) ∧
+    policyMatrix4 encT8_2 [0x72] rfc8032Tv2Sig = (false, false, false, false) ∧
+    policyMatrix4 encT8_4 [0x01] rfc8032Tv2Sig = (false, false, false, false) := by
+  have hm := smallOrder_key_breaks_mbs_and_maliciousKey_eo [0x01] [0x02]
+  have henc := ed25519_eight_torsion_encodings_and_classification
+  refine ⟨⟨hm.1, hm.2.1, hm.2.2.2.2⟩, fun sk => ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨henc.1 ▸ keygen_ne_encodePoint_of_smallOrder sk (smul_zero 8),
+      henc.2.1 ▸ keygen_ne_encodePoint_of_smallOrder sk eight_smul_order8Point,
+      henc.2.2.1 ▸ keygen_ne_encodePoint_of_smallOrder sk eight_smul_order4Point,
+      henc.2.2.2.2.1 ▸ keygen_ne_encodePoint_of_smallOrder sk eight_smul_order2Point⟩
+  all_goals rw [policyMatrix4_eq_eval]; decide +kernel
 
 /-- Mixed-order commitment `R' = 5 • B + order8Point` with honest prime-order RFC 8032 TV2 public
 key `rfc8032Tv2Pk` and canonical `S = (5 + k * s2) % ell25519`: cofactored and non-canonical-`S`

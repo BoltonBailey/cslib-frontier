@@ -11,25 +11,36 @@ import CslibFrontier.Crypto.Primitives.Hash.SHA2
 import CslibFrontier.Crypto.Protocols.Transparency.SCITT
 
 /-!
-# Real SHA-256 RFC 9942 SCITT Merkle Mountain Range (MMR) Test Vectors
+# Synthetic Clean-Core SCITT-Inspired Merkle Mountain Range (MMR) SHA-256 Test Vectors
 
-Kernel-verified (`decide` / `decide +kernel`, zero `native_decide`, zero `sorry`) conformance test
-suite instantiating the canonical `Cslib.Crypto.Protocols.Transparency` SCITT MMR definitions
-(`mmrNodeInput`, `mmrNodeHash`, `mmrBagNodeInput`, `mmrBagNodeHash`, `mmrBagTailInput`,
-`mmrBagTailHash`, `mmrPeaks`, `mmrBagPeaks`, `mmrRoot`, `mmrInclusionReceipt`,
-`verifyMMRInclusion`, `mmrConsistencyReceipt`, `verifyMMRConsistency`, `unsafeBagPeaks`,
-`unsafeVerifyMMRInclusion`, `extractMMRBagCollision`, `extractMMRAscentCollision`,
-`extractMMRInclusionCollision`, `extractMMRConsistencyCollision`) directly with canonical
-`Cslib.Crypto.SHA2.sha256Bytes` (zero local redefinitions).
+Kernel-verified (`decide` / `decide +kernel`, zero `native_decide`, zero `sorry`) test suite
+instantiating the repo-original clean-core MMR definitions in
+`CslibFrontier.Crypto.Protocols.Transparency.SCITT` (`mmrNodeInput`, `mmrNodeHash`,
+`mmrBagNodeInput`, `mmrBagNodeHash`, `mmrBagTailInput`, `mmrBagTailHash`, `mmrPeaks`,
+`mmrBagPeaks`, `mmrRoot`, `mmrInclusionReceipt`, `verifyMMRInclusion`, `mmrConsistencyReceipt`,
+`verifyMMRConsistency`, `unsafeBagPeaks`, `unsafeVerifyMMRInclusion`, `extractMMRBagCollision`,
+`extractMMRAscentCollision`, `extractMMRPerfectLeafCollision`, `extractMMRInclusionCollision`,
+`extractMMRConsistencyCollision`) directly with canonical `Cslib.Crypto.SHA2.sha256Bytes` (zero
+local redefinitions).
 
-Complements `CslibFrontierTests.Crypto.InternetTransparency` with zero overlap:
-`InternetTransparency.lean` tests `SCITT.lean` only with a 3-byte polynomial `testHash` and a
-1-byte constant `constByteHash`, whereas this module checks **spec-derived real SHA-256 vectors**
-(independently cross-checked in Python `hashlib.sha256`; RFC 9942 exact section numbers: locator
-not verified) and non-constant 1-byte-truncated SHA-256 collision-extraction witnesses:
+## Clean-core model scope (not RFC 9942 CBOR/COSE wire vectors)
 
-* **Preimages & domain separation:** `mmrNodeInput` (including 2-byte LEB128 height `128`),
-  `mmrBagNodeInput`, `mmrBagTailInput`, and SHA-256 domain separation vs. `nodeHash`/`leafHash`.
+As stated in `CslibFrontier/Crypto/Protocols/Transparency/SCITT.lean`, `SCITT.lean` formalizes an
+**original clean-core append-only MMR data structure and receipt model inspired by IETF SCITT /
+COSE Receipts (RFC 9942, Sections 4-5; RFC 9942 Section 4 specifies CBOR/COSE Verifiable Data
+Structure receipt envelopes and Section 5 specifies only the `RFC9162_SHA256` binary Merkle tree
+profile rather than an MMR wire encoding), rather than a wire-format transcription of RFC 9942
+CBOR/COSE envelopes**. Accordingly, all `0x01`/`0x02`/`0x03 || encNatBytes height` preimages and
+SHA-256 digests below are **synthetic clean-core model vectors** (independently cross-checked in
+Python `hashlib.sha256`), not interoperable RFC 9942 CBOR/COSE wire-conformance vectors.
+
+Complements `CslibFrontierTests.Crypto.InternetTransparency` with zero overlap
+(`InternetTransparency.lean` tests `SCITT.lean` only with a 3-byte polynomial `testHash` and a
+1-byte constant `constByteHash`):
+
+* **Preimages & domain separation:** clean-core `mmrNodeInput` (including 2-byte LEB128 height
+  `128`), `mmrBagNodeInput`, `mmrBagTailInput`, and SHA-256 domain separation vs.
+  `nodeHash`/`leafHash`.
 * **Peak forests & bagged roots (`n = 0, 1, 2, 3, 5, 7`):** `mmrPeaks`, `mmrBagPeaks`, `mmrRoot`
   across 1-peak (`[0]`, `[1]`), 2-peak (`[1, 0]`, `[2, 0]`), and 3-peak (`[2, 1, 0]`) trees.
 * **Inclusion receipts & tampers:** `mmrInclusionReceipt`/`verifyMMRInclusion` across 5-leaf and
@@ -40,7 +51,9 @@ not verified) and non-constant 1-byte-truncated SHA-256 collision-extraction wit
   tampered ascent siblings, wrong target peak, and reversed sizes.
 * **Peak-bagging forgery contrast & collision extraction:** full SHA-256 forgery accepted by
   `unsafeVerifyMMRInclusion` and rejected by `verifyMMRInclusion`, plus non-constant `sha256Trunc1`
-  witnesses for all four collision extractors.
+  witnesses for all five collision extractors (direct positive and negative checks on
+  `extractMMRPerfectLeafCollision`, plus `extractMMRBagCollision`, `extractMMRAscentCollision`,
+  `extractMMRInclusionCollision`, and `extractMMRConsistencyCollision`).
 -/
 
 -- This test module verifies concrete vectors and exports no library declarations.
@@ -438,11 +451,11 @@ private theorem unsafeVerifyMMRInclusion_of {D : Type} [DecidableEq D] {H : List
 
 /-! ### 1. Domain- and height-separated preimages and real SHA-256 node/bagging hashes -/
 
-/-- Spec-derived real SHA-256 RFC 9942 SCITT (locator not verified) preimage framing
-(`mmrNodeInput` including 2-byte LEB128 height `128`, `mmrBagNodeInput`, `mmrBagTailInput`),
-exact SHA-256 digests (`mmrNodeHash`, `mmrBagNodeHash`, `mmrBagTailHash`), and domain separation
-against untagged `nodeHash` and `leafHash`. -/
-theorem rfc9942_scitt_preimages_and_domain_separation :
+/-- Synthetic clean-core MMR preimage framing (`SCITT.lean` repo-original model, not RFC 9942
+CBOR/COSE wire format: `mmrNodeInput` including 2-byte LEB128 height `128`, `mmrBagNodeInput`,
+`mmrBagTailInput`), exact SHA-256 digests (`mmrNodeHash`, `mmrBagNodeHash`, `mmrBagTailHash`), and
+domain separation against untagged `nodeHash` and `leafHash`. -/
+theorem scitt_cleanCore_preimages_and_domain_separation :
     mmrNodeInput id 1 hLeaf0 hLeaf1 = 0x01 :: 0x01 :: (hLeaf0 ++ hLeaf1) ∧
     mmrNodeInput id 128 hLeaf0 hLeaf1 = 0x01 :: 0x80 :: 0x01 :: (hLeaf0 ++ hLeaf1) ∧
     mmrBagNodeInput id 2 hNode03 bagNode1_45_6 = 0x02 :: 0x02 :: (hNode03 ++ bagNode1_45_6) ∧
@@ -459,10 +472,10 @@ theorem rfc9942_scitt_preimages_and_domain_separation :
 
 /-! ### 2. Exact `mmrPeaks`, `mmrBagPeaks`, and `mmrRoot` over real SHA-256 (`n = 0,1,2,3,5,7`) -/
 
-/-- Spec-derived real SHA-256 SCITT MMR peak forests (`mmrPeaks`), bagged peak commitments
-(`mmrBagPeaks`), and final roots (`mmrRoot`) across `n = 0` (`[]`), `n = 1` (`[0]`), `n = 2`
-(`[1]`), `n = 3` (`[1, 0]`), `n = 5` (`[2, 0]`), and `n = 7` (`[2, 1, 0]`, full 3-peak bagging). -/
-theorem rfc9942_scitt_mmr_peaks_and_roots_sha256 :
+/-- Synthetic clean-core MMR peak forests (`mmrPeaks`), bagged peak commitments (`mmrBagPeaks`),
+and final SHA-256 roots (`mmrRoot`) across `n = 0` (`[]`), `n = 1` (`[0]`), `n = 2` (`[1]`),
+`n = 3` (`[1, 0]`), `n = 5` (`[2, 0]`), and `n = 7` (`[2, 1, 0]`, full 3-peak bagging). -/
+theorem scitt_cleanCore_mmr_peaks_and_roots_sha256 :
     mmrPeaks sha256UInt8 id [] = [] ∧
     mmrRoot sha256UInt8 id [] = mmrRoot0 ∧
     mmrPeaks sha256UInt8 id (scittLeaves7.take 1) = peaks1 ∧
@@ -495,10 +508,10 @@ theorem rfc9942_scitt_mmr_peaks_and_roots_sha256 :
 
 /-! ### 3. Real SHA-256 inclusion receipts (`mmrInclusionReceipt` / `verifyMMRInclusion`) -/
 
-/-- Spec-derived real SHA-256 SCITT MMR inclusion receipts and positive `verifyMMRInclusion` checks
+/-- Synthetic clean-core SHA-256 MMR inclusion receipts and positive `verifyMMRInclusion` checks
 spanning distinct peaks in both the 5-leaf (`[2, 0]`: leaves `0, 3, 4`) and 7-leaf (`[2, 1, 0]`:
 leaves `0, 2, 5, 6`) MMRs. -/
-theorem rfc9942_scitt_inclusion_5leaf_and_7leaf_sha256 :
+theorem scitt_cleanCore_inclusion_5leaf_and_7leaf_sha256 :
     let r5_0 : MMRInclusionReceipt (List UInt8) := ⟨0, [hLeaf1, hNode23], peaks5⟩
     let r5_3 : MMRInclusionReceipt (List UInt8) := ⟨0, [hLeaf2, hNode01], peaks5⟩
     let r5_4 : MMRInclusionReceipt (List UInt8) := ⟨1, [], peaks5⟩
@@ -578,11 +591,11 @@ theorem rfc9942_scitt_inclusion_5leaf_and_7leaf_sha256 :
     rw [peaks_7_eq]
     rfl
 
-/-- Spec-derived real SHA-256 negative inclusion checks: `verifyMMRInclusion` rejects a flipped
+/-- Synthetic clean-core SHA-256 negative inclusion checks: `verifyMMRInclusion` rejects a flipped
 leaf byte, wrong leaf index, wrong sibling digest, mutated peak heights (both non-decreasing and
 height-tag-mutated with matching size and ascent), wrong root, wrong tree size, and truncated
 mountain path. -/
-theorem rfc9942_scitt_inclusion_tamper_rejection_sha256 :
+theorem scitt_cleanCore_inclusion_tamper_rejection_sha256 :
     let r7_5 : MMRInclusionReceipt (List UInt8) := ⟨1, [hLeaf4], peaks7⟩
     let r7_6 : MMRInclusionReceipt (List UInt8) := ⟨2, [], peaks7⟩
     verifyMMRInclusion sha256UInt8 id 5 7 (flipFirstUInt8 scittLeaf5) r7_5 mmrRoot7 = false ∧
@@ -615,9 +628,9 @@ theorem rfc9942_scitt_inclusion_tamper_rejection_sha256 :
 
 /-! ### 4. Real SHA-256 consistency receipts (`mmrConsistencyReceipt` / `verifyMMRConsistency`) -/
 
-/-- Spec-derived real SHA-256 SCITT MMR consistency receipts and positive `verifyMMRConsistency`
+/-- Synthetic clean-core SHA-256 MMR consistency receipts and positive `verifyMMRConsistency`
 checks across growth transitions `1 → 3`, `3 → 5`, `3 → 7`, and `5 → 7`. -/
-theorem rfc9942_scitt_consistency_transitions_sha256 :
+theorem scitt_cleanCore_consistency_transitions_sha256 :
     let c1_3 : MMRConsistencyReceipt (List UInt8) := ⟨peaks1, peaks3, [⟨0, [hLeaf1]⟩]⟩
     let c3_5 : MMRConsistencyReceipt (List UInt8) :=
       ⟨peaks3, peaks5, [⟨0, [hNode23]⟩, ⟨0, [hLeaf3, hNode01]⟩]⟩
@@ -685,11 +698,11 @@ theorem rfc9942_scitt_consistency_transitions_sha256 :
       [⟨0, []⟩, ⟨1, [leafHash sha256UInt8 scittLeaf5]⟩] = _
     rw [leafHash_5]
 
-/-- Spec-derived real SHA-256 consistency equivocation and tamper rejections: `verifyMMRConsistency`
-rejects an altered historical leaf (both root mismatch and matching-forged-old-peaks ascent
-failure), truncated or permuted peak lists, a tampered ascent sibling digest, wrong target peak
-index, and reversed tree sizes. -/
-theorem rfc9942_scitt_consistency_tamper_rejection_sha256 :
+/-- Synthetic clean-core SHA-256 consistency equivocation and tamper rejections:
+`verifyMMRConsistency` rejects an altered historical leaf (both root mismatch and
+matching-forged-old-peaks ascent failure), truncated or permuted peak lists, a tampered ascent
+sibling digest, wrong target peak index, and reversed tree sizes. -/
+theorem scitt_cleanCore_consistency_tamper_rejection_sha256 :
     let leaves3Alt : List (List UInt8) := [flipFirstUInt8 scittLeaf0, scittLeaf1, scittLeaf2]
     let peaks3Alt : List (MMRPeak (List UInt8)) := [⟨1, hNode01Alt⟩, ⟨0, hLeaf2⟩]
     let c3_7 : MMRConsistencyReceipt (List UInt8) :=
@@ -749,14 +762,14 @@ theorem rfc9942_scitt_consistency_tamper_rejection_sha256 :
 
 /-! ### 5. Real SHA-256 peak-bagging forgery contrast (`unsafeVerifyMMRInclusion` vs canonical) -/
 
-/-- Spec-derived real SHA-256 peak-bagging forgery contrast: without domain/height separation,
+/-- Synthetic clean-core SHA-256 peak-bagging forgery contrast: without domain/height separation,
 `unsafeBagPeaks` hashes both a 4-leaf forest `[⟨2, unsafeRoot⟩]` and a forged 3-leaf forest
 `[⟨1, unsafePeakL⟩, ⟨0, unsafePeakR⟩]` (where internal subtree `unsafePeakR` of leaves 2–3
 masquerades as a height-0 peak) to the exact same 32-byte SHA-256 root `unsafeRoot`, causing
 `unsafeVerifyMMRInclusion` to accept leaf `0` under BOTH `size = 4` and `size = 3`. By contrast,
 canonical `mmrBagPeaks` produces distinct 32-byte roots (`safeBag4 ≠ safeBag3`) and
 `verifyMMRInclusion` rejects the forged receipts. -/
-theorem rfc9942_scitt_peak_bagging_forgery_contrast_sha256 :
+theorem scitt_cleanCore_peak_bagging_forgery_contrast_sha256 :
     let unsafePeaks4 : List (MMRPeak (List UInt8)) := [⟨2, unsafeRoot⟩]
     let unsafePeaks3 : List (MMRPeak (List UInt8)) := [⟨1, unsafePeakL⟩, ⟨0, unsafePeakR⟩]
     let rcpt4 : MMRInclusionReceipt (List UInt8) := ⟨0, [hLeaf1, unsafePeakR], unsafePeaks4⟩
@@ -807,7 +820,7 @@ theorem rfc9942_scitt_peak_bagging_forgery_contrast_sha256 :
 using non-constant 1-byte-truncated SHA-256 (`sha256Trunc1`): covers top-level unequal-height
 peak bagging, recursive 2-peak tail bagging, and a 2-step mountain ascent whose first step stays
 distinct (`[0x9c] ≠ [0x31]`) before colliding at height 2 (`[0xcb]`). -/
-theorem rfc9942_scitt_extract_bag_and_ascent_collisions_trunc1 :
+theorem scitt_cleanCore_extract_bag_and_ascent_collisions_trunc1 :
     let uBagTop := mmrBagTailInput id 0 [0x00]
     let vBagTop := mmrBagTailInput id 1 [0xc0]
     let uBagRec := mmrBagTailInput id 0 [0x13]
@@ -826,12 +839,14 @@ theorem rfc9942_scitt_extract_bag_and_ascent_collisions_trunc1 :
     uAsc ≠ vAsc ∧ sha256Trunc1 uAsc = sha256Trunc1 vAsc := by
   decide +kernel
 
-/-- Concrete collision extraction for `extractMMRInclusionCollision` and
-`extractMMRConsistencyCollision` under non-constant `sha256Trunc1`: leaves `[0x01]` (`0xb4`) and
-`[0x0a]` (`0x67`) have distinct leaf hashes yet collide with sibling `[0x0c]` (`0xfe`) at height 1
-(`0xb3`), producing both an accepted forged inclusion receipt and two accepted equivocating
-consistency receipts (exercising both the ascent-collision and perfect-leaf-collision branches). -/
-theorem rfc9942_scitt_extract_inclusion_and_consistency_collisions_trunc1 :
+/-- Concrete collision extraction for `extractMMRPerfectLeafCollision`,
+`extractMMRInclusionCollision`, and `extractMMRConsistencyCollision` under non-constant
+`sha256Trunc1`: leaves `[0x01]` (`0xb4`) and `[0x0a]` (`0x67`) have distinct leaf hashes yet
+collide with sibling `[0x0c]` (`0xfe`) at height 1 (`0xb3`), producing a direct perfect-subtree
+collision (while identical slices return `none`), an accepted forged inclusion receipt, and two
+accepted equivocating consistency receipts (ascent-collision and perfect-leaf-collision branches).
+-/
+theorem scitt_cleanCore_extract_inclusion_and_consistency_collisions_trunc1 :
     let logA : List (List UInt8) := [[0x01], [0x0c]]
     let logB : List (List UInt8) := [[0x0a], [0x0c]]
     let log1 : List (List UInt8) := [[0x01]]
@@ -843,6 +858,8 @@ theorem rfc9942_scitt_extract_inclusion_and_consistency_collisions_trunc1 :
     let uForged := mmrNodeInput id 1 [0x67] [0xfe]
     let uHonest := mmrNodeInput id 1 [0xb4] [0xfe]
     leafHash sha256Trunc1 [0x01] ≠ leafHash sha256Trunc1 [0x0a] ∧
+    extractMMRPerfectLeafCollision sha256Trunc1 id 1 logA logB = some (uHonest, uForged) ∧
+    extractMMRPerfectLeafCollision sha256Trunc1 id 1 logA logA = none ∧
     verifyMMRInclusion sha256Trunc1 id 0 2 [0x0a] incRcpt (mmrRoot sha256Trunc1 id logA) = true ∧
     extractMMRInclusionCollision sha256Trunc1 id logA 0 [0x0a] incRcpt =
       some (uForged, uHonest) ∧
@@ -872,8 +889,8 @@ theorem rfc9942_scitt_extract_inclusion_and_consistency_collisions_trunc1 :
     change [MMRPeak.mk 1 (mmrNodeHash sha256Trunc1 id 1
       (leafHash sha256Trunc1 [0x0a]) (leafHash sha256Trunc1 [0x0c]))] = _
     rw [h0a, h0c, hNB]
-  refine ⟨by rw [h01, h0a]; decide, by decide +kernel, ?_, by decide +kernel, ?_,
-    by decide +kernel, ?_, by decide, by decide +kernel⟩
+  refine ⟨by rw [h01, h0a]; decide, by decide +kernel, by decide +kernel, by decide +kernel, ?_,
+    by decide +kernel, ?_, by decide +kernel, ?_, by decide, by decide +kernel⟩
   · unfold extractMMRInclusionCollision
     rw [hPeaksA]
     simp only [ne_eq, not_true_eq_false, ↓reduceIte, List.length_singleton, Nat.zero_lt_one,

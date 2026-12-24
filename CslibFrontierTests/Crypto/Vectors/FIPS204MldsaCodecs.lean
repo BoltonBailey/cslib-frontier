@@ -16,7 +16,7 @@ Pure-kernel (`decide` / `decide +kernel`, default `maxHeartbeats`) conformance t
 invoking canonical FIPS 204 [NISTFIPS204] definitions in `FIPS204.Encoding` and `FIPS204.Expansion`
 directly (zero local redefinitions, zero `native_decide`, zero `sorry`). All vectors are
 **spec-derived NIST FIPS 204 vectors** (Tables 1–2; Algorithms 6, 8, 14–15, 17, 19–22, 25–27,
-29–33), independently cross-checked byte-for-byte against Python SHAKE128/SHAKE256 and a standalone
+29–31), independently cross-checked byte-for-byte against Python SHAKE128/SHAKE256 and a standalone
 FIPS 204 reference (including bit-level Keccak-f[1600] for Algorithm 8 `representativeFromTr`).
 Complements `CslibFrontierTests.Crypto.MLDSAFIPS204` with zero overlap (`MLDSAFIPS204` tests
 symbolic unfolding `example`s, synthetic XOFs, and `#guard` checks on zero-digest `sampleInBall`,
@@ -847,24 +847,37 @@ private def ball65Pos1 : List ℕ :=
 private def ball65Neg1 : List ℕ :=
   [6, 23, 32, 33, 35, 36, 43, 49, 54, 64, 65, 74, 85, 90, 125, 138, 144, 146, 152, 157, 180,
    225, 237, 250]
-private def checkH128ExpandA (stream : List Byte) : Bool :=
-  stream.take 12 == [0xc2, 0x48, 0x9a, 0xe0, 0x4b, 0x55, 0x14, 0x39, 0x04, 0xa4, 0xc5, 0x87] &&
-  (rejNTTCoefficients stream).take 8 ==
-    [1722562, 5589984, 276756, 509348, 6132758, 2526390, 3076112, 5641563]
-
 /-- Real FIPS 202 `Xofs.shake` (`SHAKE256` and `SHAKE128`) kernel-verified expansion vectors for
 Algorithm 29 `sampleInBall` (ML-DSA-44/65 non-zero digests, verifying all 39 + 49 support signs +
-zero witnesses), Algorithms 14 & 30 `ExpandA` (`nttCandidate`, `rejNTTCoefficients`, `h128`), and
-Algorithms 15 & 31 `ExpandS` (`boundedCoeff` `η = 2, 4` and real `Xofs.shake.secretPoly`). -/
-theorem fips204_shake_sampleInBall_expandA_expandS_vectors :
+zero witnesses), Algorithms 14 & 30 `RejNTTPoly` prefix (`nttCandidate`, `rejNTTCoefficients`, and
+`Xofs.shake.h128` stream prefixes at `[0, 0]` and asymmetric `[1, 0]` vs `[0, 1]`), and Algorithms
+15 & 31 `RejBoundedPoly` (`boundedCoeff` `η = 2, 4` and real `Xofs.shake.secretPoly` at nonces `0`,
+`1`, and `4 = ℓ` for ML-DSA-44). (Wrapper-level Algorithm 32 `Xofs.expandA` and Algorithm 33
+`Xofs.expandS` addressing checks live in `CslibFrontierTests.Crypto.MLDSAFIPS204`.) -/
+theorem fips204_shake_sampleInBall_rejNTT_rejBounded_vectors :
+    let s00 := Xofs.shake.h128.readBytes (exp44RhoExpected ++ [0, 0]) 168
+    let s10 := Xofs.shake.h128.readBytes (exp44RhoExpected ++ [1, 0]) 168
     (sampleInBall .mlDSA44 ballDigest44).map (checkBallSupport ball44Pos1 ball44Neg1 [0, 7, 255]) =
       some true ∧
     (sampleInBall .mlDSA65 ballDigest65).map (checkBallSupport ball65Pos1 ball65Neg1 [0, 5, 255]) =
       some true ∧
-    checkH128ExpandA (Xofs.shake.h128.readBytes (exp44RhoExpected ++ [0, 0]) 168) = true ∧
+    (s00.take 12 == [0xc2, 0x48, 0x9a, 0xe0, 0x4b, 0x55, 0x14, 0x39, 0x04, 0xa4, 0xc5, 0x87] &&
+      (rejNTTCoefficients s00).take 8 ==
+        [1722562, 5589984, 276756, 509348, 6132758, 2526390, 3076112, 5641563]) = true ∧
+    (s10.take 12 == [0xab, 0x71, 0x40, 0x22, 0x6b, 0x76, 0x36, 0x2e, 0x62, 0x16, 0x8c, 0x25] &&
+      (rejNTTCoefficients s10).take 8 ==
+        [4223403, 7760674, 6434358, 2460694, 659489, 4944626, 1310477, 6325170]) = true ∧
+    Xofs.shake.h128.readBytes (exp44RhoExpected ++ [1, 0]) 12 ≠
+      Xofs.shake.h128.readBytes (exp44RhoExpected ++ [0, 1]) 12 ∧
     (Xofs.shake.secretPoly .mlDSA44 exp44RhoPrimeExpected 0).map
       (fun p => (polyPrefix p 12, p 255)) =
       some ([2, -2, -1, 2, 2, -2, -1, -1, -1, -2, 2, 0], 0) ∧
+    (Xofs.shake.secretPoly .mlDSA44 exp44RhoPrimeExpected 1).map
+      (fun p => (polyPrefix p 12, p 255)) =
+      some ([-2, 0, 2, -2, 0, 2, -1, 0, 1, 2, 1, -2], 1) ∧
+    (Xofs.shake.secretPoly .mlDSA44 exp44RhoPrimeExpected 4).map
+      (fun p => (polyPrefix p 12, p 255)) =
+      some ([0, -1, 1, -1, 2, 1, 0, 0, -1, 1, -1, 0], -1) ∧
     (nttCandidate 0x00 0xe0 0x7f = 8380416 ∧ nttCandidate 0x01 0xe0 0x7f = 8380417 ∧
      nttCandidate 0x00 0xe0 0xff = 8380416 ∧ nttCandidate 0x01 0xe0 0xff = 8380417 ∧
      rejNTTCoefficients [0x00, 0xe0, 0x7f, 0x01, 0xe0, 0x7f, 0x00, 0xe0, 0xff, 0x01, 0xe0, 0xff] =
@@ -875,12 +888,28 @@ theorem fips204_shake_sampleInBall_expandA_expandS_vectors :
      (List.range 16).map (boundedCoeff 4) =
        [some 4, some 3, some 2, some 1, some 0, some (-1), some (-2), some (-3), some (-4),
         none, none, none, none, none, none, none]) := by
-  refine ⟨?_, ?_, ?_, ?_, by decide⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by decide⟩
   · simp only [sampleInBall, Xofs.sampleInBall, sampleInBallBytes, parse_eq_parseFast,
       ExtendableOutput.readBytes, Xofs.shake]; rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
   · simp only [sampleInBall, Xofs.sampleInBall, sampleInBallBytes, parse_eq_parseFast,
       ExtendableOutput.readBytes, Xofs.shake]; rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
   · simp only [ExtendableOutput.readBytes, Xofs.shake]
+    rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
+  · simp only [ExtendableOutput.readBytes, Xofs.shake]
+    rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
+  · have h10 : Xofs.shake.h128.readBytes (exp44RhoExpected ++ [1, 0]) 12 =
+        [0xab, 0x71, 0x40, 0x22, 0x6b, 0x76, 0x36, 0x2e, 0x62, 0x16, 0x8c, 0x25] := by
+      simp only [ExtendableOutput.readBytes, Xofs.shake]
+      rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
+    have h01 : Xofs.shake.h128.readBytes (exp44RhoExpected ++ [0, 1]) 12 =
+        [0x95, 0xbe, 0xc2, 0xc2, 0xba, 0xb4, 0xc7, 0x81, 0x95, 0x02, 0x29, 0x60] := by
+      simp only [ExtendableOutput.readBytes, Xofs.shake]
+      rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
+    rw [h10, h01]
+    decide
+  · simp only [Xofs.secretPoly, ExtendableOutput.readBytes, Xofs.shake]
+    rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
+  · simp only [Xofs.secretPoly, ExtendableOutput.readBytes, Xofs.shake]
     rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel
   · simp only [Xofs.secretPoly, ExtendableOutput.readBytes, Xofs.shake]
     rw [bitSponge_oneBlock_eq_fast] <;> decide +kernel

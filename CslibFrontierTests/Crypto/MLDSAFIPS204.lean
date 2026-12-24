@@ -199,6 +199,37 @@ private def markedNonce : Xofs :=
 #guard ((markedNonce.expandMask .mlDSA44 (List.replicate 64 0) 1).get ⟨0, by decide⟩).get 0 ==
   65279
 
+-- Algorithm 32 (`Xofs.expandA`) absorbs `ρ || col || row` and applies `fromNTT`: marking
+-- `ρ ++ [1, 0]` (`col = 1, row = 0`) with byte `1` (`nttCandidate 1 1 1 = 65793`) populates cell
+-- `(row = 0, col = 1)` as constant polynomial `[65793, 0, ...]` while leaving `(row = 1, col = 0)`
+-- zero. Algorithm 33 (`Xofs.expandS`) offsets `s₂[0]` to nonce `ℓ = 4` (`[4, 0]`, distinct from
+-- `s₁[0]` at `[0, 0]`).
+private def markedExpandA : Xofs :=
+  let addrCol1Row0 := Keccak.bytesToBitsLE (List.replicate 32 7 ++ [1, 0])
+  ⟨constantStream (fun x => if x = addrCol1Row0 then 1 else 0), constantStream (fun _ => 0)⟩
+
+private def markedNonceS2 : Xofs :=
+  let addrNonce4 := Keccak.bytesToBitsLE (List.replicate 64 0 ++ [4, 0])
+  ⟨constantStream (fun _ => 0), constantStream (fun x => if x = addrNonce4 then 1 else 0)⟩
+
+#guard (markedExpandA.expandA .mlDSA44 (List.replicate 32 7)).map
+    (fun A => (A ⟨0, by decide⟩ ⟨1, by decide⟩ 0,
+               A ⟨0, by decide⟩ ⟨1, by decide⟩ 1,
+               A ⟨1, by decide⟩ ⟨0, by decide⟩ 0)) ==
+  some (65793, 0, 0)
+
+#guard (markedNonceS2.expandS .mlDSA44 (List.replicate 64 0)).map
+    (fun p => (p.2 ⟨0, by decide⟩ 0, p.1 ⟨0, by decide⟩ 0)) ==
+  some (1, 2)
+
+example :
+    markedExpandA.h128.readBytes (List.replicate 32 7 ++ [1, 0]) 1 = [1] ∧
+    markedExpandA.h128.readBytes (List.replicate 32 7 ++ [0, 1]) 1 = [0] ∧
+    markedNonceS2.h256.readBytes (nonceInput (List.replicate 64 0)
+      (Level.mlDSA44.params.ℓ + 0)) 1 = [1] ∧
+    markedNonceS2.h256.readBytes (nonceInput (List.replicate 64 0) 0) 1 = [0] := by
+  decide +kernel
+
 -- An XOF returning 0xff on every stream makes the matrix and the Algorithm 29 sampler
 -- exhaust their bounded reads. Both failures must propagate through the FIPS code.
 private def allOnesXof := constantStream (fun _ => 255)

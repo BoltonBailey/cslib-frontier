@@ -70,9 +70,12 @@ defensive counterexample theorems demonstrating each verification pitfall.
   * `Cslib.Crypto.Protocols.EdDSABUFF.nonCanonical_S_malleability`: omitting `S < ell25519` lets
     any third party transform any valid signature `(R, S)` into a distinct valid signature
     `(R, S + ell25519)`, breaking SUF-CMA.
-  * `Cslib.Crypto.Protocols.EdDSABUFF.smallOrder_key_breaks_mbs_ceo_deo`: unguarded cofactored
+  * `Cslib.Crypto.Protocols.EdDSABUFF.smallOrder_key_breaks_mbs_and_maliciousKey_eo`,
+    `Cslib.Crypto.Protocols.EdDSABUFF.keygen_ne_encodePoint_of_smallOrder`: unguarded cofactored
     `Ed25519.verify` accepts the same signature under distinct small-order public keys and across
-    arbitrary distinct messages, breaking MBS, CEO, and DEO.
+    arbitrary distinct messages, breaking MBS and malicious-key (both-keys-adversarial) CEO/DEO,
+    while every small-order key lies outside `Ed25519.keygen`'s image (so standard honest-`pk₁`
+    CEO/DEO is not broken by small-order keys).
 
 ## References
 
@@ -958,10 +961,11 @@ theorem nonCanonical_S_malleability {pk msg sig : List Byte}
     rw [hsig'_drop, hsig'_take, Nat.add_mod_right]
     exact hEq
 
-/-- **Defensive Counterexample 1d (Small-Order Public Keys Break MBS, CEO, and DEO):** under
-unguarded RFC 8032 cofactored verification (`Ed25519.verify`), ANY small-order public key `A`
+/-- **Defensive Counterexample 1d (Small-Order Public Keys Break MBS and Malicious-Key CEO/DEO):**
+under unguarded RFC 8032 cofactored verification (`Ed25519.verify`), ANY small-order public key `A`
 (`8 • A = 0`) and small-order commitment `R` (`8 • R = 0`) with `S = 0` verify on **EVERY**
-message `msg`. -/
+message `msg` (requires maliciously chosen `A` outside `Ed25519.keygen`'s image; standard
+honest-`pk₁` CEO/DEO is unaffected). -/
 theorem smallOrder_key_verifies_every_message {A R : Ed25519Point}
     (hA8 : 8 • A = 0) (hR8 : 8 • R = 0) (msg : List Byte) :
     Ed25519.verify (encodePoint A) msg (encodePoint R ++ natToBytesLE 32 0) = true := by
@@ -983,10 +987,11 @@ theorem smallOrder_key_verifies_every_message {A R : Ed25519Point}
   rw [hsig_drop, Nat.zero_mod, zero_smul, smul_zero, hR8, zero_add, ← mul_nsmul', mul_comm 8,
     mul_nsmul', hA8, smul_zero]
 
-/-- Explicit MBS / CEO / DEO failure witness for unguarded cofactored `Ed25519.verify`: distinct
-public keys `encodePoint 0 ≠ encodePoint order2Point` both accept
-`encodePoint 0 ++ natToBytesLE 32 0` on any distinct messages `msg₁, msg₂`. -/
-theorem smallOrder_key_breaks_mbs_ceo_deo (msg₁ msg₂ : List Byte) :
+/-- Explicit MBS and malicious-key (both-keys-adversarial) CEO/DEO failure witness for unguarded
+cofactored `Ed25519.verify`: distinct small-order public keys `encodePoint 0 ≠
+encodePoint order2Point` (both outside `Ed25519.keygen`'s image, unlike standard honest-`pk₁`
+CEO/DEO) accept `encodePoint 0 ++ natToBytesLE 32 0` on any messages `msg₁, msg₂`. -/
+theorem smallOrder_key_breaks_mbs_and_maliciousKey_eo (msg₁ msg₂ : List Byte) :
     let pk₁ := encodePoint (0 : Ed25519Point)
     let pk₂ := encodePoint order2Point
     let sig := encodePoint (0 : Ed25519Point) ++ natToBytesLE 32 0
@@ -1003,5 +1008,17 @@ theorem smallOrder_key_breaks_mbs_ceo_deo (msg₁ msg₂ : List Byte) :
   have hdec := congrArg decodePoint h
   rw [decodePoint_encodePoint, decodePoint_encodePoint] at hdec
   exact (Option.some.inj hdec).symm
+
+/-- Every honest `Ed25519.keygen sk` public key is distinct from any small-order point encoding
+`encodePoint T` (`8 • T = 0`), confirming that small-order cross-key collisions require maliciously
+chosen keys rather than breaking standard honest-`pk₁` CEO/DEO. -/
+theorem keygen_ne_encodePoint_of_smallOrder (sk : List Byte) {T : Ed25519Point}
+    (hT8 : 8 • T = 0) : Ed25519.keygen sk ≠ encodePoint T := by
+  intro hEq
+  have hv := verifyStrict_sign sk []
+  rw [hEq, verifyStrict, verifyWithPolicy_eq_true_iff] at hv
+  obtain ⟨_, _, A, _, hA, _, _, hNoSmall, _, _, _, _⟩ := hv
+  rw [decodePoint_encodePoint] at hA
+  exact hNoSmall rfl ((Option.some.inj hA).symm ▸ hT8)
 
 end Cslib.Crypto.Protocols.EdDSABUFF

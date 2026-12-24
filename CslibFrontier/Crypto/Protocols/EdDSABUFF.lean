@@ -19,7 +19,7 @@ Umbrella module re-exporting:
 * `CslibFrontier.Crypto.Protocols.EdDSABUFF.Taxonomy`: RFC 8032 Ed25519 cofactored vs. cofactorless
   verification taxonomy, canonical vs. non-canonical `S` and small-order key checks, and explicit
   defensive counterexamples (torsion-`R` and torsion-`A` verification divergence, `S + L`
-  malleability, and small-order key MBS/CEO/DEO collapse).
+  malleability, and small-order key MBS and malicious-key CEO/DEO collapse).
 * `CslibFrontier.Crypto.Protocols.EdDSABUFF.Security`: certified uniform strict-PPT EdDSA EUF-CMA
   under `PrimeOrderGroupFamily.DiscreteLog`, canonical typed EdDSA completeness and response
   uniqueness, BUFF ROM bounds (`MBS`, `CEO`, `DEO`, `NR`), and the missing-`pk`-in-hash

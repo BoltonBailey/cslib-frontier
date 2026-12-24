@@ -8,15 +8,16 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Primitives.KDF.HKDF
+import CslibFrontier.Crypto.Protocols.PAKE.CPace.Framing
 import CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.Spec
 
 /-!
-# Kernel-verified conformance and boundary vectors for `draft-vos-cfrg-pqpake`
+# Parameter/wire vectors and synthetic-stub transcripts for `draft-vos-cfrg-pqpake`
 
 Pure-kernel (`decide` / `decide +kernel`, zero `native_decide`, zero `sorry`, default
-`maxHeartbeats`) conformance, boundary, and full-transcript test vectors exercising the canonical
-definitions in `CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.{Encoding,Spec}` directly alongside
-canonical RFC 5869 HKDF-SHA-256 [RFC5869] and FIPS 180-4 SHA-256 [NISTFIPS1804].
+`maxHeartbeats`) parameter, wire-framing, HKDF helper, and synthetic-stub transcript checks
+exercising the canonical definitions in `CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.{Encoding,Spec}`
+directly alongside RFC 5869 HKDF-SHA-256 [RFC5869] and FIPS 180-4 SHA-256 [NISTFIPS1804].
 
 This module complements (and does not duplicate) the 23 inline `private example`s in
 `CslibFrontier/Crypto/Protocols/PAKE/PQPAKE/Encoding.lean`, the 8 toy-KDF inline `private example`s
@@ -35,16 +36,15 @@ in `CslibFrontier/Crypto/Protocols/PAKE/PQPAKE/Spec.lean`, and the 4 edge-case c
   plus exhaustive encoder/decoder length-mismatch, truncation, and trailing-byte rejections for
   `OquakeInitMsg`, `OquakeRespMsg`, `PCChallengeMsg`, `OquakePlusRespMsg`, `CPaceOquakeRespMsg`,
   and `RegistrationMsg`.
-* **Spec-derived real-hash (HKDF-SHA-256 & SHA-256) protocol transcripts & adversarial rejections:**
+* **Real HKDF-SHA-256 helper vectors & synthetic-stub protocol transcripts (not interoperable
+  `draft-vos-cfrg-pqpake` wire vectors):**
   canonical `KDFSpec` wired to `HKDF.hkdfExtractSHA256` / `HKDF.hkdfExpandSHA256` (for
-  `transcriptHash`, `oquakeEffectivePRS`, `oquakeTPad`, 64-byte 2-block `oquakeSPad`, and full
-  end-to-end `OQUAKE` transcripts) and `SHA2.sha256Bytes` counter-mode Extract/Expand (for full
-  3- and 5-message `OQUAKE+`, `CPaceOQUAKE`, and `CPaceOQUAKE+` transcripts), paired with
-  deterministic authenticated `KEMSpec` / `BUASkemSpec` (disjoint from `toyKEM`/`toyBUA` in
-  `PQPAKE/Spec.lean`) and SHA-256 Stage-1 `SymmetricPAKEInterface`, pinning every intermediate
-  protocol message and final `(key, th)` byte-for-byte and verifying wrong-password, corrupted-tag,
-  corrupted-ciphertext (`decaps = none`), and mismatched-`PublicContext` rejections across the four
-  protocols.
+  `transcriptHash`, `oquakeEffectivePRS`, `oquakeTPad`, and 64-byte 2-block `oquakeSPad`), plus
+  protocol state-machine transcripts instantiated with **non-standard, non-cryptographic synthetic
+  test stubs** (`sha256KDF`, `sha256KSF`, `sha256Stage1`, `detKEM`, and `detBUA`, disjoint from
+  `toyKEM`/`toyBUA` in `PQPAKE/Spec.lean`), pinning intermediate messages and final `(key, th)`
+  outputs and verifying framing separation, wrong-password, corrupted-tag, corrupted-ciphertext
+  (`decaps = none`), and mismatched-`PublicContext` rejections across all four protocols.
 -/
 
 -- This test module verifies the exported PQ-PAKE API and exports no test fixtures.
@@ -54,6 +54,7 @@ namespace CslibFrontierTests.Crypto.Vectors.PQPAKEVectors
 
 open Cslib.Crypto
 open Cslib.Crypto.Protocols.OPRF.RFC9497.Wire
+open Cslib.Crypto.Protocols.PAKE
 open Cslib.Crypto.Protocols.PAKE.PQPAKE
 
 /-! ### 1. Multi-byte `lv` framing and `PublicContext` boundaries -/
@@ -277,7 +278,7 @@ theorem pqpake_suite_wire_codec_size_consistency :
     ((encodePCChallenge p.kemNCt p.nKc m4).map List.length) = some p.msg4Size := by
   decide +kernel
 
-/-! ### 4. Real HKDF-SHA-256 and SHA-256 protocol instantiations and full transcripts -/
+/-! ### 4. Real HKDF-SHA-256 helper vectors and synthetic-stub protocol transcripts -/
 
 /-- Canonical RFC 5869 HKDF-SHA-256 [RFC5869] wired into `PQPAKE.KDFSpec` (`Nx = 32`).
 All PQ-PAKE calls in this test module request `L ≤ 64 ≤ 255 * 32`. -/
@@ -291,33 +292,42 @@ private def hkdfSha256KDF : KDFSpec where
     | none => simp
     | some out => exact HKDF.length_of_hkdfExpandSHA256_eq_some h
 
+private def frameOptField : Option (List Byte) → List Byte
+  | none => [0x00]
+  | some bs => 0x01 :: CPace.prependLen bs
+
+private def sha256ExpandBlock (prk info : List Byte) (counter : ℕ) : List Byte :=
+  SHA2.sha256Bytes ([0x45] ++ CPace.prependLen prk ++ CPace.prependLen info ++
+    CPace.leb128Encode counter)
+
 private def sha256ExpandBlocks (prk info : List Byte) : ℕ → List Byte
   | 0 => []
-  | n + 1 =>
-    sha256ExpandBlocks prk info n ++
-      SHA2.sha256Bytes ([0x45] ++ prk ++ info ++ [⟨(n + 1) % 256, Nat.mod_lt _ (by decide)⟩])
+  | n + 1 => sha256ExpandBlocks prk info n ++ sha256ExpandBlock prk info (n + 1)
 
 private theorem length_sha256ExpandBlocks (prk info : List Byte) :
     ∀ n, (sha256ExpandBlocks prk info n).length = n * 32
   | 0 => rfl
   | n + 1 => by
-    simp only [sha256ExpandBlocks, List.length_append, length_sha256ExpandBlocks prk info n,
-      SHA2.length_sha256Bytes, Nat.add_mul, Nat.one_mul]
+    simp only [sha256ExpandBlocks, sha256ExpandBlock, List.length_append,
+      length_sha256ExpandBlocks prk info n, SHA2.length_sha256Bytes, Nat.add_mul, Nat.one_mul]
 
-/-- Canonical FIPS 180-4 SHA-256 [NISTFIPS1804] counter-mode `KDFSpec` (`Nx = 32`) used for
-multi-round `OQUAKE+`, `CPaceOQUAKE`, and `CPaceOQUAKE+` kernel transcripts. -/
+/-- Non-standard synthetic SHA-256 `KDFSpec` test stub (`Nx = 32`; FIPS 180-4 defines SHA-256 only,
+not a KDF) with `CPace.prependLen`-framed inputs and an unbounded `CPace.leb128Encode` block counter
+for fast kernel evaluation of multi-round `OQUAKE+`, `CPaceOQUAKE`, and `CPaceOQUAKE+` state-machine
+transcripts. -/
 private def sha256KDF : KDFSpec where
   nx := 32
-  extract salt ikm := SHA2.sha256Bytes ([0x58] ++ salt ++ ikm)
+  extract salt ikm := SHA2.sha256Bytes ([0x58] ++ CPace.prependLen salt ++ CPace.prependLen ikm)
   expand prk info L := (sha256ExpandBlocks prk info ((L + 31) / 32)).take L
   extract_length _ _ := SHA2.length_sha256Bytes _
   expand_length prk info L := by
     rw [List.length_take, length_sha256ExpandBlocks]
     exact Nat.min_eq_left (by omega)
 
-/-- SHA-256 counter-mode `KSFSpec` over the `KDF.Extract` output and `salt`. -/
+/-- Non-standard synthetic SHA-256 `KSFSpec` test stub delegating to `sha256KDF.expand` with
+`CPace.prependLen`-framed `salt`. -/
 private def sha256KSF : KSFSpec where
-  stretch msg salt L := sha256KDF.expand msg (asciiBytes "KSF" ++ salt) L
+  stretch msg salt L := sha256KDF.expand msg (asciiBytes "KSF" ++ CPace.prependLen salt) L
   stretch_length _ _ _ := sha256KDF.expand_length _ _ _
 
 private def mixAcc (inp : List Byte) (idx acc : ℕ) : ℕ :=
@@ -337,7 +347,8 @@ private theorem length_mixGen (tag : ℕ) (inp : List Byte) (i cur : ℕ) :
   | 0 => rfl
   | k + 1 => by simp only [mixGen, List.length_cons, length_mixGen tag inp (i + 1) _ k]
 
-/-- Deterministic byte mixer (disjoint from `toySum`/`toyFill` in `PQPAKE/Spec.lean`). -/
+/-- Non-cryptographic deterministic 8-bit-state mod-256 byte mixer stub (disjoint from
+`toySum`/`toyFill` in `PQPAKE/Spec.lean`). -/
 private def mixBytes (tag : ℕ) (inp : List Byte) (outLen : ℕ) : List Byte :=
   mixGen tag inp 0 (mixAcc inp 0 ((tag * 37 + 19) % 256)) outLen
 
@@ -345,8 +356,9 @@ private theorem length_mixBytes (tag : ℕ) (inp : List Byte) (outLen : ℕ) :
     (mixBytes tag inp outLen).length = outLen :=
   length_mixGen tag inp 0 _ outLen
 
-/-- Deterministic authenticated `KEMSpec` (`Nseed = 8, Npk = 8, Nct = 8`) with a 4-byte integrity
-tag so ciphertext tampering triggers explicit `decaps = none`. -/
+/-- Insecure, non-cryptographic synthetic `KEMSpec` test stub (`Nseed = 8, Npk = 8, Nct = 8`):
+8-bit-state mod-256 mixer + XOR with a 4-byte public-key-derived check tag solely to exercise
+`decaps = none` error branches (provides no confidentiality or authenticity). -/
 private def detKEM : KEMSpec where
   EncRand := List Byte
   nSeed := 8
@@ -374,8 +386,9 @@ private def detKEM : KEMSpec where
       simp only [List.length_append, xorBytes_length, hlen.2, length_mixBytes, Nat.min_self]
     · cases h
 
-/-- Deterministic authenticated `BUASkemSpec` (`Npk = 8, Nt = 4, Nrho = 4, Nct = 8`) with a
-4-byte integrity tag so tampered ciphertexts trigger explicit `decaps = none`. -/
+/-- Insecure, non-cryptographic synthetic `BUASkemSpec` test stub (`Npk = 8, Nt = 4, Nrho = 4,
+Nct = 8`): 8-bit-state mod-256 mixer + XOR with a 4-byte public-key-derived check tag solely to
+exercise `decaps = none` error branches (provides no confidentiality or authenticity). -/
 private def detBUA : BUASkemSpec where
   KeyGenRand := List Byte
   EncRand := List Byte
@@ -416,8 +429,10 @@ private structure DetStage1State where
   secCtx : Option (List Byte)
   ya : List Byte
 
-/-- SHA-256 Stage-1 `SymmetricPAKEInterface` (`nKey = 8, nTh = 8`) enforcing 4-byte peer shares
-and binding `(prs, publicContext, secretContext, Ya, Yb)`. -/
+/-- Non-cryptographic synthetic Stage-1 `SymmetricPAKEInterface` test stub (`nKey = 8, nTh = 8`,
+no CPace/DH group operations): derives 4-byte synthetic shares via `mixBytes` and length-prefixes
+`(prs, publicContext, secretContext, Ya, Yb)` (with explicit `none` vs `some` tagging) in
+`respond` and `finish`. -/
 private def sha256Stage1 : SymmetricPAKEInterface where
   InitState := DetStage1State
   InitRand := List Byte
@@ -430,16 +445,20 @@ private def sha256Stage1 : SymmetricPAKEInterface where
   respond prs pubCtx secCtx ya rResp :=
     if ya.length = 4 then
       let yb := mixBytes 0x82 rResp 4
-      let key := (sha256KDF.extract (asciiBytes "S1k" ++ prs ++ secCtx.getD [])
-        (pubCtx ++ ya ++ yb)).take 8
-      let th := (sha256KDF.extract (asciiBytes "S1t" ++ pubCtx) (ya ++ yb)).take 8
+      let key := (sha256KDF.extract (asciiBytes "S1k" ++ CPace.prependLen prs ++
+        frameOptField secCtx)
+        (CPace.prependLen pubCtx ++ CPace.prependLen ya ++ CPace.prependLen yb)).take 8
+      let th := (sha256KDF.extract (asciiBytes "S1t" ++ CPace.prependLen pubCtx)
+        (CPace.prependLen ya ++ CPace.prependLen yb)).take 8
       some { key, msg := yb, th }
     else none
   finish st pubCtx yb :=
     if yb.length = 4 then
-      let key := (sha256KDF.extract (asciiBytes "S1k" ++ st.prs ++ st.secCtx.getD [])
-        (pubCtx ++ st.ya ++ yb)).take 8
-      let th := (sha256KDF.extract (asciiBytes "S1t" ++ pubCtx) (st.ya ++ yb)).take 8
+      let key := (sha256KDF.extract
+        (asciiBytes "S1k" ++ CPace.prependLen st.prs ++ frameOptField st.secCtx)
+        (CPace.prependLen pubCtx ++ CPace.prependLen st.ya ++ CPace.prependLen yb)).take 8
+      let th := (sha256KDF.extract (asciiBytes "S1t" ++ CPace.prependLen pubCtx)
+        (CPace.prependLen st.ya ++ CPace.prependLen yb)).take 8
       some { key, th }
     else none
   respond_lengths _ _ _ _ _ _ h := by
@@ -552,10 +571,11 @@ private def oqWRespMsg : OquakeRespMsg :=
   { ct := [0x46, 0x14, 0xf5, 0xf0, 0x5a, 0xc5, 0x18, 0x99],
     confirm := [0xf9, 0x1f, 0x7f, 0x92, 0x83, 0x0b, 0x06, 0x76] }
 
-/-- Spec-derived end-to-end `OQUAKE` transcript under real RFC 5869 HKDF-SHA-256: pins every
-message (`oquakeInit`, `oquakeRespond`, `oquakeFinish`), checks wire encode/decode round-trips,
-and verifies silent `fallbackKey` divergence on tampered confirmation tag, tampered ciphertext
-(`decaps = none`), and wrong responder password. -/
+/-- Synthetic-stub end-to-end `OQUAKE` transcript (real RFC 5869 HKDF-SHA-256 `KDFSpec` paired
+with synthetic `detBUA` test stub; not an interoperable `draft-vos-cfrg-pqpake` wire vector): pins
+every message (`oquakeInit`, `oquakeRespond`, `oquakeFinish`), checks wire encode/decode
+round-trips, and verifies silent `fallbackKey` divergence on tampered confirmation tag, tampered
+ciphertext (`decaps = none`), and wrong responder password. -/
 theorem pqpake_oquake_hkdfSha256_honest_and_rejections :
     (oquakeInit hkdfOquakeCfg testPrs testPubCtx none testKgRand testFeistelR).map
       (fun (st, m) => oqStateFields st ++ oqInitFields m) =
@@ -582,40 +602,41 @@ theorem pqpake_oquake_hkdfSha256_honest_and_rejections :
       some testFallback := by
   decide +kernel
 
-private def verVPinned : List Byte := [0x15, 0xe7, 0xfa, 0x6e, 0x2c, 0x76, 0xa8, 0x67]
-private def verSeedPinned : List Byte := [0xdf, 0xc3, 0xcb, 0xa5, 0x89, 0xc6, 0x63, 0x58]
-private def verPkPinned : List Byte := [0x33, 0x86, 0x61, 0x4d, 0x7b, 0xe9, 0xce, 0x74]
+private def verVPinned : List Byte := [0x22, 0x2e, 0x62, 0xda, 0x62, 0x27, 0xd2, 0x8a]
+private def verSeedPinned : List Byte := [0xae, 0x1a, 0x28, 0x17, 0xcb, 0xe4, 0x93, 0xab]
+private def verPkPinned : List Byte := [0x50, 0xaa, 0xe5, 0xc0, 0x5a, 0x74, 0x28, 0x04]
 private def oqpMsg1Pinned : OquakeInitMsg :=
-  { s := [0x84, 0xcc, 0xd2, 0x6f, 0x24, 0xf2, 0xbb, 0xb0],
-    t := [0xed, 0xbd, 0xe8, 0xdf], rho := buaRhoPinned }
+  { s := [0x67, 0xdf, 0xee, 0x45, 0x97, 0xd3, 0xe0, 0x87],
+    t := [0x97, 0x14, 0xfc, 0x7d], rho := buaRhoPinned }
 private def oqpInitStPinned : OquakePlusInitState :=
   { oquakeState :=
-      { effectivePRS := [0x43, 0x35, 0x69, 0x05, 0x57, 0xb4, 0x91, 0x59],
+      { effectivePRS := [0x71, 0x89, 0x8b, 0x0d, 0x8d, 0x4d, 0x13, 0x53],
         sk := buaSkPinned, pk := buaPkPinned, rho := buaRhoPinned,
         s := oqpMsg1Pinned.s, t := oqpMsg1Pinned.t, publicContext := testPubCtx },
     seed := verSeedPinned }
 private def oqpMsg2Pinned : OquakePlusRespMsg :=
   { oquakeResp :=
-      { ct := buaCtPinned, confirm := [0xf0, 0x96, 0xe4, 0x8a, 0x2b, 0x86, 0x8a, 0xde] },
+      { ct := buaCtPinned, confirm := [0xf1, 0xbb, 0xe0, 0x1f, 0x86, 0x39, 0x2d, 0x02] },
     challenge :=
       { encCt :=
-          [0x6d, 0xe0, 0x55, 0x7c, 0x3c, 0x23, 0xc9, 0xad, 0x78, 0x43, 0xc4, 0xb7, 0x4f, 0x52,
-           0xb0, 0xdf, 0xf1, 0x26, 0x28, 0x72, 0xc2, 0x49, 0x17, 0x46, 0xf6, 0x96, 0x7d, 0x20,
-           0xac, 0xa8, 0x67, 0x1a, 0xcd, 0xb2, 0xda, 0x74, 0xe8, 0xbe, 0xff, 0xe3],
-        clientConfirm := [0x6d, 0xbd, 0xf1, 0x2b, 0x10, 0x3e, 0xa4, 0xb4] } }
-private def oqpServerConfirmPinned : List Byte := [0xe5, 0x77, 0xe7, 0x98, 0x12, 0x13, 0xd6, 0xfb]
-private def oqpKeyExpected : List Byte := [0x2e, 0xdd, 0x45, 0x03, 0x01, 0xb7, 0x33, 0xf5]
+          [0x89, 0xd0, 0x5a, 0x38, 0x7f, 0x6b, 0x96, 0xec, 0xac, 0x4a, 0x16, 0x39, 0xd2, 0xf1,
+           0x33, 0x1a, 0xce, 0x97, 0xe7, 0xec, 0xd2, 0xe5, 0x2b, 0x24, 0xcb, 0xa4, 0x66, 0xff,
+           0xa1, 0x84, 0xf9, 0x60, 0x8c, 0x4a, 0xc9, 0xe6, 0x70, 0x3f, 0x0a, 0xba],
+        clientConfirm := [0x38, 0x85, 0x55, 0x0e, 0x7b, 0x69, 0xeb, 0x7c] } }
+private def oqpServerConfirmPinned : List Byte := [0xb9, 0x36, 0xd8, 0xfe, 0x83, 0x36, 0x95, 0x74]
+private def oqpKeyExpected : List Byte := [0xa0, 0xd9, 0x8a, 0xf8, 0xda, 0x2d, 0xed, 0xa1]
 private def oqpThExpected : List Byte :=
-  [0xeb, 0xe0, 0x16, 0x82, 0xbb, 0xa1, 0xf1, 0x4c, 0x9c, 0x5e, 0xe5, 0xc5, 0xcf, 0xb4, 0xcb, 0x2e,
-   0x77, 0x03, 0xd8, 0x57, 0x14, 0xae, 0xf6, 0xa8, 0x5b, 0x2b, 0x54, 0x82, 0x39, 0xcd, 0x08, 0x17]
+  [0x0c, 0x9c, 0x53, 0xa9, 0x69, 0x89, 0xc9, 0xc6, 0xb1, 0x69, 0x1e, 0x0f, 0xd6, 0xc1, 0x49, 0xf7,
+   0x7d, 0x95, 0x43, 0x31, 0x7c, 0x87, 0xbc, 0x15, 0x9c, 0xb9, 0x92, 0x36, 0xba, 0x29, 0x1a, 0x85]
 private def oqpRespStPinned : PCState :=
   { serverConfirm := oqpServerConfirmPinned, serverKey := oqpKeyExpected, thOut := oqpThExpected }
-private def wrongSeedPinned : List Byte := [0xbd, 0x94, 0x05, 0xbb, 0x89, 0xb2, 0x45, 0x5b]
+private def wrongSeedPinned : List Byte := [0x68, 0x48, 0x8d, 0xc2, 0x08, 0x81, 0x4c, 0x52]
 
-/-- Spec-derived `genVerifierMaterial`, `genVerifier`, and full 3-message `OQUAKE+` transcript
-under FIPS 180-4 SHA-256: pins exact `(v, seed, pk)`, every protocol message, and `(key, th)`,
-checks `OquakePlusRespMsg` wire round-trip, and verifies explicit `none` rejection on tampered
-`clientConfirm`, tampered `encCt` (`decaps = none`), and tampered `serverConfirm`. -/
+/-- Synthetic-stub `genVerifierMaterial`, `genVerifier`, and 3-message `OQUAKE+` transcript under
+non-standard `sha256KDF`/`sha256KSF` and synthetic `detBUA`/`detKEM` test stubs (not an
+interoperable `draft-vos-cfrg-pqpake` wire vector): pins `(v, seed, pk)`, every protocol message,
+and `(key, th)`, checks `OquakePlusRespMsg` wire round-trip, and verifies explicit `none` rejection
+on tampered `clientConfirm`, tampered `encCt` (`decaps = none`), and tampered `serverConfirm`. -/
 theorem pqpake_oquakePlus_sha256_honest_and_rejections :
     (genVerifier shaPCCfg testPrs testSalt testClientID testServerID testKemBlind).map
       (fun v => [v.v, v.pk, v.kemBlind]) = some [verVPinned, verPkPinned, testKemBlind] ∧
@@ -651,31 +672,32 @@ theorem pqpake_oquakePlus_sha256_honest_and_rejections :
 private def s1YaPinned : List Byte := [0x0f, 0x8c, 0x4a, 0x21]
 private def s1YbPinned : List Byte := [0x8d, 0xbb, 0xed, 0x3d]
 private def coqPubCtx2Pinned : List Byte :=
-  [0x00, 0x08, 0xbd, 0x52, 0x03, 0x28, 0x4d, 0xe3, 0xc1, 0x99, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+  [0x00, 0x08, 0x1c, 0x37, 0x30, 0x27, 0xa9, 0x31, 0x42, 0xee, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
 private def coqMsg2Pinned : CPaceOquakeRespMsg :=
   { yb := s1YbPinned,
     oquakeInit :=
-      { s := [0xe0, 0x22, 0x2a, 0x96, 0x04, 0x6c, 0x84, 0x01],
-        t := [0x9a, 0x02, 0x2a, 0x83], rho := buaRhoPinned } }
+      { s := [0xcc, 0x40, 0xb5, 0x40, 0x6e, 0x57, 0x07, 0x6b],
+        t := [0x82, 0x72, 0xfc, 0xde], rho := buaRhoPinned } }
 private def coqRespStPinned : CPaceOquakeResponderState :=
   { oquakeState :=
-      { effectivePRS := [0x16, 0x6a, 0xed, 0xa5, 0x0a, 0xeb, 0x47, 0xa5],
+      { effectivePRS := [0x51, 0x78, 0x80, 0xf5, 0x03, 0x3b, 0x04, 0xe2],
         sk := buaSkPinned, pk := buaPkPinned, rho := buaRhoPinned,
         s := coqMsg2Pinned.oquakeInit.s, t := coqMsg2Pinned.oquakeInit.t,
         publicContext := coqPubCtx2Pinned },
-    key1 := [0xf7, 0xc6, 0x14, 0xd4, 0x14, 0x14, 0xf6, 0xbe] }
+    key1 := [0x70, 0x29, 0x78, 0xd1, 0x42, 0xfb, 0x27, 0xc5] }
 private def coqMsg3Pinned : OquakeRespMsg :=
-  { ct := buaCtPinned, confirm := [0x3d, 0xd6, 0x32, 0x5d, 0xb5, 0xd9, 0x69, 0x19] }
-private def coqKeyExpected : List Byte := [0xec, 0x21, 0x35, 0x83, 0xc3, 0xe8, 0x86, 0x67]
+  { ct := buaCtPinned, confirm := [0x85, 0x81, 0xcc, 0xfa, 0x10, 0x26, 0x0f, 0x11] }
+private def coqKeyExpected : List Byte := [0xcb, 0xae, 0x2f, 0x04, 0x4e, 0x91, 0x0a, 0x51]
 private def coqThExpected : List Byte :=
-  [0xa4, 0x40, 0x31, 0x1b, 0x15, 0x10, 0x80, 0x3f, 0x60, 0x80, 0xe0, 0x48, 0xbc, 0xc1, 0x35, 0x60,
-   0x02, 0x55, 0x58, 0xac, 0x2d, 0x55, 0xf9, 0xc9, 0x36, 0x18, 0x67, 0x80, 0xb4, 0xbf, 0xb3, 0x31]
+  [0x2e, 0x44, 0xc7, 0x9f, 0x24, 0xb1, 0x4c, 0xd8, 0x47, 0x48, 0x49, 0x46, 0xd7, 0x9a, 0x9f, 0x7b,
+   0x11, 0x05, 0xd3, 0xc2, 0xf5, 0xc6, 0x5f, 0xd8, 0x0e, 0xad, 0x9e, 0x18, 0x43, 0xda, 0xd0, 0x6b]
 private def coqAMsg3 : OquakeRespMsg :=
-  { ct := [0x7a, 0xdd, 0x7d, 0x4c, 0x87, 0xe5, 0x61, 0x86],
-    confirm := [0xbf, 0x04, 0x26, 0xc0, 0xc7, 0x4e, 0x19, 0xc5] }
-private def coqAKey : List Byte := [0x4f, 0xd6, 0xcb, 0xb4, 0xd4, 0xd9, 0x9d, 0x32]
+  { ct := [0xf0, 0xa5, 0x86, 0x28, 0x7c, 0x44, 0xb5, 0x21],
+    confirm := [0xec, 0x85, 0x98, 0x48, 0x3d, 0x3b, 0x9a, 0x49] }
+private def coqAKey : List Byte := [0xf6, 0x62, 0x4b, 0x5e, 0x39, 0x9a, 0x75, 0xd6]
 
-/-- Spec-derived 3-message `CPaceOQUAKE` hybrid combiner transcript under FIPS 180-4 SHA-256:
+/-- Synthetic-stub 3-message `CPaceOQUAKE` combiner transcript under non-standard `sha256Stage1`,
+`sha256KDF`, and `detBUA` test stubs (not an interoperable `draft-vos-cfrg-pqpake` wire vector):
 pins every message, checks `CPaceOquakeRespMsg` wire round-trip, verifies exact agreed `(key, th)`,
 and verifies key divergence on corrupted `msg3.confirm` and mismatched `PublicContext`. -/
 theorem pqpake_cpaceOquake_sha256_honest_and_rejections :
@@ -709,44 +731,45 @@ private def coqpInitSt1Pinned : CPaceOquakePlusInitState shaCPaceOquakePlusCfg :
 private def coqpMsg2Pinned : CPaceOquakeRespMsg :=
   { yb := s1YbPinned,
     oquakeInit :=
-      { s := [0xf0, 0xbf, 0x7a, 0x95, 0x19, 0x7b, 0x8d, 0xef],
-        t := [0x84, 0x08, 0x23, 0x30], rho := buaRhoPinned } }
+      { s := [0xfe, 0x2b, 0xcd, 0x1a, 0x4b, 0x1b, 0xd7, 0x46],
+        t := [0x1c, 0xd9, 0x40, 0xdc], rho := buaRhoPinned } }
 private def coqpRespSt1Pinned : CPaceOquakeResponderState :=
   { oquakeState :=
-      { effectivePRS := [0x4b, 0x32, 0x7c, 0x7f, 0x1a, 0x77, 0xeb, 0x08],
+      { effectivePRS := [0x2b, 0xdc, 0x0a, 0xf2, 0x6c, 0xac, 0xca, 0x88],
         sk := buaSkPinned, pk := buaPkPinned, rho := buaRhoPinned,
         s := coqpMsg2Pinned.oquakeInit.s, t := coqpMsg2Pinned.oquakeInit.t,
         publicContext := coqPubCtx2Pinned },
-    key1 := [0x6f, 0x4d, 0xb7, 0x1c, 0x1e, 0xb1, 0x30, 0xbc] }
+    key1 := [0xde, 0x26, 0x96, 0xf3, 0x86, 0x01, 0x06, 0x84] }
 private def coqpContStPinned : CPaceOquakePlusContinueState :=
-  { sk := [0xdb, 0xbb, 0x72, 0x03, 0xf5, 0x57, 0xd1, 0xfa],
+  { sk := [0xd1, 0x99, 0xbd, 0xa8, 0x88, 0x08, 0x2b, 0xdd],
     th :=
-      [0x53, 0x57, 0x9d, 0x3b, 0xbc, 0x9f, 0x61, 0xcb, 0xf2, 0x02, 0x0b, 0x08, 0x12, 0xe5, 0xa3,
-       0x4e, 0x37, 0x1f, 0x3e, 0x02, 0x97, 0x15, 0x56, 0x18, 0x38, 0x1a, 0x55, 0x18, 0x9b, 0x22,
-       0x7e, 0xbe],
+      [0xe7, 0x60, 0x46, 0x23, 0xb9, 0x4a, 0x6a, 0x55, 0x11, 0xfd, 0xa9, 0xbf, 0xcf, 0x0b, 0x25,
+       0x45, 0x9f, 0x02, 0xb8, 0x22, 0xaa, 0xbf, 0x0f, 0x03, 0x74, 0x7e, 0x41, 0x00, 0x0d, 0x04,
+       0x5e, 0x6b],
     seed := verSeedPinned }
 private def coqpMsg3Pinned : OquakeRespMsg :=
-  { ct := buaCtPinned, confirm := [0x2d, 0x3b, 0xba, 0xcb, 0x32, 0x00, 0xe3, 0xf6] }
+  { ct := buaCtPinned, confirm := [0xac, 0x5f, 0xe3, 0x99, 0x39, 0xa3, 0xbf, 0xf2] }
 private def coqpMsg4Pinned : PCChallengeMsg :=
   { encCt :=
-      [0x1f, 0x47, 0x0a, 0xc6, 0x49, 0x57, 0xe8, 0xa8, 0xda, 0x33, 0x17, 0x2e, 0xe3, 0xf0, 0xb2,
-       0x74, 0x31, 0x80, 0xfe, 0x8e, 0x1e, 0x79, 0x5b, 0xd0, 0xb5, 0xc6, 0xcc, 0xdc, 0x3a, 0xad,
-       0x9c, 0x46, 0xdf, 0x9d, 0x52, 0xf3, 0x02, 0x67, 0xe3, 0xaa],
-    clientConfirm := [0xda, 0x6f, 0x20, 0xa2, 0x1b, 0xfb, 0xe7, 0x5e] }
-private def coqpMsg5Pinned : List Byte := [0x4c, 0x6e, 0x29, 0xf6, 0x83, 0x89, 0xf9, 0x29]
-private def coqpKeyExpected : List Byte := [0xd3, 0xa9, 0x04, 0x4f, 0xdb, 0xf7, 0xa9, 0x27]
+      [0x11, 0xec, 0x25, 0xa4, 0x71, 0x0f, 0x53, 0x56, 0xaa, 0xad, 0x33, 0xbc, 0xd6, 0x33, 0x2b,
+       0xfa, 0x24, 0x87, 0x88, 0x3f, 0x4b, 0x47, 0x67, 0x97, 0xfa, 0x6d, 0xd8, 0xd8, 0x6c, 0xbf,
+       0x3e, 0x12, 0xc2, 0xed, 0xb2, 0x36, 0x7e, 0x68, 0x2a, 0x4c],
+    clientConfirm := [0x90, 0x22, 0x76, 0xbd, 0x4a, 0x2c, 0x47, 0x7a] }
+private def coqpMsg5Pinned : List Byte := [0xcb, 0xd1, 0x61, 0x6b, 0xc2, 0x77, 0x24, 0x43]
+private def coqpKeyExpected : List Byte := [0x22, 0xd9, 0xe9, 0x34, 0xe5, 0xe6, 0x03, 0x3d]
 private def coqpThExpected : List Byte :=
-  [0x0a, 0xc4, 0x26, 0x60, 0x9f, 0x0e, 0xf7, 0xd6, 0x74, 0x9a, 0xf6, 0x78, 0xfd, 0x1d, 0x5c, 0xa0,
-   0x6f, 0x59, 0xf7, 0xa8, 0x72, 0xb4, 0x5d, 0xcd, 0xb8, 0xe7, 0xb6, 0x8e, 0xf4, 0x4b, 0x7a, 0xd0]
+  [0x98, 0xa7, 0xe1, 0x63, 0x7a, 0x81, 0x2a, 0x7c, 0xea, 0xfb, 0x9c, 0x10, 0x58, 0x08, 0xa3, 0xc8,
+   0xaf, 0x18, 0x07, 0xf1, 0xe8, 0xe6, 0x27, 0x07, 0xbc, 0x8c, 0x0c, 0x98, 0xdf, 0x0a, 0x0a, 0xec]
 private def coqpRespSt2Pinned : PCState :=
   { serverConfirm := coqpMsg5Pinned, serverKey := coqpKeyExpected, thOut := coqpThExpected }
-private def wrongVPinned : List Byte := [0xb7, 0xb5, 0x6a, 0x05, 0x68, 0xa0, 0x1f, 0x66]
+private def wrongVPinned : List Byte := [0xb0, 0xb7, 0xe2, 0x1b, 0x39, 0xdb, 0xc9, 0xd0]
 
-/-- Spec-derived 5-message `CPaceOQUAKE+` hybrid augmented PAKE transcript under FIPS 180-4
-SHA-256: pins every state and message across `Init` → `Respond` → `InitiatorContinue` →
-`ResponderContinue` → `InitiatorFinish` → `ResponderFinish`, and verifies explicit `none`
-rejections on tampered `msg4.clientConfirm`, tampered `msg5`, wrong-password verifier divergence,
-and wrong-seed `InitiatorFinish`. -/
+/-- Synthetic-stub 5-message `CPaceOQUAKE+` combiner transcript under non-standard `sha256Stage1`,
+`sha256KDF`, `sha256KSF`, `detBUA`, and `detKEM` test stubs (not an interoperable
+`draft-vos-cfrg-pqpake` wire vector): pins every state and message across `Init` → `Respond` →
+`InitiatorContinue` → `ResponderContinue` → `InitiatorFinish` → `ResponderFinish`, and verifies
+explicit `none` rejections on tampered `msg4.clientConfirm`, tampered `msg5`, wrong-password
+verifier divergence, and wrong-seed `InitiatorFinish`. -/
 theorem pqpake_cpaceOquakePlus_sha256_honest_and_rejections :
     (cpaceOquakePlusInit shaCPaceOquakePlusCfg testPrs testSalt testClientID testServerID testPubCtx
       none testS1InitRand).map (fun (st, m1) => [st.v, st.seed, st.publicContext, m1]) =
@@ -779,6 +802,31 @@ theorem pqpake_cpaceOquakePlus_sha256_honest_and_rejections :
     wrongVPinned ≠ verVPinned ∧ wrongSeedPinned ≠ verSeedPinned ∧
     (cpaceOquakePlusInitiatorFinish shaCPaceOquakePlusCfg
       { coqpContStPinned with seed := wrongSeedPinned } coqpMsg4Pinned).isNone = true := by
+  decide +kernel
+
+/-- Framing and unbounded-counter separation checks for the synthetic `sha256KDF` and
+`sha256Stage1` test stubs:
+* `sha256KDF.extract` and `sha256KDF.expand` separate boundary-shifted `(salt, ikm)` and
+  `(prk, info)` pairs.
+* Block counter `257` (`CPace.leb128Encode 257 = [0x81, 0x02]`) does not alias block `1` (`[0x01]`).
+* `sha256Stage1.respond` separates `(prs = [0x61], secCtx = some [0x62])` from
+  `(prs = [0x61, 0x62], secCtx = none)` and separates `secCtx = none` from `secCtx = some []`. -/
+theorem pqpake_synthetic_stub_framing_and_counter_separation :
+    let respTuple (o : Option Stage1RespOutput) := o.map fun r => [r.key, r.msg, r.th]
+    sha256KDF.extract [0x01] [0x02, 0x03] ≠ sha256KDF.extract [0x01, 0x02] [0x03] ∧
+    sha256KDF.expand [0xaa] [0x01, 0x02] 32 ≠ sha256KDF.expand [0xaa, 0x01] [0x02] 32 ∧
+    CPace.leb128Encode 257 = [0x81, 0x02] ∧
+    sha256ExpandBlock [0xaa] [0xbb] 257 ≠ sha256ExpandBlock [0xaa] [0xbb] 1 ∧
+    respTuple (sha256Stage1.respond [0x61] [0x63] (some [0x62]) s1YaPinned testS1RespRand) ≠
+      respTuple (sha256Stage1.respond [0x61, 0x62] [0x63] none s1YaPinned testS1RespRand) ∧
+    respTuple (sha256Stage1.respond [0x61, 0x62] [0x63] none s1YaPinned testS1RespRand) ≠
+      respTuple (sha256Stage1.respond [0x61, 0x62] [0x63] (some []) s1YaPinned testS1RespRand) := by
+  have h257 : CPace.leb128Encode 257 = [0x81, 0x02] := by
+    rw [CPace.leb128Encode_of_ge (by decide), CPace.leb128Encode_of_lt (by decide)]
+    decide
+  refine ⟨by decide +kernel, by decide +kernel, h257, ?_, by decide +kernel, by decide +kernel⟩
+  unfold sha256ExpandBlock
+  rw [h257]
   decide +kernel
 
 end CslibFrontierTests.Crypto.Vectors.PQPAKEVectors
