@@ -105,8 +105,9 @@ open scoped NNReal ENNReal
 
 /-! ### Deterministic `f`-Oracle Circuits -/
 
-/-- A deterministic `f`-oracle circuit mapping `Fin domSize` to `Fin codSize` while making at most
-`depth` queries to `f : Fin N → Fin M_out` on every input. -/
+/-- A deterministic `f`-only oracle circuit (query-bounded decision tree with no gate-size or
+computability restriction, querying `f` only and not `Coll`) mapping `Fin domSize` to
+`Fin codSize` while making at most `depth` queries to `f : Fin N → Fin M_out` on every input. -/
 structure OracleCircuit (N M_out : ℕ) where
   /-- Input domain cardinality `D > 0`. -/
   domSize : ℕ
@@ -289,8 +290,10 @@ theorem IsSimonQueryBounded.weight_bounded {N M_out q_f q_C d : ℕ} {α : Type}
           omega
   exact haux h.evalF_bounded h.coll_bounded h.depth_bounded
 
-/-- Simon's randomized collision oracle `Coll^f(C)`: sample a uniform input `x ← $ᵗ Fin C.domSize`,
-then sample `x'` uniformly from the fiber `(C^f)⁻¹(C^f(x))`, and return `(x, x')`. -/
+/-- Simon's stateless freshly randomized collision channel `Coll^f(C)`: on every call, sample a
+fresh uniform input `x ← $ᵗ Fin C.domSize`, then sample `x'` uniformly from the fiber
+`(C^f)⁻¹(C^f(x))`, and return `(x, x')` (resampling independent randomness on repeated queries
+rather than fixing a deterministic oracle). -/
 @[expose] noncomputable def simonCollComp {N M_out : ℕ} (f : Fin N → Fin M_out)
     (C : OracleCircuit N M_out) : ProbComp (Fin C.domSize × Fin C.domSize) :=
   letI : Nonempty (Fin C.domSize) := ⟨⟨0, C.domPos⟩⟩
@@ -299,7 +302,8 @@ then sample `x'` uniformly from the fiber `(C^f)⁻¹(C^f(x))`, and return `(x, 
     let x' ← @ProbComp.uniform {z : Fin C.domSize // C.evalAt f z = C.evalAt f x} _ ⟨⟨x, rfl⟩⟩
     return (x, x'.val)
 
-/-- Combined handler for Simon's oracle `(f, Coll)`. -/
+/-- Combined handler pairing deterministic `f` with Simon's stateless freshly randomized
+collision channel `Coll`. -/
 @[expose] noncomputable def simonOracle {N M_out : ℕ} (f : Fin N → Fin M_out) :
     (op : SimonOp N M_out) → ProbComp (SimonSpec N M_out op)
   | .evalF x => pure (f x)
@@ -383,7 +387,7 @@ private theorem eval_simonCollComp_sum_snd {N M_out : ℕ} (f : Fin N → Fin M_
 
 /-! ### Half 1: 1-Query Collision Attack Against Every Shrinking Hash Circuit -/
 
-/-- Collision-finding game for circuit `C` relative to a fixed oracle `(f, Coll)`. -/
+/-- Collision-finding game for circuit `C` relative to fixed `f` and freshly randomized `Coll`. -/
 @[expose] noncomputable def simonCollisionGame {N M_out : ℕ}
     (f : Fin N → Fin M_out) (C : OracleCircuit N M_out)
     (A : ProbOracleComp (SimonSpec N M_out) (Fin C.domSize × Fin C.domSize)) : Game :=
@@ -732,8 +736,8 @@ theorem simon_reprogram_advantage_le {N M_out W : ℕ} [NeZero N] {α : Type}
 /-! ### One-Way Function Games and Security Bounds Relative to `(f, Coll)` -/
 
 /-- Exact-preimage inversion game for a fixed function `f : Fin N → Fin M_out` relative to
-`(f, Coll)`: sample `xStar ← $ᵗ Fin N`, run `A (f xStar)` against `simonOracle f`, and accept iff
-`x' = xStar`. -/
+fixed `f` and freshly randomized `Coll`: sample `xStar ← $ᵗ Fin N`, run `A (f xStar)` against
+`simonOracle f`, and accept iff `x' = xStar`. -/
 @[expose] noncomputable def simonExactInversionGameFor {N M_out : ℕ} [NeZero N]
     (f : Fin N → Fin M_out)
     (A : Fin M_out → ProbOracleComp (SimonSpec N M_out) (Fin N)) : Game :=
@@ -749,7 +753,7 @@ theorem simon_reprogram_advantage_le {N M_out W : ℕ} [NeZero N] {α : Type}
   (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f => simonExactInversionGameFor f A
 
 /-- Standard any-preimage OWF inversion game for a fixed function `f : Fin N → Fin M_out` relative
-to `(f, Coll)`: accept iff `f x' = f xStar`. -/
+to fixed `f` and freshly randomized `Coll`: accept iff `f x' = f xStar`. -/
 @[expose] noncomputable def simonInversionGameFor {N M_out : ℕ} [NeZero N]
     (f : Fin N → Fin M_out)
     (A : Fin M_out → ProbOracleComp (SimonSpec N M_out) (Fin N)) : Game :=
