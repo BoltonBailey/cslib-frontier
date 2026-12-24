@@ -19,10 +19,6 @@ import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.Event
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Weighted Marton–Talagrand $T_1$ 1-Round Contraction on Karchmer–Wigderson Rectangles
@@ -35,15 +31,19 @@ fibers `PMF.pi (ν θ)` (`∀ i : ι, α i`, where `α i` may hold correlated Al
 `(X_i, Y_i)`) preserves exact rectangle mass and multi-block Hamming geometry across communication
 rounds [KarchmerWigderson1990], [KarchmerRazWigderson1995]:
 
-1. **Exact 1-round KL split & outer/inner conservation (`expected_eventKL_step_eq`,
-   `eventKL_liftedBlockPMF_eq_outer_add_inner`, `expected_innerEventKL_step_le`):**
+1. **Exact 1-round KL split, outer/inner conservation, and inner additive-growth bound
+   (`expected_eventKL_step_eq`, `eventKL_liftedBlockPMF_eq_outer_add_inner`,
+   `expected_innerEventKL_step_eq`, `expected_innerEventKL_step_le`):**
    Splitting any supported event or combinatorial rectangle `R` by a 1-bit message `msg` (whether
    Alice sends `send : X → Bool` splitting `A ×ˢ B` into `A₀ ×ˢ B` and `A₁ ×ˢ B`, or Bob sends
    `send : Y → Bool` splitting `A ×ˢ B` into `A ×ˢ B₀` and `A ×ˢ B₁`) increases expected
-   prior-pinned divergence by **exactly** `binaryNatEntropy q ≤ Real.log 2` (`1` bit). Moreover,
-   total divergence decomposes into outer witness KL plus expected prior-pinned inner block KL, the
-   1-round outer increment `Δ_out` is nonnegative (`outerEventKL_le_expected_step`), and hence the
-   expected inner block KL increases by at most `binaryNatEntropy q - Δ_out ≤ Real.log 2`.
+   prior-pinned divergence by **exactly** `binaryNatEntropy q` (`≤ Real.log 2` by
+   `binaryNatEntropy_le_log_two`). Total divergence decomposes into outer witness KL plus expected
+   prior-pinned inner block KL (`eventKL_liftedBlockPMF_eq_outer_add_inner`), so expected inner
+   block KL equals `innerEventKL R + binaryNatEntropy q` minus the 1-round outer witness KL
+   increment (`expected_innerEventKL_step_eq`). Because that outer increment is nonnegative
+   (`outerEventKL_le_expected_step`), dropping it bounds expected inner block KL by
+   `innerEventKL R + binaryNatEntropy q` (`expected_innerEventKL_step_le`).
 
 2. **Weighted Marton–Talagrand $T_1$ 1-round & $d$-round KW rectangle contraction
    (`expected_martonRectTransportSq_step_le`, `expected_martonRectTransport1_step_le`,
@@ -89,8 +89,9 @@ rounds [KarchmerWigderson1990], [KarchmerRazWigderson1995]:
 * `Cslib.Circuits.Boolean.expected_eventKL_step_eq`: exact 1-round KL split identity.
 * `Cslib.Circuits.Boolean.eventKL_liftedBlockPMF_eq_outer_add_inner`,
   `Cslib.Circuits.Boolean.outerEventKL_le_expected_step`,
+  `Cslib.Circuits.Boolean.expected_innerEventKL_step_eq`,
   `Cslib.Circuits.Boolean.expected_innerEventKL_step_le`: prior-pinned outer/inner KL conservation
-  and 1-round inner KL contraction.
+  and 1-round inner KL additive-growth bound.
 * `Cslib.Circuits.Boolean.expected_martonRectTransportSq_step_le`,
   `Cslib.Circuits.Boolean.expected_martonRectTransport1_step_le`,
   `Cslib.Circuits.Boolean.one_round_active_block_contraction`: 1-round weighted Marton–Talagrand
@@ -499,8 +500,34 @@ theorem outerEventKL_le_expected_step (μ_out : PMF Θ) (ν : Θ → ∀ i, PMF 
   rw [dite_eq_left hR, dite_eq_left hRF, dite_eq_left hRT]
   exact hsp
 
-/-- **1-round prior-pinned inner KL contraction**: splitting `R` by a 1-bit message `msg` increases
-expected `innerEventKL` by at most `binaryNatEntropy q - Δ_out ≤ Real.log 2`. -/
+/-- **Exact 1-round prior-pinned inner/outer KL conservation**: splitting a supported event `R` by
+a 1-bit message `msg` sets expected `innerEventKL` equal to `innerEventKL μ_out ν R +
+binaryNatEntropy q` minus the 1-round expected `outerEventKL` increment. -/
+theorem expected_innerEventKL_step_eq (μ_out : PMF Θ) (ν : Θ → ∀ i, PMF (α i))
+    (R : Set (Θ × (∀ i, α i))) (hR : ∃ z ∈ R, z ∈ (liftedBlockPMF μ_out ν).support)
+    (msg : Θ × (∀ i, α i) → Bool) :
+    (1 - stepTrueProb (liftedBlockPMF μ_out ν) R hR msg) *
+        innerEventKL μ_out ν (splitFalse R msg) +
+      stepTrueProb (liftedBlockPMF μ_out ν) R hR msg *
+        innerEventKL μ_out ν (splitTrue R msg) =
+      innerEventKL μ_out ν R +
+        binaryNatEntropy (stepTrueProb (liftedBlockPMF μ_out ν) R hR msg) -
+        ((1 - stepTrueProb (liftedBlockPMF μ_out ν) R hR msg) *
+            outerEventKL μ_out ν (splitFalse R msg) +
+          stepTrueProb (liftedBlockPMF μ_out ν) R hR msg *
+            outerEventKL μ_out ν (splitTrue R msg) -
+          outerEventKL μ_out ν R) := by
+  have htot := expected_eventKL_step_eq (liftedBlockPMF μ_out ν) R hR msg
+  rw [eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν (splitFalse R msg),
+    eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν (splitTrue R msg),
+    eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν R] at htot
+  linarith only [htot]
+
+/-- **1-round prior-pinned inner KL additive-growth bound**: splitting a supported event `R` by a
+1-bit message `msg` increases expected `innerEventKL` by at most `binaryNatEntropy q` (obtained
+from `expected_innerEventKL_step_eq` by dropping the nonnegative outer witness KL increment of
+`outerEventKL_le_expected_step`; `binaryNatEntropy_le_log_two` further bounds `binaryNatEntropy q`
+by `Real.log 2`). -/
 theorem expected_innerEventKL_step_le (μ_out : PMF Θ) (ν : Θ → ∀ i, PMF (α i))
     (R : Set (Θ × (∀ i, α i))) (hR : ∃ z ∈ R, z ∈ (liftedBlockPMF μ_out ν).support)
     (msg : Θ × (∀ i, α i) → Bool) :
@@ -510,11 +537,8 @@ theorem expected_innerEventKL_step_le (μ_out : PMF Θ) (ν : Θ → ∀ i, PMF 
         innerEventKL μ_out ν (splitTrue R msg) ≤
       innerEventKL μ_out ν R +
         binaryNatEntropy (stepTrueProb (liftedBlockPMF μ_out ν) R hR msg) := by
-  have htot := expected_eventKL_step_eq (liftedBlockPMF μ_out ν) R hR msg
-  rw [eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν (splitFalse R msg),
-    eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν (splitTrue R msg),
-    eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν R] at htot
-  linarith only [htot, outerEventKL_le_expected_step μ_out ν R hR msg]
+  linarith only [expected_innerEventKL_step_eq μ_out ν R hR msg,
+    outerEventKL_le_expected_step μ_out ν R hR msg]
 
 /-! ### Section 3: Weighted Marton–Talagrand $T_1$ rectangle potentials & 1-round contraction -/
 
