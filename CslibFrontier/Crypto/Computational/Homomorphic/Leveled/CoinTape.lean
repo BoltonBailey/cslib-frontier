@@ -11,10 +11,12 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecuri
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.CoinTape
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.CoinTape
 public import CslibFrontier.Computability.Probabilistic.CoinTape
+import CslibFrontier.Computability.Probabilistic.CoinTape.Bounds
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -787,67 +789,132 @@ theorem eval_modLinkAdversary_guess_eq_map_coins_of_bounds (E : Scheme)
       htest
 
 /-- Native strict-PPT components supply the supported guessing replay and its polynomial
-composite seed budget. The target key and challenge come from the original key-generation and
-encryption supports, and the saved choice comes from the original modular reduction. Thus no
-security-parameter-only size bound is imposed on arbitrary attacker-supplied strings. This is
-an execution-level coin theorem, not Gentry's multiplicative machine-runtime comparison. -/
+composite seed budget. Base public-key and encryption replay witnesses are derived from the scheme
+alone before fixing the adversary, depth budget, or capacity, and adversary component witnesses
+are derived before fixing the modular selector coin count or challenge world. The target key and
+challenge come from the original key-generation and encryption supports, and the saved choice comes
+from the original modular reduction. Thus no security-parameter-only size bound is imposed on
+arbitrary attacker-supplied strings. This is an execution-level coin theorem, not Gentry's
+multiplicative machine-runtime comparison. -/
 theorem exists_modLinkAdversary_guess_coin_evaluator {E : Scheme}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
-      (fun (n, pk, bit) => E.encrypt n pk bit))
-    {adversary : Encryption.Adversary} (hadversary : adversary.IsPPT)
-    {width coins budget capacity : ℕ → ℕ}
-    (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n)
-    (hcapacity_le : ∀ n, width n ≤ capacity n)
-    (hbudget : ComputableInPolyTime budget encUnary encUnary)
-    (hcapacity : ComputableInPolyTime capacity encUnary encUnary) (bit : Bool) :
-    ∃ (encCoins chooseCoins guessCoins : ℕ → ℕ)
-      (evaluate : (ℕ × List Bool × List Bool) → List Bool → Bool),
+      (fun (n, pk, bit) => E.encrypt n pk bit)) :
+    ∃ (pkBound encCoins : ℕ → ℕ)
+      (evalEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool),
+      ComputableInPolyTime pkBound encUnary encUnary ∧
       ComputableInPolyTime encCoins encUnary encUnary ∧
-      ComputableInPolyTime chooseCoins encUnary encUnary ∧
-      ComputableInPolyTime guessCoins encUnary encUnary ∧
-      ComputableInPolyTime (fun (input, tape) => evaluate input tape)
-        Leveled.encGuessCoinsInput encBool ∧
-      PolynomiallyBounded (fun n => Leveled.leveledGuessCoinBudget (2 * budget n) (capacity n)
-        (encCoins n) (chooseCoins n) (guessCoins n)) ∧
-      ∀ n target, target ∈ (ProbComp.eval (E.keyGen n)).support →
-        ∀ choice, choice ∈ (ProbComp.eval ((E.modLinkAdversary coins (fun n => 2 * budget n)
-          capacity (Leveled.publicKeyGame E adversary bit)).choose n target.1)).support →
-        ∀ message challenge, challenge ∈ (ProbComp.eval (E.encrypt n target.1 message)).support →
-        ProbComp.eval ((E.modLinkAdversary coins (fun n => 2 * budget n) capacity
-          (Leveled.publicKeyGame E adversary bit)).guess n choice.state challenge) =
-          (BitString.uniformList (Leveled.leveledGuessCoinBudget (2 * budget n) (capacity n)
-            (encCoins n) (chooseCoins n) (guessCoins n))).map
-              (evaluate (n, choice.state, challenge)) := by
-  obtain ⟨c_kg, d_kg, c_enc, d_enc, c_ch, d_ch, c_gu, d_gu, _, evalEncrypt, evalChoose, evalGuess,
-    _, hevalEncrypt, hevalChoose, hevalGuess, _, hkeys, henc, _, hchoose, hguess, _, hpoly, _, _⟩ :=
-      Leveled.exists_leveledAdversary_overhead hkeyGen hencrypt hadversary hwidth hcapacity_le
-        hbudget hcapacity
-  let pkBound := fun n => c_kg * (n + 1) ^ d_kg
-  let ctBound := fun n => c_enc * (2 * n + 2 * pkBound n + 5) ^ d_enc
-  let pubLen := fun n =>
-    Leveled.publicKeyLengthBound (2 * budget n) (capacity n) (pkBound n) (ctBound n)
-  let chooseCoins := fun n => c_ch * (2 * n + pubLen n + 2) ^ d_ch
-  let guessCoins := fun n => c_gu * (2 * n + 2 * chooseCoins n + ctBound n + 4) ^ d_gu
-  let evaluate := fun (n, state, challenge) tape => guessLinkCoins evalEncrypt
-    (fun input seed => Leveled.publicKeyGameCoins evalChoose evalEncrypt evalGuess bit
-      (chooseCoins input.1) (ctBound input.1) input seed) n (ctBound n) (capacity n)
-      state challenge tape
-  obtain ⟨_, hctBound, hchooseCoins, hguessCoins⟩ :=
+      ComputableInPolyTime (fun (input, tape) => evalEncrypt input tape)
+        Leveled.encBitEncryptionSeed encBits ∧
+      (∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.1.length ≤ pkBound n) ∧
+      (∀ n pk bit, pk.length ≤ pkBound n →
+        ProbComp.eval (E.encrypt n pk bit) =
+          (BitString.uniformList (encCoins n)).map (evalEncrypt (n, pk, bit)) ∧
+        ∀ ct ∈ (ProbComp.eval (E.encrypt n pk bit)).support, ct.length ≤ encCoins n) ∧
+      ∀ {adversary : Encryption.Adversary}, adversary.IsPPT →
+        ∀ {budget capacity : ℕ → ℕ},
+        (∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length ≤ capacity n) →
+        ComputableInPolyTime budget encUnary encUnary →
+        ComputableInPolyTime capacity encUnary encUnary →
+        let pubLen (n : ℕ) :=
+          Leveled.publicKeyLengthBound (2 * budget n) (capacity n) (pkBound n) (encCoins n)
+        ∃ (chooseCoins guessCoins : ℕ → ℕ)
+          (evalChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
+          (evalGuess : (ℕ × List Bool × List Bool) → List Bool → Bool),
+          ComputableInPolyTime chooseCoins encUnary encUnary ∧
+          ComputableInPolyTime guessCoins encUnary encUnary ∧
+          ComputableInPolyTime (fun (input, tape) => evalChoose input tape)
+            Leveled.encChooseCoinsInput (Encryption.encChoiceOut encBool) ∧
+          ComputableInPolyTime (fun (input, tape) => evalGuess input tape)
+            Leveled.encGuessCoinsInput encBool ∧
+          (∀ n pk', pk'.length ≤ pubLen n →
+            ProbComp.eval (adversary.choose n pk') =
+              (BitString.uniformList (chooseCoins n)).map (evalChoose (n, pk')) ∧
+            ∀ choice ∈ (ProbComp.eval (adversary.choose n pk')).support,
+              choice.state.length ≤ chooseCoins n) ∧
+          (∀ n state ct', state.length ≤ chooseCoins n → ct'.length ≤ encCoins n + 1 →
+            ProbComp.eval (adversary.guess n state ct') =
+              (BitString.uniformList (guessCoins n)).map (evalGuess (n, state, ct'))) ∧
+          PolynomiallyBounded (fun n => Leveled.leveledGuessCoinBudget (2 * budget n) (capacity n)
+            (encCoins n) (chooseCoins n) (guessCoins n)) ∧
+          ∀ (coins : ℕ → ℕ) (bit : Bool),
+            let evaluate : (ℕ × List Bool × List Bool) → List Bool → Bool :=
+              fun (n, state, challenge) tape =>
+                guessLinkCoins evalEncrypt
+                  (fun input seed => Leveled.publicKeyGameCoins evalChoose evalEncrypt evalGuess
+                    bit (chooseCoins input.1) (encCoins input.1) input seed)
+                  n (encCoins n) (capacity n) state challenge tape
+            ComputableInPolyTime (fun (input, tape) => evaluate input tape)
+              Leveled.encGuessCoinsInput encBool ∧
+            ∀ n target, target ∈ (ProbComp.eval (E.keyGen n)).support →
+              ∀ choice, choice ∈ (ProbComp.eval ((E.modLinkAdversary coins (fun n => 2 * budget n)
+                capacity (Leveled.publicKeyGame E adversary bit)).choose n target.1)).support →
+              ∀ message challenge,
+                challenge ∈ (ProbComp.eval (E.encrypt n target.1 message)).support →
+              ProbComp.eval ((E.modLinkAdversary coins (fun n => 2 * budget n) capacity
+                (Leveled.publicKeyGame E adversary bit)).guess n choice.state challenge) =
+                (BitString.uniformList (Leveled.leveledGuessCoinBudget (2 * budget n) (capacity n)
+                  (encCoins n) (chooseCoins n) (guessCoins n))).map
+                    (evaluate (n, choice.state, challenge)) := by
+  obtain ⟨c_kg, d_kg, _, _, _, _, hkey_len⟩ :=
+    hkeyGen.exists_total_seeded_evaluator_with_length
+  obtain ⟨c_enc, d_enc, evalEncrypt, hevalEncrypt, _, henc_law, henc_len⟩ :=
+    hencrypt.exists_total_seeded_evaluator_with_length
+  let pkBound (n : ℕ) := c_kg * (n + 1) ^ d_kg
+  let encCoins (n : ℕ) := c_enc * (2 * n + 2 * pkBound n + 5) ^ d_enc
+  obtain ⟨hpkBound, hencCoins, _, _⟩ :=
+    Leveled.computableInPolyTime_overheadBudgets (ComputableInPolyTime.const 0)
+      (ComputableInPolyTime.const 0) c_kg d_kg c_enc d_enc 0 0 0 0
+  have hkeys_pk (n : ℕ) (keys) (hk : keys ∈ (ProbComp.eval (E.keyGen n)).support) :
+      keys.1.length ≤ c_kg * (n + 1) ^ d_kg := by
+    have h := hkey_len n keys hk
+    enc_len at h
+  have henc (n : ℕ) (pk : List Bool) (bit : Bool) (hpk : pk.length ≤ pkBound n) :=
+    let hle : c_enc * ((encProd encUnary (encProd encBits encBool) (n, pk, bit)).length + 1) ^
+        d_enc ≤ encCoins n :=
+      Nat.mul_le_mul_left c_enc (Nat.pow_le_pow_left (by enc_len [List.length_singleton]) d_enc)
+    And.intro (henc_law (n, pk, bit) (encCoins n) hle)
+      (fun ct hct => (henc_len (n, pk, bit) ct hct).trans hle)
+  refine ⟨pkBound, encCoins, evalEncrypt, hpkBound, hencCoins, hevalEncrypt, hkeys_pk, henc, ?_⟩
+  intro adversary hadversary budget capacity hcapacity_le hbudget hcapacity
+  obtain ⟨c_ch, d_ch, evalChoose, hevalChoose, _, hchoose_law, hchoose_len⟩ :=
+    hadversary.choose.on.exists_total_seeded_evaluator_with_length
+  obtain ⟨c_gu, d_gu, evalGuess, hevalGuess, _, hguess_law⟩ :=
+    hadversary.guess.exists_total_seeded_evaluator
+  let pubLen (n : ℕ) :=
+    Leveled.publicKeyLengthBound (2 * budget n) (capacity n) (pkBound n) (encCoins n)
+  let chooseCoins (n : ℕ) := c_ch * (2 * n + pubLen n + 2) ^ d_ch
+  let guessCoins (n : ℕ) := c_gu * (2 * n + 2 * chooseCoins n + encCoins n + 4) ^ d_gu
+  obtain ⟨_, _, hchooseCoins, hguessCoins⟩ :=
     Leveled.computableInPolyTime_overheadBudgets hbudget hcapacity
       c_kg d_kg c_enc d_enc c_ch d_ch c_gu d_gu
-  refine ⟨ctBound, chooseCoins, guessCoins, evaluate, hctBound, hchooseCoins, hguessCoins,
-    ?_, hpoly, ?_⟩
+  have hchoose (n : ℕ) (pk' : List Bool) (hpk' : pk'.length ≤ pubLen n) :=
+    let hle : c_ch * ((encProd encUnary encBits (n, pk')).length + 1) ^ d_ch ≤ chooseCoins n :=
+      Nat.mul_le_mul_left c_ch (Nat.pow_le_pow_left (by enc_len) d_ch)
+    And.intro (hchoose_law (n, pk') (chooseCoins n) hle) fun choice hc =>
+      ((Encryption.encChoiceOut_state_length_le encBool choice).trans
+        (hchoose_len (n, pk') choice hc)).trans hle
+  have hguess (n : ℕ) (state ct' : List Bool)
+      (hstate : state.length ≤ chooseCoins n) (hct' : ct'.length ≤ encCoins n + 1) :=
+    hguess_law (n, state, ct') (guessCoins n)
+      (Nat.mul_le_mul_left c_gu (Nat.pow_le_pow_left (by enc_len) d_gu))
+  refine ⟨chooseCoins, guessCoins, evalChoose, evalGuess, hchooseCoins, hguessCoins,
+    hevalChoose, hevalGuess, hchoose, hguess,
+    Leveled.polynomiallyBounded_leveledGuessCoinBudget
+      ((ComputableInPolyTime.const 2).unary_mul' hbudget).polynomiallyBounded
+      hcapacity.polynomiallyBounded hencCoins.polynomiallyBounded
+      hchooseCoins.polynomiallyBounded hguessCoins.polynomiallyBounded,
+    fun coins bit => ⟨?_, fun n target htarget choice hchoice msg challenge hchallenge => ?_⟩⟩
   · have hid := ComputableInPolyTime.id' (encIn := Leveled.encGuessCoinsInput)
     exact computableInPolyTime_modLinkGuessCoins hevalChoose hevalEncrypt hevalGuess bit
-      hchooseCoins hctBound hcapacity hid.fst'.fst' hid.fst'.snd'.fst' hid.fst'.snd'.snd' hid.snd'
-  · intro n target htarget choice hchoice message challenge hchallenge
-    rw [E.eval_modLinkAdversary_guess_eq_map_coins_of_bounds adversary coins
+      hchooseCoins hencCoins hcapacity hid.fst'.fst' hid.fst'.snd'.fst' hid.fst'.snd'.snd' hid.snd'
+  · rw [E.eval_modLinkAdversary_guess_eq_map_coins_of_bounds adversary coins
       (fun n => 2 * budget n) capacity evalChoose evalEncrypt evalGuess bit n (pkBound n)
-      (ctBound n) (chooseCoins n) (guessCoins n) target challenge choice (hkeys n) htarget
-      hchoice ((henc n target.1 message (hkeys n target htarget).1).2 challenge hchallenge)
-      (fun pk hpk message => henc n pk message hpk)
-      (fun artifact hlen => hchoose n (Leveled.encPublicKey artifact) hlen) (hguess n)]
+      (encCoins n) (chooseCoins n) (guessCoins n) target challenge choice
+      (fun k hk => ⟨hkeys_pk n k hk, hcapacity_le n k hk⟩) htarget hchoice
+      ((henc n target.1 msg (hkeys_pk n target htarget)).2 challenge hchallenge)
+      (fun pk hpk m => henc n pk m hpk)
+      (fun art hlen => hchoose n (Leveled.encPublicKey art) hlen) (hguess n)]
     congr 1
 
 end Cslib.Crypto.Homomorphic.Scheme

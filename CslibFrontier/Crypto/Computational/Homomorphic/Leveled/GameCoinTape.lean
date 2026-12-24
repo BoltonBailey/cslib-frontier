@@ -578,10 +578,12 @@ adversary's running time. -/
     hguessCoins hcapacity (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 /-- Native strict-PPT components realize the complete existing modular reduction game from
-the stated polynomial allocation. Both challenge worlds use one evaluator family and budget.
-There is no supplied key, saved-state or ciphertext support premise: the game itself supplies
-all three. Fixed supported secret width and the depth convention `2 * budget` are inherited
-from the canonical leveled overhead theorem. -/
+the stated polynomial component allocations via `modLeveledGameCoins`, retaining the bounded
+seeded-replay and output-length laws for `E.keyGen`, `E.encrypt`, `adversary.choose`, and
+`adversary.guess`. Both challenge worlds share one evaluator family and budget. There is no
+supplied key, saved-state or ciphertext support premise: the game itself supplies all three.
+Fixed supported secret width and the depth convention `2 * budget` are inherited from the
+canonical leveled overhead theorem. -/
 theorem exists_modLeveledGame_coin_evaluator {E : Scheme}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
@@ -593,19 +595,50 @@ theorem exists_modLeveledGame_coin_evaluator {E : Scheme}
     (hcoins : ComputableInPolyTime coins encUnary encUnary)
     (hbudget : ComputableInPolyTime budget encUnary encUnary)
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
+    let depth := fun n => 2 * budget n
     ∃ (keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ)
-      (evaluate : Bool → ℕ → List Bool → Bool),
+      (evalKey : ℕ → List Bool → List Bool × List Bool)
+      (evalEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
+      (evalChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
+      (evalGuess : (ℕ × List Bool × List Bool) → List Bool → Bool),
+      let evaluate := modLeveledGameCoins evalKey evalEncrypt evalChoose evalGuess coins
+        depth capacity keyCoins encCoins chooseCoins guessCoins
       ComputableInPolyTime keyCoins encUnary encUnary ∧
       ComputableInPolyTime encCoins encUnary encUnary ∧
       ComputableInPolyTime chooseCoins encUnary encUnary ∧
       ComputableInPolyTime guessCoins encUnary encUnary ∧
+      ComputableInPolyTime (fun (n, tape) => evalKey n tape)
+        (encProd encUnary encBits) (encProd encBits encBits) ∧
+      ComputableInPolyTime (fun (input, tape) => evalEncrypt input tape)
+        encBitEncryptionSeed encBits ∧
+      ComputableInPolyTime (fun (input, tape) => evalChoose input tape)
+        encChooseCoinsInput (Encryption.encChoiceOut encBool) ∧
+      ComputableInPolyTime (fun (input, tape) => evalGuess input tape)
+        encGuessCoinsInput encBool ∧
+      (∀ n, ProbComp.eval (E.keyGen n) =
+        (BitString.uniformList (keyCoins n)).map (evalKey n)) ∧
+      (∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support →
+        keys.1.length ≤ keyCoins n ∧ keys.2.length ≤ capacity n) ∧
+      (∀ n pk bit, pk.length ≤ keyCoins n →
+        ProbComp.eval (E.encrypt n pk bit) =
+          (BitString.uniformList (encCoins n)).map (evalEncrypt (n, pk, bit)) ∧
+        ∀ ct ∈ (ProbComp.eval (E.encrypt n pk bit)).support, ct.length ≤ encCoins n) ∧
+      (∀ n pk', pk'.length ≤ publicKeyLengthBound (depth n) (capacity n) (keyCoins n)
+          (encCoins n) →
+        ProbComp.eval (adversary.choose n pk') =
+          (BitString.uniformList (chooseCoins n)).map (evalChoose (n, pk')) ∧
+        ∀ choice ∈ (ProbComp.eval (adversary.choose n pk')).support,
+          choice.state.length ≤ chooseCoins n) ∧
+      (∀ n state ct', state.length ≤ chooseCoins n → ct'.length ≤ encCoins n + 1 →
+        ProbComp.eval (adversary.guess n state ct') =
+          (BitString.uniformList (guessCoins n)).map (evalGuess (n, state, ct'))) ∧
       (∀ bit, ComputableInPolyTime (fun (n, tape) => evaluate bit n tape)
         (encProd encUnary encBits) encBool) ∧
-      PolynomiallyBounded (fun n => modLeveledGameCoinBudget (coins n) (2 * budget n)
+      PolynomiallyBounded (fun n => modLeveledGameCoinBudget (coins n) (depth n)
         (capacity n) (keyCoins n) (encCoins n) (chooseCoins n) (guessCoins n)) ∧
       ∀ bit n, ProbComp.eval (Encryption.game E.keyGen E.encrypt
-        (modLeveledAdversary E coins (fun n => 2 * budget n) capacity adversary) bit n) =
-        (BitString.uniformList (modLeveledGameCoinBudget (coins n) (2 * budget n)
+        (modLeveledAdversary E coins depth capacity adversary) bit n) =
+        (BitString.uniformList (modLeveledGameCoinBudget (coins n) (depth n)
           (capacity n) (keyCoins n) (encCoins n) (chooseCoins n) (guessCoins n))).map
             (evaluate bit n) := by
   obtain ⟨c_kg, d_kg, c_enc, d_enc, c_ch, d_ch, c_gu, d_gu,
@@ -626,10 +659,9 @@ theorem exists_modLeveledGame_coin_evaluator {E : Scheme}
     (ComputableInPolyTime.const 2).unary_mul' hbudget
   have hconst3 : ComputableInPolyTime (fun _ : ℕ => 3) encUnary encUnary :=
     ComputableInPolyTime.const 3
-  refine ⟨keyCoins, encCoins, chooseCoins, guessCoins,
-    modLeveledGameCoins evalKey evalEncrypt evalChoose evalGuess coins (fun n => 2 * budget n)
-      capacity keyCoins encCoins chooseCoins guessCoins,
+  refine ⟨keyCoins, encCoins, chooseCoins, guessCoins, evalKey, evalEncrypt, evalChoose, evalGuess,
     hkeyCoins, hencCoins, hchooseCoins, hguessCoins,
+    hevalKey, hevalEncrypt, hevalChoose, hevalGuess, hkey, hkeys, henc, hchoose, hguess,
     fun bit => computableInPolyTime_modLeveledGameCoins hevalKey hevalEncrypt hevalChoose hevalGuess
       hcoins hdepth hcapacity hkeyCoins hencCoins hchooseCoins hguessCoins bit,
     ComputableInPolyTime.polynomiallyBounded (hkeyCoins.unary_add'
@@ -1105,10 +1137,12 @@ theorem exists_modLeveledGameMachine_of_allocated {kp : ℕ} {P : Type}
 end Replay
 
 /-- Native strict-PPT scheme and adversary components give actual finite preparer and replay
-tables for each world of the original modular game. Preparation uses its own polynomial time
-and space bounds on the unary security parameter; replay uses separate bounds on the full
-sampled input length. This realization uses total polynomial-time replay, including recomputing
-its allocation functions, in its charged replay clock. -/
+tables for each world of the original modular game, retaining the bounded component replay and
+length laws and certifying that `replay` computes `ModLeveledGameParameters.replay` on every
+allocated tape. Preparation uses its own polynomial time and space bounds on the unary security
+parameter; replay uses separate bounds on the full sampled input length. This realization uses
+total polynomial-time replay, including recomputing its allocation functions, in its charged
+replay clock. -/
 theorem exists_modLeveledGameMachine {E : Scheme}
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
@@ -1122,7 +1156,38 @@ theorem exists_modLeveledGameMachine {E : Scheme}
     (hcapacity : ComputableInPolyTime capacity encUnary encUnary) :
     let depth := fun n => 2 * budget n
     ∃ (qK qE qCh qGu : ℕ → ℕ)
+      (evalK : ℕ → List Bool → List Bool × List Bool)
+      (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
+      (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
+      (evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool)
       (kp : ℕ) (P : Type) (_ : Finite P) (preparer : MultiTapeTM kp Bool P) (tp sp : ℕ → ℕ),
+      ComputableInPolyTime qK encUnary encUnary ∧
+      ComputableInPolyTime qE encUnary encUnary ∧
+      ComputableInPolyTime qCh encUnary encUnary ∧
+      ComputableInPolyTime qGu encUnary encUnary ∧
+      ComputableInPolyTime (fun (n, tape) => evalK n tape)
+        (encProd encUnary encBits) (encProd encBits encBits) ∧
+      ComputableInPolyTime (fun (input, tape) => evalE input tape)
+        encBitEncryptionSeed encBits ∧
+      ComputableInPolyTime (fun (input, tape) => evalCh input tape)
+        encChooseCoinsInput (Encryption.encChoiceOut encBool) ∧
+      ComputableInPolyTime (fun (input, tape) => evalGu input tape)
+        encGuessCoinsInput encBool ∧
+      (∀ n, ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n)) ∧
+      (∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support →
+        keys.1.length ≤ qK n ∧ keys.2.length ≤ capacity n) ∧
+      (∀ n pk bit, pk.length ≤ qK n →
+        ProbComp.eval (E.encrypt n pk bit) =
+          (BitString.uniformList (qE n)).map (evalE (n, pk, bit)) ∧
+        ∀ ct ∈ (ProbComp.eval (E.encrypt n pk bit)).support, ct.length ≤ qE n) ∧
+      (∀ n pk', pk'.length ≤ publicKeyLengthBound (depth n) (capacity n) (qK n) (qE n) →
+        ProbComp.eval (adversary.choose n pk') =
+          (BitString.uniformList (qCh n)).map (evalCh (n, pk')) ∧
+        ∀ choice ∈ (ProbComp.eval (adversary.choose n pk')).support,
+          choice.state.length ≤ qCh n) ∧
+      (∀ n state ct', state.length ≤ qCh n → ct'.length ≤ qE n + 1 →
+        ProbComp.eval (adversary.guess n state ct') =
+          (BitString.uniformList (qGu n)).map (evalGu (n, state, ct'))) ∧
       PolynomiallyBounded tp ∧ PolynomiallyBounded sp ∧
       PolynomiallyBounded (fun n => modLeveledGameCoinBudget (coins n) (depth n) (capacity n)
         (qK n) (qE n) (qCh n) (qGu n)) ∧ ∀ world,
@@ -1135,6 +1200,9 @@ theorem exists_modLeveledGameMachine {E : Scheme}
       let machine := sampleAndReplay preparer replay
       preparer.ComputesInTimeAndSpace (encUnary n)
         (encModLeveledSamplerInput data) (tp n) (sp n) ∧
+      (∀ tape : List Bool, tape.length = data.2 →
+        replay.ComputesInTimeAndSpace (encModLeveledReplay (data.1, tape))
+          (encBool (data.1.replay evalK evalE evalCh evalGu world tape)) (tr W) (sr W)) ∧
       (∀ final ∈ (ProbComp.eval
         (machine.runClosedConfigFrom time (machine.initialConfig (encUnary n)))).support,
         final.tapes.state = none) ∧
@@ -1144,15 +1212,19 @@ theorem exists_modLeveledGameMachine {E : Scheme}
       machine.toNTM.RunsInSpace (encUnary n)
         ((kr + 2 + kp + 2) * (2 * max (max (sp n) replaySpace) (W + 2) + 1)) := by
   let depth := fun n => 2 * budget n
-  obtain ⟨qK, qE, qCh, qGu, eval, hK, hE, hCh, hGu, heval, hbudgetPoly, hgame⟩ :=
+  obtain ⟨qK, qE, qCh, qGu, evalK, evalE, evalCh, evalGu, hK, hE, hCh, hGu,
+    hevalK, hevalE, hevalCh, hevalGu, hkey, hkeys, henc, hchoose, hguess, heval, hbudgetPoly, _⟩ :=
     exists_modLeveledGame_coin_evaluator hkeyGen hencrypt hadversary hwidth hcapacity_le
       hcoins hbudget hcapacity
+  let eval := modLeveledGameCoins evalK evalE evalCh evalGu coins depth capacity qK qE qCh qGu
   let data := ModLeveledGameParameters.sampleInput coins depth capacity qK qE qCh qGu
   have hdepth : ComputableInPolyTime depth encUnary encUnary := by realize_ppt [depth]
   obtain ⟨tp, sp, htp, hsp, kp, P, hP, preparer, hp⟩ :=
     ModLeveledGameParameters.computableInPolyTime_sampleInput hcoins
       hdepth hcapacity hK hE hCh hGu
-  refine ⟨qK, qE, qCh, qGu, kp, P, hP, preparer, tp, sp, htp, hsp, hbudgetPoly, fun world => ?_⟩
+  refine ⟨qK, qE, qCh, qGu, evalK, evalE, evalCh, evalGu, kp, P, hP, preparer, tp, sp,
+    hK, hE, hCh, hGu, hevalK, hevalE, hevalCh, hevalGu, hkey, hkeys, henc, hchoose, hguess,
+    htp, hsp, hbudgetPoly, fun world => ?_⟩
   obtain ⟨tr, sr, htr, hsr, kr, R, hR, replay, hr⟩ :=
     (by realize_ppt : ComputableInPolyTime
       (fun p : ModLeveledGameParameters × List Bool => eval world p.1.primitive.n p.2)
@@ -1162,16 +1234,17 @@ theorem exists_modLeveledGameMachine {E : Scheme}
   have hprep : preparer.ComputesInTimeAndSpace (encUnary n)
       (encModLeveledSamplerInput (data n)) (tp n) (sp n) := by
     simpa only [encUnary_apply, List.length_replicate] using hp n
-  have h := comp_pairSampler_of_computesInTimeAndSpace preparer replay
-    (y := encModLeveledGameParameters (data n).1) (budget := (data n).2)
-    (f := fun w => encBool (eval world n w)) (tr := tr W) (sr := sr W) hprep (fun w hw => by
-      have hlength : (encModLeveledReplay ((data n).1, w)).length = W := by
-        change (delimit (encModLeveledGameParameters (data n).1) ++ w).length = _
-        rw [List.length_append, hw]
-      rw [← hlength]
-      exact hr ((data n).1, w))
-  refine ⟨hprep, h.1, ?_, h.2.2⟩
-  rw [hgame world n, PMF.map_comp]
-  exact h.2.1
+  have hreplay (w : List Bool) (hw : w.length = (data n).2) :
+      replay.ComputesInTimeAndSpace (encModLeveledReplay ((data n).1, w))
+        (encBool ((data n).1.replay evalK evalE evalCh evalGu world w)) (tr W) (sr W) := by
+    have hlength : (encModLeveledReplay ((data n).1, w)).length = W := by
+      change (delimit (encModLeveledGameParameters (data n).1) ++ w).length = _
+      rw [List.length_append, hw]
+    rw [← hlength]
+    exact hr ((data n).1, w)
+  have hspec := modLeveledGameMachine_spec preparer replay world hprep hreplay
+    (hkey n) (hkeys n) (fun pk hpk msg => henc n pk msg hpk)
+    (fun art hlen => hchoose n (encPublicKey art) hlen) (hguess n)
+  exact ⟨hprep, hreplay, hspec.1, hspec.2.1, hspec.2.2⟩
 
 end Cslib.Crypto.Homomorphic.Leveled

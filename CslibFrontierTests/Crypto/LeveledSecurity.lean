@@ -394,34 +394,72 @@ example (word : List Bool) (choice : Encryption.ChoiceOut Bool)
   obtain ⟨seed, hseed, rfl⟩ := hchoice
   simp [BitString.length_of_mem_support_uniformList hseed, two_mul]
 
--- The new endpoint derives budgets for this input-sized adversary; no fixed-n global
--- component law is supplied. Both positive and zero depth instantiate the same native result.
+private theorem one_le_coins_of_two_supported {α : Type*} {p : PMF α} {k : ℕ}
+    {f : List Bool → α} {x y : α} (hp : p = (BitString.uniformList k).map f)
+    (hx : x ∈ p.support) (hy : y ∈ p.support) (hxy : x ≠ y) : 1 ≤ k := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp only [hp, BitString.uniformList_zero, PMF.pure_map, PMF.support_pure,
+      Set.mem_singleton_iff] at hx hy
+    exact absurd (hx.trans hy.symm) hxy
+  · exact hk
+
+-- The new endpoint derives hoisted scheme and adversary component budgets for this input-sized
+-- adversary; no fixed-n global component law is supplied, and the component replay laws rule out
+-- degenerate zero-coin witnesses on randomized encryption and choice.
 example (depthBudget : ℕ → ℕ)
-    (hdepthBudget : ComputableInPolyTime depthBudget encUnary encUnary) (bit : Bool) :
-    ∃ (encCoins chooseCoins guessCoins : ℕ → ℕ)
-      (evaluate : (ℕ × List Bool × List Bool) → List Bool → Bool),
+    (hdepthBudget : ComputableInPolyTime depthBudget encUnary encUnary)
+    (coins : ℕ → ℕ) (bit : Bool) :
+    ∃ (pkBound encCoins chooseCoins guessCoins : ℕ → ℕ)
+      (evalEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
+      (evalChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
+      (evalGuess : (ℕ × List Bool × List Bool) → List Bool → Bool),
+      let evaluate : (ℕ × List Bool × List Bool) → List Bool → Bool :=
+        fun (n, state, challenge) tape =>
+          Scheme.guessLinkCoins evalEncrypt
+            (fun input seed => publicKeyGameCoins evalChoose evalEncrypt evalGuess
+              bit (chooseCoins input.1) (encCoins input.1) input seed)
+            n (encCoins n) 2 state challenge tape
+      (∀ n keys, keys ∈ (ProbComp.eval (fixture.keyGen n)).support → keys.1.length ≤ pkBound n) ∧
+      (∀ n, 1 ≤ encCoins n ∧ 1 ≤ chooseCoins n) ∧
       ComputableInPolyTime (fun (input, tape) => evaluate input tape)
-        (encProd (encProd encUnary (encProd encBits encBits)) encBits) encBool ∧
+        encGuessCoinsInput encBool ∧
       PolynomiallyBounded (fun n => leveledGuessCoinBudget (2 * depthBudget n) 2
         (encCoins n) (chooseCoins n) (guessCoins n)) ∧
       ∀ n target, target ∈ (ProbComp.eval (fixture.keyGen n)).support →
-        ∀ choice, choice ∈ (ProbComp.eval ((fixture.modLinkAdversary (fun _ => 0)
+        ∀ choice, choice ∈ (ProbComp.eval ((fixture.modLinkAdversary coins
           (fun n => 2 * depthBudget n) (fun _ => 2)
           (publicKeyGame fixture inputSizedAdversary bit)).choose n target.1)).support →
         ∀ message challenge,
           challenge ∈ (ProbComp.eval (fixture.encrypt n target.1 message)).support →
-        ProbComp.eval ((fixture.modLinkAdversary (fun _ => 0) (fun n => 2 * depthBudget n)
+        ProbComp.eval ((fixture.modLinkAdversary coins (fun n => 2 * depthBudget n)
           (fun _ => 2) (publicKeyGame fixture inputSizedAdversary bit)).guess n
             choice.state challenge) =
           (BitString.uniformList (leveledGuessCoinBudget (2 * depthBudget n) 2
             (encCoins n) (chooseCoins n) (guessCoins n))).map
               (evaluate (n, choice.state, challenge)) := by
-  obtain ⟨encCoins, chooseCoins, guessCoins, evaluate, _, _, _, hevaluate, hpoly, hlaw⟩ :=
+  obtain ⟨pkBound, encCoins, evalEncrypt, _, _, _, hkeys_pk, henc, hadv⟩ :=
     Scheme.exists_modLinkAdversary_guess_coin_evaluator keyGen_ppt encrypt_ppt
-      inputSizedAdversary_ppt (coins := fun _ => 0) (budget := depthBudget)
-      (capacity := fun _ => 2) (width := fun _ => 2) secret_width (fun _ => le_rfl)
-      hdepthBudget (by fun_prop) bit
-  exact ⟨encCoins, chooseCoins, guessCoins, evaluate, hevaluate, hpoly, hlaw⟩
+  obtain ⟨chooseCoins, guessCoins, evalChoose, evalGuess, _, _, _, _, hchoose, _, hpoly, hstage⟩ :=
+    hadv inputSizedAdversary_ppt (fun n k hk => (secret_width n k hk).le) hdepthBudget (by fun_prop)
+  obtain ⟨hevaluate, hlaw⟩ := hstage coins bit
+  refine ⟨pkBound, encCoins, chooseCoins, guessCoins, evalEncrypt, evalChoose, evalGuess,
+    hkeys_pk, fun n => ⟨?_, ?_⟩, hevaluate, hpoly, hlaw⟩
+  · exact one_le_coins_of_two_supported (henc n [] false (Nat.zero_le _)).1
+      (x := [false, false, false]) (y := [false, false, true])
+      (by simp [fixture, ProbComp.eval_uniform])
+      (by simp [fixture, ProbComp.eval_uniform]) (by decide)
+  · have hpub : ([false] : List Bool).length ≤
+        publicKeyLengthBound (2 * depthBudget n) 2 (pkBound n) (encCoins n) := by
+      simp only [List.length_singleton, publicKeyLengthBound]; omega
+    refine one_le_coins_of_two_supported (hchoose n [false] hpub).1
+      (x := { msg₀ := false, msg₁ := false, state := [false, false] })
+      (y := { msg₀ := true, msg₁ := false, state := [false, true] }) ?_ ?_ (by decide)
+    · simp only [inputSizedAdversary, ProbComp.eval_bind, BitString.eval_sampleList,
+        ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+      exact ⟨[false], BitString.mem_support_uniformList_iff.mpr rfl, rfl⟩
+    · simp only [inputSizedAdversary, ProbComp.eval_bind, BitString.eval_sampleList,
+        ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+      exact ⟨[true], BitString.mem_support_uniformList_iff.mpr rfl, rfl⟩
 
 -- Zero depth still samples its indices but can only return the original rejection.
 -- This concerns the link sub-reduction; the complete modular reduction has a zero-link fallback.
@@ -472,13 +510,19 @@ example (message : Bool) : [false, true, false, true] ∉
     (ProbComp.eval (fixture.encrypt 0 [false] message)).support := by
   simp [fixture, ProbComp.eval_uniform]
 
--- The complete game derives all support premises internally, for both challenge worlds and
--- the input-sized adversary. The selector's unary coin family may be any native polynomial.
+-- The complete game derives all support premises internally, exposes `modLeveledGameCoins`
+-- directly, and retains the component replay laws (ruling out zero-coin key/encryption budgets).
 example (indexCoins depthBudget : ℕ → ℕ)
     (hindexCoins : ComputableInPolyTime indexCoins encUnary encUnary)
     (hdepthBudget : ComputableInPolyTime depthBudget encUnary encUnary) :
     ∃ (keyCoins encCoins chooseCoins guessCoins : ℕ → ℕ)
-      (evaluate : Bool → ℕ → List Bool → Bool),
+      (evalKey : ℕ → List Bool → List Bool × List Bool)
+      (evalEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
+      (evalChoose : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
+      (evalGuess : (ℕ × List Bool × List Bool) → List Bool → Bool),
+      let evaluate := modLeveledGameCoins evalKey evalEncrypt evalChoose evalGuess indexCoins
+        (fun n => 2 * depthBudget n) (fun _ => 2) keyCoins encCoins chooseCoins guessCoins
+      (∀ n, 1 ≤ keyCoins n ∧ 1 ≤ encCoins n) ∧
       (∀ bit, ComputableInPolyTime (fun (n, tape) => evaluate bit n tape)
         (encProd encUnary encBits) encBool) ∧
       PolynomiallyBounded (fun n => modLeveledGameCoinBudget (indexCoins n) (2 * depthBudget n)
@@ -488,12 +532,22 @@ example (indexCoins depthBudget : ℕ → ℕ)
           inputSizedAdversary) bit n) =
         (BitString.uniformList (modLeveledGameCoinBudget (indexCoins n) (2 * depthBudget n)
           2 (keyCoins n) (encCoins n) (chooseCoins n) (guessCoins n))).map (evaluate bit n) := by
-  obtain ⟨keyCoins, encCoins, chooseCoins, guessCoins, evaluate, _, _, _, _, hevaluate,
-    hpoly, hlaw⟩ := exists_modLeveledGame_coin_evaluator keyGen_ppt encrypt_ppt
-      inputSizedAdversary_ppt (coins := indexCoins) (budget := depthBudget)
-      (capacity := fun _ => 2) (width := fun _ => 2) secret_width (fun _ => le_rfl)
-      hindexCoins hdepthBudget (by fun_prop)
-  exact ⟨keyCoins, encCoins, chooseCoins, guessCoins, evaluate, hevaluate, hpoly, hlaw⟩
+  obtain ⟨keyCoins, encCoins, chooseCoins, guessCoins, evalKey, evalEncrypt, evalChoose, evalGuess,
+    _, _, _, _, _, _, _, _, hkey, _, henc, _, _, hevaluate, hpoly, hlaw⟩ :=
+      exists_modLeveledGame_coin_evaluator keyGen_ppt encrypt_ppt
+        inputSizedAdversary_ppt (coins := indexCoins) (budget := depthBudget)
+        (capacity := fun _ => 2) (width := fun _ => 2) secret_width (fun _ => le_rfl)
+        hindexCoins hdepthBudget (by fun_prop)
+  refine ⟨keyCoins, encCoins, chooseCoins, guessCoins, evalKey, evalEncrypt, evalChoose, evalGuess,
+    fun n => ⟨?_, ?_⟩, hevaluate, hpoly, hlaw⟩
+  · exact one_le_coins_of_two_supported (hkey n)
+      (x := ([false], [false, false])) (y := ([true], [true, false]))
+      ((keys_supported n _).mpr ⟨false, false, rfl⟩)
+      ((keys_supported n _).mpr ⟨true, false, rfl⟩) (by decide)
+  · exact one_le_coins_of_two_supported (henc n [] false (Nat.zero_le _)).1
+      (x := [false, false, false]) (y := [false, false, true])
+      (by simp [fixture, ProbComp.eval_uniform])
+      (by simp [fixture, ProbComp.eval_uniform]) (by decide)
 
 -- This fixture cannot satisfy encryption correctness: both messages encrypt to the same word.
 example : ¬ forgetful.Correct := by
@@ -522,6 +576,52 @@ example (depth capacity : ℕ → ℕ) (bit : Bool)
   ⟨Scheme.isPPT_dyadicExactLinkAdversary keyGen_ppt encrypt_ppt
       (isPPTOn_publicKeyGame encrypt_ppt adversary_ppt bit) hd hc,
     isPPT_dyadicExactLeveledAdversary keyGen_ppt encrypt_ppt adversary_ppt hd hc⟩
+
+-- Negative witness: `exactLeveledAdversary` itself is NOT strict-PPT at positive depth and
+-- capacity because its three-way uniform hop selector produces non-dyadic branch probability 1/3.
+example : ¬ (exactLeveledAdversary fixture (fun _ => 2) (fun _ => 2) adversary).IsPPT := by
+  intro hppt
+  let isHop0 (c : Encryption.ChoiceOut Bool) : Bool := !c.state.getD 0 true && !c.state.getD 1 true
+  obtain ⟨c, d, f, _, _, hlaw⟩ := hppt.choose.on.exists_total_seeded_evaluator
+  let q := c * ((encProd encUnary encBits (0, ([] : List Bool))).length + 1) ^ d
+  have heq := congrArg (fun p => Game.succProbability (p.map isHop0)) (hlaw (0, []) q le_rfl)
+  have hinner (r b : Fin 2) :
+      (ProbComp.eval (if r = 0 then
+        if b = 0 then
+          tagLeveledChoice true false <$>
+            (zeroLinkAdversary fixture (fun _ => 2) adversary).choose 0 []
+        else pure rejectLeveledChoice
+      else pure rejectLeveledChoice)).map isHop0 = PMF.pure false := by
+    split_ifs <;>
+      simp [isHop0, tagLeveledChoice, rejectLeveledChoice, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.map, Function.comp_def, PMF.bind_const]
+  have hlhs : (ProbComp.eval ((exactLeveledAdversary fixture (fun _ => 2) (fun _ => 2)
+      adversary).choose 0 [])).map isHop0 =
+      (PMF.uniformOfFintype (Fin 3)).bind fun i => PMF.pure (decide (i.val = 0)) := by
+    simp only [exactLeveledAdversary, zero_lt_two, and_self, ↓reduceDIte, ProbComp.eval_bind,
+      ProbComp.eval_uniform, PMF.map_bind]
+    refine congrArg (PMF.bind _) (funext fun i => ?_)
+    rcases i with ⟨_ | _ | _ | n, hn⟩
+    · simp [isHop0, tagLeveledChoice, PMF.map, Function.comp_def, PMF.bind_const]
+    · simp [isHop0, tagLeveledChoice, PMF.map, Function.comp_def, PMF.bind_const]
+    · simp [PMF.map_bind, hinner, PMF.bind_const]
+    · omega
+  have hrhs : ((BitString.uniformList q).map (f (0, []))).map isHop0 =
+      (PMF.uniformOfFintype (Fin q → Bool)).bind fun s =>
+        PMF.pure (isHop0 (f (0, []) (List.ofFn s))) := by
+    simp [BitString.uniformList, PMF.map, PMF.bind_bind, Function.comp_def]
+  have hite (b : Bool) : Game.succProbability (PMF.pure b) = if b then 1 else 0 := by
+    cases b <;> simp [Game.succProbability]
+  rw [hlhs, hrhs, Game.succProbability_uniform, Game.succProbability_uniform] at heq
+  simp only [Fintype.card_fin, Nat.cast_ofNat, Fin.sum_univ_three, Fin.isValue, Fin.val_zero,
+    decide_true, Fin.val_one, one_ne_zero, decide_false, Fin.val_two, OfNat.ofNat_ne_zero,
+    hite, ↓reduceIte, Bool.false_eq_true, add_zero, Fintype.card_fun, Fintype.card_bool,
+    Nat.cast_pow] at heq
+  rw [div_eq_div_iff (by norm_num) (pow_ne_zero q two_ne_zero), one_mul, mul_comm] at heq
+  have hnat : 2 ^ q =
+      3 * ∑ s : Fin q → Bool, if isHop0 (f (0, []) (List.ofFn s)) = true then 1 else 0 := by
+    exact_mod_cast heq
+  exact absurd (Nat.Prime.dvd_of_dvd_pow (by decide : Nat.Prime 3) ⟨_, hnat⟩) (by decide)
 
 -- This exposed-plaintext fixture has signed source gap -1, not a vacuous zero advantage.
 private theorem flat_signed_gap (attempts budget : ℕ → ℕ) (n : ℕ) :
@@ -605,21 +705,32 @@ example (bit : Bool) (n : ℕ) :
   cases bit <;> norm_num [Game.succProbability, ProbComp.intervalSuccess, hp, NNReal.coe_sub hle]
 
 -- A single native fair-coin machine per world runs the entire game for this adversary,
--- whose saved word and guess tape grow with its input, at every depth including zero.
+-- whose saved word and guess tape grow with its input, at every depth including zero, with
+-- non-degenerate component budgets and replay certified against `ModLeveledGameParameters.replay`.
 example (world : Bool) :
-    ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (machine : Turing.MultiTapePTM k Bool Q),
+    ∃ (qK qE : ℕ → ℕ) (k : ℕ) (Q : Type) (_ : Finite Q) (machine : Turing.MultiTapePTM k Bool Q),
+      (∀ n, 1 ≤ qK n ∧ 1 ≤ qE n) ∧
       ∀ n, ∃ t s : ℕ,
         ProbComp.eval (machine.runClosed t (encUnary n)) =
           (ProbComp.eval (Encryption.game fixture.keyGen fixture.encrypt
             (modLeveledAdversary fixture (fun n => n + 1) (fun n => 2 * n)
               (fun _ => 2) inputSizedAdversary) world n)).map encBool ∧
         machine.toNTM.RunsInSpace (encUnary n) s := by
-  obtain ⟨_, _, _, _, kp, P, _, preparer, _, _, _, _, _, hworld⟩ :=
+  obtain ⟨qK, qE, _, _, _, _, _, _, kp, P, _, preparer, _, _, _, _, _, _, _, _, _, _,
+    hkey, _, henc, _, _, _, _, _, hworld⟩ :=
     exists_modLeveledGameMachine keyGen_ppt encrypt_ppt inputSizedAdversary_ppt
       (width := fun _ => 2) (coins := fun n => n + 1) (budget := id) (capacity := fun _ => 2)
       secret_width (fun _ => le_rfl) (by fun_prop) (by fun_prop) (by fun_prop)
   obtain ⟨kr, R, _, replay, _, _, _, _, hspec⟩ := hworld world
-  exact ⟨_, _, inferInstance, Turing.MultiTapePTM.sampleAndReplay preparer replay,
-    fun n => ⟨_, _, (hspec n).2.2.1, (hspec n).2.2.2⟩⟩
+  refine ⟨qK, qE, _, _, inferInstance, Turing.MultiTapePTM.sampleAndReplay preparer replay,
+    fun n => ⟨?_, ?_⟩, fun n => ⟨_, _, (hspec n).2.2.2.1, (hspec n).2.2.2.2⟩⟩
+  · exact one_le_coins_of_two_supported (hkey n)
+      (x := ([false], [false, false])) (y := ([true], [true, false]))
+      ((keys_supported n _).mpr ⟨false, false, rfl⟩)
+      ((keys_supported n _).mpr ⟨true, false, rfl⟩) (by decide)
+  · exact one_le_coins_of_two_supported (henc n [] false (Nat.zero_le _)).1
+      (x := [false, false, false]) (y := [false, false, true])
+      (by simp [fixture, ProbComp.eval_uniform])
+      (by simp [fixture, ProbComp.eval_uniform]) (by decide)
 
 end CslibFrontierTests.Crypto.LeveledSecurity
