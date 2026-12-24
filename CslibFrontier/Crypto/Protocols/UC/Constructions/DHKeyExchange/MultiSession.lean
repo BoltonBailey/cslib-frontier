@@ -616,8 +616,8 @@ section Emulation
 private theorem sampled_dhMulti_eq_parFinLazy (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (gen : ℕ → ProbComp F.Desc)
-    (L : ℕ → ℕ)
-    (hLbound : ∀ κ d, d ∈ (gen κ).eval.support →
+    (L : ℕ → ℕ) (κ : ℕ)
+    (hLbound : ∀ d, d ∈ (gen κ).eval.support →
       ((keGroupMultiPartyPort F descDecoder sidDecoder).reply none).length ≤ L κ ∧
       ((keGroupMultiPartyPort F descDecoder sidDecoder).reply (some (Sum.inl d))).length ≤ L κ ∧
       (∀ x : F.Carrier d,
@@ -647,8 +647,7 @@ private theorem sampled_dhMulti_eq_parFinLazy (F : DecodablePrimeOrderGroupFamil
       (execDist κ aux).eval =
         (gen κ).eval.bind fun d =>
           ((SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d)).run
-            ((dhMultiTupleOracle F SID d).link (absorbAdversary ∅ A Z κ aux))).eval)
-    (κ : ℕ) :
+            ((dhMultiTupleOracle F SID d).link (absorbAdversary ∅ A Z κ aux))).eval) :
     let execI := WordInterface.exec (keGroupMultiPartyPort F descDecoder sidDecoder)
       (dhMultiRealNetPort F descDecoder sidDecoder)
     let rawProg : ProbOracleComp (execSpec 2 (SubSessionInput SID KeGroupInput)
@@ -671,8 +670,137 @@ private theorem sampled_dhMulti_eq_parFinLazy (F : DecodablePrimeOrderGroupFamil
   simp only [← Machine.run_comp]
   rw [← Machine.eval_run_sample_bind]
   obtain ⟨hi, hs⟩ := dhMultiTupleMachine_inv_and_reply F descDecoder sidDecoder
-    triple htriple L κ d (hLbound κ d hd)
+    triple htriple L κ d (hLbound d hd)
   exact (eval_run_adapt_lowerWith_of_inv _ execI (L κ) _ hi hs rawProg).symm
+
+/-- Uniform lowered-and-adapted all-honest (`C = ∅`) multi-session execution program sampling
+`aux ← draw κ` internally and lowering `absorbAdversary ∅ A Z κ aux` at wire reply cap `L κ`. -/
+@[expose] noncomputable def dhMultiLoweredAbsorbedProg
+    (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
+    {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID)
+    {AdvQ AdvR : Type} (L : ℕ → ℕ)
+    (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+      (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR)
+    (Z : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR)
+    (draw : Computational.Sampler) (κ : ℕ) :
+    ProbOracleComp (execSpec 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+      (DhMultiRealQ SID) (DhMultiRealR F)) Bool :=
+  let execI := WordInterface.exec (keGroupMultiPartyPort F descDecoder sidDecoder)
+    (dhMultiRealNetPort F descDecoder sidDecoder)
+  execI.toOracleCodec.adapt
+    ((ProbOracleComp.sample (draw κ) >>= fun aux =>
+      absorbAdversary ∅ A Z κ aux).lowerWith execI (L κ))
+
+/-- Uniform single-DDH distinguisher for all-honest (`C = ∅`) multi-session DHKE built from
+`dhMultiLoweredAbsorbedProg` via `dhMultiMultiDDHDistinguisherProg` and
+`PrimeOrderGroupFamily.multiDDHToDDHDistinguisher`, sampling `aux ← draw κ` internally without
+fixing `aux` or quantifying a per-`(κ, Z)` environment. -/
+@[expose] noncomputable def dhMultiLoweredDDHDistinguisher
+    (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
+    {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID)
+    {AdvQ AdvR : Type} (L Q : ℕ → ℕ)
+    (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+      (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR)
+    (Z : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR)
+    (draw : Computational.Sampler) : F.toPrimeOrderGroupFamily.DDHDistinguisher :=
+  F.toPrimeOrderGroupFamily.multiDDHToDDHDistinguisher (fun κ => Q κ + 1) (fun _ => 1)
+    (dhMultiMultiDDHDistinguisherProg F SID Q
+      (dhMultiLoweredAbsorbedProg F descDecoder sidDecoder L A Z draw))
+
+private theorem toNNReal_tsum_invOrder (F : PrimeOrderGroupFamily) (p : PMF F.Desc) :
+    (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹).toNNReal =
+      ∑' d : F.Desc, (p d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
+  have hle : (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹) ≤ 1 :=
+    (tsum_le_tsum (fun d =>
+      mul_le_of_le_one_right' (ENNReal.inv_le_one.mpr (Nat.one_le_cast.mpr
+        (F.prime_order d).one_lt.le)))).trans_eq p.tsum_coe
+  have hne : (∑' d : F.Desc, p d * (F.order d : ℝ≥0∞)⁻¹) ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top hle
+  have hterm : ∀ d : F.Desc,
+      (((p d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) =
+        p d * (F.order d : ℝ≥0∞)⁻¹ := fun d => by
+    rw [ENNReal.coe_mul, ENNReal.coe_toNNReal (p.apply_ne_top d),
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero), ENNReal.coe_natCast]
+  have hsum : Summable fun d : F.Desc => (p d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
+    rw [← ENNReal.tsum_coe_ne_top_iff_summable]
+    simpa only [hterm] using hne
+  apply ENNReal.coe_injective
+  rw [ENNReal.coe_toNNReal hne, ENNReal.coe_tsum hsum]
+  exact tsum_congr fun d => (hterm d).symm
+
+/-- Uniform strict-PPT all-honest (`C = ∅`) multi-session DDH reduction: for any unary polytime
+wire reply cap `L`, strict-PPT adversary `A`, strict-PPT environment `Z` satisfying
+`AdversaryCap`, and strict-PPT auxiliary-input sampler `draw`, extracts one unary polytime query
+schedule `Q` certifying `IsPPT` on `dhMultiLoweredDDHDistinguisher` and bounding the sampled
+all-honest advantage for every `gen` and `κ` whose honest wire replies fit in `L κ`. -/
+theorem exists_dhMultiLoweredDDH_reduction (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
+    (sidDecoder : Decoder encSID) {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
+    {L : ℕ → ℕ} (hL : ComputableInPolyTime L encUnary encUnary)
+    {A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
+      (DhMultiNetQ SID) (DhNetR F) AdvQ AdvR}
+    {Z : Environment 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) AdvQ AdvR}
+    {draw : Computational.Sampler}
+    (hA : A.IsPPT (dhMultiRealNetPort F descDecoder sidDecoder) control)
+    (hZ : Z.IsPPT (keGroupMultiPartyPort F descDecoder sidDecoder) control)
+    (hcapA : Computational.AdversaryCap (keGroupMultiPartyPort F descDecoder sidDecoder)
+      (dhMultiRealNetPort F descDecoder sidDecoder) control A ∅ Z)
+    (hdraw : IsPPTOn encUnary encBits draw) :
+    ∃ Q : ℕ → ℕ, ComputableInPolyTime Q encUnary encUnary ∧ PolynomiallyBounded Q ∧
+      (dhMultiLoweredDDHDistinguisher F descDecoder sidDecoder L Q A Z draw).IsPPT ∧
+      ∀ (gen : ℕ → ProbComp F.Desc) (κ : ℕ),
+        (∀ d, d ∈ (gen κ).eval.support →
+          ((keGroupMultiPartyPort F descDecoder sidDecoder).reply none).length ≤ L κ ∧
+          ((keGroupMultiPartyPort F descDecoder sidDecoder).reply (some (Sum.inl d))).length ≤
+            L κ ∧
+          (∀ x : F.Carrier d,
+            ((keGroupMultiPartyPort F descDecoder sidDecoder).reply
+              (some (Sum.inr (F.encode d x)))).length ≤ L κ) ∧
+          ((dhMultiRealNetPort F descDecoder sidDecoder).reply (Sum.inl none)).length ≤ L κ ∧
+          ((dhMultiRealNetPort F descDecoder sidDecoder).reply (Sum.inr (Sum.inl none))).length ≤
+            L κ ∧
+          ((dhMultiRealNetPort F descDecoder sidDecoder).reply
+            (Sum.inr (Sum.inl (some d)))).length ≤ L κ ∧
+          ((dhMultiRealNetPort F descDecoder sidDecoder).reply
+            (Sum.inr (Sum.inr (Sum.inl none)))).length ≤ L κ ∧
+          ((dhMultiRealNetPort F descDecoder sidDecoder).reply
+            (Sum.inr (Sum.inr (Sum.inr none)))).length ≤ L κ ∧
+          (∀ x : F.Carrier d,
+            ((dhMultiRealNetPort F descDecoder sidDecoder).reply
+              (Sum.inr (Sum.inr (Sum.inr (some (F.encode d x)))))).length ≤ L κ)) →
+        Game.advantage (Computational.sampled (exec (dhMultiReal F gen SID) A ∅ Z) draw κ)
+            (Computational.sampled
+              (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅ Z)
+              draw κ) ≤
+          Game.advantage
+            (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval)
+              (dhMultiLoweredDDHDistinguisher F descDecoder sidDecoder L Q A Z draw) κ)
+            (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval)
+              (dhMultiLoweredDDHDistinguisher F descDecoder sidDecoder L Q A Z draw) κ) +
+            (∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) +
+            (10 * (Q κ + 1) : ℝ≥0) / 2 ^ κ := by
+  let party := keGroupMultiPartyPort F descDecoder sidDecoder
+  let realNet := dhMultiRealNetPort F descDecoder sidDecoder
+  have hwprog := isOraclePPTOn_loweredAbsorbed hA hZ hcapA hdraw hL
+  have hprogPPT := isPPT_adapt_loweredAbsorbed (party := party) (realNet := realNet) hwprog
+  obtain ⟨Q, hQpoly, hQpb, hQ⟩ :=
+    exists_queryBound_adapt_loweredAbsorbed (party := party) (realNet := realNet) hwprog
+  refine ⟨Q, hQpoly, hQpb,
+    F.toPrimeOrderGroupFamily.isPPT_multiDDHToDDHDistinguisher (hQpoly.unary_add' (.const 1))
+      (.const 1)
+      (isPPT_dhMultiMultiDDHDistinguisher_prog F descDecoder sidDecoder Q hQpoly
+        (fun κ _ => dhMultiLoweredAbsorbedProg F descDecoder sidDecoder L A Z draw κ) hprogPPT []),
+    fun gen κ hLbound => ?_⟩
+  rw [sampled_dhMulti_eq_parFinLazy F descDecoder sidDecoder gen L κ hLbound (dhRealTriple F)
+      (mem_support_dhRealTriple_valid F) A Z draw (exec (dhMultiReal F gen SID) A ∅ Z)
+      (fun n aux => eval_exec_dhMultiReal_empty F gen A Z n aux),
+    sampled_dhMulti_eq_parFinLazy F descDecoder sidDecoder gen L κ hLbound (dhRandomTriple F)
+      (mem_support_dhRandomTriple_valid F) A Z draw
+      (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅ Z)
+      (fun n aux => eval_exec_dhMultiIdeal_empty F gen A Z n aux),
+    ← toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily (gen κ).eval]
+  exact advantage_dhMulti_prog_le_of_queryBounded F gen Q
+    (dhMultiLoweredAbsorbedProg F descDecoder sidDecoder L A Z draw) κ (hQ κ)
 
 /-- Designated computational UC witness showing `compSim (dhMultiSim F SID) A` simulates any
 `dhMultiSource`-eligible adversary `A` over any control port `control` under
@@ -683,9 +811,8 @@ strict-PPT word model, #11047 / #8377 / #6043 / #5293; not ITM UC [Canetti2020])
 * **Corrupted sets (`C.Nonempty`):** exact zero-advantage simulation via
   `eval_exec_dhMulti_eq_of_nonempty`.
 * **All-honest case (`C = ∅`):** reduces to a single `F.DDH` call via the factor-`1` reduction
-  `advantage_dhMulti_prog_le_of_queryBounded` + `isPPT_dhMultiMultiDDHDistinguisher_prog` +
-  `PrimeOrderGroupFamily.isPPT_multiDDHToDDHDistinguisher`, using the polynomial reply truncation
-  bound `L κ` from `hgen` and `F.toPrimeOrderGroupFamily.exists_length_encode_le`.
+  `exists_dhMultiLoweredDDH_reduction`, using the polynomial reply truncation bound `L κ` from
+  `hgen` and `F.toPrimeOrderGroupFamily.exists_length_encode_le`.
 
 `hA` requires `DhMultiAdversaryAdmissible`, which excludes stateful adversaries storing `d` or
 leaked peer shares across activations (`steady`) and even stateless active corrupted-party
@@ -711,44 +838,15 @@ theorem dhMultiWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
     fun _ _ hZ => ⟨hZ.1, trivial⟩, fun C Z hZ => ?_⟩
   rcases C.eq_empty_or_nonempty with rfl | hC
   · intro draw hdraw
-    let party := keGroupMultiPartyPort F descDecoder sidDecoder
-    let realNet := dhMultiRealNetPort F descDecoder sidDecoder
-    let execI := WordInterface.exec party realNet
     obtain ⟨L, hL, hLbound⟩ := exists_replyLen_poly_of_isPPTOn F descDecoder sidDecoder gen hgen
-    have hwprog := isOraclePPTOn_loweredAbsorbed hA.1 hZ.1 hZ.2 hdraw hL
-    have hprogPPT := isPPT_adapt_loweredAbsorbed (party := party) (realNet := realNet) hwprog
-    obtain ⟨Q, hQpoly, hQpb, hQ⟩ :=
-      exists_queryBound_adapt_loweredAbsorbed (party := party) (realNet := realNet) hwprog
-    let prog (κ : ℕ) := execI.toOracleCodec.adapt
-      ((ProbOracleComp.sample (draw κ) >>= fun aux =>
-        absorbAdversary ∅ A Z κ aux).lowerWith execI (L κ))
-    let D := F.toPrimeOrderGroupFamily.multiDDHToDDHDistinguisher (fun κ => Q κ + 1) (fun _ => 1)
-      (dhMultiMultiDDHDistinguisherProg F SID Q prog)
-    have hD : D.IsPPT :=
-      F.toPrimeOrderGroupFamily.isPPT_multiDDHToDDHDistinguisher (hQpoly.unary_add' (.const 1))
-        (.const 1)
-        (isPPT_dhMultiMultiDDHDistinguisher_prog F descDecoder sidDecoder Q hQpoly
-          (fun κ _ => prog κ) hprogPPT [])
-    have hadv (κ : ℕ) :
-        Game.advantage (Computational.sampled (exec (dhMultiReal F gen SID) A ∅ Z) draw κ)
-            (Computational.sampled
-              (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅ Z)
-              draw κ) ≤
-          Game.advantage (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval) D κ)
-            (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval) D κ) +
-            (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-            (10 * (Q κ + 1) : ℝ≥0) / 2 ^ κ := by
-      rw [sampled_dhMulti_eq_parFinLazy F descDecoder sidDecoder gen L hLbound (dhRealTriple F)
-          (mem_support_dhRealTriple_valid F) A Z draw (exec (dhMultiReal F gen SID) A ∅ Z)
-          (fun κ aux => eval_exec_dhMultiReal_empty F gen A Z κ aux) κ,
-        sampled_dhMulti_eq_parFinLazy F descDecoder sidDecoder gen L hLbound (dhRandomTriple F)
-          (mem_support_dhRandomTriple_valid F) A Z draw
-          (exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) ∅ Z)
-          (fun κ aux => eval_exec_dhMultiIdeal_empty F gen A Z κ aux) κ]
-      exact advantage_dhMulti_prog_le_of_queryBounded F gen Q prog κ (hQ κ)
+    obtain ⟨Q, _, hQpb, hD, hadv⟩ :=
+      exists_dhMultiLoweredDDH_reduction F descDecoder sidDecoder hL hA.1 hZ.1 hZ.2 hdraw
     have _ := hddh _ hD
-    have _ := hddh.negligible_expected_inv_order
-    negligible using hadv
+    have _ : Negligible fun κ =>
+        ∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
+      simpa only [← toNNReal_tsum_invOrder F.toPrimeOrderGroupFamily] using
+        hddh.negligible_expected_inv_order
+    negligible using fun κ => hadv gen κ (hLbound κ)
   · exact Computational.Close.of_eval_eq fun κ aux =>
       eval_exec_dhMulti_eq_of_nonempty F gen C hC A Z κ aux
 
