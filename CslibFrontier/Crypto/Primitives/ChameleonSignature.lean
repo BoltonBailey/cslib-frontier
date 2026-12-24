@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp
@@ -53,18 +54,21 @@ both generically over any typed `ChameleonHash` and `Signature.Scheme` and compu
 
 2. **Fair-coin word-level discrete-log chameleon signatures (`dlChameleonSigSign`,
    `dlChameleonSigVerify`, `dlChameleonSigAdapt`, `dlChameleonSigEufCmaGame`):**
-   Instantiates hash-then-sign over `PrimeOrderGroupFamily.dlChameleonHash` using fair-coin valid
-   key generation (`dlChameleonWordKeyGenProb`), fair-coin randomness (`sampleExp`), polynomial-time
-   word forging (`dlChameleonForgeNat`), and an arbitrary `WordSignatureScheme` `S`:
-   - **Correctness, key/framing validation, and statistical non-transferability
-     (`dlChameleonSigVerify_encode_zero`, `dlChameleonSigVerify_eq_false_of_ne_encProd`,
-     `dlChameleonSigVerify_sign`, `dlChameleonSigVerify_sign_keyGen`,
-     `dlChameleonSigVerify_adapt`, `advantage_dlChameleonSigAdapt_sign_le`):** verification rejects
-     the identity chameleon public key `F.encode d 0` and non-canonical signature pair framings,
-     honest fair-coin key generation never emits `F.encode d 0`, honest and adapted signatures
-     verify on canonical `ZMod (F.order d)` message words (`ValidPedersenMessage`), and
-     online-offline adapted signatures lie within `2 / 2 ^ n` statistical distance of fresh
-     signatures for any valid key-trapdoor pair.
+   Instantiates hash-then-sign over `PrimeOrderGroupFamily.dlChameleonHash` for any
+   `DecodablePrimeOrderGroupFamily` `F` using fair-coin valid key generation
+   (`dlChameleonWordKeyGenProb`), fair-coin randomness (`sampleExp`), polynomial-time word forging
+   (`dlChameleonForgeNat`), and an arbitrary `WordSignatureScheme` `S`:
+   - **Correctness, subgroup/key/framing validation, and statistical non-transferability
+     (`dlChameleonSigVerify_eq_false_of_isElem_false`, `dlChameleonSigVerify_encode_zero`,
+     `dlChameleonSigVerify_eq_false_of_ne_encProd`, `dlChameleonSigVerify_sign`,
+     `dlChameleonSigVerify_sign_keyGen`, `dlChameleonSigVerify_adapt`,
+     `advantage_dlChameleonSigAdapt_sign_le`):** verification enforces canonical prime-order
+     subgroup membership `F.isElem (d, encPk)`, rejects the identity chameleon public key
+     `F.encode d 0` and non-canonical signature pair framings, honest fair-coin key generation
+     always emits a canonical non-identity subgroup element, honest and adapted signatures verify
+     on canonical `ZMod (F.order d)` message words (`ValidPedersenMessage`), and online-offline
+     adapted signatures lie within `2 / 2 ^ n` statistical distance of fresh signatures for any
+     valid key-trapdoor pair.
    - **Certified PPT EUF-CMA reduction (`dlChameleonSigToBaseForger`,
      `dlChameleonSigToCollisionFinder`, `succProbability_dlChameleonSigEufCmaGame_le`,
      `succProbability_dlChameleonSigEufCmaGame_le_discreteLog`, `eufCMA_dlChameleonSig`):** any
@@ -101,14 +105,15 @@ both generically over any typed `ChameleonHash` and `Signature.Scheme` and compu
 * `Cslib.Crypto.ChameleonSignature.isPPTOn_dlChameleonSigSign`,
   `Cslib.Crypto.ChameleonSignature.computableInPolyTime_dlChameleonSigVerify`,
   `Cslib.Crypto.ChameleonSignature.computableInPolyTime_dlChameleonSigAdapt`,
+  `Cslib.Crypto.ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false`,
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigVerify_encode_zero`,
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigVerify_eq_false_of_ne_encProd`,
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigVerify_sign`,
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigVerify_sign_keyGen`,
   `Cslib.Crypto.ChameleonSignature.dlChameleonSigVerify_adapt`,
-  `Cslib.Crypto.ChameleonSignature.advantage_dlChameleonSigAdapt_sign_le`: efficiency, rejection of
-  identity keys and malformed signature framing, correctness (including honest keygen), and
-  `2 / 2 ^ n` fair-coin non-transferability for DL chameleon signatures.
+  `Cslib.Crypto.ChameleonSignature.advantage_dlChameleonSigAdapt_sign_le`: efficiency, canonical
+  subgroup/non-identity key and signature-framing validation, correctness (including honest
+  keygen), and `2 / 2 ^ n` fair-coin non-transferability for DL chameleon signatures.
 * `Cslib.Crypto.ChameleonSignature.isOraclePPT_dlChameleonSigToBaseForger`,
   `Cslib.Crypto.ChameleonSignature.isPPTOn_dlChameleonSigToCollisionFinder`,
   `Cslib.Crypto.ChameleonSignature.succProbability_dlChameleonSigEufCmaGame_le`,
@@ -251,7 +256,7 @@ end Generic
 
 section DiscreteLogWord
 
-variable (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
+variable (F : DecodablePrimeOrderGroupFamily) (S : WordSignatureScheme)
 
 /-- Fair-coin word-level signing for the DL chameleon signature scheme: draws `r ← F.sampleExp n d`,
 hashes `(ofBits m, r)` via `F.encodePedersenCommit`, signs the digest under `S.sign ssk`, and
@@ -263,14 +268,14 @@ returns `encProd encBits encBits (r.bits, σ)`. -/
   let σ ← S.sign ssk digest
   return encProd encBits encBits (r.bits, σ)
 
-/-- Deterministic word-level verification for the DL chameleon signature scheme: rejects the
-identity chameleon public key `F.encode d 0`, decodes `(rWord, σ)` from `sig` checking canonical
-`encProd encBits encBits` pair framing, checks that `m` and `rWord` are canonical modulo
-`F.order d`, and verifies `σ` on `F.encodePedersenCommit (d, encPk, ofBits m, ofBits rWord)` under
-`S.verify spk`. -/
+/-- Deterministic word-level verification for the DL chameleon signature scheme: checks canonical
+prime-order subgroup membership `F.isElem (d, encPk)`, rejects the identity chameleon public key
+`F.encode d 0`, decodes `(rWord, σ)` from `sig` checking canonical `encProd encBits encBits` pair
+framing, checks that `m` and `rWord` are canonical modulo `F.order d`, and verifies `σ` on
+`F.encodePedersenCommit (d, encPk, ofBits m, ofBits rWord)` under `S.verify spk`. -/
 @[expose] def dlChameleonSigVerify (d : F.Desc) (encPk spk m sig : List Bool) : Bool :=
   let pair := (Decoder.bits.pair Decoder.bits).decode sig
-  (encPk != F.encode d 0) &&
+  F.isElem (d, encPk) && (encPk != F.encode d 0) &&
     (encProd encBits encBits pair == sig) &&
     F.validPedersenMessageBool d m && F.validPedersenMessageBool d pair.1 &&
     S.verify spk (F.encodePedersenCommit (d, encPk, ofBits m, ofBits pair.1)) pair.2
@@ -283,22 +288,30 @@ returning `encProd encBits encBits (r'.bits, σ₀)` with zero calls to `S.sign`
   let r' := dlChameleonForgeNat (F.order d) (ofBits td) (ofBits m₀) (ofBits pair.1) (ofBits m)
   encProd encBits encBits (r'.bits, pair.2)
 
-/-- Verification on an `encProd encBits encBits`-encoded `(rWord, σ)` signature rejects the
-identity chameleon public key `F.encode d 0`, checks canonicality of `m` and `rWord`, and verifies
-`σ` on `F.encodePedersenCommit (d, encPk, ofBits m, ofBits rWord)`. -/
+/-- Verification on an `encProd encBits encBits`-encoded `(rWord, σ)` signature enforces canonical
+subgroup membership `F.isElem (d, encPk)`, rejects the identity chameleon public key
+`F.encode d 0`, checks canonicality of `m` and `rWord`, and verifies `σ` on
+`F.encodePedersenCommit (d, encPk, ofBits m, ofBits rWord)`. -/
 theorem dlChameleonSigVerify_encProd (d : F.Desc) (encPk spk m rWord σ : List Bool) :
     dlChameleonSigVerify F S d encPk spk m (encProd encBits encBits (rWord, σ)) =
-      ((encPk != F.encode d 0) && F.validPedersenMessageBool d m &&
+      (F.isElem (d, encPk) && (encPk != F.encode d 0) && F.validPedersenMessageBool d m &&
         F.validPedersenMessageBool d rWord &&
         S.verify spk (F.encodePedersenCommit (d, encPk, ofBits m, ofBits rWord)) σ) := by
   unfold dlChameleonSigVerify
   rw [(Decoder.bits.pair Decoder.bits).decode_enc]
   simp only [beq_self_eq_true, Bool.and_true]
 
+/-- `dlChameleonSigVerify` rejects any chameleon public key word `encPk` that fails canonical
+subgroup membership `F.isElem (d, encPk)`. -/
+theorem dlChameleonSigVerify_eq_false_of_isElem_false (d : F.Desc) (encPk spk m sig : List Bool)
+    (hnot : F.isElem (d, encPk) = false) :
+    dlChameleonSigVerify F S d encPk spk m sig = false := by
+  simp only [dlChameleonSigVerify, hnot, Bool.false_and]
+
 /-- `dlChameleonSigVerify` always rejects the identity chameleon public key `F.encode d 0`. -/
 theorem dlChameleonSigVerify_encode_zero (d : F.Desc) (spk m sig : List Bool) :
     dlChameleonSigVerify F S d (F.encode d 0) spk m sig = false := by
-  simp only [dlChameleonSigVerify, bne_self_eq_false, Bool.false_and]
+  simp only [dlChameleonSigVerify, bne_self_eq_false, Bool.and_false, Bool.false_and]
 
 /-- `dlChameleonSigVerify` rejects any signature word `sig` that is not canonically framed by
 `encProd encBits encBits`. -/
@@ -367,8 +380,10 @@ theorem computableInPolyTime_dlChameleonSigAdapt {α : Type} {enc : α ↪ List 
   realize_ppt
 
 /-- Honest DL chameleon signing verifies on every canonical message `F.ValidPedersenMessage d m`
-under any non-identity chameleon public key `encPk ≠ F.encode d 0` and supported `S`-key pair. -/
+under any canonical non-identity subgroup public key (`F.isElem (d, encPk) = true` and
+`encPk ≠ F.encode d 0`) and supported `S`-key pair. -/
 theorem dlChameleonSigVerify_sign {n : ℕ} {d : F.Desc} {encPk spk ssk m sig : List Bool}
+    (hisElem : F.isElem (d, encPk) = true)
     (hpk : encPk ≠ F.encode d 0)
     (hkeys : (spk, ssk) ∈ (ProbComp.eval (S.keyGen n)).support)
     (hm : F.ValidPedersenMessage d m)
@@ -381,11 +396,12 @@ theorem dlChameleonSigVerify_sign {n : ℕ} {d : F.Desc} {encPk spk ssk m sig : 
     ⟨by simpa only [ofBits_bits] using hrlt, by simp only [ofBits_bits]⟩
   rw [dlChameleonSigVerify_encProd]
   simp only [Bool.and_eq_true, bne_iff_ne, validPedersenMessageBool_eq_true_iff, ofBits_bits]
-  exact ⟨⟨⟨hpk, hm⟩, hrm⟩, hv⟩
+  exact ⟨⟨⟨⟨hisElem, hpk⟩, hm⟩, hrm⟩, hv⟩
 
-/-- Honest fair-coin key generation `F.dlChameleonWordKeyGenProb` never emits the identity
-chameleon public key `F.encode d 0`, so honest signing under any supported chameleon and base key
-pair verifies on every canonical message `F.ValidPedersenMessage d m`. -/
+/-- Honest fair-coin key generation `F.dlChameleonWordKeyGenProb` always emits a canonical
+non-identity subgroup public key (`F.isElem` and `≠ F.encode d 0`), so honest signing under any
+supported chameleon and base key pair verifies on every canonical message
+`F.ValidPedersenMessage d m`. -/
 theorem dlChameleonSigVerify_sign_keyGen {n : ℕ} {d : F.Desc}
     {chPk td spk ssk m sig : List Bool}
     (hch : (chPk, td) ∈ (ProbComp.eval (F.dlChameleonWordKeyGenProb n d)).support)
@@ -400,6 +416,10 @@ theorem dlChameleonSigVerify_sign_keyGen {n : ℕ} {d : F.Desc}
   obtain ⟨hsk0, hpkEq⟩ := F.validKey_of_mem_support_dlChameleonKeyGenProb n d hkv
   have hdrop : dropDelimited (encProd F.encDesc encBits (d, F.encode d pk)) = F.encode d pk := by
     simp only [encProd_apply, encBits_apply, dropDelimited_delimit_append]
+  have hisElem : F.isElem (d, dropDelimited (encProd F.encDesc encBits (d, F.encode d pk))) =
+      true := by
+    rw [hdrop]
+    exact F.isElem_encode d pk
   have hne : dropDelimited (encProd F.encDesc encBits (d, F.encode d pk)) ≠ F.encode d 0 := by
     rw [hdrop]
     intro heq
@@ -407,7 +427,7 @@ theorem dlChameleonSigVerify_sign_keyGen {n : ℕ} {d : F.Desc}
     have hsmul : sk • F.generator d = (0 : ZMod (F.order d)) • F.generator d := by
       rw [hpkEq, hpk0, zero_smul]
     exact hsk0 (F.smul_generator_injective d hsmul)
-  exact dlChameleonSigVerify_sign F S hne hkeys hm hsig
+  exact dlChameleonSigVerify_sign F S hisElem hne hkeys hm hsig
 
 /-- Word-level trapdoor / online-offline adaptation preserves verification on canonical messages
 under any valid key-trapdoor pair. -/
@@ -419,7 +439,7 @@ theorem dlChameleonSigVerify_adapt {d : F.Desc} {pk : F.Carrier d} {td spk m₀ 
       (dlChameleonSigAdapt F d td m₀ m sig) = true := by
   unfold dlChameleonSigVerify at hver
   simp only [Bool.and_eq_true] at hver
-  obtain ⟨⟨⟨⟨hpkNe, _⟩, _⟩, _⟩, hSver⟩ := hver
+  obtain ⟨⟨⟨⟨⟨hpkElem, hpkNe⟩, _⟩, _⟩, _⟩, hSver⟩ := hver
   unfold dlChameleonSigAdapt
   rw [dlChameleonSigVerify_encProd]
   set r' := dlChameleonForgeNat (F.order d) (ofBits td) (ofBits m₀)
@@ -433,8 +453,9 @@ theorem dlChameleonSigVerify_adapt {d : F.Desc} {pk : F.Carrier d} {td spk m₀ 
     simp only [encodePedersenCommit_encode, ofBits_bits, r', dlChameleonForgeNat_cast]
     exact congrArg (F.encode d) ((F.dlChameleonHash d).hash_forge hvalid (ofBits m₀)
       (ofBits ((Decoder.bits.pair Decoder.bits).decode sig).1) (ofBits m))
-  rw [hhash, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true]
-  exact ⟨⟨⟨hpkNe, (F.validPedersenMessageBool_eq_true_iff _ _).mpr hm⟩,
+  rw [hhash]
+  simp only [Bool.and_eq_true]
+  exact ⟨⟨⟨⟨hpkElem, hpkNe⟩, (F.validPedersenMessageBool_eq_true_iff _ _).mpr hm⟩,
     (F.validPedersenMessageBool_eq_true_iff _ _).mpr hr'm⟩, hSver⟩
 
 /-- **Fair-coin statistical online–offline equivalence / non-transferability (`≤ 2 / 2 ^ n`)**: for
@@ -795,7 +816,7 @@ theorem succProbability_dlChameleonSigEufCmaGame_le (gen : ℕ → ProbComp F.De
       dlChameleonSigVerify F S d (F.encode d kv.1) keys.1 mStar sigStar)
   · simp [Game.succProbability]
   · simp only [dlChameleonSigVerify, Bool.and_eq_true] at hwin
-    obtain ⟨hfresh, ⟨⟨⟨⟨_, _⟩, hmStar⟩, hrStar⟩, hSver⟩⟩ := hwin
+    obtain ⟨hfresh, ⟨⟨⟨⟨⟨_, _⟩, _⟩, hmStar⟩, hrStar⟩, hSver⟩⟩ := hwin
     set digestStar := F.encodePedersenCommit
       (d, F.encode d kv.1, ofBits mStar, ofBits ((Decoder.bits.pair Decoder.bits).decode sigStar).1)
     cases hfind : (log.find? fun p =>

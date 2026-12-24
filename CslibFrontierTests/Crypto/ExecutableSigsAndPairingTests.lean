@@ -9,22 +9,16 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Crypto.Computational.BBSPlusSig
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Concrete
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Credential
-import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure
-import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure.Concrete
 import CslibFrontier.Crypto.Computational.BBSSig
-import CslibFrontier.Crypto.Computational.BonehBoyenSig
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
-import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Primitives.ChameleonSignature
 import CslibFrontier.Crypto.Protocols.BlindSchnorr
 import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
-import CslibFrontier.Init
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.Pairing
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Executable signature, blind-signature, and chameleon-hash tests
@@ -1565,6 +1559,7 @@ section ChameleonHashSection
 namespace CslibFrontierTests.Crypto.ChameleonHash
 
 open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
+open CslibFrontierTests.Crypto.Pairing (primeDecodableFields)
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
@@ -1837,29 +1832,32 @@ private def echoWordSig : WordSignatureScheme where
     simp [hσ]
 
 /-- Concrete word-level DL chameleon signature checks over `ZMod 7`: honest verification,
-online–offline adaptation to `1`, and rejection of tampered messages, tampered signatures,
+online-offline adaptation to `1`, and rejection of tampered messages, tampered signatures,
 non-canonical messages (`[false]`), and non-canonical randomness (`[false]`). -/
 theorem dlChameleonSig_zmod7_exec_and_boundaries :
-    let encPk := primeFields.encode p7 (3 : ZMod 7)
+    let encPk := primeDecodableFields.encode p7 (3 : ZMod 7)
     let sig0 := encProd encBits encBits
-      ([], primeFields.encodePedersenCommit (p7, encPk, 0, 0))
-    let sig1 := ChameleonSignature.dlChameleonSigAdapt primeFields p7 (3 : ℕ).bits [] [true] sig0
-    ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [] sig0 = true ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true] sig1 =
+      ([], primeDecodableFields.encodePedersenCommit (p7, encPk, 0, 0))
+    let sig1 := ChameleonSignature.dlChameleonSigAdapt primeDecodableFields p7 (3 : ℕ).bits []
+      [true] sig0
+    ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [] sig0 =
         true ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false, true]
-        sig1 = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true]
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [true]
+        sig1 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
+        [false, true] sig1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [true]
         (encProd encBits encBits ([false, true], [true])) = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false]
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [false]
         sig0 = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
-        (encProd encBits encBits ([false], primeFields.encodePedersenCommit (p7, encPk, 0, 0))) =
-        false := by
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
+        (encProd encBits encBits
+          ([false], primeDecodableFields.encodePedersenCommit (p7, encPk, 0, 0))) = false := by
   dsimp only
   simp only [ChameleonSignature.dlChameleonSigAdapt_encProd,
     ChameleonSignature.dlChameleonSigVerify_encProd, echoWordSig,
-    primeFields.encodePedersenCommit_encode, PrimeOrderGroupFamily.pedersenCommit]
+    primeDecodableFields.isElem_encode, primeDecodableFields.encodePedersenCommit_encode,
+    PrimeOrderGroupFamily.pedersenCommit]
   decide
 
 /-- `delimit w` with its trailing `false` terminator omitted. -/
@@ -1883,13 +1881,16 @@ private theorem decode_delimitNoEnd (w : List Bool) :
       ⟨by simpa only [delimitNoEnd, List.flatMap_cons, List.cons_append, List.nil_append,
         undelimit] using congrArg (b :: ·) ih₂.1, ih₂.2⟩⟩
 
-/-- Regression theorem over every `PrimeOrderGroupFamily` and `WordSignatureScheme`:
-`dlChameleonSigVerify` rejects the identity chameleon public key `F.encode d 0` as well as
-malformed non-canonical signature words `delimitNoEnd rWord` and `delimitNoEnd rWord ++ [true]`. -/
-theorem dlChameleonSigVerify_rejects_zero_pk_and_delimitNoEnd
-    (F : PrimeOrderGroupFamily) (S : WordSignatureScheme) (d : F.Desc)
-    (encPk spk m rWord sig : List Bool) :
-    ChameleonSignature.dlChameleonSigVerify F S d (F.encode d 0) spk m sig = false ∧
+/-- Regression theorem over every `DecodablePrimeOrderGroupFamily` and `WordSignatureScheme`:
+`dlChameleonSigVerify` rejects any non-element chameleon public key (`F.isElem (d, badPk) = false`),
+the identity chameleon public key `F.encode d 0`, and malformed non-canonical signature words
+`delimitNoEnd rWord` and `delimitNoEnd rWord ++ [true]`. -/
+theorem dlChameleonSigVerify_rejects_invalid_pk_and_delimitNoEnd
+    (F : DecodablePrimeOrderGroupFamily) (S : WordSignatureScheme) (d : F.Desc)
+    (encPk badPk spk m rWord sig : List Bool)
+    (hnotElem : F.isElem (d, badPk) = false) :
+    ChameleonSignature.dlChameleonSigVerify F S d badPk spk m sig = false ∧
+      ChameleonSignature.dlChameleonSigVerify F S d (F.encode d 0) spk m sig = false ∧
       ChameleonSignature.dlChameleonSigVerify F S d encPk spk m (delimitNoEnd rWord) = false ∧
       ChameleonSignature.dlChameleonSigVerify F S d encPk spk m (delimitNoEnd rWord ++ [true]) =
         false := by
@@ -1912,77 +1913,212 @@ theorem dlChameleonSigVerify_rejects_zero_pk_and_delimitNoEnd
     intro h
     have hlast := List.append_cancel_left h
     cases hlast
-  exact ⟨ChameleonSignature.dlChameleonSigVerify_encode_zero F S d spk m sig,
+  exact ⟨ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false F S d badPk spk m sig
+      hnotElem,
+    ChameleonSignature.dlChameleonSigVerify_encode_zero F S d spk m sig,
     ChameleonSignature.dlChameleonSigVerify_eq_false_of_ne_encProd F S d encPk spk m _ hne₁,
     ChameleonSignature.dlChameleonSigVerify_eq_false_of_ne_encProd F S d encPk spk m _ hne₂⟩
 
 /-- Concrete non-vacuous `ZMod 7` regressions: under `echoWordSig`, canonical signatures that
-would otherwise pass verification fail when `encPk = primeFields.encode p7 0` (blocking
+would otherwise pass verification fail when `encPk = primeDecodableFields.encode p7 0` (blocking
 trapdoor-free randomness malleability), and malformed `delimitNoEnd` / `delimitNoEnd ++ [true]`
 signature words fail even when the matching canonical `encProd encBits encBits (rWord, [])`
 signature verifies. -/
 theorem dlChameleonSig_zmod7_identity_pk_and_framing_regressions :
-    let encPk := primeFields.encode p7 (3 : ZMod 7)
-    let encPk0 := primeFields.encode p7 (0 : ZMod 7)
+    let encPk := primeDecodableFields.encode p7 (3 : ZMod 7)
+    let encPk0 := primeDecodableFields.encode p7 (0 : ZMod 7)
     let sigZeroPk0 := encProd encBits encBits
-      ([], primeFields.encodePedersenCommit (p7, encPk0, 0, 0))
+      ([], primeDecodableFields.encodePedersenCommit (p7, encPk0, 0, 0))
     let sigZeroPk1 := encProd encBits encBits
-      ([true], primeFields.encodePedersenCommit (p7, encPk0, 0, 0))
+      ([true], primeDecodableFields.encodePedersenCommit (p7, encPk0, 0, 0))
     let sigCanon0 := encProd encBits encBits ([], [])
     let sigCanon1 := encProd encBits encBits ([true], [])
-    ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk0 [] [] sigZeroPk0 =
-        false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk0 [] [] sigZeroPk1 =
-        false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [] sigCanon0 =
-        true ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
+    ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk0 [] []
+        sigZeroPk0 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk0 [] []
+          sigZeroPk1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
+          sigCanon0 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
           (delimitNoEnd []) = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
           (delimitNoEnd [] ++ [true]) = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk []
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
           [false, false, true] sigCanon1 = true ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk []
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
           [false, false, true] (delimitNoEnd [true]) = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk []
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
           [false, false, true] (delimitNoEnd [true] ++ [true]) = false := by
   dsimp only
   simp only [ChameleonSignature.dlChameleonSigVerify, echoWordSig,
-    primeFields.encodePedersenCommit_encode, PrimeOrderGroupFamily.pedersenCommit]
+    primeDecodableFields.isElem_encode, primeDecodableFields.encodePedersenCommit_encode,
+    PrimeOrderGroupFamily.pedersenCommit]
   decide
 
 /-- Concrete completeness check over `ZMod 7` exercising both `dlChameleonSigVerify_sign_keyGen`
-(fair-coin chameleon key generation never emits the identity key) and `dlChameleonSigVerify_sign`
-(non-identity key verification) on nonempty supports. -/
+(fair-coin chameleon key generation emits canonical non-identity keys) and
+`dlChameleonSigVerify_sign` (canonical non-identity key verification) on nonempty supports. -/
 theorem dlChameleonSig_zmod7_sign_keyGen_verifies :
     (∃ chPk td sig,
-      (chPk, td) ∈ (Cslib.ProbComp.eval (primeFields.dlChameleonWordKeyGenProb 2 p7)).support ∧
+      (chPk, td) ∈
+        (Cslib.ProbComp.eval (primeDecodableFields.dlChameleonWordKeyGenProb 2 p7)).support ∧
       sig ∈ (Cslib.ProbComp.eval
-        (ChameleonSignature.dlChameleonSigSign primeFields echoWordSig 2 p7
+        (ChameleonSignature.dlChameleonSigSign primeDecodableFields echoWordSig 2 p7
           (dropDelimited chPk) [] [])).support ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7
         (dropDelimited chPk) [] [] sig = true) ∧
     (∀ sig ∈ (Cslib.ProbComp.eval
-        (ChameleonSignature.dlChameleonSigSign primeFields echoWordSig 2 p7
-          (primeFields.encode p7 (3 : ZMod 7)) [] [])).support,
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7
-        (primeFields.encode p7 (3 : ZMod 7)) [] [] sig = true) := by
+        (ChameleonSignature.dlChameleonSigSign primeDecodableFields echoWordSig 2 p7
+          (primeDecodableFields.encode p7 (3 : ZMod 7)) [] [])).support,
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7
+        (primeDecodableFields.encode p7 (3 : ZMod 7)) [] [] sig = true) := by
   have hkeys : (([], []) : List Bool × List Bool) ∈
       (Cslib.ProbComp.eval (echoWordSig.keyGen 2)).support := by
     simp only [echoWordSig, Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff]
-  have hm : primeFields.ValidPedersenMessage p7 [] := ⟨by decide, by decide⟩
-  have hpkNe : primeFields.encode p7 (3 : ZMod 7) ≠ primeFields.encode p7 (0 : ZMod 7) := by
+  have hm : primeDecodableFields.ValidPedersenMessage p7 [] := ⟨by decide, by decide⟩
+  have hpkElem : primeDecodableFields.isElem (p7, primeDecodableFields.encode p7 (3 : ZMod 7)) =
+      true :=
+    primeDecodableFields.isElem_encode p7 (3 : ZMod 7)
+  have hpkNe : primeDecodableFields.encode p7 (3 : ZMod 7) ≠
+      primeDecodableFields.encode p7 (0 : ZMod 7) := by
     decide
   obtain ⟨⟨chPk, td⟩, hch⟩ :=
-    (Cslib.ProbComp.eval (primeFields.dlChameleonWordKeyGenProb 2 p7)).support_nonempty
+    (Cslib.ProbComp.eval (primeDecodableFields.dlChameleonWordKeyGenProb 2 p7)).support_nonempty
   obtain ⟨sig, hsig⟩ :=
-    (Cslib.ProbComp.eval (ChameleonSignature.dlChameleonSigSign primeFields echoWordSig 2 p7
-      (dropDelimited chPk) [] [])).support_nonempty
+    (Cslib.ProbComp.eval (ChameleonSignature.dlChameleonSigSign primeDecodableFields echoWordSig 2
+      p7 (dropDelimited chPk) [] [])).support_nonempty
   exact ⟨⟨chPk, td, sig, hch, hsig,
-      ChameleonSignature.dlChameleonSigVerify_sign_keyGen primeFields echoWordSig hch hkeys hm
-        hsig⟩,
+      ChameleonSignature.dlChameleonSigVerify_sign_keyGen primeDecodableFields echoWordSig hch hkeys
+        hm hsig⟩,
     fun sig' hsig' =>
-      ChameleonSignature.dlChameleonSigVerify_sign primeFields echoWordSig hpkNe hkeys hm hsig'⟩
+      ChameleonSignature.dlChameleonSigVerify_sign primeDecodableFields echoWordSig hpkElem hpkNe
+        hkeys hm hsig'⟩
+
+/-- Concrete Schnorr group `(p = 7, q = 3, g = 2)` of prime order `3` inside `(ZMod 7)ˣ`. -/
+private abbrev schnorr7_3_2 : schnorrDecodableGroups.Desc :=
+  ⟨7, 3, 2, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- Universal Schnorr-group subgroup and canonical-key validation regressions: for every
+`d : SchnorrGroup.Desc`, `dlChameleonSigVerify` rejects the zero-residue key `[]`, padded identity
+`[true, false]`, unreduced identity `(d.modulus + 1).bits`, and (whenever `d.order` is odd) the
+canonical reduced order-2 twist key `(d.modulus - 1).bits`. -/
+theorem dlChameleonSigVerify_schnorr_rejects_nonSubgroup_and_nonCanonical_pks
+    (S : WordSignatureScheme) (d : SchnorrGroup.Desc) (spk m sig : List Bool) :
+    ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d [] spk m sig = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d [true, false] spk m sig =
+        false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d (d.modulus + 1).bits spk m
+          sig = false ∧
+      (d.order % 2 = 1 →
+        ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d (d.modulus - 1).bits spk
+            m sig = false) := by
+  have h0 : schnorrDecodableGroups.isElem (d, []) = false := by
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits, List.foldr_nil,
+      lt_self_iff_false, false_and, decide_false, Bool.and_false]
+  have hpad : schnorrDecodableGroups.isElem (d, [true, false]) = false := by
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem]
+    have hneq : (encNat (ofBits [true, false]) == [true, false]) = false := by decide
+    simp only [hneq, Bool.false_and]
+  have hunred : schnorrDecodableGroups.isElem (d, (d.modulus + 1).bits) = false := by
+    have hnotlt : ¬ (d.modulus + 1 < d.modulus) := by omega
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits_bits, hnotlt, false_and,
+      and_false, decide_false, Bool.and_false]
+  refine ⟨ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+      S d [] spk m sig h0,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+      S d [true, false] spk m sig hpad,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+      S d (d.modulus + 1).bits spk m sig hunred,
+    fun hodd => ?_⟩
+  have htwist : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
+    have hp3 : 3 ≤ d.modulus := by
+      have := d.one_lt_generator
+      have := d.generator_lt
+      omega
+    have hpowNe : (d.modulus - 1) ^ d.order % d.modulus ≠ 1 := by
+      intro hpow
+      have hcast : (((d.modulus - 1) ^ d.order : ℕ) : ZMod d.modulus) = 1 := by
+        rw [← ZMod.natCast_mod, hpow, Nat.cast_one]
+      have hsub : ((d.modulus - 1 : ℕ) : ZMod d.modulus) = -1 := by
+        rw [Nat.cast_sub (by omega), ZMod.natCast_self, zero_sub, Nat.cast_one]
+      rw [Nat.cast_pow, hsub, Odd.neg_one_pow (Nat.odd_iff.mpr hodd)] at hcast
+      have h2 : (2 : ZMod d.modulus) = 0 := by
+        rw [← one_add_one_eq_two]
+        exact (congrArg (1 + ·) hcast.symm).trans (add_neg_cancel 1)
+      have hdvd : d.modulus ∣ 2 := (ZMod.natCast_eq_zero_iff 2 d.modulus).mp (by simpa using h2)
+      have hle : d.modulus ≤ 2 := Nat.le_of_dvd (by decide) hdvd
+      omega
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits_bits, hpowNe, and_false,
+      decide_false, Bool.and_false]
+  exact ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+    S d (d.modulus - 1).bits spk m sig htwist
+
+/-- Concrete positive and negative Schnorr-group witness on `(7, 3, 2)` under `echoWordSig`:
+a canonical generator key (`2.bits`) verifies honestly, adapts from `m = 0` to `m = 1` via
+`dlChameleonSigAdapt`, and satisfies `dlChameleonSigVerify_sign_keyGen` on nonempty support,
+whereas all five invalid keys (`[]` zero residue, `[true]` identity, `[true, false]` padded
+identity, `(7 + 1).bits` unreduced identity, and `(7 - 1).bits` order-2 twist) are rejected even on
+matching canonical signatures whose underlying Pedersen commitments collide. -/
+theorem dlChameleonSig_schnorr7_3_2_positive_and_negative_witnesses :
+    let encPk := schnorrDecodableGroups.encode schnorr7_3_2
+      (schnorrDecodableGroups.generator schnorr7_3_2)
+    let sig0 := encProd encBits encBits
+      ([], schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, encPk, 0, 0))
+    let sig1 := ChameleonSignature.dlChameleonSigAdapt schnorrDecodableGroups schnorr7_3_2 [true]
+      [] [true] sig0
+    let sigZero := encProd encBits encBits ([true], [])
+    let sigId := encProd encBits encBits ([], [true])
+    let sigTwist2 := encProd encBits encBits ([false, true], [true])
+    (schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, [], 0, 1) = [] ∧
+      schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, [], 1, 1) = [] ∧
+      schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, (7 - 1).bits, 0, 0) = [true] ∧
+      schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, (7 - 1).bits, 0, 2) = [true] ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          encPk [] [] sig0 = true ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          encPk [] [true] sig1 = true ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          encPk [] [false, true] sig1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          [] [] [true] sigZero = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          [true] [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          [true, false] [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          (7 + 1).bits [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          (7 - 1).bits [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          (7 - 1).bits [] [] sigTwist2 = false) ∧
+    (∃ chPk td sig,
+      (chPk, td) ∈ (Cslib.ProbComp.eval
+        (schnorrDecodableGroups.dlChameleonWordKeyGenProb 2 schnorr7_3_2)).support ∧
+      sig ∈ (Cslib.ProbComp.eval
+        (ChameleonSignature.dlChameleonSigSign schnorrDecodableGroups echoWordSig 2 schnorr7_3_2
+          (dropDelimited chPk) [] [])).support ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+        (dropDelimited chPk) [] [] sig = true) := by
+  dsimp only
+  have hkeys : (([], []) : List Bool × List Bool) ∈
+      (Cslib.ProbComp.eval (echoWordSig.keyGen 2)).support := by
+    simp only [echoWordSig, Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff]
+  have hm : schnorrDecodableGroups.ValidPedersenMessage schnorr7_3_2 [] := ⟨by decide, by decide⟩
+  obtain ⟨⟨chPk, td⟩, hch⟩ := (Cslib.ProbComp.eval
+    (schnorrDecodableGroups.dlChameleonWordKeyGenProb 2 schnorr7_3_2)).support_nonempty
+  obtain ⟨sig, hsig⟩ := (Cslib.ProbComp.eval
+    (ChameleonSignature.dlChameleonSigSign schnorrDecodableGroups echoWordSig 2 schnorr7_3_2
+      (dropDelimited chPk) [] [])).support_nonempty
+  refine ⟨?_, ⟨chPk, td, sig, hch, hsig,
+    ChameleonSignature.dlChameleonSigVerify_sign_keyGen schnorrDecodableGroups echoWordSig hch hkeys
+      hm hsig⟩⟩
+  have hgen : schnorrDecodableGroups.encode schnorr7_3_2
+      (schnorrDecodableGroups.generator schnorr7_3_2) = [false, true] :=
+    SchnorrGroup.encode_generator schnorr7_3_2
+  simp only [ChameleonSignature.dlChameleonSigAdapt_encProd,
+    ChameleonSignature.dlChameleonSigVerify_encProd, echoWordSig,
+    schnorrDecodableGroups_isElem, hgen]
+  decide
 
 end Concrete
 
