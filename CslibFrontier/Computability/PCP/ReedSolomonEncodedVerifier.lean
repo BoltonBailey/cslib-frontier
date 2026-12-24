@@ -102,10 +102,13 @@ namespace Cslib.PCP
 open Probability Turing.MultiTapeTM
 open scoped Polynomial
 
+private abbrev encodedPathPlan (width : ℕ) (table : List (List (List Bool)))
+    (path : ReedSolomonEncodedPath) : ReedSolomonLeafRequestPlan :=
+  ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis
+
 private def checkEncodedPath (width : ℕ) (table : List (List (List Bool)))
     (path : ReedSolomonEncodedPath) : FunctionOracleComp Bool Bool :=
-  reedSolomonLeafOracleCheck table
-    (ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis)
+  reedSolomonLeafOracleCheck table (encodedPathPlan width table path)
 
 /-- Sample the path before querying, then compile and check the sampled leaf. False request
 tags read the input word and true tags read the proof. -/
@@ -165,6 +168,71 @@ def reedSolomonEncodedOracleCheckOnTapePaired {Op : Type}
       width table parent tape exponent
   else
     return false
+
+private def routeLeafRequests {Op : Type} (inputChannel proofChannel : Op)
+    (plan : ReedSolomonLeafRequestPlan) : List (Op × List Bool) :=
+  plan.requests.map fun q => (if q.1 then proofChannel else inputChannel, q.2)
+
+/-- The requests of both fixed-tape Reed–Solomon tests, in original-test then shifted-test
+order. It includes the shifted requests even when the original test rejects. -/
+def reedSolomonEncodedPairedRequests {Op : Type}
+    (inputChannel proofChannel shiftedProofChannel : Op)
+    (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool) :
+    List (Op × List Bool) :=
+  let path := ((replayReedSolomonEncodedPath width table parent).run tape).1
+  let plan := encodedPathPlan width table path
+  routeLeafRequests inputChannel proofChannel plan ++
+    routeLeafRequests inputChannel shiftedProofChannel plan
+
+private theorem queriesSatisfy_checkEncodedOnTapeWithTransform {Op : Type}
+    (inputChannel proofChannel : Op) (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (tape : List Bool) (transform : List Bool → List Bool → List Bool) :
+    (checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
+      transform).QueriesSatisfy (· ∈ routeLeafRequests inputChannel proofChannel
+        (encodedPathPlan width table
+          ((replayReedSolomonEncodedPath width table parent).run tape).1)) := by
+  unfold checkEncodedOnTapeWithTransform reedSolomonEncodedOracleCheckOnTape checkEncodedPath
+  refine ProbOracleComp.QueriesSatisfy.simulate (queriesSatisfy_reedSolomonLeafOracleCheck _ _) ?_
+  rintro ⟨tag, address⟩ hq
+  have hm : (if tag then proofChannel else inputChannel, address) ∈
+      routeLeafRequests inputChannel proofChannel _ := List.mem_map_of_mem hq
+  cases tag <;> simp only [routedReedSolomonReply, Bool.false_eq_true, ite_false, ite_true] at hm ⊢
+  · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hm))
+  · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hm)
+
+/-- The paired fixed-tape tests only query the listed addresses, independently of replies. -/
+theorem queriesSatisfy_reedSolomonEncodedOracleCheckOnTapePaired {Op : Type}
+    (inputChannel proofChannel shiftedProofChannel : Op) (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
+    (exponent : ℕ) :
+    (reedSolomonEncodedOracleCheckOnTapePaired inputChannel proofChannel shiftedProofChannel
+      width table parent tape exponent).QueriesSatisfy
+      (· ∈ reedSolomonEncodedPairedRequests inputChannel proofChannel shiftedProofChannel
+        width table parent tape) := by
+  unfold reedSolomonEncodedOracleCheckOnTapePaired reedSolomonEncodedPairedRequests
+    reedSolomonEncodedOracleCheckOnTapeWithChannels reedSolomonEncodedOracleCheckOnTapeShifted
+  refine OracleComp.QueriesSatisfy.bind
+    ((queriesSatisfy_checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent
+      tape (fun _ r => r)).mono fun _ hq => List.mem_append_left _ hq) ?_
+  intro accept
+  cases accept
+  · exact OracleComp.QueriesSatisfy.pure _
+  · exact (queriesSatisfy_checkEncodedOnTapeWithTransform inputChannel shiftedProofChannel width
+      table parent tape (powerShiftWord width table exponent)).mono fun _ hq =>
+        List.mem_append_right _ hq
+
+/-- Each test contributes at most 64 requests, even for malformed inputs. -/
+theorem length_reedSolomonEncodedPairedRequests_le {Op : Type}
+    (inputChannel proofChannel shiftedProofChannel : Op) (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool) :
+    (reedSolomonEncodedPairedRequests inputChannel proofChannel shiftedProofChannel
+      width table parent tape).length ≤ 128 := by
+  let path := ((replayReedSolomonEncodedPath width table parent).run tape).1
+  have h := ReedSolomonLeafRequestPlan.length_requests_ofPathFrames_le
+    width table path.frames path.basis
+  simpa only [reedSolomonEncodedPairedRequests, routeLeafRequests, List.length_append,
+    List.length_map] using Nat.add_le_add h h
 
 private theorem run_checkEncodedOnTapeWithTransform {Op : Type} (inputChannel proofChannel : Op)
     (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)

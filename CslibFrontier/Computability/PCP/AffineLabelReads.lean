@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -108,6 +108,18 @@ theorem isCostBounded_readAffineLabels {Op : Type} (coinCost : ℕ → ℕ) (que
   refine OracleComp.IsCostBounded.mapM fun address _ => ?_
   simp only [OracleComp.isCostBounded_map_iff, ProbOracleComp.query]
   exact OracleComp.IsCostBounded.query (Sum.inr (channel, address))
+
+/-- Each label request is determined by its slot and the supplied point. -/
+theorem queriesSatisfy_readAffineLabels {Op : Type} (channel : Op)
+    (slots : List AffineLabelSlot) (modulusTail point : List Bool)
+    {allowed : Op × List Bool → Prop}
+    (h : ∀ slot ∈ slots, allowed (channel, slot.address modulusTail point)) :
+    (readAffineLabels channel slots modulusTail point).QueriesSatisfy allowed := by
+  unfold readAffineLabels
+  refine OracleComp.QueriesSatisfy.mapM fun address ha => ?_
+  obtain ⟨slot, hs, rfl⟩ := List.mem_map.mp ha
+  exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+    (ProbOracleComp.QueriesSatisfy.query (h slot hs))
 
 /-- The reader charges for constructing the addresses, issuing every query, and reading each
 reply prefix. It runs in polynomial time on the supplied modulus, point and explicit slot list. -/

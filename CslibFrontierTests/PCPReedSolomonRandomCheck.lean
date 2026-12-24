@@ -491,7 +491,8 @@ example :
   rw [heq rankSevenTable]
   have hlog := interpret_leafOracleCheck_logRequest rankSevenTable rankSevenPlan [true]
   have hfixed : seesRequests (((OracleComp.interpret replay fixed).run []).run [true]) := by
-    dsimp only [seesRequests, fixed, reedSolomonEncodedOracleCheckOnTape, checkEncodedPath]
+    dsimp only [seesRequests, fixed, reedSolomonEncodedOracleCheckOnTape, checkEncodedPath,
+      encodedPathPlan]
     rw [ofPathFrames_eq_rankSevenPlan, hlog.1, hlog.2]
     exact ⟨List.mem_reverse.mpr rankSevenPlan_mem.1,
       List.mem_reverse.mpr rankSevenPlan_mem.2, rfl⟩
@@ -588,7 +589,8 @@ private theorem pairedRankSevenTrace_eq (corrupt : Bool) :
       else (false, log1) := by
   dsimp only [pairedRankSevenTrace, reedSolomonEncodedOracleCheckOnTapePaired,
     reedSolomonEncodedOracleCheckOnTapeWithChannels, reedSolomonEncodedOracleCheckOnTapeShifted,
-    checkEncodedOnTapeWithTransform, reedSolomonEncodedOracleCheckOnTape, checkEncodedPath]
+    checkEncodedOnTapeWithTransform, reedSolomonEncodedOracleCheckOnTape, checkEncodedPath,
+    encodedPathPlan]
   rw [ofPathFrames_eq_rankSevenPlan, OracleComp.interpret_bind, StateT.run_bind]
   dsimp only [Bind.bind, Id.instMonad]
   rw [interpret_simulate_leafOracleCheck_log]

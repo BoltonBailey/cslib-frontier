@@ -65,11 +65,10 @@ private abbrev PairedChannel := AffineProximityWordOp Bool Bool
 
 open scoped BinaryAffineVerifierInput
 
-private def reedSolomonSubcheck {α Op : Type}
+private def reedSolomonSubcheck {α β : Type}
     (prepare : α → BinaryAffineVerifierInput) (basisWords : α → List (List Bool))
-    (check : α → ℕ → List (List (List Bool)) → List (List Bool) → List Bool →
-      FunctionOracleComp Op Bool)
-    (p : α × List Bool) : FunctionOracleComp Op Bool :=
+    (check : α → ℕ → List (List (List Bool)) → List (List Bool) → List Bool → β)
+    (p : α × List Bool) : β :=
   let tail := (prepare p.1).modulusTail
   check p.1 tail.length (BinaryField.powerMulTable (tail ++ [true])) (basisWords p.1) p.2
 
@@ -219,6 +218,53 @@ def binaryAffineCanonicalPairedReedSolomonCheckOnTape {α : Type}
     (pairedLabelingCheck canonical basisWords (canonicalLabelingExponent ∘ prepare))
     (pairedQuotientCheck canonical basisWords
       (fun x => canonicalQuotientExponent (prepare x) (answerDegree x))) a tape
+
+/-- A reply-independent list of the canonical verifier's requests on the supplied tape.
+It includes both Reed–Solomon pairs and the shared affine and vanishing comparison reads. -/
+def binaryAffineCanonicalPairedRequests (p : BinaryAffineVerifierInput) (tape : List Bool) :
+    List (AffineProximityWordOp Bool Bool × List Bool) :=
+  let canonical := canonicalPreparation p
+  let labelingRequests := reedSolomonSubcheck canonicalPreparation canonicalBasisWords
+    (fun _ => reedSolomonEncodedPairedRequests (.inl (.inl ())) (.inl (.inr false))
+      (.inl (.inr true))) (p, tape.take canonical.labelingWidth)
+  let quotientRequests := reedSolomonSubcheck canonicalPreparation canonicalBasisWords
+    (fun _ => reedSolomonEncodedPairedRequests (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
+      (.inr (.inr (.inr true)))) (p, tape.take canonical.quotientWidth)
+  labelingRequests ++ (quotientRequests ++
+    canonical.comparisonRequests (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) tape)
+
+/-- Every canonical fixed-tape run reads only its precomputed requests. -/
+theorem queriesSatisfy_binaryAffineCanonicalPairedReedSolomonCheckOnTape {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α) (tape : List Bool) :
+    (binaryAffineCanonicalPairedReedSolomonCheckOnTape prepare answerDegree a tape).QueriesSatisfy
+      (· ∈ binaryAffineCanonicalPairedRequests (prepare a) tape) := by
+  unfold binaryAffineCanonicalPairedReedSolomonCheckOnTape binaryAffineCanonicalPairedRequests
+  refine queriesSatisfy_binaryAffineCheckOnTape _ _ _ _ _ _ _ _ ?_ ?_ ?_
+  · exact (queriesSatisfy_reedSolomonEncodedOracleCheckOnTapePaired _ _ _ _ _ _ _ _).mono
+      fun _ hq => List.mem_append_left _ hq
+  · exact (queriesSatisfy_reedSolomonEncodedOracleCheckOnTapePaired _ _ _ _ _ _ _ _).mono
+      fun _ hq => List.mem_append_right _ (List.mem_append_left _ hq)
+  · exact fun _ hq => List.mem_append_right _ (List.mem_append_right _ hq)
+
+/-- The request list uses at most 128 entries per Reed–Solomon pair, two common point
+queries and one entry per label slot. -/
+theorem length_binaryAffineCanonicalPairedRequests_le (p : BinaryAffineVerifierInput)
+    (tape : List Bool) :
+    (binaryAffineCanonicalPairedRequests p tape).length ≤ p.slots.length + 258 := by
+  simp only [binaryAffineCanonicalPairedRequests, List.length_append,
+    BinaryAffineVerifierInput.length_comparisonRequests, reedSolomonSubcheck]
+  let tail := (canonicalPreparation p).modulusTail
+  have hlabel := length_reedSolomonEncodedPairedRequests_le
+    (Op := PairedChannel) (.inl (.inl ())) (.inl (.inr false)) (.inl (.inr true))
+    tail.length (BinaryField.powerMulTable (tail ++ [true]))
+    (canonicalBasisWords p) (tape.take (canonicalPreparation p).labelingWidth)
+  have hquotient := length_reedSolomonEncodedPairedRequests_le
+    (Op := PairedChannel) (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
+    (.inr (.inr (.inr true))) tail.length (BinaryField.powerMulTable (tail ++ [true]))
+    (canonicalBasisWords p) (tape.take (canonicalPreparation p).quotientWidth)
+  change _ + (_ + (p.slots.length + 2)) ≤ _
+  dsimp only [tail] at hlabel hquotient
+  omega
 
 /-- The canonical verifier samples one shared tape of exactly the Reed–Solomon tape
 budget. The same fixed-tape program is then run for each outcome. -/

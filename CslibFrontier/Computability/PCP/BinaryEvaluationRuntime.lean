@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-public import CslibFrontier.Languages.Probabilistic.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import Mathlib.LinearAlgebra.Lagrange
 public import CslibFrontier.Computability.Probabilistic.Oracle
@@ -291,6 +291,25 @@ theorem BinaryEvaluationInput.isCostBounded_checkVanishing {Op : Type}
     exact (hread wordChannel).bind fun word =>
       ((hread quotientChannel).bind fun quotientWord =>
         OracleComp.IsCostBounded.pure (word, quotientWord) 0).mono (by omega)
+
+/-- Any calls beyond those of the quotient verifier read the two symbols at the fixed point. -/
+theorem BinaryEvaluationInput.queriesSatisfy_checkVanishing {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    {quotient : FunctionOracleComp Op Bool} {allowed : Op × List Bool → Prop}
+    (hquotient : quotient.QueriesSatisfy allowed)
+    (hword : allowed (wordChannel, p.address)) (hpoint : allowed (quotientChannel, p.address)) :
+    (p.checkVanishing wordChannel quotientChannel quotient).QueriesSatisfy allowed := by
+  refine hquotient.bind fun answer => ?_
+  cases answer
+  · exact OracleComp.QueriesSatisfy.pure _
+  · change (p.productCheck wordChannel quotientChannel).QueriesSatisfy allowed
+    simp only [productCheck, OracleComp.queriesSatisfy_map_iff]
+    unfold readSymbols
+    refine OracleComp.QueriesSatisfy.bind
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hword))
+      fun _ => OracleComp.QueriesSatisfy.bind
+        ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query hpoint))
+        fun _ => OracleComp.QueriesSatisfy.pure _
 
 /-- Strict oracle time composes the quotient verifier with the product test on acceptance. -/
 theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
