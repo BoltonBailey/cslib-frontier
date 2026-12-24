@@ -26,11 +26,11 @@ are angular, in rad/s, except where a statement says hertz.
   for it over the loop-gain box, and its gain margin is infinite, because `T2 > T1` (Banerjee,
   *PLL Performance, Simulation, and Design*, 5th ed., TI SNAA106C, Table 14.2, p. 107).
 * **A third-order charge-pump loop** (`pll3Text`) with a finite gain margin: for every gain
-  factor `K ∈ [1/2, 3/2]` (`KVCO ∈ [50, 150] MHz/V`), the gain margin is at least `4`
-  (`12.04 dB`) and the phase margin at least `arctan 0.58 > 30°`; a gain margin of `5`
-  (`13.98 dB`) is refuted at `K = 3/2`. Numerically (untrusted, floating point): the phase
-  crossover is at `3.205 MHz` for every `K`, with gain margins `22.5`, `16.5` and `13.0 dB` at
-  `K = 1/2, 1, 3/2`, and phase margins `57.2°`, `47.8°` and `38.6°`.
+  factor `K ∈ [1/2, 3/2]` (`KVCO ∈ [10, 30] MHz/V`), the gain margin is at least `6`
+  (`15.56 dB`) and the phase margin at least `arctan 0.85 > 40°`; a gain margin of `8`
+  (`18.06 dB`) is refuted at `K = 3/2`. Numerically (untrusted, floating point): the phase
+  crossover is at `489 kHz` for every `K`, with gain margins `26.7`, `20.7` and `17.2 dB` at
+  `K = 1/2, 1, 3/2`, and phase margins `57.0°`, `50.2°` and `42.8°`.
 * **The TIPD118 op-amp loop** (`CslibFrontierTests.TIPD118.tipdText`, repeated here as
   `tipdText`), named by the transconductance `G1` of the OPA1611 macromodel: phase margin
   `≥ 45°` with the crossover in `7.59–8.21 MHz`, the margin TI's guide calls "roughly 45°"
@@ -121,22 +121,20 @@ theorem pll2_infinite_gainMargin {c ω : ℝ} (hc : 0 < c) (h0 : 0 < ω) :
 
 /-! ### A third-order charge-pump loop with a finite gain margin -/
 
-/-- A third-order type II charge-pump loop in the encoding of `pll2Text`: `ICP = 5.12 mA`,
-`KVCO = 100 MHz/V`, `N = 30` (the value of `CE`), and the filter `C1 = 180 pF` from the charge-pump
-node to ground, `C2 = 3.3 nF` in series with `R2 = 412 Ω` to ground, and `R3 = 1.8 kΩ` into
-`C3 = 18 pF` at the tuning node. The values are of the order of the loop discussed in #9978,
-entered by hand; they are not read from any design file, and nothing here is a claim about a
-product. -/
+/-- A synthetic third-order type II charge-pump loop in the encoding of `pll2Text`, with round
+values: `ICP = 2 mA`, `KVCO = 20 MHz/V`, `N = 50` (the value of `CE`), and the filter `C1 = 470 pF`
+from the charge-pump node to ground, `C2 = 10 nF` in series with `R2 = 1 kΩ` to ground, and
+`R3 = 1 kΩ` into `C3 = 220 pF` at the tuning node. -/
 def pll3Text : String := ".title Third-order charge-pump PLL in error coordinates
 IREF 0 te dc 0 ac 1
-CE te 0 30
-GVCO te 0 tune 0 100meg
-GCP 0 cp te 0 5.12m
-C1 cp 0 180p
-C2 cp n2 3.3n
-R2 n2 0 412
-R3 cp tune 1.8k
-C3 tune 0 18p
+CE te 0 50
+GVCO te 0 tune 0 20meg
+GCP 0 cp te 0 2m
+C1 cp 0 470p
+C2 cp n2 10n
+R2 n2 0 1k
+R3 cp tune 1k
+C3 tune 0 220p
 .probe v tune
 .end
 "
@@ -146,14 +144,14 @@ abbrev pll3Parsed : ParsedNetlist where
   netlist := { nodes := 4, inputs := 1
                branches := [
                  ⟨0, 1, .currentSource 0 (some 0)⟩,
-                 ⟨1, 0, .capacitor 30⟩,
-                 ⟨1, 0, .vccs 100000000 2 0⟩,
-                 ⟨0, 3, .vccs (16/3125) 1 0⟩,
-                 ⟨3, 0, .capacitor (9/50000000000)⟩,
-                 ⟨3, 4, .capacitor (33/10000000000)⟩,
-                 ⟨4, 0, .resistor 412⟩,
-                 ⟨3, 2, .resistor 1800⟩,
-                 ⟨2, 0, .capacitor (9/500000000000)⟩] }
+                 ⟨1, 0, .capacitor 50⟩,
+                 ⟨1, 0, .vccs 20000000 2 0⟩,
+                 ⟨0, 3, .vccs (1/500) 1 0⟩,
+                 ⟨3, 0, .capacitor (47/100000000000)⟩,
+                 ⟨3, 4, .capacitor (1/100000000)⟩,
+                 ⟨4, 0, .resistor 1000⟩,
+                 ⟨3, 2, .resistor 1000⟩,
+                 ⟨2, 0, .capacitor (11/50000000000)⟩] }
   probes := [.voltage 2 0]
   nodeNames := ["te".toList, "tune".toList, "cp".toList, "n2".toList]
   branchNames := ["IREF".toList, "CE".toList, "GVCO".toList, "GCP".toList, "C1".toList, "C2".toList,
@@ -168,29 +166,31 @@ def pll3Loop : LoopCert where
   dec := {
     k := 4
     r := 9
-    T := [[(9, 1)], [(5, 1)], [(8, 1)], [(12, 1)], [(11, 1)], [(10, 1)], [(0, 1)], [(1, 1)], [(2,
-    1)], [(3, 1)], [(4, 1)], [(6, 1)], [(7, 1)]]
-    Tᵢ := [[(6, 1)], [(7, 1)], [(8, 1)], [(9, 1)], [(10, 1)], [(1, 1)], [(11, 1)], [(12, 1)],
-    [(2, 1)], [(0, 1)], [(5, 1)], [(4, 1)], [(3, 1)]]
-    U := [[(1, 1)], [(3, 1)], [(2, 1)], [(0, 1)], [(10, 1)], [(6, 1)], [(11, 1)], [(12, 1)], [(8,
-    1)], [(9, 1)], [(5, 1)], [(4, 1)], [(7, 1)]]
-    Uᵢ := [[(3, 1)], [(0, 1)], [(2, 1)], [(1, 1)], [(11, 1)], [(10, 1)], [(5, 1)], [(12, 1)],
-    [(8, 1)], [(9, 1)], [(4, 1)], [(6, 1)], [(7, 1)]]
+    T := [[(5, 1)], [(9, 1)], [(12, 1)], [(8, 1)], [(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)],
+      [(4, 1)], [(6, 1)], [(7, 1)], [(10, 1)], [(11, 1)]]
+    Tᵢ := [[(4, 1)], [(5, 1)], [(6, 1)], [(7, 1)], [(8, 1)], [(0, 1)], [(9, 1)], [(10, 1)],
+      [(3, 1)], [(1, 1)], [(11, 1)], [(12, 1)], [(2, 1)]]
+    U := [[(0, 1)], [(2, 1)], [(3, 1)], [(1, 1)], [(8, 1)], [(4, 1)], [(9, 1)], [(10, 1)],
+      [(6, 1)], [(7, 1)], [(11, 1)], [(12, 1)], [(5, 1)]]
+    Uᵢ := [[(0, 1)], [(3, 1)], [(1, 1)], [(2, 1)], [(5, 1)], [(12, 1)], [(8, 1)], [(9, 1)],
+      [(4, 1)], [(6, 1)], [(7, 1)], [(10, 1)], [(11, 1)]]
     LE := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)]]
-    UE := [[(0, (-33/10000000000 : ℚ)), (2, (33/10000000000 : ℚ))], [(1, 30)], [(2,
-    (9/50000000000 : ℚ))], [(3, (9/500000000000 : ℚ))]]
-    LF := [[(0, 1)], [(1, 1)], [(2, 1)], [(0, (-1/1800 : ℚ)), (3, 1)], [(0, (1/1800 : ℚ)), (4,
-    1)], [(1, (1/412 : ℚ)), (5, 1)], [(6, 1)], [(7, 1)], [(8, 1)]]
-    UF := [[(0, (-1800))], [(1, (-412))], [(2, (-1)), (6, 1), (7, (-1))], [(3, (-1))], [(4,
-    (-1)), (5, (-1)), (8, 1)], [(5, 1)], [(6, (-1))], [(7, (-1))], [(8, (-1))]]
-    K := [[(2, (-1/1800 : ℚ)), (3, (1/1800 : ℚ))], [(0, (-1/412 : ℚ))], [], [(2, (-1/1800 : ℚ)),
-    (3, (1/1800 : ℚ))], [(0, (1/412 : ℚ)), (1, (-16/3125 : ℚ)), (2, (1/1800 : ℚ)), (3,
-    (-1/1800 : ℚ))], [(0, (-1/412 : ℚ))], [], [], [(1, (-16/3125 : ℚ))]]
-    A := [[(-145000000000/10197 : ℚ), (256000000/9 : ℚ), (-250000000/81 : ℚ),
-    (250000000/81 : ℚ)], [0, 0, 0, 0], [(-12500000000/927 : ℚ), (256000000/9 : ℚ),
-    (-250000000/81 : ℚ), (250000000/81 : ℚ)], [0, 0, (2500000000/81 : ℚ), (-2500000000/81 : ℚ)]] }
-  real := { W := [[], [], [(0, (-1)), (1, 1)], [], [], [], [(0, (-1))], [(1, (-1))], []]
-            B := [[], [(0, (1/30 : ℚ)), (1, (-1/30 : ℚ))], [], []] }
+    UE := [[(0, 50)], [(1, (-1/100000000 : ℚ)), (3, (1/100000000 : ℚ))], [(2, (11/50000000000
+      : ℚ))], [(3, (47/100000000000 : ℚ))]]
+    LF := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)], [(4, 1)], [(5, 1)], [(6, 1)], [(7, 1)],
+      [(8, 1)]]
+    UF := [[(0, (-1)), (4, 1), (5, (-1))], [(1, (-1)), (8, 1)], [(2, (-1)), (3, (-1)), (6, 1),
+      (8, (-1))], [(3, 1), (7, (-1))], [(4, (-1))], [(5, (-1))], [(6, (-1))], [(7, (-1000))],
+      [(8, (-1000))]]
+    K := [[], [(2, (1/1000 : ℚ)), (3, (-1/1000 : ℚ))], [(0, (-1/500 : ℚ)), (1, (1/1000 : ℚ)),
+      (2, (-1/1000 : ℚ)), (3, (1/1000 : ℚ))], [(1, (-1/1000 : ℚ))], [], [], [(0, (-1/500 :
+      ℚ))], [(1, (-1/1000 : ℚ))], [(2, (1/1000 : ℚ)), (3, (-1/1000 : ℚ))]]
+    A := [[0, 0, 0, 0], [(200000000/47 : ℚ), (-104700000/47 : ℚ), (100000000/47 : ℚ),
+      (-100000000/47 : ℚ)], [0, 0, (-50000000/11 : ℚ), (50000000/11 : ℚ)], [(200000000/47 :
+      ℚ), (-100000000/47 : ℚ), (100000000/47 : ℚ), (-100000000/47 : ℚ)]] }
+  real := {
+    W := [[(0, (-1)), (1, 1)], [], [], [], [(0, (-1))], [(1, (-1))], [], [], []]
+    B := [[(0, (1/50 : ℚ)), (1, (-1/50 : ℚ))], [], [], []] }
 
 /-- **The loop named by `GVCO` is accepted.** -/
 theorem pll3_loop : loopText pll3Text "GVCO" pll3Loop = true := by decide +kernel
@@ -198,38 +198,38 @@ theorem pll3_loop : loopText pll3Text "GVCO" pll3Loop = true := by decide +kerne
 /-- The loop gain of the margin checks: the return ratio of `GVCO` (branch `2`). -/
 abbrev pll3L : RatLTI 4 1 1 := pll3Loop.loopLTI pll3Parsed.netlist 2
 
-/-- **Gain margin `≥ 4` (12.04 dB) for every `KVCO ∈ [50, 150] MHz/V`**, that is every gain factor
-`K ∈ [1/2, 3/2]`: no phase crossover below `19.5 Mrad/s`, and `|K T| ≤ 1/4` above. -/
+/-- **Gain margin `≥ 6` (15.56 dB) for every `KVCO ∈ [10, 30] MHz/V`**, that is every gain factor
+`K ∈ [1/2, 3/2]`: no phase crossover below `3 Mrad/s`, and `|K T| ≤ 1/6` above. -/
 theorem pll3_gainMargin :
-    pll3L.gainMarginGe 0 0 [⟨0, .noCrossover⟩, ⟨19500000, .gainBound⟩] (1 / 2) (3 / 2) 4 =
+    pll3L.gainMarginGe 0 0 [⟨0, .noCrossover⟩, ⟨3000000, .gainBound⟩] (1 / 2) (3 / 2) 6 =
       true := by
   decide +kernel
 
-/-- **Gain margin `≥ 5` (13.98 dB) is refuted at `KVCO = 150 MHz/V`**: a phase crossover in
-`[20.1, 20.2] Mrad/s` has `|K T| > 1/5`. -/
+/-- **Gain margin `≥ 8` (18.06 dB) is refuted at `KVCO = 30 MHz/V`**: a phase crossover in
+`[3.06, 3.09] Mrad/s` has `|K T| > 1/8`. -/
 theorem pll3_gainMargin_refuted :
-    pll3L.gainMarginRefuted 0 0 20100000 20200000 (3 / 2) 5 = true := by
+    pll3L.gainMarginRefuted 0 0 3060000 3090000 (3 / 2) 8 = true := by
   decide +kernel
 
-/-- **Phase margin `≥ arctan 0.58 > 30°` over the box**, with every crossover in
-`[3.1, 8.5] Mrad/s`. -/
+/-- **Phase margin `≥ arctan 0.85 > 40°` over the box**, with every crossover in
+`[360, 950] krad/s`. -/
 theorem pll3_phaseMargin :
-    pll3L.phaseMarginGe 0 0 3100000 8500000 (1 / 2) (3 / 2) (58 / 100) = true := by
+    pll3L.phaseMarginGe 0 0 360000 950000 (1 / 2) (3 / 2) (17 / 20) = true := by
   decide +kernel
 
-/-- **The gain margin about the netlist**: for every `K ∈ [1/2, 3/2]`, every factor `c ∈ (0, 4)` and
+/-- **The gain margin about the netlist**: for every `K ∈ [1/2, 3/2]`, every factor `c ∈ (0, 6)` and
 every `ω > 0`, `1 + c K T (i ω) ≠ 0` for the return ratio `T` of `GVCO`. -/
 theorem pll3_one_add_ne_zero {K c ω : ℝ} (hK₁ : 1 / 2 ≤ K) (hK₂ : K ≤ 3 / 2) (hc₀ : 0 < c)
-    (hc : c < 4) (h0 : 0 < ω) :
+    (hc : c < 6) (h0 : 0 < ω) :
     1 + (c : ℂ) * ((K : ℂ) * pll3Parsed.netlist.returnRatio 2 pll3Loop (ω * I)) ≠ 0 := by
   rw [← LoopCert.transferFunction_loopLTI]
   exact pll3L.one_add_ne_zero_of_gainMarginGe pll3_gainMargin (by push_cast; linarith)
     (by push_cast; linarith) hc₀ (by push_cast; linarith) h0
 
-/-- **The refutation about the netlist**: at `K = 3/2`, some `ω ∈ [20.1, 20.2] Mrad/s` and some
-factor `c ∈ (0, 5)` give `1 + c K T (i ω) = 0`. -/
+/-- **The refutation about the netlist**: at `K = 3/2`, some `ω ∈ [3.06, 3.09] Mrad/s` and some
+factor `c ∈ (0, 8)` give `1 + c K T (i ω) = 0`. -/
 theorem pll3_exists_one_add_eq_zero :
-    ∃ ω : ℝ, 20100000 ≤ ω ∧ ω ≤ 20200000 ∧ ∃ c : ℝ, 0 < c ∧ c < 5 ∧
+    ∃ ω : ℝ, 3060000 ≤ ω ∧ ω ≤ 3090000 ∧ ∃ c : ℝ, 0 < c ∧ c < 8 ∧
       1 + (c : ℂ) * (((3 / 2 : ℝ) : ℂ) * pll3Parsed.netlist.returnRatio 2 pll3Loop (ω * I)) =
         0 := by
   obtain ⟨ω, h₁, h₂, c, hc₀, hc, h⟩ := pll3L.exists_one_add_eq_zero_of_gainMarginRefuted
