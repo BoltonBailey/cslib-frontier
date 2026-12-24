@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Concrete
+meta import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.Core
 
 /-!
 # Concrete Non-Vacuity Witnesses and Boundary Checks for Path ORAM
@@ -32,6 +33,10 @@ stash-overflow bound) on small concrete parameter instances:
    asymptotic recovery; and checks capacity-driven `¬ Game.SuccWithin` witnesses refuting omission
    of `5 ≤ Z` (`Z = 0, N ≤ 2 ^ L`) and omission of `N ≤ 2 ^ L` (`Z = 5, L = 0, q = 1, R = 9,
    N = 15`).
+5. **Executable materialized-step regression checks (`q = 28, 40, 100`):** verifies linear-time
+   compiled evaluation of `oramRun` (both `some Z` and `none`), direct chained `pathORAMStep`
+   loops, direct chained `evictPath` loops, and forced-stash overflow (`L = 1, Z = 1, N = 4`)
+   at step counts that hang under unmaterialized closure chains.
 -/
 
 set_option linter.privateModule false
@@ -261,5 +266,46 @@ example :
         (fun _ _ => ((1 + 1 : ℕ) : ℝ≥0) * ((42 : ℝ≥0) * (3 / 5 : ℝ≥0) ^ 9)) :=
   not_allTimeStashOverflow_succWithin_of_capacity_lt 0 ()
     ⟨fun _ _ => (), fun _ _ => ⟨0, none⟩⟩ trivial (by decide) (by norm_num)
+
+/-! ### Executable materialized-step regression checks (`q = 28, 40, 100`) -/
+
+private meta def runMaterializedOram (L : ℕ) (cap : Option ℕ) (q : ℕ) (hq : 0 < q) :
+    ℕ × ℕ × ℕ :=
+  let st0 : PathORAMState L 4 ℕ := initInfState (fun _ => 0) (fun i => i.val + 10)
+  let ops : Fin q → ORAMOp 4 ℕ :=
+    fun i => ⟨⟨i.val % 4, Nat.mod_lt _ (by decide)⟩, some (i.val + 1)⟩
+  let fresh : Fin q → Fin (2 ^ L) :=
+    fun i => ⟨i.val % 2 ^ L, Nat.mod_lt _ (Nat.pow_pos (by decide))⟩
+  let res := oramRun cap st0 ops fresh
+  (res.outputs ⟨0, hq⟩, res.outputs ⟨q - 1, Nat.sub_lt hq (by decide)⟩, res.finalState.stash.length)
+
+private meta def runDirectPathORAMSteps (q : ℕ) : ℕ × ℕ :=
+  let st0 : PathORAMState 2 4 ℕ := initInfState (fun _ => 0) (fun i => i.val + 10)
+  let (st, lastOut) := (List.range q).foldl (init := (st0, 0)) fun (st, _) i =>
+    let op : ORAMOp 4 ℕ := ⟨⟨i % 4, Nat.mod_lt _ (by decide)⟩, some (i + 1)⟩
+    let leaf : Fin (2 ^ 2) := ⟨i % 4, Nat.mod_lt _ (by decide)⟩
+    let r := pathORAMStep 4 st op leaf
+    (r.state, r.outVal)
+  let totalBlocks := st.stash.length +
+    ((List.finRange 3).map fun ℓ =>
+      ((List.finRange (2 ^ ℓ.val)).map fun j => (st.tree ⟨ℓ, j⟩).length).sum).sum
+  (lastOut, totalBlocks)
+
+private meta def runDirectEvictSteps (q : ℕ) : ℕ × ℕ :=
+  let st0 : PathORAMState 2 4 ℕ := initInfState (fun _ => 0) (fun i => i.val + 10)
+  let ev := (List.range q).foldl (init := (⟨[], st0.tree⟩ : EvictState 2 4 ℕ)) fun ev i =>
+    let leaf : Fin (2 ^ 2) := ⟨1 + i % 3, by omega⟩
+    evictPath (some 4) leaf st0.posMap ev.pool ev.tree
+  (ev.pool.length, (ev.tree (leafNode 2 0)).length)
+
+/-- info: ((10, 24, 0), (10, 96, 0), (10, 36, 0), (10, 24, 1), (24, 4), (96, 4), 0, 4) -/
+#guard_msgs in
+#eval (runMaterializedOram 2 (some 4) 28 (by decide),
+  runMaterializedOram 2 (some 4) 100 (by decide),
+  runMaterializedOram 2 none 40 (by decide),
+  runMaterializedOram 1 (some 1) 28 (by decide),
+  runDirectPathORAMSteps 28,
+  runDirectPathORAMSteps 100,
+  runDirectEvictSteps 100)
 
 end CslibFrontierTests.Crypto.PathORAM

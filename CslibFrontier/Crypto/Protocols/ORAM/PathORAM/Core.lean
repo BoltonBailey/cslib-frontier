@@ -31,7 +31,9 @@ for both capacity-`Z` Path ORAM (`pathORAMStep`, `oramRun (some Z)`) and infinit
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.ORAMInvariant`, `PathORAMInvariant`: bucket-capacity,
   uniqueness, and path-placement invariants relative to logical memory.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.oramStep`, `pathORAMStep`, `oramRun`: deterministic step
-  and multi-step execution parameterized by fresh leaf choices.
+  and multi-step execution parameterized by fresh leaf choices; compiled execution uses proved
+  `@[csimp]` materialized `Vector` implementations (`evictPathImpl`, `oramStepImpl`, `oramRunImpl`)
+  so tree and position-map lookups keep `O(1)` closure depth across arbitrary step counts.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.initInfState`: initial infinite-bucket tree placement.
 * `Cslib.Crypto.Protocols.ORAM.PathORAM.PosMapTraceResult`, `posMapTrace`,
   `AdaptiveAddrSchedule`, `AdaptiveAddrSchedule.tail`, `adaptivePosMapTrace`: pure non-adaptive
@@ -200,6 +202,131 @@ structure ORAMInvariant {L N : ℕ} {Val : Type*}
     EvictState L N Val :=
   (List.finRange (L + 1)).foldr (evictStep cap oldLeaf posMap') ⟨pool, tree⟩
 
+private def nodeIdx {L : ℕ} (v : PathNode L) : Fin (2 ^ (L + 1) - 1) :=
+  ⟨2 ^ v.level.val - 1 + v.index.val, by
+    have h1 : 1 ≤ 2 ^ v.level.val := Nat.one_le_two_pow
+    have h2 : 2 ^ (v.level.val + 1) ≤ 2 ^ (L + 1) :=
+      Nat.pow_le_pow_right (by decide) (Nat.succ_le_succ (Nat.lt_succ_iff.mp v.level.isLt))
+    have h3 : v.index.val < 2 ^ v.level.val := v.index.isLt
+    rw [pow_succ'] at h2
+    omega⟩
+
+private def nodeOfIdx {L : ℕ} (k : Fin (2 ^ (L + 1) - 1)) : PathNode L :=
+  let ℓ := Nat.log2 (k.val + 1)
+  have hle : 2 ^ ℓ ≤ k.val + 1 := Nat.log2_self_le (Nat.succ_ne_zero _)
+  have hlt : k.val + 1 < 2 ^ (ℓ + 1) := Nat.lt_log2_self
+  have hpow2 : 2 ^ (ℓ + 1) = 2 * 2 ^ ℓ := pow_succ' 2 ℓ
+  have hℓ : ℓ < L + 1 := by
+    by_contra hge
+    have hpow : 2 ^ (L + 1) ≤ 2 ^ ℓ := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt hge)
+    have hpos : 1 ≤ 2 ^ (L + 1) := Nat.one_le_two_pow
+    omega
+  have hidx : k.val + 1 - 2 ^ ℓ < 2 ^ ℓ := by omega
+  ⟨⟨ℓ, hℓ⟩, ⟨k.val + 1 - 2 ^ ℓ, hidx⟩⟩
+
+private theorem nodeOfIdx_nodeIdx {L : ℕ} (v : PathNode L) : nodeOfIdx (nodeIdx v) = v := by
+  have h1 : 1 ≤ 2 ^ v.level.val := Nat.one_le_two_pow
+  have hval : (nodeIdx v).val + 1 = 2 ^ v.level.val + v.index.val := by
+    simp only [nodeIdx]
+    omega
+  have hlog : Nat.log2 ((nodeIdx v).val + 1) = v.level.val := by
+    have hle : v.level.val ≤ Nat.log2 ((nodeIdx v).val + 1) :=
+      (Nat.le_log2 (Nat.succ_ne_zero _)).mpr (by omega)
+    have hlt : Nat.log2 ((nodeIdx v).val + 1) < v.level.val + 1 :=
+      (Nat.log2_lt (Nat.succ_ne_zero _)).mpr (by
+        have hi := v.index.isLt
+        have hp2 : 2 ^ (v.level.val + 1) = 2 * 2 ^ v.level.val := pow_succ' 2 _
+        omega)
+    omega
+  refine PathNode.ext (Fin.ext hlog) ?_
+  change (nodeIdx v).val + 1 - 2 ^ Nat.log2 ((nodeIdx v).val + 1) = v.index.val
+  rw [hlog, hval]
+  omega
+
+private def treeToVec {L N : ℕ} {Val : Type*} (tree : PathNode L → List (Block N Val)) :
+    Vector (List (Block N Val)) (2 ^ (L + 1) - 1) :=
+  Vector.ofFn fun k => tree (nodeOfIdx k)
+
+private def vecToTree {L N : ℕ} {Val : Type*}
+    (vec : Vector (List (Block N Val)) (2 ^ (L + 1) - 1)) (v : PathNode L) :
+    List (Block N Val) :=
+  vec[(nodeIdx v).val]
+
+private theorem vecToTree_treeToVec {L N : ℕ} {Val : Type*}
+    (tree : PathNode L → List (Block N Val)) :
+    vecToTree (treeToVec tree) = tree := by
+  funext v
+  simp only [vecToTree, treeToVec, Vector.getElem_ofFn, Fin.eta, nodeOfIdx_nodeIdx]
+
+private theorem vecToTree_set {L N : ℕ} {Val : Type*}
+    (vec : Vector (List (Block N Val)) (2 ^ (L + 1) - 1)) (v : PathNode L)
+    (b : List (Block N Val)) (u : PathNode L) :
+    vecToTree (vec.set (nodeIdx v).val b) u = if u = v then b else vecToTree vec u := by
+  by_cases h : u = v
+  · subst h
+    simp only [vecToTree, Vector.getElem_set_self, ↓reduceIte]
+  · have hne : (nodeIdx v).val ≠ (nodeIdx u).val := fun heq =>
+      h ((nodeOfIdx_nodeIdx u).symm.trans (congrArg nodeOfIdx (Fin.ext heq.symm) |>.trans
+        (nodeOfIdx_nodeIdx v)))
+    simp only [vecToTree, h, ↓reduceIte,
+      Vector.getElem_set_ne (nodeIdx v).isLt (nodeIdx u).isLt hne]
+
+private def evictStepVec {L N : ℕ} {Val : Type*}
+    (cap : Option ℕ) (oldLeaf : Fin (2 ^ L)) (posMap' : Fin N → Fin (2 ^ L))
+    (ℓ : Fin (L + 1))
+    (acc : List (Block N Val) × Vector (List (Block N Val)) (2 ^ (L + 1) - 1)) :
+    List (Block N Val) × Vector (List (Block N Val)) (2 ^ (L + 1) - 1) :=
+  let v := pathNode oldLeaf ℓ
+  let part := acc.1.partition (fun b => onPath (posMap' b.addr) v)
+  let pool' := (match cap with | some Z => part.1.drop Z | none => []) ++ part.2
+  let bkt := match cap with | some Z => part.1.take Z | none => part.1
+  (pool', acc.2.set (nodeIdx v).val bkt)
+
+private def toEvictState {L N : ℕ} {Val : Type*}
+    (p : List (Block N Val) × Vector (List (Block N Val)) (2 ^ (L + 1) - 1)) :
+    EvictState L N Val :=
+  ⟨p.1, vecToTree p.2⟩
+
+private theorem toEvictState_evictStepVec {L N : ℕ} {Val : Type*}
+    (cap : Option ℕ) (oldLeaf : Fin (2 ^ L)) (posMap' : Fin N → Fin (2 ^ L))
+    (ℓ : Fin (L + 1))
+    (acc : List (Block N Val) × Vector (List (Block N Val)) (2 ^ (L + 1) - 1)) :
+    toEvictState (evictStepVec cap oldLeaf posMap' ℓ acc) =
+      evictStep cap oldLeaf posMap' ℓ (toEvictState acc) := by
+  simp only [toEvictState, evictStepVec, evictStep]
+  congr 1
+  funext u
+  exact vecToTree_set acc.2 (pathNode oldLeaf ℓ) _ u
+
+private theorem toEvictState_foldr_evictStepVec {L N : ℕ} {Val : Type*}
+    (cap : Option ℕ) (oldLeaf : Fin (2 ^ L)) (posMap' : Fin N → Fin (2 ^ L))
+    (ℓs : List (Fin (L + 1)))
+    (init : List (Block N Val) × Vector (List (Block N Val)) (2 ^ (L + 1) - 1)) :
+    toEvictState (ℓs.foldr (evictStepVec cap oldLeaf posMap') init) =
+      ℓs.foldr (evictStep cap oldLeaf posMap') (toEvictState init) := by
+  induction ℓs with
+  | nil => rfl
+  | cons ℓ rest ih =>
+    simp only [List.foldr_cons, toEvictState_evictStepVec, ih]
+
+/-- Compiler implementation of `evictPath` updating a materialized bucket vector in place so each
+node lookup takes constant time without stacking conditional closures. -/
+def evictPathImpl {L N : ℕ} {Val : Type*}
+    (cap : Option ℕ) (oldLeaf : Fin (2 ^ L)) (posMap' : Fin N → Fin (2 ^ L))
+    (pool : List (Block N Val)) (tree : PathNode L → List (Block N Val)) :
+    EvictState L N Val :=
+  let (pool', vec') := (List.finRange (L + 1)).foldr (evictStepVec cap oldLeaf posMap')
+    (pool, treeToVec tree)
+  ⟨pool', vecToTree vec'⟩
+
+/-- Proved compiler replacement of `evictPath` by `evictPathImpl`. -/
+@[csimp] theorem evictPath_eq_evictPathImpl : @evictPath = @evictPathImpl := by
+  funext L N Val cap oldLeaf posMap' pool tree
+  change evictPath cap oldLeaf posMap' pool tree =
+    toEvictState ((List.finRange (L + 1)).foldr (evictStepVec cap oldLeaf posMap')
+      (pool, treeToVec tree))
+  rw [toEvictState_foldr_evictStepVec, toEvictState, vecToTree_treeToVec, evictPath]
+
 /-- Single Path ORAM (or `∞`-ORAM when `cap = none`) step (`arXiv:1202.5150v3` Fig. 1, p. 7). -/
 @[expose] def oramStep {L N : ℕ} {Val : Type*} [Inhabited Val]
     (cap : Option ℕ) (st : PathORAMState L N Val)
@@ -214,6 +341,146 @@ structure ORAMInvariant {L N : ℕ} {Val : Type*}
   let ev := evictPath cap oldLeaf posMap' pool₁
     (fun v => if onPath oldLeaf v then [] else st.tree v)
   ⟨outVal, ⟨posMap', ev.tree, ev.pool⟩⟩
+
+private theorem evictFold_pool_eq {L N : ℕ} {Val : Type*}
+    (cap : Option ℕ) (oldLeaf : Fin (2 ^ L)) (pm' : Fin N → Fin (2 ^ L))
+    (ℓs : List (Fin (L + 1))) (pool : List (Block N Val))
+    (t₁ t₂ : PathNode L → List (Block N Val)) :
+    (ℓs.foldr (evictStep cap oldLeaf pm') ⟨pool, t₁⟩).pool =
+      (ℓs.foldr (evictStep cap oldLeaf pm') ⟨pool, t₂⟩).pool := by
+  induction ℓs with
+  | nil => rfl
+  | cons ℓ rest ih =>
+    simp only [List.foldr_cons, evictStep, ih]
+
+private theorem evictFold_tree_eq {L N : ℕ} {Val : Type*}
+    (cap : Option ℕ) (oldLeaf : Fin (2 ^ L)) (pm' : Fin N → Fin (2 ^ L))
+    (ℓs : List (Fin (L + 1))) (pool : List (Block N Val))
+    (t₁ t₂ : PathNode L → List (Block N Val)) (u : PathNode L)
+    (hu : (∃ ℓ ∈ ℓs, u = pathNode oldLeaf ℓ) ∨ t₁ u = t₂ u) :
+    (ℓs.foldr (evictStep cap oldLeaf pm') ⟨pool, t₁⟩).tree u =
+      (ℓs.foldr (evictStep cap oldLeaf pm') ⟨pool, t₂⟩).tree u := by
+  induction ℓs with
+  | nil =>
+    rcases hu with ⟨_, h, _⟩ | h
+    · cases h
+    · exact h
+  | cons ℓ rest ih =>
+    simp only [List.foldr_cons, evictStep]
+    by_cases huv : u = pathNode oldLeaf ℓ
+    · simp only [huv, ↓reduceIte, evictFold_pool_eq cap oldLeaf pm' rest pool t₁ t₂]
+    · simp only [huv, ↓reduceIte]
+      apply ih
+      rcases hu with ⟨ℓ', hℓ', rfl⟩ | h
+      · rcases List.mem_cons.mp hℓ' with rfl | hmem
+        · exact absurd rfl huv
+        · exact Or.inl ⟨ℓ', hmem, rfl⟩
+      · exact Or.inr h
+
+private theorem evictPath_clear_eq {L N : ℕ} {Val : Type*}
+    (cap : Option ℕ) (oldLeaf : Fin (2 ^ L)) (pm' : Fin N → Fin (2 ^ L))
+    (pool : List (Block N Val)) (tree : PathNode L → List (Block N Val)) :
+    evictPath cap oldLeaf pm' pool (fun v => if onPath oldLeaf v then [] else tree v) =
+      evictPath cap oldLeaf pm' pool tree := by
+  cases h1 : evictPath cap oldLeaf pm' pool (fun v => if onPath oldLeaf v then [] else tree v)
+  cases h2 : evictPath cap oldLeaf pm' pool tree
+  have hp : (evictPath cap oldLeaf pm' pool
+      (fun v => if onPath oldLeaf v then [] else tree v)).pool =
+      (evictPath cap oldLeaf pm' pool tree).pool :=
+    evictFold_pool_eq cap oldLeaf pm' (List.finRange (L + 1)) pool _ tree
+  have ht : (evictPath cap oldLeaf pm' pool
+      (fun v => if onPath oldLeaf v then [] else tree v)).tree =
+      (evictPath cap oldLeaf pm' pool tree).tree := by
+    funext u
+    apply evictFold_tree_eq
+    by_cases hon : onPath oldLeaf u = true
+    · exact Or.inl ⟨u.level, List.mem_finRange _, eq_pathNode_of_onPath hon⟩
+    · exact Or.inr (by simp [hon])
+  rw [h1, h2] at hp ht
+  exact congrArg₂ EvictState.mk hp ht
+
+private def oramStepVec {L N : ℕ} {Val : Type*} [Inhabited Val]
+    (cap : Option ℕ)
+    (pmVec : Vector (Fin (2 ^ L)) N)
+    (treeVec : Vector (List (Block N Val)) (2 ^ (L + 1) - 1))
+    (stash : List (Block N Val))
+    (op : ORAMOp N Val) (newLeaf : Fin (2 ^ L)) :
+    Val × Vector (Fin (2 ^ L)) N × Vector (List (Block N Val)) (2 ^ (L + 1) - 1) ×
+      List (Block N Val) :=
+  let oldLeaf := pmVec[op.addr.val]
+  let pmVec' := pmVec.set op.addr.val newLeaf
+  let pool₀ := stash ++ ((List.finRange (L + 1)).map fun ℓ =>
+    treeVec[(nodeIdx (pathNode oldLeaf ℓ)).val]).flatten
+  let outVal := ((pool₀.find? (fun b => b.addr == op.addr)).map Block.val).getD default
+  let pool₁ := pool₀.map (fun b =>
+    if b.addr == op.addr then ⟨op.addr, op.writeVal.getD outVal⟩ else b)
+  let (stash', treeVec') :=
+    (List.finRange (L + 1)).foldr (evictStepVec cap oldLeaf fun a => pmVec'[a.val])
+      (pool₁, treeVec)
+  (outVal, pmVec', treeVec', stash')
+
+private theorem getElem_set_eq_update {N : ℕ} {α : Type*}
+    (vec : Vector α N) (a : Fin N) (v : α) :
+    (fun x : Fin N => (vec.set a.val v)[x.val]) =
+      Function.update (fun x : Fin N => vec[x.val]) a v := by
+  funext x
+  by_cases h : x = a
+  · subst h
+    simp
+  · have hne : a.val ≠ x.val := fun heq => h (Fin.ext heq.symm)
+    simp [Function.update_of_ne h, Vector.getElem_set_ne a.isLt x.isLt hne]
+
+private theorem oramStepVec_spec {L N : ℕ} {Val : Type*} [Inhabited Val]
+    (cap : Option ℕ)
+    (pmVec : Vector (Fin (2 ^ L)) N)
+    (treeVec : Vector (List (Block N Val)) (2 ^ (L + 1) - 1))
+    (stash : List (Block N Val))
+    (op : ORAMOp N Val) (newLeaf : Fin (2 ^ L)) :
+    let r := oramStepVec cap pmVec treeVec stash op newLeaf
+    StepResult.mk r.1 ⟨fun a => r.2.1[a.val], vecToTree r.2.2.1, r.2.2.2⟩ =
+      oramStep cap ⟨fun a => pmVec[a.val], vecToTree treeVec, stash⟩ op newLeaf := by
+  dsimp only [oramStepVec, oramStep]
+  set oldLeaf := pmVec[op.addr.val]
+  set pmVec' := pmVec.set op.addr.val newLeaf
+  set pool₀ := stash ++ ((List.finRange (L + 1)).map fun ℓ =>
+    treeVec[(nodeIdx (pathNode oldLeaf ℓ)).val]).flatten
+  set outVal := ((pool₀.find? (fun b => b.addr == op.addr)).map Block.val).getD default
+  set pool₁ := pool₀.map (fun b =>
+    if b.addr == op.addr then ⟨op.addr, op.writeVal.getD outVal⟩ else b)
+  have hpm : (fun a : Fin N => pmVec'[a.val]) =
+      Function.update (fun a : Fin N => pmVec[a.val]) op.addr newLeaf :=
+    getElem_set_eq_update pmVec op.addr newLeaf
+  have hev : toEvictState ((List.finRange (L + 1)).foldr
+      (evictStepVec cap oldLeaf fun a => pmVec'[a.val]) (pool₁, treeVec)) =
+      evictPath cap oldLeaf (fun a => pmVec'[a.val]) pool₁
+        (fun v => if onPath oldLeaf v then [] else vecToTree treeVec v) := by
+    rw [toEvictState_foldr_evictStepVec, toEvictState, ← evictPath, evictPath_clear_eq]
+  rw [← hpm]
+  change StepResult.mk outVal
+      ⟨fun a => pmVec'[a.val],
+       (toEvictState ((List.finRange (L + 1)).foldr
+         (evictStepVec cap oldLeaf fun a => pmVec'[a.val]) (pool₁, treeVec))).tree,
+       (toEvictState ((List.finRange (L + 1)).foldr
+         (evictStepVec cap oldLeaf fun a => pmVec'[a.val]) (pool₁, treeVec))).pool⟩ = _
+  rw [hev]
+  rfl
+
+/-- Compiler implementation of `oramStep` materializing `posMap` and `tree` into flat `Vector`
+tables so repeated steps keep `O(1)` closure depth. -/
+def oramStepImpl {L N : ℕ} {Val : Type*} [Inhabited Val]
+    (cap : Option ℕ) (st : PathORAMState L N Val)
+    (op : ORAMOp N Val) (newLeaf : Fin (2 ^ L)) : StepResult L N Val :=
+  let (outVal, pmVec', treeVec', stash') :=
+    oramStepVec cap (Vector.ofFn st.posMap) (treeToVec st.tree) st.stash op newLeaf
+  ⟨outVal, ⟨fun a => pmVec'[a.val], vecToTree treeVec', stash'⟩⟩
+
+/-- Proved compiler replacement of `oramStep` by `oramStepImpl`. -/
+@[csimp] theorem oramStep_eq_oramStepImpl : @oramStep = @oramStepImpl := by
+  funext L N Val _ cap st op newLeaf
+  have h := oramStepVec_spec cap (Vector.ofFn st.posMap) (treeToVec st.tree) st.stash op newLeaf
+  have hpm : (fun a : Fin N => (Vector.ofFn st.posMap)[a.val]) = st.posMap :=
+    funext fun a => by simp
+  simpa only [oramStepImpl, hpm, vecToTree_treeToVec] using h.symm
 
 /-- Single `Z`-Path ORAM step. -/
 @[expose] def pathORAMStep {L N : ℕ} {Val : Type*} [Inhabited Val]
@@ -231,6 +498,113 @@ structure ORAMInvariant {L N : ℕ} {Val : Type*}
     let step0 := oramStep cap st (ops 0) (fresh 0)
     let rest := oramRun cap step0.state (fun i => ops i.succ) (fun i => fresh i.succ)
     ⟨Fin.cons p0 rest.accesses, Fin.cons step0.outVal rest.outputs, rest.finalState⟩
+
+private def oramRunVec {L N q : ℕ} {Val : Type*} [Inhabited Val] (cap : Option ℕ)
+    (ops : Fin q → ORAMOp N Val) (fresh : Fin q → Fin (2 ^ L)) :
+    ∀ (m k : ℕ), k + m = q →
+      Vector (Fin (2 ^ L)) N → Vector (List (Block N Val)) (2 ^ (L + 1) - 1) →
+      List (Block N Val) →
+      Vector (Fin (2 ^ L)) k → Vector Val k →
+      RunResult L N q Val
+  | 0, k, hkm, pmVec, treeVec, stash, accVec, outVec =>
+    ⟨fun j => accVec[j.val]'(by omega), fun j => outVec[j.val]'(by omega),
+      ⟨fun a => pmVec[a.val], vecToTree treeVec, stash⟩⟩
+  | m + 1, k, hkm, pmVec, treeVec, stash, accVec, outVec =>
+    let i : Fin q := ⟨k, by omega⟩
+    let op := ops i
+    let p := pmVec[op.addr.val]
+    let (outVal, pmVec', treeVec', stash') :=
+      oramStepVec cap pmVec treeVec stash op (fresh i)
+    oramRunVec cap ops fresh m (k + 1) (by omega) pmVec' treeVec' stash'
+      (accVec.push p) (outVec.push outVal)
+
+private theorem push_cons_eq {q m k : ℕ} {α : Type*} (hkm : k + (m + 1) = q)
+    (v : Vector α k) (x : α) (f : Fin m → α) (j : Fin q) :
+    (if hj : j.val < k + 1 then (v.push x)[j.val] else f ⟨j.val - (k + 1), by omega⟩) =
+      if hj : j.val < k then v[j.val]
+      else (Fin.cons x f : Fin (m + 1) → α) ⟨j.val - k, by omega⟩ := by
+  by_cases hlt : j.val < k
+  · simp [hlt, show j.val < k + 1 by omega]
+  · by_cases heq : j.val = k
+    · have h0 : (⟨j.val - k, by omega⟩ : Fin (m + 1)) = 0 := Fin.ext (by simp [heq])
+      rw [dite_eq_left (by omega), dite_eq_right hlt, Vector.getElem_push, dite_eq_right hlt, h0,
+        Fin.cons_zero]
+    · have hge : ¬ j.val < k + 1 := by omega
+      have hsub : (⟨j.val - k, by omega⟩ : Fin (m + 1)) =
+          (⟨j.val - (k + 1), by omega⟩ : Fin m).succ := Fin.ext (by simp; omega)
+      simp only [hlt, hge, ↓reduceDIte, hsub, Fin.cons_succ]
+
+private theorem oramRunVec_spec {L N q : ℕ} {Val : Type*} [Inhabited Val] (cap : Option ℕ)
+    (ops : Fin q → ORAMOp N Val) (fresh : Fin q → Fin (2 ^ L)) :
+    ∀ (m k : ℕ) (hkm : k + m = q)
+      (pmVec : Vector (Fin (2 ^ L)) N)
+      (treeVec : Vector (List (Block N Val)) (2 ^ (L + 1) - 1))
+      (stash : List (Block N Val))
+      (accVec : Vector (Fin (2 ^ L)) k) (outVec : Vector Val k),
+      let res := oramRun cap ⟨fun a => pmVec[a.val], vecToTree treeVec, stash⟩
+        (fun j : Fin m => ops ⟨k + j.val, by omega⟩)
+        (fun j : Fin m => fresh ⟨k + j.val, by omega⟩)
+      oramRunVec cap ops fresh m k hkm pmVec treeVec stash accVec outVec =
+        ⟨fun j => if hj : j.val < k then accVec[j.val] else res.accesses ⟨j.val - k, by omega⟩,
+         fun j => if hj : j.val < k then outVec[j.val] else res.outputs ⟨j.val - k, by omega⟩,
+         res.finalState⟩
+  | 0, k, hkm, pmVec, treeVec, stash, accVec, outVec => by
+    refine congrArg₂ (fun a o => RunResult.mk a o _) ?_ ?_ <;>
+      (funext j; simp [show j.val < k by omega])
+  | m + 1, k, hkm, pmVec, treeVec, stash, accVec, outVec => by
+    dsimp only [oramRunVec, oramRun]
+    set i : Fin q := ⟨k, by omega⟩
+    set r := oramStepVec cap pmVec treeVec stash (ops i) (fresh i)
+    have hstep : StepResult.mk r.1 ⟨fun a => r.2.1[a.val], vecToTree r.2.2.1, r.2.2.2⟩ =
+        oramStep cap ⟨fun a => pmVec[a.val], vecToTree treeVec, stash⟩ (ops i) (fresh i) :=
+      oramStepVec_spec cap pmVec treeVec stash (ops i) (fresh i)
+    have hst : (⟨fun a => r.2.1[a.val], vecToTree r.2.2.1, r.2.2.2⟩ : PathORAMState L N Val) =
+        (oramStep cap ⟨fun a => pmVec[a.val], vecToTree treeVec, stash⟩ (ops i) (fresh i)).state :=
+      congrArg StepResult.state hstep
+    have hout : r.1 =
+        (oramStep cap ⟨fun a => pmVec[a.val], vecToTree treeVec, stash⟩ (ops i) (fresh i)).outVal :=
+      congrArg StepResult.outVal hstep
+    have hih := oramRunVec_spec cap ops fresh m (k + 1) (by omega)
+      r.2.1 r.2.2.1 r.2.2.2 (accVec.push pmVec[(ops i).addr.val]) (outVec.push r.1)
+    rw [hih]
+    have hrest : oramRun cap ⟨fun a => r.2.1[a.val], vecToTree r.2.2.1, r.2.2.2⟩
+        (fun j : Fin m => ops ⟨k + 1 + j.val, by omega⟩)
+        (fun j : Fin m => fresh ⟨k + 1 + j.val, by omega⟩) =
+        oramRun cap
+          (oramStep cap ⟨fun a => pmVec[a.val], vecToTree treeVec, stash⟩ (ops i) (fresh i)).state
+          (fun j : Fin m => ops ⟨k + j.succ.val, by omega⟩)
+          (fun j : Fin m => fresh ⟨k + j.succ.val, by omega⟩) := by
+      rw [hst]
+      congr 1 <;> (funext j; congr 1; apply Fin.ext; dsimp only [Fin.val_succ]; omega)
+    rw [hrest]
+    refine congrArg₂ (fun a o => RunResult.mk a o _) ?_ ?_
+    · exact funext fun j => push_cons_eq hkm accVec pmVec[(ops i).addr.val] _ j
+    · exact funext fun j => hout ▸ push_cons_eq hkm outVec r.1 _ j
+
+/-- Compiler implementation of `oramRun` materializing `posMap` and `tree` once at entry and
+updating buckets and output arrays in place across all `q` steps. -/
+def oramRunImpl {L N : ℕ} {Val : Type*} [Inhabited Val] (cap : Option ℕ)
+    {q : ℕ} (st : PathORAMState L N Val) (ops : Fin q → ORAMOp N Val)
+    (fresh : Fin q → Fin (2 ^ L)) : RunResult L N q Val :=
+  oramRunVec cap ops fresh q 0 (Nat.zero_add q)
+    (Vector.ofFn st.posMap) (treeToVec st.tree) st.stash
+    (Vector.emptyWithCapacity q) (Vector.emptyWithCapacity q)
+
+/-- Proved compiler replacement of `oramRun` by `oramRunImpl`. -/
+@[csimp] theorem oramRun_eq_oramRunImpl : @oramRun = @oramRunImpl := by
+  funext L N Val _ cap q st ops fresh
+  have h := oramRunVec_spec cap ops fresh q 0 (Nat.zero_add q)
+    (Vector.ofFn st.posMap) (treeToVec st.tree) st.stash
+    (Vector.emptyWithCapacity q) (Vector.emptyWithCapacity q)
+  have hpm : (fun a : Fin N => (Vector.ofFn st.posMap)[a.val]) = st.posMap :=
+    funext fun a => by simp
+  have hops : (fun j : Fin q => ops ⟨0 + j.val, by omega⟩) = ops :=
+    funext fun j => congrArg ops (Fin.ext (Nat.zero_add j.val))
+  have hfr : (fun j : Fin q => fresh ⟨0 + j.val, by omega⟩) = fresh :=
+    funext fun j => congrArg fresh (Fin.ext (Nat.zero_add j.val))
+  rw [oramRunImpl, h]
+  simp only [hpm, vecToTree_treeToVec, hops, hfr, Nat.not_lt_zero, ↓reduceDIte, Nat.sub_zero,
+    Fin.eta]
 
 /-- Sequential logical memory evaluation for an operation sequence `ops`. -/
 @[expose] def evalMem {N : ℕ} {Val : Type*} :
