@@ -27,11 +27,15 @@ register_result "non-extendable-solid-codes-two-or-four-blocks" where
   corollaries := [
     Cslib.Language.solidityConditionAt_one_iff
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21379 at commit \
-    407de9ceb0 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
-    592–594 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7997463857; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-solid-classification-source-21379 at commit 61d3460f04 (printed pp. 516, 555 \
+    and 592–594), carried to the merged head 9c17359370 by the reviewed restack: \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7999015121 and \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#pullrequestreview-6488628910. (2) \
+    Same-fleet check by claude-source-21379 at commit 407de9ceb0 (printed pp. 592–594): \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7997463857. Agent \
     review, not human review."
   scope := "For distinct letters `a`, `b` (the source's `0`, `1`) of an arbitrary alphabet and \
     `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` (`twoOrFourBlocks`): `C` is a solid code that is not a proper subset \

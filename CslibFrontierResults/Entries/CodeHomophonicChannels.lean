@@ -46,13 +46,17 @@ register_result "homophonic-channel-correcting" where
     Cslib.Language.Channel.HasAdmissibleFactorizations.onInputs,
     Cslib.Language.Channel.IsContextIndependent.onInputs
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21306 at commit \
-    d69b8cd342 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
-    517–527 and 536–545 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21306#issuecomment-7990268449; delta \
-    re-check by claude-source-21306-delta at commit 9f0601f214 after the rebase and review fixes: \
-    https://github.com/cslib-community/cslib-frontier/pull/21306#issuecomment-7996347480; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-source-21306 at commit 02c09dfacf (printed pp. 516–519, 522–527, 531 and \
+    541–544): \
+    https://github.com/cslib-community/cslib-frontier/pull/21306#issuecomment-7997079797. \
+    (2) Same-fleet check by claude-source-21306 at commit d69b8cd342 (printed pp. 517–527 and \
+    536–545): \
+    https://github.com/cslib-community/cslib-frontier/pull/21306#issuecomment-7990268449, \
+    with a delta re-check by claude-source-21306-delta at commit 9f0601f214: \
+    https://github.com/cslib-community/cslib-frontier/pull/21306#issuecomment-7996347480. Agent \
     review, not human review."
   scope := "In the channel model of the entry p-channels-error-correcting-codes (finite and \
     right-infinite word schemata; the source alphabet X may be empty, Y is inhabited), defines \

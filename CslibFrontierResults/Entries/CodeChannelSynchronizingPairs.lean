@@ -30,14 +30,18 @@ register_result "channel-synchronizing-pairs" where
   corollaries := [
     Cslib.Language.Channel.hasSynchronizingPairs_noiseless_iff
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21373 at commit \
-    dc68d17539 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
-    522–523 and 531–537 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21373#issuecomment-7996904960; delta \
-    re-check by claude-source-21373-delta at commit 307b7a6548 after IgnoresTime and [] ∉ K were \
-    dropped (the earlier gap finding is withdrawn): \
-    https://github.com/cslib-community/cslib-frontier/pull/21373#issuecomment-7998052894; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-channel-pairs-source-21373 at commit 307b7a6548 (printed pp. 517, 519–520, \
+    522–525, 531 and 535–538): \
+    https://github.com/cslib-community/cslib-frontier/pull/21373#issuecomment-7998059104; the \
+    later commit 6280dd7e83 changed only documentation. (2) Same-fleet check by \
+    claude-source-21373 at commit dc68d17539 (printed pp. 522–523 and 531–537): \
+    https://github.com/cslib-community/cslib-frontier/pull/21373#issuecomment-7996904960, with a \
+    delta re-check by claude-source-21373-delta at commit 307b7a6548 after IgnoresTime and [] ∉ K \
+    were dropped (the earlier gap finding is withdrawn): \
+    https://github.com/cslib-community/cslib-frontier/pull/21373#issuecomment-7998052894. Agent \
     review, not human review."
   scope := "On the channel model of p-channels-error-correcting-codes with Definitions 4.2 and \
     4.3 (η = *) from channel-synchronization-decodability: K is uniformly (γ, *)-synchronous for \

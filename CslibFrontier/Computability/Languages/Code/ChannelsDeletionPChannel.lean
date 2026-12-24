@@ -28,8 +28,10 @@ the hypothesis of the chapter (p. 534); for `m ≥ l` it fails.
 
 * `Channel.hasAdmissibleFactorizations_deletion`: `δ(m, l)` satisfies `𝒫₁`.
 * `Channel.isContextIndependent_deletion`: `δ(m, l)` satisfies `𝒫₂`.
-* `Channel.isPChannel_deletion_iff`: **[JurgensenKonstantinidis1997, Theorem 4.1]** for the
-  deletion channels: `δ(m, l)` is a P-channel exactly when `m < l`.
+* `Channel.isPChannel_deletion`: **[JurgensenKonstantinidis1997, Theorem 4.1]** for the
+  deletion channels: `δ(m, l)` is a P-channel when `m < l`.
+* `Channel.isPChannel_deletion_iff`: original converse: `δ(m, l)` is a P-channel exactly when
+  `m < l`.
 * `Channel.not_preservesFiniteness_deletion`: for `l ≤ m`, `δ(m, l)` violates `𝒫₀`.
 * `isDeletion_inf_inf_iff`, `IsDeletion.unique`: the deletion of the positions of `D` from a
   right-infinite word, described by prefixes, and its uniqueness.

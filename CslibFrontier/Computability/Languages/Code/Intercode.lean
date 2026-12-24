@@ -45,7 +45,9 @@ separations of p. 555 without proof.
 * `IsIntercode.isPrefixFree`, `IsIntercode.isSuffixFree`, `IsIntercode.isPrimitive`,
   `IsIntercode.isUniformlySynchronous`: an intercode of index `n` is a bifix code of primitive
   words that is uniformly synchronous with delay `n`; this is the inclusion
-  `𝓛_{inter} ⊆ 𝓛_b ∩ 𝓛_{unif-synch} ∩ Q` of p. 555 (its properness is not formalized here).
+  `𝓛_{inter} ⊆ 𝓛_b ∩ 𝓛_{unif-synch} ∩ Q` of p. 555. The converse holds as well
+  (`exists_isIntercode_iff` in `IntercodeProperness`), so the properness printed on p. 555
+  fails.
 * `isIntercode_singleton_iff`: for `n ≥ 1`, `{w}` is an intercode of index `n` iff `w` is
   primitive.
 * `isIntercode_two_not_isInfixFree`: `{0, 1101011}` is an intercode of index `2` that is not an

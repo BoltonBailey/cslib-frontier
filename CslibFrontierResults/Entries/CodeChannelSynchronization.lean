@@ -39,12 +39,16 @@ register_result "channel-synchronization-decodability" where
     Cslib.Language.Channel.ignoresTime_deletion,
     Cslib.Language.Channel.ignoresTime_noiseless
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21314 at commit \
-    79fccb17de against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
-    522–523 and 535–539 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21314#issuecomment-7996351151; agent \
-    review, not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-channel-source-21314 at commit 30e9b761d5 (printed pp. 517, 522–523 and \
+    534–539): \
+    https://github.com/cslib-community/cslib-frontier/pull/21314#issuecomment-7996968672. \
+    (2) Same-fleet check by claude-source-21314 at commit 79fccb17de (printed pp. 522–523 and \
+    535–539): \
+    https://github.com/cslib-community/cslib-frontier/pull/21314#issuecomment-7996351151. \
+    Agent review, not human review."
   scope := "On the channel model of p-channels-error-correcting-codes (finite and right-infinite \
     word schemata), defines for finite messages (η = *) and arbitrary channels: admissibility of \
     a finite output factorization for a finite input factorization (Definition 3.2 together with \

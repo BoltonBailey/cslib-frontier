@@ -33,15 +33,18 @@ register_result "linear-grammar-intercode-undecidability" where
     Cslib.Language.PCPCode.language_pcpIntercodeGrammar,
     Cslib.Language.PCPCode.isLinear_pcpIntercodeGrammar
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21367 at commit \
-    6c41248685 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
-    522, 528–529, 554 and 575–576 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21367#issuecomment-7996188375; delta \
-    re-check by claude-source-21367-delta at commit 896ffa7ee1 after the promise-form change for \
-    the outside-fleet source objection: \
-    https://github.com/cslib-community/cslib-frontier/pull/21367#issuecomment-7997381702; agent \
-    review, not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-source-21367 at commit 5d60cb5490 (printed pp. 516, 522, 528–529, 554–555 and \
+    575–576), after its objection at commit fe9bd14666 was resolved by the promise form: \
+    https://github.com/cslib-community/cslib-frontier/pull/21367#issuecomment-7998964835. (2) \
+    Same-fleet check by claude-source-21367 at commit 6c41248685 (printed pp. 516, 522, 528–529, \
+    554 and 575–576): \
+    https://github.com/cslib-community/cslib-frontier/pull/21367#issuecomment-7996188375, with a \
+    delta re-check by claude-source-21367-delta at commit 896ffa7ee1 after the promise-form \
+    change: https://github.com/cslib-community/cslib-frontier/pull/21367#issuecomment-7997381702. \
+    Agent review, not human review."
   scope := "Table 9.1 states, citing [61] without proof, that it is undecidable whether a \
     linear language is an intercode of index n, and whether it is an intercode (an intercode of \
     some index, p. 554). Section 9 (p. 575, footnote 40) poses the question for a language \
