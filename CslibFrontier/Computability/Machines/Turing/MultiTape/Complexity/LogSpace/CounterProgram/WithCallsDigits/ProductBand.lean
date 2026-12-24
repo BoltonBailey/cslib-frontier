@@ -248,11 +248,6 @@ theorem runs_loop_count {a b : Expr} {s : Stmt} {N n : ℕ} (st : ℕ → List �
     rw [show n - (i + 1) + 1 = n - i by omega] at h
     exact .loop_lt (hlt _ (by omega)) h (ih (by omega))
 
-/-- An assignment to an explicit end state. -/
-theorem runs_assign_eq {i : ℕ} {e : Expr} {g r r' : List ℕ} {n : ℕ} (h₁ : Fits W G (g, r))
-    (h₂ : Fits W G (g, r')) (h : write r i (e.eval r) = r') :
-    P.Runs w W G (.assign i e) (g, r) n (g, r') := h ▸ .assign h₁ (h ▸ h₂)
-
 /-- A store to an explicit end state. -/
 theorem runs_store_eq {j : ℕ} {e : Expr} {g g' r : List ℕ} {n : ℕ} (h₁ : Fits W G (g, r))
     (h₂ : Fits W G (g', r)) (h : write g j (e.eval r) = g') :

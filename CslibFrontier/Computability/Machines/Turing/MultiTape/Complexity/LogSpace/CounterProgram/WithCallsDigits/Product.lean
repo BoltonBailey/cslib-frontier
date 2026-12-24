@@ -454,10 +454,7 @@ theorem prodBody_digitProc {p pl dx dy J J' D b B : ℕ} {Ok : List ℕ → Prop
     refine .seq ((mulRes_runs (t := t - 1) hg hdx hdy (hx g hg) (hy g hg) hD hR (by omega) hB
       (by rfl) (by rfl) (by dsimp only; omega) (by frame_bound)).mono hN) ?_
     frame_steps [bandFrame, hs.1, hs.2, Nat.reduceAdd, ← hA₂, hta, ham]
-  have hz : |streamVal (x g) * streamVal (y g)| ≤ 1 := by
-    rw [abs_mul]
-    exact (mul_le_mul (hvx g hg) (hvy g hg) (abs_nonneg _) zero_le_one).trans (by norm_num)
-  have hdig := diffDigit_isSignedStream hz (mulApprox_isScaledApprox (hx g hg) (hy g hg)) t
+  have hdig := isSignedStream_diffDigit_mulApprox (hx g hg) (hy g hg) (hvx g hg) (hvy g hg) t
   simp only [Frame.getD_regs_0]
   rw [code_diffDigit hdig, hA₁, hA₂, bandFoldMod_toNat_div, bandFoldMod_toNat_div]
 

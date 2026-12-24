@@ -475,6 +475,16 @@ theorem mulApprox_isScaledApprox {x y : ℕ → ℤ}
     abs_sub_le a ((2 : ℝ) ^ t * (streamPrefix x N * streamPrefix y N))
       ((2 : ℝ) ^ t * (streamVal x * streamVal y))]
 
+/-- The difference digits of the product approximation of two signed-digit streams with values in
+`[-1, 1]` are signed digits. -/
+theorem isSignedStream_diffDigit_mulApprox {x y : ℕ → ℤ} (hx : IsSignedStream x)
+    (hy : IsSignedStream y) (hvx : |streamVal x| ≤ 1) (hvy : |streamVal y| ≤ 1) :
+    IsSignedStream (diffDigit (mulApprox x y)) := by
+  have h : |streamVal x * streamVal y| ≤ 1 := by
+    rw [abs_mul]
+    exact (mul_le_mul hvx hvy (abs_nonneg _) zero_le_one).trans (by norm_num)
+  exact diffDigit_isSignedStream h (mulApprox_isScaledApprox hx hy)
+
 end ScaledAccuracy
 
 end Cslib.SignedDigitStream
