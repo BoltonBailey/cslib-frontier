@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Horizon
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.StrictHorizon
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
 
 /-! # Dynamic consistency of conditional simple temporal networks -/
@@ -102,3 +103,39 @@ register_result "cairo-et-al-cstn-horizon" where
     source looks at the bounds that its rules derive. The corollary, that there is a strategy if \
     and only if the rules with such a horizon give no contradiction, needs an Archimedean group. \
     No algorithm and no running-time claim."
+
+register_result "cairo-et-al-cstn-strict-horizon" where
+  title := "A dynamically consistent conditional simple temporal network has a viable dynamic \
+    strategy with all times between 0 and (n - 1) * M (after Cairo, Hunsberger, Posenato and \
+    Rizzi 2017)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerPosenatoRizzi2017,
+      theorem := "Lemma 17, and the conjecture that it holds for real weights",
+      locator := "Section 4.1, p. 10:7; appendix: proof, pp. 10:17-10:19, conjecture, p. 10:19" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.LabeledCSTN.isDynamicallyConsistentWithin_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit ed1d36e07f6dc1b1f469436290b4926acd2c6d81, \
+    recorded on #21627 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21627#issuecomment-8014397092). \
+    It compared the statements and definitions with the published paper and did not \
+    build the code."
+  scope := "Networks with n time-points, with labels on constraints and time-points, and \
+    strategies that only use what has been observed at a strictly earlier time (Definitions 2 \
+    and 8-14). No constraint has a bound below -M, where M is at least 0. The source proves the \
+    horizon M * n for rational bounds and conjectures it for real ones. Here bounds and times \
+    lie in any linearly ordered commutative group, such as the real numbers, and every horizon \
+    from (n - 1) * M on is long enough. If M = 0, a constraint also has to put every time-point \
+    after the observations in its label (Definition 5(b)). Lemma 17 does not state this \
+    condition; an example shows that it is needed then. The other conditions for a well-defined \
+    network are not used. For two time-points and a label there is one bound, instead of a set \
+    of constraints. A constraint has to hold if both of its time-points are executed; in a \
+    well-defined network they are whenever its label is satisfied. There is no special \
+    time-point at time 0; the source's definitions have none, but its proof fixes one. \
+    Propositions may share an observation and need not be finitely many. The proof shortens the \
+    gaps between consecutive times of a given strategy to at most M; the source looks at the \
+    bounds that its rules derive. No algorithm and no running-time claim."

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
 public import Mathlib.SetTheory.Cardinal.Finite
-import Mathlib.Algebra.Order.Monoid.Unbundled.Pow
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Squeeze
 
 /-!
 # A horizon that is always long enough
@@ -30,8 +30,8 @@ before it, so the strategy is still dynamic.
 `n * M` for rational bounds, and conjectures it for real ones. It differs as follows.
 
 * The lemma is for the definition of a dynamic strategy in which an observation can only be used
-  later. Here it can be used at the same time, as in
-  [HunsbergerPosenato2018Simpler][HunsbergerPosenato2018Simpler].
+  later. `Conditional.StrictHorizon` is about that definition. Here an observation can be used at
+  the same time, as in [HunsbergerPosenato2018Simpler][HunsbergerPosenato2018Simpler].
 * The source also allows labels on time-points, and times before `0`. Here only constraints have
   labels, and all times are at least `0`.
 * Bounds and times lie in any linearly ordered commutative group, for example the real numbers.
@@ -55,80 +55,7 @@ public section
 
 namespace Cslib.Algorithms.TemporalNetworks.CSTN
 
-variable {V P G : Type*} [AddCommGroup G] [LinearOrder G]
-
-private theorem card_filter_lt {G : Type*} [LinearOrder G] {T : Finset G} {p t : G} (hp : p ∈ T)
-    (hpt : p < t) : (T.filter (· < p)).card < (T.filter (· < t)).card :=
-  Finset.card_lt_card ((Finset.ssubset_iff_of_subset fun _ hx =>
-    Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hx).1, (Finset.mem_filter.mp hx).2.trans hpt⟩).mpr
-    ⟨p, Finset.mem_filter.mpr ⟨hp, hpt⟩, fun h => lt_irrefl _ (Finset.mem_filter.mp h).2⟩)
-
-/-- The time `t` after every gap between consecutive elements of `T` is shortened to at most `M`. -/
-private noncomputable def squeeze (M : G) (T : Finset G) (t : G) : G :=
-  if h : (T.filter (· < t)).Nonempty then
-    squeeze M T ((T.filter (· < t)).max' h) + min (t - (T.filter (· < t)).max' h) M
-  else 0
-termination_by (T.filter (· < t)).card
-decreasing_by
-  have hp := Finset.mem_filter.mp ((T.filter (· < t)).max'_mem h)
-  exact card_filter_lt hp.1 hp.2
-
-variable {M : G} {T : Finset G}
-
-private theorem squeeze_eq_zero {t : G} (h : ∀ a ∈ T, t ≤ a) : squeeze M T t = 0 := by
-  rw [squeeze, dite_eq_right]
-  rintro ⟨a, ha⟩
-  have := Finset.mem_filter.mp ha
-  exact absurd this.2 (not_lt.mpr (h a this.1))
-
-/-- The element before `t`. -/
-private theorem exists_pred {a t : G} (ha : a ∈ T) (hat : a < t) : ∃ p ∈ T, a ≤ p ∧ p < t ∧
-    (∀ b ∈ T, b < t → b ≤ p) ∧ squeeze M T t = squeeze M T p + min (t - p) M := by
-  have h : (T.filter (· < t)).Nonempty := ⟨a, Finset.mem_filter.mpr ⟨ha, hat⟩⟩
-  have hp := Finset.mem_filter.mp ((T.filter (· < t)).max'_mem h)
-  have hle : ∀ b ∈ T, b < t → b ≤ (T.filter (· < t)).max' h := fun b hb hbt =>
-    Finset.le_max' _ _ (Finset.mem_filter.mpr ⟨hb, hbt⟩)
-  exact ⟨_, hp.1, hle a ha hat, hp.2, hle, by rw [squeeze, dite_eq_left h]⟩
-
-private theorem squeeze_congr {T' : Finset G} {t : G} (h : ∀ a < t, a ∈ T ↔ a ∈ T') :
-    squeeze M T t = squeeze M T' t := by
-  have hf : T.filter (· < t) = T'.filter (· < t) := by grind
-  induction t using squeeze.induct (T := T) with
-  | case1 t hne ih =>
-    have hp := Finset.mem_filter.mp ((T.filter (· < t)).max'_mem hne)
-    rw [squeeze, squeeze.eq_def M T' t]
-    simp only [← hf, hne, dite_true]
-    rw [ih (fun a ha => h a (ha.trans hp.2)) (by grind)]
-  | case2 t hne => rw [squeeze, squeeze.eq_def M T' t, dite_eq_right hne, dite_eq_right (hf ▸ hne)]
-
-variable [IsOrderedAddMonoid G]
-
-/-- Squeezing does not lengthen a distance, and keeps at least `M` of a distance above `M`. -/
-private theorem squeeze_sub (hM : 0 ≤ M) {a : G} (ha : a ∈ T) (t : G) (hat : a ≤ t) :
-    squeeze M T t - squeeze M T a ≤ t - a ∧ min (t - a) M ≤ squeeze M T t - squeeze M T a := by
-  rcases hat.eq_or_lt with rfl | hat
-  · simp [hM]
-  obtain ⟨p, hp, hap, hpt, -, e⟩ := exists_pred (M := M) ha hat
-  have := squeeze_sub hM ha p hap
-  have := sub_nonneg.mpr hap
-  grind
-termination_by (T.filter (· < t)).card
-decreasing_by exact card_filter_lt hp hpt
-
-private theorem squeeze_mono (hM : 0 ≤ M) {a t : G} (ha : a ∈ T) (h : a ≤ t) :
-    squeeze M T a ≤ squeeze M T t :=
-  sub_nonneg.mp ((le_min (sub_nonneg.mpr h) hM).trans (squeeze_sub hM ha t h).2)
-
-private theorem squeeze_le (hM : 0 ≤ M) (t : G) :
-    squeeze M T t ≤ (T.filter (· < t)).card • M := by
-  induction t using squeeze.induct (T := T) with
-  | case1 t hne ih =>
-    have hp := Finset.mem_filter.mp ((T.filter (· < t)).max'_mem hne)
-    rw [squeeze, dite_eq_left hne]
-    refine (add_le_add ih (min_le_right _ _)).trans ?_
-    rw [← succ_nsmul]
-    exact nsmul_le_nsmul_left hM (card_filter_lt hp.1 hp.2)
-  | case2 t hne => rw [squeeze, dite_eq_right hne]; exact nsmul_nonneg hM _
+variable {V P G : Type*} [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
 
 /-- Squeezing every scenario of a strategy keeps it viable and dynamic. -/
 private theorem IsDynamicallyConsistent.squeeze [Fintype V] {N : CSTN V P G}
@@ -146,7 +73,7 @@ private theorem IsDynamicallyConsistent.squeeze [Fintype V] {N : CSTN V P G}
     exact hv.nonneg s x)
   have hmono : ∀ s x y, σ.time s x ≤ σ.time s y →
       CSTN.squeeze M (T s) (σ.time s x) ≤ CSTN.squeeze M (T s) (σ.time s y) := fun s x y h =>
-    squeeze_mono hM (hT s x) h
+    squeeze_le_squeeze hM (hT s x) h
   -- An observation made at an earlier time than `y` has an earlier position.
   have hpos : ∀ s p y, σ.time s (N.obs p) < σ.time s y → (σ.order s p : ℕ∞) < N.pos σ s y :=
     fun s p y hlt => (ENat.add_one_le_iff (ENat.natCast_ne_top _)).mp <| le_iInf₂ fun q hq => by
@@ -162,26 +89,8 @@ private theorem IsDynamicallyConsistent.squeeze [Fintype V] {N : CSTN V P G}
   · simp only [hv.zero, h₀]
   · have := hmono s N.zero x (hv.zero s ▸ hv.nonneg s x)
     rwa [hv.zero, h₀] at this
-  · refine (squeeze_le hM _).trans (nsmul_le_nsmul_left hM (Nat.le_sub_one_of_lt ?_))
-    refine lt_of_lt_of_le (Finset.card_lt_card (Finset.filter_ssubset.mpr
-      ⟨_, hT s x, lt_irrefl _⟩)) Finset.card_image_le
-  · have hm := hv.meets s x y l hl
-    cases hcon : N.con x y l with
-    | top => simp
-    | coe w =>
-      rw [hcon] at hm
-      have hm : σ.time s y ≤ σ.time s x + w := by exact_mod_cast hm
-      suffices CSTN.squeeze M (T s) (σ.time s y) ≤ CSTN.squeeze M (T s) (σ.time s x) + w by
-        exact_mod_cast this
-      rcases le_total (σ.time s x) (σ.time s y) with hle | hle
-      · have := (squeeze_sub hM (hT s x) _ hle).1
-        exact sub_le_iff_le_add'.mp (this.trans (sub_le_iff_le_add'.mpr hm))
-      · have h₁ := (squeeze_sub hM (hT s y) _ hle).2
-        have h₂ : -w ≤ σ.time s x - σ.time s y := by
-          rw [neg_le_sub_iff_le_add]; exact hm
-        have h₄ : -w ≤ M := neg_le.mp (by exact_mod_cast hcon ▸ hw x y l)
-        have h₃ := (le_min h₂ h₄).trans h₁
-        rwa [neg_le_sub_iff_le_add] at h₃
+  · exact squeeze_le_nsmul hM (hT s x) Finset.card_image_le
+  · exact squeeze_le_add hM (hT s x) (hT s y) (hw x y l) (hv.meets s x y l hl)
   · exact lt_of_not_ge fun hle => absurd hpq (not_lt.mpr (hmono s _ _ hle))
   · have hs : ∀ p, N.Before σ (σ.time s₁ x) (N.pos σ s₁ x) s₁ p → s₂ p = s₁ p := fun p hp => by
       have : (p, s₁ p) ∈ N.history ⟨fun s x => CSTN.squeeze M (T s) (σ.time s x), σ.order⟩
