@@ -827,6 +827,42 @@ theorem bgvRNSModDown_error_le (t q_last : ℕ) (hq : 0 < q_last) (hcop : Nat.Co
     Negacyclic ℤ d :=
   Negacyclic.ofCoeffs fun j => bgvRNSModDownInt t q_last (p.coeffs j)
 
+/-- Exact integer phase identity for coefficientwise BGV `ModDown` under `Nat.Coprime t q_last`. -/
+theorem bgvRNSModDownPoly_phase_eq {d : ℕ} (t q_last : ℕ)
+    (hcop_t : Nat.Coprime t q_last) (a b s : Negacyclic ℤ d) :
+    let a' := bgvRNSModDownPolyInt t q_last a
+    let b' := bgvRNSModDownPolyInt t q_last b
+    let δa : Negacyclic ℤ d := Negacyclic.ofCoeffs fun j =>
+      bgvRNSModDownDelta t q_last (a.coeffs j : ZMod q_last)
+    let δb : Negacyclic ℤ d := Negacyclic.ofCoeffs fun j =>
+      bgvRNSModDownDelta t q_last (b.coeffs j : ZMod q_last)
+    (q_last : ℤ) • (b' - a' * s) = (b - a * s) + (t : ℤ) • (δb - δa * s) := by
+  intro a' b' δa δb
+  have hmul (p : Negacyclic ℤ d) : (q_last : ℤ) • bgvRNSModDownPolyInt t q_last p =
+      p + (t : ℤ) • Negacyclic.ofCoeffs fun l =>
+        bgvRNSModDownDelta t q_last (p.coeffs l : ZMod q_last) :=
+    Negacyclic.ext (funext fun j => bgvRNSModDown_mul_eq t q_last hcop_t (p.coeffs j))
+  dsimp only [a', b', δa, δb]
+  rw [smul_sub, ← smul_mul_assoc, hmul b, hmul a, add_mul, smul_mul_assoc, smul_sub]
+  abel
+
+/-- Coefficientwise magnitude bound on the BGV `ModDown` phase-error polynomial `δb - δa * s`
+for `0 < q_last`. -/
+theorem abs_bgvRNSModDownPoly_delta_sub_mul_le {d : ℕ} (t q_last : ℕ)
+    (hq : 0 < q_last) (a b s : Negacyclic ℤ d) (j : Fin d) :
+    let δa : Negacyclic ℤ d := Negacyclic.ofCoeffs fun l =>
+      bgvRNSModDownDelta t q_last (a.coeffs l : ZMod q_last)
+    let δb : Negacyclic ℤ d := Negacyclic.ofCoeffs fun l =>
+      bgvRNSModDownDelta t q_last (b.coeffs l : ZMod q_last)
+    |(δb - δa * s).coeffs j| ≤ (1 + ∑ l : Fin d, |s.coeffs l|) * (q_last / 2 : ℕ) := by
+  intro δa δb
+  have hmul_bd : |(δa * s).coeffs j| ≤ (∑ l : Fin d, |s.coeffs l|) * (q_last / 2 : ℕ) := by
+    rw [Negacyclic.coeffs_mul, negacyclicMul_comm]
+    exact abs_negacyclicMul_le_sum_abs_mul (fun l => abs_bgvRNSModDownDelta_le hq (a.coeffs l)) j
+  rw [Negacyclic.coeffs_sub, Pi.sub_apply]
+  linarith [abs_sub (δb.coeffs j) ((δa * s).coeffs j),
+    show |δb.coeffs j| ≤ (q_last / 2 : ℕ) from abs_bgvRNSModDownDelta_le hq (b.coeffs j)]
+
 /-- **Polynomial BGV RNS `ModDown` consistency and ciphertext phase scaling bound**:
 dropping `q_last` componentwise on `(a, b)` matches `bgvRNSModDownPolyInt` in every RNS limb of
 `B'`, scales the decryption phase `p = b - a * s` to `p' = b' - a' * s` satisfying
@@ -847,13 +883,8 @@ theorem bgvRNSModDownPoly_phase_error_le {k d : ℕ} (B' : RNSBasis k) (t q_last
   intro a' b'
   let δ (p : Negacyclic ℤ d) : Negacyclic ℤ d :=
     Negacyclic.ofCoeffs fun l => bgvRNSModDownDelta t q_last (p.coeffs l : ZMod q_last)
-  have hph : (q_last : ℤ) • (b' - a' * s) = (b - a * s) + (t : ℤ) • (δ b - δ a * s) := by
-    have hmul (p : Negacyclic ℤ d) : (q_last : ℤ) • bgvRNSModDownPolyInt t q_last p =
-        p + (t : ℤ) • δ p :=
-      Negacyclic.ext (funext fun j => bgvRNSModDown_mul_eq t q_last hcop_t (p.coeffs j))
-    dsimp only [a', b']
-    rw [smul_sub, ← smul_mul_assoc, hmul b, hmul a, add_mul, smul_mul_assoc, smul_sub]
-    abel
+  have hph : (q_last : ℤ) • (b' - a' * s) = (b - a * s) + (t : ℤ) • (δ b - δ a * s) :=
+    bgvRNSModDownPoly_phase_eq t q_last hcop_t a b s
   have hj (j : Fin d) : (q_last : ℤ) * (b' - a' * s).coeffs j =
       (b - a * s).coeffs j + (t : ℤ) * (δ b - δ a * s).coeffs j := by
     simpa only [Negacyclic.coeffs_smul, Negacyclic.coeffs_add, Pi.smul_apply, Pi.add_apply,
@@ -867,13 +898,8 @@ theorem bgvRNSModDownPoly_phase_error_le {k d : ℕ} (B' : RNSBasis k) (t q_last
   refine ⟨hcast a, hcast b,
     fun j => Int.modEq_iff_dvd.mpr ⟨-(δ b - δ a * s).coeffs j, by linarith [hj j]⟩,
     fun j => ?_⟩
-  have hmul_bd : |(δ a * s).coeffs j| ≤ (∑ l : Fin d, |s.coeffs l|) * (q_last / 2 : ℕ) := by
-    rw [Negacyclic.coeffs_mul, negacyclicMul_comm]
-    exact abs_negacyclicMul_le_sum_abs_mul (fun l => abs_bgvRNSModDownDelta_le hq (a.coeffs l)) j
   simpa only [Int.cast_add, Int.cast_one, Int.cast_sum, Int.cast_abs] using
-    modDown_rat_error_le (M := 1 + ∑ l : Fin d, |s.coeffs l|) hq (by positivity) (hj j) (by
-      rw [Negacyclic.coeffs_sub, Pi.sub_apply]
-      linarith [abs_sub ((δ b).coeffs j) ((δ a * s).coeffs j),
-        show |(δ b).coeffs j| ≤ (q_last / 2 : ℕ) from abs_bgvRNSModDownDelta_le hq (b.coeffs j)])
+    modDown_rat_error_le (M := 1 + ∑ l : Fin d, |s.coeffs l|) hq (by positivity) (hj j)
+      (abs_bgvRNSModDownPoly_delta_sub_mul_le t q_last hq a b s j)
 
 end Cslib.Crypto.RLWE
