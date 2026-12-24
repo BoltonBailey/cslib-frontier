@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Quantum.HybridQPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
@@ -27,6 +28,7 @@ import CslibFrontier.Crypto.Computational.SIS.MR07Samplers
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import CslibFrontier.Foundations.Probability.Gaussian.DiscreteShift
+import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
@@ -47,7 +49,10 @@ intermediate step toward `#1213` (not a registered asymptotic cited endpoint; cf
 Gaussian distance test (`Cslib.Crypto.gapSVPOfBDD`) mapping finite `GapSVP_γ` inputs to `BDD`
 queries, with an unconditional strict-PPT (`IsPPTOn`) certificate, concrete per-instance
 NO-instance completeness, and unconditional YES-instance soundness against arbitrary (possibly
-adversarial) `BDD` algorithms.
+adversarial) `BDD` algorithms. The analysis is carried out for arbitrary `PMF`-valued `BDD` solvers
+(`Cslib.Crypto.gapSVPOfBDDPMF`, with a hybrid quantum-classical polynomial-time
+`Cslib.Quantum.IsHybridQPTOn` certificate), and the `ProbComp` formulation `gapSVPOfBDD` is
+recovered as an exact specialization via `Cslib.Crypto.eval_gapSVPOfBDD`.
 
 ## Scope and deviations
 
@@ -94,11 +99,16 @@ Given a `BDD` algorithm `A : BDDInput → ProbComp (List ℤ)`, a trial count `k
 * `Cslib.Crypto.BDDInput`, `Cslib.Crypto.BDDInput.enc`: structured input and encoding for `BDD`.
 * `Cslib.Crypto.gapSVPOfBDD`: finite-parameter `k`-trial fine-grid Gaussian distance test from
   `GapSVP_γ` inputs to `BDD` (step toward `#1213`).
+* `Cslib.Crypto.gapSVPOfBDDPMF`: the same test for an arbitrary `PMF`-valued `BDD` solver.
 
 ## Main results
 
 * `Cslib.Crypto.isPPTOn_gapSVPOfBDD`: unconditional strict-PPT certificate for `gapSVPOfBDD`
   from any strict-PPT `BDD` solver `A` and polytime unary trial schedule `k`.
+* `Cslib.Crypto.eval_gapSVPOfBDD`, `Cslib.Crypto.isHybridQPTOn_gapSVPOfBDDPMF`: `ProbComp.eval`
+  agrees with `gapSVPOfBDDPMF`, and `gapSVPOfBDDPMF` is hybrid-QPT for any `IsHybridQPTOn` solver.
+* `Cslib.Crypto.gapSVPOfBDDPMF_no_prob_ge`, `Cslib.Crypto.gapSVPOfBDDPMF_yes_prob_ge`: the
+  bounds below for arbitrary `PMF`-valued solvers.
 * `Cslib.Crypto.gapSVPOfBDD_no_prob_ge`: finite-parameter NO-instance completeness step toward
   `#1213`: when `16 √n ≤ γ`, `GapSVP.IsNo γ (intLattice B) √dSq`, and `A` solves valid length-`n`,
   radius-`8 √n √dSq` `BDD` instances (mapping `GapSVP_γ` to `BDD_{γ / (16 √n)}`) with probability
@@ -127,6 +137,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
+open Cslib.Quantum (IsHybridQPTOn)
 open Module ProbabilityTheory Turing.MultiTapeTM ComputableInPolyTime ZLattice
 open scoped GridSampleInput IntTable BigOperators ENNReal NNReal
   RealInnerProductSpace _root_.Matrix
@@ -313,6 +324,76 @@ theorem isPPTOn_gapSVPOfBDD {A : BDDInput → ProbComp (List ℤ)}
     realize_ppt [gapSVPOfBDDTrial]
   exact (htrial.countTrue hk).map (by realize_ppt)
 
+private noncomputable def gapSVPOfBDDTrialPMF (A : BDDInput → PMF (List ℤ)) (k : ℕ)
+    (inp : GapSVPInput) : PMF Bool :=
+  let n := inp.basisB.numRows
+  let M := inp.distSq.den
+  let gsInp : GridSampleInput := ⟨n, M, inp.basisB, 64 * inp.distSq, List.replicate n 0,
+    gapSVPTail n k, gapSVPPrec n k, gapSVPMaxTrials n k⟩
+  (ProbComp.eval (sampleGridGaussian gsInp)).bind fun uy =>
+    (A ⟨inp.secParam, inp.basisB, (List.range n).map fun i => Rat.divInt (uy.1.getD i 0) (M : ℤ),
+      64 * (n : ℚ) * inp.distSq⟩).map fun x =>
+        !((List.range n).all fun i => decide (x.getD i 0 = uy.2.getD i 0))
+
+/-- `PMF` generalization of `gapSVPOfBDD` to an arbitrary `PMF`-valued `BDD` solver `A`: runs `k`
+independent fine-grid trials and outputs `false` (`NO`) iff every trial votes `NO`. -/
+noncomputable def gapSVPOfBDDPMF (A : BDDInput → PMF (List ℤ)) (k : ℕ)
+    (inp : GapSVPInput) : PMF Bool :=
+  (Cslib.Probability.PMF.iid (gapSVPOfBDDTrialPMF A k inp) k).map fun v =>
+    decide (0 < (List.ofFn v).count true)
+
+private theorem eval_gapSVPOfBDDTrial (A : BDDInput → ProbComp (List ℤ)) (k : ℕ)
+    (inp : GapSVPInput) :
+    ProbComp.eval (gapSVPOfBDDTrial A k inp) =
+      gapSVPOfBDDTrialPMF (fun d => ProbComp.eval (A d)) k inp := by
+  unfold gapSVPOfBDDTrial gapSVPOfBDDTrialPMF
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+  rfl
+
+/-- Evaluating `gapSVPOfBDD` agrees with `gapSVPOfBDDPMF` on the evaluated solver law. -/
+theorem eval_gapSVPOfBDD (A : BDDInput → ProbComp (List ℤ)) (k : ℕ) (inp : GapSVPInput) :
+    ProbComp.eval (gapSVPOfBDD A k inp) =
+      gapSVPOfBDDPMF (fun d => ProbComp.eval (A d)) k inp := by
+  unfold gapSVPOfBDD OracleComp.countTrue
+  rw [ProbComp.eval_map, ProbComp.eval_map, ProbComp.eval_replicate_iid, PMF.map_comp,
+    PMF.map_comp, eval_gapSVPOfBDDTrial, gapSVPOfBDDPMF]
+  rfl
+
+/-- Hybrid-QPT certificate for `gapSVPOfBDDPMF` from any `IsHybridQPTOn` `BDD` solver `A` and
+polytime unary trial schedule `k`. -/
+theorem isHybridQPTOn_gapSVPOfBDDPMF {A : BDDInput → PMF (List ℤ)}
+    (hA : IsHybridQPTOn BDDInput.enc (encList encIntBin) A)
+    {k : GapSVPInput → ℕ} (hk : ComputableInPolyTime k GapSVPInput.enc encUnary) :
+    IsHybridQPTOn GapSVPInput.enc encBool (fun inp => gapSVPOfBDDPMF A (k inp) inp) := by
+  have hgs : IsHybridQPTOn GapSVPInput.enc (encProd (encList encIntBin) (encList encIntBin))
+      fun inp : GapSVPInput => ProbComp.eval (sampleGridGaussian
+        ⟨inp.basisB.numRows, inp.distSq.den, inp.basisB, 64 * inp.distSq,
+          List.replicate inp.basisB.numRows 0, gapSVPTail inp.basisB.numRows (k inp),
+          gapSVPPrec inp.basisB.numRows (k inp), gapSVPMaxTrials inp.basisB.numRows (k inp)⟩) :=
+    isPPTOn_sampleGridGaussian.isHybridQPTOn.preprocess (by realize_ppt)
+  have hquery : ComputableInPolyTime (fun p : GapSVPInput × (List ℤ × List ℤ) =>
+      (⟨p.1.secParam, p.1.basisB, (List.range p.1.basisB.numRows).map fun i =>
+        Rat.divInt (p.2.1.getD i 0) (p.1.distSq.den : ℤ),
+        64 * (p.1.basisB.numRows : ℚ) * p.1.distSq⟩ : BDDInput))
+      (encProd GapSVPInput.enc (encProd (encList encIntBin) (encList encIntBin)))
+      BDDInput.enc := by
+    have _ := rat_natCast
+    realize_ppt
+  have hvote : ComputableInPolyTime (fun q : (GapSVPInput × (List ℤ × List ℤ)) × List ℤ =>
+      !((List.range q.1.1.basisB.numRows).all fun i => decide (q.2.getD i 0 = q.1.2.2.getD i 0)))
+      (encProd (encProd GapSVPInput.enc (encProd (encList encIntBin) (encList encIntBin)))
+        (encList encIntBin)) encBool := by
+    realize_ppt
+  have htrial : IsHybridQPTOn GapSVPInput.enc encBool
+      fun inp => gapSVPOfBDDTrialPMF A (k inp) inp :=
+    (hgs.bind_with ((hA.preprocess hquery).map_with hvote)).congr fun _ => rfl
+  have hpost : ComputableInPolyTime (fun l : List Bool => decide (0 < l.count true))
+      (encList encBool) encBool := by
+    realize_ppt
+  exact ((htrial.iid_ofFn hk).map hpost).congr fun inp => by
+    rw [gapSVPOfBDDPMF, PMF.map_comp]
+    rfl
+
 /-! ### 4. Shared Ideal-Trial `CloseTo` Bridge & Repetition Law -/
 
 private def gridTarget (n M : ℕ) (u : List ℤ) : List ℚ :=
@@ -321,25 +402,25 @@ private def gridTarget (n M : ℕ) (u : List ℤ) : List ℚ :=
 private def matchCoords (n : ℕ) (y : List ℤ) : Set (List ℤ) :=
   {x : List ℤ | ((List.range n).all fun i => decide (x.getD i 0 = y.getD i 0)) = true}
 
-private noncomputable def trialCont (A : BDDInput → ProbComp (List ℤ))
+private noncomputable def trialCont (A : BDDInput → PMF (List ℤ))
     (κ n M : ℕ) (TB : IntTable) (dSq : ℚ) (uy : List ℤ × List ℤ) : PMF Bool :=
-  (ProbComp.eval (A ⟨κ, TB, gridTarget n M uy.1, 64 * (n : ℚ) * dSq⟩)).map fun x =>
+  (A ⟨κ, TB, gridTarget n M uy.1, 64 * (n : ℚ) * dSq⟩).map fun x =>
     !((List.range n).all fun i => decide (x.getD i 0 = uy.2.getD i 0))
 
-private theorem trialCont_apply_false (A : BDDInput → ProbComp (List ℤ))
+private theorem trialCont_apply_false (A : BDDInput → PMF (List ℤ))
     (κ n M : ℕ) (TB : IntTable) (dSq : ℚ) (uy : List ℤ × List ℤ) :
     trialCont A κ n M TB dSq uy false =
-      (ProbComp.eval (A ⟨κ, TB, gridTarget n M uy.1, 64 * (n : ℚ) * dSq⟩)).toOuterMeasure
+      (A ⟨κ, TB, gridTarget n M uy.1, 64 * (n : ℚ) * dSq⟩).toOuterMeasure
         (matchCoords n uy.2) := by
   rw [trialCont, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
   congr 1
   ext x
   simp [matchCoords]
 
-private theorem trialCont_apply_true (A : BDDInput → ProbComp (List ℤ))
+private theorem trialCont_apply_true (A : BDDInput → PMF (List ℤ))
     (κ n M : ℕ) (TB : IntTable) (dSq : ℚ) (uy : List ℤ × List ℤ) :
     trialCont A κ n M TB dSq uy true =
-      (ProbComp.eval (A ⟨κ, TB, gridTarget n M uy.1, 64 * (n : ℚ) * dSq⟩)).toOuterMeasure
+      (A ⟨κ, TB, gridTarget n M uy.1, 64 * (n : ℚ) * dSq⟩).toOuterMeasure
         (matchCoords n uy.2)ᶜ := by
   rw [trialCont, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
   congr 1
@@ -361,12 +442,12 @@ private theorem gridTarget_gridPairToLists_toVec {n M : ℕ} {B : Matrix (Fin n)
   exact gridPairToLists_fst_getD_div gy i
 
 private theorem closeTo_eval_gapSVPOfBDDTrial_ideal
-    (A : BDDInput → ProbComp (List ℤ)) {n : ℕ} (k κ : ℕ)
+    (A : BDDInput → PMF (List ℤ)) {n : ℕ} (k κ : ℕ)
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     {dSq : ℚ} (hdSq : 0 < dSq) :
     let s : ℝ := Real.sqrt ((64 * dSq : ℚ) : ℝ)
     have hs : 0 < s := Real.sqrt_pos.mpr (by exact_mod_cast (show (0 : ℚ) < 64 * dSq by positivity))
-    CloseTo (ProbComp.eval (gapSVPOfBDDTrial A k ⟨κ, RowTable.ofMatrix B, dSq⟩))
+    CloseTo (gapSVPOfBDDTrialPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩)
       ((ZLattice.discreteGaussian (gridLattice n dSq.den) s hs 0).bind fun r =>
         trialCont A κ n dSq.den (RowTable.ofMatrix B) dSq
           (gridPairToLists (gridSplit B hB dSq.den dSq.den_pos r)))
@@ -395,53 +476,25 @@ private theorem closeTo_eval_gapSVPOfBDDTrial_ideal
       ((idealGridSample B hB M hM s hs 0).map gridPairToLists)
       (ENNReal.ofReal (gapSVPGridErr n k)) := by
     simpa only [gsInp, htVec0, gapSVPGridErr] using hgs_close
-  have heval_trial : ProbComp.eval (gapSVPOfBDDTrial A k ⟨κ, RowTable.ofMatrix B, dSq⟩) =
+  have heval_trial : gapSVPOfBDDTrialPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩ =
       (ProbComp.eval (sampleGridGaussian gsInp)).bind
         (trialCont A κ n M (RowTable.ofMatrix B) dSq) := by
-    unfold gapSVPOfBDDTrial trialCont gridTarget
-    simp only [RowTable.numRows_ofMatrix, ProbComp.eval_bind, ProbComp.eval_pure]
+    unfold gapSVPOfBDDTrialPMF trialCont gridTarget
+    simp only [RowTable.numRows_ofMatrix]
     rfl
   rw [heval_trial]
   have hbind := hclose_lists.bind_left (trialCont A κ n M (RowTable.ofMatrix B) dSq)
   rwa [map_gridPairToLists_idealGridSample_eq B hB M hM s hs 0, PMF.bind_map] at hbind
 
-private theorem eval_gapSVPOfBDD_false (A : BDDInput → ProbComp (List ℤ)) (k : ℕ)
+private theorem gapSVPOfBDDPMF_apply_false (A : BDDInput → PMF (List ℤ)) (k : ℕ)
     (inp : GapSVPInput) :
-    ProbComp.eval (gapSVPOfBDD A k inp) false =
-      ProbComp.eval (gapSVPOfBDDTrial A k inp) false ^ k := by
-  have heval : ProbComp.eval (gapSVPOfBDD A k inp) =
-      (ProbComp.eval (OracleComp.replicate k (gapSVPOfBDDTrial A k inp))).map
-        fun l => decide (0 < l.count true) := by
-    unfold gapSVPOfBDD OracleComp.countTrue
-    rw [ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp]
-    rfl
-  have hset : (fun l : List Bool => decide (0 < l.count true)) ⁻¹' {false} =
-      {l : List Bool | ∀ b ∈ l, (!b) = true} := by
-    ext l
-    simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_ofPred_eq, decide_eq_false_iff_not,
-      not_lt, Nat.le_zero, List.count_eq_zero]
-    constructor
-    · intro h b hb
-      cases b with
-      | false => rfl
-      | true => exact (h hb).elim
-    · intro h ht
-      have := h true ht
-      simp at this
-  have hsingle : {b : Bool | (!b) = true} = {false} := by
-    ext b
-    cases b <;> simp
-  calc
-    ProbComp.eval (gapSVPOfBDD A k inp) false =
-        (ProbComp.eval (gapSVPOfBDD A k inp)).toOuterMeasure {false} :=
-      (PMF.toOuterMeasure_apply_singleton _ false).symm
-    _ = (ProbComp.eval (OracleComp.replicate k (gapSVPOfBDDTrial A k inp))).toOuterMeasure
-          {l : List Bool | ∀ b ∈ l, (!b) = true} := by
-      rw [heval, PMF.toOuterMeasure_map_apply, hset]
-    _ = (ProbComp.eval (gapSVPOfBDDTrial A k inp)).toOuterMeasure {b | (!b) = true} ^ k :=
-      ProbComp.toOuterMeasure_replicate_forall (gapSVPOfBDDTrial A k inp) (fun b => !b) k
-    _ = ProbComp.eval (gapSVPOfBDDTrial A k inp) false ^ k := by
-      rw [hsingle, PMF.toOuterMeasure_apply_singleton]
+    gapSVPOfBDDPMF A k inp false = gapSVPOfBDDTrialPMF A k inp false ^ k := by
+  have hset : (fun v : Fin k → Bool => decide (0 < (List.ofFn v).count true)) ⁻¹' {false} =
+      {v | ∀ i, v i ∈ ({false} : Set Bool)} := by
+    ext v
+    simp
+  rw [← PMF.toOuterMeasure_apply_singleton, gapSVPOfBDDPMF, PMF.toOuterMeasure_map_apply, hset,
+    Cslib.Probability.PMF.toOuterMeasure_iid_forall, PMF.toOuterMeasure_apply_singleton]
 
 /-! ### 5. NO-Instance Completeness & Unconditional YES-Instance Soundness -/
 
@@ -451,7 +504,7 @@ private theorem sqrt_64_mul_rat (dSq : ℚ) :
   rw [Real.sqrt_mul (by norm_num), show (64 : ℝ) = 8 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
 
 private theorem idealTrial_true_toReal_le_of_short
-    (A : BDDInput → ProbComp (List ℤ)) {n : ℕ} (κ : ℕ)
+    (A : BDDInput → PMF (List ℤ)) {n : ℕ} (κ : ℕ)
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) {dSq : ℚ} {δ_BDD : ℝ}
     (h2d'_lt : 2 * (8 * Real.sqrt n * Real.sqrt (dSq : ℝ)) < ZLattice.minimum (intLattice B))
     (hA_succ : ∀ target : List ℚ, target.length = n →
@@ -460,7 +513,7 @@ private theorem idealTrial_true_toReal_le_of_short
       let d' : ℝ := 8 * Real.sqrt n * Real.sqrt (dSq : ℝ)
       BDD.IsValidInstance (intLattice B) d' tVec →
       1 - δ_BDD ≤
-        ((ProbComp.eval (A ⟨κ, RowTable.ofMatrix B, target, 64 * (n : ℚ) * dSq⟩)).toOuterMeasure
+        ((A ⟨κ, RowTable.ofMatrix B, target, 64 * (n : ℚ) * dSq⟩).toOuterMeasure
           {x : List ℤ | BDD.IsSolution (intLattice B) d' tVec
             (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))}).toReal)
     (r : gridLattice n dSq.den)
@@ -484,7 +537,7 @@ private theorem idealTrial_true_toReal_le_of_short
       (WithLp.toLp 2 fun i : Fin n => (target.getD i.val 0 : ℝ)) :=
     ht_eq ▸ ⟨gy.2.val, hy_sol.mem, hy_sol.dist_le⟩
   have hsucc := hA_succ target (by simp [target, gridTarget]) hval
-  set ν := ProbComp.eval (A ⟨κ, RowTable.ofMatrix B, target, 64 * (n : ℚ) * dSq⟩)
+  set ν := A ⟨κ, RowTable.ofMatrix B, target, 64 * (n : ℚ) * dSq⟩
   have hsub : {x : List ℤ | BDD.IsSolution (intLattice B) d'
       (WithLp.toLp 2 fun i : Fin n => (target.getD i.val 0 : ℝ))
       (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))} ⊆
@@ -508,15 +561,16 @@ private theorem idealTrial_true_toReal_le_of_short
   linarith
 
 /-- Finite-parameter step toward `#1213` (not a registered asymptotic endpoint): per-instance
-NO-instance completeness for the fine-grid `(1 / dSq.den) ℤⁿ` distance test `gapSVPOfBDD`.
+NO-instance completeness for the fine-grid `(1 / dSq.den) ℤⁿ` distance test `gapSVPOfBDDPMF`
+over an arbitrary `PMF`-valued `BDD` solver `A`.
 Whenever `16 √n ≤ γ`, `GapSVP.IsNo γ (intLattice B) √dSq`, and `A` solves every valid length-`n`
 `BDD` instance on `(intLattice B, 8 √n √dSq)` (mapping `GapSVP_γ` to `BDD_{γ / (16 √n)}`) with
-probability at least `1 - δ_BDD`, `gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩` outputs `false`
+probability at least `1 - δ_BDD`, `gapSVPOfBDDPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩` outputs `false`
 (`NO`) with probability at least `1 - k * (δ_BDD + (1 / 4) ^ n + 1 / (64 * (k + 1)))`. At `k = 4`,
 this bound is negative for `n = 1` and non-trivial for `n ≥ 2` (exceeding `2 / 3` for
 `n ≥ 4, δ_BDD ≤ 1 / 16`). -/
-theorem gapSVPOfBDD_no_prob_ge
-    (A : BDDInput → ProbComp (List ℤ)) {n : ℕ} (k κ : ℕ)
+theorem gapSVPOfBDDPMF_no_prob_ge
+    (A : BDDInput → PMF (List ℤ)) {n : ℕ} (k κ : ℕ)
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     {dSq : ℚ} (hdSq : 0 < dSq) {γ δ_BDD : ℝ}
     (hγ : 16 * Real.sqrt n ≤ γ)
@@ -527,11 +581,11 @@ theorem gapSVPOfBDD_no_prob_ge
       let d' : ℝ := 8 * Real.sqrt n * Real.sqrt (dSq : ℝ)
       BDD.IsValidInstance (intLattice B) d' tVec →
       1 - δ_BDD ≤
-        ((ProbComp.eval (A ⟨κ, RowTable.ofMatrix B, target, 64 * (n : ℚ) * dSq⟩)).toOuterMeasure
+        ((A ⟨κ, RowTable.ofMatrix B, target, 64 * (n : ℚ) * dSq⟩).toOuterMeasure
           {x : List ℤ | BDD.IsSolution (intLattice B) d' tVec
             (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))}).toReal) :
     1 - (k : ℝ) * (δ_BDD + (1 / 4 : ℝ) ^ n + 1 / (64 * ((k : ℝ) + 1))) ≤
-      (ProbComp.eval (gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩) false).toReal := by
+      (gapSVPOfBDDPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩ false).toReal := by
   set d : ℝ := Real.sqrt (dSq : ℝ)
   set s : ℝ := Real.sqrt ((64 * dSq : ℚ) : ℝ)
   have hd_pos : 0 < d := Real.sqrt_pos.mpr (by exact_mod_cast hdSq)
@@ -577,11 +631,11 @@ theorem gapSVPOfBDD_no_prob_ge
   rw [PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_apply_singleton] at hdiff
   set p : ℝ := δ_BDD + (1 / 4 : ℝ) ^ n + 1 / (64 * ((k : ℝ) + 1))
   have hreal_false : 1 - p ≤
-      (ProbComp.eval (gapSVPOfBDDTrial A k ⟨κ, RowTable.ofMatrix B, dSq⟩) false).toReal := by
+      (gapSVPOfBDDTrialPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩ false).toReal := by
     linarith [Cslib.Probability.PMF.toReal_true_add_toReal_false
-      (ProbComp.eval (gapSVPOfBDDTrial A k ⟨κ, RowTable.ofMatrix B, dSq⟩)),
+      (gapSVPOfBDDTrialPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩),
       (abs_le.mp hdiff).2, hideal_true, gapSVPGridErr_le n k]
-  rw [eval_gapSVPOfBDD_false, ENNReal.toReal_pow]
+  rw [gapSVPOfBDDPMF_apply_false, ENNReal.toReal_pow]
   rcases le_or_gt p 1 with hp1 | hp1
   · have hbern : 1 - (k : ℝ) * p ≤ (1 - p) ^ k := by
       simpa only [sub_eq_add_neg, mul_neg] using one_add_mul_le_pow (by linarith : (-2 : ℝ) ≤ -p) k
@@ -590,6 +644,35 @@ theorem gapSVPOfBDD_no_prob_ge
     · simp
     · have hk1 : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hkpos
       exact (show 1 - (k : ℝ) * p ≤ 0 by nlinarith).trans (pow_nonneg ENNReal.toReal_nonneg k)
+
+/-- Finite-parameter step toward `#1213` (not a registered asymptotic endpoint): per-instance
+NO-instance completeness for the fine-grid `(1 / dSq.den) ℤⁿ` distance test `gapSVPOfBDD`.
+Whenever `16 √n ≤ γ`, `GapSVP.IsNo γ (intLattice B) √dSq`, and `A` solves every valid length-`n`
+`BDD` instance on `(intLattice B, 8 √n √dSq)` (mapping `GapSVP_γ` to `BDD_{γ / (16 √n)}`) with
+probability at least `1 - δ_BDD`, `gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩` outputs `false`
+(`NO`) with probability at least `1 - k * (δ_BDD + (1 / 4) ^ n + 1 / (64 * (k + 1)))`. At `k = 4`,
+this bound is negative for `n = 1` and non-trivial for `n ≥ 2` (exceeding `2 / 3` for
+`n ≥ 4, δ_BDD ≤ 1 / 16`). -/
+theorem gapSVPOfBDD_no_prob_ge
+    (A : BDDInput → ProbComp (List ℤ)) {n : ℕ} (k κ : ℕ)
+    (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
+    {dSq : ℚ} (hdSq : 0 < dSq) {γ δ_BDD : ℝ}
+    (hγ : 16 * Real.sqrt n ≤ γ)
+    (hno : GapSVP.IsNo γ (intLattice B) (Real.sqrt (dSq : ℝ)))
+    (hA_succ : ∀ target : List ℚ, target.length = n →
+      let tVec : EuclideanSpace ℝ (Fin n) :=
+        WithLp.toLp 2 fun i : Fin n => (target.getD i.val 0 : ℝ)
+      let d' : ℝ := 8 * Real.sqrt n * Real.sqrt (dSq : ℝ)
+      BDD.IsValidInstance (intLattice B) d' tVec →
+      1 - δ_BDD ≤
+        ((ProbComp.eval (A ⟨κ, RowTable.ofMatrix B, target, 64 * (n : ℚ) * dSq⟩)).toOuterMeasure
+          {x : List ℤ | BDD.IsSolution (intLattice B) d' tVec
+            (WithLp.toLp 2 fun i : Fin n => (x.getD i.val 0 : ℝ))}).toReal) :
+    1 - (k : ℝ) * (δ_BDD + (1 / 4 : ℝ) ^ n + 1 / (64 * ((k : ℝ) + 1))) ≤
+      (ProbComp.eval (gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩) false).toReal := by
+  rw [eval_gapSVPOfBDD]
+  exact gapSVPOfBDDPMF_no_prob_ge (fun d => ProbComp.eval (A d)) k κ B hB hdSq hγ hno
+    hA_succ
 
 private theorem shift_bound_le_quarter {s d vnorm : ℝ} (hs : s = 8 * d) (hd : 0 < d)
     (hv : vnorm ≤ d) (hv0 : 0 ≤ vnorm) :
@@ -608,7 +691,7 @@ private theorem shift_bound_le_quarter {s d vnorm : ℝ} (hs : s = 8 * d) (hd : 
   linarith
 
 private theorem idealTrial_false_add_shift_le_one
-    (A : BDDInput → ProbComp (List ℤ)) {n M : ℕ} (κ : ℕ)
+    (A : BDDInput → PMF (List ℤ)) {n M : ℕ} (κ : ℕ)
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) (hM : 0 < M) (dSq : ℚ)
     {v : EuclideanSpace ℝ (Fin n)} (hv_mem : v ∈ intLattice B) (hv_ne : v ≠ 0)
     (r : gridLattice n M) :
@@ -644,24 +727,25 @@ private theorem idealTrial_false_add_shift_le_one
     rw [← gridPairToLists_snd_getD gy₂ i, ← gridPairToLists_snd_getD gy₁ i,
       ← hx₁ i.val i.isLt, ← hx₂ i.val i.isLt]
   rw [trialCont_apply_false, trialCont_apply_false, hfst_eq]
-  set ν := ProbComp.eval (A ⟨κ, RowTable.ofMatrix B, gridTarget n M (gridPairToLists gy₁).1,
-    64 * (n : ℚ) * dSq⟩)
+  set ν := A ⟨κ, RowTable.ofMatrix B, gridTarget n M (gridPairToLists gy₁).1,
+    64 * (n : ℚ) * dSq⟩
   exact (add_le_add le_rfl (ν.toOuterMeasure.mono hdisj.subset_compl_left)).trans_eq
     (Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal ν _)
 
 /-- Finite-parameter step toward `#1213` (not a registered asymptotic endpoint): unconditional
 per-instance YES-instance soundness for the fine-grid `(1 / dSq.den) ℤⁿ` distance test
-`gapSVPOfBDD`. For *any* `BDD` algorithm `A : BDDInput → ProbComp (List ℤ)` (with no correctness
+`gapSVPOfBDDPMF`. For *any* `BDD` law `A : BDDInput → PMF (List ℤ)` (with no correctness
 or efficiency hypothesis), whenever `1 ≤ n`, `B.det ≠ 0`, `0 < dSq`, and
-`GapSVP.IsYes (intLattice B) √dSq`, `gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩` outputs `true`
-(`YES`) with probability at least `1 - (2 / 3) ^ k` (at least `65 / 81 ≥ 3 / 4` when `k = 4`). -/
-theorem gapSVPOfBDD_yes_prob_ge
-    (A : BDDInput → ProbComp (List ℤ)) {n : ℕ} (hn : 1 ≤ n) (k κ : ℕ)
+`GapSVP.IsYes (intLattice B) √dSq`, `gapSVPOfBDDPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩` outputs
+`true` (`YES`) with probability at least `1 - (2 / 3) ^ k` (at least `65 / 81 ≥ 3 / 4` when
+`k = 4`). -/
+theorem gapSVPOfBDDPMF_yes_prob_ge
+    (A : BDDInput → PMF (List ℤ)) {n : ℕ} (hn : 1 ≤ n) (k κ : ℕ)
     (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
     {dSq : ℚ} (hdSq : 0 < dSq)
     (hyes : GapSVP.IsYes (intLattice B) (Real.sqrt (dSq : ℝ))) :
     1 - (2 / 3 : ℝ) ^ k ≤
-      (ProbComp.eval (gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩) true).toReal := by
+      (gapSVPOfBDDPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩ true).toReal := by
   have hL_ne : intLattice B ≠ ⊥ := (Submodule.ne_bot_iff _).mpr
     ⟨intCol B ⟨0, hn⟩, Submodule.subset_span ⟨⟨0, hn⟩, rfl⟩, fun h0 =>
       hB (Matrix.det_eq_zero_of_column_eq_zero ⟨0, hn⟩ fun i =>
@@ -712,15 +796,31 @@ theorem gapSVPOfBDD_yes_prob_ge
     (gapSVPGridErr_le n k).trans
       (one_div_le_one_div_of_le (by norm_num) (by linarith [Nat.cast_nonneg (α := ℝ) k]))
   have hreal_false :
-      (ProbComp.eval (gapSVPOfBDDTrial A k ⟨κ, RowTable.ofMatrix B, dSq⟩) false).toReal ≤
+      (gapSVPOfBDDTrialPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩ false).toReal ≤
         2 / 3 := by
     linarith [(abs_le.mp hshift_diff).2, hsum_le_one, (abs_le.mp hgrid_diff).2, hgrid_le]
-  have hpow_le : (ProbComp.eval (gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩) false).toReal ≤
+  have hpow_le : (gapSVPOfBDDPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩ false).toReal ≤
       (2 / 3 : ℝ) ^ k := by
-    rw [eval_gapSVPOfBDD_false, ENNReal.toReal_pow]
+    rw [gapSVPOfBDDPMF_apply_false, ENNReal.toReal_pow]
     exact pow_le_pow_left₀ ENNReal.toReal_nonneg hreal_false k
   linarith [Cslib.Probability.PMF.toReal_true_add_toReal_false
-    (ProbComp.eval (gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩))]
+    (gapSVPOfBDDPMF A k ⟨κ, RowTable.ofMatrix B, dSq⟩)]
+
+/-- Finite-parameter step toward `#1213` (not a registered asymptotic endpoint): unconditional
+per-instance YES-instance soundness for the fine-grid `(1 / dSq.den) ℤⁿ` distance test
+`gapSVPOfBDD`. For *any* `BDD` algorithm `A : BDDInput → ProbComp (List ℤ)` (with no correctness
+or efficiency hypothesis), whenever `1 ≤ n`, `B.det ≠ 0`, `0 < dSq`, and
+`GapSVP.IsYes (intLattice B) √dSq`, `gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩` outputs `true`
+(`YES`) with probability at least `1 - (2 / 3) ^ k` (at least `65 / 81 ≥ 3 / 4` when `k = 4`). -/
+theorem gapSVPOfBDD_yes_prob_ge
+    (A : BDDInput → ProbComp (List ℤ)) {n : ℕ} (hn : 1 ≤ n) (k κ : ℕ)
+    (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
+    {dSq : ℚ} (hdSq : 0 < dSq)
+    (hyes : GapSVP.IsYes (intLattice B) (Real.sqrt (dSq : ℝ))) :
+    1 - (2 / 3 : ℝ) ^ k ≤
+      (ProbComp.eval (gapSVPOfBDD A k ⟨κ, RowTable.ofMatrix B, dSq⟩) true).toReal := by
+  rw [eval_gapSVPOfBDD]
+  exact gapSVPOfBDDPMF_yes_prob_ge (fun d => ProbComp.eval (A d)) hn k κ B hB hdSq hyes
 
 /-! ### Checked concrete `k = 4` soundness and non-triviality witnesses -/
 
@@ -827,5 +927,10 @@ private example :
     rw [ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply]
     simp only [hsol, ↓reduceIte, ENNReal.toReal_one]
     norm_num
+
+private example {A : BDDInput → PMF (List ℤ)}
+    (hA : IsHybridQPTOn BDDInput.enc (encList encIntBin) A) :
+    IsHybridQPTOn GapSVPInput.enc encBool (fun inp => gapSVPOfBDDPMF A 4 inp) :=
+  isHybridQPTOn_gapSVPOfBDDPMF hA (k := fun _ => 4) (by realize_ppt)
 
 end Cslib.Crypto
