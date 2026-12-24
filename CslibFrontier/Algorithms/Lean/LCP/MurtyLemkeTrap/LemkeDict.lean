@@ -18,18 +18,20 @@ import Mathlib.Tactic.Ring
 # Lemke's complementary pivot algorithm on `Simplex.Dictionary`
 
 Defines Lemke's complementary pivot algorithm (Lemke, 1965) directly via
-`Cslib.Algorithms.Lean.Simplex.Dictionary.pivot` and `Dictionary.blandLeaving`, proves general
-soundness (`lemkeRun_sound`), characterizes the exact complementary cone intervals along the
-covering ray (`lemkeCone_nonneg_iff`), and establishes the initial pivot (`lemkeInitPivot_murty`)
-and step-by-step reflected-Gray trace invariant (`lemkeLoop_murty_spec`) on `(murtyLCP 2 n, 1)`.
+`Cslib.Algorithms.Lean.Simplex.Dictionary.pivot` and `lemkeLeaving` (breaking minimum-ratio ties
+in favor of the artificial variable `lemkeZ0Var n`, and remaining ties by smallest index via
+`Dictionary.blandLeaving`), proves general soundness (`lemkeRun_sound`), characterizes the exact
+complementary cone intervals along the covering ray (`lemkeCone_nonneg_iff`), and establishes the
+initial pivot (`lemkeInitPivot_murty`) and step-by-step reflected-Gray trace invariant
+(`lemkeLoop_murty_spec`) on `(murtyLCP 2 n, 1)`.
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.LCP.lemkeZVar`, `Cslib.Algorithms.Lean.LCP.lemkeWVar`,
   `Cslib.Algorithms.Lean.LCP.lemkeZ0Var`, `Cslib.Algorithms.Lean.LCP.lemkeComp`,
   `Cslib.Algorithms.Lean.LCP.lemkeInitDict`, `Cslib.Algorithms.Lean.LCP.LemkeOutcome`,
-  `Cslib.Algorithms.Lean.LCP.lemkeLoop`, `Cslib.Algorithms.Lean.LCP.lemkeRun`,
-  `Cslib.Algorithms.Lean.LCP.lemkeBasis`.
+  `Cslib.Algorithms.Lean.LCP.lemkeLeaving`, `Cslib.Algorithms.Lean.LCP.lemkeLoop`,
+  `Cslib.Algorithms.Lean.LCP.lemkeRun`, `Cslib.Algorithms.Lean.LCP.lemkeBasis`.
 
 ## Main results
 
@@ -99,16 +101,27 @@ inductive LemkeOutcome (n : ℕ) (K : Type*) where
   /-- Fuel exhausted before termination. -/
   | outOfFuel (dict : Simplex.Dictionary (Fin (n + n + 1)) K) (entering : Fin (n + n + 1))
 
+/-- Leaving-variable selection for Lemke's complementary pivot step: breaks minimum-ratio ties in
+favor of the artificial covering variable `lemkeZ0Var n` (following standard Lemke termination
+whenever `z_0` can leave the basis), and breaks ties among non-`z_0` basic variables by smallest
+index via `Simplex.Dictionary.blandLeaving` (not lexicographic anti-cycling). -/
+@[expose] def lemkeLeaving {n : ℕ} {K : Type*} [Field K] [LinearOrder K]
+    (D : Simplex.Dictionary (Fin (n + n + 1)) K) (s : Fin (n + n + 1)) :
+    Option (Fin (n + n + 1)) :=
+  if lemkeZ0Var n ∈ D.minRatioCandidates s then some (lemkeZ0Var n) else D.blandLeaving s
+
 /-- Complementary-pivot loop of Lemke's algorithm with fuel `f`: stops with `.solved D` once
-`z_0` leaves the basis, selects the leaving variable via `Simplex.Dictionary.blandLeaving`, and
-enters the complementary partner `lemkeComp r` of each leaving variable `r`. -/
+`z_0` leaves the basis, selects the leaving variable via `lemkeLeaving` (preferring `z_0` on
+minimum-ratio ties and falling back to smallest-index `Simplex.Dictionary.blandLeaving` among
+other tied rows), and enters the complementary partner `lemkeComp r` of each leaving variable
+`r`. -/
 @[expose] def lemkeLoop {n : ℕ} {K : Type*} [Field K] [LinearOrder K]
     (D : Simplex.Dictionary (Fin (n + n + 1)) K) (entering : Fin (n + n + 1)) :
     ℕ → LemkeOutcome n K
   | 0 => if lemkeZ0Var n ∉ D.basis then .solved D else .outOfFuel D entering
   | f + 1 =>
     if lemkeZ0Var n ∉ D.basis then .solved D
-    else match D.blandLeaving entering with
+    else match lemkeLeaving D entering with
       | none => .rayTermination D entering
       | some r =>
         let D' := D.pivot r entering
@@ -342,6 +355,20 @@ private theorem lemkePivot_leaving_inv [Field K] {D : Simplex.Dictionary (Fin (n
     rw [lemkeComp_involutive, D.mem_pivot_basis]
     exact not_or.mpr ⟨fun h => hs_not (h ▸ hr), fun ⟨_, hne⟩ => hne rfl⟩⟩
 
+private theorem lemkeLeaving_eq_some_spec [Field K] [LinearOrder K]
+    {D : Simplex.Dictionary (Fin (n + n + 1)) K} {s r : Fin (n + n + 1)}
+    (h : lemkeLeaving D s = some r) :
+    r ∈ D.basis ∧ D.coeff r s < 0 ∧
+      ∀ i ∈ D.basis, D.coeff i s < 0 → D.ratio s r ≤ D.ratio s i := by
+  unfold lemkeLeaving at h
+  split_ifs at h with hz0
+  · cases h
+    simp only [Simplex.Dictionary.minRatioCandidates, Simplex.Dictionary.leavingCandidates,
+      Finset.mem_filter] at hz0
+    exact ⟨hz0.1.1, hz0.1.2, fun i hi hci => hz0.2 i ⟨hi, hci⟩⟩
+  · obtain ⟨hr, hneg, hmin, -⟩ := D.blandLeaving_eq_some_iff.mp h
+    exact ⟨hr, hneg, hmin⟩
+
 private theorem lemkeLoop_sound [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     (f : ℕ) {D : Simplex.Dictionary (Fin (n + n + 1)) K} (s : Fin (n + n + 1))
     {D' : Simplex.Dictionary (Fin (n + n + 1)) K}
@@ -362,11 +389,11 @@ private theorem lemkeLoop_sound [Field K] [LinearOrder K] [IsStrictOrderedRing K
       cases hloop
       exact ⟨Simplex.Dictionary.Equivalent.refl D, hfeas, hz0, hcomp⟩
     · simp only [hz0, ↓reduceIte] at hloop
-      cases hbl : D.blandLeaving s with
+      cases hbl : lemkeLeaving D s with
       | none => simp [hbl] at hloop
       | some r =>
         simp only [hbl] at hloop
-        obtain ⟨hr, hneg, hmin, -⟩ := D.blandLeaving_eq_some_iff.mp hbl
+        obtain ⟨hr, hneg, hmin⟩ := lemkeLeaving_eq_some_spec hbl
         have heq₁ := (D.equivalent_pivot hr hs_not hneg.ne).symm
         have hfeas₁ := D.feasible_pivot hfeas hr hs_not hneg hmin
         have hcomp₁ := lemkePivot_comp_inv r hcomp hcs_not
@@ -687,16 +714,25 @@ private structure LemkeDictRead {n k : ℕ} (r : Fin n)
       (-Simplex.KleeMinty.bitSign k i.val) *
         ((2 * (k / 2 ^ (i.val + 1)) + 1 : ℕ) : K) * ((2 : K) ^ r.val / (k : K))
 
-private theorem blandLeaving_of_strict_min {ι : Type*} [Fintype ι] [LinearOrder ι]
-    [LinearOrder K] {D : Simplex.Dictionary ι K} {s v₀ : ι}
+private theorem lemkeLeaving_of_strict_min {n : ℕ} [LinearOrder K]
+    {D : Simplex.Dictionary (Fin (n + n + 1)) K} {s v₀ : Fin (n + n + 1)}
     (hv₀ : v₀ ∈ D.basis) (hneg : D.coeff v₀ s < 0)
     (hstrict : ∀ v ∈ D.basis, D.coeff v s < 0 → v ≠ v₀ → D.ratio s v₀ < D.ratio s v) :
-    D.blandLeaving s = some v₀ :=
-  D.blandLeaving_eq_some_iff.mpr ⟨hv₀, hneg,
-    fun v hv hcv => if h : v = v₀ then h ▸ le_rfl else (hstrict v hv hcv h).le,
-    fun v hv hcv heq => by
-      by_contra hne
-      exact lt_irrefl _ (heq ▸ hstrict v hv hcv (ne_of_lt (not_le.mp hne)))⟩
+    lemkeLeaving D s = some v₀ := by
+  unfold lemkeLeaving
+  by_cases hmem : lemkeZ0Var n ∈ D.minRatioCandidates s
+  · simp only [hmem, ↓reduceIte, Option.some.injEq]
+    by_contra hne
+    simp only [Simplex.Dictionary.minRatioCandidates, Simplex.Dictionary.leavingCandidates,
+      Finset.mem_filter] at hmem
+    have hle := hmem.2 v₀ ⟨hv₀, hneg⟩
+    exact (hstrict _ hmem.1.1 hmem.1.2 hne).not_ge hle
+  · simp only [hmem, ↓reduceIte]
+    exact D.blandLeaving_eq_some_iff.mpr ⟨hv₀, hneg,
+      fun v hv hcv => if h : v = v₀ then h ▸ le_rfl else (hstrict v hv hcv h).le,
+      fun v hv hcv heq => by
+        by_contra hne
+        exact lt_irrefl _ (heq ▸ hstrict v hv hcv (ne_of_lt (not_le.mp hne)))⟩
 
 section OrderedTrace
 
@@ -816,7 +852,7 @@ private theorem lemkeDict_blandLeaving_lt {n k : ℕ} (hk_lt_top : k < 2 ^ n - 1
     let s := lemkePairVar r (Simplex.KleeMinty.flipped k r.val)
     ∃ j : Fin n, k.testBit j.val = false ∧ (∀ l < j.val, k.testBit l = true) ∧
       let vj := lemkePairVar j (Simplex.KleeMinty.flipped k j.val)
-      vj ∈ D.basis ∧ D.coeff vj s < 0 ∧ D.blandLeaving s = some vj := by
+      vj ∈ D.basis ∧ D.coeff vj s < 0 ∧ lemkeLeaving D s = some vj := by
   intro s
   have hkpos : 0 < k := pos_of_testBit_true hr1
   have hklt : k < 2 ^ n := lt_of_lt_of_le hk_lt_top (Nat.sub_le _ _)
@@ -832,7 +868,7 @@ private theorem lemkeDict_blandLeaving_lt {n k : ℕ} (hk_lt_top : k < 2 ^ n - 1
   have hcr (i : Fin n) (hir : i ≠ r) := lemkeDict_coeff_neg_and_ratio hkpos hklt hread hir
   have hvj_neg : D.coeff vj s < 0 := (hcr jF hjr).1.mpr hj0
   refine ⟨jF, hj0, hjlow, hvj_mem, hvj_neg,
-    blandLeaving_of_strict_min hvj_mem hvj_neg fun v hv hcv hne => ?_⟩
+    lemkeLeaving_of_strict_min hvj_mem hvj_neg fun v hv hcv hne => ?_⟩
   rw [hbasis, mem_lemkeBasis_iff hr1 hlow] at hv
   have hrat_vj : D.ratio s vj =
       ((2 : K) ^ (n - 1) / (k : K) - (2 : K) ^ (n - 1) / ((k + 1 : ℕ) : K)) /
@@ -861,7 +897,7 @@ private theorem lemkeDict_blandLeaving_top {n k : ℕ} (hk_top : k = 2 ^ n - 1)
     let s := lemkePairVar r (Simplex.KleeMinty.flipped k r.val)
     lemkeZ0Var n ∈ D.basis ∧ D.coeff (lemkeZ0Var n) s < 0 ∧
     (∀ v ∈ D.basis, D.coeff v s < 0 → v = lemkeZ0Var n) ∧
-    D.blandLeaving s = some (lemkeZ0Var n) := by
+    lemkeLeaving D s = some (lemkeZ0Var n) := by
   intro s
   have hkpos : 0 < k := pos_of_testBit_true hr1
   have hklt : k < 2 ^ n := hk_top ▸ Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos
@@ -878,7 +914,7 @@ private theorem lemkeDict_blandLeaving_top {n k : ℕ} (hk_top : k = 2 ^ n - 1)
     · have hi0 := (lemkeDict_coeff_neg_and_ratio hkpos hklt hread hir).1.mp hcv
       simp [hk_top, Nat.testBit_two_pow_sub_one, i.isLt] at hi0
   exact ⟨hz0_mem, hz0_neg, hunique,
-    blandLeaving_of_strict_min hz0_mem hz0_neg fun v hv hcv hne => absurd (hunique v hv hcv) hne⟩
+    lemkeLeaving_of_strict_min hz0_mem hz0_neg fun v hv hcv hne => absurd (hunique v hv hcv) hne⟩
 
 end OrderedTrace
 

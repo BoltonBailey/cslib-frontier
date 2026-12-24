@@ -44,8 +44,9 @@ Organized into three submodules re-exported here:
   `Cslib.Algorithms.Lean.LCP.upperKostrevaBlockRun`, `Cslib.Algorithms.Lean.LCP.lemkeZVar`,
   `Cslib.Algorithms.Lean.LCP.lemkeWVar`, `Cslib.Algorithms.Lean.LCP.lemkeZ0Var`,
   `Cslib.Algorithms.Lean.LCP.lemkeComp`, `Cslib.Algorithms.Lean.LCP.lemkeInitDict`,
-  `Cslib.Algorithms.Lean.LCP.lemkeBasis`, `Cslib.Algorithms.Lean.LCP.lemkeLoop`,
-  `Cslib.Algorithms.Lean.LCP.lemkeRun`, `Cslib.Algorithms.Lean.LCP.LemkeOutcome`.
+  `Cslib.Algorithms.Lean.LCP.lemkeBasis`, `Cslib.Algorithms.Lean.LCP.lemkeLeaving`,
+  `Cslib.Algorithms.Lean.LCP.lemkeLoop`, `Cslib.Algorithms.Lean.LCP.lemkeRun`,
+  `Cslib.Algorithms.Lean.LCP.LemkeOutcome`.
 
 ## Main results
 
@@ -74,9 +75,12 @@ Organized into three submodules re-exported here:
 The principal-pivoting runners `upperPrincipalRun` and `upperKostrevaBlockRun` evaluate
 complementary basic values via backward substitution (`upperBasicVal`) and are therefore sound for
 unit upper-triangular matrices `M` (`M i i = 1`, `M i j = 0` for `j < i`); general P-matrix
-pivoting is executed via `Simplex.Dictionary.pivot` in `lemkeRun`. All bounds count exact algebraic
-pivots over a linearly ordered field `K`; no bit-length or Turing-machine time complexity is
-certified.
+pivoting is executed via `Simplex.Dictionary.pivot` in `lemkeRun`. In `lemkeLeaving`,
+minimum-ratio ties are broken in favor of the artificial covering variable `lemkeZ0Var n`, while
+ties among non-`z_0` basic variables are broken by smallest index via
+`Simplex.Dictionary.blandLeaving` (not lexicographic anti-cycling). All bounds count exact
+algebraic pivots over a linearly ordered field `K`; no bit-length or Turing-machine time
+complexity is certified.
 
 ## References
 

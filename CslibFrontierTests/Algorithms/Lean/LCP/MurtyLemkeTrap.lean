@@ -185,4 +185,44 @@ example :
     obtain ⟨s, hsw, hsz⟩ := lemkeRun_sound hsol
     exact ⟨D, hsol, s, fun i => ⟨hsw i, hsz i, (hsz i).trans (hz i).2⟩⟩
 
+/-! ### 5. Degenerate `z₀` minimum-ratio tie-break and genuine ray termination -/
+
+-- Positive witness: on the solvable degenerate symmetric PSD LCP `M = !![1, 0; 0, 0]`,
+-- `q = ![-1, 0]`, `d = ![1, 1]`, `z₀` ties with `w₁` at minimum ratio `1`; `lemkeLeaving`
+-- breaks the tie in favor of `z₀`, so `lemkeRun` returns `.solved` in exact `2` pivots (and
+-- stays `.solved` for larger fuel `f ≥ 3` instead of hitting spurious `.rayTermination`) with
+-- `z = (1, 0)`, `w = (0, 0)`, and `z₀ = 0`.
+example :
+    let L : LCPInstance 2 ℚ := ⟨!![1, 0; 0, 0], ![-1, 0]⟩
+    let d : Fin 2 → ℚ := ![1, 1]
+    let check : LemkeOutcome 2 ℚ → Bool
+      | .solved D =>
+        decide (D.basicSolution (lemkeZVar ⟨0, by decide⟩) = 1 ∧
+          D.basicSolution (lemkeZVar ⟨1, by decide⟩) = 0 ∧
+          D.basicSolution (lemkeWVar ⟨0, by decide⟩) = 0 ∧
+          D.basicSolution (lemkeWVar ⟨1, by decide⟩) = 0 ∧
+          D.basicSolution (lemkeZ0Var 2) = 0)
+      | _ => false
+    check (lemkeRun L d 1) = false ∧
+      check (lemkeRun L d 2) = true ∧
+      check (lemkeRun L d 3) = true := by
+  decide +kernel
+
+-- Negative witness: on the infeasible LCP `M = !![-1]`, `q = ![-1]`, `d = ![1]`, `lemkeRun`
+-- terminates on a secondary ray (`.rayTermination`), matching infeasibility of the instance.
+example :
+    let L : LCPInstance 1 ℚ := ⟨!![-1], ![-1]⟩
+    let d : Fin 1 → ℚ := ![1]
+    let isRay : LemkeOutcome 1 ℚ → Bool
+      | .rayTermination _ _ => true
+      | _ => false
+    isRay (lemkeRun L d 2) = true ∧ IsEmpty (LCPSolution L) := by
+  refine ⟨by decide +kernel, ⟨fun s => ?_⟩⟩
+  have heq := congrFun s.eq_rhs 0
+  simp only [Pi.sub_apply, Matrix.mulVec, dotProduct, Fin.sum_univ_one, Matrix.of_apply,
+    Matrix.cons_val', Matrix.cons_val_zero, neg_mul, one_mul, sub_neg_eq_add] at heq
+  have hnonneg : (0 : ℚ) ≤ s.w 0 + s.z 0 := add_nonneg (s.nonneg_w 0) (s.nonneg_z 0)
+  rw [heq] at hnonneg
+  exact absurd hnonneg (by decide)
+
 end CslibFrontierTests.Algorithms.Lean.LCP.MurtyLemkeTrap
