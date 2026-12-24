@@ -8,12 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.QueryMachineProb
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.StevesClass
-import Mathlib.Tactic.FinCases
 
 /-!
 # LogSpace Counting, GapL, Modular, and Steve's Class Witnesses
@@ -144,6 +143,60 @@ example :
       GapL.sub_mem (GapL.mul_mem (GapL.intCast_mem 2) hind) GapL.one_mem, by decide, by decide⟩,
     hT, hcoCeq, hPL, hcompl, union_mem_CeqL hT hF, inter_mem_CeqL hT hF,
     mem_PL_iff_exists_SharpL.mp hPL⟩
+
+/-- Base-case halt checks for `nqmProb`: unhalted states with `accept = true` contribute `0` at
+`fuel = 0` (and forever on a non-halting machine), while halted accepting states contribute `1`
+at `fuel = 0` and probability is monotone in `fuel`. -/
+example :
+    let Qrej : NondeterministicQueryMachine Bool :=
+      { init := false, query := fun _ => 0, next := fun _ => true, halted := id, accept := not }
+    let Qloop : NondeterministicQueryMachine Bool :=
+      { init := false, query := fun _ => 0, next := fun _ => false,
+        halted := fun _ => false, accept := fun _ => true }
+    let Qacc : NondeterministicQueryMachine Bool :=
+      { init := false, query := fun _ => 0, next := fun _ => true,
+        halted := id, accept := fun _ => true }
+    nqmProb Qrej [] false 0 = 0 ∧
+    nqmProb Qrej [] false 1 = 0 ∧
+    ¬ Qrej.Accepts [] ∧
+    (∀ fuel, nqmProb Qloop [] false fuel = 0) ∧
+    ¬ Qloop.Accepts [] ∧
+    nqmProb Qacc [] true 0 = 1 ∧
+    nqmProb Qacc [] false 0 = 0 ∧
+    nqmProb Qacc [] false 1 = 1 ∧
+    nqmProb Qacc [] false 0 ≤ nqmProb Qacc [] false 1 := by
+  intro Qrej Qloop Qacc
+  have hrej_not_acc : ¬ Qrej.Accepts [] := by
+    rintro ⟨choices, hhalt, hacc⟩
+    cases choices with
+    | nil =>
+      simp [Qrej, NondeterministicQueryMachine.run, NondeterministicQueryMachine.replay] at hhalt
+    | cons c cs =>
+      have hrun : Qrej.run [] (c :: cs) = true := by
+        rw [NondeterministicQueryMachine.run, NondeterministicQueryMachine.replay_cons]
+        exact NondeterministicQueryMachine.replay_of_halted Qrej [] (s := true) rfl cs
+      rw [hrun] at hacc
+      exact Bool.noConfusion hacc
+  have hloop_prob : ∀ fuel, nqmProb Qloop [] false fuel = 0 := by
+    intro fuel
+    induction fuel with
+    | zero => exact nqmProb_zero_of_not_halted Qloop [] rfl
+    | succ fuel ih =>
+      rw [nqmProb_succ_of_not_halted Qloop [] rfl]
+      change (nqmProb Qloop [] false fuel + nqmProb Qloop [] false fuel) / 2 = 0
+      rw [ih]
+      simp
+  have hloop_not_acc : ¬ Qloop.Accepts [] := by
+    rintro ⟨choices, hhalt, -⟩
+    exact Bool.noConfusion hhalt
+  refine ⟨rfl, ?_, hrej_not_acc, hloop_prob, hloop_not_acc, rfl, rfl, ?_,
+    nqmProb_mono Qacc [] false (Nat.zero_le 1)⟩
+  · rw [nqmProb_succ_of_not_halted Qrej [] rfl]
+    change (0 + 0) / (2 : ℚ) = 0
+    simp
+  · rw [nqmProb_succ_of_not_halted Qacc [] rfl]
+    change (1 + 1) / (2 : ℚ) = 1
+    rw [← two_mul, mul_one, div_self two_ne_zero]
 
 end CslibFrontierTests.Computability.Complexity.Classes.LogSpace.GapL
 

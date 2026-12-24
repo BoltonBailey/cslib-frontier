@@ -27,8 +27,11 @@ binary-choice `Turing.NondeterministicQueryMachine` to the exact rational accept
 ## Main results
 
 * `Cslib.Complexity.nqmProb_of_halted`: a halted state evaluates immediately to `1` or `0`.
+* `Cslib.Complexity.nqmProb_zero_of_not_halted`: a non-halted state evaluates to `0` at fuel `0`.
 * `Cslib.Complexity.nqmProb_succ_of_not_halted`: one fair-coin branching step averages the two
   successor probabilities.
+* `Cslib.Complexity.nqmProb_nonneg`, `Cslib.Complexity.nqmProb_mono`: `nqmProb` is nonnegative and
+  monotone in the step fuel.
 * `Cslib.Complexity.table_acceptCoins_ratio`: for compiled `Routines`, the native fair-coin
   acceptance ratio of `Native.table` equals `nqmProb` at any halting clock.
 
@@ -50,10 +53,12 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 
 /-! ### Abstract query-machine acceptance probability -/
 
-/-- Acceptance probability of a binary-choice query machine from state `s` within `fuel` steps. -/
+/-- Acceptance probability of a binary-choice query machine from state `s` within `fuel` steps.
+At `fuel = 0`, only a halted accepting state (`Q.halted s && Q.accept s`) contributes `1`;
+unhalted states evaluate to `0` regardless of `Q.accept`. -/
 @[expose] def nqmProb {σ : Type*} (Q : NondeterministicQueryMachine σ) (input : List Bool) :
     σ → ℕ → ℚ
-  | s, 0 => if Q.accept s then 1 else 0
+  | s, 0 => if Q.halted s && Q.accept s then 1 else 0
   | s, fuel + 1 =>
     if Q.halted s then (if Q.accept s then 1 else 0)
     else (nqmProb Q input (Q.step input s false) fuel +
@@ -65,6 +70,12 @@ theorem nqmProb_of_halted {σ : Type*} (Q : NondeterministicQueryMachine σ)
     nqmProb Q input s fuel = if Q.accept s then 1 else 0 := by
   cases fuel <;> simp [nqmProb, hh]
 
+/-- A non-halted query-machine state evaluates to `0` at fuel `0`, ignoring `Q.accept`. -/
+theorem nqmProb_zero_of_not_halted {σ : Type*} (Q : NondeterministicQueryMachine σ)
+    (input : List Bool) {s : σ} (hh : Q.halted s = false) :
+    nqmProb Q input s 0 = 0 := by
+  simp [nqmProb, hh]
+
 /-- A non-halted query-machine state averages the acceptance probabilities of its two branches. -/
 theorem nqmProb_succ_of_not_halted {σ : Type*} (Q : NondeterministicQueryMachine σ)
     (input : List Bool) {s : σ} (hh : Q.halted s = false) (fuel : ℕ) :
@@ -72,6 +83,45 @@ theorem nqmProb_succ_of_not_halted {σ : Type*} (Q : NondeterministicQueryMachin
       (nqmProb Q input (Q.step input s false) fuel +
         nqmProb Q input (Q.step input s true) fuel) / 2 := by
   simp [nqmProb, hh]
+
+/-- Acceptance probability of a query machine is always nonnegative. -/
+theorem nqmProb_nonneg {σ : Type*} (Q : NondeterministicQueryMachine σ)
+    (input : List Bool) (s : σ) (fuel : ℕ) :
+    0 ≤ nqmProb Q input s fuel := by
+  induction fuel generalizing s with
+  | zero =>
+    dsimp only [nqmProb]
+    split_ifs <;> decide
+  | succ fuel ih =>
+    dsimp only [nqmProb]
+    split_ifs
+    · decide
+    · decide
+    · exact div_nonneg (add_nonneg (ih _) (ih _)) (by decide)
+
+/-- Acceptance probability of a query machine is monotone in the step fuel. -/
+theorem nqmProb_mono {σ : Type*} (Q : NondeterministicQueryMachine σ)
+    (input : List Bool) (s : σ) {fuel₁ fuel₂ : ℕ} (h : fuel₁ ≤ fuel₂) :
+    nqmProb Q input s fuel₁ ≤ nqmProb Q input s fuel₂ := by
+  have hstep : ∀ (f : ℕ) (t : σ), nqmProb Q input t f ≤ nqmProb Q input t (f + 1) := by
+    intro f
+    induction f with
+    | zero =>
+      intro t
+      cases hh : Q.halted t with
+      | true => rw [nqmProb_of_halted Q input hh 0, nqmProb_of_halted Q input hh 1]
+      | false =>
+        rw [nqmProb_zero_of_not_halted Q input hh]
+        exact nqmProb_nonneg Q input t 1
+    | succ f ih =>
+      intro t
+      cases hh : Q.halted t with
+      | true => rw [nqmProb_of_halted Q input hh, nqmProb_of_halted Q input hh]
+      | false =>
+        rw [nqmProb_succ_of_not_halted Q input hh f, nqmProb_succ_of_not_halted Q input hh (f + 1)]
+        exact div_le_div_of_nonneg_right
+          (add_le_add (ih (Q.step input t false)) (ih (Q.step input t true))) (by decide)
+  exact monotone_nat_of_le_succ (f := fun fuel => nqmProb Q input s fuel) (fun f => hstep f s) h
 
 /-! ### Coin-string acceptance counts from arbitrary configurations -/
 
