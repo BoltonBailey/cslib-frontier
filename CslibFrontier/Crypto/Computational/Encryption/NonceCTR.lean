@@ -50,8 +50,10 @@ Deterministic nonce-based counter mode ([BonehShoup2023], Section 5.5.2, pp. 203
 * `Cslib.Crypto.length_nonceCTRCounter`, `Cslib.Crypto.lsbValue_nonceCTRCounter`,
   `Cslib.Crypto.ctrWordCounter_nonceCTRCounter_zero`, `Cslib.Crypto.correct_nonceStreamCipher`:
   counter arithmetic and decryption correctness.
-* `Cslib.Crypto.advantage_cpaExperiment_nonceCTRCipher_eq_two_mul`,
-  `Cslib.Crypto.PseudorandomFunction.indcpa_nonceCTR`: exact `(5.32)` identity and `INDCPA`.
+* `Cslib.Crypto.advantage_cpaExperiment_nonceCTRCipher_eq_two_mul_of_keyGen`,
+  `Cslib.Crypto.advantage_cpaExperiment_nonceCTRCipher_eq_two_mul`,
+  `Cslib.Crypto.PseudorandomFunction.indcpa_nonceCTR`: exact `(5.32)` identity (for arbitrary key
+  samplers and for `n`-bit keys) and `INDCPA`.
 * `Cslib.Crypto.advantage_cpaExperiment_unscaledNonceCTRAdversary`,
   `Cslib.Crypto.not_indcpa_unscaledNonceCTRCipher`: 2-query attack on unscaled nonce-CTR.
 
@@ -442,18 +444,28 @@ theorem isOraclePPT_nonceCTRToPRF {nonceLen : ℕ → ℕ} {adversary : OracleDi
 
 /-! ### Real and ideal PRF worlds and Theorem 5.6 -/
 
-private theorem eval_prfRealGame_nonceCTRSimView {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {nonceLen : ℕ → ℕ} {n : ℕ} (adversary : OracleDistinguisher) (b : Bool) :
-    ProbComp.eval (prfRealGame id family (nonceCTRSimView nonceLen adversary b) n) =
+private theorem eval_prfRealGame_nonceCTRSimView_of_keyGen
+    {family : List Bool → List Bool → List Bool} {sampleKey : ProbComp (List Bool)}
+    {nonceLen : ℕ → ℕ} {n : ℕ}
+    (hlen : ∀ k ∈ (ProbComp.eval sampleKey).support, ∀ query, query.length = n →
+      (family k query).length = n)
+    (adversary : OracleDistinguisher) (b : Bool) :
+    ProbComp.eval (do
+      let k ← sampleKey
+      (nonceCTRSimView nonceLen adversary b n []).run fun req =>
+        pure (prfOracle family n k req.2)) =
       ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
-        (BitString.sampleList n) (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
+        sampleKey (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
         (NonceCipher.unitCPACodec.adapt (adversary n [])) b) := by
   rw [NonceCipher.eval_cpaExperiment]
-  simp only [prfRealGame, id_eq, nonceCTRSimView, runWith_norm, pmf_norm]
+  simp only [nonceCTRSimView, runWith_norm, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-  rw [BitString.eval_sampleList] at hk
-  have hkLen := BitString.length_of_mem_support_uniformList hk
+  have hks (iv : List Bool) (blocks : ℕ) :
+      (ctrKeystreamQueries n iv blocks).run (fun req => pure (prfOracle family n k req.2)) =
+        pure (ctrWordKeystream family n k iv blocks) := by
+    rw [run_ctrKeystreamQueries_of_length (fun x hx => by
+      rw [prfOracle, ite_eq_left hx, hlen k hk x hx])]
+    simp [ctrWordKeystream, prfOracle]
   rw [NonceCipher.unitCPACodec.runWith_adapt, ← PMF.bind_pure_comp]
   congr 2
   funext request ⟨ok, seen⟩
@@ -473,8 +485,7 @@ private theorem eval_prfRealGame_nonceCTRSimView {family : List Bool → List Bo
     dsimp only
     by_cases hcond : (ok && nonceCTRValid nonceLen n pair.msg₀ pair.msg₁ &&
         nonceCTRValidNonce nonceLen n nonce && decide (nonce ∉ seen)) = true
-    · rw [ite_eq_left hcond, ProbOracleComp.run_map, run_ctrKeystreamQueries hlen hkLen,
-        map_pure, ProbComp.eval_pure]
+    · rw [ite_eq_left hcond, ProbOracleComp.run_map, hks, map_pure, ProbComp.eval_pure]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
       have hpair := hcond.1.1.2
       simp only [nonceCTRValid, blockPairValid, Bool.and_eq_true, beq_iff_eq] at hpair
@@ -692,6 +703,57 @@ theorem eval_prfIdealGame_nonceCTRToPRF {nonceLen : ℕ → ℕ} {n : ℕ} (hs :
         (adversary n []) (true, [])).map fun (guess, ok, _) => ok && guess))
   exact congrArg (PMF.map (· == b)) (eval_prfIdealGame_nonceCTRSimView hs adversary b)
 
+/-- In the real PRF world for an arbitrary key sampler `sampleKey`, `nonceCTRToPRF` outputs
+`true` with `adversary`'s bit-guessing law whenever every supported key maps `n`-bit inputs to
+`n`-bit outputs. -/
+theorem eval_prfRealGame_nonceCTRToPRF_of_keyGen
+    {family : List Bool → List Bool → List Bool} {sampleKey : ProbComp (List Bool)}
+    {nonceLen : ℕ → ℕ} {n : ℕ}
+    (hlen : ∀ k ∈ (ProbComp.eval sampleKey).support, ∀ query, query.length = n →
+      (family k query).length = n)
+    (adversary : OracleDistinguisher) :
+    ProbComp.eval (do
+      let k ← sampleKey
+      (nonceCTRToPRF nonceLen adversary n []).run fun req =>
+        pure (prfOracle family n k req.2)) =
+      (PMF.uniformOfFintype Bool).bind fun b =>
+        (ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
+          sampleKey (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
+          (NonceCipher.unitCPACodec.adapt (adversary n [])) b)).map (· == b) := by
+  rw [eval_prfGame_nonceCTRToPRF_eq_bind]
+  exact congrArg _ (funext fun b =>
+    congrArg (PMF.map (· == b)) (eval_prfRealGame_nonceCTRSimView_of_keyGen hlen adversary b))
+
+/-- **Key-schedule-generalized CPA-to-PRF advantage identity for nonce-based counter mode:** for
+any key sampler `sampleKey` whose supported keys map `n`-bit inputs to `n`-bit outputs, the
+two-world CPA advantage of `nonceCTRCipher` equals `2` times the distinguishing advantage of
+`nonceCTRToPRF` between `sampleKey`-keyed `prfOracle` and `prfIdealGame id id`. -/
+theorem advantage_cpaExperiment_nonceCTRCipher_eq_two_mul_of_keyGen
+    {family : List Bool → List Bool → List Bool} {sampleKey : ProbComp (List Bool)}
+    {nonceLen : ℕ → ℕ} {n : ℕ}
+    (hlen : ∀ k ∈ (ProbComp.eval sampleKey).support, ∀ query, query.length = n →
+      (family k query).length = n)
+    (hs : nonceLen n ≤ n) (adversary : OracleDistinguisher) :
+    Game.advantage
+      (ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
+        sampleKey (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
+        (NonceCipher.unitCPACodec.adapt (adversary n [])) false))
+      (ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
+        sampleKey (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
+        (NonceCipher.unitCPACodec.adapt (adversary n [])) true)) =
+    2 * Game.advantage
+      (ProbComp.eval (do
+        let k ← sampleKey
+        (nonceCTRToPRF nonceLen adversary n []).run fun req =>
+          pure (prfOracle family n k req.2)))
+      (ProbComp.eval (prfIdealGame id id (nonceCTRToPRF nonceLen adversary) n)) := by
+  rw [eval_prfRealGame_nonceCTRToPRF_of_keyGen hlen adversary,
+    eval_prfIdealGame_nonceCTRToPRF hs adversary]
+  exact Game.advantage_eq_two_mul_guessingAdvantage_uniform_bool_beq fun b =>
+    ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
+      sampleKey (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
+      (NonceCipher.unitCPACodec.adapt (adversary n [])) b)
+
 section NonceCTRBounds
 
 variable {family : List Bool → List Bool → List Bool}
@@ -705,10 +767,10 @@ theorem eval_prfRealGame_nonceCTRToPRF (adversary : OracleDistinguisher) :
       (PMF.uniformOfFintype Bool).bind fun b =>
         (ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
           (BitString.sampleList n) (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
-          (NonceCipher.unitCPACodec.adapt (adversary n [])) b)).map (· == b) := by
-  rw [prfRealGame, eval_prfGame_nonceCTRToPRF_eq_bind]
-  exact congrArg _ (funext fun b =>
-    congrArg (PMF.map (· == b)) (eval_prfRealGame_nonceCTRSimView hlen adversary b))
+          (NonceCipher.unitCPACodec.adapt (adversary n [])) b)).map (· == b) :=
+  eval_prfRealGame_nonceCTRToPRF_of_keyGen (fun k hk query hq => by
+    have hkLen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hk)
+    exact (hlen k query (hq.trans hkLen.symm)).trans hkLen) adversary
 
 /-- **Exact CPA-to-PRF advantage identity for nonce-based counter mode** ([BonehShoup2023],
 Theorem 5.6, `(5.32)`, p. 204): two-world CPA advantage equals `2` times the PRF advantage of
@@ -724,13 +786,10 @@ theorem advantage_cpaExperiment_nonceCTRCipher_eq_two_mul
         (NonceCipher.unitCPACodec.adapt (adversary n [])) true)) =
     2 * Game.advantage
       (ProbComp.eval (prfRealGame id family (nonceCTRToPRF nonceLen adversary) n))
-      (ProbComp.eval (prfIdealGame id id (nonceCTRToPRF nonceLen adversary) n)) := by
-  rw [eval_prfRealGame_nonceCTRToPRF hlen adversary,
-    eval_prfIdealGame_nonceCTRToPRF hs adversary]
-  exact Game.advantage_eq_two_mul_guessingAdvantage_uniform_bool_beq fun b =>
-    ProbComp.eval ((nonceCTRCipher family n (nonceLen n)).cpaExperiment
-      (BitString.sampleList n) (nonceCTRValid nonceLen n) (nonceCTRValidNonce nonceLen n)
-      (NonceCipher.unitCPACodec.adapt (adversary n [])) b)
+      (ProbComp.eval (prfIdealGame id id (nonceCTRToPRF nonceLen adversary) n)) :=
+  advantage_cpaExperiment_nonceCTRCipher_eq_two_mul_of_keyGen (fun k hk query hq => by
+    have hkLen := BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hk)
+    exact (hlen k query (hq.trans hkLen.symm)).trans hkLen) hs adversary
 
 end NonceCTRBounds
 

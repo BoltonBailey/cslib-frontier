@@ -12,9 +12,15 @@ import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
 import CslibFrontier.Crypto.Computational.EvenMansour.Concrete
 import CslibFrontier.Crypto.Computational.LubyRackoff
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
+import CslibFrontier.Crypto.Primitives.PRF.KWiseIndependent
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CTRModeUniform
@@ -1123,6 +1129,7 @@ section ConcreteNonceCtrRealIdealSection
 namespace CslibFrontierTests.Crypto.ConcreteNonceCtrRealIdeal
 
 open Cslib Cslib.Crypto Cslib.Probability
+open scoped ENNReal NNReal
 
 /-- One CPA query on the one-block message pair `(0ⁿ, 1ⁿ)` with empty nonce. -/
 private def oneBlockCPAAdv : OracleDistinguisher :=
@@ -1200,6 +1207,260 @@ example (family : List Bool → List Bool → List Bool)
   Game.IndistinguishableWithin.not_of_lt n (2, 2) unscaledNonceCTRAdversary
     (nonceCTRWithinQueries_unscaledNonceCTRAdversary n)
     ((advantage_cpaExperiment_unscaledNonceCTRAdversary hlen hn).symm ▸ hε)
+
+/-- Word-level `3`-wise independent Boolean affine family using `n * n + n`-bit keys on `n`-bit
+inputs (`BitString.LinearHash.wordAffineHash`). -/
+private def affineWordFamily (key query : List Bool) : List Bool :=
+  BitString.LinearHash.wordAffineHash query.length key query
+
+private theorem nonceCTR_affineWordFamily_withinQueries (nonceLen : ℕ → ℕ)
+    (hs : ∀ n, nonceLen n ≤ n) :
+    Game.IndistinguishableWithin
+      (fun adv n => ProbComp.eval ((nonceCTRCipher affineWordFamily n (nonceLen n)).cpaExperiment
+        (BitString.sampleList (n * n + n)) (nonceCTRValid nonceLen n)
+        (nonceCTRValidNonce nonceLen n) (NonceCipher.unitCPACodec.adapt (adv n [])) false))
+      (fun adv n => ProbComp.eval ((nonceCTRCipher affineWordFamily n (nonceLen n)).cpaExperiment
+        (BitString.sampleList (n * n + n)) (nonceCTRValid nonceLen n)
+        (nonceCTRValidNonce nonceLen n) (NonceCipher.unitCPACodec.adapt (adv n [])) true))
+      NonceCTRWithinQueries (fun _ r => 2 * (if r.1 * r.2 ≤ 3 then (0 : ℝ≥0) else 1)) := by
+  refine nonceCTR_indistinguishableWithin_queries affineWordFamily (fun n => n * n + n)
+    (fun _ _ _ _ hq => by simp [affineWordFamily, hq]) nonceLen hs
+    (εPRF := fun _ q => if q ≤ 3 then (0 : ℝ≥0) else 1) fun n q adv hq => ?_
+  by_cases hq3 : q ≤ 3
+  · simp only [hq3, ↓reduceIte]
+    have hF : (fun (k : BitString (n * n + n)) (x : BitString n) =>
+        BitString.ofList n (affineWordFamily (List.ofFn k) (List.ofFn x))) =
+      fun k x => BitString.LinearHash.affineHash
+        (BitString.LinearHash.affineSeedEquiv n n k) x := by
+      funext k x
+      simp [affineWordFamily, BitString.LinearHash.wordAffineHash_eq_ofFn]
+    rw [hF, ← PRF.idealExperiment_adapt]
+    exact (PRF.prfAdvantage_eq_zero_of_isKWiseIndependentHash
+      ((BitString.LinearHash.isThreeWiseIndependentHash_affineHash n n).comp_seedEquiv
+        (BitString.LinearHash.affineSeedEquiv n n))
+      ((OracleCodec.bitString n).isQueryBounded_adapt hq) hq3).le
+  · simp only [hq3, ↓reduceIte]
+    exact Game.advantage_le_one _ _
+
+/-- One-query `2`-block CPA adversary (exercising counter stepping `j = 0, 1`). -/
+private def twoBlockCPAAdv : OracleDistinguisher :=
+  fun n _ => do
+    let r ← ProbOracleComp.query (NonceCipher.unitCPACodec.encodeQuery
+      (⟨List.replicate (2 * n) false, List.replicate (2 * n) true⟩, (), [false, false]))
+    pure ((r.drop 1).headD false)
+
+/-- Two-query `1`-block CPA adversary with distinct nonces (exercising multi-query uniqueness). -/
+private def twoQueryOneBlockCPAAdv : OracleDistinguisher :=
+  fun n _ => do
+    let r₁ ← ProbOracleComp.query (NonceCipher.unitCPACodec.encodeQuery
+      (⟨List.replicate n false, List.replicate n true⟩, (), [false, false]))
+    let r₂ ← ProbOracleComp.query (NonceCipher.unitCPACodec.encodeQuery
+      (⟨List.replicate n false, List.replicate n true⟩, (), [true, false]))
+    pure (r₁ == r₂)
+
+/-- Positive `< 1` multi-block (`r = (1, 2)`) and multi-query (`r = (2, 1)`) witnesses for
+`nonceCTR_indistinguishableWithin_queries` using `3`-wise independent `affineWordFamily` with
+`keyLen n = n * n + n`, achieving exact `0 < 1` CPA advantage on both `2`-block budgets. -/
+example :
+    Game.advantage
+        (ProbComp.eval ((nonceCTRCipher affineWordFamily 4 (min 4 2)).cpaExperiment
+          (BitString.sampleList (4 * 4 + 4)) (nonceCTRValid (fun n => min n 2) 4)
+          (nonceCTRValidNonce (fun n => min n 2) 4)
+          (NonceCipher.unitCPACodec.adapt (twoBlockCPAAdv 4 [])) false))
+        (ProbComp.eval ((nonceCTRCipher affineWordFamily 4 (min 4 2)).cpaExperiment
+          (BitString.sampleList (4 * 4 + 4)) (nonceCTRValid (fun n => min n 2) 4)
+          (nonceCTRValidNonce (fun n => min n 2) 4)
+          (NonceCipher.unitCPACodec.adapt (twoBlockCPAAdv 4 [])) true)) < 1 ∧
+      Game.advantage
+        (ProbComp.eval ((nonceCTRCipher affineWordFamily 4 (min 4 2)).cpaExperiment
+          (BitString.sampleList (4 * 4 + 4)) (nonceCTRValid (fun n => min n 2) 4)
+          (nonceCTRValidNonce (fun n => min n 2) 4)
+          (NonceCipher.unitCPACodec.adapt (twoQueryOneBlockCPAAdv 4 [])) false))
+        (ProbComp.eval ((nonceCTRCipher affineWordFamily 4 (min 4 2)).cpaExperiment
+          (BitString.sampleList (4 * 4 + 4)) (nonceCTRValid (fun n => min n 2) 4)
+          (nonceCTRValidNonce (fun n => min n 2) 4)
+          (NonceCipher.unitCPACodec.adapt (twoQueryOneBlockCPAAdv 4 [])) true)) < 1 := by
+  have hind :=
+    nonceCTR_affineWordFamily_withinQueries (fun n => min n 2) (fun n => Nat.min_le_left n 2)
+  have h12 : NonceCTRWithinQueries 4 (1, 2) twoBlockCPAAdv := by
+    refine ⟨ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0,
+      OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query fun pair d nonce h => ?_)
+        fun _ => .pure _⟩
+    rw [OracleCodec.decodeQuery_encodeQuery] at h
+    cases h
+    simp
+  have h21 : NonceCTRWithinQueries 4 (2, 1) twoQueryOneBlockCPAAdv := by
+    refine ⟨ProbOracleComp.isCostBounded_query_bind fun _ =>
+        ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0,
+      OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query fun pair d nonce h => ?_)
+        fun _ => OracleComp.QueriesSatisfy.bind
+          (ProbOracleComp.QueriesSatisfy.query fun pair d nonce h => ?_) fun _ => .pure _⟩ <;>
+      · rw [OracleCodec.decodeQuery_encodeQuery] at h
+        cases h
+        simp
+  exact ⟨(hind 4 (1, 2) twoBlockCPAAdv h12).trans_lt (by norm_num),
+    (hind 4 (2, 1) twoQueryOneBlockCPAAdv h21).trans_lt (by norm_num)⟩
+
+/-- Positive `< 1` single-block (`r = (1, 1)`) witness at `keyLen = id` using `List.zipWith xor`
+(`PRF.prf_zipWithXor_indistinguishableWithin_oneQuery`) against a reply-reading `1`-block
+adversary. -/
+example :
+    let adv : OracleDistinguisher := fun n _ => do
+      let r ← ProbOracleComp.query (NonceCipher.unitCPACodec.encodeQuery
+        (⟨List.replicate n false, List.replicate n true⟩, (), []))
+      pure ((r.drop 1).headD false)
+    Game.advantage
+        (ProbComp.eval ((nonceCTRCipher (List.zipWith xor) 4 0).cpaExperiment
+          (BitString.sampleList 4) (nonceCTRValid (fun _ => 0) 4)
+          (nonceCTRValidNonce (fun _ => 0) 4)
+          (NonceCipher.unitCPACodec.adapt (adv 4 [])) false))
+        (ProbComp.eval ((nonceCTRCipher (List.zipWith xor) 4 0).cpaExperiment
+          (BitString.sampleList 4) (nonceCTRValid (fun _ => 0) 4)
+          (nonceCTRValidNonce (fun _ => 0) 4)
+          (NonceCipher.unitCPACodec.adapt (adv 4 [])) true)) < 1 := by
+  intro adv
+  have hlen : ∀ key query, query.length = key.length →
+      (List.zipWith xor key query).length = key.length := fun key query h => by simp [h]
+  have hind := nonceCTR_indistinguishableWithin_queries (List.zipWith xor) (fun n => n)
+    (fun _ key query hk hq => (hlen key query (hq.trans hk.symm)).trans hk)
+    (fun _ => 0) (fun _ => Nat.zero_le _)
+    (εPRF := fun _ q => if q ≤ 1 then (0 : ℝ≥0) else 1) fun n q A hq => by
+      by_cases hq1 : q ≤ 1
+      · simp only [hq1, ↓reduceIte]
+        change Game.advantage
+          (ProbComp.eval (PRF.realExperiment (PRF.atLevel (List.zipWith xor) n)
+            ((OracleCodec.bitString n).adapt (A n [])))) _ ≤ 0
+        rw [PRF.eval_realExperiment_atLevel_adapt hlen]
+        exact PRF.prf_zipWithXor_indistinguishableWithin_oneQuery id (fun _ => le_rfl) n q A
+          ⟨hq1, hq⟩
+      · simp only [hq1, ↓reduceIte]
+        exact Game.advantage_le_one _ _
+  have h11 : NonceCTRWithinQueries 4 (1, 1) adv := by
+    refine ⟨ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0,
+      OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query fun pair d nonce h => ?_)
+        fun _ => .pure _⟩
+    rw [OracleCodec.decodeQuery_encodeQuery] at h
+    cases h
+    simp
+  exact (hind 4 (1, 1) adv h11).trans_lt (by norm_num)
+
+/-- Unbounded `2`-query Shannon key-enumeration distinguisher for `n`-bit keys (`prfRealGame id`):
+queries `0^n` and `1^n` and checks whether some `n`-bit key reproduces both replies. -/
+private noncomputable def prfKeyEnumDist
+    (family : List Bool → List Bool → List Bool) : OracleDistinguisher :=
+  fun n _ => do
+    let y₀ ← ProbOracleComp.query ((), List.replicate n false)
+    let y₁ ← ProbOracleComp.query ((), List.replicate n true)
+    return decide (∃ k : BitString n,
+      family (List.ofFn k) (List.replicate n false) = y₀ ∧
+      family (List.ofFn k) (List.replicate n true) = y₁)
+
+private theorem withinQueries_prfKeyEnumDist
+    (family : List Bool → List Bool → List Bool) {n q : ℕ} (hq : 2 ≤ q) :
+    Game.WithinQueries n q (prfKeyEnumDist family) :=
+  (ProbOracleComp.isCostBounded_query_bind fun _ =>
+    ProbOracleComp.isCostBounded_query_bind fun _ => .pure _ 0).mono hq
+
+private theorem eval_prfRealGame_prfKeyEnumDist
+    (family : List Bool → List Bool → List Bool) (n : ℕ) :
+    ProbComp.eval (prfRealGame id family (prfKeyEnumDist family) n) = PMF.pure true := by
+  simp only [prfRealGame, id_eq, prfKeyEnumDist, ProbComp.eval_bind, BitString.eval_sampleList,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
+    ProbComp.eval_pure, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun key hkey => ?_).trans
+    (PMF.bind_const _ _)
+  have hkLen : key.length = n := BitString.length_of_mem_support_uniformList hkey
+  rw [decide_eq_true ⟨BitString.ofList n key, by simp [prfOracle, BitString.ofFn_ofList hkLen],
+    by simp [prfOracle, BitString.ofFn_ofList hkLen]⟩]
+
+private theorem eval_prfIdealGame_prfKeyEnumDist_true_le
+    (family : List Bool → List Bool → List Bool) {n : ℕ} (hn : 1 ≤ n) :
+    ProbComp.eval (prfIdealGame id id (prfKeyEnumDist family) n) true ≤
+      (1 : ℝ≥0∞) / (2 : ℝ≥0∞) ^ n := by
+  classical
+  let q₀ : BitString n := BitString.ofList n (List.replicate n false)
+  let q₁ : BitString n := BitString.ofList n (List.replicate n true)
+  have hqne : q₀ ≠ q₁ := fun h => by
+    have h0 := congrFun h ⟨0, hn⟩
+    simp [q₀, q₁, BitString.ofList, show 0 < n by omega] at h0
+  have hlaw : ProbComp.eval (prfIdealGame id id (prfKeyEnumDist family) n) =
+      (PMF.uniformOfFintype (BitString n)).bind fun v₀ =>
+        (PMF.uniformOfFintype (BitString n)).bind fun v₁ =>
+          PMF.pure (decide (∃ k : BitString n,
+            family (List.ofFn k) (List.replicate n false) = List.ofFn v₀ ∧
+            family (List.ofFn k) (List.replicate n true) = List.ofFn v₁)) := by
+    simpa only [prfIdealGame, id_eq, prfKeyEnumDist, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbOracleComp.eval_run, ProbOracleComp.run_bind, ProbOracleComp.run_query,
+      ProbOracleComp.run_pure, randomFunctionOracle, List.length_replicate, ↓reduceIte,
+      ProbComp.eval_pure, PMF.pure_bind] using
+      PRF.eval_ideal_two q₀ q₁ hqne fun v₀ v₁ =>
+        pure (decide (∃ k : BitString n,
+          family (List.ofFn k) (List.replicate n false) = List.ofFn v₀ ∧
+          family (List.ofFn k) (List.replicate n true) = List.ofFn v₁))
+  let S : Finset (BitString n × BitString n) := Finset.univ.image fun k : BitString n =>
+    (BitString.ofList n (family (List.ofFn k) (List.replicate n false)),
+      BitString.ofList n (family (List.ofFn k) (List.replicate n true)))
+  have hsum :
+      (∑ p : BitString n × BitString n,
+        if true = decide (∃ k : BitString n,
+            family (List.ofFn k) (List.replicate n false) = List.ofFn p.1 ∧
+            family (List.ofFn k) (List.replicate n true) = List.ofFn p.2)
+        then (1 : ℝ≥0∞) else 0) ≤ (2 : ℝ≥0∞) ^ n := by
+    calc _ ≤ ∑ p : BitString n × BitString n, if p ∈ S then (1 : ℝ≥0∞) else 0 := by
+          refine Finset.sum_le_sum fun p _ => ?_
+          split_ifs with h1 h2
+          · exact le_rfl
+          · exfalso
+            obtain ⟨k, hk₀, hk₁⟩ := of_decide_eq_true h1.symm
+            exact h2 (Finset.mem_image.mpr ⟨k, Finset.mem_univ k, by
+              rw [hk₀, hk₁, BitString.ofList_ofFn, BitString.ofList_ofFn]⟩)
+          · exact zero_le
+          · exact le_rfl
+      _ = (S.card : ℝ≥0∞) := by simp
+      _ ≤ (2 : ℝ≥0∞) ^ n := by
+          exact_mod_cast (Finset.card_image_le.trans_eq (by simp) : S.card ≤ 2 ^ n)
+  rw [hlaw]
+  simp only [PMF.bind_apply, PMF.pure_apply, tsum_fintype, PMF.uniformOfFintype_apply,
+    BitString.card, Nat.cast_pow, Nat.cast_ofNat, ← Finset.mul_sum, ← Fintype.sum_prod_type']
+  have hne0 : ((2 : ℝ≥0∞) ^ n) ≠ 0 := by positivity
+  have hnet : ((2 : ℝ≥0∞) ^ n) ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
+  calc ((2 : ℝ≥0∞) ^ n)⁻¹ * (((2 : ℝ≥0∞) ^ n)⁻¹ * ∑ p : BitString n × BitString n, _)
+      ≤ ((2 : ℝ≥0∞) ^ n)⁻¹ * (((2 : ℝ≥0∞) ^ n)⁻¹ * (2 : ℝ≥0∞) ^ n) := by
+        gcongr
+        convert hsum
+    _ = (1 : ℝ≥0∞) / (2 : ℝ≥0∞) ^ n := by
+        rw [ENNReal.inv_mul_cancel hne0 hnet, mul_one, one_div]
+
+/-- Negative Shannon key-length boundary witness: when keys are locked to `n` bits (`prfRealGame id
+family`), any `Game.WithinQueries` PRF bound forces `1 - 1 / 2 ^ n ≤ εPRF n (r.1 * r.2)` and
+`1 ≤ 2 * εPRF n (r.1 * r.2)` for every `family`, `1 ≤ n`, and multi-query or multi-block budget
+`2 ≤ r.1 * r.2`. -/
+example (family : List Bool → List Bool → List Bool) {εPRF : ℕ → ℕ → ℝ≥0}
+    (hPRF : Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (prfRealGame id family adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
+      Game.WithinQueries εPRF)
+    {n : ℕ} (hn : 1 ≤ n) (r : ℕ × ℕ) (hr : 2 ≤ r.1 * r.2) :
+    1 - (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ εPRF n (r.1 * r.2) ∧
+      (1 : ℝ≥0) ≤ 2 * εPRF n (r.1 * r.2) := by
+  have hadv : 1 - (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ εPRF n (r.1 * r.2) := by
+    refine (Game.tsub_le_advantage_of_le
+      (by simp [eval_prfRealGame_prfKeyEnumDist, Game.succProbability]) ?_).trans
+      (hPRF n (r.1 * r.2) (prfKeyEnumDist family) (withinQueries_prfKeyEnumDist family hr))
+    rw [Game.succProbability_le_iff_apply_true_le]
+    simpa only [ENNReal.coe_div (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
+      ENNReal.coe_one, ENNReal.coe_pow, ENNReal.coe_ofNat] using
+      eval_prfIdealGame_prfKeyEnumDist_true_le family hn
+  refine ⟨hadv, ?_⟩
+  have hpow : (2 : ℝ≥0) ≤ (2 : ℝ≥0) ^ n := by
+    simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ≥0) ≤ 2) hn
+  have hhalf : (1 : ℝ≥0) / 2 ≤ 1 - (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
+    have hdiv : (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ 1 / 2 :=
+      div_le_div_of_nonneg_left zero_le (by positivity) hpow
+    rw [le_tsub_iff_right (hdiv.trans (by norm_num))]
+    exact (add_le_add_right hdiv _).trans_eq (by norm_num)
+  calc (1 : ℝ≥0) = 2 * ((1 : ℝ≥0) / 2) := by norm_num
+    _ ≤ 2 * εPRF n (r.1 * r.2) := mul_le_mul_of_nonneg_left (hhalf.trans hadv) zero_le
 
 end CslibFrontierTests.Crypto.ConcreteNonceCtrRealIdeal
 
