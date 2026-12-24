@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
 import CslibFrontier.Crypto.Protocols.HessIBS.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -33,6 +34,12 @@ An ordinary `module` client of `CslibFrontier.Crypto.Protocols.HessIBS.Scheme` a
    `zeroSigForger` outputting `([], [], encodeSig P d ⟨0, 0⟩)`, proves its exact winning
    probability in `hessIBSEufIdCmaGame` is `(P.G₀.order d : ℝ≥0)⁻¹` for every security parameter
    `n`, and derives `not_hessIBSEufIdCma_const : ¬ HessIBSEufIdCma P (fun _ => d)`.
+4. **Concrete fixed-nonce forgery vs zero-query unforgeability on `ZMod 5`:** exercises
+   `hessFixedNonceForgeGame` (`CslibFrontier.Crypto.Protocols.HessIBS.Concrete`) on prime order
+   `q = 5`, contrasting `2`-query `hessNonceReuseForger` (`succProbability = 1`, refuting
+   `Game.SuccWithin` at `qBound = 2`) against `0`-query adversaries (`succProbability ≤ 1 / 5` on
+   single-preimage challenges and `Game.SuccWithin` at `qBound = 0` with `ε = 2 / 5 < 1`), plus
+   zero-hash and target-query boundaries.
 -/
 
 set_option linter.privateModule false
@@ -204,5 +211,86 @@ theorem not_hessIBSEufIdCma_const (P : DecodablePairingGroupFamily) (d : P.G₀.
   simp only [succProbability_hessIBSEufIdCmaGame_zeroSigForger] at hneg
   exact not_negligible_const
     (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) hneg
+
+/-! ### Concrete `ZMod 5` fixed-nonce forgery attack and zero-query security boundaries -/
+
+private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+private def hess5 : Params 5 (ZMod 5) (ZMod 5) (ZMod 5) :=
+  { p₁ := 1
+    g₂ := 1
+    pair := LinearMap.mul (ZMod 5) (ZMod 5) }
+
+private def hash5 (m r : ZMod 5) : ZMod 5 :=
+  if m = 0 then (if r = 0 then 1 else r) else m + r
+
+-- Positive 2-query witness on `q = 5`: `hessNonceReuseForger` querying fresh messages `1, 2 ≠ 0`
+-- wins `hessFixedNonceForgeGame` with probability `1` over uniform `(s, k)` and refutes
+-- `Game.SuccWithin` at `qBound = 2` against `ε = 2 / 5 < 1`.
+example :
+    Game.succProbability
+        (hessFixedNonceForgeGame hess5 hash5 1 0
+          (hessNonceReuseForger hess5 hash5 1 2 0 0) 0) = 1 ∧
+      ¬ Game.SuccWithin
+        (hessFixedNonceForgeGame hess5 hash5 1 0)
+        (fun (_ : ℕ) (_ : Unit) adv => adv.IsQueryBounded 2 ∧ adv.QueriesSatisfy (· ≠ 0))
+        (fun _ _ => (2 : ℝ≥0) / 5) := by
+  have hm₁ : (1 : ZMod 5) ≠ 0 := by decide
+  have hm₂ : (2 : ZMod 5) ≠ 0 := by decide
+  have hv : ∀ k : ZMod 5, hash5 1 (hess5.commit k) ≠ hash5 2 (hess5.commit k) := by decide
+  refine ⟨?_, not_hessFixedNonceForge_succWithin hess5 hash5 1 hm₁ hm₂ hv
+    (fun _ (_ : Unit) => 2) (n := 0) (r := ()) le_rfl (by norm_num)⟩
+  rw [hessFixedNonceForgeGame_forger_eq_pure_true hess5 hash5 1 hm₁ hm₂ 0 0 hv]
+  simp [Game.succProbability]
+
+-- Negative / 0-query concrete security witness on `q = 5`: with `mpk` hidden,
+-- `hess5.pair 1 hess5.g₂ ≠ 0`, and non-zero `hash5 0`, the 0-query adversary `pure ⟨0, 2⟩`
+-- achieves `succProbability ≤ 1 / 5 < 1`, and `Game.SuccWithin` holds universally at `qBound = 0`
+-- with tight deterministic-hash bound `2 / 5 < 1`.
+example :
+    let adv₀ : ProbOracleComp (fun _ : ZMod 5 => Signature (ZMod 5) 5) (Signature (ZMod 5) 5) :=
+      pure ⟨0, 2⟩
+    Game.succProbability (hessFixedNonceForgeGame hess5 hash5 1 0 adv₀ 0) ≤ (1 : ℝ≥0) / 5 ∧
+      ((1 : ℝ≥0) / 5 < 1) ∧
+      Game.SuccWithin
+        (hessFixedNonceForgeGame hess5 hash5 1 0)
+        (fun (_ : ℕ) (_ : Unit) adv => adv.IsQueryBounded 0 ∧ adv.QueriesSatisfy (· ≠ 0))
+        (fun _ _ => (2 : ℝ≥0) / 5) := by
+  intro adv₀
+  have hqid : hess5.pair 1 hess5.g₂ ≠ 0 := by decide
+  have hH0 : ∀ r : ZMod 5, hash5 0 r ≠ 0 := by decide
+  have hfib1 : ∀ sig ∈ (ProbComp.eval (adv₀.run fun _ => pure ⟨0, 0⟩)).support,
+      sig.v ≠ 0 → (Finset.univ.filter fun r : ZMod 5 => hash5 0 r = sig.v).card ≤ 1 := by
+    intro sig hsig
+    have hEq : sig = ⟨0, 2⟩ := by
+      simpa [adv₀, ProbOracleComp.run_pure, ProbComp.eval_pure] using hsig
+    subst hEq
+    decide
+  have hfib2 : ∀ v : ZMod 5, v ≠ 0 →
+      (Finset.univ.filter fun r : ZMod 5 => hash5 0 r = v).card ≤ 2 := by decide
+  refine ⟨?_, by norm_num, ?_⟩
+  · simpa using succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero
+      hess5 hash5 1 0 hqid hH0 (c := 1) (.pure _ 0) hfib1 0
+  · simpa using hessFixedNonceForge_succWithin_zero hess5 hash5 1 0 hqid hH0 (c := 2) hfib2
+      (fun (_ : ℕ) (_ : Unit) => 0) (fun _ _ => rfl)
+
+-- Boundary witnesses: (1) if `H target` hits `0` (`H = 0`), then `0`-query `pure ⟨0, 0⟩` erases
+-- `mpk` and wins with probability `1`; (2) querying `target = 0` directly is rejected by the
+-- internal `runLog` freshness check (`succProbability = 0`).
+example :
+    hessFixedNonceForgeGame hess5 (fun _ _ => 0) 1 (0 : ZMod 5) (pure ⟨0, 0⟩) 0 =
+        PMF.pure true ∧
+      hessFixedNonceForgeGame hess5 hash5 1 (0 : ZMod 5)
+        (ProbOracleComp.query (spec := fun _ : ZMod 5 => Signature (ZMod 5) 5) 0) 0 =
+        PMF.pure false := by
+  constructor
+  · simp only [hessFixedNonceForgeGame, ProbOracleComp.runLog, ProbOracleComp.runState_pure,
+      StateT.run_pure]
+    simp [Params.Verify, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map, Function.comp_def,
+      PMF.bind_const]
+  · simp only [hessFixedNonceForgeGame, ProbOracleComp.runLog, ProbOracleComp.runState_query]
+    dsimp only [StateT.run]
+    simp [map_pure, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.map, Function.comp_def,
+      PMF.bind_const]
 
 end CslibFrontierTests.Crypto.HessIBSSecurity
