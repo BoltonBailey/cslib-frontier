@@ -7,12 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.GameTheory.Mechanism.Indirect
-import CslibFrontier.GameTheory.Mechanism.VCG
+import CslibFrontier.GameTheory.Mechanism.MultiParamRevenueEquivalence
 import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaiteReduction
 
 /-!
-# Collected results: VCG on restricted domains, Gibbard–Satterthwaite, and revelation principles
+# Collected results: VCG, Gibbard–Satterthwaite, revelation principles, and revenue equivalence
 -/
 
 open Cslib.GameTheory
@@ -191,5 +190,40 @@ register_result "revelation-principle-bayesian" where
     ex-ante payment in D with identical ex-ante expected payment (equal by Fubini to the prior \
     expectation of interim payments via revelation_integral_payment_eq). All-types interim-payment \
     slice integrability is given separately in exists_truthful_hasIntegrableInterimPayment; \
-    derived from the general measure-theoretic integral-preservation steps revelation_isTruthful, \
-    revelation_interimPayment_eq, and IndirectMechanism.revelation_interimTruthfulOn."
+    derived from the guarded direct form revelation_isTruthful, where revelation_interimTruthful \
+    transfers the interim optimality inequalities and the measure-theoretic integral equalities \
+    are revelation_interimUtility_eq and revelation_interimPayment_eq."
+
+register_result "revenue-equivalence-multiparam-convex" where
+  title := "Multi-parameter convex-domain Bayesian revenue equivalence"
+  topic := "game theory"
+  sources := [
+    { paper := Nisan2007,
+      theorem := "Theorem 9.46",
+      locator := "§9.6.3, pp. 236–237" }
+  ]
+  theorems := [
+    Cslib.GameTheory.BayesianMechanism.interimPayment_eq_of_implementsInBayesNash,
+    Cslib.GameTheory.BayesianMechanism.integral_payment_eq_of_implementsInBayesNash,
+    Cslib.GameTheory.BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash
+  ]
+  scope := "Finite player set [Fintype ι] [DecidableEq ι] with measurable type spaces T i, \
+    arbitrary action spaces X₁, X₂, and arbitrary outcome space Ω (dropping Nisan's Assumption 2 \
+    continuous differentiability and finite-Ω assumptions via convex-segment reduction to \
+    SingleParameter.IsTruthfulOn.payment_eq). For two indirect BayesianMechanisms sharing priors \
+    and valuations with InterimOptimal strategies realizing the same social choice function, \
+    integrable interim utilities (HasIntegrableUtility), and integrable interim payment slices \
+    (HasIntegrableInterimPayment): (1) for a fixed player i with a convex valuation space \
+    Set.range (M₁.valuation i) and matching raw interim payment integrals at a reference type \
+    t₀ : T i, interimPayment_eq_of_implementsInBayesNash concludes equal raw interim payment \
+    integrals across all types t : T i for arbitrary prior measures (reducing to the direct \
+    measure-theoretic step interimPayment_sub_eq_of_interimTruthful), and \
+    integral_payment_eq_of_implementsInBayesNash adds independent probability priors \
+    [∀ j, IsProbabilityMeasure (M₁.prior j)] and product-measure integrable ex-ante equilibrium \
+    payments for player i against Measure.pi M₁.prior and Measure.pi M₂.prior to conclude equal \
+    ex-ante expected payments from player i; (2) for total expected revenue, \
+    integral_sum_payment_eq_of_implementsInBayesNash assumes independent probability priors \
+    [∀ i, IsProbabilityMeasure (M₁.prior i)] together with a convex valuation space \
+    Set.range (M₁.valuation i), a reference type t₀ : T i with matching interim expected \
+    payments, and product-measure integrable ex-ante equilibrium payments against \
+    Measure.pi M₁.prior and Measure.pi M₂.prior for every player i."

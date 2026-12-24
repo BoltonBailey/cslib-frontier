@@ -14,10 +14,7 @@ import CslibFrontier.GameTheory.Mechanism.VickreyVCG
 import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaiteReduction
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
+import Mathlib.Analysis.SpecialFunctions.NonIntegrable
 
 /-!
 # Indirect mechanisms, revelation principles, and multi-unit auctions: client checks
@@ -36,15 +33,18 @@ This `module` tests the public surface (without unfolding unexposed bodies) of:
   rejected by `IsTruthfulInExpectationOn` and `IsTruthfulInExpectation`);
 * `CslibFrontier.GameTheory.Mechanism.Indirect` (a 2-player incomplete-information game whose
   ex-post Nash equilibrium is not dominant until restricted to `Set.range` via Proposition 9.23,
-  dominant-strategy revelation simulation of a scaled-bid auction, discrete 1-player and 2-player
-  PMF Bayesian checks exercising `BayesianGame.ofPMF`,
+  dominant-strategy revelation simulation of a scaled-bid auction, a two-equilibrium witness
+  exercising `IndirectMechanism.exists_truthful_of_implementsInDominantStrategies` and
+  `IndirectMechanism.exists_truthful_of_implementsInExPostNash`, discrete 1-player and 2-player
+  PMF Bayesian checks exercising `BayesianGame.ofPMF`, `BayesianMechanism.revelation_isTruthful`,
   `BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment`,
   `BayesianMechanism.revelation_integral_payment_eq`,
   `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`,
   `IndirectMechanism.revelation_hasIntegrableUtilityOn`, and
-  `IndirectMechanism.revelation_isBICOn`);
+  `IndirectMechanism.revelation_isBICOn`, plus a `1 / x 1` on `(0, 1)²` non-integrable boundary
+  witness separating `BayesianMechanism.InterimTruthful` from `BayesianMechanism.IsTruthful`);
 * `CslibFrontier.GameTheory.Mechanism.MultiUnit` (2-unit, 3-bidder `(k + 1)`-st price vs
   discriminatory `(j + 1)`-st price shading on `![10, 8, 5]`, plus excess supply `k > |ι|`).
 -/
@@ -589,6 +589,69 @@ example :
   · simp only [D, IndirectMechanism.revelation_payment, doubledSignalAuction, s]
     norm_num
 
+/-- **Two-equilibrium witness for Proposition 9.25 and Corollary 9.26**: on `ι = Unit`,
+`T = fun _ => Unit`, `X = fun _ => Bool`, `Ω = Bool`, with valuation `1` for `true` and `0` for
+`false`, mechanism `M` outputting `x ()` and charging `1` iff `x () = true` gives player `()`
+constant utility `0`. Both `s₁ := fun _ _ => true` (the unique equilibrium implementing
+`f := fun _ => true`, with payment `1`) and `s₂ := fun _ _ => false` (implementing
+`fun _ => false ≠ f`, with payment `0`) are dominant-strategy and ex-post Nash equilibria.
+Unpacking both `exists_truthful_of_implementsInDominantStrategies` and
+`exists_truthful_of_implementsInExPostNash` pins `s = s₁` and `D.payment t () = 1`, while the
+non-implementing equilibrium `s₂` fails `∀ t, M.outcome (fun j => s₂ j (t j)) = f t`. -/
+example :
+    let val : ∀ _ : Unit, Unit → Bool → ℝ := fun _ _ ω => if ω then 1 else 0
+    let M : IndirectMechanism Unit (fun _ => Bool) Bool :=
+      { outcome := fun x => x ()
+        payment := fun x _ => if x () then 1 else 0 }
+    let f : (Unit → Unit) → Bool := fun _ => true
+    let s₁ : ∀ _ : Unit, Unit → Bool := fun _ _ => true
+    let s₂ : ∀ _ : Unit, Unit → Bool := fun _ _ => false
+    M.ImplementsInDominantStrategies val f ∧
+      M.ImplementsInExPostNash val f ∧
+      (∃ s : ∀ _ : Unit, Unit → Bool, s = s₁ ∧
+        ∃ D : IndirectMechanism Unit (fun _ => Unit) Bool,
+          D.IsTruthful val ∧ D.outcome = f ∧ ∀ t, D.payment t () = 1) ∧
+      (∃ s : ∀ _ : Unit, Unit → Bool, s = s₁ ∧
+        ∃ D : IndirectMechanism Unit (fun _ => Unit) Bool,
+          D.IsTruthful val ∧ D.outcome = f ∧ ∀ t, D.payment t () = 1) ∧
+      (M.toIncompleteInfoGame val).IsDominantStrategyEquilibrium s₂ ∧
+      (M.toIncompleteInfoGame val).IsExPostNash s₂ ∧
+      (∀ t : Unit → Unit, M.payment (fun j => s₂ j (t j)) () = 0) ∧
+      ¬ (∀ t : Unit → Unit, M.outcome (fun j => s₂ j (t j)) = f t) := by
+  intro val M f s₁ s₂
+  have hutil : ∀ (i : Unit) (ti : Unit) (x : Unit → Bool),
+      (M.toIncompleteInfoGame val).utility i ti x = 0 := fun _ _ x => by
+    simp only [IndirectMechanism.toIncompleteInfoGame_utility, M, val, sub_self]
+  have hdom₁ : (M.toIncompleteInfoGame val).IsDominantStrategyEquilibrium s₁ := fun i ti x => by
+    rw [hutil, hutil]
+  have hdom₂ : (M.toIncompleteInfoGame val).IsDominantStrategyEquilibrium s₂ := fun i ti x => by
+    rw [hutil, hutil]
+  have hImplDom : M.ImplementsInDominantStrategies val f := ⟨s₁, hdom₁, fun _ => rfl⟩
+  have hImplEx : M.ImplementsInExPostNash val f := ⟨s₁, hdom₁.isExPostNash, fun _ => rfl⟩
+  have hpin : ∀ s : ∀ _ : Unit, Unit → Bool,
+      (∀ t, M.outcome (fun j => s j (t j)) = f t) → s = s₁ := fun s hs => by
+    funext i u
+    cases i
+    cases u
+    exact hs (fun _ => ())
+  obtain ⟨sD, _, hsD_out, DD, hDD_tr, hDD_out, hDD_pay⟩ :=
+    M.exists_truthful_of_implementsInDominantStrategies hImplDom
+  obtain ⟨sE, _, hsE_out, DE, hDE_tr, hDE_out, hDE_pay⟩ :=
+    M.exists_truthful_of_implementsInExPostNash hImplEx
+  have hsD_eq : sD = s₁ := hpin sD hsD_out
+  have hsE_eq : sE = s₁ := hpin sE hsE_out
+  have hDD_pay1 : ∀ t, DD.payment t () = 1 := fun t => by
+    rw [hDD_pay t, hsD_eq]
+    simp only [M, s₁, ↓reduceIte]
+  have hDE_pay1 : ∀ t, DE.payment t () = 1 := fun t => by
+    rw [hDE_pay t, hsE_eq]
+    simp only [M, s₁, ↓reduceIte]
+  have hnot_s₂ : ¬ (∀ t, M.outcome (fun j => s₂ j (t j)) = f t) := fun h => by
+    have h0 := h (fun _ => ())
+    simp only [M, s₂, f, Bool.false_eq_true] at h0
+  exact ⟨hImplDom, hImplEx, ⟨sD, hsD_eq, DD, hDD_tr, hDD_out, hDD_pay1⟩,
+    ⟨sE, hsE_eq, DE, hDE_tr, hDE_out, hDE_pay1⟩, hdom₂, hdom₂.isExPostNash, fun _ => rfl, hnot_s₂⟩
+
 /-- **Bayesian Revelation Principle (Proposition 9.44)** on a discrete `BayesianMechanism` built
 from `PMF` priors: one buyer (`Unit`) has valuation `4` (`true`) or `0` (`false`) under a uniform
 prior on `Bool`, and submits an inverted bit `x : Bool` where `false` buys the item at posted price
@@ -611,19 +674,16 @@ example :
     invertedPostedPrice.toBayesianGame.InterimOptimal s ∧
       ¬ invertedPostedPrice.toBayesianGame.InterimOptimal (fun _ => id) ∧
       invertedPostedPrice.ImplementsInBayesNash f ∧
+      (invertedPostedPrice.revelation s).IsTruthful ∧
       (∃ D : BayesianMechanism Unit (fun _ => Bool) (fun _ => Bool) Bool,
-        (∀ i, MeasureTheory.IsProbabilityMeasure (D.prior i)) ∧
         D.IsTruthful ∧
-        D.toBayesianGame.HasIntegrableUtility (fun _ => id) ∧
         D.outcome = f ∧
         MeasureTheory.Integrable (fun t => D.payment t ()) (MeasureTheory.Measure.pi D.prior) ∧
         ∫ t, D.payment t () ∂MeasureTheory.Measure.pi D.prior =
           ∫ t, invertedPostedPrice.payment (fun j => s j (t j)) ()
             ∂MeasureTheory.Measure.pi invertedPostedPrice.prior) ∧
       (∃ D : BayesianMechanism Unit (fun _ => Bool) (fun _ => Bool) Bool,
-        (∀ i, MeasureTheory.IsProbabilityMeasure (D.prior i)) ∧
         D.IsTruthful ∧
-        D.toBayesianGame.HasIntegrableUtility (fun _ => id) ∧
         D.HasIntegrableInterimPayment (fun _ => id) ∧
         D.prior = invertedPostedPrice.prior ∧
         D.valuation = invertedPostedPrice.valuation ∧
@@ -663,7 +723,7 @@ example :
     simp only [invertedPostedPrice, s, f, Bool.not_not]
   have hImpl : invertedPostedPrice.ImplementsInBayesNash f :=
     ⟨s, fun _ _ _ _ => .of_finite, hBN, hout⟩
-  obtain ⟨s', _, _, hMout, D, hDprob, hDtr, hDU, _, _, hDout, _, _, hDex⟩ :=
+  obtain ⟨s', _, _, hMout, D, hDtr, _, _, hDout, _, _, hDex⟩ :=
     BayesianMechanism.exists_truthful_of_implementsInBayesNash hImpl
   have hs_eq : s' = s := by
     funext i b
@@ -673,7 +733,11 @@ example :
     exact (Bool.not_not (s' () b)).symm.trans (congrArg Bool.not hb)
   subst hs_eq
   obtain ⟨hDint_ex, hDeq_ex⟩ := hDex () .of_finite
-  exact ⟨hBN, hNotId, hImpl, ⟨D, hDprob, hDtr, hDU, hDout, hDint_ex, hDeq_ex⟩,
+  have hRevTr : (invertedPostedPrice.revelation s).IsTruthful :=
+    BayesianMechanism.revelation_isTruthful
+      ⟨fun _ => inferInstance, fun _ => Filter.Eventually.of_forall fun _ => trivial,
+        fun _ _ _ _ => .of_finite, hBN⟩
+  exact ⟨hBN, hNotId, hImpl, hRevTr, ⟨D, hDtr, hDout, hDint_ex, hDeq_ex⟩,
     BayesianMechanism.exists_truthful_hasIntegrableInterimPayment
       (fun _ _ _ _ => .of_finite) (fun _ _ => .of_finite) hBN hout,
     BayesianMechanism.revelation_interimPayment_eq invertedPostedPrice s () true,
@@ -745,9 +809,7 @@ example :
         M2.toBayesianGame.InterimOptimal s ∧
         (∀ t, M2.outcome (fun j => s j (t j)) = f2 t) ∧
         ∃ D : BayesianMechanism (Fin 2) (fun _ => ℝ) (fun _ => ℝ) (Fin 2),
-          (∀ i, MeasureTheory.IsProbabilityMeasure (D.prior i)) ∧
           D.IsTruthful ∧
-          D.toBayesianGame.HasIntegrableUtility (fun _ => id) ∧
           D.prior = M2.prior ∧ D.valuation = M2.valuation ∧ D.outcome = f2 ∧
           (∀ t, D.payment t = M2.payment (fun j => s j (t j))) ∧
           (∀ i ti, D.interimPayment (fun _ => id) i ti = M2.interimPayment s i (s i ti)) ∧
@@ -758,9 +820,7 @@ example :
             ∫ t, D.payment t i ∂MeasureTheory.Measure.pi D.prior =
               ∫ t, M2.payment (fun j => s j (t j)) i ∂MeasureTheory.Measure.pi M2.prior) ∧
       (∃ D : BayesianMechanism (Fin 2) (fun _ => ℝ) (fun _ => ℝ) (Fin 2),
-        (∀ i, MeasureTheory.IsProbabilityMeasure (D.prior i)) ∧
         D.IsTruthful ∧
-        D.toBayesianGame.HasIntegrableUtility (fun _ => id) ∧
         D.HasIntegrableInterimPayment (fun _ => id) ∧
         D.prior = M2.prior ∧ D.valuation = M2.valuation ∧ D.outcome = f2 ∧
         (∀ t, D.payment t = M2.payment (fun j => 2 * t j)) ∧
@@ -997,7 +1057,6 @@ example (ν : MeasureTheory.Measure ℝ) [MeasureTheory.IsProbabilityMeasure ν]
     M.ImplementsInBayesNash M.outcome ∧
       ∃ D : BayesianMechanism Bool (fun _ => ℝ) (fun _ => ℝ) (Bool × ℝ),
         D.IsTruthful ∧
-        D.toBayesianGame.HasIntegrableUtility (fun _ => id) ∧
         D.outcome = M.outcome ∧
         MeasureTheory.Integrable (fun t => D.payment t false) (MeasureTheory.Measure.pi D.prior) ∧
         ∫ t, D.payment t false ∂MeasureTheory.Measure.pi D.prior = 1 := by
@@ -1031,7 +1090,7 @@ example (ν : MeasureTheory.Measure ℝ) [MeasureTheory.IsProbabilityMeasure ν]
     · simp only [hpayoff, ↓reduceIte, MeasureTheory.integral_zero, le_rfl]
   have hImpl : M.ImplementsInBayesNash M.outcome :=
     ⟨fun _ => id, hintU, hBN, fun _ => rfl⟩
-  obtain ⟨s, _, _, hs_out, D, _, hDtr, hDU, hDpr, _, hDout, hDpay, _, hDex⟩ :=
+  obtain ⟨s, _, _, hs_out, D, hDtr, hDpr, _, hDout, hDpay, _, hDex⟩ :=
     BayesianMechanism.exists_truthful_of_implementsInBayesNash hImpl
   have h0 : ∀ᵐ x ∂μ false, x = (1 : ℝ) := by
     rw [MeasureTheory.ae_iff]
@@ -1058,7 +1117,112 @@ example (ν : MeasureTheory.Measure ℝ) [MeasureTheory.IsProbabilityMeasure ν]
   have hval1 : ∫ t, M.payment (fun j => s j (t j)) false ∂MeasureTheory.Measure.pi M.prior = 1 := by
     rw [MeasureTheory.integral_congr_ae hp_ae, MeasureTheory.integral_const,
       MeasureTheory.probReal_univ, one_smul]
-  exact ⟨hImpl, D, hDtr, hDU, hDout, hDint, hDeq.trans hval1⟩
+  exact ⟨hImpl, D, hDtr, hDout, hDint, hDeq.trans hval1⟩
+
+open Classical in
+/-- Boundary witness separating `BayesianMechanism.InterimTruthful` from
+`BayesianMechanism.IsTruthful`: two players hold independent uniform priors on
+`Set.Ioo (0 : ℝ) 1`, valuations are identically `0`, and player `0` receives subsidy `1 / x 1`
+(`payment x 0 = -(1 / x 1)`) only when reporting `1 / 2`.
+1. Each prior is a genuine probability measure (`volume (Ioo 0 1) = 1`).
+2. For every true type `ti ≠ 1 / 2` and every opponent type `t 1 ∈ Set.Ioo 0 1`, misreporting
+   `1 / 2` strictly dominates truth-telling (`0 < 1 < 1 / t 1`) with infinite extended expectation
+   (`∫⁻ t, ENNReal.ofReal (utility 0 ti (update t 0 (1 / 2))) = ⊤`).
+3. Because `t ↦ 1 / t 1` is not Bochner-integrable on `(0, 1)²`, `MeasureTheory.integral_undef`
+   collapses the misreport interim utility to `0`, so the raw comparison `D.InterimTruthful` holds
+   via `0 ≤ 0`, while the guarded predicate `D.IsTruthful` rejects `D`. -/
+example :
+    let prior : Fin 2 → MeasureTheory.Measure ℝ :=
+      fun _ => MeasureTheory.volume.restrict (Set.Ioo (0 : ℝ) 1)
+    let D : BayesianMechanism (Fin 2) (fun _ => ℝ) (fun _ => ℝ) Unit :=
+      { outcome := fun _ => ()
+        payment := fun x i => if i = 0 ∧ x 0 = 1 / 2 then -(1 / x 1) else 0
+        prior := prior
+        valuation := fun _ _ _ => 0 }
+    (∀ i, MeasureTheory.IsProbabilityMeasure (D.prior i)) ∧
+      (∀ (ti : ℝ) (t : Fin 2 → ℝ), ti ≠ 1 / 2 → t 1 ∈ Set.Ioo (0 : ℝ) 1 →
+        D.toBayesianGame.utility 0 ti (Function.update t 0 ti) = 0 ∧
+        1 < D.toBayesianGame.utility 0 ti (Function.update t 0 (1 / 2))) ∧
+      (∀ ti : ℝ,
+        (∫⁻ t, ENNReal.ofReal (D.toBayesianGame.utility 0 ti (Function.update t 0 (1 / 2)))
+          ∂MeasureTheory.Measure.pi D.prior) = ⊤) ∧
+      D.InterimTruthful ∧
+      ¬ D.IsTruthful := by
+  intro prior D
+  have : MeasureTheory.IsProbabilityMeasure
+      (MeasureTheory.volume.restrict (Set.Ioo (0 : ℝ) 1)) :=
+    ⟨by simp only [MeasureTheory.Measure.restrict_apply_univ, Real.volume_Ioo, sub_zero,
+      ENNReal.ofReal_one]⟩
+  have hdiv : ¬ MeasureTheory.Integrable (fun t : Fin 2 → ℝ => (1 : ℝ) / t 1)
+      (MeasureTheory.Measure.pi prior) := by
+    intro hint
+    have hinv : MeasureTheory.Integrable (fun t : Fin 2 → ℝ => (t 1)⁻¹)
+        (MeasureTheory.Measure.pi prior) := by
+      simpa only [one_div] using hint
+    have h' : MeasureTheory.IntegrableOn (fun x : ℝ => x⁻¹) (Set.Ioo (0 : ℝ) 1)
+        MeasureTheory.volume :=
+      ((MeasureTheory.measurePreserving_eval prior 1).integrable_comp
+        measurable_inv.aestronglyMeasurable).mp hinv
+    have h'' : IntervalIntegrable (fun x : ℝ => x⁻¹) MeasureTheory.volume 0 1 :=
+      (intervalIntegrable_iff_integrableOn_Ioo_of_le zero_le_one).mpr h'
+    rcases intervalIntegrable_inv_iff.mp h'' with h01 | hmem
+    · norm_num at h01
+    · exact hmem Set.left_mem_uIcc
+  have hmis_eq : ∀ (ti : ℝ) (t : Fin 2 → ℝ),
+      D.toBayesianGame.utility 0 ti (Function.update t 0 (1 / 2)) = 1 / t 1 := fun ti t => by
+    simp only [BayesianMechanism.toBayesianGame_utility, D, Function.update_self,
+      Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0), and_self, ↓reduceIte, zero_sub,
+      neg_neg]
+  have hinterim0 : ∀ (i : Fin 2) (ti xi : ℝ),
+      D.toBayesianGame.interimUtility (fun _ => id) i ti xi = 0 := by
+    intro i ti xi
+    rw [BayesianGame.interimUtility_def, BayesianMechanism.toBayesianGame_prior]
+    by_cases h : i = 0 ∧ xi = 1 / 2
+    · obtain ⟨rfl, rfl⟩ := h
+      have hfun : (fun t : Fin 2 → ℝ =>
+          D.toBayesianGame.utility 0 ti (Function.update (fun j => t j) 0 (1 / 2))) =
+          fun t : Fin 2 → ℝ => (1 : ℝ) / t 1 := funext fun t => hmis_eq ti t
+      simp only [id_eq, hfun]
+      exact MeasureTheory.integral_undef hdiv
+    · have hzero : (fun t : Fin 2 → ℝ =>
+          D.toBayesianGame.utility i ti (Function.update (fun j => t j) i xi)) =
+          fun _ => (0 : ℝ) := by
+        funext t
+        have hnot : ¬ (i = 0 ∧ Function.update t i xi 0 = 1 / 2) := by
+          rintro ⟨rfl, hx0⟩
+          rw [Function.update_self] at hx0
+          exact h ⟨rfl, hx0⟩
+        simp only [BayesianMechanism.toBayesianGame_utility, D, ite_eq_right hnot, sub_self]
+      simp only [id_eq, hzero, MeasureTheory.integral_zero]
+  have hae1 : ∀ᵐ t ∂MeasureTheory.Measure.pi prior, t 1 ∈ Set.Ioo (0 : ℝ) 1 :=
+    (MeasureTheory.measurePreserving_eval prior 1).quasiMeasurePreserving.ae
+      (MeasureTheory.ae_restrict_mem measurableSet_Ioo)
+  refine ⟨fun _ => inferInstance, ?_, ?_, ?_, ?_⟩
+  · intro ti t hti ht1
+    refine ⟨?_, ?_⟩
+    · simp only [BayesianMechanism.toBayesianGame_utility, D, Function.update_self, hti, and_false,
+        ↓reduceIte, sub_self]
+    · rw [hmis_eq ti t, one_lt_div ht1.1]
+      exact ht1.2
+  · intro ti
+    simp_rw [hmis_eq ti]
+    by_contra hne
+    have hmeas : MeasureTheory.AEStronglyMeasurable (fun t : Fin 2 → ℝ => (1 : ℝ) / t 1)
+        (MeasureTheory.Measure.pi prior) :=
+      (measurable_const.div (measurable_pi_apply (1 : Fin 2))).aestronglyMeasurable
+    have hnn : 0 ≤ᵐ[MeasureTheory.Measure.pi prior] fun t : Fin 2 → ℝ => (1 : ℝ) / t 1 :=
+      hae1.mono fun _ ht => div_nonneg zero_le_one ht.1.le
+    exact hdiv ((MeasureTheory.lintegral_ofReal_ne_top_iff_integrable hmeas hnn).mp hne)
+  · intro i ti _ xi'
+    rw [hinterim0, hinterim0]
+  · intro hT
+    have h0 := hT.integrable 0 0 trivial (1 / 2)
+    have hfun : (fun t : Fin 2 → ℝ =>
+        D.toBayesianGame.utility 0 0 (Function.update (fun j => t j) 0 (1 / 2))) =
+        fun t : Fin 2 → ℝ => (1 : ℝ) / t 1 := funext fun t => hmis_eq 0 t
+    rw [BayesianMechanism.toBayesianGame_prior] at h0
+    simp only [id_eq, hfun] at h0
+    exact hdiv h0
 
 end RevelationChecks
 

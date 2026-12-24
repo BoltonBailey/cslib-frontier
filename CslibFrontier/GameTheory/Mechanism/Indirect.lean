@@ -58,12 +58,15 @@ choose actions `xᵢ ∈ Xᵢ`:
   `BayesianMechanism` (`M.revelation s`) with probability priors, integrable truthful interim
   utilities, identical ex-post and interim payment integrals, and identical ex-ante expected
   payments whenever equilibrium payments are product-measure integrable
-  (`BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
+  (`BayesianMechanism.revelation_isTruthful`,
+  `BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
   `BayesianMechanism.revelation_integral_payment_eq`; see
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment` for all-types interim-payment
-  slice integrability), derived from the general measure-theoretic integral-preservation steps
-  (`BayesianMechanism.revelation_isTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
-  and `IndirectMechanism.revelation_interimTruthfulOn`).
+  slice integrability), where `BayesianMechanism.revelation_interimTruthful` transfers the interim
+  optimality inequalities while the measure-theoretic interim integral equalities are
+  `BayesianMechanism.revelation_interimUtility_eq` and
+  `BayesianMechanism.revelation_interimPayment_eq` (valuation-domain simulation uses
+  `IndirectMechanism.revelation_interimTruthfulOn` and `IndirectMechanism.revelation_isBICOn`).
 
 ## Main definitions
 
@@ -84,8 +87,9 @@ choose actions `xᵢ ∈ Xᵢ`:
 * `SingleParameter.Mechanism.toBayesianGame`: single-parameter mechanisms as Bayesian games.
 * `BayesianMechanism`, `BayesianMechanism.toBayesianGame`,
   `BayesianMechanism.HasIntegrableInterimPayment`, `BayesianMechanism.ImplementsInBayesNash`,
-  `BayesianMechanism.revelation`, `BayesianMechanism.IsTruthful`,
-  `BayesianMechanism.interimPayment`: Bayesian mechanisms ([Nisan2007], Definitions 9.42–9.43).
+  `BayesianMechanism.revelation`, `BayesianMechanism.InterimTruthful`,
+  `BayesianMechanism.IsTruthful`, `BayesianMechanism.interimPayment`: Bayesian mechanisms
+  ([Nisan2007], Definitions 9.42–9.43).
 * `Mechanism.interimUtility`, `Mechanism.HasIntegrableUtilityOn`, `Mechanism.HasIntegrableUtility`,
   `Mechanism.InterimTruthfulOn`, `Mechanism.InterimTruthful`: interim reporting inequalities.
 * `Mechanism.IsBICOn`: Bayesian incentive compatibility on valuation domains
@@ -108,15 +112,19 @@ choose actions `xᵢ ∈ Xᵢ`:
   interim inequalities without requiring probability priors ([Nisan2007], §9.6.1).
 * `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`: bridge between
   `SingleParameter.Mechanism.InterimOptimal` and `BayesianGame.InterimOptimalOn`.
-* `BayesianMechanism.revelation_isTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
+* `BayesianMechanism.revelation_interimUtility_eq`,
+  `BayesianMechanism.revelation_interimPayment_eq`: direct simulation preserves interim utility
+  and payment integrals.
+* `BayesianMechanism.revelation_interimTruthful`,
   `BayesianMechanism.revelation_hasIntegrableUtility`,
   `BayesianMechanism.revelation_hasIntegrableInterimPayment_iff`,
   `IndirectMechanism.revelation_hasIntegrableUtilityOn`,
   `IndirectMechanism.revelation_interimTruthfulOn`: direct simulation preserves integrability
-  and the interim reporting inequalities.
+  and transfers the interim optimality inequalities.
 * `IndirectMechanism.revelation_isBICOn`: direct simulation transfers `IsBayesNashOn` to `IsBICOn`.
 * `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `BayesianMechanism.integral_payment_eq_integral_interimPayment`,
+  `BayesianMechanism.revelation_isTruthful`,
   `BayesianMechanism.revelation_integral_payment_eq`,
   `BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment`: **Proposition 9.44 (Bayesian
@@ -320,32 +328,38 @@ theorem revelation_isTruthful {M : IndirectMechanism ι X Ω}
   revelation_isTruthful_of_isExPostNash hs.isExPostNash
 
 /-- **Proposition 9.25 (Dominant-Strategy Revelation Principle)** ([Nisan2007], p. 224): if an
-indirect mechanism `M` implements `f` in dominant strategies, there exists a truthful direct
-mechanism `D` with outcome rule `f` whose payments equal `M`'s equilibrium payments. -/
+indirect mechanism `M` implements `f` in dominant strategies, there exist an implementing
+dominant-strategy equilibrium `s` (`M.outcome (fun j => s j (t j)) = f t`) and a truthful direct
+mechanism `D` with outcome rule `f` whose payments equal `M`'s payments under that implementing
+equilibrium `s`. -/
 theorem exists_truthful_of_implementsInDominantStrategies {M : IndirectMechanism ι X Ω}
     {val : ∀ i, T i → Ω → ℝ} {f : (∀ i, T i) → Ω}
     (h : M.ImplementsInDominantStrategies val f) :
     ∃ s : ∀ i, T i → X i,
       (M.toIncompleteInfoGame val).IsDominantStrategyEquilibrium s ∧
+      (∀ t, M.outcome (fun j => s j (t j)) = f t) ∧
       ∃ D : IndirectMechanism ι T Ω,
         D.IsTruthful val ∧ D.outcome = f ∧
         ∀ t, D.payment t = M.payment (fun j => s j (t j)) := by
   obtain ⟨s, hs, hf⟩ := h
-  exact ⟨s, hs, M.revelation s, revelation_isTruthful hs, funext hf, fun _ => rfl⟩
+  exact ⟨s, hs, hf, M.revelation s, revelation_isTruthful hs, funext hf, fun _ => rfl⟩
 
 /-- **Corollary 9.26 (Ex-Post-Nash Revelation Principle)** ([Nisan2007], p. 225): if an indirect
-mechanism `M` implements `f` in ex-post Nash equilibrium, there exists a truthful direct mechanism
-`D` with outcome rule `f` whose payments equal `M`'s equilibrium payments. -/
+mechanism `M` implements `f` in ex-post Nash equilibrium, there exist an implementing ex-post Nash
+equilibrium `s` (`M.outcome (fun j => s j (t j)) = f t`) and a truthful direct mechanism `D` with
+outcome rule `f` whose payments equal `M`'s payments under that implementing equilibrium `s`. -/
 theorem exists_truthful_of_implementsInExPostNash {M : IndirectMechanism ι X Ω}
     {val : ∀ i, T i → Ω → ℝ} {f : (∀ i, T i) → Ω}
     (h : M.ImplementsInExPostNash val f) :
     ∃ s : ∀ i, T i → X i,
       (M.toIncompleteInfoGame val).IsExPostNash s ∧
+      (∀ t, M.outcome (fun j => s j (t j)) = f t) ∧
       ∃ D : IndirectMechanism ι T Ω,
         D.IsTruthful val ∧ D.outcome = f ∧
         ∀ t, D.payment t = M.payment (fun j => s j (t j)) := by
   obtain ⟨s, hs, hf⟩ := h
-  exact ⟨s, hs, M.revelation s, revelation_isTruthful_of_isExPostNash hs, funext hf, fun _ => rfl⟩
+  exact ⟨s, hs, hf, M.revelation s, revelation_isTruthful_of_isExPostNash hs, funext hf,
+    fun _ => rfl⟩
 
 /-- **Restricted-domain Ex-Post / Dominant Revelation Principle**: if `s : ∀ i, T i → X i`
 restricted to type domains `S : ∀ i, Set (T i)` is an ex-post Nash equilibrium of `M` under
@@ -659,9 +673,16 @@ probability expectations. -/
 
 /-- Truthful play in a direct mechanism satisfies the raw interim comparisons associated with
 [Nisan2007], Definition 9.43. This predicate assumes neither `IsProbabilityMeasure` on the
-priors nor `HasIntegrableUtility` for deviations. -/
-@[expose] def IsTruthful (D : BayesianMechanism ι T T Ω) : Prop :=
+priors nor `HasIntegrableUtility` for deviations; use `IsTruthful` for probability
+expectations. -/
+@[expose] def InterimTruthful (D : BayesianMechanism ι T T Ω) : Prop :=
   D.toBayesianGame.InterimOptimal fun _ => id
+
+/-- A direct Bayesian mechanism `D` is **truthful in the Bayesian sense** ([Nisan2007],
+Definition 9.43) when truthful reporting `fun _ => id` is a Bayes-Nash equilibrium on all types
+under independent probability priors with integrable interim utilities for every deviation. -/
+abbrev IsTruthful (D : BayesianMechanism ι T T Ω) : Prop :=
+  D.toBayesianGame.IsBayesNashOn (fun _ => Set.univ) (fun _ => id)
 
 /-- When player `i`'s utility integrand at `(ti, xi)` and payment integrand at `xi` are both
 integrable against `Measure.pi M.prior`, the valuation integrand is also integrable and interim
@@ -750,25 +771,36 @@ theorem revelation_integral_payment_eq {M : BayesianMechanism ι T X Ω}
         ∫ ti, M.interimPayment s i (s i ti) ∂M.prior i :=
   ⟨hp, rfl, M.integral_payment_eq_integral_interimPayment s i hp⟩
 
-/-- General measure-theoretic integral-preservation step for [Nisan2007], Proposition 9.44: for
-arbitrary prior measures (without assuming probability normalization or integrability), if `s`
-satisfies `InterimOptimal` in `M`, then `M.revelation s` satisfies `IsTruthful`. For the
-source-facing probability-prior formulation with integrable utility and payment expectations, see
+/-- Raw interim-optimality transfer step for [Nisan2007], Proposition 9.44: for arbitrary prior
+measures (without assuming probability normalization or integrability), if `s` satisfies
+`InterimOptimal` in `M`, then `M.revelation s` satisfies `InterimTruthful` (via the interim utility
+integral equality `revelation_interimUtility_eq`). For the guarded probability-prior formulation
+with integrable utility expectations, see `revelation_isTruthful` and
 `exists_truthful_of_implementsInBayesNash`. -/
-theorem revelation_isTruthful {M : BayesianMechanism ι T X Ω} {s : ∀ i, T i → X i}
+theorem revelation_interimTruthful {M : BayesianMechanism ι T X Ω} {s : ∀ i, T i → X i}
     (hs : M.toBayesianGame.InterimOptimal s) :
-    (M.revelation s).IsTruthful := fun i ti _ ti' => by
+    (M.revelation s).InterimTruthful := fun i ti _ ti' => by
   simpa only [revelation_interimUtility_eq, id_eq] using hs i ti trivial (s i ti')
+
+/-- **Proposition 9.44 (Bayesian Revelation Principle, direct form)** ([Nisan2007], §9.6.1,
+p. 234): direct simulation transfers `IsBayesNashOn (fun _ => Set.univ) s` (independent
+probability priors, integrable interim utilities for every deviation, and interim optimality)
+to `(M.revelation s).IsTruthful`. -/
+theorem revelation_isTruthful {M : BayesianMechanism ι T X Ω} {s : ∀ i, T i → X i}
+    (hs : M.toBayesianGame.IsBayesNashOn (fun _ => Set.univ) s) :
+    (M.revelation s).IsTruthful :=
+  ⟨hs.probability, hs.supported, revelation_hasIntegrableUtility hs.integrable,
+    revelation_interimTruthful hs.optimal⟩
 
 /-- **Proposition 9.44 (Bayesian Revelation Principle)** ([Nisan2007], §9.6.1, p. 234): under
 independent probability priors `[∀ i, IsProbabilityMeasure (M.prior i)]`, if an indirect Bayesian
-mechanism `M` implements `f` in Bayes–Nash equilibrium (`M.ImplementsInBayesNash f`), there exists
-an implementing Bayes–Nash equilibrium `s` and a truthful direct Bayesian mechanism `D`
-implementing `f` with the same probability priors and valuations, integrable truthful interim
-utilities, identical ex-post and interim payment integrals, and—whenever player `i`'s equilibrium
-payment in `M` is integrable against `Measure.pi M.prior`—integrable ex-ante payment in `D` with
-identical ex-ante expected payment. Derived from the general integral-preservation steps
-`revelation_isTruthful` and `revelation_interimPayment_eq`. -/
+mechanism `M` implements `f` in Bayes-Nash equilibrium (`M.ImplementsInBayesNash f`), there exists
+an implementing Bayes-Nash equilibrium `s` and a truthful direct Bayesian mechanism `D`
+(`D.IsTruthful`, bundling probability priors, integrable truthful interim utilities, and interim
+optimality) implementing `f` with the same priors and valuations, identical ex-post and interim
+payment integrals, and, whenever player `i`'s equilibrium payment in `M` is integrable against
+`Measure.pi M.prior`, integrable ex-ante payment in `D` with identical ex-ante expected payment.
+Derived from `revelation_isTruthful` and `revelation_interimPayment_eq`. -/
 theorem exists_truthful_of_implementsInBayesNash {M : BayesianMechanism ι T X Ω}
     [∀ i, IsProbabilityMeasure (M.prior i)] {f : (∀ i, T i) → Ω}
     (h : M.ImplementsInBayesNash f) :
@@ -777,9 +809,7 @@ theorem exists_truthful_of_implementsInBayesNash {M : BayesianMechanism ι T X �
       M.toBayesianGame.InterimOptimal s ∧
       (∀ t, M.outcome (fun j => s j (t j)) = f t) ∧
       ∃ D : BayesianMechanism ι T T Ω,
-        (∀ i, IsProbabilityMeasure (D.prior i)) ∧
         D.IsTruthful ∧
-        D.toBayesianGame.HasIntegrableUtility (fun _ => id) ∧
         D.prior = M.prior ∧ D.valuation = M.valuation ∧ D.outcome = f ∧
         (∀ t, D.payment t = M.payment (fun j => s j (t j))) ∧
         (∀ i ti, D.interimPayment (fun _ => id) i ti = M.interimPayment s i (s i ti)) ∧
@@ -788,12 +818,14 @@ theorem exists_truthful_of_implementsInBayesNash {M : BayesianMechanism ι T X �
           ∫ t, D.payment t i ∂Measure.pi D.prior =
             ∫ t, M.payment (fun j => s j (t j)) i ∂Measure.pi M.prior := by
   obtain ⟨s, hintU, hs, hf⟩ := h
-  exact ⟨s, hintU, hs, hf, M.revelation s, fun _ => inferInstance, revelation_isTruthful hs,
-    revelation_hasIntegrableUtility hintU, rfl, rfl, funext hf, fun _ => rfl,
+  exact ⟨s, hintU, hs, hf, M.revelation s,
+    revelation_isTruthful ⟨fun _ => inferInstance,
+      fun _ => Filter.Eventually.of_forall fun _ => trivial, hintU, hs⟩,
+    rfl, rfl, funext hf, fun _ => rfl,
     fun i ti => revelation_interimPayment_eq M s i ti, fun _ hp => ⟨hp, rfl⟩⟩
 
 /-- All-types interim-payment corollary of `exists_truthful_of_implementsInBayesNash`: when an
-implementing Bayes–Nash equilibrium `s` additionally has integrable interim payment slices at every
+implementing Bayes-Nash equilibrium `s` additionally has integrable interim payment slices at every
 type `ti : T i` (`M.HasIntegrableInterimPayment s`), the simulated direct mechanism `D` also
 satisfies `D.HasIntegrableInterimPayment (fun _ => id)`. -/
 theorem exists_truthful_hasIntegrableInterimPayment {M : BayesianMechanism ι T X Ω}
@@ -803,15 +835,14 @@ theorem exists_truthful_hasIntegrableInterimPayment {M : BayesianMechanism ι T 
     (hs : M.toBayesianGame.InterimOptimal s)
     (hf : ∀ t, M.outcome (fun j => s j (t j)) = f t) :
     ∃ D : BayesianMechanism ι T T Ω,
-      (∀ i, IsProbabilityMeasure (D.prior i)) ∧
       D.IsTruthful ∧
-      D.toBayesianGame.HasIntegrableUtility (fun _ => id) ∧
       D.HasIntegrableInterimPayment (fun _ => id) ∧
       D.prior = M.prior ∧ D.valuation = M.valuation ∧ D.outcome = f ∧
       (∀ t, D.payment t = M.payment (fun j => s j (t j))) ∧
       ∀ i ti, D.interimPayment (fun _ => id) i ti = M.interimPayment s i (s i ti) :=
-  ⟨M.revelation s, fun _ => inferInstance, revelation_isTruthful hs,
-    revelation_hasIntegrableUtility hintU,
+  ⟨M.revelation s,
+    revelation_isTruthful ⟨fun _ => inferInstance,
+      fun _ => Filter.Eventually.of_forall fun _ => trivial, hintU, hs⟩,
     (revelation_hasIntegrableInterimPayment_iff M s).2 hintP,
     rfl, rfl, funext hf, fun _ => rfl, fun i ti => revelation_interimPayment_eq M s i ti⟩
 
@@ -892,7 +923,7 @@ theorem revelation_hasIntegrableUtilityOn {ι Ω : Type*} {X : ι → Type*}
   simpa only [Mechanism.utility, revelation, toIncompleteInfoGame, Function.apply_update]
     using h
 
-/-- General measure-theoretic integral-preservation step for valuation-domain direct simulation: if
+/-- Raw interim-optimality transfer step for valuation-domain direct simulation: if
 `s : ∀ i, (Ω → ℝ) → X i` satisfies `InterimOptimalOn V` under priors `μ`, then the simulated direct
 mechanism `M.revelation s : Mechanism ι Ω` satisfies `InterimTruthfulOn μ V`. Pair with
 `[∀ i, IsProbabilityMeasure (μ i)]` and `revelation_hasIntegrableUtilityOn` for genuine
