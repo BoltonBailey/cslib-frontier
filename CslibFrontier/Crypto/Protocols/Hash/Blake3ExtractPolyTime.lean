@@ -542,6 +542,14 @@ defined BLAKE3 flag bits `0x01..0x40`. -/
   dom.validBlock n d c.first.block && decide (c.first.blockLen ≤ dom.blockLenBound n d) &&
     c.rest.all fun b => dom.validBlock n d b.block && decide (b.blockLen ≤ dom.blockLenBound n d)
 
+/-- Check whether a chunk list lies in `dom` at `(n, d)`: non-empty,
+`chunks.length ≤ dom.counterBound n d`, and every chunk block in `dom`. -/
+@[expose] def CompressDomain.validChunks {Param CV Block : Type}
+    (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param)
+    (chunks : List (Chunk Block)) : Bool :=
+  !chunks.isEmpty && decide (chunks.length ≤ dom.counterBound n d) &&
+    chunks.all (dom.validChunk n d)
+
 /-- Check whether a `TreeQuery` lies in `dom` at `(n, d)`: non-empty chunks, valid initial chaining
 value `key`, `chunks.length ≤ dom.counterBound n d`, and every chunk block in `dom`. -/
 @[expose] def CompressDomain.validQuery {Param CV Block : Type}
@@ -602,16 +610,21 @@ words. -/
     | none => ([], [])
   | _, _ => ([], [])
 
-/-- Validity predicate for canonical `CompressInput` words whose `flagRoot` bit is set. -/
-@[expose] def validRootCompressWord (w : List Bool) : Bool :=
+/-- Validity predicate for canonical `CompressInput` words in `dom` at `(n, d)` whose `flagRoot`
+bit is set. -/
+@[expose] def validRootCompressWord (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param)
+    (w : List Bool) : Bool :=
   match (partialDecCompressInput decCV decBlock).decode w with
-  | some inp => decide (inp.flags &&& flagRoot = flagRoot) | none => false
+  | some inp => dom.validInput n d inp && decide (inp.flags &&& flagRoot = flagRoot)
+  | none => false
 
-/-- Validity predicate for canonical `CompressInput` words whose `flagRoot` bit is clear
-(`flags &&& flagRoot = 0#32`, strictly disjoint from every root call). -/
-@[expose] def validNonRootCompressWord (w : List Bool) : Bool :=
+/-- Validity predicate for canonical `CompressInput` words in `dom` at `(n, d)` whose `flagRoot`
+bit is clear (`flags &&& flagRoot = 0#32`, strictly disjoint from every root call). -/
+@[expose] def validNonRootCompressWord (dom : CompressDomain Param CV Block) (n : ℕ) (d : Param)
+    (w : List Bool) : Bool :=
   match (partialDecCompressInput decCV decBlock).decode w with
-  | some inp => decide (inp.flags &&& flagRoot = 0#32) | none => false
+  | some inp => dom.validInput n d inp && decide (inp.flags &&& flagRoot = 0#32)
+  | none => false
 
 end WordDefs
 
@@ -621,10 +634,11 @@ variable {CV Block : Type} [DecidableEq CV] [DecidableEq Block]
   (encCV : CV ↪ List Bool) {encBlock : Block ↪ List Bool} (decBlock : Decoder encBlock)
 
 /-- Validity predicate for single-mode (`Mode.keyedHash`) externally-root-keyed wrapper queries:
-canonical non-empty chunk list. -/
-@[expose] def validBlake3KeyedWord (w : List Bool) : Bool :=
+canonical non-empty chunk list in `dom` at `(n, d)`. -/
+@[expose] def validBlake3KeyedWord {Param : Type} (dom : CompressDomain Param CV Block)
+    (n : ℕ) (d : Param) (w : List Bool) : Bool :=
   match (partialDecChunks decBlock).decode w with
-  | some cs => !cs.isEmpty | none => false
+  | some cs => dom.validChunks n d cs | none => false
 
 /-- Map a canonical non-empty chunk list to the encoded root compression input
 `(treeRootOutput compressNonRoot pairCV keyInner .keyedHash cs hne).toRootInput 0` under a fixed
@@ -651,10 +665,11 @@ a fixed public inner chaining value `keyInner`. -/
   | _, _ => ([], [])
 
 /-- Validity predicate for multi-mode externally-root-keyed flag-separation queries (`ModeQuery`,
-non-empty). -/
-@[expose] def validBlake3MultiModeWord (w : List Bool) : Bool :=
+non-empty and in `dom` at `(n, d)`). -/
+@[expose] def validBlake3MultiModeWord {Param : Type} (dom : CompressDomain Param CV Block)
+    (n : ℕ) (d : Param) (w : List Bool) : Bool :=
   match (partialDecModeQuery decBlock).decode w with
-  | some q => !q.chunks.isEmpty | none => false
+  | some q => dom.validChunks n d q.chunks | none => false
 
 /-- Map a canonical `ModeQuery` to its encoded root compression input
 `(treeRootOutput compressNonRoot pairCV keyInner q.mode q.chunks hne).toRootInput 0` under a fixed
@@ -686,22 +701,101 @@ section WordPolyTime
 
 open ComputableInPolyTime
 
+private theorem computableInPolyTime_validChunks {α Param CV Block : Type}
+    {encIn : α ↪ List Bool} {encBlock : Block ↪ List Bool}
+    (dom : CompressDomain Param CV Block) (nOf : α → ℕ) (dOf : α → Param)
+    (hValidBlock : ComputableInPolyTime
+      (fun p : α × Block => dom.validBlock (nOf p.1) (dOf p.1) p.2)
+      (encProd encIn encBlock) encBool)
+    (hCounterBound : ComputableInPolyTime (fun a => dom.counterBound (nOf a) (dOf a))
+      encIn encNat)
+    (hBlockLenBound : ComputableInPolyTime (fun a => dom.blockLenBound (nOf a) (dOf a))
+      encIn encNat) :
+    ComputableInPolyTime
+      (fun p : α × List (Chunk Block) => dom.validChunks (nOf p.1) (dOf p.1) p.2)
+      (encProd encIn (encChunks encBlock)) encBool := by
+  have hblkIn : ComputableInPolyTime
+      (fun p : α × BlockInput Block =>
+        dom.validBlock (nOf p.1) (dOf p.1) p.2.block &&
+          decide (p.2.blockLen ≤ dom.blockLenBound (nOf p.1) (dOf p.1)))
+      (encProd encIn (encBlockInput Block encBlock)) encBool := by
+    have _ : ComputableInPolyTime
+        (fun p : α × BlockInput Block => dom.validBlock (nOf p.1) (dOf p.1) p.2.block)
+        (encProd encIn (encBlockInput Block encBlock)) encBool :=
+      hValidBlock.comp ((fst _ _).prod (by polytime))
+    have _ : ComputableInPolyTime
+        (fun p : α × BlockInput Block =>
+          decide (p.2.blockLen ≤ dom.blockLenBound (nOf p.1) (dOf p.1)))
+        (encProd encIn (encBlockInput Block encBlock)) encBool :=
+      binary_le' (unary_to_binary.comp (by polytime)) (hBlockLenBound.comp (fst _ _))
+    polytime
+  have hchunk : ComputableInPolyTime
+      (fun p : α × Chunk Block => dom.validChunk (nOf p.1) (dOf p.1) p.2)
+      (encProd encIn (encChunk Block encBlock)) encBool := by
+    have _ : ComputableInPolyTime
+        (fun p : α × Chunk Block =>
+          dom.validBlock (nOf p.1) (dOf p.1) p.2.first.block &&
+            decide (p.2.first.blockLen ≤ dom.blockLenBound (nOf p.1) (dOf p.1)))
+        (encProd encIn (encChunk Block encBlock)) encBool :=
+      hblkIn.comp ((fst _ _).prod (by polytime))
+    have _ : ComputableInPolyTime
+        (fun p : α × Chunk Block =>
+          p.2.rest.all fun b =>
+            dom.validBlock (nOf p.1) (dOf p.1) b.block &&
+              decide (b.blockLen ≤ dom.blockLenBound (nOf p.1) (dOf p.1)))
+        (encProd encIn (encChunk Block encBlock)) encBool :=
+      allWith hblkIn (fst _ _) (by polytime)
+    unfold CompressDomain.validChunk
+    polytime
+  have _ : ComputableInPolyTime
+      (fun p : α × List (Chunk Block) =>
+        decide (p.2.length ≤ dom.counterBound (nOf p.1) (dOf p.1)))
+      (encProd encIn (encChunks encBlock)) encBool :=
+    binary_le' ((length_list_binary (encChunk Block encBlock)).comp (snd _ _))
+      (hCounterBound.comp (fst _ _))
+  have _ : ComputableInPolyTime
+      (fun p : α × List (Chunk Block) => p.2.all (dom.validChunk (nOf p.1) (dOf p.1)))
+      (encProd encIn (encChunks encBlock)) encBool :=
+    allWith hchunk (fst _ _) (snd _ _)
+  unfold CompressDomain.validChunks
+  polytime
+
 /-- Polynomial-time certificate for `validBlake3KeyedWord`. -/
-theorem computableInPolyTime_validBlake3KeyedWord {Block : Type} {encBlock : Block ↪ List Bool}
-    (decBlock : Decoder encBlock) :
-    ComputableInPolyTime (fun w : List Bool => validBlake3KeyedWord decBlock w)
-      encBits encBool := by
+theorem computableInPolyTime_validBlake3KeyedWord {α Param CV Block : Type}
+    {encIn : α ↪ List Bool} {encBlock : Block ↪ List Bool} (decBlock : Decoder encBlock)
+    (dom : CompressDomain Param CV Block) (nOf : α → ℕ) (dOf : α → Param)
+    (hValidBlock : ComputableInPolyTime
+      (fun p : α × Block => dom.validBlock (nOf p.1) (dOf p.1) p.2)
+      (encProd encIn encBlock) encBool)
+    (hCounterBound : ComputableInPolyTime (fun a => dom.counterBound (nOf a) (dOf a))
+      encIn encNat)
+    (hBlockLenBound : ComputableInPolyTime (fun a => dom.blockLenBound (nOf a) (dOf a))
+      encIn encNat) :
+    ComputableInPolyTime
+      (fun p : α × List Bool => validBlake3KeyedWord decBlock dom (nOf p.1) (dOf p.1) p.2)
+      (encProd encIn encBits) encBool := by
   have _ := (partialDecChunks decBlock).computable
+  have _ := computableInPolyTime_validChunks dom nOf dOf hValidBlock hCounterBound hBlockLenBound
   unfold validBlake3KeyedWord
   option_match_to_elim
   polytime
 
 /-- Polynomial-time certificate for `validBlake3MultiModeWord`. -/
-theorem computableInPolyTime_validBlake3MultiModeWord {Block : Type} {encBlock : Block ↪ List Bool}
-    (decBlock : Decoder encBlock) :
-    ComputableInPolyTime (fun w : List Bool => validBlake3MultiModeWord decBlock w)
-      encBits encBool := by
+theorem computableInPolyTime_validBlake3MultiModeWord {α Param CV Block : Type}
+    {encIn : α ↪ List Bool} {encBlock : Block ↪ List Bool} (decBlock : Decoder encBlock)
+    (dom : CompressDomain Param CV Block) (nOf : α → ℕ) (dOf : α → Param)
+    (hValidBlock : ComputableInPolyTime
+      (fun p : α × Block => dom.validBlock (nOf p.1) (dOf p.1) p.2)
+      (encProd encIn encBlock) encBool)
+    (hCounterBound : ComputableInPolyTime (fun a => dom.counterBound (nOf a) (dOf a))
+      encIn encNat)
+    (hBlockLenBound : ComputableInPolyTime (fun a => dom.blockLenBound (nOf a) (dOf a))
+      encIn encNat) :
+    ComputableInPolyTime
+      (fun p : α × List Bool => validBlake3MultiModeWord decBlock dom (nOf p.1) (dOf p.1) p.2)
+      (encProd encIn encBits) encBool := by
   have _ := (partialDecModeQuery decBlock).computable
+  have _ := computableInPolyTime_validChunks dom nOf dOf hValidBlock hCounterBound hBlockLenBound
   unfold validBlake3MultiModeWord
   option_match_to_elim
   polytime
