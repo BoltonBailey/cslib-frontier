@@ -36,8 +36,8 @@ to `2 √(εₜ (1 - εₜ))`.
 * `rounds S A t`: round `t` of AdaBoost.
 * `score S A T`: the weighted vote of the first `T` rounds.
 * `adaBoost S A T`: the output of `T` rounds.
-* `IsWeakLearner S A γ`: on every positive distribution on `S`, `A` has weighted error at most
-  `1/2 - γ`.
+* `IsWeakLearner S A γ`: on a nonempty sample `S` (`0 < m`), on every positive distribution on `S`,
+  `A` has weighted error at most `1/2 - γ`.
 
 ## Main results
 
@@ -372,10 +372,16 @@ theorem empiricalMiscount_adaBoost_le_exp [NeZero m] {T : ℕ} {γ : ℝ} (hγ :
 
 end Vote
 
-/-- The weak learner `A` has edge `γ` on the sample `S`: for every distribution on the sample with
-positive weights, the hypothesis it returns has weighted error at most `1/2 - γ`. -/
-@[expose] def IsWeakLearner (S : Fin m → α × Bool) (A : (Fin m → ℝ) → α → Bool) (γ : ℝ) : Prop :=
-  ∀ D : Fin m → ℝ, (∀ i, 0 < D i) → ∑ i, D i = 1 → weightedError S D (A D) ≤ 1 / 2 - γ
+/-- The weak learner `A` has edge `γ` on the nonempty sample `S`: `0 < m`, and for every
+distribution on the sample with positive weights, the hypothesis it returns has weighted error at
+most `1/2 - γ`. -/
+structure IsWeakLearner (S : Fin m → α × Bool) (A : (Fin m → ℝ) → α → Bool) (γ : ℝ) : Prop where
+  /-- The sample is nonempty (`0 < m`), preventing vacuous satisfaction on `Fin 0`. -/
+  sampleSize_pos : 0 < m
+  /-- On every positive distribution `D` over the sample, `A D` has weighted error at most
+  `1/2 - γ`. -/
+  weightedError_le :
+    ∀ D : Fin m → ℝ, (∀ i, 0 < D i) → ∑ i, D i = 1 → weightedError S D (A D) ≤ 1 / 2 - γ
 
 namespace IsWeakLearner
 
@@ -383,17 +389,20 @@ variable {S : Fin m → α × Bool} {A : (Fin m → ℝ) → α → Bool} {γ : 
 
 /-- Against a weak learner with edge `γ`, every round of AdaBoost has weighted error at most
 `1/2 - γ`. -/
-theorem rounds_error_le [NeZero m] (hA : IsWeakLearner S A γ) (t : ℕ) :
+theorem rounds_error_le (hA : IsWeakLearner S A γ) (t : ℕ) :
     (rounds S A t).error S ≤ 1 / 2 - γ := by
+  have : NeZero m := ⟨hA.sampleSize_pos.ne'⟩
   rw [Round.error, rounds_hyp]
-  exact hA _ (rounds_weights_pos S A t) (sum_rounds_weights S A t)
+  exact hA.weightedError_le _ (rounds_weights_pos S A t) (sum_rounds_weights S A t)
 
 /-- **Weak learning gives consistency**, a consequence of [ShalevShwartzBenDavid2014, Theorem 10.2]:
-on a nonempty sample (`[NeZero m]`), against a weak learner with edge `γ ≥ 0`, AdaBoost run for `T`
-rounds with `log m < 2 γ² T` returns a hypothesis that is consistent with the sample. -/
-theorem empiricalMiscount_adaBoost_eq_zero [NeZero m] (hA : IsWeakLearner S A γ) (hγ : 0 ≤ γ)
+against a weak learner with edge `γ ≥ 0` on a nonempty sample (`IsWeakLearner` bundles `0 < m`),
+AdaBoost run for `T` rounds with `log m < 2 γ² T` returns a hypothesis that is consistent with the
+sample. -/
+theorem empiricalMiscount_adaBoost_eq_zero (hA : IsWeakLearner S A γ) (hγ : 0 ≤ γ)
     {T : ℕ} (hT : log m < 2 * γ ^ 2 * T) : empiricalMiscount (adaBoost S A T) S = 0 := by
-  have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr (NeZero.pos m)
+  have : NeZero m := ⟨hA.sampleSize_pos.ne'⟩
+  have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hA.sampleSize_pos
   have hlt : (empiricalMiscount (adaBoost S A T) S : ℝ) / m < 1 / m :=
     (empiricalMiscount_adaBoost_le_exp S A hγ fun t _ => hA.rounds_error_le t).trans_lt
       (by real_log [hT])
@@ -403,7 +412,6 @@ theorem empiricalMiscount_adaBoost_eq_zero [NeZero m] (hA : IsWeakLearner S A γ
 point correctly. -/
 theorem adaBoost_eq (hA : IsWeakLearner S A γ) (hγ : 0 ≤ γ) {T : ℕ} (hT : log m < 2 * γ ^ 2 * T)
     (i : Fin m) : adaBoost S A T (S i).1 = (S i).2 := by
-  have : NeZero m := NeZero.of_pos i.pos
   have h := hA.empiricalMiscount_adaBoost_eq_zero hγ hT
   rw [empiricalMiscount, card_eq_zero, filter_eq_empty_iff] at h
   exact not_not.mp (h (mem_univ i))

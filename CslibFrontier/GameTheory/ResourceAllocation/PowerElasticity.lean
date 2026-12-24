@@ -97,10 +97,16 @@ namespace Cslib.GameTheory
 /-! ### Generalized modified utility `Û` (Exercise 21.1(b, c)) -/
 
 /-- The generalized modified utility
-`Û(x) = ∫_0^x ((1 - z / C) / (1 + (c - 1) * (z / C))) * u'(z) dz` for the power-elasticity
-mechanism `D_c(p, θ) = θ * p ^ (-1 / c)` ([Johari2007], Exercise 21.1(b), Eq. (E1.1), p. 567). -/
-noncomputable def powerElasticityModifiedUtility (c C : ℝ) (u : ℝ → ℝ) (x : ℝ) : ℝ :=
-  ∫ z in (0 : ℝ)..x, ((1 - z / C) / (1 + (c - 1) * (z / C))) * derivWithin u (Ici 0) z
+`Û(x) = ∫_0^{max 0 x} ((1 - z / C) / (1 + (c - 1) * (z / C))) * u'(z) dz` for the power-elasticity
+mechanism `D_c(p, θ) = θ * p ^ (-1 / c)` ([Johari2007], Exercise 21.1(b), Eq. (E1.1), p. 567).
+Requiring `1 ≤ c`, `0 < C`, and `IsAdmissibleUtility u` guarantees that the integrand is continuous
+on `[0, ∞)` (preventing both `derivWithin = 0` collapse on discontinuous utilities and
+`intervalIntegral.integral_undef` at poles `1 + (c - 1) * (z / C) = 0`), and clamping the upper
+limit to `max 0 x` avoids evaluating outside `[0, ∞)`. -/
+noncomputable def powerElasticityModifiedUtility (c C : ℝ) (u : ℝ → ℝ)
+    (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) (x : ℝ) : ℝ :=
+  have _ : 1 ≤ c ∧ 0 < C ∧ IsAdmissibleUtility u := ⟨hc, hC, hu⟩
+  ∫ z in (0 : ℝ)..max 0 x, ((1 - z / C) / (1 + (c - 1) * (z / C))) * derivWithin u (Ici 0) z
 
 private theorem one_le_elasticityDenom {c C z : ℝ} (hc : 1 ≤ c) (hC : 0 < C) (hz : 0 ≤ z) :
     1 ≤ 1 + (c - 1) * (z / C) := by
@@ -119,20 +125,22 @@ private theorem continuousOn_powerElasticityIntegrand {c C : ℝ} {u : ℝ → �
   exact hwt.mul hu.continuousOn_derivWithin
 
 /-- **Derivative of `powerElasticityModifiedUtility`** ([Johari2007], Exercise 21.1(b, c), p. 567):
-for `c ≥ 1`, `C > 0`, and admissible `u`, `powerElasticityModifiedUtility c C u` is differentiable
-within `[0, ∞)` at every `x ≥ 0` with derivative
+for `c ≥ 1`, `C > 0`, and admissible `u`, `powerElasticityModifiedUtility c C u hc hC hu` is
+differentiable within `[0, ∞)` at every `x ≥ 0` with derivative
 `((1 - x / C) / (1 + (c - 1) * (x / C))) * derivWithin u (Ici 0) x`. -/
 theorem hasDerivWithinAt_powerElasticityModifiedUtility {c C : ℝ} {u : ℝ → ℝ}
     (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) {x : ℝ} (hx : 0 ≤ x) :
-    HasDerivWithinAt (powerElasticityModifiedUtility c C u)
+    HasDerivWithinAt (powerElasticityModifiedUtility c C u hc hC hu)
       (((1 - x / C) / (1 + (c - 1) * (x / C))) * derivWithin u (Ici 0) x) (Ici 0) x :=
-  hasDerivWithinAt_integral_Ici_of_continuousOn
-    (continuousOn_powerElasticityIntegrand hc hC hu) hx
+  (hasDerivWithinAt_integral_Ici_of_continuousOn
+    (continuousOn_powerElasticityIntegrand hc hC hu) hx).congr
+    (fun _ ht => by simp only [powerElasticityModifiedUtility, max_eq_right ht])
+    (by simp only [powerElasticityModifiedUtility, max_eq_right hx])
 
 /-- Derivative formula for `powerElasticityModifiedUtility` within `[0, ∞)` at every `x ≥ 0`. -/
 theorem derivWithin_powerElasticityModifiedUtility {c C : ℝ} {u : ℝ → ℝ}
     (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) {x : ℝ} (hx : 0 ≤ x) :
-    derivWithin (powerElasticityModifiedUtility c C u) (Ici 0) x =
+    derivWithin (powerElasticityModifiedUtility c C u hc hC hu) (Ici 0) x =
       ((1 - x / C) / (1 + (c - 1) * (x / C))) * derivWithin u (Ici 0) x :=
   (hasDerivWithinAt_powerElasticityModifiedUtility hc hC hu hx).derivWithin
     (uniqueDiffOn_Ici 0 x hx)
@@ -143,7 +151,7 @@ Exercise 21.1(c), p. 567): for `c ≥ 1`, `C > 0`, and admissible `u`, the deriv
 derivative `u'(0)` at `0`). -/
 theorem continuousOn_derivWithin_powerElasticityModifiedUtility {c C : ℝ} {u : ℝ → ℝ}
     (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) :
-    ContinuousOn (derivWithin (powerElasticityModifiedUtility c C u) (Ici 0)) (Ici 0) :=
+    ContinuousOn (derivWithin (powerElasticityModifiedUtility c C u hc hC hu) (Ici 0)) (Ici 0) :=
   (continuousOn_powerElasticityIntegrand hc hC hu).congr fun _ hx =>
     derivWithin_powerElasticityModifiedUtility hc hC hu hx
 
@@ -152,17 +160,18 @@ Exercise 21.1(c), p. 567): for `c ≥ 1`, `C > 0`, and admissible `u`, `Û` is 
 the feasible domain `[0, C]`. -/
 theorem powerElasticityModifiedUtility_strictConcaveOn {c C : ℝ} {u : ℝ → ℝ}
     (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) :
-    StrictConcaveOn ℝ (Icc 0 C) (powerElasticityModifiedUtility c C u) := by
-  have hcont : ContinuousOn (powerElasticityModifiedUtility c C u) (Icc 0 C) := fun x hx =>
-    ((hasDerivWithinAt_powerElasticityModifiedUtility hc hC hu hx.1).mono
+    StrictConcaveOn ℝ (Icc 0 C) (powerElasticityModifiedUtility c C u hc hC hu) := by
+  have hcont : ContinuousOn (powerElasticityModifiedUtility c C u hc hC hu) (Icc 0 C) :=
+    fun x hx => ((hasDerivWithinAt_powerElasticityModifiedUtility hc hC hu hx.1).mono
       Icc_subset_Ici_self).continuousWithinAt
   have hderiv_Ioo : ∀ x ∈ Ioo 0 C,
-      deriv (powerElasticityModifiedUtility c C u) x =
+      deriv (powerElasticityModifiedUtility c C u hc hC hu) x =
         ((1 - x / C) / (1 + (c - 1) * (x / C))) * derivWithin u (Ici 0) x := fun x hx =>
     ((hasDerivWithinAt_powerElasticityModifiedUtility hc hC hu hx.1.le).hasDerivAt
       (Ici_mem_nhds hx.1)).deriv
   have hanti :
-      StrictAntiOn (deriv (powerElasticityModifiedUtility c C u)) (interior (Icc 0 C)) := by
+      StrictAntiOn (deriv (powerElasticityModifiedUtility c C u hc hC hu))
+        (interior (Icc 0 C)) := by
     rw [interior_Icc]
     intro x hx y hy hxy
     rw [hderiv_Ioo x hx, hderiv_Ioo y hy]
@@ -194,7 +203,7 @@ Exercise 21.1(c), p. 567): for `c ≥ 1`, `C > 0`, and admissible `u`, `Û` is 
 the feasible domain `[0, C]`. -/
 theorem powerElasticityModifiedUtility_strictMonoOn {c C : ℝ} {u : ℝ → ℝ}
     (hc : 1 ≤ c) (hC : 0 < C) (hu : IsAdmissibleUtility u) :
-    StrictMonoOn (powerElasticityModifiedUtility c C u) (Icc 0 C) := by
+    StrictMonoOn (powerElasticityModifiedUtility c C u hc hC hu) (Icc 0 C) := by
   refine strictMonoOn_of_deriv_pos (convex_Icc 0 C)
     (fun x hx => ((hasDerivWithinAt_powerElasticityModifiedUtility hc hC hu hx.1).mono
       Icc_subset_Ici_self).continuousWithinAt) fun x hx => ?_
@@ -210,10 +219,10 @@ theorem powerElasticityModifiedUtility_strictMonoOn {c C : ℝ} {u : ℝ → ℝ
 Exercise 21.1(b)). -/
 theorem powerElasticityModifiedUtility_one {ι : Type*} {G : KellyGame ι} (hC : 0 < G.capacity)
     {i : ι} (hu : IsAdmissibleUtility (G.utility i)) {x : ℝ} (hx : x ∈ Icc 0 G.capacity) :
-    powerElasticityModifiedUtility 1 G.capacity (G.utility i) x =
+    powerElasticityModifiedUtility 1 G.capacity (G.utility i) le_rfl hC hu x =
       G.modifiedUtility i x - G.utility i 0 := by
   set h : ℝ → ℝ := fun t =>
-    powerElasticityModifiedUtility 1 G.capacity (G.utility i) t -
+    powerElasticityModifiedUtility 1 G.capacity (G.utility i) le_rfl hC hu t -
       (G.modifiedUtility i t - G.utility i 0)
   have hdiff : ∀ t ∈ Icc 0 G.capacity, HasDerivWithinAt h 0 (Icc 0 G.capacity) t := fun t ht => by
     have h1 := (hasDerivWithinAt_powerElasticityModifiedUtility le_rfl hC hu ht.1).mono
@@ -235,14 +244,25 @@ theorem powerElasticityModifiedUtility_one {ι : Type*} {G : KellyGame ι} (hC :
 /-! ### Generalized `GAME` problem and variational inequality (Exercises 21.1(b), 21.2(a)) -/
 
 /-- A feasible allocation `d` solves the generalized `GAME` problem for `powerElasticityMechanism c`
-if it maximizes `∑_i Û_i(d_i)` over all feasible allocations ([Johari2007], Exercise 21.1(b),
-p. 567). -/
-@[expose] def IsPowerElasticityGameOptimum {ι : Type*} [Fintype ι] (c : ℝ) (G : KellyGame ι)
-    (d : ι → ℝ) : Prop :=
-  G.IsFeasibleAllocation d ∧
-    ∀ x, G.IsFeasibleAllocation x →
-      ∑ i, powerElasticityModifiedUtility c G.capacity (G.utility i) (x i) ≤
-        ∑ i, powerElasticityModifiedUtility c G.capacity (G.utility i) (d i)
+([Johari2007], Exercise 21.1(b), p. 567): `1 ≤ c`, capacity `0 < G.capacity`, every user utility
+satisfies Assumption 1 (`IsAdmissibleUtility`), `d` is feasible, and `d` maximizes
+`∑_i Û_i(d_i)` over all feasible allocations. -/
+structure IsPowerElasticityGameOptimum {ι : Type*} [Fintype ι] (c : ℝ) (G : KellyGame ι)
+    (d : ι → ℝ) : Prop where
+  /-- The elasticity parameter satisfies `1 ≤ c` (avoiding poles in `1 + (c - 1) * (z / C)`). -/
+  elasticity_ge_one : 1 ≤ c
+  /-- Total link capacity is strictly positive. -/
+  capacity_pos : 0 < G.capacity
+  /-- Every user utility satisfies Assumption 1 (`IsAdmissibleUtility`). -/
+  admissible : ∀ i, IsAdmissibleUtility (G.utility i)
+  /-- The allocation `d` is feasible. -/
+  feasible : G.IsFeasibleAllocation d
+  /-- `d` maximizes aggregate modified utility over all feasible allocations. -/
+  maximizes : ∀ x, G.IsFeasibleAllocation x →
+    ∑ i, powerElasticityModifiedUtility c G.capacity (G.utility i)
+        elasticity_ge_one capacity_pos (admissible i) (x i) ≤
+      ∑ i, powerElasticityModifiedUtility c G.capacity (G.utility i)
+        elasticity_ge_one capacity_pos (admissible i) (d i)
 
 /-- **Variational inequality for `powerElasticityMechanism c`** ([Johari2007], Exercise 21.2(a),
 p. 567): for `c ≥ 1`, `2 ≤ Fintype.card ι`, positive capacity, and admissible utilities, the Nash
@@ -254,8 +274,8 @@ theorem IsMarketNashEquilibrium.variational_inequality_powerElasticity
     (hcard : 2 ≤ Fintype.card ι) (hC : 0 < G.capacity)
     (hU : ∀ i, IsAdmissibleUtility (G.utility i)) {x : ι → ℝ} (hx : G.IsFeasibleAllocation x) :
     let d := marketAllocation (powerElasticityMechanism c) G.capacity θ
-    ∑ i, derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility i)) (Ici 0) (d i) *
-      (x i - d i) ≤ 0 := by
+    ∑ i, derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility i) hc hC (hU i))
+        (Ici 0) (d i) * (x i - d i) ≤ 0 := by
   intro d
   have : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
   have hreg := isRegularMarketClearing_powerElasticity hc
@@ -297,16 +317,16 @@ theorem IsMarketNashEquilibrium.isPowerElasticityGameOptimum_unique
   have hd_feas : G.IsFeasibleAllocation d :=
     hreg.smooth.isFeasibleAllocation_marketAllocation hcard hC hne.nonneg hne.exists_ne_zero
   have hstrict : ∀ i, StrictConcaveOn ℝ (Icc 0 G.capacity)
-      (powerElasticityModifiedUtility c G.capacity (G.utility i)) :=
+      (powerElasticityModifiedUtility c G.capacity (G.utility i) hc hC (hU i)) :=
     fun i => powerElasticityModifiedUtility_strictConcaveOn hc hC (hU i)
   have hd_opt : IsPowerElasticityGameOptimum c G d := by
-    refine ⟨hd_feas, fun x hx => ?_⟩
+    refine ⟨hc, hC, hU, hd_feas, fun x hx => ?_⟩
     have hvi := hne.variational_inequality_powerElasticity hc hcard hC hU hx
     have htan : ∀ i,
-        powerElasticityModifiedUtility c G.capacity (G.utility i) (x i) ≤
-          powerElasticityModifiedUtility c G.capacity (G.utility i) (d i) +
-            derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility i)) (Ici 0) (d i) *
-              (x i - d i) := fun i => by
+        powerElasticityModifiedUtility c G.capacity (G.utility i) hc hC (hU i) (x i) ≤
+          powerElasticityModifiedUtility c G.capacity (G.utility i) hc hC (hU i) (d i) +
+            derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility i) hc hC (hU i))
+              (Ici 0) (d i) * (x i - d i) := fun i => by
       have hhd := (hasDerivWithinAt_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i)).mono
         (Icc_subset_Ici_self : Icc 0 G.capacity ⊆ Ici 0)
       rw [← derivWithin_powerElasticityModifiedUtility hc hC (hU i) (hd_feas.1 i)] at hhd
@@ -317,23 +337,25 @@ theorem IsMarketNashEquilibrium.isPowerElasticityGameOptimum_unique
     rw [Finset.sum_add_distrib] at hsum
     linarith
   exact ⟨hd_opt, fun d' hd' =>
-    KellyGame.simplex_maximizer_unique_of_strictConcaveOn hstrict hd'.1 hd_feas hd'.2 hd_opt.2⟩
+    KellyGame.simplex_maximizer_unique_of_strictConcaveOn hstrict hd'.feasible hd_feas hd'.maximizes
+      hd_opt.maximizes⟩
 
 /-! ### Variational efficiency constant `β(D_c)` (Exercise 21.2(a, b, c)) -/
 
-private def powerElasticityBetaSet (c : ℝ) : Set ℝ :=
-  { q : ℝ | ∃ (u : ℝ → ℝ) (C d x : ℝ),
-    IsAdmissibleUtility u ∧ 0 ≤ u 0 ∧ 0 < C ∧ d ∈ Icc 0 C ∧ x ∈ Ioc 0 C ∧
-    q = (u d + derivWithin (powerElasticityModifiedUtility c C u) (Ici 0) d * (x - d)) / u x }
+private def powerElasticityBetaSet (c : ℝ) (hc : 1 ≤ c) : Set ℝ :=
+  { q : ℝ | ∃ (u : ℝ → ℝ) (C d x : ℝ) (hu : IsAdmissibleUtility u),
+    0 ≤ u 0 ∧ ∃ (hC : 0 < C), d ∈ Icc 0 C ∧ x ∈ Ioc 0 C ∧
+    q = (u d + derivWithin (powerElasticityModifiedUtility c C u hc hC hu) (Ici 0) d *
+      (x - d)) / u x }
 
 /-- The variational-inequality efficiency constant `β(D_c)` for `powerElasticityMechanism c`
-([Johari2007], Exercise 21.2, p. 567 and Eq. (21.24) with Footnote 1, p. 550):
+(`1 ≤ c`, [Johari2007], Exercise 21.2, p. 567 and Eq. (21.24) with Footnote 1, p. 550):
 `inf_{u ∈ U, u(0) ≥ 0} inf_{C > 0} inf_{0 ≤ d ≤ C, 0 < x ≤ C} (u d + Û'(d) (x - d)) / u x`. -/
-noncomputable def powerElasticityBeta (c : ℝ) : ℝ :=
-  sInf (powerElasticityBetaSet c)
+noncomputable def powerElasticityBeta (c : ℝ) (hc : 1 ≤ c) : ℝ :=
+  sInf (powerElasticityBetaSet c hc)
 
 private theorem mem_powerElasticityBetaSet_linear {c d : ℝ} (hc : 1 ≤ c) (hd : d ∈ Icc (0 : ℝ) 1) :
-    d + ((1 - d) / (1 + (c - 1) * d)) * (1 - d) ∈ powerElasticityBetaSet c := by
+    d + ((1 - d) / (1 + (c - 1) * d)) * (1 - d) ∈ powerElasticityBetaSet c hc := by
   refine ⟨fun t => 1 * t, 1, d, 1, KellyGame.isAdmissibleUtility_linear zero_lt_one, by norm_num,
     zero_lt_one, hd, ⟨zero_lt_one, le_rfl⟩, ?_⟩
   rw [derivWithin_powerElasticityModifiedUtility hc zero_lt_one
@@ -342,7 +364,7 @@ private theorem mem_powerElasticityBetaSet_linear {c d : ℝ} (hc : 1 ≤ c) (hd
   simp
 
 private theorem elasticityEfficiencyBound_le_of_mem_betaSet {c q : ℝ} (hc : 1 ≤ c)
-    (hq : q ∈ powerElasticityBetaSet c) : elasticityEfficiencyBound c ≤ q := by
+    (hq : q ∈ powerElasticityBetaSet c hc) : elasticityEfficiencyBound c ≤ q := by
   rcases hq with ⟨u, C, d, x, hu, hu0, hC, hd, hx, rfl⟩
   have hux_pos : 0 < u x := lt_of_le_of_lt hu0 (hu.strictMonoOn le_rfl hx.1.le hx.1)
   rw [le_div_iff₀ hux_pos, derivWithin_powerElasticityModifiedUtility hc hC hu hd.1]
@@ -350,14 +372,14 @@ private theorem elasticityEfficiencyBound_le_of_mem_betaSet {c q : ℝ} (hc : 1 
   linarith
 
 private theorem bddBelow_powerElasticityBetaSet {c : ℝ} (hc : 1 ≤ c) :
-    BddBelow (powerElasticityBetaSet c) :=
+    BddBelow (powerElasticityBetaSet c hc) :=
   ⟨elasticityEfficiencyBound c, fun _ hq => elasticityEfficiencyBound_le_of_mem_betaSet hc hq⟩
 
 /-- **Exact evaluation of `β(D_c)`** ([Johari2007], Exercise 21.2(b), p. 567): for every `c ≥ 1`,
-`powerElasticityBeta c = elasticityEfficiencyBound c` (establishing both `β(D_c) ≥ G(c)` and
+`powerElasticityBeta c hc = elasticityEfficiencyBound c` (establishing both `β(D_c) ≥ G(c)` and
 exact attainment at `u(x) = x`, `C = 1`, `d = 1 / (√c + 1)`, `x = 1`). -/
 theorem powerElasticityBeta_eq_elasticityEfficiencyBound {c : ℝ} (hc : 1 ≤ c) :
-    powerElasticityBeta c = elasticityEfficiencyBound c := by
+    powerElasticityBeta c hc = elasticityEfficiencyBound c := by
   set s := Real.sqrt c
   have hs_pos : 0 < s := Real.sqrt_pos.mpr (by linarith)
   have hs_sq : s ^ 2 = c := Real.sq_sqrt (by linarith)
@@ -380,7 +402,7 @@ theorem powerElasticityBeta_eq_elasticityEfficiencyBound {c : ℝ} (hc : 1 ≤ c
     dsimp only [dStar]
     field_simp [(by positivity : s + 1 ≠ 0), hs_pos.ne']
     ring
-  have hmem : elasticityEfficiencyBound c ∈ powerElasticityBetaSet c :=
+  have hmem : elasticityEfficiencyBound c ∈ powerElasticityBetaSet c hc :=
     hval ▸ mem_powerElasticityBetaSet_linear hc hdStar_mem
   exact le_antisymm (csInf_le (bddBelow_powerElasticityBetaSet hc) hmem)
     (le_csInf ⟨_, hmem⟩ fun _ hq => elasticityEfficiencyBound_le_of_mem_betaSet hc hq)
@@ -388,10 +410,10 @@ theorem powerElasticityBeta_eq_elasticityEfficiencyBound {c : ℝ} (hc : 1 ≤ c
 /-- **Variational-inequality lower bound `β(D_c) ≤ ρ(D_c)`** ([Johari2007], Exercise 21.2(a),
 p. 567): proved directly from the variational inequality for `powerElasticityModifiedUtility`. -/
 theorem powerElasticityBeta_le_efficiencyRatio {c : ℝ} (hc : 1 ≤ c) :
-    powerElasticityBeta c ≤ efficiencyRatio (powerElasticityMechanism c) := by
+    powerElasticityBeta c hc ≤ efficiencyRatio (powerElasticityMechanism c) := by
   have hreg := isRegularMarketClearing_powerElasticity hc
   have hbdd := bddBelow_powerElasticityBetaSet hc
-  have hbeta_le_one : powerElasticityBeta c ≤ 1 := by
+  have hbeta_le_one : powerElasticityBeta c hc ≤ 1 := by
     have h1 := mem_powerElasticityBetaSet_linear hc (⟨zero_le_one, le_rfl⟩ : (1 : ℝ) ∈ Icc 0 1)
     have hsimp : (1 : ℝ) + ((1 - 1) / (1 + (c - 1) * 1)) * (1 - 1) = 1 := by ring
     rw [hsimp] at h1
@@ -402,10 +424,10 @@ theorem powerElasticityBeta_le_efficiencyRatio {c : ℝ} (hc : 1 ≤ c) :
     hreg.smooth.isFeasibleAllocation_marketAllocation (by simpa using hR) hC
       hne.nonneg hne.exists_ne_zero
   have hvi := hne.variational_inequality_powerElasticity hc (by simpa using hR) hC hU hdOpt.1
-  have hpt : ∀ r, powerElasticityBeta c * G.utility r (dOpt r) ≤
+  have hpt : ∀ r, powerElasticityBeta c hc * G.utility r (dOpt r) ≤
       G.utility r (d r) +
-        derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility r)) (Ici 0) (d r) *
-          (dOpt r - d r) := fun r => by
+        derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility r) hc hC (hU r))
+          (Ici 0) (d r) * (dOpt r - d r) := fun r => by
     rcases eq_or_lt_of_le (hdOpt.1.1 r) with hr0 | hr_pos
     · rw [← hr0, zero_sub, derivWithin_powerElasticityModifiedUtility hc hC (hU r) (hd_feas.1 r)]
       have hden_ge : 1 ≤ 1 + (c - 1) * (d r / G.capacity) :=
@@ -425,22 +447,23 @@ theorem powerElasticityBeta_le_efficiencyRatio {c : ℝ} (hc : 1 ≤ c) :
           mul_le_mul_of_nonneg_right hwt_le hdu_pos.le
         rw [one_mul] at h1
         exact mul_le_mul_of_nonneg_right h1 (hd_feas.1 r)
-      have hbeta_u0 : powerElasticityBeta c * G.utility r 0 ≤ G.utility r 0 :=
+      have hbeta_u0 : powerElasticityBeta c hc * G.utility r 0 ≤ G.utility r 0 :=
         mul_le_of_le_one_left (hU0 r) hbeta_le_one
       linarith
     · have hu_pos : 0 < G.utility r (dOpt r) :=
         lt_of_le_of_lt (hU0 r) ((hU r).strictMonoOn le_rfl hr_pos.le hr_pos)
       have hmem :
           (G.utility r (d r) +
-            derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility r)) (Ici 0) (d r) *
-              (dOpt r - d r)) / G.utility r (dOpt r) ∈ powerElasticityBetaSet c :=
+            derivWithin (powerElasticityModifiedUtility c G.capacity (G.utility r) hc hC (hU r))
+              (Ici 0) (d r) * (dOpt r - d r)) / G.utility r (dOpt r) ∈
+            powerElasticityBetaSet c hc :=
         ⟨G.utility r, G.capacity, d r, dOpt r, hU r, hU0 r, hC,
           ⟨hd_feas.1 r, G.isFeasibleAllocation_le_capacity hd_feas r⟩,
           ⟨hr_pos, G.isFeasibleAllocation_le_capacity hdOpt.1 r⟩, rfl⟩
       exact (le_div_iff₀ hu_pos).mp (csInf_le hbdd hmem)
   have hsum := Finset.sum_le_sum fun r (_ : r ∈ Finset.univ) => hpt r
   rw [← Finset.mul_sum, Finset.sum_add_distrib] at hsum
-  change powerElasticityBeta c * ∑ r, G.utility r (dOpt r) ≤ ∑ r, G.utility r (d r)
+  change powerElasticityBeta c hc * ∑ r, G.utility r (dOpt r) ≤ ∑ r, G.utility r (d r)
   linarith
 
 /-- **Tightness instances for `powerElasticityMechanism c`** ([Johari2007], Exercise 21.2(c),

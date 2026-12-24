@@ -29,17 +29,23 @@ successive plays of arm `i` yield independent draws from `B.law i` (`B.sampleMea
 `StochasticBandit.ofLossLaw`, pushing each arm's loss measure forward along `x ↦ 1 - x` so that
 reward gaps equal loss suboptimality gaps (`ofLossLaw_gap`).
 
-For every Borel-measurable `DeterministicPolicy` (`DeterministicPolicy.IsMeasurable`), the arm
-decisions, pull counts, and observed rewards along `runStochastic pol X t` are measurable
+For every Borel-measurable deterministic policy (`MeasurablePolicy`, extending
+`DeterministicPolicy` with `DeterministicPolicy.IsMeasurable`), the arm decisions, pull counts, and
+observed rewards along `runStochastic pol X t` are measurable and Bochner-integrable
 (`measurable_runStochastic_arms_and_vals`, `measurableSet_choose_runStochastic`,
-`measurable_pullCount`), and Wald's identity (`StochasticBandit.expectedReward_eq_sum_mean`,
-`StochasticBandit.stochasticRegret_eq_pseudoRegret`) identifies expected cumulative regret
-`T * μ* - 𝔼[∑_{t < T} r_t]` with the gap-weighted pull sum `∑ i, Δ_i * 𝔼[N_i(T)]`.
+`measurable_pullCount`, `StochasticBandit.integrable_pullCount`,
+`StochasticBandit.integrable_reward`), and Wald's identity
+(`StochasticBandit.expectedReward_eq_sum_mean`, `StochasticBandit.stochasticRegret_eq_pseudoRegret`)
+identifies expected cumulative regret `T * μ* - 𝔼[∑_{t < T} r_t]` with the gap-weighted pull sum
+`∑ i, Δ_i * 𝔼[N_i(T)]`.
 
 ## Main definitions
 
 * `Cslib.MachineLearning.OnlineLearning.Bandits.DeterministicPolicy.IsMeasurable`: Borel
   measurability of a deterministic bandit policy on finite-length transcripts.
+* `Cslib.MachineLearning.OnlineLearning.Bandits.MeasurablePolicy`: a `DeterministicPolicy` bundled
+  with `DeterministicPolicy.IsMeasurable`, ensuring well-defined Bochner integrals for pull counts
+  and cumulative rewards.
 * `Cslib.MachineLearning.OnlineLearning.Bandits.StochasticBandit`: stationary `[0, 1]`-reward
   stochastic bandit environment, successive-play sample space, reward-convention expected /
   pseudo-regret, and loss-law conversion `StochasticBandit.ofLossLaw`.
@@ -103,6 +109,19 @@ theorem DeterministicPolicy.IsMeasurable.flipFeedback {ι : Type*}
     simp [DeterministicPolicy.flipFeedback_choose, List.map_ofFn, Function.comp_def]
   rw [hpre]
   exact (Measurable.of_eval fun r => measurable_const.sub (measurable_pi_apply r)) (hpol t arms i)
+
+/-- A Borel-measurable deterministic partial-information bandit policy: extends
+`DeterministicPolicy` with measurability of every history-to-arm decision fiber
+(`DeterministicPolicy.IsMeasurable`). Bundling measurability ensures that pull counts and
+cumulative rewards along `runStochastic` are Bochner-integrable under
+`StochasticBandit.sampleMeasure`, preventing `MeasureTheory.integral_undef` from silently
+collapsing non-measurable policies to `0`. -/
+structure MeasurablePolicy (ι : Type*) extends DeterministicPolicy ι where
+  /-- Every decision fiber `{vals : Fin t → ℝ | choose ... = i}` is Borel measurable. -/
+  isMeasurable : toDeterministicPolicy.IsMeasurable
+
+instance {ι : Type*} : CoeOut (MeasurablePolicy ι) (DeterministicPolicy ι) :=
+  ⟨MeasurablePolicy.toDeterministicPolicy⟩
 
 /-! ### Stochastic bandit protocol and Wald's regret decomposition -/
 
@@ -423,40 +442,42 @@ theorem sampleMeasure_def [Fintype ι] (T : ℕ) :
 instance [Fintype ι] (T : ℕ) : IsProbabilityMeasure (B.sampleMeasure T) :=
   inferInstanceAs (IsProbabilityMeasure (Measure.pi fun p : ι × Fin T => B.law p.1))
 
-/-- Expected number of times policy `pol` pulls arm `i` over `T` rounds. -/
-noncomputable def expectedPulls [Fintype ι] [DecidableEq ι] (pol : DeterministicPolicy ι)
+/-- Expected number of times measurable policy `pol` pulls arm `i` over `T` rounds. -/
+noncomputable def expectedPulls [Fintype ι] [DecidableEq ι] (pol : MeasurablePolicy ι)
     (T : ℕ) (i : ι) : ℝ :=
-  ∫ X, (pullCount (runStochastic pol X T) i : ℝ) ∂(B.sampleMeasure T)
+  ∫ X, (pullCount (runStochastic pol.toDeterministicPolicy X T) i : ℝ) ∂(B.sampleMeasure T)
 
-theorem expectedPulls_def [Fintype ι] [DecidableEq ι] (pol : DeterministicPolicy ι)
+theorem expectedPulls_def [Fintype ι] [DecidableEq ι] (pol : MeasurablePolicy ι)
     (T : ℕ) (i : ι) :
     B.expectedPulls pol T i =
-      ∫ X, (pullCount (runStochastic pol X T) i : ℝ) ∂(B.sampleMeasure T) := by
+      ∫ X, (pullCount (runStochastic pol.toDeterministicPolicy X T) i : ℝ)
+        ∂(B.sampleMeasure T) := by
   rw [expectedPulls]
 
-/-- Expected cumulative reward collected by policy `pol` over `T` rounds. -/
-noncomputable def expectedReward [Fintype ι] [DecidableEq ι] (pol : DeterministicPolicy ι)
+/-- Expected cumulative reward collected by measurable policy `pol` over `T` rounds. -/
+noncomputable def expectedReward [Fintype ι] [DecidableEq ι] (pol : MeasurablePolicy ι)
     (T : ℕ) : ℝ :=
-  ∫ X, ((runStochastic pol X T).map BanditStep.value).sum ∂(B.sampleMeasure T)
+  ∫ X, ((runStochastic pol.toDeterministicPolicy X T).map BanditStep.value).sum
+    ∂(B.sampleMeasure T)
 
-/-- Expected cumulative regret `T * μ* - 𝔼[∑_{t < T} r_t]` of policy `pol` over `T` rounds
-([AuerCesaBianchiFischer2002, §2]). -/
+/-- Expected cumulative regret `T * μ* - 𝔼[∑_{t < T} r_t]` of measurable policy `pol` over `T`
+rounds ([AuerCesaBianchiFischer2002, §2]). -/
 noncomputable def stochasticRegret [Fintype ι] [Nonempty ι] [DecidableEq ι]
-    (pol : DeterministicPolicy ι) (T : ℕ) : ℝ :=
+    (pol : MeasurablePolicy ι) (T : ℕ) : ℝ :=
   T * B.bestMean - B.expectedReward pol T
 
-/-- **Reward-convention** pseudo-regret `∑ i, (μ* - μ_i) * 𝔼[N_i(T)]` of `pol` over `T` rounds on
-the `[0, 1]`-reward stochastic bandit `B`.
+/-- **Reward-convention** pseudo-regret `∑ i, (μ* - μ_i) * 𝔼[N_i(T)]` of measurable policy `pol`
+over `T` rounds on the `[0, 1]`-reward stochastic bandit `B`.
 
 Contrast `ObliviousBandit.pseudoRegret` (which uses `[0, 1]`-bounded **losses**); to evaluate a
 `[0, 1]`-loss stochastic bandit in this interface, convert via `StochasticBandit.ofLossLaw` (whose
 reward gap `gap i` equals the loss gap `λ_i - min_j λ_j`, by `ofLossLaw_gap`). -/
 noncomputable def pseudoRegret [Fintype ι] [Nonempty ι] [DecidableEq ι]
-    (pol : DeterministicPolicy ι) (T : ℕ) : ℝ :=
+    (pol : MeasurablePolicy ι) (T : ℕ) : ℝ :=
   ∑ i : ι, B.gap i * B.expectedPulls pol T i
 
 theorem pseudoRegret_def [Fintype ι] [Nonempty ι] [DecidableEq ι]
-    (pol : DeterministicPolicy ι) (T : ℕ) :
+    (pol : MeasurablePolicy ι) (T : ℕ) :
     B.pseudoRegret pol T = ∑ i : ι, B.gap i * B.expectedPulls pol T i := by
   rw [pseudoRegret]
 
@@ -527,7 +548,7 @@ theorem ofLossLaw_pseudoRegret [Fintype ι] [Nonempty ι] [DecidableEq ι]
     (lossLaw : ι → Measure ℝ)
     (hprob : ∀ i, IsProbabilityMeasure (lossLaw i))
     (hmem : ∀ i, ∀ᵐ x ∂(lossLaw i), x ∈ Set.Icc (0 : ℝ) 1)
-    (pol : DeterministicPolicy ι) (T : ℕ) :
+    (pol : MeasurablePolicy ι) (T : ℕ) :
     (ofLossLaw lossLaw hprob hmem).pseudoRegret pol T =
       ∑ i : ι,
         ((∫ x, x ∂(lossLaw i)) - univ.inf' univ_nonempty fun j => ∫ x, x ∂(lossLaw j)) *
@@ -539,25 +560,27 @@ section Wald
 
 variable [Fintype ι] [DecidableEq ι]
 
-theorem integrable_pullCount {pol : DeterministicPolicy ι} (hpol : pol.IsMeasurable) (T : ℕ)
-    (i : ι) :
-    Integrable (fun X => (pullCount (runStochastic pol X T) i : ℝ)) (B.sampleMeasure T) := by
+/-- Per-arm pull counts of a `MeasurablePolicy` are Bochner-integrable under `B.sampleMeasure T`. -/
+theorem integrable_pullCount (pol : MeasurablePolicy ι) (T : ℕ) (i : ι) :
+    Integrable (fun X => (pullCount (runStochastic pol.toDeterministicPolicy X T) i : ℝ))
+      (B.sampleMeasure T) := by
   refine Integrable.of_mem_Icc 0 T ?_ (ae_of_all _ fun X => ⟨Nat.cast_nonneg _, ?_⟩)
   · exact ((measurable_of_countable (Nat.cast : ℕ → ℝ)).comp
-      (measurable_pullCount pol hpol T i)).aemeasurable
-  · exact_mod_cast (pullCount_le_length _ i).trans_eq (length_runStochastic pol X T)
+      (measurable_pullCount pol.toDeterministicPolicy pol.isMeasurable T i)).aemeasurable
+  · exact_mod_cast (pullCount_le_length _ i).trans_eq
+      (length_runStochastic pol.toDeterministicPolicy X T)
 
-theorem expectedPulls_nonneg (pol : DeterministicPolicy ι) (T : ℕ) (i : ι) :
+theorem expectedPulls_nonneg (pol : MeasurablePolicy ι) (T : ℕ) (i : ι) :
     0 ≤ B.expectedPulls pol T i :=
   integral_nonneg fun _ => Nat.cast_nonneg _
 
-theorem sum_expectedPulls_eq {pol : DeterministicPolicy ι} (hpol : pol.IsMeasurable) (T : ℕ) :
+theorem sum_expectedPulls_eq (pol : MeasurablePolicy ι) (T : ℕ) :
     ∑ i : ι, B.expectedPulls pol T i = T := by
   simp_rw [expectedPulls]
-  rw [← integral_finsetSum univ fun i _ => B.integrable_pullCount hpol T i,
+  rw [← integral_finsetSum univ fun i _ => B.integrable_pullCount pol T i,
     integral_congr_ae (g := fun _ => (T : ℝ)) (ae_of_all _ fun X =>
       (Nat.cast_sum univ _).symm.trans <| congrArg (Nat.cast : ℕ → ℝ) <|
-        (sum_pullCount_eq_length _).trans (length_runStochastic pol X T))]
+        (sum_pullCount_eq_length _).trans (length_runStochastic pol.toDeterministicPolicy X T))]
   simp
 
 omit [Fintype ι] in
@@ -569,55 +592,81 @@ private theorem natCast_pullCount_eq_sum_ite (pol : DeterministicPolicy ι) {T :
   rw [sum_boole,
     Fin.card_filter_lt ((pullCount_le_length _ i).trans_eq (length_runStochastic pol X T))]
 
+/-- Integrability of each stopped reward summand `1_{s < N_i(T)} * X(i, s)` for a
+`MeasurablePolicy`. -/
+private theorem integrable_rewardTerm (pol : MeasurablePolicy ι) (T : ℕ) (i : ι) (s : Fin T) :
+    Integrable (fun X : ι × Fin T → ℝ =>
+      if (s : ℕ) < pullCount (runStochastic pol.toDeterministicPolicy X T) i then X (i, s) else 0)
+      (B.sampleMeasure T) :=
+  ((measurePreserving_eval (fun p : ι × Fin T => B.law p.1) (i, s)).integrable_comp_of_integrable
+    (B.integrable_id i)).norm.mono'
+    (Measurable.ite (measurableSet_lt_pullCount pol.toDeterministicPolicy pol.isMeasurable T i s)
+      (measurable_pi_apply (i, s)) measurable_const).aestronglyMeasurable
+    (ae_of_all _ fun X => by split_ifs <;> simp [abs_nonneg])
+
+/-- Cumulative reward collected by a `MeasurablePolicy` is Bochner-integrable under
+`B.sampleMeasure T`. -/
+theorem integrable_reward (pol : MeasurablePolicy ι) (T : ℕ) :
+    Integrable (fun X : ι × Fin T → ℝ =>
+      ((runStochastic pol.toDeterministicPolicy X T).map BanditStep.value).sum)
+      (B.sampleMeasure T) := by
+  have hfun : (fun X : ι × Fin T → ℝ =>
+        ((runStochastic pol.toDeterministicPolicy X T).map BanditStep.value).sum) =
+      fun X => ∑ i : ι, ∑ s : Fin T,
+        if (s : ℕ) < pullCount (runStochastic pol.toDeterministicPolicy X T) i then X (i, s)
+        else 0 :=
+    funext fun X => (sum_feedbackSum_eq _).symm.trans <|
+      sum_congr rfl fun i _ => feedbackSum_runStochastic_eq pol.toDeterministicPolicy X le_rfl i
+  rw [hfun]
+  exact integrable_finsetSum univ fun i _ =>
+    integrable_finsetSum univ fun s _ => B.integrable_rewardTerm pol T i s
+
 /-- **Wald's identity for stochastic bandits**: for every Borel-measurable deterministic policy
 `pol`, the expected cumulative reward over `T` rounds is `∑ i, μ_i * 𝔼[N_i(T)]`. -/
-theorem expectedReward_eq_sum_mean {pol : DeterministicPolicy ι}
-    (hpol : pol.IsMeasurable) (T : ℕ) :
+theorem expectedReward_eq_sum_mean (pol : MeasurablePolicy ι) (T : ℕ) :
     B.expectedReward pol T = ∑ i : ι, B.mean i * B.expectedPulls pol T i := by
   unfold expectedReward
-  have hint_term (i : ι) (s : Fin T) :
-      Integrable (fun X : ι × Fin T → ℝ =>
-        if (s : ℕ) < pullCount (runStochastic pol X T) i then X (i, s) else 0)
-        (B.sampleMeasure T) :=
-    ((measurePreserving_eval (fun p : ι × Fin T => B.law p.1) (i, s)).integrable_comp_of_integrable
-      (B.integrable_id i)).norm.mono'
-      (Measurable.ite (measurableSet_lt_pullCount pol hpol T i s)
-        (measurable_pi_apply (i, s)) measurable_const).aestronglyMeasurable
-      (ae_of_all _ fun X => by split_ifs <;> simp [abs_nonneg])
-  simp_rw [show ∀ X : ι × Fin T → ℝ, ((runStochastic pol X T).map BanditStep.value).sum =
-      ∑ i : ι, ∑ s : Fin T, if (s : ℕ) < pullCount (runStochastic pol X T) i then X (i, s) else 0
+  simp_rw [show ∀ X : ι × Fin T → ℝ,
+      ((runStochastic pol.toDeterministicPolicy X T).map BanditStep.value).sum =
+      ∑ i : ι, ∑ s : Fin T,
+        if (s : ℕ) < pullCount (runStochastic pol.toDeterministicPolicy X T) i then X (i, s) else 0
     from fun X => (sum_feedbackSum_eq _).symm.trans <|
-      sum_congr rfl fun i _ => feedbackSum_runStochastic_eq pol X le_rfl i]
-  rw [integral_finsetSum univ fun i _ => integrable_finsetSum univ fun s _ => hint_term i s]
+      sum_congr rfl fun i _ => feedbackSum_runStochastic_eq pol.toDeterministicPolicy X le_rfl i]
+  rw [integral_finsetSum univ fun i _ =>
+    integrable_finsetSum univ fun s _ => B.integrable_rewardTerm pol T i s]
   refine sum_congr rfl fun i _ => ?_
-  rw [integral_finsetSum univ fun s _ => hint_term i s,
+  rw [integral_finsetSum univ fun s _ => B.integrable_rewardTerm pol T i s,
     sum_congr rfl (g := fun s : Fin T => B.mean i *
-        ∫ X, (if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0)
+        ∫ X, (if (s : ℕ) < pullCount (runStochastic pol.toDeterministicPolicy X T) i
+            then (1 : ℝ) else 0)
           ∂B.sampleMeasure T) fun s _ => by
       rw [sampleMeasure_def, integral_apply_eval_eq_integral_integral
         (μ := fun p : ι × Fin T => B.law p.1) (i := (i, s))
-        (Φ := fun X z => if (s : ℕ) < pullCount (runStochastic pol X T) i then z else 0)
+        (Φ := fun X z =>
+          if (s : ℕ) < pullCount (runStochastic pol.toDeterministicPolicy X T) i then z else 0)
         (fun X z => funext fun _ => by
-          simp [lt_pullCount_runStochastic_update_iff pol X le_rfl i s z]) (hint_term i s)]
+          simp [lt_pullCount_runStochastic_update_iff pol.toDeterministicPolicy X le_rfl i s z])
+        (B.integrable_rewardTerm pol T i s)]
       simpa only [show ∀ X : ι × Fin T → ℝ,
-          (∫ z, (if (s : ℕ) < pullCount (runStochastic pol X T) i then z else 0) ∂B.law i) =
-            B.mean i * (if (s : ℕ) < pullCount (runStochastic pol X T) i then (1 : ℝ) else 0)
+          (∫ z, (if (s : ℕ) < pullCount (runStochastic pol.toDeterministicPolicy X T) i
+              then z else 0) ∂B.law i) =
+            B.mean i * (if (s : ℕ) < pullCount (runStochastic pol.toDeterministicPolicy X T) i
+              then (1 : ℝ) else 0)
         from fun X => by split_ifs <;> simp [mean]] using integral_const_mul _ _, ← mul_sum,
     ← integral_finsetSum (univ : Finset (Fin T)) fun s _ => Integrable.of_mem_Icc 0 1
-      (Measurable.ite (measurableSet_lt_pullCount pol hpol T i s)
+      (Measurable.ite (measurableSet_lt_pullCount pol.toDeterministicPolicy pol.isMeasurable T i s)
         measurable_const measurable_const).aemeasurable
       (ae_of_all _ fun _ => by split_ifs <;> norm_num)]
   exact congrArg _ (integral_congr_ae (ae_of_all _ fun X =>
-    (natCast_pullCount_eq_sum_ite pol X i).symm))
+    (natCast_pullCount_eq_sum_ite pol.toDeterministicPolicy X i).symm))
 
 /-- **Stochastic regret decomposition** ([AuerCesaBianchiFischer2002, §2]): for every
 Borel-measurable deterministic policy `pol`, expected cumulative regret equals the gap-weighted sum
 of expected pull counts `∑ i, Δ_i * 𝔼[N_i(T)]`. -/
-theorem stochasticRegret_eq_pseudoRegret [Nonempty ι] {pol : DeterministicPolicy ι}
-    (hpol : pol.IsMeasurable) (T : ℕ) :
+theorem stochasticRegret_eq_pseudoRegret [Nonempty ι] (pol : MeasurablePolicy ι) (T : ℕ) :
     B.stochasticRegret pol T = B.pseudoRegret pol T := by
   unfold stochasticRegret pseudoRegret gap
-  rw [B.expectedReward_eq_sum_mean hpol T, ← B.sum_expectedPulls_eq hpol T,
+  rw [B.expectedReward_eq_sum_mean pol T, ← B.sum_expectedPulls_eq pol T,
     mul_comm _ B.bestMean, mul_sum]
   simp only [sub_mul, sum_sub_distrib]
 

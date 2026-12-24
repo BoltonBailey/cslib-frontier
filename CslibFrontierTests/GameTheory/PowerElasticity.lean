@@ -9,11 +9,6 @@ module
 
 import CslibFrontier.GameTheory.ResourceAllocation.PowerElasticity
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Tests and boundary witnesses for Exercises 17.4–17.5, Example 17.6, and Exercises 21.1–21.2
@@ -89,12 +84,18 @@ section Exercise21_1
 `[0, C]`. -/
 example :
     let G : KellyGame (Fin 2) := ⟨1, fun _ x => 3 + x⟩
-    (∀ x ∈ Icc (0 : ℝ) 1,
-      powerElasticityModifiedUtility 1 1 (G.utility 0) x = G.modifiedUtility 0 x - 3) ∧
-    StrictConcaveOn ℝ (Icc (0 : ℝ) 1) (powerElasticityModifiedUtility 2 1 (G.utility 0)) ∧
-    StrictMonoOn (powerElasticityModifiedUtility 2 1 (G.utility 0)) (Icc (0 : ℝ) 1) ∧
-    ContinuousOn (derivWithin (powerElasticityModifiedUtility 2 1 (G.utility 0)) (Ici 0))
-      (Ici 0) := by
+    ∃ hu : IsAdmissibleUtility (G.utility 0),
+      (∀ x ∈ Icc (0 : ℝ) 1,
+        powerElasticityModifiedUtility 1 1 (G.utility 0) le_rfl zero_lt_one hu x =
+          G.modifiedUtility 0 x - 3) ∧
+      StrictConcaveOn ℝ (Icc (0 : ℝ) 1)
+        (powerElasticityModifiedUtility 2 1 (G.utility 0) (by norm_num) zero_lt_one hu) ∧
+      StrictMonoOn (powerElasticityModifiedUtility 2 1 (G.utility 0) (by norm_num) zero_lt_one hu)
+        (Icc (0 : ℝ) 1) ∧
+      ContinuousOn
+        (derivWithin
+          (powerElasticityModifiedUtility 2 1 (G.utility 0) (by norm_num) zero_lt_one hu) (Ici 0))
+        (Ici 0) := by
   intro G
   have hu : IsAdmissibleUtility (G.utility 0) := by
     have hlin : IsAdmissibleUtility (fun x : ℝ => 1 * x) :=
@@ -106,10 +107,11 @@ example :
     simp only [G, smul_eq_mul, one_mul] at hc ⊢
     nlinarith
   have h1 : ∀ x ∈ Icc (0 : ℝ) 1,
-      powerElasticityModifiedUtility 1 1 (G.utility 0) x = G.modifiedUtility 0 x - 3 := by
+      powerElasticityModifiedUtility 1 1 (G.utility 0) le_rfl zero_lt_one hu x =
+        G.modifiedUtility 0 x - 3 := by
     intro x hx
     simpa only [G, add_zero] using powerElasticityModifiedUtility_one (G := G) zero_lt_one hu hx
-  exact ⟨h1,
+  exact ⟨hu, h1,
     powerElasticityModifiedUtility_strictConcaveOn (by norm_num) zero_lt_one hu,
     powerElasticityModifiedUtility_strictMonoOn (by norm_num) zero_lt_one hu,
     continuousOn_derivWithin_powerElasticityModifiedUtility (by norm_num) zero_lt_one hu⟩
@@ -119,35 +121,40 @@ Eq. (E1.1) is negative (`1 - z / C < 0`), so `powerElasticityModifiedUtility c 1
 decreases from `1` to `2` and does NOT satisfy `IsAdmissibleUtility` on all of `[0, ∞)` (only on
 the feasible domain `[0, C]`). -/
 example :
-    powerElasticityModifiedUtility 2 1 (fun x => x) 2 <
-      powerElasticityModifiedUtility 2 1 (fun x => x) 1 ∧
-    ¬ IsAdmissibleUtility (powerElasticityModifiedUtility 2 1 (fun x => x)) := by
+    ∃ (hu : IsAdmissibleUtility (fun x : ℝ => x)),
+      powerElasticityModifiedUtility 2 1 (fun x => x) (by norm_num) zero_lt_one hu 2 <
+        powerElasticityModifiedUtility 2 1 (fun x => x) (by norm_num) zero_lt_one hu 1 ∧
+      ¬ IsAdmissibleUtility
+        (powerElasticityModifiedUtility 2 1 (fun x => x) (by norm_num) zero_lt_one hu) := by
   have hu : IsAdmissibleUtility (fun x : ℝ => x) := by
     simpa only [one_mul] using KellyGame.isAdmissibleUtility_linear zero_lt_one
   have hc : (1 : ℝ) ≤ 2 := by norm_num
-  have hcont : ContinuousOn (powerElasticityModifiedUtility 2 1 (fun x => x)) (Icc 1 2) :=
+  have hcont : ContinuousOn (powerElasticityModifiedUtility 2 1 (fun x => x) hc zero_lt_one hu)
+      (Icc 1 2) :=
     fun x hx => ((hasDerivWithinAt_powerElasticityModifiedUtility hc zero_lt_one hu
       (by linarith [hx.1])).mono
       (fun y (hy : y ∈ Icc (1 : ℝ) 2) => mem_Ici.mpr (by linarith [hy.1]))).continuousWithinAt
-  have hdiff : DifferentiableOn ℝ (powerElasticityModifiedUtility 2 1 (fun x => x)) (Ioo 1 2) :=
+  have hdiff : DifferentiableOn ℝ
+      (powerElasticityModifiedUtility 2 1 (fun x => x) hc zero_lt_one hu) (Ioo 1 2) :=
     fun x hx => ((hasDerivWithinAt_powerElasticityModifiedUtility hc zero_lt_one hu
       (by linarith [hx.1])).hasDerivAt
       (Ici_mem_nhds (by linarith [hx.1]))).differentiableAt.differentiableWithinAt
   obtain ⟨ξ, hξ, hslope⟩ :=
-    exists_deriv_eq_slope (powerElasticityModifiedUtility 2 1 (fun x => x))
+    exists_deriv_eq_slope (powerElasticityModifiedUtility 2 1 (fun x => x) hc zero_lt_one hu)
       (by norm_num : (1 : ℝ) < 2) hcont hdiff
   have hξ_pos : 0 < ξ := by linarith [hξ.1]
-  have hderiv_neg : deriv (powerElasticityModifiedUtility 2 1 (fun x => x)) ξ < 0 := by
+  have hderiv_neg :
+      deriv (powerElasticityModifiedUtility 2 1 (fun x => x) hc zero_lt_one hu) ξ < 0 := by
     rw [((hasDerivWithinAt_powerElasticityModifiedUtility hc zero_lt_one hu hξ_pos.le).hasDerivAt
       (Ici_mem_nhds hξ_pos)).deriv]
     have hdu : derivWithin (fun t : ℝ => t) (Ici 0) ξ = 1 := by
       simpa only [one_mul] using KellyGame.derivWithin_linear (a := 1) hξ_pos.le
     rw [hdu, mul_one, div_one]
     exact div_neg_of_neg_of_pos (by linarith [hξ.1]) (by linarith [hξ.1])
-  have hlt : powerElasticityModifiedUtility 2 1 (fun x => x) 2 <
-      powerElasticityModifiedUtility 2 1 (fun x => x) 1 := by
+  have hlt : powerElasticityModifiedUtility 2 1 (fun x => x) hc zero_lt_one hu 2 <
+      powerElasticityModifiedUtility 2 1 (fun x => x) hc zero_lt_one hu 1 := by
     linarith [hslope, hderiv_neg]
-  refine ⟨hlt, fun hadm => ?_⟩
+  refine ⟨hu, hlt, fun hadm => ?_⟩
   have hinc := hadm.strictMonoOn (by norm_num : (0 : ℝ) ≤ 1) (by norm_num : (0 : ℝ) ≤ 2)
     (by norm_num : (1 : ℝ) < 2)
   linarith
@@ -158,12 +165,14 @@ inequality. -/
 example :
     let G : KellyGame (Fin 2) := ⟨1, fun _ x => x⟩
     let D := powerElasticityMechanism 2
-    ∃! θ, IsMarketNashEquilibrium D G θ ∧
-      IsPowerElasticityGameOptimum 2 G (marketAllocation D 1 θ) ∧
-      (∀ d', IsPowerElasticityGameOptimum 2 G d' → d' = marketAllocation D 1 θ) ∧
-      (∀ x, G.IsFeasibleAllocation x →
-        ∑ i, derivWithin (powerElasticityModifiedUtility 2 1 (G.utility i)) (Ici 0)
-            (marketAllocation D 1 θ i) * (x i - marketAllocation D 1 θ i) ≤ 0) := by
+    ∃ (hU : ∀ i : Fin 2, IsAdmissibleUtility (G.utility i)),
+      ∃! θ, IsMarketNashEquilibrium D G θ ∧
+        IsPowerElasticityGameOptimum 2 G (marketAllocation D 1 θ) ∧
+        (∀ d', IsPowerElasticityGameOptimum 2 G d' → d' = marketAllocation D 1 θ) ∧
+        (∀ x, G.IsFeasibleAllocation x →
+          ∑ i, derivWithin
+              (powerElasticityModifiedUtility 2 1 (G.utility i) (by norm_num) zero_lt_one (hU i))
+              (Ici 0) (marketAllocation D 1 θ i) * (x i - marketAllocation D 1 θ i) ≤ 0) := by
   intro G D
   have hU : ∀ i : Fin 2, IsAdmissibleUtility (G.utility i) := fun _ => by
     simpa only [G, one_mul] using KellyGame.isAdmissibleUtility_linear zero_lt_one
@@ -172,9 +181,55 @@ example :
     (isRegularMarketClearing_powerElasticity hc).existsUnique_isMarketNashEquilibrium
       (G := G) (by decide) zero_lt_one hU
   obtain ⟨hopt, hopt_uniq⟩ := hne.isPowerElasticityGameOptimum_unique hc (by decide) zero_lt_one hU
-  refine ⟨θ, ⟨hne, hopt, hopt_uniq, fun x hx =>
+  refine ⟨hU, θ, ⟨hne, hopt, hopt_uniq, fun x hx =>
     hne.variational_inequality_powerElasticity hc (by decide) zero_lt_one hU hx⟩,
     fun θ' hθ' => huniq θ' hθ'.1⟩
+
+/-- Negative regression witness: a discontinuous step utility `x ↦ if x < 1/2 then 0 else 100`
+fails differentiability on `[0, ∞)` and `IsAdmissibleUtility`, so `IsPowerElasticityGameOptimum`
+rejects every allocation on `stepGame` (blocking `derivWithin = 0` starvation of player `0`). -/
+example :
+    let stepUtil : ℝ → ℝ := fun x => if x < 1 / 2 then 0 else 100
+    let stepGame : KellyGame (Fin 2) := ⟨1, ![stepUtil, fun x => x]⟩
+    ¬ DifferentiableOn ℝ stepUtil (Ici 0) ∧
+    ¬ IsAdmissibleUtility stepUtil ∧
+    ¬ ∃ d, IsPowerElasticityGameOptimum 1 stepGame d := by
+  intro stepUtil stepGame
+  have hnd : ¬ DifferentiableOn ℝ stepUtil (Ici 0) := by
+    intro hdiff
+    have hcont : ContinuousWithinAt stepUtil (Ici 0) (1 / 2) :=
+      (hdiff (1 / 2) (by norm_num)).continuousWithinAt
+    rw [Metric.continuousWithinAt_iff] at hcont
+    obtain ⟨δ, hδ, hball⟩ := hcont 50 (by norm_num)
+    let x : ℝ := 1 / 2 - min (δ / 2) (1 / 4)
+    have hmin_pos : 0 < min (δ / 2) (1 / 4) := lt_min (by linarith) (by norm_num)
+    have hx_pos : 0 ≤ x := by dsimp only [x]; linarith [min_le_right (δ / 2) (1 / 4)]
+    have hx_lt : x < 1 / 2 := by dsimp only [x]; linarith
+    have hx_dist : dist x (1 / 2) < δ := by
+      rw [Real.dist_eq, abs_of_neg (by linarith)]
+      dsimp only [x]
+      linarith [min_le_left (δ / 2) (1 / 4)]
+    have hval := hball hx_pos hx_dist
+    have hs1 : stepUtil x = 0 := by dsimp only [stepUtil]; rw [ite_eq_left hx_lt]
+    have hs2 : stepUtil (1 / 2) = 100 := by dsimp only [stepUtil]; rw [ite_eq_right (lt_irrefl _)]
+    rw [hs1, hs2, Real.dist_eq] at hval
+    norm_num at hval
+  have hna : ¬ IsAdmissibleUtility stepUtil := fun hu => hnd hu.differentiableOn
+  refine ⟨hnd, hna, fun ⟨_, hd⟩ => hna (hd.admissible 0)⟩
+
+/-- Negative regression witness: `c = -1 < 1` (which would create a non-integrable pole at
+`z = C / 2` triggering `intervalIntegral.integral_undef`) and zero capacity `C = 0` are rejected
+by both `powerElasticityModifiedUtility` and `IsPowerElasticityGameOptimum` even on smooth
+admissible linear utilities. -/
+example :
+    let G : KellyGame (Fin 2) := ⟨1, fun _ x => x⟩
+    let G0 : KellyGame (Fin 2) := ⟨0, fun _ x => x⟩
+    ¬ (1 ≤ (-1 : ℝ)) ∧
+    (¬ ∃ d, IsPowerElasticityGameOptimum (-1) G d) ∧
+    (¬ ∃ d, IsPowerElasticityGameOptimum 1 G0 d) := by
+  intro G G0
+  refine ⟨by norm_num, fun ⟨_, hd⟩ => by linarith [hd.elasticity_ge_one],
+    fun ⟨_, hd⟩ => by linarith [hd.capacity_pos]⟩
 
 end Exercise21_1
 
@@ -185,9 +240,9 @@ section Exercise21_2
 /-- Concrete evaluations of `powerElasticityBeta` at `c = 1` (`3 / 4`) and `c = 2` (`4 √2 - 5`),
 with `β(D_c) ≤ ρ(D_c)` and `δ`-tightness witness. -/
 example :
-    powerElasticityBeta 1 = 3 / 4 ∧
-    powerElasticityBeta 2 = 4 * Real.sqrt 2 - 5 ∧
-    powerElasticityBeta 2 ≤ efficiencyRatio (powerElasticityMechanism 2) ∧
+    powerElasticityBeta 1 le_rfl = 3 / 4 ∧
+    powerElasticityBeta 2 (by norm_num) = 4 * Real.sqrt 2 - 5 ∧
+    powerElasticityBeta 2 (by norm_num) ≤ efficiencyRatio (powerElasticityMechanism 2) ∧
     (∃ (R : ℕ) (_ : 2 ≤ R) (G : KellyGame (Fin R)) (d θ : Fin R → ℝ),
       0 < G.capacity ∧
       (∀ r, IsAdmissibleUtility (G.utility r)) ∧

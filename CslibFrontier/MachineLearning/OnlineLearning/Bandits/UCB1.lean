@@ -36,8 +36,8 @@ horizon-free index policy for `[0, 1]`-bounded stochastic `K`-armed bandits (`St
   pull an arm maximizing the upper confidence index (`ucb1Index`) `x̄_i + √(2 ln t / n_i)`,
   breaking ties deterministically toward the least arm in `[LinearOrder ι]` (`ucb1Policy`).
 
-Because `ucb1Policy` is a `DeterministicPolicy ι`, it accesses only the observed `(arm, value)`
-pairs of previous pulls, and its deterministic tie-breaking makes it Borel-measurable
+Because `ucb1Policy` is a `MeasurablePolicy ι`, it accesses only the observed `(arm, value)`
+pairs of previous pulls, and its deterministic tie-breaking bundles Borel measurability
 (`ucb1Policy_isMeasurable`).
 
 ## Proof overview
@@ -142,36 +142,26 @@ private noncomputable def ucb1Choose [Nonempty ι] (hist : List (BanditStep ι))
       exact ⟨i, mem_filter.mpr ⟨mem_univ i, fun j => hi j (mem_univ j)⟩⟩
     M.min' hM
 
-/-- The deterministic `UCB1` bandit policy ([AuerCesaBianchiFischer2002, §2.1, Figure 1]). -/
-noncomputable def ucb1Policy [Nonempty ι] : DeterministicPolicy ι where
-  choose := ucb1Choose
-
-private theorem ucb1Policy_choose [Nonempty ι] (hist : List (BanditStep ι)) :
-    ucb1Policy.choose hist = ucb1Choose hist := by
-  rw [ucb1Policy]
-
-/-- While any arm is unpulled, `UCB1` selects the least unpulled arm. -/
-theorem ucb1Policy_choose_of_nonempty [Nonempty ι] {hist : List (BanditStep ι)}
+/-- While any arm is unpulled, `ucb1Choose` selects the least unpulled arm. -/
+private theorem ucb1Choose_of_nonempty [Nonempty ι] {hist : List (BanditStep ι)}
     (h : (unpulledArms hist).Nonempty) :
-    ucb1Policy.choose hist = (unpulledArms hist).min' h := by
-  simp only [ucb1Policy_choose, ucb1Choose, h, ↓reduceDIte]
+    ucb1Choose hist = (unpulledArms hist).min' h := by
+  simp only [ucb1Choose, h, ↓reduceDIte]
 
-/-- When all arms have been pulled (`unpulledArms hist = ∅`), the arm chosen by `UCB1` maximizes
-`ucb1Index hist` across all arms. -/
-theorem ucb1Index_le_choose_of_unpulled_empty [Nonempty ι] {hist : List (BanditStep ι)}
+/-- When all arms have been pulled, `ucb1Choose` maximizes `ucb1Index hist`. -/
+private theorem ucb1Index_le_ucb1Choose_of_unpulled_empty [Nonempty ι] {hist : List (BanditStep ι)}
     (h : ¬ (unpulledArms hist).Nonempty) (j : ι) :
-    ucb1Index hist j ≤ ucb1Index hist (ucb1Policy.choose hist) := by
-  simp only [ucb1Policy_choose, ucb1Choose, h, ↓reduceDIte]
+    ucb1Index hist j ≤ ucb1Index hist (ucb1Choose hist) := by
+  simp only [ucb1Choose, h, ↓reduceDIte]
   exact (mem_filter.mp
     (min'_mem (univ.filter fun m : ι => ∀ k : ι, ucb1Index hist k ≤ ucb1Index hist m) _)).2 j
 
-/-- Deterministic tie-breaking of `UCB1`: when all arms have been pulled,
-`ucb1Policy.choose hist ≤ i` for every arm `i` maximizing `ucb1Index hist`. -/
-theorem ucb1Policy_choose_le_of_unpulled_empty [Nonempty ι] {hist : List (BanditStep ι)}
+/-- When all arms have been pulled, `ucb1Choose` breaks ties toward the least maximizer. -/
+private theorem ucb1Choose_le_of_unpulled_empty [Nonempty ι] {hist : List (BanditStep ι)}
     (h : ¬ (unpulledArms hist).Nonempty) {i : ι}
     (hi : ∀ j : ι, ucb1Index hist j ≤ ucb1Index hist i) :
-    ucb1Policy.choose hist ≤ i := by
-  simp only [ucb1Policy_choose, ucb1Choose, h, ↓reduceDIte]
+    ucb1Choose hist ≤ i := by
+  simp only [ucb1Choose, h, ↓reduceDIte]
   exact min'_le _ i (mem_filter.mpr ⟨mem_univ i, hi⟩)
 
 omit [Fintype ι] in
@@ -195,44 +185,80 @@ private theorem measurableSet_least_argmax {α : Type*} [MeasurableSpace α] [Fi
     (Set.toFinite {k : ι | k < i}).measurableSet_biInter fun k _ =>
       (MeasurableSet.iInter fun j => measurableSet_le (hscore j) (hscore k)).compl
 
-/-- `ucb1Policy` is Borel-measurable: for fixed past arms `arms : Fin t → ι`, pull counts and
-`unpulledArms` do not depend on the observed reward values `vals : Fin t → ℝ`, and the index
-maximizer fiber is a finite Boolean combination of linear half-spaces. -/
-theorem ucb1Policy_isMeasurable [Nonempty ι] : (ucb1Policy (ι := ι)).IsMeasurable := by
+/-- `ucb1Choose` is Borel-measurable on finite-length transcripts. -/
+private theorem ucb1Choose_isMeasurable [Nonempty ι] :
+    ({choose := ucb1Choose} : DeterministicPolicy ι).IsMeasurable := by
   rw [DeterministicPolicy.isMeasurable_def]
   intro t arms i
   let H (vals : Fin t → ℝ) : List (BanditStep ι) := List.ofFn fun r => ⟨arms r, vals r⟩
   have hunpulled_const (vals : Fin t → ℝ) : unpulledArms (H vals) = unpulledArms (H 0) :=
     Finset.ext fun j => by simp [unpulledArms, H, pullCount_ofFn]
   by_cases hun : (unpulledArms (H 0)).Nonempty
-  · change MeasurableSet {vals | ucb1Policy.choose (H vals) = i}
-    simp_rw [fun vals => (ucb1Policy_choose_of_nonempty (hunpulled_const vals ▸ hun)).trans
+  · change MeasurableSet {vals | ucb1Choose (H vals) = i}
+    simp_rw [fun vals => (ucb1Choose_of_nonempty (hunpulled_const vals ▸ hun)).trans
       (show (unpulledArms (H vals)).min' _ = (unpulledArms (H 0)).min' hun by
         simp_rw [hunpulled_const vals])]
     exact MeasurableSet.const _
   · refine measurableSet_least_argmax (fun vals j => ucb1Index (H vals) j) (fun j => ?_)
-      (fun vals => ucb1Policy.choose (H vals))
-      (fun vals j => ucb1Index_le_choose_of_unpulled_empty (by rwa [hunpulled_const]) j)
-      (fun vals _ hk => ucb1Policy_choose_le_of_unpulled_empty (by rwa [hunpulled_const]) hk) i
+      (fun vals => ucb1Choose (H vals))
+      (fun vals j => ucb1Index_le_ucb1Choose_of_unpulled_empty (by rwa [hunpulled_const]) j)
+      (fun vals _ hk => ucb1Choose_le_of_unpulled_empty (by rwa [hunpulled_const]) hk) i
     simp_rw [ucb1Index_def, empiricalMean_def, H, pullCount_ofFn, feedbackSum_ofFn,
       List.length_ofFn]
     exact ((Finset.measurable_sum univ fun r _ => by
       by_cases hr : arms r = j <;> simp only [hr, ↓reduceIte]
       exacts [measurable_pi_apply r, measurable_const]).div_const _).add measurable_const
 
+/-- The Borel-measurable deterministic `UCB1` bandit policy
+([AuerCesaBianchiFischer2002, §2.1, Figure 1]). -/
+noncomputable def ucb1Policy [Nonempty ι] : MeasurablePolicy ι where
+  choose := ucb1Choose
+  isMeasurable := ucb1Choose_isMeasurable
+
+/-- While any arm is unpulled, `UCB1` selects the least unpulled arm. -/
+theorem ucb1Policy_choose_of_nonempty [Nonempty ι] {hist : List (BanditStep ι)}
+    (h : (unpulledArms hist).Nonempty) :
+    ucb1Policy.choose hist = (unpulledArms hist).min' h :=
+  ucb1Choose_of_nonempty h
+
+/-- When all arms have been pulled (`unpulledArms hist = ∅`), the arm chosen by `UCB1` maximizes
+`ucb1Index hist` across all arms. -/
+theorem ucb1Index_le_choose_of_unpulled_empty [Nonempty ι] {hist : List (BanditStep ι)}
+    (h : ¬ (unpulledArms hist).Nonempty) (j : ι) :
+    ucb1Index hist j ≤ ucb1Index hist (ucb1Policy.choose hist) :=
+  ucb1Index_le_ucb1Choose_of_unpulled_empty h j
+
+/-- Deterministic tie-breaking of `UCB1`: when all arms have been pulled,
+`ucb1Policy.choose hist ≤ i` for every arm `i` maximizing `ucb1Index hist`. -/
+theorem ucb1Policy_choose_le_of_unpulled_empty [Nonempty ι] {hist : List (BanditStep ι)}
+    (h : ¬ (unpulledArms hist).Nonempty) {i : ι}
+    (hi : ∀ j : ι, ucb1Index hist j ≤ ucb1Index hist i) :
+    ucb1Policy.choose hist ≤ i :=
+  ucb1Choose_le_of_unpulled_empty h hi
+
+/-- `ucb1Policy` is Borel-measurable: for fixed past arms `arms : Fin t → ι`, pull counts and
+`unpulledArms` do not depend on the observed reward values `vals : Fin t → ℝ`, and the index
+maximizer fiber is a finite Boolean combination of linear half-spaces. -/
+theorem ucb1Policy_isMeasurable [Nonempty ι] :
+    (ucb1Policy (ι := ι)).toDeterministicPolicy.IsMeasurable :=
+  ucb1Policy.isMeasurable
+
 /-- Initialization invariant: at round `r`, either every arm has been pulled at least once or at
 least `r` distinct arms have been pulled. -/
 private theorem card_pulled_ge_min [Nonempty ι] {T : ℕ} (X : ι × Fin T → ℝ) (r : ℕ) :
     min r (Fintype.card ι) ≤
-      (univ.filter fun i : ι => 0 < pullCount (runStochastic ucb1Policy X r) i).card := by
+      (univ.filter fun i : ι =>
+        0 < pullCount (runStochastic ucb1Policy.toDeterministicPolicy X r) i).card := by
   induction r with
   | zero => simp
   | succ r ih =>
-    set hist := runStochastic ucb1Policy X r
+    set hist := runStochastic ucb1Policy.toDeterministicPolicy X r
     set S := univ.filter fun i : ι => 0 < pullCount hist i
-    set S' := univ.filter fun i : ι => 0 < pullCount (runStochastic ucb1Policy X (r + 1)) i
+    set S' := univ.filter fun i : ι =>
+      0 < pullCount (runStochastic ucb1Policy.toDeterministicPolicy X (r + 1)) i
     have hsub : S ⊆ S' := fun j hj => mem_filter.mpr ⟨mem_univ j,
-      (mem_filter.mp hj).2.trans_le (pullCount_runStochastic_mono ucb1Policy X (Nat.le_succ r) j)⟩
+      (mem_filter.mp hj).2.trans_le
+        (pullCount_runStochastic_mono ucb1Policy.toDeterministicPolicy X (Nat.le_succ r) j)⟩
     by_cases hun : (unpulledArms hist).Nonempty
     · set a := (unpulledArms hist).min' hun
       have ha0 : pullCount hist a = 0 := (mem_filter.mp (min'_mem (unpulledArms hist) hun)).2
@@ -253,8 +279,9 @@ private theorem card_pulled_ge_min [Nonempty ι] {T : ℕ} (X : ι × Fin T → 
 /-- After `K = Fintype.card ι` rounds, `UCB1` has pulled every arm at least once. -/
 theorem one_le_pullCount_ucb1 [Nonempty ι] {T t : ℕ} (X : ι × Fin T → ℝ)
     (ht : Fintype.card ι ≤ t) (i : ι) :
-    1 ≤ pullCount (runStochastic ucb1Policy X t) i := by
-  have hmem : i ∈ univ.filter (fun j : ι => 0 < pullCount (runStochastic ucb1Policy X t) j) :=
+    1 ≤ pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i := by
+  have hmem : i ∈ univ.filter (fun j : ι =>
+      0 < pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) j) :=
     (eq_of_subset_of_card_le (subset_univ _)
       (min_eq_right ht ▸ card_pulled_ge_min X t)).symm ▸ mem_univ i
   exact Nat.succ_le_of_lt (mem_filter.mp hmem).2
@@ -263,16 +290,17 @@ theorem one_le_pullCount_ucb1 [Nonempty ι] {T t : ℕ} (X : ι × Fin T → ℝ
 only pulls unpulled arms; hence if `pullCount hist i ≥ 1` and `UCB1` pulls `i` at round `t`, we must
 have `Fintype.card ι ≤ t`. -/
 private theorem card_le_of_choose_of_pos [Nonempty ι] {T t : ℕ} (X : ι × Fin T → ℝ) {i : ι}
-    (hpos : 1 ≤ pullCount (runStochastic ucb1Policy X t) i)
-    (hchoose : ucb1Policy.choose (runStochastic ucb1Policy X t) = i) :
+    (hpos : 1 ≤ pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i)
+    (hchoose : ucb1Policy.choose (runStochastic ucb1Policy.toDeterministicPolicy X t) = i) :
     Fintype.card ι ≤ t := by
   by_contra hlt
-  set hist := runStochastic ucb1Policy X t
+  set hist := runStochastic ucb1Policy.toDeterministicPolicy X t
   have hun : (unpulledArms hist).Nonempty := by_contra fun hemp => by
     have hsum : Fintype.card ι ≤ t :=
       ((by simp : Fintype.card ι = ∑ _j : ι, 1).trans_le <| sum_le_sum fun j _ =>
         Nat.pos_of_ne_zero fun hj0 => hemp ⟨j, mem_filter.mpr ⟨mem_univ j, hj0⟩⟩).trans_eq
-        ((sum_pullCount_eq_length hist).trans (length_runStochastic ucb1Policy X t))
+        ((sum_pullCount_eq_length hist).trans
+          (length_runStochastic ucb1Policy.toDeterministicPolicy X t))
     omega
   have hmem : i ∈ unpulledArms hist := by
     rw [← hchoose, ucb1Policy_choose_of_nonempty hun]
@@ -347,21 +375,22 @@ private theorem measureReal_stackMean_deviation_le (B : StochasticBandit ι) {T 
 while `ℓ ≤ pullCount hist_t i`. -/
 private theorem pullCount_ucb1_le_add_sum [Nonempty ι] {T ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (X : ι × Fin T → ℝ) (i : ι) :
-    pullCount (runStochastic ucb1Policy X T) i ≤
+    pullCount (runStochastic ucb1Policy.toDeterministicPolicy X T) i ≤
       ℓ + ∑ t ∈ Ico (Fintype.card ι) T,
-        if ucb1Policy.choose (runStochastic ucb1Policy X t) = i ∧
-            ℓ ≤ pullCount (runStochastic ucb1Policy X t) i
+        if ucb1Policy.choose (runStochastic ucb1Policy.toDeterministicPolicy X t) = i ∧
+            ℓ ≤ pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i
           then 1 else 0 := by
   rw [pullCount_runStochastic_eq_card_filter, ← card_filter]
-  set S := (range T).filter fun t => ucb1Policy.choose (runStochastic ucb1Policy X t) = i
+  set S := (range T).filter fun t =>
+    ucb1Policy.choose (runStochastic ucb1Policy.toDeterministicPolicy X t) = i
   rw [← card_filter_add_card_filter_not (s := S)
-    (p := fun t => pullCount (runStochastic ucb1Policy X t) i < ℓ)]
+    (p := fun t => pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i < ℓ)]
   refine Nat.add_le_add ((card_le_card_of_injOn
-      (fun t => pullCount (runStochastic ucb1Policy X t) i)
+      (fun t => pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i)
       (fun _ ht => mem_range.mpr (mem_filter.mp ht).2) fun t₁ ht₁ t₂ ht₂ heq =>
-        le_antisymm (not_lt.mp fun h => (pullCount_runStochastic_lt_of_choose ucb1Policy X
+        le_antisymm (not_lt.mp fun h => (pullCount_runStochastic_lt_of_choose _ X
             (mem_filter.mp (mem_filter.mp ht₂).1).2 h).ne heq.symm)
-          (not_lt.mp fun h => (pullCount_runStochastic_lt_of_choose ucb1Policy X
+          (not_lt.mp fun h => (pullCount_runStochastic_lt_of_choose _ X
             (mem_filter.mp (mem_filter.mp ht₁).1).2 h).ne heq)).trans_eq (card_range ℓ))
     (card_le_card fun t ht =>
       let ⟨htS, hge⟩ := mem_filter.mp ht
@@ -388,14 +417,14 @@ private theorem ucb1_badRound_trichotomy [Nonempty ι] (B : StochasticBandit ι)
     (hKt : Fintype.card ι ≤ t) (htT : t < T) {i iStar : ι}
     (hiStar : B.mean iStar = B.bestMean) (hgap : 0 < B.gap i)
     (hx_le_ℓ : 8 * log T / B.gap i ^ 2 ≤ ℓ) {X : ι × Fin T → ℝ}
-    (hch : ucb1Policy.choose (runStochastic ucb1Policy X t) = i)
-    (hℓ_le_ni : ℓ ≤ pullCount (runStochastic ucb1Policy X t) i) :
+    (hch : ucb1Policy.choose (runStochastic ucb1Policy.toDeterministicPolicy X t) = i)
+    (hℓ_le_ni : ℓ ≤ pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i) :
     ∃ s : Fin t,
       stackMean X iStar (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT)) ≤
           B.mean iStar - √(2 * log t / (s.val + 1 : ℕ)) ∨
         B.mean i + √(2 * log t / (s.val + 1 : ℕ)) ≤
           stackMean X i (s.val + 1) (Nat.succ_le_of_lt (s.isLt.trans htT)) := by
-  let hist := runStochastic ucb1Policy X t
+  let hist := runStochastic ucb1Policy.toDeterministicPolicy X t
   have hidx_le : ucb1Index hist iStar ≤ ucb1Index hist i :=
     hch ▸ ucb1Index_le_choose_of_unpulled_empty (fun ⟨j, hj⟩ =>
       (Nat.ne_of_gt (one_le_pullCount_ucb1 X hKt j)) (mem_filter.mp hj).2) iStar
@@ -405,9 +434,9 @@ private theorem ucb1_badRound_trichotomy [Nonempty ι] (B : StochasticBandit ι)
   have hs_i_1 : 1 ≤ s_i := one_le_pullCount_ucb1 X hKt i
   have hs_star_t : s_star ≤ t := (pullCount_le_length hist iStar).trans_eq (length_runStochastic ..)
   have hs_i_t : s_i ≤ t := (pullCount_le_length hist i).trans_eq (length_runStochastic ..)
-  rw [ucb1Index_def, ucb1Index_def, length_runStochastic ucb1Policy X t,
-    empiricalMean_runStochastic_eq_stackMean ucb1Policy htT.le X iStar,
-    empiricalMean_runStochastic_eq_stackMean ucb1Policy htT.le X i] at hidx_le
+  rw [ucb1Index_def, ucb1Index_def, length_runStochastic ucb1Policy.toDeterministicPolicy X t,
+    empiricalMean_runStochastic_eq_stackMean ucb1Policy.toDeterministicPolicy htT.le X iStar,
+    empiricalMean_runStochastic_eq_stackMean ucb1Policy.toDeterministicPolicy htT.le X i] at hidx_le
   have hbonus_le : 2 * √(2 * log t / s_i) ≤ B.gap i := by
     have hfrac : 2 * log t / s_i ≤ (B.gap i / 2) ^ 2 :=
       (div_le_iff₀ (show (0 : ℝ) < s_i by cast_linarith)).mpr <| by
@@ -431,8 +460,9 @@ private theorem measureReal_badRound_le [Nonempty ι] (B : StochasticBandit ι) 
     (hiStar : B.mean iStar = B.bestMean) (hgap : 0 < B.gap i)
     (hx_le_ℓ : 8 * log T / B.gap i ^ 2 ≤ ℓ) :
     (B.sampleMeasure T).real
-        {X : ι × Fin T → ℝ | ucb1Policy.choose (runStochastic ucb1Policy X t) = i ∧
-          ℓ ≤ pullCount (runStochastic ucb1Policy X t) i} ≤
+        {X : ι × Fin T → ℝ |
+          ucb1Policy.choose (runStochastic ucb1Policy.toDeterministicPolicy X t) = i ∧
+            ℓ ≤ pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i} ≤
       2 / (t : ℝ) ^ 3 := by
   let E (p : Bool × Fin t) : Set (ι × Fin T → ℝ) :=
     if p.1 then
@@ -466,26 +496,26 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
   rcases eq_or_lt_of_le hT with rfl | hT2
   · simp only [Nat.cast_one, log_one, mul_zero, zero_div, zero_add]
     linarith [show (∑ j, B.expectedPulls ucb1Policy 1 j) = 1 by
-        simpa using B.sum_expectedPulls_eq ucb1Policy_isMeasurable 1,
+        simpa using B.sum_expectedPulls_eq ucb1Policy 1,
       single_le_sum (fun j _ => B.expectedPulls_nonneg ucb1Policy 1 j) (mem_univ i)]
   have hlogT_pos : 0 < log T := log_pos (by exact_mod_cast hT2)
   set x := 8 * log T / B.gap i ^ 2
   set ℓ := ⌈x⌉₊
   let badRound (t : ℕ) : Set (ι × Fin T → ℝ) :=
-    {X | ucb1Policy.choose (runStochastic ucb1Policy X t) = i ∧
-      ℓ ≤ pullCount (runStochastic ucb1Policy X t) i}
+    {X | ucb1Policy.choose (runStochastic ucb1Policy.toDeterministicPolicy X t) = i ∧
+      ℓ ≤ pullCount (runStochastic ucb1Policy.toDeterministicPolicy X t) i}
   have hbad_meas (t : ℕ) : MeasurableSet (badRound t) :=
-    (measurableSet_choose_runStochastic ucb1Policy ucb1Policy_isMeasurable t i).inter
-      ((measurable_pullCount ucb1Policy ucb1Policy_isMeasurable t i) measurableSet_Ici)
+    (measurableSet_choose_runStochastic _ ucb1Policy_isMeasurable t i).inter
+      ((measurable_pullCount _ ucb1Policy_isMeasurable t i) measurableSet_Ici)
   have hint_bad : ∀ t ∈ Ico (Fintype.card ι) T,
       Integrable ((badRound t).indicator fun _ => (1 : ℝ)) (B.sampleMeasure T) := fun t _ =>
     Integrable.of_mem_Icc 0 1 (measurable_const.indicator (hbad_meas t)).aemeasurable
       (ae_of_all _ fun X => by by_cases h : X ∈ badRound t <;> simp [h])
-  have hint_le := integral_mono (B.integrable_pullCount ucb1Policy_isMeasurable T i)
+  have hint_le := integral_mono (B.integrable_pullCount ucb1Policy T i)
     ((integrable_const (ℓ : ℝ)).add (integrable_finsetSum _ hint_bad)) fun X => by
       simpa [Set.indicator_apply, badRound] using
         (Nat.cast_le.mpr (pullCount_ucb1_le_add_sum (Nat.ceil_pos.mpr (by positivity)) X i) :
-          (pullCount (runStochastic ucb1Policy X T) i : ℝ) ≤ _)
+          (pullCount (runStochastic ucb1Policy.toDeterministicPolicy X T) i : ℝ) ≤ _)
   simp only [Pi.add_apply] at hint_le
   rw [← B.expectedPulls_def, integral_add (integrable_const _) (integrable_finsetSum _ hint_bad),
     integral_const, probReal_univ, smul_eq_mul, one_mul, integral_finsetSum _ hint_bad,
@@ -504,7 +534,7 @@ theorem ucb1_stochasticRegret_le_sharp [Nonempty ι] (B : StochasticBandit ι) {
     B.stochasticRegret ucb1Policy T ≤
       (∑ i ∈ univ.filter (fun i => 0 < B.gap i), 8 * log T / B.gap i) +
         2 * ∑ i : ι, B.gap i := by
-  rw [B.stochasticRegret_eq_pseudoRegret ucb1Policy_isMeasurable T, B.pseudoRegret_def,
+  rw [B.stochasticRegret_eq_pseudoRegret ucb1Policy T, B.pseudoRegret_def,
     sum_filter, mul_sum, ← sum_add_distrib]
   refine sum_le_sum fun i _ => ?_
   by_cases hpos : 0 < B.gap i
@@ -533,7 +563,7 @@ theorem ucb1_stochasticRegret_le_sqrt_add [Nonempty ι] (B : StochasticBandit ι
     (hT : 1 ≤ T) :
     B.stochasticRegret ucb1Policy T ≤
       √((Fintype.card ι : ℝ) * T * (8 * log T + 2)) := by
-  rw [B.stochasticRegret_eq_pseudoRegret ucb1Policy_isMeasurable T, B.pseudoRegret_def]
+  rw [B.stochasticRegret_eq_pseudoRegret ucb1Policy T, B.pseudoRegret_def]
   have hlog_nonneg : 0 ≤ log T := log_nonneg (by exact_mod_cast hT)
   have hsq_arm (i : ι) : (B.gap i * B.expectedPulls ucb1Policy T i) ^ 2 ≤
       B.expectedPulls ucb1Policy T i * (8 * log T + 2) := by
@@ -547,7 +577,7 @@ theorem ucb1_stochasticRegret_le_sqrt_add [Nonempty ι] (B : StochasticBandit ι
       positivity
   refine le_sqrt_of_sq_le <| (sq_sum_le_card_mul_sum_sq (s := univ)).trans <|
     (mul_le_mul_of_nonneg_left (sum_le_sum fun i _ => hsq_arm i) (Nat.cast_nonneg _)).trans_eq ?_
-  rw [card_univ, ← sum_mul, B.sum_expectedPulls_eq ucb1Policy_isMeasurable T, mul_assoc]
+  rw [card_univ, ← sum_mul, B.sum_expectedPulls_eq ucb1Policy T, mul_assoc]
 
 /-- **Minimax `O(√(K T ln T))` expected regret of `UCB1`** (compare [BubeckCesaBianchi2012,
 Theorem 2.1], locator not re-verified against primary PDF): for every `[0, 1]`-bounded stochastic

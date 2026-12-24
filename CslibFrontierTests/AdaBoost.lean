@@ -51,7 +51,7 @@ noncomputable def stump (D : Fin 3 → ℝ) : ℕ → Bool :=
 /-- The stump learner has edge `1/6`: the least of three weights summing to `1` is at most
 `1/3`. -/
 theorem isWeakLearner_stump : IsWeakLearner S stump (1 / 6) := by
-  intro D _ hD
+  refine ⟨by decide, fun D _ hD => ?_⟩
   rw [Fin.sum_univ_three] at hD
   unfold stump
   split_ifs with h1 h2
@@ -109,8 +109,30 @@ theorem adaBoost_one_le :
 not have edge `1/4`. -/
 theorem not_isWeakLearner_constTrue : ¬IsWeakLearner S (fun _ => constTrue) (1 / 4) := by
   intro h
-  have := h (fun _ => 1 / 3) (fun _ => by norm_num) (by rw [Fin.sum_univ_three]; norm_num)
+  have := h.weightedError_le (fun _ => 1 / 3) (fun _ => by norm_num)
+    (by rw [Fin.sum_univ_three]; norm_num)
   rw [weightedError_constTrue] at this
   norm_num at this
+
+/-! ### Empty-sample boundary (`m = 0`) and dropped `[NeZero m]` checks -/
+
+/-- `IsWeakLearner` rejects empty samples (`m = 0`), ruling out vacuous satisfaction with
+impossible edges such as `γ = 1000`. -/
+theorem not_isWeakLearner_empty_impossible_edge :
+    ¬ IsWeakLearner (Fin.elim0 : Fin 0 → Unit × Bool) (fun _ _ => false) (1000 : ℝ) :=
+  fun h => Nat.lt_irrefl 0 h.sampleSize_pos
+
+/-- More generally, no learner satisfies `IsWeakLearner` on an empty sample for any real `γ`. -/
+theorem not_isWeakLearner_empty {α : Type*} (A : (Fin 0 → ℝ) → α → Bool) (γ : ℝ) :
+    ¬ IsWeakLearner (Fin.elim0 : Fin 0 → α × Bool) A γ :=
+  fun h => Nat.lt_irrefl 0 h.sampleSize_pos
+
+/-- Positive sibling check: `rounds_error_le` and `empiricalMiscount_adaBoost_eq_zero` discharge
+nonemptiness directly from `IsWeakLearner` without a separate `[NeZero m]` instance. -/
+theorem rounds_error_and_consistency_from_isWeakLearner :
+    (rounds S stump 0).error S ≤ 1 / 2 - 1 / 6 ∧
+      empiricalMiscount (adaBoost S stump 40) S = 0 :=
+  ⟨isWeakLearner_stump.rounds_error_le 0,
+    isWeakLearner_stump.empiricalMiscount_adaBoost_eq_zero (by norm_num) log_three_lt⟩
 
 end CslibFrontierTests.AdaBoost

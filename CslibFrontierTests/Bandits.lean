@@ -15,10 +15,7 @@ import CslibFrontier.MachineLearning.OnlineLearning.Calibration
 import CslibFrontier.MachineLearning.OnlineLearning.FPL
 import CslibFrontier.MachineLearning.Rademacher.ConvexHull
 import CslibFrontier.MachineLearning.Rademacher.Linear
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 
 /-!
 # Online learning, multi-armed bandits, Blackwell calibration, and boosting margin tests
@@ -304,7 +301,7 @@ example (T : ℕ) :
           (by norm_num)⟩
     B.stochasticRegret ucb1Policy T = 0 := by
   intro B
-  rw [B.stochasticRegret_eq_pseudoRegret ucb1Policy_isMeasurable T, B.pseudoRegret_def,
+  rw [B.stochasticRegret_eq_pseudoRegret ucb1Policy T, B.pseudoRegret_def,
     Fintype.sum_unique]
   obtain ⟨a, _, ha⟩ := B.exists_optimal_arm
   have h0 : B.gap () = 0 := by simpa [Subsingleton.elim a ()] using ha
@@ -312,9 +309,320 @@ example (T : ℕ) :
 
 /-- `T = 0` boundary check for `StochasticBandit.stochasticRegret` on `twoArmStochastic`. -/
 example : twoArmStochastic.stochasticRegret ucb1Policy 0 = 0 := by
-  rw [twoArmStochastic.stochasticRegret_eq_pseudoRegret ucb1Policy_isMeasurable 0,
+  rw [twoArmStochastic.stochasticRegret_eq_pseudoRegret ucb1Policy 0,
     twoArmStochastic.pseudoRegret_def]
   simp [StochasticBandit.expectedPulls_def]
+
+/-! ### Measurability guard regression witnesses (Vitali rejection and measurable threshold) -/
+
+/-- Additive subgroup `ℚ ⊆ ℝ` used to build a non-measurable Vitali set in `[0, 1/2]`. -/
+private noncomputable def ratSubgroup : AddSubgroup ℝ :=
+  (Rat.castHom ℝ).range.toAddSubgroup
+
+private theorem mem_ratSubgroup_iff {x : ℝ} : x ∈ ratSubgroup ↔ ∃ q : ℚ, (q : ℝ) = x :=
+  Iff.rfl
+
+private theorem exists_rep_in_half (c : ℝ ⧸ ratSubgroup) :
+    ∃ x : ℝ, x ∈ Set.Icc (0 : ℝ) (1 / 2) ∧ (x : ℝ ⧸ ratSubgroup) = c := by
+  refine Quotient.inductionOn c fun y => ?_
+  obtain ⟨q, hq1, hq2⟩ := exists_rat_btwn (show y - 1 / 2 < y by linarith)
+  refine ⟨y - q, ⟨by linarith, by linarith⟩, ?_⟩
+  rw [QuotientAddGroup.eq, mem_ratSubgroup_iff]
+  exact ⟨q, by ring⟩
+
+/-- Vitali subset `V ⊆ [0, 1/2]` picking one `ℚ`-coset representative per coset. -/
+private noncomputable def vitaliSet : Set ℝ :=
+  Set.range fun c : ℝ ⧸ ratSubgroup => (exists_rep_in_half c).choose
+
+private theorem vitaliTranslate_disjoint :
+    Pairwise (Function.onFun Disjoint fun q : Set.Icc (-1 : ℚ) 1 =>
+      (fun x : ℝ => x + (q.val : ℝ)) '' vitaliSet) := by
+  intro q₁ q₂ hne
+  refine Set.disjoint_left.mpr ?_
+  rintro y ⟨_, ⟨c₁, rfl⟩, hy₁⟩ ⟨_, ⟨c₂, rfl⟩, hy₂⟩
+  have heq : (exists_rep_in_half c₁).choose + (q₁.val : ℝ) =
+      (exists_rep_in_half c₂).choose + (q₂.val : ℝ) := hy₁.trans hy₂.symm
+  have hdiff : -(exists_rep_in_half c₁).choose + (exists_rep_in_half c₂).choose ∈ ratSubgroup := by
+    rw [mem_ratSubgroup_iff]
+    exact ⟨q₁.val - q₂.val, by push_cast; linarith⟩
+  have hc : c₁ = c₂ := by
+    rw [← (exists_rep_in_half c₁).choose_spec.2, ← (exists_rep_in_half c₂).choose_spec.2,
+      QuotientAddGroup.eq]
+    exact hdiff
+  subst hc
+  exact hne (Subtype.ext (Rat.cast_injective (by linarith : (q₁.val : ℝ) = (q₂.val : ℝ))))
+
+private theorem vitaliTranslate_cover :
+    Set.Icc (0 : ℝ) (1 / 2) ⊆
+      ⋃ q : Set.Icc (-1 : ℚ) 1, (fun x : ℝ => x + (q.val : ℝ)) '' vitaliSet := by
+  intro y hy
+  let c : ℝ ⧸ ratSubgroup := (y : ℝ ⧸ ratSubgroup)
+  have hx := (exists_rep_in_half c).choose_spec.1
+  have hrel : -(exists_rep_in_half c).choose + y ∈ ratSubgroup := by
+    rw [← QuotientAddGroup.eq, (exists_rep_in_half c).choose_spec.2]
+  obtain ⟨q, hq⟩ := mem_ratSubgroup_iff.mp hrel
+  have hq_mem : q ∈ Set.Icc (-1 : ℚ) 1 :=
+    ⟨by exact_mod_cast (by linarith [hy.1, hy.2, hx.1, hx.2] : (-1 : ℝ) ≤ (q : ℝ)),
+     by exact_mod_cast (by linarith [hy.1, hy.2, hx.1, hx.2] : (q : ℝ) ≤ 1)⟩
+  exact Set.mem_iUnion.mpr ⟨⟨q, hq_mem⟩, (exists_rep_in_half c).choose, ⟨c, rfl⟩, by linarith⟩
+
+private theorem infinite_rat_Icc : Infinite (Set.Icc (-1 : ℚ) 1) := by
+  let emb : ℕ → Set.Icc (-1 : ℚ) 1 := fun n =>
+    ⟨(1 : ℚ) / ((n : ℚ) + 2),
+      ⟨by have : (0 : ℚ) ≤ 1 / ((n : ℚ) + 2) := by positivity
+          linarith,
+       by rw [div_le_one (by positivity)]; linarith [Nat.cast_nonneg (α := ℚ) n]⟩⟩
+  refine Infinite.of_injective emb fun a b hab => ?_
+  have hval : (1 : ℚ) / ((a : ℚ) + 2) = 1 / ((b : ℚ) + 2) := congrArg Subtype.val hab
+  have := (div_eq_div_iff (by positivity : (a : ℚ) + 2 ≠ 0)
+    (by positivity : (b : ℚ) + 2 ≠ 0)).mp hval
+  exact_mod_cast (by linarith : (a : ℚ) = (b : ℚ))
+
+private theorem vitaliSet_not_measurableSet : ¬ MeasurableSet vitaliSet := by
+  intro hmeas
+  let S : Set ℚ := Set.Icc (-1 : ℚ) 1
+  let T : S → Set ℝ := fun q => (fun x => x + (q.val : ℝ)) '' vitaliSet
+  have hT_pre : ∀ q : S, T q = (fun x => x + -(q.val : ℝ)) ⁻¹' vitaliSet := fun q => by
+    ext y
+    simp only [T, Set.mem_image, Set.mem_preimage]
+    exact ⟨fun ⟨x, hx, hxy⟩ => by simpa [← hxy] using hx,
+      fun hy => ⟨y + -(q.val : ℝ), hy, by ring⟩⟩
+  have hT_meas : ∀ q : S, MeasurableSet (T q) := fun q =>
+    hT_pre q ▸ (measurable_id.add_const (-(q.val : ℝ))) hmeas
+  have hunion : volume (⋃ q : S, T q) = ∑' _ : S, volume vitaliSet := by
+    rw [measure_iUnion vitaliTranslate_disjoint hT_meas]
+    refine tsum_congr fun q => ?_
+    change volume (T q) = volume vitaliSet
+    rw [hT_pre q]
+    exact measure_preimage_add_right volume (-(q.val : ℝ)) vitaliSet
+  have hbound : (⋃ q : S, T q) ⊆ Set.Icc (-1 : ℝ) (3 / 2) := Set.iUnion_subset fun q => by
+    rintro _ ⟨_, ⟨c, rfl⟩, rfl⟩
+    have hx := (exists_rep_in_half c).choose_spec.1
+    have hq1 : (-1 : ℝ) ≤ (q.val : ℝ) := by exact_mod_cast q.property.1
+    have hq2 : (q.val : ℝ) ≤ 1 := by exact_mod_cast q.property.2
+    exact ⟨by linarith [hx.1], by linarith [hx.2]⟩
+  rcases eq_or_ne (volume vitaliSet) 0 with h0 | hpos
+  · have hle : volume (Set.Icc (0 : ℝ) (1 / 2)) ≤ 0 :=
+      (measure_mono vitaliTranslate_cover).trans (by rw [hunion, h0]; simp)
+    rw [Real.volume_Icc] at hle
+    norm_num at hle
+  · have : Infinite S := infinite_rat_Icc
+    have hfin : (⊤ : ℝ≥0∞) ≤ volume (Set.Icc (-1 : ℝ) (3 / 2)) :=
+      (ENNReal.tsum_const_eq_top_of_ne_zero hpos).symm.trans_le
+        (hunion ▸ measure_mono hbound)
+    rw [Real.volume_Icc] at hfin
+    exact ENNReal.ofReal_ne_top (top_unique hfin)
+
+open scoped Classical in
+/-- Negative regression witness: the non-measurable Vitali policy fails
+`DeterministicPolicy.IsMeasurable` and therefore cannot be promoted to a `MeasurablePolicy` or
+passed to `expectedPulls`, `expectedReward`, `stochasticRegret`, or `pseudoRegret`. -/
+example :
+    let vitaliPolicy : DeterministicPolicy (Fin 3) :=
+      { choose := fun
+          | [] => 0
+          | [s] => if s.value ∈ vitaliSet then 1 else 2
+          | _ => 1 }
+    ¬ vitaliPolicy.IsMeasurable ∧
+      ¬ ∃ pol : MeasurablePolicy (Fin 3), pol.toDeterministicPolicy = vitaliPolicy := by
+  intro vitaliPolicy
+  have hnot : ¬ vitaliPolicy.IsMeasurable := by
+    intro hmeas
+    rw [DeterministicPolicy.isMeasurable_def] at hmeas
+    have hfib := hmeas 1 (fun _ => 0) 1
+    have hpre : (fun x : ℝ => (fun _ : Fin 1 => x)) ⁻¹'
+        {vals : Fin 1 → ℝ |
+          vitaliPolicy.choose (List.ofFn fun r : Fin 1 => ⟨(0 : Fin 3), vals r⟩) = 1} =
+        vitaliSet := by
+      ext x
+      simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.ofFn_succ, List.ofFn_zero, vitaliPolicy]
+      by_cases hx : x ∈ vitaliSet <;> simp [hx]
+    exact vitaliSet_not_measurableSet (hpre ▸ (Measurable.of_eval fun _ => measurable_id) hfib)
+  exact ⟨hnot, fun ⟨pol, hpol⟩ => hnot (hpol ▸ pol.isMeasurable)⟩
+
+/-- 3-arm `[0, 1]`-reward stochastic bandit `(Uniform[0, 1], δ_0, δ_{1/4})` (`μ* = 1/2`). -/
+private noncomputable def bandit3 : StochasticBandit (Fin 3) where
+  law := ![volume.restrict (Set.Icc (0 : ℝ) 1), Measure.dirac 0, Measure.dirac (1 / 4)]
+  isProb i := by
+    fin_cases i
+    · exact ⟨by simp [Real.volume_Icc]⟩
+    · change IsProbabilityMeasure (Measure.dirac (0 : ℝ)); infer_instance
+    · change IsProbabilityMeasure (Measure.dirac (1 / 4 : ℝ)); infer_instance
+  mem_unitInterval i := by
+    fin_cases i
+    · exact (ae_restrict_mem measurableSet_Icc).mono fun _ hx => hx
+    · simp
+    · exact (ae_dirac_iff (p := (· ∈ Set.Icc (0 : ℝ) 1)) measurableSet_Icc).mpr (by norm_num)
+
+private noncomputable def thresholdDetPolicy : DeterministicPolicy (Fin 3) where
+  choose
+    | [] => 0
+    | [s] => if s.value ≤ 1 / 2 then 1 else 2
+    | _ => 1
+
+private theorem thresholdDetPolicy_isMeasurable : thresholdDetPolicy.IsMeasurable := by
+  rw [DeterministicPolicy.isMeasurable_def]
+  intro t arms i
+  cases t with
+  | zero =>
+    simpa only [List.ofFn_zero, thresholdDetPolicy] using MeasurableSet.const ((0 : Fin 3) = i)
+  | succ t =>
+    cases t with
+    | zero =>
+      change MeasurableSet
+        {vals : Fin 1 → ℝ | (if vals 0 ≤ 1 / 2 then (1 : Fin 3) else 2) = i}
+      have hle : MeasurableSet {vals : Fin 1 → ℝ | vals 0 ≤ 1 / 2} :=
+        measurableSet_le (measurable_pi_apply 0) measurable_const
+      fin_cases i
+      · exact (show {vals : Fin 1 → ℝ | (if vals 0 ≤ 1 / 2 then (1 : Fin 3) else 2) = 0} = ∅ by
+          ext vals; simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+          split_ifs <;> decide) ▸ MeasurableSet.empty
+      · exact (show {vals : Fin 1 → ℝ | (if vals 0 ≤ 1 / 2 then (1 : Fin 3) else 2) = 1} =
+          {vals | vals 0 ≤ 1 / 2} by
+          ext vals; simp only [Set.mem_ofPred_eq]
+          by_cases h : vals 0 ≤ 1 / 2
+          · rw [ite_eq_left h]; exact iff_of_true rfl h
+          · rw [ite_eq_right h]; exact iff_of_false (by decide) h) ▸ hle
+      · exact (show {vals : Fin 1 → ℝ | (if vals 0 ≤ 1 / 2 then (1 : Fin 3) else 2) = 2} =
+          {vals | vals 0 ≤ 1 / 2}ᶜ by
+          ext vals; simp only [Set.mem_ofPred_eq, Set.mem_compl_iff]
+          by_cases h : vals 0 ≤ 1 / 2
+          · rw [ite_eq_left h]; exact iff_of_false (by decide) (not_not.mpr h)
+          · rw [ite_eq_right h]; exact iff_of_true rfl h) ▸ hle.compl
+    | succ _ =>
+      simpa only [List.ofFn_succ, thresholdDetPolicy] using MeasurableSet.const ((1 : Fin 3) = i)
+
+/-- Measurable threshold counterpart of `vitaliPolicy`: pulls Arm `0` at round `0`, Arm `1` iff
+`x₀ ≤ 1/2` else Arm `2` at round `1`, and Arm `1` at rounds `≥ 2`. -/
+private noncomputable def thresholdPolicy : MeasurablePolicy (Fin 3) :=
+  ⟨thresholdDetPolicy, thresholdDetPolicy_isMeasurable⟩
+
+private theorem thresholdPolicy_pullCounts_4 (X : Fin 3 × Fin 4 → ℝ) :
+    pullCount (runStochastic thresholdPolicy.toDeterministicPolicy X 4) 0 = 1 ∧
+    pullCount (runStochastic thresholdPolicy.toDeterministicPolicy X 4) 1 =
+      (if X (0, 0) ≤ 1 / 2 then 3 else 2) ∧
+    pullCount (runStochastic thresholdPolicy.toDeterministicPolicy X 4) 2 =
+      (if X (0, 0) ≤ 1 / 2 then 0 else 1) := by
+  have h1 : runStochastic thresholdPolicy.toDeterministicPolicy X 1 = [⟨0, X (0, 0)⟩] := by
+    rw [runStochastic_succ, runStochastic_zero]
+    simp [thresholdPolicy, thresholdDetPolicy]
+  by_cases h : X (0, 0) ≤ 1 / 2
+  · have hch : thresholdPolicy.toDeterministicPolicy.choose [⟨0, X (0, 0)⟩] = 1 :=
+      ite_eq_left h
+    have h2 : runStochastic thresholdPolicy.toDeterministicPolicy X 2 =
+        [⟨0, X (0, 0)⟩, ⟨1, X (1, 0)⟩] := by
+      rw [runStochastic_succ, h1]
+      dsimp only
+      rw [hch]
+      simp
+    have h3 : runStochastic thresholdPolicy.toDeterministicPolicy X 3 =
+        [⟨0, X (0, 0)⟩, ⟨1, X (1, 0)⟩, ⟨1, X (1, 1)⟩] := by
+      rw [runStochastic_succ, h2]
+      simp [thresholdPolicy, thresholdDetPolicy]
+    rw [runStochastic_succ, h3, ite_eq_left h, ite_eq_left h]
+    simp [thresholdPolicy, thresholdDetPolicy]
+  · have hch : thresholdPolicy.toDeterministicPolicy.choose [⟨0, X (0, 0)⟩] = 2 :=
+      ite_eq_right h
+    have h2 : runStochastic thresholdPolicy.toDeterministicPolicy X 2 =
+        [⟨0, X (0, 0)⟩, ⟨2, X (2, 0)⟩] := by
+      rw [runStochastic_succ, h1]
+      dsimp only
+      rw [hch]
+      simp
+    have h3 : runStochastic thresholdPolicy.toDeterministicPolicy X 3 =
+        [⟨0, X (0, 0)⟩, ⟨2, X (2, 0)⟩, ⟨1, X (1, 0)⟩] := by
+      rw [runStochastic_succ, h2]
+      simp [thresholdPolicy, thresholdDetPolicy]
+    rw [runStochastic_succ, h3, ite_eq_right h, ite_eq_right h]
+    simp [thresholdPolicy, thresholdDetPolicy]
+
+private theorem bandit3_means :
+    bandit3.mean 0 = 1 / 2 ∧ bandit3.mean 1 = 0 ∧ bandit3.mean 2 = 1 / 4 ∧
+      bandit3.bestMean = 1 / 2 := by
+  have hm0 : bandit3.mean 0 = 1 / 2 := by
+    rw [StochasticBandit.mean_def]
+    change ∫ x in Set.Icc (0 : ℝ) 1, x = 1 / 2
+    rw [MeasureTheory.integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le zero_le_one,
+      integral_id]
+    norm_num
+  have hm1 : bandit3.mean 1 = 0 := by
+    rw [StochasticBandit.mean_def]; change ∫ x, x ∂Measure.dirac (0 : ℝ) = 0; simp
+  have hm2 : bandit3.mean 2 = 1 / 4 := by
+    rw [StochasticBandit.mean_def]; change ∫ x, x ∂Measure.dirac (1 / 4 : ℝ) = 1 / 4; simp
+  have hbest : bandit3.bestMean = 1 / 2 := by
+    obtain ⟨iStar, hiStar, _⟩ := bandit3.exists_optimal_arm
+    refine le_antisymm ?_ (hm0 ▸ bandit3.mean_le_bestMean 0)
+    rw [← hiStar]
+    fin_cases iStar
+    · exact le_of_eq hm0
+    · change bandit3.mean 1 ≤ 1 / 2; rw [hm1]; norm_num
+    · change bandit3.mean 2 ≤ 1 / 2; rw [hm2]; norm_num
+  exact ⟨hm0, hm1, hm2, hbest⟩
+
+/-- Positive regression witness: on `bandit3` at `T = 4`, `thresholdPolicy` has integrable pull
+counts and total reward, `∑ expectedPulls = 4`, `expectedReward = 5/8`, and exact Wald identity
+`stochasticRegret = pseudoRegret = 11/8`. -/
+example :
+    (∀ i, Integrable
+      (fun X => (pullCount (runStochastic thresholdPolicy.toDeterministicPolicy X 4) i : ℝ))
+      (bandit3.sampleMeasure 4)) ∧
+    Integrable
+      (fun X =>
+        ((runStochastic thresholdPolicy.toDeterministicPolicy X 4).map BanditStep.value).sum)
+      (bandit3.sampleMeasure 4) ∧
+    bandit3.expectedPulls thresholdPolicy 4 0 = 1 ∧
+    bandit3.expectedPulls thresholdPolicy 4 1 = 5 / 2 ∧
+    bandit3.expectedPulls thresholdPolicy 4 2 = 1 / 2 ∧
+    (∑ i : Fin 3, bandit3.expectedPulls thresholdPolicy 4 i) = 4 ∧
+    bandit3.expectedReward thresholdPolicy 4 = 5 / 8 ∧
+    bandit3.stochasticRegret thresholdPolicy 4 = 11 / 8 ∧
+    bandit3.pseudoRegret thresholdPolicy 4 = 11 / 8 := by
+  obtain ⟨hm0, hm1, hm2, hbest⟩ := bandit3_means
+  have hp0 : bandit3.expectedPulls thresholdPolicy 4 0 = 1 := by
+    rw [StochasticBandit.expectedPulls_def]
+    simp only [(thresholdPolicy_pullCounts_4 _).1, Nat.cast_one, integral_const, probReal_univ,
+      smul_eq_mul, mul_one]
+  have hp2 : bandit3.expectedPulls thresholdPolicy 4 2 = 1 / 2 := by
+    rw [StochasticBandit.expectedPulls_def]
+    let g : ℝ → ℝ := (Set.Ioi (1 / 2 : ℝ)).indicator (fun _ => (1 : ℝ))
+    have hfun : (fun X : Fin 3 × Fin 4 → ℝ =>
+          (pullCount (runStochastic thresholdPolicy.toDeterministicPolicy X 4) 2 : ℝ)) =
+        fun X => g (X (0, 0)) := funext fun X => by
+      rw [(thresholdPolicy_pullCounts_4 X).2.2]
+      dsimp only [g]
+      by_cases h : X (0, 0) ≤ 1 / 2
+      · rw [ite_eq_left h, Nat.cast_zero, Set.indicator_of_notMem (Set.notMem_Ioi.mpr h)]
+      · rw [ite_eq_right h, Nat.cast_one, Set.indicator_of_mem (Set.mem_Ioi.mpr (not_le.mp h))]
+    have hmap : Measure.map (fun X : Fin 3 × Fin 4 → ℝ => X (0, 0)) (bandit3.sampleMeasure 4) =
+        volume.restrict (Set.Icc (0 : ℝ) 1) := by
+      rw [StochasticBandit.sampleMeasure_def]
+      exact (measurePreserving_eval (fun p : Fin 3 × Fin 4 => bandit3.law p.1) (0, 0)).map_eq
+    have hg : AEStronglyMeasurable g (volume.restrict (Set.Icc (0 : ℝ) 1)) :=
+      (measurable_const.indicator measurableSet_Ioi).aestronglyMeasurable
+    rw [hfun, ← integral_map (measurable_pi_apply (0, 0)).aemeasurable (hmap.symm ▸ hg), hmap]
+    rw [integral_indicator_const _ measurableSet_Ioi, smul_eq_mul, mul_one,
+      Measure.real_def, Measure.restrict_apply measurableSet_Ioi,
+      show Set.Ioi (1 / 2 : ℝ) ∩ Set.Icc 0 1 = Set.Ioc (1 / 2) 1 by
+        ext x; simp only [Set.mem_inter_iff, Set.mem_Ioi, Set.mem_Icc, Set.mem_Ioc]
+        exact ⟨fun ⟨h1, h2⟩ => ⟨h1, h2.2⟩, fun ⟨h1, h2⟩ => ⟨h1, by linarith, h2⟩⟩,
+      Real.volume_Ioc]
+    norm_num
+  have hsum : ∑ i : Fin 3, bandit3.expectedPulls thresholdPolicy 4 i = 4 := by
+    simpa using bandit3.sum_expectedPulls_eq thresholdPolicy 4
+  have hp1 : bandit3.expectedPulls thresholdPolicy 4 1 = 5 / 2 := by
+    rw [Fin.sum_univ_three, hp0, hp2] at hsum; linarith
+  have hrew : bandit3.expectedReward thresholdPolicy 4 = 5 / 8 := by
+    rw [bandit3.expectedReward_eq_sum_mean thresholdPolicy 4, Fin.sum_univ_three,
+      hm0, hm1, hm2, hp0, hp1, hp2]
+    norm_num
+  have hps : bandit3.pseudoRegret thresholdPolicy 4 = 11 / 8 := by
+    rw [bandit3.pseudoRegret_def, Fin.sum_univ_three]
+    simp only [StochasticBandit.gap_def, hbest, hm0, hm1, hm2, hp0, hp1, hp2]
+    norm_num
+  have hst : bandit3.stochasticRegret thresholdPolicy 4 = 11 / 8 := by
+    rw [bandit3.stochasticRegret_eq_pseudoRegret thresholdPolicy 4, hps]
+  exact ⟨fun i => bandit3.integrable_pullCount thresholdPolicy 4 i,
+    bandit3.integrable_reward thresholdPolicy 4, hp0, hp1, hp2, hsum, hrew, hst, hps⟩
 
 /-! ### Deterministic embedding, mixing, loss/reward duality, and unified block reduction -/
 
@@ -336,8 +644,8 @@ example :
       rw [ucb1Policy_choose_of_nonempty ⟨false, hmem⟩]
       exact le_antisymm (min'_le _ false hmem) (Bool.false_le _)
     have h0_1 : ucb1Policy.runOblivious twoArmOblivious.loss 1 0 = false := by
-      have h :=
-        DeterministicPolicy.runOblivious_castSucc ucb1Policy twoArmOblivious.loss (0 : Fin 1)
+      have h := DeterministicPolicy.runOblivious_castSucc ucb1Policy.toDeterministicPolicy
+        twoArmOblivious.loss (0 : Fin 1)
       exact h.symm.trans h0
     have h1 : ucb1Policy.runOblivious twoArmOblivious.loss 2 1 = true := by
       change ucb1Policy.runOblivious twoArmOblivious.loss (1 + 1) (Fin.last 1) = true
@@ -460,7 +768,7 @@ example :
     rw [StochasticBandit.ofLossLaw_gap, hmean_t, hinf]
     norm_num
   refine ⟨hgap_f, hgap_t, ?_⟩
-  rw [← B.stochasticRegret_eq_pseudoRegret ucb1Policy_isMeasurable 10]
+  rw [← B.stochasticRegret_eq_pseudoRegret ucb1Policy 10]
   have h := ucb1_stochasticRegret_le B (T := 10) (by omega)
   have hfilter : (univ.filter fun b : Bool => 0 < B.gap b) = {false} := by
     ext b
@@ -1003,7 +1311,7 @@ theorem stumpLearner_mem (D : Fin 3 → ℝ) : stumpLearner D ∈ stumps := by
 
 /-- `stumpLearner` is a weak learner with edge `1 / 6`. -/
 theorem isWeakLearner_stumpLearner : IsWeakLearner sample stumpLearner (1 / 6) := by
-  intro D _ hD
+  refine ⟨by decide, fun D _ hD => ?_⟩
   rw [Fin.sum_univ_three] at hD
   unfold stumpLearner
   split_ifs with h1 h2
