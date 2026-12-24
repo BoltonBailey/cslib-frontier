@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Filter
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product.Reindex
@@ -21,7 +22,9 @@ Split the coordinates of an independent product by a predicate `P`, along Mathli
 `Equiv.piEquivPiSubtypeProd`. The coordinates satisfying `P` and the remaining coordinates form two
 independent products. In particular, the restriction of an independent product to some of its
 coordinates, or its composition with an injection of index types, is again an independent product.
-An independent product over a sum of index types splits the same way into its two summands.
+An independent product over a sum of index types splits the same way into its two summands, and
+an independent product indexed by `Fin (count + 1)` splits into its first `count` coordinates and
+its last one.
 Conditioning a uniform tuple on the value of one coordinate splits that coordinate off: it becomes
 constant, and the other coordinates stay uniform.
 
@@ -37,6 +40,9 @@ constant, and the other coordinates stay uniform.
   map injective on that subset preserves an i.i.d. product law.
 * `Cslib.Probability.PMF.pi_map_sumPiEquivProdPi`, `Cslib.Probability.PMF.bind_pi_sum`: an
   independent product over `ι ⊕ κ` is a pair of independent products over `ι` and `κ`.
+* `Cslib.Probability.PMF.pi_fin_succ_last_dep`, `Cslib.Probability.PMF.sum_pi_fin_succ_last_mul`:
+  an independent product indexed by `Fin (count + 1)` draws its first `count` coordinates and then
+  its last one, and an average under it averages over the last coordinate first.
 * `Cslib.Probability.PMF.conditionalSnd_pi_eval`: conditioning an independent tuple on one
   supported coordinate fixes that coordinate and preserves the other factors.
 * `Cslib.Probability.PMF.filter_uniformOfFintype_eval_eq`: conditioning a uniform tuple on one
@@ -165,6 +171,32 @@ theorem bind_pi_sum {γ : Type*} (p : ∀ i, PMF (β i))
   exact h
 
 end Sum
+
+/-- Split a heterogeneous independent finite sequence into its first `count` draws and its last
+draw, glued by `Fin.snoc`. The first-coordinate form is `pi_fin_succ_dep`. -/
+theorem pi_fin_succ_last_dep {count : ℕ} {δ : Fin (count + 1) → Type*} [∀ i, Finite (δ i)]
+    (p : ∀ i, PMF (δ i)) :
+    pi p =
+      (pi fun i : Fin count => p i.castSucc).bind fun init =>
+        (p (Fin.last count)).map (Fin.snoc init) := by
+  ext outcome
+  rw [pi_apply, Fin.prod_univ_castSucc,
+    bind_map_apply_eq_of_unique _ (a₀ := Fin.init outcome) (b₀ := outcome (Fin.last count))
+      (Fin.snoc_init_self outcome)]
+  · simp [pi_apply, Fin.init]
+  · intro init _ w _ hsnoc
+    exact ⟨by simpa [Fin.init_snoc] using congrArg Fin.init hsnoc,
+      by simpa [Fin.snoc_last] using congrArg (· (Fin.last count)) hsnoc⟩
+
+/-- The average of a score under an independent product indexed by `Fin (count + 1)` averages
+over the last coordinate first, for each value of the first `count` coordinates. -/
+theorem sum_pi_fin_succ_last_mul {count : ℕ} {δ : Fin (count + 1) → Type*}
+    [∀ i, Fintype (δ i)] (p : ∀ i, PMF (δ i)) (score : (∀ i, δ i) → ℝ) :
+    ∑ x, (pi p x).toReal * score x =
+      ∑ init, (pi (fun i : Fin count => p i.castSucc) init).toReal *
+        ∑ last, (p (Fin.last count) last).toReal * score (Fin.snoc init last) := by
+  rw [pi_fin_succ_last_dep, sum_bind_mul]
+  simp_rw [sum_map_mul]
 
 /-- Conditioning an independent tuple on a supported coordinate fixes that coordinate
 and preserves the other factors. -/

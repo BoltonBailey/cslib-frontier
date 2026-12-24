@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MarkovChain.LampChain
 public import CslibFrontier.Probability.MarkovChain.PathLaw
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.Product.Resample
+import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -245,15 +245,6 @@ private theorem map_project_histWalk [NeZero r] [NeZero m] (P : V → PMF V) (ha
 
 /-! ### Drawing the schedule first -/
 
-/-- An independent sequence of `t + 1` draws is `t` draws and one more. -/
-private theorem pi_fin_succ {W : Type} [Finite W] (ν : PMF W) (t : ℕ) :
-    PMF.pi (fun _ : Fin (t + 1) => ν) =
-      (PMF.pi fun _ : Fin t => ν).bind fun ω => ν.map (Fin.snoc ω) := by
-  ext ω'
-  rw [PMF.bind_map_apply_eq_of_unique _ (a₀ := Fin.init ω') (b₀ := ω' (Fin.last t))
-    (Fin.snoc_init_self ω') fun _ _ _ _ h => ⟨by rw [← h]; simp, by rw [← h]; simp⟩,
-    PMF.pi_apply, PMF.pi_apply, Fin.prod_univ_castSucc]; rfl
-
 /-- The deterministic schedule `ω` of moves, applied in order. -/
 private noncomputable def detWalk (P : V → PMF V) (hash : (Fin r → V) → A) :
     (t : ℕ) → (Fin t → Option (Move r m)) → HState V A r m T →
@@ -275,7 +266,7 @@ private theorem histWalk_eq [NeZero r] [NeZero m] (P : V → PMF V) (hash : (Fin
     rw [this, PMF.pure_bind]
     rfl
   | succ t ih =>
-    rw [histWalk, ih, pi_fin_succ]
+    rw [histWalk, ih, PMF.pi_fin_succ_last_dep (fun _ => moveLaw r m)]
     pmf_swap with ω x
     simp only [detWalk, Fin.init_snoc, Fin.snoc_last]
 

@@ -36,6 +36,7 @@ of an empirical mean; this is the exponential-moment step of McAllester's PAC-Ba
 * `Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_le`,
   `ProbabilityTheory.HasSubgaussianMGF.lintegral_exp_mul_sq_le`: Lebesgue exponential moments of
   `t X` and `s X²`.
+* `Cslib.ForMathlib.ProbabilityTheory.HasSubgaussianMGF.mono`: a variance proxy can be enlarged.
 * `ProbabilityTheory.HasSubgaussianMGF.variance_le`: variance of a `c`-sub-Gaussian variable is at
   most `c`.
 * `ProbabilityTheory.HasSubgaussianMGF.measure_abs_ge_le`: two-sided Chernoff tail bound from a
@@ -76,6 +77,13 @@ theorem HasSubgaussianMGF.lintegral_exp_mul_le {Ω : Type*} {mΩ : MeasurableSpa
   rw [← ofReal_integral_eq_lintegral_ofReal (hX.integrable_exp_mul t)
     (ae_of_all _ fun _ => (Real.exp_pos _).le)]
   exact ENNReal.ofReal_le_ofReal (hX.mgf_le t)
+
+/-- A sub-Gaussian variance proxy can be enlarged: if `X` is `c`-sub-Gaussian under `μ` and
+`c ≤ c'`, then `X` is `c'`-sub-Gaussian under `μ`. -/
+theorem HasSubgaussianMGF.mono {Ω : Type*} {mΩ : MeasurableSpace Ω} {μ : Measure Ω} {X : Ω → ℝ}
+    {c c' : ℝ≥0} (hX : HasSubgaussianMGF X c μ) (hc : c ≤ c') : HasSubgaussianMGF X c' μ where
+  integrable_exp_mul := hX.integrable_exp_mul
+  mgf_le t := (hX.mgf_le t).trans (Real.exp_le_exp.2 (by gcongr))
 
 /-- Coordinate-subset sum of independent coordinatewise sub-Gaussian random variables on
 `Measure.pi μ` along an injective embedding `emb : κ ↪ ι`: variance proxies add. -/

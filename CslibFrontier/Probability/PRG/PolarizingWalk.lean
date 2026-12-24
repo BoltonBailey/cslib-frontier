@@ -19,9 +19,9 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.Product.Estimator
+import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -426,20 +426,6 @@ theorem expect_sqrt_one_sub_abs_polarizingStep_le {n : ℕ} {α γ : ℝ}
       (by rw [hy_eq, abs_of_nonpos (by nlinarith [abs_nonneg (y i)])]; linarith)
       (by rw [hy_eq]; linarith [neg_le_abs (-a + α * (1 - a))])
 
-private theorem pi_fin_succ_last_dep {m : ℕ} {δ : Fin (m + 1) → Type*} [∀ i, Finite (δ i)]
-    (p : ∀ i, PMF (δ i)) :
-    Probability.PMF.pi p =
-      (Probability.PMF.pi (fun t : Fin m => p t.castSucc)).bind fun prev =>
-        (p (Fin.last m)).map (Fin.snoc prev) := by
-  ext outcome
-  rw [Probability.PMF.pi_apply, Fin.prod_univ_castSucc,
-    Probability.PMF.bind_map_apply_eq_of_unique _ (a₀ := Fin.init outcome)
-      (b₀ := outcome (Fin.last m)) (Fin.snoc_init_self outcome)]
-  · simp [Probability.PMF.pi_apply, Fin.init]
-  · intro prev _ w _ hsnoc
-    exact ⟨by simpa [Fin.init_snoc] using congrArg Fin.init hsnoc,
-      by simpa [Fin.snoc_last] using congrArg (· (Fin.last m)) hsnoc⟩
-
 /-- Iterated polarization bound under singleton marginal bias: after `m` independent steps whose
 coordinate-1 biases satisfy `|bias (D t) {i}| ≤ γ ≤ α / 16`, each coordinate satisfies
 `𝔼[√(1 - |Y_m i|)] ≤ (1 - α² / 16) ^ m`. -/
@@ -459,8 +445,8 @@ theorem expect_sqrt_one_sub_abs_walkState_le_of_singleton_bias {n : ℕ} {α γ 
     · intro x _ hx; exact absurd (Subsingleton.elim x Fin.elim0) hx
     · intro h; exact absurd (mem_univ _) h
   | m + 1, D, hbias, i => by
-    rw [pi_fin_succ_last_dep, Probability.PMF.sum_bind_mul]
-    simp_rw [Probability.PMF.sum_map_mul, polarizingWalkState_snoc]
+    rw [Probability.PMF.sum_pi_fin_succ_last_mul]
+    simp_rw [polarizingWalkState_snoc]
     have hstep (prev : Fin m → BitString n) :
         ∑ last : BitString n,
             ((D (Fin.last m)) last).toReal *
@@ -625,8 +611,8 @@ theorem abs_expect_multilinearExt_walkState_sub_le_of_step {n : ℕ} {f : BitStr
     · intro x _ hx; exact absurd (Subsingleton.elim x Fin.elim0) hx
     · intro h; exact absurd (mem_univ _) h
   | m + 1, D, hstep => by
-    rw [pi_fin_succ_last_dep, Probability.PMF.sum_bind_mul]
-    simp_rw [Probability.PMF.sum_map_mul, polarizingWalkState_snoc]
+    rw [Probability.PMF.sum_pi_fin_succ_last_mul]
+    simp_rw [polarizingWalkState_snoc]
     set Pprev := Probability.PMF.pi (fun s : Fin m => D s.castSucc)
     have hih := abs_expect_multilinearExt_walkState_sub_le_of_step hα0 hα1
       (fun s => D s.castSucc) (fun s => hstep s.castSucc)

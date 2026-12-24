@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product.Estimator
+import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Linarith
@@ -56,6 +57,7 @@ over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
    `blindRotateNoise_chebyshev_linf_le`, `bkErrLawOfCoeff`, `bkErrLawOfCoeff_tail_chebyshev_le`,
    `pbs_decode_correct_of_blindRotateNoise`,
    `succProbability_pbsDecodeErrorGame_le_of_variance`,
+   `succProbability_pbsDecodeErrorGame_le_of_brTail`,
    `succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance`): derives per-coefficient and
    `ℓ_∞` Chebyshev tail probabilities and links both to `TFHE.pbsNoiseMarginOK` /
    `TFHE.succProbability_pbsDecodeErrorGame_le` and directly to a square-root-scaling blind-rotation
@@ -99,8 +101,10 @@ over `CslibFrontier.Crypto.Computational.RLWE.TFHE`:
   additive noise-variance bound.
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.blindRotateNoise_chebyshev_coeff_le`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.succProbability_pbsDecodeErrorGame_le_of_variance`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.succProbability_pbsDecodeErrorGame_le_of_brTail`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance`:
-  Chebyshev tail bounds and PBS decoding-error probability bounds.
+  Chebyshev tail bounds and PBS decoding-error probability bounds (the `_of_brTail` form accepts
+  any uniform blind-rotation tail bound).
 
 ## References
 
@@ -649,35 +653,19 @@ scoped grind_pattern blindRotateVarianceBound_nonneg => blindRotateVarianceBound
   blindRotateNoise b_g s_in (bkOfCoeffSample b_g S s_in a₀ a₁ val ω)
     (fun k => rgswErrPoly₀ val (ω k)) (fun k => rgswErrPoly₁ val (ω k)) a b tv
 
-private def finSnocEquiv {k : ℕ} {α : Fin (k + 1) → Type*} :
-    ((∀ r : Fin k, α r.castSucc) × α (Fin.last k)) ≃ (∀ i : Fin (k + 1), α i) where
-  toFun p := Fin.snoc p.1 p.2
-  invFun x := (fun r => x r.castSucc, x (Fin.last k))
-  left_inv p := by
-    ext r
-    · simp [Fin.snoc_castSucc]
-    · simp [Fin.snoc_last]
-  right_inv x := by
-    funext i
-    refine Fin.lastCases ?_ (fun r => ?_) i
-    · simp [Fin.snoc_last]
-    · simp [Fin.snoc_castSucc]
-
 private theorem expect_pi_fin_succ_last {k : ℕ} {α : Fin (k + 1) → Type*} [∀ i, Fintype (α i)]
     (p : ∀ i, PMF (α i)) (f : (∀ i, α i) → ℝ) :
     Probability.PMF.expect (Probability.PMF.pi p) f =
       Probability.PMF.expect (Probability.PMF.pi fun r : Fin k => p r.castSucc) fun pref =>
         Probability.PMF.expect (p (Fin.last k)) fun last =>
-          f (Fin.snoc pref last) := by
-  simp only [Probability.PMF.expect]
-  rw [← Fintype.sum_equiv finSnocEquiv _ _ (fun _ => rfl), Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun pref _ => ?_
-  rw [Finset.mul_sum]
-  refine Finset.sum_congr rfl fun last _ => ?_
-  simp only [finSnocEquiv, Equiv.coe_fn_mk, Probability.PMF.pi_apply, Fin.prod_univ_castSucc,
-    Fin.snoc_castSucc, Fin.snoc_last, ENNReal.toReal_mul, mul_assoc]
+          f (Fin.snoc pref last) :=
+  Probability.PMF.sum_pi_fin_succ_last_mul p f
 
-private theorem blindRotateNoiseOfSample_snoc {d q ℓ k : ℕ} {Ω : Type*} (b_g : ℕ)
+/-- One-step recursion for `blindRotateNoiseOfSample` along `Fin.snoc`: the noise after `k + 1`
+steps is the `k`-step noise `e_prev` (rotated by the last selected monomial when `s_in` selects
+it), plus the last external-product noise on the data-dependent difference ciphertext `diff`
+computed from the first `k` steps only. -/
+theorem blindRotateNoiseOfSample_snoc {d q ℓ k : ℕ} {Ω : Type*} (b_g : ℕ)
     (S : Negacyclic (ZMod q) d) (s_in : Fin (k + 1) → Bool)
     (a₀ a₁ : Fin (k + 1) → Fin ℓ → Negacyclic (ZMod q) d) (val : Ω → ℤ)
     (a : Fin (k + 1) → ZMod (2 * d)) (b : ZMod (2 * d)) (tv : Negacyclic (ZMod q) d)
@@ -1157,19 +1145,18 @@ private theorem bkCoeffProductLaw_badBr_le {d q ℓ n : ℕ} [NeZero d] {Ω : Ty
   rw [← ENNReal.ofReal_toReal hne]
   exact ENNReal.ofReal_le_ofReal hcheb
 
-/-- **Sharper blind-rotation variance bound on `TFHE.pbsDecodeErrorGame`**: for any blind-rotation
-noise threshold `B_br` satisfying the decoding margin
-`2 * p * (B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks) + 2 * (p - 1) * (q % p) < q` (so `B_br`
-need only grow as `√(n * ℓ * d) * (2 ^ b_g - 1) * σ`), the PBS decoding-error probability is at
-most `δ_in + blindRotateVarianceBound n d b_g ℓ σ / (B_br + 1)² + δ_ksk`. -/
-theorem succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance {d q ℓ ℓ_ks n p : ℕ}
+/-- **PBS decoding-error bound from a blind-rotation tail bound**: if, for every input secret,
+RLWE secret, bootstrapping-key masks, and mod-switched input ciphertext, coefficient `0` of the
+blind-rotation noise reaches `B_br + 1` with probability at most `δ_br` under the independent
+coefficient law `bkCoeffProductLaw μ`, and `B_br` satisfies the decoding margin
+`2 * p * (B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks) + 2 * (p - 1) * (q % p) < q`, then the PBS
+decoding-error probability is at most `δ_in + δ_br + δ_ksk`. -/
+theorem succProbability_pbsDecodeErrorGame_le_of_brTail {d q ℓ ℓ_ks n p : ℕ}
     [NeZero d] [NeZero q] [NeZero p] {Ω : Type*} [Fintype Ω]
     (b_g b_ks B_in B_br B_lweks : ℕ)
     (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic (ZMod q) d))
-    (inErrLaw : PMF ℤ) (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω) (σ : ℝ)
+    (inErrLaw : PMF ℤ) (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω)
     (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ))
-    (hmean : ∀ k idx, Probability.PMF.expect (μ k idx) (fun x => (val x : ℝ)) = 0)
-    (hvar : ∀ k idx, Probability.PMF.variance (μ k idx) (fun x => (val x : ℝ)) ≤ σ ^ 2)
     (hq_bg : q ≤ 2 ^ (ℓ * b_g)) (hq_ks : q ≤ 2 ^ (ℓ_ks * b_ks))
     (f : ZMod (2 * d) → ZMod q) (hf : IsNegacyclicLUT d q f) (m : ZMod (2 * d))
     (outMsg : ZMod p) (hfout : f m = (↑(↑outMsg.val * ↑(q / p) : ℤ) : ZMod q))
@@ -1177,15 +1164,18 @@ theorem succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance {d q ℓ �
     (htol : ∀ δ : ℤ,
       |(δ : ℚ)| ≤ 2 * ↑d / ↑q * ↑B_in + ↑m.val * ↑(q % (2 * d)) / ↑q + (1 + ↑n) / 2 →
       f (m + ↑δ) = f m)
-    (δ_in δ_ksk : ℝ≥0)
+    (δ_in δ_br δ_ksk : ℝ≥0)
     (hin : inErrLaw.toOuterMeasure {e | ¬ |e| ≤ (B_in : ℤ)} ≤ δ_in)
+    (hbr : ∀ (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
+      (a_bk₀ a_bk₁ : Fin n → Fin ℓ → Negacyclic (ZMod q) d)
+      (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d)),
+      (bkCoeffProductLaw μ).toOuterMeasure
+          {ω | ((B_br + 1 : ℕ) : ℝ) ≤
+            |((blindRotateNoiseOfSample b_g S s_in a_bk₀ a_bk₁ val a b (testPoly f) ω).coeffs 0 :
+              ℝ)|} ≤ δ_br)
     (hksk : kskErrLaw.toOuterMeasure {err | ¬ ∀ j r, |err j r| ≤ (B_lweks : ℤ)} ≤ δ_ksk) :
     (pbsDecodeErrorGame b_g b_ks sInLaw sRLWELaw inErrLaw (bkErrLawOfCoeff val μ) kskErrLaw f m
-        outMsg).succProbability ≤
-      δ_in + Real.toNNReal (blindRotateVarianceBound n d b_g ℓ σ / ((B_br + 1 : ℕ) : ℝ) ^ 2) +
-        δ_ksk := by
-  let δ_br : ℝ≥0 :=
-    Real.toNNReal (blindRotateVarianceBound n d b_g ℓ σ / ((B_br + 1 : ℕ) : ℝ) ^ 2)
+        outMsg).succProbability ≤ δ_in + δ_br + δ_ksk := by
   have houter :
       (pbsDecodeErrorGame b_g b_ks sInLaw sRLWELaw inErrLaw (bkErrLawOfCoeff val μ) kskErrLaw f m
         outMsg).toOuterMeasure {true} ≤ (δ_in : ℝ≥0∞) + δ_br + δ_ksk := by
@@ -1211,8 +1201,7 @@ theorem succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance {d q ℓ �
               (testPoly f) ω).coeffs 0 : ℝ)|}
       refine (Probability.PMF.toOuterMeasure_bind_le_add (bkCoeffProductLaw μ) _ badBr {true}
         (δ_ksk : ℝ≥0∞) fun ω _ hω => ?_).trans
-        (add_le_add (bkCoeffProductLaw_badBr_le b_g B_br S s_in a_bk₀ a_bk₁ val μ σ hmean hvar
-          ct_ms.mask ct_ms.body (testPoly f)) le_rfl)
+        (add_le_add (hbr S s_in a_bk₀ a_bk₁ ct_ms.mask ct_ms.body) le_rfl)
       refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ ∅ {true} (δ_ksk : ℝ≥0∞)
         fun a_ksk _ _ => ?_).trans (by simp)
       refine (Probability.PMF.toOuterMeasure_bind_le_add kskErrLaw _
@@ -1244,5 +1233,38 @@ theorem succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance {d q ℓ �
         outMsg) true ≤ (δ_in : ℝ≥0∞) + δ_br + δ_ksk := by
     simpa only [PMF.toOuterMeasure_apply_singleton] using houter
   ennreal_to_nnreal [Game.succProbability] using hmem
+
+/-- **Sharper blind-rotation variance bound on `TFHE.pbsDecodeErrorGame`**: for any blind-rotation
+noise threshold `B_br` satisfying the decoding margin
+`2 * p * (B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks) + 2 * (p - 1) * (q % p) < q` (so `B_br`
+need only grow as `√(n * ℓ * d) * (2 ^ b_g - 1) * σ`), the PBS decoding-error probability is at
+most `δ_in + blindRotateVarianceBound n d b_g ℓ σ / (B_br + 1)² + δ_ksk`. -/
+theorem succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance {d q ℓ ℓ_ks n p : ℕ}
+    [NeZero d] [NeZero q] [NeZero p] {Ω : Type*} [Fintype Ω]
+    (b_g b_ks B_in B_br B_lweks : ℕ)
+    (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic (ZMod q) d))
+    (inErrLaw : PMF ℤ) (val : Ω → ℤ) (μ : Fin n → RGSWCoeffIdx d ℓ → PMF Ω) (σ : ℝ)
+    (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ))
+    (hmean : ∀ k idx, Probability.PMF.expect (μ k idx) (fun x => (val x : ℝ)) = 0)
+    (hvar : ∀ k idx, Probability.PMF.variance (μ k idx) (fun x => (val x : ℝ)) ≤ σ ^ 2)
+    (hq_bg : q ≤ 2 ^ (ℓ * b_g)) (hq_ks : q ≤ 2 ^ (ℓ_ks * b_ks))
+    (f : ZMod (2 * d) → ZMod q) (hf : IsNegacyclicLUT d q f) (m : ZMod (2 * d))
+    (outMsg : ZMod p) (hfout : f m = (↑(↑outMsg.val * ↑(q / p) : ℤ) : ZMod q))
+    (hmargin : 2 * p * (B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks) + 2 * (p - 1) * (q % p) < q)
+    (htol : ∀ δ : ℤ,
+      |(δ : ℚ)| ≤ 2 * ↑d / ↑q * ↑B_in + ↑m.val * ↑(q % (2 * d)) / ↑q + (1 + ↑n) / 2 →
+      f (m + ↑δ) = f m)
+    (δ_in δ_ksk : ℝ≥0)
+    (hin : inErrLaw.toOuterMeasure {e | ¬ |e| ≤ (B_in : ℤ)} ≤ δ_in)
+    (hksk : kskErrLaw.toOuterMeasure {err | ¬ ∀ j r, |err j r| ≤ (B_lweks : ℤ)} ≤ δ_ksk) :
+    (pbsDecodeErrorGame b_g b_ks sInLaw sRLWELaw inErrLaw (bkErrLawOfCoeff val μ) kskErrLaw f m
+        outMsg).succProbability ≤
+      δ_in + Real.toNNReal (blindRotateVarianceBound n d b_g ℓ σ / ((B_br + 1 : ℕ) : ℝ) ^ 2) +
+        δ_ksk :=
+  succProbability_pbsDecodeErrorGame_le_of_brTail b_g b_ks B_in B_br B_lweks sInLaw sRLWELaw
+    inErrLaw val μ kskErrLaw hq_bg hq_ks f hf m outMsg hfout hmargin htol δ_in _ δ_ksk hin
+    (fun S s_in a_bk₀ a_bk₁ a b =>
+      bkCoeffProductLaw_badBr_le b_g B_br S s_in a_bk₀ a_bk₁ val μ σ hmean hvar a b (testPoly f))
+    hksk
 
 end Cslib.Crypto.RLWE.CKKSAndTFHE
