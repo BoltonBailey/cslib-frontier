@@ -65,6 +65,11 @@ levels `2 ≤ ℓ ≤ depth`.
 * `TreeSchedule.TreeState.untouched_removeWaitAtNode`,
   `TreeSchedule.TreeState.untouched_replaceAtNode`: whole-node frame equations for
   `removeWaitAtNode` and `replaceAtNode`.
+* `TreeSchedule.TreeState.removeWaitAtNode_inner`,
+  `TreeSchedule.TreeState.removeWaitAtNode_depth`,
+  `TreeSchedule.TreeState.replaceAtNode_inner_of_mem`,
+  `TreeSchedule.TreeState.replaceAtNode_depth_of_mem`: branch reduction equations rewriting
+  `removeWaitAtNode` and `replaceAtNode` to `updateInner` and `updateLeaf`.
 
 ## References
 
@@ -809,6 +814,65 @@ theorem untouched_replaceAtNode
     (∀ (u : Fin (P.numNodes P.depth)), (∀ h_eq : P.depth = L, h_eq ▸ u ≠ uL) →
       (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).leaves u = st.leaves u) :=
   (st.replaceAtNode_frame scheme h2L hLL uL wait' k_old k_new qv_new).2.2
+
+/-- At an inner level `2 ≤ L < P.depth`, `removeWaitAtNode` updates only the waiting list of
+`st.inner L h2 hlt u`. -/
+theorem removeWaitAtNode_inner (st : P.TreeState) {L : ℕ} (h2 : 2 ≤ L) (hlt : L < P.depth)
+    (u : Fin (P.numNodes L)) (k : Fin (2 ^ P.idBits L)) :
+    st.removeWaitAtNode L h2 hlt.le u k =
+      st.updateInner L h2 hlt u
+        { st.inner L h2 hlt u with wait := (st.inner L h2 hlt u).wait.remove k } := by
+  dsimp only [removeWaitAtNode]
+  rw [dite_eq_left hlt]
+
+/-- At the leaf level `P.depth`, `removeWaitAtNode` updates only the waiting list of
+`st.leaves u`. -/
+theorem removeWaitAtNode_depth (st : P.TreeState) (u : Fin (P.numNodes P.depth))
+    (k : Fin (2 ^ P.idBits P.depth)) :
+    st.removeWaitAtNode P.depth P.two_le_depth le_rfl u k =
+      st.updateLeaf u
+        { st.leaves u with
+          leafMeta :=
+            { (st.leaves u).leafMeta with wait := (st.leaves u).leafMeta.wait.remove k } } := by
+  simp only [removeWaitAtNode, lt_irrefl, ↓reduceDIte, removeWaitLeafAt]
+
+/-- At an inner level `2 ≤ L < P.depth`, `replaceAtNode` on a present `k_old` and fresh `k_new`
+reduces to `updateInner` with `wait'` and `StorageTable.replace`. -/
+theorem replaceAtNode_inner_of_mem
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) {L : ℕ} (h2 : 2 ≤ L) (hlt : L < P.depth)
+    (u : Fin (P.numNodes L))
+    (wait' : WaitingList (P.idBits L) (P.idBits (L - 1)) (P.waitCap L))
+    (k_old k_new : Fin (2 ^ P.idBits L))
+    (qv_new : Fin (P.quotUniv L) × Fin P.valBound)
+    (hold : k_old ∈ (st.inner L h2 hlt u).table.tableMeta.dom)
+    (hnew : k_new ∉ (st.inner L h2 hlt u).table.tableMeta.dom.erase k_old) :
+    st.replaceAtNode scheme L h2 hlt.le u wait' k_old k_new qv_new =
+      st.updateInner L h2 hlt u
+        { st.inner L h2 hlt u with
+          wait := wait'
+          table := (st.inner L h2 hlt u).table.replace k_old k_new qv_new hold hnew } := by
+  dsimp only [replaceAtNode]
+  rw [dite_eq_left hlt]
+  dsimp only [replaceInnerAt]
+  rw [dite_eq_left ⟨hold, hnew⟩]
+
+/-- At the leaf level `P.depth`, `replaceAtNode` on a present `k_old` and fresh `k_new` reduces to
+`updateLeaf` with `LeafNode.replace`. -/
+theorem replaceAtNode_depth_of_mem
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (u : Fin (P.numNodes P.depth))
+    (wait' : WaitingList (P.idBits P.depth) (P.idBits (P.depth - 1)) (P.waitCap P.depth))
+    (k_old k_new : Fin (2 ^ P.idBits P.depth))
+    (qv_new : Fin (P.quotUniv P.depth) × Fin P.valBound)
+    (hold : k_old ∈ (st.leaves u).dom)
+    (hnew : k_new ∉ (st.leaves u).dom.erase k_old) :
+    st.replaceAtNode scheme P.depth P.two_le_depth le_rfl u wait' k_old k_new qv_new =
+      st.updateLeaf u ((st.leaves u).replace scheme wait' k_old k_new qv_new hold hnew) := by
+  dsimp only [replaceAtNode]
+  rw [dite_eq_right (lt_irrefl P.depth)]
+  dsimp only [replaceLeafAt]
+  rw [dite_eq_left ⟨hold, hnew⟩]
 
 end TreeSchedule.TreeState
 

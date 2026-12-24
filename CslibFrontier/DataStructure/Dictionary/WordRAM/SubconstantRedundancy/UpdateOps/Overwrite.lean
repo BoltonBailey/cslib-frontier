@@ -64,7 +64,6 @@ open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStruc
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsProbe
@@ -162,33 +161,6 @@ overwrite `≤ 58`). -/
       else 58)))
 
 /-! ## Section 2: Shared Private Framing and Overwrite-Reduction Helpers -/
-
-private theorem forest_ico_subset_stream {U V n R p_min q_min p_max q_max w base : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    let sb := (canonicalTreeLayout h w base).mm.streamBase
-    Set.Ico sb (sb + packedWords (forestBitOffOf (canonicalSchedule h)) 1 w) ⊆
-      streamModSet h w base :=
-  Set.Ico_subset_Ico_right (Nat.add_le_add_left
-    (packedWords_mono (canonical_workTmpHdr_bounds h).2.le le_rfl) _)
-
-private theorem frame_clmul_stream {U V n R p_min q_min p_max q_max w base c : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
-    {p : Memory.Prog Unit} {Q : Unit → Memory.State → Prop}
-    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
-    (hft : Memory.FramedTriple w s p c (streamModSet h w base) Q) :
-    Memory.FramedTriple w s p c (streamModSet h w base) fun r t =>
-      Q r t ∧ ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-        (clmulChunkBits (canonicalSchedule h).cap) w t.mem := by
-  let tl := canonicalTreeLayout h w base
-  have hrdy := canonical_seedEvalReady_forest h hU hfr hcl
-  exact hft.frame_mem (D := Set.Ico tl.dfs.sc.clmulBase tl.mm.streamBase)
-    (R := ClmulTabRep tl.dfs.sc.clmulBase (clmulChunkBits (canonicalSchedule h).cap) w) hcl
-    (fun _ _ heq hc => hc.congr (Nat.zero_lt_of_lt hrdy.h2bTri_lt)
-      fun a ha1 ha2 => (heq a ⟨ha1, ha2⟩).symm)
-    (Set.disjoint_left.mpr fun _ hs hd => Nat.not_le.mpr hd.2 hs.1)
-    (fun _ hd => hd.2.trans_le hrdy.hfr_cl)
 
 private theorem nested_hit_branch {w c f q e : ℕ} {s : Memory.State} {M : Set ℕ}
     {Q : Unit → Memory.State → Prop} {pHit pMiss : Memory.Prog Unit}
@@ -338,18 +310,17 @@ private theorem nodeOverwriteSub_inner_spec
       48 ∅ fun ie' t => ie' = ie ∧ t = s :=
     framedTriple_iff_realization.mpr
       ⟨hbi_vh, hbi_mc.le, hbi_st.symm ▸ Memory.Modifies.refl ∅ s, ⟨hbi_res, hbi_st⟩⟩
-  have hio_ft := frame_clmul_stream hU hfr hrep.clmulRep
-    ((innerOverwrite_framedTriple rfl hwf (hrep.innerRep ℓ h2 hlt u) hmbd_tb hpbd hrdy.hfr_st
-      k q v hk_in).wellFormed hwf)
+  have hio_ft := (innerOverwrite_framedTriple rfl hwf (hrep.innerRep ℓ h2 hlt u) hmbd_tb hpbd
+    hrdy.hfr_st k q v hk_in).wellFormed hwf
   refine ⟨⟨h2, hlt.le, hnq_in, fun hge => absurd hlt hge⟩, ?_⟩
   dsimp only [nodeOverwriteSubGenProg, arg]
   rw [ite_eq_left (show ℓ < (nodeSubEnvOf tl).ls.depth from hlt)]
   refine hbi_ft.call_eq (c₂ := 10) (Set.empty_subset _) ?_
-  refine hio_ft.mono le_rfl fun _ _ ⟨⟨⟨hfr', hir', hframe⟩, hwf'⟩, hcl'⟩ => ?_
+  refine hio_ft.weaken subset_rfl fun _ _ ⟨⟨hfr', hir', hframe⟩, hwf'⟩ hmod => ?_
   let nd' := { (st.inner ℓ h2 hlt u) with
     table := (st.inner ℓ h2 hlt u).table.overwrite k (q, v) hk_in }
-  obtain ⟨hrep', hpot'⟩ :=
-    treeMemRep_of_innerPayload_write hU hrep hcl' h2 hlt u nd' rfl rfl hir' hframe
+  obtain ⟨hrep', hpot'⟩ := treeMemRep_of_innerPayload_write hU hrep
+    (clmul_of_stream_modifies hU hfr hrep.clmulRep hmod) h2 hlt u nd' rfl rfl hir' hframe
   exact ⟨rfl, hfr', hwf',
     (st.overwriteAtNode_inner_of_mem scheme h2 hlt u k (q, v) hk_in).symm ▸ hrep', hpot'⟩
 
@@ -388,9 +359,8 @@ private theorem nodeOverwriteSub_leaf_spec
   have hdisj : tl.wl.workTmpHdrOff + tl.mm.hdrBits ≤
       leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val :=
     r.wth_fbo.le.trans (r.fbo_pay.trans (r.pay_sl.trans (Nat.le_add_right _ _)))
-  have hmo_ft := frame_clmul_stream hU hfr₁ hpost₁.rep.clmulRep
-    (minimapOverwrite_framedTriple hc (Or.inl hdisj) hpost₁.wf k hk_leaf q v)
-  obtain ⟨_, _, _, ⟨hmo_fr, hmo_wf, hmo_leaf, hmo_frame⟩, hcl₂⟩ :=
+  have hmo_ft := minimapOverwrite_framedTriple hc (Or.inl hdisj) hpost₁.wf k hk_leaf q v
+  obtain ⟨_, _, hmod₂, hmo_fr, hmo_wf, hmo_leaf, hmo_frame⟩ :=
     framedTriple_iff_realization.mp hmo_ft
   let ln' := (st.leaves u).overwrite scheme k (q, v)
   have hfv : (finProdFinEquiv (q, v)).val = q.val * P.valBound + v.val := by
@@ -403,6 +373,7 @@ private theorem nodeOverwriteSub_leaf_spec
   have henc : ln'.toFixedEncoded = Minimap.overwrite le_rfl scheme (st.leaves u).toFixedEncoded k
       (q.val * P.valBound + v.val) (hfv ▸ (finProdFinEquiv (q, v)).isLt) :=
     hov_eq _ _ (finProdFinEquiv (q, v)).isLt _ hfv
+  have hcl₂ := clmul_of_stream_modifies hU hfr₁ hpost₁.rep.clmulRep hmod₂
   obtain ⟨hcm_pre, hcm_ft⟩ := commitLeaf_canonical_spec hU (hmo_fr ▸ hfr₁) hmo_wf hpost₁.rep hcl₂
     u ln' rfl rfl (henc.symm ▸ hmo_leaf)
     (fun o wd hwd _ _ hds => hmo_frame o wd (hwd.imp id (fun ha => r.wth_fbo.le.trans ha)) hds)
@@ -804,12 +775,13 @@ private theorem overwriteCoordOne_spec
       st.nodeDom_one le_rfl h1_le c1.node ▸ hmem
     let rn' : P.RootNode := { (st.roots c1.node) with
       table := (st.roots c1.node).table.overwrite c1.id (c1.quot, vNew) hk_in }
-    have hro_ft := frame_clmul_stream hU hfr hrep.clmulRep
-      (rootOverwriteGenProg_framedTriple hv_rf hwf hrep.rootRep c1.node c1.id (c1.quot, vNew))
-    refine (hro_ft.frame_mono Set.subset_union_right).mono (le_max_left _ _)
-      fun _ _ ⟨⟨hwf', hfr', hpot', hroot', hframe⟩, hcl'⟩ => ?_
+    have hro_ft := rootOverwriteGenProg_framedTriple hv_rf hwf hrep.rootRep c1.node c1.id
+      (c1.quot, vNew)
+    refine (hro_ft.mono (le_max_left _ _) fun _ _ hq => hq).weaken Set.subset_union_right
+      fun _ _ ⟨hwf', hfr', hpot', hroot', hframe⟩ hmod => ?_
     rw [dite_eq_left hk_in] at hroot'
-    have hrep' := treeMemRep_of_root_write hU hrep hcl' c1.node rn' rfl hroot' hframe
+    have hrep' := treeMemRep_of_root_write hU hrep
+      (clmul_of_stream_modifies hU hfr hrep.clmulRep hmod) c1.node rn' rfl hroot' hframe
     have hst_eq : st.rawOverwrite scheme x vNew = st.updateRoot c1.node rn' :=
       hraw.trans (st.overwriteAtNode_one_of_mem scheme c1.node c1.id (c1.quot, vNew) hk_in)
     exact ⟨rfl, hfr', hwf', hst_eq.symm ▸ hrep', hpot'⟩

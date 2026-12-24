@@ -69,7 +69,6 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy.TreeSchedule.TreeState
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
@@ -105,9 +104,6 @@ for the worst-case bound). -/
     (rootCost + ∑ k ∈ Finset.range (P.depth - 1),
       (96 + (routerRoundCostBound P (k + 1) P.cap +
         idCompressorCostBound P (k + 2) P.cap) + 162))
-
-private abbrev waitParamsOfSub (ns : NodeSubEnv) : WaitEnvParams :=
-  ⟨ns.ls.mm.streamBase, ns.ls.mm.w, ns.ip.descBaseOff, ns.ip.descFieldBits, ns.ls.depth⟩
 
 private structure InsertWaitState where
   level : ℕ
@@ -313,21 +309,6 @@ private theorem partialInsertState_props {P : TreeSchedule}
   split_ifs
   · exact st.nodeWait_normalInsertFresh_of_ne hwf x v hx_fresh hgood' h2 hj hu
   · rfl
-
-private theorem clmul_of_stream_modifies {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s t : Memory.State}
-    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
-    (hmod : Memory.Modifies
-      (Set.Ico (canonicalTreeLayout h w base).mm.streamBase
-        ((canonicalTreeLayout h w base).mm.streamBase + packedWords (layoutTotalBits h) 1 w))
-      s t) :
-    ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
-      (clmulChunkBits (canonicalSchedule h).cap) w t.mem :=
-  let hrdy := canonical_seedEvalReady_forest h hU hfr hcl
-  hcl.congr (Nat.zero_lt_of_lt hrdy.h2bTri_lt) fun a _ ha2 =>
-    hmod.2 a (ha2.trans_le hrdy.hfr_cl) fun hs => Nat.not_le.mpr ha2 hs.1
 
 private def waitStepCost (P : TreeSchedule) (k : ℕ) : ℕ :=
   96 + (routerRoundCostBound P (k + 1) P.cap + idCompressorCostBound P (k + 2) P.cap) + 162

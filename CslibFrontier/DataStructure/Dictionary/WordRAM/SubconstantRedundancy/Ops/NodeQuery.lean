@@ -24,10 +24,10 @@ and implements the uniform `2 ≤ ℓ ≤ depth` single-node storage lookup (`no
 dispatching inner levels (`2 ≤ ℓ < depth`) to `buildNodeInnerEnvGenProg` and `innerQueryGenProg`
 and leaf level (`ℓ = depth`) to `Layout.stageLeafHdrGenProg` and `minimapQueryGenProg`:
 
-1. **Composed node-operation records (`NodeSubEnv`, `nodeSubEnvOf`, `NodeQuerySubArgs`)**: flat
-   `word_enc_structure` records with `WordEncoding` instances (`33` and `36` words) reusing
-   `Layout.LeafStageEnv`, `LeafSpillParams`, and `Ops.InnerEnvParams` with zero duplicated layout
-   helpers.
+1. **Composed node-operation records (`NodeSubEnv`, `nodeSubEnvOf`, `waitParamsOfSub`,
+   `NodeKeySubArgs`)**: flat `word_enc_structure` records with `WordEncoding` instances (`33` and
+   `36` words) plus the `5`-word `WaitEnvParams` projection, reusing `Layout.LeafStageEnv`,
+   `LeafSpillParams`, and `Ops.InnerEnvParams` with zero duplicated layout helpers.
 2. **Uniform single-node lookup (`nodeQuerySubGenProg`, `NodeQuerySubPre`,
    `realizes_nodeQuerySubGen`)**: parameter-free (`¬ReadsWidth`) `Realizes .exact` (`work = 0`)
    lookup enforcing `2 ≤ a.level ∧ a.level ≤ a.env.ls.depth` and returning `MinimapQueryResult`
@@ -41,10 +41,11 @@ and leaf level (`ℓ = depth`) to `Layout.stageLeafHdrGenProg` and `minimapQuery
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.NodeSubEnv`, `encNodeSubEnv`,
-  `nodeSubEnvOf`: compact `33`-word non-root node environment composed from `LeafStageEnv`,
-  `LeafSpillParams`, and `InnerEnvParams`.
-* `NodeQuerySubArgs`, `encNodeQuerySubArgs`, `nodeQueryResultOf`: `36`-word input record and
-  canonical `Option (Fin Q × Fin V) → MinimapQueryResult` encoder.
+  `nodeSubEnvOf`, `waitParamsOfSub`: compact `33`-word non-root node environment composed from
+  `LeafStageEnv`, `LeafSpillParams`, and `InnerEnvParams`, plus its `5`-word `WaitEnvParams`
+  projection.
+* `NodeKeySubArgs`, `encNodeKeySubArgs`, `nodeQueryResultOf`: shared `36`-word keyed non-root node
+  argument record and canonical `Option (Fin Q × Fin V) → MinimapQueryResult` encoder.
 * `nodeQuerySubGenProg`, `NodeQuerySubPre`: uniform non-root (`2 ≤ ℓ ≤ depth`) node lookup program
   and safety domain.
 
@@ -107,8 +108,13 @@ instance : WordEncoding NodeSubEnv := ⟨33, encNodeSubEnv⟩
 @[expose] def nodeSubEnvOf (tl : TreeLayout) : NodeSubEnv :=
   ⟨tl.leafStageEnv, tl.sp, innerParamsOf tl⟩
 
-/-- `36`-word argument record `(env, level, node, key)` for `nodeQuerySubGenProg`. -/
-structure NodeQuerySubArgs where
+/-- Project the `5`-word `WaitEnvParams` from live `NodeSubEnv` fields. -/
+abbrev waitParamsOfSub (ns : NodeSubEnv) : WaitEnvParams :=
+  ⟨ns.ls.mm.streamBase, ns.ls.mm.w, ns.ip.descBaseOff, ns.ip.descFieldBits, ns.ls.depth⟩
+
+/-- Shared `36`-word argument record `(env, level, node, key)` for keyed non-root node operations
+(`2 ≤ level ≤ depth`). -/
+structure NodeKeySubArgs where
   /-- Compact non-root node environment (`33` words). -/
   env : NodeSubEnv
   /-- Target tree level `ℓ` (`2 ≤ ℓ ≤ depth`). -/
@@ -119,11 +125,11 @@ structure NodeQuerySubArgs where
   key : ℕ
   deriving DecidableEq
 
-/-- Faithful `36`-word register encoding of `NodeQuerySubArgs`. -/
-word_enc_structure encNodeQuerySubArgs : NodeQuerySubArgs where
+/-- Faithful `36`-word register encoding of `NodeKeySubArgs`. -/
+word_enc_structure encNodeKeySubArgs : NodeKeySubArgs where
   env : encNodeSubEnv, level : wordWords, node : wordWords, key : wordWords
 
-instance : WordEncoding NodeQuerySubArgs := ⟨36, encNodeQuerySubArgs⟩
+instance : WordEncoding NodeKeySubArgs := ⟨36, encNodeKeySubArgs⟩
 
 /-- Encode an optional `(quot, val)` node-query hit into a `3`-word `MinimapQueryResult`. -/
 @[expose] def nodeQueryResultOf {Q V : ℕ} : Option (Fin Q × Fin V) → MinimapQueryResult
@@ -155,7 +161,7 @@ private theorem match_eq_nodeQueryResultOf {Q V : ℕ} {o : Option (Fin Q × Fin
 
 /-- Uniform non-root (`2 ≤ ℓ ≤ depth`) single-node storage lookup
 `⟨env, ℓ, u, k⟩ ↦ ⟨found, quot, val⟩` (`36`-word input, `cost ≤ 54`). -/
-def nodeQuerySubGenProg (a : NodeQuerySubArgs) : Memory.Prog MinimapQueryResult :=
+def nodeQuerySubGenProg (a : NodeKeySubArgs) : Memory.Prog MinimapQueryResult :=
   if a.level < a.env.ls.depth then do
     let ie ← buildNodeInnerEnvGenProg ((a.env.ip, a.level), a.node)
     let res ← innerQueryGenProg (ie, a.key)
@@ -166,7 +172,7 @@ def nodeQuerySubGenProg (a : NodeQuerySubArgs) : Memory.Prog MinimapQueryResult 
     minimapQueryGenProg (⟨a.env.ls.mm, a.env.sp, ⟨a.env.ls.workTmpHdrOff, slotsOff⟩⟩, a.key)
 
 /-- Safety domain for `nodeQuerySubGenProg`, enforcing `2 ≤ a.level ∧ a.level ≤ a.env.ls.depth`. -/
-@[expose] def NodeQuerySubPre (w : ℕ) (a : NodeQuerySubArgs) (s : Memory.State) : Prop :=
+@[expose] def NodeQuerySubPre (w : ℕ) (a : NodeKeySubArgs) (s : Memory.State) : Prop :=
   2 ≤ a.level ∧ a.level ≤ a.env.ls.depth ∧
   (a.level < a.env.ls.depth →
     BuildNodeInnerEnvPre w ((a.env.ip, a.level), a.node) s ∧
@@ -216,7 +222,7 @@ private theorem nodeQuerySub_inner_spec
     (k : Fin (2 ^ (canonicalSchedule h).idBits ℓ)) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
-    let arg : NodeQuerySubArgs := ⟨nodeSubEnvOf tl, ℓ, u.val, k.val⟩
+    let arg : NodeKeySubArgs := ⟨nodeSubEnvOf tl, ℓ, u.val, k.val⟩
     NodeQuerySubPre w arg s ∧
     Memory.FramedTriple w s (nodeQuerySubGenProg arg) 54
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
@@ -332,7 +338,7 @@ private theorem nodeQuerySub_leaf_spec
     (k : Fin (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
-    let arg : NodeQuerySubArgs := ⟨nodeSubEnvOf tl, P.depth, u.val, k.val⟩
+    let arg : NodeKeySubArgs := ⟨nodeSubEnvOf tl, P.depth, u.val, k.val⟩
     NodeQuerySubPre w arg s ∧
     Memory.FramedTriple w s (nodeQuerySubGenProg arg) 54
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
@@ -378,7 +384,7 @@ theorem nodeQuerySub_spec
     (k : Fin (2 ^ (canonicalSchedule h).idBits ℓ)) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
-    let arg : NodeQuerySubArgs := ⟨nodeSubEnvOf tl, ℓ, u.val, k.val⟩
+    let arg : NodeKeySubArgs := ⟨nodeSubEnvOf tl, ℓ, u.val, k.val⟩
     NodeQuerySubPre w arg s ∧
     Memory.FramedTriple w s (nodeQuerySubGenProg arg) 54
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
@@ -400,7 +406,7 @@ private example :
       ⟨⟨16, 0, 1, 1, 1, 1, 1, 0, 0⟩, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
     let sp₀ : LeafSpillParams := ⟨16, 1, 0, 0, 0⟩
     let ip₀ : InnerEnvParams := ⟨0, 16, 0, 4, 0, 0⟩
-    let arg₀ : NodeQuerySubArgs := ⟨⟨ls₀, sp₀, ip₀⟩, 2, 0, 0⟩
+    let arg₀ : NodeKeySubArgs := ⟨⟨ls₀, sp₀, ip₀⟩, 2, 0, 0⟩
     NodeQuerySubPre 16 arg₀ s₀ ∧
     Memory.FramedTriple 16 s₀ (nodeQuerySubGenProg arg₀) 54 ∅
       (fun out t => out = ⟨0, 0, 0⟩ ∧ t = s₀) := by
@@ -459,7 +465,7 @@ private example :
     let ls : LeafStageEnv := ⟨mm, 3, 1, 0, 6, 1, 0, 0, 0, 0, 8, 2, 10, 12⟩
     let sp : LeafSpillParams := ⟨16, 3, barrettMuLo 16 3, barrettMuHi 16 3, 1⟩
     let ip : InnerEnvParams := ⟨0, 16, 0, 0, 0, 0⟩
-    let arg₁ : NodeQuerySubArgs := ⟨⟨ls, sp, ip⟩, 3, 0, 0⟩
+    let arg₁ : NodeKeySubArgs := ⟨⟨ls, sp, ip⟩, 3, 0, 0⟩
     let s₀ : Memory.State := ⟨fun a => if a = 0 then 281 else 0, 4⟩
     readBitsAt 0 10 2 16 s₀.mem = 0 ∧
     NodeQuerySubPre 16 arg₁ s₀ ∧
@@ -540,7 +546,7 @@ private example :
         let tl := canonicalTreeLayout h w base
         ∀ (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
           (k : Fin (2 ^ P.idBits ℓ)),
-          let arg : NodeQuerySubArgs := ⟨nodeSubEnvOf tl, ℓ, u.val, k.val⟩
+          let arg : NodeKeySubArgs := ⟨nodeSubEnvOf tl, ℓ, u.val, k.val⟩
           NodeQuerySubPre w arg s ∧
           Memory.FramedTriple w s (nodeQuerySubGenProg arg) 54
             (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))

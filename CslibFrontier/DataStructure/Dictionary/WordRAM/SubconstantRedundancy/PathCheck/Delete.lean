@@ -135,9 +135,6 @@ combining forward coordinate routing, a waiting-list environment build, and a co
     ∑ k ∈ Finset.range (P.depth - 1),
       (242 + (routerRoundCostBound P (k + 1) P.cap + idCompressorCostBound P (k + 2) P.cap))
 
-private abbrev waitParamsOfSub (ns : NodeSubEnv) : WaitEnvParams :=
-  ⟨ns.ls.mm.streamBase, ns.ls.mm.w, ns.ip.descBaseOff, ns.ip.descFieldBits, ns.ls.depth⟩
-
 private structure DelCheckState where
   level : ℕ
   coord : LevelCoordWord
