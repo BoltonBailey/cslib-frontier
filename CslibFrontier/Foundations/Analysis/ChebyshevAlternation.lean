@@ -29,7 +29,8 @@ A continuous function `D` on a compact set `F` of real numbers is approximated b
 degree at most `r`. The error at each point is multiplied by a positive continuous weight `W`, and
 the quality of the approximation is the greatest absolute value of the weighted error. The
 alternation theorem says how to recognise the best polynomial: its weighted error takes its greatest
-absolute value at `r + 2` points of `F`, with signs that alternate from each point to the next.
+absolute value at `r + 2` points of `F`, with opposite values at neighbouring points. The values are
+all `0` if the fit is exact, and otherwise their signs alternate.
 
 The set `F` need not be an interval. In the design of filters it is a union of bands in which the
 frequency response is prescribed, and the gaps between them are left free.
@@ -38,8 +39,8 @@ frequency response is prescribed, and the gaps between them are left free.
 
 * `Cslib.ChebyshevApproximation.weightedError`: the weighted error at a point.
 * `Cslib.ChebyshevApproximation.maxError`: its greatest absolute value on `F`.
-* `Cslib.ChebyshevApproximation.Alternates`: the weighted error takes its extreme
-  values, with alternating signs, at `n + 1` points.
+* `Cslib.ChebyshevApproximation.Alternates`: the weighted error takes its greatest
+  absolute value at `n + 1` points, with opposite values at neighbouring ones.
 
 ## Main results
 
@@ -91,7 +92,8 @@ error is not bounded on `F` or `F` is empty. -/
   ⨆ x : F, |weightedError W D P x|
 
 /-- The weighted error of `P` takes its greatest absolute value at `n + 1` increasing points of `F`,
-with opposite values at neighbouring points. In the usual count this is `n + 1` alternations. -/
+with opposite values at neighbouring points. In the usual count this is `n + 1` alternations. The
+values are all `0` for an exact fit. -/
 @[expose] def Alternates (F : Set ℝ) (W D : ℝ → ℝ) (P : ℝ[X]) (n : ℕ) : Prop :=
   ∃ x : Fin (n + 1) → ℝ, StrictMono x ∧ (∀ i, x i ∈ F) ∧
     (∀ i, |weightedError W D P (x i)| = maxError F W D P) ∧
@@ -385,8 +387,8 @@ theorem alternates_of_forall_maxError_le (hF : IsCompact F) (card : (r + 2 : ℕ
   exact (mul_self_nonneg _).not_gt neg
 
 /-- **The alternation theorem.** A polynomial of degree at most `r` is the unique best approximation
-of `D` on `F` if and only if its weighted error takes its greatest absolute value, with alternating
-signs, at `r + 2` points of `F`. -/
+of `D` on `F` if and only if its weighted error takes its greatest absolute value at `r + 2`
+increasing points of `F`, with opposite values at neighbouring points. -/
 theorem alternates_iff_forall_maxError_lt (hF : IsCompact F) (card : (r + 2 : ℕ) ≤ F.encard)
     (hW : ContinuousOn W F) (pos : ∀ x ∈ F, 0 < W x) (hD : ContinuousOn D F) (hP : P.degree ≤ r) :
     Alternates F W D P (r + 1) ↔
@@ -428,8 +430,9 @@ private theorem exists_forall_maxError_le (hF : IsCompact F) (hW : ContinuousOn 
   have := hP ⟨_, ⟨Q, mem_degreeLE.mpr hQ⟩, rfl⟩
   simpa only [eq] using this
 
-/-- **The best approximation exists and is unique.** Exactly one polynomial of degree at most `r`
-has a weighted error that alternates at `r + 2` points of `F`. -/
+/-- **Exactly one polynomial of degree at most `r` has a weighted error that alternates at `r + 2`
+points of `F`.** By `alternates_iff_forall_maxError_lt` it is the unique best approximation of
+degree at most `r`, so a best approximation exists. -/
 theorem existsUnique_alternates (hF : IsCompact F) (card : (r + 2 : ℕ) ≤ F.encard)
     (hW : ContinuousOn W F) (pos : ∀ x ∈ F, 0 < W x) (hD : ContinuousOn D F) :
     ∃! P : ℝ[X], P.degree ≤ r ∧ Alternates F W D P (r + 1) := by
