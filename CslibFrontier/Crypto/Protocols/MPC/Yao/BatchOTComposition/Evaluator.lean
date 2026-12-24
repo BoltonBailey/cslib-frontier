@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -231,13 +230,11 @@ private theorem kernelRun_vProt_bind (b : Bool) (n : ℕ) (c : Params G) {sc : S
         (D (fun i : I => ⟨x i.val, (r i.val, (res.fst i).fst), (res.fst i).snd⟩, res.snd)).eval) =
       (κ () (subCoalition refl2 I) (transferQueries n c x r)).bind fun otRes =>
         (vDist b n c S₂ I x r D otRes).eval := by
-  cases b
-  · simp only [vProt, vDist, oneSidedProtocol, kernelRun, oneSidedTransferDistinguisher,
-      roundDistinguisher, kernelProg, pure_bind, pmf_norm]
-    rfl
-  · simp only [vProt, vDist, protocol, kernelRun, transferDistinguisher, roundDistinguisher,
-      kernelProg, pure_bind, pmf_norm]
-    rfl
+  cases b <;> (
+    simp only [vProt, vDist, oneSidedProtocol, protocol, kernelRun,
+      oneSidedTransferDistinguisher, transferDistinguisher, roundDistinguisher, kernelProg,
+      pure_bind, pmf_norm]
+    rfl)
 
 end SubTypes
 
@@ -335,6 +332,18 @@ private theorem partyEnc_univ_polyTime {γ : Type} {enc : γ ↪ List Bool}
     exact congrArg (fun f => encBits (encDPi (fun i : U2 => F.enc i.val) f))
       (funext (fin2_univ_forall (he0 g) (he1 g)))
 
+private theorem partyEnc_s1_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {T : ℕ → Desc → Fin 2 → Type} (F : PartyEncoding Desc 2 T) (nOf : γ → ℕ) (dOf : γ → Desc)
+    (v : (g : γ) → (i : S1) → T (nOf g) (dOf g) i.val) {w₁ : γ → F.Rep 1}
+    (h1 : ComputableInPolyTime w₁ enc (F.enc 1))
+    (he1 : ∀ g, F.rep (nOf g) (dOf g) 1 (v g s1) = w₁ g) :
+    ComputableInPolyTime (fun g => F.encCoalition (nOf g) (dOf g) {1} (v g)) enc encBits :=
+  (dpi_s1_pt (eR := F.enc) h1).encoding_comp.of_enc_eq fun g => by
+    change encBits (encDPi (fun i : S1 => F.enc i.val)
+      fun i => F.rep (nOf g) (dOf g) i.val (v g i)) = _
+    exact congrArg (fun f => encBits (encDPi (fun i : S1 => F.enc i.val) f))
+      (funext (fin2_s1_forall (he1 g)))
+
 private noncomputable def fullOTIn {c : Params G} (L : ℕ) (gC : List Bool) (n : ℕ)
     (x₁ : BitString c.evaluatorLen) (j : U2) : OTQF c L j.val :=
   Fin.cases (motive := OTQF c L) (fun t b => BitString.ofList L (garblerOffer G n c gC t b))
@@ -428,13 +437,12 @@ private theorem vEnc_view1_push (b : Bool) (n : ℕ) (d : Desc) {I : Finset (Fin
   have h1 := congrArg (fun r => recvOT.enc 1 (recvOT.rep n d 1 r))
     (pullScheduleReceived_pushScheduleReceivedRestrict refl2 I (sc₂ n d)
       (fun s => (otV (subI s)).received) (s := 1) hi)
-  cases b
-  · change composedOneSidedEvaluatorViewWords c coinsOT recvOT n d _ = _
-    simp only [composedOneSidedEvaluatorViewWords, Schedule.Received.split_append]
-    exact congrArg (ComposedEvaluatorView.mk _ _ _ _ _) h1
-  · change composedEvaluatorViewWords c coinsOT recvOT n d _ = _
-    simp only [composedEvaluatorViewWords, Schedule.Received.split_append]
-    exact congrArg (ComposedEvaluatorView.mk _ _ _ _ _) h1
+  cases b <;> (
+    first | change composedOneSidedEvaluatorViewWords c coinsOT recvOT n d _ = _
+          | change composedEvaluatorViewWords c coinsOT recvOT n d _ = _
+    simp only [composedOneSidedEvaluatorViewWords, composedEvaluatorViewWords,
+      Schedule.Received.split_append]
+    exact congrArg (ComposedEvaluatorView.mk _ _ _ _ _) h1)
 
 private theorem eval_batchOTGame_vEnv (b : Bool) (W₂ : WorldFamily (batchOTFamily c msgLen OT))
     (setup : ℕ → PMF Desc) (I : Finset (Fin 2))
@@ -497,25 +505,21 @@ private theorem eval_batchOTIdealGame_vEnv_s1 (b : Bool) (setup : ℕ → PMF De
         (transferQueries n (c n) x (coinTuple gC) i))) =
       fun s => m1 s ▸ fun j => BitString.ofList (msgLen n) (garblerOffer G n (c n) gC j (x 1 j)) :=
     funext (fin2_s1_forall rfl)
-  cases b
-  · rw [eval_batchOTIdealGame_oneSidedTransferEnv (hlabel := hlabel)]
+  cases b <;>
+    (first
+      | rw [eval_batchOTIdealGame_oneSidedTransferEnv (hlabel := hlabel)]
+      | rw [eval_batchOTIdealGame_transferEnv (hlabel := hlabel)]) <;> (
     refine bind_congr_on_support (setup n) _ _ fun d hd => ?_
     simp only [hd, ↓reduceDIte]
     peel_binds ch gC
     rw [hq ch.inputs, ha ch.inputs]
     peel_binds otV
-    exact congrArg (fun p => (Z.guess n d ch.state p).eval) (Prod.ext (funext (fin2_s1_forall rfl))
-      rfl)
-  · rw [eval_batchOTIdealGame_transferEnv (hlabel := hlabel)]
-    refine bind_congr_on_support (setup n) _ _ fun d hd => ?_
-    simp only [hd, ↓reduceDIte]
-    peel_binds ch gC
-    rw [hq ch.inputs, ha ch.inputs]
-    peel_binds otV
-    exact congrArg (fun p => (Z.guess n d ch.state p).eval) (Prod.ext
-      (funext (fin2_s1_forall (PartyView.ext rfl rfl (Prod.ext rfl (congrArg
-        (Schedule.Received.append (pushR (sc₂ n d) otV s1))
-        (Prod.ext (funext fun h => absurd h (by decide)) rfl)))))) rfl)
+    exact congrArg (fun p => (Z.guess n d ch.state p).eval) (Prod.ext (funext (fin2_s1_forall
+      (PartyView.ext rfl rfl (by
+        first
+          | rfl
+          | exact Prod.ext rfl (congrArg (Schedule.Received.append (pushR (sc₂ n d) otV s1))
+              (Prod.ext (funext fun h => absurd h (by decide)) rfl)))))) rfl))
 
 private theorem isPPT_vEnv (b : Bool) {setup : ℕ → PMF Desc} (I : Finset (Fin 2))
     (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
@@ -540,51 +544,41 @@ private theorem isPPT_vFullSim (b : Bool) (W₂ : WorldFamily (batchOTFamily c m
     (vComposedFullSim c msgLen b W₂ S_OT).IsPPT (vEnc c msgLen b encDesc coinsOT recvOT) := by
   let E_c := vEnc c msgLen (OT := OT) b encDesc coinsOT recvOT
   let E_ot := batchOTEncoding (OT := OT) c msgLen encDesc coinsOT recvOT
-  let SI := SimInput (vFam c msgLen b OT) Finset.univ
-  let VO := (i : U2) → E_ot.view.Rep i.val
   let E_p := encProd (encSimInput (I := Finset.univ) E_c) encBits
-  let inW (i : U2) (x : SI) : List Bool := E_c.input.rep x.secParam x.desc i (x.inputs i)
-  let out0 (x : SI) : List Bool := E_c.output.rep x.secParam x.desc u0 (x.outputs u0)
+  let inW (i : U2) (x : SimInput (vFam c msgLen b OT) Finset.univ) :=
+    E_c.input.rep x.secParam x.desc i (x.inputs i)
   obtain ⟨hinLen, _, hcoins, hgb, _, _, _, _⟩ := heff
-  have _ := encSimInput_secParam_polyTime (I := Finset.univ) E_c .id'
-  have _ := encSimInput_desc_polyTime (I := Finset.univ) E_c .id'
-  have _ : ComputableInPolyTime (inW u0) _ encBits := simIn_pt E_c u0
-  have _ : ComputableInPolyTime (inW u1) _ encBits := simIn_pt E_c u1
-  have _ : ComputableInPolyTime out0 _ encBits := simOut_pt E_c u0
-  have hpiIn := partyEnc_univ_polyTime (enc := E_p) E_ot.input
-    (fun p : SI × List Bool => p.fst.secParam) (fun p => p.fst.desc)
-    (fun p => fullOTIn (msgLen p.fst.secParam) p.snd p.fst.secParam (p.fst.inputs u1))
-    (w₀ := fun p : SI × List Bool => fullOffers c msgLen p.fst.secParam (inW u0 p.fst) p.snd)
-    (w₁ := fun p => inW u1 p.fst)
-    (by realize_ppt [fullOffers, Params.evaluatorLen] : ComputableInPolyTime _ E_p _)
-    (by realize_ppt : ComputableInPolyTime _ E_p encBits)
-    (fun _ => (congrArg Prod.snd (garblerMsgAndFixedOffers_ofFn _ _ _ _ _)).symm) fun _ => rfl
-  have hpiOut := partyEnc_univ_polyTime (enc := E_p) E_ot.output
-    (fun p : SI × List Bool => p.fst.secParam) (fun p => p.fst.desc)
-    (fun p => fullOTOut (msgLen p.fst.secParam) p.snd p.fst.secParam (p.fst.inputs u1)) (.const ())
-    (w₁ := fun p : SI × List Bool => fullEvalOffers c msgLen p.fst.secParam (inW u1 p.fst) p.snd)
-    (by realize_ppt [fullEvalOffers, Params.evaluatorLen] : ComputableInPolyTime _ E_p _)
-    (fun _ => rfl) fun _ => (evalFixedOffers_eq _ _ _ _ _).symm
-  let E_v := encDPi fun i : U2 => E_ot.view.enc i.val
-  have _ : ComputableInPolyTime (fun f : VO => f u0) E_v encBatchOTSenderView := by polytime
-  have _ : ComputableInPolyTime (fun f : VO => f u1) E_v encBatchOTReceiverView := by polytime
-  have hb0 : ComputableInPolyTime (fun q : (SI × List Bool) × VO => vBuild0 b (inW u0 q.fst.fst)
-      q.fst.snd (out0 q.fst.fst) (q.snd u0)) (encProd E_p E_v) (vGEnc b) := by realize_ppt
-  have hb1 : ComputableInPolyTime (fun q : (SI × List Bool) × VO => fullView1 c q.fst.fst.secParam
-      (inW u0 q.fst.fst) (inW u1 q.fst.fst) q.fst.snd (q.snd u1)) (encProd E_p E_v)
-      encComposedEvaluatorView := by realize_ppt [fullView1, Params.evaluatorLen]
-  refine ((isPPTOn_sampleList.preprocess (prepare := fun x : SI =>
+  have hsec := encSimInput_secParam_polyTime (I := Finset.univ) E_c .id'
+  have hdesc := encSimInput_desc_polyTime (I := Finset.univ) E_c .id'
+  have hin0 : ComputableInPolyTime (inW u0) _ encBits := simIn_pt E_c u0
+  have hin1 : ComputableInPolyTime (inW u1) _ encBits := simIn_pt E_c u1
+  have hout0 := simOut_pt E_c u0
+  have hpiIn := partyEnc_univ_polyTime (enc := E_p) E_ot.input (fun (x, _) => x.secParam)
+    (fun (x, _) => x.desc) (fun (x, gC) => fullOTIn (msgLen x.secParam) gC x.secParam (x.inputs u1))
+    (w₀ := fun (x, gC) => fullOffers c msgLen x.secParam (inW u0 x) gC)
+    (w₁ := fun (x, _) => inW u1 x) (by realize_ppt [fullOffers, Params.evaluatorLen])
+    (by realize_ppt) (fun _ => (congrArg Prod.snd (garblerMsgAndFixedOffers_ofFn _ _ _ _ _)).symm)
+    fun _ => rfl
+  have hpiOut := partyEnc_univ_polyTime (enc := E_p) E_ot.output (fun (x, _) => x.secParam)
+    (fun (x, _) => x.desc) (fun (x, g) => fullOTOut (msgLen x.secParam) g x.secParam (x.inputs u1))
+    (.const ()) (w₁ := fun (x, gC) => fullEvalOffers c msgLen x.secParam (inW u1 x) gC)
+    (by realize_ppt [fullEvalOffers, Params.evaluatorLen]) (fun _ => rfl)
+    fun _ => (evalFixedOffers_eq _ _ _ _ _).symm
+  refine ((isPPTOn_sampleList.preprocess (prepare := fun x =>
     G.coins x.secParam (c x.secParam).fn) (by realize_ppt)).bind_pair ((hS_OT.preprocess
       (encSimInput_mk_polyTime E_ot (by realize_ppt) (by realize_ppt) hpiIn hpiOut)).map_pair
-      (dpi_univ_pt (eR := E_c.view.enc) hb0 hb1))).congr fun ⟨n, d, xI, yI⟩ => ?_
+      (dpi_univ_pt (eR := E_c.view.enc) (w₀ := fun ((x, gC), otV) => vBuild0 b (inW u0 x) gC
+        (E_c.output.rep x.secParam x.desc u0 (x.outputs u0)) (otV u0))
+        (w₁ := fun ((x, gC), otV) => fullView1 c x.secParam (inW u0 x) (inW u1 x) gC (otV u1))
+        (by realize_ppt) (by realize_ppt [fullView1, Params.evaluatorLen])))).congr
+    fun ⟨n, d, xI, yI⟩ => ?_
   have hst : (vProt b n (c n)).steps = .message (fun (x₀, r₀) => garblerMessage G n (c n) x₀ r₀)
       (.oracle (transferQuery G n (c n)) (vTailSteps b (c n))) := by cases b <;> rfl
   let vs (gC : List Bool) : (i : Fin 2) → PartyView (Input (c n)) Coins (vSc b (c n)) i :=
     b.casesOn (oneSidedViews G n (c n) (fun i => xI ⟨i, mem_univ i⟩) gC)
       (views G n (c n) (fun i => xI ⟨i, mem_univ i⟩) (yI u0) gC)
-  have hfs : vFullSim b n (c n) xI yI =
-      BitString.sampleList (G.coins n (c n).fn) >>= fun gC => pure (Finset.univ.restrict (vs gC)) :=
-    by cases b <;> rfl
+  have hfs : vFullSim b n (c n) xI yI = BitString.sampleList (G.coins n (c n).fn) >>= fun gC =>
+      pure (Finset.univ.restrict (vs gC)) := by cases b <;> rfl
   simp only [batchOTEncoding, vComposedFullSim, composeSim, pmf_norm, hst, hfs]
   peel_binds gC
   rw [expandSimSteps, ProbComp.eval_bind, eval_expandSimSteps_batchOT c msgLen W₂ S_OT n d
@@ -601,18 +595,17 @@ private theorem isPPT_vFullSim (b : Bool) (W₂ : WorldFamily (batchOTFamily c m
   · have h0 := (congrArg (fun r => recvOT.enc 0 (recvOT.rep n d 0 r))
       (pullScheduleReceived_pushScheduleReceivedRestrict refl2 Finset.univ (sc₂ n d)
         (fun s => (otV (subI s)).received) (s := 0) (mem_univ 0))).symm
-    cases b
-    · change _ = composedOneSidedGarblerViewWords c coinsOT recvOT n d _
-      simp only [composedOneSidedGarblerViewWords, Schedule.Received.split_append, vBuild0]
-      exact congrArg (ComposedOneSidedGarblerView.mk _ _ _) h0
-    · change _ = composedGarblerViewWords c coinsOT recvOT n d _
-      simp only [composedGarblerViewWords, Schedule.Received.split_append, vBuild0]
-      exact congrArg (fun r => ComposedGarblerView.mk _ _ _ r _) h0
-  · have h1 tc tr := (vEnc_view1_push c msgLen (OT := OT) (encDesc := encDesc) (coinsOT := coinsOT)
-      (recvOT := recvOT) b n d (mem_univ 1) (xI u1) (garblerMessage G n (c n) (xI u0) gC) otV tc
-      tr).symm
+    cases b <;> (
+      first | change _ = composedOneSidedGarblerViewWords c coinsOT recvOT n d _
+            | change _ = composedGarblerViewWords c coinsOT recvOT n d _
+      simp only [composedOneSidedGarblerViewWords, composedGarblerViewWords,
+        Schedule.Received.split_append, vBuild0]
+      first | exact congrArg (ComposedOneSidedGarblerView.mk _ _ _) h0
+            | exact congrArg (fun r => ComposedGarblerView.mk _ _ _ r _) h0)
+  · have h1 := vEnc_view1_push c msgLen (OT := OT) (encDesc := encDesc) (coinsOT := coinsOT)
+      (recvOT := recvOT) b n d (mem_univ 1) (xI u1) (garblerMessage G n (c n) (xI u0) gC) otV
     cases b <;> exact (congrArg (ComposedEvaluatorView.mk _ _ · _ _ _)
-      (congrArg Prod.fst (garblerMsgAndFixedOffers_ofFn n (c n) 0 (xI u0) gC))).trans (h1 _ _)
+      (congrArg Prod.fst (garblerMsgAndFixedOffers_ofFn n (c n) 0 (xI u0) gC))).trans (h1 _ _).symm
 
 private theorem vEmptyUniv_sec (b : Bool) (heff : G.IsEfficient encFn)
     (hc : ComputableInPolyTime c encUnary (encParams encFn))
@@ -703,6 +696,16 @@ theorem composedFamily_semiHonestSecure_empty
   vEmpty_sec hproj hcorrect heff c hc msgLen hmsgLen hlabel OT W₂ setup encDesc coinsOT recvOT
     true hOT
 
+private theorem vUniv_sec (b : Bool)
+    (hOT : (batchOTFamily c msgLen OT).SemiHonestSecure W₂
+      (fun n _ => batchOTFunctionality (c n).evaluatorLen (BitString (msgLen n))) setup Finset.univ
+      (batchOTEncoding c msgLen encDesc coinsOT recvOT)) :
+    (vFam c msgLen b OT).SemiHonestSecure W₂ (fun n _ => vFunc b (c n)) setup Finset.univ
+      (vEnc c msgLen b encDesc coinsOT recvOT) :=
+  vEmptyUniv_sec c msgLen b heff hc hmsgLen hlabel W₂ setup (vComposedFullSim c msgLen b W₂)
+    (fun _ => isPPT_vFullSim c msgLen b W₂ heff hc hmsgLen) (fun n => vFullSim b n (c n))
+    (fun hn => idealJoint_vFull b hproj hcorrect hn _) rfl hOT
+
 /-- Modular hybrid-OT composition step for `composedOneSidedFamily G c msgLen OT` against
 `Finset.univ` (#6045, #5293): parameterized by a fixed-length batched-OT family `OT` and its world
 `W₂`, it assumes `ProtocolFamily.SemiHonestSecure` of `batchOTFamily c msgLen OT` against
@@ -717,9 +720,8 @@ theorem composedOneSidedFamily_semiHonestSecure_univ
     (composedOneSidedFamily G c msgLen OT).SemiHonestSecure W₂
       (fun n _ => oneSidedFunctionality G (c n)) setup Finset.univ
       (composedOneSidedEncoding G c msgLen encDesc coinsOT recvOT) :=
-  vEmptyUniv_sec c msgLen false heff hc hmsgLen hlabel W₂ setup (vComposedFullSim c msgLen false W₂)
-    (fun _ => isPPT_vFullSim c msgLen false W₂ heff hc hmsgLen) (fun n => vFullSim false n (c n))
-    (fun hn => idealJoint_vFull false hproj hcorrect hn _) rfl hOT
+  vUniv_sec hproj hcorrect heff c hc msgLen hmsgLen hlabel OT W₂ setup encDesc coinsOT recvOT
+    false hOT
 
 /-- Modular hybrid-OT composition step for two-output `composedFamily G c msgLen OT` against
 `Finset.univ` (#6045, #5293): two-output twin of `composedOneSidedFamily_semiHonestSecure_univ`,
@@ -733,9 +735,8 @@ theorem composedFamily_semiHonestSecure_univ
       (batchOTEncoding c msgLen encDesc coinsOT recvOT)) :
     (composedFamily G c msgLen OT).SemiHonestSecure W₂ (fun n _ => functionality G (c n)) setup
       Finset.univ (composedEncoding G c msgLen encDesc coinsOT recvOT) :=
-  vEmptyUniv_sec c msgLen true heff hc hmsgLen hlabel W₂ setup (vComposedFullSim c msgLen true W₂)
-    (fun _ => isPPT_vFullSim c msgLen true W₂ heff hc hmsgLen) (fun n => vFullSim true n (c n))
-    (fun hn => idealJoint_vFull true hproj hcorrect hn _) rfl hOT
+  vUniv_sec hproj hcorrect heff c hc msgLen hmsgLen hlabel OT W₂ setup encDesc coinsOT recvOT
+    true hOT
 
 end EmptyUnivPublic
 
@@ -1023,36 +1024,26 @@ private theorem isPPTOn_evalOTView (hinLen : ComputableInPolyTime G.inLen encFn 
         return otRRep c msgLen coinsOT recvOT n d (otV s1) := by
   let E_in := encProd (encProd encUnary encDesc) (encProd encBits (encList encBits))
   let E_ot := batchOTEncoding (OT := OT) c msgLen encDesc coinsOT recvOT
-  have hbits : ComputableInPolyTime (fun p : EvalOTArg Desc =>
-      List.ofFn (BitString.ofList (c p.fst.fst).evaluatorLen p.snd.fst)) E_in encBits := by
-    simp_rw [← BitString.listRow_zero]
-    realize_ppt [Params.evaluatorLen]
-  have hpad : ComputableInPolyTime (fun p : EvalOTArg Desc =>
-      (List.range (c p.fst.fst).evaluatorLen).map fun j =>
-        List.ofFn (BitString.ofList (msgLen p.fst.fst) (p.snd.snd.getD j []))) E_in
-      (encList encBits) := by
-    simp_rw [← BitString.listRow_zero]
-    realize_ppt [Params.evaluatorLen]
-  have hpiIn : ComputableInPolyTime (fun p : EvalOTArg Desc =>
-      E_ot.input.encCoalition p.fst.fst p.fst.snd {1}
-        (fun s => m1 s ▸ BitString.ofList (c p.fst.fst).evaluatorLen p.snd.fst)) E_in encBits :=
-    (dpi_s1_pt (eR := E_ot.input.enc) hbits).encoding_comp.of_enc_eq fun p => by
-      change encBits (encDPi (fun i : S1 => E_ot.input.enc i.val) fun i => E_ot.input.rep p.fst.fst
-        p.fst.snd i.val (m1 i ▸ BitString.ofList (c p.fst.fst).evaluatorLen p.snd.fst)) = _
-      exact congrArg (fun f => encBits (encDPi (fun i : S1 => E_ot.input.enc i.val) f))
-        (funext (fin2_s1_forall rfl))
-  have hpiOut : ComputableInPolyTime (fun p : EvalOTArg Desc =>
-      E_ot.output.encCoalition p.fst.fst p.fst.snd {1}
-        (fun s => m1 s ▸ fun j => BitString.ofList (msgLen p.fst.fst) (p.snd.snd.getD j [])))
-      E_in encBits :=
-    (dpi_s1_pt (eR := E_ot.output.enc) hpad).encoding_comp.of_enc_eq fun p => by
-      change encBits (encDPi (fun i : S1 => E_ot.output.enc i.val) fun i => E_ot.output.rep
-        p.fst.fst p.fst.snd i.val (m1 i ▸ fun j =>
-          BitString.ofList (msgLen p.fst.fst) (p.snd.snd.getD j []))) = _
-      exact congrArg (fun f => encBits (encDPi (fun i : S1 => E_ot.output.enc i.val) f))
-        (funext (fin2_s1_forall (by
-          change List.ofFn _ = _
-          exact List.ext_getElem (by simp) fun _ _ _ => by simp [List.getD_eq_getElem?_getD])))
+  have hpiIn := partyEnc_s1_polyTime (enc := E_in) E_ot.input (fun p : EvalOTArg Desc => p.1.1)
+    (fun p => p.1.2) (fun p s => m1 s ▸ BitString.ofList (c p.1.1).evaluatorLen p.2.1)
+    (by
+      simp_rw [← BitString.listRow_zero]
+      realize_ppt [Params.evaluatorLen] :
+        ComputableInPolyTime (fun p : EvalOTArg Desc =>
+          List.ofFn (BitString.ofList (c p.1.1).evaluatorLen p.2.1)) E_in encBits)
+    fun _ => rfl
+  have hpiOut := partyEnc_s1_polyTime (enc := E_in) E_ot.output (fun p : EvalOTArg Desc => p.1.1)
+    (fun p => p.1.2)
+    (fun p s => m1 s ▸ fun j => BitString.ofList (msgLen p.1.1) (p.2.2.getD j []))
+    (by
+      simp_rw [← BitString.listRow_zero]
+      realize_ppt [Params.evaluatorLen] :
+        ComputableInPolyTime (fun p : EvalOTArg Desc =>
+          (List.range (c p.1.1).evaluatorLen).map fun j =>
+            List.ofFn (BitString.ofList (msgLen p.1.1) (p.2.2.getD j []))) E_in (encList encBits))
+    fun _ => by
+      change List.ofFn _ = _
+      exact List.ext_getElem (by simp) fun _ _ _ => by simp [List.getD_eq_getElem?_getD]
   exact ((hS_OT.preprocess (encSimInput_mk_polyTime E_ot (by polytime) (by polytime) hpiIn
     hpiOut)).map (by polytime : ComputableInPolyTime
       (fun f : (i : S1) → E_ot.view.Rep i.val => f s1) _ _)).congr fun ((n, d), (w, toks)) => by
@@ -1073,24 +1064,18 @@ private theorem isPPT_vEvalSim (b : Bool) (hinLen : ComputableInPolyTime G.inLen
   let SI := SimInput (vFam c msgLen b OT) {1}
   have hk := encSimInput_secParam_polyTime (I := {1}) E_c .id'
   have hd := encSimInput_desc_polyTime (I := {1}) E_c .id'
-  have hin : ComputableInPolyTime (fun x : SI => E_c.input.rep x.secParam x.desc s1 (x.inputs s1))
-      E_x encBits := simIn_pt E_c s1
-  have hout : ComputableInPolyTime (fun x : SI => E_c.output.rep x.secParam x.desc s1
-      (x.outputs s1)) E_x encBits := simOut_pt E_c s1
+  have hin := simIn_pt E_c s1
+  have hout := simOut_pt E_c s1
   have hS_step := hS.preprocess (prepare := fun x : SI =>
     (x.secParam, E_c.output.rep x.secParam x.desc s1 (x.outputs s1), Φ.phi (c x.secParam).fn))
     (by realize_ppt)
   have hOT_step := (isPPTOn_evalOTView hinLen hc hmsgLen hS_OT).preprocess
     (input := encProd E_x encPrvView)
-    (prepare := fun p : SI × PrvView =>
-      ((p.fst.secParam, p.fst.desc), (E_c.input.rep p.fst.secParam p.fst.desc s1 (p.fst.inputs s1),
-        evalTokens (G.inLen (c p.fst.secParam).fn) (c p.fst.secParam).garblerLen p.snd)))
+    (prepare := fun ((x, V) : SI × PrvView) => ((x.secParam, x.desc), (E_c.input.rep x.secParam
+      x.desc s1 (x.inputs s1), evalTokens (G.inLen (c x.secParam).fn) (c x.secParam).garblerLen V)))
     (by realize_ppt)
-  have hview : ComputableInPolyTime
-      (fun p : (SI × PrvView) × BatchOTReceiverView =>
-        evalSimView c p.fst.fst.secParam
-          (E_c.input.rep p.fst.fst.secParam p.fst.fst.desc s1 (p.fst.fst.inputs s1))
-          p.fst.snd p.snd)
+  have hview : ComputableInPolyTime (fun (((x, V), otR) : (SI × PrvView) × BatchOTReceiverView) =>
+      evalSimView c x.secParam (E_c.input.rep x.secParam x.desc s1 (x.inputs s1)) V otR)
       (encProd (encProd E_x encPrvView) encBatchOTReceiverView) encComposedEvaluatorView := by
     realize_ppt [evalSimView, msgLabels]
   refine (hS_step.bind_pair (hOT_step.map_pair
@@ -1129,40 +1114,29 @@ private theorem isPPT_vEvalToPrvSim_guess (b : Bool)
       (fun (k, st, v) => (vEvalToPrvSim b samp S_OT Z k).guess st v) := by
   let E_c := vEnc c msgLen (OT := OT) b encDesc coinsOT recvOT
   let E_g := encProd (encPrvGuessArg encDesc) encBatchOTReceiverView
+  let mkV (p : PrvGuessArg Desc × BatchOTReceiverView) := evalSimView c p.1.1
+    (List.ofFn (BitString.ofList (c p.1.1).evaluatorLen p.1.2.1.evaluatorInput))
+    (p.1.2.2.getD defPrv) p.2
   have hOT_step := (isPPTOn_evalOTView hinLen hc hmsgLen hS_OT).preprocess
     (input := encPrvGuessArg encDesc)
-    (prepare := fun p : PrvGuessArg Desc =>
-      ((p.fst, p.snd.fst.desc), (p.snd.fst.evaluatorInput,
-        evalTokens (G.inLen (c p.fst).fn) (c p.fst).garblerLen (p.snd.snd.getD defPrv))))
-    (by realize_ppt)
+    (prepare := fun p : PrvGuessArg Desc => ((p.1, p.2.1.desc), (p.2.1.evaluatorInput,
+      evalTokens (G.inLen (c p.1).fn) (c p.1).garblerLen (p.2.2.getD defPrv)))) (by realize_ppt)
   obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply (I := {1}) E_c)
   have houtW : ComputableInPolyTime (fun p : PrvGuessArg Desc × BatchOTReceiverView =>
-      p.fst.snd.fst.output) E_g encBits := by realize_ppt
-  have hout0 : ComputableInPolyTime (fun p : PrvGuessArg Desc × BatchOTReceiverView =>
-      vOuts b p.fst.snd.fst.output 0) E_g encBits :=
-    b.casesOn (motive := fun b => ComputableInPolyTime (fun p : PrvGuessArg Desc ×
-      BatchOTReceiverView => vOuts b p.fst.snd.fst.output 0) _ encBits) (.const []) houtW
-  have hout := (dpi (enc := E_c.output.enc) (values := fun (p : PrvGuessArg Desc ×
-      BatchOTReceiverView) j => vOuts b p.fst.snd.fst.output j)
-    (Fin.forall_fin_two.mpr ⟨hout0, by cases b <;> exact houtW⟩)).encoding_comp
-  have hhv := (dpi_s1_pt (enc := E_g) (eR := E_c.view.enc) (w := fun p : PrvGuessArg Desc ×
-      BatchOTReceiverView => evalSimView c p.fst.fst (List.ofFn (BitString.ofList
-        (c p.fst.fst).evaluatorLen p.fst.snd.fst.evaluatorInput))
-        (p.fst.snd.snd.getD defPrv) p.snd)
-      (by
-        simp_rw [← BitString.listRow_zero]
-        realize_ppt [evalSimView, msgLabels, Params.evaluatorLen])).encoding_comp
+      p.1.2.1.output) E_g encBits := by realize_ppt
+  have hout := (dpi (enc := E_c.output.enc)
+    (values := fun (p : PrvGuessArg Desc × BatchOTReceiverView) j => vOuts b p.1.2.1.output j)
+    (fun j => by fin_cases j <;> cases b <;> first | exact .const [] | exact houtW)).encoding_comp
+  have hhv := (dpi_s1_pt (enc := E_g) (eR := E_c.view.enc) (w := mkV) (by
+    dsimp only [mkV]
+    simp_rw [← BitString.listRow_zero]
+    realize_ppt [evalSimView, msgLabels, Params.evaluatorLen])).encoding_comp
   refine (hOT_step.bind_pair (hW.preprocess (input := E_g)
-    (prepare := fun p : PrvGuessArg Desc × BatchOTReceiverView => (p.fst.fst, p.fst.snd.fst.desc,
-      p.fst.snd.fst.envState,
-      encDPi (fun i : S1 => E_c.view.enc i.val) (fun i => m1 i ▸ evalSimView c p.fst.fst
-        (List.ofFn (BitString.ofList (c p.fst.fst).evaluatorLen p.fst.snd.fst.evaluatorInput))
-        (p.fst.snd.snd.getD defPrv) p.snd),
-      encDPi E_c.output.enc (vOuts b p.fst.snd.fst.output)))
+    (prepare := fun p : PrvGuessArg Desc × BatchOTReceiverView => (p.1.1, p.1.2.1.desc,
+      p.1.2.1.envState, encDPi (fun i : S1 => E_c.view.enc i.val) (fun i => m1 i ▸ mkV p),
+      encDPi E_c.output.enc (vOuts b p.1.2.1.output)))
     (by realize_ppt [encGuessInputFields]))).congr fun (k, st, V) => ?_
-  dsimp only
-  rw [vEvalToPrvSim_guess]
-  simp only [pmf_norm, evalTokens_getD_eq (c k) (msgLen k) (V.getD defPrv)]
+  simp only [vEvalToPrvSim_guess, pmf_norm, evalTokens_getD_eq (c k) (msgLen k) (V.getD defPrv)]
   peel_binds otV
   refine congrArg ProbComp.eval ?_
   rw [hWeq ⟨k, st.desc, st.envState, fun i : S1 => m1 i ▸ vEvalView1 c msgLen b k st.desc
@@ -1207,30 +1181,26 @@ private theorem eval_prvSimExperiment_v (b : Bool) (hproj : G.encode = projectiv
       (G.gb n (c n).fn gCoins).decInfo⟩
     have hv := congrArg PartyView.received
       (oneSidedViewOfPrvView_gb (c := c n) hproj n ch.inputs gCoins)
-    have hoff : (fun j : Fin (c n).evaluatorLen => (prvRows (c n) V).getD ((c n).garblerLen + j)
-        []) = fun j => garblerOffer G n (c n) gCoins j (ch.inputs 1 j) :=
-      congrFun (congrFun (congrArg Prod.fst (congrArg Prod.snd hv)) 1) rfl
     have hoffF : (fun j : Fin (c n).evaluatorLen => BitString.ofList (msgLen n)
         ((prvRows (c n) V).getD ((c n).garblerLen + j) [])) =
         fun j => BitString.ofList (msgLen n) (garblerOffer G n (c n) gCoins j (ch.inputs 1 j)) :=
-      congrArg (fun f j => BitString.ofList (msgLen n) (f j)) hoff
-    have hout : G.ev (c n).fn (circuitInput ch.inputs) =
-        evaluatorOutput G (garblerMessage G n (c n) (ch.inputs 0) gCoins)
-          fun j => garblerOffer G n (c n) gCoins j (ch.inputs 1 j) :=
-      (runOutput_eq hproj hcorrect hn (c n) ch.inputs
-        (BitString.mem_support_uniformList_iff.mp hgCoins)).symm
-    change (S_OT n d (fun s => m1 s ▸ ch.inputs 1) (fun s => m1 s ▸ fun j : Fin
-      (c n).evaluatorLen => BitString.ofList (msgLen n)
-        ((prvRows (c n) V).getD ((c n).garblerLen + j) []))).eval.bind (fun otV =>
-      (Z.guess n d ch.state (fun i : S1 => m1 i ▸ vEvalView1 c msgLen b n d (ch.inputs 1) V otV,
+      congrArg (fun f j => BitString.ofList (msgLen n) (f j))
+        (congrFun (congrFun (congrArg Prod.fst (congrArg Prod.snd hv)) 1) rfl)
+    have hout := (runOutput_eq hproj hcorrect hn (c n) ch.inputs
+      (BitString.mem_support_uniformList_iff.mp hgCoins)).symm
+    dsimp only [runOutput] at hout
+    change (S_OT n d (fun s => m1 s ▸ ch.inputs 1) (fun s => m1 s ▸ fun j =>
+      BitString.ofList (msgLen n) ((prvRows (c n) V).getD ((c n).garblerLen + j) []))).eval.bind
+      (fun otV => (Z.guess n d ch.state (fun i : S1 =>
+        m1 i ▸ vEvalView1 c msgLen b n d (ch.inputs 1) V otV,
         vOuts b (G.ev (c n).fn (circuitInput ch.inputs)))).eval) = _
     rw [hoffF, ← hout]
     peel_binds otV
     refine congrArg (fun p => (Z.guess n d ch.state p).eval) (Prod.ext (funext (fin2_s1_forall ?_))
       rfl)
-    have hmsg : (⟨V.fn, (prvRows (c n) V).take (c n).garblerLen, V.decInfo⟩ : Message) =
-        garblerMessage G n (c n) (ch.inputs 0) gCoins := congrFun (congrArg Prod.fst hv) rfl
-    simp only [s1, vEvalView1, hmsg]
+    simp only [s1, vEvalView1, show (⟨V.fn, (prvRows (c n) V).take (c n).garblerLen, V.decInfo⟩ :
+      Message) = garblerMessage G n (c n) (ch.inputs 0) gCoins from congrFun (congrArg Prod.fst hv)
+      rfl]
 
 private theorem vEval_negl (b : Bool) (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
     (hlabel : ∀ n, 0 < n → G.HasTokenLength n (c n).fn (msgLen n))
@@ -1249,39 +1219,27 @@ private theorem vEval_negl (b : Bool) (hproj : G.encode = projectiveEncode) (hco
       ((vFam c msgLen b OT).realGame W₂ (fun m => (samp m).eval) {1} Z n)
       ((vFam c msgLen b OT).idealGame (fun m _ => vFunc b (c m)) (fun m => (samp m).eval) {1}
         (vEvalSim c msgLen b Φ S S_OT) Z n) := by
-  have hle : ∀ᶠ n in Filter.atTop,
-      Game.advantage ((vFam c msgLen b OT).realGame W₂ (fun m => (samp m).eval) {1} Z n)
-          ((vFam c msgLen b OT).idealGame (fun m _ => vFunc b (c m)) (fun m => (samp m).eval) {1}
-            (vEvalSim c msgLen b Φ S S_OT) Z n) ≤
-        Game.advantage
-            ((batchOTFamily c msgLen OT).realGame W₂ (fun m => (samp m).eval) {1}
-              (vEnv c msgLen b {1} Z) n)
-            ((batchOTFamily c msgLen OT).idealGame (fun m _ => BF (c m) (msgLen m))
-              (fun m => (samp m).eval) {1} S_OT (vEnv c msgLen b {1} Z) n) +
-          Experiment.advantage
-            (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) false)
-            (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) true) := by
-    filter_upwards [Filter.eventually_gt_atTop 0] with n hn
-    have hreal := eval_composedYao_realGame W₂ (fun m => (samp m).eval)
-      (fun m => vProt b m (c m)) Z (vEnv c msgLen b {1} Z) n
-      (fun d x r st => vDist b n (c n) (liftOTSim c msgLen W₂ S_OT n d) {1} x r (Z.guess n d st))
-      (fun _ _ _ _ => kernelRun_vProt_bind b n (c n) _ _ {1} _)
-      (by simpa only [↓reduceIte] using
-        eval_batchOTGame_vEnv c msgLen b W₂ (fun m => (samp m).eval) {1} S_OT Z n true)
-    have ht := eval_prvSimExperiment_v b hproj hcorrect hn (hlabel n hn) samp Φ S (S_OT := S_OT)
-      Z true
-    have hf := eval_prvSimExperiment_v b hproj hcorrect hn (hlabel n hn) samp Φ S (S_OT := S_OT)
-      Z false
-    simp only [↓reduceIte, Bool.false_eq_true] at ht hf
-    unfold Experiment.advantage
-    game_trans [(batchOTFamily c msgLen OT).realGame W₂ (fun m => (samp m).eval) {1}
-        (vEnv c msgLen b {1} Z) n,
-      (batchOTFamily c msgLen OT).idealGame (fun m _ => BF (c m) (msgLen m))
-        (fun m => (samp m).eval) {1} S_OT (vEnv c msgLen b {1} Z) n,
-      (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) true).eval,
-      (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) false).eval]
-      using [hreal, le_rfl, ht.symm, (Game.advantage_comm _ _).le, hf]
-  negligible eventually hle
+  refine negligible_of_eventually_le (hOT.add hPrv) ?_
+  filter_upwards [Filter.eventually_gt_atTop 0] with n hn
+  have hreal := eval_composedYao_realGame W₂ (fun m => (samp m).eval) (fun m => vProt b m (c m)) Z
+    (vEnv c msgLen b {1} Z) n
+    (fun d x r st => vDist b n (c n) (liftOTSim c msgLen W₂ S_OT n d) {1} x r (Z.guess n d st))
+    (fun _ _ _ _ => kernelRun_vProt_bind b n (c n) _ _ {1} _)
+    (by simpa only [↓reduceIte] using
+      eval_batchOTGame_vEnv c msgLen b W₂ (fun m => (samp m).eval) {1} S_OT Z n true)
+  have ht := eval_prvSimExperiment_v b hproj hcorrect hn (hlabel n hn) samp Φ S (S_OT := S_OT)
+    Z true
+  have hf := eval_prvSimExperiment_v b hproj hcorrect hn (hlabel n hn) samp Φ S (S_OT := S_OT)
+    Z false
+  simp only [↓reduceIte, Bool.false_eq_true] at ht hf
+  unfold Experiment.advantage
+  game_trans [(batchOTFamily c msgLen OT).realGame W₂ (fun m => (samp m).eval) {1}
+      (vEnv c msgLen b {1} Z) n,
+    (batchOTFamily c msgLen OT).idealGame (fun m _ => BF (c m) (msgLen m))
+      (fun m => (samp m).eval) {1} S_OT (vEnv c msgLen b {1} Z) n,
+    (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) true).eval,
+    (prvSimExperiment G Φ n (S n) (vEvalToPrvSim b samp S_OT Z n) false).eval]
+    using [hreal, le_rfl, ht.symm, (Game.advantage_comm _ _).le, hf]
 
 /-- **The composed one-sided evaluator simulator is uniform strict PPT** for
 `composedOneSidedEncoding` under polynomial-time `G.inLen`, `Φ.phi`, `c`, `msgLen` and uniform
@@ -1340,33 +1298,6 @@ theorem isPPT_composedEvaluatorToPrvSim
       (encComposedReductionState encDesc) (composedEvaluatorToPrvSim samp c msgLen S_OT Z) :=
   ⟨isPPT_vEvalToPrvSim_choose true hev hc hsamp hZ,
     isPPT_vEvalToPrvSim_guess true hinLen hc hmsgLen hS_OT hZ⟩
-
-private theorem isPPT_vEvalSim_pub (b : Bool)
-    (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hΦ : ComputableInPolyTime Φ.phi encFn encΛ)
-    (hS : IsPPTOn (encProd encUnary (encProd encBits encΛ)) encPrvView (fun (k, y, φ) => S k y φ))
-    (hc : ComputableInPolyTime c encUnary (encParams encFn))
-    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
-    (hS_OT : S_OT.IsPPT (batchOTEncoding c msgLen encDesc coinsOT recvOT)) :
-    (vEvalSim c msgLen b Φ S S_OT).IsPPT (vEnc c msgLen b encDesc coinsOT recvOT) := by
-  cases b
-  · exact isPPT_composedOneSidedEvaluatorSim hinLen hΦ hS hc hmsgLen hS_OT
-  · exact isPPT_composedEvaluatorSim hinLen hΦ hS hc hmsgLen hS_OT
-
-private theorem isPPT_vEvalToPrvSim_pub (b : Bool)
-    {Z : Environment (vFam c msgLen b OT) (fun n => ProbComp.eval (samp n)) {1}}
-    (hinLen : ComputableInPolyTime G.inLen encFn encUnary)
-    (hev : ComputableInPolyTime (fun (f, x) => G.ev f x) (encProd encFn encBits) encBits)
-    (hc : ComputableInPolyTime c encUnary (encParams encFn))
-    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
-    (hsamp : IsPPTOn encUnary encDesc samp)
-    (hS_OT : S_OT.IsPPT (batchOTEncoding c msgLen encDesc coinsOT recvOT))
-    (hZ : Z.IsPPT (vEnc c msgLen b encDesc coinsOT recvOT)) :
-    TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
-      (encComposedReductionState encDesc) (vEvalToPrvSim b samp S_OT Z) := by
-  cases b
-  · exact isPPT_composedOneSidedEvaluatorToPrvSim hinLen hev hc hmsgLen hsamp hS_OT hZ
-  · exact isPPT_composedEvaluatorToPrvSim hinLen hev hc hmsgLen hsamp hS_OT hZ
 
 end EvalCore
 
@@ -1456,11 +1387,8 @@ private theorem vUniversal_sec (b : Bool) (I : Finset (Fin 2))
       (fun n => ProbComp.eval (samp n)) I (vEnc c msgLen b encDesc coinsOT recvOT) := by
   have hcases : ∀ J : Finset (Fin 2), J = ∅ ∨ J = {0} ∨ J = {1} ∨ J = Finset.univ := by decide
   rcases hcases I with rfl | rfl | rfl | rfl
-  · cases b
-    · exact composedOneSidedFamily_semiHonestSecure_empty hproj hcorrect heff _ hc msgLen hmsgLen
-        hlabel _ _ _ _ _ _ hOT
-    · exact composedFamily_semiHonestSecure_empty hproj hcorrect heff _ hc msgLen hmsgLen hlabel _
-        _ _ _ _ _ hOT
+  · exact vEmpty_sec hproj hcorrect heff c hc msgLen hmsgLen hlabel OT W₂ _ encDesc coinsOT recvOT
+      b hOT
   · cases b
     · exact composedOneSidedFamily_semiHonestSecure_garbler hproj hcorrect heff _ hc msgLen hmsgLen
         hlabel _ _ _ _ _ _ hOT
@@ -1468,16 +1396,14 @@ private theorem vUniversal_sec (b : Bool) (I : Finset (Fin 2))
         _ _ _ _ _ _ hOT
   · let ⟨S, hSp, hSs⟩ := hG
     let ⟨S_OT, hOp, hOs⟩ := hOT
-    exact ⟨vEvalSim c msgLen b Φ S S_OT, isPPT_vEvalSim_pub b heff.inLen hΦ hSp hc hmsgLen hOp,
+    exact ⟨vEvalSim c msgLen b Φ S S_OT, isPPT_vEvalSim b heff.inLen hΦ hSp hc hmsgLen hOp,
       fun Z hZ => vEval_negl b hproj hcorrect hlabel W₂ samp Φ S Z
         (hOs _ (isPPT_vEnv c msgLen b {1} heff hc hmsgLen hZ))
         (hSs _ (encComposedReductionState encDesc) _
-          (isPPT_vEvalToPrvSim_pub b heff.inLen heff.ev hc hmsgLen hsamp hOp hZ))⟩
-  · cases b
-    · exact composedOneSidedFamily_semiHonestSecure_univ hproj hcorrect heff _ hc msgLen hmsgLen
-        hlabel _ _ _ _ _ _ hOT
-    · exact composedFamily_semiHonestSecure_univ hproj hcorrect heff _ hc msgLen hmsgLen hlabel _
-        _ _ _ _ _ hOT
+          ⟨isPPT_vEvalToPrvSim_choose b heff.ev hc hsamp hZ,
+           isPPT_vEvalToPrvSim_guess b heff.inLen hc hmsgLen hOp hZ⟩)⟩
+  · exact vUniv_sec hproj hcorrect heff c hc msgLen hmsgLen hlabel OT W₂ _ encDesc coinsOT recvOT
+      b hOT
 
 /-- Modular hybrid-OT composition step towards Theorem 7 of [LindellPinkas2009] (ePrint 2004/175,
 §4.2, p. 15) and Theorem 14 of [BellareHoangRogaway2012] (ePrint 2012/265, §7.1, p. 35), not those
@@ -1554,8 +1480,9 @@ private theorem exists_sim_vEval (b : Bool)
           (fun m => ProbComp.eval (samp m)) {1} S_fam Z n) := by
   obtain ⟨S_OT, hOp, hOs⟩ := hOT
   obtain ⟨S, hSp, hSs⟩ := hG _ (encComposedReductionState encDesc) _
-    (isPPT_vEvalToPrvSim_pub b heff.inLen heff.ev hc hmsgLen hsamp hOp hZ)
-  exact ⟨vEvalSim c msgLen b Φ S S_OT, isPPT_vEvalSim_pub b heff.inLen hΦ hSp hc hmsgLen hOp,
+    ⟨isPPT_vEvalToPrvSim_choose b heff.ev hc hsamp hZ,
+     isPPT_vEvalToPrvSim_guess b heff.inLen hc hmsgLen hOp hZ⟩
+  exact ⟨vEvalSim c msgLen b Φ S S_OT, isPPT_vEvalSim b heff.inLen hΦ hSp hc hmsgLen hOp,
     vEval_negl b hproj hcorrect hlabel W₂ samp Φ S Z
       (hOs _ (isPPT_vEnv c msgLen b {1} heff hc hmsgLen hZ)) hSs⟩
 
