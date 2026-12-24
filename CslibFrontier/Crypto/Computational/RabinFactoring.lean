@@ -281,14 +281,15 @@ def rabinFactorPair (u N : ℕ) : ℕ × ℕ :=
     let x' ← A n (N, y)
     return rabinFactorPair (x + x') N
 
-/-- Recombine square roots modulo Blum primes `a` and `b` via Fermat's little theorem CRT. -/
+/-- Recombine square roots modulo Blum primes `a` and `b` via Fermat's little theorem CRT,
+evaluating the modular powers via `Nat.powMod`. -/
 @[expose]
 def crtSqrt (y a b : ℕ) : ℕ :=
   let a' := if a = 0 then 1 else a
   let b' := if b = 0 then 1 else b
-  let sp := y ^ ((a + 1) / 4) % a'
-  let sq := y ^ ((b + 1) / 4) % b'
-  let inv := b ^ (a - 2) % a'
+  let sp := Nat.powMod y ((a + 1) / 4) a'
+  let sq := Nat.powMod y ((b + 1) / 4) b'
+  let inv := Nat.powMod b (a - 2) a'
   sq + b * ((sp + a' - sq % a') * inv % a')
 
 /-- Explicit PPT reduction from Rabin inversion to factoring: given `(n, (N, y))`, run the
@@ -337,7 +338,7 @@ theorem computableInPolyTime_crtSqrt {α : Type} {enc : α ↪ List Bool}
     (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => crtSqrt (y x) (a x) (b x)) enc encNat := by
-  dsimp only [crtSqrt]
+  simp only [crtSqrt, Nat.powMod_def]
   have hpow {u e m : α → ℕ} (hu : ComputableInPolyTime u enc encNat)
       (he : ComputableInPolyTime e enc encNat) (hm : ComputableInPolyTime m enc encNat) :
       ComputableInPolyTime (fun x => u x ^ e x % (if m x = 0 then 1 else m x)) enc encNat :=
@@ -381,7 +382,7 @@ private theorem crtSqrt_sq_mod_eq {desc : BlumDesc} {a b x : ℕ}
   set y := rabinEval desc.modulus x
   have hy_lt : y < desc.modulus := Nat.mod_lt _ desc.modulus_pos
   have hy_mod : x ^ 2 ≡ y [MOD a * b] := hab ▸ (Nat.mod_modEq (x ^ 2) desc.modulus).symm
-  simp only [crtSqrt, show a ≠ 0 by omega, show b ≠ 0 by omega, ↓reduceIte]
+  simp only [crtSqrt, show a ≠ 0 by omega, show b ≠ 0 by omega, ↓reduceIte, Nat.powMod_def]
   rcases mul_eq_mul_primes_cases desc.hp desc.hq ha hb hab with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · simpa [Nat.ModEq, Nat.mod_eq_of_lt hy_lt] using
       crt_combine_sq_modEq desc.hp desc.hq desc.hpq desc.hp3 desc.hq3 ⟨x, hy_mod⟩

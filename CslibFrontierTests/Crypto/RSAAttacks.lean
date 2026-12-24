@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Computational.RSACRT
 import CslibFrontier.Crypto.Computational.RSAHash.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import Mathlib.Tactic.NormNum.Prime
+meta import CslibFrontier.Crypto.Computational.RSACRT
 
 set_option linter.privateModule false
 
@@ -25,7 +26,7 @@ Consolidates concrete witnesses for `RSATrapdoor`, `RSAAttacks`, `RSACRT`, `RSAC
    broadcast on `[5, 7, 11]`, factoring from totient/square congruences (including truncated
    `ℕ` subtraction), and `BinaryGcd.modInv`.
 3. `RSACRT`: `p = 61, q = 53` CRT inversion, Bellcore fault attack (`gcd = 53` vs honest `3233`),
-   and `p = 2` oddness counterexample (`rsa10`).
+   `p = 2` oddness counterexample (`rsa10`), and 31-bit prime RSA-CRT regression guards.
 4. `RSACommonRoot`: Shamir's trick instances, `f = 1` / `f = 0` branches, and non-coprime /
    non-unit counterexamples.
 5. `RSAHash`: collision extraction via `rsaHashRoot`, non-canonical word rejection, composite
@@ -129,6 +130,21 @@ example :
 
 example : ¬ ∀ y, (rsa10.crtKeyWith 1).invert y = rsaInvert rsa10.modulus rsa10.d y :=
   fun h => absurd (h 2) (by decide)
+
+-- 31-bit prime RSA-CRT regression guards: both `dp` and `dq` exceed `10^9`, so evaluating
+-- `powP`, `powQ`, and `invert` completes in milliseconds via `Nat.powMod` and would diverge
+-- under unreduced `Nat.pow`.
+set_option linter.hashCommand false in
+#guard
+  let key : RSACRTKey :=
+    { p := 2147483647, q := 2147483629, dp := 1431677609, dq := 1762039529, qInv := 119304647 }
+  let n := key.p * key.q
+  key.powP 4389798488183613479 == 123456789 &&
+    key.powQ 4389798488183613479 == 123456789 &&
+    key.invert 4389798488183613479 == 123456789 &&
+    key.invert (Nat.powMod 123456789 65537 n) == 123456789 &&
+    key.invert (Nat.powMod 2 65537 n) == 2 &&
+    Nat.powMod (key.invert 123456789) 65537 n == 123456789
 
 /-! ### 4. Shamir's trick (`RSACommonRoot`) edge cases and counterexamples -/
 

@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Computational.ModulusGeneration
 import CslibFrontier.Crypto.Computational.RabinFactoring.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import Mathlib.Tactic.NormNum.Prime
+meta import CslibFrontier.Crypto.Computational.RabinFactoring
 
 set_option linter.privateModule false
 
@@ -20,7 +21,8 @@ set_option linter.privateModule false
 
 Consolidates concrete evaluation and sharpness witnesses for `RabinFactoring`,
 `CompositeResiduosity`, `QuadraticResiduosity`, `MillerRabin`, and `ModulusGeneration`:
-1. Rabin squaring, CRT square roots, `qrEulerTest`, `dcrTotientTest`, and Jacobi symbols mod `15`.
+1. Rabin squaring, CRT square roots (including 31-bit Blum prime regression guards),
+   `qrEulerTest`, `dcrTotientTest`, and Jacobi symbols mod `15`.
 2. Miller–Rabin deterministic `0` / `1` rejection, `t = 0` acceptance, exact `n = 9` (`4⁻¹` and
    `(4 ^ 2)⁻¹`), and `n = 15` strong-liar lower/upper bounds (`(2 / 15) ^ 2` vs `100⁻¹`), plus
    `randomPrime 0` and `genModulus 16` failure-bound check.
@@ -47,6 +49,18 @@ example :
     dcrTotientTest 15 (2 ^ 15 % 225) 3 5 = true ∧
     dcrTotientTest 15 16 3 5 = false := by
   decide
+
+-- 31-bit Blum prime regression guards (`a = 2147483647`, `b = 2147483587`, both `≡ 3 [MOD 4]`):
+-- exercises all three `Nat.powMod` steps in `crtSqrt` with exponents exceeding `5 * 10^8`.
+set_option linter.hashCommand false in
+#guard
+  let a := 2147483647
+  let b := 2147483587
+  let n := a * b
+  let y := rabinEval n 123456789
+  crtSqrt 9 a b == 4611685885283401786 &&
+    rabinEval n (crtSqrt 9 a b) == 9 &&
+    rabinEval n (crtSqrt y a b) == y
 
 example :
     letI : Fact (Nat.Prime 3) := ⟨by norm_num⟩

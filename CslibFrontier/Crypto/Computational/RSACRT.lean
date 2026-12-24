@@ -126,13 +126,13 @@ structure RSACRTKey where
 
 namespace RSACRTKey
 
-/-- Step 1 of RSA-CRT inversion: `x_p = y ^ d_p mod p`. -/
+/-- Step 1 of RSA-CRT inversion: `x_p = y ^ d_p mod p`, evaluated via `Nat.powMod`. -/
 @[expose] def powP (key : RSACRTKey) (y : ℕ) : ℕ :=
-  y ^ key.dp % key.p
+  Nat.powMod y key.dp key.p
 
-/-- Step 2 of RSA-CRT inversion: `x_q = y ^ d_q mod q`. -/
+/-- Step 2 of RSA-CRT inversion: `x_q = y ^ d_q mod q`, evaluated via `Nat.powMod`. -/
 @[expose] def powQ (key : RSACRTKey) (y : ℕ) : ℕ :=
-  y ^ key.dq % key.q
+  Nat.powMod y key.dq key.q
 
 /-- Step 3 of RSA-CRT inversion: recombine `x_p` and `x_q` as
 `x_q + (q_inv · (x_p − x_q) mod p) · q`, with `x_p − x_q` taken in `ℤ`, which is
@@ -227,8 +227,9 @@ private theorem pos_mod_of_mul_modEq_one {e d m : ℕ} (hm : m ≠ 1) (h : e * d
 definition of d_p"). The hypothesis `p ≠ 2` is not in the book; it is needed because
 `d_p = d mod 1 = 0` when `p = 2`. -/
 theorem powP_crtKeyWith (desc : RSADesc) (hp2 : desc.p ≠ 2) (qInv y : ℕ) :
-    (desc.crtKeyWith qInv).powP y = y ^ desc.d % desc.p :=
-  pow_mod_sub_one_modEq desc.hp
+    (desc.crtKeyWith qInv).powP y = y ^ desc.d % desc.p := by
+  rw [RSACRTKey.powP, Nat.powMod_def]
+  exact pow_mod_sub_one_modEq desc.hp
     (pos_mod_of_mul_modEq_one (by have := desc.hp.two_le; omega)
       (desc.hed.of_dvd (dvd_mul_right _ _))) y
 
@@ -236,8 +237,9 @@ theorem powP_crtKeyWith (desc : RSADesc) (hp2 : desc.p ≠ 2) (qInv y : ℕ) :
 definition of d_q"). The hypothesis `q ≠ 2` is not in the book; it is needed because
 `d_q = d mod 1 = 0` when `q = 2`. -/
 theorem powQ_crtKeyWith (desc : RSADesc) (hq2 : desc.q ≠ 2) (qInv y : ℕ) :
-    (desc.crtKeyWith qInv).powQ y = y ^ desc.d % desc.q :=
-  pow_mod_sub_one_modEq desc.hq
+    (desc.crtKeyWith qInv).powQ y = y ^ desc.d % desc.q := by
+  rw [RSACRTKey.powQ, Nat.powMod_def]
+  exact pow_mod_sub_one_modEq desc.hq
     (pos_mod_of_mul_modEq_one (by have := desc.hq.two_le; omega)
       (desc.hed.of_dvd (dvd_mul_left _ _))) y
 
@@ -329,7 +331,11 @@ theorem computableInPolyTime_crtInvert {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => ({ p := p a, q := q a, dp := dp a, dq := dq a, qInv := qInv a } :
         RSACRTKey).invert (y a)) enc encNat :=
-  .crtCombine' hq hp (.binary_powMod hy hdq hq hq_pos) (.binary_powMod hy hdp hp hp_pos) hqInv
+  (ComputableInPolyTime.crtCombine' hq hp (.binary_powMod hy hdq hq hq_pos)
+    (.binary_powMod hy hdp hp hp_pos) hqInv).of_enc_eq fun _ =>
+    congrArg encNat (by
+      simp only [RSACRTKey.invert, RSACRTKey.combine, RSACRTKey.powP, RSACRTKey.powQ,
+        Nat.powMod_def])
 
 /-- RSA-CRT inversion with the key `RSADesc.crtKeyWith desc qInv` is computable in polynomial
 time whenever `p`, `q`, `d`, `q_inv` and the input are computable in polynomial time as natural
