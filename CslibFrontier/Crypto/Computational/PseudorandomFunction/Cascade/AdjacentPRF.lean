@@ -14,15 +14,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Tactic.GameHop.HybridStep
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.Finset.Max
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -45,8 +42,9 @@ range, is exactly the gap between two adjacent cascade hybrids.
 * `Cslib.Crypto.isOraclePPTOn_encodedCascadeChildRouter`: strict oracle PPT for the encoded router.
 * `Cslib.Crypto.isQueryBounded_cascadeChildDistinguisherAt`,
   `Cslib.Crypto.isOraclePPTOn_cascadeChildDistinguisherAt`,
-  `Cslib.Crypto.isOraclePPT_cascadeChildDistinguisherAt`: query-budget and strict oracle-PPT
-  certificates for `cascadeChildDistinguisherAt`.
+  `Cslib.Crypto.isOraclePPT_cascadeChildDistinguisherAt`: query-budget, index-uniform advised
+  strict oracle-PPT, and fixed-constant strict oracle-PPT certificates for
+  `cascadeChildDistinguisherAt`.
 * `Cslib.Crypto.advantage_cascadePrefixHybridGame_succ_eq`: exact advantage for an adjacent
   step.
 * `Cslib.Crypto.isOraclePPT_cascadeChildDistinguisher`: strict oracle PPT for the explicit
@@ -54,10 +52,15 @@ range, is exactly the gap between two adjacent cascade hybrids.
 * `Cslib.Crypto.isQueryBounded_cascadeDistinguisher`,
   `Cslib.Crypto.isOraclePPT_cascadeDistinguisher`: query-budget and strict oracle-PPT certificates
   for the uniform reduction.
-* `Cslib.Crypto.advantage_cascade_eq_dyadic`: exact advantage identity for the uniform reduction.
-* `Cslib.Crypto.advantage_cascade_le_pointwise`: the exact concrete loss `hops * count` in (6.15)
-  at a specified security parameter, attained by `cascadeChildDistinguisherAt` at some
-  `depth < hops` and `channel < count`.
+* `Cslib.Crypto.advantage_cascade_eq_dyadic`: exact advantage identity for the uniform reduction,
+  incurring fair-coin dyadic sampling factor `dyadicSize (hops n) * dyadicSize (count n)` (at most
+  `4 * hops n * count n` for positive caps, attaining `4x` when both caps are powers of two).
+* `Cslib.Crypto.advantage_cascade_le_sum`: `∃`-free double-sum hybrid bound over
+  `Finset.range hops` and `Finset.range count` via `cascadeChildDistinguisherAt`.
+* `Cslib.Crypto.advantage_cascade_le_pointwise`: non-uniform (per-`n`,
+  `O(log (hops * count))`-bit-advised) pointwise corollary of `advantage_cascade_le_sum`,
+  attaining the exact `hops * count` factor in (6.15) at a maximizing `(depth, channel)` chosen
+  after `(family, adversary, n)`.
 * `Cslib.Crypto.PseudorandomFunctionOver.prefixFree_cascade`: the asymptotic security
   conclusion of Theorem 6.4.
 
@@ -358,9 +361,14 @@ theorem isOraclePPTOn_cascadeChildDistinguisherAt {α : Type} {input : α ↪ Li
       (input := input) (prepare := fun a => ((secParam a, aux a), depth a)) (by polytime))
     hsec (hIn.comp hsec) hsec hcount hchannel
 
-/-- For any fixed cut depth `depth`, channel count `count` and challenge channel `channel`,
+/-- For any fixed (`n`-independent) constants `depth`, `count`, and `channel`,
 `cascadeChildDistinguisherAt` runs in strict oracle polynomial time uniformly in the security
-parameter and auxiliary word. -/
+parameter and auxiliary word.
+
+This specialization hardwires `depth`, `count`, and `channel` as machine constants, so its
+machine description size and time polynomial depend on those constants. It does not certify an
+`n`-varying witness selected inside a per-`n` existential such as `advantage_cascade_le_pointwise`;
+use `isOraclePPTOn_cascadeChildDistinguisherAt` for the single index-uniform advised machine. -/
 theorem isOraclePPT_cascadeChildDistinguisherAt
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ} (depth count channel : ℕ)
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
@@ -644,7 +652,10 @@ theorem isOraclePPT_cascadeDistinguisher
       ((ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn))
 
 /-- The uniform reduction has exact loss equal to the product of its two fair-bit sampling
-ranges. Every rejected index contributes the same result on both sides. -/
+ranges, `dyadicSize (hops n) * dyadicSize (count n)`. Every rejected index contributes the same
+result on both sides. By `dyadicSize bound = 2 ^ (Nat.log 2 bound + 1)`, this factor is at most
+`4 * hops n * count n` for positive `hops n` and `count n`, and equals `4 * hops n * count n`
+when both `hops n` and `count n` are powers of two. -/
 theorem advantage_cascade_eq_dyadic
     {valid : ℕ → List Bool → Bool} {inLen hops count : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher} (n : ℕ)
@@ -739,16 +750,62 @@ theorem PseudorandomFunctionOver.prefixFree_cascade
       simpa only [List.length_nil, Nat.add_zero] using (hbudget n []).1
     exact (advantage_cascade_eq_dyadic n hn (halign n) (hcut n) hF.length_eq (hA.2 n) hq).le)
 
-/-- Pointwise concrete bound of [BonehShoup2023], v0.6, Theorem 6.4, equation (6.15)
-(printed p. 229). For positive block cap `hops` and query budget `count` at security parameter
-`n` with positive block width, a prefix-free client making at most `count` queries on aligned
-words of at most `hops` blocks has cascade advantage at most `hops * count` times the single-key
-PRF advantage of `cascadeChildDistinguisherAt` at some `depth < hops` and `channel < count`
-(selected in the proof by maximizing the single-key advantage over the finite grid).
-The explicit reduction `cascadeChildDistinguisherAt` preserves the query budget
-(`isQueryBounded_cascadeChildDistinguisherAt`) and runs in strict oracle polynomial time
-(`isOraclePPT_cascadeChildDistinguisherAt`, and uniformly in the indices via
-`isOraclePPTOn_cascadeChildDistinguisherAt`). -/
+/-- Existential-free double-sum hybrid bound for the prefix-free cascade at a fixed security
+parameter `n`: for positive block width `inLen n`, a prefix-free client making at most `count`
+queries on aligned words of at most `hops` blocks has cascade advantage at most the sum over
+`depth ∈ Finset.range hops` and `channel ∈ Finset.range count` of the single-key PRF advantage of
+`cascadeChildDistinguisherAt`. Each grid point preserves the query budget
+(`isQueryBounded_cascadeChildDistinguisherAt`), and `isOraclePPTOn_cascadeChildDistinguisherAt`
+certifies a single index-uniform strict oracle-PPT machine when `(depth, count, channel)` are
+supplied as explicit input/advice. -/
+theorem advantage_cascade_le_sum
+    {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ}
+    {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
+    (n hops count : ℕ) (hwidth : 0 < inLen n)
+    (halign : ∀ query, valid n query = true → inLen n ∣ query.length)
+    (hcut : ∀ query, valid n query = true → query.length ≤ hops * inLen n)
+    (hlength : ∀ key block, block.length = inLen key.length →
+      (family key block).length = key.length)
+    (hpf : IsPrefixFreeOn (valid n) n (adversary n []))
+    (hbudget : (adversary n []).IsQueryBounded count) :
+    Game.advantage
+      (ProbComp.eval (prfRealGameOn valid (cascadeFamily inLen family) adversary n))
+      (ProbComp.eval (prfIdealGameOn valid id adversary n)) ≤
+    ∑ depth ∈ Finset.range hops, ∑ channel ∈ Finset.range count,
+      let reduction :=
+        cascadeChildDistinguisherAt valid inLen depth count channel family adversary
+      Game.advantage
+        (ProbComp.eval (prfRealGame inLen family reduction n))
+        (ProbComp.eval (prfIdealGame inLen id reduction n)) := by
+  have hfixedLen (key block : List Bool) (hk : key.length = n) (hb : block.length = inLen n) :
+      (family key block).length = n :=
+    (hlength key block (by rw [hk, hb])).trans hk
+  rw [← eval_cascadePrefixHybridGame_zero, ← eval_cascadePrefixHybridGame_eq_ideal family
+    adversary hcut]
+  refine (Game.advantage_hybrid_le_sum
+    (fun d => ProbComp.eval (cascadePrefixHybridGame valid inLen family adversary n d)) hops).trans
+    (Finset.sum_le_sum fun depth _ => ?_)
+  obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen (fun _ => depth)
+    (fun _ => count) family adversary n hwidth halign hlength hpf hbudget
+  rw [hbefore, hafter]
+  exact advantage_prfPolyMulti_le_sum (outLen := id) (count := fun _ => count) hfixedLen
+    (fun m aux => encodedCascadeChildRouter (valid m) inLen family m depth (adversary m aux))
+
+/-- Non-uniform (per-`n`, `O(log (hops * count))`-bit-advised) pointwise corollary of
+`advantage_cascade_le_sum`, achieving the exact `hops * count` factor of [BonehShoup2023], v0.6,
+Theorem 6.4, equation (6.15) (printed p. 229) at a fixed security parameter `n`.
+
+Unlike the single uniform elementary wrapper `B` in Boneh-Shoup (6.15), this statement chooses
+`(depth, channel)` after `(family, adversary, n)` by maximizing over `Fin hops × Fin count`.
+Because the maximizing indices may vary with `n` (and are not proved computable in polynomial time
+from `n`), it does not yield a single uniform `OracleDistinguisher` across `n` and cannot feed
+`PseudorandomFunctionOver.secure` or `Game.IndistinguishableWithin.of_reduction`. Use
+`isOraclePPTOn_cascadeChildDistinguisherAt` as the single index-uniform advised strict oracle-PPT
+certificate (taking `(depth, count, channel)` as explicit input/advice); constant-index
+`isOraclePPT_cascadeChildDistinguisherAt` certifies fixed `n`-independent indices only and does not
+certify an `n`-varying argmax. For a single uniform strict oracle-PPT reduction across all `n`, use
+`cascadeDistinguisher` with `advantage_cascade_eq_dyadic` (paying up to a `4x` fair-coin dyadic
+sampling factor). -/
 theorem advantage_cascade_le_pointwise
     {valid : ℕ → List Bool → Bool} {inLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
@@ -768,31 +825,20 @@ theorem advantage_cascade_le_pointwise
       (hops * count : ℕ) * Game.advantage
         (ProbComp.eval (prfRealGame inLen family reduction n))
         (ProbComp.eval (prfIdealGame inLen id reduction n)) := by
-  let reduction (p : Fin hops × Fin count) :=
-    cascadeChildDistinguisherAt valid inLen p.1.val count p.2.val family adversary
   let advantage (p : Fin hops × Fin count) :=
-    Game.advantage (ProbComp.eval (prfRealGame inLen family (reduction p) n))
-      (ProbComp.eval (prfIdealGame inLen id (reduction p) n))
-  have hfixedLen (key block : List Bool) (hk : key.length = n) (hb : block.length = inLen n) :
-      (family key block).length = n :=
-    (hlength key block (by rw [hk, hb])).trans hk
+    let reduction :=
+      cascadeChildDistinguisherAt valid inLen p.1.val count p.2.val family adversary
+    Game.advantage (ProbComp.eval (prfRealGame inLen family reduction n))
+      (ProbComp.eval (prfIdealGame inLen id reduction n))
   have : Nonempty (Fin hops × Fin count) := ⟨(⟨0, hhops⟩, ⟨0, hcount⟩)⟩
   obtain ⟨p, _, hp⟩ := Finset.exists_max_image Finset.univ advantage Finset.univ_nonempty
   refine ⟨p.1.val, p.1.isLt, p.2.val, p.2.isLt, ?_⟩
-  dsimp only
-  rw [← eval_cascadePrefixHybridGame_zero, ← eval_cascadePrefixHybridGame_eq_ideal family
-    adversary hcut, Nat.cast_mul, mul_assoc]
-  hybrid_step
-  intro i
-  obtain ⟨hbefore, hafter⟩ := eval_cascadePrefixHybridGame_eq_polyMulti valid inLen (fun _ => i.val)
-    (fun _ => count) family adversary n hwidth halign hlength hpf hbudget
-  rw [hbefore, hafter]
-  refine (advantage_prfPolyMulti_le_sum (outLen := id) (count := fun _ => count) hfixedLen
-    (fun m aux => encodedCascadeChildRouter (valid m) inLen family m i.val
-      (adversary m aux))).trans ?_
-  calc _ ≤ ∑ _j ∈ Finset.range count, advantage p :=
-        Finset.sum_le_sum fun j hj => hp (i, ⟨j, Finset.mem_range.mp hj⟩) (Finset.mem_univ _)
-    _ = count * advantage p := by simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+  refine (advantage_cascade_le_sum n hops count hwidth halign hcut hlength hpf hbudget).trans ?_
+  calc _ ≤ ∑ _depth ∈ Finset.range hops, ∑ _channel ∈ Finset.range count, advantage p :=
+        Finset.sum_le_sum fun d hd => Finset.sum_le_sum fun c hc =>
+          hp (⟨d, Finset.mem_range.mp hd⟩, ⟨c, Finset.mem_range.mp hc⟩) (Finset.mem_univ _)
+    _ = (hops * count : ℕ) * advantage p := by
+        simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Nat.cast_mul, mul_assoc]
 
 end AdjacentPRF
 

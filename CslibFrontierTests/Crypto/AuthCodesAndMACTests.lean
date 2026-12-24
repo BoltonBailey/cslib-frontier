@@ -1321,20 +1321,35 @@ private theorem adaptivePrefixPair_prefixFree :
   intro _ _ _ _ _ x _ hx y _ hy hne hprefix
   exact h x (by simpa [realValid] using hx) rfl y (by simpa [realValid] using hy) rfl hne hprefix
 
--- Nontrivial multi-query (`hops = 2`, `count = 3`) witness exercising the explicit
--- `(depth, channel)` reduction `cascadeChildDistinguisherAt`, its query-budget and strict
--- oracle-PPT certificates (fixed and index-uniform), and `isQueryBounded_cascadeDistinguisher`.
+-- Positive witness (`hops = 2`, `count = 3`) exercising the existential-free double-sum bound
+-- `advantage_cascade_le_sum`, its non-uniform pointwise corollary `advantage_cascade_le_pointwise`,
+-- the index-uniform advised strict oracle-PPT certificate
+-- `isOraclePPTOn_cascadeChildDistinguisherAt` (outside any per-`n` existential), and the uniform
+-- reduction `cascadeDistinguisher`.
 example :
     let uniform := cascadeDistinguisher realValid (fun _ => 1) (fun _ => 2)
       (fun _ => 3) toggle adaptivePrefixPair
     IsOraclePPT encBool uniform ∧ (uniform 2 []).IsQueryBounded 3 ∧
-    IsOraclePPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
-      cascadeChildDistinguisherAt realValid (fun _ => 1) p.1 (p.1 + 1) p.1 toggle
-        adaptivePrefixPair p.1 p.2) ∧
+    IsOraclePPTOn
+      (encProd (encProd encUnary encBits) (encProd encUnary (encProd encUnary encNat))) encBool
+      (fun p : (ℕ × List Bool) × ℕ × ℕ × ℕ =>
+        cascadeChildDistinguisherAt realValid (fun _ => 1) p.2.1 p.2.2.1 p.2.2.2 toggle
+          adaptivePrefixPair p.1.1 p.1.2) ∧
+    (Game.advantage
+        (ProbComp.eval (prfRealGameOn realValid (cascadeFamily (fun _ => 1) toggle)
+          adaptivePrefixPair 2))
+        (ProbComp.eval (prfIdealGameOn realValid id adaptivePrefixPair 2)) ≤
+      ∑ depth ∈ Finset.range 2, ∑ channel ∈ Finset.range 3,
+        let reduction :=
+          cascadeChildDistinguisherAt realValid (fun _ => 1) depth 3 channel toggle
+            adaptivePrefixPair
+        Game.advantage
+          (ProbComp.eval (prfRealGame (fun _ => 1) toggle reduction 2))
+          (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 2))) ∧
     ∃ depth < 2, ∃ channel < 3,
       let reduction :=
         cascadeChildDistinguisherAt realValid (fun _ => 1) depth 3 channel toggle adaptivePrefixPair
-      IsOraclePPT encBool reduction ∧ (reduction 2 []).IsQueryBounded 3 ∧
+      (reduction 2 []).IsQueryBounded 3 ∧
       Game.advantage
           (ProbComp.eval (prfRealGameOn realValid (cascadeFamily (fun _ => 1) toggle)
             adaptivePrefixPair 2))
@@ -1359,6 +1374,11 @@ example :
       simpa [realValid] using hw
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
     rcases hmem with rfl | rfl | rfl <;> decide
+  have hsum := advantage_cascade_le_sum
+    (valid := realValid) (inLen := fun _ => 1) (family := toggle) (adversary := adaptivePrefixPair)
+    2 2 3 (by decide) (fun _ _ => Nat.one_dvd _) hcut
+    (fun key block _ => length_toggle key block) adaptivePrefixPair_prefixFree
+    (isQueryBounded_adaptivePrefixPair 2)
   obtain ⟨depth, hdepth, channel, hchannel, hadv⟩ := advantage_cascade_le_pointwise
     (valid := realValid) (inLen := fun _ => 1) (family := toggle) (adversary := adaptivePrefixPair)
     2 2 3 (by decide) (by decide) (by decide) (fun _ _ => Nat.one_dvd _) hcut
@@ -1370,10 +1390,94 @@ example :
     isOraclePPTOn_cascadeChildDistinguisherAt hvalid (.const 1)
       (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair
       (by polytime) (by polytime) (by polytime) (by polytime) (by polytime),
-    depth, hdepth, channel, hchannel,
-    isOraclePPT_cascadeChildDistinguisherAt depth 3 channel hvalid (.const 1)
-      (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair,
+    hsum, depth, hdepth, channel, hchannel,
     isQueryBounded_cascadeChildDistinguisherAt (isQueryBounded_adaptivePrefixPair 2), hadv⟩
+
+-- Boundary & negative witness for the fair-coin dyadic oversampling factor in
+-- `advantage_cascade_eq_dyadic`: power-of-two caps hit the exact 4x factor (`dyadicSize 1^2 = 4`,
+-- `dyadicSize 2^2 = 16 = 4 * 4`, and `4 * 2^a * 2^b` in general), so on a concrete positive-
+-- advantage cascade game at `hops = 2, count = 2`, the uniform `cascadeDistinguisher` strictly
+-- fails the exact `hops * count` bound.
+private def constZeroBlock (key _ : List Bool) : List Bool := List.replicate key.length false
+
+private def queryZeroBit : OracleDistinguisher := fun n _ => do
+  let r ← ProbOracleComp.query ((), [false])
+  return r == List.replicate n false
+
+example (a b : ℕ) :
+    dyadicSize 1 * dyadicSize 1 = 4 * (1 * 1) ∧
+    dyadicSize 2 * dyadicSize 2 = 16 ∧ 16 = 4 * (2 * 2) ∧
+    dyadicSize (2 ^ a) * dyadicSize (2 ^ b) = 4 * (2 ^ a * 2 ^ b) := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  simp only [dyadicSize, Nat.log_pow Nat.one_lt_two, pow_succ]
+  ring
+
+example :
+    let valid : ℕ → List Bool → Bool := fun _ w => decide (w = [false])
+    let reduction := cascadeDistinguisher valid (fun _ => 1) (fun _ => 2) (fun _ => 2)
+      constZeroBlock queryZeroBit
+    let advCascade := Game.advantage
+      (ProbComp.eval (prfRealGameOn valid (cascadeFamily (fun _ => 1) constZeroBlock)
+        queryZeroBit 1))
+      (ProbComp.eval (prfIdealGameOn valid id queryZeroBit 1))
+    advCascade = 1 / 2 ∧
+    ¬ (advCascade ≤ (2 * 2 : ℕ) * Game.advantage
+        (ProbComp.eval (prfRealGame (fun _ => 1) constZeroBlock reduction 1))
+        (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 1))) := by
+  intro valid reduction advCascade
+  have hreal : ProbComp.eval (prfRealGameOn valid (cascadeFamily (fun _ => 1) constZeroBlock)
+      queryZeroBit 1) = PMF.pure true := by
+    have hrows : BitString.listRows 1 1 [false] = [[false]] := rfl
+    simp [prfRealGameOn, queryZeroBit, BitString.uniformList, valid, prfOracleOn, cascadeFamily,
+      hrows, constZeroBlock, Function.comp_def, PMF.map, PMF.bind_const]
+  have hideal : ProbComp.eval (prfIdealGameOn valid id queryZeroBit 1) =
+      (BitString.uniformList 1).map (fun r => r == [false]) := by
+    simp only [prfIdealGameOn, queryZeroBit, OracleComp.interpret_bind,
+      ProbOracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+      cachedRandomFunctionOracle, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+      valid, PMF.map_bind, PMF.pure_map, id_eq]
+    rw [show ((cachedSamplerOracle (fun w => decide (w = [false])) (BitString.sampleList 1)
+          [false]).run []).eval =
+        (BitString.uniformList 1).map fun r => (r, [([false], r)]) by
+      change ProbComp.eval (cachedSamplerOracle _ _ _ _) = _
+      rw [eval_cachedSamplerOracle, BitString.eval_sampleList]
+      simp [cachedDistOracle, memoize, PMF.map, Function.comp_def]]
+    simp [PMF.map, Function.comp_def]
+  have hidealSucc : Game.succProbability (ProbComp.eval (prfIdealGameOn valid id queryZeroBit 1)) =
+      (1 / 2 : NNReal) := by
+    rw [hideal]
+    apply NNReal.eq
+    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, BitString.uniformList,
+      PMF.map_comp, Function.comp_def, PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply,
+      Fintype.card_pi, Fintype.card_bool, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+      pow_one]
+    rw [Fintype.sum_eq_single (fun _ : Fin 1 => false) fun f hf => ite_eq_right fun h =>
+      hf (funext fun i => by fin_cases i; simpa using h.symm)]
+    norm_num
+  have hadv : advCascade = 1 / 2 := by
+    dsimp only [advCascade]
+    rw [hreal]
+    apply NNReal.eq
+    rw [Game.coe_advantage, hidealSucc]
+    simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_one]
+    norm_num
+  have hdyad := advantage_cascade_eq_dyadic (valid := valid) (inLen := fun _ => 1)
+    (hops := fun _ => 2) (count := fun _ => 2) (family := constZeroBlock)
+    (adversary := queryZeroBit) 1 (by decide) (fun _ _ => Nat.one_dvd _)
+    (fun w hw => by rw [of_decide_eq_true hw]; decide)
+    (fun key _ _ => List.length_replicate)
+    (isPrefixFreeOn_of_isQueryBounded_one _ _
+      ((ProbOracleComp.IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0))
+    ((ProbOracleComp.IsQueryBounded.query _).bind (m := 1) fun _ => .pure _ 1)
+  refine ⟨hadv, fun hle => ?_⟩
+  change advCascade = _ at hdyad
+  rw [hadv, show dyadicSize 2 * dyadicSize 2 = 16 by decide] at hdyad
+  rw [hadv] at hle
+  have hleR := NNReal.coe_le_coe.mpr hle
+  have hdyadR := congrArg (fun x : NNReal => (x : ℝ)) hdyad
+  dsimp only [reduction] at hleR
+  push_cast at hleR hdyadR
+  linarith
 
 private def nmacToyPRF (key block : List Bool) : List Bool :=
   key.map (fun bit => bit ^^ (block.headD false && !(block.getLastD true)))

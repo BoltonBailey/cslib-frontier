@@ -24,8 +24,8 @@ register_result "cascade-prefix-free-prf" where
   ]
   theorems := [
     Cslib.Crypto.PseudorandomFunctionOver.prefixFree_cascade,
+    Cslib.Crypto.advantage_cascade_le_sum,
     Cslib.Crypto.advantage_cascade_le_pointwise,
-    Cslib.Crypto.isOraclePPT_cascadeChildDistinguisherAt,
     Cslib.Crypto.isOraclePPTOn_cascadeChildDistinguisherAt,
     Cslib.Crypto.isQueryBounded_cascadeChildDistinguisherAt,
     Cslib.Crypto.isOraclePPT_cascadeDistinguisher,
@@ -38,15 +38,22 @@ register_result "cascade-prefix-free-prf" where
     positive, and prefix freedom is checked on supported transcripts of valid queries. \
     The uniform strict oracle-PPT reduction `cascadeDistinguisher` preserves the external \
     query budget (`isQueryBounded_cascadeDistinguisher`) and uses fair coins to sample a \
-    depth and channel from dyadic ranges, with polynomial advantage loss \
-    `dyadicSize (hops n) * dyadicSize (count n)` (`advantage_cascade_eq_dyadic`). At a fixed \
-    security parameter with positive block width, block cap `hops`, and query budget `count`, \
-    `advantage_cascade_le_pointwise` gives the exact `hops * count` concrete bound (6.15) for \
-    the explicit single-key reduction `cascadeChildDistinguisherAt` at some `depth < hops` and \
-    `channel < count` (selected in the proof by maximizing the single-key advantage over the \
-    finite grid), certified query-bounded by `isQueryBounded_cascadeChildDistinguisherAt` and \
-    strict oracle PPT by `isOraclePPT_cascadeChildDistinguisherAt` (and uniformly in the \
-    indices by `isOraclePPTOn_cascadeChildDistinguisherAt`)."
+    depth and channel from dyadic ranges, incurring the fair-coin dyadic sampling factor \
+    `dyadicSize (hops n) * dyadicSize (count n)` (at most 4 * hops n * count n for positive \
+    caps, and exactly 4x when both caps are powers of two; `advantage_cascade_eq_dyadic`). \
+    At a fixed security parameter with positive block width, block cap `hops`, and query \
+    budget `count`, `advantage_cascade_le_sum` gives the existential-free double-sum bound \
+    over `Finset.range hops` and `Finset.range count` via `cascadeChildDistinguisherAt`. \
+    Its corollary `advantage_cascade_le_pointwise` recovers the exact `hops * count` factor \
+    of (6.15) as a non-uniform (per-n, O(log(hops * count))-bit-advised) deviation from \
+    Boneh-Shoup (6.15)'s single uniform wrapper, selecting `(depth, channel)` after \
+    `(family, adversary, n)` by maximizing over the finite grid; it does not produce a single \
+    uniform distinguisher across `n`. Each grid point preserves the query budget \
+    (`isQueryBounded_cascadeChildDistinguisherAt`), and \
+    `isOraclePPTOn_cascadeChildDistinguisherAt` certifies a single index-uniform strict \
+    oracle-PPT machine when `(depth, count, channel)` are supplied as explicit input/advice \
+    (constant-index `isOraclePPT_cascadeChildDistinguisherAt` certifies fixed `n`-independent \
+    indices only)."
 
 register_result "cascade-single-pair-universality" where
   title := "The cascade of a secure PRF is computationally universal"
