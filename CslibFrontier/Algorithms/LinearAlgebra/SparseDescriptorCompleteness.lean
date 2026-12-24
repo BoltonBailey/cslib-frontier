@@ -22,12 +22,12 @@ in the range of `E` is `0`.
 
 ## The argument
 
-Let `b₁, …, b_k` be a basis of a complement of `ker E`, and `c₁, …, c_r` a basis of `ker E`. The
+Let `b₁, …, b_k` be a basis of `{ζ | F ζ ∈ range E}`, and `c₁, …, c_r` a basis of `ker E`. The
 index condition says that the vectors `E bᵢ` and `F cⱼ` are linearly independent, so they are a
 basis. With the `bᵢ` and `cⱼ` as columns of `U`, and with `T` the inverse of the matrix with the
 columns `E bᵢ` and `F cⱼ`,
 
-  `T E U = [[1, 0], [0, 0]]`,  `T F U = [[A, 0], [K, 1]]`,
+  `T E U = [[1, 0], [0, 0]]`,  `T F U = [[A, 0], [0, 1]]`,
 
 which is the form that the checker asks for, with identity matrices as triangular factors.
 
@@ -235,7 +235,7 @@ variable {N : ℕ} {E F G : List (List (ℕ × ℚ))}
 theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length ≤ N)
     (h : ∀ ζ η, ofSparse N N E *ᵥ ζ = 0 → ofSparse N N F *ᵥ ζ = ofSparse N N E *ᵥ η → ζ = 0) :
     ∃ d : SparseDecouplingCert, d.check N E F = true := by
-  obtain ⟨k, r, T, T', U, U', A, K, hN, hT, -, hU, -, hTEU, hTFU⟩ :=
+  obtain ⟨k, r, T, T', U, U', A, hN, hT, -, hU, -, hTEU, hTFU⟩ :=
     Cslib.ForMathlib.Matrix.exists_index_one_normalForm h
   rw [Fintype.card_fin] at hN
   set σ := blockEquiv hN
@@ -243,7 +243,7 @@ theorem SparseDecouplingCert.exists_check (hE : E.length ≤ N) (hF : F.length �
   obtain ⟨sT', lT', cT', mT'⟩ := exists_sparse (T'.submatrix id σ)
   obtain ⟨sU, lU, cU, mU⟩ := exists_sparse (U.submatrix id σ)
   obtain ⟨sU', lU', cU', mU'⟩ := exists_sparse (U'.submatrix σ id)
-  obtain ⟨sK, lK, cK, mK⟩ := exists_sparse K
+  obtain ⟨sK, lK, cK, mK⟩ := exists_sparse (0 : Matrix (Fin r) (Fin k) ℚ)
   obtain ⟨rA, hA, mA⟩ := exists_isShape_ofLists_eq A
   have hbar : ∀ X : List (List (ℕ × ℚ)), X.length ≤ N →
       fromBlocks (ofSparse k k (blk₁₁ k (sparseMul (sparseMul sT X) sU)))

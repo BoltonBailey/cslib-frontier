@@ -57,6 +57,10 @@ lies in the box (`ValueRangeCert.exists_check_iff_of_value_mem`).
   ends, although such a declaration admits no instance.
 * There is no bound on the size of the certificate, and none is computed.
 
+## Main definitions
+
+* `Cslib.Electrical.Netlist.ValidRanges`: a list of ranges fits a netlist.
+
 ## Main results
 
 * `Cslib.Electrical.Text.NetlistBoxCert.exists_check_iff`: the criterion for a tolerance
@@ -94,56 +98,17 @@ private theorem VariesTo.isStableFromEveryState_iff {w : ℕ → ℚ} {c' : Netl
     (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) (v : ℕ → ℝ) {M α : ℝ} :
     IsStableFromEveryState (c'.mnaWithValues (rs.map (·.branch)) v) M α ↔
       IsStableFromEveryState (c.mnaWithValues (rs.map (·.branch)) v) M α := by
-  have key : ∀ (N q : ℕ) (T : DescriptorSystem (Fin N) (Fin q)), N = c.size → q = c.inputs →
-      (∀ r j, T.E r j = c.eEntryWithValues (rs.map (·.branch)) v r j) →
-      (∀ r j, T.F r j = c.fEntryWithValues (rs.map (·.branch)) v r j) →
-      (∀ r j, T.G r j = c.gEntry r j) → (∀ r, T.b r = c.bEntry r) →
-      (IsStableFromEveryState T M α ↔
-        IsStableFromEveryState (c.mnaWithValues (rs.map (·.branch)) v) M α) := by
-    rintro _ _ ⟨E, F, G, b⟩ rfl rfl hE hF hG hb
-    obtain rfl : E = _ := Matrix.ext hE
-    obtain rfl : F = _ := Matrix.ext hF
-    obtain rfl : G = c.mna.G := Matrix.ext fun r j => (hG r j).trans (G_apply r j).symm
-    obtain rfl : b = c.mna.b := funext fun r => (hb r).trans (b_apply r).symm
-    rfl
   have hN : c'.size = c.size := by simp only [size, h.nodes, h.length]
-  have hent := fun {r : ℕ} (hr : r < c.size) => h.entries hrs hr
-  have hel : ∀ b < c.branches.length, b ∈ rs.map (·.branch) →
-      c'.branch b = { c.branch b with elem := (c.branch b).elem.withValue (w b) } :=
-    fun b hb hm => by rw [h.branch b hb, ite_eq_left hm]
-  refine key _ _ _ hN h.inputs (fun r j => ?_) (fun r j => ?_)
-    (fun r j => (G_apply r j).trans (by rw [(hent (r.is_lt.trans_eq hN)).2.2.1 j]))
-    fun r => (b_apply r).trans (by rw [(hent (r.is_lt.trans_eq hN)).2.2.2])
-  · have hr := r.is_lt.trans_eq hN
-    have he := (hent hr).1 j
-    by_cases hl : c.nodes ≤ r ∧ (r : ℕ) - c.nodes ∈ rs.map (·.branch)
-    · have hv := hrs _ hl.2
-      have hb := hel _ (by simp only [size] at hr; omega) hl.2
-      clear he hent hel key
-      simp only [mnaWithValues, of_apply, eEntryWithValues, eEntry, valueRow, h.nodes, hb, hl,
-        true_and, not_lt.2 hl.1, ↓reduceIte]
-      cases he : (c.branch (r - c.nodes)).elem <;>
-        simp_all only [Element.withValue, Element.value?, Element.stamp, Element.isReactive,
-          Option.isSome_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, zero_mul,
-          Rat.cast_zero, add_zero]
-    · simp only [mnaWithValues, of_apply, eEntryWithValues, h.nodes, ← and_assoc, hl, false_and,
-        ↓reduceIte] at he ⊢
-      exact he
-  · have hr := r.is_lt.trans_eq hN
-    have he := (hent hr).2.1 j (j.is_lt.trans_eq hN)
-    by_cases hl : c.nodes ≤ r ∧ (r : ℕ) - c.nodes ∈ rs.map (·.branch)
-    · have hv := hrs _ hl.2
-      have hb := hel _ (by simp only [size] at hr; omega) hl.2
-      clear he hent hel key
-      simp only [mnaWithValues, of_apply, fEntryWithValues, fEntry, h.nodes, hb, hl,
-        true_and, not_lt.2 hl.1, ↓reduceIte]
-      cases he : (c.branch (r - c.nodes)).elem <;>
-        simp_all only [Element.withValue, Element.value?, Element.stamp,
-          Option.isSome_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, zero_mul,
-          add_zero]
-    · simp only [mnaWithValues, of_apply, fEntryWithValues, h.nodes, ← and_assoc, hl, false_and,
-        ↓reduceIte] at he ⊢
-      exact he
+  have hent := fun r : Fin c'.size => h.entries hrs (r.is_lt.trans_eq hN)
+  have hval := fun r : Fin c'.size => h.entriesWithValues hrs v (r.is_lt.trans_eq hN)
+  refine mnaWithValues_transport (fun _ _ T => IsStableFromEveryState T M α) hN h.inputs
+    (fun r j => ?_) (fun r j => ?_) (fun r j => ?_) fun r => ?_
+  · simpa only [mnaWithValues, of_apply] using (hval r).1 j
+  · simpa only [mnaWithValues, of_apply] using (hval r).2 j (j.is_lt.trans_eq hN)
+  · rw [← (hent r).2.2.1 j]
+    exact G_apply r j
+  · rw [← (hent r).2.2.2]
+    exact b_apply r
 
 end Netlist
 
@@ -235,7 +200,7 @@ theorem exists_check_iff_of_value_mem
   refine and_congr_right fun _ => and_congr_right fun _ => and_iff_right_of_imp fun hs => ?_
   obtain ⟨M, α, hα, H⟩ := hs (fun b => c.value b) fun r hr => by exact_mod_cast hbox r hr
   rw [Netlist.mnaWithValues_value] at H
-  exact H.hasIndexLEOne hα
+  exact H.hasIndexLEOne
 
 end ValueRangeCert
 

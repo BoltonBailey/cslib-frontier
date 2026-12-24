@@ -412,6 +412,46 @@ theorem VariesTo.entries {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c
     simp only [eEntry, fEntry, gEntry, bEntry, eEntryWithValues, fEntryWithValues, h.nodes, hi, hb,
       hm, false_and, and_false, ↓reduceIte, implies_true, and_self]
 
+/-- The entries of the equations with real values do not depend on the rational values that they
+replace. -/
+theorem VariesTo.entriesWithValues {w : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs w c')
+    (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) (v : ℕ → ℝ) {r : ℕ}
+    (hr : r < c.size) :
+    (∀ j, c'.eEntryWithValues (rs.map (·.branch)) v r j =
+        c.eEntryWithValues (rs.map (·.branch)) v r j) ∧
+      ∀ j < c.size, c'.fEntryWithValues (rs.map (·.branch)) v r j =
+        c.fEntryWithValues (rs.map (·.branch)) v r j := by
+  obtain ⟨hE, hF, -⟩ := h.entries hrs hr
+  by_cases hl : c.nodes ≤ r ∧ r - c.nodes ∈ rs.map (·.branch)
+  · have hv := hrs _ hl.2
+    have hb := h.branch (r - c.nodes) (by simp only [size] at hr; omega)
+    rw [ite_eq_left hl.2] at hb
+    clear hE hF
+    simp only [eEntryWithValues, fEntryWithValues, eEntry, fEntry, valueRow, h.nodes, hb, hl,
+      true_and, not_lt.2 hl.1, ↓reduceIte]
+    cases he : (c.branch (r - c.nodes)).elem <;>
+      simp_all [Element.withValue, Element.value?, Element.stamp, Element.isReactive]
+  · simp only [eEntryWithValues, fEntryWithValues, h.nodes, ← and_assoc, hl, false_and,
+      ↓reduceIte] at hE hF ⊢
+    exact ⟨hE, hF⟩
+
+/-- A system with the entries of `mnaWithValues` has its properties, if its dimensions are equal to
+those of `c`, but not definitionally so. -/
+theorem mnaWithValues_transport {bs : List ℕ} {v : ℕ → ℝ}
+    (motive : ∀ N q, DescriptorSystem (Fin N) (Fin q) → Prop) {N q : ℕ} {T : DescriptorSystem
+    (Fin N) (Fin q)}
+    (hN : N = c.size) (hq : q = c.inputs) (hE : ∀ r j, T.E r j = c.eEntryWithValues bs v r j)
+    (hF : ∀ r j, T.F r j = c.fEntryWithValues bs v r j) (hG : ∀ r j, T.G r j = c.gEntry r j)
+    (hb : ∀ r, T.b r = c.bEntry r) :
+    motive N q T ↔ motive _ _ (c.mnaWithValues bs v) := by
+  subst hN hq
+  obtain ⟨E, F, G, b⟩ := T
+  obtain rfl : E = _ := Matrix.ext hE
+  obtain rfl : F = _ := Matrix.ext hF
+  obtain rfl : G = c.mna.G := Matrix.ext fun r j => (hG r j).trans (G_apply r j).symm
+  obtain rfl : b = c.mna.b := funext fun r => (hb r).trans (b_apply r).symm
+  rfl
+
 /-- A netlist that varies from a well-formed one in positive values is well formed. -/
 theorem VariesTo.check {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
     (hc : c.check = true) (hv : ∀ b ∈ rs.map (·.branch), 0 < v b) : c'.check = true := by
@@ -627,26 +667,17 @@ private theorem exists_stable_of_check (h : cert.check c rs = true) :
     obtain ⟨⟨⟨-, h₂⟩, h₃⟩, -⟩ := hrs r hr
     exact ⟨h₂, h₃.trans_le (hmem r hr).1⟩
   have hc' := hv.check hc fun b hb => (hrs' b hb).2
-  -- the instance has the size of the centre, but not definitionally
-  have key : ∀ (N q : ℕ) (T : DescriptorSystem (Fin N) (Fin q)), N = c.size → q = c.inputs →
-      (∀ r j, T.E r j = c.eEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) →
-      (∀ r j, T.F r j = c.fEntryWithValues (rs.map (·.branch)) (fun b => v b) r j) →
-      (∀ r j, T.G r j = c.gEntry r j) → (∀ r, T.b r = c.bEntry r) →
-      IsStableWith T (realOfSparse cert.dec.k N cert.dec.Uᵢ) M α := by
-    rintro _ _ ⟨E, F, G, b⟩ rfl rfl hE hF hG hb
-    obtain rfl : E = _ := Matrix.ext hE
-    obtain rfl : F = _ := Matrix.ext hF
-    obtain rfl : G = c.mna.G := Matrix.ext fun r j => (hG r j).trans (Netlist.G_apply r j).symm
-    obtain rfl : b = c.mna.b := funext fun r => (hb r).trans (Netlist.b_apply r).symm
-    exact hstab (fun b => v b) fun r hr => by exact_mod_cast hmem r hr
   have hN : c'.size = c.size := by simp only [Netlist.size, hv.nodes, hv.length]
   have hent := fun r : Fin c'.size =>
     hv.entries (fun b hb => (hrs' b hb).1) (r.is_lt.trans_eq hN)
-  obtain ⟨z₀, hz₀, hex, hdec⟩ := key _ _ c'.mna hN hv.inputs
+  -- the instance has the size of the centre, but not definitionally
+  obtain ⟨z₀, hz₀, hex, hdec⟩ := (Netlist.mnaWithValues_transport
+    (fun N _ T => IsStableWith T (realOfSparse cert.dec.k N cert.dec.Uᵢ) M α) hN hv.inputs
     (fun r j => (Netlist.E_apply r j).trans ((hent r).1 j))
     (fun r j => (Netlist.F_apply r j).trans ((hent r).2.1 j (j.is_lt.trans_eq hN)))
     (fun r j => (Netlist.G_apply r j).trans (by rw [(hent r).2.2.1 j]))
-    fun r => (Netlist.b_apply r).trans (by rw [(hent r).2.2.2])
+    fun r => (Netlist.b_apply r).trans (by rw [(hent r).2.2.2])).2
+    (hstab (fun b => v b) fun r hr => by exact_mod_cast hmem r hr)
   have hs := uniqueDiffOn_Ici (0 : ℝ)
   refine ⟨z₀, (Netlist.isTrajectoryOn_iff hc' hs).2
     (by simpa only [Fin.append_castAdd_natAdd] using hz₀.isSolutionOn (Ici 0)), fun x₀ => ?_,

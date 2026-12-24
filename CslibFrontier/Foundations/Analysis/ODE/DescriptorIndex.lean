@@ -66,8 +66,8 @@ satisfies `‖z t - z₀‖ ≤ M exp (-α t) ‖z 0 - z₀‖` in the Euclidean
     ∀ z, T.IsSolutionOn 0 z (Ici 0) → ∀ t ≥ 0,
       ‖WithLp.toLp 2 (z t - z₀)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖
 
-/-- **Stability from every differential state implies index at most one.** -/
-theorem IsStableFromEveryState.hasIndexLEOne (h : IsStableFromEveryState T M α)
+/-- `IsStableFromEveryState.hasIndexLEOne` for a decay with a positive rate. -/
+private theorem IsStableFromEveryState.hasIndexLEOne_of_pos (h : IsStableFromEveryState T M α)
     (hα : 0 < α) : HasIndexLEOne T := by
   classical
   obtain ⟨z₀, hz₀, hex, hdec⟩ := h
@@ -91,6 +91,48 @@ theorem IsStableFromEveryState.hasIndexLEOne (h : IsStableFromEveryState T M α)
   rw [← hy0]
   exact (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _ (hu' 0 self_mem_Ici)
     ((hasDerivWithinAt_const (0 : ℝ) (Ici 0) (0 : ι → ℝ)).congr_of_mem hzero self_mem_Ici)
+
+/-- Multiplying the solutions by `exp (c t)` adds `c E` to `F`. -/
+private theorem hasDerivWithinAt_exp_smul {E F : Matrix ι ι ℝ} {e : ℝ → ι → ℝ} {s : Set ℝ} {t : ℝ}
+    (c : ℝ) (he : HasDerivWithinAt (fun t => E *ᵥ e t) (F *ᵥ e t) s t) :
+    HasDerivWithinAt (fun t => E *ᵥ (Real.exp (c * t) • e t))
+      ((F + c • E) *ᵥ (Real.exp (c * t) • e t)) s t := by
+  have h1 := (((hasDerivAt_id t).const_mul c).exp.hasDerivWithinAt (s := s)).smul he
+  simp only [mulVec_smul, add_mulVec, smul_mulVec]
+  refine h1.congr_deriv ?_
+  simp only [id_eq, mul_one, smul_add, smul_smul]
+
+/-- **Stability from every differential state implies index at most one.** The rate `α` need not be
+positive: the solutions multiplied by `exp (-l t)` solve the system with `F - l E` in place of `F`,
+which has the same index. -/
+theorem IsStableFromEveryState.hasIndexLEOne (h : IsStableFromEveryState T M α) :
+    HasIndexLEOne T := by
+  obtain ⟨z₀, hz₀, hex, hdec⟩ := h
+  set l := |α| + 1
+  have hS : IsStableFromEveryState { T with F := T.F - l • T.E, b := 0 } M (α + l) := by
+    refine ⟨0, by simp [IsEquilibrium], fun ζ => ?_, fun e he t ht => ?_⟩
+    · obtain ⟨z, hz, h0⟩ := hex (ζ + z₀)
+      refine ⟨fun t => Real.exp (-l * t) • (z t - z₀), fun t ht => ?_, by
+        simp [mulVec_sub, h0, mulVec_add]⟩
+      have := hasDerivWithinAt_exp_smul (E := T.E) (F := T.F) (-l) (e := fun t => z t - z₀) (by
+        simpa [_root_.DescriptorSystem.deviation] using hz₀.isSolutionOn_iff.1 hz t ht)
+      simpa [sub_eq_add_neg] using this
+    · have hs : T.deviation.IsSolutionOn 0 (fun t => Real.exp (l * t) • e t) (Ici 0) :=
+        fun t ht => by
+          have := hasDerivWithinAt_exp_smul (E := T.E) (F := T.F - l • T.E) l
+            (by simpa using he t ht)
+          simpa only [_root_.DescriptorSystem.deviation, sub_add_cancel, Pi.zero_apply, mulVec_zero,
+            add_zero] using this
+      have h1 := hdec (fun t => Real.exp (l * t) • e t + z₀)
+        (hz₀.isSolutionOn_iff.2 (by simpa only [add_sub_cancel_right] using hs)) t ht
+      simp only [add_sub_cancel_right, mul_zero, Real.exp_zero, one_smul, sub_zero,
+        WithLp.toLp_smul, norm_smul, Real.norm_of_nonneg (Real.exp_pos _).le] at h1 ⊢
+      rw [show -((α + l) * t) = -(α * t) - l * t by ring, Real.exp_sub, mul_div_assoc',
+        div_mul_eq_mul_div, le_div_iff₀ (Real.exp_pos _), mul_comm]
+      exact h1
+  intro ζ η hE hFE
+  refine hS.hasIndexLEOne_of_pos (by linarith [neg_abs_le α]) ζ η hE ?_
+  simp [sub_mulVec, smul_mulVec, hE, hFE]
 
 variable [Fintype κ] [Fintype ρ] [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ]
 
