@@ -763,14 +763,16 @@ theorem kmpsExtMachine_mem_CSPACE {α Extra : Type} {enc : α ↪ List Bool}
     ∃ D : ℕ, ∀ (sSim : ℕ → ℕ), (∀ n, D * (L n + 1) ≤ sSim n) → (∀ n, cTot n ≤ 2 ^ sSim n) →
       A ∈ CSPACE enc sSim cTot := by
   obtain ⟨D, _, _, _, K, State, hFin, tm, htm⟩ :=
-    mach.exists_decider_in_time_and_space (enc := enc) (encS := encProd eKMPSState encEx)
-      (A := A) hstep L cTot
+    mach.exists_decider_in_time_and_space (encS := encProd eKMPSState encEx) hstep
   refine ⟨D, fun sSim hsSim haddr => ⟨haddr, K, State, hFin, tm, fun a τ hlen => ?_⟩⟩
   obtain ⟨inP, catP, _, T, hEnd, hRun, hPos⟩ := hreach a τ hlen
   obtain ⟨hclean, hcat, Ttm, _, hhalt, hrest, hout⟩ :=
-    htm a τ hlen T hRun
-      (fun t ht => ⟨by linarith [(hPos t ht).1], (hPos t ht).2⟩)
-      (by rw [hEnd]) (by rw [hEnd]) (by rw [hEnd])
+    htm (enc := enc) (A := A) L cTot a τ hlen T
+      (fun t ht st hst => by
+        obtain ⟨st', hst', _, hlen'⟩ := hRun t ht
+        exact Option.some.inj (hst'.symm.trans hst) ▸ hlen')
+      (fun t ht => ⟨by linarith [(hPos t ht.le).1], (hPos t ht.le).2⟩)
+      (by rw [hEnd]) (by rw [hEnd])
   refine ⟨fun t i => (hclean t i).trans (hsSim (enc a).length), hcat, Ttm, hhalt, hrest, hout⟩
 
 /-- Compile any `KMPSExtReaches`-verified quadratic-envelope `CatalyticStepMachine`

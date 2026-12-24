@@ -223,6 +223,69 @@ example :
       fun x hx => by simp at hx, rfl, by simp [P], rfl, ?_⟩
     simp [P, CatalyticCounterProgram.instr, h0]
 
+/-- Uniformity and non-tight halting-bound witness for
+`CatalyticStepMachine.exists_decider_in_time_and_space`: a single extracted tuple
+`(D, C0, C1, C2, tm)` for a 1-step halting machine applies simultaneously to two distinct
+schedules `(L₁, c₁)` and `(L₂, c₂)` and accepts a non-tight macro-step upper bound `T = 2`. -/
+example :
+    ∃ (D C0 C1 C2 K : ℕ) (State : Type) (_ : Finite State)
+      (tm : Turing.MultiTapeTM (K + 1) Bool State),
+      ((∀ t, CatalyticStep.CleanInWindow (D * 1)
+          (tm.step^[t] (CatalyticStep.catalyticInit tm [] [true]))) ∧
+        ∃ Ttm ≤ C0 + 2 * (C1 * 2 ^ (C2 * 1)),
+          (tm.step^[Ttm] (CatalyticStep.catalyticInit tm [] [true])).Halted ∧
+          (tm.step^[Ttm] (CatalyticStep.catalyticInit tm [] [true])).workTapes (Fin.last K) =
+            CatalyticStep.catalyticTape [true] ∧
+          (tm.step^[Ttm] (CatalyticStep.catalyticInit tm [] [true])).output = [false]) ∧
+      ((∀ t, CatalyticStep.CleanInWindow (D * 4)
+          (tm.step^[t] (CatalyticStep.catalyticInit tm [true] [false, true, false]))) ∧
+        ∃ Ttm ≤ C0 + 2 * (C1 * 2 ^ (C2 * 4)),
+          (tm.step^[Ttm] (CatalyticStep.catalyticInit tm [true] [false, true, false])).Halted ∧
+          (tm.step^[Ttm] (CatalyticStep.catalyticInit tm [true] [false, true, false])).workTapes
+            (Fin.last K) = CatalyticStep.catalyticTape [false, true, false] ∧
+          (tm.step^[Ttm] (CatalyticStep.catalyticInit tm [true] [false, true, false])).output =
+            [false]) := by
+  let encS : Unit ↪ List Bool := ⟨fun _ => [], fun _ _ _ => rfl⟩
+  let M : CatalyticStepMachine Unit := { init := (), step := fun _ => .halt false }
+  have hstep : Turing.MultiTapeTM.ComputableInSpaceWithOutput M.step
+      (encStepInput encS) (encStepAction encS) fun x => (encStepInput encS x).length :=
+    computableInSpace_stepAction_halt encS
+      (Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_const false)
+  obtain ⟨D, C0, C1, C2, K, State, hFin, tm, htm⟩ := M.exists_decider_in_time_and_space hstep
+  have hrun (L c : ℕ → ℕ) (w τ : List Bool) (hlen : τ.length = c w.length) :
+      (∀ t, CatalyticStep.CleanInWindow (D * (L w.length + 1))
+        (tm.step^[t] (CatalyticStep.catalyticInit tm w τ))) ∧
+      ∃ Ttm ≤ C0 + 2 * (C1 * 2 ^ (C2 * (L w.length + 1))),
+        (tm.step^[Ttm] (CatalyticStep.catalyticInit tm w τ)).Halted ∧
+        (tm.step^[Ttm] (CatalyticStep.catalyticInit tm w τ)).workTapes (Fin.last K) =
+          CatalyticStep.catalyticTape τ ∧
+        (tm.step^[Ttm] (CatalyticStep.catalyticInit tm w τ)).output = [false] := by
+    have hstep1 (k : ℕ) :
+        (M.macroStep w)^[k + 1] (M.initCfg w τ) =
+          { M.initCfg w τ with state := none, out := some false } := by
+      rw [Function.iterate_succ_apply]
+      exact Function.iterate_fixed (f := M.macroStep w)
+        (x := { M.initCfg w τ with state := none, out := some false }) rfl k
+    obtain ⟨hclean, _, Ttm, hTtm, hhalt, hrest, hout⟩ :=
+      htm (enc := Function.Embedding.refl (List Bool)) (A := (∅ : Set (List Bool)))
+        L c w τ hlen 2
+        (fun _ _ _ _ => Nat.zero_le _)
+        (fun t ht => by
+          match t with
+          | 0 | 1 => exact ⟨(by decide : (-1 : ℤ) ≤ 0), Nat.cast_nonneg _⟩
+          | _ + 2 => omega)
+        (by
+          rw [Function.Embedding.refl_apply, hstep1 1]
+          rfl)
+        (by
+          rw [Function.Embedding.refl_apply, hstep1 1]
+          simp)
+    simp only [Set.mem_empty_iff_false, decide_false] at hout
+    exact ⟨hclean, Ttm, hTtm, hhalt, hrest, hout⟩
+  exact ⟨D, C0, C1, C2, K, State, hFin, tm,
+    hrun (fun _ => 0) (fun _ => 1) [] [true] rfl,
+    hrun (fun n => n + 2) (fun n => n + 2) [true] [false, true, false] rfl⟩
+
 end CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.StepModel

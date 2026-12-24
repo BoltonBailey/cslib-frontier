@@ -1650,29 +1650,101 @@ theorem exists_catInit_and_dualRounds {σ : Type} {encS : σ ↪ List Bool}
         htrWT' w L cb (D * (L + 1)) (by omega) c hst hout hlen hbin hbin'
       exact ⟨tR, hcap (le_max_right _ _) (le_max_right _ _) htR, hrun⟩
 
+private theorem macroStep_out_eq_none_of_state_eq_some {σ : Type*} (M : CatalyticStepMachine σ)
+    (w τ : List Bool) {t : ℕ} {st : σ}
+    (hst : ((M.macroStep w)^[t] (M.initCfg w τ)).state = some st) :
+    ((M.macroStep w)^[t] (M.initCfg w τ)).out = none := by
+  cases t with
+  | zero => rfl
+  | succ t =>
+    rw [Function.iterate_succ_apply'] at hst ⊢
+    dsimp only [CatalyticStepMachine.macroStep] at hst ⊢
+    cases hprev : ((M.macroStep w)^[t] (M.initCfg w τ)).state with
+    | none => simp [hprev] at hst
+    | some s =>
+      simp only [hprev] at hst ⊢
+      cases hact : M.step ⟨s, inputSymAt w _, _⟩ with
+      | halt _ => simp [hact] at hst
+      | cont _ _ _ _ => rfl
+
+private theorem macroStep_state_eq_none_of_out_eq_some {σ : Type*} (M : CatalyticStepMachine σ)
+    (w τ : List Bool) {t : ℕ} {b : Bool}
+    (hout : ((M.macroStep w)^[t] (M.initCfg w τ)).out = some b) :
+    ((M.macroStep w)^[t] (M.initCfg w τ)).state = none := by
+  cases hst : ((M.macroStep w)^[t] (M.initCfg w τ)).state with
+  | none => rfl
+  | some st => nomatch (macroStep_out_eq_none_of_state_eq_some M w τ hst).symm.trans hout
+
+private theorem macroStep_catPos_bound_le {σ : Type*} (M : CatalyticStepMachine σ)
+    (w τ : List Bool) {cb T : ℕ}
+    (hpos : ∀ t < T,
+      -1 ≤ ((M.macroStep w)^[t] (M.initCfg w τ)).catPos ∧
+      ((M.macroStep w)^[t] (M.initCfg w τ)).catPos ≤ cb)
+    (hhalt : ((M.macroStep w)^[T] (M.initCfg w τ)).state = none)
+    {t : ℕ} (ht : t ≤ T) :
+    -1 ≤ ((M.macroStep w)^[t] (M.initCfg w τ)).catPos ∧
+    ((M.macroStep w)^[t] (M.initCfg w τ)).catPos ≤ cb := by
+  rcases lt_or_eq_of_le ht with hlt | rfl
+  · exact hpos t hlt
+  · rcases t with _ | k
+    · nomatch hhalt
+    · have hk := hpos k (Nat.lt_succ_self k)
+      rw [Function.iterate_succ_apply'] at hhalt ⊢
+      dsimp only [CatalyticStepMachine.macroStep] at hhalt ⊢
+      rcases hprev : ((M.macroStep w)^[k] (M.initCfg w τ)).state with _ | s
+      · exact hk
+      · simp only [hprev] at hhalt ⊢
+        rcases hact : M.step ⟨s, inputSymAt w _, _⟩ with _ | _
+        · exact hk
+        · simp [hact] at hhalt
+
+private theorem macroStep_first_halt {σ : Type*} {encS : σ ↪ List Bool}
+    (M : CatalyticStepMachine σ) (w τ : List Bool) {L T : ℕ}
+    (hpre : ∀ t < T, ∀ st, ((M.macroStep w)^[t] (M.initCfg w τ)).state = some st →
+      (encS st).length ≤ L)
+    (hhalt : ((M.macroStep w)^[T] (M.initCfg w τ)).state = none) :
+    ∃ T₀ ≤ T,
+      (∀ t < T₀, ∃ st, ((M.macroStep w)^[t] (M.initCfg w τ)).state = some st ∧
+        ((M.macroStep w)^[t] (M.initCfg w τ)).out = none ∧ (encS st).length ≤ L) ∧
+      ((M.macroStep w)^[T₀] (M.initCfg w τ)).state = none ∧
+      (M.macroStep w)^[T] (M.initCfg w τ) = (M.macroStep w)^[T₀] (M.initCfg w τ) := by
+  classical
+  have hEx : ∃ t, ((M.macroStep w)^[t] (M.initCfg w τ)).state = none := ⟨T, hhalt⟩
+  refine ⟨Nat.find hEx, Nat.find_min' hEx hhalt, fun t ht => ?_, Nat.find_spec hEx, ?_⟩
+  · rcases hst : ((M.macroStep w)^[t] (M.initCfg w τ)).state with _ | st
+    · exact absurd hst (Nat.find_min hEx ht)
+    · exact ⟨st, rfl, macroStep_out_eq_none_of_state_eq_some M w τ hst,
+        hpre t (lt_of_lt_of_le ht (Nat.find_min' hEx hhalt)) st hst⟩
+  · have hfix : M.macroStep w ((M.macroStep w)^[Nat.find hEx] (M.initCfg w τ)) =
+        (M.macroStep w)^[Nat.find hEx] (M.initCfg w τ) := by
+      simp [CatalyticStepMachine.macroStep, Nat.find_spec hEx]
+    rw [← Nat.sub_add_cancel (Nat.find_min' hEx hhalt), Function.iterate_add_apply,
+      Function.iterate_fixed hfix]
+
 /-- **Time-and-space compiling of a `CatalyticStepMachine` into a native `MultiTapeTM`**:
-if `M.step` runs in space linear in `encStepInput`, reachable states have encodings of length
-`≤ L |enc a|`, catalytic head stays in `[-1, c |enc a|]`, and `M` halts within `T` macro-steps
-deciding `A` while restoring the catalytic tape identically, then a single finite-state binary
-`(K + 1)`-tape machine decides `A` catalytically in clean space `D * (L n + 1)`, catalytic space
-`c n`, and total steps at most `C0 + T * (C1 * 2 ^ (C2 * (L n + 1)))` (where `D, C0, C1, C2` depend
-only on `M` and `hstep`). -/
-theorem CatalyticStepMachine.exists_decider_in_time_and_space {α σ : Type} {enc : α ↪ List Bool}
-    {encS : σ ↪ List Bool} (M : CatalyticStepMachine σ) {A : Set α}
+if `M.step` runs in space linear in `encStepInput`, then there exist uniform constants
+`D, C0, C1, C2` and a single finite-state binary `(K + 1)`-tape machine `tm` (depending only on
+`M`, `encS`, and `hstep`) such that for every input type `α`, encoding `enc`, language `A`, and
+schedule `(L, c)`, whenever active states reached before `T` have encodings of length
+`≤ L |enc a|`, the catalytic head stays in `[-1, c |enc a|]` at every step `t < T`, and at step
+`T` the machine has emitted the decision bit for `A` (which forces halting and the endpoint head
+bound) while restoring the catalytic tape identically, `tm` decides `A` catalytically in clean space
+`D * (L n + 1)`, catalytic space `c n`, and total steps at most
+`C0 + T * (C1 * 2 ^ (C2 * (L n + 1)))`. -/
+theorem CatalyticStepMachine.exists_decider_in_time_and_space {σ : Type}
+    {encS : σ ↪ List Bool} (M : CatalyticStepMachine σ)
     (hstep : ComputableInSpaceWithOutput M.step (encStepInput encS) (encStepAction encS)
-      fun x => (encStepInput encS x).length)
-    (L c : ℕ → ℕ) :
+      fun x => (encStepInput encS x).length) :
     ∃ (D C0 C1 C2 K : ℕ) (State : Type) (_ : Finite State)
       (tm : MultiTapeTM (K + 1) Bool State),
-      ∀ (a : α) (τ : List Bool), τ.length = c (enc a).length →
+      ∀ {α : Type} {enc : α ↪ List Bool} {A : Set α} (L c : ℕ → ℕ)
+        (a : α) (τ : List Bool), τ.length = c (enc a).length →
         ∀ (T : ℕ),
-          (∀ t < T, ∃ st, ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).state = some st ∧
-            ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).out = none ∧
+          (∀ t < T, ∀ st, ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).state = some st →
             (encS st).length ≤ L (enc a).length) →
-          (∀ t ≤ T,
+          (∀ t < T,
             -1 ≤ ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).catPos ∧
             ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).catPos ≤ c (enc a).length) →
-          ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).state = none →
           ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).catTape = catalyticTape τ →
           ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).out =
             some (open scoped Classical in decide (a ∈ A)) →
@@ -1691,11 +1763,15 @@ theorem CatalyticStepMachine.exists_decider_in_time_and_space {α σ : Type} {en
     exists_catInit_and_dualRounds M.init M.step M.step hstep hstep
   let tm := initTM.seq (whileCond (fun _ wk => (wk flagT.castSucc).isSome) roundF)
   refine ⟨D, C0 + 1, C1 + 1, C2, K, _, inferInstance, tm,
-    fun a τ hlen T hpre hpos hhalt hrest hout => ?_⟩
+    fun {α} {enc} {A} L c a τ hlen T hpre hpos hrest hout => ?_⟩
   let w := enc a
   let cb := c w.length
-  have hbin_all := stepMachine_isBinaryCatalytic_all M w τ cb T hlen
-    (fun t ht => match hpre t ht with | ⟨st, hst, _, _⟩ => ⟨st, hst⟩) hpos
+  have hhalt := macroStep_state_eq_none_of_out_eq_some M w τ hout
+  obtain ⟨T₀, hT₀_le, hpre₀, hhalt₀, hT_eq⟩ := macroStep_first_halt M w τ hpre hhalt
+  rw [hT_eq] at hrest hout
+  have hbin_all := stepMachine_isBinaryCatalytic_all M w τ cb T₀ hlen
+    (fun t ht => match hpre₀ t ht with | ⟨st, hst, _, _⟩ => ⟨st, hst⟩)
+    (fun _ ht => macroStep_catPos_bound_le M w τ hpos hhalt (ht.trans hT₀_le))
   let loopCfg (t : ℕ) : Cfg (K + 1) Bool Unit w :=
     let cfg := (M.macroStep w)^[t] (M.initCfg w τ)
     catCfg w none cfg.inPos
@@ -1706,46 +1782,42 @@ theorem CatalyticStepMachine.exists_decider_in_time_and_space {α σ : Type} {en
         (if cfg.state.isSome then [true] else []))
       cfg.catTape cfg.catPos cfg.out.toList
   let Ppow := 2 ^ (C2 * (L w.length + 1))
-  have hPpos : 1 ≤ Ppow := Nat.two_pow_pos _
   let Bround := (C1 + 1) * Ppow - 1
-  have hRound (t : ℕ) (ht : t < T) : ∃ tR ≤ Bround,
+  have hRound (t : ℕ) (ht : t < T₀) : ∃ tR ≤ Bround,
       CatRuns roundF (D * (L w.length + 1)) cb (loopCfg t) (loopCfg (t + 1)) tR := by
-    obtain ⟨st, hst, hout_t, hlen_st⟩ := hpre t ht
+    obtain ⟨st, hst, hout_t, hlen_st⟩ := hpre₀ t ht
     have hnextEq : ((M.macroStep w)^[t] (M.initCfg w τ)).stepWith w M.step =
         (M.macroStep w)^[t + 1] (M.initCfg w τ) :=
       (Function.iterate_succ_apply' (M.macroStep w) t (M.initCfg w τ)).symm
     obtain ⟨tR, htR, hr⟩ := hDual false w (L w.length) cb ((M.macroStep w)^[t] (M.initCfg w τ)) st
       hst hout_t hlen_st (hbin_all t ht.le)
       (by simpa only [Bool.false_eq_true, ↓reduceIte, hnextEq] using hbin_all (t + 1) (by omega))
-    have hle : C1 * Ppow ≤ (C1 + 1) * Ppow := Nat.mul_le_mul_right _ (Nat.le_succ C1)
-    simp only [Bool.false_eq_true, ↓reduceIte] at hr
-    rw [hnextEq] at hr
-    exact ⟨tR, htR.trans (Nat.sub_le_sub_right hle 1), hr⟩
+    simp only [Bool.false_eq_true, ↓reduceIte, hnextEq] at hr
+    exact ⟨tR, htR.trans (Nat.sub_le_sub_right (Nat.mul_le_mul_right _ (Nat.le_succ C1)) 1), hr⟩
   choose tR htRle hRoundRuns using hRound
   obtain ⟨tLoop, htLoop_le, hLoopRun⟩ := CatRuns.whileLoop
-    (cond := fun _ wk => (wk flagT.castSucc).isSome) loopCfg T Bround
-    (fun i => if h : i < T then tR i h else 0)
+    (cond := fun _ wk => (wk flagT.castSucc).isSome) loopCfg T₀ Bround
+    (fun i => if h : i < T₀ then tR i h else 0)
     (fun i hi => ⟨by
-      obtain ⟨_, hst, _, _⟩ := hpre i hi
+      obtain ⟨_, hst, _, _⟩ := hpre₀ i hi
       simp [loopCfg, w, hst, Cfg.workTapeSymbols, catCfg, stepMachineMkWs, hif.symm, tapeOfList],
       by simpa [hi] using hRoundRuns i hi, by simpa [hi] using htRle i hi⟩)
-    (by simp [loopCfg, w, hhalt, Cfg.workTapeSymbols, catCfg, stepMachineMkWs, hif.symm,
+    (by simp [loopCfg, w, hhalt₀, Cfg.workTapeSymbols, catCfg, stepMachineMkWs, hif.symm,
       tapeOfList])
-    (catSafe_catCfg (hbin_all T le_rfl))
+    (catSafe_catCfg (hbin_all T₀ le_rfl))
   have hFull := (hInit w τ (L w.length) cb hlen).seq hLoopRun
   have hinit_eq : (catCfg w (none : Option Unit) ⟨1, by omega⟩ (fun _ => [])
       (catalyticTape τ) 0 []).withState (some tm.q₀) = catalyticInit tm w τ := by
     refine Cfg.ext rfl rfl (funext fun i => ?_) (funext fun i => ?_) rfl <;>
       induction i using Fin.lastCases <;> simp [catCfg, Cfg.withState, catalyticInit]
-  have hfin_eq :
-      tm.step^[C0 + tLoop] (catalyticInit tm (enc a) τ) = (loopCfg T).withState none := by
-    change tm.runFrom (catalyticInit tm w τ) (C0 + tLoop) = _
-    rw [← hinit_eq, hFull.run_eq]
-  rw [Nat.sub_add_cancel (show 1 ≤ (C1 + 1) * Ppow by nlinarith)] at htLoop_le
-  dsimp only [Ppow, w] at htLoop_le
+  have hfin_eq : tm.step^[C0 + tLoop] (catalyticInit tm w τ) = (loopCfg T₀).withState none :=
+    hinit_eq ▸ hFull.run_eq
+  rw [Nat.sub_add_cancel (Nat.mul_pos (Nat.succ_pos C1) (Nat.two_pow_pos _))] at htLoop_le
+  have hT_le : tLoop ≤ T * ((C1 + 1) * 2 ^ (C2 * (L (enc a).length + 1))) + 1 :=
+    htLoop_le.trans (Nat.add_le_add_right (Nat.mul_le_mul_right _ hT₀_le) 1)
   exact ⟨fun t => (hinit_eq ▸ hFull.safe_all t).1, fun t => (hinit_eq ▸ hFull.safe_all t).2,
     C0 + tLoop, by omega, hfin_eq.symm ▸ rfl,
-    by simpa [hfin_eq, loopCfg, catCfg, Cfg.withState] using hrest,
+    by simpa [hfin_eq, loopCfg, catCfg, Cfg.withState, w] using hrest,
     by simp [hfin_eq, loopCfg, catCfg, Cfg.withState, w, hout]⟩
 
 /-- **Compiling a `CatalyticStepMachine` into `CSPACE`**: if `M.step` runs in space linear in
@@ -1773,13 +1845,16 @@ theorem CatalyticStepMachine.mem_CSPACE {α σ : Type} {enc : α ↪ List Bool}
           some (open scoped Classical in decide (a ∈ A))) :
     ∃ D : ℕ, A ∈ CSPACE enc (fun n => D * (L n + 1)) c := by
   obtain ⟨D₀, hD₀⟩ := haddr
-  obtain ⟨D, _, _, _, K, State, hFin, tm, htm⟩ :=
-    M.exists_decider_in_time_and_space (A := A) hstep L c
+  obtain ⟨D, _, _, _, K, State, hFin, tm, htm⟩ := M.exists_decider_in_time_and_space hstep
   refine ⟨max D D₀, fun n => (hD₀ n).trans (Nat.pow_le_pow_right (by omega)
       (Nat.mul_le_mul_right _ (le_max_right D D₀))),
     K, State, hFin, tm, fun a τ hlen => ?_⟩
-  obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hlen
-  obtain ⟨hclean, hcat, Ttm, _, hTtm⟩ := htm a τ hlen T hpre hpos hhalt hrest hout
+  obtain ⟨T, hpre, hpos, _, hrest, hout⟩ := hrun a τ hlen
+  obtain ⟨hclean, hcat, Ttm, _, hTtm⟩ := htm (A := A) L c a τ hlen T
+    (fun t ht st hst => by
+      obtain ⟨st', hst', _, hlen'⟩ := hpre t ht
+      exact Option.some.inj (hst'.symm.trans hst) ▸ hlen')
+    (fun t ht => hpos t ht.le) hrest hout
   exact ⟨fun t i => (hclean t i).trans (Nat.mul_le_mul_right _ (le_max_left D D₀)),
     hcat, Ttm, hTtm⟩
 
