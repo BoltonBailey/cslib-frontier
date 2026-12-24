@@ -38,7 +38,10 @@ Re-exports the four focused submodules formalizing the multicast cost-sharing pr
   `Cslib.GameTheory.MulticastInstance.twoPassReceivers_eq_mcReceivers`,
   `Cslib.GameTheory.MulticastInstance.twoPassPayment_eq_mcMechanism_payment`).
 * `MulticastCostSharing.SingleLink`: canonical single-link public good
-  (`Cslib.GameTheory.singleLinkMulticast`), failure of group-strategyproofness for `MC`
+  (`Cslib.GameTheory.singleLinkMulticast`), constructed nonnegative-domain beneficial coalition
+  deviation for `MC` solving the `MC` half of NRTV 2007 Exercise 14.4
+  (`Cslib.GameTheory.exists_beneficial_deviation_mcMechanism_singleLink`) and its all-real
+  group-strategyproofness negation corollary
   (`Cslib.GameTheory.not_mcMechanism_isGroupStrategyproof_singleLink`), impossibility of combining
   DSIC, voluntary participation, no positive transfers, exact budget balance, and efficiency
   (`Cslib.GameTheory.not_exists_dsic_budgetBalanced_welfareMaximizing_singleLink`), and the tight

@@ -28,8 +28,13 @@ separations ([MoulinShenker2001]; [FeigenbaumPapadimitriouShenker2001];
 
 ## Main results
 
-* `Cslib.GameTheory.not_mcMechanism_isGroupStrategyproof_singleLink`: failure of
-  group-strategyproofness for `MC`.
+* `Cslib.GameTheory.exists_beneficial_deviation_mcMechanism_singleLink`: constructed
+  nonnegative-domain beneficial coalition deviation solving the `MC` half of
+  [FeigenbaumSchapiraShenker2007], Exercise 14.4 (Cambridge 2007, printed p. 384, PDF p. 405),
+  under the rooted-tree multicast model and `MC`/`SH` definitions of
+  [FeigenbaumPapadimitriouShenker2001], §§2.1–2.2, pp. 24–26.
+* `Cslib.GameTheory.not_mcMechanism_isGroupStrategyproof_singleLink`: all-real negation corollary
+  refuting `CostSharingMechanism.IsGroupStrategyproof` for `mcMechanism`.
 * `Cslib.GameTheory.not_exists_dsic_budgetBalanced_welfareMaximizing_singleLink`: impossibility of
   DSIC + voluntary participation + no positive transfers + `1`-budget balance + efficiency.
 * `Cslib.GameTheory.netWelfare_sub_shMechanism_le_harmonic_sub_one`,
@@ -133,16 +138,29 @@ private theorem singleLinkMulticast_netWelfare_le_of_notMem {A : Type*}
     (fun _ hx => Finset.mem_singleton.mp hx ▸ hbj) (le_max_left _ _)
     ((Finset.sum_singleton b j).symm ▸ le_max_right _ _)
 
-/-- **`mcMechanism` is NOT group-strategyproof** ([FeigenbaumPapadimitriouShenker2001];
-[FeigenbaumSchapiraShenker2007]): on a single link of positive cost `C > 0` with at least two
-receivers, two receivers with true valuations `C / 3` each get utility `0` under truthful reporting
-(`2C / 3 < C`), whereas jointly bidding `2C` causes both to be served at VCG payment `0` (strictly
-positive utility `C / 3 > 0` each). -/
-theorem not_mcMechanism_isGroupStrategyproof_singleLink {A : Type*} [Fintype A] [DecidableEq A]
+/-- **Nonnegative-domain beneficial coalition deviation against `mcMechanism`**: on
+`singleLinkMulticast A C hC.le` with at least two receivers (`2 ≤ Fintype.card A`) and positive
+link cost (`0 < C`), there exist a nonnegative true valuation profile `u` (`∀ i, 0 ≤ u i`), a
+nonnegative misreport profile `z` (`∀ i, 0 ≤ z i`), and a coalition `S : Finset A` such that under
+`mcMechanism` and the joint deviation `S.piecewise z u`, every member of `S` is weakly better off
+and at least one member of `S` is strictly better off.
+
+This is a constructed solution to the `MC` half of [FeigenbaumSchapiraShenker2007], Exercise 14.4
+(Cambridge University Press 2007, printed p. 384, PDF p. 405), which asks for a counterexample
+showing that `MC` is not group-strategyproof; [FeigenbaumPapadimitriouShenker2001], §§2.1–2.2,
+pp. 24–26, supplies the rooted-tree multicast model and `MC`/`SH` definitions. The particular
+witness constructed in the proof takes a two-receiver coalition `S = {i₀, i₁}` with equal true
+valuations `C / 3` (`0` outside `S`) jointly bidding `2 * C`: both members of `S` obtain truthful
+utility `0` (since `2 * (C / 3) < C`) and strictly positive utility `C / 3 > 0` at VCG payment `0`
+under the joint misreport (these `C / 3` and `2 * C` values come from this Lean construction). -/
+theorem exists_beneficial_deviation_mcMechanism_singleLink {A : Type*} [Fintype A] [DecidableEq A]
     (hcard : 2 ≤ Fintype.card A) {C : ℝ} (hC : 0 < C) :
-    ¬ (singleLinkMulticast A C hC.le).mcMechanism.IsGroupStrategyproof := by
-  rw [CostSharingMechanism.isGroupStrategyproof_iff_not_beneficial]
-  push Not
+    ∃ (u z : A → ℝ) (S : Finset A),
+      (∀ i, 0 ≤ u i) ∧ (∀ i, 0 ≤ z i) ∧
+      (∀ i ∈ S, (singleLinkMulticast A C hC.le).mcMechanism.utility u u i ≤
+        (singleLinkMulticast A C hC.le).mcMechanism.utility u (S.piecewise z u) i) ∧
+      ∃ i ∈ S, (singleLinkMulticast A C hC.le).mcMechanism.utility u u i <
+        (singleLinkMulticast A C hC.le).mcMechanism.utility u (S.piecewise z u) i := by
   obtain ⟨i₀, i₁, hne⟩ := Fintype.exists_pair_of_one_lt_card (by omega : 1 < Fintype.card A)
   let I := singleLinkMulticast A C hC.le
   let pair : Finset A := {i₀, i₁}
@@ -193,8 +211,25 @@ theorem not_mcMechanism_isGroupStrategyproof_singleLink {A : Type*} [Fintype A] 
     have hk_not : k ∉ I.mcReceivers u := hserv_u ▸ Finset.notMem_empty k
     exact ⟨by simp [CostSharingMechanism.utility_eq, hk_not, I.mcMechanism_payment_of_notMem],
       by simp [CostSharingMechanism.utility_eq, hpair_sub hk, hpay_zero k hk, u, hk]⟩
-  exact ⟨u, fun _ => 2 * C, pair, fun k hk => by linarith [(hutil k hk).1, (hutil k hk).2],
+  have hu_nn (k : A) : 0 ≤ u k := by
+    dsimp only [u]
+    split_ifs <;> linarith
+  exact ⟨u, fun _ => 2 * C, pair, hu_nn, fun _ => by linarith,
+    fun k hk => by linarith [(hutil k hk).1, (hutil k hk).2],
     i₀, hp0, by linarith [(hutil i₀ hp0).1, (hutil i₀ hp0).2]⟩
+
+/-- **`mcMechanism` is NOT group-strategyproof** ([FeigenbaumSchapiraShenker2007], Exercise 14.4,
+printed p. 384, PDF p. 405; [FeigenbaumPapadimitriouShenker2001], §§2.1–2.2, pp. 24–26): all-real
+negation corollary of the constructed nonnegative-domain coalition deviation
+`exists_beneficial_deviation_mcMechanism_singleLink`, derived via
+`CostSharingMechanism.isGroupStrategyproof_iff_not_beneficial`. -/
+theorem not_mcMechanism_isGroupStrategyproof_singleLink {A : Type*} [Fintype A] [DecidableEq A]
+    (hcard : 2 ≤ Fintype.card A) {C : ℝ} (hC : 0 < C) :
+    ¬ (singleLinkMulticast A C hC.le).mcMechanism.IsGroupStrategyproof := by
+  rw [CostSharingMechanism.isGroupStrategyproof_iff_not_beneficial]
+  obtain ⟨u, z, S, _, _, hle, i, hi, hlt⟩ :=
+    exists_beneficial_deviation_mcMechanism_singleLink hcard hC
+  exact fun h => h u z S ⟨hle, i, hi, hlt⟩
 
 /-- **Impossibility of DSIC + exact budget balance + welfare maximization** ([MoulinShenker2001];
 Green–Laffont): on `singleLinkMulticast` with `|A| ≥ 2` receivers and link cost `C > 0`, no

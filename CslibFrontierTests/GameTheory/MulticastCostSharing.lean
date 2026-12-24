@@ -374,13 +374,29 @@ example :
 
 /-! ## 2. Single-link separations, impossibility, `(H_n - 1) C` tightness, and boundaries -/
 
-/-- On `singleLinkMulticast (Fin 2) 6`, `shMechanism` is group-strategyproof while `mcMechanism`
-is NOT group-strategyproof. -/
+/-- On `singleLinkMulticast (Fin 2) 6`, `shMechanism` is group-strategyproof (so no coalition has a
+beneficial deviation on nonnegative valuation and bid profiles), whereas `mcMechanism` admits a
+nonnegative-domain beneficial coalition deviation (`0 ≤ u`, `0 ≤ z`) and hence is NOT
+group-strategyproof. -/
 example :
-    (singleLinkMulticast (Fin 2) 6 (by norm_num)).shMechanism.IsGroupStrategyproof ∧
-    ¬ (singleLinkMulticast (Fin 2) 6 (by norm_num)).mcMechanism.IsGroupStrategyproof :=
-  ⟨(singleLinkMulticast (Fin 2) 6 (by norm_num)).shMechanism_isGroupStrategyproof,
-   not_mcMechanism_isGroupStrategyproof_singleLink (by decide) (by norm_num)⟩
+    let I := singleLinkMulticast (Fin 2) 6 (by norm_num)
+    I.shMechanism.IsGroupStrategyproof ∧
+    (∀ (u z : Fin 2 → ℝ) (S : Finset (Fin 2)),
+      (∀ i, 0 ≤ u i) → (∀ i, 0 ≤ z i) →
+      ¬ ((∀ i ∈ S, I.shMechanism.utility u u i ≤ I.shMechanism.utility u (S.piecewise z u) i) ∧
+        ∃ i ∈ S, I.shMechanism.utility u u i < I.shMechanism.utility u (S.piecewise z u) i)) ∧
+    (∃ (u z : Fin 2 → ℝ) (S : Finset (Fin 2)),
+      (∀ i, 0 ≤ u i) ∧ (∀ i, 0 ≤ z i) ∧
+      (∀ i ∈ S, I.mcMechanism.utility u u i ≤ I.mcMechanism.utility u (S.piecewise z u) i) ∧
+      ∃ i ∈ S, I.mcMechanism.utility u u i < I.mcMechanism.utility u (S.piecewise z u) i) ∧
+    ¬ I.mcMechanism.IsGroupStrategyproof := by
+  intro I
+  have hsh := I.shMechanism_isGroupStrategyproof
+  exact ⟨hsh,
+    fun u z S _ _ =>
+      (CostSharingMechanism.isGroupStrategyproof_iff_not_beneficial _).mp hsh u z S,
+    exists_beneficial_deviation_mcMechanism_singleLink (by decide) (by norm_num),
+    not_mcMechanism_isGroupStrategyproof_singleLink (by decide) (by norm_num)⟩
 
 /-- Concrete impossibility instance on `Fin 2` with link cost `C = 12`. -/
 example :
