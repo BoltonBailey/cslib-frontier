@@ -26,6 +26,8 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
 
 ## Main definitions
 
+* `Cslib.Algorithms.Lean.Matching.removeMatchingEdge`, `removeMatchingEdges`: undirected edge
+  removal from an external matching.
 * `Cslib.Algorithms.Lean.Matching.ForestEntry`: top-level labeled blossom with optional tree parent
   edge.
 * `Cslib.Algorithms.Lean.Matching.PhaseState`: primal-dual and alternating-forest state.
@@ -37,8 +39,14 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
 
 ## Main results
 
+* `endpoints_removeMatchingEdge_perm`, `pairMatched_removeMatchingEdge_iff`,
+  `removeMatchingEdges_sublist`, `endpoints_removeMatchingEdges_perm`,
+  `pairMatched_removeMatchingEdges_iff`: endpoint-permutation and membership laws for undirected
+  edge removal.
 * `PhaseState.Valid.endpoints_fullMatching_perm`, `PhaseState.Valid.sum_fullMatching_le`: when
   `st.exposedCount = 0`, `st.fullMatching` is a minimum-weight perfect matching on `Fin n`.
+* `PhaseState.isPartition_of_map_blossom_perm`, `PhaseState.isPartition_of_wrap`: partition
+  transfer under blossom permutation and odd-cycle wrapping.
 * `PhaseState.Valid.potential_le`: `st.potential ≤ 2 * n`.
 * `PhaseState.valid_initState`, `PhaseState.valid_startPhase`: initialization and phase reset
   preserve `Valid`.
@@ -122,6 +130,170 @@ theorem PairMatched.ne {V : Type*} {M : List (V × V)} (hnd : (endpoints M).Nodu
     · exact ih hnd.2.2 (Or.inl hM)
     · subst he; exact Ne.symm hnd.1.1
     · exact ih hnd.2.2 (Or.inr hM)
+
+/-! ### Undirected edge removal from an external matching -/
+
+section RemoveEdges
+
+variable {V : Type*} [DecidableEq V]
+
+/-- Remove the first occurrence of the undirected edge `{a, b}` from matching `M`. -/
+@[expose] def removeMatchingEdge (M : List (V × V)) (a b : V) : List (V × V) :=
+  M.eraseP fun e => decide ((e.1 = a ∧ e.2 = b) ∨ (e.1 = b ∧ e.2 = a))
+
+theorem endpoints_removeMatchingEdge_perm {M : List (V × V)} {a b : V}
+    (h : PairMatched M a b) :
+    (a :: b :: endpoints (removeMatchingEdge M a b)).Perm (endpoints M) := by
+  induction M with
+  | nil => rcases h with h | h <;> cases h
+  | cons e M ih =>
+    rcases e with ⟨x, y⟩
+    simp only [removeMatchingEdge, List.eraseP_cons]
+    by_cases hmatch : (x = a ∧ y = b) ∨ (x = b ∧ y = a)
+    · simp only [decide_eq_true hmatch, ↓reduceIte, endpoints]
+      rcases hmatch with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact List.Perm.refl _
+      · exact List.Perm.swap _ _ _
+    · simp only [decide_eq_false hmatch, endpoints]
+      have hrest : PairMatched M a b := by
+        rcases h with hm | hm <;> rcases List.mem_cons.mp hm with heq | hm'
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+          exact absurd (Or.inl ⟨rfl, rfl⟩) hmatch
+        · exact Or.inl hm'
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+          exact absurd (Or.inr ⟨rfl, rfl⟩) hmatch
+        · exact Or.inr hm'
+      have h1 : (a :: b :: x :: y :: endpoints (removeMatchingEdge M a b)).Perm
+          (x :: y :: a :: b :: endpoints (removeMatchingEdge M a b)) := by
+        simpa only [List.cons_append, List.nil_append] using
+          (List.perm_append_comm (l₁ := [a, b]) (l₂ := [x, y])).append_right
+            (endpoints (removeMatchingEdge M a b))
+      exact h1.trans (((ih hrest).cons y).cons x)
+
+theorem pairMatched_removeMatchingEdge_iff {M : List (V × V)} (hnd : (endpoints M).Nodup)
+    {a b : V} (hab : PairMatched M a b) (x y : V) :
+    PairMatched (removeMatchingEdge M a b) x y ↔
+      PairMatched M x y ∧ x ≠ a ∧ x ≠ b ∧ y ≠ a ∧ y ≠ b := by
+  have hperm := endpoints_removeMatchingEdge_perm hab
+  have hnd_rem := hperm.nodup_iff.mpr hnd
+  simp only [List.nodup_cons, List.mem_cons, not_or] at hnd_rem
+  have hsub : removeMatchingEdge M a b ⊆ M := List.eraseP_sublist.subset
+  constructor
+  · intro hpm
+    have hx_ep := hpm.mem_endpoints_left
+    have hy_ep := hpm.mem_endpoints_right
+    exact ⟨hpm.imp (fun h => hsub h) (fun h => hsub h),
+      fun h => hnd_rem.1.2 (h ▸ hx_ep), fun h => hnd_rem.2.1 (h ▸ hx_ep),
+      fun h => hnd_rem.1.2 (h ▸ hy_ep), fun h => hnd_rem.2.1 (h ▸ hy_ep)⟩
+  · rintro ⟨hpm, hxa, hxb, hya, hyb⟩
+    rcases hpm with hm | hm
+    · exact Or.inl ((List.mem_eraseP_of_neg (by simp [hxa, hxb])).mpr hm)
+    · exact Or.inr ((List.mem_eraseP_of_neg (by simp [hya, hyb])).mpr hm)
+
+/-- Remove every undirected edge of `es` from matching `M`. -/
+@[expose] def removeMatchingEdges (M : List (V × V)) : List (V × V) → List (V × V)
+  | [] => M
+  | (a, b) :: es => removeMatchingEdge (removeMatchingEdges M es) a b
+
+theorem removeMatchingEdges_sublist (M es : List (V × V)) :
+    (removeMatchingEdges M es).Sublist M := by
+  induction es with
+  | nil => exact List.Sublist.refl _
+  | cons e es ih =>
+    rcases e with ⟨a, b⟩
+    exact List.eraseP_sublist.trans ih
+
+omit [DecidableEq V] in
+private theorem endpoints_sublist_of_sublist {M₁ M₂ : List (V × V)} (h : M₁.Sublist M₂) :
+    (endpoints M₁).Sublist (endpoints M₂) := by
+  induction h with
+  | slnil => exact .slnil
+  | cons a _ ih => exact (ih.cons a.2).cons a.1
+  | cons_cons a _ ih => exact (ih.cons_cons a.2).cons_cons a.1
+
+private theorem pairMatched_removeMatchingEdges_of_not_mem {M : List (V × V)} {a b : V}
+    (hab : PairMatched M a b) :
+    ∀ {es : List (V × V)}, a ∉ endpoints es → PairMatched (removeMatchingEdges M es) a b
+  | [], _ => hab
+  | (c, d) :: es, ha => by
+    simp only [endpoints, List.mem_cons, not_or] at ha
+    obtain ⟨hac, had, ha_es⟩ := ha
+    rcases pairMatched_removeMatchingEdges_of_not_mem hab ha_es with hm | hm
+    · exact Or.inl ((List.mem_eraseP_of_neg (by simp [hac, had])).mpr hm)
+    · exact Or.inr ((List.mem_eraseP_of_neg (by simp [hac, had])).mpr hm)
+
+theorem endpoints_removeMatchingEdges_perm {M es : List (V × V)}
+    (hndEs : (endpoints es).Nodup) (hall : ∀ e ∈ es, PairMatched M e.1 e.2) :
+    (endpoints es ++ endpoints (removeMatchingEdges M es)).Perm (endpoints M) := by
+  induction es with
+  | nil => exact List.Perm.refl _
+  | cons e es ih =>
+    rcases e with ⟨a, b⟩
+    simp only [endpoints, List.nodup_cons, List.mem_cons, not_or] at hndEs
+    obtain ⟨⟨_, ha_es⟩, _, hnd_rest⟩ := hndEs
+    have hperm_rest := ih hnd_rest fun e' he' => hall e' (List.mem_cons_of_mem _ he')
+    have hab_rem : PairMatched (removeMatchingEdges M es) a b :=
+      pairMatched_removeMatchingEdges_of_not_mem (hall (a, b) List.mem_cons_self) ha_es
+    have hperm_one := endpoints_removeMatchingEdge_perm hab_rem
+    have s1 : (a :: b :: endpoints es).Perm (endpoints es ++ [a, b]) := by
+      simpa only [List.cons_append, List.nil_append] using
+        List.perm_append_comm (l₁ := [a, b]) (l₂ := endpoints es)
+    have h1 : (a :: b :: (endpoints es ++
+        endpoints (removeMatchingEdge (removeMatchingEdges M es) a b))).Perm
+        (endpoints es ++ a :: b ::
+          endpoints (removeMatchingEdge (removeMatchingEdges M es) a b)) := by
+      simpa only [List.cons_append, List.nil_append, List.append_assoc] using
+        s1.append_right (endpoints (removeMatchingEdge (removeMatchingEdges M es) a b))
+    exact h1.trans ((hperm_one.append_left _).trans hperm_rest)
+
+theorem pairMatched_removeMatchingEdges_iff {M : List (V × V)}
+    (hndM : (endpoints M).Nodup) {es : List (V × V)}
+    (hall : ∀ e ∈ es, PairMatched M e.1 e.2) (x y : V) :
+    PairMatched (removeMatchingEdges M es) x y ↔
+      PairMatched M x y ∧ x ∉ endpoints es ∧ y ∉ endpoints es := by
+  induction es generalizing x y with
+  | nil => simp [removeMatchingEdges, endpoints]
+  | cons e es ih =>
+    rcases e with ⟨a, b⟩
+    have hpm_rest := ih (fun e' he' => hall e' (List.mem_cons_of_mem _ he')) x y
+    have hnd_rem : (endpoints (removeMatchingEdges M es)).Nodup :=
+      hndM.sublist (endpoints_sublist_of_sublist (removeMatchingEdges_sublist M es))
+    by_cases hab_rem : PairMatched (removeMatchingEdges M es) a b
+    · rw [removeMatchingEdges, pairMatched_removeMatchingEdge_iff hnd_rem hab_rem, hpm_rest]
+      simp only [endpoints, List.mem_cons, not_or]
+      tauto
+    · have herase : removeMatchingEdge (removeMatchingEdges M es) a b =
+          removeMatchingEdges M es := by
+        refine List.eraseP_of_forall_not fun p hp => ?_
+        rcases p with ⟨u, v⟩
+        simp only [decide_eq_true_eq, not_or]
+        exact ⟨fun ⟨h1, h2⟩ => hab_rem (Or.inl (h1 ▸ h2 ▸ hp)),
+          fun ⟨h1, h2⟩ => hab_rem (Or.inr (h1 ▸ h2 ▸ hp))⟩
+      have hab_M : PairMatched M a b := hall (a, b) List.mem_cons_self
+      have hab_in_es : a ∈ endpoints es ∨ b ∈ endpoints es := by
+        by_contra hnot
+        have ⟨ha_not, hb_not⟩ := not_or.mp hnot
+        exact hab_rem ((ih (fun e' he' => hall e' (List.mem_cons_of_mem _ he')) a b).mpr
+          ⟨hab_M, ha_not, hb_not⟩)
+      rw [removeMatchingEdges, herase, hpm_rest]
+      simp only [endpoints, List.mem_cons, not_or]
+      constructor
+      · rintro ⟨hpm, hx_es, hy_es⟩
+        have hne_ab : ∀ u v, PairMatched M u v → u ∉ endpoints es → v ∉ endpoints es →
+            u ≠ a ∧ u ≠ b := fun u v huv hu hv =>
+          ⟨fun hua => by
+              have hvb := (hua ▸ huv).unique_right hndM hab_M
+              exact hab_in_es.elim (hua ▸ hu) (hvb ▸ hv),
+           fun hub => by
+              have hva := (hub ▸ huv).unique_right hndM hab_M.symm
+              exact hab_in_es.elim (hva ▸ hv) (hub ▸ hu)⟩
+        obtain ⟨hxa, hxb⟩ := hne_ab x y hpm hx_es hy_es
+        obtain ⟨hya, hyb⟩ := hne_ab y x hpm.symm hy_es hx_es
+        exact ⟨hpm, ⟨hxa, hxb, hx_es⟩, ⟨hya, hyb, hy_es⟩⟩
+      · rintro ⟨hpm, ⟨_, _, hx_es⟩, ⟨_, _, hy_es⟩⟩
+        exact ⟨hpm, hx_es, hy_es⟩
+
+end RemoveEdges
 
 /-! ### Alternating-forest state and invariants -/
 
@@ -608,6 +780,54 @@ theorem isPartition_of_map_blossom_perm {st st' : PhaseState n} {δ : Fin n → 
     obtain ⟨fe₀, hfe₀, rfl⟩ := List.mem_map.mp hlb
     obtain ⟨fe, hfe, hbeq⟩ := List.mem_map.mp (hbm.symm.subset (List.mem_map_of_mem hfe₀))
     exact ⟨⟨fe.blossom, fe.label⟩, List.mem_map_of_mem hfe, hbeq.symm ▸ hwlb⟩
+
+/-- Wrapping a list of top-level blossoms `head :: tail` into a structurally valid `Blossom.node`
+preserves `DualState.IsPartition`. -/
+theorem isPartition_of_wrap {st st' : PhaseState n}
+    (hpart : st.toDualState.IsPartition)
+    {w : ℕ} {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)}
+    (hvalid_b : (Blossom.node w head tail).StructValid)
+    {rest : List (Blossom n)}
+    (hperm_new : (st'.entries.map ForestEntry.blossom).Perm (Blossom.node w head tail :: rest))
+    (hperm_orig : (st.entries.map ForestEntry.blossom).Perm
+      ((head :: tail).map BlossomSlot.sub ++ rest)) :
+    st'.toDualState.IsPartition := by
+  have hpw_orig : (st.entries.map ForestEntry.blossom).Pairwise
+      fun b₁ b₂ => Disjoint b₁.verts b₂.verts := by
+    simpa only [toDualState, List.pairwise_map] using hpart.2.1
+  have hpw_split :=
+    (hperm_orig.pairwise_iff (R := fun b₁ b₂ : Blossom n => Disjoint b₁.verts b₂.verts)
+      fun {_ _} h => h.symm).mp hpw_orig
+  rw [List.pairwise_append] at hpw_split
+  have hpw_new : (Blossom.node w head tail :: rest).Pairwise
+      fun b₁ b₂ => Disjoint b₁.verts b₂.verts := by
+    rw [List.pairwise_cons]
+    refine ⟨fun b hb => Finset.disjoint_left.mpr fun x hxbNew hxb => ?_, hpw_split.2.1⟩
+    obtain ⟨s, hs, hxs⟩ := Blossom.mem_verts_node_iff.mp hxbNew
+    exact Finset.disjoint_left.mp (hpw_split.2.2 s.sub (List.mem_map_of_mem hs) b hb) hxs hxb
+  refine ⟨?_, ?_, ?_⟩
+  · intro lb hlb
+    obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hlb
+    rcases List.mem_cons.mp (hperm_new.subset (List.mem_map_of_mem hfe)) with hb | hrest
+    · exact hb ▸ hvalid_b
+    · obtain ⟨fe₀, hfe₀, hfe₀b⟩ :=
+        List.mem_map.mp (hperm_orig.symm.subset (List.mem_append_right _ hrest))
+      exact hfe₀b ▸ hpart.1 ⟨fe₀.blossom, fe₀.label⟩ (List.mem_map_of_mem hfe₀)
+  · simpa only [toDualState, List.pairwise_map] using
+      (hperm_new.symm.pairwise_iff (R := fun b₁ b₂ : Blossom n => Disjoint b₁.verts b₂.verts)
+        fun {_ _} h => h.symm).mp hpw_new
+  · intro x
+    obtain ⟨lb, hlb, hxlb⟩ := hpart.2.2 x
+    obtain ⟨fe, hfe, rfl⟩ := List.mem_map.mp hlb
+    rcases List.mem_append.mp (hperm_orig.subset (List.mem_map_of_mem hfe)) with hcyc | hrest
+    · obtain ⟨s, hs, hsb⟩ := List.mem_map.mp hcyc
+      obtain ⟨fe', hfe', hfe'b⟩ :=
+        List.mem_map.mp (hperm_new.symm.subset List.mem_cons_self)
+      exact ⟨⟨fe'.blossom, fe'.label⟩, List.mem_map_of_mem hfe',
+        hfe'b ▸ Blossom.mem_verts_node_iff.mpr ⟨s, hs, hsb ▸ hxlb⟩⟩
+    · obtain ⟨fe', hfe', hfe'b⟩ :=
+        List.mem_map.mp (hperm_new.symm.subset (List.mem_cons_of_mem _ hrest))
+      exact ⟨⟨fe'.blossom, fe'.label⟩, List.mem_map_of_mem hfe', hfe'b ▸ hxlb⟩
 
 /-- Transport the partition, dual feasibility, matching-tightness, exposed-count, and exposed
 nonnegativity invariants of `st.Valid δ` to any state `st'` with the same `vertexPot` and

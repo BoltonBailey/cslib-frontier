@@ -763,7 +763,9 @@ private theorem reverseRing_ringAligned {ring : List (BlossomSlot (Blossom n) n)
         show ring.length - (i + 1) = ring.length - i - 1 by omega]
   exact ⟨by simpa only [hmod1] using ha.2, by simpa only [hlen, hmod2] using ha.1⟩
 
-private theorem oddSlotsMatched_iff_getElem {l : List (BlossomSlot (Blossom n) n)} :
+/-- Characterization of `OddSlotsMatched l` by even length and base alignment on each `(2k, 2k+1)`
+slot pair. -/
+theorem oddSlotsMatched_iff_getElem {l : List (BlossomSlot (Blossom n) n)} :
     OddSlotsMatched l ↔
       Even l.length ∧
       ∀ (k : ℕ) (hk : 2 * k + 1 < l.length),
