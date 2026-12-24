@@ -187,7 +187,7 @@ theorem lmsLeafHashInput_ne_internal {ident₁ ident₂ otsPK left right : List 
     q leafHash path
 
 /-- Reconstruct the LMS root from leaf index `q`, candidate LM-OTS public key `otsPK`, and
-authentication path `path` (RFC 8554 Algorithm 6b). -/
+authentication path `path` (RFC 8554 Section 5.4.2 Algorithm 6a). -/
 @[expose] def lmsRootFromLeaf (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
     (q : Fin (2 ^ params.h)) (otsPK : List Byte) (path : Fin params.h → List Byte) : List Byte :=
   let leafR : Fin (2 ^ 32) :=
@@ -302,7 +302,7 @@ structure LMSSecretKey (params : LMSParams) where
     LMSPublicKey :=
   ⟨ident, lmsTreeRoot spec params ident (lmsHonestLeaves spec params ident leafSKs)⟩
 
-/-- Stateful RFC 8554 Algorithm 5 LMS signing: returns `none` when `sk.idx ≥ 2 ^ h` (key
+/-- Stateful RFC 8554 Section 5.4.1 LMS signing: returns `none` when `sk.idx ≥ 2 ^ h` (key
 exhaustion), otherwise signs `msg` with leaf `q = sk.idx` and randomizer `C` and advances
 `idx ↦ idx + 1`. -/
 @[expose] def lmsSign (spec : LMOTSHashSpec) (params : LMSParams)
@@ -343,7 +343,7 @@ theorem lmsSign_idx_succ (spec : LMOTSHashSpec) {params : LMSParams}
     { sk with idx := sk.idx + 1 }, ?_, rfl, rfl⟩
   simp only [lmsSign, hq, ↓reduceDIte]
 
-/-- RFC 8554 Section 5.4.2 Algorithms 6a/6b LMS signature verification, enforcing the mandatory
+/-- RFC 8554 Section 5.4.2 Algorithms 6/6a LMS signature verification, enforcing the mandatory
 16-byte tree identifier `pk.ident.length = 16` and leaf bound `sig.q < 2 ^ params.h`. -/
 @[expose] def lmsVerify (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (pk : LMSPublicKey) (msg : List Byte)
@@ -360,8 +360,8 @@ theorem lmsSign_idx_succ (spec : LMOTSHashSpec) {params : LMSParams}
   else
     false
 
-/-- **LMS 16-byte identifier check (RFC 8554 Section 5.3 / Algorithms 6a/6b)**: `lmsVerify` rejects
-every `LMSPublicKey` with `pk.ident.length ≠ 16`. -/
+/-- **LMS 16-byte identifier check (RFC 8554 Section 5.3 / Section 5.4.2 Algorithms 6/6a)**:
+`lmsVerify` rejects every `LMSPublicKey` with `pk.ident.length ≠ 16`. -/
 theorem lmsVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) {pk : LMSPublicKey} (hident : pk.ident.length ≠ 16)
     (msg : List Byte) (sig : LMSSignature params) :
@@ -453,7 +453,7 @@ inductive HSSSignature (params : LMSParams) : ℕ → Type where
       lmsVerify spec params hspec rootPK (encodeLMSPublicKey deleg.pk) deleg.sig &&
         hssVerifyChain spec params hspec k deleg.pk msg rest
 
-/-- RFC 8554 Section 6.3 Algorithm 8 HSS verification over an explicit `(k + 1)`-level certificate
+/-- RFC 8554 Section 6.3 HSS verification over an explicit `(k + 1)`-level certificate
 chain with uniform `LMSParams` across all levels (and `encodeLMSPublicKey` omitting the 8-byte
 type header), enforcing `k + 1 = pk.levels` against `pk : HSSPublicKey` (`1 ≤ pk.levels ≤ 8`) and
 mandatory 16-byte tree identifiers (`pk.rootPK.ident.length = 16`, plus `deleg.pk.ident.length = 16`
@@ -464,7 +464,7 @@ at every delegated level via `hssVerifyChain` / `lmsVerify`). -/
   decide (k + 1 = pk.levels ∧ pk.rootPK.ident.length = 16) &&
     hssVerifyChain spec params hspec k pk.rootPK msg sig
 
-/-- **HSS 16-byte root identifier check (RFC 8554 Sections 6.1 and 6.3 / Algorithm 8)**: `hssVerify`
+/-- **HSS 16-byte root identifier check (RFC 8554 Sections 6.1 and 6.3)**: `hssVerify`
 rejects whenever `pk.rootPK.ident.length ≠ 16`. -/
 theorem hssVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : LMSParams)
     (hspec : spec.n = params.ots.n) (k : ℕ) {pk : HSSPublicKey}
@@ -476,7 +476,7 @@ theorem hssVerify_eq_false_of_ident_length_ne (spec : LMOTSHashSpec) (params : L
 `keys : Fin (k + 1) → LMSSecretKey` with uniform `LMSParams` across all levels and per-level
 randomizers `Cs`.
 
-Scope note: unlike stateful RFC 8554 Section 6.2 Algorithm 7, `hssSignSingleShot` discards the
+Scope note: unlike stateful RFC 8554 Section 6.2 Algorithm 8, `hssSignSingleShot` discards the
 updated `LMSSecretKey`s returned by `lmsSign`, does not cache parent delegation signatures, does not
 regenerate exhausted child trees, and does not enforce the RFC 8554 Section 6.1 `k + 1 ≤ 8` depth
 cap required by `HSSPublicKey` and `hssVerify` (see `hssVerify_hssSignSingleShot`); callers must

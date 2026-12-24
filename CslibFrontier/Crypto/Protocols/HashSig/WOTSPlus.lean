@@ -136,7 +136,8 @@ theorem w_sub_one_pos (p : WOTSParams) : 0 < p.w - 1 := by
 /-- Number of bytes needed to serialize the left-aligned checksum (`⌈len₂ * logW / 8⌉`). -/
 @[expose] def csumBytes (p : WOTSParams) : ℕ := (p.len₂ * p.logW) ⌈/⌉ 8
 
-/-- Left-shift bit padding for the checksum (`8 * csumBytes - len₂ * logW`, RFC 8391 §3.1.4). -/
+/-- Left-shift bit padding for the checksum (`8 * csumBytes - len₂ * logW`, RFC 8391 Sections
+3.1.5-3.1.6, Algorithms 5-6). -/
 @[expose] def csumShift (p : WOTSParams) : ℕ := 8 * p.csumBytes - p.len₂ * p.logW
 
 private theorem len₂_mul_logW_add_csumShift (p : WOTSParams) :
@@ -179,7 +180,8 @@ Algorithm 1). -/
     unfold SLHDSA.Base2bInput
     rw [params.len₁_mul_logW, h, ceilDiv_le_iff_le_mul (by decide : 0 < 8), Nat.mul_comm])
 
-/-- RFC 8391 Section 3.1.4 WOTS+ complement checksum `∑_{i=0}^{len₁-1} (w - 1 - msg[i])`. -/
+/-- RFC 8391 Sections 3.1.5-3.1.6 (Algorithms 5-6) WOTS+ complement checksum
+`∑_{i=0}^{len₁-1} (w - 1 - msg[i])`. -/
 @[expose] def wotsChecksum (params : WOTSParams) (d : Fin params.len₁ → Fin params.w) : ℕ :=
   ∑ i : Fin params.len₁, (params.w - 1 - (d i).val)
 

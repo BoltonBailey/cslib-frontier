@@ -68,11 +68,11 @@ open scoped ENNReal NNReal
 two-block tree hash `H(KEY, M)` (`2n → n` bytes) and randomized message hash `H_msg(KEY, M)`
 (`3n`-byte `KEY`, arbitrary `M → n` bytes). -/
 structure XMSSHashSpec extends WOTSHashSpec where
-  /-- Keyed two-block tree compression function `H(KEY, M)` (RFC 8391 Section 4.1.1). -/
+  /-- Keyed two-block tree compression function `H(KEY, M)` (RFC 8391 Section 4.1.2). -/
   h : List Byte → List Byte → List Byte
   /-- `H` outputs `n` bytes on `n`-byte keys and `2n`-byte inputs. -/
   h_length : ∀ key msg, key.length = n → msg.length = 2 * n → (h key msg).length = n
-  /-- Randomized message hash `H_msg(KEY, M)` (RFC 8391 Section 4.1.1). -/
+  /-- Randomized message hash `H_msg(KEY, M)` (RFC 8391 Section 4.1.2). -/
   hMsg : List Byte → List Byte → List Byte
   /-- `H_msg` outputs `n` bytes on `3n`-byte keys and arbitrary messages. -/
   hMsg_length : ∀ key msg, key.length = 3 * n → (hMsg key msg).length = n
@@ -89,11 +89,13 @@ structure XMSSParams where
 
 namespace XMSSParams
 
-/-- Standard RFC 8391 Table 5 `XMSS-SHA2_10_256` (`n = 32, w = 16, h = 10`). -/
+/-- Standard RFC 8391 Section 5.3 Table 2 `XMSS-SHA2_10_256` (`n = 32, w = 16, h = 10`; OID in
+Section 8 Table 7). -/
 @[expose] def sha256H10 : XMSSParams :=
   ⟨WOTSParams.sha256W16, 10, by decide⟩
 
-/-- Standard RFC 8391 Table 5 `XMSS-SHA2_16_256` (`n = 32, w = 16, h = 16`). -/
+/-- Standard RFC 8391 Section 5.3 Table 2 `XMSS-SHA2_16_256` (`n = 32, w = 16, h = 16`; OID in
+Section 8 Table 7). -/
 @[expose] def sha256H16 : XMSSParams :=
   ⟨WOTSParams.sha256W16, 16, by decide⟩
 
@@ -491,7 +493,7 @@ structure XMSSPublicKey where
   seed : List Byte
   deriving DecidableEq
 
-/-- RFC 8391 Section 4.1.9 reduced XMSS tree signature `(wotsSig, authPath)` (reused by both
+/-- RFC 8391 Section 4.2.3 reduced XMSS signature `(wotsSig, authPath)` (reused by both
 single-tree `XMSS` and multi-tree `XMSS^MT`). -/
 structure ReducedXMSSSig (params : XMSSParams) where
   /-- WOTS+ signature (`len` blocks of `n` bytes). -/
@@ -499,7 +501,7 @@ structure ReducedXMSSSig (params : XMSSParams) where
   /-- Authentication path (`h` blocks of `n` bytes). -/
   authPath : Fin params.h → List Byte
 
-/-- RFC 8391 Section 4.1.9 XMSS signature `(idx, r, sig_ots, auth)`. -/
+/-- RFC 8391 Section 4.1.8 XMSS signature `(idx, r, sig_ots, auth)`. -/
 structure XMSSSignature (params : XMSSParams) where
   /-- Leaf index `idx < 2 ^ h`. -/
   idx : ℕ
@@ -786,8 +788,8 @@ namespace XMSSMTParams
 @[expose] def maxSignatures (mt : XMSSMTParams) : ℕ :=
   2 ^ ((mt.extraLayers + 1) * mt.params.h)
 
-/-- Standard RFC 8391 Table 6 `XMSSMT-SHA2_20/2_256` (`n = 32, w = 16, h_total = 20, d = 2`,
-per-tree `h = 10, extraLayers = 1`). -/
+/-- Standard RFC 8391 Section 5.4 Table 4 `XMSSMT-SHA2_20/2_256` (`n = 32, w = 16, h_total = 20,
+d = 2`, per-tree `h = 10, extraLayers = 1`; OID in Section 8 Table 8). -/
 @[expose] def sha256H20D2 : XMSSMTParams :=
   ⟨XMSSParams.sha256H10, 1, by decide, by decide, by decide⟩
 
