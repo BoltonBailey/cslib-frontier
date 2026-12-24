@@ -16,9 +16,11 @@ import CslibFrontier.Probability.PMF.Bind
 
 This module formalizes the RFC 8391 stateful hash-based signature scheme `XMSS` (Section 4.1) and
 single-path hypertree certification for `XMSS^MT` (Section 4.2) on top of `WOTSPlus.lean`, together
-with deterministic collision extraction and checked stateful leaf-reuse attack witnesses. The
-stateful `q`-query `XMSS` `EUF-CMA` reduction, `PRF` seed-derivation hop, and fixed-parameter
-strict-PPT efficiency certificates live in `CslibFrontier.Crypto.Protocols.HashSig.XMSS.Security`
+with deterministic collision extraction and checked stateful leaf-reuse attack witnesses. Concrete
+CR-based stateful `q`-query `XMSS` `EUF-CMA` reduction lemmas (falling short of RFC 8391's CR-free
+`SPR`/`M-eTCR` + `PRF` security), the `SK_SEED` `PRF` derivation hop, and non-uniform
+fixed-parameter `of_finite` efficiency certificates (pending a bounded concrete complexity model)
+live in `CslibFrontier.Crypto.Protocols.HashSig.XMSS.Security`
 (no multi-tree `XMSS^MT` `EUF-CMA` reduction is claimed):
 
 1. **`randHash`, `ltree`, and `ADRS`-tweaked Merkle trees (RFC 8391 Section 4.1):**

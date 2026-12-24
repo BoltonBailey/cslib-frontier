@@ -9,32 +9,48 @@ module
 
 public import CslibFrontier.Crypto.Protocols.HashSig.XMSS
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Crypto.Primitives.ByteString.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindSum
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Stateful EUF-CMA Security of XMSS (RFC 8391 Section 4)
+# Concrete CR-Based Stateful EUF-CMA Reduction Lemmas for XMSS
 
-This module proves concrete stateful `q`-query `EUF-CMA` security reductions for RFC 8391 `XMSS`
-on top of `XMSS.lean` and `WOTSPlus.lean`, including the `PRF` leaf-seed derivation hop and
-fixed-parameter strict-PPT efficiency certificates:
+This module proves concrete collision-resistance-based (`CR`) intermediate reduction lemmas for
+stateful `q`-query `XMSS` on top of `XMSS.lean` and `WOTSPlus.lean`. These lemmas are steps after
+RFC 8391 Section 4 and fall short of RFC 8391's defining CR-free `SPR`/`SM-TCR` + `M-eTCR` + `PRF`
+security (~`8n`-bit classical target):
+
+* **Plain `CR` instead of `SPR`/`M-eTCR` (`~4n`-bit birthday bound):** `xmssCollisionGame` reduces
+  to full collision resistance of unseeded `3n`-keyed `H_msg` (ignoring `SEED` altogether when
+  `isMsgHash = true`) and `seed`-keyed `ltree`/Merkle `randHash`, incurring a `~4n`-bit generic
+  birthday bound (~`2^128` vs ~`2^256` at `n = 32`).
+* **Unused `SK_PRF`:** `SK_PRF` is never reduced to a `PRF`; the CR-based bounds hold identically
+  even when `spec.prf` outputs `0^n`.
+* **WOTS+ second-preimage assumption:** `xmss_eufCma_concrete_of_cr_le` chains
+  `wotsPlus_oneTime_eufCma_bound` (`wotsChainSecondPreimageGame` in `WOTSPlus.lean`, a
+  seed-dependent iterated-chain second-preimage game rather than commit-before-key `TCR` or
+  seed-independent `M-SPR`).
+* **Fixed-parameter efficiency certificates:** `XMSSStatefulForger.IsPPT`,
+  `isPPTOn_xmssPRFDistinguisher`, `isPPTOn_xmssCollisionFinder`, and `isPPT_xmssWOTSForgerAt` hold
+  at frozen `params` using `ComputableInPolyTime.of_finite` without computability hypotheses on
+  `spec.f`, `spec.prf`, or `spec.h`, and with `q`-round unrolled `State` composition, pending a
+  bounded concrete complexity model.
 
 1. **Stateful `q`-query `EUF-CMA` games:** `xmssEufCmaGame` (independent uniform leaf keys) and
    `xmssEufCmaGameWithSeed` (leaf keys derived from a master `SK_SEED` via `deriveLeafSKsFromSeed`),
    signing sequentially on unused leaves `0, …, q - 1` (`q ≤ 2 ^ h`).
-2. **Explicit reductions and concrete bounds:**
-   * `xmss_eufCma_bound` bounds `xmssEufCmaGame` by `xmssCollisionGame` (plain collision resistance
-     `CR` of `3n`-keyed `H_msg` and `ltree`/Merkle `randHash` via `xmssCollisionFinder`) plus the
-     sum of per-leaf one-time WOTS+ forgery probabilities (`xmssWOTSForgerAt`).
-   * `xmss_eufCma_concrete_bound` chains `wotsPlus_oneTime_eufCma_bound` from `WOTSPlus.lean`
-     (which reduces each leaf to `wotsChainSecondPreimageGame`, a seed-dependent iterated-chain
-     second-preimage game, plus single-step iterated-chain inversion).
-   * `xmss_withSeed_eufCma_bound` adds the `PRF` distinguishing advantage (`xmssPRFDistinguisher`)
-     between `xmssSeedPRFReal` and `xmssSeedPRFRand`.
-3. **Fixed-parameter strict-PPT efficiency certificates:** `isPPTOn_xmssPRFDistinguisher`,
-   `isPPTOn_xmssCollisionFinder`, and `isPPT_xmssWOTSForgerAt`.
+2. **Concrete CR-based reduction lemmas:**
+   * `xmss_eufCma_of_cr_le` bounds `xmssEufCmaGame` by `xmssCollisionGame` (plain `CR` of unseeded
+     `3n`-keyed `H_msg` and `ltree`/Merkle `randHash` via `xmssCollisionFinder`) plus the sum of
+     per-leaf one-time WOTS+ forgery probabilities (`xmssWOTSForgerAt`).
+   * `xmss_eufCma_concrete_of_cr_le` chains `wotsPlus_oneTime_eufCma_bound` from `WOTSPlus.lean`.
+   * `xmss_withSeed_eufCma_of_cr_le` adds the leaf-seed `PRF` distinguishing advantage
+     (`xmssPRFDistinguisher`) between `xmssSeedPRFReal` and `xmssSeedPRFRand`.
+3. **Fixed-parameter `of_finite` efficiency certificates (non-uniform in `params`):**
+   `isPPTOn_xmssPRFDistinguisher`, `isPPTOn_xmssCollisionFinder`, and `isPPT_xmssWOTSForgerAt`.
 
 ## References
 
@@ -166,7 +182,9 @@ structure XMSSStatefulForger (params : XMSSParams) (State : Type) where
   /-- Output forgery `(m*, sig*)`. -/
   finish : State → ProbComp (List Byte × XMSSFixedSig params)
 
-/-- Uniform strict-PPT admissibility for an `XMSSStatefulForger`. -/
+/-- Fixed-parameter per-stage `IsPPTOn` admissibility for an `XMSSStatefulForger` at frozen
+`params`. Non-uniform in `params` and carries no cross-round state-size invariant across the
+`q`-round unrolling in `runXMSSRounds` (pending a bounded concrete complexity model). -/
 structure XMSSStatefulForger.IsPPT {params : XMSSParams} {State : Type}
     (encState : State ↪ List Bool) (A : XMSSStatefulForger params State) : Prop where
   /-- `init` is strict PPT on `(root, SEED)`. -/
@@ -300,17 +318,15 @@ returns whether `A` produces a valid forgery. -/
     let skPRF ← sampleFixedBytes params.wots.n
     xmssEufCmaBody spec params hspec layer tree q hq A leafSKs seed skPRF
 
-/-- XMSS collision-resistance (`CR`) game: given sampled `(seed, skPRF, leafSKs)`, find any
-distinct colliding input pair for `3n`-keyed `H_msg` or `randHash` (`XMSSCollision.wins`). -/
+/-- XMSS plain collision-resistance (`CR`) game: given only the sampled public `seed`, find any
+distinct colliding input pair for unseeded `3n`-keyed `H_msg` or `seed`-keyed `randHash`
+(`XMSSCollision.wins`). Note that for `isMsgHash = true`, `XMSSCollision.wins` ignores `seed`
+altogether, strictly strengthening RFC 8391's randomized `M-eTCR` (`~4n`-bit birthday bound). -/
 @[expose] noncomputable def xmssCollisionGame (spec : XMSSHashSpec) (params : XMSSParams)
-    (B : FixedBytes params.wots.n × FixedBytes params.wots.n ×
-        (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) →
-      ProbComp XMSSCollision) : Game :=
+    (B : FixedBytes params.wots.n → ProbComp XMSSCollision) : Game :=
   ProbComp.eval do
-    let leafSKs ← sampleXMSSLeafSKs params
     let seed ← sampleFixedBytes params.wots.n
-    let skPRF ← sampleFixedBytes params.wots.n
-    let col ← B (seed, skPRF, leafSKs)
+    let col ← B seed
     return col.wins spec seed.toList
 
 /-- Deterministic XMSS collision extractor from `(seed, skPRF, leafSKs, log, m*, sig*)`: checks
@@ -341,14 +357,15 @@ extracts an `ltree` or Merkle `randHash` collision via `extractXMSSNodeCollision
     extractXMSSNodeCollision spec params seed.toList layer tree
       (fun u => toByteListVec (wotsPKs u)) sigStar.idx candPK (toByteListVec sigStar.authPath)
 
-/-- Explicit XMSS collision-resistance (`CR`) reduction `B_cr(A)`: runs `A` in the stateful game
-and applies `xmssExtractCollision`. -/
+/-- Explicit XMSS plain collision-resistance (`CR`) reduction `B_cr(A)`: given public `seed`,
+samples independent `leafSKs` and `skPRF` internally, runs `A` in the stateful game, and applies
+`xmssExtractCollision`. -/
 @[expose] noncomputable def xmssCollisionFinder (spec : XMSSHashSpec) (params : XMSSParams)
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State) :
-    FixedBytes params.wots.n × FixedBytes params.wots.n ×
-        (Fin (2 ^ params.h) → Fin params.wots.len → FixedBytes params.wots.n) →
-      ProbComp XMSSCollision := fun ⟨seed, skPRF, leafSKs⟩ => do
+    FixedBytes params.wots.n → ProbComp XMSSCollision := fun seed => do
+  let leafSKs ← sampleXMSSLeafSKs params
+  let skPRF ← sampleFixedBytes params.wots.n
   let wotsPKs := xmssHonestWotsPKsFixed spec params hspec layer tree seed leafSKs
   let root := xmssTreeRootFixed spec params hspec layer tree seed wotsPKs
   let st₀ ← A.init root seed
@@ -653,12 +670,14 @@ private theorem xmssExtractCollision_wins_of_not_leafHit {spec : XMSSHashSpec}
       (fun _ => hlen _) (fun h => hnotHit ⟨rfl, fun h1 heq => hcond ⟨h1, heq⟩, h⟩)
       (hver.trans (FixedBytes.toList_ofListExact _ _))
 
-/-- **Concrete stateful XMSS `EUF-CMA` reduction bound (RFC 8391 Section 4.1)**: for fixed `params`
-and independent leaf keys, the forgery probability of any `q`-query adaptive stateful XMSS
-adversary (`q ≤ 2 ^ h`) is bounded by the `H_msg`/L-tree/Merkle collision-resistance (`CR`)
-probability of `xmssCollisionFinder` plus the sum of the per-leaf one-time WOTS+ forgery
-probabilities of `xmssWOTSForgerAt`. -/
-theorem xmss_eufCma_bound (spec : XMSSHashSpec) {params : XMSSParams}
+/-- Concrete CR-based stateful XMSS `EUF-CMA` reduction lemma (a step after RFC 8391 Section 4.1
+falling short of RFC 8391's CR-free `SPR`/`M-eTCR` + `PRF` security): relies on plain full
+collision resistance (`xmssCollisionGame`, including unseeded `H_msg` `CR` with a `4n`-bit
+birthday bound) and does not reduce `SK_PRF` to a `PRF`. For fixed `params` and independent leaf
+keys, bounds the forgery probability of any `q`-query adaptive stateful XMSS adversary
+(`q ≤ 2 ^ h`) by the `CR` probability of `xmssCollisionFinder` plus the sum of the per-leaf
+one-time WOTS+ forgery probabilities of `xmssWOTSForgerAt`. -/
+theorem xmss_eufCma_of_cr_le (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State) :
     Game.succProbability (xmssEufCmaGame spec params hspec layer tree q hq A) ≤
@@ -672,6 +691,7 @@ theorem xmss_eufCma_bound (spec : XMSSHashSpec) {params : XMSSParams}
     xmss_leaf_prob_le_wots spec hspec layer tree q hq A u)))
   simp only [xmssEufCmaGame, xmssEufCmaBody, xmssCollisionGame, xmssCollisionFinder,
     xmssLeafEvent, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  conv_rhs => rw [PMF.bind_comm]
   refine PMF.bind_apply_le_add_sum _ _ _ _ _ fun leafSKs =>
     PMF.bind_apply_le_add_sum _ _ _ _ _ fun seed =>
       PMF.bind_apply_le_add_sum _ _ _ _ _ fun skPRF =>
@@ -684,9 +704,11 @@ theorem xmss_eufCma_bound (spec : XMSSHashSpec) {params : XMSSParams}
     (fun hhit => Or.inr ⟨sigStar.idx, hhit⟩)
     (fun hhit => Or.inl (xmssExtractCollision_wins_of_not_leafHit hwin.1 hwin.2 hhit))
 
-/-- **End-to-end concrete XMSS `EUF-CMA` reduction bound (independent leaf keys)**: chains
-`xmss_eufCma_bound` with `wotsPlus_oneTime_eufCma_bound` from `WOTSPlus.lean`. -/
-theorem xmss_eufCma_concrete_bound (spec : XMSSHashSpec) {params : XMSSParams}
+/-- Concrete CR-based end-to-end XMSS `EUF-CMA` reduction lemma for independent leaf keys (falls
+short of RFC 8391's CR-free `SPR`/`M-eTCR` + `PRF` security due to unseeded `H_msg` `CR`, unused
+`SK_PRF`, `4n`-bit birthday bound, and `wotsChainSecondPreimageGame`): chains
+`xmss_eufCma_of_cr_le` with `wotsPlus_oneTime_eufCma_bound` from `WOTSPlus.lean`. -/
+theorem xmss_eufCma_concrete_of_cr_le (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State) :
     Game.succProbability (xmssEufCmaGame spec params hspec layer tree q hq A) ≤
@@ -705,17 +727,18 @@ theorem xmss_eufCma_concrete_bound (spec : XMSSHashSpec) {params : XMSSParams}
             (wotsChainSecondPreimageFinder spec.toWOTSHashSpec params.wots hspec
               (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
               (xmssWOTSForgerAt spec params hspec layer tree q hq u A)))) :=
-  (xmss_eufCma_bound spec hspec layer tree q hq A).trans
+  (xmss_eufCma_of_cr_le spec hspec layer tree q hq A).trans
     (add_le_add le_rfl (Finset.sum_le_sum fun u _ =>
       wotsPlus_oneTime_eufCma_bound spec.toWOTSHashSpec hspec
         (ADRS.ots layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
         (xmssWOTSForgerAt spec params hspec layer tree q hq u A)))
 
-/-- **Concrete RFC 8391 XMSS `EUF-CMA` reduction bound with `SK_SEED` derivation (`PRF` hop)**:
-for fixed `params`, bounds `xmssEufCmaGameWithSeed` by the `PRF` distinguishing advantage of
-`xmssPRFDistinguisher` plus the `H_msg`/L-tree/Merkle collision-resistance (`CR`) probability and
-the per-leaf WOTS+ bounds. -/
-theorem xmss_withSeed_eufCma_bound (spec : XMSSHashSpec) {params : XMSSParams}
+/-- Concrete CR-based stateful XMSS `EUF-CMA` reduction lemma with `SK_SEED` derivation (a step
+after RFC 8391 Section 4.1 falling short of RFC 8391's CR-free `SPR`/`M-eTCR` + `PRF` security due
+to unseeded `H_msg` `CR`, unused `SK_PRF`, and `4n`-bit birthday bound): for fixed `params`, bounds
+`xmssEufCmaGameWithSeed` by the leaf-seed `PRF` distinguishing advantage of `xmssPRFDistinguisher`
+plus the `H_msg`/L-tree/Merkle plain `CR` probability and the per-leaf WOTS+ bounds. -/
+theorem xmss_withSeed_eufCma_of_cr_le (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) {State : Type} (A : XMSSStatefulForger params State) :
     Game.succProbability (xmssEufCmaGameWithSeed spec params hspec layer tree q hq A) ≤
@@ -755,7 +778,7 @@ theorem xmss_withSeed_eufCma_bound (spec : XMSSHashSpec) {params : XMSSParams}
       ≤ Game.advantage _ _ +
           Game.succProbability (xmssEufCmaGame spec params hspec layer tree q hq A) := hhop
     _ ≤ Game.advantage _ _ + (Game.succProbability _ + ∑ u, Game.succProbability _) :=
-        add_le_add le_rfl (xmss_eufCma_bound spec hspec layer tree q hq A)
+        add_le_add le_rfl (xmss_eufCma_of_cr_le spec hspec layer tree q hq A)
     _ = _ := (add_assoc _ _ _).symm
 
 private theorem computableInPolyTime_xmssHMsgKey (params : XMSSParams) :
@@ -1014,9 +1037,10 @@ private theorem computableInPolyTime_xmssVerifyFixed (spec : XMSSHashSpec) (para
   exact (hVerFin.comp hComp).of_enc_eq fun p => congrArg encBool
     (xmssVerify_toByteSig spec hspec layer tree p.1 p.2.1 p.2.2.1 p.2.2.2)
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `xmssPRFDistinguisher`**: requires
-`spec.hMsg` polytime on unbounded `List Byte` messages (`hHMsg`) and `A.IsPPT`. For fixed `params`,
-fixed-size hash/tree/WOTS+ maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
+/-- Non-uniform fixed-parameter `IsPPTOn` certificate for `xmssPRFDistinguisher` (pending a bounded
+concrete complexity model): requires `spec.hMsg` polytime on unbounded `List Byte` messages
+(`hHMsg`) and `A.IsPPT`, while fixed-size hash/tree/WOTS+ maps use `ComputableInPolyTime.of_finite`
+with no computability hypotheses on `spec.f`, `spec.prf`, or `spec.h`. -/
 theorem isPPTOn_xmssPRFDistinguisher (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h)
@@ -1111,9 +1135,10 @@ private theorem computableInPolyTime_xmssExtractCollision (spec : XMSSHashSpec)
   dsimp only
   realize_ppt
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `xmssCollisionFinder`**: requires
-`spec.hMsg` polytime on unbounded `List Byte` messages (`hHMsg`) and `A.IsPPT`. For fixed `params`,
-fixed-size hash/tree/WOTS+ maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
+/-- Non-uniform fixed-parameter `IsPPTOn` certificate for `xmssCollisionFinder` (pending a bounded
+concrete complexity model): requires `spec.hMsg` polytime on unbounded `List Byte` messages
+(`hHMsg`) and `A.IsPPT`, while fixed-size hash/tree/WOTS+ maps use `ComputableInPolyTime.of_finite`
+with no computability hypotheses on `spec.f`, `spec.prf`, or `spec.h`. -/
 theorem isPPTOn_xmssCollisionFinder (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h)
@@ -1121,18 +1146,22 @@ theorem isPPTOn_xmssCollisionFinder (spec : XMSSHashSpec) {params : XMSSParams}
       (encProd encByteString encByteString) encByteString)
     {State : Type} {encState : State ↪ List Bool}
     {A : XMSSStatefulForger params State} (hA : A.IsPPT encState) :
-    IsPPTOn
-      (encProd (encFixedBytes params.wots.n)
-        (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params)))
-      encXMSSCollision (xmssCollisionFinder spec params hspec layer tree q hq A) := by
+    IsPPTOn (encFixedBytes params.wots.n) encXMSSCollision
+      (xmssCollisionFinder spec params hspec layer tree q hq A) := by
   have := finite_xmssFixedSig params
+  have := isPPTOn_sampleFixedBytesTable (encFixedBytes params.wots.n) (2 ^ params.h)
+    params.wots.len params.wots.n
+  have := isPPTOn_sampleFixedBytes
+    (encProd (encFixedBytes params.wots.n) (encXMSSLeafSKs params)) params.wots.n
   have := hA.init
   have := hA.finish
   have := isPPTOn_runXMSSRounds spec hspec layer tree hHMsg hA 0 q (by omega)
   have := computableInPolyTime_xmssExtractCollision spec params hspec layer tree hHMsg
   have := computableInPolyTime_xmssHonestWotsPKs spec params hspec layer tree
   have := computableInPolyTime_xmssTreeRoot spec params hspec layer tree
-  realize_ppt [xmssCollisionFinder]
+  unfold xmssCollisionFinder sampleXMSSLeafSKs
+  dsimp only
+  realize_ppt
 
 private theorem isPPTOn_xmssWOTSForgerPrefix (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
@@ -1158,9 +1187,10 @@ private theorem isPPTOn_xmssWOTSForgerPrefix (spec : XMSSHashSpec) {params : XMS
   dsimp only
   realize_ppt
 
-/-- **Fixed-parameter strict-PPT efficiency certificate for `xmssWOTSForgerAt`**: requires
-`spec.hMsg` polytime on unbounded `List Byte` messages (`hHMsg`) and `A.IsPPT`. For fixed `params`,
-fixed-size hash/tree/WOTS+ maps use `ComputableInPolyTime.of_finite` (non-uniform in `params`). -/
+/-- Non-uniform fixed-parameter `IsPPT` certificate for `xmssWOTSForgerAt` (pending a bounded
+concrete complexity model): requires `spec.hMsg` polytime on unbounded `List Byte` messages
+(`hHMsg`) and `A.IsPPT`, while fixed-size hash/tree/WOTS+ maps use `ComputableInPolyTime.of_finite`
+with no computability hypotheses on `spec.f`, `spec.prf`, or `spec.h`. -/
 theorem isPPT_xmssWOTSForgerAt (spec : XMSSHashSpec) {params : XMSSParams}
     (hspec : spec.n = params.wots.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     (q : ℕ) (hq : q ≤ 2 ^ params.h) (u : Fin (2 ^ params.h))
@@ -1218,5 +1248,248 @@ theorem isPPT_xmssWOTSForgerAt (spec : XMSSHashSpec) {params : XMSSParams}
       realize_ppt
     · simp only [xmssWOTSForgerAt, hu, ↓reduceDIte]
       realize_ppt
+
+/-! ### Checked positive and negative witnesses -/
+
+/-- Failing-instance separation witness for `xmssCollisionGame` vs. randomized `M-eTCR`:
+patching any `base : XMSSHashSpec` at the single unseeded key `0^(3n)` on message `[1]` yields a
+0-query `B` winning `xmssCollisionGame` with `Game.succProbability = 1` (independent of `seed`),
+while `xmssMessageDigest` stays unchanged on every non-zero randomizer `r ≠ zeroFixedBytes n` and
+a uniform `r ← FixedBytes.sample n` hits `zeroFixedBytes n` with probability at most
+`2 ^ (-8 * n)`. -/
+private example (base : XMSSHashSpec) (params : XMSSParams) (hspec : base.n = params.wots.n) :
+    let k0 : List Byte := List.replicate (3 * base.n) 0
+    let patched : XMSSHashSpec := {
+      base with
+      hMsg := fun k m => if k = k0 ∧ m = [1] then base.hMsg k0 [0] else base.hMsg k m
+      hMsg_length := fun k m hk => by
+        split_ifs
+        · exact base.hMsg_length k0 [0] List.length_replicate
+        · exact base.hMsg_length k m hk
+    }
+    let B : FixedBytes params.wots.n → ProbComp XMSSCollision :=
+      fun _ => pure ⟨true, ADRS.hashTree 0 0 0 0 0, k0, [0], k0, [1]⟩
+    Game.succProbability (xmssCollisionGame patched params B) = 1 ∧
+      (∀ (r root : FixedBytes params.wots.n) (idx : ℕ) (msg : List Byte),
+        r ≠ zeroFixedBytes params.wots.n →
+        xmssMessageDigest patched params r.toList root.toList idx msg =
+          xmssMessageDigest base params r.toList root.toList idx msg) ∧
+      ((ProbComp.eval (FixedBytes.sample params.wots.n)).map
+        (fun r => decide (r = zeroFixedBytes params.wots.n))) true ≤
+        (2 ^ (8 * params.wots.n) : ℝ≥0∞)⁻¹ := by
+  intro k0 patched B
+  refine ⟨?_, ?_, ?_⟩
+  · have hone : xmssCollisionGame patched params B = PMF.pure true := by
+      simp only [xmssCollisionGame, B, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun _ _ => ?_).trans
+        (PMF.bind_const _ (PMF.pure true))
+      simp only [XMSSCollision.wins, ↓reduceIte]
+      refine congrArg PMF.pure (decide_eq_true ⟨fun h => absurd (Prod.mk.inj h).2 (by decide),
+        List.length_replicate, List.length_replicate, ?_⟩)
+      simp only [patched, true_and, show ([0] : List Byte) ≠ [1] by decide, ↓reduceIte]
+    simp only [Game.succProbability, hone, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  · intro r root idx msg hr
+    have hne : r.toList ++ root.toList ++ (natToFixedBytesBE params.wots.n idx).toList ≠ k0 := by
+      intro heq
+      have ht := congrArg (List.take params.wots.n) heq
+      rw [List.append_assoc, List.take_left' (FixedBytes.length_toList r),
+        List.take_replicate, min_eq_left (by omega)] at ht
+      exact hr (FixedBytes.toList_injective
+        (ht.trans (List.ofFn_const params.wots.n (0 : Byte)).symm))
+    simp only [xmssMessageDigest, patched, hne, false_and, ↓reduceIte]
+  · rw [FixedBytes.eval_sample]
+    exact FixedBytes.uniform_test_le fun _ ha _ hb =>
+      (of_decide_eq_true ha).trans (of_decide_eq_true hb).symm
+
+/-- Concrete SHA-256-width (`n = 32`) `XMSSHashSpec` with constant-zero `prf` and `hMsg`, used in
+the concrete `XMSSParams.sha256H10` parameter checks below. -/
+private def xmssConstZeroSpec : XMSSHashSpec where
+  n := 32
+  f := fun _ x => x
+  prf := fun _ _ => List.replicate 32 0
+  f_length := fun _ _ _ hx => hx
+  prf_length := fun _ _ _ _ => List.length_replicate
+  h := fun _ m => m.take 32
+  h_length := fun _ _ _ hm => by
+    simp only [List.length_take, hm]
+    omega
+  hMsg := fun _ _ => List.replicate 32 0
+  hMsg_length := fun _ _ _ => List.length_replicate
+
+/-- Concrete parameter check on `XMSSParams.sha256H10` (`n = 32, w = 16, h = 10`, `q = 1`) with
+constant-zero `spec.prf` (confirming `SK_PRF` non-dependence): a non-colliding `B` achieves
+`xmssCollisionGame = 0 < 1`, a 1-query replay adversary achieves `xmssEufCmaGame = 0 < 1` and
+`xmssEufCmaGameWithSeed = 0 < 1`, and `xmss_eufCma_of_cr_le` instantiates non-vacuously. -/
+private example :
+    let params := XMSSParams.sha256H10
+    let idx0 : Fin (2 ^ params.h) := ⟨0, Nat.two_pow_pos _⟩
+    let dummySig : XMSSFixedSig params :=
+      ⟨idx0, zeroFixedBytes _, fun _ => zeroFixedBytes _, fun _ => zeroFixedBytes _⟩
+    let A : XMSSStatefulForger params Unit := {
+      init := fun _ _ => pure (), queryMsg := fun _ => pure ([0], ()),
+      receiveSig := fun _ _ => pure (), finish := fun _ => pure ([0], dummySig)
+    }
+    let B₀ : FixedBytes params.wots.n → ProbComp XMSSCollision :=
+      fun _ => pure ⟨true, ADRS.hashTree 0 0 0 0 0, List.replicate 96 0, [0],
+        List.replicate 96 0, [0]⟩
+    Game.succProbability (xmssCollisionGame xmssConstZeroSpec params B₀) = 0 ∧
+      Game.succProbability
+        (xmssEufCmaGame xmssConstZeroSpec params rfl 0 0 1 Nat.one_le_two_pow A) = 0 ∧
+      Game.succProbability
+        (xmssEufCmaGameWithSeed xmssConstZeroSpec params rfl 0 0 1 Nat.one_le_two_pow A) = 0 ∧
+      Game.succProbability
+        (xmssEufCmaGame xmssConstZeroSpec params rfl 0 0 1 Nat.one_le_two_pow A) ≤
+        Game.succProbability (xmssCollisionGame xmssConstZeroSpec params
+          (xmssCollisionFinder xmssConstZeroSpec params rfl 0 0 1 Nat.one_le_two_pow A)) +
+        ∑ u : Fin (2 ^ params.h), Game.succProbability
+          (wotsOneTimeEufCmaGame xmssConstZeroSpec.toWOTSHashSpec params.wots rfl
+            (ADRS.ots 0 0 ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
+            (xmssWOTSForgerAt xmssConstZeroSpec params rfl 0 0 1 Nat.one_le_two_pow u A)) := by
+  suffices hgen : ∀ (params : XMSSParams) (hspec : xmssConstZeroSpec.n = params.wots.n),
+      let idx0 : Fin (2 ^ params.h) := ⟨0, Nat.two_pow_pos _⟩
+      let dummySig : XMSSFixedSig params :=
+        ⟨idx0, zeroFixedBytes _, fun _ => zeroFixedBytes _, fun _ => zeroFixedBytes _⟩
+      let A : XMSSStatefulForger params Unit := {
+        init := fun _ _ => pure (), queryMsg := fun _ => pure ([0], ()),
+        receiveSig := fun _ _ => pure (), finish := fun _ => pure ([0], dummySig)
+      }
+      let B₀ : FixedBytes params.wots.n → ProbComp XMSSCollision :=
+        fun _ => pure ⟨true, ADRS.hashTree 0 0 0 0 0, List.replicate 96 0, [0],
+          List.replicate 96 0, [0]⟩
+      Game.succProbability (xmssCollisionGame xmssConstZeroSpec params B₀) = 0 ∧
+        Game.succProbability
+          (xmssEufCmaGame xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A) = 0 ∧
+        Game.succProbability
+          (xmssEufCmaGameWithSeed xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A) = 0 ∧
+        Game.succProbability
+          (xmssEufCmaGame xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A) ≤
+          Game.succProbability (xmssCollisionGame xmssConstZeroSpec params
+            (xmssCollisionFinder xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A)) +
+          ∑ u : Fin (2 ^ params.h), Game.succProbability
+            (wotsOneTimeEufCmaGame xmssConstZeroSpec.toWOTSHashSpec params.wots hspec
+              (ADRS.ots 0 0 ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
+              (xmssWOTSForgerAt xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow u A)) by
+    exact hgen XMSSParams.sha256H10 rfl
+  intro params hspec idx0 dummySig A B₀
+  have hcol0 : xmssCollisionGame xmssConstZeroSpec params B₀ = PMF.pure false := by
+    simp only [xmssCollisionGame, B₀, XMSSCollision.wins, ↓reduceIte, ne_eq, not_true_eq_false,
+      false_and, decide_false, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    exact PMF.bind_const _ (PMF.pure false)
+  have hbody0 : ∀ leafSKs seed skPRF,
+      ProbComp.eval (xmssEufCmaBody xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A
+        leafSKs seed skPRF) = PMF.pure false := fun leafSKs seed skPRF => by
+    simp only [xmssEufCmaBody, runXMSSRounds, runSeqRounds, xmssRoundBody, A, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind]
+    have hnf : xmssFresh params
+        (Function.update (emptyXMSSLog params).1 ⟨0, Nat.two_pow_pos _⟩ true,
+          Function.update (emptyXMSSLog params).2 ⟨0, Nat.two_pow_pos _⟩ [0]) [0] = false := by
+      simp only [xmssFresh, decide_eq_false_iff_not, not_forall, Classical.not_not]
+      exact ⟨idx0, Function.update_self .., Function.update_self ..⟩
+    simp only [hnf, Bool.false_and]
+  have heuf0 : xmssEufCmaGame xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A =
+      PMF.pure false := by
+    simp only [xmssEufCmaGame, ProbComp.eval_bind, hbody0, PMF.bind_const]
+  have hseed0 : xmssEufCmaGameWithSeed xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A =
+      PMF.pure false := by
+    simp only [xmssEufCmaGameWithSeed, ProbComp.eval_bind, hbody0, PMF.bind_const]
+  refine ⟨?_, ?_, ?_, xmss_eufCma_of_cr_le xmssConstZeroSpec hspec 0 0 1 Nat.one_le_two_pow A⟩ <;>
+    simp only [Game.succProbability, hcol0, heuf0, hseed0, PMF.pure_apply, Bool.true_eq_false,
+      ↓reduceIte, ENNReal.toNNReal_zero]
+
+/-- End-to-end collision-extraction witness for any 32-byte `XMSSParams` (including
+`XMSSParams.sha256H10`, `q = 1`): when `spec.hMsg` collapses `[0]` and `[1]` to the same digest,
+`xmssCollisionFinder` on a 1-query replay-to-fresh-message forger wins `xmssCollisionGame` with
+probability `1`. -/
+private example (params : XMSSParams) (hspec : xmssConstZeroSpec.n = params.wots.n) :
+    let idx0 : Fin (2 ^ params.h) := ⟨0, Nat.two_pow_pos _⟩
+    let dummySig : XMSSFixedSig params :=
+      ⟨idx0, zeroFixedBytes _, fun _ => zeroFixedBytes _, fun _ => zeroFixedBytes _⟩
+    let A : XMSSStatefulForger params (XMSSFixedSig params) := {
+      init := fun _ _ => pure dummySig, queryMsg := fun st => pure ([0], st),
+      receiveSig := fun _ sig => pure sig, finish := fun sig => pure ([1], sig)
+    }
+    Game.succProbability (xmssCollisionGame xmssConstZeroSpec params
+      (xmssCollisionFinder xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A)) = 1 := by
+  intro idx0 dummySig A
+  have hdm : ∀ r root idx,
+      xmssMessageDigestFixed xmssConstZeroSpec params hspec r root idx [0] =
+        xmssMessageDigestFixed xmssConstZeroSpec params hspec r root idx [1] := fun _ _ _ => rfl
+  have hcol1 : xmssCollisionGame xmssConstZeroSpec params
+      (xmssCollisionFinder xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A) =
+        PMF.pure true := by
+    simp only [xmssCollisionGame, xmssCollisionFinder, runXMSSRounds, runSeqRounds, xmssRoundBody,
+      A, xmssExtractCollision, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, Function.update_self, hdm, decide_true, Bool.and_self, ↓reduceIte,
+      XMSSCollision.wins]
+    refine (PMF.bind_congr_on_support _ _ _ fun _ _ =>
+      (PMF.bind_congr_on_support _ _ _ fun _ _ =>
+        (PMF.bind_congr_on_support _ _ _ fun _ _ => congrArg PMF.pure ?_).trans
+          (PMF.bind_const _ (PMF.pure true))).trans
+        (PMF.bind_const _ (PMF.pure true))).trans (PMF.bind_const _ (PMF.pure true))
+    refine decide_eq_true ⟨fun h => absurd (Prod.mk.inj h).2 (by decide), ?_, ?_, rfl⟩ <;>
+      · simp only [List.length_append, FixedBytes.length_toList]
+        omega
+  simp only [Game.succProbability, hcol1, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+
+/-- End-to-end positive forgery witness for any 32-byte `XMSSParams` (including
+`XMSSParams.sha256H10`, `q = 1`): when `spec.hMsg` collapses `[0]` and `[1]` to the same digest,
+a 1-query forger replaying leaf `0`'s signature onto `[1]` wins `xmssEufCmaGame` with
+probability `1`. -/
+private example (params : XMSSParams) (hspec : xmssConstZeroSpec.n = params.wots.n) :
+    let idx0 : Fin (2 ^ params.h) := ⟨0, Nat.two_pow_pos _⟩
+    let dummySig : XMSSFixedSig params :=
+      ⟨idx0, zeroFixedBytes _, fun _ => zeroFixedBytes _, fun _ => zeroFixedBytes _⟩
+    let A : XMSSStatefulForger params (XMSSFixedSig params) := {
+      init := fun _ _ => pure dummySig, queryMsg := fun st => pure ([0], st),
+      receiveSig := fun _ sig => pure sig, finish := fun sig => pure ([1], sig)
+    }
+    Game.succProbability
+      (xmssEufCmaGame xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A) = 1 := by
+  intro idx0 dummySig A
+  have hdm : ∀ r root idx,
+      xmssMessageDigestFixed xmssConstZeroSpec params hspec r root idx [0] =
+        xmssMessageDigestFixed xmssConstZeroSpec params hspec r root idx [1] := fun _ _ _ => rfl
+  have heuf1 : xmssEufCmaGame xmssConstZeroSpec params hspec 0 0 1 Nat.one_le_two_pow A =
+      PMF.pure true := by
+    simp only [xmssEufCmaGame, xmssEufCmaBody, runXMSSRounds, runSeqRounds, xmssRoundBody, A,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    refine (PMF.bind_congr_on_support _ _ _ fun leafSKs _ =>
+      (PMF.bind_congr_on_support _ _ _ fun seed _ =>
+        (PMF.bind_congr_on_support _ _ _ fun skPRF _ => congrArg PMF.pure ?_).trans
+          (PMF.bind_const _ (PMF.pure true))).trans
+        (PMF.bind_const _ (PMF.pure true))).trans (PMF.bind_const _ (PMF.pure true))
+    have hfr : xmssFresh params (Function.update (emptyXMSSLog params).1 idx0 true,
+        Function.update (emptyXMSSLog params).2 idx0 [0]) [1] = true := by
+      simp only [xmssFresh, decide_eq_true_eq]
+      intro u hu
+      rcases eq_or_ne u idx0 with rfl | hne
+      · simp only [Function.update_self]
+        decide
+      · simp only [Function.update_of_ne hne, emptyXMSSLog, Bool.false_eq_true] at hu
+    rw [hfr, Bool.true_and, xmssVerify_toByteSig xmssConstZeroSpec hspec, decide_eq_true_eq, hdm]
+    have hpkEq : (fun u => toByteListVec
+        (xmssHonestWotsPKsFixed xmssConstZeroSpec params hspec 0 0 seed leafSKs u)) =
+        xmssHonestWotsPKs xmssConstZeroSpec params seed.toList 0 0 leafSKs :=
+      funext fun _ => funext fun _ => FixedBytes.toList_ofListExact _ _
+    set root := xmssTreeRootFixed xmssConstZeroSpec params hspec 0 0 seed
+      (xmssHonestWotsPKsFixed xmssConstZeroSpec params hspec 0 0 seed leafSKs)
+    set d1 := xmssMessageDigestFixed xmssConstZeroSpec params hspec
+      (xmssLeafRandomizer xmssConstZeroSpec params hspec skPRF idx0) root idx0 [1]
+    have hts := xmssRootFromSig_xmssTreeSig xmssConstZeroSpec params 0 0 seed.toList leafSKs idx0
+      (FixedBytes.length_toList d1)
+    have hsigEq : ReducedXMSSSig.mk
+        (toByteListVec (wotsSignFixed xmssConstZeroSpec.toWOTSHashSpec params.wots hspec
+          (leafSKs idx0) d1 seed (ADRS.ots 0 0 ⟨idx0.val, lt_trans idx0.isLt params.h_lt⟩ 0 0 0)))
+        (toByteListVec (xmssAuthPathFixed xmssConstZeroSpec params hspec 0 0 seed
+          (xmssHonestWotsPKsFixed xmssConstZeroSpec params hspec 0 0 seed leafSKs) idx0)) =
+        xmssTreeSig xmssConstZeroSpec params 0 0 seed.toList leafSKs idx0 d1.toList
+          (FixedBytes.length_toList d1) := by
+      refine congrArg₂ ReducedXMSSSig.mk (funext fun _ => ?_) (funext fun l => ?_)
+      · simp only [toByteListVec, wotsSignFixed, wotsSign, toList_wotsChainFixed]
+      · exact (FixedBytes.toList_ofListExact _ _).trans (by rw [hpkEq])
+    rw [hsigEq, hts]
+    exact (by rw [xmssGenPK, ← hpkEq] : _ = xmssTreeRoot _ _ _ _ _ _).trans
+      (FixedBytes.toList_ofListExact _ _).symm
+  simp only [Game.succProbability, heuf1, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 end Cslib.Crypto.Protocols.HashSig
