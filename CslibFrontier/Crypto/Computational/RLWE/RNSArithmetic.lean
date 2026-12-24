@@ -42,10 +42,11 @@ scale-and-round routines, and BGV prime-dropping modulus switching over `ZMod Q`
    prime-dropping congruence-preserving modulus switch `Q' * q_last → Q'` with exact divisibility,
    plaintext-modulus congruence, `|c' - c / q_last| ≤ t / 2`, and polynomial and ciphertext-level
    phase error bounds.
-5. **Pure-RNS Relinearization** (`IsRNSRelinKey`, `rnsRelin`, `rnsRelin_phase_and_noise_le`):
-   limbwise relinearization of a quadratic ciphertext using centered CRT digits
-   `[c₂ · Q_i⁻¹]_{q_i}` without a special modulus, adding integer phase noise bounded by
-   `d * (∑ i, q_i / 2) * B_ksk`.
+5. **Pure-RNS Relinearization** (`IsRNSRelinKey`, `rnsRelin`, `rnsMulRelin`,
+   `rnsRelin_phase_and_noise_le`):
+   limbwise relinearization of a quadratic ciphertext (and direct ciphertext tensor-and-relin
+   multiplication) using centered CRT digits `[c₂ · Q_i⁻¹]_{q_i}` without a special modulus,
+   adding integer phase noise bounded by `d * (∑ i, q_i / 2) * B_ksk`.
 
 ## Scope
 
@@ -70,8 +71,9 @@ paper PDFs were not locally inspected for internal theorem or section locators.
   `Cslib.Crypto.RLWE.bgvRNSModDownPoly`, `Cslib.Crypto.RLWE.bgvRNSModDownPolyInt`,
   `Cslib.Crypto.RLWE.bgvRNSModDownCt`: BGV prime-dropping `ModDown` routines.
 * `Cslib.Crypto.RLWE.IsRNSRelinKey`, `Cslib.Crypto.RLWE.rnsRelin`,
-  `Cslib.Crypto.RLWE.rnsRelinNoise`: pure-RNS relinearization key predicate, CRT-digit
-  relinearization routine, and its integer noise polynomial.
+  `Cslib.Crypto.RLWE.rnsMulRelin`, `Cslib.Crypto.RLWE.rnsRelinNoise`: pure-RNS relinearization
+  key predicate, CRT-digit relinearization, tensor-and-relinearize multiplication, and its
+  integer noise polynomial.
 
 ## Main results
 
@@ -1075,6 +1077,12 @@ component, computed from its residues, multiply the key ciphertexts in every lim
     rnsCoeffCentered B (fun l => (qct l).c2.coeffs r) i
   fun j => ⟨-(qct j).c1 + ∑ i, castPoly (u i) * (rlk i j).mask,
     (qct j).c0 + ∑ i, castPoly (u i) * (rlk i j).body⟩
+
+/-- Pure-RNS ciphertext multiplication: limbwise `tensorMul` followed by `rnsRelin`. -/
+@[expose] def rnsMulRelin {k d : ℕ} (B : RNSBasis k)
+    (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j))
+    (rct₁ rct₂ : ∀ i : Fin k, Ciphertext d (B.q i)) : ∀ j : Fin k, Ciphertext d (B.q j) :=
+  rnsRelin B rlk fun i => tensorMul (rct₁ i) (rct₂ i)
 
 /-- Integer noise polynomial `∑ i, u_i * e_i` added by `rnsRelin`, where
 `u_i = [c₂ · Q_i⁻¹]_{q_i}` are the centered CRT digits of the quadratic component. -/

@@ -30,10 +30,10 @@ residues without reconstructing elements of `ZMod B.Q`:
 
 1. **Encryption and addition** (`rnsEncrypt`, `rnsAdd`): limbwise RLWE encryption and componentwise
    addition over `B`.
-2. **Relinearized multiplication** (`rnsMulRelin`, `rnsMulRelinError`): limbwise `RLWE.tensorMul`
-   followed by the shared `Cslib.Crypto.RLWE.rnsRelin` using centered CRT digits without a special
-   modulus, parameterized by arbitrary per-operand complex targets `w₁, w₂` so non-uniform RNS
-   scaling factors `Δ_ℓ` are supported directly.
+2. **Relinearized multiplication** (`Cslib.Crypto.RLWE.rnsMulRelin`, `rnsMulRelinError`):
+   limbwise `RLWE.tensorMul` followed by the shared `Cslib.Crypto.RLWE.rnsRelin` using centered CRT
+   digits without a special modulus, parameterized by arbitrary per-operand complex targets `w₁, w₂`
+   so non-uniform RNS scaling factors `Δ_ℓ` are supported directly.
 3. **Prime-dropping rescaling** (`rnsRescale`, `rnsRescaleNoise`, `rnsMulRescale`,
    `rnsMulRescaleError`): drops `q_last = B.q (Fin.last k)` from `B : RNSBasis (k + 1)` to `B.init`
    via `Cslib.Crypto.RLWE.bgvRNSModDownCt B 1`, dividing the phase by `q_last` with
@@ -50,7 +50,7 @@ This module contrasts with:
 * `CslibFrontier.Crypto.Computational.RLWE.BFV.RNS`: full-RNS exact BFV over the same
   `∀ i, Ciphertext d (B.q i)` representation and shared `Cslib.Crypto.RLWE.rnsRelin`.
 * `CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic`: scalar and polynomial RNS bases, CRT
-  equivalences, `bgvRNSModDownCt`, `bgvRNSModDownPoly`, and `rnsRelin` primitives.
+  equivalences, `bgvRNSModDownCt`, `bgvRNSModDownPoly`, `rnsRelin`, and `rnsMulRelin`.
 
 Full-RNS CKKS supports arbitrary per-level scaling factors `Δ_ℓ` because `rnsRescale` divides by the
 dropped prime `B.q (Fin.last k)`. All bounds are deterministic worst-case bounds. Limbwise Galois
@@ -62,8 +62,8 @@ No `CslibFrontierResults/` entry is claimed.
 
 * `Cslib.Crypto.RLWE.CKKS.rnsEncrypt`: limbwise symmetric CKKS encryption over `RNSBasis k`.
 * `Cslib.Crypto.RLWE.CKKS.rnsAdd`: limbwise homomorphic addition of RNS-CKKS ciphertexts.
-* `Cslib.Crypto.RLWE.CKKS.rnsMulRelin`, `Cslib.Crypto.RLWE.CKKS.rnsMulRelinError`: pure-RNS
-  multiplication with relinearization and its canonical-embedding `ℓ_∞` error bound.
+* `Cslib.Crypto.RLWE.CKKS.rnsMulRelinError`: canonical-embedding `ℓ_∞` error bound for pure-RNS
+  multiplication with relinearization (`Cslib.Crypto.RLWE.rnsMulRelin`).
 * `Cslib.Crypto.RLWE.CKKS.rnsRescale`, `Cslib.Crypto.RLWE.CKKS.rnsRescaleNoise`: pure-RNS
   prime-dropping rescaling via `bgvRNSModDownCt` and its additive canonical-embedding rounding
   noise.
@@ -123,12 +123,6 @@ open Cslib Cslib.Crypto.RLWE Finset
 @[expose] def rnsAdd {k d : ℕ} (B : RNSBasis k)
     (rct₁ rct₂ : ∀ i : Fin k, Ciphertext d (B.q i)) : ∀ i : Fin k, Ciphertext d (B.q i) :=
   fun i => rct₁ i + rct₂ i
-
-/-- Pure-RNS CKKS multiplication: limbwise `tensorMul` followed by shared `RLWE.rnsRelin`. -/
-@[expose] def rnsMulRelin {k d : ℕ} (B : RNSBasis k)
-    (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j))
-    (rct₁ rct₂ : ∀ i : Fin k, Ciphertext d (B.q i)) : ∀ j : Fin k, Ciphertext d (B.q j) :=
-  rnsRelin B rlk fun i => tensorMul (rct₁ i) (rct₂ i)
 
 /-- Canonical-embedding `ℓ_∞` error bound for `rnsMulRelin` given target magnitude bounds `M₁, M₂`,
 input error bounds `E₁, E₂`, and relinearization-key error bound `B_ksk`. -/

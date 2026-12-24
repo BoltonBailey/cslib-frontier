@@ -28,14 +28,13 @@ without reconstructing elements of `ZMod B.Q`:
 
 1. **Encryption and addition** (`rnsEncrypt`, `rnsAdd_phase_and_noise_le`): limbwise `BGV.encrypt`
    and componentwise addition via the existing `Pi.instAdd` (`rct₁ + rct₂`).
-2. **Relinearized multiplication** (`rnsMulRelin`, `rnsMulRelinNoiseBound`,
-   `rnsMulRelin_phase_and_noise_le`): limbwise `tensorMul` followed by the shared
-   `Cslib.Crypto.RLWE.rnsRelin` using a `t`-scaled `IsRNSRelinKey`, adding integer noise bounded by
-   `t * (d * (∑ i, B.q i / 2) * B_ksk)`.
-3. **Prime-dropping modulus switching** (`rnsModSwitch`, `rnsModSwitchNoiseBound`,
-   `rnsModSwitch_phase_and_noise_le`): drops `q_last = B.q (Fin.last k)` from `B : RNSBasis (k + 1)`
-   to `B.init` via `Cslib.Crypto.RLWE.bgvRNSModDownCt B t`, canceling the CRT wrap polynomial
-   modulo `t` and shrinking the `ℓ_∞` noise bound by `q_last` plus
+2. **Relinearized multiplication** (`Cslib.Crypto.RLWE.rnsMulRelin`, `rnsMulRelinNoiseBound`,
+   `rnsMulRelin_phase_and_noise_le`): shared limbwise `tensorMul` + `rnsRelin` using a `t`-scaled
+   `IsRNSRelinKey`, adding integer noise bounded by `t * (d * (∑ i, B.q i / 2) * B_ksk)`.
+3. **Prime-dropping modulus switching** (`Cslib.Crypto.RLWE.bgvRNSModDownCt`,
+   `rnsModSwitchNoiseBound`, `rnsModSwitch_phase_and_noise_le`): drops `q_last = B.q (Fin.last k)`
+   from `B : RNSBasis (k + 1)` to `B.init` via `Cslib.Crypto.RLWE.bgvRNSModDownCt B t`, canceling
+   the CRT wrap polynomial modulo `t` and shrinking the `ℓ_∞` noise bound by `q_last` plus
    `(t / 2) * (1 + ∑ l, |s_l|)`.
 4. **Combined multiplication-and-mod-switch and decryption** (`rnsMulModSwitch`,
    `rnsMulModSwitch_phase_and_noise_le`, `rnsDecrypt`, `rnsDecrypt_correct`,
@@ -55,7 +54,7 @@ This module contrasts with:
 * `CslibFrontier.Crypto.Computational.RLWE.CKKS.RNS`: full-RNS approximate CKKS over the same
   representation.
 * `CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic`: shared CRT equivalences,
-  `bgvRNSModDownCt`, `bgvRNSModDownPoly`, and `rnsRelin`.
+  `bgvRNSModDownCt`, `bgvRNSModDownPoly`, `rnsRelin`, and `rnsMulRelin`.
 
 Pure-RNS relinearization uses centered CRT digits without a special prime, so key-switching noise
 scales linearly with `t * ∑ i, B.q i / 2`. Hybrid key switching, NTT, rotations, RNS-native
@@ -64,24 +63,25 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.BGV.rnsEncrypt`, `Cslib.Crypto.RLWE.BGV.rnsEncrypt_phase`: limbwise
-  symmetric BGV encryption over `RNSBasis k` and its exact phase unfolding.
-* `Cslib.Crypto.RLWE.BGV.rnsMulRelin`, `Cslib.Crypto.RLWE.BGV.rnsMulRelinNoiseBound`: pure-RNS
-  multiplication with `t`-scaled relinearization and its computable `ℕ` noise bound.
-* `Cslib.Crypto.RLWE.BGV.rnsModSwitch`, `Cslib.Crypto.RLWE.BGV.rnsModSwitchNoiseBound`: pure-RNS
-  prime-dropping BGV modulus switching via `bgvRNSModDownCt` and its computable `ℕ` noise bound.
-* `Cslib.Crypto.RLWE.BGV.rnsMulModSwitch`: combined `rnsMulRelin` followed by `rnsModSwitch`.
+* `Cslib.Crypto.RLWE.BGV.rnsEncrypt`: limbwise symmetric BGV encryption over `RNSBasis k`.
+* `Cslib.Crypto.RLWE.BGV.rnsMulRelinNoiseBound`: computable `ℕ` noise bound for `rnsMulRelin`
+  with a `t`-scaled relinearization key.
+* `Cslib.Crypto.RLWE.BGV.rnsModSwitchNoiseBound`: computable `ℕ` noise bound for prime-dropping
+  BGV modulus switching via `bgvRNSModDownCt`.
+* `Cslib.Crypto.RLWE.BGV.rnsMulModSwitch`: combined `Cslib.Crypto.RLWE.rnsMulRelin` followed by
+  `Cslib.Crypto.RLWE.bgvRNSModDownCt`.
 * `Cslib.Crypto.RLWE.BGV.rnsDecrypt`: decryption by CRT-lifting limb phases into `ZMod B.Q` and
   applying `BGV.decrypt` (unexposed).
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.BGV.rnsEncrypt_phase`: exact limbwise phase unfolding of `rnsEncrypt`.
 * `Cslib.Crypto.RLWE.BGV.rnsAdd_phase_and_noise_le`: additive phase and `ℓ_∞` noise bound directly
   on `rct₁ + rct₂`.
 * `Cslib.Crypto.RLWE.BGV.rnsMulRelin_phase_and_noise_le`: phase identity and `ℓ_∞` noise bound for
   `rnsMulRelin` under a `t`-scaled `IsRNSRelinKey`.
-* `Cslib.Crypto.RLWE.BGV.rnsModSwitch_phase_and_noise_le`: residue relation and exact `ℚ`/`ℕ`
-  `ℓ_∞` noise bounds for `rnsModSwitch`.
+* `Cslib.Crypto.RLWE.BGV.rnsModSwitch_phase_and_noise_le`: residue relation and explicit `ℕ`
+  `ℓ_∞` noise bound for `bgvRNSModDownCt`.
 * `Cslib.Crypto.RLWE.BGV.rnsMulModSwitch_phase_and_noise_le`: combined phase, residue, and noise
   bounds for `rnsMulModSwitch`.
 * `Cslib.Crypto.RLWE.BGV.rnsDecrypt_correct`, `Cslib.Crypto.RLWE.BGV.rnsDecrypt_rnsEncrypt`,
@@ -126,26 +126,12 @@ theorem rnsEncrypt_phase {k d : ℕ} (t : ℕ) (B : RNSBasis k)
     (rnsEncrypt t B s a e m i).phase (s i) = castPoly (centerLiftPoly m + (t : ℤ) • e) :=
   phase_encrypt t (s i) (a i) e m
 
-/-- Pure-RNS BGV multiplication: limbwise `tensorMul` followed by shared `RLWE.rnsRelin`. -/
-@[expose] def rnsMulRelin {k d : ℕ} (B : RNSBasis k)
-    (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j))
-    (rct₁ rct₂ : ∀ i : Fin k, Ciphertext d (B.q i)) :
-    ∀ i : Fin k, Ciphertext d (B.q i) :=
-  rnsRelin B rlk fun i => tensorMul (rct₁ i) (rct₂ i)
-
 /-- Computable `ℓ_∞` noise bound for `rnsMulRelin` with a `t`-scaled `IsRNSRelinKey`. -/
 @[expose] def rnsMulRelinNoiseBound {k : ℕ} (B : RNSBasis k) (d t B₁ B₂ B_ksk : ℕ) : ℕ :=
   d * B₁ * B₂ + t * (d * (∑ i : Fin k, B.q i / 2) * B_ksk)
 
-/-- Pure-RNS prime-dropping BGV modulus switch from `B : RNSBasis (k + 1)` to `B.init`,
-delegating to `Cslib.Crypto.RLWE.bgvRNSModDownCt B t`. -/
-@[expose] def rnsModSwitch {k d : ℕ} (t : ℕ) (B : RNSBasis (k + 1))
-    (rct : ∀ i : Fin (k + 1), Ciphertext d (B.q i)) :
-    ∀ i : Fin k, Ciphertext d (B.init.q i) :=
-  bgvRNSModDownCt B t rct
-
-/-- Computable `ℕ` floor `ℓ_∞` noise bound for `rnsModSwitch` dropping `q_last = B.q (Fin.last k)`:
-`⌊(2 * B_v + q_last * t * (1 + ∑ l, |s_l|)) / (2 * q_last)⌋`. -/
+/-- Computable `ℕ` floor `ℓ_∞` noise bound for `bgvRNSModDownCt` dropping
+`q_last = B.q (Fin.last k)`: `⌊(2 * B_v + q_last * t * (1 + ∑ l, |s_l|)) / (2 * q_last)⌋`. -/
 @[expose] def rnsModSwitchNoiseBound {k d : ℕ} (B : RNSBasis (k + 1)) (t B_v : ℕ)
     (s : Negacyclic ℤ d) : ℕ :=
   (2 * B_v + B.q (Fin.last k) * t * (1 + ∑ l : Fin d, (s.coeffs l).natAbs)) /
@@ -156,7 +142,7 @@ delegating to `Cslib.Crypto.RLWE.bgvRNSModDownCt B t`. -/
     (rlk : Fin (k + 1) → ∀ j : Fin (k + 1), Ciphertext d (B.q j))
     (rct₁ rct₂ : ∀ i : Fin (k + 1), Ciphertext d (B.q i)) :
     ∀ i : Fin k, Ciphertext d (B.init.q i) :=
-  rnsModSwitch t B (rnsMulRelin B rlk rct₁ rct₂)
+  bgvRNSModDownCt B t (rnsMulRelin B rlk rct₁ rct₂)
 
 /-- RNS-BGV decryption: CRT-lifts the limbwise phases into `ZMod B.Q` and applies `BGV.decrypt`. -/
 noncomputable def rnsDecrypt {k d : ℕ} (t : ℕ) (B : RNSBasis k)
@@ -237,11 +223,10 @@ private theorem rnsModSwitch_int_bound {q_last t B_v d : ℕ} {v'_r : ℤ} {s : 
   rw [Int.natCast_ediv]
   exact (Int.le_ediv_iff_mul_le (by positivity)).mpr (by linarith)
 
-/-- Pure-RNS prime-dropping BGV modulus switching correctness and sharp `ℚ`/`ℕ` `ℓ_∞` noise bounds:
+/-- Pure-RNS prime-dropping BGV modulus switching correctness and explicit `ℕ` `ℓ_∞` noise bound:
 given `Nat.Coprime t (B.q (Fin.last k))` and limbwise phase `castPoly v` with `castPoly v = m`
-mod `t` and `‖v‖_∞ ≤ B_v`, `rnsModSwitch` yields an integer phase `v'` matching every limb of
-`B.init`, satisfying `q_last • castPoly (q := t) v' = m`, the rational bound
-`|v'_r| ≤ B_v / q_last + (t / 2) * (1 + ∑ l, |s_l|)`, and the computable integer bound
+mod `t` and `‖v‖_∞ ≤ B_v`, `bgvRNSModDownCt B t rct` yields an integer phase `v'` matching every
+limb of `B.init`, satisfying `q_last • castPoly (q := t) v' = m` and the computable integer bound
 `rnsModSwitchNoiseBound B t B_v s`. -/
 theorem rnsModSwitch_phase_and_noise_le {k d t B_v : ℕ} (B : RNSBasis (k + 1))
     (s : Negacyclic ℤ d) (hcop_t : Nat.Coprime t (B.q (Fin.last k)))
@@ -250,11 +235,8 @@ theorem rnsModSwitch_phase_and_noise_le {k d t B_v : ℕ} (B : RNSBasis (k + 1))
     (hph : ∀ i : Fin (k + 1), (rct i).phase (castPoly s) = castPoly v)
     (hm : castPoly (q := t) v = m) (hv : ∀ r : Fin d, |v.coeffs r| ≤ B_v) :
     ∃ v' : Negacyclic ℤ d,
-      (∀ i : Fin k, (rnsModSwitch t B rct i).phase (castPoly s) = castPoly v') ∧
+      (∀ i : Fin k, (bgvRNSModDownCt B t rct i).phase (castPoly s) = castPoly v') ∧
       ((B.q (Fin.last k) : ZMod t) • castPoly (q := t) v' = m) ∧
-      (∀ r : Fin d, |(v'.coeffs r : ℚ)| ≤
-        (B_v : ℚ) / (B.q (Fin.last k) : ℕ) +
-          ((t : ℚ) / 2) * (1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|)) ∧
       (∀ r : Fin d, |v'.coeffs r| ≤ rnsModSwitchNoiseBound B t B_v s) := by
   obtain ⟨v', hph', hmod, herr_q⟩ :=
     bgvRNSModDownCt_phase_and_error_le B t s hcop_t rct v hph
@@ -269,7 +251,7 @@ theorem rnsModSwitch_phase_and_noise_le {k d t B_v : ℕ} (B : RNSBasis (k + 1))
     linarith [herr_q r, hsub ▸
       abs_add_le ((v'.coeffs r : ℚ) - (v.coeffs r : ℚ) / (B.q (Fin.last k) : ℕ))
         ((v.coeffs r : ℚ) / (B.q (Fin.last k) : ℕ))]
-  refine ⟨v', hph', ?_, hrat, fun r => rnsModSwitch_int_bound (B.q_pos (Fin.last k)) (hrat r)⟩
+  refine ⟨v', hph', ?_, fun r => rnsModSwitch_int_bound (B.q_pos (Fin.last k)) (hrat r)⟩
   rw [← hm]
   ext r
   simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, castPoly, coeffs_mapPoly,
@@ -297,7 +279,7 @@ theorem rnsMulModSwitch_phase_and_noise_le {k d t B₁ B₂ B_ksk : ℕ} (B : RN
         rnsModSwitchNoiseBound B t (rnsMulRelinNoiseBound B d t B₁ B₂ B_ksk) s := by
   obtain ⟨v_mul, hph_mul, hm_mul, hbd_mul⟩ := rnsMulRelin_phase_and_noise_le B
     (fun i => castPoly s) rlk e_k hrlk he_k rct₁ rct₂ v₁ v₂ m₁ m₂ hph₁ hph₂ hm₁ hm₂ hv₁ hv₂
-  obtain ⟨v', hph', hm', -, hbd'⟩ := rnsModSwitch_phase_and_noise_le B s hcop_t
+  obtain ⟨v', hph', hm', hbd'⟩ := rnsModSwitch_phase_and_noise_le B s hcop_t
     (rnsMulRelin B rlk rct₁ rct₂) v_mul (m₁ * m₂) hph_mul hm_mul hbd_mul
   exact ⟨v', hph', hm', hbd'⟩
 
@@ -335,7 +317,7 @@ theorem rnsDecrypt_rnsEncrypt {k d t B_e : ℕ} [NeZero t] (B : RNSBasis k)
           (abs_natSmul_coeffs_le he r)))
     hQ
 
-/-- General decryption correctness for `rnsModSwitch`: for any `Nat.Coprime t q_last`, recovers
+/-- General decryption correctness for `bgvRNSModDownCt`: for any `Nat.Coprime t q_last`, recovers
 `(q_last : ZMod t)⁻¹ • m` whenever `2 * rnsModSwitchNoiseBound B t B_v s < B.init.Q`. -/
 theorem rnsDecrypt_rnsModSwitch {k d t B_v : ℕ} (B : RNSBasis (k + 1))
     (s : Negacyclic ℤ d) (hcop_t : Nat.Coprime t (B.q (Fin.last k)))
@@ -344,9 +326,9 @@ theorem rnsDecrypt_rnsModSwitch {k d t B_v : ℕ} (B : RNSBasis (k + 1))
     (hph : ∀ i : Fin (k + 1), (rct i).phase (castPoly s) = castPoly v)
     (hm : castPoly (q := t) v = m) (hv : ∀ r : Fin d, |v.coeffs r| ≤ B_v)
     (hQ : 2 * rnsModSwitchNoiseBound B t B_v s < B.init.Q) :
-    rnsDecrypt t B.init (fun _ => castPoly s) (rnsModSwitch t B rct) =
+    rnsDecrypt t B.init (fun _ => castPoly s) (bgvRNSModDownCt B t rct) =
       (B.q (Fin.last k) : ZMod t)⁻¹ • m := by
-  obtain ⟨v', hph', hqm, -, hbd'⟩ := rnsModSwitch_phase_and_noise_le B s hcop_t rct v m hph hm hv
+  obtain ⟨v', hph', hqm, hbd'⟩ := rnsModSwitch_phase_and_noise_le B s hcop_t rct v m hph hm hv
   have hmod : castPoly (q := t) v' = (B.q (Fin.last k) : ZMod t)⁻¹ • m := by
     rw [← hqm, smul_smul, mul_comm, ZMod.coe_mul_inv_eq_one _ hcop_t.symm, one_smul]
   exact rnsDecrypt_correct B.init (fun _ => castPoly s) _ v' _ hph' hmod hbd' hQ
@@ -381,7 +363,8 @@ theorem rnsDecrypt_rnsMulModSwitch {k d t B₁ B₂ B_ksk : ℕ} (B : RNSBasis (
 
 -- Witness 1: Non-collapsed `d = 2, t = 3, k = 2` (`B = ![1009, 1021, 1033]`, all `≡ 1 [MOD 3]`)
 -- instantiation of `rnsDecrypt_rnsMulModSwitch` with nonzero ternary `s = ![1, -1]`, nonzero
--- `m₁ * m₂ ≠ 0`, `e₁ = e₂ = 1`, `B_ksk = 1`, checking genuine noise shrinkage `9212 → 13`.
+-- masks exercising relinearization (`c2 ≠ 0` and `rnsRelinNoise ≠ 0`), nonzero `m₁ * m₂ ≠ 0`,
+-- `e₁ = e₂ = 1`, `B_ksk = 1`, checking worst-case noise-bound shrinkage `9212 → 13`.
 private example :
     let B : RNSBasis 3 :=
       { q := ![1009, 1021, 1033]
@@ -390,20 +373,26 @@ private example :
           intro i j h; fin_cases i <;> fin_cases j <;> first | exact absurd rfl h | decide }
     let s : Negacyclic ℤ 2 := Negacyclic.ofCoeffs ![1, -1]
     let e_k : Fin 3 → Negacyclic ℤ 2 := fun _ => 1
+    let a_rlk : Fin 3 → ∀ j : Fin 3, Negacyclic (ZMod (B.q j)) 2 :=
+      fun _ _ => Negacyclic.ofCoeffs ![1, 2]
     let rlk : Fin 3 → ∀ j : Fin 3, Ciphertext 2 (B.q j) := fun i j =>
-      ⟨0, B.cofactor i • (castPoly (q := B.q j) s) ^ 2 + castPoly ((3 : ℤ) • e_k i)⟩
+      ⟨a_rlk i j,
+        a_rlk i j * castPoly s + B.cofactor i • (castPoly (q := B.q j) s) ^ 2 +
+          castPoly ((3 : ℤ) • e_k i)⟩
     let m₁ : Negacyclic (ZMod 3) 2 := Negacyclic.ofCoeffs ![1, 1]
     let m₂ : Negacyclic (ZMod 3) 2 := Negacyclic.ofCoeffs ![2, 1]
-    let rct₁ := rnsEncrypt 3 B (fun _ => castPoly s) (fun _ => 0) 1 m₁
-    let rct₂ := rnsEncrypt 3 B (fun _ => castPoly s) (fun _ => 0) 1 m₂
+    let rct₁ := rnsEncrypt 3 B (fun _ => castPoly s) (fun _ => Negacyclic.ofCoeffs ![2, 1]) 1 m₁
+    let rct₂ := rnsEncrypt 3 B (fun _ => castPoly s) (fun _ => Negacyclic.ofCoeffs ![3, 2]) 1 m₂
     m₁ * m₂ ≠ 0 ∧
+      (tensorMul (rct₁ 0) (rct₂ 0)).c2 ≠ 0 ∧
+      rnsRelinNoise B (fun i => tensorMul (rct₁ i) (rct₂ i)) (fun i => (3 : ℤ) • e_k i) ≠ 0 ∧
       rnsMulRelinNoiseBound B 2 3 4 4 1 = 9212 ∧
       rnsModSwitchNoiseBound B 3 (rnsMulRelinNoiseBound B 2 3 4 4 1) s = 13 ∧
       rnsDecrypt 3 B.init (fun _ => castPoly s) (rnsMulModSwitch 3 B rlk rct₁ rct₂) = m₁ * m₂ := by
-  intro B s e_k rlk m₁ m₂ rct₁ rct₂
+  intro B s e_k a_rlk rlk m₁ m₂ rct₁ rct₂
   have hrlk : IsRNSRelinKey B (fun _ => castPoly s) rlk fun i => (3 : ℤ) • e_k i := fun i j => by
     dsimp only [rlk, Ciphertext.phase]
-    rw [zero_mul, sub_zero]
+    rw [add_assoc, add_sub_cancel_left]
   have he1 : ∀ r : Fin 2, |(1 : Negacyclic ℤ 2).coeffs r| ≤ (1 : ℕ) := fun r => by
     rw [Negacyclic.coeffs_one]; split_ifs <;> simp
   have hm_bd (m : Negacyclic (ZMod 3) 2) (r : Fin 2) :
@@ -423,7 +412,7 @@ private example :
     (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
     (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
     (hm_bd m₁) (hm_bd m₂) (by decide)
-  refine ⟨?_, by decide, by decide, hres⟩
+  refine ⟨?_, by decide, by decide +kernel, by decide, by decide, hres⟩
   intro h0
   have h := congrArg (fun p : Negacyclic (ZMod 3) 2 => p.coeffs 0) h0
   have hmul0 : (m₁ * m₂).coeffs 0 = (1 : ZMod 3) := by decide
@@ -446,12 +435,9 @@ private example :
       rnsDecrypt 3 B 0 rct ≠ castPoly (q := 3) v := by
   intro B v rct
   have hQ : B.Q = 91 := by decide
-  have hlift : ((rnsPolyEquiv B 2).symm fun i =>
-      (rct i).phase ((0 : ∀ j, Negacyclic (ZMod (B.q j)) 2) i)) = castPoly (q := B.Q) v := by
-    apply (rnsPolyEquiv B 2).injective
-    funext i
-    rw [RingEquiv.apply_symm_apply, rnsPolyEquiv_castPoly]
-    simp [rct, Ciphertext.phase]
+  have hlift := rnsPolyEquiv_symm_eq_castPoly B
+    (fun i => (rct i).phase ((0 : ∀ j, Negacyclic (ZMod (B.q j)) 2) i)) v
+    fun _ => by simp [rct, Ciphertext.phase]
   refine ⟨hQ, by omega, fun _ => by simp [rct, Ciphertext.phase], fun heq => ?_⟩
   have h0 := congrArg (fun p : Negacyclic (ZMod 3) 2 => p.coeffs 0) heq
   dsimp only [rnsDecrypt, decrypt] at h0
