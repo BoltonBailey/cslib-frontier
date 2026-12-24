@@ -112,6 +112,21 @@ theorem Triple.call_of_small {S : Spec} {c s i p : ℕ} {args : List Expr} {g r 
     obtain ⟨hg', hv, hq⟩ := k g' v hp
     exact ⟨fits_of_small hW hg' (hr.write hi hv), hq (hr.write hi hv)⟩
 
+/-- `Turing.CounterProgram.WithCalls.Triple.call_of_small` for a call that meets its
+specification (`Turing.CounterProgram.WithCalls.Spec.Call`) on the values `vals` of the
+arguments, with the postcondition `Qc` of the call. -/
+theorem Triple.call_of_small_of_call {S : Spec} {c s i p m : ℕ} {args : List Expr}
+    {vals g r : List ℕ} {Q : List ℕ × List ℕ → Prop} {Qc : List ℕ → ℕ → Prop}
+    (hW : c * (2 * s + 1) ≤ W) (hn : c * (2 * s + 1) + 1 + m ≤ n)
+    (hargs : args.map (·.eval r) = vals) (hC : S.Call P w W G p g vals m Qc) (hg : width g ≤ G)
+    (hr : Small c s r) (hi : i < c)
+    (k : ∀ g' v, Qc g' v → width g' ≤ G ∧ v < 2 ^ s ∧
+      (Small c s (write r i v) → Q (g', write r i v))) :
+    P.Triple w W G n (· = (g, r)) (.call i p args) Q := by
+  subst hargs
+  obtain ⟨hS, hpre, hneed, hQ⟩ := hC
+  exact call_of_small hW hS hpre hg hr (by omega) hi fun g' v hp => k g' v (hQ g' v hp)
+
 /-- `Turing.CounterProgram.WithCalls.Triple.call_of_small`, followed by `st`. -/
 theorem Triple.call_seq_of_small {S : Spec} {c s i p : ℕ} {args : List Expr} {g r : List ℕ}
     {st : Stmt} {Q : List ℕ × List ℕ → Prop} (hW : c * (2 * s + 1) ≤ W)

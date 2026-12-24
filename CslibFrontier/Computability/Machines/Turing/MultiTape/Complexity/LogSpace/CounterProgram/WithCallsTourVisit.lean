@@ -310,18 +310,6 @@ private theorem callL {i p : ℕ} {args : List Expr} {vals g r : List ℕ} {st :
   Triple.call_seq_of_small hW (hargs ▸ hc.1) (hargs ▸ hc.2.1) hg hr
     (by have := hc.2.2.1; rw [hargs]; omega) hi fun g' v hp => k g' v (hc.2.2.2 g' v (hargs ▸ hp))
 
-/-- A call that meets its specification. -/
-private theorem callEndL {i p : ℕ} {args : List Expr} {vals g r : List ℕ}
-    {Q : List ℕ × List ℕ → Prop} {Qc : List ℕ → ℕ → Prop} (hW : 8 * (2 * sL + 1) ≤ W)
-    (hn : 8 * (2 * sL + 1) + 1 + n ≤ nv) (hargs : args.map (·.eval r) = vals)
-    (hc : S.Call P w W G p g vals n Qc)
-    (hg : width g ≤ G) (hr : Small 8 sL r) (hi : i < 8)
-    (k : ∀ g' v, Qc g' v → width g' ≤ G ∧ v < 2 ^ sL ∧
-      (Small 8 sL (write r i v) → Q (g', write r i v))) :
-    P.Triple w W G nv (· = (g, r)) (.call i p args) Q :=
-  Triple.call_of_small hW (hargs ▸ hc.1) (hargs ▸ hc.2.1) hg hr
-    (by have := hc.2.2.1; rw [hargs]; omega) hi fun g' v hp => k g' v (hc.2.2.2 g' v (hargs ▸ hp))
-
 variable (t : Tour σ κ) (R stop) in
 /-- The invariant of the forward loop: after `k` steps of the run from `z₀`, none of them at a
 state that the stop test accepts, the global registers hold the state `y` with the stack of the
@@ -393,8 +381,8 @@ private theorem fwd_push {s : ℕ} {θ : Θ} {z₀ y y' : σ × κ} {k : ℕ} {g
     (by rw [hval]; exact h.fits hR₃ hy' hs')
   rw [hval] at hpush
   refine Triple.seq hpush ?_
-  refine callEndL hW8 hn (by simp [hr.2.2.1]) (h.stop_call hR₃ hy' hs') (h.fits hR₃ hy' hs')
-    hr.1 (by omega) fun g₄ v₄ ⟨hg₄, hv₄⟩ => ?_
+  refine Triple.call_of_small_of_call hW8 hn (by simp [hr.2.2.1]) (h.stop_call hR₃ hy' hs')
+    (h.fits hR₃ hy' hs') hr.1 (by omega) fun g₄ v₄ ⟨hg₄, hv₄⟩ => ?_
   subst hg₄ hv₄
   have hbit := (Bool.toNat_le (stop y')).trans_lt (show 1 < 2 ^ sL by
     have := h.base_pos; omega)
@@ -718,7 +706,7 @@ theorem visit_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {t :
   have hr₂ := hr₁.write (i := 5) (by omega) (by omega) (show 1 < 2 ^ sL by omega)
   refine Triple.assign_seq_of_small hW8 hg₁ hr₁.1 (i := 5) (e := .const 1) (by omega)
     (by simp only [Expr.eval_const]; omega) fun _ => ?_
-  refine Triple.seq (callEndL (i := 3) (args := [.reg 0]) hW8 hn
+  refine Triple.seq (Triple.call_of_small_of_call (i := 3) (args := [.reg 0]) hW8 hn
     (by simp [getD_write_ne, hr₁.2.2.1]) (h.stop_call hR₁ hz₀ hs₀) hg₁ hr₂.1 (by omega)
     (Q := FwdInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b (s * b) θ z₀)
     fun g₂ v₂ ⟨hg₂, hv₂⟩ => ?_) (Triple.seq (fwd_loop h hW hsV hVs hb hn hz₀ hlt) ?_)
