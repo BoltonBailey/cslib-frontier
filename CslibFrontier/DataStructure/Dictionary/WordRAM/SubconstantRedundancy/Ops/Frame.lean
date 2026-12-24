@@ -23,6 +23,9 @@ across non-workspace mutations) and `congrTreeMemRep_stream` (whole-bitstream pr
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_seed_widths_le_w`:
+  canonical `clmulChunkBits`, `branchBits`, and double-tabulation character-width bounds `≤ w`
+  under `U ≤ 2 ^ w`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_nodeInner_bounds`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_waitLevel_bounds`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_leafSub_bounds`:
@@ -106,7 +109,9 @@ private theorem le_workTmpHdrOff (P : TreeSchedule) :
     (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans h10))
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, (Nat.le_add_right _ _).trans h11⟩
 
-private theorem canonical_seed_widths_le_w {U V n R p_min q_min p_max q_max w : ℕ}
+/-- Canonical word-width bounds for seed-extractor chunk, branch, and double-tabulation character
+widths under `U ≤ 2 ^ w`. -/
+theorem canonical_seed_widths_le_w {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     let P := canonicalSchedule h
     clmulChunkBits P.cap ≤ w ∧
