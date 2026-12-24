@@ -647,7 +647,7 @@ example :
 for `exists_koskWordGame_concrete_le_coCdh`'s saved-coin Coron bound. -/
 example :
     let budget := savedCoinBudget 1 1 1 1 20
-    3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+    5.44 * ((budget + 1 : ℕ) : ℝ) *
         ((1 / 2 ^ 12 : ℝ) + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ 20) +
       1 / 2 ^ 20 < 1 := by
   simp only [savedCoinBudget]

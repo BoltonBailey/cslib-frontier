@@ -109,7 +109,7 @@ section ConcreteKOSK
 `wordKoskToSingleForger` and `blsBankedCoCDHAdversary`), parameterized by the single-signer BLS
 saved-coin budget `budget`, security parameter `n`, and co-CDH success probability `εCoCDH`. -/
 @[expose] noncomputable def bglsKoskConcreteError (budget n : ℕ) (εCoCDH : ℝ) : ℝ :=
-  3 * ((2 * (budget + 1) : ℕ) : ℝ) * (εCoCDH + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) +
+  5.44 * ((budget + 1 : ℕ) : ℝ) * (εCoCDH + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) +
     3 / 2 ^ n
 
 /-- **Concrete `IsOraclePPT` KOSK-to-BLS reduction certificate:** unpacking a uniform strict
@@ -181,12 +181,12 @@ theorem succProbability_wordKoskGame_le_of_cocdhControlWithin
   have hε := NNReal.coe_le_coe.mpr (hCoCDH n B adv (hwB n))
   unfold bglsKoskConcreteError
   calc (Game.succProbability (wordKoskGame P n (description n) (A n)) : ℝ)
-      ≤ (3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+      ≤ (5.44 * ((budget + 1 : ℕ) : ℝ) *
           ((Game.succProbability
             (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
             ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n) + 2 / 2 ^ n :=
         (hkosk n).trans (add_le_add (hbls n) le_rfl)
-    _ ≤ (3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+    _ ≤ (5.44 * ((budget + 1 : ℕ) : ℝ) *
           ((εCoCDH n B : ℝ) + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n) +
           2 / 2 ^ n := by gcongr
     _ = _ := by ring

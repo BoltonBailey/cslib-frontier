@@ -46,7 +46,7 @@ intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.P
     while finite-control extraction for plain-public-key BDN is not included here.
   - `exists_koskWordGame_concrete_le_coCdh` assumes asymptotic `A.IsOraclePPT`, derives the
     saved-coin native machine budget `savedCoinBudget c e keyC keyD n` and pointwise Coron
-    inequality (with factor `3 * (2 * (budget + 1))` and `2 ^ (-n)` sampling slack) from
+    inequality (with factor `5.44 * (budget + 1)` and `2 ^ (-n)` sampling slack) from
     `DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh` in
     `CslibFrontier/Crypto/Computational/Pairing/BLSSecurity.lean`, and extracts a finite-control
     `ControlProfile` `B` existentially *after* `A` and `description` via
@@ -118,7 +118,7 @@ word-level KOSK forger `A` and deterministic polynomial-time group description s
 parameters `(c, e, keyC, keyD)`, and a polynomially bounded `ControlProfile` `B` (extracted
 existentially after `A` and `description`) such that `P.blsBankedCoCDHAdversary machine c e keyC
 keyD` satisfies `WithinCoCDHControl P.toPairingGroupFamily n B` at every `n`, and `koskWordGame`
-obeys the pointwise saved-coin Coron bound with factor `3 * (2 * (budget + 1))` and `2 ^ (-n)`
+obeys the pointwise saved-coin Coron bound with factor `5.44 * (budget + 1)` and `2 ^ (-n)`
 sampling slack (`budget := savedCoinBudget c e keyC keyD n`). -/
 theorem exists_koskWordGame_concrete_le_coCdh (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc} [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -133,7 +133,7 @@ theorem exists_koskWordGame_concrete_le_coCdh (P : DecodablePairingGroupFamily)
       ∀ n : ℕ,
         let budget := savedCoinBudget c e keyC keyD n
         (Game.succProbability (koskWordGame P description A n) : ℝ) ≤
-          3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+          5.44 * ((budget + 1 : ℕ) : ℝ) *
             ((Game.succProbability
               (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))
                 (P.blsBankedCoCDHAdversary machine c e keyC keyD) n) : ℝ) +

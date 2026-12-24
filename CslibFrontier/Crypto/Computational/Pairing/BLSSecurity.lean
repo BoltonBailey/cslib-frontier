@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.Signature.RandomOracle
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
@@ -24,48 +25,118 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Asymptotic EUF-CMA and SUF-CMA security of native BLS signatures from co-CDH
 
-This module proves [BonehShoup2023], Section 15.5.1, Theorem 15.1 (pp. 627–629) for the native
+This module proves [BonehShoup2023], Section 15.5.1, Theorem 15.1 (pp. 627-629) for the native
 word-level BLS signature scheme `DecodablePairingGroupFamily.blsNativeROMScheme` against uniform
-oracle-PPT word forgers (`ROMSignature.EUFCMA` and `ROMSignature.SUFCMA`) under the
-co-Computational Diffie–Hellman assumption `PrimeOrderGroupFamily.CoCDH`:
+oracle-PPT word forgers under the co-Computational Diffie-Hellman assumption
+`PrimeOrderGroupFamily.CoCDH`, in both the parameter-aware setup-averaged model passing
+`(1^n, d, pk)` (`DecodablePairingGroupFamily.BLSSetupEUFCMA` and
+`DecodablePairingGroupFamily.BLSSetupSUFCMA`) and the `pk`-only `ROMSignature.EUFCMA` /
+`ROMSignature.SUFCMA` interface:
 
-* `Cslib.Crypto.DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh`:
-  existential saved-coin Coron co-CDH bound for any uniform oracle-PPT word forger against
-  `blsNativeROMScheme`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`: existential
-  unforgeability under chosen message attack in the random-oracle model.
-* `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.sufCma_blsNativeROMScheme`: strong existential
-  unforgeability under chosen message attack in the random-oracle model.
+* `DecodablePairingGroupFamily.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh`:
+  pointwise saved-coin Coron co-CDH bound parameterized by separate signing-query and hash-query
+  schedules `(Qs, Qro)` with multiplicative loss `5.44 * (Qs n + 1) = 2 * 2.72 * (Qs n + 1)`.
+* `Cslib.Crypto.DecodablePairingGroupFamily.exists_blsSetupEufCmaGame_le_coCdh`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.blsSetupEufCma`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.blsSetupSufCma`:
+  existential saved-coin Coron co-CDH bound and asymptotic parameter-aware EUF-CMA and SUF-CMA
+  security over arbitrary setup distributions `setup : ℕ → PMF P.G₀.Desc` with polynomially
+  bounded supported `encDesc` lengths.
+* `Cslib.Crypto.DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.sufCma_blsNativeROMScheme`:
+  `pk`-only deterministic-schedule counterparts for `ROMSignature.EUFCMA` and
+  `ROMSignature.SUFCMA`.
+
+## Main definitions
+
+* `Cslib.Crypto.DecodablePairingGroupFamily.BLSBankSample`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.BLSBankEntry`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.BLSBankState`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.BLSBankCaller`: encoded state and caller records for
+  word-level Coron simulation.
+* `Cslib.Crypto.DecodablePairingGroupFamily.blsBankedCoCDHAdversary`: uniform strict-PPT banked
+  Coron co-CDH reduction parameterized by `(Qs, Qro)` and `withDesc`.
+* `Cslib.Crypto.DecodablePairingGroupFamily.blsSetupEufCmaGame`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.blsSetupSufCmaGame`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.BLSSetupEUFCMA`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.BLSSetupSUFCMA`,
+  `Cslib.Crypto.DecodablePairingGroupFamily.blsZeroSigParamForger`: parameter-aware setup-averaged
+  ROM EUF-CMA and SUF-CMA games, security predicates, and `0`-query zero-signature witness forger.
+
+## Main results
+
+* `Cslib.Crypto.DecodablePairingGroupFamily.isPPT_blsBankedCoCDHAdversary`: uniform strict-PPT
+  certificate for `blsBankedCoCDHAdversary`.
+* `DecodablePairingGroupFamily.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh`:
+  concrete saved-coin Coron co-CDH bound with signing-query multiplicative factor
+  `5.44 * (Qs n + 1)`.
+* `Cslib.Crypto.DecodablePairingGroupFamily.blsSetupSufCmaGame_eq_blsSetupEufCmaGame`,
+  `DecodablePairingGroupFamily.inv_order_le_succProbability_blsSetupEufCmaGame_zeroSig`,
+  `DecodablePairingGroupFamily.inv_order_le_succProbability_blsSetupSufCmaGame_zeroSig`:
+  parameter-aware `SUF-CMA = EUF-CMA` equality and `(order d)⁻¹` `0`-query guessing floor.
+* `Cslib.Crypto.DecodablePairingGroupFamily.exists_blsSetupEufCmaGame_le_coCdh`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.blsSetupEufCma`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.blsSetupSufCma`: parameter-aware setup-averaged Coron
+  bound and asymptotic EUF-CMA/SUF-CMA security.
+* `Cslib.Crypto.DecodablePairingGroupFamily.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.sufCma_blsNativeROMScheme`: `pk`-only deterministic
+  `ROMSignature.EUFCMA` and `ROMSignature.SUFCMA` bounds.
 
 ## Proof structure
 
-1. Given any uniform oracle-PPT word forger `program`, `exists_eufCmaGame_savedCoinForger` compiles
-   it against `blsNativeROMScheme` into a saved-coin replay forger with a polynomial call budget
-   `Qs n = savedCoinBudget c e keyC keyD n` using `exists_length_encode_le` and the caller's
-   polynomial length bound on `description`.
+1. Given any uniform oracle-PPT word forger (`IsOraclePPT` on `(1^n, pk)` or `IsOraclePPTOn`
+   `P.G₀.encDiscreteLogInput` on `(1^n, d, pk)`), `exists_eufCmaGame_savedCoinForger` (resp.
+   `IsOraclePPTOn.exists_savedCoins`) compiles it once into a saved-coin replay forger with full
+   step and coin-tape clock `budget n = savedCoinBudget c e keyC keyD n` using
+   `exists_length_encode_le` and the caller's polynomial length bound on supported group
+   descriptions.
 2. Replacing `schnorrSigKeyGen` with the ideal key law costs at most `1 / 2 ^ n`
    (`closeTo_schnorrSigKeyGen`), and decoding signature queries and candidate forgeries
    (`blsDecodedForger`) reduces the native word game to `eufCmaGame (P.blsTypedROMScheme d)`.
-3. Applying `succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw` with the dyadic biased
-   coin `sampleDyadicCoin (Qs n) 1` (probability `1 / dyadicSize (Qs n) ≤ 1 / (Qs n + 1)` and
+3. For any saved-coin call bound `CallBounded (Qs n) (Qro n)`, applying
+   `succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw` with the dyadic biased coin
+   `sampleDyadicCoin (Qs n) 1` (probability `1 / dyadicSize (Qs n) ≤ 1 / (Qs n + 1)` and
    `dyadicSize (Qs n) ≤ 2 * (Qs n + 1)`) and sampled exponent distribution
    `(ProbComp.eval (P.G₀.sampleExp n d)).map Nat.cast` (`closeTo_uniform_sampleExp`, incurring
-   loss at most `(2 * Qs n + 1) / 2 ^ n` inside `2.72 * a`) directly connects the EUF-CMA bound to
-   `blsBankedReduction`.
+   additive loss at most `(Qs n + Qro n + 1) / 2 ^ n` inside `2.72 * dyadicSize (Qs n)`) yields
+   multiplicative loss `5.44 * (Qs n + 1) = 2 * 2.72 * (Qs n + 1)` against `blsBankedReduction`.
 4. The exact `PMF` law equality `coCdhGame_blsBankedCoCDHAdversary_eq` equates this
    `blsBankedReduction` experiment with `P.G₀.coCdhGame` on the uniform strict-PPT co-CDH adversary
-   `blsBankedCoCDHAdversary` (`isPPT_blsBankedCoCDHAdversary`).
+   `blsBankedCoCDHAdversary` (`isPPT_blsBankedCoCDHAdversary`), and affine averaging across
+   `d ← setup n` (`Game.coe_advantage_bind_le_affine_tsum`) lifts the bound to arbitrary
+   polynomially bounded setup distributions.
 
 ## Deviations from [BonehShoup2023]
 
-* Each security parameter `n` fixes group parameters `description n : P.G₀.Desc` with
-  polynomially bounded encoding length `(P.G₀.encDesc (description n)).length`, in place of an
-  efficient randomized group-generation algorithm; `CoCDH` is assumed for the deterministic
-  setup `fun n => PMF.pure (description n)`.
-* `blsBankedCoCDHAdversary` uses the dyadic coin `sampleDyadicCoin (savedCoinBudget ...) 1` of
-  bias `1 / dyadicSize (Qs n) ∈ [1 / (2 * (Qs n + 1)), 1 / (Qs n + 1)]`, yielding a concrete
-  loss factor bounded by `6 * (Qs n + 1)` instead of `2.72 * (Qs n + 1)` while preserving
-  asymptotic reduction tightness up to a factor of `2`.
+* **Group parameters in the adversary's input and setup laws:**
+  `blsSetupEufCmaGame` and `blsSetupSufCmaGame` (`CoCDH.blsSetupEufCma`, `CoCDH.blsSetupSufCma`)
+  draw `d ← setup n` from any setup law whose supported `P.G₀.encDesc d` lengths are polynomially
+  bounded and pass `(1^n, d, pk)` (encoded via `P.G₀.encDiscreteLogInput`) to the uniform forger,
+  matching [BonehShoup2023], Theorem 15.1 whenever `setup` is efficiently samplable. By contrast,
+  `P.blsNativeROMScheme n (description n)` omits `description n` from `pk`, so in the `pk`-only
+  `ROMSignature.EUFCMA` and `ROMSignature.SUFCMA` theorems (`CoCDH.eufCma_blsNativeROMScheme`,
+  `CoCDH.sufCma_blsNativeROMScheme`) over deterministic `fun n => PMF.pure (description n)`, the
+  uniform `IsOraclePPT` forger receives only `(1^n, pk)`; those `pk`-only conclusions coincide
+  with public-parameter EUF-CMA/SUF-CMA only when `description` is polynomial-time computable from
+  `1^n` (or recoverable from `pk` and oracle replies).
+* **Dyadic coin factor `5.44 * (Qs n + 1)` vs. saved-coin step clock `budget n`:**
+  `blsBankedCoCDHAdversary` uses the dyadic coin `sampleDyadicCoin (Qs n) 1` of bias
+  `1 / dyadicSize (Qs n) ∈ [1 / (2 * (Qs n + 1)), 1 / (Qs n + 1)]` with bank size
+  `K = Qs n + Qro n + 1`. In `succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh`,
+  this yields concrete multiplicative loss `5.44 * (Qs n + 1)` (within an exact factor of `2` of
+  Theorem 15.1 eq. (15.9)'s `2.72 * (Q_s + 1)`) whenever the saved-coin forger satisfies
+  `CallBounded (Qs n) (Qro n)`, plus finite-precision `sampleExp` / `schnorrSigKeyGen` slack
+  `((Qs n + Qro n + 1) / 2 ^ n)` and `1 / 2 ^ n`. When compiling an arbitrary uniform oracle-PPT
+  word forger without a separate signing-query bound
+  (`exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh` and `exists_blsSetupEufCmaGame_le_coCdh`),
+  both `Qs n` and `Qro n` default via `callBounded_savedCoinForger` to the full step and coin-tape
+  clock `budget n = savedCoinBudget c e keyC keyD n` rather than the program's signing-query count
+  (forfeiting `Q_s`-only tightness on hash-heavy programs, which holds at the typed distribution
+  level in `PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le` and for separately
+  signing-bounded saved-coin machines in
+  `succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh`).
 -/
 
 public section
@@ -133,7 +204,8 @@ structure BLSBankCaller (P : PairingGroupFamily) where
   groupParameters : P.G₀.Desc
   /-- Encoded `u₀ = α • g₀ ∈ G₀`. -/
   leftZeroWord : List Bool
-  /-- Encoded `u₁ = α • g₁ ∈ G₁`. -/
+  /-- Encoded `u₁ = α • g₁ ∈ G₁` (`P.G₁.encode d u₁` when `withDesc = false`, or
+  `encProd P.G₀.encDesc encBits (d, P.G₁.encode d u₁)` when `withDesc = true`). -/
   leftOneWord : List Bool
   /-- Encoded `v₀ = β • g₀ ∈ G₀`. -/
   rightZeroWord : List Bool
@@ -221,23 +293,31 @@ private noncomputable def blsBankReplay (P : PairingGroupFamily) {k : ℕ} {Cont
   (replayProg.runState (fun req st => pure (blsBankWordStep P caller req st))).run
     ⟨[], false, caller.bank⟩
 
-/-- Explicit Coron banked co-CDH reduction (`[BonehShoup2023]`, Theorem 15.1, pp. 628–629) built
-from the compiled saved-coin native machine `machine` and polynomial parameters `(c, e, keyC,
-keyD)`: samples the forger's coin tape `s`, `K = 2 * budget + 1` dyadic biased coins via
-`sampleDyadicCoin budget 1` and approximate random exponents via `P.G₀.sampleExp n d`, runs the
-replay machine once against the word-level Coron oracle, and outputs `(msig.2 - rhostar • u₀)`
-when `cstar = true` and no signing query aborted. -/
+/-- Explicit Coron banked co-CDH reduction (`[BonehShoup2023]`, Theorem 15.1, pp. 628-629) built
+from the compiled saved-coin native machine `machine`, polynomial parameters `(c, e, keyC, keyD)`,
+signing-query and hash-query bound schedules `(Qs, Qro)` (defaulting to `savedCoinBudget c e keyC
+keyD`), and flag `withDesc` selecting whether the forger receives `(d, pk)` encoded via
+`encProd P.G₀.encDesc encBits` (`true`) or `pk` alone (`false`): samples the forger's coin tape
+`s` of length `budget = savedCoinBudget c e keyC keyD n`, `K = Qs n + Qro n + 1` dyadic biased
+coins via `sampleDyadicCoin (Qs n) 1` and approximate random exponents via `P.G₀.sampleExp n d`,
+runs the replay machine once against the word-level Coron oracle, and outputs
+`(msig.2 - rhostar • u₀)` when `cstar = true` and no signing query aborted. -/
 noncomputable def blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD : ℕ) : P.G₀.CoCDHAdversary P.G₁ :=
+    (c e keyC keyD : ℕ)
+    (Qs Qro : ℕ → ℕ := savedCoinBudget c e keyC keyD)
+    (withDesc : Bool := false) : P.G₀.CoCDHAdversary P.G₁ :=
   fun n d u₀ u₁ v₀ => do
     let budget := savedCoinBudget c e keyC keyD n
+    let K := Qs n + Qro n + 1
     let s ← BitString.sampleList budget
-    let cs ← OracleComp.replicate (budget + budget + 1) (ProbComp.sampleDyadicCoin budget 1)
-    let rhos ← OracleComp.replicate (budget + budget + 1) (P.G₀.sampleExp n d)
+    let cs ← OracleComp.replicate K (ProbComp.sampleDyadicCoin (Qs n) 1)
+    let rhos ← OracleComp.replicate K (P.G₀.sampleExp n d)
     let bank := (cs.zip rhos).map fun p => ⟨p.1, p.2⟩
+    let pkWord :=
+      if withDesc then encProd P.G₀.encDesc encBits (d, P.G₁.encode d u₁) else P.G₁.encode d u₁
     let caller : BLSBankCaller P.toPairingGroupFamily :=
-      ⟨n, d, P.G₀.encode d u₀, P.G₁.encode d u₁, P.G₀.encode d v₀, s, bank⟩
+      ⟨n, d, P.G₀.encode d u₀, pkWord, P.G₀.encode d v₀, s, bank⟩
     let res ← blsBankReplay P.toPairingGroupFamily machine c e keyC keyD caller
     let outWord := blsBankWordFinish P caller res.1 res.2
     return (P.decode₀ d outWord).getD 0
@@ -368,23 +448,35 @@ attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_rightZero_polyTime
 
 /-- **The explicit banked co-CDH reduction is uniform strict PPT** (`[BonehShoup2023]`,
-Theorem 15.1, pp. 628–629). -/
+Theorem 15.1, pp. 628-629) whenever `Qs` and `Qro` are unary polynomial-time computable. -/
 theorem isPPT_blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control]
-    (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ) :
-    (blsBankedCoCDHAdversary P machine c e keyC keyD).IsPPT := by
+    (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
+    (Qs Qro : ℕ → ℕ := savedCoinBudget c e keyC keyD)
+    (withDesc : Bool := false)
+    (hQs : ComputableInPolyTime Qs encUnary encUnary := by realize_ppt [savedCoinBudget])
+    (hQro : ComputableInPolyTime Qro encUnary encUnary := by realize_ppt [savedCoinBudget]) :
+    (blsBankedCoCDHAdversary P machine c e keyC keyD Qs Qro withDesc).IsPPT := by
   have _ := isPPTOn_blsBankReplay P.toPairingGroupFamily machine c e keyC keyD
   have _ := computableInPolyTime_blsBankWordFinish P
+  have _ : ComputableInPolyTime (fun x : P.G₀.CoCDHInput P.G₁ => Qs x.secParam)
+      (P.G₀.encCoCDHInput P.G₁) encUnary := by fun_prop
+  have _ : ComputableInPolyTime (fun x : P.G₀.CoCDHInput P.G₁ => Qro x.secParam)
+      (P.G₀.encCoCDHInput P.G₁) encUnary := by fun_prop
   refine (by realize_ppt : IsPPTOn (P.G₀.encCoCDHInput P.G₁) encBits fun x => do
     let budget := savedCoinBudget c e keyC keyD x.secParam
+    let K := Qs x.secParam + Qro x.secParam + 1
     let s ← BitString.sampleList budget
-    let cs ← OracleComp.replicate (budget + budget + 1) (ProbComp.sampleDyadicCoin budget 1)
-    let rhos ← OracleComp.replicate (budget + budget + 1)
-      (P.G₀.sampleExp x.secParam x.groupParameters)
+    let cs ← OracleComp.replicate K (ProbComp.sampleDyadicCoin (Qs x.secParam) 1)
+    let rhos ← OracleComp.replicate K (P.G₀.sampleExp x.secParam x.groupParameters)
+    let pkWord :=
+      if withDesc then
+        encProd P.G₀.encDesc encBits
+          (x.groupParameters, P.G₁.encode x.groupParameters x.leftOne)
+      else P.G₁.encode x.groupParameters x.leftOne
     let caller : BLSBankCaller P.toPairingGroupFamily :=
-      ⟨x.secParam, x.groupParameters, P.G₀.encode x.groupParameters x.leftZero,
-        P.G₁.encode x.groupParameters x.leftOne, P.G₀.encode x.groupParameters x.rightZero,
-        s, (cs.zip rhos).map fun p => ⟨p.1, p.2⟩⟩
+      ⟨x.secParam, x.groupParameters, P.G₀.encode x.groupParameters x.leftZero, pkWord,
+        P.G₀.encode x.groupParameters x.rightZero, s, (cs.zip rhos).map fun p => ⟨p.1, p.2⟩⟩
     let res ← blsBankReplay P.toPairingGroupFamily machine c e keyC keyD caller
     let outWord := blsBankWordFinish P caller res.1 res.2
     return if P.isElem₀ (x.groupParameters, outWord) then outWord
@@ -469,6 +561,22 @@ theorem exists_keyLenBound_G₁ (P : PairingGroupFamily) (description : ℕ → 
     (hlen₁ (description n) u).trans
       ((Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ (hlen₂ n)) k₁)).trans
         (hkeyBound n))⟩
+
+/-- Route a word-level ROM forger through `encProd P.G₀.encDesc encBits (d, pk)` when
+`withDesc = true`, or pass `pk` unchanged when `withDesc = false`. -/
+@[expose] def blsWithDescForger (P : PairingGroupFamily) (d : P.G₀.Desc) (withDesc : Bool)
+    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
+    Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d) where
+  Coins := A.Coins
+  coins := A.coins
+  forge pk s := A.forge (if withDesc then encProd P.G₀.encDesc encBits (d, pk) else pk) s
+
+/-- When `withDesc = false`, `blsWithDescForger` is the identity on `A`. -/
+@[simp] theorem blsWithDescForger_false (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
+    blsWithDescForger P d false A = A := by
+  cases A
+  rfl
 
 private def blsDecodedForger (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d)) :
@@ -589,6 +697,112 @@ theorem blsBankSelectSample_eq (q : ℕ) (key : List Bool)
   cases hfW : blsBankLookupEntry stW.table key <;> cases hfT : tabT.lookup key <;>
     simp_all
 
+private theorem blsBankedReductionStep_wordQuery_eq
+    (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (u₀ v₀ : P.G₀.Carrier d) (op : Bool) (word : List Bool)
+    (samples : List BLSBankSample) (sW : BLSBankSample)
+    (tabT : List (List Bool × ((Bool × ZMod (P.G₀.order d)) × ℕ)))
+    (aborted : Bool) (count : ℕ)
+    (hsel : (sW.coin, (sW.exponent : ZMod (P.G₀.order d))) =
+      ((tabT.lookup word).map Prod.fst).getD
+        ((samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))).getD
+          count (false, 0))) :
+    let samplesT := samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))
+    let sT := ((tabT.lookup word).map Prod.fst).getD (samplesT.getD count (false, 0))
+    (OracleComp.interpret (P.toPairingGroupFamily.blsBankedReductionStep d u₀ v₀ samplesT)
+      (OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
+        (wordQuery ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ op word))).run
+      (tabT, aborted, count) =
+      (blsBankReplyWord P.toPairingGroupFamily d (P.G₀.encode d u₀) (P.G₀.encode d v₀) op sW,
+        (if (tabT.lookup word).isSome then tabT else (word, (sT, count)) :: tabT,
+          aborted || (!op && sW.coin), count + 1)) := by
+  intro samplesT sT
+  have hc : sW.coin = sT.1 := congrArg Prod.fst hsel
+  have hre : (sW.exponent : ZMod (P.G₀.order d)) = sT.2 := congrArg Prod.snd hsel
+  cases op <;>
+    simp only [wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, interp_norm,
+      blsBankReplyWord, coronSampleWord, StateT.run_map, hc] <;>
+    dsimp only [StateT.run, Functor.map, Id.run, PairingGroupFamily.blsBankedReductionStep]
+  · cases hfl : tabT.lookup word with
+    | some entry =>
+      simp only [Option.isSome_some, ↓reduceIte, Bool.not_false, Bool.true_and,
+        show entry.1 = sT from by simp [sT, hfl]]
+      cases sT.1 <;> simp [P.G₀.smul_encode, hre]
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
+        Bool.true_and, show samplesT.getD count (false, 0) = sT from by simp [sT, hfl]]
+      cases sT.1 <;> simp [P.G₀.smul_encode, hre]
+  · cases hfl : tabT.lookup word with
+    | some entry =>
+      simp only [Option.isSome_some, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.or_false,
+        show entry.1 = sT from by simp [sT, hfl], PairingGroupFamily.coronSampleElem]
+      cases sT.1 <;> simp [P.G₀.smul_encode, P.G₀.add_encode, hre]
+    | none =>
+      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Bool.not_true,
+        Bool.false_and, Bool.or_false,
+        show samplesT.getD count (false, 0) = sT from by simp [sT, hfl],
+        PairingGroupFamily.coronSampleElem]
+      cases sT.1 <;> simp [P.G₀.smul_encode, P.G₀.add_encode, hre]
+
+private theorem blsWordBankStep_eq_blsBankedReductionStep_word {α : Type}
+    (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (u₀ : P.G₀.Carrier d) (pkWord : List Bool) (v₀ : P.G₀.Carrier d)
+    (forgerCoins : List Bool) (n : ℕ)
+    (samples : List BLSBankSample)
+    (prog : OracleComp RawWordSpec α)
+    (tabW : List BLSBankEntry) (tabT : List (List Bool × ((Bool × ZMod (P.G₀.order d)) × ℕ)))
+    (aborted : Bool) (count : ℕ)
+    (htab : tabW.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
+      tabT.map (Prod.map id Prod.fst)) :
+    let caller : BLSBankCaller P.toPairingGroupFamily :=
+      ⟨n, d, P.G₀.encode d u₀, pkWord, P.G₀.encode d v₀, forgerCoins, samples⟩
+    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+    let samplesT : List (Bool × ZMod (P.G₀.order d)) :=
+      samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))
+    ∃ wVal wState tTab tAborted tCount,
+      (OracleComp.interpret (m := StateT BLSBankState Id)
+        (blsBankWordStep P.toPairingGroupFamily caller) prog).run
+        ⟨tabW, aborted, samples.drop count⟩ = (wVal, wState) ∧
+      (OracleComp.interpret
+        (P.toPairingGroupFamily.blsBankedReductionStep d u₀ v₀ samplesT)
+        (OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
+          (OracleComp.interpret (fun request => wordQuery digestEnc request.1 request.2)
+            prog))).run (tabT, aborted, count) = (wVal, (tTab, tAborted, tCount)) ∧
+      wState.aborted = tAborted ∧
+      wState.remaining = samples.drop tCount ∧
+      wState.table.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
+        tTab.map (Prod.map id Prod.fst) := by
+  induction prog using OracleComp.induction generalizing tabW tabT aborted count with
+  | pure a =>
+    exact ⟨a, ⟨tabW, aborted, samples.drop count⟩, tabT, aborted, count, rfl, rfl, rfl, rfl, htab⟩
+  | query_bind q cont ih =>
+    rcases q with ⟨op, word⟩
+    let stW : BLSBankState := ⟨tabW, aborted, samples.drop count⟩
+    let sW : BLSBankSample :=
+      ((blsBankLookupEntry tabW word).map fun e => ⟨e.coin, e.exponent⟩).getD
+        (stW.remaining.headD ⟨false, 0⟩)
+    have hisSome : (blsBankLookupEntry tabW word).isSome = (tabT.lookup word).isSome := by
+      simpa only [Option.isSome_map] using
+        congrArg Option.isSome (blsBankLookupEntry_map_eq (P.G₀.order d) word tabW tabT htab)
+    have hsel := blsBankSelectSample_eq (P.G₀.order d) word samples stW tabT count rfl htab
+    have hstepT := P.blsBankedReductionStep_wordQuery_eq d u₀ v₀ op word samples sW
+      tabT aborted count hsel
+    dsimp only at hstepT ⊢
+    rw [PFunctor.FreeM.bind_eq_bind]
+    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
+    rw [hstepT]
+    dsimp only [StateT.run, Functor.map, Id.run, blsBankWordStep, stW, sW]
+    rw [List.tail_drop]
+    have hid : ∀ {β γ : Type} (x : β) (f : β → Id γ), Bind.bind (m := Id) x f = f x :=
+      fun _ _ => rfl
+    rw [hid, hid]
+    refine ih _ _ _ _ (count + 1) ?_
+    rw [hisSome]
+    split_ifs
+    · exact htab
+    · simp only [List.map_cons, Prod.map, id_eq, htab]
+      exact congrArg (fun x => (word, x) :: _) hsel
+
 /-- Exact deterministic simulation between `blsBankWordStep` and
 `PairingGroupFamily.blsBankedReductionStep` for any raw function-oracle program `prog`. -/
 theorem blsWordBankStep_eq_blsBankedReductionStep {α : Type}
@@ -618,76 +832,13 @@ theorem blsWordBankStep_eq_blsBankedReductionStep {α : Type}
       wState.aborted = tAborted ∧
       wState.remaining = samples.drop tCount ∧
       wState.table.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
-        tTab.map (Prod.map id Prod.fst) := by
-  induction prog using OracleComp.induction generalizing tabW tabT aborted count with
-  | pure a =>
-    exact ⟨a, ⟨tabW, aborted, samples.drop count⟩, tabT, aborted, count, rfl, rfl, rfl, rfl, htab⟩
-  | query_bind q cont ih =>
-    rcases q with ⟨op, word⟩
-    let stW : BLSBankState := ⟨tabW, aborted, samples.drop count⟩
-    let sW : BLSBankSample :=
-      ((blsBankLookupEntry tabW word).map fun e => ⟨e.coin, e.exponent⟩).getD
-        (stW.remaining.headD ⟨false, 0⟩)
-    let samplesT := samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))
-    let sT := ((tabT.lookup word).map Prod.fst).getD (samplesT.getD count (false, 0))
-    have hisSome : (blsBankLookupEntry tabW word).isSome = (tabT.lookup word).isSome := by
-      simpa only [Option.isSome_map] using
-        congrArg Option.isSome (blsBankLookupEntry_map_eq (P.G₀.order d) word tabW tabT htab)
-    have hsel : (sW.coin, (sW.exponent : ZMod (P.G₀.order d))) = sT :=
-      blsBankSelectSample_eq (P.G₀.order d) word samples stW tabT count rfl htab
-    have hc : sW.coin = sT.1 := congrArg Prod.fst hsel
-    have hre : (sW.exponent : ZMod (P.G₀.order d)) = sT.2 := congrArg Prod.snd hsel
-    have hstepT :
-        (OracleComp.interpret (P.toPairingGroupFamily.blsBankedReductionStep d u₀ v₀ samplesT)
-          (OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
-            (wordQuery ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ op word))).run
-          (tabT, aborted, count) =
-          (blsBankReplyWord P.toPairingGroupFamily d (P.G₀.encode d u₀) (P.G₀.encode d v₀) op sW,
-            (if (tabT.lookup word).isSome then tabT else (word, (sT, count)) :: tabT,
-              aborted || (!op && sW.coin), count + 1)) := by
-      cases op <;>
-        simp only [wordQuery, blsEncodeSignRoute, OracleComp.sumHandler, interp_norm,
-          blsBankReplyWord, coronSampleWord, StateT.run_map, hc] <;>
-        dsimp only [StateT.run, Functor.map, Id.run, PairingGroupFamily.blsBankedReductionStep]
-      · cases hfl : tabT.lookup word with
-        | some entry =>
-          simp only [Option.isSome_some, ↓reduceIte, Bool.not_false, Bool.true_and,
-            show entry.1 = sT from by simp [sT, hfl]]
-          cases sT.1 <;> simp [P.G₀.smul_encode, hre]
-        | none =>
-          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
-            Bool.true_and, show samplesT.getD count (false, 0) = sT from by simp [sT, hfl]]
-          cases sT.1 <;> simp [P.G₀.smul_encode, hre]
-      · cases hfl : tabT.lookup word with
-        | some entry =>
-          simp only [Option.isSome_some, ↓reduceIte, Bool.not_true, Bool.false_and, Bool.or_false,
-            show entry.1 = sT from by simp [sT, hfl], PairingGroupFamily.coronSampleElem]
-          cases sT.1 <;> simp [P.G₀.smul_encode, P.G₀.add_encode, hre]
-        | none =>
-          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Bool.not_true,
-            Bool.false_and, Bool.or_false,
-            show samplesT.getD count (false, 0) = sT from by simp [sT, hfl],
-            PairingGroupFamily.coronSampleElem]
-          cases sT.1 <;> simp [P.G₀.smul_encode, P.G₀.add_encode, hre]
-    dsimp only
-    rw [PFunctor.FreeM.bind_eq_bind]
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind]
-    rw [hstepT]
-    dsimp only [StateT.run, Functor.map, Id.run, blsBankWordStep, stW, sW]
-    rw [List.tail_drop]
-    have hid : ∀ {β γ : Type} (x : β) (f : β → Id γ), Bind.bind (m := Id) x f = f x :=
-      fun _ _ => rfl
-    rw [hid, hid]
-    refine ih _ _ _ _ (count + 1) ?_
-    rw [hisSome]
-    split_ifs
-    · exact htab
-    · simp only [List.map_cons, Prod.map, id_eq, htab]
-      exact congrArg (fun x => (word, x) :: _) hsel
+        tTab.map (Prod.map id Prod.fst) :=
+  P.blsWordBankStep_eq_blsBankedReductionStep_word d u₀ (P.G₁.encode d u₁) v₀ forgerCoins n
+    samples prog tabW tabT aborted count htab
 
 private theorem blsWordBankFinish_eq
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d)
+    (u₀ : P.G₀.Carrier d) (pkWord : List Bool) (v₀ : P.G₀.Carrier d)
     (forgerCoins : List Bool) (n : ℕ)
     (samples : List BLSBankSample)
     (msig : List Bool × List Bool) (stW : BLSBankState)
@@ -697,7 +848,7 @@ private theorem blsWordBankFinish_eq
     (htab : stW.table.map (fun e => (e.query, (e.coin, (e.exponent : ZMod (P.G₀.order d))))) =
       tabT.map (Prod.map id Prod.fst)) :
     let caller : BLSBankCaller P.toPairingGroupFamily :=
-      ⟨n, d, P.G₀.encode d u₀, P.G₁.encode d u₁, P.G₀.encode d v₀, forgerCoins, samples⟩
+      ⟨n, d, P.G₀.encode d u₀, pkWord, P.G₀.encode d v₀, forgerCoins, samples⟩
     let samplesT : List (Bool × ZMod (P.G₀.order d)) :=
       samples.map fun s => (s.coin, (s.exponent : ZMod (P.G₀.order d)))
     (P.decode₀ d (blsBankWordFinish P caller msig stW)).getD 0 =
@@ -739,21 +890,24 @@ private theorem blsWordBankFinish_eq
 private theorem coCdhExperiment_blsBanked_det
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ)
+    (c e keyC keyD K n : ℕ) (withDesc : Bool)
     (α β : ZMod (P.G₀.order d)) (s : List Bool)
-    (cs : Fin (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1) → Bool)
-    (rhosN : Fin (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1) → ℕ) :
-    let K := savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1
+    (cs : Fin K → Bool) (rhosN : Fin K → ℕ) :
     let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-    let A := blsDecodedForger P d (savedCoinForger machine digestEnc c e keyC keyD n)
+    let A := blsDecodedForger P d
+      (blsWithDescForger P.toPairingGroupFamily d withDesc
+        (savedCoinForger machine digestEnc c e keyC keyD n))
     let samplesW := List.ofFn fun i : Fin K => (⟨cs i, rhosN i⟩ : BLSBankSample)
     let samplesT := List.ofFn fun i : Fin K => (cs i, (rhosN i : ZMod (P.G₀.order d)))
+    let pkWord :=
+      if withDesc then encProd P.G₀.encDesc encBits (d, P.G₁.encode d (α • P.G₁.generator d))
+      else P.G₁.encode d (α • P.G₁.generator d)
     let caller : BLSBankCaller P.toPairingGroupFamily :=
-      ⟨n, d, P.G₀.encode d (α • P.G₀.generator d), P.G₁.encode d (α • P.G₁.generator d),
+      ⟨n, d, P.G₀.encode d (α • P.G₀.generator d), pkWord,
         P.G₀.encode d (β • P.G₀.generator d), s, samplesW⟩
     let prog :=
       savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-        c e keyC keyD (n, P.G₁.encode d (α • P.G₁.generator d), s)
+        c e keyC keyD (n, pkWord, s)
     let wRun := (OracleComp.interpret (m := StateT BLSBankState Id)
       (blsBankWordStep P.toPairingGroupFamily caller) prog).run ⟨[], false, samplesW⟩
     let tRun := (OracleComp.interpret
@@ -763,25 +917,30 @@ private theorem coCdhExperiment_blsBanked_det
     (P.decode₀ d (blsBankWordFinish P caller wRun.1 wRun.2)).getD 0 =
       P.toPairingGroupFamily.blsBankedReductionFinish d (α • P.G₀.generator d) samplesT
         tRun.1 tRun.2 := by
-  intro K digestEnc A samplesW samplesT caller prog wRun tRun
+  intro digestEnc A samplesW samplesT pkWord caller prog wRun tRun
   have hsamplesT :
       samplesW.map (fun s : BLSBankSample => (s.coin, (s.exponent : ZMod (P.G₀.order d)))) =
         samplesT := by
     simp only [samplesW, samplesT, List.map_ofFn, Function.comp_def]
-  have hstep := P.blsWordBankStep_eq_blsBankedReductionStep d (α • P.G₀.generator d)
-    (α • P.G₁.generator d) (β • P.G₀.generator d) s n samplesW prog [] [] false 0 rfl
+  have hstep := P.blsWordBankStep_eq_blsBankedReductionStep_word d (α • P.G₀.generator d)
+    pkWord (β • P.G₀.generator d) s n samplesW prog [] [] false 0 rfl
   simp only [List.drop_zero, hsamplesT] at hstep
   obtain ⟨wVal, wState, tTab, tAborted, tCount, hw, htRaw, h2, h3, h4⟩ := hstep
   have ht : tRun = (Prod.map id (fun sigWord => (P.decode₀ d sigWord).getD 0) wVal,
       (tTab, tAborted, tCount)) := by
-    dsimp only [tRun, A, blsDecodedForger, savedCoinForger]
-    rw [savedWordReplay_eq_interpret, OracleComp.interpret_map, StateT.run_map]
+    have hforge : A.forge (α • P.G₁.generator d) s =
+        Prod.map id (fun sigWord => (P.decode₀ d sigWord).getD 0) <$>
+          OracleComp.interpret (blsEncodeSignRoute P.toPairingGroupFamily d)
+            (savedWordReplay machine (wordQuery digestEnc) c e keyC keyD (n, pkWord, s)) := by
+      cases withDesc <;> rfl
+    dsimp only [tRun]
+    rw [hforge, savedWordReplay_eq_interpret, OracleComp.interpret_map, StateT.run_map]
     dsimp only [Functor.map, Id.run]
     exact congrArg (Prod.map (Prod.map id fun sigWord => (P.decode₀ d sigWord).getD 0) id) htRaw
   have hw' : wRun = (wVal, wState) := hw
   rw [hw', ht]
   simpa only [hsamplesT, Prod.map, id_eq] using
-    P.blsWordBankFinish_eq d (α • P.G₀.generator d) (α • P.G₁.generator d)
+    P.blsWordBankFinish_eq d (α • P.G₀.generator d) pkWord
       (β • P.G₀.generator d) s n samplesW wVal wState tTab tAborted tCount h2 h3 h4
 
 /-- Exact `PMF` law equality linking `coCdhExperiment` of the certified word-level adversary
@@ -790,24 +949,23 @@ forger with sampled exponent distribution `P.G₀.sampleExp n d`. -/
 private theorem coCdhExperiment_blsBankedCoCDHAdversary_eq
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) :
+    (c e keyC keyD : ℕ) (Qs Qro : ℕ → ℕ) (withDesc : Bool) (n : ℕ) :
     ProbComp.eval (coCdhExperiment (P.G₀.order d) (P.G₀.generator d) (P.G₁.generator d)
-      (blsBankedCoCDHAdversary P machine c e keyC keyD n d)) =
+      (blsBankedCoCDHAdversary P machine c e keyC keyD Qs Qro withDesc n d)) =
     (do
       let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
       let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
       let z ← P.toPairingGroupFamily.blsBankedReduction d
-        (blsDecodedForger P d (savedCoinForger machine
-          ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ c e keyC keyD n))
-        (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1)
-        (ProbComp.eval (ProbComp.sampleDyadicCoin (savedCoinBudget c e keyC keyD n) 1))
+        (blsDecodedForger P d (blsWithDescForger P.toPairingGroupFamily d withDesc
+          (savedCoinForger machine ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ c e keyC keyD n)))
+        (Qs n + Qro n + 1)
+        (ProbComp.eval (ProbComp.sampleDyadicCoin (Qs n) 1))
         (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
         ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
       return decide (z = (α * β) • P.G₀.generator d)) := by
-  let budget := savedCoinBudget c e keyC keyD n
-  let K := budget + budget + 1
+  let K := Qs n + Qro n + 1
   dsimp only [coCdhExperiment, blsBankedCoCDHAdversary, blsBankReplay,
-    PairingGroupFamily.blsBankedReduction, blsDecodedForger, savedCoinForger]
+    PairingGroupFamily.blsBankedReduction, blsDecodedForger, blsWithDescForger, savedCoinForger]
   simp only [pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
     ProbComp.eval_replicate_iid, PMF.iid_map, Function.comp_def]
   refine PMF.bind_congr_on_support _ _ _ fun α _ =>
@@ -819,14 +977,14 @@ private theorem coCdhExperiment_blsBankedCoCDHAdversary_eq
       ((List.ofFn cs).zip (List.ofFn rhosN)).map (fun p => (⟨p.1, p.2⟩ : BLSBankSample)) =
         List.ofFn fun i : Fin K => (⟨cs i, rhosN i⟩ : BLSBankSample) :=
     List.ext_getElem
-      (by simp only [List.length_map, List.length_zip, List.length_ofFn, min_self, budget, K])
+      (by simp only [List.length_map, List.length_zip, List.length_ofFn, min_self, K])
       fun i _ _ => by simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn]
   rw [hzip, ProbOracleComp.runState, interpret_sumHandler_savedWordReplay,
     ← OracleComp.map_run_interpret (m := Id) (n := ProbComp)
       (IsMonadHom.mk' (fun _ => rfl) (fun _ _ => (pure_bind _ _).symm)),
     ProbComp.eval_pure, PMF.pure_bind]
-  have hdet := P.coCdhExperiment_blsBanked_det d machine c e keyC keyD n α β s cs rhosN
-  dsimp only [blsDecodedForger, savedCoinForger] at hdet
+  have hdet := P.coCdhExperiment_blsBanked_det d machine c e keyC keyD K n withDesc α β s cs rhosN
+  dsimp only [blsDecodedForger, blsWithDescForger, savedCoinForger] at hdet
   exact congrArg (fun z => PMF.pure (decide (z = (α * β) • P.G₀.generator d))) hdet
 
 /-- Setup-lifted exact `PMF` law equality connecting `P.G₀.coCdhGame` on `blsBankedCoCDHAdversary`
@@ -834,18 +992,20 @@ to `PairingGroupFamily.blsBankedReduction` with `sampleExp`. -/
 private theorem coCdhGame_blsBankedCoCDHAdversary_eq
     (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) :
+    (c e keyC keyD : ℕ) (Qs Qro : ℕ → ℕ) (withDesc : Bool) (n : ℕ) :
     P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))
-        (blsBankedCoCDHAdversary P machine c e keyC keyD) n =
+        (blsBankedCoCDHAdversary P machine c e keyC keyD Qs Qro withDesc) n =
       (do
         let α ← PMF.uniformOfFintype (ZMod (P.G₀.order (description n)))
         let β ← PMF.uniformOfFintype (ZMod (P.G₀.order (description n)))
         let z ← P.toPairingGroupFamily.blsBankedReduction (description n)
-          (blsDecodedForger P (description n) (savedCoinForger machine
-            ⟨P.G₀.encode (description n), P.G₀.encode_injective (description n)⟩
-            c e keyC keyD n))
-          (savedCoinBudget c e keyC keyD n + savedCoinBudget c e keyC keyD n + 1)
-          (ProbComp.eval (ProbComp.sampleDyadicCoin (savedCoinBudget c e keyC keyD n) 1))
+          (blsDecodedForger P (description n)
+            (blsWithDescForger P.toPairingGroupFamily (description n) withDesc
+              (savedCoinForger machine
+                ⟨P.G₀.encode (description n), P.G₀.encode_injective (description n)⟩
+                c e keyC keyD n)))
+          (Qs n + Qro n + 1)
+          (ProbComp.eval (ProbComp.sampleDyadicCoin (Qs n) 1))
           (α • P.G₀.generator (description n)) (α • P.G₁.generator (description n))
           (β • P.G₀.generator (description n))
           ((ProbComp.eval (P.G₀.sampleExp n (description n))).map
@@ -853,57 +1013,368 @@ private theorem coCdhGame_blsBankedCoCDHAdversary_eq
         return decide (z = (α * β) • P.G₀.generator (description n))) := by
   dsimp only [PrimeOrderGroupFamily.coCdhGame, Game.withSetup]
   rw [PMF.pure_bind]
-  exact P.coCdhExperiment_blsBankedCoCDHAdversary_eq (description n) machine c e keyC keyD n
+  exact P.coCdhExperiment_blsBankedCoCDHAdversary_eq (description n) machine c e keyC keyD
+    Qs Qro withDesc n
 
 /-- Concrete saved-coin Coron co-CDH bound for `P.blsNativeROMScheme n (description n)` in terms
-of the certified word-level adversary `P.blsBankedCoCDHAdversary`. -/
+of the certified word-level adversary `P.blsBankedCoCDHAdversary`, parameterized by separate
+signing-query and hash-query bound schedules `(Qs, Qro)` and `withDesc` (`true` when the saved-coin
+forger expects `(d, pk)` encoded via `encProd P.G₀.encDesc encBits`, `false` for `pk` alone),
+achieving multiplicative loss `5.44 * (Qs n + 1) = 2 * 2.72 * (Qs n + 1)`. -/
 theorem succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
     (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
-    (c e keyC keyD n : ℕ) :
+    (c e keyC keyD n : ℕ)
+    (Qs Qro : ℕ → ℕ := savedCoinBudget c e keyC keyD)
+    (withDesc : Bool := false)
+    (hcall : (savedCoinForger machine
+      ⟨P.G₀.encode (description n), P.G₀.encode_injective (description n)⟩
+      c e keyC keyD n).CallBounded (Qs n) (Qro n) := by
+        exact ROMSignature.callBounded_savedCoinForger machine _ c e keyC keyD n) :
     let d := description n
     let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-    let budget := savedCoinBudget c e keyC keyD n
-    let K := budget + budget + 1
-    let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD
+    let K := Qs n + Qro n + 1
+    let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD Qs Qro withDesc
     (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d)
-      (savedCoinForger machine digestEnc c e keyC keyD n)) : ℝ) ≤
-      3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+      (blsWithDescForger P.toPairingGroupFamily d withDesc
+        (savedCoinForger machine digestEnc c e keyC keyD n))) : ℝ) ≤
+      5.44 * ((Qs n + 1 : ℕ) : ℝ) *
         ((Game.succProbability
           (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
           (K : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
-  intro d digestEnc budget K adv
-  let Aword := savedCoinForger machine digestEnc c e keyC keyD n
+  intro d digestEnc K adv
+  let Aword := blsWithDescForger P.toPairingGroupFamily d withDesc
+    (savedCoinForger machine digestEnc c e keyC keyD n)
   let A := blsDecodedForger P d Aword
-  let coin := ProbComp.eval (ProbComp.sampleDyadicCoin budget 1)
-  have hcoin : (coin true).toReal = (dyadicSize budget : ℝ)⁻¹ := by
+  let coin := ProbComp.eval (ProbComp.sampleDyadicCoin (Qs n) 1)
+  have hcoin : (coin true).toReal = (dyadicSize (Qs n) : ℝ)⁻¹ := by
     simp [coin, ProbComp.eval_sampleDyadicCoin_true_toReal,
-      Nat.min_eq_right (dyadicSize_pos budget), one_div]
+      Nat.min_eq_right (dyadicSize_pos (Qs n)), one_div]
+  have hcallWord : Aword.CallBounded (Qs n) (Qro n) := by
+    cases withDesc <;> exact fun pk s => hcall _ s
   have hcoron := P.toPairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
-    d A (P.callBounded_blsDecodedForger d
-      (ROMSignature.callBounded_savedCoinForger machine digestEnc c e keyC keyD n))
-    coin hcoin (by exact_mod_cast lt_dyadicSize budget)
+    d A (P.callBounded_blsDecodedForger d hcallWord)
+    coin hcoin (by exact_mod_cast lt_dyadicSize (Qs n))
     ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
     (P.G₀.closeTo_uniform_sampleExp n d)
-  rw [← P.coCdhGame_blsBankedCoCDHAdversary_eq description machine c e keyC keyD n] at hcoron
-  have hK_eq : ((budget + budget + 1 : ℕ) : ℝ) = (K : ℝ) := rfl
+  rw [← P.coCdhGame_blsBankedCoCDHAdversary_eq description machine c e keyC keyD Qs Qro
+    withDesc n] at hcoron
+  have hK_eq : ((Qs n + Qro n + 1 : ℕ) : ℝ) = (K : ℝ) := rfl
   rw [hK_eq, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
     mul_one_div] at hcoron
-  have hdy : (dyadicSize budget : ℝ) ≤ (2 * (budget + 1) : ℕ) := mod_cast dyadicSize_le budget
+  have hdy : (dyadicSize (Qs n) : ℝ) ≤ 2 * ((Qs n + 1 : ℕ) : ℝ) := by
+    exact_mod_cast dyadicSize_le (Qs n)
+  have h544 : 2.72 * (dyadicSize (Qs n) : ℝ) ≤ 5.44 * ((Qs n + 1 : ℕ) : ℝ) := by
+    linarith
   calc (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ)
       ≤ (Game.succProbability (eufCmaGame (P.toPairingGroupFamily.blsTypedROMScheme d) A) : ℝ) +
           1 / 2 ^ n := P.succProbability_eufCmaGame_blsNativeROMScheme_le n d Aword
-    _ ≤ 2.72 * (dyadicSize budget : ℝ) *
+    _ ≤ 2.72 * (dyadicSize (Qs n) : ℝ) *
           ((Game.succProbability
             (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
             (K : ℝ) / 2 ^ n) + 1 / 2 ^ n := add_le_add hcoron le_rfl
-    _ ≤ 3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+    _ ≤ 5.44 * ((Qs n + 1 : ℕ) : ℝ) *
           ((Game.succProbability
             (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
-            (K : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
-          gcongr
-          norm_num
+            (K : ℝ) / 2 ^ n) + 1 / 2 ^ n := by gcongr
+
+/-! ### Parameter-aware setup-averaged ROM EUF-CMA and SUF-CMA games and security -/
+
+/-- Parameter-aware random-oracle EUF-CMA game for native BLS signatures under setup law `setup`
+([BonehShoup2023], Section 15.5.1, Theorem 15.1, pp. 627-629): draws group parameters
+`d ← setup n`, runs `wordEufCmaGame` of `P.blsNativeROMScheme n d`, and passes `(d, pk)` to
+`forger n`. -/
+@[expose] noncomputable def blsSetupEufCmaGame (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) [∀ d, Fintype (P.G₀.Carrier d)]
+    (forger : ℕ → P.G₀.Desc × List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (n : ℕ) : Game :=
+  (setup n).bind fun d =>
+    ROMSignature.wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+      (P.blsNativeROMScheme n d) (fun pk => forger n (d, pk))
+
+/-- Parameter-aware random-oracle SUF-CMA game for native BLS signatures under setup law `setup`
+([BonehShoup2023], Section 15.5.1, Theorem 15.1, pp. 627-629): draws group parameters
+`d ← setup n`, runs `wordSufCmaGame` of `P.blsNativeROMScheme n d`, and passes `(d, pk)` to
+`forger n`. -/
+@[expose] noncomputable def blsSetupSufCmaGame (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) [∀ d, Fintype (P.G₀.Carrier d)]
+    (forger : ℕ → P.G₀.Desc × List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (n : ℕ) : Game :=
+  (setup n).bind fun d =>
+    ROMSignature.wordSufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+      (P.blsNativeROMScheme n d) (fun pk => forger n (d, pk))
+
+/-- **Strong = existential unforgeability for parameter-aware native BLS**: `blsSetupSufCmaGame`
+and `blsSetupEufCmaGame` coincide for every setup law and parameter-aware word forger. -/
+@[simp] theorem blsSetupSufCmaGame_eq_blsSetupEufCmaGame (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) [∀ d, Fintype (P.G₀.Carrier d)]
+    (forger : ℕ → P.G₀.Desc × List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (n : ℕ) :
+    P.blsSetupSufCmaGame setup forger n = P.blsSetupEufCmaGame setup forger n := by
+  unfold blsSetupSufCmaGame blsSetupEufCmaGame
+  exact congrArg ((setup n).bind ·) (funext fun d =>
+    P.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame n d (fun pk => forger n (d, pk)))
+
+/-- Parameter-aware random-oracle EUF-CMA security for native BLS signatures under setup law
+`setup` ([BonehShoup2023], Attack Game 13.1, Definition 13.2, pp. 529-530, and Section 15.5.1,
+Theorem 15.1, pp. 627-629): every uniform strict oracle-PPT word forger receiving `(1^n, d, pk)`
+(encoded via `P.G₀.encDiscreteLogInput`) wins `P.blsSetupEufCmaGame setup` with negligible
+probability. -/
+@[expose] def BLSSetupEUFCMA (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) [∀ d, Fintype (P.G₀.Carrier d)] : Prop :=
+  Game.Indistinguishable
+    (fun forger n => P.blsSetupEufCmaGame setup forger n)
+    (fun _ _ => PMF.pure false)
+    (fun forger => IsOraclePPTOn P.G₀.encDiscreteLogInput (encProd encBits encBits)
+      fun input => forger input.1 input.2)
+
+/-- Parameter-aware random-oracle SUF-CMA security for native BLS signatures under setup law
+`setup` ([BonehShoup2023], Attack Game 13.2, Definition 13.3, p. 530, and Section 15.5.1,
+Theorem 15.1, pp. 627-629): every uniform strict oracle-PPT word forger receiving `(1^n, d, pk)`
+(encoded via `P.G₀.encDiscreteLogInput`) wins `P.blsSetupSufCmaGame setup` with negligible
+probability. -/
+@[expose] def BLSSetupSUFCMA (P : DecodablePairingGroupFamily)
+    (setup : ℕ → PMF P.G₀.Desc) [∀ d, Fintype (P.G₀.Carrier d)] : Prop :=
+  Game.Indistinguishable
+    (fun forger n => P.blsSetupSufCmaGame setup forger n)
+    (fun _ _ => PMF.pure false)
+    (fun forger => IsOraclePPTOn P.G₀.encDiscreteLogInput (encProd encBits encBits)
+      fun input => forger input.1 input.2)
+
+/-- Uniform `0`-query parameter-aware zero-signature guesser outputting `([], P.G₀.encode d 0)`. -/
+@[expose] def blsZeroSigParamForger (P : PairingGroupFamily) :
+    ℕ → P.G₀.Desc × List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
+  fun _ dp => pure ([], P.G₀.encode dp.1 0)
+
+/-- `blsZeroSigParamForger` is uniform strict oracle-PPT on `P.G₀.encDiscreteLogInput`. -/
+theorem isOraclePPTOn_blsZeroSigParamForger (P : PairingGroupFamily) :
+    IsOraclePPTOn P.G₀.encDiscreteLogInput (encProd encBits encBits)
+      (fun input => blsZeroSigParamForger P input.1 input.2) := by
+  realize_ppt [PrimeOrderGroupFamily.encDiscreteLogInput, blsZeroSigParamForger]
+
+/-- On any fixed group description `d`, `blsZeroSigParamForger` wins `blsSetupEufCmaGame` with
+probability at least `(P.G₀.order d)⁻¹` (since `H([]) = 0` suffices regardless of the sampled
+secret key). -/
+theorem inv_order_le_succProbability_blsSetupEufCmaGame_zeroSig
+    (P : DecodablePairingGroupFamily) [∀ d, Fintype (P.G₀.Carrier d)] (d : P.G₀.Desc) (n : ℕ) :
+    (P.G₀.order d : ℝ≥0)⁻¹ ≤
+      Game.succProbability
+        (P.blsSetupEufCmaGame (fun _ => PMF.pure d) (blsZeroSigParamForger P.toPairingGroupFamily)
+          n) := by
+  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
+  simp only [blsSetupEufCmaGame, PMF.pure_bind,
+    ROMSignature.wordEufCmaGame_eq_handler_bind, blsZeroSigParamForger,
+    ROMSignature.routeWordProgram, OracleComp.interpret_pure, ProbOracleComp.runWith_pure,
+    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
+  refine Probability.PMF.le_bind_apply_on_support _ fun keys hkeys => ?_
+  have hkeys' : keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).support := hkeys
+  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys'
+  dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys'
+  obtain ⟨α, -, rfl⟩ := hkeys'
+  simp only [blsNativeROMScheme, interp_norm,
+    ROMSignature.run_oracle_of_lookup_eq_none List.lookup_nil,
+    List.contains_nil, Bool.not_false, Bool.and_true, pmf_norm, PMF.bind_apply]
+  refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
+  have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
+    simpa only [Nat.card_eq_fintype_card] using P.G₀.card_carrier d
+  have h0 : P.isElem₀ (d, P.G₀.encode d (0 : P.G₀.Carrier d)) = true :=
+    DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (0 : P.G₀.Carrier d)
+  simp [h0, P.pairEncoded_encode, PMF.uniformOfFintype_apply, hcard]
+
+/-- On any fixed group description `d`, `blsZeroSigParamForger` wins `blsSetupSufCmaGame` with
+probability at least `(P.G₀.order d)⁻¹`. -/
+theorem inv_order_le_succProbability_blsSetupSufCmaGame_zeroSig
+    (P : DecodablePairingGroupFamily) [∀ d, Fintype (P.G₀.Carrier d)] (d : P.G₀.Desc) (n : ℕ) :
+    (P.G₀.order d : ℝ≥0)⁻¹ ≤
+      Game.succProbability
+        (P.blsSetupSufCmaGame (fun _ => PMF.pure d) (blsZeroSigParamForger P.toPairingGroupFamily)
+          n) := by
+  rw [P.blsSetupSufCmaGame_eq_blsSetupEufCmaGame]
+  exact P.inv_order_le_succProbability_blsSetupEufCmaGame_zeroSig d n
+
+private theorem exists_descKeyLenBound_G₁ (P : PairingGroupFamily)
+    {setup : ℕ → PMF P.G₀.Desc}
+    (hsetup : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
+      ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n) :
+    ∃ keyC keyD : ℕ, ∀ n, ∀ d ∈ (setup n).support, ∀ u : P.G₁.Carrier d,
+      (encProd P.G₀.encDesc encBits (d, P.G₁.encode d u)).length ≤ keyC * (n + 1) ^ keyD := by
+  obtain ⟨c₁, k₁, hlen₁⟩ := P.G₁.toFamily.exists_length_encode_le
+  obtain ⟨upper, hupperPoly, hupper⟩ := hsetup
+  obtain ⟨keyC, keyD, hkeyBound⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded fun n => 2 * upper n + 2 + c₁ * (upper n + 1) ^ k₁ by fun_prop)
+  refine ⟨keyC, keyD, fun n d hd u => ?_⟩
+  have hdLen := hupper n d hd
+  have huLen : (P.G₁.encode d u).length ≤ c₁ * (upper n + 1) ^ k₁ :=
+    (hlen₁ d u).trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ hdLen) k₁))
+  exact (by enc_len : (encProd P.G₀.encDesc encBits (d, P.G₁.encode d u)).length ≤
+    2 * upper n + 2 + c₁ * (upper n + 1) ^ k₁).trans (hkeyBound n)
+
+private theorem runWith_routeWordProgram_withDesc_eq
+    (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
+    (c e keyC keyD n : ℕ) (pk : List Bool)
+    (hpk : (encProd P.G₀.encDesc encBits (d, pk)).length ≤ keyC * (n + 1) ^ keyD)
+    {forger : ℕ → P.G₀.Desc × List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hrun : ∀ a (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
+      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> forger a.1 a.2) s =
+        (BitString.uniformList (c * ((P.G₀.encDiscreteLogInput a).length + 1) ^ e)).bind
+          fun coins =>
+            ProbOracleComp.runWith oracle
+              (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+                coins (P.G₀.encDiscreteLogInput a)) s)
+    (Store : Type)
+    (handler : (q : List Bool ⊕ List Bool) →
+      StateT Store PMF (ForgerSpec (List Bool) (List Bool) (List Bool) (P.G₀.Carrier d) q))
+    (s : Store) :
+    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+    ProbOracleComp.runWith handler (routeWordProgram digestEnc (forger n (d, pk))) s =
+      (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
+        ProbOracleComp.runWith handler
+          (liftOracleForger
+            (savedWordReplay machine (wordQuery digestEnc) c e keyC keyD
+              (n, encProd P.G₀.encDesc encBits (d, pk), coins))) s := by
+  intro digestEnc
+  let dec := Decoder.bits.pair Decoder.bits
+  let pkWord := encProd P.G₀.encDesc encBits (d, pk)
+  have hinput : P.G₀.encDiscreteLogInput (n, (d, pk)) = encProd encUnary encBits (n, pkWord) := rfl
+  have heq := congrArg (PMF.map (Prod.map dec.decode id))
+    (hrun (n, (d, pk)) Store
+      (fun req => OracleComp.interpret handler (wordQuery digestEnc req.1 req.2)) s)
+  rw [hinput, ← BitString.uniformList_take (clock_le_savedCoinBudget c e keyC keyD n hpk),
+    PMF.bind_map] at heq
+  simp only [PMF.map_bind, ← ProbOracleComp.runWith_map, Functor.map_map, dec.decode_enc,
+    id_map'] at heq
+  rw [← run_interpret_routeWordProgram] at heq
+  refine heq.trans (PMF.bind_congr_on_support _ _ _ fun coins _ => ?_)
+  have hrep : (dec.decode <$>
+      machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+        (coins.take (c * ((encProd encUnary encBits (n, pkWord)).length + 1) ^ e))
+        (encProd encUnary encBits (n, pkWord)) :
+        FunctionOracleComp Bool (List Bool × List Bool)) =
+      savedWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+        c e keyC keyD (n, pkWord, coins) := by
+    dsimp only [savedWordReplay, savedRawWordReplay, dec]
+    rw [ite_eq_left hpk]
+  dsimp only [Function.comp_def, pkWord]
+  rw [← ProbOracleComp.runWith_map, hrep, ← run_interpret_routeWordProgram,
+    routeWordProgram_savedWordReplay]
+  rfl
+
+/-- **Parameter-aware saved-coin ROM EUF-CMA bridge**: for any group description `d`, when
+supported public keys `u` satisfy `(encProd P.G₀.encDesc encBits (d, P.G₁.encode d u)).length ≤
+keyC * (n + 1) ^ keyD`, running `ROMSignature.wordEufCmaGame` on `(fun pk => forger n (d, pk))`
+equals `eufCmaGame` on `blsWithDescForger P.toPairingGroupFamily d true (savedCoinForger ...)`. -/
+private theorem wordEufCmaGame_withDesc_eq_savedCoin
+    (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
+    (c e keyC keyD n : ℕ)
+    {forger : ℕ → P.G₀.Desc × List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hkey : ∀ u : P.G₁.Carrier d,
+      (encProd P.G₀.encDesc encBits (d, P.G₁.encode d u)).length ≤ keyC * (n + 1) ^ keyD)
+    (hrun : ∀ a (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
+      ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> forger a.1 a.2) s =
+        (BitString.uniformList (c * ((P.G₀.encDiscreteLogInput a).length + 1) ^ e)).bind
+          fun coins =>
+            ProbOracleComp.runWith oracle
+              (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+                coins (P.G₀.encDiscreteLogInput a)) s) :
+    let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+    ROMSignature.wordEufCmaGame digestEnc (P.blsNativeROMScheme n d) (fun pk => forger n (d, pk)) =
+      eufCmaGame (P.blsNativeROMScheme n d)
+        (blsWithDescForger P.toPairingGroupFamily d true
+          (savedCoinForger machine digestEnc c e keyC keyD n)) := by
+  intro digestEnc
+  rw [eufCmaGame_eq_worldGame]
+  unfold ROMSignature.wordEufCmaGame worldGame
+  refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+  have hkeys' : keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).support := hkeys
+  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys'
+  dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys'
+  obtain ⟨α, -, rfl⟩ := hkeys'
+  have hmem (l : List (List Bool)) (m : List Bool) :
+      @List.contains _ instBEqOfDecidableEq l m = l.contains m :=
+    Bool.eq_iff_iff.mpr (by simp)
+  dsimp only [blsWithDescForger, savedCoinForger]
+  simpa only [PMF.monad_bind_eq_bind, ↓reduceIte, hmem] using
+    ROMSignature.eval_worldRealize_eq_bind (P.blsNativeROMScheme n d) _ _
+      (routeWordProgram digestEnc (forger n (d, P.G₁.encode d (α • P.G₁.generator d))))
+      (BitString.uniformList (savedCoinBudget c e keyC keyD n))
+      (fun coins : List Bool =>
+        savedWordReplay machine (wordQuery digestEnc) c e keyC keyD
+          (n, encProd P.G₀.encDesc encBits (d, P.G₁.encode d (α • P.G₁.generator d)), coins))
+      (P.runWith_routeWordProgram_withDesc_eq d machine c e keyC keyD n _
+        (hkey (α • P.G₁.generator d)) hrun)
+      (fun verified ⟨msg, _⟩ pairs => verified && !(pairs.map Prod.fst).contains msg)
+
+private theorem succProbability_bind_le_linear_on_support {α : Type*} (μ : PMF α)
+    (f g : α → Game) {M δ₁ δ₂ : ℝ} (hM : 0 ≤ M) (hδ₁ : 0 ≤ δ₁) (hδ₂ : 0 ≤ δ₂)
+    (hle : ∀ a ∈ μ.support,
+      (Game.succProbability (f a) : ℝ) ≤ M * ((Game.succProbability (g a) : ℝ) + δ₁) + δ₂) :
+    (Game.succProbability (μ.bind f) : ℝ) ≤
+      M * ((Game.succProbability (μ.bind g) : ℝ) + δ₁) + δ₂ := by
+  have hbind := Game.coe_advantage_bind_le_affine_tsum μ f (fun _ => PMF.pure false)
+    (err := fun a => g a true) (b := ENNReal.ofReal (M * δ₁ + δ₂)) (c := ENNReal.ofReal M)
+    fun a ha => by
+      have hof := ENNReal.ofReal_le_ofReal (show (Game.succProbability (f a) : ℝ) ≤
+          (M * δ₁ + δ₂) + M * (Game.succProbability (g a) : ℝ) from (hle a ha).trans_eq (by ring))
+      rw [ENNReal.ofReal_coe_nnreal, ← Game.advantage_pure_false,
+        ENNReal.ofReal_add (add_nonneg (mul_nonneg hM hδ₁) hδ₂)
+          (mul_nonneg hM (NNReal.coe_nonneg _)),
+        ENNReal.ofReal_mul hM, ENNReal.ofReal_coe_nnreal, Game.coe_succProbability_ennreal] at hof
+      exact hof
+  rw [PMF.bind_const, Game.advantage_pure_false, Game.coe_succProbability_ennreal,
+    show (∑' a, μ a * g a true) = (μ.bind g) true from (PMF.bind_apply _ _ _).symm] at hbind
+  have hmul_ne : ENNReal.ofReal M * (μ.bind g) true ≠ ⊤ :=
+    ENNReal.mul_ne_top ENNReal.ofReal_ne_top (PMF.apply_ne_top _ _)
+  have htoReal := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, hmul_ne⟩)
+    hbind
+  rw [ENNReal.toReal_add ENNReal.ofReal_ne_top hmul_ne, ENNReal.toReal_mul,
+    ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_ofReal hM] at htoReal
+  simpa only [Game.coe_succProbability] using htoReal.trans_eq (by ring)
+
+/-- **Existential saved-coin Coron co-CDH bound for parameter-aware `P.blsSetupEufCmaGame`**:
+for every setup law `setup` whose supported `P.G₀.encDesc d` lengths admit a polynomial upper bound
+and every uniform strict oracle-PPT parameter-aware word forger `forger`, compiles `forger` once
+into a saved-coin native machine `(k, Control, machine)` with polynomial parameters `(c, e, keyC,
+keyD)` so that `P.blsSetupEufCmaGame setup forger n` obeys the Coron co-CDH bound against
+`P.blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true)` at every `n`
+([BonehShoup2023], Section 15.5.1, Theorem 15.1, pp. 627-629). Here `budget = savedCoinBudget c e
+keyC keyD n` is the compiled step and coin-tape clock rather than `forger`'s signing-query count. -/
+theorem exists_blsSetupEufCmaGame_le_coCdh
+    (P : DecodablePairingGroupFamily)
+    {setup : ℕ → PMF P.G₀.Desc} [∀ d, Fintype (P.G₀.Carrier d)]
+    (hsetup : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
+      ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
+    {forger : ℕ → P.G₀.Desc × List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
+    (hforger : IsOraclePPTOn P.G₀.encDiscreteLogInput (encProd encBits encBits)
+      fun input => forger input.1 input.2) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
+      ∀ n : ℕ,
+        let budget := savedCoinBudget c e keyC keyD n
+        (Game.succProbability (P.blsSetupEufCmaGame setup forger n) : ℝ) ≤
+          5.44 * ((budget + 1 : ℕ) : ℝ) *
+            ((Game.succProbability
+              (P.G₀.coCdhGame P.G₁ setup
+                (P.blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true)) n) : ℝ) +
+              ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
+  obtain ⟨keyC, keyD, hkeyBound⟩ := exists_descKeyLenBound_G₁ P.toPairingGroupFamily hsetup
+  obtain ⟨k, Control, hfinite, machine, c, e, -, hrun⟩ := hforger.exists_savedCoins
+  refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD, fun n => ?_⟩
+  let budget := savedCoinBudget c e keyC keyD n
+  let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true)
+  refine succProbability_bind_le_linear_on_support (setup n)
+    (fun d => ROMSignature.wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
+      (P.blsNativeROMScheme n d) (fun pk => forger n (d, pk)))
+    (fun d => ProbComp.eval (coCdhExperiment (P.G₀.order d) (P.G₀.generator d) (P.G₁.generator d)
+      (adv n d)))
+    (M := 5.44 * ((budget + 1 : ℕ) : ℝ)) (δ₁ := ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n)
+    (δ₂ := 1 / 2 ^ n) (by positivity) (by positivity) (by positivity) fun d hd => ?_
+  rw [P.wordEufCmaGame_withDesc_eq_savedCoin d machine c e keyC keyD n (hkeyBound n d hd) hrun]
+  simpa only [PrimeOrderGroupFamily.coCdhGame, Game.withSetup, PMF.pure_bind] using
+    P.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh (fun _ => d)
+      machine c e keyC keyD n (withDesc := true)
 
 /-- **Existential saved-coin Coron co-CDH bound for `P.blsNativeROMScheme`**: for every
 polynomial-length group description schedule `description` and uniform strict oracle-PPT word
@@ -911,7 +1382,8 @@ forger `program`, compiles `program` once into a saved-coin native machine `(k, 
 with polynomial parameters `(c, e, keyC, keyD)` so that `wordEufCmaGame` obeys the pointwise Coron
 inequality of `succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh` against
 `P.blsBankedCoCDHAdversary machine c e keyC keyD` at every `n`
-([BonehShoup2023], Section 15.5.1, Theorem 15.1, pp. 627–629). -/
+([BonehShoup2023], Section 15.5.1, Theorem 15.1, pp. 627-629). Here `budget = savedCoinBudget c e
+keyC keyD n` is the full step and coin-tape clock rather than `program`'s signing-query count. -/
 theorem exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh
     (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
@@ -926,7 +1398,7 @@ theorem exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh
         (Game.succProbability (ROMSignature.wordEufCmaGame
           ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
           (P.blsNativeROMScheme n (description n)) (program n)) : ℝ) ≤
-          3 * ((2 * (budget + 1) : ℕ) : ℝ) *
+          5.44 * ((budget + 1 : ℕ) : ℝ) *
             ((Game.succProbability
               (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m))
                 (P.blsBankedCoCDHAdversary machine c e keyC keyD) n) : ℝ) +
@@ -959,13 +1431,53 @@ namespace PrimeOrderGroupFamily
 
 open DecodablePairingGroupFamily
 
-/-- **Asymptotic EUF-CMA security of native BLS signatures from co-CDH** (`[BonehShoup2023]`,
-Section 15.5.1, Theorem 15.1, pp. 627–629): if `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))`
-holds for a sequence of group descriptions with polynomially bounded encoding lengths, then
-`P.blsNativeROMScheme n (description n)` (with `schnorrSigKeyGen` / `sampleExp` key generation and
-deterministic per-parameter group descriptions `description n`; randomized group-generation setups
-are not covered) is existentially unforgeable under chosen message attack (`ROMSignature.EUFCMA`)
-against every uniform oracle-PPT word forger in the random-oracle model. -/
+/-- **Parameter-aware asymptotic EUF-CMA security of native BLS signatures from co-CDH**
+(`[BonehShoup2023]`, Section 15.5.1, Theorem 15.1, pp. 627-629): if `P.G₀.CoCDH P.G₁ setup`
+holds for any setup distribution `setup` whose supported `P.G₀.encDesc d` lengths admit a
+polynomial upper bound, then native BLS satisfies `P.BLSSetupEUFCMA setup` against every uniform
+strict oracle-PPT word forger receiving `(1^n, d, pk)`. -/
+theorem CoCDH.blsSetupEufCma (P : DecodablePairingGroupFamily)
+    {setup : ℕ → PMF P.G₀.Desc} [∀ d, Fintype (P.G₀.Carrier d)]
+    (hCoCDH : P.G₀.CoCDH P.G₁ setup)
+    (hsetup : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
+      ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n) :
+    P.BLSSetupEUFCMA setup := by
+  refine Game.Indistinguishable.of_negligible_succProbability fun forger hforger => ?_
+  obtain ⟨k, Control, _, machine, c, e, keyC, keyD, hle⟩ :=
+    P.exists_blsSetupEufCmaGame_le_coCdh hsetup hforger
+  have hbreak : Negligible fun n =>
+      Game.succProbability (P.G₀.coCdhGame P.G₁ setup
+        (P.blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true)) n) :=
+    hCoCDH _ (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true))
+  have hbudget : PolynomiallyBounded (savedCoinBudget c e keyC keyD) :=
+    polynomiallyBounded_savedCoinBudget c e keyC keyD
+  negligible using hle
+
+/-- **Parameter-aware asymptotic SUF-CMA security of native BLS signatures from co-CDH**
+(`[BonehShoup2023]`, Section 15.5.1, Theorem 15.1, pp. 627-629): strong existential unforgeability
+for parameter-aware word forgers receiving `(1^n, d, pk)` over any polynomially bounded setup law
+`setup` follows from `CoCDH.blsSetupEufCma` and `blsSetupSufCmaGame_eq_blsSetupEufCmaGame`. -/
+theorem CoCDH.blsSetupSufCma (P : DecodablePairingGroupFamily)
+    {setup : ℕ → PMF P.G₀.Desc} [∀ d, Fintype (P.G₀.Carrier d)]
+    (hCoCDH : P.G₀.CoCDH P.G₁ setup)
+    (hsetup : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
+      ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n) :
+    P.BLSSetupSUFCMA setup := by
+  have hEuf := CoCDH.blsSetupEufCma P hCoCDH hsetup
+  refine Game.Indistinguishable.of_negligible_succProbability fun forger hforger => ?_
+  simpa only [blsSetupSufCmaGame_eq_blsSetupEufCmaGame] using
+    Game.Indistinguishable.negligible_succProbability hEuf forger hforger
+
+/-- **Asymptotic `pk`-only EUF-CMA security of `blsNativeROMScheme` from co-CDH**
+(`[BonehShoup2023]`, Section 15.5.1, Theorem 15.1, pp. 627-629): if
+`P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a sequence of group descriptions
+with polynomially bounded encoding lengths, then `P.blsNativeROMScheme n (description n)` (with
+`schnorrSigKeyGen` / `sampleExp` key generation and deterministic per-parameter group descriptions
+`description n`) satisfies `ROMSignature.EUFCMA` against every uniform oracle-PPT word forger in
+the random-oracle model. Because `P.blsNativeROMScheme` omits `description n` from `pk`, the
+forger in `ROMSignature.EUFCMA` receives only `(1^n, pk)` (guaranteeing public-parameter EUF-CMA
+only when `description` is polynomial-time computable from `1^n`; see `CoCDH.blsSetupEufCma` for
+the full `(1^n, d, pk)` game over arbitrary randomized setups). -/
 theorem CoCDH.eufCma_blsNativeROMScheme (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
@@ -985,10 +1497,13 @@ theorem CoCDH.eufCma_blsNativeROMScheme (P : DecodablePairingGroupFamily)
     polynomiallyBounded_savedCoinBudget c e keyC keyD
   negligible using hle
 
-/-- **Asymptotic SUF-CMA security of native BLS signatures from co-CDH** (`[BonehShoup2023]`,
-Section 15.5.1, Theorem 15.1, pp. 627–629): strong existential unforgeability follows directly from
-`CoCDH.eufCma_blsNativeROMScheme` and canonical signature uniqueness
-(`DecodablePairingGroupFamily.sufCma_iff_eufCma_blsNativeROMScheme`). -/
+/-- **Asymptotic `pk`-only SUF-CMA security of `blsNativeROMScheme` from co-CDH**
+(`[BonehShoup2023]`, Section 15.5.1, Theorem 15.1, pp. 627-629): strong existential unforgeability
+in `ROMSignature.SUFCMA` follows from `CoCDH.eufCma_blsNativeROMScheme` and canonical signature
+uniqueness (`DecodablePairingGroupFamily.sufCma_iff_eufCma_blsNativeROMScheme`). As in
+`CoCDH.eufCma_blsNativeROMScheme`, `pk` omits `description n` and the forger receives only
+`(1^n, pk)` (see `CoCDH.blsSetupSufCma` for the parameter-aware `(1^n, d, pk)` game over arbitrary
+randomized setups). -/
 theorem CoCDH.sufCma_blsNativeROMScheme (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
