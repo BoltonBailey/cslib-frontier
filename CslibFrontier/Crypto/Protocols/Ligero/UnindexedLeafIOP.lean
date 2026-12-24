@@ -26,8 +26,9 @@ commitments.
 An inline private example at the end of the file checks `canonicalUnindexedCodec` over `ZMod 11`
 (`μ = 1`, `n = 2`, `k = 1`, `d = 1`, `e = 0`, `rRep = 2`, `t = 3`, `nonceBits = 4`, `σ = 16`):
 perfect honest-ROM completeness with colliding nonces (`fun _ => 0`) and a nonzero blinding mask,
-internal-node length separation, and a non-vacuous `0 < RHS < 1` instantiation of
-`unindexedSaltedIOP_bcs_rom_bound`.
+internal-node length separation, a non-vacuous `0 < RHS < 1` instantiation of
+`unindexedSaltedIOP_bcs_rom_bound`, and an overlong-path prover (`path.length = d + 1`) checking
+unconditional soundness instantiation and zero-query rejection.
 
 ## Scope
 
@@ -321,10 +322,13 @@ theorem unindexedSaltedIOP_rbr_knowledgeSoundness {F : Type} [Field F] [Decidabl
       rwa [List.map_map] at hacc
 
 /-- BCS ROM knowledge-soundness bound for un-indexed, tagless `H(nonce || col)` under any
-length-separated `UnindexedLeafCodec`, with discharged verifier Merkle query cost
-`q_V = (μ + 1 + t) * (d + 1)` (after [BenSassonChiesaSpooner2016] (locator not verified) and
-[ChiesaYogev2024], Chapter 25 Construction 25.1.1, printed pp. 274-275 / PDF pp. 290-291, and
-Chapter 26 Section 26.1 Theorem 26.1.1, printed pp. 288-289 / PDF pp. 304-305). -/
+length-separated `UnindexedLeafCodec`, for any deterministic `OracleComp` prover `P` with no
+restriction on proof opening path lengths, discharging the verifier Merkle query cost
+`q_V = (μ + 1 + t) * (d + 1)` unconditionally via
+`isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count` (after [BenSassonChiesaSpooner2016]
+(locator not verified) and [ChiesaYogev2024], Chapter 25 Construction 25.1.1, printed pp.
+274-275 / PDF pp. 290-291, and Chapter 26 Section 26.1 Theorem 26.1.1, printed pp. 288-289 /
+PDF pp. 304-305). -/
 theorem unindexedSaltedIOP_bcs_rom_bound {F : Type} [Field F] [DecidableEq F] [Fintype F]
     {μ dSc m nLin nQuad w n k d rRep t e nonceBits σ : ℕ} [NeZero n] {α : Fin n → F}
     (codec : UnindexedLeafCodec F dSc m n rRep nonceBits σ)
@@ -337,8 +341,7 @@ theorem unindexedSaltedIOP_bcs_rom_bound {F : Type} [Field F] [DecidableEq F] [F
           (ComposedChal F m nLin nQuad n rRep t))
         (ComposedStmt F μ dSc m nLin nQuad w n k α ×
           BCSProof (μ + 3) (UnindexedSaltedSym F dSc m n rRep nonceBits))}
-    {t_MT t_FS : ℕ} (hMT : IsCostBounded bcsMTCost P t_MT) (hFS : IsCostBounded bcsFSCost P t_FS)
-    (hPath : ∀ x prf, (x, prf) ∈ P.support → ∀ op ∈ prf.openings, op.path.length ≤ d) :
+    {t_MT t_FS : ℕ} (hMT : IsCostBounded bcsMTCost P t_MT) (hFS : IsCostBounded bcsFSCost P t_FS) :
     let q_V : ℕ := (μ + 1 + t) * (d + 1)
     let ε_rbr : ℝ≥0∞ :=
       max ((dSc : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞))
@@ -358,11 +361,10 @@ theorem unindexedSaltedIOP_bcs_rom_bound {F : Type} [Field F] [DecidableEq F] [F
     (unindexedSaltedIOP_rbr_knowledgeSoundness hα he hnd masks nonces)
     (fun x pref π hd => composedSumcheckLigeroIOP_rbr_escape_le hα hk he hSdeg hnd x
       (stripUnindexedPrefix pref) (stripUnindexedTable π) hd)
-    (decUnindexedSym_leftInverse codec) (.pubSym .syncSym) σ hMT hFS fun x prf hmem =>
-      isCostBounded_bcsMTCost_bcsVerifyROM_of_queries_le _ (encUnindexedSym codec) x prf
+    (decUnindexedSym_leftInverse codec) (.pubSym .syncSym) σ hMT hFS fun x prf _ =>
+      isCostBounded_bcsMTCost_bcsVerifyROM_of_query_count _ (encUnindexedSym codec) x prf
         (fun chals => le_of_eq (composedSumcheckLigeroIOP_queries_length α hnd
           (zeroBlinding F n rRep) x chals))
-        (hPath x prf hmem)
 
 end IOPAndSoundness
 
@@ -443,12 +445,8 @@ private example :
       (z11Stmt.derivedLigero ρ (MvPolynomial.eval ρ (z11Stmt.scPoly V))) masks :=
     fun _ => ⟨fun _ => z11_const_mem_rs 1, fun _ => ⟨Submodule.zero_mem _, map_zero _⟩,
       fun _ => ⟨Submodule.zero_mem _, fun _ => map_zero _⟩⟩
-  have hPath : ∀ x prf, (x, prf) ∈ P0.support → ∀ op ∈ prf.openings, op.path.length ≤ 1 := by
-    intro _ prf hmem op hop
-    rw [show prf = { roots := fun _ => [], openings := [] } from congrArg Prod.snd hmem] at hop
-    exact nomatch hop
-  have hb := unindexedSaltedIOP_bcs_rom_bound (e := 0) codec hα (by decide) (by decide) (by decide)
-    hnd masks nonces (IsCostBounded.pure _ 0) (IsCostBounded.pure _ 0) hPath
+  have hb := unindexedSaltedIOP_bcs_rom_bound (e := 0) (P := P0) codec hα (by decide) (by decide)
+    (by decide) hnd masks nonces (IsCostBounded.pure _ 0) (IsCostBounded.pure _ 0)
   have hj : johnsonThreshold 2 1 = 2 := by
     have h1 : johnsonThreshold 2 1 ≤ 2 := johnsonThreshold_le_iff.mpr (by decide)
     have h2 : ¬ johnsonThreshold 2 1 ≤ 1 := johnsonThreshold_le_iff.not.mpr (by decide)
@@ -486,6 +484,81 @@ private example :
       Nat.cast_one, Nat.cast_ofNat]
     gcongr
     exact_mod_cast (by decide : max (max 1 0) 1 ≤ 1)
+
+-- Overlong-path witness (`d = 1`, `path.length = d + 1 = 2`): instantiates
+-- `unindexedSaltedIOP_bcs_rom_bound` with no opening-path-length restriction and verifies that
+-- `bcsVerifyOpeningsProg` rejects immediately with `0` Merkle hash queries (both for a single
+-- overlong opening and for a query-count-matched list of overlong openings).
+private example :
+    let hnd : 2 ≤ 2 ^ 1 := by decide
+    let codec := canonicalUnindexedCodec (ZMod 11) 1 1 2 2 4 16
+    let masks : LigeroBlinding (ZMod 11) 2 2 :=
+      { uLdt := fun _ _ => 1, uDot := fun _ _ => 0, uQuad := fun _ _ => 0 }
+    let nonces : Fin 2 → BitString 4 := fun _ => 0
+    let iop := unindexedSaltedIOP (μ := 1) (dSc := 1) (m := 1) (nLin := 1) (nQuad := 0)
+      (w := 1) (k := 1) (t := 3) z11Alpha hnd masks nonces
+    let prfOver : BCSProof 4 (UnindexedSaltedSym (ZMod 11) 1 1 2 2 4) :=
+      { roots := fun _ => [], openings := [⟨.pubSym .syncSym, List.replicate 2 []⟩] }
+    let POver : OracleComp
+        (BCSROMSpec (ComposedStmt (ZMod 11) 1 1 1 1 0 1 2 1 z11Alpha)
+          (ComposedChal (ZMod 11) 1 1 0 2 2 3))
+        (ComposedStmt (ZMod 11) 1 1 1 1 0 1 2 1 z11Alpha ×
+          BCSProof 4 (UnindexedSaltedSym (ZMod 11) 1 1 2 2 4)) :=
+      pure (z11Stmt, prfOver)
+    let prfMatched : BCSProof 4 (UnindexedSaltedSym (ZMod 11) 1 1 2 2 4) :=
+      { roots := fun _ => []
+        openings := List.replicate 5 ⟨.pubSym .syncSym, List.replicate 2 []⟩ }
+    (∃ op ∈ prfOver.openings, 1 < op.path.length) ∧
+      (∀ chals,
+        bcsVerifyOpeningsProg iop (encUnindexedSym codec) z11Stmt prfOver chals = pure false ∧
+        IsQueryBounded
+          (bcsVerifyOpeningsProg iop (encUnindexedSym codec) z11Stmt prfOver chals) 0) ∧
+      (∀ chals,
+        bcsVerifyOpeningsProg iop (encUnindexedSym codec) z11Stmt prfMatched chals = pure false ∧
+        IsQueryBounded
+          (bcsVerifyOpeningsProg iop (encUnindexedSym codec) z11Stmt prfMatched chals) 0) ∧
+      ∃ rhs : ℝ≥0∞,
+        bcsKnowledgeSoundnessGame iop composedRel (unindexedIopExtract hnd 0)
+          (encUnindexedSym codec) (decUnindexedSym codec) (.pubSym .syncSym) POver 16 true ≤
+          rhs := by
+  intro hnd codec masks nonces iop prfOver POver prfMatched
+  have hα : Function.Injective z11Alpha := by decide
+  have hlen : ∀ chals, (iop.queries z11Stmt chals).length = 5 := fun chals =>
+    composedSumcheckLigeroIOP_queries_length z11Alpha hnd (zeroBlinding (ZMod 11) 2 2) z11Stmt
+      chals
+  refine ⟨⟨⟨.pubSym .syncSym, List.replicate 2 []⟩, by simp [prfOver], by simp⟩,
+    fun chals => ?_, fun chals => ?_, _,
+    unindexedSaltedIOP_bcs_rom_bound (e := 0) (P := POver) codec hα (by decide) (by decide)
+      (by decide) hnd masks nonces (IsCostBounded.pure _ 0) (IsCostBounded.pure _ 0)⟩
+  · have hprog : bcsVerifyOpeningsProg iop (encUnindexedSym codec) z11Stmt prfOver chals =
+        pure false := by
+      simp [bcsVerifyOpeningsProg, prfOver, hlen chals]
+    exact ⟨hprog, hprog ▸ IsCostBounded.pure false 0⟩
+  · have hprog : bcsVerifyOpeningsProg iop (encUnindexedSym codec) z11Stmt prfMatched chals =
+        pure false := by
+      have hmap : ∀ (qs : List (Fin 4 × Fin (2 ^ 1))) (k : ℕ)
+          (op : MerkleOpening (UnindexedSaltedSym (ZMod 11) 1 1 2 2 4)),
+          op.path.length ≠ 1 →
+          (qs.zip (List.replicate k op)).mapM
+            (fun ((_, idx), ⟨val, path⟩) =>
+              merkleVerifyProg 1 ([] : List Bool) idx.val (encUnindexedSym codec val) path) =
+            pure (List.replicate (min qs.length k) false) := by
+        intro qs
+        induction qs with
+        | nil => intro k _ _; simp
+        | cons _ _ ih =>
+          intro k op hne
+          cases k with
+          | zero => simp
+          | succ k =>
+            rw [List.replicate_succ, List.zip_cons_cons, List.mapM_cons, ih k op hne]
+            simp only [merkleVerifyProg, hne, false_and, ↓reduceIte, pure_bind, List.length_cons,
+              Nat.add_min_add_right, List.replicate_succ]
+      unfold bcsVerifyOpeningsProg
+      simp only [prfMatched, List.length_replicate, hlen chals, ↓reduceIte]
+      rw [hmap (iop.queries z11Stmt chals) 5 _ (by decide), hlen chals]
+      simp
+    exact ⟨hprog, hprog ▸ IsCostBounded.pure false 0⟩
 
 end NonVacuity
 
