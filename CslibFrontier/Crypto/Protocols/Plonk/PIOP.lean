@@ -38,10 +38,11 @@ grand-product conservation layer `CslibFrontier.Crypto.Protocols.PolynomialIOP.S
 4. **Univariate PIOP completeness and soundness (`plonkPIOPVerify`, `plonkPIOP_complete`,
    `toOuterMeasure_permPoly_collision_le`, `toOuterMeasure_plonkAgg_dvd_le`,
    `toOuterMeasure_plonkQuot_eval_eq_le`, `plonkPIOP_sound_le`)**: zero-error completeness under
-   nonzero grand-product denominators (requiring no tag-injectivity assumption) and Schwartz–Zippel
-   soundness bound `(7 * n + 2) / |F|` for any adaptive prover strategies `Z_strat β γ`
-   (`natDegree ≤ n - 1`) and `t_strat β γ α` (`natDegree ≤ 3 * n`) against fixed degree-`≤ n - 1`
-   witness polynomials `(a, b, c)` failing `PlonkSat`.
+   nonzero grand-product denominators (requiring no tag-injectivity assumption) and Schwartz-Zippel
+   soundness bound `(3 * n + 4 * D + 2) / |F|` for any degree bound `D` with `n ≤ D` (`(7 * n + 2) /
+   |F|` at `D = n`) and any adaptive prover strategies `Z_strat β γ` (`natDegree ≤ D`) and
+   `t_strat β γ α` (`natDegree + n ≤ 4 * D`) against fixed degree-`≤ D` witness polynomials
+   `(a, b, c)` failing `PlonkSat`.
 
 ## Scope
 
@@ -51,9 +52,11 @@ model boundaries:
 
 * `plonkPIOP_complete` assumes nonzero grand-product denominators at `(β, γ)`; `plonkPIOP_sound_le`
   requires no denominator guard.
-* `plonkPIOP_sound_le` quantifies over fixed degree-`≤ n - 1` witness polynomials `(a, b, c)` and
-  adaptive round strategies `Z_strat β γ` and `t_strat β γ α` under uniform challenges
-  `GrandProdChallenges F` (`β, γ, α, ζ`).
+* `plonkPIOP_sound_le` quantifies over an arbitrary degree bound `D` (`n ≤ D`), fixed degree-`≤ D`
+  witness polynomials `(a, b, c)`, and adaptive round strategies `Z_strat β γ` (`natDegree ≤ D`) and
+  `t_strat β γ α` (`natDegree + n ≤ 4 * D`) under uniform challenges `GrandProdChallenges F`
+  (`β, γ, α, ζ`), recovering `(7 * n + 2) / |F|` at `D = n` and `(3 * n + 4 * tSrs + 2) / |F|` at
+  the SRS degree bound `D = tSrs`.
 * Polynomial commitment compilation (see `CslibFrontier.Crypto.Protocols.Plonk.KZG`), Fiat–Shamir
   compilation, zero-knowledge blinding, and public-input separation are out of scope for this
   module.
@@ -82,8 +85,8 @@ model boundaries:
 * `Cslib.Crypto.Protocols.Plonk.toOuterMeasure_permPoly_collision_le`,
   `Cslib.Crypto.Protocols.Plonk.toOuterMeasure_plonkAgg_dvd_le`,
   `Cslib.Crypto.Protocols.Plonk.toOuterMeasure_plonkQuot_eval_eq_le`,
-  `Cslib.Crypto.Protocols.Plonk.plonkPIOP_sound_le`: round-by-round and composed `(7 * n + 2) / |F|`
-  univariate PIOP soundness bounds.
+  `Cslib.Crypto.Protocols.Plonk.plonkPIOP_sound_le`: round-by-round and composed
+  `(3 * n + 4 * D + 2) / |F|` univariate PIOP soundness bounds (`(7 * n + 2) / |F|` at `D = n`).
 
 ## References
 
@@ -470,6 +473,26 @@ private theorem natDegree_plonkAggPoly_le {F : Type*} [Field F] {n : ℕ} [NeZer
   unfold plonkAggPoly
   nat_degree
 
+private theorem natDegree_plonkAggPoly_le_of_le {F : Type*} [Field F] {n D : ℕ} [NeZero n]
+    (hD : n ≤ D) (C : PlonkCircuit F n) (k : Fin 3 → F) (ω : F)
+    {a b c Z : F[X]} (ha : a.natDegree ≤ D) (hb : b.natDegree ≤ D)
+    (hc : c.natDegree ≤ D) (hZ : Z.natDegree ≤ D) (β γ α : F) :
+    (plonkAggPoly C k ω a b c Z β γ α).natDegree ≤ 4 * D := by
+  have hn : 0 < n := NeZero.pos n
+  have hsub (f : Fin n → F) : (subgroupInterp n ω f).natDegree ≤ D :=
+    (natDegree_subgroupInterp_le ω f).trans (by omega)
+  have hsig (r : Fin 3) : (permSigPoly k ω C.σ r).natDegree ≤ D :=
+    (natDegree_permSigPoly_le k ω C.σ r).trans (by omega)
+  have hid (r : Fin 3) : (permIdPoly k r).natDegree ≤ D :=
+    (natDegree_permIdPoly_le k r).trans (by omega)
+  have hL0 : (lagrangeZero (n := n) ω).natDegree ≤ D :=
+    (natDegree_lagrangeZero_le (n := n) ω).trans (by omega)
+  have hZshift : (Z.comp (Polynomial.C ω * X)).natDegree ≤ D := by
+    refine natDegree_comp_le.trans ?_
+    have hlin : (Polynomial.C ω * X).natDegree ≤ 1 := by nat_degree
+    exact (Nat.mul_le_mul_left _ hlin).trans (by simpa only [mul_one] using hZ)
+  nat_degree [plonkAggPoly, plonkGatePoly, plonkPermStepPoly, permNumPoly, permDenPoly]
+
 private theorem natDegree_plonkQuotPoly_le {F : Type*} [Field F] {n : ℕ} [NeZero n]
     (C : PlonkCircuit F n) (k : Fin 3 → F) (ω : F)
     {a b c Z : F[X]} (ha : a.natDegree ≤ n - 1) (hb : b.natDegree ≤ n - 1)
@@ -607,46 +630,48 @@ theorem toOuterMeasure_plonkAgg_dvd_le {F : Type*} [Field F] [Fintype F] {n : �
     PMF.toOuterMeasure_uniformOfFintype_dvd_sum_pow_le (g := X ^ n - 1) ps hex
 
 /-- **Evaluation-challenge soundness**: if `¬ ((X ^ n - 1) ∣ plonkAggPoly)` with witness and
-grand-product degrees `≤ n - 1` and quotient degree `≤ 3 * n`, then `plonkPIOPVerify` passes at
-uniform `ζ : F` with probability at most `(4 * n) / |F|`. -/
+grand-product degrees `≤ D` (`n ≤ D`) and quotient degree satisfying `t.natDegree + n ≤ 4 * D`,
+then `plonkPIOPVerify` passes at uniform `ζ : F` with probability at most `(4 * D) / |F|`
+(`(4 * n) / |F|` at `D = n`). -/
 theorem toOuterMeasure_plonkQuot_eval_eq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    {n : ℕ} [NeZero n] (C : PlonkCircuit F n) (k : Fin 3 → F) (ω : F)
-    {a b c Z t : F[X]} (ha : a.natDegree ≤ n - 1) (hb : b.natDegree ≤ n - 1)
-    (hc : c.natDegree ≤ n - 1) (hZ : Z.natDegree ≤ n - 1) (ht : t.natDegree ≤ 3 * n)
+    {n D : ℕ} [NeZero n] (hD : n ≤ D) (C : PlonkCircuit F n) (k : Fin 3 → F) (ω : F)
+    {a b c Z t : F[X]} (ha : a.natDegree ≤ D) (hb : b.natDegree ≤ D)
+    (hc : c.natDegree ≤ D) (hZ : Z.natDegree ≤ D) (ht : t.natDegree + n ≤ 4 * D)
     (β γ α : F) (hndvd : ¬ ((X ^ n - 1) ∣ plonkAggPoly C k ω a b c Z β γ α)) :
     (PMF.uniformOfFintype F).toOuterMeasure
         {ζ : F | plonkPIOPVerify C k ω a b c Z t ⟨β, γ, α, ζ⟩ = true} ≤
-      ((4 * n : ℕ) : ℝ≥0∞) / Fintype.card F := by
+      ((4 * D : ℕ) : ℝ≥0∞) / Fintype.card F := by
   have hne : plonkAggPoly C k ω a b c Z β γ α ≠ t * (X ^ n - 1) := fun heq =>
     hndvd ⟨t, by rw [heq, mul_comm]⟩
-  have hagg : (plonkAggPoly C k ω a b c Z β γ α).natDegree ≤ 4 * n :=
-    (natDegree_plonkAggPoly_le C k ω ha hb hc hZ β γ α).trans (by omega)
-  have htmul : (t * (X ^ n - 1)).natDegree ≤ 4 * n := by
+  have hagg : (plonkAggPoly C k ω a b c Z β γ α).natDegree ≤ 4 * D :=
+    natDegree_plonkAggPoly_le_of_le hD C k ω ha hb hc hZ β γ α
+  have htmul : (t * (X ^ n - 1)).natDegree ≤ 4 * D := by
     have hxn : (X ^ n - (1 : F[X])).natDegree ≤ n := by
       have h : (X ^ n - (1 : F[X])).natDegree = n := by
-        simpa using natDegree_X_pow_sub_C (n := n) (1 : F)
+        simpa only [C_1] using natDegree_X_pow_sub_C (n := n) (1 : F)
       omega
     nat_degree
   refine PMF.toOuterMeasure_uniformOfFintype_le_of_eval_eq hne hagg htmul fun ζ hζ => ?_
   simpa [plonkPIOPVerify] using hζ
 
-/-- **PLONK Univariate PIOP Soundness**: for any fixed witness polynomials `a, b, c` of degree
-`≤ n - 1` whose evaluations on `H` fail `PlonkSat C w`, and any adaptive prover strategies
-`Z_strat β γ` (`natDegree ≤ n - 1`) and `t_strat β γ α` (`natDegree ≤ 3 * n`), `plonkPIOPVerify`
-accepts over uniform `ch : GrandProdChallenges F` with probability at most `(7 * n + 2) / |F|`. -/
-theorem plonkPIOP_sound_le {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n : ℕ} [NeZero n]
-    (C : PlonkCircuit F n) (k : Fin 3 → F) {ω : F} (hω : IsPrimitiveRoot ω n)
+/-- **PLONK Univariate PIOP Soundness**: for any degree bound `D` with `n ≤ D`, any fixed witness
+polynomials `a, b, c` of degree `≤ D` whose evaluations on `H` fail `PlonkSat C w`, and any
+adaptive prover strategies `Z_strat β γ` (`natDegree ≤ D`) and `t_strat β γ α`
+(`natDegree + n ≤ 4 * D`), `plonkPIOPVerify` accepts over uniform `ch : GrandProdChallenges F`
+with probability at most `(3 * n + 4 * D + 2) / |F|` (`(7 * n + 2) / |F|` at `D = n`). -/
+theorem plonkPIOP_sound_le {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n D : ℕ} [NeZero n]
+    (hD : n ≤ D) (C : PlonkCircuit F n) (k : Fin 3 → F) {ω : F} (hω : IsPrimitiveRoot ω n)
     (hinj : Function.Injective (tag (n := n) k ω)) (a b c : F[X])
-    (ha : a.natDegree ≤ n - 1) (hb : b.natDegree ≤ n - 1) (hc : c.natDegree ≤ n - 1)
-    (Z_strat : F → F → F[X]) (hZ : ∀ β γ, (Z_strat β γ).natDegree ≤ n - 1)
-    (t_strat : F → F → F → F[X]) (ht : ∀ β γ α, (t_strat β γ α).natDegree ≤ 3 * n)
+    (ha : a.natDegree ≤ D) (hb : b.natDegree ≤ D) (hc : c.natDegree ≤ D)
+    (Z_strat : F → F → F[X]) (hZ : ∀ β γ, (Z_strat β γ).natDegree ≤ D)
+    (t_strat : F → F → F → F[X]) (ht : ∀ β γ α, (t_strat β γ α).natDegree + n ≤ 4 * D)
     (hunsat : ¬ PlonkSat C
       ⟨fun i => a.eval (subgroupNodes n ω i), fun i => b.eval (subgroupNodes n ω i),
         fun i => c.eval (subgroupNodes n ω i)⟩) :
     (PMF.uniformOfFintype (GrandProdChallenges F)).toOuterMeasure
         {ch : GrandProdChallenges F |
           plonkPIOPVerify C k ω a b c (Z_strat ch.β ch.γ) (t_strat ch.β ch.γ ch.α) ch = true} ≤
-      ((7 * n + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+      ((3 * n + 4 * D + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
   let w : PlonkWitness F n :=
     ⟨fun i => a.eval (subgroupNodes n ω i), fun i => b.eval (subgroupNodes n ω i),
       fun i => c.eval (subgroupNodes n ω i)⟩
@@ -667,7 +692,7 @@ theorem plonkPIOP_sound_le {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n 
         (toOuterMeasure_permPoly_collision_le C k ω hinj w hcopy)
   refine (PMF.toOuterMeasure_uniformOfFintype_cond_le (GrandProdChallenges.equivProd F)
     (fun bg => ¬ BadBG bg) _ (p_top := ((3 * n : ℕ) : ℝ≥0∞) / Fintype.card F)
-    (p_bot := ((4 * n + 2 : ℕ) : ℝ≥0∞) / Fintype.card F)
+    (p_bot := ((4 * D + 2 : ℕ) : ℝ≥0∞) / Fintype.card F)
     (by simpa only [not_not] using hBadBG) ?_).trans ?_
   · intro ⟨β, γ⟩ hgoodBG
     let Z := Z_strat β γ
@@ -690,12 +715,12 @@ theorem plonkPIOP_sound_le {F : Type*} [Field F] [Fintype F] [DecidableEq F] {n 
           (stepNum k ω a b c β γ) (stepDen k ω C.σ a b c β γ) hz0 hstep_z)⟩
     refine (PMF.toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl (F × F))
       (fun α => ¬ ((X ^ n - 1) ∣ plonkAggPoly C k ω a b c Z β γ α)) _
-      (p_top := (2 : ℝ≥0∞) / Fintype.card F) (p_bot := ((4 * n : ℕ) : ℝ≥0∞) / Fintype.card F)
+      (p_top := (2 : ℝ≥0∞) / Fintype.card F) (p_bot := ((4 * D : ℕ) : ℝ≥0∞) / Fintype.card F)
       (by simpa only [not_not] using toOuterMeasure_plonkAgg_dvd_le C k ω a b c Z β γ hnot_all)
-      fun α hndvd => toOuterMeasure_plonkQuot_eval_eq_le C k ω ha hb hc (hZ β γ)
+      fun α hndvd => toOuterMeasure_plonkQuot_eval_eq_le hD C k ω ha hb hc (hZ β γ)
         (ht β γ α) β γ α hndvd).trans ?_
     rw [← ENNReal.add_div, ← Nat.cast_ofNat (n := 2), ← Nat.cast_add, add_comm 2]
-  · rw [← ENNReal.add_div, ← Nat.cast_add, show 3 * n + (4 * n + 2) = 7 * n + 2 by omega]
+  · rw [← ENNReal.add_div, ← Nat.cast_add, show 3 * n + (4 * D + 2) = 3 * n + 4 * D + 2 by omega]
 
 end PIOP
 

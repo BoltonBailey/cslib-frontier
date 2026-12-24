@@ -27,8 +27,8 @@ scheme (`CslibFrontier.Crypto.Protocols.KZG`, [KateZaveruchaGoldberg2010]):
    `(a, b, c, Z, t)` during proving, opens all 13 polynomials at `ζ` via a random linear
    combination weighted by `r : Fin 13 → ZMod q` together with a single-point opening of `Z` at
    `ω * ζ`, and verifies both KZG pairing checks and the scalar PLONK identity `plonkKZGEvalCheck`.
-   Proves zero-error completeness whenever `3 * n ≤ tSrs`, `PlonkGateSat C w`, `PlonkCopySat C w`,
-   `IsPrimitiveRoot ω n`, and all grand-product denominators are nonzero.
+   Proves zero-error completeness whenever `3 * n - 1 ≤ tSrs`, `PlonkGateSat C w`,
+   `PlonkCopySat C w`, `IsPrimitiveRoot ω n`, and all grand-product denominators are nonzero.
 2. **Known-polynomial algebraic extraction step (`plonkKZGExtract`,
    `plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl`)**: algebraic step toward KZG-compiled
    PLONK soundness (not full PLONK knowledge soundness or computational `q`-SDH soundness): for any
@@ -39,30 +39,31 @@ scheme (`CslibFrontier.Crypto.Protocols.KZG`, [KateZaveruchaGoldberg2010]):
    individual evaluation.
 3. **Known-polynomial algebraic escape-probability step (`plonkKZGEscape`,
    `plonkKZG_escape_prob_le`)**: algebraic step toward KZG-compiled PLONK soundness (assuming
-   commitments arise from known degree-bounded polynomials, not AGM extraction or a computational
-   `q`-SDH PPT reduction): for fixed degree-`≤ n - 1` witness polynomials `(a, b, c)` failing
-   `PlonkSat C w`, adaptive degree-bounded strategies `(Z_strat, t_strat)`, faithful commitment
-   base proofs `pf_base ch` fixed before `r`, and arbitrary batched opening strategies
-   `πζ_strat ch r`, the probability over uniform `(ch, r)` that `plonkKZGVerify` accepts without
-   `plonkKZGExtract` returning a valid shifted-trapdoor witness is at most `(7 * n + 3) / q`
-   (`(7 * n + 2) / q` from `plonkPIOP_sound_le` plus `1 / q` from
+   commitments arise from known degree-`≤ tSrs` polynomials, the only degree bound an SRS
+   representation enforces, not AGM extraction or a computational `q`-SDH PPT reduction): for
+   `n ≤ tSrs`, fixed degree-`≤ tSrs` witness polynomials `(a, b, c)` failing `PlonkSat C w`,
+   adaptive degree-`≤ tSrs` strategies `(Z_strat, t_strat)`, faithful commitment base proofs
+   `pf_base ch` fixed before `r`, and arbitrary batched opening strategies `πζ_strat ch r`, the
+   probability over uniform `(ch, r)` that `plonkKZGVerify` accepts without `plonkKZGExtract`
+   returning a valid shifted-trapdoor witness is at most `(3 * n + 4 * tSrs + 3) / q`
+   (`(3 * n + 4 * tSrs + 2) / q` from `plonkPIOP_sound_le` at `D = tSrs` plus `1 / q` from
    `Cslib.Crypto.Protocols.toOuterMeasure_batchEval_eq`).
 
 ## Scope
 
 This module formalizes the constant-size proof and `O(1)`-pairing algebraic verifier, its
 completeness, deterministic `τ`-free shifted-trapdoor extraction, and the known-polynomial
-`(7 * n + 3) / q` escape-probability step; no primary-source section, page, or theorem locators or
-`register_result` entry are claimed. Key deliberate model boundaries:
+`(3 * n + 4 * tSrs + 3) / q` escape-probability step; no primary-source section, page, or theorem
+locators or `register_result` entry are claimed. Key deliberate model boundaries:
 
 * Completeness (`plonkKZG_complete`) inherits the nonzero grand-product denominator assumption from
-  `plonkPIOP_complete`.
+  `plonkPIOP_complete` and requires `3 * n - 1 ≤ tSrs` for the unsplit quotient polynomial `tPoly`.
 * The extraction trichotomy (`plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl`) and the
   escape-probability bound (`plonkKZG_escape_prob_le`) operate in the known-polynomial commitment
   model (assuming the prover's commitments equal `kzgCommit srs` of known degree-`≤ tSrs`
-  polynomials); algebraic group model (AGM) knowledge soundness, computational `t`-SDH / `q`-SDH
-  strict-PPT reductions, Fiat–Shamir / random-oracle compilation, and zero-knowledge blinding are
-  outside the model of this module.
+  polynomials, without imposing sub-SRS degree bounds); algebraic group model (AGM) knowledge
+  soundness, computational `t`-SDH / `q`-SDH strict-PPT reductions, Fiat-Shamir / random-oracle
+  compilation, and zero-knowledge blinding are outside the model of this module.
 
 ## Main definitions
 
@@ -72,8 +73,9 @@ completeness, deterministic `τ`-free shifted-trapdoor extraction, and the known
 * `Cslib.Crypto.Protocols.Plonk.plonkKZGPreprocess`, `Cslib.Crypto.Protocols.Plonk.plonkKZGPolys`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGComms`, `Cslib.Crypto.Protocols.Plonk.plonkKZGEvals`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGEvalCheck`, `Cslib.Crypto.Protocols.Plonk.plonkKZGVerify`,
+  `Cslib.Crypto.Protocols.Plonk.plonkKZGProofOfPolys`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGProve`: KZG-compiled preprocessing, `O(1)`-pairing
-  algebraic verifier, and honest prover.
+  algebraic verifier, honest polynomial-tuple opener, and honest prover.
 * `Cslib.Crypto.Protocols.Plonk.plonkKZGExtract`: `τ`-free shifted-trapdoor extractor checking
   `Z(ω * ζ)` and the batched opening at `ζ`.
 * `Cslib.Crypto.Protocols.Plonk.plonkKZGEscape`: event that `plonkKZGVerify` accepts while
@@ -81,13 +83,16 @@ completeness, deterministic `τ`-free shifted-trapdoor extraction, and the known
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Plonk.plonkKZG_complete`: zero-error completeness of the KZG-compiled
-  PLONK verifier.
+* `Cslib.Crypto.Protocols.Plonk.plonkKZGVerify_proofOfPolys`,
+  `Cslib.Crypto.Protocols.Plonk.plonkKZGExtract_proofOfPolys`,
+  `Cslib.Crypto.Protocols.Plonk.plonkKZG_complete`: reduction of `plonkKZGVerify` and
+  `plonkKZGExtract` on honestly opened degree-`≤ tSrs` polynomial tuples to `plonkPIOPVerify` and
+  `none`, and zero-error completeness of the KZG-compiled PLONK verifier.
 * `Cslib.Crypto.Protocols.Plonk.plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl`:
   known-polynomial algebraic trichotomy between PIOP acceptance, valid shifted-trapdoor extraction
   via `plonkKZGExtract`, and a linear-combination collision at `ζ`.
-* `Cslib.Crypto.Protocols.Plonk.plonkKZG_escape_prob_le`: known-polynomial `(7 * n + 3) / q` upper
-  bound on the escape probability over uniform `(ch, r)`.
+* `Cslib.Crypto.Protocols.Plonk.plonkKZG_escape_prob_le`: known-polynomial
+  `(3 * n + 4 * tSrs + 3) / q` upper bound on the escape probability over uniform `(ch, r)`.
 
 ## References
 
@@ -274,18 +279,15 @@ theorem plonkKZGVerify_eq_true_iff (n : ℕ) [NeZero n] (srs : KZGSRS P desc tSr
         kzgVerifySingle srs pf.comZ (ω * ch.ζ) pf.evalZω pf.πZω = true := by
   simp [plonkKZGVerify, and_assoc]
 
-/-- Honest KZG-compiled PLONK prover. -/
-noncomputable def plonkKZGProve {n : ℕ} [NeZero n] (srs : KZGSRS P desc tSrs)
+/-- Honest-commitment, honest-opening KZG proof for an arbitrary 5-tuple of polynomials
+`(a, b, c, Z, tPoly)` at challenges `(ch, r)` (requiring no trapdoor `τ`). -/
+@[expose] noncomputable def plonkKZGProofOfPolys {n : ℕ} (srs : KZGSRS P desc tSrs)
     (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
-    (ω : ZMod (P.G₀.order desc)) (w : PlonkWitness (ZMod (P.G₀.order desc)) n)
+    (ω : ZMod (P.G₀.order desc))
+    (a b c Z tPoly : Polynomial (ZMod (P.G₀.order desc)))
     (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
     (r : Fin 13 → ZMod (P.G₀.order desc)) :
     PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc) :=
-  let a := subgroupInterp n ω w.a
-  let b := subgroupInterp n ω w.b
-  let c := subgroupInterp n ω w.c
-  let Z := plonkGrandProd k ω C.σ w ch.β ch.γ
-  let tPoly := plonkQuotPoly C k ω a b c Z ch.β ch.γ ch.α
   let polys := plonkKZGPolys C k ω a b c Z tPoly
   { comA := kzgCommit srs a
     comB := kzgCommit srs b
@@ -306,6 +308,20 @@ noncomputable def plonkKZGProve {n : ℕ} [NeZero n] (srs : KZGSRS P desc tSrs)
     evalZω := Z.eval (ω * ch.ζ)
     πζ := ∑ i : Fin 13, r i • (kzgOpenSingle srs (polys i) ch.ζ).proof
     πZω := (kzgOpenSingle srs Z (ω * ch.ζ)).proof }
+
+/-- Honest KZG-compiled PLONK prover. -/
+@[expose] noncomputable def plonkKZGProve {n : ℕ} [NeZero n] (srs : KZGSRS P desc tSrs)
+    (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
+    (ω : ZMod (P.G₀.order desc)) (w : PlonkWitness (ZMod (P.G₀.order desc)) n)
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
+    (r : Fin 13 → ZMod (P.G₀.order desc)) :
+    PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc) :=
+  let a := subgroupInterp n ω w.a
+  let b := subgroupInterp n ω w.b
+  let c := subgroupInterp n ω w.c
+  let Z := plonkGrandProd k ω C.σ w ch.β ch.γ
+  let tPoly := plonkQuotPoly C k ω a b c Z ch.β ch.γ ch.α
+  plonkKZGProofOfPolys srs C k ω a b c Z tPoly ch r
 
 private theorem eval_sum_smul {F : Type*} [CommRing F] {m : ℕ} (r : Fin m → F)
     (p : Fin m → F[X]) (ζ : F) :
@@ -340,6 +356,45 @@ private theorem plonkKZGComms_eq_kzgCommit {n : ℕ} (srs : KZGSRS P desc tSrs)
       kzgCommit srs (plonkKZGPolys C k ω a b c Z tPoly i) := by
   fin_cases i <;> simp [plonkKZGComms, plonkKZGPolys, plonkKZGPreprocess, hA, hB, hC, hZ, hT]
 
+/-- For any degree-`≤ tSrs` polynomials `(a, b, c, Z, tPoly)` (with `n - 1 ≤ tSrs`),
+`plonkKZGVerify` on `plonkKZGProofOfPolys` equals `plonkPIOPVerify`. -/
+theorem plonkKZGVerify_proofOfPolys {n : ℕ} [NeZero n] (htSrs : n - 1 ≤ tSrs)
+    (τ : ZMod (P.G₀.order desc)) (C : PlonkCircuit (ZMod (P.G₀.order desc)) n)
+    (k : Fin 3 → ZMod (P.G₀.order desc)) (ω : ZMod (P.G₀.order desc))
+    {a b c Z tPoly : Polynomial (ZMod (P.G₀.order desc))}
+    (ha : a.natDegree ≤ tSrs) (hb : b.natDegree ≤ tSrs) (hc : c.natDegree ≤ tSrs)
+    (hZ : Z.natDegree ≤ tSrs) (htp : tPoly.natDegree ≤ tSrs)
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
+    (r : Fin 13 → ZMod (P.G₀.order desc)) :
+    let srs := KZGSRS.setup P desc tSrs τ
+    plonkKZGVerify n srs k ω (plonkKZGPreprocess srs C k ω)
+      (plonkKZGProofOfPolys srs C k ω a b c Z tPoly ch r) ch r =
+    plonkPIOPVerify C k ω a b c Z tPoly ch := by
+  intro srs
+  let polys := plonkKZGPolys C k ω a b c Z tPoly
+  let pf := plonkKZGProofOfPolys srs C k ω a b c Z tPoly ch r
+  have hdeg : ∀ i : Fin 13, (polys i).natDegree ≤ tSrs :=
+    plonkKZGPolys_natDegree_le htSrs C k ω ha hb hc hZ htp
+  have hcomms : ∀ i : Fin 13,
+      plonkKZGComms (plonkKZGPreprocess srs C k ω) pf i = kzgCommit srs (polys i) :=
+    plonkKZGComms_eq_kzgCommit srs C k ω a b c Z tPoly pf rfl rfl rfl rfl rfl
+  have hevals : ∀ i : Fin 13, plonkKZGEvals pf i = (polys i).eval ch.ζ := fun i => by
+    fin_cases i <;> rfl
+  have hbatch : kzgVerifySingle srs
+      (∑ i : Fin 13, r i • plonkKZGComms (plonkKZGPreprocess srs C k ω) pf i) ch.ζ
+      (∑ i : Fin 13, r i * plonkKZGEvals pf i) pf.πζ = true := by
+    simp_rw [hcomms, hevals]
+    rw [← kzgCommit_sum_smul Finset.univ srs r polys, ← eval_sum_smul r polys ch.ζ]
+    simpa only [pf, plonkKZGProofOfPolys, polys, kzgOpenSingle_sum_smul_proof] using
+      kzgVerifySingle_openSingle τ (natDegree_sum_smul_le r polys hdeg) ch.ζ
+  have hZω : kzgVerifySingle srs pf.comZ (ω * ch.ζ) pf.evalZω pf.πZω = true := by
+    simpa only [pf, plonkKZGProofOfPolys, srs] using kzgVerifySingle_openSingle τ hZ (ω * ch.ζ)
+  change plonkKZGVerify n srs k ω (plonkKZGPreprocess srs C k ω) pf ch r =
+    plonkPIOPVerify C k ω a b c Z tPoly ch
+  rw [Bool.eq_iff_iff, plonkKZGVerify_eq_true_iff, hbatch, hZω, plonkPIOPVerify_eq_true_iff,
+    eval_plonkAggPoly]
+  simp [plonkKZGEvalCheck, pf, plonkKZGProofOfPolys]
+
 /-- **PLONK + KZG Completeness**: for any honest SRS of degree `tSrs ≥ 3 * n - 1`, any satisfied
 circuit `(C, w)` with primitive `n`-th root `ω`, and any challenges `(ch, r)` with nonzero
 grand-product denominators, `plonkKZGProve` produces a proof accepted by `plonkKZGVerify`. -/
@@ -355,37 +410,16 @@ theorem plonkKZG_complete {n : ℕ} [NeZero n] (htSrs : 3 * n - 1 ≤ tSrs)
     let pf := plonkKZGProve srs C k ω w ch r
     plonkKZGVerify n srs k ω vk pf ch r = true := by
   intro srs vk pf
-  let a := subgroupInterp n ω w.a
-  let b := subgroupInterp n ω w.b
-  let c := subgroupInterp n ω w.c
-  let Z := plonkGrandProd k ω C.σ w ch.β ch.γ
-  let tPoly := plonkQuotPoly C k ω a b c Z ch.β ch.γ ch.α
-  let polys := plonkKZGPolys C k ω a b c Z tPoly
   obtain ⟨_, hquot_mul, ht_deg⟩ :=
     plonkPIOP_complete C k hω w hgate hcopy ch.β ch.γ ch.α hden
   have hn1 : n - 1 ≤ tSrs := by omega
-  have hdeg : ∀ i : Fin 13, (polys i).natDegree ≤ tSrs :=
-    plonkKZGPolys_natDegree_le hn1 C k ω ((natDegree_subgroupInterp_le ω _).trans hn1)
-      ((natDegree_subgroupInterp_le ω _).trans hn1) ((natDegree_subgroupInterp_le ω _).trans hn1)
-      ((natDegree_plonkGrandProd_le k ω C.σ w ch.β ch.γ).trans hn1) (ht_deg.trans htSrs)
-  rw [plonkKZGVerify_eq_true_iff]
-  refine ⟨?_, ?_, ?_⟩
-  · have hev := congrArg (eval ch.ζ) hquot_mul
-    rw [eval_mul, eval_sub, eval_pow, eval_X, eval_one, eval_plonkAggPoly] at hev
-    simpa [plonkKZGEvalCheck, pf, plonkKZGProve, a, b, c, Z, tPoly] using hev.symm
-  · have hcomms : ∀ i : Fin 13, plonkKZGComms vk pf i = kzgCommit srs (polys i) :=
-      plonkKZGComms_eq_kzgCommit srs C k ω a b c Z tPoly pf rfl rfl rfl rfl rfl
-    have hevals : ∀ i : Fin 13, plonkKZGEvals pf i = (polys i).eval ch.ζ := fun i => by
-      fin_cases i <;> rfl
-    have hcomb_deg : (∑ i : Fin 13, r i • polys i).natDegree ≤ tSrs :=
-      natDegree_sum_smul_le r polys hdeg
-    simp_rw [hcomms, hevals]
-    rw [← kzgCommit_sum_smul Finset.univ srs r polys, ← eval_sum_smul r polys ch.ζ]
-    simpa [pf, plonkKZGProve, polys, a, b, c, Z, tPoly, kzgOpenSingle_sum_smul_proof] using
-      kzgVerifySingle_openSingle τ hcomb_deg ch.ζ
-  · have hdegZ : Z.natDegree ≤ tSrs :=
-      (natDegree_plonkGrandProd_le k ω C.σ w ch.β ch.γ).trans hn1
-    simpa [pf, plonkKZGProve, srs, Z] using kzgVerifySingle_openSingle τ hdegZ (ω * ch.ζ)
+  change plonkKZGVerify n srs k ω vk (plonkKZGProofOfPolys srs C k ω _ _ _ _ _ ch r) ch r = true
+  rw [plonkKZGVerify_proofOfPolys hn1 τ C k ω ((natDegree_subgroupInterp_le ω _).trans hn1)
+    ((natDegree_subgroupInterp_le ω _).trans hn1) ((natDegree_subgroupInterp_le ω _).trans hn1)
+    ((natDegree_plonkGrandProd_le k ω C.σ w ch.β ch.γ).trans hn1) (ht_deg.trans htSrs),
+    plonkPIOPVerify_eq_true_iff]
+  simpa only [eval_mul, eval_sub, eval_pow, eval_X, eval_one] using
+    congrArg (eval ch.ζ) hquot_mul.symm
 
 /-- `τ`-free shifted-trapdoor extractor for a KZG-compiled PLONK proof: compares `Z(ω * ζ)` and
 the batched evaluation at `ζ` against the honest polynomial evaluations and returns
@@ -407,6 +441,28 @@ the batched evaluation at `ζ` against the honest polynomial evaluations and ret
       some (ζ, kzgExtractTrapdoor claimed pf.πζ (comb.eval ζ) (kzgOpenSingle srs comb ζ).proof)
     else
       none
+
+/-- `plonkKZGExtract` always returns `none` on `plonkKZGProofOfPolys`, since every claimed scalar
+evaluation equals the honest polynomial evaluation. -/
+theorem plonkKZGExtract_proofOfPolys {n : ℕ} (srs : KZGSRS P desc tSrs)
+    (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
+    (ω : ZMod (P.G₀.order desc))
+    (a b c Z tPoly : Polynomial (ZMod (P.G₀.order desc)))
+    (ch : GrandProdChallenges (ZMod (P.G₀.order desc)))
+    (r : Fin 13 → ZMod (P.G₀.order desc)) :
+    plonkKZGExtract srs C k ω a b c Z tPoly
+      (plonkKZGProofOfPolys srs C k ω a b c Z tPoly ch r) ch.ζ r = none := by
+  have hevals : ∀ i : Fin 13,
+      plonkKZGEvals (plonkKZGProofOfPolys srs C k ω a b c Z tPoly ch r) i =
+        (plonkKZGPolys C k ω a b c Z tPoly i).eval ch.ζ := fun i => by
+    fin_cases i <;> rfl
+  have hbatch :
+      (∑ i : Fin 13, r i * plonkKZGEvals (plonkKZGProofOfPolys srs C k ω a b c Z tPoly ch r) i) =
+        (∑ i : Fin 13, r i • plonkKZGPolys C k ω a b c Z tPoly i).eval ch.ζ := by
+    simp_rw [hevals]
+    exact (eval_sum_smul r _ ch.ζ).symm
+  rw [plonkKZGExtract, hbatch]
+  simp [plonkKZGProofOfPolys]
 
 /-- Known-polynomial algebraic step toward KZG-compiled PLONK soundness (not full PLONK knowledge
 soundness or computational `q`-SDH soundness): assuming `(a, b, c, Z, tPoly)` are known degree-`≤
@@ -523,24 +579,26 @@ extractor `plonkKZGExtract` does not return a valid shifted-trapdoor witness `(z
         P.pair desc w (srs.g1Tau - z • P.G₁.generator desc) = P.GT.generator desc)
 
 /-- Known-polynomial algebraic escape-probability step toward KZG-compiled PLONK soundness (not
-full AGM knowledge soundness or a computational `q`-SDH PPT reduction): for fixed degree-`≤ n - 1`
-witness polynomials `(a, b, c)` failing `PlonkSat C w`, adaptive degree-bounded strategies
-`(Z_strat, t_strat)`, faithful base proof commitments fixed before `r`, and arbitrary batched
-opening strategies `πζ_strat`, the probability over uniform `(ch, r)` that `plonkKZGVerify` accepts
-without `plonkKZGExtract` returning a valid shifted-trapdoor witness is at most `(7 * n + 3) / q`.
--/
-theorem plonkKZG_escape_prob_le {n : ℕ} [NeZero n] (htSrs : 3 * n ≤ tSrs)
+full AGM knowledge soundness or a computational `q`-SDH PPT reduction): assuming commitments arise
+from known polynomials of degree at most `tSrs` (the only degree bound an SRS representation gives,
+with `n ≤ tSrs`), for fixed degree-`≤ tSrs` witness polynomials `(a, b, c)` failing `PlonkSat C w`,
+adaptive degree-`≤ tSrs` strategies `(Z_strat, t_strat)`, faithful base proof commitments fixed
+before `r`, and arbitrary batched opening strategies `πζ_strat`, the probability over uniform
+`(ch, r)` that `plonkKZGVerify` accepts without `plonkKZGExtract` returning a valid
+shifted-trapdoor witness is at most `(3 * n + 4 * tSrs + 3) / q` (by `plonkPIOP_sound_le` at
+`D = tSrs` plus `1 / q` from batch-evaluation collision). -/
+theorem plonkKZG_escape_prob_le {n : ℕ} [NeZero n] (htSrs : n ≤ tSrs)
     (τ : ZMod (P.G₀.order desc)) (C : PlonkCircuit (ZMod (P.G₀.order desc)) n)
     (k : Fin 3 → ZMod (P.G₀.order desc)) {ω : ZMod (P.G₀.order desc)} (hω : IsPrimitiveRoot ω n)
     (hinj : Function.Injective (tag (n := n) k ω))
     (a b c : Polynomial (ZMod (P.G₀.order desc)))
-    (ha : a.natDegree ≤ n - 1) (hb : b.natDegree ≤ n - 1) (hc : c.natDegree ≤ n - 1)
+    (ha : a.natDegree ≤ tSrs) (hb : b.natDegree ≤ tSrs) (hc : c.natDegree ≤ tSrs)
     (Z_strat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
       Polynomial (ZMod (P.G₀.order desc)))
-    (hZ : ∀ β γ, (Z_strat β γ).natDegree ≤ n - 1)
+    (hZ : ∀ β γ, (Z_strat β γ).natDegree ≤ tSrs)
     (t_strat : ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) → ZMod (P.G₀.order desc) →
       Polynomial (ZMod (P.G₀.order desc)))
-    (htp : ∀ β γ α, (t_strat β γ α).natDegree ≤ 3 * n)
+    (htp : ∀ β γ α, (t_strat β γ α).natDegree ≤ tSrs)
     (pf_base : GrandProdChallenges (ZMod (P.G₀.order desc)) →
       PlonkKZGProof (ZMod (P.G₀.order desc)) (P.G₀.Carrier desc))
     (πζ_strat : GrandProdChallenges (ZMod (P.G₀.order desc)) →
@@ -558,14 +616,15 @@ theorem plonkKZG_escape_prob_le {n : ℕ} [NeZero n] (htSrs : 3 * n ≤ tSrs)
         (Fin 13 → ZMod (P.G₀.order desc)))).toOuterMeasure
       {x | plonkKZGEscape (P := P) (desc := desc) (tSrs := tSrs) τ C k ω a b c Z_strat t_strat
         pf_base πζ_strat x} ≤
-      ((7 * n + 3 : ℕ) : ℝ≥0∞) / (P.G₀.order desc : ℝ≥0∞) := by
+      ((3 * n + 4 * tSrs + 3 : ℕ) : ℝ≥0∞) / (P.G₀.order desc : ℝ≥0∞) := by
   let q := P.G₀.order desc
   have hcard : Fintype.card (ZMod q) = q := ZMod.card q
   refine (PMF.toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _)
     (fun ch => plonkPIOPVerify C k ω a b c (Z_strat ch.β ch.γ) (t_strat ch.β ch.γ ch.α) ch ≠ true)
-    _ (p_top := ((7 * n + 2 : ℕ) : ℝ≥0∞) / q) (p_bot := (1 : ℝ≥0∞) / q) ?_ ?_).trans
+    _ (p_top := ((3 * n + 4 * tSrs + 2 : ℕ) : ℝ≥0∞) / q) (p_bot := (1 : ℝ≥0∞) / q) ?_ ?_).trans
     (by rw [← ENNReal.add_div]; gcongr; norm_cast)
-  · have hpiop := plonkPIOP_sound_le C k hω hinj a b c ha hb hc Z_strat hZ t_strat htp hunsat
+  · have hpiop := plonkPIOP_sound_le htSrs C k hω hinj a b c ha hb hc Z_strat hZ t_strat
+      (fun β γ α => (Nat.add_le_add_right (htp β γ α) _).trans (by omega)) hunsat
     rw [hcard] at hpiop
     simpa only [not_not] using hpiop
   · intro ch hpiop_ne
@@ -581,9 +640,8 @@ theorem plonkKZG_escape_prob_le {n : ℕ} [NeZero n] (htSrs : 3 * n ≤ tSrs)
           (∑ i : Fin 13, r i * (polys i).eval ch.ζ = ∑ i : Fin 13, r i * evals i) := by
       intro r ⟨hver, hno_ext⟩
       rcases plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl (by omega) τ C k ω a b c
-        (Z_strat ch.β ch.γ) (t_strat ch.β ch.γ ch.α) (ha.trans (by omega)) (hb.trans (by omega))
-        (hc.trans (by omega)) ((hZ ch.β ch.γ).trans (by omega))
-        ((htp ch.β ch.γ ch.α).trans htSrs) { pf_base ch with πζ := πζ_strat ch r }
+        (Z_strat ch.β ch.γ) (t_strat ch.β ch.γ ch.α) ha hb hc (hZ ch.β ch.γ)
+        (htp ch.β ch.γ ch.α) { pf_base ch with πζ := πζ_strat ch r }
         (hcomA ch) (hcomB ch) (hcomC ch) (hcomZ ch) (hcomT ch) ch r hver with
         hpiop | ⟨z, w, hext, htrap⟩ | ⟨hdi, hcoll⟩
       · exact absurd hpiop hpiop_ne

@@ -53,33 +53,37 @@ recovery and sharpness / non-vacuity witnesses:
      `succProbability_plonkKZGCheatGame_le_add_extract_batchColl` lift the known-polynomial
      trichotomy `plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl` directly to `Game` success
      probabilities: `Pr[Cheat] ≤ Pr[Escape] + Pr[Extract]` and
-     `Pr[Cheat] ≤ (7 * n + 2) * E[1 / q] + Pr[Extract] + Pr[BatchColl]`.
+     `Pr[Cheat] ≤ (3 * n + 4 * tSrs + 2) * E[1 / q] + Pr[Extract] + Pr[BatchColl]`.
    * `succWithin_plonkKZGEscapeGame` and `indistinguishable_plonkKZGEscapeGame` lift
-     `plonkKZG_escape_prob_le` to `(7 * n + 3) * (∑' desc, setup m desc * (P.G₀.order desc)⁻¹)`
-     and recover asymptotic `Game.Indistinguishable` for `plonkKZGEscapeGame` whenever `N` is
+     `plonkKZG_escape_prob_le` to `(3 * n + 4 * tSrs + 3) * (∑' desc, setup m desc *
+     (P.G₀.order desc)⁻¹)` under `SRSDegreeBounded (tSrs m)` (`N m ≤ tSrs m`) and recover
+     asymptotic `Game.Indistinguishable` for `plonkKZGEscapeGame` whenever `tSrs` is
      polynomially bounded and the expected inverse group order is negligible.
 3. **Sharpness and non-vacuity witnesses (`not_succWithin_*`, `toOuterMeasure_plonkQuot_*`,
    `succProbability_plonkKZGExtractGame_ge`):** exhibits explicit strategies refuting concrete
    soundness/escape/batch-collision bounds when tag injectivity (`hinj`), wire degree (`ha`),
-   quotient degree (`ht`), SRS degree (`3 * n ≤ tSrs`, via `plonkKZGSrsShortStrategy` /
-   `plonkKZGSrsShortStrategy_valid`), or pre-batching commitment (`CommitBeforeBatch`, via
-   `plonkKZGAdaptiveStrategy` / `plonkKZGAdaptiveStrategy_valid`) is dropped, proves
-   `toOuterMeasure_plonkQuot_Z_degree_sharp` refuting `toOuterMeasure_plonkQuot_eval_eq_le` when
-   `Z.natDegree ≤ n - 1` is dropped, and exhibits trapdoor extraction via
-   `plonkKZGExtractWitnessStrategy`.
+   quotient degree (`ht`), SRS degree bound (`SRSDegreeBounded`, via `plonkKZGSrsShortStrategy` /
+   `plonkKZGSrsShortStrategy_valid`), polynomial SRS growth (`PolynomiallyBounded tSrs`, via
+   `plonkKZGLargeSrsStrategy` / `not_succWithin_plonkKZGEscapeGame_of_largeSrs`), or pre-batching
+   commitment (`CommitBeforeBatch`, via `plonkKZGAdaptiveStrategy` /
+   `plonkKZGAdaptiveStrategy_valid`) is dropped, proves `toOuterMeasure_plonkQuot_Z_degree_sharp`
+   refuting `toOuterMeasure_plonkQuot_eval_eq_le` at `D = n` when `Z.natDegree ≤ n` is dropped,
+   and exhibits trapdoor extraction via `plonkKZGExtractWitnessStrategy`.
 
 ## Scope
 
 * **Original step lift (no `register_result`):** all definitions and theorems here compose the
   standalone bounds of `Plonk.PIOP` and `Plonk.KZG`; no `CslibFrontierResults/` claim is made,
   and remaining gaps toward full computational PLONK soundness (AGM knowledge extraction, uniform
-  PPT `q`-SDH reductions, Fiat–Shamir / random-oracle compilation, and zero-knowledge blinding) are
+  PPT `q`-SDH reductions, Fiat-Shamir / random-oracle compilation, and zero-knowledge blinding) are
   tracked under `#4088`.
 * **Ideal PIOP and known-polynomial (algebraic-prover) model boundaries:** `plonkPIOPSoundnessGame`
   is stated in the ideal-PIOP information-theoretic model where the prover outputs bounded-degree
-  polynomials `(a, b, c, zStrat, tStrat)`. `plonkKZGEscapeGame` and the KZG cheat decompositions
-  operate in the known-polynomial algebraic-step model where `PlonkKZGStrategy` carries explicit
-  polynomials `(a, b, c, zStrat, tStrat)` matching `pf.comA .. pf.comT` (`FaithfulCommitments`),
+  polynomials `(a, b, c, zStrat, tStrat)` satisfying `PlonkPIOPStrategy.WithinDegree`.
+  `plonkKZGEscapeGame` and the KZG cheat decompositions operate in the known-polynomial
+  algebraic-step model where `PlonkKZGStrategy` carries explicit polynomials
+  `(a, b, c, zStrat, tStrat)` matching `pf.comA .. pf.comT` (`FaithfulCommitments`) and bounded
+  only by the SRS degree `tSrs m` (`SRSDegreeBounded (tSrs m)`, with no sub-SRS degree check),
   leaving strict-PPT single-point KZG reductions to
   `CslibFrontier.Crypto.Protocols.KZG.Concrete` (unilateral `BonehBoyenSig.QSDHHard`) and
   `CslibFrontier.Crypto.Computational.KZG.Security` (bilateral `PairingGroupFamily.TSDH`).
@@ -106,6 +110,7 @@ recovery and sharpness / non-vacuity witnesses:
   `Cslib.Crypto.Protocols.Plonk.plonkPIOPSoundnessGame`: strategy interface, honest strategy and
   prover, and verification / soundness games for the PLONK PIOP.
 * `Cslib.Crypto.Protocols.Plonk.PlonkKZGStrategy`, `Cslib.Crypto.Protocols.Plonk.PlonkKZGProver`,
+  `Cslib.Crypto.Protocols.Plonk.PlonkPIOPStrategy.toKZGStrategy`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGHonestStrategy`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGHonestProver`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGEventGame`,
@@ -114,14 +119,15 @@ recovery and sharpness / non-vacuity witnesses:
   `Cslib.Crypto.Protocols.Plonk.plonkKZGExtractOk`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGExtractGame`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGBatchCollGame`,
-  `Cslib.Crypto.Protocols.Plonk.plonkKZGEscapeGame`: KZG prover strategy interface, honest KZG
-  strategy/prover, extraction predicate, and compiled verification, cheating, trapdoor-extraction,
-  batch-collision, and escape `Game`s.
+  `Cslib.Crypto.Protocols.Plonk.plonkKZGEscapeGame`: KZG prover strategy interface, honest-opening
+  PIOP-to-KZG strategy compiler, honest KZG strategy/prover, extraction predicate, and compiled
+  verification, cheating, trapdoor-extraction, batch-collision, and escape `Game`s.
 * `Cslib.Crypto.Protocols.Plonk.plonkPermQuot`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGSrsShortStrategy`,
+  `Cslib.Crypto.Protocols.Plonk.plonkKZGLargeSrsStrategy`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGAdaptiveStrategy`,
   `Cslib.Crypto.Protocols.Plonk.plonkKZGExtractWitnessStrategy`: explicit quadratic permutation
-  quotient polynomial and non-computable cheating / trapdoor-extraction witness strategies.
+  quotient polynomial and cheating / trapdoor-extraction witness strategies.
 
 ## Main results
 
@@ -135,13 +141,14 @@ recovery and sharpness / non-vacuity witnesses:
   `Cslib.Crypto.Protocols.Plonk.succWithin_plonkKZGEscapeGame`,
   `Cslib.Crypto.Protocols.Plonk.succProbability_plonkKZGCheatGame_le_escape_add_extract`,
   `Cslib.Crypto.Protocols.Plonk.indistinguishable_plonkKZGEscapeGame`: concrete completeness,
-  batch-collision bound, probability-level known-polynomial decompositions, `(7 * n + 3) * E[1 / q]`
-  escape bound, and asymptotic escape-game indistinguishability.
+  batch-collision bound, probability-level known-polynomial decompositions,
+  `(3 * n + 4 * tSrs + 3) * E[1 / q]` escape bound, and asymptotic escape-game indistinguishability.
 * `Cslib.Crypto.Protocols.Plonk.not_succWithin_plonkPIOPSoundnessGame_of_not_injective`,
   `Cslib.Crypto.Protocols.Plonk.not_succWithin_plonkPIOPSoundnessGame_of_degreeExceeded`,
   `Cslib.Crypto.Protocols.Plonk.not_succWithin_plonkPIOPSoundnessGame_of_quotDegreeExceeded`,
   `Cslib.Crypto.Protocols.Plonk.toOuterMeasure_plonkQuot_Z_degree_sharp`,
   `Cslib.Crypto.Protocols.Plonk.not_succWithin_plonkKZGEscapeGame_of_srsShort`,
+  `Cslib.Crypto.Protocols.Plonk.not_succWithin_plonkKZGEscapeGame_of_largeSrs`,
   `Cslib.Crypto.Protocols.Plonk.not_succWithin_plonkKZGBatchCollGame_of_adaptive`,
   `Cslib.Crypto.Protocols.Plonk.not_succWithin_plonkKZGEscapeGame_of_adaptive`,
   `Cslib.Crypto.Protocols.Plonk.succProbability_plonkKZGExtractGame_ge`: sharpness and non-vacuity
@@ -322,14 +329,15 @@ theorem indistinguishableWithin_plonkPIOPVerifyGame_valid {F : ℕ → Type} {Re
     congrArg (eval ch.ζ) hqm.symm
 
 private theorem plonkPIOPVerify_measure_le {F : Type*} [Field F] [DecidableEq F] [Fintype F]
-    {n : ℕ} [NeZero n] (C : PlonkCircuit F n) (k : Fin 3 → F) {ω : F}
+    {n D : ℕ} [NeZero n] (hD : n ≤ D) (C : PlonkCircuit F n) (k : Fin 3 → F) {ω : F}
     (hω : IsPrimitiveRoot ω n) (hinj : Function.Injective (tag (n := n) k ω))
-    (st : PlonkPIOPStrategy F n) (hdeg : st.WithinDegree) :
+    (st : PlonkPIOPStrategy F n) (ha : st.a.natDegree ≤ D) (hb : st.b.natDegree ≤ D)
+    (hc : st.c.natDegree ≤ D) (hZ : ∀ β γ, (st.zStrat β γ).natDegree ≤ D)
+    (ht : ∀ β γ α, (st.tStrat β γ α).natDegree + n ≤ 4 * D) :
     (PMF.uniformOfFintype (GrandProdChallenges F)).toOuterMeasure
         {ch | plonkPIOPVerify C k ω st.a st.b st.c (st.zStrat ch.β ch.γ)
             (st.tStrat ch.β ch.γ ch.α) ch = true ∧ ¬ PlonkSat C (st.witness ω)} ≤
-      ((7 * n + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  obtain ⟨ha, hb, hc, hZ, ht⟩ := hdeg
+      ((3 * n + 4 * D + 2 : ℕ) : ℝ≥0∞) / Fintype.card F := by
   by_cases hsat : PlonkSat C (st.witness ω)
   · have hemp : {ch : GrandProdChallenges F |
         plonkPIOPVerify C k ω st.a st.b st.c (st.zStrat ch.β ch.γ)
@@ -340,7 +348,7 @@ private theorem plonkPIOPVerify_measure_le {F : Type*} [Field F] [DecidableEq F]
         plonkPIOPVerify C k ω st.a st.b st.c (st.zStrat ch.β ch.γ)
           (st.tStrat ch.β ch.γ ch.α) ch = true}) fun _ h => by
         simp only [Set.mem_ofPred_eq] at h ⊢; exact h.1).trans ?_
-    exact plonkPIOP_sound_le C k hω hinj st.a st.b st.c ha hb hc st.zStrat hZ st.tStrat ht hsat
+    exact plonkPIOP_sound_le hD C k hω hinj st.a st.b st.c ha hb hc st.zStrat hZ st.tStrat ht hsat
 
 /-- **PLONK ideal-PIOP concrete soundness:** in the information-theoretic ideal-PIOP model, for
 any primitive root `ω m`, injective coset tags `tag (k m) (ω m)`, and degree-bounded prover
@@ -364,8 +372,13 @@ theorem succWithin_plonkPIOPSoundnessGame {F : ℕ → Type} {Resource : Type*}
           (st.tStrat ch.β ch.γ ch.α) ch = true ∧ ¬ PlonkSat (C m) (st.witness (ω m)))) true ≤
       ((7 * N m + 2 : ℕ) : ℝ≥0∞) / Fintype.card (F m) := by
     refine PMF.bind_apply_le_on_support (P.prove m) fun st hst => ?_
+    obtain ⟨ha, hb, hc, hZ, ht⟩ := hdeg st hst
     rw [PMF.map_decide_apply_true]
-    exact plonkPIOPVerify_measure_le (C m) (k m) hω hinj st (hdeg st hst)
+    simpa only [show 3 * N m + 4 * N m + 2 = 7 * N m + 2 by omega] using
+      plonkPIOPVerify_measure_le le_rfl (C m) (k m) hω hinj st (ha.trans (Nat.sub_le _ _))
+        (hb.trans (Nat.sub_le _ _)) (hc.trans (Nat.sub_le _ _))
+        (fun β γ => (hZ β γ).trans (Nat.sub_le _ _))
+        (fun β γ α => (Nat.add_le_add_right (ht β γ α) _).trans (by omega))
   ennreal_to_nnreal using hle
 
 /-- **Asymptotic recovery for ideal-PIOP PLONK soundness:** in the information-theoretic ideal-PIOP
@@ -426,10 +439,21 @@ structure PlonkKZGStrategy (P : PairingGroupFamily) (desc : P.G₀.Desc) (n : �
   zStrat := st.zStrat
   tStrat := st.tStrat
 
-/-- Standard PLONK degree bounds on the polynomials carried by `st : PlonkKZGStrategy`. -/
-@[expose] def PlonkKZGStrategy.WithinDegree {P : PairingGroupFamily} {desc : P.G₀.Desc} {n : ℕ}
-    (st : PlonkKZGStrategy P desc n) : Prop :=
-  st.toPIOPStrategy.WithinDegree
+/-- Honest-commitment, honest-opening KZG compilation of an ideal-PIOP strategy `st` via
+`plonkKZGProofOfPolys` (requiring no trapdoor `τ`). -/
+@[expose] noncomputable def PlonkPIOPStrategy.toKZGStrategy {P : PairingGroupFamily}
+    {desc : P.G₀.Desc} {n tSrs : ℕ} (srs : KZGSRS P desc tSrs)
+    (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
+    (ω : ZMod (P.G₀.order desc))
+    (st : PlonkPIOPStrategy (ZMod (P.G₀.order desc)) n) :
+    PlonkKZGStrategy P desc n where
+  a := st.a
+  b := st.b
+  c := st.c
+  zStrat := st.zStrat
+  tStrat := st.tStrat
+  pf ch r := plonkKZGProofOfPolys srs C k ω st.a st.b st.c (st.zStrat ch.β ch.γ)
+    (st.tStrat ch.β ch.γ ch.α) ch r
 
 /-- SRS degree-bound predicate: all polynomials carried by `st` have degree at most `tSrs`. -/
 @[expose] def PlonkKZGStrategy.SRSDegreeBounded {P : PairingGroupFamily} {desc : P.G₀.Desc} {n : ℕ}
@@ -467,19 +491,14 @@ structure PlonkKZGProver (P : PairingGroupFamily) (tSrs N : ℕ → ℕ) where
   /-- Distribution over KZG-compiled PLONK prover strategies at `(m, desc, srs)`. -/
   prove : ∀ (m : ℕ) (desc : P.G₀.Desc), KZGSRS P desc (tSrs m) → PMF (PlonkKZGStrategy P desc (N m))
 
-/-- Honest KZG-compiled PLONK strategy constructed from `plonkKZGProve`. -/
+/-- Honest KZG-compiled PLONK strategy compiling `plonkPIOPHonestStrategy` via
+`PlonkPIOPStrategy.toKZGStrategy`. -/
 @[expose] noncomputable def plonkKZGHonestStrategy {P : PairingGroupFamily} {desc : P.G₀.Desc}
     {n tSrs : ℕ} [NeZero n] (srs : KZGSRS P desc tSrs)
     (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
     (ω : ZMod (P.G₀.order desc)) (w : PlonkWitness (ZMod (P.G₀.order desc)) n) :
-    PlonkKZGStrategy P desc n where
-  a := subgroupInterp n ω w.a
-  b := subgroupInterp n ω w.b
-  c := subgroupInterp n ω w.c
-  zStrat := plonkGrandProd k ω C.σ w
-  tStrat β γ α := plonkQuotPoly C k ω (subgroupInterp n ω w.a) (subgroupInterp n ω w.b)
-    (subgroupInterp n ω w.c) (plonkGrandProd k ω C.σ w β γ) β γ α
-  pf ch r := plonkKZGProve srs C k ω w ch r
+    PlonkKZGStrategy P desc n :=
+  (plonkPIOPHonestStrategy C k ω w).toKZGStrategy srs C k ω
 
 /-- Deterministic honest KZG-compiled PLONK prover for `(C, k, ω, w)`. -/
 @[expose] noncomputable def plonkKZGHonestProver (P : PairingGroupFamily) (tSrs N : ℕ → ℕ)
@@ -813,24 +832,24 @@ theorem succProbability_plonkKZGCheatGame_le_escape_add_extract (P : PairingGrou
 
 /-- **Known-polynomial algebraic-step PLONK extraction trichotomy:** in the known-polynomial
 algebraic prover model (not full AGM knowledge extraction or computational `q`-SDH security),
-whenever `N m - 1 ≤ tSrs m`, every supported group description `desc` has primitive `ω m desc`
+whenever `N m ≤ tSrs m`, every supported group description `desc` has primitive `ω m desc`
 and injective tags `tag (k m desc) (ω m desc)`, and every strategy in `prover`'s support has
-`WithinDegree`, `SRSDegreeBounded (tSrs m)`, and `FaithfulCommitments`, cheating probability is
-bounded by `(7 * N m + 2) * E[1 / order]` plus the concrete extraction and batch-collision
+`SRSDegreeBounded (tSrs m)` and `FaithfulCommitments`, cheating probability is bounded by
+`(3 * N m + 4 * tSrs m + 2) * E[1 / order]` plus the concrete extraction and batch-collision
 probabilities on the *same* `prover`. -/
 theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
     (k : ∀ (_ : ℕ) (desc : P.G₀.Desc), Fin 3 → ZMod (P.G₀.order desc))
     (ω : ∀ (_ : ℕ) (desc : P.G₀.Desc), ZMod (P.G₀.order desc))
-    (prover : PlonkKZGProver P tSrs N) (m : ℕ) (htSrs : N m - 1 ≤ tSrs m)
+    (prover : PlonkKZGProver P tSrs N) (m : ℕ) (htSrs : N m ≤ tSrs m)
     (hvalid : ∀ desc ∈ (setup m).support, IsPrimitiveRoot (ω m desc) (N m) ∧
       Function.Injective (tag (n := N m) (k m desc) (ω m desc)) ∧
       ∀ τ, let srs := KZGSRS.setup P desc (tSrs m) τ
         ∀ st ∈ (prover.prove m desc srs).support,
-          st.WithinDegree ∧ st.SRSDegreeBounded (tSrs m) ∧ st.FaithfulCommitments srs) :
+          st.SRSDegreeBounded (tSrs m) ∧ st.FaithfulCommitments srs) :
     Game.succProbability (plonkKZGCheatGame P setup tSrs N C k ω prover m) ≤
-      ((7 * N m + 2 : ℕ) : ℝ≥0) *
+      ((3 * N m + 4 * tSrs m + 2 : ℕ) : ℝ≥0) *
           (∑' desc : P.G₀.Desc, setup m desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal +
         Game.succProbability (plonkKZGExtractGame P setup tSrs N C k ω prover m) +
         Game.succProbability (plonkKZGBatchCollGame P setup tSrs N C k ω prover m) := by
@@ -846,10 +865,10 @@ theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingG
         Game.succProbability (plonkKZGBatchCollGame P setup tSrs N C k ω prover m) := by
     refine plonkKZGEventGame_le_add P setup tSrs N _ piopPred _ prover m
       fun desc hdesc τ st hst ch r hesc => ?_
-    obtain ⟨_, ⟨haS, hbS, hcS, hZS, htS⟩, hfc⟩ := (hvalid desc hdesc).2.2 τ st hst
+    obtain ⟨⟨haS, hbS, hcS, hZS, htS⟩, hfc⟩ := (hvalid desc hdesc).2.2 τ st hst
     obtain ⟨hcomA, hcomB, hcomC, hcomZ, hcomT⟩ := hfc ch r
     simp only [decide_eq_true_classical] at hesc
-    rcases plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl htSrs τ (C m desc) (k m desc)
+    rcases plonkKZGVerify_piop_or_extractTrapdoor_or_batchColl (by omega) τ (C m desc) (k m desc)
       (ω m desc) st.a st.b st.c (st.zStrat ch.β ch.γ) (st.tStrat ch.β ch.γ ch.α)
       haS hbS hcS (hZS _ _) (htS _ _ _) (st.pf ch r) hcomA hcomB hcomC hcomZ hcomT ch r
       hesc.1 with hpiop | hext | hbc
@@ -857,12 +876,12 @@ theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingG
     · exact False.elim (hesc.2.2 hext)
     · exact Or.inr (by let := Classical.propDecidable; exact decide_eq_true hbc)
   have hpiop : Game.succProbability (plonkKZGEventGame P setup tSrs N piopPred prover m) ≤
-      ((7 * N m + 2 : ℕ) : ℝ≥0) *
+      ((3 * N m + 4 * tSrs m + 2 : ℕ) : ℝ≥0) *
         (∑' desc : P.G₀.Desc, setup m desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal := by
-    refine plonkKZGEventGame_succ_le P setup tSrs N piopPred prover m (7 * N m + 2)
-      fun desc hdesc τ st hst => ?_
+    refine plonkKZGEventGame_succ_le P setup tSrs N piopPred prover m
+      (3 * N m + 4 * tSrs m + 2) fun desc hdesc τ st hst => ?_
     obtain ⟨hω, hinj, hsupp⟩ := hvalid desc hdesc
-    obtain ⟨hdeg, _, _⟩ := hsupp τ st hst
+    obtain ⟨⟨haS, hbS, hcS, hZS, htS⟩, _⟩ := hsupp τ st hst
     have _ : Fact (Nat.Prime (P.G₀.order desc)) := ⟨P.G₀.prime_order desc⟩
     rw [show {x : GrandProdChallenges (ZMod (P.G₀.order desc)) ×
           (Fin 13 → ZMod (P.G₀.order desc)) |
@@ -877,7 +896,11 @@ theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingG
         (st.zStrat ch.β ch.γ) (st.tStrat ch.β ch.γ ch.α) ch = true ∧
         ¬ PlonkSat (C m desc) (st.toPIOPStrategy.witness (ω m desc)))]
     simpa only [PlonkKZGStrategy.toPIOPStrategy, ZMod.card] using
-      plonkPIOPVerify_measure_le (C m desc) (k m desc) hω hinj st.toPIOPStrategy hdeg
+      plonkPIOPVerify_measure_le htSrs (C m desc) (k m desc) hω hinj st.toPIOPStrategy
+        haS hbS hcS hZS (fun β γ α => by
+          dsimp [PlonkKZGStrategy.toPIOPStrategy]
+          have := htS β γ α
+          omega)
   refine
     (succProbability_plonkKZGCheatGame_le_escape_add_extract P setup tSrs N C k ω prover m).trans
       ?_
@@ -886,11 +909,12 @@ theorem succProbability_plonkKZGCheatGame_le_add_extract_batchColl (P : PairingG
 
 /-- **Known-polynomial algebraic-step PLONK escape-probability bound:** in the known-polynomial
 algebraic prover model (strategy-supplied polynomials matching commitments via
-`FaithfulCommitments`, not full AGM extraction or computational `q`-SDH security), when
-`3 * N m ≤ tSrs m`, every supported group description `desc` has primitive `ω m desc` and
-injective coset tags `tag (k m desc) (ω m desc)`, and every strategy in `prover`'s support has
-`WithinDegree`, `FaithfulCommitments`, and `CommitBeforeBatch`, winning `plonkKZGEscapeGame`
-(which excludes `plonkKZGExtractOk`) has probability at most `(7 * N m + 3 : ℝ≥0)` times
+`FaithfulCommitments` and bounded only by the SRS degree `tSrs m`, not full AGM extraction or
+computational `q`-SDH security), when `N m ≤ tSrs m`, every supported group description `desc` has
+primitive `ω m desc` and injective coset tags `tag (k m desc) (ω m desc)`, and every strategy in
+`prover`'s support has `SRSDegreeBounded (tSrs m)`, `FaithfulCommitments`, and `CommitBeforeBatch`,
+winning `plonkKZGEscapeGame` (which excludes `plonkKZGExtractOk`) has probability at most
+`(3 * N m + 4 * tSrs m + 3 : ℝ≥0)` times
 `(∑' desc, setup m desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal`. -/
 theorem succWithin_plonkKZGEscapeGame (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
@@ -898,18 +922,18 @@ theorem succWithin_plonkKZGEscapeGame (P : PairingGroupFamily)
     (k : ∀ (_ : ℕ) (desc : P.G₀.Desc), Fin 3 → ZMod (P.G₀.order desc))
     (ω : ∀ (_ : ℕ) (desc : P.G₀.Desc), ZMod (P.G₀.order desc))
     {Resource : Type*} {Within : ℕ → Resource → PlonkKZGProver P tSrs N → Prop}
-    (hvalid : ∀ m r prover, Within m r prover → 3 * N m ≤ tSrs m ∧
+    (hvalid : ∀ m r prover, Within m r prover → N m ≤ tSrs m ∧
       ∀ desc ∈ (setup m).support, IsPrimitiveRoot (ω m desc) (N m) ∧
         Function.Injective (tag (n := N m) (k m desc) (ω m desc)) ∧
         ∀ τ, let srs := KZGSRS.setup P desc (tSrs m) τ
           ∀ st ∈ (prover.prove m desc srs).support,
-            st.WithinDegree ∧ st.FaithfulCommitments srs ∧ st.CommitBeforeBatch) :
+            st.SRSDegreeBounded (tSrs m) ∧ st.FaithfulCommitments srs ∧ st.CommitBeforeBatch) :
     Game.SuccWithin (plonkKZGEscapeGame P setup tSrs N C k ω) Within
-      (fun m _ => ((7 * N m + 3 : ℕ) : ℝ≥0) *
+      (fun m _ => ((3 * N m + 4 * tSrs m + 3 : ℕ) : ℝ≥0) *
         (∑' desc : P.G₀.Desc, setup m desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal) := by
   intro m r prover hw
   obtain ⟨htSrs, hdesc⟩ := hvalid m r prover hw
-  refine plonkKZGEventGame_succ_le P setup tSrs N _ prover m (7 * N m + 3)
+  refine plonkKZGEventGame_succ_le P setup tSrs N _ prover m (3 * N m + 4 * tSrs m + 3)
     fun desc hmem τ st hst => ?_
   obtain ⟨hω, hinj, hsupp⟩ := hdesc desc hmem
   obtain ⟨⟨ha, hb, hc, hZ, ht⟩, hfc, hcb⟩ := hsupp τ st hst
@@ -942,41 +966,40 @@ theorem succWithin_plonkKZGEscapeGame (P : PairingGroupFamily)
         (fun ch => (hfc ch 0).2.2.2.1) (fun ch => (hfc ch 0).2.2.2.2) hsat
 
 /-- **Asymptotic recovery for `plonkKZGEscapeGame` in the known-polynomial algebraic-step model:**
-for known-polynomial algebraic provers whose supported strategies satisfy `WithinDegree`,
-`FaithfulCommitments`, and `CommitBeforeBatch` over supported group descriptions with primitive
-roots and injective coset tags (with `3 * N m ≤ tSrs m`, not full AGM extraction or computational
-`q`-SDH security), when `N` is polynomially bounded and the expected inverse group order is
-negligible, `plonkKZGEscapeGame` (excluding `plonkKZGExtractOk`) is `Game.Indistinguishable` from
-`PMF.pure false`. -/
+for known-polynomial algebraic provers whose supported strategies satisfy
+`SRSDegreeBounded (tSrs m)`, `FaithfulCommitments`, and `CommitBeforeBatch` over supported group
+descriptions with primitive roots and injective coset tags (with `N m ≤ tSrs m`, not full AGM
+extraction or computational `q`-SDH security), when `tSrs` is polynomially bounded and the
+expected inverse group order is negligible, `plonkKZGEscapeGame` (excluding `plonkKZGExtractOk`)
+is `Game.Indistinguishable` from `PMF.pure false`. -/
 theorem indistinguishable_plonkKZGEscapeGame (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
     (k : ∀ (_ : ℕ) (desc : P.G₀.Desc), Fin 3 → ZMod (P.G₀.order desc))
     (ω : ∀ (_ : ℕ) (desc : P.G₀.Desc), ZMod (P.G₀.order desc))
     {Admissible : PlonkKZGProver P tSrs N → Prop}
-    (hvalid : ∀ P', Admissible P' → ∀ᶠ m in Filter.atTop, 3 * N m ≤ tSrs m ∧
+    (hvalid : ∀ P', Admissible P' → ∀ᶠ m in Filter.atTop, N m ≤ tSrs m ∧
       ∀ desc ∈ (setup m).support, IsPrimitiveRoot (ω m desc) (N m) ∧
         Function.Injective (tag (n := N m) (k m desc) (ω m desc)) ∧
         ∀ τ, let srs := KZGSRS.setup P desc (tSrs m) τ
           ∀ st ∈ (P'.prove m desc srs).support,
-            st.WithinDegree ∧ st.FaithfulCommitments srs ∧ st.CommitBeforeBatch)
-    (hN : PolynomiallyBounded N)
+            st.SRSDegreeBounded (tSrs m) ∧ st.FaithfulCommitments srs ∧ st.CommitBeforeBatch)
+    (htSrs : PolynomiallyBounded tSrs)
     (hinv : Negligible (fun m =>
       (∑' desc : P.G₀.Desc, setup m desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal)) :
     Game.Indistinguishable (plonkKZGEscapeGame P setup tSrs N C k ω) (fun _ _ => PMF.pure false)
       Admissible := by
-  refine ((Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
-    (succWithin_plonkKZGEscapeGame P setup tSrs N C k ω (Within := fun m (_ : Unit) P' =>
-      3 * N m ≤ tSrs m ∧ ∀ desc ∈ (setup m).support, IsPrimitiveRoot (ω m desc) (N m) ∧
-        Function.Injective (tag (n := N m) (k m desc) (ω m desc)) ∧
-        ∀ τ, let srs := KZGSRS.setup P desc (tSrs m) τ
-          ∀ st ∈ (P'.prove m desc srs).support,
-            st.WithinDegree ∧ st.FaithfulCommitments srs ∧ st.CommitBeforeBatch)
-      fun _ _ _ h => h)).indistinguishable (fun _ => True)
-    (fun P' hP' => ⟨fun _ => (), trivial, hvalid P' hP'⟩) fun _ _ => ?_
-  have hpoly : PolynomiallyBounded (fun m => 7 * N m + 3) :=
-    ((PolynomiallyBounded.const 7).mul hN).add (.const 3)
-  exact hinv.polynomiallyBounded_mul hpoly
+  intro P' hP'
+  have hpoly : PolynomiallyBounded (fun m => 7 * tSrs m + 3) :=
+    ((PolynomiallyBounded.const 7).mul htSrs).add (.const 3)
+  refine negligible_of_eventually_le (hinv.polynomiallyBounded_mul hpoly)
+    ((hvalid P' hP').mono fun m hw => ?_)
+  dsimp only
+  rw [Game.advantage_pure_false]
+  refine (succWithin_plonkKZGEscapeGame P setup tSrs N C k ω
+    (Within := fun m' (_ : Unit) P'' => m' = m ∧ P'' = P')
+    (fun _ _ _ ⟨h1, h2⟩ => h1 ▸ h2 ▸ hw) m () P' ⟨rfl, rfl⟩).trans ?_
+  exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (by have := hw.1; omega)) zero_le
 
 end KZGConcrete
 
@@ -1216,6 +1239,23 @@ theorem not_succWithin_plonkPIOPSoundnessGame_of_degreeExceeded {Resource : Type
     have hne : q m₀ - 1 ≠ 0 := Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime (q m₀)).one_lt
     simp [hC₀, PlonkPIOPStrategy.witness, subgroupNodes, hω₀, hne] at h0
 
+private theorem plonkPIOPVerify_fermatQuot {q n : ℕ} [Fact (Nat.Prime q)] [NeZero n]
+    (hn : n = 1) {C : PlonkCircuit (ZMod q) n} (hC : C = ⟨0, 0, 0, 0, fun _ => 1, 1⟩)
+    (k : Fin 3 → ZMod q) {ω : ZMod q} (hω : ω = 1)
+    {ch : GrandProdChallenges (ZMod q)} (hζ : ch.ζ ≠ 1) :
+    plonkPIOPVerify C k ω 0 0 0 (Polynomial.C 1)
+      ((X - 1) ^ (q - 2) + Polynomial.C ch.α * plonkPermQuot k ch.β ch.γ) ch = true := by
+  have hω1 : IsPrimitiveRoot (1 : ZMod q) n := by rw [hn]; exact IsPrimitiveRoot.one
+  have h2 : 2 ≤ q := (Fact.out : Nat.Prime q).two_le
+  rw [plonkPIOPVerify_eq_true_iff, eval_plonkAggPoly, hC, hω]
+  conv_rhs => rw [hn]
+  simp only [eval_zero, mul_zero, zero_add, add_zero, eval_C, eval_add, eval_mul, eval_sub,
+    sub_self, eval_one, one_mul, subgroupInterp_one hn hω1, eval_permSigPoly_one_id hn rfl,
+    pow_one, eval_pow, eval_X, add_mul _ _ (ch.ζ - 1), mul_assoc ch.α _ (ch.ζ - 1),
+    eval_plonkPermQuot_mul k ch]
+  rw [← pow_succ, show q - 2 + 1 = q - 1 by omega,
+    ZMod.pow_card_sub_one_eq_one (sub_ne_zero.mpr hζ)]
+
 /-- **Quotient-degree sharpness (`ht`):** dropping `tStrat.natDegree ≤ 3 * n` over `ZMod (q m₀)`
 with `qC = 1` on `N m₀ = 1, ω m₀ = 1` allows
 `tStrat β γ α = (X - 1)^(q m₀ - 2) + C α * plonkPermQuot (k m₀) β γ` (degree `q m₀ - 2 > 3` for
@@ -1233,25 +1273,16 @@ theorem not_succWithin_plonkPIOPSoundnessGame_of_quotDegreeExceeded {Resource : 
       fun β γ α => (X - 1) ^ (q m₀ - 2) + Polynomial.C α * plonkPermQuot (k m₀) β γ⟩)
     (hw : Within m₀ r₀ P) (hε : ε m₀ r₀ < ((q m₀ - 1 : ℕ) : ℝ≥0) / (q m₀ : ℝ≥0)) :
     ¬ Game.SuccWithin (plonkPIOPSoundnessGame C k ω) Within ε := by
-  refine not_succWithin_plonkPIOP_of_pure_zeta_ne_one q C k ω Within ε hw hε hP fun ch hζ => ?_
-  have hω1 : IsPrimitiveRoot (1 : ZMod (q m₀)) (N m₀) := by rw [hN₀]; exact IsPrimitiveRoot.one
-  have hsub1 : ch.ζ - 1 ≠ 0 := sub_ne_zero.mpr hζ
-  have h2 : 2 ≤ q m₀ := (Fact.out : Nat.Prime (q m₀)).two_le
-  refine ⟨?_, fun ⟨hgate, _⟩ => ?_⟩
-  · rw [plonkPIOPVerify_eq_true_iff, eval_plonkAggPoly, hC₀, hω₀]
-    conv_rhs => rw [hN₀]
-    simp only [eval_zero, mul_zero, zero_add, add_zero, eval_C, eval_add, eval_mul, eval_sub,
-      sub_self, eval_one, one_mul, subgroupInterp_one hN₀ hω1, eval_permSigPoly_one_id hN₀ rfl,
-      pow_one, eval_pow, eval_X, add_mul _ _ (ch.ζ - 1), mul_assoc ch.α _ (ch.ζ - 1),
-      eval_plonkPermQuot_mul (k m₀) ch]
-    rw [← pow_succ, show q m₀ - 2 + 1 = q m₀ - 1 by omega, ZMod.pow_card_sub_one_eq_one hsub1]
-  · have h0 := hgate ⟨0, hN₀.symm ▸ Nat.zero_lt_one⟩
-    simp [hC₀, PlonkPIOPStrategy.witness] at h0
+  refine not_succWithin_plonkPIOP_of_pure_zeta_ne_one q C k ω Within ε hw hε hP fun ch hζ =>
+    ⟨plonkPIOPVerify_fermatQuot hN₀ hC₀ (k m₀) hω₀ hζ, fun ⟨hgate, _⟩ => ?_⟩
+  have h0 := hgate ⟨0, hN₀.symm ▸ Nat.zero_lt_one⟩
+  simp [hC₀, PlonkPIOPStrategy.witness] at h0
 
 /-- **Grand-product degree sharpness (`hZ` on `toOuterMeasure_plonkQuot_eval_eq_le`):** dropping
-`Z.natDegree ≤ n - 1` allows `Z = 2 - (X - 1)^(q - 1)` on `n = 1` with `C = 0, a = b = c = 0,
-t = 0, α = 1`, violating `(X - 1) ∣ plonkAggPoly` while passing `plonkPIOPVerify` at every `ζ ≠ 1`
-(probability at least `(q - 1) / q`, exceeding `4 / q` whenever `q > 5`). -/
+`Z.natDegree ≤ D` (i.e., `Z.natDegree ≤ n` at `D = n = 1`) allows `Z = 2 - (X - 1)^(q - 1)` with
+`C = 0, a = b = c = 0, t = 0, α = 1`, violating `(X - 1) ∣ plonkAggPoly` while passing
+`plonkPIOPVerify` at every `ζ ≠ 1` (probability at least `(q - 1) / q`, exceeding `4 / q` whenever
+`q > 5`). -/
 theorem toOuterMeasure_plonkQuot_Z_degree_sharp (q : ℕ) [Fact (Nat.Prime q)] :
     let circ : PlonkCircuit (ZMod q) 1 := ⟨0, 0, 0, 0, 0, 1⟩
     let Z : (ZMod q)[X] := 2 - (X - 1) ^ (q - 1)
@@ -1287,10 +1318,10 @@ theorem toOuterMeasure_plonkQuot_Z_degree_sharp (q : ℕ) [Fact (Nat.Prime q)] :
       rw [Set.mem_ofPred_eq, plonkPIOPVerify_eq_true_iff, eval_plonkAggPoly]
       simp [circ, subgroupInterp_one rfl hω1, hperm, hZζ]
 
-/-- **Short-SRS (`htSrs` dropped) KZG cheating strategy (`tSrs = 2 < 3 * 1`):** `noncomputable`
-unbounded strategy recovering ideal trapdoor `τ` from `srs.g0Pow 1` via `Classical.choose` on
-`P.G₀.smul_generator_surjective` (not an efficient attacker), committing honestly to `tStrat = X^3`
-(which truncates to `0` under a degree-`2` SRS), and setting
+/-- **Short-SRS (`SRSDegreeBounded` dropped) KZG cheating strategy (`tSrs = 2 < 3` on `n = 1`):**
+`noncomputable` unbounded strategy recovering ideal trapdoor `τ` from `srs.g0Pow 1` via
+`Classical.choose` on `P.G₀.smul_generator_surjective` (not an efficient attacker), committing
+honestly to `tStrat = X^3` (which truncates to `0` under a degree-`2` SRS), and setting
 `evalT = (1 + α * Δ) * (ζ - 1)⁻¹` where `Δ` is the `n = 1, ω = 1, σ = 1` permutation polynomial
 difference `(β * (k 0 * ζ) + γ) * (β * (k 1 * ζ) + γ) * (β * (k 2 * ζ) + γ) -`
 `(β * k 0 + γ) * (β * k 1 + γ) * (β * k 2 + γ)` while forging `πζ` against the truncated
@@ -1335,21 +1366,24 @@ private theorem choose_srs_tau_eq {P : PairingGroupFamily} {desc : P.G₀.Desc} 
     (Classical.choose_spec (P.G₀.smul_generator_surjective desc
       ((KZGSRS.setup P desc d τ).g0Pow ⟨1, by omega⟩))).trans (by simp [KZGSRS.setup])
 
-/-- `plonkKZGSrsShortStrategy` satisfies `WithinDegree`, `FaithfulCommitments`, and
-`CommitBeforeBatch` whenever `1 ≤ n`, `1 ≤ tSrs`, and `tSrs ≤ 2`. -/
+/-- `plonkKZGSrsShortStrategy` satisfies `st.toPIOPStrategy.WithinDegree`, `FaithfulCommitments`,
+and `CommitBeforeBatch`, while violating `SRSDegreeBounded tSrs`, whenever `1 ≤ n`, `1 ≤ tSrs`,
+and `tSrs ≤ 2`. -/
 theorem plonkKZGSrsShortStrategy_valid {P : PairingGroupFamily} {desc : P.G₀.Desc} {n tSrs : ℕ}
     (hn : 1 ≤ n) (ht1 : 1 ≤ tSrs) (ht2 : tSrs ≤ 2) (τ : ZMod (P.G₀.order desc))
     (k : Fin 3 → ZMod (P.G₀.order desc)) :
     let srs := KZGSRS.setup P desc tSrs τ
     let st : PlonkKZGStrategy P desc n := plonkKZGSrsShortStrategy ht1 srs k
-    st.WithinDegree ∧ st.FaithfulCommitments srs ∧ st.CommitBeforeBatch := by
+    st.toPIOPStrategy.WithinDegree ∧ ¬ st.SRSDegreeBounded tSrs ∧
+      st.FaithfulCommitments srs ∧ st.CommitBeforeBatch := by
   intro srs st
+  have _ : Fact (Nat.Prime (P.G₀.order desc)) := ⟨P.G₀.prime_order desc⟩
   have hX3 : kzgCommit srs ((X : (ZMod (P.G₀.order desc))[X]) ^ 3) = 0 := by
     simp only [kzgCommit]
     refine Finset.sum_eq_zero fun i _ => ?_
     have hi : i.val ≠ 3 := by omega
     simp [coeff_X_pow, hi]
-  rw [PlonkKZGStrategy.WithinDegree, PlonkPIOPStrategy.WithinDegree,
+  rw [PlonkPIOPStrategy.WithinDegree, PlonkKZGStrategy.SRSDegreeBounded,
     PlonkKZGStrategy.FaithfulCommitments, PlonkKZGStrategy.CommitBeforeBatch]
   refine ⟨⟨by simp [st, plonkKZGSrsShortStrategy, PlonkKZGStrategy.toPIOPStrategy],
       by simp [st, plonkKZGSrsShortStrategy, PlonkKZGStrategy.toPIOPStrategy],
@@ -1358,6 +1392,11 @@ theorem plonkKZGSrsShortStrategy_valid {P : PairingGroupFamily} {desc : P.G₀.D
       fun _ _ _ => by
         dsimp [st, plonkKZGSrsShortStrategy, PlonkKZGStrategy.toPIOPStrategy]
         exact (natDegree_X_pow_le 3).trans (by omega)⟩,
+    fun h => by
+      have h3 := h.2.2.2.2 0 0 0
+      dsimp [st, plonkKZGSrsShortStrategy] at h3
+      rw [natDegree_X_pow] at h3
+      omega,
     fun _ _ => ⟨by simp [st, plonkKZGSrsShortStrategy, kzgCommit_zero],
       by simp [st, plonkKZGSrsShortStrategy, kzgCommit_zero],
       by simp [st, plonkKZGSrsShortStrategy, kzgCommit_zero],
@@ -1489,11 +1528,12 @@ private theorem plonkKZGSrsShort_no_extract {P : PairingGroupFamily} {desc : P.G
     linear_combination -hw - hdiff - r 4 * hq3)).resolve_left fun hr0 =>
     hne_d (by rw [hdiff, hr0, zero_mul]))
 
-/-- **SRS-degree sharpness (`3 * n ≤ tSrs`):** when `tSrs m₀ = 2 < 3 * 1` on `N m₀ = 1` with
-`setup m₀ = PMF.pure desc₀`, `plonkKZGSrsShortStrategy` satisfies `WithinDegree`,
-`FaithfulCommitments`, and `CommitBeforeBatch`, yet wins `plonkKZGEscapeGame` with probability at
-least `((q - 1) * (q - 2) : ℕ) / q ^ 2` (exceeding `(7 * 1 + 3) / q` for every prime `q ≥ 13`),
-refuting `succWithin_plonkKZGEscapeGame` when `htSrs` is dropped. -/
+/-- **SRS-degree sharpness (`SRSDegreeBounded`):** when `tSrs m₀ = 2 < 3` on `N m₀ = 1` with
+`setup m₀ = PMF.pure desc₀` (so `N m₀ ≤ tSrs m₀` holds), `plonkKZGSrsShortStrategy` satisfies
+`st.toPIOPStrategy.WithinDegree`, `FaithfulCommitments`, and `CommitBeforeBatch` while violating
+`SRSDegreeBounded 2`, and wins `plonkKZGEscapeGame` with probability at least
+`((q - 1) * (q - 2) : ℕ) / q ^ 2` (exceeding `(3 * 1 + 4 * 2 + 3) / q = 14 / q` for every prime
+`q ≥ 17`), refuting `succWithin_plonkKZGEscapeGame` when `SRSDegreeBounded` is dropped. -/
 theorem not_succWithin_plonkKZGEscapeGame_of_srsShort {P : PairingGroupFamily}
     {Resource : Type*} (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
@@ -1541,6 +1581,102 @@ theorem not_succWithin_plonkKZGEscapeGame_of_srsShort {P : PairingGroupFamily}
             hg ⟨0, hN₀.symm ▸ Nat.zero_lt_one⟩,
         plonkKZGSrsShort_no_extract hN₀ ht₀ τ hτ (k m₀ desc₀) hζ'.1 hζ'.2 r⟩
 
+/-- **Large-SRS trapdoor-free KZG cheating strategy (`q - 2 ≤ tSrs` on `n = 1`):** compiles the
+Fermat quotient `tStrat β γ α = (X - 1) ^ (q - 2) + C α * plonkPermQuot k β γ` via
+`PlonkPIOPStrategy.toKZGStrategy` using only honest `kzgCommit` and `kzgOpenSingle` (no trapdoor
+`τ`). -/
+@[expose] noncomputable def plonkKZGLargeSrsStrategy {P : PairingGroupFamily}
+    {desc : P.G₀.Desc} {n tSrs : ℕ} (srs : KZGSRS P desc tSrs)
+    (C : PlonkCircuit (ZMod (P.G₀.order desc)) n) (k : Fin 3 → ZMod (P.G₀.order desc))
+    (ω : ZMod (P.G₀.order desc)) : PlonkKZGStrategy P desc n :=
+  PlonkPIOPStrategy.toKZGStrategy srs C k ω
+    ⟨0, 0, 0, fun _ _ => Polynomial.C 1,
+      fun β γ α => (X - 1) ^ (P.G₀.order desc - 2) + Polynomial.C α * plonkPermQuot k β γ⟩
+
+/-- `plonkKZGLargeSrsStrategy` satisfies `SRSDegreeBounded tSrs`, `FaithfulCommitments srs`, and
+`CommitBeforeBatch` whenever `2 ≤ tSrs` and `P.G₀.order desc - 2 ≤ tSrs`. -/
+theorem plonkKZGLargeSrsStrategy_valid {P : PairingGroupFamily} {desc : P.G₀.Desc}
+    {n tSrs : ℕ} (ht2 : 2 ≤ tSrs) (htq : P.G₀.order desc - 2 ≤ tSrs)
+    (srs : KZGSRS P desc tSrs) (C : PlonkCircuit (ZMod (P.G₀.order desc)) n)
+    (k : Fin 3 → ZMod (P.G₀.order desc)) (ω : ZMod (P.G₀.order desc)) :
+    let st := plonkKZGLargeSrsStrategy srs C k ω
+    st.SRSDegreeBounded tSrs ∧ st.FaithfulCommitments srs ∧ st.CommitBeforeBatch := by
+  intro st
+  refine ⟨⟨by simp [st, plonkKZGLargeSrsStrategy, PlonkPIOPStrategy.toKZGStrategy],
+      by simp [st, plonkKZGLargeSrsStrategy, PlonkPIOPStrategy.toKZGStrategy],
+      by simp [st, plonkKZGLargeSrsStrategy, PlonkPIOPStrategy.toKZGStrategy],
+      fun _ _ => by simp [st, plonkKZGLargeSrsStrategy, PlonkPIOPStrategy.toKZGStrategy],
+      fun β γ α => (natDegree_add_le _ _).trans (max_le ?_ ?_)⟩,
+    fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl⟩, fun _ _ => rfl⟩
+  · refine (natDegree_pow_le.trans ?_).trans htq
+    have hx1 : (X - (1 : (ZMod (P.G₀.order desc))[X])).natDegree ≤ 1 := by
+      rw [← C_1]
+      exact natDegree_X_sub_C_le 1
+    exact (Nat.mul_le_mul_left _ hx1).trans (by omega)
+  · exact ((natDegree_C_mul_le _ _).trans (natDegree_plonkPermQuot_le k β γ)).trans ht2
+
+/-- **Large-SRS / `PolynomiallyBounded tSrs` sharpness (`q - 2 ≤ tSrs` on `n = 1`):** when
+`N m₀ = 1`, `2 ≤ tSrs m₀`, and `P.G₀.order desc₀ - 2 ≤ tSrs m₀`, `plonkKZGLargeSrsStrategy`
+satisfies `SRSDegreeBounded (tSrs m₀)`, `FaithfulCommitments`, and `CommitBeforeBatch` without
+using `τ`, yet wins `plonkKZGEscapeGame` at every `ch.ζ ≠ 1` (probability at least `(q - 1) / q`,
+exceeding `(7 * 1 + 3) / q` for every prime `q ≥ 13` and approaching `1` when `tSrs` is not
+polynomially bounded). -/
+theorem not_succWithin_plonkKZGEscapeGame_of_largeSrs {P : PairingGroupFamily}
+    {Resource : Type*} (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
+    (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
+    (k : ∀ (_ : ℕ) (desc : P.G₀.Desc), Fin 3 → ZMod (P.G₀.order desc))
+    (ω : ∀ (_ : ℕ) (desc : P.G₀.Desc), ZMod (P.G₀.order desc))
+    (Within : ℕ → Resource → PlonkKZGProver P tSrs N → Prop)
+    (ε : ℕ → Resource → ℝ≥0) {m₀ : ℕ} {r₀ : Resource} (desc₀ : P.G₀.Desc)
+    (prover : PlonkKZGProver P tSrs N) (hsetup : setup m₀ = PMF.pure desc₀)
+    (ht2 : 2 ≤ tSrs m₀) (htq : P.G₀.order desc₀ - 2 ≤ tSrs m₀)
+    (hN₀ : N m₀ = 1) (hω₀ : ω m₀ desc₀ = 1)
+    (hC₀ : C m₀ desc₀ = ⟨0, 0, 0, 0, fun _ => 1, 1⟩)
+    (hP : ∀ τ : ZMod (P.G₀.order desc₀),
+      let srs := KZGSRS.setup P desc₀ (tSrs m₀) τ
+      prover.prove m₀ desc₀ srs =
+        PMF.pure (plonkKZGLargeSrsStrategy srs (C m₀ desc₀) (k m₀ desc₀) (ω m₀ desc₀)))
+    (hw : Within m₀ r₀ prover)
+    (hε : ε m₀ r₀ <
+      ((P.G₀.order desc₀ - 1 : ℕ) : ℝ≥0) / (P.G₀.order desc₀ : ℝ≥0)) :
+    ¬ Game.SuccWithin (plonkKZGEscapeGame P setup tSrs N C k ω) Within ε := by
+  have _ : Fact (Nat.Prime (P.G₀.order desc₀)) := ⟨P.G₀.prime_order desc₀⟩
+  let q := P.G₀.order desc₀
+  refine not_succWithin_of_apply_ge (P.G₀.prime_order desc₀).ne_zero hw hε ?_
+  unfold plonkKZGEscapeGame
+  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order desc₀).ne_zero
+  refine le_trans ?_ (plonkKZGEventGame_pure_desc_ge P setup tSrs N _ prover m₀ desc₀ hsetup
+    (fun srs => plonkKZGLargeSrsStrategy srs (C m₀ desc₀) (k m₀ desc₀) (ω m₀ desc₀)) hP
+    (T_good := Set.univ) (p_ch := ((q - 1 : ℕ) : ℝ≥0∞) / q) fun τ _ => ?_)
+  · rw [(PMF.uniformOfFintype (ZMod q)).toOuterMeasure_apply]
+    simp [q, ENNReal.mul_inv_cancel hq0 (ENNReal.natCast_ne_top _)]
+  · refine le_trans ?_ (toOuterMeasure_grandProdBatch_ζ_not_mem_le
+        [(1 : ZMod q)] Fintype.card_pos fun ch r hζ => ?_)
+    · simp [ZMod.card, q]
+    · have hζ1 : ch.ζ ≠ 1 := by simpa using hζ
+      obtain ⟨⟨_, _, _, _, ht⟩, _, _⟩ := plonkKZGLargeSrsStrategy_valid ht2 htq
+        (KZGSRS.setup P desc₀ (tSrs m₀) τ) (C m₀ desc₀) (k m₀ desc₀) (ω m₀ desc₀)
+      have ht' : ((X - 1 : (ZMod q)[X]) ^ (q - 2) +
+          Polynomial.C ch.α * plonkPermQuot (k m₀ desc₀) ch.β ch.γ).natDegree ≤ tSrs m₀ :=
+        ht ch.β ch.γ ch.α
+      simp only [decide_eq_true_classical]
+      refine ⟨?_, fun ⟨hg, _⟩ => ?_, fun ⟨z, w, hext, _⟩ => ?_⟩
+      · change plonkKZGVerify (N m₀) (KZGSRS.setup P desc₀ (tSrs m₀) τ) (k m₀ desc₀)
+          (ω m₀ desc₀) (plonkKZGPreprocess (KZGSRS.setup P desc₀ (tSrs m₀) τ) (C m₀ desc₀)
+            (k m₀ desc₀) (ω m₀ desc₀))
+          (plonkKZGProofOfPolys (KZGSRS.setup P desc₀ (tSrs m₀) τ) (C m₀ desc₀) (k m₀ desc₀)
+            (ω m₀ desc₀) 0 0 0 (Polynomial.C 1)
+            ((X - 1) ^ (q - 2) + Polynomial.C ch.α * plonkPermQuot (k m₀ desc₀) ch.β ch.γ)
+            ch r) ch r = true
+        rw [plonkKZGVerify_proofOfPolys (by omega) τ (C m₀ desc₀) (k m₀ desc₀) (ω m₀ desc₀)
+          (by simp) (by simp) (by simp) (by simp) ht' ch r]
+        exact plonkPIOPVerify_fermatQuot hN₀ hC₀ (k m₀ desc₀) hω₀ hζ1
+      · have h0 := hg ⟨0, hN₀.symm ▸ Nat.zero_lt_one⟩
+        simp [hC₀, PlonkPIOPStrategy.witness, plonkKZGLargeSrsStrategy,
+          PlonkPIOPStrategy.toKZGStrategy] at h0
+      · simp [plonkKZGLargeSrsStrategy, PlonkPIOPStrategy.toKZGStrategy,
+          plonkKZGExtract_proofOfPolys] at hext
+
 /-- **Adaptive pre-batching cheating strategy (`CommitBeforeBatch` dropped):** chooses circuit
 `qC = 1` on `n = 1` with `a = b = c = 0, Z = C 1, t = 0`, forges `evalQC = 0` and
 `evalT = α * Δ * (ζ - 1)⁻¹` where `Δ` is the `n = 1, ω = 1, σ = 1` permutation polynomial
@@ -1576,21 +1712,20 @@ noncomputable def plonkKZGAdaptiveStrategy {P : PairingGroupFamily} {desc : P.G�
       πζ := 0
       πZω := 0 }
 
-/-- `plonkKZGAdaptiveStrategy` satisfies `WithinDegree` and `FaithfulCommitments` for every
-`n : ℕ` and every `tSrs : ℕ`. -/
+/-- `plonkKZGAdaptiveStrategy` satisfies `SRSDegreeBounded tSrs` and `FaithfulCommitments` for
+every `n : ℕ` and every `tSrs : ℕ`. -/
 theorem plonkKZGAdaptiveStrategy_valid {P : PairingGroupFamily} {desc : P.G₀.Desc}
     {n tSrs : ℕ} (τ : ZMod (P.G₀.order desc)) (k : Fin 3 → ZMod (P.G₀.order desc)) :
     let srs := KZGSRS.setup P desc tSrs τ
     let st : PlonkKZGStrategy P desc n := plonkKZGAdaptiveStrategy k
-    st.WithinDegree ∧ st.FaithfulCommitments srs := by
+    st.SRSDegreeBounded tSrs ∧ st.FaithfulCommitments srs := by
   intro srs st
-  rw [PlonkKZGStrategy.WithinDegree, PlonkPIOPStrategy.WithinDegree,
-    PlonkKZGStrategy.FaithfulCommitments]
-  exact ⟨⟨by simp [st, plonkKZGAdaptiveStrategy, PlonkKZGStrategy.toPIOPStrategy],
-      by simp [st, plonkKZGAdaptiveStrategy, PlonkKZGStrategy.toPIOPStrategy],
-      by simp [st, plonkKZGAdaptiveStrategy, PlonkKZGStrategy.toPIOPStrategy],
-      fun _ _ => by simp [st, plonkKZGAdaptiveStrategy, PlonkKZGStrategy.toPIOPStrategy],
-      fun _ _ _ => by simp [st, plonkKZGAdaptiveStrategy, PlonkKZGStrategy.toPIOPStrategy]⟩,
+  rw [PlonkKZGStrategy.SRSDegreeBounded, PlonkKZGStrategy.FaithfulCommitments]
+  exact ⟨⟨by simp [st, plonkKZGAdaptiveStrategy],
+      by simp [st, plonkKZGAdaptiveStrategy],
+      by simp [st, plonkKZGAdaptiveStrategy],
+      fun _ _ => by simp [st, plonkKZGAdaptiveStrategy],
+      fun _ _ _ => by simp [st, plonkKZGAdaptiveStrategy]⟩,
     fun _ _ => ⟨by simp [st, plonkKZGAdaptiveStrategy, kzgCommit_zero],
       by simp [st, plonkKZGAdaptiveStrategy, kzgCommit_zero],
       by simp [st, plonkKZGAdaptiveStrategy, kzgCommit_zero],
@@ -1730,10 +1865,10 @@ theorem not_succWithin_plonkKZGBatchCollGame_of_adaptive {P : PairingGroupFamily
   exact (plonkKZGAdaptive_batch_verify hN₀ (tSrs m₀) τ (k m₀ desc₀) hζ1 hr5).2
 
 /-- **Pre-batching commitment sharpness (`CommitBeforeBatch` on `plonkKZGEscapeGame`):**
-`plonkKZGAdaptiveStrategy` satisfies `WithinDegree` and `FaithfulCommitments` even at `tSrs = 3`,
-yet passes `plonkKZGVerify` with `plonkKZGExtract = none` whenever `ch.ζ ≠ 1` and `r 5 ≠ 0`
-(with probability at least `((q - 1) ^ 2 : ℕ) / q ^ 2`, exceeding `(7 * 1 + 3) / q` for every
-prime `q ≥ 13`). -/
+`plonkKZGAdaptiveStrategy` satisfies `SRSDegreeBounded` and `FaithfulCommitments` even at
+`tSrs = 3`, yet passes `plonkKZGVerify` with `plonkKZGExtract = none` whenever `ch.ζ ≠ 1` and
+`r 5 ≠ 0` (with probability at least `((q - 1) ^ 2 : ℕ) / q ^ 2`, exceeding
+`(3 * 1 + 4 * 3 + 3) / q = 18 / q` for every prime `q ≥ 23`). -/
 theorem not_succWithin_plonkKZGEscapeGame_of_adaptive {P : PairingGroupFamily}
     {Resource : Type*} (setup : ℕ → PMF P.G₀.Desc) (tSrs N : ℕ → ℕ) [∀ m, NeZero (N m)]
     (C : ∀ (m : ℕ) (desc : P.G₀.Desc), PlonkCircuit (ZMod (P.G₀.order desc)) (N m))
