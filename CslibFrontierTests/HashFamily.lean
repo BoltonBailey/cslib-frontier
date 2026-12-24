@@ -349,7 +349,7 @@ theorem bounded : BoundedEpochKeys 2 ops := by
 example : (kWiseSpec 2 2 (2 ^ 1)).Contract ops
     (((Memory.spec 8).toRandomized.withCoins.run
       (run 1 2 ((tableSpec 2 1).obliviousClient ops)) empty).map Prod.fst) :=
-  kWiseSpec_contract_run bounded empty
+  kWiseSpec_contract_run ops empty
 
 /-! ## Identical until bad on a collision flag -/
 

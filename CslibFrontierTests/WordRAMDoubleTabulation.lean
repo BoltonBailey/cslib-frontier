@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Word-RAM Double Tabulation (`DoubleTabulation.lean`)
@@ -80,10 +79,11 @@ theorem evalCode_concrete_matches_doubleTabHash :
   dsimp only
   exact ⟨by decide, by decide, by decide, by decide⟩
 
-/-- Two epochs, with up to two keys each. The eight-character failure bound at `b = 8` gives
-a total disagreement budget strictly less than one. Both basis lifts preserve their costs. -/
+/-- Two epochs, with four distinct keys (> `k = 2`) in the first epoch. The eight-character
+failure bound at `b = 8` gives a total disagreement budget strictly less than one. Both basis lifts
+preserve their costs. -/
 theorem obliviousSequenceImpl_nonvacuous :
-    let ops : List (HashFamily.Op 16) := [.eval 1, .eval 2, .resample, .eval 3]
+    let ops : List (HashFamily.Op 16) := [.eval 0, .eval 1, .eval 2, .eval 3, .resample, .eval 4]
     let x₀ : Data 17 := Data.init []
     ∃ (hU : 16 ≤ 2 ^ (1 * 8))
       (hfit_space : Fits 64 (0 + space 1 8 8))
@@ -130,15 +130,8 @@ theorem obliviousSequenceImpl_nonvacuous :
   have hz : ∀ a ∈ (Block.mk 0 (space 1 8 8)).footprint, x₀.mem a = 0 := by
     intro a _
     simp [x₀, Data.init]
-  have hv : HashFamily.BoundedEpochKeys 2 ops := by
-    dsimp only [ops]
-    rw [HashFamily.BoundedEpochKeys]
-    refine ⟨by decide, ?_⟩
-    change HashFamily.BoundedEpochKeys 2 [HashFamily.Op.eval 3]
-    rw [HashFamily.BoundedEpochKeys]
-    exact ⟨by decide, trivial⟩
   obtain ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbdd, hcontract, hcost⟩ :=
-    O.seq_expected ops hx₀ hfr (fun j => Fin.elim0 j) hz hv
+    O.seq_expected ops hx₀ hfr (fun j => Fin.elim0 j) hz trivial
   have hpot : O.initPotential = 0 := rfl
   rw [hpot] at hcost
   exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbdd, hcontract, by simpa using hcost⟩
@@ -198,15 +191,8 @@ theorem provableObliviousSequenceImpl_nonvacuous :
     have hz : ∀ a ∈ (Block.mk 0 O.space).footprint, x₀.mem a = 0 := by
       intro a _
       simp [x₀, Data.init, Data.set]
-    have hv : HashFamily.BoundedEpochKeys 3 ops := by
-      dsimp only [ops]
-      rw [HashFamily.BoundedEpochKeys]
-      refine ⟨by decide, ?_⟩
-      change HashFamily.BoundedEpochKeys 3 [HashFamily.Op.eval 3]
-      rw [HashFamily.BoundedEpochKeys]
-      exact ⟨by decide, trivial⟩
     obtain ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbdd, hcontract, hcost⟩ :=
-      O.seq_expected ops hx₀ hfr hpar hz hv
+      O.seq_expected ops hx₀ hfr hpar hz trivial
     exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbdd, hcontract, hcost⟩
 
 /-- At the threshold itself, the standard-basis implementation charges precisely the double

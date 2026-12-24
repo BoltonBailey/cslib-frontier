@@ -33,6 +33,9 @@ Verifies the state-free oblivious-sequence specification
   failure probability (`0 < E * δ = 1 / 2 < 1`), within-epoch repeated-key coherence, and a concrete
   transcript distribution that satisfies `HashFamily.whpKWiseSpec` while refuting
   `HashFamily.kWiseSpec`;
+* an unbounded-epoch (`n = 4 > k = 2`) positive witness (`unbounded_epoch_four_keys_kwise_positive`)
+  and a 2-slot lazy sampler negative witness (`twoSlotLazyDist_not_kWiseSpec`) exercising the
+  strengthened `kWiseSpec` and `whpKWiseSpec` contracts beyond `BoundedEpochKeys`;
 * oversized-key checks (`U = 3, w = 1, u = 2`) and ordinary-import client checks for
   `StateTransitionSpec.Transcript.labels_map_fst`,
   `Cslib.Probability.uniformOfFintype_map_restrict_eq`,
@@ -272,7 +275,8 @@ noncomputable def kWiseObliviousSequenceImpl_standard {w base n_max U M k : ℕ}
   (kWiseObliviousSequenceImpl hw hfit_space hfit_n hfit_U).toStandard
 
 /-- End-to-end expected-time and `HashFamily.kWiseSpec` correctness guarantee for `KWise` across any
-oblivious multi-epoch hash operation sequence `ops` with at most `k` distinct keys per epoch. -/
+oblivious multi-epoch hash operation sequence `ops` (including epochs querying more than `k`
+distinct keys). -/
 theorem kWiseObliviousSequenceImpl_seq_expected {w base n_max U M k : ℕ}
     (hw : 2 * trinomialDeg U M ≤ w)
     (hfit_space : Fits w (base + KWise.space n_max k))
@@ -284,8 +288,7 @@ theorem kWiseObliviousSequenceImpl_seq_expected {w base n_max U M k : ℕ}
     (hfr : x₀.regs (HashFamily.WordRAM.frontierReg 18) = base)
     (hpar : ∀ j : Fin 3,
       x₀.regs (HashFamily.WordRAM.coreReg (![1, 2, 3] j)) = (![n_max, U, M] : Fin 3 → ℕ) j)
-    (hz : ∀ a ∈ (Block.mk base (KWise.space n_max k)).footprint, x₀.mem a = 0)
-    (hv : HashFamily.BoundedEpochKeys k ops) :
+    (hz : ∀ a ∈ (Block.mk base (KWise.space n_max k)).footprint, x₀.mem a = 0) :
     let O := kWiseObliviousSequenceImpl hw hfit_space hfit_n hfit_U
     ∃ (ν₀ : PMF (LatentState O.Latent (Data 23)))
       (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result U (2 ^ M)) (Data 23))) (T_ops : ℝ≥0∞),
@@ -294,11 +297,11 @@ theorem kWiseObliviousSequenceImpl_seq_expected {w base n_max U M k : ℕ}
         x₀ (ν₀.map LatentState.data) O.initTime ∧
       O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
       (∀ t ∈ ν_final.support, t.data.Bounded w) ∧
-      ν_final.map SeqOutcome.transcript = HashFamily.idealTranscriptPMF (2 ^ M) ops ∧
+      (HashFamily.kWiseSpec k U (2 ^ M)).Contract ops (ν_final.map SeqOutcome.transcript) ∧
       O.initTime + T_ops ≤ O.initTime + (O.totalCharge ops : ℝ≥0∞) := by
   intro O
   obtain ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbd, hcontract, hcost⟩ :=
-    O.seq_expected ops hx₀ hfr hpar hz hv
+    O.seq_expected ops hx₀ hfr hpar hz trivial
   have hpot : O.initPotential = 0 := rfl
   rw [hpot] at hcost
   refine ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbd, hcontract, ?_⟩
@@ -359,7 +362,10 @@ theorem kWiseObliviousSequenceImpl_nonvacuous :
     change HashFamily.BoundedEpochKeys 3 [HashFamily.Op.eval 3]
     rw [HashFamily.BoundedEpochKeys]
     exact ⟨by decide, trivial⟩
-  exact kWiseObliviousSequenceImpl_seq_expected hw hfit_space hfit_n hfit_U ops hx₀ hfr hpar hz hv
+  obtain ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbd, hcontract, hcost⟩ :=
+    kWiseObliviousSequenceImpl_seq_expected hw hfit_space hfit_n hfit_U ops hx₀ hfr hpar hz
+  exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbd,
+    (HashFamily.kWiseSpec_contract_iff_eq_idealTranscriptPMF hv).mp hcontract, hcost⟩
 
 /-! ## 3. Word-admissibility checks: oversized-key rejection and `ExecSteps` preservation -/
 
@@ -490,15 +496,14 @@ theorem isKWiseIndependentHash_twoLevelTrinomialEval_true (k U M : ℕ) :
 
 /-- Under uniform resampling on `Bool × (Fin k → Fin (2 ^ trinomialDeg U M))`,
 `twoLevelTrinomialEval k U M` satisfies
-`(HashFamily.whpKWiseSpec k U (2 ^ M) (1 / 2)).Contract ops` on every `k`-key-per-epoch sequence
-`ops`. -/
-theorem twoLevelTrinomialEval_satisfies_whpKWiseSpec {k U M : ℕ} {ops : List (HashFamily.Op U)}
-    (hv : HashFamily.BoundedEpochKeys k ops) :
+`(HashFamily.whpKWiseSpec k U (2 ^ M) (1 / 2)).Contract ops` on every oblivious operation sequence
+`ops` (including epochs with more than `k` distinct keys). -/
+theorem twoLevelTrinomialEval_satisfies_whpKWiseSpec {k U M : ℕ} (ops : List (HashFamily.Op U)) :
     (HashFamily.whpKWiseSpec k U (2 ^ M)
       (((Finset.univ \ ({true} : Finset Bool)).card : ℝ≥0∞) / Fintype.card Bool)).Contract ops
       (HashFamily.evalOps (uniformOfFintype (Bool × (Fin k → Fin (2 ^ trinomialDeg U M))))
         (fun p => twoLevelTrinomialEval k U M p.1 p.2) ops) := by
-  refine HashFamily.whpKWiseSpec_contract_evalOps_prod (twoLevelTrinomialEval k U M) {true} ?_ hv
+  refine HashFamily.whpKWiseSpec_contract_evalOps_prod (twoLevelTrinomialEval k U M) {true} ?_ ops
   intro α hα
   rw [Finset.mem_singleton.mp hα]
   exact isKWiseIndependentHash_twoLevelTrinomialEval_true k U M
@@ -602,7 +607,9 @@ theorem toyRepeatedEvalDist_apply_zero_ne_ideal :
   have hideal_eq :
       HashFamily.idealTranscriptPMF 2 toyRepeatedEvalOps =
         HashFamily.evalOps (uniformOfFintype (Fin 2)) (toyTwoLevelEval true) toyRepeatedEvalOps :=
-    (HashFamily.kWiseSpec_contract_evalOps isKWiseIndependentHash_toyTwoLevelEval_true hv).symm
+    ((HashFamily.kWiseSpec_contract_iff_eq_idealTranscriptPMF hv).mp
+      (HashFamily.kWiseSpec_contract_evalOps isKWiseIndependentHash_toyTwoLevelEval_true
+        toyRepeatedEvalOps)).symm
   have hne01 : ([⟨HashFamily.Op.eval (0 : Fin 1), (0 : Fin 2)⟩, ⟨HashFamily.Op.eval 0, 0⟩] :
       List (HashFamily.Label 1 2)) ≠ [⟨HashFamily.Op.eval 0, 1⟩, ⟨HashFamily.Op.eval 0, 1⟩] := by
     intro h
@@ -640,15 +647,11 @@ theorem toyRepeatedEvalDist_whp_and_not_exact :
     exact ENNReal.div_pos one_ne_zero ENNReal.ofNat_ne_top
   · rw [hepoch]
     exact ENNReal.half_lt_self one_ne_zero ENNReal.one_ne_top
-  · have hv : HashFamily.BoundedEpochKeys 1 toyRepeatedEvalOps := by
-      dsimp only [toyRepeatedEvalOps]
-      rw [HashFamily.BoundedEpochKeys]
-      exact ⟨by decide, trivial⟩
-    have hwhp :=
+  · have hwhp :=
       HashFamily.whpKWiseSpec_contract_evalOps_prod toyTwoLevelEval {true}
         (fun α hα => by
           rw [Finset.mem_singleton.mp hα]
-          exact isKWiseIndependentHash_toyTwoLevelEval_true) hv
+          exact isKWiseIndependentHash_toyTwoLevelEval_true) toyRepeatedEvalOps
     have hδ :
         (((Finset.univ \ ({true} : Finset Bool)).card : ℝ≥0∞) / Fintype.card Bool) = 1 / 2 := by
       have hc : (Finset.univ \ ({true} : Finset Bool)).card = 1 := by decide
@@ -656,13 +659,102 @@ theorem toyRepeatedEvalDist_whp_and_not_exact :
       simp
     rwa [hδ] at hwhp
   · intro hexact
-    change toyRepeatedEvalDist = HashFamily.idealTranscriptPMF 2 toyRepeatedEvalOps at hexact
+    have hv : HashFamily.BoundedEpochKeys 1 toyRepeatedEvalOps := by
+      dsimp only [toyRepeatedEvalOps]
+      rw [HashFamily.BoundedEpochKeys]
+      exact ⟨by decide, trivial⟩
+    have heq := (HashFamily.kWiseSpec_contract_iff_eq_idealTranscriptPMF hv).mp hexact
     obtain ⟨h1, h2⟩ := toyRepeatedEvalDist_apply_zero_ne_ideal
-    rw [hexact, h2] at h1
+    rw [heq, h2] at h1
     have h1_real := congrArg ENNReal.toReal h1
     norm_num at h1_real
 
-/-! ## 6. Exported decomposition, seed-transport, and coupling helper API checks -/
+/-! ## 6. Unbounded-epoch (`n > k`) positive witness and 2-slot lazy sampler refutation -/
+
+/-- Single-epoch operation sequence querying `4 > 2` distinct keys in one epoch. -/
+def fourKeyEpochOps : List (HashFamily.Op 4) :=
+  [.eval 0, .eval 1, .eval 2, .eval 3]
+
+/-- Positive `n > k` witness: on `fourKeyEpochOps` (`4` distinct keys in a single epoch with
+`k = 2`), `BoundedEpochKeys 2` is false, yet `kWiseSpec 2 4 (2 ^ 2)` admits the sequence,
+`kWiseObliviousSequenceImpl` satisfies its strengthened contract via `seq_expected`, and
+`twoLevelTrinomialEval` satisfies `whpKWiseSpec 2 4 (2 ^ 2)`. -/
+theorem unbounded_epoch_four_keys_kwise_positive :
+    ¬ HashFamily.BoundedEpochKeys 2 fourKeyEpochOps ∧
+    (HashFamily.kWiseSpec 2 4 (2 ^ 2)).ValidOpSeq fourKeyEpochOps ∧
+    (HashFamily.kWiseSpec 2 4 (2 ^ 2)).Contract fourKeyEpochOps
+      (HashFamily.evalOps
+        (uniformOfFintype (Fin 2 → Fin (2 ^ trinomialDeg 4 2)))
+        (trinomialPolyHash (trinomialStep 4 2) 2 4 2)
+        fourKeyEpochOps) ∧
+    (HashFamily.whpKWiseSpec 2 4 (2 ^ 2)
+      (((Finset.univ \ ({true} : Finset Bool)).card : ℝ≥0∞) / Fintype.card Bool)).Contract
+      fourKeyEpochOps
+      (HashFamily.evalOps
+        (uniformOfFintype (Bool × (Fin 2 → Fin (2 ^ trinomialDeg 4 2))))
+        (fun p => twoLevelTrinomialEval 2 4 2 p.1 p.2)
+        fourKeyEpochOps) := by
+  refine ⟨fun h => ?_, trivial, ?_, twoLevelTrinomialEval_satisfies_whpKWiseSpec fourKeyEpochOps⟩
+  · have hcard := h.card_currentEpochKeys_le
+    revert hcard
+    decide
+  · exact HashFamily.kWiseSpec_contract_evalOps
+      (isKWiseIndependentHash_trinomialPolyHash
+        (le_two_pow_trinomialDeg 4 2) (le_trinomialDeg 4 2))
+      fourKeyEpochOps
+
+/-- Transcript distribution of a broken 2-slot lazy sampler on `fourKeyEpochOps`: it samples
+uniform outputs for the first two distinct keys `0, 1` and returns the constant `0` once its two
+slots are full (on keys `2, 3`). -/
+noncomputable def twoSlotLazyDist : PMF (List (HashFamily.Label 4 2)) :=
+  (uniformOfFintype (Fin 2 × Fin 2)).map fun p =>
+    [⟨.eval 0, p.1⟩, ⟨.eval 1, p.2⟩, ⟨.eval 2, 0⟩, ⟨.eval 3, 0⟩]
+
+private def thirdEvalOutput : List (HashFamily.Label 4 2) → Fin 2
+  | [_, _, ⟨.eval _, v⟩, _] => v
+  | _ => 0
+
+/-- Negative witness: the 2-slot lazy sampler `twoSlotLazyDist` violates the strengthened
+`(HashFamily.kWiseSpec 2 4 2).Contract` on `fourKeyEpochOps` because its marginal at key `2`
+concentrates on `0` (`Pr = 0` for value `1`) instead of being uniform (`1 / 2`). -/
+theorem twoSlotLazyDist_not_kWiseSpec :
+    ¬ (HashFamily.kWiseSpec 2 4 2).Contract fourKeyEpochOps twoSlotLazyDist := by
+  rintro ⟨ν, hν, heq⟩
+  have hzero : (twoSlotLazyDist.map thirdEvalOutput) 1 = 0 := by
+    rw [twoSlotLazyDist, PMF.map_comp, PMF.map_apply, tsum_fintype]
+    simp [thirdEvalOutput]
+  have hkey2 : (HashFamily.evalOps ν id fourKeyEpochOps).map thirdEvalOutput =
+      ν.map (fun f => f 2) := by
+    have hev : HashFamily.evalOps ν id fourKeyEpochOps =
+        ν.map (fun f => [⟨.eval 0, f 0⟩, ⟨.eval 1, f 1⟩, ⟨.eval 2, f 2⟩, ⟨.eval 3, f 3⟩]) := by
+      dsimp only [fourKeyEpochOps, HashFamily.evalOps, HashFamily.evalOpsFromSeed]
+      simp only [PMF.pure_map]
+      rfl
+    rw [hev, PMF.map_comp]
+    rfl
+  have hunif2 : ν.map (fun f => f 2) = uniformOfFintype (Fin 2) := by
+    let T : Finset (Fin 4) := {2}
+    have hT : ν.map (fun f => T.restrict f) = uniformOfFintype (T → Fin 2) :=
+      hν T (by decide)
+    let e : (T → Fin 2) ≃ Fin 2 :=
+      { toFun := fun g => g ⟨2, Finset.mem_singleton_self 2⟩
+        invFun := fun v _ => v
+        left_inv := fun g => funext fun ⟨x, hx⟩ => by
+          have hx2 : x = 2 := Finset.mem_singleton.mp hx
+          subst hx2; rfl
+        right_inv := fun _ => rfl }
+    calc ν.map (fun f => f 2)
+        = (ν.map (fun f => T.restrict f)).map e := by rw [PMF.map_comp]; rfl
+      _ = (uniformOfFintype (T → Fin 2)).map e := by rw [hT]
+      _ = uniformOfFintype (Fin 2) := Cslib.Probability.PMF.uniformOfFintype_map_equiv e
+  have hhalf : (twoSlotLazyDist.map thirdEvalOutput) 1 = (1 / 2 : ℝ≥0∞) := by
+    rw [heq, hkey2, hunif2, uniformOfFintype_apply, Fintype.card_fin]
+    simp [one_div]
+  rw [hzero] at hhalf
+  have hreal := congrArg ENNReal.toReal hhalf
+  norm_num at hreal
+
+/-! ## 7. Exported decomposition, seed-transport, and coupling helper API checks -/
 
 /-- Ordinary-import client check for `StateTransitionSpec.Transcript.labels_map_fst`. -/
 theorem transcript_labels_map_fst_client (D : StateTransitionSpec) (tr : D.Transcript) :
@@ -686,8 +778,9 @@ theorem probability_restrict_and_coupling_client
         rw [Finset.mem_singleton.mp hα]
         exact isKWiseIndependentHash_toyTwoLevelEval_true) hT⟩
 
-/-- Ordinary-import client check for `HashFamily.evalOps_eq_of_afterCurrentEpoch_eq_some` and
-`HashFamily.evalOpsFromSeed_map_equiv`. -/
+/-- Ordinary-import client check for `HashFamily.evalOps_eq_of_afterCurrentEpoch_eq_some`,
+`HashFamily.evalOpsFromSeed_map_equiv`, `HashFamily.kWiseSpec_contract_transcriptMatches`, and
+`HashFamily.whpKWiseSpec_contract_coupledWithin_idealTranscriptPMF`. -/
 theorem evalOps_decomposition_and_map_equiv_client
     (seedLaw : PMF (Fin 2)) (eval : Fin 2 → Fin 1 → Fin 2) (e : Fin 2 ≃ Bool) (θ : Fin 2) :
     let ops : List (HashFamily.Op 1) := [.eval 0, .resample, .eval 0]
@@ -697,8 +790,18 @@ theorem evalOps_decomposition_and_map_equiv_client
           (HashFamily.evalOps seedLaw eval [.eval 0]).map (fun tailOut =>
             pref ++ (⟨.resample, PUnit.unit⟩ :: tailOut))) ∧
     HashFamily.evalOpsFromSeed seedLaw eval θ ops =
-      HashFamily.evalOpsFromSeed (seedLaw.map e) (fun b => eval (e.symm b)) (e θ) ops :=
+      HashFamily.evalOpsFromSeed (seedLaw.map e) (fun b => eval (e.symm b)) (e θ) ops ∧
+    (∀ out ∈ (HashFamily.evalOps (uniformOfFintype (Fin 2)) (toyTwoLevelEval true)
+        toyRepeatedEvalOps).support, TranscriptMatches toyRepeatedEvalOps out) ∧
+    PMF.CoupledWithin toyRepeatedEvalDist (HashFamily.idealTranscriptPMF 2 toyRepeatedEvalOps)
+      ((HashFamily.epochCount toyRepeatedEvalOps : ℝ≥0∞) * (1 / 2)) :=
   ⟨HashFamily.evalOps_eq_of_afterCurrentEpoch_eq_some seedLaw eval rfl,
-    HashFamily.evalOpsFromSeed_map_equiv seedLaw eval e θ [.eval 0, .resample, .eval 0]⟩
+    HashFamily.evalOpsFromSeed_map_equiv seedLaw eval e θ [.eval 0, .resample, .eval 0],
+    HashFamily.kWiseSpec_contract_transcriptMatches
+      (HashFamily.kWiseSpec_contract_evalOps isKWiseIndependentHash_toyTwoLevelEval_true
+        toyRepeatedEvalOps),
+    HashFamily.whpKWiseSpec_contract_coupledWithin_idealTranscriptPMF
+      (by rw [HashFamily.BoundedEpochKeys]; exact ⟨by decide, trivial⟩)
+      toyRepeatedEvalDist_whp_and_not_exact.2.2.2.1⟩
 
 end CslibFrontierTests.ObliviousSequence

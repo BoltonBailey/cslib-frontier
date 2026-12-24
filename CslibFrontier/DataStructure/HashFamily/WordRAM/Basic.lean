@@ -894,7 +894,8 @@ theorem toObliviousSequenceImpl_charge
 
 /-- **Canonical `ObliviousSequenceImpl` certificate for `HashFamily.kWiseSpec k U m`:**
 every `H : Impl` whose evaluation map satisfies `IsKWiseIndependentHash k H.eval`
-canonically realizes `DataStructure.HashFamily.kWiseSpec k U m`. -/
+canonically realizes `DataStructure.HashFamily.kWiseSpec k U m` on all oblivious operation
+sequences (including epochs querying more than `k` distinct keys). -/
 @[expose] noncomputable def toKWiseObliviousSequenceImpl [NeZero m]
     (H : Impl B r_core k_init w base U m params)
     {k : ℕ} (hk : IsKWiseIndependentHash k H.eval) :
@@ -903,12 +904,13 @@ canonically realizes `DataStructure.HashFamily.kWiseSpec k U m`. -/
   H.toObliviousSequenceImpl
     (HashFamily.kWiseSpec k U m).ValidOpSeq
     (HashFamily.kWiseSpec k U m).Contract
-    (fun _ hv => HashFamily.kWiseSpec_contract_evalOps hk hv)
+    (fun ops _ => HashFamily.kWiseSpec_contract_evalOps hk ops)
 
 /-- **Canonical `ObliviousSequenceImpl` certificate for `HashFamily.whpKWiseSpec k U m δ`:**
 every `H : Impl` with a two-level seed decomposition `e : H.Seed ≃ (TopSeed × BotSeed)` and
-a good top-seed set `GoodTop : Finset TopSeed` on which `fun β => H.eval (e.symm (α, β))` is
-`k`-wise independent canonically realizes `DataStructure.HashFamily.whpKWiseSpec k U m δ` with
+an `ops`-independent good top-seed set `GoodTop : Finset TopSeed` on which
+`fun β => H.eval (e.symm (α, β))` is `k`-wise independent canonically realizes
+`DataStructure.HashFamily.whpKWiseSpec k U m δ` on all oblivious operation sequences with
 `δ = (#(Finset.univ \ GoodTop) : ℝ≥0∞) / (Fintype.card TopSeed : ℝ≥0∞)`. -/
 @[expose] noncomputable def toWhpKWiseObliviousSequenceImpl [NeZero m]
     {TopSeed BotSeed : Type} [Fintype TopSeed] [DecidableEq TopSeed] [Nonempty TopSeed]
@@ -926,8 +928,8 @@ a good top-seed set `GoodTop : Finset TopSeed` on which `fun β => H.eval (e.sym
   H.toObliviousSequenceImpl
     (HashFamily.whpKWiseSpec k U m δ).ValidOpSeq
     (HashFamily.whpKWiseSpec k U m δ).Contract
-    (fun _ hv =>
-      HashFamily.whpKWiseSpec_contract_evalOps_equiv H.eval e GoodTop hgood hv)
+    (fun ops _ =>
+      HashFamily.whpKWiseSpec_contract_evalOps_equiv H.eval e GoodTop hgood ops)
 
 end Impl
 

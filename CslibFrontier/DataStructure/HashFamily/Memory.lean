@@ -327,16 +327,16 @@ theorem run_obliviousClient {U : ℕ} (ops : List (HashFamily.Op U))
   exact congrArg _ (funext fun θ => run_obliviousClient_seedSpec _ _ θ ops)
 
 /-- **The `kWiseSpec` contract over memory.** A uniform table is `k`-wise independent for every
-`k` (`Probability.isKWiseIndependentHash_id`). So on every oblivious operation sequence with at
-most `k` distinct keys per epoch, the transcript law of the run from allocation meets
-`HashFamily.kWiseSpec`: it is the ideal transcript law. -/
-theorem kWiseSpec_contract_run {k U : ℕ} {ops : List (HashFamily.Op U)}
-    (hv : HashFamily.BoundedEpochKeys k ops) (s : Memory.State) :
+`k` (`Probability.isKWiseIndependentHash_id`). So on every oblivious operation sequence `ops`
+(with arbitrarily many distinct keys per epoch), the transcript law of the run from allocation
+meets `HashFamily.kWiseSpec`. -/
+theorem kWiseSpec_contract_run {k U : ℕ} (ops : List (HashFamily.Op U))
+    (s : Memory.State) :
     (HashFamily.kWiseSpec k U (2 ^ b)).Contract ops
       (((Memory.spec w).toRandomized.withCoins.run
         (run b U ((tableSpec U b).obliviousClient ops)) s).map Prod.fst) := by
   rw [run_obliviousClient]
-  exact HashFamily.kWiseSpec_contract_evalOps (Probability.isKWiseIndependentHash_id k) hv
+  exact HashFamily.kWiseSpec_contract_evalOps (Probability.isKWiseIndependentHash_id k) ops
 
 /-- Every memory call of the run is admissible when the table and `b`-bit words fit. -/
 theorem demonicValid_run (hb : b ≤ w) {U : ℕ} {α : Type}
