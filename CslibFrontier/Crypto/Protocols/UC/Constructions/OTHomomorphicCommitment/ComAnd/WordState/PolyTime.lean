@@ -110,6 +110,15 @@ private instance : Finite VerifyStatus := Finite.of_equiv _ verifyStatusEquiv.sy
     ComputableInPolyTime (fun i : Fin 2 => decide (i = 0)) (encFinEnum (Fin 2)) encBool :=
   .of_finite _
 
+@[local fun_prop] private theorem computable_decide_mem (C : Finset (Fin 2)) :
+    ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2)) encBool :=
+  .of_finite _
+
+@[local fun_prop] private theorem computable_option_or :
+    ComputableInPolyTime (fun p : Option Bool × Option Bool => p.1.or p.2)
+      (encProd (encSilentOption encBool) (encSilentOption encBool)) (encSilentOption encBool) :=
+  .of_finite _
+
 @[local fun_prop] private theorem computable_simProver_committed {γ : Type} {eg : γ ↪ List Bool}
     {a b : γ → ℕ} (ha : ComputableInPolyTime a eg encNat) (hb : ComputableInPolyTime b eg encNat) :
     ComputableInPolyTime (fun x => SimProverState.committed (a x) (b x)) eg encSimProverState :=
@@ -156,29 +165,24 @@ private theorem simProver_elim_polyTime {γ δ : Type} {eg : γ ↪ List Bool} {
       | .committed a b => f1 p.1 (a, b)
       | .responded a b es tb => f2 p.1 ((a, b), (es, tb)))
       (encProd eg encSimProverState) ed := by
-  have hperm2 : ComputableInPolyTime
-      (fun p : (γ × (ℕ × ℕ)) × (List Bool × List Bool) => (p.1.1, (p.1.2, p.2)))
-      (encProd (encProd eg (encProd encNat encNat)) (encProd encBits encBits))
-      (encProd eg (encProd (encProd encNat encNat) (encProd encBits encBits))) := by realize_ppt
   have hIn : ComputableInPolyTime (fun p : (γ × (ℕ × ℕ)) × (Unit ⊕ (List Bool × List Bool)) =>
       Sum.elim (fun _ => f1 p.1.1 p.1.2) (fun et => f2 p.1.1 (p.1.2, et)) p.2)
       (encProd (encProd eg (encProd encNat encNat)) (encSum encUnit (encProd encBits encBits)))
       ed :=
     ComputableInPolyTime.sumElimSnd (left := fun (g : γ × (ℕ × ℕ)) _ => f1 g.1 g.2)
       (right := fun (g : γ × (ℕ × ℕ)) et => f2 g.1 (g.2, et))
-      (h1.comp (ComputableInPolyTime.fst _ _)) (h2.comp hperm2)
-  have hpermR : ComputableInPolyTime
-      (fun p : γ × ((ℕ × ℕ) × (Unit ⊕ (List Bool × List Bool))) => ((p.1, p.2.1), p.2.2))
-      (encProd eg (encProd (encProd encNat encNat) (encSum encUnit (encProd encBits encBits))))
-      (encProd (encProd eg (encProd encNat encNat))
-        (encSum encUnit (encProd encBits encBits))) := by
-    realize_ppt
-  have hR := hIn.comp hpermR
+      (h1.comp (ComputableInPolyTime.fst _ _))
+      (h2.comp (by realize_ppt : ComputableInPolyTime
+        (fun p : (γ × (ℕ × ℕ)) × (List Bool × List Bool) => (p.1.1, (p.1.2, p.2)))
+        (encProd (encProd eg (encProd encNat encNat)) (encProd encBits encBits)) _))
   have hAll := ComputableInPolyTime.sumElimSnd (ea := encUnit)
     (left := fun (g : γ) (_ : Unit) => f0 g)
     (right := fun (g : γ) (r : (ℕ × ℕ) × (Unit ⊕ (List Bool × List Bool))) =>
       Sum.elim (fun _ => f1 g r.1) (fun et => f2 g (r.1, et)) r.2)
-    (h0.comp (ComputableInPolyTime.fst eg encUnit)) hR
+    (h0.comp (ComputableInPolyTime.fst eg encUnit))
+    (hIn.comp (by realize_ppt : ComputableInPolyTime
+      (fun p : γ × ((ℕ × ℕ) × (Unit ⊕ (List Bool × List Bool))) => ((p.1, p.2.1), p.2.2))
+      (encProd eg (encProd (encProd encNat encNat) (encSum encUnit (encProd encBits encBits)))) _))
   exact (hAll.comp (by realize_ppt : ComputableInPolyTime
     (fun p : γ × SimProverState => (p.1, simProverEquiv p.2))
     (encProd eg encSimProverState) (encProd eg encSimProverRep))).of_enc_eq fun ⟨_, st⟩ => by
@@ -197,25 +201,23 @@ private theorem verifierProof_elim_polyTime {γ δ : Type} {eg : γ ↪ List Boo
       | .verified a b => fV p.1 (a, b)
       | .challenged a b es => fC p.1 ((a, b), es))
       (encProd eg encVerifierProofState) ed := by
-  have hpermC : ComputableInPolyTime
-      (fun p : ((γ × (ℕ × ℕ)) × Option (List Bool)) × List Bool => (p.1.1.1, (p.1.1.2, p.2)))
-      (encProd (encProd (encProd eg (encProd encNat encNat)) (encSilentOption encBits)) encBits)
-      (encProd eg (encProd (encProd encNat encNat) encBits)) := by realize_ppt
   have hOpt : ComputableInPolyTime (fun p : (γ × (ℕ × ℕ)) × Option (List Bool) =>
       Option.elim p.2 (fV p.1.1 p.1.2) (fun es => fC p.1.1 (p.1.2, es)))
       (encProd (encProd eg (encProd encNat encNat)) (encSilentOption encBits)) ed :=
     ComputableInPolyTime.optionElimWithInput (ComputableInPolyTime.snd _ _)
-      (hV.comp (ComputableInPolyTime.fst _ _)) (hC.comp hpermC)
-  have hpermVC : ComputableInPolyTime
-      (fun p : γ × ((ℕ × ℕ) × Option (List Bool)) => ((p.1, p.2.1), p.2.2))
-      (encProd eg (encProd (encProd encNat encNat) (encSilentOption encBits)))
-      (encProd (encProd eg (encProd encNat encNat)) (encSilentOption encBits)) := by realize_ppt
-  have hVC := hOpt.comp hpermVC
+      (hV.comp (ComputableInPolyTime.fst _ _))
+      (hC.comp (by realize_ppt : ComputableInPolyTime
+        (fun p : ((γ × (ℕ × ℕ)) × Option (List Bool)) × List Bool => (p.1.1.1, (p.1.1.2, p.2)))
+        (encProd (encProd (encProd eg (encProd encNat encNat)) (encSilentOption encBits)) encBits)
+        _))
   have hR := ComputableInPolyTime.sumElimSnd (ea := encUnit)
     (left := fun (g : γ) (_ : Unit) => fA g)
     (right := fun (g : γ) (r : (ℕ × ℕ) × Option (List Bool)) =>
       Option.elim r.2 (fV g r.1) (fun es => fC g (r.1, es)))
-    (hA.comp (ComputableInPolyTime.fst eg encUnit)) hVC
+    (hA.comp (ComputableInPolyTime.fst eg encUnit))
+    (hOpt.comp (by realize_ppt : ComputableInPolyTime
+      (fun p : γ × ((ℕ × ℕ) × Option (List Bool)) => ((p.1, p.2.1), p.2.2))
+      (encProd eg (encProd (encProd encNat encNat) (encSilentOption encBits))) _))
   have hAll := ComputableInPolyTime.sumElimSnd (ea := encUnit)
     (left := fun (g : γ) (_ : Unit) => f0 g)
     (right := fun (g : γ) (r : Unit ⊕ ((ℕ × ℕ) × Option (List Bool))) =>
@@ -315,6 +317,15 @@ private theorem updateFirst_eq_set {α : Type} (k : ℕ) (f : α → α) (l : Li
           cases tl[entry.2 - (n + 1)]? <;> rfl
   simpa only [Nat.sub_zero] using hgen 0 l
 
+private theorem computable_optionElim_uncurried {α β γ : Type} {ea : α ↪ List Bool}
+    {eb : β ↪ List Bool} {eg : γ ↪ List Bool} {opt : α → Option β} {noneVal : α → γ}
+    {body : α × β → γ} (hopt : ComputableInPolyTime opt ea (encSilentOption eb))
+    (hnone : ComputableInPolyTime noneVal ea eg)
+    (hbody : ComputableInPolyTime body (encProd ea eb) eg) :
+    ComputableInPolyTime (fun a => Option.elim (opt a) (noneVal a) fun b => body (a, b))
+      ea eg :=
+  ComputableInPolyTime.optionElimWithInput hopt hnone hbody
+
 private theorem computable_updateFirst {γ α : Type} {eg : γ ↪ List Bool} {ea : α ↪ List Bool}
     {f : γ → α → α} (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encProd eg ea) ea) :
     ComputableInPolyTime (fun p : γ × ℕ × List (ℕ × α) => updateFirst p.2.1 (f p.1) p.2.2)
@@ -332,29 +343,18 @@ private theorem computable_updateFirst {γ α : Type} {eg : γ ↪ List Bool} {e
     exact ComputableInPolyTime.optionMapWithInput hraw (by realize_ppt)
   have hsome : ComputableInPolyTime (fun z : (γ × ℕ × List (ℕ × α)) × ℕ =>
       Option.elim z.1.2.2[z.2]? z.1.2.2 (fun e => z.1.2.2.set z.2 (e.1, f z.1.1 e.2)))
-      (encProd encIn encUnary) (encList (encProd encNat ea)) := by
-    have hget : ComputableInPolyTime (fun z : (γ × ℕ × List (ℕ × α)) × ℕ => z.1.2.2[z.2]?)
-        (encProd encIn encUnary) (encSilentOption (encProd encNat ea)) :=
-      ComputableInPolyTime.getElem? (by realize_ppt) (ComputableInPolyTime.snd _ _)
-    have hpermF : ComputableInPolyTime
-        (fun w : ((γ × ℕ × List (ℕ × α)) × ℕ) × (ℕ × α) => (w.1.1.1, w.2.2))
-        (encProd (encProd encIn encUnary) (encProd encNat ea)) (encProd eg ea) := by realize_ppt
-    have hval : ComputableInPolyTime (fun w : ((γ × ℕ × List (ℕ × α)) × ℕ) × (ℕ × α) =>
-        (w.2.1, f w.1.1.1 w.2.2))
-        (encProd (encProd encIn encUnary) (encProd encNat ea)) (encProd encNat ea) :=
-      ((ComputableInPolyTime.fst encNat ea).comp (ComputableInPolyTime.snd _ _)).prod
-        (hf.comp hpermF)
-    exact ComputableInPolyTime.optionElimWithInput hget
-      (by realize_ppt : ComputableInPolyTime (fun z : (γ × ℕ × List (ℕ × α)) × ℕ => z.1.2.2)
-        (encProd encIn encUnary) (encList (encProd encNat ea)))
+      (encProd encIn encUnary) (encList (encProd encNat ea)) :=
+    ComputableInPolyTime.optionElimWithInput
+      (ComputableInPolyTime.getElem? (by realize_ppt) (ComputableInPolyTime.snd _ _))
+      (by realize_ppt)
       (ComputableInPolyTime.listSetWithInput (encProd encNat ea) (by realize_ppt) (by realize_ppt)
-        hval)
-  exact (ComputableInPolyTime.optionElimWithInput hfind
-    (by realize_ppt : ComputableInPolyTime (fun p : γ × ℕ × List (ℕ × α) => p.2.2)
-      encIn (encList (encProd encNat ea)))
-    (body := fun p j =>
-      Option.elim p.2.2[j]? p.2.2 (fun e => p.2.2.set j (e.1, f p.1 e.2))) hsome).of_enc_eq
-    fun ⟨g, k, l⟩ =>
+        (((ComputableInPolyTime.fst encNat ea).comp (ComputableInPolyTime.snd _ _)).prod
+          (hf.comp (by realize_ppt : ComputableInPolyTime
+            (fun q : ((γ × ℕ × List (ℕ × α)) × ℕ) × (ℕ × α) => (q.1.1.1, q.2.2))
+            (encProd (encProd encIn encUnary) (encProd encNat ea)) _))))
+  exact (computable_optionElim_uncurried hfind
+    (by realize_ppt : ComputableInPolyTime (fun p : γ × ℕ × List (ℕ × α) => p.2.2) encIn _)
+    hsome).of_enc_eq fun ⟨g, k, l⟩ =>
       congrArg (encList (encProd encNat ea)) (by
         rw [updateFirst_eq_set]
         cases (l.zipIdx.find? fun p => p.1.1 == k).map Prod.snd with
@@ -392,16 +392,13 @@ private theorem computable_updateFirst {γ α : Type} {eg : γ ↪ List Bool} {e
         p.1.1.respondProver p.1.2.1 p.1.2.2 p.2.1 p.2.2)
       (encProd (encProd encComAndSimWordState (encProd (encFinEnum (Fin 2)) encNat))
         (encProd encBits encBits)) encComAndSimWordState := by
-  have hup := computable_updateFirst (γ := List Bool × List Bool) (eg := encProd encBits encBits)
-    (ea := encSimProverState) (f := fun et st => respondEntry et.1 et.2 st) computable_respondEntry
-  have harg : ComputableInPolyTime
+  have hlist := (computable_updateFirst (γ := List Bool × List Bool) (eg := encProd encBits encBits)
+    (ea := encSimProverState) (f := fun et st => respondEntry et.1 et.2 st)
+    computable_respondEntry).comp (by realize_ppt : ComputableInPolyTime
       (fun p : (ComAndSimWordState × Fin 2 × ℕ) × (List Bool × List Bool) =>
         (p.2, (p.1.2.2, p.1.1.proverList p.1.2.1)))
       (encProd (encProd encComAndSimWordState (encProd (encFinEnum (Fin 2)) encNat))
-        (encProd encBits encBits))
-      (encProd (encProd encBits encBits)
-        (encProd encNat (encList (encProd encNat encSimProverState)))) := by realize_ppt
-  have hlist := hup.comp harg
+        (encProd encBits encBits)) _)
   realize_ppt [ComAndSimWordState.respondProver]
 
 @[local fun_prop] private theorem computable_verifierList :
@@ -434,15 +431,12 @@ private theorem computable_updateVerifierList {f : VerifierProofState → Verifi
     ComputableInPolyTime
       (fun p : ComAndSimWordState × Fin 2 × ℕ => updateFirst p.2.2 f (p.1.verifierList p.2.1))
       (encProd encComAndSimWordState (encProd (encFinEnum (Fin 2)) encNat))
-      (encList (encProd encNat encVerifierProofState)) := by
-  have harg : ComputableInPolyTime
+      (encList (encProd encNat encVerifierProofState)) :=
+  (computable_updateFirst (γ := Unit) (eg := encUnit) (ea := encVerifierProofState)
+    (f := fun _ st => f st) (hf.comp (ComputableInPolyTime.snd encUnit encVerifierProofState))).comp
+    (by realize_ppt : ComputableInPolyTime
       (fun p : ComAndSimWordState × Fin 2 × ℕ => ((), (p.2.2, p.1.verifierList p.2.1)))
-      (encProd encComAndSimWordState (encProd (encFinEnum (Fin 2)) encNat))
-      (encProd encUnit (encProd encNat (encList (encProd encNat encVerifierProofState)))) := by
-    realize_ppt
-  exact (computable_updateFirst (γ := Unit) (eg := encUnit) (ea := encVerifierProofState)
-    (f := fun _ st => f st)
-    (hf.comp (ComputableInPolyTime.snd encUnit encVerifierProofState))).comp harg
+      (encProd encComAndSimWordState (encProd (encFinEnum (Fin 2)) encNat)) _)
 
 @[local fun_prop] private theorem computable_verifyVerifier :
     ComputableInPolyTime (fun p : ComAndSimWordState × Fin 2 × ℕ => p.1.verifyVerifier p.2.1 p.2.2)
@@ -500,24 +494,19 @@ private theorem computable_updateVerifierList {f : VerifierProofState → Verifi
       (encProd (encProd (encProd encNat
         encNat) (encList (encProd encNat encSimProverState))) encNat)
       (encSilentOption encBool) := by
-  let encIn := encProd (encProd (encProd encNat encNat)
-    (encList (encProd encNat encSimProverState))) encNat
-  have hst : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List (ℕ × SimProverState)) × ℕ =>
-      (p.1.2.lookup (((p.2 - p.1.1.1) / 2) / p.1.1.2)).getD .idle) encIn encSimProverState := by
-    realize_ppt
-  have hval : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List (ℕ × SimProverState)) × ℕ =>
+  refine (ComputableInPolyTime.ite (by realize_ppt : ComputableInPolyTime
+      (fun p : ((ℕ × ℕ) × List (ℕ × SimProverState)) × ℕ =>
+        decide (0 < p.1.1.2) && decide (p.1.1.1 ≤ p.2) &&
+          decide (p.2 < p.1.1.1 + 2 * p.1.1.2 * p.1.1.1)) _ encBool)
+    (by realize_ppt : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List (ℕ × SimProverState)) × ℕ =>
       if ((p.1.2.lookup (((p.2 - p.1.1.1) / 2) / p.1.1.2)).getD .idle) = .idle then none
-      else some false) encIn (encSilentOption encBool) := by realize_ppt
-  have hcond : ComputableInPolyTime (fun p : ((ℕ × ℕ) × List (ℕ × SimProverState)) × ℕ =>
-      decide (0 < p.1.1.2) && decide (p.1.1.1 ≤ p.2) &&
-        decide (p.2 < p.1.1.1 + 2 * p.1.1.2 * p.1.1.1)) encIn encBool := by realize_ppt
-  exact (hcond.ite hval (ComputableInPolyTime.const none)).of_enc_eq fun ⟨⟨⟨c, κ⟩, p⟩, id⟩ =>
+      else some false) _ (encSilentOption encBool))
+    (ComputableInPolyTime.const none)).of_enc_eq fun ⟨⟨⟨c, κ⟩, p⟩, id⟩ =>
     congrArg (encSilentOption encBool) (by
       dsimp only [auxBit?]
-      by_cases hr : (0 < κ && c ≤ id && id < c + 2 * κ * c) = true
-      · simp only [hr, ↓reduceIte]
-        cases (p.lookup (((id - c) / 2) / κ)).getD .idle <;> simp
-      · simp [hr])
+      by_cases hr : (0 < κ && c ≤ id && id < c + 2 * κ * c) = true <;>
+        simp only [hr, Bool.false_eq_true, ↓reduceIte]
+      cases (p.lookup (((id - c) / 2) / κ)).getD .idle <;> simp)
 
 /-- Input `((c, κ), prover list), ids` of `auxOpened?`. -/
 private abbrev AOIn := ((ℕ × ℕ) × List (ℕ × SimProverState)) × List ℕ
@@ -569,58 +558,34 @@ private theorem computable_auxOpened_responded :
     ComputableInPolyTime (fun p : AOIn => auxOpened? p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encNat encUnary) (encList (encProd encNat encSimProverState)))
         (encList encNat)) (encSilentOption encBool) := by
-  have hst : ComputableInPolyTime (fun z : AOIn × ℕ =>
-      (z.1.1.2.lookup (((z.2 - z.1.1.1.1) / 2) / z.1.1.1.2)).getD .idle)
-      encAOHd encSimProverState := by realize_ppt
-  have hcond : ComputableInPolyTime (fun z : AOIn × ℕ =>
-      decide (0 < z.1.1.1.2) && decide (z.1.1.1.1 ≤ z.2) &&
-        decide (z.2 < z.1.1.1.1 + 2 * z.1.1.1.2 * z.1.1.1.1)) encAOHd encBool := by realize_ppt
-  let bodyFn : AOIn → ℕ → Option Bool := fun p hd =>
-    if decide (0 < p.1.1.2) && decide (p.1.1.1 ≤ hd) &&
-        decide (hd < p.1.1.1 + 2 * p.1.1.2 * p.1.1.1) then
-      match (p.1.2.lookup (((hd - p.1.1.1) / 2) / p.1.1.2)).getD .idle with
-      | .idle | .committed _ _ => none
-      | .responded idA idB es tBits =>
-        let idD := ((hd - p.1.1.1) / 2) / p.1.1.2
-        let r := ((hd - p.1.1.1) / 2) % p.1.1.2
-        let rU := min p.1.1.2 r
-        let e := es.getD rU false
-        let t := tBits.getD rU false
-        if (hd - p.1.1.1) % 2 = 0 then
-          if p.2 == andLin1 p.1.1.1 p.1.1.2 idD idA r e then some t else none
-        else if p.2 == andLin2 p.1.1.1 p.1.1.2 idD idB r e t then some false else none
-    else none
-  have hbranch : ComputableInPolyTime (fun z : AOIn × ℕ => bodyFn z.1 z.2) encAOHd
-      (encSilentOption encBool) :=
-    (hcond.ite (computable_auxOpened_responded.comp (ComputableInPolyTime.id'.prod hst))
-      (ComputableInPolyTime.const none)).of_enc_eq fun _ => rfl
-  have hopt := ComputableInPolyTime.optionElimWithInput
-    ((ComputableInPolyTime.head? encNat).comp (by realize_ppt : ComputableInPolyTime
-      (fun p : AOIn => p.2) (encProd (encProd (encProd encNat encUnary)
-        (encList (encProd encNat encSimProverState))) (encList encNat)) (encList encNat)))
-    (ComputableInPolyTime.const none) hbranch
-  refine hopt.of_enc_eq fun ⟨⟨⟨c, κ⟩, p⟩, ids⟩ => congrArg (encSilentOption encBool) ?_
+  have hbranch := ComputableInPolyTime.ite
+    (by realize_ppt : ComputableInPolyTime (fun z : AOIn × ℕ =>
+        decide (0 < z.1.1.1.2) && decide (z.1.1.1.1 ≤ z.2) &&
+          decide (z.2 < z.1.1.1.1 + 2 * z.1.1.1.2 * z.1.1.1.1)) encAOHd encBool)
+    (computable_auxOpened_responded.comp (ComputableInPolyTime.id'.prod
+      (by realize_ppt : ComputableInPolyTime (fun z : AOIn × ℕ =>
+        (z.1.1.2.lookup (((z.2 - z.1.1.1.1) / 2) / z.1.1.1.2)).getD .idle)
+        encAOHd encSimProverState)))
+    (ComputableInPolyTime.const none)
+  refine (computable_optionElim_uncurried
+    ((ComputableInPolyTime.head? encNat).comp (ComputableInPolyTime.snd _ _))
+    (ComputableInPolyTime.const none) hbranch).of_enc_eq
+      fun ⟨⟨⟨c, κ⟩, p⟩, ids⟩ => congrArg (encSilentOption encBool) ?_
   cases ids with
   | nil => rfl
   | cons hd tl =>
-    dsimp only [auxOpened?, bodyFn, Function.comp_apply, List.head?_cons, Option.elim_some]
-    by_cases hr : (0 < κ && c ≤ hd && hd < c + 2 * κ * c) = true
-    · simp only [hr, ↓reduceIte]
-      cases (p.lookup (((hd - c) / 2) / κ)).getD .idle with
-      | idle | committed _ _ => rfl
-      | responded _ _ _ _ => simp only [Nat.min_comm]
-    · simp only [hr, Bool.false_eq_true, ↓reduceIte]
+    dsimp only [auxOpened?, Function.comp_apply, List.head?_cons, Option.elim_some]
+    by_cases hr : (0 < κ && c ≤ hd && hd < c + 2 * κ * c) = true <;>
+      simp only [hr, Bool.false_eq_true, ↓reduceIte]
+    cases (p.lookup (((hd - c) / 2) / κ)).getD .idle with
+    | idle | committed _ _ => rfl
+    | responded _ _ _ _ => simp only [Nat.min_comm]
 
 @[local fun_prop] private theorem computable_virtualBit (C : Finset (Fin 2)) :
     ComputableInPolyTime (fun p : ((ℕ × ℕ) × ComAndSimWordState) × Fin 2 × ℕ =>
         p.1.2.virtualBit C p.1.1.1 p.1.1.2 p.2.1 p.2.2)
       (encProd (encProd (encProd encNat encNat) encComAndSimWordState)
         (encProd (encFinEnum (Fin 2)) encNat)) (encSilentOption encBool) := by
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
-  have hOr : ComputableInPolyTime (fun p : Option Bool × Option Bool => p.1.or p.2)
-      (encProd (encSilentOption encBool) (encSilentOption encBool)) (encSilentOption encBool) :=
-    .of_finite _
   realize_ppt [ComAndSimWordState.virtualBit]
 
 @[local fun_prop] private theorem computable_virtualOpened (C : Finset (Fin 2)) :
@@ -628,11 +593,6 @@ private theorem computable_auxOpened_responded :
         p.1.2.virtualOpened C p.1.1.1 p.1.1.2 p.2.1 p.2.2)
       (encProd (encProd (encProd encNat encUnary) encComAndSimWordState)
         (encProd (encFinEnum (Fin 2)) (encList encNat))) (encSilentOption encBool) := by
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
-  have hOr : ComputableInPolyTime (fun p : Option Bool × Option Bool => p.1.or p.2)
-      (encProd (encSilentOption encBool) (encSilentOption encBool)) (encSilentOption encBool) :=
-    .of_finite _
   realize_ppt [ComAndSimWordState.virtualOpened]
 
 @[local fun_prop] private theorem computable_evalCheckAuxComWord :
@@ -647,7 +607,7 @@ private theorem computable_auxOpened_responded :
     have hκb : ComputableInPolyTime
         (fun q : (((HComWordState × ℕ × ℕ) × ℕ) × Bool) × ℕ => q.1.1.1.2.2)
         (encProd (encProd encP encBool) encUnary) encNat :=
-      ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+      ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
     have hrb : ComputableInPolyTime (fun q : (((HComWordState × ℕ × ℕ) × ℕ) × Bool) × ℕ => q.2)
         (encProd (encProd encP encBool) encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)
@@ -657,7 +617,7 @@ private theorem computable_auxOpened_responded :
     (step := fun (p : (HComWordState × ℕ × ℕ) × ℕ) acc r =>
       acc && p.1.1.comDelivered.contains (andRSlot p.1.2.1 p.1.2.2 p.2 r) &&
         p.1.1.comDelivered.contains (andUSlot p.1.2.1 p.1.2.2 p.2 r))
-    .id' (ComputableInPolyTime.range.comp (by realize_ppt)) (ComputableInPolyTime.const true) hstep
+    .id' (ComputableInPolyTime.range.comp (by fun_prop)) (ComputableInPolyTime.const true) hstep
     (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
     (size := fun _ => 1) (.const 1) fun _ b _ => by cases b <;> rfl
 
@@ -706,46 +666,30 @@ private theorem computable_verifyAuxStepWord (C : Finset (Fin 2)) :
       encVStep encNat := ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
   have hrb : ComputableInPolyTime (fun q : (VArgs × VerifyStatus) × ℕ => q.2) encVStep encNat :=
     ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)
-  have hl1 : ComputableInPolyTime (fun q : (VArgs × VerifyStatus) × ℕ =>
-      andLin1 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.2.1 q.1.1.1.2.2.2.1 q.2
-        (q.1.1.2.getD q.2 false)) encVStep (encList encNat) := by realize_ppt
-  have ho1 : ComputableInPolyTime (fun q : (VArgs × VerifyStatus) × ℕ =>
-      q.1.1.1.1.1.virtualOpened C q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.1
-        (andLin1 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.2.1 q.1.1.1.2.2.2.1 q.2
-          (q.1.1.2.getD q.2 false))) encVStep (encSilentOption encBool) := by realize_ppt
-  have hopt := ComputableInPolyTime.optionElimWithInput ho1
-    (ComputableInPolyTime.const VerifyStatus.waiting)
-    (body := fun q t =>
-      let l2 := andLin2 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.2.1 q.1.1.1.2.2.2.2
-        q.2 (q.1.1.2.getD q.2 false) t
-      if (q.1.1.1.1.1.simHCom.bank q.1.1.1.2.1).openDelivered.contains l2 then
-        match q.1.1.1.1.1.virtualOpened C q.1.1.1.1.2.1 q.1.1.1.1.2.2
-            q.1.1.1.2.1 l2 with
-        | some false => q.1.2 | some true => .rejected | none => .waiting
-      else .waiting) (computable_verifyAuxStep_second C)
-  have hd1 : ComputableInPolyTime (fun q : (VArgs × VerifyStatus) × ℕ =>
-      (q.1.1.1.1.1.simHCom.bank q.1.1.1.2.1).openDelivered.contains
-        (andLin1 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.2.1 q.1.1.1.2.2.2.1 q.2
-          (q.1.1.2.getD q.2 false))) encVStep encBool := by realize_ppt
-  have hRej : ComputableInPolyTime (fun q : (VArgs × VerifyStatus) × ℕ =>
-      q.1.2 == VerifyStatus.rejected) encVStep encBool :=
-    hEqRej.comp (by realize_ppt : ComputableInPolyTime
-      (fun q : (VArgs × VerifyStatus) × ℕ => q.1.2) encVStep encVerifyStatus)
-  refine (hRej.ite (ComputableInPolyTime.const VerifyStatus.rejected)
-    (hd1.ite hopt (ComputableInPolyTime.const VerifyStatus.waiting))).of_enc_eq fun q =>
+  let l1 (q : (VArgs × VerifyStatus) × ℕ) :=
+    andLin1 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.2.1 q.1.1.1.2.2.2.1 q.2
+      (q.1.1.2.getD q.2 false)
+  have hopt := computable_optionElim_uncurried
+    (by realize_ppt [l1] : ComputableInPolyTime (fun q : (VArgs × VerifyStatus) × ℕ =>
+      q.1.1.1.1.1.virtualOpened C q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.1 (l1 q))
+      encVStep (encSilentOption encBool))
+    (ComputableInPolyTime.const VerifyStatus.waiting) (computable_verifyAuxStep_second C)
+  refine (ComputableInPolyTime.ite
+    (hEqRej.comp (by realize_ppt : ComputableInPolyTime
+      (fun q : (VArgs × VerifyStatus) × ℕ => q.1.2) encVStep encVerifyStatus))
+    (ComputableInPolyTime.const VerifyStatus.rejected)
+    (ComputableInPolyTime.ite (by realize_ppt [l1] : ComputableInPolyTime
+      (fun q : (VArgs × VerifyStatus) × ℕ =>
+        (q.1.1.1.1.1.simHCom.bank q.1.1.1.2.1).openDelivered.contains (l1 q)) encVStep encBool)
+      hopt (ComputableInPolyTime.const VerifyStatus.waiting))).of_enc_eq fun q =>
       congrArg encVerifyStatus ?_
-  dsimp only [verifyAuxStepWord]
-  by_cases h1 : (q.1.2 == VerifyStatus.rejected) = true
-  · simp [h1]
-  · simp only [h1, Bool.false_eq_true, ↓reduceIte]
-    by_cases h2 : (q.1.1.1.1.1.simHCom.bank q.1.1.1.2.1).openDelivered.contains
-        (andLin1 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.2.1 q.1.1.1.2.2.2.1 q.2
-          (q.1.1.2.getD q.2 false)) = true
-    · simp only [h2, ↓reduceIte]
-      cases q.1.1.1.1.1.virtualOpened C q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.1
-          (andLin1 q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.2.1 q.1.1.1.2.2.2.1 q.2
-            (q.1.1.2.getD q.2 false)) <;> rfl
-    · simp only [h2, Bool.false_eq_true, ↓reduceIte]
+  dsimp only [verifyAuxStepWord, Function.comp_apply, l1]
+  by_cases h1 : (q.1.2 == VerifyStatus.rejected) = true <;>
+    simp only [h1, Bool.false_eq_true, ↓reduceIte]
+  cases (q.1.1.1.1.1.simHCom.bank q.1.1.1.2.1).openDelivered.contains (l1 q)
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+  · simp only [↓reduceIte]
+    cases q.1.1.1.1.1.virtualOpened C q.1.1.1.1.2.1 q.1.1.1.1.2.2 q.1.1.1.2.1 (l1 q) <;> rfl
 
 @[local fun_prop] private theorem computable_evalVerifyAuxWord (C : Finset (Fin 2)) :
     ComputableInPolyTime (fun p : VArgs =>
@@ -868,30 +812,35 @@ private theorem oppt_syncIf {α : Type} {ea : α ↪ List Bool}
     (comAndIdealNetPort.lowerWith_bind (comAndIdealNetPort.isOraclePPTOn_netCall hq' hlim)
       (comAndIdealNetPort.lowerWith_pure (lim := fun p => lim p.1) hpost))
 
+private theorem computable_hcomAndOutput_elim {δ : Type} (ed : δ ↪ List Bool)
+    {f0 : ℕ → δ} {f1 : List ℕ × Bool → δ} {f2 : Fin 2 × ℕ × ℕ × ℕ → δ} {f3 : δ}
+    (h0 : ComputableInPolyTime f0 encNat ed)
+    (h1 : ComputableInPolyTime f1 (encProd (encList encNat) encBool) ed)
+    (h2 : ComputableInPolyTime f2
+      (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat))) ed)
+    (h3 : ComputableInPolyTime (fun _ : Unit => f3) encUnit ed) :
+    ComputableInPolyTime (fun o : HComAndOutput => match o with
+      | .committed id => f0 id | .openedLin ids v => f1 (ids, v)
+      | .andVerified s a b d => f2 (s, a, b, d) | .aborted => f3) encHComAndOutput ed :=
+  ((encHComAndOutput_elim_polyTime
+    (h0.comp (.snd encUnit _)) (h1.comp (.snd encUnit _))
+    (h2.comp (.snd encUnit _)) (h3.comp (.snd encUnit _))).comp
+    ((ComputableInPolyTime.const (encOut := encUnit) ()).prod .id')).of_enc_eq fun o =>
+      congrArg ed (by cases o <;> rfl)
+
 private theorem oppt_syncProofWord {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)) encComAndSimWordState fun x =>
       low x.1.param.replyBound
         (simSyncProofWord C (cap x.1.param.secParam) x.2.1 x.2.2 x.1.state) := by
   let encIn := encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
   have hAndIds : ComputableInPolyTime (fun o : HComAndOutput => match o with
       | .andVerified _ idA idB _ => some (idA, idB) | _ => none)
-      encHComAndOutput (encSilentOption (encProd encNat encNat)) := by
-    have h0 : ComputableInPolyTime (fun _ : Unit × ℕ => (none : Option (ℕ × ℕ)))
-        (encProd encUnit encNat) (encSilentOption (encProd encNat encNat)) := by realize_ppt
-    have h1 : ComputableInPolyTime (fun _ : Unit × List ℕ × Bool => (none : Option (ℕ × ℕ)))
-        (encProd encUnit (encProd (encList encNat) encBool))
-        (encSilentOption (encProd encNat encNat)) := by realize_ppt
-    have h2 : ComputableInPolyTime (fun p : Unit × Fin 2 × ℕ × ℕ × ℕ => some (p.2.2.1, p.2.2.2.1))
-        (encProd encUnit (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat))))
-        (encSilentOption (encProd encNat encNat)) := by realize_ppt
-    have h3 : ComputableInPolyTime (fun _ : Unit × Unit => (none : Option (ℕ × ℕ)))
-        (encProd encUnit encUnit) (encSilentOption (encProd encNat encNat)) := by realize_ppt
-    exact ((encHComAndOutput_elim_polyTime h0 h1 h2 h3).comp
-      ((ComputableInPolyTime.const ()).prod .id')).of_enc_eq fun o =>
-        congrArg (encSilentOption (encProd encNat encNat)) (by cases o <;> rfl)
+      encHComAndOutput (encSilentOption (encProd encNat encNat)) :=
+    (computable_hcomAndOutput_elim (encSilentOption (encProd encNat encNat))
+      (f0 := fun _ => none) (f1 := fun _ => none) (f2 := fun p => some (p.2.1, p.2.2.1))
+      (f3 := none) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq
+      fun o => congrArg _ (by cases o <;> rfl)
   have hf : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × ℕ) × Option HComAndOutput =>
       match p.2 with
       | some (.andVerified _ idA idB _) =>
@@ -914,23 +863,12 @@ private theorem oppt_syncUserOpenWord {cap : ℕ → ℕ}
       low x.1.param.replyBound
         (simSyncUserOpenWord C (cap x.1.param.secParam) x.2.1 x.2.2 x.1.state) := by
   let encIn := encProd encSimCtx (encProd (encFinEnum (Fin 2)) (encList encNat))
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
   have hOpenVal : ComputableInPolyTime (fun o : HComAndOutput => match o with
-      | .openedLin _ v => some v | _ => none) encHComAndOutput (encSilentOption encBool) := by
-    have h0 : ComputableInPolyTime (fun _ : Unit × ℕ => (none : Option Bool))
-        (encProd encUnit encNat) (encSilentOption encBool) := by realize_ppt
-    have h1 : ComputableInPolyTime (fun p : Unit × List ℕ × Bool => some p.2.2)
-        (encProd encUnit (encProd (encList encNat) encBool)) (encSilentOption encBool) := by
-      realize_ppt
-    have h2 : ComputableInPolyTime (fun _ : Unit × Fin 2 × ℕ × ℕ × ℕ => (none : Option Bool))
-        (encProd encUnit (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat))))
-        (encSilentOption encBool) := by realize_ppt
-    have h3 : ComputableInPolyTime (fun _ : Unit × Unit => (none : Option Bool))
-        (encProd encUnit encUnit) (encSilentOption encBool) := by realize_ppt
-    exact ((encHComAndOutput_elim_polyTime h0 h1 h2 h3).comp
-      ((ComputableInPolyTime.const ()).prod .id')).of_enc_eq fun o =>
-        congrArg (encSilentOption encBool) (by cases o <;> rfl)
+      | .openedLin _ v => some v | _ => none) encHComAndOutput (encSilentOption encBool) :=
+    (computable_hcomAndOutput_elim (encSilentOption encBool) (f0 := fun _ => none)
+      (f1 := fun p => some p.2) (f2 := fun _ => none) (f3 := none)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq
+      fun o => congrArg _ (by cases o <;> rfl)
   have hf : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × List ℕ) × Option HComAndOutput =>
       let b := p.1.1.state.simHCom.bank p.1.2.1
       match p.2 with
@@ -953,33 +891,20 @@ private theorem oppt_syncSlotWord {cap : ℕ → ℕ} (hcap : ComputableInPolyTi
       low x.1.param.replyBound
         (simSyncSlotWord C (cap x.1.param.secParam) x.1.param.secParam x.2.1 x.2.2 x.1.state) := by
   let encIn := encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
   have hκb : ComputableInPolyTime (fun x : SimCtx × Fin 2 × ℕ => x.1.param.secParam) encIn encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by
-      realize_ppt : ComputableInPolyTime (fun x : SimCtx × Fin 2 × ℕ => x.1.param.secParam)
-        encIn encUnary)
+    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
   have hIsCom : ComputableInPolyTime (fun o : HComAndOutput => match o with
-      | .committed _ => true | _ => false) encHComAndOutput encBool := by
-    have h0 : ComputableInPolyTime (fun _ : Unit × ℕ => true) (encProd encUnit encNat) encBool := by
-      realize_ppt
-    have h1 : ComputableInPolyTime (fun _ : Unit × List ℕ × Bool => false)
-        (encProd encUnit (encProd (encList encNat) encBool)) encBool := by realize_ppt
-    have h2 : ComputableInPolyTime (fun _ : Unit × Fin 2 × ℕ × ℕ × ℕ => false)
-        (encProd encUnit (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat))))
-        encBool := by realize_ppt
-    have h3 : ComputableInPolyTime (fun _ : Unit × Unit => false)
-        (encProd encUnit encUnit) encBool := by realize_ppt
-    exact ((encHComAndOutput_elim_polyTime h0 h1 h2 h3).comp
-      ((ComputableInPolyTime.const ()).prod .id')).of_enc_eq fun o =>
-        congrArg encBool (by cases o <;> rfl)
-  let fCom : (SimCtx × Fin 2 × ℕ) → Option HComAndOutput → ComAndSimWordState := fun x o =>
-    let b := x.1.state.simHCom.bank x.2.1
-    match o with
-    | some (.committed _) => x.1.state.setBank x.2.1 { b with bits := (x.2.2, false) :: b.bits }
-    | _ => x.1.state
+      | .committed _ => true | _ => false) encHComAndOutput encBool :=
+    (computable_hcomAndOutput_elim encBool (f0 := fun _ => true) (f1 := fun _ => false)
+      (f2 := fun _ => false) (f3 := false)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq
+      fun o => congrArg _ (by cases o <;> rfl)
   have hfCom : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × ℕ) × Option HComAndOutput =>
-      fCom p.1 p.2) (encProd encIn hcomAndBackPort.reply) encComAndSimWordState :=
+      let b := p.1.1.state.simHCom.bank p.1.2.1
+      match p.2 with
+      | some (.committed _) =>
+        p.1.1.state.setBank p.1.2.1 { b with bits := (p.1.2.2, false) :: b.bits }
+      | _ => p.1.1.state) (encProd encIn hcomAndBackPort.reply) encComAndSimWordState :=
     (by realize_ppt : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × ℕ) × Option HComAndOutput =>
       let b := p.1.1.state.simHCom.bank p.1.2.1
       if (p.2.map fun o => match o with | .committed _ => true | _ => false).getD false then
@@ -987,31 +912,17 @@ private theorem oppt_syncSlotWord {cap : ℕ → ℕ} (hcap : ComputableInPolyTi
       else p.1.1.state) (encProd encIn hcomAndBackPort.reply)
       encComAndSimWordState).of_enc_eq fun ⟨_, o⟩ =>
         congrArg encComAndSimWordState (by rcases o with _ | (_ | _ | _ | _) <;> rfl)
-  have hUlim : ComputableInPolyTime (fun x : SimCtx × Fin 2 × ℕ => x.1.param.replyBound)
-      encIn encUnary := by realize_ppt
-  have hUskip : ComputableInPolyTime
-      (fun x : SimCtx × Fin 2 × ℕ => ((x.1.state.simHCom.bank x.2.1).bits.lookup x.2.2).isSome)
-      encIn encBool := by realize_ppt
-  have hUq : ComputableInPolyTime
-      (fun x : SimCtx × Fin 2 × ℕ => HComAndBackdoor.hcom ⟨x.2.1, .queryCommit x.2.2⟩)
-      encIn hcomAndBackPort.query := by realize_ppt
   have hUs : ComputableInPolyTime (fun x : SimCtx × Fin 2 × ℕ => x.1.state)
       encIn encComAndSimWordState := by realize_ppt
-  have hUser := oppt_syncIf hUlim hUskip hUq hUs hfCom
-  have hAuxArg : ComputableInPolyTime
-      (fun x : SimCtx × Fin 2 × ℕ =>
-        (x.1, (x.2.1, ((x.2.2 - cap x.1.param.secParam) / 2) / x.1.param.secParam)))
-      encIn encIn := by
-    realize_ppt
-  have hAux := (oppt_syncProofWord hcap C).preprocess hAuxArg
-  have hElse := comAndIdealNetPort.lowerWith_cond
-    (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × Fin 2 × ℕ =>
-      decide (0 < x.1.param.secParam) &&
-        decide (x.2.2 < cap x.1.param.secParam + 2 * x.1.param.secParam * cap x.1.param.secParam))
-      encIn encBool) hAux (comAndIdealNetPort.lowerWith_pure hUs)
-  exact comAndIdealNetPort.lowerWith_ite (by realize_ppt)
-    (comAndIdealNetPort.lowerWith_pure hUs)
-    (comAndIdealNetPort.lowerWith_ite (by realize_ppt) hUser hElse)
+  exact comAndIdealNetPort.lowerWith_ite (by realize_ppt) (comAndIdealNetPort.lowerWith_pure hUs)
+    (comAndIdealNetPort.lowerWith_ite (by realize_ppt)
+      (oppt_syncIf (by realize_ppt) (by realize_ppt) (by realize_ppt) hUs hfCom)
+      (comAndIdealNetPort.lowerWith_cond (by realize_ppt)
+        ((oppt_syncProofWord hcap C).preprocess (by realize_ppt : ComputableInPolyTime
+          (fun x : SimCtx × Fin 2 × ℕ =>
+            (x.1, (x.2.1, ((x.2.2 - cap x.1.param.secParam) / 2) / x.1.param.secParam)))
+          encIn encIn))
+        (comAndIdealNetPort.lowerWith_pure hUs)))
 
 private abbrev encOut := encProd comAndRealNetPort.reply encComAndSimWordState
 
@@ -1024,8 +935,6 @@ private theorem oppt_readProof {cap : ℕ → ℕ} (hcap : ComputableInPolyTime 
     (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)) encOut fun x =>
       wStep cap C x.1 (.inr (.inl (.readProof x.2.1 x.2.2))) := by
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
   dsimp only [wStep, comAndSimWordHandle]
   exact comAndIdealNetPort.lowerWith_ite (by realize_ppt)
     (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
@@ -1056,13 +965,37 @@ private theorem oppt_sendChallenge_idle {cap : ℕ → ℕ}
           ProbOracleComp.sample (sampleBits κ) >>= fun es =>
             pure (.inr (.inl (.challenge (some es))),
               s1.setVerifier sender idD (.challenged idA idB es))
-        else pure (.inr (.inl (.challenge none)), s1)) := by
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
-  exact comAndIdealNetPort.lowerWith_cond (by realize_ppt)
+        else pure (.inr (.inl (.challenge none)), s1)) :=
+  comAndIdealNetPort.lowerWith_cond (by realize_ppt)
     (comAndIdealNetPort.lowerWith_sampleBind (isPPTOn_sampleBits (by realize_ppt))
       (comAndIdealNetPort.lowerWith_pure (by realize_ppt)))
     (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
+
+private theorem oppt_verifierProof_elim {γ δ : Type} {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
+    (st : γ → VerifierProofState)
+    {fIdle fAb fVer : γ → FunctionOracleComp Unit δ}
+    {fChal : γ × ((ℕ × ℕ) × List Bool) → FunctionOracleComp Unit δ}
+    (hst : ComputableInPolyTime st eg encVerifierProofState)
+    (hIdle : OPPT eg ed fIdle) (hAb : OPPT eg ed fAb) (hVer : OPPT eg ed fVer)
+    (hChal : OPPT (encProd eg (encProd (encProd encNat encNat) encBits)) ed fChal) :
+    OPPT eg ed fun g => match st g with
+      | .idle => fIdle g | .aborted => fAb g | .verified _ _ => fVer g
+      | .challenged a b es => fChal (g, ((a, b), es)) := by
+  let encPair := encProd eg (encProd (encProd encNat encNat) (encSilentOption encBits))
+  have hVC : OPPT encPair ed fun w =>
+      Option.elim w.2.2 (fVer w.1) (fun es => fChal (w.1, (w.2.1, es))) :=
+    IsOraclePPTOn.optionElim
+      (by realize_ppt : ComputableInPolyTime (fun w : γ × ((ℕ × ℕ) × Option (List Bool)) => w.2.2)
+        encPair (encOption encBits))
+      (hVer.preprocess (ComputableInPolyTime.fst eg _))
+      (hChal.preprocess (by realize_ppt : ComputableInPolyTime
+        (fun p : (γ × ((ℕ × ℕ) × Option (List Bool))) × List Bool => (p.1.1, (p.1.2.1, p.2)))
+        (encProd encPair encBits) _))
+  have hAll := IsOraclePPTOn.sumElimSnd (hIdle.preprocess (ComputableInPolyTime.fst eg encUnit))
+    (IsOraclePPTOn.sumElimSnd (hAb.preprocess (ComputableInPolyTime.fst eg encUnit)) hVC)
+  exact (hAll.preprocess (by realize_ppt : ComputableInPolyTime
+      (fun g => (g, verifierProofEquiv (st g))) eg (encProd eg encVerifierProofRep))).of_eq fun g =>
+    by cases st g <;> rfl
 
 private theorem oppt_sendChallenge_cont {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
@@ -1089,10 +1022,11 @@ private theorem oppt_sendChallenge_cont {cap : ℕ → ℕ}
                 s1.setVerifier sender idD (.challenged idA idB es))
           else pure (.inr (.inl (.challenge none)), s1)
         | .verified _ _ | .aborted => pure (.inr (.inl (.challenge none)), s1)) := by
-  let encS1 := encProd encSendIn encComAndSimWordState
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
-  have hChal : OPPT (encProd encS1 (encProd (encProd encNat encNat) encBits)) encOut fun w =>
+  have hNone : OPPT (encProd encSendIn encComAndSimWordState) encOut fun z =>
+      low z.1.1.param.replyBound (pure (.inr (.inl (.challenge none)), z.2)) :=
+    comAndIdealNetPort.lowerWith_pure (by realize_ppt)
+  have hChal : OPPT (encProd (encProd encSendIn encComAndSimWordState)
+      (encProd (encProd encNat encNat) encBits)) encOut fun w =>
       low w.1.1.1.param.replyBound
         (if w.2.1.1 = w.1.1.2.2.1 && w.2.1.2 = w.1.1.2.2.2.1 then
           pure (.inr (.inl (.challenge (some w.2.2))), w.1.2)
@@ -1100,32 +1034,8 @@ private theorem oppt_sendChallenge_cont {cap : ℕ → ℕ}
     comAndIdealNetPort.lowerWith_cond (by realize_ppt)
       (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
       (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
-  have hPermChal : ComputableInPolyTime
-      (fun p : (((SimCtx × Fin 2 × ℕ × ℕ × ℕ) × ComAndSimWordState) ×
-          ((ℕ × ℕ) × Option (List Bool))) × List Bool => (p.1.1, (p.1.2.1, p.2)))
-      (encProd (encProd encS1 (encProd (encProd encNat encNat) (encSilentOption
-        encBits))) encBits)
-      (encProd encS1 (encProd (encProd encNat encNat) encBits)) := by realize_ppt
-  have hVC : OPPT (encProd encS1 (encProd (encProd encNat encNat) (encSilentOption encBits)))
-      encOut
-      fun w => Option.elim w.2.2
-        (low w.1.1.1.param.replyBound (pure (.inr (.inl (.challenge none)), w.1.2)))
-        (fun es => low w.1.1.1.param.replyBound
-          (if w.2.1.1 = w.1.1.2.2.1 && w.2.1.2 = w.1.1.2.2.2.1 then
-            pure (.inr (.inl (.challenge (some es))), w.1.2)
-          else pure (.inr (.inl (.challenge none)), w.1.2))) :=
-    IsOraclePPTOn.optionElim (by realize_ppt)
-      (comAndIdealNetPort.lowerWith_pure (by realize_ppt)) (hChal.preprocess hPermChal)
-  have hAb : OPPT (encProd encS1 encUnit) encOut fun w =>
-      low w.1.1.1.param.replyBound (pure (.inr (.inl (.challenge none)), w.1.2)) :=
-    comAndIdealNetPort.lowerWith_pure (by realize_ppt)
-  have hR := IsOraclePPTOn.sumElimSnd hAb hVC
-  have hAll := IsOraclePPTOn.sumElimSnd
-    ((oppt_sendChallenge_idle hcap C).preprocess (ComputableInPolyTime.fst encS1 encUnit))
-    hR
-  exact (hAll.preprocess (by realize_ppt : ComputableInPolyTime (fun z : _ =>
-    (z, verifierProofEquiv (z.2.verifier z.1.2.1 z.1.2.2.2.2)))
-    encS1 (encProd encS1 encVerifierProofRep))).of_eq fun z => by
+  exact (oppt_verifierProof_elim (fun z => z.2.verifier z.1.2.1 z.1.2.2.2.2) (by realize_ppt)
+    (oppt_sendChallenge_idle hcap C) hNone hNone hChal).of_eq fun z => by
       dsimp only
       cases z.2.verifier z.1.2.1 z.1.2.2.2.2 <;> rfl
 
@@ -1133,8 +1043,6 @@ private theorem oppt_sendChallenge {cap : ℕ → ℕ} (hcap : ComputableInPolyT
     (C : Finset (Fin 2)) :
     OPPT encSendIn encOut fun x =>
       wStep cap C x.1 (.inr (.inl (.sendChallenge x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2))) := by
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
   have hsync := (oppt_syncProofWord hcap C).preprocess (by realize_ppt : ComputableInPolyTime
     (fun x : SimCtx × Fin 2 × ℕ × ℕ × ℕ => (x.1, (x.2.1, x.2.2.2.2)))
     encSendIn (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)))
@@ -1149,13 +1057,10 @@ private theorem oppt_deliverChallenge {cap : ℕ → ℕ}
     OPPT (encProd encSimCtx (encProd (encFinEnum (Fin 2)) (encProd encNat encBits))) encOut fun x =>
       wStep cap C x.1 (.inr (.inl (.deliverChallenge x.2.1 x.2.2.1 x.2.2.2))) := by
   let encIn := encProd encSimCtx (encProd (encFinEnum (Fin 2)) (encProd encNat encBits))
-  let encS1 := encProd encIn encComAndSimWordState
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
   have hsync := (oppt_syncProofWord hcap C).preprocess (by realize_ppt : ComputableInPolyTime
     (fun x : SimCtx × Fin 2 × ℕ × List Bool => (x.1, (x.2.1, x.2.2.1)))
     encIn (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)))
-  have hCont : OPPT encS1 encOut fun z =>
+  have hCont : OPPT (encProd encIn encComAndSimWordState) encOut fun z =>
       low z.1.1.param.replyBound
         (if (match z.2.prover z.1.2.1 z.1.2.2.1 with | .committed _ _ => true | _ => false) &&
             decide (z.1.2.2.2.length = z.1.1.param.secParam) then
@@ -1182,35 +1087,15 @@ private theorem oppt_finishVerify_accept (C : Finset (Fin 2)) :
         maybeQueryNetWord (decide (w.1.2.1 ∈ C))
           (.inl (w.1.2.1, .proveAnd w.2.1.1 w.2.1.2 w.1.2.2))
         let _ ← queryNet (.inr (.deliverAnd w.1.2.1 w.1.2.2))
-        return (.inr (.inl .ack), w.1.1.state.verifyVerifier w.1.2.1 w.1.2.2)) := by
-  let encCh := encProd (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat))
-    (encProd (encProd encNat encNat) encBits)
-  let encChU := encProd encCh encUnit
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  have hAcc1 : OPPT encCh encUnit fun w => low w.1.1.param.replyBound
-      (maybeQueryNetWord (decide (w.1.2.1 ∈ C))
-        (.inl (w.1.2.1, .proveAnd w.2.1.1 w.2.1.2 w.1.2.2))) :=
-    oppt_maybeQueryNet (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have hAcc2 : OPPT encChU encOut fun z => low z.1.1.1.param.replyBound
-      (queryNet (.inr (.deliverAnd z.1.1.2.1 z.1.1.2.2)) >>= fun _ =>
-        pure (.inr (.inl .ack), z.1.1.1.state.verifyVerifier z.1.1.2.1 z.1.1.2.2)) :=
-    comAndIdealNetPort.lowerWith_queryPure
-      (by realize_ppt : ComputableInPolyTime (fun z : _ × Unit => z.1.1.1.param.replyBound)
-        encChU encUnary)
-      (by realize_ppt : ComputableInPolyTime (fun z : _ × Unit =>
-        (Sum.inr (.deliverAnd z.1.1.2.1 z.1.1.2.2) : RoutedNetQ 2 HComAndInput HComAndBackdoor))
-        encChU comAndIdealNetPort.query)
-      (by realize_ppt : ComputableInPolyTime (fun z : _ × Unit =>
-        ((.inr (.inl .ack) : RoutedNetR HComAndOutput ComAndFullNetR),
-          z.1.1.1.state.verifyVerifier z.1.1.2.1 z.1.1.2.2)) encChU encOut)
-  exact comAndIdealNetPort.lowerWith_bind hAcc1 hAcc2
+        return (.inr (.inl .ack), w.1.1.state.verifyVerifier w.1.2.1 w.1.2.2)) :=
+  comAndIdealNetPort.lowerWith_bind
+    (oppt_maybeQueryNet (by realize_ppt) (by realize_ppt) (by realize_ppt))
+    (comAndIdealNetPort.lowerWith_queryPure (by realize_ppt) (by realize_ppt) (by realize_ppt))
 
 private theorem oppt_finishVerify_challenged {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
-    let encIn := encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)
-    let encCh := encProd encIn (encProd (encProd encNat encNat) encBits)
-    OPPT encCh encOut fun w =>
+    OPPT (encProd (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat))
+      (encProd (encProd encNat encNat) encBits)) encOut fun w =>
       low w.1.1.param.replyBound
         (if (w.1.1.state.simHCom.bank w.1.2.1).aborted then pure (.inr (.inl .ack), w.1.1.state)
          else match evalVerifyAuxWord C (cap w.1.1.param.secParam) w.1.1.param.secParam
@@ -1224,35 +1109,13 @@ private theorem oppt_finishVerify_challenged {cap : ℕ → ℕ}
              let _ ← queryNet (.inr (.abortAnd w.1.2.1 w.1.2.2))
              return (.inr (.inl .ack), w.1.1.state.abortVerifier w.1.2.1 w.1.2.2)
            | .waiting => pure (.inr (.inl .ack), w.1.1.state)) := by
-  intro encIn encCh
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  have hRej : OPPT encCh encOut fun w =>
-      low w.1.1.param.replyBound (do
-        let _ ← queryNet (.inr (.abortAnd w.1.2.1 w.1.2.2))
-        return (.inr (.inl .ack), w.1.1.state.abortVerifier w.1.2.1 w.1.2.2)) :=
-    comAndIdealNetPort.lowerWith_queryPure (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  let encCh := encProd (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat))
+    (encProd (encProd encNat encNat) encBits)
   have hWait : OPPT encCh encOut fun w =>
       low w.1.1.param.replyBound (pure (.inr (.inl .ack), w.1.1.state)) :=
     comAndIdealNetPort.lowerWith_pure (by realize_ppt)
-  have hEv : ComputableInPolyTime (fun w : (SimCtx × Fin 2 × ℕ) × ((ℕ × ℕ) × List Bool) =>
-      evalVerifyAuxWord C (cap w.1.1.param.secParam) w.1.1.param.secParam w.1.1.state
-        w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 w.2.2 w.1.1.param.secParam) encCh encVerifyStatus := by
-    realize_ppt
-  have hStatus : OPPT encCh encOut fun w =>
-      low w.1.1.param.replyBound (match evalVerifyAuxWord C (cap w.1.1.param.secParam)
-          w.1.1.param.secParam w.1.1.state w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 w.2.2
-          w.1.1.param.secParam with
-        | .accepted => do
-          maybeQueryNetWord (decide (w.1.2.1 ∈ C))
-            (.inl (w.1.2.1, .proveAnd w.2.1.1 w.2.1.2 w.1.2.2))
-          let _ ← queryNet (.inr (.deliverAnd w.1.2.1 w.1.2.2))
-          return (.inr (.inl .ack), w.1.1.state.verifyVerifier w.1.2.1 w.1.2.2)
-        | .rejected => do
-          let _ ← queryNet (.inr (.abortAnd w.1.2.1 w.1.2.2))
-          return (.inr (.inl .ack), w.1.1.state.abortVerifier w.1.2.1 w.1.2.2)
-        | .waiting => pure (.inr (.inl .ack), w.1.1.state)) :=
-    (IsOraclePPTOn.finite_cases (tagEncoding := encVerifyStatus)
+  exact comAndIdealNetPort.lowerWith_cond (by realize_ppt) hWait
+    ((IsOraclePPTOn.finite_cases (tagEncoding := encVerifyStatus)
       (branch := fun st w => match st with
         | .waiting => low w.1.1.param.replyBound (pure (.inr (.inl .ack), w.1.1.state))
         | .accepted => low w.1.1.param.replyBound (do
@@ -1263,84 +1126,46 @@ private theorem oppt_finishVerify_challenged {cap : ℕ → ℕ}
         | .rejected => low w.1.1.param.replyBound (do
             let _ ← queryNet (.inr (.abortAnd w.1.2.1 w.1.2.2))
             return (.inr (.inl .ack), w.1.1.state.abortVerifier w.1.2.1 w.1.2.2)))
-      hEv fun
+      (by realize_ppt : ComputableInPolyTime
+        (fun w : (SimCtx × Fin 2 × ℕ) × ((ℕ × ℕ) × List Bool) =>
+          evalVerifyAuxWord C (cap w.1.1.param.secParam) w.1.1.param.secParam w.1.1.state
+            w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 w.2.2 w.1.1.param.secParam) encCh encVerifyStatus)
+      fun
         | .waiting => hWait
         | .accepted => oppt_finishVerify_accept C
-        | .rejected => hRej).of_eq fun w => by
+        | .rejected => comAndIdealNetPort.lowerWith_queryPure
+            (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_eq
+      fun w => by
         cases evalVerifyAuxWord C (cap w.1.1.param.secParam) w.1.1.param.secParam w.1.1.state
-          w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 w.2.2 w.1.1.param.secParam <;> rfl
-  exact comAndIdealNetPort.lowerWith_cond (by realize_ppt : ComputableInPolyTime
-    (fun w : (SimCtx × Fin 2 × ℕ) × ((ℕ × ℕ) × List Bool) =>
-      (w.1.1.state.simHCom.bank w.1.2.1).aborted) encCh encBool) hWait hStatus
+          w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 w.2.2 w.1.1.param.secParam <;> rfl)
 
 private theorem oppt_finishVerify {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)) encOut fun x =>
       wStep cap C x.1 (.inr (.inl (.finishVerify x.2.1 x.2.2))) := by
-  let encIn := encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)
-  let encCh := encProd encIn (encProd (encProd encNat encNat) encBits)
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  have hChal := oppt_finishVerify_challenged hcap C
-  have hPermCh : ComputableInPolyTime
-      (fun w : ((SimCtx × Fin 2 × ℕ) × ((ℕ × ℕ) × Option (List Bool))) × List Bool =>
-        (w.1.1, (w.1.2.1, w.2)))
-      (encProd (encProd encIn (encProd (encProd encNat encNat) (encSilentOption encBits))) encBits)
-      encCh := by realize_ppt
-  have hVC : OPPT (encProd encIn (encProd (encProd encNat encNat) (encSilentOption encBits)))
-      encOut fun w => Option.elim w.2.2
-        (low w.1.1.param.replyBound (pure (.inr (.inl .ack), w.1.1.state)))
-        (fun es => low w.1.1.param.replyBound
-          (if (w.1.1.state.simHCom.bank w.1.2.1).aborted then pure (.inr (.inl .ack), w.1.1.state)
-           else match evalVerifyAuxWord C (cap w.1.1.param.secParam) w.1.1.param.secParam
-               w.1.1.state w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 es w.1.1.param.secParam with
-             | .accepted => do
-               maybeQueryNetWord (decide (w.1.2.1 ∈ C))
-                 (.inl (w.1.2.1, .proveAnd w.2.1.1 w.2.1.2 w.1.2.2))
-               let _ ← queryNet (.inr (.deliverAnd w.1.2.1 w.1.2.2))
-               return (.inr (.inl .ack), w.1.1.state.verifyVerifier w.1.2.1 w.1.2.2)
-             | .rejected => do
-               let _ ← queryNet (.inr (.abortAnd w.1.2.1 w.1.2.2))
-               return (.inr (.inl .ack), w.1.1.state.abortVerifier w.1.2.1 w.1.2.2)
-             | .waiting => pure (.inr (.inl .ack), w.1.1.state))) :=
-    IsOraclePPTOn.optionElim (by realize_ppt)
-      (comAndIdealNetPort.lowerWith_pure (by realize_ppt)) (hChal.preprocess hPermCh)
-  have hBody : OPPT encIn encOut fun x =>
-      low x.1.param.replyBound (match x.1.state.verifier x.2.1 x.2.2 with
-        | .challenged idA idB es =>
-          if (x.1.state.simHCom.bank x.2.1).aborted then pure (.inr (.inl .ack), x.1.state)
-          else match evalVerifyAuxWord C (cap x.1.param.secParam) x.1.param.secParam x.1.state
-              x.2.1 x.2.2 idA idB es x.1.param.secParam with
-            | .accepted => do
-              maybeQueryNetWord (decide (x.2.1 ∈ C)) (.inl (x.2.1, .proveAnd idA idB x.2.2))
-              let _ ← queryNet (.inr (.deliverAnd x.2.1 x.2.2))
-              return (.inr (.inl .ack), x.1.state.verifyVerifier x.2.1 x.2.2)
-            | .rejected => do
-              let _ ← queryNet (.inr (.abortAnd x.2.1 x.2.2))
-              return (.inr (.inl .ack), x.1.state.abortVerifier x.2.1 x.2.2)
-            | .waiting => pure (.inr (.inl .ack), x.1.state)
-        | .idle | .verified _ _ | .aborted => pure (.inr (.inl .ack), x.1.state)) := by
-    have hAck : OPPT (encProd encIn encUnit) encOut fun w =>
-        low w.1.1.param.replyBound (pure (.inr (.inl .ack), w.1.1.state)) :=
-      comAndIdealNetPort.lowerWith_pure (by realize_ppt)
-    have hAll := IsOraclePPTOn.sumElimSnd hAck (IsOraclePPTOn.sumElimSnd hAck hVC)
-    exact (hAll.preprocess (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × Fin 2 × ℕ =>
-      (x, verifierProofEquiv (x.1.state.verifier x.2.1 x.2.2)))
-      encIn (encProd encIn encVerifierProofRep))).of_eq fun x => by
-        cases x.1.state.verifier x.2.1 x.2.2 <;>
-          simp only [verifierProofEquiv, Equiv.coe_fn_mk, Sum.elim_inl, Sum.elim_inr,
-            Option.elim_none, Option.elim_some]
+  have hAck : OPPT (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat)) encOut fun x =>
+      low x.1.param.replyBound (pure (.inr (.inl .ack), x.1.state)) :=
+    comAndIdealNetPort.lowerWith_pure (by realize_ppt)
   dsimp only [wStep, comAndSimWordHandle]
-  exact comAndIdealNetPort.lowerWith_ite (by realize_ppt)
-    (comAndIdealNetPort.lowerWith_pure (by realize_ppt)) hBody
+  exact comAndIdealNetPort.lowerWith_ite (by realize_ppt) hAck
+    ((oppt_verifierProof_elim (fun x => x.1.state.verifier x.2.1 x.2.2) (by realize_ppt)
+      hAck hAck hAck (oppt_finishVerify_challenged hcap C)).of_eq fun x => by
+        cases x.1.state.verifier x.2.1 x.2.2 <;> rfl)
+
+private theorem oppt_preprocess_equiv {α β γ δ ρ : Type} {ea : α ↪ List Bool}
+    {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool} {er : ρ ↪ List Bool}
+    {f : α → β} {g : α → γ} (e : γ ≃ δ)
+    (hf : ComputableInPolyTime f ea eb) (hg : ComputableInPolyTime g ea ec)
+    (he : ∀ x, ed (e x) = ec x)
+    {k : β × δ → FunctionOracleComp Unit ρ} (hk : OPPT (encProd eb ed) er k) :
+    OPPT ea er fun x => k (f x, e (g x)) :=
+  hk.preprocess (hf.prod ((ComputableInPolyTime.of_eq he).comp hg))
 
 private theorem oppt_corruptHCom {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx hcomPartyPort.query) encOut fun x =>
       wStep cap C x.1 (.inr (.inr (.inl x.2))) := by
   let encG := encProd encSimCtx (encFinEnum (Fin 2))
-  have hMem : ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2))
-      encBool := .of_finite _
   have hOpp : ComputableInPolyTime (fun i : Fin 2 => 1 - i) (encFinEnum (Fin 2))
       (encFinEnum (Fin 2)) := .of_finite _
   have hStepIn := computable_hcom2Word_stepInput
@@ -1361,32 +1186,25 @@ private theorem oppt_corruptHCom {cap : ℕ → ℕ} (hcap : ComputableInPolyTim
     comAndIdealNetPort.lowerWith_bind
       (oppt_maybeQueryNet (by realize_ppt) (by realize_ppt) (by realize_ppt))
       (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
-  have hQC : OPPT (encProd encG encNat) encOut fun z =>
-      low z.1.1.param.replyBound (pure (.inr (.inr (.inl (z.1.1.state.stepReceiverWord C
-        (cap z.1.1.param.secParam) z.1.1.param.secParam (1 - z.1.2) (.queryCommit z.2)))),
-        z.1.1.state)) := comAndIdealNetPort.lowerWith_pure (by realize_ppt)
-  have hQO : OPPT (encProd encG (encList encNat)) encOut fun z =>
-      low z.1.1.param.replyBound (pure (.inr (.inr (.inl (z.1.1.state.stepReceiverWord C
-        (cap z.1.1.param.secParam) z.1.1.param.secParam (1 - z.1.2) (.queryOpen z.2)))),
-        z.1.1.state)) := comAndIdealNetPort.lowerWith_pure (by realize_ppt)
-  have hAll := IsOraclePPTOn.sumElimSnd hCom
-    (IsOraclePPTOn.sumElimSnd hOpen (IsOraclePPTOn.sumElimSnd hQC hQO))
-  have hMap : ComputableInPolyTime (fun z : (SimCtx × Fin 2) × HComInput =>
-      (z.1, hcomInputEquiv z.2)) (encProd encG encHComInput)
-      (encProd encG (encSum (encProd encNat encBool)
-        (encSum (encList encNat) (encSum encNat (encList encNat))))) :=
-    (ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.of_eq fun x => by
-          cases x <;> rfl : ComputableInPolyTime hcomInputEquiv encHComInput
-            (encSum (encProd encNat encBool)
-              (encSum (encList encNat) (encSum encNat (encList encNat))))).comp
-        (ComputableInPolyTime.snd _ _))
-  have hPerm : ComputableInPolyTime (fun x : SimCtx × Fin 2 × HComInput => ((x.1, x.2.1), x.2.2))
-      (encProd encSimCtx hcomPartyPort.query) (encProd encG encHComInput) := by realize_ppt
+  have hAll := IsOraclePPTOn.sumElimSnd hCom (IsOraclePPTOn.sumElimSnd hOpen
+    (IsOraclePPTOn.sumElimSnd
+      (comAndIdealNetPort.lowerWith_pure (by realize_ppt) : OPPT (encProd encG encNat) encOut
+        fun z => low z.1.1.param.replyBound (pure (.inr (.inr (.inl (z.1.1.state.stepReceiverWord
+          C (cap z.1.1.param.secParam) z.1.1.param.secParam (1 - z.1.2) (.queryCommit z.2)))),
+          z.1.1.state)))
+      (comAndIdealNetPort.lowerWith_pure (by realize_ppt) :
+        OPPT (encProd encG (encList encNat)) encOut fun z => low z.1.1.param.replyBound
+          (pure (.inr (.inr (.inl (z.1.1.state.stepReceiverWord C (cap z.1.1.param.secParam)
+            z.1.1.param.secParam (1 - z.1.2) (.queryOpen z.2)))), z.1.1.state)))))
   dsimp only [wStep, comAndSimWordHandle]
   exact comAndIdealNetPort.lowerWith_ite (by realize_ppt)
     (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
-    (((hAll.preprocess hMap).preprocess hPerm).of_eq fun ⟨_, _, x⟩ => by cases x <;> rfl)
+    ((oppt_preprocess_equiv hcomInputEquiv
+        (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × Fin 2 × HComInput => (x.1, x.2.1))
+          _ encG)
+        (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × Fin 2 × HComInput => x.2.2)
+          _ encHComInput)
+        (fun x => by cases x <;> rfl) hAll).of_eq fun ⟨_, _, x⟩ => by cases x <;> rfl)
 
 private theorem oppt_simBackdoorStepWord {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
@@ -1465,18 +1283,12 @@ private theorem oppt_hcomBackdoor {cap : ℕ → ℕ} (hcap : ComputableInPolyTi
       (encProd (encProd encSimCtx (encFinEnum (Fin 2))) encUnit) encBackIn)
   have hAll := IsOraclePPTOn.sumElimSnd hQC (IsOraclePPTOn.sumElimSnd hQO
     (IsOraclePPTOn.sumElimSnd hDC (IsOraclePPTOn.sumElimSnd hDO hAb)))
-  have hMap : ComputableInPolyTime
-      (fun x : SimCtx × HCom2Backdoor => ((x.1, x.2.sender), hcomBackdoorEquiv x.2.cmd))
-      (encProd encSimCtx hcom2BackPort.query)
-      (encProd (encProd encSimCtx (encFinEnum (Fin 2))) (encSum encNat (encSum (encList encNat)
-        (encSum encNat (encSum (encList encNat) encUnit))))) :=
-    (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × HCom2Backdoor => (x.1, x.2.sender))
-      _ (encProd encSimCtx (encFinEnum (Fin 2)))).prod
-      ((ComputableInPolyTime.of_eq fun c => by
-          cases c <;> rfl : ComputableInPolyTime hcomBackdoorEquiv encHComBackdoor
-            (encSum encNat (encSum (encList encNat)
-              (encSum encNat (encSum (encList encNat) encUnit))))).comp (by realize_ppt))
-  exact (hAll.preprocess hMap).of_eq fun ⟨_, bq⟩ => by
+  exact (oppt_preprocess_equiv hcomBackdoorEquiv
+      (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × HCom2Backdoor => (x.1, x.2.sender))
+        _ (encProd encSimCtx (encFinEnum (Fin 2))))
+      (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × HCom2Backdoor => x.2.cmd)
+        _ encHComBackdoor)
+      (fun c => by cases c <;> rfl) hAll).of_eq fun ⟨_, bq⟩ => by
     dsimp only [wStep, comAndSimWordHandle]
     cases bq.cmd <;> rfl
 
@@ -1484,21 +1296,13 @@ private theorem oppt_comAndSimWord_step {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx comAndRealNetPort.query) encOut fun z => wStep cap C z.1 z.2 := by
   have hNet : OPPT (encProd encSimCtx comAndNetPort.query) encOut fun z =>
-      wStep cap C z.1 (.inr (.inl z.2)) := by
-    have hAll := IsOraclePPTOn.sumElimSnd (oppt_readProof hcap C)
-      (IsOraclePPTOn.sumElimSnd (oppt_sendChallenge hcap C)
-        (IsOraclePPTOn.sumElimSnd (oppt_deliverChallenge hcap C) (oppt_finishVerify hcap C)))
-    have hMap : ComputableInPolyTime (fun z : SimCtx × ComAndNetQ => (z.1, comAndNetQEquiv z.2))
-        (encProd encSimCtx comAndNetPort.query)
-        (encProd encSimCtx (encSum (encProd (encFinEnum (Fin 2)) encNat)
-          (encSum (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat)))
-            (encSum (encProd (encFinEnum (Fin 2)) (encProd encNat encBits))
-              (encProd (encFinEnum (Fin 2)) encNat))))) :=
-      (ComputableInPolyTime.fst _ _).prod
-        ((ComputableInPolyTime.of_eq fun q => by
-            cases q <;> rfl : ComputableInPolyTime comAndNetQEquiv encComAndNetQ _).comp
-          (ComputableInPolyTime.snd _ _))
-    exact (hAll.preprocess hMap).of_eq fun ⟨_, q⟩ => by cases q <;> rfl
+      wStep cap C z.1 (.inr (.inl z.2)) :=
+    (oppt_preprocess_equiv comAndNetQEquiv (ComputableInPolyTime.fst _ _)
+      (ComputableInPolyTime.snd _ _) (fun q => by cases q <;> rfl)
+      (IsOraclePPTOn.sumElimSnd (oppt_readProof hcap C)
+        (IsOraclePPTOn.sumElimSnd (oppt_sendChallenge hcap C)
+          (IsOraclePPTOn.sumElimSnd (oppt_deliverChallenge hcap C)
+            (oppt_finishVerify hcap C))))).of_eq fun ⟨_, q⟩ => by cases q <;> rfl
   have hSub : OPPT (encProd encSimCtx (WordPort.sum hcomPartyPort hcom2BackPort).query) encOut
       fun z => wStep cap C z.1 (.inr (.inr z.2)) :=
     (IsOraclePPTOn.sumElimSnd (oppt_corruptHCom hcap C) (oppt_hcomBackdoor hcap C)).of_eq

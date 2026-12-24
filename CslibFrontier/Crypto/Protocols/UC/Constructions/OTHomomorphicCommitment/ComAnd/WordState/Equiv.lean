@@ -90,9 +90,8 @@ private theorem prover_setProver (s : ComAndSimWordState) (sender : Fin 2) (idD 
   funext i k
   dsimp only [ComAndSimWordState.prover, ComAndSimWordState.setProver]
   rw [proverList_setProverList]
-  by_cases hi : i = sender
-  · subst hi
-    simp only [↓reduceIte, Function.update_self]
+  rcases eq_or_ne i sender with rfl | hi
+  · simp only [↓reduceIte, Function.update_self]
     rw [congrFun (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate idD st (s.proverList i)) k]
     by_cases hk : k = idD <;> simp [Function.update, hk, ComAndSimWordState.prover]
   · simp [Function.update, hi, ComAndSimWordState.prover]
@@ -104,36 +103,39 @@ private theorem verifier_setVerifier (s : ComAndSimWordState) (sender : Fin 2) (
   funext i k
   dsimp only [ComAndSimWordState.verifier, ComAndSimWordState.setVerifier]
   rw [verifierList_setVerifierList]
-  by_cases hi : i = sender
-  · subst hi
-    simp only [↓reduceIte, Function.update_self]
+  rcases eq_or_ne i sender with rfl | hi
+  · simp only [↓reduceIte, Function.update_self]
     rw [congrFun (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate idD st (s.verifierList i)) k]
     by_cases hk : k = idD <;> simp [Function.update, hk, ComAndSimWordState.verifier]
   · simp [Function.update, hi, ComAndSimWordState.verifier]
+
+private theorem lookup_eq_some_of_getD {α : Type} {l : List (ℕ × α)} {k : ℕ} {d v : α}
+    (hv : v ≠ d) (h : (l.lookup k).getD d = v) : l.lookup k = some v := by
+  cases hl : l.lookup k with
+  | none => simp [hl, hv.symm] at h
+  | some w =>
+    simp only [hl, Option.getD_some] at h
+    exact congrArg some h
+
+private theorem lookup_updateFirst_getD {α : Type} {l : List (ℕ × α)} {k : ℕ} {d v : α}
+    (f : α → α) (hv : v ≠ d) (h : (l.lookup k).getD d = v) (m : ℕ) :
+    ((updateFirst k f l).lookup m).getD d =
+      Function.update (fun j => (l.lookup j).getD d) k (f v) m := by
+  have hlook := lookup_eq_some_of_getD hv h
+  rw [lookup_updateFirst]
+  by_cases hm : m = k <;> simp [hm, hlook]
 
 private theorem prover_respondProver (s : ComAndSimWordState) (sender : Fin 2) (idD idA idB : ℕ)
     (es tBits : List Bool) (hcom : s.prover sender idD = .committed idA idB) :
     (s.respondProver sender idD es tBits).prover =
       Function.update s.prover sender
         (Function.update (s.prover sender) idD (.responded idA idB es tBits)) := by
-  have hlook : (s.proverList sender).lookup idD = some (.committed idA idB) := by
-    dsimp only [ComAndSimWordState.prover] at hcom
-    cases hl : (s.proverList sender).lookup idD with
-    | none => simp [hl] at hcom
-    | some v =>
-      simp only [hl, Option.getD_some] at hcom
-      subst hcom
-      rfl
   funext i k
   dsimp only [ComAndSimWordState.prover, ComAndSimWordState.respondProver]
   rw [proverList_setProverList]
-  by_cases hi : i = sender
-  · subst hi
-    simp only [↓reduceIte, Function.update_self, lookup_updateFirst]
-    by_cases hk : k = idD
-    · subst hk
-      simp [hlook, respondEntry, Function.update]
-    · simp [hk, Function.update, ComAndSimWordState.prover]
+  rcases eq_or_ne i sender with rfl | hi
+  · simp only [↓reduceIte, Function.update_self]
+    exact lookup_updateFirst_getD (respondEntry es tBits) (by simp) hcom k
   · simp [Function.update, hi, ComAndSimWordState.prover]
 
 private theorem verifier_updateFirst (s : ComAndSimWordState) (sender : Fin 2) (idD idA idB : ℕ)
@@ -142,24 +144,12 @@ private theorem verifier_updateFirst (s : ComAndSimWordState) (sender : Fin 2) (
     (s.setVerifierList sender (updateFirst idD f (s.verifierList sender))).verifier =
       Function.update s.verifier sender
         (Function.update (s.verifier sender) idD (f (.challenged idA idB es))) := by
-  have hlook : (s.verifierList sender).lookup idD = some (.challenged idA idB es) := by
-    dsimp only [ComAndSimWordState.verifier] at hch
-    cases hl : (s.verifierList sender).lookup idD with
-    | none => simp [hl] at hch
-    | some v =>
-      simp only [hl, Option.getD_some] at hch
-      subst hch
-      rfl
   funext i k
   dsimp only [ComAndSimWordState.verifier]
   rw [verifierList_setVerifierList]
-  by_cases hi : i = sender
-  · subst hi
-    simp only [↓reduceIte, Function.update_self, lookup_updateFirst]
-    by_cases hk : k = idD
-    · subst hk
-      simp [hlook, Function.update]
-    · simp [hk, Function.update, ComAndSimWordState.verifier]
+  rcases eq_or_ne i sender with rfl | hi
+  · simp only [↓reduceIte, Function.update_self]
+    exact lookup_updateFirst_getD f (by simp) hch k
   · simp [Function.update, hi, ComAndSimWordState.verifier]
 
 private theorem toComAndSimState_init (C : Finset (Fin 2)) (c κ capExt : ℕ) :
@@ -188,54 +178,29 @@ private theorem toComAndSimState_init (C : Finset (Fin 2)) (c κ capExt : ℕ) :
     fin_cases sender <;> rfl
   simp [ComAndSimWordState.toComAndSimState, hB, hP, hV]
 
-private theorem toComAndSimState_setVerifier (C : Finset (Fin 2)) (c κ : ℕ)
-    (s : ComAndSimWordState) (sender : Fin 2) (idD : ℕ) (st : VerifierProofState) :
-    (s.setVerifier sender idD st).toComAndSimState C c κ =
+private theorem prover_setVerifierList (s : ComAndSimWordState) (sender : Fin 2)
+    (l : List (ℕ × VerifierProofState)) :
+    (s.setVerifierList sender l).prover = s.prover := by
+  funext i k
+  fin_cases sender <;> fin_cases i <;> rfl
+
+private theorem toComAndSimState_setVerifierList (C : Finset (Fin 2)) (c κ : ℕ)
+    (s : ComAndSimWordState) (sender : Fin 2) (l : List (ℕ × VerifierProofState))
+    (idD : ℕ) (st : VerifierProofState)
+    (hV : (s.setVerifierList sender l).verifier =
+      Function.update s.verifier sender (Function.update (s.verifier sender) idD st)) :
+    (s.setVerifierList sender l).toComAndSimState C c κ =
       (s.toComAndSimState C c κ).setVerifier sender idD st := by
-  have hB : (fun i => (s.setVerifier sender idD st).toBank C c κ i) =
-      fun i => s.toBank C c κ i := by
+  have hB : (fun i => (s.setVerifierList sender l).toBank C c κ i) = fun i => s.toBank C c κ i := by
     funext i
     fin_cases sender <;> fin_cases i <;> rfl
-  have hP : (s.setVerifier sender idD st).prover = s.prover := by
-    funext i k
-    fin_cases sender <;> fin_cases i <;> rfl
-  simp only [ComAndSimWordState.toComAndSimState, ComAndSimState.setVerifier, hB, hP,
-    verifier_setVerifier]
+  simp only [ComAndSimWordState.toComAndSimState, ComAndSimState.setVerifier, hB,
+    prover_setVerifierList, hV]
 
-private theorem toComAndSimState_verifyVerifier (C : Finset (Fin 2)) (c κ : ℕ)
-    (s : ComAndSimWordState) (sender : Fin 2) (idD idA idB : ℕ) (es : List Bool)
-    (hch : s.verifier sender idD = .challenged idA idB es) :
-    (s.verifyVerifier sender idD).toComAndSimState C c κ =
-      (s.toComAndSimState C c κ).setVerifier sender idD (.verified idA idB) := by
-  have hB : (fun i => (s.verifyVerifier sender idD).toBank C c κ i) =
-      fun i => s.toBank C c κ i := by
-    funext i
-    fin_cases sender <;> fin_cases i <;> rfl
-  have hP : (s.verifyVerifier sender idD).prover = s.prover := by
-    funext i k
-    fin_cases sender <;> fin_cases i <;> rfl
-  have hV : (s.verifyVerifier sender idD).verifier =
-      Function.update s.verifier sender
-        (Function.update (s.verifier sender) idD (.verified idA idB)) :=
-    verifier_updateFirst s sender idD idA idB es verifyEntry hch
-  simp only [ComAndSimWordState.toComAndSimState, ComAndSimState.setVerifier, hB, hP, hV]
-
-private theorem toComAndSimState_abortVerifier (C : Finset (Fin 2)) (c κ : ℕ)
-    (s : ComAndSimWordState) (sender : Fin 2) (idD idA idB : ℕ) (es : List Bool)
-    (hch : s.verifier sender idD = .challenged idA idB es) :
-    (s.abortVerifier sender idD).toComAndSimState C c κ =
-      (s.toComAndSimState C c κ).setVerifier sender idD .aborted := by
-  have hB : (fun i => (s.abortVerifier sender idD).toBank C c κ i) =
-      fun i => s.toBank C c κ i := by
-    funext i
-    fin_cases sender <;> fin_cases i <;> rfl
-  have hP : (s.abortVerifier sender idD).prover = s.prover := by
-    funext i k
-    fin_cases sender <;> fin_cases i <;> rfl
-  have hV : (s.abortVerifier sender idD).verifier =
-      Function.update s.verifier sender (Function.update (s.verifier sender) idD .aborted) :=
-    verifier_updateFirst s sender idD idA idB es abortEntry hch
-  simp only [ComAndSimWordState.toComAndSimState, ComAndSimState.setVerifier, hB, hP, hV]
+private theorem exists_lt_succ_iff_of_not {k : ℕ} {P : ℕ → Prop} (hk : ¬P k) :
+    (∃ r < k, P r) ↔ (∃ r < k + 1, P r) :=
+  ⟨fun ⟨r, hr, h⟩ => ⟨r, Nat.lt_succ_of_lt hr, h⟩, fun ⟨r, hr, h⟩ =>
+    (Nat.lt_succ_iff_lt_or_eq.mp hr).elim (fun hr' => ⟨r, hr', h⟩) fun e => (hk (e ▸ h)).elim⟩
 
 private theorem markAuxCommitted_bits_eq (bank : HComState) (c κ idD : ℕ) :
     ∀ k id, (markAuxCommitted bank c κ idD k).bits id =
@@ -246,23 +211,19 @@ private theorem markAuxCommitted_bits_eq (bank : HComState) (c κ idD : ℕ) :
     dsimp only [markAuxCommitted]
     by_cases hu : id = andUSlot c κ idD k
     · subst hu
-      have hex : ∃ r < k + 1, andUSlot c κ idD k = andRSlot c κ idD r ∨
-          andUSlot c κ idD k = andUSlot c κ idD r := ⟨k, Nat.lt_succ_self k, Or.inr rfl⟩
-      simp only [hex, ↓reduceIte, Function.update_self]
+      simp only [Function.update_self, show ∃ r < k + 1, andUSlot c κ idD k = andRSlot c κ idD r ∨
+        andUSlot c κ idD k = andUSlot c κ idD r from ⟨k, Nat.lt_succ_self k, Or.inr rfl⟩,
+        ↓reduceIte]
     · by_cases hr : id = andRSlot c κ idD k
       · subst hr
-        have hex : ∃ r < k + 1, andRSlot c κ idD k = andRSlot c κ idD r ∨
-            andRSlot c κ idD k = andUSlot c κ idD r := ⟨k, Nat.lt_succ_self k, Or.inl rfl⟩
-        simp only [hex, ↓reduceIte, Function.update_of_ne hu, Function.update_self]
+        simp only [Function.update_of_ne hu, Function.update_self,
+          show ∃ r < k + 1, andRSlot c κ idD k = andRSlot c κ idD r ∨
+            andRSlot c κ idD k = andUSlot c κ idD r from ⟨k, Nat.lt_succ_self k, Or.inl rfl⟩,
+          ↓reduceIte]
       · simp only [Function.update_of_ne hu, Function.update_of_ne hr,
-          markAuxCommitted_bits_eq bank c κ idD k id]
-        have hiff : (∃ r < k, id = andRSlot c κ idD r ∨ id = andUSlot c κ idD r) ↔
-            (∃ r < k + 1, id = andRSlot c κ idD r ∨ id = andUSlot c κ idD r) :=
-          ⟨fun ⟨r, hlt, h⟩ => ⟨r, Nat.lt_succ_of_lt hlt, h⟩, fun ⟨r, hlt, h⟩ =>
-            (Nat.lt_succ_iff_lt_or_eq.mp hlt).elim (fun h' => ⟨r, h', h⟩) fun e => by
-              subst e
-              rcases h with rfl | rfl <;> contradiction⟩
-        simp [hiff]
+          markAuxCommitted_bits_eq bank c κ idD k id,
+          exists_lt_succ_iff_of_not (P := fun r => id = andRSlot c κ idD r ∨
+            id = andUSlot c κ idD r) (fun h => h.elim hr hu)]
 
 private theorem toBank_fields_of_simHCom (C : Finset (Fin 2)) (c κ : ℕ) (sender : Fin 2)
     {s s' : ComAndSimWordState} (h : s'.simHCom = s.simHCom) :
@@ -294,21 +255,20 @@ private theorem toBank_setProver_committed_eq (C : Finset (Fin 2)) (c κ : ℕ)
     by_cases hex : ∃ r < κ, id = andRSlot c κ idD r ∨ id = andUSlot c κ idD r
     · simp only [hex, ↓reduceIte]
       rcases hex with ⟨r, hr, rfl | rfl⟩
-      · have hdec := decode_andRSlot (c := c) (idD := idD) hr
-        simp [auxBit?, Nat.zero_lt_of_lt hr, le_andRSlot, andRSlot_lt hD hr, hdec.1]
-      · have hdec := decode_andUSlot (c := c) (idD := idD) hr
-        simp [auxBit?, Nat.zero_lt_of_lt hr, le_andUSlot, andUSlot_lt hD hr, hdec.1]
+      · simp [auxBit?, Nat.zero_lt_of_lt hr, le_andRSlot, andRSlot_lt hD hr,
+          (decode_andRSlot (c := c) (idD := idD) hr).1]
+      · simp [auxBit?, Nat.zero_lt_of_lt hr, le_andUSlot, andUSlot_lt hD hr,
+          (decode_andUSlot (c := c) (idD := idD) hr).1]
     · simp only [hex, ↓reduceIte]
       congr 1
       dsimp only [auxBit?]
-      by_cases hr : (0 < κ && c ≤ id && id < c + 2 * κ * c) = true
-      · simp only [hr, ↓reduceIte]
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hr
-        have hne : ((id - c) / 2) / κ ≠ idD := fun heq => by
-          obtain ⟨_, hlt, hs⟩ := decode_aux_slot hr.1.1 hr.1.2 hr.2
-          exact hex ⟨_, hlt, heq ▸ hs.imp And.left And.left⟩
-        simp [List.lookup_cons_eq_ite, hne]
-      · simp [hr]
+      by_cases hr : (0 < κ && c ≤ id && id < c + 2 * κ * c) = true <;>
+        simp only [hr, Bool.false_eq_true, ↓reduceIte]
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hr
+      have hne : ((id - c) / 2) / κ ≠ idD := fun heq => by
+        obtain ⟨_, hlt, hs⟩ := decode_aux_slot hr.1.1 hr.1.2 hr.2
+        exact hex ⟨_, hlt, heq ▸ hs.imp And.left And.left⟩
+      simp [List.lookup_cons_eq_ite, hne]
   · rw [hspec.2.2.1]
     funext ids
     dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualOpened]
@@ -319,37 +279,32 @@ private theorem toBank_setProver_committed_eq (C : Finset (Fin 2)) (c κ : ℕ)
     | nil => rfl
     | cons hd tl =>
       dsimp only [auxOpened?]
-      by_cases hr : (0 < κ && c ≤ hd && hd < c + 2 * κ * c) = true
-      · simp only [hr, ↓reduceIte]
-        by_cases heq : ((hd - c) / 2) / κ = idD
-        · rw [heq]
-          have hl : ((s.proverList sender).lookup idD).getD .idle = .idle := hidle
-          simp [hl]
-        · simp [List.lookup_cons_eq_ite, heq]
-      · simp [hr]
+      by_cases hr : (0 < κ && c ≤ hd && hd < c + 2 * κ * c) = true <;>
+        simp only [hr, Bool.false_eq_true, ↓reduceIte]
+      by_cases heq : ((hd - c) / 2) / κ = idD
+      · rw [heq]
+        simp [show ((s.proverList sender).lookup idD).getD .idle = .idle from hidle]
+      · simp [List.lookup_cons_eq_ite, heq]
 
-private theorem toComAndSimState_setProver_committed (C : Finset (Fin 2)) (c κ : ℕ)
-    (s : ComAndSimWordState) {sender : Fin 2} {idD idA idB : ℕ}
-    (hnotC : sender ∉ C) (hidle : s.prover sender idD = .idle) (hD : idD < c) :
-    (s.setProver sender idD (.committed idA idB)).toComAndSimState C c κ =
-      ((s.toComAndSimState C c κ).setBank sender
-        (markAuxCommitted (s.toBank C c κ sender) c κ idD κ)).setProver
-          sender idD (.committed idA idB) := by
-  have hV : (s.setProver sender idD (.committed idA idB)).verifier = s.verifier := by
+private theorem toComAndSimState_setProverList (C : Finset (Fin 2)) (c κ : ℕ)
+    (s : ComAndSimWordState) (sender : Fin 2) (l : List (ℕ × SimProverState))
+    (b' : HComState) (idD : ℕ) (st : SimProverState)
+    (hB : (s.setProverList sender l).toBank C c κ sender = b')
+    (hP : (s.setProverList sender l).prover =
+      Function.update s.prover sender (Function.update (s.prover sender) idD st)) :
+    (s.setProverList sender l).toComAndSimState C c κ =
+      ((s.toComAndSimState C c κ).setBank sender b').setProver sender idD st := by
+  have hV : (s.setProverList sender l).verifier = s.verifier := by
     funext i k
     fin_cases sender <;> fin_cases i <;> rfl
-  have hB : (fun i => (s.setProver sender idD (.committed idA idB)).toBank C c κ i) =
-      Function.update (fun i => s.toBank C c κ i) sender
-        (markAuxCommitted (s.toBank C c κ sender) c κ idD κ) := by
+  have hBk : (fun i => (s.setProverList sender l).toBank C c κ i) =
+      Function.update (fun i => s.toBank C c κ i) sender b' := by
     funext i
-    by_cases hi : i = sender
-    · subst hi
-      simp only [Function.update_self]
-      exact toBank_setProver_committed_eq C c κ s hnotC hidle hD
-    · simp only [Function.update_of_ne hi]
-      exact toBank_setProverList_of_ne C c κ s hi _
+    rcases eq_or_ne i sender with rfl | hi
+    · simp only [Function.update_self, hB]
+    · simp only [Function.update_of_ne hi, toBank_setProverList_of_ne C c κ s hi l]
   simp only [ComAndSimWordState.toComAndSimState, ComAndSimState.setBank,
-    ComAndSimState.setProver, hB, hV, prover_setProver]
+    ComAndSimState.setProver, hBk, hV, hP]
 
 private theorem recordAuxOpen_opened_eq (bank : HComState) (c κ idD idA idB : ℕ)
     (es tBits : List Bool) :
@@ -370,34 +325,23 @@ private theorem recordAuxOpen_opened_eq (bank : HComState) (c κ idD idA idB : �
       have hne1 : ¬ ∃ r < k + 1,
           andLin2 c κ idD idB k (es.getD k false) (tBits.getD k false) =
             andLin1 c κ idD idA r (es.getD r false) := fun ⟨r, _, h⟩ =>
-        (andLin1_ne_andLin2 c κ idD idA r (es.getD r false) idD idB k
-          (es.getD k false) (tBits.getD k false)) h.symm
-      have hex2 : ∃ r < k + 1,
-          andLin2 c κ idD idB k (es.getD k false) (tBits.getD k false) =
-            andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false) :=
-        ⟨k, Nat.lt_succ_self k, rfl⟩
-      simp only [hne1, hex2, ↓reduceIte, Function.update_self]
+        (andLin1_ne_andLin2 c κ idD idA r _ idD idB k _ _) h.symm
+      simp only [hne1, show ∃ r < k + 1, andLin2 c κ idD idB k (es.getD k false)
+          (tBits.getD k false) = andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false)
+        from ⟨k, Nat.lt_succ_self k, rfl⟩, ↓reduceIte, Function.update_self]
     · by_cases h1 : ids = andLin1 c κ idD idA k (es.getD k false)
       · subst h1
         have hhd : (andLin1 c κ idD idA k (es.getD k false)).headD 0 = andRSlot c κ idD k := by
           cases es.getD k false <;> rfl
-        have hdec := decode_andRSlot (c := c) (idD := idD) hlt
-        have hex1 : ∃ r < k + 1,
-            andLin1 c κ idD idA k (es.getD k false) = andLin1 c κ idD idA r (es.getD r false) :=
-          ⟨k, Nat.lt_succ_self k, rfl⟩
-        simp only [hex1, ↓reduceIte, Function.update_of_ne h2, Function.update_self, hhd, hdec.2.1]
-      · simp only [Function.update_of_ne h2, Function.update_of_ne h1, ih]
-        have hiff1 : (∃ r < k, ids = andLin1 c κ idD idA r (es.getD r false)) ↔
-            (∃ r < k + 1, ids = andLin1 c κ idD idA r (es.getD r false)) :=
-          ⟨fun ⟨r, hr, h⟩ => ⟨r, Nat.lt_succ_of_lt hr, h⟩, fun ⟨r, hr, h⟩ =>
-            (Nat.lt_succ_iff_lt_or_eq.mp hr).elim (fun hr' => ⟨r, hr', h⟩)
-              (fun e => (h1 (e ▸ h)).elim)⟩
-        have hiff2 : (∃ r < k, ids = andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false)) ↔
-            (∃ r < k + 1, ids = andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false)) :=
-          ⟨fun ⟨r, hr, h⟩ => ⟨r, Nat.lt_succ_of_lt hr, h⟩, fun ⟨r, hr, h⟩ =>
-            (Nat.lt_succ_iff_lt_or_eq.mp hr).elim (fun hr' => ⟨r, hr', h⟩)
-              (fun e => (h2 (e ▸ h)).elim)⟩
-        simp only [hiff1, hiff2]
+        simp only [show ∃ r < k + 1, andLin1 c κ idD idA k (es.getD k false) =
+            andLin1 c κ idD idA r (es.getD r false) from ⟨k, Nat.lt_succ_self k, rfl⟩,
+          ↓reduceIte, Function.update_of_ne h2, Function.update_self, hhd,
+          (decode_andRSlot (c := c) (idD := idD) hlt).2.1]
+      · simp only [Function.update_of_ne h2, Function.update_of_ne h1, ih,
+          exists_lt_succ_iff_of_not
+            (P := fun r => ids = andLin1 c κ idD idA r (es.getD r false)) h1,
+          exists_lt_succ_iff_of_not
+            (P := fun r => ids = andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false)) h2]
 
 private theorem auxOpened_respondProver_eq (c κ idD idA idB : ℕ) (es tBits : List Bool)
     (l : List (ℕ × SimProverState)) (hlook : l.lookup idD = some (.committed idA idB))
@@ -413,14 +357,10 @@ private theorem auxOpened_respondProver_eq (c κ idD idA idB : ℕ) (es tBits : 
     rcases h1 with ⟨r, hr, rfl⟩
     have hdec := decode_andRSlot (c := c) (idD := idD) hr
     have hmin : min r κ = r := Nat.min_eq_left hr.le
-    cases he : es.getD r false
-    · simp only [andLin1, Bool.false_eq_true, ↓reduceIte, auxOpened?, Nat.zero_lt_of_lt hr,
+    cases he : es.getD r false <;>
+      simp only [andLin1, Bool.false_eq_true, ↓reduceIte, auxOpened?, Nat.zero_lt_of_lt hr,
         le_andRSlot, andRSlot_lt hD hr, decide_true, Bool.and_self, hdec.1, hdec.2.1, hdec.2.2,
         hmin, lookup_updateFirst, hlook, Option.map_some, respondEntry, Option.getD_some, he,
-        beq_self_eq_true, Option.some_or, List.headD_cons]
-    · simp only [andLin1, ↓reduceIte, auxOpened?, Nat.zero_lt_of_lt hr, le_andRSlot,
-        andRSlot_lt hD hr, decide_true, Bool.and_self, hdec.1, hdec.2.1, hdec.2.2, hmin,
-        lookup_updateFirst, hlook, Option.map_some, respondEntry, Option.getD_some, he,
         beq_self_eq_true, Option.some_or, List.headD_cons]
   · simp only [h1, ↓reduceIte]
     by_cases h2 : ∃ r < κ, ids = andLin2 c κ idD idB r (es.getD r false) (tBits.getD r false)
@@ -460,55 +400,32 @@ private theorem toComAndSimState_respondProver (C : Finset (Fin 2)) (c κ : ℕ)
       ((s.toComAndSimState C c κ).setBank sender
         (recordAuxOpen (s.toBank C c κ sender) c κ idD idA idB es tBits κ)).setProver
           sender idD (.responded idA idB es tBits) := by
-  have hlook : (s.proverList sender).lookup idD = some (.committed idA idB) := by
-    dsimp only [ComAndSimWordState.prover] at hcom
-    cases hl : (s.proverList sender).lookup idD with
-    | none => simp [hl] at hcom
-    | some v =>
-      simp only [hl, Option.getD_some] at hcom
-      subst hcom
-      rfl
-  have hH : (s.respondProver sender idD es tBits).simHCom = s.simHCom :=
-    simHCom_setProverList s sender _
-  have hV : (s.respondProver sender idD es tBits).verifier = s.verifier := by
-    funext i k
-    fin_cases sender <;> fin_cases i <;> rfl
-  have hB : (fun i => (s.respondProver sender idD es tBits).toBank C c κ i) =
-      Function.update (fun i => s.toBank C c κ i) sender
-        (recordAuxOpen (s.toBank C c κ sender) c κ idD idA idB es tBits κ) := by
-    funext i
-    by_cases hi : i = sender
-    · subst hi
-      simp only [Function.update_self]
-      have hspec := recordAuxOpen_spec (s.toBank C c κ i) c κ idD idA idB es tBits κ
-      have hpl : (s.respondProver i idD es tBits).proverList i =
-          updateFirst idD (respondEntry es tBits) (s.proverList i) := by
-        simp [ComAndSimWordState.respondProver, proverList_setProverList]
-      have hf := toBank_fields_of_simHCom C c κ i hH
-      refine HComState.ext (hf.1.trans hspec.1.symm) ?_ (hf.2.1.trans hspec.2.2.1.symm) ?_
-        (hf.2.2.1.trans hspec.2.2.2.1.symm) (hf.2.2.2.trans hspec.2.2.2.2.1.symm)
-      · rw [hspec.2.1]
-        funext id
-        dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualBit]
-        rw [hH, hpl]
-        simp only [hnotC, ↓reduceIte]
-        congr 1
-        dsimp only [auxBit?]
-        split_ifs
-        · by_cases heq : ((id - c) / 2) / κ = idD
-          · simp [lookup_updateFirst, heq, hlook, respondEntry]
-          · simp [lookup_updateFirst, heq]
-        · rfl
-      · funext ids
-        rw [recordAuxOpen_opened_eq _ _ _ _ _ _ _ _ κ le_rfl ids]
-        dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualOpened]
-        rw [hH, hpl]
-        simp only [hnotC, ↓reduceIte]
-        exact auxOpened_respondProver_eq c κ idD idA idB es tBits (s.proverList i) hlook hD ids _
-    · simp only [Function.update_of_ne hi]
-      exact toBank_setProverList_of_ne C c κ s hi _
-  simp only [ComAndSimWordState.toComAndSimState, ComAndSimState.setBank,
-    ComAndSimState.setProver, hB, hV, prover_respondProver s sender idD idA idB es tBits hcom]
+  refine toComAndSimState_setProverList C c κ s sender _ _ idD _ ?_
+    (prover_respondProver s sender idD idA idB es tBits hcom)
+  have hlook := lookup_eq_some_of_getD (by simp) hcom
+  have hH := simHCom_setProverList s sender
+    (updateFirst idD (respondEntry es tBits) (s.proverList sender))
+  have hspec := recordAuxOpen_spec (s.toBank C c κ sender) c κ idD idA idB es tBits κ
+  have hf := toBank_fields_of_simHCom C c κ sender hH
+  refine HComState.ext (hf.1.trans hspec.1.symm) ?_ (hf.2.1.trans hspec.2.2.1.symm) ?_
+    (hf.2.2.1.trans hspec.2.2.2.1.symm) (hf.2.2.2.trans hspec.2.2.2.2.1.symm)
+  · rw [hspec.2.1]
+    funext id
+    dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualBit]
+    rw [hH, proverList_setProverList]
+    simp only [hnotC, ↓reduceIte]
+    congr 1
+    dsimp only [auxBit?]
+    split_ifs
+    · by_cases heq : ((id - c) / 2) / κ = idD <;>
+        simp [lookup_updateFirst, heq, hlook, respondEntry]
+    · rfl
+  · funext ids
+    rw [recordAuxOpen_opened_eq _ _ _ _ _ _ _ _ κ le_rfl ids]
+    dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualOpened]
+    rw [hH, proverList_setProverList]
+    simp only [hnotC, ↓reduceIte]
+    exact auxOpened_respondProver_eq c κ idD idA idB es tBits (s.proverList sender) hlook hD ids _
 
 private theorem toBank_setBank_same (C : Finset (Fin 2)) (c κ : ℕ)
     (s : ComAndSimWordState) (sender : Fin 2) (b : HComWordState) :
@@ -524,31 +441,17 @@ private theorem toBank_setBank_same (C : Finset (Fin 2)) (c κ : ℕ)
         openDelivered := fun ids => b.openDelivered.contains ids
         aborted := b.aborted } := by
   have hbk : (s.setBank sender b).simHCom.bank sender = b := by simp [bank_setBank]
-  refine HComState.ext
-    (by
-      dsimp [ComAndSimWordState.toBank]
-      rw [hbk])
-    (by
-      funext k
-      dsimp [ComAndSimWordState.toBank, ComAndSimWordState.virtualBit]
-      rw [hbk]
-      rfl)
-    (by
-      funext k
-      dsimp [ComAndSimWordState.toBank]
-      rw [hbk])
-    (by
-      funext xs
-      dsimp [ComAndSimWordState.toBank, ComAndSimWordState.virtualOpened]
-      rw [hbk]
-      rfl)
-    (by
-      funext xs
-      dsimp [ComAndSimWordState.toBank]
-      rw [hbk])
-    (by
-      dsimp [ComAndSimWordState.toBank]
-      rw [hbk])
+  refine HComState.ext ?_ ?_ ?_ ?_ ?_ ?_ <;> (try funext _) <;>
+    simp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualBit,
+      ComAndSimWordState.virtualOpened, hbk] <;> rfl
+
+private theorem auxOpened?_eq_none_of_all_lt {c κ : ℕ} {l : List (ℕ × SimProverState)}
+    {ids : List ℕ} (hall : ids.all (· < c) = true) : auxOpened? c κ l ids = none := by
+  cases ids with
+  | nil => rfl
+  | cons hd tl =>
+    simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hall
+    simp [auxOpened?, Nat.not_le.mpr hall.1]
 
 private theorem toComAndSimState_setBank_of_eq (C : Finset (Fin 2)) (c κ : ℕ)
     (s : ComAndSimWordState) (sender : Fin 2) (b : HComWordState) (b' : HComState)
@@ -559,11 +462,9 @@ private theorem toComAndSimState_setBank_of_eq (C : Finset (Fin 2)) (c κ : ℕ)
   have hB : (fun j => (s.setBank sender b).toBank C c κ j) =
       Function.update (fun j => s.toBank C c κ j) sender b' := by
     funext j
-    by_cases hj : j = sender
-    · subst hj
-      simp only [Function.update_self, h]
-    · simp only [Function.update_of_ne hj]
-      exact toBank_setBank_of_ne C c κ s hj b
+    rcases eq_or_ne j sender with rfl | hj
+    · simp only [Function.update_self, h]
+    · simp only [Function.update_of_ne hj, toBank_setBank_of_ne C c κ s hj b]
   simp only [ComAndSimWordState.toComAndSimState, hB]
   rfl
 
@@ -576,15 +477,11 @@ private theorem toComAndSimState_cons_userCommit (C : Finset (Fin 2)) (c κ : �
           bits := Function.update (s.toBank C c κ sender).bits id (some false) } := by
   refine toComAndSimState_setBank_of_eq C c κ s sender _ _ ?_
   rw [toBank_setBank_same]
-  refine HComState.ext rfl ?_ rfl rfl rfl rfl
-  funext k
+  refine HComState.ext rfl (funext fun k => ?_) rfl rfl rfl rfl
   dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualBit]
-  simp only [hnotC, ↓reduceIte]
-  rw [congrFun (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate id false _) k]
-  by_cases hk : k = id
-  · subst hk
-    simp [auxBit?, Nat.not_le.mpr hlt, Function.update]
-  · simp [Function.update, hk]
+  simp only [hnotC, ↓reduceIte,
+    congrFun (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate id false _) k]
+  by_cases hk : k = id <;> simp [auxBit?, Nat.not_le.mpr hlt, Function.update, hk]
 
 private theorem toComAndSimState_cons_userOpen (C : Finset (Fin 2)) (c κ : ℕ)
     (s : ComAndSimWordState) {sender : Fin 2} {ids : List ℕ} (v : Bool) (hnotC : sender ∉ C)
@@ -596,20 +493,12 @@ private theorem toComAndSimState_cons_userOpen (C : Finset (Fin 2)) (c κ : ℕ)
           opened := Function.update (s.toBank C c κ sender).opened ids (some v) } := by
   refine toComAndSimState_setBank_of_eq C c κ s sender _ _ ?_
   rw [toBank_setBank_same]
-  refine HComState.ext rfl rfl rfl ?_ rfl rfl
-  funext xs
+  refine HComState.ext rfl rfl rfl (funext fun xs => ?_) rfl rfl
   dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualOpened]
-  simp only [hnotC, ↓reduceIte]
-  rw [congrFun (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate ids v _) xs]
-  by_cases hx : xs = ids
-  · subst hx
-    have haux : auxOpened? c κ (s.proverList sender) xs = none := by
-      cases xs with
-      | nil => rfl
-      | cons hd tl =>
-        simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hall
-        simp [auxOpened?, Nat.not_le.mpr hall.1]
-    simp [haux, Function.update]
+  simp only [hnotC, ↓reduceIte,
+    congrFun (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate ids v _) xs]
+  rcases eq_or_ne xs ids with rfl | hx
+  · simp [auxOpened?_eq_none_of_all_lt hall, Function.update]
   · simp [Function.update, hx]
 
 private theorem evalCheckAuxComWord_eq (C : Finset (Fin 2)) (c κ : ℕ) (s : ComAndSimWordState)
@@ -646,63 +535,18 @@ private theorem stepInput_corrupt_toComAndSimState (C : Finset (Fin 2)) (c κ : 
       let res' := (s.toComAndSimState C c κ).simHCom.stepInput i cmd
       (res'.1, { s.toComAndSimState C c κ with simHCom := res'.2 }) := by
   have hbank_eq : (s.simHCom.bank i).toHComState = s.toBank C c κ i := by
-    refine HComState.ext rfl ?_ rfl ?_ rfl rfl
-    · funext k
+    refine HComState.ext rfl (funext fun _ => ?_) rfl (funext fun _ => ?_) rfl rfl <;>
       simp [HComWordState.toHComState, ComAndSimWordState.toBank,
-        ComAndSimWordState.virtualBit, hi]
-    · funext xs
-      simp [HComWordState.toHComState, ComAndSimWordState.toBank,
-        ComAndSimWordState.virtualOpened, hi]
-  have hmk : ∀ (b : HComWordState) (b' : HComState),
-      ({ s with simHCom := s.simHCom.setBank i b } : ComAndSimWordState).toBank C c κ i = b' →
-      ({ s with simHCom := s.simHCom.setBank i b } : ComAndSimWordState).toComAndSimState C c κ =
-        { s.toComAndSimState C c κ with
-          simHCom := { bank := Function.update (fun j => s.toBank C c κ j) i b' } } := by
-    intro b b' h
-    have hB : (fun j => ({ s with simHCom := s.simHCom.setBank i b } :
-        ComAndSimWordState).toBank C c κ j) =
-        Function.update (fun j => s.toBank C c κ j) i b' := by
-      funext j
-      by_cases hj : j = i
-      · subst hj
-        simp only [Function.update_self, h]
-      · simp only [Function.update_of_ne hj]
-        exact toBank_setBank_of_ne C c κ s hj b
-    simp only [ComAndSimWordState.toComAndSimState, hB]
-    rfl
-  rcases hsend with ⟨id, b, rfl⟩ | ⟨ids, rfl⟩
-  · dsimp only [HCom2WordState.stepInput, HCom2State.stepInput]
-    have hstep := HComWordState.stepSender_toHComState (.commit id b) (s.simHCom.bank i)
-    rw [hbank_eq] at hstep
-    rcases Prod.ext_iff.mp hstep with ⟨h1, h2⟩
-    let b' := ((s.simHCom.bank i).stepSender (.commit id b)).2
-    refine Prod.ext h1 (hmk b' _ ?_)
-    have hsb : (s.simHCom.setBank i b').bank i = b' := by fin_cases i <;> rfl
-    have hto : ({ s with simHCom := s.simHCom.setBank i b' } :
-        ComAndSimWordState).toBank C c κ i = b'.toHComState := by
-      refine HComState.ext ?_ ?_ ?_ ?_ ?_ ?_
-      all_goals
-        dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualBit,
-          ComAndSimWordState.virtualOpened, HComWordState.toHComState]
-        try funext _
-        simp [hsb, hi]
-    exact hto.trans h2
-  · dsimp only [HCom2WordState.stepInput, HCom2State.stepInput]
-    have hstep := HComWordState.stepSender_toHComState (.openLin ids) (s.simHCom.bank i)
-    rw [hbank_eq] at hstep
-    rcases Prod.ext_iff.mp hstep with ⟨h1, h2⟩
-    let b' := ((s.simHCom.bank i).stepSender (.openLin ids)).2
-    refine Prod.ext h1 (hmk b' _ ?_)
-    have hsb : (s.simHCom.setBank i b').bank i = b' := by fin_cases i <;> rfl
-    have hto : ({ s with simHCom := s.simHCom.setBank i b' } :
-        ComAndSimWordState).toBank C c κ i = b'.toHComState := by
-      refine HComState.ext ?_ ?_ ?_ ?_ ?_ ?_
-      all_goals
-        dsimp only [ComAndSimWordState.toBank, ComAndSimWordState.virtualBit,
-          ComAndSimWordState.virtualOpened, HComWordState.toHComState]
-        try funext _
-        simp [hsb, hi]
-    exact hto.trans h2
+        ComAndSimWordState.virtualBit, ComAndSimWordState.virtualOpened, hi]
+  have hstep := hbank_eq ▸ HComWordState.stepSender_toHComState cmd (s.simHCom.bank i)
+  rcases hsend with ⟨id, b, rfl⟩ | ⟨ids, rfl⟩ <;>
+    dsimp only [HCom2WordState.stepInput, HCom2State.stepInput] <;>
+    (rcases Prod.ext_iff.mp hstep with ⟨h1, h2⟩
+     refine Prod.ext h1 (toComAndSimState_setBank_of_eq C c κ s i _ _ ?_)
+     dsimp only [ComAndSimWordState.toComAndSimState]
+     rw [toBank_setBank_same, ← h2]
+     exact HComState.ext rfl (funext fun _ => by simp [hi, HComWordState.toHComState]) rfl
+       (funext fun _ => by simp [hi, HComWordState.toHComState]) rfl rfl)
 
 private theorem stepBackdoorWord_toComAndSimState (C : Finset (Fin 2)) (c κ : ℕ)
     (s : ComAndSimWordState) (sender : Fin 2) (bq : HComBackdoor) :
@@ -714,26 +558,24 @@ private theorem stepBackdoorWord_toComAndSimState (C : Finset (Fin 2)) (c κ : �
       s.prover, s.verifier⟩ : ComAndSimState) = s.toComAndSimState C c κ := by
     simp [ComAndSimWordState.toComAndSimState]
   cases bq with
-  | queryCommit id | queryOpen ids => exact Prod.ext rfl hid.symm
+  | queryCommit _ | queryOpen _ => exact Prod.ext rfl hid.symm
   | deliverCommit id =>
-    dsimp only [ComAndSimWordState.stepBackdoorWord, HCom2State.stepBackdoor,
-      HComState.stepBackdoor, ComAndSimWordState.toComAndSimState]
-    have hc : (!(s.simHCom.bank sender).aborted && (s.virtualBit C c κ sender id).isSome) =
-        (!(s.toBank C c κ sender).aborted && ((s.toBank C c κ sender).bits id).isSome) := rfl
-    rw [← hc]
-    split_ifs
+    by_cases h :
+        (!(s.simHCom.bank sender).aborted && (s.virtualBit C c κ sender id).isSome) = true <;>
+      simp only [ComAndSimWordState.stepBackdoorWord, HCom2State.stepBackdoor,
+        HComState.stepBackdoor, ComAndSimWordState.toComAndSimState, ComAndSimWordState.toBank,
+        h, Bool.false_eq_true, ↓reduceIte]
     · refine Prod.ext rfl (toComAndSimState_setBank_of_eq C c κ s sender _ _ ?_)
       rw [toBank_setBank_same]
       exact HComState.ext rfl rfl (Cslib.ForMathlib.List.contains_cons_eq_functionUpdate id _)
         rfl rfl rfl
     · exact Prod.ext rfl hid.symm
   | deliverOpen ids =>
-    dsimp only [ComAndSimWordState.stepBackdoorWord, HCom2State.stepBackdoor,
-      HComState.stepBackdoor, ComAndSimWordState.toComAndSimState]
-    have hc : (!(s.simHCom.bank sender).aborted && (s.virtualOpened C c κ sender ids).isSome) =
-        (!(s.toBank C c κ sender).aborted && ((s.toBank C c κ sender).opened ids).isSome) := rfl
-    rw [← hc]
-    split_ifs
+    by_cases h :
+        (!(s.simHCom.bank sender).aborted && (s.virtualOpened C c κ sender ids).isSome) = true <;>
+      simp only [ComAndSimWordState.stepBackdoorWord, HCom2State.stepBackdoor,
+        HComState.stepBackdoor, ComAndSimWordState.toComAndSimState, ComAndSimWordState.toBank,
+        h, Bool.false_eq_true, ↓reduceIte]
     · refine Prod.ext rfl (toComAndSimState_setBank_of_eq C c κ s sender _ _ ?_)
       rw [toBank_setBank_same]
       exact HComState.ext rfl rfl rfl rfl
@@ -748,36 +590,24 @@ private theorem stepBackdoorWord_toComAndSimState (C : Finset (Fin 2)) (c κ : �
 
 private theorem valid_setProver_committed {C : Finset (Fin 2)} {c : ℕ} {s : ComAndSimWordState}
     (hs : ValidState C c s) {sender : Fin 2} {idD idA idB : ℕ} (hnotC : sender ∉ C) (hD : idD < c) :
-    ValidState C c (s.setProver sender idD (.committed idA idB)) := by
-  intro i k hk
+    ValidState C c (s.setProver sender idD (.committed idA idB)) := fun i k hk => by
   rw [prover_setProver] at hk
   by_cases hi : i = sender
-  · subst hi
-    simp only [Function.update_self] at hk
-    by_cases heq : k = idD
-    · subst heq
-      exact ⟨hnotC, hD⟩
-    · simp only [Function.update_of_ne heq] at hk
-      exact hs i k hk
-  · simp only [Function.update_of_ne hi] at hk
-    exact hs i k hk
+  · by_cases heq : k = idD
+    · exact ⟨hi ▸ hnotC, heq ▸ hD⟩
+    · exact hs i k (by simpa [hi, heq] using hk)
+  · exact hs i k (by simpa [hi] using hk)
 
 private theorem valid_respondProver {C : Finset (Fin 2)} {c : ℕ} {s : ComAndSimWordState}
     (hs : ValidState C c s) {sender : Fin 2} {idD idA idB : ℕ} (es tBits : List Bool)
     (hcom : s.prover sender idD = .committed idA idB) :
-    ValidState C c (s.respondProver sender idD es tBits) := by
-  intro i k hk
+    ValidState C c (s.respondProver sender idD es tBits) := fun i k hk => by
   rw [prover_respondProver s sender idD idA idB es tBits hcom] at hk
   by_cases hi : i = sender
-  · subst hi
-    simp only [Function.update_self] at hk
-    by_cases heq : k = idD
-    · subst heq
-      exact hs i k (by simp [hcom])
-    · simp only [Function.update_of_ne heq] at hk
-      exact hs i k hk
-  · simp only [Function.update_of_ne hi] at hk
-    exact hs i k hk
+  · by_cases heq : k = idD
+    · exact hs i k (by simp [hi, heq, hcom])
+    · exact hs i k (by simpa [hi, heq] using hk)
+  · exact hs i k (by simpa [hi] using hk)
 
 /-! ### Pure sync mirrors and closed-evaluation lemmas -/
 
@@ -857,7 +687,9 @@ private theorem toComAndSimState_syncProofWordPure (C : Finset (Fin 2)) (c κ : 
     cases sF.andSlots sender idD with
     | idle | aborted => rfl
     | pending idA idB | verified idA idB =>
-      exact toComAndSimState_setProver_committed C c κ sW hfalse.1 hfalse.2.1 hfalse.2.2
+      exact toComAndSimState_setProverList C c κ sW sender _ _ idD _
+        (toBank_setProver_committed_eq C c κ sW hfalse.1 hfalse.2.1 hfalse.2.2)
+        (prover_setProver sW sender idD (.committed idA idB))
 
 private theorem toComAndSimState_syncUserOpenWordPure (C : Finset (Fin 2)) (c κ : ℕ)
     (sender : Fin 2) (ids : List ℕ) (sW : ComAndSimWordState) (sF : HComAndState) :
@@ -870,14 +702,8 @@ private theorem toComAndSimState_syncUserOpenWordPure (C : Finset (Fin 2)) (c κ
     by_cases hC : sender ∈ C
     · simp [hC]
     · by_cases hall : ids.all (· < c) = true
-      · have haux : auxOpened? c κ (sW.proverList sender) ids = none := by
-          cases ids with
-          | nil => rfl
-          | cons hd tl =>
-            simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hall
-            simp [auxOpened?, Nat.not_le.mpr hall.1]
-        simp [hC, hall, ComAndSimWordState.toComAndSimState, ComAndSimWordState.toBank,
-          ComAndSimWordState.virtualOpened, haux]
+      · simp [hC, hall, ComAndSimWordState.toComAndSimState, ComAndSimWordState.toBank,
+          ComAndSimWordState.virtualOpened, auxOpened?_eq_none_of_all_lt hall]
       · simp [hC, hall]
   dsimp only [syncUserOpenWordPure, syncUserOpenPure]
   rw [hcond]
@@ -1066,6 +892,20 @@ private theorem map_step_sim {α β : Type} {C : Finset (Fin 2)} {c κ : ℕ}
     dsimp only [Function.comp_apply]
     rw [hr b, hs b]
 
+private theorem ite_step_sim {α : Type} {C : Finset (Fin 2)} {c κ : ℕ}
+    {p : Prop} [Decidable p] {a₁ a₂ : PMF (α × (ComAndSimWordState × HComAndState))}
+    {b₁ b₂ : PMF (α × (ComAndSimState × HComAndState))}
+    (ht : p → (∀ a st', (a, st') ∈ a₁.support → ValidState C c st'.1) ∧
+      a₁.map (fun (a, st') => (a, (st'.1.toComAndSimState C c κ, st'.2))) = b₁)
+    (hf : ¬p → (∀ a st', (a, st') ∈ a₂.support → ValidState C c st'.1) ∧
+      a₂.map (fun (a, st') => (a, (st'.1.toComAndSimState C c κ, st'.2))) = b₂) :
+    (∀ a st', (a, st') ∈ (if p then a₁ else a₂).support → ValidState C c st'.1) ∧
+      (if p then a₁ else a₂).map (fun (a, st') => (a, (st'.1.toComAndSimState C c κ, st'.2))) =
+        if p then b₁ else b₂ := by
+  by_cases hp : p <;> simp only [hp, ↓reduceIte]
+  · exact ht hp
+  · exact hf hp
+
 private theorem closeEval_word_readProof (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState) :
     let s1 := syncProofWordPure C (cap κ) sender idD sW sF
@@ -1082,29 +922,31 @@ private theorem closeEval_word_readProof (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncProofWord cap κ C (cap κ) sender idD sW sF)]
     uc_norm
 
+private abbrev WordSimStep (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × HComAndInput) ⊕ RoutedNetQ 2 HComAndInput ComAndFullNetQ)
+    (sW : ComAndSimWordState) (sF : HComAndState) : Prop :=
+  let rep := ComAndSimWordState.toComAndSimState C (cap κ) κ
+  let p := Machine.closeEval
+    (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle q).run (sW, sF))
+  (∀ a st', (a, st') ∈ p.support → ValidState C (cap κ) st'.1) ∧
+    p.map (fun (a, st') => (a, (rep st'.1, st'.2))) =
+      Machine.closeEval
+        (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle q).run (rep sW, sF))
+
 private theorem sim_readProof (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState)
     (hvalid : ValidState C (cap κ) sW) :
-    let rep := ComAndSimWordState.toComAndSimState C (cap κ) κ
-    let p := Machine.closeEval
-      (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inr (.inl (.readProof sender idD))))).run (sW, sF))
-    (∀ a st', (a, st') ∈ p.support → ValidState C (cap κ) st'.1) ∧
-      p.map (fun (a, st') => (a, (rep st'.1, st'.2))) =
-        Machine.closeEval
-          (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-            (.inr (.inr (.inl (.readProof sender idD))))).run (rep sW, sF)) := by
-  intro rep p
-  rw [show p = _ from closeEval_word_readProof cap κ C sender idD sW sF, closeEval_ideal_readProof]
-  by_cases hm : sender ∈ C
-  · simp only [hm, ↓reduceIte]
-    exact pure_step_sim hvalid rfl rfl rfl
-  · simp only [hm, ↓reduceIte]
-    have hsync := toComAndSimState_syncProofWordPure C (cap κ) κ sender idD sW sF
+    WordSimStep cap κ C (.inr (.inr (.inl (.readProof sender idD)))) sW sF := by
+  dsimp only [WordSimStep]
+  rw [closeEval_word_readProof, closeEval_ideal_readProof]
+  by_cases hm : sender ∈ C <;> simp only [hm, ↓reduceIte]
+  · exact pure_step_sim hvalid rfl rfl rfl
+  · have hsync := toComAndSimState_syncProofWordPure C (cap κ) κ sender idD sW sF
     exact pure_step_sim (valid_syncProofWordPure hvalid sender idD sF)
       (by
         rw [← hsync]
-        rfl) hsync rfl
+        rfl)
+      hsync rfl
 
 private theorem closeEval_word_sendChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idA idB idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState) :
@@ -1137,81 +979,37 @@ private theorem closeEval_word_sendChallenge (cap : ℕ → ℕ) (κ : ℕ) (C :
   · simp only [hv, ↓reduceIte]
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncProofWord cap κ C (cap κ) sender idD sW sF)]
     generalize syncProofWordPure C (cap κ) sender idD sW sF = s1'
-    cases s1'.verifier sender idD with
-    | challenged _ _ _ =>
-      dsimp only
-      split_ifs <;> uc_norm
-    | verified _ _ | aborted => uc_norm
-    | idle =>
-      dsimp only
-      split_ifs <;> uc_norm [Machine.liftRightProgram_bind,
-        Machine.liftRightProgram_sample, Machine.runFrom_sample_bind]
+    cases s1'.verifier sender idD <;> dsimp only <;> (try split_ifs) <;>
+      uc_norm [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
+        Machine.runFrom_sample_bind]
 
 private theorem sim_sendChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idA idB idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState)
     (hvalid : ValidState C (cap κ) sW) :
-    let rep := ComAndSimWordState.toComAndSimState C (cap κ) κ
-    let p := Machine.closeEval
-      (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inr (.inl (.sendChallenge sender idA idB idD))))).run (sW, sF))
-    (∀ a st', (a, st') ∈ p.support → ValidState C (cap κ) st'.1) ∧
-      p.map (fun (a, st') => (a, (rep st'.1, st'.2))) =
-        Machine.closeEval
-          (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-            (.inr (.inr (.inl (.sendChallenge sender idA idB idD))))).run (rep sW, sF)) := by
-  intro rep p
-  set c := cap κ
-  set s1 := syncProofWordPure C c sender idD sW sF
-  have hs1v : ValidState C c s1 := valid_syncProofWordPure hvalid sender idD sF
-  have hsync : rep s1 = syncProofPure C c κ sender idD (rep sW) sF :=
-    toComAndSimState_syncProofWordPure C c κ sender idD sW sF
-  rw [show p = _ from closeEval_word_sendChallenge cap κ C sender idA idB idD sW sF,
-    closeEval_ideal_sendChallenge]
-  dsimp only
-  by_cases hv : (1 - sender) ∈ C
-  · simp only [hv, ↓reduceIte]
-    exact pure_step_sim hvalid rfl rfl rfl
-  · simp only [hv, ↓reduceIte]
-    rw [← hsync, show (rep s1).simVerifier sender idD = s1.verifier sender idD from rfl]
+    WordSimStep cap κ C (.inr (.inr (.inl (.sendChallenge sender idA idB idD)))) sW sF := by
+  dsimp only [WordSimStep]
+  have hs1v := valid_syncProofWordPure hvalid sender idD sF
+  have hsync := toComAndSimState_syncProofWordPure C (cap κ) κ sender idD sW sF
+  rw [closeEval_word_sendChallenge, closeEval_ideal_sendChallenge]
+  by_cases hv : (1 - sender) ∈ C <;> simp only [hv, ↓reduceIte]
+  · exact pure_step_sim hvalid rfl rfl rfl
+  · rw [← hsync]
+    generalize syncProofWordPure C (cap κ) sender idD sW sF = s1 at hs1v ⊢
+    rw [show (s1.toComAndSimState C (cap κ) κ).simVerifier sender idD = s1.verifier sender idD
+      from rfl]
     cases s1.verifier sender idD with
-    | challenged idA' idB' es =>
-      dsimp only
-      split_ifs <;> exact pure_step_sim hs1v rfl rfl rfl
     | verified _ _ | aborted => exact pure_step_sim hs1v rfl rfl rfl
+    | challenged _ _ _ =>
+      exact ite_step_sim (fun _ => pure_step_sim hs1v rfl rfl rfl)
+        (fun _ => pure_step_sim hs1v rfl rfl rfl)
     | idle =>
       dsimp only
-      rw [evalCheckAuxComWord_eq C c κ s1 sender idD κ]
-      have hcond : (decide (idA < cap κ) && decide (idB < cap κ) && decide (idD < cap κ) &&
-          (if sender ∈ C then true else (s1.prover sender idD).ann? == some (idA, idB)) &&
-          !(s1.simHCom.bank sender).aborted && (s1.simHCom.bank sender).comDelivered.contains idA &&
-          (s1.simHCom.bank sender).comDelivered.contains idB &&
-          (s1.simHCom.bank sender).comDelivered.contains idD &&
-          evalCheckAuxCom (s1.toBank C c κ sender) c κ idD κ) =
-          (decide (idA < cap κ) && decide (idB < cap κ) && decide (idD < cap κ) &&
-          (if sender ∈ C then true else ((rep s1).simProver sender idD).ann? == some (idA, idB)) &&
-          !((rep s1).simHCom.bank sender).aborted &&
-          ((rep s1).simHCom.bank sender).comDelivered idA &&
-          ((rep s1).simHCom.bank sender).comDelivered idB &&
-          ((rep s1).simHCom.bank sender).comDelivered idD &&
-          evalCheckAuxCom ((rep s1).simHCom.bank sender) (cap κ) κ idD κ) := rfl
-      rw [← hcond]
-      cases hct : (decide (idA < cap κ) && decide (idB < cap κ) && decide (idD < cap κ) &&
-          (if sender ∈ C then true else (s1.prover sender idD).ann? == some (idA, idB)) &&
-          !(s1.simHCom.bank sender).aborted && (s1.simHCom.bank sender).comDelivered.contains idA &&
-          (s1.simHCom.bank sender).comDelivered.contains idB &&
-          (s1.simHCom.bank sender).comDelivered.contains idD &&
-          evalCheckAuxCom (s1.toBank C c κ sender) c κ idD κ)
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        exact pure_step_sim hs1v rfl rfl rfl
-      · simp only [↓reduceIte]
-        exact map_step_sim (fun es i k hk => by
-            have hp : (s1.setVerifier sender idD (.challenged idA idB es)).prover = s1.prover := by
-              funext j m
-              fin_cases sender <;> fin_cases j <;> rfl
-            rw [hp] at hk
-            exact hs1v i k hk)
-          (fun _ => rfl)
-          (fun es => toComAndSimState_setVerifier C c κ s1 sender idD (.challenged idA idB es))
+      rw [evalCheckAuxComWord_eq C (cap κ) κ s1 sender idD κ]
+      exact ite_step_sim
+        (fun _ => map_step_sim (fun es i k hk => hs1v i k (prover_setVerifierList s1 sender _ ▸ hk))
+          (fun _ => rfl) fun es => toComAndSimState_setVerifierList C (cap κ) κ s1 sender _ idD _
+            (verifier_setVerifier s1 sender idD (.challenged idA idB es)))
+        (fun _ => pure_step_sim hs1v rfl rfl rfl)
 
 private theorem closeEval_word_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (es : List Bool) (sW : ComAndSimWordState) (sF : HComAndState) :
@@ -1235,58 +1033,34 @@ private theorem closeEval_word_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (
   · simp only [hm, ↓reduceIte]
     rw [runFrom_liftNet_bind_of_pure _ _ (runFrom_syncProofWord cap κ C (cap κ) sender idD sW sF)]
     generalize syncProofWordPure C (cap κ) sender idD sW sF = s1'
-    cases s1'.prover sender idD with
-    | idle | responded _ _ _ _ => uc_norm
-    | committed _ _ =>
-      dsimp only
-      split_ifs <;> uc_norm [Machine.liftRightProgram_bind,
-        Machine.liftRightProgram_sample, Machine.runFrom_sample_bind]
+    cases s1'.prover sender idD <;> dsimp only <;> (try split_ifs) <;>
+      uc_norm [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
+        Machine.runFrom_sample_bind]
 
 private theorem sim_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (es : List Bool) (sW : ComAndSimWordState) (sF : HComAndState)
     (hvalid : ValidState C (cap κ) sW) :
-    let rep := ComAndSimWordState.toComAndSimState C (cap κ) κ
-    let p := Machine.closeEval
-      (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inr (.inl (.deliverChallenge sender idD es))))).run (sW, sF))
-    (∀ a st', (a, st') ∈ p.support → ValidState C (cap κ) st'.1) ∧
-      p.map (fun (a, st') => (a, (rep st'.1, st'.2))) =
-        Machine.closeEval
-          (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-            (.inr (.inr (.inl (.deliverChallenge sender idD es))))).run (rep sW, sF)) := by
-  intro rep p
+    WordSimStep cap κ C (.inr (.inr (.inl (.deliverChallenge sender idD es)))) sW sF := by
+  dsimp only [WordSimStep]
   set c := cap κ
   set s1 := syncProofWordPure C c sender idD sW sF
   have hs1v : ValidState C c s1 := valid_syncProofWordPure hvalid sender idD sF
-  have hsync : rep s1 = syncProofPure C c κ sender idD (rep sW) sF :=
+  have hsync : s1.toComAndSimState C c κ =
+      syncProofPure C c κ sender idD (sW.toComAndSimState C c κ) sF :=
     toComAndSimState_syncProofWordPure C c κ sender idD sW sF
-  rw [show p = _ from closeEval_word_deliverChallenge cap κ C sender idD es sW sF,
-    closeEval_ideal_deliverChallenge]
-  dsimp only
-  by_cases hm : sender ∈ C
-  · simp only [hm, ↓reduceIte]
-    exact pure_step_sim hvalid rfl rfl rfl
-  · simp only [hm, ↓reduceIte]
-    rw [← hsync]
+  rw [closeEval_word_deliverChallenge, closeEval_ideal_deliverChallenge]
+  by_cases hm : sender ∈ C <;> simp only [hm, ↓reduceIte]
+  · exact pure_step_sim hvalid rfl rfl rfl
+  · rw [← hsync,
+      show (s1.toComAndSimState C c κ).simProver sender idD = s1.prover sender idD from rfl]
     cases hp1 : s1.prover sender idD with
-    | idle =>
-      have hp2 : (rep s1).simProver sender idD = .idle := hp1
-      rw [hp2]
-      exact pure_step_sim hs1v rfl rfl rfl
-    | responded a b e' t' =>
-      have hp2 : (rep s1).simProver sender idD = .responded a b e' t' := hp1
-      rw [hp2]
-      exact pure_step_sim hs1v rfl rfl rfl
+    | idle | responded _ _ _ _ => exact pure_step_sim hs1v rfl rfl rfl
     | committed idA idB =>
-      have hp2 : (rep s1).simProver sender idD = .committed idA idB := hp1
       have hD : idD < c := (hs1v sender idD (by simp [hp1])).2
-      rw [hp2]
-      dsimp only
-      split_ifs
-      · exact map_step_sim (fun tBits => valid_respondProver hs1v es tBits hp1)
-          (fun _ => rfl)
-          (fun tBits => toComAndSimState_respondProver C c κ s1 es tBits hm hp1 hD)
-      · exact pure_step_sim hs1v rfl rfl rfl
+      exact ite_step_sim
+        (fun _ => map_step_sim (fun tBits => valid_respondProver hs1v es tBits hp1) (fun _ => rfl)
+          fun tBits => toComAndSimState_respondProver C c κ s1 es tBits hm hp1 hD)
+        (fun _ => pure_step_sim hs1v rfl rfl rfl)
 
 private theorem closeEval_word_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState) :
@@ -1329,79 +1103,40 @@ private theorem closeEval_word_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : 
         | rejected => uc_norm [runFrom_fHComAnd_backdoor_bindW cap κ C]
         | accepted =>
           rw [runFrom_maybeQueryNetWord_bind cap κ C]
-          by_cases hm : sender ∈ C
-          · uc_norm [hm, decide_eq_true_eq, ↓reduceIte, routedPure_inl_of_mem _ _ hm,
-              runFrom_fHComAnd_backdoor_bindW cap κ C]
-          · uc_norm [hm, decide_eq_true_eq, ↓reduceIte,
+          by_cases hm : sender ∈ C <;>
+            uc_norm [hm, decide_eq_true_eq, ↓reduceIte, routedPure_inl_of_mem,
               runFrom_fHComAnd_backdoor_bindW cap κ C]
 
 private theorem sim_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState)
     (hvalid : ValidState C (cap κ) sW) :
-    let rep := ComAndSimWordState.toComAndSimState C (cap κ) κ
-    let p := Machine.closeEval
-      (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inr (.inl (.finishVerify sender idD))))).run (sW, sF))
-    (∀ a st', (a, st') ∈ p.support → ValidState C (cap κ) st'.1) ∧
-      p.map (fun (a, st') => (a, (rep st'.1, st'.2))) =
-        Machine.closeEval
-          (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-            (.inr (.inr (.inl (.finishVerify sender idD))))).run (rep sW, sF)) := by
-  intro rep p
+    WordSimStep cap κ C (.inr (.inr (.inl (.finishVerify sender idD)))) sW sF := by
+  dsimp only [WordSimStep]
   set c := cap κ
-  rw [show p = _ from closeEval_word_finishVerify cap κ C sender idD sW sF,
-    closeEval_ideal_finishVerify]
-  by_cases hv : (1 - sender) ∈ C
-  · simp only [hv, ↓reduceIte]
-    exact pure_step_sim hvalid rfl rfl rfl
-  · simp only [hv, ↓reduceIte]
+  rw [closeEval_word_finishVerify, closeEval_ideal_finishVerify]
+  by_cases hv : (1 - sender) ∈ C <;> simp only [hv, ↓reduceIte]
+  · exact pure_step_sim hvalid rfl rfl rfl
+  · rw [show (sW.toComAndSimState C c κ).simVerifier sender idD = sW.verifier sender idD from rfl]
     cases hv1 : sW.verifier sender idD with
-    | idle =>
-      have hv2 : (rep sW).simVerifier sender idD = .idle := hv1
-      rw [hv2]
-      exact pure_step_sim hvalid rfl rfl rfl
-    | verified a b =>
-      have hv2 : (rep sW).simVerifier sender idD = .verified a b := hv1
-      rw [hv2]
-      exact pure_step_sim hvalid rfl rfl rfl
-    | aborted =>
-      have hv2 : (rep sW).simVerifier sender idD = .aborted := hv1
-      rw [hv2]
-      exact pure_step_sim hvalid rfl rfl rfl
+    | idle | verified _ _ | aborted => exact pure_step_sim hvalid rfl rfl rfl
     | challenged idA idB es =>
-      have hv2 : (rep sW).simVerifier sender idD = .challenged idA idB es := hv1
-      rw [hv2]
-      dsimp only
+      dsimp only [ComAndSimWordState.toComAndSimState]
       rw [evalVerifyAuxWord_eq C c κ sW sender idD idA idB es κ]
-      have hab : (sW.simHCom.bank sender).aborted = ((rep sW).simHCom.bank sender).aborted := rfl
-      rw [← hab]
-      by_cases hba : (sW.simHCom.bank sender).aborted = true
-      · simp only [hba, ↓reduceIte]
-        exact pure_step_sim hvalid rfl rfl rfl
-      · simp only [hba, Bool.false_eq_true, ↓reduceIte]
-        have hvV : ValidState C c (sW.verifyVerifier sender idD) := fun i k hk => by
-          have hp : (sW.verifyVerifier sender idD).prover = sW.prover := by
-            funext j m
-            fin_cases sender <;> fin_cases j <;> rfl
-          rw [hp] at hk
-          exact hvalid i k hk
-        have hvA : ValidState C c (sW.abortVerifier sender idD) := fun i k hk => by
-          have hp : (sW.abortVerifier sender idD).prover = sW.prover := by
-            funext j m
-            fin_cases sender <;> fin_cases j <;> rfl
-          rw [hp] at hk
-          exact hvalid i k hk
-        have hve' : evalVerifyAux (sW.toBank C c κ sender) c κ idD idA idB es κ =
-            evalVerifyAux ((rep sW).simHCom.bank sender) c κ idD idA idB es κ := rfl
-        rw [hve']
-        cases evalVerifyAux ((rep sW).simHCom.bank sender) c κ idD idA idB es κ with
-        | waiting => exact pure_step_sim hvalid rfl rfl rfl
-        | rejected =>
-          exact pure_step_sim hvA rfl
-            (toComAndSimState_abortVerifier C c κ sW sender idD idA idB es hv1) rfl
-        | accepted =>
-          split_ifs <;> exact pure_step_sim hvV rfl
-            (toComAndSimState_verifyVerifier C c κ sW sender idD idA idB es hv1) rfl
+      refine ite_step_sim (fun _ => pure_step_sim hvalid rfl rfl rfl) fun _ => ?_
+      cases evalVerifyAux (sW.toBank C c κ sender) c κ idD idA idB es κ with
+      | waiting => exact pure_step_sim hvalid rfl rfl rfl
+      | rejected =>
+        exact pure_step_sim (fun i k hk => hvalid i k (prover_setVerifierList sW sender _ ▸ hk)) rfl
+          (toComAndSimState_setVerifierList C c κ sW sender _ idD .aborted
+            (verifier_updateFirst sW sender idD idA idB es abortEntry hv1)) rfl
+      | accepted =>
+        have hvs := toComAndSimState_setVerifierList C c κ sW sender _ idD (.verified idA idB)
+          (verifier_updateFirst sW sender idD idA idB es verifyEntry hv1)
+        exact ite_step_sim
+          (fun _ => pure_step_sim
+            (fun i k hk => hvalid i k (prover_setVerifierList sW sender _ ▸ hk)) rfl hvs rfl)
+          (fun _ => pure_step_sim
+            (fun i k hk => hvalid i k (prover_setVerifierList sW sender _ ▸ hk)) rfl hvs rfl)
 
 private theorem closeEval_word_corruptHCom (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (cmd : HComInput) (sW : ComAndSimWordState) (sF : HComAndState) :
@@ -1439,40 +1174,24 @@ private theorem closeEval_word_corruptHCom (cap : ℕ → ℕ) (κ : ℕ) (C : F
 private theorem sim_corruptHCom (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (cmd : HComInput) (sW : ComAndSimWordState) (sF : HComAndState)
     (hvalid : ValidState C (cap κ) sW) :
-    let rep := ComAndSimWordState.toComAndSimState C (cap κ) κ
-    let p := Machine.closeEval
-      (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inr (.inr (.inl (i, cmd)))))).run (sW, sF))
-    (∀ a st', (a, st') ∈ p.support → ValidState C (cap κ) st'.1) ∧
-      p.map (fun (a, st') => (a, (rep st'.1, st'.2))) =
-        Machine.closeEval
-          (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-            (.inr (.inr (.inr (.inl (i, cmd)))))).run (rep sW, sF)) := by
-  intro rep p
-  rw [show p = _ from closeEval_word_corruptHCom cap κ C i cmd sW sF, closeEval_ideal_corruptHCom]
-  by_cases hi : i ∉ C
-  · simp only [hi]
-    exact pure_step_sim hvalid rfl rfl rfl
-  · simp only [hi, ↓reduceIte]
-    have hmem : i ∈ C := not_not.mp hi
+    WordSimStep cap κ C (.inr (.inr (.inr (.inl (i, cmd))))) sW sF := by
+  dsimp only [WordSimStep]
+  rw [closeEval_word_corruptHCom, closeEval_ideal_corruptHCom]
+  by_cases hi : i ∉ C <;> simp only [hi, ↓reduceIte]
+  · exact pure_step_sim hvalid rfl rfl rfl
+  · have hmem : i ∈ C := not_not.mp hi
     cases cmd with
-    | commit id b =>
-      rcases Prod.ext_iff.mp (stepInput_corrupt_toComAndSimState C (cap κ) κ sW hmem (.commit id b)
-        (Or.inl ⟨id, b, rfl⟩)) with ⟨h1, h2⟩
+    | commit id b | openLin ids =>
+      rcases Prod.ext_iff.mp (stepInput_corrupt_toComAndSimState C (cap κ) κ sW hmem _
+        (by first | exact Or.inl ⟨id, b, rfl⟩ | exact Or.inr ⟨ids, rfl⟩)) with ⟨h1, h2⟩
       exact pure_step_sim hvalid
         (congrArg (fun x : Option HComOutput =>
           (Sum.inr (Sum.inr (Sum.inl x)) : RoutedNetR HComAndOutput ComAndFullNetR)) h1) h2 rfl
-    | openLin ids =>
-      rcases Prod.ext_iff.mp (stepInput_corrupt_toComAndSimState C (cap κ) κ sW hmem (.openLin ids)
-        (Or.inr ⟨ids, rfl⟩)) with ⟨h1, h2⟩
-      exact pure_step_sim hvalid
-        (congrArg (fun x : Option HComOutput =>
-          (Sum.inr (Sum.inr (Sum.inl x)) : RoutedNetR HComAndOutput ComAndFullNetR)) h1) h2 rfl
-    | queryCommit id => exact pure_step_sim hvalid rfl rfl rfl
+    | queryCommit _ => exact pure_step_sim hvalid rfl rfl rfl
     | queryOpen ids =>
       refine pure_step_sim hvalid ?_ rfl rfl
       dsimp only [ComAndSimWordState.stepReceiverWord, HCom2State.stepInput,
-        HComState.stepReceiver, rep, ComAndSimWordState.toComAndSimState, ComAndSimWordState.toBank]
+        HComState.stepReceiver, ComAndSimWordState.toComAndSimState, ComAndSimWordState.toBank]
       split_ifs <;> cases sW.virtualOpened C (cap κ) κ (1 - i) ids <;> rfl
 
 private theorem closeEval_word_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1525,67 +1244,38 @@ private theorem closeEval_word_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : 
 private theorem sim_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (bq : HComBackdoor) (sW : ComAndSimWordState) (sF : HComAndState)
     (hvalid : ValidState C (cap κ) sW) :
-    let rep := ComAndSimWordState.toComAndSimState C (cap κ) κ
-    let p := Machine.closeEval
-      (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inr (.inr (.inr ⟨sender, bq⟩))))).run (sW, sF))
-    (∀ a st', (a, st') ∈ p.support → ValidState C (cap κ) st'.1) ∧
-      p.map (fun (a, st') => (a, (rep st'.1, st'.2))) =
-        Machine.closeEval
-          (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-            (.inr (.inr (.inr (.inr ⟨sender, bq⟩))))).run (rep sW, sF)) := by
-  intro rep p
+    WordSimStep cap κ C (.inr (.inr (.inr (.inr ⟨sender, bq⟩)))) sW sF := by
+  dsimp only [WordSimStep]
   set c := cap κ
-  have hstep : ∀ s1 : ComAndSimWordState, ValidState C c s1 →
-      ∀ (bq' : HComBackdoor) (sF' : HComAndState),
+  have hstep (s1 : ComAndSimWordState) (hs1 : ValidState C c s1) (bq' : HComBackdoor)
+      (sF' : HComAndState) :
       let res := s1.stepBackdoorWord C c κ sender bq'
-      let res' := (rep s1).simHCom.stepBackdoor ⟨sender, bq'⟩
-      (∀ a st', (a, st') ∈ (PMF.pure
-        ((Sum.inr (Sum.inr (Sum.inr res.1)) : RoutedNetR HComAndOutput ComAndFullNetR),
-          (res.2, sF'))).support → ValidState C c st'.1) ∧
-      (PMF.pure ((Sum.inr (Sum.inr (Sum.inr res.1)) : RoutedNetR HComAndOutput ComAndFullNetR),
-        (res.2, sF'))).map (fun (a, st') => (a, (rep st'.1, st'.2))) =
-        PMF.pure ((Sum.inr (Sum.inr (Sum.inr res'.1)) : RoutedNetR HComAndOutput ComAndFullNetR),
-          ({ rep s1 with simHCom := res'.2 }, sF')) := by
-    intro s1 hs1 bq' sF'
-    rcases Prod.ext_iff.mp (stepBackdoorWord_toComAndSimState C c κ s1 sender bq') with ⟨h1, h2⟩
-    have hv : ValidState C c (s1.stepBackdoorWord C c κ sender bq').2 := by
-      cases bq' <;> dsimp only [ComAndSimWordState.stepBackdoorWord] <;>
-        first | exact hs1 | (split_ifs <;> exact hs1)
-    exact pure_step_sim hv
+      let res' := (s1.toComAndSimState C c κ).simHCom.stepBackdoor ⟨sender, bq'⟩
+      (∀ a st', (a, st') ∈ (PMF.pure ((.inr (.inr (.inr res.1)) :
+        RoutedNetR HComAndOutput ComAndFullNetR), (res.2, sF'))).support → ValidState C c st'.1) ∧
+      (PMF.pure ((.inr (.inr (.inr res.1)) :
+        RoutedNetR HComAndOutput ComAndFullNetR), (res.2, sF'))).map
+        (fun (a, st') => (a, (st'.1.toComAndSimState C c κ, st'.2))) =
+        PMF.pure ((.inr (.inr (.inr res'.1)) : RoutedNetR HComAndOutput ComAndFullNetR),
+          ({ s1.toComAndSimState C c κ with simHCom := res'.2 }, sF')) := by
+    have h := stepBackdoorWord_toComAndSimState C c κ s1 sender bq'
+    dsimp only at h
+    rcases Prod.ext_iff.mp h with ⟨h1, h2⟩
+    exact pure_step_sim (by
+        cases bq' <;> dsimp only [ComAndSimWordState.stepBackdoorWord] <;>
+          first | exact hs1 | (split_ifs <;> exact hs1))
       (congrArg (fun x : Option HComOutput =>
         (Sum.inr (Sum.inr (Sum.inr x)) : RoutedNetR HComAndOutput ComAndFullNetR)) h1) h2 rfl
-  rw [show p = _ from closeEval_word_hcomBackdoor cap κ C sender bq sW sF,
-    closeEval_ideal_hcomBackdoor]
+  rw [closeEval_word_hcomBackdoor, closeEval_ideal_hcomBackdoor]
   cases bq with
-  | queryCommit id =>
-    have hsync : syncSlotPure C (cap κ) κ sender id (rep sW) sF =
-        rep (syncSlotWordPure C (cap κ) κ sender id sW sF) :=
-      (toComAndSimState_syncSlotWordPure C (cap κ) κ sender id sW sF).symm
+  | queryCommit id | deliverCommit id =>
     dsimp only
-    rw [hsync]
-    exact hstep _ (valid_syncSlotWordPure hvalid sender id sF) (.queryCommit id) sF
-  | queryOpen ids =>
-    have hsync : syncUserOpenPure C (cap κ) sender ids (rep sW) sF =
-        rep (syncUserOpenWordPure C (cap κ) sender ids sW sF) :=
-      (toComAndSimState_syncUserOpenWordPure C (cap κ) κ sender ids sW sF).symm
+    rw [← toComAndSimState_syncSlotWordPure C c κ sender id sW sF]
+    exact hstep _ (valid_syncSlotWordPure hvalid sender id sF) _ _
+  | queryOpen ids | deliverOpen ids =>
     dsimp only
-    rw [hsync]
-    exact hstep _ (valid_syncUserOpenWordPure hvalid sender ids sF) (.queryOpen ids) sF
-  | deliverCommit id =>
-    have hsync : syncSlotPure C (cap κ) κ sender id (rep sW) sF =
-        rep (syncSlotWordPure C (cap κ) κ sender id sW sF) :=
-      (toComAndSimState_syncSlotWordPure C (cap κ) κ sender id sW sF).symm
-    dsimp only
-    rw [hsync]
-    exact hstep _ (valid_syncSlotWordPure hvalid sender id sF) (.deliverCommit id) _
-  | deliverOpen ids =>
-    have hsync : syncUserOpenPure C (cap κ) sender ids (rep sW) sF =
-        rep (syncUserOpenWordPure C (cap κ) sender ids sW sF) :=
-      (toComAndSimState_syncUserOpenWordPure C (cap κ) κ sender ids sW sF).symm
-    dsimp only
-    rw [hsync]
-    exact hstep _ (valid_syncUserOpenWordPure hvalid sender ids sF) (.deliverOpen ids) _
+    rw [← toComAndSimState_syncUserOpenWordPure C c κ sender ids sW sF]
+    exact hstep _ (valid_syncUserOpenWordPure hvalid sender ids sF) _ _
   | abort => exact hstep sW hvalid .abort _
 
 private theorem execMachine_comAndSimWord_step (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1604,7 +1294,7 @@ private theorem execMachine_comAndSimWord_step (cap : ℕ → ℕ) (κ : ℕ) (C
       Machine.closeEval
         (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle q).run (repM st)) := by
   intro repM
-  rcases q with ⟨i, x⟩ | (qIn | (nq | (⟨i, cmd⟩ | ⟨sender, bq⟩)))
+  rcases q with ⟨i, x⟩ | q'
   · by_cases hi : i ∈ C
     · rw [execMachine_handle_inl_of_mem _ _ _ _ hi, execMachine_handle_inl_of_mem _ _ _ _ hi]
       refine ⟨fun _ _ h => ?_, by uc_norm [repM]⟩
@@ -1612,56 +1302,32 @@ private theorem execMachine_comAndSimWord_step (cap : ℕ → ℕ) (κ : ℕ) (C
       exact (Prod.mk.inj h).2 ▸ hst
     · rw [execMachine_handle_inl_of_notMem _ _ _ _ hi,
         execMachine_handle_inl_of_notMem _ _ _ _ hi]
-      refine ⟨fun _ st' h => ?_, by uc_norm [repM]⟩
+      refine ⟨fun _ _ h => ?_, by uc_norm [repM]⟩
       rw [Machine.closeEval_map, PMF.mem_support_map_iff] at h
       rcases h with ⟨_, _, heq⟩
-      have hf : st'.1 = st.1 := (congrArg Prod.fst (Prod.mk.inj heq).2).symm
-      rw [hf]
-      exact hst
+      exact (congrArg Prod.fst (Prod.mk.inj heq).2).symm ▸ hst
   · rcases st with ⟨sW, sF⟩
     change ComAndSimWordState at sW
     change HComAndState at sF
-    have h1 : Machine.closeEval
-        (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-          (.inr (.inl qIn))).run (sW, sF)) =
-        PMF.pure (.inl none, (sW, sF)) :=
-      (closeEval_word_inr_eq cap κ C _ sW sF).trans (by uc_norm [comAndSimWordHandle])
-    have h2 : Machine.closeEval
-        (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-          (.inr (.inl qIn))).run (sW.toComAndSimState C (cap κ) κ, sF)) =
-        PMF.pure (.inl none, (sW.toComAndSimState C (cap κ) κ, sF)) :=
-      closeEval_ideal_inr_of_pure cap κ C (.inl qIn) (sW.toComAndSimState C (cap κ) κ)
-        (sW.toComAndSimState C (cap κ) κ) sF sF (.inl none) (by
-          rw [comAndSim_handle_inl]
-          rfl)
-    change (∀ a st', (a, st') ∈ (Machine.closeEval
-      (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inl qIn))).run (sW, sF))).support → ValidState C (cap κ) st'.1) ∧
-      (Machine.closeEval (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
-        (.inr (.inl qIn))).run (sW, sF))).map
-        (fun (a, st') => (a, (st'.1.toComAndSimState C (cap κ) κ, st'.2))) =
-        Machine.closeEval (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle
-          (.inr (.inl qIn))).run (sW.toComAndSimState C (cap κ) κ, sF))
-    rw [h1, h2]
-    exact pure_step_sim hst rfl rfl rfl
-  · rcases st with ⟨sW, sF⟩
-    change ComAndSimWordState at sW
-    change HComAndState at sF
-    cases nq with
-    | readProof sender idD => exact sim_readProof cap κ C sender idD sW sF hst
-    | sendChallenge sender idA idB idD =>
-      exact sim_sendChallenge cap κ C sender idA idB idD sW sF hst
-    | deliverChallenge sender idD es =>
-      exact sim_deliverChallenge cap κ C sender idD es sW sF hst
-    | finishVerify sender idD => exact sim_finishVerify cap κ C sender idD sW sF hst
-  · rcases st with ⟨sW, sF⟩
-    change ComAndSimWordState at sW
-    change HComAndState at sF
-    exact sim_corruptHCom cap κ C i cmd sW sF hst
-  · rcases st with ⟨sW, sF⟩
-    change ComAndSimWordState at sW
-    change HComAndState at sF
-    exact sim_hcomBackdoor cap κ C sender bq sW sF hst
+    rcases q' with qIn | nq | ⟨i, cmd⟩ | ⟨sender, bq⟩
+    · change WordSimStep cap κ C (.inr (.inl qIn)) sW sF
+      dsimp only [WordSimStep]
+      rw [show Machine.closeEval (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ
+            C).handle (.inr (.inl qIn))).run (sW, sF)) = PMF.pure (.inl none, (sW, sF)) from
+          (closeEval_word_inr_eq cap κ C _ sW sF).trans (by uc_norm [comAndSimWordHandle]),
+        closeEval_ideal_inr_of_pure cap κ C (.inl qIn) (sW.toComAndSimState C (cap κ) κ)
+          (sW.toComAndSimState C (cap κ) κ) sF sF (.inl none)
+          (comAndSim_handle_inl cap κ C qIn _ ▸ rfl)]
+      exact pure_step_sim hst rfl rfl rfl
+    · cases nq with
+      | readProof sender idD => exact sim_readProof cap κ C sender idD sW sF hst
+      | sendChallenge sender idA idB idD =>
+        exact sim_sendChallenge cap κ C sender idA idB idD sW sF hst
+      | deliverChallenge sender idD es =>
+        exact sim_deliverChallenge cap κ C sender idD es sW sF hst
+      | finishVerify sender idD => exact sim_finishVerify cap κ C sender idD sW sF hst
+    · exact sim_corruptHCom cap κ C i cmd sW sF hst
+    · exact sim_hcomBackdoor cap κ C sender bq sW sF hst
 
 /-- Exact UC execution equivalence between `comAndSimWord cap` and `comAndSim cap` against
 `fHComAnd cap`, for every static corruption set `C`, environment `Z`, security parameter `κ`, and
@@ -1692,7 +1358,7 @@ theorem eval_exec_comAndSimWord_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
   rw [exec, exec, Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval,
     hinit₁, hinit₂, PMF.pure_bind, PMF.pure_bind, Machine.closeEval_runFrom,
     Machine.closeEval_runFrom]
-  have hrun := ProbOracleComp.runWith_map_fst_of_invariant
+  refine (ProbOracleComp.runWith_map_fst_of_invariant
     (fun q st => Machine.closeEval
       (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle q).run st))
     (fun q st => Machine.closeEval
@@ -1700,13 +1366,9 @@ theorem eval_exec_comAndSimWord_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     repM (fun st => ValidState C (cap κ) st.1)
     (fun q st h => (execMachine_comAndSimWord_step cap κ C q st h).1)
     (fun q st h => (execMachine_comAndSimWord_step cap κ C q st h).2)
-    (Z κ z) init₁ (valid_init C (cap κ) (extCap cap κ))
-  exact hrun.trans (by
-    have heq : repM init₁ = init₂ := by
-      dsimp only [repM, init₁, init₂, Prod.map]
-      rw [toComAndSimState_init]
-      rfl
-    rw [heq])
+    (Z κ z) init₁ (valid_init C (cap κ) (extCap cap κ))).trans ?_
+  rw [show repM init₁ = init₂ from
+    Prod.ext (toComAndSimState_init C (cap κ) κ (extCap cap κ)) rfl]
 
 end Cslib.Crypto.Protocols.UC
 

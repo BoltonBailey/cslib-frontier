@@ -157,15 +157,12 @@ theorem decode_aux_slot {c κ id : ℕ} (hκ : 0 < κ) (hlo : c ≤ id) (hhi : i
     idD < c ∧ r < κ ∧
       (id = andRSlot c κ idD r ∧ (id - c) % 2 = 0 ∨
         id = andUSlot c κ idD r ∧ (id - c) % 2 = 1) := by
-  have h1 : (id - c) / 2 < κ * c := Nat.div_lt_of_lt_mul (by grind)
-  have hdiv : ((id - c) / 2) / κ < c := by rwa [Nat.div_lt_iff_lt_mul hκ, Nat.mul_comm]
-  have hdm : ((id - c) / 2) / κ * κ + ((id - c) / 2) % κ = (id - c) / 2 := by
-    rw [Nat.mul_comm]
-    exact Nat.div_add_mod _ _
-  refine ⟨hdiv, Nat.mod_lt _ hκ, ?_⟩
-  rcases Nat.mod_two_eq_zero_or_one (id - c) with hpar | hpar
-  · exact Or.inl ⟨by grind [andRSlot], hpar⟩
-  · exact Or.inr ⟨by grind [andUSlot], hpar⟩
+  have hdiv : ((id - c) / 2) / κ < c := by
+    rw [Nat.div_lt_iff_lt_mul hκ, Nat.mul_comm]
+    exact Nat.div_lt_of_lt_mul (by grind)
+  have hdm : ((id - c) / 2) / κ * κ + ((id - c) / 2) % κ = (id - c) / 2 := Nat.div_add_mod' _ _
+  exact ⟨hdiv, Nat.mod_lt _ hκ, (Nat.mod_two_eq_zero_or_one (id - c)).imp
+    (fun h => ⟨by grind [andRSlot], h⟩) (fun h => ⟨by grind [andUSlot], h⟩)⟩
 
 private theorem decode_andSlot {c κ idD r off : ℕ} (hr : r < κ) (hoff : off < 2) :
     ((andRSlot c κ idD r + off - c) / 2) / κ = idD ∧
@@ -366,18 +363,19 @@ theorem markAuxCommitted_spec (bank : HComState) (c κ idD : ℕ) :
       ∀ id, ((markAuxCommitted bank c κ idD k).bits id).isSome = true ↔
         (bank.bits id).isSome = true ∨
           ∃ r < k, id = andRSlot c κ idD r ∨ id = andUSlot c κ idD r
-  | 0 => ⟨rfl, rfl, rfl, rfl, rfl, fun id => by simp [markAuxCommitted]⟩
-  | k + 1 => by
-    obtain ⟨h1, h2, h3, h4, h5, hbits⟩ := markAuxCommitted_spec bank c κ idD k
-    refine ⟨h1, h2, h3, h4, h5, fun id => ?_⟩
-    dsimp only [markAuxCommitted]
-    rcases eq_or_ne id (andUSlot c κ idD k) with rfl | hu
-    · exact iff_of_true (by simp) (Or.inr ⟨k, Nat.lt_succ_self k, Or.inr rfl⟩)
-    · rcases eq_or_ne id (andRSlot c κ idD k) with rfl | hr
-      · update_simp
-        exact iff_of_true rfl (Or.inr ⟨k, Nat.lt_succ_self k, Or.inl rfl⟩)
-      · update_simp [hbits]
-        grind
+  | 0 => ⟨rfl, rfl, rfl, rfl, rfl, fun _ => by simp [markAuxCommitted]⟩
+  | k + 1 =>
+    let ⟨h1, h2, h3, h4, h5, hbits⟩ := markAuxCommitted_spec bank c κ idD k
+    ⟨h1, h2, h3, h4, h5, fun id => by
+      dsimp only [markAuxCommitted]
+      by_cases hu : id = andUSlot c κ idD k
+      · subst hu
+        exact iff_of_true (by simp) (Or.inr ⟨k, Nat.lt_succ_self k, Or.inr rfl⟩)
+      · by_cases hr : id = andRSlot c κ idD k
+        · subst hr
+          exact iff_of_true (by update_simp) (Or.inr ⟨k, Nat.lt_succ_self k, Or.inl rfl⟩)
+        · update_simp [hbits]
+          grind⟩
 
 theorem recordAuxOpen_spec (bank : HComState) (c κ idD idA idB : ℕ) (es tBits : List Bool) :
     ∀ k, (recordAuxOpen bank c κ idD idA idB es tBits k).cap = bank.cap ∧
@@ -394,26 +392,22 @@ theorem recordAuxOpen_spec (bank : HComState) (c κ idD idA idB : ℕ) (es tBits
         (recordAuxOpen bank c κ idD idA idB es tBits k).opened
           (andLin2 c κ idD' idB' r e t) ≠ some true)
   | 0 => ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ h => h, fun _ _ _ _ _ h => h⟩
-  | k + 1 => by
-    obtain ⟨h1, h2, h3, h4, h5, huser, hmono, hno⟩ :=
+  | k + 1 =>
+    let ⟨h1, h2, h3, h4, h5, huser, hmono, hno⟩ :=
       recordAuxOpen_spec bank c κ idD idA idB es tBits k
-    refine ⟨h1, h2, h3, h4, h5, fun ids hu => ?_, fun ids hsome => ?_,
-      fun idD' idB' r e t hnt => ?_⟩
-    · dsimp only [recordAuxOpen]
-      rw [Function.update_of_ne (by grind), Function.update_of_ne (by grind), huser ids hu]
-    · dsimp only [recordAuxOpen]
-      by_cases h2' : ids = andLin2 c κ idD idB k (es.getD k false) (tBits.getD k false)
-      · simp [h2']
-      · by_cases h1' : ids = andLin1 c κ idD idA k (es.getD k false)
-        · update_simp [h2', h1']
-        · update_simp [h2', h1'] using hmono ids hsome
-    · dsimp only [recordAuxOpen]
-      by_cases h2' : andLin2 c κ idD' idB' r e t =
-          andLin2 c κ idD idB k (es.getD k false) (tBits.getD k false)
-      · simp [h2']
-      · update_simp [h2',
-          Ne.symm (andLin1_ne_andLin2 c κ idD idA k (es.getD k false) idD' idB' r e t)]
-        exact hno idD' idB' r e t hnt
+    ⟨h1, h2, h3, h4, h5,
+      fun ids hu => by
+        dsimp only [recordAuxOpen]
+        rw [Function.update_of_ne (by grind), Function.update_of_ne (by grind), huser ids hu],
+      fun ids hsome => by
+        dsimp only [recordAuxOpen]
+        have := hmono ids hsome
+        grind,
+      fun idD' idB' r e t hnt => by
+        dsimp only [recordAuxOpen]
+        have := hno idD' idB' r e t hnt
+        have := andLin1_ne_andLin2 c κ idD idA k (es.getD k false) idD' idB' r e t
+        grind⟩
 
 theorem evalCheckAuxCom_iff (bank : HComState) (c κ idD : ℕ) :
     ∀ k, evalCheckAuxCom bank c κ idD k = true ↔
@@ -454,23 +448,21 @@ theorem evalVerifyAux_accepted_iff (bank : HComState) (c κ idD idA idB : ℕ) (
   | k + 1 => by
     have ih := evalVerifyAux_accepted_iff bank c κ idD idA idB es k
     dsimp only [evalVerifyAux]
-    constructor
-    · intro h
-      split_ifs at h with hr hd1
-      rcases ho1 : bank.opened (andLin1 c κ idD idA k (es.getD k false)) with _ | t
-      · simp_all
-      · simp only [ho1] at h
-        split_ifs at h with hd2
-        rcases ho2 : bank.opened (andLin2 c κ idD idB k (es.getD k false) t) with _ | (_ | _)
-        · simp_all
-        · simp only [ho2] at h
-          exact fun r hlt => (Nat.lt_succ_iff_lt_or_eq.mp hlt).elim (ih.mp h r)
-            fun heq => heq ▸ ⟨t, hd1, ho1, hd2, ho2⟩
-        · simp_all
-    · intro h
-      have hk := ih.mpr fun r hlt => h r (Nat.lt_succ_of_lt hlt)
-      obtain ⟨t, hd1, ho1, hd2, ho2⟩ := h k (Nat.lt_succ_self k)
-      simp only [hk, hd1, ho1, hd2, ho2, beq_iff_eq, reduceCtorEq, ↓reduceIte]
+    refine ⟨fun h => ?_, fun h => ?_⟩
+    · split_ifs at h with hr hd1
+      rcases ho1 : bank.opened (andLin1 c κ idD idA k (es.getD k false)) with _ | t <;>
+        simp only [ho1] at h
+      · cases h
+      split_ifs at h with hd2
+      rcases ho2 : bank.opened (andLin2 c κ idD idB k (es.getD k false) t) with _ | (_ | _) <;>
+        simp only [ho2] at h
+      · cases h
+      · exact fun r hlt => (Nat.lt_succ_iff_lt_or_eq.mp hlt).elim (ih.mp h r)
+          fun heq => heq ▸ ⟨t, hd1, ho1, hd2, ho2⟩
+      · cases h
+    · obtain ⟨t, hd1, ho1, hd2, ho2⟩ := h k (Nat.lt_succ_self k)
+      simp only [ih.mpr fun r hlt => h r (Nat.lt_succ_of_lt hlt), hd1, ho1, hd2, ho2,
+        beq_iff_eq, reduceCtorEq, ↓reduceIte]
 
 theorem applyCommitAux_fields (bank : HComState) (c κ idD : ℕ) (b : Bool) (rBits : List Bool) :
     ∀ k,
@@ -506,22 +498,21 @@ theorem applyCommitAux_bits (bank : HComState) (c κ idD : ℕ) (b : Bool)
   | k + 1, hk => by
     have hlt : k < κ := Nat.lt_of_succ_le hk
     dsimp only [applyCommitAux, HComState.stepSender]
-    set b1 := applyCommitAux bank c κ idD b (List.ofFn rVec) k
     obtain ⟨haux, hother⟩ :=
       applyCommitAux_bits bank c κ idD b rVec hcap hD hnone k (Nat.le_of_succ_le hk)
-    have hcapk : b1.cap = c + 2 * κ * c :=
-      (applyCommitAux_fields bank c κ idD b (List.ofFn rVec) k).1.trans hcap
-    have hRnone : b1.bits (andRSlot c κ idD k) = none :=
+    have hRnone : (applyCommitAux bank c κ idD b (List.ofFn rVec) k).bits
+        (andRSlot c κ idD k) = none :=
       (hother _ fun r hr =>
         ⟨(andSlot_ne_of_lt hr hlt).1.symm, andRSlot_ne_andUSlot c κ idD k idD r⟩).trans
         (hnone k hlt).1
-    have hUnone : b1.bits (andUSlot c κ idD k) = none :=
+    have hUnone : (applyCommitAux bank c κ idD b (List.ofFn rVec) k).bits
+        (andUSlot c κ idD k) = none :=
       (hother _ fun r hr =>
         ⟨(andRSlot_ne_andUSlot c κ idD r idD k).symm, (andSlot_ne_of_lt hr hlt).2.symm⟩).trans
         (hnone k hlt).2
-    have hget : (List.ofFn rVec).getD k false = rVec ⟨k, hlt⟩ := by
-      simp [List.getD_eq_getElem?_getD, hlt]
-    simp only [hcapk, andRSlot_lt hD hlt, andUSlot_lt hD hlt, hRnone, hUnone, hget,
+    simp only [(applyCommitAux_fields bank c κ idD b (List.ofFn rVec) k).1.trans hcap,
+      andRSlot_lt hD hlt, andUSlot_lt hD hlt, hRnone, hUnone,
+      List.getD_eq_getElem?_getD, List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some,
       Function.update_of_ne (Ne.symm (andRSlot_ne_andUSlot c κ idD k idD k)),
       Option.isNone_none, decide_true, Bool.and_self, ↓reduceIte]
     refine ⟨fun r hr => ?_, fun id hid => ?_⟩
@@ -558,30 +549,27 @@ theorem applyOpenAux_spec (bank : HComState) (bS : HComState) (c κ idD idA idB 
       simp [List.getD_eq_getElem?_getD, hlt]
     dsimp only [applyOpenAux, HComState.stepSender, recordAuxOpen]
     simp only [hget]
-    set b1 := applyOpenAux bank c κ idD idA idB a (List.ofFn rVec) es k
     set e := es.getD k false
     set t := rVec ⟨k, hlt⟩ ^^ (e && a)
     obtain ⟨h1, h2, h3, h4, h5, hop⟩ :=
       applyOpenAux_spec bank bS c κ idD idA idB a b rVec es ha hb hd haux hopen k
         (Nat.le_of_succ_le hk)
-    have hall1 : b1.allCommitted (andLin1 c κ idD idA k e) = true := by
+    have hall1 : (applyOpenAux bank c κ idD idA idB a (List.ofFn rVec) es k).allCommitted
+        (andLin1 c κ idD idA k e) = true := by
       rw [HComState.allCommitted, h2]
       cases e <;> simp [andLin1, (haux ⟨k, hlt⟩).1, ha]
-    have hall2 : ∀ op, HComState.allCommitted { b1 with opened := op }
+    have hall2 : ∀ op, HComState.allCommitted
+        { applyOpenAux bank c κ idD idA idB a (List.ofFn rVec) es k with opened := op }
         (andLin2 c κ idD idB k e t) = true := fun _ => by
       rw [HComState.allCommitted, h2]
       cases e <;> cases t <;> simp [andLin2, (haux ⟨k, hlt⟩).2, hd, hb]
-    have hxor1 : xorBits b1.bits (andLin1 c κ idD idA k e) = t := by
-      rw [h2, xorBits_andLin1 (haux ⟨k, hlt⟩).1 ha]
-    have hxor2 : xorBits b1.bits (andLin2 c κ idD idB k e t) = false := by
-      rw [h2, xorBits_andLin2 (haux ⟨k, hlt⟩).2 hd hb, andCheck_complete]
-    simp only [hall1, ↓reduceIte, hxor1, hall2, hxor2]
-    refine ⟨h1, h2, h3, h4, h5, fun ids => ?_⟩
-    rcases eq_or_ne ids (andLin2 c κ idD idB k e t) with rfl | eq2
-    · simp [andLin2_not_user]
-    · rcases eq_or_ne ids (andLin1 c κ idD idA k e) with rfl | eq1
-      · update_simp
-        simp [andLin1_not_user]
-      · update_simp using hop ids
+    simp only [hall1, ↓reduceIte, hall2]
+    simp only [h1, h2, h3, h4, h5, xorBits_andLin1 (haux ⟨k, hlt⟩).1 ha,
+      xorBits_andLin2 (haux ⟨k, hlt⟩).2 hd hb,
+      show (((rVec ⟨k, hlt⟩ && b) ^^ (e && (a && b))) ^^ (t && b)) = false from
+        andCheck_complete (rVec ⟨k, hlt⟩) a b e, true_and]
+    intro ids
+    have := hop ids
+    grind
 
 end Cslib.Crypto.Protocols.UC
