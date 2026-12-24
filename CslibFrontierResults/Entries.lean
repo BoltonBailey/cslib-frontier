@@ -678,7 +678,8 @@ register_result "goldreich-divisor-not-self-reducible" where
     (PolyTimeTuringReducible) reduces to the composite numbers."
 
 register_result "goldreich-self-reducibility-not-decision-property" where
-  title := "Two PC relations with the same domain, one self-reducible and one not"
+  title := "If factoring is hard, two PC relations share a domain with one self-reducible \
+    and one not"
   topic := "search problems"
   sources := [
     { paper := Goldreich2006DraftR1, theorem := "Exercise 2.17",
@@ -1744,7 +1745,7 @@ register_result "one-bit-advice-undecidable" where
     Arbitrary advice hierarchies and strict P/1 versus P/poly remain separate."
 
 register_result "sat-decidable-envelope-sparse-difference" where
-  title := "SAT reductions into a decidable envelope with sparse difference imply SAT in P"
+  title := "SAT reductions into an envelope in P with sparse difference imply SAT in P"
   topic := "complexity theory"
   sources := [
     { paper := Goldreich2007DraftR2, theorem := "Exercise 3.12",
@@ -2819,20 +2820,24 @@ register_result "hitting-set-sparse-affine-orbit" where
     no bit complexity and no black-box algorithm model."
 
 register_result "hitting-set-lower-bound" where
-  title := "Heintz–Schnorr: hitting sets give lower bounds"
+  title := "Non-constructive existence of a polynomial outside a class with a smaller \
+    hitting set (interpolation step after Heintz-Schnorr and Agrawal)"
   topic := "algebraic complexity"
-  sources := [
-    { paper := HeintzSchnorr1980, theorem := unverified, locator := unverified },
-    { paper := Agrawal2005, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Circuits.Arithmetic.IsHittingSet.exists_notMem,
     Cslib.Circuits.Arithmetic.exists_ne_zero_forall_eval_eq_zero
   ]
-  scope := "Over a field, if H is a hitting set for a class and T is a finite set of \
-    monomials with more elements than H, some nonzero polynomial with monomials in T is not \
-    in the class. Existence by a dimension count; the polynomial is not exhibited and its \
-    complexity is not bounded."
+  scope := "Over any field F, for any finite point set H : Finset (σ → F) and finite \
+    monomial set T : Finset (σ →₀ ℕ) with H.card < T.card, rank-nullity gives classical \
+    existence of a nonzero polynomial supported in T vanishing on H, and hence lying outside \
+    any class 𝒞 : Set (MvPolynomial σ F) satisfying IsHittingSet H 𝒞. Formalizes only the \
+    finite-dimensional kernel-counting step behind the hitting-set-to-lower-bound observation \
+    of Heintz and Schnorr (1980, HeintzSchnorr1980) and Agrawal (2005, Agrawal2005): 𝒞 is an \
+    arbitrary set of polynomials with no circuit model, the polynomial is not constructed by \
+    solving a linear system, and neither computability nor coefficient/evaluation complexity \
+    is bounded."
 
 /-! ## Further collected results -/
 
@@ -3279,10 +3284,12 @@ register_result "pac-bayes-kl" where
     bound are not covered."
 
 register_result "agnostic-vc-sharp-rate" where
-  title := "Sharp agnostic sample complexity of classes of finite VC dimension"
+  title := "Sharp agnostic sample-complexity upper bounds for finite-VC classes on \
+    countable domains"
   topic := "statistical learning"
   sources := [
-    { paper := ShalevShwartzBenDavid2014, theorem := "Theorem 6.8",
+    { paper := ShalevShwartzBenDavid2014,
+      theorem := "Theorem 6.8 (upper bounds of items 1 and 2, countable domains)",
       locator := "Section 6.4, pp. 72–73" }
   ]
   theorems := [
@@ -3291,11 +3298,13 @@ register_result "agnostic-vc-sharp-rate" where
     Cslib.MachineLearning.PACLearning.sampleComplexity_univ_le_chainingSampleSize
   ]
   scope := "Upper bounds of items 1 and 2 only, on countable domains with measurable \
-    singletons: uniform convergence and agnostic PAC learning by ERM from \
-    (16384 d + 32 log (4/δ)) / ε² and (65536 d + 128 log (4/δ)) / ε² examples, where d bounds \
-    the shattered sets. The constants are explicit and unoptimized. The lower bounds and the \
-    realizable item 3 are not part of this entry, and uncountable domains need a measurability \
-    hypothesis on the class."
+    singletons ([Countable α] [MeasurableSingletonClass α]): uniform convergence and agnostic \
+    PAC learning by ERM from (16384 d + 32 log (4/δ)) / ε² and (65536 d + 128 log (4/δ)) / ε² \
+    examples, where d bounds the shattered finite sets. The constants are explicit and \
+    unoptimized. Lower bounds for items 2 and 3 are registered separately under \
+    pac-quantitative-sample-complexity-lower-bounds; realizable item 3 upper bounds, the \
+    item 1 uniform-convergence lower bound, and uncountable-domain upper bounds (requiring a \
+    measurability hypothesis on the class) are not part of this entry."
 
 register_result "gmw-zero-knowledge" where
   title := "Goldreich–Micali–Wigderson auxiliary-input zero-knowledge proofs for NP"
@@ -9387,10 +9396,13 @@ register_result "kleene-post-below-jump" where
     and Spector's minimal degree remain open (#3379)."
 
 register_result "w-hierarchy-subset-xp" where
-  title := "WeightedCircuitSAT, W[P] and every level W[t] of the W-hierarchy lie in XP"
+  title := "WeightedCircuitSAT, W[P], and every level W[t] of the W-hierarchy lie in the \
+    library's uniform (arbitrary-bound) XP"
   topic := "parameterized complexity"
+  original := true
   sources := [
-    { paper := CyganEtAl2015, theorem := "weighted-circuit enumeration; Definition 13.16 (W[t])",
+    { paper := CyganEtAl2015,
+      theorem := "weighted-circuit enumeration; Definition 13.16 (W[t]) (background)",
       locator := "Section 13.3, pp. 436–437 (authors' May 30, 2016 PDF)" }
   ]
   theorems := [
@@ -9399,18 +9411,28 @@ register_result "w-hierarchy-subset-xp" where
     Cslib.Complexity.W_subset_XP,
     Cslib.Complexity.WCS_mem_XP,
     Cslib.Complexity.W_subset_WP,
+    Cslib.Complexity.FPT_subset_WP,
     Cslib.Complexity.WP_eq_FPT_iff,
     Cslib.Complexity.IndependentSet_mem_XP,
     Cslib.Complexity.Clique_mem_XP
   ]
-  scope := "Instances of WeightedCircuitSAT encode a one-output unbounded fan-in Boolean circuit \
-    with unary input count, framed before the binary target weight k. Exhaustive search \
-    over min(n, k)-tuples of input wires gives independent native multi-tape time and workspace \
-    bounds C * 2^(D*k) * (L+1)^(D*k+D), hence XP membership. Library fpt-reduction closure gives \
-    FPT ⊆ W[t] ⊆ WP ⊆ XP for every t and XP membership for WCS t d, Clique and IndependentSet. \
-    WP denotes this library's reduction closure with arbitrary, potentially ineffective time \
-    and parameter bounds; equivalence with the effective literature W[P] is not claimed. Circuits \
-    are straight-line programs, with the basis conventions documented in WHierarchy.lean."
+  corollaries := [Cslib.Complexity.FPT_subset_W]
+  scope := "Instances of WeightedCircuitSAT encode a one-output unbounded fan-in Boolean \
+    circuit with unary input count, framed before the binary target weight k. Inside the proof \
+    of WeightedCircuitSAT_mem_XP, exhaustive search over min(n, k)-tuples of input wires \
+    constructs explicit native multi-tape time and workspace bounds C * 2^(D*k) * (L+1)^(D*k+D) \
+    (parameter functions fun k => C * 2^(D*k) and fun k => D*k + D), while its public theorem \
+    type states only membership in XP. Unlike the computable-bound classes of Cygan et al. \
+    (2015, CyganEtAl2015, where Section 13.3 Definition 13.16 defines W[t] rather than W[P]) \
+    and Flum and Grohe (2006, FlumGrohe2006, Definition 3.1), this library's FPT, XP, \
+    ComputableInFPTTime, FPTReducible, W[t], and WP all allow arbitrary, potentially \
+    non-computable ℕ → ℕ parameter and time-bound functions (following Downey and Fellows 1999, \
+    DowneyFellows1999). Because arbitrary-bound XP strictly enlarges computable-bound XP, \
+    library fpt-reduction closure gives FPT ⊆ W[t] ⊆ WP ⊆ XP for every t (together with \
+    WP_eq_FPT_iff and XP membership for WCS t d, Clique, and IndependentSet) in the \
+    arbitrary-bound model without implying inclusion in computable-bound XP or equivalence with \
+    effective W[P]. Circuits are straight-line programs, with the basis conventions documented \
+    in WHierarchy.lean."
 
 register_result "dnnf-size-multipartition-cover" where
   title := "DNNF size bounds the multi-partition rectangle cover number"
@@ -10862,13 +10884,21 @@ register_result "xpoly-hash-prediction" where
     { paper := BonehShoup2023, theorem := "Exercise 7.29",
       locator := "v0.6, printed p. 285" }
   ]
-  theorems := [Cslib.Crypto.UHF.eval_predictionExperiment_xpolyHash]
+  theorems := [
+    Cslib.Crypto.UHF.eval_predictionExperiment_xpolyHash,
+    Cslib.Crypto.UHF.isPPT_xpolyPredictionUniform,
+    Cslib.Crypto.UHF.eval_xpolyPredictionExperiment_xpolyPredictionUniform,
+    Cslib.Crypto.UHF.not_indistinguishable_xpolyPredictionGame
+  ]
   scope := "The first query is the empty message, with digest equal to the key. The second \
     message is the singleton zero, and the adversary predicts the square of the first digest. \
-    The attack wins with probability one for any finite field and any length bound of at \
-    least one. Over prime fields, a single uniform strict PPT two-stage adversary taking the \
-    modulus in binary realizes the attack via binary multiplication and remainder across all \
-    prime-supported setups."
+    The uncosted attack wins with probability one for any finite field and any length bound \
+    1 <= ℓ (eval_predictionExperiment_xpolyHash). Over prime fields ZMod p, a single uniform \
+    strict PPT two-stage adversary (xpolyPredictionUniform, isPPT_xpolyPredictionUniform) \
+    taking p in binary realizes the same distribution via binary multiplication and remainder \
+    for 1 <= ℓ (eval_xpolyPredictionExperiment_xpolyPredictionUniform), refuting game \
+    indistinguishability of xpolyPredictionGame across all prime-supported setups with length \
+    caps 1 <= ℓ n at every security parameter n (not_indistinguishable_xpolyPredictionGame)."
 
 register_result "variable-length-polynomial-not-universal" where
   title := "The coefficient hash Hfpoly fails universality on variable-length messages"
