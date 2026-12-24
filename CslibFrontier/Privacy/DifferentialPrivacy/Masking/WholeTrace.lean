@@ -36,6 +36,9 @@ about `r²` for small `r`). The proof:
   since the centres are centred, the linear term averages to zero and each square term is at most
   `cosh r`. The mixed term is at least `1` (`1 + t ≤ exp t`).
 * By Jensen's inequality, `P' ≥ exp (-r / 2) φ_{m'}`, which costs the factor `exp (r / 2)`.
+  Jensen gives more: `P' ≥ exp (-V / (2 v)) φ_{m'}` for any bound `V` on the variance of the
+  centres of `P'` (`R²` is always one), and the cost `Cslib.Probability.residualCostVariance` uses
+  `V` in this factor.
 With a residual mean leakage `‖m - m'‖ ≤ ε` the first square term is at most
 `cosh ρ + (ε² / σsq) exp ρ`, `ρ = (R + ε)² / σsq` (`Cslib.Probability.residualCost`), which is
 first order in `ε² / σsq`, as for an unmasked mean difference.
@@ -62,11 +65,18 @@ The statements and proofs are ours.
 
 * `Cslib.Probability.mixMean`: the mean of the centres of a finite mixture.
 * `Cslib.Probability.wholeTraceCost`, `Cslib.Probability.residualCost`: the per-trace costs.
+* `Cslib.Probability.residualCostVariance`: the residual cost with a variance bound in the Jensen
+  factor.
 
 ## Main results
 
 * `Cslib.Probability.integral_sq_sub_div_mixDensity_le_wholeTraceCost`: one trace, χ².
 * `Cslib.Probability.integral_sq_sub_div_mixDensity_le`: one trace with a residual mean leakage.
+* `Cslib.Probability.integral_sq_sub_div_mixDensity_le_variance`,
+  `Cslib.Probability.abs_measureReal_pi_gaussianMixture_residual_sub_le_variance`,
+  `Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le_variance`: the same with
+  any bound `V` on the variance of the reference centres in the Jensen factor. The forms without
+  `_variance` are the case `V = R²`.
 * `Cslib.Probability.pairwiseClose_pi_gaussianMixture_wholeTrace`,
   `Cslib.Probability.pairwiseClose_pi_gaussianMixture_residual`: `N` traces.
 * `Cslib.Probability.pairwiseClose_pi_gaussianMixture_components_wholeTrace`: finite component
@@ -289,33 +299,31 @@ theorem sum_mul_sq_sub {p : W → ℝ} (hp1 : ∑ w, p w = 1) (a : W → ℝ) (x
   simp only [sum_sub_distrib, ← mul_sum, hp1] at h
   linear_combination h
 
-/-- **The geometric-mean lower bound.** By Jensen's inequality for `exp`, a mixture whose centres
-are within `R` of their mean `m` has density at least `exp (-R² / (2 v)) φ_m`. -/
-private theorem le_mixDensity {p : W → ℝ} (hp : ∀ w, 0 ≤ p w) (hp1 : ∑ w, p w = 1)
-    {L : W → Fin d → ℝ} {R : ℝ} (hR : ∀ w, ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2)
-    (v : ℝ≥0) (y : Fin d → ℝ) :
-    exp (-R ^ 2 / (2 * v)) * gaussProd (mixMean p L) v y ≤ mixDensity p L v y := by
+/-- **The geometric-mean lower bound, variance form.** By Jensen's inequality for `exp`, a
+mixture whose centres have weighted mean square distance at most `V` from their mean `m` has
+density at least `exp (-V / (2 v)) φ_m`. -/
+private theorem le_mixDensity_of_variance {p : W → ℝ} (hp : ∀ w, 0 ≤ p w)
+    (hp1 : ∑ w, p w = 1) {L : W → Fin d → ℝ} {V : ℝ}
+    (hV : ∑ w, p w * ∑ k, (L w k - mixMean p L k) ^ 2 ≤ V) (v : ℝ≥0) (y : Fin d → ℝ) :
+    exp (-V / (2 * v)) * gaussProd (mixMean p L) v y ≤ mixDensity p L v y := by
   set K := (√(2 * π * v))⁻¹ ^ Fintype.card (Fin d)
   set u : W → ℝ := fun w => -(∑ k, (y k - L w k) ^ 2) / (2 * v)
   have hJ := convexOn_exp.map_sum_le (t := univ) (w := p) (p := u) (fun w _ => hp w) hp1
     (fun _ _ => Set.mem_univ _)
   simp only [smul_eq_mul] at hJ
-  have hV : ∑ w, p w * ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2 :=
-    (sum_le_sum fun w _ => mul_le_mul_of_nonneg_left (hR w) (hp w)).trans_eq
-      (by rw [← sum_mul, hp1, one_mul])
   have hsum : ∑ w, p w * ∑ k, (y k - L w k) ^ 2 =
       ∑ k, (y k - mixMean p L k) ^ 2 + ∑ w, p w * ∑ k, (L w k - mixMean p L k) ^ 2 := by
     simp only [mul_sum]
     rw [sum_comm, sum_comm (f := fun w k => p w * (L w k - mixMean p L k) ^ 2),
       ← sum_add_distrib]
     exact Finset.sum_congr rfl fun k _ => sum_mul_sq_sub hp1 (fun w => L w k) (y k)
-  have hu : -(∑ k, (y k - mixMean p L k) ^ 2 + R ^ 2) / (2 * v) ≤ ∑ w, p w * u w := by
+  have hu : -(∑ k, (y k - mixMean p L k) ^ 2 + V) / (2 * v) ≤ ∑ w, p w * u w := by
     rw [show ∑ w, p w * u w = -(∑ w, p w * ∑ k, (y k - L w k) ^ 2) / (2 * v) by
       simp only [u, neg_div, mul_neg, sum_neg_distrib, sum_div, mul_div_assoc], hsum]
     exact div_le_div_of_nonneg_right (by linarith) (by positivity)
   simp only [mixDensity, gaussProd_eq]
-  calc exp (-R ^ 2 / (2 * v)) * (K * exp (-(∑ k, (y k - mixMean p L k) ^ 2) / (2 * v)))
-      = K * exp (-(∑ k, (y k - mixMean p L k) ^ 2 + R ^ 2) / (2 * v)) := by
+  calc exp (-V / (2 * v)) * (K * exp (-(∑ k, (y k - mixMean p L k) ^ 2) / (2 * v)))
+      = K * exp (-(∑ k, (y k - mixMean p L k) ^ 2 + V) / (2 * v)) := by
         rw [mul_left_comm, ← exp_add]
         congr 2
         ring
@@ -325,11 +333,19 @@ private theorem le_mixDensity {p : W → ℝ} (hp : ∀ w, 0 ≤ p w) (hp1 : ∑
         rw [mul_sum]
         exact Finset.sum_congr rfl fun w _ => by ring
 
-/-- A mixture with bounded centres and positive variance has strictly positive density. -/
+/-- Centres within `R` of their mean have weighted mean square distance at most `R²`. -/
+private theorem sum_mul_sum_sq_le {p : W → ℝ} (hp : ∀ w, 0 ≤ p w) (hp1 : ∑ w, p w = 1)
+    {L : W → Fin d → ℝ} {R : ℝ} (hR : ∀ w, ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2) :
+    ∑ w, p w * ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2 :=
+  (sum_le_sum fun w _ => mul_le_mul_of_nonneg_left (hR w) (hp w)).trans_eq
+    (by rw [← sum_mul, hp1, one_mul])
+
+/-- A mixture with positive variance has strictly positive density
+(`le_mixDensity_of_variance` at its own variance). -/
 private theorem mixDensity_pos {p : W → ℝ} (hp : ∀ w, 0 ≤ p w) (hp1 : ∑ w, p w = 1)
-    {L : W → Fin d → ℝ} {R : ℝ} (hR : ∀ w, ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2)
-    {v : ℝ≥0} (hv0 : v ≠ 0) (y : Fin d → ℝ) : 0 < mixDensity p L v y :=
-  (mul_pos (exp_pos _) (gaussProd_pos _ hv0 y)).trans_le (le_mixDensity hp hp1 hR v y)
+    (L : W → Fin d → ℝ) {v : ℝ≥0} (hv0 : v ≠ 0) (y : Fin d → ℝ) : 0 < mixDensity p L v y :=
+  (mul_pos (exp_pos _) (gaussProd_pos _ hv0 y)).trans_le
+    (le_mixDensity_of_variance hp hp1 le_rfl v y)
 
 end Mixture
 
@@ -339,12 +355,21 @@ section OneTrace
 
 variable {W W' : Type*} [Fintype W] [Fintype W'] {d : ℕ}
 
-/-- **The per-trace cost with a residual mean leakage**: centres within `R` of their mean, means
-of two secrets within `ε` of each other, noise variance at least `σsq`, `r = R² / σsq` and
-`ρ = (R + ε)² / σsq`: `exp (r / 2) (cosh ρ + (ε² / σsq) exp ρ + cosh r - 2)`. -/
-@[expose] noncomputable def residualCost (R ε σsq : ℝ) : ℝ :=
-  exp (R ^ 2 / (2 * σsq)) * (cosh ((R + ε) ^ 2 / σsq) + ε ^ 2 / σsq * exp ((R + ε) ^ 2 / σsq) +
+/-- **The per-trace cost with a variance bound**: centres within `R` of their mean, means of two
+secrets within `ε` of each other, noise variance at least `σsq`, and a bound `V` on the variance of
+the reference mixture's centres (`V = R²` is always available). With `r = R² / σsq` and
+`ρ = (R + ε)² / σsq` it is
+`exp (V / (2 σsq)) (cosh ρ + (ε² / σsq) exp ρ + cosh r - 2)`; the first factor is the cost of
+Jensen's inequality. -/
+@[expose] noncomputable def residualCostVariance (R V ε σsq : ℝ) : ℝ :=
+  exp (V / (2 * σsq)) * (cosh ((R + ε) ^ 2 / σsq) + ε ^ 2 / σsq * exp ((R + ε) ^ 2 / σsq) +
     cosh (R ^ 2 / σsq) - 2)
+
+/-- **The per-trace cost with a residual mean leakage**: `residualCostVariance` with the variance
+bound `V = R²`, that is `exp (r / 2) (cosh ρ + (ε² / σsq) exp ρ + cosh r - 2)` with `r = R² / σsq`
+and `ρ = (R + ε)² / σsq`. -/
+@[expose] noncomputable def residualCost (R ε σsq : ℝ) : ℝ :=
+  residualCostVariance R (R ^ 2) ε σsq
 
 /-- **The whole-trace cost** `2 exp (r / 2) (cosh r - 1)`, `r = R² / σsq`: about `r²` for small
 `r`. -/
@@ -354,8 +379,8 @@ of two secrets within `ε` of each other, noise variance at least `σsq`, `r = R
 /-- Without a residual mean leakage the residual cost is the whole-trace cost. -/
 @[simp]
 theorem residualCost_zero (R σsq : ℝ) : residualCost R 0 σsq = wholeTraceCost R σsq := by
-  simp only [residualCost, wholeTraceCost, add_zero, ne_eq, OfNat.ofNat_ne_zero,
-    not_false_eq_true, zero_pow, zero_div, zero_mul]
+  simp only [residualCost, residualCostVariance, wholeTraceCost, add_zero, ne_eq,
+    OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, zero_div, zero_mul]
   ring
 
 /-- The mean inner product of independent vectors is the inner product of their means. -/
@@ -455,11 +480,59 @@ private theorem integral_sq_sub_div_gaussProd_le (hp : ∀ w, 0 ≤ p w) (hp' : 
   simp only [← sq, zero_mul, add_zero] at hss hs's'
   linarith
 
+/-- **One masked trace with a residual mean leakage, variance form (χ²).** Under two secrets a
+trace is a Gaussian mixture: centre `L w` with weight `p w` (`L' w`, `p' w`), noise of variance
+`v ≥ σsq > 0` in every sample. If every centre is within `R` of its own mixture's mean, the two
+means are within `ε`, and the centres of the second mixture have variance
+`∑ w, p' w ‖L' w - m'‖²` at most `V`, the χ² integrand is integrable and the χ² divergence of the
+first trace law from the second is at most `residualCostVariance R V ε σsq`: Jensen's inequality
+bounds the second density below by `exp (-V / (2 v)) φ_{m'}`. -/
+theorem integral_sq_sub_div_mixDensity_le_variance {V : ℝ} (hp : ∀ w, 0 ≤ p w)
+    (hp' : ∀ w, 0 ≤ p' w) (hp1 : ∑ w, p w = 1) (hp1' : ∑ w, p' w = 1) (hR0 : 0 ≤ R)
+    (hε0 : 0 ≤ ε) (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hR : ∀ w, ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2)
+    (hR' : ∀ w, ∑ k, (L' w k - mixMean p' L' k) ^ 2 ≤ R ^ 2)
+    (hε : ∑ k, (mixMean p L k - mixMean p' L' k) ^ 2 ≤ ε ^ 2)
+    (hV : ∑ w, p' w * ∑ k, (L' w k - mixMean p' L' k) ^ 2 ≤ V) :
+    Integrable (fun y => (mixDensity p L v y - mixDensity p' L' v y) ^ 2 /
+      mixDensity p' L' v y) ∧
+    ∫ y, (mixDensity p L v y - mixDensity p' L' v y) ^ 2 / mixDensity p' L' v y ≤
+      residualCostVariance R V ε σsq := by
+  have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
+  obtain ⟨hI, hX⟩ := integral_sq_sub_div_gaussProd_le hp hp' hp1 hp1' hR0 hε0 hσ hv hR hR' hε
+  set Q := gaussProd (mixMean p' L') v
+  have hlow := le_mixDensity_of_variance hp' hp1' hV v
+  have hpt (y : Fin d → ℝ) : (mixDensity p L v y - mixDensity p' L' v y) ^ 2 /
+      mixDensity p' L' v y ≤ exp (V / (2 * v)) *
+        ((mixDensity p L v y - mixDensity p' L' v y) ^ 2 / Q y) := by
+    calc _ ≤ (mixDensity p L v y - mixDensity p' L' v y) ^ 2 / (exp (-V / (2 * v)) * Q y) :=
+          div_le_div_of_nonneg_left (sq_nonneg _) (mul_pos (exp_pos _) (gaussProd_pos _ hv0 y))
+            (hlow y)
+      _ = _ := by
+          rw [neg_div, exp_neg]
+          field_simp [(gaussProd_pos _ hv0 y).ne', (exp_pos (V / (2 * v))).ne']
+  have hint : Integrable (fun y => (mixDensity p L v y - mixDensity p' L' v y) ^ 2 /
+      mixDensity p' L' v y) :=
+    (hI.const_mul _).mono' ((((measurable_mixDensity _ _ _).sub
+      (measurable_mixDensity _ _ _)).pow_const 2).div
+        (measurable_mixDensity _ _ _)).aestronglyMeasurable (ae_of_all _ fun y => by
+      rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _)
+        (mixDensity_pos hp' hp1' L' hv0 y).le)]
+      exact hpt y)
+  refine ⟨hint, (integral_mono hint (hI.const_mul _) hpt).trans ?_⟩
+  rw [integral_const_mul, residualCostVariance]
+  refine mul_le_mul (exp_le_exp.2 ?_) hX (integral_nonneg fun y =>
+    div_nonneg (sq_nonneg _) (gaussProd_pos _ hv0 y).le) (exp_pos _).le
+  have hV0 : 0 ≤ V :=
+    (sum_nonneg fun w _ => mul_nonneg (hp' w) (sum_nonneg fun _ _ => sq_nonneg _)).trans hV
+  exact div_le_div_of_nonneg_left hV0 (by positivity) (by linarith)
+
 /-- **One masked trace, with a residual mean leakage (χ²).** Under two secrets a trace is a
 Gaussian mixture: centre `L w` with weight `p w` (`L' w`, `p' w`), noise of variance `v ≥ σsq > 0`
 in every sample. If every centre is within `R` of its own mixture's mean and the two means are
 within `ε`, the χ² integrand is integrable and the χ² divergence of the first trace law from the
-second is at most `residualCost R ε σsq`. -/
+second is at most `residualCost R ε σsq` (`integral_sq_sub_div_mixDensity_le_variance` with
+`V = R²`). -/
 theorem integral_sq_sub_div_mixDensity_le (hp : ∀ w, 0 ≤ p w) (hp' : ∀ w, 0 ≤ p' w)
     (hp1 : ∑ w, p w = 1) (hp1' : ∑ w, p' w = 1) (hR0 : 0 ≤ R) (hε0 : 0 ≤ ε) (hσ : 0 < σsq)
     (hv : σsq ≤ v) (hR : ∀ w, ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2)
@@ -468,33 +541,9 @@ theorem integral_sq_sub_div_mixDensity_le (hp : ∀ w, 0 ≤ p w) (hp' : ∀ w, 
     Integrable (fun y => (mixDensity p L v y - mixDensity p' L' v y) ^ 2 /
       mixDensity p' L' v y) ∧
     ∫ y, (mixDensity p L v y - mixDensity p' L' v y) ^ 2 / mixDensity p' L' v y ≤
-      residualCost R ε σsq := by
-  have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
-  obtain ⟨hI, hX⟩ := integral_sq_sub_div_gaussProd_le hp hp' hp1 hp1' hR0 hε0 hσ hv hR hR' hε
-  set Q := gaussProd (mixMean p' L') v
-  have hlow := le_mixDensity hp' hp1' hR' v
-  have hpt (y : Fin d → ℝ) : (mixDensity p L v y - mixDensity p' L' v y) ^ 2 /
-      mixDensity p' L' v y ≤ exp (R ^ 2 / (2 * v)) *
-        ((mixDensity p L v y - mixDensity p' L' v y) ^ 2 / Q y) := by
-    calc _ ≤ (mixDensity p L v y - mixDensity p' L' v y) ^ 2 / (exp (-R ^ 2 / (2 * v)) * Q y) :=
-          div_le_div_of_nonneg_left (sq_nonneg _) (mul_pos (exp_pos _) (gaussProd_pos _ hv0 y))
-            (hlow y)
-      _ = _ := by
-          rw [neg_div, exp_neg]
-          field_simp [(gaussProd_pos _ hv0 y).ne', (exp_pos (R ^ 2 / (2 * v))).ne']
-  have hint : Integrable (fun y => (mixDensity p L v y - mixDensity p' L' v y) ^ 2 /
-      mixDensity p' L' v y) :=
-    (hI.const_mul _).mono' ((((measurable_mixDensity _ _ _).sub
-      (measurable_mixDensity _ _ _)).pow_const 2).div
-        (measurable_mixDensity _ _ _)).aestronglyMeasurable (ae_of_all _ fun y => by
-      rw [Real.norm_of_nonneg (div_nonneg (sq_nonneg _)
-        (mixDensity_pos hp' hp1' hR' hv0 y).le)]
-      exact hpt y)
-  refine ⟨hint, (integral_mono hint (hI.const_mul _) hpt).trans ?_⟩
-  rw [integral_const_mul, residualCost]
-  refine mul_le_mul (exp_le_exp.2 ?_) hX (integral_nonneg fun y =>
-    div_nonneg (sq_nonneg _) (gaussProd_pos _ hv0 y).le) (exp_pos _).le
-  exact div_le_div_of_nonneg_left (sq_nonneg R) (by positivity) (by linarith)
+      residualCost R ε σsq :=
+  integral_sq_sub_div_mixDensity_le_variance hp hp' hp1 hp1' hR0 hε0 hσ hv hR hR' hε
+    (sum_mul_sum_sq_le hp' hp1' hR')
 
 /-- **One masked trace (χ²).** Under two secrets a trace is a Gaussian mixture with the same
 mean, every centre within `|R|` of it, and noise of variance `v ≥ σsq > 0` in every sample: the χ²
@@ -516,17 +565,20 @@ theorem integral_sq_sub_div_mixDensity_le_wholeTraceCost (hp : ∀ w, 0 ≤ p w)
     (fun w => by simpa only [sq_abs] using hR' w) (by simp [hm])
   simpa only [residualCost_zero, wholeTraceCost, sq_abs] using h
 
-/-- The Rényi order-2 moment `∫ P² / P' = 1 + χ²(P ‖ P') ≤ exp (residualCost R ε σsq)`. -/
-private theorem lintegral_sq_div_mixDensity_le (hp : ∀ w, 0 ≤ p w) (hp' : ∀ w, 0 ≤ p' w)
-    (hp1 : ∑ w, p w = 1) (hp1' : ∑ w, p' w = 1) (hR0 : 0 ≤ R) (hε0 : 0 ≤ ε) (hσ : 0 < σsq)
-    (hv : σsq ≤ v) (hR : ∀ w, ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2)
+/-- The Rényi order-2 moment `∫ P² / P' = 1 + χ²(P ‖ P')` is at most
+`exp (residualCostVariance R V ε σsq)`. -/
+private theorem lintegral_sq_div_mixDensity_le_variance {V : ℝ} (hp : ∀ w, 0 ≤ p w)
+    (hp' : ∀ w, 0 ≤ p' w) (hp1 : ∑ w, p w = 1) (hp1' : ∑ w, p' w = 1) (hR0 : 0 ≤ R)
+    (hε0 : 0 ≤ ε) (hσ : 0 < σsq) (hv : σsq ≤ v) (hR : ∀ w, ∑ k, (L w k - mixMean p L k) ^ 2 ≤ R ^ 2)
     (hR' : ∀ w, ∑ k, (L' w k - mixMean p' L' k) ^ 2 ≤ R ^ 2)
-    (hε : ∑ k, (mixMean p L k - mixMean p' L' k) ^ 2 ≤ ε ^ 2) :
+    (hε : ∑ k, (mixMean p L k - mixMean p' L' k) ^ 2 ≤ ε ^ 2)
+    (hV : ∑ w, p' w * ∑ k, (L' w k - mixMean p' L' k) ^ 2 ≤ V) :
     ∫⁻ y, ENNReal.ofReal (mixDensity p L v y ^ 2 / mixDensity p' L' v y) ≤
-      ENNReal.ofReal (exp (residualCost R ε σsq)) := by
+      ENNReal.ofReal (exp (residualCostVariance R V ε σsq)) := by
   have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
-  obtain ⟨hI, hle⟩ := integral_sq_sub_div_mixDensity_le hp hp' hp1 hp1' hR0 hε0 hσ hv hR hR' hε
-  have hpos (y : Fin d → ℝ) : 0 < mixDensity p' L' v y := mixDensity_pos hp' hp1' hR' hv0 y
+  obtain ⟨hI, hle⟩ :=
+    integral_sq_sub_div_mixDensity_le_variance hp hp' hp1 hp1' hR0 hε0 hσ hv hR hR' hε hV
+  have hpos (y : Fin d → ℝ) : 0 < mixDensity p' L' v y := mixDensity_pos hp' hp1' L' hv0 y
   have e (y : Fin d → ℝ) : mixDensity p L v y ^ 2 / mixDensity p' L' v y =
       (mixDensity p L v y - mixDensity p' L' v y) ^ 2 / mixDensity p' L' v y +
         2 * mixDensity p L v y - mixDensity p' L' v y := by
@@ -541,7 +593,7 @@ private theorem lintegral_sq_div_mixDensity_le (hp : ∀ w, 0 ≤ p w) (hp' : �
   refine ENNReal.ofReal_le_ofReal ?_
   rw [integral_sub (by exact hI.add h2I) hI', integral_add hI h2I, integral_const_mul,
     integral_mixDensity hp1 _ hv0, integral_mixDensity hp1' _ hv0]
-  linarith [add_one_le_exp (residualCost R ε σsq)]
+  linarith [add_one_le_exp (residualCostVariance R V ε σsq)]
 
 end OneTrace
 
@@ -550,6 +602,11 @@ end OneTrace
 section Traces
 
 variable {S W : Type*} [Fintype W] [MeasurableSpace W] [MeasurableSingletonClass W] {d : ℕ}
+
+/-- The point masses of a probability measure on a finite set add up to `1`. -/
+private theorem sum_real_singleton (ρ : Measure W) [IsProbabilityMeasure ρ] :
+    ∑ x, ρ.real {x} = 1 := by
+  rw [sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
 
 /-- **Masked Gaussian traces with a residual mean leakage are pairwise close (Rényi order 2).**
 Under secret `s` the randomness `w` of a trace has the law `μ s` on a finite set, drawn afresh for
@@ -570,20 +627,20 @@ theorem pairwiseClose_pi_gaussianMixture_residual (μ : S → Measure W)
       (N * residualCost R ε σsq + log (1 / δ)) (ENNReal.ofReal δ) := by
   intro s s' B _
   have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
-  have h1 (s : S) : ∑ x, (μ s).real {x} = 1 := by
-    rw [sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
+  have h1 (s : S) := sum_real_singleton (μ s)
   have hpos (s : S) (j : Fin N) (y : Fin d → ℝ) :
       0 < mixDensity (fun x => (μ s).real {x}) (L s j) v y :=
-    mixDensity_pos (fun _ => measureReal_nonneg) (h1 s) (hR s j) hv0 y
+    mixDensity_pos (fun _ => measureReal_nonneg) (h1 s) (L s j) hv0 y
   dsimp only
   rw [pi_gaussianMixture_eq_withDensity (fun _ => μ s) (L s) hv0,
     pi_gaussianMixture_eq_withDensity (fun _ => μ s') (L s') hv0, volume_pi]
-  simpa only [Fintype.card_fin] using Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le
-    (fun j y => (hpos s j y).le) (hpos s') (fun j => measurable_mixDensity _ _ _)
-    (fun j => measurable_mixDensity _ _ _)
-    (fun j => lintegral_sq_div_mixDensity_le (fun _ => measureReal_nonneg)
+  simpa only [Fintype.card_fin, residualCost] using
+    Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le (fun j y => (hpos s j y).le) (hpos s')
+      (fun j => measurable_mixDensity _ _ _)
+      (fun j => measurable_mixDensity _ _ _)
+    (fun j => lintegral_sq_div_mixDensity_le_variance (fun _ => measureReal_nonneg)
       (fun _ => measureReal_nonneg) (h1 s) (h1 s') hR0 hε0 hσ hv (hR s j) (hR s' j)
-      (hε s s' j)) hδ B
+      (hε s s' j) (sum_mul_sum_sq_le (fun _ => measureReal_nonneg) (h1 s') (hR s' j))) hδ B
 
 /-- **Masked Gaussian traces are pairwise close (Rényi order 2), whole-trace form.** As
 `pairwiseClose_pi_gaussianMixture_residual` when the mean `m j` of trace `j` is the same for every
@@ -683,18 +740,55 @@ theorem pairwiseClose_pi_gaussianMixture_components_wholeTrace {S ι : Type*} [F
 
 section Advantage
 
-variable {S W : Type*} [Fintype W] [MeasurableSpace W] [MeasurableSingletonClass W] {d : ℕ}
+variable {W : Type*} [Fintype W] [MeasurableSpace W] [MeasurableSingletonClass W] {d : ℕ}
 
-/-- **Advantage of `N` masked traces with a residual mean leakage.** Trace `j` of `N` is a
-Gaussian mixture as in `pairwiseClose_pi_gaussianMixture_residual`: its randomness has the law
+/-- **Advantage of `N` masked traces with a residual mean leakage, variance form.** Trace `j` of `N`
+is a Gaussian mixture as in `pairwiseClose_pi_gaussianMixture_residual`: its randomness has the law
 `μ j` on a finite set (against `μ' j`), its centres are `L j w` (against `L' j w`), and the noise
 has variance `v ≥ σsq > 0`; the `N` traces are independent. The laws may differ from trace to
 trace, for example under a fixed key with a public input per trace. If every centre is within `R`
-of the mean of its trace and the two means of every trace are within `ε` of each other, every test
-(any set) on the record of `N` traces has advantage at most `√(exp (N c) - 1) / 2` with
-`c = residualCost R ε σsq`: the record's χ² divergence is at most `exp (N c) - 1`
+of the mean of its trace, the two means of every trace are within `ε` of each other, and the
+centres of every reference trace `L' j` have variance at most `V`, every test (any set) on the
+record of `N` traces has advantage at most `√(exp (N c) - 1) / 2` with
+`c = residualCostVariance R V ε σsq`: the record's χ² divergence is at most `exp (N c) - 1`
 (`Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le`), and total variation is at
 most half its square root (`Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le`). -/
+theorem abs_measureReal_pi_gaussianMixture_residual_sub_le_variance {N : ℕ}
+    (μ μ' : Fin N → Measure W) [∀ j, IsProbabilityMeasure (μ j)] [∀ j, IsProbabilityMeasure (μ' j)]
+    (L L' : Fin N → W → Fin d → ℝ) {R V ε σsq : ℝ} {v : ℝ≥0} (hR0 : 0 ≤ R) (hε0 : 0 ≤ ε)
+    (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hR : ∀ j w, ∑ k, (L j w k - mixMean (fun x => (μ j).real {x}) (L j) k) ^ 2 ≤ R ^ 2)
+    (hR' : ∀ j w, ∑ k, (L' j w k - mixMean (fun x => (μ' j).real {x}) (L' j) k) ^ 2 ≤ R ^ 2)
+    (hε : ∀ j, ∑ k, (mixMean (fun x => (μ j).real {x}) (L j) k -
+      mixMean (fun x => (μ' j).real {x}) (L' j) k) ^ 2 ≤ ε ^ 2)
+    (hV : ∀ j, ∑ w, (μ' j).real {w} *
+      ∑ k, (L' j w k - mixMean (fun x => (μ' j).real {x}) (L' j) k) ^ 2 ≤ V)
+    (B : Set (Fin N → Fin d → ℝ)) :
+    |(Measure.pi fun j => gaussianMixture (μ j) (L j) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ' j) (L' j) v).real B| ≤
+      √(exp (N * residualCostVariance R V ε σsq) - 1) / 2 := by
+  have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
+  obtain ⟨f, -, hEq, hD⟩ := Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le
+    (ρ := volume)
+    (fun j y => (mixDensity_pos (fun _ => measureReal_nonneg) (sum_real_singleton (μ j)) (L j)
+      hv0 y).le)
+    (fun j => mixDensity_pos (fun _ => measureReal_nonneg) (sum_real_singleton (μ' j)) (L' j) hv0)
+    (fun j => measurable_mixDensity _ _ _) (fun j => measurable_mixDensity _ _ _)
+    (fun j => lintegral_sq_div_mixDensity_le_variance (fun _ => measureReal_nonneg)
+      (fun _ => measureReal_nonneg) (sum_real_singleton (μ j)) (sum_real_singleton (μ' j))
+      hR0 hε0 hσ hv (hR j) (hR' j) (hε j) (hV j))
+  have e := pi_gaussianMixture_eq_withDensity μ L hv0
+  have e' := pi_gaussianMixture_eq_withDensity μ' L' hv0
+  rw [volume_pi] at e e'
+  rw [Fintype.card_fin] at hD
+  exact Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le (by rw [e, e']; exact hEq)
+    (by rw [e']; exact hD) B
+
+/-- **Advantage of `N` masked traces with a residual mean leakage.**
+`abs_measureReal_pi_gaussianMixture_residual_sub_le_variance` with `V = R²`: if every centre is
+within `R` of the mean of its trace and the two means of every trace are within `ε` of each other,
+every test (any set) on the record of `N` traces has advantage at most `√(exp (N c) - 1) / 2` with
+`c = residualCost R ε σsq`. -/
 theorem abs_measureReal_pi_gaussianMixture_residual_sub_le {N : ℕ} (μ μ' : Fin N → Measure W)
     [∀ j, IsProbabilityMeasure (μ j)] [∀ j, IsProbabilityMeasure (μ' j)]
     (L L' : Fin N → W → Fin d → ℝ) {R ε σsq : ℝ} {v : ℝ≥0} (hR0 : 0 ≤ R) (hε0 : 0 ≤ ε)
@@ -706,41 +800,84 @@ theorem abs_measureReal_pi_gaussianMixture_residual_sub_le {N : ℕ} (μ μ' : F
     (B : Set (Fin N → Fin d → ℝ)) :
     |(Measure.pi fun j => gaussianMixture (μ j) (L j) v).real B -
         (Measure.pi fun j => gaussianMixture (μ' j) (L' j) v).real B| ≤
-      √(exp (N * residualCost R ε σsq) - 1) / 2 := by
-  have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
-  have h1 (ρ : Measure W) [IsProbabilityMeasure ρ] : ∑ x, ρ.real {x} = 1 := by
-    rw [sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
-  obtain ⟨f, -, hEq, hD⟩ := Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le
-    (ρ := volume)
-    (fun j y => (mixDensity_pos (fun _ => measureReal_nonneg) (h1 (μ j)) (hR j) hv0 y).le)
-    (fun j => mixDensity_pos (fun _ => measureReal_nonneg) (h1 (μ' j)) (hR' j) hv0)
-    (fun j => measurable_mixDensity _ _ _) (fun j => measurable_mixDensity _ _ _)
-    (fun j => lintegral_sq_div_mixDensity_le (fun _ => measureReal_nonneg)
-      (fun _ => measureReal_nonneg) (h1 (μ j)) (h1 (μ' j)) hR0 hε0 hσ hv (hR j) (hR' j) (hε j))
-  have e := pi_gaussianMixture_eq_withDensity μ L hv0
-  have e' := pi_gaussianMixture_eq_withDensity μ' L' hv0
-  rw [volume_pi] at e e'
-  rw [Fintype.card_fin] at hD
-  exact Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le (by rw [e, e']; exact hEq)
-    (by rw [e']; exact hD) B
+      √(exp (N * residualCost R ε σsq) - 1) / 2 :=
+  abs_measureReal_pi_gaussianMixture_residual_sub_le_variance μ μ' L L' hR0 hε0 hσ hv hR hR' hε
+    (fun j => sum_mul_sum_sq_le (fun _ => measureReal_nonneg) (sum_real_singleton (μ' j)) (hR' j)) B
 
 end Advantage
 
-/-- **Advantage of masked traces whose components are exact or quantified.** A trace has finitely
-many leakage components indexed by `ι` whose views `x i` have the joint law `μ s` under secret
-`s`, with single marginal `ν s i`; sample `k` of trace `j` is `∑ i, ℓ j i (x i) k` plus Gaussian
-noise of variance `v ≥ σsq > 0`, and the `N` traces are independent. Trace `j` is taken under the
-secret `s j` against `s' j` (one secret for all traces, or for example a fixed key with a public
-input per trace). In every trace each component stays within `A i` (Euclidean norm) of its mean
-under both secrets and within `Z i` of a fixed centre `z j i`, and its marginals under the two
+/-- A sum of components, each within `A i` of its mean, is within `R ≥ ∑ i, |A i|` of the sum of the
+means (Minkowski). -/
+private theorem sum_sq_components_sub_le {ι : Type*} [Fintype ι] {U : ι → Type*}
+    [∀ i, Fintype (U i)] {d : ℕ} {ν : ∀ i, U i → ℝ} {ℓ : ∀ i, U i → Fin d → ℝ} {A : ι → ℝ} {R : ℝ}
+    (hA : ∀ i u, ∑ k, (ℓ i u k - ∑ u', ν i u' * ℓ i u' k) ^ 2 ≤ A i ^ 2) (hR : ∑ i, |A i| ≤ R)
+    (x : ∀ i, U i) :
+    ∑ k, (∑ i, ℓ i (x i) k - ∑ i, ∑ u, ν i u * ℓ i u k) ^ 2 ≤ R ^ 2 := by
+  refine le_trans ?_ (pow_le_pow_left₀ (sum_nonneg fun i _ => abs_nonneg _) hR 2)
+  simpa only [sum_sub_distrib] using sum_sq_sum_le univ
+    (fun i k => ℓ i (x i) k - ∑ u, ν i u * ℓ i u k) A fun i => hA i (x i)
+
+/-- **Advantage of masked traces whose components are exact or quantified, variance form.** A trace
+has finitely many leakage components indexed by `ι` whose views `x i` have the joint law `μ s`
+under secret `s`, with single marginal `ν s i`; sample `k` of trace `j` is `∑ i, ℓ j i (x i) k` plus
+Gaussian noise of variance `v ≥ σsq > 0`, and the `N` traces are independent. Trace `j` is taken
+under the secret `s j` against `s' j` (one secret for all traces, or for example a fixed key with a
+public input per trace). In every trace each component stays within `A i` (Euclidean norm) of its
+mean under both secrets and within `Z i` of a fixed centre `z j i`, and its marginals under the two
 secrets are within total variation `τ i` (`∑ u, |ν (s j) i u - ν (s' j) i u| ≤ 2 τ i`; an *exact*
-component has `τ i = 0`). Then every trace stays within `R ≥ ∑ i, |A i|` of its mean (Minkowski),
-the two means of every trace are within `ε ≥ ∑ i, 2 |Z i| τ i` of each other
-(`sum_sq_mixMean_components_sub_le`), and every test (any set) on the record has advantage at
-most `√(exp (N · residualCost R ε σsq) - 1) / 2`
-(`abs_measureReal_pi_gaussianMixture_residual_sub_le`). A component within `a` of a fixed centre
-has `A i = 2 a` and `Z i = a`; the mean under any one secret is also a valid centre, with
+component has `τ i = 0`). Then every trace stays within `R ≥ ∑ i, |A i|` of its mean (Minkowski)
+and the two means of every trace are within `ε ≥ ∑ i, 2 |Z i| τ i` of each other
+(`sum_sq_mixMean_components_sub_le`). If moreover the variance of every trace under its reference
+secret `s' j`, the mean over `μ (s' j)` of its squared distance from its mean, is at most `V`,
+every test (any set) on the record has advantage at most
+`√(exp (N · residualCostVariance R V ε σsq) - 1) / 2`
+(`abs_measureReal_pi_gaussianMixture_residual_sub_le_variance`). A component within `a` of a fixed
+centre has `A i = 2 a` and `Z i = a`; the mean under any one secret is also a valid centre, with
 `Z i = A i`. -/
+theorem abs_measureReal_pi_gaussianMixture_components_sub_le_variance {S ι : Type*} [Fintype ι]
+    [DecidableEq ι] {U : ι → Type*} [∀ i, Fintype (U i)] [∀ i, MeasurableSpace (U i)]
+    [∀ i, MeasurableSingletonClass (U i)] (μ : S → Measure (∀ i, U i))
+    [∀ s, IsProbabilityMeasure (μ s)] (ν : S → ∀ i, U i → ℝ)
+    (hμ : ∀ s i (h : U i → ℝ), ∑ x, (μ s).real {x} * h (x i) = ∑ u, ν s i u * h u)
+    {N d : ℕ} {ℓ : Fin N → ∀ i, U i → Fin d → ℝ} {A τ : ι → ℝ} {R V ε σsq : ℝ} {v : ℝ≥0}
+    (hσ : 0 < σsq) (hv : σsq ≤ v) (s s' : Fin N → S)
+    (hA : ∀ j i u, ∑ k, (ℓ j i u k - ∑ u', ν (s j) i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    (hA' : ∀ j i u, ∑ k, (ℓ j i u k - ∑ u', ν (s' j) i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
+    (hτ : ∀ j i, ∑ u, |ν (s j) i u - ν (s' j) i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε)
+    (hV : ∀ j, ∑ x, (μ (s' j)).real {x} *
+      ∑ k, (∑ i, ℓ j i (x i) k - ∑ i, ∑ u, ν (s' j) i u * ℓ j i u k) ^ 2 ≤ V)
+    (B : Set (Fin N → Fin d → ℝ)) :
+    |(Measure.pi fun j => gaussianMixture (μ (s j)) (fun x => ∑ i, ℓ j i (x i)) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ (s' j)) (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
+      √(exp (N * residualCostVariance R V ε σsq) - 1) / 2 := by
+  rcases N.eq_zero_or_pos with rfl | hN
+  · -- no traces: the two records have the same law
+    obtain rfl : s = s' := Subsingleton.elim _ _
+    rw [sub_self, abs_zero]
+    positivity
+  have hτ0 (i : ι) : 0 ≤ τ i := by
+    linarith [hτ ⟨0, hN⟩ i, sum_nonneg fun u (_ : u ∈ univ) =>
+      abs_nonneg (ν (s ⟨0, hN⟩) i u - ν (s' ⟨0, hN⟩) i u)]
+  have hε0 : 0 ≤ ∑ i, 2 * |Z i| * τ i :=
+    sum_nonneg fun i _ => mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i)
+  refine abs_measureReal_pi_gaussianMixture_residual_sub_le_variance (fun j => μ (s j))
+    (fun j => μ (s' j)) (fun j x => ∑ i, ℓ j i (x i)) (fun j x => ∑ i, ℓ j i (x i))
+    ((sum_nonneg fun i _ => abs_nonneg _).trans hR) (hε0.trans hε) hσ hv (fun j x => ?_)
+    (fun j x => ?_)
+    (fun j => sum_sq_mixMean_components_sub_le μ ν hμ (s j) (s' j) (hZ j) (hτ j) hε)
+    (fun j => ?_) B
+  · simpa only [mixMean_sum_components (hμ (s j)), Finset.sum_apply] using
+      sum_sq_components_sub_le (hA j) hR x
+  · simpa only [mixMean_sum_components (hμ (s' j)), Finset.sum_apply] using
+      sum_sq_components_sub_le (hA' j) hR x
+  · simpa only [mixMean_sum_components (hμ (s' j)), Finset.sum_apply] using hV j
+
+/-- **Advantage of masked traces whose components are exact or quantified.**
+`abs_measureReal_pi_gaussianMixture_components_sub_le_variance` with `V = R²`, which bounds the
+variance of every trace because the trace stays within `R` of its mean: every test (any set) on the
+record of `N` traces has advantage at most `√(exp (N · residualCost R ε σsq) - 1) / 2`. -/
 theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fintype ι]
     [DecidableEq ι] {U : ι → Type*} [∀ i, Fintype (U i)] [∀ i, MeasurableSpace (U i)]
     [∀ i, MeasurableSingletonClass (U i)] (μ : S → Measure (∀ i, U i))
@@ -756,31 +893,11 @@ theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fin
     |(Measure.pi fun j => gaussianMixture (μ (s j)) (fun x => ∑ i, ℓ j i (x i)) v).real B -
         (Measure.pi fun j => gaussianMixture (μ (s' j)) (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
       √(exp (N * residualCost R ε σsq) - 1) / 2 := by
-  rcases N.eq_zero_or_pos with rfl | hN
-  · -- no traces: the two records have the same law
-    obtain rfl : s = s' := Subsingleton.elim _ _
-    rw [sub_self, abs_zero]
-    positivity
-  have hA0 : 0 ≤ ∑ i, |A i| := sum_nonneg fun i _ => abs_nonneg _
-  have hτ0 (i : ι) : 0 ≤ τ i := by
-    linarith [hτ ⟨0, hN⟩ i, sum_nonneg fun u (_ : u ∈ univ) =>
-      abs_nonneg (ν (s ⟨0, hN⟩) i u - ν (s' ⟨0, hN⟩) i u)]
-  have hε0' : 0 ≤ ∑ i, 2 * |Z i| * τ i :=
-    sum_nonneg fun i _ => mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i)
-  -- every trace stays within `R` of its mean (Minkowski over the components)
-  have hrad (s : Fin N → S)
-      (hA : ∀ j i u, ∑ k, (ℓ j i u k - ∑ u', ν (s j) i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2) (j : Fin N)
-      (x : ∀ i, U i) : ∑ k, (∑ i, ℓ j i (x i) k -
-        mixMean (fun y => (μ (s j)).real {y}) (fun y => ∑ i, ℓ j i (y i)) k) ^ 2 ≤ R ^ 2 := by
-    simp only [mixMean_sum_components (hμ (s j))]
-    refine le_trans ?_ (pow_le_pow_left₀ hA0 hR 2)
-    simpa only [sum_sub_distrib] using sum_sq_sum_le univ
-      (fun i k => ℓ j i (x i) k - ∑ u, ν (s j) i u * ℓ j i u k) A fun i => hA j i (x i)
-  exact abs_measureReal_pi_gaussianMixture_residual_sub_le (fun j => μ (s j)) (fun j => μ (s' j))
-    (fun j x => ∑ i, ℓ j i (x i)) (fun j x => ∑ i, ℓ j i (x i)) (hA0.trans hR) (hε0'.trans hε)
-    hσ hv (fun j x => by simpa only [Finset.sum_apply] using hrad s hA j x)
-    (fun j x => by simpa only [Finset.sum_apply] using hrad s' hA' j x)
-    (fun j => sum_sq_mixMean_components_sub_le μ ν hμ (s j) (s' j) (hZ j) (hτ j) hε) B
+  refine abs_measureReal_pi_gaussianMixture_components_sub_le_variance μ ν hμ hσ hv s s' hA hA' hZ
+    hτ hR hε (fun j => ?_) B
+  calc _ ≤ ∑ x, (μ (s' j)).real {x} * R ^ 2 := sum_le_sum fun x _ =>
+        mul_le_mul_of_nonneg_left (sum_sq_components_sub_le (hA' j) hR x) measureReal_nonneg
+    _ = R ^ 2 := by rw [← sum_mul, sum_real_singleton, one_mul]
 
 /-! ### A witness: a masked bit as two components -/
 
