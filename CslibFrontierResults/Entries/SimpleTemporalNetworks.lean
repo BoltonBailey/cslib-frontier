@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.LessGreedyDecoupling
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.RelativeDecoupling
@@ -287,11 +288,64 @@ register_result "hunsberger-temporal-decoupling" where
     Figure 2 with the greedy strategy of Theorem 21 and a free choice of how to divide each \
     reduction. It also processes edges that are not tight, which the source skips by Lemma \
     14, so it can reduce more than the source's algorithm would. It closes the whole matrix \
-    after each step and processes a fixed list of pairs, so it stops; the bound of Theorem \
-    21 on the number of iterations is not stated, and there is no claim about running time. \
-    The strategy of Theorem 22 and the measure of rigidity are not covered. The last \
+    after each step and processes a fixed list of pairs, so it stops; there is no claim about \
+    running time. The bounds of Theorems 21 and 22 on the number of iterations are in the \
+    entry hunsberger-less-greedy-decoupling. The measure of rigidity is not covered. The last \
     corollary, that every decoupling lies within an output of the program, is not in the \
     source."
+
+register_result "hunsberger-less-greedy-decoupling" where
+  title := "Splitting a simple temporal network between agents step by step: any run that ends \
+    gives a split, and two strategies end after a bounded number of steps"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Hunsberger2002,
+      theorem := "Theorems 18, 19, 21 and 22 and Corollary 23",
+      locator := "Figure 2, p. 472; Theorems 18 and 19, p. 473; Theorems 21 and 22 and \
+        Corollary 23, p. 474" },
+    { paper := Hunsberger2002Thesis,
+      theorem := "Theorems 5.19, 5.23, 5.26 and 5.28 and Corollary 5.29",
+      locator := "Section 5.2.4: Theorem 5.19, p. 94; Theorem 5.23, p. 98; Theorem 5.26, \
+        p. 99; Definition 5.27 and Theorem 5.28, p. 100; Corollary 5.29, p. 101" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_isSplitStep,
+    Cslib.Algorithms.TemporalNetworks.isDecoupling_of_isSplit,
+    Cslib.Algorithms.TemporalNetworks.length_le_of_greedyStep,
+    Cslib.Algorithms.TemporalNetworks.length_le_of_lessGreedyStep_real,
+    Cslib.Algorithms.TemporalNetworks.exists_isSplit_of_greedyStep,
+    Cslib.Algorithms.TemporalNetworks.exists_isSplit_of_lessGreedyStep
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.length_le_of_lessGreedyStep,
+    Cslib.Algorithms.TemporalNetworks.ncard_shortfallPairs_le
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by Codex, a non-author agent outside the authoring fleet, not a \
+    human review, 2026-12-23, at commit 0fca980bd53a22952033d921fbaa263fb136fc28, recorded on \
+    #21806 (https://github.com/cslib-community/cslib-frontier/pull/21806#issuecomment-8025656241). \
+    It read both sources and asked for the descriptions of the bounds to speak of the total number \
+    of passes, which they now do. An earlier source check by a non-author agent of the authoring \
+    fleet, not a human review: Claude (Opus 5.6), 2026-12-23, at commit \
+    0600096a378417d6d0da61baf3df07cfbff1d734, recorded on #21806 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21806#issuecomment-8025459788). It \
+    compared the definitions, statements and scope with the paper and with Section 5.2.4 of the \
+    thesis. It did not review the proofs line by line."
+  scope := "Any number of agents, where the source treats two, and finitely many time-points. \
+    Times lie in a linearly ordered commutative group, or in an ordered field for the less greedy \
+    strategy (Archimedean for its completeness), where the source has real times. The algorithm is \
+    a relation between distance matrices, so the choice of the edge and of how to divide each \
+    reduction stays free; without a strategy a run need not end. Edges that are not tight may be \
+    processed too, which the source does not do; the bounds still hold. The factor of Theorem 22 \
+    has a ceiling, as in the thesis but not in the conference paper; the source's proof bounds the \
+    passes of each edge, and that step fails without it. The ceiling is that of a natural number, \
+    so the factor is at least 1, where the printed one can be 0 or less for a threshold greater \
+    than all shortfalls. The results for the less greedy strategy need finite shortfalls of tight \
+    edges at the start, as in the source. The bound uses any upper bound for them, and multiplies \
+    the factor by the number of edges with a shortfall at the start. ncard_shortfallPairs_le \
+    bounds their number for two agents, without the reference time-point, which the source \
+    includes. The bounds count all passes of a run; there is no claim about running time. The \
+    rules for choosing an edge and the measure of rigidity are not covered."
 
 register_result "hunsberger-relative-decoupling" where
   title := "Agents can choose schedules independently while some time-points of a simple temporal \
