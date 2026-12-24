@@ -44,14 +44,17 @@ threshold signature interfaces defined in `CslibFrontier.Crypto.Protocols.Signat
   `blindSchnorrBlindSignature_blindness_advantage_zero`, and `blindSchnorrBlindSignature_blindness`.
 * **MuSig2:** `musig2MultiSignature_correct`, `musig2MultiSignature_honest_prob_one`, and
   single-fault equivalence `musig2MultiSignature_verify_aggregate_iff_verifyPartial`.
-* **FROST:** `mem_frostBadShares_iff`, `frostThresholdSignature_correct`,
-  `frostThresholdSignature_honest_prob_one`, `frostThresholdSignature_identifiableAbort`, and
-  `frostThresholdSignature_singleFault_blame`.
+* **FROST:** `mem_frostBadShares_iff`,
+  `frostThresholdSignature_aggregate_eq_insufficientQuorum_iff`,
+  `frostThresholdSignature_correct`, `frostThresholdSignature_honest_prob_one`,
+  `frostThresholdSignature_identifiableAbort`, and `frostThresholdSignature_singleFault_blame`.
 * **Checked negative attack & boundary witnesses:** rogue-key cancellation
   (`naiveMultiSig_rogueKey_attack_advantage_one`, exact `= 1`), FROST threshold-violation boundary
   (`frost_thresholdViolation_forgery_advantage_one` `= 1` vs.
-  `frost_thresholdViolation_rejected_under_strict_guard` `= 0`), interactive two-phase oracle
-  session/freshness boundary witnesses over `ZMod 7` and `ZMod 11`, and RFC 9591 `H1`–`H5`
+  `frost_thresholdViolation_rejected_under_strict_guard` `= 0`), FROST minimum-quorum aggregation
+  boundary (sub-threshold `∅` and honest singleton `{0}` rejected with `.insufficientQuorum` vs.
+  authorized `{0, 1}` aggregating to a valid signature over `ZMod 11`), interactive two-phase
+  oracle session/freshness boundary witnesses over `ZMod 7` and `ZMod 11`, and RFC 9591 `H1`–`H5`
   concrete checks.
 
 ## Scope
@@ -434,7 +437,8 @@ theorem mem_frostBadShares_iff (g : G) (params : Shamir.Params (ZMod q) Party)
     decide_eq_false_iff_not]
 
 /-- Canonical `ThresholdSignature` instance wiring `Cslib.Crypto.Protocols.FROST` and
-`Shamir.Params` directly with identifiable-abort aggregation via `FROST.verifyShare`. -/
+`Shamir.Params` directly with minimum-quorum enforcement (`params.threshold + 1 ≤ quorum.card`;
+IRTF RFC 9591, Sections 5 and 5.3) and identifiable-abort aggregation via `FROST.verifyShare`. -/
 @[expose] noncomputable def frostThresholdSignature (g : G) (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) :
@@ -457,10 +461,13 @@ theorem mem_frostBadShares_iff (g : G) (params : Shamir.Params (ZMod q) Party)
     let c := H_sig (FROST.groupCommit quorum commits ρ) pk m
     decide (FROST.verifyShare g (commits i) (ρ i) (FROST.shamirWeight params quorum i) c vk_i z_i)
   aggregate pk quorum commits vks m shares :=
-    let ρ := fun j => H_bind pk j quorum commits m
-    let R := FROST.groupCommit quorum commits ρ
-    let bad := frostBadShares g params H_bind H_sig pk quorum commits vks m shares
-    if bad.Nonempty then .blame bad else .signature (FROST.aggregate quorum R shares)
+    if params.threshold + 1 ≤ quorum.card then
+      let ρ := fun j => H_bind pk j quorum commits m
+      let R := FROST.groupCommit quorum commits ρ
+      let bad := frostBadShares g params H_bind H_sig pk quorum commits vks m shares
+      if bad.Nonempty then .blame bad else .signature (FROST.aggregate quorum R shares)
+    else
+      .insufficientQuorum
   verify pk m sig := decide (FROST.verify g H_sig pk m sig)
 
 /-- Wire an `RFC9591HashSuite` and byte serializers directly into `frostThresholdSignature`,
@@ -492,6 +499,24 @@ theorem frostThresholdSignature_verify (g : G) (params : Shamir.Params (ZMod q) 
     (H_sig : G → G → M → ZMod q) (pk : G) (m : M) (sig : FROST.Sig G q) :
     (frostThresholdSignature g params H_bind H_sig).verify pk m sig =
       decide (FROST.verify g H_sig pk m sig) := rfl
+
+/-- `frostThresholdSignature.aggregate` rejects with `.insufficientQuorum` iff the submitted quorum
+has fewer than `params.threshold + 1` participants (`¬ Shamir.authorized params quorum`). -/
+@[simp, scoped grind =]
+theorem frostThresholdSignature_aggregate_eq_insufficientQuorum_iff (g : G)
+    (params : Shamir.Params (ZMod q) Party)
+    (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
+    (H_sig : G → G → M → ZMod q) (pk : G) (quorum : Finset Party)
+    (commits : Party → FROST.CommitPair G) (vks : Party → G) (m : M)
+    (shares : Party → ZMod q) :
+    (frostThresholdSignature g params H_bind H_sig).aggregate pk quorum commits vks m shares =
+        .insufficientQuorum ↔
+      quorum.card < params.threshold + 1 := by
+  simp only [frostThresholdSignature]
+  split_ifs with hq
+  · exact ⟨fun h => (by cases h), fun hlt => absurd hlt (Nat.not_lt.mpr hq)⟩
+  · exact ⟨fun h => (by cases h), fun hlt => absurd hlt (Nat.not_lt.mpr hq)⟩
+  · exact ⟨fun _ => Nat.lt_of_not_le hq, fun _ => rfl⟩
 
 private theorem mem_support_frostKeyGen (g : G) (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
@@ -540,11 +565,14 @@ theorem frostThresholdSignature_correct (g : G) (params : Shamir.Params (ZMod q)
   refine ⟨fun i hi => by
       simp only [frostThresholdSignature, decide_eq_true_eq]
       exact hverShares i hi,
-    FROST.aggregate quorum R shares, ite_eq_right_iff.mpr fun h => absurd h hnotBad, ?_⟩
-  simp only [frostThresholdSignature_verify, decide_eq_true_eq]
-  exact FROST.verify_aggregate_of_verifyShare g H_sig (sk • g) m quorum commits ρ _ _
-    (fun i => Shamir.share params r sk i • g)
-    (FROST.sum_shamirWeight_smul_vk params r sk hq g) hverShares
+    FROST.aggregate quorum R shares, ?_, ?_⟩
+  · have hq' : params.threshold + 1 ≤ quorum.card := hq
+    simp only [frostThresholdSignature, hq', ↓reduceIte]
+    exact ite_eq_right_iff.mpr fun h => absurd h hnotBad
+  · simp only [frostThresholdSignature_verify, decide_eq_true_eq]
+    exact FROST.verify_aggregate_of_verifyShare g H_sig (sk • g) m quorum commits ρ _ _
+      (fun i => Shamir.share params r sk i • g)
+      (FROST.sum_shamirWeight_smul_vk params r sk hq g) hverShares
 
 /-- Honest FROST threshold signing verifies with exact real probability `1`. -/
 theorem frostThresholdSignature_honest_prob_one (g : G) (params : Shamir.Params (ZMod q) Party)
@@ -555,32 +583,37 @@ theorem frostThresholdSignature_honest_prob_one (g : G) (params : Shamir.Params 
   ThresholdSignature.prob_honestExperiment_of_correct
     (frostThresholdSignature_correct g params H_bind H_sig) hq m
 
-/-- **FROST identifiable abort and robust aggregation**: `.blame culprits` identifies only
-misbehaving signers failing `verifyShare`, every invalid share is blamed, and every `.signature`
-passes `FROST.verify`. -/
+/-- **FROST identifiable abort, minimum-quorum enforcement, and robust aggregation**: sub-threshold
+quorums (`quorum.card < params.threshold + 1`) are rejected with `.insufficientQuorum`, `.blame
+culprits` occurs only on authorized quorums and identifies only misbehaving signers failing
+`verifyShare`, every invalid share on an authorized quorum is blamed, and every `.signature` comes
+from an authorized quorum and passes `FROST.verify`. -/
 theorem frostThresholdSignature_identifiableAbort (g : G) (params : Shamir.Params (ZMod q) Party)
     (H_bind : G → Party → Finset Party → (Party → FROST.CommitPair G) → M → ZMod q)
     (H_sig : G → G → M → ZMod q) :
     (frostThresholdSignature g params H_bind H_sig).IdentifiableAbort := by
-  intro keys hkeys quorum hq commits m shares
+  intro keys hkeys quorum commits m shares
   obtain ⟨sk, r, rfl⟩ := mem_support_frostKeyGen g params H_bind H_sig hkeys
   set vks : Party → G := fun i => Shamir.share params r sk i • g
   set bad := frostBadShares g params H_bind H_sig (sk • g) quorum commits vks m shares
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨by grind, ?_, ?_, ?_⟩
   · intro culprits hagg
     simp only [frostThresholdSignature] at hagg
-    split_ifs at hagg with hbad
+    split_ifs at hagg with hq hbad
     cases hagg
-    refine ⟨hbad, fun j hj => ((mem_frostBadShares_iff ..).mp hj).1, fun j hj => ?_⟩
+    refine ⟨hq, hbad, fun j hj => ((mem_frostBadShares_iff ..).mp hj).1, fun j hj => ?_⟩
     simp only [frostThresholdSignature, decide_eq_false_iff_not]
     exact ((mem_frostBadShares_iff ..).mp hj).2
-  · intro j hj hfail
+  · intro hq j hj hfail
+    have hq' : params.threshold + 1 ≤ quorum.card := hq
     simp only [frostThresholdSignature, decide_eq_false_iff_not] at hfail
     have hjbad : j ∈ bad := (mem_frostBadShares_iff ..).mpr ⟨hj, hfail⟩
-    exact ⟨bad, ite_eq_left_iff.mpr fun h => absurd ⟨j, hjbad⟩ h, hjbad⟩
+    refine ⟨bad, ?_, hjbad⟩
+    simp only [frostThresholdSignature, hq', ↓reduceIte]
+    exact ite_eq_left_iff.mpr fun h => absurd ⟨j, hjbad⟩ h
   · intro sig hagg
     simp only [frostThresholdSignature] at hagg
-    split_ifs at hagg with hbad
+    split_ifs at hagg with hq hbad
     cases hagg
     have hall : ∀ i ∈ quorum,
         FROST.verifyShare g (commits i) (H_bind (sk • g) i quorum commits m)
@@ -589,6 +622,7 @@ theorem frostThresholdSignature_identifiableAbort (g : G) (params : Shamir.Param
             (sk • g) m) (vks i) (shares i) := fun i hi => by
       by_contra hnot
       exact hbad ⟨i, (mem_frostBadShares_iff ..).mpr ⟨hi, hnot⟩⟩
+    refine ⟨hq, ?_⟩
     simp only [frostThresholdSignature_verify, decide_eq_true_eq]
     exact FROST.verify_aggregate_of_verifyShare g H_sig (sk • g) m quorum commits _ _ _ vks
       (FROST.sum_shamirWeight_smul_vk params r sk hq g) hall
@@ -623,8 +657,9 @@ theorem frostThresholdSignature_singleFault_blame (g : G) (params : Shamir.Param
     simp only [mem_frostBadShares_iff, Finset.mem_singleton]
     exact ⟨fun ⟨hi, hfail⟩ => by_contra fun hne => hfail (hothers i hi hne),
       fun hEq => hEq ▸ ⟨hj, hbad⟩⟩
-  refine ⟨by simp only [frostThresholdSignature, hfilter, Finset.singleton_nonempty, ↓reduceIte],
-    ?_⟩
+  have hq' : params.threshold + 1 ≤ quorum.card := hq
+  refine ⟨by simp only [frostThresholdSignature, hq', hfilter, Finset.singleton_nonempty,
+    ↓reduceIte], ?_⟩
   simp only [frostThresholdSignature_verify, decide_eq_false_iff_not]
   rw [FROST.verify_aggregate_iff_verifyShare_of_others g H_sig (sk • g) m quorum hj
     commits (fun i => H_bind (sk • g) i quorum commits m)
@@ -947,6 +982,92 @@ private example :
     frost_thresholdViolation_forgery_advantage_one (1 : ZMod 11) params _ _ hauth (by decide) 6 5,
     frost_thresholdViolation_rejected_under_strict_guard (1 : ZMod 11) params _ _ hauth 6 5⟩
 
+/-- Positive and negative minimum-quorum aggregation regression witness for 2-of-3 `FROST` over
+`ZMod 11` wired via `frostThresholdSignatureOfSuite` (`TS.threshold = 2`, IRTF RFC 9591,
+Sections 5 and 5.3):
+1. **Authorized 2-of-3 quorum `{0, 1}` (positive):** honest partial signatures pass `TS.verifyShare`
+   and `TS.aggregate` emits `.signature sig` satisfying `TS.verify pk m sig = true`.
+2. **Empty quorum `∅` (negative):** `TS.aggregate` rejects with `.insufficientQuorum` (never
+   emitting `.signature`, whereas `⟨0, 0⟩` fails `TS.verify pk m ⟨0, 0⟩ = false`).
+3. **Honest single-signer quorum `{0}` (negative):** signer `0`'s honest partial signature passes
+   `TS.verifyShare = true`, yet `TS.aggregate` rejects with `.insufficientQuorum` (never emitting
+   `.signature`). -/
+private example :
+    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 11) (by decide) (by decide)
+    let suite : RFC9591HashSuite 11 :=
+      ⟨[⟨70, by decide⟩, ⟨82, by decide⟩], id,
+        fun bs => (bs.foldl (fun acc b => acc + b.val) 0 : ZMod 11)⟩
+    let toByte (x : ZMod 11) : List Byte := [⟨x.val, Nat.lt_trans x.val_lt (by decide)⟩]
+    let TS := frostThresholdSignatureOfSuite (q := 11) (G := ZMod 11) (1 : ZMod 11) params suite
+      toByte (fun _ commits => toByte (commits 0).D ++ toByte (commits 0).E) toByte
+      (fun i => [⟨i.val + 1, by omega⟩])
+    let sk : ZMod 11 := 4
+    let r : Shamir.Randomness params := fun _ => 2
+    let pk : ZMod 11 := sk • (1 : ZMod 11)
+    let vks : Fin 3 → ZMod 11 := fun j => Shamir.share params r sk j • (1 : ZMod 11)
+    let np : FROST.NoncePair 11 := ⟨1, 1⟩
+    let commits : Fin 3 → FROST.CommitPair (ZMod 11) := fun _ => FROST.commitNonces (1 : ZMod 11) np
+    let m : ZMod 11 := 6
+    let quorum2 : Finset (Fin 3) := {0, 1}
+    let shares2 : Fin 3 → ZMod 11 := fun j =>
+      TS.partialSign pk quorum2 commits m j np (Shamir.share params r sk j)
+    let quorum1 : Finset (Fin 3) := {0}
+    let shares1 : Fin 3 → ZMod 11 := fun j =>
+      TS.partialSign pk quorum1 commits m j np (Shamir.share params r sk j)
+    TS.threshold = 2 ∧
+    (∀ i ∈ quorum2, TS.verifyShare pk quorum2 commits m i (vks i) (shares2 i) = true) ∧
+    (∃ sig, TS.aggregate pk quorum2 commits vks m shares2 = .signature sig ∧
+      TS.verify pk m sig = true) ∧
+    TS.aggregate pk ∅ commits vks m shares1 = .insufficientQuorum ∧
+    (∀ sig, TS.aggregate pk ∅ commits vks m shares1 ≠ .signature sig) ∧
+    TS.verify pk m ⟨0, 0⟩ = false ∧
+    TS.verifyShare pk quorum1 commits m 0 (vks 0) (shares1 0) = true ∧
+    TS.aggregate pk quorum1 commits vks m shares1 = .insufficientQuorum ∧
+    (∀ sig, TS.aggregate pk quorum1 commits vks m shares1 ≠ .signature sig) := by
+  intro params suite toByte TS sk r pk vks np commits m quorum2 shares2 quorum1 shares1
+  have hauth2 : Shamir.authorized params quorum2 := by
+    simp only [Shamir.authorized]
+    decide
+  set ρ2 : Fin 3 → ZMod 11 := fun j =>
+    suite.frostBindingFactor (toByte pk) (toByte (commits 0).D ++ toByte (commits 0).E)
+      (toByte m) [⟨j.val + 1, by omega⟩]
+  set R2 : ZMod 11 := FROST.groupCommit quorum2 commits ρ2
+  have hver2 : ∀ i ∈ quorum2,
+      FROST.verifyShare (1 : ZMod 11) (commits i) (ρ2 i) (FROST.shamirWeight params quorum2 i)
+        (suite.frostChallenge (toByte R2) (toByte pk) (toByte m)) (vks i) (shares2 i) := fun i _ =>
+    FROST.verifyShare_partialSign (1 : ZMod 11) np _ _ _ _
+  have hnotBad2 : ¬ (frostBadShares (1 : ZMod 11) params
+      (fun pk' i _ commits' m' =>
+        suite.frostBindingFactor (toByte pk') (toByte (commits' 0).D ++ toByte (commits' 0).E)
+          (toByte m') [⟨i.val + 1, by omega⟩])
+      (fun R' pk' m' => suite.frostChallenge (toByte R') (toByte pk') (toByte m'))
+      pk quorum2 commits vks m shares2).Nonempty := by
+    rintro ⟨j, hj⟩
+    rw [mem_frostBadShares_iff] at hj
+    exact hj.2 (hver2 j hj.1)
+  have hq2 : params.threshold + 1 ≤ quorum2.card := hauth2
+  have hagg0 : TS.aggregate pk ∅ commits vks m shares1 = .insufficientQuorum := by
+    simp [TS, params, Shamir.zmodShamirParams]
+  have hagg1 : TS.aggregate pk quorum1 commits vks m shares1 = .insufficientQuorum := by
+    simp [TS, quorum1, params, Shamir.zmodShamirParams]
+  refine ⟨rfl, ?_, ⟨FROST.aggregate quorum2 R2 shares2, ?_, ?_⟩, hagg0, ?_, by decide, ?_, hagg1,
+    ?_⟩
+  · intro i hi
+    simp only [TS, frostThresholdSignature, decide_eq_true_eq]
+    exact hver2 i hi
+  · simp only [TS, frostThresholdSignature, hq2, ↓reduceIte]
+    exact ite_eq_right_iff.mpr fun h => absurd h hnotBad2
+  · simp only [TS, frostThresholdSignature_verify, decide_eq_true_eq]
+    exact FROST.verify_aggregate_of_verifyShare (1 : ZMod 11) _ pk m quorum2 commits ρ2 _ _ vks
+      (FROST.sum_shamirWeight_smul_vk params r sk hauth2 (1 : ZMod 11)) hver2
+  · intro _ h
+    cases hagg0.symm.trans h
+  · dsimp only [TS, frostThresholdSignatureOfSuite, frostThresholdSignature, commits, vks, shares1]
+    rw [decide_eq_true_eq]
+    exact FROST.verifyShare_partialSign (1 : ZMod 11) np _ _ _ _
+  · intro _ h
+    cases hagg1.symm.trans h
+
 /-- Interactive boundary witness for `ThresholdSignature.tsSignOracle` (2-of-3 `FROST` over
 `ZMod 11` wired via `frostThresholdSignatureOfSuite`): executes `openSession` → `completeSession` →
 duplicate `completeSession` (observing `.rejected`), confirms honest shares aggregate to a valid
@@ -984,7 +1105,7 @@ private example :
                   match TS.aggregate groupPk quorum commits vks (5 : ZMod 11)
                       (fun i => (honestShares i).getD 0) with
                   | .signature sig => pure ⟨(5 : ZMod 11), sig⟩
-                  | .blame _ => pure ⟨(5 : ZMod 11), ⟨0, 0⟩⟩
+                  | .blame _ | .insufficientQuorum => pure ⟨(5 : ZMod 11), ⟨0, 0⟩⟩
               | _, _ => pure ⟨(5 : ZMod 11), ⟨0, 0⟩⟩
           | _ => pure ⟨(5 : ZMod 11), ⟨0, 0⟩⟩ }
     (∀ keys ∈ (ProbComp.eval TS.keyGen).support,
@@ -1025,12 +1146,13 @@ private example :
         match (if i ∈ corrupt then none else some (nonces i).pub) with
         | some c => c | none => corruptCommits i) = commits :=
       funext fun i => by by_cases hi : i ∈ corrupt <;> simp only [commits, hi, ↓reduceIte]
-    obtain ⟨hacc, _, hvalid⟩ :=
-      frostThresholdSignature_identifiableAbort (1 : ZMod 11) params _ _ keys hkeys quorum hauth
+    obtain ⟨hquorum, hacc, _, hvalid⟩ :=
+      frostThresholdSignature_identifiableAbort (1 : ZMod 11) params _ _ keys hkeys quorum
         commits (5 : ZMod 11) shares
     cases hagg : TS.aggregate keys.groupPk quorum commits keys.verShares 5 shares with
+    | insufficientQuorum => exact absurd (hquorum.mp hagg) (Nat.not_lt.mpr hauth)
     | blame culprits =>
-      obtain ⟨⟨j, hj⟩, hsub, hfail⟩ := hacc culprits hagg
+      obtain ⟨_, ⟨j, hj⟩, hsub, hfail⟩ := hacc culprits hagg
       obtain ⟨sk, r, rfl⟩ := mem_support_frostKeyGen (1 : ZMod 11) params _ _ hkeys
       have hni := (ProbComp.mem_support_sampleEach_iff _ nonces).mp hnonces j
       supp_cases hni [TS, frostThresholdSignatureOfSuite, frostThresholdSignature] with ⟨np, hEq⟩
@@ -1044,7 +1166,7 @@ private example :
       simp only [hcommEq, hagg, ProbOracleComp.runState_pure] at hrest
       rw [show (pure _ : StateT _ ProbComp _) _ = pure (_, _) from rfl] at hrest
       supp_cases hrest with rfl
-      exact ⟨hvalid sig hagg, rfl, List.mem_singleton.mpr rfl⟩
+      exact ⟨(hvalid sig hagg).2, rfl, List.mem_singleton.mpr rfl⟩
   refine ⟨hrun, ?_⟩
   rw [show ProbComp.eval (TS.tsUfCmaExperiment forger) = PMF.pure false from by
     simp only [ThresholdSignature.tsUfCmaExperiment, ThresholdSignature.tsUfCmaExperimentWithCap,

@@ -48,12 +48,13 @@ witnesses, and finite-field non-vacuity checks live in
   `MultiSignature.RogueKeyEUFCMA`) checking aggregate-key freshness
   `(keyAgg forgery.pks, forgery.msg)` (Nick–Ruffing–Seurin, CRYPTO 2021, Section 2.2, locator not
   verified).
-* **Threshold signatures (`ThresholdSignature`):** two-round commit-then-sign `t`-of-`n` interface
-  (contrasting with existing one-round `Cslib.Crypto.Protocols.Threshold.Signature.Scheme`, while
-  reusing its `CombineResult` and `corruptKeys`), with a two-phase rushing signing-session oracle
-  (`ThresholdSignature.tsSignOracle`, `ThresholdSignature.tsUfCmaExperimentWithCap`,
-  `ThresholdSignature.tsUfCmaExperiment`, `ThresholdSignature.TSUFCMA`) and identifiable abort
-  (`ThresholdSignature.IdentifiableAbort`).
+* **Threshold signatures (`ThresholdSignature`, `ThresholdAggregateResult`):** two-round
+  commit-then-sign `t`-of-`n` interface (contrasting with existing one-round
+  `Cslib.Crypto.Protocols.Threshold.Signature.Scheme`, while reusing its `corruptKeys`), with
+  minimum-quorum enforcement (`ThresholdAggregateResult.insufficientQuorum`), a two-phase rushing
+  signing-session oracle (`ThresholdSignature.tsSignOracle`,
+  `ThresholdSignature.tsUfCmaExperimentWithCap`, `ThresholdSignature.tsUfCmaExperiment`,
+  `ThresholdSignature.TSUFCMA`), and identifiable abort (`ThresholdSignature.IdentifiableAbort`).
 
 ## Main results
 
@@ -112,7 +113,7 @@ public section
 namespace Cslib.Crypto.Protocols.Signatures
 
 open Cslib.Crypto Cslib.Probability
-open Cslib.Crypto.Protocols.Threshold.Signature (CombineResult corruptKeys)
+open Cslib.Crypto.Protocols.Threshold.Signature (corruptKeys)
 
 /-! ### 1. Shared Domain Records and Session Table -/
 
@@ -797,8 +798,36 @@ structure ThresholdKeys (Party PK SK : Type) where
   /-- Per-party public verification shares `vk_i`. -/ verShares : Party → PK
   /-- Per-party secret signing key shares `s_i`. -/ secShares : Party → SK
 
-/-- Canonical `t`-of-`n` two-round threshold signature interface (`FROST` / RFC 9591 style) with
-partial-signature verification and identifiable-abort aggregation via `CombineResult`. -/
+/-- Output of `t`-of-`n` threshold signature share aggregation: a combined signature, a set of
+blamed misbehaving parties, or rejection of an unauthorized sub-threshold quorum
+(`quorum.card < threshold`; IRTF RFC 9591, Sections 5 and 5.3). -/
+inductive ThresholdAggregateResult (Party Sig : Type) : Type where
+  /-- Aggregation succeeded with combined signature `sig`. -/
+  | signature (sig : Sig)
+  /-- Aggregation aborted blaming misbehaving signers `culprits`. -/
+  | blame (culprits : Finset Party)
+  /-- Aggregation rejected a sub-threshold quorum (`quorum.card < threshold`). -/
+  | insufficientQuorum
+
+/-- Handwritten `DecidableEq` for `ThresholdAggregateResult` so `decide` unfolds cleanly across
+module boundaries. -/
+instance instDecidableEqThresholdAggregateResult {Party Sig : Type} [DecidableEq Party]
+    [DecidableEq Sig] : DecidableEq (ThresholdAggregateResult Party Sig)
+  | .signature s₁, .signature s₂ =>
+      if h : s₁ = s₂ then isTrue (h ▸ rfl) else isFalse (fun heq => by cases heq; exact h rfl)
+  | .blame c₁, .blame c₂ =>
+      if h : c₁ = c₂ then isTrue (h ▸ rfl) else isFalse (fun heq => by cases heq; exact h rfl)
+  | .insufficientQuorum, .insufficientQuorum => isTrue rfl
+  | .signature _, .blame _ => isFalse (fun heq => by cases heq)
+  | .signature _, .insufficientQuorum => isFalse (fun heq => by cases heq)
+  | .blame _, .signature _ => isFalse (fun heq => by cases heq)
+  | .blame _, .insufficientQuorum => isFalse (fun heq => by cases heq)
+  | .insufficientQuorum, .signature _ => isFalse (fun heq => by cases heq)
+  | .insufficientQuorum, .blame _ => isFalse (fun heq => by cases heq)
+
+/-- Canonical `t`-of-`n` two-round threshold signature interface (`FROST` / IRTF RFC 9591,
+Section 5 (Sections 5.1-5.4)) with partial-signature verification, minimum-quorum enforcement, and
+identifiable-abort aggregation via `ThresholdAggregateResult`. -/
 structure ThresholdSignature (Party PK SK M NonceSec Commit Share Sig : Type) where
   /-- Minimum quorum size `t` required to sign. -/
   threshold : ℕ
@@ -810,9 +839,10 @@ structure ThresholdSignature (Party PK SK M NonceSec Commit Share Sig : Type) wh
   partialSign : PK → Finset Party → (Party → Commit) → M → Party → NonceSec → SK → Share
   /-- Individual partial-signature verification checking party `i`'s share against `vk_i`. -/
   verifyShare : PK → Finset Party → (Party → Commit) → M → Party → PK → Share → Bool
-  /-- Aggregate partial signatures over `quorum` (`CombineResult.signature` or `.blame`). -/
+  /-- Aggregate partial signatures over `quorum` (`ThresholdAggregateResult.signature`, `.blame`,
+  or `.insufficientQuorum`). -/
   aggregate : PK → Finset Party → (Party → Commit) → (Party → PK) → M → (Party → Share) →
-    CombineResult Party Sig
+    ThresholdAggregateResult Party Sig
   /-- Standard single-key verification under `groupPk`. -/
   verify : PK → M → Sig → Bool
 
@@ -845,7 +875,7 @@ variable {Party PK SK M NonceSec Commit Share Sig : Type}
     TS.partialSign keys.groupPk quorum commits m i (nonces i).sec (keys.secShares i)
   return match TS.aggregate keys.groupPk quorum commits keys.verShares m shares with
     | .signature sig => TS.verify keys.groupPk m sig
-    | .blame _ => false
+    | .blame _ | .insufficientQuorum => false
 
 /-- A correct threshold signature scheme passes `honestExperiment quorum m` with probability `1`
 for every authorized quorum `quorum`. -/
@@ -863,28 +893,32 @@ theorem prob_honestExperiment_of_correct [Fintype Party]
   rw [← Experiment.coe_succProbability, Experiment.succProbability,
     Game.succProbability_eq_one_iff.mpr heval, NNReal.coe_one]
 
-/-- **Identifiable abort and robust aggregation**: `.blame culprits` identifies only misbehaving
-signers in `quorum` failing `verifyShare`, every invalid share is blamed, and every `.signature`
-passes `TS.verify`. -/
+/-- **Identifiable abort, minimum-quorum enforcement, and robust aggregation**: sub-threshold
+quorums (`quorum.card < TS.threshold`) are rejected with `.insufficientQuorum` (and authorized
+quorums never return `.insufficientQuorum`), `.blame culprits` occurs only on authorized quorums and
+identifies only misbehaving signers in `quorum` failing `verifyShare`, every invalid share on an
+authorized quorum is blamed, and every `.signature` passes `TS.verify` on an authorized quorum. -/
 @[expose] def IdentifiableAbort (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig) :
     Prop :=
   ∀ keys ∈ (ProbComp.eval TS.keyGen).support,
-    ∀ (quorum : Finset Party), TS.threshold ≤ quorum.card →
-    ∀ (commits : Party → Commit) (m : M) (shares : Party → Share),
+    ∀ (quorum : Finset Party) (commits : Party → Commit) (m : M) (shares : Party → Share),
+      (TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .insufficientQuorum ↔
+        quorum.card < TS.threshold) ∧
       (∀ culprits,
         TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .blame culprits →
-          culprits.Nonempty ∧ culprits ⊆ quorum ∧
+          TS.threshold ≤ quorum.card ∧ culprits.Nonempty ∧ culprits ⊆ quorum ∧
             ∀ j ∈ culprits,
               TS.verifyShare keys.groupPk quorum commits m j (keys.verShares j) (shares j) =
                 false) ∧
-      (∀ j ∈ quorum,
-        TS.verifyShare keys.groupPk quorum commits m j (keys.verShares j) (shares j) = false →
-          ∃ culprits,
-            TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .blame culprits ∧
-              j ∈ culprits) ∧
+      (TS.threshold ≤ quorum.card →
+        ∀ j ∈ quorum,
+          TS.verifyShare keys.groupPk quorum commits m j (keys.verShares j) (shares j) = false →
+            ∃ culprits,
+              TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .blame culprits ∧
+                j ∈ culprits) ∧
       (∀ sig,
         TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .signature sig →
-          TS.verify keys.groupPk m sig = true)
+          TS.threshold ≤ quorum.card ∧ TS.verify keys.groupPk m sig = true)
 
 /-! #### `t`-of-`n` Static-Corruption Unforgeability (`TS-UF-CMA`) -/
 
