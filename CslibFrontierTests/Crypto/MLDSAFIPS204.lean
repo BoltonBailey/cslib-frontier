@@ -98,8 +98,9 @@ private def keyGenVectorCheck : Option Bool := do
 #guard (sign .mlDSA44 [] [] [] (fun _ => 0)).isNone
 
 -- Fast synthetic XOF witnessing positive-path byte-level Algorithm 2/3 signing and verification
--- (exact 255-byte context acceptance vs 256-byte rejection on the same valid secret key,
--- valid-signature `some true`, mismatched-context `some false`, and 256-byte verify `none`).
+-- (exact 255-byte context acceptance vs 256-byte signing `none`, valid-signature `some true`,
+-- mismatched-context `some false`, and 256-byte verify `some false` per the 2026-02-23 NIST
+-- FIPS 204 Section 5.3 Algorithm 3 Step 2 erratum, distinct from XOF exhaustion `none`).
 private def constantStream (value : List Bool → Byte) : ExtendableOutput where
   read x n := List.replicate n (value x)
   length_read _ _ := List.length_replicate
@@ -118,10 +119,14 @@ private def syntheticSignVerifyCheck : Option Bool := do
   let msg := [true, false, true]
   let ctx := List.replicate 255 11
   let σ ← syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg ctx (fun _ => 0)
-  return (syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg (11 :: ctx) (fun _ => 0)).isNone &&
+  let exhausted : Xofs := ⟨constantStream (fun _ => 255), constantStream (fun _ => 255)⟩
+  return ctx.length == 255 && (11 :: ctx).length == 256 &&
+    (syntheticSigningXofs.sign .mlDSA44 keys.secretKey msg (11 :: ctx) (fun _ => 0)).isNone &&
     syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg ctx σ == some true &&
     syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg [11] σ == some false &&
-    (syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg (11 :: ctx) σ).isNone
+    syntheticSigningXofs.verify .mlDSA44 keys.publicKey msg (11 :: ctx) σ == some false &&
+    (exhausted.verify .mlDSA44 keys.publicKey msg ctx σ).isNone &&
+    exhausted.verify .mlDSA44 keys.publicKey msg (11 :: ctx) σ == some false
 
 #guard syntheticSignVerifyCheck == some true
 
@@ -150,7 +155,31 @@ private def digest44 : List Byte := (List.finRange 32).map (fun i => Fin.ofNat 2
 #guard (sigDecode .mlDSA44 (signature digest44 (1 :: List.replicate 83 0))).isNone
 
 #guard verify .mlDSA44 [] [] [] [] == some false
-#guard verify .mlDSA44 [] [] (List.replicate 256 0) [] == none
+#guard verify .mlDSA44 [] [] (List.replicate 256 0) [] == some false
+
+-- Concrete FIPS 202 SHAKE `verify` and `verifyWithExpansion` boundary check at `|ctx| = 255`
+-- vs `|ctx| = 256` across all three FIPS 204 security levels on a well-formed encoded public key
+-- and valid accepting signature (`A = 0, t = 0, z = 0, h = 0`), distinguishing Step 2
+-- overlong-context rejection (`some false`) from Appendix C XOF exhaustion (`none`).
+private def concreteVerifyContextBoundaryCheck (s : Level) : Bool :=
+  let pk := encodePublic s (List.replicate 32 0) (fun _ _ => 0)
+  let msg := [true, false, true, true]
+  let ctx255 := List.replicate 255 0x42
+  let ctx256 := 0x42 :: ctx255
+  let μ := messageRepresentative pk (formatMessage msg ctx255)
+  let d := commitmentDigest s (fun _ _ => 0) μ
+  let sig := encodeSignature s ⟨d, fun _ _ => 0, fun _ _ => false⟩
+  let zeroMatrix : PublicMatrix s := fun _ _ _ => 0
+  ctx255.length == 255 && ctx256.length == 256 &&
+    verifyWithExpansion s (fun _ => some zeroMatrix) pk msg ctx255 sig == some true &&
+    verifyWithExpansion s (fun _ => some zeroMatrix) pk msg ctx256 sig == some false &&
+    (verifyWithExpansion s (fun _ => none) pk msg ctx255 sig).isNone &&
+    verifyWithExpansion s (fun _ => none) pk msg ctx256 sig == some false &&
+    verify s pk msg ctx256 sig == some false
+
+#guard concreteVerifyContextBoundaryCheck .mlDSA44
+#guard concreteVerifyContextBoundaryCheck .mlDSA65
+#guard concreteVerifyContextBoundaryCheck .mlDSA87
 
 -- The ten-bit coefficients 0, 1, 1023 and 2 cross byte boundaries. The first two
 -- distinguish the rounding tie at 4096 from its successor.
@@ -438,7 +467,7 @@ example {α : Type} (H : Xofs) (s : Level) (key : List Byte) (q : SigningQuery)
   simp [Xofs.signDigestQueriesWithMask, Nat.not_le.mpr hq]
 
 example (H : Xofs) (s : Level) (pk : List Byte) (f : Forgery) (hf : 255 < f.context.length) :
-    H.verifyDigestQueries s pk f = pure none := by
+    H.verifyDigestQueries s pk f = pure (some false) := by
   simp [Xofs.verifyDigestQueries, hf]
 
 end DigestSigningQueries

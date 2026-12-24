@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumCommitmentRegister
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
-public import CslibFrontier.Languages.Probabilistic.QueriesWith
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
+import CslibFrontier.Languages.Probabilistic.QueriesWith
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Union
@@ -294,11 +294,12 @@ theorem Xofs.signingOracle_eq_digestQueries (H : Xofs) (s : Level) (D) (key : Li
   exact Xofs.signingOracle_eq ..
 
 /-- Run the full FIPS verifier on the digest register. Only the representative and the
-recomputed commitment can consult an installed row. Invalid encodings reject and exhausted
-matrix or sparse-challenge expansions return the FIPS error. -/
+recomputed commitment can consult an installed row. Overlong contexts and invalid encodings
+reject with `some false` ([NISTFIPS204], Section 5.3 Algorithm 3, 2026-02-23 erratum), and
+exhausted matrix or sparse-challenge expansions return the Appendix C error `none`. -/
 @[expose] def Xofs.verifyDigestQueries (H : Xofs) (s : Level) (pk : List Byte) (f : Forgery) :
     DigestReads s (Option Bool) :=
-  if f.context.length > 255 then pure none else
+  if f.context.length > 255 then pure (some false) else
   if pk.length != 32 + 320 * s.params.k then pure (some false) else
   match sigDecode s f.signature with
   | none => pure (some false)
@@ -332,9 +333,8 @@ theorem Xofs.evalPure_verifyDigestQueries (H : Xofs) (s : Level) (D) (pk : List 
       (H.withDigestRegister s D).verify s pk f.message f.context f.signature := by
   let G := H.withDigestRegister s D
   by_cases hc : f.context.length ≤ 255
-  · simp only [Xofs.verifyDigestQueries, not_lt_of_ge hc, ↓reduceIte, Xofs.verify,
-      Xofs.verifyWithExpansion_eq, guard, hc, Option.pure_def, Option.bind_eq_bind,
-      Option.bind_some]
+  · simp only [Xofs.verifyDigestQueries, gt_iff_lt, not_lt_of_ge hc, ↓reduceIte, Xofs.verify,
+      Xofs.verifyWithExpansion_eq]
     by_cases hk : pk.length = 32 + 320 * s.params.k
     · simp only [hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
       cases hd : sigDecode s f.signature with
@@ -360,8 +360,7 @@ theorem Xofs.evalPure_verifyDigestQueries (H : Xofs) (s : Level) (D) (pk : List 
           | none => rfl
           | some c =>
             simp only [OracleComp.evalPure_bind, OracleComp.evalPure_query,
-              OracleComp.evalPure_pure, eval_rep, Xofs.messageRepresentative, hash,
-              Option.bind_some]
+              OracleComp.evalPure_pure, eval_rep, Xofs.messageRepresentative, hash]
             let μ := (H.withDigestRegister s D).representativeFromTr (H.h256.readBytes pk 64)
               (formatMessage f.message f.context)
             have hμ : μ.length = 512 := by
@@ -372,7 +371,7 @@ theorem Xofs.evalPure_verifyDigestQueries (H : Xofs) (s : Level) (D) (pk : List 
             exact congrArg (fun bytes => some (decide (ResponseShort s.params σ.z) &&
               decide (bytes = σ.digest))) (digest_at H s D w hμ).symm
     · simp [hk, bne_iff_ne]
-  · simp [Xofs.verifyDigestQueries, Xofs.verify, Xofs.verifyWithExpansion_eq, hc, guard,
+  · simp [Xofs.verifyDigestQueries, Xofs.verify, Xofs.verifyWithExpansion_eq,
       Nat.lt_of_not_ge hc]
 
 open scoped ENNReal

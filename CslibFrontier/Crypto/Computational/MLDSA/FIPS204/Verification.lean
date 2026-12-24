@@ -22,8 +22,8 @@ reduction, and classical self-target forking on fixed-length commitment digests.
 
 * `Cslib.Crypto.MLDSA.FIPS204.formatMessage`, `Xofs.check`, `Xofs.verifyInternalWith`,
   `verifyInternal`, `Xofs.verifyWithExpansion`, `verifyWithExpansion`, `Xofs.verify`, `verify`:
-  Algorithms 3 and 8 byte-level verification distinguishing malformed signatures (`some false`)
-  from XOF exhaustion (`none`).
+  Algorithms 3 and 8 byte-level verification distinguishing verification rejection (`some false`,
+  including contexts over 255 bytes and malformed keys or signatures) from XOF exhaustion (`none`).
 * `Cslib.Crypto.MLDSA.FIPS204.Xofs.algebraicHash`, `algebraicHash`, `Forgery`, `formattedMessage`,
   `candidate`: algebraic hash view of Algorithm 29, byte-level forgery records, and self-target
   candidates.
@@ -61,7 +61,9 @@ invariant, and successful Algorithm 29 expansion explicit alongside `IsSelfTarge
 ## References
 
 * [NIST FIPS 204, *Module-Lattice-Based Digital Signature Standard*][NISTFIPS204],
-  Algorithms 2, 3, 6, 8, and Appendix C.
+  Section 5.3 Algorithm 3 (with 2026-02-23 Section 5.3
+  [Errata](https://csrc.nist.gov/files/pubs/fips/204/final/docs/fips-204-potential-updates.xlsx)),
+  Algorithms 2, 6, 8, and Appendix C.
 -/
 
 public section
@@ -130,13 +132,15 @@ theorem formatMessage_inj {m n : List Bool} {c d : List Byte} (hc : c.length ≤
 uniform Appendix C error for an exhausted SHAKE rejection stream is `none`. -/
 @[expose] def verifyInternal (s : Level) := Xofs.verifyInternalWith Xofs.shake s (expandA s)
 
-/-- Algorithm 3 with the public matrix expansion supplied at its call site. The context and
-signature checks, message hashing, challenge expansion, and full digest comparison are shared
-with the concrete verifier. -/
+/-- Algorithm 3 ([NISTFIPS204], Section 5.3, with the 2026-02-23 Section 5.3 erratum returning
+`false` rather than `⊥` when `ctx.length > 255`) with the public matrix expansion supplied at its
+call site. Contexts longer than 255 bytes return `some false` (distinct from Appendix C XOF
+exhaustion `none`), and the public-key, signature, message-hashing, challenge-expansion, and full
+digest checks are shared with the concrete verifier. -/
 @[expose] def Xofs.verifyWithExpansion (H : Xofs) (s : Level)
     (expand : List Byte → Option (PublicMatrix s))
     (pk : List Byte) (message : List Bool) (ctx signature : List Byte) : Option Bool := do
-  guard (ctx.length ≤ 255)
+  if ctx.length > 255 then return false
   H.verifyInternalWith s expand pk (formatMessage message ctx) signature
 
 /-- Unfold `Xofs.verifyWithExpansion` into its context check, public-key length check, signature
@@ -145,7 +149,7 @@ theorem Xofs.verifyWithExpansion_eq (H : Xofs) (s : Level)
     (expand : List Byte → Option (PublicMatrix s))
     (pk : List Byte) (message : List Bool) (ctx signature : List Byte) :
     H.verifyWithExpansion s expand pk message ctx signature = (do
-      guard (ctx.length ≤ 255)
+      if ctx.length > 255 then return false
       if pk.length != 32 + 320 * s.params.k then return false
       let some σ := sigDecode s signature | return false
       let matrix ← expand (pk.take 32)
@@ -154,9 +158,7 @@ theorem Xofs.verifyWithExpansion_eq (H : Xofs) (s : Level)
         decide (H.commitmentDigest s (hintedCommitment s (publicKey s pk matrix) σ c)
           (H.messageRepresentative pk (formatMessage message ctx)) = σ.digest)) := by
   unfold Xofs.verifyWithExpansion Xofs.verifyInternalWith Xofs.check
-  by_cases hc : ctx.length ≤ 255 <;>
-    simp only [guard, hc, ↓reduceIte, failure, Option.pure_def, Option.bind_eq_bind,
-      Option.bind_some, Option.bind_none]
+  rfl
 
 /-- FIPS 202 specialization of `Xofs.verifyWithExpansion`. -/
 abbrev verifyWithExpansion := Xofs.verifyWithExpansion Xofs.shake
@@ -167,7 +169,7 @@ theorem context_length_of_verifyWithExpansion {H : Xofs} {s : Level}
     {ctx sig : List Byte} (hv : H.verifyWithExpansion s expand pk msg ctx sig = some true) :
     ctx.length ≤ 255 := by
   by_contra hc
-  simp [Xofs.verifyWithExpansion, guard, hc] at hv
+  simp [Xofs.verifyWithExpansion, Nat.lt_of_not_ge hc] at hv
 
 /-- On freshly encoded public bytes, the verifier reads exactly the published seed. Once its
 matrix has been obtained from the shared oracle it can be reused in the digest check. -/
@@ -179,8 +181,9 @@ theorem verifyWithExpansion_encodePublic (s : Level) (expand : List Byte → Opt
   simp only [verifyWithExpansion, Xofs.verifyWithExpansion, Xofs.verifyInternalWith,
     take_encodePublic, hA]
 
-/-- Pure ML-DSA verification (Algorithm 3): format the context and the bit-string message,
-then run Algorithm 8. Contexts longer than 255 bytes return the specified error. -/
+/-- Pure ML-DSA verification ([NISTFIPS204], Section 5.3, Algorithm 3): reject contexts longer
+than 255 bytes with `some false` (per the 2026-02-23 Section 5.3 erratum, distinct from XOF
+exhaustion `none`), otherwise format the context and bit-string message and run Algorithm 8. -/
 @[expose] def Xofs.verify (H : Xofs) (s : Level) := H.verifyWithExpansion s (H.expandA s)
 
 /-- The two verifiers return the same Boolean or error if their matrix, bounded sparse
@@ -200,14 +203,14 @@ theorem Xofs.verify_congr_of_reads {H G : Xofs} (s : Level) (pk : List Byte)
   unfold Xofs.verify Xofs.verifyWithExpansion Xofs.verifyInternalWith
   by_cases hc : ctx.length ≤ 255
   · by_cases hk : pk.length = 32 + 320 * s.params.k
-    · simp only [guard, hc, hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-        Option.pure_def, Option.bind_eq_bind, Option.bind_some]
+    · simp only [gt_iff_lt, not_lt_of_ge hc, hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+        Option.pure_def, Option.bind_eq_bind]
       cases hd : sigDecode s sig with
       | none => rfl
       | some σ => simp only [matrix, challenge _ (length_digest_of_sigDecode hd),
           rep hc hk, Xofs.check, digest]
-    · simp only [guard, hc, bne_iff_ne, ne_eq, hk, not_false_eq_true, ↓reduceIte]
-  · simp only [guard, hc, ↓reduceIte, failure, Option.bind_eq_bind, Option.bind_none]
+    · simp only [gt_iff_lt, not_lt_of_ge hc, bne_iff_ne, ne_eq, hk, not_false_eq_true, ↓reduceIte]
+  · simp only [gt_iff_lt, Nat.lt_of_not_ge hc, ↓reduceIte]
 
 /-- FIPS 202 specialization of `Xofs.verify`. -/
 abbrev verify := Xofs.verify Xofs.shake
@@ -259,20 +262,19 @@ theorem verifyWithMatrix_eq_some_true_iff (s : Level) (bytes : List Byte) (A : P
   unfold verifyWithExpansion Xofs.verifyWithExpansion Xofs.verifyInternalWith
   by_cases hctx : f.context.length ≤ 255
   · by_cases hlen : bytes.length = 32 + 320 * s.params.k
-    · simp only [guard, hctx, hlen, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-        Option.pure_def, Option.bind_eq_bind, Option.bind_some, true_and]
+    · simp only [gt_iff_lt, not_lt_of_ge hctx, hctx, hlen, bne_self_eq_false, Bool.false_eq_true,
+        ↓reduceIte, Option.pure_def, Option.bind_eq_bind, true_and]
       cases hσ : sigDecode s f.signature with
       | none =>
         simp only [Option.some.injEq, Bool.false_eq_true, reduceCtorEq, false_and, exists_false]
       | some σ =>
-        simp only [Option.bind_eq_some_iff, Option.some.injEq, Xofs.check,
+        simp only [Option.bind_some, Option.bind_eq_some_iff, Option.some.injEq, Xofs.check,
           Bool.and_eq_true, decide_eq_true_eq, formattedMessage]
         exact ⟨fun ⟨c, hc, h⟩ => ⟨σ, c, rfl, hc, h⟩, fun ⟨_, c, hσ', hc, h⟩ => hσ' ▸ ⟨c, hc, h⟩⟩
-    · simp only [guard, hctx, hlen, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte,
-        Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq,
-        Bool.false_eq_true, false_and, true_and]
-  · simp only [guard, hctx, ↓reduceIte, failure, Option.bind_eq_bind, Option.bind_none,
-      reduceCtorEq, false_and]
+    · simp only [gt_iff_lt, not_lt_of_ge hctx, hctx, hlen, bne_iff_ne, ne_eq, not_false_eq_true,
+        ↓reduceIte, Option.pure_def, Option.some.injEq, Bool.false_eq_true, false_and, true_and]
+  · simp only [gt_iff_lt, Nat.lt_of_not_ge hctx, hctx, ↓reduceIte, Option.pure_def,
+      Option.some.injEq, Bool.false_eq_true, false_and]
 
 /-- Construct a self-target MSIS candidate from a public key, message representative,
 decoded signature `(z, h)`, and challenge polynomial `c`. -/
@@ -302,8 +304,8 @@ theorem parsed_of_verifyWithExpansion {bytes : List Byte}
       H.sampleInBall s σ.digest = some c ∧ ResponseShort s.params σ.z ∧
       H.commitmentDigest s (hintedCommitment s (publicKey s bytes A) σ c)
         (H.messageRepresentative bytes (formattedMessage f)) = σ.digest := by
-  unfold Xofs.verifyWithExpansion Xofs.verifyInternalWith at hv
-  obtain ⟨_, _, hv⟩ := Option.bind_eq_some_iff.mp hv
+  have hctx : ¬ 255 < f.context.length := not_lt_of_ge (context_length_of_verifyWithExpansion hv)
+  simp only [Xofs.verifyWithExpansion, gt_iff_lt, hctx, ↓reduceIte, Xofs.verifyInternalWith] at hv
   by_cases hk : bytes.length = 32 + 320 * s.params.k
   · cases hσ : sigDecode s f.signature with
     | none =>
@@ -371,10 +373,11 @@ theorem verifyWithExpansion_of_recovered
     H.verifyWithExpansion s expand (encodePublic s rho.toList t)
       f.message f.context f.signature = some true := by
   simp only [formattedMessage] at hd
-  simp only [Xofs.verifyWithExpansion, Xofs.verifyInternalWith, guard, length_encodePublic,
-    FixedBytes.length_toList, hctx, hσ, hc, hA, Xofs.check, hz, hintedCommitment_encodePublic,
-    ↓reduceIte, bne_self_eq_false, Bool.false_eq_true, Option.pure_def,
-    Option.bind_eq_bind, Option.bind_some, take_encodePublic, decide_true, Bool.and_self, hd]
+  simp only [Xofs.verifyWithExpansion, Xofs.verifyInternalWith, gt_iff_lt, not_lt_of_ge hctx,
+    length_encodePublic, FixedBytes.length_toList, hσ, hc, hA, Xofs.check, hz,
+    hintedCommitment_encodePublic, ↓reduceIte, bne_self_eq_false, Bool.false_eq_true,
+    Option.pure_def, Option.bind_eq_bind, Option.bind_some, take_encodePublic, decide_true,
+    Bool.and_self, hd]
 
 end VerifyRecovery
 

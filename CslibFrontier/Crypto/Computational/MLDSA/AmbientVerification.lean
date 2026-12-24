@@ -112,13 +112,13 @@ private theorem verify_of_sameRepresentative {C : QuantumSigningForger} {s : Lev
   have hpk : pk.length = 32 + 320 * s.params.k := by
     rw [Xofs.verify, Xofs.verifyWithExpansion_eq] at hv
     by_contra hne
-    simp [guard, hctx, hne] at hv
+    simp [gt_iff_lt, not_lt_of_ge hctx, hne] at hv
   change G.messageRepresentative pk (formatMessage f.message f.context) =
     base.messageRepresentative pk (formatMessage f.message f.context) at rep
   change base.verify s pk f.message f.context f.signature = some true
   rw [Xofs.verify, Xofs.verifyWithExpansion_eq]
-  simp only [guard, hctx, ↓reduceIte, hpk, bne_self_eq_false, Bool.false_eq_true, hd,
-    (r.history.matrix (pk.take 32)).symm.trans hA, challenge, Option.bind_eq_bind,
+  simp only [gt_iff_lt, not_lt_of_ge hctx, ↓reduceIte, hpk, bne_self_eq_false, Bool.false_eq_true,
+    hd, (r.history.matrix (pk.take 32)).symm.trans hA, challenge, Option.bind_eq_bind,
     Option.bind_some, Option.pure_def, Option.some.injEq, Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨short, by simpa only [Xofs.commitmentDigest, formattedMessage, ← rep] using unchanged⟩
 
