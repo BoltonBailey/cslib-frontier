@@ -47,18 +47,19 @@ public section
 
 namespace Cslib.Query
 
+open Cslib.ForMathlib.Fin (zeroPadNat)
 open Cslib.ForMathlib.Polynomial (findGreatest_coeff_ne_zero)
 open FieldQuery Polynomial PolynomialEuclid Code Code.BerlekampMasseyBCHForney
 
 variable {F : Type} {n r : ℕ}
 
-/-- Recover the error word from `w` using all `r` parity checks. The syndrome
-vector becomes a polynomial by copying its coefficients. The degree scan uses
-only equality with zero, and neither the error count nor the codeword is supplied. -/
-def grsDecodeEuclid [Semiring F] [DecidableEq F] (loc : Fin n → F) (r : ℕ) (v w : Fin n → F) :
-    FreeM (FieldQuery F) (Fin n → F) := do
+/-- Recover the error word from `w` using all `r` parity checks. The syndrome vector
+is padded with zeros beyond position `r`. The degree scan uses only equality with zero,
+and neither the error count nor the codeword is supplied. -/
+def grsDecodeEuclid [Zero F] [One F] [DecidableEq F] (loc : Fin n → F) (r : ℕ)
+    (v w : Fin n → F) : FreeM (FieldQuery F) (Fin n → F) := do
   let s ← grsSyndrome loc r v w
-  let p ← euclidKeyEquation r (ofFn r s).coeff
+  let p ← euclidKeyEquation r (zeroPadNat s)
   let L := Nat.findGreatest (fun i => p.companion i ≠ 0) r
   forney L loc v p.companion p.remainder
 
@@ -89,8 +90,8 @@ theorem grsDecodeEuclid_spec [Field F] [DecidableEq F] {loc v c e : Fin n → F}
   have hscan := findGreatest_coeff_ne_zero (p := out.t) (r := r) (hd.le.trans (by omega))
   obtain ⟨heval, hcost⟩ := euclidKeyEquation_spec hS
   rw [hd, ← FreeM.countQueries_eq_cost_one] at hcost
-  simp only [grsDecodeEuclid, FreeM.eval_bind, FreeM.countQueries_bind, ofFn_eval_grsSyndrome,
-    countQueries_grsSyndrome]
+  simp only [grsDecodeEuclid, FreeM.eval_bind, FreeM.countQueries_bind,
+    zeroPadNat_eval_grsSyndrome, countQueries_grsSyndrome]
   rw [heval, hscan, hd]
   constructor
   · rw [eval_forney loc v hd.le hg]
@@ -101,11 +102,12 @@ theorem grsDecodeEuclid_spec [Field F] [DecidableEq F] {loc v c e : Fin n → F}
 
 /-- Recover errors by synthesizing a minimal recurrence, then applying Forney's
 formula at the roots of its connection polynomial. -/
-noncomputable def grsDecodeBM [Field F] [DecidableEq F] (loc : Fin n → F) (r : ℕ)
+def grsDecodeBM [Zero F] [One F] [DecidableEq F] (loc : Fin n → F) (r : ℕ)
     (v w : Fin n → F) : FreeM (FieldQuery F) (Fin n → F) := do
   let s ← grsSyndrome loc r v w
-  let p ← RecurrencePair.synthesizeQuery (ofFn r s) r
-  forney p.σ.natDegree loc v p.σ.coeff p.ω.coeff
+  let p ← RecurrencePair.synthesizeQuery (zeroPadNat s) r
+  let L := Nat.findGreatest (fun i => p.σ i ≠ 0) r
+  forney L loc v p.σ p.ω
 
 /-- Correctness and original field-query bound with Figure 6.5 in the key-equation
 step. Synthesis and Forney recovery cost zero queries on the zero syndrome. -/
@@ -120,9 +122,11 @@ theorem grsDecodeBM_spec [Field F] [DecidableEq F] {loc v c e : Fin n → F}
   obtain ⟨_, hs, ho⟩ := grs_keySolvers hn hi hv hc he
   have hcost := RecurrencePair.count_synthesizeQuery_le
     (bchSyndromePrefix loc 0 r ((c + e) * v)) r
+  have hscan := findGreatest_coeff_ne_zero (p := (grsErrorPair loc v e).σ) (r := r)
+    (hd.le.trans (by omega))
   rw [hs, ho] at hcost
-  simp only [grsDecodeBM, FreeM.eval_bind, FreeM.countQueries_bind, ofFn_eval_grsSyndrome,
-    countQueries_grsSyndrome, RecurrencePair.eval_synthesizeQuery, hs, hd]
+  simp only [grsDecodeBM, FreeM.eval_bind, FreeM.countQueries_bind, zeroPadNat_eval_grsSyndrome,
+    countQueries_grsSyndrome, RecurrencePair.eval_synthesizeQuery, hs, hscan, hd]
   constructor
   · rw [eval_forney loc v hd.le hg]
     exact grsForneyErrors_eq hn hi hv e

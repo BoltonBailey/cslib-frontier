@@ -12,20 +12,30 @@ public import CslibFrontier.Foundations.Data.Code.PolynomialRecurrence
 public import CslibFrontier.Algorithms.Lean.Query.Arith.BulkOps
 import CslibFrontier.Algorithms.Lean.Query.Arith.MatMul
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
-import Mathlib.Algebra.Polynomial.OfFn
+import CslibFrontier.Foundations.Data.Fin.ZeroPad
 
 /-!
 # Field queries for polynomial Berlekamp–Massey synthesis
 
 We count addition, subtraction, multiplication and inversion calls to the honest
-`FieldQuery` oracle. The input polynomial is given by coefficients. Equality tests,
-indexing, copying coefficients and integer arithmetic are free in this model.
-The noncomputable program models field queries only. It gives no machine-time bound.
+`FieldQuery` oracle. The input polynomial is given by raw coefficient arrays `ℕ → F`.
+The query programs use only `[Zero F]`, `[One F]`, and `[DecidableEq F]`, routing all
+field arithmetic through `FieldQuery`. Equality tests, degree scans, indexing, copying
+coefficients and integer arithmetic are free in this model. The program models field
+queries only and gives no machine-time bound.
+
+## Main definitions
+
+* `CoeffPair`: raw coefficient-array representation of a recurrence pair.
+* `synthesizeQuery`: computable `FieldQuery` program for [Roth2006], Figure 6.5,
+  parameterized without `[Field F]`.
 
 ## Main results
 
-* `eval_synthesizeQuery` returns the pair computed by [Roth2006], Figure 6.5 on p. 200.
+* `eval_synthesizeQuery` returns the coefficient arrays of the pair computed by
+  [Roth2006], Figure 6.5 on p. 200.
 * `count_synthesizeQuery_le` bounds the queries by 17 times the prefix length times
   the minimum order. This constant is original.
 -/
@@ -35,16 +45,107 @@ public section
 namespace Cslib.Code.BerlekampMasseyBCHForney.RecurrencePair
 
 open Polynomial Cslib.Query Cslib.Query.FieldQuery
+open Cslib.ForMathlib.Fin (zeroPadNat zeroPadNat_of_not_lt)
+open Cslib.ForMathlib.Polynomial (findGreatest_coeff_ne_zero)
+
+/-- A candidate recurrence represented by raw coefficient arrays in ascending order. -/
+@[ext] structure CoeffPair (F : Type) where
+  /-- Coefficients of the connection polynomial. -/
+  σ : ℕ → F
+  /-- Coefficients of the evaluator polynomial. -/
+  ω : ℕ → F
+
+/-- Internal state holding the current recurrence and shifted comparison pair as raw
+coefficient arrays. Maintained by `runQuery` so that after prefix `i`, both polynomials in
+`current` have degree at most `i`. -/
+private structure CoeffState (F : Type) where
+  /-- Current recurrence pair `(σᵢ, ωᵢ)`. -/
+  current : CoeffPair F
+  /-- Saved comparison pair. -/
+  backup : CoeffPair F
+
+section QueryPrograms
+
+variable {F : Type}
+
+private def discrepancyQuery [Zero F] (p b : ℕ → F) (d i : ℕ) :
+    FreeM (FieldQuery F) F :=
+  ofArith (schoolbookDot (d + 1) (fun j => p j) (fun j => b (i - j)))
+
+private def shiftCoeffs [Zero F] (p : ℕ → F) : ℕ → F
+  | 0 => 0
+  | j + 1 => p j
+
+private def combineQuery [Zero F] (p q : ℕ → F) (d : F) (n : ℕ) :
+    FreeM (FieldQuery F) (ℕ → F) := do
+  let v ← FreeM.tabulate (n + 1) fun j => do
+    doSub (p j) (← doMul d (q j))
+  return zeroPadNat v
+
+private def scaleQuery [Zero F] (p : ℕ → F) (deg : ℕ) (d : F) :
+    FreeM (FieldQuery F) (ℕ → F) := do
+  let v ← FreeM.tabulate (deg + 1) fun j => doMul d (p j)
+  return shiftCoeffs (zeroPadNat v)
+
+private def backupQuery [Zero F] [DecidableEq F] (P Q : CoeffPair F) (i u dσ dω : ℕ) (d : F) :
+    FreeM (FieldQuery F) (CoeffPair F) := do
+  if d ≠ 0 ∧ 2 * u ≤ i then
+    let c ← doInv d
+    return ⟨← scaleQuery P.σ dσ c, ← scaleQuery P.ω dω c⟩
+  else
+    return ⟨shiftCoeffs Q.σ, shiftCoeffs Q.ω⟩
+
+/-- Internal query program for one iteration of [Roth2006], Figure 6.5. Assumes `st` is the
+prefix-`i` state reached by `runQuery` (both `st.current.σ` and `st.current.ω` have degree at
+most `i`, matching the scan bound `i` and truncation to the updated order; see
+`eval_runQuery`). -/
+private def stepQuery [Zero F] [DecidableEq F] (b : ℕ → F) (i : ℕ) (st : CoeffState F) :
+    FreeM (FieldQuery F) (CoeffState F) := do
+  let dσ := Nat.findGreatest (fun j => st.current.σ j ≠ 0) i
+  let dω := Nat.findGreatest (fun j => st.current.ω j ≠ 0) i
+  let d ← discrepancyQuery st.current.σ b dσ i
+  let u := max dσ (if st.current.ω dω = 0 then 0 else dω + 1)
+  let v := if d = 0 then u else max u (i + 1 - u)
+  let σ ← combineQuery st.current.σ st.backup.σ d v
+  let ω ← combineQuery st.current.ω st.backup.ω d v
+  let backup ← backupQuery st.current st.backup i u dσ dω d
+  return ⟨⟨σ, ω⟩, backup⟩
+
+/-- Internal synthesis loop by field queries. Initialization queries `0 - 1` for the constant
+coefficient of the initial shifted comparison evaluator. -/
+private def runQuery [Zero F] [One F] [DecidableEq F] (b : ℕ → F) :
+    ℕ → FreeM (FieldQuery F) (CoeffState F)
+  | 0 => do
+    let d ← doSub (0 : F) 1
+    return ⟨⟨fun j => if j = 0 then 1 else 0, fun _ => 0⟩,
+      ⟨fun _ => 0, fun j => if j = 0 then d else 0⟩⟩
+  | i + 1 => do
+    let st ← runQuery b i
+    stepQuery b i st
+
+/-- Synthesize the polynomial pair, returning the initial pair directly for an all-zero
+prefix. The zero tests use no field arithmetic. -/
+@[nospecialize, noinline] def synthesizeQuery [Zero F] [One F] [DecidableEq F] (b : ℕ → F) (n : ℕ) :
+    FreeM (FieldQuery F) (CoeffPair F) :=
+  if ∀ j : Fin n, b j = 0 then
+    pure ⟨fun j => if j = 0 then 1 else 0, fun _ => 0⟩
+  else CoeffState.current <$> runQuery b n
+
+end QueryPrograms
+
+section Correctness
 
 variable {F : Type} [Field F] [DecidableEq F]
 
-private noncomputable def discrepancyQuery (p b : F[X]) (i : ℕ) :
-    FreeM (FieldQuery F) F :=
-  ofArith (schoolbookDot (p.natDegree + 1) (fun j => p.coeff j) (fun j => b.coeff (i - j)))
+private abbrev coeffPair (P : RecurrencePair F) : CoeffPair F :=
+  ⟨P.σ.coeff, P.ω.coeff⟩
+
+private abbrev coeffState (st : State F) : CoeffState F :=
+  ⟨coeffPair st.current, coeffPair st.backup⟩
 
 omit [DecidableEq F] in
 private theorem eval_discrepancyQuery (p b : F[X]) (i : ℕ) (h : p.natDegree ≤ i) :
-    (discrepancyQuery p b i).eval honest = (p * b).coeff i := by
+    (discrepancyQuery p.coeff b.coeff p.natDegree i).eval honest = (p * b).coeff i := by
   rw [discrepancyQuery, ofArith, FreeM.eval_liftM, eval_schoolbookDot _ (fun _ _ => rfl)
     (fun _ _ => rfl), poly_coeff_mul_eq_sum_range,
     ← Finset.sum_range (fun j => p.coeff j * b.coeff (i - j))]
@@ -53,93 +154,58 @@ private theorem eval_discrepancyQuery (p b : F[X]) (i : ℕ) (h : p.natDegree �
   rw [coeff_eq_zero_of_natDegree_lt (by omega), zero_mul]
 
 omit [DecidableEq F] in
-private theorem count_discrepancyQuery (p b : F[X]) (i : ℕ) :
-    (discrepancyQuery p b i).countQueries honest = 2 * p.natDegree + 1 := by
+private theorem count_discrepancyQuery (p b : ℕ → F) (d i : ℕ) :
+    (discrepancyQuery p b d i).countQueries honest = 2 * d + 1 := by
   rw [discrepancyQuery, ofArith, FreeM.countQueries, FreeM.cost_liftM]
-  convert cost_schoolbookDot (S := F) ArithQuery.honest 1 1 (p.natDegree + 1)
-    (fun j => p.coeff j) (fun j => b.coeff (i - j)) using 1
+  convert cost_schoolbookDot (S := F) ArithQuery.honest 1 1 (d + 1)
+    (fun j => p j) (fun j => b (i - j)) using 1
   · congr 1
     all_goals funext ι q
     all_goals cases q <;> rfl
   · omega
 
-private noncomputable def shiftCoeffs (p : F[X]) : F[X] :=
-  ofFn (p.natDegree + 2) (Fin.cases 0 fun j => p.coeff j)
-
-private theorem shiftCoeffs_eq (p : F[X]) : shiftCoeffs p = X * p := by
-  ext j
+omit [DecidableEq F] in
+private theorem shiftCoeffs_eq (p : F[X]) : shiftCoeffs p.coeff = (X * p).coeff := by
+  funext j
   rcases j with _ | j
   · simp [shiftCoeffs]
-  rw [coeff_X_mul]
-  by_cases hj : j < p.natDegree + 1
-  · rw [shiftCoeffs, ofFn_coeff_eq_val_of_lt _ (Nat.succ_lt_succ hj)]
-    exact Fin.cases_succ ⟨j, hj⟩
-  rw [shiftCoeffs, ofFn_coeff_eq_zero_of_ge _ (by omega), coeff_eq_zero_of_natDegree_lt (by omega)]
+  · simp [shiftCoeffs, coeff_X_mul]
 
-private noncomputable def combineQuery (p q : F[X]) (d : F) (n : ℕ) :
-    FreeM (FieldQuery F) F[X] := do
-  let v ← FreeM.tabulate (n + 1) fun j => do
-    doSub (p.coeff j) (← doMul d (q.coeff j))
-  return ofFn (n + 1) v
-
+omit [DecidableEq F] in
 private theorem eval_combineQuery (p q : F[X]) (d : F) (n : ℕ)
     (h : (p - C d * q).natDegree ≤ n) :
-    (combineQuery p q d n).eval honest = p - C d * q := by
+    (combineQuery p.coeff q.coeff d n).eval honest = (p - C d * q).coeff := by
   rw [combineQuery, FreeM.eval_bind, FreeM.eval_tabulate, FreeM.eval_pure]
-  apply Eq.trans _ (ofFn_comp_toFn_eq_id_of_natDegree_lt (Nat.lt_succ_of_le h))
-  congr 1
   funext j
-  simp [honest, toFn]
+  by_cases hj : j < n + 1
+  · simp [hj, honest]
+  · rw [zeroPadNat_of_not_lt _ hj]
+    exact (coeff_eq_zero_of_natDegree_lt (by omega)).symm
 
-private noncomputable def scaleQuery (p : F[X]) (d : F) : FreeM (FieldQuery F) F[X] := do
-  let v ← FreeM.tabulate (p.natDegree + 1) fun j => doMul d (p.coeff j)
-  return shiftCoeffs (ofFn (p.natDegree + 1) v)
-
+omit [DecidableEq F] in
 private theorem eval_scaleQuery (p : F[X]) (d : F) :
-    (scaleQuery p d).eval honest = X * (C d * p) := by
-  rw [scaleQuery, FreeM.eval_bind, FreeM.eval_tabulate, FreeM.eval_pure, shiftCoeffs_eq]
-  congr 1
-  apply Eq.trans _ (ofFn_comp_toFn_eq_id_of_natDegree_lt
-    (Nat.lt_succ_of_le (natDegree_C_mul_le d p)))
+    (scaleQuery p.coeff p.natDegree d).eval honest = (X * (C d * p)).coeff := by
+  rw [scaleQuery, FreeM.eval_bind, FreeM.eval_tabulate, FreeM.eval_pure, ← shiftCoeffs_eq]
   congr 1
   funext j
-  simp [honest, toFn]
+  by_cases hj : j < p.natDegree + 1
+  · simp [hj, honest]
+  · rw [zeroPadNat_of_not_lt _ hj]
+    exact (coeff_eq_zero_of_natDegree_lt
+      (lt_of_le_of_lt (natDegree_C_mul_le d p) (by omega))).symm
 
--- Read the order without multiplying polynomials.
-private noncomputable def orderFromDegrees (P : RecurrencePair F) : ℕ :=
-  max P.σ.natDegree (if P.ω = 0 then 0 else P.ω.natDegree + 1)
-
-private theorem orderFromDegrees_eq (P : RecurrencePair F) :
-    orderFromDegrees P = P.order := by
+private theorem order_eq_from_coeffs (P : RecurrencePair F) :
+    max P.σ.natDegree (if P.ω.coeff P.ω.natDegree = 0 then 0 else P.ω.natDegree + 1) =
+      P.order := by
   by_cases h : P.ω = 0
-  · simp [orderFromDegrees, order, h]
-  simp [orderFromDegrees, order, h, natDegree_X_mul h]
-
-private noncomputable def backupQuery (P Q : RecurrencePair F) (i u : ℕ) (d : F) :
-    FreeM (FieldQuery F) (RecurrencePair F) := do
-  if d ≠ 0 ∧ 2 * u ≤ i then
-    let c ← doInv d
-    return ⟨← scaleQuery P.σ c, ← scaleQuery P.ω c⟩
-  else
-    return ⟨shiftCoeffs Q.σ, shiftCoeffs Q.ω⟩
+  · simp [order, h]
+  · simp [order, h, natDegree_X_mul h]
 
 private theorem eval_backupQuery (P Q : RecurrencePair F) (i u : ℕ) (d : F) :
-    (backupQuery P Q i u d).eval honest =
-      if d ≠ 0 ∧ 2 * u ≤ i then P.shift d⁻¹ else Q.shift 1 := by
+    (backupQuery (coeffPair P) (coeffPair Q) i u P.σ.natDegree P.ω.natDegree d).eval honest =
+      coeffPair (if d ≠ 0 ∧ 2 * u ≤ i then P.shift d⁻¹ else Q.shift 1) := by
   unfold backupQuery
-  split <;> simp [honest, eval_scaleQuery, shift, shiftCoeffs_eq]
-
-/-- Query program for one iteration of [Roth2006], Figure 6.5. Compute the discrepancy,
-then use the length update to tabulate exactly the required coefficient range. -/
-noncomputable def stepQuery (b : F[X]) (i : ℕ) (st : State F) :
-    FreeM (FieldQuery F) (State F) := do
-  let d ← discrepancyQuery st.current.σ b i
-  let u := orderFromDegrees st.current
-  let v := if d = 0 then u else max u (i + 1 - u)
-  let σ ← combineQuery st.current.σ st.backup.σ d v
-  let ω ← combineQuery st.current.ω st.backup.ω d v
-  let backup ← backupQuery st.current st.backup i u d
-  return ⟨⟨σ, ω⟩, backup⟩
+  split <;> simp [coeffPair, honest, eval_scaleQuery, shift, shiftCoeffs_eq]
 
 omit [DecidableEq F] in
 private theorem degree_bounds (P : RecurrencePair F) :
@@ -154,26 +220,19 @@ private theorem order_le (b : F[X]) (i : ℕ) : (run b i).current.order ≤ i :=
   rw [(run_isMinimal b i).order_eq_length]
   exact (berlekampMasseyLFSR_generates_and_minimal _ _).1
 
-/-- On the honest path the queried step reconstructs both pairs of the polynomial state. -/
-theorem eval_stepQuery (b : F[X]) (i : ℕ) :
-    (stepQuery b i (run b i)).eval honest = run b (i + 1) := by
-  have h := (degree_bounds (run b i).current).1.trans (order_le b i)
-  simp only [stepQuery, FreeM.eval_bind, FreeM.eval_pure, orderFromDegrees_eq, eval_backupQuery,
-    eval_discrepancyQuery _ _ _ h, ← run_order_succ b i]
-  obtain ⟨hs, hw⟩ := degree_bounds (run b (i + 1)).current
-  rw [eval_combineQuery _ _ _ _ hs, eval_combineQuery _ _ _ _ hw, run]
-  rfl
-
-private theorem count_combineQuery (p q : F[X]) (d : F) (n : ℕ) :
+omit [DecidableEq F] in
+private theorem count_combineQuery (p q : ℕ → F) (d : F) (n : ℕ) :
     (combineQuery p q d n).countQueries honest = (n + 1) * 2 := by
   simp [combineQuery, FreeM.countQueries, FreeM.cost_tabulate]
 
-private theorem count_scaleQuery (p : F[X]) (d : F) :
-    (scaleQuery p d).countQueries honest = p.natDegree + 1 := by
+omit [DecidableEq F] in
+private theorem count_scaleQuery (p : ℕ → F) (deg : ℕ) (d : F) :
+    (scaleQuery p deg d).countQueries honest = deg + 1 := by
   simp [scaleQuery, FreeM.countQueries, FreeM.cost_tabulate]
 
 private theorem count_backupQuery_le (P Q : RecurrencePair F) (i u : ℕ) (d : F) :
-    (backupQuery P Q i u d).countQueries honest ≤ 2 * P.order + 3 := by
+    (backupQuery (coeffPair P) (coeffPair Q) i u P.σ.natDegree P.ω.natDegree d).countQueries
+      honest ≤ 2 * P.order + 3 := by
   unfold backupQuery
   split
   · simp only [FreeM.countQueries_bind, FreeM.countQueries_lift, FreeM.countQueries_pure,
@@ -182,56 +241,57 @@ private theorem count_backupQuery_le (P Q : RecurrencePair F) (i u : ℕ) (d : F
     omega
   · simp
 
-private theorem order_le_succ (b : F[X]) (i : ℕ) :
-    (run b i).current.order ≤ (run b (i + 1)).current.order := by
-  rw [run_order_succ]
-  split <;> omega
-
-/-- One step uses at most `8 * (Uᵢ₊₁ + 1)` field operations, counting each inversion once. -/
-theorem count_stepQuery_le (b : F[X]) (i : ℕ) :
-    (stepQuery b i (run b i)).countQueries honest ≤ 8 * ((run b (i + 1)).current.order + 1) := by
-  have hd := (degree_bounds (run b i).current).1
-  simp only [stepQuery, FreeM.countQueries_bind, FreeM.countQueries_pure, orderFromDegrees_eq,
-    count_discrepancyQuery, eval_discrepancyQuery _ _ _ (hd.trans (order_le b i)),
-    count_combineQuery, ← run_order_succ b i]
-  have := count_backupQuery_le (run b i).current (run b i).backup i (run b i).current.order
-    (((run b i).current.σ * b).coeff i)
-  have hmono := order_le_succ b i
-  omega
-
-/-- Synthesize a polynomial recurrence by field queries. Initialization queries `0 - 1`
-for the constant coefficient of the initial shifted comparison evaluator. -/
-noncomputable def runQuery (b : F[X]) : ℕ → FreeM (FieldQuery F) (State F)
-  | 0 => do
-    let d ← doSub (0 : F) 1
-    return ⟨⟨1, 0⟩, ⟨0, C d⟩⟩
-  | i + 1 => do
-    let st ← runQuery b i
-    stepQuery b i st
-
-/-- The query program and polynomial recurrence agree after every prefix. -/
-theorem eval_runQuery (b : F[X]) (n : ℕ) :
-    (runQuery b n).eval honest = run b n := by
+/-- The internal query loop and polynomial recurrence agree after every prefix. -/
+private theorem eval_runQuery (b : F[X]) (n : ℕ) :
+    (runQuery b.coeff n).eval honest = coeffState (run b n) := by
   induction n with
-  | zero => simp [runQuery, honest, run]
-  | succ n ih => rw [runQuery, FreeM.eval_bind, ih, eval_stepQuery]
+  | zero =>
+    simp only [runQuery, doSub, FreeM.eval_bind, FreeM.eval_lift, FreeM.eval_pure, honest,
+      zero_sub, run, coeffState, coeffPair]
+    congr 1 <;> ext j
+    · simp [coeff_one]
+    · simp
+    · simp
+    · simp only [coeff_neg, coeff_one]
+      split_ifs <;> simp
+  | succ n ih =>
+    rw [runQuery, FreeM.eval_bind, ih]
+    have hd := degree_bounds (run b n).current
+    have ho := order_le b n
+    have hσ : (run b n).current.σ.natDegree ≤ n := hd.1.trans ho
+    have hω : (run b n).current.ω.natDegree ≤ n := hd.2.trans ho
+    simp only [stepQuery, coeffState, coeffPair, findGreatest_coeff_ne_zero hσ,
+      findGreatest_coeff_ne_zero hω, FreeM.eval_bind, FreeM.eval_pure, order_eq_from_coeffs,
+      eval_discrepancyQuery _ _ _ hσ, ← run_order_succ b n]
+    have hbk := eval_backupQuery (run b n).current (run b n).backup n (run b n).current.order
+      (((run b n).current.σ * b).coeff n)
+    obtain ⟨hs, hw⟩ := degree_bounds (run b (n + 1)).current
+    rw [eval_combineQuery _ _ _ _ hs, eval_combineQuery _ _ _ _ hw]
+    simpa only [coeffPair, run, update] using congrArg (CoeffState.mk _) hbk
 
-/-- The entire synthesis uses at most `8 N (U_N + 1) + 1` field operations. -/
-theorem count_runQuery_le (b : F[X]) (n : ℕ) :
-    (runQuery b n).countQueries honest ≤ 8 * n * ((run b n).current.order + 1) + 1 := by
+/-- The internal synthesis loop uses at most `8 N (U_N + 1) + 1` field operations. -/
+private theorem count_runQuery_le (b : F[X]) (n : ℕ) :
+    (runQuery b.coeff n).countQueries honest ≤ 8 * n * ((run b n).current.order + 1) + 1 := by
   induction n with
   | zero => simp [runQuery]
   | succ n ih =>
     rw [runQuery, FreeM.countQueries_bind, eval_runQuery, Nat.mul_succ 8 n, Nat.add_mul]
-    have hmono := Nat.mul_le_mul_left (8 * n) (Nat.add_le_add_right (order_le_succ b n) 1)
-    have := count_stepQuery_le b n
+    have hd := degree_bounds (run b n).current
+    have ho := order_le b n
+    have hσ : (run b n).current.σ.natDegree ≤ n := hd.1.trans ho
+    have hω : (run b n).current.ω.natDegree ≤ n := hd.2.trans ho
+    simp only [stepQuery, coeffPair, findGreatest_coeff_ne_zero hσ,
+      findGreatest_coeff_ne_zero hω, FreeM.countQueries_bind, FreeM.countQueries_pure,
+      order_eq_from_coeffs, count_discrepancyQuery, eval_discrepancyQuery _ _ _ hσ,
+      count_combineQuery, ← run_order_succ b n]
+    have hbk := count_backupQuery_le (run b n).current (run b n).backup n
+      (run b n).current.order (((run b n).current.σ * b).coeff n)
+    dsimp only [coeffPair] at hbk
+    have hmono : (run b n).current.order ≤ (run b (n + 1)).current.order := by
+      rw [run_order_succ]
+      split <;> omega
+    have hmul := Nat.mul_le_mul_left (8 * n) (Nat.add_le_add_right hmono 1)
     omega
-
-/-- Synthesize the polynomial pair, returning the initial pair directly for an all-zero
-prefix. The zero tests use no field arithmetic. -/
-noncomputable def synthesizeQuery (b : F[X]) (n : ℕ) :
-    FreeM (FieldQuery F) (RecurrencePair F) :=
-  if ∀ j : Fin n, b.coeff j = 0 then pure ⟨1, 0⟩ else State.current <$> runQuery b n
 
 private theorem current_of_zero (b : F[X]) (n : ℕ) (h : ∀ j : Fin n, b.coeff j = 0) :
     (run b n).current = ⟨1, 0⟩ := by
@@ -243,15 +303,18 @@ private theorem current_of_zero (b : F[X]) (n : ℕ) (h : ∀ j : Fin n, b.coeff
 
 /-- The zero-prefix shortcut preserves the exact output of the polynomial algorithm. -/
 theorem eval_synthesizeQuery (b : F[X]) (n : ℕ) :
-    (synthesizeQuery b n).eval honest = (run b n).current := by
+    (synthesizeQuery b.coeff n).eval honest =
+      ⟨(run b n).current.σ.coeff, (run b n).current.ω.coeff⟩ := by
   unfold synthesizeQuery
   split
-  next h => exact (current_of_zero b n h).symm
+  next h =>
+    rw [FreeM.eval_pure, current_of_zero b n h]
+    ext j <;> simp [coeff_one]
   next => rw [FreeM.eval_map, eval_runQuery]
 
 /-- Original bound of `17 N U_N` field queries, including zero queries for order zero. -/
 theorem count_synthesizeQuery_le (b : F[X]) (n : ℕ) :
-    (synthesizeQuery b n).countQueries honest ≤ 17 * n * (run b n).current.order := by
+    (synthesizeQuery b.coeff n).countQueries honest ≤ 17 * n * (run b n).current.order := by
   unfold synthesizeQuery
   split
   · simp
@@ -276,5 +339,7 @@ theorem count_synthesizeQuery_le (b : F[X]) (n : ℕ) :
     rw [Nat.mul_one] at hnle
     rw [Nat.mul_assoc, Nat.mul_assoc, Nat.mul_add, Nat.mul_one]
     omega
+
+end Correctness
 
 end Cslib.Code.BerlekampMasseyBCHForney.RecurrencePair

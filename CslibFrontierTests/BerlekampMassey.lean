@@ -7,9 +7,11 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Algorithms.Lean.Query.Arith.BerlekampMasseyQueries
 public import CslibFrontier.Foundations.Algebra.Polynomial.BerlekampMassey
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearComplexity
 public import Mathlib.Data.Nat.Fib.Basic
+import Mathlib.Algebra.Field.TransferInstance
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -148,5 +150,133 @@ theorem minpoly_fib : minpoly fib = X ^ 2 - X - 1 ∧ linearComplexity fib = 2 :
   refine ⟨h1.symm.trans ?_, h2.symm⟩
   simp only [ofCoeffList_cons, ofCoeffList_nil, map_neg, map_one]
   ring
+
+/-! ### Parametric `FieldQuery` Berlekamp–Massey synthesis (`BerlekampMasseyQueries`) -/
+
+section FieldQueryParametricity
+
+open Cslib.Code.BerlekampMasseyBCHForney Cslib.Query
+
+/-- Type-level parametricity check: `synthesizeQuery` elaborates with only
+`[Zero F] [One F] [DecidableEq F]` (no `[Field F]`). -/
+example {F : Type} [Zero F] [One F] [DecidableEq F] (b : ℕ → F) (n : ℕ) :
+    Cslib.FreeM (FieldQuery F) (RecurrencePair.CoeffPair F) :=
+  RecurrencePair.synthesizeQuery b n
+
+/-- Involution on `ZMod 5` (`= Fin 5`) swapping `3` and `4` while fixing `0`, `1`, and `2`. -/
+private def swap34Equiv : ZMod 5 ≃ ZMod 5 where
+  toFun
+    | ⟨3, _⟩ => ⟨4, by decide⟩
+    | ⟨4, _⟩ => ⟨3, by decide⟩
+    | x => x
+  invFun
+    | ⟨3, _⟩ => ⟨4, by decide⟩
+    | ⟨4, _⟩ => ⟨3, by decide⟩
+    | x => x
+  left_inv x := by fin_cases x <;> rfl
+  right_inv x := by fin_cases x <;> rfl
+
+/-- Relabeled `Field` structure on `ZMod 5` (`= Fin 5`) sharing the exact same `0` and `1`
+elements, obtained by transporting `ZMod 5` along `swap34Equiv`. -/
+@[instance_reducible]
+private def relabeledFieldFin5 : Field (ZMod 5) :=
+  swap34Equiv.field
+
+private theorem run_two_linear {F : Type} [Field F] [DecidableEq F] (c : F) :
+    (RecurrencePair.run (1 + C c * X) 2).current = ⟨1 - C c * X, 1⟩ := by
+  simp [RecurrencePair.run, RecurrencePair.update, RecurrencePair.shift, RecurrencePair.order,
+    coeff_one]
+
+/-- Nonzero prefix `b(X) = 1 + 2 X` over `Fin 5`: `synthesizeQuery` agrees with `RecurrencePair.run`
+under the honest oracle, obeys the `17 * n * order` query bound, yields distinct outputs under
+the standard vs relabeled `Field` oracles on `Fin 5`, and therefore issues strictly positive
+field queries. -/
+example :
+    let two : ZMod 5 := ⟨2, by decide⟩
+    let b : ℕ → ZMod 5 := fun j => match j with | 0 => 1 | 1 => two | _ => 0
+    let bPoly : (ZMod 5)[X] := 1 + C two * X
+    let prog := RecurrencePair.synthesizeQuery b 2
+    let honestStd : {ι : Type} → FieldQuery (ZMod 5) ι → ι := FieldQuery.honest
+    let honestRelab : {ι : Type} → FieldQuery (ZMod 5) ι → ι :=
+      @FieldQuery.honest (ZMod 5) relabeledFieldFin5.toAdd relabeledFieldFin5.toSub
+        relabeledFieldFin5.toMul relabeledFieldFin5.toInv
+    (prog.eval honestStd).σ 1 = (⟨3, by decide⟩ : ZMod 5) ∧
+    (prog.eval honestRelab).σ 1 = (⟨4, by decide⟩ : ZMod 5) ∧
+    prog.eval honestStd ≠ prog.eval honestRelab ∧
+    0 < prog.countQueries honestStd ∧
+    prog.countQueries honestStd ≤ 17 * 2 * (RecurrencePair.run bPoly 2).current.order := by
+  intro two b bPoly prog honestStd honestRelab
+  have hb_std : b = bPoly.coeff := by
+    funext j
+    rcases j with _ | _ | j <;> simp [b, bPoly, coeff_one, coeff_X]
+  have hstd : (prog.eval honestStd).σ 1 = (⟨3, by decide⟩ : ZMod 5) := by
+    have he := RecurrencePair.eval_synthesizeQuery bPoly 2
+    rw [← hb_std, run_two_linear] at he
+    have h1 := congrArg (fun p => p.σ 1) he
+    simp only [coeff_sub, coeff_one, coeff_C_mul, coeff_X, one_ne_zero, ↓reduceIte,
+      mul_one, zero_sub] at h1
+    exact h1.trans rfl
+  have hrel : (prog.eval honestRelab).σ 1 = (⟨4, by decide⟩ : ZMod 5) := by
+    let _ : Field (ZMod 5) := relabeledFieldFin5
+    let pRel : (ZMod 5)[X] := 1 + C two * X
+    have hb_rel : b = pRel.coeff := by
+      funext j
+      rcases j with _ | _ | j
+      · simp only [b, pRel, coeff_add, coeff_one, coeff_C_mul, coeff_X, ↓reduceIte]
+        rfl
+      · simp only [b, pRel, coeff_add, coeff_one, coeff_C_mul, coeff_X, one_ne_zero, ↓reduceIte,
+          mul_one, zero_add]
+      · simp only [b, pRel, coeff_add, coeff_one, coeff_C_mul, coeff_X,
+          Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
+          show j + 1 + 1 ≠ 1 by omega, mul_zero, add_zero]
+        rfl
+    have he := RecurrencePair.eval_synthesizeQuery pRel 2
+    rw [← hb_rel, run_two_linear] at he
+    have h1 := congrArg (fun p => p.σ 1) he
+    simp only [coeff_sub, coeff_one, coeff_C_mul, coeff_X, one_ne_zero, ↓reduceIte,
+      mul_one, zero_sub] at h1
+    exact h1.trans rfl
+  have hne : prog.eval honestStd ≠ prog.eval honestRelab := by
+    intro h
+    have h1 := congrArg (fun p => p.σ 1) h
+    rw [hstd, hrel] at h1
+    exact absurd h1 (by change (⟨3, by decide⟩ : ZMod 5) ≠ ⟨4, by decide⟩; decide)
+  have hpos : 0 < prog.countQueries honestStd := by
+    by_contra h0
+    have h0' := Nat.eq_zero_of_not_pos h0
+    cases hprog : prog with
+    | pure x => exact hne (by simp [hprog])
+    | liftBind q k => simp [hprog, Cslib.FreeM.countQueries, Cslib.FreeM.cost] at h0'
+  have hle := RecurrencePair.count_synthesizeQuery_le bPoly 2
+  rw [← hb_std] at hle
+  exact ⟨hstd, hrel, hne, hpos, hle⟩
+
+/-- Boundary witness: on the all-zero prefix of length `4`, `synthesizeQuery` issues `0` field
+queries and returns the initial pair `(1, 0)`. -/
+theorem synthesizeQuery_zero_prefix :
+    let prog := RecurrencePair.synthesizeQuery (fun _ => (0 : ZMod 5)) 4
+    prog.countQueries FieldQuery.honest = 0 ∧
+    (prog.eval FieldQuery.honest).σ 0 = 1 ∧
+    (prog.eval FieldQuery.honest).σ 1 = 0 ∧
+    (prog.eval FieldQuery.honest).ω 0 = 0 := by
+  intro prog
+  have hzero : (fun _ => (0 : ZMod 5)) = (0 : (ZMod 5)[X]).coeff := by
+    funext j
+    simp
+  have hrun0 : (RecurrencePair.run (0 : (ZMod 5)[X]) 4).current = ⟨1, 0⟩ := by
+    simp [RecurrencePair.run, RecurrencePair.update]
+  have hcnt := RecurrencePair.count_synthesizeQuery_le (0 : (ZMod 5)[X]) 4
+  have heval := RecurrencePair.eval_synthesizeQuery (0 : (ZMod 5)[X]) 4
+  rw [← hzero] at hcnt heval
+  rw [hrun0] at hcnt heval
+  have hord : (⟨1, 0⟩ : RecurrencePair (ZMod 5)).order = 0 := by
+    simp [RecurrencePair.order]
+  rw [hord] at hcnt
+  refine ⟨Nat.eq_zero_of_le_zero hcnt, ?_, ?_, ?_⟩
+  · simp [prog, heval]
+  · simp [prog, heval, coeff_one]
+  · simp [prog, heval]
+
+end FieldQueryParametricity
 
 end CslibFrontierTests.BerlekampMassey
