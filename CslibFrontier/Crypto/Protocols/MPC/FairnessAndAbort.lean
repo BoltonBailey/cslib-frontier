@@ -24,7 +24,7 @@ This module unifies four components built on `Cslib.Crypto.Protocols.MPC.Malicio
 1. **Output-delivery hierarchy, public-transcript blame upgrade, and separations**
    (`CslibFrontier.Crypto.Protocols.MPC.FairnessAndAbort.Hierarchy`):
    * Extends `MPC.Malicious` with `DetectableDelivery`, `IdentifiableAbort`, `UnanimousAbort`,
-     zero-loss promotion `withAbort_toUnanimousAbort_of_all_isFair`, the zero-oracle
+     zero-loss promotion `withAbort_toUnanimousAbort_of_all_isUnanimous`, the zero-oracle
      `PublicBlameAuditLayer.upgrade_identifiableAbort` composition theorem, and four concrete
      reverse separations.
 2. **Cleve non-aborting fairness-impossibility bridge & original `F_Com`-hybrid coin flip**
@@ -45,8 +45,9 @@ This module unifies four components built on `Cslib.Crypto.Protocols.MPC.Malicio
      `IdentifiableAbort k ((1 : ℝ≥0) / q)` (not an arithmetic-circuit MPC protocol).
 4. **Intermediate idealized `(F_CT, F_Com, F_ZK^Ω)`-hybrid / Rabin-OT Malicious GMW unanimous-abort
    bridge** (this module, `#1212`, `#5293`):
-   * Proves every supported outcome of `MaliciousGMW.realHybridExec` satisfies `o.IsFair`
-     (`realHybridExec_isFair`) and promotes `MaliciousGMW.idealHybridRealModel` to `UnanimousAbort`
+   * Proves every supported outcome of `MaliciousGMW.realHybridExec` satisfies `o.IsUnanimous`
+     (`realHybridExec_isUnanimous`) and promotes `MaliciousGMW.idealHybridRealModel` to
+     `UnanimousAbort`
      (`idealHybridMaliciousGMW_unanimousAbort`, `idealHybridGmwRabinOT_unanimousAbort`). As
      documented in `CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/HybridModel.lean` and
      `CslibFrontier/Crypto/Protocols/MPC/MaliciousGMW/Concrete.lean`, this is an **intermediate
@@ -68,7 +69,7 @@ open scoped NNReal
 
 section MaliciousGMWUnanimousBridge
 
-private theorem execSteps_isFair {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+private theorem execSteps_isUnanimous {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Extra State Out : Fin m → Type} {C : Finset (Fin m)} {AdvOut StA : Type}
     (verify : MaliciousGMW.StepVerify In Coins Extra) (steps : Steps State Out sc)
     (W : MultiOracleWorld spec) (comX : (i : Fin m) → In i) (comR : (i : Fin m) → Coins i)
@@ -76,7 +77,7 @@ private theorem execSteps_isFair {m : ℕ} {spec : MultiOracleSpec} {sc : Schedu
     (strat : MaliciousGMW.ActiveStrategy Extra C AdvOut sc StA) (stA : StA)
     {o : ExecutionOutcome (Fin m) Out C AdvOut}
     (ho : o ∈ (MaliciousGMW.execSteps verify steps W comX comR recon strat stA).support) :
-    o.IsFair := by
+    o.IsUnanimous := by
   induction steps generalizing StA with
   | done output =>
     cases strat with
@@ -101,17 +102,17 @@ private theorem execSteps_isFair {m : ℕ} {spec : MultiOracleSpec} {sc : Schedu
       · exact Or.inr fun _ _ => rfl
 
 /-- Every supported execution outcome of `(F_CT, F_Com, F_ZK^Ω)`-hybrid
-`MaliciousGMW.realHybridExec` is unanimously delivered or unanimously aborted (`o.IsFair`). -/
-theorem realHybridExec_isFair {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
+`MaliciousGMW.realHybridExec` is unanimously delivered or unanimously aborted (`o.IsUnanimous`). -/
+theorem realHybridExec_isUnanimous {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
     (W : MultiOracleWorld spec) (C : Finset (Fin m)) {AdvOut : Type}
     (A : MaliciousGMW.ActiveAdversary proto C AdvOut) (x : (i : Fin m) → In i)
     {o : ExecutionOutcome (Fin m) Out C AdvOut}
     (ho : o ∈ (MaliciousGMW.realHybridExec proto W C A x).support) :
-    o.IsFair := by
+    o.IsUnanimous := by
   supp_cases ho [MaliciousGMW.realHybridExec_eq] with ⟨⟨comC, st1⟩, -, ho⟩
   rcases ho with ⟨_, comR, -, ⟨_, st2⟩, -, ⟨_, ho⟩ | ⟨_, _, -, rfl⟩⟩ | ⟨_, _, -, rfl⟩
-  · exact execSteps_isFair _ proto.steps W _ comR _ A.phase3 st2 ho
+  · exact execSteps_isUnanimous _ proto.steps W _ comR _ A.phase3 st2 ho
   · exact Or.inr fun _ _ => rfl
   · exact Or.inr fun _ _ => rfl
 
@@ -132,11 +133,11 @@ theorem idealHybridMaliciousGMW_unanimousAbort {m : ℕ} {spec : MultiOracleSpec
     UnanimousAbort t ε
       (MaliciousGMW.idealHybridRealModel proto W)
       (OptFunctionality.ofTotalFunctionality defaultIn f) :=
-  withAbort_toUnanimousAbort_of_all_isFair
+  withAbort_toUnanimousAbort_of_all_isUnanimous
     (MaliciousGMW.idealHybrid_statisticallyMaliciousSecure proto W f
       (OptFunctionality.ofTotalFunctionality defaultIn f)
       (optAgreesOnSome_ofTotalFunctionality defaultIn f) S hsh)
-    fun _ A x _ ho => realHybridExec_isFair proto W _ A.2 x ho
+    fun _ A x _ ho => realHybridExec_isUnanimous proto W _ A.2 x ho
 
 /-- **Intermediate step (`#1212`, `#5293`)**: exact (`0`-error) `UnanimousAbort` specialization of
 `idealHybridMaliciousGMW_unanimousAbort` from `PerfectSemiHonestPrivateLe`. -/
@@ -166,9 +167,10 @@ theorem idealHybridGmwRabinOT_unanimousAbort (m n out k : ℕ) [NeZero m]
       (MaliciousGMW.idealHybridRealModel (gmwRabinOTProtocol m n out k C) rabinOTWorld)
       (OptFunctionality.ofTotalFunctionality defaultIn
         (Functionality.ofDeterministic (circuitFunctionality m n out C))) :=
-  withAbort_toUnanimousAbort_of_all_isFair
+  withAbort_toUnanimousAbort_of_all_isUnanimous
     (MaliciousGMW.idealHybrid_gmwRabinOT_maliciousSecure m n out k C defaultIn)
-    fun _ A x _ ho => realHybridExec_isFair (gmwRabinOTProtocol m n out k C) rabinOTWorld _ A.2 x ho
+    fun _ A x _ ho =>
+      realHybridExec_isUnanimous (gmwRabinOTProtocol m n out k C) rabinOTWorld _ A.2 x ho
 
 end MaliciousGMWUnanimousBridge
 

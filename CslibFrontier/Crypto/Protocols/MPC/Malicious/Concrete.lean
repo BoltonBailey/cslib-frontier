@@ -33,9 +33,11 @@ protocol-specific instantiations.
   `Cslib.Crypto.Protocols.MPC.Malicious.maliciousIdealGame`: real and ideal malicious execution
   games paired with a caller-supplied distinguisher family.
 * `Cslib.Crypto.Protocols.MPC.Malicious.maliciousAbortGame`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.maliciousUnfairGame`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.maliciousSelectiveAbortGame`,
   `Cslib.Crypto.Protocols.MPC.Malicious.detectableFalseBlameGame`: concrete event-failure games
-  for honest non-delivery, unfairness, and false accusation of honest parties.
+  for honest non-delivery, selective abort (non-unanimous honest outcomes; fairness against the
+  adversary is captured by `idealFair`, whereas honest-party unanimity already holds under
+  `idealUnanimousAbort`), and false accusation of honest parties.
 
 ## Main results
 
@@ -47,9 +49,10 @@ protocol-specific instantiations.
   recovers `ComputationallyMaliciousSecure` from uniform concrete indistinguishability with
   negligible error along `PolyResource`.
 * `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.abort_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.unfair_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.selectiveAbort_succWithin`,
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyDetectableFairSecure.falseBlame_succWithin`:
-  concrete `Game.SuccWithin` bounds for non-delivery, unfairness, and false blame.
+  concrete `Game.SuccWithin` bounds for non-delivery, selective abort (honest non-unanimity), and
+  false blame.
 -/
 
 public section
@@ -136,7 +139,7 @@ theorem ComputationallyMaliciousSecure.of_indistinguishableWithin {g : OutputGua
 
 end Indistinguishability
 
-/-! ### 2. Concrete abort, unfairness, and false-blame `Game.SuccWithin` bounds -/
+/-! ### 2. Concrete abort, selective-abort, and false-blame `Game.SuccWithin` bounds -/
 
 section SoundnessGames
 
@@ -162,23 +165,28 @@ theorem StatisticallyMaliciousSecure.abort_succWithin {k : ℕ} {ε : ℕ → �
   simpa only [decide_eq_true_eq] using (hstat lam).prob_not_delivered_le hC (A lam) t
 
 open Classical in
-/-- Concrete unfairness game: adversary `A` executes `real lam` on `t` and succeeds iff some
-honest parties receive output while another honest party aborts (`¬ o.IsFair`). -/
-@[expose] noncomputable def maliciousUnfairGame (real : ℕ → RealModel ι In Out) (C : Finset ι)
-    (t : ∀ i, In i) (A : ∀ lam, (real lam).Adv C) (lam : ℕ) : Game :=
-  ((real lam).exec (A lam) t).map fun o => decide (¬ o.IsFair)
+/-- Concrete selective-abort (honest non-unanimity) game: adversary `A` executes `real lam` on `t`
+and succeeds iff some honest party receives output while another honest party aborts
+(`¬ o.IsUnanimous`). Because `IsUnanimous` ignores `o.advOut`, this game tests only honest-party
+unanimity (which already holds under `idealUnanimousAbort`); MPC fairness against the adversary is
+captured by `idealFair` rather than by a single-outcome predicate. -/
+@[expose] noncomputable def maliciousSelectiveAbortGame (real : ℕ → RealModel ι In Out)
+    (C : Finset ι) (t : ∀ i, In i) (A : ∀ lam, (real lam).Adv C) (lam : ℕ) : Game :=
+  ((real lam).exec (A lam) t).map fun o => decide (¬ o.IsUnanimous)
 
-/-- Under statistical `.fair` security, real executions produce an unfair outcome with probability
-at most `fun lam _ => ε lam` over arbitrary `{Within}`. -/
-theorem StatisticallyMaliciousSecure.unfair_succWithin {k : ℕ} {ε : ℕ → ℝ≥0}
+/-- Under statistical `.fair` security, real executions produce a selective-abort (non-unanimous
+honest) outcome with probability at most `fun lam _ => ε lam` over arbitrary `{Within}`. Honest
+unanimity already holds under ideal unanimous abort (`idealUnanimousAbort`); fairness against the
+adversary is captured by `idealFair`. -/
+theorem StatisticallyMaliciousSecure.selectiveAbort_succWithin {k : ℕ} {ε : ℕ → ℝ≥0}
     {real : ℕ → RealModel ι In Out} {f : OptFunctionality ι In Out}
     (hstat : ∀ lam, StatisticallyMaliciousSecure .fair k (ε lam) (real lam) f)
     {C : Finset ι} (hC : C.card ≤ k) (t : ∀ i, In i)
     {Resource : Type*} (Within : ℕ → Resource → (∀ lam, (real lam).Adv C) → Prop) :
-    Game.SuccWithin (maliciousUnfairGame real C t) Within (fun lam _ => ε lam) := by
+    Game.SuccWithin (maliciousSelectiveAbortGame real C t) Within (fun lam _ => ε lam) := by
   intro lam _ A _
   refine Game.succProbability_map_le_iff_toOuterMeasure_le.mpr ?_
-  simpa only [decide_eq_true_eq] using (hstat lam).prob_unfair_le hC (A lam) t
+  simpa only [decide_eq_true_eq] using (hstat lam).prob_not_unanimous_le hC (A lam) t
 
 open Classical in
 /-- Concrete false-blame game for detectable-abort MPC: adversary `A` succeeds iff the protocol

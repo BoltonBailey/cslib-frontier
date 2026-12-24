@@ -8,23 +8,17 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.AllToAllConcrete
-import CslibFrontier.Crypto.Protocols.MPC.BGW
-import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition.Concrete
-import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontierTests.Crypto.MaliciousMPC
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # MPC protocol, OT combiner, daBit, Beaver squaring, and malicious security tests
@@ -899,8 +893,8 @@ private theorem positive_noisyConstModel_delivery_concrete {C : Finset (Fin 2)}
   exact ⟨⟨S, hS t WithinD⟩, StatisticallyMaliciousSecure.abort_succWithin hstat hC t WithinA⟩
 
 /-- `detectableFairXorModel` lifts via `StatisticallyDetectableFairSecure.falseBlame_succWithin`,
-`StatisticallyMaliciousSecure.unfair_succWithin` (`.toFairSecure.statisticallySecure`), and
-`StatisticallyMaliciousSecure.indistinguishableWithin` with `0` error. -/
+`StatisticallyMaliciousSecure.selectiveAbort_succWithin` (`.toFairSecure.statisticallySecure`),
+and `StatisticallyMaliciousSecure.indistinguishableWithin` with `0` error. -/
 private theorem positive_detectableFairXorModel_blame_and_fair_concrete {C : Finset (Fin 2)}
     (hC : C.card ≤ 1) (A : ∀ _lam, detectableFairXorModel.toRealModel.Adv C) (t : Fin 2 → Bool)
     {Resource : Type*}
@@ -912,7 +906,8 @@ private theorem positive_detectableFairXorModel_blame_and_fair_concrete {C : Fin
       Prop) :
     Game.SuccWithin (detectableFalseBlameGame (fun _ => detectableFairXorModel) C t)
         WithinB (fun _ _ => 0) ∧
-      Game.SuccWithin (maliciousUnfairGame (fun _ => detectableFairXorModel.toRealModel) C t)
+      Game.SuccWithin
+        (maliciousSelectiveAbortGame (fun _ => detectableFairXorModel.toRealModel) C t)
         WithinU (fun _ _ => 0) ∧
       ∃ S : ∀ _lam, IdealSimulator .fair (Fin 2) (fun _ => Bool) (fun _ => Bool) C
           (detectableFairXorModel.toRealModel.AdvOut (A _lam)),
@@ -931,7 +926,7 @@ private theorem positive_detectableFairXorModel_blame_and_fair_concrete {C : Fin
     fun _ => perfectDetectableFairSecure_detectableFairXorModel.toFairSecure.statisticallySecure
   obtain ⟨S, hS⟩ := StatisticallyMaliciousSecure.indistinguishableWithin hfair hC A
   exact ⟨StatisticallyDetectableFairSecure.falseBlame_succWithin hdet hC t WithinB,
-    StatisticallyMaliciousSecure.unfair_succWithin hfair hC t WithinU,
+    StatisticallyMaliciousSecure.selectiveAbort_succWithin hfair hC t WithinU,
     ⟨S, hS t WithinD⟩⟩
 
 /-! ### 2. Test-local toy models and abstract execution-rejection witnesses -/
@@ -1016,6 +1011,27 @@ private theorem not_unauthenticatedMac_indistinguishableWithin_lt
     simp [Game.advantage, Game.succProbability]
   exact absurd (hadv.ge.trans (hsec lam r _ hw)) (not_le_of_gt hε)
 
+/-- Three-party unanimous-abort toy model where coalition `{0}` causes both honest parties `1`
+and `2` to receive `none` while outputting `advOut = true`. -/
+private noncomputable def unanimousAbortFin3Model :
+    RealModel.{0, 0} (Fin 3) (fun _ => Bool) (fun _ => Bool) where
+  Adv _ := Unit
+  baseline _ := ()
+  AdvOut _ := Bool
+  exec {C} _ _ :=
+    PMF.pure ⟨fun _ _ => if (0 : Fin 3) ∈ C then none else some false, true⟩
+
+/-- Positive witness on `Fin 3`: unanimous abort passes `ExecutionOutcome.IsUnanimous` and has
+probability `0` in `maliciousSelectiveAbortGame`. -/
+private theorem positive_unanimousAbortFin3_succProbability_eq_zero (lam : ℕ) :
+    Game.succProbability (maliciousSelectiveAbortGame (fun _ => unanimousAbortFin3Model) {0}
+      (fun _ => false) (fun _ => ()) lam) = 0 := by
+  have hunan : (⟨fun _ (_ : _ ∉ ({0} : Finset (Fin 3))) => (none : Option Bool), true⟩ :
+      ExecutionOutcome (Fin 3) (fun _ => Bool) {0} Bool).IsUnanimous :=
+    ExecutionOutcome.Aborted.isUnanimous fun _ _ => rfl
+  simp [maliciousSelectiveAbortGame, unanimousAbortFin3Model, PMF.map, PMF.pure_bind, hunan,
+    Game.succProbability]
+
 /-- Three-party toy model where coalition `{0}` selectively cheats: `cheat = true` gives partial
 delivery (party `1` receives `some false`, party `2` aborts with `none`) when `0 ∈ C`, while
 `cheat = false` delivers `some false` to both honest parties. -/
@@ -1029,46 +1045,52 @@ private noncomputable def selectiveAbortRealModel :
       ⟨fun i _ => if cheat ∧ (0 : Fin 3) ∈ C ∧ i = 2 then none else some false, PUnit.unit⟩
 
 /-- Selective-abort witness `cheat = true` for `selectiveAbortRealModel`. -/
-private def unfairCheatAdversary : ∀ (_lam : ℕ), selectiveAbortRealModel.Adv {0} :=
+private def selectiveAbortAdversary : ∀ (_lam : ℕ), selectiveAbortRealModel.Adv {0} :=
   fun _ => true
 
 private theorem not_selectiveAbort_abort_succWithin_lt {Resource : Type*}
     (Within : ℕ → Resource → (∀ (_lam : ℕ), selectiveAbortRealModel.Adv {0}) → Prop)
     {ε : ℕ → Resource → ℝ≥0} (lam : ℕ) (r : Resource)
-    (hw : Within lam r unfairCheatAdversary) (hε : ε lam r < 1) :
+    (hw : Within lam r selectiveAbortAdversary) (hε : ε lam r < 1) :
     ¬ Game.SuccWithin (maliciousAbortGame (fun _ => selectiveAbortRealModel) {0} (fun _ => false))
         Within ε := by
   intro hsec
   have h1 : Game.succProbability (maliciousAbortGame (fun _ => selectiveAbortRealModel) {0}
-      (fun _ => false) unfairCheatAdversary lam) = 1 := by
+      (fun _ => false) selectiveAbortAdversary lam) = 1 := by
     have hnot : ¬ (⟨fun i (_ : i ∉ ({0} : Finset (Fin 3))) =>
         if i = 2 then (none : Option Bool) else some false, PUnit.unit⟩ :
         ExecutionOutcome (Fin 3) (fun _ => Bool) {0} PUnit).Delivered := by
       intro hd
       have h2 := hd 2 (by decide)
       simp at h2
-    simp [maliciousAbortGame, selectiveAbortRealModel, unfairCheatAdversary, PMF.map,
+    simp [maliciousAbortGame, selectiveAbortRealModel, selectiveAbortAdversary, PMF.map,
       PMF.pure_bind, hnot, Game.succProbability]
   exact absurd (h1.ge.trans (hsec lam r _ hw)) (not_le_of_gt hε)
 
-private theorem not_selectiveAbort_unfair_succWithin_lt {Resource : Type*}
+/-- Negative witness on `Fin 3`: `selectiveAbortRealModel` with one honest `some` and one honest
+`none` wins `maliciousSelectiveAbortGame` with probability `1`. -/
+private theorem selectiveAbort_fin3_succProbability_eq_one (lam : ℕ) :
+    Game.succProbability (maliciousSelectiveAbortGame (fun _ => selectiveAbortRealModel) {0}
+      (fun _ => false) selectiveAbortAdversary lam) = 1 := by
+  have hnot : ¬ (⟨fun i (_ : i ∉ ({0} : Finset (Fin 3))) =>
+      if i = 2 then (none : Option Bool) else some false, PUnit.unit⟩ :
+      ExecutionOutcome (Fin 3) (fun _ => Bool) {0} PUnit).IsUnanimous := by
+    rintro (hd | ha)
+    · have h2 := hd 2 (by decide); simp at h2
+    · have h1' := ha 1 (by decide); simp at h1'
+  simp [maliciousSelectiveAbortGame, selectiveAbortRealModel, selectiveAbortAdversary, PMF.map,
+    PMF.pure_bind, hnot, Game.succProbability]
+
+private theorem not_selectiveAbort_selectiveAbort_succWithin_lt {Resource : Type*}
     (Within : ℕ → Resource → (∀ (_lam : ℕ), selectiveAbortRealModel.Adv {0}) → Prop)
     {ε : ℕ → Resource → ℝ≥0} (lam : ℕ) (r : Resource)
-    (hw : Within lam r unfairCheatAdversary) (hε : ε lam r < 1) :
-    ¬ Game.SuccWithin (maliciousUnfairGame (fun _ => selectiveAbortRealModel) {0} (fun _ => false))
+    (hw : Within lam r selectiveAbortAdversary) (hε : ε lam r < 1) :
+    ¬ Game.SuccWithin
+        (maliciousSelectiveAbortGame (fun _ => selectiveAbortRealModel) {0} (fun _ => false))
         Within ε := by
   intro hsec
-  have h1 : Game.succProbability (maliciousUnfairGame (fun _ => selectiveAbortRealModel) {0}
-      (fun _ => false) unfairCheatAdversary lam) = 1 := by
-    have hnot : ¬ (⟨fun i (_ : i ∉ ({0} : Finset (Fin 3))) =>
-        if i = 2 then (none : Option Bool) else some false, PUnit.unit⟩ :
-        ExecutionOutcome (Fin 3) (fun _ => Bool) {0} PUnit).IsFair := by
-      rintro (hd | ha)
-      · have h2 := hd 2 (by decide); simp at h2
-      · have h1' := ha 1 (by decide); simp at h1'
-    simp [maliciousUnfairGame, selectiveAbortRealModel, unfairCheatAdversary, PMF.map,
-      PMF.pure_bind, hnot, Game.succProbability]
-  exact absurd (h1.ge.trans (hsec lam r _ hw)) (not_le_of_gt hε)
+  exact absurd ((selectiveAbort_fin3_succProbability_eq_one lam).ge.trans (hsec lam r _ hw))
+    (not_le_of_gt hε)
 
 /-- Detectable-abort toy model whose adversary sets `blame := some target` directly. -/
 private noncomputable def falseBlameRealModel :
@@ -1123,11 +1145,13 @@ example (t : Fin 2 → Bool)
         (maliciousIdealGame .delivery (OptFunctionality.ofDeterministic constFalseDetFun) {0}
           (fun _ => Bool) S (fun _ => false))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+    Game.succProbability (maliciousSelectiveAbortGame (fun _ => unanimousAbortFin3Model) {0}
+        (fun _ => false) (fun _ => ()) 0) = 0 ∧
     ¬ Game.SuccWithin
         (maliciousAbortGame (fun _ => selectiveAbortRealModel) {0} (fun _ => false))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     ¬ Game.SuccWithin
-        (maliciousUnfairGame (fun _ => selectiveAbortRealModel) {0} (fun _ => false))
+        (maliciousSelectiveAbortGame (fun _ => selectiveAbortRealModel) {0} (fun _ => false))
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) ∧
     ¬ Game.SuccWithin
         (detectableFalseBlameGame (fun _ => falseBlameRealModel) {0} (fun _ => false))
@@ -1144,8 +1168,9 @@ example (t : Fin 2 → Bool)
     not_unauthenticatedMac_indistinguishableWithin_lt constFalseDetFun .delivery
       (fun _ => false) (fun _ => rfl) S (fun (_ : ℕ) (_ : Unit) _ => True) 0 () trivial
       (by norm_num),
+    positive_unanimousAbortFin3_succProbability_eq_zero 0,
     not_selectiveAbort_abort_succWithin_lt (fun _ _ _ => True) 0 () trivial (by norm_num),
-    not_selectiveAbort_unfair_succWithin_lt (fun _ _ _ => True) 0 () trivial (by norm_num),
+    not_selectiveAbort_selectiveAbort_succWithin_lt (fun _ _ _ => True) 0 () trivial (by norm_num),
     not_falseBlame_succWithin_lt (fun _ _ _ => True) 0 () trivial (by norm_num)⟩
 
 end Cslib.Crypto.Protocols.ConcreteMpcMaliciousTests

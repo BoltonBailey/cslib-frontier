@@ -42,6 +42,10 @@ Concrete finite witnesses exercising `Cslib.Crypto.Protocols.MPC.Malicious`:
    evaluates `xorFunc` and unconditionally aborts (including when `C = ∅`) fails
    `StatisticallyMaliciousSecure g k ε` (for every `g`, `k`, `ε < 1`), `PerfectMaliciousSecure g k`,
    and `ComputationallyMaliciousSecure g k`.
+8. **Honest-party unanimity (`ExecutionOutcome.IsUnanimous`) vs. fairness**: `unfairCoinModel`
+   satisfies `o.IsUnanimous` on every supported outcome despite failing `.fair` for every
+   `ε < 1 / 4`, while on `Fin 3` a unanimous abort passes `IsUnanimous` and a selective abort
+   fails `IsUnanimous`.
 -/
 
 public section
@@ -539,5 +543,42 @@ theorem not_computationallyMaliciousSecure_alwaysAbort (g : OutputGuarantee) (k 
   have h0 := hconst_neg 0
   simp only [pow_zero, one_mul] at h0
   exact one_ne_zero (tendsto_nhds_unique tendsto_const_nhds h0)
+
+/-! ### 8. Honest-party unanimity (`IsUnanimous`) vs. fairness -/
+
+/-- Every supported outcome of `unfairCoinModel` satisfies `ExecutionOutcome.IsUnanimous` even
+though `not_statisticallyMaliciousSecure_fair_unfairCoinModel` proves it fails `.fair` security
+for every `ε < 1 / 4`: `IsUnanimous` tests honest-party unanimity, not adversary fairness. -/
+theorem isUnanimous_of_mem_support_unfairCoinModel (C : Finset (Fin 2)) (t : Fin 2 → PUnit)
+    {o : ExecutionOutcome (Fin 2) (fun _ => Bool) C Bool}
+    (ho : o ∈ (unfairCoinModel.exec (C := C) PUnit.unit t).support) :
+    o.IsUnanimous := by
+  by_cases hC : C.Nonempty
+  · simp only [unfairCoinModel, hC, ↓reduceIte, PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨b, -, rfl⟩
+    cases b
+    · exact Or.inr fun _ _ => rfl
+    · exact Or.inl fun _ _ => rfl
+  · simp only [unfairCoinModel, hC, ↓reduceIte, PMF.mem_support_map_iff] at ho
+    rcases ho with ⟨_, -, rfl⟩
+    exact Or.inl fun _ _ => rfl
+
+/-- Positive witness on `Fin 3` (`C = {0}`): a unanimous abort where honest parties `1` and `2`
+both receive `none` (even when `advOut = true`) satisfies `ExecutionOutcome.IsUnanimous`. -/
+theorem isUnanimous_unanimousAbort_fin3 :
+    (ExecutionOutcome.mk (ι := Fin 3) (Out := fun _ => Bool) (C := ({0} : Finset (Fin 3)))
+      (fun _ _ => none) true).IsUnanimous :=
+  ExecutionOutcome.Aborted.isUnanimous fun _ _ => rfl
+
+/-- Negative witness on `Fin 3` (`C = {0}`): a selective abort where honest party `1` receives
+`some true` and honest party `2` receives `none` fails `ExecutionOutcome.IsUnanimous`. -/
+theorem not_isUnanimous_selectiveAbort_fin3 :
+    ¬ (ExecutionOutcome.mk (ι := Fin 3) (Out := fun _ => Bool) (C := ({0} : Finset (Fin 3)))
+        (fun i _ => if i = 1 then some true else none) PUnit.unit).IsUnanimous := by
+  rintro (hd | ha)
+  · have h2 := hd 2 (by decide)
+    simp at h2
+  · have h1 := ha 1 (by decide)
+    simp at h1
 
 end CslibFrontierTests.Crypto.MaliciousMPC

@@ -70,9 +70,9 @@ separations in this module are original library developments extending the taxon
 * Delivery-lattice implications:
   `DetectableDelivery.toDetectableFair`, `DetectableDelivery.toDelivery`,
   `StatisticallyDetectableFairSecure.toIdentifiableAbort`,
-  `IdentifiableAbort.toUnanimousAbort`, `StatisticallyMaliciousSecure.toUnanimousAbort_of_fair`,
+  `IdentifiableAbort.toUnanimousAbort`, `fair_toUnanimousAbort`,
   `UnanimousAbort.toWithAbort`, and zero-loss promotion
-  `StatisticallyMaliciousSecure.toUnanimousAbort_of_all_isFair`.
+  `withAbort_toUnanimousAbort_of_all_isUnanimous`.
 * Failure probability bounds:
   `IdentifiableAbort.prob_falseAccusation_le`,
   `IdentifiableAbort.succProbability_falseAccusation_le`,
@@ -132,10 +132,10 @@ theorem ValidIdAbort.noFalseAccusation {o : DetectableOutcome ι Out C AdvOut}
     (h : o.ValidIdAbort) : o.NoFalseAccusation :=
   h.elim Delivered.noFalseAccusation AbortedWithBlame.noFalseAccusation
 
-/-- Every valid identifiable-abort outcome satisfies all-or-nothing honest fairness. -/
-theorem ValidIdAbort.isFair {o : DetectableOutcome ι Out C AdvOut}
-    (h : o.ValidIdAbort) : o.outcome.IsFair :=
-  h.elim (fun hd => hd.1.isFair) (fun ha => ha.1.isFair)
+/-- Every valid identifiable-abort outcome satisfies honest-party unanimity. -/
+theorem ValidIdAbort.isUnanimous {o : DetectableOutcome ι Out C AdvOut}
+    (h : o.ValidIdAbort) : o.outcome.IsUnanimous :=
+  h.elim (fun hd => hd.1.isUnanimous) (fun ha => ha.1.isUnanimous)
 
 end Cslib.Crypto.Protocols.MPC.Malicious.DetectableOutcome
 
@@ -382,12 +382,13 @@ theorem delivered_of_mem_support_idealIdentifiableAbort_empty {ι : Type u} {In 
   · exact hd
   · exact (Finset.notMem_empty c hc).elim
 
-/-- Every supported outcome of `idealUnanimousAbort` satisfies all-or-nothing honest delivery. -/
-theorem isFair_of_mem_support_idealUnanimousAbort {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
-    {f : OptFunctionality ι In Out} {C : Finset ι} {AdvOut : Type u}
+/-- Every supported outcome of `idealUnanimousAbort` satisfies honest-party unanimity
+(`o.IsUnanimous`). -/
+theorem isUnanimous_of_mem_support_idealUnanimousAbort {ι : Type u} {In Out : ι → Type u}
+    [DecidableEq ι] {f : OptFunctionality ι In Out} {C : Finset ι} {AdvOut : Type u}
     {S : UnanimousAbortSimulator ι In Out C AdvOut} {t : ∀ i, In i}
     {o : ExecutionOutcome ι Out C AdvOut} (ho : o ∈ (idealUnanimousAbort f C S t).support) :
-    o.IsFair := by
+    o.IsUnanimous := by
   supp_cases ho [idealUnanimousAbort] with ⟨_, -, _, -, ⟨deliv, _⟩, -, rfl⟩
   by_cases hC : C.Nonempty
   · cases deliv
@@ -512,13 +513,14 @@ theorem UnanimousAbort.mono {ι : Type u} {In Out : ι → Type u} [DecidableEq 
 
 /-- **Zero-loss promotion from `.withAbort` to `UnanimousAbort`**: if a protocol satisfies
 `StatisticallyMaliciousSecure .withAbort k ε` and every outcome in its real-execution support is
-unanimous (`o.IsFair`), then it satisfies `UnanimousAbort k ε` with the exact same error `ε`. -/
-theorem withAbort_toUnanimousAbort_of_all_isFair {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
-    {k : ℕ} {ε : ℝ≥0} {real : RealModel.{u, v} ι In Out} {f : OptFunctionality ι In Out}
-    (h : StatisticallyMaliciousSecure .withAbort k ε real f)
-    (hfair : ∀ {C : Finset ι}, C.card ≤ k → ∀ (A : real.Adv C) (t : ∀ i, In i)
+unanimous (`o.IsUnanimous`), then it satisfies `UnanimousAbort k ε` with the exact same error
+`ε`. -/
+theorem withAbort_toUnanimousAbort_of_all_isUnanimous {ι : Type u} {In Out : ι → Type u}
+    [DecidableEq ι] {k : ℕ} {ε : ℝ≥0} {real : RealModel.{u, v} ι In Out}
+    {f : OptFunctionality ι In Out} (h : StatisticallyMaliciousSecure .withAbort k ε real f)
+    (hunanimous : ∀ {C : Finset ι}, C.card ≤ k → ∀ (A : real.Adv C) (t : ∀ i, In i)
       {o : ExecutionOutcome ι Out C (real.AdvOut A)},
-      o ∈ (real.exec A t).support → o.IsFair) :
+      o ∈ (real.exec A t).support → o.IsUnanimous) :
     UnanimousAbort k ε real f := by
   classical
   intro C hC A
@@ -535,7 +537,7 @@ theorem withAbort_toUnanimousAbort_of_all_isFair {ι : Type u} {In Out : ι → 
   refine ⟨Su, fun t => ?_⟩
   have hreal : (real.exec A t).map collapse = real.exec A t := by
     refine (PMF.map_congr_on_support _ collapse id fun o ho => ?_).trans (PMF.map_id _)
-    rcases hfair hC A t ho with hd | ha
+    rcases hunanimous hC A t ho with hd | ha
     · exact ite_eq_left hd
     · by_cases hd : o.Delivered
       · exact ite_eq_left hd
@@ -1111,19 +1113,20 @@ theorem exists_withAbort_not_unanimousAbort :
   · let A0 : selectiveSplitModel.Adv {0} := PUnit.unit
     obtain ⟨S, hS⟩ := hun {0} (by simp) A0
     have hbound := (hS (fun _ => ())).toOuterMeasure_not_le_of_support
-      (P := ExecutionOutcome.IsFair) fun _ ho => isFair_of_mem_support_idealUnanimousAbort ho
+      (P := ExecutionOutcome.IsUnanimous) fun _ ho =>
+        isUnanimous_of_mem_support_idealUnanimousAbort ho
     let o0 : ExecutionOutcome (Fin 3) (fun _ => Bool) {0} (selectiveSplitModel.AdvOut A0) :=
       ⟨fun i _ => if i = (1 : Fin 3) then some true else none, PUnit.unit⟩
-    have hnotFair : ¬ o0.IsFair := by
+    have hnotUnanimous : ¬ o0.IsUnanimous := by
       rintro (hd | ha)
       · simpa [o0] using hd 2 (by decide)
       · simpa [o0] using ha 1 (by decide)
     have hone : (selectiveSplitModel.exec A0 (fun _ => ())).toOuterMeasure
-        {o | ¬ o.IsFair} = 1 := by
+        {o | ¬ o.IsUnanimous} = 1 := by
       have hexec : selectiveSplitModel.exec A0 (fun _ => ()) = PMF.pure o0 := by
         simp [selectiveSplitModel, A0, o0]
       rw [hexec, PMF.toOuterMeasure_pure_apply]
-      simp [hnotFair]
+      simp [hnotUnanimous]
     rw [hone] at hbound
     exact not_lt_of_ge (ENNReal.coe_le_coe.mp (by simpa using hbound)) hε
 

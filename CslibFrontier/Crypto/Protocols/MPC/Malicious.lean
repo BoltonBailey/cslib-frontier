@@ -38,9 +38,13 @@ pp. 183–185; cf. [Goldreich2004]):
   2. **Fairness (`OutputGuarantee.fair`, `FairSimulator`, `idealFair`):** when the corrupted
      coalition `C` is nonempty (`C.Nonempty`), the ideal adversary may instruct the trusted party
      to abort *before* `f` is evaluated (so no party learns its output), or proceed to full
-     delivery to all parties (`ExecutionOutcome.IsFair`). When `C = ∅` (all parties honest), early
-     abort is prohibited (`FairSimulator.abort_nonempty`) and all honest parties receive `f`'s
-     outputs.
+     delivery to all parties. Fairness against the adversary (preventing a corrupted coalition from
+     learning its output while honest parties abort) is captured by `idealFair` itself rather than
+     by a single-outcome predicate; `ExecutionOutcome.IsUnanimous` captures only the weaker
+     single-outcome honest-party unanimity property (no selective abort among honest parties),
+     which already holds under ideal unanimous abort (`idealUnanimousAbort`). When `C = ∅` (all
+     parties honest), early abort is prohibited (`FairSimulator.abort_nonempty`) and all honest
+     parties receive `f`'s outputs.
   3. **Correctness and privacy without fairness (`OutputGuarantee.withAbort`, `AbortSimulator`,
      `idealWithAbort`):** the ideal adversary learns `y_C` first and, when `C.Nonempty`, may then
      choose which honest parties receive `some (y i)` vs `none`, still preserving honest output
@@ -74,8 +78,8 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
 * `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Delivered`,
   `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.Aborted`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.IsFair`: joint real/ideal transcripts and
-  honest delivery/fairness predicates.
+  `Cslib.Crypto.Protocols.MPC.Malicious.ExecutionOutcome.IsUnanimous`: joint real/ideal
+  transcripts and honest delivery/unanimity predicates.
 * `Cslib.Crypto.Protocols.MPC.Malicious.RealModel`: universe-polymorphic (`RealModel.{u, v}`)
   real-world malicious execution models.
 * `Cslib.Crypto.Protocols.MPC.Malicious.OutputGuarantee`,
@@ -123,11 +127,12 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.delivered_of_mem_support`,
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.prob_not_delivered_empty_le`,
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.delivered_of_mem_support_empty`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.prob_unfair_le`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.isFair_of_mem_support`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.prob_not_unanimous_le`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.isUnanimous_of_mem_support`,
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.honestOut_eq_of_deterministic`:
   honest-party delivery (including mandatory delivery on all-honest `C = ∅` executions),
-  all-or-nothing fairness, and deterministic output-correctness invariants.
+  honest-party unanimity (absence of selective abort), and deterministic output-correctness
+  invariants.
 * `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.blame_mem_of_aborted`,
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.statisticallySecure`,
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.toFairSecure`,
@@ -273,15 +278,23 @@ variable {ι : Type u} {Out : ι → Type u} {C : Finset ι} {AdvOut : Type u}
 @[expose] def Aborted (o : ExecutionOutcome ι Out C AdvOut) : Prop :=
   ∀ (i : ι) (hi : i ∉ C), o.honestOut i hi = none
 
-/-- All-or-nothing fairness: either every honest party receives an output or none does
-([DodisRabin2007], Section 8.1.1, p. 184). -/
-@[expose] def IsFair (o : ExecutionOutcome ι Out C AdvOut) : Prop :=
+/-- Honest-party unanimity (absence of selective abort): either every honest party receives an
+output or none does. Because this single-outcome predicate inspects only `o.honestOut` and ignores
+`o.advOut`, it does not capture MPC fairness against a corrupted coalition (which is captured by
+`idealFair`, requiring any abort decision before `f` is evaluated; cf. [DodisRabin2007],
+Section 8.1.1, p. 184); unanimity already holds under ideal unanimous abort
+(`idealUnanimousAbort`). -/
+@[expose] def IsUnanimous (o : ExecutionOutcome ι Out C AdvOut) : Prop :=
   o.Delivered ∨ o.Aborted
 
-theorem Delivered.isFair {o : ExecutionOutcome ι Out C AdvOut} (h : o.Delivered) : o.IsFair :=
+/-- Every fully delivered outcome is unanimous across honest parties. -/
+theorem Delivered.isUnanimous {o : ExecutionOutcome ι Out C AdvOut} (h : o.Delivered) :
+    o.IsUnanimous :=
   Or.inl h
 
-theorem Aborted.isFair {o : ExecutionOutcome ι Out C AdvOut} (h : o.Aborted) : o.IsFair :=
+/-- Every fully aborted outcome is unanimous across honest parties. -/
+theorem Aborted.isUnanimous {o : ExecutionOutcome ι Out C AdvOut} (h : o.Aborted) :
+    o.IsUnanimous :=
   Or.inr h
 
 end ExecutionOutcome
@@ -491,13 +504,15 @@ theorem delivered_of_mem_support_idealDelivery {ι : Type u} {In Out : ι → Ty
   supp_cases ho [idealDelivery]
   exact fun _ _ => rfl
 
-/-- Every outcome in the support of `idealFair` satisfies all-or-nothing fairness: either every
-honest party receives an output or none does. -/
-theorem isFair_of_mem_support_idealFair {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
+/-- Every outcome in the support of `idealFair` satisfies honest-party unanimity (`o.IsUnanimous`):
+either every honest party receives an output or none does. Fairness against the adversary is
+enforced by `idealFair` requiring abort before `f` is evaluated, while unanimity already holds
+under `idealUnanimousAbort`. -/
+theorem isUnanimous_of_mem_support_idealFair {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
     {f : OptFunctionality ι In Out} {C : Finset ι} {AdvOut : Type u}
     {S : FairSimulator ι In Out C AdvOut} {t : ∀ i, In i}
     {o : ExecutionOutcome ι Out C AdvOut} (ho : o ∈ (idealFair f C S t).support) :
-    o.IsFair := by
+    o.IsUnanimous := by
   supp_cases ho [idealFair] with ⟨act, -, ho⟩
   cases act <;> supp_cases ho
   · exact Or.inr fun _ _ => rfl
@@ -754,26 +769,26 @@ theorem PerfectMaliciousSecure.delivered_of_mem_support_empty {g : OutputGuarant
   let ⟨_, hS⟩ := h ∅ (Nat.zero_le k) A
   delivered_of_mem_support_idealExec_empty (hS t ▸ ho)
 
-/-- Under statistical fair security with error `ε`, the real execution produces an unfair
-(partially delivered / partially aborted) honest outcome with probability at most `ε`. -/
-theorem StatisticallyMaliciousSecure.prob_unfair_le {k : ℕ} {ε : ℝ≥0∞}
+/-- Under statistical `.fair` security with error `ε`, the real execution produces a non-unanimous
+(selective-abort) honest outcome with probability at most `ε`. -/
+theorem StatisticallyMaliciousSecure.prob_not_unanimous_le {k : ℕ} {ε : ℝ≥0}
     {real : RealModel ι In Out} {f : OptFunctionality ι In Out}
     (h : StatisticallyMaliciousSecure .fair k ε real f)
     {C : Finset ι} (hC : C.card ≤ k) (A : real.Adv C) (t : ∀ i, In i) :
-    (real.exec A t).toOuterMeasure {o | ¬ o.IsFair} ≤ ε :=
+    (real.exec A t).toOuterMeasure {o | ¬ o.IsUnanimous} ≤ ε :=
   let ⟨_, hS⟩ := h C hC A
-  (hS t).toOuterMeasure_not_le_of_support fun _ => isFair_of_mem_support_idealFair
+  (hS t).toOuterMeasure_not_le_of_support fun _ => isUnanimous_of_mem_support_idealFair
 
-/-- Under perfect fair security, every outcome in the support of the real execution satisfies
-all-or-nothing fairness (`o.IsFair`). -/
-theorem PerfectMaliciousSecure.isFair_of_mem_support {k : ℕ}
+/-- Under perfect `.fair` security, every outcome in the support of the real execution satisfies
+honest-party unanimity (`o.IsUnanimous`). -/
+theorem PerfectMaliciousSecure.isUnanimous_of_mem_support {k : ℕ}
     {real : RealModel ι In Out} {f : OptFunctionality ι In Out}
     (h : PerfectMaliciousSecure .fair k real f)
     {C : Finset ι} (hC : C.card ≤ k) (A : real.Adv C) (t : ∀ i, In i)
     {o : ExecutionOutcome ι Out C (real.AdvOut A)} (ho : o ∈ (real.exec A t).support) :
-    o.IsFair :=
+    o.IsUnanimous :=
   let ⟨_, hS⟩ := h C hC A
-  isFair_of_mem_support_idealFair (hS t ▸ ho)
+  isUnanimous_of_mem_support_idealFair (hS t ▸ ho)
 
 /-- Under perfect `withAbort` security for a deterministic functionality `f`, whenever any honest
 parties receive outputs in a supported real execution, all delivered honest outputs agree with `f`
