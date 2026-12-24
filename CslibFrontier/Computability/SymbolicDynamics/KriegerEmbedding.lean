@@ -1394,7 +1394,7 @@ private theorem embeds_markovShift (C : KriegerCoder D) : X.Embeds (markovShift 
         have hlen : C.windowRadius + C.windowRadius + 1 = 2 * C.windowRadius + 1 := by omega
         rw [hlen] at hblk
         grind⟩ }
-  refine ⟨φ, fun x₁ x₂ heq => Subtype.ext ?_⟩
+  refine X.embeds_iff_exists_injective.mpr ⟨φ, fun x₁ x₂ heq => Subtype.ext ?_⟩
   have hφeq : C.codeFun x₁.val = C.codeFun x₂.val := congrArg Subtype.val heq
   have hF_iff : ∀ t : ℤ, C.F (shiftBy t x₁.val) ↔ C.F (shiftBy t x₂.val) := fun t => by
     rw [← C.marker_recovery x₁.property t, ← C.marker_recovery x₂.property t, hφeq]
@@ -1468,14 +1468,9 @@ theorem Subshift.properlyEmbeds_iff_of_isMixing_isSFT {A B : Type*} [Finite A] [
     have hEntT : X.topEntropy < (markovShift T).topEntropy := e.topEntropy_eq ▸ hEnt
     rcases exists_markerCodeData hEss (e.isMixing_iff.mp hMix) hXne hEntT with ⟨D⟩
     rcases exists_kriegerCoder D hXne (fun p hp => e.leastPeriodCount_eq p ▸ hPer p hp) with ⟨C⟩
-    rcases C.embeds_markovShift with ⟨f, hinj⟩
-    refine (X.properlyEmbeds_iff_of_equiv e).mpr ⟨f, hinj, fun hsurj => ?_⟩
-    rcases f.exists_equiv_image_of_injective hinj with ⟨ef⟩
-    have him : f.image = markovShift T := by
-      ext y
-      rw [f.mem_image]
-      exact ⟨fun ⟨x, hx⟩ => hx ▸ (f x).property,
-        fun hy => let ⟨x, hx⟩ := hsurj ⟨y, hy⟩; ⟨x, congrArg Subtype.val hx⟩⟩
+    rcases C.embeds_markovShift with ⟨W, hWsub, ⟨ef⟩⟩
+    refine (X.properlyEmbeds_iff_of_equiv e).mpr ⟨W, ⟨hWsub, fun hsup => ?_⟩, ⟨ef⟩⟩
+    have him : W = markovShift T := SetLike.ext' (Set.Subset.antisymm hWsub hsup)
     exact (ne_of_lt hEntT) (him ▸ ef.topEntropy_eq)
   · have hXe : (X : Set (ℤ → A)) = ∅ := Set.not_nonempty_iff_eq_empty.mp hXne
     have hYne : (Y : Set (ℤ → B)).Nonempty := by
@@ -1487,8 +1482,9 @@ theorem Subshift.properlyEmbeds_iff_of_isMixing_isSFT {A B : Type*} [Finite A] [
     have hEmpty : ∀ x : X, False := fun x => by
       have : x.val ∈ (∅ : Set (ℤ → A)) := hXe ▸ x.property
       exact this
-    refine ⟨⟨fun x => (hEmpty x).elim, ⟨0, 0, fun x => (hEmpty x).elim⟩⟩,
-      fun x => (hEmpty x).elim, fun hsurj => ?_⟩
+    refine X.properlyEmbeds_iff_exists_injective_not_surjective.mpr
+      ⟨⟨fun x => (hEmpty x).elim, ⟨0, 0, fun x => (hEmpty x).elim⟩⟩,
+        fun x => (hEmpty x).elim, fun hsurj => ?_⟩
     rcases hsurj ⟨y₀, hy₀⟩ with ⟨x, _⟩
     exact hEmpty x
 
@@ -1543,12 +1539,13 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
     refine Subtype.ext <| funext fun i => Fin.castSucc_inj.mp ?_
     simpa only [emb, ShiftHom.ofOneBlock_apply, Function.comp_apply] using
       congrFun (congrArg Subtype.val h) i
-  have hemb_nsurj : ¬ Function.Surjective emb := fun hsurj => by
-    rcases hsurj ⟨fun _ => 2, hfixed⟩ with ⟨x, hx⟩
-    have h0 := congrFun (congrArg Subtype.val hx) 0
-    simp only [emb, ShiftHom.ofOneBlock_apply, Function.comp_apply] at h0
-    have := (x.val 0).isLt
-    grind
+  have hEmb : (Subshift.fullShift (Fin 2)).ProperlyEmbeds fullTwoShiftWithFixedPoint :=
+    Subshift.properlyEmbeds_iff_exists_injective_not_surjective.mpr ⟨emb, hemb_inj, fun hsurj => by
+      rcases hsurj ⟨fun _ => 2, hfixed⟩ with ⟨x, hx⟩
+      have h0 := congrFun (congrArg Subtype.val hx) 0
+      simp only [emb, ShiftHom.ofOneBlock_apply, Function.comp_apply] at h0
+      have := (x.val 0).isLt
+      grind⟩
   let fixedSub : Subshift (Fin 3) := markovShift fun a b : Fin 3 => a = 2 ∧ b = 2
   have hconst : ∀ y ∈ fullTwoShiftWithFixedPoint, ∀ i : ℤ, (y i).val < 2 ↔ (y 0).val < 2 := by
     intro y hy i
@@ -1587,8 +1584,7 @@ theorem fullTwoShift_properlyEmbeds_reducible_equal_entropy :
           funext fun i => (mem_markovShift.mp hy i).left)
     rw [hunion, Subshift.topEntropy_union, ← e.topEntropy_eq, hfullEnt, hfixEnt, ← WithBot.coe_max]
     exact congrArg _ (max_eq_left (Real.log_nonneg (by norm_num)))
-  exact ⟨markovShift_isSFT _, hnotMix, ⟨emb, hemb_inj, hemb_nsurj⟩,
-    hfullEnt.trans htargetEnt.symm, hfullEnt⟩
+  exact ⟨markovShift_isSFT _, hnotMix, hEmb, hfullEnt.trans htargetEnt.symm, hfullEnt⟩
 
 end BoundaryExample
 

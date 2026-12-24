@@ -1085,15 +1085,15 @@ theorem Subshift.properlyEmbeds_imp_of_isMixing_isSFT [Finite A] [Finite B]
     (hEmb : X.ProperlyEmbeds Y) :
     X.topEntropy < Y.topEntropy ∧
       ∀ p : ℕ, 1 ≤ p → X.leastPeriodCount p ≤ Y.leastPeriodCount p := by
-  rcases hEmb with ⟨f, hinj, hnsurj⟩
-  refine ⟨?_, fun p _ => f.leastPeriodCount_le_of_injective hinj p⟩
-  rcases f.exists_equiv_image_of_injective hinj with ⟨e⟩
-  have hssub : (f.image : Set (ℤ → B)) ⊂ (Y : Set (ℤ → B)) := by
-    refine ⟨f.image_subset, fun hsup => hnsurj fun y => ?_⟩
-    rcases f.mem_image.mp (hsup y.property) with ⟨x, hx⟩
-    exact ⟨x, Subtype.ext hx⟩
-  rw [e.topEntropy_eq]
-  exact Subshift.topEntropy_lt_of_ssubset_of_isMixing_isSFT hMix hSFT hssub
+  rcases hEmb with ⟨W, hssub, ⟨e⟩⟩
+  refine ⟨?_, fun p _ => ?_⟩
+  · rw [e.topEntropy_eq]
+    exact Subshift.topEntropy_lt_of_ssubset_of_isMixing_isSFT hMix hSFT hssub
+  · rw [e.leastPeriodCount_eq]
+    refine (ShiftHom.ofOneBlock id fun _ hx => hssub.subset hx).leastPeriodCount_le_of_injective
+      (fun x₁ x₂ h => Subtype.ext ?_) p
+    simpa only [ShiftHom.ofOneBlock_apply, Function.id_comp] using
+      congrArg (fun u : Y => u.val) h
 
 end StrictEntropyNecessity
 
