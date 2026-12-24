@@ -118,9 +118,35 @@ example : P.acceptedTranscript S (A, T) ![true] (some (![2], ![1, 0])) = 25⁻¹
 example : sampleIntBoxCoins 2 [] = -2 := by decide
 example : sampleIntBoxCoins 2 [true, true] = 1 := by decide
 
-/-- Dyadic centered box sampler maps `3` coin bits into `[-4, 3]`. -/
+/-- Dyadic centered box sampler maps `3` coin bits into `[-4, 3]`, `0` bits to `{0}`, `1` bit
+into `{-1, 0}`, and truncates oversized coin strings to `width` bits. -/
 example : sampleDyadicIntBoxCoins 3 [] = -4 := by decide
 example : sampleDyadicIntBoxCoins 3 [true, true, true] = 3 := by decide
+example : sampleDyadicIntBoxCoins 0 [] = 0 := by decide
+example : sampleDyadicIntBoxCoins 0 [true, true, true] = 0 := by decide
+example : sampleDyadicIntBoxCoins 1 [false] = -1 := by decide
+example : sampleDyadicIntBoxCoins 1 [true] = 0 := by decide
+example : sampleDyadicIntBoxCoins 1 [true, true] = 0 := by decide
+example : sampleDyadicIntBoxCoins 2 [true, true, true] = 1 := by decide
+
+example : ProbComp.eval (sampleDyadicIntBox 0) = PMF.pure 0 := by
+  rw [eval_sampleDyadicIntBox_eq_coins, BitString.uniformList_zero]
+  simp only [PMF.map, PMF.pure_bind, Function.comp_apply]
+  rfl
+
+example : uniformDyadicIntBox 0 = PMF.pure 0 := by
+  rw [← eval_sampleDyadicIntBox, eval_sampleDyadicIntBox_eq_coins, BitString.uniformList_zero]
+  simp only [PMF.map, PMF.pure_bind, Function.comp_apply]
+  rfl
+
+example : (-1 : ℤ) ∈ (uniformDyadicIntBox 1).support ∧ (0 : ℤ) ∈ (uniformDyadicIntBox 1).support ∧
+    (1 : ℤ) ∉ (uniformDyadicIntBox 1).support := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact (PMF.mem_support_map_iff _ _ _).mpr ⟨⟨0, by decide⟩, by simp, by decide⟩
+  · exact (PMF.mem_support_map_iff _ _ _).mpr ⟨⟨1, by decide⟩, by simp, by decide⟩
+  · intro h
+    obtain ⟨u, -, hu⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+    omega
 
 /-- Runtime parameters `(n, m, k, width) = (1, 2, 1, 4)` and `(q, γ, β) = (7, 2, 1)`. -/
 abbrev params : LyubashevskyParams :=

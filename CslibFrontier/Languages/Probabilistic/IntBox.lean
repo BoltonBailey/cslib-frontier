@@ -26,7 +26,8 @@ fair bits is approximate. `sampleIntBox B width` reduces `width` fair bits modul
 law `uniformBox1D B` is the residue sampler's. `sampleIntBoxList` and `sampleIntBoxVec` draw `m`
 independent coordinates; their exact counterpart is the uniform law on
 `Cslib.Probability.intBox (Fin m) B`. The dyadic centered range
-`[-2 ^ (width - 1), 2 ^ width - 1 - 2 ^ (width - 1)]` has power-of-two size and is sampled
+`[-(2 ^ width / 2), 2 ^ width - 1 - 2 ^ width / 2]` (which is `{0}` at `width = 0` and
+`[-2 ^ (width - 1), 2 ^ (width - 1) - 1]` for `width ≥ 1`) has power-of-two size and is sampled
 exactly by `sampleDyadicIntBox width`.
 
 Each sampler comes with a deterministic coin map, such as `sampleIntBoxCoins`, whose pushforward
@@ -51,7 +52,8 @@ of uniform fair bits is the sampler's law. The statistical-distance bounds are i
 
 * `Cslib.Probability.eval_sampleIntBox_eq_coins`,
   `Cslib.Probability.eval_sampleIntBoxList_eq_coins`,
-  `Cslib.Probability.eval_sampleIntBoxVec_eq_coins`: each law is the pushforward of uniform fair
+  `Cslib.Probability.eval_sampleIntBoxVec_eq_coins`,
+  `Cslib.Probability.eval_sampleDyadicIntBox_eq_coins`: each law is the pushforward of uniform fair
   bits by its coin map.
 * `Cslib.Probability.abs_le_of_mem_support_sampleIntBox`,
   `Cslib.Probability.mem_intBox_of_mem_support_sampleIntBoxVec`: every sample lies in the box.
@@ -278,19 +280,32 @@ theorem mem_intBox_of_mem_support_sampleIntBoxVec {B m width : ℕ} {z : Fin m �
 
 /-! ### Exact dyadic centered integer-box sampler -/
 
-/-- Deterministic coin-to-integer map for the dyadic half-range
-`[-2 ^ (width - 1), 2 ^ width - 1 - 2 ^ (width - 1)]`. -/
+/-- Deterministic coin-to-integer map for the dyadic centered range
+`[-(2 ^ width / 2), 2 ^ width - 1 - 2 ^ width / 2]`, taking at most `width` coin bits
+(yielding `{0}` at `width = 0` and `[-2 ^ (width - 1), 2 ^ (width - 1) - 1]` for `width ≥ 1`). -/
 def sampleDyadicIntBoxCoins (width : ℕ) (coins : List Bool) : ℤ :=
-  (BitString.binaryValue coins : ℤ) - (2 : ℤ) ^ (width - 1)
+  (BitString.binaryValue (coins.take width) : ℤ) - ((2 ^ width / 2 : ℕ) : ℤ)
 
-/-- Sample an integer uniformly from the dyadic range `[0, 2 ^ width - 1] - 2 ^ (width - 1)`. -/
+/-- Sample an integer uniformly from the dyadic centered range
+`[0, 2 ^ width - 1] - (2 ^ width / 2)` (yielding `{0}` at `width = 0`). -/
 noncomputable def sampleDyadicIntBox (width : ℕ) : ProbComp ℤ :=
-  (fun u : ℕ => (u : ℤ) - (2 : ℤ) ^ (width - 1)) <$> ProbComp.sampleBinaryNat width
+  (fun u : ℕ => (u : ℤ) - ((2 ^ width / 2 : ℕ) : ℤ)) <$> ProbComp.sampleBinaryNat width
 
 /-- The exact uniform distribution on the dyadic centered range
-`[0, 2 ^ width - 1] - 2 ^ (width - 1)`. -/
+`[0, 2 ^ width - 1] - (2 ^ width / 2)` (yielding `PMF.pure 0` at `width = 0`). -/
 noncomputable def uniformDyadicIntBox (width : ℕ) : PMF ℤ :=
-  (PMF.uniformOfFintype (Fin (2 ^ width))).map fun u => (u.val : ℤ) - (2 : ℤ) ^ (width - 1)
+  (PMF.uniformOfFintype (Fin (2 ^ width))).map fun u =>
+    (u.val : ℤ) - ((2 ^ width / 2 : ℕ) : ℤ)
+
+/-- The evaluation law of `sampleDyadicIntBox width` is the pushforward of `width` uniform fair
+bits by `sampleDyadicIntBoxCoins width`. -/
+theorem eval_sampleDyadicIntBox_eq_coins (width : ℕ) :
+    ProbComp.eval (sampleDyadicIntBox width) =
+      (BitString.uniformList width).map (sampleDyadicIntBoxCoins width) := by
+  simp only [sampleDyadicIntBox, ProbComp.sampleBinaryNat, ProbComp.eval_map,
+    BitString.eval_sampleList, PMF.map_comp]
+  conv_lhs => rw [← BitString.uniformList_take le_rfl, PMF.map_comp]
+  rfl
 
 /-- `sampleDyadicIntBox width` has the exact law `uniformDyadicIntBox width`. -/
 theorem eval_sampleDyadicIntBox (width : ℕ) :
