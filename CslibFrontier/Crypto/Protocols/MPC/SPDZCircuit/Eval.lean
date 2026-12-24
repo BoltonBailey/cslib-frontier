@@ -33,7 +33,10 @@ authenticated Beaver triples (`AuthTriple`, `AuthTriple.Valid`), multiplication-
   `Prop`-valued structures with named fields so downstream `MACCheck` and privacy proofs project
   semantic fields directly instead of chaining positional conjunction projections.
 * `evalAuthProgramWith` and `evalAuthCircuitWith` thread explicit additive opening shifts
-  `(mulShifts, outShifts)`; `evalAuthCircuit` specializes both shifts to zero.
+  `(mulShifts, outShifts)`; `evalAuthCircuit` specializes both shifts to zero. Compiled execution
+  replaces `evalAuthProgramWith` and `evalAuthCircuitWith` via `@[csimp]` with single-pass
+  `Vector`-backed implementations (`evalAuthProgramWithImpl`, `evalAuthCircuitWithImpl`) so
+  gate evaluation and wire/mask lookups scale linearly in `C.size * m`.
 
 ## Main definitions
 
@@ -53,8 +56,12 @@ authenticated Beaver triples (`AuthTriple`, `AuthTriple.Valid`), multiplication-
   `Cslib.Crypto.Protocols.MPC.SPDZ.AuthCircuitResult.Valid`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.AuthCircuitResult.Correct`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.evalAuthCircuitWith`,
-  `Cslib.Crypto.Protocols.MPC.SPDZ.evalAuthCircuit`: multi-gate online SPDZ circuit evaluator
-  with optional additive opening shifts.
+  `Cslib.Crypto.Protocols.MPC.SPDZ.evalAuthCircuit`,
+  `Cslib.Crypto.Protocols.MPC.SPDZ.evalAuthProgramGates`,
+  `Cslib.Crypto.Protocols.MPC.SPDZ.evalAuthProgramWithImpl`,
+  `Cslib.Crypto.Protocols.MPC.SPDZ.evalAuthCircuitWithImpl`: multi-gate online SPDZ circuit
+  evaluator with optional additive opening shifts and materialized `Vector`-backed compiler
+  implementations.
 
 ## Main results
 
@@ -246,6 +253,214 @@ per-multiplication additive opening shifts `shifts`. -/
       (fun hk => shifts (ProgramMulGate.last p hk))
     Fin.lastCases lastVal prior
 
+/-- Cached multiplication-gate outputs materialized during a single topological pass of
+`evalAuthProgramVec`. -/
+private structure MulGateRecord (q m : ℕ) where
+  dShare : AuthShare q m
+  eShare : AuthShare q m
+  openedMask : ZMod q × ZMod q
+
+/-- Single-pass topological evaluator producing materialized gate shares and cached
+multiplication-gate `(dShare, eShare, openedMask)` records in `O(size * m)` time. -/
+private def evalAuthProgramVec {origSize : ℕ}
+    (pOrig : Program (arithSignature (ZMod q)) inCount origSize)
+    (inputs : Fin inCount → AuthShare q m)
+    (triples : ProgramMulGate pOrig → AuthTriple q m)
+    (shifts : ProgramMulGate pOrig → ZMod q × ZMod q) :
+    {s : ℕ} → (p : Program (arithSignature (ZMod q)) inCount s) →
+    (hs : s ≤ origSize) →
+    (∀ j : Fin s, (p.lines j).op = (pOrig.lines ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩).op) →
+    Vector (AuthShare q m) s × Vector (Option (MulGateRecord q m)) s
+  | 0, .empty, _, _ => (#v[], #v[])
+  | k + 1, .gate p line, hs, hinv =>
+    let (gates, muls) := evalAuthProgramVec pOrig inputs triples shifts p
+      (Nat.le_of_succ_le hs) fun j => by
+        have h := hinv j.castSucc
+        simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
+    let readWire (w : Wire inCount k) : AuthShare q m := Wire.elim inputs gates.get w
+    match line with
+    | ⟨.const c, _⟩ =>
+      (gates.push (constShare q m c), muls.push none)
+    | ⟨.add, wires⟩ =>
+      let a := readWire (wires 0)
+      let b := readWire (wires 1)
+      (gates.push (a + b), muls.push none)
+    | ⟨.mul, wires⟩ =>
+      have hg : (pOrig.lines ⟨k, hs⟩).op = .mul := by
+        have h := hinv (Fin.last k)
+        simp only [Program.lines_gate_last, Line.mapWires_op, Fin.val_last] at h
+        exact h.symm
+      let g : ProgramMulGate pOrig := ⟨⟨k, hs⟩, hg⟩
+      let tr := triples g
+      let sh := shifts g
+      let dShare := readWire (wires 0) - tr.a
+      let eShare := readWire (wires 1) - tr.b
+      let d := dShare.secret + sh.fst
+      let e := eShare.secret + sh.snd
+      (gates.push (AuthShare.mulOnline tr.a tr.b tr.c d e),
+       muls.push (some ⟨dShare, eShare, (d, e)⟩))
+
+private theorem evalAuthProgramVec_fst {origSize : ℕ}
+    (pOrig : Program (arithSignature (ZMod q)) inCount origSize)
+    (inputs : Fin inCount → AuthShare q m)
+    (triples : ProgramMulGate pOrig → AuthTriple q m)
+    (shifts : ProgramMulGate pOrig → ZMod q × ZMod q) :
+    ∀ {s : ℕ} (p : Program (arithSignature (ZMod q)) inCount s)
+      (hs : s ≤ origSize)
+      (hinv : ∀ j : Fin s,
+        (p.lines j).op = (pOrig.lines ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩).op)
+      (j : Fin s),
+      (evalAuthProgramVec pOrig inputs triples shifts p hs hinv).fst[j.val] =
+        evalAuthProgramWith p inputs
+          (fun g => triples ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+            (hinv g.val).symm.trans g.property⟩)
+          (fun g => shifts ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+            (hinv g.val).symm.trans g.property⟩) j
+  | 0, .empty, _, _, j => j.elim0
+  | k + 1, .gate p line, hs, hinv, j => by
+    have hinv' : ∀ i : Fin k,
+        (p.lines i).op =
+          (pOrig.lines ⟨i.val, Nat.lt_of_lt_of_le i.isLt (Nat.le_of_succ_le hs)⟩).op :=
+      fun i => by
+        have h := hinv i.castSucc
+        simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
+    have ih : (evalAuthProgramVec pOrig inputs triples shifts p (Nat.le_of_succ_le hs)
+          hinv').fst.get =
+        evalAuthProgramWith p inputs
+          ((fun g => triples ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+            (hinv g.val).symm.trans g.property⟩) ∘ ProgramMulGate.castSucc line)
+          ((fun g => shifts ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+            (hinv g.val).symm.trans g.property⟩) ∘ ProgramMulGate.castSucc line) :=
+      funext fun j' => evalAuthProgramVec_fst pOrig inputs triples shifts p _ hinv' j'
+    rcases line with ⟨op, wires⟩
+    cases j using Fin.lastCases with
+    | cast j' =>
+      cases op <;> simpa [evalAuthProgramVec, evalAuthProgramWith, Function.comp_def,
+        ProgramMulGate.castSucc, Vector.getElem_push_lt j'.isLt] using
+          evalAuthProgramVec_fst pOrig inputs triples shifts p (Nat.le_of_succ_le hs) hinv' j'
+    | last =>
+      cases op <;>
+        simp [evalAuthProgramVec, evalAuthProgramWith, evalAuthGate, ih,
+          Vector.getElem_push_eq, ProgramMulGate.last]
+
+private theorem mulWire_castSucc_eq {s : ℕ}
+    (p : Program (arithSignature (ZMod q)) inCount s)
+    (line : Line (arithSignature (ZMod q)) inCount s)
+    {j : Fin s} (hj : ((p.gate line).lines j.castSucc).op = .mul)
+    (hpj : (p.lines j).op = .mul) (idx : Fin 2) :
+    ((p.gate line).lines j.castSucc).wires (Fin.cast (by rw [hj]) idx) =
+      ((p.lines j).wires (Fin.cast (by rw [hpj]) idx)).castSucc := by
+  have hl := Program.lines_gate_castSucc p line j
+  generalize h1 : (p.gate line).lines j.castSucc = l1 at hj hl ⊢
+  subst hl
+  rfl
+
+private theorem mulWire_last_eq {s : ℕ}
+    (p : Program (arithSignature (ZMod q)) inCount s)
+    (wires : Fin 2 → Wire inCount s)
+    (hj : ((p.gate ⟨.mul, wires⟩).lines (Fin.last s)).op = .mul) (idx : Fin 2) :
+    ((p.gate ⟨.mul, wires⟩).lines (Fin.last s)).wires (Fin.cast (by rw [hj]) idx) =
+      (wires idx).castSucc := by
+  have hl := Program.lines_gate_last p ⟨.mul, wires⟩
+  generalize h1 : (p.gate ⟨.mul, wires⟩).lines (Fin.last s) = l1 at hj hl ⊢
+  subst hl
+  rfl
+
+private theorem evalAuthProgramVec_snd {origSize : ℕ}
+    (pOrig : Program (arithSignature (ZMod q)) inCount origSize)
+    (inputs : Fin inCount → AuthShare q m)
+    (triples : ProgramMulGate pOrig → AuthTriple q m)
+    (shifts : ProgramMulGate pOrig → ZMod q × ZMod q) :
+    ∀ {s : ℕ} (p : Program (arithSignature (ZMod q)) inCount s)
+      (hs : s ≤ origSize)
+      (hinv : ∀ j : Fin s,
+        (p.lines j).op = (pOrig.lines ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩).op)
+      (g : ProgramMulGate p),
+      let wires := Wire.elim inputs (evalAuthProgramWith p inputs
+        (fun g' => triples ⟨⟨g'.val.val, Nat.lt_of_lt_of_le g'.val.isLt hs⟩,
+          (hinv g'.val).symm.trans g'.property⟩)
+        (fun g' => shifts ⟨⟨g'.val.val, Nat.lt_of_lt_of_le g'.val.isLt hs⟩,
+          (hinv g'.val).symm.trans g'.property⟩))
+      let gOrig : ProgramMulGate pOrig :=
+        ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩, (hinv g.val).symm.trans g.property⟩
+      let dS := wires (mulLeftWire g) - (triples gOrig).a
+      let eS := wires (mulRightWire g) - (triples gOrig).b
+      (evalAuthProgramVec pOrig inputs triples shifts p hs hinv).snd[g.val.val] =
+        some ⟨dS, eS, (dS.secret + (shifts gOrig).fst, eS.secret + (shifts gOrig).snd)⟩
+  | 0, .empty, _, _, g => g.val.elim0
+  | k + 1, .gate p line, hs, hinv, ⟨j, hj⟩ => by
+    have hinv' : ∀ i : Fin k,
+        (p.lines i).op =
+          (pOrig.lines ⟨i.val, Nat.lt_of_lt_of_le i.isLt (Nat.le_of_succ_le hs)⟩).op :=
+      fun i => by
+        have h := hinv i.castSucc
+        simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
+    have hfst : (evalAuthProgramVec pOrig inputs triples shifts p (Nat.le_of_succ_le hs)
+          hinv').fst.get =
+        evalAuthProgramWith p inputs
+          (fun g => triples ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt (Nat.le_of_succ_le hs)⟩,
+            (hinv' g.val).symm.trans g.property⟩)
+          (fun g => shifts ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt (Nat.le_of_succ_le hs)⟩,
+            (hinv' g.val).symm.trans g.property⟩) :=
+      funext fun j' => evalAuthProgramVec_fst pOrig inputs triples shifts p _ hinv' j'
+    have hwire (w : Wire inCount k) :
+        Wire.elim inputs (evalAuthProgramWith (p.gate line) inputs
+          (fun g => triples ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+            (hinv g.val).symm.trans g.property⟩)
+          (fun g => shifts ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+            (hinv g.val).symm.trans g.property⟩)) w.castSucc =
+          Wire.elim inputs (evalAuthProgramVec pOrig inputs triples shifts p
+            (Nat.le_of_succ_le hs) hinv').fst.get w := by
+      rw [hfst]; cases w <;> simp [evalAuthProgramWith, Function.comp_def, ProgramMulGate.castSucc]
+    rcases line with ⟨op, wires⟩
+    cases j using Fin.lastCases with
+    | cast j' =>
+      have hpj : (p.lines j').op = .mul := by simpa [Program.lines_gate_castSucc] using hj
+      have ih := evalAuthProgramVec_snd pOrig inputs triples shifts p (Nat.le_of_succ_le hs)
+        hinv' ⟨j', hpj⟩
+      have hml := mulWire_castSucc_eq p ⟨op, wires⟩ hj hpj 0
+      have hmr := mulWire_castSucc_eq p ⟨op, wires⟩ hj hpj 1
+      cases op <;>
+        simpa [evalAuthProgramVec, Vector.getElem_push_lt j'.isLt,
+          mulLeftWire, mulRightWire, hml, hmr, hwire, hfst] using ih
+    | last =>
+      cases op with
+      | const _ => simp [Program.lines_gate_last] at hj
+      | add => simp [Program.lines_gate_last] at hj
+      | mul =>
+        have hml := mulWire_last_eq p wires hj 0
+        have hmr := mulWire_last_eq p wires hj 1
+        simp [evalAuthProgramVec, Vector.getElem_push_eq,
+          mulLeftWire, mulRightWire, hml, hmr, hwire]
+
+/-- Materialized gate-share vector computed in a single `O(size * m)` pass over `p`. -/
+def evalAuthProgramGates
+    {size : ℕ} (p : Program (arithSignature (ZMod q)) inCount size)
+    (inputs : Fin inCount → AuthShare q m)
+    (triples : ProgramMulGate p → AuthTriple q m)
+    (shifts : ProgramMulGate p → ZMod q × ZMod q) :
+    Vector (AuthShare q m) size :=
+  (evalAuthProgramVec p inputs triples shifts p le_rfl fun _ => rfl).fst
+
+/-- Materialized `Vector`-backed compiler implementation of `evalAuthProgramWith`, evaluating every
+gate once in `O(size * m)` time via a shared `Thunk` so repeated lookups on a bound valuation
+reuse the table in `O(1)` time. -/
+@[expose, macro_inline] def evalAuthProgramWithImpl
+    {size : ℕ} (p : Program (arithSignature (ZMod q)) inCount size)
+    (inputs : Fin inCount → AuthShare q m)
+    (triples : ProgramMulGate p → AuthTriple q m)
+    (shifts : ProgramMulGate p → ZMod q × ZMod q) :
+    Fin size → AuthShare q m :=
+  let vec := Thunk.mk fun _ => evalAuthProgramGates p inputs triples shifts
+  fun k => vec.get[k.val]
+
+/-- Compiled code replaces `evalAuthProgramWith` with `evalAuthProgramWithImpl`, avoiding nested
+`Fin.lastCases` and unmemoized share-addition closure trees. -/
+@[csimp] theorem evalAuthProgramWith_eq_evalAuthProgramWithImpl :
+    @evalAuthProgramWith = @evalAuthProgramWithImpl := by
+  funext q m inCount size p inputs triples shifts k
+  exact (evalAuthProgramVec_fst p inputs triples shifts p le_rfl (fun _ => rfl) k).symm
+
 /-- Result of online SPDZ evaluation of an arithmetic circuit `C`, recording all wire shares,
 all masked Beaver opening shares and public openings `(ε_g, ρ_g)`, and the final output shares
 and openings. -/
@@ -324,6 +539,46 @@ opened multiplication masks and `outShifts` on the final output openings. -/
       (eShares g).secret + (mulShifts g).snd)
     outputShares := fun j => wires (C.outputs j)
     openedOutputs := fun j => (wires (C.outputs j)).secret + outShifts j }
+
+/-- Materialized single-pass compiler implementation of `evalAuthCircuitWith`, hoisting the gate
+share and multiplication-record vectors so every `AuthCircuitResult` field reads in `O(1)`
+(`O(m)` for `openedOutputs`) without traversing `Program.lines` or nested `Fin.lastCases`. -/
+def evalAuthCircuitWithImpl
+    (C : Circuit (arithSignature (ZMod q)) inCount outCount)
+    (inputs : Fin inCount → AuthShare q m)
+    (triples : ProgramMulGate C.program → AuthTriple q m)
+    (mulShifts : ProgramMulGate C.program → ZMod q × ZMod q)
+    (outShifts : Fin outCount → ZMod q) : AuthCircuitResult C m :=
+  let res := evalAuthProgramVec C.program inputs triples mulShifts C.program le_rfl fun _ => rfl
+  let wires : Wire inCount C.size → AuthShare q m := Wire.elim inputs res.fst.get
+  { wireShares := wires
+    dShares := fun g => match res.snd[g.val.val] with | some r => r.dShare | none => default
+    eShares := fun g => match res.snd[g.val.val] with | some r => r.eShare | none => default
+    openedMasks := fun g =>
+      match res.snd[g.val.val] with | some r => r.openedMask | none => (0, 0)
+    outputShares := fun j => wires (C.outputs j)
+    openedOutputs := fun j => (wires (C.outputs j)).secret + outShifts j }
+
+/-- Compiled code replaces `evalAuthCircuitWith` with `evalAuthCircuitWithImpl`. -/
+@[csimp] theorem evalAuthCircuitWith_eq_evalAuthCircuitWithImpl :
+    @evalAuthCircuitWith = @evalAuthCircuitWithImpl := by
+  funext q m inCount outCount C inputs triples mulShifts outShifts
+  have hfst :
+      (evalAuthProgramVec C.program inputs triples mulShifts C.program le_rfl
+        fun _ => rfl).fst.get =
+        evalAuthProgramWith C.program inputs triples mulShifts :=
+    funext fun k => evalAuthProgramVec_fst C.program inputs triples mulShifts C.program le_rfl
+      (fun _ => rfl) k
+  have hsnd (g : ProgramMulGate C.program) :=
+    evalAuthProgramVec_snd C.program inputs triples mulShifts C.program le_rfl (fun _ => rfl) g
+  refine AuthCircuitResult.ext ?_ (funext fun g => ?_) (funext fun g => ?_)
+    (funext fun g => ?_) (funext fun j => ?_) (funext fun j => ?_)
+  · simp only [evalAuthCircuitWith, evalAuthCircuitWithImpl, hfst]
+  · simp only [evalAuthCircuitWith, evalAuthCircuitWithImpl, hsnd g]
+  · simp only [evalAuthCircuitWith, evalAuthCircuitWithImpl, hsnd g]
+  · simp only [evalAuthCircuitWith, evalAuthCircuitWithImpl, hsnd g]
+  · simp only [evalAuthCircuitWith, evalAuthCircuitWithImpl, hfst]
+  · simp only [evalAuthCircuitWith, evalAuthCircuitWithImpl, hfst]
 
 /-- Honest online SPDZ evaluation of an arithmetic circuit `C` (zero opening shifts). -/
 @[expose] def evalAuthCircuit

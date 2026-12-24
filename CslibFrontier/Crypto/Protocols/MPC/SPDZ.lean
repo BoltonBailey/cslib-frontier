@@ -116,7 +116,9 @@ $2 / p$ bound to an arbitrary finite field and removing the `AddCommMonoid` requ
   `Cslib.Crypto.Protocols.MPC.SPDZ.AuthShare.smul`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.AuthShare.addConst`,
   `Cslib.Crypto.Protocols.MPC.SPDZ.AuthShare.mulOnline`: homomorphic linear operations and online
-  Beaver multiplication on authenticated shares.
+  Beaver multiplication on authenticated shares, with `Vector`-backed `@[csimp]` compiler
+  implementations (`addImpl`, `negImpl`, `subImpl`, `smulImpl`, `addConstImpl`, `mulOnlineImpl`,
+  `tamperPartyImpl`) preventing exponential closure trees over `Fin n → ZMod p`.
 * `Cslib.Crypto.Protocols.MPC.SPDZ.AuthShare.tamperParty`: a corrupt party's additive tampering
   of its value and MAC shares.
 * `Cslib.Crypto.Protocols.MPC.SPDZ.OpenedValue`,
@@ -214,11 +216,31 @@ namespace AuthShare
 instance {p n : ℕ} (alpha : ZMod p) (s : AuthShare p n) : Decidable (s.Valid alpha) :=
   inferInstanceAs (Decidable (s.macSum = alpha * (s.secret + s.delta)))
 
+private def ofFns {p n : ℕ} (delta : ZMod p) (vals macs : Fin n → ZMod p) : AuthShare p n :=
+  let v : Vector (ZMod p) n := Vector.ofFn vals
+  let g : Vector (ZMod p) n := Vector.ofFn macs
+  ⟨delta, fun i => v[i.val], fun i => g[i.val]⟩
+
+private theorem ofFns_eq {p n : ℕ} (delta : ZMod p) (vals macs : Fin n → ZMod p) :
+    ofFns delta vals macs = ⟨delta, vals, macs⟩ := by
+  ext i <;> simp [ofFns]
+
 /-- Coordinatewise addition `⟨a⟩ + ⟨b⟩` of authenticated shares. -/
 @[expose] def add {p n : ℕ} (s₁ s₂ : AuthShare p n) : AuthShare p n where
   delta := s₁.delta + s₂.delta
   valShares i := s₁.valShares i + s₂.valShares i
   macShares i := s₁.macShares i + s₂.macShares i
+
+/-- Materialized `Vector`-backed compiler implementation of `AuthShare.add`. -/
+def addImpl {p n : ℕ} (s₁ s₂ : AuthShare p n) : AuthShare p n :=
+  ofFns (s₁.delta + s₂.delta)
+    (fun i => s₁.valShares i + s₂.valShares i)
+    (fun i => s₁.macShares i + s₂.macShares i)
+
+/-- Compiled code replaces `AuthShare.add` with `AuthShare.addImpl`, preventing binary closure
+trees over `Fin n → ZMod p`. -/
+@[csimp] theorem add_eq_addImpl : @AuthShare.add = @AuthShare.addImpl :=
+  funext fun _ => funext fun _ => funext fun _ => funext fun _ => (ofFns_eq ..).symm
 
 instance {p n : ℕ} : Add (AuthShare p n) := ⟨add⟩
 
@@ -228,6 +250,14 @@ instance {p n : ℕ} : Add (AuthShare p n) := ⟨add⟩
   valShares i := -s.valShares i
   macShares i := -s.macShares i
 
+/-- Materialized `Vector`-backed compiler implementation of `AuthShare.neg`. -/
+def negImpl {p n : ℕ} (s : AuthShare p n) : AuthShare p n :=
+  ofFns (-s.delta) (fun i => -s.valShares i) (fun i => -s.macShares i)
+
+/-- Compiled code replaces `AuthShare.neg` with `AuthShare.negImpl`. -/
+@[csimp] theorem neg_eq_negImpl : @AuthShare.neg = @AuthShare.negImpl :=
+  funext fun _ => funext fun _ => funext fun _ => (ofFns_eq ..).symm
+
 instance {p n : ℕ} : Neg (AuthShare p n) := ⟨neg⟩
 
 /-- Coordinatewise subtraction `⟨a⟩ - ⟨b⟩` of authenticated shares. -/
@@ -236,6 +266,17 @@ instance {p n : ℕ} : Neg (AuthShare p n) := ⟨neg⟩
   valShares i := s₁.valShares i - s₂.valShares i
   macShares i := s₁.macShares i - s₂.macShares i
 
+/-- Materialized `Vector`-backed compiler implementation of `AuthShare.sub`. -/
+def subImpl {p n : ℕ} (s₁ s₂ : AuthShare p n) : AuthShare p n :=
+  ofFns (s₁.delta - s₂.delta)
+    (fun i => s₁.valShares i - s₂.valShares i)
+    (fun i => s₁.macShares i - s₂.macShares i)
+
+/-- Compiled code replaces `AuthShare.sub` with `AuthShare.subImpl`, preventing binary closure
+trees over `Fin n → ZMod p`. -/
+@[csimp] theorem sub_eq_subImpl : @AuthShare.sub = @AuthShare.subImpl :=
+  funext fun _ => funext fun _ => funext fun _ => funext fun _ => (ofFns_eq ..).symm
+
 instance {p n : ℕ} : Sub (AuthShare p n) := ⟨sub⟩
 
 /-- Public scalar multiplication `c • ⟨a⟩` of an authenticated share by `c : ZMod p`. -/
@@ -243,6 +284,14 @@ instance {p n : ℕ} : Sub (AuthShare p n) := ⟨sub⟩
   delta := c * s.delta
   valShares i := c * s.valShares i
   macShares i := c * s.macShares i
+
+/-- Materialized `Vector`-backed compiler implementation of `AuthShare.smul`. -/
+def smulImpl {p n : ℕ} (c : ZMod p) (s : AuthShare p n) : AuthShare p n :=
+  ofFns (c * s.delta) (fun i => c * s.valShares i) (fun i => c * s.macShares i)
+
+/-- Compiled code replaces `AuthShare.smul` with `AuthShare.smulImpl`. -/
+@[csimp] theorem smul_eq_smulImpl : @AuthShare.smul = @AuthShare.smulImpl :=
+  funext fun _ => funext fun _ => funext fun _ => funext fun _ => (ofFns_eq ..).symm
 
 instance {p n : ℕ} : SMul (ZMod p) (AuthShare p n) := ⟨smul⟩
 
@@ -254,12 +303,36 @@ MAC shares unchanged. -/
   valShares i := if i.val = 0 then s.valShares i + e else s.valShares i
   macShares := s.macShares
 
+/-- Materialized `Vector`-backed compiler implementation of `AuthShare.addConst`. -/
+def addConstImpl {p n : ℕ} (e : ZMod p) (s : AuthShare p n) : AuthShare p n :=
+  ofFns (s.delta - e)
+    (fun i => if i.val = 0 then s.valShares i + e else s.valShares i)
+    s.macShares
+
+/-- Compiled code replaces `AuthShare.addConst` with `AuthShare.addConstImpl`. -/
+@[csimp] theorem addConst_eq_addConstImpl : @AuthShare.addConst = @AuthShare.addConstImpl :=
+  funext fun _ => funext fun _ => funext fun _ => funext fun _ => (ofFns_eq ..).symm
+
 /-- SPDZ online Beaver multiplication `⟨x * y⟩ = e • ⟨a⟩ + d • ⟨b⟩ + ⟨c⟩ + d * e` given
 authenticated Beaver triple `⟨a⟩, ⟨b⟩, ⟨c⟩` and public masked openings `d` (claimed `x - a`)
 and `e` (claimed `y - b`) ([DamgardPastroSmartZakarias2012]). The opened scalars `d` and `e` are
 audited in batch by `MACCheck`. -/
 @[expose] def mulOnline {p n : ℕ} (sa sb sc : AuthShare p n) (d e : ZMod p) : AuthShare p n :=
   addConst (d * e) ((e • sa + d • sb) + sc)
+
+/-- Single-pass materialized `Vector`-backed compiler implementation of `AuthShare.mulOnline`. -/
+def mulOnlineImpl {p n : ℕ} (sa sb sc : AuthShare p n) (d e : ZMod p) : AuthShare p n :=
+  ofFns (((e * sa.delta + d * sb.delta) + sc.delta) - d * e)
+    (fun i =>
+      let base := (e * sa.valShares i + d * sb.valShares i) + sc.valShares i
+      if i.val = 0 then base + d * e else base)
+    (fun i => (e * sa.macShares i + d * sb.macShares i) + sc.macShares i)
+
+/-- Compiled code replaces `AuthShare.mulOnline` with `AuthShare.mulOnlineImpl`. -/
+@[csimp] theorem mulOnline_eq_mulOnlineImpl : @AuthShare.mulOnline = @AuthShare.mulOnlineImpl := by
+  funext p n sa sb sc d e
+  rw [mulOnlineImpl, ofFns_eq]
+  rfl
 
 @[simp] theorem secret_add {p n : ℕ} (s₁ s₂ : AuthShare p n) :
     (s₁ + s₂).secret = s₁.secret + s₂.secret :=
@@ -362,6 +435,23 @@ its MAC share `γ_i`, leaving the public modifier `δ` and every other party's s
   delta := s.delta
   valShares := s.valShares + Pi.single i δ_x
   macShares := s.macShares + Pi.single i δ_t
+
+/-- Materialized `Vector`-backed compiler implementation of `AuthShare.tamperParty`. -/
+def tamperPartyImpl {p n : ℕ} (s : AuthShare p n) (i : Fin n) (δ_x δ_t : ZMod p) :
+    AuthShare p n :=
+  ofFns s.delta
+    (fun j => if j = i then s.valShares j + δ_x else s.valShares j)
+    (fun j => if j = i then s.macShares j + δ_t else s.macShares j)
+
+/-- Compiled code replaces `AuthShare.tamperParty` with `AuthShare.tamperPartyImpl`. -/
+@[csimp] theorem tamperParty_eq_tamperPartyImpl :
+    @AuthShare.tamperParty = @AuthShare.tamperPartyImpl := by
+  funext p n s i δ_x δ_t
+  rw [tamperPartyImpl, ofFns_eq]
+  ext j
+  · rfl
+  · by_cases hj : j = i <;> simp [tamperParty, hj]
+  · by_cases hj : j = i <;> simp [tamperParty, hj]
 
 @[simp] theorem secret_tamperParty {p n : ℕ} (s : AuthShare p n) (i : Fin n) (δ_x δ_t : ZMod p) :
     (s.tamperParty i δ_x δ_t).secret = s.secret + δ_x := by

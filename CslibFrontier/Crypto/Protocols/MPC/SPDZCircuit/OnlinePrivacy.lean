@@ -37,7 +37,9 @@ over `ZMod q` ([DamgardPastroSmartZakarias2012], online phase Fig. 1):
 * **Deterministic replay factoring (`realProgramState_eq_evalSimProgram`):** on triples with
   `HasZeroDelta`, the real corrupt view and all multiplication mask messages are a deterministic
   function (`evalSimProgram`) of `corruptInputs`, the corrupt triple slices `triplesI`, and the
-  honest parties' mask shares `realMsgsCompl`.
+  honest parties' mask shares `realMsgsCompl`. Compiled execution replaces `CorruptAuthShare`
+  operations and `evalSimProgram` via `@[csimp]` with materialized `Vector`-backed
+  implementations (`evalSimProgramImpl`) avoiding exponential closure trees.
 * **Gate-by-gate product-measure induction (`eval_extractSimInputs_eq`):** inducing on
   `p : Program (arithSignature (ZMod q)) inCount size` decomposes `ProgramMulGate (p.gate line)`
   via private equivalences `progMulGateNoMulEquiv` (for `.const`/`.add`) or `progMulGateMulEquiv`
@@ -90,7 +92,33 @@ section LocalAlgebra
 
 variable {q m : ℕ}
 
+/-- Precomputed membership partition of `Fin m` into `I` and `Iᶜ` for `O(m)` share
+materialization across all gates. -/
+private def mkPartyDec {m : ℕ} (I : Finset (Fin m)) :
+    Vector ({j : Fin m // j ∈ I} ⊕ {j : Fin m // j ∈ Iᶜ}) m :=
+  Vector.ofFn fun j =>
+    if hj : j ∈ I then .inl ⟨j, hj⟩ else .inr ⟨j, Finset.mem_compl.mpr hj⟩
+
 namespace CorruptAuthShare
+
+private def ofPartyDec {I : Finset (Fin m)}
+    (partyDec : Vector ({j : Fin m // j ∈ I} ⊕ {j : Fin m // j ∈ Iᶜ}) m)
+    (delta : ZMod q) (vals macs : I → ZMod q) : CorruptAuthShare I q :=
+  let v : Vector (ZMod q) m := Vector.ofFn fun j =>
+    match partyDec[j] with
+    | .inl idx => vals idx
+    | .inr _ => 0
+  let g : Vector (ZMod q) m := Vector.ofFn fun j =>
+    match partyDec[j] with
+    | .inl idx => macs idx
+    | .inr _ => 0
+  ⟨delta, fun i => v[i.val], fun i => g[i.val]⟩
+
+private theorem ofPartyDec_eq {I : Finset (Fin m)}
+    (delta : ZMod q) (vals macs : I → ZMod q) :
+    ofPartyDec (mkPartyDec I) delta vals macs = ⟨delta, vals, macs⟩ := by
+  refine CorruptAuthShare.ext rfl (funext fun ⟨j, hj⟩ => ?_) (funext fun ⟨j, hj⟩ => ?_) <;>
+    simp [ofPartyDec, mkPartyDec]
 
 /-- Corrupt coalition slice of the public constant share `c`. -/
 @[expose] def constShare (I : Finset (Fin m)) (c : ZMod q) : CorruptAuthShare I q where
@@ -104,12 +132,34 @@ namespace CorruptAuthShare
   valShares i := s₁.valShares i + s₂.valShares i
   macShares i := s₁.macShares i + s₂.macShares i
 
+/-- Materialized `Vector`-backed compiler implementation of `CorruptAuthShare.add`. -/
+def addVecImpl {I : Finset (Fin m)} (s₁ s₂ : CorruptAuthShare I q) : CorruptAuthShare I q :=
+  ofPartyDec (mkPartyDec I) (s₁.delta + s₂.delta)
+    (fun i => s₁.valShares i + s₂.valShares i)
+    (fun i => s₁.macShares i + s₂.macShares i)
+
+/-- Compiled code replaces `CorruptAuthShare.add` with `CorruptAuthShare.addVecImpl`, preventing
+binary closure trees over `I → ZMod q`. -/
+@[csimp] theorem add_eq_addVecImpl : @CorruptAuthShare.add = @CorruptAuthShare.addVecImpl :=
+  funext fun _ => funext fun _ => funext fun _ => funext fun _ => funext fun _ =>
+    (ofPartyDec_eq ..).symm
+
 /-- Scale a corrupt-coalition authenticated share by a public constant `c`. -/
 @[expose] def smul {I : Finset (Fin m)} (c : ZMod q) (s : CorruptAuthShare I q) :
     CorruptAuthShare I q where
   delta := c * s.delta
   valShares i := c * s.valShares i
   macShares i := c * s.macShares i
+
+/-- Materialized `Vector`-backed compiler implementation of `CorruptAuthShare.smul`. -/
+def smulVecImpl {I : Finset (Fin m)} (c : ZMod q) (s : CorruptAuthShare I q) :
+    CorruptAuthShare I q :=
+  ofPartyDec (mkPartyDec I) (c * s.delta) (fun i => c * s.valShares i) (fun i => c * s.macShares i)
+
+/-- Compiled code replaces `CorruptAuthShare.smul` with `CorruptAuthShare.smulVecImpl`. -/
+@[csimp] theorem smul_eq_smulVecImpl : @CorruptAuthShare.smul = @CorruptAuthShare.smulVecImpl :=
+  funext fun _ => funext fun _ => funext fun _ => funext fun _ => funext fun _ =>
+    (ofPartyDec_eq ..).symm
 
 /-- Add a public constant `e` to a corrupt-coalition authenticated share. -/
 @[expose] def addConst {I : Finset (Fin m)} (e : ZMod q) (s : CorruptAuthShare I q) :
@@ -118,11 +168,42 @@ namespace CorruptAuthShare
   valShares i := if i.val.val = 0 then s.valShares i + e else s.valShares i
   macShares := s.macShares
 
+/-- Materialized `Vector`-backed compiler implementation of `CorruptAuthShare.addConst`. -/
+def addConstVecImpl {I : Finset (Fin m)} (e : ZMod q) (s : CorruptAuthShare I q) :
+    CorruptAuthShare I q :=
+  ofPartyDec (mkPartyDec I) (s.delta - e)
+    (fun i => if i.val.val = 0 then s.valShares i + e else s.valShares i)
+    s.macShares
+
+/-- Compiled code replaces `CorruptAuthShare.addConst` with `CorruptAuthShare.addConstVecImpl`. -/
+@[csimp] theorem addConst_eq_addConstVecImpl :
+    @CorruptAuthShare.addConst = @CorruptAuthShare.addConstVecImpl :=
+  funext fun _ => funext fun _ => funext fun _ => funext fun _ => funext fun _ =>
+    (ofPartyDec_eq ..).symm
+
 /-- Local online Beaver multiplication gate formula on corrupt-coalition shares given opened masks
 `d` and `e`. -/
 @[expose] def mulOnline {I : Finset (Fin m)}
     (sa sb sc : CorruptAuthShare I q) (d e : ZMod q) : CorruptAuthShare I q :=
   addConst (d * e) (add (add (smul e sa) (smul d sb)) sc)
+
+/-- Single-pass materialized `Vector`-backed compiler implementation of
+`CorruptAuthShare.mulOnline`. -/
+def mulOnlineVecImpl {I : Finset (Fin m)}
+    (sa sb sc : CorruptAuthShare I q) (d e : ZMod q) : CorruptAuthShare I q :=
+  ofPartyDec (mkPartyDec I) (((e * sa.delta + d * sb.delta) + sc.delta) - d * e)
+    (fun i =>
+      let base := (e * sa.valShares i + d * sb.valShares i) + sc.valShares i
+      if i.val.val = 0 then base + d * e else base)
+    (fun i => (e * sa.macShares i + d * sb.macShares i) + sc.macShares i)
+
+/-- Compiled code replaces `CorruptAuthShare.mulOnline` with
+`CorruptAuthShare.mulOnlineVecImpl`. -/
+@[csimp] theorem mulOnline_eq_mulOnlineVecImpl :
+    @CorruptAuthShare.mulOnline = @CorruptAuthShare.mulOnlineVecImpl := by
+  funext q m I sa sb sc d e
+  rw [mulOnlineVecImpl, ofPartyDec_eq]
+  rfl
 
 private theorem ofAuthShare_constShare (I : Finset (Fin m)) (c : ZMod q) :
     ofAuthShare I (SPDZ.constShare q m c) = constShare I c := by
@@ -263,6 +344,169 @@ shares `msgsCompl`, and static multiplication shifts `shifts`. -/
         (fun j h => prior.snd
           ⟨j, (congrArg Line.op (Program.lines_gate_castSucc p line j)).symm.trans h⟩)
         g.val g.property)
+
+/-- Single-pass topological simulator replay producing materialized corrupt shares and broadcast
+multiplication-mask vectors in `O(m * |I| + size * m)` time. -/
+private def evalSimProgramVec {I : Finset (Fin m)} {origSize : ℕ}
+    (pOrig : Program (arithSignature (ZMod q)) inCount origSize)
+    (partyDec : Vector ({j : Fin m // j ∈ I} ⊕ {j : Fin m // j ∈ Iᶜ}) m)
+    (corruptIn : Fin inCount → CorruptAuthShare I q)
+    (triplesI : ProgramMulGate pOrig → CorruptAuthTriple I q)
+    (msgsCompl : ProgramMulGate pOrig → (Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)
+    (shifts : ProgramMulGate pOrig → ZMod q × ZMod q) :
+    {s : ℕ} → (p : Program (arithSignature (ZMod q)) inCount s) →
+    (hs : s ≤ origSize) →
+    (∀ j : Fin s, (p.lines j).op = (pOrig.lines ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩).op) →
+    Vector (CorruptAuthShare I q) s × Vector (Fin m → ZMod q × ZMod q) s
+  | 0, .empty, _, _ => (#v[], #v[])
+  | k + 1, .gate p line, hs, hinv =>
+    let (shares, msgs) := evalSimProgramVec pOrig partyDec corruptIn triplesI msgsCompl shifts p
+      (Nat.le_of_succ_le hs) fun j => by
+        have h := hinv j.castSucc
+        simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
+    let readWire (w : Wire inCount k) : CorruptAuthShare I q := Wire.elim corruptIn shares.get w
+    match line with
+    | ⟨.const c, _⟩ =>
+      (shares.push (CorruptAuthShare.constShare I c), msgs.push (fun _ => (0, 0)))
+    | ⟨.add, wires⟩ =>
+      let a := readWire (wires 0)
+      let b := readWire (wires 1)
+      let sh := CorruptAuthShare.ofPartyDec partyDec (a.delta + b.delta)
+        (fun i => a.valShares i + b.valShares i)
+        (fun i => a.macShares i + b.macShares i)
+      (shares.push sh, msgs.push (fun _ => (0, 0)))
+    | ⟨.mul, wires⟩ =>
+      have hg : (pOrig.lines ⟨k, hs⟩).op = .mul := by
+        have h := hinv (Fin.last k)
+        simp only [Program.lines_gate_last, Line.mapWires_op, Fin.val_last] at h
+        exact h.symm
+      let g : ProgramMulGate pOrig := ⟨⟨k, hs⟩, hg⟩
+      let trI := triplesI g
+      let compl := msgsCompl g
+      let sh := shifts g
+      let a := readWire (wires 0)
+      let b := readWire (wires 1)
+      let msgsVec : Vector (ZMod q × ZMod q) m := Vector.ofFn fun j =>
+        match partyDec[j] with
+        | .inl idx => (a.valShares idx - trI.aVal idx, b.valShares idx - trI.bVal idx)
+        | .inr idx => compl idx
+      let openSum := ∑ j : Fin m, msgsVec[j.val]
+      let d := openSum.fst + sh.fst
+      let e := openSum.snd + sh.snd
+      let outShare := CorruptAuthShare.ofPartyDec partyDec (-(d * e))
+        (fun i =>
+          let base := (e * trI.aVal i + d * trI.bVal i) + trI.cVal i
+          if i.val.val = 0 then base + d * e else base)
+        (fun i => (e * trI.aMac i + d * trI.bMac i) + trI.cMac i)
+      (shares.push outShare, msgs.push fun j => msgsVec[j.val])
+
+private theorem sum_simMsgsVec_eq {I : Finset (Fin m)}
+    (a b : CorruptAuthShare I q) (trI : CorruptAuthTriple I q)
+    (compl : (Iᶜ : Finset (Fin m)) → ZMod q × ZMod q) :
+    (∑ idx : Fin m, (Vector.ofFn fun j : Fin m =>
+      match (mkPartyDec I)[j] with
+      | .inl i => (a.valShares i - trI.aVal i, b.valShares i - trI.bVal i)
+      | .inr i => compl i)[idx.val]) =
+      ∑ idx : Fin m,
+        if hidx : idx ∈ I then
+          (a.valShares ⟨idx, hidx⟩ - trI.aVal ⟨idx, hidx⟩,
+           b.valShares ⟨idx, hidx⟩ - trI.bVal ⟨idx, hidx⟩)
+        else compl ⟨idx, Finset.mem_compl.mpr hidx⟩ := by
+  refine Finset.sum_congr rfl fun idx _ => ?_
+  by_cases hidx : idx ∈ I <;> simp [mkPartyDec, hidx]
+
+private theorem evalSimProgramVec_spec {I : Finset (Fin m)} {origSize : ℕ}
+    (pOrig : Program (arithSignature (ZMod q)) inCount origSize)
+    (corruptIn : Fin inCount → CorruptAuthShare I q)
+    (triplesI : ProgramMulGate pOrig → CorruptAuthTriple I q)
+    (msgsCompl : ProgramMulGate pOrig → (Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)
+    (shifts : ProgramMulGate pOrig → ZMod q × ZMod q) :
+    ∀ {s : ℕ} (p : Program (arithSignature (ZMod q)) inCount s)
+      (hs : s ≤ origSize)
+      (hinv : ∀ j : Fin s,
+        (p.lines j).op = (pOrig.lines ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩).op),
+      let vec := evalSimProgramVec pOrig (mkPartyDec I) corruptIn triplesI
+        msgsCompl shifts p hs hinv
+      let spec := evalSimProgram p corruptIn
+        (fun g => triplesI ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+          (hinv g.val).symm.trans g.property⟩)
+        (fun g => msgsCompl ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+          (hinv g.val).symm.trans g.property⟩)
+        (fun g => shifts ⟨⟨g.val.val, Nat.lt_of_lt_of_le g.val.isLt hs⟩,
+          (hinv g.val).symm.trans g.property⟩)
+      (∀ k : Fin s, vec.fst[k.val] = spec.fst k) ∧
+        (∀ g : ProgramMulGate p, vec.snd[g.val.val] = spec.snd g)
+  | 0, .empty, _, _ => ⟨fun k => k.elim0, fun g => g.val.elim0⟩
+  | k + 1, .gate p line, hs, hinv => by
+    have hinv' : ∀ j : Fin k,
+        (p.lines j).op =
+          (pOrig.lines ⟨j.val, Nat.lt_of_lt_of_le j.isLt (Nat.le_of_succ_le hs)⟩).op :=
+      fun j => by
+        have h := hinv j.castSucc
+        simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
+    obtain ⟨ihFst, ihSnd⟩ := evalSimProgramVec_spec pOrig corruptIn triplesI msgsCompl shifts p
+      (Nat.le_of_succ_le hs) hinv'
+    have hfstEq : (evalSimProgramVec pOrig (mkPartyDec I) corruptIn triplesI msgsCompl shifts p
+        (Nat.le_of_succ_le hs) hinv').fst.get = _ := funext ihFst
+    rcases line with ⟨op, wires⟩
+    refine ⟨fun j => ?_, fun ⟨j, hj⟩ => ?_⟩
+    · cases j using Fin.lastCases with
+      | cast j' =>
+        cases op <;> simpa [evalSimProgramVec, evalSimProgram, Function.comp_def,
+          ProgramMulGate.castSucc, Vector.getElem_push_lt j'.isLt] using ihFst j'
+      | last =>
+        cases op with
+        | const c => simp [evalSimProgramVec, evalSimProgram, simGate, Vector.getElem_push_eq]
+        | add =>
+          simp only [evalSimProgramVec, evalSimProgram, simGate, Vector.getElem_push_eq,
+            Fin.val_last, Fin.lastCases_last, CorruptAuthShare.ofPartyDec_eq, hfstEq,
+            Function.comp_def, ProgramMulGate.castSucc]
+          rfl
+        | mul =>
+          simp only [evalSimProgramVec, evalSimProgram, simGate, Vector.getElem_push_eq,
+            Fin.val_last, Fin.lastCases_last, CorruptAuthShare.ofPartyDec_eq, hfstEq,
+            Function.comp_def, ProgramMulGate.castSucc, ProgramMulGate.last, sum_simMsgsVec_eq]
+          refine CorruptAuthShare.ext ?_ (funext fun ⟨idx, hidx⟩ => ?_)
+            (funext fun ⟨idx, hidx⟩ => ?_) <;>
+            simp [CorruptAuthShare.mulOnline, CorruptAuthShare.addConst,
+              CorruptAuthShare.add, CorruptAuthShare.smul, CorruptAuthTriple.aShare,
+              CorruptAuthTriple.bShare, CorruptAuthTriple.cShare]
+    · cases j using Fin.lastCases with
+      | cast j' =>
+        have hpj : (p.lines j').op = .mul := by simpa [Program.lines_gate_castSucc] using hj
+        cases op <;> simpa [evalSimProgramVec, evalSimProgram, Function.comp_def,
+          ProgramMulGate.castSucc, Vector.getElem_push_lt j'.isLt] using ihSnd ⟨j', hpj⟩
+      | last =>
+        cases op with
+        | const _ => simp [Program.lines_gate_last] at hj
+        | add => simp [Program.lines_gate_last] at hj
+        | mul =>
+          simp only [evalSimProgramVec, evalSimProgram, simGate, Vector.getElem_push_eq,
+            Fin.val_last, Fin.lastCases_last, hfstEq, Function.comp_def,
+            ProgramMulGate.castSucc, ProgramMulGate.last]
+          funext idx
+          by_cases hidx : idx ∈ I <;> simp [mkPartyDec, hidx]
+
+/-- Materialized `Vector`-backed compiler implementation of `evalSimProgram`, avoiding nested
+`Fin.lastCases` and unmemoized `CorruptAuthShare` closure trees. -/
+def evalSimProgramImpl {I : Finset (Fin m)}
+    {size : ℕ} (p : Program (arithSignature (ZMod q)) inCount size)
+    (corruptIn : Fin inCount → CorruptAuthShare I q)
+    (triplesI : ProgramMulGate p → CorruptAuthTriple I q)
+    (msgsCompl : ProgramMulGate p → (Iᶜ : Finset (Fin m)) → ZMod q × ZMod q)
+    (shifts : ProgramMulGate p → ZMod q × ZMod q) :
+    (Fin size → CorruptAuthShare I q) × (ProgramMulGate p → Fin m → ZMod q × ZMod q) :=
+  let res := evalSimProgramVec p (mkPartyDec I) corruptIn triplesI msgsCompl shifts p le_rfl
+    fun _ => rfl
+  (res.fst.get, fun g => res.snd[g.val.val])
+
+/-- Compiled code replaces `evalSimProgram` with `evalSimProgramImpl`. -/
+@[csimp] theorem evalSimProgram_eq_evalSimProgramImpl :
+    @evalSimProgram = @evalSimProgramImpl := by
+  funext q m inCount I size p corruptIn triplesI msgsCompl shifts
+  obtain ⟨hfst, hsnd⟩ := evalSimProgramVec_spec p corruptIn triplesI msgsCompl shifts p le_rfl
+    fun _ => rfl
+  exact Prod.ext (funext fun k => (hfst k).symm) (funext fun g => (hsnd g).symm)
 
 /-- Online-phase simulator for proper coalition `I`: given ONLY `corruptInputs` (`I`'s shares and
 public modifiers) and `publicOutputs`, samples uniform corrupt triple shares and uniform honest
