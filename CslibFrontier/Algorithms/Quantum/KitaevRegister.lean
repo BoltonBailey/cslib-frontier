@@ -48,16 +48,6 @@ open Finset Real Cslib.BitString Turing.MultiTapeTM
 /-- The distance of `x` to the nearest integer: the norm of `x` on the unit circle. -/
 local notation "‖" x "‖ₒ" => ‖((x : ℝ) : UnitAddCircle)‖
 
-/-- The low bits of `2^a v + u` are those of `u` followed by those of `v`. -/
-private theorem lowBits_two_pow_mul_add (a b u v : ℕ) (hu : u < 2 ^ a) :
-    lowBits (a + b) (2 ^ a * v + u) = lowBits a u ++ lowBits b v := by
-  simp only [lowBits, List.range_add, List.map_append, List.map_map]
-  congr 1
-  · refine List.map_congr_left fun i hi => ?_
-    rw [Nat.testBit_two_pow_mul_add _ hu, ite_eq_left_iff.2 fun h => absurd (List.mem_range.1 hi) h]
-  · refine List.map_congr_left fun j _ => ?_
-    simp [Nat.testBit_two_pow_mul_add _ hu]
-
 /-- **Order finding with the modulus in the register, phase-decoding step.** There are uniform
 classical circuits `C (n, es)`, built from a width `n` (in unary) and exponents `es` (in binary)
 alone, such that for `N > 1` and `x` of positive order `r` modulo `N`, both below `2 ^ n`,

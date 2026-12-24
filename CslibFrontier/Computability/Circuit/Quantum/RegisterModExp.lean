@@ -44,6 +44,7 @@ logarithm part.
 * `Cslib.Quantum.exists_powModRegFamily`: multiply controlled modular exponentiation with the
   modulus and the base in the register.
 * `Cslib.Quantum.exists_powModReg₂Family`: the same with two bases and two exponent lists.
+* `Cslib.BitString.lowBits_two_pow_mul_add`: registers side by side as one number.
 -/
 
 public section
@@ -159,6 +160,17 @@ private theorem computableInPolyTime_selectedSum {γ : Type} {encγ : γ ↪ Lis
       ((ComputableInPolyTime.bitsToList.comp hword).prod hes)
   unfold selectedSum
   polytime
+
+/-- The low `a + b` bits of `2 ^ a * v + u`, for `u < 2 ^ a`, are those of `u` followed by those of
+`v`: the register contents `|u⟩|v⟩` as one number. -/
+theorem _root_.Cslib.BitString.lowBits_two_pow_mul_add (a b u v : ℕ) (hu : u < 2 ^ a) :
+    lowBits (a + b) (2 ^ a * v + u) = lowBits a u ++ lowBits b v := by
+  simp only [lowBits, List.range_add, List.map_append, List.map_map]
+  congr 1
+  · refine List.map_congr_left fun i hi => ?_
+    rw [Nat.testBit_two_pow_mul_add _ hu, ite_eq_left_iff.2 fun h => absurd (List.mem_range.1 hi) h]
+  · refine List.map_congr_left fun j _ => ?_
+    simp [Nat.testBit_two_pow_mul_add _ hu]
 
 /-- The modulus, read from the `n` bits after the first `t` bits. -/
 private def regModulus (t n : ℕ) (u : List Bool) : ℕ := lsbValue ((u.drop t).take n)
