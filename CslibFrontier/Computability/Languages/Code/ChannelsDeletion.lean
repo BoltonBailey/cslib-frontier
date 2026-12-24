@@ -41,7 +41,8 @@ positions deleted, where any `l` consecutive positions contain at most `m` posit
 * `Channel.isStationary_deletion`, `Channel.preservesFiniteness_deletion`,
   `Channel.emptyToEmpty_deletion`, `Channel.mem_outputs_deletion_self`: `δ(m, l)` is stationary,
   satisfies `𝒫₃`, accepts every input, and satisfies `𝒫₀` when `m < l`; for `m ≥ l` it can
-  delete every letter of an infinite word from some point on. That every SID channel is a P-channel
+  delete every letter of an infinite word from some point on. `ChannelsDeletionPChannel` proves
+  that `δ(m, l)` is a P-channel exactly when `m < l`; that every SID channel is a P-channel
   (Theorem 4.1) is proved in [59] and not here.
 -/
 

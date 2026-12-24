@@ -14,8 +14,7 @@ import CslibFrontier.Computability.Languages.Code.ChannelDecodingOmega
 -/
 
 register_result "channel-decodability-example43" where
-  title := "{0011, 1100} is (δ(1, 4), ω)-correcting, its ω-outputs need not factor uniquely, \
-    and it is not right (δ(1, 4), ≤ω)-decodable with delay 0"
+  title := "{0011, 1100} is (δ(1, 4), ω)-correcting and its ω-outputs need not factor uniquely"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
@@ -24,11 +23,11 @@ register_result "channel-decodability-example43" where
   ]
   theorems := [
     Cslib.Language.Channel.isOmegaCorrecting_deletion_example43,
-    Cslib.Language.Channel.isAdmissible_deletion_example43,
-    Cslib.Language.Channel.not_isRightDecodableLeOmega_deletion_example43,
-    Cslib.Language.Channel.not_isRightDecodable_deletion_example43
+    Cslib.Language.Channel.isAdmissible_deletion_example43
   ]
   corollaries := [
+    Cslib.Language.Channel.not_isRightDecodableLeOmega_deletion_example43,
+    Cslib.Language.Channel.not_isRightDecodable_deletion_example43,
     Cslib.Language.Channel.mem_outputs_deletion_example43,
     Cslib.Language.Channel.eq_of_mem_outputs_deletion_example43,
     Cslib.Language.Channel.IsRightDecodableLeOmega.isRightDecodable,
@@ -52,15 +51,15 @@ register_result "channel-decodability-example43" where
     codeword aa¬a¬a is a). The word w' = 001110001110… is an output on (uv)^ω with u = 0011, v = \
     1100, and has the two different factorizations (001)(110)(001)(110)… and \
     (0011)(100)(011)(100)(011)… over the outputs of codewords, both γ-admissible for \
-    (u)(v)(u)(v)…. The final claim of the example, that K is right (γ, ω)-decodable with delay 0, \
-    fails under every non-vacuous reading of Definition 4.4, which covers only η ∈ {*, ≤ω} (read \
-    literally with η = ω the condition is vacuous) and d ∈ ℕ, the positive integers by p. 516, \
-    while the predicates here, like the η = * one, admit d = 0. The first conclusion u = u' holds \
-    for delay 0, but for η = ≤ω, even with w restricted to ω-messages, x = 001 is an output on u = \
-    0011 and a prefix of the error-free output 0011(0011)^ω on u(0011)^ω, while the remainder \
-    1(0011)^ω is not an output on (0011)^ω; for η = * the analogous witness uses w = λ. With d = 0 \
-    the factor v is λ, so admissibility is read with empty factors, as in \
-    channel-synchronization-decodability; requiring nonempty factors would make delay 0 vacuous. \
-    Not formalized: whether K is right (γ, ≤ω)-decodable with some delay d > 0 (an exhaustive \
-    search over short messages found counterexamples for d = 1 and d = 2 as well), Definitions 4.2 \
-    and 4.3 for η ≠ *, and left decodability."
+    (u)(v)(u)(v)…. Original companion results, separate from the example's positive claims: the \
+    example also asserts that K is right (γ, ω)-decodable with delay 0, outside the printed \
+    Definition 4.4, which covers only η ∈ {*, ≤ω} and positive delays d ∈ ℕ (the positive integers \
+    by p. 516). The predicates here extend Definition 4.4 to delay 0: x and y are finite words, \
+    admissibility is read with empty factors (v = λ, as in channel-synchronization-decodability), \
+    and both conclusions are required. For this zero-delay extension the first conclusion u = u' \
+    holds, but the claim fails: for η = ≤ω, even with w restricted to ω-messages, x = 001 is an \
+    output on u = 0011 and a prefix of the error-free output 0011(0011)^ω on u(0011)^ω, while the \
+    remainder 1(0011)^ω is not an output on (0011)^ω; for η = * the analogous witness uses w = λ. \
+    No claim is made for positive delays. Not formalized: whether K is right (γ, ≤ω)-decodable \
+    with some delay d > 0 (an exhaustive search over short messages found counterexamples for d = \
+    1 and d = 2 as well), Definitions 4.2 and 4.3 for η ≠ *, and left decodability."
