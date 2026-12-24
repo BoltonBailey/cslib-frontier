@@ -52,7 +52,9 @@ its four rows. So `F` carries the topology, which the evaluator `Ev(F, X)` reads
 depends only on `k` and `(n, m, q)`, as the length condition requires. The encoding information
 `e` lists the two labels of each input wire, for bit `0` and bit `1`; the decoding information `d`
 lists the permutation bits of the `m` output wires. `De(d, Y)` reads the colour bit of each of the
-`m` labels of `Y` and adds the decoding bit; it fails only when `|Y|` is not a multiple of `m`.
+`m` labels of `Y` and adds the decoding bit; it fails whenever `Y` is not a concatenation of `m`
+nonempty labels of equal width (in particular when `m > 0` and `Y` is empty, or when `|Y|` is not
+a multiple of `m`).
 
 The garbler and the evaluator are list programs. The garbler writes the typed garbling `garbleWith`
 of `ConventionalCircuit.toCircuit f` (`PointPermute.gb_eq_encodeGarbled`), and the evaluator
@@ -180,10 +182,10 @@ the gates in order, and return the labels of the last `m` wires. -/
     (BitString.listRows n (k + 2) X)
   (labels.drop (n + q - m)).flatten
 
-/-- `De(d, Y)`: when `Y` splits into `|d|` labels of equal width, output the colour bit of each
-plus its decoding bit; otherwise fail. -/
+/-- `De(d, Y)`: when `Y` splits into `|d|` nonempty labels of equal width (or both `d` and `Y` are
+empty), output the colour bit of each plus its decoding bit; otherwise fail. -/
 @[expose] def decodeWord (d Y : List Bool) : Option (List Bool) :=
-  if Y.length % d.length = 0 then
+  if Y.length % d.length = 0 ∧ (d.length = 0 ∨ 0 < Y.length) then
     some ((List.range d.length).map fun o =>
       Y.getD ((o + 1) * (Y.length / d.length) - 1) false ^^ d.getD o false)
   else none
@@ -422,7 +424,12 @@ theorem decodeWord_ofFn {k : ℕ} (d : Fin m → Bool) (Y : Fin m → BitString 
     decodeWord (List.ofFn d) (List.ofFn fun o => labelBits (Y o)).flatten =
       some (List.ofFn (decode d Y)) := by
   have hlen := length_flatten_ofFn (fun o => labelBits (Y o)) fun _ => length_labelBits _
-  rw [decodeWord, ite_eq_left (by simp [hlen])]
+  have hcond : (List.ofFn fun o => labelBits (Y o)).flatten.length % (List.ofFn d).length = 0 ∧
+      ((List.ofFn d).length = 0 ∨ 0 < (List.ofFn fun o => labelBits (Y o)).flatten.length) := by
+    rw [hlen, List.length_ofFn]
+    exact ⟨Nat.mul_mod_right _ _,
+      (Nat.eq_zero_or_pos m).imp_right fun hm => Nat.mul_pos hm (by omega)⟩
+  rw [decodeWord, ite_eq_left hcond]
   congr 1
   apply List.ext_getElem (by simp)
   intro o h₁ h₂

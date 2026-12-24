@@ -31,10 +31,10 @@ every function `f`, every valid input `x`, and every `(F, e, d)` in the support 
 `G.evalGarbled F (G.encode e x) = reverse d (G.ev f x)`.
 
 In contrast to unauthenticated bit-level decoding such as `PointPermute.decodeWord`—which only
-checks `Y.length % d.length = 0` and recovers output bits from colour parities, allowing any
-adversary to flip bits of `Y` and break authenticity with probability `1`
-(`PointPermute.autAdvantage_flipForger`, `PointPermute.not_autSecure`) and failing output
-simulatability (`PointPermute.not_outputSimulatable`)—token-checked decoding
+checks `Y.length % d.length = 0` (and `0 < Y.length` when `d ≠ []`) and recovers output bits from
+colour parities, allowing any adversary to flip bits of `Y` and break authenticity with
+probability `1` (`PointPermute.autAdvantage_flipForger`, `PointPermute.not_autSecure`) and
+failing output simulatability (`PointPermute.not_outputSimulatable`)—token-checked decoding
 (`Scheme.withTokenDecoding`) stores tags of the honest per-wire output token pairs `(tok₀, tok₁)`
 in `decInfo` and accepts an output word `Y` only when every wire chunk tags uniquely to one of the
 two expected wire tokens (`decode_withTokenDecoding_eq_some_iff`). With raw wire tokens
@@ -914,8 +914,8 @@ theorem not_outputSimulatable (family : List Bool → List Bool → List Bool) :
 
 /-- A trivial strict-PPT `Aut` adversary against `PointPermute.scheme family`: it queries
 `oneGateCircuit` on `[false, false]`, evaluates `Y = Ev(F, X)`, and flips every bit of `Y`.
-Because `PointPermute.decodeWord` only checks `Y.length % d.length = 0`, it accepts `Y.map (!.)`
-and breaks `aut` with probability `1`. -/
+Because `PointPermute.decodeWord` only checks `Y.length % d.length = 0` and nonemptiness, it
+accepts `Y.map (!.)` and breaks `aut` with probability `1`. -/
 def flipForger (family : List Bool → List Bool → List Bool) :
     AutAdversary ValidCircuit Unit where
   choose _ := pure (⟨oneGateCircuit, [false, false]⟩, ())
@@ -953,14 +953,14 @@ theorem autAdvantage_flipForger (family : List Bool → List Bool → List Bool)
   have hlen : Y.length = k + 2 :=
     (congrArg List.length (eval_oneGateCircuit_eq_labelOf family k coins)).trans
       (length_labelOf _ _ _ _ _)
+  have hpos : 0 < Y.length := hlen.symm ▸ Nat.zero_lt_succ _
   have hne : Y.map (!·) ≠ Y := by
     intro heq
     have hhd := congrArg (fun l => l.getD 0 false) heq
-    have hpos : 0 < Y.length := hlen.symm ▸ Nat.zero_lt_succ _
     rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
       List.getElem?_eq_getElem hpos] at hhd
     cases Y[0] <;> simp at hhd
-  simp [scheme, Y, decodeWord, decInfoWord, hm, Nat.mod_one, bne_iff_ne.mpr hne]
+  simp [scheme, Y, decodeWord, decInfoWord, hm, Nat.mod_one, bne_iff_ne.mpr hne, hpos]
 
 /-- `PointPermute.scheme family` fails asymptotic authenticity (`Scheme.AutSecure`) whenever
 `family` is computable in polynomial time, witnessed by `PointPermute.flipForger family`. -/

@@ -194,7 +194,7 @@ private theorem runWith_buildView_eq {State : Type} (hash : List Bool → List B
     else []
   have hfix (ct : Slot C → BitString (k + 1) × Bool) :
       evalStep C (CCR.atLevel hash k) (slotTweak C k) ct X (E ct) = E ct :=
-    (isLocal_evalStep_const C (CCR.atLevel hash k) (slotTweak C k) ct X).isFixed_iterate 0
+    evalLabels_isFixed C (CCR.atLevel hash k) (slotTweak C k) ct X
   have hinit (ct : Slot C → BitString (k + 1) × Bool) (i : Fin f.circuit.n) :
       E ct (.input i) = X i := by
     simpa [evalStep] using (congrFun (hfix ct) (.input i)).symm

@@ -421,7 +421,7 @@ theorem scheme_correct : (scheme hash).Correct := by
     (slotTweak _ k) (offsetKey k coins) (inputLabels k coins) (BitString.ofList f.circuit.n x) _
     (zeroLabels_isFixed _ _ _ _ _)
   have hev := (isLocal_evalStep_const (toCircuit f) (CCR.atLevel hash k) (slotTweak _ k) _
-    _).iterate_eq_of_isFixed 0 hfix
+    _).eq_of_isFixed (evalLabels_isFixed _ _ _ _ _) hfix
   have hrun := Garbled.run_garbleWith (toCircuit f) BitString.add_self (CCR.atLevel hash k)
     (slotTweak _ k) (offsetKey k coins) (inputLabels k coins) (BitString.ofList f.circuit.n x)
   rw [gb_eq_encodeGarbled]

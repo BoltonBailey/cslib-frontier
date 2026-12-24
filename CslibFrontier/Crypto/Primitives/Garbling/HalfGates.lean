@@ -32,10 +32,10 @@ label's *colour* (the least significant bit in [ZahurRosulekEvans2015]). A globa
   Its zero label is what the evaluator computes from the zero labels (`andEval`).
 
 The garbled table therefore has exactly two entries per AND gate and none per XOR gate: it is
-indexed by `Slot C` (`card_slot`). The zero labels and the evaluator's labels are computed by
-one evaluation round iterated `n + size` times; on the ordered topology of a circuit the result
-is the unique labelling fixed by one round, since the round is local
-(`Cslib.Circuits.IsLocal.iterate_eq_of_isFixed`, `Cslib.Circuits.IsLocal.isFixed_iterate`).
+indexed by `Slot C` (`card_slot`). The zero labels and the evaluator's labels are materialized in
+topological wire order in a single `O(n + size)` array pass (`programWireArray`); on the ordered
+topology of a circuit the result is the unique labelling fixed by one evaluation round, since the
+round is local (`zeroLabels_isFixed`, `evalLabels_isFixed`, `Cslib.Circuits.IsLocal.eq_of_isFixed`).
 
 Correctness (`Garbled.run_garbleWith`) holds for every hash and tweak assignment, every offset
 key and every choice of input zero labels, provided `x + x = 0` in `K`: the evaluator holding
@@ -204,23 +204,191 @@ def garbleTable (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K 
   if p.2 then evCt H Δ (tw p) (W (left C p.gate)) (W (right C p.gate))
   else genCt H Δ (tw p) (W (left C p.gate)) (W (right C p.gate))
 
-/-- The zero labels: input zero labels `Z`, free XOR, and at each AND gate the evaluator's label on
-the zero labels of its arguments. -/
-def zeroLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
-    (Z : Fin n → K × Bool) : Wire n C.size → K × Bool :=
-  (fun W => evalStep C H tw (garbleTable C H tw Δ W) Z W)^[n + C.size] 0
+/-- Compute wire labels in topological order by structural recursion on `p : Program signature n s`
+in a single `O(n + s)` pass over an `Array`, avoiding `Program.lines` (whose nested `Fin.lastCases`
+costs `Θ(2^s)` per lookup at runtime). Inputs `0 ..< n` receive `init i`, XOR gates add their
+already-materialized argument labels, and AND gates apply `step`. The proof `hinv` ties each prefix
+gate to its operation in `C` and is erased at runtime. -/
+def programWireArray (init : Fin n → K × Bool)
+    (step : (g : Fin C.size) → op C g = .and → K × Bool → K × Bool → K × Bool) :
+    {s : ℕ} → (p : Program signature n s) → (hs : s ≤ C.size) →
+    (∀ j : Fin s, (p.lines j).op = op C ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩) →
+    Array (K × Bool)
+  | 0, .empty, _, _ => Array.ofFn init
+  | k + 1, .gate p line, hs, hinv =>
+    let arr := programWireArray init step p (Nat.le_of_succ_le hs) fun j => by
+      have h := hinv j.castSucc
+      simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc] using h
+    let a := arr.getD (line.wires 0).toNat 0
+    let b := arr.getD (line.wires 1).toNat 0
+    let out :=
+      if hop : line.op = .and then
+        let g : Fin C.size := ⟨k, hs⟩
+        have hg : op C g = .and := by
+          have h := hinv (Fin.last k)
+          simp only [Program.lines_gate_last, Line.mapWires_op, Fin.val_last] at h
+          exact h.symm.trans hop
+        step g hg a b
+      else a + b
+    arr.push out
 
-private theorem isLocal_garble (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
-    (Z : Fin n → K × Bool) :
-    IsLocal fun W => evalStep C H tw (garbleTable C H tw Δ W) Z W :=
-  isLocal_evalStep C H tw _ Z fun A B p hl hr => by simp only [garbleTable, hl, hr]
+private theorem size_programWireArray (init : Fin n → K × Bool)
+    (step : (g : Fin C.size) → op C g = .and → K × Bool → K × Bool → K × Bool) :
+    ∀ {s : ℕ} (p : Program signature n s) (hs : s ≤ C.size)
+      (hinv : ∀ j : Fin s, (p.lines j).op = op C ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩),
+      (programWireArray C init step p hs hinv).size = n + s
+  | 0, .empty, _, _ => by simp [programWireArray]
+  | k + 1, .gate p line, hs, hinv => by
+    simp only [programWireArray, Array.size_push]
+    exact congrArg (· + 1) (size_programWireArray init step p _ _)
+
+private theorem getD_programWireArray_input (init : Fin n → K × Bool)
+    (step : (g : Fin C.size) → op C g = .and → K × Bool → K × Bool → K × Bool) :
+    ∀ {s : ℕ} (p : Program signature n s) (hs : s ≤ C.size)
+      (hinv : ∀ j : Fin s, (p.lines j).op = op C ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩)
+      (i : Fin n),
+      (programWireArray C init step p hs hinv).getD i.val 0 = init i
+  | 0, .empty, _, _, i => by simp [programWireArray, Array.getD_eq_getD_getElem?]
+  | k + 1, .gate p line, hs, hinv, i => by
+    simp only [programWireArray, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+      size_programWireArray, ite_eq_right (show i.val ≠ n + k by omega)]
+    rw [← Array.getD_eq_getD_getElem?]
+    exact getD_programWireArray_input init step p _ _ i
+
+private theorem getD_programWireArray_gate (init : Fin n → K × Bool)
+    (step : (g : Fin C.size) → op C g = .and → K × Bool → K × Bool → K × Bool) :
+    ∀ {s : ℕ} (p : Program signature n s) (hs : s ≤ C.size)
+      (hinv : ∀ j : Fin s, (p.lines j).op = op C ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩)
+      (j : Fin s),
+      let arr := programWireArray C init step p hs hinv
+      let g : Fin C.size := ⟨j.val, Nat.lt_of_lt_of_le j.isLt hs⟩
+      arr.getD (n + j.val) 0 =
+        if h : op C g = .and then
+          step g h (arr.getD ((p.lines j).wires 0).toNat 0)
+            (arr.getD ((p.lines j).wires 1).toNat 0)
+        else
+          arr.getD ((p.lines j).wires 0).toNat 0 + arr.getD ((p.lines j).wires 1).toNat 0
+  | 0, .empty, _, _, j => Fin.elim0 j
+  | k + 1, .gate p line, hs, hinv, j => by
+    intro arr
+    have hlt {idx : ℕ} (hidx : idx < n + k) :
+        arr.getD idx 0 = (programWireArray C init step p (Nat.le_of_succ_le hs)
+          (fun j' => by
+            have h := hinv j'.castSucc
+            simpa only [Program.lines_gate_castSucc, Line.mapWires_op, Fin.val_castSucc]
+              using h)).getD idx 0 := by
+      simp only [arr, programWireArray, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+        size_programWireArray, ite_eq_right (Nat.ne_of_lt hidx)]
+    refine Fin.lastCases ?_ (fun j' => ?_) j
+    · have h0 : (((p.gate line).lines (Fin.last k)).wires 0).toNat = (line.wires 0).toNat := by
+        rw [Program.lines_gate_last]
+        exact Wire.toNat_castSucc _
+      have h1 : (((p.gate line).lines (Fin.last k)).wires 1).toNat = (line.wires 1).toNat := by
+        rw [Program.lines_gate_last]
+        exact Wire.toNat_castSucc _
+      have hopEq : line.op = op C ⟨k, hs⟩ := by
+        have h := hinv (Fin.last k)
+        simpa only [Program.lines_gate_last, Line.mapWires_op, Fin.val_last] using h
+      simp only [Fin.val_last, h0, h1, hlt (line.wires 0).toNat_lt, hlt (line.wires 1).toNat_lt]
+      simp only [arr, programWireArray, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+        size_programWireArray, ↓reduceIte, Option.getD_some]
+      simp only [← Array.getD_eq_getD_getElem?, hopEq]
+    · have h0 : (((p.gate line).lines j'.castSucc).wires 0).toNat =
+          ((p.lines j').wires 0).toNat := by
+        rw [Program.lines_gate_castSucc]
+        exact Wire.toNat_castSucc _
+      have h1 : (((p.gate line).lines j'.castSucc).wires 1).toNat =
+          ((p.lines j').wires 1).toNat := by
+        rw [Program.lines_gate_castSucc]
+        exact Wire.toNat_castSucc _
+      have h0lt : ((p.lines j').wires 0).toNat < n + k := ((p.lines j').wires 0).toNat_lt
+      have h1lt : ((p.lines j').wires 1).toNat < n + k := ((p.lines j').wires 1).toNat_lt
+      simp only [Fin.val_castSucc, h0, h1, hlt (show n + j'.val < n + k by omega),
+        hlt h0lt, hlt h1lt]
+      exact getD_programWireArray_gate init step p _ _ j'
+
+/-- Extract `(left.toNat, right.toNat)` for every gate of `p` in a single `O(s)` structural pass,
+avoiding `Program.lines` at runtime. -/
+private def programArgWires : {s : ℕ} → Program signature n s → Array (ℕ × ℕ)
+  | 0, .empty => #[]
+  | _, .gate p line =>
+    (programArgWires p).push ((line.wires 0).toNat, (line.wires 1).toNat)
+
+private theorem size_programArgWires :
+    ∀ {s : ℕ} (p : Program signature n s), (programArgWires p).size = s
+  | 0, .empty => rfl
+  | _, .gate p _ => by
+    simp only [programArgWires, Array.size_push]
+    exact congrArg (· + 1) (size_programArgWires p)
+
+private theorem getD_programArgWires :
+    ∀ {s : ℕ} (p : Program signature n s) (g : Fin s),
+      (programArgWires p).getD g.val (0, 0) =
+        (((p.lines g).wires 0).toNat, ((p.lines g).wires 1).toNat)
+  | 0, .empty, g => Fin.elim0 g
+  | k + 1, .gate p line, g => by
+    refine Fin.lastCases ?_ (fun j => ?_) g
+    · rw [Program.lines_gate_last]
+      simp only [programArgWires, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+        size_programArgWires, Fin.val_last, ↓reduceIte, Option.getD_some, Line.mapWires_wires,
+        Wire.Renaming.castSucc_apply, Wire.toNat_castSucc]
+    · rw [Program.lines_gate_castSucc]
+      simp only [programArgWires, Array.getD_eq_getD_getElem?, Array.getElem?_push,
+        size_programArgWires, Fin.val_castSucc, ite_eq_right (Nat.ne_of_lt j.isLt),
+        Line.mapWires_wires, Wire.Renaming.castSucc_apply, Wire.toNat_castSucc]
+      rw [← Array.getD_eq_getD_getElem?]
+      exact getD_programArgWires p j
+
+/-- Compiler implementation of `garbleTable` that reads each gate's argument wire indices from an
+`O(C.size)` materialized array instead of invoking `Program.lines` on every slot lookup. -/
+@[no_expose] def garbleTableImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
+    (W : Wire n C.size → K × Bool) : Slot C → K × Bool :=
+  let args := programArgWires C.program
+  fun p =>
+    let (la, lb) := args.getD p.gate.val (0, 0)
+    let a := if h : la < n + C.size then W (Wire.ofNat la h) else 0
+    let b := if h : lb < n + C.size then W (Wire.ofNat lb h) else 0
+    if p.2 then evCt H Δ (tw p) a b else genCt H Δ (tw p) a b
+
+/-- Proved compiler replacement of `garbleTable` by `garbleTableImpl`. -/
+@[csimp] theorem garbleTable_eq_garbleTableImpl : @garbleTable = @garbleTableImpl := by
+  funext n m C K T _ H tw Δ W p
+  simp only [garbleTable, garbleTableImpl, getD_programArgWires, left, right]
+  have hL : ((C.program.lines p.gate).wires 0).toNat < n + C.size := (left C p.gate).toNat_lt
+  have hR : ((C.program.lines p.gate).wires 1).toNat < n + C.size := (right C p.gate).toNat_lt
+  rw [dite_eq_left hL, dite_eq_left hR, Wire.ofNat_toNat ((C.program.lines p.gate).wires 0),
+    Wire.ofNat_toNat ((C.program.lines p.gate).wires 1)]
+
+/-- The zero labels: input zero labels `Z`, free XOR, and at each AND gate the evaluator's label on
+the zero labels of its arguments, materialized in topological order. -/
+@[macro_inline] def zeroLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
+    (Z : Fin n → K × Bool) : Wire n C.size → K × Bool :=
+  let arr := programWireArray C Z (fun g h a b =>
+    let tg := tw (⟨g, h⟩, false)
+    let te := tw (⟨g, h⟩, true)
+    andEval H tg te (genCt H Δ tg a b) (evCt H Δ te a b) a b)
+    C.program le_rfl fun _ => rfl
+  fun w => arr.getD w.toNat 0
 
 /-- The zero labels are fixed by one garbling round. -/
 theorem zeroLabels_isFixed (H : K × Bool → T → K × Bool) (tw : Slot C → T) (Δ : K × Bool)
     (Z : Fin n → K × Bool) :
     evalStep C H tw (garbleTable C H tw Δ (zeroLabels C H tw Δ Z)) Z (zeroLabels C H tw Δ Z) =
-      zeroLabels C H tw Δ Z :=
-  (isLocal_garble C H tw Δ Z).isFixed_iterate 0
+      zeroLabels C H tw Δ Z := by
+  funext w
+  cases w with
+  | input i => exact (getD_programWireArray_input C Z _ C.program le_rfl (fun _ => rfl) i).symm
+  | gate g =>
+    have hg := getD_programWireArray_gate C Z (fun g h a b =>
+      let tg := tw (⟨g, h⟩, false)
+      let te := tw (⟨g, h⟩, true)
+      andEval H tg te (genCt H Δ tg a b) (evCt H Δ te a b) a b) C.program le_rfl (fun _ => rfl) g
+    change evalStep C H tw (garbleTable C H tw Δ (zeroLabels C H tw Δ Z)) Z
+      (zeroLabels C H tw Δ Z) (.gate g) =
+        (programWireArray C Z _ C.program le_rfl (fun _ => rfl)).getD (n + g.val) 0
+    rw [hg]
+    simp only [evalStep, garbleTable, zeroLabels, left, right, Slot.gate,
+      Bool.false_eq_true, ↓reduceIte]
 
 /-- A half-gates garbled circuit: the ciphertexts, the input encoding and the output decoding. -/
 structure Garbled (K : Type) where
@@ -238,6 +406,33 @@ def garbleWith (H : K × Bool → T → K × Bool) (tw : Slot C → T) (R : K)
   encoding i b := Z i + bitOffset (CCR.offset R) b
   decoding o := (zeroLabels C H tw (CCR.offset R) Z (C.outputs o)).2
 
+/-- Compiler implementation of `garbleWith` that materializes the wire zero-label array and gate
+argument-wire table once in `O(n + C.size)` time, so every `table` and `decoding` lookup runs in
+`O(1)`. -/
+@[no_expose] def garbleWithImpl (H : K × Bool → T → K × Bool) (tw : Slot C → T) (R : K)
+    (Z : Fin n → K × Bool) : Garbled C K :=
+  let Δ := CCR.offset R
+  let arr := programWireArray C Z (fun g h a b =>
+    let tg := tw (⟨g, h⟩, false)
+    let te := tw (⟨g, h⟩, true)
+    andEval H tg te (genCt H Δ tg a b) (evCt H Δ te a b) a b) C.program le_rfl fun _ => rfl
+  let args := programArgWires C.program
+  { table := fun p =>
+      let (la, lb) := args.getD p.gate.val (0, 0)
+      let a := arr.getD la 0
+      let b := arr.getD lb 0
+      if p.2 then evCt H Δ (tw p) a b else genCt H Δ (tw p) a b
+    encoding := fun i b => Z i + bitOffset Δ b
+    decoding := fun o => (arr.getD (C.outputs o).toNat 0).2 }
+
+/-- Proved compiler replacement of `garbleWith` by `garbleWithImpl`. -/
+@[csimp] theorem garbleWith_eq_garbleWithImpl : @garbleWith = @garbleWithImpl := by
+  funext n m C K T _ H tw R Z
+  simp only [garbleWith, garbleWithImpl, zeroLabels]
+  congr 1
+  funext p
+  simp only [garbleTable, getD_programArgWires, left, right]
+
 /-- Garble with a uniform offset key and uniform input zero labels. -/
 noncomputable def garble [Fintype K] [Nonempty K] (H : K × Bool → T → K × Bool)
     (tw : Slot C → T) : ProbComp (Garbled C K) := do
@@ -245,24 +440,46 @@ noncomputable def garble [Fintype K] [Nonempty K] (H : K × Bool → T → K × 
   let Z ← ProbComp.uniform (Fin n → K × Bool)
   return garbleWith C H tw R Z
 
-/-- The evaluator's labels on all wires: `n + size` rounds from the zero labelling. -/
-def evalLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T) (ct : Slot C → K × Bool)
-    (X : Fin n → K × Bool) : Wire n C.size → K × Bool :=
-  (evalStep C H tw ct X)^[n + C.size] 0
+/-- The evaluator's labels on all wires, materialized in topological order. -/
+@[macro_inline] def evalLabels (H : K × Bool → T → K × Bool) (tw : Slot C → T)
+    (ct : Slot C → K × Bool) (X : Fin n → K × Bool) : Wire n C.size → K × Bool :=
+  let arr := programWireArray C X (fun g h a b =>
+    andEval H (tw (⟨g, h⟩, false)) (tw (⟨g, h⟩, true)) (ct (⟨g, h⟩, false))
+      (ct (⟨g, h⟩, true)) a b)
+    C.program le_rfl fun _ => rfl
+  fun w => arr.getD w.toNat 0
+
+/-- The evaluator's labels are fixed by one evaluation round. -/
+theorem evalLabels_isFixed (H : K × Bool → T → K × Bool) (tw : Slot C → T)
+    (ct : Slot C → K × Bool) (X : Fin n → K × Bool) :
+    evalStep C H tw ct X (evalLabels C H tw ct X) = evalLabels C H tw ct X := by
+  funext w
+  cases w with
+  | input i => exact (getD_programWireArray_input C X _ C.program le_rfl (fun _ => rfl) i).symm
+  | gate g =>
+    have hg := getD_programWireArray_gate C X (fun g h a b =>
+      andEval H (tw (⟨g, h⟩, false)) (tw (⟨g, h⟩, true)) (ct (⟨g, h⟩, false))
+        (ct (⟨g, h⟩, true)) a b) C.program le_rfl (fun _ => rfl) g
+    change evalStep C H tw ct X (evalLabels C H tw ct X) (.gate g) =
+      (programWireArray C X _ C.program le_rfl (fun _ => rfl)).getD (n + g.val) 0
+    rw [hg]
+    rfl
 
 theorem isLocal_evalStep_const (H : K × Bool → T → K × Bool) (tw : Slot C → T)
     (ct : Slot C → K × Bool) (X : Fin n → K × Bool) : IsLocal (evalStep C H tw ct X) :=
   isLocal_evalStep C H tw (fun _ => ct) X fun _ _ _ _ _ => rfl
 
 /-- Evaluate a garbled table on input labels: the labels of the output wires. -/
-def evaluate (H : K × Bool → T → K × Bool) (tw : Slot C → T) (ct : Slot C → K × Bool)
-    (X : Fin n → K × Bool) : Fin m → K × Bool :=
-  fun o => evalLabels C H tw ct X (C.outputs o)
+@[macro_inline] def evaluate (H : K × Bool → T → K × Bool) (tw : Slot C → T)
+    (ct : Slot C → K × Bool) (X : Fin n → K × Bool) : Fin m → K × Bool :=
+  let E := evalLabels C H tw ct X
+  fun o => E (C.outputs o)
 
 /-- Evaluate a garbled circuit on an input and decode: colour plus decoding bit. -/
-def Garbled.run {C : Circuit signature n m} (G : Garbled C K) (H : K × Bool → T → K × Bool)
-    (tw : Slot C → T) (x : Fin n → Bool) : Fin m → Bool :=
-  fun o => (evaluate C H tw G.table (fun i => G.encoding i (x i)) o).2 + G.decoding o
+@[macro_inline] def Garbled.run {C : Circuit signature n m} (G : Garbled C K)
+    (H : K × Bool → T → K × Bool) (tw : Slot C → T) (x : Fin n → Bool) : Fin m → Bool :=
+  let E := evaluate C H tw G.table (fun i => G.encoding i (x i))
+  fun o => (E o).2 + G.decoding o
 
 /-! ### Correctness -/
 
@@ -342,10 +559,10 @@ circuit's output, for every hash, tweak assignment, offset key and input zero la
 theorem Garbled.run_garbleWith (H : K × Bool → T → K × Bool) (tw : Slot C → T) (R : K)
     (Z : Fin n → K × Bool) (x : Fin n → Bool) :
     (garbleWith C H tw R Z).run H tw x = C.eval interpretation x := by
-  have h := (isLocal_evalStep_const C H tw _ _).iterate_eq_of_isFixed 0
+  have h := (isLocal_evalStep_const C H tw _ _).eq_of_isFixed (evalLabels_isFixed C H tw _ _)
     (evalStep_activeLabel C hK H tw R Z x _ (zeroLabels_isFixed C H tw (CCR.offset R) Z))
   funext o
-  simp only [Garbled.run, garbleWith, evaluate, evalLabels, h, activeLabel, Circuit.eval,
+  simp only [Garbled.run, garbleWith, evaluate, h, activeLabel, Circuit.eval,
     Function.comp_apply, snd_add_bitOffset_offset]
   rw [add_comm, ← add_assoc, BooleanRing.add_self, zero_add]
 

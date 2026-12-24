@@ -185,6 +185,55 @@ example : ∀ x : Fin 2 → Bool,
     (garbleWith andXor toyH id 1 toyZ).run toyH id x = ![x 0 && !x 1] := by
   decide
 
+/-- Program of a linear chain of `g` AND gates: gate `0` computes `x₀ ∧ x₁`, and gate `k + 1`
+computes `gate k ∧ x₁`. -/
+private def andChainProg : (g : ℕ) → Program signature 2 g
+  | 0 => Program.empty
+  | 1 => Program.empty.gate ⟨Op.and, ![Wire.input 0, Wire.input 1]⟩
+  | k + 2 => (andChainProg (k + 1)).gate ⟨Op.and, ![Wire.gate (Fin.last k), Wire.input 1]⟩
+
+/-- Linear chain of `g + 1` AND gates computing `x₀ ∧ x₁`. -/
+private def andChain (g : ℕ) : Circuit signature 2 1 :=
+  ⟨andChainProg (g + 1), fun _ => Wire.gate (Fin.last g)⟩
+
+/-- Program of a fanout-2 chain of `g` AND gates: gate `0` computes `x₀ ∧ x₁`, and gate `k + 1`
+feeds `gate k` into both inputs (`gate k ∧ gate k`). -/
+private def fanoutAndChainProg : (g : ℕ) → Program signature 2 g
+  | 0 => Program.empty
+  | 1 => Program.empty.gate ⟨Op.and, ![Wire.input 0, Wire.input 1]⟩
+  | k + 2 => (fanoutAndChainProg (k + 1)).gate
+    ⟨Op.and, ![Wire.gate (Fin.last k), Wire.gate (Fin.last k)]⟩
+
+/-- Fanout-2 chain of `g + 1` AND gates computing `x₀ ∧ x₁`. -/
+private def fanoutAndChain (g : ℕ) : Circuit signature 2 1 :=
+  ⟨fanoutAndChainProg (g + 1), fun _ => Wire.gate (Fin.last g)⟩
+
+/-- Linear chain of `g + 1` AND gates exposing every gate wire as an output (`m = g + 1`). -/
+private def multiOutAndChain (g : ℕ) : Circuit signature 2 (g + 1) :=
+  ⟨andChainProg (g + 1), fun o => Wire.gate o⟩
+
+-- A 9-AND-gate linear chain, a 9-AND-gate fanout-2 chain, and a 9-output 9-AND-gate chain garble
+-- and evaluate directly by computation (formerly exponential in gate count).
+example : ∀ x : Fin 2 → Bool,
+    (garbleWith (andChain 8) (fun (a : Bool × Bool) (t : Slot (andChain 8)) => (a.1 != t.2, a.2))
+      id true (fun i => (decide (i = 0), false))).run
+      (fun a t => (a.1 != t.2, a.2)) id x = ![x 0 && x 1] := by
+  decide
+
+example : ∀ x : Fin 2 → Bool,
+    (garbleWith (fanoutAndChain 8)
+      (fun (a : Bool × Bool) (t : Slot (fanoutAndChain 8)) => (a.1 != t.2, a.2))
+      id true (fun i => (decide (i = 0), false))).run
+      (fun a t => (a.1 != t.2, a.2)) id x = ![x 0 && x 1] := by
+  decide
+
+example : ∀ x : Fin 2 → Bool,
+    (garbleWith (multiOutAndChain 8)
+      (fun (a : Bool × Bool) (t : Slot (multiOutAndChain 8)) => (a.1 != t.2, a.2))
+      id true (fun i => (decide (i = 0), false))).run
+      (fun a t => (a.1 != t.2, a.2)) id x = fun _ => x 0 && x 1 := by
+  decide
+
 end CslibFrontierTests.HalfGates
 
 end
@@ -233,6 +282,24 @@ example : ∀ x₀ x₁ : Bool,
   simp only [garbled, PointPermute.scheme, PointPermute.fnWord, PointPermute.evalWord,
     PointPermute.fnDecoder.decode_enc]
   decide
+
+/-- Empty garbled output `Y = []` is rejected for every nonempty decoding table `d`, while
+`decodeWord [] [] = some []`, `decodeWord [] [false] = none`, width-1 decoding succeeds, and
+misaligned lengths fail. -/
+example :
+    PointPermute.decodeWord [true] [] = none ∧
+    PointPermute.decodeWord [true, false] [] = none ∧
+    PointPermute.decodeWord [false, true, true, false] [] = none ∧
+    PointPermute.decodeWord [] [] = some [] ∧
+    PointPermute.decodeWord [] [false] = none ∧
+    PointPermute.decodeWord [true, false] [false, true] = some [true, true] ∧
+    PointPermute.decodeWord [true, false] [true, false, true] = none := by
+  decide
+
+/-- Every nonempty decoding table rejects an empty garbled output. -/
+example (d : List Bool) (hd : d ≠ []) : PointPermute.decodeWord d [] = none := by
+  have hpos : d.length ≠ 0 := fun h => hd (List.eq_nil_of_length_eq_zero h)
+  simp [PointPermute.decodeWord, hpos]
 
 /- ### Correctness from `scheme_isValid` -/
 
@@ -650,6 +717,13 @@ example : ∀ x₀ x₁ : Bool,
   simp only [garbled, HalfGates.scheme, GateGadget.WordGadget.scheme,
     GateGadget.WordGadget.fnWord, GateGadget.WordGadget.evalWord,
     PointPermute.fnDecoder.decode_enc]
+  decide
+
+/-- `HalfGates.scheme` rejects empty garbled outputs on nonempty decoding tables. -/
+example :
+    (HalfGates.scheme toyHash).decode [true] [] = none ∧
+    (HalfGates.scheme toyHash).decode [true, false] [] = none ∧
+    (HalfGates.scheme toyHash).decode [false, true, true, false] [] = none := by
   decide
 
 /-- Every outcome of the randomized garbler, at every `k > 0`, decodes `x₀ ⊕ (x₀ ∧ x₁)`. -/

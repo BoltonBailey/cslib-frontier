@@ -197,7 +197,7 @@ theorem isLocal_entry (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin n →
 
 theorem evalLabels_oracleTable (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin n → K × Bool) :
     evalLabels C H tw (oracleTable C H tw x f X) X = oracleLabels C H tw x f X :=
-  (isLocal_evalStep_const C H tw _ X).iterate_eq_of_isFixed 0
+  (isLocal_evalStep_const C H tw _ X).eq_of_isFixed (evalLabels_isFixed C H tw _ X)
     ((isLocal_entry C H tw x f X).isFixed_iterate 0)
 
 /-- Tables agreeing on the gates below `k` give the same labels on the wires below `n + k`. -/
@@ -205,9 +205,9 @@ theorem evalLabels_congr (X : Fin n → K × Bool) {ct ct' : Slot C → K × Boo
     (hct : ∀ s : Slot C, (s.gate : ℕ) < k → ct s = ct' s) (w : Wire n C.size)
     (hw : w.toNat < n + k) : evalLabels C H tw ct X w = evalLabels C H tw ct' X w := by
   have hE : evalStep C H tw ct X (evalLabels C H tw ct X) = evalLabels C H tw ct X :=
-    (isLocal_evalStep_const C H tw ct X).isFixed_iterate 0
+    evalLabels_isFixed C H tw ct X
   have hE' : evalStep C H tw ct' X (evalLabels C H tw ct' X) = evalLabels C H tw ct' X :=
-    (isLocal_evalStep_const C H tw ct' X).isFixed_iterate 0
+    evalLabels_isFixed C H tw ct' X
   induction w using (measure Wire.toNat).wf.induction with
   | h w ih =>
     rw [← hE, ← hE']
@@ -236,7 +236,7 @@ private theorem oracleTable_eq_iff (f : CCR.Query (K × Bool) T → K × Bool) (
   have hL : oracleLabels C H tw x f X = evalLabels C H tw ct X :=
     (isLocal_entry C H tw x f X).iterate_eq_of_isFixed 0 (by
       rw [hent]
-      exact (isLocal_evalStep_const C H tw ct X).isFixed_iterate 0)
+      exact evalLabels_isFixed C H tw ct X)
   rw [oracleTable, hL, hent]
 
 end Oracle
@@ -292,11 +292,11 @@ private theorem view_garbleWith (H : K × Bool → T → K × Bool) (tw : Slot C
       (fun i => Z i + bitOffset (CCR.offset R) (x i))
       (oracleTable C H tw x (CCR.keyed H CCR.offset CCR.offset R)
         (fun i => Z i + bitOffset (CCR.offset R) (x i))) := by
-  have hA := (isLocal_evalStep_const C H tw _ _).iterate_eq_of_isFixed 0
+  have hA := (isLocal_evalStep_const C H tw _ _).eq_of_isFixed (evalLabels_isFixed C H tw _ _)
     (evalStep_activeLabel C hK H tw R Z x _ (zeroLabels_isFixed C H tw (CCR.offset R) Z))
   rw [oracleTable_keyed C hK]
   refine View.ext rfl rfl (funext fun o => ?_)
-  simp only [Garbled.view, garbleWith, simulateWith, evaluate, evalLabels, hA, activeLabel,
+  simp only [Garbled.view, garbleWith, simulateWith, evaluate, hA, activeLabel,
     snd_add_bitOffset_offset, Circuit.eval, Function.comp_apply]
   rw [add_assoc, BooleanRing.add_self, add_zero]
 

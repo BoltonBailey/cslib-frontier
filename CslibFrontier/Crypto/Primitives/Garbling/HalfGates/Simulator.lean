@@ -183,7 +183,7 @@ private theorem evalStep_evalLabels {n m : ℕ} {K T : Type} [AddCommGroup K]
     (C : Circuit signature n m) (H : K × Bool → T → K × Bool) (tw : Slot C → T)
     (ct : Slot C → K × Bool) (X : Fin n → K × Bool) (w : Wire n C.size) :
     evalStep C H tw ct X (evalLabels C H tw ct X) w = evalLabels C H tw ct X w :=
-  congrFun ((isLocal_evalStep_const C H tw ct X).isFixed_iterate 0) w
+  congrFun (evalLabels_isFixed C H tw ct X) w
 
 /-- **The simulated view is the typed simulator's.** For every XOR–AND circuit `f`, the simulated
 view for `f` and the output `y` is the words of the typed simulated view of `toCircuit f`, with the
