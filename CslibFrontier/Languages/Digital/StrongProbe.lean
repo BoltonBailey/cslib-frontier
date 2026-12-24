@@ -115,6 +115,12 @@ theorem getD_signals_stable (u : BitString N.inputs) (x : BitString N.regs) {k :
     (hk : k < N.inputs + N.regs) : (N.signals u x).getD k false = N.stableVal u x k := by
   rw [← faultySignals_id, N.getD_faultySignals_of_lt _ u x hk, stableVal]
 
+/-- The view of a list of stable signals is the list of their values as signals of the cycle. -/
+theorem view_eq_map_signals {S : List ℕ} (hS : ∀ k ∈ S, k < N.inputs + N.regs)
+    (u : BitString N.inputs) (x : BitString N.regs) :
+    N.view S u x = S.map fun k => (N.signals u x).getD k false :=
+  List.map_congr_left fun k hk => (getD_signals_stable u x (hS k hk)).symm
+
 /-- Equal views agree at every signal of the set. -/
 theorem stableVal_eq_of_view_eq {S : List ℕ} {u u' : BitString N.inputs}
     {x x' : BitString N.regs} (h : N.view S u x = N.view S u' x') {k : ℕ} (hk : k ∈ S) :

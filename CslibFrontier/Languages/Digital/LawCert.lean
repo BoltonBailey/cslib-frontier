@@ -37,6 +37,10 @@ the law after the step is:
   flipped by `g` is an involution of the randomness (a bijection that may depend on the secret),
   so the view's law is unchanged.
 
+More is true: for every secret, the law before the steps is that of one function of the view after
+them (`Cslib.Digital.MPoly.exists_lawCount_eq_of_runSteps`). So a bound on how far the law after the
+steps moves with the secret is also one for the law before them.
+
 **Ends.** `Cslib.Digital.MPoly.certCheck`: after the steps no coordinate reads a secret variable,
 so the view does not depend on the secret at all (`Cslib.Digital.MPoly.certCheck_sound`).
 `Cslib.Digital.MPoly.cutCheck`: steps on a cut whose flippable variables are fresh random bits
@@ -91,6 +95,12 @@ randomness `r`, under the assignment family `α`. -/
 def pview (α : σ → R → ℕ → Bool) (C : List MPoly) (s : σ) (r : R) : List Bool :=
   C.map (eval (α s r))
 
+omit [Fintype R] in
+/-- A view is the list of the values of its polynomials. -/
+theorem pview_eq_ofFn (α : σ → R → ℕ → Bool) (C : List MPoly) (s : σ) (r : R) :
+    pview α C s r = List.ofFn fun i : Fin C.length => eval (α s r) C[i] :=
+  List.ext_getElem (by simp [pview]) fun i h₁ h₂ => by simp [pview]
+
 /-- **A flippable variable**: some involution of the randomness, for every bit `b`, adds `b` to
 variable `v` and changes no other variable, whatever the secret. -/
 def FlipVar (α : σ → R → ℕ → Bool) (v : ℕ) : Prop :=
@@ -112,74 +122,85 @@ private theorem set_xor_set_xor (l : List Bool) {i j : ℕ} (hij : i ≠ j) :
     · simp [hi]
   · simp [hn]
 
-theorem lawIndep_of_xor {α : σ → R → ℕ → Bool} {C : List MPoly} {i j : ℕ} (hij : i ≠ j)
-    (h : LawIndep (pview α (C.set i (add (C.getD i []) (C.getD j []))))) :
-    LawIndep (pview α C) := by
-  let f : List Bool → List Bool := fun l => l.set i (l.getD i false ^^ l.getD j false)
-  have hgetD : ∀ (s : σ) (r : R) k, eval (α s r) (C.getD k []) = (pview α C s r).getD k false := by
-    intro s r k
+/-- The law of the view of `C` is, for every secret, that of one function of the view of `C'`. -/
+private def LawFactors (α : σ → R → ℕ → Bool) (C C' : List MPoly) : Prop :=
+  ∃ f : List Bool → List Bool, ∀ s a,
+    lawCount (pview α C s) a = lawCount (fun r => f (pview α C' s r)) a
+
+private theorem lawFactors_xor {α : σ → R → ℕ → Bool} {C : List MPoly} {i j : ℕ} (hij : i ≠ j) :
+    LawFactors α C (C.set i (add (C.getD i []) (C.getD j []))) := by
+  refine ⟨fun l => l.set i (l.getD i false ^^ l.getD j false), fun s a => ?_⟩
+  have hgetD : ∀ (r : R) k, eval (α s r) (C.getD k []) = (pview α C s r).getD k false := by
+    intro r k
     simp only [pview, List.getD_eq_getElem?_getD, List.getElem?_map]
     cases C[k]? <;> rfl
-  have key : ∀ s r,
-      pview α C s r = f (pview α (C.set i (add (C.getD i []) (C.getD j []))) s r) := by
-    intro s r
-    have hset : pview α (C.set i (add (C.getD i []) (C.getD j []))) s r =
-        (pview α C s r).set i ((pview α C s r).getD i false ^^ (pview α C s r).getD j false) := by
-      rw [← hgetD, ← hgetD]
-      simp only [pview, List.map_set, eval_add]
-    rw [hset]
-    exact set_xor_set_xor _ hij
-  have := h.map f
-  simpa only [← key] using this
+  congr 1
+  funext r
+  have hset : pview α (C.set i (add (C.getD i []) (C.getD j []))) s r =
+      (pview α C s r).set i ((pview α C s r).getD i false ^^ (pview α C s r).getD j false) := by
+    rw [← hgetD, ← hgetD]
+    simp only [pview, List.map_set, eval_add]
+  rw [hset]
+  exact set_xor_set_xor _ hij
 
-theorem lawIndep_of_subst {α : σ → R → ℕ → Bool} {C : List MPoly} {v : ℕ} {g : MPoly}
-    (hv : FlipVar α v) (hg : hasVar v g = false) (h : LawIndep (pview α (C.map (substVar v g)))) :
-    LawIndep (pview α C) := by
+private theorem lawFactors_subst {α : σ → R → ℕ → Bool} {C : List MPoly} {v : ℕ} {g : MPoly}
+    (hv : FlipVar α v) (hg : hasVar v g = false) : LawFactors α C (C.map (substVar v g)) := by
   obtain ⟨fl, hfl, hα⟩ := hv
-  let φ : σ → R → R := fun s r => fl r (eval (α s r) g)
-  have hgφ : ∀ s r, eval (α s (φ s r)) g = eval (α s r) g := by
-    intro s r
+  refine ⟨id, fun s a => ?_⟩
+  let φ : R → R := fun r => fl r (eval (α s r) g)
+  have hgφ : ∀ r, eval (α s (φ r)) g = eval (α s r) g := by
+    intro r
     change eval (α s (fl r (eval (α s r) g))) g = _
     rw [hα, eval_update_of_hasVar hg]
-  have hinv : ∀ s r, φ s (φ s r) = r := by
-    intro s r
-    change fl (fl r (eval (α s r) g)) (eval (α s (φ s r)) g) = r
+  have hinv : ∀ r, φ (φ r) = r := by
+    intro r
+    change fl (fl r (eval (α s r) g)) (eval (α s (φ r)) g) = r
     rw [hgφ, hfl]
-  have hview : ∀ s r, pview α (C.map (substVar v g)) s r = pview α C s (φ s r) := by
-    intro s r
+  have hview : ∀ r, pview α (C.map (substVar v g)) s r = pview α C s (φ r) := by
+    intro r
     simp only [pview, List.map_map, φ, hα]
     refine List.map_congr_left fun p _ => ?_
     simp [eval_substVar]
-  intro s s' a
-  have e : ∀ s, lawCount (pview α C s) a = lawCount (pview α (C.map (substVar v g)) s) a := by
-    intro s
-    rw [show pview α (C.map (substVar v g)) s = fun r => pview α C s (φ s r) from
-      funext (hview s)]
-    exact (lawCount_comp_equiv (Function.Involutive.toPerm _ (hinv s)) (pview α C s) a).symm
-  rw [e, e, h s s' a]
+  simp only [id, hview]
+  exact (lawCount_comp_equiv (Function.Involutive.toPerm _ hinv) (pview α C s) a).symm
 
-/-- **The steps are sound**: if they run from `C` to `C'` with every substituted variable
-flippable, a secret-independent law of the view of `C'` gives one of the view of `C`. -/
-theorem lawIndep_of_runSteps {α : σ → R → ℕ → Bool} {flip : ℕ → Bool}
+/-- **The steps keep the law up to a function**: if they run from `C` to `C'` with every substituted
+variable flippable, then the view of `C` has, for every secret, the law of `f` of the view of `C'`,
+with a function `f` that does not depend on the secret. So whatever cannot tell two secrets apart
+from the view of `C'` cannot do so from the view of `C`. -/
+theorem exists_lawCount_eq_of_runSteps {α : σ → R → ℕ → Bool} {flip : ℕ → Bool}
     (hflip : ∀ v, flip v = true → FlipVar α v) :
     ∀ (steps : List Step) (C C' : List MPoly), runSteps flip steps C = some C' →
-      LawIndep (pview α C') → LawIndep (pview α C)
-  | [], C, C', h, h' => by
+      ∃ f : List Bool → List Bool, ∀ s a,
+        lawCount (pview α C s) a = lawCount (fun r => f (pview α C' s r)) a
+  | [], C, C', h => by
     simp only [runSteps, Option.some.injEq] at h
-    exact h ▸ h'
-  | st :: steps, C, C', h, h' => by
+    exact ⟨id, fun _ _ => by rw [h]; rfl⟩
+  | st :: steps, C, C', h => by
     simp only [runSteps] at h
     cases hok : st.ok flip
     · simp [hok] at h
-    · rw [hok, Bool.cond_true] at h
-      have ih := lawIndep_of_runSteps hflip steps _ _ h h'
+    rw [hok, Bool.cond_true] at h
+    have h₁ : LawFactors α C (st.apply C) := by
       cases st with
-      | xor i j =>
-        have hij : i ≠ j := by simpa [Step.ok] using hok
-        exact lawIndep_of_xor hij ih
+      | xor i j => exact lawFactors_xor (by simpa [Step.ok] using hok)
       | subst v g =>
         simp only [Step.ok, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
-        exact lawIndep_of_subst (hflip v hok.1) hok.2 ih
+        exact lawFactors_subst (hflip v hok.1) hok.2
+    obtain ⟨f₁, h₁⟩ := h₁
+    obtain ⟨f₂, h₂⟩ := exists_lawCount_eq_of_runSteps hflip steps _ _ h
+    exact ⟨f₁ ∘ f₂, fun s a => (h₁ s a).trans
+      (sameLaw_iff_lawCount_eq.1 ((sameLaw_iff_lawCount_eq.2 (h₂ s)).map f₁) a)⟩
+
+/-- **The steps are sound**: under the same conditions, a secret-independent law of the view of `C'`
+gives one of the view of `C`. -/
+theorem lawIndep_of_runSteps {α : σ → R → ℕ → Bool} {flip : ℕ → Bool}
+    (hflip : ∀ v, flip v = true → FlipVar α v) {steps : List Step} {C C' : List MPoly}
+    (h : runSteps flip steps C = some C') (h' : LawIndep (pview α C')) : LawIndep (pview α C) := by
+  obtain ⟨f, hf⟩ := exists_lawCount_eq_of_runSteps hflip steps C C' h
+  intro s s' a
+  rw [hf, hf]
+  exact h'.map f s s' a
 
 /-- **The assignment of the randomness `r : Fin n → Bool` and the secret**: variable `v < n` is
 `r v`, a variable `v ≥ n` is `sec s v`. -/
@@ -226,7 +247,7 @@ theorem certCheck_sound {n : ℕ} (sec : σ → ℕ → Bool) {C : List MPoly} {
   unfold certCheck at h
   split at h
   · rename_i C' hrun
-    exact lawIndep_of_runSteps (fun v hv => flipVar_asg sec (by simpa using hv)) steps C C' hrun
+    exact lawIndep_of_runSteps (fun v hv => flipVar_asg sec (by simpa using hv)) hrun
       (lawIndep_of_below sec h)
   · exact absurd h (by simp)
 
@@ -304,7 +325,7 @@ theorem cutCheck_sound {n : ℕ} (sec : σ → ℕ → Bool) {Z Q : List MPoly} 
   unfold cutCheck at h
   split at h
   · rename_i Q' hrun
-    exact lawIndep_of_runSteps (fun j hj => flipVar_cutval sec hj) csteps Q Q' hrun
+    exact lawIndep_of_runSteps (fun j hj => flipVar_cutval sec hj) hrun
       (lawIndep_cutval_of_zeroUnused sec (certCheck_sound sec h))
   · exact absurd h (by simp)
 
