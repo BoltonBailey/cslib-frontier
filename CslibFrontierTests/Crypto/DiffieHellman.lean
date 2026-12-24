@@ -212,9 +212,9 @@ example (distinguisher : schnorrGroups.DDHDistinguisher) :
   subst hd23
   decide
 
-/-- `ddh_of_worstCase` lets the hard instances depend on the distinguisher, so its premise follows
-from the fixed-instance premise, in which one real and one non-DDH triple family are
-indistinguishable for every PPT distinguisher. -/
+/-- `ddh_of_worstCase` lets the hard instances depend on the distinguisher and the security
+parameter, so its premise follows from the fixed-instance premise, in which one real and one non-DDH
+triple family are indistinguishable for every PPT distinguisher. -/
 example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (α β α' β' γ' : ∀ d : F.Desc, ZMod (F.order d))
     (hγ' : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, γ' d ≠ α' d * β' d)
@@ -225,7 +225,305 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
         (fun d => γ' d • F.generator d))
       DDHDistinguisher.IsPPT) :
     F.DDH setup :=
-  F.ddh_of_worstCase fun distinguisher hD => ⟨α, β, α', β', γ', hγ', hworst distinguisher hD⟩
+  F.ddh_of_worstCase fun distinguisher hD =>
+    ⟨fun _ => α, fun _ => β, fun _ => α', fun _ => β', fun _ => γ', hγ', hworst distinguisher hD⟩
+
+/-- Positive witness instantiating `ddh_of_worstCase` on a parameter-reusing doubling setup
+`fun n => PMF.pure (d (Nat.log 2 n))`, where the worst-case exponents
+`α β α' β' γ' : ∀ n, ZMod (F.order (d (Nat.log 2 n)))` vary with `n` across security parameters that
+share the same group `d k`. -/
+example (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (hworst : ∀ distinguisher : F.DDHDistinguisher, distinguisher.IsPPT →
+      ∃ α β α' β' γ' : ∀ n, ZMod (F.order (d (Nat.log 2 n))),
+        (∀ᶠ n in Filter.atTop, γ' n ≠ α' n * β' n) ∧
+        Negligible fun n =>
+          let dk := d (Nat.log 2 n)
+          let g := F.generator dk
+          Game.advantage
+            (ProbComp.eval (distinguisher n dk (α n • g) (β n • g) ((α n * β n) • g)))
+            (ProbComp.eval (distinguisher n dk (α' n • g) (β' n • g) (γ' n • g)))) :
+    F.DDH (fun n => PMF.pure (d (Nat.log 2 n))) := by
+  classical
+  refine F.ddh_of_worstCase fun distinguisher hD => ?_
+  obtain ⟨α, β, α', β', γ', hγ', hneg⟩ := hworst distinguisher hD
+  let lift (f : ∀ n, ZMod (F.order (d (Nat.log 2 n)))) (n : ℕ) (d' : F.Desc) :
+      ZMod (F.order d') :=
+    if h : d' = d (Nat.log 2 n) then h ▸ f n else 0
+  have hlift (f : ∀ n, ZMod (F.order (d (Nat.log 2 n)))) (n : ℕ) :
+      lift f n (d (Nat.log 2 n)) = f n := by simp only [lift, ↓reduceDIte]
+  refine ⟨lift α, lift β, lift α', lift β', lift γ', ?_, ?_⟩
+  · refine hγ'.mono fun n hn d' hd' => ?_
+    rw [PMF.support_pure, Set.mem_singleton_iff] at hd'
+    subst hd'
+    simpa only [hlift] using hn
+  · simpa only [PrimeOrderGroupFamily.ddhWorstCaseGame, Game.withSetup_pure, hlift] using hneg
+
+/-- Deterministic bit-readout DDH distinguisher on `F`: decode the dyadic offset
+`i = n - 2 ^ Nat.log 2 n` into coordinate selector `i % 3` and bit index `i / 3`, pick the
+corresponding encoded group element `s`, and return `(s ++ [true]).getD (i / 3) false`. -/
+noncomputable def bitReadoutDDHDistinguisher (F : PrimeOrderGroupFamily) : F.DDHDistinguisher :=
+  fun n d u v w =>
+    let i := n - 2 ^ Nat.log 2 n
+    let s := if i % 3 = 0 then F.encode d u else if i % 3 = 1 then F.encode d v else F.encode d w
+    pure ((s ++ [true]).getD (i / 3) false)
+
+/-- `bitReadoutDDHDistinguisher F` is uniform strict PPT for every `PrimeOrderGroupFamily`. -/
+theorem isPPT_bitReadoutDDHDistinguisher (F : PrimeOrderGroupFamily) :
+    (bitReadoutDDHDistinguisher F).IsPPT := by
+  have hlog : ComputableInPolyTime (fun x : F.DDHInput => Nat.log 2 x.secParam)
+      F.encDDHInput encUnary := by fun_prop
+  have hpow : ComputableInPolyTime (fun x : F.DDHInput => 2 ^ Nat.log 2 x.secParam)
+      F.encDDHInput encUnary :=
+    ComputableInPolyTime.binary_to_unary_bounded
+      (ComputableInPolyTime.binary_two_pow.comp hlog)
+      (by fun_prop : ComputableInPolyTime (fun x : F.DDHInput => x.secParam + 1)
+        F.encDDHInput encUnary)
+      fun x => by
+        rcases x.secParam.eq_zero_or_pos with h0 | hpos
+        · simp only [h0, Nat.log_zero_right, pow_zero, zero_add, le_refl]
+        · exact (Nat.pow_log_le_self 2 hpos.ne').trans (Nat.le_succ _)
+  have hi : ComputableInPolyTime (fun x : F.DDHInput => x.secParam - 2 ^ Nat.log 2 x.secParam)
+      F.encDDHInput encUnary := ComputableInPolyTime.unary_sub' (by fun_prop) hpow
+  have hs : ComputableInPolyTime
+      (fun x : F.DDHInput =>
+        let i := x.secParam - 2 ^ Nat.log 2 x.secParam
+        if i % 3 = 0 then F.encode x.groupParameters x.leftPublic
+        else if i % 3 = 1 then F.encode x.groupParameters x.rightPublic
+        else F.encode x.groupParameters x.candidateShared)
+      F.encDDHInput encBits := by
+    dsimp only
+    exact ComputableInPolyTime.ite_decide
+      (ComputableInPolyTime.decide_eq'
+        (ComputableInPolyTime.unary_mod' hi (ComputableInPolyTime.const 3))
+        (ComputableInPolyTime.const 0))
+      (by fun_prop)
+      (ComputableInPolyTime.ite_decide
+        (ComputableInPolyTime.decide_eq'
+          (ComputableInPolyTime.unary_mod' hi (ComputableInPolyTime.const 3))
+          (ComputableInPolyTime.const 1))
+        (by fun_prop) (by fun_prop))
+  exact (ComputableInPolyTime.bitsGetDWithInput
+    (ComputableInPolyTime.bitsAppend hs (ComputableInPolyTime.const [true]))
+    (ComputableInPolyTime.unary_div' hi (ComputableInPolyTime.const 3)) false).isPPTOn
+
+/-- Unconditional non-vacuity witness for `n`-varying triples on any doubling setup
+`fun n => PMF.pure (d (Nat.log 2 n))`: choosing `α n d' = β n d' = 1` when
+`(n - 2 ^ Nat.log 2 n) % 3 = 2` and `0` otherwise against `(α' n d', β' n d', γ' n d') = (0, 0, 1)`
+makes `bitReadoutDDHDistinguisher F` achieve worst-case advantage `0` at every `n`. -/
+theorem advantage_ddhWorstCaseGame_bitReadout_indexed_eq_zero (F : PrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) :
+    let setup := fun n => PMF.pure (d (Nat.log 2 n))
+    let α : ℕ → ∀ d' : F.Desc, ZMod (F.order d') :=
+      fun n _ => if (n - 2 ^ Nat.log 2 n) % 3 = 2 then 1 else 0
+    (∀ n, ∀ d' ∈ (setup n).support, (1 : ZMod (F.order d')) ≠ 0 * 0) ∧
+      ∀ n, Game.advantage
+        (F.ddhWorstCaseGame setup (fun d' => α n d' • F.generator d')
+          (fun d' => α n d' • F.generator d') (fun d' => (α n d' * α n d') • F.generator d')
+          (bitReadoutDDHDistinguisher F) n)
+        (F.ddhWorstCaseGame setup (fun d' => (0 : ZMod (F.order d')) • F.generator d')
+          (fun d' => (0 : ZMod (F.order d')) • F.generator d')
+          (fun d' => (1 : ZMod (F.order d')) • F.generator d')
+          (bitReadoutDDHDistinguisher F) n) = 0 := by
+  refine ⟨fun n d' _ => ?_, fun n => ?_⟩
+  · have : Fact (Nat.Prime (F.order d')) := ⟨F.prime_order d'⟩
+    rw [mul_zero]
+    exact one_ne_zero
+  · have hgames :
+        F.ddhWorstCaseGame (fun m => PMF.pure (d (Nat.log 2 m)))
+          (fun d' => (if (n - 2 ^ Nat.log 2 n) % 3 = 2 then (1 : ZMod (F.order d')) else 0) •
+            F.generator d')
+          (fun d' => (if (n - 2 ^ Nat.log 2 n) % 3 = 2 then (1 : ZMod (F.order d')) else 0) •
+            F.generator d')
+          (fun d' => ((if (n - 2 ^ Nat.log 2 n) % 3 = 2 then (1 : ZMod (F.order d')) else 0) *
+            (if (n - 2 ^ Nat.log 2 n) % 3 = 2 then 1 else 0)) • F.generator d')
+          (bitReadoutDDHDistinguisher F) n =
+        F.ddhWorstCaseGame (fun m => PMF.pure (d (Nat.log 2 m)))
+          (fun d' => (0 : ZMod (F.order d')) • F.generator d')
+          (fun d' => (0 : ZMod (F.order d')) • F.generator d')
+          (fun d' => (1 : ZMod (F.order d')) • F.generator d')
+          (bitReadoutDDHDistinguisher F) n := by
+      dsimp only [PrimeOrderGroupFamily.ddhWorstCaseGame, bitReadoutDDHDistinguisher]
+      simp only [Game.withSetup_pure]
+      by_cases h2 : (n - 2 ^ Nat.log 2 n) % 3 = 2
+      · simp [h2]
+      · simp only [h2, ↓reduceIte]
+        split_ifs
+        · rfl
+        · rfl
+        · omega
+    rw [hgames, Game.advantage_self]
+
+/-- Distinct bit strings `a ≠ b` differ after appending `[true]` at some index
+`j ≤ max a.length b.length`. -/
+theorem exists_getD_append_true_ne {a b : List Bool} (hab : a ≠ b) :
+    ∃ j ≤ max a.length b.length,
+      (a ++ [true]).getD j false ≠ (b ++ [true]).getD j false := by
+  by_cases hlen : a.length = b.length
+  · have ⟨j, hj, hne⟩ : ∃ j, ∃ hj : j < a.length, a[j] ≠ b[j]'(hlen ▸ hj) := by
+      by_contra! hall
+      exact hab (List.ext_getElem hlen fun j hja _ => hall j hja)
+    refine ⟨j, hj.le.trans (le_max_left _ _), ?_⟩
+    have hjb : j < b.length := hlen ▸ hj
+    rw [List.getD_append _ _ _ _ hj, List.getD_append _ _ _ _ hjb,
+      List.getD_eq_getElem _ _ hj, List.getD_eq_getElem _ _ hjb]
+    exact hne
+  · rcases Nat.lt_or_gt_of_ne hlen with hlt | hgt
+    · refine ⟨b.length, le_max_right _ _, ?_⟩
+      have hsub : ∃ m, b.length - a.length = m + 1 := ⟨b.length - a.length - 1, by omega⟩
+      rcases hsub with ⟨m, hm⟩
+      rw [List.getD_append_right _ _ _ _ hlt.le, hm, List.getD_cons_succ, List.getD_nil,
+        List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero]
+      exact Bool.false_ne_true
+    · refine ⟨a.length, le_max_left _ _, ?_⟩
+      have hsub : ∃ m, a.length - b.length = m + 1 := ⟨a.length - b.length - 1, by omega⟩
+      rcases hsub with ⟨m, hm⟩
+      rw [List.getD_append_right _ _ _ _ le_rfl, Nat.sub_self, List.getD_cons_zero,
+        List.getD_append_right _ _ _ _ hgt.le, hm, List.getD_cons_succ, List.getD_nil]
+      exact Bool.false_ne_true.symm
+
+/-- When `setup` fixes group `d` on the dyadic block `Nat.log 2 n = k`, element encodings in `d`
+have length at most `L` with `3 * L + 2 < 2 ^ k`, and `γ' d ≠ α' d * β' d`,
+`bitReadoutDDHDistinguisher F` achieves worst-case DDH advantage `1` at some `n ≥ 2 ^ k`. -/
+theorem exists_advantage_ddhWorstCaseGame_bitReadout_eq_one (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (d : F.Desc) (L k : ℕ)
+    (hsetup : ∀ n, Nat.log 2 n = k → setup n = PMF.pure d)
+    (hlen : ∀ x : F.Carrier d, (F.encode d x).length ≤ L) (hk : 3 * L + 2 < 2 ^ k)
+    (α β α' β' γ' : ∀ d' : F.Desc, ZMod (F.order d')) (hγ' : γ' d ≠ α' d * β' d) :
+    ∃ n, 2 ^ k ≤ n ∧
+      Game.advantage
+        (F.ddhWorstCaseGame setup (fun d' => α d' • F.generator d')
+          (fun d' => β d' • F.generator d') (fun d' => (α d' * β d') • F.generator d')
+          (bitReadoutDDHDistinguisher F) n)
+        (F.ddhWorstCaseGame setup (fun d' => α' d' • F.generator d')
+          (fun d' => β' d' • F.generator d') (fun d' => γ' d' • F.generator d')
+          (bitReadoutDDHDistinguisher F) n) = 1 := by
+  let g := F.generator d
+  let sel (r : ℕ) (u v w : F.Carrier d) : List Bool :=
+    if r = 0 then F.encode d u else if r = 1 then F.encode d v else F.encode d w
+  have hinj : Function.Injective (fun x : ZMod (F.order d) => F.encode d (x • g)) :=
+    (F.encode_injective d).comp (F.smul_generator_injective d)
+  have ⟨r, hr3, hr_ne⟩ : ∃ r < 3,
+      sel r (α d • g) (β d • g) ((α d * β d) • g) ≠
+        sel r (α' d • g) (β' d • g) (γ' d • g) := by
+    by_cases hα : α d = α' d
+    · by_cases hβ : β d = β' d
+      · refine ⟨2, by decide, fun h => hγ' ?_⟩
+        have hw : α d * β d = γ' d := hinj h
+        rw [← hw, hα, hβ]
+      · exact ⟨1, by decide, fun h => hβ (hinj h)⟩
+    · exact ⟨0, by decide, fun h => hα (hinj h)⟩
+  let a := sel r (α d • g) (β d • g) ((α d * β d) • g)
+  let b := sel r (α' d • g) (β' d • g) (γ' d • g)
+  have haL : a.length ≤ L := by
+    dsimp only [a, sel]
+    split_ifs <;> exact hlen _
+  have hbL : b.length ≤ L := by
+    dsimp only [b, sel]
+    split_ifs <;> exact hlen _
+  obtain ⟨j, hj_max, hj_ne⟩ := exists_getD_append_true_ne hr_ne
+  have hjL : j ≤ L := hj_max.trans (max_le haL hbL)
+  refine ⟨2 ^ k + (3 * j + r), Nat.le_add_right _ _, ?_⟩
+  have hlog : Nat.log 2 (2 ^ k + (3 * j + r)) = k :=
+    Nat.log_eq_of_pow_le_of_lt_pow (Nat.le_add_right _ _) (by rw [pow_succ]; omega)
+  have hi : 2 ^ k + (3 * j + r) - 2 ^ Nat.log 2 (2 ^ k + (3 * j + r)) = 3 * j + r := by
+    rw [hlog, Nat.add_sub_cancel_left]
+  have hmod : (3 * j + r) % 3 = r := by omega
+  have hdiv : (3 * j + r) / 3 = j := by omega
+  simp only [PrimeOrderGroupFamily.ddhWorstCaseGame, hsetup _ hlog, Game.withSetup_pure,
+    bitReadoutDDHDistinguisher, hi, hmod, hdiv, ProbComp.eval_pure]
+  change Game.advantage (PMF.pure ((a ++ [true]).getD j false))
+    (PMF.pure ((b ++ [true]).getD j false)) = 1
+  rcases Bool.eq_false_or_eq_true ((a ++ [true]).getD j false) with hb₁ | hb₁ <;>
+    rcases Bool.eq_false_or_eq_true ((b ++ [true]).getD j false) with hb₂ | hb₂
+  · exact absurd (hb₁.trans hb₂.symm) hj_ne
+  · rw [hb₁, hb₂, Game.advantage, Game.succProbability, Game.succProbability]
+    simp
+  · rw [hb₁, hb₂, Game.advantage, Game.succProbability, Game.succProbability]
+    simp
+  · exact absurd (hb₁.trans hb₂.symm) hj_ne
+
+/-- Concrete negative witness on `d23`: at `n = 34` (`2 ^ 5 + 2`, selecting coordinate `2` and bit
+`0`), `bitReadoutDDHDistinguisher schnorrGroups` distinguishes the real triple
+`(3 • g, 5 • g, 4 • g)` (residue `16`, bit `0` equal to `false`) from the non-DDH triple
+`(3 • g, 5 • g, 7 • g)` (residue `13`, bit `0` equal to `true`) with worst-case advantage `1`. -/
+example :
+    Game.advantage
+      (schnorrGroups.ddhWorstCaseGame (fun _ => PMF.pure d23)
+        (fun d => (3 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d)
+        (fun d => (5 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d)
+        (fun d => ((3 : ZMod (schnorrGroups.order d)) * 5) • schnorrGroups.generator d)
+        (bitReadoutDDHDistinguisher schnorrGroups) 34)
+      (schnorrGroups.ddhWorstCaseGame (fun _ => PMF.pure d23)
+        (fun d => (3 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d)
+        (fun d => (5 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d)
+        (fun d => (7 : ZMod (schnorrGroups.order d)) • schnorrGroups.generator d)
+        (bitReadoutDDHDistinguisher schnorrGroups) 34) = 1 := by
+  have hbReal :
+      (schnorrGroups.encode d23
+        (((3 : ZMod (schnorrGroups.order d23)) * 5) • schnorrGroups.generator d23) ++
+        [true]).getD 0 false = false := by decide
+  have hbRand :
+      (schnorrGroups.encode d23
+        ((7 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) ++
+        [true]).getD 0 false = true := by decide
+  have h34 : 34 - 2 ^ Nat.log 2 34 = 2 := by decide
+  dsimp only [PrimeOrderGroupFamily.ddhWorstCaseGame, bitReadoutDDHDistinguisher]
+  simp only [Game.withSetup_pure, h34, show ¬ (2 : ℕ) % 3 = 0 by decide,
+    show ¬ (2 : ℕ) % 3 = 1 by decide, show (2 : ℕ) / 3 = 0 by rfl, ↓reduceIte, ProbComp.eval_pure,
+    hbReal, hbRand]
+  rw [Game.advantage, Game.succProbability, Game.succProbability]
+  simp
+
+/-- Negative witness refuting the `n`-unindexed worst-case DDH premise on any doubling setup
+`setup n = PMF.pure (d (Nat.log 2 n))` whose element encodings eventually satisfy
+`(F.encode (d k) x).length ≤ 2 ^ (k - 2)` (covering doubling schedules `d k = d' (2 ^ (k - 2))` of
+`m`-bit groups even when `F.DDH setup` holds): `bitReadoutDDHDistinguisher F` is uniform strict PPT
+and forces worst-case advantage `1` infinitely often against every `n`-independent pair of triple
+families. -/
+theorem not_unindexed_ddh_worstCase_doubling (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    (hlen : ∀ᶠ k in Filter.atTop, ∀ x : F.Carrier (d k),
+      (F.encode (d k) x).length ≤ 2 ^ (k - 2)) :
+    let setup := fun n => PMF.pure (d (Nat.log 2 n))
+    ¬ ∀ distinguisher : F.DDHDistinguisher, distinguisher.IsPPT →
+        ∃ α β α' β' γ' : ∀ d' : F.Desc, ZMod (F.order d'),
+          (∀ᶠ n in Filter.atTop, ∀ d' ∈ (setup n).support, γ' d' ≠ α' d' * β' d') ∧
+          Negligible fun n => Game.advantage
+            (F.ddhWorstCaseGame setup (fun d' => α d' • F.generator d')
+              (fun d' => β d' • F.generator d') (fun d' => (α d' * β d') • F.generator d')
+              distinguisher n)
+            (F.ddhWorstCaseGame setup (fun d' => α' d' • F.generator d')
+              (fun d' => β' d' • F.generator d') (fun d' => γ' d' • F.generator d')
+              distinguisher n) := by
+  intro setup hworst
+  obtain ⟨α, β, α', β', γ', hγ', hneg⟩ :=
+    hworst (bitReadoutDDHDistinguisher F) (isPPT_bitReadoutDDHDistinguisher F)
+  obtain ⟨K₀, hK₀⟩ := Filter.eventually_atTop.mp hlen
+  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.mp hγ'
+  obtain ⟨N₂, hN₂⟩ := Filter.eventually_atTop.mp
+    (hneg.eventually_le_inv_polynomial (PolynomiallyBounded.const 2) (fun _ => by decide))
+  let k := max 4 (max K₀ (max N₁ N₂))
+  have hk4 : 4 ≤ k := le_max_left _ _
+  have hkK : K₀ ≤ k := (le_max_left _ _).trans (le_max_right _ _)
+  have hN₁k : N₁ ≤ 2 ^ k :=
+    ((le_max_left _ _).trans ((le_max_right _ _).trans (le_max_right _ _))).trans
+      Nat.lt_two_pow_self.le
+  have hN₂k : N₂ ≤ 2 ^ k :=
+    ((le_max_right _ _).trans ((le_max_right _ _).trans (le_max_right _ _))).trans
+      Nat.lt_two_pow_self.le
+  have hlog2k : Nat.log 2 (2 ^ k) = k := Nat.log_pow Nat.one_lt_two k
+  have hγk : γ' (d k) ≠ α' (d k) * β' (d k) :=
+    hN₁ (2 ^ k) hN₁k (d k) (by simp [setup, hlog2k])
+  have hslot : 3 * 2 ^ (k - 2) + 2 < 2 ^ k := by
+    have h4 : 2 ^ 2 ≤ 2 ^ (k - 2) := Nat.pow_le_pow_right (by decide) (by omega)
+    have hsplit : 2 ^ k = 2 ^ (k - 2) * 4 := by
+      conv_lhs => rw [show k = (k - 2) + 2 by omega, pow_add]
+      rfl
+    omega
+  obtain ⟨n, h2kn, hadv1⟩ := exists_advantage_ddhWorstCaseGame_bitReadout_eq_one F setup (d k)
+    (2 ^ (k - 2)) k (fun m hm => by simp only [setup, hm]) (hK₀ k hkK) hslot α β α' β' γ' hγk
+  have hle := hN₂ n (hN₂k.trans h2kn)
+  rw [hadv1] at hle
+  norm_num at hle
 
 /-- `1 / 2 ^ n` is negligible. -/
 theorem negligible_inv_two_pow : Negligible fun n => (1 / (2 ^ n : ℕ) : ℝ≥0) := by

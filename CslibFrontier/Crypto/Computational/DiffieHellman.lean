@@ -56,7 +56,8 @@ bounds `Cslib.Crypto.dlAdvantage_le_cdhAdvantage_dlToCDH` and
 self-reducibility of DDH ([BonehShoup2023], Section 10.11, Exercises 10.8–10.10, pp. 425–426): the
 distributional rerandomisation lemma (`ddhRerandomizeLaw_real`, `ddhRerandomizeLaw_random`), its
 efficient form `ddhSelfReduceDistinguisher`, average-case DDH from worst-case DDH with instances
-that may depend on the distinguisher (`ddh_of_worstCase`), and a Chernoff-amplified decider
+that may depend on the distinguisher and the security parameter (`ddh_of_worstCase`), and a
+Chernoff-amplified decider
 `ddhAmplifiedDecider` that turns a distinguisher with inverse-polynomial advantage into one that
 decides every triple except with negligible error. The Diffie–Hellman assumptions are hypotheses,
 not theorems.
@@ -112,7 +113,7 @@ not theorems.
   non-DDH triple families are indistinguishable.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_ddhRealGame_le_ddhWorstCaseGame`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ddh_of_worstCase`: worst-case DDH implies `DDH` with loss
-  `6 / 2 ^ n`, where the hard instances may depend on the distinguisher.
+  `6 / 2 ^ n`, where the hard instances may depend on the distinguisher and the security parameter.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_ddhAmplifiedDecider`,
   `Cslib.Crypto.PrimeOrderGroupFamily.ddhAmplifiedDecider_error_le_pow`,
   `Cslib.Crypto.PrimeOrderGroupFamily.negligible_ddhAmplifiedDecider_error`: the amplified
@@ -852,28 +853,32 @@ theorem advantage_ddhRealGame_le_ddhWorstCaseGame (setup : ℕ → PMF F.Desc)
       F.advantage_ddhRerandomizeGame_ddhWorstCaseGame_le setup (fun d => α' d • g d)
         (fun d => β' d • g d) (fun d => γ' d • g d) distinguisher n]
 
-/-- **Average-case DDH from worst-case DDH**: if for every PPT distinguisher there are a real
-triple family `(α d • g, β d • g, (α d * β d) • g)` and a non-DDH triple family
-`(α' d • g, β' d • g, γ' d • g)`, with `γ' d ≠ α' d * β' d` on the support of `setup n` for all
-sufficiently large `n`, between which it has negligible advantage, then `DDH` holds. The families
-may depend on the distinguisher: the premise says that for every distinguisher there are families,
-so fixed families that work for every PPT distinguisher (`Game.Indistinguishable` of the two
-`ddhWorstCaseGame`s) also satisfy it. This formulation and `ddhWorstCaseGame` are this library's. -/
+/-- **Average-case DDH from worst-case DDH**: if for every PPT distinguisher there are
+security-parameter-indexed real triple families `(α n d • g, β n d • g, (α n d * β n d) • g)` and
+non-DDH triple families `(α' n d • g, β' n d • g, γ' n d • g)`, with
+`γ' n d ≠ α' n d * β' n d` on the support of `setup n` for all sufficiently large `n`, between
+which it has negligible advantage, then `DDH` holds. The families may depend on both the
+distinguisher and the security parameter `n`, so parameter-reusing setup laws are covered; in
+particular, `n`-independent families that work for every PPT distinguisher
+(`Game.Indistinguishable` of the two `ddhWorstCaseGame`s) also satisfy the premise. This
+formulation and `ddhWorstCaseGame` are this library's. -/
 theorem ddh_of_worstCase {setup : ℕ → PMF F.Desc}
     (hworst : ∀ distinguisher : F.DDHDistinguisher, distinguisher.IsPPT →
-      ∃ α β α' β' γ' : ∀ d : F.Desc, ZMod (F.order d),
-        (∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, γ' d ≠ α' d * β' d) ∧
+      ∃ α β α' β' γ' : ℕ → ∀ d : F.Desc, ZMod (F.order d),
+        (∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, γ' n d ≠ α' n d * β' n d) ∧
         Negligible fun n => Game.advantage
-          (F.ddhWorstCaseGame setup (fun d => α d • F.generator d) (fun d => β d • F.generator d)
-            (fun d => (α d * β d) • F.generator d) distinguisher n)
-          (F.ddhWorstCaseGame setup (fun d => α' d • F.generator d)
-            (fun d => β' d • F.generator d) (fun d => γ' d • F.generator d) distinguisher n)) :
+          (F.ddhWorstCaseGame setup (fun d => α n d • F.generator d)
+            (fun d => β n d • F.generator d) (fun d => (α n d * β n d) • F.generator d)
+            distinguisher n)
+          (F.ddhWorstCaseGame setup (fun d => α' n d • F.generator d)
+            (fun d => β' n d • F.generator d) (fun d => γ' n d • F.generator d) distinguisher n)) :
     F.DDH setup := by
   intro distinguisher hD
   obtain ⟨α, β, α', β', γ', hγ', hworstNeg⟩ :=
     hworst (F.ddhSelfReduceDistinguisher distinguisher) (F.isPPT_ddhSelfReduceDistinguisher hD)
   negligible eventually (hγ'.mono fun n hn =>
-    F.advantage_ddhRealGame_le_ddhWorstCaseGame setup α β α' β' γ' distinguisher n hn)
+    F.advantage_ddhRealGame_le_ddhWorstCaseGame setup (α n) (β n) (α' n) (β' n) (γ' n)
+      distinguisher n hn)
 
 /-! ### Worst-case DDH decider via Chernoff amplification ([BonehShoup2023], Exercise 10.10) -/
 
