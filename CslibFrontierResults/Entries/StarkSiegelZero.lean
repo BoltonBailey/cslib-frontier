@@ -12,7 +12,7 @@ import CslibFrontier.Foundations.NumberTheory.StarkSiegelZero
 /-! # Collected results: Stark (1974) Lemmas 1 and 2 -/
 
 register_result "stark-siegel-zero" where
-  title := "Stark (1974) Hadamard log-derivative formula and effective Siegel-zero bound"
+  title := "Stark (1974) Lemmas 1-2: Hadamard log-derivative formula and effective f(1) lower bound"
   topic := "number theory"
   sources := [
     { paper := Stark1974,
@@ -60,4 +60,6 @@ register_result "stark-siegel-zero" where
     such zero is real in (0, 1). Non-vacuity is discharged unconditionally by the Riemann \
     s(s - 1)ζ(s) specialization (riemannCompletedLData, stark_lemma_one_riemannXi, \
     exists_stark_lemma_two_riemannXi for all d ≥ d₀ ≥ 3) and an inline simple-exceptional-zero \
-    witness."
+    witness. Rearranging stark_lemma_two gives an upper bound on 1 - β₀; Stark's effective upper \
+    bound on β₀ (keeping a Siegel zero away from 1) and Dedekind-zeta or Dirichlet-L \
+    instantiations are not formalized here."

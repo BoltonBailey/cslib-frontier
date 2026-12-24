@@ -824,7 +824,7 @@ theorem stark_lemma_one_tsum (D : CompletedLData) {s : ℂ} (hs_ne : D.g s ≠ 0
   rw [← tsum_mul_left]
   exact (stark_lemma_one D hs_ne ha hb hc).tsum_eq
 
-/-! ## Stark (1974) Lemma 2: Effective Siegel-zero / residue lower bound -/
+/-! ## Stark (1974) Lemma 2: Effective f(1) / residue lower bound (with exceptional-zero factor) -/
 
 /-- The exceptional-zero region
 `S = {s = σ + i t | 1 - σ ≤ (4 log d)⁻¹, |t| ≤ (4 log d)⁻¹}`
@@ -1260,7 +1260,10 @@ Notes on source correspondence:
 - [Stark1974] (p. 137) writes "positive numbers `c₁, c₂` and `d`" and then uses `c₁ = 0` in
   Lemma 4 (p. 140); the proof only requires `0 ≤ c₁`.
 - Hypothesis (i) on p. 138 is printed `1 ≤ σ ≤ 5/4`, intended as `1 < σ ≤ 5/4` since
-  `1 / (σ - 1)` has a pole at `σ = 1` and is only evaluated at `σ = σ₀ ∈ (1, 5/4)`. -/
+  `1 / (σ - 1)` has a pole at `σ = 1` and is only evaluated at `σ = σ₀ ∈ (1, 5/4)`.
+- This lemma bounds `(D.f 1).re` from below; rearranging gives an upper bound on `1 - β₀`,
+  whereas Stark's effective upper bound on `β₀` (keeping a Siegel zero away from `1`) is not
+  formalized here. -/
 theorem stark_lemma_two (D : CompletedLData) {c₁ c₂ d : ℝ}
     (hc₁ : 0 ≤ c₁) (hc₂ : 0 < c₂) (hd3 : 3 ≤ d) (hdα : D.α ≤ d)
     (hlogd : c₂⁻¹ * ((D.a + D.b + 2 * D.c : ℕ) : ℝ) ≤ Real.log d)
