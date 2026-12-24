@@ -114,9 +114,8 @@ theorem discriminantC_apply (P : MarkovChain V) (x y : V) :
 
 /-- `discriminantC P` is Hermitian. -/
 theorem discriminantC_isHermitian (P : MarkovChain V) : (discriminantC P).IsHermitian :=
-  Matrix.ext fun _ _ => by
-    simp only [Matrix.conjTranspose_apply, discriminantC_apply, Complex.star_def,
-      Complex.conj_ofReal, mul_comm]
+  Matrix.ext fun _ _ => by simp only [Matrix.conjTranspose_apply, discriminantC_apply,
+    Complex.star_def, Complex.conj_ofReal, mul_comm]
 
 /-- Each row of `transitionMatrix P` sums to `1`. -/
 theorem sum_transitionMatrix_row [Fintype V] (P : MarkovChain V) (x : V) :
@@ -125,16 +124,14 @@ theorem sum_transitionMatrix_row [Fintype V] (P : MarkovChain V) (x : V) :
 /-- Action of `discriminantC P` on a real vector lifted to `ℂ`. -/
 theorem discriminantC_mulVec_ofReal [Fintype V] (P : MarkovChain V) (v : V → ℝ) :
     (discriminantC P).mulVec (fun x => (v x : ℂ)) = fun x => ((discriminant P).mulVec v x : ℂ) :=
-  funext fun _ => by
-    simp only [Matrix.mulVec, dotProduct, discriminantC_apply, discriminant_apply,
-      Complex.ofReal_sum, Complex.ofReal_mul]
+  funext fun _ => by simp only [Matrix.mulVec, dotProduct, discriminantC_apply, discriminant_apply,
+    Complex.ofReal_sum, Complex.ofReal_mul]
 
 private theorem discriminantC_mulVec_ofReal_comp [Fintype V] (P : MarkovChain V) {μ : ℝ} {v : V → ℝ}
     (heig : (discriminant P).mulVec v = μ • v) :
     (discriminantC P).mulVec (Complex.ofReal ∘ v) = (μ : ℂ) • (Complex.ofReal ∘ v) :=
-  funext fun x => by
-    simpa only [Function.comp_def, heig, Pi.smul_apply, smul_eq_mul, Complex.ofReal_mul] using
-      congrFun (discriminantC_mulVec_ofReal P v) x
+  funext fun x => by simpa only [Function.comp_def, heig, Pi.smul_apply, smul_eq_mul,
+    Complex.ofReal_mul] using congrFun (discriminantC_mulVec_ofReal P v) x
 
 /-- Entrywise evaluation of `szegedyIsometryA P`. -/
 theorem szegedyIsometryA_apply [DecidableEq V] (P : MarkovChain V) (p : V × V) (z : V) :
@@ -186,14 +183,12 @@ theorem szegedyIsometryB_apply (P : MarkovChain V) (p : V × V) (z : V) :
 /-- Coordinatewise action of `szegedyIsometryA P` on a vector. -/
 theorem szegedyIsometryA_mulVec (P : MarkovChain V) (v : V → ℂ) (p : V × V) :
     (szegedyIsometryA P).mulVec v p = ((Real.sqrt (P p.1 p.2).toReal : ℝ) : ℂ) * v p.1 := by
-  simp only [Matrix.mulVec, dotProduct, szegedyIsometryA_apply, ite_mul, zero_mul,
-    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  simp [Matrix.mulVec, dotProduct]
 
 /-- Coordinatewise action of `szegedyIsometryB P` on a vector. -/
 theorem szegedyIsometryB_mulVec (P : MarkovChain V) (v : V → ℂ) (p : V × V) :
     (szegedyIsometryB P).mulVec v p = ((Real.sqrt (P p.2 p.1).toReal : ℝ) : ℂ) * v p.2 := by
-  simp only [Matrix.mulVec, dotProduct, szegedyIsometryB_apply, ite_mul, zero_mul,
-    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  rw [szegedyIsometryB, ← Matrix.mulVec_mulVec, szegedySwap_mulVec, szegedyIsometryA_mulVec]
 
 /-- `S * A = B`. -/
 theorem szegedySwap_mul_isometryA (P : MarkovChain V) :
@@ -218,31 +213,22 @@ theorem isometryB_conjTranspose_mul_swap (P : MarkovChain V) :
 theorem szegedyIsometryA_conjTranspose_mulVec (P : MarkovChain V) (ψ : V × V → ℂ) (x : V) :
     (szegedyIsometryA P)ᴴ.mulVec ψ x =
       ∑ y : V, ((Real.sqrt (P x y).toReal : ℝ) : ℂ) * ψ (x, y) := by
-  simp only [Matrix.mulVec, dotProduct, Matrix.conjTranspose_apply, szegedyIsometryA_apply,
-    Fintype.sum_prod_type, apply_ite star, star_zero, Complex.star_def, Complex.conj_ofReal,
-    ite_mul, zero_mul]
-  rw [Finset.sum_comm]
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp [Matrix.mulVec, dotProduct, Fintype.sum_prod_type, apply_ite star, Finset.sum_ite_irrel]
 
 /-- Coordinatewise action of `(szegedyIsometryB P)ᴴ` on a vector. -/
 theorem szegedyIsometryB_conjTranspose_mulVec (P : MarkovChain V) (ψ : V × V → ℂ) (y : V) :
     (szegedyIsometryB P)ᴴ.mulVec ψ y =
       ∑ x : V, ((Real.sqrt (P y x).toReal : ℝ) : ℂ) * ψ (x, y) := by
-  rw [← isometryA_conjTranspose_mul_swap, ← Matrix.mulVec_mulVec,
-    szegedyIsometryA_conjTranspose_mulVec]
-  simp only [szegedySwap_mulVec]
+  simp only [← isometryA_conjTranspose_mul_swap, ← Matrix.mulVec_mulVec,
+    szegedyIsometryA_conjTranspose_mulVec, szegedySwap_mulVec]
 
 /-- `szegedyIsometryA P` is an isometry: `Aᴴ * A = 1`. -/
 theorem isometryA_conjTranspose_mul_isometryA (P : MarkovChain V) :
     (szegedyIsometryA P)ᴴ * szegedyIsometryA P = 1 := Matrix.ext fun x z => by
   change (szegedyIsometryA P)ᴴ.mulVec (fun p => szegedyIsometryA P p z) x = _
-  rw [szegedyIsometryA_conjTranspose_mulVec, Matrix.one_apply]
-  split_ifs with hxz
-  · subst hxz
-    simp only [szegedyIsometryA_apply, ↓reduceIte, ← Complex.ofReal_mul,
-      Real.mul_self_sqrt ENNReal.toReal_nonneg, ← Complex.ofReal_sum, ← Complex.ofReal_one]
-    exact congrArg Complex.ofReal (sum_transitionMatrix_row P x)
-  · simp only [szegedyIsometryA_apply, hxz, ↓reduceIte, mul_zero, Finset.sum_const_zero]
+  simp [szegedyIsometryA_conjTranspose_mulVec, Matrix.one_apply, Finset.sum_ite_irrel,
+    ← Complex.ofReal_mul, Real.mul_self_sqrt ENNReal.toReal_nonneg, ← Complex.ofReal_sum,
+    Cslib.Probability.PMF.sum_toReal (P x)]
 
 /-- `szegedyIsometryB P` is an isometry: `Bᴴ * B = 1`. -/
 theorem isometryB_conjTranspose_mul_isometryB (P : MarkovChain V) :
@@ -254,15 +240,14 @@ theorem isometryB_conjTranspose_mul_isometryB (P : MarkovChain V) :
 theorem isometryA_conjTranspose_mul_isometryB (P : MarkovChain V) :
     (szegedyIsometryA P)ᴴ * szegedyIsometryB P = discriminantC P := Matrix.ext fun x y => by
   change (szegedyIsometryA P)ᴴ.mulVec (fun p => szegedyIsometryB P p y) x = _
-  rw [szegedyIsometryA_conjTranspose_mulVec, discriminantC_apply]
-  simp only [szegedyIsometryB_apply, mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
-    ↓reduceIte, ← Complex.ofReal_mul, ← Real.sqrt_mul ENNReal.toReal_nonneg]
+  simp only [szegedyIsometryA_conjTranspose_mulVec, discriminantC_apply, szegedyIsometryB_apply,
+    mul_ite, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, ← Complex.ofReal_mul,
+    ← Real.sqrt_mul ENNReal.toReal_nonneg]
 
 /-- Symmetric overlap identity: `Bᴴ * A = discriminantC P`. -/
 theorem isometryB_conjTranspose_mul_isometryA (P : MarkovChain V) :
     (szegedyIsometryB P)ᴴ * szegedyIsometryA P = discriminantC P := by
-  simpa only [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose,
-    (discriminantC_isHermitian P).eq] using
+  simpa [(discriminantC_isHermitian P).eq] using
     congrArg Matrix.conjTranspose (isometryA_conjTranspose_mul_isometryB P)
 
 attribute [simp]
@@ -275,9 +260,7 @@ attribute [simp, szegedy_simps]
 private theorem mulVec_eq_zero_iff_of_isometry {m n : Type*} [Fintype m] [Fintype n]
     [DecidableEq n] {M : Matrix m n ℂ} (hM : Mᴴ * M = 1) (v : n → ℂ) :
     M.mulVec v = 0 ↔ v = 0 :=
-  ⟨fun h => by
-    simpa only [Matrix.mulVec_mulVec, hM, Matrix.one_mulVec, Matrix.mulVec_zero] using
-      congrArg Mᴴ.mulVec h,
+  ⟨fun h => by simpa [Matrix.mulVec_mulVec, hM] using congrArg Mᴴ.mulVec h,
    fun h => h ▸ Matrix.mulVec_zero M⟩
 
 private theorem star_mulVec_dotProduct {m n : Type*} [Fintype m] [Fintype n]
@@ -334,17 +317,19 @@ theorem szegedyProjA_isHermitian (P : MarkovChain V) : (szegedyProjA P).IsHermit
 theorem szegedyProjB_isHermitian (P : MarkovChain V) : (szegedyProjB P).IsHermitian :=
   Matrix.isHermitian_mul_conjTranspose_self (szegedyIsometryB P)
 
+private theorem proj_mul_self_of_isometry {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n]
+    {M : Matrix m n ℂ} (hM : Mᴴ * M = 1) : (M * Mᴴ) * (M * Mᴴ) = M * Mᴴ := by
+  rw [Matrix.mul_assoc, ← Matrix.mul_assoc Mᴴ, hM, Matrix.one_mul]
+
 /-- `szegedyProjA P` is idempotent: `Π_A * Π_A = Π_A`. -/
 theorem szegedyProjA_mul_self (P : MarkovChain V) :
-    szegedyProjA P * szegedyProjA P = szegedyProjA P := by
-  rw [szegedyProjA, Matrix.mul_assoc, ← Matrix.mul_assoc (szegedyIsometryA P)ᴴ,
-    isometryA_conjTranspose_mul_isometryA, Matrix.one_mul]
+    szegedyProjA P * szegedyProjA P = szegedyProjA P :=
+  proj_mul_self_of_isometry (isometryA_conjTranspose_mul_isometryA P)
 
 /-- `szegedyProjB P` is idempotent: `Π_B * Π_B = Π_B`. -/
 theorem szegedyProjB_mul_self (P : MarkovChain V) :
-    szegedyProjB P * szegedyProjB P = szegedyProjB P := by
-  rw [szegedyProjB, Matrix.mul_assoc, ← Matrix.mul_assoc (szegedyIsometryB P)ᴴ,
-    isometryB_conjTranspose_mul_isometryB, Matrix.one_mul]
+    szegedyProjB P * szegedyProjB P = szegedyProjB P :=
+  proj_mul_self_of_isometry (isometryB_conjTranspose_mul_isometryB P)
 
 /-- Conjugating `Π_A` by `S` gives `Π_B`. -/
 theorem szegedySwap_mul_projA_mul_swap (P : MarkovChain V) :
@@ -397,15 +382,17 @@ private theorem reflection_mul_of_proj_mul {m n : Type*} [Fintype m] [DecidableE
     {P : Matrix m m ℂ} {M : Matrix m n ℂ} (hPM : P * M = M) : ((2 : ℂ) • P - 1) * M = M := by
   rw [Matrix.sub_mul, Matrix.smul_mul, hPM, Matrix.one_mul, two_smul, add_sub_cancel_right]
 
+private theorem reflection_isHermitian {n : Type*} [DecidableEq n] {M : Matrix n n ℂ}
+    (hM : M.IsHermitian) : ((2 : ℂ) • M - 1).IsHermitian := by
+  simp [Matrix.IsHermitian, hM.eq]
+
 /-- `szegedyRefA P` is Hermitian. -/
-theorem szegedyRefA_isHermitian (P : MarkovChain V) : (szegedyRefA P).IsHermitian := by
-  rw [Matrix.IsHermitian, szegedyRefA, Matrix.conjTranspose_sub, Matrix.conjTranspose_smul,
-    Matrix.conjTranspose_one, (szegedyProjA_isHermitian P).eq, star_ofNat]
+theorem szegedyRefA_isHermitian (P : MarkovChain V) : (szegedyRefA P).IsHermitian :=
+  reflection_isHermitian (szegedyProjA_isHermitian P)
 
 /-- `szegedyRefB P` is Hermitian. -/
-theorem szegedyRefB_isHermitian (P : MarkovChain V) : (szegedyRefB P).IsHermitian := by
-  rw [Matrix.IsHermitian, szegedyRefB, Matrix.conjTranspose_sub, Matrix.conjTranspose_smul,
-    Matrix.conjTranspose_one, (szegedyProjB_isHermitian P).eq, star_ofNat]
+theorem szegedyRefB_isHermitian (P : MarkovChain V) : (szegedyRefB P).IsHermitian :=
+  reflection_isHermitian (szegedyProjB_isHermitian P)
 
 /-- `szegedyRefA P` is an involution: `R_A * R_A = 1`. -/
 theorem szegedyRefA_mul_self (P : MarkovChain V) : szegedyRefA P * szegedyRefA P = 1 :=
@@ -428,8 +415,7 @@ theorem szegedyRefB_mem_unitaryGroup (P : MarkovChain V) :
 /-- Conjugating `R_A` by `S` yields `R_B`. -/
 theorem szegedySwap_mul_refA_mul_swap (P : MarkovChain V) :
     szegedySwap V * szegedyRefA P * szegedySwap V = szegedyRefB P := by
-  rw [szegedyRefA, szegedyRefB, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul,
-    szegedySwap_mul_projA_mul_swap, Matrix.mul_one, szegedySwap_mul_self]
+  simp [szegedyRefA, szegedyRefB, Matrix.mul_sub, Matrix.sub_mul, szegedySwap_mul_projA_mul_swap]
 
 /-- `R_A * A = A`. -/
 theorem szegedyRefA_mul_isometryA (P : MarkovChain V) :
@@ -494,52 +480,67 @@ attribute [simp]
   szegedySwap_mul_refA_mul_swap szegedyRefA_mul_isometryA szegedyRefB_mul_isometryB
   szegedyStep_mul_isometryA
 
+private theorem inner_toLp_eq_star_dotProduct {ι : Type*} [Fintype ι] (u v : ι → ℂ) :
+    inner ℂ (WithLp.toLp 2 u) (WithLp.toLp 2 v) = star u ⬝ᵥ v := by
+  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
+
+private theorem inner_B_sub_smul_A (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
+    (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) (α β : ℂ) :
+    inner ℂ (WithLp.toLp 2 ((szegedyIsometryB P).mulVec w - α • (szegedyIsometryA P).mulVec w))
+      (WithLp.toLp 2 ((szegedyIsometryB P).mulVec w - β • (szegedyIsometryA P).mulVec w)) =
+    (1 - (β + star α) * (μ : ℂ) + star α * β) * ((‖WithLp.toLp 2 w‖ ^ 2 : ℝ) : ℂ) := by
+  simp only [inner_toLp_eq_star_dotProduct, Complex.ofReal_pow,
+    ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, szegedy_simps,
+    star_sub, star_smul, sub_dotProduct, dotProduct_sub, smul_dotProduct, dotProduct_smul,
+    smul_eq_mul, hD]
+  ring
+
+private theorem norm_sq_B_sub_real_smul_A (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
+    (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) (r : ℝ) :
+    ‖WithLp.toLp 2 ((szegedyIsometryB P).mulVec w - (r : ℂ) • (szegedyIsometryA P).mulVec w)‖ ^ 2 =
+      (1 - 2 * r * μ + r ^ 2) * ‖WithLp.toLp 2 w‖ ^ 2 := by
+  have h := congrArg RCLike.re (inner_B_sub_smul_A P hD (r : ℂ) (r : ℂ))
+  simp only [← @InnerProductSpace.norm_sq_eq_re_inner ℂ, Complex.star_def, Complex.conj_ofReal,
+    ← Complex.ofReal_add, ← Complex.ofReal_mul, ← Complex.ofReal_one, ← Complex.ofReal_sub,
+    RCLike.re_to_complex, Complex.ofReal_re] at h
+  linear_combination h
+
 end WalkOperatorsAndAlgebra
 
 section DiscriminantBound
 variable {V : Type*} [Fintype V]
 
+omit [Fintype V] in
+private theorem ofReal_comp_ne_zero {v : V → ℝ} (hv : v ≠ 0) : (Complex.ofReal ∘ v) ≠ 0 :=
+  fun h => hv (funext fun x => Complex.ofReal_eq_zero.mp (congrFun h x))
+
+private theorem abs_le_one_of_discriminantC_eigen {P : MarkovChain V} {μ : ℝ} {w : V → ℂ}
+    (hw : w ≠ 0) (h : (discriminantC P).mulVec w = (μ : ℂ) • w) : |μ| ≤ 1 := by
+  classical
+  have hwpos : 0 < ‖WithLp.toLp 2 w‖ ^ 2 :=
+    sq_pos_of_pos <| norm_pos_iff.mpr fun h0 => hw (congrArg WithLp.ofLp h0)
+  have hbound (s : ℝ) : 0 ≤ (1 - 2 * s * μ + s ^ 2) * ‖WithLp.toLp 2 w‖ ^ 2 :=
+    norm_sq_B_sub_real_smul_A P h s ▸ sq_nonneg _
+  exact abs_le.mpr ⟨by nlinarith [hbound (-1)], by nlinarith [hbound 1]⟩
+
 /-- Every real eigenvalue `μ` of the Szegedy discriminant matrix satisfies `|μ| ≤ 1`. -/
 theorem discriminant_eigenvalue_abs_le_one {P : MarkovChain V} {μ : ℝ} {v : V → ℝ}
-    (hv : v ≠ 0) (h : (discriminant P).mulVec v = μ • v) : |μ| ≤ 1 := by
-  classical
-  set vC : V → ℂ := Complex.ofReal ∘ v
-  have hDC : (discriminantC P).mulVec vC = (μ : ℂ) • vC := discriminantC_mulVec_ofReal_comp P h
-  have hvC : 0 < ‖WithLp.toLp 2 vC‖ ^ 2 := sq_pos_of_pos <| norm_pos_iff.mpr fun h0 =>
-    hv (funext fun x => Complex.ofReal_eq_zero.mp (congrFun (congrArg WithLp.ofLp h0) x))
-  have hbound (s : ℝ) (hs : s ^ 2 = 1) : 0 ≤ 1 + s * μ := by
-    have hsC : (s : ℂ) ^ 2 = 1 := by exact_mod_cast hs
-    have hnn : 0 ≤ ‖WithLp.toLp 2 (szegedyIsometryA P *ᵥ vC +
-        (s : ℂ) • (szegedyIsometryB P *ᵥ vC))‖ ^ 2 := sq_nonneg _
-    have hcalc : ((‖WithLp.toLp 2 (szegedyIsometryA P *ᵥ vC +
-        (s : ℂ) • (szegedyIsometryB P *ᵥ vC))‖ ^ 2 : ℝ) : ℂ) =
-        ((2 * (1 + s * μ) * ‖WithLp.toLp 2 vC‖ ^ 2 : ℝ) : ℂ) := by
-      simp only [Complex.ofReal_mul, Complex.ofReal_add, Complex.ofReal_one, Complex.ofReal_ofNat,
-        Complex.ofReal_pow, ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq,
-        star_add, star_smul, add_dotProduct, dotProduct_add, smul_dotProduct, dotProduct_smul,
-        smul_eq_mul, szegedy_simps, hDC, Complex.star_def, Complex.conj_ofReal]
-      linear_combination (star vC ⬝ᵥ vC) * hsC
-    rw [Complex.ofReal_inj.mp hcalc] at hnn
-    nlinarith
-  exact abs_le.mpr ⟨by linarith [hbound 1 (by norm_num)], by linarith [hbound (-1) (by norm_num)]⟩
+    (hv : v ≠ 0) (h : (discriminant P).mulVec v = μ • v) : |μ| ≤ 1 :=
+  abs_le_one_of_discriminantC_eigen (ofReal_comp_ne_zero hv) (discriminantC_mulVec_ofReal_comp P h)
 
 /-- Real parts of a real-eigenvalue equation for `discriminantC P` give an eigenvector of
 `discriminant P`. -/
 theorem discriminant_mulVec_re_of_discriminantC {P : MarkovChain V} {v : V → ℂ} {μ : ℝ}
     (heig : (discriminantC P).mulVec v = (μ : ℂ) • v) :
     (discriminant P).mulVec (fun x => (v x).re) = μ • (fun x => (v x).re) := funext fun x => by
-  simpa only [Matrix.mulVec, dotProduct, discriminantC_apply, discriminant_apply, Complex.re_sum,
-    Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, Pi.smul_apply,
-    smul_eq_mul] using congrArg Complex.re (congrFun heig x)
+  simpa [Matrix.mulVec, dotProduct] using congrArg Complex.re (congrFun heig x)
 
 /-- Imaginary parts of a real-eigenvalue equation for `discriminantC P` give an eigenvector of
 `discriminant P`. -/
 theorem discriminant_mulVec_im_of_discriminantC {P : MarkovChain V} {v : V → ℂ} {μ : ℝ}
     (heig : (discriminantC P).mulVec v = (μ : ℂ) • v) :
     (discriminant P).mulVec (fun x => (v x).im) = μ • (fun x => (v x).im) := funext fun x => by
-  simpa only [Matrix.mulVec, dotProduct, discriminantC_apply, discriminant_apply, Complex.im_sum,
-    Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im, zero_mul, add_zero, Pi.smul_apply,
-    smul_eq_mul] using congrArg Complex.im (congrFun heig x)
+  simpa [Matrix.mulVec, dotProduct] using congrArg Complex.im (congrFun heig x)
 
 /-- Every complex eigenvector of `discriminantC P` for a real eigenvalue `μ` yields a nonzero real
 eigenvector of `discriminant P` for `μ`. -/
@@ -555,8 +556,7 @@ theorem exists_real_eigenvector_of_discriminantC {P : MarkovChain V} {μ : ℝ} 
 /-- Every real eigenvalue `μ` of `discriminantC P` satisfies `|μ| ≤ 1`. -/
 theorem discriminantC_eigenvalue_abs_le_one {P : MarkovChain V} {μ : ℝ} {w : V → ℂ}
     (hw : w ≠ 0) (h : (discriminantC P).mulVec w = (μ : ℂ) • w) : |μ| ≤ 1 :=
-  let ⟨_, hv, hDv⟩ := exists_real_eigenvector_of_discriminantC hw h
-  discriminant_eigenvalue_abs_le_one hv hDv
+  abs_le_one_of_discriminantC_eigen hw h
 
 end DiscriminantBound
 
@@ -575,14 +575,9 @@ variable {V : Type*} [Fintype V] [DecidableEq V]
   (szegedyIsometryB P).mulVec w -
     Complex.exp (Complex.I * (θ : ℂ)) • (szegedyIsometryA P).mulVec w
 
-private theorem inner_toLp_eq_star_dotProduct {ι : Type*} [Fintype ι] (u v : ι → ℂ) :
-    inner ℂ (WithLp.toLp 2 u) (WithLp.toLp 2 v) = star u ⬝ᵥ v := by
-  rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
-
 private theorem star_exp_neg_I_ofReal (θ : ℝ) :
     star (Complex.exp (-(Complex.I * (θ : ℂ)))) = Complex.exp (Complex.I * (θ : ℂ)) := by
-  rw [Complex.star_def, ← Complex.exp_conj, map_neg, map_mul, Complex.conj_I,
-    Complex.conj_ofReal, neg_mul, neg_neg]
+  simp [← Complex.exp_conj]
 
 /-- The left lifting map `A` preserves Euclidean inner products. -/
 theorem inner_szegedyIsometryA_mulVec (P : MarkovChain V) (u w : V → ℂ) :
@@ -642,38 +637,29 @@ theorem szegedyStep_mulVec_liftB (P : MarkovChain V) (w : V → ℂ) :
     (szegedyStep P).mulVec ((szegedyIsometryB P).mulVec w) =
       (2 : ℂ) • (szegedyIsometryB P).mulVec ((discriminantC P).mulVec w) -
         (szegedyIsometryA P).mulVec w := by
-  rw [Matrix.mulVec_mulVec, szegedyStep_mul_isometryB, Matrix.sub_mulVec, Matrix.smul_mulVec,
-    Matrix.mulVec_mulVec]
+  simp [Matrix.mulVec_mulVec, szegedyStep_mul_isometryB, Matrix.sub_mulVec, Matrix.smul_mulVec]
 
 private theorem szegedyWalk_mulVec_of_step_eigen (P : MarkovChain V) {α : ℂ} {ψ : V × V → ℂ}
     (h : (szegedyStep P).mulVec ψ = α • ψ) :
     (szegedyWalk P).mulVec ψ = (α * α) • ψ := by
   rw [szegedyWalk_eq_step_mul_step, ← Matrix.mulVec_mulVec, h, Matrix.mulVec_smul, h, smul_smul]
 
+private theorem szegedyWalk_mulVec_of_step_exp (P : MarkovChain V) {c : ℂ} {ψ : V × V → ℂ}
+    (h : (szegedyStep P).mulVec ψ = Complex.exp c • ψ) :
+    (szegedyWalk P).mulVec ψ = Complex.exp (2 * c) • ψ := by
+  rw [szegedyWalk_mulVec_of_step_eigen P h, ← Complex.exp_add, two_mul]
+
 attribute [szegedy_simps]
   inner_szegedyIsometryA_mulVec inner_szegedyIsometryB_mulVec
   inner_szegedyIsometryA_szegedyIsometryB inner_szegedyIsometryB_szegedyIsometryA
 
-private theorem inner_B_sub_smul_A (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
-    (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) (α β : ℂ) :
-    inner ℂ (WithLp.toLp 2 ((szegedyIsometryB P).mulVec w - α • (szegedyIsometryA P).mulVec w))
-      (WithLp.toLp 2 ((szegedyIsometryB P).mulVec w - β • (szegedyIsometryA P).mulVec w)) =
-    (1 - (β + star α) * (μ : ℂ) + star α * β) * ((‖WithLp.toLp 2 w‖ ^ 2 : ℝ) : ℂ) := by
-  simp only [inner_toLp_eq_star_dotProduct, Complex.ofReal_pow,
-    ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq, szegedy_simps,
-    star_sub, star_smul, sub_dotProduct, dotProduct_sub, smul_dotProduct, dotProduct_smul,
-    smul_eq_mul, hD]
-  ring
-
 private theorem isometryB_eq_smul_isometryA_of_eigen_sign (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
     (hμ : μ ^ 2 = 1) (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) :
     (szegedyIsometryB P).mulVec w = (μ : ℂ) • (szegedyIsometryA P).mulVec w := by
-  have hinner := inner_B_sub_smul_A P hD (μ : ℂ) (μ : ℂ)
-  rw [show (1 : ℂ) - ((μ : ℂ) + star (μ : ℂ)) * (μ : ℂ) + star (μ : ℂ) * (μ : ℂ) = 0 by
-      simp only [Complex.star_def, Complex.conj_ofReal]
-      linear_combination -(by exact_mod_cast hμ : (μ : ℂ) ^ 2 = 1),
-    zero_mul, inner_self_eq_zero] at hinner
-  exact sub_eq_zero.mp (congrArg WithLp.ofLp hinner)
+  have h := norm_sq_B_sub_real_smul_A P hD μ
+  rw [show 1 - 2 * μ * μ + μ ^ 2 = 0 by linear_combination -hμ, zero_mul, sq_eq_zero_iff,
+    norm_eq_zero] at h
+  exact sub_eq_zero.mp (congrArg WithLp.ofLp h)
 
 /-! ### Boundary eigenvalues `μ = 1` and `μ = -1` -/
 
@@ -681,9 +667,7 @@ private theorem isometryB_eq_smul_isometryA_of_eigen_sign (P : MarkovChain V) {�
 theorem szegedyIsometryA_mulVec_eq_B_of_eigen_one (P : MarkovChain V) {w : V → ℂ}
     (hD : (discriminantC P).mulVec w = w) :
     (szegedyIsometryA P).mulVec w = (szegedyIsometryB P).mulVec w := by
-  simpa only [Complex.ofReal_one, one_smul] using
-    (isometryB_eq_smul_isometryA_of_eigen_sign P (μ := 1) (one_pow 2)
-      (by rwa [Complex.ofReal_one, one_smul])).symm
+  simpa using (isometryB_eq_smul_isometryA_of_eigen_sign P (μ := 1) (one_pow 2) (by simpa)).symm
 
 /-- For a `(+1)`-eigenvector `w` of `discriminantC P`, `A w` is fixed by `szegedyStep P`. -/
 theorem szegedyStep_mulVec_liftA_of_eigen_one (P : MarkovChain V) {w : V → ℂ}
@@ -702,9 +686,7 @@ theorem szegedyWalk_mulVec_liftA_of_eigen_one (P : MarkovChain V) {w : V → ℂ
 theorem szegedyIsometryB_mulVec_eq_neg_A_of_eigen_neg_one (P : MarkovChain V) {w : V → ℂ}
     (hD : (discriminantC P).mulVec w = -w) :
     (szegedyIsometryB P).mulVec w = -((szegedyIsometryA P).mulVec w) := by
-  simpa only [Complex.ofReal_neg, Complex.ofReal_one, neg_one_smul] using
-    isometryB_eq_smul_isometryA_of_eigen_sign P (μ := -1) (by norm_num)
-      (by rwa [Complex.ofReal_neg, Complex.ofReal_one, neg_one_smul])
+  simpa using isometryB_eq_smul_isometryA_of_eigen_sign P (μ := -1) (by norm_num) (by simpa)
 
 /-- For a `(-1)`-eigenvector `w` of `discriminantC P`, `U (A w) = -(A w)`. -/
 theorem szegedyStep_mulVec_liftA_of_eigen_neg_one (P : MarkovChain V) {w : V → ℂ}
@@ -718,10 +700,6 @@ theorem szegedyWalk_mulVec_liftA_of_eigen_neg_one (P : MarkovChain V) {w : V →
     (szegedyWalk P).mulVec ((szegedyIsometryA P).mulVec w) = (szegedyIsometryA P).mulVec w := by
   simpa only [neg_mul_neg, mul_one, one_smul] using szegedyWalk_mulVec_of_step_eigen P (α := -1)
     (by simpa only [neg_one_smul] using szegedyStep_mulVec_liftA_of_eigen_neg_one P hD)
-
-omit [Fintype V] [DecidableEq V] in
-private theorem ofReal_comp_ne_zero {v : V → ℝ} (hv : v ≠ 0) : (Complex.ofReal ∘ v) ≠ 0 :=
-  fun h => hv (funext fun x => Complex.ofReal_eq_zero.mp (congrFun h x))
 
 /-- Forward spectral mapping for a real `(+1)`-eigenpair `(1, v)` of `discriminant P`. -/
 theorem szegedyForward_eigen_one (P : MarkovChain V) {v : V → ℝ} (hv : v ≠ 0)
@@ -778,23 +756,19 @@ private theorem szegedyStep_mulVec_eigenvecPos_of_cos (P : MarkovChain V) {θ μ
       Complex.exp (Complex.I * (θ : ℂ)) • szegedyEigenvecPos P w θ := by
   obtain ⟨hsum, hprod⟩ := exp_I_cos_pair hcos
   rw [szegedyEigenvecPos, Matrix.mulVec_sub, Matrix.mulVec_smul, szegedyStep_mulVec_liftB,
-    szegedyStep_mulVec_liftA, hD, Matrix.mulVec_smul, smul_smul]
-  ext p
-  simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-  linear_combination -(szegedyIsometryB P).mulVec w p * hsum +
-    (szegedyIsometryA P).mulVec w p * hprod
+    szegedyStep_mulVec_liftA, hD, Matrix.mulVec_smul, smul_smul, ← hsum, smul_sub, smul_smul,
+    hprod, add_smul, one_smul]
+  module
 
 private theorem norm_sq_szegedyEigenvecPos_of_cos (P : MarkovChain V) {θ μ : ℝ} {w : V → ℂ}
     (hcos : Real.cos θ = μ) (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) :
     ‖WithLp.toLp 2 (szegedyEigenvecPos P w θ)‖ ^ 2 = 2 * (1 - μ ^ 2) * ‖WithLp.toLp 2 w‖ ^ 2 := by
   obtain ⟨hsum, hprod⟩ := exp_I_cos_pair hcos
-  apply Complex.ofReal_inj.mp
-  rw [Complex.ofReal_pow,
-    ← Cslib.ForMathlib.EuclideanSpace.star_dotProduct_self_eq_norm_sq (WithLp.toLp 2 _),
-    WithLp.ofLp_toLp, ← inner_toLp_eq_star_dotProduct, szegedyEigenvecPos,
-    inner_B_sub_smul_A P hD, star_exp_neg_I_ofReal]
-  push_cast
-  linear_combination (hprod - hsum * (μ : ℂ)) * (‖WithLp.toLp 2 w‖ ^ 2 : ℂ)
+  rw [@InnerProductSpace.norm_sq_eq_re_inner ℂ, szegedyEigenvecPos, inner_B_sub_smul_A P hD,
+    star_exp_neg_I_ofReal, add_comm (Complex.exp (-(Complex.I * (θ : ℂ)))), hsum, hprod]
+  simp only [← Complex.ofReal_ofNat, ← Complex.ofReal_mul, ← Complex.ofReal_one,
+    ← Complex.ofReal_sub, ← Complex.ofReal_add, RCLike.re_to_complex, Complex.ofReal_re]
+  ring
 
 private theorem cos_arccos_of_abs_le {μ : ℝ} (hμ : |μ| ≤ 1) : Real.cos (Real.arccos μ) = μ :=
   Real.cos_arccos (abs_le.mp hμ).1 (abs_le.mp hμ).2
@@ -812,32 +786,25 @@ theorem szegedyStep_mulVec_eigenvecNeg (P : MarkovChain V) {μ : ℝ} {w : V →
     (szegedyStep P).mulVec (szegedyEigenvecNeg P w (Real.arccos μ)) =
       Complex.exp (-(Complex.I * (Real.arccos μ : ℂ))) •
         szegedyEigenvecNeg P w (Real.arccos μ) := by
-  rw [szegedyEigenvecNeg_eq_pos_neg]
-  have h := szegedyStep_mulVec_eigenvecPos_of_cos P
-    (by rw [Real.cos_neg, cos_arccos_of_abs_le hμ]) hD
-  rwa [Complex.ofReal_neg, mul_neg] at h
+  simpa only [szegedyEigenvecNeg_eq_pos_neg, ← mul_neg, ← Complex.ofReal_neg] using
+    szegedyStep_mulVec_eigenvecPos_of_cos P (by rw [Real.cos_neg, cos_arccos_of_abs_le hμ]) hD
 
 /-- Exact eigenrelation `W w_+ = exp(2 i θ) w_+` for `θ = arccos μ` and `D_ℂ w = μ • w`. -/
 theorem szegedyWalk_mulVec_eigenvecPos (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
     (hμ : |μ| ≤ 1) (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) :
     (szegedyWalk P).mulVec (szegedyEigenvecPos P w (Real.arccos μ)) =
       Complex.exp (2 * Complex.I * (Real.arccos μ : ℂ)) •
-        szegedyEigenvecPos P w (Real.arccos μ) := by
-  rw [szegedyWalk_mulVec_of_step_eigen P (szegedyStep_mulVec_eigenvecPos P hμ hD),
-    ← Complex.exp_add]
-  congr 2
-  ring
+        szegedyEigenvecPos P w (Real.arccos μ) :=
+  mul_assoc (2 : ℂ) _ _ ▸ szegedyWalk_mulVec_of_step_exp P (szegedyStep_mulVec_eigenvecPos P hμ hD)
 
 /-- Exact eigenrelation `W w_- = exp(-2 i θ) w_-` for `θ = arccos μ` and `D_ℂ w = μ • w`. -/
 theorem szegedyWalk_mulVec_eigenvecNeg (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
     (hμ : |μ| ≤ 1) (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) :
     (szegedyWalk P).mulVec (szegedyEigenvecNeg P w (Real.arccos μ)) =
       Complex.exp (-(2 * Complex.I * (Real.arccos μ : ℂ))) •
-        szegedyEigenvecNeg P w (Real.arccos μ) := by
-  rw [szegedyWalk_mulVec_of_step_eigen P (szegedyStep_mulVec_eigenvecNeg P hμ hD),
-    ← Complex.exp_add]
-  congr 2
-  ring
+        szegedyEigenvecNeg P w (Real.arccos μ) :=
+  mul_assoc (2 : ℂ) _ _ ▸ mul_neg (2 : ℂ) _ ▸
+    szegedyWalk_mulVec_of_step_exp P (szegedyStep_mulVec_eigenvecNeg P hμ hD)
 
 /-- Exact squared-norm identity `‖w_+‖² = 2 (1 - μ²) ‖w‖²`. -/
 theorem norm_sq_szegedyEigenvecPos (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
@@ -850,9 +817,9 @@ theorem norm_sq_szegedyEigenvecPos (P : MarkovChain V) {μ : ℝ} {w : V → ℂ
 theorem norm_sq_szegedyEigenvecNeg (P : MarkovChain V) {μ : ℝ} {w : V → ℂ}
     (hμ : |μ| ≤ 1) (hD : (discriminantC P).mulVec w = (μ : ℂ) • w) :
     ‖WithLp.toLp 2 (szegedyEigenvecNeg P w (Real.arccos μ))‖ ^ 2 =
-      2 * (1 - μ ^ 2) * ‖WithLp.toLp 2 w‖ ^ 2 := by
-  rw [szegedyEigenvecNeg_eq_pos_neg]
-  exact norm_sq_szegedyEigenvecPos_of_cos P (by rw [Real.cos_neg, cos_arccos_of_abs_le hμ]) hD
+      2 * (1 - μ ^ 2) * ‖WithLp.toLp 2 w‖ ^ 2 :=
+  szegedyEigenvecNeg_eq_pos_neg P w _ ▸
+    norm_sq_szegedyEigenvecPos_of_cos P (by rw [Real.cos_neg, cos_arccos_of_abs_le hμ]) hD
 
 omit [DecidableEq V] in
 private theorem one_sub_sq_pos_of_abs_lt_one {μ : ℝ} (hμ : |μ| < 1) : 0 < 1 - μ ^ 2 :=
@@ -894,26 +861,21 @@ theorem inner_szegedyEigenvecPos_eigenvecNeg (P : MarkovChain V) {μ : ℝ} {w :
 theorem szegedyEigenvecPos_sub_eigenvecNeg (P : MarkovChain V) (w : V → ℂ) (θ : ℝ) :
     szegedyEigenvecPos P w θ - szegedyEigenvecNeg P w θ =
       (2 * Complex.I * (Real.sin θ : ℂ)) • (szegedyIsometryA P).mulVec w := by
-  ext p
-  simp only [szegedyEigenvecPos, szegedyEigenvecNeg, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
-    ← exp_sub_exp_neg_eq_two_I_sin θ]
-  ring
+  rw [szegedyEigenvecPos, szegedyEigenvecNeg, ← exp_sub_exp_neg_eq_two_I_sin θ]
+  module
 
 /-- Weighted difference `e^{i θ} w_+ - e^{-i θ} w_- = (2 i sin θ) • B w`. -/
 theorem exp_smul_eigenvecPos_sub_eigenvecNeg (P : MarkovChain V) (w : V → ℂ) (θ : ℝ) :
     Complex.exp (Complex.I * (θ : ℂ)) • szegedyEigenvecPos P w θ -
       Complex.exp (-(Complex.I * (θ : ℂ))) • szegedyEigenvecNeg P w θ =
       (2 * Complex.I * (Real.sin θ : ℂ)) • (szegedyIsometryB P).mulVec w := by
-  ext p
-  simp only [szegedyEigenvecPos, szegedyEigenvecNeg, Pi.sub_apply, Pi.smul_apply, smul_eq_mul,
-    ← exp_sub_exp_neg_eq_two_I_sin θ]
-  ring
+  rw [szegedyEigenvecPos, szegedyEigenvecNeg, ← exp_sub_exp_neg_eq_two_I_sin θ]
+  module
 
 private theorem two_mul_I_mul_sin_arccos_ne_zero {μ : ℝ} (hμ : |μ| < 1) :
-    (2 * Complex.I * (Real.sin (Real.arccos μ) : ℂ)) ≠ 0 := by
-  refine mul_ne_zero (mul_ne_zero two_ne_zero Complex.I_ne_zero) ?_
-  rw [Real.sin_arccos]
-  exact Complex.ofReal_ne_zero.mpr (Real.sqrt_pos.mpr (one_sub_sq_pos_of_abs_lt_one hμ)).ne'
+    (2 * Complex.I * (Real.sin (Real.arccos μ) : ℂ)) ≠ 0 :=
+  mul_ne_zero (mul_ne_zero two_ne_zero Complex.I_ne_zero) <| Complex.ofReal_ne_zero.mpr <|
+    Real.sin_arccos μ ▸ (Real.sqrt_pos.mpr (one_sub_sq_pos_of_abs_lt_one hμ)).ne'
 
 /-- When `|μ| < 1`, `A w` is an explicit linear combination of `w_+` and `w_-`. -/
 theorem szegedyIsometryA_mulVec_eq_linComb_eigenvecs (P : MarkovChain V) {μ : ℝ} (w : V → ℂ)
@@ -955,8 +917,7 @@ theorem szegedyForward_interior (P : MarkovChain V) {μ : ℝ} {v : V → ℝ}
     simp only [EuclideanSpace.norm_sq_eq, Function.comp_apply, Complex.norm_real]
   ⟨szegedyEigenvecPos_ne_zero P (ofReal_comp_ne_zero hv) hμ hDC,
    szegedyEigenvecNeg_ne_zero P (ofReal_comp_ne_zero hv) hμ hDC,
-   (norm_sq_szegedyEigenvecPos P hμ.le hDC).trans (by rw [hnormV]),
-   (norm_sq_szegedyEigenvecNeg P hμ.le hDC).trans (by rw [hnormV]),
+   hnormV ▸ norm_sq_szegedyEigenvecPos P hμ.le hDC, hnormV ▸ norm_sq_szegedyEigenvecNeg P hμ.le hDC,
    inner_szegedyEigenvecPos_eigenvecNeg P hμ.le hDC,
    szegedyStep_mulVec_eigenvecPos P hμ.le hDC, szegedyStep_mulVec_eigenvecNeg P hμ.le hDC,
    szegedyWalk_mulVec_eigenvecPos P hμ.le hDC, szegedyWalk_mulVec_eigenvecNeg P hμ.le hDC⟩
@@ -992,12 +953,10 @@ theorem szegedyForward_of_real_eigenpair (P : MarkovChain V) {μ : ℝ} {v : V �
   refine ⟨hle, ?_⟩
   rcases eq_or_lt_of_le hle with habs | hlt
   · rcases eq_or_eq_neg_of_abs_eq habs with rfl | rfl
-    · obtain ⟨_, _, hs, hw⟩ := szegedyForward_eigen_one P hv hD
-      exact Or.inl ⟨rfl, hs, hw⟩
-    · obtain ⟨_, _, hs, hw⟩ := szegedyForward_eigen_neg_one P hv hD
-      exact Or.inr (Or.inl ⟨rfl, hs, hw⟩)
-  · obtain ⟨h1, h2, _, _, _, h3, h4, h5, h6⟩ := szegedyForward_interior P hv hD hlt
-    exact Or.inr (Or.inr ⟨hlt, h1, h2, h3, h4, h5, h6⟩)
+    · exact Or.inl ⟨rfl, (szegedyForward_eigen_one P hv hD).2.2⟩
+    · exact Or.inr (Or.inl ⟨rfl, (szegedyForward_eigen_neg_one P hv hD).2.2⟩)
+  · obtain ⟨h1, h2, _, _, _, hrest⟩ := szegedyForward_interior P hv hD hlt
+    exact Or.inr (Or.inr ⟨hlt, h1, h2, hrest⟩)
 
 /-! ### Action and orthogonal `±1` swap splitting on `ker Aᴴ ∩ ker Bᴴ` -/
 
@@ -1040,8 +999,7 @@ private theorem norm_eq_one_of_unitary_eig {ι : Type*} [Fintype ι] [DecidableE
     {U : Matrix ι ι ℂ} (hU : U ∈ Matrix.unitaryGroup ι ℂ) {ψ : ι → ℂ} {lam : ℂ}
     (hψ : ψ ≠ 0) (heig : U *ᵥ ψ = lam • ψ) : ‖lam‖ = 1 := by
   have hnorm := Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self
-    (by simpa only [Matrix.star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff'.mp hU)
-    (WithLp.toLp 2 ψ)
+    (Matrix.mem_unitaryGroup_iff'.mp hU) (WithLp.toLp 2 ψ)
   rw [WithLp.ofLp_toLp, heig, WithLp.toLp_smul, norm_smul] at hnorm
   exact mul_right_cancel₀ (norm_ne_zero_iff.mpr fun h0 => hψ (congrArg WithLp.ofLp h0))
     (hnorm.trans (one_mul _).symm)
@@ -1054,17 +1012,15 @@ private theorem unit_eq_exp_I_arccos {lam : ℂ} (hnorm : ‖lam‖ = 1) :
     simpa only [Complex.normSq_apply, hnorm, one_pow, ← sq] using Complex.normSq_eq_norm_sq lam
   have hre : |lam.re| ≤ 1 := hnorm ▸ Complex.abs_re_le_norm lam
   have hcos := cos_arccos_of_abs_le hre
-  have him2 : lam.im ^ 2 = Real.sin (Real.arccos lam.re) ^ 2 := by
-    rw [Real.sin_arccos,
-      Real.sq_sqrt (sub_nonneg.mpr (sq_abs lam.re ▸ pow_le_one₀ (abs_nonneg _) hre))]
-    linarith
-  refine ⟨hre, hsq, (sq_eq_sq_iff_eq_or_eq_neg.mp him2).imp (fun him => ?_) (fun him => ?_)⟩
-  · rw [mul_comm Complex.I]
-    exact Complex.ext (by rw [Complex.exp_ofReal_mul_I_re, hcos])
-      (by rw [Complex.exp_ofReal_mul_I_im, him])
+  refine ⟨hre, hsq, (sq_eq_sq_iff_eq_or_eq_neg.mp
+    (show lam.im ^ 2 = Real.sin (Real.arccos lam.re) ^ 2 by
+      linear_combination hsq - Real.sin_sq_add_cos_sq (Real.arccos lam.re) +
+        (Real.cos (Real.arccos lam.re) + lam.re) * hcos)).imp (fun him => ?_) (fun him => ?_)⟩
+  · exact Complex.ext (by rw [mul_comm, Complex.exp_ofReal_mul_I_re, hcos])
+      (by rw [mul_comm, Complex.exp_ofReal_mul_I_im, him])
   · rw [← mul_neg, ← Complex.ofReal_neg, mul_comm Complex.I]
-    exact Complex.ext (by simp only [Complex.exp_ofReal_mul_I_re, Real.cos_neg, hcos])
-      (by simp only [Complex.exp_ofReal_mul_I_im, Real.sin_neg, him])
+    exact Complex.ext (by rw [Complex.exp_ofReal_mul_I_re, Real.cos_neg, hcos])
+      (by rw [Complex.exp_ofReal_mul_I_im, Real.sin_neg, him])
 
 /-- Every eigenvalue of `szegedyStep P` lies on the unit circle. -/
 theorem szegedyStep_eigenvalue_norm_eq_one (P : MarkovChain V) {lam : ℂ} {ψ : V × V → ℂ}
@@ -1076,36 +1032,34 @@ theorem szegedyWalk_eigenvalue_norm_eq_one (P : MarkovChain V) {lam : ℂ} {ψ :
     (hψ : ψ ≠ 0) (h : (szegedyWalk P).mulVec ψ = lam • ψ) : ‖lam‖ = 1 :=
   norm_eq_one_of_unitary_eig (szegedyWalk_mem_unitaryGroup P) hψ h
 
+private theorem szegedySwap_mulVec_of_step_eigen (P : MarkovChain V) {lam : ℂ} {ψ : V × V → ℂ}
+    (h : (szegedyStep P).mulVec ψ = lam • ψ) :
+    lam • (szegedySwap V *ᵥ ψ) =
+      (2 : ℂ) • (szegedyIsometryA P *ᵥ ((szegedyIsometryA P)ᴴ *ᵥ ψ)) - ψ := by
+  rw [← Matrix.mulVec_smul, ← h, Matrix.mulVec_mulVec, szegedyStep, ← Matrix.mul_assoc,
+    szegedySwap_mul_self, Matrix.one_mul, szegedyRefA, szegedyProjA, Matrix.sub_mulVec,
+    Matrix.smul_mulVec, Matrix.one_mulVec, ← Matrix.mulVec_mulVec]
+
 private theorem szegedyStep_eigenvector_discriminant_eq (P : MarkovChain V) {lam : ℂ}
     {ψ : V × V → ℂ} (hnorm : ‖lam‖ = 1) (h : (szegedyStep P).mulVec ψ = lam • ψ) :
     lam • ((szegedyIsometryB P)ᴴ *ᵥ ψ) = (szegedyIsometryA P)ᴴ *ᵥ ψ ∧
       discriminantC P *ᵥ ((szegedyIsometryA P)ᴴ *ᵥ ψ) =
         (lam.re : ℂ) • ((szegedyIsometryA P)ᴴ *ᵥ ψ) := by
-  have hBstep : (szegedyIsometryB P)ᴴ * szegedyStep P = (szegedyIsometryA P)ᴴ := by
-    rw [szegedyStep, ← Matrix.mul_assoc, isometryB_conjTranspose_mul_swap]
-    simpa only [Matrix.conjTranspose_mul, (szegedyRefA_isHermitian P).eq] using
-      congrArg Matrix.conjTranspose (szegedyRefA_mul_isometryA P)
-  have hAstep : (szegedyIsometryA P)ᴴ * szegedyStep P =
-      (2 : ℂ) • (discriminantC P * (szegedyIsometryA P)ᴴ) - (szegedyIsometryB P)ᴴ := by
-    rw [szegedyStep, ← Matrix.mul_assoc, isometryA_conjTranspose_mul_swap]
-    simpa only [Matrix.conjTranspose_mul, Matrix.conjTranspose_sub, Matrix.conjTranspose_smul,
-      (szegedyRefA_isHermitian P).eq, (discriminantC_isHermitian P).eq, star_ofNat] using
-      congrArg Matrix.conjTranspose (szegedyRefA_mul_isometryB P)
   set a := (szegedyIsometryA P)ᴴ *ᵥ ψ
-  set b := (szegedyIsometryB P)ᴴ *ᵥ ψ
-  have hab : lam • b = a := by rw [← Matrix.mulVec_smul, ← h, Matrix.mulVec_mulVec, hBstep]
-  have hDa : lam • a = (2 : ℂ) • (discriminantC P *ᵥ a) - b := by
-    rw [← Matrix.mulVec_smul, ← h, Matrix.mulVec_mulVec, hAstep, Matrix.sub_mulVec,
-      Matrix.smul_mulVec, ← Matrix.mulVec_mulVec]
-  have hb_eq : b = star lam • a := by
-    simpa only [smul_smul, Complex.star_def, Complex.conj_mul', hnorm, Complex.ofReal_one,
-      one_pow, one_smul] using congrArg (star lam • ·) hab
-  refine ⟨hab, funext fun x => mul_left_cancel₀ (two_ne_zero (α := ℂ)) ?_⟩
-  have hx := congrFun hDa x
-  have hbx := congrFun hb_eq x
-  simp only [Pi.sub_apply, Pi.smul_apply, smul_eq_mul, Complex.star_def] at hx hbx ⊢
-  linear_combination -hx + hbx + a x *
-    (by exact_mod_cast Complex.add_conj lam : lam + starRingEnd ℂ lam = 2 * (lam.re : ℂ))
+  have hS := szegedySwap_mulVec_of_step_eigen P h
+  have hab : lam • ((szegedyIsometryB P)ᴴ *ᵥ ψ) = a := by
+    simpa only [a, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_add, Matrix.mulVec_mulVec,
+      ← Matrix.mul_assoc, szegedy_simps, Matrix.one_mul, ← one_add_one_eq_two, add_smul, one_smul,
+      add_sub_cancel_right] using congrArg (szegedyIsometryA P)ᴴ.mulVec hS
+  have hDa : lam • a = (2 : ℂ) • (discriminantC P *ᵥ a) - (szegedyIsometryB P)ᴴ *ᵥ ψ := by
+    simpa only [a, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec, ← Matrix.mul_assoc,
+      szegedy_simps] using congrArg (szegedyIsometryB P)ᴴ.mulVec hS
+  have hb_eq : (szegedyIsometryB P)ᴴ *ᵥ ψ = star lam • a := by
+    simpa [smul_smul, Complex.star_def, Complex.conj_mul', hnorm] using congrArg (star lam • ·) hab
+  refine ⟨hab, smul_right_injective (V → ℂ) (two_ne_zero (α := ℂ)) <|
+    show (2 : ℂ) • (discriminantC P *ᵥ a) = (2 : ℂ) • ((lam.re : ℂ) • a) by
+      rw [smul_smul, show (2 : ℂ) * (lam.re : ℂ) = lam + star lam from
+        (by exact_mod_cast (Complex.add_conj lam).symm), add_smul, ← hb_eq, hDa, sub_add_cancel]⟩
 
 /-- Converse spectral exhaustion for `szegedyStep P`: every eigenvalue `lam` is `1`, `-1`, or
 `exp (± I * arccos μ)` for some real eigenvalue `μ` of `discriminant P` with `|μ| < 1`. -/
@@ -1115,30 +1069,21 @@ theorem szegedyStep_spectrum_exhaustive (P : MarkovChain V) {lam : ℂ} {ψ : V 
       ∃ (μ : ℝ) (v : V → ℝ), v ≠ 0 ∧ (discriminant P).mulVec v = μ • v ∧ |μ| < 1 ∧
         (lam = Complex.exp (Complex.I * Real.arccos μ) ∨
           lam = Complex.exp (-(Complex.I * Real.arccos μ))) := by
-  by_cases h1 : lam = 1
-  · exact Or.inl h1
-  by_cases hm1 : lam = -1
-  · exact Or.inr (Or.inl hm1)
-  refine Or.inr (Or.inr ?_)
+  refine (em (lam = 1 ∨ lam = -1)).elim (Or.imp_right Or.inl) fun hpm => ?_
   have hnorm := szegedyStep_eigenvalue_norm_eq_one P hψ h
   obtain ⟨hab, hDeig⟩ := szegedyStep_eigenvector_discriminant_eq P hnorm h
   have ha_ne : (szegedyIsometryA P)ᴴ *ᵥ ψ ≠ 0 := fun ha => by
     have hb := (smul_eq_zero.mp (hab.trans ha)).resolve_left
-      (fun h0 => zero_ne_one (by rwa [h0, norm_zero] at hnorm))
-    have hsq :=
-      (szegedyWalk_mulVec_of_step_eigen P h).symm.trans (szegedyWalk_mulVec_of_inert P ha hb)
-    have hlam2 : lam ^ 2 = 1 := sub_eq_zero.mp
-      ((smul_eq_zero.mp (by rw [sub_smul, one_smul, sq, hsq, sub_self])).resolve_right hψ)
-    rcases sq_eq_one_iff.mp hlam2 with rfl | rfl <;> contradiction
+      (norm_ne_zero_iff.mp (hnorm.symm ▸ one_ne_zero))
+    exact hpm <| mul_self_eq_one_iff.mp <| smul_left_injective ℂ hψ <|
+      show (lam * lam) • ψ = (1 : ℂ) • ψ by
+        rw [← szegedyWalk_mulVec_of_step_eigen P h, szegedyWalk_mulVec_of_inert P ha hb, one_smul]
   obtain ⟨v, hv, hveig⟩ := exists_real_eigenvector_of_discriminantC ha_ne hDeig
   obtain ⟨hre_le, hsq, hexp⟩ := unit_eq_exp_I_arccos hnorm
-  have hre_lt : |lam.re| < 1 := lt_of_le_of_ne hre_le fun habs => by
-    have him0 : lam.im = 0 := by nlinarith [sq_abs lam.re, habs]
-    rcases eq_or_eq_neg_of_abs_eq habs with hre1 | hrem1
-    · exact h1 (Complex.ext hre1 him0)
-    · exact hm1 (Complex.ext (by rw [hrem1, Complex.neg_re, Complex.one_re])
-        (by rw [him0, Complex.neg_im, Complex.one_im, neg_zero]))
-  exact ⟨lam.re, v, hv, hveig, hre_lt, hexp⟩
+  refine Or.inr (Or.inr ⟨lam.re, v, hv, hveig, lt_of_le_of_ne hre_le fun habs => ?_, hexp⟩)
+  have him0 : lam.im = 0 := by nlinarith [sq_abs lam.re, habs]
+  exact hpm ((eq_or_eq_neg_of_abs_eq habs).imp (fun hre => Complex.ext hre him0)
+    (fun hre => Complex.ext (by simp [hre]) (by simp [him0])))
 
 /-- Converse spectral exhaustion for `szegedyWalk P`: every eigenvalue `lam` is `1` or
 `exp (± 2 * I * arccos μ)` for some real eigenvalue `μ` of `discriminant P` with `|μ| < 1`. -/
@@ -1148,38 +1093,26 @@ theorem szegedyWalk_spectrum_exhaustive (P : MarkovChain V) {lam : ℂ} {ψ : V 
       ∃ (μ : ℝ) (v : V → ℝ), v ≠ 0 ∧ (discriminant P).mulVec v = μ • v ∧ |μ| < 1 ∧
         (lam = Complex.exp (2 * Complex.I * Real.arccos μ) ∨
           lam = Complex.exp (-(2 * Complex.I * Real.arccos μ))) := by
-  by_cases h1 : lam = 1
-  · exact Or.inl h1
-  refine Or.inr ?_
-  have hnorm := szegedyWalk_eigenvalue_norm_eq_one P hψ h
+  refine (em (lam = 1)).imp_right fun h1 => ?_
   let ζ : ℂ := Complex.exp (((lam.arg / 2 : ℝ) : ℂ) * Complex.I)
   have hζsq : ζ * ζ = lam := by
-    rw [← Complex.exp_add, show (((lam.arg / 2 : ℝ) : ℂ) * Complex.I) +
-        (((lam.arg / 2 : ℝ) : ℂ) * Complex.I) = (lam.arg : ℂ) * Complex.I by
-      push_cast
-      ring]
-    simpa only [hnorm, Complex.ofReal_one, one_mul] using Complex.norm_mul_exp_arg_mul_I lam
-  have lift {z : ℂ} {φ : V × V → ℂ} (hzsq : z * z = lam) (hφ : φ ≠ 0)
-      (hstep : (szegedyStep P).mulVec φ = z • φ) :
-      ∃ (μ : ℝ) (v : V → ℝ), v ≠ 0 ∧ (discriminant P).mulVec v = μ • v ∧ |μ| < 1 ∧
-        (lam = Complex.exp (2 * Complex.I * Real.arccos μ) ∨
-          lam = Complex.exp (-(2 * Complex.I * Real.arccos μ))) := by
-    rcases szegedyStep_spectrum_exhaustive P hφ hstep with
-      rfl | rfl | ⟨μ, v, hv, hveig, hμlt, hz⟩
-    · exact absurd (by rw [← hzsq, mul_one]) h1
-    · exact absurd (by rw [← hzsq, neg_mul_neg, mul_one]) h1
-    · have hexp (c : ℂ) (hc : z = Complex.exp c) : lam = Complex.exp (2 * c) := by
-        rw [← hzsq, hc, ← Complex.exp_add, two_mul]
-      exact ⟨μ, v, hv, hveig, hμlt, hz.imp
-        (fun hc => by simpa only [mul_assoc] using hexp _ hc)
-        (fun hc => by simpa only [mul_neg, mul_assoc] using hexp _ hc)⟩
-  let φ : V × V → ℂ := szegedyStep P *ᵥ ψ + ζ • ψ
-  by_cases hφ : φ = 0
-  · exact lift (by rw [neg_mul_neg, hζsq]) hψ
-      ((eq_neg_of_add_eq_zero_left hφ).trans (neg_smul ζ ψ).symm)
-  · refine lift hζsq hφ ?_
-    rw [Matrix.mulVec_add, Matrix.mulVec_mulVec, ← szegedyWalk_eq_step_mul_step, h,
-      Matrix.mulVec_smul, ← hζsq, smul_add, smul_smul, add_comm]
+    rw [← Complex.exp_add, ← add_mul, ← Complex.ofReal_add, add_halves]
+    simpa only [szegedyWalk_eigenvalue_norm_eq_one P hψ h, Complex.ofReal_one, one_mul] using
+      Complex.norm_mul_exp_arg_mul_I lam
+  obtain ⟨z, φ, hzsq, hφ, hstep⟩ :
+      ∃ z φ, z * z = lam ∧ φ ≠ 0 ∧ (szegedyStep P).mulVec φ = z • φ := by
+    by_cases hφ : szegedyStep P *ᵥ ψ + ζ • ψ = 0
+    · exact ⟨-ζ, ψ, by rw [neg_mul_neg, hζsq], hψ,
+        (eq_neg_of_add_eq_zero_left hφ).trans (neg_smul ζ ψ).symm⟩
+    · exact ⟨ζ, szegedyStep P *ᵥ ψ + ζ • ψ, hζsq, hφ, by
+        rw [Matrix.mulVec_add, Matrix.mulVec_mulVec, ← szegedyWalk_eq_step_mul_step, h,
+          Matrix.mulVec_smul, ← hζsq, smul_add, smul_smul, add_comm]⟩
+  rcases szegedyStep_spectrum_exhaustive P hφ hstep with rfl | rfl | ⟨μ, v, hv, hveig, hμlt, hz⟩
+  · exact absurd (hzsq.symm.trans (mul_one 1)) h1
+  · exact absurd (hzsq.symm.trans (by norm_num)) h1
+  · exact ⟨μ, v, hv, hveig, hμlt, hz.imp
+      (fun hc => by rw [← hzsq, hc, ← Complex.exp_add, ← two_mul, mul_assoc])
+      (fun hc => by rw [← hzsq, hc, ← Complex.exp_add, ← two_mul, mul_neg, mul_assoc])⟩
 
 /-- Reconstruction `(1 - lam ^ 2) • ψ = 2 • (A *ᵥ a - lam • (B *ᵥ a))` for `a = Aᴴ *ᵥ ψ`. -/
 theorem szegedyStep_eigenvec_formula (P : MarkovChain V) {lam : ℂ} {ψ : V × V → ℂ}
@@ -1187,21 +1120,14 @@ theorem szegedyStep_eigenvec_formula (P : MarkovChain V) {lam : ℂ} {ψ : V × 
     (1 - lam ^ 2) • ψ =
       (2 : ℂ) • (szegedyIsometryA P *ᵥ ((szegedyIsometryA P)ᴴ *ᵥ ψ) -
         lam • (szegedyIsometryB P *ᵥ ((szegedyIsometryA P)ᴴ *ᵥ ψ))) := by
-  set a := (szegedyIsometryA P)ᴴ *ᵥ ψ
-  have heq1 : ψ + lam • (szegedySwap V *ᵥ ψ) = (2 : ℂ) • (szegedyIsometryA P *ᵥ a) := by
-    have hS : lam • (szegedySwap V *ᵥ ψ) = (2 : ℂ) • (szegedyIsometryA P *ᵥ a) - ψ := by
-      rw [← Matrix.mulVec_smul, ← h, Matrix.mulVec_mulVec, szegedyStep, ← Matrix.mul_assoc,
-        szegedySwap_mul_self, Matrix.one_mul, szegedyRefA, szegedyProjA, Matrix.sub_mulVec,
-        Matrix.smul_mulVec, Matrix.one_mulVec, ← Matrix.mulVec_mulVec]
-    rw [hS, add_sub_cancel]
-  have heq2 : szegedySwap V *ᵥ ψ + lam • ψ = (2 : ℂ) • (szegedyIsometryB P *ᵥ a) := by
-    simpa only [Matrix.mulVec_add, Matrix.mulVec_smul, Matrix.mulVec_mulVec, szegedy_simps,
-      Matrix.one_mulVec] using congrArg (szegedySwap V).mulVec heq1
-  ext p
-  have hp1 := congrFun heq1 p
-  have hp2 := congrFun heq2 p
-  simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hp1 hp2 ⊢
-  linear_combination hp1 - lam * hp2
+  have heq1 := eq_sub_iff_add_eq.mp (szegedySwap_mulVec_of_step_eigen P h)
+  have heq2 : lam • ψ + szegedySwap V *ᵥ ψ =
+      (2 : ℂ) • (szegedyIsometryB P *ᵥ ((szegedyIsometryA P)ᴴ *ᵥ ψ)) := by
+    simpa only [Matrix.mulVec_add, Matrix.mulVec_smul, Matrix.mulVec_mulVec, ← Matrix.mul_assoc,
+      szegedy_simps, Matrix.one_mulVec] using congrArg (szegedySwap V).mulVec heq1
+  rw [show (1 - lam ^ 2) • ψ =
+    (lam • (szegedySwap V *ᵥ ψ) + ψ) - lam • (lam • ψ + szegedySwap V *ᵥ ψ) by module, heq1, heq2]
+  module
 
 end SpectralCorrespondence
 
@@ -1318,8 +1244,8 @@ theorem szegedyEigenvalue_eq_eigenvalues (P : MarkovChain V)
 theorem szegedyEigenbasis_mulVec (P : MarkovChain V) (j : V) :
     (discriminantC P).mulVec (szegedyEigenbasis P j).ofLp =
       (szegedyEigenvalue P j : ℂ) • (szegedyEigenbasis P j).ofLp := funext fun x => by
-  simpa only [szegedyEigenbasis, szegedyEigenvalue, Pi.smul_apply, Complex.real_smul,
-    smul_eq_mul] using congrFun ((discriminantC_isHermitian P).mulVec_eigenvectorBasis j) x
+  simpa [szegedyEigenbasis, szegedyEigenvalue, Complex.real_smul] using
+    congrFun ((discriminantC_isHermitian P).mulVec_eigenvectorBasis j) x
 
 /-- Euclidean linear-map form of the eigenvector equation for `szegedyEigenbasis P`. -/
 theorem szegedyEigenbasis_toEuclideanLin (P : MarkovChain V) (j : V) :
@@ -1383,20 +1309,29 @@ theorem mem_invBlock_iff_toLp (P : MarkovChain V) (j : V) (φ : EuclideanSpace �
 theorem mem_busyOrth_iff (P : MarkovChain V) (φ : EuclideanSpace ℂ (V × V)) :
     φ ∈ busyOrth P ↔
       (szegedyIsometryA P)ᴴ.mulVec φ.ofLp = 0 ∧ (szegedyIsometryB P)ᴴ.mulVec φ.ofLp = 0 := by
-  have hker (M : Matrix V (V × V) ℂ) : Matrix.toEuclideanLin M φ = 0 ↔ M.mulVec φ.ofLp = 0 :=
-    ⟨congrArg WithLp.ofLp, fun h => WithLp.ofLp_injective 2 h⟩
-  simp only [busyOrth, Submodule.mem_inf, LinearMap.mem_ker, hker]
+  simp [busyOrth, toEuclideanLin_eq_toLp, ← WithLp.toLp_zero, (WithLp.toLp_injective 2).eq_iff]
+
+private theorem inner_eq_zero_of_mem_span_lifts (P : MarkovChain V) {u v : V → ℂ} {ν : ℝ}
+    (hv : (discriminantC P).mulVec v = (ν : ℂ) • v)
+    (horth : inner ℂ (WithLp.toLp 2 u) (WithLp.toLp 2 v) = 0) :
+    ∀ x ∈ Submodule.span ℂ
+        {WithLp.toLp 2 ((szegedyIsometryA P).mulVec u),
+         WithLp.toLp 2 ((szegedyIsometryB P).mulVec u)},
+      ∀ y ∈ Submodule.span ℂ
+        {WithLp.toLp 2 ((szegedyIsometryA P).mulVec v),
+         WithLp.toLp 2 ((szegedyIsometryB P).mulVec v)}, inner ℂ x y = 0 := by
+  intro x hx y hy
+  rcases Submodule.mem_span_pair.mp hx with ⟨a₁, a₂, rfl⟩
+  rcases Submodule.mem_span_pair.mp hy with ⟨b₁, b₂, rfl⟩
+  simp only [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right, szegedy_simps,
+    hv, WithLp.toLp_smul, horth, mul_zero, add_zero]
 
 /-- Distinct invariant blocks `invBlock P j` and `invBlock P k` (`j ≠ k`) are orthogonal. -/
 theorem invBlock_isOrtho (P : MarkovChain V) {j k : V} (hjk : j ≠ k) :
-    invBlock P j ⟂ invBlock P k := Submodule.isOrtho_iff_inner_eq.mpr fun x hx y hy => by
-  rcases (mem_invBlock_iff P j x).mp hx with ⟨α₁, β₁, rfl⟩
-  rcases (mem_invBlock_iff P k y).mp hy with ⟨α₂, β₂, rfl⟩
-  simp only [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right,
-    inner_toEuclideanLin_szegedyIsometryA, inner_toEuclideanLin_szegedyIsometryB,
-    inner_toEuclideanLin_szegedyIsometryA_B, inner_toEuclideanLin_szegedyIsometryB_A,
-    szegedyEigenbasis_toEuclideanLin, (szegedyEigenbasis P).orthonormal.inner_eq_zero hjk,
-    mul_zero, add_zero]
+    invBlock P j ⟂ invBlock P k :=
+  Submodule.isOrtho_iff_inner_eq.mpr <|
+    inner_eq_zero_of_mem_span_lifts P (szegedyEigenbasis_mulVec P k)
+      (by simpa only [WithLp.toLp_ofLp] using (szegedyEigenbasis P).orthonormal.inner_eq_zero hjk)
 
 /-- Elementwise orthogonality between distinct invariant blocks. -/
 theorem inner_eq_zero_of_mem_invBlock (P : MarkovChain V) {j k : V} (hjk : j ≠ k)
@@ -1409,8 +1344,7 @@ theorem invBlock_isOrtho_busyOrth (P : MarkovChain V) (j : V) :
     invBlock P j ⟂ busyOrth P := Submodule.isOrtho_iff_inner_eq.mpr fun x hx y hy => by
   rcases (mem_invBlock_iff P j x).mp hx with ⟨α, β, rfl⟩
   simp only [busyOrth, Submodule.mem_inf, LinearMap.mem_ker] at hy
-  simp only [inner_add_left, inner_smul_left, toEuclideanLin_inner_adjoint_aux,
-    hy.1, hy.2, inner_zero_right, mul_zero, add_zero]
+  simp [inner_add_left, inner_smul_left, toEuclideanLin_inner_adjoint_aux, hy.1, hy.2]
 
 /-- `busyOrth P` is orthogonal to every invariant block `invBlock P j`. -/
 theorem busyOrth_isOrtho_invBlock (P : MarkovChain V) (j : V) : busyOrth P ⟂ invBlock P j :=
@@ -1445,10 +1379,9 @@ theorem orthogonal_iSup_invBlock (P : MarkovChain V) : (⨆ j : V, invBlock P j)
       (hM : ∀ j, Matrix.toEuclideanLin M (szegedyEigenbasis P j) ∈ invBlock P j) :
       Matrix.toEuclideanLin Mᴴ ψ = 0 := (szegedyEigenbasis P).repr.injective <| by
     ext j
-    rw [map_zero, WithLp.ofLp_zero, Pi.zero_apply, OrthonormalBasis.repr_apply_apply,
-      ← toEuclideanLin_inner_adjoint_aux]
-    exact (Submodule.mem_orthogonal _ _).mp
-      (Submodule.orthogonal_le (le_iSup (invBlock P) j) hψ) _ (hM j)
+    simpa only [map_zero, WithLp.ofLp_zero, Pi.zero_apply, OrthonormalBasis.repr_apply_apply,
+      ← toEuclideanLin_inner_adjoint_aux] using
+      (Submodule.mem_orthogonal _ _).mp hψ _ (Submodule.mem_iSup_of_mem j (hM j))
   exact ⟨hker _ fun j => Submodule.subset_span (Set.mem_insert _ _),
     hker _ fun j => Submodule.subset_span (Set.mem_insert_of_mem _ (Set.mem_singleton _))⟩
 
@@ -1487,14 +1420,12 @@ theorem orthogonal_decomp_eq_zero (P : MarkovChain V)
     (h₀ : ψ₀ ∈ busyOrth P) (hb : ∀ j, ψb j ∈ invBlock P j) (hsum : ψ₀ + ∑ j, ψb j = 0) :
     ψ₀ = 0 ∧ ∀ j, ψb j = 0 := by
   let f : ∀ o : Option V, ↥(decompBlock P o) := Option.rec ⟨ψ₀, h₀⟩ fun j => ⟨ψb j, hb j⟩
-  have hopt : ∑ o : Option V, (f o).val = 0 := by simpa only [Fintype.sum_option, f] using hsum
-  have hall (o : Option V) : (f o).val = 0 := by
-    rw [← inner_self_eq_zero (𝕜 := ℂ)]
-    have h := congrArg (inner ℂ (f o).val) hopt
-    rwa [inner_zero_right, inner_sum, Finset.sum_eq_single o
-      (fun o' _ hne => show inner ℂ (f o).val (f o').val = 0 from
-        (decompBlock_orthogonalFamily P) hne.symm (f o) (f o'))
-      (fun hm => absurd (Finset.mem_univ o) hm)] at h
+  have h0 : ∑ o : Option V, ‖f o‖ ^ 2 = 0 := by
+    simpa only [Fintype.sum_option, Submodule.coe_subtypeₗᵢ, Submodule.coe_subtype, f, hsum,
+      norm_zero, zero_pow two_ne_zero] using
+      ((decompBlock_orthogonalFamily P).norm_sum f Finset.univ).symm
+  have hall (o : Option V) : (f o).val = 0 := norm_eq_zero.mp <| sq_eq_zero_iff.mp <|
+    (Finset.sum_eq_zero_iff_of_nonneg fun _ _ => sq_nonneg _).mp h0 o (Finset.mem_univ o)
   exact ⟨hall none, fun j => hall (some j)⟩
 
 /-- Uniqueness of the orthogonal decomposition into `busyOrth P` and `invBlock P j`. -/
@@ -1534,9 +1465,9 @@ theorem szegedyStep_apply_liftB_eigenbasis (P : MarkovChain V) (j : V) :
         Matrix.toEuclideanLin (szegedyIsometryB P) (szegedyEigenbasis P j) -
         Matrix.toEuclideanLin (szegedyIsometryA P) (szegedyEigenbasis P j) :=
   WithLp.ofLp_injective 2 <| by
-    change (szegedyStep P).mulVec ((szegedyIsometryB P).mulVec (szegedyEigenbasis P j).ofLp) = _
-    rw [szegedyStep_mulVec_liftB, szegedyEigenbasis_mulVec, Matrix.mulVec_smul, smul_smul]
-    rfl
+    simpa only [toEuclideanLin_eq_toLp, WithLp.ofLp_toLp, WithLp.ofLp_sub, WithLp.ofLp_smul,
+      szegedyEigenbasis_mulVec, Matrix.mulVec_smul, smul_smul] using
+      szegedyStep_mulVec_liftB P (szegedyEigenbasis P j).ofLp
 
 /-- Two-step walk action on `A (b j)`: `W (A (b j)) = (2 μ_j) • B (b j) - A (b j)`. -/
 theorem szegedyWalk_apply_liftA_eigenbasis (P : MarkovChain V) (j : V) :
@@ -1582,9 +1513,8 @@ theorem szegedyWalk_apply_of_mem_busyOrth (P : MarkovChain V) {φ : EuclideanSpa
 
 /-- `busyOrth P` is invariant under `szegedyStep P`. -/
 theorem szegedyStep_mem_busyOrth (P : MarkovChain V) {φ : EuclideanSpace ℂ (V × V)}
-    (hφ : φ ∈ busyOrth P) : Matrix.toEuclideanLin (szegedyStep P) φ ∈ busyOrth P := by
-  rw [szegedyStep_apply_of_mem_busyOrth P hφ]
-  exact Submodule.neg_mem _ (szegedySwap_mem_busyOrth P hφ)
+    (hφ : φ ∈ busyOrth P) : Matrix.toEuclideanLin (szegedyStep P) φ ∈ busyOrth P :=
+  szegedyStep_apply_of_mem_busyOrth P hφ ▸ Submodule.neg_mem _ (szegedySwap_mem_busyOrth P hφ)
 
 /-- `busyOrth P` is invariant under `szegedyWalk P`. -/
 theorem szegedyWalk_mem_busyOrth (P : MarkovChain V) {φ : EuclideanSpace ℂ (V × V)}
@@ -1629,19 +1559,17 @@ theorem map_szegedyWalk_invBlock_le (P : MarkovChain V) (j : V) :
 /-- Any eigenvalue of `szegedyStep P` attained in `busyOrth P` is `±1`. -/
 theorem szegedyStep_eigenvalue_of_mem_busyOrth (P : MarkovChain V) {lam : ℂ}
     {φ : EuclideanSpace ℂ (V × V)} (hφ : φ ∈ busyOrth P) (hne : φ ≠ 0)
-    (heig : Matrix.toEuclideanLin (szegedyStep P) φ = lam • φ) : lam = 1 ∨ lam = -1 := by
-  have hsq : (lam ^ 2 - 1) • φ = 0 := by
-    rw [sub_smul, one_smul, sq, mul_smul, ← heig, ← map_smul, ← heig, ← toEuclideanLin_mul_aux,
-      ← szegedyWalk_eq_step_mul_step, szegedyWalk_apply_of_mem_busyOrth P hφ, sub_self]
-  exact sq_eq_one_iff.mp (sub_eq_zero.mp ((smul_eq_zero.mp hsq).resolve_right hne))
+    (heig : Matrix.toEuclideanLin (szegedyStep P) φ = lam • φ) : lam = 1 ∨ lam = -1 :=
+  mul_self_eq_one_iff.mp <| smul_left_injective ℂ hne <| show (lam * lam) • φ = (1 : ℂ) • φ by
+    rw [← smul_smul, ← heig, ← map_smul, ← heig, ← toEuclideanLin_mul_aux,
+      ← szegedyWalk_eq_step_mul_step, szegedyWalk_apply_of_mem_busyOrth P hφ, one_smul]
 
 /-- Any eigenvalue of `szegedyWalk P` attained in `busyOrth P` is `1`. -/
 theorem szegedyWalk_eigenvalue_of_mem_busyOrth (P : MarkovChain V) {lam : ℂ}
     {φ : EuclideanSpace ℂ (V × V)} (hφ : φ ∈ busyOrth P) (hne : φ ≠ 0)
-    (heig : Matrix.toEuclideanLin (szegedyWalk P) φ = lam • φ) : lam = 1 := by
-  have h0 : (lam - 1) • φ = 0 := by
-    rw [sub_smul, one_smul, ← heig, szegedyWalk_apply_of_mem_busyOrth P hφ, sub_self]
-  exact sub_eq_zero.mp ((smul_eq_zero.mp h0).resolve_right hne)
+    (heig : Matrix.toEuclideanLin (szegedyWalk P) φ = lam • φ) : lam = 1 :=
+  smul_left_injective ℂ hne <| show lam • φ = (1 : ℂ) • φ by
+    rw [← heig, szegedyWalk_apply_of_mem_busyOrth P hφ, one_smul]
 
 /-- General orthogonal-component eigenvector splitting for any operator preserving `busyOrth P`
 and every `invBlock P j`. -/
@@ -1651,13 +1579,10 @@ theorem orthogonal_decomp_eigenvector_split (P : MarkovChain V)
     {lam : ℂ} {ψ₀ : EuclideanSpace ℂ (V × V)} {ψb : V → EuclideanSpace ℂ (V × V)}
     (h₀ : ψ₀ ∈ busyOrth P) (hb : ∀ j, ψb j ∈ invBlock P j)
     (heig : T (ψ₀ + ∑ j, ψb j) = lam • (ψ₀ + ∑ j, ψb j)) :
-    T ψ₀ = lam • ψ₀ ∧ ∀ j, T (ψb j) = lam • ψb j := by
-  have hz := orthogonal_decomp_eq_zero P
-    (Submodule.sub_mem _ (hT₀ ψ₀ h₀) (Submodule.smul_mem _ lam h₀))
-    (fun j => Submodule.sub_mem _ (hTb j (ψb j) (hb j)) (Submodule.smul_mem _ lam (hb j)))
-    (by rw [Finset.sum_sub_distrib, sub_add_sub_comm, ← map_sum, ← map_add, ← Finset.smul_sum,
-          ← smul_add, sub_eq_zero.mpr heig])
-  exact ⟨sub_eq_zero.mp hz.1, fun j => sub_eq_zero.mp (hz.2 j)⟩
+    T ψ₀ = lam • ψ₀ ∧ ∀ j, T (ψb j) = lam • ψb j :=
+  orthogonal_decomp_unique P (hT₀ ψ₀ h₀) (Submodule.smul_mem _ lam h₀)
+    (fun j => hTb j (ψb j) (hb j)) (fun j => Submodule.smul_mem _ lam (hb j))
+    (by rw [← map_sum, ← map_add, ← Finset.smul_sum, ← smul_add, heig])
 
 /-- `starProjection` form of general orthogonal-component eigenvector splitting. -/
 theorem orthogonal_decomp_starProjection_eigenvector_split (P : MarkovChain V)
@@ -1718,15 +1643,15 @@ private theorem exists_nonzero_decomp_eigenvector (P : MarkovChain V)
       ∃ (j : V) (φ : EuclideanSpace ℂ (V × V)),
         φ ∈ invBlock P j ∧ φ ≠ 0 ∧ Matrix.toEuclideanLin M φ = lam • φ := by
   let ψE : EuclideanSpace ℂ (V × V) := WithLp.toLp 2 ψ
-  have hψE : ψE ≠ 0 := fun h0 => hψ (congrArg WithLp.ofLp h0)
-  obtain ⟨ψ₀, ψb, h0_mem, hb_mem, hdecomp⟩ := exists_orthogonal_decomp P ψE
-  have heigE : Matrix.toEuclideanLin M ψE = lam • ψE := WithLp.ofLp_injective 2 heig
-  have hsplit := orthogonal_decomp_eigenvector_split P _ hM₀ hMb h0_mem hb_mem (hdecomp ▸ heigE)
-  by_cases h0 : ψ₀ = 0
-  · refine Or.inr (by_contra fun hall => hψE ?_)
-    rw [hdecomp, h0, zero_add,
-      Finset.sum_eq_zero fun j _ => by_contra fun hne => hall ⟨j, ψb j, hb_mem j, hne, hsplit.2 j⟩]
-  · exact Or.inl ⟨ψ₀, h0_mem, h0, hsplit.1⟩
+  have hsplit := orthogonal_decomp_starProjection_eigenvector_split P _ hM₀ hMb
+    (WithLp.ofLp_injective 2 heig)
+  by_cases h0 : (busyOrth P).starProjection ψE = 0
+  · obtain ⟨j, -, hj⟩ := Finset.exists_ne_zero_of_sum_ne_zero
+      (f := fun j : V => (invBlock P j).starProjection ψE)
+      fun hz => hψ <| congrArg WithLp.ofLp <|
+        (starProjection_decomp P ψE).symm.trans (by rw [h0, hz, add_zero, WithLp.toLp_zero])
+    exact Or.inr ⟨j, _, Submodule.starProjection_apply_mem _ ψE, hj, hsplit.2 j⟩
+  · exact Or.inl ⟨_, Submodule.starProjection_apply_mem _ ψE, h0, hsplit.1⟩
 
 /-- Every nonzero `lam`-eigenvector of `szegedyStep P` either forces `lam = ±1` or projects to a
 nonzero `lam`-eigenvector in some `invBlock P j`. -/
@@ -1761,6 +1686,43 @@ variable {V : Type*} [Fintype V] [DecidableEq V]
 
 /-! ### Exact `λ = ±1` eigenspace characterizations -/
 
+private theorem dotProduct_star_isometryA_of_kerA (P : MarkovChain V) {ψ : V × V → ℂ}
+    (hkerA : (szegedyIsometryA P)ᴴ *ᵥ ψ = 0) (v : V → ℂ) :
+    star ψ ⬝ᵥ (szegedyIsometryA P *ᵥ v) = 0 := by
+  rw [← Matrix.conjTranspose_conjTranspose (szegedyIsometryA P), ← star_mulVec_dotProduct,
+    hkerA, star_zero, zero_dotProduct]
+
+private theorem szegedyStep_eigenspace_sign_iff (P : MarkovChain V) (ψ : V × V → ℂ) {ε : ℝ}
+    (hε : ε = 1 ∨ ε = -1) :
+    szegedyStep P *ᵥ ψ = (ε : ℂ) • ψ ↔
+      ∃ (ψ_perp : V × V → ℂ) (v : V → ℂ),
+        ψ = ψ_perp + szegedyIsometryA P *ᵥ v ∧
+        (szegedyIsometryA P)ᴴ *ᵥ ψ_perp = 0 ∧ (szegedyIsometryB P)ᴴ *ᵥ ψ_perp = 0 ∧
+        szegedySwap V *ᵥ ψ_perp = (-(ε : ℂ)) • ψ_perp ∧ discriminantC P *ᵥ v = (ε : ℂ) • v ∧
+        star ψ_perp ⬝ᵥ (szegedyIsometryA P *ᵥ v) = 0 := by
+  have ⟨hεsq, hεnorm⟩ : ε ^ 2 = 1 ∧ ‖(ε : ℂ)‖ = 1 := by rcases hε with rfl | rfl <;> norm_num
+  constructor
+  · intro hψ
+    obtain ⟨hab, hDv⟩ := szegedyStep_eigenvector_discriminant_eq P hεnorm hψ
+    rw [Complex.ofReal_re] at hDv
+    set v := (szegedyIsometryA P)ᴴ *ᵥ ψ
+    set ψ_perp := ψ - szegedyIsometryA P *ᵥ v
+    have hkerA : (szegedyIsometryA P)ᴴ *ᵥ ψ_perp = 0 := by
+      simp [ψ_perp, Matrix.mulVec_sub, Matrix.mulVec_mulVec, ← Matrix.mul_assoc, v]
+    have hBψ : (szegedyIsometryB P)ᴴ *ᵥ ψ = (ε : ℂ) • v := by
+      simpa [smul_smul, ← sq, ← Complex.ofReal_pow, hεsq] using congrArg ((ε : ℂ) • ·) hab
+    refine ⟨ψ_perp, v, (sub_add_cancel _ _).symm, hkerA,
+      by simp [ψ_perp, Matrix.mulVec_sub, Matrix.mulVec_mulVec, hBψ, hDv],
+      ?_, hDv, dotProduct_star_isometryA_of_kerA P hkerA v⟩
+    rw [neg_smul, ← neg_eq_iff_eq_neg]
+    refine add_right_cancel (b := (ε : ℂ) • (szegedyIsometryA P *ᵥ v)) ?_
+    rw [← smul_add, ← szegedyStep_mulVec_of_kerA P hkerA,
+      ← isometryB_eq_smul_isometryA_of_eigen_sign P hεsq hDv, ← szegedyStep_mulVec_liftA,
+      ← Matrix.mulVec_add, sub_add_cancel, hψ]
+  · rintro ⟨ψ_perp, v, rfl, hkerA, -, hswap, hv, -⟩
+    rw [Matrix.mulVec_add, szegedyStep_mulVec_of_kerA P hkerA, hswap, neg_smul, neg_neg,
+      szegedyStep_mulVec_liftA, isometryB_eq_smul_isometryA_of_eigen_sign P hεsq hv, smul_add]
+
 /-- A vector `ψ` is fixed by `szegedyWalk P` if and only if `Π_A ψ = Π_B ψ`. -/
 theorem szegedyWalk_mulVec_eq_self_iff_projA_eq_projB (P : MarkovChain V) (ψ : V × V → ℂ) :
     szegedyWalk P *ᵥ ψ = ψ ↔ szegedyProjA P *ᵥ ψ = szegedyProjB P *ᵥ ψ := by
@@ -1769,10 +1731,8 @@ theorem szegedyWalk_mulVec_eq_self_iff_projA_eq_projB (P : MarkovChain V) (ψ : 
         szegedyRefB_mul_self, Matrix.one_mul] using congrArg (szegedyRefB P).mulVec h,
      fun h => by rw [szegedyWalk, ← Matrix.mulVec_mulVec, h, Matrix.mulVec_mulVec,
         szegedyRefB_mul_self, Matrix.one_mulVec]⟩
-  rw [hR, szegedyRefA, szegedyRefB, Matrix.sub_mulVec, Matrix.sub_mulVec, Matrix.smul_mulVec,
-    Matrix.smul_mulVec, sub_left_inj]
-  exact ⟨fun h => funext fun p => mul_left_cancel₀ two_ne_zero (congrFun h p),
-    congrArg ((2 : ℂ) • ·)⟩
+  simpa only [szegedyRefA, szegedyRefB, Matrix.sub_mulVec, Matrix.smul_mulVec, sub_left_inj,
+    (smul_right_injective (V × V → ℂ) (two_ne_zero (α := ℂ))).eq_iff] using hR
 
 /-- Complete orthogonal decomposition of the `λ = 1` eigenspace of `szegedyWalk P`. -/
 theorem szegedyWalk_eigenspace_one_decomp (P : MarkovChain V) {ψ : V × V → ℂ}
@@ -1784,44 +1744,27 @@ theorem szegedyWalk_eigenspace_one_decomp (P : MarkovChain V) {ψ : V × V → �
       star ψ_perp ⬝ᵥ (szegedyIsometryA P *ᵥ v_pos) = 0 ∧
       star ψ_perp ⬝ᵥ (szegedyIsometryA P *ᵥ v_neg) = 0 ∧
       star (szegedyIsometryA P *ᵥ v_pos) ⬝ᵥ (szegedyIsometryA P *ᵥ v_neg) = 0 := by
-  let u := (szegedyIsometryA P)ᴴ *ᵥ ψ
-  let w := (szegedyIsometryB P)ᴴ *ᵥ ψ
-  have hAuBw : szegedyIsometryA P *ᵥ u = szegedyIsometryB P *ᵥ w := by
-    simpa only [u, w, szegedyProjA, szegedyProjB, Matrix.mulVec_mulVec] using
-      (szegedyWalk_mulVec_eq_self_iff_projA_eq_projB P ψ).1 hψ
-  have huDw : u = discriminantC P *ᵥ w := by
-    simpa only [Matrix.mulVec_mulVec, szegedy_simps, Matrix.one_mulVec] using
-      congrArg (szegedyIsometryA P)ᴴ.mulVec hAuBw
-  have hwDu : w = discriminantC P *ᵥ u := by
-    simpa only [Matrix.mulVec_mulVec, szegedy_simps, Matrix.one_mulVec] using
-      (congrArg (szegedyIsometryB P)ᴴ.mulVec hAuBw).symm
-  have hD2u : discriminantC P *ᵥ (discriminantC P *ᵥ u) = u := by rw [← hwDu, ← huDw]
-  let ψ_perp := ψ - szegedyIsometryA P *ᵥ u
-  let v_pos := (2 : ℂ)⁻¹ • (u + discriminantC P *ᵥ u)
-  let v_neg := (2 : ℂ)⁻¹ • (u - discriminantC P *ᵥ u)
-  have hsum_v : v_pos + v_neg = u := by
-    rw [← smul_add, add_add_sub_cancel, ← two_smul ℂ, smul_smul, inv_mul_cancel₀ two_ne_zero,
-      one_smul]
-  have hkerA : (szegedyIsometryA P)ᴴ *ᵥ ψ_perp = 0 := by
-    rw [Matrix.mulVec_sub, Matrix.mulVec_mulVec, isometryA_conjTranspose_mul_isometryA,
-      Matrix.one_mulVec, sub_self]
-  have hkerB : (szegedyIsometryB P)ᴴ *ᵥ ψ_perp = 0 := by
-    rw [Matrix.mulVec_sub, Matrix.mulVec_mulVec, isometryB_conjTranspose_mul_isometryA,
-      ← hwDu, sub_self]
-  have hvpos : discriminantC P *ᵥ v_pos = v_pos := by
-    rw [Matrix.mulVec_smul, Matrix.mulVec_add, hD2u, add_comm]
-  have hvneg : discriminantC P *ᵥ v_neg = -v_neg := by
-    rw [Matrix.mulVec_smul, Matrix.mulVec_sub, hD2u, ← smul_neg, neg_sub]
-  have horth_perp (v : V → ℂ) : star ψ_perp ⬝ᵥ (szegedyIsometryA P *ᵥ v) = 0 := by
-    rw [← Matrix.conjTranspose_conjTranspose (szegedyIsometryA P), ← star_mulVec_dotProduct,
-      hkerA, star_zero, zero_dotProduct]
-  have horth3 : star (szegedyIsometryA P *ᵥ v_pos) ⬝ᵥ (szegedyIsometryA P *ᵥ v_neg) = 0 := by
-    rw [dotProduct_star_isometryA_mulVec]
+  have hU2 : szegedyStep P *ᵥ (szegedyStep P *ᵥ ψ) = ψ := by
+    rwa [Matrix.mulVec_mulVec, ← szegedyWalk_eq_step_mul_step]
+  obtain ⟨p₁, v_pos, h1, hA1, hB1, -, hvpos, -⟩ :=
+    (szegedyStep_eigenspace_sign_iff P ((2 : ℂ)⁻¹ • (ψ + szegedyStep P *ᵥ ψ)) (Or.inl rfl)).1 <| by
+      simp [Matrix.mulVec_smul, Matrix.mulVec_add, hU2, add_comm]
+  obtain ⟨p₂, v_neg, h2, hA2, hB2, -, hvneg, -⟩ :=
+    (szegedyStep_eigenspace_sign_iff P ((2 : ℂ)⁻¹ • (ψ - szegedyStep P *ᵥ ψ)) (Or.inr rfl)).1 <| by
+      rw [Matrix.mulVec_smul, Matrix.mulVec_sub, hU2]
+      module
+  simp only [Complex.ofReal_one, one_smul, Complex.ofReal_neg, neg_one_smul] at hvpos hvneg
+  have hkerA : (szegedyIsometryA P)ᴴ *ᵥ (p₁ + p₂) = 0 := by simp [Matrix.mulVec_add, hA1, hA2]
+  refine ⟨p₁ + p₂, v_pos, v_neg, ?_, hkerA, by simp [Matrix.mulVec_add, hB1, hB2], hvpos, hvneg,
+    dotProduct_star_isometryA_of_kerA P hkerA v_pos,
+    dotProduct_star_isometryA_of_kerA P hkerA v_neg, ?_⟩
+  · rw [show ψ = (2 : ℂ)⁻¹ • (ψ + szegedyStep P *ᵥ ψ) + (2 : ℂ)⁻¹ • (ψ - szegedyStep P *ᵥ ψ) by
+      module, h1, h2]
+    module
+  · rw [dotProduct_star_isometryA_mulVec]
     refine self_eq_neg.mp ?_
-    conv_lhs => rw [← hvpos]
-    rw [star_mulVec_dotProduct, (discriminantC_isHermitian P).eq, hvneg, dotProduct_neg]
-  exact ⟨ψ_perp, v_pos, v_neg, by rw [add_assoc, ← Matrix.mulVec_add, hsum_v, sub_add_cancel],
-    hkerA, hkerB, hvpos, hvneg, horth_perp v_pos, horth_perp v_neg, horth3⟩
+    simpa [star_mulVec_dotProduct, (discriminantC_isHermitian P).eq, hvneg] using
+      (congrArg (· ⬝ᵥ v_neg) (congrArg star hvpos)).symm
 
 /-- Exact characterization of the `λ = 1` eigenspace of `szegedyWalk P`. -/
 theorem szegedyWalk_eigenspace_one_iff (P : MarkovChain V) (ψ : V × V → ℂ) :
@@ -1854,68 +1797,10 @@ theorem szegedyWalk_eigenspace_one_decomp_unique (P : MarkovChain V)
   have hdiff : v_pos - v_neg = v_pos' - v_neg' := by
     simpa only [Matrix.mulVec_add, hpos, hpos', hneg, hneg', ← sub_eq_add_neg] using
       congrArg (discriminantC P).mulVec hsum
-  have hvpos : v_pos = v_pos' := funext fun x =>
-    mul_left_cancel₀ two_ne_zero (by
-      have h1 := congrFun hsum x
-      have h2 := congrFun hdiff x
-      simp only [Pi.add_apply, Pi.sub_apply] at h1 h2
-      linear_combination h1 + h2)
-  subst hvpos
-  have hvneg : v_neg = v_neg' := add_left_cancel hsum
-  subst hvneg
-  exact ⟨add_right_cancel (add_right_cancel heq), rfl, rfl⟩
-
-private theorem szegedyStep_eigenspace_sign_iff (P : MarkovChain V) (ψ : V × V → ℂ) {ε : ℂ}
-    (hε : ε = 1 ∨ ε = -1) :
-    szegedyStep P *ᵥ ψ = ε • ψ ↔
-      ∃ (ψ_perp : V × V → ℂ) (v : V → ℂ),
-        ψ = ψ_perp + szegedyIsometryA P *ᵥ v ∧
-        (szegedyIsometryA P)ᴴ *ᵥ ψ_perp = 0 ∧ (szegedyIsometryB P)ᴴ *ᵥ ψ_perp = 0 ∧
-        szegedySwap V *ᵥ ψ_perp = (-ε) • ψ_perp ∧ discriminantC P *ᵥ v = ε • v ∧
-        star ψ_perp ⬝ᵥ (szegedyIsometryA P *ᵥ v) = 0 := by
-  constructor
-  · intro hψ
-    have hW : szegedyWalk P *ᵥ ψ = ψ := by
-      rw [szegedyWalk_mulVec_of_step_eigen P hψ,
-        show ε * ε = 1 by rcases hε with rfl | rfl <;> norm_num, one_smul]
-    rcases szegedyWalk_eigenspace_one_decomp P hW with
-      ⟨ψ_perp, v_pos, v_neg, hdecomp, hkerA, hkerB, hpos, hneg, horth1, horth2, -⟩
-    have hS : -(szegedySwap V *ᵥ ψ_perp) + szegedyIsometryA P *ᵥ v_pos -
-        szegedyIsometryA P *ᵥ v_neg =
-        ε • (ψ_perp + szegedyIsometryA P *ᵥ v_pos + szegedyIsometryA P *ᵥ v_neg) := by
-      have h1 := hψ
-      nth_rw 1 [hdecomp] at h1
-      rwa [Matrix.mulVec_add, Matrix.mulVec_add, szegedyStep_mulVec_of_kerA P hkerA,
-        szegedyStep_mulVec_liftA_of_eigen_one P hpos,
-        szegedyStep_mulVec_liftA_of_eigen_neg_one P hneg, ← sub_eq_add_neg, hdecomp] at h1
-    have hAproj : v_pos - v_neg = ε • (v_pos + v_neg) := by
-      simpa only [Matrix.mulVec_sub, Matrix.mulVec_add, Matrix.mulVec_neg, Matrix.mulVec_smul,
-        Matrix.mulVec_mulVec, szegedy_simps, Matrix.one_mulVec, hkerA, hkerB, neg_zero,
-        zero_add] using congrArg (szegedyIsometryA P)ᴴ.mulVec hS
-    have hswap {v : V → ℂ} (hSv : -(szegedySwap V *ᵥ ψ_perp) + ε • (szegedyIsometryA P *ᵥ v) =
-        ε • (ψ_perp + szegedyIsometryA P *ᵥ v)) : szegedySwap V *ᵥ ψ_perp = (-ε) • ψ_perp := by
-      rw [neg_smul]
-      exact neg_eq_iff_eq_neg.1 (add_right_cancel (by rwa [smul_add] at hSv))
-    rcases hε with rfl | rfl
-    · have hvneg0 : v_neg = 0 := by
-        rw [one_smul, sub_eq_add_neg] at hAproj
-        exact neg_eq_self.mp (add_left_cancel hAproj)
-      simp only [hvneg0, Matrix.mulVec_zero, sub_zero, add_zero] at hS hdecomp
-      exact ⟨ψ_perp, v_pos, hdecomp, hkerA, hkerB, hswap (by simpa only [one_smul] using hS),
-        by rwa [one_smul], horth1⟩
-    · have hvpos0 : v_pos = 0 := by
-        rw [neg_one_smul, neg_add, ← sub_eq_add_neg] at hAproj
-        exact self_eq_neg.mp (sub_left_inj.mp hAproj)
-      simp only [hvpos0, Matrix.mulVec_zero, add_zero, sub_eq_add_neg] at hS hdecomp
-      exact ⟨ψ_perp, v_neg, hdecomp, hkerA, hkerB, hswap (by simpa only [neg_one_smul] using hS),
-        by rwa [neg_one_smul], horth2⟩
-  · rintro ⟨ψ_perp, v, rfl, hkerA, -, hswap, hv, -⟩
-    rw [Matrix.mulVec_add, szegedyStep_mulVec_of_kerA P hkerA, hswap, neg_smul, neg_neg, smul_add]
-    rcases hε with rfl | rfl
-    · simp only [one_smul] at hv ⊢
-      rw [szegedyStep_mulVec_liftA_of_eigen_one P hv]
-    · simp only [neg_one_smul] at hv ⊢
-      rw [szegedyStep_mulVec_liftA_of_eigen_neg_one P hv]
+  simp only [funext_iff, Pi.add_apply, Pi.sub_apply] at hsum hdiff
+  have hvpos : v_pos = v_pos' := funext fun x => by linear_combination (hsum x + hdiff x) / 2
+  have hvneg : v_neg = v_neg' := funext fun x => by linear_combination (hsum x - hdiff x) / 2
+  exact ⟨add_right_cancel (add_right_cancel (hvpos ▸ hvneg ▸ heq)), hvpos, hvneg⟩
 
 /-- Exact characterization of the `λ = +1` eigenspace of `szegedyStep P`. -/
 theorem szegedyStep_eigenspace_one_iff (P : MarkovChain V) (ψ : V × V → ℂ) :
@@ -1925,7 +1810,7 @@ theorem szegedyStep_eigenspace_one_iff (P : MarkovChain V) (ψ : V × V → ℂ)
         (szegedyIsometryA P)ᴴ *ᵥ ψ_perp = 0 ∧ (szegedyIsometryB P)ᴴ *ᵥ ψ_perp = 0 ∧
         szegedySwap V *ᵥ ψ_perp = -ψ_perp ∧ discriminantC P *ᵥ v_pos = v_pos ∧
         star ψ_perp ⬝ᵥ (szegedyIsometryA P *ᵥ v_pos) = 0 := by
-  simpa only [one_smul, neg_one_smul] using szegedyStep_eigenspace_sign_iff P ψ (Or.inl rfl)
+  simpa using szegedyStep_eigenspace_sign_iff P ψ (Or.inl rfl)
 
 /-- Exact characterization of the `λ = -1` eigenspace of `szegedyStep P`. -/
 theorem szegedyStep_eigenspace_neg_one_iff (P : MarkovChain V) (ψ : V × V → ℂ) :
@@ -1935,8 +1820,7 @@ theorem szegedyStep_eigenspace_neg_one_iff (P : MarkovChain V) (ψ : V × V → 
         (szegedyIsometryA P)ᴴ *ᵥ ψ_perp = 0 ∧ (szegedyIsometryB P)ᴴ *ᵥ ψ_perp = 0 ∧
         szegedySwap V *ᵥ ψ_perp = ψ_perp ∧ discriminantC P *ᵥ v_neg = -v_neg ∧
         star ψ_perp ⬝ᵥ (szegedyIsometryA P *ᵥ v_neg) = 0 := by
-  simpa only [neg_one_smul, neg_neg, one_smul] using
-    szegedyStep_eigenspace_sign_iff P ψ (Or.inr rfl)
+  simpa using szegedyStep_eigenspace_sign_iff P ψ (Or.inr rfl)
 
 /-- Uniqueness of the `λ = +1` eigenspace decomposition of `szegedyStep P`. -/
 theorem szegedyStep_eigenspace_one_decomp_unique (P : MarkovChain V)
@@ -1947,8 +1831,7 @@ theorem szegedyStep_eigenspace_one_decomp_unique (P : MarkovChain V)
   have hv : v_pos = v_pos' := by
     simpa only [Matrix.mulVec_add, Matrix.mulVec_mulVec, szegedy_simps, Matrix.one_mulVec,
       hkerA, hkerA', zero_add] using congrArg (szegedyIsometryA P)ᴴ.mulVec heq
-  subst hv
-  exact ⟨add_right_cancel heq, rfl⟩
+  exact ⟨add_right_cancel (hv ▸ heq), hv⟩
 
 /-- Uniqueness of the `λ = -1` eigenspace decomposition of `szegedyStep P`. -/
 theorem szegedyStep_eigenspace_neg_one_decomp_unique (P : MarkovChain V)
@@ -2001,28 +1884,24 @@ theorem orthonormal_jordanPlane_of_unit (P : MarkovChain V) {v : V → ℂ} {θ 
       if i = 0 then WithLp.toLp 2 (szegedyIsometryA P *ᵥ v)
       else WithLp.toLp 2 (jordanOrtho P v θ)) := orthonormal_iff_ite.mpr fun i j => by
   fin_cases i <;> fin_cases j <;>
-    simp only [Fin.zero_eta, Fin.mk_one, ↓reduceIte, Fin.zero_ne_one, Fin.zero_ne_one.symm]
-  · rw [inner_toLp_eq_star_dotProduct, dotProduct_star_isometryA_mulVec, hunit]
-  · rw [inner_toLp_eq_star_dotProduct, star_isometryA_dotProduct_jordanOrtho P hv]
-  · rw [← inner_conj_symm, inner_toLp_eq_star_dotProduct,
-      star_isometryA_dotProduct_jordanOrtho P hv, map_zero]
-  · rw [inner_toLp_eq_star_dotProduct, star_jordanOrtho_dotProduct_self P hsin hv, hunit]
+    simp only [Fin.zero_eta, Fin.mk_one, ↓reduceIte, Fin.zero_ne_one, Fin.zero_ne_one.symm,
+      inner_toLp_eq_star_dotProduct, dotProduct_star_isometryA_mulVec,
+      star_isometryA_dotProduct_jordanOrtho P hv, star_jordanOrtho_dotProduct_self P hsin hv, hunit]
+  rw [← inner_toLp_eq_star_dotProduct, inner_eq_zero_symm, inner_toLp_eq_star_dotProduct,
+    star_isometryA_dotProduct_jordanOrtho P hv]
 
 private theorem szegedyStep_mulVec_jordanOrtho (P : MarkovChain V) {v : V → ℂ} {θ : ℝ}
     (hsin : Real.sin θ ≠ 0) (hv : discriminantC P *ᵥ v = (Real.cos θ : ℂ) • v) :
     szegedyStep P *ᵥ jordanOrtho P v θ =
       -(Real.sin θ : ℂ) • (szegedyIsometryA P *ᵥ v) + (Real.cos θ : ℂ) • jordanOrtho P v θ := by
-  have hkerA : (szegedyIsometryA P)ᴴ *ᵥ jordanOrtho P v θ = 0 := by
-    simp only [jordanOrtho, Matrix.mulVec_smul, Matrix.mulVec_sub, Matrix.mulVec_mulVec,
-      szegedy_simps, Matrix.one_mulVec, hv, sub_self, smul_zero]
-  rw [szegedyStep_mulVec_of_kerA P hkerA, jordanOrtho, Matrix.mulVec_smul, Matrix.mulVec_sub,
-    Matrix.mulVec_smul, Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, szegedySwap_mul_isometryB,
-    szegedySwap_mul_isometryA, szegedyIsometryB_mulVec_eq_jordan P v hsin]
-  ext p
-  simp only [Pi.neg_apply, Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-  linear_combination (Real.sin θ : ℂ)⁻¹ * (szegedyIsometryA P *ᵥ v) p * sin_sq_add_cos_sq_C θ -
-    (Real.sin θ : ℂ) * (szegedyIsometryA P *ᵥ v) p *
-      inv_mul_cancel₀ (Complex.ofReal_ne_zero.2 hsin)
+  have hB := szegedyStep_mulVec_liftB P v
+  rw [hv, Matrix.mulVec_smul, szegedyIsometryB_mulVec_eq_jordan P v hsin, Matrix.mulVec_add,
+    Matrix.mulVec_smul, Matrix.mulVec_smul, szegedyStep_mulVec_liftA,
+    szegedyIsometryB_mulVec_eq_jordan P v hsin] at hB
+  exact smul_right_injective (V × V → ℂ) (Complex.ofReal_ne_zero.2 hsin) <| funext fun p => by
+    have hp := congrFun hB p
+    simp only [Pi.smul_apply, Pi.add_apply, Pi.sub_apply, smul_eq_mul] at hp ⊢
+    linear_combination hp + (szegedyIsometryA P *ᵥ v) p * sin_sq_add_cos_sq_C θ
 
 /-- Exact `T`-step 2D plane rotation of `szegedyStep P ^ T` on `span {A *ᵥ v, B *ᵥ v}`. -/
 theorem szegedyStep_pow_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {θ : ℝ}
@@ -2036,15 +1915,10 @@ theorem szegedyStep_pow_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {
   | succ k ih =>
     rw [pow_succ', ← Matrix.mulVec_mulVec, ih, Matrix.mulVec_add, Matrix.mulVec_smul,
       Matrix.mulVec_smul, szegedyStep_mulVec_liftA, szegedyIsometryB_mulVec_eq_jordan P v hsin,
-      szegedyStep_mulVec_jordanOrtho P hsin hv,
-      show α + ((k + 1 : ℕ) : ℝ) * θ = (α + (k : ℝ) * θ) + θ by
-        push_cast
-        ring,
-      Real.cos_add (α + (k : ℝ) * θ) θ, Real.sin_add (α + (k : ℝ) * θ) θ]
-    ext p
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Complex.ofReal_add,
-      Complex.ofReal_sub, Complex.ofReal_mul]
-    ring
+      szegedyStep_mulVec_jordanOrtho P hsin hv, Nat.cast_add, Nat.cast_one, add_mul, one_mul,
+      ← add_assoc, Real.cos_add (α + (k : ℝ) * θ) θ, Real.sin_add (α + (k : ℝ) * θ) θ]
+    push_cast
+    module
 
 /-- Exact `T`-step 2D plane rotation of `szegedyWalk P ^ T` on `span {A *ᵥ v, B *ᵥ v}`. -/
 theorem szegedyWalk_pow_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {θ : ℝ}
@@ -2053,12 +1927,8 @@ theorem szegedyWalk_pow_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {
         ((Real.cos α : ℂ) • (szegedyIsometryA P *ᵥ v) + (Real.sin α : ℂ) • jordanOrtho P v θ) =
       (Real.cos (α + 2 * (T : ℝ) * θ) : ℂ) • (szegedyIsometryA P *ᵥ v) +
         (Real.sin (α + 2 * (T : ℝ) * θ) : ℂ) • jordanOrtho P v θ := by
-  rw [show szegedyWalk P ^ T = szegedyStep P ^ (2 * T) by
-      rw [szegedyWalk_eq_step_mul_step, ← sq, ← pow_mul],
-    szegedyStep_pow_mulVec_jordanPlane P hsin hv (2 * T) α,
-    show α + ((2 * T : ℕ) : ℝ) * θ = α + 2 * (T : ℝ) * θ by
-      push_cast
-      ring]
+  simpa [szegedyWalk_eq_step_mul_step, ← sq, ← pow_mul] using
+    szegedyStep_pow_mulVec_jordanPlane P hsin hv (2 * T) α
 
 /-- Single-step 2D plane rotation of `szegedyWalk P` on `span {A *ᵥ v, B *ᵥ v}`. -/
 theorem szegedyWalk_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {θ : ℝ}
@@ -2067,8 +1937,7 @@ theorem szegedyWalk_mulVec_jordanPlane (P : MarkovChain V) {v : V → ℂ} {θ :
         ((Real.cos α : ℂ) • (szegedyIsometryA P *ᵥ v) + (Real.sin α : ℂ) • jordanOrtho P v θ) =
       (Real.cos (α + 2 * θ) : ℂ) • (szegedyIsometryA P *ᵥ v) +
         (Real.sin (α + 2 * θ) : ℂ) • jordanOrtho P v θ := by
-  simpa only [pow_one, Nat.cast_one, mul_one] using
-    szegedyWalk_pow_mulVec_jordanPlane P hsin hv 1 α
+  simpa using szegedyWalk_pow_mulVec_jordanPlane P hsin hv 1 α
 
 /-- `T`-step rotation of `szegedyWalk P ^ T` starting from `szegedyIsometryA P *ᵥ v`. -/
 theorem szegedyWalk_pow_mulVec_isometryA (P : MarkovChain V) {v : V → ℂ} {θ : ℝ}
@@ -2076,8 +1945,7 @@ theorem szegedyWalk_pow_mulVec_isometryA (P : MarkovChain V) {v : V → ℂ} {θ
     (szegedyWalk P ^ T) *ᵥ (szegedyIsometryA P *ᵥ v) =
       (Real.cos (2 * (T : ℝ) * θ) : ℂ) • (szegedyIsometryA P *ᵥ v) +
         (Real.sin (2 * (T : ℝ) * θ) : ℂ) • jordanOrtho P v θ := by
-  simpa only [Real.cos_zero, Complex.ofReal_one, one_smul, Real.sin_zero, Complex.ofReal_zero,
-    zero_smul, add_zero, zero_add] using szegedyWalk_pow_mulVec_jordanPlane P hsin hv T 0
+  simpa using szegedyWalk_pow_mulVec_jordanPlane P hsin hv T 0
 
 omit [DecidableEq V] in
 private theorem real_eigen_to_cos_discriminantC (P : MarkovChain V) {μ : ℝ} {v : V → ℝ}
@@ -2085,8 +1953,7 @@ private theorem real_eigen_to_cos_discriminantC (P : MarkovChain V) {μ : ℝ} {
     Real.sin (Real.arccos μ) ≠ 0 ∧
       discriminantC P *ᵥ (fun x => (v x : ℂ)) =
         (Real.cos (Real.arccos μ) : ℂ) • (fun x => (v x : ℂ)) :=
-  ⟨by rw [Real.sin_arccos]
-      exact (Real.sqrt_pos.2 (one_sub_sq_pos_of_abs_lt_one hμ)).ne',
+  ⟨Real.sin_arccos μ ▸ (Real.sqrt_pos.2 (one_sub_sq_pos_of_abs_lt_one hμ)).ne',
    (Real.cos_arccos (abs_lt.1 hμ).1.le (abs_lt.1 hμ).2.le).symm ▸
      discriminantC_mulVec_ofReal_comp P hv⟩
 
@@ -2143,52 +2010,44 @@ private theorem norm_sq_sum_smul_of_inner_eq_zero {ι E : Type*} [Fintype ι]
   classical
   rw [@InnerProductSpace.norm_sq_eq_re_inner ℂ, sum_inner, map_sum]
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [inner_sum, Finset.sum_eq_single j
-      (fun k _ hkj => by
-        simp only [inner_smul_left, inner_smul_right, horth j k hkj.symm, mul_zero])
-      (fun h => absurd (Finset.mem_univ j) h), ← @InnerProductSpace.norm_sq_eq_re_inner ℂ,
-    norm_smul, mul_pow]
+  rw [inner_sum, Finset.sum_eq_single_of_mem j (Finset.mem_univ j) fun k _ hkj => by
+      simp only [inner_smul_left, inner_smul_right, horth j k hkj.symm, mul_zero],
+    ← @InnerProductSpace.norm_sq_eq_re_inner ℂ, norm_smul, mul_pow]
 
 /-- Jordan acceptance operator `(szegedyProjectorPair P).acceptOp = Π_A Π_B Π_A`. -/
 theorem szegedyProjectorPair_acceptOp_eq (P : MarkovChain V) :
     (szegedyProjectorPair P).acceptOp =
       Matrix.toEuclideanCLM (𝕜 := ℂ)
         (szegedyIsometryA P * (discriminantC P * discriminantC P) * (szegedyIsometryA P)ᴴ) := by
-  simp only [ProjectorPair.acceptOp, szegedyProjectorPair_P0, szegedyProjectorPair_P1, ← map_mul,
-    szegedyProjA_mul_projB_mul_projA]
+  simp [ProjectorPair.acceptOp, ← map_mul, szegedyProjA_mul_projB_mul_projA]
 
 /-- `(szegedyProjectorPair P).P0` fixes every lifted vector `A v`. -/
 theorem szegedyProjectorPair_P0_isometryA (P : MarkovChain V) (v : V → ℂ) :
     (szegedyProjectorPair P).P0 (WithLp.toLp 2 ((szegedyIsometryA P).mulVec v)) =
       WithLp.toLp 2 ((szegedyIsometryA P).mulVec v) := by
-  rw [szegedyProjectorPair_P0, Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec,
-    szegedyProjA_mul_isometryA]
+  simp [Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec]
 
 /-- `(szegedyProjectorPair P).P1` fixes every lifted vector `B v`. -/
 theorem szegedyProjectorPair_P1_isometryB (P : MarkovChain V) (v : V → ℂ) :
     (szegedyProjectorPair P).P1 (WithLp.toLp 2 ((szegedyIsometryB P).mulVec v)) =
       WithLp.toLp 2 ((szegedyIsometryB P).mulVec v) := by
-  rw [szegedyProjectorPair_P1, Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec,
-    szegedyProjB_mul_isometryB]
+  simp [Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec]
 
 /-- Action of `(szegedyProjectorPair P).P1` on `A v`: `Π_B (A v) = B (D_ℂ v)`. -/
 theorem szegedyProjectorPair_P1_isometryA (P : MarkovChain V) (v : V → ℂ) :
     (szegedyProjectorPair P).P1 (WithLp.toLp 2 ((szegedyIsometryA P).mulVec v)) =
       WithLp.toLp 2 ((szegedyIsometryB P).mulVec ((discriminantC P).mulVec v)) := by
-  rw [szegedyProjectorPair_P1, Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec,
-    szegedyProjB_mul_isometryA, Matrix.mulVec_mulVec]
+  simp [Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec]
 
 /-- Complex eigenvector `D_ℂ v = μ • v` lifts via `A` to a `μ²`-eigenvector of `acceptOp`. -/
 theorem szegedyProjectorPair_acceptOp_mulVecC (P : MarkovChain V) {μ : ℝ} {v : V → ℂ}
     (heig : (discriminantC P).mulVec v = (μ : ℂ) • v) :
     (szegedyProjectorPair P).acceptOp (WithLp.toLp 2 ((szegedyIsometryA P).mulVec v)) =
       ((μ ^ 2 : ℝ) : ℂ) • WithLp.toLp 2 ((szegedyIsometryA P).mulVec v) := by
-  rw [szegedyProjectorPair_acceptOp_eq, Matrix.toEuclideanCLM_toLp, ← WithLp.toLp_smul]
-  congr 1
-  rw [Matrix.mulVec_mulVec, Matrix.mul_assoc, Matrix.mul_assoc,
-    isometryA_conjTranspose_mul_isometryA, Matrix.mul_one, ← Matrix.mulVec_mulVec,
-    ← Matrix.mulVec_mulVec, heig, Matrix.mulVec_smul, heig, smul_smul, Matrix.mulVec_smul,
-    Complex.ofReal_pow, sq]
+  rw [szegedyProjectorPair_acceptOp_eq, Matrix.toEuclideanCLM_toLp, Matrix.mulVec_mulVec,
+    Matrix.mul_assoc, Matrix.mul_assoc, isometryA_conjTranspose_mul_isometryA, Matrix.mul_one,
+    ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, heig, Matrix.mulVec_smul, heig, smul_smul,
+    Matrix.mulVec_smul, WithLp.toLp_smul, Complex.ofReal_pow, sq]
 
 /-- Real eigenpair `(μ, v)` of `discriminant P` lifts via `A` to a `μ²`-eigenpair of `acceptOp`. -/
 theorem szegedyProjectorPair_acceptOp_mulVec (P : MarkovChain V) {μ : ℝ} {v : V → ℝ}
@@ -2241,22 +2100,19 @@ theorem szegedyProjectorPair_norm_sq_altChain_eigenvec (P : MarkovChain V) {μ :
 /-- The canonical lifted eigenbasis vectors `szegedyEigenBasisVec P` are orthonormal. -/
 theorem orthonormal_szegedyEigenBasisVec (P : MarkovChain V) :
     Orthonormal ℂ (szegedyEigenBasisVec P) := orthonormal_iff_ite.mpr fun i j => by
-  simpa only [szegedyEigenBasisVec, szegedy_simps, WithLp.toLp_ofLp] using
+  simpa [szegedyEigenBasisVec, szegedy_simps] using
     orthonormal_iff_ite.mp (szegedyEigenbasis P).orthonormal i j
 
 private theorem szegedyEigenBasisVec_sum_repr (P : MarkovChain V) {ξ : EuclideanSpace ℂ (V × V)}
     (hξP0 : (szegedyProjectorPair P).P0 ξ = ξ) :
     ξ = ∑ j : V, inner ℂ (szegedyEigenBasisVec P j) ξ • szegedyEigenBasisVec P j := by
-  let u : EuclideanSpace ℂ V := Matrix.toEuclideanLin (szegedyIsometryA P)ᴴ ξ
-  have hAu : Matrix.toEuclideanLin (szegedyIsometryA P) u = ξ := WithLp.ofLp_injective 2 <| by
-    have h2 := congrArg WithLp.ofLp hξP0
-    rw [szegedyProjectorPair_P0, Matrix.ofLp_toEuclideanCLM, szegedyProjA, ← Matrix.mulVec_mulVec]
-      at h2
-    exact h2
+  let u := Matrix.toEuclideanLin (szegedyIsometryA P)ᴴ ξ
+  have hAu : Matrix.toEuclideanLin (szegedyIsometryA P) u = ξ :=
+    (toEuclideanLin_mul_aux (szegedyIsometryA P) (szegedyIsometryA P)ᴴ ξ).symm.trans hξP0
   conv_lhs => rw [← hAu, ← (szegedyEigenbasis P).sum_repr' u, map_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [map_smul, ← inner_toEuclideanLin_szegedyIsometryA, hAu, toEuclideanLin_eq_toLp,
-    szegedyEigenBasisVec]
+  exact Finset.sum_congr rfl fun j _ => by
+    rw [map_smul, ← inner_toEuclideanLin_szegedyIsometryA, hAu, toEuclideanLin_eq_toLp,
+      szegedyEigenBasisVec]
 
 /-- Canonical spectral alternating-measurement mixture for `szegedyProjectorPair P` with Jordan
 acceptance probabilities `p j = (szegedyEigenvalue P j)² ∈ [0, 1]`. -/
@@ -2282,30 +2138,20 @@ theorem szegedyProjectorPair_spectral_altChain_mixture (P : MarkovChain V) :
     szegedyProjectorPair_acceptOp_mulVecC P (szegedyEigenbasis_mulVec P j)
   refine ⟨horth.1, hP0, hacc, fun j => (szegedyProjectorPair P).eigenval_mem_Icc
     (horth.ne_zero j) (hP0 j) (hacc j), fun ξ hξP0 => ?_⟩
-  have hξ_exp := szegedyEigenBasisVec_sum_repr P hξP0
-  have hmap (L : EuclideanSpace ℂ (V × V) →L[ℂ] EuclideanSpace ℂ (V × V))
-      (hLo : ∀ j k, j ≠ k → inner ℂ (L (ψ j)) (L (ψ k)) = 0) :
-      ‖L ξ‖ ^ 2 = ∑ j : V, ‖inner ℂ (ψ j) ξ‖ ^ 2 * ‖L (ψ j)‖ ^ 2 := by
-    conv_lhs => rw [hξ_exp, map_sum]
-    simp only [map_smul]
-    exact norm_sq_sum_smul_of_inner_eq_zero _ _ hLo
-  refine ⟨?_, ?_, fun {T} a => ?_⟩
-  · conv_rhs => rw [hξ_exp]
-    rw [norm_sq_sum_smul_of_inner_eq_zero _ ψ fun _ _ hjk => horth.2 hjk]
-    simp only [horth.1, one_pow, mul_one]
-    rfl
-  · rw [hmap _ fun j k hjk => by
-      simp only [ψ, szegedyEigenBasisVec, szegedyProjectorPair_P1_isometryA,
-        szegedyEigenbasis_mulVec, Matrix.mulVec_smul, WithLp.toLp_smul, inner_smul_left,
-        inner_smul_right, szegedy_simps, WithLp.toLp_ofLp,
-        (szegedyEigenbasis P).orthonormal.inner_eq_zero hjk, mul_zero]]
-    refine Finset.sum_congr rfl fun j _ => congrArg _ ?_
-    simpa only [horth.1 j, one_pow, mul_one] using
-      ((szegedyProjectorPair P).norm_sq_P1_of_eigen (hP0 j) (hacc j)).symm
-  · rw [hmap _ fun j k hjk => (szegedyProjectorPair P).inner_altChain_eq_zero_of_orthog
-      (hP0 j) (hP0 k) (hacc j) (hacc k) (horth.2 hjk) a]
-    exact Finset.sum_congr rfl fun j _ =>
-      congrArg _ ((szegedyProjectorPair P).norm_sq_altChain_eigenvec (horth.1 j) (hP0 j) (hacc j) a)
+  have hdecomp {T : ℕ} (a : Fin T → Bool) :
+      ‖((szegedyProjectorPair P).altChain a) ξ‖ ^ 2 =
+        ∑ j : V, ‖inner ℂ (ψ j) ξ‖ ^ 2 * ‖((szegedyProjectorPair P).altChain a) (ψ j)‖ ^ 2 := by
+    conv_lhs => rw [szegedyEigenBasisVec_sum_repr P hξP0, map_sum]
+    simpa only [map_smul] using norm_sq_sum_smul_of_inner_eq_zero _ _ fun j k hjk =>
+      (szegedyProjectorPair P).inner_altChain_eq_zero_of_orthog
+        (hP0 j) (hP0 k) (hacc j) (hacc k) (horth.2 hjk) a
+  exact ⟨by simpa [ProjectorPair.altChain, horth.1] using (hdecomp Fin.elim0).symm,
+    by simpa [-szegedyProjectorPair_P1, ProjectorPair.altChain, ProjectorPair.stepOp,
+        fun j => (szegedyProjectorPair P).norm_sq_P1_of_eigen (hP0 j) (hacc j), horth.1] using
+      (hdecomp (fun _ : Fin 1 => true)).symm,
+    fun a => (hdecomp a).trans <| Finset.sum_congr rfl fun j _ =>
+      congrArg _
+        ((szegedyProjectorPair P).norm_sq_altChain_eigenvec (horth.1 j) (hP0 j) (hacc j) a)⟩
 
 /-! ### Exact geometry, orthogonality, and dimension of invariant Szegedy blocks -/
 
@@ -2320,19 +2166,14 @@ theorem linearIndependent_szegedyBlockVecPair (P : MarkovChain V) {v : V → ℂ
     (hv : v ≠ 0) (hμ : |μ| < 1) (heig : (discriminantC P).mulVec v = (μ : ℂ) • v) :
     LinearIndependent ℂ
       ![WithLp.toLp 2 (szegedyEigenvecPos P v (Real.arccos μ)),
-        WithLp.toLp 2 (szegedyEigenvecNeg P v (Real.arccos μ))] := by
-  have horth := inner_szegedyEigenvecPos_eigenvecNeg P (le_of_lt hμ) heig
-  refine linearIndependent_of_ne_zero_of_inner_eq_zero (fun i => ?_) (fun i j hij => ?_)
-  · fin_cases i
-    · exact fun h => szegedyEigenvecPos_ne_zero P hv hμ heig (congrArg WithLp.ofLp h)
-    · exact fun h => szegedyEigenvecNeg_ne_zero P hv hμ heig (congrArg WithLp.ofLp h)
-  · fin_cases i <;> fin_cases j
-    · exact absurd rfl hij
-    · exact horth
-    · rw [← inner_conj_symm]
-      simpa only [Fin.zero_eta, Fin.mk_one, Matrix.cons_val_zero, Matrix.cons_val_one,
-        map_zero] using congrArg (starRingEnd ℂ) horth
-    · exact absurd rfl hij
+        WithLp.toLp 2 (szegedyEigenvecNeg P v (Real.arccos μ))] :=
+  have horth := inner_szegedyEigenvecPos_eigenvecNeg P hμ.le heig
+  linearIndependent_of_ne_zero_of_inner_eq_zero
+    (Fin.forall_fin_two.mpr
+      ⟨mt (congrArg WithLp.ofLp) (szegedyEigenvecPos_ne_zero P hv hμ heig),
+       mt (congrArg WithLp.ofLp) (szegedyEigenvecNeg_ne_zero P hv hμ heig)⟩)
+    (Fin.forall_fin_two.mpr ⟨Fin.forall_fin_two.mpr ⟨by simp, fun _ => horth⟩,
+      Fin.forall_fin_two.mpr ⟨fun _ => inner_eq_zero_symm.mp horth, by simp⟩⟩)
 
 /-- Exact span equality `span {A v, B v} = span {w₊, w₋}` whenever `|μ| < 1`. -/
 theorem szegedySpanBlock_eq_span_blockVecs (P : MarkovChain V) (v : V → ℂ) {μ : ℝ} (hμ : |μ| < 1) :
@@ -2340,26 +2181,20 @@ theorem szegedySpanBlock_eq_span_blockVecs (P : MarkovChain V) (v : V → ℂ) {
       Submodule.span ℂ
         {WithLp.toLp 2 (szegedyEigenvecPos P v (Real.arccos μ)),
          WithLp.toLp 2 (szegedyEigenvecNeg P v (Real.arccos μ))} := by
-  set wPos : EuclideanSpace ℂ (V × V) := WithLp.toLp 2 (szegedyEigenvecPos P v (Real.arccos μ))
-  set wNeg : EuclideanSpace ℂ (V × V) := WithLp.toLp 2 (szegedyEigenvecNeg P v (Real.arccos μ))
-  refine le_antisymm ?_ ?_
-  · rw [szegedySpanBlock, Submodule.span_le, Set.insert_subset_iff, Set.singleton_subset_iff]
-    have hwP : wPos ∈ Submodule.span ℂ {wPos, wNeg} := Submodule.subset_span (Set.mem_insert _ _)
-    have hwN : wNeg ∈ Submodule.span ℂ {wPos, wNeg} :=
-      Submodule.subset_span (Set.mem_insert_of_mem _ (Set.mem_singleton _))
-    refine ⟨?_, ?_⟩
+  refine le_antisymm (Submodule.span_le.mpr ?_) (Submodule.span_le.mpr ?_)
+  · rintro _ (rfl | rfl)
     · rw [szegedyIsometryA_mulVec_eq_linComb_eigenvecs P v hμ, WithLp.toLp_smul, WithLp.toLp_sub]
-      exact Submodule.smul_mem _ _ (Submodule.sub_mem _ hwP hwN)
-    · rw [szegedyIsometryB_mulVec_eq_linComb_eigenvecs P v hμ, WithLp.toLp_smul, WithLp.toLp_sub,
-        WithLp.toLp_smul, WithLp.toLp_smul]
-      exact Submodule.smul_mem _ _
-        (Submodule.sub_mem _ (Submodule.smul_mem _ _ hwP) (Submodule.smul_mem _ _ hwN))
-  · rw [Submodule.span_le, Set.insert_subset_iff, Set.singleton_subset_iff]
-    have hA : _ ∈ szegedySpanBlock P v := Submodule.subset_span (Set.mem_insert _ _)
-    have hB : _ ∈ szegedySpanBlock P v :=
-      Submodule.subset_span (Set.mem_insert_of_mem _ (Set.mem_singleton _))
-    exact ⟨Submodule.sub_mem _ hB (Submodule.smul_mem _ _ hA),
-      Submodule.sub_mem _ hB (Submodule.smul_mem _ _ hA)⟩
+      exact Submodule.smul_mem _ _ (Submodule.sub_mem _ (Submodule.subset_span (by simp))
+        (Submodule.subset_span (by simp)))
+    · simp only [szegedyIsometryB_mulVec_eq_linComb_eigenvecs P v hμ, WithLp.toLp_smul,
+        WithLp.toLp_sub]
+      exact Submodule.smul_mem _ _ (Submodule.sub_mem _
+        (Submodule.smul_mem _ _ (Submodule.subset_span (by simp)))
+        (Submodule.smul_mem _ _ (Submodule.subset_span (by simp))))
+  · rintro _ (rfl | rfl) <;>
+      exact Submodule.sub_mem _
+        (Submodule.subset_span (Set.mem_insert_of_mem _ (Set.mem_singleton _)))
+        (Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_insert _ _)))
 
 /-- Coordinate characterization of membership in `szegedySpanBlock P v` when `|μ| < 1`. -/
 theorem mem_szegedySpanBlock_iff_exists_coords (P : MarkovChain V) (v : V → ℂ) {μ : ℝ}
@@ -2375,15 +2210,10 @@ theorem mem_szegedySpanBlock_iff_exists_coords (P : MarkovChain V) (v : V → �
 theorem finrank_szegedySpanBlock_eq_two (P : MarkovChain V) {v : V → ℂ} {μ : ℝ}
     (hv : v ≠ 0) (hμ : |μ| < 1) (heig : (discriminantC P).mulVec v = (μ : ℂ) • v) :
     Module.finrank ℂ (szegedySpanBlock P v) = 2 := by
-  rw [szegedySpanBlock_eq_span_blockVecs P v hμ, show {WithLp.toLp 2 (szegedyEigenvecPos P v
-      (Real.arccos μ)), WithLp.toLp 2 (szegedyEigenvecNeg P v (Real.arccos μ))} =
-      Set.range ![WithLp.toLp 2 (szegedyEigenvecPos P v (Real.arccos μ)),
-        WithLp.toLp 2 (szegedyEigenvecNeg P v (Real.arccos μ))] by
-      ext x
-      simp only [Set.mem_range, Fin.exists_fin_two, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Set.mem_insert_iff, Set.mem_singleton_iff, eq_comm],
-    finrank_span_eq_card (linearIndependent_szegedyBlockVecPair P hv hμ heig)]
-  exact Fintype.card_fin 2
+  have h := finrank_span_eq_card (linearIndependent_szegedyBlockVecPair P hv hμ heig)
+  rw [Matrix.range_cons, Matrix.range_cons, Matrix.range_empty, Set.union_empty,
+    Set.singleton_union, ← szegedySpanBlock_eq_span_blockVecs P v hμ, Fintype.card_fin] at h
+  exact h
 
 /-- For boundary eigenvalues `|μ| = 1`, `B v = μ • A v` and `span {A v, B v} = span {A v}`. -/
 theorem szegedySpanBlock_eq_span_isometryA_of_abs_eq_one (P : MarkovChain V) {v : V → ℂ} {μ : ℝ}
@@ -2391,20 +2221,13 @@ theorem szegedySpanBlock_eq_span_isometryA_of_abs_eq_one (P : MarkovChain V) {v 
     WithLp.toLp 2 ((szegedyIsometryB P).mulVec v) =
         (μ : ℂ) • WithLp.toLp 2 ((szegedyIsometryA P).mulVec v) ∧
       szegedySpanBlock P v =
-        Submodule.span ℂ {WithLp.toLp 2 ((szegedyIsometryA P).mulVec v)} := by
+        Submodule.span ℂ {WithLp.toLp 2 ((szegedyIsometryA P).mulVec v)} :=
   have hBA : WithLp.toLp 2 ((szegedyIsometryB P).mulVec v) =
-      (μ : ℂ) • WithLp.toLp 2 ((szegedyIsometryA P).mulVec v) := by
-    rcases eq_or_eq_neg_of_abs_eq hμ with rfl | rfl
-    · rw [Complex.ofReal_one, one_smul] at heig ⊢
-      exact congrArg (WithLp.toLp 2) (szegedyIsometryA_mulVec_eq_B_of_eigen_one P heig).symm
-    · rw [Complex.ofReal_neg, Complex.ofReal_one, neg_one_smul] at heig ⊢
-      rw [szegedyIsometryB_mulVec_eq_neg_A_of_eigen_neg_one P heig, WithLp.toLp_neg]
-  refine ⟨hBA, le_antisymm (Submodule.span_le.mpr fun x hx => ?_)
-    (Submodule.span_mono (Set.singleton_subset_iff.mpr (Set.mem_insert _ _)))⟩
-  rcases hx with rfl | rfl
-  · exact Submodule.subset_span (Set.mem_singleton _)
-  · rw [hBA]
-    exact Submodule.smul_mem _ _ (Submodule.subset_span (Set.mem_singleton _))
+      (μ : ℂ) • WithLp.toLp 2 ((szegedyIsometryA P).mulVec v) :=
+    congrArg (WithLp.toLp 2)
+      (isometryB_eq_smul_isometryA_of_eigen_sign P (by rw [← sq_abs, hμ, one_pow]) heig)
+  ⟨hBA, by rw [szegedySpanBlock, Set.pair_comm,
+    Submodule.span_insert_eq_span (hBA ▸ Submodule.smul_mem _ _ (Submodule.subset_span rfl))]⟩
 
 /-- Every boundary invariant block with `|μ| = 1` and `v ≠ 0` has complex dimension `1`. -/
 theorem finrank_szegedySpanBlock_eq_one_of_abs_eq_one (P : MarkovChain V) {v : V → ℂ} {μ : ℝ}
@@ -2419,12 +2242,8 @@ then `szegedySpanBlock P u` and `szegedySpanBlock P v` are mutually orthogonal. 
 theorem szegedySpanBlock_orthogonal_of_orthogonal (P : MarkovChain V) {u v : V → ℂ} {ν : ℝ}
     (hv : (discriminantC P).mulVec v = (ν : ℂ) • v)
     (horth : inner ℂ (WithLp.toLp 2 u) (WithLp.toLp 2 v) = 0) :
-    ∀ x ∈ szegedySpanBlock P u, ∀ y ∈ szegedySpanBlock P v, inner ℂ x y = 0 := by
-  intro x hx y hy
-  rcases Submodule.mem_span_pair.mp hx with ⟨a₁, a₂, rfl⟩
-  rcases Submodule.mem_span_pair.mp hy with ⟨b₁, b₂, rfl⟩
-  simp only [inner_add_left, inner_add_right, inner_smul_left, inner_smul_right, szegedy_simps,
-    hv, WithLp.toLp_smul, horth, mul_zero, add_zero]
+    ∀ x ∈ szegedySpanBlock P u, ∀ y ∈ szegedySpanBlock P v, inner ℂ x y = 0 :=
+  inner_eq_zero_of_mem_span_lifts P hv horth
 
 end JordanSubspaces
 
@@ -2442,13 +2261,10 @@ theorem szegedyStep_phase_gap_ge (P : MarkovChain V) {δ : ℝ} (hδ0 : 0 ≤ δ
     Real.sqrt (2 * δ) ≤ |lam.arg| ∧ Real.sqrt (2 * δ) ≤ ‖lam - 1‖ := by
   rcases szegedyStep_spectrum_exhaustive P hψ heig with rfl | rfl | ⟨μ, v, hv, hveig, hlt, hlam⟩
   · exact (hne1 rfl).elim
-  · have hsqrt2 : Real.sqrt (2 * δ) ≤ 2 :=
-      Real.sqrt_le_iff.mpr ⟨by norm_num, by linarith only [hδ2]⟩
-    refine ⟨?_, ?_⟩
-    · rw [Complex.arg_neg_one, abs_of_pos Real.pi_pos]
-      exact hsqrt2.trans Real.two_le_pi
-    · simpa only [show (-1 : ℂ) - 1 = ((-2 : ℝ) : ℂ) by norm_num, Complex.norm_real,
-        Real.norm_eq_abs, abs_neg, abs_of_pos (two_pos : (0 : ℝ) < 2)] using hsqrt2
+  · have hsqrt2 : Real.sqrt (2 * δ) ≤ 2 := Real.sqrt_le_iff.mpr ⟨by norm_num, by linarith⟩
+    exact ⟨(hsqrt2.trans Real.two_le_pi).trans_eq
+        (by rw [Complex.arg_neg_one, abs_of_pos Real.pi_pos]),
+      hsqrt2.trans_eq (by norm_num)⟩
   · exact szegedyStep_eigenphase_gap_of_le hδ0 (le_of_lt (abs_lt.mp hlt).1)
       (hgap μ v hv hveig hlt) hlam
 
@@ -2459,11 +2275,10 @@ theorem szegedyStep_phase_gap_ge_of_abs_le (P : MarkovChain V) {δ : ℝ} (hδ :
     {lam : ℂ} {ψ : V × V → ℂ} (hψ : ψ ≠ 0)
     (heig : (szegedyStep P).mulVec ψ = lam • ψ) (hne1 : lam ≠ 1) (hne_neg1 : lam ≠ -1) :
     Real.sqrt (2 * δ) ≤ |lam.arg| ∧ |lam.arg| ≤ Real.pi - Real.sqrt (2 * δ) ∧
-      Real.sqrt (2 * δ) ≤ ‖lam - 1‖ ∧ Real.sqrt (2 * δ) ≤ ‖lam + 1‖ := by
-  rcases szegedyStep_spectrum_exhaustive P hψ heig with rfl | rfl | ⟨μ, v, hv, hveig, hlt, hlam⟩
-  · exact (hne1 rfl).elim
-  · exact (hne_neg1 rfl).elim
-  · exact szegedyStep_eigenphase_gap_of_abs_le hδ (hgap μ v hv hveig hlt) hlam
+      Real.sqrt (2 * δ) ≤ ‖lam - 1‖ ∧ Real.sqrt (2 * δ) ≤ ‖lam + 1‖ :=
+  (szegedyStep_spectrum_exhaustive P hψ heig).elim (fun h => absurd h hne1) fun h =>
+    h.elim (fun h => absurd h hne_neg1) fun ⟨μ, v, hv, hveig, hlt, hlam⟩ =>
+      szegedyStep_eigenphase_gap_of_abs_le hδ (hgap μ v hv hveig hlt) hlam
 
 /-- Walk-level two-step Szegedy quadratic phase-gap amplification (Szegedy, FOCS 2004). -/
 theorem szegedyWalk_phase_gap_ge (P : MarkovChain V) {δ : ℝ} (hδ : 0 ≤ δ)
@@ -2472,10 +2287,10 @@ theorem szegedyWalk_phase_gap_ge (P : MarkovChain V) {δ : ℝ} (hδ : 0 ≤ δ)
     {lam : ℂ} {ψ : V × V → ℂ} (hψ : ψ ≠ 0)
     (heig : (szegedyWalk P).mulVec ψ = lam • ψ) (hne1 : lam ≠ 1) :
     2 * Real.sqrt (2 * δ) ≤ |lam.arg| ∧
-      2 * Real.sqrt (δ * (2 - δ)) ≤ ‖lam - 1‖ ∧ 2 * Real.sqrt δ ≤ ‖lam - 1‖ := by
-  rcases szegedyWalk_spectrum_exhaustive P hψ heig with rfl | ⟨μ, v, hv, hveig, hlt, hlam⟩
-  · exact (hne1 rfl).elim
-  · exact szegedyWalk_eigenphase_gap_of_abs_le hδ (hgap μ v hv hveig hlt) hlam
+      2 * Real.sqrt (δ * (2 - δ)) ≤ ‖lam - 1‖ ∧ 2 * Real.sqrt δ ≤ ‖lam - 1‖ :=
+  (szegedyWalk_spectrum_exhaustive P hψ heig).elim (fun h => absurd h hne1)
+    fun ⟨μ, v, hv, hveig, hlt, hlam⟩ =>
+      szegedyWalk_eigenphase_gap_of_abs_le hδ (hgap μ v hv hveig hlt) hlam
 
 /-- Lazy / nonnegative-discriminant two-step Szegedy quadratic phase-gap amplification. -/
 theorem szegedyWalk_phase_gap_ge_of_nonneg (P : MarkovChain V) {δ : ℝ} (hδ : 0 ≤ δ)
@@ -2485,9 +2300,8 @@ theorem szegedyWalk_phase_gap_ge_of_nonneg (P : MarkovChain V) {δ : ℝ} (hδ :
     (heig : (szegedyWalk P).mulVec ψ = lam • ψ) (hne1 : lam ≠ 1) :
     2 * Real.sqrt (2 * δ) ≤ |lam.arg| ∧
       2 * Real.sqrt (δ * (2 - δ)) ≤ ‖lam - 1‖ ∧ 2 * Real.sqrt δ ≤ ‖lam - 1‖ :=
-  szegedyWalk_phase_gap_ge P hδ (fun μ v hv hveig hlt => by
-    obtain ⟨h0, hle⟩ := hgap μ v hv hveig hlt
-    rwa [abs_of_nonneg h0]) hψ heig hne1
+  szegedyWalk_phase_gap_ge P hδ (fun μ v hv hveig hlt =>
+    (abs_of_nonneg (hgap μ v hv hveig hlt).1).trans_le (hgap μ v hv hveig hlt).2) hψ heig hne1
 
 end WalkLevel
 
@@ -2509,10 +2323,9 @@ theorem transitionMatrix_lazy_apply [DecidableEq V] (P : MarkovChain V) (x y : V
 
 /-- Matrix formula for the lazy transition matrix: `transitionMatrix P.lazy = 2⁻¹ • (T + 1)`. -/
 theorem transitionMatrix_lazy [DecidableEq V] (P : MarkovChain V) :
-    transitionMatrix P.lazy = (2⁻¹ : ℝ) • (transitionMatrix P + 1) := by
-  ext x y
-  rw [transitionMatrix_lazy_apply]
-  by_cases hxy : x = y <;> simp [hxy, eq_comm, mul_add]
+    transitionMatrix P.lazy = (2⁻¹ : ℝ) • (transitionMatrix P + 1) := Matrix.ext fun x y =>
+  (transitionMatrix_lazy_apply P x y).trans <| by
+    by_cases hxy : x = y <;> simp [hxy, eq_comm, mul_add]
 
 /-- The stationary amplitude vector `sqrtPi π x = √(π x)` in `ℝ^V`. -/
 @[expose] noncomputable def sqrtPi (π : PMF V) : V → ℝ := fun x => Real.sqrt (π x).toReal
@@ -2564,36 +2377,29 @@ theorem discriminant_apply_of_isReversible {P : MarkovChain V} {π : PMF V}
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) (x y : V) :
     discriminant P x y =
       Real.sqrt (π x).toReal * transitionMatrix P x y * (Real.sqrt (π y).toReal)⁻¹ := by
-  have hpx := pmf_toReal_pos hpos x
-  have hpy := pmf_toReal_pos hpos y
+  rw [discriminant_apply, transitionMatrix_apply,
+    Real.sqrt_eq_iff_eq_sq (by positivity) (by positivity),
+    mul_pow, mul_pow, inv_pow, Real.sq_sqrt ENNReal.toReal_nonneg,
+    Real.sq_sqrt ENNReal.toReal_nonneg]
   have hdb : (π x).toReal * (P x y).toReal = (π y).toReal * (P y x).toReal := by
     simpa only [ENNReal.toReal_mul] using congrArg ENNReal.toReal (hrev x y)
-  rw [discriminant_apply, transitionMatrix_apply,
-    show (P x y).toReal * (P y x).toReal =
-      (Real.sqrt (π x).toReal * (P x y).toReal * (Real.sqrt (π y).toReal)⁻¹) ^ 2 by
-      rw [mul_pow, mul_pow, inv_pow, Real.sq_sqrt hpx.le, Real.sq_sqrt hpy.le]
-      field_simp [hpy.ne']
-      linear_combination -(P x y).toReal * hdb,
-    Real.sqrt_sq (by positivity)]
+  field_simp [(pmf_toReal_pos hpos y).ne']
+  linear_combination -(P x y).toReal * hdb
 
 /-- Unconditional lazy discriminant `discriminant P.lazy = (1 / 2) • (1 + discriminant P)`. -/
 theorem discriminant_lazy [DecidableEq V] (P : MarkovChain V) :
     discriminant P.lazy = (1 / 2 : ℝ) • (1 + discriminant P) := Matrix.ext fun x y => by
-  simp only [discriminant_apply, Matrix.smul_apply, Matrix.add_apply, Matrix.one_apply, smul_eq_mul]
-  have hxy_lazy := transitionMatrix_lazy_apply P x y
-  have hyx_lazy := transitionMatrix_lazy_apply P y x
-  simp only [transitionMatrix_apply] at hxy_lazy hyx_lazy
+  simp only [discriminant_apply, Matrix.smul_apply, Matrix.add_apply, Matrix.one_apply, smul_eq_mul,
+    ← transitionMatrix_apply, transitionMatrix_lazy_apply]
   by_cases hxy : x = y
   · subst hxy
-    simp only [hxy_lazy, ↓reduceIte, Real.sqrt_mul_self ENNReal.toReal_nonneg,
-      Real.sqrt_mul_self (by linarith [ENNReal.toReal_nonneg (a := P x x)] :
-        0 ≤ 2⁻¹ * (P x x).toReal + 2⁻¹)]
+    simp only [↓reduceIte, Real.sqrt_mul_self (transitionMatrix_nonneg P x x),
+      Real.sqrt_mul_self (by linarith [transitionMatrix_nonneg P x x] :
+        0 ≤ 2⁻¹ * transitionMatrix P x x + 2⁻¹)]
     ring
-  · simp only [hxy_lazy, hyx_lazy, hxy, Ne.symm hxy, ↓reduceIte, add_zero, zero_add]
-    rw [show 2⁻¹ * (P x y).toReal * (2⁻¹ * (P y x).toReal) =
-        (2⁻¹ : ℝ) ^ 2 * ((P x y).toReal * (P y x).toReal) by ring,
-      Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by norm_num)]
-    ring
+  · simp only [hxy, Ne.symm hxy, ↓reduceIte, add_zero, zero_add, mul_mul_mul_comm,
+      Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2⁻¹ * 2⁻¹),
+      Real.sqrt_mul_self (by norm_num : (0 : ℝ) ≤ 2⁻¹), one_div]
 
 end PointwiseAdapter
 
@@ -2627,17 +2433,14 @@ theorem transitionMatrix_mem_rowStochastic [DecidableEq V] (P : MarkovChain V) :
 
 /-- Round-trip identity `transitionMatrix (ofRowStochastic hM) = M`. -/
 @[simp] theorem transitionMatrix_ofRowStochastic [DecidableEq V] {M : Matrix V V ℝ}
-    (hM : M ∈ Matrix.rowStochastic ℝ V) : transitionMatrix (ofRowStochastic hM) = M := by
-  ext x y
-  rw [transitionMatrix_apply, ofRowStochastic_apply,
-    ENNReal.toReal_ofReal (Matrix.nonneg_of_mem_rowStochastic hM)]
+    (hM : M ∈ Matrix.rowStochastic ℝ V) : transitionMatrix (ofRowStochastic hM) = M :=
+  Matrix.ext fun _ _ => by simp [ENNReal.toReal_ofReal (Matrix.nonneg_of_mem_rowStochastic hM)]
 
 /-- Reverse round-trip `ofRowStochastic (transitionMatrix_mem_rowStochastic P) = P`. -/
 @[simp] theorem ofRowStochastic_transitionMatrix [DecidableEq V] (P : MarkovChain V) :
-    ofRowStochastic (transitionMatrix_mem_rowStochastic P) = P := by
-  cases P with
-  | mk step =>
-    exact congrArg MarkovChain.mk <| funext fun x => PMF.ext fun y =>
+    ofRowStochastic (transitionMatrix_mem_rowStochastic P) = P :=
+  match P with
+  | ⟨step⟩ => congrArg MarkovChain.mk <| funext fun x => PMF.ext fun y =>
       ENNReal.ofReal_toReal ((step x).apply_ne_top y)
 
 /-- The stationary amplitude vector `sqrtPi π` is a unit vector in `ℓ²(V)`. -/
@@ -2674,31 +2477,24 @@ theorem discriminant_eq_conj_transitionMatrix [DecidableEq V] {P : MarkovChain V
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) :
     discriminant P =
       Matrix.diagonal (fun x => Real.sqrt (π x).toReal) *
-        transitionMatrix P * Matrix.diagonal (fun x => (Real.sqrt (π x).toReal)⁻¹) := by
-  ext x y
-  rw [discriminant_apply_of_isReversible hrev hpos]
-  simp only [Matrix.mul_diagonal, Matrix.diagonal_mul]
+        transitionMatrix P * Matrix.diagonal (fun x => (Real.sqrt (π x).toReal)⁻¹) :=
+  Matrix.ext fun _ _ => by simp [-discriminant_apply, discriminant_apply_of_isReversible hrev hpos]
 
 /-- Intertwining identity: `discriminant P` acts on `sqrtPiScale π f` as `P.stepOp` on `f`. -/
 theorem discriminant_mulVec_sqrtPiScale {P : MarkovChain V} {π : PMF V}
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) (f : V → ℝ) :
-    (discriminant P).mulVec (sqrtPiScale π f) = sqrtPiScale π (P.stepOp f) := by
-  funext x
-  simp only [Matrix.mulVec, dotProduct, sqrtPiScale, MarkovChain.stepOp_apply, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  rw [discriminant_apply_of_isReversible hrev hpos x y, transitionMatrix_apply]
-  linear_combination Real.sqrt (π x).toReal * (P x y).toReal * f y *
-    inv_mul_cancel₀ (Real.sqrt_pos.mpr (pmf_toReal_pos hpos y)).ne'
+    (discriminant P).mulVec (sqrtPiScale π f) = sqrtPiScale π (P.stepOp f) := funext fun _ => by
+  simp only [Matrix.mulVec, dotProduct, sqrtPiScale, MarkovChain.stepOp_apply, Finset.mul_sum,
+    discriminant_apply_of_isReversible hrev hpos, transitionMatrix_apply, mul_assoc,
+    fun y => inv_mul_cancel_left₀ (Real.sqrt_pos.mpr (pmf_toReal_pos hpos y)).ne']
 
 /-- Eigenpair equivalence (forward) between `discriminant P` and `P.stepOp`. -/
 theorem discriminant_mulVec_eq_iff_stepOp_eq {P : MarkovChain V} {π : PMF V}
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) (f : V → ℝ) (μ : ℝ) :
     (discriminant P).mulVec (sqrtPiScale π f) = μ • sqrtPiScale π f ↔ P.stepOp f = μ • f := by
   rw [discriminant_mulVec_sqrtPiScale hrev hpos,
-    show μ • sqrtPiScale π f = sqrtPiScale π (μ • f) from funext fun _ => by
-      simp only [Pi.smul_apply, smul_eq_mul, sqrtPiScale, mul_left_comm]]
-  exact ⟨fun h => by simpa only [sqrtPiUnscale_sqrtPiScale hpos] using congrArg (sqrtPiUnscale π) h,
-    congrArg (sqrtPiScale π)⟩
+    show μ • sqrtPiScale π f = sqrtPiScale π (μ • f) from funext fun _ => mul_left_comm _ _ _]
+  exact (Function.LeftInverse.injective (sqrtPiUnscale_sqrtPiScale hpos)).eq_iff
 
 /-- Eigenpair equivalence (inverse) between `discriminant P` and `P.stepOp`. -/
 theorem discriminant_mulVec_eq_iff_stepOp_unscale_eq {P : MarkovChain V} {π : PMF V}
@@ -2720,19 +2516,17 @@ theorem dotProduct_sqrtPi_eq_zero_of_ne_one {P : MarkovChain V} {π : PMF V}
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0)
     {v : V → ℝ} {μ : ℝ} (hμ : μ ≠ 1) (heig : (discriminant P).mulVec v = μ • v) :
     dotProduct (sqrtPi π) v = 0 := by
-  have hsymm : dotProduct ((discriminant P).mulVec (sqrtPi π)) v =
-      dotProduct (sqrtPi π) ((discriminant P).mulVec v) := by
-    rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, discriminant_transpose]
-  rw [discriminant_mulVec_sqrtPi hrev hpos, heig, dotProduct_smul, smul_eq_mul] at hsymm
-  exact (mul_eq_zero.mp (by linarith : (1 - μ) * dotProduct (sqrtPi π) v = 0)).resolve_left
-    (sub_ne_zero.mpr hμ.symm)
+  have hsymm : μ * dotProduct (sqrtPi π) v = dotProduct (sqrtPi π) v := by
+    rw [← smul_eq_mul, ← dotProduct_smul, ← heig, Matrix.dotProduct_mulVec,
+      ← Matrix.mulVec_transpose, discriminant_transpose, discriminant_mulVec_sqrtPi hrev hpos]
+  exact (mul_eq_zero.mp (by linarith : (μ - 1) * _ = 0)).resolve_left (sub_ne_zero.mpr hμ)
 
 /-! ### Classical Spectral Transfer -/
 
 private theorem sum_pi_mul_sq_pos {π : PMF V} (hpos : ∀ x, π x ≠ 0) {f : V → ℝ} (hf : f ≠ 0) :
-    0 < ∑ x : V, (π x).toReal * f x ^ 2 := by
-  obtain ⟨x₀, hx₀⟩ := Function.ne_iff.mp hf
-  exact Finset.sum_pos' (fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
+    0 < ∑ x : V, (π x).toReal * f x ^ 2 :=
+  let ⟨x₀, hx₀⟩ := Function.ne_iff.mp hf
+  Finset.sum_pos' (fun _ _ => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
     ⟨x₀, Finset.mem_univ x₀, mul_pos (pmf_toReal_pos hpos x₀) (sq_pos_of_ne_zero hx₀)⟩
 
 private theorem sum_pi_mul_stepOp_of_eigen {P : MarkovChain V} {π : PMF V}
@@ -2770,10 +2564,9 @@ theorem le_one_sub_spectralGap_of_discriminant_eigenvalue {P : MarkovChain V} {�
     (heig : (discriminant P).mulVec v = μ • v) : μ ≤ 1 - P.spectralGap π := by
   have hS := sum_pi_mul_sq_pos hpos (mt (sqrtPiUnscale_eq_zero_iff hpos v).mp hv)
   have hgap := P.spectralGap_mul_le_dirichletForm π (sqrtPiUnscale π v)
-  rw [(sum_mul_sqrtPiUnscale_eq_zero_iff hpos v).mpr horth] at hgap
-  simp only [sub_zero] at hgap
-  rw [hrev.dirichletForm_eq_sub, sum_pi_mul_stepOp_of_eigen
-    ((discriminant_mulVec_eq_iff_stepOp_unscale_eq hrev hpos v μ).mp heig)] at hgap
+  simp only [(sum_mul_sqrtPiUnscale_eq_zero_iff hpos v).mpr horth, sub_zero,
+    hrev.dirichletForm_eq_sub, sum_pi_mul_stepOp_of_eigen
+      ((discriminant_mulVec_eq_iff_stepOp_unscale_eq hrev hpos v μ).mp heig)] at hgap
   linarith [le_of_mul_le_mul_right (by linarith : P.spectralGap π * _ ≤ (1 - μ) * _) hS]
 
 /-- Unconditional positivity of lazy discriminant eigenvalues: every real eigenvalue `μ` of
@@ -2781,11 +2574,10 @@ theorem le_one_sub_spectralGap_of_discriminant_eigenvalue {P : MarkovChain V} {�
 theorem nonneg_of_discriminant_lazy_eigenvalue {P : MarkovChain V}
     {v : V → ℝ} {μ : ℝ} (hv : v ≠ 0) (heig : (discriminant P.lazy).mulVec v = μ • v) : 0 ≤ μ := by
   classical
-  have heig' : (discriminant P).mulVec v = (2 * μ - 1) • v := by
-    rw [discriminant_lazy, Matrix.smul_mulVec, Matrix.add_mulVec, Matrix.one_mulVec] at heig
-    ext x
-    have hx : (1 / 2 : ℝ) * (v x + (discriminant P *ᵥ v) x) = μ * v x := congrFun heig x
-    simp only [Pi.smul_apply, smul_eq_mul]
+  have heig' : (discriminant P).mulVec v = (2 * μ - 1) • v := funext fun x => by
+    have hx := congrFun heig x
+    simp only [discriminant_lazy, Matrix.smul_mulVec, Matrix.add_mulVec, Matrix.one_mulVec,
+      Pi.smul_apply, Pi.add_apply, smul_eq_mul] at hx ⊢
     linarith
   linarith [(abs_le.mp (discriminant_eigenvalue_abs_le_one hv heig')).1]
 
@@ -2805,17 +2597,16 @@ theorem abs_le_one_sub_spectralGap_div_two_of_discriminant_lazy_eigenvalue
     {P : MarkovChain V} {π : PMF V} (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0)
     {v : V → ℝ} {μ : ℝ} (hv : v ≠ 0) (horth : dotProduct (sqrtPi π) v = 0)
     (heig : (discriminant P.lazy).mulVec v = μ • v) : |μ| ≤ 1 - P.spectralGap π / 2 := by
-  obtain ⟨h0, h1⟩ :=
-    le_one_sub_spectralGap_div_two_of_discriminant_lazy_eigenvalue hrev hpos hv horth heig
-  rwa [abs_of_nonneg h0]
+  rw [abs_of_nonneg (nonneg_of_discriminant_lazy_eigenvalue hv heig)]
+  exact (le_one_sub_spectralGap_div_two_of_discriminant_lazy_eigenvalue hrev hpos hv horth heig).2
 
 /-- Attainment of the top nontrivial discriminant eigenvalue `1 - P.spectralGap π`. -/
 theorem exists_discriminant_eigenvector_eq_one_sub_spectralGap [Nontrivial V]
     {P : MarkovChain V} {π : PMF V} (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) :
     ∃ v : V → ℝ, v ≠ 0 ∧ dotProduct (sqrtPi π) v = 0 ∧
-      (discriminant P).mulVec v = (1 - P.spectralGap π) • v := by
-  obtain ⟨f, hf_ne, hf_mean, hf_eig⟩ := hrev.exists_eigenfunction_eq_one_sub_spectralGap hpos
-  exact ⟨sqrtPiScale π f, mt (sqrtPiScale_eq_zero_iff hpos f).mp hf_ne,
+      (discriminant P).mulVec v = (1 - P.spectralGap π) • v :=
+  let ⟨f, hf_ne, hf_mean, hf_eig⟩ := hrev.exists_eigenfunction_eq_one_sub_spectralGap hpos
+  ⟨sqrtPiScale π f, mt (sqrtPiScale_eq_zero_iff hpos f).mp hf_ne,
     (sum_mul_eq_zero_iff_dotProduct_sqrtPi π f).mp hf_mean,
     (discriminant_mulVec_eq_iff_stepOp_eq hrev hpos f _).mpr hf_eig⟩
 
@@ -2824,10 +2615,10 @@ theorem exists_discriminant_eigenvector_eq_one_sub_spectralGap [Nontrivial V]
 theorem exists_discriminant_eigenvector_abs_eq_spectralContraction [Nontrivial V]
     {P : MarkovChain V} {π : PMF V} (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) :
     ∃ (v : V → ℝ) (μ : ℝ), v ≠ 0 ∧ dotProduct (sqrtPi π) v = 0 ∧
-      (discriminant P).mulVec v = μ • v ∧ |μ| = P.spectralContraction π := by
-  obtain ⟨f, μ, hf_ne, hf_mean, hf_eig, hμ⟩ :=
+      (discriminant P).mulVec v = μ • v ∧ |μ| = P.spectralContraction π :=
+  let ⟨f, μ, hf_ne, hf_mean, hf_eig, hμ⟩ :=
     hrev.exists_eigenfunction_abs_eq_spectralContraction hpos
-  exact ⟨sqrtPiScale π f, μ, mt (sqrtPiScale_eq_zero_iff hpos f).mp hf_ne,
+  ⟨sqrtPiScale π f, μ, mt (sqrtPiScale_eq_zero_iff hpos f).mp hf_ne,
     (sum_mul_eq_zero_iff_dotProduct_sqrtPi π f).mp hf_mean,
     (discriminant_mulVec_eq_iff_stepOp_eq hrev hpos f μ).mpr hf_eig, hμ⟩
 
@@ -2852,10 +2643,10 @@ theorem spectral_bounds_of_discriminant_eigenvalue_of_abs_lt_one {P : MarkovChai
 theorem lazy_spectral_bounds_of_discriminant_eigenvalue_of_ne_one {P : MarkovChain V} {π : PMF V}
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) {v : V → ℝ} {μ : ℝ} (hv : v ≠ 0) (hμ : μ ≠ 1)
     (heig : (discriminant P.lazy).mulVec v = μ • v) :
-    0 ≤ μ ∧ μ ≤ 1 - P.spectralGap π / 2 ∧ |μ| ≤ 1 - P.spectralGap π / 2 := by
-  obtain ⟨h0, h1⟩ := le_one_sub_spectralGap_div_two_of_discriminant_lazy_eigenvalue hrev hpos hv
+    0 ≤ μ ∧ μ ≤ 1 - P.spectralGap π / 2 ∧ |μ| ≤ 1 - P.spectralGap π / 2 :=
+  let ⟨h0, h1⟩ := le_one_sub_spectralGap_div_two_of_discriminant_lazy_eigenvalue hrev hpos hv
     (dotProduct_sqrtPi_eq_zero_of_ne_one hrev.lazy hpos hμ heig) heig
-  exact ⟨h0, h1, by rwa [abs_of_nonneg h0]⟩
+  ⟨h0, h1, (abs_of_nonneg h0).trans_le h1⟩
 
 /-- Attainment of the top nontrivial lazy discriminant eigenvalue `1 - P.spectralGap π / 2`. -/
 theorem exists_discriminant_lazy_eigenvector_eq_one_sub_spectralGap_div_two [Nontrivial V]
@@ -2882,12 +2673,10 @@ private theorem exists_real_part_eigenvector_of_discriminantC {P : MarkovChain V
   by_cases hre : (fun x => (v x).re) = 0
   · exact ⟨fun x => (v x).im,
       fun him => hv (funext fun x => Complex.ext (congrFun hre x) (congrFun him x)),
-      by simpa only [dotProduct, Complex.im_sum, Complex.mul_im, Complex.ofReal_re,
-        Complex.ofReal_im, zero_mul, add_zero, Complex.zero_im] using congrArg Complex.im horth,
+      by simpa [dotProduct] using congrArg Complex.im horth,
       discriminant_mulVec_im_of_discriminantC heig⟩
   · exact ⟨fun x => (v x).re, hre,
-      by simpa only [dotProduct, Complex.re_sum, Complex.mul_re, Complex.ofReal_re,
-        Complex.ofReal_im, zero_mul, sub_zero, Complex.zero_re] using congrArg Complex.re horth,
+      by simpa [dotProduct] using congrArg Complex.re horth,
       discriminant_mulVec_re_of_discriminantC heig⟩
 
 /-- Complex lift: every real eigenvalue `μ` of `discriminantC P` on `(sqrtPi π)⊥` satisfies
@@ -2896,9 +2685,9 @@ theorem spectral_bounds_of_discriminantC_eigenvalue {P : MarkovChain V} {π : PM
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) {v : V → ℂ} {μ : ℝ} (hv : v ≠ 0)
     (horth : dotProduct (fun x => (sqrtPi π x : ℂ)) v = 0)
     (heig : (discriminantC P).mulVec v = (μ : ℂ) • v) :
-    |μ| ≤ P.spectralContraction π ∧ μ ≤ 1 - P.spectralGap π := by
-  obtain ⟨w, hw, hw_orth, hw_eig⟩ := exists_real_part_eigenvector_of_discriminantC hv horth heig
-  exact ⟨abs_le_spectralContraction_of_discriminant_eigenvalue hrev hpos hw hw_orth hw_eig,
+    |μ| ≤ P.spectralContraction π ∧ μ ≤ 1 - P.spectralGap π :=
+  let ⟨_, hw, hw_orth, hw_eig⟩ := exists_real_part_eigenvector_of_discriminantC hv horth heig
+  ⟨abs_le_spectralContraction_of_discriminant_eigenvalue hrev hpos hw hw_orth hw_eig,
     le_one_sub_spectralGap_of_discriminant_eigenvalue hrev hpos hw hw_orth hw_eig⟩
 
 /-- Complex lift: every real eigenvalue `μ` of `discriminantC P.lazy` on `(sqrtPi π)⊥` satisfies
@@ -2907,31 +2696,26 @@ theorem lazy_spectral_bounds_of_discriminantC_eigenvalue {P : MarkovChain V} {π
     (hrev : P.IsReversible π) (hpos : ∀ x, π x ≠ 0) {v : V → ℂ} {μ : ℝ} (hv : v ≠ 0)
     (horth : dotProduct (fun x => (sqrtPi π x : ℂ)) v = 0)
     (heig : (discriminantC P.lazy).mulVec v = (μ : ℂ) • v) :
-    0 ≤ μ ∧ μ ≤ 1 - P.spectralGap π / 2 := by
-  obtain ⟨w, hw, hw_orth, hw_eig⟩ := exists_real_part_eigenvector_of_discriminantC hv horth heig
-  exact le_one_sub_spectralGap_div_two_of_discriminant_lazy_eigenvalue hrev hpos hw hw_orth hw_eig
+    0 ≤ μ ∧ μ ≤ 1 - P.spectralGap π / 2 :=
+  let ⟨_, hw, hw_orth, hw_eig⟩ := exists_real_part_eigenvector_of_discriminantC hv horth heig
+  le_one_sub_spectralGap_div_two_of_discriminant_lazy_eigenvalue hrev hpos hw hw_orth hw_eig
 
 /-- For a nonempty simple graph `G` without isolated vertices, `degreeStationary G hG` has
 full support. -/
 theorem degreeStationary_ne_zero_of_degree_pos {G : SimpleGraph V} [DecidableRel G.Adj]
     (hG : G ≠ ⊥) (hdeg : ∀ v : V, 0 < G.degree v) (v : V) :
     MarkovChain.degreeStationary G hG v ≠ 0 := by
-  rw [MarkovChain.degreeStationary_apply]
-  exact ENNReal.div_ne_zero.mpr ⟨Nat.cast_ne_zero.mpr (hdeg v).ne',
-    ENNReal.mul_ne_top ENNReal.ofNat_ne_top (ENNReal.natCast_ne_top _)⟩
+  simp [MarkovChain.degreeStationary_apply, (hdeg v).ne', ENNReal.mul_ne_top]
 
 /-- Explicit entry formula `D(randomWalk G)_{x,y} = (√(deg x · deg y))⁻¹` for adjacent `x, y`. -/
 theorem discriminant_randomWalk_apply {G : SimpleGraph V} [DecidableRel G.Adj]
     (hdeg : ∀ v : V, 0 < G.degree v) (x y : V) :
     discriminant (MarkovChain.randomWalk G) x y =
       if G.Adj x y then (Real.sqrt ((G.degree x : ℝ) * (G.degree y : ℝ)))⁻¹ else 0 := by
-  rw [discriminant_apply, MarkovChain.randomWalk_apply (hdeg x) y,
-    MarkovChain.randomWalk_apply (hdeg y) x]
-  by_cases hxy : G.Adj x y
-  · simp only [hxy, hxy.symm, ↓reduceIte, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      ← mul_inv, Real.sqrt_inv]
-  · simp only [hxy, show ¬ G.Adj y x from fun h => hxy h.symm, ↓reduceIte, ENNReal.toReal_zero,
-      mul_zero, Real.sqrt_zero]
+  by_cases hxy : G.Adj x y <;>
+    simp only [discriminant_apply, MarkovChain.randomWalk_apply (hdeg _), hxy, G.adj_comm y x,
+      ↓reduceIte, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_zero, mul_zero,
+      Real.sqrt_zero, ← mul_inv, Real.sqrt_inv]
 
 /-- Spectral-gap and contraction bounds for the discriminant of `MarkovChain.randomWalk G`. -/
 theorem spectral_bounds_of_discriminant_randomWalk_eigenvalue {G : SimpleGraph V}
@@ -2939,11 +2723,11 @@ theorem spectral_bounds_of_discriminant_randomWalk_eigenvalue {G : SimpleGraph V
     {v : V → ℝ} {μ : ℝ} (hv : v ≠ 0) (hμ : μ ≠ 1)
     (heig : (discriminant (MarkovChain.randomWalk G)).mulVec v = μ • v) :
     |μ| ≤ (MarkovChain.randomWalk G).spectralContraction (MarkovChain.degreeStationary G hG) ∧
-      μ ≤ 1 - (MarkovChain.randomWalk G).spectralGap (MarkovChain.degreeStationary G hG) := by
-  obtain ⟨hcontr, _, hgap⟩ := spectral_bounds_of_discriminant_eigenvalue_of_ne_one
+      μ ≤ 1 - (MarkovChain.randomWalk G).spectralGap (MarkovChain.degreeStationary G hG) :=
+  let ⟨hcontr, _, hgap⟩ := spectral_bounds_of_discriminant_eigenvalue_of_ne_one
     (MarkovChain.isReversible_randomWalk hG) (degreeStationary_ne_zero_of_degree_pos hG hdeg)
     hv hμ heig
-  exact ⟨hcontr, hgap⟩
+  ⟨hcontr, hgap⟩
 
 private theorem degreeStationary_toReal_eq {G : SimpleGraph V} [DecidableRel G.Adj]
     (hG : G ≠ ⊥) (v : V) :
@@ -2951,12 +2735,6 @@ private theorem degreeStationary_toReal_eq {G : SimpleGraph V} [DecidableRel G.A
       (G.degree v : ℝ) / (2 * (G.edgeFinset.card : ℝ)) := by
   rw [MarkovChain.degreeStationary_apply]
   ennreal_to_real
-
-private theorem sum_degreeStationary_mul {G : SimpleGraph V} [DecidableRel G.Adj]
-    (hG : G ≠ ⊥) (g : V → ℝ) :
-    ∑ v : V, (MarkovChain.degreeStationary G hG v).toReal * g v =
-      (∑ v : V, g v * (G.degree v : ℝ)) / (2 * (G.edgeFinset.card : ℝ)) := by
-  sum_ring [degreeStationary_toReal_eq hG]
 
 end FiniteSimilarity
 
@@ -2966,10 +2744,7 @@ section Amplification
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
 private theorem two_mul_sqrt_div_two (x : ℝ) : 2 * Real.sqrt (x / 2) = Real.sqrt (2 * x) := by
-  calc 2 * Real.sqrt (x / 2)
-      = Real.sqrt (2 ^ 2) * Real.sqrt (x / 2) := by rw [Real.sqrt_sq zero_le_two]
-    _ = Real.sqrt (2 ^ 2 * (x / 2)) := (Real.sqrt_mul (sq_nonneg 2) _).symm
-    _ = Real.sqrt (2 * x) := congrArg Real.sqrt (by ring)
+  rw [show 2 * x = 2 ^ 2 * (x / 2) by ring, Real.sqrt_mul (sq_nonneg 2), Real.sqrt_sq zero_le_two]
 
 private theorem conductance_le_sqrt_two_mul_normSpectralGap {G : SimpleGraph V}
     [DecidableRel G.Adj] : G.conductance ≤ Real.sqrt (2 * G.normSpectralGap) :=
@@ -3040,67 +2815,21 @@ theorem dirichletForm_randomWalk_eq_lapMatrix {G : SimpleGraph V} [DecidableRel 
     (hG : G ≠ ⊥) (hdeg : ∀ v : V, 0 < G.degree v) (f : V → ℝ) :
     (MarkovChain.randomWalk G).dirichletForm (MarkovChain.degreeStationary G hG) f =
       (f ⬝ᵥ (G.lapMatrix ℝ).mulVec f) / (2 * (G.edgeFinset.card : ℝ)) := by
-  rw [(MarkovChain.isReversible_randomWalk hG).dirichletForm_eq_sub f,
-    sum_degreeStationary_mul hG (fun x => f x ^ 2)]
-  have h2 : ∑ x : V, (MarkovChain.degreeStationary G hG x).toReal * f x *
-      (MarkovChain.randomWalk G).stepOp f x =
-      (∑ x : V, f x * ∑ y ∈ G.neighborFinset x, f y) / (2 * (G.edgeFinset.card : ℝ)) := by
-    rw [Finset.sum_div]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [MarkovChain.stepOp_apply, Finset.mul_sum, Finset.mul_sum, Finset.sum_div,
-      show G.neighborFinset x = Finset.univ.filter (G.Adj x) from
-        Finset.ext fun _ => by
-          simp only [SimpleGraph.mem_neighborFinset, Finset.mem_filter, Finset.mem_univ, true_and],
-      Finset.sum_filter]
-    refine Finset.sum_congr rfl fun y _ => ?_
+  have hterm (x y : V) : (MarkovChain.degreeStationary G hG x).toReal *
+      (MarkovChain.randomWalk G x y).toReal =
+      (if G.Adj x y then (1 : ℝ) else 0) / (2 * (G.edgeFinset.card : ℝ)) := by
     rw [degreeStationary_toReal_eq hG x, MarkovChain.randomWalk_apply (hdeg x) y]
-    by_cases hxy : G.Adj x y
-    · simp only [hxy, ↓reduceIte, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-      have hdeg0 : (G.degree x : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (hdeg x).ne'
-      calc (G.degree x : ℝ) / (2 * (G.edgeFinset.card : ℝ)) * f x * ((G.degree x : ℝ)⁻¹ * f y)
-          = ((G.degree x : ℝ) * (G.degree x : ℝ)⁻¹) *
-              (f x * f y / (2 * (G.edgeFinset.card : ℝ))) := by ring
-        _ = f x * f y / (2 * (G.edgeFinset.card : ℝ)) := by rw [mul_inv_cancel₀ hdeg0, one_mul]
-    · simp only [hxy, ↓reduceIte, ENNReal.toReal_zero, mul_zero, zero_mul]
-  rw [h2, ← sub_div, ← Finset.sum_sub_distrib]
-  refine congrArg (· / _) (Finset.sum_congr rfl fun x _ => ?_)
-  rw [SimpleGraph.lapMatrix_mulVec_apply]
-  ring
+    split_ifs <;> simp [Nat.cast_ne_zero.mpr (hdeg x).ne', div_eq_mul_inv, mul_right_comm]
+  rw [MarkovChain.dirichletForm_eq_sum, Cslib.ForMathlib.SimpleGraph.dotProduct_mulVec_lapMatrix G,
+    SimpleGraph.interedges, Rel.interedges, Finset.sum_filter, Finset.sum_product]
+  sum_ring [hterm, div_eq_mul_inv, ite_mul, one_mul, zero_mul, ← Finset.sum_filter]
 
 /-- Exact identification of `(MarkovChain.randomWalk G).spectralGap` with `G.normSpectralGap`. -/
 theorem spectralGap_randomWalk_eq_normSpectralGap {G : SimpleGraph V} [DecidableRel G.Adj]
     (hG : G ≠ ⊥) (hdeg : ∀ v : V, 0 < G.degree v) :
     (randomWalk G).spectralGap (degreeStationary G hG) = G.normSpectralGap := by
-  have : Nontrivial V := by
-    obtain ⟨e, he⟩ := SimpleGraph.edgeFinset_nonempty.mpr hG
-    induction e using Sym2.ind with
-    | _ u v => exact ⟨⟨u, v, G.ne_of_adj (SimpleGraph.mem_edgeFinset.mp he)⟩⟩
-  have hpos := degreeStationary_ne_zero_of_degree_pos hG hdeg
-  have hE : (0 : ℝ) < 2 * (G.edgeFinset.card : ℝ) :=
-    mul_pos two_pos (Nat.cast_pos.mpr (SimpleGraph.edgeFinset_nonempty.mpr hG).card_pos)
-  have hmean (f : V → ℝ) :
-      (∑ v : V, (degreeStationary G hG v).toReal * f v = 0) ↔
-        (∑ v : V, f v * (G.degree v : ℝ) = 0) := by
-    rw [sum_degreeStationary_mul hG f, div_eq_zero_iff]
-    exact ⟨fun h => h.resolve_right hE.ne', Or.inl⟩
-  have hdir (c : ℝ) (f : V → ℝ) :
-      c * (∑ v : V, (degreeStationary G hG v).toReal * f v ^ 2) ≤
-        (randomWalk G).dirichletForm (degreeStationary G hG) f ↔
-      c * (∑ v : V, f v ^ 2 * (G.degree v : ℝ)) ≤ f ⬝ᵥ (G.lapMatrix ℝ).mulVec f := by
-    rw [sum_degreeStationary_mul hG (fun v => f v ^ 2),
-      dirichletForm_randomWalk_eq_lapMatrix hG hdeg, ← mul_div_assoc,
-      div_le_div_iff_of_pos_right hE]
-  refine le_antisymm ((SimpleGraph.le_normSpectralGap_iff G hG).mpr fun f hm hp => ?_)
-    ((MarkovChain.le_spectralGap_iff hpos).mpr fun f hm => ?_)
-  · rw [SimpleGraph.normRayleigh_def, le_div_iff₀ hp, ← hdir]
-    exact (MarkovChain.le_spectralGap_iff hpos).mp le_rfl f ((hmean f).mpr hm)
-  · rcases (Finset.sum_nonneg fun v _ => by positivity :
-        0 ≤ ∑ v : V, f v ^ 2 * (G.degree v : ℝ)).eq_or_lt with hzero | hpos_var
-    · rw [sum_degreeStationary_mul hG (fun v => f v ^ 2), ← hzero, zero_div, mul_zero]
-      exact MarkovChain.dirichletForm_nonneg _ _ _
-    · rw [hdir]
-      exact (le_div_iff₀ hpos_var).mp <| SimpleGraph.normRayleigh_def (G := G) (f := f) ▸
-        G.normSpectralGap_le_normRayleigh ((hmean f).mp hm) hpos_var
+  let _ := hdeg
+  exact MarkovChain.spectralGap_randomWalk hG
 
 /-- Single-step Szegedy quadratic phase-gap amplification for `MarkovChain.randomWalk G`. -/
 theorem szegedyStep_phase_gap_ge_randomWalk {G : SimpleGraph V} [DecidableRel G.Adj]
@@ -3171,11 +2900,10 @@ theorem szegedyWalk_phase_gap_ge_lazy_randomWalk_conductance {G : SimpleGraph V}
     Real.sqrt 2 * G.conductance ≤ |lam.arg| ∧ G.conductance ≤ ‖lam - 1‖ :=
   let ⟨harg, _, hchord⟩ :=
     szegedyWalk_phase_gap_ge_lazy_randomWalk_normSpectralGap hG hdeg hψ heig hne1
-  ⟨(show Real.sqrt 2 * G.conductance = 2 * Real.sqrt (G.conductance ^ 2 / 2) by
-        rw [two_mul_sqrt_div_two, Real.sqrt_mul zero_le_two,
-          Real.sqrt_sq G.conductance_nonneg]).trans_le
-      ((mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt G.conductance_sq_div_two_le_normSpectralGap)
-        zero_le_two).trans harg),
+  ⟨((mul_le_mul_of_nonneg_left conductance_le_sqrt_two_mul_normSpectralGap
+        (Real.sqrt_nonneg 2)).trans_eq (by
+      rw [← Real.sqrt_mul zero_le_two, ← mul_assoc, Real.sqrt_mul (by norm_num),
+        Real.sqrt_mul_self zero_le_two])).trans harg,
     conductance_le_sqrt_two_mul_normSpectralGap.trans hchord⟩
 
 end Amplification
@@ -3204,9 +2932,8 @@ private noncomputable abbrev uniformBool : PMF Bool := PMF.uniformOfFintype Bool
 
 private theorem isReversible_quadSepChain (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     (quadSepChain p hp0 hp1).IsReversible uniformBool := fun x y => by
-  simp only [uniformBool, PMF.uniformOfFintype_apply, quadSepChain, PMF.ofFintype_apply]
-  congr 2
-  by_cases h : x = y <;> simp [h, Ne.symm]
+  by_cases h : x = y <;>
+    simp [uniformBool, PMF.uniformOfFintype_apply, quadSepChain, PMF.ofFintype_apply, h, Ne.symm]
 
 private theorem uniformBool_ne_zero (b : Bool) : uniformBool b ≠ 0 := by
   simp [uniformBool, PMF.uniformOfFintype_apply]
@@ -3216,15 +2943,12 @@ private theorem uniformBool_toReal (b : Bool) : (uniformBool b).toReal = 1 / 2 :
 
 private theorem uniformBool_zero_mean_iff (f : Bool → ℝ) :
     (∑ x : Bool, (uniformBool x).toReal * f x = 0) ↔ f false = -f true := by
-  simp only [Fintype.sum_bool, uniformBool_toReal]
-  constructor <;> intro h <;> linarith
+  grind [Fintype.sum_bool, uniformBool_toReal]
 
 private theorem quadSepChain_stepOp_of_zero_mean (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {f : Bool → ℝ} (hf : f false = -f true) (b : Bool) :
     (quadSepChain p hp0 hp1).stepOp f b = (1 - 2 * p) * f b := by
-  cases b <;>
-    simp only [MarkovChain.stepOp_apply, Fintype.sum_bool, quadSepChain_toReal, reduceCtorEq,
-      ↓reduceIte, hf] <;> ring
+  cases b <;> simp [MarkovChain.stepOp_apply, quadSepChain_toReal, hf] <;> ring
 
 private theorem quadSepChain_zero_mean_forms (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     {f : Bool → ℝ} (hm : f false = -f true) :
@@ -3233,52 +2957,40 @@ private theorem quadSepChain_zero_mean_forms (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p 
         (1 - 2 * p) * f true ^ 2) ∧
       ((quadSepChain p hp0 hp1).dirichletForm uniformBool f = 2 * p * f true ^ 2) := by
   have h1 : ∑ x : Bool, (uniformBool x).toReal * f x ^ 2 = f true ^ 2 := by
-    simp only [Fintype.sum_bool, uniformBool_toReal, hm]
-    ring
+    grind [Fintype.sum_bool, uniformBool_toReal]
   have h2 : ∑ x : Bool, (uniformBool x).toReal * f x * (quadSepChain p hp0 hp1).stepOp f x =
       (1 - 2 * p) * f true ^ 2 := by
-    simp only [Fintype.sum_bool, uniformBool_toReal,
-      quadSepChain_stepOp_of_zero_mean p hp0 hp1 hm, hm]
-    ring
-  exact ⟨h1, h2, by
-    rw [(isReversible_quadSepChain p hp0 hp1).dirichletForm_eq_sub f, h1, h2]
-    ring⟩
+    rw [sum_pi_mul_stepOp_of_eigen (funext (quadSepChain_stepOp_of_zero_mean p hp0 hp1 hm)), h1]
+  exact ⟨h1, h2, by linarith [(isReversible_quadSepChain p hp0 hp1).dirichletForm_eq_sub f]⟩
 
 private theorem discriminant_quadSepChain_mulVec_alt (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     (discriminant (quadSepChain p hp0 hp1)).mulVec quadSepAltVec =
       (1 - 2 * p) • quadSepAltVec := funext fun b => by
-  cases b <;>
-    simp only [Matrix.mulVec, dotProduct, Fintype.sum_bool, discriminant_apply, quadSepChain_toReal,
-      quadSepAltVec, reduceCtorEq, ↓reduceIte, Real.sqrt_mul_self (by linarith : 0 ≤ 1 - p),
-      Real.sqrt_mul_self hp0, Pi.smul_apply, smul_eq_mul] <;> ring
+  cases b <;> simp [Matrix.mulVec, dotProduct, quadSepChain_toReal, quadSepAltVec,
+    Real.sqrt_mul_self (sub_nonneg.mpr hp1), Real.sqrt_mul_self hp0] <;> ring
 
 private theorem spectralContraction_quadSepChain (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     (quadSepChain p hp0 hp1).spectralContraction uniformBool = |1 - 2 * p| := by
   have hstat := (isReversible_quadSepChain p hp0 hp1).isStationary
-  refine le_antisymm ((hstat.spectralContraction_le_iff (abs_nonneg _)).mpr fun f hf => ?_) ?_
-  · have hm := (uniformBool_zero_mean_iff f).mp hf
-    rw [(quadSepChain_zero_mean_forms p hp0 hp1 hm).1]
-    simp only [Fintype.sum_bool, uniformBool_toReal,
-      quadSepChain_stepOp_of_zero_mean p hp0 hp1 hm, hm, sq_abs]
-    linarith [sq_nonneg ((1 - 2 * p) * f true)]
-  · have hbound := hstat.abs_sum_mul_stepOp_le_spectralContraction
-      ((uniformBool_zero_mean_iff quadSepAltVec).mpr rfl)
-    obtain ⟨h1, h2, _⟩ := quadSepChain_zero_mean_forms p hp0 hp1 (f := quadSepAltVec) rfl
-    rw [h1, h2] at hbound
-    simpa only [quadSepAltVec, ↓reduceIte, one_pow, mul_one] using hbound
+  refine le_antisymm ((hstat.spectralContraction_le_iff (abs_nonneg _)).mpr fun f hf => le_of_eq <|
+    by sum_ring [quadSepChain_stepOp_of_zero_mean p hp0 hp1 ((uniformBool_zero_mean_iff f).mp hf),
+      sq_abs]) ?_
+  obtain ⟨h1, h2, _⟩ := quadSepChain_zero_mean_forms p hp0 hp1 (f := quadSepAltVec) rfl
+  have hbound := hstat.abs_sum_mul_stepOp_le_spectralContraction
+    ((uniformBool_zero_mean_iff quadSepAltVec).mpr rfl)
+  rw [h1, h2] at hbound
+  simpa only [quadSepAltVec, ↓reduceIte, one_pow, mul_one] using hbound
 
 private theorem spectralGap_quadSepChain (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    (quadSepChain p hp0 hp1).spectralGap uniformBool = 2 * p :=
-  le_antisymm (by
-    have hbound := (quadSepChain p hp0 hp1).spectralGap_mul_le_dirichletForm
-      uniformBool quadSepAltVec
-    obtain ⟨h1, _, h3⟩ := quadSepChain_zero_mean_forms p hp0 hp1 (f := quadSepAltVec) rfl
-    simp only [(uniformBool_zero_mean_iff quadSepAltVec).mpr rfl, sub_zero, h1, h3] at hbound
-    simpa only [quadSepAltVec, ↓reduceIte, one_pow, mul_one] using hbound)
-    ((MarkovChain.le_spectralGap_iff uniformBool_ne_zero).mpr fun f hf => by
-      obtain ⟨h1, _, h3⟩ :=
-        quadSepChain_zero_mean_forms p hp0 hp1 ((uniformBool_zero_mean_iff f).mp hf)
-      rw [h1, h3])
+    (quadSepChain p hp0 hp1).spectralGap uniformBool = 2 * p := by
+  refine le_antisymm ?_ ((MarkovChain.le_spectralGap_iff uniformBool_ne_zero).mpr fun f hf => by
+    obtain ⟨h1, _, h3⟩ :=
+      quadSepChain_zero_mean_forms p hp0 hp1 ((uniformBool_zero_mean_iff f).mp hf)
+    rw [h1, h3])
+  obtain ⟨h1, _, h3⟩ := quadSepChain_zero_mean_forms p hp0 hp1 (f := quadSepAltVec) rfl
+  have hbound := (quadSepChain p hp0 hp1).spectralGap_mul_le_dirichletForm uniformBool quadSepAltVec
+  simp only [(uniformBool_zero_mean_iff quadSepAltVec).mpr rfl, sub_zero, h1, h3] at hbound
+  simpa only [quadSepAltVec, ↓reduceIte, one_pow, mul_one] using hbound
 
 private theorem absSpectralGap_quadSepChain (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     (quadSepChain p hp0 hp1).absSpectralGap uniformBool = 1 - |1 - 2 * p| := by
@@ -3289,12 +3001,10 @@ private theorem exists_small_delta_for_quadratic_sep (C : ℝ) :
     ∃ δ : ℝ, 0 < δ ∧ δ ≤ 1 ∧ C * δ < Real.sqrt δ := by
   set M := max C 0 + 1
   have hM1 : 1 ≤ M := by linarith only [le_max_right C 0]
-  have hMpos : 0 < M := lt_of_lt_of_le zero_lt_one hM1
-  refine ⟨1 / M ^ 2, div_pos zero_lt_one (sq_pos_of_pos hMpos),
-    (div_le_one (sq_pos_of_pos hMpos)).mpr (one_le_pow₀ hM1), ?_⟩
-  rw [Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_sq hMpos.le]
+  refine ⟨1 / M ^ 2, by positivity, (div_le_one (by positivity)).mpr (one_le_pow₀ hM1), ?_⟩
+  rw [Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_sq (by positivity)]
   exact (mul_lt_mul_of_pos_right (by linarith only [le_max_left C 0] : C < M)
-    (div_pos zero_lt_one (sq_pos_of_pos hMpos))).trans_eq (by field_simp)
+    (by positivity)).trans_eq (by field_simp)
 
 end PrivateTwoStateFamily
 
@@ -3311,31 +3021,21 @@ theorem exists_reversible_with_exact_szegedy_eigenphase {δ : ℝ} (hδ0 : 0 < �
       |(Complex.exp (2 * Complex.I * (Real.arccos (1 - δ) : ℂ))).arg| = 2 * Real.arccos (1 - δ) ∧
       ‖Complex.exp (2 * Complex.I * (Real.arccos (1 - δ) : ℂ)) - 1‖ =
         2 * Real.sqrt (δ * (2 - δ)) := by
-  let p := δ / 2
-  have hp0 : 0 < p := div_pos hδ0 two_pos
-  have hp1 : p < 1 := by
-    dsimp only [p]
-    linarith
-  have h2p : 2 * p = δ := mul_div_cancel₀ δ two_ne_zero
-  set P := quadSepChain p hp0.le hp1.le
-  obtain ⟨hψ, _, _, _, _, hstep, _, hwalk, _⟩ := szegedyForward_interior P
+  have h2p : 2 * (δ / 2) = δ := mul_div_cancel₀ δ two_ne_zero
+  obtain ⟨hψ, _, _, _, _, hstep, _, hwalk, _⟩ := szegedyForward_interior
+    (quadSepChain (δ / 2) (by linarith) (by linarith))
     (fun h => one_ne_zero (congrFun h true))
-    (discriminant_quadSepChain_mulVec_alt p hp0.le hp1.le)
+    (by simpa only [h2p] using
+      discriminant_quadSepChain_mulVec_alt (δ / 2) (by linarith) (by linarith))
     (abs_lt.mpr ⟨by linarith, by linarith⟩)
-  refine ⟨P, PMF.uniformOfFintype Bool,
-    szegedyEigenvecPos P (Complex.ofReal ∘ quadSepAltVec) (Real.arccos (1 - 2 * p)),
-    isReversible_quadSepChain p hp0.le hp1.le, uniformBool_ne_zero,
+  exact ⟨_, uniformBool, _, isReversible_quadSepChain _ _ _, uniformBool_ne_zero,
     by rw [spectralGap_quadSepChain, h2p],
     by rw [absSpectralGap_quadSepChain, h2p, abs_of_nonneg (by linarith), sub_sub_cancel],
-    hψ, by simpa only [h2p] using hstep, by simpa only [h2p] using hwalk,
-    abs_arg_exp_I_mul_arccos (1 - δ),
-    by rw [norm_exp_I_mul_arccos_sub_one (by linarith) (by linarith),
-      show 2 * (1 - (1 - δ)) = 2 * δ by ring],
-    ?_, by rw [norm_exp_two_I_mul_arccos_sub_one, show 1 - (1 - δ) ^ 2 = δ * (2 - δ) by ring]⟩
-  have hhalf : Real.arccos (1 - δ) ≤ Real.pi / 2 :=
-    Real.arccos_zero ▸ Real.arccos_le_arccos (by linarith)
-  rw [abs_arg_exp_two_I_mul_arccos]
-  exact min_eq_left (by linarith)
+    hψ, hstep, hwalk, abs_arg_exp_I_mul_arccos (1 - δ),
+    by rw [norm_exp_I_mul_arccos_sub_one (by linarith) (by linarith), sub_sub_cancel],
+    (abs_arg_exp_two_I_mul_arccos (1 - δ)).trans <| min_eq_left <| by
+      linarith [Real.arccos_zero ▸ Real.arccos_le_arccos (show (0 : ℝ) ≤ 1 - δ by linarith)],
+    by rw [norm_exp_two_I_mul_arccos_sub_one, show 1 - (1 - δ) ^ 2 = δ * (2 - δ) by ring]⟩
 
 /-- Non-vacuous asymptotic quadratic separation for `szegedyStep`. -/
 theorem exists_reversible_szegedyStep_quadratic_separation (C : ℝ) :
@@ -3349,13 +3049,12 @@ theorem exists_reversible_szegedyStep_quadratic_separation (C : ℝ) :
   obtain ⟨δ, hδ0, hδ1, hCδ⟩ := exists_small_delta_for_quadratic_sep C
   obtain ⟨P, π, ψ, hrev, hpos, hgap, habs, hψ, hstep, _, harg, hnorm, _, _⟩ :=
     exists_reversible_with_exact_szegedy_eigenphase hδ0 hδ1
-  set lam := Complex.exp (Complex.I * (Real.arccos (1 - δ) : ℂ))
-  have hsqrt_le := sqrt_two_mul_le_arccos hδ0.le (by linarith)
-  have hne1 : lam ≠ 1 := fun h1 =>
-    (Real.sqrt_pos.mpr (by linarith : 0 < 2 * δ)).ne (by rwa [h1, sub_self, norm_zero] at hnorm)
-  have hlt := Real.sqrt_lt_sqrt hδ0.le (by linarith : δ < 2 * δ)
-  refine ⟨P, π, lam, ψ, hrev, hpos, habs.symm ▸ hδ0, hgap.trans habs.symm, hψ, hstep, hne1,
-    ?_, by rwa [habs], ?_, ?_⟩ <;> simp only [habs, harg, hnorm] <;> linarith
+  refine ⟨P, π, _, ψ, hrev, hpos, habs.symm ▸ hδ0, hgap.trans habs.symm, hψ, hstep,
+    fun h1 => (Real.sqrt_pos.mpr (by linarith : 0 < 2 * δ)).ne
+      (by rwa [h1, sub_self, norm_zero] at hnorm),
+    ?_, by rwa [habs], ?_, ?_⟩ <;> simp only [habs, harg, hnorm] <;>
+      linarith [sqrt_two_mul_le_arccos hδ0.le (by linarith),
+        Real.sqrt_lt_sqrt hδ0.le (by linarith : δ < 2 * δ)]
 
 /-- Non-vacuous asymptotic quadratic separation for `szegedyWalk`. -/
 theorem exists_reversible_szegedyWalk_quadratic_separation (C : ℝ) :
@@ -3370,16 +3069,14 @@ theorem exists_reversible_szegedyWalk_quadratic_separation (C : ℝ) :
   obtain ⟨δ, hδ0, hδ1, hCδ⟩ := exists_small_delta_for_quadratic_sep C
   obtain ⟨P, π, ψ, hrev, hpos, hgap, habs, hψ, _, hwalk, _, _, harg2, hnorm2⟩ :=
     exists_reversible_with_exact_szegedy_eigenphase hδ0 hδ1
-  set lam := Complex.exp (2 * Complex.I * (Real.arccos (1 - δ) : ℂ))
-  have hsqrt_le := sqrt_two_mul_le_arccos hδ0.le (by linarith)
-  have hne1 : lam ≠ 1 := fun h1 =>
-    (mul_pos two_pos (Real.sqrt_pos.mpr (mul_pos hδ0 (by linarith : 0 < 2 - δ)))).ne
-      (by rwa [h1, sub_self, norm_zero] at hnorm2)
-  have hlt1 := Real.sqrt_lt_sqrt hδ0.le (by linarith : δ < 2 * δ)
-  have hle2 := Real.sqrt_le_sqrt (le_mul_of_one_le_right hδ0.le (by linarith : 1 ≤ 2 - δ))
-  have hpos_s := Real.sqrt_pos.mpr hδ0
-  refine ⟨P, π, lam, ψ, hrev, hpos, habs.symm ▸ hδ0, hgap.trans habs.symm, hψ, hwalk, hne1,
-    ?_, by rwa [habs], ?_, ?_, ?_⟩ <;> simp only [habs, harg2, hnorm2] <;> linarith
+  refine ⟨P, π, _, ψ, hrev, hpos, habs.symm ▸ hδ0, hgap.trans habs.symm, hψ, hwalk,
+    fun h1 => (mul_pos two_pos (Real.sqrt_pos.mpr (mul_pos hδ0 (by linarith : 0 < 2 - δ)))).ne
+      (by rwa [h1, sub_self, norm_zero] at hnorm2),
+    ?_, by rwa [habs], ?_, ?_, ?_⟩ <;> simp only [habs, harg2, hnorm2] <;>
+      linarith [sqrt_two_mul_le_arccos hδ0.le (by linarith),
+        Real.sqrt_lt_sqrt hδ0.le (by linarith : δ < 2 * δ),
+        Real.sqrt_le_sqrt (le_mul_of_one_le_right hδ0.le (by linarith : 1 ≤ 2 - δ)),
+        Real.sqrt_pos.mpr hδ0]
 
 /-- Unconditional asymptotic quadratic separation between the classical gap `δ` and `2√(2δ)`. -/
 theorem exists_reversible_quadratic_gap_separation (C : ℝ) :
@@ -3398,16 +3095,12 @@ theorem exists_reversible_spectralGap_pos_absSpectralGap_zero :
       P.IsReversible π ∧ (∀ x : Bool, π x ≠ 0) ∧
       P.spectralGap π = 2 ∧ P.absSpectralGap π = 0 ∧ ψ ≠ 0 ∧
       (szegedyStep P).mulVec ψ = (-1 : ℂ) • ψ ∧ (szegedyWalk P).mulVec ψ = (1 : ℂ) • ψ := by
-  set P := quadSepChain 1 (by norm_num) (by norm_num)
-  have hD : (discriminant P).mulVec quadSepAltVec = (-1 : ℝ) • quadSepAltVec := by
-    simpa only [P, show (1 : ℝ) - 2 * 1 = -1 by norm_num] using
-      discriminant_quadSepChain_mulVec_alt 1 (by norm_num) (by norm_num)
-  obtain ⟨_, hψ, hstep, hwalk⟩ :=
-    szegedyForward_eigen_neg_one P (fun h => one_ne_zero (congrFun h true)) hD
-  exact ⟨P, uniformBool,
-    (szegedyIsometryA P).mulVec (Complex.ofReal ∘ quadSepAltVec),
-    isReversible_quadSepChain 1 (by norm_num) (by norm_num), uniformBool_ne_zero,
-    by norm_num [P, spectralGap_quadSepChain], by norm_num [P, absSpectralGap_quadSepChain],
-    hψ, by rw [hstep, neg_one_smul], by rw [hwalk, one_smul]⟩
+  obtain ⟨_, hψ, hstep, hwalk⟩ := szegedyForward_eigen_neg_one (quadSepChain 1 zero_le_one le_rfl)
+    (fun h => one_ne_zero (congrFun h true))
+    (by simpa only [show (1 : ℝ) - 2 * 1 = -1 by norm_num] using
+      discriminant_quadSepChain_mulVec_alt 1 zero_le_one le_rfl)
+  exact ⟨_, uniformBool, _, isReversible_quadSepChain 1 zero_le_one le_rfl, uniformBool_ne_zero,
+    by norm_num [spectralGap_quadSepChain], by norm_num [absSpectralGap_quadSepChain],
+    hψ, by simpa using hstep, by simpa using hwalk⟩
 
 end Cslib.Quantum
