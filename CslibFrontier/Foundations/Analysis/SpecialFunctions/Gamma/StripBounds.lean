@@ -14,7 +14,7 @@ import Mathlib.Analysis.Real.Pi.Bounds
 /-!
 # Gamma bounds in strips and right half-planes
 
-Euler-integral, vertical-strip, explicit-constant Stirling-type right-half-plane, and
+Euler-integral, vertical-strip, elementary explicit-constant right-half-plane growth, and
 finite-order bounds for `Real.Gamma`, `Complex.Gamma`, and Deligne's archimedean factor
 `Complex.Gammaℝ`.
 
@@ -23,7 +23,8 @@ finite-order bounds for `Real.Gamma`, `Complex.Gamma`, and Deligne's archimedean
 * `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.le_one_of_mem_Icc`:
   `Real.Gamma x ≤ 1` for `x ∈ Set.Icc 1 2`.
 * `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.norm_le_Gamma_re`:
-  `‖Complex.Gamma z‖ ≤ Real.Gamma z.re` for `0 < z.re` ([DLMF], §5.2.1, §5.6.6).
+  `‖Complex.Gamma z‖ ≤ Real.Gamma z.re` for `0 < z.re` ([DLMF], §5.6(ii) Eq. 5.6.6 restricted
+  to `0 < z.re`, via §5.2(i) Eq. 5.2.1).
 * `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.norm_le_one`,
   `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.norm_sq_le_Gamma_re_sq`,
   `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.norm_sq_le_norm_sq_Gamma_re`:
@@ -33,15 +34,20 @@ finite-order bounds for `Real.Gamma`, `Complex.Gamma`, and Deligne's archimedean
 * `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.stirling_bound_re_ge_zero`,
   `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.half_bound_re_ge_zero`,
   `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.gammaReal_bound_re_ge_zero`:
-  explicit-constant (`C = 1`) Stirling-type bounds `≤ Real.exp (‖s‖ * Real.log (1 + ‖s‖))` for
-  `0 ≤ s.re` and `1 ≤ ‖s‖`.
+  elementary explicit-constant (`C = 1`) right-half-plane growth bounds
+  `≤ Real.exp (‖s‖ * Real.log (1 + ‖s‖))` for `0 ≤ s.re` and `1 ≤ ‖s‖` (proved by iterating
+  `Complex.Gamma_add_one` into `[1, 2]`, omitting Stirling's `e^{-Re s}`, `s^{-1/2}`,
+  vertical-decay, and `√(2π)` factors).
 * `Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.gammaReal_finite_order`:
   `‖Complex.Gammaℝ s‖ ≤ Real.exp (‖s‖ ^ 2)` (`A = 1`, `B = 2`) for `0 ≤ s.re` and `1 ≤ ‖s‖`.
 
 ## References
 
-* [DLMF], §5.2(i) Eq. 5.2.1, §5.5(i) Eq. 5.5.1, §5.6(ii) Eq. 5.6.6, and §5.11(i)–(ii) for
-  Stirling bounds in the right half-plane.
+* [DLMF], §5.6(ii) Eq. 5.6.6 (`|Γ(x + i y)| ≤ |Γ(x)|`, proved here on `0 < x` in
+  `norm_le_Gamma_re`), using Mathlib's Euler integral (§5.2(i) Eq. 5.2.1) and recurrence
+  `Γ(z + 1) = z Γ(z)` (§5.5(i) Eq. 5.5.1) as proof inputs. The right-half-plane upper bounds
+  `≤ Real.exp (‖s‖ * Real.log (1 + ‖s‖))` below are elementary recurrence bounds rather than
+  Stirling's asymptotic expansion or remainder bounds ([DLMF], §5.11).
 * Ported, consolidated, and adapted from `GammaBounds.lean` and the `Gamma` submodule
   (`IntegralBounds.lean`, `GammaStirlingAux.lean`, `StripBounds.lean`) in
   [`AlexKontorovich/PrimeNumberTheoremAnd`](https://github.com/AlexKontorovich/PrimeNumberTheoremAnd/tree/471f10c8164d59ed782680c5cd5d884e632e43c9)
@@ -64,7 +70,8 @@ theorem le_one_of_mem_Icc {x : ℝ} (hx : x ∈ Set.Icc 1 2) : Real.Gamma x ≤ 
   simp only [smul_eq_mul, Real.Gamma_one, Real.Gamma_two, mul_one] at hconv
   simpa only [show 2 - x + (x - 1) * 2 = x by ring, show 2 - x + (x - 1) = 1 by ring] using hconv
 
-/-- The Euler integral gives `‖Γ z‖ ≤ Γ (re z)` for `0 < re z` ([DLMF], §5.2.1, §5.6.6). -/
+/-- The Euler integral gives `‖Γ z‖ ≤ Γ (re z)` for `0 < re z` ([DLMF], §5.6(ii) Eq. 5.6.6 on
+`0 < re z`, via §5.2(i) Eq. 5.2.1). -/
 theorem norm_le_Gamma_re {z : ℂ} (hz : 0 < z.re) : ‖Complex.Gamma z‖ ≤ Real.Gamma z.re := by
   rw [Complex.Gamma_eq_integral hz, Real.Gamma_eq_integral hz]
   refine (norm_integral_le_integral_norm _).trans_eq
@@ -122,7 +129,7 @@ theorem norm_le_strip {w : ℂ} {a : ℝ} (ha : 0 < a) (hw_lo : a ≤ w.re) (hw_
   exact add_le_add ((integral_GammaIntegrand_Ioc_le hw_pos).trans
     (one_div_le_one_div_of_le ha hw_lo)) (integral_exp_neg_rpow_Ioi_one_le hw_pos hw_hi)
 
-/-! ## Right-half-plane shifting and explicit-constant Stirling bounds -/
+/-! ## Right-half-plane shifting and elementary explicit-constant growth bounds -/
 
 private lemma norm_Gamma_le_norm_Gamma_sub_mul_pow :
     ∀ {n : ℕ} {s : ℂ}, (n : ℝ) + 1 ≤ s.re →
@@ -169,8 +176,10 @@ private lemma norm_Gamma_le_rpow_of_re_ge_one {s : ℂ} (hs : 1 ≤ s.re) :
     Real.rpow_le_rpow_of_exponent_le (by linarith [norm_nonneg s])
       (by linarith [Complex.re_le_norm s])
 
-/-- **Explicit-constant Stirling-type upper bound for `Re(s) ≥ 0` and `‖s‖ ≥ 1`** ([DLMF], §5.11):
-`‖Γ(s)‖ ≤ exp (‖s‖ · log (1 + ‖s‖))`. -/
+/-- **Elementary explicit-constant right-half-plane growth bound for `Re(s) ≥ 0` and `‖s‖ ≥ 1`**:
+`‖Γ(s)‖ ≤ exp (‖s‖ · log (1 + ‖s‖))`. Proved by iterating `Complex.Gamma_add_one` into `[1, 2]`
+rather than Stirling's asymptotic expansion; omits the `e^{-Re s}`, `s^{-1/2}`, vertical-decay,
+and `√(2π)` factors. -/
 theorem stirling_bound_re_ge_zero {s : ℂ} (hs_re : 0 ≤ s.re) (hs_norm : 1 ≤ ‖s‖) :
     ‖Complex.Gamma s‖ ≤ Real.exp (‖s‖ * Real.log (1 + ‖s‖)) := by
   by_cases hs_ge_one : 1 ≤ s.re
@@ -190,8 +199,8 @@ private lemma norm_Gamma_le_two_mul_norm_Gamma_add_one {z : ℂ} (hz_lb : (1 / 2
     (by simpa [one_div] using one_div_le_one_div_of_le (by norm_num : (0 : ℝ) < 1 / 2) hz_lb)
     (norm_nonneg _)
 
-/-- Explicit-constant Stirling-type bound specialized to `Γ(s / 2)` for `re s ≥ 0` and
-`1 ≤ ‖s‖`. -/
+/-- Elementary explicit-constant right-half-plane growth bound specialized to `Γ(s / 2)` for
+`0 ≤ s.re` and `1 ≤ ‖s‖`. -/
 theorem half_bound_re_ge_zero {s : ℂ} (hs_re : 0 ≤ s.re) (hs_norm : 1 ≤ ‖s‖) :
     ‖Complex.Gamma (s / 2)‖ ≤ Real.exp (‖s‖ * Real.log (1 + ‖s‖)) := by
   by_cases hs2 : 2 ≤ s.re
@@ -217,7 +226,7 @@ theorem half_bound_re_ge_zero {s : ℂ} (hs_re : 0 ≤ s.re) (hs_norm : 1 ≤ �
       ‖Complex.Gamma (s / 2)‖ ≤ 2).trans
       (by simpa [Real.exp_log zero_lt_two] using Real.exp_le_exp.mpr hlog2)
 
-/-- Explicit-constant Stirling-type bound for Deligne's archimedean factor
+/-- Elementary explicit-constant right-half-plane growth bound for Deligne's archimedean factor
 `Complex.Gammaℝ s = π ^ (-s / 2) * Γ(s / 2)` on `0 ≤ s.re` and `1 ≤ ‖s‖`. -/
 theorem gammaReal_bound_re_ge_zero {s : ℂ} (hs_re : 0 ≤ s.re) (hs_norm : 1 ≤ ‖s‖) :
     ‖Complex.Gammaℝ s‖ ≤ Real.exp (‖s‖ * Real.log (1 + ‖s‖)) := by
@@ -238,5 +247,83 @@ theorem gammaReal_finite_order {s : ℂ} (hs_re : 0 ≤ s.re) (hs_norm : 1 ≤ �
   exact mul_le_mul_of_nonneg_left
     ((Real.log_le_iff_le_exp (by positivity)).mpr (by linarith [Real.add_one_le_exp ‖s‖]))
     (norm_nonneg s)
+
+-- Positive witness: strip comparison on `1 / 2 + I` and boundary right-half-plane bounds at `I`.
+private example :
+    ‖Complex.Gamma ((1 / 2 : ℂ) + I)‖ ≤ Real.Gamma (1 / 2) ∧
+    ‖Complex.Gamma ((1 / 2 : ℂ) + I)‖ ≤ 2 + Real.exp (-1) ∧
+    ‖Complex.Gamma I‖ ≤ Real.exp (‖(I : ℂ)‖ * Real.log (1 + ‖(I : ℂ)‖)) ∧
+    ‖Complex.Gamma (I / 2)‖ ≤ Real.exp (‖(I : ℂ)‖ * Real.log (1 + ‖(I : ℂ)‖)) ∧
+    ‖Complex.Gammaℝ I‖ ≤ Real.exp (‖(I : ℂ)‖ * Real.log (1 + ‖(I : ℂ)‖)) ∧
+    ‖Complex.Gammaℝ I‖ ≤ Real.exp (‖(I : ℂ)‖ ^ 2) := by
+  have hre : ((1 / 2 : ℂ) + I).re = 1 / 2 := by simp
+  refine ⟨?_, ?_,
+    stirling_bound_re_ge_zero (by simp) (by simp),
+    half_bound_re_ge_zero (by simp) (by simp),
+    gammaReal_bound_re_ge_zero (by simp) (by simp),
+    gammaReal_finite_order (by simp) (by simp)⟩
+  · simpa only [hre] using norm_le_Gamma_re (z := (1 / 2 : ℂ) + I) (by linarith)
+  · simpa only [one_div_one_div] using
+      norm_le_strip (w := (1 / 2 : ℂ) + I) (a := 1 / 2) (by norm_num) (by linarith) (by linarith)
+
+-- Negative/boundary witness: (1) `0 < z.re` cannot be dropped from `norm_le_Gamma_re` (at
+-- `z = -1 / 2`, `Real.Gamma (-1 / 2) < 0`); (2) `1 ≤ ‖s‖` cannot be dropped from
+-- `stirling_bound_re_ge_zero` (at `s = 1 / 2`, `√π > √(3 / 2)`); (3) the proved RHS omits
+-- Stirling's `e^{-Re s}` factor at `s = 5` and vertical decay at `s = 100 * I`.
+private example :
+    ¬ (‖Complex.Gamma (-1 / 2 : ℂ)‖ ≤ Real.Gamma (-1 / 2 : ℂ).re) ∧
+    ¬ (‖Complex.Gamma (1 / 2 : ℂ)‖ ≤
+      Real.exp (‖(1 / 2 : ℂ)‖ * Real.log (1 + ‖(1 / 2 : ℂ)‖))) ∧
+    Real.exp (5 : ℝ) * ‖Complex.Gamma (5 : ℂ)‖ <
+      Real.exp (‖(5 : ℂ)‖ * Real.log (1 + ‖(5 : ℂ)‖)) ∧
+    (‖Complex.Gamma (100 * I : ℂ)‖ ≤ 1 / 100 ∧
+      Real.exp (‖(100 * I : ℂ)‖ * Real.log (1 + ‖(100 * I : ℂ)‖)) = (101 : ℝ) ^ 100) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have hpos : 0 < Real.Gamma (1 / 2) := Real.Gamma_pos_of_pos (by norm_num)
+    have hrec : Real.Gamma (1 / 2) = (-1 / 2) * Real.Gamma (-1 / 2) := by
+      simpa only [show (-1 / 2 : ℝ) + 1 = 1 / 2 by norm_num] using
+        Real.Gamma_add_one (by norm_num : (-1 / 2 : ℝ) ≠ 0)
+    have hre : (-1 / 2 : ℂ).re = -1 / 2 := by simp
+    rw [hre]
+    linarith [norm_nonneg (Complex.Gamma (-1 / 2 : ℂ))]
+  · have hnorm : ‖(1 / 2 : ℂ)‖ = 1 / 2 := by norm_num
+    have hlhs : ‖Complex.Gamma (1 / 2 : ℂ)‖ = Real.sqrt Real.pi := by
+      rw [Complex.Gamma_one_half_eq, Complex.norm_cpow_eq_rpow_re_of_pos Real.pi_pos,
+        Real.sqrt_eq_rpow]
+      norm_num
+    have hrhs : Real.exp (‖(1 / 2 : ℂ)‖ * Real.log (1 + ‖(1 / 2 : ℂ)‖)) = Real.sqrt (3 / 2) := by
+      rw [hnorm, show (1 : ℝ) + 1 / 2 = 3 / 2 by norm_num, mul_comm,
+        ← Real.rpow_def_of_pos (by norm_num), Real.sqrt_eq_rpow]
+    rw [hlhs, hrhs]
+    exact not_le.mpr (Real.sqrt_lt_sqrt (by norm_num) (by linarith [Real.pi_gt_three]))
+  · have hΓ5 : ‖Complex.Gamma (5 : ℂ)‖ = 24 := by
+      rw [show (5 : ℂ) = ((4 : ℕ) : ℂ) + 1 by norm_num, Complex.Gamma_nat_eq_factorial 4]
+      norm_num [Nat.factorial]
+    have hnorm5 : ‖(5 : ℂ)‖ = 5 := by norm_num
+    have hrhs5 : Real.exp (‖(5 : ℂ)‖ * Real.log (1 + ‖(5 : ℂ)‖)) = (6 : ℝ) ^ 5 := by
+      rw [hnorm5, show (1 : ℝ) + 5 = 6 by norm_num, mul_comm,
+        ← Real.rpow_def_of_pos (by norm_num), show (5 : ℝ) = ((5 : ℕ) : ℝ) by norm_num,
+        Real.rpow_natCast]
+    have hexp_q : Real.exp (1 / 4 : ℝ) ≤ 4 / 3 := by
+      have h1 : (3 / 4 : ℝ) ≤ Real.exp (-1 / 4) := by
+        simpa only [show (-1 / 4 : ℝ) + 1 = 3 / 4 by norm_num] using
+          Real.add_one_le_exp (-1 / 4 : ℝ)
+      rw [neg_div, Real.exp_neg] at h1
+      have h2 := inv_anti₀ (by norm_num : (0 : ℝ) < 3 / 4) h1
+      simpa only [inv_inv, inv_div] using h2
+    have hexp5 : Real.exp (5 : ℝ) ≤ (4 / 3 : ℝ) ^ 20 := by
+      rw [show (5 : ℝ) = ((20 : ℕ) : ℝ) * (1 / 4 : ℝ) by norm_num, Real.exp_natCast_mul]
+      exact pow_le_pow_left₀ (Real.exp_pos _).le hexp_q 20
+    rw [hΓ5, hrhs5]
+    nlinarith [show ((4 / 3 : ℝ) ^ 20) * 24 < (6 : ℝ) ^ 5 by norm_num]
+  · have hne : (100 * I : ℂ) ≠ 0 := by simp
+    have hrec := congrArg norm (Complex.Gamma_add_one (100 * I : ℂ) hne)
+    rw [norm_mul, show ‖(100 * I : ℂ)‖ = 100 by simp] at hrec
+    have h1 : ‖Complex.Gamma ((100 * I : ℂ) + 1)‖ ≤ 1 := norm_le_one (by simp) (by simp)
+    linarith
+  · have hnorm : ‖(100 * I : ℂ)‖ = 100 := by simp
+    rw [hnorm, show (1 : ℝ) + 100 = 101 by norm_num, mul_comm,
+      ← Real.rpow_def_of_pos (by norm_num), show (100 : ℝ) = ((100 : ℕ) : ℝ) by norm_num,
+      Real.rpow_natCast]
 
 end Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma
