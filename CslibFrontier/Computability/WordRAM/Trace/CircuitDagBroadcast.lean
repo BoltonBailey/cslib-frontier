@@ -29,7 +29,8 @@ new nodes.
 * `DagState.buildBroadcast`, `DagState.buildRouteValues`: `broadcastCircuit` and
   `routeValuesCircuit` for a key on the first `k` header bits tagged by bit `k`.
 * `DagState.buildCompactLookup`: the instruction lookup
-  `Cslib.WordRAM.RegisterTrace.Compiler.compactLookup`.
+  `Cslib.WordRAM.RegisterTrace.Compiler.compactLookup`, from the instruction count and the
+  program-table columns.
 
 ## Main results
 
@@ -147,30 +148,34 @@ theorem buildRouteValues_spec [DagSubstMap S]
     by simpa only [routeValuesCircuit, routeValuesCircuit.answerWiring] using hres,
     by rw [push_length, hlen8]; simp only [push_length, hlen2, hlen1]; omega⟩
 
-/-- Append `compactLookup w ticks p`: a substitution node that lays out the request rows and one
-source row per program-table entry, the value routing, and a wiring that keeps the request
-rows. -/
-def buildCompactLookup {r : ℕ} (s : DagState WireExpr SubstExpr Compiler.AugFamily)
-    (w ticks : ℕ) (p : List (Jobs.Instruction .exact r)) :
+/-- Append the instruction lookup for `progLen` instructions whose program-table columns are
+`opcodes`, `argsA`, `argsB` and `argsC`: a substitution node `DagWires.compactLookupSubstExpr`
+that lays out the request rows and one source row per program-table entry, the value routing, and
+a wiring that keeps the request rows. `buildCompactLookup_spec` identifies it with
+`compactLookup w ticks p` when `progLen = p.length` and the columns list the opcodes and the
+first, second and third operands of `p`, as `DagWires.programColumn` lists them. -/
+def buildCompactLookup (s : DagState WireExpr SubstExpr Compiler.AugFamily)
+    (w ticks progLen : ℕ) (opcodes argsA argsB argsC : List ℕ) :
     DagState WireExpr SubstExpr Compiler.AugFamily × ℕ :=
-  let k := Compiler.pcBits p.length
+  let k := Compiler.pcBits progLen
   let v := 5 + (w + (w + w))
   let d := batchLookupCircuit.depth ticks k
   let (s, sub) := s.push (.subst (ticks * k) (arity d * (k + 1 + v))
-    (Compiler.DagWires.compactLookupSubstExpr w ticks p.length
-      (Compiler.DagWires.programColumn p (·.opcode)) (Compiler.DagWires.programColumn p (·.first))
-      (Compiler.DagWires.programColumn p (·.second))
-      (Compiler.DagWires.programColumn p (·.third))))
+    (Compiler.DagWires.compactLookupSubstExpr w ticks progLen opcodes argsA argsB argsC))
   let (s, rt) := s.buildRouteValues k d v
   let (s, inner) := s.push (.comp (ticks * k) rt sub)
   let (s, outw) := s.push (.wire (arity d * v) (ticks * v) idE)
   s.push (.comp (ticks * k) outw inner)
 
 /-- From a valid state, `buildCompactLookup` appends `27 + 68 * d` nodes, where `d` is the sorting
-depth of the batch lookup, and realizes the instruction lookup `compactLookup w ticks p`. -/
+depth of the batch lookup, and realizes the instruction lookup `compactLookup w ticks p` from the
+instruction count of `p` and the columns `DagWires.programColumn p` of its opcodes and its first,
+second and third operands. -/
 theorem buildCompactLookup_spec {r : ℕ} {s : DagState WireExpr SubstExpr Compiler.AugFamily}
     (hV : s.Valid) (w ticks : ℕ) (p : List (Jobs.Instruction .exact r)) :
-    let res := s.buildCompactLookup w ticks p
+    let res := s.buildCompactLookup w ticks p.length (Compiler.DagWires.programColumn p (·.opcode))
+      (Compiler.DagWires.programColumn p (·.first)) (Compiler.DagWires.programColumn p (·.second))
+      (Compiler.DagWires.programColumn p (·.third))
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (Compiler.compactLookup w ticks p) ∧
       res.1.nodes.length = s.nodes.length + 27 +
         68 * batchLookupCircuit.depth ticks (Compiler.pcBits p.length) := by

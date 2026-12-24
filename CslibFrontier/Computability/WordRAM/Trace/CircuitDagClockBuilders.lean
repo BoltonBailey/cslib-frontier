@@ -28,6 +28,8 @@ specs take the code of each leaf they read as a hypothesis.
 ## Main definitions
 
 * `ClockLeaves`: the raw codes of the leaf circuits of one clock and the program table.
+* `ClockLeaves.ofFamilies`: the table of a clock with given uniform families and program, and
+  `ClockLeaves.HoldsProgram`: the table holds the program table of a given program.
 * `DagState.buildShiftRows`, `DagState.buildPrepare`, `DagState.buildInstructionDecoder`,
   `DagState.buildJointRaw`, `DagState.buildAfterFetch`: the action frontend of a clock row.
 * `DagState.buildJoin`, `DagState.buildRowAux`, `DagState.buildComparisonBankRaw`,
@@ -54,12 +56,14 @@ instruction fetch. The builders read their leaves from this table, so they compu
 alone.
 
 The clock has `r` registers of `w` bits, rows of bus width `k` and program `p`. Each field is meant
-to hold the value its docstring names. The structure does not enforce this: each `_spec` assumes
-the equation for every field it reads. `DagState.buildJointRaw` reads `familyCode` and `aluCode`,
-`DagState.buildComparisonBankRaw` reads `allInputsCode`, `selCode` and `cmpCode`, and
-`DagState.buildEmitRowRaw` reads `emitCode`. The fetch fields `addrCode`, `progLen`, `opcodes`,
-`argsA`, `argsB` and `argsC` are read by the instruction-fetch builders of the next part of
-#8623. -/
+to hold the value its docstring names, and `ClockLeaves.ofFamilies` fills every field so. The
+structure does not enforce this: each `_spec` either assumes what it needs about the fields it
+reads, an equation for each leaf code and `ClockLeaves.HoldsProgram` for the program table, or is
+stated for `ClockLeaves.ofFamilies`. `DagState.buildJointRaw` reads `familyCode` and `aluCode`,
+`DagState.buildComparisonBankRaw` reads `allInputsCode`, `selCode` and `cmpCode`,
+`DagState.buildEmitRowRaw` reads `emitCode`, `DagState.buildFetchRowsRaw` reads `addrCode`, and
+`DagState.buildFetchRaw` reads the program table `progLen`, `opcodes`, `argsA`, `argsB` and
+`argsC`. -/
 structure ClockLeaves where
   /-- Meant to hold the code of `addr.circuitry (p.length, k)` for the address family `addr`. -/
   addrCode : List (Circuits.Boolean.Op × List ℕ) × List ℕ
@@ -85,6 +89,41 @@ structure ClockLeaves where
   argsB : List ℕ
   /-- Meant to hold the `2 ^ pcBits progLen` third operands of `p`, padded. -/
   argsC : List ℕ
+
+/-- The `ClockLeaves` of a clock with event family `emit`, address family `addr`, selector family
+`sel`, row-adjacency family `cmp`, control family `family`, arithmetic family `alu`, words of `w`
+bits, rows of bus width `k` and program `p`: every field holds the value its docstring names. -/
+def ClockLeaves.ofFamilies (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
+    (alu : ExactArithmetic.Family) {r : ℕ} (w k : ℕ) (p : List (Jobs.Instruction .exact r)) :
+    ClockLeaves where
+  addrCode := (addr.circuitry (p.length, k)).code
+  familyCode := (family.circuitry r w).code
+  aluCode := (alu.circuitry r w).code
+  allInputsCode := (OutputBuses.allInputs r w k).code
+  selCode := (sel.circuitry (0, k)).code
+  cmpCode := (cmp.circuitry r k).code
+  emitCode := (emit.circuitry w k).code
+  progLen := p.length
+  opcodes := DagWires.programColumn p (·.opcode)
+  argsA := DagWires.programColumn p (·.first)
+  argsB := DagWires.programColumn p (·.second)
+  argsC := DagWires.programColumn p (·.third)
+
+/-- `L` holds the program table of `p`: its instruction count, and the columns
+`DagWires.programColumn p` of the opcodes and of the first, second and third operands of `p`. -/
+structure ClockLeaves.HoldsProgram (L : ClockLeaves) {r : ℕ}
+    (p : List (Jobs.Instruction .exact r)) : Prop where
+  /-- `progLen` is the instruction count of `p`. -/
+  progLen_eq : L.progLen = p.length
+  /-- `opcodes` lists the opcodes of `p`. -/
+  opcodes_eq : L.opcodes = DagWires.programColumn p (·.opcode)
+  /-- `argsA` lists the first operands of `p`. -/
+  argsA_eq : L.argsA = DagWires.programColumn p (·.first)
+  /-- `argsB` lists the second operands of `p`. -/
+  argsB_eq : L.argsB = DagWires.programColumn p (·.second)
+  /-- `argsC` lists the third operands of `p`. -/
+  argsC_eq : L.argsC = DagWires.programColumn p (·.third)
 
 end Cslib.WordRAM.RegisterTrace.Compiler
 
