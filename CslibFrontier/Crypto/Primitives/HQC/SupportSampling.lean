@@ -30,6 +30,8 @@ a separate cryptographic obligation. This module does not analyze decryption fai
 ## Main definitions
 
 * `Cslib.Crypto.HQC.resolveSupport`: the descending collision-replacement pass.
+* `Cslib.Crypto.HQC.scanSupport`: the descending array scan, backed in compiled code by
+  `Cslib.Crypto.HQC.scanSupportImpl`.
 * `Cslib.Crypto.HQC.sampleSupportFrom`: draw every candidate before resolving collisions.
 * `Cslib.Crypto.HQC.sampleSupport2`: the finite-bit algorithm, with a generalized word width.
 
@@ -83,6 +85,80 @@ theorem toFinset_scanSupport {offset count : ℕ} (candidates : Fin count → �
       foldl_replaceOnCollision]
     simp only [← List.mem_toFinset, ih]
     rfl
+
+private def scanSupportAtAux (offset : ℕ) {count : ℕ} (candidates : Fin count → ℕ)
+    (target : ℕ) (seen : Std.HashSet ℕ) : (rem : ℕ) → rem ≤ count → ℕ
+  | 0, _ => 0
+  | rem + 1, h =>
+    let c := candidates ⟨rem, h⟩
+    let v := if seen.contains c then offset + rem else c
+    if rem = target then v
+    else scanSupportAtAux offset candidates target (seen.insert v) rem (Nat.le_of_succ_le h)
+
+private theorem scanSupport_shift (offset : ℕ) {count : ℕ} (candidates : Fin count → ℕ)
+    (rem k : ℕ) (hk : rem + k = count) (j : Fin k) :
+    scanSupport offset candidates ⟨rem + j.val, by omega⟩ =
+      scanSupport (offset + rem) (fun t : Fin k => candidates ⟨rem + t.val, by omega⟩) j := by
+  induction rem generalizing offset count with
+  | zero =>
+    obtain rfl : k = count := by omega
+    simp
+  | succ rem ih =>
+    obtain ⟨count', rfl⟩ : ∃ count', count = count' + 1 := ⟨rem + k, by omega⟩
+    have hidx : (⟨rem + 1 + j.val, by omega⟩ : Fin (count' + 1)) =
+        (⟨rem + j.val, by omega⟩ : Fin count').succ := Fin.ext (by simp; omega)
+    rw [hidx, scanSupport, Fin.cons_succ, ih (offset + 1) (Fin.tail candidates) (by omega)]
+    have htail : (fun t : Fin k => Fin.tail candidates ⟨rem + t.val, by omega⟩) =
+        fun t : Fin k => candidates ⟨rem + 1 + t.val, by omega⟩ :=
+      funext fun t => congrArg candidates (Fin.ext (by dsimp [Fin.tail]; omega))
+    rw [show offset + 1 + rem = offset + (rem + 1) by omega, htail]
+
+private theorem scanSupportAtAux_eq (offset : ℕ) {count : ℕ} (candidates : Fin count → ℕ)
+    (i : Fin count) (rem k : ℕ) (hk : rem + k = count) (hi : i.val < rem)
+    (seen : Std.HashSet ℕ)
+    (hseen : ∀ x, x ∈ seen ↔ x ∈ List.ofFn (scanSupport (offset + rem)
+      (fun j : Fin k => candidates ⟨rem + j.val, by omega⟩))) :
+    scanSupportAtAux offset candidates i.val seen rem (by omega) =
+      scanSupport offset candidates i := by
+  induction rem generalizing k seen with
+  | zero => omega
+  | succ rem ih =>
+    have htail : Fin.tail (fun j : Fin (k + 1) => candidates ⟨rem + j.val, by omega⟩) =
+        fun j : Fin k => candidates ⟨rem + 1 + j.val, by omega⟩ :=
+      funext fun j => congrArg candidates (Fin.ext (by dsimp [Fin.tail]; omega))
+    have hhead : (if seen.contains (candidates ⟨rem, by omega⟩) then offset + rem
+        else candidates ⟨rem, by omega⟩) =
+        scanSupport (offset + rem)
+          (fun j : Fin (k + 1) => candidates ⟨rem + j.val, by omega⟩) 0 := by
+      simp only [scanSupport, Fin.cons_zero, foldl_replaceOnCollision, htail,
+        show offset + rem + 1 = offset + (rem + 1) by omega,
+        Std.HashSet.contains_iff_mem, hseen]
+      rfl
+    unfold scanSupportAtAux
+    dsimp only
+    by_cases hEq : rem = i.val
+    · rw [ite_eq_left hEq, hhead, ← scanSupport_shift offset candidates rem (k + 1) (by omega) 0]
+      congr 1
+      exact Fin.ext (by simp [hEq])
+    · rw [ite_eq_right hEq]
+      refine ih (k + 1) (by omega) (by omega) _ fun x => ?_
+      simp only [Std.HashSet.mem_insert, beq_iff_eq, hhead, scanSupport, List.ofFn_succ,
+        Fin.cons_zero, Fin.cons_succ, List.mem_cons, foldl_replaceOnCollision, htail,
+        show offset + rem + 1 = offset + (rem + 1) by omega, hseen]
+      exact ⟨fun h => h.imp Eq.symm id, fun h => h.imp Eq.symm id⟩
+
+/-- Array-backed hash-set compiler implementation of `scanSupport`. Scanning descending from
+`count - 1` down to `i` avoids re-evaluating nested `Fin.cons` closures (`O(count - i)` per index,
+so materializing all `count` entries takes `O(count²)` time). -/
+def scanSupportImpl (offset : ℕ) {count : ℕ} (candidates : Fin count → ℕ) (i : Fin count) : ℕ :=
+  scanSupportAtAux offset candidates i.val
+    (Std.HashSet.emptyWithCapacity (count - i.val)) count le_rfl
+
+/-- Proved compiler replacement of `scanSupport` by `scanSupportImpl`. -/
+@[csimp] theorem scanSupport_eq_scanSupportImpl : @scanSupport = @scanSupportImpl := by
+  funext offset count candidates i
+  exact (scanSupportAtAux_eq offset candidates i count 0 (Nat.add_zero count) i.isLt
+    (Std.HashSet.emptyWithCapacity (count - i.val)) (by simp [scanSupport])).symm
 
 /-- In-range candidates produce exactly `count` distinct positions in the interval. -/
 theorem resolveSupport_mem_powersetCard {n offset count : ℕ} (candidates : Fin count → ℕ)

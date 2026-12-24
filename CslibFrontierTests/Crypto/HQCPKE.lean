@@ -7,19 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Primitives.HQC.PKE
 import CslibFrontier.Crypto.Primitives.HQC.Correctness
 import CslibFrontier.Crypto.Primitives.HQC.RMRS
-import CslibFrontier.Crypto.Primitives.HQC.SupportDensity
-import Mathlib.Data.Fin.VecNotation
-import CslibFrontier.Crypto.Game.Experiment
-import CslibFrontier.Crypto.Primitives.HQC.Syndrome
+meta import CslibFrontier.Crypto.Primitives.HQC.SupportSampling
 import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.PolyTime
-import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision.PolyTime
-import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Resolve
-import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Sampler
 import CslibFrontier.Computability.Circuit.Quantum.Reversible.Resources
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Probability.PMF.Support
 
@@ -288,6 +280,25 @@ example : ¬ ((-1 : ℝ) ≤ (15 / 8) * (-1)) := by norm_num
 example : 67 ≤ 17669 ∧ 76 ≤ 17669 ∧ 17669 < 2 ^ 16 ∧ 17669 ≤ 2 ^ 32 := by decide
 example : 101 ≤ 35851 ∧ 114 ≤ 35851 ∧ 35851 < 2 ^ 16 ∧ 35851 ≤ 2 ^ 32 := by decide
 example : 132 ≤ 57637 ∧ 150 ≤ 57637 ∧ 57637 < 2 ^ 16 ∧ 57637 ≤ 2 ^ 32 := by decide
+
+-- Executable regression tests at HQC-128 weight `w = 66` (`n = 17669`), exercising the `@[csimp]`
+-- implementation `scanSupportImpl` on all-colliding, cascading-collision, and word-derived inputs.
+section
+
+set_option linter.hashCommand false
+
+#guard List.ofFn (scanSupport 0 (fun _ : Fin 66 => 17000)) == List.range 65 ++ [17000]
+#guard List.ofFn (scanSupport 0 (fun j : Fin 66 => if j.val = 65 then 65 else j.val + 1)) ==
+  List.range 66
+#guard
+  let words : Fin 66 → Fin (2 ^ 32) :=
+    fun j => ⟨(1000000007 * (j.val + 1)) % 2 ^ 32, Nat.mod_lt _ (by decide)⟩
+  let cands : Fin 66 → ℕ :=
+    fun j => j.val + (words j).val * (17669 - j.val) / 2 ^ 32
+  let out := List.ofFn (scanSupport 0 cands)
+  out.length == 66 && out.toFinset == supportFromWords 32 17669 words
+
+end
 
 end CslibFrontierTests.HQCSupportSampling
 
