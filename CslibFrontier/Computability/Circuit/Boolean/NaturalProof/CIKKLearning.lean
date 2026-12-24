@@ -17,8 +17,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Filter.AtTopBot.Basic
 
-import CslibFrontier.Computability.Circuit.Boolean.AC0
-import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.ConstDepth
 import CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
@@ -26,7 +24,6 @@ import CslibFrontier.MachineLearning.UniformLearning.CIKK.Complexity
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.DenseTest
 import CslibFrontier.MachineLearning.UniformLearning.CIKK.PPoly
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.Linarith
 
 /-!
 # Query and hypothesis-size analysis of `cikkLearner` from natural proofs
@@ -49,8 +46,13 @@ both usefulness regimes:
 
 1. **Polynomial usefulness (`IsUseful`) → subexponential query count and hypothesis size
    (`2 ^ ⌊n ^ ε⌋₊`):**
-   - For any constant-depth basis `(σ, I)` containing `AC⁰[2]` via a meaning-preserving map
-     `φ : Unbounded.extSignature.Hom σ` (covering `AC⁰[2]`, `AC⁰[2q]`, `TC⁰`, and extensions),
+   - For any constant-depth basis `(σ, I)` containing primitive `MOD_2` gates of every arity via
+     an arity-preserving, single-gate operation map `φ : Unbounded.extSignature.Hom σ` with
+     `[φ.Preserves (Unbounded.extInterpretation (modGate 2)) I]` (such as `AC0Mod 2` via
+     `Signature.Hom.id _` or an enlarged signature adjoining primitive `MOD_2` gates; canonical
+     `TC0 = ConstDepth (Unbounded.extInterpretation majority)` and `AC0Mod (2 * q)` for `q ≥ 2`
+     require an enlarged signature or constant-depth simulation bridge, and `q = 0` is excluded
+     because `AC0Mod 0 = AC0`),
      any `P/poly`-natural property useful against `ConstDepth I` yields uniform-distribution
      accuracy (`.Learns`) for `cikkLearner` on depth-`d`, size-`s n` `σ`-circuits at arbitrary
      polynomially bounded inverse error `1 / invErr n` and confidence `1 - 1 / invConf n`, making
@@ -93,11 +95,12 @@ largeness and usefulness drive the `.Learns` accuracy guarantee of `cikkLearner`
 * `Cslib.Circuits.Boolean.NaturalProof.exists_subexp_cikkLearner_constDepth_of_isNatural`:
   subexponential query-count and De Morgan hypothesis-size analysis of `cikkLearner` (a step of
   CIKK Theorem 5.1; no running-time bound; tracked on `#798` and `#4635`) for any constant-depth
-  basis extending `AC⁰[2]`.
+  basis containing primitive `MOD_2` gates via `Signature.Hom`.
 * `Cslib.Circuits.Boolean.NaturalProof.exists_quasipoly_cikkLearner_constDepth_of_isNatural`:
   quasipolynomial query-count and De Morgan hypothesis-size analysis of `cikkLearner` (a step of
   CIKK Theorem 5.1; no running-time bound; tracked on `#798` and `#4635`) from depth-parametric
-  subexponential usefulness against a constant-depth basis extending `AC⁰[2]`.
+  subexponential usefulness against a constant-depth basis containing primitive `MOD_2` gates
+  via `Signature.Hom`.
 * `Cslib.Circuits.Boolean.NaturalProof.exists_subexp_cikkLearner_PPoly_of_isNatural`,
   `Cslib.Circuits.Boolean.NaturalProof.exists_quasipoly_cikkLearner_PPoly_of_isNatural`:
   subexponential and quasipolynomial query-count and De Morgan hypothesis-size analysis of
@@ -327,7 +330,8 @@ private theorem poly_of_le_pow {f : ℕ → ℕ} (hf : PolynomiallyBounded f) (r
   refine ⟨fun ℓ => A * (ℓ ^ r + 1) ^ d, by fun_prop, fun n ℓ hn => ?_⟩
   exact (hAd n).trans (Nat.mul_le_mul_left A (Nat.pow_le_pow_left (Nat.add_le_add_right hn 1) d))
 
-/-- Every basis containing `AC⁰[2]` via `φ` has a nonempty constant-depth class (containing `⊥`). -/
+/-- Every basis containing primitive `MOD_2` gates via `φ` has a nonempty constant-depth class
+(containing `⊥`). -/
 private theorem nonempty_constDepth_of_hom {σ : Signature} {I : Interpretation σ Bool}
     (φ : Unbounded.extSignature.Hom σ) [φ.Preserves (Unbounded.extInterpretation (modGate 2)) I] :
     (ConstDepth I).Nonempty :=
@@ -610,7 +614,12 @@ regime, a step of [CarmosinoImpagliazzoKabanetsKolokolova2016, Theorem 5.1, p. 1
 running time and abstract Theorem 5.1 remain open on `#798` and `#4635`)**:
 certifies accuracy (`.Learns`), query count (`QueriesAtMost`), and De Morgan hypothesis circuit
 size (`complexity`), not Turing-machine running time or proper learning. Let `(σ, I)` be any
-constant-depth Boolean basis containing `AC⁰[2]` via `φ` (such as `AC⁰[2]`, `AC⁰[2q]`, or `TC⁰`),
+constant-depth Boolean basis containing primitive `MOD_2` gates via an arity-preserving,
+single-gate map `φ : Unbounded.extSignature.Hom σ` with
+`[φ.Preserves (Unbounded.extInterpretation (modGate 2)) I]` (for example `AC0Mod 2` via
+`Signature.Hom.id _`, or an enlarged signature adjoining primitive `MOD_2` gates; canonical
+`TC0` and `AC0Mod (2 * q)` for `q ≥ 2` require an enlarged signature or constant-depth
+simulation bridge, and `q = 0` is excluded because `AC0Mod 0 = AC0`),
 and let `C` be a `P/poly`-natural property useful against `ConstDepth I`. Then for every target
 depth `d`, polynomially bounded target size `s`, polynomially bounded inverse error `invErr` and
 inverse confidence `invConf` (`≥ 1`), and every `ε > 0`, there is a sub-property `D ⊆ C` and
@@ -660,9 +669,13 @@ certifies accuracy (`.Learns`), query count (`QueriesAtMost`), and De Morgan hyp
 size (`complexity`), not Turing-machine running time or proper learning. If a `P/poly`-natural
 property `C` further has depth-parametric subexponential usefulness against `σ`-circuits
 (`∀ d', ∃ γ > 0, ∀ᶠ ℓ`, no depth-`d'` `σ`-circuit of size `≤ 2 ^ (ℓ ^ γ)` computes a member of
-`C ℓ`), where `φ` embeds `AC⁰[2]` into `(σ, I)`, then for every depth `d` and polynomially bounded
-`s`, `invErr`, `invConf`, `cikkLearner` learns depth-`d`, size-`s n` `σ`-circuits under the
-uniform distribution with quasipolynomial query count and De Morgan hypothesis size
+`C ℓ`), where the single-gate map `φ : Unbounded.extSignature.Hom σ` with
+`[φ.Preserves (Unbounded.extInterpretation (modGate 2)) I]` maps primitive `MOD_2` gates into
+`(σ, I)` (so `AC0Mod 2` applies directly via `Signature.Hom.id _`, whereas canonical `TC0` and
+`AC0Mod (2 * q)` for `q ≥ 2` require an enlarged signature or constant-depth simulation bridge,
+and `q = 0` is excluded because `AC0Mod 0 = AC0`), then for every depth `d` and polynomially
+bounded `s`, `invErr`, `invConf`, `cikkLearner` learns depth-`d`, size-`s n` `σ`-circuits under
+the uniform distribution with quasipolynomial query count and De Morgan hypothesis size
 `2 ^ (K * (⌊log₂(n + 2)⌋ + 1) ^ K)`.
 
 In this proof, largeness and usefulness drive `.Learns` for `cikkLearner`, `P/poly` constructivity
@@ -701,6 +714,65 @@ theorem exists_quasipoly_cikkLearner_constDepth_of_isNatural {σ : Signature}
   exact learns_cikkLearner_of_hom φ d (s n) _ _ _ (natGap_density hlarge)
     (fun G hGd hGs F hFD => huse G hGd
       ((Nat.cast_le.2 (hGs.trans (hS₀_le n))).trans hS_rpow) F (hDC _ hFD))
+
+-- Negative arity-2 boundary witness: any preserving `φ : Unbounded.extSignature.Hom σ` must map
+-- `.gate 2` to a binary operation in `σ` computing `modGate 2 2`. Hence no preserving
+-- `Signature.Hom` exists into any `I` lacking such a binary operation, including
+-- `Unbounded.extInterpretation majority` (canonical `TC0`) and
+-- `Unbounded.extInterpretation (modGate m)` for every `m ≠ 2` (covering `m = 0` for `AC0` and
+-- every `m = 2 * q` with `q ≥ 2`).
+private example :
+    (∀ {σ : Signature} (I : Interpretation σ Bool),
+      (¬ ∃ (op : σ.Op) (h : σ.Arity op = 2),
+        ∀ x : Fin 2 → Bool, I op (fun a => x (Fin.cast h a)) = modGate 2 2 x) →
+      ¬ ∃ φ : Unbounded.extSignature.Hom σ,
+        φ.Preserves (Unbounded.extInterpretation (modGate 2)) I) ∧
+    (¬ ∃ φ : Unbounded.extSignature.Hom Unbounded.extSignature,
+      φ.Preserves (Unbounded.extInterpretation (modGate 2))
+        (Unbounded.extInterpretation majority)) ∧
+    (∀ m : ℕ, m ≠ 2 → ¬ ∃ φ : Unbounded.extSignature.Hom Unbounded.extSignature,
+      φ.Preserves (Unbounded.extInterpretation (modGate 2))
+        (Unbounded.extInterpretation (modGate m))) := by
+  have hext (g : ∀ k, BooleanFunction k) (hg : g 2 ≠ modGate 2 2) :
+      ¬ ∃ φ : Unbounded.extSignature.Hom Unbounded.extSignature,
+        φ.Preserves (Unbounded.extInterpretation (modGate 2))
+          (Unbounded.extInterpretation g) := by
+    rintro ⟨φ, hφ⟩
+    obtain ⟨op, har, hfun⟩ : ∃ (op : Unbounded.ExtOp) (h : Unbounded.extSignature.Arity op = 2),
+        ∀ x : Fin 2 → Bool,
+          Unbounded.extInterpretation g op (fun a => x (Fin.cast h a)) = modGate 2 2 x :=
+      ⟨φ (.gate 2), φ.arity_eq (.gate 2), fun x => hφ.interpret_eq (.gate 2) x⟩
+    cases op with
+    | ac op =>
+      cases op with
+      | not => exact absurd har (by decide)
+      | and k =>
+        cases har
+        have h1 := hfun (fun _ => true)
+        rw [Unbounded.extInterpretation_ac] at h1
+        exact absurd h1 (by decide)
+      | or k =>
+        cases har
+        have h1 := hfun (fun _ => true)
+        rw [Unbounded.extInterpretation_ac] at h1
+        exact absurd h1 (by decide)
+    | gate k =>
+      cases har
+      exact hg (funext hfun)
+  refine ⟨fun _ hno ⟨φ, hφ⟩ =>
+      hno ⟨φ (.gate 2), φ.arity_eq (.gate 2), fun x => hφ.interpret_eq (.gate 2) x⟩,
+    hext majority (fun h => absurd (congrFun h (fun _ => true)) (by decide)), fun m hm => ?_⟩
+  refine hext (modGate m) fun h => ?_
+  rcases m with _ | _ | m
+  · exact absurd (congrFun h (fun _ => true)) (by decide)
+  · exact absurd (congrFun h ![true, false]) (by decide)
+  · have hlt : 2 < m + 2 := by omega
+    have htrue : modGate (m + 2) 2 (fun _ => true) = true := by
+      have hcard : (Finset.univ.filter fun _ : Fin 2 => true = true).card = 2 := by decide
+      rw [modGate, hcard, Nat.mod_eq_of_lt hlt]
+      decide
+    have hfalse : modGate 2 2 (fun _ => true) = false := by decide
+    exact Bool.noConfusion (htrue.symm.trans ((congrFun h (fun _ => true)).trans hfalse))
 
 /-! ### Query and hypothesis-size analysis of `cikkLearner` for `P/poly` -/
 
@@ -890,5 +962,52 @@ theorem subexpUseful_AC0Mod_two_rankProperty (d : ℕ) :
       _ = (2 : ℝ) ^ j := by
           rw [← Real.rpow_add (by norm_num), add_halves, Real.rpow_natCast]
   linarith [show (0 : ℝ) < (2 : ℝ) ^ j by positivity]
+
+-- Positive unconditional instantiation witness at `AC0Mod 2` (`φ = Signature.Hom.id _`) for both
+-- `exists_subexp_cikkLearner_constDepth_of_isNatural` and
+-- `exists_quasipoly_cikkLearner_constDepth_of_isNatural` via `Razborov.rankProperty`.
+private example (d : ℕ) :
+    (∃ (D : ∀ ℓ, Set (BooleanFunction ℓ)) (ℓ g e h : ℕ → ℕ),
+      (∀ m, D m ⊆ Razborov.rankProperty Razborov.sliceLevel m) ∧
+      ∀ᶠ n in atTop,
+        (cikkLearner n (ℓ n) (e n) (g n) (h n) (truthTableTest (D (ℓ n)))).Learns
+          (cikkSeed n (ℓ n) (e n) (g n) (h n))
+          {f | ∃ Cn : Circuit Unbounded.extSignature n 1,
+            Cn.Computes (Unbounded.extInterpretation (modGate 2)) (single f) ∧
+            Cn.depth ≤ d ∧ Cn.size ≤ n ^ 2}
+          (1 / ((n + 1 : ℕ) : ℝ)) (1 / ((n + 1 : ℕ) : ℝ)) ∧
+        (cikkLearner n (ℓ n) (e n) (g n) (h n) (truthTableTest (D (ℓ n)))).QueriesAtMost
+          (2 ^ ⌊(n : ℝ) ^ (1 / 2 : ℝ)⌋₊) ∧
+        ∀ (f : BooleanFunction n) (ω),
+          complexity interpretation (single
+            ((cikkLearner n (ℓ n) (e n) (g n) (h n) (truthTableTest (D (ℓ n))) ω).eval f)) ≤
+            2 ^ ⌊(n : ℝ) ^ (1 / 2 : ℝ)⌋₊) ∧
+    (∃ (D : ∀ ℓ, Set (BooleanFunction ℓ)) (ℓ g e h : ℕ → ℕ) (K : ℕ),
+      (∀ m, D m ⊆ Razborov.rankProperty Razborov.sliceLevel m) ∧
+      ∀ᶠ n in atTop,
+        (cikkLearner n (ℓ n) (e n) (g n) (h n) (truthTableTest (D (ℓ n)))).Learns
+          (cikkSeed n (ℓ n) (e n) (g n) (h n))
+          {f | ∃ Cn : Circuit Unbounded.extSignature n 1,
+            Cn.Computes (Unbounded.extInterpretation (modGate 2)) (single f) ∧
+            Cn.depth ≤ d ∧ Cn.size ≤ n ^ 2}
+          (1 / ((n + 1 : ℕ) : ℝ)) (1 / ((n + 1 : ℕ) : ℝ)) ∧
+        (cikkLearner n (ℓ n) (e n) (g n) (h n) (truthTableTest (D (ℓ n)))).QueriesAtMost
+          (2 ^ (K * (Nat.log 2 (n + 2) + 1) ^ K)) ∧
+        ∀ (f : BooleanFunction n) (ω),
+          complexity interpretation (single
+            ((cikkLearner n (ℓ n) (e n) (g n) (h n) (truthTableTest (D (ℓ n))) ω).eval f)) ≤
+            2 ^ (K * (Nat.log 2 (n + 2) + 1) ^ K)) :=
+  ⟨exists_subexp_cikkLearner_constDepth_of_isNatural (Signature.Hom.id _)
+      (Razborov.isNatural_PPoly_rankProperty Razborov.sliceLevel)
+      Razborov.isUseful_AC0Mod_two_rankProperty d
+      (s := fun n => n ^ 2) (invErr := fun n => n + 1) (invConf := fun n => n + 1)
+      (by fun_prop) (by fun_prop) (fun _ => Nat.le_add_left 1 _)
+      (by fun_prop) (fun _ => Nat.le_add_left 1 _) (ε := 1 / 2) (by norm_num),
+    exists_quasipoly_cikkLearner_constDepth_of_isNatural (Signature.Hom.id _)
+      (Razborov.isNatural_PPoly_rankProperty Razborov.sliceLevel)
+      subexpUseful_AC0Mod_two_rankProperty d
+      (s := fun n => n ^ 2) (invErr := fun n => n + 1) (invConf := fun n => n + 1)
+      (by fun_prop) (by fun_prop) (fun _ => Nat.le_add_left 1 _)
+      (by fun_prop) (fun _ => Nat.le_add_left 1 _)⟩
 
 end Cslib.Circuits.Boolean.NaturalProof
