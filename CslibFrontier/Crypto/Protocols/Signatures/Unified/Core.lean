@@ -29,14 +29,15 @@ witnesses, and finite-field non-vacuity checks live in
 ## Main definitions
 
 * **Shared records & session table:** `KeyPair`, `MsgSigPair`, `NoncePairOut`, `OpenSession`,
-  `takeOpenSession`. Finite-tuple and finite-party sampling reuse `Cslib.OracleComp.replicateFin`
-  and `Cslib.ProbComp.sampleEach`; static secret-share views reuse
+  `takeOpenSession`, `PartyNonceState`. Finite-tuple and finite-party sampling reuse
+  `Cslib.OracleComp.replicateFin` and `Cslib.ProbComp.sampleEach`; static secret-share views reuse
   `Cslib.Crypto.Protocols.Threshold.Signature.corruptKeys`.
-* **RFC 9591 `H1`–`H5` framing:** `RFC9591HashDomain`, `RFC9591HashDomain.tagBytes`,
-  `rfc9591Concat` (fixed-context IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`
-  concatenation `contextString || tag || m`),
-  `rfc9591H1Input`–`rfc9591H5Input`, and `RFC9591HashSuite` (`H1`–`H5`, `frostBindingPrefix`,
-  `frostBindingFactor`, `frostChallenge`), consumed by `frostThresholdSignatureOfSuite` in
+* **RFC 9591 `H1`-`H5` framing:** `RFC9591HashDomain`, `RFC9591HashDomain.tagBytes`,
+  `rfc9591Concat` (`contextString || tag || m`, used for all five domains in IRTF RFC 9591
+  Section 6.2 `FROST(ristretto255, SHA-512)`, for `H1`/`H3`/`H4`/`H5` in Sections 6.1 and 6.3, and
+  for `H4`/`H5` in Sections 6.4-6.5), `rfc9591H1Input`-`rfc9591H5Input`, and generalized
+  `RFC9591HashSuite` (`ofPrefixHash`, `H1`-`H5`, `frostBindingPrefix`, `frostBindingFactor`,
+  `frostChallenge`), consumed by `frostThresholdSignatureOfSuite` in
   `CslibFrontier.Crypto.Protocols.Signatures.Unified`.
 * **Blind signatures (`BlindSignature`):** interactive blind signature interface hooking into
   `Cslib.Crypto.Signature.Scheme` (`BlindSignature.toSignatureScheme`), with concurrent two-phase
@@ -47,15 +48,16 @@ witnesses, and finite-field non-vacuity checks live in
   support-level correctness (`MultiSignature.Correct`), and a two-phase rushing honest-cosigner
   signing oracle (`MultiSignature.rogueKeyOracle`, `MultiSignature.rogueKeyEufCmaExperiment`,
   `MultiSignature.RogueKeyEUFCMA`) checking aggregate-key freshness
-  `(keyAgg forgery.pks, forgery.msg)` (Nick–Ruffing–Seurin, CRYPTO 2021, Section 2.2, locator not
+  `(keyAgg forgery.pks, forgery.msg)` (Nick-Ruffing-Seurin, CRYPTO 2021, Section 2.2, locator not
   verified).
 * **Threshold signatures (`ThresholdSignature`, `ThresholdAggregateResult`):** two-round
   commit-then-sign `t`-of-`n` interface (contrasting with existing one-round
   `Cslib.Crypto.Protocols.Threshold.Signature.Scheme`, while reusing its `corruptKeys`), with
-  minimum-quorum enforcement (`ThresholdAggregateResult.insufficientQuorum`), a two-phase rushing
-  signing-session oracle (`ThresholdSignature.tsSignOracle`,
-  `ThresholdSignature.tsUfCmaExperimentWithCap`, `ThresholdSignature.tsUfCmaExperiment`,
-  `ThresholdSignature.TSUFCMA`), and identifiable abort (`ThresholdSignature.IdentifiableAbort`).
+  minimum-quorum enforcement (`ThresholdAggregateResult.insufficientQuorum`), a per-party
+  untrusted-coordinator two-phase rushing signing oracle (`ThresholdSignature.tsSignOracle`,
+  `ThresholdSignature.tsStaticUfCmaExperimentWithCap`,
+  `ThresholdSignature.tsStaticUfCmaExperiment`, `ThresholdSignature.StaticTSUFCMA`), and
+  identifiable abort with per-signer non-framing (`ThresholdSignature.IdentifiableAbort`).
 
 ## Main results
 
@@ -66,37 +68,54 @@ witnesses, and finite-field non-vacuity checks live in
   `BlindSignature.toSignatureScheme_correct`, `BlindSignature.omufExperiment_empty_advantage_zero`,
   `BlindSignature.omufExperiment_trivial_verify_advantage_one`,
   `MultiSignature.prob_honestExperiment_of_correct`,
-  `ThresholdSignature.prob_honestExperiment_of_correct`, and
-  `ThresholdSignature.tsUfCmaExperimentWithCap_advantage_zero_of_cap_le`.
+  `ThresholdSignature.prob_honestExperiment_of_correct`,
+  `ThresholdSignature.IdentifiableAbort.not_mem_blame_of_honest`, and
+  `ThresholdSignature.tsStaticUfCmaExperimentWithCap_advantage_zero_of_cap_le`.
 
 ## Scope and model boundaries
 
-* **RFC 9591 framing (`#18079`):** `RFC9591HashSuite` fixes a ciphersuite `context` and routes
-  `H1`-`H5` through fixed-context concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++
-  payload`, matching IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`; in Sections 6.1 and
-  6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
-  Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). Separation holds for any fixed `context`
-  (`rfc9591Concat_injective`); cross-context
-  separation is not claimed unless callers choose prefix-free context strings. `H3` and bit-level
+* **RFC 9591 framing (`#18079`):** `RFC9591HashSuite` fixes a ciphersuite `context`, routes
+  `H4` and `H5` through fixed-context concatenation `rawHash (context ++ dom.tagBytes ++ payload)`,
+  routes `H1` and `H3` through a DST-parameterized `hashToScalar`, and exposes a separate
+  `challengeHash` for `H2`. `RFC9591HashSuite.ofPrefixHash` instantiates the uniform
+  prefix-concatenated layout of IRTF RFC 9591 Section 6.2 (`FROST(ristretto255, SHA-512)`), while
+  the generalized fields accommodate Section 6.1 (Ed25519 unprefixed `H2` for RFC 8032
+  compatibility), Section 6.3 (Ed448 `"SigEd448" || 0x00 || 0x00` `H2`), and Sections 6.4-6.5
+  (P-256 and secp256k1 RFC 9380 `hash_to_field` via `expand_message_xmd` with `L = 48` for
+  `H1`-`H3`). Separation holds for any fixed `context` under `rfc9591Concat`
+  (`rfc9591Concat_injective`); cross-context separation is not claimed unless callers choose
+  prefix-free context strings, and injectivity of `frostBindingPrefix` requires fixed-length
+  `pkBytes` and fixed-length `H4`/`H5` digests. `H3` and bit-level
   `bytesToBitsBE_rfc9591Concat_injective` are included as the framing surface for downstream
   RFC 9591 ROM reductions tracked in `#18079`.
 * **`MultiSignature.rogueKeyEufCmaExperiment` / `RogueKeyEUFCMA` deviations:** relative to
-  Nick–Ruffing–Seurin (CRYPTO 2021, Section 2.2, locator not verified), the signer count `n` is
+  Nick-Ruffing-Seurin (CRYPTO 2021, Section 2.2, locator not verified), the signer count `n` is
   fixed per scheme rather than adversary-chosen per session/forgery; cosigner public keys are
   represented as an ordered vector `Fin n → PK` rather than an unordered multiset `L`; and
   freshness checks the aggregate-key/message pair `(keyAgg pks, msg)` rather than the multiset
-  `(L, msg)` (which is strictly stronger whenever `keyAgg` is non-injective). `RogueKeyEUFCMA` is
-  vacuous when `n κ = 0` because `Fin 0` is uninhabited (callers should require `0 < n κ`, or
-  `2 ≤ n κ` for genuine multi-party schemes).
-* **`ThresholdSignature.tsUfCmaExperiment` / `TSUFCMA` boundaries:** `(Party, threshold)` is fixed
-  per scheme; `TSUFCMA` uses unqueried-message freshness (`forgery.msg ∉ finalSt.queriedMsgs`)
-  rather than the gap-secure threshold-quota freshness of
-  `Cslib.Crypto.Protocols.Threshold.Signature.ThresholdStaticEUFCMA`; and `TSUFCMA` is vacuous when
-  `(TS κ).threshold = 0` because `choice.corrupt.card < 0` is impossible (callers should enforce
-  `0 < (TS κ).threshold ≤ Fintype.card (Party κ)`).
+  `(L, msg)` (which is strictly stronger whenever `keyAgg` is non-injective). Adversaries may
+  abstain with `none` (always scoring `false`), keeping dependent adversary families inhabited even
+  when `n κ₀ = 0`, `M κ₀`, or `Sig κ₀` is empty at a degenerate index `κ₀`; `RogueKeyEUFCMA` also
+  requires `∃ A, Admissible A`.
+* **`ThresholdSignature.tsStaticUfCmaExperiment` / `StaticTSUFCMA` boundaries:** static corruptions
+  only, with `(Party, threshold)` fixed per scheme and an untrusted-coordinator per-party signing
+  oracle (`openPartySession` / `completePartySession`, checking only the queried honest party's own
+  commitment slot so peer commitments, cross-session nonces, and per-signer views are
+  adversary-controlled; IRTF RFC 9591, Sections 5.1-5.2 and 7.2). `StaticTSUFCMA` uses
+  unqueried-message freshness (`forgery.msg ∉ finalSt.queriedMsgs`) rather than the
+  threshold-quota freshness of
+  `Cslib.Crypto.Protocols.Threshold.Signature.ThresholdStaticEUFCMA`, allows abstention with `none`
+  so degenerate indices cannot collapse adversary families, requires `∃ τ A, Admissible A`, and
+  contributes advantage `0` when `(TS κ).threshold = 0` because `choice.corrupt.card < 0` is
+  impossible (callers should enforce `0 < (TS κ).threshold ≤ Fintype.card (Party κ)` for finite
+  `Party κ`).
 * **Asymptotic predicates:** computational ROM / AGM forking reductions are out of scope (`#18079`);
-  asymptotic predicates `OMUF`, `Blindness`, `RogueKeyEUFCMA`, and `TSUFCMA` are parameterized by a
-  caller-supplied adversary class `Admissible`.
+  asymptotic predicates `OMUF`, `Blindness`, `RogueKeyEUFCMA`, and `StaticTSUFCMA` are
+  parameterized by a caller-supplied adversary class `Admissible`. `RogueKeyEUFCMA` and
+  `StaticTSUFCMA` additionally require an inhabited admissibility class (`∃ A, Admissible A` /
+  `∃ τ A, Admissible A`) to rule out vacuous predicates, whereas `BlindSignature.OMUF` and
+  `BlindSignature.Blindness` intentionally omit that conjunct so polymorphic-in-`Admissible`
+  theorems such as `blindSchnorrBlindSignature_blindness` hold for every `Admissible`.
 
 ## References
 
@@ -104,10 +123,11 @@ witnesses, and finite-field non-vacuity checks live in
   (FROST) Protocol for Two-Round Schnorr Signatures*][ConnollyKomloGoldbergWood2024], IRTF
   RFC 9591, June 2024, Section 4.1 (`nonce_generate` via `H3`), Section 4.4
   (`compute_binding_factors`), Section 4.6 (`compute_challenge`), Section 5 (Sections 5.1-5.4:
-  Two-Round FROST Signing Protocol and Identifiable Abort), and Section 6.2
-  (`FROST(ristretto255, SHA-512)` fixed-prefix `H(contextString || tag || m)` for `H1`-`H5`; in
-  Sections 6.1 and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar
-  reduction, and Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`).
+  Two-Round FROST Signing Protocol and Identifiable Abort), Section 6.2
+  (`FROST(ristretto255, SHA-512)` uniform `contextString || tag || m` prefix across `H1`-`H5`;
+  Section 6.1 Ed25519 uses unprefixed `H2`, Section 6.3 Ed448 uses 114-byte `SHAKE256` with
+  `"SigEd448" || 0x00 || 0x00`-prefixed `H2`, and Sections 6.4-6.5 use RFC 9380 `hash_to_field` for
+  `H1`-`H3`), and Section 7.2 (untrusted coordinator).
 * C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020
   (locator not verified).
 * J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021,
@@ -176,6 +196,14 @@ theorem takeOpenSession_cons_self {St : Type} (sid : ℕ) (s : St) (rest : List 
     takeOpenSession sid (⟨sid, s⟩ :: rest) = some (s, rest) := by
   simp only [takeOpenSession, ↓reduceIte]
 
+/-- Looking up a session identifier distinct from the head skips the head entry. -/
+@[scoped grind =]
+theorem takeOpenSession_cons_ne {St : Type} {sid sid' : ℕ} (hne : sid' ≠ sid) (s : St)
+    (rest : List (OpenSession St)) :
+    takeOpenSession sid (⟨sid', s⟩ :: rest) =
+      (takeOpenSession sid rest).map fun p => (p.1, ⟨sid', s⟩ :: p.2) := by
+  simp only [takeOpenSession, hne, ↓reduceIte, Option.map_eq_map]
+
 /-! ### 2. RFC 9591 `H1`–`H5` Domain-Separated Hash and Binding-Factor Framing -/
 
 /-- The five IRTF RFC 9591 hash domains for FROST ciphersuites (IRTF RFC 9591, Sections 4.1, 4.4,
@@ -208,19 +236,21 @@ theorem RFC9591HashDomain.tagBytes_append_injective {d₁ d₂ : RFC9591HashDoma
     | (exfalso
        omega)
 
-/-- Fixed-context IRTF RFC 9591 Section 6.2 (`FROST(ristretto255, SHA-512)`) domain-separated
-concatenation `context ++ dom.tagBytes ++ payload` (`contextString || tag || m`; in Sections 6.1
-and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
-Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). -/
+/-- Fixed-context IRTF RFC 9591 domain-separated concatenation `(context ++ dom.tagBytes) ++
+payload` (`contextString || tag || m`), used across `H1`-`H5` in Section 6.2 (`FROST(ristretto255,
+SHA-512)`), for `H1`/`H3`/`H4`/`H5` in Sections 6.1 and 6.3, and for `H4`/`H5` in Sections 6.4-6.5
+(Sections 6.1 and 6.3 alter `H2` framing for RFC 8032 compatibility; Sections 6.4-6.5 use RFC 9380
+`hash_to_field` with `expand_message_xmd` and `L = 48` for `H1`-`H3`). -/
 @[expose] def rfc9591Concat (context : List Byte) (dom : RFC9591HashDomain) (payload : List Byte) :
     List Byte :=
-  context ++ (dom.tagBytes ++ payload)
+  (context ++ dom.tagBytes) ++ payload
 
 /-- For any fixed ciphersuite `context`, `rfc9591Concat` is injective in `(dom, payload)`. -/
 theorem rfc9591Concat_injective {context : List Byte} {d₁ d₂ : RFC9591HashDomain}
     {p₁ p₂ : List Byte}
-    (h : rfc9591Concat context d₁ p₁ = rfc9591Concat context d₂ p₂) : d₁ = d₂ ∧ p₁ = p₂ :=
-  RFC9591HashDomain.tagBytes_append_injective (List.append_cancel_left h)
+    (h : rfc9591Concat context d₁ p₁ = rfc9591Concat context d₂ p₂) : d₁ = d₂ ∧ p₁ = p₂ := by
+  simp only [rfc9591Concat, List.append_assoc] at h
+  exact RFC9591HashDomain.tagBytes_append_injective (List.append_cancel_left h)
 
 /-- For any fixed ciphersuite `context`, distinct RFC 9591 `H1`–`H5` domains never collide under
 `rfc9591Concat`. -/
@@ -254,29 +284,45 @@ theorem bytesToBitsBE_rfc9591Concat_injective {context : List Byte} {d₁ d₂ :
     d₁ = d₂ ∧ p₁ = p₂ :=
   rfc9591Concat_injective (Cslib.Crypto.bytesToBitsBE_injective h)
 
-/-- An IRTF RFC 9591 domain-separated hash suite routing `H1`-`H5` through fixed-context
-concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++ payload`; IRTF RFC 9591, Section 6.2
-`FROST(ristretto255, SHA-512)`) into a single byte-level hash `rawHash` and scalar reduction
-`toScalar`. -/
+/-- An IRTF RFC 9591 Section 6 hash suite for FROST ciphersuites. `H4` and `H5` route through
+fixed-context concatenation `rawHash (context ++ tag || m)`; `H1` and `H3` route through the
+DST-parameterized `hashToScalar` (`toScalar ∘ rawHash` on `dst ++ payload` in Sections 6.1-6.3, or
+RFC 9380 `hash_to_field` with `expand_message_xmd` and `L = 48` in Sections 6.4-6.5); and `H2` uses
+`challengeHash` (`hashToScalar (context ++ "chal")` in Sections 6.2, 6.4, and 6.5; unprefixed
+`toScalar ∘ rawHash` in Section 6.1 Ed25519; `"SigEd448" || 0x00 || 0x00`-prefixed in Section 6.3
+Ed448). Use `RFC9591HashSuite.ofPrefixHash` for Section 6.2 uniform prefix-concatenated suites. -/
 structure RFC9591HashSuite (q : ℕ) where
-  /-- Fixed ciphersuite context string bytes. -/
+  /-- Fixed ciphersuite context string bytes (`contextString`). -/
   context : List Byte
-  /-- Underlying byte-level hash function. -/
+  /-- Underlying byte-level hash function `H` used for `H4` and `H5`. -/
   rawHash : List Byte → List Byte
-  /-- Scalar reduction mapping hash output bytes to `ZMod q`. -/
-  toScalar : List Byte → ZMod q
+  /-- DST-parameterized hash-to-scalar `(dst, payload) ↦ ZMod q` used for `H1` (`"rho"`) and
+  `H3` (`"nonce"`). -/
+  hashToScalar : List Byte → List Byte → ZMod q
+  /-- Signature-challenge hash `H2` in `ZMod q`. -/
+  challengeHash : List Byte → ZMod q
 
 namespace RFC9591HashSuite
 
-/-- `H1` (binding factor hash) in `ZMod q` via fixed-context `rfc9591Concat`. -/
+/-- Construct an IRTF RFC 9591 Section 6.2 (`FROST(ristretto255, SHA-512)`-style) uniform
+prefix-concatenated hash suite routing `H1`-`H5` through `rawHash (context ++ dom.tagBytes ++ m)`
+with scalar reduction `toScalar` for `H1`-`H3`. -/
+@[expose] def ofPrefixHash {q : ℕ} (context : List Byte) (rawHash : List Byte → List Byte)
+    (toScalar : List Byte → ZMod q) : RFC9591HashSuite q where
+  context := context
+  rawHash := rawHash
+  hashToScalar dst payload := toScalar (rawHash (dst ++ payload))
+  challengeHash payload := toScalar (rawHash (rfc9591H2Input context payload))
+
+/-- `H1` (binding factor hash) in `ZMod q` via `hashToScalar (context ++ "rho")`. -/
 @[expose] def H1 {q : ℕ} (S : RFC9591HashSuite q) (payload : List Byte) : ZMod q :=
-  S.toScalar (S.rawHash (rfc9591H1Input S.context payload))
-/-- `H2` (signature challenge hash) in `ZMod q` via fixed-context `rfc9591Concat`. -/
+  S.hashToScalar (S.context ++ RFC9591HashDomain.H1.tagBytes) payload
+/-- `H2` (signature challenge hash) in `ZMod q` via `challengeHash`. -/
 @[expose] def H2 {q : ℕ} (S : RFC9591HashSuite q) (payload : List Byte) : ZMod q :=
-  S.toScalar (S.rawHash (rfc9591H2Input S.context payload))
-/-- `H3` (nonce generation hash) in `ZMod q` via fixed-context `rfc9591Concat`. -/
+  S.challengeHash payload
+/-- `H3` (nonce generation hash) in `ZMod q` via `hashToScalar (context ++ "nonce")`. -/
 @[expose] def H3 {q : ℕ} (S : RFC9591HashSuite q) (payload : List Byte) : ZMod q :=
-  S.toScalar (S.rawHash (rfc9591H3Input S.context payload))
+  S.hashToScalar (S.context ++ RFC9591HashDomain.H3.tagBytes) payload
 /-- `H4` (message pre-hash) returning digest bytes via fixed-context `rfc9591Concat`. -/
 @[expose] def H4 {q : ℕ} (S : RFC9591HashSuite q) (payload : List Byte) : List Byte :=
   S.rawHash (rfc9591H4Input S.context payload)
@@ -285,7 +331,8 @@ namespace RFC9591HashSuite
   S.rawHash (rfc9591H5Input S.context payload)
 
 /-- IRTF RFC 9591 Section 4.4 (`compute_binding_factors`) binding-factor input prefix
-`pkBytes ++ H4(msg) ++ H5(encodedCommits)`. -/
+`pkBytes ++ H4(msg) ++ H5(encodedCommits)`. Downstream injectivity requires fixed-length `pkBytes`
+and fixed-length `H4`/`H5` digest outputs per RFC 9591 Section 4.4. -/
 @[expose] def frostBindingPrefix {q : ℕ} (S : RFC9591HashSuite q)
     (pkBytes encodedCommits msgBytes : List Byte) : List Byte :=
   pkBytes ++ S.H4 msgBytes ++ S.H5 encodedCommits
@@ -553,10 +600,14 @@ structure BlindnessTranscript (PK Cmt Chal Resp Sig St₂ : Type) where
   /-- Released signatures in `(msg₀, msg₁)` order, or `none` if either session aborted. -/
   released : Option (BlindSigPair Sig)
 
-/-- Interactive parallel two-message blindness adversary (malicious signer plus distinguisher). -/
+/-- Interactive parallel two-message blindness adversary (malicious signer plus distinguisher).
+Stage 1 returns `Option (BlindnessChoice ...)` so an adversary may abstain with `none` (outputting
+`false` in both worlds) at degenerate indices (e.g., where `M` is empty, or where `PK` or `Cmt` is
+empty for a standalone `BlindnessAdversary`) without collapsing dependent adversary families. -/
 structure BlindnessAdversary (PK M Cmt Chal Resp Sig St₁ St₂ : Type) where
-  /-- Stage 1: choose `(pk, msg₀, msg₁)` and emit round-1 commitments `(commit₀, commit₁)`. -/
-  choose : ProbComp (BlindnessChoice PK M Cmt St₁)
+  /-- Stage 1: choose `(pk, msg₀, msg₁)` and emit round-1 commitments `(commit₀, commit₁)`, or
+  abstain with `none`. -/
+  choose : ProbComp (Option (BlindnessChoice PK M Cmt St₁))
   /-- Stage 2: answer blinded challenges `(chal₀, chal₁)`. -/
   respond : St₁ → Chal → Chal → ProbComp (BlindnessRespPair St₂ Resp)
   /-- Stage 3: distinguish the `b = false` and `b = true` transcripts. -/
@@ -580,20 +631,24 @@ theorem releaseBlindPair_none_right {Sig : Type} (out₀ : Option Sig) (b : Bool
     releaseBlindPair out₀ none b = none := by
   cases out₀ <;> rfl
 
-/-- Parallel two-message blindness experiment with hidden message-ordering bit `b`. -/
+/-- Parallel two-message blindness experiment with hidden message-ordering bit `b`. Abstaining
+(`none`) returns `false` in both worlds. -/
 @[expose] def blindnessExperiment {St₁ St₂ : Type}
     (B : BlindSignature PK SK M Cmt Chal Resp St USt Sig)
     (A : BlindnessAdversary PK M Cmt Chal Resp Sig St₁ St₂) (b : Bool) : Experiment := do
-  let ch ← A.choose
-  let m0 := if b then ch.msg₁ else ch.msg₀
-  let m1 := if b then ch.msg₀ else ch.msg₁
-  let bl₀ ← B.userBlind ch.pk m0 ch.commit₀
-  let bl₁ ← B.userBlind ch.pk m1 ch.commit₁
-  let rp ← A.respond ch.state bl₀.challenge bl₁.challenge
-  let out₀ := B.userUnblind ch.pk m0 ch.commit₀ bl₀.state bl₀.challenge rp.resp₀
-  let out₁ := B.userUnblind ch.pk m1 ch.commit₁ bl₁.state bl₁.challenge rp.resp₁
-  A.distinguish ⟨ch.pk, ch.commit₀, ch.commit₁, bl₀.challenge, bl₁.challenge,
-    rp.state, rp.resp₀, rp.resp₁, releaseBlindPair out₀ out₁ b⟩
+  let ch? ← A.choose
+  match ch? with
+  | none => return false
+  | some ch =>
+      let m0 := if b then ch.msg₁ else ch.msg₀
+      let m1 := if b then ch.msg₀ else ch.msg₁
+      let bl₀ ← B.userBlind ch.pk m0 ch.commit₀
+      let bl₁ ← B.userBlind ch.pk m1 ch.commit₁
+      let rp ← A.respond ch.state bl₀.challenge bl₁.challenge
+      let out₀ := B.userUnblind ch.pk m0 ch.commit₀ bl₀.state bl₀.challenge rp.resp₀
+      let out₁ := B.userUnblind ch.pk m1 ch.commit₁ bl₁.state bl₁.challenge rp.resp₁
+      A.distinguish ⟨ch.pk, ch.commit₀, ch.commit₁, bl₀.challenge, bl₁.challenge,
+        rp.state, rp.resp₀, rp.resp₁, releaseBlindPair out₀ out₁ b⟩
 
 /-- Asymptotic blindness against an admissibility class `Admissible`. -/
 @[expose] def Blindness
@@ -732,11 +787,14 @@ structure RogueKeyForgery (n : ℕ) (PK M Sig : Type) where
   /-- Target message (fresh under `(MS.keyAgg pks, msg)`). -/ msg : M
   /-- Candidate multi-signature verified under `keyAgg pks`. -/ sig : Sig
 
-/-- Adaptive two-phase rushing rogue-key `EUF-CMA` adversary. -/
+/-- Adaptive two-phase rushing rogue-key `EUF-CMA` adversary. Returning `none` abstains (always
+losing), which gives no extra advantage where `Fin n`, `M`, and `Sig` are nonempty while keeping
+dependent adversary families inhabited even if a degenerate index has `n κ₀ = 0` or empty `M`/`Sig`.
+-/
 abbrev RogueKeyAdversary (n : ℕ) (PK M NoncePub PartialSig Sig : Type) : Type :=
   PK → ProbOracleComp
     (fun _ : RogueKeyOracleReq n PK M NoncePub => RogueKeyOracleResp NoncePub PartialSig)
-    (RogueKeyForgery n PK M Sig)
+    (Option (RogueKeyForgery n PK M Sig))
 
 /-- Stateful two-phase rushing honest-cosigner oracle for `rogueKeyEufCmaExperiment`. -/
 @[expose] def rogueKeyOracle [DecidableEq PK]
@@ -765,10 +823,11 @@ abbrev RogueKeyAdversary (n : ℕ) (PK M NoncePub PartialSig Sig : Type) : Type 
           pure (.rejected, st)
 
 /-- Rogue-key `EUF-CMA` experiment: sample honest `(pk*, sk*)`, allow concurrent two-phase rushing
-signing sessions and adaptive rogue-key selection, and accept a valid forgery whose aggregate-key
+signing sessions and adaptive rogue-key selection, and accept `some forgery` whose aggregate-key
 message pair `(MS.keyAgg forgery.pks, forgery.msg)` was never completed in a signing session.
+Abstaining with `none` always scores `false`.
 
-Model deviations from Nick–Ruffing–Seurin (CRYPTO 2021, Section 2.2, locator not verified):
+Model deviations from Nick-Ruffing-Seurin (CRYPTO 2021, Section 2.2, locator not verified):
 signer arity `n` is fixed rather than adversary-chosen per session/forgery, cosigner keys are an
 ordered `Fin n → PK` vector rather than a multiset `L`, and freshness checks `(keyAgg pks, msg)`
 rather than multiset `(L, msg)` (which is strictly stronger when `keyAgg` is non-injective). -/
@@ -776,18 +835,22 @@ rather than multiset `(L, msg)` (which is strictly stronger when `keyAgg` is non
     (MS : MultiSignature n PK SK M NonceSec NoncePub PartialSig Sig)
     (A : RogueKeyAdversary n PK M NoncePub PartialSig Sig) : Experiment := do
   let kp ← MS.keyGen
-  let (forgery, finalSt) ←
+  let (forgery?, finalSt) ←
     ((A kp.pk).runState (MS.rogueKeyOracle kp)).run
       (RogueKeyOracleState.empty PK M NonceSec NoncePub)
-  return decide (forgery.pks forgery.honestIdx = kp.pk) &&
-    decide (⟨MS.keyAgg forgery.pks, forgery.msg⟩ ∉ finalSt.queried) &&
-    MS.verify (MS.keyAgg forgery.pks) forgery.msg forgery.sig
+  return match forgery? with
+    | none => false
+    | some forgery =>
+        decide (forgery.pks forgery.honestIdx = kp.pk) &&
+        decide (⟨MS.keyAgg forgery.pks, forgery.msg⟩ ∉ finalSt.queried) &&
+        MS.verify (MS.keyAgg forgery.pks) forgery.msg forgery.sig
 
 /-- Asymptotic rogue-key `EUF-CMA` security against an admissibility class `Admissible`.
 
-Note: `RogueKeyEUFCMA` is vacuous at `n κ = 0` (`RogueKeyForgery` requires `honestIdx : Fin (n κ)`,
-which is empty); callers should enforce `0 < n κ` (and `2 ≤ n κ` for multi-party protocols). See
-`rogueKeyEufCmaExperiment` for fixed-arity, ordered-vector, and aggregate-key freshness model
+Requires `∃ A, Admissible A` so an empty admissibility predicate cannot make security vacuous, and
+allows abstaining with `none` so a single degenerate index (such as `n κ₀ = 0` or empty `M κ₀`)
+contributes advantage `0` instead of collapsing the `ℕ`-indexed adversary family type to `Empty`.
+See `rogueKeyEufCmaExperiment` for fixed-arity, ordered-vector, and aggregate-key freshness model
 deviations. -/
 @[expose] def RogueKeyEUFCMA
     {n : ℕ → ℕ} {PK SK M NonceSec NoncePub PartialSig Sig : ℕ → Type}
@@ -796,6 +859,7 @@ deviations. -/
       (NoncePub κ) (PartialSig κ) (Sig κ))
     (Admissible : ((κ : ℕ) →
       RogueKeyAdversary (n κ) (PK κ) (M κ) (NoncePub κ) (PartialSig κ) (Sig κ)) → Prop) : Prop :=
+  (∃ A, Admissible A) ∧
   Game.Indistinguishable
     (fun A κ => ProbComp.eval ((MS κ).rogueKeyEufCmaExperiment (A κ)))
     (fun _ _ => PMF.pure false)
@@ -906,11 +970,15 @@ theorem prob_honestExperiment_of_correct [Fintype Party]
   rw [← Experiment.coe_succProbability, Experiment.succProbability,
     Game.succProbability_eq_one_iff.mpr heval, NNReal.coe_one]
 
-/-- **Identifiable abort, minimum-quorum enforcement, and robust aggregation**: sub-threshold
-quorums (`quorum.card < TS.threshold`) are rejected with `.insufficientQuorum` (and authorized
-quorums never return `.insufficientQuorum`), `.blame culprits` occurs only on authorized quorums and
-identifies only misbehaving signers in `quorum` failing `verifyShare`, every invalid share on an
-authorized quorum is blamed, and every `.signature` passes `TS.verify` on an authorized quorum. -/
+/-- **Identifiable abort, minimum-quorum enforcement, accurate blaming with non-framing, and
+aggregation consistency**: sub-threshold quorums (`quorum.card < TS.threshold`) are rejected with
+`.insufficientQuorum` (and authorized quorums never return `.insufficientQuorum`), `.blame culprits`
+occurs only on authorized quorums and blames only signers in `quorum` failing `verifyShare`, every
+invalid share on an authorized quorum is blamed, every `.signature` comes from an authorized quorum
+and passes `TS.verify`, and on an authorized quorum every honest signer `i ∈ quorum` using a
+supported `commitGen` nonce pair passes `verifyShare` even under arbitrary peer commitments
+`commits` (non-framing). This captures accurate blaming plus aggregation consistency, not
+fault-tolerant completion when a signer misbehaves. -/
 @[expose] def IdentifiableAbort (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig) :
     Prop :=
   ∀ keys ∈ (ProbComp.eval TS.keyGen).support,
@@ -931,154 +999,211 @@ authorized quorum is blamed, and every `.signature` passes `TS.verify` on an aut
                 j ∈ culprits) ∧
       (∀ sig,
         TS.aggregate keys.groupPk quorum commits keys.verShares m shares = .signature sig →
-          TS.threshold ≤ quorum.card ∧ TS.verify keys.groupPk m sig = true)
+          TS.threshold ≤ quorum.card ∧ TS.verify keys.groupPk m sig = true) ∧
+      (TS.threshold ≤ quorum.card →
+        ∀ i ∈ quorum, ∀ np ∈ (ProbComp.eval TS.commitGen).support,
+          commits i = np.pub →
+            TS.verifyShare keys.groupPk quorum commits m i (keys.verShares i)
+              (TS.partialSign keys.groupPk quorum commits m i np.sec (keys.secShares i)) = true)
 
-/-! #### `t`-of-`n` Static-Corruption Unforgeability (`TS-UF-CMA`) -/
+/-- **Non-framing consequence of `IdentifiableAbort`**: on any supported keys and arbitrary peer
+commitments `commits`, an honest signer `i` whose commitment `commits i` and partial signature
+`shares i` come from a supported `commitGen` nonce pair is never blamed in `.blame` (any blamed
+signer lies in `quorum` on an authorized quorum, whence non-framing applies). -/
+theorem IdentifiableAbort.not_mem_blame_of_honest
+    {TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig}
+    (hia : TS.IdentifiableAbort) {keys : ThresholdKeys Party PK SK}
+    (hkeys : keys ∈ (ProbComp.eval TS.keyGen).support)
+    {quorum : Finset Party} {commits : Party → Commit} {m : M} {shares : Party → Share}
+    {i : Party} {np : NoncePairOut NonceSec Commit}
+    (hnp : np ∈ (ProbComp.eval TS.commitGen).support) (hcomm : commits i = np.pub)
+    (hsh : shares i =
+      TS.partialSign keys.groupPk quorum commits m i np.sec (keys.secShares i))
+    {culprits : Finset Party}
+    (hblame : TS.aggregate keys.groupPk quorum commits keys.verShares m shares =
+      .blame culprits) :
+    i ∉ culprits := by
+  obtain ⟨_, hacc, _, _, hhon⟩ := hia keys hkeys quorum commits m shares
+  intro hmem
+  obtain ⟨hq, _, hsub, hbad⟩ := hacc culprits hblame
+  have hfalse := hbad i hmem
+  have htrue := hhon hq i (hsub hmem) np hnp hcomm
+  rw [hsh] at hfalse
+  exact Bool.false_ne_true (hfalse.symm.trans htrue)
+
+/-! #### `t`-of-`n` Static-Corruption Unforgeability (`StaticTSUFCMA`) -/
 
 /-- Stage-1 static corruption choice paired with adversary state. -/
 structure CorruptChoice (Party τ : Type) where
   /-- Statically corrupted party subset. -/ corrupt : Finset Party
   /-- Adversary state passed to stage 2. -/ state : τ
 
-/-- Query to the two-phase rushing honest-signer oracle in `TS-UF-CMA`. -/
-inductive TSOracleReq (Party M Commit : Type) : Type where
-  /-- Round 1: open a fresh threshold signing session and receive honest round-1 commitments. -/
-  | openSession
-  /-- Round 2: complete open session `sid` with adaptively chosen `quorum`, `msg`, and rushing
-  corrupted-party commitments `corruptCommits`. -/
-  | completeSession (sid : ℕ) (quorum : Finset Party) (msg : M) (corruptCommits : Party → Commit)
+/-- Signer-owned round-1 nonce pair stored in an open per-party threshold signing session. -/
+structure PartyNonceState (Party NonceSec Commit : Type) where
+  /-- Honest signer owning this round-1 commitment. -/ party : Party
+  /-- Secret nonce state and public commitment generated in round 1. -/
+  nonce : NoncePairOut NonceSec Commit
 
-/-- Response from the two-phase rushing honest-signer oracle in `TS-UF-CMA`. -/
-inductive TSOracleResp (Party Commit Share : Type) : Type where
-  /-- Session `sid` opened with honest round-1 commitments (`some c_i` for `i ∉ corrupt`). -/
-  | opened (sid : ℕ) (honestCommits : Party → Option Commit)
-  /-- Open session completed with honest partial signatures (`some z_i` for
-  `i ∈ quorum \ corrupt`). -/
-  | responded (honestShares : Party → Option Share)
-  /-- Rejected round-2 request (unknown/consumed `sid` or unauthorized `quorum`). -/
+/-- Query to the per-party two-phase rushing honest-signer oracle in static `TS-UF-CMA`
+(untrusted coordinator model; IRTF RFC 9591, Sections 5.1-5.2 and 7.2). -/
+inductive TSOracleReq (Party M Commit : Type) : Type where
+  /-- Round 1: open a fresh signing session for honest party `party` and receive its round-1
+  commitment. -/
+  | openPartySession (party : Party)
+  /-- Round 2: complete honest party `party`'s open session `sid` with adaptively chosen `quorum`,
+  `msg`, and rushing commitment map `commits` (allowing arbitrary peer commitments, equivocation
+  across honest signers, and cross-session nonce mixing). -/
+  | completePartySession (party : Party) (sid : ℕ) (quorum : Finset Party) (msg : M)
+      (commits : Party → Commit)
+
+/-- Response from the per-party two-phase rushing honest-signer oracle in static `TS-UF-CMA`. -/
+inductive TSOracleResp (Commit Share : Type) : Type where
+  /-- Per-party session `sid` opened with honest round-1 commitment `commit`. -/
+  | opened (sid : ℕ) (commit : Commit)
+  /-- Open per-party session completed with honest partial signature `share`. -/
+  | responded (share : Share)
+  /-- Rejected request (corrupt party, unknown/consumed/wrong-party `sid`, `party ∉ quorum`,
+  unauthorized `quorum`, or `commits party ≠ storedCommit`). -/
   | rejected
 
-/-- Mutable state of the two-phase rushing `TS-UF-CMA` signing oracle. -/
+/-- Mutable state of the per-party two-phase rushing static `TS-UF-CMA` signing oracle. -/
 structure TSOracleState (Party M NonceSec Commit : Type) where
-  /-- Next fresh session identifier. -/ nextSid : ℕ
-  /-- Currently open (uncompleted) sessions holding honest round-1 commitment maps. -/
-  openSessions : List (OpenSession (Party → NoncePairOut NonceSec Commit))
-  /-- Messages for which a round-2 threshold signing session completed. -/ queriedMsgs : List M
+  /-- Next fresh per-party session identifier. -/ nextSid : ℕ
+  /-- Currently open (uncompleted) per-party sessions holding `(party, nonce)`. -/
+  openSessions : List (OpenSession (PartyNonceState Party NonceSec Commit))
+  /-- Messages for which a round-2 honest partial signature was issued. -/ queriedMsgs : List M
 
-/-- Initial empty `TS-UF-CMA` oracle state. -/
+/-- Initial empty static `TS-UF-CMA` oracle state. -/
 @[expose] def TSOracleState.empty (Party M NonceSec Commit : Type) :
     TSOracleState Party M NonceSec Commit := ⟨0, [], []⟩
 
-/-- Two-stage static-corruption rushing `TS-UF-CMA` adversary. -/
+/-- Two-stage static-corruption rushing `TS-UF-CMA` adversary. Stage 2 returns
+`Option (MsgSigPair M Sig)` so an adversary may abstain with `none` (always losing) at degenerate
+indices where `M` or `Sig` is empty without collapsing dependent adversary families. -/
 structure StaticForger (Party PK SK M Commit Share Sig τ : Type) where
   /-- Stage 1: statically choose the corrupted subset and internal state. -/
   corruptChoose : ProbComp (CorruptChoice Party τ)
-  /-- Stage 2: adaptively interact with concurrent two-phase signing sessions and output a
-  candidate forgery `(msg, sig)`. -/
+  /-- Stage 2: adaptively interact with concurrent per-party two-phase signing sessions and output
+  a candidate forgery `some ⟨msg, sig⟩` or abstain with `none`. -/
   forge : τ → PK → (Party → PK) → (Party → Option SK) →
     ProbOracleComp
-      (fun _ : TSOracleReq Party M Commit => TSOracleResp Party Commit Share)
-      (MsgSigPair M Sig)
+      (fun _ : TSOracleReq Party M Commit => TSOracleResp Commit Share)
+      (Option (MsgSigPair M Sig))
 
-/-- Stateful two-phase rushing honest-signer oracle for `TS-UF-CMA`. -/
-@[expose] noncomputable def tsSignOracle [Fintype Party] [DecidableEq Party]
+/-- Stateful per-party two-phase rushing honest-signer oracle for static `TS-UF-CMA` (untrusted
+coordinator model; IRTF RFC 9591, Sections 5.1-5.2 and 7.2). Each honest signer `party ∉ corrupt`
+independently opens single-use round-1 commitments and checks only its own ownership, quorum
+membership, minimum quorum, and own commitment slot `commits party = entry.nonce.pub`. -/
+@[expose] def tsSignOracle [DecidableEq Party] [DecidableEq Commit]
     (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig)
     (corrupt : Finset Party) (keys : ThresholdKeys Party PK SK)
     (req : TSOracleReq Party M Commit) :
-    StateT (TSOracleState Party M NonceSec Commit) ProbComp (TSOracleResp Party Commit Share) :=
+    StateT (TSOracleState Party M NonceSec Commit) ProbComp (TSOracleResp Commit Share) :=
   fun st =>
     match req with
-    | .openSession => do
-        let nonces ← ProbComp.sampleEach (fun _ : Party => TS.commitGen)
-        let honestCommits : Party → Option Commit := fun i =>
-          if i ∈ corrupt then none else some (nonces i).pub
-        let nextSt : TSOracleState Party M NonceSec Commit :=
-          ⟨st.nextSid + 1, ⟨st.nextSid, nonces⟩ :: st.openSessions, st.queriedMsgs⟩
-        return (.opened st.nextSid honestCommits, nextSt)
-    | .completeSession sid quorum msg corruptCommits =>
-        if TS.threshold ≤ quorum.card then
+    | .openPartySession i =>
+        if i ∉ corrupt then do
+          let np ← TS.commitGen
+          let nextSt : TSOracleState Party M NonceSec Commit :=
+            ⟨st.nextSid + 1, ⟨st.nextSid, ⟨i, np⟩⟩ :: st.openSessions, st.queriedMsgs⟩
+          return (.opened st.nextSid np.pub, nextSt)
+        else
+          pure (.rejected, st)
+    | .completePartySession i sid quorum msg commits =>
+        if i ∉ corrupt ∧ i ∈ quorum ∧ TS.threshold ≤ quorum.card then
           match takeOpenSession sid st.openSessions with
           | none => pure (.rejected, st)
-          | some (nonces, remaining) =>
-              let commits : Party → Commit := fun i =>
-                if i ∈ corrupt then corruptCommits i else (nonces i).pub
-              let shares : Party → Option Share := fun i =>
-                if i ∈ quorum ∧ i ∉ corrupt then
-                  some (TS.partialSign keys.groupPk quorum commits msg i
-                    (nonces i).sec (keys.secShares i))
-                else
-                  none
-              let nextSt : TSOracleState Party M NonceSec Commit :=
-                ⟨st.nextSid, remaining, msg :: st.queriedMsgs⟩
-              pure (.responded shares, nextSt)
+          | some (entry, remaining) =>
+              if entry.party = i ∧ commits i = entry.nonce.pub then
+                let sh := TS.partialSign keys.groupPk quorum commits msg i
+                  entry.nonce.sec (keys.secShares i)
+                let nextSt : TSOracleState Party M NonceSec Commit :=
+                  ⟨st.nextSid, remaining, msg :: st.queriedMsgs⟩
+                pure (.responded sh, nextSt)
+              else
+                pure (.rejected, st)
         else
           pure (.rejected, st)
 
 /-- Parameterized static-corruption threshold forgery experiment accepting strict corruption cap
-`corruptCap` (`corrupt.card < corruptCap`) with concurrent two-phase rushing signing sessions and
-unqueried-message freshness (`forgery.msg ∉ finalSt.queriedMsgs`). -/
-@[expose] noncomputable def tsUfCmaExperimentWithCap [Fintype Party] [DecidableEq Party]
-    [DecidableEq M] {τ : Type}
+`corruptCap` (`corrupt.card < corruptCap`) with concurrent per-party two-phase rushing signing
+sessions and unqueried-message freshness (`forgery.msg ∉ finalSt.queriedMsgs`). Abstaining with
+`none` always scores `false`. -/
+@[expose] def tsStaticUfCmaExperimentWithCap [DecidableEq Party] [DecidableEq M]
+    [DecidableEq Commit] {τ : Type}
     (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig)
     (corruptCap : ℕ) (A : StaticForger Party PK SK M Commit Share Sig τ) : Experiment := do
   let choice ← A.corruptChoose
   let keys ← TS.keyGen
-  let (forgery, finalSt) ←
+  let (forgery?, finalSt) ←
     ((A.forge choice.state keys.groupPk keys.verShares
         (corruptKeys choice.corrupt keys.secShares)).runState
       (TS.tsSignOracle choice.corrupt keys)).run (TSOracleState.empty Party M NonceSec Commit)
-  return decide (choice.corrupt.card < corruptCap) &&
-    decide (forgery.msg ∉ finalSt.queriedMsgs) &&
-    TS.verify keys.groupPk forgery.msg forgery.sig
+  return match forgery? with
+    | none => false
+    | some forgery =>
+        decide (choice.corrupt.card < corruptCap) &&
+        decide (forgery.msg ∉ finalSt.queriedMsgs) &&
+        TS.verify keys.groupPk forgery.msg forgery.sig
 
 /-- **Generic threshold corruption-cap guard**: any static forger whose supported Stage-1 corruption
 choices all satisfy `corruptCap ≤ choice.corrupt.card` achieves exact advantage `0` in
-`tsUfCmaExperimentWithCap corruptCap`. -/
-theorem tsUfCmaExperimentWithCap_advantage_zero_of_cap_le [Fintype Party] [DecidableEq Party]
-    [DecidableEq M] {τ : Type}
+`tsStaticUfCmaExperimentWithCap corruptCap`. -/
+theorem tsStaticUfCmaExperimentWithCap_advantage_zero_of_cap_le [DecidableEq Party] [DecidableEq M]
+    [DecidableEq Commit] {τ : Type}
     (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig)
     (corruptCap : ℕ) (A : StaticForger Party PK SK M Commit Share Sig τ)
     (hcap : ∀ choice ∈ (ProbComp.eval A.corruptChoose).support,
       corruptCap ≤ choice.corrupt.card) :
-    Game.advantage (ProbComp.eval (TS.tsUfCmaExperimentWithCap corruptCap A))
+    Game.advantage (ProbComp.eval (TS.tsStaticUfCmaExperimentWithCap corruptCap A))
       (PMF.pure false) = 0 := by
-  have heval : ProbComp.eval (TS.tsUfCmaExperimentWithCap corruptCap A) = PMF.pure false := by
-    simp only [tsUfCmaExperimentWithCap, ProbComp.eval_bind]
+  have heval :
+      ProbComp.eval (TS.tsStaticUfCmaExperimentWithCap corruptCap A) = PMF.pure false := by
+    simp only [tsStaticUfCmaExperimentWithCap, ProbComp.eval_bind]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun choice hchoice => ?_
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys _ => ?_
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun out _ => ?_
     have hnotlt : ¬ choice.corrupt.card < corruptCap := Nat.not_lt.mpr (hcap choice hchoice)
-    simp only [hnotlt, decide_false, Bool.false_and, ProbComp.eval_pure]
+    rcases out with ⟨_ | forgery, finalSt⟩ <;>
+      simp only [hnotlt, decide_false, Bool.false_and, ProbComp.eval_pure]
   rw [heval, Game.advantage_self]
 
-/-- Standard `t`-of-`n` threshold unforgeability (`TS-UF-CMA`) experiment (`< t` corruptions,
-unqueried-message freshness). -/
-noncomputable abbrev tsUfCmaExperiment [Fintype Party] [DecidableEq Party] [DecidableEq M]
+/-- Standard static-corruption `t`-of-`n` threshold unforgeability (`StaticTSUFCMA`) experiment
+(`< t` static corruptions, per-party untrusted-coordinator signing oracle, unqueried-message
+freshness). -/
+abbrev tsStaticUfCmaExperiment [DecidableEq Party] [DecidableEq M] [DecidableEq Commit]
     {τ : Type} (TS : ThresholdSignature Party PK SK M NonceSec Commit Share Sig)
     (A : StaticForger Party PK SK M Commit Share Sig τ) : Experiment :=
-  TS.tsUfCmaExperimentWithCap TS.threshold A
+  TS.tsStaticUfCmaExperimentWithCap TS.threshold A
 
-/-- Asymptotic `t`-of-`n` threshold unforgeability (`TS-UF-CMA`) against `Admissible`.
+/-- Asymptotic static-corruption `t`-of-`n` threshold unforgeability (`StaticTSUFCMA`) against
+`Admissible`.
 
-Model boundaries: `(Party, threshold)` is fixed per scheme and `Admissible` is caller-supplied;
-freshness is unqueried-message (`forgery.msg ∉ finalSt.queriedMsgs`) rather than the threshold-quota
-freshness of `Cslib.Crypto.Protocols.Threshold.Signature.ThresholdStaticEUFCMA`; and `TSUFCMA` is
-vacuous at `(TS κ).threshold = 0` because `choice.corrupt.card < 0` is impossible (callers should
-enforce `0 < (TS κ).threshold ≤ Fintype.card (Party κ)`). -/
-@[expose] def TSUFCMA
+Model boundaries: static corruptions only; `(Party, threshold)` is fixed per scheme and
+`Admissible` is caller-supplied (requiring `∃ τ A, Admissible A`); the signing oracle is per-party
+under an untrusted coordinator (IRTF RFC 9591, Sections 5.1-5.2 and 7.2); freshness is
+unqueried-message (`forgery.msg ∉ finalSt.queriedMsgs`) rather than the threshold-quota
+freshness of `Cslib.Crypto.Protocols.Threshold.Signature.ThresholdStaticEUFCMA`; adversaries may
+abstain with `none` at degenerate indices; and any index with `(TS κ).threshold = 0` contributes
+advantage `0` because `choice.corrupt.card < 0` is impossible (callers should enforce
+`0 < (TS κ).threshold ≤ Fintype.card (Party κ)` for finite `Party κ`). -/
+@[expose] def StaticTSUFCMA
     {Party PK SK M NonceSec Commit Share Sig : ℕ → Type}
-    [∀ κ, Fintype (Party κ)] [∀ κ, DecidableEq (Party κ)] [∀ κ, DecidableEq (M κ)]
+    [∀ κ, DecidableEq (Party κ)] [∀ κ, DecidableEq (M κ)] [∀ κ, DecidableEq (Commit κ)]
     (TS : (κ : ℕ) → ThresholdSignature (Party κ) (PK κ) (SK κ) (M κ)
       (NonceSec κ) (Commit κ) (Share κ) (Sig κ))
     (Admissible : ∀ {τ : ℕ → Type},
       ((κ : ℕ) →
         StaticForger (Party κ) (PK κ) (SK κ) (M κ) (Commit κ) (Share κ) (Sig κ) (τ κ)) →
       Prop) : Prop :=
+  (∃ (τ : ℕ → Type) (A : (κ : ℕ) →
+      StaticForger (Party κ) (PK κ) (SK κ) (M κ) (Commit κ) (Share κ) (Sig κ) (τ κ)),
+    Admissible A) ∧
   ∀ {τ : ℕ → Type},
     Game.Indistinguishable
       (fun (A : (κ : ℕ) →
           StaticForger (Party κ) (PK κ) (SK κ) (M κ) (Commit κ) (Share κ) (Sig κ) (τ κ))
-        κ => ProbComp.eval ((TS κ).tsUfCmaExperiment (A κ)))
+        κ => ProbComp.eval ((TS κ).tsStaticUfCmaExperiment (A κ)))
       (fun _ _ => PMF.pure false)
       Admissible
 
