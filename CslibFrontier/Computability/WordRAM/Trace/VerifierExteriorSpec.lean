@@ -20,6 +20,8 @@ and the terminal bits in distinct slots for assignment by a verifier diagram.
 
 * `ExteriorSpec.pin` combines the input and output pins, with inputs taking precedence.
 * `ExteriorSpec.sites` embeds terminal bits and free boundary cells in the diagram.
+* `ExteriorSpec.InputPinned`, `ExteriorSpec.OutputPinned`: agreement of an assignment with the
+  input pins, and with the output pins away from given cells.
 
 ## Main results
 
@@ -51,6 +53,16 @@ abbrev FreeInput := {i : Fin a // spec.input i = none}
 
 /-- The free output cells. -/
 abbrev FreeOutput := {j : Fin o // spec.output j = none}
+
+/-- An input assignment agrees with every pinned input cell of the spec. -/
+abbrev InputPinned (x : BitString a) : Prop :=
+  ∀ i, (spec.input i).getD (x i) = x i
+
+/-- An output assignment agrees with every pinned output cell of the spec outside the range of
+`pins`. The cells `pins` are left unchecked: in a verifier diagram they are the linked stream
+outputs, whose pins never reach a word. -/
+abbrev OutputPinned {k : ℕ} (pins : Fin k → Fin o) (out : BitString o) : Prop :=
+  ∀ j, (∀ i, pins i ≠ j) → (spec.output j).getD (out j) = out j
 
 /-- The cell-level pins of a spec placed at the given input and output cells. -/
 noncomputable def pin (inCell : Fin a → Slot p n) (outCell : Fin o → Slot p n) :

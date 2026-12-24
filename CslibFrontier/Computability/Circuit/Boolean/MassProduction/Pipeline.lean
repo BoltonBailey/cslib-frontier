@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Schedule
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Foundations.Data.Fin.Append
 import Mathlib.Algebra.BigOperators.Pi
 
 /-!
@@ -232,16 +233,10 @@ abbrev metaWidth (ℓ b copies : ℕ) : ℕ := ℓ * b + (Nat.clog 2 copies + Na
 abbrev stateWidth (t p w ℓ b s copies : ℕ) : ℕ :=
   t * (s * (ℓ * b)) + (t * metaWidth ℓ b copies + t * (p + w))
 
-private theorem append_eq_append_iff {α : Type*} {m n : ℕ} {u u' : Fin m → α} {v v' : Fin n → α} :
-    Fin.append u v = Fin.append u' v' ↔ u = u' ∧ v = v' :=
-  ⟨fun h => ⟨funext fun i => by simpa using congrFun h (Fin.castAdd n i),
-    funext fun i => by simpa using congrFun h (Fin.natAdd m i)⟩,
-    fun ⟨h₁, h₂⟩ => h₁ ▸ h₂ ▸ rfl⟩
-
 /-- Distinct slots have distinct lookup keys. -/
 theorem slotKey_injective : Function.Injective (slotKey (copies := copies) (ℓ := ℓ) (b := b)) :=
   fun _ _ h => slotEquiv.symm.injective <|
-    have h := append_eq_append_iff.mp h
+    have h := Cslib.ForMathlib.Fin.append_inj.mp h
     Prod.ext (indexBits_injective h.1) h.2
 
 /-! ### The stages -/
@@ -423,7 +418,7 @@ theorem lineSums_eval_recoveryCircuit (scalar : Fin s ≃ {c : K // c ≠ 0})
     · exact ⟨finProdFinEquiv (i, j), by rw [hkey, hslot, slotKey_slotEquiv]⟩
     · intro y hy
       obtain ⟨⟨i', j'⟩, rfl⟩ := finProdFinEquiv.surjective y
-      rw [hkey, hslot, slotKey_slotEquiv, append_eq_append_iff] at hy
+      rw [hkey, hslot, slotKey_slotEquiv, Cslib.ForMathlib.Fin.append_inj] at hy
       obtain rfl : i' = i := by_contra fun hne =>
         disjoint_left.mp (hdisj i' i hne) (hmem i' j') (pointBits_injective bits hy.2 ▸ hmem i j)
       funext k
@@ -470,7 +465,7 @@ theorem lineSums_eval_recoveryCircuit (scalar : Fin s ≃ {c : K // c ≠ 0})
       rw [hquery] at hy
       change Fin.append (slotKey (finProdFinEquiv.symm (finProdFinEquiv (q, r))).1)
         (indexBits (finProdFinEquiv.symm (finProdFinEquiv (q, r))).2) = _ at hy
-      rw [Equiv.symm_apply_apply, append_eq_append_iff, ← slotKey_slotEquiv] at hy
+      rw [Equiv.symm_apply_apply, Cslib.ForMathlib.Fin.append_inj, ← slotKey_slotEquiv] at hy
       obtain rfl := slotKey_injective hy.1
       obtain rfl := indexBits_injective hy.2
       funext _

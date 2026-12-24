@@ -36,6 +36,8 @@ site has a closed-form position, unlike under a `Fintype.equivFin` ordering.
 
 * `augmentedExteriorSpec_output_not_stream`: no stream output is free.
 * `haltRowPins_apply`: the halt pins in closed form.
+* `haltRowPins_iff`: for a positive word width and at least one row, the halt pins of the last
+  row hold exactly when that row decodes to a halt with value one.
 * `augmentedFreeInputEquiv_val`, `augmentedFreeOutputEquiv_val`: the position of each free input
   and free output.
 * `augmentedSiteEquiv_apply_of_lt`, `augmentedSiteEquiv_apply_of_le_of_lt`,
@@ -142,6 +144,43 @@ theorem haltRowPins_apply {r k t : ℕ} (i : Fin (t * rowWidth r k)) :
     | succ _ => simp [Nat.testBit_succ]
   rw [one]
   rfl
+
+/-- A row decodes to a halt with value one exactly when its status and value words are one. -/
+private theorem readRow_eq_halt_one {r k : ℕ} (y : Row r k) :
+    readRow y = some (.halt 1) ↔ (y .status).val = 1 ∧ (y .value).val = 1 := by
+  unfold readRow
+  split <;> simp_all
+
+/-- For `0 < k` and `0 < t`, a flattened sequence of `t` guessed rows agrees with the halt pins
+exactly when its last row decodes to a halt with value one. -/
+theorem haltRowPins_iff {r k t : ℕ} (hk : 0 < k) (ht : 0 < t) (start : Row r k)
+    (y : BitString (t * ((r + 2) * k))) :
+    (∀ i, (haltRowPins r k t i).getD (y i) = y i) ↔
+      readRow (terminalRow start (rowBits r k t y)) = some (.halt 1) := by
+  obtain ⟨t, rfl⟩ : ∃ t', t = t' + 1 := ⟨t - 1, by omega⟩
+  rw [show terminalRow start _ = _ from Fin.cons_last _ _, readRow_eq_halt_one]
+  let row := rowBits r k (t + 1) y (Fin.last t)
+  have hrow (c : Fin (r + 2)) : BitString.block (BitString.block y (Fin.last t)) c =
+      (BitString.equivFin k).symm (row (columnAt c)) := by
+    rw [← block_packedRow, ← block_rowBits_symm, Equiv.symm_apply_apply]
+  have hval (a : Fin (2 ^ k)) : a.val = 1 ↔ (BitString.equivFin k).symm a =
+      (BitString.equivFin k).symm 1 := by
+    rw [(BitString.equivFin k).symm.injective.eq_iff, Fin.ext_iff,
+      show ((1 : Fin (2 ^ k)) : ℕ) = 1 from Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega))]
+  change (∀ i, _) ↔ (row (columnAt 0)).val = 1 ∧ (row (columnAt 1)).val = 1
+  rw [hval, hval, ← hrow 0, ← hrow 1, ← finProdFinEquiv.forall_congr_right]
+  simp only [Prod.forall, ← finProdFinEquiv.forall_congr_right, haltRowPins,
+    BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply]
+  refine ⟨fun h => ⟨funext fun b => by simpa using (h (Fin.last t) 0 b).symm,
+      funext fun b => by simpa using (h (Fin.last t) 1 b).symm⟩,
+    fun ⟨hs, hv⟩ j c b => ?_⟩
+  split_ifs with hjc
+  · obtain rfl : j = Fin.last t := Fin.ext (by simpa using hjc.1)
+    rcases c with ⟨_ | _ | c, hc'⟩
+    · exact (congrFun hs b).symm
+    · exact (congrFun hv b).symm
+    · exact absurd hjc.2 (by simp)
+  · rfl
 
 /-- The free inputs of one clock are the bits of the guessed rows other than the status and value
 words of the last row, and the slot bits. -/
