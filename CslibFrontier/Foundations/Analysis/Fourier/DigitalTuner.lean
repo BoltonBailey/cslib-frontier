@@ -116,7 +116,7 @@ theorem convolution_sample_fourierInv (hh : Summable h) (hX : Integrable X) (T :
   ring
 
 /-- An analogue filter multiplies the spectrum by its frequency response. -/
-private theorem convolution_fourierInv (hg : Integrable g) (hX : Integrable X) (t : ℝ) :
+theorem convolution_fourierInv (hg : Integrable g) (hX : Integrable X) (t : ℝ) :
     (g ⋆[mul ℂ ℂ] 𝓕⁻ X) t = 𝓕⁻ (fun f => 𝓕 g f * X f) t := by
   have flip := VectorFourier.integral_fourierIntegral_smul_eq_flip (L := innerₗ ℝ)
     Real.continuous_fourierChar continuous_inner hg

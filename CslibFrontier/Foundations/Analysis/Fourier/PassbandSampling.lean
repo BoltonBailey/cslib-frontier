@@ -11,12 +11,13 @@ public import CslibFrontier.Foundations.Analysis.Fourier.DigitalTuner
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Sinc
 public import Mathlib.MeasureTheory.Function.LpSeminorm.Basic
 import CslibFrontier.Foundations.Analysis.Fourier.ContinuousEntropicUncertainty
+import CslibFrontier.Foundations.Analysis.Fourier.ConvolutionSamples
 import CslibFrontier.Foundations.Analysis.Fourier.InverseIntegral
 import CslibFrontier.Foundations.Analysis.Fourier.RaisedCosinePulse
 import CslibFrontier.Foundations.Analysis.Fourier.SamplingTheorem
 
 /-!
-# The sampling theorem for passband signals
+# Sampling and filtering of passband signals
 
 A real signal whose frequencies all lie within `W / 2` of a carrier frequency `f₀` can be rebuilt
 from `W` complex numbers per second, however high the carrier is. They are the samples of its
@@ -27,10 +28,19 @@ The real signal is `𝓕⁻ X` for a square-integrable spectrum `X`, and the sam
 with `W ≤ 1 / T`. The baseband representation is defined from the positive frequencies of `X`. The
 negative ones are their mirror image, because the signal is real, so nothing is lost.
 
+A filter with impulse response `h` multiplies the spectrum `X` by `𝓕 h`. The baseband representation
+of the signal with spectrum `𝓕 h * X` is the convolution of those of the filter and of the input,
+and it is computed from samples at the same rate. If `h` is integrable, `𝓕 h * X` is the spectrum of
+the output `h ⋆ 𝓕⁻ X`, by `Cslib.DiscreteTime.convolution_fourierInv`. A real integrable filter
+around the carrier frequency can then be applied after the frequencies are lowered instead of
+before, by arithmetic on `W` complex numbers per second.
+
 ## Main definitions
 
 * `Cslib.SamplingTheorem.baseband`: the baseband representation of a real signal. Its
   spectrum is given by `Cslib.SamplingTheorem.baseband_eq_fourierInv`.
+* `Cslib.SamplingTheorem.basebandFilter`: the baseband representation of a filter, for one band. Its
+  spectrum is given by `Cslib.SamplingTheorem.basebandFilter_eq_fourierInv`.
 
 ## Main results
 
@@ -42,6 +52,12 @@ negative ones are their mirror image, because the signal is real, so nothing is 
   many terms tends to zero.
 * `Cslib.SamplingTheorem.hasSum_baseband_mul_conj` and
   `Cslib.SamplingTheorem.hasSum_norm_baseband_sq`: inner products and energy from the samples.
+* `Cslib.SamplingTheorem.baseband_fourier_mul`: the baseband representation of the signal with
+  spectrum `𝓕 h * X`, which is the output of the filter `h` if `h` is integrable.
+* `Cslib.SamplingTheorem.hasSum_basebandFilter_mul_baseband`: its samples, from the samples of the
+  baseband representations of the filter and of the input.
+* `Cslib.SamplingTheorem.hasSum_filter_mul_sinc`: the output of a real integrable filter at any
+  time, from the same samples.
 
 ## References
 
@@ -49,14 +65,23 @@ negative ones are their mirror image, because the signal is real, so nothing is 
   Theorem 9.3.1 (p. 172): the sampling theorem for passband signals, with `T = 1 / W`;
   §7.7.3 (p. 138): the baseband representation of a signal of finite energy, by the formula (7.29)
   of Definition 7.6.1 (p. 119) for integrable signals; Proposition 7.7.8 (p. 139): its spectrum;
-  Theorem 7.7.12 (vi) (p. 141): the low-pass filter.
+  Theorem 7.7.12 (vi) (p. 141): the low-pass filter; Proposition 7.7.11 (p. 140): the baseband
+  representation of the output of a filter; Definition 7.6.14 (p. 132): the frequency response
+  of a filter with respect to a band, which is the spectrum in `basebandFilter_eq_fourierInv`;
+  Exercise 9.14 (p. 175): the question how the samples of the output are related to those of the
+  input and of the filter cut to the band.
 
 The book defines passband signals of finite energy by filtering (Definition 7.2.1, p. 106). By
 Proposition 7.7.2 (p. 135) this is the same class of signals, which is not proved here. The book
-assumes `0 < W / 2 < f₀`; this is not needed here, except that a cutoff frequency for
-`baseband_eq_convolution` exists only if `W / 2 ≤ f₀`. The book writes series from `-∞` to `∞`; the
-sums here do not depend on the order of the terms. The book assumes a real signal
-in Theorem 7.7.12 (vi); `baseband_eq_convolution` does not.
+assumes `0 < W / 2 < f₀`; this is not needed here, except that `basebandFilter_eq_fourierInv` needs
+`W / 2 ≤ f₀`, and a cutoff frequency for `baseband_eq_convolution` exists only if this holds. The
+book writes series from `-∞` to `∞`; the sums here do not depend on the order of the terms. The
+book assumes a real signal in Theorem 7.7.12 (vi); `baseband_eq_convolution` does not.
+
+Proposition 7.7.11 assumes a real signal and a real integrable filter; `baseband_fourier_mul` does
+not, but it says nothing about a filter that is not integrable, for which both sides are `0`. The
+exercise is stated for integrable signals and has no printed answer. The formula for the samples and
+its use in `hasSum_filter_mul_sinc` are the answer given here.
 -/
 
 public section
@@ -353,5 +378,142 @@ theorem baseband_eq_convolution {B : ℝ} (hX : MemLp X 2)
   · rw [abs_of_pos pos] at hb
     have mem : f ∈ Icc (-B) B := ⟨by linarith, by linarith⟩
     rw [indicator_of_mem mem, indicator_of_mem (mem_Ioi.mpr pos), mul_one]
+
+/-- The baseband representation, for the band of width `W` around `f₀`, of a filter with impulse
+response `h`: the baseband representation of `h` after an ideal band-pass filter for that band. It
+is `0` if `h` is not integrable. -/
+@[expose] noncomputable def basebandFilter (f₀ W : ℝ) (h : ℝ → ℂ) : ℝ → ℂ :=
+  baseband f₀ ({f | |(|f| - f₀)| ≤ W / 2}.indicator (𝓕 h))
+
+/-- The spectrum of the baseband representation of a filter: the frequency response within `W / 2`
+of `f₀`, moved down by `f₀`. If `f₀ < W / 2`, the band around `f₀` also contains negative
+frequencies, which the baseband representation leaves out. -/
+theorem basebandFilter_eq_fourierInv (hW : W / 2 ≤ f₀) (h : ℝ → ℂ) :
+    basebandFilter f₀ W h =
+      𝓕⁻ ((Icc (-(W / 2)) (W / 2)).indicator fun f => 𝓕 h (f + f₀)) := by
+  rw [basebandFilter, baseband_eq_fourierInv]
+  ext t
+  refine Real.fourierInv_congr_ae ?_ t
+  have ne : ∀ᵐ f : ℝ, f ≠ -f₀ := by simp [ae_iff]
+  filter_upwards [ne] with f hf
+  rcases lt_or_gt_of_ne (fun e => hf (by linarith) : f + f₀ ≠ 0) with neg | pos
+  · have out : f ∉ Icc (-(W / 2)) (W / 2) := fun m => by linarith [m.1]
+    rw [indicator_of_notMem (notMem_Ioi.mpr neg.le), indicator_of_notMem out]
+  · rw [indicator_of_mem (mem_Ioi.mpr pos)]
+    simp only [indicator, mem_ofPred, abs_of_pos pos, add_sub_cancel_right, mem_Icc, abs_le]
+
+/-- The output of a filter has finite energy. -/
+private theorem memLp_fourier_mul {h : ℝ → ℂ} (hh : Integrable h) (hX : MemLp X 2) :
+    MemLp (fun f => 𝓕 h f * X f) 2 := by
+  have cont : Continuous (𝓕 h) :=
+    VectorFourier.fourierIntegral_continuous Real.continuous_fourierChar continuous_inner hh
+  refine (hX.const_mul ((∫ t, ‖h t‖ : ℝ) : ℂ)).of_le
+    (cont.aestronglyMeasurable.mul hX.aestronglyMeasurable) (ae_of_all _ fun f => ?_)
+  rw [norm_mul, norm_mul, Complex.norm_real]
+  gcongr
+  exact (VectorFourier.norm_fourierIntegral_le_integral_norm _ _ _ _ _).trans (le_abs_self _)
+
+/-- The response of a filter to a band has finite energy. -/
+private theorem memLp_passband_fourier {h : ℝ → ℂ} (hh : Integrable h) (f₀ W : ℝ) :
+    MemLp ({f | |(|f| - f₀)| ≤ W / 2}.indicator (𝓕 h)) 2 := by
+  have meas : MeasurableSet {f : ℝ | |(|f| - f₀)| ≤ W / 2} :=
+    measurableSet_le (by fun_prop) (by fun_prop)
+  have sub : {f : ℝ | |(|f| - f₀)| ≤ W / 2} ⊆ Icc (-(f₀ + W / 2)) (f₀ + W / 2) := fun f hf =>
+    abs_le.mp (by linarith [(abs_le.mp (mem_ofPred.mp hf)).2])
+  have one := memLp_indicator_const 2 meas.nullMeasurableSet (1 : ℂ)
+    (.inr ((measure_mono (μ := volume) sub).trans_lt measure_Icc_lt_top).ne)
+  refine (memLp_fourier_mul hh one).ae_eq (ae_of_all _ fun f => ?_)
+  by_cases hf : f ∈ {f : ℝ | |(|f| - f₀)| ≤ W / 2} <;> simp [hf]
+
+private theorem passband_fourier_band (h : ℝ → ℂ) (f₀ W : ℝ) :
+    ∀ᵐ f, W / 2 < |(|f| - f₀)| → {f | |(|f| - f₀)| ≤ W / 2}.indicator (𝓕 h) f = 0 :=
+  ae_of_all _ fun _ hf => indicator_of_notMem (not_le.mpr hf) _
+
+private theorem ae_eq_passband_fourier_mul (h : ℝ → ℂ)
+    (band : ∀ᵐ f, W / 2 < |(|f| - f₀)| → X f = 0) :
+    (fun f => 𝓕 h f * X f) =ᵐ[volume]
+      fun f => {f | |(|f| - f₀)| ≤ W / 2}.indicator (𝓕 h) f * X f := by
+  filter_upwards [band] with f hf
+  by_cases m : f ∈ {f : ℝ | |(|f| - f₀)| ≤ W / 2}
+  · rw [indicator_of_mem m]
+  · rw [hf (not_le.mp m), mul_zero, mul_zero]
+
+private theorem fourier_eq_zero {h : ℝ → ℂ} (hh : ¬ Integrable h) : 𝓕 h = 0 :=
+  funext fun f => integral_undef fun H => hh ((Real.fourierIntegral_convergent_iff f).mp H)
+
+private theorem baseband_zero (f₀ : ℝ) : baseband f₀ 0 = 0 := by
+  ext t
+  simp [baseband, shiftDown, fourierInv_apply]
+
+private theorem basebandFilter_eq_zero {h : ℝ → ℂ} (hh : ¬ Integrable h) (f₀ W : ℝ) :
+    basebandFilter f₀ W h = 0 := by
+  rw [basebandFilter, fourier_eq_zero hh, indicator_zero', baseband_zero]
+
+/-- **Filtering at baseband.** The baseband representation of the signal with spectrum `𝓕 h * X` is
+the convolution of the baseband representations of the filter and of the input. If `h` is
+integrable, this signal is the output `h ⋆ 𝓕⁻ X` of the filter, by
+`DiscreteTime.convolution_fourierInv`. If it is not, `𝓕 h` is `0` by convention, so both sides are
+`0` and the theorem says nothing about the output. -/
+theorem baseband_fourier_mul (h : ℝ → ℂ) (hX : MemLp X 2)
+    (band : ∀ᵐ f, W / 2 < |(|f| - f₀)| → X f = 0) :
+    baseband f₀ (fun f => 𝓕 h f * X f) = basebandFilter f₀ W h ⋆[mul ℂ ℂ] baseband f₀ X := by
+  by_cases hh : Integrable h
+  swap
+  · have e : (fun f => 𝓕 h f * X f) = 0 := by simp [fourier_eq_zero hh, funext_iff]
+    rw [e, baseband_zero, basebandFilter_eq_zero hh, zero_convolution]
+  have hH := memLp_passband_fourier hh f₀ W
+  have hH₁ := integrable_of_passband hH (passband_fourier_band h f₀ W)
+  ext t
+  rw [basebandFilter, baseband_eq_fourierInv, baseband_eq_fourierInv, baseband_eq_fourierInv,
+    convolution_fourierInv_of_memLp ((hH₁.indicator measurableSet_Ioi).comp_add_right f₀)
+      (memLp_baseband hH f₀) (((integrable_of_passband hX band).indicator
+        measurableSet_Ioi).comp_add_right f₀) (memLp_baseband hX f₀)]
+  refine Real.fourierInv_congr_ae ?_ t
+  filter_upwards [(measurePreserving_add_right volume f₀).quasiMeasurePreserving.ae
+    (ae_eq_passband_fourier_mul h band)] with f hf
+  by_cases pos : f + f₀ ∈ Ioi 0
+  · simpa only [indicator_of_mem pos] using hf
+  · simp only [indicator_of_notMem pos, mul_zero]
+
+/-- **Filtering the complex samples.** At every time, the baseband representation of the signal with
+spectrum `𝓕 h * X` is a sum over the samples of the baseband representation of the filter. When `t`
+is a multiple of `T`, the sum is the convolution of two sequences of samples. As in
+`baseband_fourier_mul`, this signal is the output `h ⋆ 𝓕⁻ X` if `h` is integrable; otherwise both
+sides are `0`. -/
+theorem hasSum_basebandFilter_mul_baseband (h : ℝ → ℂ) (hX : MemLp X 2)
+    (band : ∀ᵐ f, W / 2 < |(|f| - f₀)| → X f = 0) (hW : W ≤ 1 / T) (t : ℝ) :
+    HasSum (fun k : ℤ => T * (basebandFilter f₀ W h (k * T) * baseband f₀ X (t - k * T)))
+      (baseband f₀ (fun f => 𝓕 h f * X f) t) := by
+  by_cases hh : Integrable h
+  swap
+  · rw [baseband_fourier_mul h hX band, basebandFilter_eq_zero hh, zero_convolution]
+    simp [hasSum_zero]
+  have H := hasSum_sample_mul_sample_sub (memLp_baseband (memLp_passband_fourier hh f₀ W) f₀)
+    (memLp_baseband hX f₀) (baseband_band (passband_fourier_band h f₀ W)) (baseband_band band)
+    (by linarith : W / 2 + W / 2 ≤ 1 / T) t
+  rw [baseband_fourier_mul h hX band, basebandFilter, baseband_eq_fourierInv f₀ X,
+    baseband_eq_fourierInv]
+  exact H
+
+/-- **Filtering a passband signal by its complex samples.** The output of a real integrable filter,
+at every time, from the samples of the baseband representations of the input and the filter: the
+samples are convolved, and the result is the sequence of samples from which
+`hasSum_baseband_mul_sinc` rebuilds the output. -/
+theorem hasSum_filter_mul_sinc {h : ℝ → ℂ} (hh : Integrable h) (realh : ∀ t, (h t).im = 0)
+    (hX : MemLp X 2) (real : ∀ t, (𝓕⁻ X t).im = 0)
+    (band : ∀ᵐ f, W / 2 < |(|f| - f₀)| → X f = 0) (hW : W ≤ 1 / T) (t : ℝ) :
+    HasSum (fun n : ℤ => 2 * (𝐞 (f₀ * t) * ∑' k : ℤ, T * (basebandFilter f₀ W h (k * T) *
+        baseband f₀ X ((n - k) * T))).re * Real.sinc (π * (t / T - n)))
+      ((h ⋆[mul ℂ ℂ] 𝓕⁻ X) t).re := by
+  have out (t : ℝ) := convolution_fourierInv hh (integrable_of_passband hX band) t
+  rw [out]
+  refine (hasSum_baseband_mul_sinc (memLp_fourier_mul hh hX) (fun t => ?_)
+    (band.mono fun f hf h' => by rw [hf h', mul_zero]) hW t).congr_fun fun n => ?_
+  · rw [← out, convolution_def]
+    have e (s : ℝ) : mul ℂ ℂ (h s) (𝓕⁻ X (t - s)) = (((h s).re * (𝓕⁻ X (t - s)).re : ℝ) : ℂ) := by
+      rw [mul_apply']
+      apply Complex.ext <;> simp [realh, real]
+    simp only [e, integral_complex_ofReal, Complex.ofReal_im]
+  · simp only [sub_mul, (hasSum_basebandFilter_mul_baseband h hX band hW (n * T)).tsum_eq]
 
 end Cslib.SamplingTheorem
