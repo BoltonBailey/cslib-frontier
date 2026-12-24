@@ -14,9 +14,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTran
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.List.Boole
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Foundations.Data.List.RowMajor
 public import Mathlib.Algebra.Order.Floor.Div
-import Mathlib.Data.List.SplitLengths
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.StrideOmega
 
@@ -364,26 +364,12 @@ theorem packedIncidenceSlot_snd_val (program : Desc) (n count : ℕ) (hn : 24 �
     (packedIncidenceSlot program n count hn hfit (p, k)).2.val =
       (delimit (eDesc program)).length + 12 * (p.val % (n / 24)) + 9 + k.val := rfl
 
-private theorem splitReplicate_get {α : Type*} (cap len j : ℕ) (hj : j < len) (vs : List α) :
-    ((List.replicate len cap).splitLengths vs)[j]'(by simpa using hj) =
-      (vs.drop (cap * j)).take cap := by
-  induction j generalizing len vs with
-  | zero =>
-    cases len with
-    | zero => simp at hj
-    | succ len => simp [List.replicate_succ]
-  | succ j ih =>
-    cases len with
-    | zero => simp at hj
-    | succ len =>
-      simp only [List.replicate_succ, List.splitLengths_cons, List.getElem_cons_succ]
-      rw [ih len (Nat.lt_of_succ_lt_succ hj), List.drop_drop, Nat.mul_succ, Nat.add_comm]
-
 /-- The batch at index `j` is the corresponding consecutive slice of the input list. -/
 theorem vertexBatches_getElem {α : Type*} (n : ℕ) (vs : List α)
     (j : ℕ) (hj : j < (vertexBatches n vs).length) :
     (vertexBatches n vs)[j] = (vs.drop (n / 24 * j)).take (n / 24) :=
-  splitReplicate_get (n / 24) _ j (by simpa only [vertexBatches_length] using hj) vs
+  Cslib.ForMathlib.List.getElem_splitLengths_replicate vs
+    (by simpa only [vertexBatches_length] using hj)
 
 open scoped Nat in
 /-- Looking up the assigned physical processor word and slot yields the intended incidence bit. -/

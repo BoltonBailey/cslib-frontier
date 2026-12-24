@@ -23,7 +23,8 @@ values repeat. The getter retains the selected occurrence rather than locating i
 `Cslib.ForMathlib.List.splitLengths_eq_zip_partialSums_dropLast`,
 `Cslib.ForMathlib.List.sum_take_ofFn_eq`, `Cslib.ForMathlib.List.partialSums_dropLast_ofFn`, and
 `Cslib.ForMathlib.List.splitLengths_spec` relate Mathlib's `List.splitLengths` to Batteries'
-`List.partialSums` and `finSigmaFinEquiv`, and
+`List.partialSums` and `finSigmaFinEquiv`,
+`Cslib.ForMathlib.List.getElem_splitLengths_replicate` reads one block of a uniform split, and
 `Cslib.ForMathlib.List.getElem_flatten_of_finSigmaFinEquiv` indexes into flattened block lists via
 `finSigmaFinEquiv`.
 -/
@@ -192,6 +193,21 @@ theorem splitLengths_spec {β : Type*} {N : ℕ} (sol : List β) (d : Fin N → 
     show ∑ j : Fin p.val, d (Fin.castLE p.isLt.le j) + r.val = (finSigmaFinEquiv ⟨p, r⟩ : ℕ) by
       simp [finSigmaFinEquiv_apply],
     List.getElem?_eq_getElem hlt, Option.getD_some]
+
+/-- Block `i` of `l` cut into `m` blocks of length `k` is the `k` entries from `k * i` on. -/
+theorem getElem_splitLengths_replicate {β : Type*} {k m i : ℕ} (l : List β) (hi : i < m) :
+    ((List.replicate m k).splitLengths l)[i]'(by simpa using hi) = (l.drop (k * i)).take k := by
+  induction i generalizing m l with
+  | zero =>
+    cases m with
+    | zero => simp at hi
+    | succ m => simp [List.replicate_succ]
+  | succ i ih =>
+    cases m with
+    | zero => simp at hi
+    | succ m =>
+      simp only [List.replicate_succ, List.splitLengths_cons, List.getElem_cons_succ]
+      rw [ih _ (Nat.lt_of_succ_lt_succ hi), List.drop_drop, Nat.mul_succ, Nat.add_comm]
 
 /-- Flattening block index equivalence matching `finSigmaFinEquiv`. -/
 theorem getElem_flatten_of_finSigmaFinEquiv {β : Type*} {m : ℕ} {d : Fin m → ℕ}

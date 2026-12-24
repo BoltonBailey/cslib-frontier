@@ -7,11 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
+public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramAcceptance
 public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramProducts
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import Mathlib.Tactic.FinCases
 
 /-!
-# Contracting the verifier diagram: reindexing by port labellings
+# Contracting the verifier diagram
 
 Fix the exterior bits `τ` and the link bits `β` of the verifier diagram. The bits at the packed
 incidence cells form a port labelling `verifierPorts … τ β` of the canonical circuit graph. When
@@ -27,16 +30,29 @@ Every exterior bit is a site that the labelling reads, and every link bit is rea
 end of its link, which is a packed incidence cell: an internal pair word, or the copy port of a
 stream output. So no bit is invisible, and the reindexing involves no multiplicity factor.
 
-This is the reindexing step for comparing the verifier diagram with `packedGraphContraction`.
 The summand of `packedGraphContraction` is guarded by the same pair relations and `ExteriorPins`,
 and `prod_verifierDiagram_rows` writes the signed row product of the diagram as a function of
-`verifierPorts … τ β`.
+`verifierPorts … τ β`. With this reindexing, summing the signed contraction of the verifier
+diagram over its exterior bits is the packed graph contraction, summed over the inputs that agree
+with the spec's input pins. For the augmented public graph,
+`sum_packedAugmentedOutputCount_eq_pinned` and `exists_packedAugmented_with_processor` then
+identify that sum with the native accepting multiplicity; the blank processor word, which fills
+the unused processor rows, counts one by `chunkCount_zero`.
 
 ## Main results
 
 * `Cslib.WordRAM.Probe.NativeTraceCheck.sum_verifierPorts`: summing a function of
   `verifierPorts` over the exterior and link bits is summing it over the port labellings with
   the pair relations, the unused-port clauses and the spec's pins.
+* `Cslib.WordRAM.Probe.NativeTraceCheck.sum_verifierDiagram_signedContraction`: for a spec that
+  leaves no stream output free, the signed contraction of the verifier diagram, summed over the
+  exterior bits, is the packed graph contraction summed over the inputs that agree with the
+  spec's input pins.
+* `Cslib.WordRAM.Probe.NativeTraceCheck.exists_verifierDiagram_publicCount`: one fixed signed
+  checker and processor make the summed signed contraction of the augmented verifier diagram
+  equal to the native accepting multiplicity, for every augmented public graph with
+  `threshold ≤ n` and `0 < t` whose program fields and registers fit in `w + 1` bits and whose
+  advice leaves the cell `2 ^ (w + 1)` zero.
 -/
 
 public section
@@ -689,6 +705,190 @@ theorem sum_verifierPorts {M : Type*} [AddCommMonoid M] (spec : ExteriorSpec a o
   exact and_congr (linkAgree_iff ι) (fixed_iff spec ι)
 
 end Ports
+
+section Contraction
+
+variable {a o : ℕ}
+
+open scoped Classical in
+/-- Summing the packed graph contraction over the inputs that agree with the spec's input pins
+is summing its summand over the port labellings whose port-zero input bits agree with them. -/
+private theorem sum_inputPinned_packedGraphContraction (C : Circuit signature a o)
+    (spec : ExteriorSpec a o) (program : Desc) (width base : ℕ)
+    (rest : ℕ → ℕ) (value : BitString o → ℤ) :
+    ∑ x : BitString a, (if spec.InputPinned x then
+        packedGraphContraction C program width base rest x value else 0) =
+      ∑ ι : PortAssignment C,
+        if PairRelations (consumerLayout C base)
+            (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) (ι.raw C) ∧
+            ExteriorPins C (fun i => ι.raw C (3 * i.val)) (ι.raw C) ∧
+            spec.InputPinned (fun i => ι.raw C (3 * i.val)) then
+          ((checkerWords program width (checkerRecords C)).map
+            (fun word => Signed.universalCount (word.map (Sum.elim id (ι.raw C))))).prod *
+              value (exteriorValues C (ι.raw C))
+        else 0 := by
+  unfold packedGraphContraction
+  dsimp only
+  simp only [Finset.ite_sum_zero]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun ι _ => ?_
+  rw [Finset.sum_eq_single_of_mem (fun i => ι.raw C (3 * i.val)) (Finset.mem_univ _)]
+  · rw [← ite_and]
+    exact if_congr (and_comm.trans and_assoc) rfl rfl
+  · intro x _ hx
+    rw [← ite_and]
+    exact ite_eq_right fun h => hx (funext fun i => (h.2.2.pinned i).symm)
+
+variable {C : Circuit signature a o} {checker processor : Desc} {src n R count : ℕ}
+
+/-- **The verifier diagram contracts to the packed graph contraction.** Fix a spec that leaves
+no stream output free. Summing the signed contraction of the verifier diagram over its
+exterior bits gives the packed graph contraction of the circuit, summed over the inputs that
+agree with the spec's input pins. The exterior weight is the product of the signed counts of the
+processor words that read the stream outputs, chunk by chunk, and of the blank processor rows; it
+vanishes unless the non-stream outputs agree with the spec's output pins. -/
+theorem sum_verifierDiagram_signedContraction (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
+    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
+    (hp : 16 * (eDesc processor).length + 64 ≤ n)
+    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
+    (hcap : checkerWordCount C n + count ≤ R)
+    (hfree : ∀ j, spec.output j = none → j ∉ Set.range pins) :
+    let N := nativeLayout C (checkerCircuitBase checker processor src n)
+    ∑ τ, Circuits.Arithmetic.ParseTable.signedContraction
+        (LinkerWords.word (verifierDiagram (src := src) spec hn hh hp pins hpin hcap τ)) =
+      ∑ x : BitString a, if spec.InputPinned x then
+        packedGraphContraction C checker n N.consumers (fun _ => 0) x fun out =>
+          if spec.OutputPinned pins out then
+            (∏ c : Fin count, Signed.universalCount (processorWord processor n
+              (List.ofFn fun b : Fin (n / 8) => out (pins (finProdFinEquiv (c, b)))))) *
+              Signed.universalCount (processorWord processor n (List.replicate (n / 8) false)) ^
+                (R - (checkerWordCount C n + count))
+          else 0
+      else 0 := by
+  intro N
+  rw [sum_inputPinned_packedGraphContraction]
+  let K (ι : PortAssignment C) : ℤ :=
+    ((checkerWords checker n (checkerRecords C)).map
+      (fun word => Signed.universalCount (word.map (Sum.elim id (ι.raw C))))).prod
+  let V (out : BitString o) : ℤ :=
+    (∏ c : Fin count, Signed.universalCount (processorWord processor n
+      (List.ofFn fun b : Fin (n / 8) => out (pins (finProdFinEquiv (c, b)))))) *
+      Signed.universalCount (processorWord processor n (List.replicate (n / 8) false)) ^
+        (R - (checkerWordCount C n + count))
+  refine Eq.trans ?_ ((sum_verifierPorts (src := src) spec hn hh hp pins hpin hcap hfree
+    fun ι => K ι * V (exteriorValues C (ι.raw C))).trans ?_)
+  · refine Finset.sum_congr rfl fun τ _ => Finset.sum_congr rfl fun β _ => ?_
+    rw [prod_verifierDiagram_rows spec hn hh hp pins hpin hcap τ β, mul_assoc]
+  · classical
+    refine Finset.sum_congr rfl fun ι _ => ?_
+    rw [mul_ite, mul_zero, ← ite_and]
+    refine if_congr ?_ rfl rfl
+    simp only [and_assoc]
+    rfl
+
+/-- The fixed-width blocks of a flat stream, indexed by chunk and bit. -/
+private theorem blocks_ofFn (k m : ℕ) (bits : Fin (m * k) → Bool) :
+    (List.replicate m k).splitLengths (List.ofFn bits) =
+      List.ofFn fun c : Fin m => List.ofFn fun b : Fin k => bits (finProdFinEquiv (c, b)) := by
+  apply List.ext_getElem (by simp)
+  intro c hc _
+  have hc' : c < m := by simpa using hc
+  rw [Cslib.ForMathlib.List.getElem_splitLengths_replicate _ hc', List.getElem_ofFn,
+    Nat.mul_comm k c]
+  exact BitString.listBlock_ofFn bits ⟨c, hc'⟩
+
+/-- The reserved private processors of `streamProcessorWeight`, chunk by chunk. -/
+private theorem streamProcessorWeight_eq_prod (processor : Desc) (w n t : ℕ)
+    (bits : BitString (Writer.StreamPipeline.bitCount w n t)) :
+    PublicCount.streamProcessorWeight processor w n t bits =
+      ∏ c : Fin (processorCount w n t), Signed.universalCount (processorWord processor n
+        (List.ofFn fun b : Fin (n / 8) => bits (finProdFinEquiv (c, b)))) := by
+  unfold PublicCount.streamProcessorWeight
+  rw [blocks_ofFn, List.map_ofFn, List.prod_ofFn]
+  simp only [Function.comp_apply]
+
+/-- `sum_verifierDiagram_signedContraction` when the private chunks carry the stream bits of
+`streamProcessorWeight` and the blank processor word counts one. -/
+private theorem sum_verifierDiagram_signedContraction_stream (spec : ExteriorSpec a o)
+    (w t : ℕ) (hn : 4096 ≤ n) (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
+    (hp : 16 * (eDesc processor).length + 64 ≤ n)
+    (pins : Fin (processorCount w n t * (n / 8)) → Fin o)
+    (hpin : Function.Injective pins)
+    (hcap : checkerWordCount C n + processorCount w n t ≤ R)
+    (hfree : ∀ j, spec.output j = none → j ∉ Set.range pins)
+    (hblank : Signed.universalCount
+      (processorWord processor n (List.replicate (n / 8) false)) = 1) :
+    let N := nativeLayout C (checkerCircuitBase checker processor src n)
+    ∑ τ, Circuits.Arithmetic.ParseTable.signedContraction
+        (LinkerWords.word (verifierDiagram (src := src) spec hn hh hp pins hpin hcap τ)) =
+      ∑ x : BitString a, if spec.InputPinned x then
+        packedGraphContraction C checker n N.consumers (fun _ => 0) x fun out =>
+          if spec.OutputPinned pins out then
+            PublicCount.streamProcessorWeight processor w n t (out ∘ pins)
+          else 0
+      else 0 := by
+  intro N
+  rw [sum_verifierDiagram_signedContraction spec hn hh hp pins hpin hcap hfree]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  refine congrArg (ite _ · _) (congrArg (packedGraphContraction C checker n N.consumers
+    (fun _ => 0) x) (funext fun out => congrArg (ite _ · _) ?_))
+  rw [hblank, one_pow, mul_one, streamProcessorWeight_eq_prod]
+  simp only [Function.comp_apply]
+
+end Contraction
+
+section Count
+
+open Turing.SignedReplay.PrivateBatch (privateWeight)
+open RegisterTrace RegisterTrace.BinaryChoice RegisterTrace.Compiler.PublicCount
+open RegisterTrace.Compiler.PublicWiring
+
+/-- **The augmented verifier diagram counts the native accepting multiplicity.** One fixed
+valid signed checker and processor serve every augmented public graph with `threshold ≤ n` and
+`0 < t` whose program fields and registers fit in `w + 1` bits and whose advice leaves the cell
+`2 ^ (w + 1)` zero: summing the signed contraction of the verifier diagram of
+`augmentedExteriorSpec` over its exterior bits gives the native multiplicity of
+`exists_packedAugmented_with_processor`. The threshold dominates the size bounds that
+`verifierDiagram` needs; the rectangle has any number `R` of rows that holds the checker and the
+private processors. -/
+theorem exists_verifierDiagram_publicCount (d : Desc) :
+    ∃ (checker processor : Desc) (threshold : ℕ),
+      Signed.valid checker ∧ Signed.valid processor ∧
+      ∃ (hn : 4096 ≤ threshold) (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ threshold)
+        (hp : 16 * (eDesc processor).length + 64 ≤ threshold),
+      ∀ (emit : EventOutput.Family) (addr : AddressFamily) (sel : SelectFamily)
+        (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+        {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
+        (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
+        (dst : Fin 23) (h : WriterFits r (w + 1) n t) (hT : threshold ≤ n), 0 < t →
+        (∀ pc : ℕ, let f := fields p[pc]?
+          Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third) →
+        (∀ i, Fits (w + 1) (s.regs i)) → Probe.adviceMemory advice (2 ^ (w + 1)) = 0 →
+        ∀ (src R : ℕ),
+        let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h
+        ∀ hcap : checkerWordCount C n + processorCount (w + 1) n t ≤ R,
+        ∑ τ, Circuits.Arithmetic.ParseTable.signedContraction
+            (LinkerWords.word (verifierDiagram (src := src) (augmentedExteriorSpec w n t s)
+              (hn.trans hT) (hh.trans hT) (hp.trans hT) (augmentedReadOutputIndex r (w + 1) n t)
+              (augmentedReadOutputIndex_injective r (w + 1) n t) hcap τ)) =
+          ((OracleComp.interpret (spec := unifSpec) answers
+              (nativeJobs (w + 1) p t (.running (s.attach (Probe.adviceMemory advice))))).map
+            (fun out => (out.bind (JobPath.accepted n.sqrt)).elim 0 (privateWeight n d))).sum := by
+  obtain ⟨checker, hc, hd⟩ := exists_packedAugmented_with_processor
+  obtain ⟨processor, T, hp, words, hcount⟩ := hd d
+  refine ⟨checker, processor,
+    max T (max 4096 (max (2 * ((delimit (eDesc checker)).length + 1))
+      (16 * (eDesc processor).length + 64))), hc, hp, by omega, by omega, by omega, ?_⟩
+  intro emit addr sel cmp family alu r w n t p s advice dst h hT ht hpf hs ha src R C hcap
+  have hTn : T ≤ n := (le_max_left ..).trans hT
+  rw [sum_verifierDiagram_signedContraction_stream (augmentedExteriorSpec w n t s) (w + 1) t _ _ _
+    _ _ hcap (augmentedExteriorSpec_output_not_stream w n t s)
+    ((words n hTn _ List.length_replicate).trans (chunkCount_zero n d))]
+  rw [← sum_packedAugmentedOutputCount_eq_pinned emit addr sel cmp family alu w n t p s advice dst
+    h checker n _ _ _ ht]
+  exact hcount emit addr sel cmp family alu w n t p s advice dst h hTn hpf hs ha _ _
+
+end Count
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 
