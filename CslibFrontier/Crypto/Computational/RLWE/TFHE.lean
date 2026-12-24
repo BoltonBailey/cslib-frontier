@@ -79,8 +79,9 @@ primary-source internal PDF section/theorem locators, or `register_result` entri
   `Cslib.Crypto.RLWE.TFHE.phase_blindRotate_testPoly_coeff0`: `n`-step CMux blind-rotation phase
   and purely additive noise bound `≤ n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)`.
 * `Cslib.Crypto.RLWE.TFHE.phase_sampleExtract`: exact RLWE-to-LWE sample-extraction phase identity.
-* `Cslib.Crypto.RLWE.TFHE.phase_lweKeySwitch`, `Cslib.Crypto.RLWE.TFHE.abs_lweKSNoise_le`: exact
-  LWE key-switching phase identity and sharp noise bound `≤ d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks`.
+* `Cslib.Crypto.RLWE.TFHE.radix_recompose_zmod`, `Cslib.Crypto.RLWE.TFHE.phase_lweKeySwitch`,
+  `Cslib.Crypto.RLWE.TFHE.abs_lweKSNoise_le`: base-`2^b` `ZMod q` radix recomposition, exact
+  LWE key-switching phase identity, and sharp noise bound `≤ d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks`.
 * `Cslib.Crypto.RLWE.TFHE.phase_lweModSwitch_error_le`: scalar LWE modulus-switching rounding bound
   `≤ (1 + BitString.weight s_in) / 2`.
 * `Cslib.Crypto.RLWE.TFHE.phase_pbs`, `Cslib.Crypto.RLWE.TFHE.pbs_correct`,
@@ -369,7 +370,8 @@ theorem lweKeySwitch_body {d n q ℓ_ks : ℕ} (b_ks : ℕ)
     (e_ksk : Fin d → Fin ℓ_ks → ℤ) : ℤ :=
   ∑ j : Fin d, ∑ r : Fin ℓ_ks, (Radix.digit (2 ^ b_ks) (a_in j).val r.val : ℤ) * e_ksk j r
 
-private theorem radix_recompose_zmod {q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (ℓ * b))
+/-- Base-`2^b` radix recomposition modulo `q` when `q ≤ 2 ^ (ℓ * b)`. -/
+theorem radix_recompose_zmod {q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (ℓ * b))
     (x : ZMod q) :
     (∑ r : Fin ℓ, (2 ^ (r.val * b) : ZMod q) * (Radix.digit (2 ^ b) x.val r.val : ZMod q)) = x := by
   have hlt : x.val < (2 ^ b) ^ ℓ :=
