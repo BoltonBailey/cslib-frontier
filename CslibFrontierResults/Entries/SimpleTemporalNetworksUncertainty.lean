@@ -13,6 +13,7 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.DispatchableForm
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EntryRemoval
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
@@ -476,3 +477,48 @@ register_result "stnu-minimum-dispatchable-networks" where
     different time-points, and waits; it is infinite if there are infinitely many. \
     Equivalent networks have the same links, and their bounds are not counted. No \
     running-time claim."
+
+register_result "stnu-entry-removal" where
+  title := "A program reduces a dispatchable simple temporal network with uncertainty to an \
+    equivalent irredundant one, by an exact test for each entry"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := HunsbergerPosenato2024Minimal,
+      theorem := "Algorithms 1-3 and Theorems 3-6 (background)",
+      locator := "Algorithms 1 and 2, p. 294; Algorithm 3 and Theorem 3, p. 295; Theorem 4, \
+        p. 296; Theorem 5, p. 297; Theorem 6, p. 298" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.shrink,
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.canRemove_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.size_shrink_le,
+    Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.worstDist_le_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 489ece8dc98fa753c15117a81aea7a0bdd3e5320, \
+    recorded on #21731 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21731#issuecomment-8020537055). \
+    It read Definitions 1-11, Algorithms 1-3, Lemmas 1-3, Theorems 1-6 and Corollary 1 \
+    of the source, compared the statements and definitions with them, and recomputed the \
+    examples. It did not build the code or check the Lean proofs."
+  scope := "Finitely many time-points and contingent links, positive least durations, distinct \
+    contingent time-points for distinct links, and times in any linearly ordered commutative \
+    group, nontrivial except in the corollary on the fewest entries. The list of entries has to \
+    contain all requirements and waits. The input has to be dispatchable already. The program is \
+    not the source's Algorithm 1, which adds stand-in edges, removes edges with their help and \
+    then removes those. Here entries are only removed, one at a time, each after a test on the \
+    network that is left. The test compares a requirement with the longest that the shortest path \
+    between its ends can get, which the source calls d* and computes in another way. For a wait \
+    the test first fixes the duration of its link at one value. The result is irredundant: no \
+    equivalent dispatchable network is left when some of its entries are removed. Requirements \
+    from a time-point to itself are not counted. It has the fewest entries among all equivalent \
+    dispatchable networks if every link has a least duration strictly below its greatest and only \
+    links fix distances. An example in the module shows that if more than links fix distances, \
+    the size can depend on the order in which entries are tested. The source's Theorem 6 states a \
+    minimal number of edges without the condition that only links fix distances. Equivalent \
+    networks have the same links here. The source's algorithm and its theorems are not \
+    formalized. No running-time claim."

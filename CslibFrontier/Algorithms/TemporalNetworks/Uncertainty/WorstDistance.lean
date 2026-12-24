@@ -1,0 +1,838 @@
+/-
+Copyright (c) 2026 Brandon Weeks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Brandon Weeks
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
+import Mathlib.Data.Fintype.Order
+import Mathlib.Data.Set.Card
+
+/-!
+# Worst-case distances with uncertain durations
+
+In a network with uncertain durations the shortest path between two time-points depends on the
+durations. This file computes the longest that it can get, for dispatchable networks.
+
+## Main definitions
+
+* `ExtendedSTNU.worstDist`: the computation. It first finds the shortest distances along nonnegative
+  entries, with every link at its greatest duration. Then it goes through rounds, one for each
+  time-point in a given list. A round tries all negative entries as the first step, with every link
+  at its least duration. A wait gives one more way to go on: if it ends early, then along the link,
+  and otherwise from the start of the link.
+
+## Main results
+
+* `ExtendedSTNU.IsDispatchable.worstDist_le_iff`: in a well-formed dispatchable network, with a
+  list of all time-points, this is the strongest bound that all schedules respect, for all
+  durations.
+* `ExtendedSTNU.vee_of_worstDist_le`: a bound that is computed is reached by a vee-path, for all
+  durations. For this the network need not be dispatchable, only well-formed and without negative
+  cycles.
+
+## The proof
+
+*Not too small.* A first step and a vee-path make a vee-path, if the first step is negative. A wait
+that ends early leads to the start of the link, and from there one can go on along the link and then
+along nonnegative entries.
+
+*Not too large.* For a given end `y` there are durations for which all shortest paths to `y`, from
+all time-points, are as long as they can get (`exists_worst`). To see this, let `F x` be a bound for
+the distance from `x` to `y`. If `F` respects the requirements, the bounds of the links, and for a
+wait of `x` for `k` at least one of
+
+  `F x ≤ F (N.tgt k)` and `F x ≤ N.wait x k + F (N.act k)`,
+
+then `F (N.act k) - F (N.tgt k)` is an allowed duration of `k`, and with these durations nothing is
+shorter than `F` (`Meets.exists_situation`). The distances for any durations have these properties,
+and so has the greater of two solutions. There are finitely many ways to choose between the two
+inequalities, so there is a greatest solution.
+
+These durations may be wrong for the computation, which has links at their least or greatest
+durations. So for one starting point `x` some of them change (`Probe`). The links that end in `x`,
+and those for which the wait of `x` already gives a bound as small as the distance, get their least
+duration. Of the others, those that no negative path leads to from `x` get their greatest, and the
+rest keep theirs. The distance from `x` does not get longer, because it was the longest.
+Dispatchability gives a vee-path of this length for the new durations, and a round of the
+computation can follow its first step. Only if it uses a link that was made shorter, then the last
+such link shows that the wait is the better way.
+
+## Differences from the source
+
+[HunsbergerPosenato2024Minimal][HunsbergerPosenato2024Minimal] calls these distances `d*` and
+computes them with *stand-in* edges. After a first set, more are added in up to `k` rounds for `k`
+links (Algorithm 2, Theorems 3 and 4, Corollary 1). Here nothing is added. The rounds follow the
+negative entries, which form no cycles, and nested uses of several links need no special treatment.
+The network has to be well-formed. There is no claim about running time.
+
+## References
+
+* [Hunsberger and Posenato, *Converting Simple Temporal Networks with Uncertainty into Minimal
+  Equivalent Dispatchable Form*][HunsbergerPosenato2024Minimal], Algorithm 2 and Theorems 3 and 4.
+-/
+
+namespace Cslib.Algorithms.TemporalNetworks.ExtendedSTNU
+
+open VeeWalk
+
+variable {V K G : Type*} [AddCommGroup G] [LinearOrder G] [Fintype K] [DecidableEq V]
+
+/-- The nonnegative entries for the greatest durations. -/
+@[expose] public def nonnegPart (N : ExtendedSTNU V K G) (x z : V) : WithTop G :=
+  if 0 ≤ N.projection N.upper x z then N.projection N.upper x z else ⊤
+
+/-- The negative entries for the least durations. -/
+@[expose] public def negPart (N : ExtendedSTNU V K G) (x z : V) : WithTop G :=
+  if N.projection N.lower x z < 0 then N.projection N.lower x z else ⊤
+
+/-- The shortest distances along nonnegative entries for the greatest durations. -/
+@[expose] public def nonnegDist (N : ExtendedSTNU V K G) (ks : List V) (x y : V) : WithTop G :=
+  if x = y then 0 else
+    match close N.nonnegPart ks with
+    | .inl _ => ⊤
+    | .inr d => d x y
+
+/-- One round: a negative step first, and for each wait both ways to go on. -/
+@[expose] public def worstStep [Fintype V] (N : ExtendedSTNU V K G) (p f : V → WithTop G) (x : V) :
+    WithTop G :=
+  f x ⊓ (Finset.univ.inf fun z => N.negPart x z + f z) ⊓
+    Finset.univ.inf fun k => p (N.tgt k) ⊔ (N.wait x k + f (N.act k))
+
+/-- The computation of the longest that the shortest path from `x` to `y` can get. It is correct for
+well-formed dispatchable networks if `ks` contains all time-points
+(`IsDispatchable.worstDist_le_iff`). -/
+@[expose] public def worstDist [Fintype V] (N : ExtendedSTNU V K G) (ks : List V) (x y : V) :
+    WithTop G :=
+  let p := fun z => N.nonnegDist ks z y
+  (N.worstStep p)^[ks.length] p x
+
+variable [IsOrderedAddMonoid G] {N : ExtendedSTNU V K G} {ω : K → G} {C d : V → V → WithTop G}
+  {F : V → WithTop G} {ks : List V} {x y z : V} {a b c w : G} {k : K}
+
+/-! ### Signs -/
+
+omit [IsOrderedAddMonoid G] in
+private theorem nonnegPart_eq (h : N.nonnegPart x z = c) :
+    N.projection N.upper x z = c ∧ 0 ≤ c := by
+  unfold nonnegPart at h
+  split_ifs at h with h0
+  · exact ⟨h, by rw [h] at h0; exact_mod_cast h0⟩
+  · simp at h
+
+omit [IsOrderedAddMonoid G] in
+private theorem negPart_eq (h : N.negPart x z = c) : N.projection N.lower x z = c ∧ c < 0 := by
+  unfold negPart at h
+  split_ifs at h with h0
+  · exact ⟨h, by rw [h] at h0; exact_mod_cast h0⟩
+  · simp at h
+
+omit [IsOrderedAddMonoid G] in
+private theorem zero_le_nonnegPart (x z : V) : 0 ≤ N.nonnegPart x z := by
+  unfold nonnegPart; split_ifs with h
+  · exact h
+  · exact le_top
+
+/-- What is needed of the durations in all that follows. -/
+private structure Good (N : ExtendedSTNU V K G) (ω : K → G) : Prop where
+  low : ∀ k, 0 < N.lower k
+  situation : N.IsSituation ω
+
+omit [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] in
+private theorem Good.pos (h : Good N ω) (k : K) : 0 < ω k := (h.low k).trans_le (h.situation k).1
+
+omit [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] in
+private theorem Good.upper (h : Good N ω) (k : K) : 0 < N.upper k :=
+  (h.pos k).trans_le (h.situation k).2
+
+private theorem Good.nonnegPart (h : Good N ω) (hc : N.nonnegPart x z = c) :
+    ∃ c' ≤ c, 0 ≤ c' ∧ N.projection ω x z = (c' : G) := by
+  obtain ⟨h₁, h₂⟩ := nonnegPart_eq hc
+  have h3 : 0 ≤ N.projection N.upper x z := by rw [h₁]; exact_mod_cast h₂
+  have h0 : 0 ≤ N.projection ω x z :=
+    (projection_nonneg_iff h.pos).mpr ((projection_nonneg_iff h.upper).mp h3)
+  have : N.projection ω x z ≤ c := by
+    rcases projection_le_coe_iff.mp h₁.le with h' | ⟨k, ⟨ha, ht, h'⟩ | ⟨ha, h'⟩⟩
+    · exact projection_le_coe_iff.mpr (.inl h')
+    · exact projection_le_coe_iff.mpr (.inr ⟨k, .inl ⟨ha, ht, (h.situation k).2.trans h'⟩⟩)
+    · have h4 := ((projection_nonneg_iff h.upper).mp h3).2 k ha
+      rcases h' with ⟨ht, -⟩ | h'
+      · exact absurd ht h4.1
+      · refine projection_le_coe_iff.mpr
+          (.inr ⟨k, .inr ⟨ha, .inr (sup_le (le_sup_left.trans h') ?_)⟩⟩)
+        have := h.pos k
+        exact_mod_cast (by grind : -ω k ≤ c)
+  obtain ⟨c', hc', hle⟩ := WithTop.le_coe_iff.mp this
+  exact ⟨c', hle, by rw [hc'] at h0; exact_mod_cast h0, hc'⟩
+
+/-- A negative entry does not get larger if the links that start at its end take longer. -/
+private theorem projection_le_of_neg {ω₀ : K → G} (hc : N.projection ω₀ x z ≤ c) (h0 : c < 0)
+    (hpos : ∀ k, 0 < ω₀ k) (hle : ∀ k, N.act k = z → ω₀ k ≤ ω k) : N.projection ω x z ≤ c := by
+  rcases projection_le_coe_iff.mp hc with h' | ⟨k, ⟨-, -, h'⟩ | ⟨ha, h'⟩⟩
+  · exact projection_le_coe_iff.mpr (.inl h')
+  · exact absurd (hpos k) (by grind)
+  · have hk : -ω k ≤ -ω₀ k := neg_le_neg (hle k ha)
+    refine projection_le_coe_iff.mpr (.inr ⟨k, .inr ⟨ha, ?_⟩⟩)
+    rcases h' with ⟨ht, h'⟩ | h'
+    · exact .inl ⟨ht, hk.trans h'⟩
+    · exact .inr ((sup_le_sup_left (by exact_mod_cast hk) _).trans h')
+
+private theorem Good.negPart (h : Good N ω) (hc : N.negPart x z = c) :
+    ∃ c' ≤ c, c' < 0 ∧ N.projection ω x z = (c' : G) := by
+  obtain ⟨h₁, h₂⟩ := negPart_eq hc
+  have : N.projection ω x z ≤ c :=
+    projection_le_of_neg h₁.le h₂ h.low fun k _ => (h.situation k).1
+  obtain ⟨c', hc', hle⟩ := WithTop.le_coe_iff.mp this
+  exact ⟨c', hle, hle.trans_lt h₂, hc'⟩
+
+/-! ### Soundness -/
+
+omit [Fintype K] [DecidableEq V] in
+private theorem Vee.cons (hc : C x z = c) (h0 : c < 0) (h : Vee C z y w) : Vee C x y (c + w) := by
+  obtain ⟨m, a, b, ha, hb, hab⟩ := h
+  exact ⟨m, c + a, b, .cons hc h0 ha, hb, by
+    rw [add_assoc]; exact add_le_add_right hab c⟩
+
+/-- A walk along nonnegative entries for the greatest durations. -/
+private theorem exists_walk_of_nonnegDist (h : N.nonnegDist ks x y ≤ (w : WithTop G)) :
+    ∃ b ≤ w, Walk (fun i j => N.nonnegPart j i) (0 ≤ ·) y x b := by
+  unfold nonnegDist at h
+  split_ifs at h with hxy
+  · subst hxy
+    exact ⟨0, by exact_mod_cast h, .nil _⟩
+  · split at h
+    · simp at h
+    · rename_i d hd
+      obtain ⟨b, hb, hle⟩ := WithTop.le_coe_iff.mp h
+      obtain ⟨p, hp, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hd hb
+      refine ⟨_, hle, (walk_of_arcs hp fun a _ => ?_).2⟩
+      have := zero_le_nonnegPart (N := N) a.val.1 a.val.2
+      rw [← coe_distanceGraph_weight N.nonnegPart a] at this
+      exact_mod_cast this
+
+private theorem Good.walk (h : Good N ω) (hw : Walk (fun i j => N.nonnegPart j i) (0 ≤ ·) y x b) :
+    ∃ b' ≤ b, Walk (fun i j => N.projection ω j i) (0 ≤ ·) y x b' := by
+  induction hw with
+  | nil => exact ⟨0, le_rfl, .nil _⟩
+  | cons hc _ _ ih =>
+    obtain ⟨b', hb', ih⟩ := ih
+    obtain ⟨c', hc', h0, he⟩ := h.nonnegPart hc
+    exact ⟨_, add_le_add hc' hb', .cons he h0 ih⟩
+
+omit [Fintype K] [DecidableEq V] in
+private theorem exists_of_add_le {u v : WithTop G} (h : u + v ≤ (w : G)) :
+    ∃ a b : G, u = a ∧ v = b ∧ a + b ≤ w := by
+  cases u with
+  | top => simp at h
+  | coe a => cases v with
+    | top => simp at h
+    | coe b => exact ⟨a, b, rfl, rfl, by exact_mod_cast h⟩
+
+omit [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] in
+private theorem WellFormed.good (hN : N.WellFormed) (hω : N.IsSituation ω) : Good N ω :=
+  ⟨hN.lower_pos, hω⟩
+
+private theorem vee_of_iterate [Fintype V] (hN : N.WellFormed) (hω : N.IsSituation ω)
+    (hd : IsRef d) (hC : ∀ i j, d i j ≤ N.projection ω i j) (n : ℕ) :
+    ∀ x (w : G), (N.worstStep fun z => N.nonnegDist ks z y)^[n]
+      (fun z => N.nonnegDist ks z y) x ≤ w → Vee (N.projection ω) x y w := by
+  have good := hN.good hω
+  induction n with
+  | zero =>
+    intro x w h
+    obtain ⟨b, hb, h⟩ := exists_walk_of_nonnegDist h
+    obtain ⟨b', hb', h⟩ := good.walk h
+    exact ⟨x, 0, b', .nil _, h, by grind⟩
+  | succ n ih =>
+    intro x w h
+    rw [Function.iterate_succ_apply', worstStep, inf_le_iff, inf_le_iff,
+      Finset.inf_le_iff (WithTop.coe_lt_top w), Finset.inf_le_iff (WithTop.coe_lt_top w)] at h
+    rcases h with (h | ⟨z, -, h⟩) | ⟨k, -, h⟩
+    · exact ih x w h
+    · obtain ⟨c, e, hc, he, hce⟩ := exists_of_add_le h
+      obtain ⟨c', hc', h0, hp⟩ := good.negPart hc
+      exact (Vee.cons hp h0 (ih z e he.le)).mono_right (by grind)
+    · obtain ⟨h₁, h₂⟩ := sup_le_iff.mp h
+      obtain ⟨q, e, hq, he, hqe⟩ := exists_of_add_le h₂
+      have hp := projection_wait (N := N) (ω := ω) x k
+      rw [hq, ← WithTop.coe_max] at hp
+      obtain ⟨c, hc, hcq⟩ := WithTop.le_coe_iff.mp hp
+      have hpos := good.pos k
+      have hq0 : q < 0 := by
+        have := hN.wait_neg x k (by simp [hq])
+        rw [hq] at this
+        exact_mod_cast this
+      have hc0 : c < 0 := by grind
+      by_cases hqk : q ≤ -ω k
+      · obtain ⟨b, hb, g⟩ := exists_walk_of_nonnegDist h₁
+        obtain ⟨b', hb', g⟩ := good.walk g
+        obtain ⟨l, hl', hlk⟩ := WithTop.le_coe_iff.mp (projection_act_tgt (N := N) (ω := ω) k)
+        have hl0 : 0 ≤ l := by
+          have h₁ := (hC _ _).trans_eq hl'
+          have h₂ := (hC (N.tgt k) (N.act k)).trans (projection_tgt_act k)
+          have := hd.nonneg_add h₁ h₂
+          grind
+        exact ⟨N.act k, c + 0, b' + (l + 0), .cons hc hc0 (.nil _),
+          g.append (.cons hl' hl0 (.nil _)), by grind⟩
+      · exact (Vee.cons hc hc0 (ih _ e he.le)).mono_right (by grind)
+
+/-! ### One situation is the worst for all starting points -/
+
+/-- What the worst distances to one time-point satisfy. -/
+private structure Meets (N : ExtendedSTNU V K G) (F : V → WithTop G) : Prop where
+  req : ∀ x z, F x ≤ N.req x z + F z
+  act : ∀ k, F (N.act k) ≤ N.upper k + F (N.tgt k)
+  tgt : ∀ k, F (N.tgt k) ≤ ((-N.lower k : G) : WithTop G) + F (N.act k)
+  wait : ∀ x k, F x ≤ F (N.tgt k) ⊔ (N.wait x k + F (N.act k))
+
+omit [Fintype K] [DecidableEq V] in
+private theorem neg_add_le {u v : WithTop G} (h : u ≤ (a : G) + v) :
+    ((-a : G) : WithTop G) + u ≤ v := by
+  cases v with
+  | top => exact le_top
+  | coe v =>
+    obtain ⟨u, rfl, hu⟩ := WithTop.le_coe_iff.mp (h.trans_eq (WithTop.coe_add a v).symm)
+    exact_mod_cast (by grind : -a + u ≤ v)
+
+private theorem meets_of_isRef (hω : N.IsSituation ω) (hd : IsRef d)
+    (hC : ∀ i j, d i j ≤ N.projection ω i j) (y : V) : N.Meets fun x => d x y where
+  req x z := (hd.tri x y z).trans
+    (add_le_add_left ((hC x z).trans (projection_le_req x z)) _)
+  act k := (hd.tri _ y (N.tgt k)).trans (add_le_add_left ((hC _ _).trans
+    ((projection_act_tgt k).trans (by exact_mod_cast (hω k).2))) _)
+  tgt k := (hd.tri _ y (N.act k)).trans (add_le_add_left ((hC _ _).trans
+    ((projection_tgt_act k).trans
+      (by exact_mod_cast neg_le_neg (hω k).1))) _)
+  wait x k := by
+    have h₁ := (hC _ _).trans (projection_wait x k)
+    have h₂ := (hC _ _).trans (projection_act_tgt k)
+    refine (hd.tri x y (N.act k)).trans ?_
+    rcases le_sup_iff.mp h₁ with h | h
+    · exact le_sup_of_le_right (add_le_add_left h _)
+    · refine le_sup_of_le_left ((add_le_add_left h _).trans (neg_add_le ?_))
+      exact (hd.tri _ y (N.tgt k)).trans (add_le_add_left h₂ _)
+
+omit [Fintype K] [DecidableEq V] in
+private theorem Vee.le_add (hF : ∀ x z, F x ≤ C x z + F z) (h : Vee C x y w) :
+    F x ≤ (w : WithTop G) + F y := by
+  obtain ⟨z, a, b, ha, hb, hab⟩ := h
+  have h₁ : F x ≤ (a : WithTop G) + F z := by
+    clear hab hb
+    induction ha with
+    | nil => simp
+    | cons hc _ _ ih =>
+      rw [WithTop.coe_add, add_assoc]
+      exact (hF _ _).trans (by rw [hc]; exact add_le_add_right ih _)
+  have h₂ : F z ≤ (b : WithTop G) + F y := by
+    clear hab ha h₁
+    induction hb with
+    | nil => simp
+    | cons hc _ _ ih =>
+      refine ih.trans ?_
+      rw [add_comm (_ : G), WithTop.coe_add, add_assoc]
+      exact add_le_add_right ((hF _ _).trans_eq (by rw [hc])) _
+  refine h₁.trans ((add_le_add_right h₂ _).trans ?_)
+  rw [← add_assoc, ← WithTop.coe_add]
+  exact add_le_add_left (by exact_mod_cast hab) _
+
+/-- For each solution there are durations for which nothing is shorter. -/
+private theorem Meets.exists_situation (h : N.Meets F) (hlow : ∀ k, N.lower k ≤ N.upper k) :
+    ∃ ω, N.IsSituation ω ∧ ∀ x z, F x ≤ N.projection ω x z + F z := by
+  classical
+  have key : ∀ k, ∃ t : G, N.lower k ≤ t ∧ t ≤ N.upper k ∧
+      F (N.act k) ≤ (t : WithTop G) + F (N.tgt k) ∧
+      F (N.tgt k) ≤ ((-t : G) : WithTop G) + F (N.act k) := by
+    intro k
+    have h₁ := h.act k
+    have h₂ := h.tgt k
+    cases ha : F (N.act k) with
+    | top =>
+      cases ht : F (N.tgt k) with
+      | top => exact ⟨N.lower k, le_rfl, hlow k, by simp, by simp⟩
+      | coe c => rw [ha, ht, ← WithTop.coe_add] at h₁; simp at h₁
+    | coe a =>
+      cases ht : F (N.tgt k) with
+      | top => rw [ha, ht, ← WithTop.coe_add] at h₂; simp at h₂
+      | coe c =>
+        rw [ha, ht] at h₁ h₂
+        norm_cast at h₁ h₂
+        exact ⟨a - c, by grind, by grind, by exact_mod_cast (by grind : a ≤ a - c + c),
+          by exact_mod_cast (by grind : c ≤ -(a - c) + a)⟩
+  choose ω h₁ h₂ h₃ h₄ using key
+  refine ⟨ω, fun k => ⟨h₁ k, h₂ k⟩, fun x z => ?_⟩
+  cases hp : N.projection ω x z with
+  | top => simp
+  | coe c =>
+    rcases projection_le_coe_iff.mp hp.le with h' | ⟨k, ⟨rfl, rfl, h'⟩ | ⟨rfl, ⟨rfl, h'⟩ | h'⟩⟩
+    · exact (h.req x z).trans (add_le_add_left h' _)
+    · exact (h₃ k).trans (add_le_add_left (by exact_mod_cast h') _)
+    · exact (h₄ k).trans (add_le_add_left (by exact_mod_cast h') _)
+    · obtain ⟨g₁, g₂⟩ := sup_le_iff.mp h'
+      exact (h.wait x k).trans (sup_le ((h₄ k).trans (add_le_add_left g₂ _))
+        (add_le_add_left g₁ _))
+
+/-- Shortest distances `dd ω` for all durations `ω`, reached by vee-paths. -/
+public structure Dists (N : ExtendedSTNU V K G) (dd : (K → G) → V → V → WithTop G) : Prop where
+  ref : ∀ ω, N.IsSituation ω → IsRef (dd ω)
+  le : ∀ ω, N.IsSituation ω → ∀ i j, dd ω i j ≤ N.projection ω i j
+  vees : ∀ ω, N.IsSituation ω → HasVees (N.projection ω) (dd ω)
+
+variable {dd : (K → G) → V → V → WithTop G}
+
+private theorem Dists.dominate (D : N.Dists dd) (hN : N.WellFormed) (h : N.Meets F)
+    (h0 : F y ≤ 0) : ∃ ω, N.IsSituation ω ∧ ∀ x, F x ≤ dd ω x y := by
+  obtain ⟨ω, hω, hF⟩ := h.exists_situation hN.lower_le_upper
+  refine ⟨ω, hω, fun x => ?_⟩
+  cases hw : dd ω x y with
+  | top => exact le_top
+  | coe w =>
+    exact (Vee.le_add hF (D.vees ω hω x y w hw)).trans (add_le_of_nonpos_right h0)
+
+omit [Fintype K] [DecidableEq V] in
+private theorem Meets.sup {F' : V → WithTop G} (h : N.Meets F) (h' : N.Meets F') :
+    N.Meets fun x => F x ⊔ F' x where
+  req x z := sup_le ((h.req x z).trans (add_le_add_right le_sup_left _))
+    ((h'.req x z).trans (add_le_add_right le_sup_right _))
+  act k := sup_le ((h.act k).trans (add_le_add_right le_sup_left _))
+    ((h'.act k).trans (add_le_add_right le_sup_right _))
+  tgt k := sup_le ((h.tgt k).trans (add_le_add_right le_sup_left _))
+    ((h'.tgt k).trans (add_le_add_right le_sup_right _))
+  wait x k := sup_le
+    ((h.wait x k).trans (sup_le_sup le_sup_left (add_le_add_right le_sup_left _)))
+    ((h'.wait x k).trans (sup_le_sup le_sup_right (add_le_add_right le_sup_right _)))
+
+open Classical in
+/-- What the projections have in common in which the same waits can end early. -/
+private noncomputable def common (N : ExtendedSTNU V K G) (τ : V → K → Prop)
+    (x z : V) : WithTop G :=
+  N.req x z ⊓ Finset.univ.inf fun k =>
+    (if N.act k = x ∧ N.tgt k = z then (N.upper k : WithTop G) else ⊤) ⊓
+    (if N.tgt k = x ∧ N.act k = z then ((-N.lower k : G) : WithTop G) else ⊤) ⊓
+    (if τ x k ∧ N.tgt k = z then 0 else ⊤) ⊓ if ¬ τ x k ∧ N.act k = z then N.wait x k else ⊤
+
+omit [IsOrderedAddMonoid G] in
+private theorem le_common_iff {τ : V → K → Prop} {b : WithTop G} : b ≤ N.common τ x z ↔
+    b ≤ N.req x z ∧ ∀ k, (N.act k = x → N.tgt k = z → b ≤ N.upper k) ∧
+      (N.tgt k = x → N.act k = z → b ≤ ((-N.lower k : G) : WithTop G)) ∧
+      (τ x k → N.tgt k = z → b ≤ 0) ∧ (¬ τ x k → N.act k = z → b ≤ N.wait x k) := by
+  have h : ∀ (p q : Prop) [Decidable (p ∧ q)] (u : WithTop G),
+      b ≤ (if p ∧ q then u else ⊤) ↔ (p → q → b ≤ u) := fun p q _ u => by
+    split_ifs with h
+    · simp [h]
+    · simp only [le_top, true_iff]
+      exact fun hp hq => absurd ⟨hp, hq⟩ h
+  simp only [common, le_inf_iff, Finset.le_inf_iff, Finset.mem_univ, true_imp_iff, h, and_assoc]
+
+/-- **One situation is the worst for all starting points.** -/
+private theorem exists_worst [Finite V] (D : N.Dists dd) (hN : N.WellFormed) (y : V)
+    (hs : ∀ ω, N.IsSituation ω → ∃ s : V → G, ∀ i j, (s j : WithTop G) ≤ s i + dd ω i j) :
+    ∃ ω, N.IsSituation ω ∧ ∀ ω', N.IsSituation ω' → ∀ x, dd ω' x y ≤ dd ω x y := by
+  classical
+  let Ω := {ω // N.IsSituation ω}
+  let r : Ω → Ω → Prop := fun ω ω' => ∀ x, dd ω.val x y ≤ dd ω'.val x y
+  have : IsTrans Ω r := ⟨fun _ _ _ h h' x => (h x).trans (h' x)⟩
+  have : Nonempty Ω := ⟨N.lower, fun k => ⟨le_rfl, hN.lower_le_upper k⟩⟩
+  have hr : IsDirected Ω r := ⟨fun ω ω' => by
+    obtain ⟨ω₂, h₂, h⟩ := D.dominate hN (y := y)
+      ((meets_of_isRef ω.property (D.ref _ ω.property) (D.le _ ω.property) y).sup
+        (meets_of_isRef ω'.property (D.ref _ ω'.property) (D.le _ ω'.property) y))
+      (by simp [(D.ref _ ω.property).self, (D.ref _ ω'.property).self])
+    exact ⟨⟨ω₂, h₂⟩, fun x => le_sup_left.trans (h x), fun x => le_sup_right.trans (h x)⟩⟩
+  let τ : Ω → V → K → Prop := fun ω x k => N.wait x k ≤ ((-ω.val k : G) : WithTop G)
+  have low : ∀ ω : Ω, ∀ x z, dd ω.val x z ≤ N.common (τ ω) x z := by
+    intro ω x z
+    have hp := le_projection_iff.mp (D.le _ ω.property x z)
+    refine le_common_iff.mpr ⟨hp.1, fun k => ⟨fun h₁ h₂ => ?_, fun h₁ h₂ => ?_, fun h₁ h₂ => ?_,
+      fun h₁ h₂ => ?_⟩⟩
+    · exact ((hp.2 k).1 h₁ h₂).trans (by exact_mod_cast (ω.property k).2)
+    · exact (((hp.2 k).2 h₂).1 h₁).trans (by exact_mod_cast neg_le_neg (ω.property k).1)
+    · subst h₂
+      have g₁ := (((le_projection_iff.mp (D.le _ ω.property x (N.act k))).2 k).2 rfl).2
+      rw [sup_eq_right.mpr h₁] at g₁
+      have g₂ := ((le_projection_iff.mp (D.le _ ω.property (N.act k) (N.tgt k))).2 k).1 rfl rfl
+      simpa using (D.ref _ ω.property).le_add g₁ g₂
+    · have g₁ := ((hp.2 k).2 h₂).2
+      rwa [sup_eq_left.mpr (not_le.mp h₁).le] at g₁
+  have up : ∀ t : Set.range τ, ∃ ω' : Ω, ∀ ω, τ ω = t → r ω ω' := by
+    rintro ⟨_, ω₀, rfl⟩
+    obtain ⟨s, hs⟩ := hs _ ω₀.property
+    obtain ⟨e, he⟩ := exists_isDist (D := N.common (τ ω₀)) (s := s) fun i j =>
+      (hs i j).trans (add_le_add_right (low ω₀ i j) _)
+    have hle : ∀ {x z} {b : WithTop G}, N.common (τ ω₀) x z ≤ b → e x y ≤ b + e z y :=
+      fun h => (he.tri _ y _).trans (add_le_add_left ((he.le _ _).trans h) _)
+    have hin := fun x z => le_common_iff.mp (le_refl (N.common (τ ω₀) x z))
+    have hwait : ∀ x k, e x y ≤ e (N.tgt k) y ⊔ (N.wait x k + e (N.act k) y) := fun x k => by
+      by_cases h : τ ω₀ x k
+      · exact le_sup_of_le_left ((hle (((hin x _).2 k).2.2.1 h rfl)).trans (zero_add _).le)
+      · exact le_sup_of_le_right (hle (((hin x _).2 k).2.2.2 h rfl))
+    obtain ⟨ω', h₁, h₂⟩ := D.dominate hN (y := y) (F := fun x => e x y)
+      ⟨fun x z => hle (hin x z).1, fun k => hle (((hin _ _).2 k).1 rfl rfl),
+        fun k => hle (((hin _ _).2 k).2.1 rfl rfl), hwait⟩ (he.self y).le
+    refine ⟨⟨ω', h₁⟩, fun ω hω x => le_trans ?_ (h₂ x)⟩
+    have hω : τ ω = τ ω₀ := hω
+    cases hw : e x y with
+    | top => exact le_top
+    | coe w =>
+      obtain ⟨p, hp, rfl⟩ := he.walk x y w hw
+      have hD := D.ref _ ω.property
+      exact le_walkWeight_of_triangle hD.self (fun i j => hω ▸ low ω i j) hD.tri hp
+  choose f hf using up
+  obtain ⟨ω, hω⟩ := (directed_id (r := r)).finite_le f
+  exact ⟨ω.val, ω.property, fun ω' h' x =>
+    (hf ⟨_, ⟨ω', h'⟩, rfl⟩ ⟨ω', h'⟩ rfl x).trans (hω _ x)⟩
+
+/-! ### Exactness -/
+
+omit [LinearOrder G] [IsOrderedAddMonoid G] [Fintype K] [DecidableEq V] in
+private theorem Walk.unflip {R : G → Prop} (h : Walk (fun i j => C j i) R y x b) :
+    Walk C R x y b := by
+  induction h with
+  | nil => exact .nil _
+  | cons hc hR _ ih =>
+    have := ih.append (.cons hc hR (.nil _))
+    rwa [add_zero, add_comm] at this
+
+/-- Between the two time-points there is a walk of negative entries. -/
+private def Below (N : ExtendedSTNU V K G) : V → V → Prop :=
+  Relation.TransGen fun x z => N.projection N.lower x z < 0
+
+private theorem Below.neg (h : N.Below x z) (hN : N.WellFormed) (hω : N.IsSituation ω)
+    (hd : IsRef d) (hC : ∀ i j, d i j ≤ N.projection ω i j) :
+    ∃ a : G, a < 0 ∧ d x z ≤ (a : WithTop G) := by
+  have key : ∀ {u v}, N.projection N.lower u v < 0 → ∃ a : G, a < 0 ∧ d u v ≤ (a : WithTop G) := by
+    intro u v h
+    have := (hC u v).trans_lt ((projection_neg_iff hN.lower_pos (hN.good hω).pos).mp h)
+    obtain ⟨a, ha⟩ := WithTop.ne_top_iff_exists.mp (this.trans (WithTop.coe_lt_top 0)).ne
+    exact ⟨a, by rw [← ha] at this; exact_mod_cast this, ha.ge⟩
+  induction h with
+  | single h => exact key h
+  | tail _ h ih =>
+    obtain ⟨a, ha, h₁⟩ := ih
+    obtain ⟨b, hb, h₂⟩ := key h
+    exact ⟨a + b, by grind, hd.le_add h₁ h₂⟩
+
+private theorem nonnegDist_nonneg : 0 ≤ N.nonnegDist ks x y := by
+  cases h : N.nonnegDist ks x y with
+  | top => exact le_top
+  | coe w =>
+    obtain ⟨b, hb, hw⟩ := exists_walk_of_nonnegDist h.le
+    exact_mod_cast hw.nonneg.trans hb
+
+private theorem nonnegDist_le_add (hks : ∀ v, v ∈ ks) :
+    N.nonnegDist ks x y ≤ N.nonnegPart x z + N.nonnegDist ks z y := by
+  by_cases hxy : x = y
+  · rw [nonnegDist, ite_eq_left hxy]
+    exact add_nonneg (zero_le_nonnegPart _ _) nonnegDist_nonneg
+  have := Finite.of_injective (fun v => (⟨v, hks v⟩ : {v // v ∈ ks})) fun _ _ h => by simpa using h
+  have := Fintype.ofFinite V
+  obtain ⟨d, hd⟩ := (exists_isFeasiblePotential_iff_close_eq_inr (D := N.nonnegPart) hks).mp
+    ⟨fun _ => 0, isFeasiblePotential_distanceGraph_iff.mpr fun i j => by
+      simpa using zero_le_nonnegPart i j⟩
+  by_cases hzy : z = y
+  · subst hzy
+    simpa [nonnegDist, hxy, hd] using le_of_close_eq_inr hd x z
+  · simp only [nonnegDist, hxy, hzy, hd, ite_false]
+    exact (le_add_of_close_eq_inr hd (hks z) x y).trans
+      (add_le_add_left (le_of_close_eq_inr hd x z) _)
+
+/-- Durations that show for one starting point `x` that nothing is shorter. Compared with the worst
+durations `ω`, the links in `L` are at their least, and the others may only be longer, but not if a
+walk of negative entries leads from `x` to their start. -/
+private structure Probe (N : ExtendedSTNU V K G) (ω ω' : K → G) (L : K → Prop) (x : V) : Prop where
+  situation : N.IsSituation ω'
+  eq_lower : ∀ k, L k → ω' k = N.lower k
+  le : ∀ k, ¬ L k → ω k ≤ ω' k
+  eq_upper : ∀ k, ¬ L k → ¬ N.Below x (N.act k) → ω' k = N.upper k
+  ge : ∀ k, N.Below x (N.act k) → ω' k ≤ ω k
+
+omit [IsOrderedAddMonoid G] in
+private theorem exists_probe (hN : N.WellFormed) (hω : N.IsSituation ω) (L : K → Prop) (x : V) :
+    ∃ ω', N.Probe ω ω' L x := by
+  classical
+  refine ⟨fun k => if L k then N.lower k else if N.Below x (N.act k) then ω k else N.upper k,
+    fun k => ?_, fun k h => by simp [h], fun k h => ?_, fun k h h' => by simp [h, h'],
+    fun k h => ?_⟩
+  · have := hN.lower_le_upper k
+    have := hω k
+    split_ifs
+    · exact ⟨le_rfl, by assumption⟩
+    · assumption
+    · exact ⟨by assumption, le_rfl⟩
+  · simp only [h, ite_false]
+    split_ifs
+    · exact le_rfl
+    · exact (hω k).2
+  · simp only [h, ite_true]
+    split_ifs
+    · exact (hω k).1
+    · exact le_rfl
+
+/-- The nonnegative half of a vee-path with weight `b` is as long as it has to be. -/
+private def Honest (N : ExtendedSTNU V K G) (ks : List V) (F : V → WithTop G) (f : G) (y u : V)
+    (b : G) : Prop :=
+  F u ≤ b ∧ (b ≤ F u → F u ≤ f → N.nonnegDist ks u y ≤ b)
+
+variable {ω' : K → G} {L : K → Prop} {f : G}
+
+/-- The nonnegative half of a vee-path. -/
+private theorem Probe.forward (P : N.Probe ω ω' L x) (hN : N.WellFormed) (hks : ∀ v, v ∈ ks)
+    (hd : IsRef d) (hC : ∀ i j, d i j ≤ N.projection ω' i j)
+    (hF : ∀ u z, F u ≤ N.projection ω u z + F z) (hy : F y = 0)
+    (hx : ∀ u, N.Below x u → F u ≤ f → False) {u : V}
+    (h : Walk (N.projection ω') (0 ≤ ·) u y b) : N.Honest ks F f y u b ∨ ∃ k, L k ∧ ∃ p b' : G,
+      d u (N.tgt k) ≤ p ∧ p + b' = b ∧ N.Honest ks F f y (N.tgt k) b' := by
+  have good := hN.good P.situation
+  induction h with
+  | nil => exact .inl ⟨by simp [hy], fun _ _ => by simp [nonnegDist]⟩
+  | @cons u z y c b hc h0 _ ih =>
+    have dc := (hC u z).trans_eq hc
+    rcases ih hy with ⟨h₁, h₂⟩ | ⟨k, hk, p, b', h₁, rfl, h₂⟩
+    swap
+    · exact .inr ⟨k, hk, c + p, b', hd.le_add dc h₁, add_assoc _ _ _, h₂⟩
+    have sg := (projection_nonneg_iff good.pos).mp
+      (show 0 ≤ N.projection ω' u z by rw [hc]; exact_mod_cast h0)
+    have arc : (∃ k, L k ∧ N.tgt k = z) ∨
+        N.projection ω u z ≤ c ∧ (F u ≤ f → N.projection N.upper u z ≤ c) := by
+      rcases projection_le_coe_iff.mp hc.le with h' | ⟨k, ⟨rfl, rfl, h'⟩ | ⟨ha, ⟨ht, -⟩ | h'⟩⟩
+      · exact .inr ⟨projection_le_coe_iff.mpr (.inl h'), fun _ =>
+          projection_le_coe_iff.mpr (.inl h')⟩
+      · by_cases hk : L k
+        · exact .inl ⟨k, hk, rfl⟩
+        · refine .inr ⟨projection_le_coe_iff.mpr (.inr ⟨k, .inl ⟨rfl, rfl, (P.le k hk).trans h'⟩⟩),
+            fun hu => projection_le_coe_iff.mpr (.inr ⟨k, .inl ⟨rfl, rfl, ?_⟩⟩)⟩
+          rwa [← P.eq_upper k hk fun h => hx _ h hu]
+      · exact absurd ht (sg.2 k ha).1
+      · have h3 := le_sup_left.trans h'
+        exact absurd (sg.2 k ha).2 (not_le.mpr (hN.wait_neg u k
+          (ne_top_of_le_ne_top WithTop.coe_ne_top h3)))
+    rcases arc with ⟨k, hk, rfl⟩ | ⟨g₁, g₂⟩
+    · exact .inr ⟨k, hk, c, b, dc, rfl, h₁, h₂⟩
+    · refine .inl ⟨?_, fun h₃ h₄ => ?_⟩
+      · rw [WithTop.coe_add]
+        exact (hF u z).trans (add_le_add g₁ h₁)
+      · obtain ⟨v, hv, hvb⟩ := WithTop.le_coe_iff.mp h₁
+        have h₅ := (h₃.trans (hF u z)).trans (add_le_add_left g₁ _)
+        have h₆ := h₃.trans h₄
+        rw [hv] at h₅ h₂
+        norm_cast at h₅ h₆
+        have h₇ := h₂ (by exact_mod_cast (by grind : b ≤ v)) (by exact_mod_cast (by grind : v ≤ f))
+        rw [WithTop.coe_add]
+        refine (nonnegDist_le_add hks (z := z)).trans (add_le_add ?_ h₇)
+        rw [nonnegPart, ite_eq_left ((projection_nonneg_iff good.upper).mpr sg)]
+        exact g₂ h₄
+
+/-- The negative half of a vee-path. -/
+private theorem Probe.descend (P : N.Probe ω ω' L x) (hN : N.WellFormed)
+    (hF : ∀ u z, F u ≤ N.projection ω u z + F z) {u m : V}
+    (h : Walk (N.projection ω') (· < 0) u m a) (hu : N.Below x u) :
+    F u ≤ (a : WithTop G) + F m := by
+  have good := hN.good P.situation
+  induction h with
+  | nil => simp
+  | @cons u z y c b hc h0 _ ih =>
+    have hz : N.Below x z := hu.tail ((projection_neg_iff good.pos hN.lower_pos).mp
+      (by rw [hc]; exact_mod_cast h0))
+    rw [WithTop.coe_add, add_assoc]
+    refine (hF u z).trans (add_le_add ?_ (ih hz))
+    exact projection_le_of_neg hc.le h0 good.pos fun k hk => P.ge k (hk ▸ hz)
+
+section Iterate
+variable [Fintype V]
+
+omit [IsOrderedAddMonoid G] in
+private theorem iterate_le (p : V → WithTop G) (n : ℕ) (x : V) :
+    (N.worstStep p)^[n] p x ≤ p x := by
+  induction n with
+  | zero => exact le_rfl
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', worstStep]
+    exact (inf_le_left.trans inf_le_left).trans ih
+
+/-- The last round, if the rounds before were enough for the time-points below `x`. -/
+private theorem iterate_le_worst_step (D : N.Dists dd) (hN : N.WellFormed) (hks : ∀ v, v ∈ ks)
+    (hω : N.IsSituation ω) (hmax : ∀ ω', N.IsSituation ω' → ∀ x, dd ω' x y ≤ dd ω x y) (n : ℕ)
+    (x : V) (f : G) (hf : dd ω x y = f) (ih : ∀ z, N.Below x z → ∃ m, n = m + 1 ∧ ∀ g : G,
+      dd ω z y = g → (N.worstStep fun z => N.nonnegDist ks z y)^[m]
+        (fun z => N.nonnegDist ks z y) z ≤ g) :
+    (N.worstStep fun z => N.nonnegDist ks z y)^[n] (fun z => N.nonnegDist ks z y) x ≤ f := by
+  have hd := D.ref ω hω
+  have hF : ∀ u z, dd ω u y ≤ N.projection ω u z + dd ω z y := fun u z =>
+    (hd.tri u y z).trans (add_le_add_left (D.le ω hω u z) _)
+  -- The links for which a wait of `x` could be the answer, and those that end in `x`.
+  obtain ⟨ω', P⟩ := exists_probe hN hω (fun k => N.tgt k = x ∨
+    dd ω (N.tgt k) y ⊔ (N.wait x k + dd ω (N.act k) y) ≤ (f : WithTop G)) x
+  have good := hN.good P.situation
+  have hd' := D.ref ω' P.situation
+  have hC' := D.le ω' P.situation
+  have hx : ∀ u, N.Below x u → dd ω u y ≤ (f : WithTop G) → False := by
+    intro u h hu
+    obtain ⟨a, ha, h'⟩ := h.neg hN hω hd (D.le ω hω)
+    obtain ⟨b, hb, hbf⟩ := WithTop.le_coe_iff.mp hu
+    have := hd.le_add h' hb.le
+    rw [hf] at this
+    norm_cast at this
+    grind
+  obtain ⟨w, hw, hwf⟩ := WithTop.le_coe_iff.mp ((hmax ω' P.situation x).trans_eq hf)
+  obtain ⟨z, a, b, ha, hb, hab⟩ := D.vees ω' P.situation x y w hw
+  have base := N.iterate_le (fun z => N.nonnegDist ks z y) n x
+  rcases P.forward hN hks hd' hC' hF (hd.self y) hx (Walk.unflip hb) with
+    ⟨h₁, h₂⟩ | ⟨k, hk, p, b', hp, rfl, h₁, h₂⟩
+  · dsimp only at h₁ h₂
+    cases ha with
+    | nil =>
+      have hbf : (b : WithTop G) ≤ f := by exact_mod_cast (by grind : b ≤ f)
+      exact base.trans ((h₂ (by rwa [hf]) hf.le).trans hbf)
+    | @cons _ z₁ _ c a' hc h0 ha =>
+      have hneg : N.projection N.lower x z₁ < 0 :=
+        (projection_neg_iff good.pos hN.lower_pos).mp (by rw [hc]; exact_mod_cast h0)
+      have hz : N.Below x z₁ := .single hneg
+      obtain ⟨g, hg, hga⟩ := WithTop.le_coe_iff.mp
+        (((P.descend hN hF ha hz).trans (add_le_add_right h₁ _)).trans_eq
+          (WithTop.coe_add _ _).symm)
+      have hcf : ((c + g : G) : WithTop G) ≤ f := by exact_mod_cast (by grind : c + g ≤ f)
+      suffices hlow : N.projection N.lower x z₁ ≤ c by
+        obtain ⟨m, rfl, ih'⟩ := ih z₁ hz
+        rw [Function.iterate_succ_apply', worstStep]
+        refine (inf_le_left.trans inf_le_right).trans
+          ((Finset.inf_le (Finset.mem_univ z₁)).trans ?_)
+        rw [negPart, ite_eq_left hneg]
+        exact (add_le_add hlow (ih' g hg)).trans hcf
+      rcases projection_le_coe_iff.mp hc.le with h' | ⟨k, ⟨-, -, h'⟩ | ⟨rfl, h'⟩⟩
+      · exact projection_le_coe_iff.mpr (.inl h')
+      · exact absurd (good.pos k) (by grind)
+      refine projection_le_coe_iff.mpr (.inr ⟨k, .inr ⟨rfl, ?_⟩⟩)
+      rcases h' with ⟨ht, h'⟩ | h'
+      · exact .inl ⟨ht, by rwa [← P.eq_lower k (.inl ht)]⟩
+      · have hk : N.tgt k = x ∨
+            dd ω (N.tgt k) y ⊔ (N.wait x k + dd ω (N.act k) y) ≤ (f : WithTop G) := by
+          by_contra hk
+          refine hk (.inr (sup_le ?_ ?_))
+          · have e := le_antisymm (P.ge k hz) (P.le k hk)
+            have h₃ := hd.le_add ((D.le ω hω _ _).trans
+              (projection_tgt_act k)) hg.le
+            refine h₃.trans (le_trans ?_ hcf)
+            have := le_sup_right.trans h'
+            rw [e] at this
+            norm_cast at this ⊢
+            grind
+          · rw [hg]
+            exact (add_le_add_left (le_sup_left.trans h') _).trans hcf
+        exact .inr (by rwa [← P.eq_lower k hk])
+  · dsimp only at h₁ h₂
+    have dxt := hd'.le_add (ha.le hd' hC') hp
+    obtain ⟨t, ht, htb⟩ := WithTop.le_coe_iff.mp h₁
+    have h₃ := hd'.le_add dxt ((hmax ω' P.situation _).trans_eq ht)
+    rw [hw] at h₃
+    norm_cast at h₃
+    obtain rfl : t = b' := by grind
+    rcases hk with rfl | hk
+    · rw [ht] at hf h₂
+      have hf : t = f := by exact_mod_cast hf
+      subst hf
+      exact base.trans (h₂ le_rfl le_rfl)
+    · obtain ⟨h₄, h₅⟩ := sup_le_iff.mp hk
+      obtain ⟨q, g, hq, hg, hqg⟩ := exists_of_add_le h₅
+      have hneg : N.projection N.lower x (N.act k) < 0 := by
+        refine (projection_wait x k).trans_lt (sup_lt_iff.mpr
+          ⟨hN.wait_neg x k (by simp [hq]), ?_⟩)
+        have := hN.lower_pos k
+        exact_mod_cast (by grind : -N.lower k < 0)
+      obtain ⟨m, rfl, ih'⟩ := ih _ (.single hneg)
+      rw [Function.iterate_succ_apply', worstStep]
+      refine inf_le_right.trans ((Finset.inf_le (Finset.mem_univ k)).trans (sup_le ?_ ?_))
+      · exact (h₂ ht.ge h₄).trans (ht.symm.le.trans h₄)
+      · rw [hq]
+        exact (add_le_add_right (ih' g hg) _).trans (by exact_mod_cast hqg)
+
+/-- **The rounds reach the worst distances.** -/
+private theorem iterate_le_worst (D : N.Dists dd) (hN : N.WellFormed) (hks : ∀ v, v ∈ ks)
+    (hω : N.IsSituation ω) (hmax : ∀ ω', N.IsSituation ω' → ∀ x, dd ω' x y ≤ dd ω x y) (n : ℕ) :
+    ∀ x, {z | N.Below x z}.ncard ≤ n → ∀ f : G, dd ω x y = f →
+      (N.worstStep fun z => N.nonnegDist ks z y)^[n] (fun z => N.nonnegDist ks z y) x ≤ f := by
+  have hd := D.ref ω hω
+  have hF : ∀ u z, dd ω u y ≤ N.projection ω u z + dd ω z y := fun u z =>
+    (hd.tri u y z).trans (add_le_add_left (D.le ω hω u z) _)
+  -- Each negative step leads to fewer time-points.
+  have fewer : ∀ {x z}, N.Below x z → {v | N.Below z v}.ncard < {v | N.Below x v}.ncard := by
+    intro x z h
+    refine Set.ncard_lt_ncard ⟨fun v hv => h.trans hv, fun hs => ?_⟩
+    obtain ⟨a, ha, h'⟩ := (hs h : N.Below z z).neg hN hω hd (D.le ω hω)
+    rw [hd.self] at h'
+    exact absurd ha (not_lt.mpr (by exact_mod_cast h'))
+  induction n with
+  | zero =>
+    exact fun x hx f hf => N.iterate_le_worst_step D hN hks hω hmax 0 x f hf fun z hz => by
+      have := fewer hz
+      omega
+  | succ n ih =>
+    intro x hx f hf
+    refine N.iterate_le_worst_step D hN hks hω hmax (n + 1) x f hf fun z hz => ⟨n, rfl, ?_⟩
+    exact ih z (by have := fewer hz; omega)
+
+end Iterate
+
+/-! ### The worst distances -/
+
+/-- A dispatchable network has shortest distances for all durations. They are below every matrix
+that all schedules respect. -/
+public theorem IsDispatchable.exists_dists [Nontrivial G] (h : N.IsDispatchable) :
+    ∃ dd, N.Dists dd ∧ (∀ ω, N.IsSituation ω → ∃ s : V → G, ∀ i j,
+      (s j : WithTop G) ≤ s i + dd ω i j) ∧ ∀ ω, N.IsSituation ω → ∀ E : V → V → WithTop G,
+        (∀ s : V → G, (∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) →
+          ∀ i j, (s j : WithTop G) ≤ s i + E i j) → ∀ i j, dd ω i j ≤ E i j := by
+  have ref : ∀ ω, ∃ d, N.IsSituation ω → _ := fun ω => by
+    by_cases hω : N.IsSituation ω
+    · exact (exists_ref (h ω hω)).imp fun d hd _ => hd
+    · exact ⟨fun _ _ => 0, fun h => absurd h hω⟩
+  choose dd hdd using ref
+  refine ⟨dd, ⟨fun ω hω => (hdd ω hω).1, fun ω hω => (hdd ω hω).2.1,
+    fun ω hω => (hdd ω hω).2.2.1⟩, fun ω hω => ?_, fun ω hω => (hdd ω hω).2.2.2⟩
+  obtain ⟨s, l, -, hs, hl⟩ :=
+    h ω hω (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
+  exact ⟨s, ((hdd ω hω).2.2.1.meets_iff (hdd ω hω).2.1).mp
+    fun i j => hs.le_add i (hl i) j (hl j)⟩
+
+/-- Bounds from `worstDist` are reached by vee-paths, also if the network is not dispatchable. -/
+public theorem vee_of_worstDist_le [Fintype V] (hN : N.WellFormed)
+    (hω : N.IsSituation ω) (hd : IsRef d) (hC : ∀ i j, d i j ≤ N.projection ω i j)
+    (h : N.worstDist ks x y ≤ (w : WithTop G)) : Vee (N.projection ω) x y w :=
+  vee_of_iterate hN hω hd hC ks.length x w h
+
+/-- **The rounds compute the longest that a shortest path can get.** In a dispatchable network
+`worstDist` is the strongest bound that all schedules respect, for all durations. -/
+public theorem IsDispatchable.worstDist_le_iff [Fintype V] [Nontrivial G] (h : N.IsDispatchable)
+    (hN : N.WellFormed) (hks : ∀ v, v ∈ ks) : N.worstDist ks x y ≤ (w : WithTop G) ↔
+      ∀ ω, N.IsSituation ω → ∀ s : V → G,
+        (∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) → s y ≤ s x + w := by
+  classical
+  obtain ⟨dd, D, hs, hE⟩ := h.exists_dists
+  constructor
+  · intro hw ω hω s hs
+    obtain ⟨z, a, b, ha, hb, hab⟩ :=
+      vee_of_iterate hN hω (D.ref ω hω) (D.le ω hω) ks.length x w hw
+    have h₁ := (D.ref ω hω).le_add (ha.le (D.ref ω hω) (D.le ω hω))
+      ((Walk.unflip hb).le (D.ref ω hω) (D.le ω hω))
+    have h₂ := (((D.vees ω hω).meets_iff (D.le ω hω)).mp hs x y).trans (add_le_add_right h₁ _)
+    norm_cast at h₂
+    exact h₂.trans (add_le_add_right hab _)
+  · intro hw
+    obtain ⟨ω, hω, hmax⟩ := exists_worst D hN y hs
+    have hle := hE ω hω (fun i j => if i = x ∧ j = y then w else ⊤) (fun s hs i j => by
+      split_ifs with hij
+      · obtain ⟨rfl, rfl⟩ := hij
+        exact_mod_cast hw ω hω s hs
+      · simp) x y
+    simp only [and_self, ite_true] at hle
+    obtain ⟨f, hf, hfw⟩ := WithTop.le_coe_iff.mp hle
+    refine (iterate_le_worst D hN hks hω hmax ks.length x ?_ f hf).trans (by exact_mod_cast hfw)
+    calc {z | N.Below x z}.ncard ≤ Nat.card V := Set.ncard_le_card _
+      _ = Fintype.card V := Nat.card_eq_fintype_card
+      _ ≤ ks.toFinset.card := by
+        rw [show ks.toFinset = Finset.univ from Finset.eq_univ_of_forall (by simpa using hks),
+          Finset.card_univ]
+      _ ≤ ks.length := ks.toFinset_card_le
+
+end Cslib.Algorithms.TemporalNetworks.ExtendedSTNU

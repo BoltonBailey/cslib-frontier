@@ -77,7 +77,7 @@ variable [IsOrderedAddMonoid G] {C C' d : V → V → WithTop G} {R : G → Prop
 
 omit [LinearOrder G] [IsOrderedAddMonoid G] in
 /-- Walks can be joined. -/
-private theorem Walk.append (h₁ : Walk C R x z a) (h₂ : Walk C R z y b) : Walk C R x y (a + b) := by
+theorem Walk.append (h₁ : Walk C R x z a) (h₂ : Walk C R z y b) : Walk C R x y (a + b) := by
   induction h₁ with
   | nil => simpa using h₂
   | cons hc hR _ ih => rw [add_assoc]; exact .cons hc hR (ih h₂)
@@ -100,7 +100,7 @@ theorem IsRef.nonneg_add (hd : IsRef d) (h₁ : d x y ≤ (a : WithTop G))
   exact_mod_cast this
 
 /-- No walk is shorter than the distance. -/
-private theorem Walk.le (h : Walk C R x y w) (hd : IsRef d) (hC : ∀ i j, d i j ≤ C i j) :
+theorem Walk.le (h : Walk C R x y w) (hd : IsRef d) (hC : ∀ i j, d i j ≤ C i j) :
     d x y ≤ (w : WithTop G) := by
   induction h with
   | nil => simp [hd.self]
@@ -113,7 +113,7 @@ private theorem Walk.neg (h : Walk C (· < 0) x y w) : x = y ∧ w = 0 ∨ w < 0
   | cons _ hR _ ih => right; rcases ih with ⟨-, h⟩ | h <;> grind
 
 /-- A walk of nonnegative arcs has nonnegative weight. -/
-private theorem Walk.nonneg (h : Walk C (0 ≤ ·) x y w) : 0 ≤ w := by
+theorem Walk.nonneg (h : Walk C (0 ≤ ·) x y w) : 0 ≤ w := by
   induction h with
   | nil => rfl
   | cons _ hR _ ih => exact add_nonneg hR ih
@@ -356,7 +356,7 @@ private theorem Walk.exists_arcs_flip (h : Walk (fun i j => D j i) R y x w) :
 
 omit [IsOrderedAddMonoid G] [LinearOrder G] in
 /-- A list of arcs as a walk with weights, in both directions. -/
-private theorem walk_of_arcs : ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
+theorem walk_of_arcs : ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
     (∀ a ∈ p, R ((distanceGraph D).weight a)) →
     Walk D R x y ((distanceGraph D).walkWeight p) ∧
       Walk (fun i j => D j i) R y x ((distanceGraph D).walkWeight p)

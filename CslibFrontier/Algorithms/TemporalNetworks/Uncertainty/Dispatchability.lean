@@ -243,17 +243,21 @@ theorem projection_le_coe_iff {b : G} {i j : V} : N.projection ω i j ≤ b ↔
     · simp [h, h']
     · simp [h]
 
-private theorem projection_le_req (i j : V) : N.projection ω i j ≤ N.req i j :=
+/-- A projection respects the requirements. -/
+theorem projection_le_req (i j : V) : N.projection ω i j ≤ N.req i j :=
   (le_projection_iff.mp le_rfl).1
 
-private theorem projection_act_tgt (k : K) : N.projection ω (N.act k) (N.tgt k) ≤ ω k :=
+/-- A projection respects the duration of a link, from above. -/
+theorem projection_act_tgt (k : K) : N.projection ω (N.act k) (N.tgt k) ≤ ω k :=
   ((le_projection_iff.mp le_rfl).2 k).1 rfl rfl
 
-private theorem projection_tgt_act (k : K) :
+/-- A projection respects the duration of a link, from below. -/
+theorem projection_tgt_act (k : K) :
     N.projection ω (N.tgt k) (N.act k) ≤ ((-ω k : G) : WithTop G) :=
   (((le_projection_iff.mp le_rfl).2 k).2 rfl).1 rfl
 
-private theorem projection_wait (x : V) (k : K) :
+/-- A projection respects a wait, unless the link ends earlier. -/
+theorem projection_wait (x : V) (k : K) :
     N.projection ω x (N.act k) ≤ N.wait x k ⊔ ((-ω k : G) : WithTop G) :=
   (((le_projection_iff.mp le_rfl).2 k).2 rfl).2
 
