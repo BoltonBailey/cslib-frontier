@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.NetlistText
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import Mathlib.Data.List.GetD
 
 /-!
 # Tolerance declarations attached to a netlist, and their instances
@@ -46,7 +47,7 @@ analysis (#7465, milestone 7): an untrusted search proposes `θ`, and the kernel
 * `Cslib.Electrical.Element.value?`, `Cslib.Electrical.Element.withValue`.
 * `Cslib.Electrical.Text.ParsedNetlist.valueOf?`.
 * `Cslib.Electrical.Text.Tolerance`, `Cslib.Electrical.Text.ToleranceDecl`, its `valueOf`,
-  `admits`, `Admits`, `substitute` and `Declared`.
+  `Setter`, `setterOf`, `admits`, `Admits`, `substitute` and `Declared`.
 
 ## Main results
 
@@ -122,6 +123,53 @@ parameters set anything. -/
     | none => valueOf D θ n
   | _, _, _ => none
 
+/-- How a declaration sets an element: which parameter does it, and with which coefficient. -/
+structure Setter where
+  /-- The position of the parameter in the declaration. -/
+  index : ℕ
+  /-- The coefficient: the element gets this multiple of the value of the parameter. -/
+  coeff : ℚ
+
+/-- The parameter that sets the element named `n`, and its coefficient; `none` if no parameter lists
+`n`. The first parameter that lists `n` counts, as for `valueOf`. -/
+@[expose] def setterOf : ToleranceDecl → List Char → Option Setter
+  | [], _ => none
+  | t :: D, n =>
+    match t.elems.lookup n with
+    | some k => some ⟨0, k⟩
+    | none => (setterOf D n).map fun s => { s with index := s.index + 1 }
+
+/-- The position of the parameter that sets an element is a position in the declaration. -/
+theorem lt_length_of_setterOf {D : ToleranceDecl} {n : List Char} {s : Setter}
+    (h : D.setterOf n = some s) : s.index < D.length := by
+  induction D generalizing s with
+  | nil => simp [setterOf] at h
+  | cons t D ih =>
+    rw [setterOf] at h
+    split at h
+    · obtain rfl := Option.some.inj h
+      simp
+    · obtain ⟨s', hs', rfl⟩ := Option.map_eq_some_iff.1 h
+      simpa using ih hs'
+
+/-- The value of an element is its coefficient times the value of the parameter that sets it. -/
+theorem valueOf_eq_bind_setterOf (D : ToleranceDecl) (θ : List ℚ) (n : List Char) :
+    D.valueOf θ n = (D.setterOf n).bind fun s => θ[s.index]?.map (s.coeff * ·) := by
+  induction D generalizing θ with
+  | nil => cases θ <;> rfl
+  | cons t D ih =>
+    cases θ with
+    | nil =>
+      rw [valueOf, setterOf]
+      · split <;> simp
+      · simp
+    | cons x θ =>
+      rw [valueOf, setterOf]
+      split
+      · simp
+      · rw [ih]
+        simp [Option.bind_map]
+
 /-- The values `θ` are in the declared ranges, one per parameter. -/
 @[expose] def Admits (D : ToleranceDecl) (θ : List ℚ) : Prop :=
   List.Forall₂ (fun t x => t.lo ≤ x ∧ x ≤ t.hi) D θ
@@ -191,6 +239,22 @@ private theorem substitute_branch (D : ToleranceDecl) (θ : List ℚ) (P : Parse
       (P.branchNames[i]?.bind (D.valueOf θ)).elim P.netlist.branches[i]
         fun v => { P.netlist.branches[i] with elem := P.netlist.branches[i].elem.withValue v } := by
   simp [substitute]
+
+/-- If an instance has a resistor, capacitor or inductor on a branch, so has the netlist. -/
+theorem isSome_value?_of_substitute {D : ToleranceDecl} {θ : List ℚ} {P : ParsedNetlist} {b : ℕ}
+    (h : ((D.substitute θ P).netlist.branch b).elem.value?.isSome) :
+    (P.netlist.branch b).elem.value?.isSome := by
+  have hl := (substitute_probes D θ P).2.2.2.2.2
+  by_cases hb : b < P.netlist.branches.length
+  swap
+  · rw [Netlist.branch, List.getD_eq_default _ _ (by omega)] at h ⊢
+    exact h
+  have hb' := hl ▸ hb
+  rw [Netlist.branch, List.getD_eq_getElem _ _ hb', substitute_branch D θ P hb] at h
+  rw [Netlist.branch, List.getD_eq_getElem _ _ hb]
+  cases h₁ : P.branchNames[b]?.bind (D.valueOf θ) <;>
+    cases h₂ : P.netlist.branches[b].elem <;>
+    simp_all [Element.value?, Element.withValue]
 
 /-- A name that no parameter lists gets no value. -/
 theorem valueOf_eq_none {D : ToleranceDecl} {θ : List ℚ} {n : List Char} (h : n ∉ D.names) :

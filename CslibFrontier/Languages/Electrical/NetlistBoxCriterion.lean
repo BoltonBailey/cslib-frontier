@@ -50,7 +50,8 @@ lies in the box (`ValueRangeCert.exists_check_iff_of_value_mem`).
   parameter sets one element, its points are the real parameter values. If a parameter sets several,
   the box also contains circuits in which these elements have unrelated values. Then the second
   condition asks for more than stability at all parameter values, and a declaration may have only
-  stable instances and no certificate.
+  stable instances and no certificate. A certificate over the parameters
+  (`CslibFrontier.Languages.Electrical.NetlistParameterBox`) can still exist.
 * **Real values.** The second condition is about all real values, not only the rational ones that an
   instance of a declaration can have.
 * **Swapped ends.** The values of a parameter with `lo > hi` are read as the range between the two
@@ -93,7 +94,7 @@ resistor, capacitor or inductor, and are nonempty with positive lower ends. -/
 
 /-- The equations with real values, and so their stability, do not depend on the rational values
 that they replace. -/
-private theorem VariesTo.isStableFromEveryState_iff {w : ℕ → ℚ} {c' : Netlist}
+theorem VariesTo.isStableFromEveryState_iff {w : ℕ → ℚ} {c' : Netlist}
     (h : c.VariesTo rs w c')
     (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome) (v : ℕ → ℝ) {M α : ℝ} :
     IsStableFromEveryState (c'.mnaWithValues (rs.map (·.branch)) v) M α ↔
@@ -116,7 +117,8 @@ namespace ValueRangeCert
 
 variable {cert : ValueRangeCert} {c : Netlist} {rs : List ValueRange}
 
-private theorem checkReduction_iff : cert.checkReduction c rs = true ↔
+/-- What an accepted reduction consists of. -/
+theorem checkReduction_iff : cert.checkReduction c rs = true ↔
     c.check = true ∧ c.ValidRanges rs ∧ cert.dec.check c.size c.eSparse c.fSparse = true ∧
       cert.real.check cert.dec c.size c.eSparse c.fSparse (c.valueInputs rs) = true := by
   simp only [checkReduction, Netlist.ValidRanges, Bool.and_eq_true, decide_eq_true_eq,
@@ -157,8 +159,7 @@ theorem exists_checkReduction (hc : c.check = true) (hrs : c.ValidRanges rs)
     exact funext fun i => Rat.cast_eq_zero.1 (congrFun this i)
   obtain ⟨e, he⟩ := SparseRealizationCert.exists_check (G := c.valueInputs rs) hd
     (by simp [Netlist.valueInputs, Netlist.size])
-  exact ⟨⟨d, e, .leaf ⟨[], [], [], ⟨[], []⟩, [], ⟨[], []⟩, []⟩⟩,
-    checkReduction_iff.2 ⟨hc, hrs, hd, he⟩⟩
+  exact ⟨⟨d, e, .leaf default⟩, checkReduction_iff.2 ⟨hc, hrs, hd, he⟩⟩
 
 /-- **When a certificate exists for the centre `c`**: exactly when `c` is well formed, the ranges
 are ranges of its values, its equations have index at most one, and the equations are stable from
@@ -198,7 +199,7 @@ theorem exists_check_iff_of_value_mem
         ∃ M α : ℝ, 0 < α ∧ IsStableFromEveryState (c.mnaWithValues (rs.map (·.branch)) v) M α := by
   rw [exists_check_iff_isStable]
   refine and_congr_right fun _ => and_congr_right fun _ => and_iff_right_of_imp fun hs => ?_
-  obtain ⟨M, α, hα, H⟩ := hs (fun b => c.value b) fun r hr => by exact_mod_cast hbox r hr
+  obtain ⟨_, _, -, H⟩ := hs (fun b => c.value b) fun r hr => by exact_mod_cast hbox r hr
   rw [Netlist.mnaWithValues_value] at H
   exact H.hasIndexLEOne
 
@@ -208,14 +209,16 @@ namespace Text
 
 variable {D : ToleranceDecl} {P : ParsedNetlist}
 
+namespace ToleranceDecl
+
 /-- An instance has the branches of the netlist, except for the values of the declared ones. -/
-private theorem variesTo_netlist (D : ToleranceDecl) (P : ParsedNetlist) (θ : List ℚ)
+theorem variesTo_netlist (D : ToleranceDecl) (P : ParsedNetlist) (θ : List ℚ)
     (hrs : ∀ r ∈ D.valueRanges P, (P.netlist.branch r.branch).elem.value?.isSome) :
     P.netlist.VariesTo (D.valueRanges P)
       (fun b => (P.branchNames[b]?.bind (D.valueOf θ)).getD (P.netlist.value b))
       (D.substitute θ P).netlist := by
-  refine ⟨rfl, rfl, (ToleranceDecl.substitute_probes D θ P).2.2.2.2.2, fun b hb => ?_⟩
-  rw [ToleranceDecl.branch_substitute θ hb]
+  refine ⟨rfl, rfl, (substitute_probes D θ P).2.2.2.2.2, fun b hb => ?_⟩
+  rw [branch_substitute θ hb]
   split_ifs with hm
   · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hm
     have := hrs r hr
@@ -225,8 +228,48 @@ private theorem variesTo_netlist (D : ToleranceDecl) (P : ParsedNetlist) (θ : L
       simp only [Option.elim, Option.getD_none, Netlist.value]
       cases h : (P.netlist.branch r.branch) with
       | mk p q e => cases e <;> simp_all [Element.value?, Element.withValue]
-  · rw [ToleranceDecl.bind_valueOf_eq_none hb hm]
+  · rw [bind_valueOf, bind_setterOf_eq_none hb hm]
     rfl
+
+/-- **The instance with every parameter at its `lo`** is a centre in the box: it is well formed, the
+ranges are ranges of its values, and its values lie in them. -/
+private theorem substitute_lo (hP : P.netlist.check = true)
+    (hrs : ∀ r ∈ D.valueRanges P, (P.netlist.branch r.branch).elem.value?.isSome ∧ 0 < r.lo) :
+    (D.substitute (D.map (·.lo)) P).netlist.check = true ∧
+      (D.substitute (D.map (·.lo)) P).netlist.ValidRanges (D.valueRanges P) ∧
+      ∀ r ∈ D.valueRanges P, (D.substitute (D.map (·.lo)) P).netlist.value r.branch =
+          ((P.branchNames[r.branch]?.bind (D.valueOf (D.map (·.lo)))).getD 0) ∧
+        r.lo ≤ (D.substitute (D.map (·.lo)) P).netlist.value r.branch ∧
+        (D.substitute (D.map (·.lo)) P).netlist.value r.branch ≤ r.hi := by
+  set θ := D.map (·.lo) with hθ
+  have hvar := variesTo_netlist D P θ fun r hr => (hrs r hr).1
+  have hval : ∀ r ∈ D.valueRanges P, ∃ x, P.branchNames[r.branch]?.bind (D.valueOf θ) = some x ∧
+      r.lo ≤ x ∧ x ≤ r.hi := fun r hr => by
+    obtain ⟨-, s, hs, hlo, hhi⟩ := mem_valueRanges.1 hr
+    obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
+    have hx : θ[s.index]? = some (D.lowerEnd s.index) := by
+      simp [hθ, lowerEnd, List.getD_eq_getElem?_getD, lt_length_of_setterOf hn]
+    rw [bind_valueOf, hs, Option.bind_some, hx, hlo, hhi]
+    exact ⟨_, rfl, min_le_left _ _, le_max_left _ _⟩
+  have hbr : ∀ r ∈ D.valueRanges P, ((D.substitute θ P).netlist.branch r.branch).elem.value? =
+      P.branchNames[r.branch]?.bind (D.valueOf θ) := fun r hr => by
+    obtain ⟨x, hx, -⟩ := hval r hr
+    rw [branch_substitute _ (mem_valueRanges.1 hr).1, hx]
+    exact Element.value?_withValue (hrs r hr).1
+  refine ⟨hvar.check hP fun b hb => ?_, ⟨nodup_valueRanges, fun r hr => ?_⟩, fun r hr => ?_⟩
+  · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
+    obtain ⟨x, hx, hx'⟩ := hval r hr
+    simp only [hx, Option.getD_some]
+    exact (hrs r hr).2.trans_le hx'.1
+  · obtain ⟨x, hx, hx'⟩ := hval r hr
+    refine ⟨(mem_valueRanges.1 hr).1.trans_eq hvar.length.symm, ?_, (hrs r hr).2,
+      hx'.1.trans hx'.2⟩
+    rw [hbr r hr, hx, Option.isSome_some]
+  · obtain ⟨x, hx, hx'⟩ := hval r hr
+    simp only [Netlist.value, hbr r hr, hx, Option.getD_some]
+    exact ⟨trivial, hx'⟩
+
+end ToleranceDecl
 
 /-- **When a certificate exists for a tolerance declaration.** For a well-formed netlist, some
 certificate is accepted if and only if the declared branches are resistors, capacitors or inductors
@@ -244,47 +287,20 @@ theorem NetlistBoxCert.exists_check_iff (hP : P.netlist.check = true) :
   · rintro ⟨cert, h⟩
     obtain ⟨-, hrs, -, hs⟩ := ValueRangeCert.exists_check_iff_isStable.1 ⟨_, h⟩
     have hrs' : ∀ r ∈ D.valueRanges P, (P.netlist.branch r.branch).elem.value?.isSome :=
-      fun r hr => by
-        have := (hrs.2 r hr).2.1
-        rw [ToleranceDecl.branch_substitute _ (ToleranceDecl.mem_valueRanges.1 hr).1] at this
-        cases h : P.branchNames[r.branch]?.bind (D.valueOf cert.centre) <;>
-          cases h' : (P.netlist.branch r.branch).elem <;>
-          simp_all [Element.value?, Element.withValue]
+      fun r hr => ToleranceDecl.isSome_value?_of_substitute (hrs.2 r hr).2.1
     refine ⟨fun r hr => ⟨hrs' r hr, (hrs.2 r hr).2.2.1⟩, fun v hv => ?_⟩
     obtain ⟨M, α, hα, H⟩ := hs v hv
-    exact ⟨M, α, hα, ((variesTo_netlist D P _ hrs').isStableFromEveryState_iff
+    exact ⟨M, α, hα, ((ToleranceDecl.variesTo_netlist D P _ hrs').isStableFromEveryState_iff
       (List.forall_mem_map.2 hrs') v).1 H⟩
   · rintro ⟨hrs, hs⟩
-    -- the centre: all parameters at their lower ends
-    set θ := D.map (·.lo)
-    have hvar := variesTo_netlist D P θ fun r hr => (hrs r hr).1
-    have hbr : ∀ r ∈ D.valueRanges P, ((D.substitute θ P).netlist.branch r.branch).elem =
-        (P.netlist.branch r.branch).elem.withValue
-          ((P.branchNames[r.branch]?.bind (D.valueOf θ)).getD (P.netlist.value r.branch)) :=
-      fun r hr => by
-        rw [hvar.branch _ (ToleranceDecl.mem_valueRanges.1 hr).1,
-          ite_eq_left (List.mem_map_of_mem hr)]
-    have hval : ∀ r ∈ D.valueRanges P,
-        r.lo ≤ (P.branchNames[r.branch]?.bind (D.valueOf θ)).getD (P.netlist.value r.branch) ∧
-          (P.branchNames[r.branch]?.bind (D.valueOf θ)).getD (P.netlist.value r.branch) ≤ r.hi :=
-      fun r hr => by
-        obtain ⟨-, x, y, hx, -, hlo, hhi⟩ := ToleranceDecl.mem_valueRanges.1 hr
-        rw [hx, hlo, hhi]
-        exact ⟨min_le_left _ _, le_max_left _ _⟩
-    have hc := hvar.check hP fun b hb => by
-      obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
-      exact (hrs r hr).2.trans_le (hval r hr).1
-    have hrs' : (D.substitute θ P).netlist.ValidRanges (D.valueRanges P) :=
-      ⟨ToleranceDecl.nodup_valueRanges, fun r hr =>
-        ⟨(ToleranceDecl.mem_valueRanges.1 hr).1.trans_eq hvar.length.symm,
-          by rw [hbr r hr, Element.value?_withValue (hrs r hr).1, Option.isSome_some],
-          (hrs r hr).2, (hval r hr).1.trans (hval r hr).2⟩⟩
-    obtain ⟨cert, h⟩ := (ValueRangeCert.exists_check_iff_of_value_mem fun r hr => by
-      rw [Netlist.value, hbr r hr, Element.value?_withValue (hrs r hr).1]
-      exact hval r hr).2 ⟨hc, hrs', fun v hv => (hs v hv).imp fun M h => h.imp fun α h =>
+    -- the centre: all parameters at their `lo`
+    obtain ⟨hc, hrs', hval⟩ := ToleranceDecl.substitute_lo hP hrs
+    have hvar := ToleranceDecl.variesTo_netlist D P (D.map (·.lo)) fun r hr => (hrs r hr).1
+    obtain ⟨cert, h⟩ := (ValueRangeCert.exists_check_iff_of_value_mem fun r hr =>
+      (hval r hr).2).2 ⟨hc, hrs', fun v hv => (hs v hv).imp fun M h => h.imp fun α h =>
         ⟨h.1, (hvar.isStableFromEveryState_iff
           (List.forall_mem_map.2 fun r hr => (hrs r hr).1) v).2 h.2⟩⟩
-    exact ⟨{ cert with centre := θ }, h⟩
+    exact ⟨{ cert with centre := D.map (·.lo) }, h⟩
 
 end Text
 

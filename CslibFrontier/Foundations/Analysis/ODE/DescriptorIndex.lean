@@ -66,6 +66,13 @@ satisfies `‖z t - z₀‖ ≤ M exp (-α t) ‖z 0 - z₀‖` in the Euclidean
     ∀ z, T.IsSolutionOn 0 z (Ici 0) → ∀ t ≥ 0,
       ‖WithLp.toLp 2 (z t - z₀)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖
 
+/-- A greater `M` and a lesser rate are constants too. -/
+theorem IsStableFromEveryState.mono {M' α' : ℝ} (h : IsStableFromEveryState T M α) (hM : M ≤ M')
+    (hα : α' ≤ α) : IsStableFromEveryState T M' α' := by
+  obtain ⟨z₀, h₁, h₂, h₃⟩ := h
+  exact ⟨z₀, h₁, h₂, fun z hz => le_mul_exp_mul_of_le
+    (f := fun t => ‖WithLp.toLp 2 (z t - z₀)‖) (norm_nonneg _) (h₃ z hz) hM hα⟩
+
 /-- `IsStableFromEveryState.hasIndexLEOne` for a decay with a positive rate. -/
 private theorem IsStableFromEveryState.hasIndexLEOne_of_pos (h : IsStableFromEveryState T M α)
     (hα : 0 < α) : HasIndexLEOne T := by

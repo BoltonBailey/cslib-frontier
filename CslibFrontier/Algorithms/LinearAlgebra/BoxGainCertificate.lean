@@ -1203,6 +1203,33 @@ theorem BoxTree.exists_leaf {α : Type} {cell : α → (ℕ → ℚ) → (ℕ �
       · subst hk; simpa using (not_le.1 hc).le
       · simp only [hk, ite_false]; exact (hx k).1
 
+/-- **Constants for the leaves of an accepted tree give constants for the box**, for a property
+`Q M β` of the points of the box that a greater `M` and a lesser `β` preserve. -/
+theorem BoxTree.exists_uniform {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool}
+    {Q : ℝ → ℝ → (ℕ → ℝ) → Prop}
+    (hmono : ∀ {M M' β β' x}, M ≤ M' → β' ≤ β → Q M β x → Q M' β' x)
+    (hleaf : ∀ d a b, cell d a b = true → ∃ M β : ℝ, 0 < β ∧
+      ∀ x : ℕ → ℝ, (∀ i, (a i : ℝ) ≤ x i ∧ x i ≤ b i) → Q M β x) (t : BoxTree α)
+    {lo hi : ℕ → ℚ} (h : t.check cell lo hi = true) : ∃ M β : ℝ, 0 < β ∧
+      ∀ x : ℕ → ℝ, (∀ i, (lo i : ℝ) ≤ x i ∧ x i ≤ hi i) → Q M β x := by
+  induction t generalizing lo hi with
+  | leaf d => exact hleaf d lo hi h
+  | split i c l r ihl ihr =>
+    simp only [BoxTree.check, Bool.and_eq_true] at h
+    obtain ⟨M₁, β₁, hβ₁, h₁⟩ := ihl h.1
+    obtain ⟨M₂, β₂, hβ₂, h₂⟩ := ihr h.2
+    refine ⟨max M₁ M₂, min β₁ β₂, lt_min hβ₁ hβ₂, fun x hx => ?_⟩
+    by_cases hc : x i ≤ c
+    · refine hmono (le_max_left _ _) (min_le_left _ _) (h₁ x fun k => ⟨(hx k).1, ?_⟩)
+      by_cases hk : k = i
+      · subst hk
+        simpa using hc
+      · simpa only [hk, ↓reduceIte] using (hx k).2
+    · refine hmono (le_max_right _ _) (min_le_right _ _) (h₂ x fun k => ⟨?_, (hx k).2⟩)
+      by_cases hk : k = i
+      · subst hk
+        simpa using (not_le.1 hc).le
+      · simpa only [hk, ↓reduceIte] using (hx k).1
 
 /-! ### The whole box -/
 

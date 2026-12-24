@@ -265,6 +265,8 @@ structure BoxLyapunovCert where
   /-- The remainder of the decay witness, `[]` for an exact factorization. -/
   decayRem : List (List ℚ)
 
+instance : Inhabited BoxLyapunovCert := ⟨⟨[], [], [], ⟨[], []⟩, [], ⟨[], []⟩, []⟩⟩
+
 namespace RatLTI
 
 open FormProduct (pairRow channelRow)
