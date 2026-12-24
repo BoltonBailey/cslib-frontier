@@ -10,7 +10,10 @@ module
 import CslibFrontier.Crypto.Computational.Factoring.LinearRelation
 import Mathlib.Tactic.NormNum.NatSqrt
 import Mathlib.Tactic.NormNum.Prime
-import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHashConcrete
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Computational.DiscreteLog.PohligHellman
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.Factoring.PollardRho
@@ -229,28 +232,125 @@ example :
       (ofBits [true, false, true]) (ofBits [false, true, false]) = 3 := by decide
 
 /-- The block length `blockLen d = Nat.log 2 (order d)` satisfies the size hypothesis of
-`DiscreteLog.collisionResistantForOn_groupHash` for every Schnorr group, and is non-degenerate on
-`d23` (`Nat.log 2 11 = 3`, so inputs have `6` bits). -/
+`DiscreteLog.collisionResistantForOn_groupHash_setupProb` for every Schnorr group, and is
+non-degenerate on `d23` (`Nat.log 2 11 = 3`, so inputs have `6` bits). -/
 example (d : schnorrGroups.Desc) :
     2 ^ Nat.log 2 (schnorrGroups.order d) ≤ schnorrGroups.order d :=
   Nat.pow_log_le_self 2 (schnorrGroups.prime_order d).ne_zero
 
 example : Nat.log 2 (schnorrGroups.order d23) = 3 := by decide
 
-/-- `DiscreteLog.collisionResistantForOn_groupHash` instantiated on `schnorrGroups` with the
-block length `blockLen d = Nat.log 2 (order d)`, whose size hypothesis holds for every setup. -/
-example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup)
-    (hblockLen : ComputableInPolyTime (fun d => Nat.log 2 (schnorrGroups.order d))
-      schnorrGroups.encDesc encUnary) :
-    CollisionResistantForOn (Param := schnorrGroups.Desc × List Bool)
-      (Digest := fun _ => List Bool)
-      (encProd schnorrGroups.encDesc encBits)
-      (schnorrGroups.groupHashSetup setup)
-      (schnorrGroups.groupHash fun d => Nat.log 2 (schnorrGroups.order d))
-      (schnorrGroups.validGroupHashInput fun d => Nat.log 2 (schnorrGroups.order d)) :=
-  hDL.collisionResistantForOn_groupHash hblockLen
-    (Filter.Eventually.of_forall fun _ d _ =>
-      Nat.pow_log_le_self 2 (schnorrGroups.prime_order d).ne_zero)
+/-- Positive fair-coin key generation and collision-resistance witness on `schnorrGroups`:
+composing `groupHashKeyGenProb` with the constant `IsPPTOn` generator `fun _ => pure d23` yields a
+uniform strict-PPT key generator realizing `groupHashSetupProb (fun _ => PMF.pure d23)`, and
+`DiscreteLog.collisionResistantForOn_groupHash_setupProb` holds for every `DiscreteLog` setup with
+`blockLen d = Nat.log 2 (order d)`. -/
+example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup) :
+    IsPPTOn encUnary (encProd schnorrGroups.encDesc encBits)
+        (schnorrGroups.groupHashGenProb fun _ => pure d23) ∧
+      (∀ n, ProbComp.eval (schnorrGroups.groupHashGenProb (fun _ => pure d23) n) =
+        schnorrGroups.groupHashSetupProb (fun _ => PMF.pure d23) n) ∧
+      CollisionResistantForOn (Param := schnorrGroups.Desc × List Bool)
+        (Digest := fun _ => List Bool)
+        (encProd schnorrGroups.encDesc encBits)
+        (schnorrGroups.groupHashSetupProb setup)
+        (schnorrGroups.groupHash fun d => Nat.log 2 (schnorrGroups.order d))
+        (schnorrGroups.validGroupHashInput fun d => Nat.log 2 (schnorrGroups.order d)) := by
+  have hgen : IsPPTOn encUnary schnorrGroups.encDesc (fun _ : ℕ => (pure d23 : ProbComp _)) :=
+    (ComputableInPolyTime.const d23).isPPTOn
+  refine ⟨schnorrGroups.isPPTOn_groupHashGenProb hgen, fun n => ?_,
+    hDL.collisionResistantForOn_groupHash_setupProb
+      (ComputableInPolyTime.binary_log_two.comp schnorrGroups.computableInPolyTime_order)
+      (Filter.Eventually.of_forall fun _ d _ =>
+        Nat.pow_log_le_self 2 (schnorrGroups.prime_order d).ne_zero)⟩
+  simpa only [ProbComp.eval_pure] using
+    schnorrGroups.eval_groupHashGenProb (fun _ => pure d23) n
+
+/-- Negative small-order boundary witness under fair-coin `groupHashSetupProb`: on `d23`
+(`order = 11 < 2 ^ 4 = 16`), `smallOrderCollider schnorrGroups (fun _ => 4)` achieves success
+probability at least `1 / 2` for all `n ≥ 1` (by `closeTo_groupHashSetupProb`), refuting
+`CollisionResistantForOn` under `groupHashSetupProb`. -/
+example :
+    ¬ CollisionResistantForOn (Param := schnorrGroups.Desc × List Bool)
+        (Digest := fun _ => List Bool)
+        (encProd schnorrGroups.encDesc encBits)
+        (schnorrGroups.groupHashSetupProb fun _ => PMF.pure d23)
+        (schnorrGroups.groupHash fun _ => 4)
+        (schnorrGroups.validGroupHashInput fun _ => 4) := by
+  intro hCR
+  have hneg := hCR.negligible (smallOrderCollider schnorrGroups fun _ => 4)
+    (isPPTOn_smallOrderCollider schnorrGroups (ComputableInPolyTime.const 4))
+  have hev : ∀ᶠ n in Filter.atTop,
+      Game.succProbability
+        (collisionGameFor (Param := schnorrGroups.Desc × List Bool) (Digest := fun _ => List Bool)
+          (schnorrGroups.groupHashSetupProb fun _ => PMF.pure d23)
+          (schnorrGroups.groupHash fun _ => 4)
+          (schnorrGroups.validGroupHashInput fun _ => 4)
+          (smallOrderCollider schnorrGroups fun _ => 4) n) < 1 / 2 :=
+    by simpa only [pow_zero, one_mul] using
+      (hneg 0).eventually (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1 / 2))
+  obtain ⟨n, hn, hlt⟩ := ((Filter.eventually_atTop.mpr ⟨1, fun _ h => h⟩).and hev).exists
+  have h1 := succProbability_groupHashCollisionGame_smallOrderCollider schnorrGroups
+    (fun _ => PMF.pure d23) (fun _ => 4) n (fun d hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
+  have hadv : Game.advantage
+      (groupHashCollisionGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 4)
+        (smallOrderCollider schnorrGroups fun _ => 4) n)
+      (collisionGameFor (Param := schnorrGroups.Desc × List Bool) (Digest := fun _ => List Bool)
+        (schnorrGroups.groupHashSetupProb fun _ => PMF.pure d23)
+        (schnorrGroups.groupHash fun _ => 4)
+        (schnorrGroups.validGroupHashInput fun _ => 4)
+        (smallOrderCollider schnorrGroups fun _ => 4) n) ≤ 1 / 2 ^ n :=
+    Game.advantage_bind_le_of_closeTo (schnorrGroups.closeTo_groupHashSetupProb _ n) _
+  have hle := Game.succProbability_le_add_of_advantage_le hadv
+  rw [h1] at hle
+  have hpow : (2 : ℝ) ≤ (2 : ℝ) ^ n := by
+    simpa only [pow_one] using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hn
+  have hdiv : (1 : ℝ) / (2 : ℝ) ^ n ≤ 1 / 2 :=
+    one_div_le_one_div_of_le (by norm_num) hpow
+  rw [← NNReal.coe_le_coe] at hle
+  rw [← NNReal.coe_lt_coe] at hlt
+  push_cast at hle hlt
+  linarith
+
+/-- Negative ideal-sampling boundary witness on `d23` (`order = 11`): exact-uniform
+`groupHashSetup (fun _ => PMF.pure d23)` assigns probability `1 / 11` to `(d23, encode d23 0)`,
+which is non-dyadic (`k / 2 ^ T ≠ 1 / 11` for all `k, T : ℕ`), explaining why `groupHashSetup` is
+the ideal-sampling step whereas `groupHashGenProb` is realized by an `IsPPTOn` fair-coin machine.
+-/
+example (n : ℕ) :
+    schnorrGroups.groupHashSetup (fun _ => PMF.pure d23) n (d23, schnorrGroups.encode d23 0) =
+        (11 : ENNReal)⁻¹ ∧
+      ∀ k T : ℕ, ((k : ENNReal) / 2 ^ T) ≠ (11 : ENNReal)⁻¹ := by
+  refine ⟨?_, fun k T h => ?_⟩
+  · dsimp only [groupHashSetup, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+    rw [PMF.pure_bind, PMF.bind_apply]
+    rw [tsum_eq_single (0 : ZMod (schnorrGroups.order d23))]
+    · simp only [zero_smul, PMF.pure_apply_self, mul_one, PMF.uniformOfFintype_apply, ZMod.card]
+      rfl
+    · intro α hα
+      have hne : (d23, schnorrGroups.encode d23 (α • schnorrGroups.generator d23)) ≠
+          (d23, schnorrGroups.encode d23 0) := by
+        intro heq
+        have h1 := schnorrGroups.encode_injective d23 (Prod.mk.inj heq).2
+        exact hα (schnorrGroups.smul_generator_injective d23 (by simpa using h1))
+      simp [PMF.pure_apply_of_ne _ _ hne.symm]
+  · have hmul : (k : ENNReal) * 11 = (2 ^ T : ENNReal) := by
+      have h1 : (k : ENNReal) / 2 ^ T * (2 ^ T * 11) = (11 : ENNReal)⁻¹ * (2 ^ T * 11) :=
+        congrArg (· * (2 ^ T * 11)) h
+      have h2ne : (2 : ENNReal) ^ T ≠ 0 := pow_ne_zero T (by norm_num)
+      have h2top : (2 : ENNReal) ^ T ≠ ⊤ := ENNReal.pow_ne_top (by norm_num)
+      have h11ne : (11 : ENNReal) ≠ 0 := by norm_num
+      have h11top : (11 : ENNReal) ≠ ⊤ := by norm_num
+      rw [← mul_assoc, ENNReal.div_mul_cancel h2ne h2top] at h1
+      rw [mul_comm ((2 : ENNReal) ^ T) 11, ← mul_assoc, ENNReal.inv_mul_cancel h11ne h11top,
+        one_mul] at h1
+      exact h1
+    have hnat : k * 11 = 2 ^ T := by exact_mod_cast hmul
+    have hdvd : 11 ∣ 2 ^ T := ⟨k, by linarith⟩
+    have hprime : Nat.Prime 11 := by norm_num
+    have h2 : 11 ∣ 2 := hprime.dvd_of_dvd_pow hdvd
+    omega
 
 /-- The discrete logarithms `(1, 3)` of the generators `g` and `3 • g` on `d23`. -/
 def αs23 : Fin 2 → ZMod (schnorrGroups.order d23) :=

@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
@@ -19,12 +21,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 /-!
 # Discrete-logarithm collision-resistant hash families
 
-Over a `PrimeOrderGroupFamily`, this module formalizes the encoded collision-resistance endpoint of
-Katz and Lindell's discrete-logarithm hash ([KatzLindell2020], Section 9.4.2, Construction 9.78 and
-Theorem 9.79, pp. 357–359; [BonehShoup2023], Section 8.5.1). The family samples a group description
-`d ← setup n` and a uniform group element `h = α • g` (`groupHashSetup`), and hashes a
-`2 * blockLen d`-bit input `x` by splitting `x` into two `blockLen d`-bit halves `(x₁, x₂)` (read
-as natural numbers in little-endian binary via `ofBits`) and evaluating
+Over a `PrimeOrderGroupFamily`, this module formalizes the encoded collision-resistance reduction
+for Katz and Lindell's discrete-logarithm hash ([KatzLindell2020], Section 9.4.2, Construction 9.78
+and Theorem 9.79, pp. 357–359; [BonehShoup2023], Section 8.5.1). Given a group description
+`d ← setup n`, fair-coin key generation `groupHashKeyGenProb` draws an approximately uniform
+exponent `α ← F.sampleExp n d` and outputs `(d, F.smul (d, α, F.encode d (F.generator d)))`
+(`groupHashSetupProb`, with `groupHashGenProb` composing an `IsPPTOn` group generator with
+`groupHashKeyGenProb`). The ideal-sampling step `groupHashSetup` draws exact uniform
+`α ← PMF.uniformOfFintype (ZMod (F.order d))` and outputs `(d, F.encode d (α • F.generator d))`.
+Hashing a `2 * blockLen d`-bit input `x` splits `x` into two `blockLen d`-bit halves `(x₁, x₂)`
+(read as natural numbers in little-endian binary via `ofBits`) and evaluates
 `encode (x₁ • g + x₂ • h)` (`groupHash`).
 
 When `2 ^ blockLen d ≤ F.order d`, the two `blockLen d`-bit halves represent elements strictly
@@ -32,9 +38,12 @@ below the prime order `q = F.order d`. Any collision `x ≠ y` of length `2 * bl
 `groupHash blockLen (d, encode d (α • g)) x = groupHash blockLen (d, encode d (α • g)) y` satisfies
 `x₁ + x₂ * α = y₁ + y₂ * α` in `ZMod q` with `(y₂ : ZMod q) ≠ x₂`, so `extractNat`
 recovers the discrete logarithm `α = (y₂ - x₂)⁻¹ * (x₁ - y₁)` in deterministic polynomial time.
-This yields an exact zero-loss reduction
-(`succProbability_collisionGameFor_groupHash_le_discreteLogGame`) showing that `F.DiscreteLog setup`
-implies `CollisionResistantForOn` for `groupHash` (`DiscreteLog.collisionResistantForOn_groupHash`).
+This yields an exact zero-loss reduction on the ideal-sampling step
+(`succProbability_collisionGameFor_groupHash_le_discreteLogGame`) and, via
+`closeTo_groupHashSetupProb` (`1 / 2 ^ n` statistical closeness from `F.closeTo_uniform_sampleExp`),
+a fair-coin reduction (`succProbability_collisionGameFor_groupHash_setupProb_le_discreteLogGame`)
+and encoded collision resistance under `groupHashSetupProb`
+(`DiscreteLog.collisionResistantForOn_groupHash_setupProb`).
 
 This is the collision-resistance reduction of Theorem 9.79 for the encoded outputs. It does not
 establish the packaging conditions discussed with Construction 9.78 ([KatzLindell2020],
@@ -46,8 +55,15 @@ function:
 * **Compression.** `2 ^ blockLen d ≤ F.order d` bounds only the input scalars. The source notes that
   the construction compresses only when group elements are represented in fewer bits than the
   input; no such representation-length bound is assumed here.
-* **Efficient setup.** `setup` is an arbitrary distribution with no efficient-generation
-  certificate, whereas the source's key generation runs a polynomial-time group generator.
+* **Efficient setup and ideal vs. fair-coin exponent sampling.** `groupHashSetup` draws an exact
+  uniform exponent `α ← PMF.uniformOfFintype (ZMod (F.order d))`, which is not realized by a
+  fair-coin `IsPPTOn` machine when `F.order d` is an odd prime; `groupHashSetup` and
+  `succProbability_collisionGameFor_groupHash_le_discreteLogGame` are therefore the ideal-sampling
+  intermediate step. Fair-coin exponent sampling is provided by `groupHashKeyGenProb`,
+  `groupHashGenProb`, and `groupHashSetupProb`. In addition, `setup : ℕ → PMF F.Desc` is an
+  arbitrary group-parameter distribution with no efficient-generation certificate; when a caller
+  supplies an `IsPPTOn` group generator `gen`, `groupHashGenProb gen` is uniform strict PPT
+  (`isPPTOn_groupHashGenProb`).
 
 We also formalize the algebraic core of the multi-generator generalization ([KatzLindell2020],
 Exercise 9.28, Construction 9.81, p. 363), `multiGeneratorHash d hs xs = ∑ i, xs i • hs i`, with
@@ -56,8 +72,13 @@ its linear homomorphisms and coordinate-wise discrete-logarithm extraction ident
 
 ## Main definitions
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.groupHashSetup`: public parameter distribution drawing
-  `d ← setup n` and `α ← ZMod (F.order d)` and returning `(d, F.encode d (α • F.generator d))`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.groupHashSetup`: ideal-sampling public parameter distribution
+  drawing `d ← setup n` and exact uniform `α ← ZMod (F.order d)` and returning
+  `(d, F.encode d (α • F.generator d))`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.groupHashKeyGenProb`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.groupHashGenProb`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.groupHashSetupProb`: fair-coin key generation using
+  `F.sampleExp n d`, its composition with a group generator `gen`, and the resulting setup law.
 * `Cslib.Crypto.PrimeOrderGroupFamily.validGroupHashInput`: domain predicate testing whether an
   input word has length `2 * blockLen pk.1`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.groupHash`: discrete-logarithm hash on
@@ -78,12 +99,22 @@ its linear homomorphisms and coordinate-wise discrete-logarithm extraction ident
   of the domain test and hash function when `blockLen` is polynomial-time in unary.
 * `Cslib.Crypto.PrimeOrderGroupFamily.extractNat_eq_of_isCollisionFor_groupHash`: any valid
   `groupHash` collision under `h = α • g` when `2 ^ blockLen d ≤ F.order d` recovers `α`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_groupHashKeyGenProb`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_groupHashGenProb`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.eval_groupHashKeyGenProb`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.eval_groupHashGenProb`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_groupHashSetupProb`: uniform strict-PPT certificates,
+  exact output laws, and `1 / 2 ^ n` statistical closeness between `groupHashSetup` and
+  `groupHashSetupProb`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_groupHashToDLAdversary`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.collisionResistantForOn_groupHash`, and
-  `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_collisionGameFor_groupHash_le_discreteLogGame`
-  — exact zero-loss reduction and encoded collision resistance under the discrete-logarithm
-  assumption (the reduction of [KatzLindell2020], Theorem 9.79, without the output-padding,
-  compression and efficient-setup conditions above).
+  `.succProbability_collisionGameFor_groupHash_le_discreteLogGame`: uniform strict-PPT certificate
+  for the discrete-logarithm reduction and ideal-sampling exact zero-loss reduction step under
+  `groupHashSetup`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.collisionResistantForOn_groupHash_setupProb`,
+  `.succProbability_collisionGameFor_groupHash_setupProb_le_discreteLogGame`: fair-coin concrete
+  (`+ 1 / 2 ^ n`) and asymptotic encoded collision resistance under `groupHashSetupProb` (a step
+  of [KatzLindell2020], Theorem 9.79, without the output-padding, compression, and efficient
+  group-generator packaging obligations above).
 * `Cslib.Crypto.PrimeOrderGroupFamily.multiGeneratorHash_add`,
   `Cslib.Crypto.PrimeOrderGroupFamily.multiGeneratorHash_smul`,
   `Cslib.Crypto.PrimeOrderGroupFamily.multiGeneratorHash_smul_generator_eq_iff`,
@@ -111,15 +142,80 @@ variable (F : PrimeOrderGroupFamily)
 
 /-! ### Discrete-logarithm hash family (Construction 9.78 & Theorem 9.79) -/
 
-/-- Setup distribution for the discrete-logarithm hash family ([KatzLindell2020],
-Construction 9.78, p. 358): draw `d ← setup n` and a uniform exponent
-`α ← PMF.uniformOfFintype (ZMod (F.order d))`, and output the public parameter
-`(d, F.encode d (α • F.generator d))`. -/
+/-- Ideal-sampling setup distribution for the discrete-logarithm hash family (an intermediate step
+toward [KatzLindell2020], Construction 9.78, p. 358): draw `d ← setup n` and an exact uniform
+exponent `α ← PMF.uniformOfFintype (ZMod (F.order d))`, and output the public parameter
+`(d, F.encode d (α • F.generator d))`. Because exact uniform sampling modulo an odd prime order is
+not realized by a fair-coin `IsPPTOn` program, use `groupHashKeyGenProb` / `groupHashSetupProb`
+for fair-coin key generation. -/
 noncomputable def groupHashSetup (setup : ℕ → PMF F.Desc) (n : ℕ) :
     PMF (F.Desc × List Bool) := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
   return (d, F.encode d (α • F.generator d))
+
+/-- Fair-coin key generation for `groupHash` at group description `d`: draw an approximately uniform
+exponent `α ← F.sampleExp n d` and output `(d, F.smul (d, α, F.encode d (F.generator d)))`. -/
+noncomputable def groupHashKeyGenProb (n : ℕ) (d : F.Desc) : ProbComp (F.Desc × List Bool) := do
+  let α ← F.sampleExp n d
+  return (d, F.smul (d, α, F.encode d (F.generator d)))
+
+/-- `groupHashKeyGenProb` is uniform strict PPT in `(1^n, d)` with output encoding
+`encProd F.encDesc encBits`. -/
+theorem isPPTOn_groupHashKeyGenProb :
+    IsPPTOn (encProd encUnary F.encDesc) (encProd F.encDesc encBits)
+      (fun p : ℕ × F.Desc => F.groupHashKeyGenProb p.1 p.2) := by
+  realize_ppt [groupHashKeyGenProb]
+
+/-- Composed fair-coin key generator for `groupHash`: run a group-parameter generator `gen n` and
+then sample the public hash key with `F.groupHashKeyGenProb n d`. -/
+noncomputable def groupHashGenProb (gen : ℕ → ProbComp F.Desc) (n : ℕ) :
+    ProbComp (F.Desc × List Bool) := do
+  let d ← gen n
+  F.groupHashKeyGenProb n d
+
+/-- Composing a uniform strict-PPT group generator `gen` with `F.groupHashKeyGenProb` yields a
+uniform strict-PPT fair-coin key generator for `groupHash`. -/
+theorem isPPTOn_groupHashGenProb {gen : ℕ → ProbComp F.Desc}
+    (hgen : IsPPTOn encUnary F.encDesc gen) :
+    IsPPTOn encUnary (encProd F.encDesc encBits) (F.groupHashGenProb gen) := by
+  have _ := F.isPPTOn_groupHashKeyGenProb
+  realize_ppt [groupHashGenProb]
+
+/-- Fair-coin setup distribution for `groupHash`: draw `d ← setup n` and run
+`F.groupHashKeyGenProb n d` using bounded fair-coin exponent sampling (`F.sampleExp`). -/
+noncomputable def groupHashSetupProb (setup : ℕ → PMF F.Desc) (n : ℕ) :
+    PMF (F.Desc × List Bool) := do
+  let d ← setup n
+  ProbComp.eval (F.groupHashKeyGenProb n d)
+
+/-- The output law of `groupHashKeyGenProb n d` pushes forward the reduced `sampleExp` residue law
+by `α ↦ (d, F.encode d (α • F.generator d))`. -/
+theorem eval_groupHashKeyGenProb (n : ℕ) (d : F.Desc) :
+    ProbComp.eval (F.groupHashKeyGenProb n d) =
+      ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map
+        (fun α => (d, F.encode d (α • F.generator d))) := by
+  simp only [groupHashKeyGenProb, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_comp,
+    F.smul_encode]
+  rfl
+
+/-- Evaluating `F.groupHashGenProb gen n` yields
+`F.groupHashSetupProb (fun k => ProbComp.eval (gen k)) n`. -/
+theorem eval_groupHashGenProb (gen : ℕ → ProbComp F.Desc) (n : ℕ) :
+    ProbComp.eval (F.groupHashGenProb gen n) =
+      F.groupHashSetupProb (fun k => ProbComp.eval (gen k)) n := by
+  simp only [groupHashGenProb, groupHashSetupProb, ProbComp.eval_bind, PMF.monad_bind_eq_bind]
+
+open Classical in
+/-- Replacing the exact-uniform exponent draw in `groupHashSetup` with bounded fair-coin sampling
+`groupHashSetupProb` changes the public-parameter distribution by statistical distance at most
+`1 / 2 ^ n`. -/
+theorem closeTo_groupHashSetupProb (setup : ℕ → PMF F.Desc) (n : ℕ) :
+    CloseTo (F.groupHashSetup setup n) (F.groupHashSetupProb setup n) (1 / 2 ^ n : ℝ≥0) := by
+  dsimp only [groupHashSetup, groupHashSetupProb, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  refine CloseTo.bind_right (setup n) fun d _ => ?_
+  rw [F.eval_groupHashKeyGenProb]
+  exact (F.closeTo_uniform_sampleExp n d).map fun α => (d, F.encode d (α • F.generator d))
 
 /-- Domain validity predicate for `groupHash`: at group parameter `pk = (d, h)`, valid inputs are
 bit strings of length `2 * blockLen d`. -/
@@ -225,12 +321,13 @@ def groupHashToDLAdversary (blockLen : F.Desc → ℕ)
     (ofBits (pair.2.drop w)) (ofBits (pair.1.take w))
     (ofBits (pair.1.drop w)) (ofBits (pair.2.take w))).bits
 
-/-- **Exact collision-to-discrete-logarithm reduction** ([KatzLindell2020], Theorem 9.79,
-pp. 358–359): whenever every group `d` in the support of `setup n` satisfies
-`2 ^ blockLen d ≤ F.order d`, the collision-finding success probability of `adversary` in
-`collisionGameFor (F.groupHashSetup setup) (F.groupHash blockLen) (F.validGroupHashInput blockLen)`
-is at most the discrete-logarithm success probability of
-`F.groupHashToDLAdversary blockLen adversary`. -/
+/-- **Ideal-sampling collision-to-discrete-logarithm reduction step** (a step of [KatzLindell2020],
+Theorem 9.79, pp. 358–359): under the exact-uniform `F.groupHashSetup setup` law, whenever every
+group `d` in the support of `setup n` satisfies `2 ^ blockLen d ≤ F.order d`, the collision-finding
+success probability of `adversary` is at most the discrete-logarithm success probability of
+`F.groupHashToDLAdversary blockLen adversary`. See
+`succProbability_collisionGameFor_groupHash_setupProb_le_discreteLogGame` for the fair-coin
+`groupHashSetupProb` transfer with `+ 1 / 2 ^ n` slack. -/
 theorem succProbability_collisionGameFor_groupHash_le_discreteLogGame
     (setup : ℕ → PMF F.Desc) (blockLen : F.Desc → ℕ)
     (adversary : CollisionFinderFor (F.Desc × List Bool)) (n : ℕ)
@@ -265,24 +362,56 @@ theorem isPPTOn_groupHashToDLAdversary {blockLen : F.Desc → ℕ}
       (fun p => F.groupHashToDLAdversary blockLen adversary p.1 p.2) := by
   realize_ppt [groupHashToDLAdversary]
 
-/-- **Collision resistance of the discrete-logarithm hash family under the discrete-logarithm
-assumption** ([KatzLindell2020], Section 9.4.2, Theorem 9.79, pp. 358–359): if
-`F.DiscreteLog setup` holds, `blockLen` is computable in polynomial time in unary, and
-`2 ^ blockLen d ≤ F.order d` for every supported group `d ∈ (setup n).support` at all sufficiently
-large `n`, then `F.groupHash blockLen` is collision-resistant on `F.validGroupHashInput blockLen`
-under `F.groupHashSetup setup`. This is the encoded collision-resistance endpoint: a fixed digest
-width, compression and an efficient `setup` are not established (see the module docstring). -/
-theorem DiscreteLog.collisionResistantForOn_groupHash {F : PrimeOrderGroupFamily}
+/-- **Fair-coin collision-to-discrete-logarithm reduction** (a step of [KatzLindell2020],
+Theorem 9.79, pp. 358–359): whenever every group `d` in the support of `setup n` satisfies
+`2 ^ blockLen d ≤ F.order d`, the collision-finding success probability of `adversary` under the
+fair-coin key distribution `F.groupHashSetupProb setup` is at most the discrete-logarithm success
+probability of `F.groupHashToDLAdversary blockLen adversary` plus `1 / 2 ^ n`. -/
+theorem succProbability_collisionGameFor_groupHash_setupProb_le_discreteLogGame
+    (setup : ℕ → PMF F.Desc) (blockLen : F.Desc → ℕ)
+    (adversary : CollisionFinderFor (F.Desc × List Bool)) (n : ℕ)
+    (hsize : ∀ d ∈ (setup n).support, 2 ^ blockLen d ≤ F.order d) :
+    Game.succProbability
+      (collisionGameFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
+        (F.groupHashSetupProb setup) (F.groupHash blockLen) (F.validGroupHashInput blockLen)
+        adversary n) ≤
+      Game.succProbability
+        (F.discreteLogGame setup (F.groupHashToDLAdversary blockLen adversary) n) +
+        1 / 2 ^ n := by
+  have hadv : Game.advantage
+      (collisionGameFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
+        (F.groupHashSetupProb setup) (F.groupHash blockLen) (F.validGroupHashInput blockLen)
+        adversary n)
+      (collisionGameFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
+        (F.groupHashSetup setup) (F.groupHash blockLen) (F.validGroupHashInput blockLen)
+        adversary n) ≤ 1 / 2 ^ n := by
+    dsimp only [collisionGameFor, Game.withSetup, PMF.monad_bind_eq_bind]
+    exact Game.advantage_bind_le_of_closeTo (F.closeTo_groupHashSetupProb setup n).symm _
+  exact (Game.succProbability_le_add_of_advantage_le hadv).trans
+    (add_le_add
+      (F.succProbability_collisionGameFor_groupHash_le_discreteLogGame
+        setup blockLen adversary n hsize) le_rfl)
+
+/-- **Fair-coin encoded collision resistance of `groupHash` under `DiscreteLog`** (encoded
+collision-resistance reduction after [KatzLindell2020], Section 9.4.2, Theorem 9.79, pp. 358–359):
+under `F.groupHashSetupProb setup` (fair-coin `F.sampleExp` exponent sampling via
+`groupHashKeyGenProb`), if `F.DiscreteLog setup` holds, `blockLen` is computable in polynomial time
+in unary, and `2 ^ blockLen d ≤ F.order d` for every `d ∈ (setup n).support` at all sufficiently
+large `n`, then `F.groupHash blockLen` is collision-resistant on `F.validGroupHashInput blockLen`.
+Fixed digest width, compression, and an efficient group-parameter generator `setup` remain separate
+packaging obligations (when `setup` is realized by an `IsPPTOn` generator `gen`,
+`F.groupHashGenProb gen` is uniform strict PPT by `isPPTOn_groupHashGenProb`). -/
+theorem DiscreteLog.collisionResistantForOn_groupHash_setupProb {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
     {blockLen : F.Desc → ℕ} (hblock : ComputableInPolyTime blockLen F.encDesc encUnary)
     (hsize : ∀ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, 2 ^ blockLen d ≤ F.order d) :
     CollisionResistantForOn (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
-      (encProd F.encDesc encBits) (F.groupHashSetup setup) (F.groupHash blockLen)
+      (encProd F.encDesc encBits) (F.groupHashSetupProb setup) (F.groupHash blockLen)
       (F.validGroupHashInput blockLen) := by
   refine CollisionResistantForOn.of_negligible fun adversary hA => negligible_of_eventually_le
-    (hDL _ (F.isPPTOn_groupHashToDLAdversary hblock hA)) ?_
+    ((hDL _ (F.isPPTOn_groupHashToDLAdversary hblock hA)).add negligible_one_div_two_pow) ?_
   filter_upwards [hsize] with n hn
-  exact F.succProbability_collisionGameFor_groupHash_le_discreteLogGame
+  exact F.succProbability_collisionGameFor_groupHash_setupProb_le_discreteLogGame
     setup blockLen adversary n hn
 
 /-! ### Algebraic core of the multi-generator hash (Construction 9.81, Exercise 9.28) -/

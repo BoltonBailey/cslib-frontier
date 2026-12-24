@@ -564,9 +564,10 @@ private theorem exists_withinControlProfile_vectorEmbedStage2 :
   have hse := stepEnvelope_mono B.profile hg₂
   omega
 
-/-- Explicit finite-control bound for `vectorRelationToDLAdversary len A`: fixed reduction
-overheads `(kGlue, sGlue, c, d)` independent of `n`, `B`, and `A` lift any `WithinVectorRelControl`
-adversary to `WithinDiscreteLogControl` at profile `vectorRelControlProfile kGlue sGlue c d B`. -/
+/-- Finite-control bound for `vectorRelationToDLAdversary len A`: there exist reduction overheads
+`(kGlue, sGlue, c, d)` depending only on `(F, len)` (independent of `n`, `B`, and `A`) that lift
+any `WithinVectorRelControl` adversary to `WithinDiscreteLogControl` at the explicit profile shape
+`vectorRelControlProfile kGlue sGlue c d B`. -/
 theorem exists_withinControlProfile_vectorRelationToDLAdversary {len : ℕ → ℕ}
     (hlen : ComputableInPolyTime len encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
@@ -868,22 +869,23 @@ theorem succProbability_vectorRelationGame_le (setup : ℕ → PMF F.Desc) (len 
   linarith [show ((len n : ℝ) / (2 : ℝ) ^ n) + (2 * (len n : ℝ) / (2 : ℝ) ^ n) =
     3 * (len n : ℝ) / 2 ^ n by ring]
 
-/-- **Finite-control Discrete-Log Relation bound**: lifts any `Game.SuccWithin` bound on
-`discreteLogGame setup` under `WithinDiscreteLogControl` to `vectorRelationGame setup len` under
-`WithinVectorRelControl` with explicit finite-control profile overhead `vectorRelControlProfile`.
--/
-theorem succWithin_vectorRelationGame_of_discreteLog_controlWithin (setup : ℕ → PMF F.Desc)
-    {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary)
-    {ε_dl : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) :
+/-- **Finite-control Discrete-Log Relation bound**: there exist reduction overheads
+`(kGlue, sGlue, c, d)` depending only on `(F, len)` (independent of `setup`, `ε_dl`, `hdl`, `m`,
+`n`, `B`, and `A`) such that any `Game.SuccWithin` bound on `discreteLogGame setup` under
+`WithinDiscreteLogControl` lifts to `vectorRelationGame setup len` under
+`WithinVectorRelControl` with the explicit profile shape `vectorRelControlProfile`. -/
+theorem succWithin_vectorRelationGame_of_discreteLog_controlWithin
+    {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (F.vectorRelationGame setup len) (F.WithinVectorRelControl)
-        (fun n B => ε_dl n (vectorRelControlProfile kGlue sGlue c d B) +
-          1 / (m n : ℝ≥0) + 3 * (len n : ℝ≥0) / 2 ^ n) := by
+      ∀ (setup : ℕ → PMF F.Desc) {ε_dl : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl →
+        ∀ {m : ℕ → ℕ}, (∀ n, 0 < m n) → (∀ n, ∀ desc ∈ (setup n).support, m n ≤ F.order desc) →
+        Game.SuccWithin (F.vectorRelationGame setup len) (F.WithinVectorRelControl)
+          (fun n B => ε_dl n (vectorRelControlProfile kGlue sGlue c d B) +
+            1 / (m n : ℝ≥0) + 3 * (len n : ℝ≥0) / 2 ^ n) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_vectorRelationToDLAdversary hlen
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun setup ε_dl hdl m hm0 hm n B A hA => ?_⟩
   have h1 := F.succProbability_vectorRelationGame_le setup len A n (m n) (hm0 n) (hm n)
   have h2 : (Game.succProbability (F.discreteLogGame setup
       (F.vectorRelationToDLAdversary len A) n) : ℝ) ≤
@@ -968,5 +970,61 @@ private example (F : PrimeOrderGroupFamily) (d : F.Desc) :
 `1 / 257 + 3 * 4 / 2 ^ 10 < 1`. -/
 private example : (1 : ℝ) / 257 + 3 * (4 : ℝ) / 2 ^ 10 < 1 := by
   norm_num
+
+open Classical in
+/-- Positive finite-control witness for
+`succWithin_vectorRelationGame_of_discreteLog_controlWithin`: extracting the reduction overheads
+`(kGlue, sGlue, c, d)` before choosing `setup` and a `B'`-dependent cutoff `ε_dl` (gating `tapes`,
+`states`, and pointwise `profile` through `vectorRelControlProfile`) yields `succProbability < 1`
+at `(n = 10, m = 257, len = 4)`. -/
+private example (F : PrimeOrderGroupFamily) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (setup : ℕ → PMF F.Desc),
+        (∀ n, ∀ desc ∈ (setup n).support, 257 ≤ F.order desc) →
+        ∀ (B : Probability.ControlTime.ControlProfile),
+          let B_dl := vectorRelControlProfile kGlue sGlue c d B
+          let ε_dl : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 := fun n B' =>
+            if n = 10 ∧ B'.tapes ≤ B_dl.tapes ∧ B'.states ≤ B_dl.states ∧
+                ∀ k, B'.profile k ≤ B_dl.profile k then
+              1 / 2
+            else 1
+          Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl →
+          ∀ A : F.VectorRelAdversary, F.WithinVectorRelControl 10 B A →
+            Game.succProbability (F.vectorRelationGame setup (fun _ => 4) A 10) < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ :=
+    F.succWithin_vectorRelationGame_of_discreteLog_controlWithin (ComputableInPolyTime.const 4)
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun setup hm B => ?_⟩
+  intro B_dl ε_dl hdl A hA
+  have hle := hred setup hdl (m := fun _ => 257) (fun _ => by omega) hm 10 B A hA
+  have hε : ε_dl 10 B_dl = 1 / 2 := by
+    simp only [ε_dl, le_rfl, forall_const, and_self, ↓reduceIte]
+  refine hle.trans_lt ?_
+  change ε_dl 10 B_dl + 1 / (257 : ℝ≥0) + 3 * (4 : ℝ≥0) / 2 ^ 10 < 1
+  rw [hε, ← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+/-- Negative fixed-group boundary witness: for any fixed group description `d : F.Desc` and
+constant setup `fun _ => PMF.pure d`, `F.dlogZeroGuesser` wins `discreteLogGame` with exact
+probability `(F.order d : ℝ≥0)⁻¹ > 0`, refuting any `WithinDiscreteLogControl` bound `ε_dl` that
+drops strictly below `(F.order d : ℝ≥0)⁻¹` across all finite-control profiles. -/
+private example (F : PrimeOrderGroupFamily) (d : F.Desc) (n : ℕ)
+    {ε_dl : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
+    (hε : ∀ B : Probability.ControlTime.ControlProfile, ε_dl n B < (F.order d : ℝ≥0)⁻¹) :
+    (0 : ℝ≥0) < (F.order d : ℝ≥0)⁻¹ ∧
+      ¬ Game.SuccWithin (F.discreteLogGame (fun _ => PMF.pure d))
+          (WithinDiscreteLogControl F) ε_dl := by
+  refine ⟨inv_pos.mpr (Nat.cast_pos.mpr (F.prime_order d).pos), fun hdl => ?_⟩
+  obtain ⟨B, _, hB⟩ :=
+    Probability.ControlTime.exists_withinControlProfile_of_isPPTOn F.isPPTOn_dlogZeroGuesser
+  have hle := hdl n B F.dlogZeroGuesser (hB n)
+  have hraw := F.discreteLogGame_dlogZeroGuesser_eq (fun _ => PMF.pure d) n
+  rw [tsum_eq_single d (fun d' hd' => by simp [PMF.pure_apply_of_ne _ _ hd']),
+    PMF.pure_apply_self, one_mul] at hraw
+  have heq : Game.succProbability (F.discreteLogGame (fun _ => PMF.pure d) F.dlogZeroGuesser n) =
+      (F.order d : ℝ≥0)⁻¹ := by
+    rw [Game.succProbability, hraw, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  rw [heq] at hle
+  exact not_lt_of_ge hle (hε B)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

@@ -280,25 +280,30 @@ theorem succProbability_ipaTreeAcceptGame_le (setup : ℕ → PMF F.Desc) (k : �
       exact le_self_add
   · simp only [hL, ↓reduceIte, zero_le]
 
-/-- **Concrete finite-control multi-round soundness**: any `DiscreteLog` bound `ε_dl` within
-`WithinDiscreteLogControl` yields an explicit finite-control soundness bound on `ipaTreeSoundGame`
-with additive slack `1 / m n + 3 * (2 * 2 ^ k n + 1) / 2 ^ n`. -/
-theorem ipaTreeSound_succWithin_of_control (setup : ℕ → PMF F.Desc) {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary)
-    {ε_dl : ℕ → ControlProfile → ℝ≥0}
-    (hdl : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) :
+/-- **Concrete finite-control multi-round soundness**: there exist reduction overheads
+`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` depending only on `(F, k)` (independent of `setup`, `ε_dl`,
+`hdl`, `m`, `n`, `B`, and `A`) such that any `DiscreteLog` bound `ε_dl` within
+`WithinDiscreteLogControl` yields a finite-control soundness bound on `ipaTreeSoundGame` with the
+explicit profile shape `ipaTreeToDLControlProfile` and additive slack
+`1 / m n + 3 * (2 * 2 ^ k n + 1) / 2 ^ n`. -/
+theorem ipaTreeSound_succWithin_of_control {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-      Game.SuccWithin (F.ipaTreeSoundGame setup k) (WithinIPATreeControl F) fun n B =>
-        ε_dl n (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) +
-          1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ k n + 1 : ℝ≥0) / 2 ^ n := by
+      ∀ (setup : ℕ → PMF F.Desc) {ε_dl : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε_dl →
+        ∀ {m : ℕ → ℕ}, (∀ n, 0 < m n) → (∀ n, ∀ desc ∈ (setup n).support, m n ≤ F.order desc) →
+        Game.SuccWithin (F.ipaTreeSoundGame setup k) (WithinIPATreeControl F) fun n B =>
+          ε_dl n (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B) +
+            1 / (m n : ℝ≥0) + 3 * (2 * 2 ^ k n + 1 : ℝ≥0) / 2 ^ n := by
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hvec⟩ := F.exists_withinControlProfile_ipaTreeToVectorRel hk
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hdlVec⟩ :=
-    F.succWithin_vectorRelationGame_of_discreteLog_controlWithin setup
-      (computableInPolyTime_ipaTreeVecLen hk) hdl hm0 hm
-  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hA => ?_⟩
+    F.succWithin_vectorRelationGame_of_discreteLog_controlWithin
+      (computableInPolyTime_ipaTreeVecLen hk)
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun setup ε_dl hdl m hm0 hm n B A hA => ?_⟩
   simpa [ipaTreeToDLControlProfile, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using
-    (F.ipaTreeSoundGame_le_vectorRelationGame setup k A n).trans (hdlVec n _ _ (hvec n B A hA))
+    (F.ipaTreeSoundGame_le_vectorRelationGame setup k A n).trans
+      (hdlVec setup hdl hm0 hm n _ _ (hvec n B A hA))
 
 /-- **Asymptotic multi-round transcript-tree soundness under `DiscreteLog`**: when `n ↦ 2 ^ k n`
 is computable in unary polynomial time, every uniform strict-PPT `IPATreeAdversary` succeeds in
