@@ -1504,13 +1504,6 @@ theorem commitOutF_delivered_aborted (sF : HComMulState) (mId : ℕ) (i : Fin 2)
   by_cases h : m = mId <;>
     simp [HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul, h]
 
-theorem stepInput_reqMul_eq {sF : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
-    (hm : mId < sF.cap) (hsp : sp.inBounds sF.cap = true) (hnone : (sF.mulSlots mId).req i = none) :
-    sF.stepInput i (.reqMul mId sp) =
-      (none, sF.setMul mId { sF.mulSlots mId with
-        req := Function.update (sF.mulSlots mId).req i (some sp) }) := by
-  simp [HComMulState.stepInput, hm, hsp, hnone]
-
 theorem stepBackdoor_computeMul_corrupt {sF : HComMulState} {mId : ℕ} {sp : MulSpec}
     {a b advShare : Bool} (hm : mId < sF.cap) (hsh : (sF.mulSlots mId).shares = none)
     (hnab : ((sF.mulSlots mId).aborted 0 && (sF.mulSlots mId).aborted 1) = false)
@@ -1587,7 +1580,7 @@ theorem simEval_corruptMulCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
     · simp
     · have : q = h := by fin_cases q <;> fin_cases c <;> fin_cases h <;> simp_all
       simp [this, Function.update_of_ne hne, hrh]
-  rw [simEval_qIdealParty_bind simOutTag hc, stepInput_reqMul_eq hm hsp hrcN,
+  rw [simEval_qIdealParty_bind simOutTag hc, HComMulState.stepInput_reqMul_eq hm hsp hrcN,
     simEval_qIdealBack_bind simOutTag,
     stepBackdoor_computeMul_corrupt (a := a) (b := b)
       (by simpa [HComMulState.cap, HComMulState.setMul] using hm)

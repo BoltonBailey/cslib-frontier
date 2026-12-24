@@ -706,19 +706,15 @@ theorem agmw_stepInput_reqMul_frame (hm : HComMulState) (i : Fin 2) (mId : ℕ) 
 /-- Committing to an unused in-bounds bank slot updates `hm` via `HComMulState.setBankBit`. -/
 theorem agmw_stepInput_commit_eq {hm : HComMulState} {i : Fin 2} {id : ℕ} {b : Bool}
     (hlt : id < (agmwBank hm i).cap) (hnone : (agmwBank hm i).bits id = none) :
-    (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b := by
-  simp only [agmwBank] at hlt hnone
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, HComMulState.setBankBit, hlt, hnone]
+    (hm.stepInput i (.commit id b)).2 = hm.setBankBit i id b :=
+  congrArg Prod.snd (HComMulState.stepInput_commit_eq hlt hnone)
 
 /-- Linearly opening committed bank slots updates `hm` via `agmwSetBankOpened`. -/
 theorem agmw_stepInput_openLin_eq {hm : HComMulState} {i : Fin 2} {ids : List ℕ}
     (hall : (agmwBank hm i).allCommitted ids = true) :
     (hm.stepInput i (.openLin ids)).2 =
-      agmwSetBankOpened hm i ids (xorBits (agmwBank hm i).bits ids) := by
-  simp only [agmwBank] at hall ⊢
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, agmwSetBankOpened, agmwBank, hall]
+      agmwSetBankOpened hm i ids (xorBits (agmwBank hm i).bits ids) :=
+  congrArg Prod.snd (HComMulState.stepInput_openLin_eq hall)
 
 /-- Requesting a fresh in-bounds multiplication slot updates `hm` via `HComMulState.setMul`. -/
 theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp : MulSpec}
@@ -726,8 +722,8 @@ theorem agmw_stepInput_reqMul_eq {hm : HComMulState} {i : Fin 2} {mId : ℕ} {sp
     (hnone : (hm.mulSlots mId).req i = none) :
     (hm.stepInput i (.reqMul mId sp)).2 =
       hm.setMul mId
-        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } := by
-  simp [HComMulState.stepInput, hmId, hsp, hnone]
+        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req i (some sp) } :=
+  congrArg Prod.snd (HComMulState.stepInput_reqMul_eq hmId hsp hnone)
 
 /-- Querying a commitment produces identical outputs across `AGMWMulPubEq`-equivalent states. -/
 theorem AGMWMulPubEq.queryCommit_eq {s₁ s₂ : HComMulState} (h : AGMWMulPubEq s₁ s₂)

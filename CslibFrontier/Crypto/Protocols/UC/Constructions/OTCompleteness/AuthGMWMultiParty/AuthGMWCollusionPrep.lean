@@ -107,14 +107,14 @@ private theorem runs_sacPrepCorrupt {cap : ℕ → ℕ} {κ t : ℕ} (hcap : 3 �
   rw [authGMWUpdSub0_succ, hm_stepInput_commit _ 1 _ false
     (by simpa [hwf.pairCap, authGMWPairCap] using mpGMWPairSlot_lt (sl := .sacMask t) hw2 ht) hpM]
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hp hidx _ _ _) ?_
-  rw [authGMWUpdSubPair_self, hm_stepInput_reqMul _ 1 _ _
+  rw [authGMWUpdSubPair_self, HComMulState.stepInput_reqMul_eq (i := 1)
     (by simpa [HComMulState.cap, hwf.pairCap, authGMWPairCap] using
       mpGMWMulId_lt (mid := .sacAY t) hw2 ht)
     (by simpa [HComMulState.cap, hwf.pairCap, authGMWPairCap] using
       mpGMWSpecSacAY_inBounds hw2 hw1 ht)
     (by simpa using hAY)]
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hp hidx _ _ _) ?_
-  rw [authGMWUpdSubPair_self, hm_stepInput_reqMul _ 1 _ _
+  rw [authGMWUpdSubPair_self, HComMulState.stepInput_reqMul_eq (i := 1)
     (by simpa [HComMulState.cap, hwf.pairCap, authGMWPairCap] using
       mpGMWMulId_lt (mid := .sacYA t) hw2 ht)
     (by simpa [HComMulState.cap, hwf.pairCap, authGMWPairCap] using

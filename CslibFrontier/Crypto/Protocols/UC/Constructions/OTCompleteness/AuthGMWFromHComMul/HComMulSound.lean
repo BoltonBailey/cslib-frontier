@@ -53,6 +53,8 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.AuthGMW2OC
 
+open HComMulState (setBankBit_bits_mono)
+
 open scoped AuthGMW2API
 
 /-! ### Slot-tag and bank-update helpers -/
@@ -89,15 +91,6 @@ theorem bank_setOpened_self (hm : HComMulState) (i : Fin 2) (ids : List ℕ) (v 
 theorem bank_setOpened_ne (hm : HComMulState) {i k : Fin 2} (h : k ≠ i) (ids : List ℕ) (v : Bool) :
     agmwBank (agmwSetBankOpened hm i ids v) k = agmwBank hm k := by
   simp [agmwBank_setBankOpened, h]
-
-private theorem bank_setBit_mono {hm : HComMulState} {i k : Fin 2} {id id' : ℕ} {b b' : Bool}
-    (hnone : (agmwBank hm i).bits id = none) (h : (agmwBank hm k).bits id' = some b') :
-    (agmwBank (hm.setBankBit i id b) k).bits id' = some b' := by
-  by_cases hk : k = i
-  · subst hk
-    have hne : id' ≠ id := fun e => by cases (e ▸ h).symm.trans hnone
-    simpa [agmwBank_setBankBit, hne] using h
-  · simpa [agmwBank_setBankBit, hk] using h
 
 theorem bank_reqMul (hm : HComMulState) (i k : Fin 2) (mId : ℕ) (sp : MulSpec) :
     agmwBank (hm.stepInput i (.reqMul mId sp)).2 k = agmwBank hm k :=
@@ -233,7 +226,7 @@ theorem HMOutSound.setBankBit {hm : HComMulState} (h : HMOutSound hm) {i : Fin 2
     {id : ℕ} (b : Bool) (hnone : (agmwBank hm i).bits id = none) :
     HMOutSound (hm.setBankBit i id b) := fun mId k hk => by
   obtain ⟨sp, uv, hr, hs, hb⟩ := h mId k hk
-  exact ⟨sp, uv, hr, hs, bank_setBit_mono hnone hb⟩
+  exact ⟨sp, uv, hr, hs, setBankBit_bits_mono hnone hb⟩
 
 theorem HMOutSound.setBankOpened {hm : HComMulState} (h : HMOutSound hm)
     (i : Fin 2) (ids : List ℕ) (v : Bool) : HMOutSound (agmwSetBankOpened hm i ids v) :=
@@ -336,11 +329,11 @@ theorem HMSound.setBankBit {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
       · simpa [agmwBank_setBankBit, hk] using h.and_sound k idD idA idB ha,
     fun m uv hs =>
       let ⟨sp, a, b', hr0, hr1, ha, hb, hx⟩ := h.mul_shares m uv hs
-      ⟨sp, a, b', hr0, hr1, bank_setBit_mono hnone ha, bank_setBit_mono hnone hb, hx⟩,
+      ⟨sp, a, b', hr0, hr1, setBankBit_bits_mono hnone ha, setBankBit_bits_mono hnone hb, hx⟩,
     h.mul_out.setBankBit b hnone,
     fun m k hd =>
       let ⟨sp, uv, hr0, hs, h0, h1⟩ := h.mul_deliv m k hd
-      ⟨sp, uv, hr0, hs, bank_setBit_mono hnone h0, bank_setBit_mono hnone h1⟩⟩
+      ⟨sp, uv, hr0, hs, setBankBit_bits_mono hnone h0, setBankBit_bits_mono hnone h1⟩⟩
 
 private theorem HMSound.stepInput_openLin {c : ℕ} {C : Finset (Fin 2)} {hm : HComMulState}
     (h : HMSound c C hm) (i : Fin 2) (ids : List ℕ) :
@@ -538,7 +531,7 @@ theorem simStepBackdoor_frame {c : ℕ} {C : Finset (Fin 2)} {h : Fin 2}
       fun _ => rfl, fun _ _ => id, fun _ _ => id⟩
   · exact ⟨fun _ _ => rfl, fun _ _ => id, frame_setMul rfl⟩
   · exact ⟨fun _ _ => rfl, fun _ _ => id, frame_setMul rfl (hs := fun _ h' => by grind)⟩
-  · refine ⟨fun id hid => ?_, fun id b hb => bank_setBit_mono hn hb, frame_setMul rfl⟩
+  · refine ⟨fun id hid => ?_, fun id b hb => setBankBit_bits_mono hn hb, frame_setMul rfl⟩
     rcases eq_or_ne h i with rfl | hi
     · obtain ⟨sp', _, _, hr0', hr1', _⟩ := hs.mul_shares mId (u, v) hsh
       have hrh : (hm.mulSlots mId).req h = some sp := by fin_cases h <;> grind
@@ -687,7 +680,7 @@ private theorem pubEq_corrupt_commit {h : Fin 2} {s₁ s₂ : HComMulState}
     rw [agmw_stepInput_commit_eq (b := b) hc.1 hc.2, agmw_stepInput_commit_eq (b := b) hc2.1 hc2.2]
     exact ⟨hfst, pubEq_setBankBit hp j id b b,
       by simp [agmwBank_setBankBit, j, hcb], hcm, by simp [agmwBank_setBankBit, hne],
-      fun _ _ hb => bank_setBit_mono hc.2 hb, fun _ => ⟨rfl, rfl, rfl⟩⟩
+      fun _ _ hb => setBankBit_bits_mono hc.2 hb, fun _ => ⟨rfl, rfl, rfl⟩⟩
   · exact corruptStepOk_noop hp hcb hcm _ hfst
       ((stepInput_commit_cases s₁ j id b).resolve_right fun h' => hc ⟨h'.1, h'.2.1⟩)
       ((stepInput_commit_cases s₂ j id b).resolve_right fun h' => hc (hcb.symm ▸ ⟨h'.1, h'.2.1⟩))

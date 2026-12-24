@@ -1096,24 +1096,16 @@ theorem hm_queryOpen (hm : HComMulState) (vRole sRole : Fin 2) (ids : List ℕ) 
 theorem mh_stepInput_commit (mh : MultiHComState 3) (i : Fin 3) (id : ℕ) (b : Bool)
     (hlt : id < (mh.bank i).cap) (hnone : (mh.bank i).bits id = none) :
     mh.stepInput i (.commit id b) =
-      (none, mhUpdBank mh i fun bk => { bk with bits := Function.update bk.bits id (some b) }) := by
-  simp [MultiHComState.stepInput, mhUpdBank, hlt, hnone]
-
-/-- Opening committed `ids` in `MultiHComState` updates only `opened` in `bank i`. -/
-private theorem mh_stepInput_openLin (mh : MultiHComState 3) (i : Fin 3) (ids : List ℕ)
-    (hall : (mh.bank i).allCommitted ids = true) :
-    mh.stepInput i (.openLin ids) =
-      (none, mhUpdBank mh i fun bk =>
-        { bk with opened := Function.update bk.opened ids (some (xorBits bk.bits ids)) }) := by
-  simp [MultiHComState.stepInput, mhUpdBank, hall]
+      (none, mhUpdBank mh i fun bk => { bk with bits := Function.update bk.bits id (some b) }) :=
+  MultiHComState.stepInput_commit_eq hlt hnone
 
 /-- Opening committed `ids` in `MultiHComState` with known XOR `v`. -/
 theorem mh_stepInput_openLin_eq (mh : MultiHComState 3) (i : Fin 3) (ids : List ℕ) (v : Bool)
     (hall : (mh.bank i).allCommitted ids = true) (hv : xorBits (mh.bank i).bits ids = v) :
     mh.stepInput i (.openLin ids) =
       (none, mhUpdBank mh i fun bk =>
-        { bk with opened := Function.update bk.opened ids (some v) }) := by
-  rw [mh_stepInput_openLin mh i ids hall, mhUpdBank, mhUpdBank, hv]
+        { bk with opened := Function.update bk.opened ids (some v) }) :=
+  hv ▸ MultiHComState.stepInput_openLin_eq hall
 
 /-- Delivering a committed slot in `MultiHComState` updates only `comDelivered` in `bank s`. -/
 theorem mh_stepBackdoor_deliverCommit (mh : MultiHComState 3) (s r : Fin 3) (id : ℕ)
@@ -1139,18 +1131,8 @@ theorem hm_stepInput_commit (hm : HComMulState) (role : Fin 2) (id : ℕ) (b : B
     (hnone : (hm.hcomAnd.hcom.bank role).bits id = none) :
     hm.stepInput role (.commit id b) =
       (none, hmUpdBank hm role fun bk =>
-        { bk with bits := Function.update bk.bits id (some b) }) := by
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, hmUpdBank, hlt, hnone]
-
-/-- Opening committed `ids` in `HComMulState` updates only `opened` in `bank role`. -/
-private theorem hm_stepInput_openLin (hm : HComMulState) (role : Fin 2) (ids : List ℕ)
-    (hall : (hm.hcomAnd.hcom.bank role).allCommitted ids = true) :
-    hm.stepInput role (.openLin ids) =
-      (none, hmUpdBank hm role fun bk =>
-        { bk with opened := Function.update bk.opened ids (some (xorBits bk.bits ids)) }) := by
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HCom2State.stepInput, HComState.stepSender, hmUpdBank, hall]
+        { bk with bits := Function.update bk.bits id (some b) }) :=
+  HComMulState.stepInput_commit_eq hlt hnone
 
 /-- Opening committed `ids` in `HComMulState` with known XOR `v`. -/
 theorem hm_stepInput_openLin_eq (hm : HComMulState) (role : Fin 2) (ids : List ℕ) (v : Bool)
@@ -1158,8 +1140,8 @@ theorem hm_stepInput_openLin_eq (hm : HComMulState) (role : Fin 2) (ids : List �
     (hv : xorBits (hm.hcomAnd.hcom.bank role).bits ids = v) :
     hm.stepInput role (.openLin ids) =
       (none, hmUpdBank hm role fun bk =>
-        { bk with opened := Function.update bk.opened ids (some v) }) := by
-  rw [hm_stepInput_openLin hm role ids hall, hmUpdBank, hmUpdBank, hv]
+        { bk with opened := Function.update bk.opened ids (some v) }) :=
+  hv ▸ HComMulState.stepInput_openLin_eq hall
 
 /-- Delivering a committed slot in `HComMulState` updates only `comDelivered` in `bank role`. -/
 theorem hm_stepBackdoor_deliverCommit (hm : HComMulState) (role : Fin 2) (id : ℕ)

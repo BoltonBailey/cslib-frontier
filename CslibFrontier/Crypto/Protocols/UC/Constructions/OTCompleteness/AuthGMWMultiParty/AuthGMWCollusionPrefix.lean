@@ -213,7 +213,7 @@ private theorem runs_pairReqMul {st : AuthGMWHybridState 3} {sub : AuthGMWSubSta
           req := Function.update ((sub e.succ).mulSlots mId).req role (some sp) })) (f r) P) :
     AuthGMWRunsUnit cap κ C st sub (authGMWEnvPairIn e i (.reqMul mId sp) >>= f) P := by
   refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairIn_corrupt e hi hidx _ st sub) ?_
-  rw [hm_stepInput_reqMul (sub e.succ) role mId sp ((hwf.pairStateCap e).symm ▸ hlt)
+  rw [HComMulState.stepInput_reqMul_eq (s := sub e.succ) ((hwf.pairStateCap e).symm ▸ hlt)
     ((hwf.pairStateCap e).symm ▸ hsp) hnone]
   exact hk _ (AuthGMWSubWF.pairUpd hwf e _ (fun _ => rfl) (fun _ => rfl) rfl)
 

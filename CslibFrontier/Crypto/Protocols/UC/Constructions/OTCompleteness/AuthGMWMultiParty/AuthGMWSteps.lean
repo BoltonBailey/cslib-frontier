@@ -146,15 +146,6 @@ theorem mh_backdoor_queryOpen (mh : MultiHComState 3) (s : Fin 3) (ids : List �
     mh.stepBackdoor (.queryOpen s ids) = (some (.openedLin s ids val), mh) := by
   simp [MultiHComState.stepBackdoor, hop]
 
-/-- Requesting a fresh in-bounds multiplication in `HComMulState`. -/
-theorem hm_stepInput_reqMul (hm : HComMulState) (role : Fin 2) (mId : ℕ) (sp : MulSpec)
-    (hlt : mId < hm.cap) (hsp : sp.inBounds hm.cap = true)
-    (hnone : (hm.mulSlots mId).req role = none) :
-    hm.stepInput role (.reqMul mId sp) =
-      (none, hm.setMul mId
-        { hm.mulSlots mId with req := Function.update (hm.mulSlots mId).req role (some sp) }) := by
-  simp [HComMulState.stepInput, hlt, hsp, hnone]
-
 /-- Proving a fresh local AND in `HComMulState`. -/
 theorem hm_stepInput_proveAnd (hm : HComMulState) (role : Fin 2) (idA idB idD : ℕ)
     (a b : Bool) (hidle : hm.hcomAnd.andSlots role idD = .idle)
@@ -163,8 +154,8 @@ theorem hm_stepInput_proveAnd (hm : HComMulState) (role : Fin 2) (idA idB idD : 
     (hd : (hm.hcomAnd.hcom.bank role).bits idD = some (a && b)) :
     hm.stepInput role (.proveAnd idA idB idD) =
       (none, { hm with hcomAnd := hm.hcomAnd.setAnd role idD (.pending idA idB) }) := by
-  simp [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HComAndState.andHolds, bitsAndHolds, hidle, ha, hb, hd]
+  rw [HComMulState.stepInput_proveAnd_eq
+    (by simp [HComAndState.andHolds, bitsAndHolds, ha, hb, hd]), ite_eq_left hidle]
 
 /-- Delivering a pending local AND proof in `HComMulState`. -/
 theorem hm_stepBackdoor_deliverAnd (hm : HComMulState) (role : Fin 2) (idA idB idD : ℕ)
@@ -260,7 +251,7 @@ private theorem runSub_reqMul_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (F
         { (sub e.succ).mulSlots mId with
           req := Function.update ((sub e.succ).mulSlots mId).req r (some sp) }))) := by
   rw [authGMWRunSub_qPair_bind h hi,
-    hm_stepInput_reqMul (sub (findPair i j h).succ) (pairRoleOf i j) mId sp
+    HComMulState.stepInput_reqMul_eq (s := sub (findPair i j h).succ) (i := pairRoleOf i j)
       (hcap.symm ▸ hmLt) (hcap.symm ▸ hsp) hreq]
   exact authGMWRunSub_pure () _
 
@@ -437,7 +428,7 @@ theorem closeEval_startWire_input_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
   dsimp only [authGMWNetHandle, authGMWHandleStartWire]
   rw [ite_eq_right hi, ite_eq_left (by simp [hw, hnab, hns, AuthGMWWireOp.deps, hcmd]),
     hzc, ite_eq_left rfl, dite_eq_right hio, authGMWRunSub_qPair_bind hio hi,
-    hm_stepInput_reqMul (sub e.succ) r mId sp
+    HComMulState.stepInput_reqMul_eq (s := sub e.succ) (i := r)
       ((hwf.pairStateCap e).symm ▸ mpGMWMulId_lt hw trivial)
       ((hwf.pairStateCap e).symm ▸ mpGMWSpecIn_inBounds hw) hreq]
   exact authGMWRunSub_pure _ _
@@ -617,11 +608,11 @@ private theorem runSub_startWire_and_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Fi
       (by simp [hm1, e, r, hne2', hy]) (by simp [hm1])]
   dsimp only
   rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self, authGMWUpdSubPair_idem,
-    hm_stepInput_reqMul hm2 r _ _ (hcap2.symm ▸ mpGMWMulId_lt hw trivial)
+    HComMulState.stepInput_reqMul_eq (s := hm2) (i := r) (hcap2.symm ▸ mpGMWMulId_lt hw trivial)
       (hcap2.symm ▸ mpGMWSpecAB_inBounds hw hw₁ hw₂) hab]
   dsimp only
   rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self, authGMWUpdSubPair_idem,
-    hm_stepInput_reqMul hm3 r _ _ (hcap2.symm ▸ mpGMWMulId_lt hw trivial)
+    HComMulState.stepInput_reqMul_eq (s := hm3) (i := r) (hcap2.symm ▸ mpGMWMulId_lt hw trivial)
       (hcap2.symm ▸ mpGMWSpecBA_inBounds hw hw₁ hw₂) (by simp [hm3, hm2, hm1, e, r, hmNe, hba])]
   dsimp only
   rw [authGMWUpdSubPair_idem]
@@ -948,11 +939,11 @@ private theorem runSub_sacStart_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset 
     hm_stepInput_commit (sub e.succ) r _ a (hcap r ▸ mpGMWPairSlot_lt hw ht) hm]
   dsimp only
   rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self,
-    hm_stepInput_reqMul hm1 r _ _ (hcap1.symm ▸ mpGMWMulId_lt hw ht)
+    HComMulState.stepInput_reqMul_eq (s := hm1) (i := r) (hcap1.symm ▸ mpGMWMulId_lt hw ht)
       (hcap1.symm ▸ mpGMWSpecSacAY_inBounds hw hw₂ ht) hay]
   dsimp only
   rw [authGMWRunSub_qPair_bind h hi, authGMWUpdSubPair_self, authGMWUpdSubPair_idem,
-    hm_stepInput_reqMul hm2 r _ _ (hcap1.symm ▸ mpGMWMulId_lt hw ht)
+    HComMulState.stepInput_reqMul_eq (s := hm2) (i := r) (hcap1.symm ▸ mpGMWMulId_lt hw ht)
       (hcap1.symm ▸ mpGMWSpecSacYA_inBounds hw hw₂ ht) (by simp [hm2, hm1, e, r, hmNe, hya])]
   dsimp only
   rw [authGMWUpdSubPair_idem]
@@ -1435,7 +1426,7 @@ theorem closeEval_startOpen_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
   dsimp only [authGMWNetHandle]
   rw [ite_eq_right hi, ite_eq_left (by simp [hw, hnab, hrdy, hzc, hvote, hno]),
     dite_eq_right hir, authGMWRunSub_qPair_bind hir hi,
-    hm_stepInput_reqMul (sub e.succ) sRole _ _
+    HComMulState.stepInput_reqMul_eq (s := sub e.succ) (i := sRole)
       ((hwf.pairStateCap e).symm ▸ mpGMWMulId_lt hw trivial)
       ((hwf.pairStateCap e).symm ▸ mpGMWSpecPad_inBounds hw rRole) hreq]
   exact authGMWRunSub_pure _ _

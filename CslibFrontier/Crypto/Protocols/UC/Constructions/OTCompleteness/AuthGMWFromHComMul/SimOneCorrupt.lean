@@ -42,6 +42,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open AuthGMW2OC
+open HComMulState (stepInput_proveAnd_eq)
 
 /-! ### Private `Sim.lean` adapter helpers -/
 
@@ -49,15 +50,6 @@ private theorem fin2_sub_ne (i : Fin 2) : 1 - i ≠ i := by fin_cases i <;> deci
 
 private theorem fin2_eq_or_sub (i k : Fin 2) : k = i ∨ k = 1 - i := by
   fin_cases i <;> fin_cases k <;> simp
-
-private theorem stepInput_proveAnd_eq {hm : HComMulState} {i : Fin 2} {idA idB idD : ℕ}
-    (hh : bitsAndHolds (agmwBank hm i).bits idA idB idD = true) :
-    (hm.stepInput i (.proveAnd idA idB idD)).2 = agmwSimProveAnd i idA idB idD hm := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HComAndState.andHolds, agmwSimProveAnd]
-  simp only [agmwBank] at hh
-  simp only [hh, Bool.and_true, decide_eq_true_eq]
-  split_ifs <;> rfl
 
 private theorem mul_simProveAnd_setBit (hm : HComMulState) (i k : Fin 2) (a b d s : ℕ)
     (v : Bool) : (agmwSimProveAnd i a b d (hm.setBankBit k s v)).mulSlots = hm.mulSlots := by
@@ -754,7 +746,7 @@ private theorem oneInv_startWire_and {st : Fin 2 → AGMWPartyState} {sS : AGMWS
   have hand : bitsAndHolds (agmwBank hm1 h).bits (agmwSlotShare w₁) (agmwSlotShare w₂)
       (agmwSlotLocAnd w) = true := by
     simp [hm1, bank_setBit_self, bitsAndHolds, agmwSlotShare_ne_locAnd, hI.h_share, hsc1, hsc2, d]
-  have hR2 := stepInput_proveAnd_eq hand
+  have hR2 : (hm1.stepInput h _).2 = hm2 := congrArg Prod.snd (stepInput_proveAnd_eq hand)
   have hcap2 : hm2.cap = 6 * c + 1 :=
     (by
       dsimp only [hm2, agmwSimProveAnd]

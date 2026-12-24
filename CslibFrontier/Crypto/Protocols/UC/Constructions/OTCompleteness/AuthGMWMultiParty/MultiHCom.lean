@@ -217,6 +217,28 @@ theorem MultiHComState.stepInput_queryOpen_snd {n : ℕ} (s : MultiHComState n)
   dsimp only [MultiHComState.stepInput]
   split_ifs <;> rfl
 
+/-- `MultiHComState.stepInput` on `.commit` at a fresh in-bounds slot returns `none` and writes
+`some b` into sender `i`'s `bits` table. -/
+theorem MultiHComState.stepInput_commit_eq {n : ℕ} {s : MultiHComState n} {i : Fin n} {id : ℕ}
+    {b : Bool} (hlt : id < (s.bank i).cap) (hnone : (s.bank i).bits id = none) :
+    s.stepInput i (.commit id b) =
+      (none,
+        { bank := Function.update s.bank i
+            { s.bank i with bits := Function.update (s.bank i).bits id (some b) } }) := by
+  simp [MultiHComState.stepInput, hlt, hnone]
+
+/-- `MultiHComState.stepInput` on `.openLin` when all slots in `ids` are committed returns `none`
+and records `xorBits` in sender `i`'s `opened` table. -/
+theorem MultiHComState.stepInput_openLin_eq {n : ℕ} {s : MultiHComState n} {i : Fin n}
+    {ids : List ℕ} (hall : (s.bank i).allCommitted ids = true) :
+    s.stepInput i (.openLin ids) =
+      (none,
+        { bank := Function.update s.bank i
+            { s.bank i with
+              opened := Function.update (s.bank i).opened ids
+                (some (xorBits (s.bank i).bits ids)) } }) := by
+  simp [MultiHComState.stepInput, hall]
+
 /-! ### Check keys, pairwise `fHCom2` capacity, and disjoint slot layout -/
 
 /-- Identifier for one cross-verifier consistency-check round on `(sender, id)` challenged by
