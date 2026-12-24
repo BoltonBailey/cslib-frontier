@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.EarlyWord
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Product
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
 # The reciprocal as a digit procedure
@@ -109,7 +109,7 @@ theorem winBody_runs {pl d J D b M t : ℕ} {Ok : List ℕ → Prop} {N : List �
       exact (hR 0 (by omega) _ (by simp) (by simp; omega)).2)
     (fun st hst => by
       obtain ⟨a', rfl, ha'⟩ := hst
-      exact (width_le_of_bound (k := 1) (M := 7) (by simp) (by simp; omega)).trans (by omega))
+      exact (Small.width_le (c := 1) (s := 7) ⟨by simp, by simp; omega⟩).trans (by omega))
     (fun _ c₁ c₂ st _ _ hst => by
       obtain ⟨a', rfl, ha'⟩ := hst
       exact ⟨_, rfl, Nat.mod_lt _ (by omega)⟩)

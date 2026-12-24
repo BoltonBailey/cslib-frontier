@@ -114,8 +114,9 @@ private theorem capDescent_bounded (root : DescentRow P) :
   have hle {rs : List PositionDescent.Record} {w : DescentRow P}
       (hw : (capDescent read p N ζBits ηBits c margin base low M₀ tokens admits K).row root rs =
         some w) : rs.length + w.budget ≤ root.budget :=
-    PositionDescent.length_add_budget_le (fun hl hc =>
-      lt_of_lt_of_le (Nat.lt_add_of_pos_right (DescentRow.slack_pos _ _)) (hB.child_le hl hc)) hw
+    PositionDescent.length_add_budget_le (I := fun _ => True) (fun _ => trivial)
+      (fun _ _ hl hc => lt_of_lt_of_le (Nat.lt_add_of_pos_right (DescentRow.slack_pos _ _))
+        (hB.child_le hl hc)) trivial hw
   refine ⟨fun hw => ?_, fun hw => ?_, fun hw => ?_⟩
   · have := hle hw
     exact Nat.succ_le_succ (Nat.log_mono_right (by omega))

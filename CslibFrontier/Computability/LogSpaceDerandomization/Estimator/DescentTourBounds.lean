@@ -88,7 +88,8 @@ private def potential (G T H : ℕ) (k : Node) : ℕ :=
 
 variable {D root} {Lb : σ → Prop} {G T H : ℕ}
 
-private theorem row_records {k : Node} (h : D.NodeLegal root k) :
+/-- The records of a legal node replay to a row. -/
+theorem row_records {k : Node} (h : D.NodeLegal root k) :
     ∃ c, D.row root k.records = some c := by
   cases k with
   | start => exact ⟨root, rfl⟩
@@ -97,6 +98,12 @@ private theorem row_records {k : Node} (h : D.NodeLegal root k) :
   | arrived rs r => obtain ⟨-, c, hc, -⟩ := h; exact ⟨c, hc⟩
   | done rs => exact Option.isSome_iff_exists.mp h.2
   | pop rs ℓ n => obtain ⟨-, c, hc, -⟩ := h; exact ⟨c, hc⟩
+
+/-- The records of a legal node form a legal list. -/
+theorem stack_records {k : Node} (h : D.NodeLegal root k) : D.Stack root k.records := by
+  cases k with
+  | start => trivial
+  | _ => exact h.1
 
 private theorem log_le {c : ρ} {ℓ n : ℕ} (hb : D.Bounded root G T H) {rs : List Record}
     (hc : D.row root rs = some c) (hn : n ≤ Nat.pair (D.terms c ℓ) D.tokens + 1) :
@@ -300,6 +307,12 @@ structure Budgeted (budget : ρ → ℕ) (slack : ρ → ℕ → ℕ) (α : ℕ)
 
 variable {budget : ρ → ℕ} {slack : ρ → ℕ → ℕ} {α : ℕ}
 
+/-- Every group of a row has a positive slack, since a pop node of the group costs digits
+(`Budgeted.pop_le`). -/
+theorem Budgeted.slack_pos (hB : D.Budgeted budget slack α) {c : ρ} {ℓ : ℕ}
+    (h : ℓ < D.groups c) : 0 < slack c ℓ :=
+  Nat.pos_of_ne_zero fun h0 => by simpa [h0] using hB.pop_le (n := 1) h (by omega)
+
 /-- **The records cost at most the budget spent**: the digits of the records of a legal list,
 plus `α` times the budget of their row, are at most `α` times the budget of the root row. -/
 private theorem stack_bits_le (hB : D.Budgeted budget slack α) {rs : List Record} {c : ρ}
@@ -317,19 +330,22 @@ private theorem stack_bits_le (hB : D.Budgeted budget slack α) {rs : List Recor
     simp only [List.map_cons, List.sum_cons]
     omega
 
-/-- **The number of records is at most the budget spent**, when every child row has a smaller
-budget than its row. -/
-theorem length_add_budget_le (hdec : ∀ {c c' : ρ} {ℓ e q : ℕ} {l : DescentLine ρ σ},
-      D.line c ℓ e = some l → l.child = some (c', q) → budget c' < budget c)
-    {rs : List Record} {c : ρ}
+/-- **The number of records is at most the budget spent**, for records with an invariant `I`
+that the records below the top one inherit, when the child row of the line of the top record has
+a smaller budget than the row below it. -/
+theorem length_add_budget_le {I : List Record → Prop} (hI : ∀ {r rs}, I (r :: rs) → I rs)
+    (hdec : ∀ {r : Record} {rs : List Record} {c c' : ρ} {q : ℕ} {l : DescentLine ρ σ},
+      I (r :: rs) → D.row root rs = some c → D.line c r.code r.term = some l →
+        l.child = some (c', q) → budget c' < budget c)
+    {rs : List Record} {c : ρ} (hs : I rs)
     (hc : D.row root rs = some c) : rs.length + budget c ≤ budget root := by
   induction rs generalizing c with
   | nil => cases hc; simp
   | cons r rs ih =>
     obtain ⟨l, hl, q, hq⟩ := row_cons_eq_some.mp hc
     obtain ⟨c', hc', hl'⟩ := lineAt_eq_some.mp hl
-    have := hdec hl' hq
-    have := ih hc'
+    have := hdec hs hc' hl' hq
+    have := ih (hI hs) hc'
     simp only [List.length_cons]
     omega
 
@@ -339,11 +355,7 @@ ports at a start. -/
 theorem bits_le (hB : D.Budgeted budget slack α) {k : Node} (hk : D.NodeLegal root k) {c : ρ}
     (hc : D.row root k.records = some c) :
     k.bits ≤ α * (budget root - budget c) + α * slack c k.code + Nat.size D.ports := by
-  have hstack : D.Stack root k.records := by
-    cases k with
-    | start => trivial
-    | _ => exact hk.1
-  have hs := stack_bits_le hB hstack hc
+  have hs := stack_bits_le hB (stack_records hk) hc
   have hown : k.own ≤ α * slack c k.code + Nat.size D.ports := by
     cases k with
     | start i => exact (Nat.size_le_size (le_of_lt hk)).trans (Nat.le_add_left _ _)

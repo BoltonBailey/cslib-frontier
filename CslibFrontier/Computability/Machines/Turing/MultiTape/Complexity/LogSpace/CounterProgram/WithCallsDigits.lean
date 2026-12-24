@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTriple
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
@@ -82,22 +83,6 @@ theorem code_cast {d : ℤ} (hd : IsSignedDigit d) : (code d : ℤ) = d + 6 := b
   have := isSignedDigit_iff_le.1 hd
   simp only [code]
   omega
-
-/-- Registers with values below `2 ^ b` have width at most `2 * b + 1` each. -/
-theorem width_le_of_lt_two_pow {r : List ℕ} {b : ℕ} (h : ∀ v ∈ r, v < 2 ^ b) :
-    width r ≤ r.length * (2 * b + 1) := by
-  induction r with
-  | nil => simp
-  | cons a r ih =>
-    have ha := length_encNat_le_of_lt_two_pow (h a List.mem_cons_self)
-    have := ih fun v hv => h v (List.mem_cons_of_mem a hv)
-    rw [width_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
-    omega
-
-/-- Registers with at most `k` values below `2 ^ M` have width at most `k * (2 * M + 1)`. -/
-theorem width_le_of_bound {r : List ℕ} {k M : ℕ} (hl : r.length ≤ k) (h : ∀ v ∈ r, v < 2 ^ M) :
-    width r ≤ k * (2 * M + 1) :=
-  (width_le_of_lt_two_pow h).trans (Nat.mul_le_mul_right _ hl)
 
 /-! ### Digit procedures -/
 
@@ -372,7 +357,7 @@ theorem code_diffDigit {N : ℕ → ℤ} {t : ℕ} (hd : IsSignedDigit (diffDigi
 /-- Local registers fit if there are at most `12` and they are at most `J + 1023`. -/
 theorem fits_of_le {M J : ℕ} (hW : 12 * (2 * M + 1) ≤ W) (hM : J + 1024 ≤ 2 ^ M) {g r : List ℕ}
     (hg : width g ≤ G) (hl : r.length ≤ 12) (hr : ∀ v ∈ r, v ≤ J + 1023) : Fits W G (g, r) :=
-  ⟨hg, (width_le_of_bound hl fun v hv => by have := hr v hv; omega).trans hW⟩
+  ⟨hg, (Small.width_le ⟨hl, fun v hv => by have := hr v hv; omega⟩).trans hW⟩
 
 /-- Prove the bounds `∀ v ∈ r, …` on the registers of an explicit list by `omega`. -/
 scoped macro (name := boundEntries) "bound_entries" : tactic =>

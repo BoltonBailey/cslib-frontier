@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
@@ -196,7 +197,7 @@ theorem negBody_digitProc {p pl d J D b : ℕ} {Ok : List ℕ → Prop} {x : Lis
     (by simp) (by simpa [write] using hw) (by simp; omega)
   simp only [write, List.tail_nil] at hcall
   refine ⟨_, .seq hcall (.assign ⟨hG, hw⟩ ?_), rfl, ?_⟩
-  · refine ⟨hG, (width_le_of_bound (k := 1) (M := 4) (by simp [write]) ?_).trans
+  · refine ⟨hG, (Small.width_le (c := 1) (s := 4) ⟨by simp [write], ?_⟩).trans
       (by omega)⟩
     simp only [write, Expr.eval, List.tail_cons, List.getD_cons_zero]
     bound_entries
@@ -352,7 +353,7 @@ theorem avgBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} {Ok : List ℕ → P
       exact (hR 0 (by omega) _ (by simp) (by simp; omega)).2)
     (fun st hst => by
       obtain ⟨a', c', rfl, ha', hc'⟩ := hst
-      exact (width_le_of_bound (k := 2) (M := 10) (by simp) (by simp; omega)).trans (by omega))
+      exact (Small.width_le (c := 2) (s := 10) ⟨by simp, by simp; omega⟩).trans (by omega))
     (fun _ c₁ c₂ st _ _ hst => by
       obtain ⟨a', c', rfl, ha', hc'⟩ := hst
       exact ⟨_, _, rfl, Nat.mod_lt _ (by omega), ha'⟩)

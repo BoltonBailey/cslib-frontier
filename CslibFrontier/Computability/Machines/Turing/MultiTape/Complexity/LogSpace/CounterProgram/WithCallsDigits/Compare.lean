@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Elementary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -140,8 +141,8 @@ theorem zeroScan_runs_six {pl d₁ d₂ J D b m ahead t N : ℕ} {setup step : S
         (fun i => code (y g i)) 0 (t + ahead) st₀) :=
   zeroScan_runs (Inv := fun st => st.length = 6 ∧ ∀ v ∈ st, v ≤ 511) (Ws := 114) hd₁ hd₂ hD hg hx
     hy hR (fun _ hst => ⟨by omega, fun v hv => by have := hst.2 v hv; omega⟩)
-    (fun _ hst => (width_le_of_bound (k := 6) (M := 9) hst.1.le fun v hv => by
-      have := hst.2 v hv; omega).trans (by omega))
+    (fun _ hst => (Small.width_le (c := 6) (s := 9) ⟨hst.1.le, fun v hv => by
+      have := hst.2 v hv; omega⟩).trans (by omega))
     (fun i c₁ c₂ st h₁ h₂ ⟨hl, hb⟩ => match st, hl, hb with
       | [_, _, _, _, _, _], _, hb => hInv i c₁ c₂ _ _ _ _ _ _ h₁ h₂ hb)
     (fun i c₁ c₂ r st n hi ⟨hl, hb⟩ h₁ h₂ hr => match st, hl, hb with
@@ -234,7 +235,7 @@ theorem cmpBody_runs {p pl d₁ d₂ J D b M : ℕ} {Ok : List ℕ → Prop} {x 
     (fun st ⟨s, hs, hs'⟩ => by subst hs; exact ⟨by simp, by simp; omega⟩)
     (fun st ⟨s, hs, hs'⟩ => by
       subst hs
-      exact (width_le_of_bound (k := 1) (M := 5) (by simp) (by simp; omega)).trans (by omega))
+      exact (Small.width_le (c := 1) (s := 5) ⟨by simp, by simp; omega⟩).trans (by omega))
     (fun _ _ _ _ _ _ _ => ⟨_, rfl, cmpCode_le _ _ _⟩)
     (fun i c₁ c₂ r st n hi ⟨s, hs, hs'⟩ hc₁ hc₂ hr => by
       subst hs

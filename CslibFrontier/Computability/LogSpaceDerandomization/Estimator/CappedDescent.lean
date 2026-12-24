@@ -102,6 +102,19 @@ theorem slack_zero (r : DescentRow P) : r.slack 0 = 1 := by
   unfold slack group dyadicSlack
   rw [show groups r.budget - (groups r.budget - 1 - 0 + 1) = 0 by omega, pow_zero]
 
+omit [Fact P.Prime] in
+/-- The slacks do not decrease with the group code. -/
+theorem slack_le_succ (r : DescentRow P) (ℓ : ℕ) : r.slack ℓ ≤ r.slack (ℓ + 1) := by
+  unfold slack group dyadicSlack
+  exact Nat.pow_le_pow_right (by omega) (by omega)
+
+omit [Fact P.Prime] in
+/-- The slack at the next group code is at most twice the slack. -/
+theorem slack_succ_le (r : DescentRow P) (ℓ : ℕ) : r.slack (ℓ + 1) ≤ 2 * r.slack ℓ := by
+  unfold slack group dyadicSlack
+  rw [← pow_succ']
+  exact Nat.pow_le_pow_right (by omega) (by omega)
+
 open Classical in
 /-- The test that a row is entered at the cursor `z` and port `q`: the cut of its final
 positions. -/
