@@ -1128,13 +1128,15 @@ namespace CslibFrontierTests.Merged.BlackwellCalibration
 Ordinary-import client checks (no private imports) exercising both modules with non-vacuous positive
 witnesses and negative / non-approachability counterexamples:
 
-1. **Blackwell approachability (`Blackwell`)**:
-   * A concrete 2×2 matching-pennies scalar/vector payoff game targeting `{0}` that *satisfies*
-     `SatisfiesResponseCondition` (hence `SatisfiesHalfspaceCondition` and an explicit `O(1 / √T)`
-     adaptive randomized strategy via `exists_approachStrategy_of_response`).
+1. **Finite-horizon Blackwell approachability (`Blackwell`)**:
+   * A concrete 2×2 matching-pennies payoff game targeting `{0}` that *satisfies*
+     `SatisfiesResponseCondition` (hence `SatisfiesHalfspaceCondition` and a finite-horizon
+     pointwise-in-`T` `L²`/`L¹`/Markov `O(1 / √T)` adaptive randomized strategy against
+     deterministic adaptive adversaries via `exists_approachStrategy_of_response`).
    * A concrete 2×2 shifted game whose payoffs are always `≥ 1` along column `true`, so it *fails*
-     `SatisfiesResponseCondition` and triggers the converse `exists_nonapproachable_dist_ge`
-     (separating every sequence of strategies away from `Set.Iic 0` uniformly across `T ≥ 1`).
+     `SatisfiesResponseCondition` and `SatisfiesHalfspaceCondition` and triggers the converse
+     `exists_nonapproachable_dist_ge` (separating every sequence of strategies away from
+     `Set.Iic 0` uniformly across `T ≥ 1`).
 2. **Calibrated forecasting (`Calibration`)**:
    * Deterministic impossibility instances (`const 0` fails calibration with `detCalError ≥ 1 / 2`).
    * Explicit 3-point grid `K = 2` (`{0, 1 / 2, 1}`) checking `calPayoff_response` and concrete
@@ -1165,21 +1167,33 @@ private theorem mpPayoff_response : SatisfiesResponseCondition mpPayoff ({0} : S
 
 example : SatisfiesResponseCondition mpPayoff ({0} : Set ℝ) := mpPayoff_response
 
-/-- Hence matching pennies against `{0}` satisfies `SatisfiesHalfspaceCondition` and yields a
-Blackwell `FeedbackRule` converging at rate `2 / √T` against every adaptive adversary. -/
+/-- Positive witness: matching pennies against `{0}` satisfies `SatisfiesHalfspaceCondition` and
+yields a stationary `FeedbackRule` via `exists_approachStrategy_of_response` satisfying the
+pointwise-in-`T` finite-horizon `L²`, `L¹`, and Markov tail bounds against every deterministic
+adaptive adversary (in particular `Pr[dist(x̄_16, {0}) ≥ 1] ≤ 1 / 4` at `T = 16`, `ε = 1`). -/
 example :
+    SatisfiesHalfspaceCondition mpPayoff ({0} : Set ℝ) ∧
     ∃ rule : FeedbackRule Bool ℝ,
       ∀ (adv : List Bool → Bool) (T : ℕ), 0 < T →
         expectHistory (rule.toStrategy mpPayoff adv) T []
-          (fun h => distToSet ({0} : Set ℝ) ((T : ℝ)⁻¹ • sumPayoff mpPayoff adv h)) ≤
-          2 * 1 / Real.sqrt T := by
+            (fun h => distToSet ({0} : Set ℝ) ((T : ℝ)⁻¹ • sumPayoff mpPayoff adv h) ^ 2) ≤
+          (2 * 1) ^ 2 / (T : ℝ) ∧
+        expectHistory (rule.toStrategy mpPayoff adv) T []
+            (fun h => distToSet ({0} : Set ℝ) ((T : ℝ)⁻¹ • sumPayoff mpPayoff adv h)) ≤
+          2 * 1 / Real.sqrt T ∧
+        expectHistory (rule.toStrategy mpPayoff adv) 16 []
+            (fun h => if (1 : ℝ) ≤ distToSet ({0} : Set ℝ) ((16 : ℝ)⁻¹ • sumPayoff mpPayoff adv h)
+              then (1 : ℝ) else 0) ≤
+          1 / 4 := by
   have hcomplete : IsComplete ({0} : Set ℝ) := isClosed_singleton.isComplete
   have hcvx : Convex ℝ ({0} : Set ℝ) := convex_singleton 0
   have hR : ∀ i j : Bool, ‖mpPayoff i j - 0‖ ≤ 1 := fun i j => by
     cases i <;> cases j <;> norm_num [mpPayoff]
   obtain ⟨rule, _, hbd⟩ := exists_approachStrategy_of_response hcomplete hcvx
     (Set.mem_singleton 0) mpPayoff zero_le_one hR mpPayoff_response
-  exact ⟨rule, fun adv T hT => (hbd adv T hT).2.1⟩
+  refine ⟨halfspace_of_response mpPayoff_response, rule, fun adv T hT => ?_⟩
+  exact ⟨(hbd adv T hT).1, (hbd adv T hT).2.1,
+    ((hbd adv 16 (by decide)).2.2 1 one_pos).trans_eq (by norm_num)⟩
 
 /-- Negative witness: a payoff matrix with column `true` strictly positive (`≥ 1`) cannot
 approach `Set.Iic 0` (`(-∞, 0]`). -/
@@ -1198,8 +1212,12 @@ private theorem unapproachablePayoff_not_response :
   rw [hval] at hmem
   exact absurd hmem (by norm_num)
 
-example : ¬ SatisfiesResponseCondition unapproachablePayoff (Set.Iic (0 : ℝ)) :=
-  unapproachablePayoff_not_response
+example :
+    ¬ SatisfiesResponseCondition unapproachablePayoff (Set.Iic (0 : ℝ)) ∧
+    ¬ SatisfiesHalfspaceCondition unapproachablePayoff (Set.Iic (0 : ℝ)) :=
+  ⟨unapproachablePayoff_not_response,
+    (satisfiesResponseCondition_iff_halfspace ⟨0, le_rfl⟩ isClosed_Iic.isComplete
+      (convex_Iic 0)).not.mp unapproachablePayoff_not_response⟩
 
 /-- Applying the necessity converse (`exists_nonapproachable_dist_ge`) to the game above gives a
 stationary adversary `q` and positive gap `δ > 0` holding uniformly for all horizons `T ≥ 1`. -/

@@ -13,11 +13,13 @@ import CslibFrontier.Probability.Minimax
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Blackwell's approachability theorem
+# Finite-horizon Blackwell approachability for convex sets
 
-Formalizes **Blackwell's approachability theorem** [Blackwell1956] for vector-valued repeated
-games with finite action sets `I, J` and payoff matrix `m : I → J → E` into a real inner product
-space `E`, targeting a nonempty complete convex set `S : Set E`.
+Formalizes **finite-horizon pointwise-in-`T` `L²`/`L¹`/Markov Blackwell approachability** for
+convex sets (after [Blackwell1956]) in vector-valued repeated games with finite action sets
+`I, J` and deterministic vector payoffs `m : I → J → E` into a real inner product space `E`,
+targeting a nonempty complete convex set `S : Set E`, against deterministic adaptive adversaries
+`adv : List I → J`.
 
 In the classic characterization (`satisfiesResponseCondition_iff_halfspace`), the following two
 conditions on `(m, S)` are equivalent (without assuming finite dimensionality or completeness of
@@ -44,12 +46,15 @@ We establish both quantitative directions of approachability:
   nonempty complete convex `S` containing `s₀` with `‖v t - s₀‖ ≤ R`, the rate is `2 * R / √T`
   (works even for unbounded `S`, such as the nonpositive orthant). When `S` is a convex cone,
   Moreau scaling removes the reference offset and improves the rate to `R / √T`.
-* **Randomized pure-action play against adaptive adversaries** (`ApproachStrategy`,
-  `expectHistory`, `blackwell_expect_dist_sq_le`, `blackwell_expect_dist_le`,
-  `blackwell_prob_dist_ge_le`): against *any* adaptive adversary `adv : List I → J` observing the
-  learner's realized pure actions `h : List I` (stored most-recent-first), an explicit Blackwell
-  strategy achieves `𝔼[dist(x̄_T, S) ^ 2] ≤ 4 * R ^ 2 / T`, `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`, and the
-  Markov tail `Pr[dist(x̄_T, S) ≥ ε] ≤ 4 * R ^ 2 / (T * ε ^ 2)`.
+* **Finite-horizon randomized pure-action play against deterministic adaptive adversaries**
+  (`ApproachStrategy`, `expectHistory`, `blackwell_expect_dist_sq_le`, `blackwell_expect_dist_le`,
+  `blackwell_prob_dist_ge_le`): against *any* deterministic adaptive adversary `adv : List I → J`
+  observing the learner's realized pure actions `h : List I` (stored most-recent-first) with
+  deterministic vector payoffs `m : I → J → E`, any supporting-halfspace strategy (in particular
+  the non-constructive `FeedbackRule` from `exists_approachStrategy_of_response`) achieves the
+  pointwise-in-`T` finite-horizon bounds `𝔼[dist(x̄_T, S) ^ 2] ≤ 4 * R ^ 2 / T`,
+  `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`, and the Markov tail
+  `Pr[dist(x̄_T, S) ≥ ε] ≤ 4 * R ^ 2 / (T * ε ^ 2)` for each fixed `T ≥ 1`.
 * **Necessity (non-approachability)** (`exists_nonapproachable_dist_ge`): if
   `¬ SatisfiesResponseCondition m S`, some stationary mixed adversary `q ∈ Δ(J)` forces
   `dist(vecAvg_T, S) ≥ δ > 0` uniformly across *all* horizons `T ≥ 1` and *all* learner sequences
@@ -85,12 +90,32 @@ We establish both quantitative directions of approachability:
   for complete convex cones.
 * `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_expect_dist_sq_le`,
   `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_expect_dist_le`,
-  `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_prob_dist_ge_le`: adaptive randomized
-  approachability (squared, `L¹`, and Markov probability bounds).
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_prob_dist_ge_le`: finite-horizon
+  pointwise-in-`T` `L²`, `L¹`, and Markov probability bounds against deterministic adaptive
+  adversaries with deterministic payoffs.
 * `Cslib.MachineLearning.OnlineLearning.Blackwell.exists_approachStrategy_of_response`:
-  existence of a Blackwell-approachable randomized strategy under `SatisfiesResponseCondition`.
+  non-constructive existence of a stationary `FeedbackRule` achieving finite-horizon
+  pointwise-in-`T` `L²`/`L¹`/Markov Blackwell approachability for convex sets against deterministic
+  adaptive adversaries with deterministic payoffs under `SatisfiesResponseCondition`.
 * `Cslib.MachineLearning.OnlineLearning.Blackwell.exists_nonapproachable_dist_ge`:
   necessity converse when `SatisfiesResponseCondition` fails.
+
+## Scope and deviations from Blackwell (1956)
+
+Three material deviations separate `exists_approachStrategy_of_response` (and the finite-horizon
+randomized bounds above) from the classical statement of [Blackwell1956]:
+
+1. **Pointwise-in-`T` finite-horizon `L²`/`L¹`/Markov bounds (not uniform almost-sure
+   approachability):** the bounds hold for each fixed horizon `T ≥ 1` (`𝔼[dist(x̄_T, S) ^ 2]`,
+   `𝔼[dist(x̄_T, S)]`, and `Pr[dist(x̄_T, S) ≥ ε]`), rather than uniform almost-sure / pathwise tail
+   approachability `Pr[∃ t ≥ N₀, dist(x̄_t, S) ≥ ε] < ε` over an infinite-horizon play space.
+2. **Deterministic adaptive adversaries and deterministic vector payoffs:** the adversary is a
+   deterministic map `adv : List I → J` of past realized learner actions and the payoff matrix
+   `m : I → J → E` yields deterministic vectors, rather than randomized adversaries and random
+   vector-valued payoffs.
+3. **Non-constructive feedback rule:** `exists_approachStrategy_of_response` selects `rule.prob`
+   via `Classical.choose` from `halfspace_of_response` (von Neumann minimax) and
+   `metricProjection`, rather than constructing an explicit computable strategy.
 
 ## References
 
@@ -564,9 +589,11 @@ private theorem blackwell_expect_sum_dist_sq_le {S : Set E} (hc : IsComplete S) 
       rw [expectHistory_add, expectHistory_const] at hmono
       cast_linarith
 
-/-- **Randomized adaptive Blackwell squared-distance bound** [Blackwell1956]: if at every nonempty
-history `h`, `strat.prob h` places the expected vector payoff inside the supporting halfspace at
-`s = metricProjection S (h.length⁻¹ • sumPayoff m adv h)`, then for all `T ≥ 1`,
+/-- **Finite-horizon pointwise-in-`T` `L²` Blackwell squared-distance bound** (after
+[Blackwell1956]): against a deterministic adaptive adversary `adv : List I → J` and deterministic
+vector payoffs `m : I → J → E`, if at every nonempty history `h`, `strat.prob h` places the
+expected vector payoff inside the supporting halfspace at
+`s = metricProjection S (h.length⁻¹ • sumPayoff m adv h)`, then for every fixed horizon `T ≥ 1`,
 `𝔼[distToSet S (T⁻¹ • sumPayoff m adv h) ^ 2] ≤ (2 * R) ^ 2 / T`. -/
 theorem blackwell_expect_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
     {s₀ : E} (hs₀ : s₀ ∈ S) (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R)
@@ -587,7 +614,8 @@ theorem blackwell_expect_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex
   rw [le_div_iff₀' hTpos]
   exact le_of_mul_le_mul_left (by simpa only [distToSet, mul_pow] using hmul) hTpos
 
-/-- `L¹` expected distance bound `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T` via Cauchy–Schwarz/Jensen. -/
+/-- Finite-horizon pointwise-in-`T` `L¹` expected distance bound `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`
+via Cauchy–Schwarz/Jensen against deterministic adaptive adversaries with deterministic payoffs. -/
 theorem blackwell_expect_dist_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
     {s₀ : E} (hs₀ : s₀ ∈ S) (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R)
     (hR : ∀ i j, ‖m i j - s₀‖ ≤ R)
@@ -605,8 +633,9 @@ theorem blackwell_expect_dist_le {S : Set E} (hc : IsComplete S) (hS : Convex �
   exact (sq_expectHistory_le strat T [] _).trans
     (blackwell_expect_dist_sq_le hc hS hs₀ m hRnn hR strat adv hstep T hT)
 
-/-- Markov / Chebyshev tail probability bound `Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)`
-for adaptive randomized Blackwell play. -/
+/-- Finite-horizon pointwise-in-`T` Markov / Chebyshev tail probability bound
+`Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)` against deterministic adaptive adversaries with
+deterministic payoffs. -/
 theorem blackwell_prob_dist_ge_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
     {s₀ : E} (hs₀ : s₀ ∈ S) (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R)
     (hR : ∀ i j, ‖m i j - s₀‖ ≤ R)
@@ -642,15 +671,23 @@ structure FeedbackRule (I E : Type*) [Fintype I] where
   nonneg _ i := rule.nonneg _ i
   sum_eq_one _ := rule.sum_eq_one _
 
-/-- **Blackwell's approachability theorem (existence / sufficiency)** [Blackwell1956]:
-for any nonempty complete convex set `S`, finite action game `m : I → J → E`, and `s₀ ∈ S` with
-`‖m i j - s₀‖ ≤ R`, if `SatisfiesResponseCondition m S` holds, then there exists a single
-adversary-independent feedback rule `rule : FeedbackRule I E` such that against *every* adaptive
-adversary `adv : List I → J`, *every* horizon `T ≥ 1`, and *every* `ε > 0`:
+/-- **Finite-horizon pointwise-in-`T` `L²`/`L¹`/Markov Blackwell approachability for convex sets**
+(after [Blackwell1956]): for any nonempty complete convex set `S`, finite action game with
+deterministic vector payoffs `m : I → J → E`, and `s₀ ∈ S` with `‖m i j - s₀‖ ≤ R`, if
+`SatisfiesResponseCondition m S` holds, then there exists a single adversary-independent feedback
+rule `rule : FeedbackRule I E` such that against *every* deterministic adaptive adversary
+`adv : List I → J`, *every* fixed horizon `T ≥ 1`, and *every* `ε > 0`:
 * `⟪y - s, m(rule.prob y, j) - s⟫ ≤ 0` for all `y : E`, `j : J` (`s = metricProjection S y`),
 * `𝔼[dist(x̄_T, S) ^ 2] ≤ (2 * R) ^ 2 / T`,
 * `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`, and
-* `Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)`. -/
+* `Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)`.
+
+Material deviations from [Blackwell1956]:
+1. Establishes pointwise-in-`T` finite-horizon `L²`/`L¹`/Markov bounds rather than uniform
+   almost-sure approachability `Pr[∃ t ≥ N₀, dist(x̄_t, S) ≥ ε] < ε`.
+2. Uses deterministic adaptive adversaries `adv : List I → J` and deterministic vector payoffs
+   `m : I → J → E` rather than randomized adversaries and random payoff distributions.
+3. Obtains `rule` non-constructively via `Classical.choose` (not an explicit strategy). -/
 theorem exists_approachStrategy_of_response [Fintype J] [Nonempty I]
     {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S) {s₀ : E} (hs₀ : s₀ ∈ S)
     (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R) (hR : ∀ i j, ‖m i j - s₀‖ ≤ R)
