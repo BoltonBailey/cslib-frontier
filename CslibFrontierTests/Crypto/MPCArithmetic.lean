@@ -14,8 +14,6 @@ import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 import CslibFrontier.Crypto.Protocols.MPC.DaBit
 import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsenConcrete
 import CslibFrontier.Crypto.Protocols.MPC.Replicated3PC
-import CslibFrontier.Probability.PMF.UniformImage
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Tests for arithmetic MPC primitives: squaring, DN07, 3PC, daBits/edaBits, and Bar-Ilan–Beaver
@@ -598,8 +596,8 @@ private abbrev MulJointView (I : Finset (Fin 3)) : Type :=
 
 -- Above-threshold `dn07MulProtocol` input-2 impossibility under `WithinViewTime`.
 example
-    (S : (Fin 3 → ZMod 7) → ProbComp ((i : authCoalition) → PartyView (fun _ => ZMod 7 × ZMod 7)
-      (fun _ => Unit) (dn07MulSchedule (ZMod 7) 3) i)) :
+    (S : (authCoalition → ZMod 7) → ProbComp ((i : authCoalition) →
+      PartyView (fun _ => ZMod 7 × ZMod 7) (fun _ => Unit) (dn07MulSchedule (ZMod 7) 3) i)) :
     ¬ WithinViewTime (encFinite (MulJointView authCoalition)) encBool 0 0
           (fun _ => dn07MulInput2ReconstructTest params3 authCoalition 0) ∧
       ¬ Game.IndistinguishableWithin
@@ -654,6 +652,61 @@ example
     rw [← NNReal.coe_lt_coe]
     push_cast
     norm_num
+
+-- Below-threshold (`|I| = 1 ≤ 1`) positive `0`-error simulation by `dn07MulSharedInputSim` and
+-- negative `1 - 1/7 = 6/7 > 4/5` separation against any coalition simulator on plaintext `a * b`
+-- leakage (`dn07MulPlaintextLeakGame`).
+example (a b : ZMod 7)
+    (S : (smallCoalition → ZMod 7) → ProbComp ((i : smallCoalition) →
+      PartyView (fun _ => ZMod 7 × ZMod 7) (fun _ => Unit) (dn07MulSchedule (ZMod 7) 3) i)) :
+    let i₀ : smallCoalition := ⟨0, by decide⟩
+    Game.IndistinguishableWithin
+        (dn07MulSharedInputRealGame (fun _ => params3) (fun _ => h2t3) (fun _ => smallCoalition)
+          (fun _ => a) (fun _ => b))
+        (dn07MulSharedInputOutputSimGame (fun _ => params3) (fun _ => smallCoalition)
+          (fun _ => dn07MulSharedInputSim params3 h2t3 smallCoalition) (fun _ => a) (fun _ => b))
+        (WithinViewTime (encFinite (MulJointView smallCoalition)) encBool)
+        (fun _ _ => 0) ∧
+      ¬ WithinViewTime (encFinite (MulJointView smallCoalition)) encBool 0 0
+          (fun _ => dn07MulPlaintextLeakTest params3 smallCoalition i₀) ∧
+      ¬ (∀ a' : ZMod 7, Game.IndistinguishableWithin
+          (dn07MulPlaintextLeakGame (fun _ => params3) (fun _ => smallCoalition)
+            (fun _ => a') (fun _ => 1))
+          (dn07MulSharedInputOutputSimGame (fun _ => params3) (fun _ => smallCoalition)
+            (fun _ => S) (fun _ => a') (fun _ => 1))
+          (WithinViewTime (encFinite (MulJointView smallCoalition)) encBool)
+          (fun _ _ => (4 / 5 : ℝ≥0))) := by
+  classical
+  let i₀ : smallCoalition := ⟨0, by decide⟩
+  obtain ⟨c, hc⟩ := withinViewTime_of_finite
+    (encFinite (MulJointView smallCoalition)) encBool
+    (fun _ => dn07MulPlaintextLeakTest params3 smallCoalition i₀)
+    (fun res => decide ((res.1 i₀).input.1 = Shamir.Polynomial.reconstruct params3.point res.2))
+    (fun _ _ => rfl)
+  let hneRecv : ∀ i : smallCoalition,
+      Nonempty ((dn07MulSchedule (ZMod 7) 3).Received i.val) := fun i =>
+    nonempty_schedule_received (dn07MulSchedule (ZMod 7) 3) i.val fun r hr => by
+      simp only [dn07MulSchedule, List.mem_cons, allToAllSchedule, msgSchedule, List.mem_map] at hr
+      rcases hr with rfl | ⟨_, _, rfl⟩
+      · dsimp only [Round.Received]; exact ⟨fun _ _ => 0⟩
+      · dsimp only [Round.Received]; exact ⟨fun _ => 0⟩
+  let dummyView : MulJointView smallCoalition :=
+    (fun i => ⟨(0, 0), (), Classical.choice (hneRecv i)⟩, fun _ => 0)
+  refine ⟨dn07MulSharedInput_sim_indistinguishableWithin (fun _ => params3) (fun _ => h2t3)
+      (fun _ => smallCoalition) (fun _ => hSmall) (fun _ => a) (fun _ => b) _,
+    not_withinViewTime_zero_bool (encFinite (MulJointView smallCoalition))
+      (fun _ => dn07MulPlaintextLeakTest params3 smallCoalition i₀) dummyView,
+    fun hall => ?_⟩
+  obtain ⟨aFam, ha₀⟩ := exists_advantage_dn07MulPlaintextLeak_ge
+    (fun _ => params3) (fun _ => smallCoalition) (fun _ => i₀) (fun _ => S) 0 hSmall
+  have hle := hall (aFam 0) 0 c (fun _ => dn07MulPlaintextLeakTest params3 smallCoalition i₀) (hc 0)
+  have hbound : 1 - (Fintype.card (ZMod 7) : ℝ≥0)⁻¹ ≤ (4 / 5 : ℝ≥0) := by
+    refine ha₀.trans ?_
+    simpa [dn07MulPlaintextLeakGame, dn07MulSharedInputOutputSimGame] using hle
+  rw [ZMod.card 7, ← NNReal.coe_le_coe,
+    NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))] at hbound
+  push_cast at hbound
+  norm_num at hbound
 
 -- Honest-majority violation (`2 * t ≥ m`, `m = 2, t = 1`) failure witness over `ZMod 5`.
 example :

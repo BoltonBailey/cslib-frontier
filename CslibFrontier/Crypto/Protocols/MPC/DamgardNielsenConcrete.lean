@@ -51,10 +51,13 @@ threshold-violation breaks.
 * `Cslib.Crypto.Protocols.MPC.DamgardNielsen.doubleShareReconstructGuesser`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.doubleShareJointReconstructTest`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulInput2ReconstructTest`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulPlaintextLeakGame`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulPlaintextLeakTest`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.paramsTwoOne`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.zeroDoubleShareWorld`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.dn07MulTwoOneFailureGame`: threshold-violation
-  distinguishers, guessers, and `m = 2, t = 1` failure witness.
+  and below-threshold plaintext-leakage distinguishers, guessers, and `m = 2, t = 1` failure
+  witness.
 
 ## Main results
 
@@ -81,6 +84,7 @@ threshold-violation breaks.
 `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_doubleShareGuessGame_reconstruct_eq_one`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_doubleShareJoint_reconstruct_of_authorized`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.advantage_dn07MulSharedInputReal_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.DamgardNielsen.exists_advantage_dn07MulPlaintextLeak_ge`,
   `Cslib.Crypto.Protocols.MPC.DamgardNielsen.succProbability_dn07MulTwoOneFailureGame_eq_one`.
 -/
 
@@ -428,18 +432,19 @@ secret inputs `(a κ, b κ)`. -/
         (Shamir.share (params κ) r₁ (a κ) j, Shamir.share (params κ) r₂ (b κ) j)).bind
     fun res => (D κ res).eval
 
-/-- Secret-level simulation game against a simulator `S κ` receiving only the full ideal output
-shares `out ← dn07MulOutputDist (params κ) (a κ * b κ)`. -/
+/-- Secret-level simulation game against a coalition simulator `S κ` receiving only the corrupted
+coalition's ideal output shares `(I κ).restrict out` for
+`out ← dn07MulOutputDist (params κ) (a κ * b κ)`. -/
 @[expose] noncomputable def dn07MulSharedInputOutputSimGame
     {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
     {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ))) (I : ∀ κ, Finset (Fin (m κ)))
-    (S : ∀ κ, (Fin (m κ) → F κ) → ProbComp ((i : I κ) → PartyView (fun _ => F κ × F κ)
+    (S : ∀ κ, (I κ → F κ) → ProbComp ((i : I κ) → PartyView (fun _ => F κ × F κ)
       (fun _ => Unit) (dn07MulSchedule (F κ) (m κ)) i))
     (a b : ∀ κ, F κ)
     (D : ∀ κ, ((i : I κ) → PartyView (fun _ => F κ × F κ) (fun _ => Unit)
       (dn07MulSchedule (F κ) (m κ)) i) × (Fin (m κ) → F κ) → ProbComp Bool) (κ : ℕ) : Game :=
   ((dn07MulOutputDist (params κ) (a κ * b κ)).bind fun out =>
-    (ProbComp.eval (S κ out)).map (·, out)).bind fun res => (D κ res).eval
+    (ProbComp.eval (S κ ((I κ).restrict out))).map (·, out)).bind fun res => (D κ res).eval
 
 private theorem realJoint_dn07Mul_sharedInput_eq_ideal {F : Type} [Field F] [Fintype F]
     {m : ℕ} (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
@@ -466,18 +471,17 @@ private theorem realJoint_dn07Mul_sharedInput_eq_ideal {F : Type} [Field F] [Fin
   simp only [pmf_norm]
   pmf_swap
 
-/-- Canonical secret-level simulator when `(I κ).card ≤ (params κ).threshold`: samples uniform
-coalition input shares `(xI, yI)` and delegates to `dn07MulSim` using only `I.restrict out`
-(the full output vector `out : Fin m → F` is passed to match `dn07MulSharedInputOutputSimGame`,
-which leaves `out` unrestricted so lower-bound games can quantify over arbitrary simulators). -/
+/-- Canonical secret-level coalition simulator when `(I κ).card ≤ (params κ).threshold`: given
+only the coalition's ideal output shares `outI : I → F`, samples uniform coalition input shares
+`(xI, yI)` and delegates to `dn07MulSim`. -/
 @[expose] noncomputable def dn07MulSharedInputSim {F : Type} [Field F] [Fintype F] {m : ℕ}
     (params : Shamir.Params F (Fin m)) (h2t : 2 * params.threshold < m)
-    (I : Finset (Fin m)) (out : Fin m → F) :
+    (I : Finset (Fin m)) (outI : I → F) :
     ProbComp ((i : I) → PartyView (fun _ => F × F) (fun _ => Unit)
       (dn07MulSchedule F m) i) := do
   let xI ← ProbComp.uniform (I → F)
   let yI ← ProbComp.uniform (I → F)
-  dn07MulSim params h2t I (fun i => (xI i, yI i)) (I.restrict out)
+  dn07MulSim params h2t I (fun i => (xI i, yI i)) outI
 
 /-- **Concrete `0`-error simulation below threshold for secret-shared DN07 multiplication:**
 when `2 * threshold < m` and `I.card ≤ threshold`, `dn07MulSharedInputSim` achieves `0`-error
@@ -664,6 +668,89 @@ theorem advantage_dn07MulSharedInputReal_eq_one
   rw [bind_dn07MulInput2ReconstructTest params h2t I a₀ b₀ b₀ κ hI,
     bind_dn07MulInput2ReconstructTest params h2t I a₁ b₁ b₀ κ hI]
   simp [Game.advantage, Game.succProbability, hne.symm]
+
+/-- Broken multiplication game that outputs fresh degree-`t` shares of `a κ * b κ` while leaking
+the plaintext product `a κ * b κ` in each corrupted party's view. -/
+@[expose] noncomputable def dn07MulPlaintextLeakGame
+    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
+    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
+    (I : ∀ κ, Finset (Fin (m κ))) (a b : ∀ κ, F κ)
+    (D : ∀ κ, ((i : I κ) → PartyView (fun _ => F κ × F κ) (fun _ => Unit)
+      (dn07MulSchedule (F κ) (m κ)) i) × (Fin (m κ) → F κ) → ProbComp Bool) (κ : ℕ) : Game :=
+  ((dn07MulOutputDist (params κ) (a κ * b κ)).map fun out =>
+    (fun i : I κ =>
+      oracleBroadcastView (spec := doubleShareSpec (F κ) (m κ)) () i.val (a κ * b κ, 0)
+        ⟨out i.val, 0⟩ (fun _ => 0), out)).bind
+    fun res => (D κ res).eval
+
+/-- Distinguisher checking whether corrupted party `i₀`'s view `.input.1` field equals the
+reconstructed output product `Shamir.Polynomial.reconstruct params.point res.2`. -/
+@[expose] noncomputable def dn07MulPlaintextLeakTest
+    {F : Type} [Field F] [DecidableEq F] {m : ℕ}
+    (params : Shamir.Params F (Fin m)) (I : Finset (Fin m)) (i₀ : I) :
+    ((i : I) → PartyView (fun _ => F × F) (fun _ => Unit) (dn07MulSchedule F m) i) ×
+      (Fin m → F) → ProbComp Bool :=
+  fun res =>
+    pure (decide ((res.1 i₀).input.1 = Shamir.Polynomial.reconstruct params.point res.2))
+
+/-- **Below-threshold plaintext-product leakage separation (`1 - |F|⁻¹` lower bound):** when
+`(I κ).card ≤ (params κ).threshold`, no coalition simulator `S : ∀ κ, (I κ → F κ) → ProbComp (...)`
+receiving only `(I κ).restrict out` can simulate plaintext `a * b` leakage across secret inputs
+with advantage below `1 - (Fintype.card (F κ) : ℝ≥0)⁻¹`. -/
+theorem exists_advantage_dn07MulPlaintextLeak_ge
+    {F : ℕ → Type} [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)] [∀ κ, DecidableEq (F κ)]
+    {m : ℕ → ℕ} (params : ∀ κ, Shamir.Params (F κ) (Fin (m κ)))
+    (I : ∀ κ, Finset (Fin (m κ))) (i₀ : ∀ κ, I κ)
+    (S : ∀ κ, (I κ → F κ) → ProbComp ((i : I κ) → PartyView (fun _ => F κ × F κ)
+      (fun _ => Unit) (dn07MulSchedule (F κ) (m κ)) i))
+    (κ : ℕ) (hI : (I κ).card ≤ (params κ).threshold) :
+    ∃ a : ∀ κ', F κ',
+      1 - (Fintype.card (F κ) : ℝ≥0)⁻¹ ≤
+        Game.advantage
+          (dn07MulPlaintextLeakGame params I a (fun _ => 1)
+            (fun κ' => dn07MulPlaintextLeakTest (params κ') (I κ') (i₀ κ')) κ)
+          (dn07MulSharedInputOutputSimGame params I S a (fun _ => 1)
+            (fun κ' => dn07MulPlaintextLeakTest (params κ') (I κ') (i₀ κ')) κ) := by
+  let D : ∀ κ', ((i : I κ') → PartyView (fun _ => F κ' × F κ') (fun _ => Unit)
+      (dn07MulSchedule (F κ') (m κ')) i) × (Fin (m κ') → F κ') → ProbComp Bool :=
+    fun κ' => dn07MulPlaintextLeakTest (params κ') (I κ') (i₀ κ')
+  let μ : PMF (F κ) := (PMF.uniformOfFintype (I κ → F κ)).bind fun outI =>
+    (ProbComp.eval (S κ outI)).map fun v => (v (i₀ κ)).input.1
+  have hreal (a : ∀ κ', F κ') :
+      dn07MulPlaintextLeakGame params I a (fun _ => 1) D κ = PMF.pure true := by
+    simp only [dn07MulPlaintextLeakGame, dn07MulOutputDist, D, dn07MulPlaintextLeakTest,
+      oracleBroadcastView, Shamir.Polynomial.reconstruct_share_eq_secret (params κ), pmf_norm,
+      PMF.bind_const, decide_true]
+  have hsim (a : ∀ κ', F κ') :
+      dn07MulSharedInputOutputSimGame params I S a (fun _ => 1) D κ =
+        μ.map fun g => decide (g = a κ) := by
+    simp only [dn07MulSharedInputOutputSimGame, dn07MulOutputDist, D, dn07MulPlaintextLeakTest,
+      μ, mul_one, pmf_norm, Shamir.Polynomial.reconstruct_share_eq_secret (params κ)]
+    rw [← Shamir.uniformOfFintype_map_restrict_share (params κ) (I κ) hI (a κ)]
+    simp only [pmf_norm]
+    rfl
+  obtain ⟨a₀, -, hmin⟩ := Finset.exists_min_image Finset.univ (fun x : F κ => (μ x).toNNReal)
+    Finset.univ_nonempty
+  let aFam : ∀ κ', F κ' := fun κ' => if h : κ' = κ then h ▸ a₀ else 0
+  have haFam : aFam κ = a₀ := by simp [aFam]
+  refine ⟨aFam, ?_⟩
+  have hsum : (∑ x : F κ, (μ x).toNNReal) = 1 := by
+    have htsum : (∑ x : F κ, μ x) = 1 := by simpa [tsum_fintype] using μ.tsum_coe
+    simpa [← ENNReal.toNNReal_sum (fun _ _ => PMF.apply_ne_top _ _)] using
+      congrArg ENNReal.toNNReal htsum
+  have hle : (μ a₀).toNNReal ≤ (Fintype.card (F κ) : ℝ≥0)⁻¹ := by
+    rw [inv_eq_one_div, le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]
+    calc (μ a₀).toNNReal * (Fintype.card (F κ) : ℝ≥0)
+        = ∑ _ : F κ, (μ a₀).toNNReal := by simp [mul_comm]
+      _ ≤ ∑ x : F κ, (μ x).toNNReal := Finset.sum_le_sum fun x hx => hmin x hx
+      _ = 1 := hsum
+  have hsucc : Game.succProbability
+      (dn07MulSharedInputOutputSimGame params I S aFam (fun _ => 1) D κ) =
+      (μ a₀).toNNReal := by
+    rw [hsim aFam, haFam, Game.succProbability]
+    simp [PMF.map_apply, tsum_fintype]
+  rw [hreal aFam, Game.advantage_pure_true_left, Game.failProbability_eq, hsucc]
+  exact tsub_le_tsub_left hle 1
 
 /-- Minimal `(m = 2, t = 1)` Shamir parameter instance violating `2 * t < m`, over any field
 `F` of characteristic different from `2` (`h2 : (2 : F) ≠ 0`). -/

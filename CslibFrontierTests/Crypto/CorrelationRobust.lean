@@ -357,172 +357,262 @@ namespace CslibFrontierTests.Crypto.KOS15
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Probability
 
-/- ### 1. Concrete checks over `ZMod 5` (`m = 2`, `κ = 2`) -/
+/- ### 1. Positive non-vacuous subfield-VOLE checks over `BinaryField 2` (`GF(4)`, `3 / 4 < 1`) -/
 
 example :
-    let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
-    let T : Fin 2 → Fin 3 → ZMod 5 := ![ ![1, 2, 3], ![4, 0, 1] ]
+    let h2ne0 : (2 : ℕ) ≠ 0 := by decide
+    let α : BinaryField 2 := (BinaryField.equivFin h2ne0).symm 2
+    let T_main : Fin 2 → Fin 2 → Bool := ![ ![true, false], ![false, true] ]
+    let T_pad : Fin 2 → BinaryField 2 := ![1, α]
     let r : Fin 2 → Bool := ![true, false]
-    let x : Fin 2 → ZMod 5 := kos15BitVec r
-    let x_pad : ZMod 5 := 2
+    let x_pad : BinaryField 2 := α
     let Δ : Fin 2 → Bool := ![true, false]
-    let χ : Fin 2 → ZMod 5 := ![3, 4]
-    let X : Fin 2 → Bool → ZMod 5 :=
-      fun j b => if j = 0 then (if b then 2 else 1) else (if b then 4 else 3)
-    let H : Fin 2 → (Fin 2 → ZMod 5) → ZMod 5 := fun _ v => v 0 + v 1
-    let Q_honest := kos15SenderMatrix Δ T (fun i => T i + Fin.snoc x x_pad)
-    let U_mal : Fin 2 → Fin 3 → ZMod 5 := ![T 0 + ![1, 0, 0], T 1 + ![2, 0, 0]]
-    let d_mal := kos15ColDiff T U_mal
-    let advChi : (Fin 2 → Fin 3 → ZMod 5) → (Fin 2 → ZMod 5) := fun Q => ![Q 0 0, Q 1 1]
-    (kos15Check Δ Q_honest χ (kos15LinComb χ (Fin.snoc x x_pad)) (kos15CheckTags χ T) ∧
-      kos15ReceiverOutput H r T (kos15Masked H X Δ Q_honest) = ![2, 3]) ∧
+    let χ : Fin 2 → BinaryField 2 := ![1, α]
+    let X : Fin 2 → Bool → BinaryField 2 :=
+      fun j b => if j = 0 then (if b then α else 1) else (if b then 1 else 0)
+    let H : Fin 2 → (Fin 2 → BinaryField 2) → BinaryField 2 := fun _ v => v 0 + v 1
+    let T := kos15SubfieldCols T_main T_pad
+    let Q_honest := kos15SenderMatrix Δ T_main (fun i j => T_main i j ^^ r j)
+      T_pad (fun i => T_pad i + x_pad)
+    let U_mal : Fin 2 → Fin 2 → Bool :=
+      ![fun j => T_main 0 j ^^ ![true, false] j, fun j => T_main 1 j ^^ ![false, false] j]
+    let d_mal := kos15ColDiff T_main U_mal T_pad T_pad
+    let advChi : (Fin 2 → Fin 3 → BinaryField 2) → (Fin 2 → BinaryField 2) :=
+      fun Q => ![Q 0 0, Q 1 1]
+    (kos15Check Δ Q_honest χ (kos15LinComb χ (Fin.snoc (kos15BitVec r) x_pad))
+        (kos15CheckTags χ T) ∧
+      kos15ReceiverOutput H r T (kos15Masked H X Δ Q_honest) = ![α, 0]) ∧
     ((PMF.uniformOfFintype (Fin 2 → Bool)).toOuterMeasure
-        {Δ' | kos15Check Δ' (kos15SenderMatrix Δ' T U_mal) ![1, 0] 0 ![0, 0]}).toReal ≤
-      (2 : ℝ) ^ (-(2 : ℤ)) ∧
-    ((PMF.uniformOfFintype (Fin 2 → ZMod 5)).toOuterMeasure
+        {Δ' | kos15Check Δ' (kos15SenderMatrix Δ' T_main U_mal T_pad T_pad)
+          ![1, 0] 0 ![0, 0]}).toReal ≤ (2 : ℝ) ^ (-(1 : ℤ)) ∧
+    ((PMF.uniformOfFintype (Fin 2 → BinaryField 2)).toOuterMeasure
         {χ' | ∃ x_check, 0 ∉ kos15BadCols d_mal χ' x_check ∧
-          1 ∉ kos15BadCols d_mal χ' x_check}).toReal = (5 : ℝ)⁻¹ ∧
-    (∀ advX : (Fin 2 → ZMod 5) → ZMod 5,
-      ((PMF.uniformOfFintype (Fin 2 → ZMod 5)).toOuterMeasure
-          {χ' | kos15Check ![true, true] (kos15SenderMatrix ![true, true] T U_mal)
-            χ' (advX χ') (kos15CheckTags χ' T)}).toReal ≤ (5 : ℝ)⁻¹) ∧
-    (∀ (advX : (Fin 2 → ZMod 5) → ZMod 5) (advT : (Fin 2 → ZMod 5) → Fin 2 → ZMod 5),
-      ((PMF.uniformOfFintype ((Fin 2 → Bool) × (Fin 2 → ZMod 5))).toOuterMeasure
-          {p | kos15Check p.1 (kos15SenderMatrix p.1 T U_mal) p.2 (advX p.2) (advT p.2)}).toReal ≤
-        (1 : ℝ) / 5 + (2 : ℝ) ^ (-(1 : ℤ))) ∧
-    kos15RealSenderView x Δ advChi = kos15MaliciousSenderSim Δ advChi := by
-  intro _ T r x x_pad Δ χ X H Q_honest U_mal d_mal advChi
-  have hd0 : d_mal 0 = ![1, 0, 0] := by
-    funext k
-    fin_cases k <;> simp [d_mal, kos15ColDiff, U_mal, T]
-  have hd1 : d_mal 1 = ![2, 0, 0] := by
-    funext k
-    fin_cases k <;> simp [d_mal, kos15ColDiff, U_mal, T]
+          1 ∉ kos15BadCols d_mal χ' x_check}).toReal = (4 : ℝ)⁻¹ ∧
+    (∀ advX : (Fin 2 → BinaryField 2) → BinaryField 2,
+      ((PMF.uniformOfFintype (Fin 2 → BinaryField 2)).toOuterMeasure
+          {χ' | kos15Check ![true, true] (kos15SenderMatrix ![true, true] T_main U_mal T_pad T_pad)
+            χ' (advX χ') (kos15CheckTags χ' T)}).toReal ≤ (4 : ℝ)⁻¹) ∧
+    (∀ (advX : (Fin 2 → BinaryField 2) → BinaryField 2)
+       (advT : (Fin 2 → BinaryField 2) → Fin 2 → BinaryField 2),
+      ((PMF.uniformOfFintype ((Fin 2 → Bool) × (Fin 2 → BinaryField 2))).toOuterMeasure
+          {p | kos15Check p.1 (kos15SenderMatrix p.1 T_main U_mal T_pad T_pad)
+            p.2 (advX p.2) (advT p.2)}).toReal ≤
+        (1 : ℝ) / 4 + (2 : ℝ) ^ (-(1 : ℤ)) ∧
+        (1 : ℝ) / 4 + (2 : ℝ) ^ (-(1 : ℤ)) < 1) ∧
+    kos15SubfieldVOLERealSenderCheckView r Δ advChi =
+      kos15SubfieldVOLEMaliciousSenderCheckSim Δ advChi := by
+  intro h2ne0 α T_main T_pad r x_pad Δ χ X H T Q_honest U_mal d_mal advChi
+  have hcard : Fintype.card (BinaryField 2) = 4 := BinaryField.card h2ne0
+  have hd0 : (fun j : Fin 2 => d_mal 0 j.castSucc) = kos15BitVec ![true, false] :=
+    (kos15ColDiff_main_eq_bitVec_xor T_main U_mal T_pad T_pad 0).trans
+      (congrArg kos15BitVec (by decide))
+  have hd1 : (fun j : Fin 2 => d_mal 1 j.castSucc) = kos15BitVec ![false, false] :=
+    (kos15ColDiff_main_eq_bitVec_xor T_main U_mal T_pad T_pad 1).trans
+      (congrArg kos15BitVec (by decide))
   have hne01 : d_mal 0 (0 : Fin 2).castSucc ≠ d_mal 1 (0 : Fin 2).castSucc := by
-    rw [hd0, hd1]
-    decide
-  refine ⟨?_, ?_, ?_, ?_, ?_, kos15_maliciousSender_private x Δ advChi⟩
-  · obtain ⟨hchk, _, hout⟩ := kos15_correct H X r x_pad T Δ χ
+    rw [congrFun hd0 0, congrFun hd1 0]
+    simp [kos15BitVec]
+  refine ⟨?_, ?_, ?_, ?_, ?_, kos15SubfieldVOLE_maliciousSender_checkView_eq r Δ advChi⟩
+  · obtain ⟨hchk, _, hout⟩ := kos15SubfieldVOLE_correct H X r x_pad T_main T_pad Δ χ
     refine ⟨hchk, ?_⟩
     rw [hout]
     funext j
     fin_cases j <;> rfl
-  · have hbad : (kos15BadCols d_mal ![1, 0] (0 : ZMod 5)).card = 2 := by
-      have hall : kos15BadCols d_mal ![1, 0] (0 : ZMod 5) = Finset.univ := by
-        ext i
-        fin_cases i
-        · simp only [kos15BadCols, Finset.mem_filter, Finset.mem_univ, true_and, iff_true,
-            kos15LinComb, Fin.sum_univ_two]
-          decide
-        · simp only [kos15BadCols, Finset.mem_filter, Finset.mem_univ, true_and, iff_true,
-            kos15LinComb, Fin.sum_univ_two]
-          decide
-      rw [hall, Finset.card_univ, Fintype.card_fin]
-    simpa [d_mal, hbad] using kos15_selectiveFailure_bound T U_mal ![1, 0] (0 : ZMod 5) ![0, 0]
-  · simpa [ZMod.card] using kos15_inconsistent_columns_prob_eq (d := d_mal) hne01
+  · have h0mem : (0 : Fin 2) ∈ kos15BadCols d_mal ![1, 0] (0 : BinaryField 2) := by
+      have h0 : d_mal 0 (Fin.castSucc 0) = 1 := by
+        simpa [kos15BitVec] using congrFun hd0 0
+      have hpad : d_mal 0 (Fin.last 2) = 0 := by
+        change kos15SubfieldCols U_mal T_pad 0 (Fin.last 2) -
+          kos15SubfieldCols T_main T_pad 0 (Fin.last 2) = 0
+        simp only [kos15SubfieldCols, Fin.snoc_last, sub_self]
+      simp only [kos15BadCols, Finset.mem_filter, Finset.mem_univ, true_and, kos15LinComb,
+        hpad, zero_add, Fin.sum_univ_two]
+      rw [h0]
+      simp
+    have h1le : 1 ≤ (kos15BadCols d_mal ![1, 0] (0 : BinaryField 2)).card :=
+      Finset.one_le_card.mpr ⟨0, h0mem⟩
+    exact (kos15SubfieldVOLE_selectiveFailure_bound T_main U_mal T_pad T_pad ![1, 0]
+      (0 : BinaryField 2) ![0, 0]).trans
+      (zpow_le_zpow_right₀ (by norm_num) (Int.neg_le_neg (Nat.cast_le.mpr h1le)))
+  · simpa [hcard] using kos15SubfieldVOLE_inconsistent_columns_prob_eq (d := d_mal) hne01
   · intro advX
-    simpa [ZMod.card] using kos15_maliciousReceiver_soundness_honestTCheck (T := T) (U := U_mal)
+    simpa [hcard] using kos15SubfieldVOLE_maliciousReceiver_soundness_honestTCheck
+      (T_main := T_main) (U_main := U_mal) (T_pad := T_pad) (U_pad := T_pad)
       (Δ := ![true, true]) (i₁ := 0) (i₂ := 1) (j₀ := 0) rfl rfl hne01 advX
   · intro advX advT
-    let x_ref : Fin 2 → ZMod 5 := ![1, 0]
+    let r_ref : Fin 2 → Bool := ![true, false]
     let S : Finset (Fin 2) := {1}
-    have hS_ne : ∀ i ∈ S, ∃ j : Fin 2, d_mal i j.castSucc ≠ x_ref j := by
+    have hS_ne : ∀ i ∈ S, ∃ j : Fin 2, d_mal i j.castSucc ≠ kos15BitVec r_ref j := by
       intro i hi
       simp only [S, Finset.mem_singleton] at hi
       subst hi
-      exact ⟨0, by rw [hd1]; decide⟩
+      exact ⟨0, by simpa [r_ref, kos15BitVec] using (congrFun hd1 0).trans_ne zero_ne_one⟩
     have hS_maj : S.card ≤ (Finset.univ.filter fun i : Fin 2 =>
-        ∀ j : Fin 2, d_mal i j.castSucc = x_ref j).card := by
+        ∀ j : Fin 2, d_mal i j.castSucc = kos15BitVec r_ref j).card := by
       have h0mem : (0 : Fin 2) ∈ Finset.univ.filter fun i : Fin 2 =>
-          ∀ j : Fin 2, d_mal i j.castSucc = x_ref j := by
+          ∀ j : Fin 2, d_mal i j.castSucc = kos15BitVec r_ref j := by
         simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-        intro j
-        fin_cases j <;> simp [hd0, x_ref]
+        exact fun j => congrFun hd0 j
       simpa [S] using Finset.card_pos.mpr ⟨0, h0mem⟩
-    simpa [S, ZMod.card] using kos15_maliciousReceiver_soundness x_ref S hS_ne hS_maj advX advT
+    refine ⟨?_, by norm_num⟩
+    simpa [S, hcard] using
+      kos15SubfieldVOLE_maliciousReceiver_soundness r_ref S hS_ne hS_maj advX advT
 
-/- ### 2. Universal-disagreement soundness witness over `ZMod 7` (`κ = 3`, `w = 2`, `2 * w > κ`) -/
+/- ### 2. Universal-disagreement witness over `BinaryField 3` (`GF(8)`, `κ = 3, w = 2`, `< 1`) -/
 
 example :
-    let _ : Fact (Nat.Prime 7) := ⟨by decide⟩
-    let T : Fin 3 → Fin 3 → ZMod 7 := 0
-    let U : Fin 3 → Fin 3 → ZMod 7 := ![ ![1, 0, 0], ![2, 0, 0], ![3, 0, 0] ]
-    ∀ (advX : (Fin 2 → ZMod 7) → ZMod 7) (advT : (Fin 2 → ZMod 7) → Fin 3 → ZMod 7),
-      ((PMF.uniformOfFintype ((Fin 3 → Bool) × (Fin 2 → ZMod 7))).toOuterMeasure
-          {p | kos15Check p.1 (kos15SenderMatrix p.1 T U) p.2 (advX p.2) (advT p.2)}).toReal ≤
-        (2 : ℝ) / 7 + (2 : ℝ) ^ (-(2 : ℤ)) := by
-  intro _ T U advX advT
-  have hdis : ∀ x_ref : Fin 2 → ZMod 7,
+    let T_main : Fin 3 → Fin 2 → Bool := fun _ _ => false
+    let U_main : Fin 3 → Fin 2 → Bool := ![ ![false, false], ![true, false], ![false, true] ]
+    let Z_pad : Fin 3 → BinaryField 3 := 0
+    ∀ (advX : (Fin 2 → BinaryField 3) → BinaryField 3)
+      (advT : (Fin 2 → BinaryField 3) → Fin 3 → BinaryField 3),
+      ((PMF.uniformOfFintype ((Fin 3 → Bool) × (Fin 2 → BinaryField 3))).toOuterMeasure
+          {p | kos15Check p.1 (kos15SenderMatrix p.1 T_main U_main Z_pad Z_pad)
+            p.2 (advX p.2) (advT p.2)}).toReal ≤
+        (2 : ℝ) / 8 + (2 : ℝ) ^ (-(2 : ℤ)) ∧
+      (2 : ℝ) / 8 + (2 : ℝ) ^ (-(2 : ℤ)) < 1 := by
+  intro T_main U_main Z_pad advX advT
+  have hcard : Fintype.card (BinaryField 3) = 8 := BinaryField.card (by decide)
+  have hdis : ∀ r_ref : Fin 2 → Bool,
       2 ≤ (Finset.univ.filter fun i : Fin 3 =>
-        ∃ j : Fin 2, kos15ColDiff T U i j.castSucc ≠ x_ref j).card := by
-    intro x_ref
+        ∃ j : Fin 2,
+          kos15ColDiff T_main U_main Z_pad Z_pad i j.castSucc ≠ kos15BitVec r_ref j).card := by
+    intro r_ref
     have hle1 : (Finset.univ.filter fun i : Fin 3 =>
-        ∀ j : Fin 2, kos15ColDiff T U i j.castSucc = x_ref j).card ≤ 1 := by
+        ∀ j : Fin 2,
+          kos15ColDiff T_main U_main Z_pad Z_pad i j.castSucc = kos15BitVec r_ref j).card ≤ 1 := by
       refine Finset.card_le_one.mpr fun i hi k hk => ?_
-      have hi0 := (Finset.mem_filter.mp hi).2 0
-      have hk0 := (Finset.mem_filter.mp hk).2 0
-      have heq : kos15ColDiff T U i (0 : Fin 2).castSucc =
-          kos15ColDiff T U k (0 : Fin 2).castSucc := hi0.trans hk0.symm
-      have hcol : ∀ idx : Fin 3,
-          kos15ColDiff T U idx (0 : Fin 2).castSucc = (idx.val + 1 : ZMod 7) := by
-        intro idx
-        fin_cases idx <;> decide
-      rw [hcol i, hcol k] at heq
-      fin_cases i <;> fin_cases k <;> first | rfl | exact absurd heq (by decide)
+      have hrow (idx : Fin 3) (j : Fin 2) :
+          kos15ColDiff T_main U_main Z_pad Z_pad idx j.castSucc = kos15BitVec (U_main idx) j := by
+        simpa [T_main] using
+          congrFun (kos15ColDiff_main_eq_bitVec_xor T_main U_main Z_pad Z_pad idx) j
+      have heq0 : kos15BitVec (U_main i) 0 = (kos15BitVec (U_main k) 0 : BinaryField 3) := by
+        rw [← hrow i 0, ← hrow k 0, (Finset.mem_filter.mp hi).2 0, (Finset.mem_filter.mp hk).2 0]
+      have heq1 : kos15BitVec (U_main i) 1 = (kos15BitVec (U_main k) 1 : BinaryField 3) := by
+        rw [← hrow i 1, ← hrow k 1, (Finset.mem_filter.mp hi).2 1, (Finset.mem_filter.mp hk).2 1]
+      fin_cases i <;> fin_cases k <;> simp [U_main, kos15BitVec] at heq0 heq1 <;> rfl
     have hsplit := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin 3)))
-      (p := fun i : Fin 3 => ∀ j : Fin 2, kos15ColDiff T U i j.castSucc = x_ref j)
+      (p := fun i : Fin 3 =>
+        ∀ j : Fin 2, kos15ColDiff T_main U_main Z_pad Z_pad i j.castSucc = kos15BitVec r_ref j)
     have hneg :
         (Finset.univ.filter fun i : Fin 3 =>
-          ¬ ∀ j : Fin 2, kos15ColDiff T U i j.castSucc = x_ref j) =
+          ¬ ∀ j : Fin 2,
+            kos15ColDiff T_main U_main Z_pad Z_pad i j.castSucc = kos15BitVec r_ref j) =
         (Finset.univ.filter fun i : Fin 3 =>
-          ∃ j : Fin 2, kos15ColDiff T U i j.castSucc ≠ x_ref j) := by
+          ∃ j : Fin 2,
+            kos15ColDiff T_main U_main Z_pad Z_pad i j.castSucc ≠ kos15BitVec r_ref j) := by
       ext i
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_forall]
     rw [hneg, Finset.card_univ, Fintype.card_fin] at hsplit
     omega
-  simpa [ZMod.card] using
-    kos15_maliciousReceiver_soundness_of_forall_disagree (w := 2) hdis advX advT
+  refine ⟨?_, by norm_num⟩
+  simpa [hcard] using
+    kos15SubfieldVOLE_maliciousReceiver_soundness_of_forall_disagree (w := 2) hdis advX advT
 
-/- ### 3. Binary-extension soundness witness over `GaloisField 2 3` (`|F| = 8`) -/
+/- ### 3. Binary-extension soundness witness over `GaloisField 2 3` (`|F| = 8`) & VOLE validity -/
 
 example :
     let _ : Fact (Nat.Prime 2) := ⟨by decide⟩
     let _ : Fintype (GaloisField 2 3) := Fintype.ofFinite (GaloisField 2 3)
-    let T : Fin 2 → Fin 3 → GaloisField 2 3 := 0
-    let U : Fin 2 → Fin 3 → GaloisField 2 3 := ![ ![0, 0, 0], ![1, 0, 0] ]
+    let T_main : Fin 2 → Fin 2 → Bool := fun _ _ => false
+    let U_main : Fin 2 → Fin 2 → Bool := ![ ![false, false], ![true, false] ]
+    let Z_pad : Fin 2 → GaloisField 2 3 := 0
+    (kos15ColumnVOLE ![true, false] T_main U_main Z_pad Z_pad 0).Valid ∧
     ∀ advX : (Fin 2 → GaloisField 2 3) → GaloisField 2 3,
       ((PMF.uniformOfFintype (Fin 2 → GaloisField 2 3)).toOuterMeasure
-          {χ | kos15Check ![true, true] (kos15SenderMatrix ![true, true] T U)
-            χ (advX χ) (kos15CheckTags χ T)}).toReal ≤
+          {χ | kos15Check ![true, true] (kos15SenderMatrix ![true, true] T_main U_main Z_pad Z_pad)
+            χ (advX χ) (kos15CheckTags χ (kos15SubfieldCols T_main Z_pad))}).toReal ≤
         (8 : ℝ)⁻¹ := by
-  intro _ _ T U advX
+  intro _ _ T_main U_main Z_pad
+  refine ⟨kos15ColumnVOLE_valid ![true, false] T_main U_main Z_pad Z_pad 0, fun advX => ?_⟩
   have hcard : Fintype.card (GaloisField 2 3) = 8 := by
     rw [← Nat.card_eq_fintype_card]
     simpa using GaloisField.card 2 3 (by decide)
-  have hne : kos15ColDiff T U 0 (0 : Fin 2).castSucc ≠
-      kos15ColDiff T U 1 (0 : Fin 2).castSucc := by
-    simp [kos15ColDiff, T, U]
+  have hne : kos15ColDiff T_main U_main Z_pad Z_pad 0 (0 : Fin 2).castSucc ≠
+      kos15ColDiff T_main U_main Z_pad Z_pad 1 (0 : Fin 2).castSucc := by
+    simp [kos15ColDiff, kos15SubfieldCols, kos15BitVec, T_main, U_main]
   simpa [hcard] using
-    kos15_maliciousReceiver_soundness_honestTCheck (T := T) (U := U)
+    kos15SubfieldVOLE_maliciousReceiver_soundness_honestTCheck
+      (T_main := T_main) (U_main := U_main) (T_pad := Z_pad) (U_pad := Z_pad)
       (Δ := ![true, true]) (i₁ := 0) (i₂ := 1) (j₀ := 0) rfl rfl hne advX
 
-/- ### 4. Negative consistency-check witness & VOLE validity -/
+/- ### 4. Negative check, non-Boolean choice bypass prevention, and `[CharP F 2]` boundary -/
 
 example :
+    let h2ne0 : (2 : ℕ) ≠ 0 := by decide
+    let α : BinaryField 2 := (BinaryField.equivFin h2ne0).symm 2
+    let T_main : Fin 2 → Fin 2 → Bool := fun _ _ => false
+    let U_mal : Fin 2 → Fin 2 → Bool := ![ ![false, false], ![true, false] ]
+    let Z_pad : Fin 2 → BinaryField 2 := 0
+    (∀ x_check : BinaryField 2,
+      ¬ kos15Check ![true, true] (kos15SenderMatrix ![true, true] T_main U_mal Z_pad Z_pad)
+          ![1, 0] x_check (kos15CheckTags ![1, 0] (kos15SubfieldCols T_main Z_pad))) ∧
+    (∀ (Tm Um : Fin 2 → Fin 1 → Bool) (Tp Up : Fin 2 → BinaryField 2) (i : Fin 2),
+      (fun j : Fin 1 => kos15ColDiff Tm Um Tp Up i j.castSucc) =
+        kos15BitVec (fun j => Um i j ^^ Tm i j) ∧
+      kos15ColDiff Tm Um Tp Up i (0 : Fin 1).castSucc ≠ α) := by
+  intro h2ne0 α T_main U_mal Z_pad
+  have hvalα : (BinaryField.equivFin h2ne0 α).val = 2 := by
+    simp [α]
+  have hα0 : α ≠ 0 := by
+    intro h
+    have hval0 : (BinaryField.equivFin h2ne0 0).val = 0 := by
+      simpa [polyOfCode_zero] using
+        BinaryField.val_equivFin_mk_polyOfCode h2ne0 (c := 0) (by decide)
+    exact absurd ((h ▸ hvalα).symm.trans hval0) (by decide)
+  have hα1 : α ≠ 1 := by
+    intro h
+    have hval1 : (BinaryField.equivFin h2ne0 1).val = 1 := by
+      simpa [polyOfCode_one] using
+        BinaryField.val_equivFin_mk_polyOfCode h2ne0 (c := 1) (by decide)
+    exact absurd ((h ▸ hvalα).symm.trans hval1) (by decide)
+  refine ⟨fun x_check hchk => ?_, fun Tm Um Tp Up i => ⟨
+    kos15ColDiff_main_eq_bitVec_xor Tm Um Tp Up i, ?_⟩⟩
+  · have h0 := hchk 0
+    have h1 := hchk 1
+    simp only [kos15CheckTags, kos15SenderMatrix, kos15LinComb, Fin.sum_univ_two, T_main, U_mal,
+      Z_pad] at h0 h1
+    have heq := h1.trans h0.symm
+    simp only [kos15SubfieldCols, kos15BitVec, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_fin_one, Bool.false_eq_true, ↓reduceIte, Pi.zero_apply, Fin.snoc_last,
+      Fin.snoc_castSucc, mul_zero, mul_one, add_zero, zero_add] at heq
+    exact one_ne_zero heq
+  · rw [congrFun (kos15ColDiff_main_eq_bitVec_xor Tm Um Tp Up i) 0]
+    cases hU : Um i 0 <;> cases hT : Tm i 0 <;> simp [kos15BitVec, hU, hT, hα0.symm, hα1.symm]
+
+-- Over `ZMod 5` (`CharP ≠ 2`), binary rows `T_main = true, U_main = false` yield difference
+-- `4 ≠ kos15BitVec (false ^^ true)`, and an untyped non-binary `x_raw = fun _ => 3` passes raw
+-- `kos15Check` while shifting `kos15Masked` to `3 • Δ` and `2 • Δ` outside `{0, +Δ, -Δ}`.
+example :
     let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
-    let T : Fin 2 → Fin 3 → ZMod 5 := ![ ![1, 2, 3], ![4, 0, 1] ]
-    let U_mal : Fin 2 → Fin 3 → ZMod 5 := ![T 0 + ![1, 0, 0], T 1 + ![2, 0, 0]]
-    (∀ x_check : ZMod 5,
-      ¬ kos15Check ![true, true] (kos15SenderMatrix ![true, true] T U_mal)
-          ![1, 0] x_check (kos15CheckTags ![1, 0] T)) ∧
-    (kos15ColumnVOLE ![true, false] T U_mal 0).Valid := by
-  intro _ T U_mal
-  refine ⟨fun x_check hchk => ?_, kos15ColumnVOLE_valid ![true, false] T U_mal 0⟩
-  have h0 := hchk 0
-  have h1 := hchk 1
-  simp only [kos15CheckTags, kos15SenderMatrix, kos15LinComb, Fin.sum_univ_two, T, U_mal] at h0 h1
-  revert h0 h1
-  fin_cases x_check <;> decide
+    let Tm5 : Fin 1 → Fin 1 → Bool := fun _ _ => true
+    let Um5 : Fin 1 → Fin 1 → Bool := fun _ _ => false
+    let U_raw : Fin 1 → Fin 2 → ZMod 5 := fun _ => Fin.snoc (fun _ => (3 : ZMod 5)) 0
+    let Δ1 : Fin 1 → Bool := fun _ => true
+    kos15ColDiff Tm5 Um5 (0 : Fin 1 → ZMod 5) 0 0 (0 : Fin 1).castSucc = (4 : ZMod 5) ∧
+    kos15ColDiff Tm5 Um5 (0 : Fin 1 → ZMod 5) 0 0 (0 : Fin 1).castSucc ≠
+      kos15BitVec (fun j => Um5 0 j ^^ Tm5 0 j) 0 ∧
+    (∀ (Δ : Fin 1 → Bool) (χ : Fin 1 → ZMod 5),
+      kos15Check Δ (fun i => if Δ i then U_raw i else 0) χ
+        (kos15LinComb χ (Fin.snoc (fun _ => (3 : ZMod 5)) 0)) 0) ∧
+    ¬ (∀ x_ref : Fin 1 → ZMod 5,
+      1 ≤ (Finset.univ.filter fun i : Fin 1 =>
+        ∃ j : Fin 1, U_raw i j.castSucc ≠ x_ref j).card) ∧
+    kos15MainRow U_raw 0 ∉
+      ({0, kos15BitVec Δ1, -kos15BitVec Δ1} : Set (Fin 1 → ZMod 5)) ∧
+    (kos15MainRow U_raw 0 - kos15BitVec Δ1) ∉
+      ({0, kos15BitVec Δ1, -kos15BitVec Δ1} : Set (Fin 1 → ZMod 5)) := by
+  intro _ Tm5 Um5 U_raw Δ1
+  refine ⟨by decide, by decide, fun Δ χ i => ?_, ?_, ?_, ?_⟩
+  · cases hΔ : Δ i <;> simp [kos15CheckTags, kos15LinComb, U_raw, hΔ]
+  · intro hall
+    have h3 := hall (fun _ => (3 : ZMod 5))
+    revert h3
+    decide
+  · simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or, funext_iff]
+    decide
+  · simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or, funext_iff]
+    decide
 
 /-! ### 5. Concrete-security bounds, parameter regimes, and separations (`MPC.KOS15.Concrete`) -/
 
@@ -532,12 +622,14 @@ open scoped NNReal
 
 example :
     1 ≤ kos15SoundnessError 4 (Fintype.card (ZMod 2)) ∧
-      kos15SoundnessError 2 5 < 1 := by
+      kos15SoundnessError 1 (Fintype.card (BinaryField 2)) < 1 := by
   have h2 : Fintype.card (ZMod 2) = 2 := ZMod.card 2
+  have h4 : Fintype.card (BinaryField 2) = 4 := BinaryField.card (by decide)
   refine ⟨?_, ?_⟩
   · rw [h2]
     exact kos15SoundnessError_ge_one_of_card_le_two 4 (by decide) (by decide)
-  · exact (kos15SoundnessError_lt_one_iff 2 (by decide)).mpr (by decide)
+  · rw [h4]
+    exact (kos15SoundnessError_lt_one_iff 1 (by decide)).mpr (by decide)
 
 example :
     kos15SoundnessError 129 (2 ^ 137) ≤ ((2 : ℝ≥0)⁻¹) ^ 128 := by
@@ -546,20 +638,19 @@ example :
     _ = 2 ^ 137 := by rw [← pow_add]
 
 example :
-    let _ : Nontrivial (ZMod 5) := ⟨⟨0, 1, by decide⟩⟩
     let m : ℕ → ℕ := fun _ => 3
     let κ : ℕ → ℕ := fun _ => 4
     let w : ℕ → ℕ := fun _ => 2
-    let F : ℕ → Type := fun _ => ZMod 5
+    let F : ℕ → Type := fun _ => BinaryField 2
     Game.SuccWithin (kos15SelectiveFailureGame m κ w F) (fun _ (_ : Unit) _ => True)
         (fun _ _ => (1 : ℝ≥0) / 4) ∧
       Game.succProbability
           (kos15SelectiveFailureGame m κ w F (kos15SelectiveFailureTightAdv m κ w F) 0) =
         1 / 4 := by
-  intro _ m κ w F
+  intro m κ w F
   have hsucc : Game.SuccWithin (kos15SelectiveFailureGame m κ w F)
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 4) := by
-    have h0 := kos15SelectiveFailure_succWithin m κ w F (fun _ (_ : Unit) _ => True)
+    have h0 := kos15SubfieldVOLE_selectiveFailure_succWithin m κ w F (fun _ (_ : Unit) _ => True)
     simpa [w, (by norm_num : ((2 : ℝ≥0)⁻¹) ^ 2 = (1 : ℝ≥0) / 4)] using h0
   have htight : Game.succProbability
       (kos15SelectiveFailureGame m κ w F (kos15SelectiveFailureTightAdv m κ w F) 0) = 1 / 4 := by
@@ -569,57 +660,59 @@ example :
 
 example :
     Game.Indistinguishable
-      (kos15SelectiveFailureGame (fun _ => 2) (fun n => n) (fun n => n) (fun _ => ZMod 5))
+      (kos15SelectiveFailureGame (fun _ => 2) (fun n => n) (fun n => n) (fun _ => BinaryField 2))
       (fun _ _ => PMF.pure false)
       (fun _ => True) :=
-  kos15SelectiveFailure_indistinguishable (c := 1) (by decide)
+  kos15SubfieldVOLE_selectiveFailure_indistinguishable (c := 1) (by decide)
     (Filter.Eventually.of_forall fun _ => by simp)
 
 example :
-    let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
     let m : ℕ → ℕ := fun _ => 3
     let κ : ℕ → ℕ := fun _ => 4
     let w : ℕ → ℕ := fun _ => 1
-    let F : ℕ → Type := fun _ => ZMod 5
-    Game.SuccWithin (kos15MaliciousReceiverGame m κ w F) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (7 : ℝ≥0) / 10) ∧
+    let F : ℕ → Type := fun _ => BinaryField 2
+    Game.SuccWithin (kos15SubfieldVOLEMaliciousReceiverGame m κ w F) (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (3 : ℝ≥0) / 4) ∧
       Game.succProbability
-          (kos15MaliciousReceiverGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) =
-        (3 : ℝ≥0) / 5 ∧
+          (kos15SubfieldVOLEMaliciousReceiverGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) =
+        (5 : ℝ≥0) / 8 ∧
       Game.succProbability
-          (kos15ZeroChallengeGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) = 1 := by
-  intro _ m κ w F
-  have hbound : Game.SuccWithin (kos15MaliciousReceiverGame m κ w F)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (7 : ℝ≥0) / 10) := by
-    have h0 := kos15MaliciousReceiver_succWithin m κ w F (fun _ (_ : Unit) _ => True)
-    have herr : kos15SoundnessError 1 (Fintype.card (ZMod 5)) = (7 : ℝ≥0) / 10 := by
-      rw [ZMod.card 5, kos15SoundnessError, ← NNReal.coe_inj]
+          (kos15SubfieldVOLEZeroChallengeGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) = 1 := by
+  intro m κ w F
+  have hcard : Fintype.card (BinaryField 2) = 4 := BinaryField.card (by decide)
+  have hbound : Game.SuccWithin (kos15SubfieldVOLEMaliciousReceiverGame m κ w F)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (3 : ℝ≥0) / 4) := by
+    have h0 := kos15SubfieldVOLE_maliciousReceiver_succWithin m κ w F (fun _ (_ : Unit) _ => True)
+    have herr : kos15SoundnessError 1 (Fintype.card (BinaryField 2)) = (3 : ℝ≥0) / 4 := by
+      rw [hcard, kos15SoundnessError, ← NNReal.coe_inj]
       push_cast
       norm_num
     intro n _ A hA
     exact (h0 n () A hA).trans_eq herr
   have hcheat : Game.succProbability
-      (kos15MaliciousReceiverGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) = (3 : ℝ≥0) / 5 := by
-    have h0 := succProbability_kos15MaliciousReceiverGame_cheat m κ w F (n := 0)
+      (kos15SubfieldVOLEMaliciousReceiverGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) =
+        (5 : ℝ≥0) / 8 := by
+    have h0 := succProbability_kos15SubfieldVOLEMaliciousReceiverGame_cheat m κ w F (n := 0)
       (by decide) (by decide)
-    have hval : (5 : ℝ≥0)⁻¹ + ((5 - 1 : ℕ) : ℝ≥0) / ((5 : ℝ≥0) * (2 : ℝ≥0) ^ 1) =
-        (3 : ℝ≥0) / 5 := by
+    have hval : (4 : ℝ≥0)⁻¹ + ((4 - 1 : ℕ) : ℝ≥0) / ((4 : ℝ≥0) * (2 : ℝ≥0) ^ 1) =
+        (5 : ℝ≥0) / 8 := by
       rw [← NNReal.coe_inj]
       push_cast
       norm_num
-    simp only [m, κ, w, F, ZMod.card 5, Nat.cast_ofNat] at h0
+    simp only [m, κ, w, F, hcard, Nat.cast_ofNat] at h0
     exact h0.trans hval
   have hzero : Game.succProbability
-      (kos15ZeroChallengeGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) = 1 :=
-    succProbability_kos15ZeroChallengeGame_cheat_eq_one m κ w F (n := 0) (by decide) (by decide)
+      (kos15SubfieldVOLEZeroChallengeGame m κ w F (kos15MultiColCheatAdv m κ w F) 0) = 1 :=
+    succProbability_kos15SubfieldVOLEZeroChallengeGame_cheat_eq_one m κ w F (n := 0)
+      (by decide) (by decide)
   exact ⟨hbound, hcheat, hzero⟩
 
 example :
     Game.Indistinguishable
-      (kos15MaliciousReceiverGame (fun _ => 2) (fun n => 2 * (2 ^ n)) (fun n => 2 ^ n)
-        (fun n => BinaryField (n + 2)))
+      (kos15SubfieldVOLEMaliciousReceiverGame (fun _ => 2) (fun n => 2 * (2 ^ n))
+        (fun n => 2 ^ n) (fun n => BinaryField (n + 2)))
       (fun _ _ => PMF.pure false) (fun _ => True) := by
-  refine kos15MaliciousReceiver_indistinguishable (c := 1) (d := 1) (by decide)
+  refine kos15SubfieldVOLE_maliciousReceiver_indistinguishable (c := 1) (d := 1) (by decide)
     (Filter.Eventually.of_forall fun n => by
       simpa using Nat.le_of_lt (Nat.lt_two_pow_self (n := n)))
     (by decide) (Filter.Eventually.of_forall fun n => ?_)
@@ -627,35 +720,37 @@ example :
   exact Nat.pow_le_pow_right (by decide) (by omega)
 
 example :
-    let _ : Fact (Nat.Prime 5) := ⟨by decide⟩
     let m : ℕ → ℕ := fun n => n
     let κ : ℕ → ℕ := fun n => 2 * n
-    let F : ℕ → Type := fun _ => ZMod 5
+    let F : ℕ → Type := fun _ => BinaryField 2
     let Δ : ∀ n : ℕ, Fin (κ n) → Bool := fun _ _ => true
-    Game.SuccWithin (kos15HonestTCheckGame m κ F Δ) (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (5 : ℝ≥0)⁻¹) ∧
+    Game.SuccWithin (kos15SubfieldVOLEHonestTCheckGame m κ F Δ) (fun _ (_ : Unit) _ => True)
+        (fun _ _ => (4 : ℝ≥0)⁻¹) ∧
       Game.succProbability
-          (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F (fun _ => 1)) 2) =
-        (5 : ℝ≥0)⁻¹ := by
-  intro _ m κ F Δ
-  have hsucc : Game.SuccWithin (kos15HonestTCheckGame m κ F Δ)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (5 : ℝ≥0)⁻¹) := by
-    have h0 := kos15HonestTCheck_succWithin m κ F Δ (fun _ (_ : Unit) _ => True)
-    simpa [F, ZMod.card 5] using h0
+          (kos15SubfieldVOLEHonestTCheckGame m κ F Δ
+            (kos15HonestTCheckTightAdv m κ F (fun _ => 1)) 2) =
+        (4 : ℝ≥0)⁻¹ := by
+  intro m κ F Δ
+  have hcard : Fintype.card (BinaryField 2) = 4 := BinaryField.card (by decide)
+  have hsucc : Game.SuccWithin (kos15SubfieldVOLEHonestTCheckGame m κ F Δ)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (4 : ℝ≥0)⁻¹) := by
+    have h0 := kos15SubfieldVOLE_honestTCheck_succWithin m κ F Δ (fun _ (_ : Unit) _ => True)
+    simpa [F, hcard] using h0
   have htight : Game.succProbability
-      (kos15HonestTCheckGame m κ F Δ (kos15HonestTCheckTightAdv m κ F (fun _ => 1)) 2) =
-        (5 : ℝ≥0)⁻¹ := by
-    have h0 := succProbability_kos15HonestTCheckGame_tight m κ F Δ (fun _ => 1)
+      (kos15SubfieldVOLEHonestTCheckGame m κ F Δ
+        (kos15HonestTCheckTightAdv m κ F (fun _ => 1)) 2) =
+        (4 : ℝ≥0)⁻¹ := by
+    have h0 := succProbability_kos15SubfieldVOLEHonestTCheckGame_tight m κ F Δ (fun _ => 1)
       (n := 2) (by decide) (⟨2, by decide⟩ : Fin (κ 2)) (by decide) (by decide) rfl rfl
-    simpa [F, ZMod.card 5] using h0
+    simpa [F, hcard] using h0
   exact ⟨hsucc, htight⟩
 
 example :
     Game.Indistinguishable
-      (kos15HonestTCheckGame (fun _ => 2) (fun _ : ℕ => 2) (fun n => BinaryField (n + 2))
-        (fun _ _ => true))
+      (kos15SubfieldVOLEHonestTCheckGame (fun _ => 2) (fun _ : ℕ => 2)
+        (fun n => BinaryField (n + 2)) (fun _ _ => true))
       (fun _ _ => PMF.pure false) (fun _ => True) := by
-  refine kos15HonestTCheck_indistinguishable (fun _ _ => true) (d := 1) (by decide)
+  refine kos15SubfieldVOLE_honestTCheck_indistinguishable (fun _ _ => true) (d := 1) (by decide)
     (Filter.Eventually.of_forall fun n => ?_)
   rw [BinaryField.card (by omega)]
   exact Nat.pow_le_pow_right (by decide) (by omega)
@@ -663,43 +758,54 @@ example :
 example :
     let m : ℕ → ℕ := fun n => n
     let κ : ℕ → ℕ := fun n => 2 * n
-    let F : ℕ → Type := fun _ => ZMod 5
-    let x₀ : ∀ n : ℕ, Fin (m n) → F n := fun _ j => if j.val = 1 then 1 else 0
-    let x₁ : ∀ n : ℕ, Fin (m n) → F n := fun _ _ => 0
-    Game.Indistinguishable (kos15SenderRealGame m κ F x₀) (kos15SenderSimGame m κ F)
+    let F : ℕ → Type := fun _ => BinaryField 2
+    let r₀ : ∀ n : ℕ, Fin (m n) → Bool := fun _ j => decide (j.val = 1)
+    let r₁ : ∀ n : ℕ, Fin (m n) → Bool := fun _ _ => false
+    Game.Indistinguishable (kos15SubfieldVOLESenderCheckRealGame m κ F r₀)
+        (kos15SubfieldVOLESenderCheckSimGame m κ F)
         (fun (_ : ∀ n, KOS15SenderAdv (m n) (κ n) (F n)) => True) ∧
+      kos15SubfieldVOLESenderCheckRealGame m κ F r₀
+        (kos15SenderCheckVerifyAdv m κ F (fun _ _ => true) (fun _ _ => 1)) 2 = PMF.pure true ∧
       Game.advantage
-          (kos15NoPadSenderRealGame m κ F x₀ (kos15NoPadSimDistAdv m κ F) 2)
-          (kos15SenderSimGame m κ F (kos15NoPadSimDistAdv m κ F) 2) = (4 : ℝ≥0) / 5 ∧
+          (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r₀ (kos15NoPadSimDistAdv m κ F) 2)
+          (kos15SubfieldVOLESenderCheckSimGame m κ F (kos15NoPadSimDistAdv m κ F) 2) =
+        (3 : ℝ≥0) / 4 ∧
       Game.advantage
-          (kos15NoPadSenderRealGame m κ F x₀
+          (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r₀
             (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2)
-          (kos15NoPadSenderRealGame m κ F x₁
+          (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r₁
             (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2) = 1 := by
-  intro m κ F x₀ x₁
-  have hsim : Game.Indistinguishable (kos15SenderRealGame m κ F x₀) (kos15SenderSimGame m κ F)
+  intro m κ F r₀ r₁
+  have hcard : Fintype.card (BinaryField 2) = 4 := BinaryField.card (by decide)
+  have hsim : Game.Indistinguishable (kos15SubfieldVOLESenderCheckRealGame m κ F r₀)
+      (kos15SubfieldVOLESenderCheckSimGame m κ F)
       (fun (_ : ∀ n, KOS15SenderAdv (m n) (κ n) (F n)) => True) :=
-    kos15Sender_indistinguishable x₀
+    kos15SubfieldVOLE_senderCheckView_indistinguishable r₀
+  have hver : kos15SubfieldVOLESenderCheckRealGame m κ F r₀
+      (kos15SenderCheckVerifyAdv m κ F (fun _ _ => true) (fun _ _ => 1)) 2 = PMF.pure true :=
+    kos15SubfieldVOLESenderCheckRealGame_verify_eq_pure_true m κ F r₀ (fun _ _ => true)
+      (fun _ _ => 1) 2
   have hadvSim : Game.advantage
-      (kos15NoPadSenderRealGame m κ F x₀ (kos15NoPadSimDistAdv m κ F) 2)
-      (kos15SenderSimGame m κ F (kos15NoPadSimDistAdv m κ F) 2) = (4 : ℝ≥0) / 5 := by
-    have h0 := advantage_kos15NoPadSenderRealSim_eq m κ F x₀ 2
-    have hv : (1 : ℝ≥0) - (5 : ℝ≥0)⁻¹ = (4 : ℝ≥0) / 5 := by
+      (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r₀ (kos15NoPadSimDistAdv m κ F) 2)
+      (kos15SubfieldVOLESenderCheckSimGame m κ F (kos15NoPadSimDistAdv m κ F) 2) =
+        (3 : ℝ≥0) / 4 := by
+    have h0 := advantage_kos15SubfieldVOLENoPadSenderRealSim_eq m κ F r₀ 2
+    have hv : (1 : ℝ≥0) - (4 : ℝ≥0)⁻¹ = (3 : ℝ≥0) / 4 := by
       rw [← NNReal.coe_inj, NNReal.coe_sub (inv_le_one_of_one_le₀ (by norm_num))]
       push_cast
       norm_num
-    simp only [m, κ, F, ZMod.card 5, Nat.cast_ofNat] at h0
+    simp only [m, κ, F, hcard, Nat.cast_ofNat] at h0
     exact h0.trans hv
   have hadvSep : Game.advantage
-      (kos15NoPadSenderRealGame m κ F x₀
+      (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r₀
         (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2)
-      (kos15NoPadSenderRealGame m κ F x₁
+      (kos15SubfieldVOLENoPadSenderCheckRealGame m κ F r₁
         (kos15NoPadInputSepAdv m κ F (fun _ => 1) (fun _ => 1)) 2) = 1 := by
-    refine advantage_kos15NoPadSenderRealGame_eq_one m κ F (fun _ => 1) (fun _ => 1) x₀ x₁
-      (n := 2) (by decide) ?_ ?_
-    · simp [m, x₀]
-    · dsimp [m, x₀, x₁]; decide
-  exact ⟨hsim, hadvSim, hadvSep⟩
+    refine advantage_kos15SubfieldVOLENoPadSenderRealGame_eq_one m κ F (fun _ => 1) (fun _ => 1)
+      r₀ r₁ (n := 2) (by decide) ?_ ?_
+    · simp [m, r₀, kos15BitVec]
+    · dsimp [m, r₀, r₁]; decide
+  exact ⟨hsim, hver, hadvSim, hadvSep⟩
 
 end Concrete
 
