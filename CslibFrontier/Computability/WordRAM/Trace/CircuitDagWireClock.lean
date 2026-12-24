@@ -19,6 +19,7 @@ two-constant substitutions that interleave per-tick blocks. A circuit DAG stores
 as a wire or substitution expression of constant size, independent of the number of ticks:
 
 * `Circuit.rowPins` (used by `PublicClock.join`) interleaves two block streams: `rowPinsExpr`;
+* `PublicBuses.prefixPins` and `PublicBuses.headerPins` keep the first wires: `idE`;
 * `PublicBuses.regPins` reads the low words of the register columns: `regPinsExpr`;
 * `EventOutput.probePins` reads the probe bits of each event row: `probePinsExpr`;
 * `EventOutput.writerInputs` feeds the writer's checker its command sources, probes and final
@@ -41,7 +42,8 @@ structural preimage bounds of wire expressions.
 
 ## Main results
 
-* `Dag.realizes_rowPins`, `Dag.realizes_regPins`, `Dag.realizes_probePins`: the wiring nodes.
+* `Dag.realizes_rowPins`, `Dag.realizes_prefixPins`, `Dag.realizes_headerPins`,
+  `Dag.realizes_regPins`, `Dag.realizes_probePins`: the wiring nodes.
 * `Dag.realizes_readTracePins`, `Dag.realizes_commandPins`: the checker substitutions.
 -/
 
@@ -224,6 +226,18 @@ theorem realizes_rowPins {q n ticks : ℕ}
       (rowPinsExpr q n ticks))) :
     D.Realizes i (Circuit.wiring signature (Circuit.rowPins q n ticks)) :=
   realizes_wiring _ h fun j => eval_rowPinsExpr q n ticks j
+
+/-- The predecessor rows of `PublicBuses.shiftRows` keep their wire numbers. -/
+theorem realizes_prefixPins {Dw t : ℕ}
+    (h : D.nodes[i]? = some (.wire (Dw + t * Dw) (t * Dw) idE)) :
+    D.Realizes i (Circuit.wiring signature (prefixPins Dw t)) :=
+  realizes_wiring_shift (b := 0) _ (fun _ => by simp [prefixPins]) h
+
+/-- The header columns of `PublicBuses.prepare` keep their wire numbers. -/
+theorem realizes_headerPins {r k : ℕ}
+    (h : D.nodes[i]? = some (.wire ((r + 2) * k) (2 * k) idE)) :
+    D.Realizes i (Circuit.wiring signature (headerPins r k)) :=
+  realizes_wiring_shift (b := 0) _ (fun _ => by simp [headerPins]) h
 
 /-- The register words of `PublicBuses.prepare`. -/
 theorem realizes_regPins {r w k : ℕ} (hw : w ≤ k)

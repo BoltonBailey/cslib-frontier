@@ -41,6 +41,8 @@ take the realization of a wiring or substitution node as a hypothesis instead.
   new node realizes the corresponding circuit.
 * `DagState.push_wire_of_realizes`, `DagState.push_subst_of_realizes`: appending a wiring or
   substitution node to a valid state keeps it valid.
+* `DagState.push_comp_castAdd_append_natAdd`: on a valid state, four appended nodes apply a circuit
+  to the first inputs and forward the rest.
 * `DagState.Extends.has`: realizations survive appending.
 * `DagState.toDag_realizes`, `DagState.toDag_wiresBounded`: realizations and the wire-range
   invariant hold whatever the root.
@@ -371,6 +373,22 @@ theorem push_id {s : DagState WireExpr S F} (hV : s.Valid) (n : ℕ) :
     res.1.Valid ∧ res.1.Has res.2 (Circuit.id signature n) := by
   simpa only [Circuit.id] using push_wire hV WireExpr.idE (id : Fin n → Fin n) (fun _ => by simp)
 
+/-- On a valid state, appending the identity wiring onto the first `m` of `m + n` inputs realizes
+the wiring `Fin.castAdd n` and keeps the state valid. -/
+theorem push_wire_castAdd {s : DagState WireExpr S F} (hV : s.Valid) (m n : ℕ) :
+    let res := s.push (.wire (m + n) m WireExpr.idE)
+    res.1.Valid ∧
+      res.1.Has res.2 (Circuit.wiring signature (Fin.castAdd n : Fin m → Fin (m + n))) :=
+  push_wire hV WireExpr.idE (Fin.castAdd n) (fun _ => by simp)
+
+/-- On a valid state, appending the shift by `m` onto the last `n` of `m + n` inputs realizes the
+wiring `Fin.natAdd m` and keeps the state valid. -/
+theorem push_wire_natAdd {s : DagState WireExpr S F} (hV : s.Valid) (m n : ℕ) :
+    let res := s.push (.wire (m + n) n (WireExpr.shiftE m))
+    res.1.Valid ∧
+      res.1.Has res.2 (Circuit.wiring signature (Fin.natAdd m : Fin n → Fin (m + n))) :=
+  push_wire hV (WireExpr.shiftE m) (Fin.natAdd m) (fun _ => by simp [Nat.add_comm])
+
 /-- On a valid state, appending a substitution node that realizes `C` and selects only inputs
 below `n` keeps the state valid. The conclusion restates the realization, in the shape of the
 other `push_*` lemmas. -/
@@ -478,6 +496,24 @@ theorem push_balanced {s : DagState W S F} (hV : s.Valid) {n r k op unit : ℕ} 
       (hext.has hop) (hext.has hunit) hc)
     ⟨hunit.inputs_eq, by simp [hop.inputs_eq, hop.code, Circuit.code], fun t ht => by
       rw [hc ⟨t, ht⟩, hop.code]; exact ⟨codeBounded_circuit _, by simp [Circuit.code]⟩⟩
+
+/-- On a valid state with a node realizing `C` on `m` inputs, appending four nodes builds the
+circuit on `m + n` inputs that applies `C` to the first `m` inputs and forwards the last `n`. The
+new state extends the old one and stays valid. -/
+theorem push_comp_castAdd_append_natAdd {s : DagState WireExpr S F} (hV : s.Valid)
+    {m n p c : ℕ} {C : Circuit signature m p} (hc : s.Has c C) :
+    let s₁ := s.push (.wire (m + n) m WireExpr.idE)
+    let s₂ := s₁.1.push (.comp (m + n) c s₁.2)
+    let s₃ := s₂.1.push (.wire (m + n) n (WireExpr.shiftE m))
+    let res := s₃.1.push (.append (m + n) s₂.2 s₃.2)
+    s.Extends res.1 ∧ res.1.Valid ∧
+      res.1.Has res.2 ((C.comp (Circuit.wiring signature (Fin.castAdd n))).append
+        (Circuit.wiring signature (Fin.natAdd m))) := by
+  obtain ⟨e₁, v₁, hca⟩ := push_with_extension (push_wire_castAdd hV m n)
+  obtain ⟨e₂, v₂, hleft⟩ := push_with_extension (push_comp v₁ hca (e₁.has hc))
+  obtain ⟨e₃, v₃, hright⟩ := push_with_extension (push_wire_natAdd v₂ m n)
+  obtain ⟨e₄, v₄, hres⟩ := push_with_extension (push_append v₃ (e₃.has hleft) hright)
+  exact ⟨e₁.trans <| e₂.trans <| e₃.trans e₄, v₄, hres⟩
 
 end DagState
 

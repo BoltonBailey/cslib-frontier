@@ -55,7 +55,9 @@ theorem previous_tail {r k t : ℕ} (a : Row r k) (ys : Fin (t + 1) → Row r k)
     simp only [Fin.val_succ]
     omega
 
-private def prefixPins (D t : ℕ) : Fin (t * D) → Fin (D + t * D) :=
+/-- Keep the first `t` of the `t + 1` stored rows (the initial row and the guessed rows) at their
+wire numbers, so that tick `j` reads the row before guessed row `j`. -/
+@[expose] def prefixPins (D t : ℕ) : Fin (t * D) → Fin (D + t * D) :=
   Fin.castLE (Nat.le_add_left _ _)
 
 private theorem prefix_eval {r k t : ℕ} (start : Row r k) (ys : Fin t → Row r k) :
@@ -83,7 +85,7 @@ private theorem prefix_eval {r k t : ℕ} (start : Row r k) (ys : Fin t → Row 
 
 /-- Shift the fixed initial and guessed rows into the shared frontend while retaining all
 public slot bits. The last guessed row is consumed by the final comparison. -/
-def shiftRows (D S t : ℕ) :
+@[expose] def shiftRows (D S t : ℕ) :
     Circuit signature ((D + t * D) + t * S) (t * D + t * S) :=
   ((Circuit.wiring signature (prefixPins D t)).comp
     (Circuit.wiring signature (Fin.castAdd (t * S)))).append
@@ -110,8 +112,8 @@ namespace PublicClock
 open Circuits Circuits.Boolean BinaryChoice RowAdjacency PublicWiring PublicBuses
 
 /-- Join two bus streams in chronological order using pure wiring after both producers. -/
-def join {n t a b : ℕ} (l : Circuit signature n (t * a)) (r : Circuit signature n (t * b)) :
-    Circuit signature n (t * (a + b)) :=
+@[expose] def join {n t a b : ℕ} (l : Circuit signature n (t * a))
+    (r : Circuit signature n (t * b)) : Circuit signature n (t * (a + b)) :=
   (Circuit.wiring signature (Circuit.rowPins a b t)).comp (l.append r)
 
 /-- Interleaving two outputs adds no gates to the two producers. -/
@@ -132,7 +134,7 @@ theorem block_join {n t a b : ℕ} (l : Circuit signature n (t * a))
 abbrev clockWidth (D S t : ℕ) := (D + t * D) + t * S
 
 /-- Separate prior row, next row and public slot for each tick. -/
-def rowAux (D S t : ℕ) : Circuit signature (clockWidth D S t) (t * (D + (D + S))) :=
+@[expose] def rowAux (D S t : ℕ) : Circuit signature (clockWidth D S t) (t * (D + (D + S))) :=
   let prior := (Circuit.wiring signature (Fin.castAdd (t * S))).comp (shiftRows D S t)
   let next := (Circuit.wiring signature (Fin.natAdd D)).comp
     (Circuit.wiring signature (Fin.castAdd (t * S)))
