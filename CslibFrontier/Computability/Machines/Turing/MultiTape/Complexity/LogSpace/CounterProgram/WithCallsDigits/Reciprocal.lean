@@ -261,11 +261,6 @@ private theorem abs_streamVal_suffix_le {x : ℕ → ℤ} (hx : IsSignedStream x
   rw [streamVal_suffixStream hx, ← recipPrefixRat_cast]
   exact abs_tail_recipCutoff_le hx t
 
-private theorem abs_streamVal_ratStream_le {r : ℚ} (hr : |r| ≤ 1) :
-    |streamVal (ratStream r)| ≤ 1 := by
-  rw [streamVal_ratStream hr]
-  exact_mod_cast hr
-
 /-- The early coefficients cost `(D + 4) (t / 2 + 7)`, which `D t` pays for `8 ≤ D`. -/
 private theorem recip_budget {D : ℕ} (hD : 8 ≤ D) (t b : ℕ) :
     2 * t + 12 + (D * (t + 4) + (b + (D + 4) * recipCutoff t + 28 * D + 2246) + 28) ≤

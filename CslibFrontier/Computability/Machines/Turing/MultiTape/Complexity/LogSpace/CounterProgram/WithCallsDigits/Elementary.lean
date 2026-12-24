@@ -412,16 +412,9 @@ private example (w : List Bool) :
     simp [write]
     omega
   have hval : ∀ (p q : ℕ), p ≤ q → 0 < q → |streamVal (ratStream ((p : ℚ) / q))| ≤ 1 :=
-    fun p q hpq hq => by
-      have hr : |((p : ℚ) / q)| ≤ 1 := by
-        rw [abs_of_nonneg (by positivity), div_le_one (by exact_mod_cast hq)]
-        exact_mod_cast hpq
-      rw [streamVal_ratStream hr]
-      exact_mod_cast hr
+    fun _ _ hpq _ => abs_streamVal_ratStream_le (abs_natCast_div_le_one hpq)
   have hs : ∀ (p q : ℕ), p ≤ q → 0 < q → IsSignedStream (ratStream ((p : ℚ) / q)) :=
-    fun p q hpq hq => ratStream_isSignedStream (by
-      rw [abs_of_nonneg (by positivity), div_le_one (by exact_mod_cast hq)]
-      exact_mod_cast hpq)
+    fun _ _ hpq _ => ratStream_isSignedStream (abs_natCast_div_le_one hpq)
   exact avgBody_digitProc (M := 11) (J := 20) (b := 0) rfl
     (constBody_digitProc (c := 0) (M := 11) rfl (by norm_num) (by norm_num) (by norm_num) hG
       (by norm_num) (by norm_num))

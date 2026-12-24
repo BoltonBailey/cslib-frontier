@@ -42,7 +42,11 @@ an approximation of its value. This is a pure specification; no procedure comput
   the values of a single bit and of delayed digits.
 * `Cslib.SignedDigitStream.streamVal_sumDigits`: the digits of a sum represent the sum.
 * `Cslib.SignedDigitStream.streamVal_scaledSumDigits`: the digits of a scaled sum represent it.
-* `Cslib.SignedDigitStream.streamVal_negDig`: negating the digits negates the value.
+* `Cslib.SignedDigitStream.negDig_val`, `Cslib.SignedDigitStream.streamVal_negDig`: negating the
+  digits negates their values and the value of the stream.
+* `Cslib.SignedDigitStream.NumExpr.digits_neg_val`,
+  `Cslib.SignedDigitStream.NumExpr.digits_mul_const_val`: the digits of a negation and of a
+  constant times an expression.
 -/
 
 public section
@@ -171,14 +175,14 @@ private theorem streamVal_neg (x : ℕ → ℤ) : (streamVal fun j => -x j) = -s
 /-- The negated digit. -/
 @[expose] def negDig (d : Dig) : Dig := toDig (-d.val)
 
+/-- The value of the negated digit. -/
+theorem negDig_val (d : Dig) : (negDig d).val = -d.val :=
+  toDig_val (isSignedDigit_iff_mem_Icc.2 d.property).neg
+
 /-- Negating each digit negates the value of the stream. -/
 theorem streamVal_negDig (x : ℕ → Dig) :
     (streamVal fun t => (negDig (x t)).val) = -streamVal (fun t => (x t).val) := by
-  have h (t : ℕ) : (negDig (x t)).val = -(x t).val := by
-    refine toDig_val ?_
-    rw [IsSignedDigit, abs_neg]
-    exact isSignedStream_val x t
-  simp only [h, streamVal_neg]
+  simp only [negDig_val, streamVal_neg]
 
 namespace NumExpr
 
@@ -195,6 +199,32 @@ variable {ι : Type*}
   | maximum a b => ofApprox (maxApprox (fun j => (digits x a j).val) (fun j => (digits x b j).val))
   | minimum a b => ofApprox (minApprox (fun j => (digits x a j).val) (fun j => (digits x b j).val))
   | recip a => ofApprox (recip64Approx fun j => (digits x a j).val)
+
+/-- The digits of a negated expression are the negated digits. -/
+theorem digits_neg_val (x : ι → ℕ → Dig) (e : NumExpr ι) (t : ℕ) :
+    ((neg e).digits x t).val = -(e.digits x t).val :=
+  negDig_val _
+
+/-- The digits of a constant `p / q ≤ 1` times an expression with a value in `[-1, 1]` are the
+product digits of the constant and the digits of the expression. -/
+theorem digits_mul_const_val (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q) (e : NumExpr ι)
+    (he : |streamVal fun j => (e.digits x j).val| ≤ 1) (t : ℕ) :
+    ((mul (.const p q) e).digits x t).val =
+      diffDigit (mulApprox (ratStream ((p : ℚ) / (q : ℕ))) fun j => (e.digits x j).val) t := by
+  have hr := abs_natCast_div_le_one hpq
+  have hc : (fun j => ((const p q : NumExpr ι).digits x j).val) =
+      ratStream ((p : ℚ) / (q : ℕ)) := by
+    funext j
+    exact toDig_val (ratStream_isSignedStream hr j)
+  have h1 : |streamVal (ratStream ((p : ℚ) / (q : ℕ))) *
+      streamVal fun j => (e.digits x j).val| ≤ 1 := by
+    rw [abs_mul]
+    exact (mul_le_of_le_one_left (abs_nonneg _) (abs_streamVal_ratStream_le hr)).trans he
+  change (ofApprox (mulApprox (fun j => ((const p q : NumExpr ι).digits x j).val)
+    fun j => (e.digits x j).val) t).val = _
+  rw [hc]
+  exact toDig_val (diffDigit_isSignedStream h1
+    (mulApprox_isScaledApprox (ratStream_isSignedStream hr) (isSignedStream_val _)) t)
 
 /-- **The digits of a normalized expression represent its value.** -/
 theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
