@@ -14,48 +14,57 @@ import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.Order.Group.Nat
 
 /-!
-# Bridging `PFunctor.FreeM` page-read oracles to external-memory I/O costs
+# Page-read query-trace miss-count bounds for `PFunctor.FreeM` oracles
 
-This file connects stateless `PFunctor.FreeM` page-read oracle computations (such as
-`Cslib.DataStructure.BTree.NodeAccess` and `Cslib.DataStructure.BPlusTree.NodeAccess`) to the
-two-level `(M, B)` demand-paging miss-count model of
-`CslibFrontier.Computability.ExternalMemory.Defs`:
+This file maps the page-read query transcript of a stateless `PFunctor.FreeM` oracle computation
+(such as `Cslib.DataStructure.BTree.NodeAccess` and `Cslib.DataStructure.BPlusTree.NodeAccess`)
+into the two-level `(M, B)` demand-paging miss-count model of
+`CslibFrontier.Computability.ExternalMemory.Defs`, establishing **page-read query-trace miss-count
+upper bounds** rather than full bounded-internal-memory I/O realizations:
 
-1. **Query transcripts (`queryTrace`):** every `PFunctor.FreeM` computation `prog` evaluated
-   against a stateless oracle `s` emits an exact sequence `queryTrace s prog` of queried handles
-   whose length equals `PFunctor.FreeM.countQueries s prog`.
-2. **Abstract caller-supplied block-layout and word-layout traces (`oracleBlockTrace`,
-   `wordLayoutBlockTrace`):**
-   * Given any caller-supplied block layout `layout : H → List ℕ` where each handle is assigned at
-     most `c` blocks (`∀ h, (layout h).length ≤ c`), `lruIOCost` (and hence `idealIOCost` via
-     `idealIOCost_le_lruIOCost`) is at most `c * countQueries s prog` for every `(M, B)`
-     configuration and initial cache `s₀`.
-   * Given any caller-supplied contiguous word placement `addr words : H → ℕ` reading
-     `[addr h, addr h + words h)` per queried handle with abstract per-handle word-size bound
-     `words h ≤ c * B`, empty-cache `lruIOCost` (and hence `idealIOCost`) for any `M ≥ B` is at
-     most `c * countQueries s prog` when nodes are block-aligned (`B ∣ addr h`), and at most
-     `(c + 1) * countQueries s prog` in general. Note that `layout`, `addr`, and `words` are
-     abstract caller-supplied parameters rather than derived from a concrete Word-RAM page
-     serialization (in particular, the parametric theorems admit degenerate choices such as
-     `layout := fun _ => []` or `words := fun _ => 0`).
+* **Model scope (uncharged continuation memory and output writes):** `oracleBlockTrace` and
+  `wordLayoutBlockTrace` charge only the oracle page reads emitted in `queryTrace s prog`. State
+  held inside `PFunctor.FreeM` continuations or recursion frames (such as partially scanned pages
+  or intermediate list accumulators) is **not** charged against internal memory `P.memSize`, and
+  output writes are **not** charged. For executions that account for bounded registers and every
+  read/write memory probe, see `CslibFrontier.Computability.ExternalMemory.WordRAM`.
+* **Query transcripts (`queryTrace`):** every `PFunctor.FreeM` computation `prog` evaluated against
+  a stateless oracle `s` emits an exact sequence `queryTrace s prog` of queried handles whose
+  length equals `PFunctor.FreeM.countQueries s prog`.
+* **Abstract caller-supplied block-layout and word-layout traces (`oracleBlockTrace`,
+  `wordLayoutBlockTrace`):**
+  * Given any caller-supplied block layout `layout : H → List ℕ` where each handle is assigned at
+    most `c` blocks (`∀ h, (layout h).length ≤ c`), `lruIOCost` (and hence `idealIOCost` via
+    `idealIOCost_le_lruIOCost`) on `oracleBlockTrace` is at most `c * countQueries s prog` for
+    every `(M, B)` configuration and initial cache `s₀`.
+  * Given any caller-supplied contiguous word placement `addr words : H → ℕ` reading
+    `[addr h, addr h + words h)` per queried handle with abstract per-handle word-size bound
+    `words h ≤ c * B`, empty-cache `lruIOCost` (and hence `idealIOCost`) on `wordLayoutBlockTrace`
+    for any `M ≥ B` is at most `c * countQueries s prog` when nodes are block-aligned
+    (`B ∣ addr h`), and at most `(c + 1) * countQueries s prog` in general. Note that `layout`,
+    `addr`, and `words` are abstract caller-supplied parameters rather than derived from a concrete
+    Word-RAM page serialization (in particular, the parametric theorems admit degenerate choices
+    such as `layout := fun _ => []` or `words := fun _ => 0`).
 
 ## Main definitions
 
 * `Cslib.ExternalMemory.queryTrace`: exact sequence of handles queried by a `PFunctor.FreeM`
   computation against an oracle.
-* `Cslib.ExternalMemory.oracleBlockTrace`: block-request trace induced by a caller-supplied
-  per-handle block list layout `layout : H → List ℕ`.
-* `Cslib.ExternalMemory.wordLayoutBlockTrace`: block-request trace induced by a caller-supplied
-  contiguous word-address node placement `addr words : H → ℕ`.
+* `Cslib.ExternalMemory.oracleBlockTrace`: page-read query-trace block sequence induced by a
+  caller-supplied per-handle block list layout `layout : H → List ℕ` (excluding continuation memory
+  and output writes).
+* `Cslib.ExternalMemory.wordLayoutBlockTrace`: page-read query-trace block sequence induced by a
+  caller-supplied contiguous word-address node placement `addr words : H → ℕ` (excluding
+  continuation memory and output writes).
 
 ## Main results
 
 * `Cslib.ExternalMemory.length_queryTrace`: `(queryTrace oracle p).length = countQueries oracle p`.
-* `Cslib.ExternalMemory.lruIOCost_oracleBlockTrace_le`: `≤ c * countQueries` LRU I/O bound for
-  caller-supplied `c`-block layouts.
+* `Cslib.ExternalMemory.lruIOCost_oracleBlockTrace_le`: `≤ c * countQueries` LRU query-trace
+  miss-count bound for caller-supplied `c`-block layouts.
 * `Cslib.ExternalMemory.lruIOCost_wordLayoutBlockTrace_empty_le_of_dvd`,
-  `Cslib.ExternalMemory.lruIOCost_wordLayoutBlockTrace_empty_le`: word-level contiguous node
-  placement I/O bounds (aligned `c * countQueries`, unaligned `(c + 1) * countQueries`).
+  `Cslib.ExternalMemory.lruIOCost_wordLayoutBlockTrace_empty_le`: empty-cache word-layout
+  query-trace miss-count bounds (aligned `c * countQueries`, unaligned `(c + 1) * countQueries`).
 
 ## References
 
@@ -123,16 +132,19 @@ by `oracle`. -/
 
 /-! ### Block-layout and word-layout external-memory bridges -/
 
-/-- Block-request sequence induced by running a node-access oracle program `prog` against `s`,
-when reading handle `h : H` accesses the blocks in the caller-supplied list `layout h`. -/
+/-- Page-read query-trace block-request sequence induced by running a node-access oracle program
+`prog` against `s`, when reading handle `h : H` accesses the blocks in the caller-supplied list
+`layout h`. Only oracle page reads in `queryTrace s prog` are recorded (`PFunctor.FreeM`
+continuation/stack memory is not charged against `P.memSize` and output writes are not charged). -/
 @[expose] def oracleBlockTrace {H V γ : Type} (s : H → V) (layout : H → List ℕ)
     (prog : (PFunctor.mk H fun _ => V).FreeM γ) : List ℕ :=
   (queryTrace s prog).flatMap layout
 
-/-- Block-request sequence induced by a caller-supplied contiguous word-level placement of nodes:
-reading handle `h : H` scans the `words h` consecutive words starting at word address `addr h`.
-Note that `addr` and `words` are abstract caller-supplied functions rather than derived from a
-concrete Word-RAM page serialization. -/
+/-- Page-read query-trace block-request sequence induced by a caller-supplied contiguous word-level
+placement of nodes: reading handle `h : H` scans the `words h` consecutive words starting at word
+address `addr h`. Note that `addr` and `words` are abstract caller-supplied functions rather than
+derived from a concrete Word-RAM page serialization, and `PFunctor.FreeM` continuation/stack memory
+and output writes are not charged. -/
 @[expose] def wordLayoutBlockTrace {H V γ : Type} (blockSize : ℕ) (s : H → V)
     (addr words : H → ℕ) (prog : (PFunctor.mk H fun _ => V).FreeM γ) : List ℕ :=
   oracleBlockTrace s (fun h => contiguousBlocks blockSize (addr h) (words h)) prog
@@ -148,8 +160,10 @@ private theorem length_flatMap_le_mul {α β : Type*} (xs : List α) (f : α →
     have h2 := ih fun y hy => hf y (List.mem_cons_of_mem x hy)
     omega
 
-/-- If every node handle is assigned at most `c` blocks (`(layout h).length ≤ c`), then `lruIOCost`
-on `oracleBlockTrace` is at most `c * countQueries s prog`. -/
+/-- Page-read query-trace miss-count bound: if every node handle is assigned at most `c` blocks
+(`(layout h).length ≤ c`), then `lruIOCost` on `oracleBlockTrace` is at most
+`c * countQueries s prog` from any initial cache `s₀` (`PFunctor.FreeM` continuation memory and
+output writes are not charged). -/
 theorem lruIOCost_oracleBlockTrace_le {H V γ : Type} (P : Params) (s₀ : LRUState P) (s : H → V)
     (layout : H → List ℕ) {c : ℕ} (hc : ∀ h, (layout h).length ≤ c)
     (prog : (PFunctor.mk H fun _ => V).FreeM γ) :
@@ -176,10 +190,11 @@ private theorem lruIOCost_wordLayoutBlockTrace_empty_le_of_bound {H V γ : Type}
   rw [← length_queryTrace s prog, Nat.mul_comm]
   exact List.sum_map_le_length_mul fun h _ => hk h
 
-/-- Word-level block-aligned external-memory bridge: if every handle starts at a `B`-aligned word
-address (`P.blockSize ∣ addr h`) and has abstract caller-supplied word size `words h ≤ c * B`, then
-for any `M ≥ B`, empty-cache LRU (and hence the ideal cache) incurs at most `c * countQueries s
-prog` I/Os on `wordLayoutBlockTrace`. -/
+/-- Word-layout block-aligned query-trace miss-count bound: if every handle starts at a `B`-aligned
+word address (`P.blockSize ∣ addr h`) and has abstract caller-supplied word size `words h ≤ c * B`,
+then for any `M ≥ B`, LRU from an empty initial cache `∅` (and hence the ideal cache) incurs at
+most `c * countQueries s prog` misses on `wordLayoutBlockTrace` (`PFunctor.FreeM` continuation
+memory is not charged against `P.memSize`, and output writes are not charged). -/
 theorem lruIOCost_wordLayoutBlockTrace_empty_le_of_dvd {H V γ : Type} (P : Params) (s : H → V)
     (addr words : H → ℕ) {c : ℕ} (hdvd : ∀ h, P.blockSize ∣ addr h)
     (hwords : ∀ h, words h ≤ c * P.blockSize) (prog : (PFunctor.mk H fun _ => V).FreeM γ) :
@@ -191,9 +206,11 @@ theorem lruIOCost_wordLayoutBlockTrace_empty_le_of_dvd {H V γ : Type} (P : Para
   rw [lruIOCost_empty, show P1.cacheBlocks = 1 from Nat.div_self P.blockSize_pos] at h1
   exact h1.le.trans (ceilDiv_mul_le P.blockSize_pos (hwords h))
 
-/-- Word-level unaligned external-memory bridge: if every handle has abstract caller-supplied word
-size `words h ≤ c * B` without requiring block alignment, empty-cache LRU (and hence the ideal
-cache) incurs at most `(c + 1) * countQueries s prog` I/Os on `wordLayoutBlockTrace`. -/
+/-- Word-layout unaligned query-trace miss-count bound: if every handle has abstract caller-supplied
+word size `words h ≤ c * B` without requiring block alignment, LRU from an empty initial cache `∅`
+(and hence the ideal cache) incurs at most `(c + 1) * countQueries s prog` misses on
+`wordLayoutBlockTrace` (`PFunctor.FreeM` continuation memory is not charged against `P.memSize`,
+and output writes are not charged). -/
 theorem lruIOCost_wordLayoutBlockTrace_empty_le {H V γ : Type} (P : Params) (s : H → V)
     (addr words : H → ℕ) {c : ℕ} (hwords : ∀ h, words h ≤ c * P.blockSize)
     (prog : (PFunctor.mk H fun _ => V).FreeM γ) :

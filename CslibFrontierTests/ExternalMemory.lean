@@ -281,6 +281,20 @@ example :
   · rw [← eval_rangeR hd hf 2 9]; decide
   · rw [lruIOCost_empty]; decide
 
+/-- Boundary check on `sampleBTree3` contrasting `oracleBlockTrace` (`queryTrace = [0, 1, 2, 3]`,
+which retains root page `0`'s remaining `PageEntry` elements in the uncharged `PFunctor.FreeM`
+continuation and incurs `4` misses on `paramsOneBlock`) against an explicit parent-re-reading block
+trace `[0, 1, 0, 2, 0, 3]` (which thrashes to `6 > 4` misses on `paramsOneBlock` where
+`cacheBlocks = 1`, and drops back to `4` misses on `paramsTwoBlocks` where `cacheBlocks = 2`
+retains root `0` across child reads). -/
+example :
+    0 ∉ (queryTrace btree3Store (rangeR 2 2 9 (some 0))).drop 1 ∧
+      lruIOCost paramsOneBlock ∅
+        (oracleBlockTrace btree3Store (fun h => [h]) (rangeR 2 2 9 (some 0))) = 4 ∧
+      lruIOCost paramsOneBlock ∅ [0, 1, 0, 2, 0, 3] = 6 ∧
+      lruIOCost paramsTwoBlocks ∅ [0, 1, 0, 2, 0, 3] = 4 := by
+  refine ⟨by decide, ?_, ?_, ?_⟩ <;> (rw [lruIOCost_empty]; decide)
+
 /-! ### Oversized initial cache boundary (`idealIOCost = ⊤`) vs. valid cache -/
 
 /-- Minimal single-block cache (`M = B = 1`, `cacheBlocks = 1`). -/

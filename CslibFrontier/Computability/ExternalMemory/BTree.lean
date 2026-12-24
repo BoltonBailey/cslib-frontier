@@ -13,31 +13,41 @@ public import CslibFrontier.DataStructure.BTree.NodeAccess.Query
 public import CslibFrontier.DataStructure.BTree.NodeAccess.Range
 
 /-!
-# External-memory B-tree I/O realization
+# B-tree page-read query-trace miss-count bounds
 
-This file instantiates the `PFunctor.FreeM` page-read oracle bridge of
+This file instantiates the `PFunctor.FreeM` page-read query-trace bridge of
 `CslibFrontier.Computability.ExternalMemory.Oracle` with the classic B-tree point and range queries
-of `Cslib.DataStructure.BTree.NodeAccess` on any well-formed `BTree.IsWF t tr` (`2 ≤ t`):
+of `Cslib.DataStructure.BTree.NodeAccess` on any well-formed `BTree.IsWF t tr` (`2 ≤ t`), yielding
+**page-read query-trace miss-count upper bounds** rather than full bounded-internal-memory I/O
+realizations:
 
-* `O(log_t N)` I/Os (`≤ c * (Nat.log t ((tr.size + 1) / 2) + 1)`) for `lookupR`, `minR`, `maxR`,
-  and order-statistic `rankR`;
-* `O(log_t N + K / t)` I/Os
+* `O(log_t N)` query-trace misses (`≤ c * (Nat.log t ((tr.size + 1) / 2) + 1)`) for `lookupR`,
+  `minR`, `maxR`, and order-statistic `rankR`;
+* `O(log_t N + K / t)` query-trace misses
   (`≤ c * (2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1))`)
   for closed-interval range queries `rangeR`.
 
-As documented in `CslibFrontier.Computability.ExternalMemory.Oracle`, `layout`, `addr`, and `words`
-are abstract caller-supplied node placement parameters rather than derived from a concrete Word-RAM
-serialization of `NodeView`.
+**Model scope:** As documented in `CslibFrontier.Computability.ExternalMemory.Oracle`, `layout`,
+`addr`, and `words` are abstract caller-supplied node placement parameters (not derived from a
+concrete Word-RAM serialization of `NodeView`), `PFunctor.FreeM` continuation/stack memory is not
+charged against `P.memSize`, and output writes are not charged. In particular,
+`BTree.NodeAccess.rangeR` (`rangeScan`) reads each visited node once and retains `O(tr.height)`
+partially scanned ancestor pages plus accumulated output lists inside the uncharged
+`PFunctor.FreeM` continuation, so its leading constant `1` on
+`(BTree.range lo hi tr).length / (t - 1)` holds without ancestor re-reads only because those
+ancestor pages live in the uncharged continuation rather than in a true `M = B` cache with `O(1)`
+registers (see `CslibFrontier.Computability.ExternalMemory.WordRAM` for bounded-register memory
+transcripts).
 
 ## Main results
 
 * `Cslib.ExternalMemory.lookupR_lruIOCost_le_log`,
   `Cslib.ExternalMemory.minR_lruIOCost_le_log`, `Cslib.ExternalMemory.maxR_lruIOCost_le_log`,
-  `Cslib.ExternalMemory.rankR_lruIOCost_le_log`: `O(log_t N)` external-memory B-tree point-query
-  I/O bounds.
+  `Cslib.ExternalMemory.rankR_lruIOCost_le_log`: `O(log_t N)` B-tree point-query page-read
+  query-trace miss-count bounds.
 * `Cslib.ExternalMemory.rangeR_lruIOCost_le_log`,
-  `Cslib.ExternalMemory.rangeR_wordLayout_lruIOCost_empty_le_log`: sharp `O(log_t N + K / t)`
-  external-memory B-tree range-query I/O bounds.
+  `Cslib.ExternalMemory.rangeR_wordLayout_lruIOCost_empty_le_log`: `O(log_t N + K / t)` B-tree
+  range-query page-read query-trace miss-count bounds.
 
 ## References
 
@@ -59,10 +69,11 @@ section BTreeClients
 
 variable {α β H : Type} [LinearOrder α]
 
-/-- **External-memory B-tree lookup (`O(log_t N)` I/Os):** on a well-formed B-tree of minimum degree
-`t` with a caller-supplied layout of at most `c` blocks per node, `lookupR` incurs at most
-`c * (Nat.log t ((tr.size + 1) / 2) + 1)` block transfers under LRU (and hence also under the ideal
-cache via `idealIOCost_le_lruIOCost`); see `BTree.NodeAccess.eval_lookupR` for evaluation
+/-- **B-tree lookup query-trace miss bound (`O(log_t N)`):** on a well-formed B-tree of minimum
+degree `t` with a caller-supplied layout of at most `c` blocks per node, the page-read query trace
+of `lookupR` incurs at most `c * (Nat.log t ((tr.size + 1) / 2) + 1)` misses under LRU (and hence
+also under the ideal cache via `idealIOCost_le_lruIOCost`), with `PFunctor.FreeM` continuation
+memory uncharged against `P.memSize`; see `BTree.NodeAccess.eval_lookupR` for evaluation
 correctness. -/
 theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
@@ -73,7 +84,7 @@ theorem lookupR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : �
   (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
     (Nat.mul_le_mul_left c (countQueries_lookupR_le_log hwf hd hf k))
 
-/-- **External-memory B-tree minimum query (`O(log_t N)` I/Os):** see
+/-- **B-tree minimum query-trace miss bound (`O(log_t N)`):** see
 `BTree.NodeAccess.eval_minR` for evaluation correctness. -/
 theorem minR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
@@ -84,7 +95,7 @@ theorem minR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
   (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
     (Nat.mul_le_mul_left c (countQueries_minR_le_log hwf hd hf))
 
-/-- **External-memory B-tree maximum query (`O(log_t N)` I/Os):** see
+/-- **B-tree maximum query-trace miss bound (`O(log_t N)`):** see
 `BTree.NodeAccess.eval_maxR` for evaluation correctness. -/
 theorem maxR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
@@ -95,7 +106,7 @@ theorem maxR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
   (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
     (Nat.mul_le_mul_left c (countQueries_maxR_le_log hwf hd hf))
 
-/-- **External-memory order-statistic B-tree rank query (`O(log_t N)` I/Os):** see
+/-- **Order-statistic B-tree rank query-trace miss bound (`O(log_t N)`):** see
 `BTree.NodeAccess.eval_rankR` for evaluation correctness. -/
 theorem rankR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : RankedStore α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
@@ -106,11 +117,14 @@ theorem rankR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
   (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
     (Nat.mul_le_mul_left c (countQueries_rankR_le_log hwf hd hf k))
 
-/-- **External-memory B-tree range query (`O(log_t N + K / t)` I/Os):** on a well-formed B-tree of
-minimum degree `t ≥ 2` with a caller-supplied layout of at most `c` blocks per node, `rangeR` incurs
-at most `c * (2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1))`
-block transfers under LRU (and hence also under the ideal cache); see `BTree.NodeAccess.eval_rangeR`
-for evaluation correctness. -/
+/-- **B-tree range query-trace miss bound (`O(log_t N + K / t)`):** on a well-formed B-tree of
+minimum degree `t ≥ 2` with a caller-supplied layout of at most `c` blocks per node, the page-read
+query trace of `rangeR` incurs at most
+`c * (2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1))` misses
+under LRU (and hence also under the ideal cache). Note that `rangeR` retains `O(tr.height)`
+partially scanned ancestor pages and accumulated output lists in the uncharged `PFunctor.FreeM`
+continuation (uncharged against `P.memSize`, avoiding ancestor re-reads), and output writes are not
+charged; see `BTree.NodeAccess.eval_rangeR` for evaluation correctness. -/
 theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
     {s : Store α β H} {layout : H → List ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
@@ -120,12 +134,15 @@ theorem rangeR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ
   (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
     (Nat.mul_le_mul_left c (countQueries_rangeR_div_le_log hwf hd hf lo hi))
 
-/-- **Word-level aligned external-memory B-tree range query (`O(log_t N + K / t)` I/Os):**
+/-- **Word-layout aligned B-tree range query-trace miss bound (`O(log_t N + K / t)`):**
 given caller-supplied `B`-aligned node addresses (`P.blockSize ∣ addr h`) and abstract per-node
 word-size bounds `words h ≤ c * B` (not derived from a concrete Word-RAM serialization of
-`NodeView`), scanning `[addr h, addr h + words h)` per visited node incurs at most
-`c * (2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1))` I/Os
-under LRU (and hence under the ideal cache) for every `M ≥ B`. -/
+`NodeView`), scanning `[addr h, addr h + words h)` per queried node in `wordLayoutBlockTrace`
+incurs at most
+`c * (2 * (Nat.log t ((tr.size + 1) / 2) + 1) + (BTree.range lo hi tr).length / (t - 1))` misses
+under LRU (and hence under the ideal cache) from an empty initial cache (`∅`) for every `M ≥ B`.
+As in `rangeR_lruIOCost_le_log`, `O(tr.height)` ancestor pages reside in the uncharged
+`PFunctor.FreeM` continuation rather than in `P.memSize`, and output writes are not charged. -/
 theorem rangeR_wordLayout_lruIOCost_empty_le_log (P : Params) {t fuel c : ℕ}
     {s : Store α β H} {addr words : H → ℕ} {root : Option H} {tr : BTree α β}
     (hwf : BTree.IsWF t tr) (hd : Denotes s root tr) (hf : tr.height ≤ fuel)
