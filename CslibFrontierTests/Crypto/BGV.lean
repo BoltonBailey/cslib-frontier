@@ -39,12 +39,14 @@ for `CslibFrontier.Crypto.Computational.RLWE.BGV`:
 4. **Joint-pseudorandomness nonvacuity** (`not_circularSecure_zeroSecretNoise`): proves
    `¬ BGV.CircularSecure` when secret and error are point-mass zero at `d = 1, q = 2`, showing the
    assumption fails on an insecure instance with constant distinguishing advantage `1 / 2`.
-5. **Regime negative and positive witnesses** (`not_leveledParams1_bgvRegime_premise`,
+5. **Regime and hoisted-overhead witnesses** (`not_leveledParams1_bgvRegime_premise`,
    `witness_bgvRegime_growing`): refutes the per-`κ` `∀ κ prof, ... → 2 * ε κ prof < 1` (and even
    eventual) Module-LWE privacy premise on the fixed `leveledParams1` instance via a uniform
-   strict-PPT row-0 ternary distinguisher with advantage `> 1 / 2`, and instantiates
+   strict-PPT row-0 ternary distinguisher with advantage `> 1 / 2`, instantiates hoisted
    `bgvRegime_lt_one_of_margins` on a growing power-of-2 cyclotomic parameter family
-   (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `q₁ κ = 64 * (d κ) ^ 3 + 1`).
+   (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `q₁ κ = 64 * (d κ) ^ 3 + 1`), and checks single extracted
+   `(kGlue, sGlue, c, dGlue)` reduction tuples against finite-horizon state-cutoff `ε` surfaces
+   (together with break-bound rejection on zero secret and noise).
 -/
 
 set_option linter.privateModule false
@@ -920,57 +922,63 @@ private def growingRlkFn (κ : ℕ) (s_int : Negacyclic ℤ (growingD κ)) (j : 
       (2 : ZMod ((growingLeveledParams κ).q j)) •
         castPoly (Negacyclic.ofCoeffs fun _ => (1 : ℤ))⟩⟩
 
-/-- Positive witness for `bgvRegime_lt_one_of_margins` on the growing power-of-2 cyclotomic
+/-- Positive witness for hoisted `bgvRegime_lt_one_of_margins` on the growing power-of-2 cyclotomic
 parameter family `growingLeveledParams` (`d κ = 2 ^ Nat.log 2 (κ + 4)`, `t = 2`, `L = 1`,
 `q₀ = 4 * d κ + 5`, `q₁ = 64 * (d κ) ^ 3 + 1`, ternary secret and error, nonzero KSK error):
-proves unbounded dimension growth, positive joint leveled evaluation success probability at every
-`κ`, and concrete `IndistinguishableWithin` single-ciphertext privacy whose bound `2 * ε` stays
-eventually `< 1` along every fixed polynomial `ControlProfile`. -/
-theorem witness_bgvRegime_growing {ε : ℕ → ControlProfile → ℝ≥0}
-    (hlwe : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) growingD
-        (fun κ => (growingLeveledParams κ).q 1)) κ =>
-        ModuleLWE.realGame
-          ((ternaryLaw (growingD κ)).map fun s _ =>
-            (castPoly (q := (growingLeveledParams κ).q 1) s).coeffs)
-          ((ternaryLaw (growingD κ)).map fun e _ =>
-            (castPoly (q := (growingLeveledParams κ).q 1) e).coeffs) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) growingD
-        (fun κ => (growingLeveledParams κ).q 1)) ε)
-    (hpriv_lt : ∀ prof, PolynomiallyBounded prof.profile →
-      ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) :
+proves unbounded dimension growth and obtains fixed reduction overheads `(kGlue, sGlue, c, dGlue)`
+ahead of `ε`, `hlwe`, and `hpriv_lt` that yield positive joint leveled evaluation success
+probability at every `κ` and concrete `IndistinguishableWithin` single-ciphertext privacy whose
+bound `2 * ε` stays eventually `< 1` along every fixed polynomial `ControlProfile`. -/
+theorem witness_bgvRegime_growing :
     let inputsNat (κ idx : ℕ) : Negacyclic (ZMod 2) (growingD κ) :=
       if (⟨idx % 2, Nat.mod_lt idx (by decide)⟩ : Fin 2).val = 0 then 1 else 0
     (∀ M, ∃ κ, M ≤ growingD κ) ∧
-    (∀ κ, 0 < 1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ∧
-      1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ≤
-        (((ternaryLaw (growingD κ)).bind fun s_int =>
-            (Cslib.Probability.PMF.iid (ternaryLaw (growingD κ)) 2).map fun e_vec =>
-              (s_int, e_vec)).toOuterMeasure
-          {p | ∀ c : Circuit (growingD κ) 2 1 0, c.maxAddFactor ≤ 1 →
-            decrypt 2 (castPoly (q := (growingLeveledParams κ).q 0) p.1)
-              (c.evalCt (growingLeveledParams κ) (growingRlkFn κ p.1) fun idx =>
-                encrypt 2 (castPoly (q := (growingLeveledParams κ).q 1) p.1) 1
-                  (p.2 ⟨idx % 2, Nat.mod_lt idx (by decide)⟩) (inputsNat κ idx)) =
-              c.evalPlain (inputsNat κ)}).toReal) ∧
-    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame
-          (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun _ => 0) κ) (W κ))
-        (fun W κ => distinguishingGame
-          (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun k => (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
-            (fun _ => 1) κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
-      (∀ prof, PolynomiallyBounded prof.profile →
-        ∀ᶠ κ in Filter.atTop,
-          2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1)) := by
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) growingD
+            (fun κ => (growingLeveledParams κ).q 1)) κ =>
+            ModuleLWE.realGame
+              ((ternaryLaw (growingD κ)).map fun s _ =>
+                (castPoly (q := (growingLeveledParams κ).q 1) s).coeffs)
+              ((ternaryLaw (growingD κ)).map fun e _ =>
+                (castPoly (q := (growingLeveledParams κ).q 1) e).coeffs) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) growingD
+            (fun κ => (growingLeveledParams κ).q 1)) ε →
+        (∀ prof, PolynomiallyBounded prof.profile →
+          ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) →
+        (∀ κ, 0 < 1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ∧
+          1 - (2 : ℝ) * (growingD κ : ℝ) * 0 ≤
+            (((ternaryLaw (growingD κ)).bind fun s_int =>
+                (Cslib.Probability.PMF.iid (ternaryLaw (growingD κ)) 2).map fun e_vec =>
+                  (s_int, e_vec)).toOuterMeasure
+              {p | ∀ c : Circuit (growingD κ) 2 1 0, c.maxAddFactor ≤ 1 →
+                decrypt 2 (castPoly (q := (growingLeveledParams κ).q 0) p.1)
+                  (c.evalCt (growingLeveledParams κ) (growingRlkFn κ p.1) fun idx =>
+                    encrypt 2 (castPoly (q := (growingLeveledParams κ).q 1) p.1) 1
+                      (p.2 ⟨idx % 2, Nat.mod_lt idx (by decide)⟩) (inputsNat κ idx)) =
+                  c.evalPlain (inputsNat κ)}).toReal) ∧
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun _ => 0) κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble growingD (fun k => (growingLeveledParams k).q 1) (fun _ => 2)
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun k =>
+                (ternaryLaw (growingD k)).map (castPoly (q := (growingLeveledParams k).q 1)))
+              (fun _ => 1) κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
+        (∀ prof, PolynomiallyBounded prof.profile →
+          ∀ᶠ κ in Filter.atTop,
+            2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1) := by
   have hdBin : ComputableInPolyTime growingD encUnary encNat :=
     ComputableInPolyTime.unary_to_binary.comp computableInPolyTime_growingD_unary
   have hqF : ComputableInPolyTime (fun κ => (growingLeveledParams κ).q 1) encUnary encNat := by
@@ -998,28 +1006,170 @@ theorem witness_bgvRegime_growing {ε : ℕ → ControlProfile → ℝ≥0}
           (ComputableInPolyTime.unary_sub' computableInPolyTime_growingD_unary
             (ComputableInPolyTime.const 1))
           (ComputableInPolyTime.const 0)))
-  have hreg := bgvRegime_lt_one_of_margins (N := fun _ => 2) (A := fun _ => 1) (B_e := fun _ => 1)
-    (P := growingLeveledParams) (fun κ => ternaryLaw (growingD κ))
-    (fun κ => ternaryLaw (growingD κ)) (fun κ _ hs => ternaryLaw_support_le (growingD κ) hs)
-    growingRlkFn (fun κ _ _ _ => Negacyclic.ofCoeffs fun _ => (1 : ℤ))
-    (fun κ _ _ => ⟨fun j _ r => by
-        simp only [Ciphertext.phase, growingRlkFn]
-        rw [castPoly_smul_nat]; simp only [Nat.cast_ofNat]; abel,
-      fun _ _ _ _ => by dsimp only [growingLeveledParams, Negacyclic.ofCoeffs]; decide⟩)
-    (fun _ => by decide) (fun κ idx => if idx.val = 0 then 1 else 0) (fun _ _ => 1)
-    (p_coord := fun _ => 0) (B := fun κ => 2 * (growingD κ : ℝ) + 2)
-    (fun _ => by dsimp only [growingLeveledParams]; decide)
-    (fun κ => ternaryLaw_tail_zero (growingD κ)) (fun _ => by norm_num)
-    growingLeveledParams_satisfiesChain
-    (fun κ => by
-      dsimp only [growingLeveledParams, growingQ]; simp only [↓reduceIte]; push_cast; linarith)
-    (fun _ => 0) (fun _ => 1)
-    (fun κ => by
-      dsimp only [growingLeveledParams, growingQ]
-      simp only [one_ne_zero, ↓reduceIte]
-      exact Nat.coprime_two_left.mpr ⟨32 * (growingD κ) ^ 3, by ring⟩)
-    hqF (ComputableInPolyTime.const 2) hm₀ hm₁ hlwe hpriv_lt
-  exact ⟨fun M => ⟨2 * M, by have h := lt_two_mul_growingD (2 * M); omega⟩, hreg.1, hreg.2⟩
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hreg⟩ :=
+    bgvRegime_lt_one_of_margins growingLeveledParams (fun _ => 0) (fun _ => 1)
+      hqF (ComputableInPolyTime.const 2) hm₀ hm₁
+  refine ⟨fun M => ⟨2 * M, by have h := lt_two_mul_growingD (2 * M); omega⟩,
+    kGlue, sGlue, c, dGlue, hc, hd, fun {_} hlwe hpriv_lt =>
+    hreg (N := fun _ => 2) (A := fun _ => 1) (B_e := fun _ => 1)
+      (fun κ => ternaryLaw (growingD κ)) (fun κ => ternaryLaw (growingD κ))
+      (fun κ _ hs => ternaryLaw_support_le (growingD κ) hs) growingRlkFn
+      (fun κ _ _ _ => Negacyclic.ofCoeffs fun _ => (1 : ℤ))
+      (fun κ _ _ => ⟨fun j _ r => by
+          simp only [Ciphertext.phase, growingRlkFn]
+          rw [castPoly_smul_nat]; simp only [Nat.cast_ofNat]; abel,
+        fun _ _ _ _ => by dsimp only [growingLeveledParams, Negacyclic.ofCoeffs]; decide⟩)
+      (fun _ => by decide) (fun κ idx => if idx.val = 0 then 1 else 0) (fun _ _ => 1)
+      (p_coord := fun _ => 0) (B := fun κ => 2 * (growingD κ : ℝ) + 2)
+      (fun _ => by dsimp only [growingLeveledParams]; decide)
+      (fun κ => ternaryLaw_tail_zero (growingD κ)) (fun _ => by norm_num)
+      growingLeveledParams_satisfiesChain
+      (fun κ => by
+        dsimp only [growingLeveledParams, growingQ]; simp only [↓reduceIte]; push_cast; linarith)
+      (fun κ => by
+        dsimp only [growingLeveledParams, growingQ]
+        simp only [one_ne_zero, ↓reduceIte]
+        exact Nat.coprime_two_left.mpr ⟨32 * (growingD κ) ^ 3, by ring⟩)
+      hlwe hpriv_lt⟩
+
+/-! ### Hoisted Reduction Overheads and Finite-Horizon Cutoff `ε` Witnesses -/
+
+private theorem realGame_uniformError_eq_randomGame {d q : ℕ} [NeZero q]
+    (secretLaw : PMF (Fin 1 → Fin d → ZMod q))
+    (D : _root_.Matrix (Fin 1) (Fin 1) (Fin d → ZMod q) → (Fin 1 → Fin d → ZMod q) →
+      ProbComp Bool) :
+    ModuleLWE.realGame secretLaw (PMF.uniformOfFintype (Fin 1 → Fin d → ZMod q)) D =
+      ModuleLWE.randomGame D := by
+  rw [ModuleLWE.realGame_eq_uniform_bind, ModuleLWE.randomGame, ModuleLWE.eval_randomExperiment]
+  refine congrArg (PMF.bind _) (funext fun A => ?_)
+  have hinner (s : Fin 1 → Fin d → ZMod q) :
+      ((PMF.uniformOfFintype (Fin 1 → Fin d → ZMod q)).bind fun e =>
+          ProbComp.eval (D A (ModuleLWE.sample A s e))) =
+        (PMF.uniformOfFintype (Fin 1 → Fin d → ZMod q)).bind fun b => ProbComp.eval (D A b) := by
+    conv_rhs =>
+      rw [← PMF.uniformOfFintype_map_equiv (Equiv.addLeft (moduleSISMap A s)), PMF.bind_map]
+    rfl
+  simp only [hinner, PMF.bind_const]
+
+open Classical in
+/-- Unconditional positive and negative witness for hoisted reduction overheads in
+`fixedMessageControlWithin_of_moduleLWE` at coprime `(d = 4, q = 1021, t = 2)`: one tuple
+`(kGlue, sGlue, c, dGlue)` is extracted before choosing the secret law `secret`, target
+`(κ₀, B)`, and finite-horizon state-cutoff `ε` (`S_cut := B.states + sGlue`, i.e., `< S₀` for
+`S₀ := sGlue + B.states + 1`), yielding `< 1` concrete BGV security under uniform noise while
+provably rejecting the same cutoff `ε` below the break bound on zero secret and zero noise. -/
+example :
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      (∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin 4 → ZMod 1021)) (κ₀ : ℕ) (B : ControlProfile),
+        let S_cut := B.states + sGlue
+        let S₀ := sGlue + B.states + 1
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun κ B' =>
+          if κ = κ₀ ∧ B'.tapes ≤ B.tapes + kGlue ∧ B'.states ≤ S_cut ∧ B'.states < S₀ ∧
+              ∀ m, B'.profile m ≤ prepareSteps c dGlue B.profile m then
+            1 / 8
+          else 1
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0) κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1) κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B₁ => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B₁)) ∧
+        2 * ε κ₀ (prepareControlProfile kGlue sGlue c dGlue B) < 1) ∧
+      (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ₀ : ℕ,
+        let S_cut := B.states + sGlue
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun κ B' =>
+          if κ = κ₀ ∧ B'.tapes ≤ B.tapes + kGlue ∧ B'.states ≤ S_cut ∧
+              ∀ m, B'.profile m ≤ prepareSteps c dGlue B.profile m then
+            1 / 8
+          else 1
+        ¬ Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) (fun _ => 4)
+            (fun _ => 1021)) κ =>
+            ModuleLWE.realGame (PMF.pure 0) (PMF.pure 0) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) (fun _ => 4) (fun _ => 1021)) ε) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hred⟩ :=
+    fixedMessageControlWithin_of_moduleLWE (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+      (fun _ => 0) (fun _ => 1) (ComputableInPolyTime.const 1021) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+  obtain ⟨Bzs, hBzs, hnot⟩ := not_bgvControlWithin_zeroSecretError
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun secret κ₀ B => ?_, Bzs, hBzs, fun κ₀ hlwe => ?_⟩
+  · intro S_cut S₀ ε
+    have hlt : B.states + sGlue < S₀ := by omega
+    refine ⟨hred secret (fun _ => PMF.uniformOfFintype _) (fun _ => by decide) fun κ B' D _ => ?_,
+      ?_⟩
+    · dsimp only
+      rw [realGame_uniformError_eq_randomGame, Game.advantage_self]; exact zero_le
+    · simp only [ε, S_cut, prepareControlProfile, le_rfl, hlt, true_and]; norm_num
+  · refine hnot (fun _ => 4) (fun _ => 1021) (fun _ => 2) κ₀ (by decide) (by decide) (by decide)
+      ?_ (hred (fun _ => PMF.pure 0) (fun _ => PMF.pure 0) (fun _ => by decide) hlwe)
+    simp only [prepareControlProfile, le_rfl, true_and]; norm_num
+
+open Classical in
+/-- Unconditional hoisted-overhead witnesses for `fixedMessageControlWithin_upTo_of_moduleLWE`
+(varying `lweMaxLen` after fixing `(kGlue, sGlue, c, dGlue)`) and universal
+`moduleLWEControlWithin_of_circularControlWithin` (fixing `(kGlue, sGlue, c, dGlue)` before
+choosing ring parameters `(d, q, t, b, ℓ, k)` and state-cutoff `ε`). -/
+example :
+    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (secret : (κ : ℕ) → PMF (Fin 1 → Fin 4 → ZMod 1021)) (lweMaxLen : ℕ → ℕ) (κ₀ : ℕ)
+        (b : StageControlBudget),
+        let S_cut := b.states + sGlue
+        let ε : ℕ → StageControlBudget → ℝ≥0 := fun κ b' =>
+          if κ = κ₀ ∧ b'.states ≤ S_cut then 1 / 8 else 1
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 0) κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+              (fun k => polyLaw (secret k))
+              (fun _ => polyLaw (PMF.uniformOfFintype _)) (fun _ => 1) κ) (W κ))
+          (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (lweMaxLen k)))
+          (fun κ b₁ => 2 * ε κ (prepareControlBudget kGlue sGlue c dGlue lweMaxLen b₁ κ)) ∧
+        2 * ε κ₀ (prepareControlBudget kGlue sGlue c dGlue lweMaxLen b κ₀) < 1) ∧
+    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (d q t b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+        (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (κ₀ : ℕ) (B : ControlProfile),
+        let S_cut := B.states + sGlue
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun κ B' =>
+          if κ = κ₀ ∧ B'.states ≤ S_cut then 1 / 4 else 1
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (circularRealEnsemble d q t b ℓ (fun _ => 1) (fun _ => odd_one) secret error κ) (W κ))
+          (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+          WithinDistinguisherControl ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) (W κ))
+          (fun W κ => distinguishingGame
+            (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B₁ => ε κ (prepareControlProfile kGlue sGlue c dGlue B₁)) ∧
+        ε κ₀ (prepareControlProfile kGlue sGlue c dGlue B) < 1) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hup⟩ :=
+    fixedMessageControlWithin_upTo_of_moduleLWE (fun _ => 4) (fun _ => 1021) (fun _ => 2)
+      (fun _ => 0) (fun _ => 1) (ComputableInPolyTime.const 1021) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hproj⟩ := moduleLWEControlWithin_of_circularControlWithin
+  refine ⟨⟨k₁, s₁, c₁, d₁, hc₁, hd₁, fun secret lweMaxLen κ₀ b => ?_⟩,
+    ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, fun d q t b ℓ _ secret error κ₀ B => ?_⟩⟩
+  · intro S_cut ε
+    refine ⟨hup secret (fun _ => PMF.uniformOfFintype _) (fun _ => by decide) lweMaxLen
+      fun κ b' D _ => ?_, ?_⟩
+    · dsimp only
+      rw [realGame_uniformError_eq_randomGame, Game.advantage_self]; exact zero_le
+    · simp only [ε, S_cut, prepareControlBudget, le_rfl, true_and]; norm_num
+  · intro S_cut ε hcirc
+    refine ⟨hproj d q t b ℓ (fun _ => 1) (fun _ => odd_one) secret error hcirc, ?_⟩
+    simp only [ε, S_cut, prepareControlProfile, le_rfl, true_and]; norm_num
 
 /-- Unconditional concrete finite-control breaks (non-coprime `t, q` under uniform secret and noise,
 zero secret/noise with coprime `(t = 2, q = 3)`, and uniform-secret zero noise with coprime

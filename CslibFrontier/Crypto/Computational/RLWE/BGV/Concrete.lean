@@ -52,13 +52,15 @@ sharpness infrastructure reside in `CslibFrontier.Crypto.Computational.Control`,
 * `Cslib.Crypto.RLWE.BGV.fixedMessageControlWithin_of_moduleLWE`,
   `Cslib.Crypto.RLWE.BGV.fixedMessageControlWithin_upTo_of_moduleLWE`:
   concrete RLWE-to-BGV single-ciphertext confidentiality transfers with uniform
-  `(kGlue, sGlue, c, d)` overheads for `WithinModuleLWEControl` and `WithinModuleLWEControlUpTo`.
+  `(kGlue, sGlue, c, dGlue)` overheads hoisted ahead of the secret/error laws, input-length cap,
+  and error bound `ε` for `WithinModuleLWEControl` and `WithinModuleLWEControlUpTo`.
 * `Cslib.Crypto.RLWE.BGV.evalKeyFixedMessageControlWithin_of_circularSecure`,
   `Cslib.Crypto.RLWE.BGV.evalKeyFixedMessageControlWithin_upTo_of_circularSecure`,
   `Cslib.Crypto.RLWE.BGV.moduleLWEControlWithin_of_circularControlWithin`,
   `Cslib.Crypto.RLWE.BGV.moduleLWEControlWithin_upTo_of_circularControlWithin`:
-  concrete joint `(evk, ct)` confidentiality and sample-projection reductions from finite-control
-  BGV circular security (the concrete form of the novel `RLWE.BGV.CircularSecure` assumption).
+  concrete joint `(evk, ct)` confidentiality and universal sample-projection reductions with
+  hoisted `(kGlue, sGlue, c, dGlue)` overheads from finite-control BGV circular security (the
+  concrete form of the novel `RLWE.BGV.CircularSecure` assumption).
 * `Cslib.Crypto.RLWE.BGV.decryptFailProb_le_of_tail`,
   `Cslib.Crypto.RLWE.BGV.decryptFailProb_le_sum_coords`,
   `Cslib.Crypto.RLWE.BGV.decryptFailProb_le_mul_of_coordTail`,
@@ -119,69 +121,72 @@ private theorem twoHop_map_advantage_le {real ideal enc₀ enc₁ : PMF (List Bo
     (add_le_add (congrArg (Game.advantage _) (hi hi₀)).le
       ((Game.advantage_comm _ _).trans (congrArg (Game.advantage _) (hi hi₁))).le)
 
-private theorem twoHop_controlWithin_of_pairMap {real ideal enc₀ enc₁ : ℕ → PMF (List Bool)}
+private theorem twoHop_controlWithin_of_pairMap
     {f₀ f₁ : ℕ × List Bool → List Bool}
     (hf₀ : ComputableInPolyTime f₀ (encProd encUnary encBits) encBits)
-    (hf₁ : ComputableInPolyTime f₁ (encProd encUnary encBits) encBits)
-    (hr₀ : ∀ κ, (real κ).map (fun w => f₀ (κ, w)) = enc₀ κ)
-    (hr₁ : ∀ κ, (real κ).map (fun w => f₁ (κ, w)) = enc₁ κ)
-    (hi₀ : ∀ κ, (ideal κ).map (fun w => f₀ (κ, w)) = ideal κ)
-    (hi₁ : ∀ κ, (ideal κ).map (fun w => f₁ (κ, w)) = ideal κ)
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hbase : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (real κ) (W κ))
-      (fun W κ => distinguishingGame (ideal κ) (W κ))
-      WithinDistinguisherControl ε) :
+    (hf₁ : ComputableInPolyTime f₁ (encProd encUnary encBits) encBits) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame (enc₀ κ) (W κ))
-        (fun W κ => distinguishingGame (enc₁ κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)) := by
+      ∀ {real ideal enc₀ enc₁ : ℕ → PMF (List Bool)},
+        (∀ κ, (real κ).map (fun w => f₀ (κ, w)) = enc₀ κ) →
+        (∀ κ, (real κ).map (fun w => f₁ (κ, w)) = enc₁ κ) →
+        (∀ κ, (ideal κ).map (fun w => f₀ (κ, w)) = ideal κ) →
+        (∀ κ, (ideal κ).map (fun w => f₁ (κ, w)) = ideal κ) →
+        ∀ {ε : ℕ → ControlProfile → ℝ≥0},
+          Game.IndistinguishableWithin
+            (fun W κ => distinguishingGame (real κ) (W κ))
+            (fun W κ => distinguishingGame (ideal κ) (W κ))
+            WithinDistinguisherControl ε →
+          Game.IndistinguishableWithin
+            (fun W κ => distinguishingGame (enc₀ κ) (W κ))
+            (fun W κ => distinguishingGame (enc₁ κ) (W κ))
+            WithinDistinguisherControl
+            (fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hprof, _⟩ :=
     exists_withinDistinguisherControl_pairMap hf₀ hf₁
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {_ _ _ _} hr₀ hr₁ hi₀ hi₁ {_} hbase κ B W hW => ?_⟩
   obtain ⟨hW₀, hW₁⟩ := hprof κ B W hW
   let B' := prepareControlProfile kGlue sGlue c dGlue B
   exact (twoHop_map_advantage_le (W κ) (hr₀ κ) (hr₁ κ) (hi₀ κ) (hi₁ κ)).trans
     ((add_le_add (hbase κ B' _ hW₀) (hbase κ B' _ hW₁)).trans_eq (two_mul _).symm)
 
-private theorem twoHop_controlWithin_upTo_of_pairMap {real ideal enc₀ enc₁ : ℕ → PMF (List Bool)}
+private theorem twoHop_controlWithin_upTo_of_pairMap
     {f₀ f₁ : ℕ × List Bool → List Bool}
     (hf₀ : ComputableInPolyTime f₀ (encProd encUnary encBits) encBits)
-    (hf₁ : ComputableInPolyTime f₁ (encProd encUnary encBits) encBits)
-    (hr₀ : ∀ κ, (real κ).map (fun w => f₀ (κ, w)) = enc₀ κ)
-    (hr₁ : ∀ κ, (real κ).map (fun w => f₁ (κ, w)) = enc₁ κ)
-    (hi₀ : ∀ κ, (ideal κ).map (fun w => f₀ (κ, w)) = ideal κ)
-    (hi₁ : ∀ κ, (ideal κ).map (fun w => f₁ (κ, w)) = ideal κ)
-    (maxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hbase : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (real κ) (W κ))
-      (fun W κ => distinguishingGame (ideal κ) (W κ))
-      (WithinDistinguisherControlUpTo maxLen) ε) :
+    (hf₁ : ComputableInPolyTime f₁ (encProd encUnary encBits) encBits) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame (enc₀ κ) (W κ))
-        (fun W κ => distinguishingGame (enc₁ κ) (W κ))
-        (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (maxLen k)))
-        (fun κ budget =>
-          2 * ε κ (prepareControlBudget kGlue sGlue c dGlue maxLen budget κ)) := by
+      ∀ {real ideal enc₀ enc₁ : ℕ → PMF (List Bool)},
+        (∀ κ, (real κ).map (fun w => f₀ (κ, w)) = enc₀ κ) →
+        (∀ κ, (real κ).map (fun w => f₁ (κ, w)) = enc₁ κ) →
+        (∀ κ, (ideal κ).map (fun w => f₀ (κ, w)) = ideal κ) →
+        (∀ κ, (ideal κ).map (fun w => f₁ (κ, w)) = ideal κ) →
+        ∀ (maxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0},
+          Game.IndistinguishableWithin
+            (fun W κ => distinguishingGame (real κ) (W κ))
+            (fun W κ => distinguishingGame (ideal κ) (W κ))
+            (WithinDistinguisherControlUpTo maxLen) ε →
+          Game.IndistinguishableWithin
+            (fun W κ => distinguishingGame (enc₀ κ) (W κ))
+            (fun W κ => distinguishingGame (enc₁ κ) (W κ))
+            (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (maxLen k)))
+            (fun κ budget =>
+              2 * ε κ (prepareControlBudget kGlue sGlue c dGlue maxLen budget κ)) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, _, hup⟩ :=
     exists_withinDistinguisherControl_pairMap hf₀ hf₁
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ budget W hW => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd,
+    fun {_ _ _ _} hr₀ hr₁ hi₀ hi₁ maxLen {_} hbase κ budget W hW => ?_⟩
   obtain ⟨hW₀, hW₁⟩ := hup maxLen κ budget W hW
   let b' := prepareControlBudget kGlue sGlue c dGlue maxLen budget κ
   exact (twoHop_map_advantage_le (W κ) (hr₀ κ) (hr₁ κ) (hi₀ κ) (hi₁ κ)).trans
     ((add_le_add (hbase κ b' _ hW₀) (hbase κ b' _ hW₁)).trans_eq (two_mul _).symm)
 
-/-- **Concrete RLWE-to-BGV single-ciphertext confidentiality (`ControlProfile`)**: a finite-control
-rank-1 `ModuleLWE` bound `ε` transfers to a concrete BGV fixed-message indistinguishability bound
+/-- **Concrete RLWE-to-BGV single-ciphertext confidentiality (`ControlProfile`)**: with uniform
+reduction overheads `(kGlue, sGlue, c, dGlue)` fixed solely from `(q, t, m₀, m₁)` ahead of
+`secret`, `error`, `hcop`, `ε`, `κ`, `B`, and `W`, any finite-control rank-1 `ModuleLWE` bound `ε`
+transfers to a concrete BGV fixed-message indistinguishability bound
 `2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)` for preselected polynomial-time computable
-messages `m₀, m₁`, with uniform `(kGlue, sGlue, c, dGlue)` independent of `κ` and `W`. -/
+messages `m₀, m₁`. -/
 theorem fixedMessageControlWithin_of_moduleLWE (d q t : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ))
     (hq : ComputableInPolyTime q encUnary encNat)
     (ht : ComputableInPolyTime t encUnary encNat)
     (hm₀ : ComputableInPolyTime
@@ -189,39 +194,43 @@ theorem fixedMessageControlWithin_of_moduleLWE (d q t : ℕ → ℕ) [∀ κ, Ne
       encUnary (encList encNat))
     (hm₁ : ComputableInPolyTime
       (fun κ => coeffResidues (castPoly (q := q κ) (centerLiftPoly (m₁ κ))))
-      encUnary (encList encNat))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hlwe : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d q) κ =>
-        ModuleLWE.realGame (secret κ) (error κ) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) d q) ε) :
+      encUnary (encList encNat)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
-          (fun k => polyLaw (error k)) m₀ κ) (W κ))
-        (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
-          (fun k => polyLaw (error k)) m₁ κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)) :=
-  twoHop_controlWithin_of_pairMap (computableInPolyTime_scaleShiftWord hq ht hm₀)
-    (computableInPolyTime_scaleShiftWord hq ht hm₁)
-    (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₀ κ (hcop κ))
-    (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₁ κ (hcop κ))
-    (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₀ κ (hcop κ))
-    (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₁ κ (hcop κ)) fun κ B W hW => by
-      simpa only [ModuleLWE.distinguishingGame_realEnsemble,
-        ModuleLWE.distinguishingGame_uniformEnsemble] using
-        hlwe κ B _ (withinModuleLWEControl_ofWords hW)
+      ∀ (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))),
+        (∀ κ, Nat.Coprime (t κ) (q κ)) →
+        ∀ {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d q) κ =>
+            ModuleLWE.realGame (secret κ) (error κ) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) d q) ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
+            (fun k => polyLaw (error k)) m₀ κ) (W κ))
+          (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
+            (fun k => polyLaw (error k)) m₁ κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hhop⟩ :=
+    twoHop_controlWithin_of_pairMap (computableInPolyTime_scaleShiftWord hq ht hm₀)
+      (computableInPolyTime_scaleShiftWord hq ht hm₁)
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun secret error hcop {_} hlwe =>
+    hhop (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₀ κ (hcop κ))
+      (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₁ κ (hcop κ))
+      (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₀ κ (hcop κ))
+      (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₁ κ (hcop κ)) fun κ B W hW => ?_⟩
+  simpa only [ModuleLWE.distinguishingGame_realEnsemble,
+    ModuleLWE.distinguishingGame_uniformEnsemble] using
+    hlwe κ B _ (withinModuleLWEControl_ofWords hW)
 
 /-- **Concrete RLWE-to-BGV single-ciphertext confidentiality (scalar `StageControlBudget` `UpTo`)**:
-a bounded-length finite-control rank-1 `ModuleLWE` bound transfers to scalar `StageControlBudget`
-BGV indistinguishability. Because `ModuleLWE.encInput` word length varies with `(d, q)`, `lweMaxLen`
-is caller-supplied. -/
+with uniform reduction overheads `(kGlue, sGlue, c, dGlue)` fixed solely from `(q, t, m₀, m₁)`
+ahead of `secret`, `error`, `hcop`, `lweMaxLen`, and `ε`, any bounded-length finite-control rank-1
+`ModuleLWE` bound transfers to scalar `StageControlBudget` BGV indistinguishability. Because
+`ModuleLWE.encInput` word length varies with `(d, q)`, `lweMaxLen` is caller-supplied after fixing
+the reduction overheads. -/
 theorem fixedMessageControlWithin_upTo_of_moduleLWE (d q t : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ))
     (hq : ComputableInPolyTime q encUnary encNat)
     (ht : ComputableInPolyTime t encUnary encNat)
     (hm₀ : ComputableInPolyTime
@@ -229,43 +238,47 @@ theorem fixedMessageControlWithin_upTo_of_moduleLWE (d q t : ℕ → ℕ) [∀ �
       encUnary (encList encNat))
     (hm₁ : ComputableInPolyTime
       (fun κ => coeffResidues (castPoly (q := q κ) (centerLiftPoly (m₁ κ))))
-      encUnary (encList encNat))
-    (lweMaxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hlwe : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d q) κ =>
-        ModuleLWE.realGame (secret κ) (error κ) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControlUpTo (fun _ => 1) (fun _ => 1) d q lweMaxLen) ε) :
+      encUnary (encList encNat)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
-          (fun k => polyLaw (error k)) m₀ κ) (W κ))
-        (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
-          (fun k => polyLaw (error k)) m₁ κ) (W κ))
-        (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (lweMaxLen k)))
-        (fun κ b => 2 * ε κ (prepareControlBudget kGlue sGlue c dGlue lweMaxLen b κ)) :=
-  twoHop_controlWithin_upTo_of_pairMap (computableInPolyTime_scaleShiftWord hq ht hm₀)
-    (computableInPolyTime_scaleShiftWord hq ht hm₁)
-    (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₀ κ (hcop κ))
-    (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₁ κ (hcop κ))
-    (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₀ κ (hcop κ))
-    (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₁ κ (hcop κ)) lweMaxLen fun κ b W hW => by
-      simpa only [ModuleLWE.distinguishingGame_realEnsemble,
-        ModuleLWE.distinguishingGame_uniformEnsemble] using
-        hlwe κ b _ (withinModuleLWEControlUpTo_ofWords hW)
+      ∀ (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))),
+        (∀ κ, Nat.Coprime (t κ) (q κ)) →
+        ∀ (lweMaxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d q) κ =>
+            ModuleLWE.realGame (secret κ) (error κ) (D κ))
+          (fun D κ => ModuleLWE.randomGame (D κ))
+          (WithinModuleLWEControlUpTo (fun _ => 1) (fun _ => 1) d q lweMaxLen) ε →
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
+            (fun k => polyLaw (error k)) m₀ κ) (W κ))
+          (fun W κ => distinguishingGame (encodedEnsemble d q t (fun k => polyLaw (secret k))
+            (fun k => polyLaw (error k)) m₁ κ) (W κ))
+          (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (lweMaxLen k)))
+          (fun κ b => 2 * ε κ (prepareControlBudget kGlue sGlue c dGlue lweMaxLen b κ)) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hhop⟩ :=
+    twoHop_controlWithin_upTo_of_pairMap (computableInPolyTime_scaleShiftWord hq ht hm₀)
+      (computableInPolyTime_scaleShiftWord hq ht hm₁)
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun secret error hcop lweMaxLen {_} hlwe =>
+    hhop (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₀ κ (hcop κ))
+      (fun κ => realEnsemble_map_scaleShiftWord d q t secret error m₁ κ (hcop κ))
+      (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₀ κ (hcop κ))
+      (fun κ => uniformEnsemble_map_scaleShiftWord d q t m₁ κ (hcop κ)) lweMaxLen
+      fun κ b W hW => ?_⟩
+  simpa only [ModuleLWE.distinguishingGame_realEnsemble,
+    ModuleLWE.distinguishingGame_uniformEnsemble] using
+    hlwe κ b _ (withinModuleLWEControlUpTo_ofWords hW)
 
 /-! ### Section 2: Concrete Joint `(evk, ct)` Confidentiality and Sample Projection -/
 
-/-- **Concrete joint `(evk, ct)` confidentiality (`ControlProfile`)**: under the concrete form
-`hcirc` of the novel `RLWE.BGV.CircularSecure` assumption on `(circularRealEnsemble,
-circularIdealEnsemble)`, preselected polynomial-time computable messages `m₀, m₁` satisfy joint
-`(rlk, autk, ct(m))` finite-control indistinguishability with bound
-`2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)`. -/
-theorem evalKeyFixedMessageControlWithin_of_circularSecure (d q t b ℓ k : ℕ → ℕ)
-    [∀ κ, NeZero (q κ)] (hk : ∀ κ, Odd (k κ))
-    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+/-- **Concrete joint `(evk, ct)` confidentiality (`ControlProfile`)**: with uniform reduction
+overheads `(kGlue, sGlue, c, dGlue)` fixed solely from `(q, t, m₀, m₁)` ahead of `(b, ℓ, k, hk)`,
+`secret`, `error`, `hcop`, and `ε`, the concrete form `hcirc` of the novel
+`RLWE.BGV.CircularSecure` assumption on `(circularRealEnsemble, circularIdealEnsemble)` implies
+joint `(rlk, autk, ct(m))` finite-control indistinguishability for preselected polynomial-time
+computable messages `m₀, m₁` with bound `2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)`. -/
+theorem evalKeyFixedMessageControlWithin_of_circularSecure (d q t : ℕ → ℕ)
+    [∀ κ, NeZero (q κ)]
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ))
     (hq : ComputableInPolyTime q encUnary encNat)
     (ht : ComputableInPolyTime t encUnary encNat)
     (hm₀ : ComputableInPolyTime
@@ -273,36 +286,41 @@ theorem evalKeyFixedMessageControlWithin_of_circularSecure (d q t b ℓ k : ℕ 
       encUnary (encList encNat))
     (hm₁ : ComputableInPolyTime
       (fun κ => coeffResidues (castPoly (q := q κ) (centerLiftPoly (m₁ κ))))
-      encUnary (encList encNat))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hcirc : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
-      (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
-      WithinDistinguisherControl ε) :
+      encUnary (encList encNat)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ =>
-          distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₀ κ) (W κ))
-        (fun W κ =>
-          distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₁ κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)) :=
-  twoHop_controlWithin_of_pairMap (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₀)
-    (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₁)
-    (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₀ κ (hcop κ))
-    (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₁ κ (hcop κ))
-    (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₀ κ (hcop κ))
-    (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₁ κ (hcop κ)) hcirc
+      ∀ (b ℓ k : ℕ → ℕ) (hk : ∀ κ, Odd (k κ))
+        (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))),
+        (∀ κ, Nat.Coprime (t κ) (q κ)) →
+        ∀ {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
+          (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+          WithinDistinguisherControl ε →
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₀ κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₁ κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue B)) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hhop⟩ :=
+    twoHop_controlWithin_of_pairMap (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₀)
+      (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₁)
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun b ℓ k hk secret error hcop {_} hcirc =>
+    hhop (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₀ κ (hcop κ))
+      (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₁ κ (hcop κ))
+      (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₀ κ (hcop κ))
+      (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₁ κ (hcop κ)) hcirc⟩
 
-/-- **Concrete joint `(evk, ct)` confidentiality (scalar `StageControlBudget` `UpTo`)**: under
-the bounded-length concrete form of the novel `RLWE.BGV.CircularSecure` assumption for
-caller-supplied input-length threshold `circMaxLen`, preselected `m₀, m₁` satisfy joint
-`(rlk, autk, ct(m))` indistinguishability under scalar `StageControlBudget`. -/
-theorem evalKeyFixedMessageControlWithin_upTo_of_circularSecure (d q t b ℓ k : ℕ → ℕ)
-    [∀ κ, NeZero (q κ)] (hk : ∀ κ, Odd (k κ))
-    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+/-- **Concrete joint `(evk, ct)` confidentiality (scalar `StageControlBudget` `UpTo`)**: with
+uniform reduction overheads `(kGlue, sGlue, c, dGlue)` fixed solely from `(q, t, m₀, m₁)` ahead of
+`(b, ℓ, k, hk)`, `secret`, `error`, `hcop`, `circMaxLen`, and `ε`, the bounded-length concrete form
+of the novel `RLWE.BGV.CircularSecure` assumption for caller-supplied input-length threshold
+`circMaxLen` implies joint `(rlk, autk, ct(m))` indistinguishability under scalar
+`StageControlBudget`. -/
+theorem evalKeyFixedMessageControlWithin_upTo_of_circularSecure (d q t : ℕ → ℕ)
+    [∀ κ, NeZero (q κ)]
     (m₀ m₁ : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) (q κ))
     (hq : ComputableInPolyTime q encUnary encNat)
     (ht : ComputableInPolyTime t encUnary encNat)
     (hm₀ : ComputableInPolyTime
@@ -310,80 +328,93 @@ theorem evalKeyFixedMessageControlWithin_upTo_of_circularSecure (d q t b ℓ k :
       encUnary (encList encNat))
     (hm₁ : ComputableInPolyTime
       (fun κ => coeffResidues (castPoly (q := q κ) (centerLiftPoly (m₁ κ))))
-      encUnary (encList encNat))
-    (circMaxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hcirc : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
-      (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
-      (WithinDistinguisherControlUpTo circMaxLen) ε) :
+      encUnary (encList encNat)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ =>
-          distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₀ κ) (W κ))
-        (fun W κ =>
-          distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₁ κ) (W κ))
-        (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (circMaxLen k)))
-        (fun κ budget =>
-          2 * ε κ (prepareControlBudget kGlue sGlue c dGlue circMaxLen budget κ)) :=
-  twoHop_controlWithin_upTo_of_pairMap (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₀)
-    (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₁)
-    (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₀ κ (hcop κ))
-    (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₁ κ (hcop κ))
-    (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₀ κ (hcop κ))
-    (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₁ κ (hcop κ))
-    circMaxLen hcirc
+      ∀ (b ℓ k : ℕ → ℕ) (hk : ∀ κ, Odd (k κ))
+        (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ))),
+        (∀ κ, Nat.Coprime (t κ) (q κ)) →
+        ∀ (circMaxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
+          (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+          (WithinDistinguisherControlUpTo circMaxLen) ε →
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₀ κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (evalKeyEncodedEnsemble d q t b ℓ k hk secret error m₁ κ) (W κ))
+          (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (circMaxLen k)))
+          (fun κ budget =>
+            2 * ε κ (prepareControlBudget kGlue sGlue c dGlue circMaxLen budget κ)) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hhop⟩ :=
+    twoHop_controlWithin_upTo_of_pairMap (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₀)
+      (computableInPolyTime_evalKeyScaleShiftWord hq ht hm₁)
+  exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun b ℓ k hk secret error hcop circMaxLen {_} hcirc =>
+    hhop (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₀ κ (hcop κ))
+      (fun κ => circularRealEnsemble_map_evalKeyScaleShiftWord _ _ _ _ _ _ _ _ _ m₁ κ (hcop κ))
+      (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₀ κ (hcop κ))
+      (fun κ => circularIdealEnsemble_map_evalKeyScaleShiftWord d q t ℓ m₁ κ (hcop κ))
+      circMaxLen hcirc⟩
 
-/-- Concrete sample projection (`ControlProfile`): a finite-control circular-security bound implies
-a concrete word-level rank-1 `ModuleLWE` bound with `prepareControlProfile` overhead. -/
-theorem moduleLWEControlWithin_of_circularControlWithin (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
-    (hk : ∀ κ, Odd (k κ)) (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hcirc : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
-      (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
-      WithinDistinguisherControl ε) :
+/-- Concrete sample projection (`ControlProfile`): universal reduction overheads
+`(kGlue, sGlue, c, dGlue)` independent of all ring/key parameters `(d, q, t, b, ℓ, k)`, laws
+`(secret, error)`, and error bound `ε` transfer any finite-control circular-security bound to a
+concrete word-level rank-1 `ModuleLWE` bound with `prepareControlProfile` overhead. -/
+theorem moduleLWEControlWithin_of_circularControlWithin :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ =>
-          distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ)
-            (W κ))
-        (fun W κ =>
-          distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ B => ε κ (prepareControlProfile kGlue sGlue c dGlue B)) := by
+      ∀ (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+        (hk : ∀ κ, Odd (k κ))
+        (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
+          (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+          WithinDistinguisherControl ε →
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame
+              (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ B => ε κ (prepareControlProfile kGlue sGlue c dGlue B)) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hprof, _⟩ :=
     exists_withinDistinguisherControl_map computableInPolyTime_evalKeySampleProj
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd,
+    fun d q t b ℓ k _ hk secret error {_} hcirc κ B W hW => ?_⟩
   dsimp only
   rw [← circularRealEnsemble_map_evalKeySampleProj d q t b ℓ k hk secret error κ,
     ← circularIdealEnsemble_map_evalKeySampleProj d q ℓ κ]
   simpa only [distinguishingGame_map_eq] using
     hcirc κ (prepareControlProfile kGlue sGlue c dGlue B) _ (hprof κ B W hW)
 
-/-- Concrete sample projection (scalar `StageControlBudget` `UpTo`): bounded-length finite-control
-circular security (for caller-supplied length threshold `circMaxLen`) implies a concrete
+/-- Concrete sample projection (scalar `StageControlBudget` `UpTo`): universal reduction overheads
+`(kGlue, sGlue, c, dGlue)` independent of `(d, q, t, b, ℓ, k)`, `(secret, error)`, `circMaxLen`,
+and `ε` transfer any bounded-length finite-control circular-security bound to a concrete
 bounded-length word-level rank-1 `ModuleLWE` bound. -/
-theorem moduleLWEControlWithin_upTo_of_circularControlWithin (d q t b ℓ k : ℕ → ℕ)
-    [∀ κ, NeZero (q κ)] (hk : ∀ κ, Odd (k κ))
-    (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
-    (circMaxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hcirc : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
-      (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
-      (WithinDistinguisherControlUpTo circMaxLen) ε) :
+theorem moduleLWEControlWithin_upTo_of_circularControlWithin :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ =>
-          distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ)
-            (W κ))
-        (fun W κ =>
-          distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
-        (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (circMaxLen k)))
-        (fun κ budget =>
-          ε κ (prepareControlBudget kGlue sGlue c dGlue circMaxLen budget κ)) := by
+      ∀ (d q t b ℓ k : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+        (hk : ∀ κ, Odd (k κ))
+        (secret error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
+        (circMaxLen : ℕ → ℕ) {ε : ℕ → StageControlBudget → ℝ≥0},
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame (circularRealEnsemble d q t b ℓ k hk secret error κ) (W κ))
+          (fun W κ => distinguishingGame (circularIdealEnsemble d q ℓ κ) (W κ))
+          (WithinDistinguisherControlUpTo circMaxLen) ε →
+        Game.IndistinguishableWithin
+          (fun W κ =>
+            distinguishingGame
+              (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) d q secret error κ) (W κ))
+          (fun W κ =>
+            distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ) (W κ))
+          (WithinDistinguisherControlUpTo (fun k => gluePoly c dGlue (circMaxLen k)))
+          (fun κ budget =>
+            ε κ (prepareControlBudget kGlue sGlue c dGlue circMaxLen budget κ)) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, _, hup⟩ :=
     exists_withinDistinguisherControl_map computableInPolyTime_evalKeySampleProj
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ budget W hW => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd,
+    fun d q t b ℓ k _ hk secret error circMaxLen {_} hcirc κ budget W hW => ?_⟩
   dsimp only
   rw [← circularRealEnsemble_map_evalKeySampleProj d q t b ℓ k hk secret error κ,
     ← circularIdealEnsemble_map_evalKeySampleProj d q ℓ κ]
@@ -546,9 +577,12 @@ private theorem polyLaw_map_cast_coeffs {d q : ℕ} (law : PMF (Negacyclic ℤ d
   rfl
 
 /-- **Coupled leveled correctness and single-ciphertext privacy `< 1` regime criterion**:
-for a parameter family `P κ : LeveledParams (d κ) (t κ) (L κ)` with shared bounded-support integer
-secret law `secretIntLaw κ` and shared integer error law `errorIntLaw κ` at top-level modulus
-`(P κ).q (L κ)`, when `N κ * d κ * p_coord κ < 1`, `(P κ).SatisfiesChain`, `2 * (A κ * B κ) < q 0`,
+for a parameter family `P κ : LeveledParams (d κ) (t κ) (L κ)` and polynomial-time computable
+top-level modulus `(P κ).q (L κ)`, plaintext modulus `t κ`, and message pair `(m₀, m₁)`, fixed
+reduction overheads `(kGlue, sGlue, c, dGlue)` exist ahead of the shared bounded-support integer
+secret law `secretIntLaw κ`, shared integer error law `errorIntLaw κ`, relinearization keys `rlk`,
+circuit inputs, noise margins `(p_coord, B)`, and concrete rank-1 `ModuleLWE` bound `ε` such that
+whenever `N κ * d κ * p_coord κ < 1`, `(P κ).SatisfiesChain`, `2 * (A κ * B κ) < q 0`,
 `Nat.Coprime (t κ) ((P κ).q (L κ))`, and for every fixed polynomially bounded `ControlProfile`
 `prof` the rank-1 `ModuleLWE` concrete error satisfies `2 * ε κ prof < 1` for all sufficiently
 large `κ` (`∀ᶠ κ in Filter.atTop`, as implied by negligibility along every polynomial profile;
@@ -564,25 +598,9 @@ fixing `prof` before `κ` avoids collapsing to a per-`κ` statistical TVD bound)
    sufficiently large `κ` along every fixed polynomial profile `prof` (`evalKey` privacy with
    `(rlk, autk, ct)` is handled separately in
    `evalKeyFixedMessageControlWithin_of_circularSecure`). -/
-theorem bgvRegime_lt_one_of_margins {d t L N A B_e : ℕ → ℕ}
+theorem bgvRegime_lt_one_of_margins {d t L : ℕ → ℕ}
     (P : ∀ κ, LeveledParams (d κ) (t κ) (L κ)) [∀ κ, NeZero ((P κ).q (L κ))]
-    (secretIntLaw errorIntLaw : ∀ κ, PMF (Negacyclic ℤ (d κ)))
-    (hs_supp : ∀ κ s, s ∈ (secretIntLaw κ).support → ∀ i : Fin (d κ), |s.coeffs i| ≤ (P κ).secretBd)
-    (rlk : ∀ κ, Negacyclic ℤ (d κ) → ∀ j, KeySwitchKey (d κ) ((P κ).q j) ((P κ).ksLen j))
-    (e_rlk : ∀ κ, Negacyclic ℤ (d κ) → ∀ j, Fin ((P κ).ksLen j) → Negacyclic ℤ (d κ))
-    (hrlk : ∀ κ s, s ∈ (secretIntLaw κ).support →
-      (P κ).ValidRelinKeys s (rlk κ s) (e_rlk κ s))
-    (hN : ∀ κ, 0 < N κ) (inputs : ∀ κ, Fin (N κ) → Negacyclic (ZMod (t κ)) (d κ))
-    (a : ∀ κ, Fin (N κ) → Negacyclic (ZMod ((P κ).q (L κ))) (d κ))
-    (hbd : ∀ κ, t κ / 2 + t κ * B_e κ ≤ (P κ).freshBd)
-    {p_coord B : ℕ → ℝ}
-    (htail : ∀ κ, ∀ i : Fin (d κ),
-      ((errorIntLaw κ).toOuterMeasure {e | (B_e κ : ℤ) < |e.coeffs i|}).toReal ≤ p_coord κ)
-    (hfail_lt : ∀ κ, (N κ : ℝ) * (d κ : ℝ) * p_coord κ < 1)
-    (hchain : ∀ κ, (P κ).SatisfiesChain (A κ) (B κ))
-    (hdec : ∀ κ, 2 * ((A κ : ℝ) * B κ) < ((P κ).q 0 : ℝ))
     (m₀ m₁ : ∀ κ, Negacyclic (ZMod (t κ)) (d κ))
-    (hcop : ∀ κ, Nat.Coprime (t κ) ((P κ).q (L κ)))
     (hqF : ComputableInPolyTime (fun κ => (P κ).q (L κ)) encUnary encNat)
     (htF : ComputableInPolyTime t encUnary encNat)
     (hm₀ : ComputableInPolyTime
@@ -590,50 +608,77 @@ theorem bgvRegime_lt_one_of_margins {d t L N A B_e : ℕ → ℕ}
       encUnary (encList encNat))
     (hm₁ : ComputableInPolyTime
       (fun κ => coeffResidues (castPoly (q := (P κ).q (L κ)) (centerLiftPoly (m₁ κ))))
-      encUnary (encList encNat))
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hlwe : Game.IndistinguishableWithin
-      (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d (fun κ => (P κ).q (L κ))) κ =>
-        ModuleLWE.realGame
-          ((secretIntLaw κ).map fun s _ => (castPoly (q := (P κ).q (L κ)) s).coeffs)
-          ((errorIntLaw κ).map fun e _ => (castPoly (q := (P κ).q (L κ)) e).coeffs) (D κ))
-      (fun D κ => ModuleLWE.randomGame (D κ))
-      (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) d (fun κ => (P κ).q (L κ))) ε)
-    (hpriv_lt : ∀ prof, PolynomiallyBounded prof.profile →
-      ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) :
-    let inputsNat (κ idx : ℕ) : Negacyclic (ZMod (t κ)) (d κ) :=
-      inputs κ ⟨idx % N κ, Nat.mod_lt idx (hN κ)⟩
-    let ctsOf (κ : ℕ) (s_int : Negacyclic ℤ (d κ))
-        (e_vec : Fin (N κ) → Negacyclic ℤ (d κ)) (idx : ℕ) :
-        Ciphertext (d κ) ((P κ).q (L κ)) :=
-      encrypt (t κ) (castPoly (q := (P κ).q (L κ)) s_int)
-        (a κ ⟨idx % N κ, Nat.mod_lt idx (hN κ)⟩)
-        (e_vec ⟨idx % N κ, Nat.mod_lt idx (hN κ)⟩) (inputsNat κ idx)
-    (∀ κ, 0 < 1 - (N κ : ℝ) * (d κ : ℝ) * p_coord κ ∧
-      1 - (N κ : ℝ) * (d κ : ℝ) * p_coord κ ≤
-        (((secretIntLaw κ).bind fun s_int =>
-            (Cslib.Probability.PMF.iid (errorIntLaw κ) (N κ)).map fun e_vec =>
-              (s_int, e_vec)).toOuterMeasure
-          {p | ∀ c : Circuit (d κ) (t κ) (L κ) 0, c.maxAddFactor ≤ A κ →
-            decrypt (t κ) (castPoly (q := (P κ).q 0) p.1)
-              (c.evalCt (P κ) (rlk κ p.1) (ctsOf κ p.1 p.2)) =
-              c.evalPlain (inputsNat κ)}).toReal) ∧
-    (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (fun W κ => distinguishingGame
-          (encodedEnsemble d (fun k => (P k).q (L k)) t
-            (fun k => (secretIntLaw k).map (castPoly (q := (P k).q (L k))))
-            (fun k => (errorIntLaw k).map (castPoly (q := (P k).q (L k)))) m₀ κ) (W κ))
-        (fun W κ => distinguishingGame
-          (encodedEnsemble d (fun k => (P k).q (L k)) t
-            (fun k => (secretIntLaw k).map (castPoly (q := (P k).q (L k))))
-            (fun k => (errorIntLaw k).map (castPoly (q := (P k).q (L k)))) m₁ κ) (W κ))
-        WithinDistinguisherControl
-        (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
-      (∀ prof, PolynomiallyBounded prof.profile →
-        ∀ᶠ κ in Filter.atTop,
-          2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1)) := by
-  refine ⟨fun κ => ⟨sub_pos.mpr (hfail_lt κ), ?_⟩, ?_⟩
+      encUnary (encList encNat)) :
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ {N A B_e : ℕ → ℕ}
+        (secretIntLaw errorIntLaw : ∀ κ, PMF (Negacyclic ℤ (d κ))),
+        (∀ κ s, s ∈ (secretIntLaw κ).support →
+          ∀ i : Fin (d κ), |s.coeffs i| ≤ (P κ).secretBd) →
+        ∀ (rlk : ∀ κ, Negacyclic ℤ (d κ) → ∀ j, KeySwitchKey (d κ) ((P κ).q j) ((P κ).ksLen j))
+          (e_rlk : ∀ κ, Negacyclic ℤ (d κ) → ∀ j, Fin ((P κ).ksLen j) → Negacyclic ℤ (d κ)),
+          (∀ κ s, s ∈ (secretIntLaw κ).support →
+            (P κ).ValidRelinKeys s (rlk κ s) (e_rlk κ s)) →
+          ∀ (hN : ∀ κ, 0 < N κ) (inputs : ∀ κ, Fin (N κ) → Negacyclic (ZMod (t κ)) (d κ))
+            (a : ∀ κ, Fin (N κ) → Negacyclic (ZMod ((P κ).q (L κ))) (d κ)),
+            (∀ κ, t κ / 2 + t κ * B_e κ ≤ (P κ).freshBd) →
+            ∀ {p_coord B : ℕ → ℝ},
+              (∀ κ, ∀ i : Fin (d κ),
+                ((errorIntLaw κ).toOuterMeasure {e | (B_e κ : ℤ) < |e.coeffs i|}).toReal ≤
+                  p_coord κ) →
+              (∀ κ, (N κ : ℝ) * (d κ : ℝ) * p_coord κ < 1) →
+              (∀ κ, (P κ).SatisfiesChain (A κ) (B κ)) →
+              (∀ κ, 2 * ((A κ : ℝ) * B κ) < ((P κ).q 0 : ℝ)) →
+              (∀ κ, Nat.Coprime (t κ) ((P κ).q (L κ))) →
+              ∀ {ε : ℕ → ControlProfile → ℝ≥0},
+                Game.IndistinguishableWithin
+                  (fun (D : ModuleLWE.Distinguisher (fun _ => 1) (fun _ => 1) d
+                    (fun κ => (P κ).q (L κ))) κ =>
+                    ModuleLWE.realGame
+                      ((secretIntLaw κ).map fun s _ => (castPoly (q := (P κ).q (L κ)) s).coeffs)
+                      ((errorIntLaw κ).map fun e _ => (castPoly (q := (P κ).q (L κ)) e).coeffs)
+                      (D κ))
+                  (fun D κ => ModuleLWE.randomGame (D κ))
+                  (WithinModuleLWEControl (fun _ => 1) (fun _ => 1) d
+                    (fun κ => (P κ).q (L κ))) ε →
+                (∀ prof, PolynomiallyBounded prof.profile →
+                  ∀ᶠ κ in Filter.atTop, 2 * ε κ prof < 1) →
+        let inputsNat (κ idx : ℕ) : Negacyclic (ZMod (t κ)) (d κ) :=
+          inputs κ ⟨idx % N κ, Nat.mod_lt idx (hN κ)⟩
+        let ctsOf (κ : ℕ) (s_int : Negacyclic ℤ (d κ))
+            (e_vec : Fin (N κ) → Negacyclic ℤ (d κ)) (idx : ℕ) :
+            Ciphertext (d κ) ((P κ).q (L κ)) :=
+          encrypt (t κ) (castPoly (q := (P κ).q (L κ)) s_int)
+            (a κ ⟨idx % N κ, Nat.mod_lt idx (hN κ)⟩)
+            (e_vec ⟨idx % N κ, Nat.mod_lt idx (hN κ)⟩) (inputsNat κ idx)
+        (∀ κ, 0 < 1 - (N κ : ℝ) * (d κ : ℝ) * p_coord κ ∧
+          1 - (N κ : ℝ) * (d κ : ℝ) * p_coord κ ≤
+            (((secretIntLaw κ).bind fun s_int =>
+                (Cslib.Probability.PMF.iid (errorIntLaw κ) (N κ)).map fun e_vec =>
+                  (s_int, e_vec)).toOuterMeasure
+              {p | ∀ c : Circuit (d κ) (t κ) (L κ) 0, c.maxAddFactor ≤ A κ →
+                decrypt (t κ) (castPoly (q := (P κ).q 0) p.1)
+                  (c.evalCt (P κ) (rlk κ p.1) (ctsOf κ p.1 p.2)) =
+                  c.evalPlain (inputsNat κ)}).toReal) ∧
+        Game.IndistinguishableWithin
+          (fun W κ => distinguishingGame
+            (encodedEnsemble d (fun k => (P k).q (L k)) t
+              (fun k => (secretIntLaw k).map (castPoly (q := (P k).q (L k))))
+              (fun k => (errorIntLaw k).map (castPoly (q := (P k).q (L k)))) m₀ κ) (W κ))
+          (fun W κ => distinguishingGame
+            (encodedEnsemble d (fun k => (P k).q (L k)) t
+              (fun k => (secretIntLaw k).map (castPoly (q := (P k).q (L k))))
+              (fun k => (errorIntLaw k).map (castPoly (q := (P k).q (L k)))) m₁ κ) (W κ))
+          WithinDistinguisherControl
+          (fun κ prof => 2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof)) ∧
+        (∀ prof, PolynomiallyBounded prof.profile →
+          ∀ᶠ κ in Filter.atTop,
+            2 * ε κ (prepareControlProfile kGlue sGlue c dGlue prof) < 1) := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hred⟩ :=
+    fixedMessageControlWithin_of_moduleLWE d (fun κ => (P κ).q (L κ)) t m₀ m₁ hqF htF hm₀ hm₁
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd,
+    fun {N A B_e} secretIntLaw errorIntLaw hs_supp rlk e_rlk hrlk hN inputs a hbd {p_coord B} htail
+      hfail_lt hchain hdec hcop {_} hlwe hpriv_lt => ⟨fun κ => ⟨sub_pos.mpr (hfail_lt κ), ?_⟩, ?_,
+        fun prof hprof => hpriv_lt _ (polynomiallyBounded_prepareSteps hprof)⟩⟩
   · rw [← one_mul (1 - (N κ : ℝ) * (d κ : ℝ) * p_coord κ)]
     refine Cslib.Probability.PMF.toOuterMeasure_bind_ge_mul _ _ (secretIntLaw κ).support _
       (sub_pos.mpr (hfail_lt κ)).le
@@ -644,13 +689,10 @@ theorem bgvRegime_lt_one_of_margins {d t L N A B_e : ℕ → ℕ}
       leveledEvalSuccessProb_ge_of_margins (P κ) (errorIntLaw κ) s (hs_supp κ s hs)
         (rlk κ s) (e_rlk κ s) (hrlk κ s hs) (hN κ) (inputs κ) (a κ) (hbd κ) (htail κ)
         (hchain κ) (hdec κ)
-  · obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hconc⟩ :=
-      fixedMessageControlWithin_of_moduleLWE d (fun κ => (P κ).q (L κ)) t
-        (fun κ => (secretIntLaw κ).map fun s _ => (castPoly (q := (P κ).q (L κ)) s).coeffs)
+  · simpa only [polyLaw_map_cast_coeffs] using
+      hred (fun κ => (secretIntLaw κ).map fun s _ => (castPoly (q := (P κ).q (L κ)) s).coeffs)
         (fun κ => (errorIntLaw κ).map fun e _ => (castPoly (q := (P κ).q (L κ)) e).coeffs)
-        m₀ m₁ hcop hqF htF hm₀ hm₁ hlwe
-    exact ⟨kGlue, sGlue, c, dGlue, hc, hd, by simpa only [polyLaw_map_cast_coeffs] using hconc,
-      fun prof hprof => hpriv_lt _ (polynomiallyBounded_prepareSteps hprof)⟩
+        hcop hlwe
 
 /-! ### Section 4: Concrete Finite-Control Breaks -/
 
