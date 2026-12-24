@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
-public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Prenex
+public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.LastQuantifier
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 
@@ -55,8 +55,6 @@ mapped to a graph without arcs, where the first player loses
   end of a play.
 * `Cslib.Complexity.GeneralizedGeography.geographyWins_formulaGraph`: the first player wins on the
   graph of a formula exactly when the existential player wins the game of the formula.
-* `Cslib.Complexity.GeneralizedGeography.updates_eq_getD_lastIdx`: a variable takes the value of
-  its last quantifier.
 * `Cslib.Complexity.GeneralizedGeography.reduce_mem_iff`,
   `Cslib.Complexity.GeneralizedGeography.computableInPolyTime_reduce`: the reduction is
   correct and polynomial-time.
@@ -77,6 +75,7 @@ namespace Cslib.Complexity
 namespace GeneralizedGeography
 
 open Cslib.Logic.PL Turing.MultiTapeTM
+open TQBF (lastIdx lastIdx_lt)
 
 /-! ### The graph of a formula -/
 
@@ -100,9 +99,6 @@ private def diamondArcs (j : ℕ) : List (ℕ × ℕ) :=
   [(topNode j, valueNode j false), (topNode j, valueNode j true),
     (valueNode j false, bottomNode j), (valueNode j true, bottomNode j),
     (bottomNode j, topNode (j + 1))]
-
-/-- The position of the last quantifier over `x` in the list `xs` of quantified variables. -/
-def lastIdx (xs : List ℕ) (x : ℕ) : ℕ := xs.length - 1 - xs.reverse.idxOf x
 
 /-- The arcs from the node of clause `i`: to the value node of `¬b` in the diamond of the last
 quantifier over `x`, for each literal `(x, b)` of the clause with a quantified variable. -/
@@ -253,11 +249,6 @@ theorem geographyWins_formulaGraph_iff {vis : List ℕ} {v : ℕ} :
   refine exists_congr fun w => ⟨fun ⟨h, _, h'⟩ => ⟨h, h'⟩, fun ⟨h, h'⟩ => ⟨h, ?_, h'⟩⟩
   exact List.mem_cons_of_mem _ (List.mem_map_of_mem (f := Prod.snd) h)
 
-private theorem lastIdx_lt {x : ℕ} (hx : x ∈ xs) : lastIdx xs x < xs.length := by
-  have := List.length_pos_of_mem hx
-  unfold lastIdx
-  omega
-
 /-- From a value node whose bottom is visited, the player to move loses. -/
 private theorem not_geographyWins_valueNode {vis : List ℕ} {j : ℕ} {c : Bool} (hj : j < xs.length)
     (hvis : bottomNode j ∈ vis) : ¬(formulaGraph xs ψ).GeographyWins vis (valueNode j c) := by
@@ -278,8 +269,8 @@ private theorem geographyWins_clauseNode {vis : List ℕ} {i : ℕ} (hi : i < ψ
     exact ⟨l, hl, hlx, hwvis⟩
   · rintro ⟨l, hl, hlx, hvis'⟩
     exact ⟨_, mk_clauseNode_mem_formulaArcs_iff.2 ⟨hi, l, hl, hlx, rfl⟩, hvis',
-      not_geographyWins_valueNode (lastIdx_lt hlx)
-        (List.mem_cons_of_mem _ (hvis _ (lastIdx_lt hlx)))⟩
+      not_geographyWins_valueNode (lastIdx_lt (List.ne_nil_of_mem hlx))
+        (List.mem_cons_of_mem _ (hvis _ (lastIdx_lt (List.ne_nil_of_mem hlx))))⟩
 
 /-- **The end of a play**: after the last diamond, the first player wins exactly when the chosen
 values satisfy the formula. -/
@@ -294,7 +285,7 @@ theorem geographyWins_topNode_length {z : List Bool} (hz : z.length = xs.length)
       (bottomNode_mem_visOf.2 (hz ▸ hj))), Clause.eval_eq_true_iff]
     refine exists_congr fun ⟨x, b⟩ => and_congr_right fun hl => ?_
     have hlx : x ∈ xs := hvars _ (List.getElem_mem hi) (x, b) hl
-    have hlt : lastIdx xs x < z.length := hz ▸ lastIdx_lt hlx
+    have hlt : lastIdx xs x < z.length := hz ▸ lastIdx_lt (List.ne_nil_of_mem hlx)
     simp only [List.mem_cons, valueNode_mem_visOf, not_or, hlx, hlt, true_and]
     cases z.getD (lastIdx xs x) false <;> cases b <;>
       simp [valueNode, clauseNode, chooserNode, Nat.pair_eq_pair]
@@ -374,49 +365,20 @@ end Game
 
 /-! ### The reduction -/
 
-/-- A variable takes the value of its last update. -/
-theorem updates_eq_getD_lastIdx (σ : ℕ → Bool) :
-    ∀ (xs : List ℕ) (z : List Bool), z.length = xs.length → ∀ x ∈ xs,
-      QBF.updates σ xs z x = z.getD (lastIdx xs x) false
-  | [], _, _, _, hx => absurd hx List.not_mem_nil
-  | _ :: _, [], hz, _, _ => absurd hz (by simp)
-  | v :: vs, b :: bs, hz, x, hx => by
-    rw [QBF.updates]
-    by_cases hxs : x ∈ vs
-    · have hlt : vs.reverse.idxOf x < vs.length := by
-        simpa using List.idxOf_lt_length_of_mem (List.mem_reverse.2 hxs)
-      rw [updates_eq_getD_lastIdx _ vs bs (Nat.succ.inj hz) x hxs, lastIdx, lastIdx,
-        List.reverse_cons, List.idxOf_append_of_mem (List.mem_reverse.2 hxs), List.length_cons,
-        show vs.length + 1 - 1 - vs.reverse.idxOf x = (vs.length - 1 - vs.reverse.idxOf x) + 1 by
-          omega, List.getD_cons_succ]
-    · obtain rfl : x = v := by simpa [hxs] using hx
-      simp [QBF.updates_of_notMem hxs, lastIdx,
-        List.idxOf_append_of_notMem (mt List.mem_reverse.1 hxs)]
-
 /-- **The reduction is correct**: the first player wins on the graph of an instance exactly when
 its formula is a true closed formula. -/
 theorem reduce_mem_iff (x : PrenexCNF) :
     reduce x ∈ GeneralizedGeography ↔ x ∈ TQBFCNF := by
   obtain ⟨ps, ψ⟩ := x
+  rw [mk_mem_TQBFCNF_iff_alternation]
   dsimp only [reduce]
   split_ifs with hall
-  · have hvars : ∀ c ∈ ψ, ∀ l ∈ c, l.1 ∈ QBF.roundVars ps := by
-      simpa only [List.all_eq_true, decide_eq_true_eq] using hall
-    have heven : Even (QBF.roundVars ps).length :=
+  all_goals simp only [List.all_eq_true, decide_eq_true_eq] at hall
+  · have heven : Even (QBF.roundVars ps).length :=
       ⟨ps.length, (QBF.length_roundVars ps).trans (two_mul _)⟩
-    rw [mem_GeneralizedGeography, geographyWins_formulaGraph heven hvars, mk_mem_TQBFCNF,
-      mem_TQBF_iff_of_closed ((QBF.closed_rounds_ofCNF_iff ps ψ).2 hvars) (fun _ => false),
-      QBF.eval_rounds_eq_true_iff, ← QBF.length_roundVars]
-    refine alternation_congr_of_length fun z hz => ?_
-    rw [QBF.eval_ofCNF]
-    refine Eq.congr_left (CNF.eval_congr fun v hv => ?_)
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.1 hv
-    obtain ⟨c, hc, hlc⟩ := List.mem_flatten.1 hl
-    exact (updates_eq_getD_lastIdx _ _ z
-      (sum_replicate_one (QBF.roundVars ps).length ▸ hz) l.1 (hvars c hc l hlc)).symm
-  · refine iff_of_false notMem_GeneralizedGeography_of_nil fun h => hall ?_
-    simpa only [List.all_eq_true, decide_eq_true_eq] using
-      (QBF.closed_rounds_ofCNF_iff ps ψ).1 (mk_mem_TQBFCNF.mp h).1
+    rw [mem_GeneralizedGeography, geographyWins_formulaGraph heven hall, QBF.length_roundVars]
+    exact (and_iff_right hall).symm
+  · exact iff_of_false notMem_GeneralizedGeography_of_nil fun h => hall h.1
 
 /-! ### Polynomial time -/
 
@@ -454,13 +416,6 @@ private theorem computableInPolyTime_diamondArcs {j : γ → ℕ}
   fun_prop [diamondArcs]
 
 attribute [local fun_prop] computableInPolyTime_diamondArcs
-
-@[fun_prop]
-theorem computableInPolyTime_lastIdx {xs : γ → List ℕ} {v : γ → ℕ}
-    (hxs : ComputableInPolyTime xs encIn (encList encNat))
-    (hv : ComputableInPolyTime v encIn encNat) :
-    ComputableInPolyTime (fun x => lastIdx (xs x) (v x)) encIn encUnary := by
-  fun_prop [lastIdx]
 
 private theorem computableInPolyTime_literalArcs {xs : γ → List ℕ} {i : γ → ℕ}
     {c : γ → Clause ℕ} (hxs : ComputableInPolyTime xs encIn (encList encNat))

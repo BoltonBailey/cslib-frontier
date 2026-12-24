@@ -59,6 +59,8 @@ The definitions follow Definitions 2 and 8-14. They differ as follows.
 ## Main results
 
 * `LabeledCSTN.isDynamicallyConsistentWithin_iff`: a long enough horizon makes no difference.
+* `LabeledCSTN.IsDynamic.history_eq`: scenarios that agree on what the first one observes before `t`
+  have the same history there.
 
 ## References
 
@@ -132,7 +134,7 @@ private theorem mem_times [Finite V] {s : P → Bool} {a : G} :
   simp [times]
 
 /-- Scenarios that agree on what the first one observes before `t` have the same history there. -/
-private theorem history_eq [LinearOrder G] [Finite V] (hσ : N.IsDynamic σ) (s₁ s₂ : P → Bool)
+theorem IsDynamic.history_eq [LinearOrder G] [Finite V] (hσ : N.IsDynamic σ) (s₁ s₂ : P → Bool)
     (t : G)
     (h : ∀ p, N.IsExecuted s₁ (N.obs p) → σ s₁ (N.obs p) < t → s₂ p = s₁ p) :
     N.history σ t s₁ = N.history σ t s₂ := by
@@ -163,7 +165,7 @@ private theorem IsDynamic.eq_of_lt [LinearOrder G] [Finite V] (hσ : N.IsDynamic
     {s₁ s₂ : P → Bool} {t : G}
     (he : N.history σ t s₁ = N.history σ t s₂) {y : V} (hy : N.IsExecuted s₁ y)
     (hlt : σ s₁ y < t) : N.IsExecuted s₂ y ∧ σ s₂ y = σ s₁ y :=
-  hσ s₁ s₂ y hy <| history_eq hσ s₁ s₂ _ fun p hp hpl =>
+  hσ s₁ s₂ y hy <| hσ.history_eq s₁ s₂ _ fun p hp hpl =>
     ((Set.ext_iff.mp he (p, s₁ p)).mp ⟨rfl, hp, hpl.trans hlt⟩).1.symm
 
 variable [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] {H M : G}
@@ -176,7 +178,7 @@ private theorem IsDynamicallyConsistent.within [Finite V] (hc : N.IsDynamicallyC
   refine ⟨fun s x => squeeze M (N.times σ s) (σ s x), fun s x y l hl hx hy =>
     CSTN.squeeze_le_add hM.le (hT hx) (hT hy) (hw x y l) (hv s x y l hl hx hy),
     fun s₁ s₂ x hx he => ?_, fun s x hx => ⟨CSTN.squeeze_nonneg hM.le (hT hx), ?_⟩⟩
-  · have he' := history_eq hσ s₁ s₂ (σ s₁ x) fun p hp hlt => ((Set.ext_iff.mp he (p, s₁ p)).mp
+  · have he' := hσ.history_eq s₁ s₂ (σ s₁ x) fun p hp hlt => ((Set.ext_iff.mp he (p, s₁ p)).mp
       ⟨rfl, hp, CSTN.squeeze_lt_squeeze hM (hT hp) hlt⟩).1.symm
     obtain ⟨h₁, h₂⟩ := hσ s₁ s₂ x hx he'
     refine ⟨h₁, ?_⟩

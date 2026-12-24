@@ -11,6 +11,7 @@ import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Checker
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Horizon
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.StrictHorizon
+import CslibFrontier.Computability.Complexity.Problems.ConditionalTemporalNetwork.Hardness
 
 /-! # Dynamic consistency of conditional simple temporal networks -/
 
@@ -185,3 +186,46 @@ register_result "hunsberger-posenato-cstn-checker" where
     from one with another q-label, as the source does. That it stops is proved. There is \
     no claim about the running time, which the source bounds by O(M * n^4 * 3^k) for k \
     propositions. The corollaries for check are for a given horizon."
+
+register_result "cairo-rizzi-cstn-pspace-hard" where
+  title := "Dynamic consistency of conditional simple temporal networks is PSPACE-hard (Cairo and \
+    Rizzi 2016)"
+  topic := "space complexity"
+  sources := [
+    { paper := CairoRizzi2016,
+      theorem := "Theorem 1",
+      locator := "Sections II and III of the arXiv version, 1608.08545v1: Definitions 1-14; \
+        Lemmas 1-6; Figures 1-3" }
+  ]
+  theorems := [
+    Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict_pspaceHard
+  ]
+  corollaries := [
+    Cslib.Complexity.ConditionalNetwork.dynamicallyConsistent_pspaceHard
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet source check by an agent, not a human review: \
+    codex-cstn-source-22121 (edemaine's account), 2026-12-24, at commit \
+    5fb922b12a3e77ad88d38fa2334cda50f2e38424, recorded on #22121 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22121#pullrequestreview-6501412594). \
+    It read Definitions 7 and 10-13, Section III.B, Lemmas 2-6, Figures 1-3 and Theorem \
+    1 of the arXiv version. An earlier check: source check by a non-author agent of the \
+    authoring fleet, not a human review: Claude (Opus 5.6), 2026-12-24, at commit \
+    3f0c46acca5f45719a0c919bd17525cac7271d1a, recorded on #22121 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22121#issuecomment-8047064701). \
+    It read Sections I-III of the arXiv version, confirmed the remark on Lemma 3, and \
+    did not build the code."
+  scope := "Hardness only. That the problem with discrete bounds is in PSPACE (Theorem 2 of the \
+    source) is not proved here. The first theorem is for the definition of the source, \
+    in which an observation can only be used later. The corollary is for the definition \
+    in which it can be used at the same time; that is not in the source, but the same \
+    reduction proves it. Networks are finite data with integer bounds in binary, each \
+    proposition has its own observation, and only constraints have labels. The source \
+    also allows real bounds and labels on time-points, but its reduction uses neither. \
+    In the corollary one time-point is at time 0 and no time is negative. Times lie in \
+    any linearly ordered commutative ring, such as the real numbers of the source. The \
+    reduction is that of the source, in polynomial time; the source notes that \
+    logarithmic space is enough. It starts from formulas in conjunctive normal form with \
+    clauses of any length. The proof of Lemma 3 in the arXiv version treats the case in \
+    which D is exactly B + 1 incorrectly: it claims that D <= B + 1 is violated. The \
+    lemma still holds, and the proof here handles this case."
