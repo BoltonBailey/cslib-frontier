@@ -182,6 +182,44 @@ example :
     norm_num [entryFeeAct]
   · simp [pydDynamicMDP, StationaryMDP.expectedStagePayoff, stationaryPolicy, pydDynamicAct]
 
+/-- Boundary witnesses for `pydContValue`, `pydAction`, and `pyd_strict_incentive_of_gt_half`:
+at `δ = 3 / 4`, a `badVeteran` defects against a `goodVeteran` and whitewashes at end-of-round for
+continuation value `3 / 8` (matching `δ * pydNewValue δ 0 0`), making non-whitewashed defection by
+a `goodVeteran` yield `25 / 32`, whitewashed defection yield `7 / 8`, and honest cooperation yield
+`1`, with `25 / 32 < 7 / 8 < 1`; at `δ = 1 / 4`, staying `.badVeteran` gives `0`. -/
+example :
+    let devFalse : ℝ :=
+      (1 - (3 / 4 : ℝ)) * pdPayoff .defect (pydAction .goodVeteran .goodVeteran) +
+        (3 / 4) * pydContValue (3 / 4)
+          (pydNextStanding .goodVeteran .goodVeteran .defect false)
+    let devTrue : ℝ :=
+      (1 - (3 / 4 : ℝ)) * pdPayoff .defect (pydAction .goodVeteran .goodVeteran) +
+        (3 / 4) * pydContValue (3 / 4)
+          (pydNextStanding .goodVeteran .goodVeteran .defect true)
+    let coop : ℝ :=
+      (1 - (3 / 4 : ℝ)) * pdPayoff .cooperate (pydAction .goodVeteran .goodVeteran) +
+        (3 / 4) * pydContValue (3 / 4)
+          (pydNextStanding .goodVeteran .goodVeteran .cooperate false)
+    pydAction .badVeteran .goodVeteran = .defect ∧
+    pydContValue (3 / 4) .badVeteran = 3 / 8 ∧
+    pydContValue (3 / 4) .badVeteran = (3 / 4 : ℝ) * pydNewValue (3 / 4) 0 0 ∧
+    pydContValue (1 / 4) .badVeteran = 0 ∧
+    devFalse = 25 / 32 ∧
+    devTrue = 7 / 8 ∧
+    coop = 1 ∧
+    devFalse < devTrue ∧
+    devTrue < coop := by
+  intro devFalse devTrue coop
+  have hfalse : devFalse = 25 / 32 := by
+    norm_num [devFalse, pydAction, pydNextStanding, pydContValue, pdPayoff]
+  have htrue : devTrue = 7 / 8 := by
+    norm_num [devTrue, pydAction, pydNextStanding, pydContValue, pdPayoff]
+  have hcoop : coop = 1 := by
+    norm_num [coop, pydAction, pydNextStanding, pydContValue, pdPayoff]
+  refine ⟨rfl, by norm_num [pydContValue], by norm_num [pydContValue, pydNewValue],
+    by norm_num [pydContValue], hfalse, htrue, hcoop, by linarith,
+    pyd_strict_incentive_of_gt_half (by norm_num) (by norm_num) .goodVeteran .goodVeteran rfl true⟩
+
 example :
     excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
       1 ∧
