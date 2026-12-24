@@ -57,7 +57,8 @@ Packages `CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme` and
   oracle-PPT receiver `coZeroKeySenderDistinguisher` (`1` OT query at `F.encode d 0` and `1` RO
   query at `F.encode d 0`) recovers `m₀` with probability `1`
   (`eval_coSenderRealGame_coZeroKeySenderDistinguisher`), establishing distinguishing advantage at
-  least `1 / 2` against every simulator making `0` queries to `coIdealOTHandler`
+  least `1 / 2` against every receiver-dependent simulator `S R` (shared across message generators)
+  making `0` queries to `coIdealOTHandler`
   (`half_le_max_advantage_coZeroKeySenderDistinguisher_of_zeroQuery`,
   `not_coSender_indistinguishableWithin_zeroQuerySim`).
 
@@ -93,14 +94,18 @@ Packages `CslibFrontier.Crypto.Computational.ChouOrlandiOT.Scheme` and
   conditional intermediate finite-control reduction steps (`#4088`, `#5285`) and asymptotic
   `COSenderPrivacy` recovery.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.eval_coSenderRealGame_coZeroKeySenderDistinguisher`,
+  `DecodablePrimeOrderGroupFamily.half_le_max_advantage_coZeroKeySenderDistinguisher_of_zeroQuery`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_coSender_indistinguishableWithin_zeroQuerySim`:
-  sharp `0`-OT-query simulator impossibility bound.
+  sharp `0`-OT-query receiver-dependent simulator impossibility bound.
 
 ## Scope
 
-Inherits the standalone word-level ROM scope of `ChouOrlandiOT.Security` (single-instance static
-non-UC sender privacy without auxiliary input `z`, hashing `k_i` alone); no locator claims against
-[ChouOrlandi2015] are made beyond bibliographic metadata.
+Inherits the standalone word-level ROM scope of `ChouOrlandiOT.Security`: single-instance static
+non-UC sender privacy where the malicious receiver `R` outputs a single `Bool` with no auxiliary
+input `z` and no separate joint `(m₀, m₁)` post-distinguisher `D` (so folding `D` into `R` places
+`∃ sim` after `D`), message-pair samplers `gen` are restricted to uniform strict-PPT (`IsPPTOn`,
+used by `isPPTOn_coToSqDH` for uniform `CDH`), and `coSenderEncOracle` hashes `k_i` alone; no
+locator claims against [ChouOrlandi2015] are made beyond bibliographic metadata.
 
 ## References
 
@@ -717,7 +722,8 @@ theorem coSender_indistinguishableWithin_of_reduction_le
   exact le_coSenderBound hadv hz hs
 
 /-- **Asymptotic recovery:** concrete `WithinWordCDHControl` bounds negligible along all
-polynomially bounded step profiles imply `F.COSenderPrivacy setup msgLen`. -/
+polynomially bounded step profiles imply single-instance, `Bool`-output, PPT-sampled-input ROM
+sender privacy `F.COSenderPrivacy setup msgLen`. -/
 theorem cdh_coSenderPrivacy_of_wordControlWithin
     {setup : ℕ → PMF F.Desc} {εCDH : ℕ → ControlProfile → ℝ≥0}
     (hCDH : Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhWordGame setup)
@@ -883,30 +889,36 @@ theorem half_le_max_advantage_coZeroKeySenderDistinguisher_of_zeroQuery
   rw [← NNReal.coe_le_coe]
   cast_linarith [h2m]
 
-/-- No `0`-OT-query simulator `S` can satisfy concrete `Game.IndistinguishableWithin` on
-`coSenderRealGame` vs `coSenderIdealGame` below `1 / 2` for query-bounded receivers with budget
-`2 ≤ q`. -/
+/-- No receiver-dependent `0`-OT-query simulator `S` (shared across message generators, matching
+`COSenderPrivacy` and `coSender_indistinguishableWithin_of_reduction_le`) can satisfy concrete
+`Game.IndistinguishableWithin` on `coSenderRealGame` vs `coSenderIdealGame` below `1 / 2` for
+uniform oracle-PPT `q`-query receivers with budget `2 ≤ q`. -/
 theorem not_coSender_indistinguishableWithin_zeroQuerySim
-    (d : F.Desc) (S : ℕ → F.Desc → FunctionOracleComp Unit Bool)
+    (d : F.Desc)
+    (S : (ℕ → List Bool → FunctionOracleComp Bool Bool) →
+      ℕ → F.Desc → FunctionOracleComp Unit Bool)
     {ε : ℕ → ℕ → ℝ≥0} {n q : ℕ}
-    (h0 : (S n d).IsQueryBounded 0) (hq : 2 ≤ q) (hε : ε n q < 1 / 2) :
+    (h0 : ∀ R, (S R n d).IsQueryBounded 0) (hq : 2 ≤ q) (hε : ε n q < 1 / 2) :
     ¬ (Game.IndistinguishableWithin
         (fun R k => F.coSenderRealGame (fun _ => PMF.pure d) (fun _ => 1)
           (fun _ _ => pure ([true], [false])) R k)
-        (fun _ k => coSenderIdealGame (fun _ => PMF.pure d)
-          (fun _ _ => pure ([true], [false])) S k)
-        (fun _ q R => ∀ m input, (R m input).IsQueryBounded q) ε ∧
+        (fun R k => coSenderIdealGame (fun _ => PMF.pure d)
+          (fun _ _ => pure ([true], [false])) (S R) k)
+        (fun _ q R => IsOraclePPT encBool R ∧ ∀ m input, (R m input).IsQueryBounded q) ε ∧
       Game.IndistinguishableWithin
         (fun R k => F.coSenderRealGame (fun _ => PMF.pure d) (fun _ => 1)
           (fun _ _ => pure ([false], [false])) R k)
-        (fun _ k => coSenderIdealGame (fun _ => PMF.pure d)
-          (fun _ _ => pure ([false], [false])) S k)
-        (fun _ q R => ∀ m input, (R m input).IsQueryBounded q) ε) := by
-  have hW : ∀ m input, (F.coZeroKeySenderDistinguisher d 1 [true] m input).IsQueryBounded q :=
-    fun m input => (F.isQueryBounded_coZeroKeySenderDistinguisher d 1 [true] m input).mono hq
+        (fun R k => coSenderIdealGame (fun _ => PMF.pure d)
+          (fun _ _ => pure ([false], [false])) (S R) k)
+        (fun _ q R => IsOraclePPT encBool R ∧ ∀ m input, (R m input).IsQueryBounded q) ε) := by
+  let R₀ := F.coZeroKeySenderDistinguisher d 1 [true]
+  have hW : IsOraclePPT encBool R₀ ∧ ∀ m input, (R₀ m input).IsQueryBounded q :=
+    ⟨F.isOraclePPT_coZeroKeySenderDistinguisher d 1 [true],
+      fun m input => (F.isQueryBounded_coZeroKeySenderDistinguisher d 1 [true] m input).mono hq⟩
   rintro ⟨hT, hF⟩
-  have hmax := (F.half_le_max_advantage_coZeroKeySenderDistinguisher_of_zeroQuery d S n h0).trans
-    (max_le (hT n q _ hW) (hF n q _ hW))
+  have hmax :=
+    (F.half_le_max_advantage_coZeroKeySenderDistinguisher_of_zeroQuery d (S R₀) n (h0 R₀)).trans
+      (max_le (hT n q R₀ hW) (hF n q R₀ hW))
   exact not_lt_of_ge hmax hε
 
 end DecodablePrimeOrderGroupFamily

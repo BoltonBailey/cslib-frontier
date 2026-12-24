@@ -15,11 +15,12 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
-# Computational sender privacy for Chou–Orlandi oblivious transfer in the ROM
+# Single-instance, `Bool`-output, PPT-sampled-input ROM sender privacy for Chou–Orlandi OT
 
-Proves computational sender privacy of the word-level 1-out-of-2 Chou–Orlandi oblivious transfer
-protocol (`ChouOrlandiOT.Scheme`) in the random-oracle model under `CDH` and `DDH` of the
-underlying `DecodablePrimeOrderGroupFamily`, reusing the word-level Square-DH → CDH reduction in
+Proves single-instance, `Bool`-output, uniform PPT-sampled-input ROM sender privacy
+(`COSenderPrivacy`) of the word-level 1-out-of-2 Chou–Orlandi oblivious transfer protocol
+(`ChouOrlandiOT.Scheme`) in the random-oracle model under uniform `CDH` and `DDH` of the underlying
+`DecodablePrimeOrderGroupFamily`, reusing the word-level Square-DH → CDH reduction in
 `CslibFrontier.Crypto.Computational.DiffieHellman.SquareDH`.
 
 Submodules re-exported here: `Security.Simulator` (real/ideal games, `COSenderPrivacy`, universal
@@ -41,16 +42,24 @@ hops), and `Security.Extraction` (Square-DH extractor `coToSqDH`).
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_coSenderReal_coSenderIdeal_le`:
   quantitative ROM sender-privacy bound in terms of `coSim`, `coToSqDH`, and `sqDHWordGame`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.CDH.coSenderPrivacy`,
-  `CDH.coSenderPrivacy_pure`, `DDH.coSenderPrivacy`: computational ROM sender privacy under
-  `F.CDH` and `F.DDH`.
+  `CDH.coSenderPrivacy_pure`, `DDH.coSenderPrivacy`: single-instance, `Bool`-output,
+  PPT-sampled-input ROM sender privacy under uniform `F.CDH` and `F.DDH`.
 
 ## Scope
 
 Inspired by [ChouOrlandi2015] (bibliographic metadata only; primary PDF not consulted), so all
 results are standalone word-level ROM theorems rather than cited-paper locator claims.
-`COSenderPrivacy` models single-instance static non-UC sender privacy where the malicious receiver
-`R` outputs a single `Bool` without auxiliary input `z` or a joint `(m₀, m₁)` post-distinguisher,
-and `coSenderEncOracle` hashes `k_i` alone rather than `(A, B, k_i)`.
+`COSenderPrivacy` models single-instance static non-UC sender privacy with the following explicit
+scope restrictions:
+1. The malicious receiver `R` outputs a single `Bool` with no auxiliary input `z` and no separate
+   joint `(m₀, m₁)` post-distinguisher `D`; folding any distinguisher `D` into `R` means
+   `COSenderPrivacy` quantifies `∀ R, ∃ sim` over `Bool`-outputting `R`, placing `∃ sim` after `D`
+   (rather than `∀ R, ∃ sim, ∀ D` over a `List Bool` view), even though `coSim` is a universal
+   black-box simulator.
+2. The message-pair sampler `gen` is restricted to uniform strict-PPT samplers
+   (`IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)`), which is used by
+   `isPPTOn_coToSqDH` for the uniform `CDH` reduction.
+3. `coSenderEncOracle` hashes `k_i` alone rather than `(A, B, k_i)`.
 
 ## References
 
@@ -71,7 +80,8 @@ public section
 
 /-! ### Quantitative ROM sender-privacy bound and CDH/DDH sender privacy theorems -/
 
-/-- **Quantitative ROM sender-privacy bound**: for every message-pair sampler `gen` returning
+/-- **Quantitative ROM sender-privacy bound** (for `Bool`-outputting query-bounded receivers `R`
+and `coSenderEncOracle` hashing `k_i` alone): for every message-pair sampler `gen` returning
 `msgLen n`-bit pairs and every query-bounded receiver `R`, the advantage between
 `coSenderRealGame` and `coSenderIdealGame` with universal simulator `coSim` is bounded by
 `2 / 2 ^ n`, the trivial zero-exponent CDH success probability, and `(2 * (QMax + 1))²` times the
@@ -127,7 +137,10 @@ theorem advantage_coSenderReal_coSenderIdeal_le (setup : ℕ → PMF F.Desc) (ms
   simp only [NNReal.coe_add] at htriR
   linarith
 
-/-- **Computational ROM sender privacy for Chou–Orlandi OT under `CDH`**. -/
+/-- **Single-instance, `Bool`-output, PPT-sampled-input ROM sender privacy for Chou–Orlandi OT
+under uniform `CDH`**: establishes `F.COSenderPrivacy setup msgLen` (with uniform strict-PPT
+`IsPPTOn` message-pair samplers `gen`, no auxiliary input `z` or separate post-simulator
+distinguisher `D`, and `coSenderEncOracle` hashing `k_i` alone). -/
 theorem CDH.coSenderPrivacy {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hCDH : F.toPrimeOrderGroupFamily.CDH setup)
     {descBound : ℕ → ℕ} (hdesc : PolynomiallyBounded descBound)
@@ -171,7 +184,9 @@ theorem CDH.coSenderPrivacy {F : DecodablePrimeOrderGroupFamily} {setup : ℕ �
     exact hadv.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_left hsq (by positivity)))
   negligible using hBound
 
-/-- **Computational ROM sender privacy for deterministic group setups (`CDH`)**. -/
+/-- **Single-instance, `Bool`-output, PPT-sampled-input ROM sender privacy for deterministic group
+setups under uniform `CDH`**: specializes `CDH.coSenderPrivacy` to
+`fun n => PMF.pure (description n)`. -/
 theorem CDH.coSenderPrivacy_pure {F : DecodablePrimeOrderGroupFamily}
     {description : ℕ → F.Desc}
     (hCDH : F.toPrimeOrderGroupFamily.CDH fun n => PMF.pure (description n))
@@ -181,7 +196,9 @@ theorem CDH.coSenderPrivacy_pure {F : DecodablePrimeOrderGroupFamily}
   CDH.coSenderPrivacy hCDH hdescription
     (fun _ d hd => by rw [PMF.mem_support_pure_iff] at hd; rw [hd]) hlen
 
-/-- **Computational ROM sender privacy under `DDH`** when `1 / order` is negligibly bounded. -/
+/-- **Single-instance, `Bool`-output, PPT-sampled-input ROM sender privacy under uniform `DDH`**
+when `1 / order` is negligibly bounded: establishes `F.COSenderPrivacy setup msgLen` via `DDH.cdh`
+and `CDH.coSenderPrivacy`. -/
 theorem DDH.coSenderPrivacy {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDDH : F.toPrimeOrderGroupFamily.DDH setup)
     {descBound : ℕ → ℕ} (hdesc : PolynomiallyBounded descBound)

@@ -128,11 +128,14 @@ message-pair sampler `gen`, and malicious oracle receiver `R`. -/
       (F.coRealHandler (msgLen n) d keys msgs.1 msgs.2)).run ⟨[], false⟩
     return res.1
 
-/-- **Computational ROM sender privacy** for Chou–Orlandi OT: for every uniform oracle-PPT
-malicious receiver `R`, there exists a uniform oracle-PPT simulator `sim` making only
+/-- **Single-instance, `Bool`-output, PPT-sampled-input ROM sender privacy** for Chou–Orlandi OT:
+for every uniform oracle-PPT malicious receiver `R` outputting a single `Bool` (with no auxiliary
+input `z` and no separate post-simulator distinguisher `D`, so any distinguisher must be folded into
+`R`, placing `∃ sim` after `D`), there exists a uniform oracle-PPT simulator `sim` making only
 `Unit`-indexed ideal OT queries such that for every uniform strict-PPT message-pair sampler `gen`
-returning `msgLen n`-bit pairs, the ideal game is computationally indistinguishable from
-`coSenderRealGame`. -/
+(`IsPPTOn`, used by `isPPTOn_coToSqDH` for the uniform `CDH` reduction) returning `msgLen n`-bit
+pairs, `coSenderIdealGame` is computationally indistinguishable from `coSenderRealGame` (whose
+`coSenderEncOracle` hashes `k_i` alone rather than `(A, B, k_i)`). -/
 @[expose] def COSenderPrivacy (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) : Prop :=
   ∀ (R : ℕ → List Bool → FunctionOracleComp Bool Bool),
     IsOraclePPT encBool R →

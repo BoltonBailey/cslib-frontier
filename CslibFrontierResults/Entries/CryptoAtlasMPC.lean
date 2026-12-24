@@ -226,7 +226,8 @@ section
 open Cslib.Crypto.DecodablePrimeOrderGroupFamily
 
 register_result "chou-orlandi-ot-rom-sender-privacy-from-cdh" where
-  title := "Chou–Orlandi 1-out-of-2 oblivious transfer ROM sender privacy from CDH and DDH"
+  title := "Single-instance, Bool-output, PPT-sampled-input ROM sender privacy for Chou–Orlandi \
+    OT from CDH and DDH"
   topic := "cryptography"
   original := true
   sources := []
@@ -240,13 +241,19 @@ register_result "chou-orlandi-ot-rom-sender-privacy-from-cdh" where
     isPPTOn_coToSqDH
   ]
   scope := "Library-original standalone word-level ROM sender-privacy formalization (inspired \
-    by Chou–Orlandi 2015, without cited-paper locator claims): proves single-instance static \
-    non-UC ROM sender privacy (COSenderPrivacy, where receiver R outputs a single Bool with no \
-    auxiliary input z and no joint (m₀, m₁) post-distinguisher, and coSenderEncOracle hashes \
-    k_i alone rather than (A, B, k_i)) under CDH and under DDH (additionally assuming \
-    negligible 1 / m n with 0 < m n ≤ F.order d), certifying both coSim and coToSqDH. Both \
-    asymptotic theorems assume a polynomially bounded descBound bounding (F.encDesc d).length \
-    on setup support and unary-polytime msgLen (ComputableInPolyTime msgLen encUnary encUnary)."
+    by Chou–Orlandi 2015, without cited-paper locator claims): proves single-instance, \
+    Bool-output, PPT-sampled-input static non-UC ROM sender privacy (COSenderPrivacy) under \
+    uniform CDH and under uniform DDH (additionally assuming negligible 1 / m n with \
+    0 < m n ≤ F.order d), certifying both coSim and coToSqDH. Explicit scope restrictions in \
+    COSenderPrivacy: (1) malicious receiver R outputs a single Bool with no auxiliary input z \
+    and no separate joint (m₀, m₁) post-distinguisher D, so folding any distinguisher D into R \
+    places ∃ sim after D (rather than ∀ R, ∃ sim, ∀ D over a List Bool view, even though coSim \
+    is a universal black-box simulator); (2) message-pair samplers gen are restricted to uniform \
+    strict-PPT samplers (IsPPTOn (encProd encUnary F.encDesc) (encProd encBits encBits)), used \
+    by isPPTOn_coToSqDH for the uniform CDH reduction; (3) coSenderEncOracle hashes k_i alone \
+    rather than (A, B, k_i). Both asymptotic theorems assume a polynomially bounded descBound \
+    bounding (F.encDesc d).length on setup support and unary-polytime msgLen \
+    (ComputableInPolyTime msgLen encUnary encUnary)."
   review := .recorded
 
 end

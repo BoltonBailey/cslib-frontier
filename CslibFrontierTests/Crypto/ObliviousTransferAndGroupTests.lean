@@ -1115,28 +1115,154 @@ example {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
     (fun _ => PMF.pure d23) (fun _ => 1) (fun _ _ => pure ([false], [false])) hgenLen
     hCDH n _ _ (hw n)
 
--- Query-envelope and `IsOraclePPT` certificates on `coZeroKeySenderDistinguisher d23 1 [true]`,
--- plus concrete `1 / 2` simulator separation against any `0`-OT-query simulator below `1 / 4`.
+/-- Receiver-dependent `0`-OT-query simulator running `R` locally against dummy `[]` oracle replies;
+matches `coSenderRealGame` identically on `0`-query receivers (such as constant `pure true` /
+`pure false`), demonstrating that `not_coSender_indistinguishableWithin_zeroQuerySim` cannot be
+discharged by ignoring `R` or `h0`. -/
+private noncomputable def dummyZeroQuerySim (F : DecodablePrimeOrderGroupFamily)
+    (R : ℕ → List Bool → FunctionOracleComp Bool Bool) (n : ℕ) (d : F.Desc) :
+    FunctionOracleComp Unit Bool :=
+  ProbOracleComp.sample <| Prod.fst <$>
+    (ProbOracleComp.runState (R n (encProd F.encDesc encBits (d, F.encode d 0)))
+      (fun (_ : Bool × List Bool) (_ : Unit) => pure ([], ()))).run ()
+
+private theorem eval_coSenderIdealGame_coSim_coZeroKeySenderDistinguisher
+    (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (w0 m0 m1 : List Bool)
+    (hm0 : m0.length = 1) (n : ℕ) :
+    coSenderIdealGame (fun _ => PMF.pure d) (fun _ _ => pure (m0, m1))
+        (F.coSim (fun _ => 1) (F.coZeroKeySenderDistinguisher d 1 w0)) n =
+      PMF.pure (decide (m0 = w0)) := by
+  have hfold := F.eval_runState_coSim (fun _ => 1)
+    (F.coZeroKeySenderDistinguisher d 1 w0) m0 m1 n d
+  simp only [coSenderIdealGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.pure_bind]
+  change (ProbComp.eval ((ProbOracleComp.runState
+    (F.coSim (fun _ => 1) (F.coZeroKeySenderDistinguisher d 1 w0) n d)
+    (coIdealOTHandler m0 m1)).run false)).map Prod.fst = _
+  rw [hfold]
+  refine (PMF.bind_congr_on_support _ _ _ fun a _ => ?_).trans (PMF.bind_const _ _)
+  simp only [coZeroKeySenderDistinguisher, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+  rw [F.coSimJointHandler_ot_none_none rfl (F.isElem_encode d 0) rfl rfl]
+  simp only [PMF.map_bind, PMF.bind_bind, PMF.bind_map]
+  refine (PMF.bind_congr_on_support _ _ _ fun ct0 hct0 => ?_).trans (PMF.bind_const _ _)
+  refine (PMF.bind_congr_on_support _ _ _ fun ct1 hct1 => ?_).trans (PMF.bind_const _ _)
+  have hct0len : ct0.length = 1 := BitString.length_of_mem_support_uniformList hct0
+  have hct1len : ct1.length = 1 := BitString.length_of_mem_support_uniformList hct1
+  have hk0 : F.smul (d, ofBits (F.coKeysOfExp d (a : ZMod (F.order d))).secretKey, F.encode d 0) =
+      F.encode d 0 := by
+    simp only [ofBits_coKeysOfExp_secretKey, F.smul_encode, smul_zero]
+  rw [hk0]
+  simp only [Function.comp_apply, Prod.map_apply, id_eq]
+  have hhit : coPendHit ⟨[], true, some (F.encode d 0, ct0),
+      some (F.smul (d, ofBits (F.coKeysOfExp d (a : ZMod (F.order d))).secretKey,
+        F.wordSub d (F.encode d 0) (F.coKeysOfExp d (a : ZMod (F.order d))).publicKey), ct1),
+      false⟩ (F.encode d 0) = some (false, ct0) :=
+    coPendHit_of_pend0 rfl
+  rw [F.coSimJointHandler_ro_hit rfl rfl hhit]
+  simp only [Function.comp_apply, Prod.map_apply, id_eq, PMF.pure_bind, PMF.pure_map,
+    Bool.false_eq_true, ↓reduceIte, List.take_of_length_le hm0.le]
+  rcases List.length_eq_one_iff.mp hm0 with ⟨b0, rfl⟩
+  rcases List.length_eq_one_iff.mp hct0len with ⟨c0, rfl⟩
+  rcases List.length_eq_one_iff.mp hct1len with ⟨c1, rfl⟩
+  have hdec : (Decoder.option (Decoder.bits.pair Decoder.bits)).decode
+      (List.take
+        (encSilentOption encCOCiphertextPair (some ⟨[false], [false]⟩)).length
+        (coSimEncCt [c0] [c1])) = some ([c0], [c1]) := by
+    cases c0 <;> cases c1 <;> decide
+  have hxor : BitString.listXor 1 [List.take 1 (BitString.listXor 1 [[c0], [b0]]), [c0]] = [b0] :=
+    by cases c0 <;> cases b0 <;> decide
+  simp only [List.replicate_one, hdec, Option.elim_some, hxor]
+
+-- Positive witness for qualified `CDH.coSenderPrivacy` with concrete `msgLen := fun _ => 1`.
+example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (hCDH : F.toPrimeOrderGroupFamily.CDH setup)
+    {descBound : ℕ → ℕ} (hdesc : PolynomiallyBounded descBound)
+    (hsetup : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ descBound n) :
+    F.COSenderPrivacy setup (fun _ => 1) :=
+  CDH.coSenderPrivacy hCDH hdesc hsetup (ComputableInPolyTime.const 1)
+
+-- Positive sharp `1`-OT-query witness: `coSim (fun _ => 1)` achieves exact `0` advantage against
+-- `coZeroKeySenderDistinguisher d23 1 [true]` on both `([true], [false])` and `([false], [false])`,
+-- and `dummyZeroQuerySim` achieves exact `0` advantage on constant `0`-query receivers (so the
+-- constant-receiver shortcut fails once `S` depends on `R`).
+example (n : ℕ) :
+    IsOraclePPTOn (encProd encUnary schnorrDecodableGroups.encDesc) encBool
+      (fun p => schnorrDecodableGroups.coSim (fun _ => 1)
+        (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true]) p.1 p.2) ∧
+    Cslib.Crypto.Game.advantage
+      (schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23) (fun _ => 1)
+        (fun _ _ => pure ([true], [false]))
+        (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true]) n)
+      (coSenderIdealGame (fun _ => PMF.pure d23) (fun _ _ => pure ([true], [false]))
+        (schnorrDecodableGroups.coSim (fun _ => 1)
+          (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true])) n) = 0 ∧
+    Cslib.Crypto.Game.advantage
+      (schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23) (fun _ => 1)
+        (fun _ _ => pure ([false], [false]))
+        (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true]) n)
+      (coSenderIdealGame (fun _ => PMF.pure d23) (fun _ _ => pure ([false], [false]))
+        (schnorrDecodableGroups.coSim (fun _ => 1)
+          (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true])) n) = 0 ∧
+    (∀ b : Bool, Cslib.Crypto.Game.advantage
+      (schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23) (fun _ => 1)
+        (fun _ _ => pure ([true], [false])) (fun _ _ => pure b) n)
+      (coSenderIdealGame (fun _ => PMF.pure d23) (fun _ _ => pure ([true], [false]))
+        (dummyZeroQuerySim schnorrDecodableGroups (fun _ _ => pure b)) n) = 0) := by
+  refine ⟨schnorrDecodableGroups.isOraclePPTOn_coSim (ComputableInPolyTime.const 1)
+      (schnorrDecodableGroups.isOraclePPT_coZeroKeySenderDistinguisher d23 1 [true]), ?_, ?_, ?_⟩
+  · rw [schnorrDecodableGroups.eval_coSenderRealGame_coZeroKeySenderDistinguisher (msgLen := 1)
+        d23 [true] [true] [false] rfl n,
+      eval_coSenderIdealGame_coSim_coZeroKeySenderDistinguisher schnorrDecodableGroups d23 [true]
+        [true] [false] rfl n, Cslib.Crypto.Game.advantage_self]
+  · rw [schnorrDecodableGroups.eval_coSenderRealGame_coZeroKeySenderDistinguisher (msgLen := 1)
+        d23 [true] [false] [false] rfl n,
+      eval_coSenderIdealGame_coSim_coZeroKeySenderDistinguisher schnorrDecodableGroups d23 [true]
+        [false] [false] rfl n, Cslib.Crypto.Game.advantage_self]
+  · intro b
+    simp only [coSenderRealGame, coSenderIdealGame, Game.withSetup, dummyZeroQuerySim,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample, PMF.pure_bind, PMF.pure_map,
+      PMF.bind_const, Cslib.Crypto.Game.advantage_self]
+
+-- Negative witness for `not_coSender_indistinguishableWithin_zeroQuerySim`: refutes both the
+-- receiver-dependent `0`-OT-query simulator `dummyZeroQuerySim` and the constant `0`-OT-query
+-- simulator `fun _ _ _ => pure false` below `1 / 4` against oracle-PPT `2`-query receivers.
 example :
-    IsOraclePPT encBool (schnorrDecodableGroups.coZeroKeySenderDistinguisher d23 1 [true]) ∧
-      ¬ (Cslib.Crypto.Game.IndistinguishableWithin
-          (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
-            (fun _ => 1) (fun _ _ => pure ([true], [false])) R k)
-          (fun _ k => coSenderIdealGame (fun _ => PMF.pure d23)
-            (fun _ _ => pure ([true], [false])) (fun _ _ => pure false) k)
-          (fun _ (q : ℕ) R => ∀ m input, (R m input).IsQueryBounded q)
-          (fun _ _ => (1 / 4 : ℝ≥0)) ∧
-        Cslib.Crypto.Game.IndistinguishableWithin
-          (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
-            (fun _ => 1) (fun _ _ => pure ([false], [false])) R k)
-          (fun _ k => coSenderIdealGame (fun _ => PMF.pure d23)
-            (fun _ _ => pure ([false], [false])) (fun _ _ => pure false) k)
-          (fun _ (q : ℕ) R => ∀ m input, (R m input).IsQueryBounded q)
-          (fun _ _ => (1 / 4 : ℝ≥0))) := by
-  refine ⟨schnorrDecodableGroups.isOraclePPT_coZeroKeySenderDistinguisher d23 1 [true], ?_⟩
-  exact schnorrDecodableGroups.not_coSender_indistinguishableWithin_zeroQuerySim
-    d23 (fun _ _ => pure false) (n := 0) (q := 2) (OracleComp.IsCostBounded.pure false 0) le_rfl
-    (by norm_num)
+    ¬ (Cslib.Crypto.Game.IndistinguishableWithin
+        (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
+          (fun _ => 1) (fun _ _ => pure ([true], [false])) R k)
+        (fun R k => coSenderIdealGame (fun _ => PMF.pure d23)
+          (fun _ _ => pure ([true], [false])) (dummyZeroQuerySim schnorrDecodableGroups R) k)
+        (fun _ (q : ℕ) R => IsOraclePPT encBool R ∧ ∀ m input, (R m input).IsQueryBounded q)
+        (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
+          (fun _ => 1) (fun _ _ => pure ([false], [false])) R k)
+        (fun R k => coSenderIdealGame (fun _ => PMF.pure d23)
+          (fun _ _ => pure ([false], [false])) (dummyZeroQuerySim schnorrDecodableGroups R) k)
+        (fun _ (q : ℕ) R => IsOraclePPT encBool R ∧ ∀ m input, (R m input).IsQueryBounded q)
+        (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+    ¬ (Cslib.Crypto.Game.IndistinguishableWithin
+        (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
+          (fun _ => 1) (fun _ _ => pure ([true], [false])) R k)
+        (fun _ k => coSenderIdealGame (fun _ => PMF.pure d23)
+          (fun _ _ => pure ([true], [false])) (fun _ _ => pure false) k)
+        (fun _ (q : ℕ) R => IsOraclePPT encBool R ∧ ∀ m input, (R m input).IsQueryBounded q)
+        (fun _ _ => (1 / 4 : ℝ≥0)) ∧
+      Cslib.Crypto.Game.IndistinguishableWithin
+        (fun R k => schnorrDecodableGroups.coSenderRealGame (fun _ => PMF.pure d23)
+          (fun _ => 1) (fun _ _ => pure ([false], [false])) R k)
+        (fun _ k => coSenderIdealGame (fun _ => PMF.pure d23)
+          (fun _ _ => pure ([false], [false])) (fun _ _ => pure false) k)
+        (fun _ (q : ℕ) R => IsOraclePPT encBool R ∧ ∀ m input, (R m input).IsQueryBounded q)
+        (fun _ _ => (1 / 4 : ℝ≥0))) :=
+  ⟨schnorrDecodableGroups.not_coSender_indistinguishableWithin_zeroQuerySim
+      d23 (dummyZeroQuerySim schnorrDecodableGroups) (n := 0) (q := 2)
+      (fun _ => ProbOracleComp.IsQueryBounded.sample _) le_rfl (by norm_num),
+    schnorrDecodableGroups.not_coSender_indistinguishableWithin_zeroQuerySim
+      d23 (fun _ _ _ => pure false) (n := 0) (q := 2)
+      (fun _ => OracleComp.IsCostBounded.pure false 0) le_rfl (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.ChouOrlandiOTSecurity
 
