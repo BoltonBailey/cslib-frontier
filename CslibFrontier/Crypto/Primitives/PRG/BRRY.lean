@@ -247,14 +247,92 @@ private def splitStepEquiv (s p : ℕ) :
   (Fin.appendEquiv (stepHalfBits s p) (stepHalfBits s p)).trans
     (Equiv.arrowCongr (finCongr (two_mul (stepHalfBits s p)).symm) (Equiv.refl Bool))
 
+/-- Linear-time accumulator evaluating `BitString.poweringWord tab n x y` into an `Array Bool` in
+`n` field multiplications by maintaining the running power `x ^ i`. -/
+private def poweringArrayAux (tab : List (List (List Bool))) (x y : List Bool) :
+    ℕ → List Bool → Array Bool → Array Bool
+  | 0, _, acc => acc
+  | n + 1, cur, acc =>
+    poweringArrayAux tab x y n (BinaryField.fieldMul tab cur x)
+      (acc.push (BitString.listDot (BitString.listRow tab.length 0 cur) y))
+
+private def poweringArray (tab : List (List (List Bool))) (n : ℕ) (x y : List Bool) :
+    Array Bool :=
+  poweringArrayAux tab x y n [true] (Array.mkEmpty n)
+
+private lemma toList_poweringArrayAux (tab : List (List (List Bool))) (x y : List Bool) :
+    ∀ (n k : ℕ) (acc : Array Bool),
+      (poweringArrayAux tab x y n (BinaryField.powerWord tab x k) acc).toList =
+        acc.toList ++ (List.range n).map fun i =>
+          BitString.listDot
+            (BitString.listRow tab.length 0 (BinaryField.powerWord tab x (k + i))) y
+  | 0, _, acc => by simp [poweringArrayAux]
+  | n + 1, k, acc => by
+    have hstep : BinaryField.fieldMul tab (BinaryField.powerWord tab x k) x =
+        BinaryField.powerWord tab x (k + 1) := by
+      simp only [BinaryField.powerWord, Function.iterate_succ_apply']
+    rw [poweringArrayAux, hstep, toList_poweringArrayAux tab x y n (k + 1), Array.toList_push,
+      List.range_succ_eq_map, List.map_cons, List.map_map, List.append_assoc,
+      List.singleton_append, Nat.add_zero]
+    congr 2
+    exact List.map_congr_left fun i _ => by
+      simp only [Function.comp_apply, Nat.add_assoc, Nat.add_comm 1 i]
+
+private lemma getD_poweringArray (tab : List (List (List Bool))) (n : ℕ) (x y : List Bool)
+    (i : ℕ) :
+    (poweringArray tab n x y).getD i false = (BitString.poweringWord tab n x y).getD i false := by
+  have h : (poweringArray tab n x y).toList = BitString.poweringWord tab n x y := by
+    simpa [poweringArray, BinaryField.powerWord, BitString.poweringWord] using
+      toList_poweringArrayAux tab x y n 0 (Array.mkEmpty n)
+  rw [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, ← Array.getElem?_toList, h]
+
+private lemma getD_ofFn_array {n : ℕ} (f : BitString n) (idx : Fin n) :
+    (Array.ofFn f).getD idx.val false = f idx := by
+  simp [Array.getD_eq_getD_getElem?, idx.isLt]
+
+private def cayleyStepBit (s p : ℕ) (e : BitString (2 * stepHalfBits s p)) (i : Fin s) : Bool :=
+  let h := stepHalfBits s p
+  let pr := (splitStepEquiv s p).symm e
+  let tab := BinaryField.fieldTable h
+  BitString.listDot
+    (BitString.listRow h 0 (BinaryField.powerWordBinary tab (List.ofFn pr.1) i.val))
+    (List.ofFn pr.2)
+
 /-- Computable small-bias Cayley step map on `BitString s`, evaluating the AGHP powering
 construction (`BitString.poweringWord`) over the explicit binary field multiplication table
-`BinaryField.fieldTable (stepHalfBits s p)`. -/
+`BinaryField.fieldTable (stepHalfBits s p)` via binary powering (`BinaryField.powerWordBinary`). -/
 def cayleyStepMap (s p : ℕ) : BitString (2 * stepHalfBits s p) → BitString s :=
-  fun e =>
-    let pr := (splitStepEquiv s p).symm e
-    BitString.ofList s (BitString.poweringWord (BinaryField.fieldTable (stepHalfBits s p)) s
-      (List.ofFn pr.1) (List.ofFn pr.2))
+  cayleyStepBit s p
+
+private lemma listRow_powerWordBinary_eq {h : ℕ} (hh : h ≠ 0) (x : List Bool) (i : ℕ) :
+    BitString.listRow h 0 (BinaryField.powerWordBinary (BinaryField.fieldTable h) x i) =
+      BitString.listRow h 0 (BinaryField.powerWord (BinaryField.fieldTable h) x i) := by
+  have hfield :
+      BinaryField.fieldOfBits (BinaryField.basis hh)
+          (BinaryField.powerWordBinary (BinaryField.fieldTable h) x i) =
+        BinaryField.fieldOfBits (BinaryField.basis hh)
+          (BinaryField.powerWord (BinaryField.fieldTable h) x i) := by
+    rw [BinaryField.fieldOfBits_powerWordBinary_of_isMulTable
+        (BinaryField.isMulTable_fieldTable hh) (BinaryField.fieldOfBits_one hh),
+      BinaryField.fieldOfBits_powerWord hh]
+  apply List.ext_getElem (by simp)
+  intro j hj _
+  have hjh : j < h := by simpa using hj
+  rw [BitString.getElem_listRow hjh, BitString.getElem_listRow hjh, Nat.zero_mul, Nat.zero_add,
+    ← BinaryField.equivBits_fieldOfBits hh _ ⟨j, hjh⟩,
+    ← BinaryField.equivBits_fieldOfBits hh _ ⟨j, hjh⟩, hfield]
+
+private lemma cayleyStepMap_eq_ofList_poweringWord (s p : ℕ)
+    (e : BitString (2 * stepHalfBits s p)) :
+    cayleyStepMap s p e =
+      let pr := (splitStepEquiv s p).symm e
+      BitString.ofList s (BitString.poweringWord (BinaryField.fieldTable (stepHalfBits s p)) s
+        (List.ofFn pr.1) (List.ofFn pr.2)) := by
+  funext i
+  have hh : stepHalfBits s p ≠ 0 := Nat.succ_ne_zero _
+  simp only [cayleyStepMap, cayleyStepBit, BitString.ofList, BitString.poweringWord,
+    List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt, Option.map_some,
+    Option.getD_some, (BinaryField.isMulTable_fieldTable hh).1, listRow_powerWordBinary_eq hh]
 
 /-- Under uniform seeds, `cayleyStepMap s p` is `2 ^ (-p)`-biased. -/
 theorem isSmallBias_cayleyStepMap (s p : ℕ) :
@@ -266,24 +344,67 @@ theorem isSmallBias_cayleyStepMap (s p : ℕ) :
     (fun pr => chi ℝ S (BitString.ofList s (BitString.poweringWord
       (BinaryField.fieldTable (stepHalfBits s p)) s (List.ofFn pr.1) (List.ofFn pr.2))))
     (fun e => chi ℝ S (cayleyStepMap s p e))
-    (fun _ => by simp only [cayleyStepMap, Equiv.symm_apply_apply])
+    (fun _ => by simp only [cayleyStepMap_eq_ofList_poweringWord, Equiv.symm_apply_apply])
   rw [← he]
   simp only [one_div, Nat.cast_pow, Nat.cast_ofNat] at h
   exact h
 
 /-! ### Section 2: Recursive BRRY generator definition -/
 
+/-- Compute bit `i` of the depth-`j` BRRY output from a materialized seed array `z` whose first
+`seedLen p j` entries hold the level-`j` seed. Each right-branch step computes the Cayley expander
+shift once into a fresh materialized `Array Bool` before recursing, eliminating repeated closure
+re-evaluation across recursion levels. -/
+private def brryBit (p : ℕ) : (j : ℕ) → Array Bool → ℕ → Bool
+  | 0, z, _ => z.getD 0 false
+  | j + 1, z, i =>
+    let half := 2 ^ j
+    if i < half then
+      brryBit p j z i
+    else
+      let s := seedLen p j
+      let h := stepHalfBits s p
+      let e₁ := List.ofFn fun t : Fin h => z.getD (s + t.val) false
+      let e₂ := List.ofFn fun t : Fin h => z.getD (s + h + t.val) false
+      let step := poweringArray (BinaryField.fieldTable h) s e₁ e₂
+      let z' := Array.ofFn fun idx : Fin s =>
+        xor (z.getD idx.val false) (step.getD idx.val false)
+      brryBit p j z' (i - half)
+
+private lemma brryBit_congr (p : ℕ) :
+    ∀ (j : ℕ) {z₁ z₂ : Array Bool},
+      (∀ idx : Fin (seedLen p j), z₁.getD idx.val false = z₂.getD idx.val false) →
+      ∀ i : ℕ, brryBit p j z₁ i = brryBit p j z₂ i
+  | 0, _, _, hz, _ => hz ⟨0, Nat.zero_lt_one⟩
+  | j + 1, z₁, z₂, hz, i => by
+    have hlen : seedLen p (j + 1) = seedLen p j + 2 * stepHalfBits (seedLen p j) p := rfl
+    simp only [brryBit]
+    split_ifs
+    · exact brryBit_congr p j (fun idx => hz ⟨idx.val, by omega⟩) i
+    · have he₁ :
+          (List.ofFn fun t : Fin (stepHalfBits (seedLen p j) p) =>
+            z₁.getD (seedLen p j + t.val) false) =
+          List.ofFn fun t : Fin (stepHalfBits (seedLen p j) p) =>
+            z₂.getD (seedLen p j + t.val) false :=
+        congrArg List.ofFn <| funext fun t => hz ⟨seedLen p j + t.val, by omega⟩
+      have he₂ :
+          (List.ofFn fun t : Fin (stepHalfBits (seedLen p j) p) =>
+            z₁.getD (seedLen p j + stepHalfBits (seedLen p j) p + t.val) false) =
+          List.ofFn fun t : Fin (stepHalfBits (seedLen p j) p) =>
+            z₂.getD (seedLen p j + stepHalfBits (seedLen p j) p + t.val) false :=
+        congrArg List.ofFn <| funext fun t =>
+          hz ⟨seedLen p j + stepHalfBits (seedLen p j) p + t.val, by omega⟩
+      rw [he₁, he₂]
+      refine brryBit_congr p j (fun idx => ?_) (i - 2 ^ j)
+      rw [getD_ofFn_array, getD_ofFn_array, hz ⟨idx.val, by omega⟩]
+
 /-- Computable recursive BRRY output map at depth `j` and expansion parameter `p`, mapping
-`seedLen p j` seed bits to `2 ^ j` output bits. -/
-private def brryMap (p : ℕ) :
-    (j : ℕ) → BitString (seedLen p j) → BitString (2 ^ j)
-  | 0, z => fun _ => z ⟨0, Nat.zero_lt_one⟩
-  | j + 1, z =>
-    let split := (Fin.appendEquiv (seedLen p j) (2 * stepHalfBits (seedLen p j) p)).symm z
-    fun i =>
-      Fin.append (brryMap p j split.1)
-        (brryMap p j (split.1 + cayleyStepMap (seedLen p j) p split.2))
-        (i.cast (by rw [pow_succ, mul_two]))
+`seedLen p j` seed bits to `2 ^ j` output bits. Materializes the seed into an `Array Bool` before
+descending the `j`-level binary tree so emitting any output bit evaluates at most `j` Cayley steps.
+-/
+private def brryMap (p : ℕ) (j : ℕ) (z : BitString (seedLen p j)) : BitString (2 ^ j) :=
+  let zArr := Array.ofFn z
+  fun i => brryBit p j zArr i.val
 
 /-- **The BRRY pseudorandom generator** (`depth k`, expansion parameter `p`): computably
 stretches `seedLen p k` uniform seed bits into `2 ^ k` pseudorandom bits [BRRY2014]. -/
@@ -294,7 +415,9 @@ def brryGenerator (k p : ℕ) :
 /-- Base-case specification of `brryGenerator` at depth `0`: outputs the single seed bit. -/
 theorem brryGenerator_zero (p : ℕ) (z : BitString (seedLen p 0)) :
     brryGenerator 0 p z = fun _ => z ⟨0, Nat.zero_lt_one⟩ := by
-  rfl
+  funext i
+  simp only [brryGenerator, Generator.coe_mk, brryMap, brryBit]
+  exact getD_ofFn_array z ⟨0, Nat.zero_lt_one⟩
 
 /-- Recursive specification of `brryGenerator` on a concatenated seed `Fin.append x e`. -/
 theorem brryGenerator_succ (j p : ℕ) (x : BitString (seedLen p j))
@@ -304,8 +427,57 @@ theorem brryGenerator_succ (j p : ℕ) (x : BitString (seedLen p j))
         Fin.append (brryGenerator j p x)
           (brryGenerator j p (x + cayleyStepMap (seedLen p j) p e))
           (i.cast (by rw [pow_succ, mul_two])) := by
-  simp only [brryGenerator, Generator.coe_mk, brryMap,
-    show Fin.append x e = Fin.appendEquiv _ _ (x, e) from rfl, Equiv.symm_apply_apply]
+  funext i
+  let s := seedLen p j
+  let h := stepHalfBits s p
+  let z : BitString (seedLen p (j + 1)) := Fin.append x e
+  have hleft (idx : Fin s) : (Array.ofFn z).getD idx.val false = x idx :=
+    (getD_ofFn_array z (Fin.castAdd (2 * h) idx)).trans (Fin.append_left x e idx)
+  have hright (idx : Fin (2 * h)) : (Array.ofFn z).getD (s + idx.val) false = e idx :=
+    (getD_ofFn_array z (Fin.natAdd s idx)).trans (Fin.append_right x e idx)
+  simp only [brryGenerator, Generator.coe_mk, brryMap]
+  change brryBit p (j + 1) (Array.ofFn z) i.val = _
+  rw [brryBit]
+  by_cases hi : i.val < 2 ^ j
+  · simp only [hi, ↓reduceIte, Fin.append, Fin.addCases, Fin.val_cast, ↓reduceDIte, Fin.val_castLT]
+    exact brryBit_congr p j (fun idx => by rw [hleft idx, getD_ofFn_array]) i.val
+  · simp only [hi, ↓reduceIte, Fin.append, Fin.addCases, Fin.val_cast, ↓reduceDIte,
+      Fin.val_subNat, eq_rec_constant]
+    have he₁ :
+        (List.ofFn fun t : Fin h => (Array.ofFn z).getD (s + t.val) false) =
+        List.ofFn ((splitStepEquiv s p).symm e).1 :=
+      congrArg List.ofFn <| funext fun t =>
+        Eq.trans
+          (by simpa only [Fin.val_cast, Fin.val_castAdd] using
+            hright ((Fin.castAdd h t).cast (two_mul h).symm))
+          (by
+            simp only [splitStepEquiv, Fin.appendEquiv, Equiv.symm_trans_apply,
+              Equiv.arrowCongr_symm, Equiv.arrowCongr_apply, Equiv.refl_symm,
+              Equiv.coe_fn_symm_mk, finCongr_symm]
+            rfl)
+    have he₂ :
+        (List.ofFn fun t : Fin h => (Array.ofFn z).getD (s + h + t.val) false) =
+        List.ofFn ((splitStepEquiv s p).symm e).2 :=
+      congrArg List.ofFn <| funext fun t => by
+        rw [Nat.add_assoc]
+        exact Eq.trans
+          (by simpa only [Fin.val_cast, Fin.val_natAdd] using
+            hright ((Fin.natAdd h t).cast (two_mul h).symm))
+          (by
+            simp only [splitStepEquiv, Fin.appendEquiv, Equiv.symm_trans_apply,
+              Equiv.arrowCongr_symm, Equiv.arrowCongr_apply, Equiv.refl_symm,
+              Equiv.coe_fn_symm_mk, finCongr_symm]
+            rfl)
+    refine brryBit_congr p j (fun idx => ?_) (i.val - 2 ^ j)
+    rw [getD_ofFn_array, getD_ofFn_array, hleft idx, he₁, he₂, getD_poweringArray]
+    have hstep : (BitString.poweringWord (BinaryField.fieldTable h) s
+        (List.ofFn ((splitStepEquiv s p).symm e).1)
+        (List.ofFn ((splitStepEquiv s p).symm e).2)).getD idx.val false =
+        cayleyStepMap s p e idx := by
+      rw [cayleyStepMap_eq_ofList_poweringWord]
+      rfl
+    rw [hstep]
+    rfl
 
 /-! ### Section 3: Inductive error bound via pointwise backward telescoping -/
 
@@ -579,6 +751,42 @@ theorem secure_brryGenerator_regular_of_brryParam (k w d : ℕ) :
         (2 : ℝ) ^ Nat.clog 2 (k + 1) by positivity]
   simpa only [← NNReal.coe_le_coe, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_ofNat,
     NNReal.coe_natCast, Real.coe_sqrt, NNReal.coe_inv] using hreal
+
+/-! ### Section 5: Positive and boundary witnesses -/
+
+/- Positive computable witness: `brryGenerator` and `cayleyStepMap` evaluate directly on concrete
+seeds at depths `k = 0, 1` (with `p = 1`), and a non-zero Cayley shift makes the depth-`1`
+right-half output bit differ from the left-half output bit. -/
+private example :
+    let z0 : BitString (seedLen 1 0) := fun _ => true
+    let z1 : BitString (seedLen 1 1) := fun i => i.val % 2 == 1
+    let eEven : BitString (2 * stepHalfBits 1 1) := fun i => i.val % 2 == 0
+    let eOdd : BitString (2 * stepHalfBits 1 1) := fun i => i.val % 2 == 1
+    brryGenerator 0 1 z0 ⟨0, by decide⟩ = true ∧
+      brryGenerator 1 1 z1 ⟨0, by decide⟩ = false ∧
+      brryGenerator 1 1 z1 ⟨1, by decide⟩ = true ∧
+      cayleyStepMap 1 1 eEven ⟨0, by decide⟩ = true ∧
+      cayleyStepMap 1 1 eOdd ⟨0, by decide⟩ = false ∧
+      brryGenerator 1 1 z1 ⟨0, by decide⟩ ≠ brryGenerator 1 1 z1 ⟨1, by decide⟩ := by
+  decide
+
+/- Negative and boundary witnesses: small depths `k = 0, 1` fail `Generator.IsExpanding`
+(`seedLen 1 0 = 1 = 2 ^ 0` and `seedLen 1 1 = 5 ≥ 2 ^ 1`), and a sink-absorbing 2-state read-once
+branching program fails `ReadOnceProgram.IsRegular` (regularity boundary of
+`IsRegularReadOnceTest`). -/
+private example :
+    ¬ (brryGenerator 0 1).IsExpanding ∧
+      ¬ (brryGenerator 1 1).IsExpanding ∧
+      ∃ P : ReadOnceProgram 1 (Fin 2) Bool, ¬ P.IsRegular := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Generator.IsExpanding, Fintype.card_fun, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, Fintype.card_fin]
+    simp [seedLen]
+  · have hlog : Nat.log 2 2 = 1 := by decide
+    simp [Generator.IsExpanding, seedLen, stepHalfBits, hlog]
+  · refine ⟨⟨0, fun _ _ _ => 0, fun s => s == 1⟩, fun h => ?_⟩
+    have hcard := h 0 1
+    exact absurd hcard (by decide)
 
 end BRRY
 
