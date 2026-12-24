@@ -41,6 +41,8 @@ raises the constant by `5 D + 55`.
   `Turing.CounterProgram.WithCalls.Digits.delayBody`,
   `Turing.CounterProgram.WithCalls.Digits.avgBody`: the bodies.
 * `Turing.CounterProgram.WithCalls.Digits.delayDigit`: the digits of a delayed stream.
+* `Turing.CounterProgram.WithCalls.Digits.divLoop`: the loop of the long division, with the
+  denominator given by an expression.
 
 ## Main results
 
@@ -50,6 +52,8 @@ raises the constant by `5 D + 55`.
   `Turing.CounterProgram.WithCalls.Digits.avgBody_digitProc`: they answer the digits of a
   constant, the negation, the delay and the average.
 * `Turing.CounterProgram.WithCalls.Digits.streamVal_delayDigit`: the value of a delayed stream.
+* `Turing.CounterProgram.WithCalls.Digits.divLoop_runs`: the long-division loop runs `k` steps.
+* `Turing.CounterProgram.WithCalls.Digits.divStep_iterate`: the remainder after `k` steps.
 -/
 
 public section
@@ -89,9 +93,10 @@ theorem ratStream_natCast_div (p q t : ℕ) :
     ring
 
 /-- One step of the long division: double the remainder modulo `q`. -/
-private def divStep (q m : ℕ) : ℕ := 2 * m % q
+def divStep (q m : ℕ) : ℕ := 2 * m % q
 
-private theorem divStep_iterate (p q k : ℕ) : (divStep q)^[k] (p % q) = 2 ^ k * p % q := by
+/-- The long division keeps the remainder of `2 ^ k * p` after `k` steps. -/
+theorem divStep_iterate (p q k : ℕ) : (divStep q)^[k] (p % q) = 2 ^ k * p % q := by
   induction k with
   | zero => simp
   | succ k ih =>
@@ -99,14 +104,43 @@ private theorem divStep_iterate (p q k : ℕ) : (divStep q)^[k] (p % q) = 2 ^ k 
       ← Nat.mul_mod]
     ring_nf
 
+/-- The loop of the long division: with the count `k` in register `0` and the remainder `m` in
+register `1`, double the remainder modulo the value of `qE` for `k` times. -/
+@[expose] def divLoop (qE : Expr) : Stmt :=
+  .loop (.const 0) (.reg 0) (.seq (.assign 1 (.mod (.mul (.const 2) (.reg 1)) qE))
+    (.assign 0 (.sub (.reg 0) (.const 1))))
+
+/-- The loop of the long division by `q` runs `k` steps on the frame `k :: m :: sfx` if the
+frames with a count up to `J` and a remainder below `q` fit, and `qE` evaluates to `q` on those
+with a positive count, where the loop doubles the remainder. -/
+theorem divLoop_runs {qE : Expr} {q J n : ℕ} {g sfx : List ℕ}
+    (hqE : ∀ k, 0 < k → k ≤ J → ∀ m < q, qE.eval (k :: m :: sfx) = q)
+    (hF : ∀ k ≤ J, ∀ m < q, Fits W G (g, k :: m :: sfx)) :
+    ∀ k ≤ J, ∀ m < q, P.Runs w W G (divLoop qE) (g, k :: m :: sfx) n
+      (g, 0 :: (divStep q)^[k] m :: sfx) := by
+  intro k
+  induction k with
+  | zero => intro _ m hm; exact .loop_ge (hF 0 (Nat.zero_le _) m hm) (by simp [Expr.eval])
+  | succ k ih =>
+    intro hk m hm
+    rw [Function.iterate_succ_apply]
+    have hq' := hqE (k + 1) k.succ_pos hk m hm
+    have hq : 0 < q := by omega
+    refine .loop_lt (by simp [Expr.eval]) (.seq (.assign (hF _ hk _ hm) ?_) (.assign ?_ ?_))
+      (runs_of_start_eq (ih (by omega) _ (Nat.mod_lt _ hq)) ?_)
+    all_goals simp only [write, List.headD, List.tail_cons, Expr.eval, List.getD_cons_zero,
+      List.getD_cons_succ, hq', divStep, Nat.add_sub_cancel]
+    all_goals first
+      | exact hF _ hk _ (Nat.mod_lt _ hq)
+      | exact hF _ (by omega) _ (Nat.mod_lt _ hq)
+
 /-- The constant `p / q`: at the place `t ≥ 1`, double the remainder `p % q` modulo `q` for
 `t - 1` times and answer the next binary digit. It calls no procedure. -/
 @[expose] def constBody (pl p q : ℕ) : Stmt :=
   .seq (.load 0 pl) <| .seq (.assign 1 (.const (p % q))) <|
   .ite (.reg 0) (.const 1) (.assign 0 (.const (p / q + 6))) <|
   .seq (.assign 0 (.sub (.reg 0) (.const 1))) <|
-  .seq (.loop (.const 0) (.reg 0) (.seq (.assign 1 (.mod (.mul (.const 2) (.reg 1)) (.const q)))
-    (.assign 0 (.sub (.reg 0) (.const 1)))))
+  .seq (divLoop (.const q))
   (.assign 0 (.add (.div (.mul (.const 2) (.reg 1)) (.const q)) (.const 6)))
 
 /-- **The constant** `p / q`, for `p ≤ q`, answers the digits of
@@ -125,22 +159,6 @@ theorem constBody_digitProc {c pl p q J D b M : ℕ} {Ok : List ℕ → Prop}
   have hmq : ∀ m, m % q ≤ J + 1023 := fun m => (Nat.mod_lt m hq).le.trans (by omega)
   have hd2 : ∀ m, 2 * (m % q) / q ≤ 1 := fun m =>
     Nat.lt_succ_iff.1 ((Nat.div_lt_iff_lt_mul hq).2 (by have := Nat.mod_lt m hq; omega))
-  have hloop : ∀ k ≤ J, ∀ m < q, P.Runs w W G (.loop (.const 0) (.reg 0)
-      (.seq (.assign 1 (.mod (.mul (.const 2) (.reg 1)) (.const q)))
-        (.assign 0 (.sub (.reg 0) (.const 1))))) (write g pl t, [k, m]) (D * t + b)
-      (write g pl t, [0, (divStep q)^[k] m]) := by
-    intro k
-    induction k with
-    | zero => intro _ m hm; exact .loop_ge (h₂ _ (by omega) _ (by omega)) (by simp [Expr.eval])
-    | succ k ih =>
-      intro hk m hm
-      have hm' : divStep q m < q := Nat.mod_lt _ hq
-      rw [Function.iterate_succ_apply]
-      refine .loop_lt (by simp [Expr.eval]) (.seq (.assign (h₂ _ (by omega) _ (by omega)) ?_)
-        (.assign ?_ ?_)) (runs_of_start_eq (ih (by omega) _ hm') ?_)
-      all_goals simp only [write, List.headD, List.tail_cons, Expr.eval, List.getD_cons_zero,
-        List.getD_cons_succ, divStep, Nat.add_sub_cancel]
-      all_goals exact h₂ _ (by omega) _ (hmq _)
   rcases Nat.eq_zero_or_pos t with rfl | ht0
   · refine ⟨_, .seq (.load ?_ ?_) (.seq (.assign ?_ ?_) (.ite_lt ?_ (.assign ?_ ?_))), rfl, ?_⟩
     all_goals try simp only [write, List.headD, List.tail_nil, List.tail_cons, getD_write_self,
@@ -155,7 +173,9 @@ theorem constBody_digitProc {c pl p q J D b M : ℕ} {Ok : List ℕ → Prop}
          have : (Nat.cast (R := ℤ) (p / q)) ≤ 1 := by exact_mod_cast hpq'
          have := Int.natCast_nonneg (p / q)
          omega)
-  · have hl := hloop (t - 1) (by omega) (p % q) (Nat.mod_lt _ hq)
+  · have hl := divLoop_runs (P := P) (w := w) (qE := .const q) (sfx := []) (n := D * t + b)
+      (fun _ _ _ _ _ => rfl) (fun k hk m hm => h₂ k (by omega) m (by omega)) (t - 1) (by omega)
+      (p % q) (Nat.mod_lt _ hq)
     rw [divStep_iterate] at hl
     refine ⟨_, .seq (.load ?_ ?_) (.seq (.assign ?_ ?_) (.ite_ge ?_ (.seq (.assign ?_ ?_)
       (.seq (runs_of_start_eq hl ?_) (.assign ?_ ?_))))), rfl, ?_⟩
