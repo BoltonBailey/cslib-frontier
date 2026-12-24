@@ -249,7 +249,7 @@ witness `d`, a uniform random oracle `H`, and independent uniform leaf commitmen
 `y : Fin p.tau → α`. -/
 @[expose] noncomputable def voleItHIdealLeafIdealGame {p : FaestBavcParams} {nOut : ℕ}
     {R ι α V W : Type*} [Fintype R] [Nonempty R] [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Fintype V] [Fintype W]
+    [Fintype α] [Nonempty α] [Fintype V] [Fintype W]
     (expand : BitString p.lambdaBits → ℕ → BitString p.lambdaBits × BitString p.lambdaBits)
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
     (copathDist : PMF (Fin (2 * p.totalLeavesL - 1) → BitString p.lambdaBits))

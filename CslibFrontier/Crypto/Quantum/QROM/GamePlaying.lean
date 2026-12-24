@@ -214,13 +214,11 @@ private theorem measureProb_le_one_of_norm_le_one {κ : Type*} [Fintype κ]
     rw [measureProb_univ]
     exact pow_le_one₀ (norm_nonneg ψ) hψ)
 
-private theorem expect_measureProb_le_one {Ω κ : Type*} [Fintype Ω] [Fintype κ]
+private theorem expect_measureProb_le_one {Ω κ : Type*} [Fintype Ω] [Nonempty Ω] [Fintype κ]
     (ψ : Ω → EuclideanSpace ℂ κ) (hψ : ∀ ω, ‖ψ ω‖ ≤ 1) (acc : Ω → Finset κ) :
-    (𝔼 ω : Ω, measureProb (ψ ω) (acc ω)) ≤ 1 := by
-  rcases isEmpty_or_nonempty Ω with _ | _
-  · simp only [Finset.univ_eq_empty, expect_empty, zero_le_one]
-  · exact (expect_le_expect fun ω _ => measureProb_le_one_of_norm_le_one (hψ ω) (acc ω)).trans_eq
-      (Fintype.expect_const (1 : ℝ))
+    (𝔼 ω : Ω, measureProb (ψ ω) (acc ω)) ≤ 1 :=
+  (expect_le_expect fun ω _ => measureProb_le_one_of_norm_le_one (hψ ω) (acc ω)).trans_eq
+    (Fintype.expect_const (1 : ℝ))
 
 private theorem norm_stdJointRun {ι Y W : Type*}
     [Fintype ι] [DecidableEq ι] [Fintype Y] [Fintype W] [AddCommGroup Y]
@@ -471,7 +469,7 @@ theorem randOracleGame_const {Ω ι V W α : Type*}
 /-- Uniform QROM game executing `A` for `t` queries against a uniformly random oracle `H : ι → α`
 and testing the (possibly oracle-dependent) acceptance set `acc H`. -/
 noncomputable def uniformROGameAt {ι V W α : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α]
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α] [Nonempty α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (t : ℕ) (acc : (ι → α) → Finset (ι × V × W)) : Game :=
@@ -484,7 +482,7 @@ noncomputable def uniformROGameAt {ι V W α : Type*}
 /-- Uniform QROM game executing `A` for all `A.queries` queries against a uniformly random oracle
 `H : ι → α` and accepting on `acc H`. -/
 noncomputable abbrev uniformROGame {ι V W α : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α]
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α] [Nonempty α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (acc : (ι → α) → Finset (ι × V × W)) : Game :=
@@ -493,7 +491,7 @@ noncomputable abbrev uniformROGame {ι V W α : Type*}
 /-- Success probability of `uniformROGameAt`. -/
 @[simp, scoped grind =]
 theorem succProbability_uniformROGameAt {ι V W α : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α]
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α] [Nonempty α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (t : ℕ) (acc : (ι → α) → Finset (ι × V × W)) :
@@ -517,7 +515,8 @@ theorem uniformROGame_eq_randOracle {ι V W α : Type*}
 /-- Real salted shared-RO game: sample uniform `H : ι → α` and uniform salts `s : Fin τ → ι₀`,
 pass `y_j = H (emb (j, s j))` to `A`, and run `A y` against `H`. -/
 noncomputable def saltedRORealGame {τ : ℕ} {ι₀ ι V W α : Type*}
-    [Fintype ι₀] [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α]
+    [Fintype ι₀] [Nonempty ι₀] [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
+    [Fintype α] [Nonempty α]
     (emb : Fin τ × ι₀ ↪ ι)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : (Fin τ → α) → QuantumOracleAlg ι V W)
@@ -528,19 +527,17 @@ noncomputable def saltedRORealGame {τ : ℕ} {ι₀ ι V W α : Type*}
       measureProb ((A (fun j => H (emb (j, s j)))).run step H)
         (acc (fun j => H (emb (j, s j)))))
     (expect_nonneg fun _ _ => expect_nonneg fun _ _ => measureProb_nonneg _ _)
-    (by
-      rcases isEmpty_or_nonempty (ι → α) with _ | _
-      · simp only [Finset.univ_eq_empty, expect_empty, zero_le_one]
-      · exact (expect_le_expect fun H _ =>
-          expect_measureProb_le_one
-            (fun s : Fin τ → ι₀ => (A (fun j => H (emb (j, s j)))).run step H)
-            (fun s => ((A _).norm_run step H).le.trans (hinit _))
-            (fun s => acc (fun j => H (emb (j, s j))))).trans_eq (Fintype.expect_const (1 : ℝ)))
+    ((expect_le_expect fun H _ =>
+      expect_measureProb_le_one
+        (fun s : Fin τ → ι₀ => (A (fun j => H (emb (j, s j)))).run step H)
+        (fun _ => ((A _).norm_run step H).le.trans (hinit _))
+        (fun s => acc (fun j => H (emb (j, s j))))).trans_eq (Fintype.expect_const (1 : ℝ)))
 
 /-- Success probability of `saltedRORealGame`. -/
 @[simp, scoped grind =]
 theorem succProbability_saltedRORealGame {τ : ℕ} {ι₀ ι V W α : Type*}
-    [Fintype ι₀] [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α]
+    [Fintype ι₀] [Nonempty ι₀] [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
+    [Fintype α] [Nonempty α]
     (emb : Fin τ × ι₀ ↪ ι)
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : (Fin τ → α) → QuantumOracleAlg ι V W)
@@ -575,7 +572,7 @@ theorem saltedRORealGame_eq_jointQromGame {τ : ℕ} {ι₀ ι V W α : Type*}
 /-- Ideal salted shared-RO game: sample uniform `H : ι → α` and fresh independent uniform outputs
 `y : Fin τ → α`, and run `A y` against `H`. -/
 noncomputable def saltedROIdealGame {τ : ℕ} {ι V W α : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α]
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α] [Nonempty α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : (Fin τ → α) → QuantumOracleAlg ι V W)
     (acc : (Fin τ → α) → Finset (ι × V × W))
@@ -583,19 +580,16 @@ noncomputable def saltedROIdealGame {τ : ℕ} {ι V W α : Type*}
   coinGame
     (𝔼 H : ι → α, 𝔼 y : Fin τ → α, measureProb ((A y).run step H) (acc y))
     (expect_nonneg fun _ _ => expect_nonneg fun _ _ => measureProb_nonneg _ _)
-    (by
-      rcases isEmpty_or_nonempty (ι → α) with _ | _
-      · simp only [Finset.univ_eq_empty, expect_empty, zero_le_one]
-      · exact (expect_le_expect fun H _ =>
-          expect_measureProb_le_one
-            (fun y : Fin τ → α => (A y).run step H)
-            (fun y => ((A y).norm_run step H).le.trans (hinit y))
-            acc).trans_eq (Fintype.expect_const (1 : ℝ)))
+    ((expect_le_expect fun H _ =>
+      expect_measureProb_le_one
+        (fun y : Fin τ → α => (A y).run step H)
+        (fun y => ((A y).norm_run step H).le.trans (hinit y))
+        acc).trans_eq (Fintype.expect_const (1 : ℝ)))
 
 /-- Success probability of `saltedROIdealGame`. -/
 @[simp, scoped grind =]
 theorem succProbability_saltedROIdealGame {τ : ℕ} {ι V W α : Type*}
-    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α]
+    [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W] [Fintype α] [Nonempty α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : (Fin τ → α) → QuantumOracleAlg ι V W)
     (acc : (Fin τ → α) → Finset (ι × V × W))
@@ -1021,7 +1015,8 @@ end CompressedOracleHops
 
 section MeasureReprogramHops
 
-variable {ι V W α Z : Type*} [Fintype ι] [Fintype V] [Fintype W] [Fintype α] [DecidableEq ι]
+variable {ι V W α Z : Type*} [Fintype ι] [Fintype V] [Fintype W] [Fintype α] [Nonempty α]
+  [DecidableEq ι]
 
 /-- Real-QROM game for Measure-and-Reprogram: sample uniform `H : ι → α`, run `A` against `H`,
 and accept when `pred (outX p) (H (outX p)) (outZ p) = true`. -/
@@ -1041,12 +1036,9 @@ noncomputable def mrSimGame
   coinGame
     (𝔼 hΘ : (ι → α) × α, ∑ x₀ : ι, mrSimProb step A outX outZ pred hΘ.1 hΘ.2 x₀)
     (expect_nonneg fun _ _ => sum_nonneg fun _ _ => mrSimProb_nonneg ..)
-    (by
-      rcases isEmpty_or_nonempty ((ι → α) × α) with _ | _
-      · simp only [Finset.univ_eq_empty, expect_empty, zero_le_one]
-      · exact (expect_le_expect fun hΘ _ =>
-          (sum_mrSimProb_le_norm_sq step A outX outZ pred hΘ.1 hΘ.2).trans
-            (pow_le_one₀ (norm_nonneg A.init) hinit)).trans_eq (Fintype.expect_const (1 : ℝ)))
+    ((expect_le_expect fun hΘ _ =>
+      (sum_mrSimProb_le_norm_sq step A outX outZ pred hΘ.1 hΘ.2).trans
+        (pow_le_one₀ (norm_nonneg A.init) hinit)).trans_eq (Fintype.expect_const (1 : ℝ)))
 
 /-- Success probability of `mrSimGame`. -/
 @[simp, scoped grind =]
@@ -1062,7 +1054,7 @@ theorem succProbability_mrSimGame
 /-- **Measure-and-Reprogram game-playing bound (`[DFMS2019]`)**:
 the real-QROM acceptance probability `Game.succProbability (mrRealGame ...)` is at most
 `(2 * A.queries + 1)² * Game.succProbability (mrSimGame ...)`. -/
-theorem succProbability_measure_and_reprogram [Nonempty α]
+theorem succProbability_measure_and_reprogram
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × V × W → ι) (outZ : ι × V × W → Z) (pred : ι → α → Z → Bool) :
@@ -1078,7 +1070,7 @@ theorem succProbability_measure_and_reprogram [Nonempty α]
 from statistical challenge soundness `∀ x₀, Pr_Θ[∃ z, pred x₀ Θ z = true] ≤ ε` (`ε : ℝ≥0`),
 every subnormalized `q`-query algorithm satisfies
 `Game.succProbability (mrRealGame ...) ≤ (2 * A.queries + 1)² * ε`. -/
-theorem succProbability_fiat_shamir_soundness [Nonempty α]
+theorem succProbability_fiat_shamir_soundness
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × V × W → ι) (outZ : ι × V × W → Z)
@@ -1249,6 +1241,36 @@ private example :
         Game.approxEq_of_advantage_le hhop1
     _ ≈[(1 / 4 : ℝ≥0)] Pr[randOracleGame addStep A hinit μ G₂ (univ.filter P)] :=
         Game.approxEq_of_advantage_le hhop2
+
+-- Positive witness on `Unit` oracle and salt types: a `0`-query always-accepting algorithm gives
+-- `saltedRORealGame = saltedROIdealGame = PMF.pure true` (advantage `0`); empty oracle or salt
+-- types are now rejected by `[Nonempty α]` / `[Nonempty ι₀]` typeclass synthesis.
+private example :
+    let emb : Fin 1 × Unit ↪ Fin 1 × Unit := Function.Embedding.refl _
+    let step : Unit → (EuclideanSpace ℂ Unit ≃ₗᵢ[ℂ] EuclideanSpace ℂ Unit) :=
+      fun _ => LinearIsometryEquiv.refl ℂ _
+    let A : (Fin 1 → Unit) → QuantumOracleAlg (Fin 1 × Unit) Unit Unit := fun _ =>
+      { queries := 0, init := ket ((0, ()), (), ()), unitary := fun _ => LinearIsometry.id }
+    let acc : (Fin 1 → Unit) → Finset ((Fin 1 × Unit) × Unit × Unit) :=
+      fun _ => {((0, ()), (), ())}
+    let hinit : ∀ y, ‖(A y).init‖ ≤ 1 := fun _ => (norm_ket _).le
+    let gReal := saltedRORealGame emb step A acc hinit
+    let gIdeal := saltedROIdealGame step A acc hinit
+    gReal = PMF.pure true ∧ gIdeal = PMF.pure true ∧ Game.advantage gReal gIdeal = 0 := by
+  intro emb step A acc hinit gReal gIdeal
+  have hmeas (H : Fin 1 × Unit → Unit) (y : Fin 1 → Unit) :
+      measureProb ((A y).run step H) (acc y) = 1 := by
+    simp only [A, acc, QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue,
+      LinearIsometry.id_apply, measureProb_ket, mem_singleton, ↓reduceIte]
+  have hpure : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
+    simp only [Game.coe_succProbability, PMF.pure_apply_self, ENNReal.toReal_one]
+  have hReal : gReal = PMF.pure true := game_ext_of_coe_succProbability (by
+    simp only [gReal, saltedRORealGame, coe_succProbability_coinGame, hmeas, Fintype.expect_const,
+      hpure])
+  have hIdeal : gIdeal = PMF.pure true := game_ext_of_coe_succProbability (by
+    simp only [gIdeal, saltedROIdealGame, coe_succProbability_coinGame, hmeas, Fintype.expect_const,
+      hpure])
+  exact ⟨hReal, hIdeal, by rw [hReal, hIdeal, Game.advantage_self]⟩
 
 end Witnesses
 
