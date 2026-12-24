@@ -223,14 +223,14 @@ def riemannCompletedLData : CompletedLData where
     ring
   g_zeros_strip _ hρ := riemannXiG_zeros_strip hρ
 
-/-- Specialization of Stark Lemma 1 ([Stark1974], Eq. (5)) to Riemann's `s(s - 1)ζ(s)` on
-`{s | 1 ≤ s.re}`. -/
+/-- Specialization of Stark Lemma 1 ([Stark1974], Eq. (5)) in `HasSum` form to Riemann's
+`s(s - 1)ζ(s)` on `{s | 1 ≤ s.re}`, certifying unconditional convergence alongside the value. -/
 theorem stark_lemma_one_riemannXi {s : ℂ} (hs : 1 ≤ s.re) :
-    (1 / 2 : ℂ) * ∑' p : DivisorZeroIndex₀ riemannXiG Set.univ,
-        (1 / (s - p.val) + 1 / (s - starRingEnd ℂ p.val)) =
-      (1 / 2 : ℂ) * (Real.log π⁻¹ : ℂ) +
+    HasSum (fun p : DivisorZeroIndex₀ riemannXiG Set.univ =>
+        (1 / 2 : ℂ) * (1 / (s - p.val) + 1 / (s - starRingEnd ℂ p.val)))
+      ((1 / 2 : ℂ) * (Real.log π⁻¹ : ℂ) +
         (1 / 2 : ℂ) * Complex.digamma (s / 2) +
-        logDeriv riemannXiF s := by
+        logDeriv riemannXiF s) := by
   have h := stark_lemma_one riemannCompletedLData
     (riemannCompletedLData.g_ne_zero_of_one_le_re hs)
     (fun _ => half_ne_neg_natCast (by linarith))
@@ -392,5 +392,57 @@ private example :
       zero_le_one.trans (Cslib.ForMathlib.Real.one_lt_log_of_three_le (by norm_num)).le)
     hlogDeriv huniq hsimp
   rwa [starkZeroFactor_eq_of_zero huniq hmem9 (by norm_num [D, f])] at hL2
+
+/-- Zero-RHS convergence witness: at the symmetry point `s = 1 / 2` of the quadratic
+`CompletedLData` `(s - 9/10)(s - 1/10)`, `stark_lemma_one` yields `HasSum ... 0` and explicit
+`Summable` (and `stark_lemma_one_riemannXi` yields `Summable` for Riemann's `s(s - 1)ζ(s)`),
+distinguishing genuine convergence from `tsum_eq_zero_of_not_summable`. -/
+private example :
+    (∃ D : CompletedLData, D.g (1 / 2) ≠ 0 ∧
+      HasSum (fun p : DivisorZeroIndex₀ D.g Set.univ =>
+        (1 / 2 : ℂ) * (1 / ((1 / 2 : ℂ) - p.val) + 1 / ((1 / 2 : ℂ) - starRingEnd ℂ p.val))) 0 ∧
+      Summable (fun p : DivisorZeroIndex₀ D.g Set.univ =>
+        (1 / 2 : ℂ) * (1 / ((1 / 2 : ℂ) - p.val) + 1 / ((1 / 2 : ℂ) - starRingEnd ℂ p.val)))) ∧
+    Summable (fun p : DivisorZeroIndex₀ riemannXiG Set.univ =>
+      (1 / 2 : ℂ) * (1 / ((2 : ℂ) - p.val) + 1 / ((2 : ℂ) - starRingEnd ℂ p.val))) := by
+  let f : ℂ → ℂ := fun s => (s - (9 / 10 : ℂ)) * (s - (1 / 10 : ℂ))
+  have hf_diff : Differentiable ℂ f :=
+    (differentiable_id.sub_const _).mul (differentiable_id.sub_const _)
+  let D : CompletedLData :=
+    { f := f, g := f, α := 1, a := 0, b := 0, c := 0, α_pos := one_pos, f_entire := hf_diff
+      f_pos_of_one_lt := fun σ hσ => by
+        have h : f (σ : ℂ) = (((σ - 9 / 10) * (σ - 1 / 10) : ℝ) : ℂ) := by
+          dsimp [f]
+          push_cast
+          rfl
+        rw [h, Complex.ofReal_im, Complex.ofReal_re]
+        exact ⟨rfl, mul_pos (by linarith) (by linarith)⟩
+      g_eq_of_re_pos := fun _ _ => by simp [pow_zero]
+      g_order_one := (entireOfOrderAtMost_iff 1 f).mpr
+        ⟨hf_diff, fun ε hε =>
+          ⟨2, by norm_num, norm_sub_mul_sub_le_exp (by norm_num) (by norm_num) hε⟩⟩
+      g_one_sub := fun s => show (1 - s - 9 / 10) * (1 - s - 1 / 10) =
+        (s - 9 / 10) * (s - 1 / 10) by ring
+      g_zeros_strip := fun ρ hρ => by
+        rcases mul_eq_zero.mp hρ with h | h <;> rw [sub_eq_zero.mp h] <;> norm_num }
+  have hne : D.g (1 / 2) ≠ 0 := by norm_num [D, f]
+  have hderiv : deriv f (1 / 2) = 0 := by
+    have hd : HasDerivAt f (1 * (1 / 2 - (1 / 10 : ℂ)) + (1 / 2 - (9 / 10 : ℂ)) * 1) (1 / 2) :=
+      ((hasDerivAt_id' (1 / 2 : ℂ)).sub_const (9 / 10 : ℂ)).mul
+        ((hasDerivAt_id' (1 / 2 : ℂ)).sub_const (1 / 10 : ℂ))
+    rw [hd.deriv]
+    norm_num
+  have h1 := stark_lemma_one D hne (fun h => False.elim (h rfl))
+    (fun h => False.elim (h rfl)) (fun h => False.elim (h rfl))
+  have hrhs : (1 / 2 : ℂ) * (Real.log D.α : ℂ) +
+      ((D.a : ℂ) / 2) * Complex.digamma ((1 / 2 : ℂ) / 2) +
+      ((D.b : ℂ) / 2) * Complex.digamma (((1 / 2 : ℂ) + 1) / 2) +
+      (D.c : ℂ) * Complex.digamma (1 / 2) + logDeriv D.f (1 / 2) = 0 := by
+    rw [logDeriv_apply]
+    change (1 / 2 : ℂ) * (Real.log 1 : ℂ) + _ + _ + _ + deriv f (1 / 2) / f (1 / 2) = 0
+    rw [hderiv]
+    simp
+  rw [hrhs] at h1
+  exact ⟨⟨D, hne, h1, h1.summable⟩, (stark_lemma_one_riemannXi (s := 2) (by norm_num)).summable⟩
 
 end Cslib.NumberTheory.StarkSiegelZero

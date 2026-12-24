@@ -38,8 +38,13 @@ Theorem* ([Stark1974], Section 2, pp. 137–139, Eqs. (5)–(7)) for general com
 
 ## Main results
 
+* `Cslib.NumberTheory.StarkSiegelZero.summable_pair_sub`: unconditional summability of the
+  conjugate-paired reciprocal-zero series `p ↦ 1 / (s - p.val) + 1 / (s - conj p.val)` away from
+  zeros of `D.g`.
 * `Cslib.NumberTheory.StarkSiegelZero.stark_lemma_one`: [Stark1974], Section 2, Lemma 1, Eq. (5)
-  (p. 137).
+  (p. 137), in `HasSum` form certifying convergence alongside the value.
+* `Cslib.NumberTheory.StarkSiegelZero.stark_lemma_one_tsum`: `tsum` corollary of
+  `stark_lemma_one`.
 * `Cslib.NumberTheory.StarkSiegelZero.stark_exceptional_zero_is_real`: any zero of `D.f` in
   `starkZeroRegion d` when unique there is real and lies in `(0, 1)`.
 * `Cslib.NumberTheory.StarkSiegelZero.stark_lemma_two`: [Stark1974], Section 2, Lemma 2,
@@ -609,7 +614,9 @@ private lemma summable_logDeriv_one_term (D : CompletedLData) {s : ℂ} (hs : D.
   simpa only [Finset.range_one, Finset.sum_singleton, pow_zero, zero_add, pow_one, one_div] using
     summable_logDerivTerms_divisorZeroIndex₀ (m := 1) (summable_inv_sq_divisor D) hz
 
-private lemma summable_pair_sub (D : CompletedLData) {s : ℂ} (hs : D.g s ≠ 0) :
+/-- Away from zeros of `D.g`, the conjugate-paired reciprocal-zero series
+`p ↦ 1 / (s - p.val) + 1 / (s - conj p.val)` is unconditionally summable. -/
+theorem summable_pair_sub (D : CompletedLData) {s : ℂ} (hs : D.g s ≠ 0) :
     Summable (fun p : DivisorZeroIndex₀ D.g Set.univ =>
       1 / (s - p.val) + 1 / (s - starRingEnd ℂ p.val)) := by
   have hsm1 := summable_logDeriv_one_term D hs
@@ -655,9 +662,9 @@ private lemma tsum_inv_conj_sub_one_sub_eq_zero (D : CompletedLData) :
   linear_combination hneg / 2
 
 private lemma logDeriv_g_eq_hadamard (D : CompletedLData) {s : ℂ} (hs : D.g s ≠ 0) :
-    (1 / 2 : ℂ) * ∑' p : DivisorZeroIndex₀ D.g Set.univ,
-        (1 / (s - p.val) + 1 / (s - starRingEnd ℂ p.val)) =
-      logDeriv D.g s := by
+    HasSum (fun p : DivisorZeroIndex₀ D.g Set.univ =>
+        (1 / 2 : ℂ) * (1 / (s - p.val) + 1 / (s - starRingEnd ℂ p.val)))
+      (logDeriv D.g s) := by
   have h0 : D.g 0 ≠ 0 := fun h => by simpa using (D.g_zeros_strip 0 h).1
   have hord0 : analyticOrderNatAt D.g 0 = 0 :=
     by_contra fun h => h0 (apply_eq_zero_of_analyticOrderNatAt_ne_zero h)
@@ -706,7 +713,8 @@ private lemma logDeriv_g_eq_hadamard (D : CompletedLData) {s : ℂ} (hs : D.g s 
     rw [CompletedLData.divisorEquivConj_val, CompletedLData.divisorEquivOneSub_val,
       show 1 - s - (1 - p.val) = -(s - p.val) by ring, div_neg]
     ring
-  rw [hsum.tsum_eq, logDeriv_g_one_sub D s]
+  convert hsum.mul_left (1 / 2 : ℂ) using 1
+  rw [logDeriv_g_one_sub D s]
   ring
 
 private lemma logDeriv_gamma_comp_pow {φ : ℂ → ℂ} {c₀ s : ℂ} (hφ : HasDerivAt φ c₀ s) (k : ℕ)
@@ -762,13 +770,47 @@ private lemma logDeriv_gammaPrefix (D : CompletedLData) {s : ℂ}
 
 /-- **Stark (1974), Section 2, Lemma 1, Eq. (5) (p. 137)**:
 for `D : CompletedLData` and any `s : ℂ` with `D.g s ≠ 0` avoiding the poles of the active Gamma
-factors (`Γ(s/2)` if `D.a ≠ 0`, `Γ((s+1)/2)` if `D.b ≠ 0`, `Γ(s)` if `D.c ≠ 0`),
-`(1/2) * ∑' p : DivisorZeroIndex₀ D.g Set.univ, (1 / (s - p.val) + 1 / (s - conj p.val))`
-equals `(1/2) * log α + (a/2) * ψ(s/2) + (b/2) * ψ((s+1)/2) + c * ψ(s) + (f'/f)(s)`, where
+factors (`Γ(s/2)` if `D.a ≠ 0`, `Γ((s+1)/2)` if `D.b ≠ 0`, `Γ(s)` if `D.c ≠ 0`), the
+conjugate-paired reciprocal-zero series
+`p ↦ (1/2) * (1 / (s - p.val) + 1 / (s - conj p.val))` converges unconditionally (`HasSum`) to
+`(1/2) * log α + (a/2) * ψ(s/2) + (b/2) * ψ((s+1)/2) + c * ψ(s) + (f'/f)(s)`, where
 `ψ = Complex.digamma`. Grouping `p.val` with `conj p.val` and halving pairs non-real conjugate
 roots (counting real roots once) according to divisor multiplicity, while eliminating the linear
 Hadamard exponential term via `g(1 - s) = g(s)` and real-axis symmetry. -/
 theorem stark_lemma_one (D : CompletedLData) {s : ℂ} (hs_ne : D.g s ≠ 0)
+    (ha : D.a ≠ 0 → ∀ m : ℕ, s / 2 ≠ -(m : ℂ))
+    (hb : D.b ≠ 0 → ∀ m : ℕ, (s + 1) / 2 ≠ -(m : ℂ))
+    (hc : D.c ≠ 0 → ∀ m : ℕ, s ≠ -(m : ℂ)) :
+    HasSum (fun p : DivisorZeroIndex₀ D.g Set.univ =>
+        (1 / 2 : ℂ) * (1 / (s - p.val) + 1 / (s - starRingEnd ℂ p.val)))
+      ((1 / 2 : ℂ) * (Real.log D.α : ℂ) +
+        ((D.a : ℂ) / 2) * Complex.digamma (s / 2) +
+        ((D.b : ℂ) / 2) * Complex.digamma ((s + 1) / 2) +
+        (D.c : ℂ) * Complex.digamma s +
+        logDeriv D.f s) := by
+  have hs : s ∈ CompletedLData.poleFreeSet D := ⟨ha, hb, hc⟩
+  have hnb : D.g =ᶠ[𝓝 s] CompletedLData.gammaProductFactor D :=
+    Filter.eventually_of_mem ((CompletedLData.isOpen_poleFreeSet D).mem_nhds hs)
+      fun w hw => D.g_eq hw.1 hw.2.1 hw.2.2
+  have hf_ne : D.f s ≠ 0 := fun hf0 => hs_ne <| by
+    rw [D.g_eq ha hb hc, hf0, mul_zero]
+  have hgp : CompletedLData.gammaProductFactor D =
+      fun w : ℂ => CompletedLData.gammaPrefix D w * D.f w := rfl
+  have hld : logDeriv D.g s =
+      (1 / 2 : ℂ) * (Real.log D.α : ℂ) +
+        ((D.a : ℂ) / 2) * Complex.digamma (s / 2) +
+        ((D.b : ℂ) / 2) * Complex.digamma ((s + 1) / 2) +
+        (D.c : ℂ) * Complex.digamma s +
+        logDeriv D.f s := by
+    rw [(logDeriv_congr_nhds hnb).eq_of_nhds,
+      hgp, logDeriv_fun_mul (f := CompletedLData.gammaPrefix D)
+        (g := D.f) s (CompletedLData.gammaPrefix_ne_zero D hs) hf_ne
+        (CompletedLData.gammaPrefix_differentiableAt D hs) (D.f_entire s),
+      logDeriv_gammaPrefix D hs]
+  exact hld ▸ logDeriv_g_eq_hadamard D hs_ne
+
+/-- `tsum` corollary of `stark_lemma_one` ([Stark1974], Section 2, Lemma 1, Eq. (5)). -/
+theorem stark_lemma_one_tsum (D : CompletedLData) {s : ℂ} (hs_ne : D.g s ≠ 0)
     (ha : D.a ≠ 0 → ∀ m : ℕ, s / 2 ≠ -(m : ℂ))
     (hb : D.b ≠ 0 → ∀ m : ℕ, (s + 1) / 2 ≠ -(m : ℂ))
     (hc : D.c ≠ 0 → ∀ m : ℕ, s ≠ -(m : ℂ)) :
@@ -779,19 +821,8 @@ theorem stark_lemma_one (D : CompletedLData) {s : ℂ} (hs_ne : D.g s ≠ 0)
         ((D.b : ℂ) / 2) * Complex.digamma ((s + 1) / 2) +
         (D.c : ℂ) * Complex.digamma s +
         logDeriv D.f s := by
-  have hs : s ∈ CompletedLData.poleFreeSet D := ⟨ha, hb, hc⟩
-  have hnb : D.g =ᶠ[𝓝 s] CompletedLData.gammaProductFactor D :=
-    Filter.eventually_of_mem ((CompletedLData.isOpen_poleFreeSet D).mem_nhds hs)
-      fun w hw => D.g_eq hw.1 hw.2.1 hw.2.2
-  have hf_ne : D.f s ≠ 0 := fun hf0 => hs_ne <| by
-    rw [D.g_eq ha hb hc, hf0, mul_zero]
-  have hgp : CompletedLData.gammaProductFactor D =
-      fun w : ℂ => CompletedLData.gammaPrefix D w * D.f w := rfl
-  rw [logDeriv_g_eq_hadamard D hs_ne, (logDeriv_congr_nhds hnb).eq_of_nhds,
-    hgp, logDeriv_fun_mul (f := CompletedLData.gammaPrefix D)
-      (g := D.f) s (CompletedLData.gammaPrefix_ne_zero D hs) hf_ne
-      (CompletedLData.gammaPrefix_differentiableAt D hs) (D.f_entire s),
-    logDeriv_gammaPrefix D hs]
+  rw [← tsum_mul_left]
+  exact (stark_lemma_one D hs_ne ha hb hc).tsum_eq
 
 /-! ## Stark (1974) Lemma 2: Effective Siegel-zero / residue lower bound -/
 
@@ -1083,7 +1114,7 @@ private lemma stark_logDeriv_f_le_of_mem_Icc (D : CompletedLData) {c₁ d : ℝ}
     have hrC : (1 : ℝ) ≤ (r : ℂ).re := by simpa using hr
     have hmem := D.re_pos_mem_poleFreeSet (by linarith : 0 < (r : ℂ).re)
     have h1 := congrArg Complex.re
-      (stark_lemma_one D (D.g_ne_zero_of_one_le_re hrC) hmem.1 hmem.2.1 hmem.2.2)
+      (stark_lemma_one_tsum D (D.g_ne_zero_of_one_le_re hrC) hmem.1 hmem.2.1 hmem.2.2)
     rw [tsum_re_zero_pair_eq D hr,
       show (r : ℂ) / 2 = ((r / 2 : ℝ) : ℂ) by push_cast; rfl,
       show ((r : ℂ) + 1) / 2 = (((r + 1) / 2 : ℝ) : ℂ) by push_cast; rfl,
