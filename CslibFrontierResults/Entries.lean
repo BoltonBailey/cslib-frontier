@@ -1955,7 +1955,7 @@ register_result "boolean-prf-circuit-lower-bound" where
     one, including constants, and wiring is free. Sampling and evaluation may be inefficient."
 
 register_result "goldreich-levin-hard-core" where
-  title := "Goldreich–Levin: every one-way function has a hard-core predicate, and one-way \
+  title := "Goldreich–Levin: padded one-way functions with a hard-core predicate, and one-way \
     permutations yield pseudorandom generators"
   topic := "cryptography"
   sources := [
@@ -1964,15 +1964,28 @@ register_result "goldreich-levin-hard-core" where
       locator := "March 2007 draft r4.pdf, PDF pp. 12 and 66; printed pp. 276 and 330" }
   ]
   theorems := [
+    Cslib.Crypto.GoldreichLevin.framedPadded_oneWay,
+    Cslib.Crypto.GoldreichLevin.framedPadded_hardCore,
     Cslib.Crypto.GoldreichLevin.padded_hardCore,
+    Cslib.Crypto.GoldreichLevin.padded_oneWayOn_length,
+    Cslib.Crypto.GoldreichLevin.padded_oneWay_of_length_eq,
     Cslib.Crypto.OneWayPermutation.pseudorandomGenerator
   ]
-  scope := "For every uniform one-way function f on bit strings, the inner product of the two \
-    seed halves is hard-core for the padded function (x, r, s) ↦ (f x, r, s), with at most one \
-    spare bit s so that every seed length is covered, against uniform strict PPT predictors \
-    with negligible bias. This is not a hard-core predicate for f itself. For a length-preserving \
-    one-way permutation, appending that bit gives a deterministic polynomial-time generator with \
-    one-bit stretch, secure against uniform strict PPT distinguishers: Proposition 8.9 applied \
+  scope := "For every uniform one-way function f on bit strings, the framed padded function \
+    framedPaddedFunction f encodes (f (seed.take half), seed.drop half) via encProd encBits \
+    encBits (i.e. delimit (f (seed.take half)) ++ seed.drop half), with at most one spare bit so \
+    every seed length is covered. It preserves arbitrary-length OneWay (framedPadded_oneWay) and \
+    admits the inner product of the two halves (paddedPredicate) as a HardCore predicate against \
+    uniform strict PPT predictors with negligible bias (framedPadded_hardCore), without requiring \
+    f to be length-preserving. The unframed variant paddedFunction f returns the raw concatenation \
+    f (seed.take half) ++ seed.drop half: it admits paddedPredicate as HardCore (padded_hardCore) \
+    and preserves fixed-length OneWayOn (padded_oneWayOn_length) for every OneWay f, and \
+    preserves arbitrary-length OneWay when f is length-preserving (padded_oneWay_of_length_eq), \
+    whereas for general non-length-preserving f unframed concatenation need not preserve \
+    arbitrary-length OneWay. Neither construction gives a hard-core predicate for f itself. For a \
+    length-preserving one-way permutation, appending paddedPredicate to unframed paddedFunction f \
+    gives a deterministic polynomial-time generator with one-bit stretch, secure against uniform \
+    strict PPT distinguishers (OneWayPermutation.pseudorandomGenerator): Proposition 8.9 applied \
     to the padded function, which is then a length-preserving permutation, and its Theorem 7.7 \
     predicate. Asymptotic security; the source's explicit runtime and advantage trade-off is not \
     stated."

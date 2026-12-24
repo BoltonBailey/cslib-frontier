@@ -54,8 +54,8 @@ follows with `p = 3`.
   `Cslib.Crypto.advantage_hardCore_generatorImageDist_eq`,
   `Cslib.Crypto.OneWay.exists_far_indistinguishable_of_injective`: [Goldreich2007DraftR4],
   Exercise 8.8, through the Goldreich–Levin hard core (`GoldreichLevin.padded_hardCore`) of the
-  padded function `(x, r) ↦ (f(x), r)`, together with the explicit `1 / 2` image-membership
-  separation.
+  unframed padded function `GoldreichLevin.paddedFunction f` (one-to-one on each fixed seed
+  length `n`), together with the explicit `1 / 2` image-membership separation.
 
 ## References
 
@@ -273,11 +273,13 @@ private theorem injOn_paddedFunction {f : List Bool → List Bool} (hf : Functio
     hrest]
 
 /-- **One-to-one one-way functions give far yet indistinguishable ensembles**
-([Goldreich2007DraftR4], Exercise 8.8): for a one-to-one one-way `f`, the padded function
-`g(x, r) = (f(x), r)` is one-to-one with the Goldreich–Levin hard core `b(x, r) = ⟨x, r⟩`
-([Goldreich2007DraftR4], Theorem 7.7; `GoldreichLevin.padded_hardCore`). The ensembles
-`g(Uₙ) b(Uₙ)` and `g(Uₙ) U₁` have polynomial-time samplers and are computationally
-indistinguishable, yet at statistical distance exactly `1 / 2` at every `n`. -/
+([Goldreich2007DraftR4], Exercise 8.8): for a one-to-one one-way `f`, the unframed padded
+function `g(seed) = f(seed.take (n / 2)) ++ seed.drop (n / 2)` (`GoldreichLevin.paddedFunction f`)
+is one-to-one on each fixed seed length `n` (`injOn_paddedFunction`) and has the Goldreich–Levin
+hard core `b(x, r) = ⟨x, r⟩` ([Goldreich2007DraftR4], Theorem 7.7;
+`GoldreichLevin.padded_hardCore`). The ensembles `g(Uₙ) b(Uₙ)` and `g(Uₙ) U₁` have polynomial-time
+samplers and are computationally indistinguishable, yet at statistical distance exactly `1 / 2` at
+every `n`. -/
 theorem OneWay.exists_far_indistinguishable_of_injective {f : List Bool → List Bool}
     (hf : OneWay f) (hinj : Function.Injective f) :
     ∃ X Y : ℕ → ProbComp (List Bool), IsPPTOn encUnary encBits X ∧ IsPPTOn encUnary encBits Y ∧
