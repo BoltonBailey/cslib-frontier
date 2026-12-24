@@ -26,31 +26,38 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# `Σ₂ ⊆ P^{NP}` from the two-queries hypothesis
+# Section 6 assembly step for `Σ₂ ⊆ P^{NP}` and `PH = P^{NP[1]}`
 
-[Fortnow2026, Section 6]. Assume `P^{NP[1]} = P^{NP[2]}`. Then `P^{NP} = P^{NP[1]}` and
-`PH = S₂P ⊆ ZPP^{NP}` [Theorem 2: Buhrman and Fortnow; Cai], and it suffices to show `Σ₂ ⊆ P^{NP}`.
-For `A ∈ Σ₂` with `x ∈ A ⇔ ∃ y, f (x, y) ∉ SAT`, the algorithm is: (1) if one of the `NP`
-predicates `T₀`, `T₁` of Lemma 8 holds, output the bit; (2) otherwise run the algorithm of the
-win-win Lemma 10 (`WinWin`) on `x`, a bound `h` and a power of two `L` with `h ^ d ≤ L ≤ h ^ (2 d)`,
-and ask the final `NP` question that its outcome gives: the value of `A (x)`, or
-`∃ y, V (u, f (x, y)) = 0` for a gap `u`, or `∃ y, V* (f (x, y)) = 0` where `V*` runs the verifier
-of Corollary 9 on the outputs of the generator `F (z*, ·)` of Theorem 3, for the hard truth table
-`z*`.
+This module formalizes only the Section 6 assembly step of [Fortnow2026], falling short of
+Theorem 1 (`TwoQueryHypothesis → PH encBits = PWithOracleQueries (encCNF '' SAT) (fun _ => 1)
+encBits`). Theorem 1 remains open until `TwoQueryHypothesis → PNPCollapse`,
+`TwoQueryHypothesis → SigmaP 2 encBits ⊆ ZPPNP encBits`, `HardTablePRG`, and `WinWin` are proved.
+In particular, `SigmaP 2 encBits ⊆ ZPPNP encBits` is passed here as an unconditional collapse
+premise rather than derived from `TwoQueryHypothesis`, and `WinWin` (Section 5, Lemma 10) is the
+main technical lemma of the unrefereed preprint [Fortnow2026] itself, recorded only as an unproved
+`Prop` definition.
 
-The result is conditional on four hypotheses. Two come from Theorem 2 of the paper, which is in
-the literature and not in the library: `PNPCollapse`, which gives the two-queries hypothesis
-`P^{NP[2]} ⊆ P^{NP[1]}` (`PNPCollapse.twoQueryHypothesis`), and `Σ₂ ⊆ ZPP^{NP}`. One is Theorem 3
-(`HardTablePRG`), which the paper takes from published constructions of generators. The last is
-Lemma 10 (`WinWin`, Section 5), a result of the unrefereed preprint itself, which is not proved
-here.
+After [Fortnow2026, Section 6], given those four premises, for `A ∈ Σ₂` in normal form
+`x ∈ A ↔ ∃ y, f (x, y) ∉ SAT`, the `P^{NP}` algorithm checks whether one of the `NP` predicates
+`T₀`, `T₁` of Lemma 8 holds (outputting that bit), and otherwise runs the oracle algorithm assumed
+by `WinWin` on `(x, h, ℓ)` with `h ^ d ≤ 2 ^ ℓ ≤ h ^ (2 * d)` and asks one final `NP` question
+(`finalCheck`) according to its three-case outcome: the direct answer bit for `A (x)`,
+`∃ y, V (u, f (x, y)) = false` for a gap `u`, or `∃ y, V* (f (x, y)) = false` where `V*` evaluates
+the Corollary 9 test across all seeds of the `HardTablePRG` generator `F (u, ·)`.
 
 ## Main results
 
-* `Cslib.Complexity.TwoQueries.sigma_two_subset_PNP`: `Σ₂ ⊆ P^{NP}`, assuming the hypotheses above.
-* `Cslib.Complexity.TwoQueries.sigma_two_subset_PNPOne`: `Σ₂ ⊆ P^{NP[1]}`, by `PNPCollapse`.
-* `Cslib.Complexity.TwoQueries.PH_eq_PNPOne`: **Theorem 1**, `PH = P^{NP[1]}`, under the same
-  hypotheses.
+* `Cslib.Complexity.TwoQueries.sigma_two_subset_PNP_of_pnpCollapse_of_winWin`: Section 6 assembly
+  step of [Fortnow2026] (falling short of Theorem 1, which remains open), deriving `Σ₂ ⊆ P^{NP}`
+  from `PNPCollapse`, `SigmaP 2 encBits ⊆ ZPPNP encBits`, `WinWin`, and `HardTablePRG`.
+* `Cslib.Complexity.TwoQueries.sigma_two_subset_PNPOne_of_pnpCollapse_of_winWin`: Section 6
+  assembly step of [Fortnow2026] (falling short of Theorem 1, which remains open), deriving
+  `Σ₂ ⊆ P^{NP[1]}` from the same four unproved premises via `PNPCollapse`.
+* `Cslib.Complexity.TwoQueries.PH_eq_PNPOne_of_pnpCollapse_of_winWin`: Section 6 assembly step of
+  [Fortnow2026] (falling short of Theorem 1, which remains open), deriving `PH = P^{NP[1]}` from
+  `PNPCollapse`, `SigmaP 2 encBits ⊆ ZPPNP encBits`, `WinWin`, and `HardTablePRG`; Theorem 1 stays
+  open until `TwoQueryHypothesis → PNPCollapse`,
+  `TwoQueryHypothesis → SigmaP 2 encBits ⊆ ZPPNP encBits`, `HardTablePRG`, and `WinWin` are proved.
 
 ## References
 
@@ -181,13 +188,17 @@ private theorem pow_pow_bounds (S d a : ℕ) :
     ring
   exact ⟨h, h.symm.le.trans (Nat.pow_le_pow_right (by positivity) (by omega))⟩
 
-/-- **`Σ₂ ⊆ P^{NP}` under the two-queries hypothesis** [Fortnow2026, Section 6].
+/-- **Section 6 assembly step for `Σ₂ ⊆ P^{NP}` (falling short of Theorem 1, which remains open)**,
+formalizing a step of [Fortnow2026, Section 6] after assuming its four unproved components.
 
-This is conditional on four hypotheses that are not proved here: `PNPCollapse` and
-`Σ₂ ⊆ ZPP^{NP}` (the two parts of Theorem 2, due to Buhrman and Fortnow and to [Cai2007]),
-`HardTablePRG` (Theorem 3 of the paper, from published constructions of generators), and `WinWin`
-(Lemma 10 of the paper), which is a result of the unrefereed preprint itself. -/
-theorem sigma_two_subset_PNP (HP : PNPCollapse)
+This theorem does not prove `TwoQueryHypothesis → SigmaP 2 encBits ⊆ PWithOracle 𝒮 encBits` or
+Theorem 1 of [Fortnow2026]; Theorem 1 remains open until `TwoQueryHypothesis → PNPCollapse`
+(Buhrman-Fortnow 1999), `TwoQueryHypothesis → SigmaP 2 encBits ⊆ ZPPNP encBits` (Buhrman-Fortnow
+and [Cai2007]), `HardTablePRG` (Theorem 3, from published PRG constructions), and `WinWin`
+(Section 5, Lemma 10 of the unrefereed preprint [Fortnow2026] itself) are proved. Assuming those
+four premises directly, it combines `sigma_two_normal_form`, `gap_decoding`, `sampling`,
+`exists_parameters`, and `seedTest_eq_true_iff_of_sampling` to derive `Σ₂ ⊆ P^{NP}`. -/
+theorem sigma_two_subset_PNP_of_pnpCollapse_of_winWin (HP : PNPCollapse)
     (HZ : SigmaP 2 encBits ⊆ ZPPNP encBits) (HW : WinWin) (HG : HardTablePRG) :
     SigmaP 2 encBits ⊆ PWithOracle 𝒮 encBits := by
   intro A hA
@@ -236,27 +247,35 @@ theorem sigma_two_subset_PNP (HP : PNPCollapse)
       (hc x _) (hflen x y hy) (by omega) (hWx.2.1.trans hW') (hWx.1.trans hW') hlenF
       hfool
 
-/-- **`Σ₂ ⊆ P^{NP[1]}` under the two-queries hypothesis** [Fortnow2026, Section 6].
+/-- **Section 6 assembly step for `Σ₂ ⊆ P^{NP[1]}` (falling short of Theorem 1, which remains
+open)**, formalizing a step of [Fortnow2026, Section 6] after assuming its four unproved
+components.
 
-Conditional on the same four hypotheses as `sigma_two_subset_PNP`, one of which, `PNPCollapse`
-(`P^{NP} ⊆ P^{NP[1]}`), turns the oracle algorithm into one with a single request. -/
-theorem sigma_two_subset_PNPOne (HP : PNPCollapse)
+This theorem falls short of Theorem 1 of [Fortnow2026], which remains open until
+`TwoQueryHypothesis → PNPCollapse`, `TwoQueryHypothesis → SigmaP 2 encBits ⊆ ZPPNP encBits`,
+`HardTablePRG`, and `WinWin` are proved. Assuming those four premises directly, it composes
+`sigma_two_subset_PNP_of_pnpCollapse_of_winWin` with `PNPCollapse` (`P^{NP} ⊆ P^{NP[1]}`). -/
+theorem sigma_two_subset_PNPOne_of_pnpCollapse_of_winWin (HP : PNPCollapse)
     (HZ : SigmaP 2 encBits ⊆ ZPPNP encBits) (HW : WinWin) (HG : HardTablePRG) :
     SigmaP 2 encBits ⊆ PWithOracleQueries 𝒮 (fun _ => 1) encBits :=
-  (sigma_two_subset_PNP HP HZ HW HG).trans HP
+  (sigma_two_subset_PNP_of_pnpCollapse_of_winWin HP HZ HW HG).trans HP
 
-/-- **Theorem 1 of [Fortnow2026]: `P^{NP[1]} = P^{NP[2]}` collapses the polynomial hierarchy to
-`P^{NP[1]}`.**
+/-- **Section 6 assembly step for `PH = P^{NP[1]}` (falling short of Theorem 1, which remains
+open)**, formalizing only a step of [Fortnow2026, Section 6] after assuming its four unproved
+components.
 
-This is conditional on four hypotheses that are not proved here: Theorem 2 of the paper
-(`PNPCollapse`, which gives the two-queries hypothesis, and `Σ₂ ⊆ ZPP^{NP}`), Theorem 3
-(`HardTablePRG`) and Lemma 10 (`WinWin`), a result of the unrefereed preprint itself. The
-hypotheses give `Σ₂ ⊆ P^{NP[1]}` by `sigma_two_subset_PNPOne`; since
-`P^{NP[1]} ⊆ P^{NP} ⊆ Σ₂ ∩ Π₂`, the hierarchy collapses to `Σ₂`, which is `P^{NP[1]}`. -/
-theorem PH_eq_PNPOne (HP : PNPCollapse)
+This theorem does not prove Theorem 1 of [Fortnow2026]
+(`TwoQueryHypothesis → PH encBits = PWithOracleQueries 𝒮 (fun _ => 1) encBits`); Theorem 1 remains
+open until `TwoQueryHypothesis → PNPCollapse` (Buhrman-Fortnow 1999),
+`TwoQueryHypothesis → SigmaP 2 encBits ⊆ ZPPNP encBits` (Buhrman-Fortnow and [Cai2007]; here `HZ`
+is passed as an unconditional inclusion), `HardTablePRG` (Theorem 3), and `WinWin` (Section 5,
+Lemma 10 of [Fortnow2026]) are proved. From those four hypotheses it obtains `Σ₂ ⊆ P^{NP[1]}` via
+`sigma_two_subset_PNPOne_of_pnpCollapse_of_winWin`, collapses `Π₂ = Σ₂` via `P^{NP} ⊆ Σ₂ ∩ Π₂`,
+and concludes `PH = P^{NP[1]}`. -/
+theorem PH_eq_PNPOne_of_pnpCollapse_of_winWin (HP : PNPCollapse)
     (HZ : SigmaP 2 encBits ⊆ ZPPNP encBits) (HW : WinWin) (HG : HardTablePRG) :
     PH encBits = PWithOracleQueries 𝒮 (fun _ => 1) encBits := by
-  have hS2 := sigma_two_subset_PNP HP HZ HW HG
+  have hS2 := sigma_two_subset_PNP_of_pnpCollapse_of_winWin HP HZ HW HG
   have hP2 : PWithOracle 𝒮 encBits ⊆ SigmaP 2 encBits ∩ PiP 2 encBits :=
     PWithOracle_subset_SigmaP_two_inter_PiP_two image_SAT_mem_NP
   have hPi : PiP 2 encBits = SigmaP 2 encBits := by
@@ -264,7 +283,148 @@ theorem PH_eq_PNPOne (HP : PNPCollapse)
     have h := compl_mem_SigmaP_iff.mpr (hP2 (hS2 (compl_mem_SigmaP_iff.mpr hA))).2
     simpa only [compl_compl] using h
   rw [PH_eq_SigmaP_of_PiP_encBits_eq_SigmaP (by norm_num) hPi]
-  refine Set.Subset.antisymm (sigma_two_subset_PNPOne HP HZ HW HG) fun A hA => ?_
+  refine Set.Subset.antisymm (sigma_two_subset_PNPOne_of_pnpCollapse_of_winWin HP HZ HW HG)
+    fun A hA => ?_
   exact (hP2 (PWithOracleQueries_subset_PWithOracle hA)).1
+
+section UnitWitnesses
+
+/-- Concrete formula family for testing `finalCheck`: unsatisfiable (`encCNF [[]]`) only on
+`([true], [true])`, and satisfiable (`encCNF []`) everywhere else. -/
+private def fcFormula (p : Str × Str) : Str :=
+  if p.1 = [true] ∧ p.2 = [true] then encCNF [[]] else encCNF []
+
+/-- Concrete gap and seed decision predicate for testing `finalCheck` at tag `[true, false]`. -/
+private def fcTest (p : Str × Str) : Bool :=
+  decide (p.1 = [true, false] ∧ p.2 = encCNF [])
+
+private theorem fcFormula_mem_iff (x y : Str) :
+    fcFormula (x, y) ∈ 𝒮 ↔ ¬(x = [true] ∧ y = [true]) := by
+  unfold fcFormula
+  dsimp only
+  split_ifs with h
+  · simp only [h, and_self, not_true_eq_false, iff_false]
+    rintro ⟨φ, ⟨σ, hσ⟩, he⟩
+    obtain rfl := encCNF.injective he
+    cases hσ
+  · simp only [h, not_false_eq_true, iff_true]
+    exact ⟨[], ⟨fun _ => false, rfl⟩, rfl⟩
+
+private theorem mem_singleton_true_iff_fcFormula (x : Str) :
+    x ∈ ({[true]} : Set Str) ↔
+      ∃ y : Str, y.length = (1 : Polynomial ℕ).eval x.length ∧ fcFormula (x, y) ∉ 𝒮 := by
+  simp only [Set.mem_singleton_iff, Polynomial.eval_one, fcFormula_mem_iff, not_not]
+  exact ⟨fun hx => ⟨[true], rfl, hx, rfl⟩, fun ⟨_, _, hx, _⟩ => hx⟩
+
+private theorem fcTest_eq_true_iff (x y : Str) :
+    fcTest ([true, false], fcFormula (x, y)) = true ↔ fcFormula (x, y) ∈ 𝒮 := by
+  rw [fcFormula_mem_iff]
+  unfold fcTest fcFormula
+  dsimp only
+  split_ifs with h
+  · simp only [h, and_self, not_true_eq_false, iff_false, decide_eq_true_eq, not_and]
+    intro _ hEq
+    cases encCNF.injective hEq
+  · simp only [h, not_false_eq_true, decide_eq_true_eq, and_self]
+
+-- Positive unit witnesses exercising `exists_finalCheck_iff` across all three `WinWin` outcome
+-- branches `(false, b, _)`, `(true, false, u)`, and `(true, true, u)` on `x ∈ A` and `x ∉ A`.
+private example :
+    (∃ y : Str, y.length = (1 : Polynomial ℕ).eval [true].length ∧
+      finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+        [true] (false, true, []) y = true) ∧
+    ¬(∃ y : Str, y.length = (1 : Polynomial ℕ).eval [false].length ∧
+      finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+        [false] (false, false, []) y = true) ∧
+    (∃ y : Str, y.length = (1 : Polynomial ℕ).eval [true].length ∧
+      finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+        [true] (true, false, [true, false]) y = true) ∧
+    ¬(∃ y : Str, y.length = (1 : Polynomial ℕ).eval [false].length ∧
+      finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+        [false] (true, false, [true, false]) y = true) ∧
+    (∃ y : Str, y.length = (1 : Polynomial ℕ).eval [true].length ∧
+      finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+        [true] (true, true, [true, false]) y = true) ∧
+    ¬(∃ y : Str, y.length = (1 : Polynomial ℕ).eval [false].length ∧
+      finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+        [false] (true, true, [true, false]) y = true) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact (exists_finalCheck_iff (A := ({[true]} : Set Str)) (V := fcTest)
+      (s := fun _ u z => fcTest (u, z)) (o₁ := false) (o₂ := true) (u := [])
+      (mem_singleton_true_iff_fcFormula [true])
+      (fun _ => by decide) (fun h => nomatch h) (fun h => nomatch h)).mpr rfl
+  · rw [exists_finalCheck_iff (A := ({[true]} : Set Str)) (V := fcTest)
+      (s := fun _ u z => fcTest (u, z)) (o₁ := false) (o₂ := false) (u := [])
+      (mem_singleton_true_iff_fcFormula [false])
+      (fun _ => by decide) (fun h => nomatch h) (fun h => nomatch h)]
+    decide
+  · exact (exists_finalCheck_iff (A := ({[true]} : Set Str)) (V := fcTest)
+      (s := fun _ u z => fcTest (u, z)) (o₁ := true) (o₂ := false) (u := [true, false])
+      (mem_singleton_true_iff_fcFormula [true])
+      (fun h => nomatch h) (fun _ _ y _ => fcTest_eq_true_iff [true] y)
+      (fun _ h => nomatch h)).mpr rfl
+  · rw [exists_finalCheck_iff (A := ({[true]} : Set Str)) (V := fcTest)
+      (s := fun _ u z => fcTest (u, z)) (o₁ := true) (o₂ := false) (u := [true, false])
+      (mem_singleton_true_iff_fcFormula [false])
+      (fun h => nomatch h) (fun _ _ y _ => fcTest_eq_true_iff [false] y)
+      (fun _ h => nomatch h)]
+    decide
+  · exact (exists_finalCheck_iff (A := ({[true]} : Set Str)) (V := fcTest)
+      (s := fun _ u z => fcTest (u, z)) (o₁ := true) (o₂ := true) (u := [true, false])
+      (mem_singleton_true_iff_fcFormula [true])
+      (fun h => nomatch h) (fun _ h => nomatch h)
+      (fun _ _ y _ => fcTest_eq_true_iff [true] y)).mpr rfl
+  · rw [exists_finalCheck_iff (A := ({[true]} : Set Str)) (V := fcTest)
+      (s := fun _ u z => fcTest (u, z)) (o₁ := true) (o₂ := true) (u := [true, false])
+      (mem_singleton_true_iff_fcFormula [false])
+      (fun h => nomatch h) (fun _ h => nomatch h)
+      (fun _ _ y _ => fcTest_eq_true_iff [false] y)]
+    decide
+
+-- Negative unit witnesses: the `exists_finalCheck_iff` equivalence fails across all three
+-- branches when the direct-value bit, branch-tag negation, `!V` negation, or `!s` negation flips.
+private example :
+    ¬((∃ y : Str, y.length = (1 : Polynomial ℕ).eval [true].length ∧
+        finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+          [true] (false, false, []) y = true) ↔ [true] ∈ ({[true]} : Set Str)) ∧
+    ¬((∃ y : Str, y.length = (1 : Polynomial ℕ).eval [false].length ∧
+        finalCheck fcTest fcFormula (fun _ u z => fcTest (u, z))
+          [false] (true, true, []) y = true) ↔ [false] ∈ ({[true]} : Set Str)) ∧
+    ¬((∃ y : Str, y.length = (1 : Polynomial ℕ).eval [false].length ∧
+        finalCheck (fun p => !fcTest p) fcFormula (fun _ u z => fcTest (u, z))
+          [false] (true, false, [true, false]) y = true) ↔ [false] ∈ ({[true]} : Set Str)) ∧
+    ¬((∃ y : Str, y.length = (1 : Polynomial ℕ).eval [false].length ∧
+        finalCheck fcTest fcFormula (fun _ u z => !fcTest (u, z))
+          [false] (true, true, [true, false]) y = true) ↔ [false] ∈ ({[true]} : Set Str)) := by
+  have hlen : [false].length = (1 : Polynomial ℕ).eval [false].length := by
+    simp only [Polynomial.eval_one]
+    rfl
+  have hfc : fcTest ([true, false], fcFormula ([false], [false])) = true :=
+    (fcTest_eq_true_iff [false] [false]).mpr ((fcFormula_mem_iff [false] [false]).mpr (by decide))
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro hiff
+    obtain ⟨y, _, hy⟩ := hiff.mpr rfl
+    simp only [finalCheck, Bool.not_false, Bool.and_false, Bool.false_and, Bool.or_self,
+      Bool.false_eq_true] at hy
+  · intro hiff
+    have hmem : [false] ∈ ({[true]} : Set Str) :=
+      hiff.mp ⟨[false], hlen, by
+        simp only [finalCheck, fcTest, Bool.not_true, Bool.false_and, Bool.true_and, Bool.false_or]
+        decide⟩
+    exact absurd hmem (by decide)
+  · intro hiff
+    have hmem : [false] ∈ ({[true]} : Set Str) :=
+      hiff.mp ⟨[false], hlen, by
+        simp only [finalCheck, hfc, Bool.not_true, Bool.not_false, Bool.false_and,
+          Bool.true_and, Bool.false_or, Bool.or_false]⟩
+    exact absurd hmem (by decide)
+  · intro hiff
+    have hmem : [false] ∈ ({[true]} : Set Str) :=
+      hiff.mp ⟨[false], hlen, by
+        simp only [finalCheck, hfc, Bool.not_true, Bool.not_false, Bool.false_and,
+          Bool.true_and, Bool.false_or]⟩
+    exact absurd hmem (by decide)
+
+end UnitWitnesses
 
 end Cslib.Complexity.TwoQueries

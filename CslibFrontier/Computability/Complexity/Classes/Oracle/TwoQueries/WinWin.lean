@@ -24,8 +24,11 @@ requests, given an input `x`, a bound `h` and a power of two `L = 2 ^ ℓ` with
 without a proof) of length at least `h`, or a string of `L` bits that is not the truth table of any
 circuit of size `⌊h ^ (1/4)⌋`.
 
-This file states the lemma as a proposition, `WinWin`. Section 6 of the paper assembles
-Theorem 1 from it (`Cslib.Complexity.TwoQueries.sigma_two_subset_PNPOne`).
+This file states the lemma as a proposition, `WinWin`, without proving it. The Section 6
+assembly step in `SigmaTwoCollapse.lean`
+(`Cslib.Complexity.TwoQueries.sigma_two_subset_PNPOne_of_pnpCollapse_of_winWin`,
+`Cslib.Complexity.TwoQueries.PH_eq_PNPOne_of_pnpCollapse_of_winWin`) takes `WinWin` as a
+hypothesis, while Theorem 1 of [Fortnow2026] itself remains open.
 
 ## Main definitions
 

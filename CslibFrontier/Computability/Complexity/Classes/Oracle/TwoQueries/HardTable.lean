@@ -24,8 +24,9 @@ The generator is not in the library: its construction composes Nisan–Wigderson
 amplification and derandomized direct products at the parameters of Umans, and
 `Cslib.Complexity.CircuitSecurePRG` is the conclusion for the amplified function. The statement is
 recorded as a hypothesis, as `Cslib.Complexity.TwoQueries.PNPCollapse` records the theorem of
-Buhrman and Fortnow, and `Cslib.Complexity.TwoQueries.sigma_two_subset_PNPOne` takes it as an
-assumption.
+Buhrman and Fortnow, and the Section 6 assembly step
+`Cslib.Complexity.TwoQueries.sigma_two_subset_PNPOne_of_pnpCollapse_of_winWin` (together with
+`Cslib.Complexity.TwoQueries.PH_eq_PNPOne_of_pnpCollapse_of_winWin`) takes it as an assumption.
 
 ## Main definitions
 
