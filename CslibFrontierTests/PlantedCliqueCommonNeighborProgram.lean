@@ -53,6 +53,15 @@ set_option linter.hashCommand false
 
 #guard commonNeighborRecover (fun _ => [99]) 1 isolatedThenClique == []
 
+-- Out-of-bounds seed/vertex identifiers never alias across rows in `commonVertices`/`inducedInput`.
+private def edge12Input : RecoveryInput :=
+  ⟨3, 1, [false, false, false, false, false, true, false, true, false]⟩
+
+#guard edge12Input.commonVertices [5] == []
+
+example : ¬ (edge12Input.inducedInput [0, 5] 2).graph.Adj ⟨0, by decide⟩ ⟨1, by decide⟩ := by
+  decide
+
 example (s : ℕ) : ComputableInPolyTime (commonNeighborRecover recoverInput s)
     encRecoveryInput (encList encUnary) :=
   computableInPolyTime_commonNeighborRecover s computableInPolyTime_recoverInput

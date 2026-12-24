@@ -28,6 +28,32 @@ open Cslib.Algorithms.PlantedClique Turing.MultiTapeTM
 -- The lower triangular word entries are ignored by the symmetric graph decoder.
 example : (RecoveryInput.mk 3 2 [false, true]).adjacent 1 0 = true := by decide
 
+-- In-bounds adjacency witness matching the decoded simple graph via `adjacent_eq_true_iff`.
+private def edge12Dense : Cslib.DenseGraphInput :=
+  ⟨3, [false, false, false, false, false, true, false, true, false]⟩
+
+example : edge12Dense.adjacent 1 2 = true := by decide
+
+example : ∃ (hi : 1 < edge12Dense.vertexCount) (hj : 2 < edge12Dense.vertexCount),
+    edge12Dense.graph.Adj ⟨1, hi⟩ ⟨2, hj⟩ :=
+  (edge12Dense.adjacent_eq_true_iff 1 2).mp (by decide)
+
+-- Out-of-bounds indices return false instead of aliasing into subsequent rows, lower-triangle
+-- bits, diagonal bits, or trailing padding bits.
+example : edge12Dense.adjacent 0 5 = false := by decide
+
+example : edge12Dense.adjacent 5 0 = false := by decide
+
+example : (Cslib.DenseGraphInput.mk 2 [false, false, true, false]).adjacent 0 2 = false := by
+  decide
+
+example : (Cslib.DenseGraphInput.mk 2 [false, false, false, true]).adjacent 0 3 = false := by
+  decide
+
+example : (Cslib.DenseGraphInput.mk 0 [false, true]).adjacent 0 1 = false := by decide
+
+example : (RecoveryInput.mk 3 1 edge12Dense.adjacencyBits).cleanup [5] = [] := by decide
+
 -- This path has both selected vertices adjacent only to its middle vertex.
 example : (RecoveryInput.mk 3 2 [false, true, false, false, false, true]).cleanup [0, 2] =
     [1] := by decide

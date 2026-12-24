@@ -135,9 +135,12 @@ theorem graph_inducedInput (x : RecoveryInput) (vertices : List ℕ) (k : ℕ)
     simp
   ext i j
   change Fin vertices.length at i j
-  change (i.val != j.val && (vertices.flatMap fun a => vertices.map (x.adjacent a)).getD
-    (min i.val j.val * vertices.length + max i.val j.val) false) = true ↔
+  change (decide (max i.val j.val < vertices.length) && i.val != j.val &&
+    (vertices.flatMap fun a => vertices.map (x.adjacent a)).getD
+      (min i.val j.val * vertices.length + max i.val j.val) false) = true ↔
       x.graph.Adj (e i) (e j)
+  have hmax : max i.val j.val < vertices.length := max_lt i.isLt j.isLt
+  simp only [decide_eq_true hmax, Bool.true_and]
   rcases le_total i.val j.val with hij | hij
   · rw [min_eq_left hij, max_eq_right hij, hread, ← he i, ← he j]
     simp only [Bool.and_eq_true, bne_iff_ne]

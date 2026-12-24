@@ -18,7 +18,8 @@ import CslibFrontier.Tactic.PolyTime
 # Dense graph inputs with native adjacency lookup
 
 `DenseGraphInput` stores a unary vertex count followed by raw row-major adjacency bits.
-The decoder reads the upper triangle, rejects loops, and treats missing bits as false.
+The decoder checks that both indices are below `vertexCount`, reads the upper triangle, rejects
+loops, and treats missing bits as false.
 Consequently every input has a total simple-graph interpretation, even when the word is short
 or asymmetric. This representation is shared by planted-clique and community-recovery programs.
 The edge-list representation `Complexity.Graph` has different input and malformed-data semantics.
@@ -39,7 +40,7 @@ open Turing.MultiTapeTM
 structure DenseGraphInput where
   /-- Number of vertices, encoded in unary. -/
   vertexCount : ℕ
-  /-- Row-major bits; only the upper triangle is read, with missing bits false. -/
+  /-- Row-major bits; only in-bounds upper-triangle entries are read, with missing bits false. -/
   adjacencyBits : List Bool
   deriving DecidableEq, Repr, Inhabited
 
@@ -53,9 +54,11 @@ attribute [fun_prop] encDenseGraphInput_vertexCount_polyTime
 
 namespace DenseGraphInput
 
-/-- Symmetric, loopless lookup in the upper triangle of the raw adjacency word. -/
+/-- Symmetric, loopless lookup in the upper triangle of the raw adjacency word; returns `false`
+when either index is at least `x.vertexCount`. -/
 @[expose] def adjacent (x : DenseGraphInput) (i j : ℕ) : Bool :=
-  i != j && x.adjacencyBits.getD (min i j * x.vertexCount + max i j) false
+  decide (max i j < x.vertexCount) && i != j &&
+    x.adjacencyBits.getD (min i j * x.vertexCount + max i j) false
 
 /-- The simple graph decoded from any input, including malformed adjacency words. -/
 @[expose] def graph (x : DenseGraphInput) : SimpleGraph (Fin x.vertexCount) where
@@ -72,6 +75,20 @@ namespace DenseGraphInput
 
 instance (x : DenseGraphInput) : DecidableRel x.graph.Adj :=
   fun i j => inferInstanceAs (Decidable (x.adjacent i j = true))
+
+/-- Adjacency lookup succeeds if and only if both indices are declared vertices adjacent in the
+decoded simple graph. -/
+@[simp] theorem adjacent_eq_true_iff (x : DenseGraphInput) (i j : ℕ) :
+    x.adjacent i j = true ↔
+      ∃ (hi : i < x.vertexCount) (hj : j < x.vertexCount), x.graph.Adj ⟨i, hi⟩ ⟨j, hj⟩ := by
+  constructor
+  · intro h
+    have hmax : max i j < x.vertexCount := by
+      simp only [adjacent, Bool.and_eq_true, decide_eq_true_eq] at h
+      exact h.1.1
+    exact ⟨(le_max_left i j).trans_lt hmax, (le_max_right i j).trans_lt hmax, h⟩
+  · rintro ⟨_, _, h⟩
+    exact h
 
 /-- Symmetric adjacency lookup is polynomial-time in the dense input and unary indices. -/
 @[fun_prop] theorem computableInPolyTime_adjacent {α : Type} {encIn : α ↪ List Bool}
@@ -97,9 +114,11 @@ open scoped Classical in
   classical
   ext i j
   change Fin n at i j
-  change (i.val != j.val &&
+  change (decide (max i.val j.val < n) && i.val != j.val &&
     ((List.finRange n).flatMap fun i => List.ofFn fun j => decide (G.Adj i j)).getD
       (min i.val j.val * n + max i.val j.val) false) = true ↔ G.Adj i j
+  have hmax : max i.val j.val < n := max_lt i.isLt j.isLt
+  simp only [decide_eq_true hmax, Bool.true_and]
   rcases le_total i.val j.val with h | h
   · rw [min_eq_left h, max_eq_right h, List.getD_flatMap_ofFn]
     simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
