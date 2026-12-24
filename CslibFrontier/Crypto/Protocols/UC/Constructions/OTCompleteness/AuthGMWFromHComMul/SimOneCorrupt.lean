@@ -1553,11 +1553,12 @@ private theorem oneInv_net (hh : h ∉ C) (hc : 1 - h ∈ C)
   | sendOpen w r => exact net_sendOpen hh hc hI w r
   | finalizeOpen w r => exact net_finalizeOpen hh hc hI w r
   | abort =>
+    have hne : C.Nonempty := ⟨1 - h, hc⟩
     refine ⟨({ sS with party := agmwSetAbort C sS.party }, { sF with aborted := true }),
-      by simp only [agmwSimNet, ite_eq_right hnb, agmwSimRun_bind, agmwSimRun_back,
-        agmwSimRun_pure, PMF.pure_bind, AuthGMWState.onBackdoor], ?_⟩
+      by simp only [agmwSimNet, ite_eq_left hne, ite_eq_right hnb, agmwSimRun_bind,
+        agmwSimRun_back, agmwSimRun_pure, PMF.pure_bind, AuthGMWState.onBackdoor], ?_⟩
     dsimp only [OneRel, agmwRealNetStep, agmwSetAbort]
-    simp only [ite_eq_right hh]
+    simp only [ite_eq_left hne, ite_eq_right hh]
     exact { hI with ctrl := { hI.ctrl with aborted_eq := rfl }, f_aborted := rfl }
 
 end Net

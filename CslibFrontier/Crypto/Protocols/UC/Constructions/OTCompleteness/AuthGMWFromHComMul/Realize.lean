@@ -65,14 +65,18 @@ hybrid model.
   `DynamicMultiSession.lean`, `HetMultiSession.lean`), where budgets count external oracle queries
   and private coin draws while local computation, state size, and message length remain unbounded;
   no `Adversary.IsPPT`, `Computational.EmulatesOn`, or polynomial-time ITM UC implication
-  ([Canetti2020]) is claimed. Outer network activations `finalizeWire` and `abort` of
-  `authGMW2Hybrid` remain synchronous public-control ticks matching `fAuthGMW`'s global wire-ready
-  and abort flags. For `authGMW2Protocol` and `maliciousGMW2FromHComMulProtocol`, `fHComMul` remains
-  an ideal hybrid functionality. The bit-OT-hybrid compositions (`authGMW2ProtocolOfFot` and
-  `maliciousGMW2ProtocolOfFot`) use pairwise bidirectional 1-out-of-2 bit OT (`fot Bool` and
-  `(fot Bool).embedPair 1 0 _`, not unidirectional OT reversal), inherit authenticated-channel
-  outer-network wire guards from `hComHybrid0` (via `hComMulProtocolOfFot`), use explicit
-  `.abort`/`.aborted` tokens with adversary-scheduled delivery, and (for
+  ([Canetti2020]) is claimed. Outer network activation `finalizeWire` of `authGMW2Hybrid` remains a
+  monolithic synchronous public-control barrier (flipping `ready w` across honest parties to match
+  `fAuthGMW`'s global `wires` table, performing an unmodelled cross-party authenticated agreement
+  check on `(st i).wireCmd w = some op` never transmitted over `fHComMul`, and branching directly on
+  `i ∈ C` inside `agmwMaybeCanFinalize`), while `AGMWNetQ.abort` is gated on `C.Nonempty` (so
+  zero-corruption `C = ∅` executions cannot be forced to output `.aborted`, and for `n = 2` at most
+  one honest party can abort). For `authGMW2Protocol` and `maliciousGMW2FromHComMulProtocol`,
+  `fHComMul` remains an ideal hybrid functionality. The bit-OT-hybrid compositions
+  (`authGMW2ProtocolOfFot` and `maliciousGMW2ProtocolOfFot`) use pairwise bidirectional 1-out-of-2
+  bit OT (`fot Bool` and `(fot Bool).embedPair 1 0 _`, not unidirectional OT reversal), inherit
+  authenticated-channel outer-network wire guards from `hComHybrid0` (via `hComMulProtocolOfFot`),
+  use `C.Nonempty`-gated outer `.abort` tokens alongside adversary-scheduled delivery, and (for
   `maliciousGMW2ProtocolOfFot`) are scoped to fixed `(wIn, wOut, C)` without separate end-to-end
   honest-run completeness on the composed bit-OT stack. Full `#1212` and uniform
   growing-circuit-family strict-PPT (`#5285`) remain open.
@@ -138,11 +142,13 @@ open scoped NNReal
 
 /-! ### Full-`C` exact simulation and UC realization of `fAuthGMW 2 cap` -/
 
-/-- Exact zero-error `PMF` execution equality between the `fHComMul`-hybrid protocol
+/-- Intermediate call-bounded UC step toward `#1212` (retaining `authGMW2Hybrid`'s monolithic
+`finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd` agreement check, and `i ∈ C`
+branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated `AGMWNetQ.abort`; no PPT ITM claim is
+made): exact zero-error `PMF` execution equality between the `fHComMul`-hybrid protocol
 `authGMW2Protocol cap` (with `dummyAdversary`) and `(fAuthGMW 2 cap).toProtocol` (with
 `authGMW2Sim cap`) across all four static corruption sets `C : Finset (Fin 2)` and arbitrary
-capacity schedules `cap : ℕ → ℕ`, in this library's call-bounded, static-corruption, pull-based UC
-port model (an intermediate step toward `#1212`; no PPT ITM claim is made). -/
+capacity schedules `cap : ℕ → ℕ`. -/
 theorem eval_exec_authGMW2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR)
     (κ : ℕ) (z : List Bool) :
@@ -156,10 +162,12 @@ theorem eval_exec_authGMW2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     · exact eval_exec_authGMW2_oneCorrupt cap κ 0 h0 h1 Z z
     · exact eval_exec_authGMW2_bothHonest cap κ h0 h1 Z z
 
-/-- Concrete unconditional zero-error call-bounded UC realization of `fAuthGMW 2 cap` by
+/-- Intermediate call-bounded UC step toward `#1212` (retaining `authGMW2Hybrid`'s monolithic
+`finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd` agreement check, and `i ∈ C`
+branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated `AGMWNetQ.abort`; no PPT ITM claim is
+made): concrete unconditional zero-error call-bounded UC realization of `fAuthGMW 2 cap` by
 `authGMW2Protocol cap` across all static corruption sets `C : Finset (Fin 2)` and arbitrary
-`cap : ℕ → ℕ`, with black-box simulator call overhead `compSimPoly 3` (an intermediate step toward
-`#1212` in this library's call-bounded port model; no PPT ITM claim is made). -/
+`cap : ℕ → ℕ`, with black-box simulator call overhead `compSimPoly 3`. -/
 theorem realizesWithin_authGMW2 (cap : ℕ → ℕ) :
     RealizesWithin (authGMW2Protocol cap) (fAuthGMW 2 cap)
       (compSimPoly 3) (fun _ _ _ => 0) :=
@@ -167,10 +175,11 @@ theorem realizesWithin_authGMW2 (cap : ℕ → ℕ) :
     ⟨authGMW2Sim cap, authGMW2Sim_polyBounded cap, fun C Z _ _ κ z => by
       rw [advantage, eval_exec_authGMW2_dummy_eq cap C Z κ z, Game.advantage_self]⟩
 
-/-- Unconditional asymptotic call-bounded UC realization of `fAuthGMW 2 cap` by
-`authGMW2Protocol cap` in the `fHComMul`-hybrid model for every capacity schedule `cap : ℕ → ℕ`
-(an intermediate step toward `#1212` in this library's call-bounded port model; no PPT ITM claim
-is made). -/
+/-- Intermediate call-bounded UC step toward `#1212` (retaining `authGMW2Hybrid`'s monolithic
+`finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd` agreement check, and `i ∈ C`
+branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated `AGMWNetQ.abort`; no PPT ITM claim is
+made): unconditional asymptotic call-bounded UC realization of `fAuthGMW 2 cap` by
+`authGMW2Protocol cap` in the `fHComMul`-hybrid model for every capacity schedule `cap : ℕ → ℕ`. -/
 theorem realizes_authGMW2 (cap : ℕ → ℕ) :
     Realizes (authGMW2Protocol cap) (fAuthGMW 2 cap) :=
   (realizesWithin_authGMW2 cap).emulates fun _ _ => Crypto.negligible_zero
@@ -196,12 +205,15 @@ theorem maliciousGMW2FromHComMulProtocol_polyBounded (wIn wOut : ℕ)
         Polynomial.eval_ofNat]
       omega
 
-/-- Exact zero-error `PMF` execution equality between `maliciousGMW2FromHComMulProtocol wIn wOut C`
-(with `dummyAdversary`) and `(fsfe (MPC.circuitFunctionality 2 wIn wOut C)).toProtocol` with the
-composed straight-line simulator
+/-- Intermediate call-bounded UC step toward `#1212` (`fHComMul` remains ideal, `authGMW2Hybrid`
+retains the monolithic `finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd`
+agreement check, and `i ∈ C` branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated
+`AGMWNetQ.abort`; no PPT ITM claim is made): exact zero-error `PMF` execution equality between
+`maliciousGMW2FromHComMulProtocol wIn wOut C` (with `dummyAdversary`) and
+`(fsfe (MPC.circuitFunctionality 2 wIn wOut C)).toProtocol` with the composed straight-line
+simulator
 `compSim (maliciousGMWAuthSim 2 wIn wOut C) (hybridSim (authGMW2Sim (gmwCap 2 wIn wOut C)))`,
-across all static corruption sets `Cset : Finset (Fin 2)` (an intermediate step toward `#1212` in
-this library's call-bounded port model; `fHComMul` remains ideal and no PPT ITM claim is made). -/
+across all static corruption sets `Cset : Finset (Fin 2)`. -/
 theorem eval_exec_maliciousGMW2FromHComMul_dummy_eq (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) (Cset : Finset (Fin 2))
     (Z : Environment 2 (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -226,11 +238,13 @@ theorem eval_exec_maliciousGMW2FromHComMul_dummy_eq (wIn wOut : ℕ)
       (maliciousGMWAuthSim 2 wIn wOut C) (hybridSim SAuth) Cset Z κ z,
     exec_maliciousGMWAuth_eq C Cset (absorbAdversary Cset (hybridSim SAuth) Z) κ z]
 
-/-- Concrete unconditional zero-error call-bounded UC realization of
-`fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by `maliciousGMW2FromHComMulProtocol wIn wOut C` in
-the `fHComMul`-hybrid model with constant black-box simulator call overhead `compSimPoly 24` (an
-intermediate step toward `#1212` in this library's call-bounded port model; `fHComMul` remains
-ideal and no PPT ITM claim is made). -/
+/-- Intermediate call-bounded UC step toward `#1212` (`fHComMul` remains ideal, `authGMW2Hybrid`
+retains the monolithic `finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd`
+agreement check, and `i ∈ C` branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated
+`AGMWNetQ.abort`; no PPT ITM claim is made): concrete unconditional zero-error call-bounded UC
+realization of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by
+`maliciousGMW2FromHComMulProtocol wIn wOut C` in the `fHComMul`-hybrid model with constant black-box
+simulator call overhead `compSimPoly 24`. -/
 theorem realizesWithin_maliciousGMW2FromHComMul (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     RealizesWithin (maliciousGMW2FromHComMulProtocol wIn wOut C)
@@ -248,10 +262,12 @@ theorem realizesWithin_maliciousGMW2FromHComMul (wIn wOut : ℕ)
       rw [advantage, eval_exec_maliciousGMW2FromHComMul_dummy_eq wIn wOut C Cset Z κ z,
         Game.advantage_self]⟩
 
-/-- Unconditional asymptotic call-bounded UC realization of
+/-- Intermediate call-bounded UC step toward `#1212` (`fHComMul` remains ideal, `authGMW2Hybrid`
+retains the monolithic `finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd`
+agreement check, and `i ∈ C` branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated
+`AGMWNetQ.abort`; no PPT ITM claim is made): unconditional asymptotic call-bounded UC realization of
 `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by `maliciousGMW2FromHComMulProtocol wIn wOut C` in
-the `fHComMul`-hybrid model for every Boolean circuit `C` (an intermediate step toward `#1212` in
-this library's call-bounded port model; `fHComMul` remains ideal and no PPT ITM claim is made). -/
+the `fHComMul`-hybrid model for every Boolean circuit `C`. -/
 theorem realizes_maliciousGMW2FromHComMul (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     Realizes (maliciousGMW2FromHComMulProtocol wIn wOut C)
@@ -296,8 +312,10 @@ theorem authGMW2ProtocolOfFot_polyBounded {cap : ℕ → ℕ} {pCap : Polynomial
 unconditional statistical asymptotic UC realization of `fAuthGMW 2 cap` by
 `authGMW2ProtocolOfFot cap` in the bidirectional 1-out-of-2 bit-OT (`fot Bool` and
 `(fot Bool).embedPair 1 0 _`) hybrid model whenever `PolynomiallyBounded cap`, with zero
-computational assumptions. Inherits `authGMW2Hybrid`'s synchronous outer-network control ticks
-(`finalizeWire`, `abort`) and `hComHybrid0`'s authenticated-channel outer-network wire guards. -/
+computational assumptions. Inherits `authGMW2Hybrid`'s monolithic `finalizeWire` synchronous barrier
+(cross-party `wireCmd` agreement check and `i ∈ C` branching in `agmwMaybeCanFinalize`),
+`C.Nonempty`-gated `AGMWNetQ.abort`, and `hComHybrid0`'s authenticated-channel outer-network wire
+guards. -/
 theorem realizes_authGMW2_of_fot {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
     Realizes (authGMW2ProtocolOfFot cap) (fAuthGMW 2 cap) :=
   Realizes.compose_trans (authGMW2Hybrid_polyBounded cap)
@@ -347,11 +365,11 @@ every fixed `(wIn, wOut, C)`, with zero computational assumptions.
 Inherits the call-bounded, static-corruption, pull-based UC port model (`Execution.lean`,
 `Composition.lean`, `DynamicMultiSession.lean`, `HetMultiSession.lean`: budgets count external
 oracle calls and private coin draws only; local computation, state size, and message length remain
-unbounded; no `Adversary.IsPPT` or `Computational.EmulatesOn` claim), `authGMW2Hybrid`'s
-synchronous outer-network ticks (`finalizeWire`, `abort`) matching `fAuthGMW`'s global wire/abort
-flags, `hComHybrid0`'s authenticated-channel outer-network wire guards, explicit `.abort`/`.aborted`
-tokens with adversary-scheduled delivery, and fixed-circuit scoping (end-to-end honest-run
-completeness of the composed bit-OT stack is not separately constructed here). -/
+unbounded; no `Adversary.IsPPT` or `Computational.EmulatesOn` claim), `authGMW2Hybrid`'s monolithic
+`finalizeWire` synchronous barrier (cross-party `wireCmd` agreement check and `i ∈ C` branching in
+`agmwMaybeCanFinalize`), `C.Nonempty`-gated `AGMWNetQ.abort`, `hComHybrid0`'s authenticated-channel
+outer-network wire guards, adversary-scheduled delivery, and fixed-circuit scoping (end-to-end
+honest-run completeness of the composed bit-OT stack is not separately constructed here). -/
 theorem realizes_maliciousGMW2_of_fot (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     Realizes (maliciousGMW2ProtocolOfFot wIn wOut C)

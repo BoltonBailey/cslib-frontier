@@ -1201,17 +1201,8 @@ theorem checkPeerWirePure_mkReal (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n
 /-- `authGMWAllOpenStarted` is preserved by `mkRealSnap`. -/
 theorem allOpenStarted_mkReal (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) (w : ℕ) (r : Fin n) :
-    authGMWAllOpenStarted C (mkRealSnap κ c C h₀ s sF ω).st w r =
-      authGMWAllOpenStarted C s.st w r := by
-  dsimp only [authGMWAllOpenStarted, mkRealSnap, mkRealParty]
-  congr 1
-  funext k
-  by_cases hk : k ∈ C
-  · simp [hk]
-  · by_cases h0 : k = h₀
-    · subst h0
-      simp [hk]
-    · simp [hk, h0]
+    authGMWAllOpenStarted (mkRealSnap κ c C h₀ s sF ω).st.pub w r =
+      authGMWAllOpenStarted s.st.pub w r := rfl
 
 /-- `authGMWSyncLocalBit` of `mkRealParty ... h₀` equals `realSyncLocalBit0`. -/
 theorem syncLocalBit_mkRealParty_pivot (κ c : ℕ) {C : Finset (Fin n)} {h₀ : Fin n} (hh0 : h₀ ∉ C)

@@ -28,12 +28,12 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
   single-step laws under static corruption `C = {0, 2}`.
 * Simulator call-budget bounds (`authGMWSim_polyBounded`, `authGMWSimBudget`) across
   `n = 0, 1, 2, 3`.
-* Concrete witness of the documented `#1212` barriers: `AuthGMWNetQ.sendOpen` is a no-op when
-  another honest party has not yet executed `startOpen` for `(w, r)`, `authGMWAllOpenStarted` flips
-  to `true` once all honest parties have (positive), and on the exact same `st`, changing `C` from
-  `{2}` to `{1, 2}` flips `authGMWAllOpenStarted` from `false` to `true` while
-  `authGMWPartyCanFinalize` returns `pure true` for `i ∈ C` and `pure false` for unready `i ∉ C`
-  (negative boundary).
+* Concrete witnesses for `C.Nonempty`-gated `.abort` (positive at `C = {0, 2}`, negative no-op at
+  `C = ∅` for both `n = 1` and `n = 3`), `C`-independent `openReady` / `authGMWAllOpenStarted`
+  barriers (including `C = {2}` disjoint from recipient `r = 1`, negative `C = ∅` / unlatched peer
+  no-ops, `C = {2}` vs `C = {1, 2}` agreement, and positive `sendOpen` execution once corrupt party
+  `2` latches `openReady` and the pad share is delivered), and `authGMWPartyCanFinalize`'s
+  documented `#1212` `i ∈ C` boundary.
 * All-corrupt exact simulation (`eval_exec_authGMW_allCorrupt`) for `n = 0` (`C = ∅`) and
   `n = 3, C = Finset.univ`, against arbitrary environments.
 -/
@@ -133,11 +133,41 @@ private example (cap : ℕ → ℕ) (κ m : ℕ) (Δc : Fin m → Bool) (st : Au
             if i ∈ ({0, 2} : Finset (Fin 3)) then st.party i
             else { st.party i with aborted := true } }, sub)) := by
   refine ⟨sacrifice_soundness_pmf m Δc rfl, ?_,
-    closeEval_authGMWReal_routedParty 3 cap κ {0, 2} 1 (.queryWire 0) st sub,
-    closeEval_authGMWReal_net_abort 3 cap κ {0, 2} st sub⟩
-  have h := closeEval_authGMWReal_party 3 cap κ {0, 2} 0 (.commitInput 0 0 true) st sub
-  rw [ite_eq_left (by decide : (0 : Fin 3) ∈ ({0, 2} : Finset (Fin 3)))] at h
-  exact h
+    closeEval_authGMWReal_routedParty 3 cap κ {0, 2} 1 (.queryWire 0) st sub, ?_⟩
+  · have h := closeEval_authGMWReal_party 3 cap κ {0, 2} 0 (.commitInput 0 0 true) st sub
+    rw [ite_eq_left (by decide : (0 : Fin 3) ∈ ({0, 2} : Finset (Fin 3)))] at h
+    exact h
+  · refine (closeEval_authGMWReal_net_abort 3 cap κ {0, 2} st sub).trans ?_
+    rw [authGMWSetAbort, ite_eq_left (by decide : ({0, 2} : Finset (Fin 3)).Nonempty)]
+    rfl
+
+/-- Positive (`C = {0, 2}`) vs negative (`C = ∅`, for `n = 1` with zero peers and `n = 3`)
+witnesses for `C.Nonempty`-gated `AuthGMWNetQ.abort`: at `C = ∅`, `.outer .abort` is a no-op
+(`authGMWSetAbort_empty`), leaving `queryWire 0 = none` and out-of-bounds `queryWire 99 = none`;
+at `C = {0, 2}`, `.outer .abort` flips honest party `1` to `aborted = true` so `queryWire 0`
+returns `some .aborted`. -/
+private example (κ : ℕ)
+    (sub1 : AuthGMWSubState 1 (fun _ => 3) κ ∅)
+    (sub3 : AuthGMWSubState 3 (fun _ => 3) κ ∅) :
+    let st1 : AuthGMWHybridState 1 := {}
+    let st3 : AuthGMWHybridState 3 := {}
+    let stCor : AuthGMWHybridState 3 := authGMWSetAbort ({0, 2} : Finset (Fin 3)) st3
+    authGMWSetAbort ∅ st1 = st1 ∧
+    Machine.closeEval (((corruptRouter ∅ (authGMWProtocol 1 (fun _ => 3) κ ∅)).handle
+        (.inr (.inr (.outer .abort)))).run (st1, sub1)) =
+      PMF.pure (.inr (.inl .ack), (st1, sub1)) ∧
+    Machine.closeEval (((corruptRouter ∅ (authGMWProtocol 3 (fun _ => 3) κ ∅)).handle
+        (.inr (.inr (.outer .abort)))).run (st3, sub3)) =
+      PMF.pure (.inr (.inl .ack), (st3, sub3)) ∧
+    ((st1.party 0).onInput 3 0 (.queryWire 0)).1 = none ∧
+    ((st1.party 0).onInput 3 0 (.queryWire 99)).1 = none ∧
+    ((stCor.party 1).onInput 3 1 (.queryWire 0)).1 = some .aborted := by
+  intro st1 st3 stCor
+  refine ⟨authGMWSetAbort_empty st1, ?_, ?_, rfl, rfl, by decide⟩
+  · simpa only [authGMWSetAbort_empty] using
+      closeEval_authGMWReal_net_abort 1 (fun _ => 3) κ ∅ st1 sub1
+  · simpa only [authGMWSetAbort_empty] using
+      closeEval_authGMWReal_net_abort 3 (fun _ => 3) κ ∅ st3 sub3
 
 /-- Simulator call-budget bounds across `n = 0, 1, 2, 3` and arbitrary `cap`. -/
 private example (cap : ℕ → ℕ) :
@@ -150,46 +180,114 @@ private example (cap : ℕ → ℕ) :
   ⟨rfl, rfl, authGMWSim_polyBounded 0 cap, authGMWSim_polyBounded 1 cap,
     authGMWSim_polyBounded 2 cap, authGMWSim_polyBounded 3 cap⟩
 
-/-- Concrete `sendOpen` barrier witness (`n = 3`, `C = {2}`): when honest party `0` has started
-opening `(0, 2)` and honest party `1` has not, `authGMWAllOpenStarted` is `false` and `sendOpen`
-from party `0` returns `(.ack, st)` unchanged (and `closeEval` of the composed real machine is a
-no-op); once honest party `1` also starts opening `(0, 2)`, `authGMWAllOpenStarted` becomes `true`
-even though corrupted party `2` has `openStarted (0, 2) = false`. -/
+/-- `C`-independence and disjoint-recipient (`C = {2}`, `r = 1`, plus `r = 2` at `C = {2}` vs
+`C = {1, 2}`) witnesses for `openReady` and `authGMWAllOpenStarted`:
+1. When honest parties `0` and `1` have started opening `(0, 1)` and latched `openReady` while
+   party `2` has not, `authGMWAllOpenStarted st.pub 0 1 = false` and `sendOpen 0 0 1` is a no-op
+   under both `C = ∅` and `C = {2}`.
+2. When only party `0` has latched `openReady (0, 0, 2)`, `sendOpen 0 0 2` behaves identically
+   (no-op) at both `C = {2}` and `C = {1, 2}`. -/
 private example (κ : ℕ)
-    (sub : AuthGMWSubState 3 (fun _ => 2) κ ({2} : Finset (Fin 3))) :
+    (subE : AuthGMWSubState 3 (fun _ => 2) κ ∅)
+    (sub2 : AuthGMWSubState 3 (fun _ => 2) κ ({2} : Finset (Fin 3)))
+    (sub12 : AuthGMWSubState 3 (fun _ => 2) κ ({1, 2} : Finset (Fin 3))) :
+    let p01 : AuthGMWPartyState 3 := { openStarted := fun wr => decide (wr = (0, 1)) }
+    let st01 : AuthGMWHybridState 3 :=
+      authGMWUpdOpenReady
+        (authGMWUpdOpenReady ((({} : AuthGMWHybridState 3).updParty 0 p01).updParty 1 p01) 0 0 1)
+        1 0 1
+    let p02 : AuthGMWPartyState 3 := { openStarted := fun wr => decide (wr = (0, 2)) }
+    let st02 : AuthGMWHybridState 3 :=
+      authGMWUpdOpenReady (({} : AuthGMWHybridState 3).updParty 0 p02) 0 0 2
+    authGMWAllOpenStarted st01.pub 0 1 = false ∧
+    authGMWAllOpenStarted (authGMWUpdOpenReady st01 2 0 1).pub 0 1 = true ∧
+    Machine.closeEval (((corruptRouter ∅ (authGMWProtocol 3 (fun _ => 2) κ ∅)).handle
+        (.inr (.inr (.outer (.sendOpen 0 0 1))))).run (st01, subE)) =
+      PMF.pure (.inr (.inl .ack), (st01, subE)) ∧
+    Machine.closeEval (((corruptRouter {2} (authGMWProtocol 3 (fun _ => 2) κ {2})).handle
+        (.inr (.inr (.outer (.sendOpen 0 0 1))))).run (st01, sub2)) =
+      PMF.pure (.inr (.inl .ack), (st01, sub2)) ∧
+    Machine.closeEval (((corruptRouter {2} (authGMWProtocol 3 (fun _ => 2) κ {2})).handle
+        (.inr (.inr (.outer (.sendOpen 0 0 2))))).run (st02, sub2)) =
+      PMF.pure (.inr (.inl .ack), (st02, sub2)) ∧
+    Machine.closeEval (((corruptRouter {1, 2} (authGMWProtocol 3 (fun _ => 2) κ {1, 2})).handle
+        (.inr (.inr (.outer (.sendOpen 0 0 2))))).run (st02, sub12)) =
+      PMF.pure (.inr (.inl .ack), (st02, sub12)) := by
+  intro p01 st01 p02 st02
+  have noop {C : Finset (Fin 3)} (h0 : (0 : Fin 3) ∉ C) (r : Fin 3) (hr : (0 : Fin 3) ≠ r)
+      (st : AuthGMWHybridState 3) (hf : authGMWAllOpenStarted st.pub 0 r = false)
+      (sub : AuthGMWSubState 3 (fun _ => 2) κ C) :
+      Machine.closeEval (((corruptRouter C (authGMWProtocol 3 (fun _ => 2) κ C)).handle
+          (.inr (.inr (.outer (.sendOpen 0 0 r))))).run (st, sub)) =
+        PMF.pure (.inr (.inl .ack), (st, sub)) := by
+    refine (closeEval_authGMWReal_net_eq 3 (fun _ => 2) κ C (.sendOpen 0 0 r) st sub).trans ?_
+    have hnet : authGMWNetHandle κ 2 C (.sendOpen 0 0 r) st = pure (.ack, st) := by
+      simp only [authGMWNetHandle, dite_eq_left hr, ite_eq_right h0, hf, Bool.and_false,
+        Bool.false_eq_true, ↓reduceIte]
+    let M := hetSessionRouter C fun j => authGMWSubFamily 3 (fun _ => 2) j κ C
+    have hce : Machine.closeEval
+        (M.runFrom (liftHetMultiParty (authGMWNetHandle κ 2 C (.sendOpen 0 0 r) st)) sub) =
+        PMF.pure ((.ack, st), sub) := by
+      rw [hnet]
+      exact (congrArg (fun p => Machine.closeEval (M.runFrom p sub))
+        (OracleComp.interpret_pure _ _)).trans
+        ((congrArg Machine.closeEval (Machine.runFrom_pure M _ sub)).trans
+          (Machine.closeEval_pure _))
+    exact (congrArg (PMF.map _) hce).trans (PMF.pure_map _ _)
+  exact ⟨by decide,
+    (authGMWAllOpenStarted_eq_true_iff _ 0 1).mpr fun k => by fin_cases k <;> decide,
+    noop (by decide) 1 (by decide) st01 (by decide) subE,
+    noop (by decide) 1 (by decide) st01 (by decide) sub2,
+    noop (by decide) 2 (by decide) st02 (by decide) sub2,
+    noop (by decide) 2 (by decide) st02 (by decide) sub12⟩
+
+/-- Positive `sendOpen` execution witness (`n = 3`, `C = {2}`, disjoint recipient `r = 1`): once
+corrupt party `2 ∈ {2}` latches `openReady (2, 0, 1) = true` via `startOpen 2 0 1` (joining honest
+parties `0` and `1`) and the `0 × 0` pad share is delivered on edge `{0, 1}`, `sendOpen 0 0 1`
+opens the padded share `sh ^^ pad` on edge `{0, 1}` and sets `(st''.party 0).openSent (0, 1) =
+true`. -/
+private example (κ : ℕ) (sh pad : Bool)
+    (sub : AuthGMWSubState 3 (fun _ => 2) κ ({2} : Finset (Fin 3)))
+    (hwf : AuthGMWSubWF (fun _ => 2) κ ({2} : Finset (Fin 3)) sub)
+    (hdel : ((sub (findPair (0 : Fin 3) 1 (by decide)).succ).mulSlots
+      (mpGMWMulId κ 0 (.pad (pairRoleOf (1 : Fin 3) 0)))).delivered
+        (pairRoleOf (0 : Fin 3) 1) = true)
+    (hsh : ((sub (findPair (0 : Fin 3) 1 (by decide)).succ).mulSlots
+      (mpGMWMulId κ 0 (.pad (pairRoleOf (1 : Fin 3) 0)))).shares = some (pad, pad))
+    (hbitSh : ((sub (findPair (0 : Fin 3) 1 (by decide)).succ).hcomAnd.hcom.bank
+      (pairRoleOf (0 : Fin 3) 1)).bits (mpGMWPairSlot κ 0 .share) = some sh)
+    (hbitPad : ((sub (findPair (0 : Fin 3) 1 (by decide)).succ).hcomAnd.hcom.bank
+      (pairRoleOf (0 : Fin 3) 1)).bits
+        (mpGMWPairSlot κ 0 (.pad (pairRoleOf (1 : Fin 3) 0))) = some pad) :
     let C : Finset (Fin 3) := {2}
-    let p0 : AuthGMWPartyState 3 :=
-      { openStarted := fun wr => decide (wr = (0, 2)) }
-    let st : AuthGMWHybridState 3 := ({} : AuthGMWHybridState 3).updParty 0 p0
-    let st' : AuthGMWHybridState 3 := st.updParty 1 p0
-    authGMWAllOpenStarted C st 0 2 = false ∧
-    authGMWAllOpenStarted C st' 0 2 = true ∧
-    Machine.closeEval (((corruptRouter C (authGMWProtocol 3 (fun _ => 2) κ C)).handle
-        (.inr (.inr (.outer (.sendOpen 0 0 2))))).run (st, sub)) =
-      PMF.pure (.inr (.inl .ack), (st, sub)) := by
-  intro C p0 st st'
-  have hf : authGMWAllOpenStarted C st 0 2 = false := by decide
-  have ht : authGMWAllOpenStarted C st' 0 2 = true := by decide
-  refine ⟨hf, ht, ?_⟩
-  refine (closeEval_authGMWReal_net_eq 3 (fun _ => 2) κ C (.sendOpen 0 0 2) st sub).trans ?_
-  have hnet : authGMWNetHandle κ 2 C (.sendOpen 0 0 2) st = pure (.ack, st) := by
-    simp [authGMWNetHandle, C, hf]
-  have hlp : liftHetMultiParty (authGMWNetHandle κ 2 C (.sendOpen 0 0 2) st) =
-      (pure (.ack, st) : ProbOracleComp
-        (hetSessionSpec 3 (AuthGMWSubIn 3) (AuthGMWSubOut 3)
-          (fun j => RoutedNetQ 3 (AuthGMWSubIn 3 j) (AuthGMWSubBackQ 3 j))
-          (fun j => RoutedNetR (AuthGMWSubOut 3 j) (AuthGMWSubBackR 3 j))) _) := by
-    rw [hnet]
-    exact OracleComp.interpret_pure _ _
-  let M := hetSessionRouter C fun j => authGMWSubFamily 3 (fun _ => 2) j κ C
-  let subM : M.State := sub
-  have hce : Machine.closeEval
-      (M.runFrom (liftHetMultiParty (authGMWNetHandle κ 2 C (.sendOpen 0 0 2) st)) subM) =
-      PMF.pure ((.ack, st), subM) :=
-    (congrArg (fun p => Machine.closeEval (M.runFrom p subM)) hlp).trans
-      ((congrArg Machine.closeEval (Machine.runFrom_pure M _ subM)).trans
-        (Machine.closeEval_pure _))
-  exact (congrArg (PMF.map _) hce).trans (PMF.pure_map _ _)
+    let p0 : AuthGMWPartyState 3 := { openStarted := fun wr => decide (wr = (0, 1)) }
+    let st : AuthGMWHybridState 3 :=
+      authGMWUpdOpenReady
+        (authGMWUpdOpenReady ((({} : AuthGMWHybridState 3).updParty 0 p0).updParty 1 p0) 0 0 1)
+        1 0 1
+    let st' := authGMWUpdOpenReady st 2 0 1
+    let e := findPair (0 : Fin 3) 1 (by decide)
+    Machine.closeEval (((AuthGMWR3 (fun _ => 2) κ C).handle
+        (.inr (.inr (.outer (.startOpen 2 0 1))))).run (authGMWMkSt st sub)) =
+      PMF.pure (.inr (.inl .ack), authGMWMkSt st' sub) ∧
+    Machine.closeEval (((AuthGMWR3 (fun _ => 2) κ C).handle
+        (.inr (.inr (.outer (.sendOpen 0 0 1))))).run (authGMWMkSt st' sub)) =
+      PMF.pure (.inr (.inl .ack), authGMWMkSt
+        (st'.updParty 0 { st'.party 0 with
+          openSent := Function.update (st'.party 0).openSent (0, 1) true })
+        (Function.update sub e.succ (hmUpdBank (sub e.succ) (pairRoleOf (0 : Fin 3) 1) fun bk =>
+          { bk with
+              opened := Function.update bk.opened
+                (mpGMWPairLinOpen κ 0 (pairRoleOf (1 : Fin 3) 0)) (some (sh ^^ pad)) }))) := by
+  intro C p0 st st' e
+  refine ⟨?_, ?_⟩
+  · refine closeEval_authGMWNet_pure ?_
+    dsimp only [authGMWNetHandle]
+    rw [ite_eq_left (by decide : (2 : Fin 3) ∈ C), ite_eq_left (by decide)]
+    exact authGMWRunSub_pure _ _
+  · simpa only [ite_self] using closeEval_sendOpen 0 1 (by decide) 0 pad pad sh hwf (by decide)
+      (by decide) rfl rfl (fun k => by fin_cases k <;> decide) rfl hdel hsh hbitSh
+      (by simpa only [ite_self] using hbitPad)
 
 /-- All-corrupt exact simulation witness for `n = 0` (`C = ∅`) and `n = 3, C = Finset.univ`: the
 dummy-adversary execution of `authGMWProtocol n cap` and the execution of `fAuthGMW n cap` with
@@ -204,20 +302,13 @@ private example (cap : ℕ → ℕ) (κ : ℕ) (z : List Bool)
   ⟨eval_exec_authGMW_allCorrupt cap κ (fun i => i.elim0) Z₀ z,
     eval_exec_authGMW_allCorrupt cap κ (fun i => Finset.mem_univ i) Z₃ z⟩
 
-/-- Negative boundary witness for the documented `#1212` `C`-branching barriers: on the exact same
-hybrid state `st` (where party `0` has `openStarted (0, 2) = true` and party `1` has
-`openStarted (0, 2) = false`), `authGMWAllOpenStarted` is `false` under `C = {2}` and `true` under
-`C = {1, 2}`; and `authGMWPartyCanFinalize` returns `pure true` for corrupt `2 ∈ {2}` while
-returning `pure false` for unready honest `0 ∉ {2}`. -/
+/-- Negative boundary witness for the documented `#1212` `C`-branching in `finalizeWire`:
+`authGMWPartyCanFinalize` returns `pure true` for corrupt `2 ∈ {2}` while returning `pure false`
+for unready honest `0 ∉ {2}`. -/
 private example (κ : ℕ) :
-    let p0 : AuthGMWPartyState 3 :=
-      { openStarted := fun wr => decide (wr = (0, 2)) }
-    let st : AuthGMWHybridState 3 := ({} : AuthGMWHybridState 3).updParty 0 p0
-    authGMWAllOpenStarted ({2} : Finset (Fin 3)) st 0 2 = false ∧
-    authGMWAllOpenStarted ({1, 2} : Finset (Fin 3)) st 0 2 = true ∧
     authGMWPartyCanFinalize κ 2 ({2} : Finset (Fin 3)) 2 {} 0 (.input 0) = pure true ∧
     authGMWPartyCanFinalize κ 2 ({2} : Finset (Fin 3)) 0 {} 0 (.input 0) = pure false := by
-  refine ⟨by decide, by decide, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · simp [authGMWPartyCanFinalize]
   · simp [authGMWPartyCanFinalize]
 

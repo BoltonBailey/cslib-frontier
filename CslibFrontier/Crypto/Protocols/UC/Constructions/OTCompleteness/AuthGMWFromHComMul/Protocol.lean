@@ -56,22 +56,28 @@ session IDs (`agmwMulAB`, `agmwMulBA`, `agmwMulPad w 0`, `agmwMulPad w 1`):
 
 The hybrid state is `Fin 2 → AGMWPartyState`. Every party-port input and every `initZero`,
 `startWire`, `finishAndShare`, `startOpen`, `sendOpen`, and `finalizeOpen` activation accesses only
-a single honest party's `AGMWPartyState` and queries only that party's `fHComMul` port. The only
-two multi-party outer-network ticks are synchronous public-control barriers:
+a single honest party's `AGMWPartyState` and queries only that party's `fHComMul` port. No secret
+bits (`inputVal`, `share`, `opened`, or `mulShare`) ever cross between parties. The outer network
+interface retains one multi-party synchronous public-control barrier and one corruption-gated
+single-honest-party abort tick (intermediate `#1212` idealizations over `AGMWSubSpec = partySpec 2
+HComMulInput HComMulOutput`, which models `fHComMul` alone with no separate `fauth` or synchronous
+barrier hybrid):
 
-* `AGMWNetQ.finalizeWire w op`: each honest party `i ∉ C` independently evaluates
-  `agmwPartyCanFinalize` on its own state and its own `fHComMul` port; `ready w` flips to `true`
-  for all honest parties iff every honest party's public check passes.
-* `AGMWNetQ.abort`: sets `aborted := true` for all honest parties simultaneously (already-ready
-  wires and already-opened values persist).
-
-No secret bits (`inputVal`, `share`, `opened`, or `mulShare`) ever cross between parties. These two
-synchronous ticks are forced by the global `wires` and `aborted` fields of `fAuthGMW` (matching
-`fsfe`'s synchronous-abort convention) relative to `fHComMul`'s per-party delivery and abort flags:
-a strictly single-party activation cannot simultaneously flip both honest parties' `queryWire`
-replies from `none` to `some .wireReady` or `some .aborted`. Invalid peer openings and subroutine
-aborts cause verification polls to return `false` (withholding delivery without ever accepting a
-forged wire or opening); explicit abort is triggered via `AGMWNetQ.abort`.
+* `AGMWNetQ.finalizeWire w op`: evaluates `agmwMaybeCanFinalize` on both parties (`0` and `1`) and
+  atomically flips `ready w := true` for all honest parties `i ∉ C` iff `ok0 && ok1`. Beyond
+  matching simultaneous flipping of `fAuthGMW`'s single global `wires` table relative to
+  `fHComMul`'s per-party delivery flags, this monolithic tick also (1) performs an unmodelled
+  authenticated cross-party agreement check on `(st i).wireCmd w = some op` across honest parties
+  (`wireCmd` is never transmitted over `fHComMul`; for example, on party `1`, `.input 0` and
+  `.gate (.const true)` emit identical `fHComMul` bank-`1` calls), and (2) branches directly on
+  `i ∈ C` inside `agmwMaybeCanFinalize` (`pure true` for `i ∈ C`), encoding a corrupt peer's
+  readiness vote via `C`-membership rather than over an explicit hybrid channel.
+* `AGMWNetQ.abort`: gated on `C.Nonempty` (`agmwSetAbort`), so a zero-corruption (`C = ∅`) network
+  adversary cannot force honest parties to output `.aborted` (and for `n = 2`, `C.Nonempty` leaves
+  at most one honest party `i ∉ C`, so `abort` updates at most one honest party's sticky `aborted`
+  flag while already-ready wires and already-opened values persist). Invalid peer openings and
+  `fHComMul` subroutine aborts still cause verification polls to return `false` (withholding
+  delivery without accepting a forged wire or opening).
 
 ## Main definitions
 
@@ -501,9 +507,16 @@ def agmwSetReady (C : Finset (Fin 2)) (w : ℕ) (st : Fin 2 → AGMWPartyState) 
     Fin 2 → AGMWPartyState :=
   fun i => if i ∈ C then st i else { st i with ready := Function.update (st i).ready w true }
 
-/-- Set the sticky abort flag on every honest party `i ∉ C`. -/
+/-- Set the sticky abort flag on every honest party `i ∉ C` when at least one party is corrupted
+(`C.Nonempty`); no-op when `C = ∅` (disallowing faultless zero-corruption abort). -/
 def agmwSetAbort (C : Finset (Fin 2)) (st : Fin 2 → AGMWPartyState) : Fin 2 → AGMWPartyState :=
-  fun i => if i ∈ C then st i else { st i with aborted := true }
+  if C.Nonempty then fun i => if i ∈ C then st i else { st i with aborted := true }
+  else st
+
+/-- At `C = ∅`, `agmwSetAbort` is a no-op. -/
+@[simp]
+theorem agmwSetAbort_empty (st : Fin 2 → AGMWPartyState) : agmwSetAbort ∅ st = st :=
+  ite_eq_right Finset.not_nonempty_empty
 
 /-! ### Hybrid protocol `authGMW2Hybrid` and composed protocol `authGMW2Protocol` -/
 
@@ -640,7 +653,10 @@ def agmwNetHandle (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ) (st : Fin 2 → 
       else pure (.ack, st)
   | .abort => pure (.ack, agmwSetAbort C st)
 
-/-- Deterministic two-party `fHComMul`-hybrid protocol targeting `fAuthGMW 2 cap`. -/
+/-- Intermediate `#1212` deterministic two-party `fHComMul`-hybrid protocol targeting
+`fAuthGMW 2 cap` (retains the monolithic `finalizeWire` synchronous barrier with cross-party
+`wireCmd` agreement and `i ∈ C` branching in `agmwMaybeCanFinalize`, and `C.Nonempty`-gated
+`AGMWNetQ.abort`). -/
 def authGMW2Hybrid (cap : ℕ → ℕ) :
     HybridProtocol 2 (AuthGMWInput 2) AuthGMWOutput AGMWNetQ AGMWNetR
       HComMulInput HComMulOutput := fun κ C => {
@@ -654,8 +670,9 @@ def authGMW2Hybrid (cap : ℕ → ℕ) :
         pure (res.1, Function.update st i res.2)
     | .inr q => agmwNetHandle (cap κ) C q }
 
-/-- Composed two-party protocol running `authGMW2Hybrid cap` over
-`fHComMul (authGMW2MulCap cap)`. -/
+/-- Intermediate `#1212` composed two-party protocol running `authGMW2Hybrid cap` over
+`fHComMul (authGMW2MulCap cap)` (inheriting `authGMW2Hybrid`'s `finalizeWire` barrier and
+`C.Nonempty`-gated `AGMWNetQ.abort`). -/
 def authGMW2Protocol (cap : ℕ → ℕ) :
     Protocol 2 (AuthGMWInput 2) AuthGMWOutput AGMWCompNetQ AGMWCompNetR :=
   compose (authGMW2Hybrid cap) (fHComMul (authGMW2MulCap cap)).toProtocol

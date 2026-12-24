@@ -1366,8 +1366,10 @@ theorem closeEval_startOpen_recv {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
     Machine.closeEval (((AuthGMWR3 cap κ C).handle
       (.inr (.inr (.outer (.startOpen r w r))))).run (authGMWMkSt st sub)) =
       PMF.pure (.inr (.inl .ack), authGMWMkSt
-        (st.updParty r { st.party r with
-          openStarted := Function.update (st.party r).openStarted (w, r) true })
+        (authGMWUpdOpenReady
+          (st.updParty r { st.party r with
+            openStarted := Function.update (st.party r).openStarted (w, r) true })
+          r w r)
         (Function.update (Function.update sub eA.succ
           ((sub eA.succ).setMul (mpGMWMulId κ w (.pad rA))
             { (sub eA.succ).mulSlots (mpGMWMulId κ w (.pad rA)) with
@@ -1396,8 +1398,10 @@ theorem closeEval_startOpen_recv {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
   dsimp only
   simpa only [authGMWUpdSubPair_ne _ hne] using authGMWRunSub_pure
     (AuthGMWNetR.ack,
-      st.updParty r
-        { st.party r with openStarted := Function.update (st.party r).openStarted (w, r) true }) _
+      authGMWUpdOpenReady
+        (st.updParty r
+          { st.party r with openStarted := Function.update (st.party r).openStarted (w, r) true })
+        r w r) _
 
 /-- `startOpen i w r` for honest sender `i ≠ r`. -/
 theorem closeEval_startOpen_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
@@ -1415,8 +1419,10 @@ theorem closeEval_startOpen_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
     Machine.closeEval (((AuthGMWR3 cap κ C).handle
       (.inr (.inr (.outer (.startOpen i w r))))).run (authGMWMkSt st sub)) =
       PMF.pure (.inr (.inl .ack), authGMWMkSt
-        (st.updParty i { st.party i with
-          openStarted := Function.update (st.party i).openStarted (w, r) true })
+        (authGMWUpdOpenReady
+          (st.updParty i { st.party i with
+            openStarted := Function.update (st.party i).openStarted (w, r) true })
+          i w r)
         (Function.update sub e.succ ((sub e.succ).setMul (mpGMWMulId κ w (.pad rRole))
           { (sub e.succ).mulSlots (mpGMWMulId κ w (.pad rRole)) with
             req := Function.update ((sub e.succ).mulSlots (mpGMWMulId κ w (.pad rRole))).req
@@ -1431,14 +1437,15 @@ theorem closeEval_startOpen_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
       ((hwf.pairStateCap e).symm ▸ mpGMWSpecPad_inBounds hw rRole) hreq]
   exact authGMWRunSub_pure _ _
 
-/-- `sendOpen s w r` opens the padded share `sh ^^ pad` on edge `(s, r)` once every honest party
-has started opening `(w, r)`. -/
+/-- `sendOpen s w r` opens the padded share `sh ^^ pad` on edge `(s, r)` once every party `k` has
+latched `pub.openReady (k, w, r) = true`. -/
 theorem closeEval_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (s r : Fin 3) (hne : s ≠ r) (w : ℕ) (u v sh : Bool)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
     (hwf : AuthGMWSubWF cap κ C sub) (hs : s ∉ C) (hw : w < cap κ)
     (hnab : (st.party s).aborted = false)
-    (hallOs : ∀ k : Fin 3, k ∉ C → (st.party k).openStarted (w, r) = true)
+    (hos : (st.party s).openStarted (w, r) = true)
+    (hallOr : ∀ k : Fin 3, st.pub.openReady (k, w, r) = true)
     (hns : (st.party s).openSent (w, r) = false)
     (hdel : ((sub (findPair s r hne).succ).mulSlots
       (mpGMWMulId κ w (.pad (pairRoleOf r s)))).delivered (pairRoleOf s r) = true)
@@ -1467,11 +1474,10 @@ theorem closeEval_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
   dsimp only [authGMWNetHandle]
   rw [dite_eq_left hne, ite_eq_right hs]
   have hgd : (decide (w < cap κ) && !(st.party s).aborted && (st.party s).openStarted (w, r) &&
-      !(st.party s).openSent (w, r) && authGMWAllOpenStarted C st w r) = true := by
-    simp only [hw, decide_true, hnab, Bool.not_false, hallOs s hs, hns, Bool.and_self,
-      Bool.true_and, authGMWAllOpenStarted, List.all_eq_true, List.mem_finRange, true_implies,
-      Bool.or_eq_true, decide_eq_true_eq]
-    exact fun k => (em (k ∈ C)).imp_right (hallOs k)
+      !(st.party s).openSent (w, r) && authGMWAllOpenStarted st.pub w r) = true := by
+    simp only [hw, decide_true, hnab, Bool.not_false, hos, hns, Bool.and_self,
+      Bool.true_and, authGMWAllOpenStarted_eq_true_iff]
+    exact hallOr
   rw [ite_eq_left hgd,
     runSub_qPair_queryMul_bind hne hs hwf (mpGMWMulId_lt (mid := .pad rRole) hw trivial) hdel hsh]
   dsimp only [authGMWExtractMulShare]

@@ -23,9 +23,9 @@ capacity with `6 ≤ cap κ`) exercising every operation of `authGMW2Protocol ca
 * Private `0 × 0`-padded openings in both directions (`openTo 5 0` and `openTo 5 1`).
 * Pre-abort `queryWire 5 = some .wireReady` and `queryOpen 5 = some (.opened (a && b))` for both
   parties.
-* Explicit `AGMWNetQ.abort`, followed by post-abort persistence of `queryWire 5 = some .wireReady`
-  and `queryOpen 5 = some (.opened (a && b))` (both parties) alongside
-  `queryOpen 0 = some .aborted` (both parties) for the unopened wire `0`.
+* Explicit `AGMWNetQ.abort` at `C = ∅`, verifying that uncorrupted faultless `.abort` is ignored
+  (`queryOpen 0 = none` for both parties on unopened wire `0`, while `queryWire 5 = some .wireReady`
+  and `queryOpen 5 = some (.opened (a && b))` persist for both parties).
 
 The proof transfers execution from `authGMW2Protocol cap` to `fAuthGMW 2 cap` paired with
 `authGMW2Sim cap` via `eval_exec_authGMW2_bothHonest`, then evaluates the ideal-world schedule by
@@ -48,8 +48,8 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 /-- Honest-execution environment (`C = ∅`) exercising `initZero`, `input` (both owners), `const`,
-`not`, `xor`, `and`, bidirectional `openTo`, pre-abort polls, `abort`, and post-abort persistence
-and abort reporting on `authGMW2Protocol cap` (for `6 ≤ cap κ`). -/
+`not`, `xor`, `and`, bidirectional `openTo`, pre-abort polls, `AGMWNetQ.abort` (ignored at `C = ∅`),
+and post-tick persistence on `authGMW2Protocol cap` (for `6 ≤ cap κ`). -/
 def authGMW2HonestEnv (a b : Bool) :
     Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR := fun _ _ => do
   let qP := fun (i : Fin 2) (x : AuthGMWInput 2) =>
@@ -131,7 +131,7 @@ def authGMW2HonestEnv (a b : Bool) :
     ro0 = some (.opened (a && b)) ∧ ro1 = some (.opened (a && b)) ∧
     pw0 = some .wireReady ∧ pw1 = some .wireReady ∧
     po0 = some (.opened (a && b)) ∧ po1 = some (.opened (a && b)) ∧
-    ao0 = some .aborted ∧ ao1 = some .aborted))
+    ao0 = none ∧ ao1 = none))
 
 /-! ### Ideal-world CPS runner and state-update helpers -/
 
@@ -1463,9 +1463,10 @@ theorem eval_exec_authGMW2HonestEnv (cap : ℕ → ℕ) (κ : ℕ) (hcap : 6 ≤
   simp only [AuthGMWState.onInput, h5lt, h5w, show sF8.opened 5 0 = true by simp [ho8, ho7],
     show sF8.opened 5 1 = true by simp [ho8], Option.isSome_some, Option.map_some, and_self,
     ↓reduceIte]
-  refine step_N (sS' := { sS8 with party := agmwSetAbort ∅ sS8.party })
-    (sF' := { sF8 with aborted := true }) (by simp [agmwSimNet, AuthGMWState.onBackdoor])
+  refine step_N (sS' := sS8) (sF' := sF8)
+    (by simp only [agmwSimNet, Finset.not_nonempty_empty, ↓reduceIte, agmwSimRun_pure])
     (step_P' (step_P' (step_P' (step_P' (step_P' (step_P' (RunsTo.pure ?_)))))))
-  simp [AuthGMWState.onInput, h5lt, h5w, ho8, ho7, h6o]
+  have hnoAb : sF8.aborted = false := h8.f_nab
+  simp [AuthGMWState.onInput, h5lt, h5w, ho8, ho7, h6o, hnoAb]
 
 end Cslib.Crypto.Protocols.UC

@@ -372,10 +372,12 @@ def agmwSimNet (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ) (sS : AGMWSimState)
         | _, _ => pure sS
       else pure sS
   | .abort =>
-    if (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∈ C then pure sS
-    else do
-      let _ ← qAGMWIdealBack .abort
-      pure { sS with party := agmwSetAbort C sS.party }
+    if C.Nonempty then
+      if (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∈ C then pure sS
+      else do
+        let _ ← qAGMWIdealBack .abort
+        pure { sS with party := agmwSetAbort C sS.party }
+    else pure sS
 
 /-- Straight-line UC simulator for `authGMW2Protocol cap` against `fAuthGMW 2 cap`. -/
 def authGMW2Sim (cap : ℕ → ℕ) :

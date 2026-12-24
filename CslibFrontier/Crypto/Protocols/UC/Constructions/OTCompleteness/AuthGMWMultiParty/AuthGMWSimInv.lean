@@ -386,6 +386,8 @@ structure IdealWF {n : ℕ} (c : ℕ) (C : Finset (Fin n))
     (s.st.party i).wireCmd w = none
   openStartedVote : ∀ i ∉ C, ∀ w r, (s.st.party i).openStarted (w, r) = true →
     sF.openVote w r i = true
+  openReadyStarted : ∀ i ∉ C, ∀ w r,
+    s.st.pub.openReady (i, w, r) = (s.st.party i).openStarted (w, r)
 
 /-- Structural soundness of the shadow `fMultiHCom n` state (exact openings for all `k ≠ h₀`). -/
 structure MHSound {n : ℕ} (κ c : ℕ) (h₀ : Fin n) (mh : MultiHComState n) : Prop where

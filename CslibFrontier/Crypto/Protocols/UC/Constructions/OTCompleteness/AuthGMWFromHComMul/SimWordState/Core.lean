@@ -313,13 +313,15 @@ parties are honest. -/
       pure { sS with parties := sS.parties.setParty r { p with opened := (w, false) :: p.opened } }
   else pure sS
 
-/-- Word-state `abort` handler. -/
+/-- Word-state `abort` handler (no-op when `C = ∅` or `C = {0, 1}`). -/
 @[expose] def agmwSimAbortWord (C : Finset (Fin 2)) (sS : AGMWSimWordState) :
     ProbOracleComp AGMWIdealNetSpec AGMWSimWordState :=
-  if (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∈ C then pure sS
-  else do
-    let _ ← qAGMWIdealBack .abort
-    pure { sS with parties := agmwSetAbortWord C sS.parties }
+  if (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C then
+    if (0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∈ C then pure sS
+    else do
+      let _ ← qAGMWIdealBack .abort
+      pure { sS with parties := agmwSetAbortWord C sS.parties }
+  else pure sS
 
 /-- Word-state counterpart of `agmwSimNet`. -/
 @[expose] def agmwSimNetWord (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)

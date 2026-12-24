@@ -500,6 +500,7 @@ private theorem oppt_simAbort (C : Finset (Fin 2)) :
   · exact (authGMWIdealNetPort 2).lowerWith_pure (by realize_ppt)
   · exact oppt_qBack (by realize_ppt) (by realize_ppt) fun _ =>
       (authGMWIdealNetPort 2).lowerWith_pure (by realize_ppt)
+  · exact (authGMWIdealNetPort 2).lowerWith_pure (by realize_ppt)
 
 /-! ### Dispatch and per-activation certificate -/
 

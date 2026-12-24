@@ -54,22 +54,27 @@ injected between colluding corrupt parties is caught by every honest party with 
 `fHComMul({j, r})`. Private state lives in `AuthGMWHybridState.party`.
 
 **Intermediate idealizations (`#1212`, not yet realizable over `authGMWSubFamily` alone):**
-1. **Missing broadcast/synchrony hybrid:** `authGMWSubFamily` exposes only `fMultiHCom n` and
-   pairwise `fHComMul` (no `fbc` or synchronous barrier functionality), yet `finalizeWire`,
-   `sendOpen`, and `abort` act as monolithic cross-party synchronous barriers updating all honest
-   parties' `ready` or `aborted` flags atomically (matching `fAuthGMW`'s global `wires`, unanimous
-   `openVote`, and `aborted` flags).
-2. **Direct `C`-branching in honest-party control:** `authGMWAllOpenStarted` (`sendOpen`) and
-   `authGMWPartyCanFinalize` (`finalizeWire`, returning `pure true` for `i ∈ C`) directly branch on
-   the static corruption set `C` and inspect peers' local states `st.party k`, so behavior is not
-   `C`-oblivious on identical `(st, sub)`.
+1. **Missing broadcast/synchrony hybrid and atomic `finalizeWire` / `abort`:** `authGMWSubFamily`
+   exposes only `fMultiHCom n` and pairwise `fHComMul` (no `fbc` or synchronous barrier
+   functionality), yet `finalizeWire` and `C.Nonempty`-gated `abort` act as monolithic cross-party
+   synchronous ticks updating all honest parties' `ready` or `aborted` flags atomically (matching
+   `fAuthGMW`'s global `wires` and `aborted` flags). Note that atomic simultaneous `ready`/`aborted`
+   flips cannot be realized by message-passing agreement rounds over asynchronous per-recipient
+   `fMultiHCom`/`fHComMul` alone, because an adversary can deliver final-round messages to one
+   honest party while withholding them from another (`abort` inspects no party states and is a
+   no-op when `C = ∅`).
+2. **Direct `C`-branching in `finalizeWire` (`authGMWPartyCanFinalize`):** while `sendOpen` gates
+   on the `C`-independent all-`n`-party public latch `authGMWAllOpenStarted st.pub w r` (set via
+   `startOpen` by both honest and corrupt parties, avoiding cross-party private-state reads),
+   `authGMWPartyCanFinalize` in `finalizeWire` still returns `pure true` for `i ∈ C` and queries
+   all honest parties' local states and subroutine ports in one activation.
 3. **Implicit relay of owner's `mpGMWPairLinIn` check:** during `finalizeWire w (.input owner)`,
    only `owner` queries `mpGMWPairLinIn κ w` on pairwise `fHComMul` (`authGMWCheckPeerWire`), yet
    its pass/fail result gates every other honest party's `ready w` transition without an explicit
    protocol message from `owner`.
-4. **Shared point-to-point sync transcript (`st.pub`):** `AuthGMWPubState` stores public sync
-   challenges and responses in shared hybrid state `st.pub` rather than an explicit authenticated
-   channel or broadcast subroutine in `authGMWSubFamily`.
+4. **Shared public control/sync transcript (`st.pub`):** `AuthGMWPubState` stores write-once sync
+   challenges, sync responses, and `openReady` announcements in shared hybrid state `st.pub` rather
+   than an explicit authenticated channel or broadcast (`fbc`) subroutine in `authGMWSubFamily`.
 
 ## Main definitions
 
@@ -203,20 +208,22 @@ structure AuthGMWPartyState (n : ℕ) : Type where
   /-- Sticky abort flag (already-ready wires and already-opened bits persist). -/
   aborted : Bool := false
 
-/-- Public point-to-point sync challenge/response transcript of `authGMWHybrid n cap`. -/
+/-- Public sync challenge/response and opening-readiness transcript of `authGMWHybrid n cap`. -/
 @[ext]
 structure AuthGMWPubState (n : ℕ) : Type where
   /-- Write-once challenge bit for sync round `sk`. -/
   syncChallenge : AuthGMWSyncKey n → Option Bool := fun _ => none
   /-- Write-once masked opening response for sync round `sk`. -/
   syncResponse : AuthGMWSyncKey n → Option Bool := fun _ => none
+  /-- Write-once public opening-readiness announcement `(party, wire, recipient)`. -/
+  openReady : Fin n × ℕ × Fin n → Bool := fun _ => false
 
 /-- Combined outer state of `authGMWHybrid n cap`. -/
 @[ext]
 structure AuthGMWHybridState (n : ℕ) : Type where
   /-- Per-party local states. -/
   party : Fin n → AuthGMWPartyState n := fun _ => {}
-  /-- Public sync challenge/response messages. -/
+  /-- Public sync challenge/response and `openReady` transcript. -/
   pub : AuthGMWPubState n := {}
 
 /-- Update party `i`'s local state in `AuthGMWHybridState`. -/
@@ -365,10 +372,58 @@ abbrev AuthGMWRealR (n : ℕ) : Type := RoutedNetR AuthGMWOutput (AuthGMWCompNet
 @[expose] def authGMWAllSacVerified {n : ℕ} (κ : ℕ) (p : AuthGMWPartyState n) (w : ℕ) : Bool :=
   (List.range (κ + 1)).all fun t => p.sacVerified (w, t)
 
-/-- Whether every honest party has executed `startOpen` for `(w, r)`. -/
-@[expose] def authGMWAllOpenStarted {n : ℕ} (C : Finset (Fin n)) (st : AuthGMWHybridState n)
+/-- Whether all `n` parties have publicly latched `openReady (k, w, r) = true` in `pub`
+(`C`-independent and free of cross-party private-state reads, matching `allAckMask`). -/
+@[expose] def authGMWAllOpenStarted {n : ℕ} (pub : AuthGMWPubState n)
     (w : ℕ) (r : Fin n) : Bool :=
-  (List.finRange n).all fun k => decide (k ∈ C) || (st.party k).openStarted (w, r)
+  (List.finRange n).all fun k => pub.openReady (k, w, r)
+
+/-- Characterization of `authGMWAllOpenStarted pub w r = true` across all parties `k : Fin n`. -/
+theorem authGMWAllOpenStarted_eq_true_iff {n : ℕ} (pub : AuthGMWPubState n)
+    (w : ℕ) (r : Fin n) :
+    authGMWAllOpenStarted pub w r = true ↔ ∀ k : Fin n, pub.openReady (k, w, r) = true := by
+  simp [authGMWAllOpenStarted]
+
+/-- Latch party `i`'s public opening-readiness announcement for `(w, r)` in `st.pub`. -/
+@[expose] def authGMWUpdOpenReady {n : ℕ} (st : AuthGMWHybridState n) (i : Fin n) (w : ℕ)
+    (r : Fin n) : AuthGMWHybridState n :=
+  { st with
+    pub := { st.pub with openReady := Function.update st.pub.openReady (i, w, r) true } }
+
+/-- `authGMWUpdOpenReady` preserves every party's local state. -/
+@[simp]
+theorem authGMWUpdOpenReady_party {n : ℕ} (st : AuthGMWHybridState n) (i : Fin n) (w : ℕ)
+    (r : Fin n) : (authGMWUpdOpenReady st i w r).party = st.party := rfl
+
+/-- `authGMWUpdOpenReady` updates `pub.openReady` at `(i, w, r)` to `true`. -/
+@[simp]
+theorem authGMWUpdOpenReady_openReady {n : ℕ} (st : AuthGMWHybridState n) (i : Fin n) (w : ℕ)
+    (r : Fin n) :
+    (authGMWUpdOpenReady st i w r).pub.openReady =
+      Function.update st.pub.openReady (i, w, r) true := rfl
+
+/-- Set `aborted := true` on every honest party `i ∉ C` when `C.Nonempty`; no-op when `C = ∅`
+(disallowing faultless zero-corruption abort). -/
+@[expose] def authGMWSetAbort {n : ℕ} (C : Finset (Fin n)) (st : AuthGMWHybridState n) :
+    AuthGMWHybridState n :=
+  if C.Nonempty then
+    { st with party := fun i =>
+        if i ∈ C then st.party i else { st.party i with aborted := true } }
+  else st
+
+/-- At `C = ∅`, `authGMWSetAbort` is a no-op. -/
+@[simp]
+theorem authGMWSetAbort_empty {n : ℕ} (st : AuthGMWHybridState n) :
+    authGMWSetAbort ∅ st = st :=
+  ite_eq_right Finset.not_nonempty_empty
+
+/-- When every party belongs to `C`, `authGMWSetAbort C` is a no-op. -/
+theorem authGMWSetAbort_of_forall_mem {n : ℕ} {C : Finset (Fin n)} (hall : ∀ i : Fin n, i ∈ C)
+    (st : AuthGMWHybridState n) : authGMWSetAbort C st = st := by
+  dsimp only [authGMWSetAbort]
+  split_ifs
+  · exact AuthGMWHybridState.ext (funext fun i => ite_eq_left (hall i)) rfl
+  · rfl
 
 /-- Record a public sync challenge bit in `AuthGMWHybridState`. -/
 @[expose] def authGMWUpdSyncCh {n : ℕ} (st : AuthGMWHybridState n) (sk : AuthGMWSyncKey n)
@@ -829,10 +884,15 @@ abbrev AuthGMWRealR (n : ℕ) : Type := RoutedNetR AuthGMWOutput (AuthGMWCompNet
         if i ∈ C then st.party i
         else { st.party i with ready := Function.update (st.party i).ready w true } } else st)
   | .startOpen i w r =>
-    if i ∈ C then pure (.ack, st)
+    if i ∈ C then
+      if decide (w < c) && !st.pub.openReady (i, w, r) then
+        pure (.ack, authGMWUpdOpenReady st i w r)
+      else pure (.ack, st)
     else
       let p := st.party i
-      let st' := st.updParty i { p with openStarted := Function.update p.openStarted (w, r) true }
+      let st' := authGMWUpdOpenReady
+        (st.updParty i { p with openStarted := Function.update p.openStarted (w, r) true })
+        i w r
       if decide (w < c) && !p.aborted && p.ready w && p.zeroCommitted &&
           p.openVote (w, r) && !p.openStarted (w, r) then
         if hir : i = r then do
@@ -854,7 +914,7 @@ abbrev AuthGMWRealR (n : ℕ) : Type := RoutedNetR AuthGMWOutput (AuthGMWCompNet
       else
         let p := st.party sender
         if decide (w < c) && !p.aborted && p.openStarted (w, r) && !p.openSent (w, r) &&
-            authGMWAllOpenStarted C st w r then do
+            authGMWAllOpenStarted st.pub w r then do
           let rRole := pairRoleOf r sender
           let rm ← authGMWQueryPair sender r hne (.queryMul (mpGMWMulId κ w (.pad rRole)))
           match authGMWExtractMulShare rm with
@@ -886,16 +946,14 @@ abbrev AuthGMWRealR (n : ℕ) : Type := RoutedNetR AuthGMWOutput (AuthGMWCompNet
             opened := Function.update p.opened w (some (p.share w ^^ peerXor)) })
         | none => pure (.ack, st)
       else pure (.ack, st)
-  | .abort =>
-    pure (.ack, { st with party := fun i =>
-      if i ∈ C then st.party i else { st.party i with aborted := true } })
+  | .abort => pure (.ack, authGMWSetAbort C st)
 
 /-- Intermediate `n`-party heterogeneous hybrid protocol targeting `fAuthGMW n cap` from
 `fMultiHCom n` and `pairCount n` pairwise `fHComMul` sessions (`#1212`: retains monolithic
-synchronous barriers `finalizeWire`/`sendOpen`/`abort` with no broadcast/synchrony hybrid in
-`authGMWSubFamily`, direct `C`-branching in `authGMWAllOpenStarted`/`authGMWPartyCanFinalize`,
-implicit relay of `owner`'s `mpGMWPairLinIn` check inside `finalizeWire`, and shared `st.pub` sync
-transcript state). -/
+synchronous `finalizeWire` and `C.Nonempty`-gated `abort` with no broadcast/synchrony hybrid in
+`authGMWSubFamily`, direct `C`-branching in `authGMWPartyCanFinalize`, implicit relay of `owner`'s
+`mpGMWPairLinIn` check inside `finalizeWire`, and shared `st.pub` sync and `openReady` transcript
+state). -/
 @[expose] def authGMWHybrid (n : ℕ) (cap : ℕ → ℕ) :
     HetMultiHybridProtocol (pairCount n + 1) n (AuthGMWInput n) AuthGMWOutput
       (AuthGMWNetQ n) AuthGMWNetR (AuthGMWSubIn n) (AuthGMWSubOut n) := fun κ C => {
@@ -913,18 +971,18 @@ transcript state). -/
 pairwise embedded `fHComMul` sessions via `composeHetFamily` (no UC realization proved yet).
 
 Intermediate idealization note (`#1212`): `authGMWSubFamily` contains only `fMultiHCom n` and
-pairwise `fHComMul` (no broadcast or synchronous-barrier hybrid), yet `AuthGMWNetQ.finalizeWire`,
-`AuthGMWNetQ.sendOpen`, and `AuthGMWNetQ.abort` are monolithic synchronous public-control barriers
-rather than explicit message-passing agreement rounds:
-* `finalizeWire` and `abort` inspect all honest parties' local states and update every honest
-  party's `ready` or `aborted` flag atomically (matching `fAuthGMW`'s global `wires` and `aborted`
-  flags), and `finalizeWire` implicitly relays `owner`'s pairwise `mpGMWPairLinIn` check
-  (`authGMWCheckPeerWire`) to non-owner honest parties without an explicit message from `owner`;
-* `authGMWAllOpenStarted` (in `sendOpen`) and `authGMWPartyCanFinalize` (in `finalizeWire`,
-  returning `pure true` for `i ∈ C`) directly branch on `C` and read peer `AuthGMWPartyState`
-  fields across honest parties;
-* `st.pub` (`AuthGMWPubState`) acts as a shared point-to-point sync transcript outside
-  `authGMWSubFamily`. -/
+pairwise `fHComMul` (no broadcast or synchronous-barrier hybrid), so `authGMWHybrid` retains three
+idealizations that cannot be realized by message passing over asynchronous per-recipient
+`fMultiHCom`/`fHComMul` alone:
+* `finalizeWire` inspects all honest parties' local states and subroutine ports, branches directly
+  on `i ∈ C` in `authGMWPartyCanFinalize` (`pure true` for `i ∈ C`), implicitly relays `owner`'s
+  pairwise `mpGMWPairLinIn` check (`authGMWCheckPeerWire`) to non-owner honest parties without an
+  explicit message from `owner`, and updates every honest party's `ready w` flag atomically;
+* `abort` inspects no party states and is gated on `C.Nonempty` (`authGMWSetAbort`, so `C = ∅`
+  cannot abort), updating every honest party's `aborted` flag atomically when `C.Nonempty`;
+* `st.pub` (`AuthGMWPubState`) acts as a shared write-once public transcript (`syncChallenge`,
+  `syncResponse`, and `C`-independent `openReady` announcements read by `authGMWAllOpenStarted` in
+  `sendOpen`) outside `authGMWSubFamily`. -/
 @[expose] def authGMWProtocol (n : ℕ) (cap : ℕ → ℕ) :
     Protocol n (AuthGMWInput n) AuthGMWOutput (AuthGMWCompNetQ n) (AuthGMWCompNetR n) :=
   composeHetFamily (authGMWHybrid n cap) (authGMWSubFamily n cap)
@@ -1388,22 +1446,17 @@ theorem closeEval_authGMWReal_net_eq (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C
     (PMF.map_comp _ _ _)
 
 /-- Closed single-step evaluation of `corruptRouter C (authGMWProtocol n cap κ C)` on the
-synchronous outer-network abort tick `.abort`. -/
+`C.Nonempty`-gated synchronous outer-network abort tick `.abort`. -/
 theorem closeEval_authGMWReal_net_abort (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
     (st : AuthGMWHybridState n) (sub : AuthGMWSubState n cap κ C) :
     Machine.closeEval (((corruptRouter C (authGMWProtocol n cap κ C)).handle
         (.inr (.inr (.outer .abort)))).run (st, sub)) =
-      PMF.pure (.inr (.inl .ack),
-        ({ st with party := fun i =>
-            if i ∈ C then st.party i else { st.party i with aborted := true } }, sub)) := by
+      PMF.pure (.inr (.inl .ack), (authGMWSetAbort C st, sub)) := by
   let R := hetSessionRouter C fun j => authGMWSubFamily n cap j κ C
   let subR : R.State := sub
-  let p' : Fin n → AuthGMWPartyState n := fun i =>
-    if i ∈ C then st.party i else { st.party i with aborted := true }
-  let st' : AuthGMWHybridState n := { st with party := p' }
   refine (closeEval_authGMWReal_net_eq n cap κ C .abort st sub).trans ?_
-  change (Machine.closeEval (R.runFrom (liftHetMultiParty (pure (AuthGMWNetR.ack, st')))
-    subR)).map _ = _
+  change (Machine.closeEval (R.runFrom (liftHetMultiParty
+    (pure (AuthGMWNetR.ack, authGMWSetAbort C st))) subR)).map _ = _
   rw [liftHetMultiParty_pure', Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   rfl
 

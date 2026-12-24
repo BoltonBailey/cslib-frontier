@@ -846,13 +846,18 @@ theorem mhCommitCrossAll_spec {n : ℕ} (κ w : ℕ) (i : Fin n) (cross : Fin n 
     (r : RealSnap n) : RealSnap n :=
   match q with
   | .startOpen i w recp =>
-    if i ∈ C then r
+    if i ∈ C then
+      if decide (w < c) && !r.st.pub.openReady (i, w, recp) then
+        { r with st := authGMWUpdOpenReady r.st i w recp }
+      else r
     else
       let p := r.st.party i
       if decide (w < c) && !p.aborted && p.ready w && p.zeroCommitted &&
           p.openVote (w, recp) && !p.openStarted (w, recp) then
-        let st' := r.st.updParty i
-          { p with openStarted := Function.update p.openStarted (w, recp) true }
+        let st' := authGMWUpdOpenReady
+          (r.st.updParty i
+            { p with openStarted := Function.update p.openStarted (w, recp) true })
+          i w recp
         let hm' :=
           if hir : i = recp then
             applyPairPeers i (fun role j =>
@@ -870,7 +875,7 @@ theorem mhCommitCrossAll_spec {n : ℕ} (κ w : ℕ) (i : Fin n) (cross : Fin n 
       else
         let p := r.st.party sender
         if decide (w < c) && !p.aborted && p.openStarted (w, recp) && !p.openSent (w, recp) &&
-            authGMWAllOpenStarted C r.st w recp then
+            authGMWAllOpenStarted r.st.pub w recp then
           let rRole := pairRoleOf recp sender
           match authGMWExtractMulShare
               (pairReply r.hm sender recp hne (.queryMul (mpGMWMulId κ w (.pad rRole)))) with
@@ -920,7 +925,7 @@ theorem mhCommitCrossAll_spec {n : ℕ} (κ w : ℕ) (i : Fin n) (cross : Fin n 
       { r with st := setReadyAll C w r.st } else r)
   | .startOpen _ _ _ | .sendOpen _ _ _ | .finalizeOpen _ _ =>
     PMF.pure (.ack, realOpenStep κ c C q r)
-  | .abort => PMF.pure (.ack, { r with st := setAbortAll C r.st })
+  | .abort => PMF.pure (.ack, { r with st := authGMWSetAbort C r.st })
 
 /-! ### Closed real and ideal execution machines -/
 

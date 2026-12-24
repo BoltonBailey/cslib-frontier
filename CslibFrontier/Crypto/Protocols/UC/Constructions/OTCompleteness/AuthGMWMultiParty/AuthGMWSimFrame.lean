@@ -637,7 +637,7 @@ theorem IdealWF.of_updParty (h : IdealWF c C s sF) {i : Fin n} {p' : AuthGMWPart
     (hws : i ∉ C → ∀ w, p'.started w = true →
       p'.wireCmd w = sF.wireCmd w i ∧ (p'.wireCmd w).isSome = true)
     (hwn : i ∉ C → ∀ w, p'.started w = false → p'.wireCmd w = none)
-    (hos : i ∉ C → ∀ w r, p'.openStarted (w, r) = true → sF.openVote w r i = true) :
+    (hos : i ∉ C → p'.openStarted = (s.st.party i).openStarted) :
     IdealWF c C s' sF where
   capF := h.capF
   cmdInBounds := h.cmdInBounds
@@ -677,10 +677,16 @@ theorem IdealWF.of_updParty (h : IdealWF c C s sF) {i : Fin n} {p' : AuthGMWPart
       exact h.wireCmdNotStarted j hj w hs
   openStartedVote j hj w r ho := by
     rcases eq_or_ne j i with rfl | hji
-    · rw [hst, updParty_self] at ho
-      exact hos hj w r ho
+    · rw [hst, updParty_self, hos hj] at ho
+      exact h.openStartedVote j hj w r ho
     · rw [hst, updParty_of_ne _ hji] at ho
       exact h.openStartedVote j hj w r ho
+  openReadyStarted j hj w r := by
+    rcases eq_or_ne j i with rfl | hji
+    · rw [hst, updParty_self, hos hj]
+      exact h.openReadyStarted j hj w r
+    · rw [hst, updParty_of_ne _ hji]
+      exact h.openReadyStarted j hj w r
 
 /-- `IdealWF` shortcut when `updParty i p'` leaves all six `IdealWF`-tracked fields unchanged. -/
 theorem IdealWF.of_updParty_same (h : IdealWF c C s sF) {i : Fin n}
@@ -693,7 +699,7 @@ theorem IdealWF.of_updParty_same (h : IdealWF c C s sF) {i : Fin n}
   h.of_updParty hst (fun _ => hrd) (fun _ => hab) (fun _ => hop)
     (fun hi w hw => hwc.symm ▸ h.wireCmdStarted i hi w (hs ▸ hw))
     (fun hi w hw => hwc.symm ▸ h.wireCmdNotStarted i hi w (hs ▸ hw))
-    (fun hi w r ho => h.openStartedVote i hi w r (hos ▸ ho))
+    (fun _ => hos)
 
 /-- `HonestOcc` frame lemma for `s'.st = s.st.updParty i p'` under `SubMono s s'`. -/
 theorem HonestOcc.of_updParty {h₀ : Fin n} (ho : HonestOcc κ C h₀ s) (hm : SubMono s s')

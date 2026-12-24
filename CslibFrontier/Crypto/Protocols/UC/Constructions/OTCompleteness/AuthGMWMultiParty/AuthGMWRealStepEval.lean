@@ -716,7 +716,7 @@ private theorem runSub_open (q : AuthGMWNetQ n)
       pure ((.ack, r'.st), subOf cap κ C r'.mh r'.hm) := by
   rcases hq with ⟨i, w, recp, rfl⟩ | ⟨sender, w, recp, rfl⟩ | ⟨w, recp, rfl⟩
   · dsimp only [authGMWNetHandle, realOpenStep]
-    split_ifs with hi hg hir
+    split_ifs with hi hcor hg hir
     all_goals try exact runSub_pure cap κ C _ _ _
     · rw [runSub_bind, runSub_forPeers_pair cap κ C i _
         (fun role j => hmStep role (.reqMul (mpGMWMulId κ w (.pad (pairRoleOf recp j)))
@@ -898,12 +898,11 @@ private theorem allCorrupt_net {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) {C : Fin
       AuthGMWHybridState.ext (funext fun i => by simp [setReadyAll, hall i]) rfl
     exact ⟨.ack, s.st, by simp [realNetStep, hsr], by simp [simNet, hpiv, simRun_pure]⟩
   | startOpen i _ _ | sendOpen i _ _ | finalizeOpen _ i =>
-    exact ⟨.ack, s.st, by simp [realNetStep, realOpenStep, hall i],
-      by simp [simNet, simOpen, hall i, simRun_pure]⟩
+    simp only [realNetStep, realOpenStep, simNet, simOpen, hall i, ↓reduceIte]
+    (try split) <;> exact ⟨.ack, _, rfl, by simp [simRun_pure]⟩
   | abort =>
-    have hsa : setAbortAll C s.st = s.st :=
-      AuthGMWHybridState.ext (funext fun i => by simp [setAbortAll, hall i]) rfl
-    exact ⟨.ack, s.st, by simp [realNetStep, hsa], by simp [simNet, hpiv, simRun_pure]⟩
+    exact ⟨.ack, s.st, by simp [realNetStep, authGMWSetAbort_of_forall_mem hall],
+      by simp [simNet, hpiv, simRun_pure]⟩
 
 private theorem allCorrupt_step_det {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin n)}
     (hall : ∀ i : Fin n, i ∈ C) (q : ExecQ n) (s : AuthGMWSimState n) (sF : AuthGMWState n)

@@ -67,7 +67,8 @@ private theorem idealWF_onInput {c : ℕ} (h : IdealWF c C s sF) {i : Fin n} (hi
     h.wireCmdNotStarted,
     fun j hj w r hos => by
       have hv0 := h.openStartedVote j hj w r hos
-      cases x <;> dsimp only [AuthGMWState.onInput] <;> split_ifs <;> simp [hv0]⟩
+      cases x <;> dsimp only [AuthGMWState.onInput] <;> split_ifs <;> simp [hv0],
+    h.openReadyStarted⟩
   · intro w j op hwo
     cases x with
     | gate w₀ g =>

@@ -363,12 +363,6 @@ returns `none`. -/
       if i ∈ C then st.party i
       else { st.party i with ready := Function.update (st.party i).ready w true } }
 
-/-- Set `aborted := true` for every honest party `i ∉ C`. -/
-@[expose] def setAbortAll {n : ℕ} (C : Finset (Fin n))
-    (st : AuthGMWHybridState n) : AuthGMWHybridState n :=
-  { st with party := fun i =>
-      if i ∈ C then st.party i else { st.party i with aborted := true } }
-
 /-! ### Corrupt-only multiplicative errors and input extraction -/
 
 /-- Canonical cross-term share assigned to corrupt party `k ∈ C` toward peer `j` when comparing
@@ -877,15 +871,20 @@ role `1`'s share `v` directly on both-honest `computeMul` (storing `(v ^^ (a && 
     (s : AuthGMWSimState n) : ProbOracleComp (IdealNetSpec n) (AuthGMWSimState n) :=
   match q with
   | .startOpen i w r =>
-    if i ∈ C then pure s
+    if i ∈ C then
+      if decide (w < c) && !s.st.pub.openReady (i, w, r) then
+        pure { s with st := authGMWUpdOpenReady s.st i w r }
+      else pure s
     else
       let p := s.st.party i
       if decide (w < c) && !p.aborted && p.ready w && p.zeroCommitted &&
           !p.openStarted (w, r) then do
         let br ← qIdealBack (.queryOpen w r)
         if openVote i br then
-          let st' := s.st.updParty i
-            { p with openStarted := Function.update p.openStarted (w, r) true }
+          let st' := authGMWUpdOpenReady
+            (s.st.updParty i
+              { p with openStarted := Function.update p.openStarted (w, r) true })
+            i w r
           let hm' :=
             if hir : i = r then
               applyPairPeers i (fun role j =>
@@ -904,7 +903,7 @@ role `1`'s share `v` directly on both-honest `computeMul` (storing `(v ^^ (a && 
       else
         let p := s.st.party sender
         if decide (w < c) && !p.aborted && p.openStarted (w, r) && !p.openSent (w, r) &&
-            authGMWAllOpenStarted C s.st w r then
+            authGMWAllOpenStarted s.st.pub w r then
           let rRole := pairRoleOf r sender
           match authGMWExtractMulShare
               (pairReply s.hm sender r hne (.queryMul (mpGMWMulId κ w (.pad rRole)))) with
@@ -988,10 +987,12 @@ role `1`'s share `v` directly on both-honest `computeMul` (storing `(v ^^ (a && 
   | .startOpen _ _ _ | .sendOpen _ _ _ | .finalizeOpen _ _ =>
     (fun s' => (.ack, s')) <$> simOpen κ c C q s
   | .abort =>
-    if (pivot? C).isNone then pure (.ack, s)
-    else do
-      let _ ← qIdealBack .abort
-      pure (.ack, { s with st := setAbortAll C s.st })
+    if C.Nonempty then
+      if (pivot? C).isNone then pure (.ack, s)
+      else do
+        let _ ← qIdealBack .abort
+        pure (.ack, { s with st := authGMWSetAbort C s.st })
+    else pure (.ack, s)
 
 /-- Simulated subroutine query handler for session `j : Fin (pairCount n + 1)`. -/
 @[expose] def simSub {n : ℕ} (κ : ℕ) (C : Finset (Fin n)) :
