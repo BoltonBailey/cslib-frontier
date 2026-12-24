@@ -55,6 +55,8 @@ bounds live alongside their consuming theorems in `Gaussian.ShiftBounds`, `Gauss
 * `ZLattice.smoothingParameter_anti` and `ZLattice.smoothingParameter_strictAnti`: monotonicity
   (and strict monotonicity in positive dimension) in `ε`.
 * `ZLattice.smoothingParameter_smul`: scaling `η_ε(c • L) = |c| * η_ε(L)` for `c ≠ 0` and `ε > 0`.
+* `Cslib.ForMathlib.ZLattice.smoothingParameter_halfPow_le_sqrt_div_minimum_dual`: generalized
+  Micciancio–Regev Lemma 3.2, `η_{2^{-s}}(L) ≤ √s / λ₁(L*)` for every `s ≥ finrank ℝ E ≥ 1`.
 * `ZLattice.smoothingParameter_le_sqrt_div_minimum_dual`: Micciancio–Regev Lemma 3.2,
   `η_{2^{-n}}(L) ≤ √n / λ₁(L*)` for every full-rank discrete lattice in positive dimension `n ≥ 1`.
 * `ZLattice.sqrt_log_div_minimum_dual_le_smoothingParameter`: lower bound
@@ -435,20 +437,56 @@ private theorem exp_neg_three_pi_div_four_le_one_eighth :
   rw [show -3 * Real.pi / 4 = -(3 * Real.pi / 4) by ring, Real.exp_neg]
   exact inv_le_of_inv_le₀ (by norm_num) (by linarith only [h8])
 
-private theorem two_pow_mul_exp_le_half_pow_div (n : ℕ) (hn : 0 < n) :
-    (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * n / 4) ≤
-      (1 / 2 : ℝ) ^ n / (1 + (1 / 2 : ℝ) ^ n) := by
+private theorem two_pow_mul_exp_le_half_pow_div {n s : ℕ} (hns : n ≤ s) (hs : 0 < s) :
+    (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * s / 4) ≤
+      (1 / 2 : ℝ) ^ s / (1 + (1 / 2 : ℝ) ^ s) := by
   have hstep : (2 : ℝ) * Real.exp (-3 * Real.pi / 4) ≤ 1 / 4 := by
     linarith only [exp_neg_three_pi_div_four_le_one_eighth]
-  have hpow : (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * n / 4) ≤ (1 / 4 : ℝ) ^ n := by
-    have hp := pow_le_pow_left₀ (by positivity) hstep n
+  have h2n : (2 : ℝ) ^ n ≤ (2 : ℝ) ^ s := by
+    gcongr
+    norm_num
+  have hpow : (2 : ℝ) ^ n * Real.exp (-3 * Real.pi * s / 4) ≤ (1 / 4 : ℝ) ^ s := by
+    refine (mul_le_mul_of_nonneg_right h2n (Real.exp_pos _).le).trans ?_
+    have hp := pow_le_pow_left₀ (by positivity) hstep s
     rw [mul_pow, ← Real.exp_natCast_mul] at hp
     convert hp using 3
     ring
-  have hx : (1 / 2 : ℝ) ^ n ≤ 1 / 2 := pow_le_of_le_one (by norm_num) (by norm_num) hn.ne'
-  have h4 : (1 / 4 : ℝ) ^ n = (1 / 2) ^ n * (1 / 2) ^ n := by rw [← mul_pow]; norm_num
+  have hx : (1 / 2 : ℝ) ^ s ≤ 1 / 2 := pow_le_of_le_one (by norm_num) (by norm_num) hs.ne'
+  have h4 : (1 / 4 : ℝ) ^ s = (1 / 2) ^ s * (1 / 2) ^ s := by
+    rw [← mul_pow]
+    norm_num
   rw [le_div_iff₀ (by positivity)]
-  nlinarith [pow_pos (by norm_num : (0 : ℝ) < 1 / 2) n]
+  nlinarith [pow_pos (by norm_num : (0 : ℝ) < 1 / 2) s]
+
+/-- Generalized Micciancio–Regev Lemma 3.2 ([MicciancioRegev2007], Lemma 3.2, pp. 10–11 of the
+author's copy): for every full-rank discrete lattice `L` in a nontrivial finite-dimensional real
+inner product space `E` and every `s ≥ finrank ℝ E`, `η_{2^{-s}}(L) ≤ √s / λ₁(L*)`. -/
+theorem _root_.Cslib.ForMathlib.ZLattice.smoothingParameter_halfPow_le_sqrt_div_minimum_dual
+    [Nontrivial E] {s : ℕ} (hs : finrank ℝ E ≤ s) :
+    smoothingParameter L ((1 / 2 : ℝ) ^ s) ≤
+      Real.sqrt s /
+        minimum (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) := by
+  have hspos : 0 < s := lt_of_lt_of_le Module.finrank_pos hs
+  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
+  have : DiscreteTopology D := discreteTopology_dualSubmodule L
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
+  have ha : 0 < minimum D := minimum_pos (ne_bot D)
+  let r := Real.sqrt s / minimum D
+  have hr : 0 < r := div_pos (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hspos)) ha
+  have hgap : ∀ w : D, w ≠ 0 → minimum D ≤ ‖(w : E)‖ := fun w hw ↦
+    minimum_le_norm w.property (fun h0 ↦ hw (Subtype.ext h0))
+  let _ : MeasurableSpace E := borel E
+  have : BorelSpace E := ⟨rfl⟩
+  have hsq : r ^ 2 * minimum D ^ 2 = (s : ℝ) := by
+    dsimp only [r]
+    rw [div_pow, Real.sq_sqrt (Nat.cast_nonneg _), div_mul_cancel₀ _ (sq_pos_of_pos ha).ne']
+  have hwidth : 2 ^ finrank ℝ E * Real.exp (-3 * Real.pi * r ^ 2 * minimum D ^ 2 / 4) ≤
+      (1 / 2 : ℝ) ^ s / (1 + (1 / 2 : ℝ) ^ s) := by
+    rw [mul_assoc (-3 * Real.pi), hsq]
+    exact two_pow_mul_exp_le_half_pow_div hs hspos
+  have hdual := gaussianMass_dual_sub_one_le_of_gap L r hr (minimum D) ha hgap
+    ((1 / 2 : ℝ) ^ s) (by positivity) hwidth
+  exact smoothingParameter_le_of_dual_mass_le L hr hdual
 
 /-- Micciancio–Regev ([MicciancioRegev2007], Lemma 3.2, pp. 10–11 of the author's copy):
 for every full-rank discrete lattice `L` in a nontrivial finite-dimensional real inner product
@@ -456,28 +494,8 @@ space of dimension `n = finrank ℝ E ≥ 1`, `η_{2^{-n}}(L) ≤ √n / λ₁(L
 theorem smoothingParameter_le_sqrt_div_minimum_dual [Nontrivial E] :
     smoothingParameter L ((1 / 2 : ℝ) ^ finrank ℝ E) ≤
       Real.sqrt (finrank ℝ E) /
-        minimum (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) := by
-  have hnpos : 0 < finrank ℝ E := Module.finrank_pos
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ E) L
-  have : DiscreteTopology D := discreteTopology_dualSubmodule L
-  have : IsZLattice ℝ D := isZLattice_dualSubmodule L
-  have ha : 0 < minimum D := minimum_pos (ne_bot D)
-  let s := Real.sqrt (finrank ℝ E) / minimum D
-  have hs : 0 < s := div_pos (Real.sqrt_pos.mpr (Nat.cast_pos.mpr hnpos)) ha
-  have hgap : ∀ w : D, w ≠ 0 → minimum D ≤ ‖(w : E)‖ := fun w hw ↦
-    minimum_le_norm w.property (fun h0 ↦ hw (Subtype.ext h0))
-  let _ : MeasurableSpace E := borel E
-  have : BorelSpace E := ⟨rfl⟩
-  have hsq : s ^ 2 * minimum D ^ 2 = (finrank ℝ E : ℝ) := by
-    dsimp only [s]
-    rw [div_pow, Real.sq_sqrt (Nat.cast_nonneg _), div_mul_cancel₀ _ (sq_pos_of_pos ha).ne']
-  have hwidth : 2 ^ finrank ℝ E * Real.exp (-3 * Real.pi * s ^ 2 * minimum D ^ 2 / 4) ≤
-      (1 / 2 : ℝ) ^ finrank ℝ E / (1 + (1 / 2 : ℝ) ^ finrank ℝ E) := by
-    rw [mul_assoc (-3 * Real.pi), hsq]
-    exact two_pow_mul_exp_le_half_pow_div (finrank ℝ E) hnpos
-  have hdual := gaussianMass_dual_sub_one_le_of_gap L s hs (minimum D) ha hgap
-    ((1 / 2 : ℝ) ^ finrank ℝ E) (by positivity) hwidth
-  exact smoothingParameter_le_of_dual_mass_le L hs hdual
+        minimum (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
+  _root_.Cslib.ForMathlib.ZLattice.smoothingParameter_halfPow_le_sqrt_div_minimum_dual L le_rfl
 
 /-- Lower bound on the smoothing parameter in terms of the dual first minimum: for every full-rank
 discrete lattice `L` in a nontrivial finite-dimensional real inner product space and every `ε > 0`,

@@ -111,8 +111,9 @@ from the squared Frobenius norm of `basisB` and `distSq`. Because dual lattice v
   `Cslib.Crypto.succProb_wordSolverToListSolver_ge_primeSearchGame`: strict-PPT secret
   rerandomization (error `n * q / 2 ^ width`, arbitrary `q ≥ 1`) and `PrimeLWE.searchGame` bridge.
 * `Cslib.Crypto.intTableDualBasis_ofMatrix`, `Cslib.Crypto.abs_transpose_mulVec_le`,
-  `Cslib.Crypto.dualLiftRounds_lt_half`: exact dual-basis inversion and Cauchy–Schwarz discharge
-  of `QAdicLift`'s final-rounding bound.
+  `Cslib.Crypto.intTableFrobSq_ofMatrix_eq_sum_norm_sq`, `Cslib.Crypto.dualLiftRounds_lt_half`:
+  exact dual-basis inversion, Frobenius column-norm sum, and Cauchy–Schwarz discharge of
+  `QAdicLift`'s final-rounding bound.
 * `Cslib.Crypto.isPPTOn_bddFromLWE`, `Cslib.Crypto.bddFromLWE_succProb_ge`,
   `Cslib.Crypto.bddFromLWE_isSolution_prob_ge`, `Cslib.Crypto.bddFromLWE_avgLWE_succProb_ge`:
   unconditional strict-PPT certificate and finite-parameter `BDD` recovery bounds for both
@@ -725,16 +726,22 @@ theorem abs_transpose_mulVec_le {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (e : 
   rw [← hinner, mul_comm]
   exact abs_real_inner_le_norm (WithLp.toLp 2 e) (intCol B j)
 
-private theorem col_norm_sq_le_intTableFrobSq {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (j : Fin n) :
-    ‖intCol B j‖ ^ 2 ≤ (intTableFrobSq (RowTable.ofMatrix B) : ℝ) := by
+/-- Squared Frobenius norm `intTableFrobSq (RowTable.ofMatrix B)` equals the sum of squared
+column norms `∑ j, ‖intCol B j‖ ^ 2`. -/
+theorem intTableFrobSq_ofMatrix_eq_sum_norm_sq {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) :
+    (intTableFrobSq (RowTable.ofMatrix B) : ℝ) = ∑ j : Fin n, ‖intCol B j‖ ^ 2 := by
   have hfrob : intTableFrobSq (RowTable.ofMatrix B) =
       ∑ i : Fin n, ∑ k : Fin n, (B i k).natAbs * (B i k).natAbs := by
     simp [intTableFrobSq, RowTable.ofMatrix, List.map_ofFn, List.sum_ofFn, Function.comp_def]
-  rw [hfrob, EuclideanSpace.norm_sq_eq, Nat.cast_sum]
-  refine Finset.sum_le_sum fun i _ => ?_
-  rw [Nat.cast_sum]
-  refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.cast_nonneg _) (Finset.mem_univ j))
-  simp [intCol, Real.norm_eq_abs, sq]
+  rw [hfrob, Finset.sum_comm, Nat.cast_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [EuclideanSpace.norm_sq_eq, Nat.cast_sum]
+  exact Finset.sum_congr rfl fun i _ => by simp [intCol, Real.norm_eq_abs, sq]
+
+private theorem col_norm_sq_le_intTableFrobSq {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ) (j : Fin n) :
+    ‖intCol B j‖ ^ 2 ≤ (intTableFrobSq (RowTable.ofMatrix B) : ℝ) := by
+  rw [intTableFrobSq_ofMatrix_eq_sum_norm_sq]
+  exact Finset.single_le_sum (fun k _ => sq_nonneg ‖intCol B k‖) (Finset.mem_univ j)
 
 /-- For every `q ≥ 2` and `‖e‖² ≤ dSq`, the automatic round count `dualLiftRounds` discharges
 `QAdicLift`'s final-rounding smallness premise for `(intLattice B)*`. -/
