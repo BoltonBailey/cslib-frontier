@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Basic
 public import CslibFrontier.Crypto.Protocols.PKE.TagCHK.Word
 public import Mathlib.Order.Filter.AtTopBot.Defs
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
 import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Internal.Bridge
@@ -32,7 +31,21 @@ Instantiates the Gaussian-free Micciancio–Peikert tag-based public-key bit enc
 (`WordTagPKE`), certifies all honest scheme algorithms (`isEfficient_wordTagPKE`) and the explicit
 word-level Decision-LWE reduction (`isPPT_wordReduction`) as uniform strict PPT / polynomial-time
 Turing machines, discharges leftover-hash and dyadic smudging error terms, and proves asymptotic
-`WordTagPKE.SelTagCCA` and CHK-transformed `Encryption.INDCCA2` security under `DecisionLWE`.
+`WordTagPKE.SelTagCCA` and CHK-transformed `Encryption.INDCCA2` security under the library's
+`DecisionLWE` predicate in the superpolynomial modulus-to-noise regime.
+
+## Scope
+
+* Unlike [MicciancioPeikert2012], Section 6.3, Theorem 6.3 (which uses discrete Gaussians and
+  polynomial-modulus LWE), dyadic-box interval smudging
+  (`Negligible (fun κ => (1 : ℝ≥0) / 2 ^ b1 κ)`) together with
+  `4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ` and unary polynomial-time `η` forces a
+  superpolynomial modulus `q = 2 ^ w κ > 4 * 2 ^ b1 κ` and superpolynomial modulus-to-noise ratio
+  `q / η`. Under quasipolynomial smudging (e.g. `b1 κ = (Nat.log 2 (κ + 2)) ^ 2`), `q / η` is
+  quasipolynomial in `κ`; under linear smudging (`κ ≤ b1 κ`), `2 ^ w κ ≥ 2 ^ (κ + 3)` forces
+  `q / η = 2 ^ Ω(κ)`, requiring `n κ = ω(κ)` (e.g. `n κ = Θ(κ ^ 2)` for subexponential-in-`n` LWE
+  `q / η = 2 ^ O(√n)`) because `n κ = O(κ)` is vulnerable to polynomial-time lattice reduction
+  (LLL/BKZ).
 
 ## Organization
 
@@ -537,9 +550,15 @@ trapdoors, centered-binomial LWE noise, and dyadic-box interval smudging in plac
 and Gaussians (tracked under `#5293`, `#13172`).
 
 For efficient parameter schedules eventually satisfying FRD degree/irreducibility, the inversion
-margin, leftover-hash surplus `w κ * n κ + 2 * κ ≤ mbar κ`, and smudging width `κ ≤ b1 κ`, standard
-`DecisionLWE` with `mbar + 1` samples and noise law `LWE.noiseLaw w η` implies
-`(wordTagPKE n mbar w η b1 fCoeffs).SelTagCCA`. -/
+margin `hmargin`, leftover-hash surplus `w κ * n κ + 2 * κ ≤ mbar κ`, and negligible smudging
+inverse `Negligible (fun κ => (1 : ℝ≥0) / 2 ^ b1 κ)`, the library's `DecisionLWE` predicate with
+`mbar + 1` samples and noise law `LWE.noiseLaw w η` implies
+`(wordTagPKE n mbar w η b1 fCoeffs).SelTagCCA`. Because `hSmudge`, `hmargin`, and unary
+polynomial-time `η` force a superpolynomial modulus-to-noise ratio `2 ^ w κ / η κ` (at least
+quasipolynomial for `b1 κ = Θ((log κ) ^ 2)`, or exponential `2 ^ Ω(κ)` with `2 ^ w κ ≥ 2 ^ (κ + 3)`
+under `κ ≤ b1 κ`, requiring `n κ = ω(κ)` to avoid polynomial-time lattice reduction), this assumes
+`DecisionLWE` in the superpolynomial/subexponential modulus-to-noise regime rather than
+Theorem 6.3's polynomial-modulus LWE. -/
 theorem selTagCCA_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool}
     (hn : ComputableInPolyTime n encUnary encUnary)
     (hmbar : ComputableInPolyTime mbar encUnary encUnary)
@@ -551,7 +570,7 @@ theorem selTagCCA_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ �
     (hirr : ∀ᶠ κ in atTop, Irreducible (polyOfBits (fCoeffs κ)))
     (hmargin : ∀ᶠ κ in atTop, 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
     (hLHL : ∀ᶠ κ in atTop, w κ * n κ + 2 * κ ≤ mbar κ)
-    (hSmudge : ∀ᶠ κ in atTop, κ ≤ b1 κ)
+    (hSmudge : Negligible (fun κ => (1 : ℝ≥0) / 2 ^ b1 κ))
     (hLWE : DecisionLWE n (fun κ => mbar κ + 1) w (fun κ => LWE.noiseLaw (w κ) (η κ))) :
     (wordTagPKE n mbar w η b1 fCoeffs).SelTagCCA := by
   intro A hA
@@ -561,21 +580,23 @@ theorem selTagCCA_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ �
     hn.polynomiallyBounded.mul hw.polynomiallyBounded
   have hlhlNeg := negligible_lhlBound hnw hLHL
   have hsmudgeNeg :=
-    (hnw.mul (hmbar.polynomiallyBounded.mul hη.polynomiallyBounded)).negligible_div_two_pow
+    hSmudge.polynomiallyBounded_mul
+      (hnw.mul (hmbar.polynomiallyBounded.mul hη.polynomiallyBounded))
   have hle : ∀ᶠ κ in atTop,
       Game.guessingAdvantage (ProbComp.eval ((wordTagPKE n mbar w η b1 fCoeffs).selTagGame A κ)) ≤
         2 * lhlBound (n κ) (mbar κ) (w κ) +
-          (((n κ * w κ * (mbar κ * η κ) : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ κ) +
+          ((n κ * w κ * (mbar κ * η κ) : ℕ) : ℝ≥0) * ((1 : ℝ≥0) / 2 ^ b1 κ) +
           Game.advantage
             (distinguishingGame
               (LWE.realEnsemble n (fun k => mbar k + 1) w (fun k => LWE.noiseLaw (w k) (η k)) κ)
               (wordReduction n mbar w η b1 fCoeffs A κ))
             (distinguishingGame (LWE.uniformEnsemble n (fun k => mbar k + 1) w κ)
               (wordReduction n mbar w η b1 fCoeffs A κ)) := by
-    filter_upwards [hdeg, hirr, hmargin, hSmudge] with κ hd hi hm hs
+    filter_upwards [hdeg, hirr, hmargin] with κ hd hi hm
     refine (word_selTagAdvantage_le n mbar w η b1 fCoeffs A κ hd hi hm).trans ?_
-    have hpow : (2 : ℝ≥0) ^ κ ≤ (2 ^ (b1 κ + 1) : ℕ) := by
-      exact_mod_cast Nat.pow_le_pow_right (by norm_num) (by omega : κ ≤ b1 κ + 1)
+    have hpow : (2 : ℝ≥0) ^ b1 κ ≤ (2 ^ (b1 κ + 1) : ℕ) := by
+      exact_mod_cast Nat.pow_le_pow_right (by norm_num) (Nat.le_succ (b1 κ))
+    rw [div_eq_mul_inv, one_div]
     gcongr
   negligible eventually hle
 
@@ -585,9 +606,14 @@ Gaussian-free, single-bit MP12 variant (composing `selTagCCA_of_decisionLWE` wit
 [CanettiHaleviKatz2004], Section 3, Theorem 1; [Kiltz2006], Section 4.1, Theorem 1; tracked under
 `#5293`, `#13172`).
 
-Under standard `DecisionLWE` and any strongly unforgeable one-time word signature scheme
-(`WordSignatureScheme.OneTimeSUFCMA`) with a polynomial-time injective verification-key-to-tag
-encoding `encodeVK`, the CHK-transformed scheme is `Encryption.INDCCA2`-secure. -/
+Under the library's `DecisionLWE` predicate in the superpolynomial/subexponential modulus-to-noise
+regime forced by `hSmudge`, `hmargin`, and unary polynomial-time `η` (as documented on
+`selTagCCA_of_decisionLWE`; unlike Theorem 6.3's polynomial-modulus LWE) and any strongly
+unforgeable one-time word signature scheme (`WordSignatureScheme.OneTimeSUFCMA`) with a
+polynomial-time injective verification-key-to-tag encoding `encodeVK`, the CHK-transformed scheme
+is `Encryption.INDCCA2`-secure. Joint decryption correctness (`word_cca2_correct_valid`)
+additionally requires `encodeVK κ` to map supported verification keys into valid `n κ`-bit tags,
+which requires `n κ = ω(log κ)` when combined with `OneTimeSUFCMA`. -/
 theorem indcca2_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ → List Bool}
     {OTS : WordSignatureScheme} {encodeVK : ℕ → List Bool → List Bool}
     (hn : ComputableInPolyTime n encUnary encUnary)
@@ -600,7 +626,7 @@ theorem indcca2_of_decisionLWE {n mbar w η b1 : ℕ → ℕ} {fCoeffs : ℕ →
     (hirr : ∀ᶠ κ in atTop, Irreducible (polyOfBits (fCoeffs κ)))
     (hmargin : ∀ᶠ κ in atTop, 4 * (2 ^ b1 κ + mbar κ * η κ) < 2 ^ w κ)
     (hLHL : ∀ᶠ κ in atTop, w κ * n κ + 2 * κ ≤ mbar κ)
-    (hSmudge : ∀ᶠ κ in atTop, κ ≤ b1 κ)
+    (hSmudge : Negligible (fun κ => (1 : ℝ≥0) / 2 ^ b1 κ))
     (hLWE : DecisionLWE n (fun κ => mbar κ + 1) w (fun κ => LWE.noiseLaw (w κ) (η κ)))
     (hOTS : OTS.OneTimeSUFCMA)
     (hencodeVK_poly : ComputableInPolyTime (fun p : ℕ × List Bool => encodeVK p.1 p.2)

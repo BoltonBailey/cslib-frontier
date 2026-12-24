@@ -344,14 +344,22 @@ register_result "micciancio-peikert-gaussian-free-cca2-step" where
   review := .recorded
   scope := "Asymptotic word-level intermediate step for a Dual-Regev, Gaussian-free, single-bit \
     (Bool) variant of Micciancio–Peikert trapdoor encryption over q = 2^w using uniform {0, 1} \
-    trapdoors, centered-binomial LWE noise, dyadic-box interval smudging (κ ≤ b1), leftover-hash \
-    margin w * n + 2 * κ ≤ mbar, and Galois-ring FRD matrices from irreducible 𝔽₂[X] polynomials \
-    fCoeffs: certifies exact correctness on valid tags (wordTagPKE_correct_valid, \
-    word_cca2_correct_valid), uniform strict-PPT honest-party efficiency (isEfficient_wordTagPKE), \
-    WordTagPKE.SelTagCCA under standard DecisionLWE (selTagCCA_of_decisionLWE), and \
-    Encryption.INDCCA2 via the CHK/Kiltz transform from DecisionLWE plus \
-    WordSignatureScheme.OneTimeSUFCMA and poly-time injective encodeVK (indcca2_of_decisionLWE). \
-    Does not formalize coset encoding or discrete-Gaussian MP12 encryption (#5293, #13172)."
+    trapdoors, centered-binomial LWE noise, dyadic-box interval smudging (Negligible (fun κ => \
+    1 / 2^b1 κ)), inversion margin 4 * (2^b1 + mbar * η) < 2^w (and 4 * η < 2^w for correctness), \
+    leftover-hash margin w * n + 2 * κ ≤ mbar, and Galois-ring FRD matrices from irreducible \
+    𝔽₂[X] polynomials fCoeffs: certifies exact correctness on valid tags \
+    (wordTagPKE_correct_valid, word_cca2_correct_valid, the latter requiring encodeVK to map \
+    supported OTS verification keys into valid n-bit tags, hence n = ω(log κ) for OneTimeSUFCMA), \
+    uniform strict-PPT honest-party efficiency (isEfficient_wordTagPKE), WordTagPKE.SelTagCCA \
+    under the library's DecisionLWE predicate in the superpolynomial/subexponential \
+    modulus-to-noise regime (selTagCCA_of_decisionLWE), and Encryption.INDCCA2 via the CHK/Kiltz \
+    transform from DecisionLWE plus WordSignatureScheme.OneTimeSUFCMA and poly-time injective \
+    encodeVK (indcca2_of_decisionLWE). Interval smudging, hmargin, and unary poly-time η force \
+    superpolynomial q / η = 2^w / η (at least quasipolynomial for b1 = Θ((log κ)^2), and \
+    exponential 2^Ω(κ) with q ≥ 2^(κ+3) under κ ≤ b1, requiring n = ω(κ) such as n = Θ(κ^2) for \
+    subexponential-in-n LWE because n = O(κ) is vulnerable to poly-time lattice reduction), \
+    strictly stronger than Micciancio–Peikert 2012 Theorem 6.3's polynomial-modulus LWE. Does \
+    not formalize coset encoding or discrete-Gaussian MP12 encryption (#5293, #13172)."
 
 register_result "bfv-rlwe-mul-and-one-time-indistinguishability" where
   title := "BFV Ring-LWE multiplication correctness and one-time fixed-message symmetric \
