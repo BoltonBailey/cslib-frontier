@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagCachePolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BinarySearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -32,7 +33,8 @@ two). Every wire that enters a state is checked against the cap, and every node 
 copied from the state or read from a node of the DAG. So every frame has fields bounded by the
 encodings of the DAG, the cache, the cap and the initial state, and the state after `s` steps has
 encoding length linear in `s`. `iterateWith_spec` then gives a
-polynomial-time run for a unary step budget.
+polynomial-time run for a unary step budget. With the cap `dagWireCap`, which is polynomial-time
+too, this gives the bounded output descent `outDescBounded`.
 
 ## Main definitions
 
@@ -46,6 +48,8 @@ polynomial-time run for a unary step budget.
 
 * `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.outRun_polyTime`: a run from a
   polynomial-time state, for a unary step budget and a binary cap, is polynomial-time.
+* `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.outDescBounded_polyTime`: the bounded output
+  descent is polynomial-time in a unary step budget, fuel and node and a binary output index.
 -/
 
 public section
@@ -621,6 +625,72 @@ theorem outRun_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K : γ �
     (by growth_poly [eAugDag_nodes_polyTime hD, hcapSize])
     (fun x s st hs hok =>
       (length_eOutState_le hok).trans (by gcongr))).1
+
+/-- The input count of a computed node is polynomial-time. -/
+theorem augNode_inputs_polyTime {x : γ → DagNode WireExpr SubstExpr AugFamily}
+    (hx : ComputableInPolyTime x encIn eAugNode) :
+    ComputableInPolyTime (fun z => (x z).inputs) encIn encNat :=
+  (augNode_cases_polyTime (fLeaf := fun _ n _ => n) (fGen := fun _ n _ _ => n)
+    (fComp := fun _ n _ _ => n) (fAppend := fun _ n _ _ => n)
+    (fReplicate := fun _ n k _ => k * n) (fParallel := fun _ n p _ _ => n + p)
+    (fWire := fun _ n _ _ => n) (fSubst := fun _ n _ _ => n) (fPi := fun _ n _ _ => n)
+    (fBalanced := fun _ n _ _ _ _ => n) (fPropagate := fun _ c => c + c) hx
+    (by polytime) (by polytime) (by polytime) (by polytime)
+    (binary_mul' (by polytime) (by polytime)) (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime) (by polytime)).of_enc_eq fun z => by cases x z <;> rfl
+
+attribute [local fun_prop] binary_foldl_max augNode_inputs_polyTime in
+/-- The wire cap `dagWireCap` of a computed DAG and cache is polynomial-time. -/
+theorem dagWireCap_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K : γ → DagCache}
+    (hD : ComputableInPolyTime D encIn eAugDag) (hK : ComputableInPolyTime K encIn eDagCache) :
+    ComputableInPolyTime (fun z => dagWireCap (D z) (K z)) encIn encNat := by
+  unfold dagWireCap
+  polytime
+
+/-- Case analysis on a computed state is polynomial-time when each branch is, as a function of
+the input and the constructor's fields under the encodings of `eOutState`. -/
+theorem outState_cases_polyTime {β : Type} {encB : β ↪ List Bool} {st : γ → OutState}
+    {fCall : γ → ℕ → ℕ → ℕ → List OutCont → β}
+    {fRet : γ → Option ℕ → List OutCont → β} {fFail : γ → β}
+    (hst : ComputableInPolyTime st encIn eOutState)
+    (hCall : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × List OutCont =>
+      fCall p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+      (encProd encIn (encProd encUnary (encProd encUnary (encProd encNat
+        (encList eOutCont))))) encB)
+    (hRet : ComputableInPolyTime (fun p : γ × Option ℕ × List OutCont => fRet p.1 p.2.1 p.2.2)
+      (encProd encIn (encProd (encOption encNat) (encList eOutCont))) encB)
+    (hFail : ComputableInPolyTime fFail encIn encB) :
+    ComputableInPolyTime (fun x => OutState.casesOn (st x) (fCall x) (fRet x) (fFail x))
+      encIn encB :=
+  ((eOutState_elim_polyTime hCall hRet (hFail.comp (fst encIn encUnit))).comp
+    (id'.prod hst)).of_enc_eq fun x => by
+      dsimp only [Function.comp_apply]
+      cases st x <;> simp [eOutState_elim, eOutState_toSum]
+
+/-- The bounded output descent `outDescBounded` is polynomial-time in a unary step budget, fuel
+and node and a binary output index. -/
+theorem outDescBounded_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K : γ → DagCache}
+    {steps fuel i o : γ → ℕ}
+    (hD : ComputableInPolyTime D encIn eAugDag)
+    (hK : ComputableInPolyTime K encIn eDagCache)
+    (hsteps : ComputableInPolyTime steps encIn encUnary)
+    (hfuel : ComputableInPolyTime fuel encIn encUnary)
+    (hi : ComputableInPolyTime i encIn encUnary)
+    (ho : ComputableInPolyTime o encIn encNat) :
+    ComputableInPolyTime (fun x => outDescBounded (D x) (K x) (steps x) (fuel x) (i x) (o x))
+      encIn (encOption (encOption encNat)) := by
+  have hres : ComputableInPolyTime (fun x => OutState.casesOn
+      (outRun (D x) (K x) (dagWireCap (D x) (K x) + o x) (steps x) (.call (fuel x) (i x) (o x) []))
+      (fun _ _ _ _ => none) (fun val ks => if ks.isEmpty then some val else none) none)
+      encIn (encOption (encOption encNat)) := by
+    apply outState_cases_polyTime (outRun_polyTime hD hK
+      (binary_add' (dagWireCap_polyTime hD hK) ho) hsteps
+      (eOutState_call_polyTime hfuel hi ho (const []))) (const none) _ (const none)
+    polytime
+  refine hres.of_enc_eq fun x => congrArg (encOption (encOption encNat)) ?_
+  dsimp only [outDescBounded]
+  rcases outRun (D x) (K x) (dagWireCap (D x) (K x) + o x) (steps x)
+    (.call (fuel x) (i x) (o x) []) with _ | ⟨val, _ | _⟩ | _ <;> rfl
 
 end Run
 

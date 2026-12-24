@@ -51,10 +51,11 @@ the table stays polynomial.
   counts of a raw code are bounded by `Cslib.Circuits.Circuit.length_add_sum_le_length_encCode`.
 
 The file also gives the polynomial-time certificates that the query machines use to read the
-cache (`dagCache_size_polyTime`, `dagCache_outputCount_polyTime`) and the fuel and counts of an
-interval of members of a balanced node (`dagBalFuel_polyTime`, `dagBalSize_polyTime`,
-`dagBalOutputs_polyTime`), with the width bounds `size_dagCache_size_le`,
-`size_dagCache_outputCount_le` and `dagBalFuel_le_size_add_two`.
+cache (`dagCache_size_polyTime`, `dagCache_outputCount_polyTime`, `dagCache_arity_polyTime`) and
+the fuel and counts of an interval of members of a balanced node (`dagBalFuel_polyTime`,
+`dagBalSize_polyTime`, `dagBalOutputs_polyTime`, `dagBalArity_polyTime`), with the width bounds
+`size_dagCache_size_le`, `size_dagCache_outputCount_le`, `size_dagCache_arity_le`,
+`size_dagBalSize_le` and `dagBalFuel_le_size_add_two`.
 -/
 
 public section
@@ -406,7 +407,7 @@ section Lookups
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
-attribute [local fun_prop] augFamily_sizeSum_polyTime binary_mul'
+attribute [local fun_prop] augFamily_sizeSum_polyTime augFamily_aritySum_polyTime binary_mul'
 
 /-- The cached gate count of a node, at a unary index, is polynomial-time. -/
 theorem dagCache_size_polyTime {K : γ → DagCache} {i : γ → ℕ}
@@ -419,6 +420,12 @@ theorem dagCache_outputCount_polyTime {K : γ → DagCache} {i : γ → ℕ}
     (hK : ComputableInPolyTime K encIn eDagCache) (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun x => (K x).outputCount (i x)) encIn encNat :=
   listGetDWithInput (eDagCache_outputs_polyTime hK) hi 0
+
+/-- The cached argument count of a node, at a unary index, is polynomial-time. -/
+theorem dagCache_arity_polyTime {K : γ → DagCache} {i : γ → ℕ}
+    (hK : ComputableInPolyTime K encIn eDagCache) (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun x => (K x).arity (i x)) encIn encNat :=
+  listGetDWithInput (eDagCache_arities_polyTime hK) hi 0
 
 /-- The interval fuel of a balanced node with a binary member count is polynomial-time, in
 unary. -/
@@ -433,6 +440,16 @@ theorem dagBalSize_polyTime {sop : γ → ℕ} {fam : γ → AugFamily} {lo len 
     (hlo : ComputableInPolyTime lo encIn encNat) (hlen : ComputableInPolyTime len encIn encNat) :
     ComputableInPolyTime (fun x => dagBalSize (sop x) (fam x) (lo x) (len x)) encIn encNat := by
   simp only [dagBalSize, DagCodeFamilySums.memberSizeSum]
+  polytime
+
+/-- The argument count of an interval of members of a family, with `aop` arguments for each join
+node, is polynomial-time. -/
+theorem dagBalArity_polyTime {aop : γ → ℕ} {fam : γ → AugFamily} {lo len : γ → ℕ}
+    (haop : ComputableInPolyTime aop encIn encNat)
+    (hfam : ComputableInPolyTime fam encIn eAugFamily)
+    (hlo : ComputableInPolyTime lo encIn encNat) (hlen : ComputableInPolyTime len encIn encNat) :
+    ComputableInPolyTime (fun x => dagBalArity (aop x) (fam x) (lo x) (len x)) encIn encNat := by
+  simp only [dagBalArity, DagCodeFamilySums.memberAritySum]
   polytime
 
 /-- The output count of an interval of members of a family is polynomial-time. It needs no
@@ -465,6 +482,24 @@ theorem size_dagCache_size_le (K : DagCache) (j : ℕ) : (K.size j).size ≤ (eD
 theorem size_dagCache_outputCount_le (K : DagCache) (j : ℕ) :
     (K.outputCount j).size ≤ (eDagCache K).length :=
   (size_getD_le_length_encList K.outputs j).trans (by enc_len [eDagCache_apply])
+
+/-- A cached argument count is at most as wide as the encoding of the cache, even past its end. -/
+theorem size_dagCache_arity_le (K : DagCache) (j : ℕ) :
+    (K.arity j).size ≤ (eDagCache K).length :=
+  (size_getD_le_length_encList K.arities j).trans (by enc_len [eDagCache_apply])
+
+/-- The gate count of an interval of members of a family, with `sop` gates for each join node, is
+at most `|eAugFamily fam| + 11` bits wider than the end of the interval and `sop` together. -/
+theorem size_dagBalSize_le (sop : ℕ) (fam : AugFamily) (lo len : ℕ) :
+    (dagBalSize sop fam lo len).size ≤
+      (lo + len).size + sop.size + (eAugFamily fam).length + 11 := by
+  simp only [dagBalSize, DagCodeFamilySums.memberSizeSum]
+  have := AugFamily.size_sizeSum_le fam (lo + len)
+  have := Nat.size_le_size (Nat.sub_le (fam.sizeSum (lo + len)) (fam.sizeSum lo))
+  have := Nat.size_le_size ((Nat.sub_le len 1).trans (Nat.le_add_left len lo))
+  have := Nat.size_mul_le (len - 1) sop
+  have := Nat.size_add_le_max (fam.sizeSum (lo + len) - fam.sizeSum lo) ((len - 1) * sop)
+  omega
 
 /-- The interval fuel of a balanced node exceeds the binary width of its member count by at most
 two. -/
