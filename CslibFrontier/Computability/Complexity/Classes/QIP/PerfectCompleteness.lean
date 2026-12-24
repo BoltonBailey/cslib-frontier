@@ -882,6 +882,26 @@ noncomputable def padZeroToTwo (V : QIPVerifier 0 VReg MReg) : QIPVerifier 2 VRe
   acc := V.acc
   step t := if t.val = 0 then V.step ⟨0, Nat.succ_pos _⟩ else 1
 
+/-- Initial private state of `padZeroToTwo V`. -/
+@[simp] theorem padZeroToTwo_v0 (V : QIPVerifier 0 VReg MReg) :
+    (padZeroToTwo V).v0 = V.v0 := by rfl
+
+/-- Initial message state of `padZeroToTwo V`. -/
+@[simp] theorem padZeroToTwo_m0 (V : QIPVerifier 0 VReg MReg) :
+    (padZeroToTwo V).m0 = V.m0 := by rfl
+
+/-- Accepting basis states of `padZeroToTwo V`. -/
+@[simp] theorem padZeroToTwo_acc (V : QIPVerifier 0 VReg MReg) :
+    (padZeroToTwo V).acc = V.acc := by rfl
+
+/-- First verifier unitary of `padZeroToTwo V`. -/
+@[simp] theorem padZeroToTwo_step_zero (V : QIPVerifier 0 VReg MReg) :
+    (padZeroToTwo V).step 0 = V.step 0 := by rfl
+
+/-- Final verifier unitary of `padZeroToTwo V`. -/
+@[simp] theorem padZeroToTwo_step_one (V : QIPVerifier 0 VReg MReg) :
+    (padZeroToTwo V).step 1 = 1 := by rfl
+
 private theorem acceptProb_padZeroToTwo (V : QIPVerifier 0 VReg MReg)
     (Q : UnitaryProver (padZeroToTwo V) PReg) (P : UnitaryProver V PReg) (hp0 : Q.p0 = P.p0) :
     Q.acceptProb = P.acceptProb := by

@@ -64,6 +64,8 @@ In both cases the verifier accepts when measuring `VReg` yields an outcome in `a
 
 * `Cslib.Quantum.CPTPChannel`: finite `Fin`-indexed Kraus representation of a CPTP channel.
 * `Cslib.Quantum.QIPVerifier`: an `m`-message finite-dimensional quantum interactive verifier.
+* `Cslib.Quantum.QIPVerifier.reindex`: reindex a verifier's private and message registers along
+  bijections.
 * `Cslib.Quantum.UnitaryProver`: a purified unitary prover strategy.
 * `Cslib.Quantum.ChannelProver`: a general CPTP-channel prover strategy.
 * `Cslib.Quantum.qipUnitaryValue`, `Cslib.Quantum.qipUnitaryValueBounded`,
@@ -81,6 +83,8 @@ In both cases the verifier accepts when measuring `VReg` yields an outcome in `a
 * `Cslib.Quantum.ChannelProver.acceptProb_toChannelProver`: unitary provers embed faithfully into
   CPTP channel provers with identical acceptance probability.
 * `Cslib.Quantum.qipUnitaryValue_le_qipChannelValue`: unitary value is bounded by channel value.
+* `Cslib.Quantum.qipUnitaryValue_reindex`: reindexing a verifier's private and message registers
+  preserves `qipUnitaryValue`.
 
 ## References
 
@@ -947,5 +951,91 @@ theorem qipUnitaryValue_le_qipChannelValue :
     (unitaryAcceptProbs_subset_channelAcceptProbs V)
 
 end QIPDefinitions
+
+section ReindexVerifier
+
+variable {m : ℕ} {VReg MReg VReg' MReg' : Type*}
+  [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
+  [Fintype VReg'] [DecidableEq VReg'] [Fintype MReg'] [DecidableEq MReg']
+
+/-- Reindex a verifier's private and message registers along bijections `eV` and `eM`. -/
+@[expose] noncomputable def QIPVerifier.reindex (eV : VReg ≃ VReg') (eM : MReg ≃ MReg')
+    (V : QIPVerifier m VReg MReg) : QIPVerifier m VReg' MReg' where
+  v0 := eV V.v0
+  m0 := eM V.m0
+  acc := V.acc.map eV.toEmbedding
+  step i := reindexUnitary (eV.prodCongr eM) (V.step i)
+
+private theorem QIPVerifier.reindex_symm_reindex (eV : VReg ≃ VReg') (eM : MReg ≃ MReg')
+    (V : QIPVerifier m VReg MReg) :
+    (V.reindex eV eM).reindex eV.symm eM.symm = V := by
+  rcases V with ⟨v0, m0, acc, step⟩
+  simp only [QIPVerifier.reindex, Equiv.symm_apply_apply, QIPVerifier.mk.injEq, true_and]
+  refine ⟨?_, funext fun i => Subtype.ext ?_⟩
+  · ext v
+    simp
+  · ext ⟨v, k⟩ ⟨v', k'⟩
+    simp [reindexUnitary_coe]
+
+private theorem qipUnitaryValue_le_reindex (eV : VReg ≃ VReg') (eM : MReg ≃ MReg')
+    (V : QIPVerifier m VReg MReg) :
+    qipUnitaryValue V ≤ qipUnitaryValue (V.reindex eV eM) := by
+  refine (qipUnitaryValue_le_iff V).mpr fun d P => ?_
+  let eMP := eM.prodCongr (Equiv.refl (Fin (d + 1)))
+  let σ := (eV.prodCongr eM).prodCongr (Equiv.refl (Fin (d + 1)))
+  let Q : UnitaryProver (V.reindex eV eM) (Fin (d + 1)) :=
+    { p0 := P.p0
+      initState := reindexVec eMP P.initState
+      norm_initState := by rw [LinearIsometryEquiv.norm_map, P.norm_initState]
+      turn := fun t => reindexUnitary eMP (P.turn t) }
+  have hL (U : unitaryGroup (VReg × MReg) ℂ) :
+      unitaryLeft (τ := Fin (d + 1)) (reindexUnitary (eV.prodCongr eM) U) =
+        reindexUnitary σ (unitaryLeft (τ := Fin (d + 1)) U) := by
+    apply Subtype.ext
+    ext ⟨⟨v, k⟩, p⟩ ⟨⟨v', k'⟩, p'⟩
+    simp [unitaryLeft, reindexUnitary_coe, kronUnitary_coe, σ]
+  have hR (U : unitaryGroup (MReg × Fin (d + 1)) ℂ) :
+      unitaryRight (ι := VReg') (reindexUnitary eMP U) =
+        reindexUnitary σ (unitaryRight (ι := VReg) U) := by
+    apply Subtype.ext
+    ext ⟨⟨v, k⟩, p⟩ ⟨⟨v', k'⟩, p'⟩
+    simp [unitaryRight, reindexUnitary_coe, kronUnitary_coe, Matrix.one_apply, σ, eMP]
+  have hinit : Q.initVec = reindexVec σ P.initVec := by
+    unfold UnitaryProver.initVec
+    split_ifs <;> ext ⟨⟨v, k⟩, p⟩
+    · simp [Q, QIPVerifier.reindex, σ, eMP, reindexVec_apply, prodState_apply, ket_apply,
+        Equiv.symm_apply_eq]
+    · simp [Q, QIPVerifier.reindex, σ, reindexVec_apply, ket_apply, Equiv.symm_apply_eq]
+  have hstate : ∀ (t : ℕ) (ht : t ≤ m / 2),
+      Q.stateAfter t ht = reindexVec σ (P.stateAfter t ht) := by
+    intro t
+    induction t with
+    | zero =>
+      intro ht
+      rw [UnitaryProver.stateAfter, UnitaryProver.stateAfter, hinit]
+      simp only [QIPVerifier.reindex, hL, unitaryEquiv_reindexUnitary,
+        LinearIsometryEquiv.symm_apply_apply]
+    | succ t ih =>
+      intro ht
+      rw [UnitaryProver.stateAfter, UnitaryProver.stateAfter, ih (Nat.le_of_succ_le ht)]
+      simp only [QIPVerifier.reindex, Q, hR, hL, unitaryEquiv_reindexUnitary,
+        LinearIsometryEquiv.symm_apply_apply]
+  have hacc : Q.acceptProb = P.acceptProb := by
+    unfold UnitaryProver.acceptProb UnitaryProver.finalState acceptProbVec
+    rw [hstate, measureProb_reindexVec]
+    congr 1
+    ext ⟨⟨v, k⟩, p⟩
+    simp [QIPVerifier.reindex, σ]
+  exact hacc ▸ acceptProb_le_qipUnitaryValue (V.reindex eV eM) Q
+
+/-- Reindexing a verifier's private and message registers preserves `qipUnitaryValue` exactly. -/
+theorem qipUnitaryValue_reindex (eV : VReg ≃ VReg') (eM : MReg ≃ MReg')
+    (V : QIPVerifier m VReg MReg) :
+    qipUnitaryValue (V.reindex eV eM) = qipUnitaryValue V := by
+  refine le_antisymm ?_ (qipUnitaryValue_le_reindex eV eM V)
+  simpa only [QIPVerifier.reindex_symm_reindex] using
+    qipUnitaryValue_le_reindex eV.symm eM.symm (V.reindex eV eM)
+
+end ReindexVerifier
 
 end Cslib.Quantum

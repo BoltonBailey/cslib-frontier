@@ -44,6 +44,8 @@ uniform circuit families of `Cslib.Complexity.BQP`.
 * `Cslib.Quantum.computableInPolyTime_pathStep`,
   `Cslib.Quantum.computableInPolyTime_foldl_pathStep`: the path simulation runs in polynomial
   time.
+* `Cslib.Complexity.pathGap_mem_GapP`: single-amplitude path gaps of polynomial-time gate codes
+  and basis registers are `GapP`.
 * `Cslib.Complexity.onesPairGap_mem_GapP`: acceptance overlaps of polynomial-time gate codes
   and registers are `GapP`.
 * `Cslib.Complexity.acceptGap_mem_GapP`: the acceptance gap of a uniform family is `GapP`.
@@ -136,6 +138,34 @@ namespace Cslib.Complexity
 open Quantum Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
+
+/-- **Single-amplitude path gaps are `GapP` functions**: for gate codes and input and output basis
+registers computed in polynomial time from the instance, `pathGap` is a `GapP` function of the
+instance. -/
+theorem pathGap_mem_GapP {gs : α → List GateCode} {X Y : α → List Bool}
+    (hgs : ComputableInPolyTime gs enc (encList encGateCode))
+    (hX : ComputableInPolyTime X enc encBits) (hY : ComputableInPolyTime Y enc encBits) :
+    (fun a => pathGap (gs a) (X a) (Y a)) ∈ GapP enc := by
+  let h : α → ℕ := fun a => hadamardCount (gs a)
+  have hh : ComputableInPolyTime h enc encUnary := by
+    simp only [h, hadamardCount_eq_countP]
+    exact ComputableInPolyTime.countPWithInput hgs (encGateCode_isHadamard_polyTime (.snd _ _))
+  let encPair := encProd enc encBits
+  let run : α × List Bool → List Bool × List Bool × Bool := fun p =>
+    (gs p.1).foldl pathStep (X p.1, p.2, false)
+  have hrun : ComputableInPolyTime run encPair (encProd encBits (encProd encBits encBool)) :=
+    computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)
+  have hcond : ComputableInPolyTime (fun p => decide ((run p).1 = Y p.1)) encPair encBool :=
+    .decide_eq' (by fun_prop) (by fun_prop)
+  have hsign : ComputableInPolyTime
+      (fun p => if (run p).2.2 then (-1 : ℤ) else 1) encPair encIntBin :=
+    (ComputableInPolyTime.of_finite fun b : Bool => if b then (-1 : ℤ) else 1).comp (by fun_prop)
+  have hT : (fun p : α × List Bool =>
+      if (run p).1 = Y p.1 then (if (run p).2.2 then (-1 : ℤ) else 1) else 0) ∈ GapP encPair :=
+    mem_GapP_of_polyTime (.ite_decide hcond hsign (.const 0))
+  convert GapP.sum_bits_mem hT hh using 2 with a
+  rw [pathGap]
+  rfl
 
 /-- **Acceptance overlaps are `GapP` functions**: for gate codes and two registers computed in
 polynomial time from the instance, the projected pair gap on the measured wires `S` is a `GapP`
