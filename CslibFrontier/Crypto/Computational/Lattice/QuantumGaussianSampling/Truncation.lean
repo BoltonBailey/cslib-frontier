@@ -63,7 +63,8 @@ ball `‖u‖ ≤ Ru, ‖z‖ ≤ M * d`.
 * `Cslib.Crypto.norm_normalize_truncatedLatticeGaussianVec_sub_le`,
   `Cslib.Crypto.norm_normalize_truncatedLatticeGaussianVec_sub_le_exp`,
   `Cslib.Crypto.closeTo_measure_qftNDCodes_truncatedLatticeGaussian`,
-  `Cslib.Crypto.closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp`
+  `Cslib.Crypto.closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp`,
+  `Cslib.Crypto.qftExpBounds_le_of_margin`
 
 ## References
 
@@ -570,6 +571,86 @@ theorem closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp
       exact ENNReal.ofReal_le_ofReal (by linarith)
     exact (PMF.toOuterMeasure_le_one _ E).trans (h1.trans le_add_self)
 
+private theorem exp_neg_three_pi_div_le {a b : ℝ} (hb : 0 < b) (h : 2 * b ≤ a) :
+    Real.exp (-3 * π * a / b) ≤ (1 / 2 : ℝ) ^ 18 := by
+  refine Real.exp_le_half_pow 18 ?_
+  rw [Nat.cast_ofNat, div_le_iff₀ hb]
+  nlinarith only [Real.pi_gt_three, hb, h]
+
+/-- Joint numerical upper bounds on `qftTruncationExpBound` and `qftDualSamplingExpBound` when
+every Gaussian-tail argument clears its `1 / 2 ^ 18` margin: `2 * s ≤ d`, `2 * T ≤ Ru`,
+`2 ≤ s * R`, `2 ≤ T * δ`, `4 ≤ T`, `4 ≤ M * s`, and `12 * max s (T * bMax) * M ≤ Q` with
+`1 ≤ bMax`, `‖matR B‖ ≤ bMax`, and `‖(matR B)⁻¹‖ ≤ invMax` (which imply `0 < M`, `0 < s`,
+`0 < T`, `0 ≤ R`, and `0 ≤ δ`). Returning the two bounds as a conjunction lets callers combine them
+with arbitrary nonnegative weights. -/
+theorem qftExpBounds_le_of_margin (B : Matrix (Fin n) (Fin n) ℤ)
+    {M Q : ℕ} {T s Ru d R δ bMax invMax : ℝ}
+    (hb1 : 1 ≤ bMax) (hB : ‖matR B‖ ≤ bMax) (hinv : ‖(matR B)⁻¹‖ ≤ invMax)
+    (hds : 2 * s ≤ d) (hRu : 2 * T ≤ Ru) (hsR : 2 ≤ s * R) (hTδ : 2 ≤ T * δ)
+    (hT4 : 4 ≤ T) (hMs : 4 ≤ (M : ℝ) * s) (hQ : 12 * max s (T * bMax) * (M : ℝ) ≤ (Q : ℝ)) :
+    qftTruncationExpBound B M Q T s Ru d ≤
+        2 * √((4 * (2 : ℝ) ^ n + 4 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18) ∧
+      qftDualSamplingExpBound B M Q T s R δ ≤
+        8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) +
+          (9 * (2 : ℝ) ^ n + 2 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18 := by
+  have hs : 0 < s := by nlinarith only [Nat.cast_nonneg (α := ℝ) M, hMs]
+  have hMR : (0 : ℝ) < M := by nlinarith only [hs, hMs]
+  have hT0 : 0 < T := by linarith only [hT4]
+  have hR : 0 ≤ R := by nlinarith only [hs, hsR]
+  have hδ : 0 ≤ δ := by nlinarith only [hT0, hTδ]
+  have h2s : (2 * √2) ^ n ≤ (4 : ℝ) ^ n :=
+    pow_le_pow_left₀ (by positivity) (by nlinarith only [Real.sq_sqrt zero_le_two]) n
+  set bN := max (1 : ℝ) ‖matR B‖
+  set mx := max s (T * ‖matR B‖)
+  have hbN_pos : 0 < bN := lt_of_lt_of_le one_pos (le_max_left _ _)
+  have hmx_pos : 0 < mx := lt_of_lt_of_le hs (le_max_left _ _)
+  have hmx_le : mx ≤ max s (T * bMax) :=
+    max_le (le_max_left _ _) ((mul_le_mul_of_nonneg_left hB hT0.le).trans (le_max_right _ _))
+  have hQw : 12 * (mx * (M : ℝ)) ≤ (Q : ℝ) := by
+    linarith only [hQ, mul_le_mul_of_nonneg_right hmx_le hMR.le]
+  have hQP : 4 * (T * (M : ℝ) * bN) ≤ (Q : ℝ) := by
+    have h1 := mul_le_mul_of_nonneg_right
+      ((mul_le_mul_of_nonneg_left (max_le hb1 hB) hT0.le).trans (le_max_right s _)) hMR.le
+    linarith only [hQ, h1, show 0 ≤ T * bN * (M : ℝ) by positivity,
+      show T * (M : ℝ) * bN = T * bN * (M : ℝ) by ring]
+  have e_ds := exp_neg_three_pi_div_le (by positivity : 0 < 2 * s ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hds 2] : 2 * (2 * s ^ 2) ≤ d ^ 2)
+  have e_Ru := exp_neg_three_pi_div_le (by positivity : 0 < 2 * T ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hRu 2] : 2 * (2 * T ^ 2) ≤ Ru ^ 2)
+  have e_prod {x y b c : ℝ} (hb : 0 < b) (hc : 0 ≤ c) (hbc : 2 * b ≤ c ^ 2) (hxy : c ≤ x * y) :
+      Real.exp (-3 * π * x ^ 2 * y ^ 2 / b) ≤ (1 / 2 : ℝ) ^ 18 := by
+    rw [mul_assoc (-3 * π), ← mul_pow]
+    exact exp_neg_three_pi_div_le hb (hbc.trans (pow_le_pow_left₀ hc hxy 2))
+  have e_sR := e_prod two_pos zero_le_two (by norm_num) hsR
+  have e_Tδ := e_prod two_pos zero_le_two (by norm_num) hTδ
+  have e_T := exp_neg_three_pi_div_le (by norm_num : (0 : ℝ) < 8)
+    (by nlinarith only [hT4] : 2 * (8 : ℝ) ≤ T ^ 2)
+  have e_Ms := e_prod (by norm_num : (0 : ℝ) < 8) (by norm_num : (0 : ℝ) ≤ 4) (by norm_num) hMs
+  have e_P := exp_neg_three_pi_div_le (by positivity : 0 < 8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQP 2,
+      show (4 * (T * (M : ℝ) * bN)) ^ 2 = 16 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2 by ring] :
+      2 * (8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2) ≤ (Q : ℝ) ^ 2)
+  have e_w := exp_neg_three_pi_div_le (by positivity : 0 < 64 * mx ^ 2 * (M : ℝ) ^ 2)
+    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQw 2,
+      show (12 * (mx * (M : ℝ))) ^ 2 = 144 * mx ^ 2 * (M : ℝ) ^ 2 by ring,
+      show 0 ≤ mx ^ 2 * (M : ℝ) ^ 2 by positivity] :
+      2 * (64 * mx ^ 2 * (M : ℝ) ^ 2) ≤ (Q : ℝ) ^ 2)
+  have hw_mul := mul_le_mul h2s e_w (Real.exp_pos _).le (by positivity)
+  have h2n : (0 : ℝ) ≤ (2 : ℝ) ^ n := by positivity
+  have hη : ‖(matR B)⁻¹‖ * δ ≤ invMax * δ := mul_le_mul_of_nonneg_right hinv hδ
+  have hlip : 2 * π * s ^ 2 * (2 * R * (‖(matR B)⁻¹‖ * δ) + (‖(matR B)⁻¹‖ * δ) ^ 2) ≤
+      8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) :=
+    mul_le_mul (by nlinarith only [Real.pi_lt_four, sq_nonneg s])
+      (by nlinarith only [hη, mul_nonneg (norm_nonneg (matR B)⁻¹) hδ, hR])
+      (by positivity) (by positivity)
+  refine ⟨mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) zero_le_two, ?_⟩
+  · linarith only [mul_le_mul_of_nonneg_left e_ds h2n, mul_le_mul_of_nonneg_left e_Ru h2n, hw_mul]
+  · unfold qftDualSamplingExpBound
+    dsimp only
+    linarith only [hlip, mul_le_mul_of_nonneg_left e_sR h2n, mul_le_mul_of_nonneg_left e_Tδ h2n,
+      mul_le_mul_of_nonneg_left e_P h2n, mul_le_mul_of_nonneg_left e_T h2n,
+      mul_le_mul_of_nonneg_left e_Ms h2n, hw_mul]
+
 end Truncation
 
 /-! ### 3. Concrete unconditional non-vacuity witnesses -/
@@ -616,77 +697,6 @@ private theorem mat3_props :
       PiLp.norm_apply_le (WithLp.toLp 2 fun i => ((B *ᵥ c) i : ℝ)) 0
   rw [hBc, Int.cast_mul, Int.cast_ofNat, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 3)] at hle
   linarith
-
-private theorem exp_neg_three_pi_div_le {a b : ℝ} (hb : 0 < b) (h : 2 * b ≤ a) :
-    Real.exp (-3 * π * a / b) ≤ (1 / 2 : ℝ) ^ 18 := by
-  refine Real.exp_le_half_pow 18 ?_
-  rw [Nat.cast_ofNat, div_le_iff₀ hb]
-  nlinarith only [Real.pi_gt_three, hb, h]
-
-private theorem expBounds_le_of_margin {n : ℕ} (B : Matrix (Fin n) (Fin n) ℤ)
-    {M Q : ℕ} {T s Ru d R δ bMax invMax : ℝ}
-    (hM : 0 < M) (hs : 0 < s) (hR : 0 ≤ R) (hδ : 0 ≤ δ) (hb1 : 1 ≤ bMax)
-    (hB : ‖matR B‖ ≤ bMax) (hinv : ‖(matR B)⁻¹‖ ≤ invMax)
-    (hds : 2 * s ≤ d) (hRu : 2 * T ≤ Ru) (hsR : 2 ≤ s * R) (hTδ : 2 ≤ T * δ)
-    (hT4 : 4 ≤ T) (hMs : 4 ≤ (M : ℝ) * s) (hQ : 12 * max s (T * bMax) * (M : ℝ) ≤ (Q : ℝ)) :
-    qftTruncationExpBound B M Q T s Ru d + qftDualSamplingExpBound B M Q T s R δ ≤
-      2 * √((4 * (2 : ℝ) ^ n + 4 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18) +
-        (8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) +
-          (9 * (2 : ℝ) ^ n + 2 * (4 : ℝ) ^ n) * (1 / 2 : ℝ) ^ 18) := by
-  have hMR : (0 : ℝ) < M := Nat.cast_pos.mpr hM
-  have hT0 : 0 < T := by linarith only [hT4]
-  have h2s : (2 * √2) ^ n ≤ (4 : ℝ) ^ n :=
-    pow_le_pow_left₀ (by positivity) (by nlinarith only [Real.sq_sqrt zero_le_two]) n
-  set bN := max (1 : ℝ) ‖matR B‖
-  set mx := max s (T * ‖matR B‖)
-  have hbN_pos : 0 < bN := lt_of_lt_of_le one_pos (le_max_left _ _)
-  have hmx_pos : 0 < mx := lt_of_lt_of_le hs (le_max_left _ _)
-  have hmx_le : mx ≤ max s (T * bMax) :=
-    max_le (le_max_left _ _) ((mul_le_mul_of_nonneg_left hB hT0.le).trans (le_max_right _ _))
-  have hQw : 12 * (mx * (M : ℝ)) ≤ (Q : ℝ) := by
-    linarith only [hQ, mul_le_mul_of_nonneg_right hmx_le hMR.le]
-  have hQP : 4 * (T * (M : ℝ) * bN) ≤ (Q : ℝ) := by
-    have h1 := mul_le_mul_of_nonneg_right
-      ((mul_le_mul_of_nonneg_left (max_le hb1 hB) hT0.le).trans (le_max_right s _)) hMR.le
-    linarith only [hQ, h1, show 0 ≤ T * bN * (M : ℝ) by positivity,
-      show T * (M : ℝ) * bN = T * bN * (M : ℝ) by ring]
-  have e_ds := exp_neg_three_pi_div_le (by positivity : 0 < 2 * s ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hds 2] : 2 * (2 * s ^ 2) ≤ d ^ 2)
-  have e_Ru := exp_neg_three_pi_div_le (by positivity : 0 < 2 * T ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hRu 2] : 2 * (2 * T ^ 2) ≤ Ru ^ 2)
-  have e_prod {x y b c : ℝ} (hb : 0 < b) (hc : 0 ≤ c) (hbc : 2 * b ≤ c ^ 2) (hxy : c ≤ x * y) :
-      Real.exp (-3 * π * x ^ 2 * y ^ 2 / b) ≤ (1 / 2 : ℝ) ^ 18 := by
-    rw [mul_assoc (-3 * π), ← mul_pow]
-    exact exp_neg_three_pi_div_le hb (hbc.trans (pow_le_pow_left₀ hc hxy 2))
-  have e_sR := e_prod two_pos zero_le_two (by norm_num) hsR
-  have e_Tδ := e_prod two_pos zero_le_two (by norm_num) hTδ
-  have e_T := exp_neg_three_pi_div_le (by norm_num : (0 : ℝ) < 8)
-    (by nlinarith only [hT4] : 2 * (8 : ℝ) ≤ T ^ 2)
-  have e_Ms := e_prod (by norm_num : (0 : ℝ) < 8) (by norm_num : (0 : ℝ) ≤ 4) (by norm_num) hMs
-  have e_P := exp_neg_three_pi_div_le (by positivity : 0 < 8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQP 2,
-      show (4 * (T * (M : ℝ) * bN)) ^ 2 = 16 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2 by ring] :
-      2 * (8 * T ^ 2 * (M : ℝ) ^ 2 * bN ^ 2) ≤ (Q : ℝ) ^ 2)
-  have e_w := exp_neg_three_pi_div_le (by positivity : 0 < 64 * mx ^ 2 * (M : ℝ) ^ 2)
-    (by nlinarith only [pow_le_pow_left₀ (by positivity) hQw 2,
-      show (12 * (mx * (M : ℝ))) ^ 2 = 144 * mx ^ 2 * (M : ℝ) ^ 2 by ring,
-      show 0 ≤ mx ^ 2 * (M : ℝ) ^ 2 by positivity] :
-      2 * (64 * mx ^ 2 * (M : ℝ) ^ 2) ≤ (Q : ℝ) ^ 2)
-  have hw_mul := mul_le_mul h2s e_w (Real.exp_pos _).le (by positivity)
-  have h2n : (0 : ℝ) ≤ (2 : ℝ) ^ n := by positivity
-  have hη : ‖(matR B)⁻¹‖ * δ ≤ invMax * δ := mul_le_mul_of_nonneg_right hinv hδ
-  have hη0 : 0 ≤ ‖(matR B)⁻¹‖ * δ := mul_nonneg (norm_nonneg _) hδ
-  have hlip : 2 * π * s ^ 2 * (2 * R * (‖(matR B)⁻¹‖ * δ) + (‖(matR B)⁻¹‖ * δ) ^ 2) ≤
-      8 * s ^ 2 * (2 * R * (invMax * δ) + (invMax * δ) ^ 2) :=
-    mul_le_mul (by nlinarith only [Real.pi_lt_four, sq_nonneg s])
-      (by nlinarith only [hη, hη0, hR]) (by positivity) (by positivity)
-  refine add_le_add (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt ?_) zero_le_two) ?_
-  · linarith only [mul_le_mul_of_nonneg_left e_ds h2n, mul_le_mul_of_nonneg_left e_Ru h2n, hw_mul]
-  · unfold qftDualSamplingExpBound
-    dsimp only
-    linarith only [hlip, mul_le_mul_of_nonneg_left e_sR h2n, mul_le_mul_of_nonneg_left e_Tδ h2n,
-      mul_le_mul_of_nonneg_left e_P h2n, mul_le_mul_of_nonneg_left e_T h2n,
-      mul_le_mul_of_nonneg_left e_Ms h2n, hw_mul]
 
 /-- Concrete `BDD` unique-recovery witness on `B = !![3]` (`L = 3 ℤ`) with negative coordinate
 `u = ![-1]` and offset `z = ![1]` at `M = 2, Q = 32, d = 1`. -/
@@ -741,11 +751,10 @@ private example :
         (ENNReal.ofReal (1 / 20)) := by
   intro B hB C ψ hψ
   obtain ⟨hnormB, hnormInv, hmin⟩ := mat3_props
-  have hbd := expBounds_le_of_margin B (M := 16) (Q := 2 ^ 21) (T := 2000) (s := 1 / 2)
+  obtain ⟨htr, hds⟩ := qftExpBounds_le_of_margin B (M := 16) (Q := 2 ^ 21) (T := 2000) (s := 1 / 2)
     (Ru := 4000) (d := 1) (R := 4) (δ := 1 / 1000) (bMax := 3) (invMax := 1 / 3)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) hnormB hnormInv
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num)
+    (by norm_num) hnormB hnormInv (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
   have hsq : √((4 * (2 : ℝ) ^ 1 + 4 * (4 : ℝ) ^ 1) * (1 / 2 : ℝ) ^ 18) < 1 / 80 := by
     rw [Real.sqrt_lt' (by norm_num)]
     norm_num
@@ -822,11 +831,10 @@ private example :
         · nlinarith only [Int.one_le_abs hc1, sq_abs (c 1), sq_nonneg (2 * c 0 + c 1)]
       exact_mod_cast hZ
     nlinarith only [hsq, norm_nonneg (toVecℤ (B *ᵥ c))]
-  have hbd := expBounds_le_of_margin B (M := 32) (Q := 2 ^ 23) (T := 2000) (s := 1 / 4)
+  obtain ⟨htr, hds⟩ := qftExpBounds_le_of_margin B (M := 32) (Q := 2 ^ 23) (T := 2000) (s := 1 / 4)
     (Ru := 4000) (d := 1 / 2) (R := 8) (δ := 1 / 1000) (bMax := 4) (invMax := 1)
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) hnormB hnormInv
-    (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num)
+    (by norm_num) hnormB hnormInv (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) (by norm_num)
   have hsq : √((4 * (2 : ℝ) ^ 2 + 4 * (4 : ℝ) ^ 2) * (1 / 2 : ℝ) ^ 18) < 1 / 40 := by
     rw [Real.sqrt_lt' (by norm_num)]
     norm_num
