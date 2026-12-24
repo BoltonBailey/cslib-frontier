@@ -1087,7 +1087,7 @@ register_result "reingold" where
   scope := "Simple undirected graphs encoded by a unary header 1^n 0 1^s 0 1^t 0 and the \
     row-major adjacency matrix (encUSTCON). One native machine halts on and decides every \
     encoded instance of length L within c·(⌊log₂ L⌋ + 1) work cells; malformed inputs are \
-    unconstrained. The reduction-defined SL = L corollary is not part of this entry."
+    unconstrained. The native symmetric-logspace SL = L corollary is not part of this entry."
 
 register_result "bipartite-in-logspace" where
   title := "Non-bipartiteness is log-space many-one equivalent to undirected connectivity; \

@@ -30,7 +30,7 @@ Containments, separations, closure properties, complete problems and reductions 
   Their broader collapse is conditional on an explicit circuit-hardness assumption, and their resetting-error and time regimes are kept distinct from the unconditional KMPS results.
 - **Classical randomized-space proof reuse** ([#7602](https://github.com/cslib-community/cslib-frontier/issues/7602)): derive `NSPACE_subset_DSPACE_sq` and `RL ⊆ NL ⊆ DSPACE(log² n)` through the space calculus's midpoint recursion rule, replacing the hand-built Savitch stack machines while preserving encodings and workspace bounds.
 - **Further classical randomized logspace**: two-sided `BPL` amplification and the random-walk proof of `USTCON ∈ RL`.
-- **Reingold:** a symmetric-machine model of SL, and the edge-list encoding of USTCON by a logspace reduction.
+- **Reingold:** the edge-list encoding of USTCON (`UGAP`) by a logspace reduction.
 - **Cook–Mertz Tree Evaluation refinements** ([#2855](https://github.com/cslib-community/cslib-frontier/issues/2855)): Cook–Mertz malformed-input handling for Tree Evaluation and the refined `O(ℓ + H log(ℓ + 2))` space bound.
 - **Sharper time–space lower bounds for nondeterministic linear time** ([#2896](https://github.com/cslib-community/cslib-frontier/issues/2896)): random-access TM `TISP` lower bounds of Fortnow (2000), Lipton–Viglas (1999), and Fortnow–Lipton–van Melkebeek–Viglas (2005) (distinct from sequential `MultiTapeTM` bounds), the exact `√(t·s)` speedup, and the golden-ratio / `2 cos(π/7)` bounds ([#12077](https://github.com/cslib-community/cslib-frontier/issues/12077)).
   Transferring these lower bounds to SAT needs a quasi-linear-size Cook–Levin reduction ([#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)).

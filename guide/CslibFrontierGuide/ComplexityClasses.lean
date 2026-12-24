@@ -81,10 +81,11 @@ Three landmark space theorems shape this region of the hierarchy:
 * *Immerman–Szelepcsényi* ({name}`NL_eq_coNL`, {name}`compl_mem_NL`): inductive counting closes
   nondeterministic logarithmic space under complement, with the complementing machine halting on
   every branch.
-* *Reingold's theorem* ({name}`USTCON_mem_L`, {name}`SL_eq_L`): undirected `s`–`t` connectivity
-  is decidable in deterministic logarithmic space via zig-zag expander powering. Defining symmetric
-  logspace {name}`SL` as the problems logspace many-one reducible to {name}`USTCON` (the symmetric
-  Turing machine model itself is not separately formalized) collapses {name}`SL` to {name}`L`.
+* *Reingold's theorem* ({name}`USTCON_mem_L`, {name}`USTCON_logSpaceComplete_SL`, {name}`SL_eq_L`):
+  undirected `s`–`t` connectivity is decidable in deterministic logarithmic space via zig-zag
+  expander powering. Native symmetric logspace {name}`SL` is defined directly by finite-state
+  symmetric multi-tape Turing machines ({name}`Turing.MultiTapeSTM`), with {name}`USTCON`
+  logspace-complete for {name}`SL` and {name}`SL` collapsing to {name}`L`.
 
 ```lean
 section

@@ -30,6 +30,8 @@ every `(k + 1)`-tape binary `MultiTapeTM` `M` and empty-input answer `emptyAns`
 
 * `Cslib.Complexity.LangeMcKenzieTapp.lmtTM_runFrom_nil`: exact 2-step execution of `lmtTM` on the
   empty input `[]`.
+* `Cslib.Complexity.LangeMcKenzieTapp.lmtTM_output_none_of_isSome`: running transitions of
+  `lmtTM M emptyAns` emit no output.
 * `Cslib.Complexity.LangeMcKenzieTapp.lmtTM_isReversible`: `(lmtTM M emptyAns).IsReversible`.
 
 ## Implementation notes
@@ -792,6 +794,19 @@ private theorem lmtTM_halt_iff (M : MultiTapeTM (k + 1) Bool State) (emptyAns : 
     · simp [noopAct]
     · simp [dataWriteAct]
     · cases q' <;> simp [noopAct]
+
+/-- Every running transition of `lmtTM M emptyAns` emits no output symbol. -/
+theorem lmtTM_output_none_of_isSome (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
+    (q : LmtState (k + 1) State M) (inp : Option Bool)
+    (w : Fin ((k + 1) + (k + 1)) → Option Bool)
+    (hrun : ((lmtTM M emptyAns).tr q inp w).state.isSome = true) :
+    ((lmtTM M emptyAns).tr q inp w).output = none := by
+  have ⟨hstate, hout⟩ := lmtTM_halt_iff M emptyAns q inp w
+  cases h : ((lmtTM M emptyAns).tr q inp w).output with
+  | none => rfl
+  | some _ =>
+    rw [hstate.mpr (hout.mp (h.symm ▸ rfl))] at hrun
+    exact Bool.noConfusion hrun
 
 /-- `lmtTM M emptyAns` is unconditionally globally reversible for every `(k + 1)`-tape binary
 `MultiTapeTM` `M` and empty-input answer `emptyAns` [LangeMcKenzieTapp2000]. -/

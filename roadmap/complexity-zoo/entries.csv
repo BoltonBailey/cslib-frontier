@@ -510,7 +510,7 @@ S,sfk,SF_(k),20307,1,unassessed,,,
 S,sigma2p,Σ_(2)P,20307,1,main,SigmaP 2 enc,CslibFrontier/Computability/Complexity/Classes/PH.lean,
 S,size,SIZE(f(n)),20307,1,alias,SIZE,CslibFrontier/Computability/Circuit/Boolean/PPoly.lean,C:csize
 S,skc,SKC,20307,1,unassessed,,,
-S,sl,SL,20307,1,main,SL,CslibFrontier/Computability/Complexity/Classes/LogSpace/USTCON.lean,Via completeness of undirected reachability under logspace many-one reductions. The machine equivalence is cited.
+S,sl,SL,20307,1,main,SL,CslibFrontier/Computability/Complexity/Classes/LogSpace/USTCON.lean,"Native MultiTapeSTM definition (bi-infinite work tapes, distinct endmarkers, summed visited cells) with USTCON logspace completeness and SL = L."
 S,slicewisepspace,SLICEWISE PSPACE,20307,1,unassessed,,,
 S,snp,SNP,20307,1,unassessed,,,
 S,so,SO,20307,1,main,Definable,CslibFrontier/Logics/SecondOrder/Basic.lean,

@@ -32,13 +32,15 @@ decider `M` and proves the main space-optimal simulation specification `lmtTM_sp
 
 * `Cslib.Complexity.LangeMcKenzieTapp.lmtTM_spec`: exact time/space simulation specification of
   `lmtTM M emptyAns`.
+* `Cslib.Complexity.LangeMcKenzieTapp.lmtTM_spec_reaches_haltFinal`: non-halting trajectory witness
+  from `initCfg` to `.haltFinal b` staying within `InRange (s + 2)` and never re-entering `.boot`.
 
 ## Implementation notes
 
 * `lmtInpOk_of_paddedBdInv` reads the boundary zone directly through `BoundaryZoneMatches`'s
   named fields (`zero_iff`, `one_iff`, `two_iff`).
-* Only `lmtTM_spec` is exported; all tracking, truncation, and iterative-deepening steps remain
-  `private`.
+* Only `lmtTM_spec` and `lmtTM_spec_reaches_haltFinal` are exported; all tracking, truncation, and
+  iterative-deepening steps remain `private`.
 
 ## References
 
@@ -398,45 +400,108 @@ private theorem lmtTM_deepen_to_fence (M : MultiTapeTM (k + 1) Bool State) (empt
       (by omega : S + 2 ≤ s + 2)
     exact (((ih (by omega)).trans henter).trans hround).trans hext
 
-/-- Final three-step exit `atCInit (some b) → tourDone b → haltFinal b → none [b]` on non-empty
-input. -/
-private theorem lmt_finish_tour (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
+/-- Two-step exit `atCInit (some b) → tourDone b → haltFinal b` on non-empty input. -/
+private theorem lmt_finish_to_haltFinal (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
     {input : List Bool} (hne : 1 ≤ input.length) (S₀ s : ℕ) (b : Bool) :
     ReachesWithin M emptyAns (s + 2)
       (lmtCfg M (some (.atCInit (some b))) (initInputPos hne) (fun _ _ => none)
         (fun _ => fenceTape S₀) (originHeads (k + 1)) [])
-      (lmtCfg M none (initInputPos hne) (fun _ _ => none)
-        (fun _ => fenceTape S₀) (originHeads (k + 1)) [b]) := by
-  let p1 : Fin (input.length + 2) := initInputPos hne
-  let h0 : Fin (k + 1) → ℤ := originHeads (k + 1)
-  have hir0 (st : Option (LmtState (k + 1) State M)) (out : List Bool) :
-      InRange (s + 2) (lmtCfg M st p1 (fun _ _ => none) (fun _ => fenceTape S₀) h0 out) :=
+      (lmtCfg M (some (.haltFinal b)) (initInputPos hne) (fun _ _ => none)
+        (fun _ => fenceTape S₀) (originHeads (k + 1)) []) := by
+  let cfg0 (st : Option (LmtState (k + 1) State M)) :=
+    lmtCfg M st (initInputPos hne) (fun _ _ => none) (fun _ => fenceTape S₀)
+      (originHeads (k + 1)) []
+  have hir0 (st) : InRange (s + 2) (cfg0 st) :=
     inRange_lmtCfg fun _ =>
       ⟨Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _), Int.natCast_nonneg _⟩
-  have hfin1 := lmt_reaches_noop M emptyAns (q := .atCInit (some b)) (q' := .tourDone b)
-    (hir0 _ []) rfl
-  have hfin2 := lmt_reaches_noop M emptyAns (q := .tourDone b) (q' := .haltFinal b) (hir0 _ []) (by
-    have hin : (lmtCfg M (some (.tourDone b)) p1 (fun _ _ => none)
-        (fun _ => fenceTape S₀) h0 []).inputSymbol = some (input[0]'(by omega)) :=
-      inputSymbolInner (cfg := lmtCfg M (some (.tourDone b)) p1 (fun _ _ => none)
-        (fun _ => fenceTape S₀) h0 []) 0 rfl (by omega)
-    dsimp only [lmtTr]
-    rw [hin])
-  have hfin3 : ReachesWithin M emptyAns (s + 2)
-      (lmtCfg M (some (.haltFinal b)) p1 (fun _ _ => none) (fun _ => fenceTape S₀) h0 [])
-      (lmtCfg M none p1 (fun _ _ => none) (fun _ => fenceTape S₀) h0 [b]) :=
-    ReachesWithin.step (by
-      rw [step_of_state (q := .haltFinal b) rfl, lmtTM_tr]
-      refine Cfg.ext rfl (by simp [lmtTr, Action.apply_inputPos, lmtCfg])
-        (funext fun j => funext fun z => by
-          rw [Action.apply_workTapes_eq_ite]
-          simp only [lmtTr, Option.getD_none, ite_self]
-          rfl)
-        (funext fun j => by
-          simp only [lmtTr, Action.apply_workTapePos, SignType.coe_zero, add_zero]
-          rfl)
-        (by simp [lmtTr, Action.apply_output, lmtCfg])) (hir0 _ _) (hir0 _ _)
-  exact (hfin1.trans hfin2).trans hfin3
+  refine (lmt_reaches_noop M emptyAns (q := .atCInit (some b)) (q' := .tourDone b)
+    (hir0 _) rfl).trans (lmt_reaches_noop M emptyAns (q := .tourDone b) (q' := .haltFinal b)
+    (hir0 _) ?_)
+  have hin : (cfg0 (some (.tourDone b))).inputSymbol = some (input[0]'(by omega)) :=
+    inputSymbolInner (cfg := cfg0 (some (.tourDone b))) 0 rfl (by omega)
+  dsimp only [lmtTr]
+  rw [hin]
+
+/-- Non-empty-input reachability from `initCfg` to `.haltFinal b` inside `InRange (s + 2)`. -/
+private theorem lmtTM_reaches_haltFinal_of_nonempty (M : MultiTapeTM (k + 1) Bool State)
+    (emptyAns : Bool) {input : List Bool} (hne : 1 ≤ input.length) {b : Bool} {t s : ℕ}
+    (hM : M.ComputesInTimeAndSpace input [b] t s) :
+    ∃ S₀ : ℕ, ReachesWithin M emptyAns (s + 2) ((lmtTM M emptyAns).initCfg input)
+      (lmtCfg M (some (.haltFinal b)) (initInputPos hne) (fun _ _ => none)
+        (fun _ => fenceTape S₀) (originHeads (k + 1)) []) := by
+  classical
+  obtain ⟨D, uH, bdH, hD, huH_q⟩ := lmtBase_sim_M M hne hM
+  have hexS : ∃ S : ℕ, ∃ (d : ℕ) (cH : FencedCfg (k + 1) State input S) (bd : Fin 3),
+      fcIterParent M d (fcInit hne S) = some cH ∧ cH.q = .halt b bd :=
+    ⟨s, D, uH, bdH, hD, huH_q⟩
+  set S₀ := Nat.find hexS with hS₀_def
+  have hS₀_le : S₀ ≤ s := Nat.find_min' hexS ⟨D, uH, bdH, hD, huH_q⟩
+  obtain ⟨d₀, cH₀, bd₀, hd₀, hcH₀_q⟩ := Nat.find_spec hexS
+  have hroot₀ : fcParent? M cH₀ = none := by
+    unfold fcParent?
+    rw [dite_eq_right (by simp [hcH₀_q, lmtInpOk])]
+  have hboot := (lmt_boot_run M emptyAns hne).mono (by omega : 1 ≤ s + 2)
+  have hdeep := lmtTM_deepen_to_fence M emptyAns hne hD huH_q hS₀_le
+    (fun S hS => Nat.find_min hexS hS) S₀ le_rfl
+  have hfinal_enter := (lmt_enterTour_from_inv M emptyAns hne S₀ (fun _ _ => none) none
+    (fun _ _ _ _ => rfl)).mono (by omega : S₀ + 1 ≤ s + 2)
+  have hfinal_round := (lmt_euler_round M emptyAns hne hd₀ hroot₀).mono
+    (by omega : S₀ + 1 ≤ s + 2)
+  simp only [← hS₀_def, fcLift, fcTape_fcInit, fcHeads_fcInit, hcH₀_q, toggleIfHalt]
+    at hfinal_round
+  exact ⟨S₀, (((hboot.trans hdeep).trans hfinal_enter).trans hfinal_round).trans
+    (lmt_finish_to_haltFinal M emptyAns hne S₀ s b)⟩
+
+/-- Non-halting trajectory witness of `lmtTM M emptyAns` from `initCfg` to `.haltFinal b`: every
+step stays in `InRange (s + 2)`, never halts, never re-enters `.boot` after step `0`, and only
+reaches `.haltFinal _` at the terminal step `T`. -/
+theorem lmtTM_spec_reaches_haltFinal (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
+    {input : List Bool} {b : Bool} {t s : ℕ} (hM : M.ComputesInTimeAndSpace input [b] t s)
+    (hempty : input = [] → emptyAns = b) :
+    ∃ T : ℕ,
+      ((lmtTM M emptyAns).runFrom ((lmtTM M emptyAns).initCfg input) T).state =
+        some (.haltFinal b) ∧
+      (∀ j ≤ T, InRange (s + 2)
+        ((lmtTM M emptyAns).runFrom ((lmtTM M emptyAns).initCfg input) j)) ∧
+      (∀ j, 0 < j → j ≤ T →
+        ((lmtTM M emptyAns).runFrom ((lmtTM M emptyAns).initCfg input) j).state ≠ some .boot) ∧
+      (∀ j ≤ T, ¬ ((lmtTM M emptyAns).runFrom ((lmtTM M emptyAns).initCfg input) j).Halted) ∧
+      ∀ j < T, ∀ ans,
+        ((lmtTM M emptyAns).runFrom ((lmtTM M emptyAns).initCfg input) j).state ≠
+          some (.haltFinal ans) := by
+  let L := lmtTM M emptyAns
+  have hreach : ∃ T : ℕ,
+      (L.runFrom (L.initCfg input) T).state = some (.haltFinal b) ∧
+      (∀ j ≤ T, InRange (s + 2) (L.runFrom (L.initCfg input) j)) ∧
+      ∀ j, 0 < j → j ≤ T → (L.runFrom (L.initCfg input) j).state ≠ some .boot := by
+    rcases Nat.eq_zero_or_pos input.length with hlen0 | hne
+    · obtain rfl : input = [] := List.eq_nil_of_length_eq_zero hlen0
+      obtain rfl : b = emptyAns := (hempty rfl).symm
+      obtain ⟨h1, _⟩ := lmtTM_runFrom_nil M b
+      refine ⟨1, congrArg Cfg.state h1, fun j hj k' => ?_, fun j hpos hj => ?_⟩
+      · rcases j with _ | j
+        · simp only [L, runFrom, Function.iterate_zero_apply, MultiTapeNTM.initCfg, Cfg.init]
+          exact ⟨by omega, by omega⟩
+        · obtain rfl : j = 0 := by omega
+          rw [show L.runFrom (L.initCfg []) 1 = _ from h1]
+          dsimp only
+          exact ⟨by omega, by omega⟩
+      · obtain rfl : j = 1 := by omega
+        rw [congrArg Cfg.state h1]
+        simp
+    · obtain ⟨_, T, hT_end, hT_range, hT_nb⟩ :=
+        lmtTM_reaches_haltFinal_of_nonempty M emptyAns hne hM
+      exact ⟨T, congrArg Cfg.state hT_end, hT_range, hT_nb⟩
+  obtain ⟨T, hT_st, hT_range, hT_nb⟩ := hreach
+  have hnotHalt : ∀ j ≤ T, ¬ (L.runFrom (L.initCfg input) j).Halted := fun j hj hH => by
+    have hEq := runFrom_eq_of_halt L (L.initCfg input) hj hH
+    rw [hEq] at hT_st
+    exact Option.some_ne_none _ (hT_st.symm.trans hH)
+  refine ⟨T, hT_st, hT_range, hT_nb, hnotHalt, fun j hj ans hst => ?_⟩
+  have hnext : (L.runFrom (L.initCfg input) (j + 1)).Halted := by
+    rw [runFrom_succ, step_of_state hst, lmtTM_tr]
+    rfl
+  exact hnotHalt (j + 1) hj hnext
 
 /-- **Lange–McKenzie–Tapp (2000) simulation specification**: on any `input` where `M` computes `[b]`
 in time `t` and space `s`, `lmtTM M emptyAns` halts with output `[b]` while visiting at most
@@ -445,33 +510,33 @@ theorem lmtTM_spec (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool) {input
     {b : Bool} {t s : ℕ} (hM : M.ComputesInTimeAndSpace input [b] t s)
     (hempty : input = [] → emptyAns = b) :
     ∃ T : ℕ, (lmtTM M emptyAns).ComputesInTimeAndSpace input [b] T (2 * (k + 1) * (2 * s + 5)) := by
-  classical
   let L := lmtTM M emptyAns
   rcases Nat.eq_zero_or_pos input.length with hlen0 | hne
   · obtain rfl : input = [] := List.eq_nil_of_length_eq_zero hlen0
     obtain rfl : b = emptyAns := (hempty rfl).symm
     exact lmtTM_spec_nil M b s
-  · obtain ⟨D, uH, bdH, hD, huH_q⟩ := lmtBase_sim_M M hne hM
-    have hexS : ∃ S : ℕ, ∃ (d : ℕ) (cH : FencedCfg (k + 1) State input S) (bd : Fin 3),
-        fcIterParent M d (fcInit hne S) = some cH ∧ cH.q = .halt b bd :=
-      ⟨s, D, uH, bdH, hD, huH_q⟩
-    set S₀ := Nat.find hexS with hS₀_def
-    have hS₀_le : S₀ ≤ s := Nat.find_min' hexS ⟨D, uH, bdH, hD, huH_q⟩
-    obtain ⟨d₀, cH₀, bd₀, hd₀, hcH₀_q⟩ := Nat.find_spec hexS
-    have hroot₀ : fcParent? M cH₀ = none := by
-      unfold fcParent?
-      rw [dite_eq_right (by simp [hcH₀_q, lmtInpOk])]
-    have hboot := (lmt_boot_run M emptyAns hne).mono (by omega : 1 ≤ s + 2)
-    have hdeep := lmtTM_deepen_to_fence M emptyAns hne hD huH_q hS₀_le
-      (fun S hS => Nat.find_min hexS hS) S₀ le_rfl
-    have hfinal_enter := (lmt_enterTour_from_inv M emptyAns hne S₀ (fun _ _ => none) none
-      (fun _ _ _ _ => rfl)).mono (by omega : S₀ + 1 ≤ s + 2)
-    have hfinal_round := (lmt_euler_round M emptyAns hne hd₀ hroot₀).mono
-      (by omega : S₀ + 1 ≤ s + 2)
-    simp only [← hS₀_def, fcLift, fcTape_fcInit, fcHeads_fcInit, hcH₀_q, toggleIfHalt]
-      at hfinal_round
-    obtain ⟨T, hT_end, hT_range⟩ := (((hboot.trans hdeep).trans hfinal_enter).trans
-      hfinal_round).trans (lmt_finish_tour M emptyAns hne S₀ s b)
+  · obtain ⟨S₀, htoHalt⟩ := lmtTM_reaches_haltFinal_of_nonempty M emptyAns hne hM
+    let p1 : Fin (input.length + 2) := initInputPos hne
+    let h0 : Fin (k + 1) → ℤ := originHeads (k + 1)
+    have hir0 (st : Option (LmtState (k + 1) State M)) (out : List Bool) :
+        InRange (s + 2) (lmtCfg M st p1 (fun _ _ => none) (fun _ => fenceTape S₀) h0 out) :=
+      inRange_lmtCfg fun _ =>
+        ⟨Int.neg_nonpos_of_nonneg (Int.natCast_nonneg _), Int.natCast_nonneg _⟩
+    have hfin3 : ReachesWithin M emptyAns (s + 2)
+        (lmtCfg M (some (.haltFinal b)) p1 (fun _ _ => none) (fun _ => fenceTape S₀) h0 [])
+        (lmtCfg M none p1 (fun _ _ => none) (fun _ => fenceTape S₀) h0 [b]) :=
+      ReachesWithin.step (by
+        rw [step_of_state (q := .haltFinal b) rfl, lmtTM_tr]
+        refine Cfg.ext rfl (by simp [lmtTr, Action.apply_inputPos, lmtCfg])
+          (funext fun j => funext fun z => by
+            rw [Action.apply_workTapes_eq_ite]
+            simp only [lmtTr, Option.getD_none, ite_self]
+            rfl)
+          (funext fun j => by
+            simp only [lmtTr, Action.apply_workTapePos, SignType.coe_zero, add_zero]
+            rfl)
+          (by simp [lmtTr, Action.apply_output, lmtCfg])) (hir0 _ _) (hir0 _ _)
+    obtain ⟨T, hT_end, hT_range, -⟩ := htoHalt.trans hfin3
     refine ⟨T, computesInTimeAndSpace_iff_exists_runPath.mpr ?_⟩
     let p := MultiTapeNTM.RunPath.ofDeterministic L (L.initCfg input) T
     refine ⟨p, rfl, congrArg Cfg.state hT_end, congrArg Cfg.output hT_end, le_rfl, ?_⟩

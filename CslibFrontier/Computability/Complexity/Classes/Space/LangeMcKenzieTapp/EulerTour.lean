@@ -608,6 +608,7 @@ private theorem lmt_reaches_fromProbe_enterChild (r : LmtStep (k + 1) State) (f 
       · funext i z
         simpa only [Option.getD_some] using htape i z
       · exact funext fun i => (hhd i).symm) hir (inRange_fcLift M (by omega) _ v)
+      (by cases v.q <;> simp [fcLift, lmtCfg])
   exact hs1.trans hs2
 
 /-- Probe-hit branch of `lmt_euler_probe_step`: when `probeMatchBool` holds at `probeCfg`,

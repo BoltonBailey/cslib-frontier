@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.ReachabilityClosure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.TruthTableClosure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Foundations.Relation.Transport
 import CslibFrontier.Logics.FirstOrder.Encoding.LogSpace
@@ -88,28 +89,6 @@ private theorem computableInLogSpace_bitsGetD {γ : Type} {encIn : γ ↪ List B
     simp only [Function.comp_apply, List.headD_eq_head?, List.head?_drop,
       ← List.getD_eq_getElem?_getD]
 
-@[local fun_prop]
-private theorem computableInLogSpace_unaryTestBit {γ : Type} {encIn : γ ↪ List Bool}
-    {x i : γ → ℕ} (hx : ComputableInLogSpace x encIn encUnary)
-    (hi : ComputableInLogSpace i encIn encUnary) :
-    ComputableInLogSpace (fun a => (x a).testBit (i a)) encIn encBool :=
-  ((Turing.CounterProgram.Unary.computableInLogSpace_lt
-      (F₁ := fun _ _ => 0) (F₂ := fun a b => (a.testBit b).toNat)
-      (.const 0) (.bit (.reg 0) (.reg 1)) (fun _ _ => rfl) (fun _ _ => rfl)).comp'
-    (ComputableInLogSpace.pair hx hi)).congr_fun fun a => by
-      cases (x a).testBit (i a) <;> rfl
-
-private theorem computableInLogSpace_listAll_const {γ β : Type} {encIn : γ ↪ List Bool}
-    (l : List β) {f : β → γ → Bool}
-    (hf : ∀ b ∈ l, ComputableInLogSpace (f b) encIn encBool) :
-    ComputableInLogSpace (fun a => l.all fun b => f b a) encIn encBool := by
-  induction l with
-  | nil => exact .const true
-  | cons b bs ih =>
-    simpa only [List.all_cons] using
-      ComputableInLogSpace.bool_and (hf b List.mem_cons_self)
-        (ih fun b' hb' => hf b' (List.mem_cons_of_mem b hb'))
-
 private theorem wellFormed_mem_L {L : Language} (v : Vocabulary L) :
     {a : EncodedStructure | v.WellFormed a} ∈ Complexity.L encStructure := by
   refine ⟨v.checkShape, ?_, fun a => (v.checkShape_eq_true_iff a).symm⟩
@@ -121,7 +100,7 @@ private theorem wellFormed_mem_L {L : Language} (v : Vocabulary L) :
   · exact (show ComputableInLogSpace
         (fun a : EncodedStructure => decide (a.tables.length = v.count)) encStructure encBool
       by logspace).congr_fun fun a => Bool.eq_iff_iff.mpr (by simp)
-  · refine computableInLogSpace_listAll_const (List.finRange v.count) fun i _ => ?_
+  · refine ComputableInLogSpace.listAll_const (List.finRange v.count) fun i _ => ?_
     exact (show ComputableInLogSpace
         (fun a : EncodedStructure => decide ((a.tables.getD i.val []).length = a.card ^ v.arity i))
         encStructure encBool by logspace).congr_fun fun a => Bool.eq_iff_iff.mpr (by simp)

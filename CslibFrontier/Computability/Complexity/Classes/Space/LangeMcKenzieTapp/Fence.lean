@@ -106,12 +106,13 @@ theorem inRange_lmtCfg {M : MultiTapeTM (k + 1) Bool State} {input : List Bool} 
   · simpa only [lmtCfg, fin_addCases_addNat, Fin.addCases_right] using h m
 
 /-- Reachability of `c₂` from `c₁` under `lmtTM M emptyAns` keeping all work-tape heads in
-`[-B, B]` at every intermediate step. -/
+`[-B, B]` at every intermediate step and never entering `.boot` at any positive step. -/
 @[expose] def ReachesWithin (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
     {input : List Bool} (B : ℕ)
     (c₁ c₂ : Cfg ((k + 1) + (k + 1)) Bool (LmtState (k + 1) State M) input) : Prop :=
   ∃ τ : ℕ, (lmtTM M emptyAns).runFrom c₁ τ = c₂ ∧
-    ∀ s ≤ τ, InRange B ((lmtTM M emptyAns).runFrom c₁ s)
+    (∀ s ≤ τ, InRange B ((lmtTM M emptyAns).runFrom c₁ s)) ∧
+    ∀ s, 0 < s → s ≤ τ → ((lmtTM M emptyAns).runFrom c₁ s).state ≠ some .boot
 
 theorem ReachesWithin.refl {M : MultiTapeTM (k + 1) Bool State} {emptyAns : Bool}
     {input : List Bool} {B : ℕ}
@@ -119,41 +120,50 @@ theorem ReachesWithin.refl {M : MultiTapeTM (k + 1) Bool State} {emptyAns : Bool
     (h : InRange B c) : ReachesWithin M emptyAns B c c :=
   ⟨0, rfl, fun s hs => by
     obtain rfl : s = 0 := Nat.le_zero.mp hs
-    exact h⟩
+    exact h, fun s hpos hle => by omega⟩
 
 theorem ReachesWithin.step {M : MultiTapeTM (k + 1) Bool State} {emptyAns : Bool}
     {input : List Bool} {B : ℕ}
     {c₁ c₂ : Cfg ((k + 1) + (k + 1)) Bool (LmtState (k + 1) State M) input}
-    (hs : (lmtTM M emptyAns).step c₁ = c₂) (h1 : InRange B c₁) (h2 : InRange B c₂) :
+    (hs : (lmtTM M emptyAns).step c₁ = c₂) (h1 : InRange B c₁) (h2 : InRange B c₂)
+    (hne : c₂.state ≠ some .boot := by simp [lmtCfg]) :
     ReachesWithin M emptyAns B c₁ c₂ :=
   ⟨1, by rw [runFrom, Function.iterate_one, hs], fun s hle => by
     rcases s with _ | s
     · exact h1
     · obtain rfl : s = 0 := by omega
       rw [runFrom, Function.iterate_one, hs]
-      exact h2⟩
+      exact h2, fun s hpos hle => by
+    obtain rfl : s = 1 := by omega
+    rw [runFrom, Function.iterate_one, hs]
+    exact hne⟩
 
 theorem ReachesWithin.trans {M : MultiTapeTM (k + 1) Bool State} {emptyAns : Bool}
     {input : List Bool} {B : ℕ}
     {c₁ c₂ c₃ : Cfg ((k + 1) + (k + 1)) Bool (LmtState (k + 1) State M) input}
     (h12 : ReachesWithin M emptyAns B c₁ c₂) (h23 : ReachesWithin M emptyAns B c₂ c₃) :
     ReachesWithin M emptyAns B c₁ c₃ := by
-  obtain ⟨τ₁, heq₁, hr₁⟩ := h12
-  obtain ⟨τ₂, heq₂, hr₂⟩ := h23
-  refine ⟨τ₁ + τ₂, by rw [runFrom_add, heq₁, heq₂], fun s hs => ?_⟩
-  by_cases hle : s ≤ τ₁
-  · exact hr₁ s hle
-  · have hge : τ₁ ≤ s := by omega
-    rw [← Nat.add_sub_of_le hge, runFrom_add, heq₁]
-    exact hr₂ (s - τ₁) (by omega)
+  obtain ⟨τ₁, heq₁, hr₁, hnb₁⟩ := h12
+  obtain ⟨τ₂, heq₂, hr₂, hnb₂⟩ := h23
+  refine ⟨τ₁ + τ₂, by rw [runFrom_add, heq₁, heq₂], fun s hs => ?_, fun s hpos hs => ?_⟩
+  · by_cases hle : s ≤ τ₁
+    · exact hr₁ s hle
+    · have hge : τ₁ ≤ s := by omega
+      rw [← Nat.add_sub_of_le hge, runFrom_add, heq₁]
+      exact hr₂ (s - τ₁) (by omega)
+  · by_cases hle : s ≤ τ₁
+    · exact hnb₁ s hpos hle
+    · have hge : τ₁ ≤ s := by omega
+      rw [← Nat.add_sub_of_le hge, runFrom_add, heq₁]
+      exact hnb₂ (s - τ₁) (by omega) (by omega)
 
 theorem ReachesWithin.mono {M : MultiTapeTM (k + 1) Bool State} {emptyAns : Bool}
     {input : List Bool} {B₁ B₂ : ℕ}
     {c₁ c₂ : Cfg ((k + 1) + (k + 1)) Bool (LmtState (k + 1) State M) input}
     (hle : B₁ ≤ B₂) (h : ReachesWithin M emptyAns B₁ c₁ c₂) :
     ReachesWithin M emptyAns B₂ c₁ c₂ := by
-  obtain ⟨τ, heq, hr⟩ := h
-  refine ⟨τ, heq, fun s hs j => ?_⟩
+  obtain ⟨τ, heq, hr, hnb⟩ := h
+  refine ⟨τ, heq, fun s hs j => ?_, hnb⟩
   obtain ⟨hlo, hhi⟩ := hr s hs j
   omega
 
@@ -278,16 +288,22 @@ theorem apply_dataWriteAct_lmtCfg (st st' : Option (LmtState (k + 1) State M))
     apply_pairWorkAction_lmtCfg M st st' inPos dTapes mTapes heads out 0
       (fun j => (wr j, 0)) (fun _ => (none, 0)) (fun _ => rfl)
 
+/-- No scan-loop exit state is `.boot`. -/
+@[simp] theorem scanExit_ne_boot (id : ScanId (k + 1)) : scanExit M id ≠ .boot := by
+  cases id <;> dsimp only [scanExit] <;>
+    first | (intro h; cases h) | (split_ifs <;> intro h <;> cases h)
+
 theorem lmt_reaches_noop (emptyAns : Bool) {B : ℕ} {q q' : LmtState (k + 1) State M}
     {inPos : Fin (input.length + 2)} {dTapes mTapes : Fin (k + 1) → ℤ → Option Bool}
     {heads : Fin (k + 1) → ℤ} {out : List Bool}
     (hir : InRange B (lmtCfg M (some q) inPos dTapes mTapes heads out))
     (htr : lmtTr M emptyAns q (lmtCfg M (some q) inPos dTapes mTapes heads out).inputSymbol
-      (lmtCfg M (some q) inPos dTapes mTapes heads out).workTapeSymbols = noopAct (some q')) :
+      (lmtCfg M (some q) inPos dTapes mTapes heads out).workTapeSymbols = noopAct (some q'))
+    (hne : q' ≠ .boot := by simp) :
     ReachesWithin M emptyAns B
       (lmtCfg M (some q) inPos dTapes mTapes heads out)
       (lmtCfg M (some q') inPos dTapes mTapes heads out) := by
-  refine ReachesWithin.step ?_ hir hir
+  refine ReachesWithin.step ?_ hir hir (by simp [lmtCfg, hne])
   rw [step_of_state (q := q) rfl, lmtTM_tr, htr]
   exact apply_noopAct_lmtCfg M _ _ _ _ _ _ _
 
@@ -299,11 +315,12 @@ private theorem lmt_reaches_singleMove (emptyAns : Bool) {B : ℕ} {q q' : LmtSt
     (htr : lmtTr M emptyAns q (lmtCfg M (some q) inPos dTapes mTapes heads out).inputSymbol
       (lmtCfg M (some q) inPos dTapes mTapes heads out).workTapeSymbols =
       singleMoveAct i d (some q'))
-    (hupd : Function.update heads i (heads i + (d : ℤ)) = heads') :
+    (hupd : Function.update heads i (heads i + (d : ℤ)) = heads')
+    (hne : q' ≠ .boot := by simp) :
     ReachesWithin M emptyAns B
       (lmtCfg M (some q) inPos dTapes mTapes heads out)
       (lmtCfg M (some q') inPos dTapes mTapes heads' out) := by
-  refine ReachesWithin.step ?_ hir1 hir2
+  refine ReachesWithin.step ?_ hir1 hir2 (by simp [lmtCfg, hne])
   rw [step_of_state (q := q) rfl, lmtTM_tr, htr, apply_singleMoveAct_lmtCfg, hupd]
 
 theorem lmt_reaches_lockstep (emptyAns : Bool) {B : ℕ} {q q' : LmtState (k + 1) State M}
@@ -316,11 +333,12 @@ theorem lmt_reaches_lockstep (emptyAns : Bool) {B : ℕ} {q q' : LmtState (k + 1
       (lmtCfg M (some q) inPos dTapes mTapes heads out).workTapeSymbols =
       lockstepMoveAct dIn dW (some q'))
     (hin : moveInputPos inPos dIn = inPos')
-    (hhd : (fun i => heads i + (dW i : ℤ)) = heads') :
+    (hhd : (fun i => heads i + (dW i : ℤ)) = heads')
+    (hne : q' ≠ .boot := by simp) :
     ReachesWithin M emptyAns B
       (lmtCfg M (some q) inPos dTapes mTapes heads out)
       (lmtCfg M (some q') inPos' dTapes mTapes heads' out) := by
-  refine ReachesWithin.step ?_ hir1 hir2
+  refine ReachesWithin.step ?_ hir1 hir2 (by simp [lmtCfg, hne])
   rw [step_of_state (q := q) rfl, lmtTM_tr, htr, apply_lockstepMoveAct_lmtCfg, hin, hhd]
 
 end ActionApply
@@ -502,7 +520,11 @@ private theorem lmt_extFence_side (S : ℕ) (inPos : Fin (input.length + 2))
     ReachesWithin.step (by
       rw [step_of_state (q := markSt) rfl, lmtTM_tr, hm_mark, lmtCfg_wMark, Function.update_self,
         hm_end, cycleOptBoolInv_none, apply_markWriteAct_lmtCfg, Function.update_self, hm_upd])
-      (hir_m _ _) (hir_m _ _)
+      (hir_m _ _) (hir_m _ _) (by
+        simp only [lmtCfg, ne_eq, Option.some.injEq]
+        rintro rfl
+        have h := congrArg Action.state (hm_step none (fun _ => none))
+        simp [lmtTr, noopAct, singleMoveAct] at h)
   have h3 := lmt_reaches_singleMove M emptyAns (hir_m _ _) (hir_o _) (hm_step _ _) (by
     funext j
     by_cases hj : j = i

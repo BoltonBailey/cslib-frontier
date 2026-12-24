@@ -296,7 +296,8 @@ private theorem lmt_checkBlank_branch_step (S : ℕ) (inPos : Fin (input.length 
     (q qT qF : LmtState (k + 1) State M)
     (hq : ∀ inp w, lmtTr M emptyAns q inp w =
       if (wMark w i).isNone then noopAct (some qT) else noopAct (some qF))
-    (isNone : Bool) (hm : (fenceTape S z).isNone = isNone) :
+    (isNone : Bool) (hm : (fenceTape S z).isNone = isNone)
+    (hne : (if isNone then qT else qF) ≠ .boot := by simp) :
     ReachesWithin M emptyAns (S + 1)
       (lmtCfg M (some q) inPos dTapes (fun _ => fenceTape S)
         (Function.update (originHeads (k + 1)) i z) [])
@@ -312,7 +313,7 @@ private theorem lmt_checkBlank_branch_step (S : ℕ) (inPos : Fin (input.length 
       · rw [Function.update_of_ne hj]
         dsimp only [h0, originHeads]
         omega
-  refine lmt_reaches_noop M emptyAns hir ?_
+  refine lmt_reaches_noop M emptyAns hir ?_ hne
   rw [hq, lmtCfg_wMark, Function.update_self, hm]
   cases isNone <;> rfl
 
@@ -454,12 +455,12 @@ private theorem lmt_reaches_origin_inStep (S : ℕ) {q q' : LmtState (k + 1) Sta
         (originHeads (k + 1)) []).inputSymbol
       (lmtCfg M (some q) p dTapes (fun _ => fenceTape S)
         (originHeads (k + 1)) []).workTapeSymbols = lockstepMoveAct dIn (fun _ => 0) (some q'))
-    (hp : moveInputPos p dIn = p') :
+    (hp : moveInputPos p dIn = p') (hne : q' ≠ .boot := by simp) :
     ReachesWithin M emptyAns (S + 1)
       (lmtCfg M (some q) p dTapes (fun _ => fenceTape S) (originHeads (k + 1)) [])
       (lmtCfg M (some q') p' dTapes (fun _ => fenceTape S) (originHeads (k + 1)) []) :=
   lmt_reaches_lockstep M emptyAns (inRange_origin M S _ _ _) (inRange_origin M S _ _ _) htr hp
-    (by simp)
+    (by simp) hne
 
 /-- Forward `checkBlank` sweep across tapes `0, …, n - 1` when all are blank on `[-S, S]`. -/
 private theorem lmt_checkBlank_fwd_prefix (S : ℕ) (inPos : Fin (input.length + 2))

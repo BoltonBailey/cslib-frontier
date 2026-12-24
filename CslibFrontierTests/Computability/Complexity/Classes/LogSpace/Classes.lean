@@ -13,11 +13,12 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 
 /-!
-# LogSpace Counting, GapL, Modular, and Steve's Class Witnesses
+# LogSpace Counting, GapL, Modular, Symmetric, and Steve's Class Witnesses
 
-Consolidated concrete machine and boundary witnesses for `UL`, `GapL`, `ModL 1`, and `SC`.
+Consolidated concrete machine and boundary witnesses for `UL`, `GapL`, `ModL 1`, `SL`, and `SC`.
 -/
 
 set_option linter.privateModule false
@@ -300,3 +301,130 @@ example :
   exact ⟨hSC2, hSC, compl_mem_SCk hSC2, compl_mem_SC hSC, SC_subset_P_inter_PolyL hSC⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.LogSpace.Randomized.SC
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.LogSpace.SL
+
+open Cslib.Complexity Turing Turing.MultiTapeTM
+
+private def parityFwd (t : SymTransition 0 Bool (Bool × Bool)) : Prop :=
+  t.workMove = Fin.elim0 ∧
+    ((∃ par b b', t.fromState = (par, false) ∧ t.toState = (xor par b, false) ∧
+        t.inputMove = .right (.sym b) b') ∨
+      (∃ par, t.fromState = (par, false) ∧ t.toState = (par, true) ∧
+        t.inputMove = .stay .rightEnd))
+
+private def paritySTM : MultiTapeSTM 0 Bool (Bool × Bool) where
+  q₀ := (false, false)
+  accept q := q.1 && q.2
+  Tr t := parityFwd t ∨ parityFwd t.inv
+  symmetric _ h := h.elim (fun h => .inr (by simpa using h)) .inl
+
+private def parityInv (w : List Bool) (c : SymCfg 0 Bool (Bool × Bool) w) : Prop :=
+  c.state.1 = decide ((w.take (c.inputPos.val - 1)).count true % 2 = 1) ∧
+    1 ≤ c.inputPos.val ∧ (c.state.2 = true → c.inputPos.val = w.length + 1)
+
+private theorem parityFwd_inv_iff {w : List Bool} {t : SymTransition 0 Bool (Bool × Bool)}
+    {c₁ c₂ : SymCfg 0 Bool (Bool × Bool) w} (ht : parityFwd t) (hs : t.Step c₁ c₂) :
+    parityInv w c₁ ↔ parityInv w c₂ := by
+  rcases ht with ⟨-, ⟨par, b, b', hf, hto, him⟩ | ⟨par, hf, hto, him⟩⟩
+  · rcases hs with ⟨h1, h2, hpos, -⟩
+    rw [him] at hpos; rcases hpos with ⟨hstep, hsym, -⟩
+    have hlo : 1 ≤ c₁.inputPos.val ∧ c₁.inputPos.val ≤ w.length ∧
+        w[c₁.inputPos.val - 1]? = some b := by
+      by_cases h0 : c₁.inputPos.val = 0
+      · simp [inputSymAt, h0] at hsym
+      · by_cases hle : c₁.inputPos.val ≤ w.length
+        · simp only [inputSymAt, h0, hle, ↓reduceDIte, InputSym.sym.injEq] at hsym
+          exact ⟨by omega, hle, by rw [List.getElem?_eq_getElem (by omega), hsym]⟩
+        · simp [inputSymAt, h0, hle] at hsym
+    have htake : w.take (c₂.inputPos.val - 1) = w.take (c₁.inputPos.val - 1) ++ [b] := by
+      rw [show c₂.inputPos.val - 1 = (c₁.inputPos.val - 1) + 1 by omega,
+        List.take_add_one, hlo.2.2, Option.toList_some]
+    have hcnt : (w.take (c₂.inputPos.val - 1)).count true =
+        (w.take (c₁.inputPos.val - 1)).count true + if b then 1 else 0 := by
+      rw [htake, List.count_append, List.count_singleton]; cases b <;> rfl
+    simp only [parityInv, h1, h2, hf, hto, hcnt, Bool.false_eq_true, false_implies, and_true]
+    have hodd : decide (((w.take (c₁.inputPos.val - 1)).count true + if b then 1 else 0) % 2 = 1) =
+        xor (decide ((w.take (c₁.inputPos.val - 1)).count true % 2 = 1)) b := by
+      by_cases h : (w.take (c₁.inputPos.val - 1)).count true % 2 = 1 <;>
+        cases b <;> simp [h] <;> omega
+    rw [hodd]
+    exact ⟨fun ⟨hp, _⟩ => ⟨by rw [hp], by omega⟩,
+      fun ⟨hp, _⟩ => ⟨Bool.xor_left_inj.mp hp, hlo.1⟩⟩
+  · rcases hs with ⟨h1, h2, hpos, -⟩
+    rw [him] at hpos; rcases hpos with ⟨hpeq, hsym⟩
+    have hend : c₁.inputPos.val = w.length + 1 := by
+      by_cases h0 : c₁.inputPos.val = 0
+      · simp [inputSymAt, h0] at hsym
+      · by_cases hle : c₁.inputPos.val ≤ w.length
+        · simp [inputSymAt, h0, hle] at hsym
+        · have := c₁.inputPos.isLt; omega
+    simp only [parityInv, h1, h2, hf, hto, hpeq, hend, Bool.false_eq_true, false_implies,
+      true_implies, and_true]
+
+/-- Concrete non-trivial `MultiTapeSTM` witness placing odd bit-string parity in `SL encBits`,
+plus an explicit asymmetric `PeekingMultiTapeNTM` failing `IsSymmetric` and step symmetry. -/
+example :
+    ({w : List Bool | w.count true % 2 = 1} ∈ SL encBits) ∧
+    paritySTM.Accepts [true] ∧ ¬ paritySTM.Accepts [true, true] ∧
+    paritySTM.Accepts [true, false, true, true] ∧
+    ∃ M : PeekingMultiTapeNTM 0 Bool Bool,
+      ¬ M.IsSymmetric ∧ ∃ c₁ c₂ : SymCfg 0 Bool Bool [], M.Step c₁ c₂ ∧ ¬ M.Step c₂ c₁ := by
+  have hacc_iff (w : List Bool) : paritySTM.Accepts w ↔ w.count true % 2 = 1 := by
+    constructor
+    · rintro ⟨c, hreach, hacc⟩
+      have hinv : parityInv w c := by
+        clear hacc
+        induction hreach with
+        | refl => exact ⟨rfl, le_rfl, fun h => Bool.noConfusion h⟩
+        | tail _ hstep ih =>
+          obtain ⟨t, ht | ht, hs⟩ := hstep
+          · exact (parityFwd_inv_iff ht hs).mp ih
+          · exact (parityFwd_inv_iff ht ((t.step_inv_iff _ _).mpr hs)).mpr ih
+      have hst : c.state.1 = true ∧ c.state.2 = true := Bool.and_eq_true_iff.mp hacc
+      have hpar := hinv.1
+      rw [hst.1, hinv.2.2 hst.2, Nat.add_sub_cancel, List.take_length] at hpar
+      exact of_decide_eq_true hpar.symm
+    · intro hodd
+      have hwalk (m : ℕ) (hm : m ≤ w.length) :
+          Relation.ReflTransGen paritySTM.Step (paritySTM.initCfg w)
+            ⟨(decide ((w.take m).count true % 2 = 1), false), ⟨m + 1, by omega⟩,
+              Fin.elim0, Fin.elim0⟩ := by
+        induction m with
+        | zero =>
+          have h0 : (⟨(decide ((w.take 0).count true % 2 = 1), false), ⟨1, by omega⟩,
+              Fin.elim0, Fin.elim0⟩ : SymCfg 0 Bool (Bool × Bool) w) = paritySTM.initCfg w :=
+            SymCfg.ext rfl (Fin.ext rfl) (funext fun i => Fin.elim0 i) (funext fun i => Fin.elim0 i)
+          exact h0.symm ▸ .refl
+        | succ m ih =>
+          refine (ih (by omega)).tail ⟨⟨_, _, .right (.sym (w[m]'(by omega)))
+            (inputSymAt w ⟨m + 2, by omega⟩), Fin.elim0⟩, .inl ⟨rfl, .inl ⟨_, w[m]'(by omega),
+            inputSymAt w ⟨m + 2, by omega⟩, rfl, ?_, rfl⟩⟩, rfl, rfl,
+            ⟨rfl, ?_, rfl⟩, fun i => Fin.elim0 i⟩
+          · rw [List.take_succ_eq_append_getElem (by omega), List.count_append,
+              List.count_singleton]
+            generalize w[m]'(by omega) = b
+            cases b
+            · simp
+            · by_cases h : (w.take m).count true % 2 = 1 <;> simp [h] <;> omega
+          · simp [inputSymAt, show m + 1 ≤ w.length by omega]
+      refine ⟨⟨(true, true), ⟨w.length + 1, by omega⟩, Fin.elim0, Fin.elim0⟩, ?_, rfl⟩
+      have hlast := hwalk w.length le_rfl
+      rw [List.take_length, decide_eq_true hodd] at hlast
+      refine hlast.tail ⟨⟨(true, false), (true, true), .stay .rightEnd, Fin.elim0⟩,
+        .inl ⟨rfl, .inr ⟨true, rfl, rfl, rfl⟩⟩, rfl, rfl, ⟨rfl, ?_⟩, fun i => Fin.elim0 i⟩
+      simp [inputSymAt]
+  let asym : PeekingMultiTapeNTM 0 Bool Bool :=
+    { q₀ := false, accept := id
+      Tr := fun t => t = ⟨false, true, .stay .rightEnd, Fin.elim0⟩ }
+  refine ⟨⟨0, Bool × Bool, inferInstance, paritySTM, 0, fun w =>
+      ⟨fun _ => by simp [PeekingMultiTapeNTM.RunPath.totalWorkSpace, MultiTapeNTM.RunPath.space],
+        (hacc_iff w).symm⟩⟩,
+    (hacc_iff _).mpr rfl, fun h => by have := (hacc_iff _).mp h; simp at this,
+    (hacc_iff _).mpr rfl, asym,
+    fun h => Bool.noConfusion (congrArg SymTransition.fromState (h _ rfl)),
+    ⟨false, 1, Fin.elim0, Fin.elim0⟩, ⟨true, 1, Fin.elim0, Fin.elim0⟩,
+    ⟨⟨false, true, .stay .rightEnd, Fin.elim0⟩, rfl, rfl, rfl, ⟨rfl, rfl⟩, fun i => Fin.elim0 i⟩,
+    fun ⟨t, ht, hs⟩ => by subst ht; exact Bool.noConfusion hs.1⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.LogSpace.SL

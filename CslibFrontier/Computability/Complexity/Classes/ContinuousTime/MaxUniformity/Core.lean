@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.Vect
 import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
 import CslibFrontier.Computability.Circuit.CastLE
 import CslibFrontier.Computability.Circuit.Encoding.LogSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 import CslibFrontier.Tactic.LogSpace
@@ -470,20 +471,6 @@ private theorem mem_LogspaceUniformAC_zero_findIdx_query (P : ℕ → ℕ → Bo
   exact ComputableInLogSpace.bool_and (ComputableInLogSpace.bool_and hp (by logspace))
     (by logspace)
 
-/-- Logspace test-bit query `(k, n) ↦ n.testBit k` on unary inputs. -/
-private theorem computableInLogSpace_unaryTestBit :
-    ComputableInLogSpace (fun p : ℕ × ℕ => p.2.testBit p.1)
-      (encProd encUnary encUnary) encBool := by
-  have hbin : ComputableInLogSpace (fun p : ℕ × ℕ => (p.2).bits)
-      (encProd encUnary encUnary) encBits :=
-    (ComputableInLogSpace.unaryToBinary (by logspace :
-      ComputableInLogSpace (fun p : ℕ × ℕ => p.2)
-        (encProd encUnary encUnary) encUnary)).encoding_comp
-  exact (show ComputableInLogSpace (fun p : ℕ × ℕ => ((p.2).bits.drop p.1).headD false)
-      (encProd encUnary encUnary) encBool by logspace).congr_fun fun p => by
-    simp only [List.headD_eq_head?, List.head?_drop, ← List.getD_eq_getElem?_getD,
-      BinarySub.bits_getD]
-
 /-- Uniform `NC¹` decoding of `bs.findIdx id` (`LogspaceUniformAC 0 ⊆ LogspaceUniformNC 1`). -/
 theorem maxDecode_uniform :
     BitComputableIn nc1Discipline.paramClass encBits encNat (fun bs => bs.findIdx id) := by
@@ -500,7 +487,8 @@ theorem maxDecode_uniform :
       simp only [outputBitLanguage, encBitQuery, encNat_apply, getElem?_bits_eq_some_true_iff]
     rw [hlang]
     exact mem_LogspaceUniformAC_zero_findIdx_query (fun j k => k.testBit j)
-      computableInLogSpace_unaryTestBit
+      (ComputableInLogSpace.unaryTestBit (ComputableInLogSpace.snd _ _)
+        (ComputableInLogSpace.fst _ _))
   · have hQ : ComputableInLogSpace (fun p : ℕ × ℕ => decide (p.1 < p.2.size))
         (encProd encUnary encUnary) encBool := by logspace
     have hlang : outputLenLanguage encBits encNat (fun bs => bs.findIdx id) =
