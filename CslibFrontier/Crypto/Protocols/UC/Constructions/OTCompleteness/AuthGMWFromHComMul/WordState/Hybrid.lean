@@ -93,7 +93,8 @@ structure AGMW2HybridWordState : Type where
   party1 : AGMWPartyWordState := {}
   deriving DecidableEq, Repr
 
-private def AGMWPartyWordState.toAGMWPartyState (p : AGMWPartyWordState) : AGMWPartyState where
+/-- Interpret an association-list party word state as `AGMWPartyState`. -/
+@[expose] def AGMWPartyWordState.toAGMWPartyState (p : AGMWPartyWordState) : AGMWPartyState where
   wireCmd w := p.wireCmd.lookup w
   inputVal w := p.inputVal.lookup w
   openVote w r := p.openVote.contains (w, r)
@@ -117,11 +118,13 @@ private def AGMWPartyWordState.toAGMWPartyState (p : AGMWPartyWordState) : AGMWP
     (p : AGMWPartyWordState) : AGMW2HybridWordState :=
   if i = 0 then { st with party0 := p } else { st with party1 := p }
 
-private def AGMW2HybridWordState.toAGMW2HybridState (st : AGMW2HybridWordState) :
+/-- Interpret `AGMW2HybridWordState` as the per-party table `Fin 2 → AGMWPartyState`. -/
+@[expose] def AGMW2HybridWordState.toAGMW2HybridState (st : AGMW2HybridWordState) :
     Fin 2 → AGMWPartyState :=
   fun i => (st.partyList i).toAGMWPartyState
 
-private theorem agmwPartyState_eq {p₁ p₂ : AGMWPartyState}
+/-- Field-wise extensionality for `AGMWPartyState`. -/
+theorem agmwPartyState_eq {p₁ p₂ : AGMWPartyState}
     (h1 : p₁.wireCmd = p₂.wireCmd) (h2 : p₁.inputVal = p₂.inputVal)
     (h3 : p₁.openVote = p₂.openVote) (h4 : p₁.zeroCommitted = p₂.zeroCommitted)
     (h5 : p₁.started = p₂.started) (h6 : p₁.shareCommitted = p₂.shareCommitted)
@@ -382,7 +385,8 @@ private theorem agmwPartyState_eq {p₁ p₂ : AGMWPartyState}
 
 /-! ### Exact UC execution equivalence -/
 
-private theorem toAGMW2HybridState_setParty (st : AGMW2HybridWordState) (i : Fin 2)
+/-- `setParty` interprets to `Function.update` on the per-party table. -/
+theorem toAGMW2HybridState_setParty (st : AGMW2HybridWordState) (i : Fin 2)
     (p : AGMWPartyWordState) :
     (st.setParty i p).toAGMW2HybridState =
       Function.update st.toAGMW2HybridState i p.toAGMWPartyState := by
@@ -392,7 +396,8 @@ private theorem toAGMW2HybridState_setParty (st : AGMW2HybridWordState) (i : Fin
     simp [AGMW2HybridWordState.toAGMW2HybridState, AGMW2HybridWordState.setParty,
       AGMW2HybridWordState.partyList]
 
-private theorem toAGMW2HybridState_setReady (C : Finset (Fin 2)) (w : ℕ)
+/-- `agmwSetReadyWord` interprets to `agmwSetReady`. -/
+theorem toAGMW2HybridState_setReady (C : Finset (Fin 2)) (w : ℕ)
     (st : AGMW2HybridWordState) :
     (agmwSetReadyWord C w st).toAGMW2HybridState = agmwSetReady C w st.toAGMW2HybridState := by
   funext i
@@ -409,7 +414,8 @@ private theorem toAGMW2HybridState_setReady (C : Finset (Fin 2)) (w : ℕ)
     funext w'; by_cases hw : w' = w <;>
       simp [AGMWPartyWordState.toAGMWPartyState, hw]
 
-private theorem toAGMW2HybridState_setAbort (C : Finset (Fin 2)) (st : AGMW2HybridWordState) :
+/-- `agmwSetAbortWord` interprets to `agmwSetAbort`. -/
+theorem toAGMW2HybridState_setAbort (C : Finset (Fin 2)) (st : AGMW2HybridWordState) :
     (agmwSetAbortWord C st).toAGMW2HybridState = agmwSetAbort C st.toAGMW2HybridState := by
   funext i
   dsimp only [AGMW2HybridWordState.toAGMW2HybridState, agmwSetAbortWord, agmwSetAbort,
@@ -457,7 +463,8 @@ private theorem toAGMWPartyState_stepInput (c : ℕ) (i : Fin 2) (x : AuthGMWInp
     · simp only [Bool.and_eq_true, decide_eq_true_eq, eq_false h, ↓reduceIte]
       split_ifs <;> rfl
 
-private theorem agmwGuards_toAGMWPartyState (c : ℕ) (p : AGMWPartyWordState) (w : ℕ) (r : Fin 2)
+/-- Every word-state guard agrees with its `AGMWPartyState` counterpart under `toAGMWPartyState`. -/
+theorem agmwGuards_toAGMWPartyState (c : ℕ) (p : AGMWPartyWordState) (w : ℕ) (r : Fin 2)
     (op : AuthGMWWireOp 2) :
     agmwStartWireGuardWord c p w op = agmwStartWireGuard c p.toAGMWPartyState w op ∧
       agmwFinishAndGuardWord c p w = agmwFinishAndGuard c p.toAGMWPartyState w ∧

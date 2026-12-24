@@ -12,15 +12,17 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Party/Network Word Codecs and Oracle-PPT Helpers for `authGMW2HybridWord`
 
 Defines the total `Decoder` codecs (`encAGMWPartyWordState`, `agmwPartyWordStateDecoder`,
-`encAGMW2HybridWordState`, `agmw2HybridWordStateDecoder`) and polynomial-time / strict
-oracle-PPT step lemmas (`computable_agmwPartyStepInput`, `oppt_agmwNetHandleWord`) for
-`AuthGMWFromHComMul.WordState` (#1212).
+`encAGMW2HybridWordState`, `agmw2HybridWordStateDecoder`), shared encoded-length bounds
+(`length_encAGMWPartyWordState_setParty_le`, `length_hcomMulPartyPort_query_le`), and
+polynomial-time / strict oracle-PPT step lemmas (`computable_agmwPartyStepInput`,
+`oppt_agmwNetHandleWord`) for `AuthGMWFromHComMul.WordState` (#1212).
 -/
 
 public section
@@ -69,7 +71,8 @@ dec_structure encAGMW2HybridWordState agmw2HybridWordStateDecoder : AGMW2HybridW
     | input _ => rfl
     | gate g => cases g <;> simp [agmwDepsReady]
 
-@[local fun_prop] private theorem computable_agmwAsAnd :
+/-- `agmwAsAnd` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwAsAnd :
     ComputableInPolyTime agmwAsAnd (encAuthGMWWireOp 2)
       (encSilentOption (encProd encNat encNat)) := by
   have h := authGMWWireOp_cases_poly 2
@@ -85,58 +88,72 @@ dec_structure encAGMW2HybridWordState agmw2HybridWordStateDecoder : AGMW2HybridW
     | input _ => rfl
     | gate g => cases g <;> rfl
 
-@[local fun_prop] private theorem computable_agmwSlotShare :
+/-- `agmwSlotShare` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSlotShare :
     ComputableInPolyTime agmwSlotShare encNat encNat := by realize_ppt [agmwSlotShare]
 
-@[local fun_prop] private theorem computable_agmwSlotLocAnd :
+/-- `agmwSlotLocAnd` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSlotLocAnd :
     ComputableInPolyTime agmwSlotLocAnd encNat encNat := by realize_ppt [agmwSlotLocAnd]
 
-@[local fun_prop] private theorem computable_agmwSlotMulAB :
+/-- `agmwSlotMulAB` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSlotMulAB :
     ComputableInPolyTime agmwSlotMulAB encNat encNat := by realize_ppt [agmwSlotMulAB]
 
-@[local fun_prop] private theorem computable_agmwSlotMulBA :
+/-- `agmwSlotMulBA` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSlotMulBA :
     ComputableInPolyTime agmwSlotMulBA encNat encNat := by realize_ppt [agmwSlotMulBA]
 
-@[local fun_prop] private theorem computable_agmwSlotPad :
+/-- `agmwSlotPad` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSlotPad :
     ComputableInPolyTime (fun p : ℕ × Fin 2 => agmwSlotPad p.1 p.2)
       (encProd encNat (encFinEnum (Fin 2))) encNat := by
   realize_ppt [agmwSlotPad]
 
-@[local fun_prop] private theorem computable_agmwMulAB :
+/-- `agmwMulAB` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwMulAB :
     ComputableInPolyTime agmwMulAB encNat encNat := by realize_ppt [agmwMulAB]
 
-@[local fun_prop] private theorem computable_agmwMulBA :
+/-- `agmwMulBA` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwMulBA :
     ComputableInPolyTime agmwMulBA encNat encNat := by realize_ppt [agmwMulBA]
 
-@[local fun_prop] private theorem computable_agmwMulPad :
+/-- `agmwMulPad` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwMulPad :
     ComputableInPolyTime (fun p : ℕ × Fin 2 => agmwMulPad p.1 p.2)
       (encProd encNat (encFinEnum (Fin 2))) encNat := by
   realize_ppt [agmwMulPad]
 
-@[local fun_prop] private theorem computable_agmwSpecAB :
+/-- `agmwSpecAB` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSpecAB :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => agmwSpecAB p.1 p.2.1 p.2.2)
       (encProd encNat (encProd encNat encNat)) encMulSpec := by
   realize_ppt [agmwSpecAB]
 
-@[local fun_prop] private theorem computable_agmwSpecBA :
+/-- `agmwSpecBA` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSpecBA :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => agmwSpecBA p.1 p.2.1 p.2.2)
       (encProd encNat (encProd encNat encNat)) encMulSpec := by
   realize_ppt [agmwSpecBA]
 
-@[local fun_prop] private theorem computable_agmwSpecPad :
+/-- `agmwSpecPad` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSpecPad :
     ComputableInPolyTime (fun p : ℕ × Fin 2 => agmwSpecPad p.1 p.2)
       (encProd encNat (encFinEnum (Fin 2))) encMulSpec := by
   realize_ppt [agmwSpecPad, agmwSlotZero]
 
-@[local fun_prop] private theorem computable_agmwLinAnd :
+/-- `agmwLinAnd` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwLinAnd :
     ComputableInPolyTime agmwLinAnd encNat (encList encNat) := by realize_ppt [agmwLinAnd]
 
-@[local fun_prop] private theorem computable_agmwLinOpen :
+/-- `agmwLinOpen` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwLinOpen :
     ComputableInPolyTime (fun p : ℕ × Fin 2 => agmwLinOpen p.1 p.2)
       (encProd encNat (encFinEnum (Fin 2))) (encList encNat) := by
   realize_ppt [agmwLinOpen]
 
-@[local fun_prop] private theorem computable_agmwGateOpen :
+/-- `agmwGateOpen` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwGateOpen :
     ComputableInPolyTime
       (fun p : (Fin 2 × ℕ) × AuthGMWWireOp 2 => agmwGateOpen p.1.1 p.1.2 p.2)
       (encProd (encProd (encFinEnum (Fin 2)) encNat) (encAuthGMWWireOp 2))
@@ -225,7 +242,8 @@ dec_structure encAGMW2HybridWordState agmw2HybridWordStateDecoder : AGMW2HybridW
     fun p : AuthGMWWireOp 2 × AuthGMWWireOp 2 =>
       congrArg encBool (by simp [hiff])
 
-@[local fun_prop] private theorem computable_agmwExtractMulShare :
+/-- `agmwExtractMulShare` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwExtractMulShare :
     ComputableInPolyTime agmwExtractMulShare (encSilentOption encHComMulOutput)
       (encSilentOption encBool) := by
   have helim := encHComMulOutput_elim_polyTime
@@ -251,7 +269,8 @@ dec_structure encAGMW2HybridWordState agmw2HybridWordStateDecoder : AGMW2HybridW
     (ComputableInPolyTime.const (none : Option Bool)) hsub).of_enc_eq fun o => by
       cases o with | none => rfl | some x => cases x <;> rfl
 
-@[local fun_prop] private theorem computable_agmwExtractOpened :
+/-- `agmwExtractOpened` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwExtractOpened :
     ComputableInPolyTime agmwExtractOpened (encSilentOption encHComMulOutput)
       (encSilentOption encBool) := by
   have helim := encHComMulOutput_elim_polyTime
@@ -492,21 +511,24 @@ private theorem computable_agmwPartyStepInputKey {cap : ℕ → ℕ}
       (encFinEnum (Fin 2)) encBool := .of_finite _
   realize_ppt [AGMW2HybridWordState.setParty]
 
-@[local fun_prop] private theorem computable_agmwSetReadyWord :
+/-- `agmwSetReadyWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSetReadyWord :
     ComputableInPolyTime (fun p : (Finset (Fin 2) × ℕ) × AGMW2HybridWordState =>
         agmwSetReadyWord p.1.1 p.1.2 p.2)
       (encProd (encProd (encFinite (Finset (Fin 2))) encNat) encAGMW2HybridWordState)
       encAGMW2HybridWordState := by
   realize_ppt [agmwSetReadyWord]
 
-@[local fun_prop] private theorem computable_agmwSetAbortWord :
+/-- `agmwSetAbortWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSetAbortWord :
     ComputableInPolyTime (fun p : Finset (Fin 2) × AGMW2HybridWordState =>
         agmwSetAbortWord p.1 p.2)
       (encProd (encFinite (Finset (Fin 2))) encAGMW2HybridWordState)
       encAGMW2HybridWordState := by
   realize_ppt [agmwSetAbortWord]
 
-@[local fun_prop] private theorem computable_agmwStartWireGuardWord :
+/-- `agmwStartWireGuardWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwStartWireGuardWord :
     ComputableInPolyTime
       (fun p : (ℕ × AGMWPartyWordState) × (ℕ × AuthGMWWireOp 2) =>
         agmwStartWireGuardWord p.1.1 p.1.2 p.2.1 p.2.2)
@@ -519,7 +541,8 @@ private theorem computable_agmwPartyStepInputKey {cap : ℕ → ℕ}
     ComputableInPolyTime.binary_lt' (by realize_ppt) (by realize_ppt)
   realize_ppt [agmwStartWireGuardWord]
 
-@[local fun_prop] private theorem computable_agmwFinishAndGuardWord :
+/-- `agmwFinishAndGuardWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwFinishAndGuardWord :
     ComputableInPolyTime
       (fun p : (ℕ × AGMWPartyWordState) × ℕ => agmwFinishAndGuardWord p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encAGMWPartyWordState) encNat) encBool := by
@@ -529,7 +552,8 @@ private theorem computable_agmwPartyStepInputKey {cap : ℕ → ℕ}
     ComputableInPolyTime.binary_lt' (by realize_ppt) (by realize_ppt)
   realize_ppt [agmwFinishAndGuardWord]
 
-@[local fun_prop] private theorem computable_agmwFinalizeGuardWord :
+/-- `agmwFinalizeGuardWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwFinalizeGuardWord :
     ComputableInPolyTime
       (fun p : (ℕ × AGMWPartyWordState) × (ℕ × AuthGMWWireOp 2) =>
         agmwFinalizeGuardWord p.1.1 p.1.2 p.2.1 p.2.2)
@@ -542,36 +566,44 @@ private theorem computable_agmwPartyStepInputKey {cap : ℕ → ℕ}
     ComputableInPolyTime.binary_lt' (by realize_ppt) (by realize_ppt)
   realize_ppt [agmwFinalizeGuardWord]
 
+/-- Encoding `((c, p), (w, r))` of the arguments of the opening guards
+`agmwStartOpenGuardWord`, `agmwSendOpenGuardWord`, and `agmwFinalizeOpenGuardWord`. -/
+abbrev encAGMWOpenGuardArg : (ℕ × AGMWPartyWordState) × (ℕ × Fin 2) ↪ List Bool :=
+  encProd (encProd encNat encAGMWPartyWordState) (encProd encNat (encFinEnum (Fin 2)))
+
 private theorem computable_agmwOpenGuard_lt :
     ComputableInPolyTime
       (fun p : (ℕ × AGMWPartyWordState) × (ℕ × Fin 2) => decide (p.2.1 < p.1.1))
-      (encProd (encProd encNat encAGMWPartyWordState) (encProd encNat (encFinEnum (Fin 2))))
+      encAGMWOpenGuardArg
       encBool :=
   ComputableInPolyTime.binary_lt' (by realize_ppt) (by realize_ppt)
 
-@[local fun_prop] private theorem computable_agmwStartOpenGuardWord :
+/-- `agmwStartOpenGuardWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwStartOpenGuardWord :
     ComputableInPolyTime
       (fun p : (ℕ × AGMWPartyWordState) × (ℕ × Fin 2) =>
         agmwStartOpenGuardWord p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encNat encAGMWPartyWordState) (encProd encNat (encFinEnum (Fin 2))))
+      encAGMWOpenGuardArg
       encBool := by
   have _ := computable_agmwOpenGuard_lt
   realize_ppt [agmwStartOpenGuardWord]
 
-@[local fun_prop] private theorem computable_agmwSendOpenGuardWord :
+/-- `agmwSendOpenGuardWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwSendOpenGuardWord :
     ComputableInPolyTime
       (fun p : (ℕ × AGMWPartyWordState) × (ℕ × Fin 2) =>
         agmwSendOpenGuardWord p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encNat encAGMWPartyWordState) (encProd encNat (encFinEnum (Fin 2))))
+      encAGMWOpenGuardArg
       encBool := by
   have _ := computable_agmwOpenGuard_lt
   realize_ppt [agmwSendOpenGuardWord]
 
-@[local fun_prop] private theorem computable_agmwFinalizeOpenGuardWord :
+/-- `agmwFinalizeOpenGuardWord` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwFinalizeOpenGuardWord :
     ComputableInPolyTime
       (fun p : (ℕ × AGMWPartyWordState) × (ℕ × Fin 2) =>
         agmwFinalizeOpenGuardWord p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encNat encAGMWPartyWordState) (encProd encNat (encFinEnum (Fin 2))))
+      encAGMWOpenGuardArg
       encBool := by
   have _ := computable_agmwOpenGuard_lt
   realize_ppt [agmwFinalizeOpenGuardWord]
@@ -1116,28 +1148,31 @@ private theorem oppt_netStartOpen {cap : ℕ → ℕ}
       (fun x : HybridNetCtx × (Fin 2 × ℕ × Fin 2) => (x.1.1, ⟨x.1.2, x.2.1, x.2.2.1, x.2.2.2⟩))
       _ (encProd (encPPTParam 2) encAGMWNetOpenCtx)))
 
-private def agmwNetQTag (q : AGMWNetQ) : Fin 8 :=
+/-- Constructor tag of an outer scheduling query `q : AGMWNetQ`. -/
+@[expose] def agmwNetQTag (q : AGMWNetQ) : Fin 8 :=
   encAGMWNetQ_elim q (fun _ => 0) (fun _ => 1) (fun _ => 2) (fun _ => 3) (fun _ => 4)
     (fun _ => 5) (fun _ => 6) (fun _ => 7)
 
-private theorem computable_agmwNetQTag :
-    ComputableInPolyTime (fun x : HybridNetCtx × AGMWNetQ => agmwNetQTag x.2)
-      (encProd (encProd (encPPTParam 2) encAGMW2HybridWordState) agmwNetPort.query)
-      (encFinEnum (Fin 8)) :=
-  (encAGMWNetQ_elim_polyTime (encP := encProd (encPPTParam 2) encAGMW2HybridWordState)
-    (encE := encFinEnum (Fin 8))
+/-- `agmwNetQTag` is computable in polynomial time. -/
+theorem computable_agmwNetQTag :
+    ComputableInPolyTime agmwNetQTag agmwNetPort.query (encFinEnum (Fin 8)) :=
+  ((encAGMWNetQ_elim_polyTime (encP := encUnit) (encE := encFinEnum (Fin 8))
     (g0 := fun _ => 0) (g1 := fun _ => 1) (g2 := fun _ => 2) (g3 := fun _ => 3)
     (g4 := fun _ => 4) (g5 := fun _ => 5) (g6 := fun _ => 6) (g7 := fun _ => 7)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq fun _ => rfl
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).comp
+      ((ComputableInPolyTime.const ()).prod .id')).of_enc_eq fun _ => rfl
 
-private def agmwNetQArgs (q : AGMWNetQ) : Fin 2 × ℕ × AuthGMWWireOp 2 × Fin 2 :=
-  encAGMWNetQ_elim q (fun i => (i, 0, .input 0, 0)) (fun p => (p.1, p.2.1, p.2.2, 0))
-    (fun p => (p.1, p.2, .input 0, 0)) (fun p => (0, p.1, p.2, 0))
-    (fun p => (p.1, p.2.1, .input 0, p.2.2)) (fun p => (0, p.1, .input 0, p.2))
-    (fun p => (0, p.1, .input 0, p.2)) (fun _ => (0, 0, .input 0, 0))
+/-- Uniform argument tuple `(party, wire, op, role)` of an outer scheduling query (unused slots are
+`0` / `.input 0`). -/
+@[expose] def agmwNetQArgs (q : AGMWNetQ) : Fin 2 × ℕ × AuthGMWWireOp 2 × Fin 2 :=
+  encAGMWNetQ_elim q (fun i => (i, 0, .input 0, 0)) (fun ⟨i, w, op⟩ => (i, w, op, 0))
+    (fun ⟨i, w⟩ => (i, w, .input 0, 0)) (fun ⟨w, op⟩ => (0, w, op, 0))
+    (fun ⟨i, w, r⟩ => (i, w, .input 0, r)) (fun ⟨w, r⟩ => (0, w, .input 0, r))
+    (fun ⟨w, r⟩ => (0, w, .input 0, r)) (fun _ => (0, 0, .input 0, 0))
 
-@[local fun_prop] private theorem computable_agmwNetQArgs :
+/-- `agmwNetQArgs` is computable in polynomial time. -/
+@[fun_prop] theorem computable_agmwNetQArgs :
     ComputableInPolyTime agmwNetQArgs agmwNetPort.query
       (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd (encAuthGMWWireOp 2)
         (encFinEnum (Fin 2))))) := by
@@ -1188,7 +1223,8 @@ theorem oppt_agmwNetHandleWord {cap : ℕ → ℕ}
     | 7 => fun x => ProbOracleComp.lowerWith (WordInterface.net hcomMulPartyPort) x.1.1.replyBound
         (.pure (AGMWNetR.ack, agmwSetAbortWord x.1.1.corrupted x.1.2))
   let E := encProd (encProd (encPPTParam 2) encAGMW2HybridWordState) agmwNetPort.query
-  refine (IsOraclePPTOn.finite_cases computable_agmwNetQTag (branch := branch) fun choice =>
+  refine (IsOraclePPTOn.finite_cases (computable_agmwNetQTag.comp (.snd _ _)) (branch := branch)
+    fun choice =>
     ?_).congr fun x _ _ _ => ?_
   · fin_cases choice <;> dsimp only [branch]
     · exact oppt_netInitZero.preprocess (input := E)
@@ -1214,6 +1250,97 @@ theorem oppt_agmwNetHandleWord {cap : ℕ → ℕ}
   · rcases x with ⟨⟨p, st⟩, q⟩
     cases q <;> simp [branch, agmwNetHandleWord, agmwNetQTag, agmwNetQArgs, encAGMWNetQ_elim,
       encAGMWNetQ_toSum]
+
+/-! ### Shared encoded-length bounds -/
+
+/-- Replacing party `i`'s word state by one at most `d` bits longer grows the encoded
+`AGMW2HybridWordState` by at most `2 * d` bits. -/
+theorem length_encAGMWPartyWordState_setParty_le (st : AGMW2HybridWordState) (i : Fin 2)
+    (p' : AGMWPartyWordState) {d : ℕ}
+    (hp : (encAGMWPartyWordState p').length ≤
+      (encAGMWPartyWordState (st.partyList i)).length + d) :
+    (encAGMW2HybridWordState (st.setParty i p')).length ≤
+      (encAGMW2HybridWordState st).length + 2 * d := by
+  fin_cases i
+  · change (encAGMWPartyWordState p').length ≤ (encAGMWPartyWordState st.party0).length + d at hp
+    change (encAGMW2HybridWordState { st with party0 := p' }).length ≤ _
+    enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields]
+  · change (encAGMWPartyWordState p').length ≤ (encAGMWPartyWordState st.party1).length + d at hp
+    change (encAGMW2HybridWordState { st with party1 := p' }).length ≤ _
+    enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields]
+
+private theorem length_encNat_lin_le (a b w : ℕ) :
+    (encNat (a * w + b)).length ≤ (encNat a).length + (encNat w).length + b :=
+  (length_encNat_add_le _ _).trans (by grw [length_encNat_mul_le])
+
+/-- Binary length of `6 * w + b` is at most `|encNat w| + b + 4`. -/
+theorem length_encNat_lin6 (b w : ℕ) :
+    (encNat (6 * w + b)).length ≤ (encNat w).length + b + 4 :=
+  (length_encNat_lin_le 6 b w).trans (by
+    have : (encNat 6).length ≤ 4 := by decide
+    omega)
+
+/-- Binary length of `4 * w + b` is at most `|encNat w| + b + 4`. -/
+theorem length_encNat_lin4 (b w : ℕ) :
+    (encNat (4 * w + b)).length ≤ (encNat w).length + b + 4 :=
+  (length_encNat_lin_le 4 b w).trans (by
+    have : (encNat 4).length ≤ 4 := by decide
+    omega)
+
+/-- An `hcomMulPartyPort` query costs at most `|encHComMulInput x| + 5` bits including the call. -/
+theorem length_hcomMulPartyPort_query_le {i : Fin 2} (x : HComMulInput) :
+    (hcomMulPartyPort.query (i, x)).length + 1 ≤ (encHComMulInput x).length + 5 := by
+  have hi : (encFinEnum (Fin 2) i).length < 2 := by
+    simpa only [Nat.card_fin] using length_encFinEnum_lt i
+  change (encProd (encFinEnum (Fin 2)) encHComMulInput (i, x)).length + 1 ≤ _
+  enc_len
+
+/-- The opened index list of `agmwGateOpen j w op` is linear in `w` and `op`. -/
+theorem length_encList_agmwGateOpen_le {j : Fin 2} {w : ℕ} {op : AuthGMWWireOp 2}
+    {ids : List ℕ} {exp : Bool} (hgo : agmwGateOpen j w op = some (ids, exp)) :
+    (encList encNat ids).length ≤
+      8 * (encNat w).length + 4 * (encAuthGMWWireOp 2 op).length + 48 := by
+  have hs := length_encNat_lin6 1 w
+  cases op with
+  | input o =>
+    by_cases he : j = o <;>
+      simp only [agmwGateOpen, he, ↓reduceIte, reduceCtorEq, Option.some.injEq] at hgo
+    obtain ⟨rfl, _⟩ := hgo
+    enc_len [agmwSlotShare]
+  | gate g =>
+    cases g with
+    | const _ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      enc_len [agmwSlotShare]
+    | not w₁ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      have hw1 := (length_encAuthGMWWireOp_gate_le 2 w₁ 0).1
+      have hs1 := length_encNat_lin6 1 w₁
+      enc_len [agmwSlotShare]
+    | xor w₁ w₂ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      have hw12 := (length_encAuthGMWWireOp_gate_le 2 w₁ w₂).2.1
+      have hs1 := length_encNat_lin6 1 w₁
+      have hs2 := length_encNat_lin6 1 w₂
+      enc_len [agmwSlotShare]
+    | and _ _ => simp [agmwGateOpen] at hgo
+
+/-- The operand wires of an AND gate are bounded by its encoding. -/
+theorem length_encNat_agmwAsAnd_le {op : AuthGMWWireOp 2} {w₁ w₂ : ℕ}
+    (has : agmwAsAnd op = some (w₁, w₂)) :
+    (encNat w₁).length + (encNat w₂).length ≤ (encAuthGMWWireOp 2 op).length := by
+  cases op with
+  | input _ => simp [agmwAsAnd] at has
+  | gate g =>
+    cases g with
+    | and _ _ =>
+      simp only [agmwAsAnd, Option.some.injEq, Prod.mk.injEq] at has
+      obtain ⟨rfl, rfl⟩ := has
+      exact (length_encAuthGMWWireOp_gate_le 2 _ _).2.2
+    | const _ | not _ | xor _ _ => simp [agmwAsAnd] at has
 
 end Cslib.Crypto.Protocols.UC
 
