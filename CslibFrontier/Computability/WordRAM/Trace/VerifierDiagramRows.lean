@@ -210,6 +210,21 @@ gates, then the free input cells and the free output cells. -/
     (by exact rectangleTerminalSites_ne_outputCell hn hh hR)
     (rectangleInputCell_ne_outputCell hn hh hR)
 
+/-- Every exterior site is a packed incidence slot of the checker rows. -/
+theorem rectangleExteriorSites_incidence (spec : ExteriorSpec a o) (hn : 24 ≤ n)
+    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (hR : checkerWordCount C n ≤ R)
+    (x : spec.Site (a + C.size)) :
+    ∃ q, rectangleExteriorSites (processor := processor) (src := src) spec hn hh hR x =
+      liftSlots hR (packedIncidenceSlot checker n (checkerVertexCount C) hn hh q) := by
+  rcases x with w | i | j
+  · obtain ⟨v, hv⟩ := rectangleTerminalSites_third hn hh hR w
+    refine ⟨(v, 2), ?_⟩
+    rwa [rectangleExteriorSites, ExteriorSpec.sites_terminal]
+  · rw [rectangleExteriorSites, ExteriorSpec.sites_input]
+    exact ⟨_, rfl⟩
+  · rw [rectangleExteriorSites, ExteriorSpec.sites_output]
+    exact ⟨_, rfl⟩
+
 /-- The cell-level pins of a spec in the full rectangle. -/
 @[expose] noncomputable def rectanglePin (spec : ExteriorSpec a o) (hn : 24 ≤ n)
     (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n) (hR : checkerWordCount C n ≤ R) :

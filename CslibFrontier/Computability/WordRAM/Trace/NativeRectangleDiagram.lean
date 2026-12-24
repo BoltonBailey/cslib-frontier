@@ -277,6 +277,45 @@ def rectangleDiagram (src n R count : ℕ) (hn : 4096 ≤ n)
         omega)
   literal := rectangleLiteral C checker processor (checkerWordCount C n)
 
+section StreamEnds
+
+variable {C checker processor} {src n R count : ℕ} (hn : 4096 ≤ n)
+  (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
+  (hp : 16 * (eDesc processor).length + 64 ≤ n)
+  (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
+  (hcap : checkerWordCount C n + count ≤ R)
+
+/-- The checker end of stream link `i` is the copy port of its output vertex. -/
+theorem rectangleDiagram_endpoint_natAdd_zero (i : Fin (count * (n / 8))) :
+    (rectangleDiagram C checker processor src n R count hn hh hp pins hpin hcap).endpoint
+        (Fin.natAdd _ i, 0) =
+      liftSlots ((Nat.le_add_right ..).trans hcap)
+        (packedIncidenceSlot checker n (checkerVertexCount C) (by omega) hh
+          (outputVertex C (pins i), 1)) := by
+  dsimp only [rectangleDiagram]
+  rw [appendEndpoints_right]
+  exact Prod.ext (Fin.ext rfl) (Fin.ext rfl)
+
+/-- The private end of stream link `i` sits in the private row of its chunk. -/
+theorem rectangleDiagram_endpoint_natAdd_one_fst_val (i : Fin (count * (n / 8))) :
+    ((rectangleDiagram C checker processor src n R count hn hh hp pins hpin hcap).endpoint
+        (Fin.natAdd _ i, 1)).1.val =
+      checkerWordCount C n + (finProdFinEquiv.symm i).1.val := by
+  dsimp only [rectangleDiagram]
+  rw [appendEndpoints_right]
+  rfl
+
+/-- The private end of stream link `i` sits at the slot address of its bit. -/
+theorem rectangleDiagram_endpoint_natAdd_one_snd_val (i : Fin (count * (n / 8))) :
+    ((rectangleDiagram C checker processor src n R count hn hh hp pins hpin hcap).endpoint
+        (Fin.natAdd _ i, 1)).2.val =
+      processorSlotAddress processor n (finProdFinEquiv.symm i).2 := by
+  dsimp only [rectangleDiagram]
+  rw [appendEndpoints_right]
+  rfl
+
+end StreamEnds
+
 /-- The terminal port of every original wire after the fan-out sweep on the canonical consumer
 rows of `C`, in the full rectangle. -/
 def rectangleTerminalPorts (src n R : ℕ) (hn : 24 ≤ n)
