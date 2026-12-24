@@ -9,16 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Truncation
+public meta import CslibFrontier.Crypto.Protocols.MPC.ABY3.Conversions
 import CslibFrontier.Crypto.Protocols.MPC.ABY3.Concrete
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Checked Non-Vacuity and Boundary Witnesses for ABY3
 
 Evaluates the ABY3 dot-product sharing and fixed-point truncation (`Trunc1` and `Trunc2`) at
-concrete parameters (`k = 8, d = 2, x = -20` over `ZMod 256`), and checks that each no-wrap
-predicate is needed: when it fails, the truncation error exceeds `1`.
+concrete parameters (`k = 8, d = 2, x = -20` over `ZMod 256`), checks that each no-wrap
+predicate is needed: when it fails, the truncation error exceeds `1`, and verifies 64-bit
+`rippleCarryShare`, `rippleAddShare`, and `a2bShare` execution without exponential closure blowup.
 -/
 
 set_option linter.privateModule false
@@ -293,6 +293,55 @@ example :
   rw [NNReal.coe_sub (pow_le_one₀ (by positivity) (by norm_num))] at hle'
   push_cast at hle'
   norm_num at hle'
+
+/-! ### 64-Bit `rippleCarryShare` / `a2bShare` Runtime Regression and Recurrence Checks -/
+
+private def a2b64Input : RSS3Share (ZMod (2 ^ 64))
+  | 0 => (0xffffffffffffffff : ZMod (2 ^ 64))
+  | 1 => (0x123456789abcdef0 : ZMod (2 ^ 64))
+  | 2 => (0xedcba98765432114 : ZMod (2 ^ 64))
+
+private def a2b64Mask : BitString 64 :=
+  fun j => j.val % 2 == 1
+
+private def a2b64CarryZero : Fin 64 → RSS3Share Bool :=
+  fun j p =>
+    let coin (q : Fin 3) : Bool := (q.val + j.val) % 3 == 1
+    coin p + coin (p + 1)
+
+private def a2b64OutZero : RSS3Share (BitString 64) :=
+  fun p j =>
+    let coin (q : Fin 3) : Bool := (q.val * 2 + j.val) % 3 == 0
+    coin p + coin (p + 1)
+
+-- Runtime regression check: full 64-bit `a2bShare` (and `rippleCarryShare` at bit 64 and
+-- out-of-range bit 65) evaluates in milliseconds without `Θ(5 ^ k)` closure blowup.
+set_option linter.hashCommand false in
+#guard
+  let out := a2bShare a2b64Input a2b64Mask a2b64CarryZero a2b64OutZero
+  let A : RSS3Share (BitString 64) := fun i => match i with
+    | 0 => a2b64Mask
+    | 1 => zmodToBits (a2b64Input 0 + a2b64Input 1) + a2b64Mask
+    | 2 => 0
+  let B : RSS3Share (BitString 64) :=
+    fun i => match i with | 0 => 0 | 1 => 0 | 2 => zmodToBits (a2b64Input 2)
+  bitsToZMod (2 ^ 64) (reconstruct out) == (3 : ZMod (2 ^ 64)) &&
+    reconstruct (rippleCarryShare A B a2b64CarryZero 64) == true &&
+    List.ofFn (rippleCarryShare A B a2b64CarryZero 65) == [false, false, false]
+
+-- Kernel-checked recurrence equivalence and boundary witness for `rippleCarryShare`.
+example :
+    let A : RSS3Share (BitString 2) := fun p _ => p == 0
+    let B : RSS3Share (BitString 2) := fun p _ => p != 2
+    let α : Fin 2 → RSS3Share Bool := fun _ _ => false
+    rippleCarryShare A B α 0 = 0 ∧
+      rippleCarryShare A B α 1 =
+        (let c := rippleCarryShare A B α 0
+         rss3MulLocal (fun p => A p 0 + c p) (fun p => B p 0 + c p) (α 0) + c) ∧
+      rippleCarryShare A B α 3 = 0 :=
+  ⟨rippleCarryShare_zero _ _ _,
+   (rippleCarryShare_succ _ _ _ 0).trans (dite_eq_left (by decide)),
+   (rippleCarryShare_succ _ _ _ 2).trans (dite_eq_right (by decide))⟩
 
 end ConcreteExamples
 

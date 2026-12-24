@@ -11,11 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Reshare
 public import CslibFrontier.Crypto.Protocols.MPC.DaBit
 import CslibFrontier.Foundations.Data.BitString.Sign.Xor
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Abel
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Ring
 
 /-!
 # ABY3 Domain Conversions (`A ↔ B ↔ Y`) and Round-Trip Identities
@@ -94,11 +90,14 @@ This module formalizes the 3-party Arithmetic (`ZMod (2 ^ k)`), Binary (`BitStri
 * `Cslib.Crypto.Protocols.MPC.ABY3.reconstruct_b2aShare`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2aProtocol_one_private`: `B2A` correctness and 1-privacy.
 * `Cslib.Crypto.Protocols.MPC.ABY3.bitsToZMod_rippleAdd`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.rippleCarryShare_zero`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.rippleCarryShare_succ`,
   `Cslib.Crypto.Protocols.MPC.ABY3.reconstruct_rippleAddShare`,
   `Cslib.Crypto.Protocols.MPC.ABY3.reconstruct_a2bShare`,
   `Cslib.Crypto.Protocols.MPC.ABY3.rippleAdd_carryView_eq_uniform`,
-  `Cslib.Crypto.Protocols.MPC.ABY3.a2b_carryView_eq_uniform`: `A2B` correctness and uniformity of
-  the carry-gate transcript jointly with the output sharing.
+  `Cslib.Crypto.Protocols.MPC.ABY3.a2b_carryView_eq_uniform`: `A2B` correctness, `rippleCarryShare`
+  recurrence specification, and uniformity of the carry-gate transcript jointly with the output
+  sharing.
 * `Cslib.Crypto.Protocols.MPC.ABY3.y2bExtract_correct`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_correct`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_one_private`: `Y2B` correctness and `B2Y`
@@ -398,15 +397,61 @@ theorem bitsToZMod_rippleAdd {k : ℕ} (a b : BitString k) :
   simpa only [bitsToZMod_eq_sum] using hcast
 
 /-- 3PC RSS carry sharing sequence of `rippleAddShare` using carry zero-sharings `α` and
-`Replicated3PC.rss3MulLocal` over `BooleanRing Bool`. -/
+`Replicated3PC.rss3MulLocalOfHold` over `BooleanRing Bool`, motivated by the ripple-carry adder of
+([MohasselRindal2018], Section 5.3). For `n ≤ k`, runs one `Fin.foldl` pass of `n` steps
+materializing the three party carry bits as a strict `Bool × Bool × Bool` triple to eliminate
+recursive recomputation of carry components within a single call; for `k < n`, returns `0`
+immediately. Because `A`, `B`, and `α` are arbitrary Lean functions, the fold step count does not
+bound the cost of evaluating those arguments, and `rippleAddShare` calls `rippleCarryShare`
+independently at each requested bit, so reading the full output still traverses multiple
+prefixes. -/
 @[expose] def rippleCarryShare {k : ℕ} (A B : RSS3Share (BitString k))
-    (α : Fin k → RSS3Share Bool) : ℕ → RSS3Share Bool
-  | 0 => 0
-  | n + 1 => if h : n < k then
-      let c := rippleCarryShare A B α n
-      let j : Fin k := ⟨n, h⟩
-      rss3MulLocal (fun p => A p j + c p) (fun p => B p j + c p) (α j) + c
-    else 0
+    (α : Fin k → RSS3Share Bool) (n : ℕ) : RSS3Share Bool :=
+  if hn : n ≤ k then
+    let (c0, c1, c2) : Bool × Bool × Bool :=
+      Fin.foldl n (fun (c0, c1, c2) i =>
+        let j : Fin k := ⟨i.val, Nat.lt_of_lt_of_le i.isLt hn⟩
+        let u0 := A 0 j + c0
+        let u1 := A 1 j + c1
+        let u2 := A 2 j + c2
+        let v0 := B 0 j + c0
+        let v1 := B 1 j + c1
+        let v2 := B 2 j + c2
+        let αj := α j
+        (rss3MulLocalOfHold (u0, u1) (v0, v1) (αj 0) + c0,
+         rss3MulLocalOfHold (u1, u2) (v1, v2) (αj 1) + c1,
+         rss3MulLocalOfHold (u2, u0) (v2, v0) (αj 2) + c2))
+        (false, false, false)
+    fun | 0 => c0 | 1 => c1 | 2 => c2
+  else 0
+
+/-- Initial 3PC RSS carry sharing at bit `0` is `0`. -/
+@[simp] theorem rippleCarryShare_zero {k : ℕ} (A B : RSS3Share (BitString k))
+    (α : Fin k → RSS3Share Bool) :
+    rippleCarryShare A B α 0 = 0 := by
+  ext p
+  simp only [rippleCarryShare, Nat.zero_le, ↓reduceDIte, Fin.foldl_zero]
+  fin_cases p <;> rfl
+
+/-- Step recurrence for `rippleCarryShare`: for `n < k`, advances the 3-party carry sharing via
+`Replicated3PC.rss3MulLocal` over `BooleanRing Bool`; for `k ≤ n`, returns `0`. -/
+theorem rippleCarryShare_succ {k : ℕ} (A B : RSS3Share (BitString k))
+    (α : Fin k → RSS3Share Bool) (n : ℕ) :
+    rippleCarryShare A B α (n + 1) =
+      if h : n < k then
+        let c := rippleCarryShare A B α n
+        let j : Fin k := ⟨n, h⟩
+        rss3MulLocal (fun p => A p j + c p) (fun p => B p j + c p) (α j) + c
+      else 0 := by
+  by_cases h : n < k
+  · have hn1 : n + 1 ≤ k := h
+    have hn : n ≤ k := Nat.le_of_lt h
+    ext p
+    simp only [rippleCarryShare, hn1, hn, h, ↓reduceDIte, Fin.foldl_succ_last, Fin.val_last,
+      Fin.val_castSucc]
+    fin_cases p <;> rfl
+  · have hn1 : ¬ n + 1 ≤ k := h
+    simp only [rippleCarryShare, hn1, h, ↓reduceDIte]
 
 /-- `k`-bit 3PC RSS ripple-carry adder output sharing with carry zero-sharings `α` and output
 refresh zero-sharing `β`. -/
@@ -418,11 +463,12 @@ private theorem reconstruct_rippleCarryShare {k : ℕ} (A B : RSS3Share (BitStri
     (α : Fin k → RSS3Share Bool) (hα : ∀ j, reconstruct (α j) = false) :
     ∀ n ≤ k, reconstruct (rippleCarryShare A B α n) =
       rippleCarry (reconstruct A) (reconstruct B) n
-  | 0, _ => rfl
+  | 0, _ => congrArg reconstruct (rippleCarryShare_zero A B α)
   | n + 1, hn => by
     have hlt : n < k := by omega
     have ih := reconstruct_rippleCarryShare A B α hα n (by omega)
-    simp only [rippleCarryShare, hlt, ↓reduceDIte, rippleCarry, rippleCarryAux, reconstruct_add]
+    simp only [rippleCarryShare_succ, hlt, ↓reduceDIte, rippleCarry, rippleCarryAux,
+      reconstruct_add]
     rw [reconstruct_rss3MulLocal (hα ⟨n, hlt⟩),
       show reconstruct (fun p => A p ⟨n, hlt⟩ + rippleCarryShare A B α n p) =
           reconstruct A ⟨n, hlt⟩ + reconstruct (rippleCarryShare A B α n) from
@@ -517,9 +563,9 @@ private theorem rippleCarryShare_congr {k : ℕ} (A B : RSS3Share (BitString k))
     (α₁ α₂ : Fin k → RSS3Share Bool) (n : ℕ) (h : ∀ j : Fin k, j.val < n → α₁ j = α₂ j) :
     rippleCarryShare A B α₁ n = rippleCarryShare A B α₂ n := by
   induction n with
-  | zero => rfl
+  | zero => simp
   | succ n ih =>
-    simp only [rippleCarryShare]
+    simp only [rippleCarryShare_succ]
     split_ifs with hn
     · rw [ih (fun j hj => h j (by omega)), h ⟨n, hn⟩ (Nat.lt_succ_self n)]
     · rfl
@@ -530,7 +576,7 @@ private theorem rippleCarryInv_left {k : ℕ} (A B : RSS3Share (BitString k)) (i
         (rippleCarryInvAux A B i (rippleCarryView A B i c) n).fst p j = c p j) ∧
       (rippleCarryInvAux A B i (rippleCarryView A B i c) n).snd =
         rippleCarryShare A B (fun l p => c p l + c (p + 1) l) n
-  | 0, _ => ⟨fun _ _ hj => by omega, rfl⟩
+  | 0, _ => ⟨fun _ _ hj => by omega, (rippleCarryShare_zero A B _).symm⟩
   | n + 1, hn => by
     have hlt : n < k := by omega
     obtain ⟨ihc, ihcar⟩ := rippleCarryInv_left A B i c n (by omega)
@@ -558,7 +604,7 @@ private theorem rippleCarryInv_left {k : ℕ} (A B : RSS3Share (BitString k)) (i
       · simp only [rippleCarryInvAux, hlt, ↓reduceDIte, hlj, ↓reduceIte]
         exact ihc p l (by have : l.val ≠ n := fun h => hlj (Fin.ext h); omega)
     · simp only [rippleCarryInvAux, hlt, ↓reduceDIte, ihcar] at hcEq
-      simp only [rippleCarryInvAux, hlt, ↓reduceDIte, rippleCarryShare, ihcar]
+      simp only [rippleCarryInvAux, hlt, ↓reduceDIte, rippleCarryShare_succ, ihcar]
       funext p
       exact congrArg (· + rippleCarryShare A B (fun l p => c p l + c (p + 1) l) n p)
         (congrArg (fun α' => rss3MulLocal _ _ α' p)
@@ -570,7 +616,7 @@ private theorem rippleCarryInv_right {k : ℕ} (A B : RSS3Share (BitString k)) (
       (∀ j : Fin k, j.val < n → rippleCarryView A B i c j = t j) ∧
       (rippleCarryInvAux A B i t n).snd =
         rippleCarryShare A B (fun l p => c p l + c (p + 1) l) n
-  | 0, _ => ⟨fun _ hj => by omega, rfl⟩
+  | 0, _ => ⟨fun _ hj => by omega, (rippleCarryShare_zero A B _).symm⟩
   | n + 1, hn => by
     have hlt : n < k := by omega
     obtain ⟨iht, ihcar⟩ := rippleCarryInv_right A B i t n (by omega)
@@ -618,7 +664,7 @@ private theorem rippleCarryInv_right {k : ℕ} (A B : RSS3Share (BitString k)) (
           rw [hagree l hl' i, hagree l hl' (i + 1), hagree l hl' (i + 1 + 1)]]
         exact iht l hl'
     · dsimp only [cCur] at hcarPrev
-      rw [rippleCarryShare, dite_eq_left hlt, hcarPrev]
+      rw [rippleCarryShare_succ, dite_eq_left hlt, hcarPrev]
       simp only [rippleCarryInvAux, hlt, ↓reduceDIte]
 
 private def rippleCarryEquiv {k : ℕ} (A B : RSS3Share (BitString k)) (i : Fin 3) :
