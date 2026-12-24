@@ -61,6 +61,15 @@ private theorem mem_shifted_right {a b : ℕ × ℕ} {c j : ℕ} (hc : c ≤ j)
 
 namespace WireExpr
 
+/-- The interval `inputImage` gives for `digits R (affine a b) loE`, where `rb` stands for
+`loE.rangeBound R`: it inverts `affine a b` on the quotient by `R`, allowing the low digit any
+value below `rb`. -/
+def digitsAffineImage (R a b rb m lo hi : ℕ) : ℕ × ℕ :=
+  if hi ≤ lo then (0, 0)
+  else if R = 0 ∨ a = 0 then (0, m)
+  else if hi ≤ b then (0, 0)
+  else ((lo - (b + rb)) / a * R, min m ((hi - b + a - 1) / a * R))
+
 /-- Conservative interval `[lo', hi')` containing every `j < m` with `f.eval j ∈ [lo, hi)`. -/
 def inputImage : WireExpr → ℕ → ℕ → ℕ → ℕ × ℕ
   | affine a b, m, lo, hi =>
@@ -68,14 +77,7 @@ def inputImage : WireExpr → ℕ → ℕ → ℕ → ℕ × ℕ
     else if a = 0 then (if lo ≤ b ∧ b < hi then (0, m) else (0, 0))
     else if hi ≤ b then (0, 0)
     else ((lo - b) / a, min m ((hi - b + a - 1) / a))
-  | digits R (affine a b) loE, m, lo, hi =>
-    if hi ≤ lo then (0, 0)
-    else if R = 0 ∨ a = 0 then (0, m)
-    else if hi ≤ b then (0, 0)
-    else
-      let qLo := (lo - (b + loE.rangeBound R)) / a
-      let qHi := (hi - b + a - 1) / a
-      (qLo * R, min m (qHi * R))
+  | digits R (affine a b) loE, m, lo, hi => digitsAffineImage R a b (loE.rangeBound R) m lo hi
   | cond 0 c loE hiE, m, lo, hi =>
     intervalUnion (loE.inputImage (min c m) lo hi) (shiftInterval c (hiE.inputImage (m - c) lo hi))
   | _, m, lo, hi => if hi ≤ lo then (0, 0) else (0, m)
@@ -100,7 +102,7 @@ theorem inputImage_spec : ∀ (f : WireExpr) {m lo hi j : ℕ},
       omega
   | digits R (affine a b) loE, m, lo, hi, j, hjm, hlo, hhi => by
     simp only [eval_digits, eval_affine] at hlo hhi
-    simp only [inputImage]
+    simp only [inputImage, digitsAffineImage]
     have hne : ¬ hi ≤ lo := by omega
     rw [ite_eq_right hne]
     split_ifs with hRa hhb
