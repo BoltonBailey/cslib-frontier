@@ -472,3 +472,32 @@ register_result "affine-cipher-equivocations" where
     cipher with keys and plaintexts equiprobable, which in the book is over ℤ₂₆; at n = 26 \
     (φ(26) = 12) these theorems give log₂ 312 ≈ 8.29 and log₂ 12 ≈ 3.58, a computation of ours: \
     the book prints no answer. No adversary or computational bound."
+
+register_result "hill-involutory-keys-by-determinant" where
+  title := "A 2 × 2 Hill key of determinant −1 is involutory exactly when its trace is 0, and on \
+    26 letters the involutory keys of determinant 1 are the identity and seven others"
+  topic := "cryptography"
+  sources := [
+    { paper := Sinkov1966,
+      theorem := "Involutory matrices of determinant 1 and of determinant −1",
+      locator := "Fifth printing, §4.3, pp. 128–129" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.mul_self_eq_one_iff_trace_eq_zero,
+    Cslib.Crypto.Protocols.PerfectSecrecy.mul_self_eq_one_and_det_eq_one_iff,
+    Cslib.Crypto.Protocols.PerfectSecrecy.card_involutoryDetOne]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 \
+    agent launched by the author's coordinating agent, on 2026-12-23 UTC, against Sinkov, fifth \
+    printing, §4.3, pp. 128–129, rendered as images, with a brute-force count over all 26⁴ \
+    matrices (agent review, not human review): PASS with notes; the agent found that Sinkov's \
+    'involutory' excludes the identity by definition (p. 128), which the scope now says, and the \
+    locator was widened."
+  scope := "Over any commutative ring a 2 × 2 matrix of determinant −1 squares to 1 exactly when \
+    its trace is 0; Sinkov proves this over ℤ₂₆. Over ℤ₂₆ the 2 × 2 matrices with A A = 1 and \
+    det A = 1 are exactly eight: ±1, the four with one off-diagonal entry 13 and diagonal ±1, \
+    and the two with both off-diagonal entries 13 and diagonal 12 or 14. Sinkov calls a matrix \
+    involutory only if it has period 2 (M² = I and M ≠ I, p. 128), which excludes the identity, \
+    so his 'only 7 instances' (p. 129) are these eight less the identity; he leaves finding them \
+    as an exercise, with the hint m₁₁ = m₂₂ and 2m₁₂ = 2m₂₁ = 0. No adversary or computational \
+    bound."

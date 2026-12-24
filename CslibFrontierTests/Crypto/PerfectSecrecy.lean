@@ -463,6 +463,23 @@ example (k g : ZMod 3) :
   (sum_iid_mul_mutualIndex_eq_iff _ two_pos k g).2 fun a => by
     simp only [uniformOfFintype_apply]
 
+/-! ### Involutory Hill keys by determinant -/
+
+/-- `!![1, 1; 0, 25]` has determinant `-1` and trace `0` over `ZMod 26`, so it is its own inverse,
+as `mul_self_eq_one_iff_trace_eq_zero` says. -/
+example : (!![1, 1; 0, 25] : Matrix (Fin 2) (Fin 2) (ZMod 26)) *
+    !![1, 1; 0, 25] = 1 := by
+  decide
+
+/-- The trace condition is needed: `!![0, 1; 1, 1]` has determinant `-1` and trace `1`, and its
+square is not `1`. -/
+example : (!![0, 1; 1, 1] : Matrix (Fin 2) (Fin 2) (ZMod 26)) * !![0, 1; 1, 1] ≠ 1 := by
+  decide
+
+/-- `!![12, 13; 13, 12]` is one of Sinkov's seven involutory keys of determinant `1`. -/
+example : (!![12, 13; 13, 12] : Matrix (Fin 2) (Fin 2) (ZMod 26)) ∈ involutoryDetOne :=
+  (mul_self_eq_one_and_det_eq_one_iff _).1 ⟨by decide, by rw [Matrix.det_fin_two_of]; decide⟩
+
 /-! ### The affine cipher -/
 
 /-- The key `(3, 5)` over `ZMod 26` takes `7` to `3 · 7 + 5 = 26 = 0`. -/

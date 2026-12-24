@@ -47,6 +47,10 @@ with `m = 1` it multiplies each letter by a unit.
 * `det_eq_one_or_neg_one_of_mul_self`, `card_involutory_GL_two_zmod_twentySix`: an involutory key
   on 26 letters has determinant `±1`, and there are `736` of size 2 ([StinsonPaterson2019],
   Exercise 2.14, p. 53).
+* `mul_self_eq_one_iff_trace_eq_zero`: a `2 × 2` key of determinant `-1` is involutory exactly
+  when its trace is `0`; `mul_self_eq_one_and_det_eq_one_iff`, `card_involutoryDetOne`: on 26
+  letters the involutory `2 × 2` keys of determinant `1` are the identity and seven others
+  ([Sinkov1966], §4.3, p. 129).
 * `isPure_hillPerm`: the Hill cipher is pure in the sense of [Shannon1949Secrecy], §7.
 * `hillScheme_not_perfectlySecret`: on one block the Hill cipher is not perfectly secret, since
   the zero block is always enciphered as itself.
@@ -56,7 +60,7 @@ with `m = 1` it multiplies each letter by a unit.
 * [D. R. Stinson, M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
   §2.1.5, §2.1.6, §2.2.4 and Exercises 2.13, 2.14, 2.24 and 3.19.
 * [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §7.
-* [A. Sinkov, *Elementary Cryptanalysis*][Sinkov1966], pp. 125–126, 128 and 132.
+* [A. Sinkov, *Elementary Cryptanalysis*][Sinkov1966], pp. 125–126, 128, 129 and 132.
 -/
 
 public section
@@ -288,6 +292,74 @@ theorem card_involutory_GL_two_zmod_twentySix :
     Nat.card_congr (glMulSelfEquiv _ _), Nat.card_congr (glMulSelfEquiv _ _),
     card_mul_self_two, card_mul_self_two, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
   decide +kernel
+
+/-! ### Involutory `2 × 2` keys by their determinant -/
+
+/-- Two right inverses of a matrix that is its own inverse agree with it. -/
+private theorem eq_of_mul_self_of_mul_eq_one {R : Type*} [CommRing R]
+    {A X : Matrix (Fin 2) (Fin 2) R}
+    (hA : A * A = 1) (hX : A * X = 1) : A = X := by
+  calc A = A * (A * X) := by rw [hX, Matrix.mul_one]
+    _ = X := by rw [← Matrix.mul_assoc, hA, Matrix.one_mul]
+
+/-- **A `2 × 2` key of determinant `-1` is involutory exactly when its trace is `0`**
+(Sinkov [Sinkov, §4.3, p. 129][Sinkov1966], over `ℤ₂₆`): its inverse is `-adj A`, whose diagonal
+is `-d, -a`. -/
+theorem mul_self_eq_one_iff_trace_eq_zero {R : Type*} [CommRing R]
+    {A : Matrix (Fin 2) (Fin 2) R} (hdet : A.det = -1) : A * A = 1 ↔ A.trace = 0 := by
+  have hX : A * -adjugate A = 1 := by rw [Matrix.mul_neg, mul_adjugate, hdet]; simp
+  constructor
+  · intro h
+    have he : A 0 0 = -A 1 1 := by
+      simpa [adjugate_fin_two] using
+        congrFun (congrFun (eq_of_mul_self_of_mul_eq_one h hX) 0) 0
+    rw [trace_fin_two, he, neg_add_cancel]
+  · intro h
+    rw [trace_fin_two] at h
+    rw [det_fin_two] at hdet
+    ext i j
+    fin_cases i <;> fin_cases j <;>
+      simp only [Matrix.mul_apply, Fin.sum_univ_two, Fin.zero_eta, Fin.isValue, Fin.mk_one,
+        one_apply_eq, ne_eq, zero_ne_one, one_ne_zero, not_false_eq_true, one_apply_ne] <;>
+      first
+      | linear_combination -hdet + A 0 0 * h
+      | linear_combination -hdet + A 1 1 * h
+      | linear_combination A 0 1 * h
+      | linear_combination A 1 0 * h
+
+/-- The `2 × 2` matrices over `ZMod 26` with `A * A = 1` and determinant `1`: the identity and
+Sinkov's seven involutory keys (he calls a matrix involutory only if it has period 2). -/
+@[expose] def involutoryDetOne : Finset (Matrix (Fin 2) (Fin 2) (ZMod 26)) :=
+  {!![1, 0; 0, 1], !![25, 0; 0, 25], !![1, 13; 0, 1], !![25, 13; 0, 25], !![1, 0; 13, 1],
+    !![25, 0; 13, 25], !![12, 13; 13, 12], !![14, 13; 13, 14]}
+
+/-- **The involutory `2 × 2` keys of determinant `1` on 26 letters** (Sinkov [Sinkov, §4.3,
+pp. 128–129][Sinkov1966]): the identity and seven others. Such a key is its own adjugate, so
+`a = d`, `2b = 2c = 0` and `a² − bc = 1`. -/
+theorem mul_self_eq_one_and_det_eq_one_iff (A : Matrix (Fin 2) (Fin 2) (ZMod 26)) :
+    A * A = 1 ∧ A.det = 1 ↔ A ∈ involutoryDetOne := by
+  constructor
+  · rintro ⟨h, hdet⟩
+    have hX : A * adjugate A = 1 := by rw [mul_adjugate, hdet, one_smul]
+    have he := eq_of_mul_self_of_mul_eq_one h hX
+    rw [adjugate_fin_two] at he
+    have h00 := congrFun (congrFun he 0) 0
+    have h01 := congrFun (congrFun he 0) 1
+    have h10 := congrFun (congrFun he 1) 0
+    simp only [of_apply, cons_val', cons_val_zero, cons_val_one, empty_val',
+      cons_val_fin_one] at h00 h01 h10
+    rw [det_fin_two, ← h00] at hdet
+    rw [eta_fin_two A, ← h00]
+    have hb : ∀ b : ZMod 26, b = -b → b = 0 ∨ b = 13 := by decide
+    rcases hb _ h01 with h1 | h1 <;> rcases hb _ h10 with h2 | h2 <;> rw [h1, h2] at hdet ⊢ <;>
+      revert hdet <;> generalize A 0 0 = a <;> revert a <;> decide
+  · intro hA
+    simp only [involutoryDetOne, Finset.mem_insert, Finset.mem_singleton] at hA
+    rcases hA with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      exact ⟨by decide, by rw [det_fin_two_of]; decide⟩
+
+/-- There are eight of them, the identity and Sinkov's seven. -/
+theorem card_involutoryDetOne : involutoryDetOne.card = 8 := by decide
 
 /-! ### The Hill cipher as an encryption scheme -/
 
