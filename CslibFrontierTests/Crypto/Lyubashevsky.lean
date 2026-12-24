@@ -4,11 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Crypto.Computational.SIS.Basic
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature.Efficient
 
 /-!
@@ -177,6 +173,70 @@ example :
         lyubashevskyEncoding.response params none) = false := by
   rw [verifierRealizedBy_lyubashevskyVerifyWord]
   decide
+
+/-- Positive `AcceptsWord` decision witness on a canonical valid transcript. -/
+example :
+    AcceptsWord lyubashevskyFamily lyubashevskyEncoding params (A, T)
+      (lyubashevskyEncoding.commitment params ![2]) ![true]
+      (lyubashevskyEncoding.response params (some ![1, 0])) := by
+  rw [← lyubashevskyVerifyWord_eq_true_iff_acceptsWord]
+  decide +kernel
+
+/-- Negative canonical-encoding witnesses for `lyubashevskyVerifyWord` and `AcceptsWord`:
+(1) unreduced commitment `[7]` (congruent to `0` mod `7`, outside `[0, 7)`),
+(2) short response `some []` (length `0 ≠ 2`),
+(3) oversized responses `some [0, 1, 999]` and `some [1, 0, 999]` with out-of-box trailing entry,
+(4) wrong-length challenge words `[]` and `[true, false]`, and
+(5) non-canonical commitment framing (`++ [false]` and negative-zero `[[true]]`). -/
+example :
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        encList encIntBin [7], lyubashevskyEncoding.challenge params ![false],
+        lyubashevskyEncoding.response params (some ![0, 0])) = false ∧
+    ¬ AcceptsWord lyubashevskyFamily lyubashevskyEncoding params (A, T)
+      (encList encIntBin [7]) ![false]
+      (lyubashevskyEncoding.response params (some ![0, 0])) ∧
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        lyubashevskyEncoding.commitment params ![0],
+        lyubashevskyEncoding.challenge params ![false],
+        encSilentOption (encList encIntBin) (some [])) = false ∧
+    ¬ AcceptsWord lyubashevskyFamily lyubashevskyEncoding params (A, T)
+      (lyubashevskyEncoding.commitment params ![0]) ![false]
+      (encSilentOption (encList encIntBin) (some [])) ∧
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        lyubashevskyEncoding.commitment params ![2],
+        lyubashevskyEncoding.challenge params ![false],
+        encSilentOption (encList encIntBin) (some [0, 1, 999])) = false ∧
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        lyubashevskyEncoding.commitment params ![2],
+        lyubashevskyEncoding.challenge params ![true],
+        encSilentOption (encList encIntBin) (some [1, 0, 999])) = false ∧
+    ¬ AcceptsWord lyubashevskyFamily lyubashevskyEncoding params (A, T)
+      (lyubashevskyEncoding.commitment params ![2]) ![false]
+      (encSilentOption (encList encIntBin) (some [0, 1, 999])) ∧
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        lyubashevskyEncoding.commitment params ![0], [],
+        lyubashevskyEncoding.response params (some ![0, 0])) = false ∧
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        lyubashevskyEncoding.commitment params ![2], [true, false],
+        lyubashevskyEncoding.response params (some ![1, 0])) = false ∧
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        lyubashevskyEncoding.commitment params ![2] ++ [false],
+        lyubashevskyEncoding.challenge params ![true],
+        lyubashevskyEncoding.response params (some ![1, 0])) = false ∧
+    lyubashevskyVerifyWord
+      (params, lyubashevskyEncoding.statement params (A, T),
+        encList encBits [[true]],
+        lyubashevskyEncoding.challenge params ![false],
+        lyubashevskyEncoding.response params (some ![0, 0])) = false := by
+  simp only [← lyubashevskyVerifyWord_eq_true_iff_acceptsWord]
+  decide +kernel
 
 /-- On coin bits `[false, false, true, true] ++ [false, false, true, false]` (which decode via
 `sampleIntBoxListCoins 2 2 4` to `z = [1, 0] ∈ [-1, 1]²`), `lyubashevskySimulateCoins` outputs the
@@ -566,25 +626,149 @@ open Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 example : lyubashevskySigningParams 0 =
-    { n := 1, m := 1, k := 1, width := 0, q := 2, γ := 4, β := 1 } := rfl
+    { n := 1, m := 7, k := 1, width := 1, q := 109, γ := 28, β := 1 } := by
+  decide +kernel
 
 example : lyubashevskySigningParams 1 =
-    { n := 2, m := 2, k := 2, width := 1, q := 4, γ := 16, β := 2 } := rfl
+    { n := 2, m := 28, k := 2, width := 2, q := 887, γ := 224, β := 2 } := by
+  decide +kernel
 
-/-- A nonzero bounded secret and zero randomness yield a non-aborted response at λ=1. -/
-example : lyubashevskySignPostprocess (fun _ => [true, true])
-    (⟨lyubashevskySigningParams 1, [[1, 0], [0, -1]], [[1, 0], [0, 1]], []⟩, [0, 0]) =
-    some (encList encIntBin [0, 0], encList encIntBin [1, -1]) := by decide
+/-- Concrete primality, commitment-injectivity (`2 * γ < q`), and exponential `2^(λ+1) * q^n ≤ 3^m`
+witnesses at `λ = 0` and `λ = 1`. -/
+example :
+    (lyubashevskySigningParams 0).q.Prime ∧
+    2 * (lyubashevskySigningParams 0).γ < (lyubashevskySigningParams 0).q ∧
+    2 ^ (0 + 1) * (lyubashevskySigningParams 0).q ^ (lyubashevskySigningParams 0).n ≤
+      3 ^ (lyubashevskySigningParams 0).m ∧
+    (lyubashevskySigningParams 1).q.Prime ∧
+    2 * (lyubashevskySigningParams 1).γ < (lyubashevskySigningParams 1).q ∧
+    2 ^ (1 + 1) * (lyubashevskySigningParams 1).q ^ (lyubashevskySigningParams 1).n ≤
+      3 ^ (lyubashevskySigningParams 1).m :=
+  ⟨prime_q_lyubashevskySigningParams 0, two_mul_γ_lt_q_lyubashevskySigningParams 0,
+    two_pow_mul_q_pow_le_three_pow_m_lyubashevskySigningParams 0,
+    prime_q_lyubashevskySigningParams 1, two_mul_γ_lt_q_lyubashevskySigningParams 1,
+    two_pow_mul_q_pow_le_three_pow_m_lyubashevskySigningParams 1⟩
 
-/-- With no sample bits at λ=0, secret `[-1]` and challenge one reject the only sampled vector. -/
+/-- A nonzero bounded secret and zero randomness yield a non-aborted response at `λ = 0`. -/
+example : lyubashevskySignPostprocess (fun _ => [true])
+    (⟨lyubashevskySigningParams 0, [[1], [-1], [0], [1], [0], [-1], [1]],
+      [[1, 2, 3, 4, 5, 6, 7]], []⟩, List.replicate 7 0) =
+    some (encList encIntBin [0], encList encIntBin [1, -1, 0, 1, 0, -1, 1]) := by
+  decide +kernel
+
+section
+attribute [local irreducible] bertrandPrime
+
+/-- At `λ = 0`, `lyubashevskySigningParams 0` instantiates `closeTo_lyubashevskySign_program`
+directly via synthesized `[Fact q.Prime]` and `2 * γ < q`, with concrete collision error below
+`1 / 100`. -/
+example :
+    let p := lyubashevskySigningParams 0
+    CloseTo
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin p.n) (Fin p.m) (ZMod p.q))
+        let h ← PMF.pure ()
+        let out ← (Cslib.Probability.PMF.iid
+            ((lyubashevsky p.n p.m p.k p.q p.γ p.β).commit 0 (A, 0)) 1).bind fun coins =>
+          (Cslib.OracleComp.interpret (Cslib.Crypto.Protocols.ROMSignature.oracle (BitString p.k))
+            (fiatShamirAbortSign
+              (lyubashevsky p.n p.m p.k p.q p.γ p.β) (0, (A, 0)) () 1 coins)).run []
+        return (A, h, out))
+      (do
+        let A ← PMF.uniformOfFintype (Matrix (Fin p.n) (Fin p.m) (ZMod p.q))
+        let h ← PMF.pure ()
+        let out ← (Cslib.Probability.PMF.iid
+            ((lyubashevsky p.n p.m p.k p.q p.γ p.β).commit 0 (A, 0)) 1).bind fun coins =>
+          (Cslib.OracleComp.interpret
+            (m := StateT (List ((Unit × (Fin p.n → ZMod p.q)) × BitString p.k)) PMF)
+            (fun point curCache => (PMF.uniformOfFintype (BitString p.k)).map
+              (fun c => (c, (point, c) :: curCache)))
+            (fiatShamirAbortSign
+              (lyubashevsky p.n p.m p.k p.q p.γ p.β) (0, (A, 0)) () 1 coins)).run []
+        return (A, h, out))
+      (1 / 100) := by
+  dsimp only
+  refine (closeTo_lyubashevskySign_program
+    (lyubashevskySigningParams 0).n (lyubashevskySigningParams 0).m
+    (lyubashevskySigningParams 0).k (lyubashevskySigningParams 0).q
+    (lyubashevskySigningParams 0).γ (lyubashevskySigningParams 0).β 1 0
+    (two_mul_γ_lt_q_lyubashevskySigningParams 0) (fun _ => PMF.pure ())
+    (fun _ => 0) (fun _ _ => 0) (fun _ => ()) (fun _ => []) (fun _ _ _ => Nat.zero_le _)).mono ?_
+  have hn : (lyubashevskySigningParams 0).n = 1 := rfl
+  have hm : (lyubashevskySigningParams 0).m = 7 := by decide +kernel
+  have hγ : (lyubashevskySigningParams 0).γ = 28 := by decide +kernel
+  have hq : ((lyubashevskySigningParams 0).q : ℝ) ≤ 112 := by
+    have h4 := q_le_four_mul_γ_lyubashevskySigningParams 0
+    rw [hγ] at h4
+    exact_mod_cast h4
+  simp only [Finset.sum_range_one, zero_add, Nat.cast_zero, ENNReal.zero_div, hn, hm, hγ,
+    pow_one]
+  have hs : Real.sqrt (((lyubashevskySigningParams 0).q : ℝ) / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7) / 2 ≤
+      1 / 100 := by
+    have hle : ((lyubashevskySigningParams 0).q : ℝ) / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7 ≤
+        112 / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7 := div_le_div_of_nonneg_right hq (by positivity)
+    have ht : Real.sqrt (((lyubashevskySigningParams 0).q : ℝ) / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7) ≤
+        1 / 50 :=
+      (Real.sqrt_le_sqrt hle).trans (Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩)
+    linarith
+  refine (ENNReal.ofReal_le_ofReal hs).trans_eq ?_
+  rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one, ENNReal.ofReal_ofNat]
+
+end
+
+/-- Boundary witness: with zero sampling width (`width = 0`), secret `[[-1], ...]` and challenge one
+deterministically sample `[-28, ...]` and abort on one attempt. -/
 example : ProbComp.eval (lyubashevskySignBoundedNative (fun _ => [true])
-    (⟨lyubashevskySigningParams 0, [[-1]], [[1]], []⟩, 1)) = PMF.pure none := by
+    (⟨{ (lyubashevskySigningParams 0) with width := 0 },
+      [[-1], [-1], [-1], [-1], [-1], [-1], [-1]], [[1, 1, 1, 1, 1, 1, 1]], []⟩, 1)) =
+    PMF.pure none := by
   have hp : lyubashevskySignPostprocess (fun _ => [true])
-      (⟨{ n := 1, m := 1, k := 1, width := 0, q := 2, γ := 4, β := 1 },
-        [[-1]], [[1]], []⟩, [-4]) = none := by decide
+      (⟨{ n := 1, m := 7, k := 1, width := 0, q := 109, γ := 28, β := 1 },
+        [[-1], [-1], [-1], [-1], [-1], [-1], [-1]], [[1, 1, 1, 1, 1, 1, 1]], []⟩,
+        [-28, -28, -28, -28, -28, -28, -28]) = none := by
+    decide +kernel
+  have h0 : { (lyubashevskySigningParams 0) with width := 0 } =
+      ({ n := 1, m := 7, k := 1, width := 0, q := 109, γ := 28, β := 1 } : LyubashevskyParams) := by
+    decide +kernel
+  rw [h0]
   simp [lyubashevskySignBoundedNative, lyubashevskySignAttemptNative,
-    sampleIntBoxList, sampleIntBox, ProbComp.sampleModNat, OracleComp.replicate,
-    lyubashevskySigningParams, boxShift, hp]
+    sampleIntBoxList, sampleIntBox, ProbComp.sampleModNat, OracleComp.replicate, boxShift, hp]
+
+private theorem eq_of_abs_le_one_zmod4 {a b : ℤ} (ha : |a| ≤ 1) (hb : |b| ≤ 1)
+    (h : (a : ZMod 4) = (b : ZMod 4)) : a = b := by
+  have hsub : ((a - b : ℤ) : ZMod 4) = 0 := by rw [Int.cast_sub, h, sub_self]
+  have hdvd : (4 : ℤ) ∣ a - b := (ZMod.intCast_zmod_eq_zero_iff_dvd (a - b) 4).mp hsub
+  have ha' := abs_le.mp ha
+  have hb' := abs_le.mp hb
+  omega
+
+/-- Negative witness against power-of-two square toy schedules (`q = 2^(λ+1)`, `γ = 4(λ+1)^2`):
+`q.Prime ∧ 2 * γ < q` holds for zero values of `λ`, and at `λ = 1` (`q = 4`) an invertible `2 × 2`
+matrix `A = !![1, 2; 0, 1]` over `ZMod 4` (`A * A = 1`) uniquely determines any ternary secret `S`
+from `T = A * S.map Int.cast`. -/
+example :
+    (∀ security : ℕ, ¬ ((2 ^ (security + 1)).Prime ∧
+      2 * (4 * (security + 1) ^ 2) < 2 ^ (security + 1))) ∧
+    ∀ S₁ S₂ : Matrix (Fin 2) (Fin 2) ℤ,
+      (∀ i j, |S₁ i j| ≤ 1) → (∀ i j, |S₂ i j| ≤ 1) →
+      (!![(1 : ZMod 4), 2; 0, 1] * S₁.map Int.cast =
+        !![(1 : ZMod 4), 2; 0, 1] * S₂.map Int.cast) →
+      S₁ = S₂ := by
+  refine ⟨fun security ⟨hprime, hlt⟩ => ?_, fun S₁ S₂ h₁ h₂ hmul => ?_⟩
+  · rcases security with _ | s
+    · omega
+    · have h2 : 2 ∣ 2 ^ (s + 2) := dvd_pow_self 2 (by omega)
+      have heq := (Nat.dvd_prime hprime).mp h2
+      have : 2 ^ 2 ≤ 2 ^ (s + 2) := Nat.pow_le_pow_right (by decide) (by omega)
+      omega
+  · have hinv : !![(1 : ZMod 4), 2; 0, 1] * !![(1 : ZMod 4), 2; 0, 1] = 1 := by decide
+    have hmap : S₁.map (Int.cast : ℤ → ZMod 4) = S₂.map (Int.cast : ℤ → ZMod 4) := by
+      have h := congrArg (!![(1 : ZMod 4), 2; 0, 1] * ·) hmul
+      simpa only [← Matrix.mul_assoc, hinv, Matrix.one_mul] using h
+    ext i j
+    have hij : (S₁ i j : ZMod 4) = (S₂ i j : ZMod 4) := by
+      simpa only [Matrix.map_apply] using congrFun (congrFun hmap i) j
+    exact eq_of_abs_le_one_zmod4 (h₁ i j) (h₂ i j) hij
 
 /-- A typed hash genuinely selects its challenge from the commitment. -/
 def hashZero : Unit × (Fin 1 → ZMod 2) → BitString 1 :=
@@ -611,9 +795,45 @@ example : IsPPTOn
         (⟨lyubashevskySigningParams security, secret, matrix, msg⟩, security + 1)) :=
   isPPTOn_lyubashevskySigningParams (ComputableInPolyTime.const [true])
 
-/-- Already at λ=32 the explicit upper bound is below one percent. -/
-example : (1 / 2 : ℝ≥0) ^ (32 + 1) +
-    (32 + 1) ^ 2 * (8 * (32 + 1) ^ 2 + 1) / 2 ^ 32 ≤ 1 / 100 := by
+/-- General-schedule witness with custom abort ratio `c = 2 / 3 < 1` and `K λ = λ + 2`. -/
+private def customSchedule (security : ℕ) : LyubashevskyParams :=
+  { n := 1, m := 1, k := 1, width := security + 4, q := 17, γ := 3, β := 1 }
+
+example :
+    IsPPTOn
+      (encProd encUnary
+        (encProd (encList (encList encIntBin)) (encProd (encList (encList encIntBin)) encBits)))
+      (encSilentOption (encProd encBits encBits))
+      (fun input : ℕ × List (List ℤ) × List (List ℤ) × List Bool =>
+        let (security, secret, matrix, msg) := input
+        lyubashevskySignBoundedNative (fun _ => [true])
+          (⟨customSchedule security, secret, matrix, msg⟩, security + 2)) ∧
+    Negligible (fun security =>
+      (ProbComp.eval (lyubashevskySignBoundedNative (fun _ => [true])
+        (lyubashevskySignInput (customSchedule security)
+          (Matrix.of fun _ _ => 1) (Matrix.of fun _ _ => 1) [], security + 2)) none).toNNReal) := by
+  refine ⟨isPPTOn_lyubashevskySignSchedule (p := customSchedule) (K := fun s => s + 2)
+    (by unfold customSchedule; fun_prop) (by fun_prop)
+    (ComputableInPolyTime.const [true]), ?_⟩
+  exact negligible_lyubashevskySignSchedule_failure (p := customSchedule)
+    (K := fun s => s + 2) (η := fun _ => 1) (c := 2 / 3)
+    (by norm_num)
+    (fun _ => by dsimp only [customSchedule]; decide)
+    (fun _ => by dsimp only [customSchedule]; decide)
+    (fun _ => by dsimp only [customSchedule]; rw [← NNReal.coe_le_coe]; push_cast; norm_num)
+    (fun s => by omega)
+    (by dsimp only [customSchedule]; negligible)
+    (fun _ => Matrix.of fun _ _ => 1) (fun _ _ _ => by simp only [Matrix.of_apply]; norm_num)
+    (fun _ => Matrix.of fun _ _ => 1) (fun _ => [true]) (fun _ => [])
+
+/-- At `λ = 47` (`t = 48`), the explicit native failure upper bound of `lyubashevskySigningParams`
+is below `1 / 100`. -/
+example : (1 / 2 : ℝ≥0) ^ (47 + 1) +
+    (47 + 1 : ℝ≥0) * (lyubashevskySigningParams 47).m *
+      (2 * (lyubashevskySigningParams 47).γ + 1) / 2 ^ (47 + 1) ≤ 1 / 100 := by
+  have hm : (lyubashevskySigningParams 47).m = 2016 := by decide +kernel
+  have hγ : (lyubashevskySigningParams 47).γ = 387072 := by decide +kernel
+  rw [hm, hγ]
   norm_num
   rw [div_le_div_iff₀ (by norm_num) (by norm_num)]
   norm_num

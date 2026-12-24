@@ -7,19 +7,16 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Efficient
 import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.Probabilistic.IntBox
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Game.CloseTo.IntBox
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.ZMod.DotProduct
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -37,13 +34,20 @@ is at most `K * m * (2γ + 1) / 2^width`. The failure bound keeps the exact sing
 abort probability: a commitment-dependent hash need not have the abort probability of a fixed
 interactive challenge.
 
-At security parameter `λ`, `lyubashevskySigningParams` sets `t = λ + 1`, dimensions
-`n = m = k = t`, secret-entry bound one, rejection margin `β = t`, radius `γ = 4t²`, sampling
-width `λ`, binary modulus `2^t`, and `t` signing attempts. The parameter construction and the
-actual signer are polynomial-time jointly in unary `λ` and the encoded matrix/message input sizes,
-and signing failure is negligible uniformly over bounded secret matrices, public matrices,
-messages, and deterministic hashes. This is an availability result, not a SIS-hardness parameter
-recommendation or a random-oracle signature security theorem.
+For any polynomial-time parameter schedule `p : ℕ → LyubashevskyParams` and unary attempt schedule
+`K : ℕ → ℕ`, `isPPTOn_lyubashevskySignSchedule` certifies uniform strict-PPT execution and
+`negligible_lyubashevskySignSchedule_failure` derives negligible native failure whenever single
+attempts fail with probability bounded below one (`≤ c < 1`), `K λ ≥ λ`, and the fair-bit sampling
+loss `K * m * (2γ + 1) / 2^width` is negligible.
+
+At security parameter `λ`, `lyubashevskySigningParams` sets `t = λ + 1`, dimensions `n = k = t`
+and `m = 7 * t * (Nat.log 2 t + 1)`, secret-entry bound one, rejection margin `β = t`, radius
+`γ = 4 * m * t`, sampling width `t`, prime modulus `q = bertrandPrime (2 * γ) ∈ (2 * γ, 4 * γ]`,
+and `t` signing attempts. Every index satisfies `q.Prime`, `2 * γ < q`, and
+`2 ^ (λ + 1) * q ^ n ≤ 3 ^ m`, aligning with the prime-modulus random-oracle programming,
+simulation, and secret-prediction hypotheses of `Lyubashevsky.lean` and `Signature.lean`. This
+module proves execution efficiency and availability only; it asserts no computational SIS hardness
+assumption or random-oracle EUF-CMA reduction.
 
 ## Main definitions
 
@@ -55,8 +59,8 @@ recommendation or a random-oracle signature security theorem.
   signing attempt.
 * `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignBoundedNative`: a unary-budget bounded
   signing program.
-* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySigningParams`: concrete availability parameter
-  schedule.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySigningParams`: prime-modulus parameter
+  schedule with negligible signing failure.
 
 ## Main results
 
@@ -66,6 +70,15 @@ recommendation or a random-oracle signature security theorem.
   exact bounded signer.
 * `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySignBoundedNative_none_le`: quantitative
   failure bound.
+* `Cslib.Crypto.Protocols.SigmaProtocol.isPPTOn_lyubashevskySignSchedule`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.negligible_lyubashevskySignSchedule_failure`: general
+  strict-PPT and negligible-failure theorems for arbitrary parameter and attempt schedules.
+* `Cslib.Crypto.Protocols.SigmaProtocol.prime_q_lyubashevskySigningParams`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.two_mul_γ_lt_q_lyubashevskySigningParams`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.q_le_four_mul_γ_lyubashevskySigningParams`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.two_pow_mul_q_pow_le_three_pow_m_lyubashevskySigningParams`:
+  primality, commitment-injectivity range, and exponential `q^n / 3^m` separation of
+  `lyubashevskySigningParams`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.isPPTOn_lyubashevskySigningParams`: the family signer is
   uniformly strict PPT.
 * `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskySigningParams_failure_le`: explicit
@@ -350,26 +363,182 @@ theorem lyubashevskySignBoundedNative_none_le (hash : List Bool × List Bool →
 
 end SignatureEfficient
 
-/-! ### Explicit family with negligible bounded-signing failure -/
+/-! ### General parameter schedules and prime-modulus family with negligible failure -/
 
 section SignatureParameters
 
 open Probability Probability.PMF Turing.MultiTapeTM Interactive
 open scoped ENNReal NNReal _root_.Matrix
 
-/-- Explicit availability parameters. No hardness of the resulting SIS instances is asserted. -/
+attribute [local irreducible] bertrandPrime
+
+/-- For any polynomial-time parameter schedule `p : ℕ → LyubashevskyParams` and unary attempt
+schedule `K : ℕ → ℕ`, the instantiated native bounded signer is uniformly strict PPT jointly in
+unary security parameter and raw matrix/message sizes. -/
+theorem isPPTOn_lyubashevskySignSchedule
+    {p : ℕ → LyubashevskyParams} {K : ℕ → ℕ}
+    {hash : List Bool × List Bool → List Bool}
+    (hp : ComputableInPolyTime p encUnary encLyubashevskyParams)
+    (hK : ComputableInPolyTime K encUnary encUnary)
+    (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
+    IsPPTOn
+      (encProd encUnary
+        (encProd (encList (encList encIntBin)) (encProd (encList (encList encIntBin)) encBits)))
+      encCommitResponseOrAbort
+      (fun input : ℕ × List (List ℤ) × List (List ℤ) × List Bool =>
+        let (security, secret, matrix, msg) := input
+        lyubashevskySignBoundedNative hash
+          (⟨p security, secret, matrix, msg⟩, K security)) := by
+  have _ := isPPTOn_lyubashevskySignBoundedNative hhash
+  realize_ppt
+
+/-- For any parameter schedule `p : ℕ → LyubashevskyParams`, attempt schedule `K : ℕ → ℕ`, and
+secret norm bound `η : ℕ → ℕ` satisfying `2 * β ≤ γ`, `k * η ≤ β`, single-attempt rejection bound
+`4 * m * β / (2 * γ + 1) ≤ c` with `c < 1`, `λ ≤ K λ`, and negligible fair-bit sampling error
+`K * m * (2 * γ + 1) / 2 ^ width`, the native bounded signer has negligible failure uniformly over
+bounded secret matrices, public matrices, messages, and deterministic hashes. -/
+theorem negligible_lyubashevskySignSchedule_failure
+    {p : ℕ → LyubashevskyParams} {K η : ℕ → ℕ} {c : ℝ≥0}
+    (hc : c < 1)
+    (hβ : ∀ security, 2 * (p security).β ≤ (p security).γ)
+    (hη : ∀ security, (p security).k * η security ≤ (p security).β)
+    (habort : ∀ security,
+      (4 * ((p security).m : ℝ≥0) * (p security).β) / (2 * (p security).γ + 1) ≤ c)
+    (hK : ∀ security, security ≤ K security)
+    (hsamp : Negligible fun security =>
+      (K security : ℝ≥0) * (p security).m * (2 * (p security).γ + 1) /
+        2 ^ (p security).width)
+    (S : (security : ℕ) → Matrix (Fin (p security).m) (Fin (p security).k) ℤ)
+    (hS : ∀ security i j, |S security i j| ≤ (η security : ℤ))
+    (A : (security : ℕ) →
+      Matrix (Fin (p security).n) (Fin (p security).m) (ZMod (p security).q))
+    (hash : List Bool × List Bool → List Bool) (msg : ℕ → List Bool) :
+    Negligible (fun security =>
+      (ProbComp.eval (lyubashevskySignBoundedNative hash
+        (lyubashevskySignInput (p security)
+          (S security) (A security) (msg security), K security)) none).toNNReal) := by
+  apply negligible_of_le ((negligible_geometric hc).add_fun hsamp)
+  intro security
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+  refine (lyubashevskySignBoundedNative_none_le hash (p security)
+    (S security) (A security, 0) (msg security) (K security)).trans ?_
+  have h1 : lyubashevskySignAttempt (p security).n (p security).m (p security).k
+      (p security).q (p security).γ (p security).β
+      (lyubashevskyNativeHash hash (p security)) (S security) (A security, 0) (msg security)
+      none ≤ (c : ℝ≥0∞) := by
+    refine (lyubashevskySignAttempt_none_le (hβ security) (hη security) (hS security)
+      (A security, 0) (lyubashevskyNativeHash hash (p security)) (msg security)).trans ?_
+    have hcoe : (4 * ((p security).m : ℝ≥0∞) * (p security).β) / (2 * (p security).γ + 1) =
+        (((4 * ((p security).m : ℝ≥0) * (p security).β) / (2 * (p security).γ + 1) : ℝ≥0) :
+          ℝ≥0∞) := by
+      rw [ENNReal.coe_div (by positivity)]
+      push_cast
+      rfl
+    rw [hcoe]
+    exact ENNReal.coe_le_coe.mpr (habort security)
+  have hpow : ((c : ℝ≥0∞) ^ K security) ≤ ((c ^ security : ℝ≥0) : ℝ≥0∞) := by
+    rw [← ENNReal.coe_pow]
+    exact ENNReal.coe_le_coe.mpr (pow_le_pow_of_le_one zero_le hc.le (hK security))
+  have hs : (K security : ℝ≥0∞) *
+      (((p security).m : ℝ≥0∞) * ((2 * (p security).γ + 1 : ℝ≥0∞) / 2 ^ (p security).width)) =
+      (((K security : ℝ≥0) * (p security).m * (2 * (p security).γ + 1) /
+        2 ^ (p security).width : ℝ≥0) : ℝ≥0∞) := by
+    rw [ENNReal.coe_div (by positivity)]
+    push_cast
+    simp only [div_eq_mul_inv, mul_assoc]
+  rw [ENNReal.coe_add, hs]
+  exact add_le_add ((pow_le_pow_left h1 _).trans hpow) le_rfl
+
+/-- Explicit prime-modulus signing parameter schedule: at `t = security + 1`, sets `n = k = β =
+width = t`, `m = 7 * t * (Nat.log 2 t + 1)`, `γ = 4 * m * t`, and prime modulus
+`q = bertrandPrime (2 * γ) ∈ (2 * γ, 4 * γ]`. Every index satisfies `q.Prime`, `2 * γ < q`, and
+`2 ^ (security + 1) * q ^ n ≤ 3 ^ m`. No computational hardness of the resulting SIS instances is
+asserted here. -/
 @[expose] def lyubashevskySigningParams (security : ℕ) : LyubashevskyParams :=
   let t := security + 1
-  { n := t, m := t, k := t, width := security, q := 2 ^ t, γ := 4 * t ^ 2, β := t }
+  let m := 7 * t * (Nat.log 2 t + 1)
+  let γ := 4 * m * t
+  { n := t, m := m, k := t, width := t, q := bertrandPrime (2 * γ), γ := γ, β := t }
 
-/-- The schedule is polynomial-time: the exponential modulus is produced in binary. -/
+private theorem two_mul_γ_ne_zero (security : ℕ) :
+    2 * (lyubashevskySigningParams security).γ ≠ 0 := by
+  dsimp only [lyubashevskySigningParams]
+  positivity
+
+/-- The modulus `(lyubashevskySigningParams security).q` is prime for every `security : ℕ`. -/
+theorem prime_q_lyubashevskySigningParams (security : ℕ) :
+    (lyubashevskySigningParams security).q.Prime :=
+  (bertrandPrime_spec (two_mul_γ_ne_zero security)).1
+
+instance fact_prime_q_lyubashevskySigningParams (security : ℕ) :
+    Fact (lyubashevskySigningParams security).q.Prime :=
+  ⟨prime_q_lyubashevskySigningParams security⟩
+
+/-- Every index of `lyubashevskySigningParams` satisfies the commitment-injectivity condition
+`2 * γ < q` required by the random-oracle programming and simulation bounds in `Signature.lean`. -/
+theorem two_mul_γ_lt_q_lyubashevskySigningParams (security : ℕ) :
+    2 * (lyubashevskySigningParams security).γ < (lyubashevskySigningParams security).q :=
+  (bertrandPrime_spec (two_mul_γ_ne_zero security)).2.1
+
+/-- Bertrand selection bounds `(lyubashevskySigningParams security).q ≤ 4 * γ`. -/
+theorem q_le_four_mul_γ_lyubashevskySigningParams (security : ℕ) :
+    (lyubashevskySigningParams security).q ≤ 4 * (lyubashevskySigningParams security).γ := by
+  have h := (bertrandPrime_spec (two_mul_γ_ne_zero security)).2.2
+  dsimp only [lyubashevskySigningParams] at h ⊢
+  omega
+
+private theorem two_mul_112_mul_eight_pow_le (L : ℕ) (hL : 1 ≤ L) :
+    224 * 8 ^ L ≤ 3 ^ (7 * L) := by
+  induction L, hL using Nat.le_induction with
+  | base => decide
+  | succ L _ ih =>
+    calc
+      224 * 8 ^ (L + 1) = 8 * (224 * 8 ^ L) := by ring
+      _ ≤ 8 * 3 ^ (7 * L) := Nat.mul_le_mul_left 8 ih
+      _ ≤ 3 ^ 7 * 3 ^ (7 * L) := Nat.mul_le_mul_right _ (by decide)
+      _ = 3 ^ (7 * (L + 1)) := by rw [← pow_add]; ring_nf
+
+/-- For every `security : ℕ`, `2 ^ (security + 1) * q ^ n ≤ 3 ^ m`, ensuring that the ternary
+(`η = 1`) secret-prediction loss `k * q ^ n / 3 ^ m` and LHL collision ratio `q ^ n / (2γ + 1) ^ m`
+decay exponentially rather than diverging. -/
+theorem two_pow_mul_q_pow_le_three_pow_m_lyubashevskySigningParams (security : ℕ) :
+    2 ^ (security + 1) *
+      (lyubashevskySigningParams security).q ^ (lyubashevskySigningParams security).n ≤
+      3 ^ (lyubashevskySigningParams security).m := by
+  set t := security + 1
+  set L := Nat.log 2 t + 1
+  have hq4 := q_le_four_mul_γ_lyubashevskySigningParams security
+  have ht : t ≤ 2 ^ L := (Nat.lt_pow_succ_log_self (by decide : 1 < 2) t).le
+  have hL : L ≤ 2 ^ L := Nat.lt_two_pow_self.le
+  have h2q : 2 * (lyubashevskySigningParams security).q ≤ 3 ^ (7 * L) := by
+    calc
+      2 * (lyubashevskySigningParams security).q
+          ≤ 2 * (4 * (lyubashevskySigningParams security).γ) := Nat.mul_le_mul_left 2 hq4
+      _ = 224 * (t * (t * L)) := by dsimp only [lyubashevskySigningParams]; ring
+      _ ≤ 224 * (2 ^ L * (2 ^ L * 2 ^ L)) :=
+          Nat.mul_le_mul_left 224 (Nat.mul_le_mul ht (Nat.mul_le_mul ht hL))
+      _ = 224 * 8 ^ L := by
+          have h8 : 2 ^ L * (2 ^ L * 2 ^ L) = 8 ^ L := by
+            rw [← pow_add, ← pow_add, show L + (L + L) = 3 * L by omega, pow_mul]
+            norm_num
+          rw [h8]
+      _ ≤ 3 ^ (7 * L) := two_mul_112_mul_eight_pow_le L (Nat.succ_le_succ (Nat.zero_le _))
+  calc
+    2 ^ t * (lyubashevskySigningParams security).q ^ t
+        = (2 * (lyubashevskySigningParams security).q) ^ t := (Nat.mul_pow _ _ _).symm
+    _ ≤ (3 ^ (7 * L)) ^ t := Nat.pow_le_pow_left h2q t
+    _ = 3 ^ (7 * t * L) := by rw [← pow_mul]; ring_nf
+
+/-- The prime-modulus parameter schedule is computable in polynomial time from unary `security`. -/
 @[fun_prop]
 theorem computableInPolyTime_lyubashevskySigningParams :
     ComputableInPolyTime lyubashevskySigningParams encUnary encLyubashevskyParams := by
-  realize_ppt [lyubashevskySigningParams]
+  unfold lyubashevskySigningParams
+  fun_prop
 
 /-- The instantiated signer is strict PPT jointly in unary security and raw matrix/message
-sizes. No polynomial-length assumption on an arbitrary message sequence is implicit here. -/
+sizes. No polynomial-length assumption on an arbitrary message sequence is implicit here; this
+certifies signing execution efficiency only, not SIS hardness or EUF-CMA security. -/
 theorem isPPTOn_lyubashevskySigningParams
     {hash : List Bool × List Bool → List Bool}
     (hhash : ComputableInPolyTime hash (encProd encBits encBits) encBits) :
@@ -380,75 +549,150 @@ theorem isPPTOn_lyubashevskySigningParams
       (fun input : ℕ × List (List ℤ) × List (List ℤ) × List Bool =>
         let (security, secret, matrix, msg) := input
         lyubashevskySignBoundedNative hash
-          (⟨lyubashevskySigningParams security, secret, matrix, msg⟩, security + 1)) := by
-  have _ := isPPTOn_lyubashevskySignBoundedNative hhash
-  realize_ppt
+          (⟨lyubashevskySigningParams security, secret, matrix, msg⟩, security + 1)) :=
+  isPPTOn_lyubashevskySignSchedule (p := lyubashevskySigningParams)
+    (K := fun security => security + 1)
+    computableInPolyTime_lyubashevskySigningParams (by fun_prop) hhash
+
+private theorem two_mul_β_le_γ_lyubashevskySigningParams (security : ℕ) :
+    2 * (lyubashevskySigningParams security).β ≤ (lyubashevskySigningParams security).γ := by
+  dsimp only [lyubashevskySigningParams]
+  have hm : 0 < 7 * (security + 1) * (Nat.log 2 (security + 1) + 1) := by positivity
+  nlinarith
+
+private theorem lyubashevskySigningParams_abort_ratio_le (security : ℕ) :
+    (4 * ((lyubashevskySigningParams security).m : ℝ≥0) *
+      (lyubashevskySigningParams security).β) /
+      (2 * (lyubashevskySigningParams security).γ + 1) ≤ 1 / 2 := by
+  rw [div_le_iff₀ (by positivity), ← NNReal.coe_le_coe]
+  dsimp only [lyubashevskySigningParams]
+  push_cast
+  linarith
 
 /-- At the chosen radius every exact signing attempt fails with probability at most one half,
 uniformly over the deterministic hash and message. -/
 theorem lyubashevskySigningParams_attempt_none_le (security : ℕ)
-    {S : Matrix (Fin (security + 1)) (Fin (security + 1)) ℤ}
+    {S : Matrix (Fin (lyubashevskySigningParams security).m)
+      (Fin (lyubashevskySigningParams security).k) ℤ}
     (hS : ∀ i j, |S i j| ≤ 1)
-    (y : Matrix (Fin (security + 1)) (Fin (security + 1)) (ZMod (2 ^ (security + 1))) ×
-      Matrix (Fin (security + 1)) (Fin (security + 1)) (ZMod (2 ^ (security + 1))))
+    (y : Matrix (Fin (lyubashevskySigningParams security).n)
+        (Fin (lyubashevskySigningParams security).m)
+        (ZMod (lyubashevskySigningParams security).q) ×
+      Matrix (Fin (lyubashevskySigningParams security).n)
+        (Fin (lyubashevskySigningParams security).k)
+        (ZMod (lyubashevskySigningParams security).q))
     (hash : List Bool × List Bool → List Bool) (msg : List Bool) :
     let p := lyubashevskySigningParams security
     lyubashevskySignAttempt p.n p.m p.k p.q p.γ p.β
       (lyubashevskyNativeHash hash p) S y msg none ≤ (1 / 2 : ℝ≥0∞) := by
-  dsimp only [lyubashevskySigningParams]
-  have hβ : 2 * (security + 1) ≤ 4 * (security + 1) ^ 2 := by nlinarith
-  have h := lyubashevskySignAttempt_none_le hβ (by omega : (security + 1) * 1 ≤ security + 1)
-    hS y (lyubashevskyNativeHash hash (lyubashevskySigningParams security)) msg
-  refine h.trans ?_
-  rw [ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-    ← ENNReal.mul_div_right_comm, ENNReal.div_le_iff (by positivity) (by finiteness)]
-  norm_cast
-  nlinarith
+  dsimp only
+  have hβ := two_mul_β_le_γ_lyubashevskySigningParams security
+  have hη : (lyubashevskySigningParams security).k * 1 ≤
+      (lyubashevskySigningParams security).β := Nat.mul_one _ ▸ le_rfl
+  refine (lyubashevskySignAttempt_none_le hβ hη hS y
+    (lyubashevskyNativeHash hash (lyubashevskySigningParams security)) msg).trans ?_
+  have hcoe : (4 * ((lyubashevskySigningParams security).m : ℝ≥0∞) *
+        (lyubashevskySigningParams security).β) /
+        (2 * (lyubashevskySigningParams security).γ + 1) =
+      (((4 * ((lyubashevskySigningParams security).m : ℝ≥0) *
+        (lyubashevskySigningParams security).β) /
+        (2 * (lyubashevskySigningParams security).γ + 1) : ℝ≥0) : ℝ≥0∞) := by
+    rw [ENNReal.coe_div (by positivity)]
+    push_cast
+    rfl
+  rw [hcoe, show (1 / 2 : ℝ≥0∞) = ((1 / 2 : ℝ≥0) : ℝ≥0∞) by norm_num]
+  exact ENNReal.coe_le_coe.mpr (lyubashevskySigningParams_abort_ratio_le security)
 
 /-- Explicit native failure bound. The matrix/message lengths and deterministic hash are
 unrestricted for this probability estimate; efficiency is supplied separately above. -/
 theorem lyubashevskySigningParams_failure_le (security : ℕ)
-    {S : Matrix (Fin (security + 1)) (Fin (security + 1)) ℤ}
+    {S : Matrix (Fin (lyubashevskySigningParams security).m)
+      (Fin (lyubashevskySigningParams security).k) ℤ}
     (hS : ∀ i j, |S i j| ≤ 1)
-    (A : Matrix (Fin (security + 1)) (Fin (security + 1)) (ZMod (2 ^ (security + 1))))
+    (A : Matrix (Fin (lyubashevskySigningParams security).n)
+      (Fin (lyubashevskySigningParams security).m)
+      (ZMod (lyubashevskySigningParams security).q))
     (hash : List Bool × List Bool → List Bool) (msg : List Bool) :
+    let p := lyubashevskySigningParams security
     ProbComp.eval (lyubashevskySignBoundedNative hash
-      (lyubashevskySignInput (lyubashevskySigningParams security) S A msg, security + 1)) none ≤
+      (lyubashevskySignInput p S A msg, security + 1)) none ≤
       (1 / 2 : ℝ≥0∞) ^ (security + 1) +
-        (security + 1) ^ 2 * (8 * (security + 1) ^ 2 + 1) / 2 ^ security := by
+        (security + 1 : ℝ≥0∞) * p.m * (2 * p.γ + 1) / 2 ^ (security + 1) := by
+  dsimp only
+  have h1 := lyubashevskySigningParams_attempt_none_le security hS (A, 0) hash msg
+  dsimp only at h1
   refine (lyubashevskySignBoundedNative_none_le hash (lyubashevskySigningParams security)
-    S (A, 0) msg (security + 1)).trans ((add_le_add (pow_le_pow_left
-      (lyubashevskySigningParams_attempt_none_le security hS (A, 0) hash msg) _)
+    S (A, 0) msg (security + 1)).trans ((add_le_add (pow_le_pow_left h1 _)
       le_rfl).trans_eq (congrArg (_ + ·) ?_))
-  dsimp only [lyubashevskySigningParams]
-  push_cast
-  simp only [div_eq_mul_inv]
-  ring
+  have hw : (lyubashevskySigningParams security).width = security + 1 := rfl
+  rw [hw, Nat.cast_add, Nat.cast_one]
+  simp only [div_eq_mul_inv, mul_assoc]
+
+private theorem negligible_lyubashevskySigningParams_sampling :
+    Negligible (fun security =>
+      ((security + 1 : ℕ) : ℝ≥0) * (lyubashevskySigningParams security).m *
+        (2 * (lyubashevskySigningParams security).γ + 1) /
+        2 ^ (lyubashevskySigningParams security).width) := by
+  have hpoly : Negligible (fun security =>
+      (security + 1 : ℝ≥0) * (7 * (security + 1) * (security + 2)) *
+        (56 * (security + 1) ^ 2 * (security + 2) + 1) / 2 ^ (security + 1)) := by
+    negligible
+  apply negligible_of_le hpoly
+  intro security
+  have hlog : Nat.log 2 (security + 1) + 1 ≤ security + 2 :=
+    Nat.succ_le_succ (Nat.log_le_self 2 (security + 1))
+  have hm : (lyubashevskySigningParams security).m ≤ 7 * (security + 1) * (security + 2) := by
+    dsimp only [lyubashevskySigningParams]
+    exact Nat.mul_le_mul_left _ hlog
+  have hγ : 2 * (lyubashevskySigningParams security).γ + 1 ≤
+      56 * (security + 1) ^ 2 * (security + 2) + 1 := by
+    dsimp only [lyubashevskySigningParams]
+    nlinarith
+  have hm' : ((lyubashevskySigningParams security).m : ℝ≥0) ≤
+      7 * (security + 1) * (security + 2) := by exact_mod_cast hm
+  have hγ' : (2 * ((lyubashevskySigningParams security).γ : ℝ≥0) + 1) ≤
+      56 * (security + 1) ^ 2 * (security + 2) + 1 := by exact_mod_cast hγ
+  have hw : (lyubashevskySigningParams security).width = security + 1 := rfl
+  rw [hw, Nat.cast_add, Nat.cast_one]
+  exact div_le_div_of_nonneg_right
+    (mul_le_mul' (mul_le_mul_of_nonneg_left hm' zero_le) hγ') (by positivity)
 
 /-- Both the geometric retry term and the polynomial fair-bit sampling loss are negligible. -/
 theorem negligible_lyubashevskySigningParams_bound :
     Negligible (fun security => (1 / 2 : ℝ≥0) ^ (security + 1) +
-      (security + 1) ^ 2 * (8 * (security + 1) ^ 2 + 1) / 2 ^ security) := by
-  negligible
+      (security + 1 : ℝ≥0) * (lyubashevskySigningParams security).m *
+        (2 * (lyubashevskySigningParams security).γ + 1) / 2 ^ (security + 1)) := by
+  have hgeom : Negligible (fun security => (1 / 2 : ℝ≥0) ^ (security + 1)) :=
+    (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).shift 1
+  have hw (security : ℕ) : (lyubashevskySigningParams security).width = security + 1 := rfl
+  refine hgeom.add_fun ?_
+  simpa only [Nat.cast_add, Nat.cast_one, hw] using negligible_lyubashevskySigningParams_sampling
 
 /-- For every bounded secret-matrix sequence and arbitrary public matrices/messages, the
 actual native bounded signer has negligible failure. This is uniform over deterministic hashes;
-no random oracle or SIS-hardness hypothesis is asserted. -/
+no random-oracle security or computational SIS-hardness hypothesis is asserted. -/
 theorem negligible_lyubashevskySigningParams_failure
-    (S : (security : ℕ) → Matrix (Fin (security + 1)) (Fin (security + 1)) ℤ)
+    (S : (security : ℕ) → Matrix (Fin (lyubashevskySigningParams security).m)
+      (Fin (lyubashevskySigningParams security).k) ℤ)
     (hS : ∀ security i j, |S security i j| ≤ 1)
     (A : (security : ℕ) →
-      Matrix (Fin (security + 1)) (Fin (security + 1)) (ZMod (2 ^ (security + 1))))
+      Matrix (Fin (lyubashevskySigningParams security).n)
+        (Fin (lyubashevskySigningParams security).m)
+        (ZMod (lyubashevskySigningParams security).q))
     (hash : List Bool × List Bool → List Bool) (msg : ℕ → List Bool) :
     Negligible (fun security =>
       (ProbComp.eval (lyubashevskySignBoundedNative hash
         (lyubashevskySignInput (lyubashevskySigningParams security)
-          (S security) (A security) (msg security), security + 1)) none).toNNReal) := by
-  apply negligible_of_le negligible_lyubashevskySigningParams_bound
-  intro security
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
-  push_cast
-  exact lyubashevskySigningParams_failure_le security (hS security) (A security) hash (msg security)
+          (S security) (A security) (msg security), security + 1)) none).toNNReal) :=
+  negligible_lyubashevskySignSchedule_failure (p := lyubashevskySigningParams)
+    (K := fun security => security + 1) (η := fun _ => 1) (c := 1 / 2)
+    (by norm_num)
+    two_mul_β_le_γ_lyubashevskySigningParams
+    (fun _ => Nat.mul_one _ ▸ le_rfl)
+    lyubashevskySigningParams_abort_ratio_le
+    (fun security => Nat.le_succ security)
+    negligible_lyubashevskySigningParams_sampling
+    S (fun security i j => by simpa only [Nat.cast_one] using hS security i j) A hash msg
 
 end SignatureParameters
 

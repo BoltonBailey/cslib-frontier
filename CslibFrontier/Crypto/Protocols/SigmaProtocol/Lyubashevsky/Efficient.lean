@@ -18,7 +18,6 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 public import CslibFrontier.Foundations.Data.List.DotProduct
 public import CslibFrontier.Languages.Probabilistic.IntBox
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
@@ -28,7 +27,6 @@ import CslibFrontier.Crypto.Game.CloseTo.IntBox
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.DotProduct
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.List.GetD
 
 /-!
 # Efficiency certificates for Lyubashevsky identification and knowledge extraction
@@ -53,8 +51,10 @@ efficiency certificates for `SigmaProtocol.lyubashevsky`:
    `lyubashevskyExtractWord` to `SigmaProtocol.EfficientSpecialSoundness` over the indexed protocol
    family `lyubashevskyFamily`.
 3. **Efficient verification** (`efficientVerifier_lyubashevsky`): a uniform polynomial-time word
-   verifier `lyubashevskyVerifyWord` checks inner-box membership `z ∈ [-(γ - β), γ - β]^m` and the
-   linear relation `A z = w + T ĉ` modulo `q` (`EfficientVerifier`, from
+   verifier `lyubashevskyVerifyWord` validates canonical commitment, challenge, and response word
+   encodings and checks inner-box membership `z ∈ [-(γ - β), γ - β]^m` and the linear relation
+   `A z = w + T ĉ` modulo `q`, deciding `AcceptsWord` on encoded statements and challenges
+   (`lyubashevskyVerifyWord_eq_true_iff_acceptsWord`, `EfficientVerifier`, from
    `CslibFrontier/Crypto/Protocols/SigmaProtocol/Efficient/Verifier.lean`).
 4. **Strict-PPT non-abort special HVZK simulator** (`NonAbortSimulator`,
    `EfficientNonAbortSpecialHVZK`, `lyubashevskySimulator`,
@@ -96,7 +96,8 @@ efficiency certificates for `SigmaProtocol.lyubashevsky`:
 * `Cslib.Crypto.Protocols.SigmaProtocol.computableInPolyTime_lyubashevskyExtractWord`,
   `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyExtractWord_eq_extract`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.efficientSpecialSoundness_lyubashevsky`.
-* `Cslib.Crypto.Protocols.SigmaProtocol.efficientVerifier_lyubashevsky`.
+* `Cslib.Crypto.Protocols.SigmaProtocol.lyubashevskyVerifyWord_eq_true_iff_acceptsWord`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.efficientVerifier_lyubashevsky`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.SimulatorRealizedBy.closeTo_acceptedTranscript`: a
   simulator realizing a non-abort simulator is close to the honest accepted transcript.
 * `Cslib.Crypto.Protocols.SigmaProtocol.computableInPolyTime_lyubashevskySimulateCoins`,
@@ -602,16 +603,26 @@ def lyubashevskyVerifyList (n m k q γ β : ℕ) (A T : List (List ℤ)) (w : Li
     inBoxList m (γ - β) (oz.getD []) &&
     lyubashevskyVerifyEqList n m k q A T w (oz.getD []) c
 
-/-- Complete serialized verifier program for `lyubashevskyFamily`. -/
+/-- Complete serialized verifier program for `lyubashevskyFamily`. Validates that the commitment
+word `ww`, challenge word `cw`, and response word `zw` are canonical encodings under
+`encZModVec p.n p.q`, `encBitString p.k`, and `encIntVecOption p.m` before checking the box bound
+and modular linear relation, so that on encoded statements and challenges it decides
+`AcceptsWord lyubashevskyFamily lyubashevskyEncoding`. -/
 def lyubashevskyVerifyWord
     (inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool) : Bool :=
   let (p, yw, ww, cw, zw) := inp
-  lyubashevskyVerifyList p.n p.m p.k p.q p.γ p.β
-    (intMatrixDecoder.decode (undelimit yw))
-    (intMatrixDecoder.decode (dropDelimited yw))
-    (intListDecoder.decode ww)
-    cw
-    (responseListDecoder.decode zw)
+  let w := intListDecoder.decode ww
+  let oz := responseListDecoder.decode zw
+  decide (encList encIntBin ((List.range p.n).map fun i => zmodReduce p.q (w.getD i 0)) = ww) &&
+    decide (cw.length = p.k) &&
+    decide (encSilentOption (encList encIntBin)
+      (oz.map fun z => (List.range p.m).map fun j => z.getD j 0) = zw) &&
+    lyubashevskyVerifyList p.n p.m p.k p.q p.γ p.β
+      (intMatrixDecoder.decode (undelimit yw))
+      (intMatrixDecoder.decode (dropDelimited yw))
+      w
+      cw
+      oz
 
 /-- `lyubashevskyVerifyWord` is computable in polynomial time. -/
 @[fun_prop]
@@ -619,6 +630,32 @@ theorem computableInPolyTime_lyubashevskyVerifyWord :
     ComputableInPolyTime lyubashevskyVerifyWord
       (encProd encLyubashevskyParams (encProd encBits (encProd encBits (encProd encBits encBits))))
       encBool := by
+  have _ : ComputableInPolyTime
+      (fun inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool =>
+        encList encIntBin
+          ((List.range inp.1.n).map fun i =>
+            zmodReduce inp.1.q ((intListDecoder.decode inp.2.2.1).getD i 0)))
+      (encProd encLyubashevskyParams (encProd encBits (encProd encBits (encProd encBits encBits))))
+      encBits :=
+    (by realize_ppt : ComputableInPolyTime
+      (fun inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool =>
+        (List.range inp.1.n).map fun i =>
+          zmodReduce inp.1.q ((intListDecoder.decode inp.2.2.1).getD i 0))
+      (encProd encLyubashevskyParams (encProd encBits (encProd encBits (encProd encBits encBits))))
+      (encList encIntBin)).encoding_comp
+  have _ : ComputableInPolyTime
+      (fun inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool =>
+        encSilentOption (encList encIntBin)
+          ((responseListDecoder.decode inp.2.2.2.2).map fun z =>
+            (List.range inp.1.m).map fun j => z.getD j 0))
+      (encProd encLyubashevskyParams (encProd encBits (encProd encBits (encProd encBits encBits))))
+      encBits :=
+    (by realize_ppt : ComputableInPolyTime
+      (fun inp : LyubashevskyParams × List Bool × List Bool × List Bool × List Bool =>
+        (responseListDecoder.decode inp.2.2.2.2).map fun z =>
+          (List.range inp.1.m).map fun j => z.getD j 0)
+      (encProd encLyubashevskyParams (encProd encBits (encProd encBits (encProd encBits encBits))))
+      (encSilentOption (encList encIntBin))).encoding_comp
   realize_ppt [lyubashevskyVerifyWord, lyubashevskyVerifyList, inBoxList, lyubashevskyVerifyEqList]
 
 theorem challengeIntList_ofFn {k : ℕ} (c : BitString k) :
@@ -691,20 +728,82 @@ theorem decode_encIntVecOption (m : ℕ) (oz : Option (Fin m → ℤ)) :
     responseListDecoder.decode (encIntVecOption m oz) = oz.map List.ofFn :=
   responseListDecoder.decode_enc _
 
+private theorem canonical_commitment_iff (n q : ℕ) (ww : List Bool) :
+    encList encIntBin
+      ((List.range n).map fun i => zmodReduce q ((intListDecoder.decode ww).getD i 0)) = ww ↔
+      ∃ t : Fin n → ZMod q, encZModVec n q t = ww := by
+  constructor
+  · intro h
+    refine ⟨fun i => ((intListDecoder.decode ww).getD i.val 0 : ZMod q), ?_⟩
+    simpa only [encZModVec, Function.Embedding.coeFn_mk, List.map_range_eq_ofFn,
+      zmodReduce_eq_cast] using h
+  · rintro ⟨t, rfl⟩
+    simp only [decode_encZModVec, List.map_range_eq_ofFn, List.getD_ofFn, zmodReduce_eq_cast,
+      ZMod.intCast_zmod_cast]
+    rfl
+
+private theorem canonical_response_iff (m : ℕ) (zw : List Bool) :
+    encSilentOption (encList encIntBin)
+      ((responseListDecoder.decode zw).map fun z =>
+        (List.range m).map fun j => z.getD j 0) = zw ↔
+      ∃ oz : Option (Fin m → ℤ), encIntVecOption m oz = zw := by
+  constructor
+  · intro h
+    refine ⟨(responseListDecoder.decode zw).map fun z j => z.getD j.val 0, ?_⟩
+    cases hd : responseListDecoder.decode zw <;>
+      · rw [hd] at h
+        simpa only [encIntVecOption, Function.Embedding.coeFn_mk, Option.map_none,
+          Option.map_some, List.map_range_eq_ofFn] using h
+  · rintro ⟨oz, rfl⟩
+    rw [decode_encIntVecOption]
+    cases oz <;>
+      simp only [encIntVecOption, Function.Embedding.coeFn_mk, Option.map_none, Option.map_some,
+        List.map_range_eq_ofFn, List.getD_ofFn]
+
 /-- `lyubashevskyVerifyWord` agrees with `(lyubashevskyFamily p).verify` on all encoded inputs. -/
 theorem verifierRealizedBy_lyubashevskyVerifyWord :
     VerifierRealizedBy lyubashevskyFamily lyubashevskyEncoding lyubashevskyVerifyWord := by
   intro p y w c oz
+  have hw := (canonical_commitment_iff p.n p.q (encZModVec p.n p.q w)).mpr ⟨w, rfl⟩
+  have hoz := (canonical_response_iff p.m (encIntVecOption p.m oz)).mpr ⟨oz, rfl⟩
   dsimp only [lyubashevskyVerifyWord, lyubashevskyEncoding]
-  rw [undelimit_encProd, dropDelimited_encProd, decode_encZModMatrix, decode_encZModMatrix,
-    decode_encZModVec, decode_encIntVecOption, encBitString_apply]
+  rw [hw, hoz, undelimit_encProd, dropDelimited_encProd,
+    decode_encZModMatrix, decode_encZModMatrix, decode_encZModVec, decode_encIntVecOption,
+    encBitString_apply, List.length_ofFn]
+  simp only [decide_true, Bool.true_and]
   cases oz with
   | none =>
     simp [lyubashevskyVerifyList, lyubashevskyFamily, lyubashevsky]
   | some z =>
-    simp only [Option.map_some, lyubashevskyVerifyList, Option.isSome_some, Option.getD_some,
-      Bool.and_true, inBoxList_ofFn, lyubashevskyVerifyEqList_ofFn, lyubashevskyFamily,
-      lyubashevsky, Bool.decide_and, Bool.and_assoc]
+    simp only [Option.map_some, lyubashevskyVerifyList, Option.isSome_some,
+      Option.getD_some, Bool.and_true, inBoxList_ofFn, lyubashevskyVerifyEqList_ofFn,
+      lyubashevskyFamily, lyubashevsky, Bool.decide_and, Bool.and_assoc]
+
+/-- On any encoded statement and challenge, `lyubashevskyVerifyWord` decides `AcceptsWord` for
+arbitrary raw commitment and response words `ww` and `zw`. -/
+theorem lyubashevskyVerifyWord_eq_true_iff_acceptsWord (p : LyubashevskyParams)
+    (y : Matrix (Fin p.n) (Fin p.m) (ZMod p.q) × Matrix (Fin p.n) (Fin p.k) (ZMod p.q))
+    (ww : List Bool) (c : BitString p.k) (zw : List Bool) :
+    lyubashevskyVerifyWord
+        (p, lyubashevskyEncoding.statement p y, ww,
+          lyubashevskyEncoding.challenge p c, zw) = true ↔
+      AcceptsWord lyubashevskyFamily lyubashevskyEncoding p y ww c zw := by
+  constructor
+  · intro h
+    have h' := h
+    dsimp only [lyubashevskyVerifyWord] at h'
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h'
+    obtain ⟨⟨⟨hw, _⟩, hoz⟩, _⟩ := h'
+    obtain ⟨t', ht'⟩ := (canonical_commitment_iff p.n p.q ww).mp hw
+    obtain ⟨z', hz'⟩ := (canonical_response_iff p.m zw).mp hoz
+    change lyubashevskyEncoding.commitment p t' = ww at ht'
+    change lyubashevskyEncoding.response p z' = zw at hz'
+    refine ⟨t', z', ht', hz', ?_⟩
+    rw [← ht', ← hz', verifierRealizedBy_lyubashevskyVerifyWord] at h
+    exact h
+  · rintro ⟨t', z', rfl, rfl, hacc⟩
+    rw [verifierRealizedBy_lyubashevskyVerifyWord]
+    exact hacc
 
 /-- **Lyubashevsky's identification protocol has an efficient polynomial-time verifier.** -/
 theorem efficientVerifier_lyubashevsky :
