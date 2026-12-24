@@ -18,8 +18,6 @@ import CslibFrontier.Probability.SmallBias.Powering
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Expander-walk linear hash and steps after CLY22
@@ -49,14 +47,14 @@ type and statements are for a fixed `n`; see `ExplicitExpanderWalkHash.lean` and
    `3 * Real.exp (-ℓ / 20480)`. At `ℓ = clyLogSqOutputLength n` the size is at most
    `2 * n + n / (32 * LL) + 1`. The base collision factor is strictly less than `1` for every
    `n ≥ 2 ^ 4157` (`clyCollisionFactor_lt_one`).
-3. **Magnification steps (`exists_hard_hashedImage_of_hard_probabilisticB2_sharp`,
-   `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`,
-   `gapMCSP_sharp_magnification_of_subquadratic`):**
-   Fixed-`n` and fixed-`m` instantiations of the contrapositive bridges in
-   `SharpMagnification.lean` (lifted to asymptotic magnification endpoints in
-   `AsymptoticMagnification.lean`). `gapMCSP_sharp_error_lt_one_of_subquadratic` shows the
-   one-sided error is strictly below `1` for `m ≥ 2 ^ 17` and
-   `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`.
+3. **Union-bound arithmetic (`sharpHash_two_pow_mul_error_lt_one`,
+   `gapMCSP_sharp_error_lt_one_of_subquadratic`):**
+   Shows the one-sided union-bound error is strictly below `1` whenever `20480 * (B + 2) ≤ ℓ`,
+   and in particular for `GapMCSP` at `m ≥ 2 ^ 17` and
+   `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`. Pair `exists_sharpAlmostUniversalHashB2_logSq`
+   with the fixed-family (`∀ H`) contrapositive bridges in `SharpMagnification.lean`, or use the
+   explicit polylogarithmic-seed hash family and asymptotic magnification endpoints in
+   `AsymptoticHash.lean` and `AsymptoticMagnification.lean`.
 
 ## References
 
@@ -650,61 +648,7 @@ theorem exists_sharpAlmostUniversalHashB2_logSq {n : ℕ} (hn : 2 ^ 4157 ≤ n) 
 
 end ComposedSharpHash
 
-section UnconditionalMagnification
-
-/-- Fixed-`n` nonuniform magnification step after CLY22: for `n ≥ 2 ^ 4157`, if an `S`-sparse
-`f : BitString n → Bool` has no `ProbabilisticB2Circuit` of size
-`2 * n + n / (32 * LL) + 1 + sizeD` with one-sided error at most `S * (3 * exp (-ℓ / 20480))` at
-`ℓ = clyLogSqOutputLength n`, then some `ℓ`-bit hashed image of `f` requires De Morgan circuits
-of size greater than `sizeD`. See `AsymptoticMagnification.lean` for the asymptotic theorem.
-Callers still have to keep the error allowance strictly below `1`; `clyCollisionFactor_lt_one`
-does this for `S = 1`. -/
-theorem exists_hard_hashedImage_of_hard_probabilisticB2_sharp {n sizeD S : ℕ} (hn : 2 ^ 4157 ≤ n)
-    {f : BitString n → Bool} (hSparse : (acceptingTables f).card ≤ S)
-    (hHard :
-      let L : ℕ := Nat.log 2 n
-      let LL : ℕ := Nat.log 2 L
-      let ℓ : ℕ := clyLogSqOutputLength n
-      ∀ P : ProbabilisticB2Circuit n (2 * n + n / (32 * LL) + 1 + sizeD),
-        ¬ ComputesWithOneSidedError P f ((S : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
-    let L : ℕ := Nat.log 2 n
-    let LL : ℕ := Nat.log 2 L
-    let ℓ : ℕ := clyLogSqOutputLength n
-    ∃ (H : AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
-        ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
-      sizeD < complexity Boolean.interpretation (single (hashedImage f H v)) := by
-  intro L LL ℓ
-  obtain ⟨_, ⟨H⟩⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
-  obtain ⟨v, hv⟩ := exists_seed_deMorgan_complexity_gt_of_hard_probabilisticB2 H hSparse hHard
-  exact ⟨H, v, hv⟩
-
-/-- Fixed-`n` nonuniform obstruction magnification step after CLY22: for `n ≥ 2 ^ 4157`, an
-`IsB2Obstruction` of this hash size whose set `S` satisfies
-`|S| * (|S| - 1) * (3 * exp (-ℓ / 20480)) < 1` at `ℓ = clyLogSqOutputLength n` forces an `ℓ`-bit
-hashed obstruction target of `B₂` and De Morgan circuit complexity greater than `sizeD`. See
-`AsymptoticMagnification.lean` for the asymptotic theorem. -/
-theorem exists_hard_hashedObstruction_of_isB2Obstruction_sharp {n sizeD : ℕ} (hn : 2 ^ 4157 ≤ n)
-    {S : Finset (BitString n)} {target : BitString n → Bool}
-    (hObs :
-      let L : ℕ := Nat.log 2 n
-      let LL : ℕ := Nat.log 2 L
-      IsB2Obstruction (2 * n + n / (32 * LL) + 1 + sizeD) S target)
-    (hEps :
-      let ℓ : ℕ := clyLogSqOutputLength n
-      ((S.card * (S.card - 1) : ℕ) : ℝ) * (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1) :
-    let L : ℕ := Nat.log 2 n
-    let LL : ℕ := Nat.log 2 L
-    let ℓ : ℕ := clyLogSqOutputLength n
-    ∃ (H : AlmostUniversalHashB2 n ℓ (2 * n + n / (32 * LL) + 1)
-        ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
-      sizeD < complexity (fullInterpretation (k := 2))
-        (single (hashedObstructionTarget S target H v)) ∧
-      sizeD < complexity Boolean.interpretation
-        (single (hashedObstructionTarget S target H v)) := by
-  intro L LL ℓ
-  obtain ⟨_, ⟨H⟩⟩ := exists_sharpAlmostUniversalHashB2_logSq hn
-  obtain ⟨v, hB2, hDM⟩ := exists_seed_hashedObstruction_hard H hObs hEps
-  exact ⟨H, v, hB2, hDM⟩
+section SharpErrorBounds
 
 /-- Sufficient arithmetic condition for the CLY22 sharp-hash union bound
 `2 ^ B * (3 * Real.exp (-ℓ / 20480))` to be strictly less than `1`: whenever
@@ -800,56 +744,6 @@ theorem gapMCSP_sharp_error_lt_one_of_subquadratic {s₂ : ℕ → ℕ} {m : ℕ
     linarith
   exact (Nat.le_div_iff_mul_le (by omega : 0 < 64 * LL)).mpr hprod
 
-set_option exponentiation.threshold 4160 in
-/-- Fixed-`m` nonuniform `GapMCSP` magnification step after CLY22: for a fixed `m ≥ 2 ^ 17` and
-any sub-quadratic cutoff `s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2)`, the one-sided error
-threshold is strictly less than `1`, and if no `ProbabilisticB2Circuit` of size
-`2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD` computes a `GapMCSP.noSet s₂`-rejecting `F` within
-that error, then some hashed slice requires De Morgan circuits larger than `sizeD`. The guard
-`hm : 2 ^ 17 ≤ m` only guarantees `S * ε < 1`: for small `m` (at least `m ∈ [2 ^ 17, 2 ^ 22]`),
-`hHard` is unconditionally false for every `F` rejecting `GapMCSP.noSet s₂` and every `sizeD : ℕ`,
-so the magnification implication is only non-vacuous at larger `m` (such as `m = 2 ^ 35` with
-`s₂ m = m`). See `AsymptoticMagnification.lean` for the asymptotic magnification theorems. -/
-theorem gapMCSP_sharp_magnification_of_subquadratic {s₂ : ℕ → ℕ} {m sizeD : ℕ}
-    (hm : 2 ^ 17 ≤ m) (hs : s₂ m ≤ m ^ 2 / (2 ^ 24 * (Nat.log 2 m) ^ 2))
-    {F : BitString (2 ^ m) → Bool}
-    (hNo : ∀ T : BitString (2 ^ m), List.ofFn T ∈ GapMCSP.noSet s₂ → F T = false)
-    (hHard :
-      let LL : ℕ := Nat.log 2 m
-      let ℓ : ℕ := m ^ 2 / (64 * LL)
-      ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
-        ¬ ComputesWithOneSidedError P F
-          (((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
-            (3 * Real.exp (-(ℓ : ℝ) / 20480)))) :
-    let LL : ℕ := Nat.log 2 m
-    let ℓ : ℕ := m ^ 2 / (64 * LL)
-    ((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
-        (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
-      ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
-          ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
-        sizeD < complexity Boolean.interpretation (single (hashedImage F H v)) := by
-  have hm4157 : 4157 ≤ m := le_trans (by decide : 4157 ≤ 2 ^ 17) hm
-  have hn : 2 ^ 4157 ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) hm4157
-  have hlog : Nat.log 2 (2 ^ m) = m := Nat.log_pow (by decide : 1 < 2) m
-  refine ⟨gapMCSP_sharp_error_lt_one_of_subquadratic hm hs, ?_⟩
-  have helper : ∀ (L : ℕ), L = Nat.log 2 (2 ^ m) →
-      (let LL : ℕ := Nat.log 2 L
-       let ℓ : ℕ := L ^ 2 / (64 * LL)
-       ∀ P : ProbabilisticB2Circuit (2 ^ m) (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1 + sizeD),
-         ¬ ComputesWithOneSidedError P F
-           (((2 ^ computableFunctionsLogBound m (s₂ m) : ℕ) : ℝ) *
-             (3 * Real.exp (-(ℓ : ℝ) / 20480)))) →
-      (let LL : ℕ := Nat.log 2 L
-       let ℓ : ℕ := L ^ 2 / (64 * LL)
-       ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
-           ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
-         sizeD < complexity Boolean.interpretation (single (hashedImage F H v))) := by
-    intro L hL hHardL
-    subst hL
-    exact exists_hard_hashedImage_of_hard_probabilisticB2_sharp hn
-      (card_accepting_le_of_rejects_noSet hNo) hHardL
-  exact helper m hlog.symm hHard
-
-end UnconditionalMagnification
+end SharpErrorBounds
 
 end Cslib.MCSP.SharpMagnification

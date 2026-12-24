@@ -25,12 +25,14 @@ family (`AsymptoticHash.lean`) and asymptotic magnification theorems
    r = 10`: output length `m + b = 102 < 210 = n` and collision bound `1 / 201 + exp (-10 / 7) < 1`.
 2. `exists_sharpAlmostUniversalHashB2_logSq` (`ExpanderWalkHash.lean`) at `n = 2 ^ 8192`:
    `L = 8192`, `LL = 13`, `ℓ = 80659`, and collision bound `3 * exp (-80659 / 20480) < 1`.
-3. `exists_hard_hashedObstruction_of_isB2Obstruction_sharp` (`ExpanderWalkHash.lean`):
+3. `exists_seed_hashedObstruction_hard` (`SharpMagnification.lean`) with
+   `sharpHash_two_pow_mul_error_lt_one` (`ExpanderWalkHash.lean`):
    the `hEps` condition `|S| * (|S| - 1) * (3 * exp (-ℓ / 20480)) < 1` holds for nontrivial
    `|S| = 2` at `n = 2 ^ 8192`, and even for quadratic obstruction size `|S| = 2 * n ^ 2` at
    `n = 2 ^ (2 ^ 28)`.
-4. `gapMCSP_sharp_error_lt_one_of_subquadratic` and
-   `gapMCSP_sharp_magnification_of_subquadratic` (`ExpanderWalkHash.lean`):
+4. `gapMCSP_sharp_error_lt_one_of_subquadratic` (`ExpanderWalkHash.lean`) paired with the fixed-
+   family (`∀ H`) bridge `gapMCSP_hashedImage_hard_of_probabilisticB2_hard`
+   (`SharpMagnification.lean`):
    checked concrete witnesses with `S * ε < 1` for both the smallest `S * ε < 1` threshold
    (`m = 2 ^ 17`, `s₂ m = 3`, `B = 156`, `ℓ = 15790320`, where we also prove `hHard` is
    unconditionally false for every `sizeD : ℕ` via a sparse DNF over the hashed image) and
@@ -117,9 +119,9 @@ private theorem two_mul_two_pow_sq_sq (k : ℕ) :
         congr 1
         ring
 
--- 3. Concrete non-vacuity check for `exists_hard_hashedObstruction_of_isB2Obstruction_sharp`'s
--- `hEps` hypothesis both at `|S| = 2, n = 2 ^ (2 ^ 13)` and at polynomial size `|S| = 2 * n ^ 2,
--- n = 2 ^ (2 ^ 28)`.
+-- 3. Concrete non-vacuity check for `exists_seed_hashedObstruction_hard`'s `hEps` hypothesis at
+-- the CLY22 sharp-hash collision bound, both at `|S| = 2, n = 2 ^ (2 ^ 13)` and at polynomial
+-- size `|S| = 2 * n ^ 2, n = 2 ^ (2 ^ 28)`.
 example (k₁ k₂ n₁ n₂ : ℕ) (hk₁ : k₁ = 13) (hk₂ : k₂ = 28)
     (hn₁ : n₁ = 2 ^ (2 ^ k₁)) (hn₂ : n₂ = 2 ^ (2 ^ k₂)) :
     let ℓ₁ : ℕ := (Nat.log 2 n₁) ^ 2 / (64 * Nat.log 2 (Nat.log 2 n₁))
@@ -216,10 +218,17 @@ private theorem slice_yesSet_rejects_noSet (s : ℕ → ℕ) (m : ℕ) :
   have hgt := GapMCSP.ofFn_mem_noSet_iff.mp hno
   omega
 
--- 5a. Non-vacuous `MCSP[m]` slice instantiation of `gapMCSP_sharp_magnification_of_subquadratic`
--- at `m = 2 ^ 35`, `s m = m`, and bounded `sizeD = ℓ ^ 2`, outside the small-`m` DNF / bucket-XOR
--- regime (`2 ^ 44 < ℓ / 20480` and `77 * m < computableFunctionsLogBound m (s m)`).
+-- 5a. Non-vacuous `MCSP[m]` slice instantiation of the fixed-family (`∀ H`) bridge
+-- `gapMCSP_hashedImage_hard_of_probabilisticB2_hard` at `m = 2 ^ 35`, `s m = m`, and bounded
+-- `sizeD = ℓ ^ 2`, outside the small-`m` DNF / bucket-XOR regime (`2 ^ 44 < ℓ / 20480` and
+-- `77 * m < computableFunctionsLogBound m (s m)`).
 example
+    (H :
+      let m : ℕ := 2 ^ 35
+      let LL : ℕ := Nat.log 2 m
+      let ℓ : ℕ := m ^ 2 / (64 * LL)
+      AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
+        ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩)
     (hHard :
       let m : ℕ := 2 ^ 35
       let s : ℕ → ℕ := fun j => j
@@ -237,8 +246,7 @@ example
       77 * m < computableFunctionsLogBound m (s m) ∧
       ((2 ^ computableFunctionsLogBound m (s m) : ℕ) : ℝ) *
         (3 * Real.exp (-(ℓ : ℝ) / 20480)) < 1 ∧
-      ∃ (H : AlmostUniversalHashB2 (2 ^ m) ℓ (2 * 2 ^ m + 2 ^ m / (32 * LL) + 1)
-          ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) (v : H.seed),
+      ∃ v : H.seed,
         ℓ ^ 2 < complexity Boolean.interpretation
           (single (hashedImage ((GapMCSP.yesSet s).slice (2 ^ m)) H v)) := by
   intro m s LL ℓ
@@ -262,13 +270,15 @@ example
       omega
     dsimp only [m, s] at hclog ⊢
     nlinarith
-  obtain ⟨hlt, hex⟩ := gapMCSP_sharp_magnification_of_subquadratic (s₂ := s) (m := m)
-    (Nat.pow_le_pow_right (by decide) (by decide)) hs (slice_yesSet_rejects_noSet s m) hHard
+  have hlt := gapMCSP_sharp_error_lt_one_of_subquadratic (s₂ := s) (m := m)
+    (Nat.pow_le_pow_right (by decide) (by decide)) hs
+  have hex := gapMCSP_hashedImage_hard_of_probabilisticB2_hard H ((GapMCSP.yesSet s).slice (2 ^ m))
+    (slice_yesSet_rejects_noSet s m) hHard
   exact ⟨hℓ_large, hB_large, hlt, hex⟩
 
 -- 5b. Negative boundary witness at `m = 2 ^ 17`: although `(GapMCSP.yesSet s).slice (2 ^ m)`
 -- satisfies `hNo` and `S * ε < 1`, the `hHard` premise of
--- `gapMCSP_sharp_magnification_of_subquadratic` is unconditionally false at `m = 2 ^ 17` for
+-- `gapMCSP_hashedImage_hard_of_probabilisticB2_hard` is unconditionally false at `m = 2 ^ 17` for
 -- every `sizeD : ℕ` (and every `F` rejecting `GapMCSP.noSet s`), because composing
 -- `exists_sharpAlmostUniversalHashB2` with a DNF over the `≤ 2 ^ 156` hashed images fits inside
 -- `2 * 2 ^ m + 2 ^ m / (32 * LL) + 1`.
