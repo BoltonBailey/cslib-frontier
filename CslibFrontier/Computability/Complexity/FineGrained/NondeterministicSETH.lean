@@ -18,8 +18,9 @@ public import CslibFrontier.Computability.Complexity.FineGrained.Nondeterministi
 This barrel re-exports the parameterized nondeterministic/co-nondeterministic time classes,
 the hypotheses `NETH` and `NSETH` of Carmosino, Gao, Impagliazzo, Mihajlin, Paturi, and Schneider
 [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], and **unconditional** linear-time native
-`MultiTapeTM` simulations of adaptive deterministic and zero-error (Las Vegas) fine-grained
-oracle Turing reductions to targets in `NTIME ∩ coNTIME`:
+`MultiTapeTM` simulations of adaptive deterministic and single-valued nondeterministic
+(`exists_good_coins`, with no halting-probability or expected-time bound) fine-grained oracle Turing
+reductions to targets in `NTIME ∩ coNTIME`:
 
 1. `NondeterministicSETH.Defs`: `Cslib.Complexity.NondetDecidableInTimeO`,
    `CoNondetDecidableInTimeO`, `NondetDecidableInExpTime`, `CoNondetDecidableInExpTime`,
@@ -27,7 +28,7 @@ oracle Turing reductions to targets in `NTIME ∩ coNTIME`:
    `SolvesWithErrorInTimeO`, and `NETH` / `NSETH` with `ETH_of_NETH` and `SETH_of_NSETH`.
 2. `NondeterministicSETH.OracleTrace`: `Cslib.Complexity.oracleQueryLogFrom`, `oracleQueryLog`,
    `oracleQueryLog_replicate_false`, `FineGrainedOracleReduction`, and
-   `ZeroErrorFineGrainedOracleReduction`.
+   `SingleValuedNondetFineGrainedOracleReduction`.
 3. `NondeterministicSETH.CertStream`, `NondeterministicSETH.SimMachine`, and
    `NondeterministicSETH.Simulation`: framed certificate stream codec and single-pass verifier,
    closed `MultiTapePTM` stream-output simulator, and the four constructive simulation transfer
@@ -51,17 +52,20 @@ corollaries; its headlines are the unconditional constructive simulation transfe
   `(query, answer)` log of a saved-coin `MultiTapePTM` execution, bridged to
   `CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/Replay/Oracle.lean`.
 * `Cslib.Complexity.FineGrainedOracleReduction`,
-  `Cslib.Complexity.ZeroErrorFineGrainedOracleReduction`: adaptive deterministic and zero-error
-  fine-grained Turing reductions on canonical `Turing.MultiTapePTM`.
+  `Cslib.Complexity.SingleValuedNondetFineGrainedOracleReduction`: adaptive deterministic and
+  single-valued nondeterministic (`exists_good_coins`, requiring one good halting run per instance
+  with no halting-probability or expected-time bound) fine-grained Turing reductions on canonical
+  `Turing.MultiTapePTM`.
 
 ## Main results
 
 * `Cslib.Complexity.nondetDecidableInExpTime_of_fineGrainedOracleReduction`,
   `Cslib.Complexity.coNondetDecidableInExpTime_of_fineGrainedOracleReduction`,
-  `Cslib.Complexity.nondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction`,
-  `Cslib.Complexity.coNondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction`:
+  `Cslib.Complexity.nondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction`,
+  `Cslib.Complexity.coNondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction`:
   unconditional constructive native `MultiTapeTM` `NTIME` / `coNTIME` simulation of adaptive
-  deterministic and zero-error fine-grained Turing reductions.
+  deterministic and single-valued nondeterministic (`exists_good_coins`) fine-grained Turing
+  reductions.
 * `Cslib.Complexity.oracleQueryLog_replicate_false`: exact agreement of coin-indexed
   `oracleQueryLog` on all-`false` coins with `Turing.MultiTapePTM.oracleReplies` and
   `replayPrefix`.

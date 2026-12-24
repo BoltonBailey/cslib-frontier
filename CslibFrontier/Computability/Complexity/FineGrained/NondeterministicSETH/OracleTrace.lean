@@ -18,9 +18,10 @@ import CslibFrontier.Foundations.Data.List.FilterMap
 Internal module for `CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH`.
 Defines the public saved-coin query log (`Cslib.Complexity.oracleQueryLogFrom`,
 `Cslib.Complexity.oracleQueryLog`), its bridge to canonical deterministic replay
-(`Cslib.Complexity.oracleQueryLog_replicate_false`), the adaptive deterministic and zero-error
-fine-grained Turing reduction structures (`Cslib.Complexity.FineGrainedOracleReduction`,
-`Cslib.Complexity.ZeroErrorFineGrainedOracleReduction`) with non-vacuity witnesses, and the
+(`Cslib.Complexity.oracleQueryLog_replicate_false`), the adaptive deterministic and single-valued
+nondeterministic fine-grained Turing reduction structures
+(`Cslib.Complexity.FineGrainedOracleReduction`,
+`Cslib.Complexity.SingleValuedNondetFineGrainedOracleReduction`) with non-vacuity witnesses, and the
 internal final-configuration evaluator `Cslib.Complexity.NondeterministicSETH.oracleFinalCfg`
 with its `simp` API.
 
@@ -29,8 +30,9 @@ with its `simp` API.
 * `Cslib.Complexity.oracleQueryLogFrom`, `Cslib.Complexity.oracleQueryLog`: coin-indexed
   `(query, answer)` log of a saved-coin `MultiTapePTM` execution.
 * `Cslib.Complexity.FineGrainedOracleReduction`,
-  `Cslib.Complexity.ZeroErrorFineGrainedOracleReduction`: adaptive deterministic and zero-error
-  fine-grained Turing reductions on canonical `Turing.MultiTapePTM`.
+  `Cslib.Complexity.SingleValuedNondetFineGrainedOracleReduction`: adaptive deterministic and
+  single-valued nondeterministic (`exists_good_coins`, with no halting-probability or expected-time
+  bound) fine-grained Turing reductions on canonical `Turing.MultiTapePTM`.
 
 ## Main results
 
@@ -51,7 +53,7 @@ open Cslib.ForMathlib.List (sum_map_filterMap)
 Unlike `Turing.MultiTapePTM.oracleReplies` in
 `CslibFrontier/Computability/Machines/Turing/MultiTape/Probabilistic/Replay/Oracle.lean` (which
 fixes every coin to `false`), this records queries along arbitrary saved coin sequences `coins`
-needed for zero-error (Las Vegas) oracle reductions. On all-`false` coins
+needed for single-valued nondeterministic oracle reductions. On all-`false` coins
 `List.replicate fuel false`, it agrees with `Turing.MultiTapePTM.oracleReplies`
 (`oracleQueryLog_replicate_false`). -/
 @[expose] def oracleQueryLogFrom {k : ℕ} {State : Type} {input : List Bool}
@@ -428,31 +430,41 @@ structure FineGrainedOracleReduction {α β : Type} (A : Set α) (encA : α ↪ 
       c * (2 ^ (δ * μA a) * ((encA a).length + 1) ^ e) + c
 
 open Classical in
-/-- An adaptive **zero-error** (Las Vegas) fine-grained Turing reduction from `(A, encA, μA)` to
-`(B, encB)` at exponential rate `δ` with aggregate query verification budget `T_B`
-[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Definition 2, `≤_rFGR^s`, and
-Theorem 3 discussion of deterministic and zero-error probabilistic fine-grained reductions; cf.
-ECCC TR15-148, Section 3.2 / Definition 3.2), stated on canonical `Turing.MultiTapePTM` via
-`Turing.MultiTapePTM.runConfigFromCoins` and `oracleQueryLog`: every halted coin run against `B`'s
-oracle outputs the exact indicator of `A` (zero error), every query asked along any coin run is a
-valid `encB`-encoding, and every instance `a` admits a single halting coin sequence
+/-- Library-internal model of an adaptive **single-valued nondeterministic** (`(N ∩ coN)TIME^B`)
+fine-grained Turing reduction from `(A, encA, μA)` to `(B, encB)` at exponential rate `δ` with
+aggregate query verification budget `T_B`, stated on canonical `Turing.MultiTapePTM` via saved
+choice sequences (`Turing.MultiTapePTM.runConfigFromCoins` and `oracleQueryLog`): every halted run
+on any saved coin/choice sequence against `B`'s oracle outputs the exact indicator of `A`
+(`single_valued_sound`), every query asked along any saved sequence is a valid `encB`-encoding
+(`queries_valid_all`), and every instance `a` admits at least one halting sequence
 (`exists_good_coins`) of length at most `stepBound a` with aggregate `T_B`-cost within
 `O(2 ^ (δ * μA a) * poly(|encA a|))`.
 
-**Formal differences from Definition 2 / Theorem 3.** The source states probabilistic fine-grained
-reductions on RAMs across all `ε > 0` for general time bounds `(T_1, T_2)`. Here we fix a single
-multi-tape `MultiTapePTM` at exponential rate `δ`, and `exists_good_coins` requires only one good
-halting coin sequence within budget rather than an expected-time bound (strictly weaker as a
-hypothesis by Markov's inequality, making the transfer theorems stronger). -/
-structure ZeroErrorFineGrainedOracleReduction {α β : Type} (A : Set α) (encA : α ↪ List Bool)
-    (μA : α → ℕ) (B : Set β) (encB : β ↪ List Bool) (T_B : β → ℝ) (δ : ℝ) where
+**Scope relative to [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016].** This saved-choice
+structure is the library's independent model, with its `(N ∩ coN)TIME` simulation transfer in
+`Simulation.lean` motivated by ITCS 2016 Lemma 2 (which transfers `(N ∩ coN)TIME` savings along
+deterministic fine-grained reductions). In the paper itself, Definition 1 defines deterministic
+fine-grained reductions (`≤_FGR`), Definition 2 defines randomized fine-grained reductions with a
+lower bound on success probability (`Pr[M^{L_2}(x) = L_1(x)] ≥ s`), and Theorem 3 states the
+NSETH-conditional non-reducibility claim for deterministic or zero-error reductions; none of those
+locators states an expected-time Las Vegas reduction definition. Here `exists_good_coins` fixes a
+single multi-tape `MultiTapePTM` at exponential rate `δ` and imposes **no halting-probability or
+expected-time bound**, with no formal Las Vegas model or Markov-inequality bridge. Informally,
+under fair i.i.d. coins, the coin-parity witness in `NonVacuity` below would halt with probability
+`2 ^ (-n)` (and for `n ≥ 1`, infinite expected runtime); the formalized witness itself establishes
+the exact finite-prefix halting characterization on `encUnary n` (no length-`n` run halts, and the
+all-`true` length-`n` prefix is the unique length-`n` prefix that allows halting, after one more
+step with either coin at the right boundary). -/
+structure SingleValuedNondetFineGrainedOracleReduction {α β : Type} (A : Set α)
+    (encA : α ↪ List Bool) (μA : α → ℕ) (B : Set β) (encB : β ↪ List Bool) (T_B : β → ℝ)
+    (δ : ℝ) where
   /-- Number of work tapes of the oracle machine. -/
   k : ℕ
   /-- Finite control state type. -/
   State : Type
   /-- Finiteness of the control state type. -/
   finite_state : Finite State
-  /-- The adaptive zero-error `Unit`-oracle Turing machine. -/
+  /-- The adaptive single-valued nondeterministic `Unit`-oracle Turing machine. -/
   machine : MultiTapePTM k Bool State Unit
   /-- Per-instance step budget for a good halting coin sequence. -/
   stepBound : α → ℕ
@@ -463,9 +475,9 @@ structure ZeroErrorFineGrainedOracleReduction {α β : Type} (A : Set α) (encA 
   /-- The step budget is bounded by `O(2 ^ (δ * μA a) * (|encA a| + 1) ^ e)`. -/
   stepBound_le : ∀ a,
     (stepBound a : ℝ) ≤ c * (2 ^ (δ * μA a) * ((encA a).length + 1) ^ e) + c
-  /-- Zero-error soundness: whenever a saved-coin execution against `B`'s language oracle halts,
+  /-- Single-valued soundness: whenever a saved-coin execution against `B`'s language oracle halts,
   its output tape equals `[indicator A a]`. -/
-  zero_error_sound : ∀ a (coins : List Bool),
+  single_valued_sound : ∀ a (coins : List Bool),
     let final := OracleComp.interpret (m := Id)
       (fun q : Unit × List Bool => [decide (q.2 ∈ encB '' B)])
       (machine.runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
@@ -475,8 +487,8 @@ structure ZeroErrorFineGrainedOracleReduction {α β : Type} (A : Set α) (encA 
   queries_valid_all : ∀ a (coins : List Bool) q,
     q ∈ (oracleQueryLog machine (fun w => decide (w ∈ encB '' B)) coins (encA a)).map Prod.fst →
     ∃ y : β, encB y = q
-  /-- For every instance `a`, there exists a halting coin sequence of length at most `stepBound a`
-  whose aggregate query verification budget `∑_j T_B(y_j)` is within budget. -/
+  /-- For every instance `a`, there exists at least one halting coin sequence of length at most
+  `stepBound a` whose aggregate query verification budget `∑_j T_B(y_j)` is within budget. -/
   exists_good_coins : ∀ a, ∃ coins : List Bool, coins.length ≤ stepBound a ∧
     (OracleComp.interpret (m := Id) (fun q : Unit × List Bool => [decide (q.2 ∈ encB '' B)])
       (machine.runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
@@ -509,14 +521,14 @@ private theorem oracleRun_detMachine {k : ℕ} {State : Type} {input : List Bool
       · exact ih (cfg.step action sym move)
       · exact ⟨(ih _).1, congrArg _ (ih _).2⟩
 
-section ToZeroError
+section ToSingleValuedNondet
 
 variable {α β : Type} {A : Set α} {encA : α ↪ List Bool} {μA : α → ℕ}
   {B : Set β} {encB : β ↪ List Bool} {T_B : β → ℝ} {δ : ℝ}
   (R : FineGrainedOracleReduction A encA μA B encB T_B δ)
 
 open Classical in
-private theorem toZeroError_halted (a : α) :
+private theorem toSingleValuedNondet_halted (a : α) :
     let g : List Bool → Bool := fun w => decide (w ∈ encB '' B)
     (oracleFinalCfg R.machine g (List.replicate (R.stepBound a) false)
       (R.machine.initialConfig (encA a))).tapes.state = none ∧
@@ -527,7 +539,7 @@ private theorem toZeroError_halted (a : α) :
   ⟨hrep.1.symm.trans (R.halts_and_decides a).1, hrep.2.symm.trans (R.halts_and_decides a).2⟩
 
 open Classical in
-private theorem toZeroError_sound (a : α) (coins : List Bool) :
+private theorem toSingleValuedNondet_sound (a : α) (coins : List Bool) :
     let final := OracleComp.interpret (m := Id)
       (fun q : Unit × List Bool => [decide (q.2 ∈ encB '' B)])
       ((detMachine R.machine).runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
@@ -541,11 +553,11 @@ private theorem toZeroError_sound (a : α) (coins : List Bool) :
     (oracleRun_detMachine R.machine g coins _).1, hinit]
   intro hhalt
   rw [(oracleRun_replicate_of_halted R.machine g coins.length (R.stepBound a)
-    (R.machine.initialConfig (encA a)) (toZeroError_halted R a).1).2 hhalt,
-    (toZeroError_halted R a).2]
+    (R.machine.initialConfig (encA a)) (toSingleValuedNondet_halted R a).1).2 hhalt,
+    (toSingleValuedNondet_halted R a).2]
 
 open Classical in
-private theorem toZeroError_queries_valid (a : α) (coins : List Bool) (q : List Bool)
+private theorem toSingleValuedNondet_queries_valid (a : α) (coins : List Bool) (q : List Bool)
     (hq : q ∈ (oracleQueryLog (detMachine R.machine)
       (fun w => decide (w ∈ encB '' B)) coins (encA a)).map Prod.fst) :
     ∃ y : β, encB y = q := by
@@ -557,7 +569,7 @@ private theorem toZeroError_queries_valid (a : α) (coins : List Bool) (q : List
   have hmem_log : pair ∈ oracleQueryLog R.machine g (List.replicate (R.stepBound a) false)
       (encA a) :=
     (oracleRun_replicate_of_halted R.machine g coins.length (R.stepBound a)
-      (R.machine.initialConfig (encA a)) (toZeroError_halted R a).1).1.subset hp_mem
+      (R.machine.initialConfig (encA a)) (toSingleValuedNondet_halted R a).1).1.subset hp_mem
   rw [oracleQueryLog_replicate_false] at hmem_log
   obtain ⟨i, hi_mem, hi_eq⟩ := List.mem_filterMap.mp hmem_log
   dsimp only at hi_eq
@@ -566,7 +578,7 @@ private theorem toZeroError_queries_valid (a : α) (coins : List Bool) (q : List
   exact R.queries_valid a i (List.mem_range.mp hi_mem) hq_isSome
 
 open Classical in
-private theorem toZeroError_exists_good_coins (a : α) :
+private theorem toSingleValuedNondet_exists_good_coins (a : α) :
     ∃ coins : List Bool, coins.length ≤ R.stepBound a ∧
       (OracleComp.interpret (m := Id) (fun q : Unit × List Bool => [decide (q.2 ∈ encB '' B)])
         ((detMachine R.machine).runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
@@ -580,15 +592,16 @@ private theorem toZeroError_exists_good_coins (a : α) :
   refine ⟨List.replicate (R.stepBound a) false, by simp, ?_, ?_⟩
   · rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := g),
       (oracleRun_detMachine R.machine g _ _).1, hinit, List.length_replicate]
-    exact (toZeroError_halted R a).1
+    exact (toSingleValuedNondet_halted R a).1
   · rw [oracleQueryLog, (oracleRun_detMachine R.machine g _ _).2, hinit,
       List.length_replicate, ← oracleQueryLog, sum_oracleQueryLog_replicate_false]
     exact R.aggregate_cost_le a
 
-/-- Embed any deterministic fine-grained oracle reduction into `ZeroErrorFineGrainedOracleReduction`
-by fixing every coin bit of its machine to `false`. -/
-noncomputable def NondeterministicSETH.toZeroError :
-    ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ where
+/-- Embed any deterministic fine-grained oracle reduction into
+`SingleValuedNondetFineGrainedOracleReduction` by fixing every coin bit of its machine to
+`false`. -/
+noncomputable def NondeterministicSETH.toSingleValuedNondet :
+    SingleValuedNondetFineGrainedOracleReduction A encA μA B encB T_B δ where
   k := R.k
   State := R.State
   finite_state := R.finite_state
@@ -597,14 +610,14 @@ noncomputable def NondeterministicSETH.toZeroError :
   c := R.c
   e := R.e
   stepBound_le := R.stepBound_le
-  zero_error_sound := toZeroError_sound R
-  queries_valid_all := toZeroError_queries_valid R
-  exists_good_coins := toZeroError_exists_good_coins R
+  single_valued_sound := toSingleValuedNondet_sound R
+  queries_valid_all := toSingleValuedNondet_queries_valid R
+  exists_good_coins := toSingleValuedNondet_exists_good_coins R
 
-end ToZeroError
+end ToSingleValuedNondet
 
 /-! ### Non-vacuity witnesses for `FineGrainedOracleReduction` and
-`ZeroErrorFineGrainedOracleReduction` -/
+`SingleValuedNondetFineGrainedOracleReduction` -/
 
 section NonVacuity
 
@@ -689,8 +702,8 @@ private theorem oracleForwarderPTM_exec (g : List Bool → Bool) (input coins : 
 private example :
     Nonempty (FineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary (fun _ => 0)
       {n : ℕ | n % 2 = 0} encUnary (fun n => ((encUnary n).length : ℝ)) 0) ∧
-    Nonempty (ZeroErrorFineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary (fun _ => 0)
-      {n : ℕ | n % 2 = 0} encUnary (fun n => ((encUnary n).length : ℝ)) 0) := by
+    Nonempty (SingleValuedNondetFineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary
+      (fun _ => 0) {n : ℕ | n % 2 = 0} encUnary (fun n => ((encUnary n).length : ℝ)) 0) := by
   classical
   let A : Set ℕ := {n | n % 2 = 0}
   let g : List Bool → Bool := fun w => decide (w ∈ encUnary '' A)
@@ -738,7 +751,156 @@ private example :
       simp only [List.map_singleton, List.sum_singleton, encUnary.injective.extend_apply,
         zero_mul, Real.rpow_zero, one_mul, pow_one, Nat.cast_ofNat]
       linarith [Nat.cast_nonneg (α := ℝ) (encUnary n).length]
-  exact ⟨⟨hdet⟩, ⟨NondeterministicSETH.toZeroError hdet⟩⟩
+  exact ⟨⟨hdet⟩, ⟨NondeterministicSETH.toSingleValuedNondet hdet⟩⟩
+
+/-- Genuinely coin-dependent `Unit`-oracle machine deciding `{n | n % 2 = 0}` on `encUnary n`
+without oracle queries: on each input bit, coin `true` toggles parity (`some false` = even,
+`some true` = odd) and steps right, while coin `false` enters the non-halting sink state `none`;
+at the right boundary, one further step with either coin outputs `[!p]` and halts. -/
+private def coinParityPTM : MultiTapePTM 0 Bool (Option Bool) Unit where
+  initial := some false
+  tr
+    | some p, some _, _, _, true =>
+      .step ⟨1, Fin.elim0, none, some (some (!p))⟩ (fun () => none) (fun () => 0)
+    | some _, some _, _, _, false =>
+      .step ⟨0, Fin.elim0, none, some none⟩ (fun () => none) (fun () => 0)
+    | some p, none, _, _, _ =>
+      .step ⟨0, Fin.elim0, some (!p), none⟩ (fun () => none) (fun () => 0)
+    | none, _, _, _, _ =>
+      .step ⟨0, Fin.elim0, none, some none⟩ (fun () => none) (fun () => 0)
+
+private def coinParityCfg (input : List Bool) (i : ℕ) (hi : i ≤ input.length) (p : Bool) :
+    Config 0 Bool (Option Bool) Unit input where
+  tapes :=
+    { Cfg.init (some false) input with state := some (some p), inputPos := ⟨i + 1, by omega⟩ }
+  channels _ := {}
+
+private theorem coinParityCfg_zero (input : List Bool) :
+    coinParityCfg input 0 (Nat.zero_le _) false = coinParityPTM.initialConfig input := by
+  refine Config.ext (Cfg.ext_zero_tapes rfl (Fin.ext ?_) rfl) (funext fun () => rfl)
+  simp [coinParityCfg, MultiTapeMachine.initialConfig, Cfg.init]
+
+private theorem coinParityPTM_loop (g : List Bool → Bool) {input : List Bool}
+    (coins : List Bool) (cfg : Config 0 Bool (Option Bool) Unit input)
+    (hs : cfg.tapes.state = some none) :
+    (oracleFinalCfg coinParityPTM g coins cfg).tapes.state = some none ∧
+    oracleQueryLogFrom coinParityPTM g coins cfg = [] := by
+  induction coins generalizing cfg with
+  | nil => exact ⟨hs, rfl⟩
+  | cons bit cs ih =>
+    have htr : coinParityPTM.tr none cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+        cfg.answerSymbols bit =
+        .step ⟨0, Fin.elim0, none, some none⟩ (fun () => none) (fun () => 0) := rfl
+    simp only [oracleFinalCfg, oracleQueryLogFrom, hs, htr]
+    exact ih _ (by simp [Config.step, Action.apply])
+
+private theorem coinParityPTM_exec (g : List Bool → Bool) (input coins : List Bool)
+    (i : ℕ) (hi : i ≤ input.length) (p : Bool) :
+    let final := oracleFinalCfg coinParityPTM g coins (coinParityCfg input i hi p)
+    oracleQueryLogFrom coinParityPTM g coins (coinParityCfg input i hi p) = [] ∧
+    (final.tapes.state = none ↔
+      input.length - i + 1 ≤ coins.length ∧
+      coins.take (input.length - i) = List.replicate (input.length - i) true) ∧
+    (final.tapes.state = none →
+      final.tapes.output = [if (input.length - i) % 2 = 0 then !p else p]) := by
+  induction coins generalizing i p with
+  | nil => simp [oracleFinalCfg, oracleQueryLogFrom, coinParityCfg]
+  | cons bit cs ih =>
+    by_cases hlt : i < input.length
+    · set c := coinParityCfg input i hi p
+      have hst : c.tapes.state = some (some p) := rfl
+      have hinp : c.tapes.inputSymbol = some input[i] := inputSymbolInner i (Nat.add_comm i 1) hlt
+      have hsub : input.length - i = (input.length - (i + 1)) + 1 := by omega
+      cases bit with
+      | false =>
+        have htr : coinParityPTM.tr (some p) (some input[i]) c.tapes.workTapeSymbols
+            c.answerSymbols false =
+            .step ⟨0, Fin.elim0, none, some none⟩ (fun () => none) (fun () => 0) := rfl
+        obtain ⟨hloop_st, hloop_log⟩ := coinParityPTM_loop g cs
+          (c.step ⟨0, Fin.elim0, none, some none⟩ (fun () => none) (fun () => 0))
+          (by simp [Config.step, Action.apply])
+        simp only [oracleFinalCfg, oracleQueryLogFrom, hst, hinp, htr, hsub,
+          List.take_succ_cons, List.replicate_succ]
+        simp [hloop_st, hloop_log]
+      | true =>
+        have htr : coinParityPTM.tr (some p) (some input[i]) c.tapes.workTapeSymbols
+            c.answerSymbols true =
+            .step ⟨1, Fin.elim0, none, some (some (!p))⟩ (fun () => none) (fun () => 0) := rfl
+        have hstep_cfg : c.step ⟨1, Fin.elim0, none, some (some (!p))⟩ (fun () => none)
+            (fun () => 0) = coinParityCfg input (i + 1) hlt (!p) := by
+          refine Config.ext (Cfg.ext_zero_tapes rfl ?_ rfl)
+            (funext fun () => Channel.ext rfl rfl (by simp [c, Config.step, coinParityCfg]))
+          exact moveInputPos_pos_of_ne_right _ (Nat.succ_ne_succ_iff.mpr hlt.ne)
+        obtain ⟨hlog, hhalt, hout⟩ := ih (i + 1) hlt (!p)
+        simp only [oracleFinalCfg, oracleQueryLogFrom, hst, hinp, htr, hstep_cfg, hlog,
+          hsub, List.take_succ_cons, List.replicate_succ, List.length_cons, List.cons.injEq,
+          true_and]
+        refine ⟨hhalt.trans (and_congr (by omega) Iff.rfl), fun hh => (hout hh).trans ?_⟩
+        cases p <;> split_ifs <;> first | rfl | omega
+    · have hi_eq : i = input.length := by omega
+      subst hi_eq
+      set c := coinParityCfg input input.length hi p
+      have hst : c.tapes.state = some (some p) := rfl
+      have hinp : c.tapes.inputSymbol = none := inputSymbol_eq_none_of_boundary (Or.inr rfl)
+      have htr : coinParityPTM.tr (some p) none c.tapes.workTapeSymbols c.answerSymbols bit =
+          .step ⟨0, Fin.elim0, some (!p), none⟩ (fun () => none) (fun () => 0) := rfl
+      have hcfg1 :
+          (c.step ⟨0, Fin.elim0, some (!p), none⟩ (fun () => none) (fun () => 0)).tapes.state =
+            none ∧
+          (c.step ⟨0, Fin.elim0, some (!p), none⟩ (fun () => none) (fun () => 0)).tapes.output =
+            [!p] := by
+        simp [c, Config.step, Action.apply, coinParityCfg, Cfg.init]
+      cases cs <;> simp [oracleFinalCfg, oracleQueryLogFrom, hst, hinp, htr, hcfg1.1, hcfg1.2]
+
+/-- Positive coin-using witness: `coinParityPTM` satisfies
+`SingleValuedNondetFineGrainedOracleReduction` for `{n | n % 2 = 0}` to `∅` at `μA = 0`, `δ = 0`. -/
+private example :
+    Nonempty (SingleValuedNondetFineGrainedOracleReduction {n : ℕ | n % 2 = 0} encUnary
+      (fun _ => 0) (∅ : Set (List Bool)) encBits (fun _ => 0) 0) := by
+  classical
+  let A : Set ℕ := {n | n % 2 = 0}
+  let g : List Bool → Bool := fun w => decide (w ∈ encBits '' (∅ : Set (List Bool)))
+  refine ⟨⟨0, Option Bool, inferInstance, coinParityPTM, fun n => n + 1, 1, 1,
+    fun n => by
+      simp only [zero_mul, Real.rpow_zero, one_mul, pow_one, encUnary_apply, List.length_replicate,
+        Nat.cast_add, Nat.cast_one]
+      linarith,
+    fun n coins => ?_, fun n coins q hq => ?_, fun n => ?_⟩⟩
+  · dsimp only
+    rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := g), ← coinParityCfg_zero]
+    intro hhalt
+    have hout := (coinParityPTM_exec g (encUnary n) coins 0 (Nat.zero_le _) false).2.2 hhalt
+    rw [hout]
+    simp only [encUnary_apply, List.length_replicate, Nat.sub_zero, Bool.not_false]
+    by_cases hn : n % 2 = 0 <;> simp [MultiTapeTM.indicator, hn]
+  · rw [oracleQueryLog, ← coinParityCfg_zero] at hq
+    rw [(coinParityPTM_exec _ (encUnary n) coins 0 (Nat.zero_le _) false).1] at hq
+    simp at hq
+  · refine ⟨List.replicate (n + 1) true, by simp, ?_, ?_⟩
+    · rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := g), ← coinParityCfg_zero]
+      exact (coinParityPTM_exec g (encUnary n) (List.replicate (n + 1) true) 0
+        (Nat.zero_le _) false).2.1.mpr (by simp [encUnary_apply])
+    · rw [oracleQueryLog, ← coinParityCfg_zero,
+        (coinParityPTM_exec _ (encUnary n) (List.replicate (n + 1) true) 0
+          (Nat.zero_le _) false).1]
+      simp only [List.map_nil, List.sum_nil, zero_mul, Real.rpow_zero, one_mul, pow_one,
+        Nat.cast_one]
+      linarith [Nat.cast_nonneg (α := ℝ) (encUnary n).length]
+
+/-- Exact finite-prefix halting characterization of `coinParityPTM` on `encUnary n`: a saved coin
+sequence halts iff it has length at least `n + 1` and its first `n` bits are all `true`. In
+particular, none of the length-`n` runs halts, every sequence whose first `n` bits are not all
+`true` fails to halt, and the all-`true` length-`n` prefix is the unique length-`n` prefix that
+allows halting, after one additional step with either coin at the right boundary (at length
+`n + 1`). No probability measure or expected-runtime theorem is formalized here. -/
+private example (n : ℕ) (coins : List Bool) :
+    (OracleComp.interpret (m := Id) (fun _ : Unit × List Bool => [false])
+      (coinParityPTM.runConfigFromCoins (fun op w => OracleComp.query (op, w)) coins
+        (coinParityPTM.initialConfig (encUnary n)))).tapes.state = none ↔
+      n + 1 ≤ coins.length ∧ coins.take n = List.replicate n true := by
+  rw [← oracleFinalCfg_eq_interpret_runConfigFromCoins (g := fun _ => false), ← coinParityCfg_zero]
+  simpa only [encUnary_apply, List.length_replicate, Nat.sub_zero] using
+    (coinParityPTM_exec (fun _ => false) (encUnary n) coins 0 (Nat.zero_le _) false).2.1
 
 end NonVacuity
 

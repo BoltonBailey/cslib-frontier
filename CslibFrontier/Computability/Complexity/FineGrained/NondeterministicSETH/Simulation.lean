@@ -25,17 +25,18 @@ import Mathlib.Tactic.Positivity
 Internal module for `CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH`.
 Assembles the linear-time stream-output trace verifier from `CertStream` and `SimMachine`, proves
 its soundness and exponential-time witness bounds, and establishes the four unconditional
-constructive `NTIME` / `coNTIME` transfer theorems for adaptive deterministic and zero-error
-fine-grained Turing reductions.
+constructive `NTIME` / `coNTIME` transfer theorems for adaptive deterministic and single-valued
+nondeterministic fine-grained Turing reductions.
 
 ## Main results
 
 * `Cslib.Complexity.nondetDecidableInExpTime_of_fineGrainedOracleReduction`,
   `Cslib.Complexity.coNondetDecidableInExpTime_of_fineGrainedOracleReduction`,
-  `Cslib.Complexity.nondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction`,
-  `Cslib.Complexity.coNondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction`:
+  `Cslib.Complexity.nondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction`,
+  `Cslib.Complexity.coNondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction`:
   unconditional constructive native `MultiTapeTM` `NTIME` / `coNTIME` simulation of adaptive
-  deterministic and zero-error fine-grained Turing reductions.
+  deterministic and single-valued nondeterministic (`exists_good_coins`) fine-grained Turing
+  reductions.
 -/
 
 public section
@@ -92,7 +93,7 @@ private theorem computableInO_traceVerifier {α : Type} {encA : α ↪ List Bool
 open Classical in
 private theorem traceVerifier_sound {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} {μA : α → ℕ} {T_B : β → ℝ} {δ : ℝ}
-    (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool)
+    (R : SingleValuedNondetFineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool)
     (my : HalfCertMachine encB B T_B) (mn : HalfCertMachine encB Bᶜ T_B)
     (a : α) (w : List Bool)
     (hVw : traceVerifier encA R.machine target my.tmL my.tmV mn.tmL mn.tmV (a, w) = true) :
@@ -117,7 +118,7 @@ private theorem traceVerifier_sound {α β : Type} {encA : α ↪ List Bool} {en
         (Bool.eq_false_iff.mpr hemp) (List.all_eq_true.mp hVw.1 e he_mem)
         ((congrArg Prod.fst hpair).trans hy.symm)))
   rw [oracleFinalCfg_eq_interpret_runConfigFromCoins] at hhalt hout
-  rw [R.zero_error_sound a coins hhalt] at hout
+  rw [R.single_valued_sound a coins hhalt] at hout
   exact List.singleton_inj.mp hout
 
 private theorem witness_frame_len_bound
@@ -146,11 +147,11 @@ private theorem witness_frame_len_bound
   exact_mod_cast hR
 
 open Classical in
-private theorem simulate_zeroError {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {A : Set α} {B : Set β} {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
+private theorem simulate_singleValuedNondet {α β : Type} {encA : α ↪ List Bool}
+    {encB : β ↪ List Bool} {A : Set α} {B : Set β} {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
     (hμ_pt : ComputableInPolyTime μA encA encUnary) (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
-    (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool) :
+    (R : SingleValuedNondetFineGrainedOracleReduction A encA μA B encB T_B δ) (target : Bool) :
     NondetDecidableInExpTime {a | MultiTapeTM.indicator A a = target} encA μA δ' := by
   have := R.finite_state
   obtain ⟨my⟩ := HalfCertMachine.ofNondetDecidable hB_yes
@@ -178,7 +179,7 @@ private theorem simulate_zeroError {α β : Type} {encA : α ↪ List Bool} {enc
     simpa only [final, g, oracleFinalCfg_eq_interpret_runConfigFromCoins] using hhalt0
   have hout : final.tapes.output = [target] := by
     simpa only [final, g, oracleFinalCfg_eq_interpret_runConfigFromCoins,
-      show MultiTapeTM.indicator A a = target from ha] using R.zero_error_sound a coins hhalt0
+      show MultiTapeTM.indicator A a = target from ha] using R.single_valued_sound a coins hhalt0
   obtain ⟨certs, hcerts_all, hcerts_emit, hcerts_len_R⟩ := hcerts_ex qs fun ⟨q, ans⟩ hqa => by
     obtain ⟨y, hy⟩ := R.queries_valid_all a coins q (List.mem_map.mpr ⟨(q, ans), hqa, rfl⟩)
     refine ⟨y, hy, ?_⟩
@@ -217,48 +218,55 @@ private theorem setOf_indicator_eq {α : Type} (A : Set α) :
   ⟨Set.ext fun _ => by simp [MultiTapeTM.indicator],
    Set.ext fun _ => by simp [MultiTapeTM.indicator]⟩
 
-/-- **Unconditional constructive `NTIME` simulation of adaptive zero-error fine-grained Turing
-reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, zero-error extension
-of Lemma 2 underlying Theorem 3): if `A` has an adaptive zero-error fine-grained Turing reduction
-to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (with one good halting coin sequence per instance,
-`ZeroErrorFineGrainedOracleReduction.exists_good_coins`), then `A` is in `NondetDecidableInExpTime`
-at every rate `δ' > δ` (`0 ≤ δ'`).
+/-- **Unconditional constructive `NTIME` simulation of adaptive single-valued nondeterministic
+fine-grained Turing reductions** (motivated by
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], ITCS 2016, Lemma 2): if `A` has an adaptive
+single-valued nondeterministic (`(N ∩ coN)TIME^B`) fine-grained Turing reduction to
+`B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (requiring at least one halting coin sequence per
+instance within budget, `SingleValuedNondetFineGrainedOracleReduction.exists_good_coins`), then
+`A` is in `NondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
 
-**Formal differences.** Formalizes the zero-error `NTIME` transfer on native `MultiTapeTM` /
-`MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a polynomial-time unary
-parameter `μA`), using the strictly weaker single-good-run hypothesis `exists_good_coins` in place
-of an expected-time Las Vegas bound on RAMs. -/
-theorem nondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction {α β : Type}
+**Formal differences.** ITCS 2016 Lemma 2 transfers `(N ∩ coN)TIME` savings along deterministic
+fine-grained reductions (`≤_FGR`, Definition 1). This theorem formalizes the `NTIME` transfer on
+native `MultiTapeTM` / `MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a
+polynomial-time unary parameter `μA`) under the library's independent saved-choice model
+`SingleValuedNondetFineGrainedOracleReduction` (`exists_good_coins`, with no halting-probability
+or expected-time bound and no formal Las Vegas / Markov-inequality bridge). -/
+theorem nondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
     (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
-    (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) :
+    (R : SingleValuedNondetFineGrainedOracleReduction A encA μA B encB T_B δ) :
     NondetDecidableInExpTime A encA μA δ' :=
-  (setOf_indicator_eq A).1 ▸ simulate_zeroError hμ_pt hδ_lt hδ'_nn hB_yes hB_no R true
+  (setOf_indicator_eq A).1 ▸ simulate_singleValuedNondet hμ_pt hδ_lt hδ'_nn hB_yes hB_no R true
 
-/-- **Unconditional constructive `coNTIME` simulation of adaptive zero-error fine-grained Turing
-reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, zero-error extension
-of Lemma 2 underlying Theorem 3): if `A` has an adaptive zero-error fine-grained Turing reduction
-to `B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (with one good halting coin sequence per instance,
-`ZeroErrorFineGrainedOracleReduction.exists_good_coins`), then `A` is in
-`CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
+/-- **Unconditional constructive `coNTIME` simulation of adaptive single-valued nondeterministic
+fine-grained Turing reductions** (motivated by
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], ITCS 2016, Lemma 2): if `A` has an adaptive
+single-valued nondeterministic (`(N ∩ coN)TIME^B`) fine-grained Turing reduction to
+`B ∈ NTIME(T_B) ∩ coNTIME(T_B)` at rate `δ` (requiring at least one halting coin sequence per
+instance within budget, `SingleValuedNondetFineGrainedOracleReduction.exists_good_coins`), then
+`A` is in `CoNondetDecidableInExpTime` at every rate `δ' > δ` (`0 ≤ δ'`).
 
-**Formal differences.** Formalizes the zero-error `coNTIME` transfer on native `MultiTapeTM` /
-`MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a polynomial-time unary
-parameter `μA`), using the strictly weaker single-good-run hypothesis `exists_good_coins` in place
-of an expected-time Las Vegas bound on RAMs. -/
-theorem coNondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction {α β : Type}
+**Formal differences.** ITCS 2016 Lemma 2 transfers `(N ∩ coN)TIME` savings along deterministic
+fine-grained reductions (`≤_FGR`, Definition 1). This theorem formalizes the `coNTIME` transfer on
+native `MultiTapeTM` / `MultiTapePTM` for a single exponential-rate reduction `δ → δ'` (given a
+polynomial-time unary parameter `μA`) under the library's independent saved-choice model
+`SingleValuedNondetFineGrainedOracleReduction` (`exists_good_coins`, with no halting-probability
+or expected-time bound and no formal Las Vegas / Markov-inequality bridge). -/
+theorem coNondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {A : Set α} {B : Set β}
     {μA : α → ℕ} {T_B : β → ℝ} {δ δ' : ℝ}
     (hμ_pt : ComputableInPolyTime μA encA encUnary)
     (hδ_lt : δ < δ') (hδ'_nn : 0 ≤ δ')
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
-    (R : ZeroErrorFineGrainedOracleReduction A encA μA B encB T_B δ) :
+    (R : SingleValuedNondetFineGrainedOracleReduction A encA μA B encB T_B δ) :
     CoNondetDecidableInExpTime A encA μA δ' := by
   change NondetDecidableInExpTime Aᶜ encA μA δ'
-  exact (setOf_indicator_eq A).2 ▸ simulate_zeroError hμ_pt hδ_lt hδ'_nn hB_yes hB_no R false
+  exact (setOf_indicator_eq A).2 ▸
+    simulate_singleValuedNondet hμ_pt hδ_lt hδ'_nn hB_yes hB_no R false
 
 /-- **Unconditional constructive `NTIME` simulation of adaptive deterministic fine-grained Turing
 reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Lemma 2, "Fine-grained
@@ -278,8 +286,8 @@ theorem nondetDecidableInExpTime_of_fineGrainedOracleReduction {α β : Type}
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : FineGrainedOracleReduction A encA μA B encB T_B δ) :
     NondetDecidableInExpTime A encA μA δ' :=
-  nondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn hB_yes hB_no
-    (NondeterministicSETH.toZeroError R)
+  nondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn hB_yes
+    hB_no (NondeterministicSETH.toSingleValuedNondet R)
 
 /-- **Unconditional constructive `coNTIME` simulation of adaptive deterministic fine-grained Turing
 reductions** [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (ITCS 2016, Lemma 2, "Fine-grained
@@ -299,7 +307,7 @@ theorem coNondetDecidableInExpTime_of_fineGrainedOracleReduction {α β : Type}
     (hB_yes : NondetDecidableInTimeO B encB T_B) (hB_no : CoNondetDecidableInTimeO B encB T_B)
     (R : FineGrainedOracleReduction A encA μA B encB T_B δ) :
     CoNondetDecidableInExpTime A encA μA δ' :=
-  coNondetDecidableInExpTime_of_zeroErrorFineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn hB_yes hB_no
-    (NondeterministicSETH.toZeroError R)
+  coNondetDecidableInExpTime_of_singleValuedNondetFineGrainedOracleReduction hμ_pt hδ_lt hδ'_nn
+    hB_yes hB_no (NondeterministicSETH.toSingleValuedNondet R)
 
 end Cslib.Complexity
