@@ -22,26 +22,30 @@ import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Ring
 
 /-!
-# Sparse Affine Public-Input Spartan+Spark Polynomial IOP with Straight-Line Extraction
+# Sparse Affine Public-Input Spartan+Spark Witness-Oracle IOP with Straight-Line Extraction
 
 This module composes the shared 4-stage R1CS-to-Sumcheck core reduction `spartanCore` from
 `CslibFrontier.Crypto.Protocols.SpartanSumcheck` (bundled over affine public-input instances via
 `Interactive.Reduction.bundle`) with three instances of `Cslib.Crypto.Protocols.Spartan.sparkIOP`
 (from `CslibFrontier.Crypto.Protocols.Spartan.Spark`) and a single-query multilinear witness
-polynomial oracle (`mleOracleInterface`), obtaining a full round-by-round knowledge-sound
-polynomial IOP (`spartanSparkIOP`) for sparse affine R1CS satisfiability
-(`SparseAffineInstance.Sat`), motivated by Setty ([Setty2020], CRYPTO 2020; **not** the full
-Spartan zkSNARK/NIZK and **not** a primary-source checked `register_result` theorem — see
-`https://github.com/cslib-community/cslib-frontier/issues/13571`).
+polynomial oracle (`mleOracleInterface`), obtaining an intermediate witness-oracle-only
+round-by-round knowledge-sound interactive oracle proof (`spartanSparkIOP`) for sparse affine R1CS
+satisfiability (`SparseAffineInstance.Sat`). Motivated by Setty ([Setty2020], CRYPTO 2020), this is
+an intermediate PIOP step rather than the full holographic Spartan polynomial IOP or zkSNARK/NIZK
+(and **not** a primary-source checked `register_result` theorem; see
+`https://github.com/cslib-community/cslib-frontier/issues/13571`): only the Round-0 witness `w` is
+accessed through a polynomial evaluation oracle, while the sparse matrices `(A, B, C)` are passed
+in the clear with no holographic indexer preprocessing and the Spark stages send full memory-trace
+tables checked directly without a layered grand-product sumcheck subprotocol.
 
 ## Protocol overview
 
 For hypercube dimension `s`, sparsity parameter `k`, and finite field `F`, a sparse affine R1CS
 instance `x : SparseAffineInstance F s k` consists of three sparse `2^(s+1) × 2^(s+1)` matrices
-`A, B, C : SparseMatrix F (s + 1) k` (each storing `2^k` entries) together with a public input
-vector `io : PubInput F s` indexed by `PubIdx s = {b : Fin s → Bool // b ≠ fun _ => false}`. A
-secret witness `w : (Fin s → Bool) → F` determines the affine assignment `Z = affineAssign io w`
-on `{0, 1}^{s+1}`:
+`A, B, C : SparseMatrix F (s + 1) k` (each storing `2^k` entries, passed directly in the clear)
+together with a public input vector `io : PubInput F s` indexed by
+`PubIdx s = {b : Fin s → Bool // b ≠ fun _ => false}`. A secret witness `w : (Fin s → Bool) → F`
+determines the affine assignment `Z = affineAssign io w` on `{0, 1}^{s+1}`:
 * on the public half (`b 0 = false`), `Z (Fin.cons false (fun _ => false)) = 1` (the constrained
   constant wire) and `Z (Fin.cons false b) = io b` for `b ≠ 0`;
 * on the witness half (`b 0 = true`), `Z (Fin.cons true b) = w b`.
@@ -51,10 +55,10 @@ of `SpartanR1CS.Sat` is ruled out, and the multilinear extension splits cleanly 
 `eval_multilinearExtension_affineAssign`:
 `Z̃(r_y) = (1 - r_y 0) * pub̃(Fin.tail r_y) + r_y 0 * w̃(Fin.tail r_y)`.
 
-The composed polynomial IOP `spartanSparkIOP` proceeds as follows:
+The composed witness-oracle IOP `spartanSparkIOP` proceeds as follows:
 0. **Witness polynomial oracle**: the prover sends `w : (Fin s → Bool) → F` behind
    `mleOracleInterface F s`, restricting verifier access to evaluation queries `w̃(r)`.
-1. **Stages 1–4 (`spartanCore` bundled via `Reduction.bundle`)**: outer `τ`-sampling, degree-3
+1. **Stages 1-4 (`spartanCore` bundled via `Reduction.bundle`)**: outer `τ`-sampling, degree-3
    outer sumcheck, inner linear fold, and degree-2 inner sumcheck from `SpartanSumcheck` reduce
    `x.Sat w` to `spartanInnerMatrixCoeff x.r1cs.toDense r_x r r_y * Z̃(r_y) = e_y` with error
    `(6 * (s + 1) + 1) / |F|`.
@@ -64,26 +68,44 @@ The composed polynomial IOP `spartanSparkIOP` proceeds as follows:
    `zEval = (1 - r_y 0) * pub̃(Fin.tail r_y) + r_y 0 * valW`, and emits three `SparkStatement`s for
    `A, B, C` paired with the witness evaluation claim `(Fin.tail r_y, valW)`.
 3. **Stage 6 (three-way `sparkIOP` bundled via `Reduction.bundle`)**: three sequential `sparkIOP`
-   instances from `CslibFrontier.Crypto.Protocols.Spartan.Spark` verify `A.evalMLE r_x r_y = valA`,
-   `B.evalMLE r_x r_y = valB`, and `C.evalMLE r_x r_y = valC` with combined error
-   `3 * (2 * (2^(s+1) + 2^k) + 3 * k) / |F|` whenever `2^k < ringChar F`.
+   instances from `CslibFrontier.Crypto.Protocols.Spartan.Spark` send full `SparkMemMsg` lookup
+   and timestamp tables via `OracleInterface.full`, directly check the `(2^(s+1) + 2^k)`-factor
+   fingerprinted grand products (`memCheckLHS`/`memCheckRHS`) using `eqTable` (with no layered
+   grand-product sumcheck subprotocol), run `k` rounds of degree-3 sumcheck, and directly evaluate
+   the multilinear extensions of `mat.val`, `evalRow`, and `evalCol` in `sparkFinalStep` to verify
+   `A.evalMLE r_x r_y = valA`, `B.evalMLE r_x r_y = valB`, and `C.evalMLE r_x r_y = valC` with
+   combined error `3 * (2 * (2^(s+1) + 2^k) + 3 * k) / |F|` whenever `2^k < ringChar F`.
 4. **Single witness oracle query**: the verifier makes one query to `mleOracleInterface F s` at
    `Fin.tail r_y` and checks `w̃(Fin.tail r_y) = valW`.
 
 ## Scope and model boundary
 
-* **Witness oracle vs. cryptographic PCS**: the witness `w` is sent as an ideal multilinear
-  polynomial oracle (`mleOracleInterface F s`, queried once at `Fin.tail r_y`), so straight-line
-  extraction (`spartanSparkExtractor`) reads `w` directly from the PIOP transcript (`τ.1`).
-  Compiling the witness oracle and Spark memory tables with a succinct cryptographic polynomial
-  commitment scheme (e.g. Hyrax/DLOG or Ligero/BCS) to obtain a succinct argument with
-  computational knowledge soundness remains tracked in
+* **Witness-oracle-only PIOP (intermediate step) and PCS compilation boundary**: only the Round-0
+  witness `w` is sent behind an ideal multilinear polynomial evaluation oracle
+  (`mleOracleInterface F s`, queried once at `Fin.tail r_y`), so straight-line extraction
+  (`spartanSparkExtractor`) reads `w` directly from the transcript (`τ.1`). Replacing the witness
+  oracle (and any future Spark polynomial oracles) with a succinct cryptographic polynomial
+  commitment scheme (e.g. Hyrax/DLOG or Ligero/BCS) alone does **not** yield a succinct verifier:
+  obtaining a succinct argument with computational knowledge soundness also requires adding a
+  layered grand-product / product-check sumcheck IOP for the Spark multiset checks and
+  preprocessed/holographic commitments (or indexer oracles) to the sparse matrices `(A, B, C)`.
+  All of these extensions remain open in
   `https://github.com/cslib-community/cslib-frontier/issues/13571`.
-* **Spark subprotocol scope**: inherits `sparkIOP`'s `OracleInterface.full` memory-trace messages
-  and the `2^k < ringChar F` characteristic condition from
-  `CslibFrontier.Crypto.Protocols.Spartan.Spark`.
-* **Not yet formalized**: zero-knowledge blinding (`HVZK`), Fiat–Shamir ROM compilation to a
-  non-interactive SNARK, concrete prover/verifier asymptotic runtime bounds
+* **Non-holographic matrices and direct full-table Spark checks**: `SparseAffineInstance` passes
+  `A, B, C` directly in the clear with no preprocessed/holographic indexer oracles. Each of the
+  three sequential `sparkIOP` stages inherits `OracleInterface.full` memory-trace messages
+  (`SparkMemMsg`, `4 * 2^k + 2 * 2^(s+1)` field elements per matrix, totaling
+  `12 * 2^k + 6 * 2^(s+1)` field elements across `A, B, C`), directly multiplies the
+  `(2^(s+1) + 2^k)`-factor fingerprinted grand products (`memCheckLHS`/`memCheckRHS`) using
+  `eqTable` without a layered grand-product / product-check sumcheck subprotocol, directly
+  evaluates the multilinear extensions of `mat.val`, `evalRow`, and `evalCol` in `sparkFinalStep`,
+  and inherits the `2^k < ringChar F` characteristic condition from
+  `CslibFrontier.Crypto.Protocols.Spartan.Spark`. Consequently, `spartanSparkRbrError` excludes any
+  layered grand-product sumcheck error terms.
+* **Not yet formalized**: preprocessed/holographic matrix and timestamp polynomial oracles, layered
+  grand-product / product-check sumcheck IOP, succinct cryptographic PCS compilation of the full
+  PIOP, zero-knowledge blinding (`HVZK`), Fiat-Shamir ROM compilation to a non-interactive SNARK,
+  concrete prover/verifier asymptotic runtime bounds
   (`https://github.com/cslib-community/cslib-frontier/issues/5293`), and primary-source
   `register_result` registration (`#13571`).
 * **Bibliography**: `[Setty2020]` metadata was checked via `references.bib` and the Springer LNCS
@@ -100,7 +122,7 @@ The composed polynomial IOP `spartanSparkIOP` proceeds as follows:
   evaluation-split message.
 * `evalSplitSpec`, `sparkTripleSpec`, `sparkTripleRbrError`, `spartanSparkBodySpec`,
   `spartanSparkSpec`, `spartanSparkIOP`, `spartanSparkVerifier`, `spartanSparkExtractor`,
-  `spartanSparkRbrError`: the composed sparse affine Spartan+Spark polynomial IOP, verifier,
+  `spartanSparkRbrError`: the composed sparse affine Spartan+Spark witness-oracle IOP, verifier,
   straight-line extractor, and per-challenge error profile.
 
 ## Main results
@@ -261,7 +283,7 @@ private def mkMleQuery {F : Type} [CommRing F] {s : ℕ} (pt : Fin s → F) :
 
 end WitnessOracle
 
-/-! ### Section 3: Stage 5 Affine Split, Stage 6 Bundled Spark, and Full Spartan+Spark IOP -/
+/-! ### Section 3: Stage 5 Affine Split, Stage 6 Bundled Spark, and Composed Spartan+Spark IOP -/
 
 section SpartanSparkIOP
 
@@ -405,15 +427,16 @@ private noncomputable def sparkTripleBundled (k : ℕ) (addrEnc : (Fin (s + 1) �
       (Σ _ : WitnessEvalClaim F s, Unit × (Unit × Unit)) (Unit × (Unit × Unit)) :=
   Reduction.bundle (sparkTripleIOP k addrEnc).verifier.samplers fun _ => sparkTripleIOP k addrEnc
 
-/-! #### End-to-End Composed Sparse Affine Spartan+Spark Polynomial IOP -/
+/-! #### Composed Sparse Affine Spartan+Spark Witness-Oracle IOP -/
 
-/-- Round specification for the body reduction (Stages 1–6) after the witness oracle is sent in
+/-- Round specification for the body reduction (Stages 1-6) after the witness oracle is sent in
 Round 0. -/
 abbrev spartanSparkBodySpec (F : Type) [Semiring F] (s k : ℕ) : Spec :=
   spartanCoreSpec F (s + 1) ++ (evalSplitSpec F ++ sparkTripleSpec F s k)
 
-/-- Complete round specification of `spartanSparkIOP`: Round 0 sends the witness polynomial `w`
-behind `mleOracleInterface F s`, followed by the Spartan+Spark body. -/
+/-- Round specification of `spartanSparkIOP`: Round 0 sends the witness polynomial `w` behind
+`mleOracleInterface F s`, followed by the Spartan+Spark body (using clear-text `EvalSplitMsg` and
+`OracleInterface.full` `SparkMemMsg` tables). -/
 noncomputable abbrev spartanSparkSpec (F : Type) [CommRing F] (s k : ℕ) : Spec :=
   .prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: spartanSparkBodySpec F s k
 
@@ -469,11 +492,15 @@ private def liftAffineStmt {F : Type} {s k : ℕ} (x : SparseAffineInstance F s 
     Σ _ : SparseAffineInstance F s k, Unit :=
   ⟨x, ()⟩
 
-/-- Sparse affine Spartan+Spark polynomial IOP (motivated by [Setty2020]): prover sends the
-secret witness `w` behind the single-query multilinear oracle `mleOracleInterface F s`, runs the
-bundled 4-stage `spartanCore` on `affineAssign x.io w`, splits the evaluation claim with
-verifier-computed `pubVec x.io`, proves all three sparse matrix MLE evaluations `(A, B, C)` via
-bundled `sparkIOP`, and answers one final witness oracle query at `Fin.tail r_y`. -/
+/-- Intermediate sparse affine Spartan+Spark witness-oracle IOP (motivated by [Setty2020]; not the
+full holographic Spartan PIOP, see `#13571`): takes clear-text sparse matrices `(A, B, C)` with no
+preprocessed/holographic indexer oracles, sends only the Round-0 witness `w` behind the single-query
+multilinear oracle `mleOracleInterface F s`, runs bundled 4-stage `spartanCore` on
+`affineAssign x.io w`, splits the evaluation claim with verifier-computed `pubVec x.io`, checks all
+three sparse matrix MLE evaluations `(A, B, C)` via bundled `sparkIOP` (which reads full
+`OracleInterface.full` memory-trace tables and directly checks the fingerprinted grand products and
+final multilinear extensions of `mat.val`, `evalRow`, and `evalCol` without a layered grand-product
+sumcheck IOP), and answers one final witness oracle query at `Fin.tail r_y`. -/
 noncomputable def spartanSparkIOP (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F) :
     Reduction OracleSpec.empty OracleSpec.empty (spartanSparkSpec F s k)
       (SparseAffineInstance F s k) ((Fin s → Bool) → F) Unit Unit :=
@@ -482,8 +509,11 @@ noncomputable def spartanSparkIOP (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) �
     (spartanSparkBody k addrEnc) (spartanSparkBodyVerifier k addrEnc)
     (spartanWitnessCheck (F := F) (s := s) (k := k))
 
-/-- Universal verifier of `spartanSparkIOP`: accesses the Round-0 witness oracle exclusively via
-a single evaluation query at `Fin.tail r_y`. -/
+/-- Verifier of `spartanSparkIOP`: accesses the Round-0 witness oracle exclusively via a single
+evaluation query at `Fin.tail r_y`, while reading clear-text `(A, B, C)` from
+`SparseAffineInstance`, reading full `OracleInterface.full` Spark memory-trace tables, and directly
+computing the fingerprinted grand products and final multilinear extensions (no layered
+grand-product sumcheck or holographic matrix preprocessing). -/
 @[expose] noncomputable def spartanSparkVerifier (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F) :
     Verifier OracleSpec.empty (spartanSparkSpec F s k) (SparseAffineInstance F s k) Unit :=
   (spartanSparkIOP k addrEnc).verifier
@@ -508,7 +538,9 @@ oracle directly from the PIOP transcript. -/
       ((Fin s → Bool) → F) :=
   fun _ τ _ => τ.1
 
-/-- Per-challenge round-by-round knowledge soundness error profile of `spartanSparkIOP`. -/
+/-- Per-challenge round-by-round knowledge soundness error profile of `spartanSparkIOP` (covering
+`spartanCore` and direct-check `sparkTripleSpec`; excludes any layered grand-product sumcheck error
+terms). -/
 @[expose] noncomputable def spartanSparkRbrError (F : Type) [Field F] [Fintype F] (s k : ℕ) :
     PerChallenge (fun _ => ℝ≥0∞) (spartanSparkSpec F s k) :=
   PerChallenge.append _ _
@@ -775,6 +807,122 @@ private example :
   · have h := spartanSparkIOP_sound_le 1 addrEnc hk hUnsat P
     refine h.trans_eq ?_
     rw [ZMod.card 101]
+    norm_num
+
+/- Positive witness for Round-0 `mleOracleInterface` and `spartanSparkExtractor`: over `ZMod 101`
+(`s = 1`), two distinct witness tables `w₁ ≠ w₂` agree on a single evaluation query at `![0]`
+(`2 = 2`) while separating at `![1]` (`2 ≠ 5`), and `spartanSparkExtractor` reads `w₁` directly
+from the Round-0 transcript component `(w₁, τBody)`. -/
+private example :
+    let w₁ : (Fin 1 → Bool) → ZMod 101 := fun _ => 2
+    let w₂ : (Fin 1 → Bool) → ZMod 101 := fun b => if b 0 then 5 else 2
+    w₁ ≠ w₂ ∧
+      (mleOracleInterface (ZMod 101) 1).answer w₁ ![0] = (2 : ZMod 101) ∧
+      (mleOracleInterface (ZMod 101) 1).answer w₂ ![0] = (2 : ZMod 101) ∧
+      (mleOracleInterface (ZMod 101) 1).answer w₁ ![1] ≠
+        (mleOracleInterface (ZMod 101) 1).answer w₂ ![1] ∧
+      ∀ (x : SparseAffineInstance (ZMod 101) 1 1)
+        (τBody : Transcript (spartanSparkBodySpec (ZMod 101) 1 1)),
+        spartanSparkExtractor x (w₁, τBody) () = w₁ := by
+  intro w₁ w₂
+  have hne : w₁ ≠ w₂ := fun h => by
+    have h1 := congrFun h ![true]
+    revert h1
+    decide
+  have hpt0 : (![0] : Fin 1 → ZMod 101) = bitPoint (R := ZMod 101) ![false] := by
+    funext i
+    fin_cases i
+    rfl
+  have hpt1 : (![1] : Fin 1 → ZMod 101) = bitPoint (R := ZMod 101) ![true] := by
+    funext i
+    fin_cases i
+    rfl
+  have h0_1 : (mleOracleInterface (ZMod 101) 1).answer w₁ ![0] = (2 : ZMod 101) := by
+    change MvPolynomial.eval (![0] : Fin 1 → ZMod 101) (multilinearExtension w₁) = 2
+    rw [hpt0, eval_multilinearExtension]
+  have h0_2 : (mleOracleInterface (ZMod 101) 1).answer w₂ ![0] = (2 : ZMod 101) := by
+    change MvPolynomial.eval (![0] : Fin 1 → ZMod 101) (multilinearExtension w₂) = 2
+    rw [hpt0, eval_multilinearExtension]
+    decide
+  have h1_1 : (mleOracleInterface (ZMod 101) 1).answer w₁ ![1] = (2 : ZMod 101) := by
+    change MvPolynomial.eval (![1] : Fin 1 → ZMod 101) (multilinearExtension w₁) = 2
+    rw [hpt1, eval_multilinearExtension]
+  have h1_2 : (mleOracleInterface (ZMod 101) 1).answer w₂ ![1] = (5 : ZMod 101) := by
+    change MvPolynomial.eval (![1] : Fin 1 → ZMod 101) (multilinearExtension w₂) = 5
+    rw [hpt1, eval_multilinearExtension]
+    decide
+  refine ⟨hne, h0_1, h0_2, ?_, fun _ _ => rfl⟩
+  rw [h1_1, h1_2]
+  change (2 : ZMod 101) ≠ 5
+  decide
+
+/- Negative/boundary witness for the `spartanSparkIOP` model scope at `s = 1, k = 1`:
+1. Unlike Round-0 `mleOracleInterface`, each Stage-6 `sparkMemSpec` round exposes all 6 tables of
+   `SparkMemMsg` in full via `OracleInterface.full` (two concrete messages differing only in a
+   single `finalTSCol` entry produce distinct single-query responses), has length `2` (one full
+   message and one `(τ, γ)` challenge; zero layered grand-product sumcheck rounds), and
+   `spartanSparkRbrError` totals `58 / 101` (excluding grand-product sumcheck error terms).
+2. The `2 ^ k < ringChar F` premise of `spartanSparkIOP_rbrKnowledgeSound` is sharp at `k = 1`:
+   over `ZMod 2` (`2 ^ 1 = ringChar (ZMod 2)`), a concrete forged `SparkMemMsg` (`evalRow = 1 ≠ 0`)
+   satisfies `rowTrace.Valid (fun _ => 0)` via a length-2 timestamp wrap-around cycle.
+3. Even when `2 ^ 1 < ringChar (ZMod 53)`, the real-valued error `58 / 53 > 1` is vacuous. -/
+private example :
+    have : Fact (Nat.Prime 101) := ⟨by norm_num⟩
+    have : Fact (Nat.Prime 53) := ⟨by norm_num⟩
+    let m₁ : SparkMemMsg (ZMod 101) 2 1 :=
+      ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
+    let m₂ : SparkMemMsg (ZMod 101) 2 1 :=
+      ⟨fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0,
+        fun a => if a = ![true, true] then 1 else 0⟩
+    let msgForged : SparkMemMsg (ZMod 2) 2 1 :=
+      { evalRow := fun _ => 1
+        evalCol := fun _ => 0
+        readTSRow := fun j => if j 0 then 1 else 0
+        finalTSRow := fun _ => 0
+        readTSCol := fun _ => 0
+        finalTSCol := fun _ => 0 }
+    let mat2 : SparseMatrix (ZMod 2) 2 1 :=
+      { row := fun _ => ![false, false]
+        col := fun _ => ![false, false]
+        val := fun _ => 1 }
+    (sparkMemSpec (ZMod 101) 2 1).length = 2 ∧
+      (OracleInterface.full (SparkMemMsg (ZMod 101) 2 1)).answer m₁ () ≠
+        (OracleInterface.full (SparkMemMsg (ZMod 101) 2 1)).answer m₂ () ∧
+      PerChallenge.sum (spartanSparkSpec (ZMod 101) 1 1)
+          (spartanSparkRbrError (ZMod 101) 1 1) = (58 : ℝ≥0∞) / 101 ∧
+      ¬ (2 ^ 1 < ringChar (ZMod 2)) ∧
+      (msgForged.rowTrace mat2).Valid (fun _ => 0) ∧
+      msgForged.evalRow ![false] ≠ (0 : ZMod 2) ∧
+      (2 ^ 1 < ringChar (ZMod 53)) ∧
+      (1 : ℝ) < (6 * (1 + 1) + 1 + 3 * (2 * (2 ^ (1 + 1) + 2 ^ 1) + 3 * 1) : ℝ) /
+        Fintype.card (ZMod 53) := by
+  intro _ _ m₁ m₂ msgForged mat2
+  have hmne : (OracleInterface.full (SparkMemMsg (ZMod 101) 2 1)).answer m₁ () ≠
+      (OracleInterface.full (SparkMemMsg (ZMod 101) 2 1)).answer m₂ () := fun h => by
+    have h1 := congrFun (congrArg SparkMemMsg.finalTSCol h) ![true, true]
+    revert h1
+    decide
+  refine ⟨rfl, hmne, ?_, ?_, ?_, by decide, ?_, ?_⟩
+  · rw [sum_spartanSparkRbrError, ZMod.card 101]
+    norm_num
+  · rw [ZMod.ringChar_zmod_n]
+    norm_num
+  · rw [MemTrace.Valid, add_comm (readMultiset _)]
+    refine congrArg (initMultiset (fun _ => (0 : ZMod 2)) + ·) ?_
+    have huniv : (Finset.univ : Finset (Fin 1 → Bool)) = {![false], ![true]} := by
+      ext j
+      fin_cases j <;> decide
+    have hval : ({![false], ![true]} : Finset (Fin 1 → Bool)).val =
+        ![false] ::ₘ ![true] ::ₘ 0 := by
+      rw [Finset.insert_val_of_notMem (by decide), Finset.singleton_val]
+      rfl
+    simp only [writeMultiset, readMultiset, SparkMemMsg.rowTrace, msgForged, mat2, huniv, hval,
+      Multiset.map_cons, Multiset.map_zero, Matrix.cons_val_zero, Bool.false_eq_true, ite_false,
+      ite_true, zero_add]
+    rw [show (1 + 1 : ZMod 2) = 0 by decide, Multiset.cons_swap]
+  · rw [ZMod.ringChar_zmod_n]
+    norm_num
+  · rw [ZMod.card 53]
     norm_num
 
 end Cslib.Crypto.Protocols.Spartan

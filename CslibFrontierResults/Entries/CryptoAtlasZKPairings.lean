@@ -31,7 +31,7 @@ VDF efficiency and completeness, exact-`PMF` uniform-box Lyubashevsky identifica
 1-round ROM tree-special-soundness extraction, word-level Schnorr NIZK proof of knowledge,
 standalone Plookup, algebraic Nova relaxed R1CS folding, deterministic and standard-model BCS table
 binding, smooth FRI, DEEP-ALI, composed Sumcheck+Ligero, prover-committed Ligero evaluation IOPs,
-and the sparse affine Spartan+Spark polynomial IOP.
+and the sparse affine Spartan+Spark witness-oracle IOP.
 -/
 
 section
@@ -533,8 +533,8 @@ register_result "ligero-column-oracle-eval-iop-and-bcs-knowledge-soundness" wher
 end
 
 register_result "spartan-spark-sparse-affine-polynomial-iop" where
-  title := "Sparse affine public-input Spartan+Spark polynomial IOP completeness and RBR knowledge \
-    soundness"
+  title := "Sparse affine public-input Spartan+Spark witness-oracle IOP completeness and RBR \
+    knowledge soundness"
   topic := "cryptography"
   original := true
   sources := []
@@ -544,20 +544,29 @@ register_result "spartan-spark-sparse-affine-polynomial-iop" where
     Cslib.Crypto.Protocols.Spartan.spartanSparkIOP_knowledgeSound_le,
     Cslib.Crypto.Protocols.Spartan.spartanSparkIOP_sound_le
   ]
-  scope := "Library-original information-theoretic polynomial IOP composing the 4-stage \
-    R1CS-to-Sumcheck core reduction (`spartanCore`), three `sparkIOP` offline memory-checking \
-    instances, and a single-query ideal multilinear witness polynomial oracle \
-    (`mleOracleInterface`) for sparse affine R1CS (`SparseAffineInstance.Sat`) over \
-    `[Field F] [Fintype F] [DecidableEq F]` with injective \
+  scope := "Library-original intermediate witness-oracle-only IOP (not the full holographic \
+    Spartan PIOP) composing the 4-stage R1CS-to-Sumcheck core reduction (`spartanCore`), three \
+    `sparkIOP` offline memory-checking stages, and a single-query ideal multilinear witness \
+    polynomial oracle (`mleOracleInterface`) for sparse affine R1CS (`SparseAffineInstance.Sat`) \
+    over `[Field F] [Fintype F] [DecidableEq F]` with injective \
     `addrEnc : (Fin (s + 1) → Bool) ↪ F` (background motivation: Setty 2020, CRYPTO 2020, \
-    metadata-only without primary-PDF inspection; cryptographic PCS compilation, zkSNARK/NIZK, \
-    and primary-source registration remain tracked under #13571 and #5293). Proves perfect \
-    completeness (`0` error), round-by-round straight-line knowledge soundness \
+    metadata-only without primary-PDF inspection; full holographic PIOP, PCS compilation, \
+    zkSNARK/NIZK, and primary-source registration remain open under #13571 and #5293). Proves \
+    perfect completeness (`0` error), round-by-round straight-line knowledge soundness \
     (`Verifier.RbrKnowledgeSound`) under `2 ^ k < ringChar F`, and concrete plain-model \
     (`ProbOracleComp OracleSpec.empty`, no runtime bound) knowledge-soundness and language-\
     soundness error bound `(6 * (s + 1) + 1 + 3 * (2 * (2 ^ (s + 1) + 2 ^ k) + 3 * k)) / |F|`. \
-    Polynomial IOP layer only: `spartanSparkExtractor` reads `w` directly from the ideal witness \
-    oracle transcript (`τ.1`), `sparkIOP` uses `OracleInterface.full` memory-trace messages, and \
-    zero-knowledge blinding (`HVZK`), cryptographic polynomial commitments, Fiat–Shamir ROM \
-    compilation, and concrete prover/verifier runtime bounds are out of scope."
+    Scope boundary: only the Round-0 witness `w` is placed behind a polynomial evaluation oracle \
+    (`spartanSparkExtractor` reads `w` directly from `τ.1`); `SparseAffineInstance` passes \
+    `(A, B, C)` directly in the clear with no preprocessed/holographic indexer oracles; each \
+    `sparkIOP` stage sends all 6 `SparkMemMsg` tables in full via `OracleInterface.full`, checks \
+    the `(2 ^ (s + 1) + 2 ^ k)`-factor fingerprinted grand products (`memCheckLHS`/`memCheckRHS`) \
+    directly using `eqTable` with no layered grand-product / product-check sumcheck subprotocol, \
+    and directly evaluates the multilinear extensions of `mat.val`, `evalRow`, and `evalCol` in \
+    `sparkFinalStep`; `spartanSparkRbrError` therefore excludes grand-product sumcheck error \
+    terms; and compiling the witness oracle (or future Spark tables) with a succinct PCS does not \
+    yield a succinct verifier without also adding a layered grand-product IOP and \
+    preprocessed/holographic matrix commitments. Zero-knowledge blinding (`HVZK`), cryptographic \
+    polynomial commitments, Fiat-Shamir ROM compilation, and concrete prover/verifier runtime \
+    bounds are also out of scope."
   review := .recorded

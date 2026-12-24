@@ -68,9 +68,11 @@ theorem/section locators are claimed — see
      arbitrary `PolyCommitScheme` (without assuming unconditional extractability), bounding
      extraction failure by `PerChallenge.sum` plus the probability of a PCS evaluation-extraction
      break (`HasPCSExtractionBreak`).
-4. **PCS-compiled sparse affine Spartan+Spark (`spartanSparkPCS`, `spartanSparkPCSVerifier`)**:
-   * Instantiates the generic compiler directly on `spartanSparkIOP k addrEnc`, inheriting perfect
-     completeness (`spartanSparkPCS_complete`), round-by-round straight-line knowledge soundness
+4. **Witness-oracle PCS-compiled sparse affine Spartan+Spark (`spartanSparkPCS`,
+   `spartanSparkPCSVerifier`)**:
+   * Instantiates the generic compiler directly on `spartanSparkIOP k addrEnc` (compiling only its
+     Round-0 witness oracle `mleOracleInterface F s`), inheriting perfect completeness
+     (`spartanSparkPCS_complete`), round-by-round straight-line knowledge soundness
      (`spartanSparkPCS_rbrKnowledgeSound`), the exact real-valued bound
      `(6*(s+1) + 1 + 3*(2*(2^(s+1) + 2^k) + 3*k)) / |F|` (`spartanSparkPCS_knowledgeSound_le`,
      `spartanSparkPCS_sound_le`), and the modular computational decomposition
@@ -80,6 +82,17 @@ theorem/section locators are claimed — see
 
 * This module is an original formalization motivated by [Setty2020] (the conference PDF was not
   audited locally; no internal PDF theorem/section locators are claimed).
+* `spartanSparkPCS` compiles **only** the Round-0 witness oracle (`mleOracleInterface F s`) of
+  `spartanSparkIOP` and inherits its intermediate PIOP boundary: `SparseAffineInstance` passes
+  `(A, B, C)` directly in the clear with no preprocessed/holographic indexer oracles, and each
+  Stage-6 `sparkIOP` instance sends full `OracleInterface.full` `SparkMemMsg` tables, directly
+  computes the `(2^(s+1) + 2^k)`-factor fingerprinted grand products (`memCheckLHS`/`memCheckRHS`)
+  without a layered grand-product / product-check sumcheck IOP, and directly evaluates the
+  multilinear extensions of `mat.val`, `evalRow`, and `evalCol` in `sparkFinalStep`. Accordingly,
+  `spartanSparkPCSRbrError` excludes grand-product sumcheck error terms, and compiling the witness
+  oracle (or future Spark tables) with a succinct PCS does not yield a succinct verifier without
+  also adding a layered grand-product IOP and preprocessed/holographic commitments to `(A, B, C)`
+  (tracked in `#13571`).
 * Over any ring `F` with `|F| ≥ 2`, `MultilinearExtractable` implies
   `commitmentBinding_on_mle` (injectivity on distinct Boolean-cube tables), which is **mutually
   exclusive** with `PolyCommitScheme.PerfectHiding` and with `PolyCommitScheme.StatHiding
@@ -1123,8 +1136,11 @@ abbrev spartanSparkPCSSpec (F Commit Proof : Type) [Semiring F] (s k : ℕ) : Sp
     PerChallenge (fun _ => ℝ≥0∞) (spartanSparkPCSSpec F Commit Proof s k) :=
   pcsCompiledRbrError Commit (spartanSparkBodySpec F s k) F Proof (spartanSparkRbrError F s k)
 
-/-- PCS-compiled sparse affine Spartan+Spark interactive argument (`spartanSparkIOP` compiled
-through `compileWitnessOracleReduction` with an arbitrary multilinear `PolyCommitScheme`). -/
+/-- Witness-oracle PCS-compiled sparse affine Spartan+Spark interactive argument
+(`spartanSparkIOP` compiled through `compileWitnessOracleReduction` with an arbitrary multilinear
+`PolyCommitScheme`; compiles only the Round-0 witness oracle, while `(A, B, C)` remain clear-text
+non-holographic matrices and Stage-6 `sparkIOP` keeps `OracleInterface.full` tables with direct
+grand-product and final-MLE checks). -/
 @[expose] noncomputable def spartanSparkPCS (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F)
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
     (randSampler : ProbComp Rand) :
