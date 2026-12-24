@@ -143,19 +143,14 @@ theorem seedNodeBitOff_bounds (P : TreeSchedule) (useAlt : ℕ) {ℓ : ℕ} (h�
       seedNodeBitOff P useAlt ℓ u ∧
     seedNodeBitOff P useAlt ℓ u + P.nodeHashSeedBits ℓ ≤
       (if useAlt = 0 then altSeedRegionOffOf P else waitRegionOffOf P) := by
-  have hslice := levelSeedSliceBits_eq P hℓ
-  have hum : u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤
-      P.numNodes ℓ * P.nodeHashSeedBits ℓ :=
-    StrideOmega.mul_add_le_of_lt hu
-  have ⟨hA, hB⟩ := seedBaseOffOf_add_levelSeedSliceBits_le P ℓ
-  rw [hslice] at hA hB
+  obtain ⟨hA, hB⟩ := seedBaseOffOf_add_nodeHashSeedBits_le P hℓ hu
   by_cases ha : useAlt = 0
-  · dsimp only [seedNodeBitOff, seedLevelBaseOff, seedBaseOffOf] at *
+  · dsimp only [seedNodeBitOff, seedLevelBaseOff, seedBaseOffOf] at hA ⊢
     simp only [ha, ↓reduceIte]
-    exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _), by omega⟩
-  · dsimp only [seedNodeBitOff, seedLevelBaseOff, altSeedBaseOffOf] at *
+    exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _), hA⟩
+  · dsimp only [seedNodeBitOff, seedLevelBaseOff, altSeedBaseOffOf] at hB ⊢
     simp only [ha, ↓reduceIte]
-    exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _), by omega⟩
+    exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _), hB⟩
 
 /-- Pairwise disjointness of node hash-seed bit intervals for distinct `(ℓ, u)` pairs at
 `0 ≤ ℓ ≤ depth`. -/

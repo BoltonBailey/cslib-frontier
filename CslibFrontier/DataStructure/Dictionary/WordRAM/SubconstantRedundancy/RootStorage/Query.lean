@@ -40,9 +40,9 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 
 * `RootStorage.rootMapPrefix_congr`, `RootStorage.rootMapPrefix_eq_some_iff`,
   `RootStorage.rootCountsOf_congr`, `RootStorage.rootForestPot_eq_of_hdr_dir`,
-  `RootStorage.RootStorageRep.count_eq_card_dom`: root-array lookup characterization,
-  header-count/potential congruence, and active-count vs. `StorageTable` domain-cardinality
-  equality.
+  `RootStorage.RootStorageRep.count_eq_card_dom`, `RootStorage.RootStorageRep.congr`: root-array
+  lookup characterization, header-count/potential/representation congruence, and active-count vs.
+  `StorageTable` domain-cardinality equality.
 * `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizes_rootQueryGen`: exact
   read-only lookup certificates (`cost ≤ 270`, `∅` frame).
 * `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizes_rootOverwriteGen`:
@@ -237,6 +237,77 @@ theorem RootStorageRep.count_eq_card_dom {U V n R p_min q_min p_max q_max : ℕ}
     ((mem_dom_iff_isSome_rootMapOf (hq_eq u₁ k)).mp hk)
   obtain ⟨hi, he⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj _ hu)).mp hs
   exact ⟨idx, mem_range.mpr hi, Fin.ext he⟩
+
+/-- `RootStorageRep` depends only on `readBitsAt` values inside
+`[fe.forestBitOff, fe.forestBitOff + rootForestBits fe)`. -/
+theorem RootStorageRep.congr {U V n R p_min q_min p_max q_max : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
+    {rootsTbl :
+      Fin ((canonicalSchedule h).numNodes 1) →
+        StorageTable ((canonicalSchedule h).idBits 1) ((canonicalSchedule h).tableCap 1)
+          ((canonicalSchedule h).quotUniv 1) (canonicalSchedule h).valBound}
+    {mem mem' : ℕ → ℕ} (hrep : RootStorageRep h fe rootsTbl mem)
+    (heq : ∀ off width, fe.forestBitOff ≤ off →
+      off + width ≤ fe.forestBitOff + rootForestBits fe →
+      readBitsAt fe.streamBase off width fe.w mem' =
+        readBitsAt fe.streamBase off width fe.w mem) :
+    RootStorageRep h fe rootsTbl mem' := by
+  obtain ⟨vals, hcore, htbl⟩ := hrep
+  obtain ⟨h01, h12, h23, h34, h45, h5e, _, _, _, _, _⟩ := rootOff_le fe
+  have h5 := (Nat.le_add_right (rootPoolValOff fe) _).trans_eq h5e
+  have h04 := h01.trans (h12.trans (h23.trans h34))
+  have hsub {lo hi : ℕ} (hlo : fe.forestBitOff ≤ lo)
+      (hhi : hi ≤ fe.forestBitOff + rootForestBits fe) (o wd : ℕ) (ha : lo ≤ o)
+      (hb : o + wd ≤ hi) := heq o wd (hlo.trans ha) (hb.trans hhi)
+  have hstep {b i m s : ℕ} (hi : i < m) : b + i * s + s ≤ b + m * s :=
+    (Nat.add_assoc b _ _).le.trans
+      (Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hi) b)
+  have hhdr := hsub le_rfl (h12.trans (h23.trans (h34.trans (h45.trans h5))))
+  have hcnt {u} (hu : u < fe.numRoots) : readRootCount fe mem' u = readRootCount fe mem u :=
+    rootHdr_read_congr (hidx := 2 * u) (by omega) hhdr
+  have hins {u} (hu : u < fe.numRoots) : readRootInsCount fe mem' u = readRootInsCount fe mem u :=
+    rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hhdr
+  have hkey {u i} (hu : u < fe.numRoots) (hi : i < fe.tableCap1) :
+      readRootKey fe mem' u i = readRootKey fe mem u i :=
+    rootArr_read_congr hu hi (hsub (h01.trans h12) (h34.trans (h45.trans h5)))
+  have hquot {u i} (hu : u < fe.numRoots) (hi : i < fe.tableCap1) :
+      readRootQuot fe mem' u i = readRootQuot fe mem u i :=
+    rootArr_read_congr hu hi (hsub (h01.trans (h12.trans h23)) (h45.trans h5))
+  have hmap {u} (hu : u < fe.numRoots) : rootMapOf fe mem' u = rootMapOf fe mem u :=
+    (congrArg (rootMapPrefix fe mem' u) (hcnt hu)).trans
+      (rootMapPrefix_congr fun _ hi => hkey hu (hi.trans_le (rootCount_le_tc hcore hu)))
+  have hK1 : 1 ≤ fe.slabSize := by
+    rw [congrArg RootForestEnv.slabSize hcore.fe_eq]
+    exact Nat.pow_pos (Nat.clog_pos Nat.one_lt_two (by omega))
+  have hpool : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe mem') vals mem' := by
+    rw [rootCountsOf_congr hhdr]
+    exact hcore.pool.congr
+      (fun _ hi => hsub h04 h5 _ _ (Nat.le_add_right _ _) (hstep (b := rootPoolOff fe)
+        (s := fe.ptrBits) (Nat.lt_of_lt_of_eq hi (poolDirFields_rootPoolEnv hK1))))
+      (fun _ hp => hsub (h04.trans h45) h5e.le _ _ (Nat.le_add_right _ _)
+        (hstep (b := rootPoolValOff fe) (s := fe.valBits) hp))
+  have htc {u i} (hu : u < fe.numRoots) (hi : i < readRootCount fe mem' u) :=
+    And.intro (Nat.lt_of_lt_of_eq hi (hcnt hu))
+      ((Nat.lt_of_lt_of_eq hi (hcnt hu)).trans_le (rootCount_le_tc hcore hu))
+  refine ⟨vals, ⟨hcore.fe_eq, hpool,
+    fun _ hu => le_of_eq_of_le (hins hu) (hcore.insCount_le _ hu),
+    fun _ hu _ hi => lt_of_eq_of_lt (hquot hu (htc hu hi).2) (hcore.quot_lt _ hu _ (htc hu hi).1),
+    fun _ hu _ hi _ hj hij => hcore.key_inj _ hu _ (htc hu hi).1 _ (htc hu hj).1
+      ((hkey hu (htc hu hi).2).symm.trans (hij.trans (hkey hu (htc hu hj).2))),
+    fun u hu => ?_⟩, fun u₁ k => ?_⟩
+  · have hsl := extractBTreeSlice_congr (e := rootSliceEnv fe u) (nSlice := fe.nSlice)
+      (mem := mem) (mem' := mem') fun _ _ ha hb =>
+        hsub h01 (h23.trans (h34.trans (h45.trans h5))) _ _ ((Nat.le_add_right _ _).trans ha)
+          (hb.trans (hstep (b := rootSlicesOff fe) (s := oneSliceBits fe) hu))
+    rw [hins hu, hsl, hmap hu]
+    exact hcore.slice_valid u hu
+  · have hu : u₁.val < fe.numRoots := hcore.fe_eq ▸ u₁.isLt
+    rw [htbl u₁ k, hmap hu]
+    rcases hm : rootMapOf fe mem u₁.val k.val with _ | idx
+    · rfl
+    · have hi := ((rootMapPrefix_eq_some_iff (hcore.key_inj _ hu)).mp hm).1
+      exact congrArg Option.some
+        (Prod.ext (hquot hu (hi.trans_le (rootCount_le_tc hcore hu))).symm rfl)
 
 /-! ## Section 2: Named I/O Encodings and Bitstream Access Primitives -/
 

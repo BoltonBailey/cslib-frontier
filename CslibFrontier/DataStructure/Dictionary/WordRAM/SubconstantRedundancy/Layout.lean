@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Space
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Unified Bitstream Layout, Split-Leaf Helpers, and `TreeMemRep` Invariant
@@ -67,6 +68,9 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
 * `realizes_leafSubBitOffGen`, `realizes_stageLeafHdrGen`, `realizes_commitLeafHdrGen`:
   uniform parameter-free `Realizes .exact` certificates for split-leaf header addressing, staging,
   and commit.
+* `seedBaseOffOf_add_levelSeedSliceBits_le`, `seedBaseOffOf_add_nodeHashSeedBits_le`: primary and
+  alternate level and per-node hash-seed slice containment within `altSeedRegionOffOf` and
+  `waitRegionOffOf`.
 * `canonical_streamBase_add_eq`: identity relating `(canonicalTreeLayout h w base).mm.streamBase`
   plus `packedWords (layoutTotalBits h) 1 w` to `base + totalSpaceWords h w`.
 
@@ -142,6 +146,19 @@ theorem seedBaseOffOf_add_levelSeedSliceBits_le (P : TreeSchedule) (ℓ : ℕ) :
           omega)
       rw [hsub, hzero ℓ (by omega), add_zero]
   dsimp only [seedBaseOffOf, altSeedBaseOffOf, altSeedRegionOffOf, waitRegionOffOf]
+  exact ⟨by omega, by omega⟩
+
+/-- Primary and alternate hash-seed slots for node `u < P.numNodes ℓ` at level `ℓ ≤ P.depth` end
+within `altSeedRegionOffOf P` and `waitRegionOffOf P`, respectively. -/
+theorem seedBaseOffOf_add_nodeHashSeedBits_le (P : TreeSchedule) {ℓ u : ℕ}
+    (hℓ : ℓ ≤ P.depth) (hu : u < P.numNodes ℓ) :
+    seedBaseOffOf P ℓ + u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤
+      altSeedRegionOffOf P ∧
+    altSeedBaseOffOf P ℓ + u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤
+      waitRegionOffOf P := by
+  have hslice : u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ :=
+    (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu).trans_eq (levelSeedSliceBits_eq P hℓ).symm
+  obtain ⟨hA, hB⟩ := seedBaseOffOf_add_levelSeedSliceBits_le P ℓ
   exact ⟨by omega, by omega⟩
 
 /-- Starting bit offset of level `ℓ`'s waiting-list slice. -/
@@ -1133,10 +1150,9 @@ private example :
   have hfit : Fits w (layoutTotalBits h) :=
     (fits_layoutTotalBits_and_space h hU_lt.le hV_lt.le).2.1
   have hls_le : leafSpillHdrBaseOffOf (canonicalSchedule h) ≤ layoutTotalBits h := by
-    dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf, forestBitOffOf,
-      workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf, workBridgeSeedOffOf,
-      workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf, workRadixCntOffOf,
-      workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf, workTmpHdrOffOf]
+    have hw := workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf (canonicalSchedule h)
+    have hf := forestBitOff_lt_layoutTotalBits h
+    dsimp only [workTmpHdrOffOf] at hw
     omega
   refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, 0, h, hU_lt, hV_lt,
     ⟨by omega, fun _ => ?_, fun hge => ?_⟩⟩

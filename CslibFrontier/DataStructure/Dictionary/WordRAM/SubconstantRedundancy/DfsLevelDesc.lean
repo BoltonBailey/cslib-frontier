@@ -57,7 +57,8 @@ formalization infrastructure over `DfsCoordSpec` and `Bitstream`.
   read-back, frontier preservation, and disjoint-slice preservation) and `Realizes .exact` specs
   for `writeLevelDescGenProg`.
 * `realizes_buildStepCoordGen`: uniform `Realizes .exact` certificate for `buildStepCoordGenProg`.
-* `sub3RelOff_add_level_le_total`, `sub3TotalBits_pos`: `sub3` slice containment and positivity.
+* `sub3RelOff_add_level_le_total`, `sub3RelOff_add_node_le_total`, `sub3TotalBits_pos`: `sub3`
+  level and node slice containment and positivity.
 * `LevelDescTableRep.congr`, `LevelDescTableRep.fieldBits_pos`, `buildStepCoord_canonical_eq`:
   bitstream slice congruence and field-width positivity for `LevelDescTableRep`, plus canonical
   agreement between `buildStepCoordGenProg` and `mkStepCoordParams`.
@@ -830,6 +831,15 @@ theorem sub3RelOff_add_level_le_total (P : TreeSchedule) (leafSubBits : ℕ) {j 
   exact Finset.sum_le_sum_of_subset fun m hm => by
     simp only [mem_insert, mem_Ico, mem_Icc] at hm ⊢
     omega
+
+/-- Node entry `(j, v_rel)` (`3 ≤ j ≤ depth`, `v_rel < 2 ^ cumBranchFrom P 3 j`) ends inside
+`[0, sub3TotalBits P leafSubBits)`. -/
+theorem sub3RelOff_add_node_le_total (P : TreeSchedule) (leafSubBits : ℕ) {j v_rel : ℕ}
+    (h3j : 3 ≤ j) (hjd : j ≤ P.depth) (hv_rel : v_rel < 2 ^ cumBranchFrom P 3 j) :
+    sub3RelOff P leafSubBits j + v_rel * sub3NodeBits P leafSubBits j +
+      sub3NodeBits P leafSubBits j ≤ sub3TotalBits P leafSubBits := by
+  stride_omega [sub3RelOff_add_level_le_total P leafSubBits h3j hjd,
+    numNodes_div_eq_two_pow_cumBranchFrom P h3j ▸ hv_rel]
 
 /-- Every schedule with `3 ≤ P.depth` has strictly positive `sub3TotalBits`. -/
 theorem sub3TotalBits_pos (P : TreeSchedule) (leafSubBits : ℕ) (h3 : 3 ≤ P.depth) :

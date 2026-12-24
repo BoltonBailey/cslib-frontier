@@ -815,14 +815,13 @@ theorem sub3_node_bd {P : TreeSchedule} {lo : LayoutOffsets} {w totalBits n_clmu
       (v + 1) * sub3NodeBits P lo.leafSubBits j ≤ totalBits ∧
     e.dfsScratchOff + sub3RelOff P lo.leafSubBits j +
       v * sub3NodeBits P lo.leafSubBits j + P.nodeHashSeedBits j ≤ totalBits := by
-  have h1 : e.dfsScratchOff + sub3RelOff P lo.leafSubBits j +
-      (v + 1) * sub3NodeBits P lo.leafSubBits j ≤ totalBits :=
-    (Nat.add_assoc _ _ _).symm ▸ (Nat.add_le_add_left ((Nat.add_le_add_left
-      (Nat.mul_le_mul_right _ ((numNodes_div_eq_two_pow_cumBranchFrom P hj_ge).symm ▸ hv)) _).trans
-      (sub3RelOff_add_level_le_total P lo.leafSubBits hj_ge hj_le)) e.dfsScratchOff).trans
-      (hv_s.he_sub3 ▸ hv_s.hscratch_bd)
-  exact ⟨h1, (Nat.add_le_add_left (Nat.le_add_right (P.nodeHashSeedBits j) _) _).trans
-    ((Nat.add_assoc _ _ _).symm ▸ Nat.add_one_mul v _ ▸ h1)⟩
+  have hrel := sub3RelOff_add_node_le_total P lo.leafSubBits hj_ge hj_le hv
+  have hsc : e.dfsScratchOff + sub3TotalBits P lo.leafSubBits ≤ totalBits :=
+    hv_s.he_sub3 ▸ hv_s.hscratch_bd
+  have hns : P.nodeHashSeedBits j ≤ sub3NodeBits P lo.leafSubBits j := Nat.le_add_right _ _
+  refine ⟨?_, by omega⟩
+  rw [Nat.add_one_mul]
+  omega
 
 private theorem mkCanonicalLevelDesc_childStride {P : TreeSchedule} {lo : LayoutOffsets}
     {w totalBits n_clmul : ℕ} (j : ℕ) {e : DfsEnv} {s : Memory.State}

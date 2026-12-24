@@ -16,7 +16,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Root
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -75,7 +74,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
-open Cslib.Probability Cslib.Tactic
+open Cslib.Probability
 open Finset
 
 /-! ## Shared Canonical Layout and Framing Helpers -/
@@ -86,16 +85,8 @@ theorem canonical_workTmpHdr_bounds {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
     workTmpHdrOffOf P + leafHdrBits P < forestBitOffOf P ∧
-    forestBitOffOf P < layoutTotalBits h := by
-  intro P
-  have hrk_pos : 0 < P.numNodes 1 * (2 * descFieldBits P + 1) :=
-    Nat.mul_pos (P.numNodes_pos 1) (Nat.succ_pos _)
-  have h1 : workTmpHdrOffOf P + leafHdrBits P < forestBitOffOf P := by
-    dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-      workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-      workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
-    omega
-  exact ⟨h1, forestBitOff_lt_layoutTotalBits h⟩
+    forestBitOffOf P < layoutTotalBits h :=
+  ⟨(canonical_region_order h).wth_fbo, forestBitOff_lt_layoutTotalBits h⟩
 
 private theorem canonical_desc_bounds {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
@@ -822,12 +813,7 @@ private theorem canonical_leaf_stage_bounds {U V n R p_min q_min p_max q_max w b
       (P.nHigh_le_two_pow_idBits P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl)))
   have hsp_le : leafSpillHdrBitsOf P ≤ leafHdrBits P :=
     max_le_max le_rfl (Nat.clog_mono_right _ (Nat.le_mul_of_pos_left _ hcu_pos))
-  have hsp_wth : leafSpillHdrBitOff tl.leafStageEnv u.val + tl.dl.leafSpillHdrBits ≤
-      workTmpHdrOffOf P := by
-    have hm := StrideOmega.mul_add_le_of_lt (s := leafSpillHdrBitsOf P) u.isLt
-    dsimp only [leafSpillHdrBitOff, TreeLayout.leafStageEnv, tl, canonicalTreeLayout,
-      canonicalMinimapEnv, workTmpHdrOffOf, P] at hm ⊢
-    omega
+  obtain ⟨_, _, hsp_wth⟩ := leaf_hdr_bounds (w := w) (base := base) h u
   have htab_wth : tl.mm.mmTabBitOff + (tl.mm.nLeaf + 1) * tl.mm.hdrBits ≤ workTmpHdrOffOf P := by
     dsimp only [tl, canonicalTreeLayout, canonicalMinimapEnv, canonicalMinimapReplaceLayout,
       workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf, metaRegionOffOf,

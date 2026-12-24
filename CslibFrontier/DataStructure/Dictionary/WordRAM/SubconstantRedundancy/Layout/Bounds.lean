@@ -916,11 +916,8 @@ private theorem forestBitOff_slack_le {U V n R p_min q_min p_max q_max : ℕ}
         sub3_region_decomp P h3]
     · rw [ite_eq_right h3, ite_eq_right h3, ite_eq_right h3, ite_eq_left (by omega), zero_add,
         zero_add, zero_add]
-  have hw_le : workTmpHdrOffOf P ≤ forestBitOffOf P := by
-    dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-      workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-      workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
-    omega
+  have hw_le : workTmpHdrOffOf P ≤ forestBitOffOf P :=
+    (Nat.le_add_right _ _).trans (workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf P).le
   have hexp_wt : workTmpHdrOffOf P = descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) +
       dfsScratchBitsOf P + dfsTabBitsOf P +
       2 * (∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j) +

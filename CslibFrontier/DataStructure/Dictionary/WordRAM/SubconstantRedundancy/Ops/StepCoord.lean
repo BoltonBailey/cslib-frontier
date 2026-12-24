@@ -115,13 +115,10 @@ private theorem seedBound_le_forestBitOff {U V n R p_min q_min p_max q_max ℓ :
     seedBaseOffOf (canonicalSchedule h) ℓ +
       u.val * (canonicalSchedule h).nodeHashSeedBits ℓ +
       (canonicalSchedule h).nodeHashSeedBits ℓ ≤
-      forestBitOffOf (canonicalSchedule h) := by
-  have hw := (canonical_seedBound h hℓ u).1
-  dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-    workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-    workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf,
-    workPathOffOf]
-  omega
+      forestBitOffOf (canonicalSchedule h) :=
+  (canonical_seedBound h hℓ u).1.trans
+    ((Nat.le_add_right _ _).trans
+      (workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf (canonicalSchedule h)).le)
 
 private theorem scratchSafe_sub_Ico {U V n R p_min q_min p_max q_max w base L₀ cEff : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
@@ -379,12 +376,10 @@ theorem buildEdgeStepCoord_canonical_spec
   intro P tl
   have hrdy := canonical_seedEvalReady_forest h hU hfr hrep.clmulRep
   have hdesc_le : descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) ≤ forestBitOffOf P := by
-    dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-      workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-      workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf,
-      workPathOffOf, workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf,
+    have hw := workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf P
+    dsimp only [workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf,
       metaRegionOffOf, waitRegionOffOf, altSeedRegionOffOf, seedRegionOffOf, dfsTabOffOf,
-      dfsScratchOffOf]
+      dfsScratchOffOf] at hw
     omega
   have hfb_w : descFieldBits P ≤ w := by
     dsimp only [descFieldBits, P]

@@ -72,12 +72,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalP
 /-! ## Section 1: Canonical Seed Bounds and `TreeLayout` Projections -/
 
 private theorem workTmpHdrOff_le_forestBitOff (P : TreeSchedule) :
-    workTmpHdrOffOf P ≤ forestBitOffOf P := by
-  dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-    workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-    workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf,
-    workPathOffOf]
-  omega
+    workTmpHdrOffOf P ≤ forestBitOffOf P :=
+  (Nat.le_add_right _ _).trans (workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf P).le
 
 /-- Canonical per-node hash seed slice bound inside `workTmpHdrOffOf P` (`≤ layoutTotalBits h`
 and `< U`). -/
@@ -91,37 +87,14 @@ theorem canonical_seedBound {U V n R p_min q_min p_max q_max : ℕ}
     off + P.nodeHashSeedBits ℓ ≤ layoutTotalBits h ∧
     off + P.nodeHashSeedBits ℓ < U := by
   intro P off
-  have h1 : seedBaseOffOf P ℓ + levelSeedSliceBits P ℓ ≤ altSeedRegionOffOf P := by
-    have hsub : ∑ j ∈ Finset.range (ℓ + 1), levelSeedSliceBits P j ≤
-        ∑ j ∈ Finset.range (P.depth + 1), levelSeedSliceBits P j :=
-      Finset.sum_le_sum_of_subset (Finset.range_mono (Nat.add_le_add_right hℓ 1))
-    rw [Finset.sum_range_succ] at hsub
-    dsimp only [seedBaseOffOf, altSeedRegionOffOf]
-    omega
-  have h2 : u.val * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ := by
-    have hm := Nat.mul_le_mul_right (P.nodeHashSeedBits ℓ) u.isLt
-    rw [Nat.succ_mul] at hm
-    dsimp only [levelSeedSliceBits]
-    by_cases h0 : ℓ = 0
-    · subst h0
-      have hu0 : u.val = 0 := by
-        have hu_lt := u.isLt.trans_eq (TreeSchedule.numNodes_zero P)
-        omega
-      rw [hu0, Nat.zero_mul, Nat.zero_add, ite_eq_left rfl]
-      exact le_rfl
-    · rwa [ite_eq_right h0, ite_eq_left hℓ]
-  have h3 : altSeedRegionOffOf P ≤ workTmpHdrOffOf P := by
-    dsimp only [workTmpHdrOffOf, leafSpillHdrBaseOffOf, leafSub2BaseOffOf, sub3BaseOffOf,
-      metaRegionOffOf, waitRegionOffOf]
-    omega
+  have h1 := (seedBaseOffOf_add_nodeHashSeedBits_le P hℓ u.isLt).1
+  have r := canonical_region_order h
+  have h3 : altSeedRegionOffOf P ≤ workTmpHdrOffOf P :=
+    r.alt_w.trans (r.w_m.trans (r.m_s3.trans (r.s3_l2.trans (r.l2_lsh.trans r.lsh_lt_wth.le))))
   have hw_fbo := workTmpHdrOff_le_forestBitOff P
-  have hfbo_tb : forestBitOffOf P ≤ layoutTotalBits h := by
-    dsimp only [P, layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf]
-    omega
+  have hfbo_tb : forestBitOffOf P ≤ layoutTotalBits h := (forestBitOff_lt_layoutTotalBits h).le
   have hfbo_lt := (forestBitOff_slack_and_lt h).2.2
-  have hoff_wth : off + P.nodeHashSeedBits ℓ ≤ workTmpHdrOffOf P := by
-    dsimp only [off]
-    omega
+  have hoff_wth : off + P.nodeHashSeedBits ℓ ≤ workTmpHdrOffOf P := h1.trans h3
   exact ⟨hoff_wth, (hoff_wth.trans hw_fbo).trans hfbo_tb,
     (hoff_wth.trans hw_fbo).trans_lt hfbo_lt⟩
 

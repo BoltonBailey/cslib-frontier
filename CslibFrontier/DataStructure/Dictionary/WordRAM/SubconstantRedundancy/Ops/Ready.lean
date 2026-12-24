@@ -288,10 +288,8 @@ private theorem canonical_nHigh_halfInd_lt_univ {U V n R p_min q_min p_max q_max
 
 private theorem leafSub2BaseOffOf_le_forestBitOffOf (P : TreeSchedule) :
     leafSub2BaseOffOf P ≤ forestBitOffOf P := by
-  dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-    workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-    workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf,
-    workPathOffOf, workTmpHdrOffOf, leafSpillHdrBaseOffOf]
+  have hw := workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf P
+  dsimp only [workTmpHdrOffOf, leafSpillHdrBaseOffOf] at hw
   omega
 
 private theorem canonical_region_bounds (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :

@@ -221,10 +221,7 @@ theorem sub3SubtreeMatches_of_slice {P : TreeSchedule}
       (readBitsAt streamBase baseOff (sub3TotalBits P leafSubBits) w mem₀) := by
   refine ⟨readBitsAt_lt _ _ _ _ _, fun off₀ mem heq j h3j hjd v_rel hv_rel => ?_⟩
   obtain ⟨hs0, hm0⟩ := hseed j h3j hjd v_rel hv_rel
-  have hrel_le : sub3RelOff P leafSubBits j + v_rel * sub3NodeBits P leafSubBits j +
-      sub3NodeBits P leafSubBits j ≤ sub3TotalBits P leafSubBits := by
-    stride_omega [sub3RelOff_add_level_le_total P leafSubBits h3j hjd,
-      numNodes_div_eq_two_pow_cumBranchFrom P h3j ▸ hv_rel]
+  have hrel_le := sub3RelOff_add_node_le_total P leafSubBits h3j hjd hv_rel
   refine ⟨hs0.trans (by
     simpa only [Nat.add_assoc] using (extractNodeSeed_congr_of_slice hlen
       ((Nat.add_le_add_left (Nat.le_add_right _ _) _).trans hrel_le) heq).symm), ?_⟩

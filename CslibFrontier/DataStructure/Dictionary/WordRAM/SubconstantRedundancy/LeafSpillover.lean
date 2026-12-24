@@ -50,7 +50,7 @@ infrastructure.
   `realizes_packLeafSpilloverGen`, `realizes_unpackLeafSpilloverGen`: general `pure` and
   `clientResult` characterizations over `PackLeafSpilloverPre`/`UnpackLeafSpilloverPre`,
   `Memory.FramedTriple` specifications, and uniform `Realizes .exact` certificates.
-* `readLeafSlot_bounds`, `readLeafSlot_writeLeafSlot_self`,
+* `readLeafSlot_bounds`, `readLeafSlot_congr`, `readLeafSlot_writeLeafSlot_self`,
   `readBitsAt_writeLeafSlot_of_disjoint`, `readLeafSlot_writeLeafSlot_of_disjoint`,
   `readLeafSlot_writeBitsAt_of_disjoint`, `writeLeafSlot_lt_two_pow`,
   `memoryCost_readLeafSlotGenProg`, `memoryCost_writeLeafSlotGenProg`,
@@ -1014,7 +1014,8 @@ theorem readBitsAt_writeLeafSlot_of_disjoint {base slotBitOff mSp bitPos' k' w m
   · rw [readBitsAt_writeBitsAt_of_disjoint hw (by omega),
       readBitsAt_writeBitsAt_of_disjoint hw (by omega)]
 
-private theorem readLeafSlot_congr {base slotOff mSp w : ℕ} {mem mem' : ℕ → ℕ}
+/-- `readLeafSlot` depends only on `readBitsAt` values inside `[slotOff, slotOff + mSp)`. -/
+theorem readLeafSlot_congr {base slotOff mSp w : ℕ} {mem mem' : ℕ → ℕ}
     (h : ∀ off k, (slotOff ≤ off ∧ off + k ≤ slotOff + mSp) →
       readBitsAt base off k w mem' = readBitsAt base off k w mem) :
     readLeafSlot base slotOff mSp w mem' = readLeafSlot base slotOff mSp w mem := by

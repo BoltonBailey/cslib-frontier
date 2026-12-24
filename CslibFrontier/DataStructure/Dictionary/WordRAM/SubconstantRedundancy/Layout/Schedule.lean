@@ -52,6 +52,8 @@ Intermediate Word-RAM layout module toward `#5349` ([LiLiangYuZhou2024, Section 
 
 * `Layout.validRegime_poly_mul_n_le_univ`, `canonical_idBits_le_mul_log`,
   `routerRightUniv_le_paddedUniv`: polynomial universe-gap and per-level width/universe bounds.
+* `workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf`: strict bound placing the staged minimap
+  header scratch slot below `forestBitOffOf` for every `TreeSchedule`.
 * `canonical_leaf_scale_bounds`, `canonical_sub3TotalBits_add_idBits3_le`: leaf-scale and level-3
   DFS bit-budget bounds.
 
@@ -477,6 +479,18 @@ theorem levelSeedSliceBits_eq (P : TreeSchedule) {ℓ : ℕ} (hℓ : ℓ ≤ P.d
 shared-table, and workspace prefix). -/
 @[expose] def forestBitOffOf (P : TreeSchedule) : ℕ :=
   workRKeysOffOf P + P.numNodes 1 * (2 * descFieldBits P + 1)
+
+/-- For every `TreeSchedule`, the staged minimap header slot
+`[workTmpHdrOffOf P, workTmpHdrOffOf P + leafHdrBits P)` ends strictly before
+`forestBitOffOf P`. -/
+theorem workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf (P : TreeSchedule) :
+    workTmpHdrOffOf P + leafHdrBits P < forestBitOffOf P := by
+  have hrk_pos : 0 < P.numNodes 1 * (2 * descFieldBits P + 1) :=
+    Nat.mul_pos (P.numNodes_pos 1) (Nat.succ_pos _)
+  dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
+    workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
+    workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
+  omega
 
 /-! ## Section 3: Leaf-Scale and DFS Subtree Slack Bounds -/
 
