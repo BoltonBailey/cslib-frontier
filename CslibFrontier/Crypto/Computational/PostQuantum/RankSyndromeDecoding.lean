@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.PostQuantum.SyndromeDecoding
+public import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
@@ -52,6 +53,7 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
   predicates (novel to this library).
 * `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroSolver`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroDistinguisher`,
+  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageFind`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageSolver`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdDummyDistinguisher`: explicit attack and
   non-vacuity adversaries.
@@ -66,8 +68,10 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
   `half_le_advantage_rsdZeroDistinguisher_rank_zero`:
   exact `w = 0` search (`succProbability = 1`) and decision (`advantage = 1 - |F|^{-r} ≥ 1/2`)
   attacks.
-* `succProbability_rsdSearchGame_linearPreimageSolver_of_min_le`:
-  rank-degenerate `w ≥ min m n` linear-algebra attack achieving `succProbability = 1`.
+* `rsdSyndrome_rsdLinearPreimageFind`, `rsdLinearPreimageFind_eq_zero`,
+  `succProbability_rsdSearchGame_linearPreimageSolver_of_min_le`:
+  computable elimination preimage solver and rank-degenerate `w ≥ min m n` attack achieving
+  `succProbability = 1`.
 * `succProbability_rsdSearchGame_zeroSolver_pos`,
   `succProbability_rsdSearchGame_zeroSolver_lt_one`,
   `advantage_rsdDummyDistinguisher`: non-vacuity bounds (`< 1` and `= 0`) on non-degenerate
@@ -397,15 +401,74 @@ and false on degenerate schedules such as `rankBound = 0`. -/
     RSDDistinguisher F r m n :=
   fun inst => pure (decide (inst.syndrome = 0))
 
-open Classical in
-/-- Linear-algebra preimage solver returning an arbitrary matrix `E'` with
-`rsdSyndrome inst.checkMaps E' = inst.syndrome` when one exists, and `0` otherwise. -/
-@[expose] noncomputable def rsdLinearPreimageSolver {F : Type} [Field F] {r m n : ℕ} :
+/-- Computable Gaussian-elimination preimage solver for `rsdSyndrome`: flattens
+`inst.checkMaps` into an `(m * n) × r` matrix and applies `Cslib.LinearAlgebra.vecMulSolve`,
+returning a matrix `E'` with `rsdSyndrome inst.checkMaps E' = inst.syndrome` whenever one exists,
+and `0` otherwise. -/
+@[expose] def rsdLinearPreimageFind {F : Type*} [Field F] [DecidableEq F] {r m n : ℕ}
+    (inst : RSDInstance F r m n) : Matrix (Fin m) (Fin n) F :=
+  let M : Matrix (Fin (m * n)) (Fin r) F :=
+    Matrix.of fun idx i =>
+      let p := finProdFinEquiv.symm idx
+      inst.checkMaps i p.1 p.2
+  let w : Fin (m * n) → F := Cslib.LinearAlgebra.vecMulSolve M inst.syndrome
+  Matrix.of fun a b => w (finProdFinEquiv (a, b))
+
+/-- Computable linear-algebra preimage solver wrapping `rsdLinearPreimageFind` as an `RSDSolver`:
+returns a matrix `E'` with `rsdSyndrome inst.checkMaps E' = inst.syndrome` when one exists, and `0`
+otherwise. -/
+@[expose] def rsdLinearPreimageSolver {F : Type} [Field F] [DecidableEq F] {r m n : ℕ} :
     RSDSolver F r m n :=
-  fun inst => pure <|
-    if h : ∃ E : Matrix (Fin m) (Fin n) F, rsdSyndrome inst.checkMaps E = inst.syndrome then
-      Classical.choose h
-    else 0
+  fun inst => pure (rsdLinearPreimageFind inst)
+
+private theorem rsdSyndrome_unflatten {F : Type*} [CommSemiring F] {r m n : ℕ}
+    (H : Fin r → Matrix (Fin m) (Fin n) F) (w : Fin (m * n) → F) :
+    rsdSyndrome H (Matrix.of fun a b => w (finProdFinEquiv (a, b))) =
+      w ᵥ* Matrix.of fun idx i => let p := finProdFinEquiv.symm idx; H i p.1 p.2 := by
+  ext i
+  rw [rsdSyndrome_apply, Matrix.vecMul, dotProduct, ← finProdFinEquiv.sum_comp,
+    Fintype.sum_prod_type]
+  refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
+  simp only [Matrix.of_apply, Equiv.symm_apply_apply]
+  exact mul_comm _ _
+
+/-- Whenever `inst.syndrome` lies in the range of `rsdSyndrome inst.checkMaps`,
+`rsdLinearPreimageFind inst` returns a valid preimage. -/
+theorem rsdSyndrome_rsdLinearPreimageFind {F : Type*} [Field F] [DecidableEq F] {r m n : ℕ}
+    (inst : RSDInstance F r m n)
+    (h : ∃ E : Matrix (Fin m) (Fin n) F, rsdSyndrome inst.checkMaps E = inst.syndrome) :
+    rsdSyndrome inst.checkMaps (rsdLinearPreimageFind inst) = inst.syndrome := by
+  obtain ⟨E, hE⟩ := h
+  let M : Matrix (Fin (m * n)) (Fin r) F :=
+    Matrix.of fun idx i => let p := finProdFinEquiv.symm idx; inst.checkMaps i p.1 p.2
+  have hw : ∃ w : Fin (m * n) → F, w ᵥ* M = inst.syndrome := by
+    refine ⟨fun idx => let p := finProdFinEquiv.symm idx; E p.1 p.2, ?_⟩
+    rw [← rsdSyndrome_unflatten]
+    have hEq : (Matrix.of fun a b =>
+        (fun idx => let p := finProdFinEquiv.symm idx; E p.1 p.2) (finProdFinEquiv (a, b))) = E :=
+      Matrix.ext fun a b => by simp only [Matrix.of_apply, Equiv.symm_apply_apply]
+    rw [hEq]
+    exact hE
+  dsimp only [rsdLinearPreimageFind]
+  rw [rsdSyndrome_unflatten]
+  exact Cslib.LinearAlgebra.vecMul_vecMulSolve M inst.syndrome hw
+
+/-- When `inst.syndrome` has no `rsdSyndrome inst.checkMaps` preimage,
+`rsdLinearPreimageFind inst` returns `0`. -/
+theorem rsdLinearPreimageFind_eq_zero {F : Type*} [Field F] [DecidableEq F] {r m n : ℕ}
+    (inst : RSDInstance F r m n)
+    (h : ¬ ∃ E : Matrix (Fin m) (Fin n) F, rsdSyndrome inst.checkMaps E = inst.syndrome) :
+    rsdLinearPreimageFind inst = 0 := by
+  let M : Matrix (Fin (m * n)) (Fin r) F :=
+    Matrix.of fun idx i => let p := finProdFinEquiv.symm idx; inst.checkMaps i p.1 p.2
+  have hnw : ¬ ∃ w : Fin (m * n) → F, w ᵥ* M = inst.syndrome := by
+    rintro ⟨w, hw⟩
+    exact h ⟨Matrix.of fun a b => w (finProdFinEquiv (a, b)), by rw [rsdSyndrome_unflatten, hw]⟩
+  have hz := Cslib.LinearAlgebra.vecMulSolve_eq_zero M inst.syndrome hnw
+  change Matrix.of (fun a b => Cslib.LinearAlgebra.vecMulSolve M inst.syndrome
+    (finProdFinEquiv (a, b))) = 0
+  rw [hz]
+  rfl
 
 /-- **Negative search attack (`w = 0`):** on any rank-`0` RSD parameter set, `rsdZeroSolver`
 succeeds with probability `1`. -/
@@ -462,17 +525,16 @@ theorem half_le_advantage_rsdZeroDistinguisher_rank_zero (F : Type) [Field F] [F
 `min rows cols`, every matrix satisfies the rank constraint, so `rsdLinearPreimageSolver`
 succeeds with probability `1`. -/
 theorem succProbability_rsdSearchGame_linearPreimageSolver_of_min_le (F : Type) [Field F]
-    [Fintype F] (p : RSDParams) (hdeg : min p.rows p.cols ≤ p.rankBound) :
+    [Fintype F] [DecidableEq F] (p : RSDParams) (hdeg : min p.rows p.cols ≤ p.rankBound) :
     Game.succProbability (rsdSearchGame F p rsdLinearPreimageSolver) = 1 := by
   classical
   rw [Game.succProbability_eq_one_iff]
   simp only [rsdSearchGame, rsdSearchExperiment, rsdLinearPreimageSolver, pmf_norm]
   drop_uniform with H
   drop_uniform with E
-  have hex : ∃ E' : Matrix (Fin p.rows) (Fin p.cols) F,
-      rsdSyndrome H E' = rsdSyndrome H E.val := ⟨E.val, rfl⟩
-  rw [dite_eq_left hex]
-  exact congrArg PMF.pure (decide_eq_true ⟨(rank_le_min _).trans hdeg, Classical.choose_spec hex⟩)
+  exact congrArg PMF.pure (decide_eq_true
+    ⟨(rank_le_min _).trans hdeg,
+      rsdSyndrome_rsdLinearPreimageFind ⟨H, rsdSyndrome H E.val, p.rankBound⟩ ⟨E.val, rfl⟩⟩)
 
 /-! ### 5. Non-vacuity witnesses (`succProbability < 1` and `advantage = 0 < 1`) -/
 
@@ -588,7 +650,8 @@ theorem not_rsdDecisionHard_rank_zero (F : ℕ → Type) [∀ κ, Field (F κ)] 
 /-- `RSDSearchHard` fails on any rank-degenerate parameter schedule (`min rows cols ≤ rankBound`)
 whenever `rsdLinearPreimageSolver` is admissible. -/
 theorem not_rsdSearchHard_rank_degenerate (F : ℕ → Type) [∀ κ, Field (F κ)] [∀ κ, Fintype (F κ)]
-    (P : ℕ → RSDParams) (hdeg : ∀ κ, min (P κ).rows (P κ).cols ≤ (P κ).rankBound)
+    [∀ κ, DecidableEq (F κ)] (P : ℕ → RSDParams)
+    (hdeg : ∀ κ, min (P κ).rows (P κ).cols ≤ (P κ).rankBound)
     (Admissible : (∀ κ, RSDSolver (F κ) (P κ).checks (P κ).rows (P κ).cols) → Prop)
     (hadm : Admissible (fun _ => rsdLinearPreimageSolver)) :
     ¬ RSDSearchHard F P Admissible := fun hhard =>
@@ -597,19 +660,26 @@ theorem not_rsdSearchHard_rank_degenerate (F : ℕ → Type) [∀ κ, Field (F �
       succProbability_rsdSearchGame_linearPreimageSolver_of_min_le (F κ) (P κ) (hdeg κ))
     ((Game.indistinguishable_pure_false_iff _ _).mp hhard (fun _ => rsdLinearPreimageSolver) hadm)
 
-/-- Concrete binary (`ZMod 2`) non-vacuity and rank-degeneracy witnesses on `2 × 2` matrices. -/
+/-- Concrete binary (`ZMod 2`) non-vacuity and rank-degeneracy witnesses on `2 × 2` matrices,
+including computable positive and negative `rsdLinearPreimageFind` checks. -/
 private example :
     let pGood : RSDParams := ⟨1, 2, 2, 1, by omega⟩
     let pDeg : RSDParams := ⟨1, 2, 2, 2, by omega⟩
+    let instPos : RSDInstance (ZMod 2) 1 2 2 := ⟨![!![1, 0; 0, 1]], ![1], 2⟩
+    let instNeg : RSDInstance (ZMod 2) 1 2 2 := ⟨0, ![1], 2⟩
     Game.succProbability (rsdSearchGame (ZMod 2) pGood rsdZeroSolver) < 1 ∧
       Game.advantage (rsdRealGame (ZMod 2) pGood rsdDummyDistinguisher)
         (rsdUniformGame (ZMod 2) pGood rsdDummyDistinguisher) < 1 ∧
-      Game.succProbability (rsdSearchGame (ZMod 2) pDeg rsdLinearPreimageSolver) = 1 := by
+      Game.succProbability (rsdSearchGame (ZMod 2) pDeg rsdLinearPreimageSolver) = 1 ∧
+      rsdSyndrome instPos.checkMaps (rsdLinearPreimageFind instPos) = instPos.syndrome ∧
+      rsdLinearPreimageFind instNeg = 0 ∧
+      rsdSyndrome instNeg.checkMaps (rsdLinearPreimageFind instNeg) ≠ instNeg.syndrome := by
   dsimp only
   refine ⟨succProbability_rsdSearchGame_zeroSolver_lt_one (ZMod 2) ⟨1, 2, 2, 1, by omega⟩
       le_rfl le_rfl, ?_,
     succProbability_rsdSearchGame_linearPreimageSolver_of_min_le (ZMod 2)
-      ⟨1, 2, 2, 2, by omega⟩ (by decide)⟩
+      ⟨1, 2, 2, 2, by omega⟩ (by decide),
+    by decide +kernel, by decide +kernel, by decide +kernel⟩
   rw [advantage_rsdDummyDistinguisher]
   norm_num
 
