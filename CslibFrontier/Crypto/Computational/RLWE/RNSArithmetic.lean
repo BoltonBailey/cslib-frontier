@@ -37,9 +37,11 @@ scale-and-round routines, and BGV prime-dropping modulus switching over `ZMod Q`
    multiplication complex scaling `Q → P` with error `≤ 1/2 + k * t / 2 ^ prec`.
 4. **BGV RNS `ModDown`** (`bgvRNSModDown`, `bgvRNSModDown_dvd`,
    `bgvRNSModDown_eq_cast`, `bgvRNSModDown_modEq`, `bgvRNSModDown_modEq_of_one`,
-   `bgvRNSModDown_zmod_eq`, `bgvRNSModDown_error_le`, `bgvRNSModDownPoly_phase_error_le`):
+   `bgvRNSModDown_zmod_eq`, `bgvRNSModDown_error_le`, `bgvRNSModDownPoly_phase_error_le`,
+   `bgvRNSModDownCt`, `bgvRNSModDownCt_phase_and_error_le`):
    prime-dropping congruence-preserving modulus switch `Q' * q_last → Q'` with exact divisibility,
-   plaintext-modulus congruence, `|c' - c / q_last| ≤ t / 2`, and polynomial phase error bound.
+   plaintext-modulus congruence, `|c' - c / q_last| ≤ t / 2`, and polynomial and ciphertext-level
+   phase error bounds.
 5. **Pure-RNS Relinearization** (`IsRNSRelinKey`, `rnsRelin`, `rnsRelin_phase_and_noise_le`):
    limbwise relinearization of a quadratic ciphertext using centered CRT digits
    `[c₂ · Q_i⁻¹]_{q_i}` without a special modulus, adding integer phase noise bounded by
@@ -65,17 +67,18 @@ paper PDFs were not locally inspected for internal theorem or section locators.
   `Cslib.Crypto.RLWE.hpsComplexScalingPolyRNS`: HPS '19 BFV RNS simple decryption scaling and
   complex multiplication scaling.
 * `Cslib.Crypto.RLWE.bgvRNSModDown`, `Cslib.Crypto.RLWE.bgvRNSModDownInt`,
-  `Cslib.Crypto.RLWE.bgvRNSModDownPoly`, `Cslib.Crypto.RLWE.bgvRNSModDownPolyInt`: BGV
-  prime-dropping `ModDown` routines.
-* `Cslib.Crypto.RLWE.IsRNSRelinKey`, `Cslib.Crypto.RLWE.rnsRelin`: pure-RNS relinearization key
-  predicate and CRT-digit relinearization routine.
+  `Cslib.Crypto.RLWE.bgvRNSModDownPoly`, `Cslib.Crypto.RLWE.bgvRNSModDownPolyInt`,
+  `Cslib.Crypto.RLWE.bgvRNSModDownCt`: BGV prime-dropping `ModDown` routines.
+* `Cslib.Crypto.RLWE.IsRNSRelinKey`, `Cslib.Crypto.RLWE.rnsRelin`,
+  `Cslib.Crypto.RLWE.rnsRelinNoise`: pure-RNS relinearization key predicate, CRT-digit
+  relinearization routine, and its integer noise polynomial.
 
 ## Main results
 
 * `Cslib.Crypto.RLWE.RNSBasis.Q_eq_init_mul_last`, `Cslib.Crypto.RLWE.RNSBasis.coprime_init_Q_last`,
-  `Cslib.Crypto.RLWE.rnsPolyEquiv_castPoly`, `Cslib.Crypto.RLWE.castPoly_Q_smul`,
-  `Cslib.Crypto.RLWE.rnsCoeffCentered_sum_cast`: prefix-basis product/coprimality, CRT cast, and
-  centered-digit reconstruction identities.
+  `Cslib.Crypto.RLWE.rnsPolyEquiv_castPoly`, `Cslib.Crypto.RLWE.rnsPolyEquiv_symm_eq_castPoly`,
+  `Cslib.Crypto.RLWE.castPoly_Q_smul`, `Cslib.Crypto.RLWE.rnsCoeffCentered_sum_cast`: prefix-basis
+  product/coprimality, CRT cast, and centered-digit reconstruction identities.
 * `Cslib.Crypto.RLWE.fastBconv_overflow_unsigned`,
   `Cslib.Crypto.RLWE.fastBconv_overflow_centered`: unsigned and centered CRT reconstruction
   overflow bounds.
@@ -90,9 +93,11 @@ paper PDFs were not locally inspected for internal theorem or section locators.
   for HPS '19 complex scaling.
 * `Cslib.Crypto.RLWE.bgvRNSModDown_dvd`, `Cslib.Crypto.RLWE.bgvRNSModDown_eq_cast`,
   `Cslib.Crypto.RLWE.bgvRNSModDown_modEq_of_one`, `Cslib.Crypto.RLWE.bgvRNSModDown_zmod_eq`,
-  `Cslib.Crypto.RLWE.bgvRNSModDown_error_le`, `Cslib.Crypto.RLWE.bgvRNSModDownPoly_phase_error_le`:
-  BGV `ModDown` divisibility, plaintext-modulus congruence, and phase scaling error bounds.
-* `Cslib.Crypto.RLWE.rnsRelin_phase_and_noise_le`: phase identity and `ℓ_∞` noise bound for
+  `Cslib.Crypto.RLWE.bgvRNSModDown_error_le`, `Cslib.Crypto.RLWE.bgvRNSModDownPoly_phase_error_le`,
+  `Cslib.Crypto.RLWE.bgvRNSModDownCt_phase_and_error_le`: BGV `ModDown` divisibility,
+  plaintext-modulus congruence, and phase scaling error bounds.
+* `Cslib.Crypto.RLWE.rnsRelin_phase_eq`, `Cslib.Crypto.RLWE.abs_rnsRelinNoise_le`,
+  `Cslib.Crypto.RLWE.rnsRelin_phase_and_noise_le`: phase identity and `ℓ_∞` noise bound for
   pure-RNS relinearization.
 
 ## References
@@ -304,6 +309,15 @@ theorem rnsPolyEquiv_castPoly {k d : ℕ} (B : RNSBasis k) (x : Negacyclic ℤ d
     rnsPolyEquiv B d (castPoly x) i = castPoly x := by
   ext j
   simp
+
+/-- Lifting an RNS polynomial vector matching `castPoly (q := B.q i) x` in every limb via
+`(rnsPolyEquiv B d).symm` equals `castPoly (q := B.Q) x`. -/
+theorem rnsPolyEquiv_symm_eq_castPoly {k d : ℕ} (B : RNSBasis k)
+    (f : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d) (x : Negacyclic ℤ d)
+    (hf : ∀ i, f i = castPoly x) :
+    (rnsPolyEquiv B d).symm f = castPoly (q := B.Q) x :=
+  (rnsPolyEquiv B d).injective <| funext fun i => by
+    rw [RingEquiv.apply_symm_apply, rnsPolyEquiv_castPoly, hf i]
 
 /-- Any multiple of the composite modulus `B.Q` vanishes modulo every limb `B.q i`. -/
 theorem castPoly_Q_smul {k d : ℕ} (B : RNSBasis k) (W : Negacyclic ℤ d) (i : Fin k) :
@@ -956,6 +970,93 @@ theorem bgvRNSModDownPoly_phase_error_le {k d : ℕ} (B' : RNSBasis k) (t q_last
     modDown_rat_error_le (M := 1 + ∑ l : Fin d, |s.coeffs l|) hq (by positivity) (hj j)
       (abs_bgvRNSModDownPoly_delta_sub_mul_le t q_last hq a b s j)
 
+/-- Ciphertext-level pure-RNS BGV `ModDown` from `B : RNSBasis (k + 1)` to `B.init`,
+applying `bgvRNSModDownPoly B.init t (B.q (Fin.last k))` componentwise to `.mask` and `.body`. -/
+@[expose] def bgvRNSModDownCt {k d : ℕ} (B : RNSBasis (k + 1)) (t : ℕ)
+    (rct : ∀ i : Fin (k + 1), Ciphertext d (B.q i)) :
+    ∀ i : Fin k, Ciphertext d (B.init.q i) :=
+  let a' := bgvRNSModDownPoly B.init t (B.q (Fin.last k))
+    (fun i => (rct i.castSucc).mask) (rct (Fin.last k)).mask
+  let b' := bgvRNSModDownPoly B.init t (B.q (Fin.last k))
+    (fun i => (rct i.castSucc).body) (rct (Fin.last k)).body
+  fun i => ⟨a' i, b' i⟩
+
+/-- **Ciphertext-level BGV RNS `ModDown` phase identity, congruence, and `ℚ` scaling error**:
+given `Nat.Coprime t (B.q (Fin.last k))` and an RNS ciphertext `rct` whose limbwise phase equals
+`castPoly v`, `bgvRNSModDownCt B t rct` yields an integer phase `v'` matching every limb of
+`B.init`, satisfying `q_last * v'_r ≡ v_r [ZMOD t]` and
+`|v'_r - v_r / q_last| ≤ (t / 2) * (1 + ∑ l, |s_l|)`. -/
+theorem bgvRNSModDownCt_phase_and_error_le {k d : ℕ} (B : RNSBasis (k + 1)) (t : ℕ)
+    (s : Negacyclic ℤ d) (hcop_t : Nat.Coprime t (B.q (Fin.last k)))
+    (rct : ∀ i : Fin (k + 1), Ciphertext d (B.q i)) (v : Negacyclic ℤ d)
+    (hph : ∀ i : Fin (k + 1), (rct i).phase (castPoly s) = castPoly v) :
+    ∃ v' : Negacyclic ℤ d,
+      (∀ i : Fin k, (bgvRNSModDownCt B t rct i).phase (castPoly s) = castPoly v') ∧
+      (∀ r : Fin d, (B.q (Fin.last k) : ℤ) * v'.coeffs r ≡ v.coeffs r [ZMOD (t : ℤ)]) ∧
+      (∀ r : Fin d,
+        |(v'.coeffs r : ℚ) - (v.coeffs r : ℚ) / (B.q (Fin.last k) : ℕ)| ≤
+          ((t : ℚ) / 2) * (1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|)) := by
+  have : NeZero B.Q := ⟨B.Q_ne_zero⟩
+  set q_last := B.q (Fin.last k)
+  let lift (f : ∀ i : Fin (k + 1), Negacyclic (ZMod (B.q i)) d) : Negacyclic ℤ d :=
+    centerLiftPoly ((rnsPolyEquiv B d).symm f)
+  have hlift (f : ∀ i : Fin (k + 1), Negacyclic (ZMod (B.q i)) d) (i : Fin (k + 1)) :
+      castPoly (q := B.q i) (lift f) = f i := by
+    rw [← rnsPolyEquiv_castPoly B, castPoly_centerLiftPoly, RingEquiv.apply_symm_apply]
+  let a_int := lift fun i => (rct i).mask
+  let b_int := lift fun i => (rct i).body
+  obtain ⟨u, hu⟩ := exists_quot_of_castPoly_eq B.Q (b_int - a_int * s) v <|
+    (rnsPolyEquiv B d).injective <| funext fun i => by
+      rw [rnsPolyEquiv_castPoly, rnsPolyEquiv_castPoly, map_sub, map_mul, hlift _ i, hlift _ i]
+      exact hph i
+  obtain ⟨ha_eq, hb_eq, hmod, herr_q⟩ := bgvRNSModDownPoly_phase_error_le B.init t q_last
+    (B.q_pos (Fin.last k)) B.coprime_init_Q_last hcop_t a_int b_int s
+  let a' := bgvRNSModDownPolyInt t q_last a_int
+  let b' := bgvRNSModDownPolyInt t q_last b_int
+  let v' := b' - a' * s - (B.init.Q : ℤ) • u
+  have hsplit (r : Fin d) : (b_int - a_int * s).coeffs r =
+      v.coeffs r + (B.init.Q : ℤ) * (q_last : ℤ) * u.coeffs r := by
+    have hZ := congrArg (fun g : Negacyclic ℤ d => g.coeffs r) hu
+    rwa [Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
+      smul_eq_mul, B.Q_eq_init_mul_last, Nat.cast_mul] at hZ
+  have hmodPoly (f : ∀ l : Fin (k + 1), Negacyclic (ZMod (B.q l)) d)
+      (heq : bgvRNSModDownPoly B.init t q_last (fun _ => castPoly (lift f))
+          (castPoly (lift f)) =
+        rnsPolyEquiv B.init d (castPoly (bgvRNSModDownPolyInt t q_last (lift f)))) (i : Fin k) :
+      bgvRNSModDownPoly B.init t q_last (fun l => f l.castSucc) (f (Fin.last k)) i =
+        castPoly (bgvRNSModDownPolyInt t q_last (lift f)) :=
+    (congrArg₂ (fun g h => bgvRNSModDownPoly B.init t q_last g h i)
+      (funext fun l => (hlift f l.castSucc).symm :
+        ((fun l : Fin k => f l.castSucc) : ∀ l, Negacyclic (ZMod (B.init.q l)) d) = _)
+      (hlift f (Fin.last k)).symm).trans
+      ((congrFun heq i).trans (rnsPolyEquiv_castPoly B.init _ i))
+  refine ⟨v', fun i => ?_, fun r => ?_, fun r => ?_⟩
+  · change bgvRNSModDownPoly B.init t q_last (fun l => (rct l.castSucc).body)
+        (rct (Fin.last k)).body i -
+      bgvRNSModDownPoly B.init t q_last (fun l => (rct l.castSucc).mask)
+        (rct (Fin.last k)).mask i * castPoly s = _
+    rw [hmodPoly _ hb_eq, hmodPoly _ ha_eq, map_sub, map_sub, map_mul, castPoly_Q_smul B.init u i,
+      sub_zero]
+  · have hsub : (q_last : ℤ) * v'.coeffs r = (q_last : ℤ) * (b' - a' * s).coeffs r -
+        (B.init.Q : ℤ) * (q_last : ℤ) * u.coeffs r := by
+      simp only [v', Negacyclic.coeffs_sub, Pi.sub_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
+        smul_eq_mul]
+      ring
+    rw [hsub, show v.coeffs r = (b_int - a_int * s).coeffs r -
+        (B.init.Q : ℤ) * (q_last : ℤ) * u.coeffs r by linarith [hsplit r]]
+    exact (hmod r).sub_right _
+  · have hq_ne : (q_last : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (B.q_ne_zero (Fin.last k))
+    have heq_r : (v'.coeffs r : ℚ) - (v.coeffs r : ℚ) / q_last =
+        ((b' - a' * s).coeffs r : ℚ) - ((b_int - a_int * s).coeffs r : ℚ) / q_last := by
+      rw [show ((b_int - a_int * s).coeffs r : ℚ) =
+        (v.coeffs r : ℚ) + (B.init.Q : ℚ) * (q_last : ℚ) * (u.coeffs r : ℚ) by
+          exact_mod_cast hsplit r]
+      simp only [v', Negacyclic.coeffs_sub, Pi.sub_apply, Int.cast_sub, Negacyclic.coeffs_smul,
+        Pi.smul_apply, smul_eq_mul, Int.cast_mul, Int.cast_natCast]
+      field_simp
+      ring
+    simpa only [heq_r] using herr_q r
+
 /-! ## Section 5: Pure-RNS Relinearization -/
 
 /-- An RNS relinearization key: in every limb `j`, the `i`-th key ciphertext has phase
@@ -975,6 +1076,63 @@ component, computed from its residues, multiply the key ciphertexts in every lim
   fun j => ⟨-(qct j).c1 + ∑ i, castPoly (u i) * (rlk i j).mask,
     (qct j).c0 + ∑ i, castPoly (u i) * (rlk i j).body⟩
 
+/-- Integer noise polynomial `∑ i, u_i * e_i` added by `rnsRelin`, where
+`u_i = [c₂ · Q_i⁻¹]_{q_i}` are the centered CRT digits of the quadratic component. -/
+@[expose] def rnsRelinNoise {k d : ℕ} (B : RNSBasis k)
+    (qct : ∀ j : Fin k, QuadCiphertext (ZMod (B.q j)) d)
+    (e : Fin k → Negacyclic ℤ d) : Negacyclic ℤ d :=
+  ∑ i, (Negacyclic.ofCoeffs fun r =>
+    rnsCoeffCentered B (fun l => (qct l).c2.coeffs r) i) * e i
+
+/-- Exact limbwise phase identity for `rnsRelin` in terms of `rnsRelinNoise`. -/
+theorem rnsRelin_phase_eq {k d : ℕ} {B : RNSBasis k}
+    (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
+    (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j)) (e : Fin k → Negacyclic ℤ d)
+    (hrlk : IsRNSRelinKey B s rlk e)
+    (qct : ∀ j : Fin k, QuadCiphertext (ZMod (B.q j)) d) (j : Fin k) :
+    (rnsRelin B rlk qct j).phase (s j) =
+      (qct j).phase (s j) + castPoly (rnsRelinNoise B qct e) := by
+  set u : Fin k → Negacyclic ℤ d := fun i => Negacyclic.ofCoeffs fun r =>
+    rnsCoeffCentered B (fun l => (qct l).c2.coeffs r) i
+  have hc2 : castPoly (q := B.q j) (∑ i, B.cofactor i • u i) = (qct j).c2 := by
+    ext r
+    rw [← rnsCoeffCentered_sum_cast B (fun l => (qct l).c2.coeffs r) j]
+    simp only [castPoly, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_sum,
+      Finset.sum_apply, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, u, mul_comm]
+  have hterm (i : Fin k) : castPoly (u i) * (rlk i j).body =
+      castPoly (u i) * (rlk i j).mask * s j +
+        (castPoly (B.cofactor i • u i) * s j ^ 2 + castPoly (u i * e i)) := by
+    have hb : (rlk i j).body = (rlk i j).mask * s j +
+        (B.cofactor i • s j ^ 2 + castPoly (e i)) := by
+      rw [← hrlk i j, Ciphertext.phase]
+      ring
+    rw [hb]
+    simp only [map_mul, zsmul_eq_mul, map_intCast]
+    ring
+  simp only [rnsRelin, rnsRelinNoise, Ciphertext.phase, QuadCiphertext.phase]
+  rw [sum_congr rfl fun i _ => hterm i, sum_add_distrib, sum_add_distrib, ← sum_mul, ← sum_mul,
+    ← map_sum, ← map_sum, hc2]
+  ring
+
+/-- `ℓ_∞` bound on `rnsRelinNoise` when `‖e_i‖_∞ ≤ B_ksk`. -/
+theorem abs_rnsRelinNoise_le {k d : ℕ} {B : RNSBasis k} {B_ksk : ℕ}
+    {e : Fin k → Negacyclic ℤ d} (he : ∀ i r, |(e i).coeffs r| ≤ B_ksk)
+    (qct : ∀ j : Fin k, QuadCiphertext (ZMod (B.q j)) d) (r : Fin d) :
+    |(rnsRelinNoise B qct e).coeffs r| ≤ (d * (∑ i, B.q i / 2) * B_ksk : ℕ) := by
+  set u : Fin k → Negacyclic ℤ d := fun i => Negacyclic.ofCoeffs fun l =>
+    rnsCoeffCentered B (fun j => (qct j).c2.coeffs l) i
+  rw [rnsRelinNoise, Negacyclic.coeffs_sum, Finset.sum_apply]
+  refine (abs_sum_le_sum_abs _ _).trans ?_
+  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sum, Finset.mul_sum, Finset.sum_mul]
+  refine sum_le_sum fun i _ => ?_
+  have : NeZero (B.q i) := ⟨B.q_ne_zero i⟩
+  have hui (l : Fin d) : |(u i).coeffs l| ≤ (B.q i / 2 : ℕ) := by
+    rw [← Int.natCast_natAbs]
+    exact Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _)
+  have h := abs_negacyclicMul_le hui (he i) r
+  rw [← Negacyclic.coeffs_mul] at h
+  linarith
+
 /-- **Pure-RNS relinearization.** With an RNS relinearization key whose errors have
 `‖e_i‖_∞ ≤ B_ksk`, every limb of `rnsRelin` has phase `c₀ + c₁ s + c₂ s² + e_ks` modulo its `q_j`,
 for one integer `e_ks` with `‖e_ks‖_∞` at most `d * (∑ i, q_i / 2) * B_ksk`. -/
@@ -985,39 +1143,7 @@ theorem rnsRelin_phase_and_noise_le {k d : ℕ} {B : RNSBasis k} {B_ksk : ℕ}
     (qct : ∀ j : Fin k, QuadCiphertext (ZMod (B.q j)) d) :
     ∃ e_ks : Negacyclic ℤ d,
       (∀ j, (rnsRelin B rlk qct j).phase (s j) = (qct j).phase (s j) + castPoly e_ks) ∧
-      ∀ r, |e_ks.coeffs r| ≤ (d * (∑ i, B.q i / 2) * B_ksk : ℕ) := by
-  set u : Fin k → Negacyclic ℤ d := fun i => Negacyclic.ofCoeffs fun r =>
-    rnsCoeffCentered B (fun l => (qct l).c2.coeffs r) i with hu
-  refine ⟨∑ i, u i * e i, fun j => ?_, fun r => ?_⟩
-  · have hc2 : castPoly (q := B.q j) (∑ i, B.cofactor i • u i) = (qct j).c2 := by
-      ext r
-      rw [← rnsCoeffCentered_sum_cast B (fun l => (qct l).c2.coeffs r) j]
-      simp only [castPoly, coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_sum,
-        Finset.sum_apply, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, u, mul_comm]
-    have hterm (i : Fin k) : castPoly (u i) * (rlk i j).body =
-        castPoly (u i) * (rlk i j).mask * s j +
-          (castPoly (B.cofactor i • u i) * s j ^ 2 + castPoly (u i * e i)) := by
-      have hb : (rlk i j).body = (rlk i j).mask * s j +
-          (B.cofactor i • s j ^ 2 + castPoly (e i)) := by
-        rw [← hrlk i j, Ciphertext.phase]
-        ring
-      rw [hb]
-      simp only [map_mul, zsmul_eq_mul, map_intCast]
-      ring
-    simp only [rnsRelin, Ciphertext.phase, QuadCiphertext.phase]
-    rw [sum_congr rfl fun i _ => hterm i, sum_add_distrib, sum_add_distrib, ← sum_mul, ← sum_mul,
-      ← map_sum, ← map_sum, hc2]
-    ring
-  · rw [Negacyclic.coeffs_sum, Finset.sum_apply]
-    refine (abs_sum_le_sum_abs _ _).trans ?_
-    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_sum, Finset.mul_sum, Finset.sum_mul]
-    refine sum_le_sum fun i _ => ?_
-    have : NeZero (B.q i) := ⟨B.q_ne_zero i⟩
-    have hui (r : Fin d) : |(u i).coeffs r| ≤ (B.q i / 2 : ℕ) := by
-      rw [← Int.natCast_natAbs]
-      exact Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _)
-    have h := abs_negacyclicMul_le hui (he i) r
-    rw [← Negacyclic.coeffs_mul] at h
-    linarith
+      ∀ r, |e_ks.coeffs r| ≤ (d * (∑ i, B.q i / 2) * B_ksk : ℕ) :=
+  ⟨rnsRelinNoise B qct e, rnsRelin_phase_eq s rlk e hrlk qct, abs_rnsRelinNoise_le he qct⟩
 
 end Cslib.Crypto.RLWE
