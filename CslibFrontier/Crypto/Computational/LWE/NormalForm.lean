@@ -145,15 +145,66 @@ def decodeZModRows (q : ℕ) (word : List Bool) : List (List ℕ) :=
 def encodeNatRows (rows : List (List ℕ)) : List Bool :=
   encList (encList encIntBin) (rows.map fun row => row.map Int.ofNat)
 
+private theorem getElem?_frames : ∀ (k : ℕ) (w : List Bool),
+    (frames w)[k]? =
+      let u := dropDelimited^[k] w
+      if u.isEmpty then none else some (undelimit u)
+  | 0, [] => by simp only [frames_nil, List.getElem?_nil, Function.iterate_zero_apply,
+      List.isEmpty_nil, ↓reduceIte]
+  | 0, _ :: _ => by
+    rw [frames_of_ne_nil (List.cons_ne_nil _ _)]
+    rfl
+  | k + 1, [] => by
+    simpa only [frames_nil, List.getElem?_nil, Function.iterate_succ_apply,
+      show dropDelimited ([] : List Bool) = [] from rfl] using getElem?_frames k []
+  | k + 1, _ :: _ => by
+    rw [frames_of_ne_nil (List.cons_ne_nil _ _), List.getElem?_cons_succ,
+      Function.iterate_succ_apply, getElem?_frames k]
+
 /-- Decode a vector over ZMod q. -/
 def decodeZModVec (n q : ℕ) (word : List Bool) : Fin n → ZMod q :=
   let lst := (frames word).map (fun w => (decodeIntBin w : ZMod q))
   fun i => lst.getD i.val 0
 
+/-- Compiler implementation of `decodeZModVec` scanning directly to frame `i` without allocating or
+decoding other frames. -/
+def decodeZModVecImpl (n q : ℕ) (word : List Bool) (i : Fin n) : ZMod q :=
+  let u := dropDelimited^[i.val] word
+  if u.isEmpty then 0 else (decodeIntBin (undelimit u) : ZMod q)
+
+/-- Proved compiler replacement of `decodeZModVec` by `decodeZModVecImpl`. -/
+@[csimp] theorem decodeZModVec_eq_decodeZModVecImpl :
+    @decodeZModVec = @decodeZModVecImpl := by
+  funext n q word i
+  simp only [decodeZModVec, decodeZModVecImpl, List.getD_eq_getElem?_getD,
+    List.getElem?_map, getElem?_frames]
+  cases (dropDelimited^[i.val] word).isEmpty <;> rfl
+
 /-- Decode a matrix over ZMod q. -/
 def decodeMatrix (n m q : ℕ) (word : List Bool) : Matrix (Fin n) (Fin m) (ZMod q) :=
   let lstlst := (frames word).map (fun r => (frames r).map (fun w => (decodeIntBin w : ZMod q)))
   fun i j => (lstlst.getD i.val []).getD j.val 0
+
+/-- Compiler implementation of `decodeMatrix` scanning directly to row `i` and column `j` without
+splitting or decoding other entries. -/
+def decodeMatrixImpl (n m q : ℕ) (word : List Bool) (i : Fin n) (j : Fin m) : ZMod q :=
+  let r := dropDelimited^[i.val] word
+  if r.isEmpty then 0
+  else
+    let u := dropDelimited^[j.val] (undelimit r)
+    if u.isEmpty then 0 else (decodeIntBin (undelimit u) : ZMod q)
+
+/-- Proved compiler replacement of `decodeMatrix` by `decodeMatrixImpl`. -/
+@[csimp] theorem decodeMatrix_eq_decodeMatrixImpl :
+    @decodeMatrix = @decodeMatrixImpl := by
+  funext n m q word i j
+  simp only [decodeMatrix, decodeMatrixImpl, List.getD_eq_getElem?_getD,
+    List.getElem?_map, getElem?_frames]
+  cases (dropDelimited^[i.val] word).isEmpty
+  · simp only [Bool.false_eq_true, ↓reduceIte, Option.map_some, Option.getD_some,
+      List.getElem?_map, getElem?_frames]
+    cases (dropDelimited^[j.val] (undelimit (dropDelimited^[i.val] word))).isEmpty <;> rfl
+  · rfl
 
 /-- The inverse of a square matrix over `ZMod q`, or `none` when it is singular.
 Specified algebraically via determinant and adjugate; `isPPTOn_reduceNormalDecision` and
@@ -170,6 +221,402 @@ theorem gaussInv?_eq_some_inv {n q : ℕ} [Fact (Nat.Prime q)]
     A.det ≠ 0 ↔ gaussInv? A = some A⁻¹ := by
   dsimp only [gaussInv?]
   split_ifs with h <;> simp [Matrix.inv_def, h, Ring.inverse_eq_inv A.det]
+
+private theorem gaussInv?_eq {n q : ℕ} [Fact (Nat.Prime q)]
+    (A : Matrix (Fin n) (Fin n) (ZMod q)) :
+    gaussInv? A = if A.det = 0 then none else some A⁻¹ := by
+  if h : A.det = 0 then simp [gaussInv?, h] else simpa [h] using (gaussInv?_eq_some_inv A).mp h
+
+/-- Build the initial Gauss-Jordan state `(true, [A | I])` of shape `n × (n + n)` with entries
+reduced modulo `q`, or `(false, [])` if `q = 0`. -/
+private def gaussInitRows (n q : ℕ) (Arows : List (List ℕ)) : Bool × List (List ℕ) :=
+  if decide (q = 0) then (false, [])
+  else
+    (true, (List.range n).map fun i =>
+      let row := Arows.getD i []
+      ((List.range n).map fun j => row.getD j 0 % q) ++
+        ((List.range n).map fun j => if i = j then 1 % q else 0))
+
+/-- Candidate pivot row indices `i ∈ [k, n)` whose entry in column `k` is nonzero. -/
+private def gaussPivots (n k : ℕ) (M : List (List ℕ)) : List ℕ :=
+  (List.range n).filter fun i => decide (k ≤ i) && decide ((M.getD i []).getD k 0 ≠ 0)
+
+/-- Swap pivot row `p` into row `k`, scale it by `powMod q piv (q - 2)`, and clear column `k` in
+every other row of an `n × (n + n)` augmented residue matrix modulo `q`. -/
+private def gaussElimRows (n q k p : ℕ) (M : List (List ℕ)) : List (List ℕ) :=
+  let pivRow := M.getD p []
+  let invPiv := powMod q (pivRow.getD k 0) (q - 2)
+  let scaledPiv := (List.range (n + n)).map fun c => (pivRow.getD c 0 * invPiv) % q
+  (List.range n).map fun i =>
+    if i = k then scaledPiv
+    else
+      let srcRow := if i = p then M.getD k [] else M.getD i []
+      let factor := srcRow.getD k 0
+      (List.range (n + n)).map fun c =>
+        (srcRow.getD c 0 + (q - (factor * scaledPiv.getD c 0) % q)) % q
+
+/-- One Gauss-Jordan elimination step at column `k` on the augmented `n × (n + n)` matrix state
+`(ok, M)` modulo `q`. -/
+private def gaussStepRows (par : ℕ × ℕ) (acc : Bool × List (List ℕ)) (k : ℕ) :
+    Bool × List (List ℕ) :=
+  if !acc.1 || decide (par.2 = 0) then (false, [])
+  else
+    let pivots := gaussPivots par.1 k acc.2
+    if pivots.isEmpty then (false, [])
+    else (true, gaussElimRows par.1 par.2 k (pivots.headD 0) acc.2)
+
+/-- Gauss-Jordan inversion of an `n × n` residue matrix modulo `q`, returning `(true, A⁻¹)` when
+every column finds a pivot and `(false, [])` otherwise. -/
+private def gaussInvRows (n q : ℕ) (Arows : List (List ℕ)) : Bool × List (List ℕ) :=
+  let res := (List.range n).foldl (gaussStepRows (n, q)) (gaussInitRows n q Arows)
+  if res.1 then (true, res.2.map fun row => row.drop n) else (false, [])
+
+/-- Shape and residue-range invariant for the Gauss-Jordan fold state. -/
+private def AugInv (n q : ℕ) (acc : Bool × List (List ℕ)) : Prop :=
+  (acc.1 = false ∧ acc.2 = []) ∨
+  (acc.1 = true ∧ 0 < q ∧ acc.2.length = n ∧
+    ∀ row ∈ acc.2, row.length = n + n ∧ ∀ v ∈ row, v < q)
+
+private theorem natCast_sum_map_range_mod {n q : ℕ} (f : ℕ → ℕ) :
+    ((((List.range n).map fun r => f r % q).sum : ℕ) : ZMod q) =
+      ∑ r : Fin n, (f r.val : ZMod q) := by
+  rw [List.sum_map_range, Nat.cast_sum]
+  exact Finset.sum_congr rfl fun r _ => ZMod.natCast_mod (f r.val) q
+
+private theorem augInv_gaussInitRows (n q : ℕ) (Arows : List (List ℕ)) :
+    AugInv n q (gaussInitRows n q Arows) := by
+  by_cases hq : q = 0
+  · simp [AugInv, gaussInitRows, hq]
+  · have hqp : 0 < q := Nat.pos_of_ne_zero hq
+    refine Or.inr ⟨by simp [gaussInitRows, hq], hqp, by simp [gaussInitRows, hq], ?_⟩
+    simp only [gaussInitRows, hq, decide_false, Bool.false_eq_true, ↓reduceIte,
+      List.mem_map, List.mem_range, forall_exists_index, and_imp]
+    rintro _ i _ rfl
+    refine ⟨by simp, fun v hv => ?_⟩
+    simp only [List.mem_append, List.mem_map, List.mem_range] at hv
+    rcases hv with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
+    · exact Nat.mod_lt _ hqp
+    · split_ifs
+      · exact Nat.mod_lt _ hqp
+      · exact hqp
+
+private theorem augInv_gaussStepRows (n q : ℕ) (acc : Bool × List (List ℕ)) (k : ℕ) :
+    AugInv n q (gaussStepRows (n, q) acc k) := by
+  dsimp only [gaussStepRows]
+  split_ifs with hbad _
+  · exact Or.inl ⟨rfl, rfl⟩
+  · exact Or.inl ⟨rfl, rfl⟩
+  · have hq : 0 < q := by
+      simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, not_or] at hbad
+      exact Nat.pos_of_ne_zero hbad.2
+    refine Or.inr ⟨rfl, hq, by rw [gaussElimRows, List.length_map, List.length_range],
+      fun _ hrow => ?_⟩
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp (by simpa only [gaussElimRows] using hrow)
+    split_ifs <;>
+      exact ⟨by rw [List.length_map, List.length_range], fun v hv => by
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
+        exact Nat.mod_lt _ hq⟩
+
+/-! ### Algebraic correctness of Gauss-Jordan inversion -/
+
+section GaussCorrectness
+
+variable {n q : ℕ} [Fact (Nat.Prime q)]
+
+private def leftMat (n q : ℕ) (M : List (List ℕ)) : Matrix (Fin n) (Fin n) (ZMod q) :=
+  fun i j => ((M.getD i.val []).getD j.val 0 : ZMod q)
+
+private def rightMat (n q : ℕ) (M : List (List ℕ)) : Matrix (Fin n) (Fin n) (ZMod q) :=
+  fun i j => ((M.getD i.val []).getD (n + j.val) 0 : ZMod q)
+
+private def GaussStateInv (n q : ℕ) (A : Matrix (Fin n) (Fin n) (ZMod q))
+    (k : ℕ) (acc : Bool × List (List ℕ)) : Prop :=
+  AugInv n q acc ∧
+    (acc.1 = false → A.det = 0) ∧
+    (acc.1 = true →
+      rightMat n q acc.2 * A = leftMat n q acc.2 ∧
+      (rightMat n q acc.2).det ≠ 0 ∧
+      ∀ i r : Fin n, r.val < k → leftMat n q acc.2 i r = if i = r then 1 else 0)
+
+private theorem gaussStateInv_init (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows : List (List ℕ))
+    (hA : ∀ i j : Fin n, ((Arows.getD i.val []).getD j.val 0 : ZMod q) = A i j) :
+    GaussStateInv n q A 0 (gaussInitRows n q Arows) := by
+  have hq : q ≠ 0 := (Fact.out : Nat.Prime q).ne_zero
+  have hL : leftMat n q (gaussInitRows n q Arows).2 = A := Matrix.ext fun i j => by
+    simp only [leftMat, gaussInitRows, hq, decide_false, Bool.false_eq_true, ↓reduceIte,
+      List.getD_map_range _ _ i.isLt, List.getD_eq_getElem?_getD]
+    rw [List.getElem?_append_left (by simp [j.isLt])]
+    simpa [List.getD_eq_getElem?_getD, ZMod.natCast_mod] using hA i j
+  have hR : rightMat n q (gaussInitRows n q Arows).2 = 1 := Matrix.ext fun i j => by
+    simp only [rightMat, gaussInitRows, hq, decide_false, Bool.false_eq_true, ↓reduceIte,
+      List.getD_map_range _ _ i.isLt, List.getD_eq_getElem?_getD, Matrix.one_apply]
+    rw [List.getElem?_append_right (by simp), List.length_map, List.length_range,
+      Nat.add_sub_cancel_left]
+    simp [Fin.val_inj, ZMod.natCast_mod]
+  refine ⟨augInv_gaussInitRows n q Arows, fun h => by simp [gaussInitRows, hq] at h,
+    fun _ => ⟨by simp [hL, hR], by simp [hR], fun _ _ hr => (Nat.not_lt_zero _ hr).elim⟩⟩
+
+private theorem det_eq_zero_of_no_pivot {A B C : Matrix (Fin n) (Fin n) (ZMod q)} {j : Fin n}
+    (hCA : C * A = B) (hC : C.det ≠ 0)
+    (hpre : ∀ i r : Fin n, r.val < j.val → B i r = if i = r then 1 else 0)
+    (hcol : ∀ i : Fin n, j.val ≤ i.val → B i j = 0) : A.det = 0 := by
+  let v : Fin n → ZMod q := fun r => if r < j then B r j else if r = j then -1 else 0
+  have hBv : B *ᵥ v = 0 := funext fun i => by
+    simp only [Matrix.mulVec, dotProduct, Pi.zero_apply]
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j), Finset.sum_congr rfl fun r hr =>
+      show B i r * v r = if r = i ∧ i < j then B i j else 0 by
+        have hrj : r ≠ j := (Finset.mem_erase.mp hr).1
+        by_cases hlt : r < j
+        · rcases eq_or_ne r i with rfl | hri <;> simp [v, hpre _ r hlt, Ne.symm, *]
+        · simp [v, hlt, hrj, show ¬ (r = i ∧ i < j) from fun ⟨h, hi⟩ => hlt (h ▸ hi)]]
+    by_cases hi : i < j
+    · simp [v, hi, Finset.mem_erase.mpr ⟨ne_of_lt hi, Finset.mem_univ i⟩]
+    · simp [v, hi, hcol i (not_lt.mp hi)]
+  by_contra hA
+  have hv0 : v = 0 := by
+    rw [← Matrix.one_mulVec v, ← Matrix.nonsing_inv_mul B
+      (isUnit_iff_ne_zero.mpr (by rw [← hCA, Matrix.det_mul]; exact mul_ne_zero hC hA)),
+      ← Matrix.mulVec_mulVec, hBv, Matrix.mulVec_zero]
+  exact neg_ne_zero.mpr (one_ne_zero (α := ZMod q)) (by simpa [v] using congrFun hv0 j)
+
+private theorem exists_unit_mul_gaussStep (B : Matrix (Fin n) (Fin n) (ZMod q)) (j p : Fin n)
+    (hp : B p j ≠ 0) :
+    ∃ U : Matrix (Fin n) (Fin n) (ZMod q), U.det ≠ 0 ∧
+      ∀ (M : Matrix (Fin n) (Fin n) (ZMod q)) (i c : Fin n),
+        (U * M) i c =
+          if i = j then M p c * (B p j)⁻¹
+          else M (Equiv.swap j p i) c - B (Equiv.swap j p i) j * (M p c * (B p j)⁻¹) := by
+  let P : Matrix (Fin n) (Fin n) (ZMod q) :=
+    Matrix.of fun i r => if r = Equiv.swap j p i then 1 else 0
+  let D : Matrix (Fin n) (Fin n) (ZMod q) := Matrix.diagonal fun i => if i = j then (B p j)⁻¹ else 1
+  let N : Matrix (Fin n) (Fin n) (ZMod q) :=
+    Matrix.of fun i r => if r = j ∧ i ≠ j then B (Equiv.swap j p i) j else 0
+  have hPdet : P.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := P) (Matrix.ext fun i c => by
+    simp only [Matrix.mul_apply, P, Matrix.of_apply, Matrix.one_apply, ite_mul, one_mul, zero_mul,
+      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Equiv.swap_apply_self, eq_comm])).ne_zero
+  have hDdet : D.det ≠ 0 := by
+    rw [Matrix.det_diagonal]
+    exact Finset.prod_ne_zero_iff.mpr fun i _ => by
+      split_ifs <;> simp only [inv_ne_zero hp, one_ne_zero, ne_eq, not_false_eq_true]
+  have hNN : N * N = 0 := Matrix.ext fun i c => by
+    rw [Matrix.mul_apply, Matrix.zero_apply]
+    exact Finset.sum_eq_zero fun r _ => by
+      by_cases hr : r = j <;>
+        simp only [N, Matrix.of_apply, hr, ne_eq, not_true_eq_false, and_false, false_and,
+          ↓reduceIte, mul_zero, zero_mul]
+  have hLdet : (1 - N).det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := 1 + N) (by
+    rw [add_mul, one_mul, mul_sub, mul_one, hNN, sub_zero, sub_add_cancel])).ne_zero
+  have hDPM (M : Matrix (Fin n) (Fin n) (ZMod q)) (i c : Fin n) :
+      (D * (P * M)) i c = if i = j then (B p j)⁻¹ * M p c else M (Equiv.swap j p i) c := by
+    rw [Matrix.diagonal_mul, Matrix.mul_apply]
+    simp only [P, Matrix.of_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
+      Finset.mem_univ, ↓reduceIte]
+    split_ifs with hi
+    · rw [hi, Equiv.swap_apply_left]
+    · rfl
+  refine ⟨(1 - N) * (D * P), (Matrix.det_mul (1 - N) (D * P)).symm ▸ mul_ne_zero hLdet
+      ((Matrix.det_mul D P).symm ▸ mul_ne_zero hDdet hPdet), fun M i c => ?_⟩
+  rw [Matrix.mul_assoc, Matrix.mul_assoc, Matrix.sub_mul, Matrix.one_mul, Matrix.sub_apply,
+    hDPM, Matrix.mul_apply,
+    Finset.sum_eq_single j (fun r _ hr => by simp only [N, Matrix.of_apply, hr, false_and,
+      ↓reduceIte, zero_mul]) (fun h => (h (Finset.mem_univ j)).elim), hDPM]
+  by_cases hi : i = j <;>
+    simp only [N, Matrix.of_apply, hi, ne_eq, not_true_eq_false, not_false_eq_true, and_false,
+      and_self, ↓reduceIte, zero_mul, sub_zero, mul_comm (B p j)⁻¹]
+
+private theorem gaussElimRows_entry {M : List (List ℕ)} {j p : Fin n}
+    (hp_lt_q : (M.getD p.val []).getD j.val 0 < q) (hp_nz : leftMat n q M p j ≠ 0)
+    (i : Fin n) (c : ℕ) (hc : c < n + n) :
+    (((gaussElimRows n q j.val p.val M).getD i.val []).getD c 0 : ZMod q) =
+      if i = j then (((M.getD p.val []).getD c 0 : ℕ) : ZMod q) * (leftMat n q M p j)⁻¹
+      else (((M.getD (Equiv.swap j p i).val []).getD c 0 : ℕ) : ZMod q) -
+        leftMat n q M (Equiv.swap j p i) j *
+          ((((M.getD p.val []).getD c 0 : ℕ) : ZMod q) * (leftMat n q M p j)⁻¹) := by
+  have hqp : 0 < q := (Fact.out : Nat.Prime q).pos
+  have hinvPiv : (powMod q ((M.getD p.val []).getD j.val 0) (q - 2) : ZMod q) =
+      (leftMat n q M p j)⁻¹ := by
+    rw [← ZMod.val_natCast_of_lt hp_lt_q]
+    exact powMod_sub_two_zmod (leftMat n q M p j) hp_nz
+  let scaledPiv : List ℕ := (List.range (n + n)).map fun c' =>
+    ((M.getD p.val []).getD c' 0 * powMod q ((M.getD p.val []).getD j.val 0) (q - 2)) % q
+  have hscaled : (scaledPiv.getD c 0 : ZMod q) =
+      (((M.getD p.val []).getD c 0 : ℕ) : ZMod q) * (leftMat n q M p j)⁻¹ := by
+    simp only [scaledPiv, List.getD_map_range _ _ hc, ZMod.natCast_mod, Nat.cast_mul, hinvPiv]
+  rw [gaussElimRows, List.getD_map_range _ _ i.isLt]
+  by_cases hij : i = j
+  · subst hij
+    simpa only [↓reduceIte] using hscaled
+  · have hsrc : (if i = p then M.getD j.val [] else M.getD i.val []) =
+        M.getD (Equiv.swap j p i).val [] := by
+      by_cases hip : i = p
+      · subst hip
+        simp [Equiv.swap_apply_right]
+      · simp [hip, Equiv.swap_apply_of_ne_of_ne hij hip]
+    simp only [Fin.val_inj, hij, ↓reduceIte, hsrc, List.getD_map_range _ _ hc]
+    rw [← Nat.add_sub_assoc (Nat.mod_lt _ hqp).le, ZMod.natCast_add_sub_mod_eq_sub, Nat.cast_mul,
+      ZMod.natCast_mod, Nat.cast_mul, hinvPiv]
+    rfl
+
+private theorem gaussPivots_headD_spec {M : List (List ℕ)} {k : ℕ} (hk : k < n)
+    (hMlen : M.length = n) (hMrows : ∀ row ∈ M, row.length = n + n ∧ ∀ v ∈ row, v < q)
+    (hne : (gaussPivots n k M).isEmpty = false) :
+    ∃ (hp_lt : (gaussPivots n k M).headD 0 < n),
+      k ≤ (gaussPivots n k M).headD 0 ∧
+      (M.getD ((gaussPivots n k M).headD 0) []).getD k 0 < q ∧
+      leftMat n q M ⟨(gaussPivots n k M).headD 0, hp_lt⟩ ⟨k, hk⟩ ≠ 0 := by
+  set pIdx := (gaussPivots n k M).headD 0
+  have hp_mem : pIdx ∈ gaussPivots n k M := by
+    cases h : gaussPivots n k M <;> simp_all [pIdx]
+  simp only [gaussPivots, List.mem_filter, List.mem_range, Bool.and_eq_true,
+    decide_eq_true_eq] at hp_mem
+  obtain ⟨hp_lt, hp_ge, hp_nz_nat⟩ := hp_mem
+  obtain ⟨hrlen, hrlt⟩ := hMrows (M[pIdx]'(by omega)) (List.getElem_mem _)
+  have hp_lt_q : (M.getD pIdx []).getD k 0 < q := by
+    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : pIdx < M.length),
+      Option.getD_some, List.getElem?_eq_getElem (by omega : k < (M[pIdx]'(by omega)).length)] using
+      hrlt _ (List.getElem_mem (by omega : k < (M[pIdx]'(by omega)).length))
+  exact ⟨hp_lt, hp_ge, hp_lt_q, fun h0 => hp_nz_nat <| by
+    simpa only [leftMat, ZMod.val_natCast_of_lt hp_lt_q, ZMod.val_zero] using congrArg ZMod.val h0⟩
+
+private theorem gaussStateInv_step {A : Matrix (Fin n) (Fin n) (ZMod q)} {k : ℕ} (hk : k < n)
+    {acc : Bool × List (List ℕ)} (hacc : GaussStateInv n q A k acc) :
+    GaussStateInv n q A (k + 1) (gaussStepRows (n, q) acc k) := by
+  have hq : q ≠ 0 := (Fact.out : Nat.Prime q).ne_zero
+  cases ha : acc.1 with
+  | false =>
+    exact ⟨augInv_gaussStepRows n q acc k, fun _ => hacc.2.1 ha, fun h => by
+      simp only [gaussStepRows, ha, Bool.not_false, Bool.true_or, ↓reduceIte,
+        Bool.false_eq_true] at h⟩
+  | true =>
+    obtain ⟨hCA, hCdet, hpre⟩ := hacc.2.2 ha
+    obtain ⟨_, _, hMlen, hMrows⟩ :=
+      hacc.1.resolve_left (fun h => Bool.false_ne_true (h.1.symm.trans ha))
+    cases hne : (gaussPivots n k acc.2).isEmpty with
+    | true =>
+      have hstep : gaussStepRows (n, q) acc k = (false, []) := by
+        simp only [gaussStepRows, ha, hq, decide_false, Bool.not_true, Bool.or_self,
+          Bool.false_eq_true, ↓reduceIte, hne]
+      refine ⟨augInv_gaussStepRows n q acc k, fun _ =>
+        det_eq_zero_of_no_pivot (j := ⟨k, hk⟩) hCA hCdet hpre fun i hi => ?_,
+        fun h => (Bool.false_ne_true ((congrArg Prod.fst hstep).symm.trans h)).elim⟩
+      have hnm : i.val ∉ gaussPivots n k acc.2 := (List.isEmpty_iff.mp hne) ▸ List.not_mem_nil
+      simp only [gaussPivots, List.mem_filter, List.mem_range, Bool.and_eq_true,
+        decide_eq_true_eq, not_and, not_not] at hnm
+      rw [leftMat, hnm i.isLt hi, Nat.cast_zero]
+    | false =>
+      obtain ⟨hp_lt, hp_ge, hp_lt_q, hp_nz⟩ := gaussPivots_headD_spec hk hMlen hMrows hne
+      let j : Fin n := ⟨k, hk⟩
+      let p : Fin n := ⟨(gaussPivots n k acc.2).headD 0, hp_lt⟩
+      obtain ⟨U, hUdet, hUM⟩ := exists_unit_mul_gaussStep (leftMat n q acc.2) j p hp_nz
+      have hstep : gaussStepRows (n, q) acc k = (true, gaussElimRows n q j.val p.val acc.2) := by
+        simp only [gaussStepRows, ha, hq, decide_false, Bool.not_true, Bool.or_self,
+          Bool.false_eq_true, ↓reduceIte, hne, j, p]
+      have hL' : leftMat n q (gaussStepRows (n, q) acc k).2 = U * leftMat n q acc.2 :=
+        Matrix.ext fun i c => (congrArg Prod.snd hstep) ▸
+          (gaussElimRows_entry hp_lt_q hp_nz i c.val (by omega)).trans
+            (hUM (leftMat n q acc.2) i c).symm
+      have hR' : rightMat n q (gaussStepRows (n, q) acc k).2 = U * rightMat n q acc.2 :=
+        Matrix.ext fun i c => (congrArg Prod.snd hstep) ▸
+          (gaussElimRows_entry hp_lt_q hp_nz i (n + c.val) (by omega)).trans
+            (hUM (rightMat n q acc.2) i c).symm
+      refine ⟨augInv_gaussStepRows n q acc k,
+        fun h => (Bool.false_ne_true (h.symm.trans (congrArg Prod.fst hstep))).elim,
+        fun _ => ⟨by rw [hL', hR', Matrix.mul_assoc, hCA],
+          (hR' ▸ Matrix.det_mul U (rightMat n q acc.2)).symm ▸ mul_ne_zero hUdet hCdet,
+          fun i r hr => ?_⟩⟩
+      rw [hL', hUM]
+      rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hr) with hrlt | hreq
+      · have hrj : r ≠ j := Fin.ne_of_val_ne (Nat.ne_of_lt hrlt)
+        have hrp : r ≠ p := Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le hrlt hp_ge))
+        have hpr : leftMat n q acc.2 p r = 0 := by rw [hpre p r hrlt, ite_eq_right hrp.symm]
+        by_cases hij : i = j
+        · rw [ite_eq_left hij, hpr, zero_mul, ite_eq_right (hij ▸ hrj.symm)]
+        · have hiff : Equiv.swap j p i = r ↔ i = r := by
+            simpa only [Equiv.swap_apply_of_ne_of_ne hrj hrp] using
+              (Equiv.swap j p).apply_eq_iff_eq (x := i) (y := r)
+          rw [ite_eq_right hij, hpr, zero_mul, mul_zero, sub_zero, hpre _ r hrlt]
+          exact if_congr hiff rfl rfl
+      · obtain rfl : r = j := Fin.ext hreq
+        by_cases hij : i = j
+        · rw [ite_eq_left hij, ite_eq_left hij, mul_inv_cancel₀ hp_nz]
+        · rw [ite_eq_right hij, ite_eq_right hij, mul_inv_cancel₀ hp_nz, mul_one, sub_self]
+
+private theorem gaussStateInv_foldl (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows : List (List ℕ))
+    (hA : ∀ i j : Fin n, ((Arows.getD i.val []).getD j.val 0 : ZMod q) = A i j) :
+    ∀ k ≤ n, GaussStateInv n q A k
+      ((List.range k).foldl (gaussStepRows (n, q)) (gaussInitRows n q Arows))
+  | 0, _ => gaussStateInv_init A Arows hA
+  | k + 1, hk => by
+    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    exact gaussStateInv_step hk (gaussStateInv_foldl A Arows hA k (Nat.le_of_succ_le hk))
+
+private theorem gaussInvRows_spec (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows : List (List ℕ))
+    (hA : ∀ i j : Fin n, ((Arows.getD i.val []).getD j.val 0 : ZMod q) = A i j) :
+    (gaussInvRows n q Arows).1 = decide (A.det ≠ 0) ∧
+      (A.det ≠ 0 →
+        (gaussInvRows n q Arows).2.length = n ∧
+        (∀ row ∈ (gaussInvRows n q Arows).2, row.length = n ∧ ∀ v ∈ row, v < q) ∧
+        ∀ i j : Fin n, (((gaussInvRows n q Arows).2.getD i.val []).getD j.val 0 : ZMod q) =
+          A⁻¹ i j) := by
+  have hinv := gaussStateInv_foldl A Arows hA n le_rfl
+  set res := (List.range n).foldl (gaussStepRows (n, q)) (gaussInitRows n q Arows)
+  cases hres : res.1 with
+  | false =>
+    exact ⟨by simp [gaussInvRows, res, hres, hinv.2.1 hres], fun h => (h (hinv.2.1 hres)).elim⟩
+  | true =>
+    obtain ⟨hCA, _, hB1⟩ := hinv.2.2 hres
+    have hCA1 : rightMat n q res.2 * A = 1 :=
+      hCA.trans (Matrix.ext fun i j => by simpa [Matrix.one_apply] using hB1 i j j.isLt)
+    have hdet : A.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse hCA1).ne_zero
+    obtain ⟨_, _, hlen, hrows⟩ := hinv.1.resolve_left (by simp [hres])
+    refine ⟨by simp [gaussInvRows, res, hres, hdet], fun _ =>
+      ⟨by simp [gaussInvRows, res, hres, hlen], fun _ hrow => ?_, fun i j => ?_⟩⟩
+    · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp (by simpa [gaussInvRows, res, hres] using hrow)
+      exact ⟨by simp [(hrows r hr).1], fun v hv => (hrows r hr).2 v (List.mem_of_mem_drop hv)⟩
+    · rw [Matrix.inv_eq_left_inv hCA1, rightMat]
+      simp [gaussInvRows, res, hres, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (by omega : i.val < res.2.length)]
+
+end GaussCorrectness
+
+private def lookupMatrixVec {n q : ℕ}
+    (tbl : Vector (Vector (ZMod q) n) n) (i j : Fin n) : ZMod q :=
+  (tbl[i.val]'i.isLt)[j.val]'j.isLt
+
+/-- Compiler implementation of `gaussInv?` via `O(n^3)` Gauss-Jordan elimination (`gaussInvRows`),
+materializing the inverse into a 2D `Vector` table so entry lookups run in `O(1)`. -/
+def gaussInvImpl {n q : ℕ} [Fact (Nat.Prime q)]
+    (A : Matrix (Fin n) (Fin n) (ZMod q)) :
+    Option (Matrix (Fin n) (Fin n) (ZMod q)) :=
+  let Arows : List (List ℕ) :=
+    (List.finRange n).map fun i => (List.finRange n).map fun j => (A i j).val
+  let res := gaussInvRows n q Arows
+  if res.1 then
+    let tbl : Vector (Vector (ZMod q) n) n :=
+      Vector.ofFn fun i =>
+        let row := res.2.getD i.val []
+        Vector.ofFn fun j => (row.getD j.val 0 : ZMod q)
+    some (lookupMatrixVec tbl)
+  else
+    none
+
+/-- Proved compiler replacement of `gaussInv?` by `gaussInvImpl`. -/
+@[csimp] theorem gaussInv?_eq_gaussInvImpl : @gaussInv? = @gaussInvImpl := by
+  funext n q _ A
+  have hA (i j : Fin n) :
+      ((((List.finRange n).map fun r =>
+        (List.finRange n).map fun c => (A r c).val).getD i.val []).getD j.val 0 : ZMod q) =
+        A i j := by
+    simp [List.getD_eq_getElem?_getD, i.isLt, j.isLt]
+  obtain ⟨hflag, hsome⟩ := gaussInvRows_spec A _ hA
+  rw [gaussInv?_eq, gaussInvImpl]
+  dsimp only
+  rw [hflag]
+  by_cases hdet : A.det = 0
+  · simp [hdet]
+  · simp only [hdet, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
+    refine congrArg some (Matrix.ext fun i j => ?_)
+    simpa [lookupMatrixVec] using ((hsome hdet).2.2 i j).symm
 
 /-- Extract the top block. -/
 def topBlock {m n q : ℕ}
@@ -213,6 +660,38 @@ def transformAugmented {m n q : ℕ}
   let (A', b') := transform inv A b
   fun i => Fin.cons (b' i) (A' i)
 
+/-- Decode a framed binary vector word once into a materialized `Array (ZMod q)` buffer. -/
+private def decodeZModVecArray (q : ℕ) (word : List Bool) : Array (ZMod q) :=
+  ((frames word).map fun w => (decodeIntBin w : ZMod q)).toArray
+
+/-- Read entry `i` of a materialized `Array (ZMod q)` buffer with `0` fallback. -/
+private def lookupZModVecArray {n q : ℕ} (arr : Array (ZMod q)) (i : Fin n) : ZMod q :=
+  arr.getD i.val 0
+
+private theorem lookupZModVecArray_decodeZModVecArray (n q : ℕ) (word : List Bool) :
+    lookupZModVecArray (n := n) (decodeZModVecArray q word) = decodeZModVec n q word := by
+  funext i
+  simp [lookupZModVecArray, decodeZModVecArray, decodeZModVec, Array.getD_eq_getD_getElem?,
+    List.getD_eq_getElem?_getD]
+
+/-- Decode a framed binary matrix word once into a materialized `Array (Array (ZMod q))` buffer. -/
+private def decodeMatrixArray (q : ℕ) (word : List Bool) : Array (Array (ZMod q)) :=
+  ((frames word).map fun r => decodeZModVecArray q r).toArray
+
+/-- Read entry `(i, j)` of a materialized `Array (Array (ZMod q))` buffer with `0` fallback. -/
+private def lookupMatrixArray {n m q : ℕ}
+    (arr : Array (Array (ZMod q))) (i : Fin n) (j : Fin m) : ZMod q :=
+  (arr.getD i.val #[]).getD j.val 0
+
+private theorem lookupMatrixArray_decodeMatrixArray (n m q : ℕ) (word : List Bool) :
+    lookupMatrixArray (n := n) (m := m) (decodeMatrixArray q word) =
+      decodeMatrix n m q word := by
+  ext i j
+  simp only [lookupMatrixArray, decodeMatrixArray, decodeZModVecArray, decodeMatrix,
+    Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, List.getElem?_toArray,
+    List.getElem?_map]
+  cases (frames word)[i.val]? <;> simp
+
 /-- Finite sample-transformation caller for Decision LWE in normal form. -/
 def reduceNormalDecision {n m q : ℕ} [Fact (Nat.Prime q)]
     (adversary : List Bool → ProbComp Bool)
@@ -227,6 +706,29 @@ def reduceNormalDecision {n m q : ℕ} [Fact (Nat.Prime q)]
     let Ab' := transformAugmented inv Ab
     let word' := encMatrix m (n + 1) q Ab'
     adversary word'
+
+/-- Compiler implementation of `reduceNormalDecision` materializing the decoded input matrix once
+into an `Array (Array (ZMod q))` buffer and inverting the top block via `gaussInvImpl`. -/
+def reduceNormalDecisionImpl {n m q : ℕ} [Fact (Nat.Prime q)]
+    (adversary : List Bool → ProbComp Bool)
+    (word : List Bool) : ProbComp Bool := do
+  let AbArr := decodeMatrixArray q word
+  let Ab := lookupMatrixArray (n := n + m) (m := n + 1) AbArr
+  let A := fun i j => Ab i (Fin.succ j)
+  let A1 := topBlock A
+  match gaussInv? A1 with
+  | none =>
+    pure false
+  | some inv =>
+    let Ab' := transformAugmented inv Ab
+    let word' := encMatrix m (n + 1) q Ab'
+    adversary word'
+
+/-- Proved compiler replacement of `reduceNormalDecision` by `reduceNormalDecisionImpl`. -/
+@[csimp] theorem reduceNormalDecision_eq_reduceNormalDecisionImpl :
+    @reduceNormalDecision = @reduceNormalDecisionImpl := by
+  funext n m q _ adversary word
+  simp only [reduceNormalDecision, reduceNormalDecisionImpl, lookupMatrixArray_decodeMatrixArray]
 
 /-- Finite sample-transformation caller for Search LWE in normal form. -/
 def reduceNormalSearch {n m q : ℕ} [Fact (Nat.Prime q)]
@@ -248,15 +750,41 @@ def reduceNormalSearch {n m q : ℕ} [Fact (Nat.Prime q)]
     let s := inv *ᵥ (b1 - e1)
     pure (encZModVec n q s)
 
+/-- Compiler implementation of `reduceNormalSearch` materializing decoded matrix and vector inputs
+once into concrete `Array` buffers and inverting the top block via `gaussInvImpl`. -/
+def reduceNormalSearchImpl {n m q : ℕ} [Fact (Nat.Prime q)]
+    (adversary : List Bool → ProbComp (List Bool))
+    (word : List Bool) : ProbComp (List Bool) := do
+  let AbArr := decodeMatrixArray q word
+  let Ab := lookupMatrixArray (n := n + m) (m := n + 1) AbArr
+  let A := fun i j => Ab i (Fin.succ j)
+  let b := fun (i : Fin (n + m)) => Ab i (0 : Fin (n + 1))
+  let A1 := topBlock A
+  match gaussInv? A1 with
+  | none =>
+    pure []
+  | some inv =>
+    let Ab' := transformAugmented inv Ab
+    let word' := encMatrix m (n + 1) q Ab'
+    let guessWord ← adversary word'
+    let e1Arr := decodeZModVecArray q guessWord
+    let e1 := lookupZModVecArray (n := n) e1Arr
+    let b1 := topVec b
+    let s := inv *ᵥ (b1 - e1)
+    pure (encZModVec n q s)
+
+/-- Proved compiler replacement of `reduceNormalSearch` by `reduceNormalSearchImpl`. -/
+@[csimp] theorem reduceNormalSearch_eq_reduceNormalSearchImpl :
+    @reduceNormalSearch = @reduceNormalSearchImpl := by
+  funext n m q _ adversary word
+  simp only [reduceNormalSearch, reduceNormalSearchImpl, lookupMatrixArray_decodeMatrixArray,
+    lookupZModVecArray_decodeZModVecArray]
+
 /-! ### Correctness of the reductions -/
 
 section Proofs
 
 variable {n m q : ℕ} [Fact (Nat.Prime q)]
-
-private theorem gaussInv?_eq (A : Matrix (Fin n) (Fin n) (ZMod q)) :
-    gaussInv? A = if A.det = 0 then none else some A⁻¹ := by
-  if h : A.det = 0 then simp [gaussInv?, h] else simpa [h] using (gaussInv?_eq_some_inv A).mp h
 
 omit [Fact (Nat.Prime q)] in
 /-- Decoding inverts the vector encoding. -/
@@ -523,7 +1051,7 @@ theorem searchNormalForm {n m q : ℕ} [Fact (Nat.Prime q)]
   linarith [mul_le_mul_of_nonneg_left h1 (ENNReal.toReal_nonneg (a := (PMF.uniformOfFintype
     (Matrix (Fin n) (Fin n) (ZMod q))).toOuterMeasure {A | A.det = 0}))]
 
-/-! ### Polynomial-time Gauss–Jordan realization and PPT witnesses -/
+/-! ### Polynomial-time Gauss-Jordan realization and PPT witnesses -/
 
 /-- Decode a framed binary vector word into canonical residues modulo `q`. -/
 @[expose] def decodeZModVecRows (q : ℕ) (word : List Bool) : List ℕ :=
@@ -639,358 +1167,6 @@ theorem encodeNatRows_eq_encMatrix {m k q : ℕ} [NeZero q] (rows : List (List �
       hrlt fun j => by
         simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hi₁)] using
           hcast ⟨i, by simpa using hi₂⟩ j
-
-/-- Build the initial Gauss–Jordan state `(true, [A | I])` of shape `n × (n + n)` with entries
-reduced modulo `q`, or `(false, [])` if `q = 0`. -/
-private def gaussInitRows (n q : ℕ) (Arows : List (List ℕ)) : Bool × List (List ℕ) :=
-  if decide (q = 0) then (false, [])
-  else
-    (true, (List.range n).map fun i =>
-      let row := Arows.getD i []
-      ((List.range n).map fun j => row.getD j 0 % q) ++
-        ((List.range n).map fun j => if i = j then 1 % q else 0))
-
-/-- Candidate pivot row indices `i ∈ [k, n)` whose entry in column `k` is nonzero. -/
-private def gaussPivots (n k : ℕ) (M : List (List ℕ)) : List ℕ :=
-  (List.range n).filter fun i => decide (k ≤ i) && decide ((M.getD i []).getD k 0 ≠ 0)
-
-/-- Swap pivot row `p` into row `k`, scale it by `powMod q piv (q - 2)`, and clear column `k` in
-every other row of an `n × (n + n)` augmented residue matrix modulo `q`. -/
-private def gaussElimRows (n q k p : ℕ) (M : List (List ℕ)) : List (List ℕ) :=
-  let pivRow := M.getD p []
-  let invPiv := powMod q (pivRow.getD k 0) (q - 2)
-  let scaledPiv := (List.range (n + n)).map fun c => (pivRow.getD c 0 * invPiv) % q
-  (List.range n).map fun i =>
-    if i = k then scaledPiv
-    else
-      let srcRow := if i = p then M.getD k [] else M.getD i []
-      let factor := srcRow.getD k 0
-      (List.range (n + n)).map fun c =>
-        (srcRow.getD c 0 + (q - (factor * scaledPiv.getD c 0) % q)) % q
-
-/-- One Gauss–Jordan elimination step at column `k` on the augmented `n × (n + n)` matrix state
-`(ok, M)` modulo `q`. -/
-private def gaussStepRows (par : ℕ × ℕ) (acc : Bool × List (List ℕ)) (k : ℕ) :
-    Bool × List (List ℕ) :=
-  if !acc.1 || decide (par.2 = 0) then (false, [])
-  else
-    let pivots := gaussPivots par.1 k acc.2
-    if pivots.isEmpty then (false, [])
-    else (true, gaussElimRows par.1 par.2 k (pivots.headD 0) acc.2)
-
-/-- Gauss–Jordan inversion of an `n × n` residue matrix modulo `q`, returning `(true, A⁻¹)` when
-every column finds a pivot and `(false, [])` otherwise. -/
-private def gaussInvRows (n q : ℕ) (Arows : List (List ℕ)) : Bool × List (List ℕ) :=
-  let res := (List.range n).foldl (gaussStepRows (n, q)) (gaussInitRows n q Arows)
-  if res.1 then (true, res.2.map fun row => row.drop n) else (false, [])
-
-/-- Shape and residue-range invariant for the Gauss–Jordan fold state. -/
-private def AugInv (n q : ℕ) (acc : Bool × List (List ℕ)) : Prop :=
-  (acc.1 = false ∧ acc.2 = []) ∨
-  (acc.1 = true ∧ 0 < q ∧ acc.2.length = n ∧
-    ∀ row ∈ acc.2, row.length = n + n ∧ ∀ v ∈ row, v < q)
-
-private theorem natCast_sum_map_range_mod {n q : ℕ} (f : ℕ → ℕ) :
-    ((((List.range n).map fun r => f r % q).sum : ℕ) : ZMod q) =
-      ∑ r : Fin n, (f r.val : ZMod q) := by
-  rw [List.sum_map_range, Nat.cast_sum]
-  exact Finset.sum_congr rfl fun r _ => ZMod.natCast_mod (f r.val) q
-
-private theorem augInv_gaussInitRows (n q : ℕ) (Arows : List (List ℕ)) :
-    AugInv n q (gaussInitRows n q Arows) := by
-  by_cases hq : q = 0
-  · simp [AugInv, gaussInitRows, hq]
-  · have hqp : 0 < q := Nat.pos_of_ne_zero hq
-    refine Or.inr ⟨by simp [gaussInitRows, hq], hqp, by simp [gaussInitRows, hq], ?_⟩
-    simp only [gaussInitRows, hq, decide_false, Bool.false_eq_true, ↓reduceIte,
-      List.mem_map, List.mem_range, forall_exists_index, and_imp]
-    rintro _ i _ rfl
-    refine ⟨by simp, fun v hv => ?_⟩
-    simp only [List.mem_append, List.mem_map, List.mem_range] at hv
-    rcases hv with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩
-    · exact Nat.mod_lt _ hqp
-    · split_ifs
-      · exact Nat.mod_lt _ hqp
-      · exact hqp
-
-private theorem augInv_gaussStepRows (n q : ℕ) (acc : Bool × List (List ℕ)) (k : ℕ) :
-    AugInv n q (gaussStepRows (n, q) acc k) := by
-  dsimp only [gaussStepRows]
-  split_ifs with hbad _
-  · exact Or.inl ⟨rfl, rfl⟩
-  · exact Or.inl ⟨rfl, rfl⟩
-  · have hq : 0 < q := by
-      simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, not_or] at hbad
-      exact Nat.pos_of_ne_zero hbad.2
-    refine Or.inr ⟨rfl, hq, by rw [gaussElimRows, List.length_map, List.length_range],
-      fun _ hrow => ?_⟩
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp (by simpa only [gaussElimRows] using hrow)
-    split_ifs <;>
-      exact ⟨by rw [List.length_map, List.length_range], fun v hv => by
-        obtain ⟨_, _, rfl⟩ := List.mem_map.mp hv
-        exact Nat.mod_lt _ hq⟩
-
-/-! ### Algebraic correctness of Gauss–Jordan inversion -/
-
-section GaussCorrectness
-
-variable {n q : ℕ} [Fact (Nat.Prime q)]
-
-private def leftMat (n q : ℕ) (M : List (List ℕ)) : Matrix (Fin n) (Fin n) (ZMod q) :=
-  fun i j => ((M.getD i.val []).getD j.val 0 : ZMod q)
-
-private def rightMat (n q : ℕ) (M : List (List ℕ)) : Matrix (Fin n) (Fin n) (ZMod q) :=
-  fun i j => ((M.getD i.val []).getD (n + j.val) 0 : ZMod q)
-
-private def GaussStateInv (n q : ℕ) (A : Matrix (Fin n) (Fin n) (ZMod q))
-    (k : ℕ) (acc : Bool × List (List ℕ)) : Prop :=
-  AugInv n q acc ∧
-    (acc.1 = false → A.det = 0) ∧
-    (acc.1 = true →
-      rightMat n q acc.2 * A = leftMat n q acc.2 ∧
-      (rightMat n q acc.2).det ≠ 0 ∧
-      ∀ i r : Fin n, r.val < k → leftMat n q acc.2 i r = if i = r then 1 else 0)
-
-private theorem gaussStateInv_init (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows : List (List ℕ))
-    (hA : ∀ i j : Fin n, ((Arows.getD i.val []).getD j.val 0 : ZMod q) = A i j) :
-    GaussStateInv n q A 0 (gaussInitRows n q Arows) := by
-  have hq : q ≠ 0 := (Fact.out : Nat.Prime q).ne_zero
-  have hL : leftMat n q (gaussInitRows n q Arows).2 = A := Matrix.ext fun i j => by
-    simp only [leftMat, gaussInitRows, hq, decide_false, Bool.false_eq_true, ↓reduceIte,
-      List.getD_map_range _ _ i.isLt, List.getD_eq_getElem?_getD]
-    rw [List.getElem?_append_left (by simp [j.isLt])]
-    simpa [List.getD_eq_getElem?_getD, ZMod.natCast_mod] using hA i j
-  have hR : rightMat n q (gaussInitRows n q Arows).2 = 1 := Matrix.ext fun i j => by
-    simp only [rightMat, gaussInitRows, hq, decide_false, Bool.false_eq_true, ↓reduceIte,
-      List.getD_map_range _ _ i.isLt, List.getD_eq_getElem?_getD, Matrix.one_apply]
-    rw [List.getElem?_append_right (by simp), List.length_map, List.length_range,
-      Nat.add_sub_cancel_left]
-    simp [Fin.val_inj, ZMod.natCast_mod]
-  refine ⟨augInv_gaussInitRows n q Arows, fun h => by simp [gaussInitRows, hq] at h,
-    fun _ => ⟨by simp [hL, hR], by simp [hR], fun _ _ hr => (Nat.not_lt_zero _ hr).elim⟩⟩
-
-private theorem det_eq_zero_of_no_pivot {A B C : Matrix (Fin n) (Fin n) (ZMod q)} {j : Fin n}
-    (hCA : C * A = B) (hC : C.det ≠ 0)
-    (hpre : ∀ i r : Fin n, r.val < j.val → B i r = if i = r then 1 else 0)
-    (hcol : ∀ i : Fin n, j.val ≤ i.val → B i j = 0) : A.det = 0 := by
-  let v : Fin n → ZMod q := fun r => if r < j then B r j else if r = j then -1 else 0
-  have hBv : B *ᵥ v = 0 := funext fun i => by
-    simp only [Matrix.mulVec, dotProduct, Pi.zero_apply]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j), Finset.sum_congr rfl fun r hr =>
-      show B i r * v r = if r = i ∧ i < j then B i j else 0 by
-        have hrj : r ≠ j := (Finset.mem_erase.mp hr).1
-        by_cases hlt : r < j
-        · rcases eq_or_ne r i with rfl | hri <;> simp [v, hpre _ r hlt, Ne.symm, *]
-        · simp [v, hlt, hrj, show ¬ (r = i ∧ i < j) from fun ⟨h, hi⟩ => hlt (h ▸ hi)]]
-    by_cases hi : i < j
-    · simp [v, hi, Finset.mem_erase.mpr ⟨ne_of_lt hi, Finset.mem_univ i⟩]
-    · simp [v, hi, hcol i (not_lt.mp hi)]
-  by_contra hA
-  have hv0 : v = 0 := by
-    rw [← Matrix.one_mulVec v, ← Matrix.nonsing_inv_mul B
-      (isUnit_iff_ne_zero.mpr (by rw [← hCA, Matrix.det_mul]; exact mul_ne_zero hC hA)),
-      ← Matrix.mulVec_mulVec, hBv, Matrix.mulVec_zero]
-  exact neg_ne_zero.mpr (one_ne_zero (α := ZMod q)) (by simpa [v] using congrFun hv0 j)
-
-private theorem exists_unit_mul_gaussStep (B : Matrix (Fin n) (Fin n) (ZMod q)) (j p : Fin n)
-    (hp : B p j ≠ 0) :
-    ∃ U : Matrix (Fin n) (Fin n) (ZMod q), U.det ≠ 0 ∧
-      ∀ (M : Matrix (Fin n) (Fin n) (ZMod q)) (i c : Fin n),
-        (U * M) i c =
-          if i = j then M p c * (B p j)⁻¹
-          else M (Equiv.swap j p i) c - B (Equiv.swap j p i) j * (M p c * (B p j)⁻¹) := by
-  let P : Matrix (Fin n) (Fin n) (ZMod q) :=
-    Matrix.of fun i r => if r = Equiv.swap j p i then 1 else 0
-  let D : Matrix (Fin n) (Fin n) (ZMod q) := Matrix.diagonal fun i => if i = j then (B p j)⁻¹ else 1
-  let N : Matrix (Fin n) (Fin n) (ZMod q) :=
-    Matrix.of fun i r => if r = j ∧ i ≠ j then B (Equiv.swap j p i) j else 0
-  have hPdet : P.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := P) (Matrix.ext fun i c => by
-    simp only [Matrix.mul_apply, P, Matrix.of_apply, Matrix.one_apply, ite_mul, one_mul, zero_mul,
-      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, Equiv.swap_apply_self, eq_comm])).ne_zero
-  have hDdet : D.det ≠ 0 := by
-    rw [Matrix.det_diagonal]
-    exact Finset.prod_ne_zero_iff.mpr fun i _ => by
-      split_ifs <;> simp only [inv_ne_zero hp, one_ne_zero, ne_eq, not_false_eq_true]
-  have hNN : N * N = 0 := Matrix.ext fun i c => by
-    rw [Matrix.mul_apply, Matrix.zero_apply]
-    exact Finset.sum_eq_zero fun r _ => by
-      by_cases hr : r = j <;>
-        simp only [N, Matrix.of_apply, hr, ne_eq, not_true_eq_false, and_false, false_and,
-          ↓reduceIte, mul_zero, zero_mul]
-  have hLdet : (1 - N).det ≠ 0 := (Matrix.isUnit_det_of_left_inverse (B := 1 + N) (by
-    rw [add_mul, one_mul, mul_sub, mul_one, hNN, sub_zero, sub_add_cancel])).ne_zero
-  have hDPM (M : Matrix (Fin n) (Fin n) (ZMod q)) (i c : Fin n) :
-      (D * (P * M)) i c = if i = j then (B p j)⁻¹ * M p c else M (Equiv.swap j p i) c := by
-    rw [Matrix.diagonal_mul, Matrix.mul_apply]
-    simp only [P, Matrix.of_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq',
-      Finset.mem_univ, ↓reduceIte]
-    split_ifs with hi
-    · rw [hi, Equiv.swap_apply_left]
-    · rfl
-  refine ⟨(1 - N) * (D * P), (Matrix.det_mul (1 - N) (D * P)).symm ▸ mul_ne_zero hLdet
-      ((Matrix.det_mul D P).symm ▸ mul_ne_zero hDdet hPdet), fun M i c => ?_⟩
-  rw [Matrix.mul_assoc, Matrix.mul_assoc, Matrix.sub_mul, Matrix.one_mul, Matrix.sub_apply,
-    hDPM, Matrix.mul_apply,
-    Finset.sum_eq_single j (fun r _ hr => by simp only [N, Matrix.of_apply, hr, false_and,
-      ↓reduceIte, zero_mul]) (fun h => (h (Finset.mem_univ j)).elim), hDPM]
-  by_cases hi : i = j <;>
-    simp only [N, Matrix.of_apply, hi, ne_eq, not_true_eq_false, not_false_eq_true, and_false,
-      and_self, ↓reduceIte, zero_mul, sub_zero, mul_comm (B p j)⁻¹]
-
-private theorem gaussElimRows_entry {M : List (List ℕ)} {j p : Fin n}
-    (hp_lt_q : (M.getD p.val []).getD j.val 0 < q) (hp_nz : leftMat n q M p j ≠ 0)
-    (i : Fin n) (c : ℕ) (hc : c < n + n) :
-    (((gaussElimRows n q j.val p.val M).getD i.val []).getD c 0 : ZMod q) =
-      if i = j then (((M.getD p.val []).getD c 0 : ℕ) : ZMod q) * (leftMat n q M p j)⁻¹
-      else (((M.getD (Equiv.swap j p i).val []).getD c 0 : ℕ) : ZMod q) -
-        leftMat n q M (Equiv.swap j p i) j *
-          ((((M.getD p.val []).getD c 0 : ℕ) : ZMod q) * (leftMat n q M p j)⁻¹) := by
-  have hqp : 0 < q := (Fact.out : Nat.Prime q).pos
-  have hinvPiv : (powMod q ((M.getD p.val []).getD j.val 0) (q - 2) : ZMod q) =
-      (leftMat n q M p j)⁻¹ := by
-    rw [← ZMod.val_natCast_of_lt hp_lt_q]
-    exact powMod_sub_two_zmod (leftMat n q M p j) hp_nz
-  let scaledPiv : List ℕ := (List.range (n + n)).map fun c' =>
-    ((M.getD p.val []).getD c' 0 * powMod q ((M.getD p.val []).getD j.val 0) (q - 2)) % q
-  have hscaled : (scaledPiv.getD c 0 : ZMod q) =
-      (((M.getD p.val []).getD c 0 : ℕ) : ZMod q) * (leftMat n q M p j)⁻¹ := by
-    simp only [scaledPiv, List.getD_map_range _ _ hc, ZMod.natCast_mod, Nat.cast_mul, hinvPiv]
-  rw [gaussElimRows, List.getD_map_range _ _ i.isLt]
-  by_cases hij : i = j
-  · subst hij
-    simpa only [↓reduceIte] using hscaled
-  · have hsrc : (if i = p then M.getD j.val [] else M.getD i.val []) =
-        M.getD (Equiv.swap j p i).val [] := by
-      by_cases hip : i = p
-      · subst hip
-        simp [Equiv.swap_apply_right]
-      · simp [hip, Equiv.swap_apply_of_ne_of_ne hij hip]
-    simp only [Fin.val_inj, hij, ↓reduceIte, hsrc, List.getD_map_range _ _ hc]
-    rw [← Nat.add_sub_assoc (Nat.mod_lt _ hqp).le, ZMod.natCast_add_sub_mod_eq_sub, Nat.cast_mul,
-      ZMod.natCast_mod, Nat.cast_mul, hinvPiv]
-    rfl
-
-private theorem gaussPivots_headD_spec {M : List (List ℕ)} {k : ℕ} (hk : k < n)
-    (hMlen : M.length = n) (hMrows : ∀ row ∈ M, row.length = n + n ∧ ∀ v ∈ row, v < q)
-    (hne : (gaussPivots n k M).isEmpty = false) :
-    ∃ (hp_lt : (gaussPivots n k M).headD 0 < n),
-      k ≤ (gaussPivots n k M).headD 0 ∧
-      (M.getD ((gaussPivots n k M).headD 0) []).getD k 0 < q ∧
-      leftMat n q M ⟨(gaussPivots n k M).headD 0, hp_lt⟩ ⟨k, hk⟩ ≠ 0 := by
-  set pIdx := (gaussPivots n k M).headD 0
-  have hp_mem : pIdx ∈ gaussPivots n k M := by
-    cases h : gaussPivots n k M <;> simp_all [pIdx]
-  simp only [gaussPivots, List.mem_filter, List.mem_range, Bool.and_eq_true,
-    decide_eq_true_eq] at hp_mem
-  obtain ⟨hp_lt, hp_ge, hp_nz_nat⟩ := hp_mem
-  obtain ⟨hrlen, hrlt⟩ := hMrows (M[pIdx]'(by omega)) (List.getElem_mem _)
-  have hp_lt_q : (M.getD pIdx []).getD k 0 < q := by
-    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : pIdx < M.length),
-      Option.getD_some, List.getElem?_eq_getElem (by omega : k < (M[pIdx]'(by omega)).length)] using
-      hrlt _ (List.getElem_mem (by omega : k < (M[pIdx]'(by omega)).length))
-  exact ⟨hp_lt, hp_ge, hp_lt_q, fun h0 => hp_nz_nat <| by
-    simpa only [leftMat, ZMod.val_natCast_of_lt hp_lt_q, ZMod.val_zero] using congrArg ZMod.val h0⟩
-
-private theorem gaussStateInv_step {A : Matrix (Fin n) (Fin n) (ZMod q)} {k : ℕ} (hk : k < n)
-    {acc : Bool × List (List ℕ)} (hacc : GaussStateInv n q A k acc) :
-    GaussStateInv n q A (k + 1) (gaussStepRows (n, q) acc k) := by
-  have hq : q ≠ 0 := (Fact.out : Nat.Prime q).ne_zero
-  cases ha : acc.1 with
-  | false =>
-    exact ⟨augInv_gaussStepRows n q acc k, fun _ => hacc.2.1 ha, fun h => by
-      simp only [gaussStepRows, ha, Bool.not_false, Bool.true_or, ↓reduceIte,
-        Bool.false_eq_true] at h⟩
-  | true =>
-    obtain ⟨hCA, hCdet, hpre⟩ := hacc.2.2 ha
-    obtain ⟨_, _, hMlen, hMrows⟩ :=
-      hacc.1.resolve_left (fun h => Bool.false_ne_true (h.1.symm.trans ha))
-    cases hne : (gaussPivots n k acc.2).isEmpty with
-    | true =>
-      have hstep : gaussStepRows (n, q) acc k = (false, []) := by
-        simp only [gaussStepRows, ha, hq, decide_false, Bool.not_true, Bool.or_self,
-          Bool.false_eq_true, ↓reduceIte, hne]
-      refine ⟨augInv_gaussStepRows n q acc k, fun _ =>
-        det_eq_zero_of_no_pivot (j := ⟨k, hk⟩) hCA hCdet hpre fun i hi => ?_,
-        fun h => (Bool.false_ne_true ((congrArg Prod.fst hstep).symm.trans h)).elim⟩
-      have hnm : i.val ∉ gaussPivots n k acc.2 := (List.isEmpty_iff.mp hne) ▸ List.not_mem_nil
-      simp only [gaussPivots, List.mem_filter, List.mem_range, Bool.and_eq_true,
-        decide_eq_true_eq, not_and, not_not] at hnm
-      rw [leftMat, hnm i.isLt hi, Nat.cast_zero]
-    | false =>
-      obtain ⟨hp_lt, hp_ge, hp_lt_q, hp_nz⟩ := gaussPivots_headD_spec hk hMlen hMrows hne
-      let j : Fin n := ⟨k, hk⟩
-      let p : Fin n := ⟨(gaussPivots n k acc.2).headD 0, hp_lt⟩
-      obtain ⟨U, hUdet, hUM⟩ := exists_unit_mul_gaussStep (leftMat n q acc.2) j p hp_nz
-      have hstep : gaussStepRows (n, q) acc k = (true, gaussElimRows n q j.val p.val acc.2) := by
-        simp only [gaussStepRows, ha, hq, decide_false, Bool.not_true, Bool.or_self,
-          Bool.false_eq_true, ↓reduceIte, hne, j, p]
-      have hL' : leftMat n q (gaussStepRows (n, q) acc k).2 = U * leftMat n q acc.2 :=
-        Matrix.ext fun i c => (congrArg Prod.snd hstep) ▸
-          (gaussElimRows_entry hp_lt_q hp_nz i c.val (by omega)).trans
-            (hUM (leftMat n q acc.2) i c).symm
-      have hR' : rightMat n q (gaussStepRows (n, q) acc k).2 = U * rightMat n q acc.2 :=
-        Matrix.ext fun i c => (congrArg Prod.snd hstep) ▸
-          (gaussElimRows_entry hp_lt_q hp_nz i (n + c.val) (by omega)).trans
-            (hUM (rightMat n q acc.2) i c).symm
-      refine ⟨augInv_gaussStepRows n q acc k,
-        fun h => (Bool.false_ne_true (h.symm.trans (congrArg Prod.fst hstep))).elim,
-        fun _ => ⟨by rw [hL', hR', Matrix.mul_assoc, hCA],
-          (hR' ▸ Matrix.det_mul U (rightMat n q acc.2)).symm ▸ mul_ne_zero hUdet hCdet,
-          fun i r hr => ?_⟩⟩
-      rw [hL', hUM]
-      rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hr) with hrlt | hreq
-      · have hrj : r ≠ j := Fin.ne_of_val_ne (Nat.ne_of_lt hrlt)
-        have hrp : r ≠ p := Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le hrlt hp_ge))
-        have hpr : leftMat n q acc.2 p r = 0 := by rw [hpre p r hrlt, ite_eq_right hrp.symm]
-        by_cases hij : i = j
-        · rw [ite_eq_left hij, hpr, zero_mul, ite_eq_right (hij ▸ hrj.symm)]
-        · have hiff : Equiv.swap j p i = r ↔ i = r := by
-            simpa only [Equiv.swap_apply_of_ne_of_ne hrj hrp] using
-              (Equiv.swap j p).apply_eq_iff_eq (x := i) (y := r)
-          rw [ite_eq_right hij, hpr, zero_mul, mul_zero, sub_zero, hpre _ r hrlt]
-          exact if_congr hiff rfl rfl
-      · obtain rfl : r = j := Fin.ext hreq
-        by_cases hij : i = j
-        · rw [ite_eq_left hij, ite_eq_left hij, mul_inv_cancel₀ hp_nz]
-        · rw [ite_eq_right hij, ite_eq_right hij, mul_inv_cancel₀ hp_nz, mul_one, sub_self]
-
-private theorem gaussStateInv_foldl (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows : List (List ℕ))
-    (hA : ∀ i j : Fin n, ((Arows.getD i.val []).getD j.val 0 : ZMod q) = A i j) :
-    ∀ k ≤ n, GaussStateInv n q A k
-      ((List.range k).foldl (gaussStepRows (n, q)) (gaussInitRows n q Arows))
-  | 0, _ => gaussStateInv_init A Arows hA
-  | k + 1, hk => by
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    exact gaussStateInv_step hk (gaussStateInv_foldl A Arows hA k (Nat.le_of_succ_le hk))
-
-private theorem gaussInvRows_spec (A : Matrix (Fin n) (Fin n) (ZMod q)) (Arows : List (List ℕ))
-    (hA : ∀ i j : Fin n, ((Arows.getD i.val []).getD j.val 0 : ZMod q) = A i j) :
-    (gaussInvRows n q Arows).1 = decide (A.det ≠ 0) ∧
-      (A.det ≠ 0 →
-        (gaussInvRows n q Arows).2.length = n ∧
-        (∀ row ∈ (gaussInvRows n q Arows).2, row.length = n ∧ ∀ v ∈ row, v < q) ∧
-        ∀ i j : Fin n, (((gaussInvRows n q Arows).2.getD i.val []).getD j.val 0 : ZMod q) =
-          A⁻¹ i j) := by
-  have hinv := gaussStateInv_foldl A Arows hA n le_rfl
-  set res := (List.range n).foldl (gaussStepRows (n, q)) (gaussInitRows n q Arows)
-  cases hres : res.1 with
-  | false =>
-    exact ⟨by simp [gaussInvRows, res, hres, hinv.2.1 hres], fun h => (h (hinv.2.1 hres)).elim⟩
-  | true =>
-    obtain ⟨hCA, _, hB1⟩ := hinv.2.2 hres
-    have hCA1 : rightMat n q res.2 * A = 1 :=
-      hCA.trans (Matrix.ext fun i j => by simpa [Matrix.one_apply] using hB1 i j j.isLt)
-    have hdet : A.det ≠ 0 := (Matrix.isUnit_det_of_left_inverse hCA1).ne_zero
-    obtain ⟨_, _, hlen, hrows⟩ := hinv.1.resolve_left (by simp [hres])
-    refine ⟨by simp [gaussInvRows, res, hres, hdet], fun _ =>
-      ⟨by simp [gaussInvRows, res, hres, hlen], fun _ hrow => ?_, fun i j => ?_⟩⟩
-    · obtain ⟨r, hr, rfl⟩ := List.mem_map.mp (by simpa [gaussInvRows, res, hres] using hrow)
-      exact ⟨by simp [(hrows r hr).1], fun v hv => (hrows r hr).2 v (List.mem_of_mem_drop hv)⟩
-    · rw [Matrix.inv_eq_left_inv hCA1, rightMat]
-      simp [gaussInvRows, res, hres, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem (by omega : i.val < res.2.length)]
-
-end GaussCorrectness
 
 /-! ### Word-level transformation and PPT certificates -/
 

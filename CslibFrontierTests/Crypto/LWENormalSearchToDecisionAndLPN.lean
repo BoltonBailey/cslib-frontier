@@ -185,4 +185,123 @@ example (n : ℕ → ℕ) :
 
 end ConcreteChecks
 
+section CompiledNormalFormRegressions
+
+set_option linter.hashCommand false
+
+private local instance : Fact (Nat.Prime 17) := ⟨by decide⟩
+
+/-- Pivoted `12 x 12` matrix over `ZMod 17` whose leading `2 x 2` block `!![0, 3; 5, 1]` requires a
+row swap (`A 0 0 = 0`) and whose remaining block is upper bidiagonal. -/
+private def pivotedMat12 : Matrix (Fin 12) (Fin 12) (ZMod 17) :=
+  fun i j =>
+    if i.val = 0 ∧ j.val = 1 then 3
+    else if i.val = 1 ∧ j.val = 0 then 5
+    else if i.val = 1 ∧ j.val = 1 then 1
+    else if 2 ≤ i.val ∧ i = j then 2
+    else if 2 ≤ i.val ∧ i.val + 1 = j.val then 1
+    else 0
+
+/-- Singular `12 x 12` matrix over `ZMod 17` whose rows `0` and `1` are proportional. -/
+private def singularMat12 : Matrix (Fin 12) (Fin 12) (ZMod 17) :=
+  fun i j =>
+    if i.val = 0 then (j.val + 1 : ZMod 17)
+    else if i.val = 1 then (3 * (j.val + 1) : ZMod 17)
+    else if i = j then 2
+    else 0
+
+private def fullSampleA16x12 : Matrix (Fin 16) (Fin 12) (ZMod 17) :=
+  fun i j =>
+    if h : i.val < 12 then pivotedMat12 ⟨i.val, h⟩ j
+    else ((i.val + 1) * (j.val + 2) + 3 : ZMod 17)
+
+private def singularSampleA16x12 : Matrix (Fin 16) (Fin 12) (ZMod 17) :=
+  fun i j =>
+    if h : i.val < 12 then singularMat12 ⟨i.val, h⟩ j
+    else ((i.val + 1) * (j.val + 2) : ZMod 17)
+
+private def secretVec12 : Fin 12 → ZMod 17 :=
+  fun j => (2 * j.val + 5 : ZMod 17)
+
+private def noiseVec16 : Fin 16 → ZMod 17 :=
+  fun i => if i.val < 12 then (i.val % 3 : ZMod 17) else ((i.val + 2) % 5 : ZMod 17)
+
+private def checkPureBool (p : ProbComp Bool) (expected : Bool) : Bool :=
+  match p with
+  | .pure b => b == expected
+  | _ => false
+
+private def checkPureBits (p : ProbComp (List Bool)) (expected : List Bool) : Bool :=
+  match p with
+  | .pure w => w == expected
+  | _ => false
+
+-- 1. Compiled `gaussInv?` at `n = 12` with row-swap pivoting verifies `A * inv = 1` and
+-- `inv * A = 1` across all 144 entries (would require > 10^10 permutations under `Matrix.det`).
+#guard
+  match gaussInv? (n := 12) (q := 17) pivotedMat12 with
+  | none => false
+  | some inv =>
+    (List.finRange 12).all fun i =>
+      (List.finRange 12).all fun j =>
+        let lhs := (List.finRange 12).foldl (fun acc k => acc + pivotedMat12 i k * inv k j) 0
+        let rhs := (List.finRange 12).foldl (fun acc k => acc + inv i k * pivotedMat12 k j) 0
+        let target : ZMod 17 := if i = j then 1 else 0
+        lhs == target && rhs == target
+
+-- 2. Compiled `gaussInv?` at `n = 12` rejects singular matrices with proportional rows.
+#guard (gaussInv? (n := 12) (q := 17) singularMat12).isNone
+
+-- 3. Compiled `decodeMatrix` and `decodeZModVec` round-trip all 208 entries of a `16 x 13` framed
+-- sample matrix and pad truncated words with `0`.
+#guard
+  let M := LWE.publicMatrix fullSampleA16x12 secretVec12 noiseVec16
+  let word := encMatrix 16 13 17 M
+  let dec := decodeMatrix 16 13 17 word
+  let vWord := encZModVec 12 17 secretVec12
+  let decV := decodeZModVec 12 17 vWord
+  ((List.finRange 16).all fun i => (List.finRange 13).all fun j => dec i j == M i j) &&
+    ((List.finRange 12).all fun j => decV j == secretVec12 j) &&
+    decodeMatrix 4 4 17 [] 2 3 == 0 &&
+    decodeZModVec 4 17 [] 3 == 0
+
+-- 4. Compiled `reduceNormalDecision` at `n = 12, m = 4, q = 17` produces a `4 x 13` transformed
+-- error-secret batch `[A' * e1 + e2 | A']` whose secret is `topVec noiseVec16`.
+#guard
+  let word := encMatrix 16 13 17 (LWE.publicMatrix fullSampleA16x12 secretVec12 noiseVec16)
+  let e1 := topVec (m := 4) (n := 12) noiseVec16
+  let e2 := bottomVec (m := 4) (n := 12) noiseVec16
+  let checkTransformed : List Bool → ProbComp Bool := fun w' =>
+    let Ab' := decodeMatrix 4 13 17 w'
+    let ok :=
+      decide ((decodeZModRows 17 w').length = 4) &&
+      (List.finRange 4).all fun i =>
+        let b' := Ab' i 0
+        let aDotE1 := (List.finRange 12).foldl (fun acc j => acc + Ab' i j.succ * e1 j) 0
+        let nonZeroRow := (List.finRange 12).any fun j => Ab' i j.succ != 0
+        b' == aDotE1 + e2 i && nonZeroRow
+    pure ok
+  checkPureBool (reduceNormalDecision (n := 12) (m := 4) (q := 17) checkTransformed word) true
+
+-- 5. Compiled `reduceNormalSearch` at `n = 12, m = 4, q = 17` recovers the exact uniform secret
+-- encoding `encZModVec 12 17 secretVec12` when the oracle returns the top error vector `e1`.
+#guard
+  let word := encMatrix 16 13 17 (LWE.publicMatrix fullSampleA16x12 secretVec12 noiseVec16)
+  let e1Word := encZModVec 12 17 (topVec (m := 4) (n := 12) noiseVec16)
+  let oracle : List Bool → ProbComp (List Bool) := fun w' =>
+    if (decodeZModRows 17 w').length == 4 then pure e1Word else pure []
+  checkPureBits (reduceNormalSearch (n := 12) (m := 4) (q := 17) oracle word)
+    (encZModVec 12 17 secretVec12)
+
+-- 6. Both compiled reductions abort cleanly (`pure false` and `pure []`) on a singular `12 x 12`
+-- top block without invoking the inner adversary.
+#guard
+  let badWord := encMatrix 16 13 17 (LWE.publicMatrix singularSampleA16x12 secretVec12 noiseVec16)
+  checkPureBool (reduceNormalDecision (n := 12) (m := 4) (q := 17) (fun _ => pure true) badWord)
+      false &&
+    checkPureBits (reduceNormalSearch (n := 12) (m := 4) (q := 17)
+      (fun _ => pure [true]) badWord) []
+
+end CompiledNormalFormRegressions
+
 end CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
