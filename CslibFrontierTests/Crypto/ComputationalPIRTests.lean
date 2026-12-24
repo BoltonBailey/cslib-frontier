@@ -373,10 +373,12 @@ example :
     (hcard ▸ (Protocols.PIR.download (Fin 32 × Fin 32 × Fin 2)).card_le_communication
       (Protocols.PIR.isCorrect_download _) (Protocols.PIR.isPrivate_download _))
 
-/-- Unconditional joint non-vacuity witness for `lweBlockFamily` with `n κ = 1`, `w κ = κ + 8`,
-`η κ = 1`, `s κ = 3 * κ + 1`, and `B κ = 2`: zero-error correctness, worst-case wire bound
-`2 * (3 * κ + 1) * 2 * (κ + 8)`, eventual strict sublinearity `< (3 * κ + 1) ^ 2 * 2` (for all
-`κ ≥ 16`), and full honest-party efficiency hold simultaneously. -/
+/-- Unconditional joint non-vacuity and negative sublinearity-separation witness for
+`lweBlockFamily` with `n κ = 1`, `w κ = κ + 8`, `η κ = 1`, `s κ = 3 * κ + 1`, and `B κ = 2`:
+zero-error correctness, worst-case wire bound `2 * (3 * κ + 1) * 2 * (κ + 8)`, eventual nontrivial
+communication `< (3 * κ + 1) ^ 2 * 2` (for all `κ ≥ 16`), and full honest-party efficiency hold
+simultaneously, while `C κ` is NOT `o(s κ ^ 2 * B κ)` (`C κ / N κ → 2 / 3`, witnessing that the
+`C κ < s κ ^ 2 * B κ` nontriviality clause alone admits `Θ(N)` communication). -/
 example :
     let n : ℕ → ℕ := fun _ => 1
     let w : ℕ → ℕ := fun κ => κ + 8
@@ -386,6 +388,8 @@ example :
     let P := lweBlockFamily n w η s B
     P.IsCorrect ∧ P.HasCommBound (fun κ => 2 * s κ * (n κ + 1) * w κ) ∧
       (∀ᶠ κ in Filter.atTop, 2 * s κ * (n κ + 1) * w κ < s κ ^ 2 * B κ) ∧
+      ¬ ((fun κ => ((2 * s κ * (n κ + 1) * w κ : ℕ) : ℝ)) =o[Filter.atTop]
+          (fun κ => ((s κ ^ 2 * B κ : ℕ) : ℝ))) ∧
       P.IsEfficient (fun κ => encFinNat (s κ ^ 2))
         (fun κ => encFinFn (s κ ^ 2) (encFinFn (B κ) encBool))
         (fun κ => encFinFn (B κ) encBool) := by
@@ -396,7 +400,7 @@ example :
   have hs : ComputableInPolyTime s encUnary encUnary := by realize_ppt
   have hB : ComputableInPolyTime B encUnary encUnary := ComputableInPolyTime.const 2
   refine ⟨isCorrect_lweBlockFamily fun κ => ?_, hasCommBound_lweBlockFamily n w η s B,
-    eventually_lweBlockFamilyComm_lt_dbBits ?_, isEfficient_lweBlockFamily hn hw hη hs hB⟩
+    eventually_lweBlockFamilyComm_lt_dbBits ?_, ?_, isEfficient_lweBlockFamily hn hw hη hs hB⟩
   · refine ⟨by dsimp [B, w]; omega, ?_⟩
     have hpow : κ + 1 ≤ 2 ^ κ := Nat.lt_two_pow_self
     have h2 : 2 ^ (κ + 8) = 2 ^ κ * 256 := by rw [pow_add]; norm_num
@@ -405,6 +409,84 @@ example :
     omega
   · rw [Filter.eventually_atTop]
     exact ⟨16, fun κ hκ => by dsimp only [n, w, s, B]; omega⟩
+  · intro ho
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp (ho.bound (by norm_num : (0 : ℝ) < 1 / 2))
+    have hbound := hN N le_rfl
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _)] at hbound
+    have hlin : (2 : ℝ) * (((3 * N + 1) ^ 2 * 2 : ℕ) : ℝ) <
+        3 * ((2 * (3 * N + 1) * (1 + 1) * (N + 8) : ℕ) : ℝ) := by
+      exact_mod_cast (show 2 * ((3 * N + 1) ^ 2 * 2) < 3 * (2 * (3 * N + 1) * (1 + 1) * (N + 8)) by
+        nlinarith)
+    dsimp only [n, w, s, B] at hbound
+    linarith
+
+/-- Positive growing-dimension polynomial-modulus `o(N)` witness for
+`lweBlockFamily_secure_nontrivial_efficient` and `lweBlockFamilyComm_isLittleO_dbBits`
+(`n κ = κ + 1`, `η κ = κ + 1`, `w κ = 4 * (encNat (κ + 1)).length + 3`, `s κ = (κ + 1) ^ 3`,
+`B κ = 1`, with polynomial modulus `2 ^ w κ = Θ(κ ^ 4)` and `C κ = O(κ ^ 4 log κ) = o(κ ^ 6)`). -/
+example :
+    let n : ℕ → ℕ := fun κ => κ + 1
+    let w : ℕ → ℕ := fun κ => 4 * (encNat (κ + 1)).length + 3
+    let η : ℕ → ℕ := fun κ => κ + 1
+    let s : ℕ → ℕ := fun κ => (κ + 1) ^ 3
+    let B : ℕ → ℕ := fun _ => 1
+    let P := lweBlockFamily n w η s B
+    let C := fun κ => 2 * s κ * (n κ + 1) * w κ
+    ((fun κ => (C κ : ℝ)) =o[Filter.atTop] (fun κ => ((s κ ^ 2 * B κ : ℕ) : ℝ))) ∧
+      (DecisionLWE n s w (fun κ => LWE.noiseLaw (w κ) (η κ)) →
+        P.IsCorrect ∧ P.IsChosenIndexPrivate (fun κ => encFinNat (s κ ^ 2)) ∧ P.HasCommBound C ∧
+          (∀ᶠ κ in Filter.atTop, C κ < s κ ^ 2 * B κ) ∧
+          P.IsEfficient (fun κ => encFinNat (s κ ^ 2))
+            (fun κ => encFinFn (s κ ^ 2) (encFinFn (B κ) encBool))
+            (fun κ => encFinFn (B κ) encBool)) := by
+  intro n w η s B P C
+  have hlen : ComputableInPolyTime (fun κ => (encNat (κ + 1)).length) encUnary encUnary :=
+    (ComputableInPolyTime.encoding_length encNat).comp
+      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt))
+  have hn : ComputableInPolyTime n encUnary encUnary := by realize_ppt [n]
+  have hw : ComputableInPolyTime w encUnary encUnary := by realize_ppt [w]
+  have hη : ComputableInPolyTime η encUnary encUnary := by realize_ppt [η]
+  have hs : ComputableInPolyTime s encUnary encUnary := by realize_ppt [s]
+  have hB : ComputableInPolyTime B encUnary encUnary := ComputableInPolyTime.const 1
+  have hle (κ : ℕ) : 2 * (n κ + 1) * w κ ≤ 28 * (κ + 1) ^ 2 := by
+    have hsize : (encNat (κ + 1)).length ≤ κ + 1 := by
+      rw [encNat_apply, Nat.size_eq_bits_len]
+      exact Nat.size_le_self (κ + 1)
+    dsimp only [n, w]
+    nlinarith
+  have ho_row : (fun κ => ((2 * (n κ + 1) * w κ : ℕ) : ℝ)) =o[Filter.atTop]
+      (fun κ => ((s κ * B κ : ℕ) : ℝ)) := by
+    rw [Asymptotics.isLittleO_iff]
+    intro c hc
+    obtain ⟨N, hN⟩ := exists_nat_gt (28 / c)
+    filter_upwards [Filter.eventually_ge_atTop N] with κ hκ
+    rw [Real.norm_of_nonneg (Nat.cast_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _)]
+    have h1 : ((2 * (n κ + 1) * w κ : ℕ) : ℝ) ≤ 28 * ((κ : ℝ) + 1) ^ 2 := by exact_mod_cast hle κ
+    have hNc : (28 : ℝ) < (N : ℝ) * c := (div_lt_iff₀ hc).mp hN
+    have hNκ : (N : ℝ) ≤ (κ : ℝ) := Nat.cast_le.mpr hκ
+    have hsB : ((s κ * B κ : ℕ) : ℝ) = ((κ : ℝ) + 1) * ((κ : ℝ) + 1) ^ 2 := by
+      dsimp only [s, B]
+      push_cast
+      ring
+    rw [hsB]
+    nlinarith [sq_nonneg ((κ : ℝ) + 1)]
+  refine ⟨lweBlockFamilyComm_isLittleO_dbBits ho_row, fun hLWE =>
+    lweBlockFamily_secure_nontrivial_efficient (fun κ => ⟨by dsimp [B, w]; omega, ?_⟩) hLWE ?_
+      hn hw hη hs hB⟩
+  · have hlt : κ + 1 < 2 ^ (encNat (κ + 1)).length := by
+      rw [encNat_apply, Nat.size_eq_bits_len]
+      exact Nat.lt_size_self (κ + 1)
+    dsimp only [w, η, s, B]
+    calc 2 ^ (1 + 1) * ((κ + 1) ^ 3 * (2 ^ 1 - 1) * (κ + 1))
+        = 4 * (κ + 1) ^ 4 := by ring
+      _ < 4 * (2 ^ (encNat (κ + 1)).length) ^ 4 :=
+          Nat.mul_lt_mul_of_pos_left (Nat.pow_lt_pow_left hlt (by decide)) (by decide)
+      _ < 2 ^ (4 * (encNat (κ + 1)).length + 3) := by
+          rw [← pow_mul, mul_comm _ 4, pow_add]
+          have := Nat.one_le_two_pow (n := 4 * (encNat (κ + 1)).length)
+          omega
+  · filter_upwards [Filter.eventually_ge_atTop 28] with κ hκ
+    exact (hle κ).trans_lt (by dsimp only [s, B]; nlinarith)
 
 end CslibFrontierTests.Crypto.ComputationalPIRLWE
 

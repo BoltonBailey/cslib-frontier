@@ -47,17 +47,21 @@ centered-binomial noise parameter `η κ`.
 * `Cslib.Crypto.Protocols.PIR.Computational.hasCommBound_lweBlockFamily`: worst-case one-round
   wire bound `2 * s κ * (n κ + 1) * w κ` bits.
 * `Cslib.Crypto.Protocols.PIR.Computational.lweBlockFamilyComm_lt_dbBits`,
-  `Cslib.Crypto.Protocols.PIR.Computational.eventually_lweBlockFamilyComm_lt_dbBits`: strict
-  sublinearity `2 * s κ * (n κ + 1) * w κ < s κ ^ 2 * B κ` whenever
-  `2 * (n κ + 1) * w κ < s κ * B κ`.
+  `Cslib.Crypto.Protocols.PIR.Computational.eventually_lweBlockFamilyComm_lt_dbBits`: nontrivial
+  communication `2 * s κ * (n κ + 1) * w κ < s κ ^ 2 * B κ` (strictly below database bit size)
+  whenever `2 * (n κ + 1) * w κ < s κ * B κ`.
+* `Cslib.Crypto.Protocols.PIR.Computational.lweBlockFamilyComm_isLittleO_dbBits`: asymptotic
+  `o(N)` sublinear communication `2 * s κ * (n κ + 1) * w κ = o(s κ ^ 2 * B κ)` whenever
+  `2 * (n κ + 1) * w κ = o(s κ * B κ)`.
 * `Cslib.Crypto.Protocols.PIR.Computational.isPPTOn_query_lweBlockFamily`,
   `Cslib.Crypto.Protocols.PIR.Computational.computableInPolyTime_answer_lweBlockFamily`,
   `Cslib.Crypto.Protocols.PIR.Computational.computableInPolyTime_reconstruct_lweBlockFamily`,
   `Cslib.Crypto.Protocols.PIR.Computational.isEfficient_lweBlockFamily`: full honest-party
   efficiency (`SingleServerCPIRFamily.IsEfficient`).
-* `Cslib.Crypto.Protocols.PIR.Computational.lweBlockFamily_secure_sublinear_efficient`:
-  simultaneous headline theorem combining correctness, adaptive chosen-index privacy, worst-case
-  communication bound, eventual sublinearity, and full honest-party efficiency.
+* `Cslib.Crypto.Protocols.PIR.Computational.lweBlockFamily_secure_nontrivial_efficient`:
+  simultaneous theorem combining correctness, adaptive chosen-index privacy, worst-case
+  communication bound, eventual nontrivial communication `< s κ ^ 2 * B κ`, and full honest-party
+  efficiency.
 
 ## References
 
@@ -188,7 +192,7 @@ theorem isChosenIndexPrivate_lweBlockFamily {n w η s B : ℕ → ℕ}
       simpa only [encFinNat_apply, ofBits_encNat] using
         eval_serverQuery_lweBlockFamily n w η s B κ i
 
-/-! ### 3. Communication Bounds and Sublinearity -/
+/-! ### 3. Communication Bounds, Nontriviality, and Asymptotic Sublinearity -/
 
 /-- **Worst-case one-round wire bound of `lweBlockFamily`**: `2 * s κ * (n κ + 1) * w κ` bits. -/
 theorem hasCommBound_lweBlockFamily (n w η s B : ℕ → ℕ) :
@@ -197,8 +201,8 @@ theorem hasCommBound_lweBlockFamily (n w η s B : ℕ → ℕ) :
     (hasCommBound_lweBlockMatrixCPIR n w η (s κ) (s κ) (B κ)).comap).mono fun κ => ?_
   linarith
 
-/-- **Sublinearity of `lweBlockFamily`**: whenever `2 * (n κ + 1) * w κ < s κ * B κ`, the
-worst-case wire bound `2 * s κ * (n κ + 1) * w κ` is strictly less than the database bit size
+/-- **Nontrivial communication of `lweBlockFamily`**: whenever `2 * (n κ + 1) * w κ < s κ * B κ`,
+the worst-case wire bound `2 * s κ * (n κ + 1) * w κ` is strictly less than the database bit size
 `s κ ^ 2 * B κ`. -/
 theorem lweBlockFamilyComm_lt_dbBits {n w s B : ℕ → ℕ} {κ : ℕ}
     (h : 2 * (n κ + 1) * w κ < s κ * B κ) :
@@ -212,11 +216,29 @@ theorem lweBlockFamilyComm_lt_dbBits {n w s B : ℕ → ℕ} {κ : ℕ}
     _ < s κ * (s κ * B κ) := Nat.mul_lt_mul_of_pos_left h hs
     _ = s κ ^ 2 * B κ := by ring
 
-/-- **Eventual sublinearity of `lweBlockFamily`**. -/
+/-- **Eventual nontrivial communication of `lweBlockFamily`** (strictly below database bit size
+`s κ ^ 2 * B κ`; `< s κ ^ 2 * B κ` alone still admits `Θ(s κ ^ 2 * B κ)` schedules, see
+`lweBlockFamilyComm_isLittleO_dbBits` for `o(N)` sublinearity). -/
 theorem eventually_lweBlockFamilyComm_lt_dbBits {n w s B : ℕ → ℕ}
     (h : ∀ᶠ κ in Filter.atTop, 2 * (n κ + 1) * w κ < s κ * B κ) :
     ∀ᶠ κ in Filter.atTop, 2 * s κ * (n κ + 1) * w κ < s κ ^ 2 * B κ :=
   h.mono fun _ hκ => lweBlockFamilyComm_lt_dbBits hκ
+
+/-- **Asymptotic `o(N)` sublinear communication of `lweBlockFamily`**: whenever
+`2 * (n κ + 1) * w κ = o(s κ * B κ)`, the worst-case wire bound `2 * s κ * (n κ + 1) * w κ` is
+`o(s κ ^ 2 * B κ)` in the database bit size. -/
+theorem lweBlockFamilyComm_isLittleO_dbBits {n w s B : ℕ → ℕ}
+    (h : (fun κ => ((2 * (n κ + 1) * w κ : ℕ) : ℝ)) =o[Filter.atTop]
+      (fun κ => ((s κ * B κ : ℕ) : ℝ))) :
+    (fun κ => ((2 * s κ * (n κ + 1) * w κ : ℕ) : ℝ)) =o[Filter.atTop]
+      (fun κ => ((s κ ^ 2 * B κ : ℕ) : ℝ)) := by
+  have hmul := (Asymptotics.isBigO_refl (fun κ => (s κ : ℝ)) Filter.atTop).mul_isLittleO h
+  refine hmul.congr' (Filter.Eventually.of_forall fun κ => ?_)
+    (Filter.Eventually.of_forall fun κ => ?_)
+  · push_cast
+    ring
+  · push_cast
+    ring
 
 /-! ### 4. Honest-Party Efficiency -/
 
@@ -396,15 +418,17 @@ theorem isEfficient_lweBlockFamily {n w η s B : ℕ → ℕ}
   answer_polyTime := computableInPolyTime_answer_lweBlockFamily η B hn hw hs
   reconstruct_polyTime := computableInPolyTime_reconstruct_lweBlockFamily η hn hw hs hB
 
-/-! ### 5. Simultaneous Headline Theorem -/
+/-! ### 5. Simultaneous Security, Nontriviality, and Efficiency Theorem -/
 
-/-- **Headline: secure, sublinear-communication, efficient growing LWE block-matrix cPIR family**:
+/-- **Secure, nontrivial-communication, efficient growing LWE block-matrix cPIR family**:
 simultaneously establishes zero-error correctness, adaptive chosen-index privacy over
 `Fin (s κ ^ 2)` (via a two-hop reduction to
 `DecisionLWE n s w (fun κ => LWE.noiseLaw (w κ) (η κ))`), worst-case wire bound
-`2 * s κ * (n κ + 1) * w κ`, eventual strict sublinearity `< s κ ^ 2 * B κ`, and full honest-party
-efficiency (`IsEfficient`). -/
-theorem lweBlockFamily_secure_sublinear_efficient {n w η s B : ℕ → ℕ}
+`2 * s κ * (n κ + 1) * w κ`, eventual nontrivial communication strictly below database bit size
+`s κ ^ 2 * B κ` (pair with `lweBlockFamilyComm_isLittleO_dbBits` when
+`2 * (n κ + 1) * w κ = o(s κ * B κ)` for `o(N)` sublinearity), and full honest-party efficiency
+(`IsEfficient`). -/
+theorem lweBlockFamily_secure_nontrivial_efficient {n w η s B : ℕ → ℕ}
     (hnoise : ∀ κ, B κ < w κ ∧ 2 ^ (B κ + 1) * (s κ * (2 ^ B κ - 1) * η κ) < 2 ^ w κ)
     (hLWE : DecisionLWE n s w (fun κ => LWE.noiseLaw (w κ) (η κ)))
     (hsub : ∀ᶠ κ in Filter.atTop, 2 * (n κ + 1) * w κ < s κ * B κ)
