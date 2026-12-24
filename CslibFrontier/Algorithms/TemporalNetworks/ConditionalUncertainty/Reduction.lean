@@ -10,6 +10,8 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Basic
 public import Mathlib.Data.Fintype.Sum
+public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Squeeze
 import Mathlib.Basic.Finite.Sum
 import Mathlib.Tactic.Abel
 
@@ -22,6 +24,9 @@ passed. If the result is `true`, the link ends then, and otherwise after its gre
 new network has a viable dynamic strategy exactly when the old one has
 (`CSTNU.toConditional_iff`), with the same horizon. This gives a
 checker, `CSTNU.isControllable` in `ConditionalUncertainty.Checker`.
+
+The time by which a strategy has to end makes no difference if it is long enough
+(`CSTNU.isDynamicallyControllable_iff_exists`).
 
 ## Proof
 
@@ -42,6 +47,9 @@ For the least and the greatest durations, the two networks have the same strateg
 observation is known when the link ends at the latest. If it says that the link ends at once, the
 end is seen at the same time.
 
+For the horizon, every gap between consecutive times of a run that is longer than `M` is shortened
+to `M`, as in `Conditional.Horizon`. No link takes longer than `M`, so the durations stay the same.
+
 ## Relation to the source
 
 The conversion is that of Section 5 (Algorithm 1) of
@@ -53,6 +61,11 @@ The conversion is that of Section 5 (Algorithm 1) of
   observations, and strategies that react to the end of a link only at a later time. The proof here
   is not from the source.
 * Definitions differ as described in `ConditionalUncertainty.Basic`.
+* Algorithm 2 of the source uses the horizon `M * n`, for the number `n` of time-points and the
+  largest absolute value `M` of a negative edge, without a proof that this is enough for networks
+  with uncertain durations. Algorithm 1 uses the same formula for the converted network, and refers
+  to a result for rational bounds. Here `(n - 1) • M` is shown to be enough for the network itself,
+  if `M` is also at least every greatest duration.
 * Algorithm 2 of the source, which works on the network itself, is in
   `ConditionalUncertainty.PropagationChecker`. Running times are not covered.
 
@@ -69,6 +82,7 @@ example `overlap` in `Uncertainty.BackPropagation`.
 * `CSTNU.isDynamicallyControllableOn_extremes_iff`: only the least and the greatest durations
   matter.
 * `CSTNU.toConditional_iff`: the conversion preserves dynamic controllability.
+* `CSTNU.isDynamicallyControllable_iff_exists`: a horizon that is long enough.
 
 ## References
 
@@ -526,6 +540,140 @@ private theorem Good.controllable [Finite V] {h : G} (hg : N.Good h Ω κ)
   · rw [pos_other (by simpa using hq), pos_other (by simpa using hq)]
 end OfKey
 
+
+/-! ### A long enough horizon -/
+
+section Horizon
+variable [Fintype V]
+
+open Classical in
+/-- The keys after every gap between the times of a run is shortened to at most `M`. -/
+private noncomputable def squeezeKey (M : G) (κ : (P → Bool) → (K → G) → V → G ×ₗ ℕ∞)
+    (s : P → Bool) (ω : K → G) (x : V) : G ×ₗ ℕ∞ :=
+  toLex (CSTN.squeeze M (Finset.univ.image fun v => (ofLex (κ s ω v)).1) (ofLex (κ s ω x)).1,
+    (ofLex (κ s ω x)).2)
+
+/-- Shortening keeps the order within a run. -/
+private theorem squeezeKey_lt {M : G} (hM : 0 < M) {s : P → Bool} {ω : K → G} {x y : V}
+    (h : κ s ω x < κ s ω y) : squeezeKey M κ s ω x < squeezeKey M κ s ω y := by
+  classical
+  rw [Prod.Lex.lt_iff] at h ⊢
+  rcases h with h | ⟨h, h'⟩
+  · exact .inl (CSTN.squeeze_lt_squeeze hM (Finset.mem_image_of_mem _ (Finset.mem_univ x)) h)
+  · exact .inr ⟨congrArg (CSTN.squeeze M _) h, h'⟩
+
+private theorem squeezeKey_lt_iff {M : G} (hM : 0 < M) {s : P → Bool} {ω : K → G} {x y : V} :
+    squeezeKey M κ s ω x < squeezeKey M κ s ω y ↔ κ s ω x < κ s ω y := by
+  refine ⟨fun h => ?_, squeezeKey_lt hM⟩
+  by_contra hle
+  rcases (not_lt.mp hle).lt_or_eq with e | e
+  · exact lt_asymm h (squeezeKey_lt hM e)
+  · exact h.ne (by simp [squeezeKey, e])
+
+/-- A distance of at most `M` is kept. -/
+private theorem squeezeKey_add {M d : G} (hM : 0 ≤ M) (hd : 0 ≤ d) (hdM : d ≤ M) {s : P → Bool}
+    {ω : K → G} {x y : V} (h : (ofLex (κ s ω y)).1 = (ofLex (κ s ω x)).1 + d) :
+    (ofLex (squeezeKey M κ s ω y)).1 = (ofLex (squeezeKey M κ s ω x)).1 + d := by
+  classical
+  have mem : ∀ v, (ofLex (κ s ω v)).1 ∈ Finset.univ.image fun v => (ofLex (κ s ω v)).1 :=
+    fun v => Finset.mem_image_of_mem _ (Finset.mem_univ v)
+  have h₁ := CSTN.squeeze_le_add hM (mem x) (mem y) (w := (d : WithTop G))
+    (WithTop.coe_le_coe.mpr ((neg_nonpos.mpr hM).trans hd)) (by exact_mod_cast h.le)
+  have h₂ := CSTN.squeeze_le_add hM (mem y) (mem x) (w := ((-d : G) : WithTop G))
+    (WithTop.coe_le_coe.mpr (neg_le_neg hdM)) (by rw [h]; norm_cast; simp)
+  norm_cast at h₁ h₂
+  exact le_antisymm h₁ (le_add_neg_iff_add_le.mp h₂)
+
+omit [IsOrderedAddMonoid G] in
+/-- If two runs agree on `x` and on everything before it, they still agree on `x`. -/
+private theorem squeezeKey_congr {M : G} {s s' : P → Bool} {ω ω' : K → G} {x : V}
+    (hx : κ s' ω' x = κ s ω x)
+    (h : ∀ v, κ s ω v < κ s ω x ∨ κ s' ω' v < κ s ω x → κ s' ω' v = κ s ω v) :
+    squeezeKey M κ s' ω' x = squeezeKey M κ s ω x := by
+  unfold squeezeKey
+  rw [hx]
+  refine congrArg (fun t => toLex (t, _)) (CSTN.squeeze_congr fun a ha => ?_)
+  simp only [Finset.mem_image, Finset.mem_univ, true_and]
+  constructor
+  · rintro ⟨v, rfl⟩
+    exact ⟨v, by rw [h v (.inr (Prod.Lex.lt_iff.mpr (.inl ha)))]⟩
+  · rintro ⟨v, rfl⟩
+    exact ⟨v, by rw [h v (.inl (Prod.Lex.lt_iff.mpr (.inl ha)))]⟩
+
+/-- Shortened keys are still causal. No link takes longer than `M`, so its duration is kept. -/
+private theorem Causal.squeeze [Finite K] {M : G} (hM : 0 < M) (h : N.Causal Ω κ)
+    (hpos : ∀ ω ∈ Ω, ∀ k, 0 < ω k) (hle : ∀ ω ∈ Ω, ∀ k, ω k ≤ M) :
+    N.Causal Ω (squeezeKey M κ) where
+  follows s ω hω k := by
+    have e := squeezeKey_add (κ := κ) (s := s) (ω := ω) (x := N.act k) (y := N.tgt k) hM.le
+      (hpos ω hω k).le (hle ω hω k) (by simp [h.follows s ω hω k])
+    refine ofLex.injective (Prod.ext e ?_)
+    simp [squeezeKey, h.follows s ω hω k]
+  causal s s' ω hω ω' hω' x hx hall hp hk := by
+    replace hp : ∀ p, κ s ω (N.obs p) < κ s ω x → s p = s' p := fun p hlt =>
+      hp p (squeezeKey_lt hM hlt)
+    replace hk : ∀ k, κ s ω (N.tgt k) < κ s ω x → ω k = ω' k := fun k hlt =>
+      hk k (squeezeKey_lt hM hlt)
+    -- A link that ends before `x` in the other run also does so in this one.
+    have ends : ∀ k, κ s' ω' (N.tgt k) < κ s ω x → κ s ω (N.tgt k) < κ s ω x := by
+      by_contra! hne
+      obtain ⟨k, ⟨hk₁, hk₂⟩, hmin⟩ :=
+        (Set.toFinite {k | κ s' ω' (N.tgt k) < κ s ω x ∧
+          κ s ω x ≤ κ s ω (N.tgt k)}).exists_minimalFor (fun k => κ s' ω' (N.tgt k)) _ hne
+      -- Before the first link for which this fails, the runs are the same.
+      have ag : ∀ v, κ s ω v < κ s' ω' (N.tgt k) ∨ κ s' ω' v < κ s' ω' (N.tgt k) →
+          κ s' ω' v = κ s ω v := fun v hv =>
+        h.agree hpos hω hω' (fun p h₁ _ => hp p (h₁.trans hk₁)) (fun j hj => hk j <| by
+          rcases hj with hj | hj
+          · exact hj.trans hk₁
+          · by_contra hj'
+            exact absurd (hmin ⟨hj.trans hk₁, not_lt.mp hj'⟩ hj.le) (not_le.mpr hj)) hv
+      have ha' := h.act_lt (s := s') hω' (hpos ω' hω' k)
+      have ha : κ s' ω' (N.act k) = κ s ω (N.act k) := ag _ (.inr ha')
+      have hsa : squeezeKey M κ s' ω' (N.act k) = squeezeKey M κ s ω (N.act k) :=
+        squeezeKey_congr ha fun v hv => ag v (by
+          rw [← ha] at hv
+          exact hv.imp ha'.trans' ha'.trans')
+      have hax := time_le (ha ▸ ha'.trans hk₁)
+      have hxe := Prod.Lex.monotone_fst _ _ hk₂
+      rw [h.follows s ω hω] at hxe
+      -- Everything between the start of the link and `x` takes at most `M`.
+      have ex := squeezeKey_add (κ := κ) (s := s) (ω := ω) (x := N.act k) (y := x) hM.le
+        (sub_nonneg.mpr hax) (sub_le_iff_le_add'.mpr (hxe.trans (by simpa using hle ω hω k)))
+        (add_sub_cancel _ _).symm
+      have et := squeezeKey_add (κ := κ) (s := s') (ω := ω') (x := N.act k) (y := N.tgt k) hM.le
+        (hpos ω' hω' k).le (hle ω' hω' k) (by simp [h.follows s' ω' hω' k])
+      have hlt : squeezeKey M κ s' ω' (N.tgt k) < squeezeKey M κ s ω x := by
+        have := hk₁
+        rw [h.follows s' ω' hω', ha, Prod.Lex.lt_iff] at this
+        rw [Prod.Lex.lt_iff, et, ex, hsa]
+        rcases this with e | ⟨e, e'⟩
+        · exact .inl (by simpa [lt_sub_iff_add_lt'] using e)
+        · exact .inr ⟨by simp [← e], by simpa [squeezeKey, h.follows s' ω' hω'] using e'⟩
+      exact absurd ((squeezeKey_lt_iff hM).mp (hall _ (.inr hlt) ▸ hlt)) (not_lt.mpr hk₂)
+    have hk' : ∀ k, κ s ω (N.tgt k) < κ s ω x ∨ κ s' ω' (N.tgt k) < κ s ω x → ω k = ω' k :=
+      fun k hlt => hk k (hlt.elim id (ends k))
+    exact squeezeKey_congr (h.agree_at hpos hω hω' hx (fun p h₁ _ => hp p h₁) hk') fun v hv =>
+      h.agree hpos hω hω' (fun p h₁ _ => hp p h₁) hk' hv
+
+/-- Shortened keys still meet all constraints, and end early. -/
+private theorem Good.squeeze [Finite K] {h M H : G} (hM : 0 < M) (hg : N.Good h Ω κ)
+    (hpos : ∀ ω ∈ Ω, ∀ k, 0 < ω k) (hle : ∀ ω ∈ Ω, ∀ k, ω k ≤ M)
+    (hc : ∀ x y l, ((-M : G) : WithTop G) ≤ N.con x y l) (hH : (Fintype.card V - 1) • M ≤ H) :
+    N.Good H Ω (squeezeKey M κ) := by
+  classical
+  have mem : ∀ s ω v, (ofLex (κ s ω v)).1 ∈ Finset.univ.image fun v => (ofLex (κ s ω v)).1 :=
+    fun s ω v => Finset.mem_image_of_mem _ (Finset.mem_univ v)
+  refine ⟨hg.toCausal.squeeze hM hpos hle, fun s ω hω => ?_, fun s ω hω x => ?_,
+    fun s ω hω x => ?_, fun s ω hω x y l hl => ?_, hg.obs_lt, hg.other⟩
+  · refine CSTN.squeeze_eq_zero fun a ha => ?_
+    obtain ⟨v, -, rfl⟩ := Finset.mem_image.mp ha
+    exact (hg.zero s ω hω).trans_le (hg.nonneg s ω hω v)
+  · exact CSTN.squeeze_nonneg hM.le (mem s ω x)
+  · exact (CSTN.squeeze_le_nsmul hM.le (mem s ω x) Finset.card_image_le).trans hH
+  · exact CSTN.squeeze_le_add hM.le (mem s ω x) (mem s ω y) (hc x y l) (hg.meets s ω hω x y l hl)
+
+end Horizon
 
 /-! ### All durations -/
 
@@ -1011,6 +1159,34 @@ theorem toConditional_iff [Finite V] {h : G} (hN : N.WellFormed) :
       (fun _ k => k.elim) fun _ _ k => k.elim
 
 end Convert
+
+/-- **A long enough horizon makes no difference.** Let `M` be at least every greatest duration, and
+let no constraint have a bound below `-M`. If a network with `n` time-points has a viable dynamic
+strategy, then it has one that ends by `(n - 1) • M`. -/
+theorem isDynamicallyControllable_iff_exists [Finite V] (hN : N.WellFormed) {M H : G} (hM : 0 ≤ M)
+    (hc : ∀ x y l, ((-M : G) : WithTop G) ≤ N.con x y l) (hu : ∀ k, N.upper k ≤ M)
+    (hH : (Nat.card V - 1) • M ≤ H) :
+    N.IsDynamicallyControllable H ↔ ∃ h, N.IsDynamicallyControllable h := by
+  classical
+  have := Fintype.ofFinite V
+  rcases hM.eq_or_lt with rfl | hM
+  · -- There are no links and no delays, so everything can be executed at `0`.
+    have : IsEmpty K := ⟨fun k =>
+      absurd ((hN.lower_pos k).trans_le (hN.lower_le_upper k)) (not_lt.mpr (hu k))⟩
+    have : Finite P := Finite.of_injective _ hN.obs_injective
+    obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin P
+    refine ⟨fun h => ⟨H, h⟩, fun _ => ⟨fun _ => ⟨fun _ _ => 0, fun _ p => e p⟩,
+      ⟨fun _ _ => ⟨fun _ => rfl, fun _ _ => le_rfl, fun _ _ => by simpa using hH,
+        fun _ x y l _ => by simpa using hc x y l⟩, fun _ _ _ => isEmptyElim⟩,
+      ⟨fun _ _ _ => Fin.val_injective.comp e.injective, fun _ _ _ _ _ h => absurd h (lt_irrefl _),
+        fun _ _ _ _ _ _ _ _ _ _ => ⟨rfl, rfl⟩⟩⟩⟩
+  · refine ⟨fun h => ⟨H, h⟩, fun ⟨h, σ, hv, hd⟩ => ?_⟩
+    have hpos : ∀ ω ∈ {ω | N.links.IsSituation ω}, ∀ k, 0 < ω k := fun ω hω k =>
+      (hN.lower_pos k).trans_le (hω k).1
+    have : Finite K := Finite.of_injective _ hN.tgt_injective
+    rw [Nat.card_eq_fintype_card] at hH
+    exact ((good_key hN.obs_injective hN.obs_ne_tgt hv hd).squeeze hM hpos
+      (fun ω hω k => (hω k).2.trans (hu k)) hc hH).controllable hN.obs_injective hN.obs_ne_tgt hpos
 
 end CSTNU
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Checker
 import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Propagation
+import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Reduction
 import CslibFrontier.Algorithms.TemporalNetworks.Saturation
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 import Mathlib.Algebra.Order.Archimedean.Basic
@@ -32,9 +33,8 @@ The program follows Algorithm 2 of [HunsbergerPosenato2018Complete][HunsbergerPo
 * A bound replaces a lower one for the same time-point, q-label and set of links. The source does
   not say how bounds are compared.
 * It also stops when a bound is above the horizon.
-* The horizon is `(n + m - 1) * M` for `n` time-points and `m` links. `M` is the longest delay that
-  a constraint requires, or the greatest duration of a link if that is longer. In the source it is
-  `n * M`.
+* The horizon is `(n - 1) * M` for `n` time-points. `M` is the longest delay that a constraint
+  requires, or the greatest duration of a link if that is longer. In the source it is `n * M`.
 * The source has real numbers as bounds. Here the program has integers, and its answer also holds
   for integer multiples of one positive number.
 * There is no claim about the running time. The table has `n * 4 ^ k * 2 ^ m` entries for `k`
@@ -128,7 +128,7 @@ private def maxDelay (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : ℕ :=
 /-- Decides whether a network with whole numbers as bounds has a viable dynamic strategy
 (`isControllableDirect_iff`), by the rules for uncertain durations. -/
 def isControllableDirect (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : Bool :=
-  N.propagate ((n + m - 1 : ℕ) * N.maxDelay)
+  N.propagate ((n - 1 : ℕ) * N.maxDelay)
 
 /-! ### Correctness -/
 
@@ -250,7 +250,7 @@ theorem isControllableDirect_iff (hN : N.WellFormed) :
       (CSTN.maxDelay_le_con x y l)
   · exact Int.self_le_toNat _ |>.trans (Int.ofNat_le.mpr ((Finset.le_sup
       (f := fun i => (N.upper i).toNat) (Finset.mem_univ i)).trans le_sup_right))
-  · rw [Nat.card_fin, Nat.card_fin, nsmul_eq_mul]
+  · rw [Nat.card_fin, nsmul_eq_mul]
 
 /-- Both programs give the same answer. -/
 theorem isControllableDirect_eq (hN : N.WellFormed) : N.isControllableDirect = N.isControllable :=
@@ -294,6 +294,30 @@ private example : (react 0 0).IsDynamicallyControllable 3 :=
 /-- The horizon can be too short for the greatest duration. -/
 private example : ¬ (react 0 0).IsDynamicallyControllable 2 := fun hc =>
   absurd ((propagate_iff (react_wellFormed 0 0)).mpr hc)
+    (by rw [propagate_eq 9 (b := false) (by decide +kernel)]; simp)
+
+/-- A link of duration 1 to 3 starts at `2`, which comes at least 3 after `0`. Here `(n - 1) * M` is
+6. -/
+private def late : CSTNU (Fin 3) (Fin 1) (Fin 1) ℤ where
+  zero := 0
+  obs := ![0]
+  con x y l := if x = 2 ∧ y = 0 ∧ l 0 = none then ((-3 : ℤ) : WithTop ℤ) else ⊤
+  act := ![2]
+  tgt := ![1]
+  lower := ![1]
+  upper := ![3]
+
+private theorem late_wellFormed : late.WellFormed :=
+  ⟨⟨fun _ => by simp [late], fun _ => by simp [late], fun _ _ _ => Subsingleton.elim _ _⟩,
+    fun _ _ _ => Subsingleton.elim _ _, fun _ _ => by simp [late]⟩
+
+/-- The horizon `(n - 1) * M` is enough. -/
+private example : late.IsDynamicallyControllable 6 :=
+  (propagate_iff late_wellFormed).mp (propagate_eq 9 (by decide +kernel))
+
+/-- An earlier horizon is too early. -/
+private example : ¬ late.IsDynamicallyControllable 5 := fun hc =>
+  absurd ((propagate_iff late_wellFormed).mpr hc)
     (by rw [propagate_eq 9 (b := false) (by decide +kernel)]; simp)
 
 /-- `2` cannot come at least 1 and at most 0 after the end. -/

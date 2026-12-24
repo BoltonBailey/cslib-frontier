@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
 public import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Basic
-public import Mathlib.SetTheory.Cardinal.Finite
-import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Horizon
 import CslibFrontier.Algorithms.TemporalNetworks.ConditionalUncertainty.Reduction
 import Mathlib.Tactic.Abel
 
@@ -59,9 +57,10 @@ proof is not from the source, which sketches the one of completeness.
   never better than that of `init`.
 * `init`, that no time is negative, is part of the initial network in the source.
 * The result here is for each horizon. For times without a given one, see
-  `isDynamicallyControllable_iff_exists`. The source uses `M * n`, for the number `n` of time-points
-  and the largest absolute value `M` of a negative edge, and does not prove that it is enough for
-  networks with uncertain durations. Here it is `(n + m - 1) • M`, for the number `m` of links.
+  `isDynamicallyControllable_iff_exists` in `ConditionalUncertainty.Reduction`. The source uses
+  `M * n`, for the number `n` of time-points and the largest absolute value `M` of a negative edge,
+  and does not prove that it is enough for networks with uncertain durations. There
+  `(n - 1) • M` is shown to be enough.
 * For two time-points and a label there is one bound. Strategies are as described in
   `ConditionalUncertainty.Basic`, and least durations are positive.
 * The source has real times. Here they lie in a linearly ordered commutative group, which for
@@ -78,7 +77,6 @@ proof is not from the source, which sketches the one of completeness.
 * `CSTNU.isDynamicallyControllable_iff`: the rules are sound and complete.
 * `CSTNU.IsDynamicallyControllable.not_hasContradiction`: they are sound, also if the group is not
   Archimedean.
-* `CSTNU.isDynamicallyControllable_iff_exists`: a horizon that is long enough.
 * `CSTNU.Bound.le_horizon`: without a contradiction, no bound is above the horizon.
 
 ## References
@@ -720,43 +718,6 @@ theorem isDynamicallyControllable_iff [Archimedean G] [Finite V] (hN : N.WellFor
   obtain ⟨b, B, e, h₁, h₂, -, h₃⟩ := found hN hb
   obtain ⟨m, rfl, -⟩ := exists_label (l := l ∘ .inl) h₂
   exact hc ⟨m, B, e, hd.trans_le h₁, h₃⟩
-
-omit [DecidableEq P] [DecidableEq K] in
-/-- **A long enough horizon makes no difference.** Let `M` be at least every greatest duration, and
-let no constraint have a bound below `-M`. If a network with `n` time-points and `m` links has a
-viable dynamic strategy, then it has one that ends by `(n + m - 1) • M`. -/
-theorem isDynamicallyControllable_iff_exists [Finite V] (hN : N.WellFormed) {M H : G} (hM : 0 ≤ M)
-    (hc : ∀ x y l, ((-M : G) : WithTop G) ≤ N.con x y l) (hu : ∀ k, N.upper k ≤ M)
-    (hH : (Nat.card V + Nat.card K - 1) • M ≤ H) :
-    N.IsDynamicallyControllable H ↔ ∃ h, N.IsDynamicallyControllable h := by
-  classical
-  have := Fintype.ofFinite V
-  have : Fintype P := Fintype.ofInjective _ hN.obs_injective
-  have : Fintype K := Fintype.ofInjective _ hN.tgt_injective
-  simp_rw [← toConditional_iff hN]
-  refine CSTN.isDynamicallyConsistent_iff_exists (hN.obs_injective.sumMap Function.injective_id) hM
-    (fun x y l => ?_) (by rwa [Nat.card_sum])
-  have h₁ : ∀ k, -M ≤ N.lower k := fun k =>
-    (neg_nonpos.mpr hM).trans (hN.lower_pos k).le
-  have h₂ : ∀ k, -M ≤ N.lower k - N.upper k := fun k => by
-    rw [neg_le_sub_iff_le_add]
-    exact (hu k).trans (le_add_of_nonneg_left (hN.lower_pos k).le)
-  have h₃ : ∀ k, -M ≤ -N.lower k := fun k =>
-    neg_le_neg ((hN.lower_le_upper k).trans (hu k))
-  have h₄ : ∀ k, -M ≤ N.upper k - N.lower k := fun k =>
-    (neg_nonpos.mpr hM).trans (sub_nonneg.mpr (hN.lower_le_upper k))
-  have h₅ : ((-M : G) : WithTop G) ≤ 0 := WithTop.coe_le_coe.mpr (neg_nonpos.mpr hM)
-  rcases x with i | k <;> rcases y with j | k <;> simp only [toConditional] <;>
-    (try split_ifs) <;>
-    first
-    | exact hc _ _ _
-    | exact le_top
-    | exact h₅
-    | exact WithTop.coe_le_coe.mpr (h₂ _)
-    | exact le_inf (by first | exact WithTop.coe_le_coe.mpr (h₁ _) | exact le_top)
-        (by first | exact h₅ | exact le_top)
-    | exact le_inf (by first | exact WithTop.coe_le_coe.mpr (h₃ _) | exact le_top)
-        (by first | exact WithTop.coe_le_coe.mpr (h₄ _) | exact le_top)
 
 /-- No bound is above the horizon, unless there is a contradiction. -/
 theorem Bound.le_horizon (hc : ¬ N.HasContradiction h) {x : V} {a : P → QLit} {A : Finset K} {d : G}

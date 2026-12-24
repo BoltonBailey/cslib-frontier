@@ -72,10 +72,14 @@ register_result "hunsberger-posenato-cstnu-propagation" where
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
-    Claude (Opus 5.6), 2026-12-23, at commit 5816a520261df0869f8d91a4251b65c3dc542b0f, \
-    recorded on #21753 \
+    Claude (Opus 5.6), 2026-12-23, at commit 4ac9f2858b09824c2eb5aefdf104e9bb05e31471, \
+    recorded on #21796 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21796#issuecomment-8024814721). \
+    It covers the horizon and its use in the program. An earlier check of the same kind, \
+    at commit 5816a520261df0869f8d91a4251b65c3dc542b0f, covers the rest and is recorded \
+    on #21753 \
     (https://github.com/cslib-community/cslib-frontier/pull/21753#issuecomment-8021766104). \
-    It compared the statements and definitions with the published paper and did not \
+    Both compared the statements and definitions with the published paper and did not \
     build the code."
   scope := "Networks with finitely many time-points, propositions and contingent links, labels \
     on constraints only (streamlined, Definition 4 of the source), and positive least durations. \
@@ -86,7 +90,8 @@ register_result "hunsberger-posenato-cstnu-propagation" where
     the one of completeness: here both directions go through the network in which \
     observations replace the durations. Times lie in a linearly ordered commutative group, which \
     is Archimedean for completeness, and end within a given horizon. The source uses the horizon \
-    M * n for n time-points, without a proof that it is enough for uncertain durations; here it \
-    is M * (n + m - 1) for m links. The program takes integers as bounds, and its answer also \
-    holds for integer multiples of one positive element. It uses all rules on all bounds in every \
-    round. No running-time claim."
+    M * n for n time-points and the largest absolute value M of a negative edge, which is at \
+    least every greatest duration, without a proof that it is enough for uncertain durations; \
+    here M * (n - 1) is proved to be enough, and the program uses it. The program takes integers \
+    as bounds, and its answer also holds for integer multiples of one positive element. It uses \
+    all rules on all bounds in every round. No running-time claim."

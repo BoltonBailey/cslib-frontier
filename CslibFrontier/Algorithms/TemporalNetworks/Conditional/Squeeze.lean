@@ -19,8 +19,9 @@ import Mathlib.Algebra.Order.Group.OrderIso
 
 `CSTN.squeeze M T` moves the elements of a finite set `T` closer together: every gap between
 consecutive elements that is longer than `M` is shortened to `M`, and the least element goes to `0`.
-No distance gets longer, and a distance `d` stays at least `min d M`. `Conditional.Horizon` and
-`Conditional.StrictHorizon` use it to make a strategy end early.
+No distance gets longer, and a distance `d` stays at least `min d M`. `Conditional.Horizon`,
+`Conditional.StrictHorizon` and `ConditionalUncertainty.Reduction` use it to make a strategy end
+early.
 
 ## Main definitions
 
