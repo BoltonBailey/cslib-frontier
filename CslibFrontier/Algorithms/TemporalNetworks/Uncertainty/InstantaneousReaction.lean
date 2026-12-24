@@ -7,9 +7,9 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BaseChange
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 public import Mathlib.Algebra.Order.Monoid.Lex
-import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BaseChange
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Algebra.Order.Monoid.Prod
@@ -51,6 +51,11 @@ program for delayed reaction also decides controllability with instantaneous rea
 * `STNU.isCausallyControllable_iff_not_hasSRNLoop`: the same for causal strategies, in any time.
 * `STNU.isCausallyControllable_iff_isDynamicallyControllable`: for positive least durations the two
   notions agree.
+* `STNU.isDynamicallyControllable_instantaneous_map_iff`: for positive least durations,
+  controllability does not depend on the group of times.
+* `STNU.isDynamicallyControllable_instantaneous_map_iff_isCausallyControllable`: causal
+  controllability, for example in integer time, is dynamic controllability in dense time, for
+  example in real time.
 * `STNU.isDynamicallyControllable_slacken_iff_causal` and
   `STNU.isDynamicallyControllable_slacken_iff`: reacting at once is reacting later in the slackened
   network.
@@ -402,6 +407,31 @@ theorem isCausallyControllable_iff_isDynamicallyControllable [Finite V] (hN : N.
     N.IsCausallyControllable ↔ N.IsDynamicallyControllable .instantaneous :=
   (isCausallyControllable_iff_not_hasSRNLoop hN.weaklyWellFormed).trans
     (isDynamicallyControllable_instantaneous_iff hN).symm
+
+section
+
+variable {H : Type*} [AddCommGroup H] [LinearOrder H] [IsOrderedAddMonoid H] {f : G →+ H}
+
+/-- Controllability with instantaneous reaction does not depend on the group of times, for positive
+least durations. -/
+theorem isDynamicallyControllable_instantaneous_map_iff [Finite V] (hf : StrictMono f)
+    (hN : N.WellFormed) :
+    (N.map f).IsDynamicallyControllable .instantaneous ↔
+      N.IsDynamicallyControllable .instantaneous := by
+  rw [isDynamicallyControllable_instantaneous_iff hN,
+    isDynamicallyControllable_instantaneous_iff (hN.map hf), hasSRNLoop_map_iff hf]
+
+/-- **Causal controllability is dynamic controllability in dense time**: if the bounds are read in a
+densely ordered group, such as the reals, a network is dynamically controllable with instantaneous
+reaction if and only if it is causally controllable in its own group. Least durations may be `0`. -/
+theorem isDynamicallyControllable_instantaneous_map_iff_isCausallyControllable
+    [DenselyOrdered H] [Finite V] (hf : StrictMono f)
+    (hN : N.WeaklyWellFormed) :
+    (N.map f).IsDynamicallyControllable .instantaneous ↔ N.IsCausallyControllable := by
+  rw [isDynamicallyControllable_instantaneous_iff_of_dense (hN.map hf),
+    isCausallyControllable_iff_not_hasSRNLoop hN, hasSRNLoop_map_iff hf]
+
+end
 
 /-- **Reacting at once is reacting later with infinitesimal slack**: the slackened network is
 dynamically controllable if and only if the network is causally controllable. -/

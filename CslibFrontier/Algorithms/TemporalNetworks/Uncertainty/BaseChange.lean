@@ -41,6 +41,9 @@ inside the other.
 
 * `STNU.isDynamicallyControllable_map_iff`: controllability is unchanged by a strictly monotone
   homomorphism of the group of times.
+* `STNU.hasSRNLoop_map_iff`: semi-reducible negative loops do not depend on the group of times, for
+  delayed and for instantaneous reaction. `InstantaneousReaction` has the consequences for the
+  latter.
 
 ## References
 
@@ -68,7 +71,7 @@ variable {V K G H : Type*} [AddCommGroup G] [LinearOrder G] [AddCommGroup H] [Li
 @[expose] def mapEdge (f : G →+ H) (e : Edge V K G) : Edge V K H :=
   ⟨e.src, e.label, f e.weight, e.dst⟩
 
-variable {f : G →+ H} {N : STNU V K G}
+variable {f : G →+ H} {N : STNU V K G} {r : Reaction}
 
 omit [LinearOrder G] [LinearOrder H] in
 private theorem mapEdge_injective (hf : Function.Injective f) :
@@ -96,8 +99,11 @@ private theorem exists_of_hasEdge_map {e' : Edge V K H} (h : (N.map f).HasEdge e
   | upper k => exact ⟨_, .upper k, by simp [mapEdge, map]⟩
 
 private theorem rule_map (hf : StrictMono f) {es : List (Edge V K G)} {e : Edge V K G}
-    (h : N.Rule .delayed es e) : (N.map f).Rule .delayed (es.map (mapEdge f)) (mapEdge f e) := by
-  have h0 : ∀ {w}, w ≤ 0 → f w ≤ 0 := fun h => by simpa using hf.monotone h
+    (h : N.Rule r es e) : (N.map f).Rule r (es.map (mapEdge f)) (mapEdge f e) := by
+  have h0 : ∀ {w}, r.Guard w → r.Guard (f w) := fun h => by
+    cases r
+    · simpa [Reaction.Guard] using hf.monotone h
+    · simpa [Reaction.Guard] using hf h
   cases h with
   | noCase => simpa [mapEdge] using .noCase ..
   | upperCase _ _ _ _ _ _ hd => simpa [mapEdge] using .upperCase _ _ _ _ _ _ hd
@@ -108,10 +114,12 @@ private theorem rule_map (hf : StrictMono f) {es : List (Edge V K G)} {e : Edge 
     exact .labelRemoval _ _ _ _ (by simpa [map] using hf.monotone hz)
 
 private theorem exists_of_rule_map (hf : StrictMono f) {es : List (Edge V K G)}
-    {es' : List (Edge V K H)} {e' : Edge V K H} (h : (N.map f).Rule .delayed es' e')
-    (hes : es.map (mapEdge f) = es') : ∃ e, N.Rule .delayed es e ∧ mapEdge f e = e' := by
-  have h0 : ∀ {w}, f w ≤ 0 → w ≤ 0 := fun h => by
-    rw [← map_zero f] at h; exact hf.le_iff_le.mp h
+    {es' : List (Edge V K H)} {e' : Edge V K H} (h : (N.map f).Rule r es' e')
+    (hes : es.map (mapEdge f) = es') : ∃ e, N.Rule r es e ∧ mapEdge f e = e' := by
+  have h0 : ∀ {w}, r.Guard (f w) → r.Guard w := fun {w} h => by
+    cases r
+    · exact hf.le_iff_le.mp (by simpa [Reaction.Guard] using h)
+    · exact hf.lt_iff_lt.mp (by simpa [Reaction.Guard] using h)
   cases h <;>
     simp only [List.map_eq_cons_iff, List.map_eq_nil_iff, mapEdge, Edge.mk.injEq] at hes
   case noCase =>
@@ -160,8 +168,9 @@ theorem walkWeight_map (es : List (Edge V K G)) :
   | nil => simp
   | cons e es ih => simp only [List.map_cons, ArcGraph.walkWeight_cons, ih, map_add]; rfl
 
-private theorem hasSRNLoop_map_iff (hf : StrictMono f) :
-    (N.map f).HasSRNLoop ↔ N.HasSRNLoop := by
+/-- Semi-reducible negative loops do not depend on the group of times. -/
+theorem hasSRNLoop_map_iff (hf : StrictMono f) :
+    (N.map f).HasSRNLoop r ↔ N.HasSRNLoop r := by
   have hinj := mapEdge_injective (V := V) (K := K) hf.injective
   constructor
   · rintro ⟨u, es', hw, ⟨fs', ht, hl⟩, hneg⟩
@@ -174,7 +183,7 @@ private theorem hasSRNLoop_map_iff (hf : StrictMono f) :
         obtain ⟨es, rfl⟩ := ih fun e he => this e (List.mem_cons_of_mem _ he)
         obtain ⟨e, _, rfl⟩ := exists_of_hasEdge_map (this e List.mem_cons_self)
         exact ⟨e :: es, rfl⟩
-    have key : ∃ fs, Relation.ReflTransGen (N.Transforms .delayed) es fs ∧
+    have key : ∃ fs, Relation.ReflTransGen (N.Transforms r) es fs ∧
         fs.map (mapEdge f) = fs' := by
       clear hl
       induction ht with
@@ -211,16 +220,25 @@ private theorem hasSRNLoop_map_iff (hf : StrictMono f) :
     · rw [walkWeight_map, ← map_zero f]
       exact hf hneg
 
+/-- A well-formed network is well-formed in another group of times. -/
+theorem WellFormed.map (hf : StrictMono f) (hN : N.WellFormed) : (N.map f).WellFormed :=
+  ⟨fun k => by simpa [STNU.map] using hf (hN.lower_pos k),
+    fun k => hf.monotone (hN.lower_le_upper k), hN.tgt_injective⟩
+
+/-- A weakly well-formed network is weakly well-formed in another group of times. -/
+theorem WeaklyWellFormed.map (hf : StrictMono f) (hN : N.WeaklyWellFormed) :
+    (N.map f).WeaklyWellFormed :=
+  ⟨fun k => by simpa [STNU.map] using hf.monotone (hN.lower_nonneg k),
+    fun k => hf.monotone (hN.lower_le_upper k),
+    fun k => by simpa [STNU.map] using hf (hN.upper_pos k), hN.tgt_injective⟩
+
 /-- **Controllability does not depend on the group of times**: a well-formed network with finitely
 many time-points is dynamically controllable if and only if its image under a strictly monotone
 homomorphism is. -/
 theorem isDynamicallyControllable_map_iff [IsOrderedAddMonoid G] [IsOrderedAddMonoid H]
     [Finite V] (hf : StrictMono f) (hN : N.WellFormed) :
     (N.map f).IsDynamicallyControllable ↔ N.IsDynamicallyControllable := by
-  have hN' : (N.map f).WellFormed :=
-    ⟨fun k => by simpa [map] using hf (hN.lower_pos k), fun k => hf.monotone (hN.lower_le_upper k),
-      hN.tgt_injective⟩
   rw [isDynamicallyControllable_iff_not_hasSRNLoop hN,
-    isDynamicallyControllable_iff_not_hasSRNLoop hN', hasSRNLoop_map_iff hf]
+    isDynamicallyControllable_iff_not_hasSRNLoop (hN.map hf), hasSRNLoop_map_iff hf]
 
 end Cslib.Algorithms.TemporalNetworks.STNU
