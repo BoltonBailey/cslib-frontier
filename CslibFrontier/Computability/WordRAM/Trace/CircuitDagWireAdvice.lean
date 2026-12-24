@@ -35,6 +35,8 @@ evaluates. `DagWires.adviceSubstSliceExpr` is the substitution for any such slic
 * `DagWires.advicePrefixExpr`: the padding, advice and live rows.
 * `DagWires.adviceSubstSliceExpr`: the same substitution, reading a slice of the advice lists.
 * `DagWires.adviceSubstExpr`: the substitution of `Probe.adviceTraceCheck`.
+* `DagWires.adviceSubstSliceSources`: the substitution of a slice as a map to the input wires of
+  the live rows and constants.
 
 ## Main results
 
@@ -43,12 +45,19 @@ evaluates. `DagWires.adviceSubstSliceExpr` is the substitution for any such slic
   `Probe.adviceTraceCheck`.
 * `DagWires.adviceSubstSliceExpr_inl_lt`: whatever the slice, the substitution reads only input
   wires of the live rows.
+* `DagWires.eval_adviceSubstSliceExpr`: `DagWires.adviceSubstSliceExpr` evaluates to
+  `DagWires.adviceSubstSliceSources`.
+* `DagWires.adviceSubstSliceSources_full`: on the whole advice lists, `adviceSubstSliceSources` is
+  the substitution of `Probe.adviceTraceCheck`.
 * `DagWires.adviceSubstSliceExpr_eval_eq_of_covered`: if the record of an output lies before the
   advice rows, after them, or at an advice entry inside a slice, the substitution of that slice
   agrees there with the substitution of the whole lists.
 * `DagWires.adviceSubstSliceExpr_eval_eq_of_not_advice_row`: if the record of an output lies before
   or after the advice rows, any two slices agree there.
 * `DagWires.adviceSubstSliceExpr_eval_diff_inr`: where two slices disagree, both give constants.
+* `DagWires.exists_adviceSubstSliceExpr_eval_eq_inr`: if `1 ≤ Nat.clog 2 (adviceLen + n)`, then
+  for each bit `b` and each `q`, records `2 * q` and `2 * q + 1` contain an output that every
+  slice evaluates to the constant `b`.
 -/
 
 @[expose] public section
@@ -229,6 +238,38 @@ theorem adviceSubstSliceExpr_inl_lt (a w adviceLen n base : ℕ) (addrs vals : L
     omega
   · cases he
 
+/-- The substitution `adviceSubstSliceExpr` as a map from the record wires to the input wires of
+the `n` live rows (`adviceSubstSliceExpr_inl_lt`) and constants. -/
+def adviceSubstSliceSources (a w adviceLen n base : ℕ) (addrs vals : List ℕ)
+    (o : Fin (BitonicSort.arity (Nat.clog 2 (adviceLen + n)) *
+      ((a + Nat.clog 2 (adviceLen + n)) + ((a + (w + w)) + 1)))) :
+    Fin (n * ((a + w) + 1)) ⊕ Bool :=
+  match he : (adviceSubstSliceExpr a w adviceLen n base addrs vals).eval o with
+  | .inl p => .inl ⟨p, adviceSubstSliceExpr_inl_lt a w adviceLen n base addrs vals o o.isLt p he⟩
+  | .inr b => .inr b
+
+/-- `adviceSubstSliceExpr` evaluates to `adviceSubstSliceSources`. -/
+theorem eval_adviceSubstSliceExpr (a w adviceLen n base : ℕ) (addrs vals : List ℕ)
+    (o : Fin (BitonicSort.arity (Nat.clog 2 (adviceLen + n)) *
+      ((a + Nat.clog 2 (adviceLen + n)) + ((a + (w + w)) + 1)))) :
+    (adviceSubstSliceExpr a w adviceLen n base addrs vals).eval o =
+      (adviceSubstSliceSources a w adviceLen n base addrs vals o).map Fin.val id := by
+  unfold adviceSubstSliceSources
+  split <;> simp_all
+
+/-- On the whole advice lists, `adviceSubstSliceSources` is the substitution of
+`Probe.adviceTraceCheck a w n advice`. -/
+theorem adviceSubstSliceSources_full {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (n : ℕ) :
+    adviceSubstSliceSources a w advice.length n 0 (advice.map (·.1.val)) (advice.map (·.2.val)) =
+      fun j => (Probe.recordSources (Nat.clog 2 (advice.length + n)) a w j).elim
+        (Probe.prefixSources (Probe.adviceRows advice n) (Probe.length_adviceRows_add advice n))
+        Sum.inr := by
+  funext j
+  refine Sum.map_injective.2 ⟨Fin.val_injective, Function.injective_id⟩ ?_
+  rw [← eval_adviceSubstSliceExpr]
+  exact eval_adviceSubstExpr advice n j
+
 /-! ### Moving the slice -/
 
 private theorem recordExpr_inl_div {d a w o p : ℕ} (he : (recordExpr d a w).eval o = .inl p) :
@@ -341,5 +382,30 @@ theorem adviceSubstSliceExpr_eval_diff_inr {a w adviceLen n base₁ base₂ o : 
     (fun x y => x ≠ y → (∃ b, x = .inr b) ∧ ∃ b, y = .inr b) (fun _ h => (h rfl).elim) ?_ hne
   intro _ _ _ _ _ _ _ _ _ _ _
   exact ⟨fun _ => ⟨⟨_, rfl⟩, _, rfl⟩, fun _ => ⟨⟨_, rfl⟩, _, rfl⟩⟩
+
+/-- Let `d = Nat.clog 2 (adviceLen + n)` and let `RW = (a + d) + ((a + (w + w)) + 1)` be the
+record width. If `1 ≤ d`, then for each bit `b` and each `q`, records `2 * q` and `2 * q + 1`
+contain an output, the low bit of the row number of record `2 * q + b.toNat`, that every slice
+evaluates to the constant `b`. -/
+theorem exists_adviceSubstSliceExpr_eval_eq_inr {a w adviceLen n : ℕ}
+    (hd : 1 ≤ Nat.clog 2 (adviceLen + n)) (b : Bool) (q : ℕ) :
+    let d := Nat.clog 2 (adviceLen + n)
+    let RW := (a + d) + ((a + (w + w)) + 1)
+    ∃ u, 2 * q * RW ≤ u ∧ u < (2 * q + 2) * RW ∧
+      ∀ base addrs vals,
+        (adviceSubstSliceExpr a w adviceLen n base addrs vals).eval u = .inr b := by
+  intro d RW
+  have hrow : 2 * q + b.toNat < 2 * q + 2 := by cases b <;> simp
+  refine ⟨a + (d - 1) + RW * (2 * q + b.toNat), ?_, ?_, fun base addrs vals => ?_⟩
+  · rw [Nat.mul_comm _ RW]
+    exact (Nat.mul_le_mul_left RW (Nat.le_add_right _ _)).trans (Nat.le_add_left ..)
+  · rw [Nat.mul_comm _ RW]
+    calc a + (d - 1) + RW * (2 * q + b.toNat) < RW * (2 * q + b.toNat + 1) := by
+          rw [Nat.mul_succ]
+          omega
+      _ ≤ RW * (2 * q + 2) := Nat.mul_le_mul_left RW hrow
+  · simp (disch := omega) only [d, RW, adviceSubstSliceExpr, recordExpr, SubstExpr.eval_bind,
+      SubstExpr.eval_cond_add_mul, SubstExpr.eval_bit, eval_digits_add_mul, eval_affine]
+    cases b <;> simp [Nat.lt_of_succ_le hd]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires
