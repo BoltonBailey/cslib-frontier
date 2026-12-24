@@ -21,6 +21,7 @@ lower endpoint of an empty interval can exceed the input length.
 
 * `WireExpr.inputImage_spec` bounds the preimage of an interval under a wire expression.
 * `SubstExpr.constSupport_spec` covers the positions where a substitution supplies a constant.
+* `SubstExpr.constSupport_le` bounds both endpoints of that interval by the number of outputs.
 * `SubstExpr.inputImage_spec` transports an interval through a substitution.
 -/
 
@@ -186,6 +187,22 @@ theorem constSupport_spec : ∀ (s : SubstExpr) {m j : ℕ} {b : Bool},
       exact constSupport_spec hi (show j - c < m - c by omega) h
   | cond (_ + 1) _ _ _, _, _, _, hjm, _ => ⟨Nat.zero_le _, hjm⟩
   | bind _ _, _, _, _, hjm, _ => ⟨Nat.zero_le _, hjm⟩
+
+/-- Both endpoints of the constant support are at most the number of outputs. -/
+theorem constSupport_le (s : SubstExpr) (m : ℕ) (b : Bool) :
+    (s.constSupport m b).1 ≤ m ∧ (s.constSupport m b).2 ≤ m := by
+  induction s generalizing m with
+  | inp _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ | bind _ _ =>
+    simp [constSupport]
+  | const c => by_cases h : c = b <;> simp [constSupport, h]
+  | cond R c loE hiE ih1 ih2 =>
+    cases R with
+    | succ R' => simp [constSupport]
+    | zero =>
+      have ha := ih1 (min c m)
+      have hb := ih2 (m - c)
+      simp only [constSupport, intervalUnion, shiftInterval]
+      split_ifs <;> omega
 
 /-- Conservative interval `[lo', hi')` containing every `j < m` with `s.eval j = .inl p`
 for some `p ∈ [lo, hi)`. -/
