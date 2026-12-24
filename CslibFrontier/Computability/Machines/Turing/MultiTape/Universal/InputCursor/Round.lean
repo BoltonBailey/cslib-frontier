@@ -10,10 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Correct
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Move
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Read
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StepMachine
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.FinCases
 
@@ -30,12 +28,11 @@ a unary capacity, or an encoded direction as the transition progresses. -/
 def registers (V N : Fin K) (v n : List Bool) : Fin K → List Bool :=
   Function.update (Function.update (fun _ => []) V v) N n
 
-private abbrev singletonWord (V : Fin K) (v : List Bool) :=
-  Function.update (fun _ : Fin K => ([] : List Bool)) V v
-
-private theorem clear_register (V N : Fin K) (hVN : V ≠ N) (v n x : List Bool) (p : ℕ) :
+/-- Clear scratch register `N` while preserving register `V` and the physical input head. -/
+theorem clear_register (V N : Fin K) (hVN : V ≠ N) (v n x : List Bool) (p : ℕ) :
     TransformsWordsAt ((clearWork Bool).extendTapes (tapeEmb N)).freezeInput x p p
-      (registers V N v n) (singletonWord V v) [] (3 * (n.length + 1)) (n.length + 1 + K) := by
+      (registers V N v n) (Function.update (fun _ => []) V v) []
+      (3 * (n.length + 1)) (n.length + 1 + K) := by
   apply TransformsWords.freezeInput
   apply (transformsTapes_clearWork_tapeEmb N n).words (fun _ => by simp [registers])
   rintro _ _ _ ⟨rfl, rfl⟩
@@ -43,11 +40,13 @@ private theorem clear_register (V N : Fin K) (hVN : V ≠ N) (v n x : List Bool)
   funext i
   by_cases hi : i = N <;> simp [registers, Function.update_apply, hi, hVN.symm]
 
-private theorem write_register {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+/-- Write `encB (f a)` into scratch register `N` from `encA a` in register `V`, preserving
+register `V` and the physical input head. -/
+theorem write_register {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : α → β} (hf : ComputableInSpaceWithOutput f encA encB fun a => (encA a).length) :
     ∃ k, ∀ K ≥ k, ∀ V N : Fin K, V ≠ N →
       ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (c : ℕ),
-        ∀ a x p, ∃ t, TransformsWordsAt tm x p p (singletonWord V (encA a))
+        ∀ a x p, ∃ t, TransformsWordsAt tm x p p (Function.update (fun _ => []) V (encA a))
           (registers V N (encA a) (encB (f a))) [] t (c * ((encA a).length + 1)) := by
   obtain ⟨k, hk⟩ := hf.exists_writeWork
   refine ⟨k, fun K hK V N hVN => ?_⟩
@@ -102,6 +101,46 @@ def spaceWeight (d : Desc) (x : List ℕ) (j : ℕ) :=
 def checkpointWords (V N : Fin K) (d : Desc) (x : List ℕ) (j : ℕ) :=
   registers V N (eStored (snapshot d x j)) (encBool (run d x j).state.isSome)
 
+/-- Space arithmetic shared by 9-step register rounds: if the scratch budget has length
+`bLen ≤ a * B` and the probe step uses space `probeSpace ≤ p * B + (K - 2)` for
+`B = spaceWeight d x (j + 1)`, then the combined 9-step workspace is at most
+`300 * (C + U + M + G + a + p + K + 1) * B`. -/
+theorem round_space_le {K C U M G a p bLen probeSpace : ℕ} (d : Desc) (x : List ℕ) (j : ℕ)
+    (hb : bLen ≤ a * spaceWeight d x (j + 1))
+    (hp : 1 ≤ spaceWeight d x (j + 1) →
+      (eStored (snapshot d x j)).length ≤ 256 * spaceWeight d x (j + 1) →
+      (eRequest (request d x j)).length ≤ 256 * spaceWeight d x (j + 1) →
+      probeSpace ≤ p * spaceWeight d x (j + 1) + (K - 2)) :
+    (encBool (run d x j).state.isSome).length + 1 + K +
+      (C * ((eStored (snapshot d x j)).length + 1) +
+      (probeSpace +
+      (bLen + 1 + K +
+      (U * ((eRequest (request d x j)).length + 1) +
+      (M * ((eStored (snapshot d x (j + 1))).length + 1) +
+      (1 + (K - 1) +
+      ((encSign (snapshot d x (j + 1)).move).length + 1 + K +
+      G * ((eStored (snapshot d x (j + 1))).length + 1)))))))) ≤
+      300 * (C + U + M + G + a + p + K + 1) * spaceWeight d x (j + 1) := by
+  let B := spaceWeight d x (j + 1)
+  have hB : 1 ≤ B := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
+  have hq : (eRequest (request d x j)).length ≤ 256 * B :=
+    (length_request_le d x j).trans (Nat.mul_le_mul_left _
+      (Nat.mul_le_mul_left _ (Nat.add_le_add_right (simSpace_mono d x (Nat.le_succ j)) 1)))
+  have hw : (eStored (snapshot d x j)).length ≤ 256 * B :=
+    (length_stored_le_request d x j).trans hq
+  have hn : (eStored (snapshot d x (j + 1))).length ≤ 256 * B :=
+    (length_stored_le_request d x _).trans (length_request_le d x _)
+  have hd : (encSign (snapshot d x (j + 1)).move).length ≤ 1 := by
+    cases (snapshot d x (j + 1)).move <;> decide
+  have hprobe := hp hB hw hq
+  have hmark : (encBool (run d x j).state.isSome).length = 1 := rfl
+  rw [hmark]
+  nlinarith [Nat.mul_le_mul_left C (show (eStored (snapshot d x j)).length + 1 ≤ 257 * B by omega),
+    Nat.mul_le_mul_left U (show (eRequest (request d x j)).length + 1 ≤ 257 * B by omega),
+    Nat.mul_le_mul_left M (show (eStored (snapshot d x (j + 1))).length + 1 ≤ 257 * B by omega),
+    Nat.mul_le_mul_left G (show (eStored (snapshot d x (j + 1))).length + 1 ≤ 257 * B by omega),
+    Nat.le_mul_of_pos_right K hB, Nat.sub_le K 1, Nat.sub_le K 2]
+
 /-- One fixed finite-control native round reproduces the source on every input and prefix.
 The cached configuration, symbol, flag and direction are exchanged through actual work tapes.
 The physical input head starts and ends at the two corresponding separators. -/
@@ -129,7 +168,7 @@ theorem exists_round :
   let moveHead := MultiTapeMachine.directedUnaryCursor.toTM.extendTapes (tapeEmb N)
   let tm := clear.seq (cap.seq ((sampleInput.extendTapes e).seq (clear.seq
     (upd.freezeInput.seq (mov.seq (moveHead.seq (clear.seq flag)))))))
-  refine ⟨_, inferInstance, tm, 3000 * (C + U + M + G + K + 3), fun d x j => ?_⟩
+  refine ⟨_, inferInstance, tm, 300 * (C + U + M + G + 1 + 2610 + K + 1), fun d x j => ?_⟩
   let i := eCursorInput (d, x)
   let p (n : ℕ) := physicalInputPos d x (run d x n).inputPos
   let w (n : ℕ) := eStored (snapshot d x n)
@@ -149,30 +188,8 @@ theorem exists_round :
   obtain ⟨_, h₉⟩ := hg (snapshot d x (j+1)) i (p (j+1))
   have h := h₁.seq (h₂.seq (h₃.seq (h₄.seq (h₅.seq (h₆.seq (h₇.seq (h₈.seq h₉)))))))
   refine ⟨_, (h.congr rfl rfl rfl rfl (by simp)).mono le_rfl ?_⟩
-  let B := spaceWeight d x (j+1)
-  have hB : 1 ≤ B := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-  have hD : descLen d + 1 ≤ B := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have hW : spaceWeight d x j ≤ B :=
-    Nat.mul_le_mul_left _ (Nat.add_le_add_right (simSpace_mono d x (Nat.le_succ j)) 1)
-  have hq : q.length ≤ 256 * B :=
-    (length_request_le d x j).trans (Nat.mul_le_mul_left _ hW)
-  have hw : (w j).length ≤ 256 * B := (length_stored_le_request d x j).trans hq
-  have hn : (w (j+1)).length ≤ 256 * B :=
-    (length_stored_le_request d x _).trans (length_request_le d x _)
-  have hd : direction.length ≤ 1 := by
-    dsimp only [direction]; cases (snapshot d x (j+1)).move <;> decide
-  change (mark j).length + 1 + K + (C * ((w j).length + 1) +
-    (10 * ((w j).length + (descLen d + 1) + 4) + (K - 2) + (budget.length + 1 + K +
-    (U * (q.length + 1) + (M * ((w (j+1)).length + 1) +
-    (1 + (K - 1) + (direction.length + 1 + K + G * ((w (j+1)).length + 1)))))))) ≤ _
-  have hmark : (mark j).length = 1 := rfl
-  have hbudget : budget.length = descLen d + 1 := by simp [budget]
-  rw [hmark, hbudget]
-  change _ ≤ 3000 * (C + U + M + G + K + 3) * B
-  nlinarith [Nat.mul_le_mul_left C (show (w j).length + 1 ≤ 257 * B by omega),
-    Nat.mul_le_mul_left U (show q.length + 1 ≤ 257 * B by omega),
-    Nat.mul_le_mul_left M (show (w (j+1)).length + 1 ≤ 257 * B by omega),
-    Nat.mul_le_mul_left G (show (w (j+1)).length + 1 ≤ 257 * B by omega),
-    Nat.le_mul_of_pos_right K hB, Nat.sub_le K 1, Nat.sub_le K 2]
+  have hD : descLen d + 1 ≤ spaceWeight d x (j + 1) :=
+    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  refine round_space_le d x j (by simpa [budget] using hD) (fun hB hw _ => by omega)
 
 end Turing.MultiTapeTM.Universal.InputCursor

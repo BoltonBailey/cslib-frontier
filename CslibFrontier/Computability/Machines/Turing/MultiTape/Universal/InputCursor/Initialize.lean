@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ReadInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
@@ -23,6 +22,8 @@ its continuation flag while preserving that position and the empty output.
 
 ## Main results
 
+* `exists_init_registers`: initializes the cache and continuation flag in registers `V` and `N`
+  from `eDesc d` stored in register `V`, preserving any physical input and head position.
 * `exists_initialize`: a native initializer with a description-dependent step bound
   and linear visited work space in the description length, uniformly over input suffixes.
 -/
@@ -84,6 +85,30 @@ private theorem read_description {K : ℕ} (V : Fin K) (d : Desc) (x : List ℕ)
   exact (h.seq (backOne_words xs (delimit u).length _)).congr rfl
     (physical_one_eq d x).symm rfl rfl rfl
 
+/-- Initialize the cache and continuation flag in registers `V` and `N` from `eDesc d` stored
+in register `V`, preserving any physical input and head position `p`. -/
+theorem exists_init_registers :
+    ∃ k, ∀ K ≥ k, ∀ V N F : Fin K, V ≠ N → V ≠ F → N ≠ F →
+      ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (time : Desc → ℕ) (c : ℕ),
+        ∀ d x input p, TransformsWordsAt tm input p p
+          (Function.update (fun _ => []) V (eDesc d))
+          (Function.update (Function.update (fun _ => []) V (eStored (snapshot d x 0)))
+            N (encBool (run d x 0).state.isSome)) [] (time d) (c * (descLen d + 1)) := by
+  obtain ⟨kU, hU⟩ := ComputableInSpaceWithOutput.exists_replaceWork initCache_space
+    (ComputableInSpaceWithOutput.budget_const ([] : List Bool))
+  obtain ⟨kF, hF⟩ := continue_space.exists_writeWork
+  obtain ⟨b, hb⟩ := initCache_space.length_le
+  refine ⟨max kU kF, fun K hK V N F hVN hVF hNF => ?_⟩
+  obtain ⟨SU, _, upd, tU, u, hu⟩ := hU K (by omega) V N F hVN hVF hNF
+  obtain ⟨SF, _, flag, tF, f, hf⟩ := hF K (by omega) V N hVN
+  refine ⟨_, inferInstance, upd.freezeInput.seq flag.freezeInput, fun d => tU d + tF (initCache d),
+    u + f * (b + 1), fun d x input p => ?_⟩
+  have hi := (hu d).freezeInput input p
+  have hflag := ((hf (initCache d)).words (fun _ => rfl) (fun _ _ _ h => h)).freezeInput input p
+  refine ((hi.seq hflag).congr rfl rfl rfl rfl (by simp)).mono le_rfl ?_
+  have hmul := Nat.mul_le_mul_left f (Nat.add_le_add_right (hb d) 1)
+  nlinarith only [hmul, Nat.zero_le (f * descLen d)]
+
 /-- One finite native initializer reaches the initial cache and flag with the input head at
 simulated position one. The same step bound `time d` works for every input suffix of `d`, with
 visited work space bounded at that observation by a constant times `descLen d + 1`. Reading the
@@ -96,30 +121,15 @@ theorem exists_initialize :
           (fun _ => []) (Function.update
             (Function.update (fun _ => []) V (eStored (snapshot d x 0)))
             N (encBool (run d x 0).state.isSome)) [] (time d) (c * (descLen d + 1)) := by
-  obtain ⟨kU, hU⟩ := ComputableInSpaceWithOutput.exists_replaceWork initCache_space
-    (ComputableInSpaceWithOutput.budget_const ([] : List Bool))
-  obtain ⟨kF, hF⟩ := continue_space.exists_writeWork
-  obtain ⟨b, hb⟩ := initCache_space.length_le
-  refine ⟨max kU kF, fun K hK V N F hVN hVF hNF => ?_⟩
-  obtain ⟨SU, _, upd, tU, u, hu⟩ := hU K (by omega) V N F hVN hVF hNF
-  obtain ⟨SF, _, flag, tF, f, hf⟩ := hF K (by omega) V N hVN
+  obtain ⟨k, hk⟩ := exists_init_registers
+  refine ⟨k, fun K hK V N F hVN hVF hNF => ?_⟩
+  obtain ⟨S, _, initRegs, tR, r, hr⟩ := hk K hK V N F hVN hVF hNF
   let read := (appendRead frameValueReader V).seq (backOne K)
-  let tm := read.seq (upd.freezeInput.seq flag.freezeInput)
-  refine ⟨_, inferInstance, tm, fun d => 3 * descLen d + 6 + (tU d + tF (initCache d)),
-    u + f * (b + 1) + 2 * K + 3, fun d x => ?_⟩
-  let input := eCursorInput (d, x)
-  let p := physicalInputPos d x 1
-  let c := initCache d
-  have hr := read_description V d x
-  have hi := (hu d).freezeInput input p
-  have hflag := ((hf c).words (fun _ => rfl) (fun _ _ _ h => h)).freezeInput input p
-  have h := hr.seq (hi.seq hflag)
-  refine h.mono le_rfl ?_
-  have hsize : (eStored c).length ≤ b * (descLen d + 1) := hb d
-  have hmul := Nat.mul_le_mul_left f (Nat.succ_le_succ hsize)
-  change descLen d + 2 + (K - 1) + K + (u * (descLen d + 1) +
-    f * ((eStored c).length + 1)) ≤ _
-  simp only [Nat.succ_eq_add_one] at hmul
-  nlinarith only [hmul, Nat.sub_le K 1, Nat.zero_le (f * descLen d), Nat.zero_le (K * descLen d)]
+  refine ⟨_, inferInstance, read.seq initRegs, fun d => 3 * descLen d + 6 + tR d,
+    r + 2 * K + 3, fun d x => ?_⟩
+  refine (((read_description V d x).seq (hr d x (eCursorInput (d, x))
+    (physicalInputPos d x 1))).congr rfl rfl rfl rfl (by simp)).mono le_rfl ?_
+  change descLen d + 2 + (K - 1) + K + r * (descLen d + 1) ≤ _
+  nlinarith only [Nat.sub_le K 1, Nat.zero_le (K * descLen d)]
 
 end Turing.MultiTapeTM.Universal.InputCursor

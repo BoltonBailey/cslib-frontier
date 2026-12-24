@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Part
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Loop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Initialize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
-import Mathlib.Tactic.Linarith
 
 /-!
 # A fixed unclocked physical interpreter in simulated visited space
@@ -57,58 +56,15 @@ theorem exists_unclocked_space_interpreter :
   have hNF : N ≠ F := by simp [N, F]
   obtain ⟨SI, _, prep, startupTime, a, hi⟩ := hI K (by dsimp [K]; omega) V N F hVN hVF hNF
   obtain ⟨SR, _, body, b, hb⟩ := hR K (by dsimp [K]; omega) V N F hVN hVF hNF
-  let loop := whileCond (continueTest N) body
-  let tm := prep.seq loop
-  refine ⟨K, _, inferInstance, tm, a + 2 * K * b + 3 * K, fun d x j live => ?_⟩
-  let I := eCursorInput (d, x)
-  let start := prep.initCfg I
-  let mid := checkpoint V N d x 0 (none : Option SI)
-  let ti := startupTime d
-  obtain ⟨pi, _, _, hrun, ⟨_, hp, rfl, rfl⟩, hspace⟩ :=
-    hi d x I (1 : Fin (I.length + 2)) (fun _ => []) [] ⟨rfl, rfl, rfl⟩
-  obtain rfl : pi = checkpointPos d x 0 := Fin.ext hp
-  have hstart : start = wordsCfgAt I 1 (some prep.q₀) (fun _ => []) [] := prep.initCfg_eq_wordsCfg _
-  have hinit : prep.runFrom start ti = mid := hstart ▸ hrun
-  have hsinit : (MultiTapeNTM.RunPath.ofDeterministic prep start ti).space ≤ a * (descLen d + 1) :=
-    hstart ▸ hspace
-  obtain ⟨u, hu, hhalt⟩ := exists_haltsAt (tm := prep) (cfg := start)
-    (show (prep.runFrom start ti).Halted from hinit ▸ rfl)
-  have hentry : prep.runFrom start u = mid := (hhalt.runFrom_eq hu).symm.trans hinit
-  obtain ⟨v, hv, hc⟩ := confined_loop V N body b hb d x j (fun i hi => by
-    have h := live i hi
-    change (run d x i).state.isNone = false at h
-    simpa using h)
-  let B := spaceWeight d x j
-  let entry := checkpoint V N d x 0 (some (.inr ()) : Option (SR ⊕ Unit))
-  let exitState : Option (SR ⊕ Unit) :=
-    if (run d x j).state.isSome then some (.inl body.q₀) else none
-  have hcheck : loop.runFrom entry (v + 1) = checkpoint V N d x j exitState := by
-    rw [runFrom_succ, hc.reaches]
-    change (whileCond _ _).step (wordsCfgAt _ _ _ _ _) = _
-    rw [WhileCond.step_check]
-    congr 2
-  have hsLoop : (MultiTapeNTM.RunPath.ofDeterministic loop entry (v + 1)).space ≤
-      2 * K * (b * B) + K + 2 * K := by
-    refine (space_add_le _ _ _).trans (Nat.add_le_add
-      (space_le_of_visited_subset_Icc _ _ hc.confined) ?_)
-    exact (MultiTapeNTM.RunPath.space_le_mul_time_add_one _).trans_eq (Nat.mul_comm K 2)
-  have heq : tm.initCfg I = start.mapState (handOver loop.q₀) := rfl
-  have hfinal := hhalt.runFrom_seq (tm₁ := loop) (v + 1)
-  rw [hentry] at hfinal
-  change tm.runFrom (start.mapState _) (u + (v + 1)) = (loop.runFrom entry _).mapState _ at hfinal
-  rw [hcheck, ← heq] at hfinal
-  refine ⟨u + (v + 1), by omega, ?_, ?_, ?_⟩
-  · rw [hfinal]; rfl
-  · rw [hfinal]
-    change (exitState.map Sum.inr).isNone = (run d x j).state.isNone
-    cases h : (run d x j).state <;> simp [exitState, h]
-  · have hs := hhalt.space_seq_prefix_le loop (v + 1)
-    rw [hentry, ← heq] at hs
-    refine hs.trans ((Nat.add_le_add ((space_mono prep _ hu).trans hsinit) hsLoop).trans ?_)
-    have hB : 1 ≤ B := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
-    have hD : descLen d + 1 ≤ B := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    change _ ≤ (a + 2 * K * b + 3 * K) * B
-    nlinarith [Nat.mul_le_mul_left a hD, Nat.le_mul_of_pos_right K hB]
+  refine ⟨K, _, inferInstance, prep.seq (whileCond (continueTest N) body),
+    a + 2 * K * b + 3 * K, fun d x j live => ?_⟩
+  exact seq_confined_loop_of_round V N prep body a b d x (eCursorInput (d, x))
+    (checkpointPos d x) (fun n => encList encUnary (simulate d x n).1)
+    (fun n => (step d x (run d x n)).2.elim [] fun m => delimit (encUnary m)) rfl
+    (fun n => by
+      simp only [simulate, stepOut_iterate_succ, encList_append]
+      cases (step d x (run d x n)).2 <;> simp)
+    j (startupTime d) (hi d x) (fun n _ => hb d x n) live
 
 /-- On a description followed by framed unary symbols, the interpreter's partial output is the
 framed unary encoding of the source's partial output. In particular it diverges on every input
