@@ -16,7 +16,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Primitives.MerkleSplit.PolyTime
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -31,7 +31,8 @@ This module provides the byte-string-to-bit-string bridge (reusing
 * `Cslib.Crypto.Protocols.TLog.byteHash`: byte-string hash induced by a parameterized bit-string
   hash family `H : Param → List Bool → D` via `Turing.MultiTapeTM.encUInt8List`.
 * Composable `ComputableInPolyTime` certificates for `leafHashInput`, `nodeHashInput`, `byteHash`,
-  `mth`, `foldInclusion`, and `evalConsistency`.
+  `mth` (over explicit leaf lists `encList encUInt8List`), and succinct binary-indexed (`encNat`)
+  `foldInclusion` and `evalConsistency`.
 
 ## Main definitions
 
@@ -41,11 +42,16 @@ This module provides the byte-string-to-bit-string bridge (reusing
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.TLog.computableInPolyTime_shiftRightWhileEven_encNat`,
+  `Cslib.Crypto.Protocols.TLog.computableInPolyTime_shiftRightWhileEven`: polynomial-time
+  certificates for iterated even right-shifting on binary pairs (`encProd encNat encNat`) and
+  unary pairs (`encProd encUnary encUnary`).
 * `Cslib.Crypto.Protocols.TLog.computableInPolyTime_mth`: iterative adjacent-pair polynomial-time
-  certificate for unpadded RFC 6962 `mth`.
+  certificate for unpadded RFC 6962 `mth` on explicit leaf lists (`encList encUInt8List`).
 * `Cslib.Crypto.Protocols.TLog.computableInPolyTime_foldInclusion`,
   `Cslib.Crypto.Protocols.TLog.computableInPolyTime_evalConsistency`: uniform polynomial-time
-  certificates for RFC 6962 inclusion and consistency proof folds.
+  certificates for RFC 6962 inclusion and consistency proof folds with binary-encoded (`encNat`)
+  leaf indices and tree sizes.
 -/
 
 public section
@@ -145,54 +151,81 @@ private theorem computableInPolyTime_nodeHash {γ Param D : Type} {encIn : γ �
 
 @[local fun_prop]
 private theorem computableInPolyTime_isPowerOfTwo :
-    ComputableInPolyTime isPowerOfTwo encUnary encBool := by
-  have heq : ∀ n : ℕ, isPowerOfTwo n = (n != 0 && (n == 1 || 2 * largestPowerOfTwoLt n == n)) := by
-    intro n
-    rw [Bool.eq_iff_iff, isPowerOfTwo_eq_true_iff]
-    simp only [Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, beq_iff_eq]
-    constructor
-    · rintro ⟨j, rfl⟩
-      refine ⟨(Nat.two_pow_pos j).ne', ?_⟩
-      cases j with
-      | zero => exact Or.inl rfl
-      | succ j =>
-        right
-        rw [largestPowerOfTwoLt_two_pow_succ, Nat.pow_succ']
-    · rintro ⟨hne0, h1 | h2⟩
-      · exact ⟨0, h1⟩
-      · have hn2 : 2 ≤ n := by
-          by_contra hlt
-          have hn1 : n = 1 := by omega
-          simp [hn1] at h2
-        refine ⟨Nat.log 2 (n - 1) + 1, ?_⟩
-        rw [Nat.pow_succ', ← largestPowerOfTwoLt_eq_two_pow_log hn2, h2]
-  have hcomp : ComputableInPolyTime
-      (fun n : ℕ => n != 0 && (n == 1 || 2 * largestPowerOfTwoLt n == n)) encUnary encBool := by
-    realize_ppt
-  exact hcomp.of_enc_eq fun n => by rw [heq]
+    ComputableInPolyTime isPowerOfTwo encNat encBool := by
+  have hpow : ComputableInPolyTime (fun n : ℕ => 2 ^ (n.size - 1)) encNat encNat :=
+    ComputableInPolyTime.binary_two_pow.comp
+      (ComputableInPolyTime.unary_sub.comp (ComputableInPolyTime.binary_size.prod (.const 1)))
+  exact ((by realize_ppt : ComputableInPolyTime
+    (fun n : ℕ => n != 0 && (n == 2 ^ (n.size - 1))) encNat encBool)).of_enc_eq
+    fun n => by simp only [isPowerOfTwo, Nat.log2_eq_size_sub_one]
 
-/-- Iterated simultaneous halving of a unary pair `(fn, sn)` while predicate `P fn` holds is
-computable in polynomial time whenever `P` is. -/
-theorem computableInPolyTime_halveIterate (P : ℕ → Bool)
-    (hP : ComputableInPolyTime P encUnary encBool) :
+private theorem halve_iterate_eq_of_lt_two_pow (P : ℕ → Bool) :
+    ∀ (k m : ℕ) (x : ℕ × ℕ), x.1 < 2 ^ k → x.2 < 2 ^ k → k ≤ m →
+      (fun y : ℕ × ℕ => if P y.1 then (y.1 / 2, y.2 / 2) else y)^[m] x =
+        (fun y : ℕ × ℕ => if P y.1 then (y.1 / 2, y.2 / 2) else y)^[k] x
+  | 0, m, ⟨fn, sn⟩, hlt1, hlt2, _ => by
+    have hfn : fn = 0 := by simpa using hlt1
+    have hsn : sn = 0 := by simpa using hlt2
+    subst hfn hsn
+    exact Function.iterate_fixed (by simp) m
+  | _ + 1, 0, _, _, _, hle => by omega
+  | k + 1, m + 1, x, hlt1, hlt2, hle => by
+    let step : ℕ × ℕ → ℕ × ℕ := fun y => if P y.1 then (y.1 / 2, y.2 / 2) else y
+    change step^[m + 1] x = step^[k + 1] x
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
+    by_cases hPx : P x.1 = true
+    · have hstep : step x = (x.1 / 2, x.2 / 2) := ite_eq_left hPx
+      rw [hstep]
+      exact halve_iterate_eq_of_lt_two_pow P k m (x.1 / 2, x.2 / 2)
+        (Nat.div_lt_of_lt_mul (by simpa [Nat.pow_succ'] using hlt1))
+        (Nat.div_lt_of_lt_mul (by simpa [Nat.pow_succ'] using hlt2)) (by omega)
+    · have hfix : step x = x := ite_eq_right hPx
+      rw [hfix, Function.iterate_fixed hfix m, Function.iterate_fixed hfix k]
+
+/-- Iterated simultaneous halving of a binary pair `(fn, sn)` (`encProd encNat encNat`) while
+predicate `P fn` holds is computable in polynomial time whenever `P` is, since after at most
+`min fn (fn.size + sn.size)` halving steps the pair reaches `(0, 0)` or a fixed point. -/
+private theorem computableInPolyTime_halveIterate (P : ℕ → Bool)
+    (hP : ComputableInPolyTime P encNat encBool) :
     ComputableInPolyTime
       (fun p : ℕ × ℕ =>
         (fun x : ℕ × ℕ => if P x.1 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
-      (encProd encUnary encUnary) (encProd encUnary encUnary) := by
-  refine (ComputableInPolyTime.iterate_spec
-    (encIn := encProd encUnary encUnary) (encState := encProd encUnary encUnary)
-    (count := fun p => p.1) (init := fun p => p)
+      (encProd encNat encNat) (encProd encNat encNat) := by
+  have hM : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.size + p.2.size)
+      (encProd encNat encNat) encUnary :=
+    ComputableInPolyTime.unary_add'
+      (ComputableInPolyTime.binary_size.comp (.fst encNat encNat))
+      (ComputableInPolyTime.binary_size.comp (.snd encNat encNat))
+  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 (p.1.size + p.2.size))
+      (encProd encNat encNat) encUnary :=
+    (ComputableInPolyTime.binary_min_unary' hM (.fst encNat encNat)).of_enc_eq fun p =>
+      congrArg encUnary (Nat.min_comm _ _)
+  have hiter := (ComputableInPolyTime.iterate_spec
+    (encIn := encProd encNat encNat) (encState := encProd encNat encNat)
+    (count := fun p => min p.1 (p.1.size + p.2.size)) (init := fun p => p)
     (step := fun x => if P x.1 then (x.1 / 2, x.2 / 2) else x)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    hcount .id' (by realize_ppt)
     (fun p _ x => x.1 ≤ p.1 ∧ x.2 ≤ p.2) (fun _ => ⟨le_rfl, le_rfl⟩)
-    (fun p _ x _ hx => by
+    (fun _ _ _ _ hx => by
       split_ifs
       · exact ⟨(Nat.div_le_self _ _).trans hx.1, (Nat.div_le_self _ _).trans hx.2⟩
       · exact hx)
-    (size := fun p => 2 * p.1 + 1 + p.2) (by growth_poly)
+    (size := fun p => (encProd encNat encNat p).length) .self
     (fun p _ x _ hx => by
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
+      have h1 := length_encNat_mono hx.1
+      have h2 := length_encNat_mono hx.2
+      simp only [length_encProd]
       omega)).1
+  refine hiter.of_enc_eq fun p => congrArg (encProd encNat encNat) ?_
+  rcases le_total p.1 (p.1.size + p.2.size) with hle | hle
+  · rw [Nat.min_eq_left hle]
+  · rw [Nat.min_eq_right hle]
+    exact halve_iterate_eq_of_lt_two_pow P (p.1.size + p.2.size) p.1 p
+      ((Nat.lt_size_self p.1).trans_le
+        (Nat.pow_le_pow_right Nat.zero_lt_two (Nat.le_add_right _ _)))
+      ((Nat.lt_size_self p.2).trans_le
+        (Nat.pow_le_pow_right Nat.zero_lt_two (Nat.le_add_left _ _)))
+      hle
 
 /-- Iterated conditional halving never increases either coordinate of `(fn, sn)`. -/
 theorem halve_fst_snd_le (P : ℕ → Bool) (k fn sn : ℕ) :
@@ -206,16 +239,41 @@ theorem halve_fst_snd_le (P : ℕ → Bool) (k fn sn : ℕ) :
     · exact ⟨(Nat.div_le_self _ _).trans ih.1, (Nat.div_le_self _ _).trans ih.2⟩
     · exact ih
 
-/-- Iterated simultaneous right-shifting of `(fn, sn)` while `fn` is positive and even is
-computable in polynomial time. -/
+/-- Iterated simultaneous right-shifting of a binary pair `(fn, sn)` (`encProd encNat encNat`)
+while `fn` is positive and even is computable in polynomial time. -/
+theorem computableInPolyTime_shiftRightWhileEven_encNat :
+    ComputableInPolyTime
+      (fun p : ℕ × ℕ =>
+        (fun x : ℕ × ℕ =>
+          if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
+      (encProd encNat encNat) (encProd encNat encNat) :=
+  (computableInPolyTime_halveIterate (fun n => n != 0 && n % 2 == 0)
+    (by realize_ppt)).of_enc_eq fun _ => by
+      simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
+
+/-- Unary-pair specialization of `computableInPolyTime_shiftRightWhileEven_encNat`: iterated
+simultaneous right-shifting on `encProd encUnary encUnary` is computable in polynomial time in the
+unary length `fn + sn` (pseudo-polynomial in binary bit-length). -/
 theorem computableInPolyTime_shiftRightWhileEven :
     ComputableInPolyTime
       (fun p : ℕ × ℕ =>
         (fun x : ℕ × ℕ =>
           if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
-      (encProd encUnary encUnary) (encProd encUnary encUnary) :=
-  (computableInPolyTime_halveIterate (fun n => n != 0 && n % 2 == 0) (by realize_ppt)).of_enc_eq
-    fun _ => by simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
+      (encProd encUnary encUnary) (encProd encUnary encUnary) := by
+  have hbin := computableInPolyTime_shiftRightWhileEven_encNat.comp
+    ((ComputableInPolyTime.unary_to_binary.comp (.fst encUnary encUnary)).prod
+      (ComputableInPolyTime.unary_to_binary.comp (.snd encUnary encUnary)))
+  exact ((ComputableInPolyTime.binary_to_unary_bounded hbin.fst' (.fst encUnary encUnary)
+    fun p => by
+      dsimp only [Function.comp_apply]
+      simpa only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] using
+        (halve_fst_snd_le (fun n => n != 0 && n % 2 == 0) p.1 p.1 p.2).1).prod
+    (ComputableInPolyTime.binary_to_unary_bounded hbin.snd' (.snd encUnary encUnary)
+      fun p => by
+        dsimp only [Function.comp_apply]
+        simpa only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] using
+          (halve_fst_snd_le (fun n => n != 0 && n % 2 == 0) p.1 p.1 p.2).2)).of_enc_eq
+    fun _ => rfl
 
 /-! ### Iterative adjacent-pair certificate for unpadded RFC 6962 `mth` -/
 
@@ -495,7 +553,7 @@ private structure ConsFoldState (D : Type) where
 
 private enc_structure encConsFoldState (D : Type) (encD : D ↪ List Bool) :
     ConsFoldState D where
-  fn : encUnary, sn : encUnary, fr : encD, sr : encD
+  fn : encNat, sn : encNat, fr : encD, sr : encD
 
 private def consFoldStep {D : Type} (H : List UInt8 → D) (toBytes : D → List UInt8)
     (st : Option (ConsFoldState D)) (c : D) : Option (ConsFoldState D) :=
@@ -550,7 +608,7 @@ private theorem computableInPolyTime_consFoldStep {Param D : Type}
         consFoldStep (byteHash H q.1.1) toBytes q.1.2 q.2)
       (encProd (encProd encParam (encSilentOption (encConsFoldState D encD))) encD)
       (encSilentOption (encConsFoldState D encD)) := by
-  have hshift := computableInPolyTime_shiftRightWhileEven
+  have hshift := computableInPolyTime_shiftRightWhileEven_encNat
   have hnodeL1 : ComputableInPolyTime
       (fun q : ConsFoldStepIn Param D × ConsFoldState D =>
         nodeHash (byteHash H q.1.param) toBytes q.1.elem q.2.fr)
@@ -599,7 +657,7 @@ private structure ConsFoldIn (Param D : Type) where
 
 private enc_structure encConsFoldIn (Param : Type) (encParam : Param ↪ List Bool)
     (D : Type) (encD : D ↪ List Bool) : ConsFoldIn Param D where
-  param : encParam, fn : encUnary, sn : encUnary, fr : encD, sr : encD, proof : (encList encD)
+  param : encParam, fn : encNat, sn : encNat, fr : encD, sr : encD, proof : (encList encD)
 
 private theorem computableInPolyTime_foldConsistency {Param D : Type}
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -613,6 +671,8 @@ private theorem computableInPolyTime_foldConsistency {Param D : Type}
         foldConsistency (byteHash H x.param) toBytes x.fn x.sn x.fr x.sr x.proof)
       (encConsFoldIn Param encParam D encD) (encSilentOption (encProd encD encD)) := by
   obtain ⟨poly, hpoly⟩ := hDlen
+  let B (x : ConsFoldIn Param D) :=
+    (encD x.fr).length + (encD x.sr).length + poly.eval (encParam x.param).length
   have hfold := ComputableInPolyTime.foldlWith_inv
     (encIn := encConsFoldIn Param encParam D encD) (encA := encD) (encL := encList encD)
     (encP := encParam) (encB := encSilentOption (encConsFoldState D encD))
@@ -622,57 +682,52 @@ private theorem computableInPolyTime_foldConsistency {Param D : Type}
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (computableInPolyTime_consFoldStep hH htoBytes)
     (fun x st => ∀ s, st = some s → s.fn ≤ x.fn ∧ s.sn ≤ x.sn ∧
-      (encD s.fr).length ≤
-        (encD x.fr).length + (encD x.sr).length + poly.eval (encParam x.param).length ∧
-      (encD s.sr).length ≤
-        (encD x.fr).length + (encD x.sr).length + poly.eval (encParam x.param).length)
-    (fun _ _ hs => by
+      (encD s.fr).length ≤ B x ∧ (encD s.sr).length ≤ B x)
+    (fun x _ hs => by
       cases hs
-      dsimp only
-      exact ⟨le_rfl, le_rfl, by omega, by omega⟩)
+      exact ⟨le_rfl, le_rfl,
+        (Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
+        (Nat.le_add_left _ _).trans (Nat.le_add_right _ _)⟩)
     (fun x st _ _ hinv s hs => by
       cases st with
       | none => simp [consFoldStep] at hs
       | some s₀ =>
         obtain ⟨h1, h2, h3, _⟩ := hinv s₀ rfl
+        have hb : ∀ u, (encD (H x.param u)).length ≤ B x :=
+          fun u => (hpoly x.param u).trans (Nat.le_add_left _ _)
         simp only [consFoldStep] at hs
         split_ifs at hs with h0 hcond
         · cases hs
-          dsimp only
           have hq := halve_fst_snd_le (fun n => n != 0 && n % 2 == 0) s₀.fn s₀.fn s₀.sn
           simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hq
-          have hb := hpoly x.param
           exact ⟨(Nat.div_le_self _ _).trans (hq.1.trans h1),
-            (Nat.div_le_self _ _).trans (hq.2.trans h2),
-            (hb _).trans (by omega), (hb _).trans (by omega)⟩
+            (Nat.div_le_self _ _).trans (hq.2.trans h2), hb _, hb _⟩
         · cases hs
-          dsimp only
-          have hb := hpoly x.param
-          exact ⟨(Nat.div_le_self _ _).trans h1, (Nat.div_le_self _ _).trans h2,
-            h3, (hb _).trans (by omega)⟩)
-    (size := fun x => 2 * x.fn + 2 * x.sn +
-      3 * ((encD x.fr).length + (encD x.sr).length + poly.eval (encParam x.param).length) + 4)
+          exact ⟨(Nat.div_le_self _ _).trans h1, (Nat.div_le_self _ _).trans h2, h3, hb _⟩)
+    (size := fun x => 2 * (encNat x.fn).length + 2 * (encNat x.sn).length + 3 * B x + 4)
     (by
+      dsimp only [B]
       growth_poly [PolyBounded.of_polynomiallyBounded_comp
         (Cslib.PolynomiallyBounded.polynomial_eval poly) (by growth_poly)])
     (fun x st hinv => length_encOption_le (encConsFoldState D encD) fun s hs => by
       obtain ⟨h1, h2, h3, h4⟩ := hinv s hs
-      simp only [encConsFoldState_apply, length_encProd, encUnary_apply, List.length_replicate]
+      have hfn := length_encNat_mono h1
+      have hsn := length_encNat_mono h2
+      simp only [encConsFoldState_apply, length_encProd]
       omega)
-  have hout : ComputableInPolyTime
-      (fun x : ConsFoldIn Param D =>
-        (x.proof.foldl (consFoldStep (byteHash H x.param) toBytes)
-          (some ⟨x.fn, x.sn, x.fr, x.sr⟩)).elim none
-            fun s => if s.sn = 0 then some (s.fr, s.sr) else none)
-      (encConsFoldIn Param encParam D encD) (encSilentOption (encProd encD encD)) := by
-    have := hfold
-    realize_ppt
-  exact hout.of_enc_eq fun x => by
-    rw [foldConsistency_eq_foldl]
-    cases x.proof.foldl (consFoldStep (byteHash H x.param) toBytes)
-      (some ⟨x.fn, x.sn, x.fr, x.sr⟩) <;> rfl
+  exact ((by realize_ppt : ComputableInPolyTime
+    (fun x : ConsFoldIn Param D =>
+      (x.proof.foldl (consFoldStep (byteHash H x.param) toBytes)
+        (some ⟨x.fn, x.sn, x.fr, x.sr⟩)).elim none
+          fun s => if s.sn = 0 then some (s.fr, s.sr) else none)
+    (encConsFoldIn Param encParam D encD) (encSilentOption (encProd encD encD)))).of_enc_eq
+    fun x => by
+      rw [foldConsistency_eq_foldl]
+      cases x.proof.foldl (consFoldStep (byteHash H x.param) toBytes)
+        (some ⟨x.fn, x.sn, x.fr, x.sr⟩) <;> rfl
 
-/-- RFC 6962 inclusion-proof folding (`foldInclusion`) is computable in polynomial time. -/
+/-- RFC 6962 inclusion-proof folding (`foldInclusion`) on binary-encoded (`encNat`) index and bound
+counters `(fn, sn)` is computable in polynomial time. -/
 @[program_certificate]
 theorem computableInPolyTime_foldInclusion {γ Param D : Type} {encIn : γ ↪ List Bool}
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -683,8 +738,8 @@ theorem computableInPolyTime_foldInclusion {γ Param D : Type} {encIn : γ ↪ L
     (htoBytes : ComputableInPolyTime toBytes encD encUInt8List)
     {d : γ → Param} {fn sn : γ → ℕ} {root : γ → D} {proof : γ → List D}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hfn : ComputableInPolyTime fn encIn encUnary)
-    (hsn : ComputableInPolyTime sn encIn encUnary)
+    (hfn : ComputableInPolyTime fn encIn encNat)
+    (hsn : ComputableInPolyTime sn encIn encNat)
     (hroot : ComputableInPolyTime root encIn encD)
     (hproof : ComputableInPolyTime proof encIn (encList encD)) :
     ComputableInPolyTime
@@ -713,7 +768,7 @@ private structure EvalConsIn (Param D : Type) where
 
 private enc_structure encEvalConsIn (Param : Type) (encParam : Param ↪ List Bool)
     (D : Type) (encD : D ↪ List Bool) : EvalConsIn Param D where
-  param : encParam, first : encUnary, second : encUnary, complete : encBool,
+  param : encParam, first : encNat, second : encNat, complete : encBool,
   firstRoot : encD, proof : (encList encD)
 
 private def evalConsBranch {Param D : Type} (H : Param → List Bool → D) (toBytes : D → List UInt8)
@@ -740,9 +795,9 @@ private theorem computableInPolyTime_evalConsBranch {Param D : Type}
   have hshift : ComputableInPolyTime
       (fun p : ℕ × ℕ =>
         (fun x : ℕ × ℕ => if x.1 % 2 = 1 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
-      (encProd encUnary encUnary) (encProd encUnary encUnary) :=
-    (computableInPolyTime_halveIterate (fun n => n % 2 == 1) (by realize_ppt)).of_enc_eq fun p => by
-      simp only [beq_iff_eq]
+      (encProd encNat encNat) (encProd encNat encNat) :=
+    (computableInPolyTime_halveIterate (fun n => n % 2 == 1) (by realize_ppt)).of_enc_eq
+      fun _ => by simp only [beq_iff_eq]
   have hfoldIn : ComputableInPolyTime
       (fun x : EvalConsIn Param D =>
         let proof' :=
@@ -810,8 +865,8 @@ private theorem computableInPolyTime_evalConsistency_struct {Param D : Type}
       cases hpf : (if (x.complete && isPowerOfTwo x.first) = true
         then x.firstRoot :: x.proof else x.proof) <;> simp
 
-/-- RFC 6962 consistency-subproof evaluation (`evalConsistency`) is computable in polynomial time.
--/
+/-- RFC 6962 consistency-subproof evaluation (`evalConsistency`) on binary-encoded (`encNat`) tree
+sizes `(first, second)` is computable in polynomial time. -/
 @[program_certificate]
 theorem computableInPolyTime_evalConsistency {γ Param D : Type} {encIn : γ ↪ List Bool}
     {encParam : Param ↪ List Bool} {encD : D ↪ List Bool}
@@ -823,8 +878,8 @@ theorem computableInPolyTime_evalConsistency {γ Param D : Type} {encIn : γ ↪
     {d : γ → Param} {first second : γ → ℕ} {complete : γ → Bool}
     {firstRoot : γ → D} {proof : γ → List D}
     (hd : ComputableInPolyTime d encIn encParam)
-    (hfirst : ComputableInPolyTime first encIn encUnary)
-    (hsecond : ComputableInPolyTime second encIn encUnary)
+    (hfirst : ComputableInPolyTime first encIn encNat)
+    (hsecond : ComputableInPolyTime second encIn encNat)
     (hcomplete : ComputableInPolyTime complete encIn encBool)
     (hfirstRoot : ComputableInPolyTime firstRoot encIn encD)
     (hproof : ComputableInPolyTime proof encIn (encList encD)) :
@@ -834,5 +889,114 @@ theorem computableInPolyTime_evalConsistency {γ Param D : Type} {encIn : γ ↪
       encIn (encSilentOption (encProd encD encD)) :=
   (computableInPolyTime_evalConsistency_struct hH hDlen htoBytes).comp
     (encEvalConsIn_mk_polyTime Param encParam D encD hd hfirst hsecond hcomplete hfirstRoot hproof)
+
+/-! ### Non-vacuity and boundary witnesses for binary `encNat` certificates -/
+
+private structure BinaryVerifyWitnessIn where
+  tag : Bool
+  first : ℕ
+  second : ℕ
+  digest : List UInt8
+  proof : List (List UInt8)
+
+private enc_structure encBinaryVerifyWitnessIn : BinaryVerifyWitnessIn where
+  tag : encBool, first : encNat, second : encNat, digest : encUInt8List,
+  proof : (encList encUInt8List)
+
+-- Positive witness: succinct binary-encoded `(first, second)` evaluation certificates without any
+-- leaf list, plus 1-digest acceptance at exponential binary size `2 ^ k`.
+private example :
+    let H : Bool → List Bool → List UInt8 :=
+      fun tag bs => [if bs.headD tag then 0x01 else 0x00]
+    ComputableInPolyTime
+      (fun q : BinaryVerifyWitnessIn =>
+        foldInclusion (byteHash H q.tag) id q.first (q.second - 1)
+          (leafHash (byteHash H q.tag) q.digest) q.proof)
+      encBinaryVerifyWitnessIn (encSilentOption encUInt8List) ∧
+    ComputableInPolyTime
+      (fun q : BinaryVerifyWitnessIn =>
+        evalConsistency (byteHash H q.tag) id q.first q.second true q.digest q.proof)
+      encBinaryVerifyWitnessIn (encSilentOption (encProd encUInt8List encUInt8List)) ∧
+    (∀ (k : ℕ) (tag : Bool) (r sib : List UInt8),
+      (encNat (2 ^ k)).length = k + 1 ∧
+      foldInclusion (byteHash H tag) id (2 ^ k) (2 ^ k) r [sib] =
+        some (nodeHash (byteHash H tag) id sib r)) := by
+  intro H
+  have hH : ComputableInPolyTime (fun p : Bool × List Bool => H p.1 p.2)
+      (encProd encBool encBits) encUInt8List := by realize_ppt
+  have hDlen : ∃ poly : Polynomial ℕ,
+      ∀ d x, (encUInt8List (H d x)).length ≤ poly.eval (encBool d).length :=
+    ⟨Polynomial.C 8, fun d x => by cases x.headD d <;> simp [H]⟩
+  refine ⟨computableInPolyTime_foldInclusion hH hDlen .id' (by realize_ppt) (by realize_ppt)
+      (by realize_ppt)
+      (computableInPolyTime_byteHash hH (by realize_ppt)
+        (computableInPolyTime_leafHashInput (by realize_ppt)))
+      (by realize_ppt),
+    computableInPolyTime_evalConsistency hH hDlen .id' (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (.const true) (by realize_ppt) (by realize_ppt), ?_⟩
+  intro k tag r sib
+  have hsz : (encNat (2 ^ k)).length = k + 1 := by
+    rw [encNat_apply, Nat.size_eq_bits_len,
+      Nat.size_eq_log_two_add_one (Nat.two_pow_pos k).ne', Nat.log_pow Nat.one_lt_two]
+  refine ⟨hsz, ?_⟩
+  have hstep :
+      (fun x : ℕ × ℕ => if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x) =
+      (fun x : ℕ × ℕ => if (x.1 != 0 && x.1 % 2 == 0) then (x.1 / 2, x.2 / 2) else x) := by
+    funext x
+    simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
+  have hshift :
+      (fun x : ℕ × ℕ =>
+        if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[2 ^ k] (2 ^ k, 2 ^ k) =
+        (1, 1) := by
+    have hlt : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k)
+    rw [hstep, halve_iterate_eq_of_lt_two_pow (fun n => n != 0 && n % 2 == 0) (k + 1) (2 ^ k)
+      (2 ^ k, 2 ^ k) hlt hlt (Nat.succ_le_of_lt Nat.lt_two_pow_self)]
+    clear hsz hstep hlt
+    induction k with
+    | zero => rfl
+    | succ j ih =>
+      rw [Function.iterate_succ_apply]
+      have hcond : ((2 ^ (j + 1) != 0) && (2 ^ (j + 1) % 2 == 0)) = true := by
+        rw [Nat.pow_succ]
+        simp
+      have hdiv : 2 ^ (j + 1) / 2 = 2 ^ j := by rw [Nat.pow_succ]; omega
+      simpa only [hcond, ↓reduceIte, hdiv] using ih
+  have hne0 : 2 ^ k ≠ 0 := (Nat.two_pow_pos k).ne'
+  simp only [foldInclusion, hne0, or_true, ↓reduceIte, hshift]
+
+-- Negative and boundary witness: binary `encNat` cannot be converted to `encUnary` in polynomial
+-- time (so unary-hypothesis certificates cannot accept binary `2 ^ k` inputs), and both
+-- `foldInclusion` and `evalConsistency` reject malformed proof lengths at binary size `2 ^ k`.
+private example :
+    ¬ ComputableInPolyTime (fun n : ℕ => n) encNat encUnary ∧
+    ¬ ComputableInPolyTime
+      (fun p : ℕ × ℕ =>
+        (fun x : ℕ × ℕ =>
+          if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
+      (encProd encNat encNat) (encProd encUnary encUnary) ∧
+    (∀ (k : ℕ) (H' : List UInt8 → List UInt8) (r sib₁ sib₂ : List UInt8),
+      foldInclusion H' id (2 ^ k) (2 ^ k) r [] = none ∧
+      foldInclusion H' id 0 0 r [sib₁] = none ∧
+      evalConsistency H' id (2 ^ k) (2 ^ (k + 1)) false r [] = none ∧
+      evalConsistency H' id (2 ^ (k + 1)) (2 ^ k) true r [sib₁, sib₂] = none) := by
+  have hno : ¬ ComputableInPolyTime (fun n : ℕ => n) encNat encUnary := fun h => by
+    obtain ⟨bound, hbound, hle⟩ := h.polyBounded_length
+    have hb2 : Cslib.PolynomiallyBounded (fun m : ℕ => bound (m + 2)) :=
+      hbound.comp (by fun_prop : Cslib.PolynomiallyBounded (fun m : ℕ => m + 2))
+    obtain ⟨N, hN⟩ := hb2.eventually_lt_two_pow.exists
+    have hlen := hle (2 ^ (N + 1))
+    have hsz : (encNat (2 ^ (N + 1))).length = N + 2 := by
+      rw [encNat_apply, Nat.size_eq_bits_len,
+        Nat.size_eq_log_two_add_one (Nat.two_pow_pos _).ne', Nat.log_pow Nat.one_lt_two]
+    simp only [encUnary_apply, List.length_replicate, hsz] at hlen
+    have : 2 * 2 ^ N = 2 ^ (N + 1) := by rw [Nat.pow_succ']
+    omega
+  refine ⟨hno, fun hsh => hno ?_, fun k H' r sib₁ sib₂ => ?_⟩
+  · exact (hsh.comp ((ComputableInPolyTime.const 1).prod .id')).snd'.of_enc_eq fun _ => rfl
+  · have hlt : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k)
+    have hne_eq : 2 ^ k ≠ 2 ^ (k + 1) := hlt.ne
+    exact ⟨by simp [foldInclusion], by simp [foldInclusion],
+      by simp [evalConsistency, Nat.not_lt.mpr hlt.le, hne_eq],
+      by simp [evalConsistency, hlt]⟩
 
 end Cslib.Crypto.Protocols.TLog

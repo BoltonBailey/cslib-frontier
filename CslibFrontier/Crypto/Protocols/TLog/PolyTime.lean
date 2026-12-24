@@ -635,14 +635,19 @@ private theorem computableInPolyTime_consExtBody {Param D : Type} [DecidableEq D
         consExtBody (byteHash H q.1.1) toBytes q.1.2 q.2)
       (encProd (encProd encParam encD) (encConsExtState D encD))
       (encSum encByteCollisionOption (encConsExtState D encD)) := by
+  have hSnd : ComputableInPolyTime (fun p : Option (D × D) => p.elim none fun q => some q.2)
+      (encSilentOption (encProd encD encD)) (encSilentOption encD) := by realize_ppt
   have _ : ComputableInPolyTime
-      (fun q : (Param × D) × ConsExtState D =>
-        consExtBranch (byteHash H q.1.1) toBytes q.1.2 q.2)
+      (fun q : (Param × D) × ConsExtState D => consExtBranch (byteHash H q.1.1) toBytes q.1.2 q.2)
       (encProd (encProd encParam encD) (encConsExtState D encD))
       (encSum encByteCollisionOption (encConsExtState D encD)) :=
     computableInPolyTime_proofNodeBranch hH hDlen htoBytes
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (hSnd.comp (computableInPolyTime_evalConsistency hH hDlen htoBytes (by realize_ppt)
+        (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)))
+      (hSnd.comp (computableInPolyTime_evalConsistency hH hDlen htoBytes (by realize_ppt)
+        (by realize_ppt) (by realize_ppt) (.const false) (by realize_ppt) (by realize_ppt)))
+      (by realize_ppt) (by realize_ppt)
   realize_ppt [consExtBody]
 
 private theorem computableInPolyTime_extractConsistencyRootCollision
