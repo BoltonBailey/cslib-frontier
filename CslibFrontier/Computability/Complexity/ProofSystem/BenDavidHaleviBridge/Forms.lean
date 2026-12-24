@@ -257,7 +257,9 @@ theorem hasBoundedRefutation_eq_true_iff {d_con : Pi1Form} {n : ℕ} :
       ∃ m < n, Universal.runBool d_con (encNat m) n = some false := by
   simp only [hasBoundedRefutation, List.any_eq_true, List.mem_range, decide_eq_true_eq]
 
-private theorem computableInPolyTime_hasBoundedRefutation_pair :
+/-- Uniform polynomial-time complexity of bounded refutation search
+`(d_con, n) ↦ hasBoundedRefutation d_con n` on `encProd Universal.eDesc encUnary`. -/
+theorem computableInPolyTime_hasBoundedRefutation_pair :
     ComputableInPolyTime (fun p : Pi1Form × ℕ => hasBoundedRefutation p.1 p.2)
       (encProd Universal.eDesc encUnary) encBool := by
   have _ : ComputableInPolyTime (fun q : (Pi1Form × ℕ) × ℕ => encNat q.2)

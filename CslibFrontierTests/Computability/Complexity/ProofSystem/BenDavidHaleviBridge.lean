@@ -489,6 +489,45 @@ private theorem computableInPolyTime_evenLen :
 private theorem evenLenLang_mem_P : (evenLenLang : Set (List Bool)) ∈ P encBits :=
   mem_P.mpr ⟨evenLen, computableInPolyTime_evenLen, fun _ => Iff.rfl⟩
 
+/-- Uniform Gödelian padding witness on `evenLenLang`: a single uniform polynomial-time
+`G : Pi1Form → List Bool → Bool` decides `evenLenLang` on `testEmptyDesc` (`Pi1True`) and fails to
+decide `evenLenLang` on `testAlwaysFalseDesc` (`¬ Pi1True`), hence behaves differently across
+`d_con`. -/
+example : ∃ G : Pi1Form → List Bool → Bool,
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => G p.1 p.2)
+      (encProd Universal.eDesc encBits) encBool ∧
+    (∀ x, x ∈ evenLenLang ↔ G testEmptyDesc x = true) ∧
+    ¬ (∀ x, x ∈ evenLenLang ↔ G testAlwaysFalseDesc x = true) ∧
+    G testEmptyDesc ≠ G testAlwaysFalseDesc := by
+  obtain ⟨G, hG, hiff⟩ := exists_uniform_polyTime_decides_iff_pi1True evenLenLang_mem_P
+  have hpos : ∀ x, x ∈ evenLenLang ↔ G testEmptyDesc x = true :=
+    (hiff testEmptyDesc).mpr (pi1True_of_table_eq_nil rfl)
+  have hneg : ¬ (∀ x, x ∈ evenLenLang ↔ G testAlwaysFalseDesc x = true) := fun hdec =>
+    (hiff testAlwaysFalseDesc).mp hdec 0 1 (runBool_testAlwaysFalseDesc_one (encNat 0))
+  exact ⟨G, hG, hpos, hneg, fun hEq => hneg (hEq ▸ hpos)⟩
+
+/-- Direct uniform polynomial-time witness for `godelPaddedFun · evenLen` showing explicit
+pointwise disagreement at `[false]` between `testEmptyDesc` and `testAlwaysFalseDesc`. -/
+example :
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => godelPaddedFun p.1 evenLen p.2)
+      (encProd Universal.eDesc encBits) encBool ∧
+    godelPaddedFun testEmptyDesc evenLen [false] ≠
+      godelPaddedFun testAlwaysFalseDesc evenLen [false] := by
+  refine ⟨computableInPolyTime_godelPaddedFun_pair computableInPolyTime_evenLen, ?_⟩
+  have hpos : godelPaddedFun testEmptyDesc evenLen [false] = false := by
+    have hdec := (godelPaddedFun_decides_iff_pi1True testEmptyDesc (A := evenLenLang)
+      (f := evenLen) fun _ => Iff.rfl).mpr (pi1True_of_table_eq_nil rfl)
+    exact Bool.eq_false_iff.mpr fun h =>
+      absurd (show evenLen [false] = true from (hdec [false]).mpr h) (by decide)
+  have hneg : godelPaddedFun testAlwaysFalseDesc evenLen [false] = true := by
+    have h1 : hasBoundedRefutation testAlwaysFalseDesc 1 = true :=
+      hasBoundedRefutation_eq_true_iff.mpr
+        ⟨0, Nat.zero_lt_one, runBool_testAlwaysFalseDesc_one (encNat 0)⟩
+    rw [godelPaddedFun, show ([false] : List Bool).length = 1 from rfl, h1]
+    rfl
+  rw [hpos, hneg]
+  decide
+
 private theorem evenLenLang_mem_NP : (evenLenLang : Set (List Bool)) ∈ NP encBits :=
   P_subset_NP evenLenLang_mem_P
 

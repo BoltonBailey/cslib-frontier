@@ -20,8 +20,9 @@ import CslibFrontier.Tactic.PolyTime
 # Gödelian Padded Deciders, Diagonal Block-i.o. Lower Bounds, and Sparse-Spike Separations
 
 This module formalizes:
-* Gödelian padded polynomial-time deciders (`godelPaddedFun`, `computableInPolyTime_godelPaddedFun`,
-  `godelPaddedFun_decides_iff_pi1True`, `godelPaddedMachine_decides_in_P_and_implies_con`);
+* Gödelian padded polynomial-time deciders (`godelPaddedFun`,
+  `computableInPolyTime_godelPaddedFun_pair`, `godelPaddedFun_decides_iff_pi1True`,
+  `exists_uniform_polyTime_decides_iff_pi1True`);
 * exponential diagonal non-membership in `BlockInfinitelyOften` (`diagonal_notMem_blockIO_DTIME`),
   the uniform `Σ₂⁰` formula `diagEasyForm` for `diagonal ∈ P`, and combined separation + bridge-
   theory unprovability (`reArithSystem_unprovable_diagEasyForm_notMem_blockIO`);
@@ -47,19 +48,28 @@ pp. 7-8 of author PDF): runs `f x`, flipping the answer whenever `d_con` outputs
 @[expose] def godelPaddedFun (d_con : Pi1Form) (f : List Bool → Bool) (x : List Bool) : Bool :=
   if hasBoundedRefutation d_con x.length then !f x else f x
 
-/-- If `f` is polynomial-time on `encBits`, then `godelPaddedFun d_con f` is polynomial-time on
-`encBits` for every `d_con : Pi1Form`. -/
-theorem computableInPolyTime_godelPaddedFun (d_con : Pi1Form) {f : List Bool → Bool}
+/-- If `f` is polynomial-time on `encBits`, then the Gödelian padded decider
+`(d_con, x) ↦ godelPaddedFun d_con f x` is uniformly polynomial-time on
+`encProd Universal.eDesc encBits`. -/
+theorem computableInPolyTime_godelPaddedFun_pair {f : List Bool → Bool}
     (hf : ComputableInPolyTime f encBits encBool) :
-    ComputableInPolyTime (godelPaddedFun d_con f) encBits encBool := by
-  have _ := computableInPolyTime_hasBoundedRefutation d_con
-  polytime [godelPaddedFun]
+    ComputableInPolyTime (fun p : Pi1Form × List Bool => godelPaddedFun p.1 f p.2)
+      (encProd Universal.eDesc encBits) encBool := by
+  have href : ComputableInPolyTime
+      (fun p : Pi1Form × List Bool => hasBoundedRefutation p.1 p.2.length)
+      (encProd Universal.eDesc encBits) encBool :=
+    computableInPolyTime_hasBoundedRefutation_pair.comp
+      ((fst Universal.eDesc encBits).prod (length_bits.comp (snd Universal.eDesc encBits)))
+  have hf2 : ComputableInPolyTime (fun p : Pi1Form × List Bool => f p.2)
+      (encProd Universal.eDesc encBits) encBool :=
+    hf.comp (snd Universal.eDesc encBits)
+  exact href.ite' (bool_not.comp hf2) hf2
 
 /-- For any set `A : Set (List Bool)`, Boolean function `f : List Bool → Bool` deciding `A`
 (`∀ x, x ∈ A ↔ f x = true`), and machine description `d_con : Pi1Form`, `godelPaddedFun d_con f`
 decides `A` on all inputs if and only if `Pi1True d_con` holds (see
-`computableInPolyTime_godelPaddedFun` and `godelPaddedMachine_decides_in_P_and_implies_con` for
-polynomial-time complexity). -/
+`computableInPolyTime_godelPaddedFun_pair` and `exists_uniform_polyTime_decides_iff_pi1True` for
+uniform polynomial-time complexity). -/
 theorem godelPaddedFun_decides_iff_pi1True (d_con : Pi1Form) {A : Set (List Bool)}
     {f : List Bool → Bool} (hA : ∀ x, x ∈ A ↔ f x = true) :
     (∀ x, x ∈ A ↔ godelPaddedFun d_con f x = true) ↔ Pi1True d_con := by
@@ -75,17 +85,24 @@ theorem godelPaddedFun_decides_iff_pi1True (d_con : Pi1Form) {A : Set (List Bool
         let ⟨m, _, hfalse⟩ := hasBoundedRefutation_eq_true_iff.mp h; hcon m x.length hfalse
     simpa [godelPaddedFun, href] using hA x
 
-/-- Packaging of `godelPaddedFun` for any `A ∈ P encBits` and `d_con : Pi1Form`: there exists a
-polynomial-time `MultiTapeTM` Boolean function `g` that decides `A` on all inputs iff
-`Pi1True d_con`. -/
-theorem godelPaddedMachine_decides_in_P_and_implies_con (d_con : Pi1Form)
-    {A : Set (List Bool)} (hA : A ∈ P encBits) :
-    ∃ g : List Bool → Bool,
-      ComputableInPolyTime g encBits encBool ∧
-      ((∀ x, x ∈ A ↔ g x = true) ↔ Pi1True d_con) := by
+/-- Semantic `Π₁⁰` uniformity step (not an internal `T`-provable implication of `Con(T)`):
+for any `A ∈ P encBits`, there exists a single uniform polynomial-time Boolean function
+`G : Pi1Form → List Bool → Bool` on `encProd Universal.eDesc encBits` (realized by
+`fun d_con => godelPaddedFun d_con f`) such that for every `d_con : Pi1Form`, `G d_con` decides
+`A` on all inputs if and only if `Pi1True d_con`.
+
+Quantifying `G` uniformly before `∀ d_con` avoids classical case-splitting on a fixed sentence
+`d_con`; this theorem expresses semantic truth equivalence in `ℕ` rather than formal provability
+inside an arithmetic theory `T`. -/
+theorem exists_uniform_polyTime_decides_iff_pi1True {A : Set (List Bool)}
+    (hA : A ∈ P encBits) :
+    ∃ G : Pi1Form → List Bool → Bool,
+      ComputableInPolyTime (fun p : Pi1Form × List Bool => G p.1 p.2)
+        (encProd Universal.eDesc encBits) encBool ∧
+      ∀ d_con : Pi1Form, (∀ x, x ∈ A ↔ G d_con x = true) ↔ Pi1True d_con := by
   obtain ⟨f, hf, hspec⟩ := mem_P.mp hA
-  exact ⟨godelPaddedFun d_con f, computableInPolyTime_godelPaddedFun d_con hf,
-    godelPaddedFun_decides_iff_pi1True d_con hspec⟩
+  exact ⟨fun d_con => godelPaddedFun d_con f, computableInPolyTime_godelPaddedFun_pair hf,
+    fun d_con => godelPaddedFun_decides_iff_pi1True d_con hspec⟩
 
 /-! ### Exponential diagonal non-membership in `BlockInfinitelyOften` -/
 
