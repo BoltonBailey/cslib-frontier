@@ -65,6 +65,8 @@ follows the conventions of `Cslib.Crypto.SIS.MR07.WorstCaseSIVPHard`.
 
 ## Main results
 
+* `Cslib.Crypto.GapSVP.isCorrect_prob_ge_of_yes_no`: combines YES-instance soundness and
+  NO-instance completeness into a `GapSVP.IsCorrect` probability lower bound for any `PMF Bool`.
 * `Cslib.Crypto.GapSVP.WorstCaseHard.eventually_disjoint`: eventual disjointness of the
   GapSVP promises under the validated hardness assumption; consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.GapSVP.WorstCaseHard.anti`: hardness within a factor `γ'` implies hardness within
@@ -106,6 +108,30 @@ enc_structure enc : GapSVPInput where
   distSq : encRat
 
 end GapSVPInput
+
+/-- Combine YES-instance soundness and NO-instance completeness into a lower bound on the
+probability of `GapSVP.IsCorrect γ L d` for any `γ ≥ 1` and `p ≤ 1`. Outside the promise every
+Boolean answer is correct, so the probability is `1 ≥ p`. -/
+theorem GapSVP.isCorrect_prob_ge_of_yes_no {E : Type*} [NormedAddCommGroup E]
+    {L : Submodule ℤ E} {γ d p : ℝ} {μ : PMF Bool} (hγ : 1 ≤ γ) (hp : p ≤ 1)
+    (hyes : GapSVP.IsYes L d → p ≤ (μ true).toReal)
+    (hno : GapSVP.IsNo γ L d → p ≤ (μ false).toReal) :
+    p ≤ (μ.toOuterMeasure {b | GapSVP.IsCorrect γ L d b}).toReal := by
+  by_cases hy : GapSVP.IsYes L d
+  · refine (hyes hy).trans (PMF.toOuterMeasure_apply_singleton μ true ▸
+      ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+        (PMF.toOuterMeasure_mono _ fun b hb =>
+          ⟨fun _ => hb.1, fun hn => (GapSVP.not_isYes_and_isNo hγ L d ⟨hy, hn⟩).elim⟩))
+  · by_cases hn : GapSVP.IsNo γ L d
+    · refine (hno hn).trans (PMF.toOuterMeasure_apply_singleton μ false ▸
+        ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+          (PMF.toOuterMeasure_mono _ fun b hb => ⟨fun h => (hy h).elim, fun _ => hb.1⟩))
+    · have huniv : {b | GapSVP.IsCorrect γ L d b} = Set.univ := by
+        ext b
+        simp [GapSVP.IsCorrect, hy, hn]
+      rw [huniv, (μ.toOuterMeasure_apply_eq_one_iff Set.univ).2 (Set.subset_univ _),
+        ENNReal.toReal_one]
+      exact hp
 
 /-- Unguarded solver-absence helper for monotonicity: no uniform strict PPT algorithm succeeds
 on every promised input with probability at least `2 / 3` for infinitely many parameters.

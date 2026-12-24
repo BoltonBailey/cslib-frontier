@@ -71,6 +71,7 @@ basis `B` in the `intLattice` / `intCol` vocabulary used by the lattice reductio
 * `Cslib.Crypto.LLL.norm_gramSchmidt_le_norm_intCol_lllColsMatrix_le`: Gram–Schmidt, column, and
   `λₙ` sandwich for every output column.
 * `Cslib.Crypto.LLL.computableInPolyTime_lllInitialWidthSq`,
+  `Cslib.Crypto.LLL.norm_intCol_lllColsMatrix_sq_le_lllInitialWidthSq`,
   `Cslib.Crypto.LLL.lllInitialWidthSq_spec`,
   `Cslib.Crypto.LLL.lllInitialWidthSq_le_mul_smoothingParameter_sq`,
   `Cslib.Crypto.LLL.smoothingParameter_sq_le_mul_lllInitialWidthSq`: polynomial-time certified
@@ -208,6 +209,17 @@ machines under `IntTable.enc`. -/
 theorem computableInPolyTime_lllInitialWidthSq :
     ComputableInPolyTime lllInitialWidthSq IntTable.enc encNat :=
   computableInPolyTime_intTableMaxColSqNorm.comp computableInPolyTime_lllIntTableCols
+
+/-- Every column of `lllColsMatrix B` has squared norm at most
+`lllInitialWidthSq (RowTable.ofMatrix B)`. -/
+theorem norm_intCol_lllColsMatrix_sq_le_lllInitialWidthSq
+    (B : Matrix (Fin n) (Fin n) ℤ) (j : Fin n) :
+    ‖intCol (lllColsMatrix B) j‖ ^ 2 ≤ (lllInitialWidthSq (RowTable.ofMatrix B) : ℝ) := by
+  obtain ⟨hr, hc, -⟩ := lllIntTableCols_wellFormed_ofMatrix B
+  rw [show ‖intCol (lllColsMatrix B) j‖ ^ 2 =
+      (intTableColSqNorm (lllIntTableCols (RowTable.ofMatrix B)) j.val : ℝ) from
+    (intTableColSqNorm_cast_eq_norm_sq _ hr j).symm]
+  exact_mod_cast intTableColSqNorm_le_max _ (j.isLt.trans_eq hc.symm)
 
 /-- On a nonsingular `n × n` integer basis `B`, the certified starting squared width
 `lllInitialWidthSq (RowTable.ofMatrix B)` dominates every squared Gram–Schmidt norm of the reduced

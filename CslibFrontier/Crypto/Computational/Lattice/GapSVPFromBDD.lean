@@ -359,6 +359,12 @@ theorem eval_gapSVPOfBDD (A : BDDInput → ProbComp (List ℤ)) (k : ℕ) (inp :
     PMF.map_comp, eval_gapSVPOfBDDTrial, gapSVPOfBDDPMF]
   rfl
 
+/-- Running zero trials of `gapSVPOfBDDPMF` always returns `false` (`NO`). -/
+@[simp] theorem gapSVPOfBDDPMF_zero (A : BDDInput → PMF (List ℤ)) (inp : GapSVPInput) :
+    gapSVPOfBDDPMF A 0 inp = PMF.pure false := by
+  rw [gapSVPOfBDDPMF, show (fun v : Fin 0 → Bool => decide (0 < (List.ofFn v).count true)) =
+    Function.const _ false from funext fun _ => by simp, PMF.map_const]
+
 /-- Hybrid-QPT certificate for `gapSVPOfBDDPMF` from any `IsHybridQPTOn` `BDD` solver `A` and
 polytime unary trial schedule `k`. -/
 theorem isHybridQPTOn_gapSVPOfBDDPMF {A : BDDInput → PMF (List ℤ)}

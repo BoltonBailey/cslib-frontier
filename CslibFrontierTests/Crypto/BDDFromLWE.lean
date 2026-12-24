@@ -10,14 +10,19 @@ module
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.LWE.NormalForm
 import CslibFrontier.Crypto.Computational.Lattice.BDDFromLWE
+import CslibFrontier.Crypto.Computational.Lattice.RegevReduction
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Concrete and boundary tests for `BDDFromLWE`
@@ -39,6 +44,10 @@ External `module` client verifying non-vacuity, concrete evaluations, boundary g
   coordinates.
 * Concrete input-reading `IsPPTOn` instantiation of `bddFromLWE`, `rerandomizeLWESolver`, and
   `wordSolverToListSolver`.
+* Unconditional `n = 9` concrete-solver (`bruteForceLWE`) non-vacuity witness for
+  `CslibFrontier.Crypto.Computational.Lattice.RegevReduction` on `(-2) • I₉` (`det = -512`,
+  `q = 65537`), achieving `IsHybridQPTOn`, `SIVP` success `> 9 / 10`, `GapSVP` YES `≥ 3 / 4`, and
+  `GapSVP` NO `> 9 / 10`.
 -/
 
 set_option linter.privateModule false
@@ -855,5 +864,464 @@ private example :
     (W := fun _ => rerandomizeLWESolver 1 5 4 (wordSolverToListSolver 5 toyWordSolver))
     (ComputableInPolyTime.const 5) (ComputableInPolyTime.const 3)
     (ComputableInPolyTime.id' (encIn := BDDInput.enc)) hsamp hrerand
+
+/-! ### 6. Unconditional `n = 9` non-vacuity witness for `RegevReduction` -/
+
+section RegevReductionWitness
+
+open Cslib.Quantum MeasureTheory Turing.MultiTapeTM.ComputableInPolyTime
+open Cslib.ForMathlib.ProbabilityTheory (roundedGaussian_tail_le)
+open scoped Real
+
+private def allNatVecs : ℕ → ℕ → List (List ℕ)
+  | 0, _ => [[]]
+  | k + 1, q => (List.range q).flatMap fun x => (allNatVecs k q).map (x :: ·)
+
+private def dotNat : ℕ → List ℕ → List ℕ → ℕ
+  | 0, _, _ => 0
+  | k + 1, a, s => dotNat k a s + a.getD k 0 * s.getD k 0
+
+private def lweMatches (n q rad : ℕ) (samples : List (List ℕ × ℕ)) (s : List ℕ) : Bool :=
+  samples.all fun p => decide ((p.2 + rad + q - dotNat n p.1 s % q) % q ≤ 2 * rad)
+
+/-- Fixed-dimension, fixed-modulus exhaustive rounded search-LWE solver (strict PPT for every fixed
+`n, q, rad : ℕ`, since `allNatVecs n q` is a constant list while `samples` is scanned linearly). -/
+private def bruteForceLWE (n q rad : ℕ) (samples : List (List ℕ × ℕ)) : List ℤ :=
+  (((allNatVecs n q).filter (lweMatches n q rad samples)).getD 0 []).map fun x : ℕ => (x : ℤ)
+
+private theorem computableInPolyTime_dotNat (n : ℕ) {α : Type} {enc : α ↪ List Bool}
+    {a s : α → List ℕ} (ha : ComputableInPolyTime a enc (encList encNat))
+    (hs : ComputableInPolyTime s enc (encList encNat)) :
+    ComputableInPolyTime (fun x => dotNat n (a x) (s x)) enc encNat := by
+  induction n with
+  | zero => exact const 0
+  | succ k ih =>
+    exact binary_add' ih
+      (binary_mul.comp ((listGetDWithInput ha (const k) 0).prod (listGetDWithInput hs (const k) 0)))
+
+private theorem isPPTOn_bruteForceLWE (n q rad : ℕ) :
+    IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin)
+      (fun p => pure (bruteForceLWE n q rad p.2)) := by
+  let eVec := encList encNat
+  let eSamp := encProd eVec encNat
+  have hs : ComputableInPolyTime Prod.fst (encProd eVec eSamp) eVec := fst _ _
+  have ha := (fst eVec encNat).comp (snd eVec eSamp)
+  have hb := (snd eVec encNat).comp (snd eVec eSamp)
+  have hdot := computableInPolyTime_dotNat n ha hs
+  have htest : ComputableInPolyTime
+      (fun x : List ℕ × (List ℕ × ℕ) =>
+        decide ((x.2.2 + rad + q - dotNat n x.2.1 x.1 % q) % q ≤ 2 * rad))
+      (encProd eVec eSamp) encBool :=
+    binary_le' (binary_mod' (binary_sub' (binary_add' (binary_add' hb (const rad)) (const q))
+      (binary_mod' hdot (const q))) (const q)) (const (2 * rad))
+  have hmatch : ComputableInPolyTime
+      (fun p : List (List ℕ × ℕ) × List ℕ => lweMatches n q rad p.1 p.2)
+      (encProd encLWESamples eVec) encBool :=
+    allWith htest (snd _ _) (fst _ _)
+  have hhd := listGetDWithInput (filterWithInput (const (allNatVecs n q)) hmatch) (const 0) []
+  have hsolve : ComputableInPolyTime (bruteForceLWE n q rad) encLWESamples (encList encIntBin) :=
+    mapWith (intBin_natCast.comp (snd encUnary encNat)) (const 0) hhd
+  exact (hsolve.comp (snd encUnary encLWESamples)).isPPTOn
+
+private theorem ofFn_val_mem_allNatVecs {q : ℕ} [NeZero q] :
+    ∀ {n : ℕ} (s : Fin n → ZMod q), (List.ofFn fun j => (s j).val) ∈ allNatVecs n q
+  | 0, _ => by simp [allNatVecs]
+  | k + 1, s => by
+    rw [List.ofFn_succ, allNatVecs, List.mem_flatMap]
+    exact ⟨(s 0).val, List.mem_range.mpr (ZMod.val_lt _),
+      List.mem_map.mpr ⟨_, ofFn_val_mem_allNatVecs (fun j => s j.succ), rfl⟩⟩
+
+private theorem dotNat_cast_zmod {q : ℕ} (n : ℕ) (a s : List ℕ) :
+    (dotNat n a s : ZMod q) = ∑ j : Fin n, (a.getD j.val 0 : ZMod q) * (s.getD j.val 0 : ZMod q) :=
+  by
+  induction n with
+  | zero => simp [dotNat]
+  | succ k ih => simp [dotNat, Fin.sum_univ_castSucc, ih]
+
+private theorem bruteForceLWE_eq_of_good {n q rad m : ℕ} [NeZero q] (hrad : 4 * rad < q)
+    (s : Fin n → ZMod q) (X : Fin m → (Fin n → ZMod q) × ZMod q)
+    (he : ∀ i, ((X i).2 - (∑ j, (X i).1 j * s j) + (rad : ZMod q)).val ≤ 2 * rad)
+    (hsep : ∀ s' : Fin n → ZMod q, s' ≠ s →
+      ¬ ∀ i, ((∑ j, (X i).1 j * (s' j - s j)) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad) :
+    ∀ j : Fin n,
+      ((bruteForceLWE n q rad (List.ofFn fun i => lweSampleToList (X i))).getD j.val 0 : ZMod q) =
+        s j := by
+  let samps := List.ofFn fun i => lweSampleToList (X i)
+  have hres (i : Fin m) (t : List ℕ) :
+      ((X i).2.val + rad + q - dotNat n (List.ofFn fun j => ((X i).1 j).val) t % q) % q =
+        ((X i).2 - (∑ j : Fin n, (X i).1 j * (t.getD j.val 0 : ZMod q)) + (rad : ZMod q)).val := by
+    have hmod := Nat.mod_lt (dotNat n (List.ofFn fun j => ((X i).1 j).val) t) (NeZero.pos q)
+    rw [← ZMod.val_natCast, Nat.cast_sub (by omega), Nat.cast_add, Nat.cast_add,
+      ZMod.natCast_zmod_val, ZMod.natCast_self, add_zero, ZMod.natCast_mod, dotNat_cast_zmod]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.isLt, ↓reduceDIte,
+      Option.getD_some, ZMod.natCast_zmod_val]
+    exact congrArg ZMod.val (by ring)
+  have hm (t : List ℕ) : lweMatches n q rad samps t = true ↔
+      ∀ i, ((X i).2 - (∑ j, (X i).1 j * (t.getD j.val 0 : ZMod q)) + (rad : ZMod q)).val ≤
+        2 * rad := by simp [lweMatches, samps, lweSampleToList, hres]
+  set L := (allNatVecs n q).filter (lweMatches n q rad samps)
+  have hmem : (List.ofFn fun j => (s j).val) ∈ L := List.mem_filter.mpr
+    ⟨ofFn_val_mem_allNatVecs s,
+      (hm _).mpr fun i => by simpa [List.getD_eq_getElem?_getD] using he i⟩
+  set t₀ := L.getD 0 []
+  have hhd : t₀ ∈ L := by
+    cases hL : L with
+    | nil => exact (List.ne_nil_of_mem hmem hL).elim
+    | cons _ _ => simp [t₀, hL]
+  have hs₀ : (fun j : Fin n => (t₀.getD j.val 0 : ZMod q)) = s := by
+    by_contra hne
+    refine hsep _ hne fun i => ?_
+    have hu := he i
+    have hv := (hm t₀).mp (List.mem_filter.mp hhd).2 i
+    set u := ((X i).2 - (∑ j, (X i).1 j * s j) + (rad : ZMod q)).val
+    set v := ((X i).2 - (∑ j, (X i).1 j * (t₀.getD j.val 0 : ZMod q)) + (rad : ZMod q)).val
+    have hc : (∑ j, (X i).1 j * ((t₀.getD j.val 0 : ZMod q) - s j)) + ((2 * rad : ℕ) : ZMod q) =
+        ((u + 2 * rad - v : ℕ) : ZMod q) := by
+      rw [Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
+      simp only [mul_sub, Finset.sum_sub_distrib]
+      ring
+    rw [hc, ZMod.val_natCast_of_lt (by omega)]
+    omega
+  intro j
+  refine (show ((t₀.map fun x : ℕ => (x : ℤ)).getD j.val 0 : ZMod q) = (t₀.getD j.val 0 : ZMod q) by
+    by_cases hj : j.val < t₀.length <;> simp [List.getD_eq_getElem?_getD, hj]).trans
+    (congrFun hs₀ j)
+
+private theorem bruteForceLWE_wrongSecret_le {n q m : ℕ} [Fact q.Prime]
+    (s s' : Fin n → ZMod q) (hne : s' ≠ s) (χ : PMF (ZMod q)) (rad : ℕ) :
+    (PMF.pi fun _ : Fin m => discreteLWESample q s χ).toOuterMeasure
+        {X | ∀ i, ((∑ j, (X i).1 j * (s' j - s j)) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad} ≤
+      ENNReal.ofReal ((((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
+  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hne
+  let A : Finset (ZMod q) :=
+    Finset.univ.filter fun z => (z + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad
+  have hcard : A.card ≤ 4 * rad + 1 :=
+    (Finset.card_le_card_of_injOn (fun z : ZMod q => (z + ((2 * rad : ℕ) : ZMod q)).val)
+      (t := Finset.range (4 * rad + 1))
+      (fun z hz => Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.mem_filter.mp hz).2))
+      fun _ _ _ _ h => add_right_cancel (ZMod.val_injective q h)).trans_eq (Finset.card_range _)
+  have hmap : (discreteLWESample q s χ).map (fun p => ∑ j, p.1 j * (s' j - s j)) =
+      PMF.uniformOfFintype (ZMod q) := by
+    simp only [discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    refine (congrArg _ (funext fun a => PMF.map_const χ _)).trans ?_
+    exact (PMF.bind_pure_comp _ _).trans
+      (uniformOfFintype_map_linearComb (d := fun j => s' j - s j) (sub_ne_zero.mpr hj₀))
+  let E : Set ((Fin n → ZMod q) × ZMod q) :=
+    (fun p => ∑ j, p.1 j * (s' j - s j)) ⁻¹' (A : Set (ZMod q))
+  have hone : (discreteLWESample q s χ).toOuterMeasure E ≤
+      ENNReal.ofReal (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) := by
+    rw [← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_apply_finset,
+      ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (NeZero.pos q)), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_natCast, div_eq_mul_inv]
+    simpa only [PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, ZMod.card] using
+      mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) (zero_le : (0 : ℝ≥0∞) ≤ (q : ℝ≥0∞)⁻¹)
+  have hset : {X : Fin m → (Fin n → ZMod q) × ZMod q |
+      ∀ i, ((∑ j, (X i).1 j * (s' j - s j)) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad} =
+      {X | ∀ i, X i ∈ E} := Set.ext fun X => by simp [E, A]
+  rw [hset, Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_univ,
+    Fintype.card_fin, ENNReal.ofReal_pow (by positivity)]
+  exact pow_le_pow_left hone m
+
+private theorem bruteForceLWE_avg_succProb_ge {n q rad m : ℕ} [Fact q.Prime] (hrad : 4 * rad < q)
+    (β : ℝ) :
+    1 - (2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
+        (q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) ≤
+      (((PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s =>
+        (PMF.pi fun _ : Fin m => discreteLWESample q s (roundedGaussian q β)).bind fun X =>
+          (ProbComp.eval (pure (bruteForceLWE n q rad (List.ofFn fun i => lweSampleToList (X i))))
+            ).map fun raw => decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s j))
+        true).toReal := by
+  set err : ℝ := 2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
+    (q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m
+  refine (ENNReal.ofReal_le_iff_le_toReal (PMF.apply_ne_top _ _)).mp ?_
+  rw [PMF.bind_apply]
+  refine (show ENNReal.ofReal (1 - err) = ∑' s : Fin n → ZMod q,
+      PMF.uniformOfFintype (Fin n → ZMod q) s * ENNReal.ofReal (1 - err) by
+    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]).trans_le
+    (tsum_le_tsum fun s => mul_le_mul_of_nonneg_left ?_ zero_le)
+  let μ₁ := discreteLWESample q s (roundedGaussian q β)
+  let μ := PMF.pi fun _ : Fin m => μ₁
+  let Good : Set (Fin m → (Fin n → ZMod q) × ZMod q) :=
+    {X | ∀ j : Fin n, ((bruteForceLWE n q rad
+      (List.ofFn fun i => lweSampleToList (X i))).getD j.val 0 : ZMod q) = s j}
+  let badE : Set ((Fin n → ZMod q) × ZMod q) :=
+    (fun p => p.2 - ∑ j, p.1 j * s j) ⁻¹' {e | 2 * rad < (e + (rad : ZMod q)).val}
+  have hm : μ₁.map (fun p => p.2 - ∑ j, p.1 j * s j) = roundedGaussian q β := by
+    simp only [μ₁, discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def,
+      add_sub_cancel_left, PMF.bind_const]
+    exact PMF.map_id _
+  have hE1 : μ₁.toOuterMeasure badE ≤
+      ENNReal.ofReal (2 * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2)) := by
+    rw [← PMF.toOuterMeasure_map_apply, hm,
+      ← ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)]
+    exact ENNReal.ofReal_le_ofReal (roundedGaussian_tail_le q rad β)
+  have hE : μ.toOuterMeasure {X | ∃ i, X i ∈ badE} ≤
+      ENNReal.ofReal (2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2)) :=
+    (Cslib.Probability.PMF.toOuterMeasure_pi_exists_le _ _).trans
+      ((Finset.sum_le_sum fun _ _ => hE1).trans_eq (by
+        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+          ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg m)]
+        exact congrArg ENNReal.ofReal (by ring)))
+  have hS : μ.toOuterMeasure (⋃ s' ∈ Finset.univ.erase s,
+      {X | ∀ i, ((∑ j, (X i).1 j * (s' j - s j)) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad}) ≤
+      ENNReal.ofReal ((q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
+    refine (measure_biUnion_finset_le _ _).trans ((Finset.sum_le_sum fun s' hs' =>
+      bruteForceLWE_wrongSecret_le s s' (Finset.ne_of_mem_erase hs') _ rad).trans ?_)
+    rw [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
+      ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+    exact ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right
+      (by exact_mod_cast Finset.card_erase_le.trans_eq (by simp)) (by positivity))
+  have hbad : (μ.toOuterMeasure Goodᶜ).toReal ≤ err :=
+    ENNReal.toReal_le_of_le_ofReal (by positivity)
+      (((measure_mono fun X hX => by
+        by_contra hnot
+        simp only [Set.mem_union, Set.mem_ofPred_eq, Set.mem_iUnion, not_or, not_exists] at hnot
+        exact hX (bruteForceLWE_eq_of_good hrad s X (fun i => not_lt.mp (hnot.1 i))
+          fun s' hne => hnot.2 s' (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩))).trans
+        ((measure_union_le _ _).trans (add_le_add hE hS))).trans_eq
+        (ENNReal.ofReal_add (by positivity) (by positivity)).symm)
+  have heq : ((μ.bind fun X => (ProbComp.eval (pure (bruteForceLWE n q rad
+      (List.ofFn fun i => lweSampleToList (X i))))).map fun raw =>
+      decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s j)) true) = μ.toOuterMeasure Good := by
+    simp only [ProbComp.eval_pure, PMF.pure_map, PMF.bind_apply, PMF.pure_apply,
+      PMF.toOuterMeasure_apply, Set.indicator_apply, Set.mem_ofPred_eq, Good,
+      eq_comm (a := true), decide_eq_true_eq]
+    exact tsum_congr fun X => by split_ifs <;> simp
+  exact heq ▸ (ENNReal.ofReal_le_ofReal (by
+    linarith [Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl μ Good])).trans_eq
+    (ENNReal.ofReal_toReal (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _))
+
+private theorem minimum_negTwo_smul_one :
+    ZLattice.minimum (intLattice ((-2 : ℤ) • (1 : Matrix (Fin 9) (Fin 9) ℤ))) = 2 := by
+  set B : Matrix (Fin 9) (Fin 9) ℤ := (-2 : ℤ) • 1
+  have hc_mem : intCol B 0 ∈ intLattice B := Submodule.subset_span ⟨0, rfl⟩
+  have hc_norm : ‖intCol B 0‖ = 2 := by
+    have hcol : ∀ i : Fin 9, B i 0 = if i = 0 then -2 else 0 := fun i => by
+      simp only [B, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul, mul_ite, mul_one, mul_zero]
+    have hsq : ‖intCol B 0‖ ^ 2 = 2 ^ 2 := by
+      simp [intCol, EuclideanSpace.norm_sq_eq, hcol]
+    nlinarith [norm_nonneg (intCol B 0)]
+  have hc_ne : intCol B 0 ≠ 0 := fun h0 => by
+    rw [h0, norm_zero] at hc_norm
+    norm_num at hc_norm
+  have hL_ne : intLattice B ≠ ⊥ := (Submodule.ne_bot_iff _).mpr ⟨_, hc_mem, hc_ne⟩
+  refine le_antisymm (hc_norm ▸ minimum_le_norm hc_mem hc_ne) ((le_minimum_iff hL_ne).mpr ?_)
+  intro v hv hv0
+  obtain ⟨k, rfl⟩ := (mem_intLattice_iff B v).mp hv
+  obtain ⟨i, hi⟩ : ∃ i : Fin 9, k i ≠ 0 := by
+    by_contra hall
+    push Not at hall
+    apply hv0
+    ext j
+    simp [show k = 0 from funext hall]
+  have hki : (1 : ℝ) ≤ (k i : ℝ) ^ 2 := by
+    exact_mod_cast (by nlinarith [Int.one_le_abs hi, sq_abs (k i)] : (1 : ℤ) ≤ k i ^ 2)
+  have hsum : (1 : ℝ) ≤ ∑ j : Fin 9, (k j : ℝ) ^ 2 :=
+    hki.trans (Finset.single_le_sum (f := fun j : Fin 9 => (k j : ℝ) ^ 2)
+      (fun _ _ => sq_nonneg _) (Finset.mem_univ i))
+  have hnsq : ‖toVecℤ (B *ᵥ k)‖ ^ 2 = 4 * ∑ j : Fin 9, (k j : ℝ) ^ 2 := by
+    rw [← norm_sq_toVecℤ (B *ᵥ k), Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    simp only [B, Matrix.smul_mulVec, Matrix.one_mulVec, Pi.smul_apply, smul_eq_mul, Int.cast_mul,
+      Int.cast_neg, Int.cast_ofNat]
+    ring
+  nlinarith [norm_nonneg (toVecℤ (B *ᵥ k))]
+
+private theorem witness9_err_bounds :
+    let δ_lwe : ℝ := 2 * (1 / 2 : ℝ) ^ 80
+    let δ_eff : ℝ := δ_lwe + ((9 : ℕ) : ℝ) * ((65537 : ℕ) : ℝ) / (2 : ℝ) ^ 110
+    (∀ β ∈ Set.Icc ((1 / 8192 : ℝ) / √2) (1 / 8192),
+      2 * ((28 : ℕ) : ℝ) * Real.exp (-π * ((45 : ℕ) : ℝ) ^ 2 / (β * ((65537 : ℕ) : ℝ)) ^ 2) +
+        ((65537 : ℕ) : ℝ) ^ 9 * (((4 * 45 + 1 : ℕ) : ℝ) / ((65537 : ℕ) : ℝ)) ^ 28 ≤ δ_lwe) ∧
+    regevLLLDGSError 9 28 90 30 (2 ^ 32) ((1 / 2 : ℝ) ^ 90) δ_eff ≤ 1 / 65536 := by
+  intro δ_lwe δ_eff
+  constructor
+  · intro β hβ
+    have hβ0 : 0 < β := lt_of_lt_of_le (by positivity) hβ.1
+    have hbq : β * 65537 ≤ 65 / 8 := by linarith [hβ.2]
+    have hbq_sq : (β * 65537) ^ 2 ≤ (65 / 8 : ℝ) ^ 2 :=
+      pow_le_pow_left₀ (by positivity) hbq 2
+    have hexp : Real.exp (-π * ((45 : ℕ) : ℝ) ^ 2 / (β * ((65537 : ℕ) : ℝ)) ^ 2) ≤
+        (1 / 2 : ℝ) ^ 92 :=
+      Real.exp_le_half_pow 92 ((div_le_iff₀ (by positivity)).mpr (by
+        push_cast
+        nlinarith [Real.pi_gt_three]))
+    have hwrong : ((65537 : ℕ) : ℝ) ^ 9 * (((4 * 45 + 1 : ℕ) : ℝ) / ((65537 : ℕ) : ℝ)) ^ 28 ≤
+        (1 / 2 : ℝ) ^ 80 := by
+      have h2 : (65537 : ℝ) ^ 9 * (181 / 65537 : ℝ) ^ 28 =
+          (181 : ℝ) ^ 28 / (65537 : ℝ) ^ 19 := by
+        rw [div_pow]
+        ring
+      push_cast
+      rw [h2, one_div_pow,
+        div_le_div_iff₀ (by positivity) (by positivity), one_mul]
+      calc (181 : ℝ) ^ 28 * (2 : ℝ) ^ 80
+          ≤ ((2 : ℝ) ^ 8) ^ 28 * (2 : ℝ) ^ 80 := by
+            gcongr
+            norm_num
+        _ = ((2 : ℝ) ^ 16) ^ 19 := by norm_num
+        _ ≤ (65537 : ℝ) ^ 19 := by
+            gcongr
+            norm_num
+    have htail : 2 * ((28 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ 92 ≤ (1 / 2 : ℝ) ^ 80 := by norm_num
+    dsimp only [δ_lwe]
+    linarith [mul_le_mul_of_nonneg_left hexp (by norm_num : (0 : ℝ) ≤ 2 * ((28 : ℕ) : ℝ))]
+  · have hclog : Nat.clog 2 31 = 5 := by decide
+    have hinner : √2 * √(((2 * 9 - 1 : ℕ) : ℝ) *
+        (δ_eff + ((28 : ℕ) : ℝ) * (3 * (1 / 2 : ℝ) ^ 90 + (1 / 2 : ℝ) ^ 90))) ≤
+        (1 / 2 : ℝ) ^ 36 := by
+      rw [← Real.sqrt_mul zero_le_two, Real.sqrt_le_left (by positivity)]
+      dsimp only [δ_eff, δ_lwe]
+      norm_num
+    have he36 : Real.exp (-4 * ((9 : ℕ) : ℝ)) ≤ (1 / 2 : ℝ) ^ 36 :=
+      Real.exp_le_half_pow 36 (by norm_num)
+    unfold regevLLLDGSError
+    dsimp only
+    rw [show 30 + 1 = 31 from rfl, hclog]
+    norm_num at hinner he36 ⊢
+    linarith
+
+private def witness9Params : RegevDGSParams :=
+  ⟨fun _ => 65537, fun _ => 28, fun _ => 1 / 8192 ^ 2, fun _ => 90, fun _ => 30, fun _ => 2 ^ 32⟩
+
+private theorem witness9Params_polyTime : witness9Params.PolyTime :=
+  ⟨const 65537, const 28, const (1 / 8192 ^ 2), const 90, const 30, const (2 ^ 32)⟩
+
+private theorem witness9_lwe_ok :
+    √(((1 / 8192 ^ 2 : ℚ) : ℝ)) = 1 / 8192 ∧
+    √((9 : ℕ) : ℝ) = 3 ∧
+    2 * √((9 : ℕ) : ℝ) ≤ √(witness9Params.alphaSq 0 : ℝ) * (witness9Params.q 0 : ℝ) ∧
+    (witness9Params.alphaSq 0 : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ 90) / π ∧
+    ∀ β ∈ Set.Icc (√(witness9Params.alphaSq 0 : ℝ) / √2) √(witness9Params.alphaSq 0 : ℝ),
+      1 - 2 * (1 / 2 : ℝ) ^ 80 ≤
+        (((PMF.uniformOfFintype (Fin 9 → ZMod 65537)).bind fun s' =>
+          (PMF.pi fun _ : Fin 28 =>
+            discreteLWESample 65537 s' (roundedGaussian 65537 β)).bind fun X =>
+            (ProbComp.eval (pure (bruteForceLWE 9 65537 45
+              (List.ofFn fun i => lweSampleToList (X i))))).map fun raw =>
+              decide (∀ j : Fin 9, (raw.getD j.val 0 : ZMod 65537) = s' j)) true).toReal := by
+  have : Fact (Nat.Prime 65537) := ⟨by norm_num⟩
+  have hα : √(((1 / 8192 ^ 2 : ℚ) : ℝ)) = 1 / 8192 := by
+    rw [show (((1 / 8192 ^ 2 : ℚ) : ℝ)) = (1 / 8192 : ℝ) ^ 2 by norm_num,
+      Real.sqrt_sq (by norm_num)]
+  have h9 : √((9 : ℕ) : ℝ) = 3 := by
+    rw [show ((9 : ℕ) : ℝ) = 3 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  have hlog : (1 : ℝ) < Real.log (2 / (1 / 2 : ℝ) ^ 90) :=
+    (Real.lt_log_iff_exp_lt (by norm_num)).mpr (Real.exp_one_lt_d9.trans (by norm_num))
+  refine ⟨hα, h9, ?_, ?_, fun β hβ => ?_⟩
+  · change 2 * √((9 : ℕ) : ℝ) ≤ √(((1 / 8192 ^ 2 : ℚ) : ℝ)) * ((65537 : ℕ) : ℝ)
+    rw [h9, hα]
+    norm_num
+  · change (((1 / 8192 ^ 2 : ℚ) : ℝ)) < _
+    exact (lt_div_iff₀ Real.pi_pos).mpr (by nlinarith [Real.pi_lt_four])
+  · have hβ' : β ∈ Set.Icc ((1 / 8192 : ℝ) / √2) (1 / 8192) := by
+      simpa only [witness9Params, hα] using hβ
+    linarith [witness9_err_bounds.1 β hβ',
+      bruteForceLWE_avg_succProb_ge (n := 9) (q := 65537) (rad := 45) (m := 28) (by norm_num) β]
+
+private noncomputable def witness9Solver : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ) :=
+  fun _ => rerandomizeLWESolver 9 65537 110 (fun xs => pure (bruteForceLWE 9 65537 45 xs))
+
+private theorem isPPTOn_witness9Solver :
+    IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin)
+      (fun p => witness9Solver p.1 p.2) :=
+  isPPTOn_rerandomizeLWESolver (W := fun _ xs => pure (bruteForceLWE 9 65537 45 xs))
+    (const 9) witness9Params_polyTime.q (const 110) (isPPTOn_bruteForceLWE 9 65537 45)
+
+/-- Unconditional `n = 9` `SIVP` non-vacuity witness on `B = (-2) • I₉` (`det B = -512`) at prime
+`q = 65537`, `α = 1 / 8192`, `m = 28`, with concrete strict-PPT `bruteForceLWE 9 65537 45` wrapped
+in `rerandomizeLWESolver`: certifies `IsHybridQPTOn` and `SIVP` success `> 9 / 10`. -/
+private example :
+    let B : Matrix (Fin 9) (Fin 9) ℤ := (-2 : ℤ) • 1
+    let hB : B.det ≠ 0 := by
+      rw [show B = (-2 : ℤ) • 1 from rfl, Matrix.det_smul, Matrix.det_one, Fintype.card_fin]
+      norm_num
+    let scaleSq : ℕ := ⌈4 * ((9 : ℕ) : ℚ) / (1 / 8192 ^ 2 : ℚ)⌉₊
+    IsHybridQPTOn GIVPInput.enc IntTable.enc
+        (regevSIVPFromLWE witness9Params witness9Params_polyTime isPPTOn_witness9Solver
+          (2 ^ 90) 2) ∧
+    (9 / 10 : ℝ) < ((regevSIVPFromLWE witness9Params witness9Params_polyTime isPPTOn_witness9Solver
+        (2 ^ 90) 2 ⟨0, RowTable.ofMatrix B⟩).toOuterMeasure
+      {T | ∃ U : Matrix (Fin 9) (Fin 9) ℤ, T = RowTable.ofMatrix U ∧
+        SIVP.IsSolution
+          (√2 * √((9 : ℕ) : ℝ) * √(scaleSq : ℝ) *
+            √(Real.log (2 * ((9 : ℕ) : ℝ) * (1 + 1 / (1 / 2 : ℝ) ^ 90)) / π))
+          (intLattice B) (intColCast B U hB)}).toReal := by
+  intro B hB scaleSq
+  have : NeZero (witness9Params.q 0) := ⟨by decide⟩
+  obtain ⟨-, -, hαq, hα_lt, hW_succ⟩ := witness9_lwe_ok
+  refine ⟨isHybridQPTOn_regevSIVPFromLWE witness9Params witness9Params_polyTime
+      isPPTOn_witness9Solver (invEps := fun _ => 2 ^ 90) (blockCount := fun _ => 2)
+      (const (2 ^ 90)) (const 2), ?_⟩
+  have hs := regevSIVPFromLWE_isSolution_prob_ge_avgLWE witness9Params witness9Params_polyTime
+    (const 9) (const 110) (W := fun _ xs => pure (bruteForceLWE 9 65537 45 xs))
+    (isPPTOn_bruteForceLWE 9 65537 45) (2 ^ 90) 2 0 B hB hαq
+    (ε := (1 / 2 : ℝ) ^ 90) (by norm_num) hα_lt hW_succ
+  have hsc_sq : √(scaleSq : ℝ) = 49152 := by
+    have hsc_eq : scaleSq = 49152 ^ 2 := by
+      dsimp only [scaleSq]
+      norm_num
+    rw [hsc_eq, Nat.cast_pow, Nat.cast_ofNat, Real.sqrt_sq (by norm_num)]
+  have hdgs := witness9_err_bounds.2
+  refine lt_of_lt_of_le ?_ hs
+  change (9 / 10 : ℝ) < 1 - (((9 : ℕ) : ℝ) * ((1 + (1 / 2 : ℝ) ^ 90) / √(scaleSq : ℝ)) ^ 2 +
+    ((2 * 9 : ℕ) : ℝ) * (1 / 4 : ℝ) ^ 9 + ((2 * 9 : ℕ) : ℝ) *
+      regevLLLDGSError 9 28 90 30 (2 ^ 32) ((1 / 2 : ℝ) ^ 90)
+        (2 * (1 / 2 : ℝ) ^ 80 + ((9 : ℕ) : ℝ) * ((65537 : ℕ) : ℝ) / (2 : ℝ) ^ 110))
+  rw [hsc_sq]
+  norm_num at hdgs ⊢
+  linarith
+
+/-- Unconditional `n = 9` `GapSVP` non-vacuity witness on `B = (-2) • I₉` (`det B = -512`, `λ₁ = 2`)
+at prime `q = 65537`, `α = 1 / 8192`, `m = 28`, `γ = 4000000`: certifies `IsHybridQPTOn`, YES
+soundness `≥ 3 / 4`, and NO completeness `> 9 / 10`. -/
+private example :
+    let B : Matrix (Fin 9) (Fin 9) ℤ := (-2 : ℤ) • 1
+    IsHybridQPTOn GapSVPInput.enc encBool
+        (regevGapSVPFromLWE witness9Params witness9Params_polyTime isPPTOn_witness9Solver 4) ∧
+    (3 / 4 : ℝ) ≤ (regevGapSVPFromLWE witness9Params witness9Params_polyTime isPPTOn_witness9Solver
+        4 ⟨0, RowTable.ofMatrix B, 4⟩ true).toReal ∧
+    (9 / 10 : ℝ) < (regevGapSVPFromLWE witness9Params witness9Params_polyTime isPPTOn_witness9Solver
+        4 ⟨0, RowTable.ofMatrix B, 1 / 4000000 ^ 2⟩ false).toReal := by
+  intro B
+  have : NeZero (witness9Params.q 0) := ⟨by decide⟩
+  have hB : B.det ≠ 0 := by
+    rw [show B = (-2 : ℤ) • 1 from rfl, Matrix.det_smul, Matrix.det_one, Fintype.card_fin]
+    norm_num
+  obtain ⟨hα_sqrt, hsq9, hαq, hα_lt, hW_succ⟩ := witness9_lwe_ok
+  refine ⟨isHybridQPTOn_regevGapSVPFromLWE witness9Params witness9Params_polyTime
+      isPPTOn_witness9Solver (k := fun _ => 4) (const 4), ?_, ?_⟩
+  · have hyes : GapSVP.IsYes (intLattice B) √((4 : ℚ) : ℝ) := by
+      unfold GapSVP.IsYes
+      rw [minimum_negTwo_smul_one, show ((4 : ℚ) : ℝ) = 2 ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num)]
+    have hy := regevGapSVPFromLWE_yes_prob_ge witness9Params witness9Params_polyTime
+      isPPTOn_witness9Solver 4 0 (by decide) B hB (by norm_num : (0 : ℚ) < 4) hyes
+    linarith [show (3 / 4 : ℝ) ≤ 1 - (2 / 3 : ℝ) ^ (4 : ℕ) by norm_num]
+  · have hd_no : √(((1 / 4000000 ^ 2 : ℚ) : ℝ)) = 1 / 4000000 := by
+      rw [show (((1 / 4000000 ^ 2 : ℚ) : ℝ)) = (1 / 4000000 : ℝ) ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num)]
+    have hno : GapSVP.IsNo 4000000 (intLattice B) √(((1 / 4000000 ^ 2 : ℚ) : ℝ)) := by
+      unfold GapSVP.IsNo
+      rw [minimum_negTwo_smul_one, hd_no]
+      norm_num
+    have hsq90 : √((90 : ℕ) : ℝ) ≤ 10 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    have hγ_sm : 16 * √((9 : ℕ) : ℝ) * √((90 : ℕ) : ℝ) ≤
+        √(witness9Params.alphaSq 0 : ℝ) * 4000000 := by
+      change 16 * √((9 : ℕ) : ℝ) * √((90 : ℕ) : ℝ) ≤ √(((1 / 8192 ^ 2 : ℚ) : ℝ)) * 4000000
+      rw [hsq9, hα_sqrt]
+      exact (mul_le_mul_of_nonneg_left hsq90 (by norm_num)).trans (by norm_num)
+    have hn_prob := regevGapSVPFromLWE_no_prob_ge_avgLWE witness9Params witness9Params_polyTime
+      (const 9) (const 110) (W := fun _ xs => pure (bruteForceLWE 9 65537 45 xs))
+      (isPPTOn_bruteForceLWE 9 65537 45) 4 0 (smoothBits := 90) (by decide)
+      (by decide) B hB (by norm_num : (0 : ℚ) < 1 / 4000000 ^ 2) hαq hα_lt (γ := 4000000)
+      hγ_sm hno hW_succ
+    have hdgs := witness9_err_bounds.2
+    refine lt_of_lt_of_le ?_ hn_prob
+    dsimp only [witness9Params]
+    norm_num at hdgs ⊢
+    linarith
+
+end RegevReductionWitness
 
 end CslibFrontierTests.Crypto.BDDFromLWE

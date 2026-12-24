@@ -160,7 +160,9 @@ open scoped QuantumDGSInput RegevScheduleInput RegevStepInput RegevStepParams
 
 /-! ### 1. Coordinate conversion, grid-target encoding bound, and per-round parameters -/
 
-private theorem alphaSq_pos_of_alpha_mul_q_ge {n q : ℕ} {alphaSq : ℚ} (hn : 0 < n)
+/-- In positive dimension `n`, the Regev modulus-noise inequality `2 * √n ≤ √alphaSq * q` forces
+`0 < alphaSq`. -/
+theorem alphaSq_pos_of_alpha_mul_q_ge {n q : ℕ} {alphaSq : ℚ} (hn : 0 < n)
     (hαq : 2 * √(n : ℝ) ≤ √(alphaSq : ℝ) * (q : ℝ)) : 0 < alphaSq := by
   have hprod : 0 < √(alphaSq : ℝ) * (q : ℝ) := lt_of_lt_of_le (by positivity) hαq
   exact Rat.cast_pos.mp (Real.sqrt_pos.mp (pos_of_mul_pos_left hprod (Nat.cast_nonneg q)))
