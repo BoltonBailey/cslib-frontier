@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.ThresholdElGamal.Concrete
 import CslibFrontier.Crypto.Computational.ThresholdRSA.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
@@ -159,15 +159,166 @@ example :
     let bundle := ThresholdElGamal.dealKeySharesWord schnorrGroups d23 ⟨2, 3⟩ [5, 7]
     let p₂ := schnorrGroups.encodeElGamalEncrypt (d23, bundle.publicKey.jointKey, (2 : ℕ).bits, 4)
     let ct₂ : ThresholdElGamal.Ciphertext := ⟨p₂.1, p₂.2⟩
-    let dShares := (ThresholdElGamal.corruptPartyShares bundle.shares [0, 2]).map fun sh =>
-      ThresholdElGamal.partialDecryptWord schnorrGroups d23 sh ct₂
+    let dShares := (ThresholdElGamal.corruptPartyShares bundle.shares [0, 2]).mapM fun sh =>
+      ThresholdElGamal.partialDecryptWord schnorrDecodableGroups d23 sh ct₂
     bundle.shares.map (fun s => (s.party, s.secretShare)) = [(1, 1), (2, 8), (3, 4)] ∧
       ct₂.ephemeral = (16 : ℕ).bits ∧
-      dShares.map (fun ds => (ds.party, ds.shareElem)) =
-        [(1, (16 : ℕ).bits), (3, (9 : ℕ).bits)] ∧
+      dShares.map (List.map fun ds => (ds.party, ds.shareElem)) =
+        some [(1, (16 : ℕ).bits), (3, (9 : ℕ).bits)] ∧
+      ThresholdElGamal.validDecryptionShares schnorrDecodableGroups d23 ⟨2, 3⟩
+        [⟨1, (16 : ℕ).bits⟩, ⟨3, (9 : ℕ).bits⟩] = true ∧
       Protocols.Threshold.extendCorruptList 3 1 [] = [0] ∧
       Protocols.Threshold.extendCorruptList 5 2 [2] = [2, 0] := by
+  simp only [ThresholdElGamal.partialDecryptWord, ThresholdElGamal.validDecryptionShares,
+    schnorrDecodableGroups_isElem]
   decide
+
+-- Positive honest end-to-end word-level threshold decryption on `schnorrDecodableGroups` (`d23`).
+example :
+    let params : ThresholdElGamal.ThresholdParams := ⟨2, 3⟩
+    have hval : params.Valid schnorrDecodableGroups.toPrimeOrderGroupFamily d23 :=
+      ⟨by decide, by decide, by decide⟩
+    let g := schnorrGroups.generator d23
+    let m := (4 : ZMod (schnorrGroups.order d23)) • g
+    let ct : ThresholdElGamal.Ciphertext :=
+      ⟨schnorrGroups.encode d23 ((5 : ZMod (schnorrGroups.order d23)) • g),
+       schnorrGroups.encode d23
+         ((5 : ZMod (schnorrGroups.order d23)) •
+           ((2 : ZMod (schnorrGroups.order d23)) • g) + m)⟩
+    let sList : List (Fin 3) := [0, 2]
+    let dMap : Fin 3 → schnorrGroups.Carrier d23 := fun i =>
+      partialDecrypt (share (params.shamirParams schnorrGroups d23 hval) ![3] 2 i)
+        ((5 : ZMod (schnorrGroups.order d23)) • g,
+         (5 : ZMod (schnorrGroups.order d23)) •
+           ((2 : ZMod (schnorrGroups.order d23)) • g) + m)
+    ThresholdElGamal.thresholdDecryptWord schnorrDecodableGroups d23 params
+        (sList.map fun i => ⟨i.val + 1, schnorrGroups.encode d23 (dMap i)⟩) ct =
+      some (schnorrGroups.encode d23 m) := by
+  intro params hval g m ct sList dMap
+  exact ThresholdElGamal.thresholdDecryptWord_smul schnorrDecodableGroups d23 params hval
+    ![3] 2 m 5 (sList := sList) (by decide) (by decide)
+
+-- Negative regression (Schnorr twist parity oracle): canonical `< p` order-2 non-subgroup twist
+-- `ct.ephemeral = (d.modulus - 1).bits` is rejected (`none`) by `partialDecryptWord` and
+-- `thresholdDecryptWord` for every odd-order Schnorr group `d`, independent of `sh.secretShare`.
+example (d : schnorrDecodableGroups.Desc) (hq : 2 < d.order) (sh : ThresholdElGamal.PartyShare)
+    (body : List Bool) (params : ThresholdElGamal.ThresholdParams)
+    (shares : List ThresholdElGamal.DecryptionShare) :
+    let uTwist := (d.modulus - 1).bits
+    schnorrDecodableGroups.isElem (d, uTwist) = false ∧
+      ThresholdElGamal.partialDecryptWord schnorrDecodableGroups d sh ⟨uTwist, body⟩ = none ∧
+      ThresholdElGamal.thresholdDecryptWord schnorrDecodableGroups d params shares
+        ⟨uTwist, body⟩ = none := by
+  have hp2 : 2 < d.modulus := by
+    have h1 := d.one_lt_generator
+    have h2 := d.generator_lt
+    omega
+  have : NeZero d.modulus := ⟨by omega⟩
+  have hqOdd : d.order % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.prime_order).resolve_left (Nat.ne_of_gt hq)
+  have hcast : (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
+      ((d.modulus - 1 : ℕ) : ZMod d.modulus) := by
+    simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus),
+      ZMod.natCast_self, zero_sub, Nat.cast_one]
+    have hodd : d.order = 2 * (d.order / 2) + 1 := by omega
+    rw [hodd, pow_succ, pow_mul, neg_sq]
+    simp
+  have hpow : (d.modulus - 1) ^ d.order % d.modulus = d.modulus - 1 := by
+    have hval := congrArg ZMod.val hcast
+    rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
+      ZMod.val_natCast_of_lt (by omega)] at hval
+  have hnotElem : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
+    have hbits : Turing.MultiTapeTM.ofBits (d.modulus - 1).bits = d.modulus - 1 :=
+      Turing.MultiTapeTM.Decoder.nat.decode_enc (d.modulus - 1)
+    rw [schnorrDecodableGroups_isElem]
+    simp only [SchnorrGroup.isElem, hbits, hpow]
+    have hne : d.modulus - 1 ≠ 1 := by omega
+    simp [hne]
+  exact ⟨hnotElem,
+    by simp [ThresholdElGamal.partialDecryptWord, hnotElem],
+    by simp [ThresholdElGamal.thresholdDecryptWord, hnotElem]⟩
+
+-- Concrete `d23` twist check for both odd (`1`) and even (`8`) secret shares.
+example :
+    let ctTwist : ThresholdElGamal.Ciphertext := ⟨(22 : ℕ).bits, (2 : ℕ).bits⟩
+    ThresholdElGamal.partialDecryptWord schnorrDecodableGroups d23 ⟨1, 1⟩ ctTwist = none ∧
+      ThresholdElGamal.partialDecryptWord schnorrDecodableGroups d23 ⟨2, 8⟩ ctTwist = none := by
+  simp only [ThresholdElGamal.partialDecryptWord, schnorrDecodableGroups_isElem]
+  decide
+
+-- Negative regression (empty ephemeral / malformed body key bypass): `[]` (`isElem = false`) in
+-- either `ct.ephemeral` or `ct.body` is rejected (`none`) by `partialDecryptWord` and
+-- `thresholdDecryptWord` across every Schnorr group.
+example (d : schnorrDecodableGroups.Desc) (sh : ThresholdElGamal.PartyShare)
+    (params : ThresholdElGamal.ThresholdParams) (shares : List ThresholdElGamal.DecryptionShare)
+    (v b : schnorrDecodableGroups.Carrier d) :
+    ThresholdElGamal.partialDecryptWord schnorrDecodableGroups d sh
+        ⟨[], schnorrGroups.encode d b⟩ = none ∧
+      ThresholdElGamal.thresholdDecryptWord schnorrDecodableGroups d params shares
+        ⟨[], schnorrGroups.encode d b⟩ = none ∧
+      ThresholdElGamal.partialDecryptWord schnorrDecodableGroups d sh
+        ⟨schnorrGroups.encode d v, []⟩ = none ∧
+      ThresholdElGamal.thresholdDecryptWord schnorrDecodableGroups d params shares
+        ⟨schnorrGroups.encode d v, []⟩ = none := by
+  have hnil : schnorrDecodableGroups.isElem (d, []) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    have h0 : Turing.MultiTapeTM.ofBits [] = 0 := rfl
+    simp [SchnorrGroup.isElem, h0]
+  exact ⟨by simp [ThresholdElGamal.partialDecryptWord, hnil],
+    by simp [ThresholdElGamal.thresholdDecryptWord, hnil],
+    by simp [ThresholdElGamal.partialDecryptWord, hnil],
+    by simp [ThresholdElGamal.thresholdDecryptWord, hnil]⟩
+
+-- Negative regression (corrupted share in 2-of-2 decryption): replacing party 2's share with any
+-- undecodable word (`F.decode d bad = none`, e.g. `[]` on `schnorrDecodableGroups`) returns `none`
+-- instead of silently coercing the malformed share to `0` and outputting a corrupted plaintext.
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (β sh₁ sk : ZMod (F.order d)) (m : F.Carrier d) (bad : List Bool)
+    (hbad : F.decode d bad = none) :
+    let g := F.generator d
+    let ct : ThresholdElGamal.Ciphertext := ⟨F.encode d (β • g), F.encode d ((β * sk) • g + m)⟩
+    let shares : List ThresholdElGamal.DecryptionShare :=
+      [⟨1, F.encode d ((β * sh₁) • g)⟩, ⟨2, bad⟩]
+    ThresholdElGamal.combineDecryptionsWord F d ⟨2, 2⟩ shares = none ∧
+      ThresholdElGamal.thresholdDecryptWord F d ⟨2, 2⟩ shares ct = none := by
+  have hnotElem : F.isElem (d, bad) = false := by
+    simp [DecodablePrimeOrderGroupFamily.isElem, hbad]
+  have hcomb : ThresholdElGamal.combineDecryptionsWord F d ⟨2, 2⟩
+      [⟨1, F.encode d ((β * sh₁) • F.generator d)⟩, ⟨2, bad⟩] = none := by
+    simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares, hnotElem]
+  exact ⟨hcomb, by simp [ThresholdElGamal.thresholdDecryptWord, hcomb]⟩
+
+-- Negative regression (universal coalition & parameter checks): party `0`, duplicate party `1`,
+-- out-of-range party `n + 1`, under-threshold quorums, and invalid parameters are rejected (`none`)
+-- across every `DecodablePrimeOrderGroupFamily`.
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (params : ThresholdElGamal.ThresholdParams)
+    (x : F.Carrier d) (ct : ThresholdElGamal.Ciphertext) :
+    ThresholdElGamal.combineDecryptionsWord F d params [⟨0, F.encode d (F.generator d)⟩] = none ∧
+      ThresholdElGamal.combineDecryptionsWord F d params
+        [⟨0, F.encode d (F.generator d)⟩, ⟨1, F.encode d x⟩] = none ∧
+      ThresholdElGamal.combineDecryptionsWord F d params
+        [⟨1, F.encode d x⟩, ⟨1, F.encode d x⟩] = none ∧
+      ThresholdElGamal.combineDecryptionsWord F d params
+        [⟨params.numParties + 1, F.encode d x⟩] = none ∧
+      ThresholdElGamal.combineDecryptionsWord F d ⟨2, 3⟩ [⟨1, F.encode d x⟩] = none ∧
+      ThresholdElGamal.combineDecryptionsWord F d ⟨2, 3⟩ [] = none ∧
+      ThresholdElGamal.combineDecryptionsWord F d ⟨0, 3⟩ [] = none ∧
+      ThresholdElGamal.combineDecryptionsWord F d ⟨1, F.order d⟩ [⟨1, F.encode d x⟩] = none ∧
+      ThresholdElGamal.thresholdDecryptWord F d params
+        [⟨1, F.encode d x⟩, ⟨1, F.encode d x⟩] ct = none := by
+  have hdup : ThresholdElGamal.combineDecryptionsWord F d params
+      [⟨1, F.encode d x⟩, ⟨1, F.encode d x⟩] = none := by
+    simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares]
+  refine ⟨by simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares],
+    by simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares],
+    hdup,
+    by simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares],
+    by simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares],
+    by simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares],
+    by simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares],
+    by simp [ThresholdElGamal.combineDecryptionsWord, ThresholdElGamal.validDecryptionShares],
+    by simp [ThresholdElGamal.thresholdDecryptWord, hdup]⟩
 
 section Concrete
 

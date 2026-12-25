@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.RealizePPT
 
@@ -23,8 +24,8 @@ exact algebraic bridges for `(t, n)` threshold ElGamal public-key encryption and
 connecting `CslibFrontier/Crypto/Protocols/SecretSharing/ThresholdElGamal.lean`,
 `CslibFrontier/Crypto/Computational/ElGamal.lean`, and
 `CslibFrontier/Crypto/Computational/DiscreteLog/Interpolation.lean` (key dealing works over any
-`PrimeOrderGroupFamily`, while share combination and decryption require
-`DecodablePrimeOrderGroupFamily`):
+`PrimeOrderGroupFamily`, while partial decryption, share combination, and threshold decryption
+require `DecodablePrimeOrderGroupFamily`):
 
 1. **Structures and `enc_structure` word layouts:**
    `ThresholdParams` (`encThresholdParams`, unary threshold and party count), `PartyShare`
@@ -34,12 +35,17 @@ connecting `CslibFrontier/Crypto/Protocols/SecretSharing/ThresholdElGamal.lean`,
    - Shamir key-share and verification-key dealing `dealKeySharesWord` and probabilistic key
      generation `thresholdKeyGenWord` (`computableInPolyTime_dealKeySharesWord`,
      `isPPTOn_thresholdKeyGenWord`),
-   - Partial decryption `partialDecryptWord` (`computableInPolyTime_partialDecryptWord`),
-   - Sanitized Lagrange-at-zero combination `combineDecryptionsWord` and threshold decryption
-     `thresholdDecryptWord` (`computableInPolyTime_combineDecryptionsWord`,
-     `computableInPolyTime_thresholdDecryptWord`).
+   - Validated partial decryption `partialDecryptWord` (`computableInPolyTime_partialDecryptWord`),
+     checking `F.isElem (d, ct.ephemeral)` and `F.isElem (d, ct.body)`,
+   - Decryption-share coalition validation `validDecryptionShares`, validated Lagrange-at-zero
+     combination `combineDecryptionsWord`, and validated threshold decryption `thresholdDecryptWord`
+     (`computableInPolyTime_combineDecryptionsWord`, `computableInPolyTime_thresholdDecryptWord`),
+     rejecting invalid parameters, under-threshold quorums, duplicate or out-of-range party indices,
+     and non-group-element ciphertexts or shares via `Option`.
 3. **Exact correctness bridges:**
-   `thresholdDecryptWord_eq_thresholdDecrypt` and `thresholdDecryptWord_smul`.
+   `partialDecryptWord_encode`, `combineDecryptionsWord_encode`,
+   `combineDecryptionsWord_eq_combineDecryptions`, `thresholdDecryptWord_eq_thresholdDecrypt`, and
+   `thresholdDecryptWord_smul`.
 
 ## References
 
@@ -223,45 +229,114 @@ theorem isPPTOn_thresholdKeyGenWord (F : PrimeOrderGroupFamily) {d : ℕ → F.D
 
 /-! ## Partial decryption and threshold decryption -/
 
-/-- Party `sh.party`'s word-level partial decryption `sh.secretShare • ct.ephemeral`. -/
-@[expose] def partialDecryptWord (F : PrimeOrderGroupFamily) (d : F.Desc) (sh : PartyShare)
-    (ct : Ciphertext) : DecryptionShare :=
-  ⟨sh.party, F.smul (d, sh.secretShare, ct.ephemeral)⟩
+/-- Party `sh.party`'s validated word-level partial decryption `sh.secretShare • ct.ephemeral`,
+returning `none` unless both `ct.ephemeral` and `ct.body` encode valid elements of `F.Carrier d`. -/
+@[expose] def partialDecryptWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sh : PartyShare) (ct : Ciphertext) : Option DecryptionShare :=
+  if F.isElem (d, ct.ephemeral) && F.isElem (d, ct.body) then
+    some ⟨sh.party, F.smul (d, sh.secretShare, ct.ephemeral)⟩
+  else
+    none
 
-/-- On encoded group elements, `partialDecryptWord` equals encoded `partialDecrypt`. -/
-theorem partialDecryptWord_encode (F : PrimeOrderGroupFamily) (d : F.Desc) (sh : PartyShare)
-    (v e : F.Carrier d) :
+/-- On encoded group elements, `partialDecryptWord` succeeds and equals encoded `partialDecrypt`. -/
+theorem partialDecryptWord_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (sh : PartyShare) (v e : F.Carrier d) :
     partialDecryptWord F d sh ⟨F.encode d v, F.encode d e⟩ =
-      ⟨sh.party, F.encode d (partialDecrypt (sh.secretShare : ZMod (F.order d)) (v, e))⟩ := by
-  simp only [partialDecryptWord, partialDecrypt, F.smul_encode]
+      some ⟨sh.party, F.encode d (partialDecrypt (sh.secretShare : ZMod (F.order d)) (v, e))⟩ := by
+  simp only [partialDecryptWord, partialDecrypt, F.isElem_encode, Bool.and_self, ↓reduceIte,
+    F.smul_encode]
 
-/-- `partialDecryptWord` is computable in polynomial time. -/
+/-- `partialDecryptWord` is computable in polynomial time (under `encSilentOption`). -/
 @[fun_prop]
-theorem computableInPolyTime_partialDecryptWord (F : PrimeOrderGroupFamily) {α : Type}
+theorem computableInPolyTime_partialDecryptWord (F : DecodablePrimeOrderGroupFamily) {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {sh : α → PartyShare} {ct : α → Ciphertext}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hsh : ComputableInPolyTime sh enc encPartyShare)
     (hct : ComputableInPolyTime ct enc encCiphertext) :
     ComputableInPolyTime (fun a => partialDecryptWord F (d a) (sh a) (ct a)) enc
-      encDecryptionShare := by
+      (encSilentOption encDecryptionShare) := by
+  have _ := F.computableInPolyTime_isElem
+  have _ := ComputableInPolyTime.optionSome encDecryptionShare
   realize_ppt [partialDecryptWord]
 
-/-- Combine partial decryption shares at `0` using Lagrange-at-zero weights modulo `F.order d`,
-sanitizing any malformed words to `0` so intermediate accumulator lengths stay polynomially bounded
-on arbitrary adversarial inputs. -/
-@[expose] def combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (shares : List DecryptionShare) : List Bool :=
-  F.encode d (F.toPrimeOrderGroupFamily.lagrangeCombine d 0
-    (shares.map fun s => (s.party, (F.decode d s.shareElem).getD 0)))
+/-- Boolean validation predicate for a decryption-share list `shares` under `(t, n)` parameters
+`params` in group `d`: enforces `params.Valid` (`1 ≤ threshold ≤ numParties < order`), quorum size
+`threshold ≤ shares.length`, pairwise distinct party indices, `1 ≤ s.party ≤ numParties`, and
+canonical subgroup membership `F.isElem (d, s.shareElem)` for every share. -/
+@[expose] def validDecryptionShares (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (params : ThresholdParams) (shares : List DecryptionShare) : Bool :=
+  decide (1 ≤ params.threshold) &&
+    decide (params.threshold ≤ params.numParties) &&
+    decide (params.numParties < F.order d) &&
+    decide (params.threshold ≤ shares.length) &&
+    decide (shares.map DecryptionShare.party).Nodup &&
+    shares.all fun s =>
+      decide (1 ≤ s.party) && decide (s.party ≤ params.numParties) && F.isElem (d, s.shareElem)
 
-/-- `combineDecryptionsWord` is computable in polynomial time on arbitrary share lists. -/
-@[fun_prop]
-theorem computableInPolyTime_combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc}
+private theorem computableInPolyTime_validDecryptionShares (F : DecodablePrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {params : α → ThresholdParams}
     {shares : α → List DecryptionShare}
     (hd : ComputableInPolyTime d enc F.encDesc)
+    (hp : ComputableInPolyTime params enc encThresholdParams)
     (hsh : ComputableInPolyTime shares enc (encList encDecryptionShare)) :
-    ComputableInPolyTime (fun a => combineDecryptionsWord F (d a) (shares a)) enc encBits := by
+    ComputableInPolyTime (fun a => validDecryptionShares F (d a) (params a) (shares a))
+      enc encBool := by
+  have ht : ComputableInPolyTime (fun a => (params a).threshold) enc encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+  have hn : ComputableInPolyTime (fun a => (params a).numParties) enc encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
+  have hlen : ComputableInPolyTime (fun a => (shares a).length) enc encNat :=
+    ComputableInPolyTime.length_list_binary' hsh
+  have hnodup : ComputableInPolyTime
+      (fun a => decide ((shares a).map DecryptionShare.party).Nodup) enc encBool :=
+    ComputableInPolyTime.decide_nodup (by realize_ppt)
+  have hall : ComputableInPolyTime
+      (fun a => (shares a).all fun s =>
+        decide (1 ≤ s.party) && decide (s.party ≤ (params a).numParties) &&
+          F.isElem (d a, s.shareElem)) enc encBool :=
+    ComputableInPolyTime.allWith
+      (encP := encProd F.encDesc encNat) (encA := encDecryptionShare)
+      (test := fun q : (F.Desc × ℕ) × DecryptionShare =>
+        decide (1 ≤ q.2.party) && decide (q.2.party ≤ q.1.2) && F.isElem (q.1.1, q.2.shareElem))
+      (by
+        have _ := F.computableInPolyTime_isElem
+        realize_ppt)
+      (hd.prod hn) hsh
+  realize_ppt [validDecryptionShares]
+
+private theorem mapM_decode_eq_some_of_all_isElem (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (shares : List DecryptionShare)
+    (h : ∀ s ∈ shares, F.isElem (d, s.shareElem) = true) :
+    (shares.mapM fun s => (F.decode d s.shareElem).map (s.party, ·)) =
+      some (shares.map fun s => (s.party, (F.decode d s.shareElem).getD 0)) :=
+  List.mapM_eq_some_iff_forall₂.mpr <| List.forall₂_map_right_iff.mpr <|
+    List.forall₂_same.mpr fun s hs => by
+      obtain ⟨x, hx, _⟩ := F.exists_decode_eq_some_of_isElem (h s hs)
+      simp [hx]
+
+/-- Combine validated partial decryption shares at `0` using Lagrange-at-zero weights modulo
+`F.order d`, returning `none` if `params` is invalid, fewer than `params.threshold` shares are
+supplied, party indices repeat or lie outside `1 .. params.numParties`, or any share fails
+canonical decoding in `F.Carrier d`. -/
+@[expose] def combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (params : ThresholdParams) (shares : List DecryptionShare) : Option (List Bool) :=
+  if validDecryptionShares F d params shares then
+    (shares.mapM fun s => (F.decode d s.shareElem).map (s.party, ·)).map fun decoded =>
+      F.encode d (F.toPrimeOrderGroupFamily.lagrangeCombine d 0 decoded)
+  else
+    none
+
+/-- `combineDecryptionsWord` is computable in polynomial time on arbitrary share lists (under
+`encSilentOption`). -/
+@[fun_prop]
+theorem computableInPolyTime_combineDecryptionsWord (F : DecodablePrimeOrderGroupFamily)
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {params : α → ThresholdParams}
+    {shares : α → List DecryptionShare}
+    (hd : ComputableInPolyTime d enc F.encDesc)
+    (hp : ComputableInPolyTime params enc encThresholdParams)
+    (hsh : ComputableInPolyTime shares enc (encList encDecryptionShare)) :
+    ComputableInPolyTime (fun a => combineDecryptionsWord F (d a) (params a) (shares a)) enc
+      (encSilentOption encBits) := by
   have hstep : ComputableInPolyTime
       (fun q : F.Desc × DecryptionShare =>
         (q.2.party, if F.isElem (q.1, q.2.shareElem) then q.2.shareElem else F.encode q.1 0))
@@ -278,49 +353,102 @@ theorem computableInPolyTime_combineDecryptionsWord (F : DecodablePrimeOrderGrou
         (encP := F.encDesc) (encA := encDecryptionShare) (encB := encProd encNat encBits)
         hstep hd hsh).of_enc_eq fun a => ?_
     simp [List.map_map, Function.comp_def, F.encode_decode_getD]
-  exact F.toPrimeOrderGroupFamily.computableInPolyTime_encode_lagrangeCombine hd (.const 0) hsan
+  have hlag := F.toPrimeOrderGroupFamily.computableInPolyTime_encode_lagrangeCombine hd (.const 0)
+    hsan
+  refine ((computableInPolyTime_validDecryptionShares F hd hp hsh).ite
+      ((ComputableInPolyTime.optionSome encBits).comp hlag) (.const none)).of_enc_eq fun a => ?_
+  by_cases hv : validDecryptionShares F (d a) (params a) (shares a) = true
+  · have his : ∀ s ∈ shares a, F.isElem (d a, s.shareElem) = true := by
+      have hv' := hv
+      simp only [validDecryptionShares, Bool.and_eq_true, List.all_eq_true] at hv'
+      exact fun s hs => (hv'.2 s hs).2
+    simp only [combineDecryptionsWord, hv, ↓reduceIte,
+      mapM_decode_eq_some_of_all_isElem F (d a) (shares a) his, Option.map_some, Function.comp_def]
+  · simp [combineDecryptionsWord, hv]
 
-/-- On encoded group-element shares, `combineDecryptionsWord` equals `F.encode d (lagrangeCombine
-...)`. -/
+/-- On a valid quorum of pairwise-distinct in-range encoded group-element shares,
+`combineDecryptionsWord` succeeds and equals `some (F.encode d (lagrangeCombine ...))`. -/
 theorem combineDecryptionsWord_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (elems : List (ℕ × F.Carrier d)) :
-    combineDecryptionsWord F d
+    (params : ThresholdParams) (h : params.Valid F.toPrimeOrderGroupFamily d)
+    (elems : List (ℕ × F.Carrier d)) (hnodup : (elems.map Prod.fst).Nodup)
+    (hparty : ∀ e ∈ elems, 1 ≤ e.1 ∧ e.1 ≤ params.numParties)
+    (hlen : params.threshold ≤ elems.length) :
+    combineDecryptionsWord F d params
         (elems.map fun e => (⟨e.1, F.encode d e.2⟩ : DecryptionShare)) =
-      F.encode d (F.toPrimeOrderGroupFamily.lagrangeCombine d 0 elems) := by
-  simp [combineDecryptionsWord, List.map_map, Function.comp_def, F.decode_encode]
+      some (F.encode d (F.toPrimeOrderGroupFamily.lagrangeCombine d 0 elems)) := by
+  have hval : validDecryptionShares F d params
+      (elems.map fun e => (⟨e.1, F.encode d e.2⟩ : DecryptionShare)) = true := by
+    simp only [validDecryptionShares, List.length_map, List.map_map, Function.comp_def,
+      List.all_map, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq, F.isElem_encode,
+      and_true]
+    exact ⟨⟨⟨⟨⟨h.1, h.2.1⟩, h.2.2⟩, hlen⟩, hnodup⟩, fun e he => hparty e he⟩
+  have his : ∀ s ∈ elems.map fun e => (⟨e.1, F.encode d e.2⟩ : DecryptionShare),
+      F.isElem (d, s.shareElem) = true := by
+    intro s hs
+    obtain ⟨e, -, rfl⟩ := List.mem_map.mp hs
+    exact F.isElem_encode d e.2
+  simp [combineDecryptionsWord, hval, mapM_decode_eq_some_of_all_isElem F d _ his,
+    List.map_map, Function.comp_def, F.decode_encode]
 
-/-- Threshold ElGamal decryption on ciphertext `ct` from coalition partial decryptions `shares`. -/
+/-- Validated threshold ElGamal decryption on ciphertext `ct` from coalition partial decryptions
+`shares` under `params`, returning `none` unless both `ct.ephemeral` and `ct.body` encode valid
+elements of `F.Carrier d` and `combineDecryptionsWord` accepts `shares`. -/
 @[expose] def thresholdDecryptWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (shares : List DecryptionShare) (ct : Ciphertext) : List Bool :=
-  F.wordSub d ct.body (combineDecryptionsWord F d shares)
+    (params : ThresholdParams) (shares : List DecryptionShare) (ct : Ciphertext) :
+    Option (List Bool) :=
+  if F.isElem (d, ct.ephemeral) && F.isElem (d, ct.body) then
+    (combineDecryptionsWord F d params shares).map (F.wordSub d ct.body)
+  else
+    none
 
-/-- `thresholdDecryptWord` is computable in polynomial time. -/
+/-- `thresholdDecryptWord` is computable in polynomial time (under `encSilentOption`). -/
 @[fun_prop]
 theorem computableInPolyTime_thresholdDecryptWord (F : DecodablePrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc}
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {params : α → ThresholdParams}
     {shares : α → List DecryptionShare} {ct : α → Ciphertext}
     (hd : ComputableInPolyTime d enc F.encDesc)
+    (hp : ComputableInPolyTime params enc encThresholdParams)
     (hsh : ComputableInPolyTime shares enc (encList encDecryptionShare))
     (hct : ComputableInPolyTime ct enc encCiphertext) :
-    ComputableInPolyTime (fun a => thresholdDecryptWord F (d a) (shares a) (ct a)) enc encBits := by
+    ComputableInPolyTime (fun a => thresholdDecryptWord F (d a) (params a) (shares a) (ct a))
+      enc (encSilentOption encBits) := by
+  have _ := F.computableInPolyTime_isElem
+  have hmap : ComputableInPolyTime
+      (fun a => (combineDecryptionsWord F (d a) (params a) (shares a)).map
+        (F.wordSub (d a) (ct a).body)) enc (encSilentOption encBits) :=
+    ComputableInPolyTime.optionMapWithInput
+      (computableInPolyTime_combineDecryptionsWord F hd hp hsh)
+      (by realize_ppt)
   realize_ppt [thresholdDecryptWord]
 
-/-- `combineDecryptionsWord` on any `Nodup` coalition list `sList` equals encoded algebraic
-`combineDecryptions`. -/
+/-- `combineDecryptionsWord` on any authorized `Nodup` coalition list `sList` equals
+`some (F.encode d (combineDecryptions ...))`. -/
 theorem combineDecryptionsWord_eq_combineDecryptions (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (params : ThresholdParams) (h : params.Valid F.toPrimeOrderGroupFamily d)
     {sList : List (Fin params.numParties)} (hs : sList.Nodup)
+    (hlen : params.threshold ≤ sList.length)
     (dMap : Fin params.numParties → F.Carrier d) :
-    combineDecryptionsWord F d
+    combineDecryptionsWord F d params
         (sList.map fun i => (⟨i.val + 1, F.encode d (dMap i)⟩ : DecryptionShare)) =
-      F.encode d (combineDecryptions (params.shamirParams F.toPrimeOrderGroupFamily d h)
-        sList.toFinset dMap) := by
+      some (F.encode d (combineDecryptions (params.shamirParams F.toPrimeOrderGroupFamily d h)
+        sList.toFinset dMap)) := by
   have h1 :
       (sList.map fun i => (⟨i.val + 1, F.encode d (dMap i)⟩ : DecryptionShare)) =
         (sList.map fun i => (i.val + 1, dMap i)).map fun e => ⟨e.1, F.encode d e.2⟩ := by
     simp [List.map_map, Function.comp_def]
-  rw [h1, combineDecryptionsWord_encode]
-  congr 1
+  have hmap : ((sList.map fun i => (i.val + 1, dMap i)).map Prod.fst) =
+      sList.map fun i : Fin params.numParties => i.val + 1 := by
+    simp [List.map_map, Function.comp_def]
+  have hnodup : ((sList.map fun i => (i.val + 1, dMap i)).map Prod.fst).Nodup := by
+    rw [hmap]
+    exact hs.map fun _ _ hij => Fin.ext (by omega)
+  have hparty :
+      ∀ e ∈ sList.map fun i => (i.val + 1, dMap i), 1 ≤ e.1 ∧ e.1 ≤ params.numParties := by
+    intro e he
+    obtain ⟨i, -, rfl⟩ := List.mem_map.mp he
+    exact ⟨Nat.succ_pos _, i.isLt⟩
+  rw [h1, combineDecryptionsWord_encode F d params h _ hnodup hparty (by simpa using hlen)]
+  congr 2
   have hnodes :
       (((sList.map fun i : Fin params.numParties => i.val + 1)).map
         (Nat.cast : ℕ → ZMod (F.order d))).Nodup := by
@@ -328,9 +456,6 @@ theorem combineDecryptionsWord_eq_combineDecryptions (F : DecodablePrimeOrderGro
     refine hs.map ?_
     intro i j hij
     exact (params.shamirParams F.toPrimeOrderGroupFamily d h).point_injective hij
-  have hmap : ((sList.map fun i => (i.val + 1, dMap i)).map Prod.fst) =
-      sList.map fun i : Fin params.numParties => i.val + 1 := by
-    simp [List.map_map, Function.comp_def]
   unfold PrimeOrderGroupFamily.lagrangeCombine combineDecryptions
   rw [hmap, List.map_map, ← List.sum_toFinset _ hs, ← Finset.sum_coe_sort sList.toFinset]
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -366,17 +491,19 @@ theorem combineDecryptionsWord_eq_combineDecryptions (F : DecodablePrimeOrderGro
 theorem thresholdDecryptWord_eq_thresholdDecrypt (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (params : ThresholdParams) (h : params.Valid F.toPrimeOrderGroupFamily d)
     {sList : List (Fin params.numParties)} (hs : sList.Nodup)
+    (hlen : params.threshold ≤ sList.length)
     (dMap : Fin params.numParties → F.Carrier d) (v e : F.Carrier d) :
-    thresholdDecryptWord F d
+    thresholdDecryptWord F d params
         (sList.map fun i => (⟨i.val + 1, F.encode d (dMap i)⟩ : DecryptionShare))
         ⟨F.encode d v, F.encode d e⟩ =
-      F.encode d (thresholdDecrypt (params.shamirParams F.toPrimeOrderGroupFamily d h)
-        sList.toFinset dMap (v, e)) := by
-  rw [thresholdDecryptWord, combineDecryptionsWord_eq_combineDecryptions F d params h hs dMap,
+      some (F.encode d (thresholdDecrypt (params.shamirParams F.toPrimeOrderGroupFamily d h)
+        sList.toFinset dMap (v, e))) := by
+  simp only [thresholdDecryptWord, F.isElem_encode, Bool.and_self, ↓reduceIte,
+    combineDecryptionsWord_eq_combineDecryptions F d params h hs hlen dMap, Option.map_some,
     F.wordSub_encode, thresholdDecrypt]
 
 /-- **Authorized word-level threshold decryption correctness**: any `Nodup` coalition list `sList`
-of length at least `params.threshold` recovers `F.encode d m` from partial decryptions of
+of length at least `params.threshold` recovers `some (F.encode d m)` from partial decryptions of
 `(β • g, β • (sk • g) + m)`. -/
 theorem thresholdDecryptWord_smul (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (params : ThresholdParams) (h : params.Valid F.toPrimeOrderGroupFamily d)
@@ -389,9 +516,9 @@ theorem thresholdDecryptWord_smul (F : DecodablePrimeOrderGroupFamily) (d : F.De
     let dMap : Fin params.numParties → F.Carrier d :=
       fun i => partialDecrypt (Shamir.share (params.shamirParams F.toPrimeOrderGroupFamily d h) r
         sk i) (β • F.generator d, β • (sk • F.generator d) + m)
-    thresholdDecryptWord F d
+    thresholdDecryptWord F d params
         (sList.map fun i => (⟨i.val + 1, F.encode d (dMap i)⟩ : DecryptionShare)) ct =
-      F.encode d m := by
+      some (F.encode d m) := by
   have hauth :
       Shamir.authorized (params.shamirParams F.toPrimeOrderGroupFamily d h) sList.toFinset := by
     rw [Shamir.authorized, List.toFinset_card_of_nodup hs]
@@ -399,9 +526,9 @@ theorem thresholdDecryptWord_smul (F : DecodablePrimeOrderGroupFamily) (d : F.De
     have := h.1
     omega
   dsimp only
-  rw [thresholdDecryptWord_eq_thresholdDecrypt F d params h hs _
+  rw [thresholdDecryptWord_eq_thresholdDecrypt F d params h hs hlen _
     (β • F.generator d) (β • (sk • F.generator d) + m)]
-  exact congrArg (F.encode d)
+  exact congrArg (fun x => some (F.encode d x))
     (Protocols.SecretSharing.ThresholdElGamal.thresholdDecrypt_smul
       (params.shamirParams F.toPrimeOrderGroupFamily d h) r sk (F.generator d) m β hauth)
 
