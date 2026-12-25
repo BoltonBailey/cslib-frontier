@@ -20,7 +20,6 @@ import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.Product.SubGaussian
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -247,25 +246,6 @@ private theorem mem_support_iid_polyUniform {n d B_sm : ℕ} {e_sm : Fin n → N
   (ThresholdFHE.mem_support_polyUniformPMF d B_sm (e_sm i)).mp
     ((Probability.PMF.mem_support_iid_iff _ e_sm).mp h i) l
 
-private theorem phase_encrypt_add_shift {d t q B : ℕ} [NeZero t]
-    (s a : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d) (he : ∀ l, |e.coeffs l| ≤ (B : ℤ))
-    (m δm : Negacyclic (ZMod t) d) :
-    ∃ v : Negacyclic ℤ d,
-      (BFV.encrypt t s a (e + (BFV.delta q t : ℤ) • BFV.plainLift δm) m).phase s =
-        castPoly ((BFV.delta q t : ℤ) • BFV.plainLift (m + δm) + v) ∧
-      ∀ l, |v.coeffs l| ≤ (B + q % t : ℕ) := by
-  have hadd := BFV.phase_add_noise_le (B₂ := 0) s (BFV.encrypt t s a e m)
-    (BFV.trivialCt t (BFV.plainLift δm)) m δm e 0 (BFV.phase_encrypt t s a e m)
-    (by simp [BFV.phase_trivialCt]) he (fun _ => by simp)
-  refine ⟨e + 0 - ((q % t : ℕ) : ℤ) • BFV.addWrap m δm, ?_, fun l => by
-    simpa only [add_zero] using hadd.2 l⟩
-  have hcomb : (BFV.encrypt t s a (e + (BFV.delta q t : ℤ) • BFV.plainLift δm) m).phase s =
-      (BFV.encrypt t s a e m + BFV.trivialCt t (BFV.plainLift δm)).phase s := by
-    rw [BFV.phase_encrypt, Ciphertext.phase_add, BFV.phase_encrypt, BFV.phase_trivialCt, ← map_add]
-    congr 1
-    abel
-  exact hcomb.trans hadd.1
-
 private theorem toOuterMeasure_mkBFVDecrypt_bind_le {n d q B_e B_sm : ℕ} [NeZero q]
     (secretLaw : PMF (Fin n → Negacyclic (ZMod q) d)) (errLaw : PMF (Negacyclic ℤ d))
     (ev : Set Bool) (δ_e : ℝ≥0)
@@ -437,9 +417,9 @@ theorem succProbability_mkBFVDecryptErrorGame_shift_eq_one {n d t q B_e B_sm : �
   simp only [_root_.PMF.bind_map, Function.comp_def]
   refine (toOuterMeasure_mkBFVDecrypt_bind_le (B_e := B_e) (B_sm := B_sm) secretLaw errLaw {false}
     0 hδe _ fun s a e e_sm he hsm => ?_).trans (by simp)
-  obtain ⟨v, hv_ph, hv_bd⟩ := phase_encrypt_add_shift (s p₀) a e he m δm
+  obtain ⟨hv_ph, hv_bd⟩ := BFV.phase_encrypt_add_shift (s p₀) a e he m δm
   have hdec := bfvDecrypt_correct s
-    (MKCiphertext.ofSingle p₀ (BFV.encrypt t (s p₀) a (e + e_shift) m)) (m + δm) v e_sm
+    (MKCiphertext.ofSingle p₀ (BFV.encrypt t (s p₀) a (e + e_shift) m)) (m + δm) _ e_sm
     (by rwa [MKCiphertext.phase_ofSingle]) hv_bd hsm hbudget
   have hne : m + δm ≠ m := fun h => hδm (add_eq_left.mp h)
   simp [hdec, hne]
@@ -509,10 +489,10 @@ theorem succProbability_mkBFVAddDecodeErrorGame_shift_eq_one {n d t q B₁ B₂ 
   simp only [_root_.PMF.bind_map, Function.comp_def]
   refine (toOuterMeasure_mkBFVAdd_bind_le (B₁ := B₁) (B₂ := B₂) (B_sm := B_sm) secretLaw errLaw₁
     errLaw₂ {false} 0 0 hδ₁ hδ₂ _ fun s a₁ a₂ e₁ e₂ e_sm he₁ he₂ hsm => ?_).trans (by simp)
-  obtain ⟨v₁, hv₁_ph, hv₁_bd⟩ := phase_encrypt_add_shift (s p₁) a₁ e₁ he₁ m₁ δm
+  obtain ⟨hv₁_ph, hv₁_bd⟩ := BFV.phase_encrypt_add_shift (s p₁) a₁ e₁ he₁ m₁ δm
   have hadd := mkBFVAdd_phase_and_noise_le s
     (MKCiphertext.ofSingle p₁ (BFV.encrypt t (s p₁) a₁ (e₁ + e_shift) m₁))
-    (MKCiphertext.ofSingle p₂ (BFV.encrypt t (s p₂) a₂ e₂ m₂)) (m₁ + δm) m₂ v₁ e₂
+    (MKCiphertext.ofSingle p₂ (BFV.encrypt t (s p₂) a₂ e₂ m₂)) (m₁ + δm) m₂ _ e₂
     (by rwa [MKCiphertext.phase_ofSingle])
     (by simp [MKCiphertext.phase_ofSingle, BFV.phase_encrypt]) hv₁_bd he₂
   have hdec := bfvDecrypt_correct s _ ((m₁ + δm) + m₂) _ e_sm hadd.1 hadd.2 hsm hbudget
@@ -681,12 +661,12 @@ theorem succProbability_mkBFVMulDecodeErrorGame_shift_eq_one
     (B_f := B_f) (B₁ := B₁) (B₂ := B₂) (B_sm := B_sm) secretLaw randLaw errLaw₁ errLaw₂ ebLaw
     edLaw efLaw {false} 0 0 0 0 0 0 0 hδs hδr hδ₁ hδ₂ hδb hδd hδf _
     fun s r a a' eb ed ef a₁ a₂ e₁ e₂ e_sm hs hr heb hed hef he₁ he₂ hsm => ?_).trans (by simp)
-  obtain ⟨v₁, hv₁_ph, hv₁_bd⟩ := phase_encrypt_add_shift (castPoly (s p₁)) a₁ e₁ he₁ m₁ δm
+  obtain ⟨hv₁_ph, hv₁_bd⟩ := BFV.phase_encrypt_add_shift (castPoly (s p₁)) a₁ e₁ he₁ m₁ δm
   have hdec := mkBFVDecrypt_mul hq a a' s r _ eb ed ef
     (fun i => isMKRelinKey_of_kskEncrypt b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i)
       (ef i)) hs hr heb hed hef
     (MKCiphertext.ofSingle p₁ (BFV.encrypt t (castPoly (s p₁)) a₁ (e₁ + e_shift) m₁))
-    (MKCiphertext.ofSingle p₂ (BFV.encrypt t (castPoly (s p₂)) a₂ e₂ m₂)) (m₁ + δm) m₂ v₁ e₂
+    (MKCiphertext.ofSingle p₂ (BFV.encrypt t (castPoly (s p₂)) a₂ e₂ m₂)) (m₁ + δm) m₂ _ e₂
     (by rwa [MKCiphertext.phase_ofSingle])
     (by simp [MKCiphertext.phase_ofSingle, BFV.phase_encrypt]) hv₁_bd he₂ e_sm hsm hbudget
   have hne : (m₁ + δm) * m₂ ≠ m₁ * m₂ := fun h =>

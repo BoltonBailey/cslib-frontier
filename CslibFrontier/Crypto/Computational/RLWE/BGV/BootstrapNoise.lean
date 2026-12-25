@@ -17,7 +17,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.Product.SubGaussian
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -165,31 +164,6 @@ returns `true` iff `BGV.decrypt (p ^ e) (castPoly s_out)` disagrees with `m`. -/
 
 /-! ### 2. Shared Private Tail, Margin, and Sub-Gaussian Helpers -/
 
-private theorem toOuterMeasure_pi_uniform_err_bad_le {n d : ℕ} {α β : Type*} [Fintype α]
-    [Nonempty α] [Finite β] (errLaw : PMF (Negacyclic ℤ d)) (B : ℕ) {δ : ℝ≥0}
-    (herr : errLaw.toOuterMeasure {e | ¬ ∀ k, |e.coeffs k| ≤ (B : ℤ)} ≤ δ)
-    (f : Fin n → α → Negacyclic ℤ d → β) (P : Fin n → β → Negacyclic ℤ d → Prop)
-    (hf : ∀ j a e, P j (f j a e) e) :
-    (Probability.PMF.pi fun j : Fin n =>
-      (PMF.uniformOfFintype α).bind fun a => errLaw.bind fun e => PMF.pure (f j a e)).toOuterMeasure
-        {x | ¬ ∀ j, ∃ e, P j (x j) e ∧ ∀ k, |e.coeffs k| ≤ (B : ℤ)} ≤
-      (((n : ℝ≥0) * δ : ℝ≥0) : ENNReal) := by
-  let bad (j : Fin n) : Set β := {y | ¬ ∃ e, P j y e ∧ ∀ k, |e.coeffs k| ≤ (B : ℤ)}
-  have hsub : {x : Fin n → β | ¬ ∀ j, ∃ e, P j (x j) e ∧ ∀ k, |e.coeffs k| ≤ (B : ℤ)} ⊆
-      {x | ∃ j, x j ∈ bad j} := fun _ h => not_forall.mp h
-  refine (MeasureTheory.OuterMeasure.mono _ hsub).trans
-    ((Probability.PMF.toOuterMeasure_pi_exists_le _ bad).trans ?_)
-  have hcoord (j : Fin n) :
-      ((PMF.uniformOfFintype α).bind fun a =>
-        errLaw.bind fun e => PMF.pure (f j a e)).toOuterMeasure (bad j) ≤ (δ : ENNReal) := by
-    refine PMF.toOuterMeasure_bind_le _ _ _ fun a =>
-      (PMF.toOuterMeasure_bind_le_add errLaw _ _ _ 0 fun e _ he => ?_).trans
-        (by simpa only [add_zero] using herr)
-    have hmem : f j a e ∉ bad j := not_not.mpr ⟨e, hf j a e, not_not.mp he⟩
-    simp only [PMF.toOuterMeasure_pure_apply, ite_eq_right hmem, le_rfl]
-  calc ∑ j : Fin n, _ ≤ ∑ _j : Fin n, (δ : ENNReal) := Finset.sum_le_sum fun j _ => hcoord j
-    _ = (((n : ℝ≥0) * δ : ℝ≥0) : ENNReal) := by simp
-
 private theorem pos_q₀_of_hmargin {d q_in q₀ p e r B_s B_v : ℕ} [NeZero q_in]
     (hp : p.Prime) (he : 0 < e)
     (hmargin :
@@ -275,7 +249,8 @@ private theorem toOuterMeasure_bgvBootstrapGame_bind_le
   simp only [bgvBootstrapKeyLaw, kskLaw, encryptLaw_map_castPoly, pmf_norm, ← Nat.cast_pow,
     ← castPoly_smul_nat]
   refine (PMF.toOuterMeasure_bind_le_add _ _ _ ev _ fun f_rlk _ hrlk_ok => ?_).trans
-    (add_le_add (toOuterMeasure_pi_uniform_err_bad_le rlkErrLaw kskBd hrlk
+    (add_le_add (toOuterMeasure_pi_bind_err_bad_le
+      (fun _ => PMF.uniformOfFintype _) rlkErrLaw kskBd hrlk
       (fun j a e_j => (a, a * castPoly s_out +
         (2 ^ (j.val * b) : ZMod Q) • (castPoly s_out) ^ 2 +
         castPoly (((p ^ (e + r) : ℕ) : ℤ) • e_j)))
@@ -286,7 +261,8 @@ private theorem toOuterMeasure_bgvBootstrapGame_bind_le
         simp only [Ciphertext.phase]
         ring) le_rfl)
   refine (PMF.toOuterMeasure_bind_le_add _ _ _ ev _ fun bk _ hbk_ok => ?_).trans
-    (add_le_add (toOuterMeasure_pi_uniform_err_bad_le bkErrLaw B_bk hbk
+    (add_le_add (toOuterMeasure_pi_bind_err_bad_le
+      (fun _ => PMF.uniformOfFintype _) bkErrLaw B_bk hbk
       (fun j a e_j => encrypt (p ^ (e + r)) (castPoly s_out) a e_j
         ((s_in.coeffs j : ZMod (p ^ (e + r))) • (1 : Negacyclic (ZMod (p ^ (e + r))) d)))
       (fun j ct e_j => ct.phase (castPoly s_out) = castPoly (centerLiftPoly

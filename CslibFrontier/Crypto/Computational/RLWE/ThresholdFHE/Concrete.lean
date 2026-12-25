@@ -371,15 +371,9 @@ theorem succProbability_bfvThresholdDecodeErrorGame_shift_eq_one {d t q B_sm : �
       rfl
     have hphase : (BFV.encrypt t s a e_shift m).phase s =
         castPoly ((BFV.delta q t : ℤ) • BFV.plainLift (m + oneT) + (0 : Negacyclic ℤ d)) := by
-      have hadd := (BFV.phase_add_noise_le (B₁ := 0) (B₂ := 0) s (BFV.encrypt t s a 0 m)
-        (BFV.trivialCt t (BFV.plainLift oneT)) m oneT 0 0 (BFV.phase_encrypt t s a 0 m)
-        (by simp) (fun _ => by simp) (fun _ => by simp)).1
-      have hcomb : (BFV.encrypt t s a e_shift m).phase s =
-          (BFV.encrypt t s a 0 m + BFV.trivialCt t (BFV.plainLift oneT)).phase s := by
-        rw [BFV.phase_encrypt, Ciphertext.phase_add, BFV.phase_encrypt, BFV.phase_trivialCt,
-          add_zero, ← map_add, hplain_one]
-      simpa only [Nat.mod_eq_zero_of_dvd htq, Nat.cast_zero, zero_smul, zero_add, sub_zero] using
-        hcomb.trans hadd
+      have hsh := (BFV.phase_encrypt_add_shift (B := 0) s a 0 (by simp) m oneT).1
+      rw [hplain_one, zero_add] at hsh
+      simpa only [Nat.mod_eq_zero_of_dvd htq, Nat.cast_zero, zero_smul, sub_zero] using hsh
     have hsm' : ∀ i ∈ S, ∀ k : Fin d,
         |(if h : i ∈ S then e_sm ⟨i, h⟩ else 0).coeffs k| ≤ (B_sm : ℤ) := fun i hi k => by
       simp only [hi, ↓reduceDIte]

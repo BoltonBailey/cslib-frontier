@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Product
 
+import CslibFrontier.Crypto.Computational.RLWE.SubGaussian
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Ring
@@ -68,43 +68,28 @@ private theorem toOuterMeasure_kskLaw_bad_le {d q ℓ b B : ℕ} [NeZero q]
       {ksk | ¬ ∃ e : Fin ℓ → Negacyclic ℤ d,
         IsKSK b s s_in ksk e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)} ≤
       (((ℓ : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
-  let bad (j : Fin ℓ) : Set (Negacyclic (ZMod q) d × Negacyclic (ZMod q) d) :=
-    {p | ¬ ∃ e : Negacyclic ℤ d,
-      (⟨p.1, p.2⟩ : Ciphertext d q).phase s = (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e ∧
-      ∀ i, |e.coeffs i| ≤ (B : ℤ)}
   have hsub : (fun f : Fin ℓ → Negacyclic (ZMod q) d × Negacyclic (ZMod q) d =>
         (⟨fun j => ⟨(f j).1, (f j).2⟩⟩ : KeySwitchKey d q ℓ)) ⁻¹'
       {ksk | ¬ ∃ e : Fin ℓ → Negacyclic ℤ d,
         IsKSK b s s_in ksk e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)} ⊆
-      {f | ∃ j, f j ∈ bad j} := fun f hf => by
-    by_contra hnot
-    have hcoord (j : Fin ℓ) : ∃ e : Negacyclic ℤ d,
+      {f | ¬ ∀ j, ∃ e : Negacyclic ℤ d,
         (⟨(f j).1, (f j).2⟩ : Ciphertext d q).phase s =
           (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e ∧
-        ∀ i, |e.coeffs i| ≤ (B : ℤ) := not_not.mp fun hj => hnot ⟨j, hj⟩
-    choose e he_ph he_bd using hcoord
+        ∀ i, |e.coeffs i| ≤ (B : ℤ)} := fun f hf hall => by
+    choose e he_ph he_bd using hall
     exact hf ⟨e, he_ph, he_bd⟩
   rw [kskLaw, PMF.toOuterMeasure_map_apply]
-  refine (MeasureTheory.OuterMeasure.mono _ hsub).trans
-    ((Probability.PMF.toOuterMeasure_pi_exists_le _ bad).trans ?_)
-  have hcoord (j : Fin ℓ) :
-      (do
-        let a ← PMF.uniformOfFintype (Negacyclic (ZMod q) d)
-        let e ← errIntLaw.map (castPoly (q := q))
-        return (a, a * s + (2 ^ (j.val * b) : ZMod q) • s_in + e)).toOuterMeasure (bad j) ≤
-        (δ : ℝ≥0∞) := by
-    simp only [pmf_norm, PMF.bind_map]
-    refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun a =>
-      (Probability.PMF.toOuterMeasure_bind_le_add errIntLaw _
-        {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)} (bad j) 0 fun e _ he => ?_).trans
-        (by simpa only [add_zero] using herr)
-    have hmem : (a, a * s + (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e) ∉ bad j :=
-      not_not.mpr ⟨e, by
-        simp only [Ciphertext.phase]
-        ring, not_not.mp he⟩
-    simp only [PMF.toOuterMeasure_pure_apply, ite_eq_right hmem, le_rfl]
-  calc ∑ j : Fin ℓ, _ ≤ ∑ _j : Fin ℓ, (δ : ℝ≥0∞) := Finset.sum_le_sum fun j _ => hcoord j
-    _ = (((ℓ : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by simp
+  refine (MeasureTheory.OuterMeasure.mono _ hsub).trans ?_
+  have h := toOuterMeasure_pi_bind_err_bad_le
+    (fun _ : Fin ℓ => PMF.uniformOfFintype (Negacyclic (ZMod q) d)) errIntLaw B herr
+    (fun j a e_j => (a, a * s + (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e_j))
+    (fun j p e_j => (⟨p.1, p.2⟩ : Ciphertext d q).phase s =
+      (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e_j)
+    (fun _ _ _ => by
+      simp only [Ciphertext.phase]
+      ring)
+  simp only [pmf_norm, PMF.bind_map]
+  exact h
 
 /-- Tail union bound for a continuation `cont` sampling a single key-switching key from `kskLaw`:
 if `errIntLaw` exceeds `ℓ_∞` bound `B` with probability at most `δ` and `cont ksk` triggers event

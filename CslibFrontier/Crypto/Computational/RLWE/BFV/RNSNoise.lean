@@ -188,15 +188,6 @@ private theorem castPoly_delta_mul_t_limb {k d : ℕ} (B : RNSBasis k) (t : ℕ)
   have h := congrArg (fun x => rnsPolyEquiv B d x i) (castPoly_delta_mul_t (M := B.Q) (t := t) w)
   simpa only [rnsPolyEquiv_castPoly, map_neg, Pi.neg_apply] using h
 
-private theorem ne_self_add_one {d t : ℕ} [NeZero d] (ht : 1 < t) (m : Negacyclic (ZMod t) d) :
-    m + 1 ≠ m := by
-  have : Fact (1 < t) := ⟨ht⟩
-  intro h
-  have h1 : (1 : Negacyclic (ZMod t) d) = 0 := add_eq_left.mp h
-  have h0 := congrArg (fun p : Negacyclic (ZMod t) d => p.coeffs ⟨0, NeZero.pos d⟩) h1
-  simp only [Negacyclic.coeffs_one, ↓reduceIte, Negacyclic.coeffs_zero, Pi.zero_apply] at h0
-  exact one_ne_zero h0
-
 private theorem rnsEncrypt_shift_phase {k d t B_v : ℕ} (ht : 1 < t) (B : RNSBasis k)
     (s a : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d) (v : Negacyclic ℤ d)
     (m : Negacyclic (ZMod t) d) (hv : ∀ j : Fin d, |v.coeffs j| ≤ (B_v : ℤ)) :
@@ -206,13 +197,7 @@ private theorem rnsEncrypt_shift_phase {k d t B_v : ℕ} (ht : 1 < t) (B : RNSBa
         castPoly ((delta B.Q t : ℤ) • plainLift (m + 1) + v')) ∧
       ∀ j : Fin d, |v'.coeffs j| ≤ ((B_v + B.Q % t : ℕ) : ℤ) := by
   have : NeZero t := ⟨by omega⟩
-  have : Fact (1 < t) := ⟨ht⟩
-  have h1 : plainLift (1 : Negacyclic (ZMod t) d) = 1 := by
-    ext j
-    simp only [coeffs_plainLift, Negacyclic.coeffs_one]
-    split_ifs
-    · exact_mod_cast ZMod.val_one t
-    · simp
+  have h1 := plainLift_one (d := d) ht
   refine ⟨fun i => ?_, fun j => ?_⟩
   · have hrearr : (delta B.Q t : ℤ) • plainLift m + (v + (delta B.Q t : ℤ) • (1 : Negacyclic ℤ d)) =
         (delta B.Q t : ℤ) • (plainLift m + plainLift (1 : Negacyclic (ZMod t) d)) + v := by
