@@ -78,7 +78,8 @@ theorem demandAt_cd_eq {K : Type*} (N : A.Network K) (m : step.geometry.Motif) :
   congrArg (fun a => N.width (step.inputNumbering.edges.symm a))
     (congrArg Subtype.val ((relativeBundleOrder step.geometry).motifOrder.apply_symm_apply m))
 
-private theorem two_le_quarter (j : ℕ) : 2 ≤ quarter (2 ^ j) := by
+/-- `quarter (2 ^ j)`, the number of AB arcs of a motif (see `motifAbArc`), is at least `2`. -/
+theorem two_le_quarter (j : ℕ) : 2 ≤ quarter (2 ^ j) := by
   have h1 := Nat.one_le_two_pow (n := j)
   have h8 : 2 ^ 3 ≤ 2 ^ (2 * 2 ^ j + 1) := Nat.pow_le_pow_right (by decide) (by omega)
   have hm := Nat.le_mul_of_pos_right (2 ^ (2 * 2 ^ j + 1)) h1
