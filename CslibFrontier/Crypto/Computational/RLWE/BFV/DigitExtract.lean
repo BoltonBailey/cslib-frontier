@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.ModulusAmplifier
 public import CslibFrontier.Init
 
 import CslibFrontier.Computability.Circuit.Formula
+import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -259,22 +260,6 @@ private theorem eval_hornerFormula_plain (d t : ℕ) (cs : List ℤ)
         id_eq]
       rw [ih, List.foldr_cons]
 
-private theorem foldr_map_coeff_range (d t : ℕ) (f : Polynomial ℤ) (y : Negacyclic (ZMod t) d) :
-    ∀ n s : ℕ, ((List.range n).map fun i => f.coeff (i + s)).foldr
-        (fun (a : ℤ) acc => (a : Negacyclic (ZMod t) d) + y * acc) 0 =
-      ∑ i ∈ Finset.range n, (f.coeff (i + s) : Negacyclic (ZMod t) d) * y ^ i
-  | 0, _ => by simp
-  | n + 1, s => by
-      rw [List.range_succ_eq_map, List.map_cons, List.foldr_cons, List.map_map,
-        Finset.sum_range_succ', Nat.zero_add, pow_zero, mul_one, add_comm]
-      congr 1
-      have hmap : ((List.range n).map ((fun i => f.coeff (i + s)) ∘ (· + 1))) =
-          (List.range n).map fun i => f.coeff (i + (s + 1)) := by
-        congr 1; funext i; dsimp; congr 1; omega
-      rw [hmap, foldr_map_coeff_range d t f y n (s + 1), Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => by
-        rw [show i + (s + 1) = i + 1 + s by omega, pow_succ']; ring
-
 /-- Under `plainInterpretation`, `polyEvalCircuit d t f` evaluates `f` at `x 0` via
 `Polynomial.eval₂ (Int.castRingHom _)`. -/
 theorem eval_polyEvalCircuit_plain (d t : ℕ) (f : Polynomial ℤ)
@@ -282,10 +267,14 @@ theorem eval_polyEvalCircuit_plain (d t : ℕ) (f : Polynomial ℤ)
     (polyEvalCircuit d t f).eval (plainInterpretation Fin.elim0) x j =
       eval₂ (Int.castRingHom (Negacyclic (ZMod t) d)) (x 0) f := by
   rw [polyEvalCircuit, Formula.eval_toCircuit, eval_hornerFormula_plain,
-    show ((List.range (f.natDegree + 1)).map f.coeff) =
-      (List.range (f.natDegree + 1)).map fun i => f.coeff (i + 0) by simp,
-    foldr_map_coeff_range, eval₂_eq_sum_range]
-  simp
+    ← List.foldr_map (f := (Int.cast : ℤ → Negacyclic (ZMod t) d))
+      (g := fun a acc => a + x 0 * acc)]
+  refine (Polynomial.evalCoeffList_map_eq_sum_range (Int.cast : ℤ → Negacyclic (ZMod t) d) 0
+    Int.cast_zero (x 0) ((List.range (f.natDegree + 1)).map f.coeff) (n := f.natDegree + 1)
+    (by simp)).trans ?_
+  rw [eval₂_eq_sum_range]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  simp [List.getD_eq_getElem?_getD, Finset.mem_range.mp hk]
 
 /-- Computable worst-case `ℓ_∞` noise bound for Horner evaluation of a degree-`n` polynomial on an
 input ciphertext of noise at most `B`, calling `noiseInterpretation` directly. -/
