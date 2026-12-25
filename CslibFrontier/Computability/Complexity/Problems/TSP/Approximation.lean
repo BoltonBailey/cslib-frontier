@@ -415,7 +415,7 @@ private theorem length_encList_unary_flatGrowOnce_le (F : List FlatEdge) (t : Li
 from a binary-encoded distance matrix. -/
 @[fun_prop]
 theorem computableInPolyTime_approxTour :
-    ComputableInPolyTime approxTour (encList (encList encNat)) (encList encNat) := by
+    ComputableInPolyTime approxTour encDistMatrix (encList encNat) := by
   have hgrow : ComputableInPolyTime
       (fun D : List (List ℕ) => (flatGrowOnce (flatKruskalEdges D))^[D.length] [0])
       (encList (encList encNat)) (encList encUnary) :=
