@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.ProductBand
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.CodeHorner
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.Reciprocal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
 # The early word of the reciprocal as digit procedures
@@ -60,38 +60,6 @@ namespace Turing.CounterProgram.WithCalls.Digits
 open Cslib.SignedDigitStream MultiTapeTM
 
 variable {P : WithCalls} {w : List Bool} {W G : ℕ}
-
-/-! ### The early prefix from the codes of its digits -/
-
-/-- The Horner value `∑_{i < n} code (x i) * 2 ^ (n - 1 - i)` of the codes of the first `n`
-digits. -/
-private def codeHorner (x : ℕ → ℤ) : ℕ → ℕ
-  | 0 => 0
-  | n + 1 => 2 * codeHorner x n + code (x n)
-
-private theorem codeHorner_cast {x : ℕ → ℤ} (hx : IsSignedStream x) (n : ℕ) :
-    (codeHorner x n : ℤ) = windowVal x 0 n + 6 * (2 ^ n - 1) := by
-  induction n with
-  | zero => simp [codeHorner, windowVal]
-  | succ n ih =>
-    rw [codeHorner, windowVal, Nat.cast_add, Nat.cast_mul, ih, code_cast (hx n), pow_succ]
-    simp only [Nat.cast_ofNat, zero_add]
-    ring
-
-private theorem codeHorner_add_le {x : ℕ → ℤ} (hx : IsSignedStream x) (n : ℕ) :
-    codeHorner x n + 12 ≤ 12 * 2 ^ n := by
-  induction n with
-  | zero => simp [codeHorner]
-  | succ n ih =>
-    have := code_le (hx n)
-    rw [codeHorner, pow_succ]
-    omega
-
-/-- The early prefix `intPrefix x K` from the Horner value of the codes. -/
-private theorem intPrefix_eq_codeHorner {x : ℕ → ℤ} (hx : IsSignedStream x) (K : ℕ) :
-    intPrefix x K = (codeHorner x (K + 1) : ℤ) + 6 - 6 * 2 ^ (K + 1) := by
-  rw [codeHorner_cast hx, intPrefix_eq_windowVal]
-  ring
 
 /-! ### The early coefficients as quotients -/
 
@@ -273,8 +241,8 @@ private theorem scanFold_hornerF (x : ℕ → ℤ) (e₂ : ℕ → ℕ) {M : ℕ
   | n + 1 => by
     rw [scanFold_succ', scanFold_hornerF x e₂ hM j n, Nat.zero_add]
     simp only [hornerF, hornerSt, write, List.getD_cons_zero, List.getD_cons_succ, List.tail_cons,
-      codeHorner, List.cons.injEq, and_true]
-    rw [Nat.add_mod, Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, ← Nat.add_mod]
+      List.cons.injEq, and_true]
+    exact codeHorner_succ_mod x M n
 
 /-- The value `I ^ coeffPow sq` from `I` in local register `6`. -/
 @[expose] def divisorExpr (sq : Bool) : Expr := if sq then .mul (.reg 6) (.reg 6) else .reg 6

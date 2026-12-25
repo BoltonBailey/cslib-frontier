@@ -315,6 +315,11 @@ end Concrete
 @[expose] noncomputable def concreteParams : FourthRootHierarchyParams 16 1 16 32 8 :=
   concrete (by norm_num) one_pos
 
+/-- The preparation threshold of `concreteParams`. -/
+theorem concreteParams_θ : concreteParams.θ = 1 / 2048 := by
+  rw [concreteParams, concrete_θ]
+  norm_num
+
 end FourthRootHierarchyParams
 
 end Cslib.LogSpaceDerandomization

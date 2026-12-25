@@ -123,10 +123,6 @@ def unitRowExpr (s : ℕ) (kind : UnitRowOutput) : NumExpr RowOutputInput :=
   | .auxiliary => .mul (.switch (1 / 16384) (1 / 8192) s first)
       (.coSwitch (1 / 204800) (1 / 102400) s rank)
 
-private theorem theta_value : concreteParams.θ = 1 / 2048 := by
-  rw [concreteParams, concrete_θ]
-  norm_num
-
 /-- The three row functions evaluate on the clamped signals in their original units. -/
 theorem unitRowExpr_spec (s : ℕ) (kind : UnitRowOutput) {a : RowOutputInput → ℝ}
     (hx : |a .first| ≤ 1) (hr : |a .rank| ≤ 1) :
@@ -152,13 +148,13 @@ theorem unitRowExpr_spec (s : ℕ) (kind : UnitRowOutput) {a : RowOutputInput �
     refine ⟨⟨NumExpr.valid_switch hfirst (by norm_num) (by linarith)
       (by linarith), hρ⟩, ?_⟩
     rw [unitRowExpr, NumExpr.eval, NumExpr.eval_switch (by norm_num), hρval,
-      polynomialPrepCutoff4, theta_value]
+      polynomialPrepCutoff4, concreteParams_θ]
     norm_num [NumExpr.eval]
   | auxiliary =>
     refine ⟨⟨NumExpr.valid_switch hfirst (by norm_num) (by linarith) (by linarith),
       NumExpr.valid_coSwitch hrank (by norm_num) (by linarith) (by linarith)⟩, ?_⟩
     rw [unitRowExpr, NumExpr.eval, NumExpr.eval_switch (by norm_num),
-      NumExpr.eval_coSwitch (by norm_num), polynomialAuxCutoff4, theta_value]
+      NumExpr.eval_coSwitch (by norm_num), polynomialAuxCutoff4, concreteParams_θ]
     norm_num [NumExpr.eval]
 
 /-- The arithmetic expression for the general entry decoder. The supplied entry expression
