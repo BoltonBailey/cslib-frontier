@@ -56,8 +56,7 @@ All eight public definitions (`approxSignedRGSWExtProd`, `approxSignedRGSWExtPro
 computable (`0` `noncomputable` definitions); the six specification definitions are `@[expose]`,
 while `approxSignedRGSWExtProdImpl` and `approxSignedBlindRotateImpl` provide `Vector`-materialized
 `@[csimp]` compiler replacements that tabulate ciphertext polynomials, signed gadget digits, and
-RGSW entries into flat `Vector (ZMod q) d` buffers once per step to prevent exponential closure
-blowup across `n` blind-rotation rounds. `approxSignedPBS` shares
+RGSW entries into flat `Vector (ZMod q) d` buffers between steps. `approxSignedPBS` shares
 `let ct' := lweModSwitch (2 * d) ct` once; `approxSignedBlindRotate` is total at `d = 0`, while
 `approxSignedPBS` requires `[NeZero d]`.
 
@@ -152,19 +151,6 @@ open scoped BigOperators _root_.Matrix
   -keySwitchApproxSigned b ℓ shift ⟨C.maskPart⟩ ⟨ct.mask, 0⟩ +
     -keySwitchApproxSigned b ℓ shift ⟨C.bodyPart⟩ ⟨ct.body, 0⟩
 
-private def matPoly {d q : ℕ} (p : Negacyclic (ZMod q) d) : Negacyclic (ZMod q) d :=
-  Negacyclic.ofCoeffs (Vector.ofFn p.coeffs).get
-
-private theorem matPoly_eq {d q : ℕ} (p : Negacyclic (ZMod q) d) : matPoly p = p :=
-  Negacyclic.ext (funext fun j => Vector.getElem_ofFn j.isLt)
-
-private def matCt {d q : ℕ} (ct : Ciphertext d q) : Ciphertext d q :=
-  ⟨matPoly ct.mask, matPoly ct.body⟩
-
-private theorem matCt_eq {d q : ℕ} (ct : Ciphertext d q) : matCt ct = ct := by
-  cases ct
-  simp only [matCt, matPoly_eq]
-
 private theorem foldl_ct_add {d q n : ℕ} (g₁ g₂ : Fin n → Negacyclic (ZMod q) d)
     (init : Ciphertext d q) :
     Fin.foldl n (fun acc j => (⟨acc.mask + g₁ j, acc.body + g₂ j⟩ : Ciphertext d q)) init =
@@ -179,8 +165,7 @@ private theorem foldl_ct_add {d q n : ℕ} (g₁ g₂ : Fin n → Negacyclic (ZM
 
 /-- Materialized `Vector`-backed compiler implementation of `approxSignedRGSWExtProd`: tabulates
 `ct.mask`, `ct.body`, their `ℓ` approximate-signed digits, each RGSW entry, and the running
-`(mask, body)` accumulator into flat `Vector (ZMod q) d` buffers once per call, avoiding
-closure-stacking blowup across chained external products. -/
+`(mask, body)` accumulator into flat `Vector (ZMod q) d` buffers between steps. -/
 def approxSignedRGSWExtProdImpl {d q : ℕ} (b ℓ shift : ℕ)
     (C : RGSWCiphertext d q ℓ) (ct : Ciphertext d q) : Ciphertext d q :=
   let baseB := 2 ^ b
@@ -198,13 +183,14 @@ def approxSignedRGSWExtProdImpl {d q : ℕ} (b ℓ shift : ℕ)
   Fin.foldl ℓ (fun acc j =>
     let u₀ : Negacyclic (ZMod q) d := Negacyclic.ofCoeffs fun i => u₀Tab[i.val][j.val]
     let u₁ : Negacyclic (ZMod q) d := Negacyclic.ofCoeffs fun i => u₁Tab[i.val][j.val]
-    let cm := matCt (C.maskPart j)
-    let cb := matCt (C.bodyPart j)
-    matCt ⟨acc.mask + (u₀ * cm.mask + u₁ * cb.mask),
+    let cm := materializeCiphertext (C.maskPart j)
+    let cb := materializeCiphertext (C.bodyPart j)
+    materializeCiphertext ⟨acc.mask + (u₀ * cm.mask + u₁ * cb.mask),
       acc.body + (u₀ * cm.body + u₁ * cb.body)⟩) ⟨0, 0⟩
 
 /-- Compiled code replaces `approxSignedRGSWExtProd` with `approxSignedRGSWExtProdImpl`,
-preventing exponential `Negacyclic` and `Radix.intDecomp` closure blowup across chained calls. -/
+establishing output agreement while materializing intermediate coefficients into flat `Vector`
+buffers between steps. -/
 @[csimp] theorem approxSignedRGSWExtProd_eq_approxSignedRGSWExtProdImpl :
     @approxSignedRGSWExtProd = @approxSignedRGSWExtProdImpl := by
   funext d q b ℓ shift C ct
@@ -220,7 +206,7 @@ preventing exponential `Negacyclic` and `Radix.intDecomp` closure blowup across 
     ext i
     simp only [Vector.getElem_ofFn, coeffs_mapPoly, Int.coe_castRingHom,
       coeffs_approxSignedPolyDecomp]
-  simp only [approxSignedRGSWExtProdImpl, matCt_eq, hu, foldl_ct_add]
+  simp only [approxSignedRGSWExtProdImpl, materializeCiphertext_eq, hu, foldl_ct_add]
   ext <;> simp [approxSignedRGSWExtProd, keySwitchApproxSigned, keySwitchWith,
     Finset.sum_add_distrib]
 
@@ -456,24 +442,25 @@ under `S` with integer error polynomials `(e₀ i, e₁ i)`. Coincides with `IsB
 
 /-- Materialized `Vector`-backed compiler implementation of `approxSignedBlindRotate`: tabulates
 the initial accumulator, each step's monomial-rotated candidate, and each `approxSignedRGSWCMux`
-output into flat `Vector (ZMod q) d` buffers so every round executes in `O(ℓ * d ^ 2)` time
-without building exponential closure trees across `n`. -/
+output into flat `Vector (ZMod q) d` buffers between steps. -/
 def approxSignedBlindRotateImpl {d q ℓ n : ℕ} (b_g shift : ℕ)
     (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
     (tv : Negacyclic (ZMod q) d) : Ciphertext d q :=
   Fin.foldl n
     (fun acc i =>
-      let accRot := matCt (acc.mulConst (negacyclicMonomial (a i).val))
-      matCt (approxSignedRGSWCMux b_g ℓ shift (bk i) acc accRot))
-    (matCt ((⟨0, tv⟩ : Ciphertext d q).mulConst (negacyclicMonomial (2 * d - b.val))))
+      let accRot := materializeCiphertext (acc.mulConst (negacyclicMonomial (a i).val))
+      materializeCiphertext (approxSignedRGSWCMux b_g ℓ shift (bk i) acc accRot))
+    (materializeCiphertext
+      ((⟨0, tv⟩ : Ciphertext d q).mulConst (negacyclicMonomial (2 * d - b.val))))
 
 /-- Compiled code replaces `approxSignedBlindRotate` with `approxSignedBlindRotateImpl`,
-preventing exponential `Negacyclic` closure blowup across `n` steps in
-`approxSignedBlindRotate` and `approxSignedPBS`. -/
+establishing output agreement while materializing accumulator coefficients into flat `Vector`
+buffers between steps. -/
 @[csimp] theorem approxSignedBlindRotate_eq_approxSignedBlindRotateImpl :
     @approxSignedBlindRotate = @approxSignedBlindRotateImpl := by
   funext d q ℓ n b_g shift bk a b tv
-  simp only [approxSignedBlindRotate, blindRotateAccWith_eq, approxSignedBlindRotateImpl, matCt_eq]
+  simp only [approxSignedBlindRotate, blindRotateAccWith_eq, approxSignedBlindRotateImpl,
+    materializeCiphertext_eq]
 
 /-- Approximate-signed TFHE programmable bootstrapping (`approxSignedPBS`): shares
 `let ct' := lweModSwitch (2 * d) ct`, runs `approxSignedBlindRotate`, sample-extracts coefficient

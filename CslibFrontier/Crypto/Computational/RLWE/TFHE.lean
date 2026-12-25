@@ -220,25 +220,10 @@ theorem blindRotateAcc_eq {d q ℓ n : ℕ} (b_g : ℕ)
         (acc₀.mulConst (negacyclicMonomial (2 * d - b.val))) := by
   rfl
 
-private def materializePoly {R : Type*} {d : ℕ} (p : Negacyclic R d) : Negacyclic R d :=
-  Negacyclic.ofCoeffs (Vector.ofFn p.coeffs).get
-
-private theorem materializePoly_eq {R : Type*} {d : ℕ} (p : Negacyclic R d) :
-    materializePoly p = p :=
-  Negacyclic.ext (funext fun j => Vector.getElem_ofFn j.isLt)
-
-private def materializeCiphertext {d q : ℕ} (ct : Ciphertext d q) : Ciphertext d q :=
-  ⟨materializePoly ct.mask, materializePoly ct.body⟩
-
-private theorem materializeCiphertext_eq {d q : ℕ} (ct : Ciphertext d q) :
-    materializeCiphertext ct = ct := by
-  cases ct
-  simp only [materializeCiphertext, materializePoly_eq]
-
 /-- Materialized `Vector`-backed compiler implementation of `blindRotateAcc`: tabulates the
 `Negacyclic (ZMod q) d` mask and body coefficients of the initial accumulator, each step's
-monomial-rotated candidate, and each `rgswCMux` output into `Vector (ZMod q) d` arrays so every
-round executes once in `O(ℓ * d ^ 2)` time without building exponential closure trees across `n`. -/
+monomial-rotated candidate, and each `rgswCMux` output into flat `Vector (ZMod q) d` buffers
+between steps. -/
 def blindRotateAccImpl {d q ℓ n : ℕ} (b_g : ℕ)
     (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
     (acc₀ : Ciphertext d q) : Ciphertext d q :=
@@ -248,8 +233,9 @@ def blindRotateAccImpl {d q ℓ n : ℕ} (b_g : ℕ)
       materializeCiphertext (rgswCMux b_g ℓ (bk i) acc accRot))
     (materializeCiphertext (acc₀.mulConst (negacyclicMonomial (2 * d - b.val))))
 
-/-- Compiled code replaces `blindRotateAcc` with `blindRotateAccImpl`, avoiding exponential
-`Negacyclic` closure blowup across `n` steps in `blindRotateAcc`, `blindRotate`, and `pbs`. -/
+/-- Compiled code replaces `blindRotateAcc` with `blindRotateAccImpl`, establishing output
+agreement while materializing accumulator coefficients into flat `Vector (ZMod q) d` buffers
+between steps. -/
 @[csimp] theorem blindRotateAcc_eq_blindRotateAccImpl :
     @blindRotateAcc = @blindRotateAccImpl := by
   funext d q ℓ n b_g bk a b acc₀

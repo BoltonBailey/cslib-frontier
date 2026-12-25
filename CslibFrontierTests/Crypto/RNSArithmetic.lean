@@ -7,6 +7,7 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+meta import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.RNSHybrid
 import CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -28,6 +29,13 @@ External-module concrete witnesses for `CslibFrontier.Crypto.Computational.RLWE.
    `behz_exactBconvSKPoly_eq`, `hpsRNSBFVDecryptExact_eq_decrypt`,
    `hpsRNSBFVDecryptDyadic_correct`, `hps_complexScalingPoly_rns_eq_and_error`, and
    `bgvRNSModDownPoly_phase_error_le`.
+4. **Materialized RNS-CRT Hybrid Key-Switching Compiled `#eval` Checks (`section RNSHybrid`)**:
+   finite regression checks verifying functional agreement and non-vacuous phase bounds (`< 38` in
+   `ZMod 77`) via `@[csimp]` on `d = 4, B = [7, 11]` across three single-shot calls
+   (`rnsHybridKeySwitch`, `rnsHybridRelin`, `rnsHybridAutomorphKeySwitch`) and three `16`-step
+   chains (`16`-step `rnsHybridAutomorphKeySwitch` with `g = 5`, `16`-step repeated
+   multiplication, and `16`-step repeated squaring), with `P = 13` on the five noisy fixtures and
+   `P = 1` on the exact repeated-squaring fixture `relSqN`.
 -/
 
 set_option linter.privateModule false
@@ -251,5 +259,61 @@ theorem witness_poly_rns_moddown_and_scaling :
   have hmd := bgvRNSModDownPoly_phase_error_le rnsBasis35 2 7 (by decide) hcop7 (by decide) a b s
   have hsc := hps_complexScalingPoly_rns_eq_and_error rnsBasis357 rnsBasis1113 2 6 hcop143 a
   exact ⟨hmd.1, hmd.2.2.1, hmd.2.2.2, hsc.1⟩
+
+section RNSHybrid
+
+private meta def rnsBasis711 : RNSBasis 2 where
+  q := ![7, 11]
+  hq i := by fin_cases i <;> decide
+  hcop i j hij := by fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+
+private meta def runMaterializedRNSHybrid (steps : ℕ) :
+    Bool × Bool × Bool × Bool × Bool × Bool :=
+  let B := rnsBasis711
+  let hg : Odd 5 := by decide
+  let s₁ : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, 0, -1, 1]
+  let s₂ : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 0, 1]
+  let e : Fin 2 → Negacyclic ℤ 4 := fun _ => Negacyclic.ofCoeffs ![1, -1, 1, 0]
+  let ak : Fin 2 → Negacyclic (ZMod (B.Q * 13)) 4 :=
+    ![Negacyclic.ofCoeffs ![3, 5, 7, 11], Negacyclic.ofCoeffs ![2, 4, 6, 8]]
+  let mkKSK (t : ℕ) (s_in : Negacyclic ℤ 4) (err : Fin 2 → Negacyclic ℤ 4) :
+      KeySwitchKey 4 (B.Q * 13) 2 := ⟨fun j =>
+    ⟨ak j, ak j * castPoly s₂ +
+      ((13 * B.cofactorNat j : ℕ) : ZMod (B.Q * 13)) • castPoly s_in +
+      (t : ZMod (B.Q * 13)) • castPoly (err j)⟩⟩
+  let ct₁ : Ciphertext 4 B.Q :=
+    ⟨Negacyclic.ofCoeffs ![13, 29, 41, 53], Negacyclic.ofCoeffs ![7, 19, 31, 61]⟩
+  let ct₂ : Ciphertext 4 B.Q :=
+    ⟨Negacyclic.ofCoeffs ![5, 17, 23, 37], Negacyclic.ofCoeffs ![11, 21, 43, 59]⟩
+  let aUnit : Negacyclic (ZMod B.Q) 4 := Negacyclic.ofCoeffs ![5, 17, 23, 37]
+  let ctUnit : Ciphertext 4 B.Q := ⟨aUnit, aUnit * castPoly s₂ + 1⟩
+  let errLe (diff : Negacyclic (ZMod B.Q) 4) (bd : ℤ) : Bool :=
+    (List.finRange 4).all fun i => decide (|(diff.coeffs i).valMinAbs| ≤ bd)
+  let sw2 := rnsHybridKeySwitch B 2 13 (mkKSK 2 s₁ e) ct₁
+  let rel := rnsHybridRelin B 2 13 (mkKSK 2 (s₂ ^ 2) e) (tensorMul ct₁ ct₂)
+  let autk1 := mkKSK 1 (galoisAutomorph 5 hg s₂) e
+  let rlk1 := mkKSK 1 (s₂ ^ 2) e
+  let rlkExact : KeySwitchKey 4 (B.Q * 1) 2 := ⟨fun j =>
+    let a : Negacyclic (ZMod (B.Q * 1)) 4 :=
+      if j.val = 0 then Negacyclic.ofCoeffs ![3, 5, 7, 11] else Negacyclic.ofCoeffs ![2, 4, 6, 8]
+    ⟨a, a * castPoly s₂ + ((1 * B.cofactorNat j : ℕ) : ZMod (B.Q * 1)) • castPoly (s₂ ^ 2)⟩⟩
+  let rot1 := rnsHybridAutomorphKeySwitch B 1 13 5 hg autk1 ct₁
+  let rotN := Fin.foldl steps (fun c _ => rnsHybridAutomorphKeySwitch B 1 13 5 hg autk1 c) ct₁
+  let relMulN := Fin.foldl steps (fun c _ => rnsHybridRelin B 1 13 rlk1 (tensorMul c ctUnit)) ct₁
+  -- Exact repeated squaring (`P = 1`, zero key-switch error).
+  let relSqN :=
+    Fin.foldl steps (fun c _ => rnsHybridRelin B 1 1 rlkExact (tensorMul c c)) ctUnit
+  (errLe (sw2.phase (castPoly s₂) - ct₁.phase (castPoly s₁)) 8,
+    errLe (rel.phase (castPoly s₂) - (tensorMul ct₁ ct₂).phase (castPoly s₂)) 8,
+    errLe (rot1.phase (castPoly s₂) - galoisAutomorph 5 hg (ct₁.phase (castPoly s₂))) 4,
+    errLe (rotN.phase (castPoly s₂) - ct₁.phase (castPoly s₂)) 4,
+    errLe (relMulN.phase (castPoly s₂) - ct₁.phase (castPoly s₂)) 4,
+    decide (relSqN.phase (castPoly s₂) = 1))
+
+/-- info: (true, true, true, true, true, true) -/
+#guard_msgs in
+#eval runMaterializedRNSHybrid 16
+
+end RNSHybrid
 
 end CslibFrontierTests.Crypto.RNSArithmetic

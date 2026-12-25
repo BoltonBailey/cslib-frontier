@@ -78,8 +78,10 @@ certificates are out of scope. The citations below are background references onl
 
 * `Cslib.Crypto.RLWE.rnsPolyEquiv_modDownPoly`, `Cslib.Crypto.RLWE.modDownPoly_eq_mul_inv`:
   pure-RNS `ModDown` agreement and lift-independent modular-inverse formula for `modDownPoly`.
-* `Cslib.Crypto.RLWE.phase_hybridKeySwitchWith`: exact switched phase identity, `t`-scaled error
-  factorization, and integer bound `P * |q_err_i| ≤ ℓ * d * B_u * B_ksk + (P / 2) * (1 + ‖s₂‖₁)`.
+* `Cslib.Crypto.RLWE.phase_hybridKeySwitchWith_of_dot_le`,
+  `Cslib.Crypto.RLWE.phase_hybridKeySwitchWith`: exact switched phase identity, `t`-scaled error
+  factorization, and integer noise bounds given any dot-product bound `B_dot` or uniform digit
+  bound `B_u`.
 * `Cslib.Crypto.RLWE.phase_hybridKeySwitch`, `Cslib.Crypto.RLWE.phase_hybridKeySwitchSingle`:
   phase and integer noise bounds for base-`2 ^ b` and single-digit hybrid key switching.
 
@@ -196,26 +198,23 @@ private theorem factor_coprime_smul {d : ℕ} {t P : ℕ} (hcop : Nat.Coprime t 
       rw [Negacyclic.coeffs_ofCoeffs, ← abs_of_nonneg (Int.natCast_nonneg P), ← abs_mul, hmul]
       exact hR i
 
-/-- Exact phase identity and integer noise bound for `hybridKeySwitchWith`, for `0 < P`,
-`Nat.Coprime t P`, digits `u` bounded by `B_u` that recompose `ct.mask` under the weights `g`, and
-a key `ksk` over `ZMod (Q * P)` whose entry `j` has phase `(P * g j) • s₁ + t • e_ksk j` under `s₂`
-with `e_ksk` bounded by `B_ksk`. Dividing the bound by `P` suppresses the key-switching noise term
-`ℓ * d * B_u * B_ksk` by `1 / P`. -/
-theorem phase_hybridKeySwitchWith {d Q ℓ B_u B_ksk : ℕ} (t P : ℕ) (hP : 0 < P)
+/-- Exact phase identity and integer noise bound for `hybridKeySwitchWith`, given any
+coefficientwise `ℓ_∞` bound `B_dot` on the key-switching error dot product `u ⬝ᵥ e_ksk`. Supports
+both uniform digit bounds (`phase_hybridKeySwitchWith`) and heterogeneous per-limb bounds (such as
+RNS-CRT digits). -/
+theorem phase_hybridKeySwitchWith_of_dot_le {d Q ℓ B_dot : ℕ} (t P : ℕ) (hP : 0 < P)
     (hcop : Nat.Coprime t P) (u : Fin ℓ → Negacyclic ℤ d) (ksk : KeySwitchKey d (Q * P) ℓ)
     (ct : Ciphertext d Q) (s₁ s₂ : Negacyclic ℤ d) (g : Fin ℓ → ℕ)
     (e_ksk : Fin ℓ → Negacyclic ℤ d)
     (hu_rec : (∑ j : Fin ℓ, (g j : ZMod Q) • castPoly (u j)) = ct.mask)
-    (hu_bd : ∀ j i, |(u j).coeffs i| ≤ B_u)
     (hksk : ∀ j : Fin ℓ, (ksk.entries j).phase (castPoly s₂) =
       ((P * g j : ℕ) : ZMod (Q * P)) • castPoly s₁ + (t : ZMod (Q * P)) • castPoly (e_ksk j))
-    (he_bd : ∀ j i, |(e_ksk j).coeffs i| ≤ B_ksk) :
+    (hdot : ∀ i : Fin d, |(u ⬝ᵥ e_ksk).coeffs i| ≤ (B_dot : ℤ)) :
     ∃ q_err : Negacyclic ℤ d,
       (hybridKeySwitchWith t P u ksk ct).phase (castPoly s₂) =
         ct.phase (castPoly s₁) - (t : ZMod Q) • castPoly q_err ∧
       ∀ i : Fin d, (P : ℤ) * |q_err.coeffs i| ≤
-        ((ℓ * d * B_u * B_ksk : ℕ) : ℤ) +
-          ((P / 2 : ℕ) : ℤ) * (1 + ∑ l : Fin d, |s₂.coeffs l|) := by
+        (B_dot : ℤ) + ((P / 2 : ℕ) : ℤ) * (1 + ∑ l : Fin d, |s₂.coeffs l|) := by
   let acc : Ciphertext d (Q * P) := keySwitchWith ksk u 0
   let a := centerLiftPoly acc.mask
   let b := centerLiftPoly acc.body
@@ -247,13 +246,11 @@ theorem phase_hybridKeySwitchWith {d Q ℓ B_u B_ksk : ℕ} (t P : ℕ) (hP : 0 
     simp only [smul_sub]
     abel
   have hR_bd : ∀ i : Fin d, |(u ⬝ᵥ e_ksk - (δb - δa * s₂)).coeffs i| ≤
-      ((ℓ * d * B_u * B_ksk : ℕ) : ℤ) +
-        ((P / 2 : ℕ) : ℤ) * (1 + ∑ l : Fin d, |s₂.coeffs l|) := fun i => by
-    have h1 := abs_dotProduct_le hu_bd he_bd i
+      (B_dot : ℤ) + ((P / 2 : ℕ) : ℤ) * (1 + ∑ l : Fin d, |s₂.coeffs l|) := fun i => by
+    have h1 := hdot i
     have h2 : |(δb - δa * s₂).coeffs i| ≤ (1 + ∑ l : Fin d, |s₂.coeffs l|) * (P / 2 : ℕ) :=
       abs_bgvRNSModDownPoly_delta_sub_mul_le t P hP a b s₂ i
     rw [Negacyclic.coeffs_sub, Pi.sub_apply]
-    simp only [Nat.cast_mul]
     linarith [abs_sub ((u ⬝ᵥ e_ksk).coeffs i) ((δb - δa * s₂).coeffs i)]
   obtain ⟨q_err, hq_eq, hq_bd⟩ := factor_coprime_smul hcop hPerr (by positivity) hR_bd
   refine ⟨q_err, ?_, hq_bd⟩
@@ -272,6 +269,29 @@ theorem phase_hybridKeySwitchWith {d Q ℓ B_u B_ksk : ℕ} (t P : ℕ) (hP : 0 
     ct.body - ct.mask * castPoly s₁ - (t : ZMod Q) • castPoly q_err
   rw [map_sub, map_mul] at hcast
   linear_combination hcast
+
+/-- Exact phase identity and integer noise bound for `hybridKeySwitchWith`, for `0 < P`,
+`Nat.Coprime t P`, digits `u` bounded by `B_u` that recompose `ct.mask` under the weights `g`, and
+a key `ksk` over `ZMod (Q * P)` whose entry `j` has phase `(P * g j) • s₁ + t • e_ksk j` under `s₂`
+with `e_ksk` bounded by `B_ksk`. Dividing the bound by `P` suppresses the key-switching noise term
+`ℓ * d * B_u * B_ksk` by `1 / P`. -/
+theorem phase_hybridKeySwitchWith {d Q ℓ B_u B_ksk : ℕ} (t P : ℕ) (hP : 0 < P)
+    (hcop : Nat.Coprime t P) (u : Fin ℓ → Negacyclic ℤ d) (ksk : KeySwitchKey d (Q * P) ℓ)
+    (ct : Ciphertext d Q) (s₁ s₂ : Negacyclic ℤ d) (g : Fin ℓ → ℕ)
+    (e_ksk : Fin ℓ → Negacyclic ℤ d)
+    (hu_rec : (∑ j : Fin ℓ, (g j : ZMod Q) • castPoly (u j)) = ct.mask)
+    (hu_bd : ∀ j i, |(u j).coeffs i| ≤ B_u)
+    (hksk : ∀ j : Fin ℓ, (ksk.entries j).phase (castPoly s₂) =
+      ((P * g j : ℕ) : ZMod (Q * P)) • castPoly s₁ + (t : ZMod (Q * P)) • castPoly (e_ksk j))
+    (he_bd : ∀ j i, |(e_ksk j).coeffs i| ≤ B_ksk) :
+    ∃ q_err : Negacyclic ℤ d,
+      (hybridKeySwitchWith t P u ksk ct).phase (castPoly s₂) =
+        ct.phase (castPoly s₁) - (t : ZMod Q) • castPoly q_err ∧
+      ∀ i : Fin d, (P : ℤ) * |q_err.coeffs i| ≤
+        ((ℓ * d * B_u * B_ksk : ℕ) : ℤ) +
+          ((P / 2 : ℕ) : ℤ) * (1 + ∑ l : Fin d, |s₂.coeffs l|) :=
+  phase_hybridKeySwitchWith_of_dot_le (B_dot := ℓ * d * B_u * B_ksk) t P hP hcop u ksk ct s₁ s₂
+    g e_ksk hu_rec hksk fun i => by simpa only [Nat.cast_mul] using abs_dotProduct_le hu_bd he_bd i
 
 /-! ### Canonical Specializations -/
 
