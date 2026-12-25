@@ -958,7 +958,7 @@ private def ampVerifier (K T : ℕ) : UniformUnitaryOracleVerifierFamily where
   wellFormed := ampVerifierDesc_wellFormed K T
 
 /-- **Polynomial-time uniform `QMA^{U_A}` verifier family** for `spectralForrelationLanguage A`
-([BostanciHaferkampNirkheZhandry2026], Theorem 2.5). -/
+([BostanciHaferkampNirkheZhandry2026], Section 5.4, Theorem 5.10, p. 26). -/
 private abbrev spectralForrelationVerifier : UniformUnitaryOracleVerifierFamily :=
   ampVerifier ampCopies ampThreshold
 

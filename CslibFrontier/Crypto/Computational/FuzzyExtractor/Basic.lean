@@ -26,8 +26,9 @@ import CslibFrontier.Tactic.SuppCases
 
 A fuzzy extractor `(Gen, Rep)` over a metric space `(M, dis)` derives a reproducible key `r : Key`
 and public helper value `p : Helper` from a noisy source reading `w : M`, and reproduces `r` from
-any reading `w'` within distance `t` of `w` using `p` ([DodisOstrovskyReyzinSmith2008], Section 8;
-[FullerMengReyzin2020], Section 2.1, Definitions 2.1 and 2.2).
+any reading `w'` within distance `t` of `w` using `p` ([DodisOstrovskyReyzinSmith2008],
+Section 3.2, Definition 5, and Section 8 for `δ`-error correctness; [FullerMengReyzin2020],
+Section 2.1, Definitions 2.1 and 2.2).
 
 In the computational setting of Fuller, Meng, and Reyzin ([FullerMengReyzin2020], Definition 2.2),
 security is parameterized by a family of source distributions `sources : Set (PMF M)` and requires
@@ -107,7 +108,8 @@ nonempty types `Key` and `Seed` generalize `{0,1}^ℓ` and `{0,1}^d`.
 ## References
 
 * [Y. Dodis, R. Ostrovsky, L. Reyzin, and A. Smith, *Fuzzy Extractors: How to Generate Strong Keys
-  from Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008], Section 8.
+  from Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008], Sections 2.5, 3.1-3.2,
+  and 4.1 (Definitions 2-5, Lemma 2.4, Lemma 4.1; Section 8 for `δ`-error correctness).
 * [B. Fuller, X. Meng, and L. Reyzin, *Computational Fuzzy Extractors*][FullerMengReyzin2020],
   Sections 2.1 and 2.2 (Definitions 2.1–2.4, Lemma 2.5).
 -/
@@ -582,11 +584,11 @@ noncomputable def extractorIdealLaw [Fintype Seed] [Nonempty Seed] [Fintype Key]
   pure (u, ⟨s, x⟩)
 
 /-- An `(mTilde, ε)`-average-case extractor ([FullerMengReyzin2020], Definition 2.4;
-[DodisOstrovskyReyzinSmith2008], Definition 2.4): for every side-information type `Sketch` and
-every joint distribution `XY : PMF (M × Sketch)` with average conditional min-entropy at least
-`mTilde`, `extractorRealLaw ext XY` is within statistical distance `ε` (`CloseTo`) of
-`extractorIdealLaw XY`. Generalizes `{0,1}^d → {0,1}^ℓ` to arbitrary finite nonempty `Seed, Key`
-and arbitrary discrete `M` and `Sketch`. -/
+[DodisOstrovskyReyzinSmith2008], Section 2.5, Definition 2, p. 10 of `arXiv:cs/0602007v4`): for
+every side-information type `Sketch` and every joint distribution `XY : PMF (M × Sketch)` with
+average conditional min-entropy at least `mTilde`, `extractorRealLaw ext XY` is within statistical
+distance `ε` (`CloseTo`) of `extractorIdealLaw XY`. Generalizes `{0,1}^d → {0,1}^ℓ` to arbitrary
+finite nonempty `Seed, Key` and arbitrary discrete `M` and `Sketch`. -/
 def IsAverageCaseExtractor [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
     (ext : M → Seed → Key) (mTilde : ℝ) (ε : ℝ≥0) : Prop :=
   ∀ (Sketch : Type) (XY : PMF (M × Sketch)),

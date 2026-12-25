@@ -24,8 +24,9 @@ import CslibFrontier.Tactic.SuppCases
 
 Formalizes the public-key-bound BUFF transform (Cremers, Düzlü, Fiedler, Fischlin, and Janson,
 IEEE S&P 2021; locator not verified) applied on top of our LAMPS Composite ML-DSA combiner
-([RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), Section 9.3), together with a defensive
-counterexample proving that omitting public-key binding breaks exclusive ownership (`CEO`/`DEO`):
+([RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), Sections 2.2 and 3.1-3.3), together with a
+defensive counterexample proving that omitting public-key binding breaks exclusive ownership
+(`CEO`/`DEO`):
 
 * **Public-key-bound composite transcript (`buffInput`, `buffKeyGen`, `buffSign`, `buffVerify`):**
   encodes `buffInput pk msg := encProd encBits encBits (pk, msg)`, hashes `h = H hk (buffInput pk
@@ -93,7 +94,7 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
 * M. Ounsworth, J. Gray, M. Pala, J. Klaußner, S. Fluhrer,
   *Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in X.509 Public Key
   Infrastructure*, [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), November 2026,
-  Section 9.3.
+  Sections 2.2 and 3.1-3.3.
 -/
 
 @[expose] public section

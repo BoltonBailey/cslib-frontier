@@ -20,9 +20,10 @@ distribution `joint : PMF (α × β)` (the second component given the first, mat
 
   `averageMinEntropy joint = -log₂ (∑' a : α, ⨆ b : β, (joint (a, b)).toReal)`.
 
-This matches [DodisOstrovskyReyzinSmith2008], Section 2.4, Definition 2.1, and
-[FullerMengReyzin2020], Section 2. No finiteness assumption is required on either `α` or `β`
-except in the finite-side-information chain rule (`minEntropy_sub_logb_card_le_averageMinEntropy`).
+This matches [DodisOstrovskyReyzinSmith2008], Section 2.4 (unnumbered inline definition, pp. 9-10
+of `arXiv:cs/0602007v4`), and [FullerMengReyzin2020], Section 2. No finiteness assumption is
+required on either `α` or `β` except in the finite-side-information chain rule
+(`minEntropy_sub_logb_card_le_averageMinEntropy`).
 
 ## Main definitions
 
@@ -50,8 +51,8 @@ except in the finite-side-information chain rule (`minEntropy_sub_logb_card_le_a
 ## References
 
 * [Y. Dodis, R. Ostrovsky, L. Reyzin, and A. Smith, *Fuzzy Extractors: How to Generate Strong Keys
-  from Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008], Section 2.4 (Definition
-  2.1 and Lemma 2.2(b)).
+  from Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008], Section 2.4 (unnumbered
+  inline definition and Lemma 2.2(b), pp. 9-10 of `arXiv:cs/0602007v4`).
 * [B. Fuller, X. Meng, and L. Reyzin, *Computational Fuzzy Extractors*][FullerMengReyzin2020],
   Section 2.
 -/

@@ -22,7 +22,8 @@ This module formalizes the `2n × (2n + 1)` binary stabilizer–destabilizer tab
 (`BooleanRing Bool`), together with exact modulo-4 Pauli phase accumulation (`rowsum`),
 symplectic group invariance (`Sp(2n, 𝔽₂)`), and computable measurement updates. Lowering the
 computable CHP simulator onto canonical `WordRAM` or `MultiTapeTM` for machine-checked running-time
-bounds (and `⊕L` membership, [AaronsonGottesman2004], Theorem 2) is out of scope here.
+bounds (and `⊕L` membership, [AaronsonGottesman2004], Section V, Theorem 4, p. 7 of
+`arXiv:quant-ph/0406196v5`) is out of scope here.
 
 Each row `(x, z, r) : PauliRow n` encodes `(-1)^r ⊗_{j=0}^{n-1} i^{x_j z_j} X_j^{x_j} Z_j^{z_j}`
 in the `Y = i X Z` convention. Two rows commute iff `sympInner p q = p.x ⬝ᵥ q.z + p.z ⬝ᵥ q.x`

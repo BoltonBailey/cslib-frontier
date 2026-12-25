@@ -27,22 +27,24 @@ For odd `ℓ`, the exclusive or of the majorities of `k` disjoint blocks of `ℓ
 (`BitString.xorMajority`) has correlation at most `(2 d / √ℓ) ^ k` with every Boolean function of
 degree at most `d` over any field `F` of characteristic `2` (in particular `𝔽₂ = ZMod 2`)
 (`BitString.abs_expect_signVal_xorMajority_mul_signVal_le`)
-[Chattopadhyay et al., Theorem 1.1][CHLLTV2026].
+[Chattopadhyay et al., arXiv:2609.28839v1, Theorem 1.1][CHLLTV2026].
 
-Write `ℓ = 2 m + 1`; the proof counts dimensions [Chattopadhyay et al., Section 2][CHLLTV2026].
+Write `ℓ = 2 m + 1`; the proof counts dimensions
+[Chattopadhyay et al., arXiv:2609.28839v1, Section 2][CHLLTV2026].
 Every function on a block is `q + Maj · r` with `q` and `r` of degree at most `m`
 (`BitString.exists_eq_add_majority_mul`), so the products over the blocks of a monomial of at most
 `m` bits of the block, possibly times the majority of the block, span all functions on the `k`
 blocks. Weigh a block by the size of its monomial, or by `m + 1` when it carries its majority, and a
 product by the sum of the weights of its blocks: multiplying by a function of degree `d` raises the
-weight by at most `d` [Chattopadhyay et al., Lemma 2.2][CHLLTV2026]. Where a function `P` of degree
-`d` agrees with the exclusive or of the majorities, the majority of a block is `P` plus the other
-majorities (using characteristic `2`). So if the first block whose monomial has at most `m - d` bits
-carries its majority, the product agrees there with a combination of products of smaller weight and
-of products in which that block does not carry its majority. By induction on the weight, the latter
-products span all functions on the inputs where `P` agrees with the exclusive or of the majorities
-[Chattopadhyay et al., Lemma 2.3][CHLLTV2026], and there are about half as many of them as there
-are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
+weight by at most `d` [Chattopadhyay et al., arXiv:2609.28839v1, Lemma 2.2][CHLLTV2026]. Where a
+function `P` of degree `d` agrees with the exclusive or of the majorities, the majority of a block
+is `P` plus the other majorities (using characteristic `2`). So if the first block whose monomial
+has at most `m - d` bits carries its majority, the product agrees there with a combination of
+products of smaller weight and of products in which that block does not carry its majority. By
+induction on the weight, the latter products span all functions on the inputs where `P` agrees with
+the exclusive or of the majorities
+[Chattopadhyay et al., arXiv:2609.28839v1, Lemma 2.3][CHLLTV2026], and there are about half as many
+of them as there are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
 `(2 ^ (k ℓ) + (2 N) ^ k) / 2` inputs, where `N` counts the sets `A` of bits of a block with
 `m - d < |A| ≤ m` (`BitString.two_mul_card_agree_xorMajority_le`). This bounds the correlation by
 `(2 N / 2 ^ ℓ) ^ k` (`BitString.abs_expect_signVal_xorMajority_mul_signVal_le_card`), and
@@ -68,7 +70,8 @@ are inputs. Hence `P` agrees with the exclusive or of the majorities on at most
 ## References
 
 * [E. Chattopadhyay, P. Hatami, C. H. Lee, S. Lovett, A. Tal, E. Viola, *Exponential Correlation
-  Bounds for Polynomials*][CHLLTV2026]
+  Bounds for Polynomials*][CHLLTV2026], `arXiv:2609.28839v1` (initial `𝔽₂` weight-function proof;
+  `v2` presents the all-field versatile-function proof).
 -/
 
 public section
@@ -110,7 +113,8 @@ theorem exists_mem_lowDegree_forall_weight_le_eq (D : ℕ) (f : BitString n → 
 /-- **The majority decomposition**: every function on `2 m + 1` bits is `q + Maj · r`, with the
 majority read as `0` or `1` in `R` and `q` and `r` of degree at most `m`. The function `q`
 interpolates on the strings of weight at most `m`, where the majority is false, and `r` on the
-others, which are the negations of the former [Chattopadhyay et al., Section 2.1][CHLLTV2026]. -/
+others, which are the negations of the former
+[Chattopadhyay et al., arXiv:2609.28839v1, Section 2.1][CHLLTV2026]. -/
 theorem exists_eq_add_majority_mul {m : ℕ} (f : BitString (2 * m + 1) → R) :
     ∃ q ∈ lowDegree R (Fin (2 * m + 1)) m, ∃ r ∈ lowDegree R (Fin (2 * m + 1)) m,
       ∀ x, f x = q x + bitVal R (majority (2 * m + 1) x) * r x := by
@@ -363,7 +367,7 @@ private theorem monomial_mul_mem_genSpan (S : Finset (Fin (k * (2 * m + 1)))) {r
     exact bitVal_mul_mem_genSpan v ih
 
 /-- **The multiplication lemma**: multiplying by a function of degree at most `d` raises the
-weight by at most `d` [Chattopadhyay et al., Lemma 2.2][CHLLTV2026]. -/
+weight by at most `d` [Chattopadhyay et al., arXiv:2609.28839v1, Lemma 2.2][CHLLTV2026]. -/
 private theorem mul_mem_genSpan {d r : ℕ} {P f : BitString (k * (2 * m + 1)) → F}
     (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d) (hf : f ∈ genSpan F k m r) :
     P * f ∈ genSpan F k m (r + d) :=
@@ -430,7 +434,8 @@ private theorem mul_gen_update_false_add_sum_erase_eq [CharP F 2]
 
 /-- **The agreement lemma**: on inputs where `P` agrees with the exclusive or of the majorities,
 every function agrees with a combination of products in which the first block whose monomial has
-at most `m - d` bits does not carry its majority [Chattopadhyay et al., Lemma 2.3][CHLLTV2026]. -/
+at most `m - d` bits does not carry its majority
+[Chattopadhyay et al., arXiv:2609.28839v1, Lemma 2.3][CHLLTV2026]. -/
 private theorem exists_mem_span_firstFlagUnset_eq [CharP F 2] {d : ℕ}
     {P : BitString (k * (2 * m + 1)) → F}
     (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d)
@@ -495,7 +500,8 @@ theorem two_mul_card_filter_firstFlagUnset_small_le (k m : ℕ)
 has degree at most `d` over any field `F` of characteristic `2` on `k` blocks of `2 m + 1` bits,
 twice the number of inputs on which `P` agrees with the exclusive or of the majorities of the
 blocks is at most `2 ^ (k (2 m + 1)) + (2 N) ^ k`, where `N` is the number of sets `A` of bits of
-a block with `m - d < |A| ≤ m` [Chattopadhyay et al., Section 2.3][CHLLTV2026]. -/
+a block with `m - d < |A| ≤ m`
+[Chattopadhyay et al., arXiv:2609.28839v1, Section 2.3][CHLLTV2026]. -/
 theorem two_mul_card_agree_xorMajority_le {F : Type*} [Field F] [DecidableEq F] [CharP F 2]
     {k m d : ℕ} {P : BitString (k * (2 * m + 1)) → F}
     (hP : P ∈ lowDegree F (Fin (k * (2 * m + 1))) d) :
@@ -541,7 +547,8 @@ theorem abs_expect_signVal_mul_le_of_two_mul_card_le {n : ℕ} {f p : BooleanFun
 over any field `F` of characteristic `2` on `k` blocks of `2 m + 1` bits, the correlation of the
 exclusive or of the majorities of the blocks with `p`, read as signs, is at most
 `(2 N / 2 ^ (2 m + 1)) ^ k` in absolute value, where `N` is the number of sets `A` of bits of a
-block with `m - d < |A| ≤ m` [Chattopadhyay et al., Section 2.3][CHLLTV2026]. -/
+block with `m - d < |A| ≤ m`
+[Chattopadhyay et al., arXiv:2609.28839v1, Section 2.3][CHLLTV2026]. -/
 theorem abs_expect_signVal_xorMajority_mul_signVal_le_card {F : Type*} [Field F] [CharP F 2]
     {k m d : ℕ} {p : BooleanFunction (k * (2 * m + 1))}
     (hp : (fun x => bitVal F (p x)) ∈ lowDegree F (Fin (k * (2 * m + 1))) d) :
@@ -592,7 +599,7 @@ theorem choose_mul_sqrt_le (m : ℕ) :
 the correlation of the exclusive or of the majorities of `k` disjoint blocks of `ℓ` bits with a
 Boolean function `p` of degree at most `d` over any field `F` of characteristic `2` (in particular
 `ZMod 2`), read as signs, is at most `(2 d / √ℓ) ^ k` in absolute value
-[Chattopadhyay et al., Theorem 1.1][CHLLTV2026]. -/
+[Chattopadhyay et al., arXiv:2609.28839v1, Theorem 1.1][CHLLTV2026]. -/
 theorem abs_expect_signVal_xorMajority_mul_signVal_le {F : Type*} [Field F] [CharP F 2]
     {k ℓ d : ℕ} (hℓ : Odd ℓ) {p : BooleanFunction (k * ℓ)}
     (hp : (fun x => bitVal F (p x)) ∈ lowDegree F (Fin (k * ℓ)) d) :
