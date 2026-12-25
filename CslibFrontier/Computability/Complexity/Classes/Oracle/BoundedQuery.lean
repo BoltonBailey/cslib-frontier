@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 
@@ -54,8 +54,8 @@ decided with `n` requests to `SAT` and the whole Boolean hierarchy lies in `P^{N
 * `Cslib.OracleComp.length_queriesWith_iterate_le`: a bounded loop of rounds with boundedly many
   requests makes boundedly many requests.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracleQueries.computableInPolyTimeWithOracle`,
-  `.mono`, `.map`, `.prod`: forgetting and weakening the bound, postprocessing, and sequential
-  composition.
+  `.mono`, `.map`, `.prod`, `.of_polyTimeReducible`: forgetting and weakening the bound,
+  postprocessing, sequential composition, and oracle monotonicity.
 * `Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTimeWithOracleQueries`: polynomial time
   makes no request.
 * `Cslib.Complexity.computableInPolyTimeWithOracleQueries_query`: one request
@@ -69,7 +69,8 @@ decided with `n` requests to `SAT` and the whole Boolean hierarchy lies in `P^{N
   problem in the `n`th level of the Boolean hierarchy.
 * `Cslib.Complexity.P_subset_PNPLog`, `Cslib.Complexity.NP_subset_PNPLog`,
   `Cslib.Complexity.coNP_subset_PNPLog`, `Cslib.Complexity.BooleanHierarchy_subset_PNPLog`,
-  `Cslib.Complexity.PNPLog_subset_PWithOracle`.
+  `Cslib.Complexity.PNPLog_subset_PWithOracle`,
+  `Cslib.Complexity.PolyTimeReducible.PWithOracleQueries_subset`.
 
 ## References
 
@@ -185,6 +186,18 @@ theorem prod {f : α → β} {g : α → γ} (hf : ComputableInPolyTimeWithOracl
 
 end ComputableInPolyTimeWithOracleQueries
 
+/-- **Query-preserving oracle monotonicity.** If `A` reduces to `B` in polynomial time, then any
+function computable in polynomial time relative to `A` with at most `r n` requests is computable
+in polynomial time relative to `B` with the same request bound `r n`. -/
+theorem ComputableInPolyTimeWithOracleQueries.of_polyTimeReducible {A B : Set (List Bool)}
+    {r : ℕ → ℕ} {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    (hAB : PolyTimeReducible encBits encBits A B)
+    (hf : ComputableInPolyTimeWithOracleQueries A r f input output) :
+    ComputableInPolyTimeWithOracleQueries B r f input output :=
+  let ⟨_, hcert, hprog⟩ := hf
+  let ⟨program', hcert', hspec⟩ := hcert.exists_polyTimeReducible_program hAB
+  ⟨program', hcert', fun a => ⟨(hspec a).1.trans (hprog a).1, (hspec a).2 ▸ (hprog a).2⟩⟩
+
 /-- A polynomial-time computation makes no request. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTimeWithOracleQueries
     {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
@@ -235,6 +248,13 @@ theorem PWithOracleQueries_subset_PWithOracle :
 theorem PWithOracleQueries_mono (hr : ∀ n, r n ≤ r' n) :
     PWithOracleQueries A r enc ⊆ PWithOracleQueries A r' enc := fun _ ⟨f, hf, hL⟩ =>
   ⟨f, hf.mono hr, hL⟩
+
+/-- Bounded-query oracle classes are monotone under polynomial-time many-one reductions of the
+oracle, preserving the query bound `r`. -/
+theorem PolyTimeReducible.PWithOracleQueries_subset {A B : Set (List Bool)} {r : ℕ → ℕ}
+    (hAB : PolyTimeReducible encBits encBits A B) (enc : α ↪ List Bool) :
+    PWithOracleQueries A r enc ⊆ PWithOracleQueries B r enc := fun _ ⟨f, hf, hL⟩ =>
+  ⟨f, hf.of_polyTimeReducible hAB, hL⟩
 
 /-- A problem in `P` is decided with no request. -/
 theorem P_subset_PWithOracleQueries (A : Set (List Bool)) (r : ℕ → ℕ) (enc : α ↪ List Bool) :
