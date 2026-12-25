@@ -158,6 +158,22 @@ words. -/
     qSpan := counterSpan (n * 2) sz n
     mBase := mBase }
 
+/-- **Number of query words of a window.** The query words of `freeWindowForLane` number
+`WindowConfig.ranges` of `freeWindowConfig` says: the query literals of the window, whatever the
+advice length. -/
+theorem freeWindowForLane_querySlice_length (origStartRow : List ℕ)
+    (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (headLen : ℕ)
+    (R wc sz hLanes low clock mLit : ℕ) (ν : Param (n * 2) sz n →₀ ℕ) (ℓ : ℕ)
+    (winConstPtr winConstLen argTblPtr gateTblPtr mBase : ℕ) :
+    (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV
+      headLen R wc sz hLanes low clock mLit ν ℓ).querySlice.length =
+    ((freeWindowConfig emit addr sel cmp family alu w n t p pc dst headLen adviceV.length R sz
+      hLanes low clock mLit winConstPtr winConstLen argTblPtr gateTblPtr mBase).ranges
+      (windowArgTable emit addr sel cmp family alu w n t p pc dst adviceV.length)
+      (windowGateTable emit addr sel cmp family alu w n t p pc dst adviceV.length) ℓ).qLen := by
+  simp only [freeWindowForLane, List.length_map, List.length_range]
+  rfl
+
 /-- **The header computes the window record.** For advice of length `L` with `2 ≤ L + t`,
 `WindowConfig.ranges` of `freeWindowConfig` and the tables `windowArgTable` and
 `windowGateTable` gives the literal window, the starts and lengths of both advice slices and the
@@ -211,9 +227,11 @@ theorem ranges_eq_freeWindowForLane (origStartRow : List ℕ)
   have hGlen : win.addrsG.length = res.lenG := hSlice hG hBound.2
   have hBaseL : win.baseL = res.baseL := congrArg Prod.fst hL
   have hBaseG : win.baseG = res.baseG := congrArg Prod.fst hG
-  refine ⟨rfl, rfl, hBaseL, hLlen, hBaseG, hGlen, ?_, by rw [hBaseL, hLlen]; exact hBound.1,
-    by rw [hBaseG, hGlen]; exact hBound.2, by rw [hL, hLlen], by rw [hG, hGlen]⟩
-  simp only [win, freeWindowForLane, List.length_map, List.length_range]
-  rfl
+  exact ⟨rfl, rfl, hBaseL, hLlen, hBaseG, hGlen,
+    freeWindowForLane_querySlice_length emit addr sel cmp family alu w n t p pc dst origStartRow
+      adviceV headLen R wc sz hLanes low clock mLit ν ℓ winConstPtr winConstLen argTblPtr
+      gateTblPtr mBase,
+    by rw [hBaseL, hLlen]; exact hBound.1, by rw [hBaseG, hGlen]; exact hBound.2,
+    by rw [hL, hLlen], by rw [hG, hGlen]⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
