@@ -48,6 +48,8 @@ predicate are traced with the output-descent machine `outDescBounded`.
   valid cache and an output-descent budget of at least `dagOutSteps D j` steps at every node
   `j < outFuel`, the machine answers as `Dag.argPrevPredDesc` for every node `i ≤ outFuel` and
   every predicate whose output steps go through nodes below `outFuel`.
+* `predRunWith_hit_lt`, `repRunWith_hit_lt`, `argPrevPredBounded_hit_lt`: on every `Dag`, every
+  hit of a run, of the loop over copies and of the search lies below the slots of its query.
 -/
 
 @[expose] public section
@@ -570,5 +572,149 @@ theorem argPrevPredBounded_eq {D : Dag WireExpr SubstExpr F} (hD : D.ChildrenEar
     argPrevPredBounded b D K AG outSteps outFuel fuel i steps target lo hi k =
       D.argPrevPredDesc K AG outFuel fuel b i steps target lo hi k :=
   (argPrevPredPair_eq hD hB hK hOS (b + 1)).1 fuel i steps target lo hi k hiO hSt
+
+/-! ### Hits lie below the cutoff -/
+
+/-- After the frames, the slot count `kCur` of the top search stays within the run's `kTop`. -/
+private def PredFramesHitOk (kTop : ℕ) : ℕ → List PredFrame → Prop
+  | kCur, [] => kCur ≤ kTop
+  | kCur, fr :: frs =>
+    match fr with
+    | .shift off => PredFramesHitOk kTop (off + kCur) frs
+    | .fallback q => PredFramesHitOk kTop (q.limit + kCur) frs
+    | .repFallback rq => 1 ≤ rq.copy ∧ PredFramesHitOk kTop (rq.copy * rq.arity + kCur) frs
+
+private theorem PredFramesHitOk.mono {kTop k1 k2 : ℕ} {frs : List PredFrame}
+    (hle : k1 ≤ k2) (h : PredFramesHitOk kTop k2 frs) : PredFramesHitOk kTop k1 frs := by
+  induction frs generalizing k1 k2 with
+  | nil => exact hle.trans h
+  | cons fr tl ih =>
+    cases fr with
+    | shift | fallback => exact ih (by omega) h
+    | repFallback => exact ⟨h.1, ih (by omega) h.2⟩
+
+/-- The slots that an answer needs: those up to its index for a hit, and none otherwise. -/
+private def hitSlots : PrevResult → ℕ
+  | .hit j => j + 1
+  | _ => 0
+
+/-- A descent needs the slots of its query, and an unwinding state those of its answer. -/
+private def PredHitOk (kTop : ℕ) : PredState → Prop
+  | .desc q frs => PredFramesHitOk kTop q.limit frs
+  | .unwind res frs => PredFramesHitOk kTop (hitSlots res) frs
+
+private theorem predDescStep_hitOk {kTop : ℕ} (par : PredPar F) {q : PredQuery}
+    {frs : List PredFrame} (h : PredFramesHitOk kTop q.limit frs) :
+    PredHitOk kTop (predDescStep par q frs) := by
+  obtain ⟨D, K, AG, os, ofuel⟩ := par
+  obtain ⟨_ | f, i, steps, target, lo, hi, k⟩ := q
+  · exact PredFramesHitOk.mono (Nat.zero_le _) h
+  dsimp only [predDescStep] at h ⊢
+  split
+  · exact PredFramesHitOk.mono (Nat.zero_le _) h
+  rcases D.nodes[i]? with _ | node
+  · exact PredFramesHitOk.mono (Nat.zero_le _) h
+  have lookup (ws : List ℕ) (test : ℕ → Bool) :
+      PredHitOk kTop (.unwind (PrevResult.ofOption (listPrevIdx? ws test k)) frs) := by
+    rcases hl : listPrevIdx? ws test k with _ | j
+    · exact PredFramesHitOk.mono (Nat.zero_le _) h
+    · exact PredFramesHitOk.mono (listPrevIdx?_eq_some_iff.mp hl).1 h
+  cases node with dsimp only
+  | leaf | gen => exact lookup _ _
+  | replicate n m c =>
+    have hqMul : min (min m ((hi + n - 1) / n) - 1) ((k - 1) / K.arity c) * K.arity c ≤ k - 1 :=
+      (Nat.mul_le_mul_right _ (Nat.min_le_right _ _)).trans (Nat.div_mul_le_self _ _)
+    have := Nat.zero_le (lo / n)
+    repeat' split
+    all_goals dsimp only [PredHitOk, PredFramesHitOk, hitSlots]
+    all_goals first
+      | exact PredFramesHitOk.mono (by omega) h
+      | exact ⟨by omega, PredFramesHitOk.mono (by omega) h⟩
+  | _ =>
+    repeat' split
+    all_goals dsimp only [PredHitOk, PredFramesHitOk, hitSlots]
+    all_goals exact PredFramesHitOk.mono (by omega) h
+
+omit [DagCodeFamily F] [DagCodeFamilySums F] in
+private theorem predUnwindStep_hitOk {lp : PredPar F → PredQuery → PrevResult}
+    {lr : PredPar F → RepQuery → PrevResult} (hlp : ∀ par q j, lp par q = .hit j → j < q.limit)
+    (hlr : ∀ par rq j, lr par rq = .hit j → j < (rq.copy + 1) * rq.arity)
+    {kTop : ℕ} (par : PredPar F) {res : PrevResult} {frs : List PredFrame}
+    (h : PredFramesHitOk kTop (hitSlots res) frs) :
+    PredHitOk kTop (predUnwindStep lp lr par res frs) := by
+  rcases frs with _ | ⟨_ | q | rq, tl⟩
+  · exact h
+  · refine PredFramesHitOk.mono ?_ h
+    cases res <;> simp [hitSlots, PrevResult.shift, Nat.add_assoc]
+  · cases res with
+    | hit => exact h
+    | unknown => exact PredFramesHitOk.mono (Nat.zero_le _) h
+    | miss =>
+      refine PredFramesHitOk.mono ?_ h
+      rcases hfn : lp par q with j | _ | _ <;> dsimp only [hitSlots] <;>
+        first | omega | have := hlp par q j hfn; omega
+  · obtain ⟨hq, tail⟩ := h
+    cases res with
+    | hit => exact tail
+    | unknown => exact PredFramesHitOk.mono (Nat.zero_le _) tail
+    | miss =>
+      refine PredFramesHitOk.mono ?_ tail
+      rcases hfn : lr par { rq with copy := rq.copy - 1 } with j | _ | _ <;>
+        dsimp only [hitSlots] <;> first | omega |
+          have := hlr par _ j hfn; dsimp only at this; rw [Nat.sub_add_cancel hq] at this; omega
+
+/-- Given lower-budget searches whose hits lie below the slot count of their query, every hit of
+`predRunWith` lies below the slot count `q.limit` of its query. -/
+theorem predRunWith_hit_lt {lp : PredPar F → PredQuery → PrevResult}
+    {lr : PredPar F → RepQuery → PrevResult} (hlp : ∀ par q j, lp par q = .hit j → j < q.limit)
+    (hlr : ∀ par rq j, lr par rq = .hit j → j < (rq.copy + 1) * rq.arity) :
+    ∀ par q j, predRunWith lp lr par q = .hit j → j < q.limit := by
+  intro par q j hj
+  have hfin := Function.Iterate.rec (PredHitOk q.limit) (f := predMachineStep lp lr par)
+    (a := .desc q []) (le_rfl : PredFramesHitOk q.limit q.limit []) (fun st h => by
+      cases st with
+      | desc q' frs => exact predDescStep_hitOk par h
+      | unwind res frs => exact predUnwindStep_hitOk hlp hlr par h) (2 * q.fuel + 1)
+  unfold predRunWith at hj
+  split at hj
+  · rename_i heq
+    rwa [heq, hj] at hfin
+  · cases hj
+
+omit [DagCodeFamily F] [DagCodeFamilySums F] in
+/-- Given a search and a retry loop whose hits lie below the slots of their queries, every hit of
+`repRunWith` lies below the slots `(rq.copy + 1) * rq.arity` of the copies up to `rq.copy`. -/
+theorem repRunWith_hit_lt {search : PredPar F → PredQuery → PrevResult}
+    {retry : PredPar F → RepQuery → PrevResult}
+    (hs : ∀ par q j, search par q = .hit j → j < q.limit)
+    (hr : ∀ par rq j, retry par rq = .hit j → j < (rq.copy + 1) * rq.arity) :
+    ∀ par rq j, repRunWith search retry par rq = .hit j → j < (rq.copy + 1) * rq.arity := by
+  rintro par ⟨n, Ac, lo, hi, qLo, fuel, c, steps, target, q⟩ j hj
+  dsimp only [repRunWith] at hj ⊢
+  split at hj
+  · rename_i i h
+    cases hj
+    rw [Nat.succ_mul]
+    exact Nat.add_lt_add_left (hs par _ i h) _
+  · contradiction
+  · split at hj
+    · contradiction
+    · exact (hr par _ j hj).trans_le (Nat.mul_le_mul_right Ac (Nat.succ_le_succ (Nat.sub_le q 1)))
+
+private theorem argPrevPredPair_hit_lt : ∀ b,
+    (∀ par q j, (argPrevPredPair (F := F) b).1 par q = .hit j → j < q.limit) ∧
+      ∀ par rq j, (argPrevPredPair (F := F) b).2 par rq = .hit j → j < (rq.copy + 1) * rq.arity
+  | 0 => by constructor <;> intro _ _ _ h <;> cases h
+  | b + 1 =>
+    have ih := argPrevPredPair_hit_lt b
+    have h := predRunWith_hit_lt ih.1 ih.2
+    ⟨h, repRunWith_hit_lt h ih.2⟩
+
+/-- Every hit of `argPrevPredBounded` lies before the cutoff `k`, on every `Dag`. -/
+theorem argPrevPredBounded_hit_lt {b : ℕ} {D : Dag WireExpr SubstExpr F} {K : DagCache}
+    {AG : List Bool} {outSteps outFuel fuel i : ℕ} {steps : List PredStep} {target lo hi k j : ℕ}
+    (h : argPrevPredBounded b D K AG outSteps outFuel fuel i steps target lo hi k = .hit j) :
+    j < k :=
+  (argPrevPredPair_hit_lt (b + 1)).1 _ _ j h
 
 end Cslib.Circuits.Boolean
