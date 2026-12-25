@@ -110,6 +110,13 @@ theorem Clause.totalDegree_toPCRPoly_le (c : Clause V) : (c.toPCRPoly R).totalDe
   classical
   total_degree [Clause.toPCRPoly, Clause.width]
 
+/-- The squarefree clause polynomial is the monomial of the complementary variables of its distinct
+literals, with coefficient `1`. -/
+theorem Clause.toPCRPoly_eq_monomial (c : Clause V) :
+    c.toPCRPoly R = monomial (∑ l ∈ c.toFinset, Finsupp.single l.negate 1) 1 := by
+  rw [Clause.toPCRPoly_eq_prod, monomial_sum_one]
+  exact Finset.prod_congr rfl fun _ _ => rfl
+
 /-- A squarefree clause polynomial is zero at a satisfying Boolean assignment and one at a
 falsifying assignment. -/
 theorem Clause.eval_toPCRPoly (c : Clause V) (σ : V → Bool) :
