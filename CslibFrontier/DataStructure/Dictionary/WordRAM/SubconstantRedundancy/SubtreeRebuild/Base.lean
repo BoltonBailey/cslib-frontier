@@ -61,6 +61,9 @@ confining all writes to the pre-forest bitstream word slice
 * `SubtreeRebuild.writeItemNewCodeGenProg`, `SubtreeRebuild.WriteItemNewCodePost`: parameter-free
   `4`-op writer updating field `f1` (`newCode`) of a packed `ItemTuple` (reusing
   `ReadItemTuplePre`) and its postcondition.
+* `SubtreeRebuild.CanonicalPreForestCtx`: bundled canonical pre-forest width, `Fits`,
+  region-order, workspace-positivity, item-stride fit, `ItemBufValid`, and `numNodes` bounds under
+  `U ≤ 2 ^ w`.
 * `SubtreeRebuild.mirrorSub3SeedGenProg`, `SubtreeRebuild.MirrorSub3SeedPre`,
   `SubtreeRebuild.MirrorSub3SeedPost`: unified parameter-free `54`-op level-3 DFS seed mirror for
   both inner and leaf nodes (`ℓ ≤ depth`, no-op for `ℓ < 3`, reusing `UpdateOps.MirrorSub3Args`),
@@ -98,6 +101,10 @@ confining all writes to the pre-forest bitstream word slice
   and realization for `unpackSlotCodeGenProg`.
 * `SubtreeRebuild.realizes_writeItemNewCodeGen`, `SubtreeRebuild.writeItemNewCode_framedTriple`:
   realization and cost-`4` `Memory.FramedTriple` specification for `writeItemNewCodeGenProg`.
+* `SubtreeRebuild.canonical_preForest_ctx`, `SubtreeRebuild.canonical_packSlotCode_lt`,
+  `SubtreeRebuild.readBitsAt_congr_ge`: canonical `CanonicalPreForestCtx` from `ValidRegime` and
+  `U ≤ 2 ^ w`, `descFieldBits` width bound for `packSlotCode`, and `readBitsAt` congruence above a
+  stream base.
 * `SubtreeRebuild.realizes_mirrorSub3SeedGen`, `SubtreeRebuild.mirrorSub3Seed_raw_spec`:
   realization and raw canonical cost-`54` `Memory.FramedTriple` specification for
   `mirrorSub3SeedGenProg`.
@@ -729,24 +736,82 @@ private theorem zeroItemNewCodeLoop_spec {w totalBits len : ℕ} {e : ItemBufEnv
 
 /-! ## Section 4: Unified Level-3 DFS Seed Mirroring -/
 
-private structure CanonicalPreForestCtx {U V n R p_min q_min p_max q_max : ℕ}
+/-- `readBitsAt` depends only on memory words at or above `sb`. -/
+theorem readBitsAt_congr_ge {sb off width w : ℕ} {mem' mem : ℕ → ℕ}
+    (heq : ∀ a, sb ≤ a → mem' a = mem a) :
+    readBitsAt sb off width w mem' = readBitsAt sb off width w mem :=
+  readBitSlice_congr (heq _ (Nat.le_add_right _ _))
+    (heq _ ((Nat.le_add_right _ _).trans (Nat.le_succ _)))
+
+/-- At any canonical level `1 ≤ ℓ₀ ≤ depth`, a slot code whose three components are each below
+`2 ^ (P.idBits ℓ₀ / 4)` fits strictly inside a `descFieldBits P`-bit field. -/
+theorem canonical_packSlotCode_lt {U V n R p_min q_min p_max q_max ℓ₀ ℓ r sl : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (h1₀ : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth)
+    (hℓ : ℓ < 2 ^ ((canonicalSchedule h).idBits ℓ₀ / 4))
+    (hr : r < 2 ^ ((canonicalSchedule h).idBits ℓ₀ / 4))
+    (hsl : sl < 2 ^ ((canonicalSchedule h).idBits ℓ₀ / 4)) :
+    packSlotCode ((canonicalSchedule h).idBits ℓ₀ / 4) ℓ r sl <
+      2 ^ descFieldBits (canonicalSchedule h) := by
+  have hid := (canonical_idBits_le_descFieldBits h h1₀ hℓ₀).2
+  exact (packSlotCode_lt hℓ hr hsl).trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
+
+/-- Bundled canonical pre-forest word-width, descriptor-field, region-order, workspace-positivity,
+item-stride fit, pre-forest `ItemBufValid`, and per-level node-count bounds for
+`canonicalSchedule h` under `U ≤ 2 ^ w`. -/
+structure CanonicalPreForestCtx {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop where
+  /-- Machine word width is at least `2`. -/
   two_le_w : 2 ≤ w
+  /-- Descriptor field width is positive. -/
   fb_pos : 1 ≤ descFieldBits (canonicalSchedule h)
+  /-- Descriptor field width fits in a machine word. -/
   fb_le_w : descFieldBits (canonicalSchedule h) ≤ w
+  /-- Pre-forest bitstream offset `forestBitOffOf` fits in a `w`-bit word. -/
   fit_fbo : Fits w (forestBitOffOf (canonicalSchedule h))
+  /-- The full `LevelDesc` table ends at or before `waitRegionOffOf`. -/
   desc_le_wait : descBaseOffOf (canonicalSchedule h) +
     ((canonicalSchedule h).depth + 1) * (24 * descFieldBits (canonicalSchedule h)) ≤
     waitRegionOffOf (canonicalSchedule h)
+  /-- The alternate-seed region starts at or before `leafSub2BaseOffOf`. -/
   alt_le_l2 : altSeedRegionOffOf (canonicalSchedule h) ≤ leafSub2BaseOffOf (canonicalSchedule h)
+  /-- `leafSub2BaseOffOf` lies strictly before `forestBitOffOf`. -/
   l2_lt_fbo : leafSub2BaseOffOf (canonicalSchedule h) < forestBitOffOf (canonicalSchedule h)
+  /-- The full `LevelDesc` table ends at or before `forestBitOffOf`. -/
   desc_le_fbo : descBaseOffOf (canonicalSchedule h) +
     ((canonicalSchedule h).depth + 1) * (24 * descFieldBits (canonicalSchedule h)) ≤
     forestBitOffOf (canonicalSchedule h)
+  /-- Maximum subtree-rebuild item capacity is positive. -/
   wm_pos : 1 ≤ workMaxSubtreeItems (canonicalSchedule h)
+  /-- Every level's node count fits in a `w`-bit word. -/
   numNodes_fit : ∀ m ≤ (canonicalSchedule h).depth, Fits w ((canonicalSchedule h).numNodes m)
+  /-- Machine word width is positive. -/
+  w_pos : 0 < w
+  /-- The `chooseTab` end offset `elemTabOffOf` precedes `workRadixArrOffOf`. -/
+  elem_le_arr : elemTabOffOf (canonicalSchedule h) ≤ workRadixArrOffOf (canonicalSchedule h)
+  /-- Staged leaf-header scratch `workTmpHdrOffOf` precedes `workRadixArrOffOf`. -/
+  wth_le_arr : workTmpHdrOffOf (canonicalSchedule h) ≤ workRadixArrOffOf (canonicalSchedule h)
+  /-- Staged leaf-header scratch `workTmpHdrOffOf` lies strictly before `forestBitOffOf`. -/
+  wth_lt_fbo : workTmpHdrOffOf (canonicalSchedule h) < forestBitOffOf (canonicalSchedule h)
+  /-- Primary radix-sort array starts at or before `workSubtreeItemsOffOf`. -/
+  arr_le_items :
+    workRadixArrOffOf (canonicalSchedule h) ≤ workSubtreeItemsOffOf (canonicalSchedule h)
+  /-- Bucket-counter workspace starts at or before `forestBitOffOf`. -/
+  bc_le_fbo : workBucketCntOffOf (canonicalSchedule h) ≤ forestBitOffOf (canonicalSchedule h)
+  /-- Packed subtree-item stride `6 * descFieldBits + 1` fits in a `w`-bit word. -/
+  fits_stride : Fits w (6 * descFieldBits (canonicalSchedule h) + 1)
+  /-- Pre-forest `ItemBufValid` for any `cap ≤ workMaxSubtreeItems P` and stream base `sb` whose
+  pre-forest bitstream prefix lies below `s.frontier`. -/
+  itemBuf_valid :
+    let P := canonicalSchedule h
+    ∀ {sb cap : ℕ} {s : Memory.State},
+      sb + packedWords (forestBitOffOf P) 1 w ≤ s.frontier →
+      cap ≤ workMaxSubtreeItems P →
+      ItemBufValid w (forestBitOffOf P) cap
+        ⟨w, sb, workSubtreeItemsOffOf P, descFieldBits P, 6 * descFieldBits P + 1⟩ s
 
-private theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ}
+/-- Establish `CanonicalPreForestCtx h w` unconditionally from `ValidRegime` and `U ≤ 2 ^ w`. -/
+theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     CanonicalPreForestCtx h w := by
   let P := canonicalSchedule h
@@ -755,16 +820,31 @@ private theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ
   have hw2 : 2 ≤ w := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (show 2 ^ 2 ≤ 2 ^ w by omega)
   obtain ⟨hfb_pos, hfb_w⟩ := canonical_descFieldBits_bounds h hU
   obtain ⟨_, _, hfbo_lt⟩ := forestBitOff_slack_and_lt h
-  obtain ⟨ds, sa, aw, _⟩ := seedRegion_le_waitRegion P
+  obtain ⟨ds, sa, aw, hwa⟩ := seedRegion_le_waitRegion P
+  obtain ⟨hat, htc, hrf⟩ := workRadixArr_le_forest P
   have r := canonical_region_order h
+  have hfbo_fit : Fits w (forestBitOffOf P) := hfbo_lt.trans_le hU
   have hdw := ds.trans (sa.trans aw)
   have hwl2 := r.w_m.trans (r.m_s3.trans r.s3_l2)
-  have hl2 := (r.l2_lsh.trans (r.lsh_lt_wth.le.trans (Nat.le_add_right _ _))).trans_lt r.wth_fbo
+  have hwth_fbo : workTmpHdrOffOf P < forestBitOffOf P := (Nat.le_add_right _ _).trans_lt r.wth_fbo
+  have hl2 := (r.l2_lsh.trans r.lsh_lt_wth.le).trans_lt hwth_fbo
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  exact ⟨hw2, hfb_pos, hfb_w, hfbo_lt.trans_le hU, hdw, r.alt_w.trans hwl2, hl2,
-    hdw.trans (hwl2.trans hl2.le),
-    ((P.nLow_pos h1d).trans (P.nLow_le_nHigh 1)).trans (nHigh_le_workMax P le_rfl h1d),
-    fun m hm => ((P.numNodes_le_cap hm).trans_eq (canonicalSchedule_cap h)).trans_lt (by omega)⟩
+  have hwm : 1 ≤ workMaxSubtreeItems P :=
+    ((P.nLow_pos h1d).trans (P.nLow_le_nHigh 1)).trans (nHigh_le_workMax P le_rfl h1d)
+  have hbc : workBucketCntOffOf P ≤ forestBitOffOf P := (Nat.le_add_right _ _).trans hrf
+  have hel_desc : elemTabOffOf P ≤ descBaseOffOf P :=
+    ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+  exact ⟨hw2, hfb_pos, hfb_w, hfbo_fit, hdw, r.alt_w.trans hwl2, hl2,
+    hdw.trans (hwl2.trans hl2.le), hwm,
+    fun m hm => ((P.numNodes_le_cap hm).trans_eq (canonicalSchedule_cap h)).trans_lt (by omega),
+    lt_of_lt_of_le Nat.zero_lt_two hw2,
+    hel_desc.trans ((Nat.le_add_right _ _).trans (hdw.trans hwa)),
+    (Nat.le_add_right _ _).trans (Nat.le_add_right _ _), hwth_fbo,
+    hat.trans (htc.trans (Nat.le_add_right _ _)), hbc,
+    (((Nat.le_mul_of_pos_left _ hwm).trans (Nat.le_add_left _ _)).trans
+      ((workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P le_rfl).trans hbc)).trans_lt hfbo_fit,
+    fun hfr hcap => ⟨rfl, hfb_pos, hfb_w, rfl,
+      (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hcap).trans hbc, hfbo_fit, hfr⟩⟩
 
 /-- Copy node `(a.level, a.node)`'s `nodeHashSeedBits`-bit hash seed from its primary
 `seedBaseOff` slot into its mirrored slot at the start of its `sub3` node entry when
@@ -982,7 +1062,6 @@ theorem mirrorSub3Seed_raw_spec
     have hcb_w : P.cumBranchBits ℓ - P.cumBranchBits 3 < w := (Nat.sub_le _ _).trans_lt
       ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (hctx.numNodes_fit ℓ hℓ))
     have hid_w := (Nat.add_le_add_right (idBits_anti_of_le P (by decide) h3 hℓ) 4).trans hid3_w
-    have hw_pos : 0 < w := lt_of_lt_of_le Nat.zero_lt_two hctx.two_le_w
     let dℓ := mkCanonicalLevelDesc P (canonicalLayoutOffsets P) P.cap ℓ
     have hsn_eq : dℓ.nodeHashSeedBits + seedTailBits arg dℓ =
         sub3NodeBits P (leafSubBitsOf P) ℓ :=
@@ -1003,10 +1082,10 @@ theorem mirrorSub3Seed_raw_spec
           (hid_w.trans_lt Nat.lt_two_pow_self),
         hsn_w.trans_lt Nat.lt_two_pow_self, P.cumBranchBits_mono h3, hcb_w,
         hsrc_lt.trans hctx.fit_fbo, hdst_lt.trans hctx.fit_fbo,
-        ⟨forestBitOffOf P, rfl, hw_pos, hs_w, hsrc_lt, hfr⟩,
-        ⟨forestBitOffOf P, rfl, hw_pos, hs_w, hdst_lt, hfr⟩⟩
+        ⟨forestBitOffOf P, rfl, hctx.w_pos, hs_w, hsrc_lt, hfr⟩,
+        ⟨forestBitOffOf P, rfl, hctx.w_pos, hs_w, hdst_lt, hfr⟩⟩
     · refine (mirrorSub3Seed_exec_ge3 (w := w) (a := arg) (dℓ := dℓ) h3 rfl hctx.fb_pos hdesc_bd
-        hw_pos hwf hfr (hdesc h3) hs_w hsrc_lt (lt_of_eq_of_lt hdst_eq hdst_lt)).mono le_rfl
+        hctx.w_pos hwf hfr (hdesc h3) hs_w hsrc_lt (lt_of_eq_of_lt hdst_eq hdst_lt)).mono le_rfl
         fun _ _ ⟨hfr', hwf', hcp, hout⟩ => ?_
       rw [hdst_eq] at hcp hout
       exact ⟨hfr', hwf', fun _ => ⟨hdst_lo, hdst_hi⟩, fun _ => hcp,
@@ -1240,8 +1319,6 @@ theorem clearWaitRange_raw_spec
       ((Nat.le_add_right _ _).trans (P.idBits_step_le (ℓ - 1) (by omega) (by omega)))
   have hcap_cnt : P.waitCap ℓ < 2 ^ Nat.clog 2 (P.waitCap ℓ + 1) :=
     Nat.le_pow_clog Nat.one_lt_two (P.waitCap ℓ + 1)
-  have hwth_fbo : workTmpHdrOffOf P < forestBitOffOf P :=
-    (Nat.le_add_right _ _).trans_lt (canonical_workTmpHdr_bounds h).1
   have hdesc_lo : tl.dfs.descBaseOff + (P.depth + 1) * (24 * tl.dfs.descFieldBits) ≤
       waitBaseOffOf P ℓ + baseU * nodeWaitSliceBits P ℓ :=
     hctx.desc_le_wait.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
@@ -1254,7 +1331,7 @@ theorem clearWaitRange_raw_spec
   obtain ⟨hbw_pre, hbw_ft, hwbd⟩ :=
     buildNodeWaitEnv_raw_spec hU hfr_t hdesc_t h2 hℓ ⟨baseU + k, hu_lt⟩
   obtain ⟨_, _, _, hbw_res, _⟩ := framedTriple_iff_realization.mp hbw_ft
-  have hbd_fbo := hwbd.trans hwth_fbo
+  have hbd_fbo := hwbd.trans hctx.wth_lt_fbo
   have hwc_ft := Memory.FramedTriple.wellFormed hinv.wf
     (waitClear_framedTriple (w := w) (e := nodeWaitEnv P w tl.mm.streamBase ℓ (baseU + k))
       rfl hinv.wf hcap_cnt hip_pos hsw.wait_cnt_le_w hsw.two_wait_keys_le_w hsw.wait_vals_le_w
@@ -1422,25 +1499,16 @@ theorem pass1InitLeafWait_raw_spec
       fun _ t => Pass1InitLeafWaitPost P w tl.mm.streamBase lvl0 subRoot len s t := by
   intro P tl arg
   have hctx := canonical_preForest_ctx h hU
-  obtain ⟨hat, htc, hrf⟩ := workRadixArr_le_forest P
   obtain ⟨_, _, _, hwa⟩ := seedRegion_le_waitRegion P
-  have hbc_fbo : workBucketCntOffOf P ≤ forestBitOffOf P := (Nat.le_add_right _ _).trans hrf
-  have hit_len := (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hlen).trans hbc_fbo
-  have hst_fit : Fits w (6 * descFieldBits P + 1) :=
-    (((Nat.le_mul_of_pos_left _ hctx.wm_pos).trans (Nat.le_add_left _ _)).trans
-      ((workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P le_rfl).trans hbc_fbo)).trans_lt
-      hctx.fit_fbo
   let buf : ItemBufEnv :=
     ⟨w, tl.mm.streamBase, workSubtreeItemsOffOf P, descFieldBits P, 6 * descFieldBits P + 1⟩
   obtain ⟨hz_pre, hz_ft⟩ := zeroItemNewCodeLoop_spec (w := w) (e := buf)
-    ⟨rfl, hctx.fb_pos, hctx.fb_le_w, rfl, hit_len, hctx.fit_fbo, hfr⟩ hwf
+    (hctx.itemBuf_valid hfr hlen) hwf
   let s1 := (Memory.spec 0).clientState s (zeroItemNewCodeLoopProg (buf, len))
   obtain ⟨_, _, _, hz_post⟩ := framedTriple_iff_realization.mp hz_ft
   have hfr1 := hfr.trans_eq hz_post.frontier_eq.symm
-  have hri : workRadixArrOffOf P ≤ workSubtreeItemsOffOf P :=
-    hat.trans (htc.trans (Nat.le_add_right _ _))
-  have hdesc1 := hdesc.congr fun off _ hhi =>
-    hz_post.outside_eq off _ (Or.inl (hhi.trans (hctx.desc_le_wait.trans (hwa.trans hri))))
+  have hdesc1 := hdesc.congr fun off _ hhi => hz_post.outside_eq off _
+    (Or.inl (hhi.trans (hctx.desc_le_wait.trans (hwa.trans hctx.arr_le_items))))
   obtain ⟨hr0_pre, hr0_ft⟩ := readDescCbbCap_spec (w := w)
     (loc := ⟨tl.mm.streamBase, tl.dfs.descBaseOff, tl.dfs.descFieldBits, w, lvl0⟩)
     rfl hctx.fb_le_w hdesc1 hctx.desc_le_fbo hctx.fit_fbo hfr1 hlvl0
@@ -1455,8 +1523,8 @@ theorem pass1InitLeafWait_raw_spec
       (subtreeBase P lvl0 subRoot P.depth + subtreeCount P lvl0 P.depth) *
         nodeWaitSliceBits P P.depth ≤ workSubtreeItemsOffOf P :=
     ((Nat.add_le_add_left (Nat.mul_le_mul_right _ hsub_le) _).trans hw_end.le).trans
-      ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans hri))
-  refine ⟨⟨hctx.fb_pos, hst_fit, hz_pre, hr0_pre, ?_⟩, ?_⟩
+      (hctx.wth_le_arr.trans hctx.arr_le_items)
+  refine ⟨⟨hctx.fb_pos, hctx.fits_stride, hz_pre, hr0_pre, ?_⟩, ?_⟩
   · have hgo : ∀ c, c = P.cumBranchBits lvl0 → c ≤ P.cumBranchBits P.depth ∧
         P.cumBranchBits P.depth - c < w ∧ Fits w (subRoot <<< (P.cumBranchBits P.depth - c)) ∧
         ClearWaitRangePre w (⟨waitParamsOf tl, P.depth, subRoot <<< (P.cumBranchBits P.depth - c)⟩,

@@ -11,13 +11,10 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.NatLog
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix.Env
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopGeom
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -1425,40 +1422,6 @@ theorem realizes_sortLeavesByIdGen :
              dsimp only [Fits] at *)
            omega)))
 
-private structure CanonicalIdBitsBounds {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) : Prop where
-  idBits_le : (canonicalSchedule h).idBits (canonicalSchedule h).depth ≤
-    (canonicalSchedule h).idBits 1
-  radBits_le : ((canonicalSchedule h).idBits (canonicalSchedule h).depth + 3) / 4 ≤
-    maxRadBitsOf (canonicalSchedule h)
-  two_pow_radBits_le : 2 ^ (((canonicalSchedule h).idBits (canonicalSchedule h).depth + 3) / 4) ≤
-    4 * (canonicalSchedule h).nFloor (canonicalSchedule h).depth
-
-private theorem canonical_idBits_depth_le_one {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    CanonicalIdBitsBounds h := by
-  let P := canonicalSchedule h
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hid_le : P.idBits P.depth ≤ P.idBits 1 := idBits_anti_of_le P le_rfl h1d le_rfl
-  have hrad_le : (P.idBits P.depth + 3) / 4 ≤ maxRadBitsOf P := by
-    dsimp only [maxRadBitsOf]
-    omega
-  have hnf6 : 6 ≤ P.nFloor P.depth :=
-    (canonicalSchedule_concentrationReady h).six_le_nFloor P.depth le_rfl
-  set c := Nat.clog 2 (2 * max (P.nFloor P.depth) 1)
-  have hrad_eq : (P.idBits P.depth + 3) / 4 = c := by
-    rw [canonicalSchedule_idBits_eq h P.depth]
-    dsimp only [idBits]
-    rw [← canonicalSchedule_nFloor_eq h P.depth]
-    change (4 * c + 3) / 4 = c
-    omega
-  have h2c : 2 ^ c ≤ 4 * P.nFloor P.depth := by
-    have hpow : 2 ^ c ≤ 2 * (2 * max (P.nFloor P.depth) 1) :=
-      Nat.pow_clog_le_mul Nat.one_lt_two (by omega)
-    rw [max_eq_left (by omega : 1 ≤ P.nFloor P.depth)] at hpow
-    omega
-  exact ⟨hid_le, hrad_le, hrad_eq ▸ h2c⟩
-
 private structure CanonicalLeafSortBounds
     {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w base s_fr : ℕ) : Prop where
@@ -1562,25 +1525,21 @@ private theorem sortLeavesById_mk_env_valid {U V n R p_min q_min p_max q_max w b
       ∀ sl, sl ≤ len → PairRadixValid w (layoutTotalBits h) (e.slice 0 sl).toRadix s_t) := by
   intro P tl e
   have hb := canonical_leafSort_bounds h hU hV hfr
-  obtain ⟨hid_le, hrad_le, _⟩ := canonical_idBits_depth_le_one h
   have hib_eq : e.idBits = P.idBits P.depth := Nat.log_pow Nat.one_lt_two _
   have hrb_eq : e.radBits = (P.idBits P.depth + 3) / 4 := congrArg (fun x => (x + 3) / 4) hib_eq
+  obtain ⟨h4r, -, -, hcnt_it⟩ := canonical_leaf_radix_workspace h hlen_wm
   have hcnt_buf : e.cntBitOff + 2 ^ e.radBits * e.ptrBits ≤ e.buf.itemsBitOff :=
-    hrb_eq.symm ▸
-      Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right Nat.two_pos hrad_le)) _
+    hrb_eq.symm ▸ hcnt_it
   refine ⟨hib_eq, hrb_eq, hcnt_buf, hb.fits_totalBits.of_le ((hlen_wm.trans
       ((Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans (Nat.le_add_left _ _))).trans
       hb.workBucketCnt_lt.le), ⟨rfl, hb.descFieldBits_pos, hb.descFieldBits_le, rfl,
       hb.workBucketCnt_lt.le, hb.fits_totalBits, hb.stream_le_frontier⟩, fun s_t hfr_t sl hsl => ?_⟩
   dsimp only [LeafSortEnv.slice, LeafSortSliceEnv.toRadix]
-  have hm_pair : sl * (e.idBits + e.ptrBits) ≤
-      workMaxSubtreeItems P * (P.idBits 1 + ptrBitsOf P) :=
-    hib_eq.symm ▸ Nat.mul_le_mul (hsl.trans hlen_wm) (Nat.add_le_add_right hid_le _)
-  exact ⟨rfl, hib_eq.symm ▸ hb.idBits_lt_w.le, hb.ptrBits_le,
-    show Nat.log 2 tl.mm.uLeaf ≤ 4 * ((Nat.log 2 tl.mm.uLeaf + 3) / 4) by omega,
+  rw [hib_eq, hrb_eq]
+  obtain ⟨-, hat, htc, -⟩ := canonical_leaf_radix_workspace h (hsl.trans hlen_wm)
+  exact ⟨rfl, hb.idBits_lt_w.le, hb.ptrBits_le, h4r,
     hb.ptrBits_pos, hb.ptrBits_le, (hsl.trans hlen_wm).trans_lt hb.workMax_lt,
-    Nat.add_le_add_left hm_pair _, Nat.add_le_add_left hm_pair _,
-    hcnt_buf.trans ((Nat.le_add_right _ _).trans hb.workBucketCnt_lt.le),
+    hat, htc, hcnt_it.trans ((Nat.le_add_right _ _).trans hb.workBucketCnt_lt.le),
     hb.fits_totalBits, hfr_t ▸ hb.stream_le_frontier⟩
 
 private theorem sortLeavesById_cost_le {P : TreeSchedule} {lvl0 len radBits cost : ℕ}

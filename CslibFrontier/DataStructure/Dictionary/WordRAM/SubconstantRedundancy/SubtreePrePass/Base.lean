@@ -154,12 +154,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
 /-! ## Section 1: Workspace Region Order, Item-Buffer Validity, and Slot-Code Bounds -/
 
-private theorem readBitsAt_congr_ge {sb off width w : ℕ} {mem' mem : ℕ → ℕ}
-    (heq : ∀ a, sb ≤ a → mem' a = mem a) :
-    readBitsAt sb off width w mem' = readBitsAt sb off width w mem :=
-  readBitSlice_congr (heq _ (Nat.le_add_right _ _))
-    (heq _ ((Nat.le_add_right _ _).trans (Nat.le_succ _)))
-
 private theorem wait_le_workTmpHdr {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     waitRegionOffOf (canonicalSchedule h) ≤ workTmpHdrOffOf (canonicalSchedule h) :=
@@ -236,15 +230,8 @@ theorem canonicalItemBuf_valid {U V n R p_min q_min p_max q_max w base cap : ℕ
     (hfr : (canonicalTreeLayout h w base).mm.streamBase +
       packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
     (hcap : cap ≤ workMaxSubtreeItems (canonicalSchedule h)) :
-    ItemBufValid w (forestBitOffOf (canonicalSchedule h)) cap (canonicalItemBuf h w base) s := by
-  let P := canonicalSchedule h
-  obtain ⟨hfb1, hfb_w⟩ := canonical_descFieldBits_bounds h hU
-  obtain ⟨-, -, hfbo_U⟩ := forestBitOff_slack_and_lt h
-  have hwo := canonical_prePassWorkOrder h
-  have hbd : workSubtreeItemsOffOf P + cap * (6 * descFieldBits P + 1) ≤ forestBitOffOf P :=
-    (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hcap).trans
-      (hwo.bucket_ext.trans ((Nat.le_add_right _ _).trans hwo.ext_forest))
-  exact ⟨rfl, hfb1, hfb_w, rfl, hbd, hfbo_U.trans_le hU, hfr⟩
+    ItemBufValid w (forestBitOffOf (canonicalSchedule h)) cap (canonicalItemBuf h w base) s :=
+  (canonical_preForest_ctx h hU).itemBuf_valid hfr hcap
 
 /-- At any level `1 ≤ ℓ₀ ≤ depth`, a compact slot code with components below
 `2 ^ (P.idBits ℓ₀ / 4)` fits in both a `descFieldBits P`-bit item field and a `w`-bit word
@@ -259,15 +246,9 @@ theorem packSlotCode_canonical_bounds {U V n R p_min q_min p_max q_max w ℓ₀ 
     let qB := (canonicalSchedule h).idBits ℓ₀ / 4
     packSlotCode qB ℓ r sl < 2 ^ descFieldBits (canonicalSchedule h) ∧
       Fits w (packSlotCode qB ℓ r sl) := by
-  intro qB
-  have hid := (canonical_idBits_le_descFieldBits h h1₀ hℓ₀).2
-  have hfb_w := (canonical_descFieldBits_bounds h hU).2
-  have h3 : 3 * qB ≤ descFieldBits (canonicalSchedule h) := by
-    dsimp only [qB]
-    omega
-  have hlt_fb : packSlotCode qB ℓ r sl < 2 ^ descFieldBits (canonicalSchedule h) :=
-    (packSlotCode_lt hℓ hr hsl).trans_le (Nat.pow_le_pow_right Nat.two_pos h3)
-  exact ⟨hlt_fb, hlt_fb.trans_le (Nat.pow_le_pow_right Nat.two_pos hfb_w)⟩
+  have hlt_fb := canonical_packSlotCode_lt h h1₀ hℓ₀ hℓ hr hsl
+  exact ⟨hlt_fb, hlt_fb.trans_le
+    (Nat.pow_le_pow_right Nat.two_pos (canonical_descFieldBits_bounds h hU).2)⟩
 
 /-! ## Section 2: External Strict-Ancestor Table Writer (`writeExtEntryGenProg`) -/
 
