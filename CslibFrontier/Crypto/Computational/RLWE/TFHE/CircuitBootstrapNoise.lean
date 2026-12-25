@@ -113,6 +113,9 @@ No `CslibFrontierResults/` entry is claimed.
   sampling a `PrivFuncKSKey` from `pfksKeyLaw`.
 * `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_circuitBootKeyLaw_bind_le`: three-tail key union bound
   for continuations sampling a `CircuitBootKey` from `circuitBootKeyLaw`.
+* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_circuitBoot_bind_le`: six-tail union bound for experiments
+  sampling `(s_in, S, a_in, e_in, cbk)` via `circuitBootKeyLaw`, leaving a continuation tail
+  `δ_rest`.
 * `Cslib.Crypto.RLWE.TFHE.pfksErrLaw_tail_subgaussian_le`: exponential `ℓ_∞` union bound for
   `pfksErrLawOfCoeff` under independent sub-Gaussian coefficient errors.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_circuitBootRGSWErrorGame_le`: six-tail union bound on
@@ -293,7 +296,7 @@ private theorem succProbability_eq_one_of_toOuterMeasure_false_le_zero (g : Game
 
 /-- Six-tail union bound for experiments sampling `(s_in, S, a_in, e_in, cbk)` via
 `circuitBootKeyLaw`, leaving an optional continuation tail `δ_rest`. -/
-private theorem toOuterMeasure_circuitBoot_bind_le {n d q ℓ_br ℓ_pf : ℕ} [NeZero q]
+theorem toOuterMeasure_circuitBoot_bind_le {n d q ℓ_br ℓ_pf : ℕ} [NeZero q]
     {α_mask α_in : Type} [Fintype α_mask] [Nonempty α_mask]
     (b_br b_pf B_S B_br B_pf : ℕ)
     (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic ℤ d))
