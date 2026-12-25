@@ -22,8 +22,9 @@ import CslibFrontier.Probability.PMF.SupportTsum
 
 Packages the adaptive EUF-ID-CMA forking reduction of
 `CslibFrontier/Crypto/Computational/ShamirIBS/Security.lean` together with explicit concrete
-error bounds, `< 1` parameter regimes, finite-control `ControlProfile` transfers, asymptotic
-recovery, and concrete attack separations for word-level RSA Shamir identity-based signatures:
+error bounds, `< 1` parameter regimes, intermediate existential finite-control `ControlProfile`
+unpackings, asymptotic recovery, and concrete attack separations for word-level RSA Shamir
+identity-based signatures:
 
 * **Concrete error bound & `< 1` regime (`shamirConcreteError`, `shamirConcreteError_lt_one`):**
   Packages the exact `ℝ≥0` overhead of `succProbability_shamirIBSEufIdCma_le` for saved-coin budget
@@ -33,13 +34,21 @@ recovery, and concrete attack separations for word-level RSA Shamir identity-bas
   `succProbability_shamirIBSEufIdCma_le_rsaInversion`):** Bounds `shamirIBSEufIdCmaGame` against
   both `shamirToRSAInverter` in `rsaUnitInversionGame` and `unitRSAToRSA (shamirToRSAInverter ...)`
   in standard `rsaInversionGame` (via `succProbability_rsaUnitInversionGame_le`).
-* **Finite-control RSA bounds & asymptotic recovery:** Using
-  `Cslib.Crypto.WithinRSAInversionControl`, `rsaUnitOneWay_of_controlWithin`, and
-  `rsaOneWay_of_controlWithin` from
-  `CslibFrontier/Crypto/Computational/RSAUnitInversion/Concrete.lean`, certifies polynomially
-  bounded `ControlProfile` realizations for both reductions, transfers finite-control
-  `RSAUnitOneWay`/`RSAOneWay` assumptions to `shamirIBSEufIdCmaGame` bounds, and recovers
-  asymptotic `RSAUnitOneWay`, `RSAOneWay`, and `ShamirIBS.EUFIDCMA`.
+* **Intermediate existential finite-control unpackings & asymptotic recovery (`#4088`, `#5285`):**
+  Using `Cslib.Crypto.WithinRSAInversionControl`, `exists_withinRSAInversionControl_unitRSAToRSA`,
+  `rsaUnitOneWay_of_controlWithin`, and `rsaOneWay_of_controlWithin` from
+  `CslibFrontier/Crypto/Computational/RSAUnitInversion/Concrete.lean`, unpacks `IsPPT` into
+  `(gen, εRSA, program)`-independent existential per-forger `ControlProfile` realizations for both
+  reductions and recovers asymptotic `RSAUnitOneWay`, `RSAOneWay`, and `ShamirIBS.EUFIDCMA`. The
+  per-forger `ControlProfile` unpackings (`exists_withinRSAInversionControl_shamirToRSAInverter`,
+  `exists_withinRSAInversionControl_unitRSAShamirInverter`,
+  `exists_withinRSAInversionControl_shamirIBSEufIdCma_le`, and
+  `exists_withinRSAInversionControl_shamirIBSEufIdCma_le_rsaInversion`) are intermediate
+  `IsPPTOn`-level steps rather than concrete finite-`n` `Game.SuccWithin` transfers: they establish
+  no explicit overhead map from `(k, Nat.card Control, c, d, keyC, keyD)` to `b` (finite-control
+  oracle-machine overhead lifting remains open under `#4088` and `#5285`) and therefore do not by
+  themselves yield a concrete `< 1` bound at a fixed `n` against an arbitrary profile-dependent
+  surface `εRSA`.
 * **Sharpness & refutation witnesses (`zeroQueryOneForger`, `signReplayForger`, `eOneForger`):**
   - `zeroQueryOneForger`: `0`-query uniform strict-PPT forger outputting `(1, 1)`, succeeding with
     exact totient-inverse average `(∑' desc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹)` and
@@ -70,8 +79,9 @@ recovery, and concrete attack separations for word-level RSA Shamir identity-bas
   `Cslib.Crypto.exists_withinRSAInversionControl_shamirIBSEufIdCma_le`,
   `Cslib.Crypto.exists_withinRSAInversionControl_shamirIBSEufIdCma_le_rsaInversion`,
   `Cslib.Crypto.shamirIBSEufIdCma_of_rsaUnitControlWithin`,
-  `Cslib.Crypto.shamirIBSEufIdCma_of_rsaControlWithin`: finite-control reduction extraction,
-  concrete transfers, and asymptotic recovery.
+  `Cslib.Crypto.shamirIBSEufIdCma_of_rsaControlWithin`: intermediate existential per-forger
+  `IsPPTOn`-level `ControlProfile` unpackings (hoisted ahead of `gen`, `εRSA`, and `program`, with
+  no explicit overhead map from forger resources to `b`; `#4088`, `#5285`) and asymptotic recovery.
 * `Cslib.Crypto.ShamirIBS.isOraclePPT_zeroQueryOneForger`,
   `Cslib.Crypto.ShamirIBS.inv_totient_le_succProbability_zeroQueryOneForger`,
   `Cslib.Crypto.ShamirIBS.not_eufIdCma_of_bounded_totient`: `0`-query totient lower bound and
@@ -272,9 +282,13 @@ open Probability Probability.ControlTime ShamirIBS Turing.MultiTapeTM
 open _root_.Turing.MultiTapePTM
 open scoped NNReal
 
-/-! ### Finite-control RSA inversion certificates and asymptotic recovery -/
+/-! ### Intermediate existential `ControlProfile` unpackings and asymptotic recovery -/
 
-/-- Existential finite-control `ControlProfile` certificate for `shamirToRSAInverter`. -/
+/-- **Intermediate existential `IsPPTOn`-level `ControlProfile` unpacking for
+`shamirToRSAInverter`** (a step only, falling short of an adversary-independent finite-control
+oracle overhead map; explicit `(tapes, states, profile)` bounds in `(k, Nat.card Control, c, d,
+keyC, keyD)` remain open under `#4088` and `#5285`): unpacks `isPPT_shamirToRSAInverter` via
+`exists_withinControlProfile_of_isPPTOn`. -/
 theorem exists_withinRSAInversionControl_shamirToRSAInverter {k : ℕ} {Control : Type}
     [Finite Control] (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
     (c d keyC keyD : ℕ) {challengeWidth : ℕ → ℕ}
@@ -285,82 +299,112 @@ theorem exists_withinRSAInversionControl_shamirToRSAInverter {k : ℕ} {Control 
   exists_withinControlProfile_of_isPPTOn
     (isPPT_shamirToRSAInverter machine c d keyC keyD hwidth)
 
-/-- Existential finite-control `ControlProfile` certificate for
-`unitRSAToRSA (shamirToRSAInverter ...)`. -/
+/-- **Intermediate existential `IsPPTOn`-level `ControlProfile` unpacking for
+`unitRSAToRSA (shamirToRSAInverter ...)`** (a step only, falling short of an adversary-independent
+finite-control oracle overhead map; explicit `(tapes, states, profile)` bounds in
+`(k, Nat.card Control, c, d, keyC, keyD)` remain open under `#4088` and `#5285`): composes
+`exists_withinRSAInversionControl_shamirToRSAInverter` with the adversary-independent
+`exists_withinRSAInversionControl_unitRSAToRSA` lift. -/
 theorem exists_withinRSAInversionControl_unitRSAShamirInverter {k : ℕ} {Control : Type}
     [Finite Control] (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
     (c d keyC keyD : ℕ) {challengeWidth : ℕ → ℕ}
     (hwidth : ComputableInPolyTime challengeWidth encUnary encUnary) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
       ∀ n : ℕ, WithinRSAInversionControl n B
-        (unitRSAToRSA (shamirToRSAInverter machine c d keyC keyD challengeWidth)) :=
-  exists_withinControlProfile_of_isPPTOn
-    (isPPT_unitRSAToRSA_shamirToRSAInverter machine c d keyC keyD hwidth)
+        (unitRSAToRSA (shamirToRSAInverter machine c d keyC keyD challengeWidth)) := by
+  obtain ⟨kGlue, sGlue, cGlue, dGlue, -, -, hlift⟩ := exists_withinRSAInversionControl_unitRSAToRSA
+  obtain ⟨B, hB, hw⟩ :=
+    exists_withinRSAInversionControl_shamirToRSAInverter machine c d keyC keyD hwidth
+  exact ⟨keepPrepPostControlProfile kGlue sGlue cGlue dGlue B,
+    polynomiallyBounded_keepPrepPostSteps hB, fun n => hlift n B _ (hw n)⟩
 
-/-- Concrete per-forger `ControlProfile` transfer from finite-control `RSAUnitOneWay` security to
-`shamirIBSEufIdCmaGame` with explicit `shamirConcreteError`. -/
+/-- **Intermediate existential per-forger `IsPPTOn`-level `ControlProfile` unpacking for
+`rsaUnitInversionGame`** (a step only, falling short of a concrete finite-`n` `Game.SuccWithin`
+transfer; an explicit oracle-machine overhead map from `(k, Nat.card Control, c, d, keyC, keyD)` to
+`b` remains open under `#4088` and `#5285`). Unpacks
+`exists_withinRSAInversionControl_shamirToRSAInverter` into one `(gen, εRSA, program)`-independent
+polynomially bounded `ControlProfile` `b` certifying `WithinRSAInversionControl n b` for
+`shamirToRSAInverter` across all `n`, and transfers every finite-control `Game.SuccWithin` bound
+`εRSA` on `rsaUnitInversionGame gen` to `shamirIBSEufIdCmaGame` with `shamirConcreteError`.
+Because `b` is chosen existentially after `(machine, c, d, keyC, keyD, challengeWidth)` with no
+explicit upper bound on `(b.tapes, b.states, b.profile)`, this step does not by itself yield a
+concrete `< 1` bound at a fixed `n` against an arbitrary profile-dependent surface `εRSA`. -/
 theorem exists_withinRSAInversionControl_shamirIBSEufIdCma_le {k : ℕ} {Control : Type}
-    [Finite Control] (gen : RSAGen) {challengeWidth : ℕ → ℕ}
-    (hwidth : ComputableInPolyTime challengeWidth encUnary encUnary)
-    {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl εRSA)
-    (program : ℕ → List Bool →
-      FunctionOracleComp ShamirOracleOp (List Bool × List Bool × List Bool))
-    (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp) (c d keyC keyD : ℕ) :
+    [Finite Control] (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
+    (c d keyC keyD : ℕ) {challengeWidth : ℕ → ℕ}
+    (hwidth : ComputableInPolyTime challengeWidth encUnary encUnary) :
     ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
-      ∀ n : ℕ,
-        (∀ desc ∈ (gen n).support,
-          (encRSAPublicKey desc.publicKey).length ≤ keyC * (n + 1) ^ keyD) →
-        (∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-          ∀ (Store : Type) (oracle : ShamirOracleOp × List Bool → StateT Store PMF (List Bool)) s,
-          ProbOracleComp.runWith oracle (⇑encShamirForgery <$> program n pk) s =
-            (BitString.uniformList (savedCoinBudget c d keyC keyD n)).bind fun coins =>
-              ProbOracleComp.runWith oracle
-                (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-                  (List.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d) coins)
-                  (encProd encUnary encBits (n, pk))) s) →
-        (∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
-        (∀ desc ∈ (gen n).support, 2 ^ challengeWidth n < desc.e.minFac) →
-        Game.succProbability (shamirIBSEufIdCmaGame gen challengeWidth program n) ≤
-          shamirConcreteError (savedCoinBudget c d keyC keyD n) (challengeWidth n) n
-            (εRSA n b) := by
+      (∀ n : ℕ, WithinRSAInversionControl n b
+        (shamirToRSAInverter machine c d keyC keyD challengeWidth)) ∧
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl εRSA →
+        ∀ (program : ℕ → List Bool →
+            FunctionOracleComp ShamirOracleOp (List Bool × List Bool × List Bool))
+          (n : ℕ),
+          (∀ desc ∈ (gen n).support,
+            (encRSAPublicKey desc.publicKey).length ≤ keyC * (n + 1) ^ keyD) →
+          (∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+            ∀ (Store : Type) (oracle : ShamirOracleOp × List Bool → StateT Store PMF (List Bool)) s,
+            ProbOracleComp.runWith oracle (⇑encShamirForgery <$> program n pk) s =
+              (BitString.uniformList (savedCoinBudget c d keyC keyD n)).bind fun coins =>
+                ProbOracleComp.runWith oracle
+                  (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+                    (List.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d) coins)
+                    (encProd encUnary encBits (n, pk))) s) →
+          (∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
+          (∀ desc ∈ (gen n).support, 2 ^ challengeWidth n < desc.e.minFac) →
+          Game.succProbability (shamirIBSEufIdCmaGame gen challengeWidth program n) ≤
+            shamirConcreteError (savedCoinBudget c d keyC keyD n) (challengeWidth n) n
+              (εRSA n b) := by
   obtain ⟨b, hb, hwB⟩ :=
     exists_withinRSAInversionControl_shamirToRSAInverter machine c d keyC keyD hwidth
-  refine ⟨b, hb, fun n hkey hcoins hsize hw => ?_⟩
+  refine ⟨b, hb, hwB, fun gen εRSA hrsa program n hkey hcoins hsize hw => ?_⟩
   exact (succProbability_shamirIBSEufIdCma_le_concrete gen challengeWidth program machine
     c d keyC keyD n hkey hcoins hsize hw).trans
     (shamirConcreteError_mono (hrsa n b _ (hwB n)))
 
-/-- Concrete per-forger `ControlProfile` transfer from finite-control standard `RSAOneWay` security
-to `shamirIBSEufIdCmaGame` with explicit `shamirConcreteError`. -/
+/-- **Intermediate existential per-forger `IsPPTOn`-level `ControlProfile` unpacking for standard
+`rsaInversionGame`** (a step only, falling short of a concrete finite-`n` `Game.SuccWithin`
+transfer; an explicit oracle-machine overhead map from `(k, Nat.card Control, c, d, keyC, keyD)` to
+`b` remains open under `#4088` and `#5285`). Unpacks
+`exists_withinRSAInversionControl_unitRSAShamirInverter` into one `(gen, εRSA, program)`-independent
+polynomially bounded `ControlProfile` `b` certifying `WithinRSAInversionControl n b` for
+`unitRSAToRSA (shamirToRSAInverter ...)` across all `n`, and transfers every finite-control
+`Game.SuccWithin` bound `εRSA` on `rsaInversionGame gen` to `shamirIBSEufIdCmaGame` with
+`shamirConcreteError`. Because `b` is chosen existentially after
+`(machine, c, d, keyC, keyD, challengeWidth)` with no explicit upper bound on
+`(b.tapes, b.states, b.profile)`, this step does not by itself yield a concrete `< 1` bound at a
+fixed `n` against an arbitrary profile-dependent surface `εRSA`. -/
 theorem exists_withinRSAInversionControl_shamirIBSEufIdCma_le_rsaInversion {k : ℕ} {Control : Type}
-    [Finite Control] (gen : RSAGen) {challengeWidth : ℕ → ℕ}
-    (hwidth : ComputableInPolyTime challengeWidth encUnary encUnary)
-    {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hrsa : Game.SuccWithin (rsaInversionGame gen) WithinRSAInversionControl εRSA)
-    (program : ℕ → List Bool →
-      FunctionOracleComp ShamirOracleOp (List Bool × List Bool × List Bool))
-    (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp) (c d keyC keyD : ℕ) :
+    [Finite Control] (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
+    (c d keyC keyD : ℕ) {challengeWidth : ℕ → ℕ}
+    (hwidth : ComputableInPolyTime challengeWidth encUnary encUnary) :
     ∃ b : ControlProfile, PolynomiallyBounded b.profile ∧
-      ∀ n : ℕ,
-        (∀ desc ∈ (gen n).support,
-          (encRSAPublicKey desc.publicKey).length ≤ keyC * (n + 1) ^ keyD) →
-        (∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
-          ∀ (Store : Type) (oracle : ShamirOracleOp × List Bool → StateT Store PMF (List Bool)) s,
-          ProbOracleComp.runWith oracle (⇑encShamirForgery <$> program n pk) s =
-            (BitString.uniformList (savedCoinBudget c d keyC keyD n)).bind fun coins =>
-              ProbOracleComp.runWith oracle
-                (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-                  (List.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d) coins)
-                  (encProd encUnary encBits (n, pk))) s) →
-        (∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
-        (∀ desc ∈ (gen n).support, 2 ^ challengeWidth n < desc.e.minFac) →
-        Game.succProbability (shamirIBSEufIdCmaGame gen challengeWidth program n) ≤
-          shamirConcreteError (savedCoinBudget c d keyC keyD n) (challengeWidth n) n
-            (εRSA n b) := by
+      (∀ n : ℕ, WithinRSAInversionControl n b
+        (unitRSAToRSA (shamirToRSAInverter machine c d keyC keyD challengeWidth))) ∧
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaInversionGame gen) WithinRSAInversionControl εRSA →
+        ∀ (program : ℕ → List Bool →
+            FunctionOracleComp ShamirOracleOp (List Bool × List Bool × List Bool))
+          (n : ℕ),
+          (∀ desc ∈ (gen n).support,
+            (encRSAPublicKey desc.publicKey).length ≤ keyC * (n + 1) ^ keyD) →
+          (∀ pk, pk.length ≤ keyC * (n + 1) ^ keyD →
+            ∀ (Store : Type) (oracle : ShamirOracleOp × List Bool → StateT Store PMF (List Bool)) s,
+            ProbOracleComp.runWith oracle (⇑encShamirForgery <$> program n pk) s =
+              (BitString.uniformList (savedCoinBudget c d keyC keyD n)).bind fun coins =>
+                ProbOracleComp.runWith oracle
+                  (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
+                    (List.take (c * ((encProd encUnary encBits (n, pk)).length + 1) ^ d) coins)
+                    (encProd encUnary encBits (n, pk))) s) →
+          (∀ desc ∈ (gen n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
+          (∀ desc ∈ (gen n).support, 2 ^ challengeWidth n < desc.e.minFac) →
+          Game.succProbability (shamirIBSEufIdCmaGame gen challengeWidth program n) ≤
+            shamirConcreteError (savedCoinBudget c d keyC keyD n) (challengeWidth n) n
+              (εRSA n b) := by
   obtain ⟨b, hb, hwB⟩ :=
     exists_withinRSAInversionControl_unitRSAShamirInverter machine c d keyC keyD hwidth
-  refine ⟨b, hb, fun n hkey hcoins hsize hw => ?_⟩
+  refine ⟨b, hb, hwB, fun gen εRSA hrsa program n hkey hcoins hsize hw => ?_⟩
   exact (succProbability_shamirIBSEufIdCma_le_rsaInversion gen challengeWidth program machine
     c d keyC keyD n hkey hcoins hsize hw).trans
     (shamirConcreteError_mono (hrsa n b _ (hwB n)))
@@ -402,6 +446,44 @@ theorem shamirIBSEufIdCma_of_rsaControlWithin {gen : RSAGen}
     EUFIDCMA gen challengeWidth :=
   (rsaOneWay_of_controlWithin hrsa hneg).shamirIBSEufIdCma
     hwidth hchallenge hkey hsize hw
+
+-- Boundary witness for why the existential `ControlProfile` unpackings above are intermediate
+-- `IsPPTOn`-level steps rather than fixed-`n` concrete transfers (`#5285`): inflating any valid
+-- profile `b₁` by a constant `+ 2 ^ n` preserves `PolynomiallyBounded` and
+-- `WithinRSAInversionControl`, yet drives a profile-dependent surface
+-- `εRSA m b := min 1 (b.profile m / 2 ^ (m / 4))` to `1` and forces `1 < shamirConcreteError` at
+-- `n`.
+private example (B w n : ℕ) (inv : RSAInverter) (b₁ : ControlProfile)
+    (hb₁ : PolynomiallyBounded b₁.profile)
+    (hw₁ : ∀ m, WithinRSAInversionControl m b₁ inv) :
+    let εRSA : ℕ → ControlProfile → ℝ≥0 := fun m b => min 1 ((b.profile m : ℝ≥0) / 2 ^ (m / 4))
+    let b₀ : ControlProfile := ⟨b₁.tapes, b₁.states, fun m => b₁.profile m + 2 ^ n⟩
+    PolynomiallyBounded b₀.profile ∧
+      (∀ m, WithinRSAInversionControl m b₀ inv) ∧
+      εRSA n b₀ = 1 ∧
+      1 < shamirConcreteError B w n (εRSA n b₀) := by
+  intro εRSA b₀
+  have hε : εRSA n b₀ = 1 := by
+    refine min_eq_left ?_
+    rw [one_le_div (by positivity)]
+    exact_mod_cast (Nat.pow_le_pow_right (by decide) (Nat.div_le_self n 4)).trans
+      (Nat.le_add_left _ _)
+  have hgt : 1 < shamirConcreteError B w n 1 := by
+    have hdy : (2 : ℝ≥0) ≤ (Probability.dyadicSize (B + 1) : ℝ≥0) := by
+      exact_mod_cast Probability.two_le_dyadicSize (B + 1)
+    have hrad : (1 : ℝ≥0) ≤ ((B + 1 : ℕ) : ℝ≥0) * (1 + 2 * ((B + 1 : ℕ) : ℝ≥0) * (5 / 2 ^ n)) :=
+      le_mul_of_one_le_of_le (by exact_mod_cast Nat.succ_pos B) le_self_add
+    have hsq : (1 : ℝ≥0) ≤ NNReal.sqrt (((B + 1 : ℕ) : ℝ≥0) *
+        (1 + 2 * ((B + 1 : ℕ) : ℝ≥0) * (5 / 2 ^ n))) :=
+      NNReal.sqrt_one.symm.trans_le (NNReal.sqrt_le_sqrt.mpr hrad)
+    have hprod : (2 : ℝ≥0) ≤ (Probability.dyadicSize (B + 1) : ℝ≥0) *
+        (((B + 1 : ℕ) : ℝ≥0) / (2 ^ w : ℝ≥0) +
+          NNReal.sqrt (((B + 1 : ℕ) : ℝ≥0) * (1 + 2 * ((B + 1 : ℕ) : ℝ≥0) * (5 / 2 ^ n)))) := by
+      simpa using mul_le_mul' hdy (hsq.trans (le_add_of_nonneg_left zero_le))
+    have htwo : (1 : ℝ≥0) < 2 := by norm_num
+    exact htwo.trans_le (hprod.trans (le_add_of_nonneg_left zero_le))
+  exact ⟨hb₁.add (.const (2 ^ n)),
+    fun m => (hw₁ m).mono le_rfl le_rfl fun _ => Nat.le_add_right _ _, hε, hε ▸ hgt⟩
 
 end Cslib.Crypto
 

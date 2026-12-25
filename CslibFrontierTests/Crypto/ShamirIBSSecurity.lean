@@ -543,4 +543,130 @@ private example {εRSA : ℕ → Probability.ControlTime.ControlProfile → ℝ�
       subst hdesc
       exact bertrandRSADesc_minFac n)
 
+/-! ### Hoisted `ControlProfile` reuse across `(gen, εRSA)` and concrete `< 1` instantiation -/
+
+private def emptyForgeryPTM : _root_.Turing.MultiTapePTM 1 Bool Bool ShamirOracleOp where
+  initial := false
+  tr := fun st _ _ _ _ => _root_.Turing.MultiTapeMachine.Action.step
+    { inputTape := SignType.zero
+      workTapes := fun _ => (none, SignType.zero)
+      output := some false
+      state := if st then none else some true }
+    (fun _ => none) (fun _ => SignType.zero)
+
+private def emptyForger :
+    ℕ → List Bool → FunctionOracleComp ShamirOracleOp (List Bool × List Bool × List Bool) :=
+  fun _ _ => pure ([], [], [])
+
+private theorem emptyForgeryPTM_runCoins_two {Query : Type} {spec : OracleSpec Query}
+    (query : ShamirOracleOp → List Bool → OracleComp spec (List Bool))
+    (b0 b1 : Bool) (inp : List Bool) :
+    emptyForgeryPTM.runCoins query [b0, b1] inp = pure [false, false] :=
+  rfl
+
+private theorem emptyForger_hcoins (n : ℕ) (pk : List Bool) (Store : Type)
+    (oracle : ShamirOracleOp × List Bool → StateT Store PMF (List Bool)) (s : Store) :
+    ProbOracleComp.runWith oracle (⇑encShamirForgery <$> emptyForger n pk) s =
+      (BitString.uniformList (savedCoinBudget 2 0 18 1 n)).bind fun coins =>
+        ProbOracleComp.runWith oracle
+          (emptyForgeryPTM.runCoins (fun op word => ProbOracleComp.query (op, word))
+            (List.take (2 * ((encProd encUnary encBits (n, pk)).length + 1) ^ 0) coins)
+            (encProd encUnary encBits (n, pk))) s := by
+  have hbud : savedCoinBudget 2 0 18 1 n = 2 := by simp only [savedCoinBudget, pow_zero, mul_one]
+  have hfg : Prod.map (⇑encShamirForgery) id ((([] : List Bool), [], []), s) =
+      ([false, false], s) := rfl
+  rw [hbud, emptyForger, ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.pure_map,
+    hfg, ← PMF.bind_const (BitString.uniformList 2) (PMF.pure ([false, false], s))]
+  refine PMF.ext fun z => ?_
+  simp only [PMF.bind_apply]
+  refine tsum_congr fun coins => ?_
+  by_cases hc : coins ∈ (BitString.uniformList 2).support
+  · have hlen : coins.length = 2 := BitString.length_of_mem_support_uniformList hc
+    rcases coins with _ | ⟨b0, _ | ⟨b1, _ | _⟩⟩
+    · simp only [List.length_nil] at hlen; omega
+    · simp only [List.length_cons, List.length_nil] at hlen; omega
+    · simp only [pow_zero, mul_one, List.take_succ_cons, List.take_zero,
+        emptyForgeryPTM_runCoins_two, ProbOracleComp.runWith_pure]
+    · simp only [List.length_cons] at hlen; omega
+  · rw [PMF.mem_support_iff, not_not] at hc
+    rw [hc, zero_mul, zero_mul]
+
+private theorem bertrandRSAGen_shamirHyps {n m : ℕ} (hnm : n ≤ m)
+    (hcap : 5 * m + 13 ≤ 18 * (n + 1) ^ 1) :
+    (∀ desc ∈ (bertrandRSAGen m).support,
+      (encRSAPublicKey desc.publicKey).length ≤ 18 * (n + 1) ^ 1) ∧
+    (∀ desc ∈ (bertrandRSAGen m).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) ∧
+    (∀ desc ∈ (bertrandRSAGen m).support, 2 ^ n < desc.e.minFac) := by
+  refine ⟨fun desc hd => ?_, fun desc hd => ?_, fun desc hd => ?_⟩ <;>
+    (simp only [bertrandRSAGen, PMF.mem_support_pure_iff] at hd; subst hd)
+  · exact (bertrandRSADesc_pubKey_len m).trans hcap
+  · have hs := bertrandRSADesc_size m; exact ⟨hnm.trans hs.1, hnm.trans hs.2⟩
+  · exact (Nat.pow_le_pow_right (by decide) hnm).trans_lt (bertrandRSADesc_minFac m)
+
+private theorem shamirConcreteError_two_18_lt_one {ε : ℝ≥0} (hε : ε ≤ (2 ^ 12 : ℝ≥0)⁻¹) :
+    shamirConcreteError 2 18 18 ε < 1 :=
+  (shamirConcreteError_mono hε).trans_lt
+    (shamirConcreteError_lt_one (by decide) (by decide) (by norm_num))
+
+/-- Positive client check reusing one hoisted `ControlProfile` `b` from
+`exists_withinRSAInversionControl_shamirIBSEufIdCma_le` across two distinct `(gen, εRSA)` pairs
+(`bertrandRSAGen` and `fun m => bertrandRSAGen (m + 1)`), and composing with
+`shamirConcreteError_lt_one` at `n = 18` to obtain a concrete `< 1` bound. -/
+private example :
+    ∃ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile ∧
+      (∀ n : ℕ, WithinRSAInversionControl n b
+        (shamirToRSAInverter emptyForgeryPTM 2 0 18 1 id)) ∧
+      ∀ {ε₁ ε₂ : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaUnitInversionGame bertrandRSAGen) WithinRSAInversionControl ε₁ →
+        Game.SuccWithin (rsaUnitInversionGame (fun m => bertrandRSAGen (m + 1)))
+          WithinRSAInversionControl ε₂ →
+        ε₁ 18 b ≤ (2 ^ 12 : ℝ≥0)⁻¹ →
+        Game.succProbability (shamirIBSEufIdCmaGame bertrandRSAGen id emptyForger 18) < 1 ∧
+        Game.succProbability
+          (shamirIBSEufIdCmaGame (fun m => bertrandRSAGen (m + 1)) id emptyForger 18) ≤
+          shamirConcreteError 2 18 18 (ε₂ 18 b) := by
+  obtain ⟨b, hbPoly, hbw, htrans⟩ :=
+    exists_withinRSAInversionControl_shamirIBSEufIdCma_le emptyForgeryPTM 2 0 18 1
+      (challengeWidth := id) (by fun_prop)
+  refine ⟨b, hbPoly, hbw, fun {ε₁ ε₂} hrsa₁ hrsa₂ hε₁ => ?_⟩
+  obtain ⟨hk1, hs1, hw1⟩ := bertrandRSAGen_shamirHyps (n := 18) (m := 18) le_rfl (by decide)
+  obtain ⟨hk2, hs2, hw2⟩ := bertrandRSAGen_shamirHyps (n := 18) (m := 19) (by decide) (by decide)
+  have h1 := htrans bertrandRSAGen hrsa₁ emptyForger 18 hk1 (fun pk _ => emptyForger_hcoins 18 pk)
+    hs1 hw1
+  have h2 := htrans (fun m => bertrandRSAGen (m + 1)) hrsa₂ emptyForger 18 hk2
+    (fun pk _ => emptyForger_hcoins 18 pk) hs2 hw2
+  simp only [savedCoinBudget, pow_zero, mul_one, id_eq] at h1 h2
+  exact ⟨h1.trans_lt (shamirConcreteError_two_18_lt_one hε₁), h2⟩
+
+/-- Positive client check reusing one hoisted `ControlProfile` `b` from
+`exists_withinRSAInversionControl_shamirIBSEufIdCma_le_rsaInversion` across two distinct
+`(gen, εRSA)` pairs for standard `rsaInversionGame`, composing with `shamirConcreteError_lt_one`. -/
+private example :
+    ∃ b : Probability.ControlTime.ControlProfile,
+      PolynomiallyBounded b.profile ∧
+      (∀ n : ℕ, WithinRSAInversionControl n b
+        (unitRSAToRSA (shamirToRSAInverter emptyForgeryPTM 2 0 18 1 id))) ∧
+      ∀ {ε₁ ε₂ : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaInversionGame bertrandRSAGen) WithinRSAInversionControl ε₁ →
+        Game.SuccWithin (rsaInversionGame (fun m => bertrandRSAGen (m + 1)))
+          WithinRSAInversionControl ε₂ →
+        ε₁ 18 b ≤ (2 ^ 12 : ℝ≥0)⁻¹ →
+        Game.succProbability (shamirIBSEufIdCmaGame bertrandRSAGen id emptyForger 18) < 1 ∧
+        Game.succProbability
+          (shamirIBSEufIdCmaGame (fun m => bertrandRSAGen (m + 1)) id emptyForger 18) ≤
+          shamirConcreteError 2 18 18 (ε₂ 18 b) := by
+  obtain ⟨b, hbPoly, hbw, htrans⟩ :=
+    exists_withinRSAInversionControl_shamirIBSEufIdCma_le_rsaInversion emptyForgeryPTM 2 0 18 1
+      (challengeWidth := id) (by fun_prop)
+  refine ⟨b, hbPoly, hbw, fun {ε₁ ε₂} hrsa₁ hrsa₂ hε₁ => ?_⟩
+  obtain ⟨hk1, hs1, hw1⟩ := bertrandRSAGen_shamirHyps (n := 18) (m := 18) le_rfl (by decide)
+  obtain ⟨hk2, hs2, hw2⟩ := bertrandRSAGen_shamirHyps (n := 18) (m := 19) (by decide) (by decide)
+  have h1 := htrans bertrandRSAGen hrsa₁ emptyForger 18 hk1 (fun pk _ => emptyForger_hcoins 18 pk)
+    hs1 hw1
+  have h2 := htrans (fun m => bertrandRSAGen (m + 1)) hrsa₂ emptyForger 18 hk2
+    (fun pk _ => emptyForger_hcoins 18 pk) hs2 hw2
+  simp only [savedCoinBudget, pow_zero, mul_one, id_eq] at h1 h2
+  exact ⟨h1.trans_lt (shamirConcreteError_two_18_lt_one hε₁), h2⟩
+
 end CslibFrontierTests.Crypto.ShamirIBSSecurity
