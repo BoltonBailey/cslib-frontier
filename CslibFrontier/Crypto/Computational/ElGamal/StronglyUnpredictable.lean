@@ -46,8 +46,8 @@ bound `(F.order (d n) : ℝ≥0)⁻¹ + 1 / 2 ^ n`. Whenever the deterministic g
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section
-  21.4.1 (p. 872), Section 11.5 (pp. 445–446), Exercise 11.5 (p. 459), and Exercise 11.9
-  (pp. 460–461).
+  21.4.1 (p. 872), Section 11.5 (pp. 445-451; ElGamal construction and Remark 11.1 on pp. 445-446),
+  Exercise 11.5 (p. 459), and Exercise 11.9 (pp. 460-461).
 -/
 
 public section

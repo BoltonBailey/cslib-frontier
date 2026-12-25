@@ -19,7 +19,7 @@ import CslibFrontier.Probability.PMF
 The converse direction of the characterization of linear constraint system games, perfect
 strategy ⇒ operator solution, in the form that holds in every commuting-operator model and *in the
 shared state*. For tensor-product strategies, including non-projective ones, the converse is
-[Cleve and Mittal, §4, Theorem 1][CleveMittal2014] (arXiv:1209.2729v1, pp. 4–8); for
+[Cleve and Mittal, §4, Theorem 1][CleveMittal2014] (arXiv:1209.2729v3, pp. 4-8); for
 commuting-operator strategies it is [Cleve, Liu and Slofstra, §3][CleveLiuSlofstra2017]
 (arXiv:1606.02278v1, Proposition 7 and Lemma 8, pp. 5–7), whose argument this file follows.
 

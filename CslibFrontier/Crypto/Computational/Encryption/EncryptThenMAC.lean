@@ -68,7 +68,7 @@ fixed-bit PRF distinguishers with a `2 * Q^2 / 2^n` union-bound collision term.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 5.4.1 (pp. 183–189) and Section 9.4.1 (pp. 367–368).
+  Version 0.6][BonehShoup2023], Section 5.4.1 (pp. 183-189) and Section 9.4.1 (pp. 367-369).
 -/
 
 @[expose] public section

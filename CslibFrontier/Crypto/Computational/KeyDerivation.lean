@@ -18,7 +18,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 
 [BonehShoup2023], Section 11.5.2 (Attack Game 11.3, p. 448, and Definition 11.5, p. 449) defines
 key-derivation security for a function `F : X × Y → Z` by comparing `(x, F(x, y))` against `(x, z)`
-for independent uniform `x`, `y`, and `z`. Section 8.10.1 (pp. 325–326) states the general form: for
+for independent uniform `x`, `y`, and `z`. Section 8.10.1 (pp. 325-327) states the general form: for
 a secret `s` drawn from a distribution `P`, public side information `I(s)`, and derived key `H(s)`,
 the pairs `(I(s), H(s))` and `(I(s), t)` with an independent key `t` are computationally
 indistinguishable.
@@ -77,7 +77,7 @@ relative to the printed definitions:
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Section 8.10.1 (pp. 325–326) and Section 11.5.2 (Attack Game 11.3 and Definition 11.5,
+  Section 8.10.1 (pp. 325-327) and Section 11.5.2 (Attack Game 11.3 and Definition 11.5,
   pp. 448–449).
 -/
 

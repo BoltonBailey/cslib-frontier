@@ -54,7 +54,7 @@ assumptions**:
    (`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`).
 2. **No-adjudication opacity step (`VESOpaqueNoAdj`, `CoCDH.vesOpaqueNoAdj`):** an **intermediate
    step** toward BGLS chosen-VES opacity (Boneh–Gentry–Lynn–Shacham, Section 4.1, Definition 4.2,
-   pp. 14–16, and Section 4, Theorem 4.5), **not** full BGLS Theorem 4.5. Adversaries
+   p. 11, and Section 4.4, Theorem 4.5, pp. 14-17), **not** full BGLS Theorem 4.5. Adversaries
    (`VESOpacityNoAdjAdversary`) receive adaptive access to `H` and `CreateVES` (including queries
    to `CreateVES` on the target message `m*` itself) with **no adjudication oracle** `Adjudicate`,
    leaving full-adjudication opacity (whose reduction pays BGLS Theorem 4.5's `e(q_A + 1)` loss
@@ -94,8 +94,8 @@ assumptions**:
 ## References
 
 * D. Boneh, C. Gentry, B. Lynn, and H. Shacham, *Aggregate and Verifiably Encrypted Signatures from
-  Bilinear Maps*, EUROCRYPT 2003 (authors' full version `aggreg.pdf`, Section 4: Definition 4.1
-  in Section 4.1, p. 11; Definition 4.2, pp. 14–16; and Theorems 4.4 and 4.5). No
+  Bilinear Maps*, EUROCRYPT 2003 (authors' full version `aggreg.pdf`, Section 4.1: Definition 4.1
+  and Definition 4.2, p. 11; Section 4.4: Theorem 4.4, pp. 13-14, and Theorem 4.5, pp. 14-17). No
   `references.bib` or `register_result` entry is added here (left open for primary-source BGLS
   bibliography and registry verification alongside `Pairing.BLSSecurity` under `#5293` and `#640`;
   see `VerifiablyEncryptedSig`).
@@ -468,10 +468,10 @@ if `CreateVES(mStar)` was queried, without access to an adjudication oracle). -/
 
 /-- Intermediate step toward BGLS chosen-VES opacity (Boneh–Gentry–Lynn–Shacham, *Aggregate and
 Verifiably Encrypted Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1,
-Definition 4.2, pp. 14–16, and Section 4, Theorem 4.5), **not** full BGLS opacity: every uniform
-strict oracle-PPT adversary given only `H` and `CreateVES` (with **no adjudication oracle**
-`Adjudicate`) has negligible probability of winning `vesOpacityNoAdjGame`. Full-adjudication
-opacity remains open under `#5293`. -/
+Definition 4.2, p. 11, and Section 4.4, Theorem 4.5, pp. 14-17), **not** full BGLS opacity: every
+uniform strict oracle-PPT adversary given only `H` and `CreateVES` (with **no adjudication
+oracle** `Adjudicate`) has negligible probability of winning `vesOpacityNoAdjGame`.
+Full-adjudication opacity remains open under `#5293`. -/
 @[expose] def VESOpaqueNoAdj (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     [∀ d, Fintype (P.G₀.Carrier d)] : Prop :=
   ∀ A : VESOpacityNoAdjAdversary P.toPairingGroupFamily, A.IsOraclePPT →
@@ -1003,9 +1003,9 @@ theorem succProbability_vesOpacityNoAdjGame_le_coCdh (P : DecodablePairingGroupF
 lengths, `P.G₀.CoCDH P.G₁ setup` implies `VESOpaqueNoAdj P setup`.
 
 This is an intermediate step toward Boneh–Gentry–Lynn–Shacham (*Aggregate and Verifiably Encrypted
-Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1, Definition 4.2, pp. 14–16,
-and Section 4, Theorem 4.5), **not** full BGLS Theorem 4.5: `VESOpaqueNoAdj` grants the adversary
-only `H` and
+Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1, Definition 4.2, p. 11,
+and Section 4.4, Theorem 4.5, pp. 14-17), **not** full BGLS Theorem 4.5: `VESOpaqueNoAdj` grants
+the adversary only `H` and
 `CreateVES` with **no adjudication oracle** `Adjudicate` (leaving full-adjudication opacity open
 under `#5293`). The unit loss factor in `succProbability_vesOpacityNoAdjGame_le_coCdh` holds for
 this restricted no-adjudication game and does not improve on Theorem 4.5's `e(q_A + 1)`

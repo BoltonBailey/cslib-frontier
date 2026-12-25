@@ -16,7 +16,7 @@ public import Mathlib.Analysis.CStarAlgebra.Matrix
 
 This file is a step toward the converse of the characterization of linear constraint system
 games for tensor-product strategies, [Cleve and Mittal, §4, Theorem 1][CleveMittal2014]
-(arXiv:1209.2729v1, pp. 4–8), which produces an operator solution with exact relations on a
+(arXiv:1209.2729v3, pp. 4-8), which produces an operator solution with exact relations on a
 Hilbert space. What is proved here is the relations *in the shared state*: every perfect
 finite-dimensional strategy gives a state-dependent operator solution, without any assumption on
 its measurements (`Cslib.PCP.QuantumStrategy.stateSolution`). This removes the projectivity
@@ -76,9 +76,9 @@ variable {V E : Type*} [Fintype V] [DecidableEq V] [Finite E] (L : LinearSystem 
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Perfect strategies give operator solutions in the state**, a step toward
-[Cleve and Mittal, §4, Theorem 1][CleveMittal2014] (pp. 4–8) that removes the projectivity
-hypothesis of [Cleve, Liu and Slofstra, §3, Proposition 7][CleveLiuSlofstra2017] by Naimark
-dilation: a finite-dimensional strategy winning the game of a linear constraint system with
+[Cleve and Mittal, §4, Theorem 1][CleveMittal2014] (arXiv:1209.2729v3, pp. 4-8) that removes the
+projectivity hypothesis of [Cleve, Liu and Slofstra, §3, Proposition 7][CleveLiuSlofstra2017] by
+Naimark dilation: a finite-dimensional strategy winning the game of a linear constraint system with
 certainty, for a question distribution asking every equation and every variable of it with
 positive probability, gives a state-dependent operator solution: the `±1` observables of Bob's
 Naimark-dilated measurements, in the dilated shared state. -/

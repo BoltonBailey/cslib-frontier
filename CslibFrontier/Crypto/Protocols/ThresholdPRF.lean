@@ -70,8 +70,8 @@ Working additively in a module `M` over a field `F` with `Shamir.Params F Party`
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 10.11 (pp. 425-426), Section 22.1.1 (Lemma 22.1 and
-  Corollary 22.2, pp. 928-929), and Section 22.5.2 (pp. 977-978).
+  Version 0.6][BonehShoup2023], Section 10.11 (Exercise 10.8, p. 425), Section 22.1.1 (Lemma 22.1
+  and Corollary 22.2, pp. 928-929), and Section 22.5.2 (pp. 977-978).
 * [M. Naor, B. Pinkas, O. Reingold, *Distributed Pseudo-Random Functions and KDCs*,
   EUROCRYPT 1999][NaorPinkasReingold1999].
 -/

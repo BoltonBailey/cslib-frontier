@@ -17,7 +17,7 @@ CTR_DRBG with AES-256, no derivation function, `ctr_len = blocklen` and no addit
 keeps a working state `(Key, V)` of a 256-bit key and a 128-bit counter block
 ([NIST SP 800-90A Rev. 1][BarkerKelsey2015], §10.2.1.1, pp. 50–51). A request for one output
 block runs Generate (§10.2.1.5.1, pp. 55–57): step 4 increments `V` and outputs `E_Key(V)`, and
-step 6 calls CTR_DRBG_Update with `provided_data = 0^seedlen` (§10.2.1.2, p. 51), which
+step 6 calls CTR_DRBG_Update with `provided_data = 0^seedlen` (§10.2.1.2, pp. 51-52), which
 increments `V` three more times and sets `Key ‖ V` to the three encryptions. Relative to the `V`
 at the start of the request, the output is `E_Key(V+1)` and the new state is
 `(E_Key(V+2) ‖ E_Key(V+3), E_Key(V+4))`: four calls under one key, on four distinct counter

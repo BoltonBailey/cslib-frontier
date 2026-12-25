@@ -21,8 +21,8 @@ import CslibFrontier.Probability.PMF.Union
 
 Boneh and Shoup turn a PRF that is secure only on prefix-free query sets into a fully secure one
 by encoding its inputs with a keyed encoding that is prefix-free with high probability
-([BonehShoup2023], §6.7, pp. 236–237, and §6.10, p. 242). This file defines the notion and proves
-collision bounds for last-block masking, CMAC's encoding, and a uniform appended block. The
+([BonehShoup2023], §6.7, pp. 236-239, and §6.10, pp. 241-243). This file defines the notion and
+proves collision bounds for last-block masking, CMAC's encoding, and a uniform appended block. The
 appended-block lemma is Exercise 6.15. The strict oracle-PPT word specialization of Theorem 6.9
 for bounded-block targets is `randomizedBlockPrecomposition_indistinguishable` in the
 computational PRF development.
@@ -69,7 +69,8 @@ for these hypotheses are in `CslibFrontierTests.Crypto.RandPrefixFreeEncoding`.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], version 0.6,
-  Definitions 6.5 and 6.6 and §6.7 (pp. 236–237), §6.10 (p. 242), and Exercise 6.15 (p. 250).
+  §6.7 (pp. 236-239; Definitions 6.5-6.6 on p. 236, Theorem 6.9 and proof on pp. 237-238),
+  §6.10 (pp. 241-243), and Exercise 6.15 (p. 250).
 -/
 
 public section
