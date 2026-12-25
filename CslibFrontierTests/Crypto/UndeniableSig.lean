@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.UndeniableSig.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
@@ -250,10 +251,23 @@ example (n k : ℕ) (st : List Bool) :
                   (schnorrDecodableGroups.generator d23)) a b := by
           simp only [Protocols.UndeniableSig.challenge, Protocols.UndeniableSig.sign]
           module
-        simp [Game.succProbability, schnorrDecodableGroups.eval_undeniableConfirmChallenge,
-          ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def,
-          ← PMF.bind_pure_comp, undeniableSignWord_encode, undeniableConfirmCheck_encode,
-          hmatch, PMF.bind_const]) k st)
+        have hpure : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+        refine (hpure.symm.trans (congrArg Game.succProbability ?_).symm).le
+        simp only [schnorrDecodableGroups.eval_undeniableConfirmChallenge,
+          ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
+          PMF.pure_bind, Function.comp_def, undeniableSignWord_encode, Option.getD_some,
+          undeniableConfirmCheck_encode, hmatch, and_true]
+        refine Eq.trans ?_
+          (PMF.bind_const (ProbComp.eval (schnorrDecodableGroups.sampleNonzeroExp n d23)) _)
+        ext b
+        rw [PMF.bind_apply, PMF.bind_apply]
+        refine tsum_congr fun a => ?_
+        by_cases ha : (ProbComp.eval (schnorrDecodableGroups.sampleNonzeroExp n d23)) a = 0
+        · simp [ha]
+        · have hmem : a ∈ (ProbComp.eval (schnorrDecodableGroups.sampleNonzeroExp n d23)).support :=
+            (PMF.mem_support_iff _ _).mpr ha
+          simp [schnorrDecodableGroups.natCast_ne_zero_of_mem_sampleNonzeroExp n d23 hmem,
+            PMF.bind_const]) k st)
 
 -- Valid confirmation check: `pk = 8 = 2 ^ 3`, `z = 18 = 2 ^ 6`, `(a, b) = (1, 2)` gives
 -- `resp = 18 ^ 1 * 8 ^ 2 ≡ 2 (mod 23)`.
@@ -308,28 +322,130 @@ example :
   simp only [undeniableDisavowCheck, schnorrDecodableGroups_isElem]
   decide
 
--- Honest disavowal on canonical forgery `[true]` (`= encode d23 0 ≠ encode d23 (sign 3 g)`) on
--- `d23` fails with probability at most `2 / 11 + 2 / 2 ^ n`.
-example (n : ℕ) :
-    Game.failProbability
-        (schnorrDecodableGroups.undeniableDisavowHonestGame n d23
-          (schnorrDecodableGroups.generator d23) 3 [true]) ≤
-      2 * (schnorrDecodableGroups.order d23 : ℝ≥0)⁻¹ + 2 / 2 ^ n := by
-  refine schnorrDecodableGroups.undeniableDisavowHonest_forgery_fail_le n d23
-    (schnorrDecodableGroups.generator d23) 3
-    (by simp only [schnorrDecodableGroups_isElem]; decide) ?_
-  rw [← encode_d23_zero]
-  intro h
-  have hinj := schnorrDecodableGroups.encode_injective d23 h
-  have hs : Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
-      (schnorrDecodableGroups.generator d23) =
-      (3 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := rfl
-  have hs0 : (0 : schnorrDecodableGroups.Carrier d23) =
-      (0 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 :=
-    (zero_smul _ _).symm
-  rw [hs, hs0] at hinj
-  exact (by decide : (3 : ZMod (schnorrDecodableGroups.order d23)) ≠ 0)
-    (schnorrDecodableGroups.smul_generator_injective d23 hinj.symm)
+/-! ### Regression tests for challenge-scalar canonicality and non-zero validation -/
+
+-- Universal rejection of false disavowal of ANY honest valid signature `z = x • m` at zero or
+-- non-canonical `q.bits` challenge multipliers (both joint zero and single-zero challenges).
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (x b₁ b₂ a : ZMod (F.order d)) (m : F.Carrier d) :
+    let pk := x • F.generator d
+    let z := x • m
+    let resp₁ := b₁ • pk + F.generator d
+    let resp₂ := b₂ • pk + F.generator d
+    F.undeniableDisavowCheck
+        ⟨d, F.encode d pk, F.encode d z, [], F.encScalar d b₁, F.encode d resp₁,
+          [], F.encScalar d b₂, F.encode d resp₂⟩ = false ∧
+      F.undeniableDisavowCheck
+        ⟨d, F.encode d pk, F.encode d z, [], F.encScalar d b₁, F.encode d resp₁,
+          F.encScalar d a, F.encScalar d b₂, F.encode d resp₂⟩ = false ∧
+      F.undeniableDisavowCheck
+        ⟨d, F.encode d pk, F.encode d z, F.encScalar d a, F.encScalar d b₁, F.encode d resp₁,
+          [], F.encScalar d b₂, F.encode d resp₂⟩ = false ∧
+      F.undeniableDisavowCheck
+        ⟨d, F.encode d pk, F.encode d z, (F.order d).bits, F.encScalar d b₁, F.encode d resp₁,
+          (F.order d).bits, F.encScalar d b₂, F.encode d resp₂⟩ = false := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  have hnil : F.encScalar d (0 : ZMod (F.order d)) = [] := by
+    simp [PrimeOrderGroupFamily.encScalar]
+  have hq : F.isScalarWord d (F.order d).bits = false :=
+    F.toPrimeOrderGroupFamily.isScalarWord_of_le_ofBits d (by simp only [ofBits_bits, le_rfl])
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa only [hnil] using
+      (F.undeniableDisavowCheck_encode d (x • F.generator d) (x • m)
+        (b₁ • (x • F.generator d) + F.generator d) (b₂ • (x • F.generator d) + F.generator d)
+        0 b₁ 0 b₂).trans (by simp)
+  · simpa only [hnil] using
+      (F.undeniableDisavowCheck_encode d (x • F.generator d) (x • m)
+        (b₁ • (x • F.generator d) + F.generator d) (b₂ • (x • F.generator d) + F.generator d)
+        0 b₁ a b₂).trans (by simp)
+  · simpa only [hnil] using
+      (F.undeniableDisavowCheck_encode d (x • F.generator d) (x • m)
+        (b₁ • (x • F.generator d) + F.generator d) (b₂ • (x • F.generator d) + F.generator d)
+        a b₁ 0 b₂).trans (by simp)
+  · simp [undeniableDisavowCheck, hq]
+
+-- Concrete `schnorrDecodableGroups` (`d23`) false-disavowal rejection on honest `pk = 8, z = 18`:
+-- `resp₁ = b₁ • pk + g = 8 ^ 1 * 2 = 16`, `resp₂ = b₂ • pk + g = 8 ^ 2 * 2 = 13 (mod 23)`.
+example :
+    schnorrDecodableGroups.undeniableDisavowCheck
+        ⟨d23, Nat.bits 8, Nat.bits 18, [], Nat.bits 1, Nat.bits 16,
+          [], Nat.bits 2, Nat.bits 13⟩ = false ∧
+      schnorrDecodableGroups.undeniableDisavowCheck
+        ⟨d23, Nat.bits 8, Nat.bits 18, Nat.bits 11, Nat.bits 1, Nat.bits 16,
+          Nat.bits 11, Nat.bits 2, Nat.bits 13⟩ = false := by
+  simp only [undeniableDisavowCheck, schnorrDecodableGroups_isElem]
+  decide
+
+-- Universal rejection of zero-challenge confirmation forgery on arbitrary `z` at `[]` and `q.bits`.
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (pk z : F.Carrier d) (b : ZMod (F.order d)) :
+    F.undeniableConfirmCheck
+        ⟨d, F.encode d pk, F.encode d z, [], F.encScalar d b, F.encode d (b • pk)⟩ = false ∧
+      F.undeniableConfirmCheck
+        ⟨d, F.encode d pk, F.encode d z, (F.order d).bits, F.encScalar d b,
+          F.encode d (b • pk)⟩ = false := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  have hnil : F.encScalar d (0 : ZMod (F.order d)) = [] := by
+    simp [PrimeOrderGroupFamily.encScalar]
+  have hq : F.isScalarWord d (F.order d).bits = false :=
+    F.toPrimeOrderGroupFamily.isScalarWord_of_le_ofBits d (by simp only [ofBits_bits, le_rfl])
+  refine ⟨?_, ?_⟩
+  · simpa only [hnil] using
+      (F.undeniableConfirmCheck_encode d pk z (b • pk) 0 b).trans (by simp)
+  · simp [undeniableConfirmCheck, hq]
+
+-- Positive canonical `b = 0` (`bBits = []`) confirmation vs negative `a = 0` (`aBits = []`) and
+-- `a = 11` (`Nat.bits 11`) rejection on `d23` (`pk = 8, z = 18`).
+example :
+    schnorrDecodableGroups.undeniableConfirmCheck
+        ⟨d23, Nat.bits 8, Nat.bits 18, Nat.bits 1, [], Nat.bits 18⟩ = true ∧
+      schnorrDecodableGroups.undeniableConfirmCheck
+        ⟨d23, Nat.bits 8, Nat.bits 4, [], Nat.bits 2, Nat.bits 18⟩ = false ∧
+      schnorrDecodableGroups.undeniableConfirmCheck
+        ⟨d23, Nat.bits 8, Nat.bits 4, Nat.bits 11, Nat.bits 2, Nat.bits 18⟩ = false := by
+  simp only [undeniableConfirmCheck, schnorrDecodableGroups_isElem]
+  decide
+
+-- Universal rejection of non-canonical `+ F.order d` scalar shifts and trailing `[false]` padding
+-- across every scalar field of `WordConfirmInput` and `WordDisavowInput`.
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (pkW zW respW d₁W d₂W w : List Bool)
+    (s : ZMod (F.order d)) :
+    let shifted := (s.val + F.order d).bits
+    let padded := w ++ [false]
+    F.undeniableConfirmCheck ⟨d, pkW, zW, shifted, w, respW⟩ = false ∧
+      F.undeniableConfirmCheck ⟨d, pkW, zW, padded, w, respW⟩ = false ∧
+      F.undeniableConfirmCheck ⟨d, pkW, zW, w, shifted, respW⟩ = false ∧
+      F.undeniableConfirmCheck ⟨d, pkW, zW, w, padded, respW⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, shifted, w, d₁W, w, w, d₂W⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, padded, w, d₁W, w, w, d₂W⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, w, shifted, d₁W, w, w, d₂W⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, w, padded, d₁W, w, w, d₂W⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, w, w, d₁W, shifted, w, d₂W⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, w, w, d₁W, padded, w, d₂W⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, w, w, d₁W, w, shifted, d₂W⟩ = false ∧
+      F.undeniableDisavowCheck ⟨d, pkW, zW, w, w, d₁W, w, padded, d₂W⟩ = false := by
+  have hshift : F.isScalarWord d (s.val + F.order d).bits = false :=
+    F.toPrimeOrderGroupFamily.isScalarWord_of_le_ofBits d (by simp only [ofBits_bits]; omega)
+  have hpad : F.isScalarWord d (w ++ [false]) = false :=
+    F.toPrimeOrderGroupFamily.isScalarWord_append_false d w
+  simp [undeniableConfirmCheck, undeniableDisavowCheck, hshift, hpad]
+
+-- Every challenge sampled by `undeniableConfirmChallenge` on a canonical message has canonical
+-- reduced scalar words `aBits, bBits` and strictly positive `0 < ofBits ch.aBits`.
+example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : F.Carrier d)
+    (ch : WordChallenge)
+    (hmem : some ch ∈ (ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))).support) :
+    F.isScalarWord d ch.aBits = true ∧ F.isScalarWord d ch.bBits = true ∧ 0 < ofBits ch.aBits := by
+  rw [F.eval_undeniableConfirmChallenge, PMF.mem_support_bind_iff] at hmem
+  obtain ⟨a, ha, hb⟩ := hmem
+  rw [PMF.mem_support_map_iff] at hb
+  obtain ⟨b, _, hch⟩ := hb
+  obtain ⟨rfl⟩ := Option.some.inj hch
+  obtain ⟨ha1, haq⟩ := F.mem_support_sampleNonzeroExp n d ha
+  refine ⟨F.isScalarWord_encScalar d _, F.isScalarWord_encScalar d _, ?_⟩
+  simp only [PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply,
+    ofBits_bits, ZMod.val_natCast, Nat.mod_eq_of_lt haq]
+  omega
 
 -- Checked encoding-layout preservation for the `WordConfirmNoOracleForger` record migrations:
 -- encoded words are definitionally unchanged from the former tuple encodings.
@@ -387,12 +503,12 @@ private theorem d23_true_ne_sign3 :
     (schnorrDecodableGroups.smul_generator_injective d23 hinj)
 
 -- Premise-free interactive confirmation/disavowal soundness checks and non-trivial `< 1` regimes
--- on `schnorrDecodableGroups` (`d23`, prime order `11`).
+-- on `schnorrDecodableGroups` (`d23`, prime order `11`, nonzero challenge domain size `10`).
 example :
     Game.SuccWithin
         (fun D n => schnorrDecodableGroups.undeniableConfirmSoundGame n d23
           (schnorrDecodableGroups.generator d23) 3 [true] D)
-        (fun _ (_ : Unit) _ => True) (fun n _ => (11 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ∧
+        (fun _ (_ : Unit) _ => True) (fun n _ => (10 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ∧
       Game.SuccWithin
         (fun D n => ProbComp.eval
           (schnorrDecodableGroups.undeniableConfirmMultiRun n d23
@@ -401,13 +517,13 @@ example :
                 schnorrDecodableGroups.generator d23))
             (schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23))
             [true] D 2 []))
-        (fun _ (_ : Unit) _ => True) (fun n _ => ((11 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ^ 2) ∧
-      ((11 : ℝ≥0)⁻¹ + 2 / 2 ^ 3 ≤ 3 / 4 ∧
-        ((11 : ℝ≥0)⁻¹ + 2 / 2 ^ 3) ^ 2 ≤ (3 / 4 : ℝ≥0) ^ 2 ∧ (3 / 4 : ℝ≥0) ^ 2 < 1) ∧
+        (fun _ (_ : Unit) _ => True) (fun n _ => ((10 : ℝ≥0)⁻¹ + 2 / 2 ^ n) ^ 2) ∧
+      ((10 : ℝ≥0)⁻¹ + 2 / 2 ^ 3 ≤ 3 / 4 ∧
+        ((10 : ℝ≥0)⁻¹ + 2 / 2 ^ 3) ^ 2 ≤ (3 / 4 : ℝ≥0) ^ 2 ∧ (3 / 4 : ℝ≥0) ^ 2 < 1) ∧
       Game.SuccWithin
         (fun D n => schnorrDecodableGroups.undeniableDisavowSoundGame n d23
           (schnorrDecodableGroups.generator d23) 3 D)
-        (fun _ (_ : Unit) _ => True) (fun n _ => (11 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ∧
+        (fun _ (_ : Unit) _ => True) (fun n _ => (10 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ∧
       Game.SuccWithin
         (fun D n => ProbComp.eval
           (schnorrDecodableGroups.undeniableDisavowMultiRun n d23
@@ -420,9 +536,9 @@ example :
                 (3 : ZMod (schnorrDecodableGroups.order d23))
                 (schnorrDecodableGroups.generator d23)))
             D 2 []))
-        (fun _ (_ : Unit) _ => True) (fun n _ => ((11 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ 2) ∧
-      ((11 : ℝ≥0)⁻¹ + 4 / 2 ^ 4 ≤ 3 / 4 ∧
-        ((11 : ℝ≥0)⁻¹ + 4 / 2 ^ 4) ^ 2 ≤ (3 / 4 : ℝ≥0) ^ 2 ∧ (3 / 4 : ℝ≥0) ^ 2 < 1) := by
+        (fun _ (_ : Unit) _ => True) (fun n _ => ((10 : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ 2) ∧
+      ((10 : ℝ≥0)⁻¹ + 4 / 2 ^ 4 ≤ 3 / 4 ∧
+        ((10 : ℝ≥0)⁻¹ + 4 / 2 ^ 4) ^ 2 ≤ (3 / 4 : ℝ≥0) ^ 2 ∧ (3 / 4 : ℝ≥0) ^ 2 < 1) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact schnorrDecodableGroups.succWithin_undeniableConfirmSoundGame
       (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23) (fun _ => 3)
@@ -431,8 +547,8 @@ example :
       (fun _ => 2) (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23)
       (fun _ => 3) (fun _ => [true]) (fun _ => d23_true_ne_sign3) (fun _ => [])
       (fun _ _ _ => True)
-  · exact ⟨by exact_mod_cast (by norm_num : (11 : ℝ)⁻¹ + 2 / 2 ^ 3 ≤ 3 / 4),
-      by exact_mod_cast (by norm_num : ((11 : ℝ)⁻¹ + 2 / 2 ^ 3) ^ 2 ≤ (3 / 4) ^ 2),
+  · exact ⟨by exact_mod_cast (by norm_num : (10 : ℝ)⁻¹ + 2 / 2 ^ 3 ≤ 3 / 4),
+      by exact_mod_cast (by norm_num : ((10 : ℝ)⁻¹ + 2 / 2 ^ 3) ^ 2 ≤ (3 / 4) ^ 2),
       by norm_num⟩
   · exact schnorrDecodableGroups.succWithin_undeniableDisavowSoundGame
       (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23) (fun _ => 3)
@@ -440,41 +556,46 @@ example :
   · exact schnorrDecodableGroups.succWithin_undeniableDisavowMultiRun
       (fun _ => 2) (fun _ => d23) (fun _ => schnorrDecodableGroups.generator d23)
       (fun _ => 3) (fun _ => []) (fun _ _ _ => True)
-  · exact ⟨by exact_mod_cast (by norm_num : (11 : ℝ)⁻¹ + 4 / 2 ^ 4 ≤ 3 / 4),
-      by exact_mod_cast (by norm_num : ((11 : ℝ)⁻¹ + 4 / 2 ^ 4) ^ 2 ≤ (3 / 4) ^ 2),
+  · exact ⟨by exact_mod_cast (by norm_num : (10 : ℝ)⁻¹ + 4 / 2 ^ 4 ≤ 3 / 4),
+      by exact_mod_cast (by norm_num : ((10 : ℝ)⁻¹ + 4 / 2 ^ 4) ^ 2 ≤ (3 / 4) ^ 2),
       by norm_num⟩
 
--- Interactive confirmation/disavowal cheating signers achieve `1/11` (`(1/11)^2` for `k = 2`),
--- refute every strictly tighter `Game.SuccWithin` bound, and match the honest disavowal boundary.
+-- Interactive confirmation/disavowal cheating signers achieve `1/10` (`(1/10)^2` for `k = 2`),
+-- refute every strictly tighter `Game.SuccWithin` bound (including `1/11`), and honest disavowal
+-- has exact `{0, 1}` failure probabilities across canonical forgeries, valid signatures, and
+-- non-canonical words.
 example (n : ℕ) :
     let x : ZMod (schnorrDecodableGroups.order d23) := 3
     let g := schnorrDecodableGroups.generator d23
-    (11 : ℝ≥0)⁻¹ ≤ Game.succProbability
+    (10 : ℝ≥0)⁻¹ ≤ Game.succProbability
         (schnorrDecodableGroups.undeniableConfirmSoundGame n d23 g x
           (schnorrDecodableGroups.encode d23 0)
           (schnorrDecodableGroups.undeniableConfirmZeroForgerSigner x.val)) ∧
-      ((11 : ℝ≥0)⁻¹) ^ 2 ≤ Game.succProbability (ProbComp.eval
+      ((10 : ℝ≥0)⁻¹) ^ 2 ≤ Game.succProbability (ProbComp.eval
         (schnorrDecodableGroups.undeniableConfirmMultiRun n d23
           (schnorrDecodableGroups.encode d23 (x • g)) (schnorrDecodableGroups.encode d23 g)
           (schnorrDecodableGroups.encode d23 0)
           (schnorrDecodableGroups.undeniableConfirmMultiZeroForgerSigner x.val) 2 [])) ∧
-      (11 : ℝ≥0)⁻¹ ≤ Game.succProbability
+      (10 : ℝ≥0)⁻¹ ≤ Game.succProbability
         (schnorrDecodableGroups.undeniableDisavowSoundGame n d23 g x
           (schnorrDecodableGroups.undeniableDisavowCheatSigner x.val)) ∧
-      ((11 : ℝ≥0)⁻¹) ^ 2 ≤ Game.succProbability (ProbComp.eval
+      ((10 : ℝ≥0)⁻¹) ^ 2 ≤ Game.succProbability (ProbComp.eval
         (schnorrDecodableGroups.undeniableDisavowMultiRun n d23
           (schnorrDecodableGroups.encode d23 (x • g)) (schnorrDecodableGroups.encode d23 g)
           (schnorrDecodableGroups.encode d23 (Protocols.UndeniableSig.sign x g))
           (schnorrDecodableGroups.undeniableDisavowMultiCheatSigner x.val) 2 [])) ∧
-      ((21 : ℝ≥0) / 121 ≤ Game.failProbability
-        (schnorrDecodableGroups.undeniableDisavowHonestGame n d23 g x [true])) ∧
+      Game.failProbability
+        (schnorrDecodableGroups.undeniableDisavowHonestGame n d23 g x [true]) = 0 ∧
+      Game.failProbability
+        (schnorrDecodableGroups.undeniableDisavowHonestGame n d23 g x
+          (schnorrDecodableGroups.encode d23 (Protocols.UndeniableSig.sign x g))) = 1 ∧
       Game.failProbability
         (schnorrDecodableGroups.undeniableDisavowHonestGame n d23 g x (Nat.bits 5)) = 1 ∧
       (¬ Game.SuccWithin
           (fun D m => schnorrDecodableGroups.undeniableConfirmSoundGame m d23 g x
             (schnorrDecodableGroups.encode d23 0) D)
           (WithinControlProfile (encProd schnorrDecodableGroups.encDesc encBits) encBits)
-          (fun _ _ => (12 : ℝ≥0)⁻¹)) ∧
+          (fun _ _ => (11 : ℝ≥0)⁻¹)) ∧
       (¬ Game.SuccWithin
           (fun D m => ProbComp.eval
             (schnorrDecodableGroups.undeniableConfirmMultiRun m d23
@@ -482,12 +603,12 @@ example (n : ℕ) :
               (schnorrDecodableGroups.encode d23 0) D 2 []))
           (WithinControlProfile (encProd schnorrDecodableGroups.encDesc (encProd encBits encBits))
             (encProd encBits encBits))
-          (fun _ _ => (122 : ℝ≥0)⁻¹)) ∧
+          (fun _ _ => (101 : ℝ≥0)⁻¹)) ∧
       (¬ Game.SuccWithin
           (fun D m => schnorrDecodableGroups.undeniableDisavowSoundGame m d23 g x D)
           (WithinControlProfile (encProd schnorrDecodableGroups.encDesc (encProd encBits encBits))
             (encProd encBits encBits))
-          (fun _ _ => (12 : ℝ≥0)⁻¹)) ∧
+          (fun _ _ => (11 : ℝ≥0)⁻¹)) ∧
       (¬ Game.SuccWithin
           (fun D m => ProbComp.eval
             (schnorrDecodableGroups.undeniableDisavowMultiRun m d23
@@ -496,7 +617,7 @@ example (n : ℕ) :
           (WithinControlProfile
             (encProd schnorrDecodableGroups.encDesc (encProd encBits (encProd encBits encBits)))
             (encProd (encProd encBits encBits) encBits))
-          (fun _ _ => (122 : ℝ≥0)⁻¹)) := by
+          (fun _ _ => (101 : ℝ≥0)⁻¹)) := by
   dsimp only
   let x : ZMod (schnorrDecodableGroups.order d23) := 3
   let g := schnorrDecodableGroups.generator d23
@@ -511,28 +632,79 @@ example (n : ℕ) :
   have hnon5 : schnorrDecodableGroups.isElem (d23, Nat.bits 5) = false := by
     simp only [schnorrDecodableGroups_isElem]
     decide
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have helemTrue : schnorrDecodableGroups.isElem (d23, [true]) = true := by
+    simp only [schnorrDecodableGroups_isElem]
+    decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact schnorrDecodableGroups.le_succProbability_undeniableConfirmSoundGame_zeroForger n d23 x
   · exact schnorrDecodableGroups.le_succProbability_undeniableConfirmMultiRun_zeroForger
       n d23 x 2 []
   · exact schnorrDecodableGroups.le_succProbability_undeniableDisavowSoundGame_cheat n d23 g x
   · exact schnorrDecodableGroups.le_succProbability_undeniableDisavowMultiRun_cheat n d23 g x 2 []
-  · exact (by norm_num : (21 : ℝ≥0) / 121 = ((2 * 11 - 1 : ℕ) : ℝ≥0) / (11 : ℝ≥0) ^ 2).symm ▸
-      schnorrDecodableGroups.le_failProbability_undeniableDisavowHonestGame n d23 g x [true]
+  · rw [schnorrDecodableGroups.failProbability_undeniableDisavowHonestGame, helemTrue,
+      bne_iff_ne.mpr d23_true_ne_sign3]
+    rfl
+  · rw [schnorrDecodableGroups.failProbability_undeniableDisavowHonestGame, bne_self_eq_false,
+      Bool.and_false]
+    rfl
   · exact schnorrDecodableGroups.failProbability_undeniableDisavowHonestGame_non_isElem n d23 g x
       hnon5
   · exact schnorrDecodableGroups.not_succWithin_undeniableConfirmSound_lt
       (fun _ => d23) (fun _ => x) (n₀ := n) (r₀ := B₁) (hw₁ n)
-      (by exact_mod_cast (by norm_num : (12 : ℝ)⁻¹ < 11⁻¹))
+      (by exact_mod_cast (by norm_num : (11 : ℝ)⁻¹ < 10⁻¹))
   · exact schnorrDecodableGroups.not_succWithin_undeniableConfirmMultiRun_lt
       (fun _ => 2) (fun _ => d23) (fun _ => x) (fun _ => []) (n₀ := n) (r₀ := B₂) (hw₂ n)
-      (by exact_mod_cast (by norm_num : (122 : ℝ)⁻¹ < ((11 : ℝ)⁻¹) ^ 2))
+      (by exact_mod_cast (by norm_num : (101 : ℝ)⁻¹ < ((10 : ℝ)⁻¹) ^ 2))
   · exact schnorrDecodableGroups.not_succWithin_undeniableDisavowSound_lt
       (fun _ => d23) (fun _ => g) (fun _ => x) (n₀ := n) (r₀ := B₃) (hw₃ n)
-      (by exact_mod_cast (by norm_num : (12 : ℝ)⁻¹ < 11⁻¹))
+      (by exact_mod_cast (by norm_num : (11 : ℝ)⁻¹ < 10⁻¹))
   · exact schnorrDecodableGroups.not_succWithin_undeniableDisavowMultiRun_lt
       (fun _ => 2) (fun _ => d23) (fun _ => g) (fun _ => x) (fun _ => []) (n₀ := n) (r₀ := B₄)
-      (hw₄ n) (by exact_mod_cast (by norm_num : (122 : ℝ)⁻¹ < ((11 : ℝ)⁻¹) ^ 2))
+      (hw₄ n) (by exact_mod_cast (by norm_num : (101 : ℝ)⁻¹ < ((10 : ℝ)⁻¹) ^ 2))
+
+-- Asymptotic `n`-round adaptive confirmation and false-disavowal soundness hold on `d23`
+-- (`2 < 11`), while on any group `d₀` of prime order `2` the nonzero challenge domain `{1}` has
+-- cardinality `1` and cheating signers succeed with exact probability `1` for every `n`
+-- (witnessing necessity of `∀ᶠ n, 2 < F.order (d n)`).
+example (D₁ : ℕ → schnorrDecodableGroups.Desc × List Bool × List Bool →
+      ProbComp (List Bool × List Bool))
+    (D₂ : ℕ → schnorrDecodableGroups.Desc × List Bool × List Bool × List Bool →
+      ProbComp ((List Bool × List Bool) × List Bool))
+    (F : DecodablePrimeOrderGroupFamily) (d₀ : F.Desc) (hq2 : F.order d₀ = 2)
+    (x₀ : ZMod (F.order d₀)) :
+    let g23 := schnorrDecodableGroups.generator d23
+    let x23 : ZMod (schnorrDecodableGroups.order d23) := 3
+    let g₀ := F.generator d₀
+    Negligible (fun n => Game.succProbability (ProbComp.eval
+      (schnorrDecodableGroups.undeniableConfirmMultiRun n d23
+        (schnorrDecodableGroups.encode d23 (x23 • g23)) (schnorrDecodableGroups.encode d23 g23)
+        [true] (D₁ n) n []))) ∧
+    Negligible (fun n => Game.succProbability (ProbComp.eval
+      (schnorrDecodableGroups.undeniableDisavowMultiRun n d23
+        (schnorrDecodableGroups.encode d23 (x23 • g23)) (schnorrDecodableGroups.encode d23 g23)
+        (schnorrDecodableGroups.encode d23 (Protocols.UndeniableSig.sign x23 g23))
+        (D₂ n) n []))) ∧
+    ¬ Negligible (fun n => Game.succProbability (ProbComp.eval
+      (F.undeniableConfirmMultiRun n d₀ (F.encode d₀ (x₀ • g₀)) (F.encode d₀ g₀)
+        (F.encode d₀ 0) (F.undeniableConfirmMultiZeroForgerSigner x₀.val) n []))) ∧
+    ¬ Negligible (fun n => Game.succProbability (ProbComp.eval
+      (F.undeniableDisavowMultiRun n d₀ (F.encode d₀ (x₀ • g₀)) (F.encode d₀ g₀)
+        (F.encode d₀ (Protocols.UndeniableSig.sign x₀ g₀))
+        (F.undeniableDisavowMultiCheatSigner x₀.val) n []))) := by
+  have hd23 : ∀ᶠ _ : ℕ in Filter.atTop, 2 < schnorrDecodableGroups.order d23 :=
+    Filter.Eventually.of_forall fun _ => by decide
+  have h1 (n : ℕ) : (((F.order d₀ - 1 : ℕ) : ℝ≥0)⁻¹) ^ n = 1 := by
+    rw [hq2]; norm_num
+  refine ⟨schnorrDecodableGroups.negligible_undeniableConfirmMultiSound
+      (fun _ => d23) hd23 (fun _ => schnorrDecodableGroups.generator d23) (fun _ => 3)
+      (fun _ => [true]) (fun _ => d23_true_ne_sign3) D₁ (fun _ => []),
+    schnorrDecodableGroups.negligible_undeniableDisavowMultiSound
+      (fun _ => d23) hd23 (fun _ => schnorrDecodableGroups.generator d23) (fun _ => 3)
+      D₂ (fun _ => []),
+    not_negligible_of_frequently_ge one_ne_zero (Filter.Frequently.of_forall fun n =>
+      h1 n ▸ F.le_succProbability_undeniableConfirmMultiRun_zeroForger n d₀ x₀ n []),
+    not_negligible_of_frequently_ge one_ne_zero (Filter.Frequently.of_forall fun n =>
+      h1 n ▸ F.le_succProbability_undeniableDisavowMultiRun_cheat n d₀ (F.generator d₀) x₀ n [])⟩
 
 -- Premise-free `d23` zero-forgery, zero-pair, `count = 0`, and alternating-frequency
 -- `∃ᶠ n, 1 ≤ count n` boundary checks and refutations.
@@ -618,7 +790,7 @@ example :
 
 -- Non-vacuous lifted concrete unforgeability (`WithinWordCDHControl`) and `< 1` regime (`≤ 5/6`)
 -- over an arbitrary `DecodablePrimeOrderGroupFamily` and single hoisted `(kGlue, sGlue, c, dGlue)`.
-example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (hq : 3 ≤ F.order (d 4)) :
+example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (hq : 4 ≤ F.order (d 4)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
       ∀ {εCDH : ℕ → ControlProfile → ℝ≥0},
         Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhWordGame fun _ => PMF.pure (d 4))
@@ -632,12 +804,13 @@ example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (hq : 3 ≤ F.
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hsucc⟩ :=
     F.succWithin_undeniableConfirmForgeNoOracleGame_of_cdhControlWithin
   refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {εCDH} hCDH A B₀ hwA hε => ?_⟩
-  have hsum : (∑' d' : F.Desc, (PMF.pure (d 4)) d' * (F.order d' : ℝ≥0∞)⁻¹).toNNReal =
-      (F.order (d 4) : ℝ≥0)⁻¹ := by
+  have hsum : (∑' d' : F.Desc, (PMF.pure (d 4)) d' * ((F.order d' - 1 : ℕ) : ℝ≥0∞)⁻¹).toNNReal =
+      ((F.order (d 4) - 1 : ℕ) : ℝ≥0)⁻¹ := by
     rw [tsum_eq_single (d 4) fun d' hd' => by simp [PMF.pure_apply, hd'],
       PMF.pure_apply_self, one_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-  have hinv : (F.order (d 4) : ℝ≥0)⁻¹ ≤ 1 / 3 := by
-    rw [one_div]; exact inv_anti₀ (by positivity) (by exact_mod_cast hq)
+  have hinv : ((F.order (d 4) - 1 : ℕ) : ℝ≥0)⁻¹ ≤ 1 / 3 := by
+    rw [one_div]
+    exact inv_anti₀ (by positivity) (by exact_mod_cast (by omega : 3 ≤ F.order (d 4) - 1))
   have h4 : (4 : ℝ≥0) / 2 ^ 4 ≤ 1 / 4 := by norm_num
   have h56 : (1 / 4 : ℝ≥0) + 1 / 3 + 1 / 4 = 5 / 6 := by ext; norm_num
   have hlt1 : (5 / 6 : ℝ≥0) < 1 := by exact_mod_cast (by norm_num : (5 / 6 : ℝ) < 1)
