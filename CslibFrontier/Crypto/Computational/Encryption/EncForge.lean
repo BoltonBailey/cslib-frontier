@@ -59,7 +59,7 @@ The generic composition separations stated in terms of `EncForge` are in
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
   Section 5.2 (Definition 5.2, p. 151) and Exercise 5.5 (p. 165).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 9.1 and 9.4.1 (pp. 358–368).
+  Version 0.6][BonehShoup2023], Section 9.1 (pp. 358-360) and Section 9.4.1 (pp. 367-369).
 -/
 
 @[expose] public section

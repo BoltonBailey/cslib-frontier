@@ -19,7 +19,7 @@ import Mathlib.Tactic.Positivity
 This module collects supporting combinatorial, Boolean-oracle, and algebraic exponent-inequality
 steps after Sections 4 (`RealToConv.lean`) and 5 (`ListingToDecision.lean`, `ConvToInt.lean`) of
 [FischerPolakSchmidt2026] (`arXiv:2610.10153v1`: Theorem 1.1 & Corollary 1.2, p. 2; computational
-model §1.1, p. 3; input conventions §2.2, p. 9; §4, pp. 20–24; §5, pp. 24–34). It does **not**
+model §1.1, pp. 2-3; input conventions §2.2, p. 9; §4, pp. 20-24; §5, pp. 24-34). It does **not**
 compose these steps into a certified Real 3SUM decider with comparison-addition model operation
 costs; the full comparison-addition runtime endpoints for Theorem 1.1 and Corollary 1.2 remain open:
 
@@ -104,7 +104,7 @@ costs; the full comparison-addition runtime endpoints for Theorem 1.1 and Coroll
 ## References
 
 * [N. Fischer, A. Polak, and J. Schmidt, *3SUM Is Really Hard: A Real-to-Integer
-  Reduction*][FischerPolakSchmidt2026], Theorem 1.1 & Corollary 1.2 (p. 2), §1.1 (p. 3),
+  Reduction*][FischerPolakSchmidt2026], Theorem 1.1 & Corollary 1.2 (p. 2), §1.1 (pp. 2-3),
   §2.2 (p. 9), §4 (pp. 20–24), and §5 (pp. 24–34).
 * [V. Vassilevska Williams and R. Williams, *Finding, minimizing, and counting weighted
   subgraphs*][VassilevskaWilliamsWilliams2013], Theorem 4.3.

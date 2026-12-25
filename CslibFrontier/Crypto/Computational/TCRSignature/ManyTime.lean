@@ -43,8 +43,9 @@ messages**:
    key `k` per signature and signing `otsMsg H n k (H.eval n k msg)` under `S`), and verifies via
    `TCRSignature.verify S H pk 0 msg sig`.
 2. **Many-query security reduction (`exists_reduction_wordScheme_eufCmaGame_le`,
-   `SignatureScheme.EUFCMA.eufCMA_wordScheme`)**: following the proof of [BonehShoup2023], Theorem
-   13.2 (p. 534), every valid forgery `(m*, (k*, ots*))` against `wordScheme S H` after arbitrarily
+   `SignatureScheme.EUFCMA.eufCMA_wordScheme`)**: following [BonehShoup2023], Theorem 13.2
+   (p. 534), whose proof is delegated on p. 533 to Theorem 8.14 (Section 8.11.4.2, pp. 342-343),
+   every valid forgery `(m*, (k*, ots*))` against `wordScheme S H` after arbitrarily
    many adaptive signing queries `(m_1, k_1), …, (m_Q, k_Q)` satisfies one of two cases:
    * **Type I (`manyTimeForger`)**: `M* = otsMsg H n k* (H.eval n k* m*)` differs from every word
      `otsMsg H n k_r (H.eval n k_r m_r)` signed during the run, winning `S.eufCmaGame` with factor
@@ -513,8 +514,9 @@ attribute [fun_prop] encTcrSavedState_active_polyTime encTcrSavedState_keys_poly
   encTcrSavedState_coinAtSlot_polyTime encTcrSavedState_remSteps_polyTime
   encTcrSavedState_preTrace_polyTime encTcrSavedState_mk_polyTime
 
-/-- Many-query two-stage target-collision adversary against `H` ([BonehShoup2023], proof of
-Theorem 13.2, p. 534): `choose n` samples `keys ← S.keyGen (otsParam H n)` and a uniform dyadic
+/-- Many-query two-stage target-collision adversary against `H` ([BonehShoup2023], Theorem 13.2,
+p. 534, whose proof is delegated on p. 533 to Theorem 8.14, Section 8.11.4.2, pp. 342-343):
+`choose n` samples `keys ← S.keyGen (otsParam H n)` and a uniform dyadic
 step index `slot ← sampleDyadicIndex (fuelUpper H ckg dkg c d n)`; when `slot < B`, it locally
 simulates `slot` machine steps via `sampleStep`, draws the next step coin `b`, commits the queried
 message `(queryOf machine cfg b).getD []` before `hashKey` is sampled, and saves the state; `find`

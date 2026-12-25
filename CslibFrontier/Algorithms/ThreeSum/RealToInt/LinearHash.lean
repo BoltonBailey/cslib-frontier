@@ -19,7 +19,7 @@ import Mathlib.NumberTheory.Bertrand
 # Almost-Additive Pairwise-Independent Linear Hashing
 
 This module formalizes the prime-modulus almost-additive linear hash family used in
-[FischerPolakSchmidt2026], §3.4 (Lemma 3.11, p. 19), following [Dietzfelbinger1996]:
+[FischerPolakSchmidt2026], §3.4 (Lemma 3.11, pp. 19-20), following [Dietzfelbinger1996]:
 
 For a universe bound `U : ℕ`, a target range `m : ℕ` (`1 ≤ m`), and a prime `p` satisfying
 `4 * U < p` and `m ≤ p`, each seed `(a, b) : ZMod p × ZMod p` defines:
@@ -70,7 +70,7 @@ The centered map `linearHash` takes values in `[-(m - 1), m - 1]` and simultaneo
 * [M. Dietzfelbinger, *Universal hashing and k-wise independent random variables via integer
   arithmetic without primes*][Dietzfelbinger1996].
 * [N. Fischer, A. Polak, and J. Schmidt, *3SUM Is Really Hard: A Real-to-Integer
-  Reduction*][FischerPolakSchmidt2026], §3.4 (Lemma 3.11, p. 19).
+  Reduction*][FischerPolakSchmidt2026], §3.4 (Lemma 3.11, pp. 19-20).
 -/
 
 public section
@@ -179,8 +179,8 @@ private theorem dvd_of_zmod_intCast_eq_zero {p : ℕ} {d : ℤ}
     (h : (d : ZMod p) = 0) : (p : ℤ) ∣ d :=
   (ZMod.intCast_zmod_eq_zero_iff_dvd d p).mp h
 
-/-- **Binary almost-additivity** ([FischerPolakSchmidt2026], Lemma 3.11(ii), p. 19):
-for every seed `(a, b)` and all `x, y : ℤ`,
+/-- **Binary almost-additivity** ([FischerPolakSchmidt2026], Lemma 3.11 (Almost-Additivity),
+p. 19): for every seed `(a, b)` and all `x, y : ℤ`,
 `linearHash p m seed x + linearHash p m seed y - linearHash p m seed (x + y) ∈ shiftSet2 m`. -/
 theorem linearHash_add_sub_mem_shiftSet2 {p m : ℕ} [NeZero p]
     (seed : ZMod p × ZMod p) (x y : ℤ) :
@@ -398,8 +398,9 @@ private noncomputable def evalPairEquiv {p : ℕ} [Fact p.Prime] {x y : ZMod p} 
         rw [inv_mul_cancel₀ hne]
         ring
 
-/-- **Pairwise independence of `rawLinearHash`** ([FischerPolakSchmidt2026], Lemma 3.11(i), p. 19):
-for prime `p > 4 * U`, `1 ≤ m ≤ p`, distinct `x, y ∈ [-U, U]`, and any target buckets `i, j : ℕ`,
+/-- **Pairwise independence of `rawLinearHash`** ([FischerPolakSchmidt2026], Lemma 3.11
+(Pairwise Independence), p. 20): for prime `p > 4 * U`, `1 ≤ m ≤ p`, distinct `x, y ∈ [-U, U]`,
+and any target buckets `i, j : ℕ`,
 `m ^ 2 * #{seed | rawLinearHash p m seed x = i ∧ rawLinearHash p m seed y = j} ≤ 4 * p ^ 2`. -/
 theorem rawLinearHash_pairwise_le {p U m : ℕ} [NeZero p] (hp : p.Prime) (hU : 4 * U < p)
     (hm : 1 ≤ m) (hmp : m ≤ p) {x y : ℤ} (hx : |x| ≤ (U : ℤ)) (hy : |y| ≤ (U : ℤ))
@@ -578,7 +579,7 @@ theorem linearHash_triple_eq_const_le {p U m : ℕ} [NeZero p] (hp : p.Prime) (h
 /-! ### Bundled family structure and existence theorem -/
 
 /-- A prime-modulus linear hash family for integer universe `[-U, U]` and range parameter `m`
-([FischerPolakSchmidt2026], Lemma 3.11, p. 19; [Dietzfelbinger1996]). -/
+([FischerPolakSchmidt2026], Lemma 3.11, pp. 19-20; [Dietzfelbinger1996]). -/
 structure LinearHashFamily (U m : ℕ) where
   /-- The chosen prime modulus `p`. -/
   prime : ℕ
@@ -601,7 +602,7 @@ instance LinearHashFamily.instNeZero {U m : ℕ} (F : LinearHashFamily U m) :
   linearHash F.prime m seed x
 
 /-- **Combinatorial existence step for an almost-additive pairwise-independent linear hash
-family** (a step of [FischerPolakSchmidt2026], Lemma 3.11, p. 19; [Dietzfelbinger1996];
+family** (a step of [FischerPolakSchmidt2026], Lemma 3.11, pp. 19-20; [Dietzfelbinger1996];
 existence only, no machine sampling or evaluation runtime is proved): for every universe bound
 `U : ℕ` and target range `m : ℕ`, Bertrand's postulate yields a prime modulus
 `p ≤ 2 * max (4 * U + 1) m` forming a `LinearHashFamily U m`. -/

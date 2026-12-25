@@ -52,8 +52,9 @@ collisions. Instead, construction `(13.2)` of [BonehShoup2023], Section 13.2.1 (
      non-canonically framed public key or signature.
 
 * **Two-branch security reduction (`exists_reduction_indexedEufCmaGame_le`,
-  `SignatureScheme.OneTimeEUFCMA.indexedEUFCMA_tcrSignature`)**: following the case split in the
-  proof of [BonehShoup2023], Theorem 13.2, every valid forgery `(0, m₁, (k', ots'))` against
+  `SignatureScheme.OneTimeEUFCMA.indexedEUFCMA_tcrSignature`)**: following the case split for
+  [BonehShoup2023], Theorem 13.2 (p. 534; proof delegated on p. 533 to Theorem 8.14, Section
+  8.11.4.2, pp. 342-343), every valid forgery `(0, m₁, (k', ots'))` against
   `TCRSignature.scheme S H` either:
   1. produces a valid one-time signature `ots'` on an `otsParam H n`-bit word
      `M* = otsMsg H n k' (H.eval n k' m₁)` never signed by `S` (either no valid index-`0` signing
@@ -1019,8 +1020,9 @@ theorem exists_ots_bounds (S : SignatureScheme) (H : KeyedHashFamily) :
   have hkPair := hkgLen (otsParam H n) keys hkeys
   enc_len at hkPair
 
-/-- **Existential reduction for `TCRSignature.scheme`**, after the proof of [BonehShoup2023],
-Theorem 13.2, with one signing query: every strict oracle-PPT indexed forger `adversary` induces a
+/-- **Existential reduction for `TCRSignature.scheme`**, after [BonehShoup2023], Theorem 13.2
+(p. 534; proof delegated on p. 533 to Theorem 8.14, Section 8.11.4.2, pp. 342-343), with one
+signing query: every strict oracle-PPT indexed forger `adversary` induces a
 strict oracle-PPT one-time forger `otForger` and a strict PPT two-stage `TargetCollisionFinder`
 `tcrAdv` bounding `adversary`'s indexed forging probability at every security parameter `n`. -/
 theorem exists_reduction_indexedEufCmaGame_le (S : SignatureScheme) (H : KeyedHashFamily)

@@ -20,7 +20,7 @@ import Mathlib.Tactic.Positivity
 # Frank–Tardos Hyperplane-Sign-Preserving Integer Rounding via LLL
 
 This module formalizes the Frank–Tardos rounding pipeline used in
-[FischerPolakSchmidt2026], Section 3.1 (pp. 10–12), following the exposition of
+[FischerPolakSchmidt2026], Section 3.1 (pp. 10-13), following the exposition of
 [Eisenbrand2010] (Lemma 14.9 and Theorem 14.30) and building directly on the
 executable `3/4`-LLL basis reduction algorithm `Cslib.Algorithms.LatticeReduction.lll`
 ([LenstraLenstraLovasz1982]).
@@ -35,7 +35,7 @@ executable `3/4`-LLL basis reduction algorithm `Cslib.Algorithms.LatticeReductio
   Theorem 14.30).
 * `Cslib.Algorithms.ThreeSum.RealToInt.frankTardos`: recursive Frank–Tardos integer rounding
   preserving all `{-1, 0, 1}` hyperplane signs with entry bound `2 ^ (5 * d ^ 3)`
-  ([FischerPolakSchmidt2026], Theorem 1.4 / 3.1; [FrankTardos1987]).
+  ([FischerPolakSchmidt2026], Theorem 1.4; [FrankTardos1987]).
 * `Cslib.Algorithms.ThreeSum.RealToInt.frankTardosBounded`,
   `Cslib.Algorithms.ThreeSum.RealToInt.frankTardosThreshold`: black-box extensions to bounded
   integer coefficients `[-C, C]^d` and scaled threshold tests `|α · x| ≤ c Δ ↔ |v · x| ≤ c D`
@@ -67,7 +67,7 @@ polynomial-time realization lives in `CslibFrontier.Algorithms.LatticeReduction.
 ## References
 
 * [N. Fischer, A. Polak, and J. Schmidt, *3SUM Is Really Hard: A Real-to-Integer
-  Reduction*][FischerPolakSchmidt2026], arXiv:2610.10153, §1.2 and §3.1, pp. 4 and 10–12.
+  Reduction*][FischerPolakSchmidt2026], arXiv:2610.10153, §1.2 and §3.1, pp. 4 and 10-13.
 * [A. Frank and É. Tardos, *An application of simultaneous Diophantine approximation in
   combinatorial optimization*][FrankTardos1987].
 * [F. Eisenbrand, *Integer programming and algorithmic geometry of numbers*][Eisenbrand2010],
@@ -487,8 +487,9 @@ theorem dirichletRat_spec {d : ℕ} (α : Fin d → ℚ) {Q : ℕ} (hQ : 1 ≤ Q
 /-! ### Section 3: Dirichlet's Theorem for Reals (Corollary 3.3) -/
 
 /-- **Comparison-addition characterization of rational rounding**
-([FischerPolakSchmidt2026], §3.1.1–§3.1.2, p. 11): for `β > 0`, the rounded numerator
-`⌊(a / β) * N⌋` is uniquely determined by integer-coefficient linear comparisons
+([FischerPolakSchmidt2026], §3.1.1 (proof of Corollary 3.3, p. 11) and §3.1.2 (pp. 12-13)):
+for `β > 0`, the rounded numerator `⌊(a / β) * N⌋` is uniquely determined by
+integer-coefficient linear comparisons
 `k * β ≤ N * a < (k + 1) * β`, which binary search over `[-N, N]` evaluates in `O(log N)`
 comparison-addition queries. -/
 theorem floor_ratio_eq_iff_comparison {a β : ℝ} (hβ : 0 < β) (N : ℕ) (k : ℤ) :
@@ -499,7 +500,7 @@ theorem floor_ratio_eq_iff_comparison {a β : ℝ} (hβ : 0 < β) (N : ℕ) (k :
   rw [hrew, le_div_iff₀ hβ, div_lt_iff₀ hβ]
 
 /-- Rational rounding `α' i = ⌊(α i / ‖α‖) * N⌋ / N` from [FischerPolakSchmidt2026],
-Corollary 3.3, p. 11. -/
+proof of Corollary 3.3, p. 11 (statement p. 10). -/
 private noncomputable def roundToRat {d : ℕ} (α : Fin d → ℝ) (N : ℕ) (i : Fin d) : ℚ :=
   if ‖α‖ = 0 then 0
   else ((⌊(α i / ‖α‖) * (N : ℝ)⌋ : ℤ) : ℚ) / (N : ℚ)
@@ -596,7 +597,7 @@ theorem dirichletReal_spec {d : ℕ} {α : Fin d → ℝ} (hα : α ≠ 0) {Q : 
     exact Int.le_of_lt_add_one (by exact_mod_cast h3)
   exact ⟨hq1, hq_le, herr, hp_le⟩
 
-/-! ### Section 4: Frank–Tardos Theorem (Theorem 1.4 / 3.1 and Remark 3.1) -/
+/-! ### Section 4: Frank-Tardos Theorem (Theorem 1.4 and Remark 3.1) -/
 
 /-- Number of nonzero coordinates of `α : Fin d → ℝ`. -/
 private noncomputable def supportCard {d : ℕ} (α : Fin d → ℝ) : ℕ :=
@@ -650,7 +651,7 @@ private theorem supportCard_residual_lt {d : ℕ} {α : Fin d → ℝ} (hα : α
   simpa only [supportCard, α', q, p] using Finset.card_lt_card hsub
 
 /-- Fuel-bounded recursive Frank–Tardos algorithm ([FischerPolakSchmidt2026], proof of
-Theorem 1.4 / 3.1, p. 11). -/
+Theorem 1.4, pp. 11-12). -/
 private noncomputable def frankTardosAux {d : ℕ} : ℕ → (Fin d → ℝ) → (Fin d → ℤ)
   | 0, _ => 0
   | fuel + 1, α =>
@@ -663,7 +664,7 @@ private noncomputable def frankTardosAux {d : ℕ} : ℕ → (Fin d → ℝ) →
       fun i => M * qp.2 i + v' i
 
 /-- The Frank–Tardos integer rounding of `α : Fin d → ℝ` ([FischerPolakSchmidt2026],
-Theorem 1.4 / 3.1; [FrankTardos1987]). -/
+Theorem 1.4; [FrankTardos1987]). -/
 noncomputable def frankTardos {d : ℕ} (α : Fin d → ℝ) : Fin d → ℤ :=
   frankTardosAux d α
 
@@ -789,7 +790,7 @@ private theorem frankTardosAux_abs_le {d : ℕ} :
         _ = (((2 : ℤ) ^ (d ^ 2 + d) * (d : ℤ) ^ d + 1) * ((d : ℤ) + 1)) ^ (fuel + 1) :=
             (pow_succ' _ fuel).symm
 
-/-- **Frank–Tardos Hyperplane-Sign Preservation** ([FischerPolakSchmidt2026], Theorem 1.4 / 3.1(ii);
+/-- **Frank-Tardos Hyperplane-Sign Preservation** ([FischerPolakSchmidt2026], Theorem 1.4(ii);
 [FrankTardos1987]): for every `α : Fin d → ℝ` and every `x ∈ {-1, 0, 1}^d`,
 `α · x ≥ 0 ↔ frankTardos α · x ≥ 0`. -/
 theorem frankTardos_sign_iff {d : ℕ} (α : Fin d → ℝ) (x : Fin d → ℤ) (hx : ∀ i, |x i| ≤ 1) :
@@ -831,7 +832,7 @@ private theorem frankTardos_step_bound {d : ℕ} (hd : 1 ≤ d) :
   exact ((mul_le_mul h1 hd1_le (by positivity) (by positivity)).trans_eq (pow_add _ _ _).symm).trans
     (pow_le_pow_right₀ (by norm_num) hexp)
 
-/-- **Frank–Tardos `2^{O(d^3)}` Entry Bound** ([FischerPolakSchmidt2026], Theorem 1.4 / 3.1(i);
+/-- **Frank-Tardos `2 ^ (5 * d ^ 3)` Entry Bound** ([FischerPolakSchmidt2026], Theorem 1.4(i);
 [FrankTardos1987]): every coordinate of `frankTardos α` satisfies `|v i| ≤ 2 ^ (5 * d ^ 3)`. -/
 theorem frankTardos_abs_le {d : ℕ} (α : Fin d → ℝ) (i : Fin d) :
     |frankTardos α i| ≤ (2 : ℤ) ^ (5 * d ^ 3) := by

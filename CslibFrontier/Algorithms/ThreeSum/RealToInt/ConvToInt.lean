@@ -16,7 +16,7 @@ import Mathlib.Algebra.Order.Chebyshev
 
 This module formalizes supporting combinatorial, hashing, counting, and algebraic
 exponent-inequality steps for Sections 5.2–5.6 of [FischerPolakSchmidt2026] (pp. 24–34;
-computational model §1.1, p. 3; input conventions §2.2, p. 9), linking symmetric Real Convolution
+computational model §1.1, pp. 2-3; input conventions §2.2, p. 9), linking symmetric Real Convolution
 3SUM (`HasSymmRealConv`, bridged to `Cslib.Query.ThreeSum.HasRealConvolution` in `RealToConv.lean`)
 with canonical three-set Integer 3SUM (`Cslib.Algorithms.ThreeSum.HasThreeSetSolution`). It does
 not formalize a comparison-addition or Word-RAM machine decider or certified running time:
@@ -35,7 +35,7 @@ not formalize a comparison-addition or Word-RAM machine decider or certified run
      representation lower bounds and unpopular energy upper bounds.
    * `conv_four_type_cover`, `card_nonPop_approxConv_le`, and `popular_card_lower_bound` prove the
      4-type cover and `2 * K * (#P) ^ 2 ≥ (n + 1) ^ 2` (`#P = Ω(n / √K)`).
-3. **Type 1 & Type 2 hashing steps (a step of Lemmas 5.7-5.8, §5.4, pp. 29-31):**
+3. **Type 1 & Type 2 hashing steps (a step of Lemmas 5.7-5.8, pp. 29-31, in §5.4, pp. 28-31):**
    `conv_pop_hash_to_int_listing`, `type1_to_int_listing`, and `type2_to_int_listing` reuse
    `ComposedPopHash` (from `RealToConv.lean`) while retaining the explicit Lemma 3.9
    `convPopHashBound` inner-hash bound and Bertrand-bounded seed cardinality, achieving
@@ -84,7 +84,7 @@ not formalize a comparison-addition or Word-RAM machine decider or certified run
 ## References
 
 * [N. Fischer, A. Polak, and J. Schmidt, *3SUM Is Really Hard: A Real-to-Integer
-  Reduction*][FischerPolakSchmidt2026], §1.1 (p. 3), §2.2 (p. 9), and §5.2–§5.6 (Theorem 5.1,
+  Reduction*][FischerPolakSchmidt2026], §1.1 (pp. 2-3), §2.2 (p. 9), and §5.2-§5.6 (Theorem 5.1,
   Lemmas 5.3–5.10, Corollary 5.5, pp. 24–34).
 -/
 

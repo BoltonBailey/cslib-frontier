@@ -141,8 +141,8 @@ open scoped ENNReal NNReal
 
 section Framing
 
-/-- Reduction polynomial constant `0x87` for doubling in `GF(2^128)` (NIST SP 800-38B, Section 6.1;
-[C2SPXAES256GCM], Step 2). -/
+/-- Reduction polynomial constant `0x87` for doubling in `GF(2^128)` (NIST SP 800-38B, Section 5.3
+(used in Section 6.1); [C2SPXAES256GCM], Step 2). -/
 @[expose] def dblConst : BitVec 128 := 0x87#128
 
 /-- AES-CMAC `K1` doubling in `GF(2^128)` ([C2SPXAES256GCM], Step 2): left-shift by 1 bit and XOR

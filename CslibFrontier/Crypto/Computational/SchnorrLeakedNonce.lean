@@ -66,7 +66,8 @@ game and bound.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 21.2 (p. 861) and Section 19.2 (pp. 762–763).
+  Version 0.6][BonehShoup2023], Section 21.2 (pp. 858-866; "Erasing ephemeral data" remark on
+  p. 861) and Section 19.2 (pp. 762-770; Schnorr signing equation on pp. 762-763).
 -/
 
 public section

@@ -16,7 +16,7 @@ import Mathlib.Analysis.InnerProductSpace.Spectrum
 # Two-Projector Jordan Decomposition and Marriott–Watrous Alternating Measurements
 
 This module formalizes the linear-algebraic engine behind **Marriott–Watrous witness-preserving
-strong error reduction for `QMA`** ([MarriottWatrous2005], Section 3, Theorem 3.3, pp. 9-12;
+strong error reduction for `QMA`** ([MarriottWatrous2005], Section 3, Theorem 3.3, pp. 9-13;
 [Watrous2008], Section V.3).
 
 Given two orthogonal projections `P0, P1 : H →L[ℂ] H` on a finite-dimensional complex inner
@@ -71,7 +71,7 @@ string `transitionBits a` by `Y_0 = (a 0 == true)` and `Y_{t+1} = (a (t + 1) == 
 ## References
 
 * [C. Marriott, J. Watrous, *Quantum Arthur-Merlin games*][MarriottWatrous2005], Section 3,
-  Theorem 3.3 (pp. 9-12).
+  Theorem 3.3 (pp. 9-13).
 * [J. Watrous, *Quantum computational complexity*][Watrous2008], Section V.3.
 -/
 
@@ -351,7 +351,7 @@ private theorem altChain_eigenvec_form (π : ProjectorPair H) {ψ : H} {p : ℝ}
             cases bCur == bPrev <;> simp [pow_succ] <;> ring
 
 /-- **Marriott–Watrous exact i.i.d. `Bernoulli(p)` trajectory law** ([MarriottWatrous2005],
-Section 3, Theorem 3.3, pp. 9-12): for every unit eigenvector `ψ ∈ Im(P0)` of `Q = P0 * P1 * P0`
+Section 3, Theorem 3.3, pp. 9-13): for every unit eigenvector `ψ ∈ Im(P0)` of `Q = P0 * P1 * P0`
 with eigenvalue `p` (including `p = 0` and `p = 1`), the squared norm of `altChain a ψ` equals
 `p ^ w * (1 - p) ^ (T - w)` where `w` is the weight of `transitionBits a`. -/
 theorem norm_sq_altChain_eigenvec (π : ProjectorPair H) {ψ : H} {p : ℝ}
@@ -406,7 +406,7 @@ private theorem isSymmetric_acceptOpOnRange (π : ProjectorPair H) :
   rw [π.inner_P0_left, π.inner_P1_left, π.inner_P0_left]
 
 /-- **Spectral Bernoulli mixture theorem** ([MarriottWatrous2005], Section 3, Theorem 3.3,
-pp. 9-12): on a finite-dimensional Hilbert space `H`, `Im(P0)` admits an orthonormal eigenbasis
+pp. 9-13): on a finite-dimensional Hilbert space `H`, `Im(P0)` admits an orthonormal eigenbasis
 `{ψ_k}` of `Q` with eigenvalues `p_k ∈ [0, 1]` such that for **every** `ξ ∈ Im(P0)` and **every**
 outcome sequence `a : Fin T → Bool`,
 `‖altChain a ξ‖² = ∑ k, ‖⟪ψ_k, ξ⟫‖² * p_k ^ w * (1 - p_k) ^ (T - w)`. -/

@@ -47,7 +47,7 @@ caller.
 Neither source states the dichotomy as one numbered theorem; it is the case distinction of their
 proofs.
 
-* [DiakonikolasGopalanJaiswalServedioViola2010], Section 5 (arXiv:0902.3757v1, pp. 18–22): the
+* [DiakonikolasGopalanJaiswalServedioViola2010], Section 5 (arXiv:0902.3757v1, pp. 18-23): the
   critical index is Definition 5.1 (with `∞` in place of `n`), the small case is the proof of
   Theorem 5.3, and the large case is Lemma 5.5, Lemma 5.8 and display (⋆) in the proof of
   Theorem 5.4. For `τ = ε` and `t = 1/(8ε)` the window radius `2t σ_K` is the `σ_T/(4ε)` of (⋆) and
