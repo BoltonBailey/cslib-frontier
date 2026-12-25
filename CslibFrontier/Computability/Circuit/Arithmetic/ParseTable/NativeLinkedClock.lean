@@ -41,6 +41,17 @@ private theorem linked_ticks_le {p n links : ℕ} (count : links ≤ p * n) (w s
   linarith only [hl, Nat.zero_le ((7 * w + 9) * (p * k * 6)), Nat.zero_le (104 * k * p),
     Nat.zero_le (2 * n * p), Nat.zero_le (60 * p)]
 
+/-- With at most one link per slot, the linker pass and the full certificate check take at most
+`84 * w + 418` ticks per slot, plus 14 ticks per dense parameter and 21 fixed ticks. -/
+theorem pathTicks_le_of_links_le (w s : ℕ) {n p links : ℕ} (hn : 0 < n) (count : links ≤ p * n) :
+    pathTicks w s n (2 * n - 1) p links ≤
+      p * n * (84 * w + 418) + 14 * counterSpan (n * 2) s n + 21 := by
+  have h := NativeVerifier.pathTicks_parse_le w s n p hn
+  have hl := Nat.mul_le_mul_left 20 count
+  unfold pathTicks LinkerWords.ticks
+  rw [show p * n * (84 * w + 418) = p * n * (84 * w + 398) + 20 * (p * n) by ring]
+  omega
+
 /-- One reservation exponent covers every link count up to the number of slots. -/
 theorem exists_large_clock_of_links_le {b : ℝ} (hb : 0 < b) (processors : ℕ → ℕ)
     (hp : PolynomiallyBounded processors) : ∃ ρ : ℝ, 0 < ρ ∧ ρ < b ∧
