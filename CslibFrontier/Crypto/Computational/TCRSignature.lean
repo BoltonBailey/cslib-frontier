@@ -13,7 +13,7 @@ public import CslibFrontier.Crypto.Computational.OneWayToSignature
 public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
 import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -45,8 +45,11 @@ collisions. Instead, construction `(13.2)` of [BonehShoup2023], Section 13.2.1 (
   2. Signing `msg` at index `0` samples `k ← {0, 1}^{H.keyLen n}`, pads `(k, H.eval n k msg)` to an
      `otsParam H n`-bit word `otsMsg H n k (H.eval n k msg)`, signs that word under `S.sign otsk` to
      obtain `ots`, and returns `encProd encBits encBits (k, ots)`.
-  3. Verification at index `0` checks `k.length == H.keyLen n` and verifies `ots` on
-     `otsMsg H n k (H.eval n k msg)` under `otvk`, rejecting every index `u ≥ 1`.
+  3. Verification at index `0` checks canonical public-key framing
+     `encProd encUnary encBits (n, otvk) == pk`, canonical signature framing
+     `encProd encBits encBits (k, ots) == sig`, and `k.length == H.keyLen n`, and verifies `ots`
+     on `otsMsg H n k (H.eval n k msg)` under `otvk`, rejecting every index `u ≥ 1` and every
+     non-canonically framed public key or signature.
 
 * **Two-branch security reduction (`exists_reduction_indexedEufCmaGame_le`,
   `SignatureScheme.OneTimeEUFCMA.indexedEUFCMA_tcrSignature`)**: following the case split in the
@@ -101,6 +104,7 @@ collisions. Instead, construction `(13.2)` of [BonehShoup2023], Section 13.2.1 (
 
 ## Main results
 
+* `Cslib.Crypto.TCRSignature.verify_eq_true_iff`: canonical framing characterization of `verify`.
 * `Cslib.Crypto.TCRSignature.computableInPolyTime_simRun_comp`: `simRun` is computable in plain
   polynomial time for every finite-control `MultiTapePTM`.
 * `Cslib.Crypto.TCRSignature.isOraclePPT_oneTimeForger`,
@@ -285,17 +289,43 @@ noncomputable def sign (S : SignatureScheme) (H : KeyedHashFamily) (sk : List Bo
   else
     pure []
 
-/-- Verify `sig` on `msg` at index `u` under `pk`: require `u == 0`, `k.length == H.keyLen n`, and
+/-- Verify `sig` on `msg` at index `u` under `pk`: require canonical public-key framing
+`encProd encUnary encBits parsedPk == pk`, canonical signature framing
+`encProd encBits encBits parsedSig == sig`, `u == 0`, `k.length == H.keyLen n`, and
 `S.verify otvk (otsMsg H n k (H.eval n k msg)) ots`. -/
 @[expose]
 def verify (S : SignatureScheme) (H : KeyedHashFamily) (pk : List Bool) (u : ℕ)
     (msg sig : List Bool) : Bool :=
   let parsedPk := keyDecoder.decode pk
   let parsedSig := sigDecoder.decode sig
-  (u == 0) && (parsedSig.1.length == H.keyLen parsedPk.1) &&
+  (encProd encUnary encBits parsedPk == pk) &&
+    (encProd encBits encBits parsedSig == sig) &&
+    (u == 0) && (parsedSig.1.length == H.keyLen parsedPk.1) &&
     S.verify parsedPk.2
       (otsMsg H parsedPk.1 parsedSig.1 (H.eval parsedPk.1 parsedSig.1 msg))
       parsedSig.2
+
+/-- `verify S H pk u msg sig = true` holds if and only if `u = 0` and there exist `n`, `otvk`,
+`k`, and `ots` with canonical encodings `pk = encProd encUnary encBits (n, otvk)` and
+`sig = encProd encBits encBits (k, ots)`, `k.length = H.keyLen n`, and
+`S.verify otvk (otsMsg H n k (H.eval n k msg)) ots = true`. -/
+theorem verify_eq_true_iff (S : SignatureScheme) (H : KeyedHashFamily)
+    (pk : List Bool) (u : ℕ) (msg sig : List Bool) :
+    verify S H pk u msg sig = true ↔
+      u = 0 ∧
+        ∃ n otvk k ots,
+          pk = encProd encUnary encBits (n, otvk) ∧
+          sig = encProd encBits encBits (k, ots) ∧
+          k.length = H.keyLen n ∧
+          S.verify otvk (otsMsg H n k (H.eval n k msg)) ots = true := by
+  simp only [verify, Bool.and_eq_true, Bool.and_assoc, beq_iff_eq]
+  constructor
+  · rintro ⟨hpk, hsig, rfl, hk, hv⟩
+    exact ⟨rfl, (keyDecoder.decode pk).1, (keyDecoder.decode pk).2,
+      (sigDecoder.decode sig).1, (sigDecoder.decode sig).2, hpk.symm, hsig.symm, hk, hv⟩
+  · rintro ⟨rfl, n, otvk, k, ots, rfl, rfl, hk, hv⟩
+    simp only [keyDecoder.decode_enc, sigDecoder.decode_enc]
+    exact ⟨trivial, trivial, trivial, hk, hv⟩
 
 theorem keyGen_ppt (S : SignatureScheme) (H : KeyedHashFamily) :
     IsPPTOn encUnary (encProd encBits encBits) (keyGen S H) := by
@@ -310,6 +340,12 @@ theorem verify_polyTime (S : SignatureScheme) (H : KeyedHashFamily) :
     ComputableInPolyTime
       (fun p : List Bool × ℕ × List Bool × List Bool => verify S H p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd encBits encIndexedSignedMessage) encBool := by
+  have : ComputableInPolyTime
+      (fun w : List Bool => encProd encUnary encBits (keyDecoder.decode w))
+      encBits encBits := ComputableInPolyTime.encoding_comp (by fun_prop)
+  have : ComputableInPolyTime
+      (fun w : List Bool => encProd encBits encBits (sigDecoder.decode w))
+      encBits encBits := ComputableInPolyTime.encoding_comp (by fun_prop)
   realize_ppt [verify]
 
 theorem verify_sign (S : SignatureScheme) (H : KeyedHashFamily)
@@ -942,9 +978,9 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
     intro sample hsupp hwin
     supp_cases hsupp [μ] with ⟨keys, -, coins, -, hashKey, hhk, ots, -, rfl⟩
     have hhkLen := BitString.length_of_mem_support_uniformList hhk
-    simp only [winIdx, simPkOf, verify, keyDecoder.decode_enc, Bool.and_eq_true,
-      Bool.not_eq_true', Bool.and_assoc, beq_iff_eq] at hwin
-    obtain ⟨hnotSigned, hu0, hk'Len, hverifyS⟩ := hwin
+    simp only [winIdx, simPkOf, verify, keyDecoder.decode_enc, beq_self_eq_true, Bool.true_and,
+      Bool.and_eq_true, Bool.not_eq_true', Bool.and_assoc, beq_iff_eq] at hwin
+    obtain ⟨hnotSigned, -, hu0, hk'Len, hverifyS⟩ := hwin
     let out := finalOut keys coins hashKey ots
     let MStar := otsMsg H n (sigDecoder.decode out.2.2).1
       (H.eval n (sigDecoder.decode out.2.2).1 out.2.1)

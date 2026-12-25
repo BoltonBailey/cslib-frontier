@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.TCRSignature
 public import CslibFrontier.Crypto.Computational.WordSignature
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -926,8 +927,9 @@ private theorem winWordGame_imp_winSigGame_or_winTcrAt {k : ℕ} {Control : Type
   let MStar := otsMsg H n parsed.1 (H.eval n parsed.1 msig.1)
   let queriedS := res.2.map fun p => otsMsg H n p.2 (H.eval n p.2 p.1)
   simp only [winWordGame, replayWinOf, verify, simPkOf, keyDecoder.decode_enc,
-    Bool.and_eq_true, Bool.not_eq_true', beq_self_eq_true, Bool.true_and, beq_iff_eq] at hwin
-  obtain ⟨hnotQueried, hkStarLen, hverifyS⟩ := hwin
+    Bool.and_eq_true, Bool.not_eq_true', beq_self_eq_true, Bool.true_and, Bool.and_assoc,
+    beq_iff_eq] at hwin
+  obtain ⟨hnotQueried, -, hkStarLen, hverifyS⟩ := hwin
   by_cases hMemS : MStar ∈ queriedS
   · right
     obtain ⟨⟨mJ, kJ⟩, hpMem, hMEq⟩ := List.mem_map.mp hMemS
@@ -1101,7 +1103,8 @@ in polynomial time and above `H.keyLen n + H.digestLen n`) on the `otsParam H n`
 for `S` on all `otsParam H n`-bit words, which contain the encoded pairs, and the bound at `n` uses
 the advantage against `S` at `otsParam H n`, which is negligible in `n` since `otsParam H n ≥ n`
 (`TCRSignature.negligible_comp_otsParam`). The keys of the derived scheme also carry `n`; its
-signature is `(r, σ)`, and verification checks that `r` has `H.keyLen n` bits.
+signature is `(r, σ)`, and verification checks canonical framing of the public key and signature
+and that `r` has `H.keyLen n` bits.
 
 `H.TargetCollisionResistant` is Attack Game 8.5 and Definition 8.7 (pp. 337–338) with every word a
 message, and the conclusion is Attack Game 13.1 on every word: security on every message space of
