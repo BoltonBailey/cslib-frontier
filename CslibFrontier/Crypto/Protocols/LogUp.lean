@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Probability.PMF.Uniform
+public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Data.Fintype.Card
@@ -17,7 +18,6 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.RatFunc.AsPolynomial
 import CslibFrontier.Probability.PMF.PolynomialAgreement
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Grand-Product Multiset Check and LogUp Lookup Argument: Standalone Univariate Core
@@ -38,11 +38,15 @@ polynomial IOP / SNARK primitives:
    duplicate-free table `t`, and `ℕ`-valued multiplicities `m : Fin t.length → ℕ`, the lookup
    relation (`∀ x ∈ f, x ∈ t` and `∀ j, m j = f.count t[j]`) reduces to
    `∑ x ∈ f, (X + C x)⁻¹ = ∑ j, m j * (X + C t[j])⁻¹` in `RatFunc F` (`logUp_complete_ratFunc`,
-   `logUp_complete_eval`). Over a prime field `ZMod q`, clearing denominators yields soundness in
-   `RatFunc (ZMod q)` once `f.length < q` and `∀ j, m j < q` prevent characteristic-`q` wraparound
-   (`logUp_sound_zmod`), and a uniformly random pole-avoiding challenge `β : ZMod q` falsely accepts
-   an invalid witness with probability at most `((f.toFinset ∪ t.toFinset).card - 1) / q`
-   (`toOuterMeasure_logUp_eval_eq_le`).
+   `logUp_complete_eval`). Over any field `F` of characteristic `p` (`CharP F p`), clearing
+   denominators yields soundness in `RatFunc F` once `f.length < p` and `∀ j, m j < p` prevent
+   characteristic-`p` wraparound (`logUp_sound_of_charP`, specialized to `ZMod q` in
+   `logUp_sound_zmod`). Over a finite field `F`, a uniformly random pole-avoiding challenge `β : F`
+   falsely accepts with probability at most `((f.toFinset ∪ t.toFinset).card - 1) / |F|` whenever
+   some residue `logUpCoeff f t m a₀` is nonzero
+   (`toOuterMeasure_logUp_eval_eq_le_of_coeff_ne_zero`) or an invalid witness fails under
+   `CharP F p` (`toOuterMeasure_logUp_eval_eq_le_of_charP`, specialized to `ZMod q` in
+   `toOuterMeasure_logUp_eval_eq_le`).
 
 ## Scope
 
@@ -56,13 +60,17 @@ boundaries:
   `toOuterMeasure_grandProd_eval_eq_le` states the general `max a.length b.length / |F|` bound.
 * `logUpTableRat` and `logUpTableEval` take `ℕ`-typed multiplicities `m : Fin t.length → ℕ`: over
   `ZMod q`, `m j < q` covers all field elements, whereas over general extension fields `F`,
-  `logUp_sound_ratFunc` restricts multiplicities to prime-subfield images `(m j : F)`; moreover,
-  `toOuterMeasure_logUp_eval_eq_le` requires `t.Nodup` and `∀ j, m j < q` even in the out-of-table
-  branch `∃ x ∈ f, x ∉ t`.
-* `logUp_complete_eval` holds at poles `β = -x` only via Lean's `0⁻¹ = 0` convention, whereas
-  `toOuterMeasure_logUp_eval_eq_le` explicitly excludes poles
+  `logUp_sound_ratFunc` and `logUp_sound_of_charP` restrict multiplicities to prime-subfield images
+  `(m j : F)`; moreover, `toOuterMeasure_logUp_eval_eq_le_of_charP` and
+  `toOuterMeasure_logUp_eval_eq_le` require `t.Nodup` and `∀ j, m j < p` even in the out-of-table
+  branch `∃ x ∈ f, x ∉ t`, while `toOuterMeasure_logUp_eval_eq_le_of_coeff_ne_zero` drops `t.Nodup`
+  and `CharP` in favor of an explicit nonzero residue `logUpCoeff f t m a₀ ≠ 0`.
+* `logUp_complete_eval` and `logUp_complete_eval_map` hold at poles `β = -x` only via Lean's
+  `0⁻¹ = 0` convention, whereas `toOuterMeasure_logUp_eval_eq_le`,
+  `toOuterMeasure_logUp_eval_eq_le_of_charP`, and
+  `toOuterMeasure_logUp_eval_eq_le_of_coeff_ne_zero` explicitly exclude poles
   `(∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0)` (since `0⁻¹ = 0` lets invalid witnesses agree at
-  poles) and assumes `(f, t, m)` are fixed independently before `β` is sampled.
+  poles) and assume `(f, t, m)` are fixed independently before `β` is sampled.
 * Polynomial commitment schemes, IOP compilation, sumcheck over the boolean hypercube
   (cf. `Cslib.Interactive.Sumcheck`), and zero-knowledge blinding are out of scope.
 
@@ -75,6 +83,8 @@ boundaries:
 * `Cslib.Crypto.Protocols.LogUp.logUpWitnessEval`,
   `Cslib.Crypto.Protocols.LogUp.logUpTableEval`: the corresponding field evaluations at a random
   challenge `β : F`.
+* `Cslib.Crypto.Protocols.LogUp.logUpCoeff`: the rational-function residue
+  `(f.count a : F) - ∑ j, if t[j] = a then (m j : F) else 0` at pole `-a`.
 
 ## Main results
 
@@ -86,13 +96,19 @@ boundaries:
   bound `max a.length b.length / |F|` for the grand-product check.
 * `Cslib.Crypto.Protocols.LogUp.logUp_complete_ratFunc`,
   `Cslib.Crypto.Protocols.LogUp.logUp_complete_eval`,
+  `Cslib.Crypto.Protocols.LogUp.logUp_complete_eval_map`,
   `Cslib.Crypto.Protocols.LogUp.logUp_eval_eq_of_ratFunc_eq`: completeness in `RatFunc F` and at
-  any challenge `β : F`, plus unconditional `RatFunc`-to-evaluation agreement.
+  any challenge `β : F` (including under arbitrary projections `fp : α → F`), plus unconditional
+  `RatFunc`-to-evaluation agreement.
 * `Cslib.Crypto.Protocols.LogUp.logUp_sound_ratFunc`,
+  `Cslib.Crypto.Protocols.LogUp.logUp_sound_of_charP`,
   `Cslib.Crypto.Protocols.LogUp.logUp_sound_zmod`: rational-function soundness and full membership
-  plus multiplicity recovery over `ZMod q` under `f.length < q` and `∀ j, m j < q`.
-* `Cslib.Crypto.Protocols.LogUp.toOuterMeasure_logUp_eval_eq_le`: concrete challenge-soundness
-  bound `((f.toFinset ∪ t.toFinset).card - 1) / q` over uniform `β : ZMod q`.
+  plus multiplicity recovery over arbitrary `CharP F p` fields and `ZMod q` under `f.length < p`
+  and `∀ j, m j < p`.
+* `Cslib.Crypto.Protocols.LogUp.toOuterMeasure_logUp_eval_eq_le_of_coeff_ne_zero`,
+  `Cslib.Crypto.Protocols.LogUp.toOuterMeasure_logUp_eval_eq_le_of_charP`,
+  `Cslib.Crypto.Protocols.LogUp.toOuterMeasure_logUp_eval_eq_le`: concrete challenge-soundness
+  bounds `((f.toFinset ∪ t.toFinset).card - 1) / |F|` over finite fields and `ZMod q`.
 -/
 
 public section
@@ -225,9 +241,26 @@ theorem logUp_complete_eval {F : Type*} [Field F] [DecidableEq F] {f t : List F}
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [hm j]
 
+/-- **LogUp completeness under projection (field evaluation):** mapping every entry of a valid
+lookup `(f, t, m)` through any function `fp : α → F` preserves evaluation equality at every
+challenge `β : F`, even when `fp` collides distinct entries of `t`. -/
+theorem logUp_complete_eval_map {α F : Type*} [Field F] [DecidableEq α] {f t : List α}
+    {m : Fin t.length → ℕ} (ht : t.Nodup) (hmem : ∀ x ∈ f, x ∈ t)
+    (hm : ∀ j : Fin t.length, m j = f.count t[j]) (fp : α → F) (β : F) :
+    logUpWitnessEval (f.map fp) β =
+      logUpTableEval (t.map fp) (fun j => m (j.cast (List.length_map _))) β := by
+  unfold logUpWitnessEval logUpTableEval
+  rw [List.map_map, list_map_sum_eq_sum_count f t ht hmem]
+  refine Fintype.sum_equiv (finCongr (List.length_map fp).symm) _ _ fun j => ?_
+  simp only [Function.comp_apply, finCongr_apply, Fin.cast_cast, Fin.cast_eq_self, hm j,
+    Fin.getElem_fin, List.getElem_map, Fin.val_cast]
+
 section Soundness
 
-private def logUpCoeff {F : Type*} [Field F] [DecidableEq F]
+/-- The rational-function residue `(f.count a : F) - ∑ j, if t[j] = a then (m j : F) else 0` of
+`logUpWitnessRat f - logUpTableRat t m` at the pole `-a`. -/
+@[expose]
+def logUpCoeff {F : Type*} [Field F] [DecidableEq F]
     (f t : List F) (m : Fin t.length → ℕ) (a : F) : F :=
   (f.count a : F) - ∑ j : Fin t.length, if t[j] = a then (m j : F) else 0
 
@@ -399,21 +432,31 @@ theorem logUp_sound_ratFunc {F : Type*} [Field F] [DecidableEq F] {f t : List F}
     rw [← logUpClearedPoly_ratFunc_eq, heq, sub_self, zero_mul, map_zero]
   exact logUpCoeff_eq_zero_of_nodup ht (logUpCoeff_eq_zero_of_clearedPoly_eq_zero hpoly)
 
-private theorem logUp_lookup_of_mod_eq {q : ℕ} [Fact (Nat.Prime q)] {f t : List (ZMod q)}
-    {m : Fin t.length → ℕ} (hf : f.length < q) (hm : ∀ j : Fin t.length, m j < q)
-    (hmod : (∀ j : Fin t.length, (m j : ZMod q) = (f.count t[j] : ZMod q)) ∧
-      (∀ x ∈ f, x ∉ t → (f.count x : ZMod q) = 0)) :
+private theorem logUp_lookup_of_mod_eq {F : Type*} [Field F] [DecidableEq F] {p : ℕ} [CharP F p]
+    {f t : List F} {m : Fin t.length → ℕ} (hf : f.length < p) (hm : ∀ j : Fin t.length, m j < p)
+    (hmod : (∀ j : Fin t.length, (m j : F) = (f.count t[j] : F)) ∧
+      (∀ x ∈ f, x ∉ t → (f.count x : F) = 0)) :
     (∀ x ∈ f, x ∈ t) ∧ (∀ j : Fin t.length, m j = f.count t[j]) := by
   refine ⟨fun x hx => by_contra fun hnt => ?_, fun j => ?_⟩
-  · have hcast : ((f.count x : ℕ) : ZMod q) = ((0 : ℕ) : ZMod q) :=
+  · have hcast : ((f.count x : ℕ) : F) = ((0 : ℕ) : F) :=
       (hmod.right x hx hnt).trans Nat.cast_zero.symm
-    have hlt : f.count x < q := lt_of_le_of_lt List.count_le_length hf
-    rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt hlt,
-      Nat.zero_mod] at hcast
-    exact Nat.ne_of_gt (List.count_pos_iff.mpr hx) hcast
-  · have hcast := hmod.left j
-    have hlt : f.count t[j] < q := lt_of_le_of_lt List.count_le_length hf
-    rwa [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt (hm j), Nat.mod_eq_of_lt hlt] at hcast
+    have hlt : f.count x < p := lt_of_le_of_lt List.count_le_length hf
+    have hmod0 : f.count x ≡ 0 [MOD p] := (CharP.natCast_eq_natCast F p).mp hcast
+    rw [Nat.ModEq, Nat.mod_eq_of_lt hlt, Nat.zero_mod] at hmod0
+    exact Nat.ne_of_gt (List.count_pos_iff.mpr hx) hmod0
+  · have hlt : f.count t[j] < p := lt_of_le_of_lt List.count_le_length hf
+    have hmodj : m j ≡ f.count t[j] [MOD p] := (CharP.natCast_eq_natCast F p).mp (hmod.left j)
+    rwa [Nat.ModEq, Nat.mod_eq_of_lt (hm j), Nat.mod_eq_of_lt hlt] at hmodj
+
+/-- **LogUp characteristic-guarded soundness (`CharP F p`):** over any field `F` of characteristic
+`p`, if `t` is duplicate-free, `f.length < p`, `∀ j, m j < p`, and the LogUp identity holds in
+`RatFunc F`, then every witness element lies in `t` and every multiplicity equals `f.count t[j]`.
+-/
+theorem logUp_sound_of_charP {F : Type*} [Field F] [DecidableEq F] {p : ℕ} [CharP F p]
+    {f t : List F} {m : Fin t.length → ℕ} (ht : t.Nodup) (hf : f.length < p)
+    (hm : ∀ j : Fin t.length, m j < p) (heq : logUpWitnessRat f = logUpTableRat t m) :
+    (∀ x ∈ f, x ∈ t) ∧ (∀ j : Fin t.length, m j = f.count t[j]) :=
+  logUp_lookup_of_mod_eq (p := p) hf hm (logUp_sound_ratFunc ht heq)
 
 /-- **LogUp characteristic-guarded soundness (`ZMod q`):** over a prime field `ZMod q`, if `t` is
 duplicate-free, `f.length < q`, `∀ j, m j < q`, and the LogUp identity holds in `RatFunc (ZMod q)`,
@@ -422,7 +465,76 @@ theorem logUp_sound_zmod {q : ℕ} [Fact (Nat.Prime q)] {f t : List (ZMod q)}
     {m : Fin t.length → ℕ} (ht : t.Nodup) (hf : f.length < q) (hm : ∀ j : Fin t.length, m j < q)
     (heq : logUpWitnessRat f = logUpTableRat t m) :
     (∀ x ∈ f, x ∈ t) ∧ (∀ j : Fin t.length, m j = f.count t[j]) :=
-  logUp_lookup_of_mod_eq hf hm (logUp_sound_ratFunc ht heq)
+  logUp_sound_of_charP (p := q) ht hf hm heq
+
+private theorem toOuterMeasure_logUp_eval_eq_le_of_clearedPoly_ne_zero {F : Type*} [Field F]
+    [Fintype F] [DecidableEq F] {f t : List F} {m : Fin t.length → ℕ}
+    (hpoly_ne : logUpClearedPoly f t m ≠ 0) :
+    (PMF.uniformOfFintype F).toOuterMeasure
+      {β : F | (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
+        logUpWitnessEval f β = logUpTableEval t m β} ≤
+      (((f.toFinset ∪ t.toFinset).card - 1 : ℕ) : ℝ≥0∞) / Fintype.card F :=
+  PMF.toOuterMeasure_uniformOfFintype_le_of_eval_eq (R := F)
+    (p := logUpClearedPoly f t m) (q := 0) hpoly_ne
+    (logUpClearedPoly_natDegree_le f t m) (by simp)
+    (S := {β : F | (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
+      logUpWitnessEval f β = logUpTableEval t m β})
+    (fun β hβ => by
+      rcases hβ with ⟨hβf, hβt, heq⟩
+      have hβS : ∀ a ∈ f.toFinset ∪ t.toFinset, β + a ≠ 0 := by
+        intro a ha
+        rcases Finset.mem_union.mp ha with haf | hat
+        · exact hβf a (List.mem_toFinset.mp haf)
+        · exact hβt a (List.mem_toFinset.mp hat)
+      rw [← logUpClearedPoly_eval_eq f t m β hβS, heq, sub_self, zero_mul, eval_zero])
+
+private lemma logUpCoeff_eq_zero_of_notMem {F : Type*} [Field F] [DecidableEq F]
+    {f t : List F} {m : Fin t.length → ℕ} {a₀ : F}
+    (ha₀ : a₀ ∉ f.toFinset ∪ t.toFinset) :
+    logUpCoeff f t m a₀ = 0 := by
+  have hnf : a₀ ∉ f := fun h => ha₀ (Finset.mem_union_left _ (List.mem_toFinset.mpr h))
+  have hnt : a₀ ∉ t := fun h => ha₀ (Finset.mem_union_right _ (List.mem_toFinset.mpr h))
+  have hsum : (∑ j : Fin t.length, if t[j] = a₀ then (m j : F) else 0) = 0 :=
+    Finset.sum_eq_zero fun j _ =>
+      ite_eq_right fun (h : t[j] = a₀) => hnt (h ▸ List.getElem_mem j.isLt)
+  rw [logUpCoeff, List.count_eq_zero.mpr hnf, Nat.cast_zero, hsum, sub_zero]
+
+/-- **LogUp random-challenge soundness from a nonzero residue:** over any finite field `F`,
+whenever some `a₀ : F` has nonzero residue `logUpCoeff f t m a₀ ≠ 0` (without requiring
+`t.Nodup`), a uniformly random pole-avoiding challenge `β : F` equates `logUpWitnessEval f β` and
+`logUpTableEval t m β` with probability at most `((f.toFinset ∪ t.toFinset).card - 1) / |F|`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches sibling toOuterMeasure_logUp_eval_eq_le)
+theorem toOuterMeasure_logUp_eval_eq_le_of_coeff_ne_zero {F : Type*} [Field F] [Fintype F]
+    [DecidableEq F] {f t : List F} {m : Fin t.length → ℕ} {a₀ : F}
+    (hc : logUpCoeff f t m a₀ ≠ 0) :
+    (PMF.uniformOfFintype F).toOuterMeasure
+      {β : F | (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
+        logUpWitnessEval f β = logUpTableEval t m β} ≤
+      (((f.toFinset ∪ t.toFinset).card - 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  have ha₀ : a₀ ∈ f.toFinset ∪ t.toFinset := by_contra fun h => hc (logUpCoeff_eq_zero_of_notMem h)
+  exact toOuterMeasure_logUp_eval_eq_le_of_clearedPoly_ne_zero
+    (fun hzero => hc (logUpCoeff_eq_zero_of_clearedPoly_eq_zero hzero a₀ ha₀))
+
+/-- **LogUp concrete random-challenge soundness (`CharP F p`):** over any finite field `F` of
+characteristic `p`, for a duplicate-free table `t` with characteristic guards `f.length < p` and
+`∀ j, m j < p`, if the lookup witness is invalid (either an out-of-table entry exists or a
+multiplicity disagrees), then a uniformly random challenge `β : F` avoiding all witness and table
+poles falsely accepts with probability at most `((f.toFinset ∪ t.toFinset).card - 1) / |F|`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches sibling toOuterMeasure_logUp_eval_eq_le)
+theorem toOuterMeasure_logUp_eval_eq_le_of_charP {F : Type*} [Field F] [Fintype F]
+    [DecidableEq F] {p : ℕ} [CharP F p] {f t : List F} {m : Fin t.length → ℕ}
+    (ht : t.Nodup) (hf : f.length < p) (hm : ∀ j : Fin t.length, m j < p)
+    (hinvalid : (∃ x ∈ f, x ∉ t) ∨ (∃ j : Fin t.length, m j ≠ f.count t[j])) :
+    (PMF.uniformOfFintype F).toOuterMeasure
+      {β : F | (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
+        logUpWitnessEval f β = logUpTableEval t m β} ≤
+      (((f.toFinset ∪ t.toFinset).card - 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  refine toOuterMeasure_logUp_eval_eq_le_of_clearedPoly_ne_zero fun hzero => ?_
+  obtain ⟨hmem, hmult⟩ := logUp_lookup_of_mod_eq (p := p) hf hm
+    (logUpCoeff_eq_zero_of_nodup ht (logUpCoeff_eq_zero_of_clearedPoly_eq_zero hzero))
+  rcases hinvalid with ⟨x, hx, hnt⟩ | ⟨j, hj⟩
+  · exact hnt (hmem x hx)
+  · exact hj (hmult j)
 
 /-- **LogUp concrete random-challenge soundness:** for a duplicate-free table `t` over `ZMod q`
 with characteristic guards `f.length < q` and `∀ j, m j < q`, if the lookup witness is invalid
@@ -436,28 +548,7 @@ theorem toOuterMeasure_logUp_eval_eq_le {q : ℕ} [Fact (Nat.Prime q)] {f t : Li
       {β : ZMod q | (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
         logUpWitnessEval f β = logUpTableEval t m β} ≤
       (((f.toFinset ∪ t.toFinset).card - 1 : ℕ) : ℝ≥0∞) / q := by
-  have hpoly_ne : logUpClearedPoly f t m ≠ 0 := by
-    intro hzero
-    obtain ⟨hmem, hmult⟩ := logUp_lookup_of_mod_eq hf hm
-      (logUpCoeff_eq_zero_of_nodup ht (logUpCoeff_eq_zero_of_clearedPoly_eq_zero hzero))
-    rcases hinvalid with ⟨x, hx, hnt⟩ | ⟨j, hj⟩
-    · exact hnt (hmem x hx)
-    · exact hj (hmult j)
-  have hbound :=
-    PMF.toOuterMeasure_uniformOfFintype_le_of_eval_eq (R := ZMod q)
-      (p := logUpClearedPoly f t m) (q := 0) hpoly_ne
-      (logUpClearedPoly_natDegree_le f t m) (by simp)
-      (S := {β : ZMod q | (∀ x ∈ f, β + x ≠ 0) ∧ (∀ y ∈ t, β + y ≠ 0) ∧
-        logUpWitnessEval f β = logUpTableEval t m β})
-      (fun β hβ => by
-        rcases hβ with ⟨hβf, hβt, heq⟩
-        have hβS : ∀ a ∈ f.toFinset ∪ t.toFinset, β + a ≠ 0 := by
-          intro a ha
-          rcases Finset.mem_union.mp ha with haf | hat
-          · exact hβf a (List.mem_toFinset.mp haf)
-          · exact hβt a (List.mem_toFinset.mp hat)
-        rw [← logUpClearedPoly_eval_eq f t m β hβS, heq, sub_self, zero_mul, eval_zero])
-  simpa [ZMod.card] using hbound
+  simpa only [ZMod.card] using toOuterMeasure_logUp_eval_eq_le_of_charP (p := q) ht hf hm hinvalid
 
 end Soundness
 
