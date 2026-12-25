@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.MCSP.AntiChecker
 public import CslibFrontier.Computability.MCSP.NP
-import CslibFrontier.Foundations.Data.BitString.List
 
 /-!
 # Anti-checkers counted by circuit certificates
@@ -117,7 +116,8 @@ theorem filter_validCertificates_eq_filter_checkCertificateOn {n s : ℕ}
           (fun p => List.ofFn p.1) (fun p out => out == p.2) n s (List.ofFn w) = true) := by
   ext w
   rw [Finset.mem_filter, mem_validCertificates, Finset.mem_filter]
-  simp [checkCertificateOn, List.all_eq_true, certificateFunction]
+  simp [checkCertificateOn, validCertificate, evalCertificate, List.all_eq_true,
+    certificateFunction]
 
 private theorem certificate_strictMajority_ne {n s m : ℕ} {f : BooleanFunction n}
     (hf : m * s + complexity interpretation (single (strictMajority m)) <

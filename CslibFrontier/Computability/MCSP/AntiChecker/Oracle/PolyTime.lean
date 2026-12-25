@@ -110,7 +110,8 @@ private theorem rowsConsistent_ofFn (x : BitString (ℓ * certLength n s)) :
         (fun w y => evalCertificate n s (List.ofFn w) y) P) ℓ := by
   rw [rowsConsistent, BitString.listRows_ofFn, List.all_eq_true, BitString.mem_blockPower]
   simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, mem_consistent,
-    mem_validCertificates, checkCertificateOn, Bool.and_eq_true, List.all_eq_true, beq_iff_eq]
+    mem_validCertificates, checkCertificateOn, validCertificate, evalCertificate, Bool.and_eq_true,
+    List.all_eq_true, beq_iff_eq]
 
 private theorem hashesTo_ofFn {N : ℕ} (σ : List Bool) (y : BitString u) (x : BitString N) :
     hashesTo u N σ (List.ofFn y) (List.ofFn x) = true ↔

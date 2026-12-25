@@ -107,12 +107,13 @@ theorem mem_SetSplitting_iff_bipartition {x : SetSplittingInstance} :
 
 namespace SetSplitting
 
-/-- Check a candidate subset `A` of the declared ground set: every `s ∈ x.sets` meets both `A` and
-`x.ground \ A`. -/
+/-- Check a candidate subset `A` of the declared ground set: every element of `A` lies in
+`x.ground`, and every `s ∈ x.sets` meets both `A` and `x.ground \ A`. -/
 @[expose] def check (x : SetSplittingInstance) (A : List ℕ) : Bool :=
-  x.sets.all fun s =>
-    (s.any fun u => decide (u ∈ A)) &&
-      (s.any fun v => decide (v ∈ x.ground) && decide (v ∉ A))
+  (A.all fun u => decide (u ∈ x.ground)) &&
+    x.sets.all fun s =>
+      (s.any fun u => decide (u ∈ A)) &&
+        (s.any fun v => decide (v ∈ x.ground) && decide (v ∉ A))
 
 /-- Polynomial-time subset verifier for `SetSplitting`. -/
 @[expose] def verifier : SetSplittingInstance × List Bool → Bool :=
@@ -136,12 +137,13 @@ theorem computableInPolyTime_verifier :
 theorem isVerifier : ∀ a, a ∈ SetSplitting ↔
     ∃ w : List Bool, w.length = Polynomial.X.eval (encSetSplitting a).length ∧
     verifier (a, w) = true := by
-  refine isVerifier_subsetVerifier (fun x => ?_) fun x l _ _ => ?_
+  refine isVerifier_subsetVerifier (fun x => ?_) fun x l _ hl => ?_
   · rw [encSetSplitting_apply]
     have hle := length_le_length_encList encNat x.ground
     enc_len [Polynomial.eval_X]
   · simp only [Function.uncurry, check, List.all_eq_true, Bool.and_eq_true, List.any_eq_true,
       decide_eq_true_eq, List.mem_toFinset]
+    exact and_iff_right hl
 
 /-- **`SetSplitting` belongs to `NP`.** -/
 theorem mem_NP : SetSplitting ∈ NP encSetSplitting :=

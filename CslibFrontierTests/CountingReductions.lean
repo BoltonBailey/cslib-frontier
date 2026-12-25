@@ -195,6 +195,40 @@ example : split3.count = 6 := by
   rw [← SetSplittingInstance.modelCountOn_toDeclaredCNF hv]
   decide
 
+-- `SetSplitting.check` enforces `A ⊆ x.ground`: accepts valid ground subsets, rejects out-of-ground
+-- witnesses on NO-instances and on YES-instances, and rejects nonempty witnesses on empty ground.
+example :
+    SetSplitting.check split3 [0] = true ∧
+      SetSplitting.verifier (split3, [true, false, false]) = true ∧
+      SetSplitting.check ⟨[1], [[1, 2]]⟩ [2] = false ∧
+      SetSplitting.check split3 [0, 99] = false ∧
+      SetSplitting.check ⟨[], []⟩ [0] = false ∧
+      SetSplitting.check ⟨[], []⟩ [] = true := by
+  decide
+
+example : (⟨[1], [[1, 2]]⟩ : SetSplittingInstance) ∉ SetSplitting := by
+  rintro ⟨A, hAU, hsp⟩
+  obtain ⟨⟨u, hu, huA⟩, ⟨v, hv, hvU, hvA⟩⟩ := hsp [1, 2] (by simp)
+  have hu1 : u = 1 := by simpa using hAU u huA
+  have hv1 : v = 1 := by simpa using hvU
+  exact hvA (hv1 ▸ hu1 ▸ huA)
+
+-- Universal out-of-ground rejection and unconditional soundness for `SetSplitting.check`.
+example (x : SetSplittingInstance) (A : List ℕ) {u : ℕ} (hu : u ∈ A) (hnot : u ∉ x.ground) :
+    SetSplitting.check x A = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  simp only [SetSplitting.check, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  exact hnot (h.1 u hu)
+
+example (x : SetSplittingInstance) (A : List ℕ) (h : SetSplitting.check x A = true) :
+    x ∈ SetSplitting := by
+  simp only [SetSplitting.check, Bool.and_eq_true, List.all_eq_true, List.any_eq_true,
+    decide_eq_true_eq] at h
+  exact ⟨A.toFinset, fun v hv => h.1 v (List.mem_toFinset.mp hv), fun s hs => by
+    obtain ⟨⟨u, hu, huA⟩, ⟨v, hv, hvU, hvA⟩⟩ := h.2 s hs
+    exact ⟨⟨u, hu, List.mem_toFinset.mpr huA⟩, ⟨v, hv, hvU, mt List.mem_toFinset.mp hvA⟩⟩⟩
+
 /-! ### 7. Row 6: Constant-locality Boolean map preimage bijection -/
 
 /-- `2`-local map `(x₀, x₁) ↦ [x₀ && x₁]` targeting `[false]` (`3` preimages out of `4`). -/

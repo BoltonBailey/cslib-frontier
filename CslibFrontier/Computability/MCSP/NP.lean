@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.MCSP.Basic
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Circuit.Encoding.Layer
-import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -20,7 +19,6 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # MCSP is in NP
@@ -135,8 +133,9 @@ def evalCertificate (m S : ℕ) (w y : List Bool) : Bool :=
 the acceptance condition on a test and the circuit output on its input. -/
 def checkCertificateOn {α : Type} (tests : List α) (input : α → List Bool)
     (accept : α → Bool → Bool) (m S : ℕ) (w : List Bool) : Bool :=
-  validCertificate m S w &&
-    tests.all fun t => accept t (evalCertificate m S w (input t))
+  let c := readCertificate m S w
+  codeCheck signature m c.1 && decide (c.2 < m + c.1.length) &&
+    tests.all fun t => accept t (evalOutput (input t) c.1 c.2)
 
 /-- A certificate verifier on all `2 ^ m` inputs, parameterized by the acceptance condition on an
 input and the circuit output on that input. -/
@@ -152,8 +151,8 @@ theorem exists_circuit_of_checkCertificateOn {α : Type} {tests : List α}
       ∀ t ∈ tests, ∀ y : BitString m, input t = List.ofFn y →
         accept t (C.eval interpretation y 0) = true := by
   set r := readCertificate m S w
-  simp only [checkCertificateOn, validCertificate, evalCertificate, Bool.and_eq_true,
-    decide_eq_true_eq, List.all_eq_true, codeCheck_eq_true_iff] at hw
+  simp only [checkCertificateOn, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    codeCheck_eq_true_iff] at hw
   obtain ⟨⟨hcode, hout⟩, hall⟩ := hw
   have hsome : (Circuit.ofCode m 1 (r.1, [r.2]) : Option (Circuit signature _ 1)).isSome :=
     Circuit.isSome_ofCode_iff.2 ⟨hcode, rfl, by simpa using hout⟩
@@ -181,8 +180,7 @@ theorem exists_checkCertificateOn_append {α : Type} {tests : List α}
   have hcode := C.isCodeFrom_code
   refine ⟨certificate m S C.code.1 (C.outputs 0).toNat, length_certificate_code C hcS,
     fun extra => ?_⟩
-  simp only [checkCertificateOn, validCertificate, evalCertificate,
-    readCertificate_certificate_code_append C hcS,
+  simp only [checkCertificateOn, readCertificate_certificate_code_append C hcS,
     Bool.and_eq_true, codeCheck_eq_true_iff.2 hcode, decide_eq_true_eq, List.all_eq_true,
     true_and]
   refine ⟨by rw [Circuit.length_code_fst]; exact (C.outputs 0).toNat_lt, fun t ht => ?_⟩
@@ -219,7 +217,8 @@ theorem exists_circuit_of_validCertificate {n s : ℕ} {w : List Bool}
     ∃ C : Circuit signature n 1, C.size ≤ s ∧
       ∀ x : BitString n, C.eval interpretation x 0 = evalCertificate n s w (List.ofFn x) := by
   have hcheck : checkCertificate (fun y out => out == evalCertificate n s w y) n s w = true := by
-    simp [checkCertificate, checkCertificateOn, hw]
+    simp only [validCertificate, Bool.and_eq_true] at hw
+    simp [checkCertificate, checkCertificateOn, evalCertificate, hw.1, hw.2]
   obtain ⟨C, hcS, heval⟩ := exists_circuit_of_checkCertificate hcheck
   exact ⟨C, hcS, fun x => beq_iff_eq.1 (heval x)⟩
 
@@ -237,8 +236,8 @@ theorem exists_validCertificate_of_circuit {n s : ℕ} (C : Circuit signature n 
   rw [List.append_nil] at hw
   simp only [checkCertificate, checkCertificateOn, Bool.and_eq_true, List.all_eq_true,
     beq_iff_eq] at hw
-  refine ⟨w, hlen, hw.1, fun x => ?_⟩
-  simpa using hw.2 (List.ofFn x) (BitString.mem_enumList.2 List.length_ofFn)
+  refine ⟨w, hlen, by simp [validCertificate, hw.1.1, hw.1.2], fun x => ?_⟩
+  simpa [evalCertificate] using hw.2 (List.ofFn x) (BitString.mem_enumList.2 List.length_ofFn)
 
 /-- The verifier for MCSP: the certificate must describe a circuit on `n` inputs with at most
 `budget n s` gates (`readCertificate`) that agrees with the truth table on all `2 ^ n` inputs. -/
@@ -339,15 +338,18 @@ open ComputableInPolyTime
 
 /-- The verifier on the bits of a truth table, a threshold and a certificate, with the number of
 inputs read from the length of the table: `MCSP.verifier` on raw data
-(`Cslib.MCSP.verifier_eq_tableVerifier`), defined on every list of bits. -/
+(`Cslib.MCSP.verifier_eq_tableVerifier`), rejecting bit lists whose length is not a power of
+two. -/
 def tableVerifier : (List Bool × ℕ) × List Bool → Bool
   | ((T, s), w) =>
     let n := Nat.log 2 T.length
-    checkCertificate (fun y out => out == tableValue T y) n (sampleBudget n T.length s) w
+    decide (T.length = 2 ^ n) &&
+      checkCertificate (fun y out => out == tableValue T y) n (sampleBudget n T.length s) w
 
 theorem verifier_eq_tableVerifier (p : Instance × List Bool) :
     verifier p = tableVerifier ((List.ofFn p.1.table, p.1.threshold), p.2) := by
-  simp only [tableVerifier, List.length_ofFn, Nat.log_pow Nat.one_lt_two]
+  simp only [tableVerifier, List.length_ofFn, Nat.log_pow Nat.one_lt_two, decide_true,
+    Bool.true_and]
   rfl
 
 /-- The MCSP instance of a truth table of length `2 ^ m`. -/
@@ -439,7 +441,11 @@ theorem computableInPolyTime_checkCertificateOn {γ α : Type}
     ComputableInPolyTime
       (fun a => checkCertificateOn (tests a) input (accept a) (m a) (S a) (w a))
       encIn encBool := by
-  polytime [checkCertificateOn]
+  change ComputableInPolyTime
+    (fun a => validCertificate (m a) (S a) (w a) &&
+      (tests a).all fun t => accept a t (evalCertificate (m a) (S a) (w a) (input t)))
+    encIn encBool
+  polytime
 
 /-- A generic certificate verifier is computable in polynomial time when its acceptance condition
 is polynomial-time and the number of inputs is bounded by the input length. -/
@@ -510,9 +516,17 @@ theorem computableInPolyTime_checkCertificate_table {α : Type} {encT : List α 
 
 /-- The verifier on raw data is polynomial-time. -/
 theorem computableInPolyTime_tableVerifier : ComputableInPolyTime tableVerifier
-    (encProd (encProd encBits encNat) encBits) encBool :=
-  computableInPolyTime_checkCertificate_table (accept := fun T y out => out == tableValue T y)
+    (encProd (encProd encBits encNat) encBits) encBool := by
+  let encIn := encProd (encProd encBits encNat) encBits
+  have hlenU : ComputableInPolyTime (fun r : (List Bool × ℕ) × List Bool => r.1.1.length)
+      encIn encUnary := by polytime
+  have hpow : ComputableInPolyTime (fun r : (List Bool × ℕ) × List Bool =>
+      decide (r.1.1.length = 2 ^ Nat.log 2 r.1.1.length)) encIn encBool :=
+    decide_eq' (unary_to_binary.comp hlenU) (binary_two_pow.comp (by polytime))
+  have hcheck := computableInPolyTime_checkCertificate_table
+    (accept := fun T y out => out == tableValue T y)
     length_bits (fun _ => le_rfl) (by polytime)
+  exact (bool_and' hpow hcheck).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
 /-- The MCSP verifier is polynomial-time, on certificates of arbitrary length. -/
 theorem computableInPolyTime_verifier :
