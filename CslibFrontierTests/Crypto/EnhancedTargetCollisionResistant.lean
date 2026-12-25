@@ -9,14 +9,10 @@ module
 
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Nonce
 import CslibFrontier.Crypto.Protocols.MAC.GHASH
-import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Encrypted
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
 import CslibFrontier.Crypto.Negligible.Dyadic
-import Mathlib.Tactic.NormNum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Crypto.Computational.EnhancedTargetCollisionResistant
 import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
 import CslibFrontier.Probability.PMF.Bind
@@ -597,7 +593,8 @@ example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F
     exact cbcMacFamily_append_congr F
       (boundedBlockWordValid_spec.mp hl).1 (boundedBlockWordValid_spec.mp hr).1 hEq
   refine PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
-    (width := id) (ℓ := fun _ => 1) ?_ (fun key => length_cbcMacFamily hF.length_eq key [])
+    (width := id) (ℓ := fun _ => 1) ?_
+    (fun key => length_cbcMacFamily hF.length_eq key [] (dvd_zero _))
     hF .id' (.const 1) hExtend negligible_inv_two_pow
   exact hF.prefixFreePRF_cbcMac (.const 2)
 

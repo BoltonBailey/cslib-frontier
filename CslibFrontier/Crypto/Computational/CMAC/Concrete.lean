@@ -105,7 +105,7 @@ private theorem exists_prefixFreeReductions_cmacIndependentMasks
     (by realize_ppt) (by realize_ppt [boundedBitWordValid]) computableInPolyTime_cmacRpfWord
     (by realize_ppt) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
     (fun _ key _ msg hmsg => nonemptyBlockWordValid_cmacRpfWord key msg hmsg)
-    (fun k _ _ => length_cbcMacFamily hlen k _) hA
+    (fun k q hv => length_cbcMacFamily hlen k q (nonemptyBlockWordValid_spec.mp hv).2.1) hA
   refine ⟨B, C, hB, hC, fun n q hq => ?_⟩
   simpa only [div_eq_mul_inv] using hbound n q hq
 

@@ -59,11 +59,17 @@ example :
     cbcMacFamily xnorFamily [true, false] [false, false, false, true] = [false, true] := by
   decide
 
--- A suffix with a trailing partial block preserves this collision between aligned messages.
+-- An aligned suffix preserves equal nonempty tags, while an unaligned suffix fails closed to `[]`
+-- on both sides.
 example :
+    cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true]) =
+      cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true]) ∧
+    cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true, false]) = [] ∧
     cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true, true, false]) =
       cbcMacFamily xnorFamily [true, false] ([false, false, false, true] ++ [true, true, false]) :=
-  cbcMacFamily_append_congr xnorFamily (by decide) (by decide) (by decide)
+  ⟨cbcMacFamily_append_congr xnorFamily (by decide) (by decide) (by decide),
+    by decide,
+    cbcMacFamily_append_congr xnorFamily (by decide) (by decide) (by decide)⟩
 
 -- Only the final block is masked. Extra mask bits are ignored.
 example : PRF.xorLastBlockWord 2 [true, false, true] [true, true, false, true] =
@@ -101,21 +107,160 @@ example :
   rw [ofFn_blockCountBlock]
   decide
 
--- `cbcFixedBlockMAC` and `lengthPrependedBlockMAC` verify honest tags (`k n = 0` authenticates
--- `[]`).
+-- `cbcFixedBlockMAC` and `lengthPrependedBlockMAC` sign and verify honest fixed-block tags
+-- (`k n = 0` authenticates `[]`).
 example :
-    (cbcFixedBlockMAC (fun _ => 2) (ComputableInPolyTime.const 2) xnorFamily
-      (by unfold xnorFamily; polytime)).verify
-      [true, false] [false, false, false, true] [false, true] = true := by
-  rw [cbcFixedBlockMAC_verify]
-  decide
+    let hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => xnorFamily p.1 p.2)
+        (encProd encBits encBits) encBits := by unfold xnorFamily; polytime
+    let M := cbcFixedBlockMAC (fun _ => 2) (ComputableInPolyTime.const 2) xnorFamily hpoly
+    M.sign [true, false] [false, false, false, true] = pure [false, true] ∧
+      M.verify [true, false] [false, false, false, true] [false, true] = true := by
+  dsimp only
+  rw [cbcFixedBlockMAC_sign, cbcFixedBlockMAC_verify]
+  exact ⟨congrArg pure (by decide), by decide⟩
 
 example :
-    (lengthPrependedBlockMAC (fun _ => 0) (ComputableInPolyTime.const 0) xnorFamily
-      (by unfold xnorFamily; polytime)).verify
-      [true, false] [] [false, true] = true := by
-  rw [lengthPrependedBlockMAC_verify]
+    let hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => xnorFamily p.1 p.2)
+        (encProd encBits encBits) encBits := by unfold xnorFamily; polytime
+    let M := lengthPrependedBlockMAC (fun _ => 0) (ComputableInPolyTime.const 0) xnorFamily hpoly
+    M.sign [true, false] [] = pure [false, true] ∧
+      M.verify [true, false] [] [false, true] = true := by
+  dsimp only
+  rw [lengthPrependedBlockMAC_sign, lengthPrependedBlockMAC_verify]
+  exact ⟨congrArg pure (by decide), by decide⟩
+
+-- Negative regressions for short messages, trailing partial blocks, length extension, and
+-- nonempty messages under the empty key.
+example :
+    let hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => xnorFamily p.1 p.2)
+        (encProd encBits encBits) encBits := by unfold xnorFamily; polytime
+    let M1 := cbcFixedBlockMAC (fun _ => 1) (ComputableInPolyTime.const 1) xnorFamily hpoly
+    let L1 := lengthPrependedBlockMAC (fun _ => 1) (ComputableInPolyTime.const 1) xnorFamily hpoly
+    cbcMacFamily xnorFamily [true, false] [true] = [] ∧
+      M1.verify [true, false] [true] [false, false] = false ∧
+      M1.verify [true, false] [] [false, false] = false ∧
+      cbcMacFamily xnorFamily [true, false] ([false, false] ++ [true]) = [] ∧
+      lengthPrependedCbcMacFamily xnorFamily [true, false] ([false, false] ++ [true]) = [] ∧
+      M1.verify [true, false] ([false, false] ++ [true]) [false, true] = false ∧
+      L1.verify [true, false] ([false, false] ++ [true]) [true, false] = false ∧
+      M1.verify [true, false] [false, false] [false, true] = true ∧
+      M1.verify [true, false] ([false, false] ++ [false, true]) [false, true] = false ∧
+      M1.verify [] [true] [] = false ∧
+      L1.verify [] [true] [] = false := by
+  dsimp only
+  simp only [cbcFixedBlockMAC_verify, lengthPrependedBlockMAC_verify]
   decide
+
+-- Universal rejection of short nonempty messages (`0 < msg.length < sk.length`) across all
+-- block families and schedules, and of all short messages (`msg.length < sk.length`) when
+-- `0 < ℓ sk.length`.
+example (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (family : List Bool → List Bool → List Bool)
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (sk msg tag : List Bool) (hpos : 0 < msg.length) (hshort : msg.length < sk.length) :
+    cbcMacFamily family sk msg = [] ∧
+      (cbcFixedBlockMAC ℓ hℓ family hpoly).sign sk msg = pure [] ∧
+      (cbcFixedBlockMAC ℓ hℓ family hpoly).verify sk msg tag = false := by
+  have hndvd : ¬ sk.length ∣ msg.length := Nat.not_dvd_of_pos_of_lt hpos hshort
+  have hne : msg.length ≠ ℓ sk.length * sk.length := fun h =>
+    hndvd (h ▸ dvd_mul_left _ _)
+  refine ⟨cbcMacFamily_eq_nil_of_not_dvd family sk hndvd, ?_, ?_⟩
+  · simp [cbcFixedBlockMAC_sign, prfOracle, hne]
+  · simp [cbcFixedBlockMAC_verify, hne]
+
+example (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (family : List Bool → List Bool → List Bool)
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (sk msg tag : List Bool) (hpos : 0 < ℓ sk.length) (hshort : msg.length < sk.length) :
+    (cbcFixedBlockMAC ℓ hℓ family hpoly).sign sk msg = pure [] ∧
+      (cbcFixedBlockMAC ℓ hℓ family hpoly).verify sk msg tag = false := by
+  have hlt : msg.length < ℓ sk.length * sk.length :=
+    hshort.trans_le (Nat.le_mul_of_pos_left _ hpos)
+  have hne : msg.length ≠ ℓ sk.length * sk.length := Nat.ne_of_lt hlt
+  exact ⟨by simp [cbcFixedBlockMAC_sign, prfOracle, hne],
+    by simp [cbcFixedBlockMAC_verify, hne]⟩
+
+-- Universal rejection of trailing partial blocks (`0 < pad.length < sk.length`) across both
+-- word evaluators and both fixed-block MACs, separating `msg ++ pad` from `msg` for every
+-- length-preserving block family.
+example (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (family : List Bool → List Bool → List Bool)
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query : List Bool, query.length = key.length →
+      (family key query).length = key.length)
+    (sk msg pad tag : List Bool) (halign : sk.length ∣ msg.length)
+    (hpadPos : 0 < pad.length) (hpadLt : pad.length < sk.length) :
+    cbcMacWord family sk.length sk (msg ++ pad) = [] ∧
+      lengthPrependedCbcMacWord family sk.length sk (msg ++ pad) = [] ∧
+      cbcMacFamily family sk (msg ++ pad) ≠ cbcMacFamily family sk msg ∧
+      lengthPrependedCbcMacFamily family sk (msg ++ pad) ≠
+        lengthPrependedCbcMacFamily family sk msg ∧
+      (cbcFixedBlockMAC ℓ hℓ family hpoly).verify sk (msg ++ pad) tag = false ∧
+      (lengthPrependedBlockMAC ℓ hℓ family hpoly).verify sk (msg ++ pad) tag = false := by
+  have hn : 0 < sk.length := lt_trans hpadPos hpadLt
+  have hndvd : ¬ sk.length ∣ (msg ++ pad).length := by
+    rw [List.length_append, Nat.dvd_add_right halign]
+    exact Nat.not_dvd_of_pos_of_lt hpadPos hpadLt
+  have hne : (msg ++ pad).length ≠ ℓ sk.length * sk.length := fun h =>
+    hndvd (h ▸ dvd_mul_left _ _)
+  have hcbcNil := cbcMacWord_eq_nil_of_not_dvd family sk hndvd
+  have hlpWordNil := lengthPrependedCbcMacWord_eq_nil_of_not_dvd family sk hndvd
+  have hlpNil := lengthPrependedCbcMacFamily_eq_nil_of_not_dvd family sk hndvd
+  have hcbcNe : cbcMacFamily family sk (msg ++ pad) ≠ cbcMacFamily family sk msg := fun h => by
+    have hl := congrArg List.length h
+    rw [cbcMacFamily, hcbcNil, length_cbcMacFamily hlen sk msg halign] at hl
+    simp only [List.length_nil] at hl
+    omega
+  have hlpNe : lengthPrependedCbcMacFamily family sk (msg ++ pad) ≠
+      lengthPrependedCbcMacFamily family sk msg := fun h => by
+    have hl := congrArg List.length h
+    rw [hlpNil, length_lengthPrependedCbcMacFamily hlen sk msg halign] at hl
+    simp only [List.length_nil] at hl
+    omega
+  exact ⟨hcbcNil, hlpWordNil, hcbcNe, hlpNe,
+    by simp only [cbcFixedBlockMAC_verify, beq_false_of_ne hne, Bool.false_and],
+    by simp only [lengthPrependedBlockMAC_verify, beq_false_of_ne hne, Bool.false_and]⟩
+
+-- Universal rejection of 1-to-2-block length-extension forgeries on `cbcFixedBlockMAC` when
+-- `ℓ sk.length = 1`.
+example (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (family : List Bool → List Bool → List Bool)
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query : List Bool, query.length = key.length →
+      (family key query).length = key.length)
+    (sk : List Bool) (hskPos : 0 < sk.length) (h1 : ℓ sk.length = 1) :
+    let m₀ := List.replicate sk.length false
+    let tag := cbcMacFamily family sk m₀
+    (cbcFixedBlockMAC ℓ hℓ family hpoly).verify sk m₀ tag = true ∧
+      (cbcFixedBlockMAC ℓ hℓ family hpoly).verify sk (m₀ ++ tag) tag = false := by
+  intro m₀ tag
+  have htagLen : tag.length = sk.length :=
+    length_cbcMacFamily hlen sk m₀ (by simp [m₀])
+  have hne : (m₀ ++ tag).length ≠ ℓ sk.length * sk.length := by
+    simp only [List.length_append, htagLen, h1, m₀, List.length_replicate, one_mul]
+    omega
+  exact ⟨by simp [cbcFixedBlockMAC_verify, h1, m₀, tag],
+    by simp only [cbcFixedBlockMAC_verify, beq_false_of_ne hne, Bool.false_and]⟩
+
+-- Universal rejection of nonempty messages under the empty key `sk = []` across both MACs.
+example (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
+    (family : List Bool → List Bool → List Bool)
+    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (msg tag : List Bool) (hne : msg ≠ []) :
+    (cbcFixedBlockMAC ℓ hℓ family hpoly).sign [] msg = pure [] ∧
+      (cbcFixedBlockMAC ℓ hℓ family hpoly).verify [] msg tag = false ∧
+      (lengthPrependedBlockMAC ℓ hℓ family hpoly).sign [] msg = pure [] ∧
+      (lengthPrependedBlockMAC ℓ hℓ family hpoly).verify [] msg tag = false := by
+  have hlenNe : msg.length ≠ 0 := List.length_pos_of_ne_nil hne |>.ne'
+  exact ⟨by simp [cbcFixedBlockMAC_sign, prfOracle, hlenNe],
+    by simp [cbcFixedBlockMAC_verify, hlenNe],
+    by simp [lengthPrependedBlockMAC_sign, prfOracle, hlenNe],
+    by simp [lengthPrependedBlockMAC_verify, hlenNe]⟩
 
 -- Subtle boundary 1: malformed (non-block-aligned or overlong or empty-for-basic-CBC) oracle
 -- queries return `[]` without invoking the keyed family or recording a MAC query.

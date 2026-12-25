@@ -91,7 +91,9 @@ theorem advantage_cbcMac_fixedBlock_le {family : List Bool → List Bool → Lis
     exact zero_le
   · have hsub := nonemptyBlockWordValid_of_length_eq (width := id) hn (hpos hn)
     rw [← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
-        (fun key _ _ => length_cbcMacFamily hlen key _) hsub adversary,
+        (fun key query hv =>
+          length_cbcMacFamily hlen key query (PRF.nonemptyBlockWordValid_spec.mp hv).2.1)
+        hsub adversary,
       ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub adversary]
     exact advantage_cbcMac_le hlen ℓ _
       (isQueryBounded_restrictLengthDistinguisher _ adversary hq)

@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.MAC
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.LengthPrepending
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle -- shake: keep
 public import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List.Rows
@@ -21,7 +21,7 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
@@ -114,6 +114,9 @@ CBC-MAC through `GuardedGame` precomposition onto basic prefix-free CBC-MAC, com
 
 ## Main results
 
+* `cbcMacWord_eq_nil_of_not_dvd`, `cbcMacFamily_eq_nil_of_not_dvd`,
+  `lengthPrependedCbcMacWord_eq_nil_of_not_dvd`, `lengthPrependedCbcMacFamily_eq_nil_of_not_dvd`:
+  unaligned words fail closed to `[]`.
 * `cbcMacWord_append_block`: one-step chaining on aligned words.
 * `cbcMacFamily_append_congr`: appending a common suffix to aligned messages preserves equal tags.
 
@@ -174,15 +177,28 @@ open scoped NNReal ENNReal
 /-! ### Section 1: Word-Level Basic and Length-Prepended CBC-MAC -/
 
 /-- Word-level basic CBC-MAC ([BonehShoup2023], Section 6.4.1, Figure 6.3a, printed p. 226):
-starting from the `n`-bit zero block `List.replicate n false`, XOR the chaining block with each
-`n`-bit block of `msg` and apply `family key` truncated to `n` bits. Truncating step outputs keeps
-the chaining state bounded on all inputs while leaving `n`-bit block evaluations unchanged. -/
+on block-aligned inputs (`n ∣ msg.length`), starting from the `n`-bit zero block
+`List.replicate n false`, XOR the chaining block with each `n`-bit block of `msg` and apply
+`family key` truncated to `n` bits; unaligned inputs (`msg.length % n ≠ 0`) fail closed to `[]`.
+Truncating step outputs keeps the chaining state bounded on all inputs while leaving `n`-bit
+block evaluations unchanged. -/
 @[expose]
 def cbcMacWord (family : List Bool → List Bool → List Bool) (n : ℕ)
     (key msg : List Bool) : List Bool :=
-  (BitString.listRows (msg.length / n) n msg).foldl
-    (fun state block => (family key (List.zipWith xor state block)).take n)
-    (List.replicate n false)
+  if msg.length % n == 0 then
+    (BitString.listRows (msg.length / n) n msg).foldl
+      (fun state block => (family key (List.zipWith xor state block)).take n)
+      (List.replicate n false)
+  else
+    []
+
+/-- Unaligned inputs (`¬ n ∣ msg.length`) fail closed to `[]` under `cbcMacWord`. -/
+theorem cbcMacWord_eq_nil_of_not_dvd (family : List Bool → List Bool → List Bool) {n : ℕ}
+    (key : List Bool) {msg : List Bool} (hmsg : ¬ n ∣ msg.length) :
+    cbcMacWord family n key msg = [] := by
+  have hmod : (msg.length % n == 0) = false :=
+    beq_false_of_ne (mt Nat.dvd_of_mod_eq_zero hmsg)
+  simp only [cbcMacWord, hmod, Bool.false_eq_true, ↓reduceIte]
 
 /-- Appending one full block to an aligned word advances the CBC-MAC state by one step.
 In particular, equal tags stay equal after appending the same block, the CBC-MAC extension
@@ -192,10 +208,14 @@ theorem cbcMacWord_append_block (family : List Bool → List Bool → List Bool)
     (hblock : block.length = n) :
     cbcMacWord family n key (msg ++ block) =
       (family key (List.zipWith xor (cbcMacWord family n key msg) block)).take n := by
+  have halign : n ∣ (msg ++ block).length := by
+    rw [List.length_append, hblock]
+    exact dvd_add hmsg (dvd_refl n)
   have hrow : BitString.listRows (block.length / n) n block = [block] := by
     simpa only [List.length_singleton, List.flatten_singleton, hblock, Nat.div_self hn] using
       BitString.listRows_flatten [block] fun _ hm => (List.mem_singleton.mp hm) ▸ hblock
-  simp only [cbcMacWord, BitString.listRows_append_aligned hmsg, hrow,
+  simp only [cbcMacWord, Nat.mod_eq_zero_of_dvd hmsg, Nat.mod_eq_zero_of_dvd halign,
+    beq_self_eq_true, ↓reduceIte, BitString.listRows_append_aligned hmsg, hrow,
     List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 /-- Keyed-family presentation of basic CBC-MAC at block width `key.length`. -/
@@ -203,29 +223,66 @@ theorem cbcMacWord_append_block (family : List Bool → List Bool → List Bool)
 def cbcMacFamily (family : List Bool → List Bool → List Bool) (key msg : List Bool) : List Bool :=
   cbcMacWord family key.length key msg
 
+/-- Unaligned inputs (`¬ key.length ∣ msg.length`) fail closed to `[]` under `cbcMacFamily`. -/
+theorem cbcMacFamily_eq_nil_of_not_dvd (family : List Bool → List Bool → List Bool)
+    (key : List Bool) {msg : List Bool} (hmsg : ¬ key.length ∣ msg.length) :
+    cbcMacFamily family key msg = [] :=
+  cbcMacWord_eq_nil_of_not_dvd family key hmsg
+
 /-- Equal CBC-MAC tags on aligned messages remain equal after appending any common suffix. -/
 theorem cbcMacFamily_append_congr (family : List Bool → List Bool → List Bool)
     {key left right suffix : List Bool} (hLeft : key.length ∣ left.length)
     (hRight : key.length ∣ right.length)
     (hEq : cbcMacFamily family key left = cbcMacFamily family key right) :
     cbcMacFamily family key (left ++ suffix) = cbcMacFamily family key (right ++ suffix) := by
-  simp only [cbcMacFamily, cbcMacWord] at hEq ⊢
-  rw [BitString.listRows_append_aligned hLeft, BitString.listRows_append_aligned hRight,
-    List.foldl_append, List.foldl_append, hEq]
+  by_cases hSuf : key.length ∣ suffix.length
+  · have hL : key.length ∣ (left ++ suffix).length := by
+      rw [List.length_append]
+      exact dvd_add hLeft hSuf
+    have hR : key.length ∣ (right ++ suffix).length := by
+      rw [List.length_append]
+      exact dvd_add hRight hSuf
+    simp only [cbcMacFamily, cbcMacWord, Nat.mod_eq_zero_of_dvd hLeft,
+      Nat.mod_eq_zero_of_dvd hRight, Nat.mod_eq_zero_of_dvd hL, Nat.mod_eq_zero_of_dvd hR,
+      beq_self_eq_true, ↓reduceIte] at hEq ⊢
+    rw [BitString.listRows_append_aligned hLeft, BitString.listRows_append_aligned hRight,
+      List.foldl_append, List.foldl_append, hEq]
+  · have hL : ¬ key.length ∣ (left ++ suffix).length := by
+      rwa [List.length_append, Nat.dvd_add_right hLeft]
+    have hR : ¬ key.length ∣ (right ++ suffix).length := by
+      rwa [List.length_append, Nat.dvd_add_right hRight]
+    rw [cbcMacFamily_eq_nil_of_not_dvd family key hL,
+      cbcMacFamily_eq_nil_of_not_dvd family key hR]
 
 /-- Word-level length-prepended CBC-MAC ([BonehShoup2023], Section 6.6.1, Method 1,
 printed p. 235): prepend the `n`-bit binary block count `msg.length / n` and evaluate
-`cbcMacWord`. -/
+`cbcMacWord`. Unaligned inputs (`msg.length % n ≠ 0`) fail closed to `[]`. -/
 @[expose]
 def lengthPrependedCbcMacWord (family : List Bool → List Bool → List Bool) (n : ℕ)
     (key msg : List Bool) : List Bool :=
   cbcMacWord family n key (prependLengthWord n msg)
+
+/-- Unaligned inputs (`¬ n ∣ msg.length`) fail closed to `[]` under
+`lengthPrependedCbcMacWord`. -/
+theorem lengthPrependedCbcMacWord_eq_nil_of_not_dvd (family : List Bool → List Bool → List Bool)
+    {n : ℕ} (key : List Bool) {msg : List Bool} (hmsg : ¬ n ∣ msg.length) :
+    lengthPrependedCbcMacWord family n key msg = [] := by
+  refine cbcMacWord_eq_nil_of_not_dvd family key ?_
+  rwa [prependLengthWord, List.length_append, BitString.length_lowBits,
+    Nat.dvd_add_right (dvd_refl n)]
 
 /-- Keyed-family presentation of length-prepended CBC-MAC at block width `key.length`. -/
 @[expose]
 def lengthPrependedCbcMacFamily (family : List Bool → List Bool → List Bool)
     (key msg : List Bool) : List Bool :=
   lengthPrependedCbcMacWord family key.length key msg
+
+/-- Unaligned inputs (`¬ key.length ∣ msg.length`) fail closed to `[]` under
+`lengthPrependedCbcMacFamily`. -/
+theorem lengthPrependedCbcMacFamily_eq_nil_of_not_dvd (family : List Bool → List Bool → List Bool)
+    (key : List Bool) {msg : List Bool} (hmsg : ¬ key.length ∣ msg.length) :
+    lengthPrependedCbcMacFamily family key msg = [] :=
+  lengthPrependedCbcMacWord_eq_nil_of_not_dvd family key hmsg
 
 private theorem foldl_cbcStep_length {g : List Bool → List Bool} {n : ℕ}
     (hg : ∀ x : List Bool, x.length = n → (g x).length = n)
@@ -238,38 +295,43 @@ private theorem foldl_cbcStep_length {g : List Bool → List Bool} {n : ℕ}
     have hgLen := hg (List.zipWith xor state m) (by simp [hstate, hms m List.mem_cons_self])
     exact ih (by simp [hgLen]) fun b hb => hms b (List.mem_cons_of_mem _ hb)
 
-/-- When `family key` maps `n`-bit blocks to `n`-bit blocks, `cbcMacWord` always outputs `n`
-bits. -/
+/-- When `family key` maps `n`-bit blocks to `n`-bit blocks, `cbcMacWord` outputs `n` bits on every
+block-aligned message (`n ∣ msg.length`). -/
 theorem length_cbcMacWord {family : List Bool → List Bool → List Bool} {n : ℕ} {key : List Bool}
-    (hlen : ∀ x : List Bool, x.length = n → (family key x).length = n) (msg : List Bool) :
-    (cbcMacWord family n key msg).length = n :=
-  foldl_cbcStep_length hlen (List.length_replicate)
+    (hlen : ∀ x : List Bool, x.length = n → (family key x).length = n) (msg : List Bool)
+    (hmsg : n ∣ msg.length) :
+    (cbcMacWord family n key msg).length = n := by
+  simp only [cbcMacWord, Nat.mod_eq_zero_of_dvd hmsg, beq_self_eq_true, ↓reduceIte]
+  exact foldl_cbcStep_length hlen List.length_replicate
     (fun _ hm => BitString.length_of_mem_listRows hm)
 
-/-- When `family` is length-preserving, `cbcMacFamily family key msg` has `key.length` bits. -/
+/-- When `family` is length-preserving, `cbcMacFamily family key msg` has `key.length` bits on
+every block-aligned message (`key.length ∣ msg.length`). -/
 theorem length_cbcMacFamily {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
-    (key msg : List Bool) :
+    (key msg : List Bool) (hmsg : key.length ∣ msg.length) :
     (cbcMacFamily family key msg).length = key.length :=
-  length_cbcMacWord (hlen key) msg
+  length_cbcMacWord (hlen key) msg hmsg
 
 /-- When `family key` maps `n`-bit blocks to `n`-bit blocks, `lengthPrependedCbcMacWord` outputs `n`
-bits. -/
+bits on every block-aligned message (`n ∣ msg.length`). -/
 theorem length_lengthPrependedCbcMacWord {family : List Bool → List Bool → List Bool} {n : ℕ}
     {key : List Bool} (hlen : ∀ x : List Bool, x.length = n → (family key x).length = n)
-    (msg : List Bool) :
+    (msg : List Bool) (hmsg : n ∣ msg.length) :
     (lengthPrependedCbcMacWord family n key msg).length = n :=
-  length_cbcMacWord hlen (prependLengthWord n msg)
+  length_cbcMacWord hlen (prependLengthWord n msg) (by
+    rw [prependLengthWord, List.length_append, BitString.length_lowBits]
+    exact dvd_add (dvd_refl n) hmsg)
 
 /-- When `family` is length-preserving, `lengthPrependedCbcMacFamily family key msg` has
-`key.length` bits. -/
+`key.length` bits on every block-aligned message (`key.length ∣ msg.length`). -/
 theorem length_lengthPrependedCbcMacFamily {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
-    (key msg : List Bool) :
+    (key msg : List Bool) (hmsg : key.length ∣ msg.length) :
     (lengthPrependedCbcMacFamily family key msg).length = key.length :=
-  length_lengthPrependedCbcMacWord (hlen key) msg
+  length_lengthPrependedCbcMacWord (hlen key) msg hmsg
 
 @[local fun_prop]
 private theorem computableInPolyTime_cbcMacWord_with
@@ -282,17 +344,23 @@ private theorem computableInPolyTime_cbcMacWord_with
     (hmsg : ComputableInPolyTime msg input encBits) :
     ComputableInPolyTime (fun a => cbcMacWord family (width a) (key a) (msg a))
       input encBits := by
-  exact ComputableInPolyTime.foldlWith_of_bounded_growth
-    (encA := encBits) (encL := encList encBits) (encP := encProd encUnary encBits) (encB := encBits)
-    (par := fun a => (width a, key a))
-    (list := fun a => BitString.listRows ((msg a).length / width a) (width a) (msg a))
-    (init := fun a => List.replicate (width a) false)
-    (step := fun wk state block => (family wk.2 (List.zipWith xor state block)).take wk.1)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (growth := fun a => width a) hwidth.polyBounded
-    (fun a state block _ => by
-      simp only [encBits_apply]
-      exact (List.length_take_le _ _).trans (Nat.le_add_left _ _))
+  have hfold : ComputableInPolyTime
+      (fun a => (BitString.listRows ((msg a).length / width a) (width a) (msg a)).foldl
+        (fun state block => (family (key a) (List.zipWith xor state block)).take (width a))
+        (List.replicate (width a) false)) input encBits :=
+    ComputableInPolyTime.foldlWith_of_bounded_growth
+      (encA := encBits) (encL := encList encBits) (encP := encProd encUnary encBits)
+      (encB := encBits)
+      (par := fun a => (width a, key a))
+      (list := fun a => BitString.listRows ((msg a).length / width a) (width a) (msg a))
+      (init := fun a => List.replicate (width a) false)
+      (step := fun wk state block => (family wk.2 (List.zipWith xor state block)).take wk.1)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (growth := fun a => width a) hwidth.polyBounded
+      (fun a state block _ => by
+        simp only [encBits_apply]
+        exact (List.length_take_le _ _).trans (Nat.le_add_left _ _))
+  realize_ppt [cbcMacWord]
 
 /-- `cbcMacFamily family` is computable in deterministic polynomial time whenever `family` is. -/
 theorem computableInPolyTime_cbcMacFamily
@@ -338,13 +406,14 @@ private theorem foldl_cbcStep_map_ofFn {n : ℕ} {f : List Bool → List Bool}
 private theorem cbcMacWord_eq_ofFn_cbcMacBlocks {n : ℕ} {f : List Bool → List Bool}
     {g : BitString n → BitString n}
     (hfg : ∀ x : BitString n, (f (List.ofFn x)).take n = List.ofFn (g x))
-    (msg : List Bool) :
+    {msg : List Bool} (hmsg : n ∣ msg.length) :
     cbcMacWord (fun _ => f) n [] msg =
       List.ofFn (cbcMacBlocks g 0 (BitString.toBlocks n msg)) := by
   have hzero : List.replicate n false = List.ofFn (0 : BitString n) := by
     refine List.ext_getElem (by simp) fun i _ _ => ?_
     simp [OfNat.ofNat, Zero.zero]
-  rw [cbcMacWord, BitString.listRows_eq_map_ofFn_toBlocks, hzero]
+  simp only [cbcMacWord, Nat.mod_eq_zero_of_dvd hmsg, beq_self_eq_true, ↓reduceIte,
+    BitString.listRows_eq_map_ofFn_toBlocks, hzero]
   exact foldl_cbcStep_map_ofFn hfg 0 _
 
 /-! ### Section 3: Typed Codec Bridge to `CBCOracleSpec` -/
@@ -568,11 +637,15 @@ def cbcMacStep (n : ℕ) :
         ProbOracleComp.query ((), List.zipWith xor state (blocks.headD [])))
 
 /-- Compute `cbcMacWord` of `msg` from a function oracle using one `n`-truncated oracle query per
-`n`-bit block of `msg`, starting from `List.replicate n false`. -/
+`n`-bit block of `msg`, starting from `List.replicate n false`, and failing closed to `pure []`
+on unaligned inputs (`msg.length % n ≠ 0`). -/
 def cbcMacQueries (n : ℕ) (msg : List Bool) : FunctionOracleComp Unit (List Bool) :=
-  let blocks := BitString.listRows (msg.length / n) n msg
-  Prod.snd <$>
-    OracleComp.iterate blocks.length (cbcMacStep n) (blocks, List.replicate n false)
+  if msg.length % n == 0 then
+    let blocks := BitString.listRows (msg.length / n) n msg
+    Prod.snd <$>
+      OracleComp.iterate blocks.length (cbcMacStep n) (blocks, List.replicate n false)
+  else
+    pure []
 
 /-- Against any deterministic oracle `g`, `cbcMacQueries n msg` computes `cbcMacWord` for `g`. -/
 theorem run_cbcMacQueries {n : ℕ} (g : List Bool → List Bool) (msg : List Bool) :
@@ -589,7 +662,10 @@ theorem run_cbcMacQueries {n : ℕ} (g : List Bool → List Bool) (msg : List Bo
       simp only [cbcMacStep, List.headD_cons, List.tail_cons, ProbOracleComp.run_map,
         ProbOracleComp.run_query, map_pure, pure_bind, List.foldl_cons]
       exact ih _
-  rw [cbcMacQueries, ProbOracleComp.run_map, hloop, map_pure, cbcMacWord]
+  unfold cbcMacQueries cbcMacWord
+  split_ifs
+  · rw [ProbOracleComp.run_map, hloop, map_pure]
+  · rfl
 
 private theorem isOraclePPTOn_cbcMacQueries :
     IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
@@ -610,7 +686,8 @@ private theorem isOraclePPTOn_cbcMacQueries :
       have htake := List.length_take_le a.1 raw
       simp only [EState, length_encProd, encBits_apply]
       omega)
-  exact IsOraclePPTOn.map hloop (f := Prod.snd) (by realize_ppt)
+  have hbody := IsOraclePPTOn.map hloop (f := Prod.snd) (by realize_ppt)
+  realize_ppt [cbcMacQueries]
 
 /-- Answer a word request to basic CBC-MAC on `nonemptyBlockWordValid id ℓ n`: valid nonempty
 bounded
@@ -653,13 +730,16 @@ def lengthPrependedToPrfDistinguisher (L : ℕ → ℕ) (adversary : OracleDisti
 /-- `cbcMacQueries n msg` issues at most `msg.length / n` external PRF queries. -/
 theorem isQueryBounded_cbcMacQueries (n : ℕ) (msg : List Bool) :
     (cbcMacQueries n msg).IsQueryBounded (msg.length / n) := by
-  rw [cbcMacQueries, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  have hstep : ∀ s, (cbcMacStep n s).IsQueryBounded 1 := fun s => by
-    simp only [cbcMacStep, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.IsQueryBounded.query _
-  simpa only [BitString.length_listRows, Nat.mul_one] using
-    OracleComp.IsCostBounded.iterate hstep
-      (msg.length / n) (BitString.listRows (msg.length / n) n msg, List.replicate n false)
+  unfold cbcMacQueries
+  split_ifs
+  · rw [ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+    have hstep : ∀ s, (cbcMacStep n s).IsQueryBounded 1 := fun s => by
+      simp only [cbcMacStep, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+    simpa only [BitString.length_listRows, Nat.mul_one] using
+      OracleComp.IsCostBounded.iterate hstep
+        (msg.length / n) (BitString.listRows (msg.length / n) n msg, List.replicate n false)
+  · exact OracleComp.IsCostBounded.pure [] (msg.length / n)
 
 private theorem prepend_div_le_of_lpBlockValid {L : ℕ → ℕ} {n : ℕ} {msg : List Bool}
     (hv : boundedBlockWordValid id L n msg = true) :
@@ -739,7 +819,9 @@ private theorem cbcMacWord_prfOracle_eq {family : List Bool → List Bool → Li
       ms.foldl (fun s b => (prfOracle family n key (List.zipWith xor s b)).take n) state =
         ms.foldl (fun s b => (family key (List.zipWith xor s b)).take n) state by
     rw [cbcMacFamily, hkey, cbcMacWord, cbcMacWord]
-    exact this _ _ List.length_replicate fun _ hm => BitString.length_of_mem_listRows hm
+    split_ifs
+    · exact this _ _ List.length_replicate fun _ hm => BitString.length_of_mem_listRows hm
+    · rfl
   intro ms
   induction ms with
   | nil => exact fun _ _ _ => rfl
@@ -865,9 +947,12 @@ theorem advantage_cbcMac_le {family : List Bool → List Bool → List Bool}
       | some q =>
         have henc : w = encodeBlockList (cbcInputBlocks q) :=
           (congrArg Prod.snd ((codec.decodeQuery_eq_some_iff ((), w) q).mp hdec)).symm
-        simp [codec, cbcInputCodec, run_cbcMacQueries,
-          cbcMacWord_eq_ofFn_cbcMacBlocks (take_randomFunctionOracle_ofFn g),
-          henc, encodeBlockList, BitString.toBlocks_flatMap_ofFn hn, cbcMacFinite]
+        have hwAlign : n ∣ (List.flatMap List.ofFn (cbcInputBlocks q)).length := by
+          rw [← encodeBlockList, length_encodeBlockList]
+          exact dvd_mul_left n _
+        simp [codec, cbcInputCodec, run_cbcMacQueries, henc, encodeBlockList,
+          cbcMacWord_eq_ofFn_cbcMacBlocks (take_randomFunctionOracle_ofFn g) hwAlign,
+          BitString.toBlocks_flatMap_ofFn hn, cbcMacFinite]
     have hurfEq : ProbComp.eval (prfIdealGame id id (cbcMacToPrfDistinguisher ℓ adversary) n) =
         (PMF.uniformOfFintype (BitString n → BitString n)).bind fun g =>
           D.bind fun tree => PMF.pure ((cbcQueryRun (cbcMacFinite g) tree).1) := by
@@ -937,9 +1022,9 @@ theorem advantage_lengthPrependedCbcMac_le {family : List Bool → List Bool →
       simp only [prfRealGameOn, ProbComp.eval_bind, BitString.eval_sampleList]
       refine (PMF.bind_congr_on_support _ _ _ fun key hkey =>
         congrArg (fun h => ProbComp.eval ((adversary 0 []).run h)) <| funext fun req => by
-          simp [prfOracleOn, List.eq_nil_of_length_eq_zero
-            ((length_lengthPrependedCbcMacFamily hlen key req.2).trans
-              (BitString.length_of_mem_support_uniformList hkey))]).trans (PMF.bind_const _ _)
+          have hk0 : key.length = 0 := BitString.length_of_mem_support_uniformList hkey
+          simp [prfOracleOn, lengthPrependedCbcMacFamily, lengthPrependedCbcMacWord, hk0,
+            cbcMacWord, BitString.listRows]).trans (PMF.bind_const _ _)
     have hideal0 : ProbComp.eval (prfIdealGameOn (boundedBlockWordValid id L) id adversary 0) =
         ProbComp.eval ((adversary 0 []).run fun _ => pure []) := by
       rw [show prfIdealGameOn (boundedBlockWordValid id L) id adversary 0 =
@@ -995,7 +1080,7 @@ theorem PseudorandomFunction.prefixFreePRF_cbcMac {family : List Bool → List B
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     PrefixFreePseudorandomFunctionOn (nonemptyBlockWordValid id ℓ) id (cbcMacFamily family) where
   polyTime := computableInPolyTime_cbcMacFamily hF.polyTime
-  length_eq key query _ := length_cbcMacFamily hF.length_eq key query
+  length_eq k q hv := length_cbcMacFamily hF.length_eq k q (nonemptyBlockWordValid_spec.mp hv).2.1
   secure adversary hadv := by
     obtain ⟨hadversary, hpf⟩ := hadv
     obtain ⟨Q, -, hQPoly, hbounds⟩ := hadversary.exists_computable_queryBound
@@ -1017,7 +1102,8 @@ theorem PseudorandomFunction.prfOn_lengthPrependedCbcMac
     PseudorandomFunctionOn (boundedBlockWordValid id L) id (lengthPrependedCbcMacFamily family)
       where
   polyTime := computableInPolyTime_lengthPrependedCbcMacFamily hF.polyTime
-  length_eq key query _ := length_lengthPrependedCbcMacFamily hF.length_eq key query
+  length_eq key query hv :=
+    length_lengthPrependedCbcMacFamily hF.length_eq key query (boundedBlockWordValid_spec.mp hv).1
   secure adversary hadversary := by
     obtain ⟨Q, -, hQPoly, hbounds⟩ := hadversary.exists_computable_queryBound
     have hQ (n : ℕ) : (adversary n []).IsQueryBounded (Q n) := by
@@ -1099,7 +1185,8 @@ private theorem prfOver_of_restrictLength {valid : ℕ → List Bool → Bool}
     {blocks : ℕ → ℕ} {tagFamily : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => tagFamily p.1 p.2)
       (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, (tagFamily key query).length = key.length)
+    (hlen : ∀ key query, key.length ∣ query.length → (tagFamily key query).length = key.length)
+    (halign : ∀ n w, valid n w = true → n ∣ w.length)
     (hsub : ∀ᶠ n in Filter.atTop, ∀ w : List Bool, w.length = blocks n * n → valid n w = true)
     (hsec : ∀ adversary, IsOraclePPT encBool adversary →
       Negligible fun n => Game.advantage
@@ -1109,12 +1196,12 @@ private theorem prfOver_of_restrictLength {valid : ℕ → List Bool → Bool}
           (restrictLengthDistinguisher (fun m => blocks m * m) adversary) n))) :
     PseudorandomFunctionOver (fun n => blocks n * n) id tagFamily where
   polyTime := hpoly
-  length_eq key query _ := hlen key query
+  length_eq key query hq := hlen key query (hq ▸ dvd_mul_left _ _)
   secure adversary hadversary := by
     refine negligible_of_eventually_le (hsec adversary hadversary) ?_
     filter_upwards [hsub] with n hsubn
     rw [eval_prfRealGameOn_restrictLengthDistinguisher (fun m => blocks m * m)
-          (fun key _ _ => hlen key _) hsubn adversary,
+          (fun key query hv => hlen key query (halign key.length query hv)) hsubn adversary,
         eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => blocks m * m) hsubn adversary]
 
 /-- **Fixed-block-count CBC-MAC is a pseudorandom function** ([BonehShoup2023], Section 6.4.1,
@@ -1127,6 +1214,7 @@ theorem PseudorandomFunction.prfOver_cbcMac {family : List Bool → List Bool �
     PseudorandomFunctionOver (fun n => ℓ n * n) id (cbcMacFamily family) :=
   prfOver_of_restrictLength (computableInPolyTime_cbcMacFamily hF.polyTime)
     (length_cbcMacFamily hF.length_eq)
+    (fun _ _ hv => (nonemptyBlockWordValid_spec.mp hv).2.1)
     ((Filter.eventually_ge_atTop 1).mono fun n hn =>
       nonemptyBlockWordValid_of_length_eq (width := id)
         (Nat.lt_of_lt_of_le Nat.zero_lt_one hn) (hpos n))
@@ -1144,6 +1232,7 @@ theorem PseudorandomFunction.prfOver_lengthPrependedCbcMac
     PseudorandomFunctionOver (fun n => k n * n) id (lengthPrependedCbcMacFamily family) :=
   prfOver_of_restrictLength (computableInPolyTime_lengthPrependedCbcMacFamily hF.polyTime)
     (length_lengthPrependedCbcMacFamily hF.length_eq)
+    (fun _ _ hv => (boundedBlockWordValid_spec.mp hv).1)
     (Filter.Eventually.of_forall fun n w hw => by
       simp [boundedBlockWordValid, id_eq, hw, Nat.mul_mod_left])
     fun adversary hadv => (hF.prfOn_lengthPrependedCbcMac hk).secure _
@@ -1312,7 +1401,9 @@ theorem succProbability_macSufCmaGameOn_lengthPrependedCbcMac_le
       ((Q : ℝ≥0) + 1) ^ 2 * ((L n : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n) +
       (1 : ℝ≥0) / 2 ^ n := by
   have hmac := succProbability_macSufCmaGameOn_le (valid := boundedBlockWordValid id L)
-    (fun key query _ => length_lengthPrependedCbcMacFamily hlen key query) adversary n
+    (fun key query hv =>
+      length_lengthPrependedCbcMacFamily hlen key query (boundedBlockWordValid_spec.mp hv).1)
+    adversary n
   have hprf := advantage_lengthPrependedCbcMac_le hlen L
     (macToPrfOnDistinguisher (boundedBlockWordValid id L) id adversary) hL
     (isQueryBounded_macToPrfOnDistinguisher (boundedBlockWordValid id L) id adversary hQ)
@@ -1355,15 +1446,18 @@ private theorem cbcMacFamily_replicate_false (family : List Bool → List Bool �
   have hrows1 : BitString.listRows (n / n) n (List.replicate n false) =
       [List.replicate n false] := by
     simpa [Nat.div_self hn] using BitString.listRows_flatten [List.replicate n false] (by simp)
-  simp only [cbcMacFamily, hsk, cbcMacWord, List.length_replicate, hrows1,
-    List.foldl_cons, List.foldl_nil, BitString.zipWith_xor_self]
+  simp only [cbcMacFamily, hsk, cbcMacWord, List.length_replicate, Nat.mod_self, beq_self_eq_true,
+    ↓reduceIte, hrows1, List.foldl_cons, List.foldl_nil, BitString.zipWith_xor_self]
 
 private theorem length_cbcMacWord_le (family : List Bool → List Bool → List Bool) (n : ℕ)
     (key msg : List Bool) : (cbcMacWord family n key msg).length ≤ n := by
   suffices ∀ (bs : List (List Bool)) (s : List Bool), s.length ≤ n →
       (bs.foldl (fun state block =>
-        (family key (List.zipWith xor state block)).take n) s).length ≤ n from
-    this _ _ (by simp)
+        (family key (List.zipWith xor state block)).take n) s).length ≤ n by
+    unfold cbcMacWord
+    split_ifs
+    · exact this _ _ (by simp)
+    · simp
   intro bs
   induction bs with
   | nil => exact fun _ hs => hs
@@ -1547,16 +1641,8 @@ private noncomputable def detBlockMAC (blocks : ℕ → ℕ)
     (hblocks : ComputableInPolyTime blocks encUnary encUnary)
     (tagFamily : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => tagFamily p.1 p.2)
-      (encProd encBits encBits) encBits) : MACScheme where
-  msgLen n := blocks n * n
-  msgLen_polyTime := by realize_ppt
-  keyGen := BitString.sampleList
-  sign sk msg := pure (tagFamily sk msg)
-  verify sk msg tag := tagFamily sk msg == tag
-  keyGen_ppt := isPPTOn_sampleList
-  sign_ppt := hpoly.isPPTOn
-  verify_polyTime := by realize_ppt
-  verify_sign _ sk _ msg _ tag htag := by simp_all [ProbComp.eval_pure]
+      (encProd encBits encBits) encBits) : MACScheme :=
+  prfMACOver (fun n => blocks n * n) (by realize_ppt) tagFamily hpoly
 
 private theorem eval_sufCmaGame_detBlockMAC (blocks : ℕ → ℕ)
     (hblocks : ComputableInPolyTime blocks encUnary encUnary)
@@ -1567,20 +1653,30 @@ private theorem eval_sufCmaGame_detBlockMAC (blocks : ℕ → ℕ)
     ProbComp.eval ((detBlockMAC blocks hblocks tagFamily hpoly).sufCmaGame adversary n) =
       ProbComp.eval
         (macSufCmaGameOn (fun m q => q.length == blocks m * m) tagFamily adversary n) := by
-  unfold MACScheme.sufCmaGame macSufCmaGameOn
-  have horacle (sk : List Bool) :
+  simp only [MACScheme.sufCmaGame, macSufCmaGameOn, ProbComp.eval_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
+  have hskLen : sk.length = n := by
+    simp only [detBlockMAC, prfMACOver, BitString.eval_sampleList] at hsk
+    exact BitString.length_of_mem_support_uniformList hsk
+  have horacle :
       (detBlockMAC blocks hblocks tagFamily hpoly).signingPairOracle n sk =
         macSigningPairOracleOn (fun m q => q.length == blocks m * m) tagFamily n sk := by
     funext ⟨⟨⟩, msg⟩ issued
-    cases hm : msg.length == blocks n * n <;>
+    cases hm : msg.length == blocks n * n
+    · simp [MACScheme.signingPairOracle, MACScheme.signingPairOracleOn, macSigningPairOracleOn,
+        macChannelSigningOracleOn, detBlockMAC, prfMACOver, hm]
+    · have hlen : msg.length = blocks n * n := beq_iff_eq.mp hm
       simp [MACScheme.signingPairOracle, MACScheme.signingPairOracleOn, macSigningPairOracleOn,
-        macChannelSigningOracleOn, detBlockMAC, hm]
-  simp only [horacle]
-  simp only [detBlockMAC]
+        macChannelSigningOracleOn, detBlockMAC, prfMACOver, prfOracle, hskLen, hlen]
+  rw [horacle]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨(msg, tag), issued⟩ _ => ?_
+  cases hm : msg.length == blocks n * n <;>
+    simp [detBlockMAC, prfMACOver, hskLen, hm]
 
 /-- Deterministic `MACScheme` authenticating `ℓ n * n`-bit (`ℓ n`-block) messages via basic zero-IV
 CBC-MAC `cbcMacFamily family` ([BonehShoup2023], Section 6.3, p. 223, and Section 6.4.1, Figure
-6.3a, printed p. 226). -/
+6.3a, printed p. 226). Both `sign` and `verify` enforce exact fixed-block message length
+`msg.length == ℓ sk.length * sk.length`. -/
 noncomputable def cbcFixedBlockMAC (ℓ : ℕ → ℕ)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
@@ -1588,6 +1684,7 @@ noncomputable def cbcFixedBlockMAC (ℓ : ℕ → ℕ)
       (encProd encBits encBits) encBits) : MACScheme :=
   detBlockMAC ℓ hℓ (cbcMacFamily family) (computableInPolyTime_cbcMacFamily hpoly)
 
+/-- Message-length schedule of `cbcFixedBlockMAC ℓ`. -/
 @[simp]
 theorem cbcFixedBlockMAC_msgLen (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
@@ -1595,20 +1692,25 @@ theorem cbcFixedBlockMAC_msgLen (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime
       (encProd encBits encBits) encBits) (n : ℕ) :
     (cbcFixedBlockMAC ℓ hℓ family hpoly).msgLen n = ℓ n * n := by rfl
 
+/-- Signing under `cbcFixedBlockMAC ℓ` evaluates `cbcMacFamily` on exact `ℓ sk.length`-block
+messages and returns `[]` otherwise. -/
 @[simp]
 theorem cbcFixedBlockMAC_sign (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) (sk msg : List Bool) :
-    (cbcFixedBlockMAC ℓ hℓ family hpoly).sign sk msg = pure (cbcMacFamily family sk msg) := by rfl
+    (cbcFixedBlockMAC ℓ hℓ family hpoly).sign sk msg =
+      pure (prfOracle (cbcMacFamily family) (ℓ sk.length * sk.length) sk msg) := by rfl
 
+/-- Verification under `cbcFixedBlockMAC ℓ` checks both exact fixed-block message length
+`msg.length == ℓ sk.length * sk.length` and tag equality with `cbcMacFamily`. -/
 @[simp]
 theorem cbcFixedBlockMAC_verify (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) (sk msg tag : List Bool) :
     (cbcFixedBlockMAC ℓ hℓ family hpoly).verify sk msg tag =
-      (cbcMacFamily family sk msg == tag) := by rfl
+      ((msg.length == ℓ sk.length * sk.length) && (cbcMacFamily family sk msg == tag)) := by rfl
 
 /-- Certified reduction from an adaptive forger against `cbcFixedBlockMAC ℓ` to a length-preserving
 PRF distinguisher ([BonehShoup2023], Section 6.3 Theorem 6.2 and Section 6.4.1 Theorem 6.3). -/
@@ -1673,12 +1775,14 @@ theorem succProbability_sufCmaGame_cbcFixedBlockMAC_le (ℓ : ℕ → ℕ)
   rw [cbcFixedBlockMAC, eval_sufCmaGame_detBlockMAC]
   have hmac := succProbability_macSufCmaGameOn_le
     (valid := fun m q => q.length == ℓ m * m)
-    (fun key query _ => length_cbcMacFamily hlen key query) adversary n
+    (fun key query hv => length_cbcMacFamily hlen key query (beq_iff_eq.mp hv ▸ dvd_mul_left _ _))
+    adversary n
   have hsub := nonemptyBlockWordValid_of_length_eq (width := id) hn hpos
   let M := macToPrfOnDistinguisher (fun m msg => msg.length == ℓ m * m) id adversary
   rw [eval_prfRealGameOn_length_eq,
     ← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
-      (fun key _ _ => length_cbcMacFamily hlen key _) hsub M,
+      (fun key query hv =>
+        length_cbcMacFamily hlen key query (nonemptyBlockWordValid_spec.mp hv).2.1) hsub M,
     eval_prfIdealGameOn_length_eq,
     ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub M] at hmac
   have hMRestQ : (restrictLengthDistinguisher (fun m => ℓ m * m) M n []).IsQueryBounded (Q + 1) :=
@@ -1710,7 +1814,8 @@ theorem PseudorandomFunction.sufCma_cbcFixedBlockMAC
       hn (hpos n) (hQ n)
 
 /-- Deterministic `MACScheme` authenticating `k n * n`-bit (`k n`-block, `k n = 0` permitted)
-messages via length-prepended CBC-MAC `lengthPrependedCbcMacFamily family`. -/
+messages via length-prepended CBC-MAC `lengthPrependedCbcMacFamily family`. Both `sign` and
+`verify` enforce exact fixed-block message length `msg.length == k sk.length * sk.length`. -/
 noncomputable def lengthPrependedBlockMAC (k : ℕ → ℕ)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
@@ -1719,6 +1824,7 @@ noncomputable def lengthPrependedBlockMAC (k : ℕ → ℕ)
   detBlockMAC k hk (lengthPrependedCbcMacFamily family)
     (computableInPolyTime_lengthPrependedCbcMacFamily hpoly)
 
+/-- Message-length schedule of `lengthPrependedBlockMAC k`. -/
 @[simp]
 theorem lengthPrependedBlockMAC_msgLen (k : ℕ → ℕ) (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
@@ -1726,39 +1832,34 @@ theorem lengthPrependedBlockMAC_msgLen (k : ℕ → ℕ) (hk : ComputableInPolyT
       (encProd encBits encBits) encBits) (n : ℕ) :
     (lengthPrependedBlockMAC k hk family hpoly).msgLen n = k n * n := by rfl
 
+/-- Signing under `lengthPrependedBlockMAC k` evaluates `lengthPrependedCbcMacFamily` on exact
+`k sk.length`-block messages and returns `[]` otherwise. -/
 @[simp]
 theorem lengthPrependedBlockMAC_sign (k : ℕ → ℕ) (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) (sk msg : List Bool) :
     (lengthPrependedBlockMAC k hk family hpoly).sign sk msg =
-      pure (lengthPrependedCbcMacFamily family sk msg) := by rfl
+      pure (prfOracle (lengthPrependedCbcMacFamily family) (k sk.length * sk.length) sk msg) := by
+  rfl
 
+/-- Verification under `lengthPrependedBlockMAC k` checks both exact fixed-block message length
+`msg.length == k sk.length * sk.length` and tag equality with `lengthPrependedCbcMacFamily`. -/
 @[simp]
 theorem lengthPrependedBlockMAC_verify (k : ℕ → ℕ) (hk : ComputableInPolyTime k encUnary encUnary)
     (family : List Bool → List Bool → List Bool)
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits) (sk msg tag : List Bool) :
     (lengthPrependedBlockMAC k hk family hpoly).verify sk msg tag =
-      (lengthPrependedCbcMacFamily family sk msg == tag) := by rfl
+      ((msg.length == k sk.length * sk.length) &&
+        (lengthPrependedCbcMacFamily family sk msg == tag)) := by rfl
 
 /-- **`lengthPrependedBlockMAC` is `SUFCMA`-secure** at every unary polynomial-time block-count
 schedule `k` (including `k n = 0` empty messages). -/
 theorem PseudorandomFunction.sufCma_lengthPrependedBlockMAC
     {family : List Bool → List Bool → List Bool} (hF : PseudorandomFunction family)
     {k : ℕ → ℕ} (hk : ComputableInPolyTime k encUnary encUnary) :
-    (lengthPrependedBlockMAC k hk family hF.polyTime).SUFCMA := by
-  apply Game.Indistinguishable.of_negligible_succProbability
-  intro adversary hadversary
-  let M := macToPrfOnDistinguisher (fun m msg => msg.length == k m * m) id adversary
-  have hprf := (hF.prfOver_lengthPrependedCbcMac hk).secure M
-    (isOraclePPT_macToPrfOnDistinguisher (by realize_ppt) ComputableInPolyTime.id' hadversary)
-  simp only [← eval_prfRealGameOn_length_eq, ← eval_prfIdealGameOn_length_eq] at hprf
-  negligible using fun n =>
-    (congrArg Game.succProbability
-      (eval_sufCmaGame_detBlockMAC k hk (lengthPrependedCbcMacFamily family)
-        (computableInPolyTime_lengthPrependedCbcMacFamily hF.polyTime) adversary n)).trans_le
-    (succProbability_macSufCmaGameOn_le
-      (fun key query _ => length_lengthPrependedCbcMacFamily hF.length_eq key query) adversary n)
+    (lengthPrependedBlockMAC k hk family hF.polyTime).SUFCMA :=
+  (hF.prfOver_lengthPrependedCbcMac hk).sufCma_prfMACOver (by realize_ppt) (by negligible)
 
 end Cslib.Crypto
