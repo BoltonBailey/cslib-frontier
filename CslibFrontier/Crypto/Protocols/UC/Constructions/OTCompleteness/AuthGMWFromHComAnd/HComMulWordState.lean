@@ -1738,80 +1738,6 @@ theorem HComMulWordState.length_reply_stepBackdoorWith_le (u : Bool) (bq : HComM
   | computeMul _ _ | commitMulOut _ _ | deliverMul _ _ | abortMul _ _ =>
     exact hAck.trans (Nat.le_add_left 256 _)
 
-private theorem length_corruptRouter_fHComMulWord_step_le {cap : ℕ → ℕ} (p : PPTParam 2)
-    (q : (Fin 2 × HComMulInput) ⊕ RoutedNetQ 2 HComMulInput HComMulBackdoor)
-    (s : HComMulWordState)
-    (r : protocolSpec 2 HComMulInput HComMulOutput (RoutedNetQ 2 HComMulInput HComMulBackdoor)
-      (RoutedNetR HComMulOutput HComMulBackR) q)
-    (s' : HComMulWordState)
-    (hy : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
-      (((UC.corruptRouter p.corrupted
-        ((fHComMulWord cap).toProtocol p.secParam p.corrupted)).handle q).run s))) :
-    ((WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).reply q r).length ≤
-      (encHComMulWordState s).length +
-        64 * ((WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).request q).length +
-          256 ∧
-    (encHComMulWordState s').length ≤
-      (encHComMulWordState s).length +
-        64 * ((WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).request q).length +
-          256 := by
-  have h0 : (hcomMulPartyPort.reply none).length = 0 := rfl
-  have hSumNone : (hcomMulIdealNetPort.reply (Sum.inl none)).length ≤ 16 := by
-    decide
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
-  · by_cases hi : i ∈ p.corrupted
-    · simp only [UC.corruptRouter, IdealFunctionality.toProtocol, fHComMulWord, hi,
-        ↓reduceIte, StateT.run_pure] at hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
-      constructor
-      · simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, h0, Nat.zero_le]
-      · omega
-    · dsimp only [UC.corruptRouter, UC.routeCorrupt, IdealFunctionality.toProtocol, fHComMulWord,
-        StateT.run] at hy
-      simp only [hi, ↓reduceIte, ProbOracleComp.sample_pure] at hy
-      have heq := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
-      have hrep := heq.1 ▸ HComMulWordState.length_reply_stepInput_le i x s
-      have hst := heq.2 ▸ HComMulWordState.length_stepInput_le (i, x) s
-      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
-        Sum.elim_inl] at hrep hst ⊢
-      constructor <;> omega
-  · by_cases hi : i ∈ p.corrupted
-    · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord] at hy
-      simp only [hi, ↓reduceIte, StateT.run_map] at hy
-      dsimp only [StateT.run] at hy
-      rw [ProbOracleComp.sample_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_pure] at hy
-      obtain ⟨⟨r0, s0⟩, hmem, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-      have hmemEq : r0 = (s.stepInput i x).1 ∧ s0 = (s.stepInput i x).2 :=
-        Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hmem)
-      have hrep := hmemEq.1 ▸ HComMulWordState.length_reply_stepInput_le i x s
-      have hst := hmemEq.2 ▸ HComMulWordState.length_stepInput_le (i, x) s
-      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
-        Sum.elim_inr, encSum_inl, List.length_cons]
-      constructor <;> omega
-    · simp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord, hi,
-        ↓reduceIte, StateT.run_pure] at hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
-      exact ⟨hSumNone.trans (Nat.le_add_left _ _ |>.trans (Nat.le_add_right _ _)), by omega⟩
-  · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord] at hy
-    rw [StateT.run_map] at hy
-    dsimp only [StateT.run] at hy
-    rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ← ProbOracleComp.lowerWith,
-      ProbOracleComp.lowerWith_sample] at hy
-    obtain ⟨⟨r0, s0⟩, hmem, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-    have hmem' : (r0, s0) ∈ (s.stepBackdoor bq).eval.support := by
-      simpa only [OracleComp.support, ProbOracleComp.support_sample] using hmem
-    obtain ⟨u, hu⟩ := mem_support_stepBackdoor hmem'
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-    have huEq : r0 = (s.stepBackdoorWith u bq).1 ∧ s0 = (s.stepBackdoorWith u bq).2 :=
-      Prod.mk.inj hu
-    have hrep := huEq.1 ▸ HComMulWordState.length_reply_stepBackdoorWith_le u bq s
-    have hst := huEq.2 ▸ HComMulWordState.length_stepBackdoorWith_le u bq s
-    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
-      Sum.elim_inr, encSum_inr, List.length_cons]
-    constructor <;> omega
-
 /-- Uniform strict-PPT certificate for `corruptRouter C ((fHComMulWord cap).toProtocol κ C)`
 with explicit linear-in-request reply and encoded-state growth bounds for downstream
 `PPTCertificate.isPPT_comp_of_steady` consumers. -/
@@ -1840,14 +1766,27 @@ theorem fHComMulWord_exists_linear_cert {cap : ℕ → ℕ}
       encBits (encFinite (Fin 2)) :=
     (ComputableInPolyTime.of_finite (fun i : Fin 2 => i)).comp
       ((ComputableInPolyTime.fst _ _).comp hcomMulPartyPort.queryDecoder.computableInPolyTime)
-  let cert : PPTCertificate
-      (fun κ C => UC.corruptRouter C ((fHComMulWord cap).toProtocol κ C))
-      WordInterface.empty
-      (WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort) :=
-    (fHComMulWordCert hcap).toProtocol.routeCorrupt hparty
-  refine ⟨cert, fun p q s y hy => ?_⟩
-  rcases y with ⟨r, s'⟩
-  exact length_corruptRouter_fHComMulWord_step_le p q s r s' hy
+  let baseCert := (fHComMulWordCert hcap).toProtocol
+  refine ⟨baseCert.routeCorrupt hparty, fun p q s y hy => ?_⟩
+  have hb := routeCorrupt_step_bounds ((fHComMulWord cap).toProtocol p.secParam p.corrupted)
+    p.corrupted WordInterface.empty p.replyBound hcomMulPartyPort hcomMulBackPort
+    (fun s => (encHComMulWordState s).length) (fun L => 64 * L + 256)
+    (fun _ => by omega) (by decide) hy
+    (fun i x _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
+      rw [ProbOracleComp.sample_pure] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
+      exact ⟨le_trans (HComMulWordState.length_reply_stepInput_le i x s) (by omega),
+        le_trans (HComMulWordState.length_stepInput_le (i, x) s) (by omega)⟩)
+    (fun bq _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
+      rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at hr
+      obtain ⟨u, hu⟩ := mem_support_stepBackdoor hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hu
+      exact ⟨le_trans (HComMulWordState.length_reply_stepBackdoorWith_le u bq s) (by omega),
+        le_trans (HComMulWordState.length_stepBackdoorWith_le u bq s) (by omega)⟩)
+  exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
+    hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
 /-! ### Checked non-vacuity witnesses -/
 
