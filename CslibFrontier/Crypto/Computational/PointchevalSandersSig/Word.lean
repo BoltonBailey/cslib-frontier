@@ -27,28 +27,39 @@ import CslibFrontier.Tactic.SuppCases
 # Word-Level Pointcheval–Sanders Signatures and Strict PPT Certificates
 
 This module wraps the fixed-group algebraic scheme in
-`CslibFrontier.Crypto.Computational.PointchevalSandersSig` at the bit-string word level over any
-`DecodablePairingGroupFamily`:
+`CslibFrontier.Crypto.Computational.PointchevalSandersSig` at the bit-string word level:
 
 * Signatures live in `P.G₀.Carrier d` (with canonical bit decoding `P.decode₀` and membership check
-  `P.isElem₀`), and public keys live in `P.G₁.Carrier d`.
-* `psVectorKeyGen`, `psVectorSign`, `psVectorVerify`, and `psVectorRerand` operate on canonical
-  `encList encNat` message vectors encoding `Fin r → ZMod q`.
+  `P.isElem₀`), and public keys live in `P.G₁.Carrier d`. Over a `BiDecodablePairingGroupFamily`,
+  `psVectorVerify` validates canonical `G₁` subgroup membership (`P.isElem₁`) and non-identity
+  (`!= P.G₁.encode d 0`) on `xWord` and every entry of `yWords` in addition to validating
+  signatures and canonical message vectors.
+* `psVectorKeyGen` (sampling nonzero exponents via `sampleNonzeroExp`), `psVectorSign`,
+  `psVectorVerify`, and `psVectorRerand` operate on canonical `encList encNat` message vectors
+  encoding `Fin r → ZMod q`.
 * `psVectorVerify_sign` establishes verification completeness and `psVectorVerify_rerand` proves
   that rerandomization preserves verification.
 
 ## Main definitions
 
 * `Cslib.Crypto.PointchevalSandersSig.toPSParams`: pairing adapter to `Params`.
+* `Cslib.Crypto.PointchevalSandersSig.bitsPairDecoder`,
+  `Cslib.Crypto.PointchevalSandersSig.encPKPayload`,
+  `Cslib.Crypto.PointchevalSandersSig.skPayloadDecoder`,
+  `Cslib.Crypto.PointchevalSandersSig.scalarModDecoder`: canonical word codecs and partial decoders.
 * `Cslib.Crypto.PointchevalSandersSig.psVectorKeyGen`, `.psVectorSign`, `.psVectorVerify`,
   `.psVectorRerand`: word-level algorithms with strict-PPT and polynomial-time certificates.
 
 ## Main results
 
+* `Cslib.Crypto.PointchevalSandersSig.scalarModDecoder_encNat`: canonical scalar decoding
+  round-trip.
 * `Cslib.Crypto.PointchevalSandersSig.isPPTOn_psVectorKeyGen`, `.isPPTOn_psVectorSign`,
   `.computableInPolyTime_psVectorVerify`, `.isPPTOn_psVectorRerand`: efficiency certificates.
-* `Cslib.Crypto.PointchevalSandersSig.psVectorVerify_unpack`, `.psVectorVerify_sign`,
-  `.psVectorVerify_rerand`: signature unpacking, completeness, and rerandomization invariance.
+* `Cslib.Crypto.PointchevalSandersSig.psVectorVerify_encode_iff`,
+  `.psVectorVerify_eq_false_of_invalid_pk`, `.psVectorVerify_unpack`, `.psVectorVerify_sign`,
+  `.psVectorVerify_rerand`: verification characterization, invalid-public-key rejection, signature
+  unpacking, completeness, and rerandomization invariance.
 -/
 
 public section
@@ -106,12 +117,12 @@ theorem scalarModDecoder_encNat {q : ℕ} [NeZero q] (s : ZMod q) :
 
 /-! ### Word-level PS key generation, signing, verification, and rerandomization -/
 
-/-- Sample a secret key `(x, ys)` as natural numbers `(x : ℕ, ys : Fin r → ℕ)` at security
-parameter `n` and group parameters `d`, then encode the public and secret key payloads. -/
+/-- Sample nonzero secret-key exponents `(x, ys)` in `{1, ..., q - 1}` via `sampleNonzeroExp` at
+security parameter `n` and group parameters `d`, then encode the public and secret key payloads. -/
 @[expose] noncomputable def psVectorKeyGen (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r n : ℕ) : ProbComp (List Bool × List Bool) := do
-  let x ← P.G₀.sampleExp n d
-  let ys ← OracleComp.replicateFin r (P.G₀.sampleExp n d)
+  let x ← P.G₀.sampleNonzeroExp n d
+  let ys ← OracleComp.replicateFin r (P.G₀.sampleNonzeroExp n d)
   let q := P.G₀.order d
   let xMod : ZMod q := x
   let yMods : Fin r → ZMod q := fun i => ys i
@@ -159,11 +170,12 @@ private enc_structure encKeyGenPost (P : PairingGroupFamily) (r : ℕ) : KeyGenP
   let encStep := encProd (encProd encUnary P.G₀.encDesc) encNat
   let K := encKeyGenPost P.toPairingGroupFamily r
   have hx : IsPPTOn (encProd encUnary P.G₀.encDesc) encNat
-      fun p : ℕ × P.G₀.Desc => P.G₀.sampleExp p.1 p.2 :=
-    P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)
+      fun p : ℕ × P.G₀.Desc => P.G₀.sampleNonzeroExp p.1 p.2 :=
+    P.G₀.isPPTOn_sampleNonzeroExp (by fun_prop) (by fun_prop)
   have hys : IsPPTOn encStep (encFinFn r encNat)
-      fun p : (ℕ × P.G₀.Desc) × ℕ => OracleComp.replicateFin r (P.G₀.sampleExp p.1.1 p.1.2) :=
-    IsPPTOn.replicateFin (P.G₀.isPPTOn_sampleExp (by fun_prop) (by fun_prop)) r
+      fun p : (ℕ × P.G₀.Desc) × ℕ =>
+        OracleComp.replicateFin r (P.G₀.sampleNonzeroExp p.1.1 p.1.2) :=
+    IsPPTOn.replicateFin (P.G₀.isPPTOn_sampleNonzeroExp (by fun_prop) (by fun_prop)) r
   let finish (k : KeyGenPost P.toPairingGroupFamily r) : List Bool × List Bool :=
     let q := P.G₀.order k.desc
     let xWord := P.G₁.smul (k.desc, k.xExp, P.G₁.encode k.desc (P.G₁.generator k.desc))
@@ -178,8 +190,8 @@ private enc_structure encKeyGenPost (P : PairingGroupFamily) (r : ℕ) : KeyGenP
     hfinish.comp (encKeyGenPost_mk_polyTime P.toPairingGroupFamily r
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
   have hcomp : IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd encBits encBits) fun p => do
-      let x ← P.G₀.sampleExp p.1 p.2
-      let ys ← OracleComp.replicateFin r (P.G₀.sampleExp p.1 p.2)
+      let x ← P.G₀.sampleNonzeroExp p.1 p.2
+      let ys ← OracleComp.replicateFin r (P.G₀.sampleNonzeroExp p.1 p.2)
       return finish ⟨p.1, p.2, x, ys⟩ :=
     hx.bind_with (hys.bind_with hwrap.isPPTOn)
   refine hcomp.congr fun p => ?_
@@ -215,17 +227,21 @@ malformed keys or malformed message vectors. -/
   have _ := natListDecoder.computable
   realize_ppt [psVectorSign]
 
-/-- Deterministic word-level PS signature verification on canonical `r`-message vectors.
-`xWord` and `yWords` are passed directly into `PrimeOrderGroupFamily.addScaledList` without
-checking `G₁` membership (assuming a well-formed public key from key generation). -/
-def psVectorVerify (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+/-- Deterministic word-level PS signature verification on canonical `r`-message vectors over a
+`BiDecodablePairingGroupFamily`. Validates canonical `G₁` subgroup membership (`P.isElem₁`) and
+non-identity (`!= P.G₁.encode d 0`) on `xWord` and every entry of `yWords`, canonical message
+vector framing and `< q` bounds, and canonical `G₀` membership and non-identity `s1Word`. -/
+def psVectorVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (pkWord msgWord sigWord : List Bool) : Bool :=
   match pkPayloadDecoder.decode pkWord, natListDecoder.decode msgWord,
       bitsPairDecoder.decode sigWord with
   | some (xWord, yWords), some mNats, some (s1Word, s2Word) =>
     let q := P.G₀.order d
     let zero₀ := P.G₀.encode d 0
+    let zero₁ := P.G₁.encode d 0
     if yWords.length == r && mNats.length == r && mNats.all (· < q) &&
+        P.isElem₁ (d, xWord) && (xWord != zero₁) &&
+        yWords.all (fun y => P.isElem₁ (d, y) && (y != zero₁)) &&
         P.isElem₀ (d, s1Word) && P.isElem₀ (d, s2Word) && (s1Word != zero₀) then
       let aggPK := P.G₁.toFamily.addScaledList d r xWord mNats yWords
       let g₁Word := P.G₁.encode d (P.G₁.generator d)
@@ -237,7 +253,7 @@ attribute [local fun_prop] PairingGroupFamily.computableInPolyTime_pairEncoded
 
 /-- Word-level Pointcheval–Sanders verification runs in polynomial time. -/
 @[program_certificate, fun_prop] theorem computableInPolyTime_psVectorVerify
-    (P : DecodablePairingGroupFamily) (r : ℕ) :
+    (P : BiDecodablePairingGroupFamily) (r : ℕ) :
     ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List Bool × List Bool =>
         psVectorVerify P p.1 r p.2.1 p.2.2.1 p.2.2.2)
@@ -266,16 +282,16 @@ noncomputable def psVectorRerand (P : DecodablePairingGroupFamily) (n : ℕ)
 
 /-! ### Completeness and rerandomization invariance -/
 
-/-- On canonically encoded public keys, message vectors, and signatures, `psVectorVerify` agrees
-with algebraic `Params.Verify`. -/
-theorem psVectorVerify_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+/-- On canonically encoded public keys, message vectors, and signatures, `psVectorVerify` holds
+iff `pk.X ≠ 0`, every `pk.Y i ≠ 0`, and algebraic `Params.Verify` holds. -/
+theorem psVectorVerify_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (pk : PublicKey (P.G₁.Carrier d) r) (m : Fin r → ZMod (P.G₀.order d))
     (s : Sig (P.G₀.Carrier d)) :
     let pkWord := encPKPayload
       (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i))
     let sigWord := encProd encBits encBits (P.G₀.encode d s.σ₁, P.G₀.encode d s.σ₂)
     psVectorVerify P d r pkWord (encodeMsgVector m) sigWord = true ↔
-      (toPSParams P.toPairingGroupFamily d).Verify pk m s := by
+      pk.X ≠ 0 ∧ (∀ i, pk.Y i ≠ 0) ∧ (toPSParams P.toPairingGroupFamily d).Verify pk m s := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro pkWord sigWord
   have hpkDec : pkPayloadDecoder.decode pkWord =
@@ -292,21 +308,71 @@ theorem psVectorVerify_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀.
       (List.ofFn fun i => (m i).val) (List.ofFn fun i => P.G₁.encode d (pk.Y i)) =
       P.G₁.encode d (pk.X + ∑ i : Fin r, m i • pk.Y i) :=
     P.G₁.toFamily.addScaledList_ofFn d r pk.X m pk.Y
-  have he1 : P.isElem₀ (d, P.G₀.encode d s.σ₁) = true :=
-    P.toDecodableG₀.isElem_encode d s.σ₁
-  have he2 : P.isElem₀ (d, P.G₀.encode d s.σ₂) = true :=
-    P.toDecodableG₀.isElem_encode d s.σ₂
+  have heX : P.isElem₁ (d, P.G₁.encode d pk.X) = true := P.G₁Dec.isElem_encode d pk.X
+  have heY : ∀ i : Fin r, P.isElem₁ (d, P.G₁.encode d (pk.Y i)) = true := fun i =>
+    P.G₁Dec.isElem_encode d (pk.Y i)
+  have hallY :
+      ((List.ofFn fun i : Fin r => P.G₁.encode d (pk.Y i)).all
+        fun y => P.isElem₁ (d, y) && (y != P.G₁.encode d 0)) = true ↔
+        ∀ i : Fin r, pk.Y i ≠ 0 := by
+    simp only [List.all_eq_true, List.mem_ofFn, Bool.and_eq_true, bne_iff_ne, ne_eq,
+      forall_exists_index, forall_apply_eq_imp_iff, heY, true_and,
+      (P.G₁.encode_injective d).eq_iff]
+  have he1 : P.isElem₀ (d, P.G₀.encode d s.σ₁) = true := P.toDecodableG₀.isElem_encode d s.σ₁
+  have he2 : P.isElem₀ (d, P.G₀.encode d s.σ₂) = true := P.toDecodableG₀.isElem_encode d s.σ₂
   simp only [psVectorVerify, hpkDec, hmDec, hsigDec, List.length_ofFn, beq_self_eq_true, hall,
-    he1, he2, Bool.true_and, bne_iff_ne, ne_eq, (P.G₀.encode_injective d).eq_iff]
-  by_cases hne : s.σ₁ = 0
-  · simp [Params.Verify, toPSParams, hne]
-  · simp only [hne, not_false_eq_true, ↓reduceIte, hagg, P.pairEncoded_encode, beq_iff_eq,
+    heX, he1, he2, Bool.true_and, Bool.and_true]
+  by_cases hcond : ((P.G₁.encode d pk.X != P.G₁.encode d 0) &&
+      (List.ofFn fun i => P.G₁.encode d (pk.Y i)).all
+        (fun y => P.isElem₁ (d, y) && (y != P.G₁.encode d 0)) &&
+      (P.G₀.encode d s.σ₁ != P.G₀.encode d 0)) = true
+  · simp only [hcond, ↓reduceIte, hagg, P.pairEncoded_encode, beq_iff_eq,
       (P.GT.encode_injective d).eq_iff]
-    exact ⟨fun hp => ⟨hne, hp⟩, fun hp => hp.2⟩
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, (P.G₁.encode_injective d).eq_iff,
+      (P.G₀.encode_injective d).eq_iff, hallY] at hcond
+    exact ⟨fun hp => ⟨hcond.1.1, hcond.1.2, hcond.2, hp⟩, fun hp => hp.2.2.2⟩
+  · simp only [hcond, ↓reduceIte, Bool.false_eq_true, false_iff]
+    intro ⟨hX, hY, hσ₁, _⟩
+    apply hcond
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, (P.G₁.encode_injective d).eq_iff,
+      (P.G₀.encode_injective d).eq_iff, hallY]
+    exact ⟨⟨hX, hY⟩, hσ₁⟩
+
+/-- `psVectorVerify` rejects any encoded public-key payload `(xWord, yWords)` whose `X` component
+or any `Y` component fails canonical `G₁` subgroup membership (`P.isElem₁`) or equals the `G₁`
+identity `P.G₁.encode d 0`. -/
+theorem psVectorVerify_eq_false_of_invalid_pk (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (r : ℕ) (xWord : List Bool) (yWords : List (List Bool))
+    (msgWord sigWord : List Bool)
+    (hbad : P.isElem₁ (d, xWord) = false ∨ xWord = P.G₁.encode d 0 ∨
+      ∃ y ∈ yWords, P.isElem₁ (d, y) = false ∨ y = P.G₁.encode d 0) :
+    psVectorVerify P d r (encPKPayload (xWord, yWords)) msgWord sigWord = false := by
+  have hpkDec : pkPayloadDecoder.decode (encPKPayload (xWord, yWords)) = some (xWord, yWords) :=
+    pkPayloadDecoder.decode_enc _
+  dsimp only [psVectorVerify]
+  rw [hpkDec]
+  cases natListDecoder.decode msgWord with
+  | none => rfl
+  | some mNats =>
+    cases bitsPairDecoder.decode sigWord with
+    | none => rfl
+    | some sig =>
+      rcases sig with ⟨s1Word, s2Word⟩
+      rcases hbad with hx | hx | ⟨y, hy, hybad⟩
+      · simp [hx]
+      · simp [hx]
+      · have hallF : yWords.all (fun w => P.isElem₁ (d, w) && (w != P.G₁.encode d 0)) = false := by
+          rw [Bool.eq_false_iff]
+          intro hall
+          have hmem := List.all_eq_true.mp hall y hy
+          rcases hybad with hy1 | hy0
+          · simp [hy1] at hmem
+          · simp [hy0] at hmem
+        simp [hallF]
 
 /-- Unpack an accepted word-level signature `sigWord` on canonical message vector `mWord` (decoding
 to `m`) into canonical `G₀` group elements `(σ₁, σ₂)` satisfying algebraic `Verify`. -/
-theorem psVectorVerify_unpack (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+theorem psVectorVerify_unpack (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (pk : PublicKey (P.G₁.Carrier d) r) {m : Fin r → ZMod (P.G₀.order d)}
     {mWord sigWord : List Bool} (hm : decodeMsgVector (P.G₀.order d) r mWord = some m)
     (hver : psVectorVerify P d r
@@ -329,7 +395,7 @@ theorem psVectorVerify_unpack (P : DecodablePairingGroupFamily) (d : P.G₀.Desc
     split_ifs at hver with hcond
     have hcond' := hcond
     simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at hcond'
-    obtain ⟨⟨⟨⟨⟨_, _⟩, _⟩, he1⟩, he2⟩, _⟩ := hcond'
+    obtain ⟨⟨⟨_, he1⟩, he2⟩, _⟩ := hcond'
     obtain ⟨(σ₁ : P.G₀.Carrier d), _, hs1eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he1
     obtain ⟨(σ₂ : P.G₀.Carrier d), _, hs2eq⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem he2
     have hsigEq : sigWord = encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂) := by
@@ -343,19 +409,26 @@ theorem psVectorVerify_unpack (P : DecodablePairingGroupFamily) (d : P.G₀.Desc
       dsimp only [psVectorVerify]
       rw [← encodeMsgVector_eq_of_decode_eq_some hm, ← hsigEq, hpkDec, hmDec, hsig]
       simpa only [hcond, ↓reduceIte] using hver
-    exact ⟨σ₁, σ₂, hsigEq, (psVectorVerify_encode_iff P d r pk m ⟨σ₁, σ₂⟩).mp hver'⟩
+    exact ⟨σ₁, σ₂, hsigEq, ((psVectorVerify_encode_iff P d r pk m ⟨σ₁, σ₂⟩).mp hver').2.2⟩
 
 /-- Completeness of word-level Pointcheval–Sanders signing with respect to `psVectorVerify`. -/
-theorem psVectorVerify_sign (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
+theorem psVectorVerify_sign (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
     {pkWord skWord : List Bool}
-    (hkeys : (pkWord, skWord) ∈ (ProbComp.eval (psVectorKeyGen P d r n)).support)
+    (hkeys : (pkWord, skWord) ∈
+      (ProbComp.eval (psVectorKeyGen P.toDecodablePairingGroupFamily d r n)).support)
     (m : Fin r → ZMod (P.G₀.order d)) {sigWord : List Bool}
-    (hsig : sigWord ∈ (ProbComp.eval (psVectorSign P n d r skWord (encodeMsgVector m))).support) :
+    (hsig : sigWord ∈ (ProbComp.eval
+      (psVectorSign P.toDecodablePairingGroupFamily n d r skWord (encodeMsgVector m))).support) :
     psVectorVerify P d r pkWord (encodeMsgVector m) sigWord = true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  supp_cases hkeys [psVectorKeyGen] with ⟨x, _, ys, _, rfl, rfl⟩
+  supp_cases hkeys [psVectorKeyGen] with ⟨x, hx, ys, hys, rfl, rfl⟩
   let sk : SecretKey (P.G₀.order d) r := ⟨x, fun i => ys i⟩
   let pk := (toPSParams P.toPairingGroupFamily d).publicKey sk
+  have hX_ne : pk.X ≠ 0 :=
+    smul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hx) (P.G₁.generator_ne_zero d)
+  have hY_ne : ∀ i : Fin r, pk.Y i ≠ 0 := fun i =>
+    smul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d
+      ((ProbComp.mem_support_replicateFin_iff r _ _).mp hys i)) (P.G₁.generator_ne_zero d)
   have hskDec : skPayloadDecoder.decode (encProd encNat (encList encNat)
       (x % P.G₀.order d, List.ofFn fun i => ys i % P.G₀.order d)) =
       some (x % P.G₀.order d, List.ofFn fun i => ys i % P.G₀.order d) :=
@@ -396,18 +469,19 @@ theorem psVectorVerify_sign (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G
   have hs_ver := (toPSParams P.toPairingGroupFamily d).verify_sign sk m
     (smul_ne_zero hunz_ne (P.G₀.generator_ne_zero d))
   have hiff := (psVectorVerify_encode_iff P d r pk m
-    (sign sk m (unz • P.G₀.generator d))).mpr hs_ver
+    (sign sk m (unz • P.G₀.generator d))).mpr ⟨hX_ne, hY_ne, hs_ver⟩
   simpa only [hhWord, hs2Word, pk, Params.publicKey, toPSParams, sk, sign] using hiff
 
 /-- Rerandomizing an accepted word-level signature via `psVectorRerand` preserves acceptance. -/
-theorem psVectorVerify_rerand (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
+theorem psVectorVerify_rerand (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
     (pk : PublicKey (P.G₁.Carrier d) r) (m : Fin r → ZMod (P.G₀.order d))
     {sigWord rerandWord : List Bool}
     (hver : psVectorVerify P d r
       (encPKPayload
         (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
       (encodeMsgVector m) sigWord = true)
-    (hrerand : rerandWord ∈ (ProbComp.eval (psVectorRerand P n d sigWord)).support) :
+    (hrerand : rerandWord ∈
+      (ProbComp.eval (psVectorRerand P.toDecodablePairingGroupFamily n d sigWord)).support) :
     psVectorVerify P d r
       (encPKPayload
         (P.G₁.encode d pk.X, List.ofFn fun i => P.G₁.encode d (pk.Y i)))
@@ -418,6 +492,7 @@ theorem psVectorVerify_rerand (P : DecodablePairingGroupFamily) (n : ℕ) (d : P
     decodeMsgVector_encode m
   obtain ⟨σ₁, σ₂, hsigEq, hV⟩ := psVectorVerify_unpack P d r pk hm hver
   subst hsigEq
+  obtain ⟨hX_ne, hY_ne, _⟩ := (psVectorVerify_encode_iff P d r pk m ⟨σ₁, σ₂⟩).mp hver
   have hsig : bitsPairDecoder.decode
       (encProd encBits encBits (P.G₀.encode d σ₁, P.G₀.encode d σ₂)) =
       some (P.G₀.encode d σ₁, P.G₀.encode d σ₂) :=
@@ -431,6 +506,7 @@ theorem psVectorVerify_rerand (P : DecodablePairingGroupFamily) (n : ℕ) (d : P
     rw [P.G₀.smul_encode]
   rw [h1, h2]
   exact (psVectorVerify_encode_iff P d r pk m (rerand tnz ⟨σ₁, σ₂⟩)).mpr
-    (((toPSParams P.toPairingGroupFamily d).verify_rerand_iff htnz pk m ⟨σ₁, σ₂⟩).mpr hV)
+    ⟨hX_ne, hY_ne,
+      (((toPSParams P.toPairingGroupFamily d).verify_rerand_iff htnz pk m ⟨σ₁, σ₂⟩).mpr hV)⟩
 
 end Cslib.Crypto.PointchevalSandersSig

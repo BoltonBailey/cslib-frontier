@@ -34,6 +34,11 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.Pairing` over
    `e(α • g₀, β • g₀) = e(g₀, γ • g₀) ↔ α * β = γ` of Boneh–Shoup (15.8)),
    `pair_generator_ne_zero`, companion `DecidableEq`, `Companion`'s `fun_prop` rules and
    `computableInPolyTime_encode_pair`.
+4. **Shared cofactor-2 bi-decodable pairing fixture (`cofactor2PairingFamily`):** instantiates a
+   polynomial-time `BiDecodablePairingGroupFamily` over every odd prime `q > 2`
+   (`Cofactor2OddPrime`) whose prime-order source subgroup embeds as canonical even residues modulo
+   `2 * q`, together with reusable order-2 torsion (`cofactor2TorsionWord`) and coset-shifted
+   (`cofactor2ShiftedWord`) non-subgroup witnesses for subgroup-validation regression tests.
 -/
 
 public section
@@ -241,5 +246,290 @@ example :
             ((x.2.2 : ZMod x.1.val) • (1 : ZMod x.1.val) + 0) + (1 : ZMod x.1.val)))
       (encProd encPrime (encProd encNat encNat)) encBits :=
   computableInPolyTime_pairedLinearCombination primePairing
+
+/-! ### Shared cofactor-2 bi-decodable pairing fixture -/
+
+/-- Odd prime group descriptor `q > 2` for the shared cofactor-2 pairing family test fixture. -/
+abbrev Cofactor2OddPrime : Type := { q : ℕ // q.Prime ∧ 2 < q }
+
+/-- Canonical binary encoding of odd prime descriptors `Cofactor2OddPrime`. -/
+@[expose] def encCofactor2OddPrime : Cofactor2OddPrime ↪ List Bool :=
+  ⟨fun d => encNat d.val, fun _ _ h => Subtype.ext (encNat.injective h)⟩
+
+/-- Canonical decoder for the prime-order subgroup of even residues modulo `2 * q`: accepts `w` iff
+`ofBits w < 2 * q`, `ofBits w` is even, and `w` is its canonical binary encoding. -/
+@[expose] def cofactor2Decode (d : Cofactor2OddPrime) (w : List Bool) : Option (ZMod d.val) :=
+  let v := ofBits w
+  if v < 2 * d.val ∧ v % 2 = 0 ∧ v.bits = w then some ((v / 2 : ℕ) : ZMod d.val) else none
+
+/-- Prime-order subgroup of `ZMod (2 * q)` embedded as canonical even binary residues `< 2 * q`
+for every odd prime `q > 2`, with polynomial-time subgroup membership test. -/
+abbrev cofactor2Subgroup : DecodablePrimeOrderGroupFamily where
+  Desc := Cofactor2OddPrime
+  encDesc := encCofactor2OddPrime
+  order d := d.val
+  prime_order d := d.property.1
+  Carrier d := ZMod d.val
+  addCommGroup _ := inferInstance
+  module _ := inferInstance
+  generator _ := (1 : ZMod _)
+  card_carrier d := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    simp [Nat.card_eq_fintype_card, ZMod.card]
+  generator_ne_zero d := by
+    have : Fact d.val.Prime := ⟨d.property.1⟩
+    exact one_ne_zero
+  encode _ x := (2 * x.val).bits
+  encode_injective d := fun x y h => by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    have hnat : 2 * x.val = 2 * y.val := encNat.injective h
+    exact ZMod.val_injective d.val (by omega)
+  add
+    | (d, x, y) => ((ofBits x + ofBits y) % (2 * d.val)).bits
+  add_encode d x y := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    simp only [ofBits_bits]
+    congr 1
+    rw [ZMod.val_add, ← Nat.mul_add, Nat.mul_mod_mul_left]
+  smul
+    | (d, a, x) => ((a * ofBits x) % (2 * d.val)).bits
+  smul_encode d a x := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+    congr 1
+    rw [show a * (2 * x.val) = 2 * (a * x.val) by ring, Nat.mul_mod_mul_left,
+      Nat.mul_mod a x.val d.val, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+  computableInPolyTime_order := ComputableInPolyTime.of_eq fun _ => rfl
+  computableInPolyTime_generator := by
+    have hgen :
+        (fun d : Cofactor2OddPrime => (2 * (1 : ZMod d.val).val).bits) =
+          fun _ => (2 : ℕ).bits := by
+      funext d
+      have : Fact d.val.Prime := ⟨d.property.1⟩
+      rw [ZMod.val_one, mul_one]
+    rw [hgen]
+    exact ComputableInPolyTime.const _
+  computableInPolyTime_add := by
+    have hval : ComputableInPolyTime (fun d : Cofactor2OddPrime => d.val)
+        encCofactor2OddPrime encNat := ComputableInPolyTime.of_eq fun _ => rfl
+    have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encCofactor2OddPrime)
+    have h2q := (ComputableInPolyTime.const 2).binary_mul' (hval.comp hp.fst')
+    exact (((Decoder.nat.computableInPolyTime.comp hp.snd'.fst').binary_add'
+      (Decoder.nat.computableInPolyTime.comp hp.snd'.snd')).binary_mod' h2q).encoding_comp
+  computableInPolyTime_smul := by
+    have hval : ComputableInPolyTime (fun d : Cofactor2OddPrime => d.val)
+        encCofactor2OddPrime encNat := ComputableInPolyTime.of_eq fun _ => rfl
+    have hp := ComputableInPolyTime.id'
+      (encIn := encProd encCofactor2OddPrime (encProd encNat encBits))
+    have h2q := (ComputableInPolyTime.const 2).binary_mul' (hval.comp hp.fst')
+    exact ((hp.snd'.fst'.binary_mul'
+      (Decoder.nat.computableInPolyTime.comp hp.snd'.snd')).binary_mod' h2q).encoding_comp
+  decode := cofactor2Decode
+  decode_encode d x := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    have hlt : 2 * x.val < 2 * d.val := by
+      have := ZMod.val_lt x
+      omega
+    simp only [cofactor2Decode, ofBits_bits, hlt, Nat.mul_mod_right, true_and, ↓reduceIte,
+      Nat.mul_div_cancel_left _ (by decide : 0 < 2), ZMod.natCast_zmod_val]
+  encode_eq_of_decode_eq_some {d w x} h := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    dsimp only [cofactor2Decode] at h
+    split_ifs at h with hc
+    · obtain ⟨hlt, heven, hbits⟩ := hc
+      obtain rfl := Option.some.inj h
+      rw [ZMod.val_natCast_of_lt (by omega : ofBits w / 2 < d.val),
+        show 2 * (ofBits w / 2) = ofBits w by omega, hbits]
+  computableInPolyTime_isElem := by
+    have hval : ComputableInPolyTime (fun d : Cofactor2OddPrime => d.val)
+        encCofactor2OddPrime encNat := ComputableInPolyTime.of_eq fun _ => rfl
+    have hp := ComputableInPolyTime.id' (encIn := encProd encCofactor2OddPrime encBits)
+    have hq := hval.comp hp.fst'
+    have hw := hp.snd'
+    have hv := ComputableInPolyTime.bitsToNat.comp hw
+    have hc1 := ComputableInPolyTime.binary_lt' hv
+      ((ComputableInPolyTime.const 2).binary_mul' hq)
+    have hc2 := ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.binary_mod' hv (ComputableInPolyTime.const 2))
+      (ComputableInPolyTime.const 0)
+    have hc3 := ComputableInPolyTime.beq hv.encoding_comp hw
+    refine ((hc1.bool_and' hc2).bool_and' hc3).of_enc_eq fun ⟨d, w⟩ => ?_
+    dsimp only [cofactor2Decode]
+    by_cases h : ofBits w < 2 * d.val ∧ ofBits w % 2 = 0 ∧ (ofBits w).bits = w
+    · rcases h with ⟨h1, h2, h3⟩
+      simp [h1, h2, h3, encNat_apply]
+    · simp only [h, ↓reduceIte, Option.isSome_none]
+      congr 1
+      symm
+      rw [Bool.eq_false_iff]
+      intro ht
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, encNat_apply] at ht
+      rcases ht with ⟨⟨h1, h2⟩, h3⟩
+      exact h ⟨h1, h2, h3⟩
+
+/-- Target group companion `ZMod q` with generator `4` for `cofactor2PairingFamily`. -/
+abbrev cofactor2GT : cofactor2Subgroup.toPrimeOrderGroupFamily.Companion where
+  Carrier d := ZMod (cofactor2Subgroup.order d)
+  addCommGroup _ := inferInstance
+  module _ := inferInstance
+  generator _ := (4 : ZMod _)
+  card_carrier d := by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    simp [Nat.card_eq_fintype_card, ZMod.card]
+  generator_ne_zero d := by
+    change (4 : ZMod d.val) ≠ 0
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    intro h
+    have h4 : ((4 : ℕ) : ZMod d.val).val = 0 := by simpa using congrArg ZMod.val h
+    rw [ZMod.val_natCast] at h4
+    have hq := d.property.2
+    have hodd : d.val % 2 = 1 :=
+      (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt hq)
+    by_cases h3 : d.val = 3
+    · rw [h3] at h4
+      exact absurd h4 (by decide)
+    · rw [Nat.mod_eq_of_lt (by omega : 4 < d.val)] at h4
+      omega
+  encode _ z := z.val.bits
+  encode_injective d := fun _ _ h => by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    exact ZMod.val_injective _ (encNat.injective h)
+  add
+    | (d, x, y) => ((ofBits x + ofBits y) % cofactor2Subgroup.order d).bits
+  add_encode d x y := by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    simp [ofBits_bits, ZMod.val_add]
+  smul
+    | (d, a, x) => ((a * ofBits x) % cofactor2Subgroup.order d).bits
+  smul_encode d a x := by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+    congr 1
+    rw [Nat.mul_mod a x.val _, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+  computableInPolyTime_generator := by
+    have hmod : ComputableInPolyTime
+        (fun d : cofactor2Subgroup.Desc => 4 % cofactor2Subgroup.order d)
+        cofactor2Subgroup.encDesc encNat :=
+      ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 4)
+        cofactor2Subgroup.computableInPolyTime_order
+    refine hmod.encoding_comp.of_enc_eq fun d => ?_
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    congr 1
+    change (((4 : ℕ) : ZMod (cofactor2Subgroup.order d)).val).bits =
+      (4 % cofactor2Subgroup.order d).bits
+    rw [ZMod.val_natCast]
+  computableInPolyTime_add := by
+    have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair cofactor2Subgroup.encDesc)
+    exact (((Decoder.nat.computableInPolyTime.comp hp.snd'.fst').binary_add'
+      (Decoder.nat.computableInPolyTime.comp hp.snd'.snd')).binary_mod'
+      (cofactor2Subgroup.computableInPolyTime_order.comp hp.fst')).encoding_comp
+  computableInPolyTime_smul := by
+    have hp := ComputableInPolyTime.id'
+      (encIn := encProd cofactor2Subgroup.encDesc (encProd encNat encBits))
+    exact ((hp.snd'.fst'.binary_mul'
+      (Decoder.nat.computableInPolyTime.comp hp.snd'.snd')).binary_mod'
+      (cofactor2Subgroup.computableInPolyTime_order.comp hp.fst')).encoding_comp
+
+/-- Polynomial-time cofactor-2 `BiDecodablePairingGroupFamily` over every odd prime `q > 2`:
+`G₀` and `G₁` are the even-residue subgroup `cofactor2Subgroup` modulo `2 * q`, `GT` is `ZMod q`
+with generator `4`, and `pairEncoded` multiplies raw residue representatives modulo `q`. -/
+abbrev cofactor2PairingFamily : BiDecodablePairingGroupFamily :=
+  let P0 : PairingGroupFamily :=
+    PairingGroupFamily.ofSmulGenerator cofactor2Subgroup.toPrimeOrderGroupFamily
+      cofactor2Subgroup.toPrimeOrderGroupFamily.self cofactor2GT
+      (fun d x y =>
+        let x' : ZMod (cofactor2Subgroup.order d) := x
+        let y' : ZMod (cofactor2Subgroup.order d) := y
+        ((x' * y') • (4 : ZMod (cofactor2Subgroup.order d)) : cofactor2GT.Carrier d))
+      (fun d α β => by
+        change ((α • (1 : ZMod (cofactor2Subgroup.order d))) *
+          (β • (1 : ZMod (cofactor2Subgroup.order d)))) •
+          (4 : ZMod (cofactor2Subgroup.order d)) =
+          (α * β) • (4 : ZMod (cofactor2Subgroup.order d))
+        simp)
+      (fun
+        | (d, x, y) => ((ofBits x * ofBits y) % cofactor2Subgroup.order d).bits)
+      (fun d u v => by
+        have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+        let u' : ZMod d.val := u
+        let v' : ZMod d.val := v
+        change ((ofBits (2 * u'.val).bits * ofBits (2 * v'.val).bits) % d.val).bits =
+          (((u' * v') • (4 : ZMod d.val)).val).bits
+        simp only [ofBits_bits, smul_eq_mul]
+        congr 1
+        have hcast : ((2 * u'.val * (2 * v'.val) : ℕ) : ZMod d.val) =
+            u' * v' * (4 : ZMod d.val) := by
+          push_cast
+          simp only [ZMod.natCast_zmod_val]
+          ring
+        rw [← ZMod.val_natCast, hcast])
+      (by
+        have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair cofactor2Subgroup.encDesc)
+        exact (((Decoder.nat.computableInPolyTime.comp hp.snd'.fst').binary_mul'
+          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd')).binary_mod'
+          (cofactor2Subgroup.computableInPolyTime_order.comp hp.fst')).encoding_comp)
+  let Pdec : DecodablePairingGroupFamily :=
+    { toPairingGroupFamily := P0
+      decode₀ := cofactor2Subgroup.decode
+      decode₀_encode := cofactor2Subgroup.decode_encode
+      encode_eq_of_decode₀_eq_some := cofactor2Subgroup.encode_eq_of_decode_eq_some
+      computableInPolyTime_isElem₀ := cofactor2Subgroup.computableInPolyTime_isElem }
+  BiDecodablePairingGroupFamily.ofDecodable Pdec
+    cofactor2Subgroup.decode
+    cofactor2Subgroup.decode_encode
+    cofactor2Subgroup.encode_eq_of_decode_eq_some
+    cofactor2Subgroup.computableInPolyTime_isElem
+
+/-- Canonical non-identity order-2 torsion word `q.bits` outside the prime-order subgroup of
+`cofactor2PairingFamily`. -/
+@[expose] def cofactor2TorsionWord (d : Cofactor2OddPrime) : List Bool := d.val.bits
+
+/-- Non-subgroup word `((2 * u.val + q) % (2 * q)).bits` obtained by shifting an honest
+`cofactor2PairingFamily` encoding by the order-2 torsion residue `q` modulo `2 * q`. -/
+@[expose] def cofactor2ShiftedWord (d : Cofactor2OddPrime) (u : ZMod d.val) : List Bool :=
+  ((2 * u.val + d.val) % (2 * d.val)).bits
+
+/-- `cofactor2TorsionWord d` is distinct from the encoded `G₁` identity and rejected by
+`cofactor2PairingFamily.isElem₁`. -/
+theorem cofactor2TorsionWord_spec (d : Cofactor2OddPrime) :
+    cofactor2TorsionWord d ≠ cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val) ∧
+      cofactor2PairingFamily.isElem₁ (d, cofactor2TorsionWord d) = false := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hpos : 0 < d.val := d.property.1.pos
+  have hodd : d.val % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
+  refine ⟨?_, ?_⟩
+  · intro h
+    have hv := congrArg ofBits h
+    change ofBits d.val.bits = ofBits (2 * (0 : ZMod d.val).val).bits at hv
+    simp only [ZMod.val_zero, mul_zero, ofBits_bits] at hv
+    omega
+  · change (if ofBits d.val.bits < 2 * d.val ∧ ofBits d.val.bits % 2 = 0 ∧
+        (ofBits d.val.bits).bits = d.val.bits then
+      some ((ofBits d.val.bits / 2 : ℕ) : ZMod d.val) else none).isSome = false
+    simp [ofBits_bits, hodd]
+
+/-- `cofactor2ShiftedWord d u` is distinct from the honest `G₁` encoding of `u` and rejected by
+`cofactor2PairingFamily.isElem₁`. -/
+theorem cofactor2ShiftedWord_spec (d : Cofactor2OddPrime) (u : ZMod d.val) :
+    cofactor2ShiftedWord d u ≠ cofactor2PairingFamily.G₁.encode d u ∧
+      cofactor2PairingFamily.isElem₁ (d, cofactor2ShiftedWord d u) = false := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hodd : d.val % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
+  have hmod_odd : (2 * u.val + d.val) % (2 * d.val) % 2 = 1 := by
+    rw [Nat.mod_mod_of_dvd _ ⟨d.val, rfl⟩]
+    omega
+  have hnotElem : cofactor2PairingFamily.isElem₁ (d, cofactor2ShiftedWord d u) = false := by
+    change (if ofBits (cofactor2ShiftedWord d u) < 2 * d.val ∧
+        ofBits (cofactor2ShiftedWord d u) % 2 = 0 ∧
+        (ofBits (cofactor2ShiftedWord d u)).bits = cofactor2ShiftedWord d u then
+      some ((ofBits (cofactor2ShiftedWord d u) / 2 : ℕ) : ZMod d.val) else none).isSome = false
+    simp [cofactor2ShiftedWord, ofBits_bits, hmod_odd]
+  refine ⟨fun h => ?_, hnotElem⟩
+  have his : cofactor2PairingFamily.isElem₁ (d, cofactor2PairingFamily.G₁.encode d u) = true :=
+    cofactor2PairingFamily.G₁Dec.isElem_encode d u
+  rw [← h, hnotElem] at his
+  cases his
 
 end CslibFrontierTests.Crypto.Pairing
