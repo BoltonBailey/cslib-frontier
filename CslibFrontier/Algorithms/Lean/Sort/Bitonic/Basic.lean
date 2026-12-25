@@ -70,6 +70,13 @@ def arity : ℕ → ℕ
   | zero => rfl
   | succ depth ih => simp [arity, ih, Nat.pow_succ, Nat.mul_two]
 
+/-- A sorter of depth `d ≥ 1` has `2 ^ (d - 1)` comparator leaves of two records each, so
+the records of leaf `q` end at most at `arity d`. -/
+theorem two_mul_add_two_le_arity {d q : ℕ} (hd : 1 ≤ d) (hq : q < 2 ^ (d - 1)) :
+    2 * q + 2 ≤ arity d := by
+  rw [arity_eq_two_pow, ← Nat.sub_add_cancel hd, Nat.pow_succ]
+  omega
+
 /-- Four-point lattice invariant for bitonic merge. The four indices are in cyclic order;
 the two inequalities exclude alternating high and low values. -/
 def IsBitonic [LinearOrder κ] {n : ℕ} (input : Fin n → κ) : Prop :=

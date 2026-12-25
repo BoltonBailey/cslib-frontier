@@ -36,6 +36,8 @@ one more substitution and one more wiring as single expressions of constant size
 ## Main results
 
 * `DagWires.eval_compactLookupSubstExpr`: the substitution of `compactLookup`.
+* `DagWires.exists_compactLookupSubstExpr_eval_eq_inr`: every pair of rows of
+  `DagWires.compactLookupSubstExpr` outputs both constants.
 * `DagWires.eval_emitterPinsExpr`: the wire map `EventOutput.emitterPins`.
 -/
 
@@ -99,6 +101,71 @@ theorem fanout_compactLookupSubstExpr (w ticks progLen : ℕ)
       pcBits progLen + 1 + (5 + (w + (w + w))) := by
   unfold compactLookupSubstExpr; dsimp only
   by_cases hk : pcBits progLen = 0 <;> simp [hk, SubstExpr.fanout, fanout]
+
+/-- Every pair of rows `2 * q` and `2 * q + 1` of `compactLookupSubstExpr` outputs both
+constants: `false` at a source row's tag bit or the first value bit of a request or padding row,
+and `true` at a request or padding row's tag bit or a set key bit of a nonzero source row. -/
+theorem exists_compactLookupSubstExpr_eval_eq_inr (w ticks progLen : ℕ)
+    (opcodes argsA argsB argsC : List ℕ) (b : Bool) (q : ℕ) :
+    let R := pcBits progLen + 1 + (5 + (w + (w + w)))
+    ∃ u, 2 * q * R ≤ u ∧ u < (2 * q + 2) * R ∧
+      (compactLookupSubstExpr w ticks progLen opcodes argsA argsB argsC).eval u = .inr b := by
+  intro R
+  set k := pcBits progLen
+  have before {row stop col : ℕ} (hr : row < stop) (hc : col < R) : col + R * row < stop * R :=
+    (Nat.add_comm _ _).trans_lt (Nat.mul_add_lt_mul_of_lt_of_lt hr hc)
+  have skip (start row col : ℕ) (h : start ≤ row) :
+      col + R * row = start * R + (col + R * (row - start)) := by
+    rw [Nat.mul_sub, Nat.mul_comm start]; have := Nat.mul_le_mul_left R h; omega
+  suffices ∃ row col, 2 * q ≤ row ∧ row < 2 * q + 2 ∧ col < R ∧
+      (compactLookupSubstExpr w ticks progLen opcodes argsA argsB argsC).eval
+        (col + R * row) = .inr b by
+    obtain ⟨row, col, hlo, hhi, hc, he⟩ := this
+    exact ⟨col + R * row, (Nat.mul_le_mul_right R hlo).trans
+      ((Nat.mul_comm row R).trans_le (Nat.le_add_left _ _)), before hhi hc, he⟩
+  have evalPad (e : SubstExpr) (r : ℕ) :
+      (SubstExpr.cond R k e (.cond R 1 (.const true) (.const false))).eval (k + 1 + R * r) =
+        .inr false := by
+    rw [SubstExpr.eval_cond_add (by omega), show 1 + R * r = 1 + 0 + R * r from rfl,
+      SubstExpr.eval_cond_add (by omega)]
+    rfl
+  have evalTag (e : SubstExpr) (r : ℕ) :
+      (SubstExpr.cond R k e (.cond R 1 (.const true) (.const false))).eval (k + 0 + R * r) =
+        .inr true := by
+    rw [SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  unfold compactLookupSubstExpr; dsimp only
+  cases b with
+  | false =>
+    by_cases hq : 2 * q < ticks
+    · refine ⟨2 * q, k + 1, le_rfl, by omega, by omega, ?_⟩
+      rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega)), evalPad]
+    by_cases hs : 2 * q < ticks + 2 ^ k
+    · refine ⟨2 * q, k + 0, le_rfl, by omega, by omega, ?_⟩
+      rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
+        SubstExpr.eval_cond_zero_of_lt (before (stop := 2 ^ k) (by omega) (by omega)),
+        SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_of_lt (by omega)]
+      rfl
+    · refine ⟨2 * q, k + 1, le_rfl, by omega, by omega, ?_⟩
+      rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
+        skip (2 ^ k) _ _ (by omega), SubstExpr.eval_cond_zero_add, evalPad]
+  | true =>
+    by_cases hq : 2 * q < ticks
+    · refine ⟨2 * q, k + 0, le_rfl, by omega, by omega, ?_⟩
+      rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega)), evalTag]
+    by_cases hp : ticks + 2 ^ k ≤ 2 * q + 1
+    · refine ⟨2 * q + 1, k + 0, by omega, by omega, by omega, ?_⟩
+      rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
+        skip (2 ^ k) _ _ (by omega), SubstExpr.eval_cond_zero_add, evalTag]
+    · obtain ⟨bit, htest⟩ := Nat.exists_testBit_of_ne_zero (x := 2 * q + 1 - ticks) (by omega)
+      have hbitLt : bit < k := (Nat.pow_lt_pow_iff_right (by decide)).1
+        ((Nat.ge_two_pow_of_testBit htest).trans_lt (by omega))
+      refine ⟨2 * q + 1, bit, by omega, by omega, by omega, ?_⟩
+      rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
+        SubstExpr.eval_cond_zero_of_lt (before (stop := 2 ^ k) (by omega) (by omega)),
+        SubstExpr.eval_cond_of_lt hbitLt, SubstExpr.eval_bitLsb,
+        eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+      simp only [eval_affine, one_mul, zero_mul, Nat.add_zero, Nat.zero_add, htest]
 
 /-- Row template shared by the three kinds of rows: `k` key bits, a tag bit `b` and `v` value
 bits, at row `j` of width `R = k + 1 + v`. -/
