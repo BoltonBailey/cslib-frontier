@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.LessGreedyDecoupling
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalDecoupling
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.RelativeDecoupling
@@ -370,6 +371,46 @@ register_result "hunsberger-less-greedy-decoupling" where
     bounds their number for two agents, without the reference time-point, which the source \
     includes. The bounds count all passes of a run; there is no claim about running time. The \
     rules for choosing an edge and the measure of rigidity are not covered."
+
+register_result "minimal-temporal-decoupling" where
+  title := "Splitting a simple temporal network between agents: any split can be loosened in one \
+    round to one that cannot be loosened further"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Hunsberger2002Thesis,
+      theorem := "The definition of minimal decouplings, and Theorem 5.36 for another algorithm",
+      locator := "Section 5.2.6: Definition 5.30, p. 104; Figure 5.18, p. 110; Theorem 5.36, \
+        pp. 109-113" },
+    { paper := BoerkoelDurfee2013,
+      theorem := "Theorem 12 for a weaker definition and another order of the steps",
+      locator := "Section 5.2: Algorithm 10, p. 137; Theorem 12, p. 138" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.isMinimalDecoupling_loosen,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.isFeasiblePotential_loosen,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.isMinimalDecoupling_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.exists_isMinimalDecoupling
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit 697231d972c428d21995b0e88af4782fee01f05c, \
+    recorded on #22209 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22209#issuecomment-8051503722). \
+    It read Section 5.2.6 of the thesis and the cited parts of the article, traced Iterative \
+    Weakening on the example, and did not run a full build."
+  scope := "Any number of agents and finitely many time-points, with times in a linearly ordered \
+    commutative group, nontrivial for the characterization. A decoupling is minimal if every \
+    decoupling that allows all its schedules allows no others, as in the thesis. The algorithms \
+    of the sources are not formalized. Theorem 5.36 does not hold as stated: the module has a \
+    decoupling that is proved not to be minimal and that Iterative Weakening does not change, \
+    which is explained in a comment and not formalized. Boerkoel and Durfee call a decoupling \
+    minimal if no single constraint can be loosened, which is weaker apart from redundant \
+    constraints, and raise the entries one time-point after another. The characterization and the \
+    single round for all time-points are not in the cited parts of the sources. A network can \
+    have several minimal decouplings; finding the best one by some measure is not covered, and \
+    there is no claim about running time."
 
 register_result "hunsberger-relative-decoupling" where
   title := "Agents can choose schedules independently while some time-points of a simple temporal \

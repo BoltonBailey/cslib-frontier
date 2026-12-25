@@ -70,6 +70,8 @@ within the current distances: `pick i j` is the preferred value, moved into that
   of iterations. There is no claim about running time.
 * That every decoupling lies within an output of the program is not in the source.
 
+`MinimalDecoupling.lean` loosens a decoupling until it cannot be loosened further.
+
 ## Main results
 
 * `Cslib.Algorithms.TemporalNetworks.IsDecoupling`: temporal decouplings.
