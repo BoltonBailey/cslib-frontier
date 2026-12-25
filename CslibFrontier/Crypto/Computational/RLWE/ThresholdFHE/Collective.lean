@@ -45,16 +45,25 @@ for BFV ([FanVercauteren2012]) and CKKS, and `η = t` for BGV
    (`pcks_phase_and_noise_le`); `cksShare` / `cksCombine` switches a ciphertext from `∑ s_i` to
    `∑ s'_i` using `ThresholdFHE.partialScaled` and `ThresholdFHE.combine`
    (`cks_phase_and_noise_le`). For `n - 1` corrupt parties (one honest party `h`),
-   `cksShare_closeTo_singleHonest` proves unconditional `CloseTo` statistical simulation of the
-   honest party's share via `polySmudging_sub_closeTo`.
+   `cksShare_closeTo_smudgeHybrid` proves the Hybrid-1 noise-smudging `CloseTo` step via
+   `polySmudging_sub_closeTo`: given `targetBody := ct.mask * (∑ i, s' i) + msg`, it eliminates
+   the source secret share `s h` and ciphertext noise `v`, leaving `targetBody` and fresh smudging
+   noise `η • u`.
 
 ## Scope
 
 This module covers deterministic multiparty key-generation and switching algebra, `ℓ_∞` noise
-bounds, and unconditional statistical simulation of a single honest party's `CKS` share against
-`n - 1` corrupt parties (passive / honest-but-curious model). Simulating `≥ 2` individual honest
-shares under small secrets is computational (Ring-LWE) and is out of scope, as are
-malicious-party zero-knowledge proofs, adaptive corruption, and runtime certificates. This
+bounds, and the Hybrid-1 noise-smudging `CloseTo` step (`cksShare_closeTo_smudgeHybrid`) for a
+single honest party's `CKS` share against `n - 1` corrupt parties (passive / honest-but-curious
+model). Because `cksSmudgeHybridShare` takes `targetBody := ct.mask * (∑ i, s' i) + msg` as input,
+it eliminates only `s h` and ciphertext noise `v`: it yields a standalone unconditional simulator
+only when switching to a publicly known target key with public output `msg` (e.g., `s' = 0`
+threshold decryption). In general secret-to-secret 1-round `CKS` where `s' h` and `msg` remain
+private, hiding `targetBody` against `n - 1` corrupt parties (even for a single honest party under
+bounded `s' h`) requires a separate computational step (Ring-LWE on
+`(ct.mask, ct.mask * s' h - η • u)` for random `ct.mask`) or a uniform `ZMod q` target-key masking
+step, which is out of scope here, as are simulating `≥ 2` individual honest shares under small
+secrets, malicious-party zero-knowledge proofs, adaptive corruption, and runtime certificates. This
 complements `CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Decrypt.lean`,
 `CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Smudging.lean`, and
 `CslibFrontier/Crypto/Computational/RLWE/ThresholdFHE/Simulation.lean` (which treat partial
@@ -80,8 +89,9 @@ decryption rather than distributed key generation or collective switching; backg
 * `Cslib.Crypto.RLWE.ThresholdFHE.cksShare`,
   `Cslib.Crypto.RLWE.ThresholdFHE.cksCombine`,
   `Cslib.Crypto.RLWE.ThresholdFHE.cksRealShare`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.cksSimShare`: 1-round collective key-switching share, combiner,
-  real single-honest-party share distribution, and ideal simulator distribution.
+  `Cslib.Crypto.RLWE.ThresholdFHE.cksSmudgeHybridShare`: 1-round collective key-switching share,
+  combiner, real single-honest-party share distribution, and Hybrid-1 noise-smudged share
+  distribution given `targetBody`.
 
 ## Main results
 
@@ -96,8 +106,9 @@ decryption rather than distributed key generation or collective switching; backg
 * `Cslib.Crypto.RLWE.ThresholdFHE.pcks_phase_and_noise_le`: phase preservation and `ℓ_∞` noise
   bound for 1-round public-key switching.
 * `Cslib.Crypto.RLWE.ThresholdFHE.cks_phase_and_noise_le`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.cksShare_closeTo_singleHonest`: phase preservation, `ℓ_∞` noise
-  bound, and unconditional single-honest-party `CloseTo` simulation for collective key switching.
+  `Cslib.Crypto.RLWE.ThresholdFHE.cksShare_closeTo_smudgeHybrid`: phase preservation, `ℓ_∞` noise
+  bound, and Hybrid-1 noise-smudging `CloseTo` step for a single honest party's collective
+  key-switching share.
 
 ## References
 
@@ -451,11 +462,15 @@ from `polyUniformPMF d B_sm`. -/
     (ct : Ciphertext d q) (s_h s'_h : Negacyclic (ZMod q) d) : PMF (Negacyclic (ZMod q) d) :=
   (polyUniformPMF d B_sm).map (cksShare η ct s_h s'_h)
 
-/-- Ideal simulator distribution for honest party `h`'s `CKS` share against `n - 1` corrupt parties:
-depends only on `ct`, `targetBody` (equal to `ct.mask * (∑ i, s' i) + msg`), and the corrupt
-key-share differences on `Finset.univ.erase h` — syntactically independent of `s h`, `s' h`,
-and the ciphertext noise `v`. -/
-@[expose] noncomputable def cksSimShare (η B_sm : ℕ) {d q n : ℕ}
+/-- Hybrid-1 noise-smudged share distribution for honest party `h`'s `CKS` share against `n - 1`
+corrupt parties: a single statistical step of 1-round `CKS` simulation, NOT a standalone simulator
+for secret-to-secret `CKS`. Takes `targetBody` (instantiated as `ct.mask * (∑ i, s' i) + msg` in
+`cksShare_closeTo_smudgeHybrid`) and the corrupt key-share differences on `Finset.univ.erase h`,
+eliminating `s h` and the ciphertext noise `v`. Hiding `s' h` and `msg` inside `targetBody` remains
+open (requiring Ring-LWE on `(ct.mask, ct.mask * s' h - η • u)` for random `ct.mask` or uniform
+`ZMod q` target-key masking, except when switching to a publicly known target key with public
+output `msg`). -/
+@[expose] noncomputable def cksSmudgeHybridShare (η B_sm : ℕ) {d q n : ℕ}
     (ct : Ciphertext d q) (targetBody : Negacyclic (ZMod q) d)
     (h : Fin n) (corruptDelta : ↥(Finset.univ.erase h) → Negacyclic (ZMod q) d) :
     PMF (Negacyclic (ZMod q) d) :=
@@ -463,12 +478,15 @@ and the ciphertext noise `v`. -/
     ct.body - targetBody - (∑ i : ↥(Finset.univ.erase h), ct.mask * corruptDelta i) +
       castPoly ((η : ℤ) • u)
 
-/-- Unconditional single-honest-party `CloseTo` simulation for 1-round `CKS` against `n - 1`
-corrupt parties: whenever `ct.phase (∑ i, s i) = msg + castPoly ((η : ℤ) • v)` and `‖v‖_∞ ≤ B_v`,
-the honest party's real share is within statistical distance `(d * B_v) / (2 * B_sm + 1)` of
-`cksSimShare` evaluated at `targetBody := ct.mask * (∑ i, s' i) + msg` and the corrupt
-differences `fun i => s i.val - s' i.val`. -/
-theorem cksShare_closeTo_singleHonest (η B_sm B_v : ℕ) {d q n : ℕ}
+/-- Hybrid-1 noise-smudging step (not standalone secret-to-secret `CKS` simulation) for honest
+party `h`'s 1-round `CKS` share against `n - 1` corrupt parties: whenever
+`ct.phase (∑ i, s i) = msg + castPoly ((η : ℤ) • v)` and `‖v‖_∞ ≤ B_v`, the honest party's real
+share is within statistical distance `(d * B_v) / (2 * B_sm + 1)` of `cksSmudgeHybridShare`
+evaluated at `targetBody := ct.mask * (∑ i, s' i) + msg` and the corrupt differences
+`fun i => s i.val - s' i.val`. Because `targetBody` embeds both `s' h` and `msg`, completing
+simulation for secret-to-secret `CKS` requires a separate computational (Ring-LWE) or masking step
+on `targetBody`. -/
+theorem cksShare_closeTo_smudgeHybrid (η B_sm B_v : ℕ) {d q n : ℕ}
     (ct : Ciphertext d q) (h : Fin n) (s s' : Fin n → Negacyclic (ZMod q) d)
     (msg : Negacyclic (ZMod q) d) (v : Negacyclic ℤ d)
     (hphase : ct.phase (∑ i : Fin n, s i) = msg + castPoly ((η : ℤ) • v))
@@ -477,7 +495,7 @@ theorem cksShare_closeTo_singleHonest (η B_sm B_v : ℕ) {d q n : ℕ}
     let corruptDelta : ↥(Finset.univ.erase h) → Negacyclic (ZMod q) d :=
       fun i => s i.val - s' i.val
     CloseTo (cksRealShare η B_sm ct (s h) (s' h))
-      (cksSimShare η B_sm ct targetBody h corruptDelta)
+      (cksSmudgeHybridShare η B_sm ct targetBody h corruptDelta)
       (((d * B_v : ℕ) : ℝ≥0) / ((2 * B_sm + 1 : ℕ) : ℝ≥0)) := by
   intro targetBody corruptDelta
   let f : Negacyclic ℤ d → Negacyclic (ZMod q) d := fun u =>
@@ -520,7 +538,7 @@ theorem cksShare_closeTo_singleHonest (η B_sm B_v : ℕ) {d q n : ℕ}
               castPoly ((η : ℤ) • v) := by abel
     simp only [cksShare, partialScaled, f, Function.comp_apply, smul_sub, map_sub, hdiff]
     abel
-  rw [hreal_eq, show cksSimShare η B_sm ct targetBody h corruptDelta =
+  rw [hreal_eq, show cksSmudgeHybridShare η B_sm ct targetBody h corruptDelta =
       (polyUniformPMF d B_sm).map f from rfl]
   exact (((polySmudging_sub_closeTo v hv).symm).map f).mono (le_of_eq (by
     rw [ENNReal.coe_div (by positivity)]
@@ -579,9 +597,8 @@ private example :
     cksCt.phase (Negacyclic.ofCoeffs ![3]) = Negacyclic.ofCoeffs ![27] := by
   decide +kernel
 
--- Witness 2: joint-satisfiability instantiation (not an independent evaluation) of
--- `cksShare_closeTo_singleHonest` at nonzero parameters
--- (`n = 2, d = 2, q = 257, B_v = 1, B_sm = 10`), showing the bound `2 / 21 < 1`.
+-- Witness 2: positive joint-satisfiability instantiation of `cksShare_closeTo_smudgeHybrid` at
+-- nonzero parameters (`n = 2, d = 2, q = 257, B_v = 1, B_sm = 10`), showing the bound `2 / 21 < 1`.
 private example :
     let ct : Ciphertext 2 257 :=
       ⟨Negacyclic.ofCoeffs ![7, 3], Negacyclic.ofCoeffs ![15, 19]⟩
@@ -595,10 +612,10 @@ private example :
     let corruptDelta : ↥(Finset.univ.erase (0 : Fin 2)) → Negacyclic (ZMod 257) 2 :=
       fun i => s i.val - s' i.val
     CloseTo (cksRealShare 3 10 ct (s 0) (s' 0))
-      (cksSimShare 3 10 ct targetBody 0 corruptDelta)
+      (cksSmudgeHybridShare 3 10 ct targetBody 0 corruptDelta)
       (((2 * 1 : ℕ) : ℝ≥0) / ((2 * 10 + 1 : ℕ) : ℝ≥0)) ∧
     (((2 * 1 : ℕ) : ℝ≥0) / ((2 * 10 + 1 : ℕ) : ℝ≥0) : ℝ≥0) < 1 := by
-  refine ⟨cksShare_closeTo_singleHonest 3 10 1 _ 0 _ _ _ (Negacyclic.ofCoeffs ![1, -1])
+  refine ⟨cksShare_closeTo_smudgeHybrid 3 10 1 _ 0 _ _ _ (Negacyclic.ofCoeffs ![1, -1])
     (by abel_nf) fun r => ?_, by norm_num⟩
   fin_cases r <;> norm_num
 
@@ -616,5 +633,94 @@ private example :
     drop1.phase (∑ i : Fin 2, s i) - ct.phase (∑ i : Fin 2, s i) = ct.mask * s 1 ∧
     ct.mask * s 1 ≠ 0 := by
   decide
+
+private theorem one_le_add_of_closeTo_disjoint_event {α : Type*} {μ₁ μ₂ sim : PMF α}
+    {ε₁ ε₂ : ℝ≥0∞} (E : Set α)
+    (h₁ : ∀ a ∈ μ₁.support, a ∈ E) (h₂ : ∀ a ∈ μ₂.support, a ∉ E)
+    (hc₁ : CloseTo μ₁ sim ε₁) (hc₂ : CloseTo μ₂ sim ε₂) :
+    1 ≤ ε₁ + ε₂ := by
+  have hm₁ : μ₁.toOuterMeasure E = 1 := by
+    rw [μ₁.toOuterMeasure_apply_eq_of_inter_support_eq (t := Set.univ)
+      (Set.ext fun a => ⟨fun ⟨_, ha⟩ => ⟨Set.mem_univ a, ha⟩, fun ⟨_, ha⟩ => ⟨h₁ a ha, ha⟩⟩)]
+    simp [PMF.toOuterMeasure_apply, μ₁.tsum_coe]
+  have hm₂ : μ₂.toOuterMeasure E = 0 :=
+    (PMF.toOuterMeasure_apply_eq_zero_iff μ₂ E).mpr (Set.disjoint_left.mpr h₂)
+  simpa only [hm₁, hm₂, zero_add] using (hc₁.trans hc₂.symm) E
+
+private theorem cksRealShare_one_support_valMinAbs (B_sm : ℕ)
+    (ct : Ciphertext 1 257) (s_h s'_h p : Negacyclic (ZMod 257) 1) (c : ℤ)
+    (hc : ct.mask.coeffs 0 * (s_h.coeffs 0 - s'_h.coeffs 0) = (c : ZMod 257))
+    (hbd : |c| + (B_sm : ℤ) ≤ 128)
+    (hp : p ∈ (cksRealShare 1 B_sm ct s_h s'_h).support) :
+    |(p.coeffs 0).valMinAbs - c| ≤ (B_sm : ℤ) := by
+  rw [cksRealShare, PMF.mem_support_map_iff] at hp
+  rcases hp with ⟨e, he, rfl⟩
+  have hu : |e.coeffs 0| ≤ (B_sm : ℤ) := (mem_support_polyUniformPMF 1 B_sm e).mp he 0
+  have hmul : (ct.mask * (s_h - s'_h)).coeffs 0 = (c : ZMod 257) := by
+    rw [Negacyclic.coeffs_mul, negacyclicMul]
+    simpa [rotMatrix, Matrix.mulVec, dotProduct] using hc
+  have hcoeff : (cksShare 1 ct s_h s'_h e).coeffs 0 = ((c + e.coeffs 0 : ℤ) : ZMod 257) := by
+    simp only [cksShare, partialScaled, Nat.cast_one, one_smul, Negacyclic.coeffs_add,
+      Pi.add_apply, coeffs_mapPoly, Int.coe_castRingHom, hmul, Int.cast_add]
+  have hlt : ∀ r : Fin 1,
+      2 * |(Negacyclic.ofCoeffs ![c + e.coeffs 0]).coeffs r| < ((257 : ℕ) : ℤ) := fun r => by
+    rw [Fin.eq_zero r]
+    have htri : |c + e.coeffs 0| ≤ |c| + |e.coeffs 0| := abs_add_le c (e.coeffs 0)
+    norm_num
+    linarith
+  have hval : (((c + e.coeffs 0 : ℤ) : ZMod 257)).valMinAbs = c + e.coeffs 0 := by
+    simpa only [coeffs_centerLiftPoly, coeffs_mapPoly, Int.coe_castRingHom,
+      Negacyclic.coeffs_ofCoeffs, Matrix.cons_val_zero] using
+      congrArg (fun q : Negacyclic ℤ 1 => q.coeffs 0)
+        (centerLiftPoly_castPoly_eq (q := 257) hlt)
+  rw [hcoeff, hval, add_sub_cancel_left]
+  exact hu
+
+-- Witness 4: negative/boundary check showing `cksRealShare` cannot be simulated unconditionally
+-- from the corrupt view `(ct, s 1, s' 1)` alone (without `targetBody`), even at `B_v = 0` and
+-- `n = 2, d = 1, q = 257, η = 1, B_sm = 10`:
+-- (a) at identical corrupt view `(ct = ⟨1, 50⟩, s 1 = 0, s' 1 = 0)` and small target key
+--     `s' 0 = 0`, `(s 0 = 50, msg = 0)` vs `(s 0 = 0, msg = 50)` (`v = 0`) have disjoint supports;
+-- (b) at identical corrupt view `(ct = ⟨1, 0⟩, s 1 = 0, s' 1 = 0)` and fixed `msg = 0, s 0 = 0`,
+--     `s' 0 = 0` vs `s' 0 = 25` (`v = 0`) have disjoint supports.
+-- In both cases any single simulator incurs `1 ≤ ε₁ + ε₂`, refuting the `B_v = 0` smudge bound.
+private example :
+    let ctMsg : Ciphertext 1 257 := ⟨Negacyclic.ofCoeffs ![1], Negacyclic.ofCoeffs ![50]⟩
+    let ctKey : Ciphertext 1 257 := ⟨Negacyclic.ofCoeffs ![1], Negacyclic.ofCoeffs ![0]⟩
+    let p0 : Negacyclic (ZMod 257) 1 := Negacyclic.ofCoeffs ![0]
+    let p25 : Negacyclic (ZMod 257) 1 := Negacyclic.ofCoeffs ![25]
+    let p50 : Negacyclic (ZMod 257) 1 := Negacyclic.ofCoeffs ![50]
+    ctMsg.phase (p50 + p0) = p0 + castPoly ((1 : ℤ) • (0 : Negacyclic ℤ 1)) ∧
+    ctMsg.phase (p0 + p0) = p50 + castPoly ((1 : ℤ) • (0 : Negacyclic ℤ 1)) ∧
+    ctKey.phase (p0 + p0) = p0 + castPoly ((1 : ℤ) • (0 : Negacyclic ℤ 1)) ∧
+    (∀ (sim : PMF (Negacyclic (ZMod 257) 1)) (ε₁ ε₂ : ℝ≥0∞),
+      CloseTo (cksRealShare 1 10 ctMsg p50 p0) sim ε₁ →
+      CloseTo (cksRealShare 1 10 ctMsg p0 p0) sim ε₂ → 1 ≤ ε₁ + ε₂) ∧
+    (∀ (sim : PMF (Negacyclic (ZMod 257) 1)) (ε₁ ε₂ : ℝ≥0∞),
+      CloseTo (cksRealShare 1 10 ctKey p0 p0) sim ε₁ →
+      CloseTo (cksRealShare 1 10 ctKey p0 p25) sim ε₂ → 1 ≤ ε₁ + ε₂) := by
+  refine ⟨by decide, by decide, by decide, fun sim ε₁ ε₂ h1 h2 => ?_, fun sim ε₁ ε₂ h1 h2 => ?_⟩
+  · refine one_le_add_of_closeTo_disjoint_event
+      {p : Negacyclic (ZMod 257) 1 | 40 ≤ (p.coeffs 0).valMinAbs}
+      (fun p hp => ?_) (fun p hp => ?_) h1 h2
+    · have h := abs_le.mp <|
+        cksRealShare_one_support_valMinAbs 10 _ _ _ p 50 (by decide) (by norm_num) hp
+      change 40 ≤ (p.coeffs 0).valMinAbs
+      omega
+    · have h := abs_le.mp <|
+        cksRealShare_one_support_valMinAbs 10 _ _ _ p 0 (by decide) (by norm_num) hp
+      change ¬ (40 ≤ (p.coeffs 0).valMinAbs)
+      omega
+  · refine one_le_add_of_closeTo_disjoint_event
+      {p : Negacyclic (ZMod 257) 1 | -10 ≤ (p.coeffs 0).valMinAbs}
+      (fun p hp => ?_) (fun p hp => ?_) h1 h2
+    · have h := abs_le.mp <|
+        cksRealShare_one_support_valMinAbs 10 _ _ _ p 0 (by decide) (by norm_num) hp
+      change -10 ≤ (p.coeffs 0).valMinAbs
+      omega
+    · have h := abs_le.mp <|
+        cksRealShare_one_support_valMinAbs 10 _ _ _ p (-25) (by decide) (by norm_num) hp
+      change ¬ (-10 ≤ (p.coeffs 0).valMinAbs)
+      omega
 
 end Cslib.Crypto.RLWE.ThresholdFHE

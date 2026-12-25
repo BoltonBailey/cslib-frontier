@@ -44,8 +44,9 @@ Complements `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudg
    concrete `WithinDistinguisherControl` bounds (`corruptShareCt_controlWithin_of_moduleLWE`) with
    asymptotic recovery (`corruptShareCt_indistinguishable_of_controlWithin`).
 3. **Concrete PPT word distinguishers and typed `advantage = 1` breaks**: constructs
-   polynomial-time TM word distinguishers (`zeroSmudgingWordDistinguisher` at `Q = 1, ct.mask = 0`
-   and `fullCorruptWordDistinguisher` at `n = 1, d = 1, zero error`) refuting
+   polynomial-time TM word distinguishers (`zeroSmudgingWordDistinguisher` at `Q = 1, ct.mask = 0`,
+   `zeroSmudgingMaskWordDistinguisher` at `d = 1, 0 < Q` and arbitrary `ct.mask`, including
+   `ct.mask ≠ 0`, and `fullCorruptWordDistinguisher` at `n = 1, d = 1, zero error`) refuting
    `ComputationallyIndistinguishable` and concrete bounds satisfying
    `∀ B, PolynomiallyBounded B.profile → ∃ κ, ε κ B < 1`, alongside typed `PMF.map` coalition
    breaks (`bfv_fullCorrupt_advantage_eq_one`, `bgv_fullCorrupt_advantage_eq_one`,
@@ -60,9 +61,11 @@ Complements `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudg
   `Cslib.Crypto.RLWE.ThresholdFHE.coalitionSharesEquiv`,
   `Cslib.Crypto.RLWE.ThresholdFHE.encCoalitionResidues`,
   `Cslib.Crypto.RLWE.ThresholdFHE.encodeMultiAdditiveView`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.encodeMultiAdditiveTranscript`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditiveRealEnsemble`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditiveSimEnsemble`: flat coalition-residue equivalences
-  and word-encoded `Q`-ciphertext shared-key additive threshold transcript ensembles.
+  and word-encoded full `Q`-ciphertext shared-key additive threshold transcript ensembles (pairing
+  public `(q, cts, targets)` with the adversary view).
 * `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCtLaw`,
   `Cslib.Crypto.RLWE.ThresholdFHE.replicatedCorruptShareCtLaw`,
   `Cslib.Crypto.RLWE.ThresholdFHE.encodeCorruptShareAndCt`,
@@ -70,6 +73,7 @@ Complements `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudg
   rank-1 ciphertext distributions and word ensembles.
 * `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareShiftDistinguisher`,
   `Cslib.Crypto.RLWE.ThresholdFHE.zeroSmudgingWordDistinguisher`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.zeroSmudgingMaskWordDistinguisher`,
   `Cslib.Crypto.RLWE.ThresholdFHE.fullCorruptWordDistinguisher`: word-level reduction and PPT
   break distinguishers.
 
@@ -84,7 +88,7 @@ Complements `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudg
 * `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_controlWithin`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_statisticallyIndistinguishable`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_indistinguishable_of_negligible_smudging`:
-  information-theoretic concrete and asymptotic `Q`-ciphertext transcript simulation.
+  information-theoretic concrete and asymptotic `Q`-ciphertext full-transcript simulation.
 * `Cslib.Crypto.RLWE.ThresholdFHE.corruptShareCtLaw_eq_prod`,
   `Cslib.Crypto.RLWE.ThresholdFHE.replicatedCorruptShareCtLaw_eq_prod`,
   `Cslib.Crypto.RLWE.ThresholdFHE.isPPT_corruptShareShiftDistinguisher`,
@@ -94,9 +98,12 @@ Complements `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete.Smudg
   `DecisionModuleLWEWith` and finite-control corrupt-share ciphertext confidentiality.
 * `Cslib.Crypto.RLWE.ThresholdFHE.not_multiAdditive_indistinguishable_zeroSmudging`,
   `Cslib.Crypto.RLWE.ThresholdFHE.not_multiAdditive_controlWithin_zeroSmudging`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.not_multiAdditive_indistinguishable_zeroSmudging_of_phase_ne`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.not_multiAdditive_controlWithin_zeroSmudging_of_phase_ne`,
   `Cslib.Crypto.RLWE.ThresholdFHE.not_corruptShareCt_indistinguishable_fullCorrupt`,
   `Cslib.Crypto.RLWE.ThresholdFHE.not_corruptShareCt_controlWithin_fullCorrupt`: exact
-  zero-smudging (`Q = 1, ct.mask = 0`) and full-corruption (`n = 1, d = 1, zero error`) breaks.
+  zero-smudging (`Q = 1, ct.mask = 0` for arbitrary `d`, and `d = 1, 0 < Q` for arbitrary
+  `ct.mask` including `ct.mask ≠ 0`) and full-corruption (`n = 1, d = 1, zero error`) breaks.
 
 ## Scope
 
@@ -107,11 +114,14 @@ and `corruptShareCt_indistinguishable_of_controlWithin`) are proved in the **sta
 `n`-of-`n`** only; they do not model partial-decryption transcripts, public keys, or
 evaluation/relinearization keys. In the smudging and decoding games (`multiAdditive_*` and
 threshold decoding-error games), `cts`, `S`, and `C` are static/non-adaptive and passive,
-`multiAdditiveSim` is a `noncomputable` ideal `PMF`, and `multiAdditive_controlWithin` is
-information-theoretic (it ignores `WithinDistinguisherControl`). Concrete finite-control
-wrappers, word-encoding bridges, and break distinguishers are original formalization
-infrastructure; primary paper PDFs were not locally inspected for internal theorem or section
-locators, and no `CslibFrontierResults/` entries are claimed.
+`multiAdditiveRealEnsemble` and `multiAdditiveSimEnsemble` include the public transcript context
+`(q κ, cts κ, targets κ)` alongside `encodeMultiAdditiveView (C κ) v` so uniform distinguishers
+receive the modulus, ciphertexts, and public targets directly, `multiAdditiveSim` is a
+`noncomputable` ideal `PMF`, and `multiAdditive_controlWithin` is information-theoretic (it
+ignores `WithinDistinguisherControl`). Concrete finite-control wrappers, word-encoding bridges,
+and break distinguishers are original formalization infrastructure; primary paper PDFs were not
+locally inspected for internal theorem or section locators, and no `CslibFrontierResults/` entries
+are claimed.
 
 ## References
 
@@ -456,27 +466,58 @@ theorem encodeMultiAdditiveView_injective {d q n Q : ℕ} [NeZero q] (C : Finset
   exact encCoalitionResidues_injective (Finset.univ \ C)
     (congrFun (List.ofFn_injective (congrArg Prod.snd hp)) k)
 
-/-- Encoded word ensemble for real `Q`-ciphertext shared-key additive `n`-of-`n` threshold
-decryption. -/
+/-- Canonical word encoding of the full `Q`-ciphertext shared-key additive threshold decryption
+transcript, pairing the public context `(q, cts, targets)` (modulus `q` in binary, ciphertexts via
+`encodeCiphertext`, and targets via `coeffResidues`) with the adversary view
+`encodeMultiAdditiveView C v`. -/
+@[expose] def encodeMultiAdditiveTranscript {d q n Q : ℕ} (C : Finset (Fin n))
+    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d)
+    (v : MultiAdditiveView d q Q C) : List Bool :=
+  encProd
+    (encProd encNat (encProd (encList encBits) (encList (encList encNat))))
+    encBits
+    ((q,
+      (List.ofFn fun k : Fin Q => encodeCiphertext (cts k),
+       List.ofFn fun k : Fin Q => coeffResidues (targets k))),
+      encodeMultiAdditiveView C v)
+
+/-- `encodeMultiAdditiveTranscript C cts targets` is injective in the adversary view whenever
+`q ≠ 0`. -/
+theorem encodeMultiAdditiveTranscript_injective {d q n Q : ℕ} [NeZero q] (C : Finset (Fin n))
+    (cts : Fin Q → Ciphertext d q) (targets : Fin Q → Negacyclic (ZMod q) d) :
+    Function.Injective (encodeMultiAdditiveTranscript C cts targets) := by
+  intro v₁ v₂ h
+  have hp := (encProd
+    (encProd encNat (encProd (encList encBits) (encList (encList encNat))))
+    encBits).injective h
+  exact encodeMultiAdditiveView_injective C (congrArg Prod.snd hp)
+
+/-- Encoded full-transcript word ensemble for real `Q`-ciphertext shared-key additive `n`-of-`n`
+threshold decryption, pairing public `(q κ, cts κ, targets κ)` with the adversary view
+`encodeMultiAdditiveView (C κ) v`. -/
 @[expose] noncomputable def multiAdditiveRealEnsemble (d q n Q B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext (d κ) (q κ))
+    (targets : (κ : ℕ) → Fin (Q κ) → Negacyclic (ZMod (q κ)) (d κ))
     (C : (κ : ℕ) → Finset (Fin (n κ))) (κ : ℕ) : PMF (List Bool) :=
-  (multiAdditiveReal (scale κ) (B_sm κ) (s κ) (cts κ) (C κ)).map (encodeMultiAdditiveView (C κ))
+  (multiAdditiveReal (scale κ) (B_sm κ) (s κ) (cts κ) (C κ)).map
+    (encodeMultiAdditiveTranscript (C κ) (cts κ) (targets κ))
 
-/-- Encoded word ensemble for simulated `Q`-ciphertext shared-key additive `n`-of-`n` threshold
-decryption. -/
+/-- Encoded full-transcript word ensemble for simulated `Q`-ciphertext shared-key additive
+`n`-of-`n` threshold decryption, pairing public `(q κ, cts κ, targets κ)` with the simulated
+adversary view `encodeMultiAdditiveView (C κ) v`. -/
 @[expose] noncomputable def multiAdditiveSimEnsemble (d q n Q B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (scale : ℕ → ℤ) (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext (d κ) (q κ))
     (targets : (κ : ℕ) → Fin (Q κ) → Negacyclic (ZMod (q κ)) (d κ))
     (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ) (κ : ℕ) : PMF (List Bool) :=
   (multiAdditiveSim (scale κ) (B_sm κ) (cts κ) (targets κ) (C κ) (hC κ)).map
-    (encodeMultiAdditiveView (C κ))
+    (encodeMultiAdditiveTranscript (C κ) (cts κ) (targets κ))
 
 /-- Information-theoretic finite-control (`WithinDistinguisherControl`) simulation bound for
-`Q`-ciphertext shared-key additive threshold decryption word ensembles (static/non-adaptive passive
-`cts`, `C`, with `noncomputable` ideal simulator `multiAdditiveSim`; holds unconditionally across
-all distinguishers regardless of `WithinDistinguisherControl`). -/
+`Q`-ciphertext shared-key additive threshold decryption full-transcript word ensembles (static /
+non-adaptive passive `cts`, `targets`, `C`, with `noncomputable` ideal simulator
+`multiAdditiveSim`; holds unconditionally across all distinguishers regardless of
+`WithinDistinguisherControl`). -/
 theorem multiAdditive_controlWithin (d q n Q B_e B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext (d κ) (q κ))
@@ -487,7 +528,8 @@ theorem multiAdditive_controlWithin (d q n Q B_e B_sm : ℕ → ℕ) [∀ κ, Ne
     (he : ∀ κ (k : Fin (Q κ)) (j : Fin (d κ)), |(errs κ k).coeffs j| ≤ (B_e κ : ℤ))
     (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ) :
     Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame (multiAdditiveRealEnsemble d q n Q B_sm scale s cts C κ) (W κ))
+      (fun W κ => distinguishingGame
+        (multiAdditiveRealEnsemble d q n Q B_sm scale s cts targets C κ) (W κ))
       (fun W κ => distinguishingGame
         (multiAdditiveSimEnsemble d q n Q B_sm scale cts targets C hC κ) (W κ))
       WithinDistinguisherControl
@@ -495,11 +537,11 @@ theorem multiAdditive_controlWithin (d q n Q B_e B_sm : ℕ → ℕ) [∀ κ, Ne
   intro κ _ W _
   exact Game.advantage_bind_le_of_closeTo
     ((multiAdditive_closeTo (scale κ) (s κ) (cts κ) (targets κ) (errs κ) (hphase κ) (he κ)
-      (C κ) (hC κ)).map (encodeMultiAdditiveView (C κ))) _
+      (C κ) (hC κ)).map (encodeMultiAdditiveTranscript (C κ) (cts κ) (targets κ))) _
 
 /-- Asymptotic statistical indistinguishability for `Q`-ciphertext shared-key additive threshold
-decryption: polynomially bounded query count `Q` and negligible smudging error yield
-`StatisticallyIndistinguishable`. -/
+decryption full transcripts: polynomially bounded query count `Q` and negligible smudging error
+yield `StatisticallyIndistinguishable`. -/
 theorem multiAdditive_statisticallyIndistinguishable
     (d q n Q B_e B_sm : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
@@ -513,15 +555,16 @@ theorem multiAdditive_statisticallyIndistinguishable
     (hQ : PolynomiallyBounded Q)
     (hneg : Negligible fun κ => smudgingError (d κ) (B_e κ) (B_sm κ)) :
     StatisticallyIndistinguishable
-      (multiAdditiveRealEnsemble d q n Q B_sm scale s cts C)
+      (multiAdditiveRealEnsemble d q n Q B_sm scale s cts targets C)
       (multiAdditiveSimEnsemble d q n Q B_sm scale cts targets C hC) :=
   ⟨fun κ => (Q κ : ℝ≥0) * smudgingError (d κ) (B_e κ) (B_sm κ),
     Negligible.polynomiallyBoundedNNReal_mul (.natCast hQ) hneg, fun κ =>
     (multiAdditive_closeTo (scale κ) (s κ) (cts κ) (targets κ) (errs κ) (hphase κ) (he κ)
-      (C κ) (hC κ)).map (encodeMultiAdditiveView (C κ))⟩
+      (C κ) (hC κ)).map (encodeMultiAdditiveTranscript (C κ) (cts κ) (targets κ))⟩
 
 /-- Asymptotic computational indistinguishability for `Q`-ciphertext shared-key additive threshold
-decryption, obtained from `multiAdditive_statisticallyIndistinguishable`. -/
+decryption full transcripts (including public `(q κ, cts κ, targets κ)`), obtained from
+`multiAdditive_statisticallyIndistinguishable`. -/
 theorem multiAdditive_indistinguishable_of_negligible_smudging (d q n Q B_e B_sm : ℕ → ℕ)
     [∀ κ, NeZero (q κ)] (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ))
     (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext (d κ) (q κ))
@@ -534,7 +577,7 @@ theorem multiAdditive_indistinguishable_of_negligible_smudging (d q n Q B_e B_sm
     (hQ : PolynomiallyBounded Q)
     (hneg : Negligible fun κ => smudgingError (d κ) (B_e κ) (B_sm κ)) :
     ComputationallyIndistinguishable
-      (multiAdditiveRealEnsemble d q n Q B_sm scale s cts C)
+      (multiAdditiveRealEnsemble d q n Q B_sm scale s cts targets C)
       (multiAdditiveSimEnsemble d q n Q B_sm scale cts targets C hC) :=
   (multiAdditive_statisticallyIndistinguishable d q n Q B_e B_sm scale s cts
     targets errs hphase he C hC hQ hneg).computationallyIndistinguishable
@@ -962,21 +1005,57 @@ theorem corruptShareCt_indistinguishable_of_controlWithin (d q n : ℕ → ℕ) 
 
 /-! ### Section 3: Concrete PPT Break Witnesses (`advantage = 1`) -/
 
-/-- Concrete word-level PPT distinguisher for the zero-smudging break on `encodeMultiAdditiveView`:
-decodes `(corrupt, honestRows)` and returns `true` iff every residue in the first honest
+private theorem encodeCiphertext_one_mask_body {q : ℕ} (ct : Ciphertext 1 q) :
+    ((((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
+          (encodeCiphertext ct)).1 |>
+        (Decoder.list (Decoder.list Decoder.nat)).decode |>.getD 0 []).getD 0 0 =
+      (ct.mask.coeffs 0).val) ∧
+      ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
+        (encodeCiphertext ct)).2.getD 0 0 = (ct.body.coeffs 0).val := by
+  simp only [encodeCiphertext, ModuleLWE.encodeSample, ModuleSIS.encodeMatrix, SIS.encodeMatrix,
+    Decoder.decode_enc, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Nat.zero_lt_one, mul_one,
+    ↓reduceDIte, Option.getD_some]
+  refine ⟨?_, ?_⟩
+  · change (expandModuleMatrix ((pairToCtEquiv 1 q).symm ct).1
+      (finProdFinEquiv (0, 0)) (finProdFinEquiv (0, 0))).val = (ct.mask.coeffs 0).val
+    rw [expandModuleMatrix_apply]
+    simp [pairToCtEquiv, matPolyEquiv, rotMatrix]
+  · change (flattenPolyVec ((pairToCtEquiv 1 q).symm ct).2
+      (finProdFinEquiv (0, 0))).val = (ct.body.coeffs 0).val
+    simp [flattenPolyVec, pairToCtEquiv]
+
+private theorem natCast_sum_encCoalitionResidues_one {n q : ℕ} [NeZero q]
+    (S : Finset (Fin n)) (sh : (i : S) → Negacyclic (ZMod q) 1) :
+    (((encCoalitionResidues S sh).sum : ℕ) : ZMod q) = ∑ i : S, (sh i).coeffs 0 := by
+  rw [encCoalitionResidues, List.sum_ofFn, Nat.cast_sum]
+  simp_rw [ZMod.natCast_zmod_val, coalitionSharesEquiv, Equiv.coe_fn_mk]
+  rw [Fintype.sum_equiv (coalitionResidueEquiv S) _ (fun p : S × Fin 1 => (sh p.1).coeffs p.2)
+    fun _ => rfl, Fintype.sum_prod_type]
+  simp
+
+/-- Concrete word-level PPT distinguisher for the zero-smudging break on
+`encodeMultiAdditiveTranscript` (arbitrary `d`, `Q = 1, ct.mask = 0`): decodes the adversary view
+`(corrupt, honestRows)` and returns `true` iff every residue in the first honest
 partial-decryption row is `0`. -/
 def zeroSmudgingWordDistinguisher : Distinguisher :=
   fun _ word =>
+    let outer := (Decoder.pair
+      (Decoder.pair Decoder.nat
+        (Decoder.pair (Decoder.list Decoder.bits) (Decoder.list (Decoder.list Decoder.nat))))
+      Decoder.bits).decode word
     let pair := (Decoder.pair (Decoder.list Decoder.nat)
-      (Decoder.list (Decoder.list Decoder.nat))).decode word
+      (Decoder.list (Decoder.list Decoder.nat))).decode outer.2
     pure ((pair.2.getD 0 []).all fun x => decide (x = 0))
 
 /-- `zeroSmudgingWordDistinguisher` is uniform strict PPT. -/
 theorem isPPT_zeroSmudgingWordDistinguisher : IsPPT encBool zeroSmudgingWordDistinguisher := by
+  have houter := (Decoder.pair
+    (Decoder.pair Decoder.nat
+      (Decoder.pair (Decoder.list Decoder.bits) (Decoder.list (Decoder.list Decoder.nat))))
+    Decoder.bits).computableInPolyTime.comp (ComputableInPolyTime.snd encUnary encBits)
   have hrow := ComputableInPolyTime.listGetDWithInput
     ((Decoder.pair (Decoder.list Decoder.nat)
-      (Decoder.list (Decoder.list Decoder.nat))).computableInPolyTime.comp
-      (ComputableInPolyTime.snd encUnary encBits)).snd'
+      (Decoder.list (Decoder.list Decoder.nat))).computableInPolyTime.comp houter.snd').snd'
     (ComputableInPolyTime.const 0) []
   have htest := ComputableInPolyTime.decide_eq'
     (ComputableInPolyTime.snd encUnit encNat) (ComputableInPolyTime.const 0)
@@ -995,7 +1074,8 @@ theorem advantage_zeroSmudgingWordDistinguisher_eq_one (d q n : ℕ → ℕ) [�
       fun j _ => ⟨0, target_pub j + castPoly (scale j • e j)⟩
     Game.advantage
         (distinguishingGame
-          (multiAdditiveRealEnsemble d q n (fun _ => 1) (fun _ => 0) scale s cts C κ)
+          (multiAdditiveRealEnsemble d q n (fun _ => 1) (fun _ => 0) scale s cts
+            (fun j _ => target_pub j) C κ)
           (zeroSmudgingWordDistinguisher κ))
         (distinguishingGame
           (multiAdditiveSimEnsemble d q n (fun _ => 1) (fun _ => 0) scale cts
@@ -1006,15 +1086,16 @@ theorem advantage_zeroSmudgingWordDistinguisher_eq_one (d q n : ℕ → ℕ) [�
     decide (∀ i : ↥(Finset.univ \ C κ), ∀ k : Fin (d κ), (row i).coeffs k = 0)
   let pred : MultiAdditiveView (d κ) (q κ) 1 (C κ) → Bool := fun v => rowPred (v.2 0)
   have hdist (D : PMF (MultiAdditiveView (d κ) (q κ) 1 (C κ))) :
-      distinguishingGame (D.map (encodeMultiAdditiveView (C κ)))
+      distinguishingGame
+          (D.map (encodeMultiAdditiveTranscript (C κ) (cts κ) (fun _ => target_pub κ)))
           (zeroSmudgingWordDistinguisher κ) =
         D.map pred := by
     unfold distinguishingGame Game.withSetup
     rw [PMF.bind_map]
     refine congrArg (D.bind ·) (funext fun v => ?_)
-    simp only [zeroSmudgingWordDistinguisher, ProbComp.eval_pure, encodeMultiAdditiveView,
-      Decoder.decode_enc, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Nat.zero_lt_one,
-      ↓reduceDIte, Option.getD_some, Function.comp_apply]
+    simp only [zeroSmudgingWordDistinguisher, ProbComp.eval_pure, encodeMultiAdditiveTranscript,
+      encodeMultiAdditiveView, Decoder.decode_enc, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
+      Nat.zero_lt_one, ↓reduceDIte, Option.getD_some, Function.comp_apply]
     refine congrArg PMF.pure (Bool.eq_iff_iff.mpr ?_)
     rw [List.all_eq_true, decide_eq_true_eq]
     constructor
@@ -1071,7 +1152,8 @@ theorem not_multiAdditive_indistinguishable_zeroSmudging (d q n : ℕ → ℕ) [
     let cts : (j : ℕ) → Fin 1 → Ciphertext (d j) (q j) :=
       fun j _ => ⟨0, target_pub j + castPoly (scale j • e j)⟩
     ¬ ComputationallyIndistinguishable
-      (multiAdditiveRealEnsemble d q n (fun _ => 1) (fun _ => 0) scale s cts C)
+      (multiAdditiveRealEnsemble d q n (fun _ => 1) (fun _ => 0) scale s cts
+        (fun j _ => target_pub j) C)
       (multiAdditiveSimEnsemble d q n (fun _ => 1) (fun _ => 0) scale cts
         (fun j _ => target_pub j) C hC) := by
   intro cts hind
@@ -1094,7 +1176,8 @@ theorem not_multiAdditive_controlWithin_zeroSmudging (d q n : ℕ → ℕ) [∀ 
       fun j _ => ⟨0, target_pub j + castPoly (scale j • e j)⟩
     ¬ Game.IndistinguishableWithin
       (fun W κ => distinguishingGame
-        (multiAdditiveRealEnsemble d q n (fun _ => 1) (fun _ => 0) scale s cts C κ) (W κ))
+        (multiAdditiveRealEnsemble d q n (fun _ => 1) (fun _ => 0) scale s cts
+          (fun j _ => target_pub j) C κ) (W κ))
       (fun W κ => distinguishingGame
         (multiAdditiveSimEnsemble d q n (fun _ => 1) (fun _ => 0) scale cts
           (fun j _ => target_pub j) C hC κ) (W κ))
@@ -1105,6 +1188,166 @@ theorem not_multiAdditive_controlWithin_zeroSmudging (d q n : ℕ → ℕ) [∀ 
   obtain ⟨κ, hlt⟩ := hε B hB
   refine Game.IndistinguishableWithin.not_of_lt κ B zeroSmudgingWordDistinguisher (hctrl κ) ?_
   rw [advantage_zeroSmudgingWordDistinguisher_eq_one d q n scale s target_pub e C hC κ (hne κ)]
+  exact hlt
+
+/-- Concrete word-level PPT distinguisher for the zero-smudging break on full
+`encodeMultiAdditiveTranscript` words at `d = 1`, `0 < Q`, and arbitrary `ct.mask` (including
+`ct.mask ≠ 0`): decodes public `(q, cts, targets)` and the adversary view `(corrupt, honestRows)`
+and returns `true` iff `(a₀ * ∑ s_C + ∑ p_H + target₀) % q ≠ b₀` on the first ciphertext. -/
+def zeroSmudgingMaskWordDistinguisher : Distinguisher :=
+  fun _ word =>
+    let (pub, viewWord) := (Decoder.pair
+      (Decoder.pair Decoder.nat
+        (Decoder.pair (Decoder.list Decoder.bits) (Decoder.list (Decoder.list Decoder.nat))))
+      Decoder.bits).decode word
+    let (qVal, ctTargets) := pub
+    let (ctWords, targetLists) := ctTargets
+    let (aBits, bList) := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
+      (ctWords.getD 0 [])
+    let aVal := (((Decoder.list (Decoder.list Decoder.nat)).decode aBits).getD 0 []).getD 0 0
+    let bVal := bList.getD 0 0
+    let tVal := (targetLists.getD 0 []).getD 0 0
+    let (corruptList, honestRows) := (Decoder.pair (Decoder.list Decoder.nat)
+      (Decoder.list (Decoder.list Decoder.nat))).decode viewWord
+    pure (decide ((aVal * corruptList.sum + (honestRows.getD 0 []).sum + tVal) % qVal ≠ bVal))
+
+/-- `zeroSmudgingMaskWordDistinguisher` is uniform strict PPT (reading `q`, `ct`, and `target`
+directly from the transcript word without requiring them to be computable from `1^κ`). -/
+theorem isPPT_zeroSmudgingMaskWordDistinguisher :
+    IsPPT encBool zeroSmudgingMaskWordDistinguisher := by
+  have houter := (Decoder.pair
+    (Decoder.pair Decoder.nat
+      (Decoder.pair (Decoder.list Decoder.bits) (Decoder.list (Decoder.list Decoder.nat))))
+    Decoder.bits).computableInPolyTime.comp (ComputableInPolyTime.snd encUnary encBits)
+  have hctPair := (Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).computableInPolyTime.comp
+    (ComputableInPolyTime.listGetDWithInput houter.fst'.snd'.fst' (ComputableInPolyTime.const 0) [])
+  have haRows := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hctPair.fst'
+  have haVal := ComputableInPolyTime.listGetDWithInput
+    (ComputableInPolyTime.listGetDWithInput haRows (ComputableInPolyTime.const 0) [])
+    (ComputableInPolyTime.const 0) 0
+  have hbVal := ComputableInPolyTime.listGetDWithInput hctPair.snd' (ComputableInPolyTime.const 0) 0
+  have htVal := ComputableInPolyTime.listGetDWithInput
+    (ComputableInPolyTime.listGetDWithInput houter.fst'.snd'.snd' (ComputableInPolyTime.const 0) [])
+    (ComputableInPolyTime.const 0) 0
+  have hview := (Decoder.pair (Decoder.list Decoder.nat)
+    (Decoder.list (Decoder.list Decoder.nat))).computableInPolyTime.comp houter.snd'
+  have hcorruptSum := ComputableInPolyTime.binary_sum.comp hview.fst'
+  have hhonestSum := ComputableInPolyTime.binary_sum.comp
+    (ComputableInPolyTime.listGetDWithInput hview.snd' (ComputableInPolyTime.const 0) [])
+  have hlhs := ComputableInPolyTime.binary_mod'
+    (ComputableInPolyTime.binary_add'
+      (ComputableInPolyTime.binary_add'
+        (ComputableInPolyTime.binary_mul.comp (haVal.prod hcorruptSum)) hhonestSum)
+      htVal)
+    houter.fst'.fst'
+  exact (ComputableInPolyTime.decide_ne hlhs hbVal).isPPTOn
+
+/-- Exact `Game.advantage = 1` of `zeroSmudgingMaskWordDistinguisher` at `d = 1, B_sm = 0, 0 < Q κ`
+for arbitrary ciphertext mask (including `ct.mask ≠ 0`), arbitrary `q κ`, arbitrary `n κ`, and any
+proper corrupt coalition `C κ ≠ Finset.univ` whenever
+`(cts κ ⟨0, hQ⟩).phase (s κ) ≠ targets κ ⟨0, hQ⟩`. -/
+theorem advantage_zeroSmudgingMaskWordDistinguisher_eq_one (q n Q : ℕ → ℕ) [∀ κ, NeZero (q κ)]
+    (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) 1)
+    (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext 1 (q κ))
+    (targets : (κ : ℕ) → Fin (Q κ) → Negacyclic (ZMod (q κ)) 1)
+    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ) (κ : ℕ)
+    (hQ : 0 < Q κ) (hne : (cts κ ⟨0, hQ⟩).phase (s κ) ≠ targets κ ⟨0, hQ⟩) :
+    Game.advantage
+        (distinguishingGame
+          (multiAdditiveRealEnsemble (fun _ => 1) q n Q (fun _ => 0) scale s cts targets C κ)
+          (zeroSmudgingMaskWordDistinguisher κ))
+        (distinguishingGame
+          (multiAdditiveSimEnsemble (fun _ => 1) q n Q (fun _ => 0) scale cts targets C hC κ)
+          (zeroSmudgingMaskWordDistinguisher κ)) = 1 := by
+  let k₀ : Fin (Q κ) := ⟨0, hQ⟩
+  let test : MultiAdditiveView 1 (q κ) (Q κ) (C κ) → Bool := fun v =>
+    decide ((cts κ k₀).body - (∑ i : C κ, (cts κ k₀).mask * v.1 i) -
+      (∑ i : ↥(Finset.univ \ C κ), v.2 k₀ i) ≠ targets κ k₀)
+  have hdist (D : PMF (MultiAdditiveView 1 (q κ) (Q κ) (C κ))) :
+      distinguishingGame (D.map (encodeMultiAdditiveTranscript (C κ) (cts κ) (targets κ)))
+          (zeroSmudgingMaskWordDistinguisher κ) =
+        D.map test := by
+    unfold distinguishingGame Game.withSetup
+    rw [PMF.bind_map]
+    refine congrArg (D.bind ·) (funext fun v => ?_)
+    have hct := encodeCiphertext_one_mask_body (cts κ k₀)
+    have ht0 : (coeffResidues (targets κ k₀)).getD 0 0 = ((targets κ k₀).coeffs 0).val := by
+      simp only [coeffResidues, List.getD_eq_getElem?_getD, List.getElem?_ofFn, mul_one,
+        Nat.zero_lt_one, ↓reduceDIte, Option.getD_some, flattenPolyVec, Function.comp_apply,
+        Function.uncurry]
+      exact congrArg ZMod.val (congrArg (targets κ k₀).coeffs (Fin.eq_zero _))
+    have hget {α : Type} (f : Fin (Q κ) → α) (d₀ : α) : (List.ofFn f).getD 0 d₀ = f k₀ := by
+      simp [List.getD_eq_getElem?_getD, hQ, k₀]
+    simp only [zeroSmudgingMaskWordDistinguisher, ProbComp.eval_pure,
+      encodeMultiAdditiveTranscript, encodeMultiAdditiveView, Decoder.decode_enc,
+      Function.comp_apply]
+    rw [hget (fun k => encodeCiphertext (cts κ k)), hget (fun k => coeffResidues (targets κ k)),
+      hget (fun k => encCoalitionResidues (Finset.univ \ C κ) (v.2 k)), hct.1, hct.2, ht0]
+    refine congrArg PMF.pure (Bool.eq_iff_iff.mpr ?_)
+    simp only [test, decide_eq_true_eq, ne_eq, not_iff_not]
+    rw [← ZMod.val_natCast (n := q κ), (ZMod.val_injective (q κ)).eq_iff]
+    simp only [Nat.cast_add, Nat.cast_mul, ZMod.natCast_zmod_val,
+      natCast_sum_encCoalitionResidues_one]
+    have hmul (a b : Negacyclic (ZMod (q κ)) 1) : (a * b).coeffs 0 = a.coeffs 0 * b.coeffs 0 := by
+      rw [Negacyclic.coeffs_mul, negacyclicMul]
+      simp [rotMatrix, Matrix.mulVec, dotProduct]
+    constructor <;> intro h
+    · ext r; rw [Fin.eq_zero r]
+      simp only [Negacyclic.coeffs_sub, Pi.sub_apply, Negacyclic.coeffs_sum, Finset.sum_apply,
+        hmul, ← Finset.mul_sum]
+      exact sub_eq_of_eq_add' (sub_eq_of_eq_add' (by simpa [add_assoc] using h.symm))
+    · have h0 := congrArg (fun p : Negacyclic (ZMod (q κ)) 1 => p.coeffs 0) h
+      simp only [Negacyclic.coeffs_sub, Pi.sub_apply, Negacyclic.coeffs_sum, Finset.sum_apply,
+        hmul, ← Finset.mul_sum] at h0
+      rw [← h0]; abel
+  dsimp only [multiAdditiveRealEnsemble, multiAdditiveSimEnsemble]
+  rw [hdist, hdist]
+  exact multiAdditive_zeroSmudging_advantage_eq_one (scale κ) (s κ) (cts κ) (targets κ) k₀ hne
+    (C κ) (hC κ)
+
+/-- Zero smudging (`B_sm = 0`) at `d = 1` with `0 < Q κ` and `(cts κ ⟨0, hQ κ⟩).phase (s κ) ≠
+targets κ ⟨0, hQ κ⟩` holding infinitely often (for arbitrary `ct.mask`, including `ct.mask ≠ 0`)
+refutes asymptotic `ComputationallyIndistinguishable` on the full-transcript ensembles. -/
+theorem not_multiAdditive_indistinguishable_zeroSmudging_of_phase_ne (q n Q : ℕ → ℕ)
+    [∀ κ, NeZero (q κ)] (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) 1)
+    (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext 1 (q κ))
+    (targets : (κ : ℕ) → Fin (Q κ) → Negacyclic (ZMod (q κ)) 1)
+    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ)
+    (hQ : ∀ κ, 0 < Q κ)
+    (hne : ∃ᶠ κ in Filter.atTop, (cts κ ⟨0, hQ κ⟩).phase (s κ) ≠ targets κ ⟨0, hQ κ⟩) :
+    ¬ ComputationallyIndistinguishable
+      (multiAdditiveRealEnsemble (fun _ => 1) q n Q (fun _ => 0) scale s cts targets C)
+      (multiAdditiveSimEnsemble (fun _ => 1) q n Q (fun _ => 0) scale cts targets C hC) := by
+  intro hind
+  have hneg := hind zeroSmudgingMaskWordDistinguisher isPPT_zeroSmudgingMaskWordDistinguisher
+  refine not_negligible_of_frequently_ge one_ne_zero (hne.mono fun κ hκ => ?_) hneg
+  rw [advantage_zeroSmudgingMaskWordDistinguisher_eq_one q n Q scale s cts targets C hC κ (hQ κ)
+    hκ]
+
+/-- Zero smudging (`B_sm = 0`) at `d = 1` with `0 < Q κ` and `(cts κ ⟨0, hQ κ⟩).phase (s κ) ≠
+targets κ ⟨0, hQ κ⟩` (for arbitrary `ct.mask`, including `ct.mask ≠ 0`) refutes every concrete
+bound `ε` satisfying `∀ B, PolynomiallyBounded B.profile → ∃ κ, ε κ B < 1` on the full-transcript
+ensembles. -/
+theorem not_multiAdditive_controlWithin_zeroSmudging_of_phase_ne (q n Q : ℕ → ℕ)
+    [∀ κ, NeZero (q κ)] (scale : ℕ → ℤ) (s : (κ : ℕ) → Negacyclic (ZMod (q κ)) 1)
+    (cts : (κ : ℕ) → Fin (Q κ) → Ciphertext 1 (q κ))
+    (targets : (κ : ℕ) → Fin (Q κ) → Negacyclic (ZMod (q κ)) 1)
+    (C : (κ : ℕ) → Finset (Fin (n κ))) (hC : ∀ κ, C κ ≠ Finset.univ)
+    (hQ : ∀ κ, 0 < Q κ) (hne : ∀ κ, (cts κ ⟨0, hQ κ⟩).phase (s κ) ≠ targets κ ⟨0, hQ κ⟩)
+    {ε : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hε : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile → ∃ κ, ε κ B < 1) :
+    ¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame
+        (multiAdditiveRealEnsemble (fun _ => 1) q n Q (fun _ => 0) scale s cts targets C κ) (W κ))
+      (fun W κ => distinguishingGame
+        (multiAdditiveSimEnsemble (fun _ => 1) q n Q (fun _ => 0) scale cts targets C hC κ) (W κ))
+      WithinDistinguisherControl ε := by
+  obtain ⟨B, hB, hctrl⟩ :=
+    ControlTime.exists_withinControlProfile_of_isPPTOn isPPT_zeroSmudgingMaskWordDistinguisher
+  obtain ⟨κ, hlt⟩ := hε B hB
+  refine Game.IndistinguishableWithin.not_of_lt κ B zeroSmudgingMaskWordDistinguisher (hctrl κ) ?_
+  rw [advantage_zeroSmudgingMaskWordDistinguisher_eq_one q n Q scale s cts targets C hC κ (hQ κ)
+    (hne κ)]
   exact hlt
 
 /-! #### Full-Corruption and Authorized-Coalition Breaks (`advantage = 1`) -/
@@ -1263,25 +1506,6 @@ theorem isPPT_fullCorruptWordDistinguisher {q : ℕ → ℕ}
     (ComputableInPolyTime.binary_mul.comp (haVal.prod hsVal))
     (hq.comp (ComputableInPolyTime.fst encUnary encBits))
   exact (ComputableInPolyTime.decide_ne hbVal hrhs).isPPTOn
-
-private theorem encodeCiphertext_one_mask_body {q : ℕ} (ct : Ciphertext 1 q) :
-    ((((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
-          (encodeCiphertext ct)).1 |>
-        (Decoder.list (Decoder.list Decoder.nat)).decode |>.getD 0 []).getD 0 0 =
-      (ct.mask.coeffs 0).val) ∧
-      ((Decoder.pair Decoder.bits (Decoder.list Decoder.nat)).decode
-        (encodeCiphertext ct)).2.getD 0 0 = (ct.body.coeffs 0).val := by
-  simp only [encodeCiphertext, ModuleLWE.encodeSample, ModuleSIS.encodeMatrix, SIS.encodeMatrix,
-    Decoder.decode_enc, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Nat.zero_lt_one, mul_one,
-    ↓reduceDIte, Option.getD_some]
-  refine ⟨?_, ?_⟩
-  · change (expandModuleMatrix ((pairToCtEquiv 1 q).symm ct).1
-      (finProdFinEquiv (0, 0)) (finProdFinEquiv (0, 0))).val = (ct.mask.coeffs 0).val
-    rw [expandModuleMatrix_apply]
-    simp [pairToCtEquiv, matPolyEquiv, rotMatrix]
-  · change (flattenPolyVec ((pairToCtEquiv 1 q).symm ct).2
-      (finProdFinEquiv (0, 0))).val = (ct.body.coeffs 0).val
-    simp [flattenPolyVec, pairToCtEquiv]
 
 /-- Exact `Game.advantage = 1` of `fullCorruptWordDistinguisher q` under full corruption
 (`n = 1, d = 1, C = Finset.univ`) at zero error between `m₀ = 0` and any `m₁ ≠ 0`, for arbitrary
