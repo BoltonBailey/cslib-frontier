@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBTreeOpsProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBufOpsProg
 
 /-!
 # Large-Epoch Drain Base Primitives and Shadow Maintenance (`LargeEpochDrainBaseProg`)
@@ -49,10 +48,9 @@ Provides:
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastEpochInvGen.fixed_pool_core`,
   `fastKeyAt_eq_of_fixed_pool`: shared non-tier `FastEpochInvGen` fields and `fastKeyAt`
   invariance across transitions preserving `fl.mp` and `fl.io.ownedSet`.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.readBktLane_ft`,
-  `realizesBounded_drainOldShadowMaint`, `drainOldShadowMaintProg_framedTriple`: read-only bucket
-  lane wrapper and `Memory.FramedTriple` (`cost ≤ 2473`) / `RealizesBounded .exact` certificates for
-  `drainOldShadowMaintProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_drainOldShadowMaint`,
+  `drainOldShadowMaintProg_framedTriple`: `Memory.FramedTriple` (`cost ≤ 2473`) and
+  `RealizesBounded .exact` certificates for `drainOldShadowMaintProg`.
 
 ## Implementation notes
 
@@ -276,110 +274,6 @@ inserts `(args.fp, args.loc)` when `args.loc + 1 < shadowCode b`. -/
       else
         pure ()
 
-private theorem eight_slabScale_lt_N {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
-    8 * slabScale fl.N ^ 12 < fl.N := by
-  have h8L12 : 8 * slabScale fl.N ^ 12 ≤ qEpochWhp fl.N :=
-    (Nat.mul_le_mul_right _ ((by decide : 8 ≤ 2 ^ 6).trans
-      (Nat.pow_le_pow_left (two_le_slabScale fl.N) 6))).trans_eq
-      (by rw [qEpochWhp, show 18 = 6 + 12 from rfl, pow_add])
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, h6q, _, _⟩ :=
-    largeEpoch_param_bounds hv.thresh_le (hv.fits_U.of_le hv.N_le_U)
-  omega
-
-private theorem drainShadowWriteLane_step {fl : FastEpochLayout} {w b lane val : ℕ}
-    {s : Memory.State} (hr : FastLayoutReady w fl s) (hwf : Memory.WellFormed w s)
-    (hb : b < numBucketsWhp fl.N) (hlane : 12 ≤ lane ∧ lane < 16) (hval : val ≤ fl.N) :
-    Memory.FramedTriple w s (fastWriteBktLaneProg ⟨fl.pBase, b, lane, val⟩) 10
-      fl.mp.bktMetaReg fun _ t =>
-        Memory.WellFormed w t ∧ t.frontier = s.frontier ∧ FastLayoutReady w fl t ∧
-        BktSlotsPres fl 12 s.mem t.mem ∧
-        (∀ b' < numBucketsWhp fl.N, ∀ role' < 3, ∀ sl₂,
-          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ s.mem →
-          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ t.mem) ∧
-        extractFastMeta fl t.mem = setBktLaneMeta (extractFastMeta fl s.mem) b lane val :=
-  (writeBktLane_step hr hwf hb (Or.inr hlane) hval).mono le_rfl
-    fun _ _ ⟨hwt, hfr, hrt, hsl, hbt, hfm⟩ =>
-      ⟨hwt, hfr, hrt, fun slot hs hm => hsl slot hs (by omega), hbt, hfm⟩
-
-private theorem drainShadow_start_ft {fl : FastEpochLayout} {w : ℕ} {args : DrainOldShadowInput}
-    {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
-    (hp : args.pBase = fl.pBase) (hb : args.b < numBucketsWhp fl.N) :
-    let fm := extractFastMeta fl s₀.mem
-    let shRole := shadowRoleOf (fm.curRole args.b)
-    Memory.FramedTriple w s₀
-      (do
-        let thr6 ← Memory.read (args.pBase + 26)
-        if thr6 ≤ args.cIns' then do
-          fastBTreeResetProg ⟨args.pBase, args.b, shRole⟩
-          fastWriteBktLaneProg ⟨args.pBase, args.b, 14, 0⟩
-          fastWriteBktLaneProg ⟨args.pBase, args.b, 15, 1⟩
-        else
-          pure ()) 44
-      ((fl.btL.toSliceRef args.b shRole).ownedSet fl.btL.toPoolBounds ∪ fl.mp.bktMetaReg)
-      fun _ t =>
-        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
-        BktSlotsPres fl 6 s₀.mem t.mem ∧ BtOtherPres fl args.b shRole s₀.mem t.mem ∧
-        if 6 * slabScale fl.N ^ 12 ≤ args.cIns' then
-          extractFastMeta fl t.mem =
-            { fm with
-              shadowIns := Function.update fm.shadowIns args.b 0
-              shadowCode := Function.update fm.shadowCode args.b 1 } ∧
-          (fl.btL.toSliceRef args.b shRole).MemRep fl.btL.nSlice zeroBTreeSlice t.mem ∧
-          ValidWhpSlice fl.N 0 zeroBTreeSlice (fun _ => none)
-        else
-          t = s₀ := by
-  have hp_fr := hr.1.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hr.1.meta_frontier)
-  have h26 : s₀.mem (args.pBase + 26) = 6 * slabScale fl.N ^ 12 := hp ▸ hr.2.1 26 (by decide)
-  refine Memory.FramedTriple.read_bind (by omega : args.pBase + 26 < s₀.frontier) ?_
-  rw [h26]
-  by_cases hthr : 6 * slabScale fl.N ^ 12 ≤ args.cIns'
-  · rw [ite_eq_left hthr]
-    have hshRole_lt := (shadowRoleOf_lt_and_ne ((extractFastMeta fl s₀.mem).curRole args.b)).1
-    have h1N : 1 ≤ fl.N := (whpThreshold_pos fl.c).trans_le hr.1.thresh_le
-    have hrst := fastBTreeResetProg_framedTriple
-      (args := ⟨args.pBase, args.b, shadowRoleOf ((extractFastMeta fl s₀.mem).curRole args.b)⟩)
-      hwf hr hp.symm hb hshRole_lt
-    refine Memory.FramedTriple.call hrst (c₂ := 20)
-      (Set.Subset.trans Set.subset_union_left Set.subset_union_left)
-      fun _ s₁ ⟨hwf₁, hfr₁, hr₁, hrep₁, hv₁, hbt_o₁, hsl₁⟩ hmod₁ => ?_
-    have hfm₁ := extractFastMeta_congr_bt (hfr₁.symm ▸ hr₁.1) hshRole_lt
-      (hmod₁.mono Set.subset_union_left) hsl₁
-    have hw14 := drainShadowWriteLane_step hr₁ hwf₁ hb (lane := 14) (val := 0)
-      ⟨by decide, by decide⟩ (Nat.zero_le _)
-    refine Memory.FramedTriple.call (hp ▸ hw14) (c₂ := 10) Set.subset_union_right
-      fun _ s₂ ⟨hwf₂, hfr₂, hr₂, hsl₂, hbt₂, hfm₂⟩ _ => ?_
-    have hw15 := drainShadowWriteLane_step hr₂ hwf₂ hb (lane := 15) (val := 1)
-      ⟨by decide, by decide⟩ h1N
-    refine ((hp ▸ hw15).frame_mono Set.subset_union_right).mono le_rfl
-      fun _ t ⟨hwf₃, hfr₃, hr₃, hsl₃, hbt₃, hfm₃⟩ => ?_
-    simp only [setBktLaneMeta, Nat.reduceEqDiff, ↓reduceIte] at hfm₂ hfm₃
-    refine ⟨hwf₃, hfr₃.trans (hfr₂.trans hfr₁), hr₃, fun slot hs hm => ?_, ?_, ?_⟩
-    · dsimp only at hsl₁
-      exact (hsl₃ slot hs (by omega)).trans ((hsl₂ slot hs (by omega)).trans
-        (hsl₁ slot hs (by omega) (by omega)))
-    · intro b' hb' r' hr' hne sl₂ hrep₂
-      exact hbt₃ b' hb' r' hr' sl₂ (hbt₂ b' hb' r' hr' sl₂ (hbt_o₁ b' hb' r' hr' hne sl₂ hrep₂))
-    · rw [ite_eq_left hthr]
-      exact ⟨by rw [hfm₃, hfm₂, hfm₁],
-        hbt₃ _ hb _ hshRole_lt _ (hbt₂ _ hb _ hshRole_lt _ hrep₁), hv₁⟩
-  · rw [ite_eq_right hthr]
-    refine ((Memory.FramedTriple.pure ⟨hwf, rfl, hr, fun _ _ _ => rfl,
-      fun _ _ _ _ _ _ h => h, ?_⟩).frame_mono (Set.empty_subset _)).mono (Nat.zero_le _)
-      fun _ _ h => h
-    rw [ite_eq_right hthr]
-
-/-- Read bucket lane `(b, lane)` when its packed value equals `v` (`S = ∅`, `cost ≤ 7`). -/
-theorem readBktLane_ft {fl : FastEpochLayout} {w pBase b lane v : ℕ}
-    {s : Memory.State} (hr : FastLayoutReady w fl s) (hp : pBase = fl.pBase)
-    (hb : b < numBucketsWhp fl.N) (hl : lane < 16)
-    (hv : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-      s.mem (16 * b + lane) = v) :
-    Memory.FramedTriple w s (fastReadBktLaneProg (pBase, (b, lane))) 7 ∅
-      fun r t => r = v ∧ t = s := by
-  rw [hp]
-  exact (fastReadBktLaneProg_framedTriple hr hb hl).mono le_rfl
-    fun _ _ ⟨hr', ht'⟩ => ⟨hr'.trans hv, ht'⟩
-
 private theorem drainShadow_step_ft {fl : FastEpochLayout} {w : ℕ} {args : DrainOldShadowInput}
     {slSh : BTreeSlice} {shMap : ℕ → Option ℕ} {s₀ : Memory.State}
     (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
@@ -423,56 +317,47 @@ private theorem drainShadow_step_ft {fl : FastEpochLayout} {w : ℕ} {args : Dra
             (Function.update shMap args.fp (some args.loc))
         else
           t = s₀ := by
-  have hp_fr := hr.1.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hr.1.meta_frontier)
-  have h0 : s₀.mem (args.pBase + 0) = fl.N := hp ▸ hr.2.1 0 (by decide)
-  refine Memory.FramedTriple.read_bind (by omega : args.pBase + 0 < s₀.frontier) ?_
+  dsimp only
+  have hp_fr := (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2
+  have ⟨_, hpt, _⟩ := hr
+  have h0 : s₀.mem (args.pBase + 0) = fl.N := hp ▸ hpt 0 (by decide)
+  framed_triple_step
   rw [h0]
   by_cases hln : args.loc < fl.N
   · rw [ite_eq_left hln]
     by_cases hls : args.loc + 1 < (extractFastMeta fl s₀.mem).shadowCode args.b
     · rw [ite_eq_left hls]
       obtain ⟨hsi_le, hrep_sh, hv_sh, hfp_lt, hloc_val⟩ := hsh_valid hln hls
-      have hsi_N : (extractFastMeta fl s₀.mem).shadowIns args.b < fl.N :=
-        lt_of_le_of_lt hsi_le (eight_slabScale_lt_N hr.1)
-      have h14 := readBktLane_ft hr hp hb (by decide : 14 < 16)
-        (by simp only [extractFastMeta, hb, ↓reduceIte] :
-          _ = (extractFastMeta fl s₀.mem).shadowIns args.b)
-      refine (Memory.FramedTriple.bind_same (c₂ := 2451)
-        ((h14.frame_mono (Set.empty_subset _)).mono le_rfl fun _ _ ⟨hr', ht'⟩ => by
-          rw [hr', ht', ite_eq_left hsi_N]
-          have hshRole_lt :=
-            (shadowRoleOf_lt_and_ne ((extractFastMeta fl s₀.mem).curRole args.b)).1
-          have hins := fastBTreeInsertProg_framedTriple
-            (args := ⟨args.pBase, args.b,
-              shadowRoleOf ((extractFastMeta fl s₀.mem).curRole args.b), args.fp, args.loc⟩)
-            hwf hr hp.symm hb hshRole_lt hsi_le hrep_sh hv_sh hfp_lt hloc_val
-          refine Memory.FramedTriple.call hins (c₂ := 10) Set.subset_union_left
-            fun _ s₁ ⟨hwf₁, hfr₁, hr₁, hrep₁, hv₁, hbt_o₁, hsl₁⟩ hmod₁ => ?_
-          have hfm₁ := extractFastMeta_congr_bt (hfr₁.symm ▸ hr₁.1) hshRole_lt hmod₁ hsl₁
-          have hw14 := drainShadowWriteLane_step hr₁ hwf₁ hb (lane := 14)
-            (val := (extractFastMeta fl s₀.mem).shadowIns args.b + 1) ⟨by decide, by decide⟩
-            (Nat.succ_le_of_lt hsi_N)
-          refine ((hp ▸ hw14).frame_mono Set.subset_union_right).mono le_rfl
-            fun _ t ⟨hwf₂, hfr₂, hr₂, hsl₂, hbt₂, hfm₂⟩ => ?_
-          simp only [setBktLaneMeta, Nat.reduceEqDiff, ↓reduceIte] at hfm₂
-          refine ⟨hwf₂, hfr₂.trans hfr₁, hr₂, fun slot hs hm => ?_, ?_, ?_⟩
-          · dsimp only at hsl₁
-            exact (hsl₂ slot hs (by omega)).trans (hsl₁ slot hs (by omega) (by omega))
-          · exact fun b' hb' r' hr' hne sl₂ hrep₂ =>
-              hbt₂ b' hb' r' hr' sl₂ (hbt_o₁ b' hb' r' hr' hne sl₂ hrep₂)
-          · rw [ite_eq_left ⟨hln, hls⟩]
-            exact ⟨by rw [hfm₂, hfm₁], hbt₂ _ hb _ hshRole_lt _ hrep₁, hv₁⟩)).mono
-        (by omega) fun _ _ h => h
+      obtain ⟨_, _, _, h8, _⟩ := large_bounds_lt_n_max hr.1.thresh_le
+      have hsi_N : (extractFastMeta fl s₀.mem).shadowIns args.b < fl.N := hsi_le.trans_lt h8
+      refine (readBktLane_ft hr hp hb (by decide : 14 < 16)
+        (v := (extractFastMeta fl s₀.mem).shadowIns args.b)
+        (by simp only [extractFastMeta, hb, ↓reduceIte])).call_eq (c₂ := 2451)
+        (Set.empty_subset _) ?_
+      rw [ite_eq_left hsi_N]
+      have hsr_lt := (shadowRoleOf_lt_and_ne ((extractFastMeta fl s₀.mem).curRole args.b)).1
+      refine (fastBTreeInsertProg_framedTriple (args := ⟨args.pBase, args.b,
+          shadowRoleOf ((extractFastMeta fl s₀.mem).curRole args.b), args.fp, args.loc⟩)
+        hwf hr hp.symm hb hsr_lt hsi_le hrep_sh hv_sh hfp_lt hloc_val).call (c₂ := 10)
+        Set.subset_union_left fun _ _ ⟨hwf₁, hfr₁, hr₁, hrep₁, hv₁, hbt_o₁, hsl₁⟩ hmod₁ => ?_
+      have hfm₁ := extractFastMeta_congr_bt (hfr₁.symm ▸ hr₁.1) hsr_lt hmod₁ hsl₁
+      rw [hp]
+      refine (writeBktLane_step (lane := 14) hr₁ hwf₁ hb (by decide)
+        (Nat.succ_le_of_lt hsi_N)).weaken Set.subset_union_right
+        fun _ _ ⟨hwf₂, hfr₂, hr₂, hsl₂, hbt₂, hfm₂⟩ _ => ?_
+      simp only [setBktLaneMeta, Nat.reduceEqDiff, ↓reduceIte] at hfm₂
+      dsimp only at hsl₁
+      refine ⟨hwf₂, hfr₂.trans hfr₁, hr₂,
+        fun slot hs hm => (hsl₂ slot hs (by omega)).trans (hsl₁ slot hs (by omega) (by omega)),
+        fun b' hb' r' hr' hne sl₂ h => hbt₂ b' hb' r' hr' sl₂ (hbt_o₁ b' hb' r' hr' hne sl₂ h), ?_⟩
+      rw [ite_eq_left ⟨hln, hls⟩]
+      exact ⟨by rw [hfm₂, hfm₁], hbt₂ _ hb _ hsr_lt _ hrep₁, hv₁⟩
     · rw [ite_eq_right hls]
-      refine ((Memory.FramedTriple.pure ⟨hwf, rfl, hr, fun _ _ _ => rfl,
-        fun _ _ _ _ _ _ h => h, ?_⟩).frame_mono (Set.empty_subset _)).mono (Nat.zero_le _)
-        fun _ _ h => h
-      rw [ite_eq_right fun h => hls h.2]
+      exact Memory.FramedTriple.pure ⟨hwf, rfl, hr, fun _ _ _ => rfl,
+        fun _ _ _ _ _ _ h => h, by rw [ite_eq_right fun h => hls h.2]⟩
   · rw [ite_eq_right hln]
-    refine ((Memory.FramedTriple.pure ⟨hwf, rfl, hr, fun _ _ _ => rfl,
-      fun _ _ _ _ _ _ h => h, ?_⟩).frame_mono (Set.empty_subset _)).mono (Nat.zero_le _)
-      fun _ _ h => h
-    rw [ite_eq_right fun h => hln h.1]
+    exact Memory.FramedTriple.pure ⟨hwf, rfl, hr, fun _ _ _ => rfl,
+      fun _ _ _ _ _ _ h => h, by rw [ite_eq_right fun h => hln h.1]⟩
 
 /-- `Memory.FramedTriple` specification of `drainOldShadowMaintProg` (`cost ≤ 2473`,
 `S = (fl.btL.toSliceRef args.b shRole).ownedSet fl.btL.toPoolBounds ∪ fl.mp.bktMetaReg`). -/
@@ -519,121 +404,101 @@ theorem drainOldShadowMaintProg_framedTriple {fl : FastEpochLayout} {w : ℕ}
             t = s₀ := by
   dsimp only
   have h15 := readBktLane_ft hr hp hb (by decide : 15 < 16)
-    (by simp only [extractFastMeta, hb, ↓reduceIte] :
-      _ = (extractFastMeta fl s₀.mem).shadowCode args.b)
+    (v := (extractFastMeta fl s₀.mem).shadowCode args.b)
+    (by simp only [extractFastMeta, hb, ↓reduceIte])
   have h12 := readBktLane_ft hr hp hb (by decide : 12 < 16) (readPacked_curRole_eq hb)
-  have hsr := shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s₀.mem).curRole args.b)
-    (s := s₀)
+  have hsr := shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s₀.mem).curRole args.b) (s := s₀)
   unfold drainOldShadowMaintProg
   dsimp only
-  refine Memory.FramedTriple.mono (c := 7 + (7 + (0 + 2459))) ?_ (by omega) fun _ _ h => h
-  refine Memory.FramedTriple.bind_same (c₂ := 7 + (0 + 2459))
-    ((h15.frame_mono (Set.empty_subset _)).mono le_rfl fun _ _ ⟨hr15, ht15⟩ => ?_)
-  rw [hr15, ht15]
-  refine Memory.FramedTriple.bind_same (c₂ := 0 + 2459)
-    ((h12.frame_mono (Set.empty_subset _)).mono le_rfl fun _ _ ⟨hr12, ht12⟩ => ?_)
-  rw [hr12, ht12]
-  refine Memory.FramedTriple.bind_same (c₂ := 2459)
-    ((hsr.frame_mono (Set.empty_subset _)).mono le_rfl fun _ _ ⟨hrsr, htsr⟩ => ?_)
-  rw [hrsr, htsr]
+  refine Memory.FramedTriple.mono (c := 7 + (7 + (0 + 2459))) ?_ (by decide) fun _ _ => id
+  iterate 3 framed_triple_step
   by_cases hsc : (extractFastMeta fl s₀.mem).shadowCode args.b = 0
   · rw [ite_eq_left hsc]
-    exact (drainShadow_start_ft hwf hr hp hb).mono (by omega) fun _ _ h => by
-      simpa only [ite_eq_left hsc] using h
+    have hp_fr := (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2
+    have ⟨_, hpt, _⟩ := hr
+    have h26 : s₀.mem (args.pBase + 26) = 6 * slabScale fl.N ^ 12 := hp ▸ hpt 26 (by decide)
+    framed_triple_step
+    rw [h26]
+    by_cases hthr : 6 * slabScale fl.N ^ 12 ≤ args.cIns'
+    · rw [ite_eq_left hthr]
+      have hsr_lt := (shadowRoleOf_lt_and_ne ((extractFastMeta fl s₀.mem).curRole args.b)).1
+      refine Memory.FramedTriple.mono (c := 23 + 20) ?_ (by decide) fun _ _ => id
+      refine (fastBTreeResetProg_framedTriple (args := ⟨args.pBase, args.b,
+          shadowRoleOf ((extractFastMeta fl s₀.mem).curRole args.b)⟩)
+        hwf hr hp.symm hb hsr_lt).call (c₂ := 20)
+        (Set.Subset.trans Set.subset_union_left Set.subset_union_left)
+        fun _ _ ⟨hwf₁, hfr₁, hr₁, hrep₁, hv₁, hbt_o₁, hsl₁⟩ hmod₁ => ?_
+      have hfm₁ := extractFastMeta_congr_bt (hfr₁.symm ▸ hr₁.1) hsr_lt
+        (hmod₁.mono Set.subset_union_left) hsl₁
+      rw [hp]
+      refine (writeShadowLanes_step hr₁ hwf₁ hb (Nat.zero_le _)
+        ((whpThreshold_pos fl.c).trans_le hr.1.thresh_le)).weaken Set.subset_union_right
+        fun _ _ ⟨hwf₂, hfr₂, hr₂, hsl₂, hbt₂, hfm₂⟩ _ => ?_
+      dsimp only at hsl₁
+      refine ⟨hwf₂, hfr₂.trans hfr₁, hr₂,
+        fun slot hs hm => (hsl₂ slot hs (by omega) (by omega)).trans
+          (hsl₁ slot hs (by omega) (by omega)),
+        fun b' hb' r' hr' hne sl₂ h => hbt₂ b' hb' r' hr' sl₂ (hbt_o₁ b' hb' r' hr' hne sl₂ h), ?_⟩
+      rw [ite_eq_left hsc, ite_eq_left hthr]
+      exact ⟨by rw [hfm₂, hfm₁], hbt₂ _ hb _ hsr_lt _ hrep₁, hv₁⟩
+    · rw [ite_eq_right hthr]
+      exact Memory.FramedTriple.pure ⟨hwf, rfl, hr, fun _ _ _ => rfl,
+        fun _ _ _ _ _ _ h => h, by rw [ite_eq_left hsc, ite_eq_right hthr]⟩
   · rw [ite_eq_right hsc]
     exact (drainShadow_step_ft hwf hr hp hb (hsh_valid hsc)).mono le_rfl fun _ _ h => by
       simpa only [ite_eq_right hsc] using h
-
-private theorem drainOldShadow_reset_ready {fl : FastEpochLayout} {w b shRole : ℕ}
-    {s : Memory.State} (hwf : Memory.WellFormed w s) (hr : FastLayoutReady w fl s)
-    (hb : b < numBucketsWhp fl.N) (hrole : shRole < 3) :
-    let sR := (Memory.spec 0).clientState s (fastBTreeResetProg ⟨fl.pBase, b, shRole⟩)
-    let sW := (Memory.spec 0).clientState sR (fastWriteBktLaneProg ⟨fl.pBase, b, 14, 0⟩)
-    FastProgPre w fl.pBase sR ∧ FastProgPre w fl.pBase sW := by
-  obtain ⟨_, _, _, hrst_st, -, -, hwf₁, -, hr₁, -⟩ :=
-    (fastBTreeResetProg_framedTriple (args := ⟨fl.pBase, b, shRole⟩) hwf hr rfl hb hrole).exists_eq
-  have h14_lane : (14 : ℕ) = 5 ∨ (12 ≤ (14 : ℕ) ∧ (14 : ℕ) < 16) := by decide
-  obtain ⟨_, _, _, hw_st, -, -, -, -, -, hr₂⟩ := (fastWriteBktLaneProg_framedTriple
-    (args := ⟨fl.pBase, b, 14, 0⟩) hr₁ hwf₁ rfl hb h14_lane (Nat.zero_le _)).exists_eq
-  refine ⟨hrst_st ▸ ⟨fl, rfl, hr₁⟩, ?_⟩
-  rw [hrst_st, hw_st]
-  exact ⟨fl, rfl, hr₂⟩
-
-private theorem drainOldShadow_insert_ready {fl : FastEpochLayout} {w b shRole fp loc ins : ℕ}
-    {slSh : BTreeSlice} {shMap : ℕ → Option ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hr : FastLayoutReady w fl s) (hb : b < numBucketsWhp fl.N)
-    (hrole : shRole < 3) (hins : ins ≤ 8 * slabScale fl.N ^ 12)
-    (hrep : (fl.btL.toSliceRef b shRole).MemRep fl.btL.nSlice slSh s.mem)
-    (hv_sl : ValidWhpSlice fl.N ins slSh shMap) (hfp : fp < 2 ^ fpBitsWhp fl.N)
-    (hval : loc < 2 ^ valLaneBitsWhp fl.N) :
-    FastProgPre w fl.pBase
-      ((Memory.spec 0).clientState s (fastBTreeInsertProg ⟨fl.pBase, b, shRole, fp, loc⟩)) := by
-  obtain ⟨_, _, _, hins_st, -, -, -, -, hr₃, -⟩ := (fastBTreeInsertProg_framedTriple
-    (args := ⟨fl.pBase, b, shRole, fp, loc⟩) hwf hr rfl hb hrole hins hrep hv_sl hfp
-    hval).exists_eq
-  exact hins_st ▸ ⟨fl, rfl, hr₃⟩
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `drainOldShadowMaintProg`. -/
 theorem realizesBounded_drainOldShadowMaint :
     RealizesBounded .exact drainOldShadowMaintProg
       (WordEncoding.encode (α := DrainOldShadowInput)) (WordEncoding.encode (α := Unit))
       DrainOldShadowPre (fun _ _ => 0) := by
-  have hrl := realizesBounded_fastReadBktLane
-  have hsr := realizesBounded_shadowRole
-  have hbr := realizesBounded_fastBTreeReset
-  have hwl := realizesBounded_fastWriteBktLane
-  have hbi := realizesBounded_fastBTreeInsert
   unfold drainOldShadowMaintProg
-  realize
+  realize [realizesBounded_fastReadBktLane, realizesBounded_shadowRole,
+    realizesBounded_fastBTreeReset, realizesBounded_fastWriteBktLane,
+    realizesBounded_fastBTreeInsert]
   all_goals
     rcases d with ⟨pBase, b, fp, loc, cIns'⟩
     obtain ⟨fl, rfl, hr, hb, hsh_valid⟩ := h
-    have hv := hr.1
-    have hN_w : fl.N < 2 ^ w := hv.fits_U.of_le hv.N_le_U
-    have h0 : s.mem (fl.pBase + 0) = fl.N := hr.2.1 0 (by decide)
-    have h0' : s.mem fl.pBase = fl.N := by
-      simpa only [Nat.add_zero] using h0
+    have ⟨hv, hpt, _⟩ := hr
+    have h0 : s.mem fl.pBase = fl.N := hpt 0 (by decide)
     have hshRole_lt := (shadowRoleOf_lt_and_ne ((extractFastMeta fl s.mem).curRole b)).1
-    obtain ⟨h15_r, h15_s⟩ :=
-      client_of_load_framedTriple (fastReadBktLaneProg_framedTriple hr hb (by decide : 15 < 16))
-    obtain ⟨h12_r, h12_s⟩ :=
-      client_of_load_framedTriple (fastReadBktLaneProg_framedTriple hr hb (by decide : 12 < 16))
-    obtain ⟨hsr_r, hsr_s⟩ :=
-      client_of_load_framedTriple (shadowRoleProg_ft (w := w)
-        (r := (extractFastMeta fl s.mem).curRole b) (s := s))
-    obtain ⟨h14_r, h14_s⟩ :=
-      client_of_load_framedTriple (fastReadBktLaneProg_framedTriple hr hb (by decide : 14 < 16))
-    have h15_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 15))) =
-        (extractFastMeta fl s.mem).shadowCode b := by
-      simpa only [extractFastMeta, hb, ↓reduceIte] using h15_r
-    have h12_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 12))) =
-        (extractFastMeta fl s.mem).curRole b :=
-      h12_r.trans (readPacked_curRole_eq hb)
-    have h14_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 14))) =
-        (extractFastMeta fl s.mem).shadowIns b := by
-      simpa only [extractFastMeta, hb, ↓reduceIte] using h14_r
-    simp only [StateTransitionSpec.clientResult, h15_s, h15_eq,
-      h12_s, h12_eq, hsr_s, hsr_r, h14_s, h14_eq, h0, h0'] at *
+    obtain ⟨h15_r, h15_s⟩ := client_of_load_framedTriple (readBktLane_ft hr rfl hb
+      (by decide : 15 < 16) (v := (extractFastMeta fl s.mem).shadowCode b)
+      (by simp only [extractFastMeta, hb, ↓reduceIte]))
+    obtain ⟨h12_r, h12_s⟩ := client_of_load_framedTriple
+      (readBktLane_ft hr rfl hb (by decide : 12 < 16) (readPacked_curRole_eq hb))
+    obtain ⟨hsr_r, hsr_s⟩ := client_of_load_framedTriple
+      (shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s.mem).curRole b) (s := s))
+    obtain ⟨h14_r, h14_s⟩ := client_of_load_framedTriple (readBktLane_ft hr rfl hb
+      (by decide : 14 < 16) (v := (extractFastMeta fl s.mem).shadowIns b)
+      (by simp only [extractFastMeta, hb, ↓reduceIte]))
+    simp only [StateTransitionSpec.clientResult, h15_s, h15_r,
+      h12_s, h12_r, hsr_s, hsr_r, h14_s, h14_r, h0] at *
     first
     | exact hv.fits_of_lt_2048 (by decide)
     | exact hmem.fits_of_lt_frontier (lt_of_lt_of_le (by omega)
         (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2)
     | exact ⟨fl, rfl, hr⟩
     | exact ⟨fl, rfl, hr, hb, hshRole_lt⟩
-    | exact lt_of_le_of_lt (Nat.succ_le_of_lt (by assumption : loc < fl.N)) hN_w
-    | exact lt_of_le_of_lt
-        (Nat.succ_le_of_lt (by assumption : (extractFastMeta fl s.mem).shadowIns b < fl.N)) hN_w
-    | exact (by
-        obtain ⟨slSh, shMap, hsi_le, hrep_sh, hv_sh, hfp_lt, hloc_val⟩ :=
-          hsh_valid (by assumption) (by assumption) (by assumption)
-        exact ⟨fl, (extractFastMeta fl s.mem).shadowIns b, slSh, shMap, rfl, hr, hb, hshRole_lt,
-          hsi_le, hrep_sh, hv_sh, hfp_lt, hloc_val⟩)
-    | (obtain ⟨hpR, hpW⟩ := drainOldShadow_reset_ready hmem hr hb hshRole_lt
-       first | exact hpR | exact hpW)
+    | fits [hv.fits_U, hv.N_le_U]
+    | (obtain ⟨_, _, _, hrst_st, -, -, hwf₁, -, hr₁, -⟩ := (fastBTreeResetProg_framedTriple
+         (args := ⟨fl.pBase, b, shadowRoleOf ((extractFastMeta fl s.mem).curRole b)⟩)
+         hmem hr rfl hb hshRole_lt).exists_eq
+       rw [hrst_st]
+       first
+       | exact ⟨fl, rfl, hr₁⟩
+       | exact ⟨fl, rfl, (fastWriteBktLane_client_ok (lane := 14) (val := 0) hr₁ hwf₁ hb
+           (by decide) (Nat.zero_le _)).2⟩)
     | (obtain ⟨slSh, shMap, hsi_le, hrep_sh, hv_sh, hfp_lt, hloc_val⟩ :=
-        hsh_valid (by assumption) (by assumption) (by assumption)
-       exact drainOldShadow_insert_ready hmem hr hb hshRole_lt hsi_le hrep_sh
-         hv_sh hfp_lt hloc_val)
+         hsh_valid (by assumption) (by assumption) (by assumption)
+       first
+       | exact ⟨fl, (extractFastMeta fl s.mem).shadowIns b, slSh, shMap, rfl, hr, hb, hshRole_lt,
+           hsi_le, hrep_sh, hv_sh, hfp_lt, hloc_val⟩
+       | (obtain ⟨_, _, _, hins_st, -, -, -, -, hr₃, -⟩ := (fastBTreeInsertProg_framedTriple
+            (args := ⟨fl.pBase, b, shadowRoleOf ((extractFastMeta fl s.mem).curRole b), fp, loc⟩)
+            hmem hr rfl hb hshRole_lt hsi_le hrep_sh hv_sh hfp_lt hloc_val).exists_eq
+          exact hins_st ▸ ⟨fl, rfl, hr₃⟩))
 
 /-! ## Section 4: Unconditional Non-Vacuity & Execution Witness -/
 
@@ -645,51 +510,32 @@ private example :
       s₂ = (Memory.spec 0).clientState s₁
         (drainOldShadowMaintProg ⟨fl.pBase, 0, 0, 0, fl.N⟩) ∧
       (extractFastMeta fl s₂.mem).shadowCode 0 = 1 := by
-  obtain ⟨w, fl, s₀, -, hmb, -, hwf₀, hr₀, hm0, -⟩ :=
-    FastEpochLayout.exists_ready_wellFormed_witness
-  have h36 : 36 ≤ offTrieChild fl.c fl.w fl.N 0 := by wram_omega
-  have h36n : 36 ≤ offTrieNode fl.c fl.w fl.N 0 := by wram_omega
-  have hzeroC : ∀ a ∈ (fl.trieL.toBufRt 0).childSet, s₀.mem a = 0 := fun a ha => by
-    simp only [BufRt.childSet, BufRt.seg, EpochTrieLayout.toBufRt, FastEpochLayout.trieL,
-      epochTrieLayout, ↓reduceIte, Set.mem_Ico] at ha
-    rw [hmb] at ha
-    exact hm0 a (by omega)
-  have hzeroM : ∀ a ∈ (fl.trieL.toBufRt 0).metaSet, s₀.mem a = 0 := fun a ha => by
-    simp only [BufRt.metaSet, BufRt.seg, EpochTrieLayout.toBufRt, FastEpochLayout.trieL,
-      epochTrieLayout, ↓reduceIte, Set.mem_Ico] at ha
-    rw [hmb] at ha
-    exact hm0 a (by omega)
-  obtain ⟨_, s₁, -, -, -, -, hwf₁, -, hr₁, hmem₁, hrep₁⟩ :=
-    (fastBufInitEmptyProg_framedTriple hwf₀ hr₀ (by decide) hzeroC hzeroM).exists_eq
+  obtain ⟨w, fl, _, _, s₁, -, hv₁, hwf₁, hr₁, hinv₁, -, -, hm⟩ :=
+    FastEpochInv.exists_zero_witness
+  obtain ⟨curTr, _, _, _, _, htiers⟩ := hinv₁.tiers
+  have hcb0 : (extractFastMeta fl s₁.mem).curBufRole = 0 :=
+    hm (fl.metaBase + 3) (by omega) (by omega) (by omega) (by omega)
+  have hss0 : (extractFastMeta fl s₁.mem).subStep = 0 :=
+    hm (fl.metaBase + 4) (by omega) (by omega) (by omega) (by omega)
+  have hia0 : curTr.itemAlloc = 0 := by
+    have := htiers.cur_item_le
+    omega
   obtain ⟨_, _, hia_res, -, -, -, -, hia_eq⟩ :=
-    (fastBufItemAllocProg_framedTriple hr₁ (by decide) hrep₁).exists_eq
-  have hbm0 : ∀ j < 16 * numBucketsWhp fl.N,
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-        s₁.mem j = 0 := fun j hj =>
-    readPacked_eq_zero_of_zero_range (hr₁.1.w_eq ▸ hr₁.1.io_valid.hw) hj fun a ha1 _ => by
-      have h36b : 36 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
-      simp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout,
-        ↓reduceIte] at hmem₁
-      rw [hmem₁, hmb, Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
-      exact hm0 a (by rw [hmb] at ha1; omega)
+    (fastBufItemAllocProg_framedTriple hr₁ (by decide) (hcb0 ▸ htiers.cur_tier.mem_rep)).exists_eq
   have hb0 : 0 < numBucketsWhp fl.N := Nat.two_pow_pos _
+  have h36 : 36 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
   have hsc0 : (extractFastMeta fl s₁.mem).shadowCode 0 = 0 := by
-    simp only [extractFastMeta, hb0, ↓reduceIte, Nat.mul_zero, Nat.zero_add]
-    exact hbm0 15 (by omega)
+    simp only [extractFastMeta, hb0, ↓reduceIte]
+    exact readPacked_zero (hm _ (by omega) (by omega) (by omega) (by omega))
+      (hm _ (by omega) (by omega) (by omega) (by omega))
   obtain ⟨_, s₂, -, hs₂, -, -, -, -, -, -, -, hpost₂⟩ := (drainOldShadowMaintProg_framedTriple
     (args := ⟨fl.pBase, 0, 0, 0, fl.N⟩) (slSh := zeroBTreeSlice) (shMap := fun _ => none)
-    hwf₁ hr₁ rfl hb0
-    (fun (h : (extractFastMeta fl s₁.mem).shadowCode 0 ≠ 0) _ _ => False.elim (h hsc0))).exists_eq
-  have h6L : 6 * slabScale fl.N ^ 12 ≤ fl.N :=
-    le_trans (Nat.mul_le_mul_right _ (by decide : 6 ≤ 8)) (eight_slabScale_lt_N hr₁.1).le
-  rw [ite_eq_left hsc0, ite_eq_left h6L] at hpost₂
-  refine ⟨w, fl, s₁, s₂, ⟨fl, rfl, hr₁⟩, hia_res.trans hia_eq,
-    ⟨fl, rfl, hr₁, hb0,
-      fun (h : (extractFastMeta fl s₁.mem).shadowCode 0 ≠ 0) _ _ => False.elim (h hsc0)⟩,
-    hs₂.symm, ?_⟩
-  rw [hpost₂.1]
-  dsimp only
-  rw [Function.update_self]
+    hwf₁ hr₁ rfl hb0 (fun h _ _ => absurd hsc0 h)).exists_eq
+  obtain ⟨_, _, _, h8, _⟩ := large_bounds_lt_n_max hv₁.thresh_le
+  rw [ite_eq_left hsc0, ite_eq_left (show 6 * slabScale fl.N ^ 12 ≤ fl.N by omega)] at hpost₂
+  exact ⟨w, fl, s₁, s₂, ⟨fl, rfl, hr₁⟩, hia_res.trans (hia_eq.trans hia0),
+    ⟨fl, rfl, hr₁, hb0, fun h _ _ => absurd hsc0 h⟩, hs₂.symm,
+    by simp only [hpost₂.1, Function.update_self]⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 

@@ -33,7 +33,8 @@ probe `fastProbeProg` and `fastQueryProg` follow in `LargeEpochProbeProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastBucketMetaBounds`,
   `FastBufTrieTierInv`, `FastBTreeSliceInv`, `FastOldClearBound`, `FastShadowSliceOk`,
   `FastShadowCompInv`, `FastTrySaltInv`,
-  `FastEpochTiers`, `FastEpochTiersInv`, `FastEpochInvGen`, `FastEpochInv`, `FastEpochInvPre`,
+  `FastEpochTiers`, `FastEpochTiersInv`, `FastBktSeedRep`, `FastFpSeedRep`, `FastEpochInvGen`,
+  `FastEpochInv`, `FastEpochInvPre`,
   `FastEpochQueryPre`, `FastCheckTrieArgs`, `FastCheckTrieResult`, `FastCheckTriePre`,
   `FastCheckBTreeArgs`, `FastCheckBTreeResult`:
   structured 3-tier invariant, word-encoded checker argument/result records (`WordEncoding`),
@@ -384,6 +385,18 @@ structure FastEpochTiers (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPool
   ∃ (curTr oldTr : BufTrie) (mapCur mapOld : ℕ → Option (ℕ × ℕ))
     (mapBTree : ℕ → ℕ → Option ℕ),
     FastEpochTiers slackCur fl bp θ_bkt θ_fp mem hsalt curTr oldTr mapCur mapOld mapBTree
+
+/-- Bucket Feistel hash seed representation at `fl.bktHashBase`. -/
+abbrev FastBktSeedRep (fl : FastEpochLayout) (θ_bkt : BktSeed fl.c fl.U fl.N)
+    (mem : ℕ → ℕ) : Prop :=
+  BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
+    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt mem
+
+/-- Salted fingerprint / `fpReducedKey` hash seed representation at `fl.fpHashBase`. -/
+abbrev FastFpSeedRep (fl : FastEpochLayout) (θ_fp : FpSeed fl.c fl.U fl.N)
+    (mem : ℕ → ℕ) : Prop :=
+  BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
+    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp mem
 
 /-- Parameterized 3-tier representation invariant (`curTr.itemAlloc ≤ fm.subStep + slackCur`,
 `fallbackMode = 0` at `metaBase + 1`). `FastEpochInv` is the steady-state specialization
