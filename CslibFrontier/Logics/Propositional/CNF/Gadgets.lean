@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF
+public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 import CslibFrontier.Logics.Propositional.CNF.Vars
 import Mathlib.Data.List.Basic
 
@@ -90,6 +91,20 @@ theorem satisfiable_glue_iff (sites : List I) (gadget : I → CNF (V ⊕ W)) :
 theorem length_glue (sites : List I) (gadget : I → CNF (V ⊕ W)) :
     (glue sites gadget).length = (sites.map fun i => (gadget i).length).sum := by
   simp [glue, List.length_flatMap, CNF.relabel]
+
+/-- Each site contributes exactly its own number of false clauses. -/
+theorem countUnsat_glue (sites : List I) (gadget : I → CNF (V ⊕ W)) (σ : V ⊕ (I × W) → Bool) :
+    (glue sites gadget).countUnsat σ = (sites.map fun i =>
+      (gadget i).countUnsat (Sum.elim (fun v => σ (.inl v)) (fun w => σ (.inr (i, w))))).sum := by
+  rw [glue, countUnsat, List.countP_flatMap]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro i _
+  change ((gadget i).relabel (Sum.map id fun w => (i, w))).countUnsat σ = _
+  rw [countUnsat_relabel]
+  congr 1
+  funext x
+  cases x <;> rfl
 
 /-- Relabelling and gluing preserve every literal occurrence, including repetitions. -/
 theorem length_vars_glue (sites : List I) (gadget : I → CNF (V ⊕ W)) :

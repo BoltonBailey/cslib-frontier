@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
+import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -235,6 +236,17 @@ theorem satisfiable_ofCompactCNF_iff {V : Type} [DecidableEq V] (φ : CNF V)
   intro c hc
   obtain ⟨κ, hκ, rfl⟩ := List.mem_map.mp hc
   exact (Clause.length_relabel _ κ).trans_le (h3 κ hκ)
+
+/-- A lower bound on the falsified-clause fraction is preserved up to a factor of three
+by compaction and the encoded constraint-graph construction. -/
+theorem le_unsatVal_ofCompactCNF {V : Type} [DecidableEq V] (φ : CNF V) {ε : ℝ}
+    (h : ∀ τ : V → Bool, ε ≤ (φ.countUnsat τ : ℝ) / φ.length) :
+    ε / 3 ≤ ((ofCompactCNF φ).toGraph id).unsatVal := by
+  rw [ofCompactCNF, unsatVal_ofCNF]
+  apply ConstraintGraph.le_unsatVal_ofCNF
+  intro τ
+  rw [CNF.length_compact, CNF.compact, CNF.countUnsat_relabel]
+  exact h (τ ∘ φ.vars.idxOf)
 
 /-- An unsatisfiable input supplies the inverse-polynomial starting gap for amplification. -/
 theorem inv_edges_le_unsatVal_ofCompactCNF {V : Type} [DecidableEq V] (φ : CNF V)
