@@ -34,8 +34,10 @@ negacyclic ring embeddings.
   power, periodicity, and anti-periodicity identities for `negacyclicMonomial`.
 * `Cslib.Negacyclic.mapPoly_negacyclicMonomial`,
   `Cslib.Negacyclic.eq_sum_coeffs_smul_negacyclicMonomial`,
-  `Cslib.Negacyclic.abs_negacyclicMonomial_mul_le`: coefficient-map commutation, monomial basis
-  expansion, and `ℓ_∞` bound preservation over `ℤ`.
+  `Cslib.Negacyclic.abs_negacyclicMonomial_mul_le`,
+  `Cslib.Negacyclic.coeffs_negacyclicMonomial_two_mul_sub_mul`: coefficient-map commutation,
+  monomial basis expansion, `ℓ_∞` bound preservation over `ℤ`, and down-shift coefficient formula
+  for multiplication by `X^{2d - s}`.
 -/
 
 public section
@@ -233,5 +235,46 @@ theorem abs_negacyclicMonomial_mul_le {d : ℕ} (e : ℕ)
     rw [coeffs_negacyclicMonomial, ite_eq_right hne, mul_zero]
   · intro hj
     exact absurd (Finset.mem_univ j₀) hj
+
+/-- Coefficient formula for shifting a negacyclic polynomial down by `X^{2d - s}` (`s ≤ d`):
+moves coefficient `i + s` to index `i` without sign change when `i + s < d`, and negates the
+wrapped tail coefficient `i + s - d` otherwise. -/
+theorem coeffs_negacyclicMonomial_two_mul_sub_mul {R : Type*} [CommRing R] {d s : ℕ}
+    (hsd : s ≤ d) (q : Negacyclic R d) (i : Fin d) :
+    (negacyclicMonomial (2 * d - s) * q).coeffs i =
+      if h : i.val + s < d then
+        q.coeffs ⟨i.val + s, h⟩
+      else
+        -q.coeffs ⟨i.val + s - d, by omega⟩ := by
+  by_cases hs0 : s = 0
+  · subst hs0
+    rw [Nat.sub_zero, negacyclicMonomial_eq_pow, negacyclicX_pow_two_mul_d, one_mul,
+      dite_eq_left (by omega : i.val + 0 < d)]
+    rfl
+  · by_cases hsd' : s = d
+    · rw [show 2 * d - s = d by omega, negacyclicMonomial_eq_pow, negacyclicX_pow_d, neg_one_mul,
+        dite_eq_right (by omega : ¬ (i.val + s < d)), Negacyclic.coeffs_neg, Pi.neg_apply]
+      exact congrArg (fun x => -q.coeffs x) (Fin.ext (by omega : i.val = i.val + s - d))
+    · have hmod : (2 * d - s) % d = d - s := by
+        rw [show 2 * d - s = d + (d - s) by omega, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
+      have hdiv : (2 * d - s) / d = 1 := by
+        rw [show 2 * d - s = d + (d - s) by omega, Nat.add_div_left _ (by omega),
+          Nat.div_eq_of_lt (by omega)]
+      let j₀ : Fin d := ⟨d - s, by omega⟩
+      rw [mul_comm, Negacyclic.coeffs_mul, negacyclicMul, Matrix.mulVec, dotProduct,
+        Finset.sum_eq_single j₀]
+      · simp only [coeffs_negacyclicMonomial, hmod, hdiv, j₀, ↓reduceIte, pow_one, rotMatrix,
+          Matrix.of_apply]
+        by_cases hlt : i.val + s < d
+        · rw [dite_eq_right (by omega : ¬ (d - s ≤ i.val)), dite_eq_left hlt, neg_mul_neg, mul_one]
+          exact congrArg q.coeffs (Fin.ext (by omega : d + i.val - (d - s) = i.val + s))
+        · rw [dite_eq_left (by omega : d - s ≤ i.val), dite_eq_right hlt, mul_neg_one]
+          exact congrArg (fun x => -q.coeffs x)
+            (Fin.ext (by omega : i.val - (d - s) = i.val + s - d))
+      · intro j _ hj
+        have hne : d - s ≠ j.val := fun h => hj (Fin.ext h.symm)
+        simp [coeffs_negacyclicMonomial, hmod, hne]
+      · intro hj
+        exact absurd (Finset.mem_univ j₀) hj
 
 end Cslib.Negacyclic

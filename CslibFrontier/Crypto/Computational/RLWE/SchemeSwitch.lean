@@ -118,32 +118,6 @@ open Cslib Cslib.Negacyclic Cslib.Crypto.RLWE Cslib.Crypto.RLWE.CKKS Cslib.Crypt
 private theorem neZero_of_odd {q : ℕ} (hq : Odd q) : NeZero q :=
   ⟨by rcases hq with ⟨k, rfl⟩; omega⟩
 
-private theorem coeffs_zero_negacyclicMonomial_mul_eq {R : Type*} [CommRing R] {d : ℕ} [NeZero d]
-    (r : Fin d) (p : Negacyclic R d) :
-    (negacyclicMonomial (2 * d - r.val) * p).coeffs 0 = p.coeffs r := by
-  conv_lhs => rw [eq_sum_coeffs_smul_negacyclicMonomial p, Finset.mul_sum]
-  rw [Negacyclic.coeffs_sum, Finset.sum_apply, Finset.sum_eq_single r]
-  · simp only [mul_smul_comm, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul,
-      negacyclicMonomial_eq_pow, ← pow_add,
-      show 2 * d - r.val + r.val = 2 * d by omega, negacyclicX_pow_two_mul_d,
-      Negacyclic.coeffs_one, Fin.val_zero, ↓reduceIte, mul_one]
-  · intro j _ hjr
-    simp only [mul_smul_comm, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul,
-      ← negacyclicMonomial_add, coeffs_negacyclicMonomial]
-    have hne : (2 * d - r.val + j.val) % d ≠ 0 := by
-      intro hmod
-      rcases Nat.dvd_of_mod_eq_zero hmod with ⟨c, hc⟩
-      have hr : r.val < d := r.isLt
-      have hj : j.val < d := j.isLt
-      have hlo : d < 2 * d - r.val + j.val := by omega
-      have hhi : 2 * d - r.val + j.val < 3 * d := by omega
-      have hc2 : c = 2 := by nlinarith
-      subst hc2
-      exact hjr (Fin.ext (by omega))
-    simp only [Fin.val_zero, hne, ↓reduceIte, mul_zero]
-  · intro hr
-    exact absurd (Finset.mem_univ r) hr
-
 private theorem norm_mulVec_sub_le {n : ℕ} (M : Matrix (Fin n) (Fin n) ℂ)
     (v w : Fin n → ℂ) {ε : ℝ} (hM : ∀ j i, ‖M j i‖ = 1) (hvw : ∀ i, ‖v i - w i‖ ≤ ε)
     (j : Fin n) :
@@ -174,7 +148,9 @@ theorem phase_sampleExtractAt {d q : ℕ} [NeZero d] (r : Fin d)
   split_ifs with hr
   · rw [phase_sampleExtract]
     exact congrArg (ct.phase S).coeffs (Fin.ext hr.symm)
-  · rw [phase_sampleExtract, Ciphertext.phase_mulConst, coeffs_zero_negacyclicMonomial_mul_eq]
+  · rw [phase_sampleExtract, Ciphertext.phase_mulConst,
+      coeffs_negacyclicMonomial_two_mul_sub_mul r.isLt.le]
+    simp only [Fin.val_zero, Nat.zero_add, r.isLt, ↓reduceDIte, Fin.eta]
 
 /-! ### 2. `CKKS → LWE` Switching (`joinHalves`, `ckksToLWE`) -/
 

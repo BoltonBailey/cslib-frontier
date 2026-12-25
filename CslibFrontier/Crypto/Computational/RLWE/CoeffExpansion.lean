@@ -32,7 +32,7 @@ stacked on `CslibFrontier.Crypto.Computational.RLWE.Automorphism`, `KeySwitch`, 
 
 1. **Expansion keys and shifted half-trace identities** (`stepAutomorph`, `ExpandKey`,
    `IsExpandKey`, `queryScale`, `halfTrace_sub_cancel_of_support`,
-   `coeffs_negacyclicMonomial_two_mul_sub_mul`, `coeffs_negacyclicMonomial_mul_halfTrace_sub`):
+   `coeffs_negacyclicMonomial_mul_halfTrace_sub`):
    bundles the `m` unscaled BFV Galois key-switching keys for `τ_{2^{m'} / 2^r + 1}` (`r : Fin m`)
    and proves that subtracting `τ_{2^{m'} / 2^r + 1}(p)` and multiplying by `X^{2 * 2^{m'} - 2^r}`
    shifts surviving odd-parity multiples of `2^r` down by `2^r` without sign flip.
@@ -103,7 +103,6 @@ paper PDFs were not locally inspected for internal theorem or section locators.
 ## Main results
 
 * `Cslib.Crypto.RLWE.CoeffExpansion.halfTrace_sub_cancel_of_support`,
-  `Cslib.Crypto.RLWE.CoeffExpansion.coeffs_negacyclicMonomial_two_mul_sub_mul`,
   `Cslib.Crypto.RLWE.CoeffExpansion.coeffs_negacyclicMonomial_mul_halfTrace_sub`: shifted
   half-trace difference identities.
 * `Cslib.Crypto.RLWE.CoeffExpansion.expandStep_phase_and_noise_le`: single-level phase, support,
@@ -205,61 +204,6 @@ theorem halfTrace_sub_cancel_of_support {R : Type*} [CommRing R] {m r : ℕ} (hr
   · have hnot : ¬ 2 ^ (r + 1) ∣ i.val := fun h =>
       hr1 (dvd_trans (Nat.pow_dvd_pow 2 (Nat.le_succ r)) h)
     simp [hr1, hnot, hsupp i hr1]
-
-/-- Coefficient formula for shifting a negacyclic polynomial down by `X^{2d - s}` (`s ≤ d`):
-moves coefficient `i + s` to index `i` without sign change when `i + s < d`, and negates the
-wrapped tail coefficient `i + s - d` otherwise. -/
-theorem coeffs_negacyclicMonomial_two_mul_sub_mul {R : Type*} [CommRing R] {d s : ℕ}
-    (hsd : s ≤ d) (q : Negacyclic R d) (i : Fin d) :
-    (negacyclicMonomial (2 * d - s) * q).coeffs i =
-      if h : i.val + s < d then
-        q.coeffs ⟨i.val + s, h⟩
-      else
-        -q.coeffs ⟨i.val + s - d, by omega⟩ := by
-  have hd : 0 < d := lt_of_le_of_lt (Nat.zero_le _) i.isLt
-  by_cases hs0 : s = 0
-  · subst hs0
-    have h2d : negacyclicMonomial (R := R) (d := d) (2 * d - 0) = 1 := by
-      ext j
-      simp only [Nat.sub_zero, coeffs_negacyclicMonomial, Nat.mul_mod_left,
-        Nat.mul_div_left 2 hd, neg_sq, one_pow, Negacyclic.coeffs_one]
-      by_cases hj : j.val = 0 <;> simp [hj, eq_comm]
-    rw [h2d, one_mul, dite_eq_left (by omega : i.val + 0 < d)]
-    rfl
-  · by_cases hsd' : s = d
-    · have h2dd : 2 * d - s = d := by omega
-      have hds : negacyclicMonomial (R := R) (d := d) (2 * d - s) = -1 := by
-        ext j
-        simp only [h2dd, coeffs_negacyclicMonomial, Nat.mod_self,
-          Nat.div_self hd, pow_one, Negacyclic.coeffs_neg]
-        by_cases hj : j.val = 0 <;> simp [hj, eq_comm]
-      rw [hds, neg_one_mul, dite_eq_right (by omega : ¬ (i.val + s < d)), Negacyclic.coeffs_neg,
-        Pi.neg_apply]
-      exact congrArg (fun x => -q.coeffs x) (Fin.ext (by dsimp only; omega))
-    · have hs0_pos : 0 < s := Nat.pos_of_ne_zero hs0
-      have hsd_lt : s < d := lt_of_le_of_ne hsd hsd'
-      have hmod : (2 * d - s) % d = d - s := by
-        rw [show 2 * d - s = d + (d - s) by omega, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
-      have hdiv : (2 * d - s) / d = 1 := by
-        rw [show 2 * d - s = d + (d - s) by omega, Nat.add_div_left _ (by omega),
-          Nat.div_eq_of_lt (by omega)]
-      let j₀ : Fin d := ⟨d - s, by omega⟩
-      rw [mul_comm, Negacyclic.coeffs_mul, negacyclicMul, Matrix.mulVec, dotProduct,
-        Finset.sum_eq_single j₀]
-      · simp only [coeffs_negacyclicMonomial, hmod, hdiv, j₀, ↓reduceIte, pow_one, rotMatrix,
-          Matrix.of_apply]
-        by_cases hlt : i.val + s < d
-        · have hnot : ¬ (d - s ≤ i.val) := by omega
-          rw [dite_eq_right hnot, dite_eq_left hlt, neg_mul_neg, mul_one]
-          exact congrArg q.coeffs (Fin.ext (by dsimp only; omega))
-        · have hle : d - s ≤ i.val := by omega
-          rw [dite_eq_left hle, dite_eq_right hlt, mul_neg_one]
-          exact congrArg (fun x => -q.coeffs x) (Fin.ext (by dsimp only; omega))
-      · intro j _ hj
-        have hne : d - s ≠ j.val := fun h => hj (Fin.ext h.symm)
-        simp [coeffs_negacyclicMonomial, hmod, hne]
-      · intro hj
-        exact absurd (Finset.mem_univ j₀) hj
 
 /-- Shifted half-trace difference: multiplying `p - τ_{2^{m'} / 2^r + 1}(p)` by
 `X^{2 * 2^{m'} - 2^r}` moves surviving coefficients from `i + 2^r` down to `i` (with
