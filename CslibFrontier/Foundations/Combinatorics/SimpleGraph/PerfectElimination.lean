@@ -49,8 +49,8 @@ Closing such a path in a chordal graph forces a chord to an interior vertex.
 * `Cslib.ForMathlib.SimpleGraph.isPerfectEliminationOrder_iff_fin`: a decidable form of the order
   predicate.
 * `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.of_cons`,
-  `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.adj_of_cons`: elimination of the first
-  vertex.
+  `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.adj_of_cons`,
+  `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.cons`: elimination of the first vertex.
 * `Cslib.ForMathlib.SimpleGraph.IsChordal.exists_adj_of_isPath_induce`: closing an induced path
   forces an interior chord.
 * `Cslib.ForMathlib.SimpleGraph.IsPerfectEliminationOrder.isChordal_induce`,
@@ -241,6 +241,23 @@ theorem IsPerfectEliminationOrder.adj_of_cons {v : V} {σ : List V}
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hb
   exact h.adj 0 (j + 1) (k + 1) (Nat.succ_lt_succ hj) (Nat.succ_lt_succ hk) (Nat.succ_pos j)
     (Nat.succ_pos k) (Nat.succ_ne_succ_iff.mpr fun hjk => hab (hjk ▸ rfl)) hva hvb
+
+/-- A new vertex can be eliminated first when its listed neighbors form a clique. -/
+theorem IsPerfectEliminationOrder.cons {v : V} {σ : List V} (h : IsPerfectEliminationOrder G σ)
+    (hv : v ∉ σ)
+    (hadj : ∀ a ∈ σ, ∀ b ∈ σ, G.Adj v a → G.Adj v b → a ≠ b → G.Adj a b) :
+    IsPerfectEliminationOrder G (v :: σ) := by
+  refine isPerfectEliminationOrder_iff_fin.mpr ⟨h.nodup.cons hv, fun ⟨i, hi⟩ ⟨j, hj⟩ ⟨k, hk⟩
+    hij hik hjk => ?_⟩
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero (Nat.ne_zero_of_lt hij)
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero (Nat.ne_zero_of_lt hik)
+  simp only [List.length_cons, Nat.add_lt_add_iff_right] at hj hk
+  have hjk' : j ≠ k := fun he => hjk (Fin.ext (congrArg (· + 1) he))
+  cases i with
+  | zero =>
+    exact fun ha hb => hadj _ (List.getElem_mem hj) _ (List.getElem_mem hk) ha hb
+      (fun he => hjk' (h.nodup.getElem_inj_iff.mp he))
+  | succ i => exact h.adj i j k hj hk (Nat.lt_of_succ_lt_succ hij) (Nat.lt_of_succ_lt_succ hik) hjk'
 
 /-- No induced cycle of length at least four lies within the vertices of a perfect elimination
 order: the vertex of the cycle listed first has two nonadjacent neighbors on the cycle, both

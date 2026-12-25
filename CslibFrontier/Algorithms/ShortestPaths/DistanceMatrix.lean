@@ -187,6 +187,31 @@ theorem IsShortestDistanceMatrix.unique [IsOrderedAddMonoid G] {e : V → V → 
   funext₂ fun i j => le_antisymm (hd.toIsDistanceMatrix.le_of_isRealizedByWalks hd.le he.walk i j)
     (he.toIsDistanceMatrix.le_of_isRealizedByWalks he.le hd.walk i j)
 
+/-- Shortest distances read backwards are shortest distances of the reversed graph. -/
+theorem IsShortestDistanceMatrix.flip (hd : IsShortestDistanceMatrix D d) :
+    IsShortestDistanceMatrix (fun i j => D j i) fun i j => d j i where
+  toIsDistanceMatrix := hd.toIsDistanceMatrix.flip
+  le i j := hd.le j i
+  walk i j w hw := by
+    obtain ⟨p, hp, rfl⟩ := hd.walk j i w hw
+    clear hw
+    suffices ∀ {x y : V} (p), (distanceGraph D).IsWalk (fun _ => True) x y p →
+        ∃ q, (distanceGraph fun i j => D j i).IsWalk (fun _ => True) y x q ∧
+          (distanceGraph fun i j => D j i).walkWeight q = (distanceGraph D).walkWeight p from
+      this p hp
+    intro x y p
+    induction p generalizing x with
+    | nil => exact fun h => ⟨[], h.symm, rfl⟩
+    | cons e p ih =>
+      rintro ⟨rfl, -, hp⟩
+      obtain ⟨q, hq, h⟩ := ih hp
+      have he : (distanceGraph fun i j => D j i).IsWalk (fun _ => True) e.val.2 e.val.1
+          [⟨(e.val.2, e.val.1), e.property⟩] := ⟨rfl, trivial, rfl⟩
+      refine ⟨_, hq.append he, ?_⟩
+      rw [ArcGraph.walkWeight_append, h, ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons,
+        ArcGraph.walkWeight_nil, add_zero, add_comm]
+      rfl
+
 variable [IsOrderedAddMonoid G] {x y z : V} {a b : G}
 
 /-- The triangle inequality for bounds. -/

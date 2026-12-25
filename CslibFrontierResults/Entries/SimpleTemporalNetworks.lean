@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.IncrementalPathConsistency
 import CslibFrontier.Algorithms.TemporalNetworks.LessGreedyDecoupling
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalDecoupling
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
@@ -480,3 +481,46 @@ register_result "hunsberger-relative-decoupling" where
     out, but they are inequalities and not a maximum. tightenArc_iff_of_le has the same bounds \
     with distances in the whole network. The part of the source about the present moment is not \
     covered, and there is no claim about running time."
+
+open Cslib.Algorithms.TemporalNetworks IncrementalPathConsistency in
+register_result "incremental-partial-path-consistency" where
+  title := "One pass over a chordal graph restores partial path consistency after a constraint is \
+    tightened (after Planken, de Weerdt and Yorke-Smith 2010)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := PlankenDeWeerdtYorkeSmith2010,
+      theorem := "Theorem 3 (correctness), with Algorithm 1 and Lemma 1",
+      locator := "Section 2, pp. 129-130 (partial path consistency); Section 3, pp. 130-131: \
+        Algorithm 1 and Procedure Tag, Lemma 1, Lemma 2, Theorem 3" }
+  ]
+  theorems := [
+    tighten_eq_none_iff,
+    isPartiallyPathConsistent_of_tighten_eq_some,
+    exists_isShortestDistanceMatrix_of_tighten_eq_some
+  ]
+  corollaries := [
+    isFeasiblePotential_iff_of_tighten_eq_some,
+    isPartiallyPathConsistent_iff,
+    Cslib.Algorithms.Lean.MaximumCardinalitySearch.IsSearchOrder.isPerfectEliminationOrder
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit 5798bb3aa55362f45787819e5082612f337adfba, \
+    recorded on #22278 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22278#issuecomment-8055662905). \
+    It compared the statements and definitions with the published paper and tested the algorithm \
+    on random networks, but did not run a full build."
+  scope := "Correctness only: the time and space bound of Theorem 3 is not formalized, and \
+    neither is the improved variant of Theorem 5. The graph is finite and chordal, and need not \
+    be connected; the tightened pair is an edge; the new bound is finite; weights lie in a \
+    linearly ordered commutative monoid instead of the reals, with cancellation for the results \
+    on schedules and on the distances of the tightened network. Partial path consistency is \
+    defined by the triangle inequality in every triangle, and isPartiallyPathConsistent_iff \
+    proves that this is the source's definition by shortest distances on the edges. The output is \
+    `none` exactly when the tightened network has no schedule. Otherwise it is partially \
+    path-consistent and holds the shortest distances of the tightened network on the edges. Lemma \
+    2 is replaced by a weaker invariant: the stored distance from b can exceed the true one when \
+    every shortest path from b leads through a, as an example in the module shows, and the output \
+    is still right. Lemma 1 is the corollary on maximum cardinality search, for every way to \
+    break ties; the algorithm takes the first vertex of the input list. Line 9 of Algorithm 1 is \
+    read as a maximum over the unvisited vertices, as its text intends."
