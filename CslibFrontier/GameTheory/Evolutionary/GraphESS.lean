@@ -83,9 +83,9 @@ two-player game `F : BimatrixGame α α`, the neighborhood fitness of `u` is
     surely (`∀ᵐ`) an adversary can construct for every `ε' > 0` an `ε'`-linear mutant family
     containing a mutant with at least one incumbent neighbor and strictly higher fitness than all
     of its incumbent neighbors;
-  - `exists_game_adversarial_mutant_beats_all_incumbent_neighbors`: without the linear-size
-    constraint (e.g. a singleton mutant, cf. Vickery 1987, p. 734), the same holds with
-    probability tending to `1` for all `p n = Ω(1 / n ^ c)` (`0 ≤ c < 1`), including `p n = 1`;
+  - `exists_game_adversarial_mutant_beats_all_incumbent_neighbors`: for a singleton mutant set
+    (`M.card = 1`, cf. Vickery 1987, p. 734), the same holds with probability tending to `1` for
+    all `p n = Ω(1 / n ^ c)` (`c < 1`), including `p n = 1`;
   - `IsESS.eventually_forall_graphFitness_lt_complete`: the complete-graph (`p ≡ 1`, `K_n`)
     obstruction for linear-size mutant sets — at `p ≡ 1`, every mutant in any `ε_t`-linear mutant
     family eventually has strictly lower fitness than every incumbent (ruling out the stated
@@ -1362,17 +1362,19 @@ theorem exists_game_adversarial_linear_mutant_beats_all_incumbent_neighbors :
             (Finset.mem_insert_of_mem (((G n).mem_neighborFinset _ _).2 hv))
     exact ⟨⟨0, hn0⟩, h0M, survivorWitnessGame_beats_neighbors (G n) (M n) h0M hnoniso hdisj⟩
 
-/-- **Exercise 29.7 (unconstrained mutant set size, all `p n = Ω(1 / n ^ c)` including `p = 1`)**
-([Suri2007], p. 736; cf. Vickery 1987, p. 734): for `survivorWitnessGame` with classical ESS
-`![1, 0]` and mutant `![0, 1]`, for every `p n = Ω(1 / n ^ c)` (`0 ≤ c < 1`), with probability
-tending to `1` in `G(Fin n, p n)`, the singleton mutant set `{0}` contains a mutant with an
-incumbent neighbor and strictly higher fitness than all of its incumbent neighbors. -/
+/-- **Exercise 29.7 (singleton mutant set, all `p n = Ω(1 / n ^ c)` including `p = 1`)**
+([Suri2007], p. 736; cf. Vickery 1987, p. 734): there exists a symmetric `2 × 2` game `F`
+(witnessed by `survivorWitnessGame`), a classical ESS `s` (`![1, 0]`), and a mutant mixed strategy
+`t ≠ s` (`![0, 1]`) such that for every `p n = Ω(1 / n ^ c)` (`c < 1`), with probability tending to
+`1` in `G(Fin n, p n)`, there exists a singleton mutant set `M` (`M.card = 1`, witnessed by `{0}`)
+whose mutant has an incumbent neighbor and strictly higher fitness than all of its incumbent
+neighbors. -/
 theorem exists_game_adversarial_mutant_beats_all_incumbent_neighbors :
     ∃ (F : BimatrixGame (Fin 2) (Fin 2)) (s t : Fin 2 → ℝ),
       F.B = F.Aᵀ ∧ F.IsESS s ∧ IsMixedStrategy t ∧ t ≠ s ∧
       ∀ {p : ℕ → I} {c : ℝ}, c < 1 →
         (∃ a > 0, ∀ᶠ n : ℕ in atTop, a / (n : ℝ) ^ c ≤ (p n : ℝ)) →
-        Tendsto (fun n : ℕ => G(Fin n, p n).real {G | ∃ M : Finset (Fin n), ∃ j ∈ M,
+        Tendsto (fun n : ℕ => G(Fin n, p n).real {G | ∃ M : Finset (Fin n), M.card = 1 ∧ ∃ j ∈ M,
           (∃ i, i ∉ M ∧ G.Adj j i) ∧
           ∀ i, i ∉ M → G.Adj j i →
             F.graphFitness G (fun u => if u ∈ M then t else s) i <
@@ -1390,13 +1392,13 @@ theorem exists_game_adversarial_mutant_beats_all_incumbent_neighbors :
   filter_upwards [eventually_isIsolated_zero_le_exp ha hp_lo, eventually_ge_atTop 2] with n hiso hn2
   have hn0 : 0 < n := by omega
   have hsub : ({G : SimpleGraph (Fin n) | G.IsIsolated ⟨0, hn0⟩})ᶜ ⊆
-      {G | ∃ M : Finset (Fin n), ∃ j ∈ M, (∃ i, i ∉ M ∧ G.Adj j i) ∧
+      {G | ∃ M : Finset (Fin n), M.card = 1 ∧ ∃ j ∈ M, (∃ i, i ∉ M ∧ G.Adj j i) ∧
         ∀ i, i ∉ M → G.Adj j i →
           survivorWitnessGame.graphFitness G
               (fun u => if u ∈ M then ![0, 1] else ![1, 0]) i <
             survivorWitnessGame.graphFitness G
               (fun u => if u ∈ M then ![0, 1] else ![1, 0]) j} := fun G hG =>
-    ⟨{⟨0, hn0⟩}, ⟨0, hn0⟩, Finset.mem_singleton_self _,
+    ⟨{⟨0, hn0⟩}, Finset.card_singleton _, ⟨0, hn0⟩, Finset.mem_singleton_self _,
       survivorWitnessGame_beats_neighbors G {⟨0, hn0⟩} (Finset.mem_singleton_self _) hG
         (by rw [Finset.coe_singleton, Set.disjoint_singleton_right]
             exact fun h => G.irrefl ((G.mem_neighborSet _ _).1 h))⟩

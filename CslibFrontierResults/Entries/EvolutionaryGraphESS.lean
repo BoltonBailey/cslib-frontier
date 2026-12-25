@@ -96,8 +96,8 @@ register_result "suri-graph-ess-adversarial-survivor" where
     (c < 1) bounded away from 1 (∃ q < 1, ∀ᶠ n, p n ≤ q), proves almost surely (`∀ᵐ`) that for \
     every ε' > 0 an adversary constructs an ε'-linear mutant family containing a mutant with at \
     least one incumbent neighbor and strictly higher fitness than all of its incumbent neighbors. \
-    Also proves the unconstrained-size version (singleton mutant, cf. Vickery 1987, p. 734) w.h.p. \
-    for all p n = Ω(1 / n ^ c) including p = 1, and records the complete-graph (p ≡ 1, K_n) \
-    obstruction via IsESS.eventually_forall_graphFitness_lt_complete (ruling out the linear-size \
-    strengthening at p ≡ 1, without establishing necessity of a uniform gap from 1 for arbitrary \
-    sequences p n → 1)."
+    Also proves the singleton-mutant version (M.card = 1, cf. Vickery 1987, p. 734) w.h.p. \
+    for all p n = Ω(1 / n ^ c) (c < 1) including p = 1, and records the complete-graph \
+    (p ≡ 1, K_n) obstruction via IsESS.eventually_forall_graphFitness_lt_complete (ruling out \
+    the linear-size strengthening at p ≡ 1, without establishing necessity of a uniform gap \
+    from 1 for arbitrary sequences p n → 1)."

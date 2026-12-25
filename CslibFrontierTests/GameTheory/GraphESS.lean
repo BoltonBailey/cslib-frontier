@@ -43,8 +43,10 @@ Ordinary `module` client of
    negative entry `-1` and a zero entry `0`, with mixed ESS `![1 / 2, 1 / 2]`) for `c = 0`
    (`p n = 1 / 2`) and `c = 1 / 2` (`p n = 1 / √(n + 1)`).
 5. Exercise 29.7 witnesses: concrete fitness computation on `survivorWitnessGame`, linear-size
-   adversarial mutant instantiation at `p n = 1 / 2`, unconstrained-size instantiation at `p n = 1`,
-   and the `p = 1` (`K_n`) boundary theorem `IsESS.eventually_forall_graphFitness_lt_complete`.
+   adversarial mutant instantiation at `p n = 1 / 2`, singleton-mutant (`M.card = 1`) instantiation
+   at `p n = 1`, the `p = 1` (`K_n`) boundary theorem
+   `IsESS.eventually_forall_graphFitness_lt_complete`, and a negative `K_3` witness showing
+   `coordGame` rejects singleton invasion despite allowing an `(n - 1)`-mutant takeover.
 -/
 
 public section
@@ -321,10 +323,10 @@ theorem exercise_29_7_linear_half :
     h (c := 0) (by norm_num) ⟨1 / 2, by norm_num, Eventually.of_forall fun _ => by simp⟩
       ⟨1 / 2, by norm_num, Eventually.of_forall fun _ => le_rfl⟩⟩
 
-theorem exercise_29_7_unconstrained_one :
+theorem exercise_29_7_singleton_one :
     ∃ (F : BimatrixGame (Fin 2) (Fin 2)) (s t : Fin 2 → ℝ),
       F.B = F.Aᵀ ∧ F.IsESS s ∧ IsMixedStrategy t ∧ t ≠ s ∧
-      Tendsto (fun n : ℕ => G(Fin n, (1 : I)).real {G | ∃ M : Finset (Fin n), ∃ j ∈ M,
+      Tendsto (fun n : ℕ => G(Fin n, (1 : I)).real {G | ∃ M : Finset (Fin n), M.card = 1 ∧ ∃ j ∈ M,
         (∃ i, i ∉ M ∧ G.Adj j i) ∧
         ∀ i, i ∉ M → G.Adj j i →
           F.graphFitness G (fun u => if u ∈ M then t else s) i <
@@ -346,5 +348,61 @@ theorem exercise_29_7_boundary_complete :
   survivorWitnessGame_isESS.eventually_forall_graphFitness_lt_complete
     (isMixedStrategy_fin2 le_rfl zero_le_one (by norm_num))
     (fun h => by have h0 := congrFun h 0; norm_num at h0)
+
+/-- Negative witness on `K_3` for the `M.card = 1` constraint: `coordGame` has classical ESS
+`![1, 0]`, rejects every singleton invasion `M.card = 1` on `K_3` (the sole mutant gets fitness `0`
+against incumbent fitness `1 / 2`), yet admits a `2`-mutant takeover `M = {1, 2}` where mutant `1`
+strictly beats sole incumbent `0` (`0 < 1 / 2`). -/
+theorem coordGame_rejects_singleton_on_K3 :
+    coordGame.B = coordGame.Aᵀ ∧
+    coordGame.IsESS ![1, 0] ∧
+    (∀ M : Finset (Fin 3), M.card = 1 → ∀ j ∈ M, ∀ i, i ∉ M →
+      ¬ coordGame.graphFitness (⊤ : SimpleGraph (Fin 3))
+          (fun u => if u ∈ M then ![0, 1] else ![1, 0]) i <
+        coordGame.graphFitness (⊤ : SimpleGraph (Fin 3))
+          (fun u => if u ∈ M then ![0, 1] else ![1, 0]) j) ∧
+    coordGame.graphFitness (⊤ : SimpleGraph (Fin 3))
+        (fun u => if u ∈ ({1, 2} : Finset (Fin 3)) then ![0, 1] else ![1, 0]) 0 <
+      coordGame.graphFitness (⊤ : SimpleGraph (Fin 3))
+        (fun u => if u ∈ ({1, 2} : Finset (Fin 3)) then ![0, 1] else ![1, 0]) 1 := by
+  have hess : coordGame.IsESS ![1, 0] := by
+    rw [isESS_fin_two_iff]
+    refine ⟨isMixedStrategy_fin2 zero_le_one le_rfl (by norm_num), Or.inl ⟨rfl, Or.inl ?_⟩⟩
+    norm_num [coordGame]
+  have hnb (u : Fin 3) : (⊤ : SimpleGraph (Fin 3)).neighborFinset u = Finset.univ.erase u := by
+    ext v
+    simp
+  have hpay_ss : coordGame.payoff₁ ![1, 0] ![1, 0] = 1 := by
+    norm_num [payoff₁_eq_dotProduct, dotProduct, mulVec, coordGame, Fin.sum_univ_two]
+  have hpay_st : coordGame.payoff₁ ![1, 0] ![0, 1] = 0 := by
+    norm_num [payoff₁_eq_dotProduct, dotProduct, mulVec, coordGame, Fin.sum_univ_two]
+  have hpay_ts : coordGame.payoff₁ ![0, 1] ![1, 0] = 0 := by
+    norm_num [payoff₁_eq_dotProduct, dotProduct, mulVec, coordGame, Fin.sum_univ_two]
+  have hpay_tt : coordGame.payoff₁ ![0, 1] ![0, 1] = 1 := by
+    norm_num [payoff₁_eq_dotProduct, dotProduct, mulVec, coordGame, Fin.sum_univ_two]
+  refine ⟨rfl, hess, ?_, ?_⟩
+  · intro M hM j hjM i hiM
+    obtain ⟨w, rfl⟩ := Finset.card_eq_one.mp hM
+    rw [Finset.mem_singleton] at hjM hiM
+    subst hjM
+    have hsum : ∀ x : Fin 3,
+        coordGame.graphFitness (⊤ : SimpleGraph (Fin 3))
+          (fun u => if u ∈ ({j} : Finset (Fin 3)) then ![0, 1] else ![1, 0]) x =
+          (∑ v ∈ Finset.univ.erase x,
+            coordGame.payoff₁ (if x = j then ![0, 1] else ![1, 0])
+              (if v = j then ![0, 1] else ![1, 0])) / 2 := fun x => by
+      rw [graphFitness_eq, hnb]
+      simp only [Finset.mem_singleton, Finset.card_erase_of_mem (Finset.mem_univ x),
+        Finset.card_univ, Fintype.card_fin]
+      norm_num
+    rw [hsum i, hsum j]
+    fin_cases j <;> fin_cases i <;>
+      simp [Fin.sum_univ_three, Finset.sum_erase_eq_sub, hpay_ss, hpay_st, hpay_ts, hpay_tt]
+        at hiM ⊢
+  · rw [graphFitness_eq, graphFitness_eq, hnb, hnb]
+    simp only [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
+    rw [Finset.sum_erase_eq_sub (Finset.mem_univ _), Finset.sum_erase_eq_sub (Finset.mem_univ _)]
+    simp only [Fin.sum_univ_three, Finset.mem_insert, Finset.mem_singleton]
+    norm_num [hpay_ss, hpay_st, hpay_ts, hpay_tt]
 
 end CslibFrontierTests.GameTheory.GraphESS
