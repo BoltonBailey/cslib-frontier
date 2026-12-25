@@ -250,7 +250,7 @@ instance (q r : ℕ) : Nonempty (BBSKeyTuple q r) := ⟨⟨0, 0, fun _ => 0⟩�
 
 section KeyAndGames
 
-variable (P : DecodablePairingGroupFamily)
+variable (P : BiDecodablePairingGroupFamily)
 
 /-- Algebraic BBS+ parameters for key-exponent tuple `w`. -/
 @[expose] noncomputable def bbsRedKeyParams (d : P.G₀.Desc) {r : ℕ}
@@ -277,11 +277,11 @@ variable (P : DecodablePairingGroupFamily)
   ∀ (x : ZMod (P.G₀.order d)) (w : BBSKeyTuple (P.G₀.order d) r),
     (bbsAdvAt P d n adversary x w).IsQueryBounded qMax
 
-private noncomputable def bbsKeySKOfVec (d : P.G₀.Desc) (r : ℕ)
-    (v : Fin (r + 3) → ZMod (P.G₀.order d)) : List Bool :=
-  let params := bbsRedKeyParams P d (bbsKeyVecToTuple v)
+private noncomputable def bbsRedKeySK (d : P.G₀.Desc) {r : ℕ}
+    (x : ZMod (P.G₀.order d)) (w : BBSKeyTuple (P.G₀.order d) r) : List Bool :=
+  let params := bbsRedKeyParams P d w
   encSKPayloadWord ⟨⟨P.G₀.encode d params.g₀, P.G₀.encode d params.h₀,
-    List.ofFn fun i => P.G₀.encode d (params.h i)⟩, (v 2).val⟩
+    List.ofFn fun i => P.G₀.encode d (params.h i)⟩, x.val⟩
 
 /-- Word-level signature response for message `m`, exponent `e`, and raw blinding `sRaw`. -/
 noncomputable def bbsSignResp (d : P.G₀.Desc) {r : ℕ}
@@ -366,7 +366,7 @@ private theorem bbsUniformFunctionOracle_closeTo_signing (n : ℕ) (d : P.G₀.D
     CloseTo ((bbsUniformFunctionOracle P n d r params x req st).map
         (Prod.map id (List.map Prod.snd)))
       (ProbComp.eval (SignatureScheme.signingOracleOn (isMsgVector q r)
-        (bbsVectorSign P n d r) skWord req (st.map Prod.snd)))
+        (bbsVectorSign P.toDecodablePairingGroupFamily n d r) skWord req (st.map Prod.snd)))
       ((1 / 2 ^ n + 1 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q params skWord
@@ -392,13 +392,11 @@ private theorem bbsUniformFunctionOracle_closeTo_signing (n : ℕ) (d : P.G₀.D
       rw [PMF.map_bind]
       exact congrArg (PMF.bind _) (funext fun e => by rw [PMF.map_comp]; rfl)
     have hrhs : ProbComp.eval (do
-          let sig ← bbsVectorSign P n d r skWord req.2
+          let sig ← bbsVectorSign P.toDecodablePairingGroupFamily n d r skWord req.2
           return (sig, req.2 :: st.map Prod.snd)) =
         ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)).bind g := by
-      rw [ProbComp.eval_bind,
-        show bbsVectorSign P n d r skWord req.2 = bbsVectorSign P n d r skWord (encodeMsgVector m)
-          from congrArg _ (encodeMsgVector_eq_of_decode_eq_some hm),
-        bbsVectorSign_eval_eq, PMF.bind_bind]
+      rw [ProbComp.eval_bind, congrArg (bbsVectorSign _ n d r skWord)
+        (encodeMsgVector_eq_of_decode_eq_some hm), bbsVectorSign_eval_eq, PMF.bind_bind]
       exact congrArg (PMF.bind _) (funext fun _ => by
         simp only [ProbComp.eval_pure, g, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
         rfl)
@@ -415,16 +413,17 @@ private theorem bbsUniformFunctionOracle_closeTo_signing (n : ℕ) (d : P.G₀.D
       simp [ENNReal.coe_inv (Nat.cast_ne_zero.mpr hprime.elim.ne_zero), add_comm, q]))
 
 private noncomputable def bbsIdealKeyCont (d : P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ)
-    (v : Fin (r + 3) → ZMod (P.G₀.order d)) : Game :=
-  let pkWord := bbsRedKeyPK P d (v 2) (bbsKeyVecToTuple v)
+    (x : ZMod (P.G₀.order d)) (w : BBSKeyTuple (P.G₀.order d) r) : Game :=
+  let pkWord := bbsRedKeyPK P d x w
   (ProbOracleComp.runWith (fun req queried => ProbComp.eval
-    (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r) (bbsVectorSign P n d r)
-      (bbsKeySKOfVec P d r v) req queried))
+    (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
+      (bbsVectorSign P.toDecodablePairingGroupFamily n d r)
+      (bbsRedKeySK P d x w) req queried))
     (adversary n (bbsAdvInput P.toPairingGroupFamily d pkWord)) []).map
     fun ((msgWord, sigWord), queried) => bbsWinBase P d r pkWord msgWord sigWord queried
 
 /-- Statistical closeness of `bbsUniformWordGame` and the real fixed-group adaptive EUF-CMA game
-for a `Q`-query forger. -/
+for a `Q`-query forger (accounting for the `1 / q` keygen remap of `x = 0` to `1`). -/
 theorem bbsVectorEufCmaFixed_closeTo_uniform (n : ℕ) (d : P.G₀.Desc) (r Q : ℕ)
     (adversary : Forger)
     (hQ : ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (x : ZMod (P.G₀.order d)),
@@ -432,30 +431,34 @@ theorem bbsVectorEufCmaFixed_closeTo_uniform (n : ℕ) (d : P.G₀.Desc) (r Q : 
         P.G₀.encode d h₀, List.ofFn fun i => P.G₀.encode d (h i)⟩,
         P.G₁.encode d (x • P.G₁.generator d)⟩))).IsQueryBounded Q) :
     CloseTo (bbsUniformWordGame P d r adversary n)
-      ((ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
-        (ProbOracleComp.runWith
-          (fun req queried => ProbComp.eval
-            (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
-              (bbsVectorSign P n d r) skWord req queried))
-          (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map
-          fun ((msgWord, sigWord), queried) =>
-            isMsgVector (P.G₀.order d) r msgWord &&
-              !queried.contains msgWord &&
-              bbsVectorVerify P d r pkWord msgWord sigWord)
+      ((ProbComp.eval (bbsVectorKeyGen P.toDecodablePairingGroupFamily d r n)).bind
+        fun (pkWord, skWord) =>
+          (ProbOracleComp.runWith
+            (fun req queried => ProbComp.eval
+              (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
+                (bbsVectorSign P.toDecodablePairingGroupFamily n d r) skWord req queried))
+            (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map
+            fun ((msgWord, sigWord), queried) =>
+              isMsgVector (P.G₀.order d) r msgWord &&
+                !queried.contains msgWord &&
+                bbsVectorVerify P d r pkWord msgWord sigWord)
       ((((r + 3 : ℕ) : ℝ≥0) / 2 ^ n +
-        (Q : ℝ≥0) * (1 / 2 ^ n + 1 / (P.G₀.order d : ℝ≥0)) : ℝ≥0) : ℝ≥0∞) := by
+        (Q : ℝ≥0) * (1 / 2 ^ n + 1 / (P.G₀.order d : ℝ≥0)) +
+        1 / (P.G₀.order d : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let q := P.G₀.order d
-  let cont := bbsIdealKeyCont P d r adversary n
+  let cont (x : ZMod q) (w : BBSKeyTuple q r) := bbsIdealKeyCont P d r adversary n x w
   have hhop1 : CloseTo (bbsUniformWordGame P d r adversary n)
-      ((PMF.uniformOfFintype (Fin (r + 3) → ZMod q)).bind cont)
+      ((PMF.uniformOfFintype (Fin (r + 3) → ZMod q)).bind fun v => cont (v 2) (bbsKeyVecToTuple v))
       (((Q : ℝ≥0) * (1 / 2 ^ n + 1 / (q : ℝ≥0)) : ℝ≥0) : ℝ≥0∞) := by
     refine CloseTo.bind_right _ fun v _ => ?_
     let params := bbsRedKeyParams P d (bbsKeyVecToTuple v)
     have hrun := ProbOracleComp.closeTo_runWith_map_of_isQueryBounded
       (bbsUniformFunctionOracle P n d r params (v 2))
       (fun req queried => ProbComp.eval
-        (SignatureScheme.signingOracleOn (isMsgVector q r) (bbsVectorSign P n d r)
-          (bbsKeySKOfVec P d r v) req queried))
+        (SignatureScheme.signingOracleOn (isMsgVector q r)
+          (bbsVectorSign P.toDecodablePairingGroupFamily n d r)
+          (bbsRedKeySK P d (v 2) (bbsKeyVecToTuple v)) req queried))
       (List.map Prod.snd) _ (bbsUniformFunctionOracle_closeTo_signing P n d r _ (v 2))
       (hQ params.g₀ params.h₀ params.h (v 2)) []
     rw [List.map_nil] at hrun
@@ -463,28 +466,28 @@ theorem bbsVectorEufCmaFixed_closeTo_uniform (n : ℕ) (d : P.G₀.Desc) (r Q : 
       bbsWinBase P d r (bbsRedKeyPK P d (v 2) (bbsKeyVecToTuple v)) msgWord sigWord queried)
     rw [PMF.map_comp] at hmap
     exact hmap.mono (by simp [ENNReal.coe_mul, q])
-  have hrhs : ((PMF.map (fun v i => (v i : ZMod q))
-        (ProbComp.eval (OracleComp.replicateFin (r + 3) (P.G₀.sampleExp n d)))).bind cont) =
-      (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
-        (ProbOracleComp.runWith
-          (fun req queried => ProbComp.eval
-            (SignatureScheme.signingOracleOn (isMsgVector q r)
-              (bbsVectorSign P n d r) skWord req queried))
-          (adversary n (encProd P.G₀.encDesc encBits (d, pkWord))) []).map
-          fun ((msgWord, sigWord), queried) =>
-            isMsgVector q r msgWord &&
-              !queried.contains msgWord &&
-              bbsVectorVerify P d r pkWord msgWord sigWord := by
-    rw [bbsVectorKeyGen_eval_eq,
-      OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_eq_piFin, PMF.bind_map, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun zs => ?_)
-    have hx : ((zs 2 : ZMod q)).val = zs 2 % q := ZMod.val_natCast (n := q) (zs 2)
-    simp only [Function.comp_def, cont, bbsIdealKeyCont, bbsRedKeyPK, bbsKeySKOfVec,
-      bbsRedKeyParams, bbsKeyVecToTuple, bbsAdvInput, bbsWinBase, toBBSParams, hx]
-    rfl
-  rw [← hrhs]
-  exact (hhop1.trans ((P.G₀.closeTo_replicateFin_sampleExp n d (r + 3)).bind_left cont)).mono
-    (le_of_eq (by simp [ENNReal.coe_add, add_comm, q]))
+  have hhop2 : CloseTo
+      ((PMF.uniformOfFintype (Fin (r + 3) → ZMod q)).bind fun v => cont (v 2) (bbsKeyVecToTuple v))
+      ((PMF.uniformOfFintype (Fin (r + 3) → ZMod q)).bind fun v =>
+        cont (if v 2 = 0 then 1 else v 2) (bbsKeyVecToTuple v))
+      (q : ℝ≥0∞)⁻¹ := by
+    have hmeas : (PMF.uniformOfFintype (Fin (r + 3) → ZMod q)).toOuterMeasure {v | v 2 = 0} =
+        (q : ℝ≥0∞)⁻¹ := by
+      have hmap := congrArg (fun μ : PMF (ZMod q) => μ.toOuterMeasure {0})
+        (PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (r + 3) => ZMod q) 2)
+      rwa [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton,
+        PMF.uniformOfFintype_apply, ZMod.card] at hmap
+    exact (Cslib.Interactive.CloseTo.bind_of_eq_on (PMF.uniformOfFintype (Fin (r + 3) → ZMod q))
+      _ _ {v | v 2 = 0} fun v _ hne => by rw [ite_eq_right (show v 2 ≠ 0 from hne)]).mono hmeas.le
+  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hprime.elim.ne_zero
+  have hhop3 := (P.G₀.closeTo_replicateFin_sampleExp n d (r + 3)).bind_left
+    fun v => cont (if v 2 = 0 then 1 else v 2) (bbsKeyVecToTuple v)
+  rw [PMF.bind_map] at hhop3
+  rw [bbsVectorKeyGen_eval_eq, ← ProbComp.eval_pi_eq_piFin, ← OracleComp.replicateFin_eq_pi,
+    PMF.bind_map]
+  exact ((hhop1.trans hhop2).trans hhop3).mono (le_of_eq (by
+    simp only [ENNReal.coe_add, one_div, ENNReal.coe_inv hq0, q]
+    ac_rfl))
 
 /-- Splitting `bbsUniformWordGame` into its Type-1 and Type-2 forgery sub-games. -/
 theorem bbsUniformWordGame_apply_true_le_type1_add_type2 (d : P.G₀.Desc) (r : ℕ)
@@ -519,7 +522,7 @@ theorem bbsTapeWord_queriedEs_iff {q Q : ℕ} (es : Fin Q → ZMod q)
 
 section TapeOracle
 
-variable (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
+variable (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
   (params : Params (P.G₀.Carrier d) (P.G₁.Carrier d) (P.GT.Carrier d) (P.G₀.order d) r)
   (x : ZMod (P.G₀.order d))
 
@@ -923,7 +926,7 @@ theorem succProbability_type1_unused_le (qMax : ℕ)
 end TapeOracle
 
 /-- Running a BBS+ word forger under `bbsTapeFunctionOracle` at key `(x, w)` and tape `es`. -/
-@[expose] noncomputable def bbsTapeRun (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+@[expose] noncomputable def bbsTapeRun (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     {r qMax : ℕ} (x : ZMod (P.G₀.order d)) (w : BBSKeyTuple (P.G₀.order d) r)
     (es : Fin qMax → ZMod (P.G₀.order d))
     (prog : FunctionOracleComp Unit (List Bool × List Bool))

@@ -48,7 +48,7 @@ private def bbsRedSplit6Equiv (q r : ℕ) :
   left_inv _ := rfl
   right_inv _ := rfl
 
-private theorem bbsRedEnv_false_fRoots (P : DecodablePairingGroupFamily) (r n : ℕ)
+private theorem bbsRedEnv_false_fRoots (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (jStar : ℕ)
     (bg b₀ : ZMod (P.G₀.order d)) (bs : Fin r → ZMod (P.G₀.order d))
     (w : BBSKeyTuple (P.G₀.order d) r) (es : Fin qMax → ZMod (P.G₀.order d))
@@ -100,7 +100,7 @@ private theorem bbsRedEnv_false_badBg_notMem {q qMax : ℕ} [Fact q.Prime]
   simp only [bbsUnusedE, hsigDec, Option.elim_some, ZMod.natCast_zmod_val, decide_eq_true_eq]
   exact ⟨k₀, hleK, hesK.symm⟩
 
-private theorem bbsRedEnv_false_badBg_exists (P : DecodablePairingGroupFamily) (r n : ℕ)
+private theorem bbsRedEnv_false_badBg_exists (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (jStar : ℕ)
     (bm : BBSMaskB (P.G₀.order d) r) (w : BBSKeyTuple (P.G₀.order d) r)
     (es : Fin qMax → ZMod (P.G₀.order d)) (hGood : ∀ j : Fin qMax, x + es j ≠ 0)
@@ -119,16 +119,17 @@ private theorem bbsRedEnv_false_badBg_exists (P : DecodablePairingGroupFamily) (
   intro q hf
   dsimp only [bbsWinType, bbsWinBase] at htype1
   simp only [Bool.and_eq_true, beq_iff_eq] at htype1
-  obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hverP⟩ :=
+  obtain ⟨mStar, aStar, eStar, sStar, rfl, rfl, hpkNe, hverP⟩ :=
     bbsVectorVerify_unpack P d r (w.w₀ • P.G₀.generator d) (w.w₁ • P.G₀.generator d)
       (fun i => w.wi i • P.G₀.generator d) (x • P.G₁.generator d) msgWord sigWord htype1.1.2
+  have hx : x ≠ 0 := fun h => hpkNe (by simp only [h, zero_smul])
   have hsigDec : sigPayloadDecoder.decode
       (encSigPayloadWord ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩) =
       some ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩ := sigPayloadDecoder.decode_enc _
   let c₀ := (∏ j : Fin qMax, (x + es j))⁻¹ * (w.w₀ + sStar * w.w₁ + ∑ i : Fin r, mStar i * w.wi i) -
     (sStar * bm.b₀ + ∑ i : Fin r, mStar i * bm.bs i) * (x + eStar)
   refine ⟨if x + eStar = 0 then 0 else (x + eStar)⁻¹ * c₀, fun bg hbgNe => ?_⟩
-  refine bbsRedFiberEnv_post_win P r n d x false jStar hf bg bm.b₀ bm.bs w es
+  refine bbsRedFiberEnv_post_win P r n d x false jStar hf bg bm.b₀ bm.bs w es hx
     (bbsRedEnv_false_fRoots P r n d x jStar bg bm.b₀ bm.bs w es hGood) hverP ?_
   by_cases hxe : x + eStar = 0
   · exact Or.inl hxe
@@ -149,7 +150,7 @@ private theorem bbsRedEnv_false_badBg_exists (P : DecodablePairingGroupFamily) (
 
 section Type1Bound
 
-variable (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
+variable (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
   (hQ : BBSKeyQB P d r n qMax adversary)
 include hQ
 

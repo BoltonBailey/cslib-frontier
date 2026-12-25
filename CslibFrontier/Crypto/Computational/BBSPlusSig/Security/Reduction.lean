@@ -195,7 +195,7 @@ private enc_structure encBBSRedEnv (P : PairingGroupFamily) : BBSRedEnv P where
   vecs : encBBSRedVecs,
   pre : encBBSRedPre
 
-private noncomputable def mkBBSRedHWords (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+private noncomputable def mkBBSRedHWords (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (fCoeffs : List ℕ) (powerWords : List (List Bool)) :
     ℕ → List ℕ → List ℕ → List (List Bool)
   | 0, _, _ => []
@@ -207,7 +207,7 @@ private noncomputable def mkBBSRedHWords (P : DecodablePairingGroupFamily) (d : 
     hW :: mkBBSRedHWords P d fCoeffs powerWords k bs.tail gs.tail
 
 @[local fun_prop]
-private theorem computableInPolyTime_mkBBSRedHWords (P : DecodablePairingGroupFamily)
+private theorem computableInPolyTime_mkBBSRedHWords (P : BiDecodablePairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → P.G₀.Desc}
     {fCoeffs : α → List ℕ} {powerWords : α → List (List Bool)} {bs gs : α → List ℕ} :
     ∀ k : ℕ,
@@ -228,7 +228,7 @@ private theorem computableInPolyTime_mkBBSRedHWords (P : DecodablePairingGroupFa
 
 /-- Prepare the BBS+ reduction environment from a `(q + 1)`-SDH challenge base, mode bit `b`,
 guessed index `jStar`, and sampled exponent list `exps`. -/
-noncomputable def bbsRedPrepareEnv (P : DecodablePairingGroupFamily) (r : ℕ)
+noncomputable def bbsRedPrepareEnv (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (base : BBSRedBase P.toPairingGroupFamily) (b : Bool) (jStar : ℕ)
     (exps : List ℕ) : BBSRedEnv P.toPairingGroupFamily :=
   let q := P.G₀.order base.d
@@ -252,7 +252,7 @@ noncomputable def bbsRedPrepareEnv (P : DecodablePairingGroupFamily) (r : ℕ)
   ⟨base, ⟨bg, gg, b₀, g₀Exp⟩, ⟨bs, gs, es, jStar⟩, ⟨b, fRoots, fCoeffs, pkWord⟩⟩
 
 /-- Deterministic post-sampling step of the reduction's signing oracle handler. -/
-noncomputable def bbsRedHandlerPost (P : DecodablePairingGroupFamily) (r : ℕ)
+noncomputable def bbsRedHandlerPost (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (env : BBSRedEnv P.toPairingGroupFamily) (j : ℕ) (mNats : List ℕ) (sRaw : ℕ)
     (state : List (ℕ × List ℕ)) : List Bool × List (ℕ × List ℕ) :=
   let d := env.base.d
@@ -279,7 +279,7 @@ noncomputable def bbsRedHandlerPost (P : DecodablePairingGroupFamily) (r : ℕ)
     (encSigPayloadWord ⟨aWord, eNat, sNat⟩, (eNat, mNats) :: state)
 
 /-- Stateful signing-oracle handler simulated by the `(q + 1)`-SDH reduction. -/
-noncomputable def bbsRedHandler (P : DecodablePairingGroupFamily) (r : ℕ)
+noncomputable def bbsRedHandler (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (env : BBSRedEnv P.toPairingGroupFamily) (req : Unit × List Bool)
     (state : List (ℕ × List ℕ)) : ProbComp (List Bool × List (ℕ × List ℕ)) :=
   match natListDecoder.decode req.2 with
@@ -293,7 +293,7 @@ noncomputable def bbsRedHandler (P : DecodablePairingGroupFamily) (r : ℕ)
       pure ([], state)
 
 /-- Deterministic `(q + 1)`-SDH extraction post-processor applied to a forger output. -/
-noncomputable def bbsRedPost (P : DecodablePairingGroupFamily) (r : ℕ)
+noncomputable def bbsRedPost (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (env : BBSRedEnv P.toPairingGroupFamily) (out : List Bool × List Bool) :
     ℕ × List Bool :=
   let d := env.base.d
@@ -321,7 +321,7 @@ noncomputable def bbsRedPost (P : DecodablePairingGroupFamily) (r : ℕ)
   else
     (0, [])
 
-private noncomputable def bbsRedRunAndPost (P : DecodablePairingGroupFamily) (r : ℕ)
+private noncomputable def bbsRedRunAndPost (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (adversary : Forger) (env : BBSRedEnv P.toPairingGroupFamily) : ProbComp (ℕ × List Bool) := do
   let (forged, _) ←
     (OracleComp.interpret
@@ -332,7 +332,7 @@ private noncomputable def bbsRedRunAndPost (P : DecodablePairingGroupFamily) (r 
 
 /-- Internal implementation of the uniform strict-PPT reduction turning any adaptive word-level
 BBS+ forger into a `(q + 1)`-SDH solver for a fixed message-vector arity `r`. -/
-noncomputable def bbsToQSDHAdversaryImpl (P : DecodablePairingGroupFamily) (r : ℕ)
+noncomputable def bbsToQSDHAdversaryImpl (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (adversary : Forger) : BonehBoyenSig.QSDHAdversary P.toPairingGroupFamily :=
   fun n inp => do
     let d := inp.desc
@@ -349,7 +349,7 @@ private abbrev encBBSState : List (ℕ × List ℕ) ↪ List Bool :=
   encList (encProd encNat (encList encNat))
 
 @[local fun_prop]
-private theorem computableInPolyTime_bbsRedPrepareEnv (P : DecodablePairingGroupFamily) (r : ℕ) :
+private theorem computableInPolyTime_bbsRedPrepareEnv (P : BiDecodablePairingGroupFamily) (r : ℕ) :
     ComputableInPolyTime
       (fun p : ((BBSRedBase P.toPairingGroupFamily × Bool) × ℕ) × List ℕ =>
         bbsRedPrepareEnv P r p.1.1.1 p.1.1.2 p.1.2 p.2)
@@ -359,7 +359,7 @@ private theorem computableInPolyTime_bbsRedPrepareEnv (P : DecodablePairingGroup
   realize_ppt [bbsRedPrepareEnv]
 
 @[local fun_prop]
-private theorem computableInPolyTime_bbsRedHandlerPost (P : DecodablePairingGroupFamily) (r : ℕ)
+private theorem computableInPolyTime_bbsRedHandlerPost (P : BiDecodablePairingGroupFamily) (r : ℕ)
     {α : Type} {enc : α ↪ List Bool}
     {env : α → BBSRedEnv P.toPairingGroupFamily}
     {j sRaw : α → ℕ} {mNats : α → List ℕ} {state : α → List (ℕ × List ℕ)}
@@ -373,7 +373,7 @@ private theorem computableInPolyTime_bbsRedHandlerPost (P : DecodablePairingGrou
       enc (encProd encBits encBBSState) := by
   realize_ppt [bbsRedHandlerPost]
 
-private theorem isPPTOn_bbsRedHandler (P : DecodablePairingGroupFamily) (r : ℕ) :
+private theorem isPPTOn_bbsRedHandler (P : BiDecodablePairingGroupFamily) (r : ℕ) :
     IsPPTOn (encHandlerCall (encBBSRedEnv P.toPairingGroupFamily) encUnit encBBSState)
       (encProd encBits encBBSState)
       (fun ⟨env, req, st⟩ => bbsRedHandler P r env req st) := by
@@ -397,7 +397,7 @@ private theorem length_encSigPayloadWord_le {aWord : List Bool} {e s b0 bq : ℕ
   rw [encSigPayloadWord_apply]
   enc_len
 
-private theorem bbsRedHandler_support_cases (P : DecodablePairingGroupFamily) (r : ℕ)
+private theorem bbsRedHandler_support_cases (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (env : BBSRedEnv P.toPairingGroupFamily) (req : Unit × List Bool)
     (st : List (ℕ × List ℕ)) {res : List Bool × List (ℕ × List ℕ)}
     (hres : res ∈ (ProbComp.eval (bbsRedHandler P r env req st)).support) :
@@ -421,7 +421,7 @@ private theorem bbsRedHandler_support_cases (P : DecodablePairingGroupFamily) (r
         PMF.mem_support_pure_iff] at hres
       exact Or.inl hres
 
-private theorem bbsRedHandler_preserve_step (P : DecodablePairingGroupFamily)
+private theorem bbsRedHandler_preserve_step (P : BiDecodablePairingGroupFamily)
     (r : ℕ) (env : BBSRedEnv P.toPairingGroupFamily) (req : Unit × List Bool)
     (st : List (ℕ × List ℕ)) (res : List Bool × List (ℕ × List ℕ))
     (hres : res ∈ (ProbComp.eval (bbsRedHandler P r env req st)).support) :
@@ -457,7 +457,7 @@ private theorem bbsRedHandler_preserve_step (P : DecodablePairingGroupFamily)
       exact ⟨hsigAdd _ _ _ (Nat.mod_lt _ hqPos).le (Nat.mod_lt _ hqPos).le,
         hstAdd _ (Nat.mod_lt _ hqPos).le⟩
 
-private theorem isPPT_bbsRunBody (P : DecodablePairingGroupFamily)
+private theorem isPPT_bbsRunBody (P : BiDecodablePairingGroupFamily)
     (r : ℕ) (adversary : Forger) (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn (encBBSRedEnv P.toPairingGroupFamily)
       (encProd (encProd encBits encBits) encBBSState)
@@ -481,8 +481,8 @@ private theorem isPPT_bbsRunBody (P : DecodablePairingGroupFamily)
 
 /-- `bbsToQSDHAdversaryImpl` is uniformly strict PPT (for each fixed arity `r`, with polynomial
 bounds depending on `r`) whenever the input word forger is uniform oracle PPT. -/
-theorem isPPT_bbsToQSDHAdversaryImpl (P : DecodablePairingGroupFamily) (r : ℕ) (adversary : Forger)
-    (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
+theorem isPPT_bbsToQSDHAdversaryImpl (P : BiDecodablePairingGroupFamily) (r : ℕ)
+    (adversary : Forger) (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
     BonehBoyenSig.QSDHAdversary.IsPPT (bbsToQSDHAdversaryImpl P r adversary) := by
   have _ : IsPPTOn (encBBSRedEnv P.toPairingGroupFamily) (encProd encNat encBits)
       (bbsRedRunAndPost P r adversary) := by
@@ -532,7 +532,7 @@ private theorem mod_addScaledNat_ofFn {q : ℕ} [NeZero q] {r : ℕ}
     addScaledNat_zmod_cast, Nat.cast_zero, zero_add]
   simp [bbsLinComb, List.getD_eq_getElem?_getD]
 
-private theorem evalPowers_powerTable_eq (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+private theorem evalPowers_powerTable_eq (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     {qMax : ℕ} (x : ZMod (P.G₀.order d)) (coeffs : List ℕ) (hlen : coeffs.length ≤ qMax + 2) :
     P.G₀.evalPowers (P.G₀.elemLenBound d) d coeffs (P.G₀.powerTable d (qMax + 1) x) =
       P.G₀.encode d (Polynomial.evalCoeffList x (coeffs.map (Nat.cast : ℕ → ZMod (P.G₀.order d))) •
@@ -542,7 +542,7 @@ private theorem evalPowers_powerTable_eq (P : DecodablePairingGroupFamily) (d : 
     (by rw [PrimeOrderGroupFamily.length_powerTable]; omega)
     fun j hj => P.G₀.getElem_powerTable d (qMax + 1) x _
 
-private theorem evalPowers_polyMulLinearMod (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+private theorem evalPowers_polyMulLinearMod (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     {qMax : ℕ} (x : ZMod (P.G₀.order d)) (a b : ℕ) (roots : List ℕ) (hlen : roots.length ≤ qMax) :
     let q := P.G₀.order d
     P.G₀.evalPowers (P.G₀.elemLenBound d) d
@@ -562,7 +562,7 @@ private theorem evalPowers_polyMulLinearMod (P : DecodablePairingGroupFamily) (d
   simp only [Nat.cast_one, one_mul]
   ring
 
-private theorem mkBBSRedHWords_eq_ofFn (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+private theorem mkBBSRedHWords_eq_ofFn (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     {qMax : ℕ} (x : ZMod (P.G₀.order d)) (roots : List ℕ) (hlen : roots.length ≤ qMax) :
     ∀ (k : ℕ) (bs gs : List ℕ),
       let q := P.G₀.order d
@@ -611,7 +611,7 @@ private theorem msgCommit_bbsRedParamsOf (P : PairingGroupFamily) (d : P.G₀.De
   rw [hs]
   ring
 
-private theorem bbsRedPrepareEnv_fRoots_len_powerTable (P : DecodablePairingGroupFamily)
+private theorem bbsRedPrepareEnv_fRoots_len_powerTable (P : BiDecodablePairingGroupFamily)
     (r n : ℕ) (d : P.G₀.Desc) (qMax : ℕ) (x : ZMod (P.G₀.order d))
     (b : Bool) (jStar : ℕ) (exps : List ℕ) :
     (bbsRedPrepareEnv P r ⟨n, d, P.G₁.encode d (x • P.G₁.generator d),
@@ -626,7 +626,7 @@ private theorem bbsRedPrepareEnv_fRoots_len_powerTable (P : DecodablePairingGrou
   · exact hesLen
 
 /-- Exact public-key word produced by `bbsRedPrepareEnv` on a `(qMax + 1)`-power table. -/
-theorem bbsRedPrepareEnv_pkWord (P : DecodablePairingGroupFamily) (r n : ℕ)
+theorem bbsRedPrepareEnv_pkWord (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d))
     (b : Bool) (jStar : ℕ) (exps : List ℕ) :
     let pk₁Word := P.G₁.encode d (x • P.G₁.generator d)
@@ -644,7 +644,7 @@ theorem bbsRedPrepareEnv_pkWord (P : DecodablePairingGroupFamily) (r n : ℕ)
   rfl
 
 /-- Field-level characterization of `bbsRedPrepareEnv` so downstream modules do not unfold it. -/
-theorem bbsRedPrepareEnv_fields (P : DecodablePairingGroupFamily) (r : ℕ)
+theorem bbsRedPrepareEnv_fields (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (base : BBSRedBase P.toPairingGroupFamily) (b : Bool) (jStar : ℕ) (exps : List ℕ) :
     let q := P.G₀.order base.d
     let qMax := base.powerWords.length - 2
@@ -661,7 +661,7 @@ theorem bbsRedPrepareEnv_fields (P : DecodablePairingGroupFamily) (r : ℕ)
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Congruence for `bbsRedPrepareEnv` when two exponent lists agree on every reduced slice. -/
-theorem bbsRedPrepareEnv_congr (P : DecodablePairingGroupFamily) (r : ℕ)
+theorem bbsRedPrepareEnv_congr (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (base : BBSRedBase P.toPairingGroupFamily) (b : Bool) (jStar : ℕ) (e₁ e₂ : List ℕ)
     (hbg : e₁.headD 0 % P.G₀.order base.d = e₂.headD 0 % P.G₀.order base.d)
     (hgg : (e₁.drop 1).headD 0 % P.G₀.order base.d = (e₂.drop 1).headD 0 % P.G₀.order base.d)
@@ -693,7 +693,7 @@ private theorem bbsRedPost_negE_chk (P : PairingGroupFamily) (d : P.G₀.Desc)
       linear_combination -(P.G₁.toFamily.smul_generator_injective d (P.G₁.encode_injective d h)))]
     simp [hxe]
 
-private theorem bbsRedPost_qsdhWin_of_rem_ne (P : DecodablePairingGroupFamily) {r qMax : ℕ}
+private theorem bbsRedPost_qsdhWin_of_rem_ne (P : BiDecodablePairingGroupFamily) {r qMax : ℕ}
     (d : P.G₀.Desc) (x : ZMod (P.G₀.order d)) {env : BBSRedEnv P.toPairingGroupFamily}
     (hfCoeffs : env.pre.fCoeffs = BonehBoyenSig.polyProd (P.G₀.order d) 1 env.pre.fRoots)
     (hlenF : env.pre.fRoots.length ≤ qMax) {mStar : Fin r → ZMod (P.G₀.order d)}
@@ -759,11 +759,12 @@ private theorem bbsRedPost_qsdhWin_of_rem_ne (P : DecodablePairingGroupFamily) {
       mul_left_comm, inv_mul_cancel₀ hremZ, mul_one]
   simpa [bbsQsdhWin, hdiff, P.G₀.smul_encode, smul_smul, houtA] using hxe
 
-/-- Algebraic `(q + 1)`-SDH extraction: any verifying forgery causes `bbsRedPost` to satisfy
-`bbsQsdhWin` whenever `x + eStar = 0` or the linear-division remainder is nonzero. -/
-theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (r n : ℕ)
-    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ) (exps : List ℕ)
-    {mStar : Fin r → ZMod (P.G₀.order d)} {aStar : P.G₀.Carrier d}
+/-- Algebraic `(q + 1)`-SDH extraction: any verifying forgery under a nonzero secret exponent `x`
+causes `bbsRedPost` to satisfy `bbsQsdhWin` whenever `x + eStar = 0` or the linear-division
+remainder is nonzero. -/
+theorem bbsRedPost_qsdhWin_of_verify (P : BiDecodablePairingGroupFamily) (r n : ℕ)
+    (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (hx : x ≠ 0) (b : Bool) (jStar : ℕ)
+    (exps : List ℕ) {mStar : Fin r → ZMod (P.G₀.order d)} {aStar : P.G₀.Carrier d}
     {eStar sStar : ZMod (P.G₀.order d)} :
     let q := P.G₀.order d
     let env := bbsRedPrepareEnv P r
@@ -782,11 +783,13 @@ theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (r n : �
   have hprime : Fact q.Prime := ⟨P.G₀.prime_order d⟩
   have hqPos : 0 < q := hprime.elim.pos
   have : NeZero q := ⟨hqPos.ne'⟩
+  have hpkNe : x • P.G₁.generator d ≠ 0 := fun h =>
+    hx (P.G₁.toFamily.smul_generator_injective d (by simpa only [zero_smul] using h))
   have hverW : bbsVectorVerify P d r env.pre.pkWord (encodeMsgVector mStar)
       (encSigPayloadWord ⟨P.G₀.encode d aStar, eStar.val, sStar.val⟩) = true := by
     rw [bbsRedPrepareEnv_pkWord P r n d (qMax := qMax) x b jStar exps]
     exact (bbsVectorVerify_encode_iff P d r params.g₀ params.h₀ params.h
-      (x • P.G₁.generator d) mStar ⟨aStar, eStar, sStar⟩).mpr hver
+      (x • P.G₁.generator d) mStar ⟨aStar, eStar, sStar⟩).mpr ⟨hpkNe, hver⟩
   dsimp only [bbsRedPost]
   rw [show env.base.d = d from rfl,
     show env.base.pk₁Word = P.G₁.encode d (x • P.G₁.generator d) from rfl,
@@ -817,8 +820,8 @@ theorem bbsRedPost_qsdhWin_of_verify (P : DecodablePairingGroupFamily) (r n : �
         rw [← ZMod.natCast_zmod_val eStar, ← evalCoeffList_neg_eq_rem hqPos eStar.val _,
           ZMod.natCast_zmod_val, PrimeOrderGroupFamily.evalCoeffList_polyMulLinearMod,
           hB, hC, show env.pre.fCoeffs = BonehBoyenSig.polyProd q 1 env.pre.fRoots from rfl,
-          BonehBoyenSig.evalCoeffList_polyProd hqPos]
-        simp only [rootsProd, Nat.cast_one, one_mul, mul_comm, BStar, CStar]
+          BonehBoyenSig.evalCoeffList_polyProd hqPos, Nat.cast_one, one_mul]
+        rfl
       rw [← hcast, h0, Nat.cast_zero])
     have hrem' := hremNat
     dsimp -zetaDelta only [divRes, mNats, q] at hrem'
@@ -848,7 +851,7 @@ private theorem decodeMsgVector_eq_some_iff_natList {q r : ℕ} [Fact q.Prime] (
 
 section HandlerEval
 
-variable (P : DecodablePairingGroupFamily)
+variable (P : BiDecodablePairingGroupFamily)
 
 /-- Evaluation of `bbsRedHandler` on an ill-formed signing query. -/
 theorem eval_bbsRedHandler_none (r : ℕ) (env : BBSRedEnv P.toPairingGroupFamily)
@@ -926,7 +929,7 @@ structure BBSRedEnvFields (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) {
   hgs : env.vecs.gs = List.ofFn fun i => (gs i).val
 
 /-- Group-level characterization of the non-special branch of `bbsRedHandlerPost`. -/
-theorem bbsRedHandlerPost_nonSpecial_encode (P : DecodablePairingGroupFamily) {n : ℕ}
+theorem bbsRedHandlerPost_nonSpecial_encode (P : BiDecodablePairingGroupFamily) {n : ℕ}
     (d : P.G₀.Desc) {r qMax : ℕ} (x : ZMod (P.G₀.order d)) (env : BBSRedEnv P.toPairingGroupFamily)
     (fVal bg gg b₀ g₀Exp : ZMod (P.G₀.order d)) (bs gs : Fin r → ZMod (P.G₀.order d))
     (hfld : BBSRedEnvFields P.toPairingGroupFamily n d (qMax := qMax) x env bg gg b₀ g₀Exp bs gs)
@@ -969,7 +972,7 @@ theorem bbsRedHandlerPost_nonSpecial_encode (P : DecodablePairingGroupFamily) {n
   exact Prod.ext (congrArg (fun aw => encSigPayloadWord ⟨aw, e.val, s.val⟩) ha) rfl
 
 /-- Group-level characterization of the special Type-2 branch of `bbsRedHandlerPost`. -/
-theorem bbsRedHandlerPost_special_encode (P : DecodablePairingGroupFamily) {n : ℕ} (d : P.G₀.Desc)
+theorem bbsRedHandlerPost_special_encode (P : BiDecodablePairingGroupFamily) {n : ℕ} (d : P.G₀.Desc)
     {r qMax : ℕ} (x : ZMod (P.G₀.order d)) (env : BBSRedEnv P.toPairingGroupFamily)
     (fVal bg gg b₀ g₀Exp : ZMod (P.G₀.order d)) (bs gs : Fin r → ZMod (P.G₀.order d))
     (hfld : BBSRedEnvFields P.toPairingGroupFamily n d (qMax := qMax) x env bg gg b₀ g₀Exp bs gs)
@@ -1032,7 +1035,7 @@ theorem bbsRedHandlerPost_special_encode (P : DecodablePairingGroupFamily) {n : 
 
 /-- Unfolding equation for `ProbComp.eval (bbsToQSDHAdversaryImpl P r adversary n inp)` in terms of
 `ProbOracleComp.runWith` and `bbsRedPrepareEnv`. -/
-theorem eval_bbsToQSDHAdversaryImpl (P : DecodablePairingGroupFamily) (r n : ℕ)
+theorem eval_bbsToQSDHAdversaryImpl (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (adversary : Forger) (inp : BonehBoyenSig.QSDHInput P.toPairingGroupFamily)
     {qMax : ℕ} (hqMax : inp.powers.length - 2 = qMax) :
     let d := inp.desc

@@ -60,10 +60,11 @@ for any fixed vector length `r`.
 * **Fixed arity `r`:** the reduction `bbsToQSDHAdversary`, its strict-PPT certificate
   `isPPT_bbsToQSDHAdversary`, and `bbsVectorEufCma_of_qsdhHard` hold for each fixed message-vector
   arity `r : ℕ`, with polynomial runtime/query bounds depending on `r` rather than uniform in `r`.
-* **Full-`ZMod q` sampling and signing remap:** `bbsVectorKeyGen` draws the exponents of
-  `g₀, h₀, h_i` and the secret key `x` from full `ZMod q` (including `0`) via `P.G₀.sampleExp`, and
-  `bbsVectorSign` remaps `x + eRaw ≡ 0 (mod q)` to `1 - x` (`1 / q` statistical distance from a
-  uniform draw).
+* **Full-`ZMod q` generator sampling and nonzero key/signing remaps:** `bbsVectorKeyGen` draws the
+  exponents of `g₀, h₀, h_i` from full `ZMod q` (including `0`) via `P.G₀.sampleExp` and remaps
+  `x ≡ 0 (mod q)` to `1` (`1 / q` statistical distance from uniform) so every generated public key
+  satisfies the verifier's non-identity check `xWord != P.G₁.encode d 0`, while `bbsVectorSign`
+  remaps `x + eRaw ≡ 0 (mod q)` to `1 - x` (`1 / q` statistical distance from a uniform draw).
 * **Assumption status:** security is proved relative to the library-novel predicate
   `BonehBoyenSig.QSDHHard`, with no verified primary-source theorem locator registered.
 -/
@@ -78,22 +79,23 @@ open scoped ENNReal NNReal Cslib.Probability.PMF BonehBoyenSig
 /-- Fixed-group adaptive EUF-CMA experiment for word-level BBS+ vector signatures over `r`-message
 vectors in `(ZMod (P.G₀.order d)) ^ r`, passing `(d, pkWord)` to the forger via
 `encProd P.G₀.encDesc encBits`. -/
-@[expose] noncomputable def bbsVectorEufCmaFixed (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def bbsVectorEufCmaFixed (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
-  (ProbComp.eval (bbsVectorKeyGen P d r n)).bind fun (pkWord, skWord) =>
-    (ProbOracleComp.runWith
-      (fun req queried => ProbComp.eval
-        (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
-          (bbsVectorSign P n d r) skWord req queried))
-      (adversary n
-        (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
-      isMsgVector (P.G₀.order d) r msgWord &&
-        !queried.contains msgWord &&
-        bbsVectorVerify P d r pkWord msgWord sigWord
+  (ProbComp.eval (bbsVectorKeyGen P.toDecodablePairingGroupFamily d r n)).bind
+    fun (pkWord, skWord) =>
+      (ProbOracleComp.runWith
+        (fun req queried => ProbComp.eval
+          (SignatureScheme.signingOracleOn (isMsgVector (P.G₀.order d) r)
+            (bbsVectorSign P.toDecodablePairingGroupFamily n d r) skWord req queried))
+        (adversary n
+          (encProd P.G₀.encDesc encBits (d, pkWord))) []).map fun ((msgWord, sigWord), queried) =>
+        isMsgVector (P.G₀.order d) r msgWord &&
+          !queried.contains msgWord &&
+          bbsVectorVerify P d r pkWord msgWord sigWord
 
 /-- Asymptotic adaptive EUF-CMA security game for word-level BBS+ vector signatures relative to
 group parameter setup `setup : ℕ → PMF P.G₀.Desc`. -/
-@[expose] noncomputable def bbsVectorEufCmaGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def bbsVectorEufCmaGame (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ) (adversary : Forger) (n : ℕ) : Game :=
   (setup n).bind fun d => bbsVectorEufCmaFixed P d r adversary n
 
@@ -131,18 +133,18 @@ theorem bbsPKWord_length_le (P : PairingGroupFamily) {c₀ c₁ d₀ d₁ : ℕ}
 /-- Direct standard-model uniform strict-PPT reduction turning any adaptive word-level BBS+
 forger into a `(q + 1)`-SDH solver for a fixed message-vector arity `r` (runtime and query bounds
 depend on `r`). -/
-noncomputable def bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ)
+noncomputable def bbsToQSDHAdversary (P : BiDecodablePairingGroupFamily) (r : ℕ)
     (adversary : Forger) : BonehBoyenSig.QSDHAdversary P.toPairingGroupFamily :=
   bbsToQSDHAdversaryImpl P r adversary
 
 /-- `bbsToQSDHAdversary` is uniformly strict PPT (for each fixed arity `r`, with polynomial bounds
 depending on `r`) whenever the input word forger is uniform oracle PPT. -/
-theorem isPPT_bbsToQSDHAdversary (P : DecodablePairingGroupFamily) (r : ℕ) (adversary : Forger)
+theorem isPPT_bbsToQSDHAdversary (P : BiDecodablePairingGroupFamily) (r : ℕ) (adversary : Forger)
     (hadv : IsOraclePPT (encProd encBits encBits) adversary) :
     BonehBoyenSig.QSDHAdversary.IsPPT (bbsToQSDHAdversary P r adversary) :=
   isPPT_bbsToQSDHAdversaryImpl P r adversary hadv
 
-private theorem bbsVectorEufCmaFixed_apply_true_le (P : DecodablePairingGroupFamily)
+private theorem bbsVectorEufCmaFixed_apply_true_le (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (hQ : ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (x : ZMod (P.G₀.order d)),
       (adversary n (encProd P.G₀.encDesc encBits (d, encPKPayloadWord ⟨⟨P.G₀.encode d g₀,
@@ -164,7 +166,7 @@ private theorem bbsVectorEufCmaFixed_apply_true_le (P : DecodablePairingGroupFam
   have hgame1 : (bbsVectorEufCmaFixed P d r adversary n) true ≤
       (bbsUniformWordGame P d r adversary n) true +
         (((r + 3 : ℕ) : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) +
-          (qMax : ℝ≥0∞) * (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (q : ℝ≥0∞)⁻¹)) := by
+          (qMax : ℝ≥0∞) * (((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) + (q : ℝ≥0∞)⁻¹) + (q : ℝ≥0∞)⁻¹) := by
     have h := (Game.apply_true_le_of_advantage_le (Game.closeTo_iff_advantage_le.mp
       (bbsVectorEufCmaFixed_closeTo_uniform P n d r qMax adversary hQ))).2
     refine h.trans_eq (congrArg _ ?_)
@@ -187,7 +189,7 @@ private theorem bbsVectorEufCmaFixed_apply_true_le (P : DecodablePairingGroupFam
   have hcomb : (bbsUniformWordGame P d r adversary n) true ≤
       ((4 * qMax + 6 : ℕ) : ℝ≥0∞) * (bbsQsdhIdealVecGame P r n d qMax adversary) true +
         (((2 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
-          (((qMax * qMax + 3 * qMax + 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
+          (((qMax * qMax + 3 * qMax : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ +
             (qMax : ℝ≥0∞) * ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞))) :=
     ((bbsUniformWordGame_apply_true_le_type1_add_type2 P d r adversary n).trans
       (add_le_add ((bbsRed_false_avg_type1_le P d r n qMax adversary (fun x w => hQ _ _ _ x)).trans
@@ -208,7 +210,7 @@ against any query-bounded forger (`qMax` signing-oracle queries on every support
 public key): the win probability reduces to `(4 * qMax + 6)` times the `(qMax + 1)`-SDH experiment
 with the extracted reduction `bbsToQSDHAdversary`, plus the explicit guess-order and `2⁻ⁿ` slack
 terms. -/
-theorem bbsVectorEufCma_mass_le (P : DecodablePairingGroupFamily)
+theorem bbsVectorEufCma_mass_le (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (hQ : ∀ d ∈ (setup n).support, ∀ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
       (x : ZMod (P.G₀.order d)),
@@ -249,7 +251,7 @@ uniform oracle-PPT word forger `adversary` receiving `(d, pk)` and querying the 
 oracle over `(ZMod (P.G₀.order d)) ^ r`, for any setup distribution `setup` with polynomially
 bounded group descriptions, the probability of a valid forgery on an unqueried message vector is
 negligible. -/
-theorem bbsVectorEufCma_of_qsdhHard (P : DecodablePairingGroupFamily)
+theorem bbsVectorEufCma_of_qsdhHard (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
     (hdescBound : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
       ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
