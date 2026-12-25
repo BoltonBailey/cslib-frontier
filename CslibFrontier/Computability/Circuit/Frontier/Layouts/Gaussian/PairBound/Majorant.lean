@@ -61,34 +61,19 @@ private theorem splitBox_sound {b : Cert.BoxI} (d : Nat) (m : Int)
     (hR : BoxValid (E := E) (Cert.splitBox b d m).2) :
     BoxValid (E := E) b := by
   intro u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h_o2, ht⟩
-  have hcut {x : ℝ} {lo hi : Int} (h : MemI x ⟨lo, hi⟩) : MemI x ⟨lo, m⟩ ∨ MemI x ⟨m, hi⟩ :=
-    (le_total x (valI m)).imp (fun h1 => ⟨h.lo_le, h1⟩) (fun h1 => ⟨h1, h.le_hi⟩)
-  unfold Cert.splitBox at hL hR
+  have hcut {x : ℝ} {lo hi : Int} (h : MemI x ⟨lo, hi⟩) {P : Prop}
+      (hl : MemI x ⟨lo, m⟩ → P) (hr' : MemI x ⟨m, hi⟩ → P) : P :=
+    (le_total x (valI m)).elim (fun h1 => hl ⟨h.lo_le, h1⟩) (fun h1 => hr' ⟨h1, h.le_hi⟩)
+  have hL' := hL u hadm ho1 ho12
+  have hR' := hR u hadm ho1 ho12
+  unfold Cert.splitBox at hL' hR'
   match d with
-  | 0 =>
-    rcases hcut ha with h | h
-    · exact hL u hadm ho1 ho12 ⟨h, hcd, hr, h_o1, h_o2, ht⟩
-    · exact hR u hadm ho1 ho12 ⟨h, hcd, hr, h_o1, h_o2, ht⟩
-  | 1 =>
-    rcases hcut hcd with h | h
-    · exact hL u hadm ho1 ho12 ⟨ha, h, hr, h_o1, h_o2, ht⟩
-    · exact hR u hadm ho1 ho12 ⟨ha, h, hr, h_o1, h_o2, ht⟩
-  | 2 =>
-    rcases hcut hr with h | h
-    · exact hL u hadm ho1 ho12 ⟨ha, hcd, h, h_o1, h_o2, ht⟩
-    · exact hR u hadm ho1 ho12 ⟨ha, hcd, h, h_o1, h_o2, ht⟩
-  | 3 =>
-    rcases hcut h_o1 with h | h
-    · exact hL u hadm ho1 ho12 ⟨ha, hcd, hr, h, h_o2, ht⟩
-    · exact hR u hadm ho1 ho12 ⟨ha, hcd, hr, h, h_o2, ht⟩
-  | 4 =>
-    rcases hcut h_o2 with h | h
-    · exact hL u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h, ht⟩
-    · exact hR u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h, ht⟩
-  | _ + 5 =>
-    rcases hcut ht with h | h
-    · exact hL u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h_o2, h⟩
-    · exact hR u hadm ho1 ho12 ⟨ha, hcd, hr, h_o1, h_o2, h⟩
+  | 0 => exact hcut ha (hL' ⟨·, hcd, hr, h_o1, h_o2, ht⟩) (hR' ⟨·, hcd, hr, h_o1, h_o2, ht⟩)
+  | 1 => exact hcut hcd (hL' ⟨ha, ·, hr, h_o1, h_o2, ht⟩) (hR' ⟨ha, ·, hr, h_o1, h_o2, ht⟩)
+  | 2 => exact hcut hr (hL' ⟨ha, hcd, ·, h_o1, h_o2, ht⟩) (hR' ⟨ha, hcd, ·, h_o1, h_o2, ht⟩)
+  | 3 => exact hcut h_o1 (hL' ⟨ha, hcd, hr, ·, h_o2, ht⟩) (hR' ⟨ha, hcd, hr, ·, h_o2, ht⟩)
+  | 4 => exact hcut h_o2 (hL' ⟨ha, hcd, hr, h_o1, ·, ht⟩) (hR' ⟨ha, hcd, hr, h_o1, ·, ht⟩)
+  | _ + 5 => exact hcut ht (hL' ⟨ha, hcd, hr, h_o1, h_o2, ·⟩) (hR' ⟨ha, hcd, hr, h_o1, h_o2, ·⟩)
 
 private theorem stepBox_sound {subs : List Cert.BoxI}
     (hsubs : ∀ c ∈ subs, BoxValid (E := E) c) {s : Cert.Step} {b : Cert.BoxI}
@@ -108,34 +93,31 @@ private theorem stepBox_sound {subs : List Cert.BoxI}
     unfold Cert.closeIf at h
     split_ifs at h with hok
     exact hok
+  have hleaf {ok : Bool} (h : Cert.closeIf (!Cert.isEmptyBox b && ok) = some opened) : ok = true :=
+    (Bool.and_eq_true_iff.mp (hclose h)).2
   cases s with
   | clamp =>
     cases hc : Cert.clampBox b with
     | none => simp [Cert.stepBox, hc] at h
     | some cur =>
       simp only [Cert.stepBox, hc, Option.some.injEq] at h
-      subst h
       exact fun u hadm ho1 ho12 hm =>
-        hopen cur (by simp) u hadm ho1 ho12 (clampBox_sound hc hadm ho1 ho12 hm)
+        hopen cur (h ▸ by simp) u hadm ho1 ho12 (clampBox_sound hc hadm ho1 ho12 hm)
   | split d => exact hsplit (by simpa only [Cert.stepBox, bindInt_eq] using h)
   | splitAt d m => exact hsplit h
   | empty => exact boxValid_of_isEmptyBox (hclose h)
-  | schur sigPos => exact chkSchur_sound (Bool.and_eq_true_iff.mp (hclose h)).2
-  | gram => exact chkGram_sound (Bool.and_eq_true_iff.mp (hclose h)).2
-  | shep mode ia ib ic0 ic1 ic2 ic3 =>
-    exact chkShep_sound (Bool.and_eq_true_iff.mp (hclose h)).2
-  | ext kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy =>
-    exact chkPlanar_sound (Bool.and_eq_true_iff.mp (hclose h)).2
-  | int kind ia ib ic0 ic1 ic2 ic3 lam lamM rxy =>
-    exact chkPlanar_sound (Bool.and_eq_true_iff.mp (hclose h)).2
-  | planar p => exact chkPlanar_sound (Bool.and_eq_true_iff.mp (hclose h)).2
+  | schur _ => exact chkSchur_sound (hleaf h)
+  | gram => exact chkGram_sound (hleaf h)
+  | shep _ _ _ _ _ _ _ => exact chkShep_sound (hleaf h)
+  | ext _ _ _ _ _ _ _ _ _ _ => exact chkPlanar_sound (hleaf h)
+  | int _ _ _ _ _ _ _ _ _ _ => exact chkPlanar_sound (hleaf h)
+  | planar _ => exact chkPlanar_sound (hleaf h)
   | sub idx =>
     cases hl : subs[idx]? with
     | none => simp [Cert.stepBox, hl] at h
     | some target =>
-      have heq : b = target :=
-        (boxEq_iff _ _).mp (hclose (by simpa only [Cert.stepBox, hl] using h))
-      exact heq ▸ hsubs target (List.mem_of_getElem? hl)
+      exact ((boxEq_iff _ _).mp (hclose (by simpa only [Cert.stepBox, hl] using h))) ▸
+        hsubs target (List.mem_of_getElem? hl)
 
 private theorem runSteps_sound {subs : List Cert.BoxI}
     (hsubs : ∀ c ∈ subs, BoxValid (E := E) c) :
@@ -150,9 +132,9 @@ private theorem runSteps_sound {subs : List Cert.BoxI}
     | some opened =>
       have ih := runSteps_sound hsubs steps (opened ++ stack)
         (by simpa only [Cert.runSteps, hs] using h)
-      rcases List.mem_cons.mp hc with rfl | hc
-      · exact stepBox_sound hsubs hs fun c hc => ih c (List.mem_append_left _ hc)
-      · exact ih c (List.mem_append_right _ hc)
+      exact (List.mem_cons.mp hc).elim
+        (fun hcb => hcb ▸ stepBox_sound hsubs hs fun c hc => ih c (List.mem_append_left _ hc))
+        (fun hc => ih c (List.mem_append_right _ hc))
 
 private theorem boxValid_of_certified {b : Cert.BoxI} (hc : Cert.Certified b) :
     BoxValid (E := E) b := by
@@ -166,18 +148,15 @@ zero-threshold matched-pair cost at most `27735 / 100000`. -/
 theorem pairCost_zero_le {u : Fin 4 → E} (h : IsAdmissiblePair u) :
     pairCost u 0 ≤ 27735 / 100000 := by
   obtain ⟨v, hv_adm, hcost_eq, ho1, ho12⟩ := exists_admissiblePair_wlog h
-  rw [hcost_eq]
   obtain ⟨ha0, ha1, hb0, hb1, hr0, hr1, ho10, ho11, ho20, ho21, ht0, ht1, _⟩ :=
     admissiblePair_root_bounds hv_adm ho1 ho12
-  have hnmaxo : valI (-Cert.maxoI) = -(10001000 / 100000000) := by
-    rw [valI_neg_int, valI_maxoI]
-  exact boxValid_of_certified Cert.rootBoxI_certified v hv_adm ho1 ho12
+  exact hcost_eq ▸ boxValid_of_certified Cert.rootBoxI_certified v hv_adm ho1 ho12
     ⟨⟨valI_sminI.le.trans ha0, ha1.trans valI_certScale.ge⟩,
      ⟨valI_sminI.le.trans hb0, hb1.trans valI_certScale.ge⟩,
      ⟨valI_cminI.le.trans hr0, hr1.trans valI_certScale.ge⟩,
      ⟨valI_zero.le.trans ho10, ho11.trans valI_maxoI.ge⟩,
      ⟨valI_zero.le.trans ho20, ho21.trans valI_maxoI.ge⟩,
-     ⟨hnmaxo.le.trans ht0, ht1.trans valI_maxoI.ge⟩⟩
+     ⟨((valI_neg_int _).trans (congrArg Neg.neg valI_maxoI)).le.trans ht0, ht1.trans valI_maxoI.ge⟩⟩
 
 /-- **All-threshold matched-pair Gaussian majorant.** Any admissible `4`-tuple of unit vectors has
 matched-pair cost at most `27735 / 100000` at every threshold `t : ℝ`. -/
