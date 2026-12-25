@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.KeySwitch
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 
+import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
+
 /-!
 # Asymmetric RLWE Modulus Switching
 
@@ -19,14 +21,18 @@ Switches an RLWE ciphertext `(mask, body) ∈ R_q × R_q` coefficientwise to `R_
 (`asymModRescale`). The rescaled phase under a secret `s` with `‖s‖_∞ ≤ B_s` is the original phase
 plus the explicit integer error `asymModSwitchPhaseError`, bounded in `ℓ_∞` by
 `asymModSwitchNoiseBound q qA qB d B_s = err(q, q_b) + d * err(q, q_a) * B_s`
-(`asymModSwitch_phase_error_le`). Response compression in ReInsPIRe and EpochPIR uses this
-step.
+(`asymModSwitch_phase_error_le`). Also provides symmetric ciphertext modulus switching
+(`ciphertextModSwitch`, `ciphertextModSwitch_phase_error_le`) built on
+`exists_moduleLWEModulusSwitch_phase_of_intCast`. Response compression in ReInsPIRe and EpochPIR
+uses the asymmetric step.
 
 ## Main definitions
 
 * `Cslib.Crypto.RLWE.AsymRLWECt`, `Cslib.Crypto.RLWE.polyModSwitch`,
   `Cslib.Crypto.RLWE.asymModSwitch`, `Cslib.Crypto.RLWE.asymModRescale`: asymmetric switching
   and rescaling.
+* `Cslib.Crypto.RLWE.ciphertextModSwitch`: symmetric coefficientwise modulus switch of a
+  `Ciphertext` via `polyModSwitch`.
 * `Cslib.Crypto.RLWE.asymModSwitchCoordErr`, `Cslib.Crypto.RLWE.asymModSwitchNoiseBound`,
   `Cslib.Crypto.RLWE.asymModSwitchPhaseError`: coordinate rounding error, closed-form noise
   bound, and exact integer phase error.
@@ -34,6 +40,8 @@ step.
 ## Main results
 
 * `Cslib.Crypto.RLWE.asymModSwitch_phase_error_le`: phase identity and `ℓ_∞` error bound.
+* `Cslib.Crypto.RLWE.ciphertextModSwitch_phase_error_le`: symmetric phase identity and rational
+  `ℓ_∞` rounding-error bound for `ciphertextModSwitch`.
 
 ## References
 
@@ -62,6 +70,45 @@ def polyModSwitch {d q : ℕ} (q' : ℕ) (p : Negacyclic (ZMod q) d) : Negacycli
 /-- Coefficientwise unfolding equation for `polyModSwitch`. -/
 theorem polyModSwitch_coeffs {d q : ℕ} (q' : ℕ) (p : Negacyclic (ZMod q) d) (i : Fin d) :
     (polyModSwitch q' p).coeffs i = ZMod.modulusSwitch q' (p.coeffs i) := by rfl
+
+/-- Symmetric coefficientwise modulus switch of a `Ciphertext` from `ZMod q` to `ZMod q'` via
+`polyModSwitch`. -/
+@[expose] def ciphertextModSwitch {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) : Ciphertext d q' where
+  mask := polyModSwitch q' ct.mask
+  body := polyModSwitch q' ct.body
+
+@[simp] theorem ciphertextModSwitch_mask {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) :
+    (ciphertextModSwitch q' ct).mask = polyModSwitch q' ct.mask := rfl
+
+@[simp] theorem ciphertextModSwitch_body {d q : ℕ} (q' : ℕ) (ct : Ciphertext d q) :
+    (ciphertextModSwitch q' ct).body = polyModSwitch q' ct.body := rfl
+
+/-- Symmetric ciphertext modulus-switching phase identity and rational `ℓ_∞` rounding-error bound
+for any target modulus `q' : ℕ` (including `q' = 0`), via
+`exists_moduleLWEModulusSwitch_phase_of_intCast` at module rank `1`. -/
+theorem ciphertextModSwitch_phase_error_le {d q q' : ℕ} (hq : 0 < q)
+    (s : Negacyclic ℤ d) (ct : Ciphertext d q) (e : Negacyclic ℤ d)
+    (hph : ct.phase (castPoly (q := q) s) = castPoly (q := q) e) :
+    ∃ e' : Negacyclic ℤ d,
+      (ciphertextModSwitch q' ct).phase (castPoly (q := q') s) = castPoly (q := q') e' ∧
+      ∀ i : Fin d, |(e'.coeffs i : ℚ) - (q' : ℚ) / q * (e.coeffs i : ℚ)| ≤
+        (1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|) / 2 := by
+  have hs_cast : ∀ (m : ℕ), (castPoly (q := m) s).coeffs = fun l => (s.coeffs l : ZMod m) :=
+    fun _ => funext fun _ => rfl
+  have he : (fun i => (e.coeffs i : ZMod q)) = ct.body.coeffs -
+      innerPoly (fun _ : Fin 1 => ct.mask.coeffs) (fun _ l => (s.coeffs l : ZMod q)) := by
+    funext i
+    have hi := congrArg (fun x => x.coeffs i) hph.symm
+    change (e.coeffs i : ZMod q) = (ct.body - ct.mask * castPoly s).coeffs i at hi
+    rw [hi, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, hs_cast, innerPoly, Fin.sum_univ_one]
+  obtain ⟨e', he'_ph, he'_near, _⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast (p := q') hq
+    (fun _ : Fin 1 => ct.mask.coeffs, ct.body.coeffs) (fun _ => s.coeffs) e.coeffs he
+  refine ⟨Negacyclic.ofCoeffs e', ?_, fun i => by simpa [Fin.sum_univ_one] using he'_near i⟩
+  ext i
+  have hi := congrFun he'_ph i
+  simp only [moduleLWEModulusSwitch, Pi.sub_apply, innerPoly, Fin.sum_univ_one] at hi
+  rw [ciphertextModSwitch, Ciphertext.phase, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, hs_cast]
+  exact hi
 
 /-- **Asymmetric RLWE modulus switch (`asymModSwitch q_a q_b`)**. -/
 def asymModSwitch {d q : ℕ} (qA qB : ℕ) (ct : Ciphertext d q) : AsymRLWECt d qA qB where

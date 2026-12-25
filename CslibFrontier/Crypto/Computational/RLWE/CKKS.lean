@@ -8,13 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
 public import CslibFrontier.Crypto.Computational.RLWE.CenterLift
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Crypto.Computational.RLWE.Tensor
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 
-import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 /-!
@@ -206,20 +206,21 @@ theorem mulRelin_error_le {d q : ℕ} [NeZero q] (hd : d ≠ 0) (b ℓ B_ksk : �
     ring
 
 /-- CKKS rescaling from modulus `q` to modulus `q'`: coefficientwise nearest-integer scaling via
-`ZMod.modulusSwitch`. -/
-def rescale {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) : Ciphertext d q' where
-  mask := Negacyclic.ofCoeffs fun i => ZMod.modulusSwitch q' (ct.mask.coeffs i)
-  body := Negacyclic.ofCoeffs fun i => ZMod.modulusSwitch q' (ct.body.coeffs i)
+`ciphertextModSwitch` (`ZMod.modulusSwitch`). -/
+def rescale {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) : Ciphertext d q' :=
+  ciphertextModSwitch q' ct
 
 @[simp] theorem rescale_mask_coeffs {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) (i : Fin d) :
-    (rescale q q' ct).mask.coeffs i = ZMod.modulusSwitch q' (ct.mask.coeffs i) := by rfl
+    (rescale q q' ct).mask.coeffs i = ZMod.modulusSwitch q' (ct.mask.coeffs i) :=
+  polyModSwitch_coeffs q' ct.mask i
 
 @[simp] theorem rescale_body_coeffs {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) (i : Fin d) :
-    (rescale q q' ct).body.coeffs i = ZMod.modulusSwitch q' (ct.body.coeffs i) := by rfl
+    (rescale q q' ct).body.coeffs i = ZMod.modulusSwitch q' (ct.body.coeffs i) :=
+  polyModSwitch_coeffs q' ct.body i
 
 /-- CKKS rescaling phase and `ℓ₁`-sharp error bound, derived from
-`exists_moduleLWEModulusSwitch_phase_of_intCast`: rescaling `ct` from `q` to `q'` maps
-phase `v` to `v' = (q' / q) • v + e_rs` (exact over `ℝ`) with coefficient error
+`ciphertextModSwitch_phase_error_le`: rescaling `ct` from `q` to `q'` maps phase `v` to
+`v' = (q' / q) • v + e_rs` (exact over `ℝ`) with coefficient error
 `|e_rs.coeffs i| ≤ (1 + ∑ l, |s.coeffs l|) / 2` and canonical-embedding error
 `‖σ(e_rs) j‖ ≤ d * (1 + ∑ l, |s.coeffs l|) / 2`. -/
 theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
@@ -233,26 +234,15 @@ theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
       (∀ j : Fin (d / 2),
         ‖canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j‖ ≤
           (d : ℝ) * ((1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2)) := by
-  have hc {q₀} (p : Negacyclic ℤ d) :
-      (castPoly (q := q₀) p).coeffs = fun l => (p.coeffs l : ZMod q₀) :=
-    funext fun _ => by simp [castPoly]
-  obtain ⟨e', he'_ph, he'_near, _⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast
-    (p := q') (NeZero.pos q) (fun _ : Fin 1 => ct.mask.coeffs, ct.body.coeffs)
-    (fun _ : Fin 1 => s.coeffs) v.coeffs (funext fun i => by
-      simpa only [Ciphertext.phase, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply,
-        hc, innerPoly, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] using
-        congrArg (fun p : Negacyclic (ZMod q) d => p.coeffs i) hph.symm)
-  obtain ⟨e_rs, hrs, hco, hemb⟩ :=
-    exists_rescale_real_error_le hd q q' (Negacyclic.ofCoeffs e') v he'_near
-  have hB : (((1 + ∑ _j : Fin 1, ∑ l : Fin d, |(s.coeffs l : ℚ)|) / 2 : ℚ) : ℝ) =
+  obtain ⟨v', hv'_ph, hv'_near⟩ := ciphertextModSwitch_phase_error_le (q' := q')
+    (NeZero.pos q) s ct v hph
+  obtain ⟨e_rs, hrs, hco, hemb⟩ := exists_rescale_real_error_le hd q q' v' v hv'_near
+  have hB : (((1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|) / 2 : ℚ) : ℝ) =
       (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
     push_cast
-    simp
-  refine ⟨Negacyclic.ofCoeffs e', e_rs, Negacyclic.ext (funext fun i => by
-    simpa only [moduleLWEModulusSwitch, rescale, Ciphertext.phase, Negacyclic.coeffs_sub,
-      Negacyclic.coeffs_mul, Pi.sub_apply, hc, innerPoly, Finset.univ_unique,
-      Fin.default_eq_zero, Finset.sum_singleton] using congrFun he'_ph i),
-    hrs, fun i => (hco i).trans_eq hB, fun j => (hemb j).trans_eq (by rw [hB])⟩
+    rfl
+  exact ⟨v', e_rs, hv'_ph, hrs, fun i => (hco i).trans_eq hB,
+    fun j => (hemb j).trans_eq (by rw [hB])⟩
 
 /-- CKKS cyclic 1-slot homomorphic rotation via `automorphKeySwitch` with `k = 5`. -/
 def rotate {d q : ℕ} (b ℓ : ℕ)
