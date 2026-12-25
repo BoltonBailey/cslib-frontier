@@ -8,12 +8,14 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.FRI.DeepALI
+import CslibFrontier.Crypto.Protocols.FRI.SmallPrimeFields
+import CslibFrontier.Crypto.Protocols.PolynomialIOP.Subgroup
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontierTests.Crypto.FRI
 import CslibFrontierTests.Crypto.FRIJohnson
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Data.ZMod.Basic
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -42,13 +44,22 @@ client (no `import all`, zero `sorry`, zero custom axioms):
    decoding (`2 * 44 + 5 = 93 > 64`), with Johnson list bound `L = 7` and symbolic polynomial-root
    out-of-domain set of size `≥ 1000`, proving `deepALIGame airUnsatGoldilocks adv true < 3 / 5`
    against every adaptive prover via `deepALIGame_le_of_johnson_eta` on `FRISmoothParams.binary`.
+5. **External `module` trace-column candidate-list specs (`traceColCandList`)**.
+6. **Small-prime extension AIR instantiations (`BabyBearExt4`, `KoalaBearExt4`, `GoldilocksExt2`,
+   `N = 2 ^ 14, d = 17, m = 14, q = 123`)**: parameterized 2-column nonlinear degree-2 AIR
+   (`quadraticAirDeepALISystem`) and 4-column affine-recurrence AIR
+   (`affineRecurrenceDeepALISystem`) built via `deepALIOodDom`, exercising exact satisfiability,
+   unconditional satisfiable/unsatisfiable non-vacuity, `< 1` adaptive UDR soundness RHS
+   (`15 / 16 < 1`), perfect completeness, and conjecture-free Johnson (`η = 1 / 100, α = 37 / 100`)
+   adaptive soundness.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.DeepALI
 
-open Cslib.Code Cslib.Crypto.Protocols.FRI Cslib.Probability Finset Polynomial
+open Cslib.Code Cslib.Probability Finset Polynomial
+open Cslib.Crypto.Protocols.FRI hiding goldilocksP
 open CslibFrontierTests.Crypto.FRI CslibFrontierTests.Crypto.FRIJohnson
 open scoped BigOperators NNReal ENNReal
 
@@ -189,8 +200,6 @@ example :
 
 /-! ### 3. Satisfiable and unsatisfiable masked AIR systems in `DeepALISystem` over `ZMod 257` -/
 
-private lemma four_pow_8_zmod257 : (4 : ZMod 257) ^ 8 = 1 := by decide
-
 private def smoothParams257 : FRISmoothParams (ZMod 257) where
   d := 3
   m := 1
@@ -207,45 +216,27 @@ private def smoothParams257 : FRISmoothParams (ZMod 257) where
   h2 := by decide
   hω := isPrimitiveRoot_four_eight
 
-private lemma cosetEval_257_pow_8 (s : Fin (2 ^ smoothParams257.d)) :
-    (cosetEval smoothParams257.g smoothParams257.ω smoothParams257.d 0 s) ^ 8 = 1 := by
-  change ((1 : ZMod 257) * 4 ^ s.val) ^ 8 = 1
-  rw [one_mul, ← pow_mul, mul_comm, pow_mul, four_pow_8_zmod257, one_pow]
+private noncomputable abbrev threeZerofiers {F : Type*} [Field F] (s : F) : Fin 3 → F[X] :=
+  fun m =>
+    match m.val with
+    | 0 => Polynomial.X ^ 4 - Polynomial.C 1
+    | 1 => Polynomial.X - Polynomial.C 1
+    | _ => Polynomial.X - Polynomial.C s
 
-private def cand257 : Finset (ZMod 257) :=
-  (Finset.range 208).image fun t : ℕ => (t : ZMod 257)
+private lemma threeZerofiers_monic {F : Type*} [Field F] (s : F) (m : Fin 3) :
+    (threeZerofiers s m).Monic := by
+  fin_cases m
+  · exact monic_X_pow_sub_C 1 (by omega)
+  · exact monic_X_sub_C 1
+  · exact monic_X_sub_C s
 
-private lemma card_cand257 : cand257.card = 208 := by
-  rw [cand257, Finset.card_image_of_injOn, Finset.card_range]
-  intro a ha b hb hab
-  have ha_lt : a < 257 := (Finset.mem_range.mp ha).trans (by omega)
-  have hb_lt : b < 257 := (Finset.mem_range.mp hb).trans (by omega)
-  have hv := congrArg ZMod.val hab
-  rwa [ZMod.val_natCast_of_lt ha_lt, ZMod.val_natCast_of_lt hb_lt] at hv
-
-private noncomputable def oodDom257 : Finset (ZMod 257) :=
-  cand257.filter fun z => z ^ 8 - 1 ≠ 0
-
-private lemma card_oodDom257_ge : 200 ≤ oodDom257.card := by
-  have hpart : (cand257 \ oodDom257).card + oodDom257.card = cand257.card :=
-    Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ _)
-  rw [card_cand257] at hpart
-  let q : (ZMod 257)[X] := Polynomial.X ^ 8 - Polynomial.C 1
-  have hq_monic : q.Monic := monic_X_pow_sub_C 1 (by omega)
-  have hq_deg : q.natDegree = 8 := natDegree_X_pow_sub_C (n := 8) (a := (1 : ZMod 257))
-  have hbad_sub : cand257 \ oodDom257 ⊆ q.roots.toFinset := by
-    intro z hz
-    obtain ⟨hz_cand, hz_not⟩ := Finset.mem_sdiff.mp hz
-    have hz0 : z ^ 8 - 1 = 0 :=
-      not_not.mp fun hne => hz_not (Finset.mem_filter.mpr ⟨hz_cand, hne⟩)
-    rw [Multiset.mem_toFinset, mem_roots hq_monic.ne_zero, IsRoot.def]
-    simpa only [q, eval_sub, eval_pow, eval_X, eval_C] using hz0
-  have hbad_le : (cand257 \ oodDom257).card ≤ 8 := by
-    calc _ ≤ q.roots.toFinset.card := Finset.card_le_card hbad_sub
-      _ ≤ q.roots.card := Multiset.toFinset_card_le _
-      _ ≤ q.natDegree := card_roots' q
-      _ = 8 := hq_deg
-  omega
+private lemma sum_natDegree_threeZerofiers {F : Type*} [Field F] (s : F) :
+    (∑ m : Fin 3, (threeZerofiers s m).natDegree) = 6 := by
+  rw [Fin.sum_univ_three]
+  change (Polynomial.X ^ 4 - Polynomial.C (1 : F)).natDegree +
+    (Polynomial.X - Polynomial.C (1 : F)).natDegree +
+    (Polynomial.X - Polynomial.C s).natDegree = 6
+  rw [natDegree_X_pow_sub_C, natDegree_X_sub_C, natDegree_X_sub_C]
 
 /-- Satisfiable geometric-step AIR (`P_0(16 X) - 16 P_0(X)` on `X ^ 4 - 1` and `P_0(X) - 1` on
 `X - 1`, witnessed by `P_0(X) = X`). -/
@@ -285,34 +276,28 @@ private noncomputable def airSat257 : DeepALISystem (ZMod 257) 1 2 2 0 where
         · simp only [constraintDegBound_X_some, le_rfl]
         · simp only [constraintDegBound_C, Nat.zero_le]
       omega
-  oodDom := oodDom257
-  hood_nonempty := Finset.card_pos.mp (lt_of_lt_of_le (by omega : 0 < 200) card_oodDom257_ge)
-  hood_coset := fun z hz s heq => by
-    have hz8 : z ^ 8 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    exact hz8 (by rw [← heq, cosetEval_257_pow_8 s, sub_self])
-  hood_mask := fun z hz u s heq => by
-    have hz8 : z ^ 8 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    fin_cases u
-    · change cosetEval smoothParams257.g smoothParams257.ω smoothParams257.d 0 s = 1 * z at heq
-      rw [one_mul] at heq
-      exact hz8 (by rw [← heq, cosetEval_257_pow_8 s, sub_self])
-    · change cosetEval smoothParams257.g smoothParams257.ω smoothParams257.d 0 s = 16 * z at heq
-      have h16 : ((16 : ZMod 257) * z) ^ 8 = z ^ 8 := by
-        rw [mul_pow, show (16 : ZMod 257) ^ 8 = 1 by decide, one_mul]
-      exact hz8 (by rw [← h16, ← heq, cosetEval_257_pow_8 s, sub_self])
-  hood_zerofier := fun z hz m => by
-    have hz8 : z ^ 8 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    have hz4 : z ^ 4 - 1 ≠ 0 := fun h4 => by
-      have hz4_eq : z ^ 4 = 1 := sub_eq_zero.mp h4
-      have h8 : z ^ 8 = (z ^ 4) ^ 2 := by ring
-      exact hz8 (by rw [h8, hz4_eq, one_pow, sub_self])
-    fin_cases m
-    · change (Polynomial.X ^ 4 - Polynomial.C (1 : ZMod 257)).eval z ≠ 0
-      simpa only [eval_sub, eval_pow, eval_X, eval_C] using hz4
-    · change (Polynomial.X - Polynomial.C (1 : ZMod 257)).eval z ≠ 0
-      simp only [eval_sub, eval_X, eval_C]
-      intro h1
-      exact hz4 (by rw [sub_eq_zero.mp h1, one_pow, sub_self])
+  oodDom := deepALIOodDom smoothParams257 (fun u : Fin 2 => if u.val = 0 then 1 else 16)
+    (fun m : Fin 2 =>
+      if m.val = 0 then Polynomial.X ^ 4 - Polynomial.C 1 else Polynomial.X - Polynomial.C 1)
+  hood_nonempty := by
+    refine Finset.card_pos.mp ?_
+    have hge := card_deepALIOodDom_ge smoothParams257
+      (fun u : Fin 2 => if u.val = 0 then 1 else 16)
+      (fun m : Fin 2 =>
+        if m.val = 0 then Polynomial.X ^ 4 - Polynomial.C 1 else Polynomial.X - Polynomial.C 1)
+    rw [ZMod.card 257, Fin.sum_univ_two] at hge
+    change 257 - ((1 + 2) * 2 ^ 3 +
+      ((Polynomial.X ^ 4 - Polynomial.C (1 : ZMod 257)).natDegree +
+        (Polynomial.X - Polynomial.C (1 : ZMod 257)).natDegree)) ≤ _ at hge
+    rw [natDegree_X_pow_sub_C, natDegree_X_sub_C] at hge
+    omega
+  hood_coset := fun _ hz => deepALIOodDom_avoids_coset _ _ _ hz
+  hood_mask := fun _ hz => deepALIOodDom_avoids_mask _ _ _ hz
+  hood_zerofier := fun _ hz m =>
+    deepALIOodDom_avoids_zerofier _ _ _ hz (by
+      fin_cases m
+      · exact (monic_X_pow_sub_C 1 (by omega)).ne_zero
+      · exact (monic_X_sub_C 1).ne_zero)
 
 private lemma isValidWitness_X_airSat257 :
     airSat257.IsValidWitness (fun _ => Polynomial.X) := by
@@ -347,6 +332,14 @@ example :
       PMF.pure true :=
   deepALIGame_honest_eq_pure_true airSat257 isValidWitness_X_airSat257
 
+private lemma card_airUnsat257_oodDom_ge :
+    200 ≤ (deepALIOodDom smoothParams257 (fun u : Fin 2 => if u.val = 0 then 1 else 16)
+      (threeZerofiers (16 : ZMod 257))).card := by
+  have hge := card_deepALIOodDom_ge smoothParams257 (fun u : Fin 2 => if u.val = 0 then 1 else 16)
+    (threeZerofiers (16 : ZMod 257))
+  rw [ZMod.card 257, sum_natDegree_threeZerofiers] at hge
+  exact le_trans (by decide : 200 ≤ 257 - ((1 + 2) * 2 ^ 3 + 6)) hge
+
 /-- Unsatisfiable AIR over `ZMod 257`: enforces `P_0(16 X) - P_0(X) = 0` on `X ^ 4 - 1`,
 `P_0(1) = 1` on `X - 1`, and `P_0(16) = 2` on `X - 16`. -/
 private noncomputable def airUnsat257 : DeepALISystem (ZMod 257) 1 2 3 0 where
@@ -358,16 +351,8 @@ private noncomputable def airUnsat257 : DeepALISystem (ZMod 257) 1 2 3 0 where
     | 0 => MvPolynomial.X (some 1) - MvPolynomial.X (some 0)
     | 1 => MvPolynomial.X (some 0) - MvPolynomial.C 1
     | _ => MvPolynomial.X (some 0) - MvPolynomial.C 2
-  zerofier := fun m =>
-    match m.val with
-    | 0 => Polynomial.X ^ 4 - Polynomial.C 1
-    | 1 => Polynomial.X - Polynomial.C 1
-    | _ => Polynomial.X - Polynomial.C 16
-  hzerofier_monic := fun m => by
-    fin_cases m
-    · exact monic_X_pow_sub_C 1 (by omega)
-    · exact monic_X_sub_C 1
-    · exact monic_X_sub_C 16
+  zerofier := threeZerofiers 16
+  hzerofier_monic := threeZerofiers_monic 16
   hquot_deg := fun m => by
     have hdim : smoothParams257.dim 0 = 2 := by decide
     rw [hdim]
@@ -407,38 +392,14 @@ private noncomputable def airUnsat257 : DeepALISystem (ZMod 257) 1 2 3 0 where
         · simp only [constraintDegBound_X_some, le_rfl]
         · simp only [constraintDegBound_C, Nat.zero_le]
       omega
-  oodDom := oodDom257
-  hood_nonempty := Finset.card_pos.mp (lt_of_lt_of_le (by omega : 0 < 200) card_oodDom257_ge)
-  hood_coset := fun z hz s heq => by
-    have hz8 : z ^ 8 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    exact hz8 (by rw [← heq, cosetEval_257_pow_8 s, sub_self])
-  hood_mask := fun z hz u s heq => by
-    have hz8 : z ^ 8 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    fin_cases u
-    · change cosetEval smoothParams257.g smoothParams257.ω smoothParams257.d 0 s = 1 * z at heq
-      rw [one_mul] at heq
-      exact hz8 (by rw [← heq, cosetEval_257_pow_8 s, sub_self])
-    · change cosetEval smoothParams257.g smoothParams257.ω smoothParams257.d 0 s = 16 * z at heq
-      have h16 : ((16 : ZMod 257) * z) ^ 8 = z ^ 8 := by
-        rw [mul_pow, show (16 : ZMod 257) ^ 8 = 1 by decide, one_mul]
-      exact hz8 (by rw [← h16, ← heq, cosetEval_257_pow_8 s, sub_self])
-  hood_zerofier := fun z hz m => by
-    have hz8 : z ^ 8 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    have hz4 : z ^ 4 - 1 ≠ 0 := fun h4 => by
-      have hz4_eq : z ^ 4 = 1 := sub_eq_zero.mp h4
-      have h8 : z ^ 8 = (z ^ 4) ^ 2 := by ring
-      exact hz8 (by rw [h8, hz4_eq, one_pow, sub_self])
-    fin_cases m
-    · change (Polynomial.X ^ 4 - Polynomial.C (1 : ZMod 257)).eval z ≠ 0
-      simpa only [eval_sub, eval_pow, eval_X, eval_C] using hz4
-    · change (Polynomial.X - Polynomial.C (1 : ZMod 257)).eval z ≠ 0
-      simp only [eval_sub, eval_X, eval_C]
-      intro h1
-      exact hz4 (by rw [sub_eq_zero.mp h1, one_pow, sub_self])
-    · change (Polynomial.X - Polynomial.C (16 : ZMod 257)).eval z ≠ 0
-      simp only [eval_sub, eval_X, eval_C]
-      intro h16
-      exact hz4 (by rw [sub_eq_zero.mp h16]; decide)
+  oodDom := deepALIOodDom smoothParams257 (fun u : Fin 2 => if u.val = 0 then 1 else 16)
+    (threeZerofiers 16)
+  hood_nonempty :=
+    Finset.card_pos.mp (lt_of_lt_of_le (by omega : 0 < 200) card_airUnsat257_oodDom_ge)
+  hood_coset := fun _ hz => deepALIOodDom_avoids_coset _ _ _ hz
+  hood_mask := fun _ hz => deepALIOodDom_avoids_mask _ _ _ hz
+  hood_zerofier := fun _ hz m =>
+    deepALIOodDom_avoids_zerofier _ _ _ hz (threeZerofiers_monic 16 m).ne_zero
 
 private lemma not_satisfiable_airUnsat257 : ¬ airUnsat257.Satisfiable := by
   rintro ⟨P, _, hdvd⟩
@@ -465,18 +426,18 @@ example (adv : DeepALIProver airUnsat257) :
   have hdim : airUnsat257.params.dim 0 = 2 := by decide
   have htot : airUnsat257.params.totalLog = 1 := by decide
   have hlink_deg : airUnsat257.linkDegBound = 8 := by
-    simp only [DeepALISystem.linkDegBound, hdim, Fin.sum_univ_three]
-    change 1 * 3 - 1 +
-      ((Polynomial.X ^ 4 - Polynomial.C (1 : ZMod 257)).natDegree +
-        (Polynomial.X - Polynomial.C (1 : ZMod 257)).natDegree +
-        (Polynomial.X - Polynomial.C (16 : ZMod 257)).natDegree) = 8
-    rw [natDegree_X_pow_sub_C, natDegree_X_sub_C, natDegree_X_sub_C]
+    simp only [DeepALISystem.linkDegBound, hdim]
+    rw [show (∑ m : Fin 3, (airUnsat257.zerofier m).natDegree) = 6 from
+      sum_natDegree_threeZerofiers 16]
   have hbound := deepALIGame_le_of_unique (e := 2) airUnsat257 not_satisfiable_airUnsat257
     (by rw [hdim]; decide) adv
   rw [ZMod.card 257, hlink_deg, htot, show airUnsat257.params.d = 3 from rfl,
     show airUnsat257.params.q = 4 from rfl] at hbound
   have hood_le : (8 : ℝ≥0∞) / (airUnsat257.oodDom.card : ℝ≥0∞) ≤ (8 : ℝ≥0∞) / 200 :=
-    ENNReal.div_le_div_left (by exact_mod_cast card_oodDom257_ge) _
+    ENNReal.div_le_div_left
+      (by simpa only [airUnsat257, Nat.cast_ofNat] using
+        (Nat.cast_le (α := ℝ≥0∞)).mpr card_airUnsat257_oodDom_ge)
+      _
   refine lt_of_le_of_lt hbound ?_
   refine lt_of_le_of_lt (add_le_add (add_le_add le_rfl hood_le) le_rfl) ?_
   have hnn : (1 : ℝ≥0) / 257 + 8 / 200 + (12 / 257 + (5 / 8) ^ 4) < 1 := by norm_num
@@ -499,57 +460,22 @@ private theorem eight_pow_32_goldilocks : (8 : ZMod goldilocksP) ^ 32 = -1 := by
   rw [Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one] at hcast
   exact eq_neg_of_add_eq_zero_left hcast
 
-private theorem eight_pow_64_goldilocks : (8 : ZMod goldilocksP) ^ 64 = 1 := by
-  have h64 : (8 : ZMod goldilocksP) ^ 64 = ((8 : ZMod goldilocksP) ^ 32) ^ 2 := by ring
-  rw [h64, eight_pow_32_goldilocks, neg_one_sq]
-
 private def binParamsGoldilocks : FRISmoothParams (ZMod goldilocksP) :=
   FRISmoothParams.binary (d := 6) (m := 2) (kFinal := 1) (q := 6) (g := 1) (ω := 8)
     (hm := by omega) (hkPos := by omega) (hkLe := by omega)
     (hg := one_ne_zero) (h2 := by decide)
     (hω := isPrimitiveRoot_two_pow_of_neg_one (by omega) (by decide) eight_pow_32_goldilocks)
 
-private lemma cosetEval_goldilocks_pow_64 (s : Fin (2 ^ binParamsGoldilocks.d)) :
-    (cosetEval binParamsGoldilocks.g binParamsGoldilocks.ω
-      binParamsGoldilocks.d 0 s) ^ 64 = 1 := by
-  change ((1 : ZMod goldilocksP) * 8 ^ s.val) ^ 64 = 1
-  rw [one_mul, ← pow_mul, mul_comm, pow_mul, eight_pow_64_goldilocks, one_pow]
-
-private def candGoldilocks : Finset (ZMod goldilocksP) :=
-  (Finset.range 1064).image fun t : ℕ => (t : ZMod goldilocksP)
-
-private lemma card_candGoldilocks : candGoldilocks.card = 1064 := by
-  rw [candGoldilocks, Finset.card_image_of_injOn, Finset.card_range]
-  intro a ha b hb hab
-  have ha_lt : a < goldilocksP := (Finset.mem_range.mp ha).trans (by norm_num [goldilocksP])
-  have hb_lt : b < goldilocksP := (Finset.mem_range.mp hb).trans (by norm_num [goldilocksP])
-  have hv := congrArg ZMod.val hab
-  rwa [ZMod.val_natCast_of_lt ha_lt, ZMod.val_natCast_of_lt hb_lt] at hv
-
-private noncomputable def oodDomGoldilocks : Finset (ZMod goldilocksP) :=
-  candGoldilocks.filter fun z => z ^ 64 - 1 ≠ 0
-
-private lemma card_oodDomGoldilocks_ge : 1000 ≤ oodDomGoldilocks.card := by
-  have hpart : (candGoldilocks \ oodDomGoldilocks).card + oodDomGoldilocks.card =
-      candGoldilocks.card :=
-    Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ _)
-  rw [card_candGoldilocks] at hpart
-  let q : (ZMod goldilocksP)[X] := Polynomial.X ^ 64 - Polynomial.C 1
-  have hq_monic : q.Monic := monic_X_pow_sub_C 1 (by omega)
-  have hq_deg : q.natDegree = 64 := natDegree_X_pow_sub_C (n := 64) (a := (1 : ZMod goldilocksP))
-  have hbad_sub : candGoldilocks \ oodDomGoldilocks ⊆ q.roots.toFinset := by
-    intro z hz
-    obtain ⟨hz_cand, hz_not⟩ := Finset.mem_sdiff.mp hz
-    have hz0 : z ^ 64 - 1 = 0 :=
-      not_not.mp fun hne => hz_not (Finset.mem_filter.mpr ⟨hz_cand, hne⟩)
-    rw [Multiset.mem_toFinset, mem_roots hq_monic.ne_zero, IsRoot.def]
-    simpa only [q, eval_sub, eval_pow, eval_X, eval_C] using hz0
-  have hbad_le : (candGoldilocks \ oodDomGoldilocks).card ≤ 64 := by
-    calc _ ≤ q.roots.toFinset.card := Finset.card_le_card hbad_sub
-      _ ≤ q.roots.card := Multiset.toFinset_card_le _
-      _ ≤ q.natDegree := card_roots' q
-      _ = 64 := hq_deg
-  omega
+private lemma card_airUnsatGoldilocks_oodDom_ge :
+    1000 ≤ (deepALIOodDom binParamsGoldilocks
+      (fun u : Fin 2 => if u.val = 0 then 1 else (8 : ZMod goldilocksP) ^ 16)
+      (threeZerofiers ((8 : ZMod goldilocksP) ^ 16))).card := by
+  have hge := card_deepALIOodDom_ge binParamsGoldilocks
+    (fun u : Fin 2 => if u.val = 0 then 1 else (8 : ZMod goldilocksP) ^ 16)
+    (threeZerofiers ((8 : ZMod goldilocksP) ^ 16))
+  rw [ZMod.card goldilocksP, sum_natDegree_threeZerofiers] at hge
+  exact le_trans
+    (by norm_num [goldilocksP] : 1000 ≤ goldilocksP - ((1 + 2) * 2 ^ 6 + 6)) hge
 
 /-- Unsatisfiable two-shift AIR over `ZMod goldilocksP` (`P_0(8^16 X) - P_0(X) = 0` on `X^4 - 1`,
 `P_0(1) = 1`, `P_0(8^16) = 2`), parameterized by `binParamsGoldilocks`. -/
@@ -563,16 +489,8 @@ private noncomputable def airUnsatGoldilocks :
     | 0 => MvPolynomial.X (some 1) - MvPolynomial.X (some 0)
     | 1 => MvPolynomial.X (some 0) - MvPolynomial.C 1
     | _ => MvPolynomial.X (some 0) - MvPolynomial.C 2
-  zerofier := fun m =>
-    match m.val with
-    | 0 => Polynomial.X ^ 4 - Polynomial.C 1
-    | 1 => Polynomial.X - Polynomial.C 1
-    | _ => Polynomial.X - Polynomial.C ((8 : ZMod goldilocksP) ^ 16)
-  hzerofier_monic := fun m => by
-    fin_cases m
-    · exact monic_X_pow_sub_C 1 (by omega)
-    · exact monic_X_sub_C 1
-    · exact monic_X_sub_C _
+  zerofier := threeZerofiers ((8 : ZMod goldilocksP) ^ 16)
+  hzerofier_monic := threeZerofiers_monic _
   hquot_deg := fun m => by
     have hdim : binParamsGoldilocks.dim 0 = 4 := by decide
     rw [hdim]
@@ -612,44 +530,15 @@ private noncomputable def airUnsatGoldilocks :
         · simp only [constraintDegBound_X_some, le_rfl]
         · simp only [constraintDegBound_C, Nat.zero_le]
       omega
-  oodDom := oodDomGoldilocks
+  oodDom := deepALIOodDom binParamsGoldilocks
+    (fun u : Fin 2 => if u.val = 0 then 1 else (8 : ZMod goldilocksP) ^ 16)
+    (threeZerofiers ((8 : ZMod goldilocksP) ^ 16))
   hood_nonempty :=
-    Finset.card_pos.mp (lt_of_lt_of_le (by omega : 0 < 1000) card_oodDomGoldilocks_ge)
-  hood_coset := fun z hz s heq => by
-    have hz64 : z ^ 64 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    exact hz64 (by rw [← heq, cosetEval_goldilocks_pow_64 s, sub_self])
-  hood_mask := fun z hz u s heq => by
-    have hz64 : z ^ 64 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    fin_cases u
-    · change cosetEval binParamsGoldilocks.g binParamsGoldilocks.ω
-          binParamsGoldilocks.d 0 s = 1 * z at heq
-      rw [one_mul] at heq
-      exact hz64 (by rw [← heq, cosetEval_goldilocks_pow_64 s, sub_self])
-    · change cosetEval binParamsGoldilocks.g binParamsGoldilocks.ω
-          binParamsGoldilocks.d 0 s = (8 : ZMod goldilocksP) ^ 16 * z at heq
-      have hmul64 : (((8 : ZMod goldilocksP) ^ 16 * z) ^ 64) = z ^ 64 := by
-        rw [mul_pow, ← pow_mul, show 16 * 64 = 64 * 16 by omega, pow_mul,
-          eight_pow_64_goldilocks, one_pow, one_mul]
-      exact hz64 (by rw [← hmul64, ← heq, cosetEval_goldilocks_pow_64 s, sub_self])
-  hood_zerofier := fun z hz m => by
-    have hz64 : z ^ 64 - 1 ≠ 0 := (Finset.mem_filter.mp hz).2
-    have hz4 : z ^ 4 - 1 ≠ 0 := fun h4 => by
-      have hz4_eq : z ^ 4 = 1 := sub_eq_zero.mp h4
-      have h64 : z ^ 64 = (z ^ 4) ^ 16 := by ring
-      exact hz64 (by rw [h64, hz4_eq, one_pow, sub_self])
-    fin_cases m
-    · change (Polynomial.X ^ 4 - Polynomial.C (1 : ZMod goldilocksP)).eval z ≠ 0
-      simpa only [eval_sub, eval_pow, eval_X, eval_C] using hz4
-    · change (Polynomial.X - Polynomial.C (1 : ZMod goldilocksP)).eval z ≠ 0
-      simp only [eval_sub, eval_X, eval_C]
-      intro h1
-      exact hz4 (by rw [sub_eq_zero.mp h1, one_pow, sub_self])
-    · change (Polynomial.X - Polynomial.C ((8 : ZMod goldilocksP) ^ 16)).eval z ≠ 0
-      simp only [eval_sub, eval_X, eval_C]
-      intro hw
-      have hw4 : ((8 : ZMod goldilocksP) ^ 16) ^ 4 = 1 := by
-        rw [← pow_mul, show 16 * 4 = 64 by omega, eight_pow_64_goldilocks]
-      exact hz4 (by rw [sub_eq_zero.mp hw, hw4, sub_self])
+    Finset.card_pos.mp (lt_of_lt_of_le (by omega : 0 < 1000) card_airUnsatGoldilocks_oodDom_ge)
+  hood_coset := fun _ hz => deepALIOodDom_avoids_coset _ _ _ hz
+  hood_mask := fun _ hz => deepALIOodDom_avoids_mask _ _ _ hz
+  hood_zerofier := fun _ hz m =>
+    deepALIOodDom_avoids_zerofier _ _ _ hz (threeZerofiers_monic _ m).ne_zero
 
 private lemma not_satisfiable_airUnsatGoldilocks : ¬ airUnsatGoldilocks.Satisfiable := by
   rintro ⟨P, _, hdvd⟩
@@ -674,18 +563,11 @@ private lemma not_satisfiable_airUnsatGoldilocks : ¬ airUnsatGoldilocks.Satisfi
 `airUnsatGoldilocks`** (`α = 5 / 16`, `e = 44`, `2 * 44 + 5 = 93 > 64`, `L = 7`). -/
 example (adv : DeepALIProver airUnsatGoldilocks) :
     deepALIGame airUnsatGoldilocks adv true < 3 / 5 := by
-  have hdim : airUnsatGoldilocks.params.dim 0 = 4 := by
-    change binParamsGoldilocks.dim 0 = 4
-    decide
-  have hsqrt :
-      Real.sqrt ((airUnsatGoldilocks.params.dim 0 : ℝ) /
-        (2 ^ airUnsatGoldilocks.params.d : ℝ)) = 1 / 4 := by
-    have hrat :
-        ((airUnsatGoldilocks.params.dim 0 : ℝ) / (2 ^ airUnsatGoldilocks.params.d : ℝ)) =
-          (1 / 4 : ℝ) ^ 2 := by
-      rw [hdim]
-      norm_num [airUnsatGoldilocks, binParamsGoldilocks]
-    rw [hrat, Real.sqrt_sq (by norm_num)]
+  have hdim : airUnsatGoldilocks.params.dim 0 = 4 := show binParamsGoldilocks.dim 0 = 4 by decide
+  have hsqrt : Real.sqrt ((airUnsatGoldilocks.params.dim 0 : ℝ) /
+      (2 ^ airUnsatGoldilocks.params.d : ℝ)) = 1 / 4 := by
+    rw [hdim, show ((4 : ℕ) : ℝ) / (2 ^ airUnsatGoldilocks.params.d : ℝ) = (1 / 4 : ℝ) ^ 2 by
+      norm_num [airUnsatGoldilocks, binParamsGoldilocks], Real.sqrt_sq (by norm_num)]
   have hceil : ⌈(5 / 16 : ℝ) * (2 ^ airUnsatGoldilocks.params.d : ℝ)⌉₊ = 20 := by
     norm_num [airUnsatGoldilocks, binParamsGoldilocks]
   have hL : airUnsatGoldilocks.johnsonListBound (5 / 16) = 7 := by
@@ -694,39 +576,42 @@ example (adv : DeepALIProver airUnsatGoldilocks) :
       (⌈(5 / 16 : ℝ) * (64 : ℝ)⌉₊ ^ 2 - 64 * 4)) = 7
     norm_num
   have hlink_deg : airUnsatGoldilocks.linkDegBound = 10 := by
-    simp only [DeepALISystem.linkDegBound, hdim, Fin.sum_univ_three]
-    change 1 * 5 - 1 +
-      ((Polynomial.X ^ 4 - Polynomial.C (1 : ZMod goldilocksP)).natDegree +
-        (Polynomial.X - Polynomial.C (1 : ZMod goldilocksP)).natDegree +
-        (Polynomial.X - Polynomial.C ((8 : ZMod goldilocksP) ^ 16)).natDegree) = 10
-    rw [natDegree_X_pow_sub_C, natDegree_X_sub_C, natDegree_X_sub_C]
+    simp only [DeepALISystem.linkDegBound, hdim]
+    rw [show (∑ m : Fin 3, (airUnsatGoldilocks.zerofier m).natDegree) = 6 from
+      sum_natDegree_threeZerofiers _]
   have hbound := deepALIGame_le_of_johnson_eta airUnsatGoldilocks
     not_satisfiable_airUnsatGoldilocks (η := 1 / 16) (α := 5 / 16) (by norm_num)
-    (by rw [hsqrt]; norm_num) (by norm_num)
-    (by rw [hdim, hceil]; omega)
-    (by rw [hdim, hceil]; norm_num [airUnsatGoldilocks, binParamsGoldilocks])
+    (by
+      rw [hsqrt]
+      norm_num)
+    (by norm_num)
+    (by
+      rw [hdim, hceil]
+      omega)
+    (by
+      rw [hdim, hceil]
+      norm_num [airUnsatGoldilocks, binParamsGoldilocks])
     adv
   dsimp only at hbound
   rw [hL, hlink_deg, ZMod.card goldilocksP] at hbound
   have hood_le : ((490 : ℕ) : ℝ≥0∞) / (airUnsatGoldilocks.oodDom.card : ℝ≥0∞) ≤
       (490 : ℝ≥0∞) / 1000 :=
-    ENNReal.div_le_div_left (by exact_mod_cast card_oodDomGoldilocks_ge) _
-  have herr_lt :
-      friSmoothBatchJohnsonEtaCommitError airUnsatGoldilocks.params (1 / 16) +
-        (5 / 16 : ℝ) ^ airUnsatGoldilocks.params.q < (1 : ℝ) / 50 := by
-    simp only [friSmoothBatchJohnsonEtaCommitError, ZMod.card, airUnsatGoldilocks,
-      binParamsGoldilocks, FRISmoothParams.binary_totalLog, goldilocksP]
-    norm_num
+    ENNReal.div_le_div_left
+      (by simpa only [airUnsatGoldilocks, Nat.cast_ofNat] using
+        (Nat.cast_le (α := ℝ≥0∞)).mpr card_airUnsatGoldilocks_oodDom_ge)
+      _
   have hof_le :
       ENNReal.ofReal (friSmoothBatchJohnsonEtaCommitError airUnsatGoldilocks.params (1 / 16) +
         (5 / 16 : ℝ) ^ airUnsatGoldilocks.params.q) ≤ (1 : ℝ≥0∞) / 50 := by
-    have hle := ENNReal.ofReal_le_ofReal herr_lt.le
-    have hrhs : ENNReal.ofReal ((1 : ℝ) / 50) = (1 : ℝ≥0∞) / 50 := by
+    have h50 : ENNReal.ofReal ((1 : ℝ) / 50) = (1 : ℝ≥0∞) / 50 := by
       rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]
       norm_num
-    rwa [hrhs] at hle
-  refine lt_of_le_of_lt hbound ?_
-  refine lt_of_le_of_lt (add_le_add (add_le_add le_rfl hood_le) hof_le) ?_
+    rw [← h50]
+    refine ENNReal.ofReal_le_ofReal ?_
+    simp only [friSmoothBatchJohnsonEtaCommitError, ZMod.card, airUnsatGoldilocks,
+      binParamsGoldilocks, FRISmoothParams.binary_totalLog, goldilocksP]
+    norm_num
+  refine lt_of_le_of_lt (hbound.trans (add_le_add (add_le_add le_rfl hood_le) hof_le)) ?_
   have hnn : (7 : ℝ≥0) / 18446744069414584321 + 490 / 1000 + 1 / 50 < 3 / 5 := by norm_num
   simpa only [ENNReal.coe_add,
     ENNReal.coe_div (by norm_num : (18446744069414584321 : ℝ≥0) ≠ 0),
@@ -775,5 +660,835 @@ example :
       decide
   · simp only [traceColCandList, hno, ↓reduceIte]
   · simp only [mem_traceColCandList, hno, ↓reduceIte]
+
+/-! ### 6. Small-Prime Extension AIR Instantiations (`BabyBearExt4`, `KoalaBearExt4`,
+`GoldilocksExt2`) -/
+
+section SmallPrimeAIRInstantiations
+
+open Cslib.Crypto.Protocols.PolynomialIOP
+
+private theorem ood_card_bound {logN maxLog a b c cardF base k : ℕ}
+    (hlog : logN ≤ maxLog) (hsmall : a * (8 * 2 ^ maxLog) + (b * 2 ^ maxLog + c) < base ^ k)
+    (hbase : base ^ k < cardF) :
+    a * 2 ^ (logN + 3) + (b * 2 ^ logN + c) < cardF := by
+  have hpow : 2 ^ logN ≤ 2 ^ maxLog := Nat.pow_le_pow_right (by omega) hlog
+  have hpow3 : 2 ^ (logN + 3) = 8 * 2 ^ logN := by rw [pow_add]; ring
+  rw [hpow3]
+  have h1 : a * (8 * 2 ^ logN) ≤ a * (8 * 2 ^ maxLog) :=
+    Nat.mul_le_mul_left a (Nat.mul_le_mul_left 8 hpow)
+  have h2 : b * 2 ^ logN ≤ b * 2 ^ maxLog := Nat.mul_le_mul_left b hpow
+  omega
+
+private theorem natDegree_X_pow_sub_one {F : Type*} [Field F] (n : ℕ) :
+    (Polynomial.X ^ n - (1 : F[X])).natDegree = n := by
+  rw [← C_1]
+  exact natDegree_X_pow_sub_C 1
+
+private theorem constraintDegBound_X_some_sub_C {F : Type*} [Field F] {M : ℕ}
+    (u : Fin M) (c : F) (k : ℕ) :
+    constraintDegBound (MvPolynomial.X (some u) - MvPolynomial.C c) k ≤ k := by
+  refine (constraintDegBound_sub_le _ _ k).trans ?_
+  simp only [constraintDegBound_X_some, constraintDegBound_C]
+  omega
+
+private theorem constraintDegBound_X_none_sub_C {F : Type*} [Field F] {M : ℕ}
+    (c : F) (k : ℕ) :
+    constraintDegBound (MvPolynomial.X (none : Option (Fin M)) - MvPolynomial.C c) k ≤ 1 := by
+  refine (constraintDegBound_sub_le _ _ k).trans ?_
+  simp only [constraintDegBound_X_none, constraintDegBound_C]
+  omega
+
+private theorem constraintDegBound_trans_mul_lt {F : Type*} [Field F] {M : ℕ}
+    {p : MvPolynomial (Option (Fin M)) F} {c : F} {k : ℕ}
+    (hp : constraintDegBound p k ≤ 2 * k) :
+    constraintDegBound ((MvPolynomial.X none - MvPolynomial.C c) * p) k <
+      k + (1 + 1) * (k + 1) := by
+  refine (constraintDegBound_mul_le _ _ k).trans_lt ?_
+  have h1 := constraintDegBound_X_none_sub_C (M := M) c k
+  omega
+
+private theorem evalConstraintPoint_eq_zero_of_isValidWitness {F : Type} [Field F]
+    {w M c_num q_extra : ℕ} {sys : DeepALISystem F w M c_num q_extra} {P : Fin w → F[X]}
+    (hP : sys.IsValidWitness P) (m : Fin c_num) {x : F} (hz : (sys.zerofier m).eval x = 0) :
+    sys.evalConstraintPoint m x
+      (fun u => (P (sys.maskCol u)).eval (sys.maskShift u * x)) = 0 := by
+  rcases hP.2 m with ⟨q, hq⟩
+  rw [← sys.eval_evalMaskPoly, hq, eval_mul, hz, zero_mul]
+
+private theorem root_pow_sub_one_eq_zero {F : Type*} [CommRing F] {N : ℕ} {ωH : F}
+    (hω : IsPrimitiveRoot ωH N) (k : ℕ) : (ωH ^ k) ^ N - 1 = 0 := by
+  rw [← pow_mul, mul_comm k, pow_mul, hω.pow_eq_one, one_pow, sub_self]
+
+private theorem root_pow_sub_last_ne_zero {F : Type*} [CommRing F] {N : ℕ} {ωH : F}
+    (hω : IsPrimitiveRoot ωH N) {k : ℕ} (hk : k + 1 < N) :
+    ωH ^ k - ωH ^ (N - 1) ≠ 0 :=
+  sub_ne_zero.mpr fun heq => by
+    have := hω.pow_inj (by omega) (by omega) heq
+    omega
+
+private theorem degree_subgroupInterp_lt_succ {F : Type*} [Field F] {N : ℕ}
+    (ωH : F) (f : Fin N → F) :
+    (subgroupInterp N ωH f).degree < (N + 1 : ℕ) :=
+  lt_of_le_of_lt (degree_le_natDegree.trans (Nat.cast_le.mpr (natDegree_subgroupInterp_le ωH f)))
+    (Nat.cast_lt.mpr (by omega))
+
+private theorem lagrangeBasis_zero_mul_cancel {F : Type*} [Field F] {N : ℕ} [NeZero N] {ωH : F}
+    (hω : IsPrimitiveRoot ωH N) (β γ : F) (j : Fin N) :
+    (Lagrange.basis (Finset.univ : Finset (Fin N)) (subgroupNodes N ωH) 0).eval
+        (subgroupNodes N ωH j) *
+      (-(β + γ) + β * subgroupNodes N ωH j + γ) = 0 := by
+  by_cases hj : j = 0
+  · subst hj
+    rw [Lagrange.eval_basis_self (subgroupNodes_injective hω).injOn (Finset.mem_univ _)]
+    simp only [one_mul, subgroupNodes, Fin.val_zero, pow_zero, mul_one]
+    ring
+  · rw [Lagrange.eval_basis_of_ne (v := subgroupNodes N ωH) (Ne.symm hj) (Finset.mem_univ j),
+      zero_mul]
+
+private theorem ceil_thirty_seven_hundredths_ge :
+    48496 ≤ ⌈(37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ)⌉₊ := by
+  by_contra hlt
+  have h1 : (⌈(37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ)⌉₊ : ℝ) < 48496 := by
+    exact_mod_cast Nat.lt_of_not_ge hlt
+  have h2 : (48496 : ℝ) ≤ (37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ) := by norm_num
+  linarith [Nat.le_ceil ((37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ))]
+
+private theorem johnson_alpha_14 :
+    Real.sqrt (((2 ^ 14 : ℕ) : ℝ) / (2 ^ (14 + 3) : ℝ)) + 1 / 100 ≤ 37 / 100 := by
+  have hsq : Real.sqrt (((2 ^ 14 : ℕ) : ℝ) / (2 ^ (14 + 3) : ℝ)) ≤ 36 / 100 :=
+    Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+  linarith
+
+private theorem johnson_interp_14 :
+    2 ^ 14 + 1 ≤ ⌈(37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ)⌉₊ := by
+  have h : 48496 ≤ ⌈(37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ)⌉₊ := ceil_thirty_seven_hundredths_ge
+  omega
+
+private theorem johnson_list_14 :
+    2 ^ (14 + 3) * 2 ^ 14 < ⌈(37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ)⌉₊ ^ 2 := by
+  have h1 : 2 ^ (14 + 3) * 2 ^ 14 < 48496 ^ 2 := by decide
+  have h2 : 48496 ≤ ⌈(37 / 100 : ℝ) * (2 ^ (14 + 3) : ℝ)⌉₊ := ceil_thirty_seven_hundredths_ge
+  nlinarith
+
+private theorem ennreal_div_le_of_mul_le {a b n d : ℕ} (hb : 0 < b) (hd : 0 < d)
+    (h : a * d ≤ n * b) :
+    (a : ℝ≥0∞) / (b : ℝ≥0∞) ≤ (n : ℝ≥0∞) / (d : ℝ≥0∞) := by
+  have hb' : (b : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hb.ne'
+  have hd' : (d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hd.ne'
+  rw [← ENNReal.coe_natCast a, ← ENNReal.coe_natCast b, ← ENNReal.coe_natCast n,
+    ← ENNReal.coe_natCast d, ← ENNReal.coe_div hb', ← ENNReal.coe_div hd', ENNReal.coe_le_coe,
+    div_le_div_iff₀ (Nat.cast_pos.mpr hb) (Nat.cast_pos.mpr hd)]
+  exact_mod_cast h
+
+private def quadraticAirMaskCol : Fin 4 → Fin 2
+  | ⟨0, _⟩ => 0
+  | ⟨1, _⟩ => 1
+  | ⟨2, _⟩ => 0
+  | ⟨3, _⟩ => 1
+
+private def quadraticAirMaskShift {F : Type} [One F] (ωH : F) : Fin 4 → F
+  | ⟨0, _⟩ => 1
+  | ⟨1, _⟩ => 1
+  | ⟨2, _⟩ => ωH
+  | ⟨3, _⟩ => ωH
+
+private noncomputable def quadraticAirConstraints {F : Type} [Field F] (logN : ℕ)
+    (ωH pub0 pub1 pubOut : F) : Fin 5 → MvPolynomial (Option (Fin 4)) F
+  | ⟨0, _⟩ => MvPolynomial.X (some 0) - MvPolynomial.C pub0
+  | ⟨1, _⟩ => MvPolynomial.X (some 1) - MvPolynomial.C pub1
+  | ⟨2, _⟩ =>
+    (MvPolynomial.X none - MvPolynomial.C (ωH ^ (2 ^ logN - 1))) *
+      (MvPolynomial.X (some 2) - MvPolynomial.X (some 1))
+  | ⟨3, _⟩ =>
+    (MvPolynomial.X none - MvPolynomial.C (ωH ^ (2 ^ logN - 1))) *
+      (MvPolynomial.X (some 3) -
+        (MvPolynomial.X (some 0) * MvPolynomial.X (some 1) + MvPolynomial.C 1))
+  | ⟨4, _⟩ => MvPolynomial.X (some 1) - MvPolynomial.C pubOut
+
+private noncomputable def quadraticAirZerofiers {F : Type} [Field F] (logN : ℕ) (ωH : F) :
+    Fin 5 → F[X]
+  | ⟨0, _⟩ => Polynomial.X - Polynomial.C 1
+  | ⟨1, _⟩ => Polynomial.X - Polynomial.C 1
+  | ⟨2, _⟩ => Polynomial.X ^ (2 ^ logN) - 1
+  | ⟨3, _⟩ => Polynomial.X ^ (2 ^ logN) - 1
+  | ⟨4, _⟩ => Polynomial.X - Polynomial.C (ωH ^ (2 ^ logN - 1))
+
+private theorem quadraticAirZerofiers_monic {F : Type} [Field F] (logN : ℕ) (ωH : F) :
+    ∀ m : Fin 5, (quadraticAirZerofiers logN ωH m).Monic
+  | ⟨0, _⟩ | ⟨1, _⟩ | ⟨4, _⟩ => monic_X_sub_C _
+  | ⟨2, _⟩ | ⟨3, _⟩ => monic_X_pow_sub_one (Nat.two_pow_pos logN).ne'
+
+private theorem quadraticAirZerofiers_sum_natDegree {F : Type} [Field F] (logN : ℕ) (ωH : F) :
+    (∑ m : Fin 5, (quadraticAirZerofiers logN ωH m).natDegree) = 2 * 2 ^ logN + 3 := by
+  rw [Fin.sum_univ_five]
+  have h0 : (quadraticAirZerofiers logN ωH 0).natDegree = 1 := natDegree_X_sub_C 1
+  have h1 : (quadraticAirZerofiers logN ωH 1).natDegree = 1 := natDegree_X_sub_C 1
+  have h2 : (quadraticAirZerofiers logN ωH 2).natDegree = 2 ^ logN := natDegree_X_pow_sub_one _
+  have h3 : (quadraticAirZerofiers logN ωH 3).natDegree = 2 ^ logN := natDegree_X_pow_sub_one _
+  have h4 : (quadraticAirZerofiers logN ωH 4).natDegree = 1 := natDegree_X_sub_C _
+  rw [h0, h1, h2, h3, h4]
+  omega
+
+private theorem quadraticAirConstraints_degBound {F : Type} [Field F] (logN : ℕ)
+    (ωH pub0 pub1 pubOut : F) :
+    ∀ m : Fin 5,
+      constraintDegBound (quadraticAirConstraints logN ωH pub0 pub1 pubOut m) (2 ^ logN) <
+        (quadraticAirZerofiers logN ωH m).natDegree + (1 + 1) * (2 ^ logN + 1)
+  | ⟨0, _⟩ | ⟨1, _⟩ | ⟨4, _⟩ => by
+    dsimp only [quadraticAirConstraints, quadraticAirZerofiers]
+    rw [natDegree_X_sub_C]
+    exact (constraintDegBound_X_some_sub_C _ _ _).trans_lt (by omega)
+  | ⟨2, _⟩ => by
+    dsimp only [quadraticAirConstraints, quadraticAirZerofiers]
+    rw [natDegree_X_pow_sub_one]
+    refine constraintDegBound_trans_mul_lt ?_
+    have h2 := constraintDegBound_sub_le
+      (MvPolynomial.X (some (2 : Fin 4)) : MvPolynomial (Option (Fin 4)) F)
+      (MvPolynomial.X (some 1)) (2 ^ logN)
+    simp only [constraintDegBound_X_some] at h2
+    omega
+  | ⟨3, _⟩ => by
+    dsimp only [quadraticAirConstraints, quadraticAirZerofiers]
+    rw [natDegree_X_pow_sub_one]
+    refine constraintDegBound_trans_mul_lt ?_
+    have h2 := constraintDegBound_sub_le
+      (MvPolynomial.X (some (3 : Fin 4)) : MvPolynomial (Option (Fin 4)) F)
+      (MvPolynomial.X (some 0) * MvPolynomial.X (some 1) + MvPolynomial.C 1) (2 ^ logN)
+    have h3 := constraintDegBound_add_le
+      (MvPolynomial.X (some (0 : Fin 4)) * MvPolynomial.X (some 1) :
+        MvPolynomial (Option (Fin 4)) F) (MvPolynomial.C 1) (2 ^ logN)
+    have h4 := constraintDegBound_mul_le
+      (MvPolynomial.X (some (0 : Fin 4)) : MvPolynomial (Option (Fin 4)) F)
+      (MvPolynomial.X (some 1)) (2 ^ logN)
+    simp only [constraintDegBound_X_some, constraintDegBound_C] at h2 h3 h4
+    omega
+
+private noncomputable def quadraticAirDeepALISystem {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] (logN : ℕ) (params : FRISmoothParams F) (hd : params.d = logN + 3)
+    (hdim : params.dim 0 = 2 ^ logN) (ωH pub0 pub1 pubOut : F)
+    (hcard : (1 + 4) * 2 ^ (logN + 3) + (2 * 2 ^ logN + 3) < Fintype.card F) :
+    DeepALISystem F 2 4 5 1 where
+  params := params
+  maskCol := quadraticAirMaskCol
+  maskShift := quadraticAirMaskShift ωH
+  constraintPoly := quadraticAirConstraints logN ωH pub0 pub1 pubOut
+  zerofier := quadraticAirZerofiers logN ωH
+  hzerofier_monic := quadraticAirZerofiers_monic logN ωH
+  hquot_deg := fun m => by
+    rw [hdim]
+    exact quadraticAirConstraints_degBound logN ωH pub0 pub1 pubOut m
+  oodDom := deepALIOodDom params (quadraticAirMaskShift ωH) (quadraticAirZerofiers logN ωH)
+  hood_nonempty := by
+    refine Finset.card_pos.mp ?_
+    have hge :=
+      card_deepALIOodDom_ge params (quadraticAirMaskShift ωH) (quadraticAirZerofiers logN ωH)
+    rw [hd, quadraticAirZerofiers_sum_natDegree] at hge
+    omega
+  hood_coset := fun _ hz => deepALIOodDom_avoids_coset _ _ _ hz
+  hood_mask := fun _ hz => deepALIOodDom_avoids_mask _ _ _ hz
+  hood_zerofier := fun _ hz m =>
+    deepALIOodDom_avoids_zerofier _ _ _ hz (quadraticAirZerofiers_monic logN ωH m).ne_zero
+
+private def quadraticAirStepSeq {F : Type*} [Ring F] (pub0 pub1 : F) : ℕ → F × F
+  | 0 => (pub0, pub1)
+  | i + 1 =>
+    let cur := quadraticAirStepSeq pub0 pub1 i
+    (cur.2, cur.1 * cur.2 + 1)
+
+private theorem quadraticAirDeepALISystem_pubOut_eq {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] {logN : ℕ} {params : FRISmoothParams F} {hd : params.d = logN + 3}
+    {hdim : params.dim 0 = 2 ^ logN} {ωH : F} (hω : IsPrimitiveRoot ωH (2 ^ logN))
+    {pub0 pub1 pubOut : F}
+    {hcard : (1 + 4) * 2 ^ (logN + 3) + (2 * 2 ^ logN + 3) < Fintype.card F}
+    {P : Fin 2 → F[X]}
+    (hP : (quadraticAirDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut
+      hcard).IsValidWitness P) :
+    pubOut = (quadraticAirStepSeq pub0 pub1 (2 ^ logN - 1)).2 := by
+  set sys := quadraticAirDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut hcard
+  have hNpos : 1 ≤ 2 ^ logN := Nat.one_le_two_pow
+  have hstep : ∀ i : ℕ, i < 2 ^ logN →
+      (P 0).eval (ωH ^ i) = (quadraticAirStepSeq pub0 pub1 i).1 ∧
+      (P 1).eval (ωH ^ i) = (quadraticAirStepSeq pub0 pub1 i).2 := by
+    intro i
+    induction i with
+    | zero =>
+      intro _
+      have hev0 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨0, by decide⟩ (x := 1) (by
+        simp only [sys, quadraticAirDeepALISystem, quadraticAirZerofiers, eval_sub, eval_X,
+          eval_C, sub_self])
+      have hev1 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨1, by decide⟩ (x := 1) (by
+        simp only [sys, quadraticAirDeepALISystem, quadraticAirZerofiers, eval_sub, eval_X,
+          eval_C, sub_self])
+      simp only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+        quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_sub,
+        MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_some, one_mul,
+        sub_eq_zero] at hev0 hev1
+      simpa only [pow_zero, quadraticAirStepSeq] using And.intro hev0 hev1
+    | succ k ih =>
+      intro hk1
+      obtain ⟨ht0, ht1⟩ := ih (by omega)
+      have hc2 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨2, by decide⟩ (x := ωH ^ k) (by
+        simp only [sys, quadraticAirDeepALISystem, quadraticAirZerofiers, eval_sub, eval_pow,
+          eval_X, eval_one, root_pow_sub_one_eq_zero hω k])
+      have hc3 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨3, by decide⟩ (x := ωH ^ k) (by
+        simp only [sys, quadraticAirDeepALISystem, quadraticAirZerofiers, eval_sub, eval_pow,
+          eval_X, eval_one, root_pow_sub_one_eq_zero hω k])
+      simp only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+        quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_mul, map_sub,
+        map_add, MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_none, Option.elim'_some,
+        one_mul] at hc2 hc3
+      rw [← pow_succ'] at hc2 hc3
+      have hne := root_pow_sub_last_ne_zero hω hk1
+      have h2 := sub_eq_zero.mp ((mul_eq_zero.mp hc2).resolve_left hne)
+      have h3 := sub_eq_zero.mp ((mul_eq_zero.mp hc3).resolve_left hne)
+      simp only [quadraticAirStepSeq]
+      exact ⟨h2.trans ht1, by rw [h3, ht0, ht1]⟩
+  have h4 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨4, by decide⟩
+    (x := ωH ^ (2 ^ logN - 1)) (by
+      simp only [sys, quadraticAirDeepALISystem, quadraticAirZerofiers, eval_sub, eval_X, eval_C,
+        sub_self])
+  simp only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+    quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_sub,
+    MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_some, one_mul, sub_eq_zero] at h4
+  exact h4.symm.trans (hstep (2 ^ logN - 1) (by omega)).2
+
+private theorem quadraticAirDeepALISystem_satisfiable_iff {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] {logN : ℕ} {params : FRISmoothParams F} {hd : params.d = logN + 3}
+    {hdim : params.dim 0 = 2 ^ logN} {ωH : F} (hω : IsPrimitiveRoot ωH (2 ^ logN))
+    (pub0 pub1 pubOut : F)
+    {hcard : (1 + 4) * 2 ^ (logN + 3) + (2 * 2 ^ logN + 3) < Fintype.card F} :
+    (quadraticAirDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut hcard).Satisfiable ↔
+      pubOut = (quadraticAirStepSeq pub0 pub1 (2 ^ logN - 1)).2 := by
+  refine ⟨fun ⟨_, hP⟩ => quadraticAirDeepALISystem_pubOut_eq hω hP, fun hout => ?_⟩
+  set sys := quadraticAirDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut hcard
+  have hNpos : 0 < 2 ^ logN := Nat.two_pow_pos logN
+  have : NeZero (2 ^ logN) := ⟨hNpos.ne'⟩
+  let f0 : Fin (2 ^ logN) → F := fun i => (quadraticAirStepSeq pub0 pub1 i.val).1
+  let f1 : Fin (2 ^ logN) → F := fun i => (quadraticAirStepSeq pub0 pub1 i.val).2
+  let P : Fin 2 → F[X] := fun
+    | ⟨0, _⟩ => subgroupInterp (2 ^ logN) ωH f0 | ⟨1, _⟩ => subgroupInterp (2 ^ logN) ωH f1
+  have ⟨hP0, hP1⟩ : P 0 = subgroupInterp (2 ^ logN) ωH f0 ∧
+      P 1 = subgroupInterp (2 ^ logN) ωH f1 := ⟨rfl, rfl⟩
+  have hstep_val {i : Fin (2 ^ logN)} (hl : i.val ≠ 2 ^ logN - 1) : (i + 1).val = i.val + 1 := by
+    rw [Fin.val_add, Fin.val_one', Nat.add_mod_mod, Nat.mod_eq_of_lt (by omega)]
+  refine ⟨P, fun i => by
+      rw [show sys.params.dim 0 = 2 ^ logN from hdim]
+      match i with
+      | ⟨0, _⟩ => exact degree_subgroupInterp_lt_succ ωH f0
+      | ⟨1, _⟩ => exact degree_subgroupInterp_lt_succ ωH f1,
+    fun | ⟨0, _⟩ => ?_ | ⟨1, _⟩ => ?_ | ⟨2, _⟩ => ?_ | ⟨3, _⟩ => ?_ | ⟨4, _⟩ => ?_⟩
+  · refine Polynomial.dvd_iff_isRoot.mpr ?_
+    rw [Polynomial.IsRoot.def, sys.eval_evalMaskPoly]
+    simpa only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+      quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_sub,
+      MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_some, one_mul, hP0, subgroupNodes,
+      pow_zero, f0, quadraticAirStepSeq, sub_self] using
+      congrArg (· - pub0) (eval_subgroupInterp hω f0 ⟨0, hNpos⟩)
+  · refine Polynomial.dvd_iff_isRoot.mpr ?_
+    rw [Polynomial.IsRoot.def, sys.eval_evalMaskPoly]
+    simpa only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+      quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_sub,
+      MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_some, one_mul, hP1, subgroupNodes,
+      pow_zero, f1, quadraticAirStepSeq, sub_self] using
+      congrArg (· - pub1) (eval_subgroupInterp hω f1 ⟨0, hNpos⟩)
+  · refine (X_pow_sub_one_dvd_iff hω _).mpr fun i => ?_
+    rw [sys.eval_evalMaskPoly]
+    simp only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+      quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_mul, map_sub,
+      MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_none, Option.elim'_some, one_mul,
+      hP0, hP1]
+    by_cases hl : i.val = 2 ^ logN - 1
+    · simp only [subgroupNodes, hl, sub_self, zero_mul]
+    · rw [subgroupNodes_mul_ω hω i, eval_subgroupInterp hω f0 (i + 1), eval_subgroupInterp hω f1 i]
+      simp only [f0, f1, hstep_val hl, quadraticAirStepSeq, sub_self, mul_zero]
+  · refine (X_pow_sub_one_dvd_iff hω _).mpr fun i => ?_
+    rw [sys.eval_evalMaskPoly]
+    simp only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+      quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_mul, map_sub,
+      map_add, MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_none, Option.elim'_some,
+      one_mul, hP0, hP1]
+    by_cases hl : i.val = 2 ^ logN - 1
+    · simp only [subgroupNodes, hl, sub_self, zero_mul]
+    · rw [subgroupNodes_mul_ω hω i, eval_subgroupInterp hω f1 (i + 1),
+        eval_subgroupInterp hω f0 i, eval_subgroupInterp hω f1 i]
+      simp only [f0, f1, hstep_val hl, quadraticAirStepSeq, sub_self, mul_zero]
+  · refine Polynomial.dvd_iff_isRoot.mpr ?_
+    rw [Polynomial.IsRoot.def, sys.eval_evalMaskPoly]
+    simpa only [sys, quadraticAirDeepALISystem, DeepALISystem.evalConstraintPoint,
+      quadraticAirConstraints, quadraticAirMaskCol, quadraticAirMaskShift, map_sub,
+      MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_some, one_mul, hP1, subgroupNodes,
+      f1, ← hout, sub_self] using
+      congrArg (· - pubOut) (eval_subgroupInterp hω f1 ⟨2 ^ logN - 1, by omega⟩)
+
+private def affineMaskCol : Fin 6 → Fin 4
+  | ⟨0, _⟩ => 0
+  | ⟨1, _⟩ => 1
+  | ⟨2, _⟩ => 2
+  | ⟨3, _⟩ => 0
+  | ⟨4, _⟩ => 3
+  | ⟨5, _⟩ => 3
+
+private def affineMaskShift {F : Type} [One F] (ωH : F) : Fin 6 → F
+  | ⟨0, _⟩ => 1
+  | ⟨1, _⟩ => 1
+  | ⟨2, _⟩ => 1
+  | ⟨3, _⟩ => ωH
+  | ⟨4, _⟩ => 1
+  | ⟨5, _⟩ => ωH
+
+private noncomputable def affineConstraints {F : Type} [Field F] (logN : ℕ)
+    (ωH pub0 pub1 pubOut β γ : F) : Fin 6 → MvPolynomial (Option (Fin 6)) F
+  | ⟨0, _⟩ => MvPolynomial.X (some 0) * MvPolynomial.X (some 1) - MvPolynomial.X (some 2)
+  | ⟨1, _⟩ =>
+    MvPolynomial.X (some 4) *
+        (MvPolynomial.X (some 0) + MvPolynomial.C β * MvPolynomial.X none + MvPolynomial.C γ) -
+      MvPolynomial.X (some 5) *
+        (MvPolynomial.X (some 1) + MvPolynomial.C (β * ωH) * MvPolynomial.X none +
+          MvPolynomial.C γ)
+  | ⟨2, _⟩ => MvPolynomial.X (some 0) - MvPolynomial.C pub0
+  | ⟨3, _⟩ => MvPolynomial.X (some 4) - MvPolynomial.C 1
+  | ⟨4, _⟩ =>
+    (MvPolynomial.X none - MvPolynomial.C (ωH ^ (2 ^ logN - 1))) *
+      (MvPolynomial.X (some 3) -
+        (MvPolynomial.C (3 : F) * MvPolynomial.X (some 0) + MvPolynomial.C pub1 +
+          MvPolynomial.C (5 : F)))
+  | ⟨5, _⟩ => MvPolynomial.X (some 0) - MvPolynomial.C pubOut
+
+private noncomputable def affineZerofiers {F : Type} [Field F] (logN : ℕ) (ωH : F) :
+    Fin 6 → F[X]
+  | ⟨0, _⟩ => Polynomial.X ^ (2 ^ logN) - 1
+  | ⟨1, _⟩ => Polynomial.X ^ (2 ^ logN) - 1
+  | ⟨2, _⟩ => Polynomial.X - Polynomial.C 1
+  | ⟨3, _⟩ => Polynomial.X - Polynomial.C 1
+  | ⟨4, _⟩ => Polynomial.X ^ (2 ^ logN) - 1
+  | ⟨5, _⟩ => Polynomial.X - Polynomial.C (ωH ^ (2 ^ logN - 1))
+
+private theorem affineZerofiers_monic {F : Type} [Field F] (logN : ℕ) (ωH : F) :
+    ∀ m : Fin 6, (affineZerofiers logN ωH m).Monic
+  | ⟨0, _⟩ | ⟨1, _⟩ | ⟨4, _⟩ => monic_X_pow_sub_one (Nat.two_pow_pos logN).ne'
+  | ⟨2, _⟩ | ⟨3, _⟩ | ⟨5, _⟩ => monic_X_sub_C _
+
+private theorem affine_c1_degBound {F : Type} [Field F] {k : ℕ} (hk : 1 ≤ k) (ωH β γ : F) :
+    constraintDegBound
+      (MvPolynomial.X (some (4 : Fin 6)) *
+          (MvPolynomial.X (some 0) + MvPolynomial.C β * MvPolynomial.X none + MvPolynomial.C γ) -
+        MvPolynomial.X (some 5) *
+          (MvPolynomial.X (some 1) + MvPolynomial.C (β * ωH) * MvPolynomial.X none +
+            MvPolynomial.C γ)) k < k + (k + 1) := by
+  have hterm (z u : Fin 6) (c : F) :
+      constraintDegBound (MvPolynomial.X (some z) *
+        (MvPolynomial.X (some u) + MvPolynomial.C c * MvPolynomial.X none +
+          MvPolynomial.C γ)) k ≤ 2 * k := by
+    have hm := constraintDegBound_mul_le (MvPolynomial.X (some z))
+      (MvPolynomial.X (some u) + MvPolynomial.C c * MvPolynomial.X none + MvPolynomial.C γ) k
+    have h1 := constraintDegBound_add_le
+      (MvPolynomial.X (some u) + MvPolynomial.C c * MvPolynomial.X none) (MvPolynomial.C γ) k
+    have h2 := constraintDegBound_add_le
+      (MvPolynomial.X (some u)) (MvPolynomial.C c * MvPolynomial.X none) k
+    have h3 := constraintDegBound_mul_le
+      (MvPolynomial.C c : MvPolynomial (Option (Fin 6)) F) (MvPolynomial.X none) k
+    simp only [constraintDegBound_X_some, constraintDegBound_X_none, constraintDegBound_C]
+      at hm h1 h2 h3
+    omega
+  refine (constraintDegBound_sub_le _ _ k).trans_lt ?_
+  have h1 := hterm 4 0 β
+  have h2 := hterm 5 1 (β * ωH)
+  omega
+
+private theorem affine_c4_degBound {F : Type} [Field F] {k : ℕ} (hk : 1 ≤ k) (wLast pub1 : F) :
+    constraintDegBound
+      ((MvPolynomial.X none - MvPolynomial.C wLast) *
+        (MvPolynomial.X (some (3 : Fin 6)) -
+          (MvPolynomial.C (3 : F) * MvPolynomial.X (some 0) +
+            MvPolynomial.C pub1 + MvPolynomial.C (5 : F)))) k < k + (k + 1) := by
+  refine (constraintDegBound_mul_le _ _ k).trans_lt ?_
+  have hl := constraintDegBound_X_none_sub_C (M := 6) wLast k
+  have hr := constraintDegBound_sub_le (MvPolynomial.X (some (3 : Fin 6)))
+    (MvPolynomial.C (3 : F) * MvPolynomial.X (some 0) + MvPolynomial.C pub1 + MvPolynomial.C 5) k
+  have ha1 := constraintDegBound_add_le
+    (MvPolynomial.C (3 : F) * MvPolynomial.X (some (0 : Fin 6)) + MvPolynomial.C pub1)
+    (MvPolynomial.C 5) k
+  have ha2 := constraintDegBound_add_le
+    (MvPolynomial.C (3 : F) * MvPolynomial.X (some (0 : Fin 6))) (MvPolynomial.C pub1) k
+  have hm3 := constraintDegBound_mul_le (MvPolynomial.C (3 : F) :
+    MvPolynomial (Option (Fin 6)) F) (MvPolynomial.X (some 0)) k
+  simp only [constraintDegBound_X_some, constraintDegBound_C] at hr ha1 ha2 hm3
+  omega
+
+private theorem affineConstraints_degBound {F : Type} [Field F] (logN : ℕ)
+    (ωH pub0 pub1 pubOut β γ : F) :
+    ∀ m : Fin 6,
+      constraintDegBound (affineConstraints logN ωH pub0 pub1 pubOut β γ m) (2 ^ logN) <
+        (affineZerofiers logN ωH m).natDegree + (0 + 1) * (2 ^ logN + 1)
+  | ⟨0, _⟩ => by
+    rw [zero_add, one_mul]
+    dsimp only [affineConstraints, affineZerofiers]
+    rw [natDegree_X_pow_sub_one]
+    refine (constraintDegBound_sub_le _ _ (2 ^ logN)).trans_lt ?_
+    have hm := constraintDegBound_mul_le
+      (MvPolynomial.X (some (0 : Fin 6)) : MvPolynomial (Option (Fin 6)) F)
+      (MvPolynomial.X (some 1)) (2 ^ logN)
+    simp only [constraintDegBound_X_some] at hm ⊢
+    omega
+  | ⟨1, _⟩ => by
+    rw [zero_add, one_mul]
+    dsimp only [affineConstraints, affineZerofiers]
+    rw [natDegree_X_pow_sub_one]
+    exact affine_c1_degBound Nat.one_le_two_pow ωH β γ
+  | ⟨2, _⟩ | ⟨3, _⟩ | ⟨5, _⟩ => by
+    rw [zero_add, one_mul]
+    dsimp only [affineConstraints, affineZerofiers]
+    rw [natDegree_X_sub_C]
+    exact (constraintDegBound_X_some_sub_C _ _ _).trans_lt (by omega)
+  | ⟨4, _⟩ => by
+    rw [zero_add, one_mul]
+    dsimp only [affineConstraints, affineZerofiers]
+    rw [natDegree_X_pow_sub_one]
+    exact affine_c4_degBound Nat.one_le_two_pow _ pub1
+
+private noncomputable def affineRecurrenceDeepALISystem {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] (logN : ℕ) (params : FRISmoothParams F) (hd : params.d = logN + 3)
+    (hdim : params.dim 0 = 2 ^ logN) (ωH pub0 pub1 pubOut β γ : F)
+    (hcard : (1 + 6) * 2 ^ (logN + 3) + (3 * 2 ^ logN + 3) < Fintype.card F) :
+    DeepALISystem F 4 6 6 0 where
+  params := params
+  maskCol := affineMaskCol
+  maskShift := affineMaskShift ωH
+  constraintPoly := affineConstraints logN ωH pub0 pub1 pubOut β γ
+  zerofier := affineZerofiers logN ωH
+  hzerofier_monic := affineZerofiers_monic logN ωH
+  hquot_deg := fun m => by
+    rw [hdim]
+    exact affineConstraints_degBound logN ωH pub0 pub1 pubOut β γ m
+  oodDom := deepALIOodDom params (affineMaskShift ωH) (affineZerofiers logN ωH)
+  hood_nonempty := by
+    refine Finset.card_pos.mp ?_
+    have hge := card_deepALIOodDom_ge params (affineMaskShift ωH) (affineZerofiers logN ωH)
+    have hsum : (∑ m : Fin 6, (affineZerofiers logN ωH m).natDegree) = 3 * 2 ^ logN + 3 := by
+      rw [Fin.sum_univ_six]
+      have h0 : (affineZerofiers logN ωH 0).natDegree = 2 ^ logN := natDegree_X_pow_sub_one _
+      have h1 : (affineZerofiers logN ωH 1).natDegree = 2 ^ logN := natDegree_X_pow_sub_one _
+      have h2 : (affineZerofiers logN ωH 2).natDegree = 1 := natDegree_X_sub_C 1
+      have h3 : (affineZerofiers logN ωH 3).natDegree = 1 := natDegree_X_sub_C 1
+      have h4 : (affineZerofiers logN ωH 4).natDegree = 2 ^ logN := natDegree_X_pow_sub_one _
+      have h5 : (affineZerofiers logN ωH 5).natDegree = 1 := natDegree_X_sub_C _
+      rw [h0, h1, h2, h3, h4, h5]
+      omega
+    rw [hd, hsum] at hge
+    omega
+  hood_coset := fun _ hz => deepALIOodDom_avoids_coset _ _ _ hz
+  hood_mask := fun _ hz => deepALIOodDom_avoids_mask _ _ _ hz
+  hood_zerofier := fun _ hz m =>
+    deepALIOodDom_avoids_zerofier _ _ _ hz (affineZerofiers_monic logN ωH m).ne_zero
+
+private def affineStepSeq {F : Type*} [Ring F] (pub0 pub1 : F) : ℕ → F
+  | 0 => pub0
+  | i + 1 => 3 * affineStepSeq pub0 pub1 i + pub1 + 5
+
+private theorem affineRecurrenceDeepALISystem_pubOut_eq {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] {logN : ℕ} {params : FRISmoothParams F} {hd : params.d = logN + 3}
+    {hdim : params.dim 0 = 2 ^ logN} {ωH : F} (hω : IsPrimitiveRoot ωH (2 ^ logN))
+    {pub0 pub1 pubOut β γ : F}
+    {hcard : (1 + 6) * 2 ^ (logN + 3) + (3 * 2 ^ logN + 3) < Fintype.card F}
+    {P : Fin 4 → F[X]}
+    (hP : (affineRecurrenceDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut β γ
+      hcard).IsValidWitness P) :
+    pubOut = affineStepSeq pub0 pub1 (2 ^ logN - 1) := by
+  set sys := affineRecurrenceDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut β γ hcard
+  have hNpos : 1 ≤ 2 ^ logN := Nat.one_le_two_pow
+  have heval : ∀ i : ℕ, i < 2 ^ logN → (P 0).eval (ωH ^ i) = affineStepSeq pub0 pub1 i := by
+    intro i
+    induction i with
+    | zero =>
+      intro _
+      have h2 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨2, by decide⟩ (x := 1) (by
+        simp only [sys, affineRecurrenceDeepALISystem, affineZerofiers, eval_sub, eval_X, eval_C,
+          sub_self])
+      simp only [sys, affineRecurrenceDeepALISystem, DeepALISystem.evalConstraintPoint,
+        affineConstraints, affineMaskCol, affineMaskShift, map_sub, MvPolynomial.eval_X,
+        MvPolynomial.eval_C, Option.elim'_some, one_mul, sub_eq_zero] at h2
+      simpa only [pow_zero, affineStepSeq] using h2
+    | succ k ih =>
+      intro hk1
+      have hprev := ih (by omega)
+      have h4 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨4, by decide⟩ (x := ωH ^ k) (by
+        simp only [sys, affineRecurrenceDeepALISystem, affineZerofiers, eval_sub, eval_pow,
+          eval_X, eval_one, root_pow_sub_one_eq_zero hω k])
+      simp only [sys, affineRecurrenceDeepALISystem, DeepALISystem.evalConstraintPoint,
+        affineConstraints, affineMaskCol, affineMaskShift, map_mul, map_sub, map_add,
+        MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_none, Option.elim'_some,
+        one_mul] at h4
+      rw [← pow_succ'] at h4
+      have hstep := sub_eq_zero.mp ((mul_eq_zero.mp h4).resolve_left
+        (root_pow_sub_last_ne_zero hω hk1))
+      rw [hprev] at hstep
+      simpa only [affineStepSeq] using hstep
+  have h5 := evalConstraintPoint_eq_zero_of_isValidWitness hP ⟨5, by decide⟩
+    (x := ωH ^ (2 ^ logN - 1)) (by
+      simp only [sys, affineRecurrenceDeepALISystem, affineZerofiers, eval_sub, eval_X, eval_C,
+        sub_self])
+  simp only [sys, affineRecurrenceDeepALISystem, DeepALISystem.evalConstraintPoint,
+    affineConstraints, affineMaskCol, affineMaskShift, map_sub, MvPolynomial.eval_X,
+    MvPolynomial.eval_C, Option.elim'_some, one_mul, sub_eq_zero] at h5
+  exact h5.symm.trans (heval (2 ^ logN - 1) (by omega))
+
+private theorem affineRecurrenceDeepALISystem_exists_not_satisfiable {F : Type} [Field F]
+    [Fintype F] [DecidableEq F] {logN : ℕ} {params : FRISmoothParams F} {hd : params.d = logN + 3}
+    {hdim : params.dim 0 = 2 ^ logN} {ωH : F} (hω : IsPrimitiveRoot ωH (2 ^ logN)) (β γ : F)
+    {hcard : (1 + 6) * 2 ^ (logN + 3) + (3 * 2 ^ logN + 3) < Fintype.card F} :
+    ∃ pub0 pub1 pubOut : F,
+      ¬ (affineRecurrenceDeepALISystem logN params hd hdim ωH
+          pub0 pub1 pubOut β γ hcard).Satisfiable := by
+  let x := affineStepSeq (0 : F) 0 (2 ^ logN - 1)
+  refine ⟨0, 0, x + 1, ?_⟩
+  rintro ⟨P, hP⟩
+  have heq : x + 1 = x := affineRecurrenceDeepALISystem_pubOut_eq hω hP
+  exact one_ne_zero (add_left_cancel (heq.trans (add_zero x).symm))
+
+private theorem affineRecurrenceDeepALISystem_exists_satisfiable {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] {logN : ℕ} {params : FRISmoothParams F} {hd : params.d = logN + 3}
+    {hdim : params.dim 0 = 2 ^ logN} {ωH : F} (hω : IsPrimitiveRoot ωH (2 ^ logN)) (β γ : F)
+    {hcard : (1 + 6) * 2 ^ (logN + 3) + (3 * 2 ^ logN + 3) < Fintype.card F} :
+    ∃ pub0 pub1 pubOut : F,
+      (affineRecurrenceDeepALISystem logN params hd hdim ωH
+        pub0 pub1 pubOut β γ hcard).Satisfiable := by
+  let c₀ : F := -(β + γ)
+  set sys := affineRecurrenceDeepALISystem logN params hd hdim ωH c₀ (-2 * c₀ - 5) c₀ β γ hcard
+  have : NeZero (2 ^ logN) := ⟨(Nat.two_pow_pos logN).ne'⟩
+  let L0 := Lagrange.basis (Finset.univ : Finset (Fin (2 ^ logN))) (subgroupNodes (2 ^ logN) ωH) 0
+  let P : Fin 4 → F[X] := fun
+    | ⟨0, _⟩ | ⟨1, _⟩ => C c₀ | ⟨2, _⟩ => C (c₀ ^ 2) | ⟨3, _⟩ => L0
+  have ⟨hP0, hP1, hP2, hP3⟩ : P 0 = C c₀ ∧ P 1 = C c₀ ∧ P 2 = C (c₀ ^ 2) ∧ P 3 = L0 :=
+    ⟨rfl, rfl, rfl, rfl⟩
+  have hdvd0 {m : Fin 6} (h : sys.evalMaskPoly m P = 0) : sys.zerofier m ∣ sys.evalMaskPoly m P :=
+    h.symm ▸ dvd_zero _
+  have hbdry {m : Fin 6}
+      (hc : sys.constraintPoly m = MvPolynomial.X (some 0) - MvPolynomial.C c₀) :
+      sys.zerofier m ∣ sys.evalMaskPoly m P := by
+    refine hdvd0 ?_
+    rw [DeepALISystem.evalMaskPoly, hc, ← MvPolynomial.coe_eval₂Hom]
+    simp only [sys, affineRecurrenceDeepALISystem, affineMaskCol, map_sub,
+      MvPolynomial.eval₂Hom_X', MvPolynomial.eval₂Hom_C, Option.elim'_some, hP0, C_comp, sub_self]
+  refine ⟨c₀, -2 * c₀ - 5, c₀, P, fun i => by
+      rw [show sys.params.dim 0 = 2 ^ logN from hdim]
+      match i with
+      | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => exact degree_C_le.trans_lt (by exact_mod_cast Nat.succ_pos _)
+      | ⟨3, _⟩ => exact lt_of_le_of_lt (degree_le_natDegree.trans (Nat.cast_le.mpr
+          (natDegree_subgroupBasis_le ωH 0))) (Nat.cast_lt.mpr (by omega)),
+    fun m => match m with
+      | ⟨0, _⟩ => ?_ | ⟨1, _⟩ => ?_ | ⟨2, _⟩ => hbdry rfl
+      | ⟨3, _⟩ => ?_ | ⟨4, _⟩ => ?_ | ⟨5, _⟩ => hbdry rfl⟩
+  · refine hdvd0 ?_
+    rw [DeepALISystem.evalMaskPoly, ← MvPolynomial.coe_eval₂Hom]
+    simp only [sys, affineRecurrenceDeepALISystem, affineConstraints, affineMaskCol, map_sub,
+      map_mul, MvPolynomial.eval₂Hom_X', Option.elim'_some, hP0, hP1, hP2, C_comp]
+    rw [map_pow]
+    ring
+  · refine (X_pow_sub_one_dvd_iff hω _).mpr fun i => ?_
+    rw [sys.eval_evalMaskPoly]
+    simp only [sys, affineRecurrenceDeepALISystem, DeepALISystem.evalConstraintPoint,
+      affineConstraints, affineMaskCol, affineMaskShift, map_sub, map_mul, map_add,
+      MvPolynomial.eval_X, MvPolynomial.eval_C, Option.elim'_some, Option.elim'_none, hP0, hP1,
+      hP3, L0, c₀, eval_C, one_mul]
+    rw [subgroupNodes_mul_ω hω i, mul_assoc β, subgroupNodes_mul_ω hω i,
+      lagrangeBasis_zero_mul_cancel hω β γ i, lagrangeBasis_zero_mul_cancel hω β γ (i + 1),
+      sub_self]
+  · refine Polynomial.dvd_iff_isRoot.mpr ?_
+    rw [Polynomial.IsRoot.def, sys.eval_evalMaskPoly]
+    simpa only [sys, affineRecurrenceDeepALISystem, DeepALISystem.evalConstraintPoint,
+      affineConstraints, affineMaskCol, affineMaskShift, map_sub, MvPolynomial.eval_X,
+      MvPolynomial.eval_C, Option.elim'_some, one_mul, hP3, L0, subgroupNodes, Fin.val_zero,
+      pow_zero, sub_eq_zero] using
+      Lagrange.eval_basis_self (subgroupNodes_injective hω).injOn (Finset.mem_univ 0)
+  · refine hdvd0 ?_
+    rw [DeepALISystem.evalMaskPoly, ← MvPolynomial.coe_eval₂Hom]
+    simp only [sys, affineRecurrenceDeepALISystem, affineConstraints, affineMaskCol, map_mul,
+      map_sub, map_add, MvPolynomial.eval₂Hom_X', MvPolynomial.eval₂Hom_C, Option.elim'_some,
+      Option.elim'_none, hP0, C_comp]
+    simp only [map_ofNat, map_neg]
+    ring
+
+private noncomputable def babyBearExt4AirSystem (logN q : ℕ)
+    (hlog : logN + 3 ≤ babyBearTwoAdicity) (pub0 pub1 pubOut : BabyBearExt4) :
+    DeepALISystem BabyBearExt4 2 4 5 1 :=
+  quadraticAirDeepALISystem logN
+    (babyBearExt4FRIParams (logN + 3) logN (fun _ => 1) 1 q hlog (fun _ => le_rfl)
+      (by rw [friCumLog_const_one le_rfl]; omega) le_rfl
+      (by rw [friCumLog_const_one le_rfl, Nat.add_sub_cancel_left]; norm_num))
+    rfl (dim0_of_stepLog_one rfl rfl) (babyBearExt4TwoAdicRoot logN) pub0 pub1 pubOut (by
+      rw [babyBearExt4_card]
+      exact ood_card_bound (maxLog := 24) (base := 1000) (k := 4)
+        (by simp only [babyBearTwoAdicity] at hlog; omega) (by decide)
+        (Nat.pow_lt_pow_left (by decide) (by decide)))
+
+private noncomputable def koalaBearExt4AirSystem (logN q : ℕ)
+    (hlog : logN + 3 ≤ koalaBearTwoAdicity) (pub0 pub1 pubOut : KoalaBearExt4) :
+    DeepALISystem KoalaBearExt4 2 4 5 1 :=
+  quadraticAirDeepALISystem logN
+    (koalaBearExt4FRIParams (logN + 3) logN (fun _ => 1) 1 q hlog (fun _ => le_rfl)
+      (by rw [friCumLog_const_one le_rfl]; omega) le_rfl
+      (by rw [friCumLog_const_one le_rfl, Nat.add_sub_cancel_left]; norm_num))
+    rfl (dim0_of_stepLog_one rfl rfl) (koalaBearExt4TwoAdicRoot logN) pub0 pub1 pubOut (by
+      rw [koalaBearExt4_card]
+      exact ood_card_bound (maxLog := 21) (base := 1000) (k := 4)
+        (by simp only [koalaBearTwoAdicity] at hlog; omega) (by decide)
+        (Nat.pow_lt_pow_left (by decide) (by decide)))
+
+private noncomputable def goldilocksExt2AffineSystem (logN q : ℕ)
+    (hlog : logN + 3 ≤ goldilocksTwoAdicity) (pub0 pub1 pubOut β γ : GoldilocksExt2) :
+    DeepALISystem GoldilocksExt2 4 6 6 0 :=
+  affineRecurrenceDeepALISystem logN
+    (goldilocksExt2FRIParams (logN + 3) logN (fun _ => 1) 1 q hlog (fun _ => le_rfl)
+      (by rw [friCumLog_const_one le_rfl]; omega) le_rfl
+      (by rw [friCumLog_const_one le_rfl, Nat.add_sub_cancel_left]; norm_num))
+    rfl (dim0_of_stepLog_one rfl rfl) (goldilocksExt2TwoAdicRoot logN) pub0 pub1 pubOut β γ (by
+      rw [goldilocksExt2_card]
+      exact ood_card_bound (maxLog := 29) (base := 10 ^ 10) (k := 2)
+        (by simp only [goldilocksTwoAdicity] at hlog; omega) (by decide)
+        (Nat.pow_lt_pow_left (by decide) (by decide)))
+
+/-- Non-vacuity witnesses for `quadraticAirDeepALISystem` and `affineRecurrenceDeepALISystem`. -/
+example {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {logN : ℕ} {params : FRISmoothParams F} {hd : params.d = logN + 3}
+    {hdim : params.dim 0 = 2 ^ logN} {ωH : F} (hω : IsPrimitiveRoot ωH (2 ^ logN))
+    {hcard : (1 + 4) * 2 ^ (logN + 3) + (2 * 2 ^ logN + 3) < Fintype.card F} :
+    (∃ pub0 pub1 pubOut : F,
+      (quadraticAirDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut hcard).Satisfiable) ∧
+    (∃ pub0 pub1 pubOut : F,
+      ¬ (quadraticAirDeepALISystem logN params hd hdim ωH pub0 pub1 pubOut hcard).Satisfiable) := by
+  let x := (quadraticAirStepSeq (0 : F) 0 (2 ^ logN - 1)).2
+  refine ⟨⟨0, 0, x, (quadraticAirDeepALISystem_satisfiable_iff hω 0 0 x).mpr rfl⟩,
+    ⟨0, 0, x + 1, fun hsat => ?_⟩⟩
+  have heq : x + 1 = x := (quadraticAirDeepALISystem_satisfiable_iff hω 0 0 (x + 1)).mp hsat
+  exact one_ne_zero (add_left_cancel (heq.trans (add_zero x).symm))
+
+example (β γ : GoldilocksExt2) :
+    (∃ pub0 pub1 pubOut : GoldilocksExt2,
+      (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ).Satisfiable) ∧
+    (∃ pub0 pub1 pubOut : GoldilocksExt2,
+      ¬ (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ).Satisfiable) :=
+  ⟨affineRecurrenceDeepALISystem_exists_satisfiable
+      (goldilocksExt2_twoAdicRoot_isPrimitiveRoot (by decide)) β γ,
+   affineRecurrenceDeepALISystem_exists_not_satisfiable
+      (goldilocksExt2_twoAdicRoot_isPrimitiveRoot (by decide)) β γ⟩
+
+/-- Concrete `< 1` adaptive UDR soundness RHS witness on `deepALIGame` for
+`babyBearExt4AirSystem` at `N = 2 ^ 14, d = 17, m = 14, q = 123, e = 57343`. -/
+example (pub0 pub1 pubOut : BabyBearExt4)
+    (hunsat : ¬ (babyBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut).Satisfiable)
+    (adv : DeepALIProver (babyBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut)) :
+    let sys := babyBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut
+    let rhs : ℝ≥0∞ :=
+      (1 : ℝ≥0∞) / (Fintype.card BabyBearExt4 : ℝ≥0∞) +
+        (sys.linkDegBound : ℝ≥0∞) / (sys.oodDom.card : ℝ≥0∞) +
+        (((2 * 2 ^ sys.params.d - 2 ^ (sys.params.d - sys.params.totalLog) : ℕ) : ℝ≥0∞) /
+            (Fintype.card BabyBearExt4 : ℝ≥0∞) +
+          (((2 ^ sys.params.d - 57343 - 1 : ℕ) : ℝ≥0∞) / (2 ^ sys.params.d : ℝ≥0∞)) ^
+            sys.params.q)
+    deepALIGame sys adv true ≤ rhs ∧ rhs < 1 := by
+  intro sys rhs
+  have hdim : sys.params.dim 0 = 2 ^ 14 := dim0_of_stepLog_one rfl rfl
+  have htot : sys.params.totalLog = 14 := friCumLog_const_one le_rfl
+  refine ⟨deepALIGame_le_of_unique (e := 57343) sys hunsat
+    (by rw [hdim]; change 2 * 57343 + (2 ^ 14 + 1) ≤ 2 ^ (14 + 3); decide) adv, ?_⟩
+  have hcard : 10 ^ 12 ≤ Fintype.card BabyBearExt4 := by
+    rw [babyBearExt4_card]
+    exact le_of_lt (lt_of_eq_of_lt (by decide : 10 ^ 12 = 1000 ^ 4)
+      (Nat.pow_lt_pow_left (by decide) (by decide)))
+  have hsumZ : (∑ m : Fin 5, (sys.zerofier m).natDegree) = 2 * 2 ^ 14 + 3 :=
+    quadraticAirZerofiers_sum_natDegree 14 _
+  have hlink : sys.linkDegBound = 65540 := by rw [DeepALISystem.linkDegBound, hdim, hsumZ]; decide
+  have hood : Fintype.card BabyBearExt4 - ((1 + 4) * 2 ^ 17 + (2 * 2 ^ 14 + 3)) ≤
+      sys.oodDom.card := by
+    have hge := card_deepALIOodDom_ge sys.params sys.maskShift sys.zerofier
+    rw [hsumZ] at hge
+    exact hge
+  have h1 : (1 : ℝ≥0∞) / (Fintype.card BabyBearExt4 : ℝ≥0∞) ≤ (1 : ℝ≥0∞) / (8 : ℝ≥0∞) := by
+    simpa only [Nat.cast_one, Nat.cast_ofNat] using
+      ennreal_div_le_of_mul_le (a := 1) (n := 1) (d := 8) (by omega) (by decide) (by omega)
+  have h2 : (sys.linkDegBound : ℝ≥0∞) / (sys.oodDom.card : ℝ≥0∞) ≤ (1 : ℝ≥0∞) / (8 : ℝ≥0∞) := by
+    simpa only [Nat.cast_one, Nat.cast_ofNat] using
+      ennreal_div_le_of_mul_le (n := 1) (d := 8) (by omega) (by decide) (by omega)
+  have h3 : (((2 * 2 ^ sys.params.d - 2 ^ (sys.params.d - sys.params.totalLog) : ℕ) : ℝ≥0∞) /
+      (Fintype.card BabyBearExt4 : ℝ≥0∞)) ≤ (1 : ℝ≥0∞) / (8 : ℝ≥0∞) := by
+    rw [htot]
+    change (((2 * 2 ^ 17 - 2 ^ (17 - 14) : ℕ) : ℝ≥0∞) / (Fintype.card BabyBearExt4 : ℝ≥0∞)) ≤ _
+    simpa only [Nat.cast_one, Nat.cast_ofNat] using
+      ennreal_div_le_of_mul_le (n := 1) (d := 8) (by omega) (by decide) (by omega)
+  have h4 : ((((2 ^ sys.params.d - 57343 - 1 : ℕ) : ℝ≥0∞) / (2 ^ sys.params.d : ℝ≥0∞)) ^
+      sys.params.q) ≤ (9 : ℝ≥0∞) / (16 : ℝ≥0∞) := by
+    change ((((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0∞) / (2 ^ 17 : ℝ≥0∞)) ^ 123) ≤
+      (9 : ℝ≥0∞) / (16 : ℝ≥0∞)
+    have hnn : ((((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0) / (2 ^ 17 : ℝ≥0)) ^ 123) ≤ (9 / 16 : ℝ≥0) := by
+      have h9 : (((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0) / (2 ^ 17 : ℝ≥0)) = (9 / 16 : ℝ≥0) := by
+        rw [show 2 ^ 17 - 57343 - 1 = 73728 by decide]
+        norm_num
+      rw [h9]
+      exact (pow_le_pow_of_le_one zero_le
+        (by exact_mod_cast (by norm_num : (9 / 16 : ℝ) ≤ 1)) (by decide : 1 ≤ 123)).trans_eq
+        (pow_one _)
+    simpa only [ENNReal.coe_pow, ENNReal.coe_div (by norm_num : (2 : ℝ≥0) ^ 17 ≠ 0),
+      ENNReal.coe_div (by norm_num : (16 : ℝ≥0) ≠ 0), ENNReal.coe_natCast, ENNReal.coe_ofNat]
+      using ENNReal.coe_le_coe.mpr hnn
+  have hsum_lt : ((1 : ℝ≥0∞) / 8 + 1 / 8 + (1 / 8 + 9 / 16)) < 1 := by
+    have hnn : ((1 : ℝ≥0) / 8 + 1 / 8 + (1 / 8 + 9 / 16)) < 1 := by norm_num
+    simpa only [ENNReal.coe_add, ENNReal.coe_div (by norm_num : (8 : ℝ≥0) ≠ 0),
+      ENNReal.coe_div (by norm_num : (16 : ℝ≥0) ≠ 0), ENNReal.coe_one, ENNReal.coe_ofNat]
+      using ENNReal.coe_lt_coe.mpr hnn
+  exact lt_of_le_of_lt (add_le_add (add_le_add h1 h2) (add_le_add h3 h4)) hsum_lt
+
+/-- Completeness and conjecture-free Johnson (`η = 1 / 100, α = 37 / 100`) witnesses for
+`koalaBearExt4AirSystem` and `goldilocksExt2AffineSystem` at `N = 2 ^ 14, d = 17, q = 123`. -/
+example (pub0 pub1 pubOut : KoalaBearExt4) {P : Fin 2 → KoalaBearExt4[X]}
+    (hP : (koalaBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut).IsValidWitness P) :
+    deepALIGame (koalaBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut)
+      (honestDeepALIProver _ P) = PMF.pure true :=
+  deepALIGame_honest_eq_pure_true _ hP
+
+example (pub0 pub1 pubOut : KoalaBearExt4)
+    (hunsat : ¬ (koalaBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut).Satisfiable)
+    (adv : DeepALIProver (koalaBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut)) :
+    let sys := koalaBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut
+    let L := sys.johnsonListBound (37 / 100 : ℝ)
+    deepALIGame sys adv true ≤
+      ((L ^ 2 : ℕ) : ℝ≥0∞) / (Fintype.card KoalaBearExt4 : ℝ≥0∞) +
+        ((L ^ (2 + (1 + 1)) * sys.linkDegBound : ℕ) : ℝ≥0∞) / (sys.oodDom.card : ℝ≥0∞) +
+        ENNReal.ofReal
+          (friSmoothBatchJohnsonEtaCommitError sys.params (1 / 100 : ℝ) +
+            (37 / 100 : ℝ) ^ sys.params.q) := by
+  have hdim : (koalaBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut).params.dim 0 = 2 ^ 14 :=
+    dim0_of_stepLog_one rfl rfl
+  exact deepALIGame_le_of_johnson_eta (η := 1 / 100) (α := 37 / 100)
+    (koalaBearExt4AirSystem 14 123 (by decide) pub0 pub1 pubOut) hunsat (by norm_num)
+    (by rw [hdim]; exact johnson_alpha_14) (by norm_num)
+    (by rw [hdim]; exact johnson_interp_14) (by rw [hdim]; exact johnson_list_14) adv
+
+example (pub0 pub1 pubOut β γ : GoldilocksExt2) {P : Fin 4 → GoldilocksExt2[X]}
+    (hP : (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ).IsValidWitness P) :
+    deepALIGame (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ)
+      (honestDeepALIProver _ P) = PMF.pure true :=
+  deepALIGame_honest_eq_pure_true _ hP
+
+example (pub0 pub1 pubOut β γ : GoldilocksExt2)
+    (hunsat : ¬ (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ).Satisfiable)
+    (adv : DeepALIProver (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ)) :
+    let sys := goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ
+    let L := sys.johnsonListBound (37 / 100 : ℝ)
+    deepALIGame sys adv true ≤
+      ((L ^ 4 : ℕ) : ℝ≥0∞) / (Fintype.card GoldilocksExt2 : ℝ≥0∞) +
+        ((L ^ (4 + (0 + 1)) * sys.linkDegBound : ℕ) : ℝ≥0∞) / (sys.oodDom.card : ℝ≥0∞) +
+        ENNReal.ofReal
+          (friSmoothBatchJohnsonEtaCommitError sys.params (1 / 100 : ℝ) +
+            (37 / 100 : ℝ) ^ sys.params.q) := by
+  have hdim :
+      (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ).params.dim 0 = 2 ^ 14 :=
+    dim0_of_stepLog_one rfl rfl
+  exact deepALIGame_le_of_johnson_eta (η := 1 / 100) (α := 37 / 100)
+    (goldilocksExt2AffineSystem 14 123 (by decide) pub0 pub1 pubOut β γ) hunsat (by norm_num)
+    (by rw [hdim]; exact johnson_alpha_14) (by norm_num)
+    (by rw [hdim]; exact johnson_interp_14) (by rw [hdim]; exact johnson_list_14) adv
+
+end SmallPrimeAIRInstantiations
 
 end CslibFrontierTests.Crypto.DeepALI

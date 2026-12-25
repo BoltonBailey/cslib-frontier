@@ -6,7 +6,10 @@ Authors: Mayank Rathee
 
 module
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 public import CslibFrontier.Crypto.Protocols.FRI.BatchSoundness
+import CslibFrontier.Crypto.Protocols.FRI.Concrete
+import CslibFrontier.Crypto.Protocols.FRI.SmallPrimeFields
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 public import CslibFrontierTests.Crypto.FRI
@@ -15,6 +18,7 @@ import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -66,8 +70,16 @@ Exercises every public definition and theorem of
    Certifies `2 * 44 + 4 = 92 > 64` and `badStmtGF ∉ paramsGF.batchProximityLang 3 44`, evaluates
    `friSmoothBatchJohnsonRound0Bound paramsGF 2 = 85996339200`, and instantiates
    `smoothBatchRound0GapBound_of_johnson`, `smoothBatchRound0Escape_of_johnson` (`< 1 / 10 ^ 8`),
-   and
-   `smoothBatchRound0Escape_of_johnson_eta` (`< 1 / 100`) over `𝔽_{65537^4}`.
+   and `smoothBatchRound0Escape_of_johnson_eta` (`< 1 / 100`) over `𝔽_{65537^4}`.
+5. **Suite 5 (`GoldilocksExt2`, `BabyBearExt4`, `KoalaBearExt4`, `N = 2 ^ 14, d = 17, m = 14,
+   q = 123`, `friBatchBCS_romSoundness_succWithin_of_{unique,johnson_eta}` & local fixed-width
+   extension codecs reusing `FRI.decZMod`).**
+   Instantiates concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness on
+   `mkBatchCheater` and `not_mem_batchProximityLang_of_monomial_term`, verifying
+   `WithinBCSProverQueries`, out-of-language statements, and `< 1` total `bcsROMError` at
+   `σ = 256` in both the unique-decoding (`e = 57343`) and conjecture-free Johnson
+   (`e = 82575, η = 1 / 100`) regimes, plus `KoalaBearExt4` codec wiring and permissive-decoder
+   boundary witnesses.
 -/
 
 namespace CslibFrontierTests.Crypto.FRIBatchSoundness
@@ -75,7 +87,8 @@ namespace CslibFrontierTests.Crypto.FRIBatchSoundness
 open scoped BigOperators NNReal ENNReal
 open Finset
 open Cslib Cslib.Code Cslib.OracleComp Cslib.Probability
-open Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.FRI
+open Cslib.Crypto.Protocols.BCS
+open Cslib.Crypto.Protocols.FRI hiding goldilocksP
 open CslibFrontierTests.Crypto.FRIJohnson
 
 /-! ### Reusable False-Tuple Projection and Cost-Bounded Batched Cheater Helpers -/
@@ -896,5 +909,336 @@ example [DecidableEq GF65537_4] :
   round0EscapeGF_eta_lt badStmtGF badStmtGF_not_mem
 
 end ExtensionFieldGF65537_4
+
+/-! ### Suite 5: Small-Prime Extension `Game.SuccWithin` BCS-FRI ROM Witnesses -/
+
+section SmallPrimeBCSROM
+
+open Cslib.Crypto
+open CslibFrontierTests.Crypto.FRI (dim0_of_stepLog_one)
+
+/-! Local fixed-width little-endian `List Bool` encoders and permissive left-inverse decoders
+reusing `Cslib.Crypto.Protocols.FRI.decZMod` (`(Turing.MultiTapeTM.ofBits bs : ZMod p)`).
+These decoders are deliberately permissive: they accept arbitrary-length `List Bool` inputs
+without length rejection, reduce decoded limb values modulo `p`, and pass the remaining suffix
+after fixed `w`-bit slices to the final limb; their formal contract is `Function.LeftInverse` on
+the encoder image whenever `p ≤ 2 ^ w`, matching `friBatchBCS_romSoundness_succWithin_of_*`. -/
+
+private def encodeZModLE (w p : ℕ) (x : ZMod p) : List Bool :=
+  Cslib.BitString.lowBits w x.val
+
+private theorem encodeZModLE_length (w p : ℕ) (x : ZMod p) :
+    (encodeZModLE w p x).length = w :=
+  Cslib.BitString.length_lowBits w x.val
+
+private theorem decZMod_encodeZModLE {w p : ℕ} [NeZero p] (hp : p ≤ 2 ^ w) :
+    Function.LeftInverse (decZMod p) (encodeZModLE w p) := fun x => by
+  simp only [decZMod, encodeZModLE,
+    Turing.MultiTapeTM.ofBits_lowBits (lt_of_lt_of_le (ZMod.val_lt x) hp), ZMod.natCast_zmod_val]
+
+private theorem take_drop_append_chunk {α : Type*} (a b : List α) {k : ℕ} (ha : a.length = k) :
+    (a ++ b).take k = a ∧ (a ++ b).drop k = b :=
+  ⟨List.take_left' ha, List.drop_left' ha⟩
+
+private def encodeQuadraticAlgebraLE (w p : ℕ) {a b : ZMod p}
+    (x : QuadraticAlgebra (ZMod p) a b) : List Bool :=
+  encodeZModLE w p x.re ++ encodeZModLE w p x.im
+
+private def decodeQuadraticAlgebraLE (w p : ℕ) {a b : ZMod p} (bs : List Bool) :
+    QuadraticAlgebra (ZMod p) a b :=
+  ⟨decZMod p (bs.take w), decZMod p (bs.drop w)⟩
+
+private theorem encodeQuadraticAlgebraLE_length (w p : ℕ) {a b : ZMod p}
+    (x : QuadraticAlgebra (ZMod p) a b) :
+    (encodeQuadraticAlgebraLE w p x).length = 2 * w := by
+  simp only [encodeQuadraticAlgebraLE, List.length_append, encodeZModLE_length]
+  omega
+
+private theorem decodeQuadraticAlgebraLE_leftInverse {w p : ℕ} [NeZero p] {a b : ZMod p}
+    (hp : p ≤ 2 ^ w) :
+    Function.LeftInverse (decodeQuadraticAlgebraLE w p (a := a) (b := b))
+      (encodeQuadraticAlgebraLE w p (a := a) (b := b)) := fun x => by
+  obtain ⟨ht, hd⟩ := take_drop_append_chunk (encodeZModLE w p x.re) (encodeZModLE w p x.im)
+    (encodeZModLE_length w p x.re)
+  exact QuadraticAlgebra.ext
+    (by simpa only [decodeQuadraticAlgebraLE, encodeQuadraticAlgebraLE, ht] using
+      decZMod_encodeZModLE hp x.re)
+    (by simpa only [decodeQuadraticAlgebraLE, encodeQuadraticAlgebraLE, hd] using
+      decZMod_encodeZModLE hp x.im)
+
+private def encodeBinomialExt4LE (w p : ℕ) {W : ZMod p}
+    (x : BinomialExt4 (ZMod p) W) : List Bool :=
+  encodeZModLE w p x.c0 ++ (encodeZModLE w p x.c1 ++
+    (encodeZModLE w p x.c2 ++ encodeZModLE w p x.c3))
+
+private def decodeBinomialExt4LE (w p : ℕ) {W : ZMod p} (bs : List Bool) :
+    BinomialExt4 (ZMod p) W :=
+  let bs1 := bs.drop w
+  let bs2 := bs1.drop w
+  let bs3 := bs2.drop w
+  ⟨decZMod p (bs.take w), decZMod p (bs1.take w), decZMod p (bs2.take w), decZMod p bs3⟩
+
+private theorem encodeBinomialExt4LE_length (w p : ℕ) {W : ZMod p}
+    (x : BinomialExt4 (ZMod p) W) :
+    (encodeBinomialExt4LE w p x).length = 4 * w := by
+  simp only [encodeBinomialExt4LE, List.length_append, encodeZModLE_length]
+  omega
+
+private theorem decodeBinomialExt4LE_leftInverse {w p : ℕ} [NeZero p] {W : ZMod p}
+    (hp : p ≤ 2 ^ w) :
+    Function.LeftInverse (decodeBinomialExt4LE w p (W := W))
+      (encodeBinomialExt4LE w p (W := W)) := fun x => by
+  obtain ⟨ht0, hd0⟩ := take_drop_append_chunk (encodeZModLE w p x.c0)
+    (encodeZModLE w p x.c1 ++ (encodeZModLE w p x.c2 ++ encodeZModLE w p x.c3))
+    (encodeZModLE_length w p x.c0)
+  obtain ⟨ht1, hd1⟩ := take_drop_append_chunk (encodeZModLE w p x.c1)
+    (encodeZModLE w p x.c2 ++ encodeZModLE w p x.c3) (encodeZModLE_length w p x.c1)
+  obtain ⟨ht2, hd2⟩ := take_drop_append_chunk (encodeZModLE w p x.c2)
+    (encodeZModLE w p x.c3) (encodeZModLE_length w p x.c2)
+  exact BinomialExt4.ext
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, ht0] using
+      decZMod_encodeZModLE hp x.c0)
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, hd0, ht1] using
+      decZMod_encodeZModLE hp x.c1)
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, hd0, hd1, ht2] using
+      decZMod_encodeZModLE hp x.c2)
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, hd0, hd1, hd2] using
+      decZMod_encodeZModLE hp x.c3)
+
+-- Permissive-decoder and fixed-width length boundary witnesses: non-canonical lengths decode
+-- without error, canonical words round-trip when `p ≤ 2 ^ w`, and both extension codecs emit
+-- fixed 128-bit leaf payloads for `GoldilocksExt2` and `BabyBearExt4`.
+example : decodeQuadraticAlgebraLE 2 3 (a := (2 : ZMod 3)) (b := 0) [] = 0 := by decide
+
+example :
+    decodeBinomialExt4LE 2 3 (W := (2 : ZMod 3))
+      (encodeBinomialExt4LE 2 3 (⟨1, 2, 0, 1⟩ : BinomialExt4 (ZMod 3) 2)) = ⟨1, 2, 0, 1⟩ := by
+  decide
+
+example (x : GoldilocksExt2) (y : BabyBearExt4) :
+    (encodeQuadraticAlgebraLE 64 Cslib.Crypto.Protocols.FRI.goldilocksP x).length = 128 ∧
+      (encodeBinomialExt4LE 32 babyBearP y).length = 128 :=
+  ⟨encodeQuadraticAlgebraLE_length 64 Cslib.Crypto.Protocols.FRI.goldilocksP x,
+   encodeBinomialExt4LE_length 32 babyBearP y⟩
+
+private theorem withinBCSProverQueries_mkBatchCheater {F : Type} [Field F] [DecidableEq F]
+    (params : FRISmoothParams F) (t : ℕ) (encSym : F → List Bool)
+    (badStmt : FRIBatchStmt F params.d t) (σ : ℕ) :
+    WithinBCSProverQueries (fun _ => friSmoothBatchIOP params t) (fun _ => encSym) σ
+      ⟨1, 1, params.proofOracleQueries * (params.d + 1)⟩
+      (fun _ => mkBatchCheater params badStmt) :=
+  ⟨isCostBounded_FS_mkBatchCheater params badStmt,
+   isCostBounded_MT_mkBatchCheater params badStmt,
+   fun x prf hmem => isCostBounded_bcsMTCost_friSmoothBatchVerifyROM params t encSym x prf
+     (mkBatchCheater_openings_le params badStmt x prf hmem)⟩
+
+private theorem card_friBatchChal_ge {F : Type} [Fintype F] [Nonempty F] (t : ℕ) :
+    1156 ≤ Fintype.card (FRIBatchChal F 17 123 t) := by
+  rw [card_friBatchChal]
+  have h1 : 1 ≤ Fintype.card F ^ (t + 1) := Nat.one_le_pow _ _ Fintype.card_pos
+  have h2 : 1156 ≤ (2 ^ 17) ^ 123 :=
+    (by decide : 1156 ≤ 2 ^ 17).trans (Nat.le_self_pow (by decide) _)
+  calc 1156 = 1 * 1156 := (one_mul _).symm
+    _ ≤ Fintype.card F ^ (t + 1) * (2 ^ 17) ^ 123 := Nat.mul_le_mul h1 h2
+
+private theorem nnreal_div_le_of_mul_le {a b d : ℕ} (hb : 0 < b) (hd : 0 < d) (h : a * d ≤ b) :
+    (a : ℝ≥0) / (b : ℝ≥0) ≤ 1 / (d : ℝ≥0) := by
+  rw [div_le_div_iff₀ (Nat.cast_pos.mpr hb) (Nat.cast_pos.mpr hd)]
+  simpa only [Nat.cast_mul, one_mul] using (Nat.cast_le (α := ℝ≥0)).mpr h
+
+private theorem proofOracleQueries_14_123 {F : Type} [Field F] {params : FRISmoothParams F}
+    (hm : params.m = 14) (hk : params.kFinal = 1) (hq : params.q = 123)
+    (hstep : ∀ i : Fin params.m, params.stepLog i = 1) :
+    params.proofOracleQueries = 5413 := by
+  have harity : params.aritySum = 28 := by
+    simp only [FRISmoothParams.aritySum, FRISmoothParams.arity, hstep, Finset.sum_const,
+      Finset.card_univ, Fintype.card_fin, hm, smul_eq_mul]
+    decide
+  rw [FRISmoothParams.proofOracleQueries, FRISmoothParams.singleRepQueries, hk, hq, hm, harity]
+
+private theorem bcsROMError_lt_one_of_rbr {cardC Q_MT : ℕ} {ε_rbr : ℝ≥0}
+    (hC : 1156 ≤ cardC) (hQ : Q_MT ≤ 10 ^ 5) (hε : ε_rbr ≤ 1 / 68) :
+    bcsROMError 16 256 cardC 1 Q_MT ε_rbr < 1 := by
+  have hsplit : bcsROMError 16 256 cardC 1 Q_MT ε_rbr ≤ (1 / 4 : ℝ≥0) + 1 / 4 + 1 / 4 := by
+    refine bcsROMError_le_of_split (by omega) ?_ ?_ ?_
+    · calc ((1 + 16 : ℕ) : ℝ≥0) * ε_rbr ≤ ((1 + 16 : ℕ) : ℝ≥0) * (1 / 68) :=
+            mul_le_mul_of_nonneg_left hε (Nat.cast_nonneg _)
+        _ = 1 / 4 := by norm_num
+    · have hC' : (1156 : ℝ≥0) ≤ (cardC : ℝ≥0) := by exact_mod_cast hC
+      calc ((1 + 16 : ℕ) : ℝ≥0) * ((1 + 16 : ℕ) : ℝ≥0) = (1 / 4 : ℝ≥0) * 1156 := by norm_num
+        _ ≤ (1 / 4 : ℝ≥0) * (cardC : ℝ≥0) := mul_le_mul_of_nonneg_left hC' (by norm_num)
+    · have hQ' : (Q_MT : ℝ≥0) ≤ 10 ^ 5 := by exact_mod_cast hQ
+      have h3 : ((3 * Q_MT + 16 * (1 + 16) : ℕ) : ℝ≥0) ≤ 3 * 10 ^ 5 + 272 := by
+        exact_mod_cast (by omega : 3 * Q_MT + 16 * (1 + 16) ≤ 3 * 10 ^ 5 + 272)
+      calc (Q_MT : ℝ≥0) * ((3 * Q_MT + 16 * (1 + 16) : ℕ) : ℝ≥0) / ((2 ^ 256 : ℕ) : ℝ≥0)
+          ≤ (10 ^ 5 : ℝ≥0) * (3 * 10 ^ 5 + 272) / ((2 ^ 256 : ℕ) : ℝ≥0) :=
+            div_le_div_of_nonneg_right (mul_le_mul hQ' h3 (Nat.cast_nonneg _) (by norm_num))
+              (Nat.cast_nonneg _)
+        _ ≤ 1 / 4 := by
+          exact_mod_cast (by norm_num :
+            ((10 ^ 5 : ℝ) * (3 * 10 ^ 5 + 272) / ((2 ^ 256 : ℕ) : ℝ)) ≤ 1 / 4)
+  exact lt_of_le_of_lt hsplit (by norm_num)
+
+/-- Concrete `GoldilocksExt2` UDR (`N = 2 ^ 14, d = 17, m = 14, q = 123, t = 6, e = 57343,
+σ = 256`) `Game.SuccWithin` BCS-FRI ROM witness on `mkBatchCheater`: out-of-language statement,
+`WithinBCSProverQueries` admission, `Game.succProbability ≤ bound`, and `bound < 1`. -/
+example :
+    let params := goldilocksExt2FRIParams 17 14 (fun _ => 1) 1 123 (by decide) (fun _ => le_rfl)
+      (by rw [friCumLog_const_one le_rfl]; omega) le_rfl
+      (by rw [friCumLog_const_one le_rfl]; norm_num)
+    let badStmt : FRIBatchStmt GoldilocksExt2 17 6 :=
+      ⟨fun _ => 0, fun j s => if j = 0 then (params.eval 0 s) ^ params.dim 0 else 0⟩
+    let P := fun _ : ℕ => mkBatchCheater params badStmt
+    let bud : BCSProverBudget := ⟨1, 1, params.proofOracleQueries * 18⟩
+    let bound : ℝ≥0 := bcsROMError 16 256 (Fintype.card (FRIBatchChal GoldilocksExt2 17 123 6))
+      bud.fsQueries (bud.mtQueries + bud.verQueries)
+      (max (((2 ^ 17 : ℕ) : ℝ≥0) / (Fintype.card GoldilocksExt2 : ℝ≥0))
+        ((((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) ^ 123))
+    badStmt ∉ params.batchProximityLang 6 57343 ∧
+      WithinBCSProverQueries (fun _ => friSmoothBatchIOP params 6)
+        (fun _ => encodeQuadraticAlgebraLE 64 Cslib.Crypto.Protocols.FRI.goldilocksP) 256 bud P ∧
+      Game.succProbability
+        (bcsSoundnessGame (friSmoothBatchIOP params 6)
+          (encodeQuadraticAlgebraLE 64 Cslib.Crypto.Protocols.FRI.goldilocksP)
+          (params.batchProximityLang 6 57343) (P 256) 256) ≤ bound ∧
+      bound < 1 := by
+  intro params badStmt P bud bound
+  have hdim : params.dim 0 = 2 ^ 14 := dim0_of_stepLog_one rfl rfl
+  have hadm := withinBCSProverQueries_mkBatchCheater params 6
+    (encodeQuadraticAlgebraLE 64 Cslib.Crypto.Protocols.FRI.goldilocksP) badStmt 256
+  have hsucc := friBatchBCS_romSoundness_succWithin_of_unique params 6 (e := 57343)
+    (by rw [hdim]; decide)
+    (decodeQuadraticAlgebraLE_leftInverse (w := 64) (p := Cslib.Crypto.Protocols.FRI.goldilocksP)
+      (a := (goldilocksW : ZMod Cslib.Crypto.Protocols.FRI.goldilocksP)) (b := 0) (by decide))
+    256 bud P hadm
+  have hpoq : params.proofOracleQueries = 5413 := proofOracleQueries_14_123 rfl rfl rfl fun _ => rfl
+  have hε : max (((2 ^ 17 : ℕ) : ℝ≥0) / (Fintype.card GoldilocksExt2 : ℝ≥0))
+      ((((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) ^ 123) ≤ 1 / 68 := by
+    refine max_le ?_ ?_
+    · have hcard : 2 ^ 17 * 68 ≤ Fintype.card GoldilocksExt2 := by
+        rw [goldilocksExt2_card]
+        norm_num [Cslib.Crypto.Protocols.FRI.goldilocksP]
+      simpa only [Nat.cast_ofNat] using
+        nnreal_div_le_of_mul_le Fintype.card_pos (by decide : 0 < 68) hcard
+    · have hbase : (((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) = (9 / 16 : ℝ≥0) := by
+        rw [show 2 ^ 17 - 57343 - 1 = 73728 by decide]
+        norm_num
+      rw [hbase]
+      exact (pow_le_pow_of_le_one zero_le
+        (by exact_mod_cast (by norm_num : (9 / 16 : ℝ) ≤ 1)) (by decide : 8 ≤ 123)).trans
+        (by exact_mod_cast (by norm_num : ((9 / 16 : ℝ) ^ 8) ≤ 1 / 68))
+  refine ⟨not_mem_batchProximityLang_of_monomial_term params badStmt 0
+      (by funext s; simp only [badStmt, ↓reduceIte]) (by rw [hdim]; decide),
+    hadm, hsucc,
+    bcsROMError_lt_one_of_rbr (card_friBatchChal_ge 6) (by dsimp only [bud]; rw [hpoq]; decide) hε⟩
+
+/-- Concrete `BabyBearExt4` conjecture-free Johnson `η`-gap (`N = 2 ^ 14, d = 17, m = 14, q = 123,
+t = 5, e = 82575, η = 1 / 100, σ = 256`) `Game.SuccWithin` BCS-FRI ROM witness on
+`mkBatchCheater`: out-of-language statement, `WithinBCSProverQueries` admission,
+`Game.succProbability ≤ bound`, and `bound < 1`. -/
+example :
+    let params := babyBearExt4FRIParams 17 14 (fun _ => 1) 1 123 (by decide) (fun _ => le_rfl)
+      (by rw [friCumLog_const_one le_rfl]; omega) le_rfl
+      (by rw [friCumLog_const_one le_rfl]; norm_num)
+    let badStmt : FRIBatchStmt BabyBearExt4 17 5 :=
+      ⟨fun _ => 0, fun j s => if j = 0 then (params.eval 0 s) ^ params.dim 0 else 0⟩
+    let P := fun _ : ℕ => mkBatchCheater params badStmt
+    let bud : BCSProverBudget := ⟨1, 1, params.proofOracleQueries * 18⟩
+    let bound : ℝ≥0 := bcsROMError 16 256 (Fintype.card (FRIBatchChal BabyBearExt4 17 123 5))
+      bud.fsQueries (bud.mtQueries + bud.verQueries)
+      (max (Real.toNNReal (115200 * ((2 ^ 17 : ℝ) ^ 2) /
+          (((params.dim 0 : ℝ) / (2 ^ 17 : ℝ)) * ((1 / 100 : ℝ) ^ 6) *
+            (Fintype.card BabyBearExt4 : ℝ))))
+        (max ((friSmoothJohnsonEtaCommitBound params (1 / 100 : ℝ) : ℝ≥0) /
+            (Fintype.card BabyBearExt4 : ℝ≥0))
+          ((((2 ^ 17 - 82575 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) ^ 123)))
+    badStmt ∉ params.batchProximityLang 5 82575 ∧
+      WithinBCSProverQueries (fun _ => friSmoothBatchIOP params 5)
+        (fun _ => encodeBinomialExt4LE 32 babyBearP) 256 bud P ∧
+      Game.succProbability
+        (bcsSoundnessGame (friSmoothBatchIOP params 5) (encodeBinomialExt4LE 32 babyBearP)
+          (params.batchProximityLang 5 82575) (P 256) 256) ≤ bound ∧
+      bound < 1 := by
+  intro params badStmt P bud bound
+  have hdim : params.dim 0 = 2 ^ 14 := dim0_of_stepLog_one rfl rfl
+  have hrate : (((2 ^ 14 : ℕ) : ℝ) / (2 ^ 17 : ℝ)) = 1 / 8 := by norm_num
+  have he : ((82575 : ℕ) : ℝ) / (2 ^ params.d : ℝ) ≤
+      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - 1 / 100 := by
+    rw [hdim]
+    change ((82575 : ℕ) : ℝ) / (2 ^ 17 : ℝ) ≤
+      1 - Real.sqrt (((2 ^ 14 : ℕ) : ℝ) / (2 ^ 17 : ℝ)) - 1 / 100
+    rw [hrate]
+    have hsqrt : Real.sqrt (1 / 8 : ℝ) ≤ 36 / 100 :=
+      Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    linarith [(by norm_num : ((82575 : ℕ) : ℝ) / (2 ^ 17 : ℝ) ≤ 1 - 36 / 100 - 1 / 100)]
+  have hadm := withinBCSProverQueries_mkBatchCheater params 5
+    (encodeBinomialExt4LE 32 babyBearP) badStmt 256
+  have hsucc := friBatchBCS_romSoundness_succWithin_of_johnson_eta params 5 (e := 82575)
+    (η := 1 / 100) (by norm_num) he
+    (decodeBinomialExt4LE_leftInverse (w := 32) (p := babyBearP)
+      (W := (babyBearW : ZMod babyBearP)) (by decide)) 256 bud P hadm
+  have hpoq : params.proofOracleQueries = 5413 := proofOracleQueries_14_123 rfl rfl rfl fun _ => rfl
+  have hcardN : 10 ^ 36 ≤ Fintype.card BabyBearExt4 := by
+    rw [babyBearExt4_card]
+    norm_num [babyBearP]
+  have hε : max (Real.toNNReal (115200 * ((2 ^ 17 : ℝ) ^ 2) /
+        (((params.dim 0 : ℝ) / (2 ^ 17 : ℝ)) * ((1 / 100 : ℝ) ^ 6) *
+          (Fintype.card BabyBearExt4 : ℝ))))
+      (max ((friSmoothJohnsonEtaCommitBound params (1 / 100 : ℝ) : ℝ≥0) /
+          (Fintype.card BabyBearExt4 : ℝ≥0))
+        ((((2 ^ 17 - 82575 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) ^ 123)) ≤ 1 / 68 := by
+    refine max_le ?_ (max_le ?_ ?_)
+    · rw [Real.toNNReal_le_iff_le_coe, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat, hdim,
+        hrate]
+      exact (div_le_div_of_nonneg_left (by norm_num) (by norm_num)
+        (mul_le_mul_of_nonneg_left ((Nat.cast_le (α := ℝ)).mpr hcardN) (by norm_num))).trans
+        (by norm_num)
+    · have hB : friSmoothJohnsonEtaCommitBound params (1 / 100 : ℝ) ≤ 10 ^ 30 :=
+        Nat.floor_le_of_le (by
+          rw [hdim, show params.firstStepLog = 1 from rfl]
+          change 115200 * ((2 ^ 17 - 2 ^ (17 - 1) : ℕ) : ℝ) * ((2 ^ 17 : ℝ) ^ 2) /
+              (((2 ^ 14 : ℕ) : ℝ) * ((1 / 100 : ℝ) ^ 6)) ≤ ((10 ^ 30 : ℕ) : ℝ)
+          rw [show 2 ^ 17 - 2 ^ (17 - 1) = 65536 by decide]
+          norm_num)
+      simpa only [Nat.cast_ofNat] using
+        nnreal_div_le_of_mul_le Fintype.card_pos (by decide : 0 < 68)
+          ((Nat.mul_le_mul_right 68 hB).trans ((by norm_num : 10 ^ 30 * 68 ≤ 10 ^ 36).trans hcardN))
+    · have hbase : (((2 ^ 17 - 82575 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) ≤ (3 / 8 : ℝ≥0) := by
+        rw [show 2 ^ 17 - 82575 - 1 = 48496 by decide]
+        exact_mod_cast (by norm_num : ((48496 : ℝ) / ((2 ^ 17 : ℕ) : ℝ)) ≤ 3 / 8)
+      exact ((pow_le_pow_left₀ zero_le hbase 123).trans
+        (pow_le_pow_of_le_one zero_le (by exact_mod_cast (by norm_num : (3 / 8 : ℝ) ≤ 1))
+          (by decide : 5 ≤ 123))).trans
+        (by exact_mod_cast (by norm_num : ((3 / 8 : ℝ) ^ 5) ≤ 1 / 68))
+  refine ⟨not_mem_batchProximityLang_of_monomial_term params badStmt 0
+      (by funext s; simp only [badStmt, ↓reduceIte]) (by rw [hdim]; decide),
+    hadm, hsucc,
+    bcsROMError_lt_one_of_rbr (card_friBatchChal_ge 5) (by dsimp only [bud]; rw [hpoq]; decide) hε⟩
+
+/-- Codec wiring witness for `KoalaBearExt4` into `friBatchBCS_romSoundness_succWithin_of_unique`.
+-/
+example :
+    let params := koalaBearExt4FRIParams 17 14 (fun _ => 1) 1 123 (by decide) (fun _ => le_rfl)
+      (by rw [friCumLog_const_one le_rfl]; omega) le_rfl
+      (by rw [friCumLog_const_one le_rfl]; norm_num)
+    Game.SuccWithin
+      (fun (P : ∀ _ : ℕ, OracleComp (BCSROMSpec (FRIBatchStmt KoalaBearExt4 17 5)
+            (FRIBatchChal KoalaBearExt4 17 123 5))
+          (FRIBatchStmt KoalaBearExt4 17 5 × BCSProof 16 KoalaBearExt4)) σ =>
+        bcsSoundnessGame (friSmoothBatchIOP params 5) (encodeBinomialExt4LE 32 koalaBearP)
+          (params.batchProximityLang 5 57343) (P σ) σ)
+      (WithinBCSProverQueries (fun _ => friSmoothBatchIOP params 5)
+        (fun _ => encodeBinomialExt4LE 32 koalaBearP))
+      (fun σ b => bcsROMError 16 σ (Fintype.card (FRIBatchChal KoalaBearExt4 17 123 5))
+        b.fsQueries (b.mtQueries + b.verQueries)
+        (max (((2 ^ 17 : ℕ) : ℝ≥0) / (Fintype.card KoalaBearExt4 : ℝ≥0))
+          ((((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) ^ 123))) := by
+  intro params
+  exact friBatchBCS_romSoundness_succWithin_of_unique params 5 (e := 57343)
+    (by rw [dim0_of_stepLog_one rfl rfl]; decide)
+    (decodeBinomialExt4LE_leftInverse (w := 32) (p := koalaBearP)
+      (W := (koalaBearW : ZMod koalaBearP)) (by decide))
+
+end SmallPrimeBCSROM
 
 end CslibFrontierTests.Crypto.FRIBatchSoundness

@@ -38,9 +38,12 @@ non-vacuity query-round lower-bound separation (`not_friIOP_interactiveGame_succ
   `Cslib.Crypto.Protocols.FRI.friBCS_romSoundness_succWithin_of_johnson`: concrete `Game.SuccWithin`
   compiled BCS-FRI ROM soundness bounds indexed by Merkle digest length `σ` under
   `WithinBCSProverQueries`.
-* `Cslib.Crypto.Protocols.FRI.friBatchBCS_romSoundness_succWithin_of_johnson`: concrete
-  `Game.SuccWithin` bound for compiled batched BCS-FRI (`friSmoothBatchIOP`) under
-  `WithinBCSProverQueries`.
+* `Cslib.Crypto.Protocols.FRI.friBatchBCS_romSoundness_succWithin_of_johnson`,
+  `Cslib.Crypto.Protocols.FRI.friBatchBCS_romSoundness_succWithin_of_unique`,
+  `Cslib.Crypto.Protocols.FRI.friBatchBCS_romSoundness_succWithin_of_johnson_eta`: concrete
+  `Game.SuccWithin` bounds for compiled batched BCS-FRI (`friSmoothBatchIOP`) under
+  `WithinBCSProverQueries` across the Johnson, unique-decoding, and conjecture-free Johnson `η`-gap
+  regimes.
 * `Cslib.Crypto.Protocols.FRI.friIOP_family_interactiveGame_succWithin_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friBCS_family_romSoundness_succWithin_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friIOP_family_indistinguishable_of_johnson`,
@@ -207,6 +210,45 @@ section Batched
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
 
+private theorem friBatchBCS_romSoundness_of_rbr
+    (params : FRISmoothParams F) (t e : ℕ) (ε_rbr : ℝ≥0)
+    (hescape : ∀ stmt ∉ params.batchProximityLang t e, ∀ pref π,
+      friSmoothBatchDoomed params t (2 ^ params.d - e - 1) stmt pref →
+      (PMF.uniformOfFintype (FRIBatchChal F params.d params.q t)).toOuterMeasure
+        {c | ¬ friSmoothBatchGoodStep params t (2 ^ params.d - e - 1) stmt pref π c} ≤
+      (ε_rbr : ℝ≥0∞))
+    {encSym : F → List Bool} {decSym : List Bool → F}
+    (hdec : Function.LeftInverse decSym encSym) :
+    Game.SuccWithin
+      (fun (P : ∀ _ : ℕ, OracleComp (BCSROMSpec (FRIBatchStmt F params.d t)
+            (FRIBatchChal F params.d params.q t))
+          (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)) σ =>
+        bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e)
+          (P σ) σ)
+      (WithinBCSProverQueries (fun _ => friSmoothBatchIOP params t) (fun _ => encSym))
+      (fun σ b => bcsROMError (params.m + 2) σ
+        (Fintype.card (FRIBatchChal F params.d params.q t)) b.fsQueries
+        (b.mtQueries + b.verQueries) ε_rbr) :=
+  (Game.indistinguishableWithin_pure_false_iff _ _ _).mp <|
+    bcsROMSoundness_within (fun _ => friSmoothBatchIOP params t)
+      (fun _ => params.batchProximityLang t e)
+      (fun _ => friSmoothBatchDoomed params t (2 ^ params.d - e - 1))
+      (fun _ => friSmoothBatchGoodStep params t (2 ^ params.d - e - 1))
+      (fun _ => friSmoothBatchIOP_rbrSound params t e)
+      (fun _ => ε_rbr) (fun _ => hescape)
+      (fun _ => encSym) (fun _ => decSym) (fun _ => hdec) (fun _ => 0) id
+
+omit [DecidableEq F] in
+private theorem coe_friSmoothRBRError_eq (params : FRISmoothParams F) (e B : ℕ) :
+    friSmoothRBRError params e B =
+      ((max ((B : ℝ≥0) / (Fintype.card F : ℝ≥0))
+        ((((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / ((2 ^ params.d : ℕ) : ℝ≥0)) ^
+          params.q) : ℝ≥0) : ℝ≥0∞) := by
+  have hF : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have h2d : ((2 ^ params.d : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.two_pow_pos _).ne'
+  rw [friSmoothRBRError, ENNReal.coe_max, ENNReal.coe_div hF, ENNReal.coe_pow, ENNReal.coe_div h2d]
+  simp only [ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat, Nat.cast_pow, Nat.cast_ofNat]
+
 private theorem friSmoothBatchRBREscape_of_johnson
     (params : FRISmoothParams F) (t : ℕ) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
     (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
@@ -224,7 +266,8 @@ private theorem friSmoothBatchRBREscape_of_johnson
     (weightedCurveGapBound_of_johnson params hmJ he)
 
 /-- Concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness in the Johnson-bound regime,
-indexed by Merkle digest length `σ` and `BCSProverBudget`. -/
+indexed by Merkle digest length `σ` and `BCSProverBudget`, given a symbol decoder `decSym` that is
+a left inverse on encoded symbols (`Function.LeftInverse decSym encSym`). -/
 theorem friBatchBCS_romSoundness_succWithin_of_johnson
     (params : FRISmoothParams F) (t : ℕ) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
     (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
@@ -244,20 +287,77 @@ theorem friBatchBCS_romSoundness_succWithin_of_johnson
           (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
             (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
           e (friSmoothJohnsonCommitBound params mJ)).toNNReal)) :=
-  (Game.indistinguishableWithin_pure_false_iff _ _ _).mp <|
-    bcsROMSoundness_within (fun _ => friSmoothBatchIOP params t)
-      (fun _ => params.batchProximityLang t e)
-      (fun _ => friSmoothBatchDoomed params t (2 ^ params.d - e - 1))
-      (fun _ => friSmoothBatchGoodStep params t (2 ^ params.d - e - 1))
-      (fun _ => friSmoothBatchIOP_rbrSound params t e)
-      (fun _ => (friSmoothBatchRBRError params
-        (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
-          (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
-        e (friSmoothJohnsonCommitBound params mJ)).toNNReal)
-      (fun _ x hx pref π hd => by
-        simpa only [ENNReal.coe_toNNReal (friSmoothBatchRBRError_ne_top params _ _ _)] using
-          friSmoothBatchRBREscape_of_johnson params t hmJ he x hx pref π hd)
-      (fun _ => encSym) (fun _ => decSym) (fun _ => hdec) (fun _ => 0) id
+  friBatchBCS_romSoundness_of_rbr params t e _ (fun x hx pref π hd => by
+    simpa only [ENNReal.coe_toNNReal (friSmoothBatchRBRError_ne_top params _ _ _)] using
+      friSmoothBatchRBREscape_of_johnson params t hmJ he x hx pref π hd) hdec
+
+/-- Concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness in the unconditional
+unique-decoding regime (`2 * e + params.dim 0 ≤ 2 ^ params.d`), indexed by Merkle digest length
+`σ` and `BCSProverBudget`, given a symbol decoder `decSym` that is a left inverse on encoded
+symbols (`Function.LeftInverse decSym encSym`). -/
+theorem friBatchBCS_romSoundness_succWithin_of_unique
+    (params : FRISmoothParams F) (t : ℕ) {e : ℕ}
+    (huniq : 2 * e + params.dim 0 ≤ 2 ^ params.d)
+    {encSym : F → List Bool} {decSym : List Bool → F}
+    (hdec : Function.LeftInverse decSym encSym) :
+    Game.SuccWithin
+      (fun (P : ∀ _ : ℕ, OracleComp (BCSROMSpec (FRIBatchStmt F params.d t)
+            (FRIBatchChal F params.d params.q t))
+          (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)) σ =>
+        bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e)
+          (P σ) σ)
+      (WithinBCSProverQueries (fun _ => friSmoothBatchIOP params t) (fun _ => encSym))
+      (fun σ b => bcsROMError (params.m + 2) σ
+        (Fintype.card (FRIBatchChal F params.d params.q t)) b.fsQueries
+        (b.mtQueries + b.verQueries)
+        (max (((2 ^ params.d : ℕ) : ℝ≥0) / (Fintype.card F : ℝ≥0))
+          ((((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / ((2 ^ params.d : ℕ) : ℝ≥0)) ^ params.q))) :=
+  friBatchBCS_romSoundness_of_rbr params t e _ (fun x hx pref π hd => by
+    refine (friSmoothBatchRBREscape_of_escape params t
+      (smoothBatchRound0Escape_of_unique params t huniq)
+      (weightedCurveGapBound_of_unique params huniq) x hx pref π hd).trans ?_
+    have hF : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    have h1 : (2 ^ params.d : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) =
+        ((((2 ^ params.d : ℕ) : ℝ≥0) / (Fintype.card F : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
+      rw [ENNReal.coe_div hF, ENNReal.coe_natCast, ENNReal.coe_natCast, Nat.cast_pow,
+        Nat.cast_ofNat]
+    rw [friSmoothBatchRBRError, coe_friSmoothRBRError_eq, h1, ENNReal.coe_max, ENNReal.coe_max]
+    exact max_le (le_max_left _ _) (max_le
+      ((ENNReal.coe_le_coe.mpr (div_le_div_of_nonneg_right
+        (Nat.cast_le.mpr (Nat.sub_le _ _)) (Nat.cast_nonneg _))).trans (le_max_left _ _))
+      (le_max_right _ _))) hdec
+
+/-- Concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness in the conjecture-free
+Johnson `η`-gap regime (`0 < η`, `(e : ℝ) / 2 ^ d ≤ 1 - √ρ - η`), indexed by Merkle digest length
+`σ` and `BCSProverBudget`, given a symbol decoder `decSym` that is a left inverse on encoded
+symbols (`Function.LeftInverse decSym encSym`). -/
+theorem friBatchBCS_romSoundness_succWithin_of_johnson_eta
+    (params : FRISmoothParams F) (t : ℕ) {e : ℕ} {η : ℝ} (hη : 0 < η)
+    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
+      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - η)
+    {encSym : F → List Bool} {decSym : List Bool → F}
+    (hdec : Function.LeftInverse decSym encSym) :
+    Game.SuccWithin
+      (fun (P : ∀ _ : ℕ, OracleComp (BCSROMSpec (FRIBatchStmt F params.d t)
+            (FRIBatchChal F params.d params.q t))
+          (FRIBatchStmt F params.d t × BCSProof (params.m + 2) F)) σ =>
+        bcsSoundnessGame (friSmoothBatchIOP params t) encSym (params.batchProximityLang t e)
+          (P σ) σ)
+      (WithinBCSProverQueries (fun _ => friSmoothBatchIOP params t) (fun _ => encSym))
+      (fun σ b => bcsROMError (params.m + 2) σ
+        (Fintype.card (FRIBatchChal F params.d params.q t)) b.fsQueries
+        (b.mtQueries + b.verQueries)
+        (max (Real.toNNReal (115200 * ((2 ^ params.d : ℝ) ^ 2) /
+            (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (η ^ 6) * (Fintype.card F : ℝ))))
+          (max ((friSmoothJohnsonEtaCommitBound params η : ℝ≥0) / (Fintype.card F : ℝ≥0))
+            ((((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / ((2 ^ params.d : ℕ) : ℝ≥0)) ^
+              params.q)))) :=
+  friBatchBCS_romSoundness_of_rbr params t e _ (fun x hx pref π hd => by
+    refine (friSmoothBatchRBREscape_of_escape params t
+      (smoothBatchRound0Escape_of_johnson_eta params t hη he)
+      (weightedCurveGapBound_of_johnson_eta params hη he) x hx pref π hd).trans_eq ?_
+    rw [friSmoothBatchRBRError, coe_friSmoothRBRError_eq, ENNReal.coe_max]
+    rfl) hdec
 
 end Batched
 

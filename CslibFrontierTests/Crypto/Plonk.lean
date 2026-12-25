@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.FRI.SmallPrimeFields
 import CslibFrontier.Crypto.Protocols.Plonk.Concrete
 import CslibFrontier.Crypto.Protocols.Plonk.PermutationArgument
 import CslibFrontier.Probability.PMF.UniformBound
@@ -42,6 +43,11 @@ External-module tests for `CslibFrontier.Crypto.Protocols.Plonk` (compiled witho
 5. **General `m = 4`-column permutation argument (`Plonk.PermutationArgument`) over `ZMod 17`**:
    completeness (`≤ 8 / 17 < 1`), adaptive soundness (`≤ 8 / 17 < 1`), colliding coset-shift
    forgery (`Game.advantage = 1`), and dropped boundary-check forgery (`Z ≡ 0`, `= 1`).
+6. **Cyclic 1024-gate multiplication-gate circuit over `GoldilocksExt2`**: `Nat.powMod`-certified
+   coset-tag injectivity for `[1, 7, 49]`, concrete `Game.SuccWithin` soundness
+   (`7170 / goldilocksP ^ 2 < 1`) exercised on an explicitly admitted `WithinDegree` prover whose
+   extracted witness fails the multiplication gate (`¬ PlonkSat`), independent cyclic copy-only
+   failure (`b_1023 = a_0`), and honest `plonkPIOP_complete` completeness.
 -/
 
 set_option linter.privateModule false
@@ -825,3 +831,208 @@ example :
   simpa using hs
 
 end PermutationArgumentWitness
+
+section CyclicGoldilocksWitness
+
+open Cslib.Crypto.Protocols.FRI
+
+private def cyclicCopyPerm (n : ℕ) [NeZero n] : Equiv.Perm (Fin 3 × Fin n) where
+  toFun
+    | (0, i) => (1, i - 1)
+    | (1, i) => (0, i + 1)
+    | (2, i) => (2, i)
+  invFun
+    | (0, i) => (1, i - 1)
+    | (1, i) => (0, i + 1)
+    | (2, i) => (2, i)
+  left_inv p := by
+    rcases p with ⟨r, i⟩
+    fin_cases r
+    · simp only [Fin.isValue, Fin.zero_eta, sub_add_cancel]
+    · simp only [Fin.isValue, Fin.mk_one, add_sub_cancel_right]
+    · rfl
+  right_inv p := by
+    rcases p with ⟨r, i⟩
+    fin_cases r
+    · simp only [Fin.isValue, Fin.zero_eta, sub_add_cancel]
+    · simp only [Fin.isValue, Fin.mk_one, add_sub_cancel_right]
+    · rfl
+
+private def cyclicMulPlonkCircuit (F : Type*) [CommRing F] (n : ℕ) [NeZero n] :
+    PlonkCircuit F n where
+  qL := fun _ => 0
+  qR := fun _ => 0
+  qO := fun _ => -1
+  qM := fun _ => 1
+  qC := fun _ => 0
+  σ := cyclicCopyPerm n
+
+private def goldilocksCosetK (r : Fin 3) : GoldilocksExt2 :=
+  algebraMap (ZMod goldilocksP) GoldilocksExt2
+    (match r with | ⟨0, _⟩ => 1 | ⟨1, _⟩ => 7 | ⟨2, _⟩ => 49)
+
+private theorem zmod_pow_ne_of_powMod {a b e p : ℕ}
+    (hne : Nat.powMod a e p ≠ Nat.powMod b e p) :
+    (a : ZMod p) ^ e ≠ (b : ZMod p) ^ e := fun h => by
+  rw [← Nat.cast_pow, ← Nat.cast_pow, ZMod.natCast_eq_natCast_iff',
+    ← Nat.powMod_def, ← Nat.powMod_def] at h
+  exact hne h
+
+private theorem goldilocks_pow1024_distinct :
+    ((1 : ZMod goldilocksP) ^ 1024 ≠ (7 : ZMod goldilocksP) ^ 1024) ∧
+    ((1 : ZMod goldilocksP) ^ 1024 ≠ (49 : ZMod goldilocksP) ^ 1024) ∧
+    ((7 : ZMod goldilocksP) ^ 1024 ≠ (49 : ZMod goldilocksP) ^ 1024) := by
+  have h17 : ((1 : ℕ) : ZMod goldilocksP) ^ 1024 ≠ ((7 : ℕ) : ZMod goldilocksP) ^ 1024 :=
+    zmod_pow_ne_of_powMod (by decide +kernel)
+  have h149 : ((1 : ℕ) : ZMod goldilocksP) ^ 1024 ≠ ((49 : ℕ) : ZMod goldilocksP) ^ 1024 :=
+    zmod_pow_ne_of_powMod (by decide +kernel)
+  have h749 : ((7 : ℕ) : ZMod goldilocksP) ^ 1024 ≠ ((49 : ℕ) : ZMod goldilocksP) ^ 1024 :=
+    zmod_pow_ne_of_powMod (by decide +kernel)
+  simpa only [Nat.cast_one, Nat.cast_ofNat] using ⟨h17, h149, h749⟩
+
+private theorem goldilocksCosetTag_injective :
+    Function.Injective (tag (n := 1024) goldilocksCosetK (goldilocksExt2TwoAdicRoot 10)) := by
+  have hω : IsPrimitiveRoot (goldilocksExt2TwoAdicRoot 10) 1024 :=
+    goldilocksExt2_twoAdicRoot_isPrimitiveRoot (by decide)
+  have hωpow : (goldilocksExt2TwoAdicRoot 10) ^ 1024 = 1 := hω.pow_eq_one
+  intro ⟨r₁, i₁⟩ ⟨r₂, i₂⟩ heq
+  simp only [tag] at heq
+  have hpow : (goldilocksCosetK r₁) ^ 1024 = (goldilocksCosetK r₂) ^ 1024 := by
+    have h1 := congrArg (· ^ 1024) heq
+    rw [mul_pow, mul_pow, ← pow_mul, mul_comm i₁.val, pow_mul, hωpow, one_pow, mul_one,
+      ← pow_mul, mul_comm i₂.val, pow_mul, hωpow, one_pow, mul_one] at h1
+    exact h1
+  have hr : r₁ = r₂ := by
+    obtain ⟨h17, h149, h749⟩ := goldilocks_pow1024_distinct
+    dsimp only [goldilocksCosetK] at hpow
+    rw [← map_pow, ← map_pow] at hpow
+    have hbase := QuadraticAlgebra.algebraMap_injective hpow
+    fin_cases r₁ <;> fin_cases r₂
+    · rfl
+    · exact absurd hbase h17
+    · exact absurd hbase h149
+    · exact absurd hbase.symm h17
+    · rfl
+    · exact absurd hbase h749
+    · exact absurd hbase.symm h149
+    · exact absurd hbase.symm h749
+    · rfl
+  subst hr
+  have hk_ne : goldilocksCosetK r₁ ≠ 0 := by
+    dsimp only [goldilocksCosetK]
+    intro h0
+    have hbase := QuadraticAlgebra.algebraMap_injective (h0.trans (map_zero _).symm)
+    fin_cases r₁ <;> exact absurd hbase (by decide)
+  have hωeq : goldilocksExt2TwoAdicRoot 10 ^ i₁.val = goldilocksExt2TwoAdicRoot 10 ^ i₂.val :=
+    mul_left_cancel₀ hk_ne heq
+  exact Prod.ext rfl (Fin.ext (hω.pow_inj i₁.isLt i₂.isLt hωeq))
+
+private theorem goldilocks_plonkPIOP_succWithin {Resource : Type*}
+    {Within : ℕ → Resource → PlonkPIOPProver (fun _ => GoldilocksExt2) (fun _ => 1024) → Prop}
+    (hdeg : ∀ m r P, Within m r P → ∀ st ∈ (P.prove m).support, st.WithinDegree) :
+    Game.SuccWithin
+      (plonkPIOPSoundnessGame (fun _ => cyclicMulPlonkCircuit GoldilocksExt2 1024)
+        (fun _ => goldilocksCosetK) (fun _ => goldilocksExt2TwoAdicRoot 10))
+      Within
+      (fun _ _ => (7170 : ℝ≥0) / ((goldilocksP ^ 2 : ℕ) : ℝ≥0)) := by
+  have h := succWithin_plonkPIOPSoundnessGame
+    (F := fun _ => GoldilocksExt2) (N := fun _ => 1024)
+    (fun _ => cyclicMulPlonkCircuit GoldilocksExt2 1024)
+    (fun _ => goldilocksCosetK) (fun _ => goldilocksExt2TwoAdicRoot 10) (Within := Within)
+    (fun m r P hw => ⟨goldilocksExt2_twoAdicRoot_isPrimitiveRoot (by decide),
+      goldilocksCosetTag_injective, hdeg m r P hw⟩)
+  simpa only [goldilocksExt2_card, show ((7 * 1024 + 2 : ℕ) : ℝ≥0) = 7170 by norm_num] using h
+
+/-- Concrete `GoldilocksExt2` PLONK admission-boundary witness: an explicitly admitted
+`WithinDegree` prover emitting constant polynomials `(1, 1, 0)` whose extracted witness passes
+copy constraints but fails the multiplication gate (`¬ PlonkSat`), with `Game.SuccWithin` bound
+`7170 / goldilocksP ^ 2 < 1`. -/
+example :
+    let stBad : PlonkPIOPStrategy GoldilocksExt2 1024 := ⟨1, 1, 0, fun _ _ => 0, fun _ _ _ => 0⟩
+    let PBad : PlonkPIOPProver (fun _ => GoldilocksExt2) (fun _ => 1024) :=
+      ⟨fun _ => PMF.pure stBad⟩
+    let WithinDeg : ℕ → Unit →
+        PlonkPIOPProver (fun _ => GoldilocksExt2) (fun _ => 1024) → Prop :=
+      fun m _ P => ∀ st ∈ (P.prove m).support, st.WithinDegree
+    WithinDeg 0 () PBad ∧
+      ¬ PlonkSat (cyclicMulPlonkCircuit GoldilocksExt2 1024)
+          (stBad.witness (goldilocksExt2TwoAdicRoot 10)) ∧
+      PlonkCopySat (cyclicMulPlonkCircuit GoldilocksExt2 1024)
+          (stBad.witness (goldilocksExt2TwoAdicRoot 10)) ∧
+      Game.succProbability
+        (plonkPIOPSoundnessGame (fun _ => cyclicMulPlonkCircuit GoldilocksExt2 1024)
+          (fun _ => goldilocksCosetK) (fun _ => goldilocksExt2TwoAdicRoot 10) PBad 0) ≤
+        (7170 : ℝ≥0) / ((goldilocksP ^ 2 : ℕ) : ℝ≥0) ∧
+      (7170 : ℝ≥0) / ((goldilocksP ^ 2 : ℕ) : ℝ≥0) < 1 := by
+  intro stBad PBad WithinDeg
+  have hadm : WithinDeg 0 () PBad := by
+    intro st hst
+    rw [show PBad.prove 0 = PMF.pure stBad from rfl, PMF.support_pure, Set.mem_singleton_iff]
+      at hst
+    subst hst
+    refine ⟨by simp only [stBad, natDegree_one, Nat.zero_le],
+      by simp only [stBad, natDegree_one, Nat.zero_le],
+      by simp only [stBad, natDegree_zero, Nat.zero_le],
+      fun _ _ => by simp only [stBad, natDegree_zero, Nat.zero_le],
+      fun _ _ _ => by simp only [stBad, natDegree_zero, Nat.zero_le]⟩
+  have hcopy : PlonkCopySat (cyclicMulPlonkCircuit GoldilocksExt2 1024)
+      (stBad.witness (goldilocksExt2TwoAdicRoot 10)) := by
+    rintro ⟨r, i⟩
+    fin_cases r
+    · simp only [cyclicMulPlonkCircuit, cyclicCopyPerm, Equiv.coe_fn_mk, wireVal,
+        PlonkPIOPStrategy.witness, stBad, eval_one]
+    · simp only [cyclicMulPlonkCircuit, cyclicCopyPerm, Equiv.coe_fn_mk, wireVal,
+        PlonkPIOPStrategy.witness, stBad, eval_one]
+    · simp only [cyclicMulPlonkCircuit, cyclicCopyPerm, Equiv.coe_fn_mk, wireVal,
+        PlonkPIOPStrategy.witness, stBad, eval_zero]
+  have hunsat : ¬ PlonkSat (cyclicMulPlonkCircuit GoldilocksExt2 1024)
+      (stBad.witness (goldilocksExt2TwoAdicRoot 10)) := by
+    intro h
+    have hg := h.1 0
+    simp only [cyclicMulPlonkCircuit, PlonkPIOPStrategy.witness, stBad, eval_one, eval_zero,
+      zero_mul, one_mul, mul_zero, add_zero, zero_add] at hg
+    exact one_ne_zero hg
+  have hlt : 7170 < goldilocksP ^ 2 :=
+    lt_trans (by decide : 7170 < 100 ^ 2) (Nat.pow_lt_pow_left (by decide) (by decide))
+  refine ⟨hadm, hunsat, hcopy,
+    goldilocks_plonkPIOP_succWithin (Within := WithinDeg) (fun _ _ _ h => h) 0 () PBad hadm,
+    (div_lt_one (Nat.cast_pos.mpr (by omega))).mpr
+      (by simpa only [Nat.cast_ofNat] using (Nat.cast_lt (α := ℝ≥0)).mpr hlt)⟩
+
+/-- Independent valid witness and cyclic copy-only failure (`b_1023 = 0 ≠ 1 = a_0`) on
+`cyclicMulPlonkCircuit GoldilocksExt2 1024`. -/
+example :
+    let C := cyclicMulPlonkCircuit GoldilocksExt2 1024
+    let wSat : PlonkWitness GoldilocksExt2 1024 := ⟨fun _ => 1, fun _ => 1, fun _ => 1⟩
+    let wBadCopy : PlonkWitness GoldilocksExt2 1024 :=
+      ⟨fun i => if i = 0 then 1 else 0, fun _ => 0, fun _ => 0⟩
+    PlonkSat C wSat ∧ (PlonkGateSat C wBadCopy ∧ ¬ PlonkCopySat C wBadCopy) := by
+  refine ⟨⟨fun _ => by dsimp only [cyclicMulPlonkCircuit]; ring,
+      fun ⟨r, _⟩ => by fin_cases r <;> rfl⟩,
+    ⟨fun _ => by dsimp only [cyclicMulPlonkCircuit]; ring, fun h => ?_⟩⟩
+  have hc := h (0, 0)
+  simp only [cyclicMulPlonkCircuit, cyclicCopyPerm, Equiv.coe_fn_mk, wireVal, ↓reduceIte] at hc
+  exact zero_ne_one hc
+
+/-- Honest `plonkPIOP_complete` witness for `cyclicMulPlonkCircuit GoldilocksExt2 1024`. -/
+example (w : PlonkWitness GoldilocksExt2 1024)
+    (hgate : PlonkGateSat (cyclicMulPlonkCircuit GoldilocksExt2 1024) w)
+    (hcopy : PlonkCopySat (cyclicMulPlonkCircuit GoldilocksExt2 1024) w)
+    (β γ α : GoldilocksExt2)
+    (hden : ∀ p : Fin 3 × Fin 1024,
+      wireVal w p + β * tag goldilocksCosetK (goldilocksExt2TwoAdicRoot 10)
+        ((cyclicMulPlonkCircuit GoldilocksExt2 1024).σ p) + γ ≠ 0) :
+    let C := cyclicMulPlonkCircuit GoldilocksExt2 1024
+    let ω := goldilocksExt2TwoAdicRoot 10
+    let a := subgroupInterp 1024 ω w.a
+    let b := subgroupInterp 1024 ω w.b
+    let c := subgroupInterp 1024 ω w.c
+    let Z := plonkGrandProd goldilocksCosetK ω C.σ w β γ
+    (Polynomial.X ^ 1024 - 1) ∣ plonkAggPoly C goldilocksCosetK ω a b c Z β γ α ∧
+      plonkQuotPoly C goldilocksCosetK ω a b c Z β γ α * (Polynomial.X ^ 1024 - 1) =
+        plonkAggPoly C goldilocksCosetK ω a b c Z β γ α ∧
+      (plonkQuotPoly C goldilocksCosetK ω a b c Z β γ α).natDegree ≤ 3 * 1024 - 1 :=
+  plonkPIOP_complete (cyclicMulPlonkCircuit GoldilocksExt2 1024) goldilocksCosetK
+    (goldilocksExt2_twoAdicRoot_isPrimitiveRoot (by decide)) w hgate hcopy β γ α hden
+
+end CyclicGoldilocksWitness

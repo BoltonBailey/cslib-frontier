@@ -73,11 +73,12 @@ outside the box") polynomial protocols across three layers:
 * `Cslib.Crypto.Protocols.FRI.constraintDegBound`, `Cslib.Crypto.Protocols.FRI.polyDegreeChunk`:
   tight univariate degree bound for masked multivariate constraints and degree-`(k + 1)` chunk
   decomposition of composition quotients.
-* `Cslib.Crypto.Protocols.FRI.DeepALISystem`, `Cslib.Crypto.Protocols.FRI.DeepALIOpening`,
+* `Cslib.Crypto.Protocols.FRI.DeepALISystem`, `Cslib.Crypto.Protocols.FRI.deepALIBadOodSet`,
+  `Cslib.Crypto.Protocols.FRI.deepALIOodDom`, `Cslib.Crypto.Protocols.FRI.DeepALIOpening`,
   `Cslib.Crypto.Protocols.FRI.DeepALIProver`, `Cslib.Crypto.Protocols.FRI.deepALIGame`,
-  `Cslib.Crypto.Protocols.FRI.honestDeepALIProver`: masked algebraic constraint system,
-  out-of-domain opening record, adaptive prover strategy, interactive DEEP-ALI + batched FRI game,
-  and honest prover.
+  `Cslib.Crypto.Protocols.FRI.honestDeepALIProver`: masked algebraic constraint system, candidate
+  out-of-domain sampling domain builder (safe for nonzero zerofiers), out-of-domain opening record,
+  adaptive prover strategy, interactive DEEP-ALI + batched FRI game, and honest prover.
 
 ## Main results
 
@@ -99,6 +100,12 @@ outside the box") polynomial protocols across three layers:
   `Cslib.Crypto.Protocols.FRI.DeepALISystem.prod_X_sub_C_dvd_evalMaskPoly_iff`: exact chunk
   reconstruction, tight masked-constraint degree bound, and pointwise subgroup/root-set constraint
   characterization.
+* `Cslib.Crypto.Protocols.FRI.card_deepALIBadOodSet_le`,
+  `Cslib.Crypto.Protocols.FRI.card_deepALIOodDom_ge`,
+  `Cslib.Crypto.Protocols.FRI.deepALIOodDom_avoids_coset`,
+  `Cslib.Crypto.Protocols.FRI.deepALIOodDom_avoids_mask`,
+  `Cslib.Crypto.Protocols.FRI.deepALIOodDom_avoids_zerofier`: cardinality and avoidance bounds for
+  the canonical out-of-domain sampling set `deepALIOodDom`.
 * `Cslib.Crypto.Protocols.FRI.deepALIGame_honest_eq_pure_true`: perfect completeness of DEEP-ALI
   composed with smooth batched FRI.
 * `Cslib.Crypto.Protocols.FRI.exists_polys_of_batchStmt_mem_proximityLang`,
@@ -525,6 +532,134 @@ structure DeepALISystem (F : Type) [Field F] (w M c_num q_extra : ℕ) where
     cosetEval params.g params.ω params.d 0 s ≠ maskShift u * z
   /-- No zerofier vanishes on `oodDom`. -/
   hood_zerofier : ∀ z ∈ oodDom, ∀ m : Fin c_num, (zerofier m).eval z ≠ 0
+
+/-- Excluded out-of-domain points for a `DeepALISystem`: the evaluation coset `L₀`, inverse-shifted
+cosets `(maskShift u)⁻¹ • L₀` for every nonzero `maskShift u` (zero shifts are skipped rather than
+excluding `0`, since `0 ∉ L₀` already holds by `cosetEval_ne_zero`), and the roots of every
+zerofier `zerofier m`.
+
+Because `Polynomial.roots (0 : F[X]) = 0`, `deepALIBadOodSet` only records roots of nonzero
+zerofiers (`zerofier m ≠ 0`); a zero zerofier vanishes identically and cannot be avoided. -/
+noncomputable def deepALIBadOodSet {F : Type} [Field F] [DecidableEq F]
+    {M c_num : ℕ} (params : FRISmoothParams F) (maskShift : Fin M → F)
+    (zerofier : Fin c_num → F[X]) : Finset F :=
+  (Finset.univ.image (cosetEval params.g params.ω params.d 0) ∪
+    Finset.univ.biUnion fun u : Fin M =>
+      if maskShift u = 0 then ∅
+      else
+        Finset.univ.image fun s : Fin (2 ^ params.d) =>
+          (maskShift u)⁻¹ * cosetEval params.g params.ω params.d 0 s) ∪
+    Finset.univ.biUnion fun m : Fin c_num => (zerofier m).roots.toFinset
+
+/-- Upper bound on the cardinality of `deepALIBadOodSet`. -/
+theorem card_deepALIBadOodSet_le {F : Type} [Field F] [DecidableEq F]
+    {M c_num : ℕ} (params : FRISmoothParams F) (maskShift : Fin M → F)
+    (zerofier : Fin c_num → F[X]) :
+    (deepALIBadOodSet params maskShift zerofier).card ≤
+      (1 + M) * 2 ^ params.d + ∑ m : Fin c_num, (zerofier m).natDegree := by
+  unfold deepALIBadOodSet
+  refine ((Finset.card_union_le _ _).trans
+    (Nat.add_le_add_right (Finset.card_union_le _ _) _)).trans ?_
+  rw [Nat.add_mul, one_mul]
+  refine Nat.add_le_add (Nat.add_le_add ?_ ?_) ?_
+  · exact Finset.card_image_le.trans_eq
+      (by simp only [Finset.card_univ, Fintype.card_fin, Nat.sub_zero])
+  · refine Finset.card_biUnion_le.trans <|
+      (Finset.sum_le_sum (g := fun _ => 2 ^ params.d) fun u _ => ?_).trans_eq ?_
+    · split_ifs
+      · simp only [Finset.card_empty, Nat.zero_le]
+      · exact Finset.card_image_le.trans_eq (by simp only [Finset.card_univ, Fintype.card_fin])
+    · simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  · exact Finset.card_biUnion_le.trans <|
+      Finset.sum_le_sum fun m _ => Polynomial.card_roots_toFinset_le (zerofier m)
+
+/-- Candidate out-of-domain sampling set `Finset.univ \ deepALIBadOodSet` (safe for nonzero
+zerofiers). Every `z ∈ deepALIOodDom` avoids `L₀` (`deepALIOodDom_avoids_coset`), satisfies
+`maskShift u * z ∉ L₀` for every shift including zero shifts (`deepALIOodDom_avoids_mask`), and
+avoids the roots of every **nonzero** zerofier (`deepALIOodDom_avoids_zerofier`). Because
+`Polynomial.roots (0 : F[X]) = 0`, any caller using `deepALIOodDom` as `DeepALISystem.oodDom` must
+separately verify `zerofier m ≠ 0` (for instance via `Monic`). -/
+noncomputable def deepALIOodDom {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {M c_num : ℕ} (params : FRISmoothParams F) (maskShift : Fin M → F)
+    (zerofier : Fin c_num → F[X]) : Finset F :=
+  Finset.univ \ deepALIBadOodSet params maskShift zerofier
+
+/-- Lower bound on `(deepALIOodDom params maskShift zerofier).card`. Positivity of this bound
+establishes `deepALIOodDom.Nonempty`, but does not by itself certify zerofier non-vanishing unless
+every `zerofier m ≠ 0` (since `Polynomial.roots (0 : F[X]) = 0`). -/
+theorem card_deepALIOodDom_ge {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {M c_num : ℕ} (params : FRISmoothParams F) (maskShift : Fin M → F)
+    (zerofier : Fin c_num → F[X]) :
+    Fintype.card F - ((1 + M) * 2 ^ params.d + ∑ m : Fin c_num, (zerofier m).natDegree) ≤
+      (deepALIOodDom params maskShift zerofier).card := by
+  rw [deepALIOodDom, Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ]
+  exact Nat.sub_le_sub_left (card_deepALIBadOodSet_le params maskShift zerofier) _
+
+/-- Every point `z ∈ deepALIOodDom` avoids the FRI evaluation coset `L₀`. -/
+theorem deepALIOodDom_avoids_coset {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {M c_num : ℕ} (params : FRISmoothParams F) (maskShift : Fin M → F)
+    (zerofier : Fin c_num → F[X]) {z : F} (hz : z ∈ deepALIOodDom params maskShift zerofier)
+    (s : Fin (2 ^ params.d)) :
+    cosetEval params.g params.ω params.d 0 s ≠ z := by
+  intro heq
+  rw [deepALIOodDom, Finset.mem_sdiff] at hz
+  apply hz.2
+  unfold deepALIBadOodSet
+  refine Finset.mem_union_left _ (Finset.mem_union_left _ ?_)
+  exact Finset.mem_image.mpr ⟨s, Finset.mem_univ s, heq⟩
+
+/-- Every point `z ∈ deepALIOodDom` satisfies `maskShift u * z ∉ L₀`. -/
+theorem deepALIOodDom_avoids_mask {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {M c_num : ℕ} (params : FRISmoothParams F) (maskShift : Fin M → F)
+    (zerofier : Fin c_num → F[X]) {z : F} (hz : z ∈ deepALIOodDom params maskShift zerofier)
+    (u : Fin M) (s : Fin (2 ^ params.d)) :
+    cosetEval params.g params.ω params.d 0 s ≠ maskShift u * z := by
+  intro heq
+  by_cases hu : maskShift u = 0
+  · rw [hu, zero_mul] at heq
+    exact cosetEval_ne_zero params.hg params.hω (Nat.zero_le params.d) s heq
+  · rw [deepALIOodDom, Finset.mem_sdiff] at hz
+    apply hz.2
+    unfold deepALIBadOodSet
+    refine Finset.mem_union_left _ (Finset.mem_union_right _ ?_)
+    refine Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ u, ?_⟩
+    simp only [hu, ↓reduceIte]
+    refine Finset.mem_image.mpr ⟨s, Finset.mem_univ s, ?_⟩
+    rw [heq, ← mul_assoc, inv_mul_cancel₀ hu, one_mul]
+
+/-- Every point `z ∈ deepALIOodDom` avoids all roots of any nonzero zerofier `zerofier m`. -/
+theorem deepALIOodDom_avoids_zerofier {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {M c_num : ℕ} (params : FRISmoothParams F) (maskShift : Fin M → F)
+    (zerofier : Fin c_num → F[X]) {z : F} (hz : z ∈ deepALIOodDom params maskShift zerofier)
+    {m : Fin c_num} (hzero : zerofier m ≠ 0) :
+    (zerofier m).eval z ≠ 0 := by
+  intro hev
+  rw [deepALIOodDom, Finset.mem_sdiff] at hz
+  apply hz.2
+  unfold deepALIBadOodSet
+  refine Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨m, Finset.mem_univ m, ?_⟩)
+  rw [Multiset.mem_toFinset, Polynomial.mem_roots hzero, Polynomial.IsRoot.def]
+  exact hev
+
+-- Zero-shift boundary witness: skipping zero mask shifts keeps `0` in `deepALIOodDom` whenever no
+-- zerofier vanishes at `0` (since `0 ∉ L₀` automatically via `cosetEval_ne_zero`).
+private example {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    (params : FRISmoothParams F) :
+    (0 : F) ∈ deepALIOodDom params (fun _ : Fin 1 => (0 : F))
+      (fun _ : Fin 1 => Polynomial.X - Polynomial.C (1 : F)) := by
+  rw [deepALIOodDom, Finset.mem_sdiff]
+  refine ⟨Finset.mem_univ 0, fun hbad => ?_⟩
+  unfold deepALIBadOodSet at hbad
+  rcases Finset.mem_union.mp hbad with hL | hZ
+  · rcases Finset.mem_union.mp hL with h0 | hSh
+    · obtain ⟨s, _, hs⟩ := Finset.mem_image.mp h0
+      exact cosetEval_ne_zero params.hg params.hω (Nat.zero_le params.d) s hs
+    · obtain ⟨_, _, hmem⟩ := Finset.mem_biUnion.mp hSh
+      simp only [↓reduceIte, Finset.notMem_empty] at hmem
+  · obtain ⟨_, _, hmem⟩ := Finset.mem_biUnion.mp hZ
+    rw [Multiset.mem_toFinset, Polynomial.mem_roots (X_sub_C_ne_zero (1 : F)),
+      Polynomial.IsRoot.def, eval_sub, eval_X, eval_C, zero_sub, neg_eq_zero] at hmem
+    exact one_ne_zero hmem
 
 namespace DeepALISystem
 

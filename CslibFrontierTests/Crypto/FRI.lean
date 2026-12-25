@@ -862,4 +862,12 @@ example :
       zero_le)
     le_rfl
 
+/-- For any smooth FRI parameter set with uniform `stepLog = fun _ => 1` and `kFinal = 1`, the
+initial Reed–Solomon dimension equals `2 ^ params.m`. -/
+public theorem dim0_of_stepLog_one {F : Type} [Field F] {params : FRISmoothParams F}
+    (hstep : params.stepLog = fun _ => 1) (hk : params.kFinal = 1) :
+    params.dim 0 = 2 ^ params.m := by
+  simp only [FRISmoothParams.dim, FRISmoothParams.totalLog, FRISmoothParams.cumLog, hk, hstep,
+    friCumLog_const_one le_rfl, friCumLog_zero, Nat.sub_zero, one_mul]
+
 end CslibFrontierTests.Crypto.FRI
