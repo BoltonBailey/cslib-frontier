@@ -40,6 +40,10 @@ be negative, and the retained cardinality may be smaller than the requested rank
 * `Finset.kthLargest_congr`: congruence under pointwise equality on `s`.
 * `Finset.kthLargest_preimage`: positive order statistics under an index embedding.
 * `Finset.lt_kthLargest_iff`, `Finset.le_kthLargest_iff`: the threshold characterizations.
+* `Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness`,
+  `Cslib.ForMathlib.Finset.kthLargest_eq_zero_of_forall_not_witness`: the `k`-th largest value
+  from an element reached or exceeded by at least `k` values and exceeded by fewer, or `0` without
+  one.
 * `Finset.kthLargest_le_of_lt_imp`: comparing ranks of two functions through a threshold.
 * `Finset.kthLargest_eq_of_eq_or_gt`: replacing values strictly above a bounded rank preserves it.
 * `Finset.kthLargest_le_kthLargest_add`, `Finset.abs_kthLargest_sub_kthLargest_le`: stability
@@ -135,6 +139,37 @@ theorem lt_kthLargest_iff (hk : 0 < k) (ht : 0 ≤ t) :
 theorem le_kthLargest_iff (hk : 0 < k) (ht : 0 < t) :
     t ≤ kthLargest k s h ↔ k ≤ #{x ∈ s | t ≤ h x} :=
   kthLargest_threshold_iff hk (not_le.mpr ht) fun h hle => h.trans hle
+
+/-- **A witness of the `k`-th largest value**: if the value of `x` is reached or exceeded by at
+least `k` values and exceeded by fewer than `k`, the `k`-th largest value is `h x`, or `0` if
+`h x` is negative. -/
+theorem _root_.Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness {x : α}
+    (hle : k ≤ #{w ∈ s | h x ≤ h w}) (hlt : #{w ∈ s | h x < h w} < k) :
+    kthLargest k s h = max 0 (h x) := by
+  have hk : 0 < k := Nat.zero_lt_of_lt hlt
+  refine le_antisymm (not_lt.mp fun hgt => ?_) (max_le kthLargest_nonneg ?_)
+  · refine not_le.mpr hlt (((lt_kthLargest_iff hk (le_max_left 0 (h x))).mp hgt).trans
+      (card_le_card fun w hw => ?_))
+    simp only [mem_filter] at hw ⊢
+    exact ⟨hw.1, (le_max_right _ _).trans_lt hw.2⟩
+  · rcases le_or_gt (h x) 0 with h0 | h0
+    · exact h0.trans kthLargest_nonneg
+    · exact (le_kthLargest_iff hk h0).mpr hle
+
+/-- **Without a witness** (`Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness`), the `k`-th
+largest value is `0`. -/
+theorem _root_.Cslib.ForMathlib.Finset.kthLargest_eq_zero_of_forall_not_witness (hk : 0 < k)
+    (hw : ∀ x ∈ s, k ≤ #{w ∈ s | h x ≤ h w} → k ≤ #{w ∈ s | h x < h w}) :
+    kthLargest k s h = 0 := by
+  refine le_antisymm (not_lt.mp fun hpos => ?_) kthLargest_nonneg
+  have hmem := max'_mem (insert 0 ((s.filter fun x => k ≤ #{w ∈ s | h x ≤ h w}).image h))
+    (insert_nonempty _ _)
+  rcases mem_insert.mp hmem with h0 | hmem
+  · exact hpos.ne' h0
+  · obtain ⟨x, hx, hxe⟩ := mem_image.mp hmem
+    obtain ⟨hxs, hxk⟩ := mem_filter.mp hx
+    have hxe' : h x = kthLargest k s h := hxe
+    exact (((lt_kthLargest_iff hk (hxe' ▸ hpos.le)).mpr (hw x hxs hxk))).ne hxe'
 
 /-- The support has fewer than `k` elements if each supported score reaches a
 threshold and reaching that threshold at the `k`-th score clears the support. -/
