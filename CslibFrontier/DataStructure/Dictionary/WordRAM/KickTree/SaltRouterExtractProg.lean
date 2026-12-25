@@ -178,26 +178,6 @@ private theorem ExtractSPrefPre.mono {w : ℕ} {pcx : SlotPayloadCtx} {s t : Mem
     ExtractSPrefPre w pcx t :=
   ⟨h.vba.mono hle, h.ptrB_le, h.fits_aux27⟩
 
-private theorem ExtractSPrefPre.arith {w : ℕ} {pcx : SlotPayloadCtx} {s : Memory.State}
-    (h : ExtractSPrefPre w pcx s) :
-    pcx.frp.w = w ∧ 65 ≤ pcx.rc.ell ∧ 27 < w ∧ 6 * pcx.rc.ell + 3 < w ∧
-      pcx.frp.b + 2 < w ∧ w < 2 ^ w ∧ 1 ≤ 2 ^ (6 * pcx.rc.ell) ∧
-      2 ^ (6 * pcx.rc.ell + 2) + (4 * pcx.rc.ell + 4) < 2 ^ w ∧
-      2 ^ (6 * pcx.rc.ell) < 2 ^ w ∧
-      (∀ fc r, fc < pcx.rc.numCubbies → r < 2 ^ (6 * pcx.rc.ell) →
-        fc * 2 ^ (6 * pcx.rc.ell) + r < 2 ^ w) := by
-  have henv := h.vba.1
-  have hell : 65 ≤ pcx.rc.ell := henv.ell_ge
-  have hb : 64 * pcx.rc.ell < pcx.frp.b := henv.ell_mul_lt_b
-  have hw : 64 * pcx.frp.b < w := henv.ptrBits_lt_w
-  have hp3 : 2 ^ (6 * pcx.rc.ell + 2 + 1) ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-  rw [Nat.pow_succ] at hp3
-  have hlt_p2 : 6 * pcx.rc.ell + 2 < 2 ^ (6 * pcx.rc.ell + 2) := Nat.lt_two_pow_self
-  refine ⟨henv.w_eq, hell, by omega, by omega, by omega, Nat.lt_two_pow_self,
-    Nat.one_le_two_pow, by omega, henv.sixEll_lt_two_pow_w, fun fc r hfc hr => ?_⟩
-  rw [Nat.mul_comm fc]
-  exact (Nat.mul_add_lt_mul_of_lt_of_lt (Nat.lt_succ_of_lt hfc) hr).trans henv.cubby_mul_lt_w
-
 /-! ### 2. Word-RAM programs and `RealizesBounded .exact` compilation -/
 
 private def maybeAppendSlotProg : ExtractSPrefInput × (ℕ × ℕ) → Memory.Prog ℕ
@@ -233,7 +213,7 @@ private theorem realizesBounded_maybeAppendSlot :
   all_goals
     rcases d with ⟨⟨fc, sPref, skipR, pcx⟩, ⟨raw, cnt⟩⟩
     dsimp only at *
-    obtain ⟨hwEq, _, _, _, _, _, _, _, _, hidx⟩ := h.arith
+    obtain ⟨hwEq, _, _, _, _, _, _, _, hidx⟩ := sPref_arith_of_env h.vba.1
     have hfit27 : pcx.rc.base + (pcx.rc.offAux0 + 27 * pcx.rc.regWords) +
         packedWords (2 ^ (6 * pcx.rc.ell + 2) + (4 * pcx.rc.ell + 4)) pcx.rc.ptrB w < 2 ^ w :=
       h.fits_aux27
@@ -245,7 +225,7 @@ private theorem realizesBounded_maybeAppendSlot :
     | omega
     | (have hxor : (raw &&& (2 ^ (6 * pcx.rc.ell) - 1)) ^^^ sPref < 2 ^ (6 * pcx.rc.ell) :=
          Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (by omega)
-       have := hidx fc _ (by omega) hxor
+       have := hidx fc (by omega)
        omega)
 
 private def extractMode2StepProg (x : (ExtractSPrefInput × Mode2UnpackOut) × (ℕ × ℕ)) :
@@ -277,7 +257,7 @@ private theorem realizesBounded_extractMode2Step :
     rcases d with ⟨⟨inp, u⟩, ⟨hIdx, cnt⟩⟩
     dsimp only at *
     have ⟨_, hv, _, _⟩ := h.vba
-    obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := h.arith
+    obtain ⟨_, _, _, _, _, _, _, _, _⟩ := sPref_arith_of_env h.vba.1
     try unfold Fits
   all_goals first
     | refine hv.mono ?_
@@ -344,7 +324,7 @@ theorem realizesBounded_extractSPrefSlots :
   all_goals
     dsimp only at *
     have ⟨_, hv, _, _⟩ := h.vba
-    obtain ⟨_, _, _, _, _, _, _, _, _, hidx⟩ := h.arith
+    obtain ⟨_, _, _, _, _, _, _, _, hidx⟩ := sPref_arith_of_env h.vba.1
     try simp only [Nat.one_shiftLeft] at *
     try unfold Fits
   all_goals first
@@ -354,7 +334,7 @@ theorem realizesBounded_extractSPrefSlots :
     | refine iterationSafe_of_invariant (fun _ _ t => s.frontier ≤ t.frontier) ?_
         fun _ _ ⟨_, _⟩ _ hle => ⟨h.mono hle, hle.trans (Memory.frontier_le_clientState _ _)⟩
     | omega
-    | (have := hidx d.fc d.sPref (by omega) (by omega)
+    | (have := hidx d.fc (by omega)
        omega)
   all_goals
     repeat refine le_trans ?_ (Memory.frontier_le_clientState _ _)

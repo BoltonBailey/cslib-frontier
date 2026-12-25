@@ -64,16 +64,18 @@ Sections 4.2–4.3 and 5.1–5.3):
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sMaxKick_lt_two_pow_two_ell`,
   `bktCapKick_lt_eight_ell`, `bktTableCells_mono`: large-regime salt-cap, bucket-capacity, and
   mini-table monotonicity bounds.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.mode2Inner_fit`, `sPrefMode2_extract`,
-  `sPrefEntry_nibbleSize_le`, `sPrefSubChunk_fit`, `sPrefSubChunk_write_fit`: deterministic Mode-2
-  inner fit, Mode-2 extraction (recovering `kickSaltCollisionFree` and fit bounds), per-entry
-  nibble bound, and outer `baseSubChunk` fit bounds.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.mode2Inner_fit`, `SPrefMode2Array.fit`,
+  `sPrefMode2_extract`, `sPrefEntry_nibbleSize_le`, `sPrefSubChunk_fit`,
+  `sPrefSubChunk_write_fit`: deterministic Mode-2 inner fit, Mode-2 extraction (recovering
+  `kickSaltCollisionFree` and fit bounds), per-entry nibble bound, and outer `baseSubChunk` fit
+  bounds.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.vbaActivePages_add_two_ell_le_slicePages`:
   global `VarBitArray` page-headroom bound (`+ 2 * logLogFactor n_max + 64 ≤ vbaSlicePages`) under
   `5 * ∑ nibblePref ≤ 7800 * n_max * metaBits`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.vbaDisjoint_sPrefVBA`,
-  `fits_first32Seeds_of_totalSpace`, `sPrefVBAPre_mkSlotPayloadCtx`: layout disjointness,
-  first-`32`-seed address-fit, and `VBAPre` constructor for `sPrefVBAParams`.
+  `fits_first32Seeds_of_totalSpace`, `sPrefVBAPre_mkSlotPayloadCtx`, `sPref_arith_of_env`: layout
+  disjointness, first-`32`-seed address-fit, `VBAPre` constructor, and shared word-width
+  arithmetic bounds for `sPrefVBAParams`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.realizesBounded_srReadSPrefEntry`,
   `srReadSPrefEntryProg_framedTriple`, `realizesBounded_srWriteSPrefEntry`,
   `srWriteSPrefEntryProg_framedTriple`: frontier-bounded `RealizesBounded .exact` certificates and
@@ -383,6 +385,58 @@ theorem mode2Inner_fit {c n_max m : ℕ} (hth : kickThreshold c ≤ n_max)
   have h1_e3 : 1 ≤ ell ^ 3 := one_le_pow₀ (by omega)
   exact ⟨by omega, by omega⟩
 
+/-- Deterministic Four-Russians fit bounds for any `SPrefMode2Array` whose preferred slot and
+resident slots lie below `cubbySize n_max`, whose bucket size is at most `bktCapKick n_max`, and
+whose salt lies below `sMaxKick c n_max`. -/
+theorem SPrefMode2Array.fit {c U n_max sPref minS wEntry : ℕ}
+    {θ : KickSeedPrefix c U n_max 32} {items : Finset (ℕ × Fin U)}
+    {A : MiniArray ℕ (bktTableCells #items + 2)}
+    (hA : SPrefMode2Array c U n_max θ sPref items minS wEntry A)
+    (hth : kickThreshold c ≤ n_max) (hsPref : sPref < cubbySize n_max)
+    (hslot : ∀ p ∈ items, p.1 < cubbySize n_max) (hcard_le : #items ≤ bktCapKick n_max)
+    (hminS_lt : minS < sMaxKick c n_max) :
+    (bktTableCells #items + 2) + 5 * nibblePref A (bktTableCells #items + 2) ≤
+        4100 * (Dynamic.logLogFactor n_max) ^ 3 ∧
+      (bktTableCells #items + 2) + 5 * nibblePref A (bktTableCells #items + 2) <
+        bfr n_max / 2 := by
+  obtain ⟨_, hcap_pow, _⟩ := bktCapKick_lt_eight_ell hth
+  let j0 : Fin (bktTableCells #items + 2) := ⟨0, Nat.succ_pos _⟩
+  let j1 : Fin (bktTableCells #items + 2) := ⟨1, Nat.succ_lt_succ (Nat.succ_pos _)⟩
+  let hIdx (p : ℕ × Fin U) : Fin (bktTableCells #items + 2) :=
+    ⟨evalSingleSeed c U n_max 25 θ minS p.2.val (bktTableExp #items) + 2,
+      Nat.add_lt_add_right (Nat.and_two_pow_sub_one_lt _ _) 2⟩
+  let S_nz := insert j0 (insert j1 (items.image hIdx))
+  have hzero : ∀ j, j ∉ S_nz → A.data j = 0 := fun j hj => by
+    have hj0 : j.val ≠ 0 := fun h => hj (Finset.mem_insert.mpr (Or.inl (Fin.ext h)))
+    have hj1 : j.val ≠ 1 := fun h =>
+      hj (Finset.mem_insert_of_mem (Finset.mem_insert.mpr (Or.inl (Fin.ext h))))
+    have hj_ge2 : 2 ≤ j.val := by omega
+    have hlt_sub : j.val - 2 < bktTableCells #items := by
+      have := j.isLt
+      omega
+    have hz := hA.cell_zero (j.val - 2) hlt_sub fun p hp heq =>
+      hj (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_image.mpr
+        ⟨p, hp, Fin.ext (show _ + 2 = j.val by rw [heq, Nat.sub_add_cancel hj_ge2])⟩)))
+    rwa [show (⟨j.val - 2 + 2, Nat.add_lt_add_right hlt_sub 2⟩ :
+      Fin (bktTableCells #items + 2)) = j from Fin.ext (Nat.sub_add_cancel hj_ge2)] at hz
+  have hval : ∀ j ∈ S_nz, A.data j < 2 ^ (6 * Dynamic.logLogFactor n_max + 1) := fun j hj => by
+    rcases Finset.mem_insert.mp hj with rfl | hj'
+    · rw [show A.data j0 = #items from hA.card_eq]
+      exact (hcard_le.trans_lt hcap_pow).trans_le (Nat.pow_le_pow_right two_pos (by omega))
+    · rcases Finset.mem_insert.mp hj' with rfl | hj''
+      · rw [show A.data j1 = minS from hA.salt_eq]
+        exact (hminS_lt.trans (sMaxKick_lt_two_pow_two_ell hth)).trans_le
+          (Nat.pow_le_pow_right two_pos (by omega))
+      · obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hj''
+        rw [show A.data (hIdx p) = 1 + (sPref ^^^ p.1) from hA.cell_hit p hp, Nat.pow_succ]
+        have hxor : sPref ^^^ p.1 < 2 ^ (6 * Dynamic.logLogFactor n_max) :=
+          Nat.xor_lt_two_pow hsPref (hslot p hp)
+        omega
+  have hcard : #S_nz ≤ #items + 2 :=
+    (Finset.card_insert_le _ _).trans (Nat.succ_le_succ
+      ((Finset.card_insert_le _ _).trans (Nat.succ_le_succ Finset.card_image_le)))
+  exact mode2Inner_fit hth hcard_le A S_nz hcard hzero hval
+
 /-- Extracts the Mode-2 `MiniArray`, `kickSaltCollisionFree`, and deterministic Four-Russians fit
 bounds from `SPrefEntryRep` when `2 ≤ #items` (without dependent `MiniArray` casts). -/
 theorem sPrefMode2_extract {c U n_max sPref wEntry : ℕ}
@@ -409,43 +463,7 @@ theorem sPrefMode2_extract {c U n_max sPref wEntry : ℕ}
     (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (hent.card_le.trans hcap_pow.le)
   have hT_eq : bktTableCells #items = 2 ^ (3 * Nat.clog 2 #items + 2) := by
     rw [bktTableCells, bktTableExp, max_eq_left hm2]
-  let minS := kickMinValidSalt c U n_max 25 θ (items.image Prod.snd)
-  let j0 : Fin (bktTableCells #items + 2) := ⟨0, Nat.succ_pos _⟩
-  let j1 : Fin (bktTableCells #items + 2) := ⟨1, Nat.succ_lt_succ (Nat.succ_pos _)⟩
-  let hIdx (p : ℕ × Fin U) : Fin (bktTableCells #items + 2) :=
-    ⟨evalSingleSeed c U n_max 25 θ minS p.2.val (bktTableExp #items) + 2,
-      Nat.add_lt_add_right (Nat.and_two_pow_sub_one_lt _ _) 2⟩
-  let S_nz := insert j0 (insert j1 (items.image hIdx))
-  have hcard : #S_nz ≤ #items + 2 :=
-    (Finset.card_insert_le _ _).trans (Nat.succ_le_succ
-      ((Finset.card_insert_le _ _).trans (Nat.succ_le_succ Finset.card_image_le)))
-  have hzero : ∀ j, j ∉ S_nz → A.data j = 0 := fun j hj => by
-    have hj0 : j.val ≠ 0 := fun h => hj (Finset.mem_insert.mpr (Or.inl (Fin.ext h)))
-    have hj1 : j.val ≠ 1 := fun h =>
-      hj (Finset.mem_insert_of_mem (Finset.mem_insert.mpr (Or.inl (Fin.ext h))))
-    have hj_ge2 : 2 ≤ j.val := by omega
-    have hlt_sub : j.val - 2 < bktTableCells #items := by
-      have := j.isLt
-      omega
-    have hz := hA.cell_zero (j.val - 2) hlt_sub fun p hp heq =>
-      hj (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_image.mpr
-        ⟨p, hp, Fin.ext (show _ + 2 = j.val by rw [heq, Nat.sub_add_cancel hj_ge2])⟩)))
-    rwa [show (⟨j.val - 2 + 2, Nat.add_lt_add_right hlt_sub 2⟩ :
-      Fin (bktTableCells #items + 2)) = j from Fin.ext (Nat.sub_add_cancel hj_ge2)] at hz
-  have hval : ∀ j ∈ S_nz, A.data j < 2 ^ (6 * Dynamic.logLogFactor n_max + 1) := fun j hj => by
-    rcases Finset.mem_insert.mp hj with rfl | hj'
-    · rw [show A.data j0 = #items from hA.card_eq]
-      exact (hent.card_le.trans_lt hcap_pow).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-    · rcases Finset.mem_insert.mp hj' with rfl | hj''
-      · rw [show A.data j1 = minS from hA.salt_eq]
-        exact (hminS_lt.trans (sMaxKick_lt_two_pow_two_ell hth)).trans_le
-          (Nat.pow_le_pow_right two_pos (by omega))
-      · obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hj''
-        rw [show A.data (hIdx p) = 1 + (sPref ^^^ p.1) from hA.cell_hit p hp, Nat.pow_succ]
-        have hxor : sPref ^^^ p.1 < 2 ^ (6 * Dynamic.logLogFactor n_max) :=
-          Nat.xor_lt_two_pow hent.sPref_lt (hent.slot_lt p hp)
-        omega
-  obtain ⟨hfit1, hfit2⟩ := mode2Inner_fit hth hent.card_le A S_nz hcard hzero hval
+  obtain ⟨hfit1, hfit2⟩ := hA.fit hth hent.sPref_lt hent.slot_lt hent.card_le hminS_lt
   exact ⟨Nat.clog_pos Nat.one_lt_two hm2, by omega, hT_eq, hminS_lt,
     Probability.saltCollisionFree_minValidSalt _ _ hminS_lt, A, hA, hfit1, hfit2⟩
 
@@ -634,6 +652,28 @@ theorem sPrefVBAPre_mkSlotPayloadCtx {c U V w k n_max base : ℕ} {s : Memory.St
   · dsimp only [sPrefVBAParams, mkSlotPayloadCtx, mkFRTablesParams, mkSlotRouterCtx]
     dsimp only [p] at hmeta_end
     wram_omega
+
+/-- Shared word-width arithmetic and cubby-indexing bounds extracted from
+`VBAEnv w (sPrefVBAParams pcx)` for Zone-1 preferred-slot router realization proofs. -/
+theorem sPref_arith_of_env {w : ℕ} {pcx : SlotPayloadCtx}
+    (henv : VBAEnv w (sPrefVBAParams pcx)) :
+    pcx.frp.w = w ∧ 65 ≤ pcx.rc.ell ∧ 64 * pcx.rc.ell < pcx.frp.b ∧ 64 * pcx.frp.b < w ∧
+      w < 2 ^ w ∧ 1 ≤ 2 ^ (6 * pcx.rc.ell) ∧ 4 * 2 ^ (6 * pcx.rc.ell) ≤ 2 ^ w ∧
+      2 ^ (6 * pcx.rc.ell + 2) + (4 * pcx.rc.ell + 4) < 2 ^ w ∧
+      (∀ fc, fc < pcx.rc.numCubbies →
+        fc * 2 ^ (6 * pcx.rc.ell) + 2 ^ (6 * pcx.rc.ell) < 2 ^ w) := by
+  have hell : 65 ≤ pcx.rc.ell := henv.ell_ge
+  have hb : 64 * pcx.rc.ell < pcx.frp.b := henv.ell_mul_lt_b
+  have hw : 64 * pcx.frp.b < w := henv.ptrBits_lt_w
+  have hp3 : 2 ^ (6 * pcx.rc.ell + 2 + 1) ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
+  rw [Nat.pow_succ] at hp3
+  have hlt_p2 : 6 * pcx.rc.ell + 2 < 2 ^ (6 * pcx.rc.ell + 2) := Nat.lt_two_pow_self
+  have hpow : 2 ^ (6 * pcx.rc.ell + 2) = 2 ^ (6 * pcx.rc.ell) * 2 * 2 := by
+    rw [Nat.pow_succ, Nat.pow_succ]
+  refine ⟨henv.w_eq, hell, hb, hw, Nat.lt_two_pow_self, Nat.one_le_two_pow, by omega, by omega,
+    fun fc hfc => ?_⟩
+  rw [← Nat.succ_mul]
+  exact (Nat.mul_le_mul_right _ (Nat.succ_le_succ hfc.le)).trans_lt henv.cubby_mul_lt_w
 
 private theorem sPref_idx_lt_numSc_mul_G {c U V w k n_max base fc sPref : ℕ}
     (henv : VBAEnv w (sPrefVBAParams (mkSlotPayloadCtx c U V w k n_max base)))

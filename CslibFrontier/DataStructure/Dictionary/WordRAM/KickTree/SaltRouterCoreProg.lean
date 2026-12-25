@@ -104,22 +104,6 @@ private theorem framedTriple_eq_comm {w c : ℕ} {α : Type} {s : Memory.State}
     Memory.FramedTriple w s p c S fun res t => res = r' ∧ t = s :=
   h.mono le_rfl fun _ _ ⟨ht, hres⟩ => ⟨hres.trans hr, ht⟩
 
-private theorem sPref_arith_of_env {w : ℕ} {pcx : SlotPayloadCtx}
-    (henv : VBAEnv w (sPrefVBAParams pcx)) :
-    pcx.frp.w = w ∧ 6 < w ∧ 6 * pcx.rc.ell + 2 < w ∧ w < 2 ^ w ∧
-      1 ≤ 2 ^ (6 * pcx.rc.ell) ∧ 4 * 2 ^ (6 * pcx.rc.ell) ≤ 2 ^ w ∧
-      (∀ fc, fc < pcx.rc.numCubbies →
-        fc * 2 ^ (6 * pcx.rc.ell) + 2 ^ (6 * pcx.rc.ell) < 2 ^ w) := by
-  have hell : 65 ≤ pcx.rc.ell := henv.ell_ge
-  have hb : 64 * pcx.rc.ell < pcx.frp.b := henv.ell_mul_lt_b
-  have hw : 64 * pcx.frp.b < w := henv.ptrBits_lt_w
-  have hpow : 2 ^ (6 * pcx.rc.ell + 2) ≤ 2 ^ w := Nat.pow_le_pow_right two_pos (by omega)
-  rw [Nat.pow_succ, Nat.pow_succ] at hpow
-  refine ⟨henv.w_eq, by omega, by omega, Nat.lt_two_pow_self, Nat.one_le_two_pow, by omega,
-    fun fc hfc => ?_⟩
-  rw [← Nat.succ_mul]
-  exact (Nat.mul_le_mul_right _ (Nat.succ_le_succ hfc.le)).trans_lt henv.cubby_mul_lt_w
-
 private theorem mode1_word_tags (x : ℕ) : 1 + 2 * x ≠ 0 ∧ (1 + 2 * x) &&& 1 = 1 := by
   rw [Nat.and_one_is_mod]
   omega
@@ -377,7 +361,7 @@ theorem realizesBounded_sPrefRouterLookupGen :
     dsimp only at *
     obtain ⟨hpre, hq⟩ := h
     have ⟨henv, hv, _, _⟩ := hpre
-    obtain ⟨_, _, _, _, _, _, hidx⟩ := sPref_arith_of_env henv
+    obtain ⟨_, _, _, _, _, _, _, _, hidx⟩ := sPref_arith_of_env henv
     try simp only [Nat.one_shiftLeft] at *
     try unfold Fits
   all_goals first
@@ -543,7 +527,7 @@ theorem realizesBounded_sPrefRouterKickUpdateGen :
     dsimp only at *
     obtain ⟨hpre, hfr32, hq⟩ := h
     have ⟨henv, hv, _, _⟩ := hpre
-    obtain ⟨_, _, _, _, _, _, hidx⟩ := sPref_arith_of_env henv
+    obtain ⟨_, _, _, _, _, _, _, _, hidx⟩ := sPref_arith_of_env henv
     try simp only [Nat.one_shiftLeft] at *
     try unfold Fits
   all_goals first
