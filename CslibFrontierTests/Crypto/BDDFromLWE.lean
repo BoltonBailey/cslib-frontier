@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
@@ -870,7 +869,8 @@ private example :
 section RegevReductionWitness
 
 open Cslib.Quantum MeasureTheory Turing.MultiTapeTM.ComputableInPolyTime
-open Cslib.ForMathlib.ProbabilityTheory (roundedGaussian_tail_le)
+open Cslib.ForMathlib.ProbabilityTheory
+  (discreteLWESample_pi_dotProduct_add_val_le roundedGaussian_tail_le)
 open scoped Real
 
 private def allNatVecs : ℕ → ℕ → List (List ℕ)
@@ -987,41 +987,6 @@ private theorem bruteForceLWE_eq_of_good {n q rad m : ℕ} [NeZero q] (hrad : 4 
     by_cases hj : j.val < t₀.length <;> simp [List.getD_eq_getElem?_getD, hj]).trans
     (congrFun hs₀ j)
 
-private theorem bruteForceLWE_wrongSecret_le {n q m : ℕ} [Fact q.Prime]
-    (s s' : Fin n → ZMod q) (hne : s' ≠ s) (χ : PMF (ZMod q)) (rad : ℕ) :
-    (PMF.pi fun _ : Fin m => discreteLWESample q s χ).toOuterMeasure
-        {X | ∀ i, ((∑ j, (X i).1 j * (s' j - s j)) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad} ≤
-      ENNReal.ofReal ((((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
-  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hne
-  let A : Finset (ZMod q) :=
-    Finset.univ.filter fun z => (z + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad
-  have hcard : A.card ≤ 4 * rad + 1 :=
-    (Finset.card_le_card_of_injOn (fun z : ZMod q => (z + ((2 * rad : ℕ) : ZMod q)).val)
-      (t := Finset.range (4 * rad + 1))
-      (fun z hz => Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.mem_filter.mp hz).2))
-      fun _ _ _ _ h => add_right_cancel (ZMod.val_injective q h)).trans_eq (Finset.card_range _)
-  have hmap : (discreteLWESample q s χ).map (fun p => ∑ j, p.1 j * (s' j - s j)) =
-      PMF.uniformOfFintype (ZMod q) := by
-    simp only [discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine (congrArg _ (funext fun a => PMF.map_const χ _)).trans ?_
-    exact (PMF.bind_pure_comp _ _).trans
-      (uniformOfFintype_map_linearComb (d := fun j => s' j - s j) (sub_ne_zero.mpr hj₀))
-  let E : Set ((Fin n → ZMod q) × ZMod q) :=
-    (fun p => ∑ j, p.1 j * (s' j - s j)) ⁻¹' (A : Set (ZMod q))
-  have hone : (discreteLWESample q s χ).toOuterMeasure E ≤
-      ENNReal.ofReal (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) := by
-    rw [← PMF.toOuterMeasure_map_apply, hmap, PMF.toOuterMeasure_apply_finset,
-      ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (NeZero.pos q)), ENNReal.ofReal_natCast,
-      ENNReal.ofReal_natCast, div_eq_mul_inv]
-    simpa only [PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, ZMod.card] using
-      mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) (zero_le : (0 : ℝ≥0∞) ≤ (q : ℝ≥0∞)⁻¹)
-  have hset : {X : Fin m → (Fin n → ZMod q) × ZMod q |
-      ∀ i, ((∑ j, (X i).1 j * (s' j - s j)) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad} =
-      {X | ∀ i, X i ∈ E} := Set.ext fun X => by simp [E, A]
-  rw [hset, Cslib.Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_univ,
-    Fintype.card_fin, ENNReal.ofReal_pow (by positivity)]
-  exact pow_le_pow_left hone m
-
 private theorem bruteForceLWE_avg_succProb_ge {n q rad m : ℕ} [Fact q.Prime] (hrad : 4 * rad < q)
     (β : ℝ) :
     1 - (2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
@@ -1066,7 +1031,9 @@ private theorem bruteForceLWE_avg_succProb_ge {n q rad m : ℕ} [Fact q.Prime] (
       {X | ∀ i, ((∑ j, (X i).1 j * (s' j - s j)) + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad}) ≤
       ENNReal.ofReal ((q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
     refine (measure_biUnion_finset_le _ _).trans ((Finset.sum_le_sum fun s' hs' =>
-      bruteForceLWE_wrongSecret_le s s' (Finset.ne_of_mem_erase hs') _ rad).trans ?_)
+      discreteLWESample_pi_dotProduct_add_val_le s _ (d := fun j => s' j - s j)
+        (fun h => Finset.ne_of_mem_erase hs' (funext fun j => sub_eq_zero.mp (congrFun h j)))
+        ((2 * rad : ℕ) : ZMod q) (4 * rad)).trans ?_)
     rw [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
       ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
     exact ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right

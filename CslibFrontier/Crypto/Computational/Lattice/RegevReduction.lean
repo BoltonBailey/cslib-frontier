@@ -20,7 +20,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.Lattice.PrimalBDDFromDual
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
+import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -1441,8 +1444,11 @@ end
 section Witnesses
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
-open Cslib.Quantum Filter Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime ZLattice
-open scoped Real _root_.Matrix
+open Cslib.Quantum Filter ProbabilityTheory Turing.MultiTapeTM
+open Cslib.ForMathlib.ProbabilityTheory
+  (roundedGaussian_apply_le roundedGaussian_tail_le uniformMatrix_mulVec_add_val_le)
+open Turing.MultiTapeTM.ComputableInPolyTime ZLattice
+open scoped BigOperators ENNReal Real _root_.Matrix
 
 /-- Unconditional `IsHybridQPTOn` witnesses for `regevSIVPFromLWE` (including `invEps = 10`) and
 `regevGapSVPFromLWE` with an input-reading `wordSolverToListSolver` wrapped in
@@ -1521,78 +1527,387 @@ private example :
   have hinit : (0 : ℝ) ≤ (((2 * 2 - 1) * 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ 100 := by positivity
   nlinarith
 
+private noncomputable def unboundedWordDecoder (n m q rad : ℕ)
+    (word : List Bool) : ProbComp (List Bool) :=
+  open Classical in
+  if h : ∃ p : (Fin n → ZMod q) × Matrix (Fin m) (Fin n) (ZMod q) × (Fin m → ZMod q),
+      word = PrimeLWE.encMatrix m (n + 1) q (LWE.augmentedMatrix p.2.1 p.2.2) ∧
+      ∀ i, (p.2.2 i - (p.2.1 *ᵥ p.1) i + (rad : ZMod q)).val ≤ 2 * rad then
+    pure (PrimeLWE.encZModVec n q h.choose.1)
+  else
+    pure []
+
+private lemma unboundedWordDecoder_eq_pure {n m q rad : ℕ} [NeZero q] (hrad : 4 * rad < q)
+    (A : Matrix (Fin m) (Fin n) (ZMod q)) (s : Fin n → ZMod q) (e : Fin m → ZMod q)
+    (he : ∀ i, (e i + (rad : ZMod q)).val ≤ 2 * rad)
+    (hsep : ∀ s' : Fin n → ZMod q, s' ≠ s →
+      ¬ ∀ i, ((A *ᵥ (s - s')) i + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad) :
+    unboundedWordDecoder n m q rad
+      (PrimeLWE.encMatrix m (n + 1) q (LWE.publicMatrix A s e)) =
+      pure (PrimeLWE.encZModVec n q s) := by
+  unfold unboundedWordDecoder
+  split_ifs with hex
+  · obtain ⟨hA', hb'⟩ := LWE.augmentedMatrix_inj.mp
+      ((PrimeLWE.encMatrix m (n + 1) q).injective hex.choose_spec.1).symm
+    refine congrArg (pure ∘ PrimeLWE.encZModVec n q)
+      (Classical.byContradiction fun hne => hsep _ hne fun i => ?_)
+    have hu := he i
+    have hv : ((A *ᵥ s) i + e i - (A *ᵥ hex.choose.1) i + (rad : ZMod q)).val ≤ 2 * rad :=
+      by simpa only [hA', hb', Pi.add_apply] using hex.choose_spec.2 i
+    rw [show (A *ᵥ (s - hex.choose.1)) i + ((2 * rad : ℕ) : ZMod q) =
+        ((((A *ᵥ s) i + e i - (A *ᵥ hex.choose.1) i + (rad : ZMod q)).val + 2 * rad -
+          (e i + (rad : ZMod q)).val : ℕ) : ZMod q) by
+      rw [Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val,
+        Matrix.mulVec_sub, Pi.sub_apply]
+      ring, ZMod.val_natCast_of_lt (by omega)]
+    omega
+  · exact (hex ⟨⟨s, A, A *ᵥ s + e⟩, rfl, fun i => by simpa [add_sub_cancel_left] using he i⟩).elim
+
+private lemma unboundedWordDecoder_succProb_ge {n m q rad : ℕ} [Fact q.Prime]
+    (hrad : 4 * rad < q) (β : ℝ) :
+    1 - (2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
+        (q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) ≤
+      (Game.succProbability
+        (PrimeLWE.searchGame n m q (roundedGaussian q β)
+          (unboundedWordDecoder n m q rad)) : ℝ) := by
+  set err : ℝ := 2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
+    (q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m
+  refine (ENNReal.ofReal_le_iff_le_toReal (PMF.apply_ne_top _ _)).mp ?_
+  rw [PrimeLWE.searchGame, PMF.monad_bind_eq_bind, PMF.bind_apply, ← one_mul (ENNReal.ofReal _),
+    ← PMF.tsum_coe (PMF.uniformOfFintype (Fin n → ZMod q)), ← ENNReal.tsum_mul_right]
+  refine tsum_le_tsum fun s => mul_le_mul_of_nonneg_left ?_ zero_le
+  let μA := PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))
+  let res : PMF Bool := μA.bind fun A => (PMF.pi fun _ : Fin m => roundedGaussian q β).bind fun e =>
+    (ProbComp.eval (unboundedWordDecoder n m q rad (PrimeLWE.encMatrix m (n + 1) q
+      (LWE.publicMatrix A s e)))).bind fun g => PMF.pure (decide (g = PrimeLWE.encZModVec n q s))
+  have hfail : res false ≤ ENNReal.ofReal err := by
+    rw [← PMF.toOuterMeasure_apply_singleton]
+    refine (Probability.PMF.toOuterMeasure_bind_le_add μA _ (⋃ s' ∈ Finset.univ.erase s,
+          {A | ∀ i, ((A *ᵥ (s - s')) i + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad}) {false}
+        (ENNReal.ofReal (2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2)))
+        fun A _ hAn => ?_).trans ((add_le_add (b := ENNReal.ofReal ((q : ℝ) ^ n *
+          (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m)) ?_ le_rfl).trans_eq
+          (by rw [← ENNReal.ofReal_add (by positivity) (by positivity), add_comm]))
+    · refine (Probability.PMF.toOuterMeasure_bind_le_add (PMF.pi fun _ => roundedGaussian q β)
+          _ {e | ∃ i, 2 * rad < (e i + (rad : ZMod q)).val} {false} 0 fun e _ hEn => ?_).trans
+        ((add_zero _).trans_le ((Probability.PMF.toOuterMeasure_pi_exists_le _ _).trans
+          ((Finset.sum_le_sum fun _ _ => (ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _))
+            |>.symm.trans_le (ENNReal.ofReal_le_ofReal (roundedGaussian_tail_le q rad β)))
+            |>.trans_eq ?_)))
+      · simp only [unboundedWordDecoder_eq_pure hrad A s e (fun i => not_lt.mp fun h => hEn ⟨i, h⟩)
+          (fun s' hne h => hAn (Set.mem_biUnion (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩) h)),
+          ProbComp.eval_pure, PMF.pure_bind, decide_true, PMF.toOuterMeasure_pure_apply,
+          Set.mem_singleton_iff, Bool.true_eq_false, ↓reduceIte, le_rfl]
+      · simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+          ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg m)] using
+          congrArg ENNReal.ofReal (by ring : (m : ℝ) * (2 * Real.exp _) = 2 * (m : ℝ) * Real.exp _)
+    · refine (MeasureTheory.measure_biUnion_finset_le _ _).trans ((Finset.sum_le_sum fun s' hs' =>
+          uniformMatrix_mulVec_add_val_le (sub_ne_zero.mpr (Finset.ne_of_mem_erase hs').symm)
+            ((2 * rad : ℕ) : ZMod q) (4 * rad)).trans ?_)
+      simpa only [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
+        ← ENNReal.ofReal_mul (Nat.cast_nonneg _)] using ENNReal.ofReal_le_ofReal <|
+          mul_le_mul_of_nonneg_right
+            (by exact_mod_cast Finset.card_erase_le.trans_eq (by simp)) (by positivity)
+  change ENNReal.ofReal (1 - err) ≤ res true
+  refine (ENNReal.ofReal_le_ofReal ?_).trans_eq (ENNReal.ofReal_toReal (res.apply_ne_top _))
+  linarith [ENNReal.toReal_le_of_le_ofReal (by positivity) hfail,
+    Probability.PMF.toReal_false_eq_one_sub res]
+
+private lemma bertrand_asymp_lwe_err_le {κ L q : ℕ}
+    (hL17 : 17 ≤ L) (h2L : 2 ^ L ≤ κ + 2) (hlt2L : κ + 2 < 2 ^ (L + 1))
+    (hlo : 2 * (κ + 2) ^ 2 < q) (hhi : q ≤ 4 * (κ + 2) ^ 2)
+    {β : ℝ} (hβ : β ∈ Set.Icc (1 / ((κ : ℝ) + 2) / √2) (1 / ((κ : ℝ) + 2))) :
+    let rad := 4 * (κ + 2) * L
+    4 * rad < q ∧
+    2 * ((4 * (κ + 2) : ℕ) : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
+      (q : ℝ) ^ κ * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ (4 * (κ + 2)) ≤
+      1 / ((2 : ℝ) ^ 32 * ((κ * (4 * (κ + 2) + 1) : ℕ) : ℝ) ^ 7) := by
+  intro rad
+  have h256 : 256 * L ^ 2 ≤ 2 ^ L := Nat.le_induction (by norm_num)
+    (fun r _ ih => (pow_succ' 2 r).symm ▸ by nlinarith) L hL17
+  have hrad_lt : 4 * (4 * (κ + 2) * L) < q := by nlinarith only [hlo, h256, h2L, hL17]
+  set U : ℕ := 2 ^ 32 * (κ * (4 * (κ + 2) + 1)) ^ 7
+  have hU0 : 0 < U := Nat.mul_pos (by positivity)
+    (Nat.pow_pos (Nat.mul_pos (by nlinarith only [h256, h2L, hL17]) (Nat.succ_pos _)))
+  have hU7 : U ≤ 2 ^ (32 + (3 + (L + 1) * 2) * 7) :=
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ((show κ * (4 * (κ + 2) + 1) ≤ 2 ^ 3 * (κ + 2) ^ 2
+      by nlinarith only []).trans <| (Nat.mul_le_mul_left _
+        (Nat.pow_le_pow_left hlt2L.le 2)).trans_eq (by rw [← pow_mul, ← pow_add])) 7)).trans_eq
+      (by rw [← pow_mul, ← pow_add])
+  have hβ0 : 0 < β := lt_of_lt_of_le (by positivity) hβ.1
+  have hq0 : (0 : ℝ) < (q : ℝ) := by exact_mod_cast (by omega : 0 < q)
+  have hbq : β * (q : ℝ) ≤ 4 * ((κ : ℝ) + 2) := ((mul_le_mul_of_nonneg_right hβ.2 hq0.le).trans
+    (mul_le_mul_of_nonneg_left (show (q : ℝ) ≤ 4 * ((κ : ℝ) + 2) ^ 2 by exact_mod_cast hhi)
+      (by positivity))).trans_eq (by field_simp [show (κ : ℝ) + 2 ≠ 0 by positivity])
+  have htail : 2 * ((4 * (κ + 2) : ℕ) : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) ≤
+      1 / (2 * (U : ℝ)) := by
+    have hdiv : -π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2 ≤ -((3 * L ^ 2 : ℕ) : ℝ) := by
+      rw [div_le_iff₀ (by positivity), neg_mul, neg_mul, neg_le_neg_iff]
+      refine ((mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hbq 2)
+        (by positivity)).trans_eq (by
+          simp only [rad, Nat.cast_mul, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat]
+          ring)).trans (mul_le_mul_of_nonneg_right Real.pi_gt_three.le (by positivity))
+    refine (mul_le_mul_of_nonneg_left (Real.exp_le_half_pow (3 * L ^ 2) hdiv)
+      (by positivity)).trans ?_
+    rw [one_div_pow, mul_one_div, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
+    have hR : (4 : ℝ) * ((4 * (κ + 2) : ℕ) : ℝ) * (U : ℝ) ≤ (2 : ℝ) ^ (3 * L ^ 2) := by
+      exact_mod_cast (Nat.mul_le_mul ((show 4 * (4 * (κ + 2)) ≤ 2 ^ 4 * 2 ^ (L + 1) by
+        nlinarith only [hlt2L]).trans_eq (pow_add 2 4 (L + 1)).symm) hU7).trans
+        ((pow_add 2 _ _).symm.trans_le (Nat.pow_le_pow_right (by omega) (by nlinarith only [hL17])))
+    linarith only [hR]
+  have hwrong : (q : ℝ) ^ κ * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ (4 * (κ + 2)) ≤
+      1 / (2 * (U : ℝ)) := by
+    set r : ℝ := ((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)
+    have hqr4 : (q : ℝ) * r ^ 4 ≤ 1 / 2 := by
+      rw [div_pow, mul_div_left_comm, show (q : ℝ) / (q : ℝ) ^ 4 = 1 / (q : ℝ) ^ 3 by field_simp,
+        mul_one_div, div_le_div_iff₀ (by positivity) two_pos, mul_comm _ (2 : ℝ), one_mul]
+      exact_mod_cast (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left
+        (show 4 * (4 * (κ + 2) * L) + 1 ≤ 17 * (κ + 2) * L by nlinarith only [hL17]) 4)).trans <|
+        ((show 2 * (17 * (κ + 2) * L) ^ 4 = 167042 * (L ^ 4 * (κ + 2) ^ 4) by ring).trans_le <|
+          (Nat.mul_le_mul_right _ (by norm_num : 167042 ≤ 524288)).trans_eq
+            (by ring : 524288 * (L ^ 4 * (κ + 2) ^ 4) = 8 * (256 * L ^ 2) ^ 2 * (κ + 2) ^ 4)).trans
+          (((Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8
+            (Nat.pow_le_pow_left (h256.trans h2L) 2))).trans_eq
+              (by ring : 8 * (κ + 2) ^ 2 * (κ + 2) ^ 4 = (2 * (κ + 2) ^ 2) ^ 3)).trans
+            (Nat.pow_le_pow_left hlo.le 3))
+    refine ((show (q : ℝ) ^ κ * r ^ (4 * (κ + 2)) = ((q : ℝ) * r ^ 4) ^ κ * r ^ 8 by
+      rw [mul_pow, ← pow_mul, mul_assoc, ← pow_add, show 4 * (κ + 2) = 4 * κ + 8 by omega]).trans_le
+      ((mul_le_mul (pow_le_pow_left₀ (by positivity) hqr4 κ) (pow_le_one₀ (by positivity)
+        ((div_le_one hq0).mpr (by exact_mod_cast hrad_lt))) (by positivity) (by positivity))
+        |>.trans_eq (mul_one _))).trans ?_
+    rw [one_div_pow, one_div_le_one_div (by positivity) (by positivity)]
+    exact_mod_cast (Nat.mul_le_mul_left 2 hU7).trans
+      ((pow_succ' 2 _).symm.trans_le
+        (Nat.pow_le_pow_right (by omega) (by nlinarith only [h256, h2L, hL17])))
+  refine ⟨hrad_lt, (add_le_add htail hwrong).trans_eq ?_⟩
+  simp only [U, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+  ring
+
+private lemma sqrt_inv_add_two_sq (κ : ℕ) :
+    √(((1 / ((κ + 2 : ℕ) : ℚ) ^ 2 : ℚ) : ℝ)) = 1 / ((κ : ℝ) + 2) := by
+  rw [Rat.cast_div, Rat.cast_one, Rat.cast_pow, Rat.cast_natCast, Nat.cast_add, Nat.cast_ofNat,
+    Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_sq (by positivity)]
+
 /-- Simultaneous satisfiability of every asymptotic parameter hypothesis of
 `exists_hybridQPT_sivp_of_primeSearchLWE` and `exists_hybridQPT_gapSVP_of_primeSearchLWE` in the
-**polynomial-modulus prime** regime with `α ≤ 1 / 2`: `n = m = id`,
-`q κ = bertrandPrime (2 * (κ + 2) ^ 2) ≤ 4 * (κ + 2) ^ 2`, `alphaSq κ = 1 / (κ + 2) ^ 2 ≤ 1 / 4`,
-`γ_sivp κ = 12 * κ * (κ + 2) * √(log (κ + 2))`, and `γ_gap κ = 16 * κ * (κ + 2)`. -/
+**polynomial-modulus prime** regime with `α ≤ 1 / 2` and non-vacuous sample count
+`m κ = 4 * (κ + 2)`: `n = id`, `q κ = bertrandPrime (2 * (κ + 2) ^ 2) ≤ 4 * (κ + 2) ^ 2`,
+`alphaSq κ = 1 / (κ + 2) ^ 2 ≤ 1 / 4`, `γ_sivp κ = 16 * κ * (κ + 2) * √(log (κ + 3))`,
+`γ_gap κ = 16 * κ * (κ + 2)`, together with an unbounded decoder achieving the search-LWE
+recovery premise eventually for all `β ∈ [√(alphaSq κ) / √2, √(alphaSq κ)]`. -/
 private example :
     let n : ℕ → ℕ := id
+    let m : ℕ → ℕ := fun κ => 4 * (κ + 2)
     let q : ℕ → ℕ := fun κ => Cslib.bertrandPrime (2 * ((κ + 2) * (κ + 2)))
     let alphaSq : ℕ → ℚ := fun κ => 1 / ((κ + 2 : ℕ) : ℚ) ^ 2
-    let γ_sivp : ℕ → ℝ := fun κ => 12 * (κ : ℝ) * ((κ : ℝ) + 2) * √(Real.log ((κ : ℝ) + 2))
+    let γ_sivp : ℕ → ℝ := fun κ => 16 * (κ : ℝ) * ((κ : ℝ) + 2) * √(Real.log ((κ : ℝ) + 3))
     let γ_gap : ℕ → ℝ := fun κ => 16 * (κ : ℝ) * ((κ : ℝ) + 2)
     (∀ κ, (q κ).Prime ∧ q κ ≤ 4 * (κ + 2) ^ 2) ∧
     (∀ κ, alphaSq κ ≤ 1 / 4) ∧
     ComputableInPolyTime n encUnary encUnary ∧
+    ComputableInPolyTime m encUnary encUnary ∧
     ComputableInPolyTime q encUnary encNat ∧
     ComputableInPolyTime alphaSq encUnary encRat ∧
     (∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ) ∧
     (∀ᶠ κ in atTop, alphaSq κ ≤ 1) ∧
     (∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ)) ∧
     (∀ᶠ κ in atTop,
-      8 * (n κ : ℝ) * √(Real.log ((n κ * (n κ + 1) + 1 : ℕ) : ℝ)) ≤
+      8 * (n κ : ℝ) * √(Real.log ((n κ * (m κ + 1) + 1 : ℕ) : ℝ)) ≤
         √(alphaSq κ : ℝ) * γ_sivp κ) ∧
-    (∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ_gap κ) := by
-  intro n q alphaSq γ_sivp γ_gap
-  have hk2_pt : ComputableInPolyTime (fun κ => κ + 2) encUnary encUnary :=
-    unary_add' id' (const 2)
-  have hsqrt_α (κ : ℕ) : √(alphaSq κ : ℝ) = 1 / ((κ : ℝ) + 2) := by
-    dsimp only [alphaSq]
-    rw [Rat.cast_div, Rat.cast_one, Rat.cast_pow, Rat.cast_natCast, Nat.cast_add, Nat.cast_ofNat,
-      Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_sq (by positivity)]
-  have hα_qtr (κ : ℕ) : alphaSq κ ≤ 1 / 4 := by
-    have h2 : (2 : ℚ) ≤ ((κ + 2 : ℕ) : ℚ) := by exact_mod_cast (by omega : 2 ≤ κ + 2)
-    exact one_div_le_one_div_of_le (by norm_num) (by nlinarith)
-  refine ⟨fun κ => ?_, hα_qtr, id',
+    (∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ_gap κ) ∧
+    (∃ W : ℕ → List Bool → ProbComp (List Bool),
+      ∀ᶠ κ in atTop,
+        ∀ β ∈ Set.Icc (√(alphaSq κ : ℝ) / √2) √(alphaSq κ : ℝ),
+          have : Fact (q κ).Prime :=
+            ⟨(Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)).1⟩
+          1 - 1 / ((2 : ℝ) ^ 32 * ((n κ * (m κ + 1) : ℕ) : ℝ) ^ 7) ≤
+            (Game.succProbability
+              (PrimeLWE.searchGame (n κ) (m κ) (q κ) (roundedGaussian (q κ) β) (W κ)) : ℝ)) := by
+  intro n m q alphaSq γ_sivp γ_gap
+  have hk2_pt : ComputableInPolyTime (fun κ => κ + 2) encUnary encUnary := unary_add' id' (const 2)
+  have hα_qtr (κ : ℕ) : alphaSq κ ≤ 1 / 4 :=
+    one_div_le_one_div_of_le (by norm_num) (by
+      have h2 : (2 : ℚ) ≤ ((κ + 2 : ℕ) : ℚ) := by exact_mod_cast (by omega : 2 ≤ κ + 2)
+      nlinarith)
+  refine ⟨fun κ => ?_, hα_qtr, id', unary_mul' (const 4) hk2_pt,
     unary_to_binary.comp (unary_bertrandPrime (unary_mul' (const 2) (unary_mul' hk2_pt hk2_pt))),
     rat_div' (const 1) (rat_pow' (rat_natCast.comp (unary_to_binary.comp hk2_pt)) (const 2)),
     fun c => (Nat.eventually_add_mul_log_add_le 0 c 1 Nat.one_lt_two).mono fun _ h => by
       simpa only [zero_add, n, id_eq] using h,
     Eventually.of_forall fun κ => (hα_qtr κ).trans (by norm_num),
+    Eventually.of_forall fun κ => ?_, Eventually.of_forall fun κ => ?_,
     Eventually.of_forall fun κ => ?_,
-    Eventually.of_forall fun κ => ?_,
-    Eventually.of_forall fun κ => ?_⟩
+    ⟨fun κ => unboundedWordDecoder (n κ) (m κ) (q κ) (4 * (κ + 2) * Nat.log 2 (κ + 2)),
+      (eventually_ge_atTop (2 ^ 17)).mono fun κ hκ β hβ => ?_⟩⟩
   · obtain ⟨hp, -, hhi⟩ := Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)
     exact ⟨hp, by nlinarith⟩
-  · have hlo : (2 * ((κ : ℝ) + 2) ^ 2) < (q κ : ℝ) := by
+  · have hlo : 2 * ((κ : ℝ) + 2) ^ 2 < (q κ : ℝ) := by
       have h := (Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)).2.1
-      have hR : ((2 * ((κ + 2) * (κ + 2)) : ℕ) : ℝ) < (q κ : ℝ) := Nat.cast_lt.mpr h
-      push_cast at hR
-      linarith
+      exact_mod_cast (by nlinarith : 2 * (κ + 2) ^ 2 < q κ)
     have hsk : √(κ : ℝ) ≤ (κ : ℝ) + 2 := Real.sqrt_le_iff.mpr ⟨by positivity, by nlinarith⟩
-    rw [hsqrt_α, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
+    rw [sqrt_inv_add_two_sq, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
     simp only [n, id_eq]
     nlinarith
-  · have hlog : Real.log ((κ * (κ + 1) + 1 : ℕ) : ℝ) ≤ 2 * Real.log ((κ : ℝ) + 2) := by
-      have hle : ((κ * (κ + 1) + 1 : ℕ) : ℝ) ≤ ((κ : ℝ) + 2) ^ (2 : ℕ) := by
-        push_cast
-        nlinarith [Nat.cast_nonneg (α := ℝ) κ]
+  · have hlog : Real.log ((κ * (4 * (κ + 2) + 1) + 1 : ℕ) : ℝ) ≤ 4 * Real.log ((κ : ℝ) + 3) := by
+      have hle : ((κ * (4 * (κ + 2) + 1) + 1 : ℕ) : ℝ) ≤ ((κ : ℝ) + 3) ^ (4 : ℕ) := by
+        exact_mod_cast (show κ * (4 * (κ + 2) + 1) + 1 ≤ (κ + 3) ^ 4 by
+          have h9 : 9 ≤ (κ + 3) ^ 2 := Nat.pow_le_pow_left (by omega : 3 ≤ κ + 3) 2
+          have h4 : (κ + 3) ^ 4 = (κ + 3) ^ 2 * (κ + 3) ^ 2 := by ring
+          nlinarith)
       simpa only [Real.log_pow, Nat.cast_ofNat] using Real.log_le_log (by positivity) hle
-    have hsr : √(Real.log ((κ * (κ + 1) + 1 : ℕ) : ℝ)) ≤ √2 * √(Real.log ((κ : ℝ) + 2)) :=
-      (Real.sqrt_le_sqrt hlog).trans_eq (Real.sqrt_mul zero_le_two _)
-    have hs2 : √2 ≤ 3 / 2 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
-    have hpos : (κ : ℝ) + 2 ≠ 0 := by positivity
-    rw [hsqrt_α]
-    simp only [n, id_eq, γ_sivp]
-    have hrhs : 1 / ((κ : ℝ) + 2) * (12 * (κ : ℝ) * ((κ : ℝ) + 2) * √(Real.log ((κ : ℝ) + 2))) =
-        12 * (κ : ℝ) * √(Real.log ((κ : ℝ) + 2)) := by field_simp [hpos]
-    rw [hrhs]
-    have hsr' := hsr.trans (mul_le_mul_of_nonneg_right hs2 (Real.sqrt_nonneg _))
-    nlinarith only [hsr', Nat.cast_nonneg (α := ℝ) κ]
-  · have hpos : (κ : ℝ) + 2 ≠ 0 := by positivity
-    rw [hsqrt_α]
+    have hsr : √(Real.log ((κ * (4 * (κ + 2) + 1) + 1 : ℕ) : ℝ)) ≤
+        2 * √(Real.log ((κ : ℝ) + 3)) :=
+      (Real.sqrt_le_sqrt hlog).trans_eq <| by
+        rw [Real.sqrt_mul (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num,
+          Real.sqrt_sq (by norm_num)]
+    rw [sqrt_inv_add_two_sq]
+    simp only [n, m, id_eq, γ_sivp]
+    rw [show 1 / ((κ : ℝ) + 2) * (16 * (κ : ℝ) * ((κ : ℝ) + 2) * √(Real.log ((κ : ℝ) + 3))) =
+        16 * (κ : ℝ) * √(Real.log ((κ : ℝ) + 3)) by
+      field_simp [show (κ : ℝ) + 2 ≠ 0 by positivity]]
+    nlinarith only [hsr, Nat.cast_nonneg (α := ℝ) κ]
+  · rw [sqrt_inv_add_two_sq]
     simp only [n, id_eq, γ_gap]
-    exact le_of_eq (by field_simp [hpos])
+    exact le_of_eq (by field_simp [show (κ : ℝ) + 2 ≠ 0 by positivity])
+  · obtain ⟨hp, hlo, hhi⟩ := Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)
+    have : Fact (q κ).Prime := ⟨hp⟩
+    obtain ⟨hrad, herr⟩ := bertrand_asymp_lwe_err_le
+      (Nat.le_log_of_pow_le Nat.one_lt_two (by omega))
+      (Nat.pow_log_le_self 2 (by omega)) (Nat.lt_pow_succ_log_self Nat.one_lt_two (κ + 2))
+      (by nlinarith) (by nlinarith) (by simpa only [alphaSq, sqrt_inv_add_two_sq] using hβ)
+    have hdec := unboundedWordDecoder_succProb_ge (n := κ) (m := 4 * (κ + 2)) (q := q κ)
+      (rad := 4 * (κ + 2) * Nat.log 2 (κ + 2)) hrad β
+    dsimp only [n, m, id_eq]
+    linarith only [herr, hdec]
+
+private lemma lwe_eq_dim_succProb_le {n q : ℕ} [NeZero q] (χ : PMF (ZMod q)) {M : ℝ≥0∞}
+    (hM : ∀ z, χ z ≤ M) (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) :
+    (((PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s' =>
+      (PMF.pi fun _ : Fin n => discreteLWESample q s' χ).bind fun X =>
+        (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
+          decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)) true) ≤ M ^ n := by
+  have hpi (s' : Fin n → ZMod q) :
+      (PMF.pi fun _ : Fin n => discreteLWESample q s' χ) =
+        (PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).bind fun A =>
+          (PMF.pi fun _ : Fin n => χ).bind fun e =>
+            PMF.pure fun i => (A i, (A *ᵥ s' + e) i) := by
+    simp only [discreteLWESample, PMF.pi_bind, PMF.pi_uniformOfFintype]
+    refine congrArg _ (funext fun A => ?_)
+    exact (PMF.pi_map (fun _ : Fin n => χ) fun i e => (A i, (A *ᵥ s') i + e)).trans rfl
+  simp_rw [hpi, PMF.bind_bind, PMF.pure_bind]
+  rw [PMF.bind_comm, PMF.bind_apply]
+  refine (tsum_le_tsum fun A => mul_le_mul_of_nonneg_left ?_ zero_le).trans_eq
+    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+  let P (b : Fin n → ZMod q) : PMF (Fin n → ZMod q) :=
+    (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (A i, b i)))).map
+      fun raw j => (raw.getD j.val 0 : ZMod q)
+  have hdec (s' b : Fin n → ZMod q) :
+      ((ProbComp.eval (W (List.ofFn fun i => lweSampleToList (A i, b i)))).map fun raw =>
+        decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)) true = P b s' := by
+    simp only [P, PMF.map_apply]
+    refine tsum_congr fun raw => ?_
+    have hiff : (true = decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)) ↔
+        (s' = fun j => (raw.getD j.val 0 : ZMod q)) := by
+      rw [eq_comm, decide_eq_true_eq, funext_iff]
+      exact forall_congr' fun _ => eq_comm
+    by_cases h1 : true = decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)
+    · simp only [h1, hiff.mp h1, ↓reduceIte]
+    · simp only [h1, mt hiff.mpr h1, ↓reduceIte]
+  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_fun,
+    Fintype.card_fin, ZMod.card, Nat.cast_pow, hdec]
+  calc ∑ s' : Fin n → ZMod q, ((q : ℝ≥0∞) ^ n)⁻¹ *
+        ∑ e : Fin n → ZMod q, (PMF.pi fun _ : Fin n => χ) e * P (A *ᵥ s' + e) s'
+      = ((q : ℝ≥0∞) ^ n)⁻¹ * ∑ s' : Fin n → ZMod q,
+          ∑ b : Fin n → ZMod q, (PMF.pi fun _ : Fin n => χ) (b - A *ᵥ s') * P b s' := by
+        rw [← Finset.mul_sum]
+        congr 1
+        refine Finset.sum_congr rfl fun s' _ =>
+          Fintype.sum_equiv (Equiv.addLeft (A *ᵥ s')) _ _ fun e => by
+            change (PMF.pi fun _ : Fin n => χ) e * P (A *ᵥ s' + e) s' =
+              (PMF.pi fun _ : Fin n => χ) (A *ᵥ s' + e - A *ᵥ s') * P (A *ᵥ s' + e) s'
+            rw [add_sub_cancel_left]
+    _ ≤ ((q : ℝ≥0∞) ^ n)⁻¹ * ∑ s' : Fin n → ZMod q, ∑ b : Fin n → ZMod q, M ^ n * P b s' := by
+        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s' _ =>
+          Finset.sum_le_sum fun b _ => mul_le_mul_of_nonneg_right ?_ zero_le) zero_le
+        rw [PMF.pi_apply]
+        exact (Finset.prod_le_prod fun _ _ => hM _).trans_eq
+          (by rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin])
+    _ = ((q : ℝ≥0∞) ^ n)⁻¹ * (M ^ n * ∑ b : Fin n → ZMod q, ∑ s' : Fin n → ZMod q, P b s') := by
+        rw [Finset.sum_comm]
+        simp_rw [← Finset.mul_sum]
+    _ = M ^ n := by
+        have hP1 (b : Fin n → ZMod q) : ∑ s' : Fin n → ZMod q, P b s' = 1 := by
+          simpa only [tsum_fintype] using (P b).tsum_coe
+        simp only [hP1, Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
+          ZMod.card, nsmul_eq_mul, mul_one, Nat.cast_pow]
+        rw [← mul_assoc, mul_comm (((q : ℝ≥0∞) ^ n)⁻¹), mul_assoc, mul_comm (M ^ n),
+          ENNReal.inv_mul_cancel (pow_ne_zero n (Nat.cast_ne_zero.mpr (NeZero.ne q)))
+            (ENNReal.pow_ne_top (ENNReal.natCast_ne_top q)), one_mul]
+
+/-- Negative witness demonstrating why `m = n` is information-theoretically vacuous on the
+polynomial-modulus prime schedule (`q κ = bertrandPrime (2 * (κ + 2) ^ 2)`,
+`alphaSq κ = 1 / (κ + 2) ^ 2`): for every `κ ≥ 1`, at `β = √(alphaSq κ) = 1 / (κ + 2)`, every
+(even computationally unbounded) list- or word-level search-LWE solver achieves recovery
+probability at most `(5 / 9) ^ κ < 1 - 1 / (2 ^ 32 * (κ * (κ + 1)) ^ 7)`. -/
+private example (κ : ℕ) (hκ : 1 ≤ κ) :
+    let q : ℕ := Cslib.bertrandPrime (2 * ((κ + 2) * (κ + 2)))
+    let alphaSq : ℚ := 1 / ((κ + 2 : ℕ) : ℚ) ^ 2
+    let β : ℝ := √(alphaSq : ℝ)
+    have : Fact q.Prime :=
+      ⟨(Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)).1⟩
+    β ∈ Set.Icc (√(alphaSq : ℝ) / √2) √(alphaSq : ℝ) ∧
+    (∀ W : List (List ℕ × ℕ) → ProbComp (List ℤ),
+      (((PMF.uniformOfFintype (Fin κ → ZMod q)).bind fun s' =>
+        (PMF.pi fun _ : Fin κ =>
+          discreteLWESample q s' (roundedGaussian q β)).bind fun X =>
+          (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
+            decide (∀ j : Fin κ, (raw.getD j.val 0 : ZMod q) = s' j)) true).toReal <
+        1 - 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7)) ∧
+    (∀ W : List Bool → ProbComp (List Bool),
+      (Game.succProbability (PrimeLWE.searchGame κ κ q (roundedGaussian q β) W) : ℝ) <
+        1 - 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7)) := by
+  intro q alphaSq β
+  obtain ⟨hp, hlo, -⟩ := Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)
+  have : Fact q.Prime := ⟨hp⟩
+  have hβ_eq : β = 1 / ((κ : ℝ) + 2) := sqrt_inv_add_two_sq κ
+  have hβ_pos : 0 < β := hβ_eq ▸ by positivity
+  have hmem : β ∈ Set.Icc (√(alphaSq : ℝ) / √2) √(alphaSq : ℝ) :=
+    ⟨div_le_self hβ_pos.le (Real.one_le_sqrt.mpr (by norm_num)), le_rfl⟩
+  have hmax : ∀ z : ZMod q, roundedGaussian q β z ≤ ENNReal.ofReal (5 / 9) := fun z => by
+    refine (roundedGaussian_apply_le hβ_pos z).trans (ENNReal.ofReal_le_ofReal ?_)
+    have hq_loR : 2 * ((κ : ℝ) + 2) ^ 2 < (q : ℝ) := by
+      have hR : ((2 * ((κ + 2) * (κ + 2)) : ℕ) : ℝ) < (q : ℝ) := Nat.cast_lt.mpr hlo
+      push_cast at hR
+      linarith
+    have hk3 : (3 : ℝ) ≤ (κ : ℝ) + 2 := by exact_mod_cast (by omega : 3 ≤ κ + 2)
+    have h1q : 1 / (q : ℝ) ≤ 1 / 18 :=
+      one_div_le_one_div_of_le (by norm_num) (by nlinarith)
+    have hbq : 6 ≤ β * (q : ℝ) := by
+      rw [hβ_eq, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
+      nlinarith
+    have h3bq : 3 / (β * (q : ℝ)) ≤ 1 / 2 := by
+      rw [div_le_div_iff₀ (by positivity) two_pos]
+      linarith
+    linarith
+  have hlist (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) :
+      (((PMF.uniformOfFintype (Fin κ → ZMod q)).bind fun s' =>
+        (PMF.pi fun _ : Fin κ =>
+          discreteLWESample q s' (roundedGaussian q β)).bind fun X =>
+          (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
+            decide (∀ j : Fin κ, (raw.getD j.val 0 : ZMod q) = s' j)) true).toReal <
+        1 - 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7) := by
+    have hle := lwe_eq_dim_succProb_le (n := κ) (roundedGaussian q β) hmax W
+    rw [← ENNReal.ofReal_pow (by norm_num)] at hle
+    have htr := ENNReal.toReal_le_of_le_ofReal (by positivity) hle
+    have hpow : (5 / 9 : ℝ) ^ κ ≤ 5 / 9 :=
+      (pow_le_pow_of_le_one (by norm_num) (by norm_num) hκ).trans_eq (pow_one _)
+    have hden : (1 : ℝ) ≤ ((κ * (κ + 1) : ℕ) : ℝ) ^ 7 :=
+      one_le_pow₀ (Nat.one_le_cast.mpr (Nat.mul_pos hκ (Nat.succ_pos _)))
+    have hinv : 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7) ≤ 1 / (2 : ℝ) ^ 32 :=
+      one_div_le_one_div_of_le (by positivity) (by nlinarith)
+    linarith [show (5 / 9 : ℝ) < 1 - 1 / (2 : ℝ) ^ 32 by norm_num]
+  exact ⟨hmem, hlist, fun W =>
+    lt_of_le_of_lt (succProb_wordSolverToListSolver_ge_primeSearchGame (roundedGaussian q β) W)
+      (hlist (wordSolverToListSolver q W))⟩
 
 end Witnesses

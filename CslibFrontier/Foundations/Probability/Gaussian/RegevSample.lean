@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Algebra.Order.Round
+public import Mathlib.Data.Matrix.Mul
 public import Mathlib.MeasureTheory.Group.AddCircle
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Defs
 public import Mathlib.MeasureTheory.MeasurableSpace.Instances
@@ -106,10 +107,13 @@ is formalized or claimed here.
   `Cslib.ForMathlib.ZLattice.closeTo_map_roundMod_discreteGaussianInt`: elementary 1-D periodic
   unit-interval Gaussian tail bound (`1 / Δ + 3 / s` for `0 < Δ`), continuous-to-discrete floor
   discretization (`1 / s`), and shifted `roundMod` discretization (`1 / 2 ^ k + 4 / s`).
-* `Cslib.ForMathlib.ProbabilityTheory.roundedGaussian_tail_le` and
+* `Cslib.ForMathlib.ProbabilityTheory.roundedGaussian_tail_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.roundedGaussian_apply_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.uniformMatrix_mulVec_add_val_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.discreteLWESample_pi_dotProduct_add_val_le`, and
   `Cslib.ForMathlib.ProbabilityTheory.discreteLWESample_wrongSecret_prob_le`: symmetric
-  interval-tail bound for `roundedGaussian q β` and 1-D LWE wrong-secret agreement probability
-  bound.
+  interval-tail and point-mass bounds for `roundedGaussian q β`, uniform-matrix linear-image
+  interval bounds modulo prime `q`, and `n`-D / 1-D LWE wrong-secret agreement probability bounds.
 
 ## References
 
@@ -1008,6 +1012,82 @@ theorem roundedGaussian_tail_le (q : ℕ) [NeZero q] (rad : ℕ) (β : ℝ) :
     rw [hE, measure_empty, ENNReal.toReal_zero]
     positivity
 
+open scoped _root_.Matrix in
+/-- For any nonzero vector `d : Fin n → ZMod q` modulo prime `q`, shift `w`, and threshold `k`,
+the probability that a uniformly random `m × n` matrix `A` satisfies
+`((A *ᵥ d) i + w).val ≤ k` for every row `i : Fin m` is at most `(((k + 1 : ℕ) : ℝ) / q) ^ m`. -/
+theorem uniformMatrix_mulVec_add_val_le {n m q : ℕ} [Fact q.Prime]
+    {d : Fin n → ZMod q} (hd : d ≠ 0) (w : ZMod q) (k : ℕ) :
+    (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).toOuterMeasure
+        {A | ∀ i : Fin m, ((A *ᵥ d) i + w).val ≤ k} ≤
+      ENNReal.ofReal ((((k + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
+  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hd
+  let φ := fun a : Fin n → ZMod q => Function.update a j₀ ((∑ j, a j * d j) + w)
+  have hφ : Function.Bijective φ := Finite.injective_iff_bijective.mp fun a₁ a₂ h => by
+    have hne (j : Fin n) (hj : j ≠ j₀) : a₁ j = a₂ j := by
+      simpa [φ, Function.update_of_ne hj] using congrFun h j
+    have h0 : (∑ j, a₁ j * d j) + w = (∑ j, a₂ j * d j) + w := by
+      simpa [φ] using congrFun h j₀
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
+      ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀)] at h0
+    have heq : ∑ j ∈ Finset.univ.erase j₀, a₁ j * d j =
+        ∑ j ∈ Finset.univ.erase j₀, a₂ j * d j :=
+      Finset.sum_congr rfl fun j hj => by rw [hne j (Finset.mem_erase.mp hj).1]
+    have hsum : a₁ j₀ * d j₀ = a₂ j₀ * d j₀ := by linear_combination h0 - heq
+    exact funext fun j => if hj : j = j₀ then hj ▸ mul_right_cancel₀ hj₀ hsum else hne j hj
+  have hrow : (PMF.uniformOfFintype (Fin n → ZMod q)).map (fun a => (∑ j, a j * d j) + w) =
+      PMF.uniformOfFintype (ZMod q) := by
+    have h1 := (congrArg (PMF.map (· j₀))
+      (PMF.uniformOfFintype_map_equiv (Equiv.ofBijective φ hφ))).trans
+      (by rw [← PMF.pi_uniformOfFintype, PMF.pi_map_eval])
+    simpa only [PMF.map_comp, Function.comp_def, Equiv.ofBijective_apply, φ,
+      Function.update_self] using h1
+  have hmat : (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).map
+      (fun A i => (A *ᵥ d) i + w) = PMF.uniformOfFintype (Fin m → ZMod q) := by
+    rw [← PMF.uniformOfFintype_map_equiv Matrix.of, PMF.map_comp, ← PMF.pi_uniformOfFintype]
+    exact (PMF.pi_map (fun _ : Fin m => PMF.uniformOfFintype (Fin n → ZMod q))
+      (fun _ a => (∑ j, a j * d j) + w)).symm.trans
+      (by simpa only [hrow] using PMF.pi_uniformOfFintype (ι := Fin m) (α := fun _ => ZMod q))
+  let S : Finset (ZMod q) := (Finset.range (k + 1)).image Nat.cast
+  have hS : S.card ≤ k + 1 := Finset.card_image_le.trans_eq (Finset.card_range _)
+  refine le_trans (measure_mono (t := (fun A i => (A *ᵥ d) i + w) ⁻¹'
+      (Fintype.piFinset fun _ : Fin m => S : Set (Fin m → ZMod q))) fun A hA =>
+    Set.mem_preimage.mpr (Finset.mem_coe.mpr (Fintype.mem_piFinset.mpr fun i =>
+      Finset.mem_image.mpr
+        ⟨_, Finset.mem_range.mpr (Nat.lt_succ_of_le (hA i)), ZMod.natCast_zmod_val _⟩))) ?_
+  rw [← PMF.toOuterMeasure_map_apply, hmat, PMF.toOuterMeasure_apply_finset]
+  simp only [PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, Fintype.card_piFinset,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_fun, ZMod.card]
+  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  rw [div_pow, ENNReal.ofReal_div_of_pos (by positivity), div_eq_mul_inv,
+    ENNReal.ofReal_pow (Nat.cast_nonneg _), ENNReal.ofReal_pow (Nat.cast_nonneg _),
+    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast, Nat.cast_pow, Nat.cast_pow]
+  exact mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.pow_le_pow_left hS m) zero_le
+
+/-- For any `n`-dimensional LWE secret `s`, error distribution `χ`, nonzero direction
+`d : Fin n → ZMod q` modulo prime `q`, shift `w`, and threshold `k`, the probability that all `m`
+independent LWE samples simultaneously satisfy `((∑ j, (X i).1 j * d j) + w).val ≤ k` is at most
+`(((k + 1 : ℕ) : ℝ) / q) ^ m`. -/
+theorem discreteLWESample_pi_dotProduct_add_val_le {n q m : ℕ} [Fact q.Prime]
+    (s : Fin n → ZMod q) (χ : PMF (ZMod q)) {d : Fin n → ZMod q} (hd : d ≠ 0)
+    (w : ZMod q) (k : ℕ) :
+    (PMF.pi fun _ : Fin m => discreteLWESample q s χ).toOuterMeasure
+        {X | ∀ i : Fin m, ((∑ j, (X i).1 j * d j) + w).val ≤ k} ≤
+      ENNReal.ofReal ((((k + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
+  have h1 : (discreteLWESample q s χ).map Prod.fst = PMF.uniformOfFintype (Fin n → ZMod q) := by
+    simp only [discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    exact (congrArg _ (funext fun a => PMF.map_const χ a)).trans (PMF.bind_pure _)
+  have hmat : (PMF.pi fun _ : Fin m => discreteLWESample q s χ).map
+      (fun X => Matrix.of fun i => (X i).1) =
+      PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q)) := by
+    rw [show (fun X : Fin m → (Fin n → ZMod q) × ZMod q => Matrix.of fun i => (X i).1) =
+        Matrix.of ∘ (fun X i => (X i).1) from rfl, ← PMF.map_comp, ← PMF.iid_eq_pi _ m,
+      ← PMF.iid_map _ Prod.fst m, h1, PMF.iid_uniformOfFintype,
+      PMF.uniformOfFintype_map_equiv Matrix.of]
+  have h := uniformMatrix_mulVec_add_val_le (m := m) hd w k
+  rw [← hmat, PMF.toOuterMeasure_map_apply] at h
+  exact h
+
 /-- For any `1`-D LWE secret `s`, error distribution `χ`, wrong guess `s' ≠ s 0` modulo prime `q`,
 shift `w`, and threshold `k`, the probability that all `m` samples simultaneously satisfy
 `((X i).1 0 * (s' - s 0) + w).val ≤ k` is at most `(((k + 1 : ℕ) : ℝ) / q) ^ m`. -/
@@ -1017,40 +1097,9 @@ theorem discreteLWESample_wrongSecret_prob_le {q m : ℕ} [Fact q.Prime]
     (PMF.pi fun _ : Fin m => discreteLWESample q s χ).toOuterMeasure
         {X | ∀ i : Fin m, ((X i).1 0 * (s' - s 0) + w).val ≤ k} ≤
       ENNReal.ofReal ((((k + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
-  let μ₁ := discreteLWESample q s χ
-  let A : Finset (ZMod q) := Finset.univ.filter fun a => (a * (s' - s 0) + w).val ≤ k
-  have hcard : A.card ≤ k + 1 := by
-    refine (Finset.card_le_card_of_injOn (fun a : ZMod q => (a * (s' - s 0) + w).val)
-      (t := Finset.range (k + 1))
-      (fun a ha => Finset.mem_range.mpr (Nat.lt_succ_of_le (Finset.mem_filter.mp ha).2))
-      fun a₁ _ a₂ _ h => ?_).trans_eq (Finset.card_range _)
-    exact mul_right_cancel₀ (sub_ne_zero.mpr hne) (add_right_cancel (ZMod.val_injective q h))
-  have h1 : μ₁.map (fun p => p.1 0) = PMF.uniformOfFintype (ZMod q) := by
-    simp only [μ₁, discreteLWESample, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine (congrArg (PMF.bind (PMF.uniformOfFintype (Fin 1 → ZMod q)))
-      (funext fun a => PMF.map_const χ (a 0))).trans ?_
-    exact (PMF.bind_pure_comp (fun a : Fin 1 → ZMod q => a 0) _).trans
-      (PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) (ZMod q)))
-  have hma : (PMF.pi fun _ : Fin m => μ₁).map (fun X i => (X i).1 0) =
-      PMF.uniformOfFintype (Fin m → ZMod q) := by
-    rw [← PMF.iid_eq_pi μ₁ m]
-    exact (PMF.iid_map μ₁ (fun p => p.1 0) m).symm.trans (h1 ▸ PMF.iid_uniformOfFintype m)
-  have hrew : (PMF.pi fun _ : Fin m => μ₁).toOuterMeasure
-      {X | ∀ i : Fin m, ((X i).1 0 * (s' - s 0) + w).val ≤ k} =
-      (PMF.uniformOfFintype (Fin m → ZMod q)).toOuterMeasure
-        ((Fintype.piFinset fun _ : Fin m => A : Finset (Fin m → ZMod q)) : Set _) := by
-    rw [← hma, PMF.toOuterMeasure_map_apply]
-    congr 1
-    ext X
-    simp [A]
-  rw [hrew, PMF.toOuterMeasure_apply_finset]
-  simp only [PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, Fintype.card_piFinset,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_fun, ZMod.card]
-  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
-  rw [div_pow, ENNReal.ofReal_div_of_pos (by positivity), div_eq_mul_inv,
-    ENNReal.ofReal_pow (Nat.cast_nonneg _), ENNReal.ofReal_pow (Nat.cast_nonneg _),
-    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast, Nat.cast_pow, Nat.cast_pow]
-  exact mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.pow_le_pow_left hcard m) zero_le
+  simpa only [Fin.sum_univ_one] using
+    discreteLWESample_pi_dotProduct_add_val_le s χ (d := fun _ : Fin 1 => s' - s 0)
+      (fun h => hne (sub_eq_zero.mp (congrFun h 0))) w k
 
 end ProbabilityTheory
 
@@ -1331,6 +1380,29 @@ theorem gaussianReal_iUnion_unitIco_le {s b Δ : ℝ} (hs : 0 < s) (hΔ : 0 < Δ
             ← ENNReal.ofReal_add (by positivity) (by positivity)]
           congr 1
           ring
+
+/-- Point-mass upper bound for `ProbabilityTheory.roundedGaussian q β`: for any width `β > 0`
+and residue `z : ZMod q`, the probability of sampling `z` is at most `1 / q + 3 / (β * q)`. -/
+theorem roundedGaussian_apply_le {q : ℕ} [NeZero q] {β : ℝ} (hβ : 0 < β) (z : ZMod q) :
+    roundedGaussian q β z ≤ ENNReal.ofReal (1 / (q : ℝ) + 3 / (β * (q : ℝ))) := by
+  have hq0 : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  let fl : ℝ → ZMod q := fun x => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q)
+  have hfl : Measurable fl := (measurable_of_countable (Int.cast : ℤ → ZMod q)).comp
+    ((Monotone.measurable fun _ _ h => Int.floor_mono h).comp (measurable_id.add measurable_const))
+  have hsub : fl ⁻¹' {z} ⊆ ⋃ j : ℤ, Set.Ico (((z.val : ℝ) - 1 / 2) + (j : ℝ) * (q : ℝ))
+      (((z.val : ℝ) - 1 / 2) + (j : ℝ) * (q : ℝ) + 1) := by
+    intro x hx
+    have hmod : ((z.val : ℤ) : ZMod q) = ((⌊x + 1 / 2⌋ : ℤ) : ZMod q) := by
+      simpa only [Set.mem_preimage, Set.mem_singleton_iff, fl, Int.cast_natCast,
+        ZMod.natCast_zmod_val] using hx.symm
+    obtain ⟨j, hj⟩ := (ZMod.intCast_eq_intCast_iff_dvd_sub (z.val : ℤ) ⌊x + 1 / 2⌋ q).mp hmod
+    have hjR : (⌊x + 1 / 2⌋ : ℝ) = (z.val : ℝ) + (j : ℝ) * (q : ℝ) := by
+      exact_mod_cast (by linarith : ⌊x + 1 / 2⌋ = (z.val : ℤ) + j * (q : ℤ))
+    exact Set.mem_iUnion.mpr ⟨j, by linarith [Int.floor_le (x + 1 / 2)],
+      by linarith [Int.lt_floor_add_one (x + 1 / 2)]⟩
+  rw [roundedGaussian_eq_toPMF_map_floor, Measure.toPMF_apply,
+    Measure.map_apply hfl (measurableSet_singleton z)]
+  exact (measure_mono hsub).trans (gaussianReal_iUnion_unitIco_le (mul_pos hβ hq0) hq0)
 
 end ProbabilityTheory
 

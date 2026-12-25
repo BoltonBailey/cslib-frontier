@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Probabilistic.PPT
-public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.Crypto.Computational.Lattice.BDD
 public import CslibFrontier.Crypto.Computational.Lattice.BDDFromLWE
@@ -33,6 +32,10 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Crypto.Computational.Lattice.ClassicalBDDFromLWE
 import CslibFrontier.Crypto.Computational.Lattice.PrimalBDDFromDual
+import CslibFrontier.Crypto.Computational.ModulusGeneration
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -122,8 +125,9 @@ independently of `‖B‖`, `|det B|`, and `dSq`.
 * `Cslib.Crypto.not_frequently_avgSearchLWE_of_gapSVP_worstCaseHard`: asymptotic corollary ruling
   out frequent high-success (`≥ 1 - 1 / (64 n)`) strict-PPT uniform-secret rounded search-LWE
   solvers under `GapSVP.WorstCaseHard n γ` in the exponential-modulus regime.
-* `Cslib.Crypto.not_frequently_primeSearchLWE_of_gapSVP_worstCaseHard`: specialization to
-  word-level `PrimeLWE.searchGame` solvers (`IsPPT encBits`).
+* `Cslib.Crypto.not_frequently_primeSearchLWE_of_gapSVP_worstCaseHard`: randomized-prime-modulus
+  corollary for word-level `PrimeLWE.searchGame` solvers receiving `(1^κ, q, word)` with `q`
+  sampled by a strict-PPT prime generator `qGen : ℕ → ProbComp ℕ`.
 
 ## References
 
@@ -140,6 +144,8 @@ primary PDFs; this module is an independent finite-parameter and asymptotic comp
   coefficients*][LenstraLenstraLovasz1982], *Mathematische Annalen* 261(4) (1982), 515–534.
 * [C. Gentry, C. Peikert, and V. Vaikuntanathan, *Trapdoors for Hard Lattices and New
   Cryptographic Constructions*][GentryPeikertVaikuntanathan2008], STOC 2008, pp. 197–206.
+* [Z. Brakerski, A. Langlois, C. Peikert, O. Regev, and D. Stehlé, *Classical Hardness of Learning
+  with Errors*][BrakerskiLangloisPeikertRegevStehle2013], STOC 2013, pp. 575–584.
 * [C. Peikert, *A Decade of Lattice Cryptography*][Peikert2016], *Foundations and Trends in
   Theoretical Computer Science* 10(4) (2016), 283–424.
 -/
@@ -440,15 +446,13 @@ theorem classicalGapSVPFromLWE_no_prob_ge_avgLWE
 
 /-! ### 3. Asymptotic Classical Hardness Corollaries under `GapSVP.WorstCaseHard` -/
 
-private theorem four_trial_no_bound_ge_two_thirds {n q m precBits : ℕ}
-    (hn4 : 4 ≤ n)
+private theorem bdd_err_le_sixteenth {n q m precBits : ℕ} (hn1 : 1 ≤ n)
     (hbud : 64 * (n : ℝ) * ((n : ℝ) * (1 / 2 : ℝ) ^ precBits +
       (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) ≤ 1) :
-    (2 / 3 : ℝ) ≤ 1 - ((4 : ℕ) : ℝ) * (((2 * n - 1 : ℕ) : ℝ) *
+    ((2 * n - 1 : ℕ) : ℝ) *
       (1 / (64 * (n : ℝ)) + (n : ℝ) * (q : ℝ) / (2 : ℝ) ^ (Nat.log 2 q + 1 + precBits) +
-        (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) +
-      (1 / 4 : ℝ) ^ n + 1 / (64 * (((4 : ℕ) : ℝ) + 1))) := by
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 0 < n)
+        (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) ≤ 1 / 16 := by
+  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
   have hq_div : (q : ℝ) / (2 : ℝ) ^ (Nat.log 2 q + 1) ≤ 1 :=
     (div_le_one (by positivity)).mpr
       (by exact_mod_cast (Nat.lt_pow_succ_log_self Nat.one_lt_two q).le)
@@ -460,16 +464,42 @@ private theorem four_trial_no_bound_ge_two_thirds {n q m precBits : ℕ}
       ring
     exact heq ▸ mul_le_of_le_one_left (by positivity) hq_div
   have hK_le : ((2 * n - 1 : ℕ) : ℝ) ≤ 2 * (n : ℝ) := by exact_mod_cast Nat.sub_le (2 * n) 1
-  have h2 : ((2 * n - 1 : ℕ) : ℝ) *
+  calc _ ≤ (2 * (n : ℝ)) * (1 / (64 * (n : ℝ)) + (n : ℝ) * (1 / 2 : ℝ) ^ precBits +
+        (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) := by gcongr
+    _ = 1 / 32 + 1 / 32 * (64 * (n : ℝ) * ((n : ℝ) * (1 / 2 : ℝ) ^ precBits +
+        (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits))) := by
+        field_simp [hn_pos.ne']
+        ring
+    _ ≤ 1 / 16 := by linarith [hbud]
+
+private theorem gapSVP_asymp_no_bounds {n : ℕ} {alphaSq : ℚ} {γ : ℝ}
+    (hn1 : 1 ≤ n) (hα1 : alphaSq ≤ 1) (hγ1 : 1 ≤ γ)
+    (hγb : 16 * (n : ℝ) ≤ Real.sqrt (alphaSq : ℝ) * γ) :
+    16 * Real.sqrt (n : ℝ) ≤ γ ∧
+    16 * Real.sqrt (n : ℝ) * Real.sqrt (n : ℝ) ≤ Real.sqrt (alphaSq : ℝ) * γ ∧
+    ∀ {q precBits : ℕ},
+      Real.sqrt (n : ℝ) * Real.sqrt 2 ^ n *
+        Real.sqrt ((precBits + Nat.clog 2 (n + 1) + 5 : ℕ) : ℝ) ≤ 2 * (q : ℝ) →
+      8 * (n : ℝ) * Real.sqrt (n : ℝ) * Real.sqrt 2 ^ n *
+        Real.sqrt ((precBits + Nat.clog 2 (n + 1) + 5 : ℕ) : ℝ) ≤
+        Real.sqrt (alphaSq : ℝ) * (q : ℝ) * γ := by
+  have hsqrt_n : Real.sqrt (n : ℝ) ≤ (n : ℝ) := Real.sqrt_le_iff.mpr
+    ⟨Nat.cast_nonneg _, by nlinarith [show (1 : ℝ) ≤ n from by exact_mod_cast hn1]⟩
+  have hsqrt_α : Real.sqrt (alphaSq : ℝ) ≤ 1 := Real.sqrt_le_one.mpr (by exact_mod_cast hα1)
+  refine ⟨by nlinarith [zero_le_one.trans hγ1, Real.sqrt_nonneg (alphaSq : ℝ)],
+    by rwa [mul_assoc, Real.mul_self_sqrt (Nat.cast_nonneg _)], fun {q _} hqb => ?_⟩
+  linarith only [mul_le_mul_of_nonneg_left hqb (by positivity : 0 ≤ 8 * (n : ℝ)),
+    mul_le_mul_of_nonneg_right hγb (Nat.cast_nonneg q)]
+
+private theorem four_trial_no_bound_ge_two_thirds {n q m precBits : ℕ}
+    (hn4 : 4 ≤ n)
+    (hbud : 64 * (n : ℝ) * ((n : ℝ) * (1 / 2 : ℝ) ^ precBits +
+      (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) ≤ 1) :
+    (2 / 3 : ℝ) ≤ 1 - ((4 : ℕ) : ℝ) * (((2 * n - 1 : ℕ) : ℝ) *
       (1 / (64 * (n : ℝ)) + (n : ℝ) * (q : ℝ) / (2 : ℝ) ^ (Nat.log 2 q + 1 + precBits) +
-        (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) ≤ 1 / 16 := by
-    calc _ ≤ (2 * (n : ℝ)) * (1 / (64 * (n : ℝ)) + (n : ℝ) * (1 / 2 : ℝ) ^ precBits +
-          (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) := by gcongr
-      _ = 1 / 32 + 1 / 32 * (64 * (n : ℝ) * ((n : ℝ) * (1 / 2 : ℝ) ^ precBits +
-          (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits))) := by
-          field_simp [hn_pos.ne']
-          ring
-      _ ≤ 1 / 16 := by linarith [hbud]
+        (m : ℝ) * (3 * (1 / 2 : ℝ) ^ n + 2 * (1 / 2 : ℝ) ^ precBits)) +
+      (1 / 4 : ℝ) ^ n + 1 / (64 * (((4 : ℕ) : ℝ) + 1))) := by
+  have h2 := bdd_err_le_sixteenth (q := q) (by omega : 1 ≤ n) hbud
   rw [Nat.cast_ofNat]
   linarith only [h2, (pow_le_pow_of_le_one (by norm_num) (by norm_num) hn4).trans
     (by norm_num : (1 / 4 : ℝ) ^ 4 ≤ 1 / 256)]
@@ -592,55 +622,113 @@ theorem not_frequently_avgSearchLWE_of_gapSVP_worstCaseHard
           (by exact_mod_cast (by omega : 1 ≤ precBits κ + Nat.clog 2 (n κ + 1) + 5))
       exact_mod_cast (by
         nlinarith [mul_le_mul hs2 hp4 zero_le_four (by positivity), hqb] : (2 : ℝ) ≤ (q κ : ℝ))
-    have hsqrt_n : Real.sqrt (n κ) ≤ (n κ : ℝ) := Real.sqrt_le_iff.mpr
-      ⟨hn_pos.le, by nlinarith [show (1 : ℝ) ≤ n κ from by exact_mod_cast hn1]⟩
-    have hsqrt_α_le : Real.sqrt (alphaSq κ : ℝ) ≤ 1 := Real.sqrt_le_one.mpr (by exact_mod_cast hα1)
-    have hγ16 : 16 * Real.sqrt (n κ) ≤ γ κ := by
-      nlinarith [zero_le_one.trans hγ1, Real.sqrt_nonneg (alphaSq κ)]
-    have hγ_sm : 16 * Real.sqrt (n κ) * Real.sqrt (n κ) ≤ Real.sqrt (alphaSq κ : ℝ) * γ κ := by
-      rwa [mul_assoc, Real.mul_self_sqrt hn_pos.le]
-    have hγ_q : 8 * (n κ : ℝ) * Real.sqrt (n κ) * Real.sqrt 2 ^ n κ *
-        Real.sqrt ((precBits κ + Nat.clog 2 (n κ + 1) + 5 : ℕ) : ℝ) ≤
-        Real.sqrt (alphaSq κ : ℝ) * (q κ : ℝ) * γ κ := by
-      have h1 := mul_le_mul_of_nonneg_left hqb (by positivity : 0 ≤ 8 * (n κ : ℝ))
-      have h2 := mul_le_mul_of_nonneg_right hγb (Nat.cast_nonneg (q κ))
-      linarith only [h1, h2]
+    obtain ⟨hγ16, hγ_sm, hγ_q⟩ := gapSVP_asymp_no_bounds hn1 hα1 hγ1 hγb
     exact (four_trial_no_bound_ge_two_thirds hnκ hbud).trans
       (classicalGapSVPFromLWE_no_prob_ge_avgLWE n q m width precBits alphaSq 4 κ
-        le_rfl hqκ B hB hdSq hα0 hγ16 hγ_sm hγ_q hno W hWκ)
+        le_rfl hqκ B hB hdSq hα0 hγ16 hγ_sm (hγ_q hqb) hno W hWκ)
 
-/-- Specialization of `not_frequently_avgSearchLWE_of_gapSVP_worstCaseHard` to word-level
-prime-modulus `PrimeLWE.searchGame` solvers (`IsPPT encBits`), composing with
-`wordSolverToListSolver` (intermediate step toward `#1213`). -/
+open Probability.PMF in
+/-- Asymptotic classical `GapSVP`-to-search-LWE corollary for prime moduli sampled by a
+strict-PPT randomized prime generator `qGen` (in the style of
+[BrakerskiLangloisPeikertRegevStehle2013], avoiding an unproved deterministic polytime exponential
+prime generator; intermediate step toward `#1213`). Given a strict-PPT modulus generator
+`qGen : ℕ → ProbComp ℕ` that eventually outputs a prime satisfying the exponential-modulus LLL
+bound with probability at least `1 - 1 / 256`, no strict-PPT word-level solver `W` receiving
+`(1^κ, q, word)` via `encProd encUnary (encProd encNat encBits)` achieves `PrimeLWE.searchGame`
+success at least `1 - 1 / (64 n κ)` across all `β ∈ [√(alphaSq κ) / √2, √(alphaSq κ)]` on at least
+a `1 - 1 / 256` fraction of moduli drawn from `qGen κ` for infinitely many `κ`. -/
 theorem not_frequently_primeSearchLWE_of_gapSVP_worstCaseHard
-    {n q m precBits : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (q κ))] {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
+    {n m precBits : ℕ → ℕ} {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
     (hhard : GapSVP.WorstCaseHard n γ)
     (hn_pt : ComputableInPolyTime n encUnary encUnary)
-    (hq_pt : ComputableInPolyTime q encUnary encNat)
+    (qGen : ℕ → ProbComp ℕ)
+    (hqGen_pt : IsPPTOn encUnary encNat qGen)
     (hm_pt : ComputableInPolyTime m encUnary encUnary)
     (halphaSq_pt : ComputableInPolyTime alphaSq encUnary encRat)
     (hprecBits_pt : ComputableInPolyTime precBits encUnary encUnary)
     (hα : ∀ᶠ κ in atTop, 0 < alphaSq κ ∧ alphaSq κ ≤ 1)
     (hγ_bound : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ Real.sqrt (alphaSq κ : ℝ) * γ κ)
-    (hq_bound : ∀ᶠ κ in atTop,
-      Real.sqrt (n κ) * Real.sqrt 2 ^ n κ *
-          Real.sqrt ((precBits κ + Nat.clog 2 (n κ + 1) + 5 : ℕ) : ℝ) ≤ 2 * (q κ : ℝ))
+    (hqGen_bound : ∀ᶠ κ in atTop,
+      1 - (1 / 256 : ℝ) ≤ ((ProbComp.eval (qGen κ)).toOuterMeasure
+        {q : ℕ | q.Prime ∧
+          Real.sqrt (n κ) * Real.sqrt 2 ^ n κ *
+            Real.sqrt ((precBits κ + Nat.clog 2 (n κ + 1) + 5 : ℕ) : ℝ) ≤
+              2 * (q : ℝ)}).toReal)
     (hbudget : ∀ᶠ κ in atTop,
       64 * (n κ : ℝ) * ((n κ : ℝ) * (1 / 2 : ℝ) ^ precBits κ +
         (m κ : ℝ) * (3 * (1 / 2 : ℝ) ^ n κ + 2 * (1 / 2 : ℝ) ^ precBits κ)) ≤ 1)
-    (W : ℕ → List Bool → ProbComp (List Bool)) (hW_pt : IsPPT encBits W) :
+    (W : ℕ → ℕ → List Bool → ProbComp (List Bool))
+    (hW_pt : IsPPTOn (encProd encUnary (encProd encNat encBits)) encBits
+      (fun p => W p.1 p.2.1 p.2.2)) :
     ¬ ∃ᶠ κ in atTop,
-      ∀ β ∈ Set.Icc (Real.sqrt (alphaSq κ : ℝ) / Real.sqrt 2) (Real.sqrt (alphaSq κ : ℝ)),
-        1 - 1 / (64 * (n κ : ℝ)) ≤
-          (Game.succProbability
-            (PrimeLWE.searchGame (n κ) (m κ) (q κ) (roundedGaussian (q κ) β) (W κ)) : ℝ) := by
+      1 - (1 / 256 : ℝ) ≤ ((ProbComp.eval (qGen κ)).toOuterMeasure
+        {q : ℕ | ∃ hq : q.Prime,
+          letI : Fact q.Prime := ⟨hq⟩
+          ∀ β ∈ Set.Icc (Real.sqrt (alphaSq κ : ℝ) / Real.sqrt 2) (Real.sqrt (alphaSq κ : ℝ)),
+            1 - 1 / (64 * (n κ : ℝ)) ≤
+              (Game.succProbability
+                (PrimeLWE.searchGame (n κ) (m κ) q (roundedGaussian q β) (W κ q)) : ℝ)}).toReal :=
+  by
+  let W' (p : BDDInput × ℕ) := rerandomizeLWESolver (n p.1.secParam) p.2
+    (Nat.log 2 p.2 + 1 + precBits p.1.secParam) (wordSolverToListSolver p.2 (W p.1.secParam p.2))
+  let solver (b : BDDInput) (q : ℕ) := classicalPrimalBDDFromLWE q (m b.secParam)
+    (alphaSq b.secParam) (precBits b.secParam) (W' (b, q)) b
+  let A_bdd : BDDInput → ProbComp (List ℤ) := fun b => qGen b.secParam >>= solver b
+  have _ := binary_log_two
+  have hW_rerand := isPPTOn_rerandomizeLWESolver (n := fun p : BDDInput × ℕ => n p.1.secParam)
+    (q := Prod.snd) (width := fun p : BDDInput × ℕ => Nat.log 2 p.2 + 1 + precBits p.1.secParam)
+    (W := fun p : BDDInput × ℕ => wordSolverToListSolver p.2 (W p.1.secParam p.2))
+    (by realize_ppt) (snd _ _) (by realize_ppt)
+    (isPPTOn_wordSolverToListSolver (W := fun p : BDDInput × ℕ => W p.1.secParam p.2) (snd _ _)
+      (hW_pt.preprocess (prepare := fun p : (BDDInput × ℕ) × List Bool =>
+        (p.1.1.secParam, (p.1.2, p.2))) (by realize_ppt)))
+  have hsolver : IsPPTOn (encProd BDDInput.enc encNat) (encList encIntBin)
+      (fun p => solver p.1 p.2) := isPPTOn_classicalPrimalBDDFromLWE (snd _ _) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (fst _ _) hW_rerand
   intro hfreq
-  refine not_frequently_avgSearchLWE_of_gapSVP_worstCaseHard hhard hn_pt hq_pt hm_pt halphaSq_pt
-    hprecBits_pt hα hγ_bound hq_bound hbudget (fun κ => wordSolverToListSolver (q κ) (W κ))
-    (isPPTOn_wordSolverToListSolver hq_pt hW_pt.on) ?_
-  exact hfreq.mono fun κ hκ β hβ =>
-    (hκ β hβ).trans (succProb_wordSolverToListSolver_ge_primeSearchGame (roundedGaussian (q κ) β)
-      (W κ))
+  refine hhard.2 (fun inp => gapSVPOfBDD A_bdd 4 inp) (isPPTOn_gapSVPOfBDD
+      ((hqGen_pt.preprocess (prepare := BDDInput.secParam) (by realize_ppt)).bind_with hsolver)
+      (const 4))
+    ((hfreq.and_eventually ((eventually_four_le_of_worstCaseHard hhard hα hγ_bound).and
+      (hα.and (hγ_bound.and (hqGen_bound.and (hbudget.and hhard.1)))))).mono ?_)
+  rintro κ ⟨hWκ, hnκ, ⟨hα0, hα1⟩, hγb, hqκ, hbud, hγ1⟩ B hB dSq hdSq
+  refine GapSVP.isCorrect_prob_ge_of_yes_no hγ1 (by norm_num) (fun hyes => ?_) (fun hno => ?_)
+  · linarith [gapSVPOfBDD_yes_prob_ge A_bdd (by omega) 4 κ B hB hdSq hyes,
+      show (2 / 3 : ℝ) ≤ 1 - (2 / 3 : ℝ) ^ (4 : ℕ) by norm_num]
+  · obtain ⟨hγ16, hγ_sm, hγ_q⟩ := gapSVP_asymp_no_bounds (by omega) hα1 hγ1 hγb
+    obtain ⟨hd'_pos, hd'_sqrt, hmin, hsmooth⟩ := gapSVP_no_primalBDD_bounds hdSq hγ16 hγ_sm hno
+    refine le_trans ?_ (gapSVPOfBDD_no_prob_ge A_bdd 4 κ B hB hdSq hγ16 hno
+        (δ_BDD := 1 / 256 + 1 / 256 + 1 / 16) fun target hlen hval => ?_)
+    · rw [Nat.cast_ofNat]
+      linarith only [(pow_le_pow_of_le_one (by norm_num) (by norm_num) hnκ).trans
+        (by norm_num : (1 / 4 : ℝ) ^ (4 : ℕ) ≤ 1 / 256)]
+    let b : BDDInput := ⟨κ, RowTable.ofMatrix B, target, 64 * (n κ : ℚ) * dSq⟩
+    let μ := ProbComp.eval (qGen κ)
+    let f q := ProbComp.eval (solver b q)
+    simp only [A_bdd, ProbComp.eval_bind]
+    have hcomb {G₁ G₂ : Set ℕ} {S : Set (List ℤ)}
+        (h₁ : 1 - (1 / 256 : ℝ) ≤ (μ.toOuterMeasure G₁).toReal)
+        (h₂ : 1 - (1 / 256 : ℝ) ≤ (μ.toOuterMeasure G₂).toReal)
+        (hstep : ∀ q ∈ G₁ ∩ G₂, 1 - (1 / 16 : ℝ) ≤ ((f q).toOuterMeasure S).toReal) :
+        1 - (1 / 256 + 1 / 256 + 1 / 16 : ℝ) ≤ ((μ.bind f).toOuterMeasure S).toReal := by
+      linarith [toOuterMeasure_toReal_add_compl μ G₁, toOuterMeasure_toReal_add_compl μ G₂,
+        toOuterMeasure_toReal_add_compl (μ.bind f) S,
+        toOuterMeasure_bind_failure_toReal_le μ f (G₁ ∩ G₂) Sᶜ (error := 1 / 16) (by norm_num)
+          fun q _ hq => by linarith [hstep q hq, toOuterMeasure_toReal_add_compl (f q) S],
+        toOuterMeasure_toReal_le_add μ (Set.compl_inter G₁ G₂).subset]
+    refine hcomb hqκ hWκ fun q ⟨hqm, hwm⟩ => ?_
+    have : Fact q.Prime := ⟨hqm.1⟩
+    have hsucc := classicalPrimalBDDFromLWE_isSolution_prob_ge (secParam := κ) (smoothBits := n κ)
+      le_rfl hqm.1.two_le B hB target hlen (64 * (n κ : ℚ) * dSq) (alphaSq κ) hd'_pos hα0 hmin
+      hsmooth (by
+        rw [hd'_sqrt]
+        linarith only [mul_le_mul_of_nonneg_right (hγ_q hqm.2) (Real.sqrt_nonneg (dSq : ℝ)),
+          mul_le_mul_of_nonneg_left hno.le (by positivity : 0 ≤ Real.sqrt (alphaSq κ : ℝ) * q)])
+      (hd'_sqrt.symm ▸ hval) (W' (b, q)) fun s β hβ => succProb_rerandomizeLWESolver_ge
+        (width := Nat.log 2 q + 1 + precBits κ) s (roundedGaussian q β) _
+        ((hwm.2 β hβ).trans (succProb_wordSolverToListSolver_ge_primeSearchGame _ (W κ q)))
+    simp only [hd'_sqrt, f, solver, b] at hsucc ⊢
+    linarith only [hsucc, bdd_err_le_sixteenth (q := q) (by omega) hbud]
 
 end Cslib.Crypto
 
@@ -652,7 +740,7 @@ section Witnesses
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.Probability Cslib.ProbComp
 open Filter ProbabilityTheory Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime ZLattice
-open scoped _root_.Matrix
+open scoped ENNReal _root_.Matrix
 
 private lemma minimum_negTwoZ :
     ZLattice.minimum (intLattice !![(-2 : ℤ)]) = 2 := by
@@ -824,58 +912,185 @@ private lemma mul_sq_le_two_pow {c k₀ : ℕ} (hk₀ : 3 ≤ k₀) (hbase : c *
     rw [pow_succ' 2 m]
     exact hmul.trans (Nat.mul_le_mul_left 2 ih)
 
+private lemma exp_modulus_bound_of_ge_two_pow {κ p : ℕ} (hκ : 4 ≤ κ) (hp : 2 ^ κ ≤ p) :
+    Real.sqrt (κ : ℝ) * Real.sqrt 2 ^ κ *
+      Real.sqrt ((κ + Nat.clog 2 (κ + 1) + 5 : ℕ) : ℝ) ≤ 2 * (p : ℝ) := by
+  have hclog : Nat.clog 2 (κ + 1) ≤ κ :=
+    (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr Nat.lt_two_pow_self
+  have hsq2 : κ ^ 2 ≤ 2 ^ κ := by
+    simpa only [one_mul] using mul_sq_le_two_pow (c := 1) (k₀ := 4) (by omega) (by norm_num) κ hκ
+  have hpow : (Real.sqrt 2 ^ κ) ^ 2 = (2 : ℝ) ^ κ := by
+    rw [← pow_mul, mul_comm κ 2, pow_mul, Real.sq_sqrt (by norm_num)]
+  apply le_of_sq_le_sq _ (by positivity)
+  simp only [mul_pow]
+  rw [Real.sq_sqrt (Nat.cast_nonneg κ), hpow, Real.sq_sqrt (Nat.cast_nonneg _)]
+  have hcast : (κ : ℝ) * ((κ + Nat.clog 2 (κ + 1) + 5 : ℕ) : ℝ) ≤ 4 * (2 : ℝ) ^ κ := by
+    exact_mod_cast (by nlinarith : κ * (κ + Nat.clog 2 (κ + 1) + 5) ≤ 4 * 2 ^ κ)
+  have hpR : (2 : ℝ) ^ κ ≤ (p : ℝ) := by exact_mod_cast hp
+  nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) κ]
+
+private lemma inv_sq_alpha_gamma_ok {κ : ℕ} (hκ : 1 ≤ κ) :
+    (0 < (1 / (κ : ℚ) ^ 2) ∧ (1 / (κ : ℚ) ^ 2) ≤ 1) ∧
+    16 * (κ : ℝ) ≤ Real.sqrt ((1 / (κ : ℚ) ^ 2 : ℚ) : ℝ) * (16 * (κ : ℝ) ^ 2) := by
+  have hkQ : (1 : ℚ) ≤ (κ : ℚ) := by exact_mod_cast hκ
+  have hk_ne : (κ : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  refine ⟨⟨by positivity, div_le_one_of_le₀ (by nlinarith) (by positivity)⟩, ?_⟩
+  rw [Rat.cast_div, Rat.cast_one, Rat.cast_pow, Rat.cast_natCast, Real.sqrt_div zero_le_one,
+    Real.sqrt_one, Real.sqrt_sq (Nat.cast_nonneg κ)]
+  field_simp [hk_ne]
+  ring_nf
+  exact le_rfl
+
+private lemma quad_m_budget_ok {κ : ℕ} (hκ : 26 ≤ κ) :
+    64 * (κ : ℝ) * ((κ : ℝ) * (1 / 2 : ℝ) ^ κ +
+      ((4 * (κ * κ) : ℕ) : ℝ) * (3 * (1 / 2 : ℝ) ^ κ + 2 * (1 / 2 : ℝ) ^ κ)) ≤ 1 := by
+  have hcube : ∀ k : ℕ, 26 ≤ k → 1344 * k ^ 3 ≤ 2 ^ k := fun k hk =>
+    Nat.le_induction (by norm_num) (fun r hr ih => by
+      rw [pow_succ' 2 r]
+      nlinarith [show 4 * r ^ 2 ≤ r ^ 3 by nlinarith]) k hk
+  have hcast : 64 * (κ : ℝ) ^ 2 + 1280 * (κ : ℝ) ^ 3 ≤ (2 : ℝ) ^ κ := by
+    exact_mod_cast (by nlinarith [hcube κ hκ] : 64 * κ ^ 2 + 1280 * κ ^ 3 ≤ 2 ^ κ)
+  simp only [one_div_pow, Nat.cast_mul, Nat.cast_ofNat]
+  rw [show 64 * (κ : ℝ) * ((κ : ℝ) * (1 / (2 : ℝ) ^ κ) +
+      (4 * ((κ : ℝ) * (κ : ℝ))) * (3 * (1 / (2 : ℝ) ^ κ) + 2 * (1 / (2 : ℝ) ^ κ))) =
+      (64 * (κ : ℝ) ^ 2 + 1280 * (κ : ℝ) ^ 3) / (2 : ℝ) ^ κ by ring, div_le_one (by positivity)]
+  exact hcast
+
 -- Simultaneous satisfiability of every asymptotic parameter hypothesis of
 -- `not_frequently_avgSearchLWE_of_gapSVP_worstCaseHard` in the Peikert exponential-modulus regime
--- (`n κ = κ`, `m κ = κ`, `q κ = 2 ^ κ`, `α = 1 / κ`, `precBits κ = κ`, `γ κ = 16 * κ ^ 2`).
+-- (`n κ = κ`, `m κ = 4 * κ ^ 2`, `q κ = 2 ^ κ`, `α = 1 / κ`, `precBits κ = κ`,
+-- `γ κ = 16 * κ ^ 2`).
 private example :
     let n : ℕ → ℕ := id
+    let m : ℕ → ℕ := fun κ => 4 * (κ * κ)
     let q : ℕ → ℕ := fun κ => 2 ^ κ
     let alphaSq : ℕ → ℚ := fun κ => 1 / (κ : ℚ) ^ 2
     let γ : ℕ → ℝ := fun κ => 16 * (κ : ℝ) ^ 2
     ComputableInPolyTime n encUnary encUnary ∧
     ComputableInPolyTime q encUnary encNat ∧
+    ComputableInPolyTime m encUnary encUnary ∧
     ComputableInPolyTime alphaSq encUnary encRat ∧
     (∀ᶠ κ in atTop, 0 < alphaSq κ ∧ alphaSq κ ≤ 1) ∧
     (∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ Real.sqrt (alphaSq κ : ℝ) * γ κ) ∧
     (∀ᶠ κ in atTop, Real.sqrt (n κ) * Real.sqrt 2 ^ n κ *
       Real.sqrt ((n κ + Nat.clog 2 (n κ + 1) + 5 : ℕ) : ℝ) ≤ 2 * (q κ : ℝ)) ∧
     (∀ᶠ κ in atTop, 64 * (n κ : ℝ) * ((n κ : ℝ) * (1 / 2 : ℝ) ^ n κ +
-      (n κ : ℝ) * (3 * (1 / 2 : ℝ) ^ n κ + 2 * (1 / 2 : ℝ) ^ n κ)) ≤ 1) := by
+      (m κ : ℝ) * (3 * (1 / 2 : ℝ) ^ n κ + 2 * (1 / 2 : ℝ) ^ n κ)) ≤ 1) := by
   refine ⟨id' (encIn := encUnary), binary_two_pow,
+    unary_mul' (const 4) (unary_mul' id' id'),
     rat_div' (const 1)
       (rat_pow' (rat_natCast.comp (unary_to_binary.comp (id' (encIn := encUnary)))) (const 2)),
-    (eventually_ge_atTop 1).mono fun κ hκ => ?_,
-    (eventually_ge_atTop 1).mono fun κ hκ => ?_,
-    (eventually_ge_atTop 4).mono fun κ hκ => ?_,
-    (eventually_ge_atTop 18).mono fun κ hκ => ?_⟩
-  · have hk : (1 : ℚ) ≤ (κ : ℚ) := by exact_mod_cast hκ
-    exact ⟨by positivity, div_le_one_of_le₀ (by nlinarith) (by positivity)⟩
-  · have hk_ne : (κ : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    rw [Rat.cast_div, Rat.cast_one, Rat.cast_pow, Rat.cast_natCast, Real.sqrt_div zero_le_one,
-      Real.sqrt_one, Real.sqrt_sq (Nat.cast_nonneg κ)]
-    simp only [id_eq]
-    field_simp [hk_ne]
-    ring_nf
-    exact le_rfl
-  · have hclog : Nat.clog 2 (κ + 1) ≤ κ :=
-      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr Nat.lt_two_pow_self
-    have h1 : κ + Nat.clog 2 (κ + 1) + 5 ≤ 4 * κ := by omega
-    have h2 : κ ^ 2 ≤ 2 ^ κ := by
-      simpa only [one_mul] using mul_sq_le_two_pow (c := 1) (k₀ := 4) (by omega) (by norm_num) κ hκ
-    have hpow : (Real.sqrt 2 ^ κ) ^ 2 = (2 : ℝ) ^ κ := by
-      rw [← pow_mul, mul_comm κ 2, pow_mul, Real.sq_sqrt (by norm_num)]
-    apply le_of_sq_le_sq _ (by positivity)
-    simp only [id_eq, mul_pow, Nat.cast_pow, Nat.cast_ofNat]
-    rw [Real.sq_sqrt (Nat.cast_nonneg κ), hpow, Real.sq_sqrt (Nat.cast_nonneg _)]
-    have hcast : (κ : ℝ) * ((κ + Nat.clog 2 (κ + 1) + 5 : ℕ) : ℝ) ≤ 4 * (2 : ℝ) ^ κ := by
-      exact_mod_cast (by nlinarith : κ * (κ + Nat.clog 2 (κ + 1) + 5) ≤ 4 * 2 ^ κ)
-    nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) κ]
-  · have hcast : 384 * (κ : ℝ) ^ 2 ≤ (2 : ℝ) ^ κ := by
-      exact_mod_cast mul_sq_le_two_pow (c := 384) (k₀ := 18) (by omega) (by norm_num) κ hκ
-    simp only [id_eq, one_div_pow]
-    rw [show 64 * (κ : ℝ) * ((κ : ℝ) * (1 / (2 : ℝ) ^ κ) +
-        (κ : ℝ) * (3 * (1 / (2 : ℝ) ^ κ) + 2 * (1 / (2 : ℝ) ^ κ))) =
-        (384 * (κ : ℝ) ^ 2) / (2 : ℝ) ^ κ by ring, div_le_one (by positivity)]
-    exact hcast
+    (eventually_ge_atTop 1).mono fun κ hκ => (inv_sq_alpha_gamma_ok hκ).1,
+    (eventually_ge_atTop 1).mono fun κ hκ => (inv_sq_alpha_gamma_ok hκ).2,
+    (eventually_ge_atTop 4).mono fun κ hκ => exp_modulus_bound_of_ge_two_pow hκ le_rfl,
+    (eventually_ge_atTop 26).mono fun κ hκ => quad_m_budget_ok hκ⟩
+
+-- Positive asymptotic schedule witness for `not_frequently_primeSearchLWE_of_gapSVP_worstCaseHard`
+-- with `n = id` using the Miller-Rabin strict-PPT prime sampler `randomPrime (κ + 4)` (producing
+-- `(κ + 4)`-bit primes `≥ 2 ^ (κ + 3)` with probability `≥ 1 - 1 / 256` for all `κ ≥ 15`),
+-- sample schedule `m κ = 4 * κ ^ 2`, `alphaSq κ = 1 / κ ^ 2`, `γ κ = 16 * κ ^ 2`, and an
+-- input-reading strict-PPT word solver `W`.
+private example :
+    let n : ℕ → ℕ := id
+    let m : ℕ → ℕ := fun κ => 4 * (κ * κ)
+    let qGen : ℕ → ProbComp ℕ := fun κ => randomPrime (κ + 4) >>= fun opt => pure (opt.getD 2)
+    let alphaSq : ℕ → ℚ := fun κ => 1 / (κ : ℚ) ^ 2
+    let γ : ℕ → ℝ := fun κ => 16 * (κ : ℝ) ^ 2
+    let W : ℕ → ℕ → List Bool → ProbComp (List Bool) := fun _ _ w => pure (w.take 4)
+    ComputableInPolyTime n encUnary encUnary ∧
+    IsPPTOn encUnary encNat qGen ∧
+    ComputableInPolyTime m encUnary encUnary ∧
+    ComputableInPolyTime alphaSq encUnary encRat ∧
+    IsPPTOn (encProd encUnary (encProd encNat encBits)) encBits (fun p => W p.1 p.2.1 p.2.2) ∧
+    (∀ᶠ κ in atTop, 0 < alphaSq κ ∧ alphaSq κ ≤ 1) ∧
+    (∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ Real.sqrt (alphaSq κ : ℝ) * γ κ) ∧
+    (∀ᶠ κ in atTop, 1 - (1 / 256 : ℝ) ≤ ((ProbComp.eval (qGen κ)).toOuterMeasure
+      {q : ℕ | q.Prime ∧
+        Real.sqrt (n κ) * Real.sqrt 2 ^ n κ *
+          Real.sqrt ((n κ + Nat.clog 2 (n κ + 1) + 5 : ℕ) : ℝ) ≤ 2 * (q : ℝ)}).toReal) ∧
+    (∀ᶠ κ in atTop, 64 * (n κ : ℝ) * ((n κ : ℝ) * (1 / 2 : ℝ) ^ n κ +
+      (m κ : ℝ) * (3 * (1 / 2 : ℝ) ^ n κ + 2 * (1 / 2 : ℝ) ^ n κ)) ≤ 1) := by
+  refine ⟨id' (encIn := encUnary), by
+      have _ := isPPTOn_randomPrime
+      realize_ppt,
+    unary_mul' (const 4) (unary_mul' id' id'),
+    rat_div' (const 1) (rat_pow' (rat_natCast.comp (unary_to_binary.comp id')) (const 2)),
+    (by realize_ppt : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => p.2.2.take 4)
+      (encProd encUnary (encProd encNat encBits)) encBits).isPPTOn,
+    (eventually_ge_atTop 1).mono fun κ hκ => (inv_sq_alpha_gamma_ok hκ).1,
+    (eventually_ge_atTop 1).mono fun κ hκ => (inv_sq_alpha_gamma_ok hκ).2,
+    (eventually_ge_atTop 15).mono fun κ hκ => ?_,
+    (eventually_ge_atTop 26).mono fun κ hκ => quad_m_budget_ok hκ⟩
+  set b := κ + 4
+  set G : Set ℕ := {q : ℕ | q.Prime ∧ Real.sqrt ((id κ : ℕ) : ℝ) * Real.sqrt 2 ^ id κ *
+    Real.sqrt ((id κ + Nat.clog 2 (id κ + 1) + 5 : ℕ) : ℝ) ≤ 2 * (q : ℝ)}
+  have hbad : (ProbComp.eval (randomPrime b >>= fun opt => pure (opt.getD 2))).toOuterMeasure Gᶜ ≤
+      ENNReal.ofReal (1 / 256) := by
+    rw [show ProbComp.eval (randomPrime b >>= fun opt => pure (opt.getD 2)) =
+        (ProbComp.eval (randomPrime b)).map (fun opt => opt.getD 2) by
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure]
+      rfl, PMF.toOuterMeasure_map_apply, ← PMF.toOuterMeasure_apply_inter_support]
+    refine ((MeasureTheory.measure_mono (show ((fun opt : Option ℕ => opt.getD 2) ⁻¹' Gᶜ) ∩
+        (ProbComp.eval (randomPrime b)).support ⊆
+          {none} ∪ {found | ∃ p, found = some p ∧ ¬ p.Prime} from by
+      rintro (_ | p) ⟨hnotG, hsupp⟩
+      · exact Or.inl rfl
+      · exact Or.inr ⟨p, rfl, fun hp => hnotG ⟨hp, exp_modulus_bound_of_ge_two_pow (κ := κ)
+          (by omega) ((Nat.pow_le_pow_right (by omega) (by omega : κ ≤ b - 1)).trans
+            (mem_support_randomPrime hsupp).1)⟩⟩)).trans
+      (MeasureTheory.measure_union_le _ _)).trans ?_
+    rw [PMF.toOuterMeasure_apply_singleton]
+    refine (add_le_add (eval_randomPrime_none_le_inv_two_pow (by omega : 1 < b))
+      (toOuterMeasure_randomPrime_not_prime_le b)).trans ?_
+    have hbd : 256 * (1 + 3 * b ^ 2) ≤ 2 ^ b := by
+      nlinarith [mul_sq_le_two_pow (c := 1024) (k₀ := 19) (by omega) (by norm_num) b (by omega),
+        Nat.one_le_pow 2 b (by omega)]
+    rw [show (2 ^ b : ℝ≥0∞)⁻¹ + 3 * (b : ℝ≥0∞) ^ 2 * (2 ^ b : ℝ≥0∞)⁻¹ =
+        ENNReal.ofReal (((1 + 3 * b ^ 2 : ℕ) : ℝ) / (2 ^ b : ℝ)) by
+      rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
+        ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat, div_eq_mul_inv]
+      push_cast
+      ring]
+    refine ENNReal.ofReal_le_ofReal ((div_le_div_iff₀ (by positivity) (by norm_num)).mpr ?_)
+    have hbdR : (256 : ℝ) * ((1 + 3 * b ^ 2 : ℕ) : ℝ) ≤ (2 : ℝ) ^ b := by exact_mod_cast hbd
+    linarith only [hbdR]
+  linarith [ENNReal.toReal_le_of_le_ofReal (by norm_num) hbad,
+    Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl
+      (ProbComp.eval (randomPrime b >>= fun opt => pure (opt.getD 2))) G]
+
+-- Negative boundary witness: for the standard schedule `n = id`, any polynomial modulus
+-- `q κ ≤ (κ + 2) ^ 2` (in particular polynomial-size deterministic prime schedules) violates the
+-- exponential-modulus bound `hq_bound` for every `κ ≥ 12`.
+private example (q precBits : ℕ → ℕ) (hq : ∀ κ, q κ ≤ (κ + 2) ^ 2) :
+    ¬ ∀ᶠ (κ : ℕ) in atTop,
+      Real.sqrt (id κ) * Real.sqrt 2 ^ id κ *
+        Real.sqrt ((precBits κ + Nat.clog 2 (id κ + 1) + 5 : ℕ) : ℝ) ≤ 2 * (q κ : ℝ) := by
+  have hlt : ∀ k : ℕ, 12 ≤ k → 4 * (k + 2) ^ 4 < 5 * k * 2 ^ k := by
+    intro k hk
+    induction k, hk using Nat.le_induction with
+    | base => norm_num
+    | succ r hr ih =>
+      have hsq : 3 * (r + 3) ^ 2 ≤ 4 * (r + 2) ^ 2 := by nlinarith
+      have hstep : (r + 3) ^ 4 ≤ 2 * (r + 2) ^ 4 := by nlinarith
+      rw [pow_succ' 2 r]
+      nlinarith
+  intro hev
+  obtain ⟨K, hK⟩ := Filter.eventually_atTop.mp hev
+  let κ : ℕ := max K 12
+  have hle := hK κ (le_max_left K 12)
+  have h12 : 12 ≤ κ := le_max_right K 12
+  have hsq := pow_le_pow_left₀ (by positivity) hle 2
+  have hpow : (Real.sqrt 2 ^ κ) ^ 2 = (2 : ℝ) ^ κ := by
+    rw [← pow_mul, mul_comm κ 2, pow_mul, Real.sq_sqrt (by norm_num)]
+  simp only [id_eq, mul_pow] at hsq
+  rw [Real.sq_sqrt (Nat.cast_nonneg κ), hpow, Real.sq_sqrt (Nat.cast_nonneg _)] at hsq
+  have h5 : (5 : ℝ) ≤ ((precBits κ + Nat.clog 2 (κ + 1) + 5 : ℕ) : ℝ) := by
+    exact_mod_cast (by omega : 5 ≤ precBits κ + Nat.clog 2 (κ + 1) + 5)
+  have hqR : (q κ : ℝ) ^ 2 ≤ ((κ : ℝ) + 2) ^ 4 := by
+    have hq' : (q κ : ℝ) ≤ ((κ : ℝ) + 2) ^ 2 := by exact_mod_cast hq κ
+    nlinarith [Nat.cast_nonneg (α := ℝ) (q κ)]
+  have hstrict : 4 * ((κ : ℝ) + 2) ^ 4 < 5 * (κ : ℝ) * (2 : ℝ) ^ κ := by
+    exact_mod_cast hlt κ h12
+  nlinarith [pow_pos (two_pos : (0 : ℝ) < 2) κ, Nat.cast_nonneg (α := ℝ) κ]
 
 end Witnesses
