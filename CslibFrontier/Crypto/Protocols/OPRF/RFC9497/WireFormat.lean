@@ -15,7 +15,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 
 This module formalizes the exact byte-level wire framing, context strings, standalone
 domain-separation tags, length-prefixed hash transcripts, and ciphersuite parameter records of
-IETF RFC 9497 (*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, Davidson,
+IRTF RFC 9497 (*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, Davidson,
 Faz-Hernandez, Sullivan, and Wood, December 2023; Sections 1.2, 2.1–2.2, 3.1, 3.2.1, 3.3, and
 4.1–4.5) over
 `List Cslib.Crypto.Byte`, building on `Cslib.Crypto.i2osp` and `Cslib.Crypto.os2ip`
@@ -127,7 +127,7 @@ security, which are tracked separately under `#17987`.
 * [K. Moriarty, B. Kaliski, J. Jonsson and A. Rusch, *PKCS #1: RSA Cryptography Specifications
   Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1–4.2.
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
   [DavidsonFazHernandezSullivanWood2023], Sections 1.2, 2.1–2.2, 3.1, 3.2.1, 3.3, and 4.1–4.5.
 -/
 

@@ -19,7 +19,7 @@ import Mathlib.Data.List.Flatten
 # ML-DSA XOF interface, parameters, and byte encodings (FIPS 204)
 
 Defines the FIPS 204 XOF pair (`Xofs`), standardized parameter levels (`Level`), coefficient
-bit-packing, public-key and private-key byte encodings (Algorithms 17, 19, 22, 24, 25), sparse
+bit-packing, public-key and private-key byte encodings (Algorithms 17, 19, 22, 23, 24, 25), sparse
 hint and signature byte encodings (Algorithms 20, 21, 26, 27), and message-representative /
 commitment input encodings ([NISTFIPS204]).
 
@@ -47,8 +47,9 @@ commitment input encodings ([NISTFIPS204]).
 * `Cslib.Crypto.MLDSA.FIPS204.unpackSigned_packSigned`: fixed-width signed-coefficient round trip.
 * `Cslib.Crypto.MLDSA.FIPS204.short_of_decodePrivate`, `decodePrivate_encode`: Algorithm 24/25
   private-key secret-shortness soundness and round trip.
-* `Cslib.Crypto.MLDSA.FIPS204.decode_encodePublic`, `highTerm_publicKey`: Algorithm 22
-  public-key decoding recovers the dilated high vector `2^13 t₁` and is invariant under rounding.
+* `Cslib.Crypto.MLDSA.FIPS204.decode_encodePublic`, `highTerm_publicKey`: Algorithm 23
+  (`pkDecode`) public-key decoding recovers the dilated high vector `2^13 t₁` and is invariant
+  under rounding.
 * `Cslib.Crypto.MLDSA.FIPS204.eq_of_sigDecode`, `sigDecode_encodeSignature`: canonical
   uniqueness and round-trip correctness for Algorithms 20, 21, 26, and 27.
 * `Cslib.Crypto.MLDSA.FIPS204.unpackCommitment_input`, `eq_of_commitmentInput_eq`: high-bit
@@ -67,7 +68,7 @@ and canonical byte injectivity (`unpackHint_inj`) consume.
 ## References
 
 * [NIST FIPS 204, *Module-Lattice-Based Digital Signature Standard*][NISTFIPS204],
-  Table 1, Table 2, Algorithms 17, 19–22, 24–27.
+  Table 1, Table 2, Algorithms 17, 19-27.
 -/
 
 public section
@@ -238,7 +239,7 @@ theorem unpackSigned_packSigned {rows width upper : ℕ} (v : Fin rows → Poly)
     ↑(unpackCoeff (Keccak.bytesToBitsLE (packSigned width upper v)) width (256 * i.val + j.val)) = _
   rw [packSigned, hu, natCast_toNat_sub_valMinAbs (hr i j).1, sub_sub_cancel]
 
-/-! ### Key encodings and public-key decoding (Algorithms 22, 24, and 25) -/
+/-! ### Key encodings and public-key decoding (Algorithms 22-25) -/
 
 /-- Public-key bytes of Algorithm 6, lines 6–8: concatenate the matrix seed and the ten
 high bits of each coefficient of the full public vector, in row and coefficient order. -/
@@ -277,9 +278,10 @@ structure PrivateKey (s : Level) where
   /-- The low public vector from Power2Round. -/
   t₀ : Fin s.params.k → Poly
 
-/-- Algorithm 25 decodes the stored private-key fields from their fixed-width encodings,
-enforcing total byte length and the Table 1 / Section 7.1 `[-η, η]` coefficient bounds on `s₁`
-and `s₂`. -/
+/-- Decodes the stored private-key fields from their fixed-width encodings following FIPS 204
+Section 7.2 (Algorithms 24-25) and Table 1. While FIPS 204 Algorithm 25 (`skDecode`) itself does
+not enforce `[-η, η]` bounds on malformed inputs, `decodePrivate` checks total byte length and
+defensively enforces Algorithm 24's / Table 1's `[-η, η]` secret-key domain on `s₁` and `s₂`. -/
 @[expose] def decodePrivate (s : Level) (bytes : List Byte) : Option (PrivateKey s) := do
   let width := (2 * s.params.η).log2 + 1
   let len₁ := 32 * width * s.params.ℓ
@@ -384,8 +386,10 @@ theorem lengths_of_decodePrivate {s : Level} {sk : PrivateKey s} {key : List Byt
   obtain ⟨_, _, _, _, rfl⟩ := hd
   simp only [List.length_take, inf_le_left, and_self]
 
-/-- Every private key accepted by `decodePrivate` has `η`-short secret vectors `s₁` and `s₂`
-(FIPS 204 Table 1 and Section 7.1). -/
+/-- Every private key accepted by `decodePrivate` has `η`-short secret vectors `s₁` and `s₂`,
+defensively enforcing the `[-η, η]` secret-key domain of FIPS 204 Table 1 and Section 7.2
+(Algorithms 24-25; Algorithm 25 (`skDecode`) itself does not check `[-η, η]` on malformed
+inputs). -/
 theorem short_of_decodePrivate {s : Level} {sk : PrivateKey s} {bytes : List Byte}
     (hd : decodePrivate s bytes = some sk) :
     (∀ i j, |(sk.s₁ i j).valMinAbs| ≤ s.params.η) ∧

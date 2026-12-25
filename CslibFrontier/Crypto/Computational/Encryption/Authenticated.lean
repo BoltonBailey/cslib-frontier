@@ -18,7 +18,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.AEImpl
 This umbrella module re-exports the formalization of symmetric authenticated encryption
 (`AuthenticatedEncryption`) and adaptive chosen-ciphertext security (`INDCCA`) following
 [Boneh and Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-Chapter 5 (Sections 5.3 and 5.10) and Chapter 9 (Sections 9.1 and 9.2.2–9.2.3):
+Chapter 5 (Section 5.3 and Exercise 5.10(a)) and Chapter 9 (Sections 9.1 and 9.2.2-9.2.3):
 
 * `CslibFrontier.Crypto.Computational.Encryption.Authenticated.CPA`: `CIAdversary`,
   `CCAAdversary`, `SymmetricCipher`, length-checked decryption (`decryptChecked`), ciphertext and

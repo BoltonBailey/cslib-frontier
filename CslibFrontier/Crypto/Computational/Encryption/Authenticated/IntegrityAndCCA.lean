@@ -689,8 +689,8 @@ theorem isPPT_ccaOneTimeGame (E : SymmetricCipher) {adversary : CCAAdversary}
 
 /-- One-time adaptive chosen-ciphertext security (`OneTimeINDCCA`, or `1CCA`-security) for a
 symmetric cipher ([BonehShoup2023], Section 9.2.2, Attack Game 9.2 and Definition 9.6,
-printed p. 363): every uniform strict `IsOraclePPT encBool` CCA adversary has negligible advantage
-between `E.ccaOneTimeGame adversary false` and `E.ccaOneTimeGame adversary true`. -/
+printed pp. 362-363): every uniform strict `IsOraclePPT encBool` CCA adversary has negligible
+advantage between `E.ccaOneTimeGame adversary false` and `E.ccaOneTimeGame adversary true`. -/
 def OneTimeINDCCA (E : SymmetricCipher) : Prop :=
   Game.Indistinguishable
     (fun adversary n => ProbComp.eval (E.ccaOneTimeGame adversary false n))

@@ -50,7 +50,7 @@ single-block `m = 1`, exact two-universal `α = 0` case after [BonehShoup2023], 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 8.10.4 (pp. 333–335, single-block two-universal case).
+  Section 8.10.4 (pp. 334-335, single-block two-universal case).
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6.
 -/
 

@@ -96,7 +96,7 @@ are out of scope here and tracked under `#17987` (Milestones 3–5).
 ## References
 
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497][DavidsonFazHernandezSullivanWood2023],
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497][DavidsonFazHernandezSullivanWood2023],
   Sections 2.2.1–2.2.2.
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 19.5.2 (Chaum–Pedersen Sigma protocol).

@@ -100,7 +100,7 @@ emulation, programmable random-oracle reductions, and strict-PPT realizations ar
 ## References
 
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497][DavidsonFazHernandezSullivanWood2023],
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497][DavidsonFazHernandezSullivanWood2023],
   Sections 2.1, 3.1, and 3.3.
 * [S. Jarecki, A. Kiayias, and H. Krawczyk, *Round-Optimal Password-Protected Secret Sharing and
   T-PAKE in the Password-Only Model*, ASIACRYPT 2014][JareckiKiayiasKrawczyk2014]
