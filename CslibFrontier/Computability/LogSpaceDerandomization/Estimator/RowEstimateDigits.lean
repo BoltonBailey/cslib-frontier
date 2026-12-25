@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Call
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.ClampedTable
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.ScoreRank
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedPorts
-import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
-import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
 /-!
 # Guarded row estimates
@@ -83,14 +83,23 @@ theorem RowTaskData.multiplierCount_ofTask {HP : FourthRootHierarchyParams 16 1 
     simp [multiplierCount, ofTask, hk, hp, RowTask.detectors]
 
 /-- The arithmetic expression for the multiplier at the terminal cursor. -/
-private def columnMultiplierExpr : Option ℕ → NumExpr (Option ℕ)
+@[expose] def columnMultiplierExpr : Option ℕ → NumExpr (Option ℕ)
   | none => .const 1 1
   | some n => exprγ 0 (detectorMaxExpr n)
 
+/-- The multiplier is plain, with the detector leaves below the count. -/
+theorem plain_columnMultiplierExpr (n : Option ℕ) :
+    (columnMultiplierExpr n).Plain fun o => ∃ k l, n = some k ∧ l < k ∧ o = some l := by
+  cases n with
+  | none => trivial
+  | some n =>
+    exact (plain_exprϕ_exprρ_exprγ_exprκ 0 (plain_detectorMaxExpr n)).2.2.1.mono
+      fun o ⟨l, hl, ho⟩ => ⟨n, l, rfl, hl, ho⟩
+
 /-- Read the detector digits at the terminal, or return the stream of one when no detector
 calls are needed. -/
-def RowCallData.columnMultiplierDigits {m : ℕ} (r : RowCallData m) (rounds : ℕ)
-    (read : VecCallData → ℕ → Dig) (t : ℕ) : Dig :=
+@[expose] def RowCallData.columnMultiplierDigits {m : ℕ} (r : RowCallData m)
+    (rounds : ℕ) (read : VecCallData → ℕ → Dig) (t : ℕ) : Dig :=
   let expr := columnMultiplierExpr (r.task.multiplierCount rounds)
   expr.digits (fun i => i.elim (fun _ => zeroDig) fun i => read (r.terminalDetectorCall i)) t
 
@@ -153,7 +162,11 @@ theorem RowCallData.columnMultiplierDigits_value {P : ℕ} [Fact P.Prime]
 /-! ### The incoming gate -/
 
 /-- The gate applied to a rank in the unit interval. -/
-private def columnGateExpr : NumExpr Unit := .coSwitch (1 / 128) (1 / 64) 0 (.leaf ())
+@[expose] def columnGateExpr : NumExpr Unit := .coSwitch (1 / 128) (1 / 64) 0 (.leaf ())
+
+/-- The gate is plain. -/
+theorem plain_columnGateExpr : columnGateExpr.Plain fun _ => True :=
+  NumExpr.plain_coSwitch _ _ _ trivial
 
 private theorem columnGateExpr_spec {a : Unit → ℝ} (ha : |a ()| ≤ 1) :
     columnGateExpr.Valid a ∧ columnGateExpr.eval a = concreteParams.incomingCutoff (a ()) := by
@@ -164,7 +177,7 @@ private theorem columnGateExpr_spec {a : Unit → ℝ} (ha : |a ()| ≤ 1) :
   norm_num [NumExpr.eval]
 
 /-- Apply the incoming cutoff to a normalized column rank stream. -/
-def columnGateFromRankDigits (rank : ℕ → Dig) (t : ℕ) : Dig :=
+@[expose] def columnGateFromRankDigits (rank : ℕ → Dig) (t : ℕ) : Dig :=
   columnGateExpr.digits (fun _ => rank) t
 
 private theorem columnGateFromRankDigits_value (rank : ℕ → Dig) {z : ℝ} (hz : |z| ≤ 1)

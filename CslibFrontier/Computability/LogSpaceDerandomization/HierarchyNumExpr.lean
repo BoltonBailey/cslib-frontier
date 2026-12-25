@@ -33,6 +33,8 @@ with their values and normalization only.
 
 ## Main results
 
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.plain_exprϕ_exprρ_exprγ_exprκ`: the
+  switches are plain expressions.
 * `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ_spec`,
   `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ_spec`,
   `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ_spec`,
@@ -64,6 +66,13 @@ def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
 
 /-- The copy cutoff. -/
 def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
+
+/-- The cutoffs, the row gate, the terminal multiplier and the copy cutoff are plain expressions
+for the leaves of their argument. -/
+theorem plain_exprϕ_exprρ_exprγ_exprκ {p : ι → Prop} {x : NumExpr ι} (hx : x.Plain p) :
+    (exprϕ s x).Plain p ∧ (exprρ s x).Plain p ∧ (exprγ s x).Plain p ∧ (exprκ s x).Plain p :=
+  ⟨NumExpr.plain_switch _ _ _ hx, NumExpr.plain_coSwitch _ _ _ hx,
+    NumExpr.plain_coSwitch _ _ _ hx, NumExpr.plain_switch _ _ _ hx⟩
 
 variable {x} (hx : x.Valid a)
 include hx

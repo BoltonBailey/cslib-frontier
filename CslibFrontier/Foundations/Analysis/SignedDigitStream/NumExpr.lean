@@ -102,6 +102,19 @@ and every scaled sum `add v r` doubles the average of its summands `v + 1 - r` t
   | minimum x y => Plain p x ∧ Plain p y
   | recip _ => False
 
+/-- A plain expression is plain for a weaker property of the leaves. -/
+theorem Plain.mono {p q : ι → Prop} (h : ∀ i, p i → q i) {e : NumExpr ι} (he : e.Plain p) :
+    e.Plain q := by
+  induction e with
+  | leaf i => exact h i he
+  | const => trivial
+  | neg _ ih => exact ih he
+  | add _ _ _ _ ihx ihy => exact ⟨he.1, ihx he.2.1, ihy he.2.2⟩
+  | mul _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | maximum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | minimum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | recip => exact he.elim
+
 theorem abs_eval_le_one {a : ι → ℝ} : ∀ {e : NumExpr ι}, e.Valid a → |e.eval a| ≤ 1
   | leaf _, h => h
   | const p q, ⟨hp, hq⟩ => by

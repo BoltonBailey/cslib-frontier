@@ -32,6 +32,8 @@ constants. The argument `t` of a function is given by an expression with the val
 
 ## Main results
 
+* `Cslib.SignedDigitStream.NumExpr.plain_switch`,
+  `Cslib.SignedDigitStream.NumExpr.plain_coSwitch`: the switches are plain expressions.
 * `Cslib.SignedDigitStream.NumExpr.valid_clip`, `Cslib.SignedDigitStream.NumExpr.eval_clip`,
   `Cslib.SignedDigitStream.NumExpr.valid_switch`, `Cslib.SignedDigitStream.NumExpr.eval_switch`,
   `Cslib.SignedDigitStream.NumExpr.valid_coSwitch`,
@@ -256,6 +258,49 @@ theorem eval_coSwitch {α β : ℚ} (h : α < β) (s : ℕ) (x : NumExpr ι) :
 theorem valid_coSwitch {α β : ℚ} {s : ℕ} {x : NumExpr ι} (hx : x.Valid a) (h : α < β)
     (hα : |α| ≤ 2 ^ s) (hβ : β - α ≤ 2 ^ (s + 1)) : (coSwitch α β s x).Valid a :=
   valid_compl (valid_switch hx h hα hβ) (eval_switch h s x ▸ polynomialSwitch4_nonneg _ _ _)
+
+/-! ### Plain expressions
+
+Clipping and the polynomial switches have no reciprocal, and their scaled sums never halve the
+average of their summands, so they are plain for the leaves of their argument. -/
+
+section Plain
+
+variable {p : ι → Prop} {x : NumExpr ι}
+
+private theorem plain_rat (r : ℚ) : (rat r : NumExpr ι).Plain p := by
+  unfold rat
+  split_ifs <;> trivial
+
+private theorem plain_scale (c : ℚ) (hx : x.Plain p) : (scale c x).Plain p := by
+  rw [scale]
+  exact ⟨by omega, ⟨plain_rat _, hx⟩, plain_rat _⟩
+
+private theorem plain_compl (hx : x.Plain p) : (compl x).Plain p := by
+  rw [compl]
+  exact ⟨by omega, plain_rat _, hx⟩
+
+private theorem plain_clip (q c : ℚ) (hx : x.Plain p) : (clip q c x).Plain p := by
+  rw [clip]
+  exact plain_scale _ ⟨plain_rat _, plain_rat _, by omega, hx, plain_rat _⟩
+
+private theorem plain_transition (hx : x.Plain p) : (transition x).Plain p := by
+  have hw := plain_compl hx
+  rw [transition]
+  refine plain_scale _ ⟨⟨⟨hx, hx⟩, hx, hx⟩, ?_⟩
+  rw [transitionFactor]
+  exact ⟨by omega, ⟨⟨by omega, ⟨⟨by omega, ⟨plain_rat _, hw⟩, plain_rat _⟩, hw⟩, plain_rat _⟩, hw⟩,
+    plain_rat _⟩
+
+theorem plain_switch (α β : ℚ) (s : ℕ) (hx : x.Plain p) : (switch α β s x).Plain p := by
+  rw [switch]
+  exact plain_transition (plain_clip _ _ hx)
+
+theorem plain_coSwitch (α β : ℚ) (s : ℕ) (hx : x.Plain p) : (coSwitch α β s x).Plain p := by
+  rw [coSwitch]
+  exact plain_compl (plain_switch α β s hx)
+
+end Plain
 
 /-! ### Reciprocals on long intervals -/
 
