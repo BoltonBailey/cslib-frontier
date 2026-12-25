@@ -9,10 +9,13 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import Mathlib.Data.Matrix.Mul
+public import CslibFrontier.Foundations.Data.Code.LinearCodeEnsemble
+import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Field.ZMod
+import Mathlib.Combinatorics.Enumerative.DoubleCounting
 
 /-!
 # The distance of random linear codes
@@ -36,6 +39,10 @@ of distance at least `d` with probability greater than `1 - 2⁻ᵗ`.
 * `Cslib.Code.card_biUnion_vecMul_le`: an original generalization of the union bound to arbitrary
   sets of nonzero messages and target words.
 * `Cslib.Code.one_sub_inv_two_pow_lt_card_filter_le_hammingDist`: Goldreich, Proposition E.1.
+* `Cslib.Code.card_filter_linearCodes_minDist_lt_le`: most linear `[n, k]` codes over a finite
+  field have minimum distance at least `d` [Roth2006], Theorem 4.5. The count of bad generator
+  matrices (by double counting with the `q - 1` nonzero multiples of a bad message) transfers to
+  codes because every code has equally many generator matrices.
 
 ## References
 
@@ -43,6 +50,7 @@ of distance at least `d` with probability greater than `1 - 2⁻ᵗ`.
   Appendix E, Proposition E.1 and equation (E.1).
 * [V. Guruswami, A. Rudra and M. Sudan, *Essential Coding Theory*][GuruswamiRudraSudan2025],
   Lemma 3.1.14 on uniform images of nonzero messages.
+* [R. M. Roth, *Introduction to Coding Theory*][Roth2006], §4.3, Theorem 4.5.
 -/
 
 public section
@@ -184,5 +192,139 @@ theorem one_sub_inv_two_pow_lt_card_filter_le_hammingDist {k n d t : ℕ} (hd : 
       _ < 2 ^ n * (1 / 2) ^ t * 2 ^ (k * n) := by gcongr
       _ = 2 ^ (k * n) * (1 / 2) ^ t * 2 ^ n := by ring
   nlinarith
+
+/-- The generator-matrix count behind [Roth2006], Theorem 4.5: the `k`-by-`n` matrices `G` for
+which some nonzero message has image of weight below `d` number at most
+`(q ^ k - 1) / (q - 1) · V_q(n, d - 1) / q ^ n` times all matrices. Each bad matrix is counted
+by the `q - 1` nonzero multiples of one bad message, where Roth sums over the messages whose
+leading nonzero entry is one. -/
+private theorem card_filter_exists_hammingNorm_vecMul_lt_le {F : Type*} [Field F] [Fintype F]
+    [DecidableEq F] {k n d : ℕ} :
+    #{G : Matrix (Fin k) (Fin n) F | ∃ u ≠ 0, hammingNorm (u ᵥ* G) < d} *
+        (Fintype.card F - 1) * Fintype.card F ^ n ≤
+      (Fintype.card F ^ k - 1) * (∑ i ∈ range d, n.choose i * (Fintype.card F - 1) ^ i) *
+        Fintype.card F ^ (k * n) := by
+  classical
+  set q := Fintype.card F
+  set B : Finset (Fin n → F) := {y | hammingNorm y < d}
+  set X : Finset (Fin k → F) := univ.erase 0
+  set bad : Finset (Matrix (Fin k) (Fin n) F) := {G | ∃ u ≠ 0, hammingNorm (u ᵥ* G) < d}
+  -- The light words form the ball of radius `d - 1` about zero.
+  have hB : #B = ∑ i ∈ range d, n.choose i * (q - 1) ^ i := by
+    rcases Nat.eq_zero_or_pos d with rfl | hd
+    · simp [B]
+    have h := card_filter_hammingDist_le_eq_sum (β := fun _ : Fin n => F) 0 (d - 1)
+    rw [Nat.sub_add_cancel hd, sum_congr rfl fun j _ =>
+      card_filter_hammingDist_eq_choose_mul_pow (β := fun _ : Fin n => F) (fun _ => rfl) 0 j,
+      Fintype.card_fin] at h
+    simpa [B, Nat.le_sub_one_iff_lt hd] using h
+  have hX : #X = q ^ k - 1 := by
+    rw [card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fun, Fintype.card_fin]
+  -- A fixed nonzero message is sent into `B` by a `#B / q ^ n` fraction of the matrices.
+  have hone (u : Fin k → F) (hu : u ≠ 0) :
+      #{G : Matrix (Fin k) (Fin n) F | u ᵥ* G ∈ B} * q ^ n = #B * q ^ (k * n) := by
+    have hsplit : ({G : Matrix (Fin k) (Fin n) F | u ᵥ* G ∈ B} : Finset _) =
+        B.biUnion fun y => {G | u ᵥ* G = y} := by
+      ext G
+      simp
+    rw [hsplit, card_biUnion fun y _ z _ hyz => disjoint_left.2 fun G hy hz =>
+      hyz ((mem_filter.1 hy).2.symm.trans (mem_filter.1 hz).2), sum_mul,
+      sum_congr rfl fun y _ => card_filter_vecMul_eq_mul_card_pow hu y, sum_const, smul_eq_mul]
+  -- Each bad matrix sends all `q - 1` nonzero multiples of a bad message into `B`.
+  have hbad (G) (hG : G ∈ bad) : q - 1 ≤ #(X.bipartiteBelow (fun u G => u ᵥ* G ∈ B) G) := by
+    obtain ⟨u, hu, hlt⟩ := (mem_filter.1 hG).2
+    have hsub : (univ.erase (0 : F)).image (· • u) ⊆
+        X.bipartiteBelow (fun u G => u ᵥ* G ∈ B) G := by
+      intro v hv
+      obtain ⟨a, ha, rfl⟩ := mem_image.1 hv
+      have ha0 := ne_of_mem_erase ha
+      simp only [bipartiteBelow, mem_filter, mem_erase, mem_univ, and_true, true_and, X, B,
+        smul_vecMul, hammingNorm_smul fun _ => (Ne.isUnit ha0).isSMulRegular F]
+      exact ⟨smul_ne_zero ha0 hu, hlt⟩
+    refine le_of_eq_of_le ?_ (card_le_card hsub)
+    rw [card_image_of_injective _ (smul_left_injective F hu), card_erase_of_mem (mem_univ _),
+      card_univ]
+  have hcount : #bad * (q - 1) ≤ ∑ u ∈ X, #(univ.bipartiteAbove (fun u G => u ᵥ* G ∈ B) u) := by
+    rw [sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow, ← smul_eq_mul, ← sum_const]
+    exact (sum_le_sum hbad).trans (sum_le_sum_of_subset (subset_univ _))
+  calc #bad * (q - 1) * q ^ n
+      ≤ (∑ u ∈ X, #(univ.bipartiteAbove (fun u G => u ᵥ* G ∈ B) u)) * q ^ n :=
+        Nat.mul_le_mul_right _ hcount
+    _ = ∑ u ∈ X, #B * q ^ (k * n) := by
+        rw [sum_mul]
+        exact sum_congr rfl fun u hu => hone u (ne_of_mem_erase hu)
+    _ = _ := by rw [sum_const, smul_eq_mul, hX, hB, mul_assoc]
+
+open Classical in
+/-- **Most linear codes are near the Gilbert–Varshamov bound** [Roth2006], Theorem 4.5 (p. 98).
+Over a field of `q` elements, all but a fraction at most
+`ρ = (q ^ k - 1) / (q - 1) · V_q(n, d - 1) / q ^ n` of the linear `[n, k]` codes have minimum
+distance at least `d`, where `V_q(n, d - 1) = ∑_{i < d} C(n, i) (q - 1) ^ i`. The bound is stated
+with the denominators cleared.
+
+All codes have equally many generator matrices, and matrices of rank below `k` are bad for
+every `d ≥ 1`, so the fraction of bad codes is at most the fraction of bad matrices
+(`Cslib.Code.sum_linearCodes_mul_le_sum_mul`). -/
+theorem card_filter_linearCodes_minDist_lt_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+    {k n d : ℕ} :
+    (#((linearCodes F n k).filter fun C : Submodule F (Fin n → F) =>
+        minDist (C : Set (Fin n → F)) < d) : ℝ) *
+        (((Fintype.card F : ℝ) - 1) * (Fintype.card F : ℝ) ^ n) ≤
+      ((Fintype.card F : ℝ) ^ k - 1) *
+        (∑ i ∈ range d, (n.choose i : ℝ) * ((Fintype.card F : ℝ) - 1) ^ i) *
+        #(linearCodes F n k) := by
+  classical
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp
+  set q := Fintype.card F
+  set bad : Finset (Matrix (Fin k) (Fin n) F) := {G | ∃ u ≠ 0, hammingNorm (u ᵥ* G) < d}
+  set N := #(linearCodes F n k)
+  set nbad := #((linearCodes F n k).filter fun C : Submodule F (Fin n → F) =>
+    minDist (C : Set (Fin n → F)) < d)
+  -- Bad codes are spanned only by bad matrices, and rank-deficient matrices are bad.
+  have havg := sum_linearCodes_mul_le_sum_mul (F := F) (n := n) (k := k) (s := 1)
+    (g := fun C => if minDist (C : Set (Fin n → F)) < d then 1 else 0)
+    (f := fun G => if G ∈ bad then 1 else 0)
+    (fun G _ => by
+      split_ifs with h hG hG
+      · exact le_rfl
+      · rw [← not_le, le_minDist_iff_hammingNorm] at h
+        push Not at h
+        obtain ⟨x, hx, hx0, hlt⟩ := h
+        obtain ⟨u, rfl⟩ := LinearMap.mem_range.1 hx
+        exact absurd (mem_filter.2 ⟨mem_univ _, u, fun h => hx0 (by simp [h]),
+          by exact_mod_cast hlt⟩) hG
+      · exact zero_le_one
+      · exact le_rfl)
+    (fun G _ => by split_ifs <;> norm_num)
+    (fun G hG => by
+      obtain ⟨u, hu, i, hi⟩ := Fintype.not_linearIndependent_iff.1 hG
+      refine le_of_eq (Eq.symm ?_)
+      simp only [ite_eq_left_iff, zero_ne_one, imp_false, not_not]
+      have h0 : u ᵥ* G = 0 := by rw [vecMul_eq_sum]; exact hu
+      exact mem_filter.2 ⟨mem_univ _, u, fun h => hi (congrFun h i), by
+        rw [h0, hammingNorm_zero]; exact_mod_cast hd⟩)
+  simp only [sum_boole, filter_mem_eq_inter, univ_inter] at havg
+  have hcount := card_filter_exists_hammingNorm_vecMul_lt_le (F := F) (k := k) (n := n) (d := d)
+  have hq1 : 1 ≤ q := Fintype.card_pos
+  have hqk : 1 ≤ q ^ k := Nat.one_le_pow _ _ Fintype.card_pos
+  have hcount' : (#bad : ℝ) * (((q : ℝ) - 1) * (q : ℝ) ^ n) ≤ ((q : ℝ) ^ k - 1) *
+      (∑ i ∈ range d, (n.choose i : ℝ) * ((q : ℝ) - 1) ^ i) * (q : ℝ) ^ (k * n) := by
+    have := (Nat.cast_le (α := ℝ)).2 hcount
+    push_cast [Nat.cast_sub (show 1 ≤ Fintype.card F from hq1),
+      Nat.cast_sub (show 1 ≤ Fintype.card F ^ k from hqk)] at this
+    linarith
+  have hNR : (0 : ℝ) ≤ N := Nat.cast_nonneg _
+  have hqkn : (0 : ℝ) < (q : ℝ) ^ (k * n) := pow_pos (by exact_mod_cast hq1) _
+  have hK' : (0 : ℝ) ≤ ((q : ℝ) - 1) * (q : ℝ) ^ n :=
+    mul_nonneg (sub_nonneg.2 (by exact_mod_cast hq1)) (by positivity)
+  refine le_of_mul_le_mul_right ?_ hqkn
+  calc (nbad : ℝ) * (((q : ℝ) - 1) * (q : ℝ) ^ n) * (q : ℝ) ^ (k * n)
+      = (nbad * (q : ℝ) ^ (k * n)) * (((q : ℝ) - 1) * (q : ℝ) ^ n) := by ring
+    _ ≤ (#bad * N) * (((q : ℝ) - 1) * (q : ℝ) ^ n) :=
+        mul_le_mul_of_nonneg_right (by convert havg using 3) hK'
+    _ = (#bad * (((q : ℝ) - 1) * (q : ℝ) ^ n)) * N := by ring
+    _ ≤ _ := mul_le_mul_of_nonneg_right hcount' hNR
+    _ = _ := by ring
 
 end Cslib.Code
