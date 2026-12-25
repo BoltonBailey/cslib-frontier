@@ -207,18 +207,20 @@ namespace ExchangeMarket
 
 variable [Fintype I] (E : ExchangeMarket I G)
 
-/-- A price vector `p` is a **strong `μ`-approximate equilibrium** (`μ ≥ 1`) of `E`
-([CodenottiVaradarajan2007], Definition 6.1, p. 138) if every trader receives an exact Marshallian
-demand bundle at `p` and aggregate demand of each good is at most `μ * E.totalSupply g`. -/
+/-- A strictly positive price vector `p` (`∀ g, 0 < p g`) is a **strong `μ`-approximate
+equilibrium** (`μ ≥ 1`) of `E` ([CodenottiVaradarajan2007], Definition 6.1, p. 138) if every trader
+receives an exact Marshallian demand bundle at `p` and aggregate demand of each good is at most
+`μ * E.totalSupply g`. -/
 @[expose] def IsStrongApproxEquilibrium (μ : ℝ) (p : G → ℝ) : Prop :=
-  1 ≤ μ ∧ (∀ g, 0 ≤ p g) ∧ ∃ x : I → G → ℝ,
+  1 ≤ μ ∧ (∀ g, 0 < p g) ∧ ∃ x : I → G → ℝ,
     (∀ i, x i ∈ E.demandSet p i) ∧ ∀ g : G, ∑ i : I, x i g ≤ μ * E.totalSupply g
 
-/-- A price vector `p` is a **weak `μ`-approximate equilibrium** (`μ ≥ 1`) of `E`
-([CodenottiVaradarajan2007], Definition 6.1, p. 138) if every trader receives a `μ`-approximate
-demand bundle at `p` and aggregate demand of each good is at most `μ * E.totalSupply g`. -/
+/-- A strictly positive price vector `p` (`∀ g, 0 < p g`) is a **weak `μ`-approximate
+equilibrium** (`μ ≥ 1`) of `E` ([CodenottiVaradarajan2007], Definition 6.1, p. 138) if every trader
+receives a `μ`-approximate demand bundle at `p` and aggregate demand of each good is at most
+`μ * E.totalSupply g`. -/
 @[expose] def IsWeakApproxEquilibrium (μ : ℝ) (p : G → ℝ) : Prop :=
-  1 ≤ μ ∧ (∀ g, 0 ≤ p g) ∧ ∃ x : I → G → ℝ,
+  1 ≤ μ ∧ (∀ g, 0 < p g) ∧ ∃ x : I → G → ℝ,
     (∀ i, IsApproxDemand (E.utility i) μ p (E.endowment i) (x i)) ∧
       ∀ g : G, ∑ i : I, x i g ≤ μ * E.totalSupply g
 
@@ -229,15 +231,15 @@ theorem IsStrongApproxEquilibrium.isWeakApproxEquilibrium {E : ExchangeMarket I 
   obtain ⟨hμ, hp, x, hdem, hsup⟩ := h
   refine ⟨hμ, hp, x, fun i => ?_, hsup⟩
   have h1 := IsApproxDemand.of_mem_demandSet (E.income_eq _ _ ▸ (E.mem_demandSet).1 (hdem i))
-  exact h1.mono hμ hp (E.endowment_nonneg i) (hu_nn i (x i) h1.2.1)
+  exact h1.mono hμ (fun g => (hp g).le) (E.endowment_nonneg i) (hu_nn i (x i) h1.2.1)
 
 theorem IsWeakApproxEquilibrium.mono {E : ExchangeMarket I G} {μ μ' : ℝ} {p : G → ℝ}
     (h : E.IsWeakApproxEquilibrium μ p) (hμμ' : μ ≤ μ')
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b) :
     E.IsWeakApproxEquilibrium μ' p := by
   obtain ⟨hμ, hp, x, hdem, hsup⟩ := h
-  exact ⟨hμ.trans hμμ', hp, x,
-    fun i => (hdem i).mono hμμ' hp (E.endowment_nonneg i) (hu_nn i (x i) (hdem i).2.1),
+  exact ⟨hμ.trans hμμ', hp, x, fun i => (hdem i).mono hμμ' (fun g => (hp g).le)
+      (E.endowment_nonneg i) (hu_nn i (x i) (hdem i).2.1),
     fun g => (hsup g).trans (mul_le_mul_of_nonneg_right hμμ' (E.totalSupply_nonneg g))⟩
 
 /-- **NRTV Exercise 6.5** ([CodenottiVaradarajan2007], p. 158; used in Lemma 6.7, p. 146): if
@@ -258,7 +260,7 @@ theorem isWeakApproxEquilibrium_of_priceRatio_le {xHat : I → G → ℝ} {pHat 
   have hμ : 1 ≤ 1 + ε / 3 := by linarith
   have hp_nn : ∀ g, 0 ≤ p g := fun g => (hp g).le
   rcases isEmpty_or_nonempty G with hEmpty | hNonempty
-  · refine ⟨hμ, hp_nn, xHat, fun i => ⟨hμ, fun g => isEmptyElim g, by simp [expenditure_eq_sum],
+  · refine ⟨hμ, hp, xHat, fun i => ⟨hμ, fun g => isEmptyElim g, by simp [expenditure_eq_sum],
       fun y _ => ?_⟩, fun g => isEmptyElim g⟩
     obtain rfl : y = xHat i := funext isEmptyElim
     exact le_mul_of_one_le_left (hu_nn i (xHat i) isEmptyElim) hμ
@@ -275,7 +277,7 @@ theorem isWeakApproxEquilibrium_of_priceRatio_le {xHat : I → G → ℝ} {pHat 
       fun g => (div_le_iff₀ (hpHat g)).1 (hgMax g)
     have hp_ge_min : ∀ g, αMin * pHat g ≤ p g :=
       fun g => (le_div_iff₀ (hpHat g)).1 (hgMin g)
-    refine ⟨hμ, hp_nn, xHat, fun i => ?_, fun g =>
+    refine ⟨hμ, hp, xHat, fun i => ?_, fun g =>
       (heq.isFeasibleAllocation.2 g).trans (le_mul_of_one_le_left (E.totalSupply_nonneg g) hμ)⟩
     have hdem_i := (E.mem_demandSet).1 (heq.2.1 i)
     rw [E.income_eq, Market.mem_demandSet] at hdem_i
@@ -391,9 +393,9 @@ theorem isWeakApproxEquilibrium_unitRescale_iff (E : ExchangeMarket I G)
     (hW : ∀ g, 0 < E.totalSupply g) (μ : ℝ) (p : G → ℝ) :
     E.unitRescale.IsWeakApproxEquilibrium μ p ↔
       E.IsWeakApproxEquilibrium μ (fun g => p g / E.totalSupply g) := by
-  have hp_iff : (∀ g, 0 ≤ p g) ↔ ∀ g, 0 ≤ p g / E.totalSupply g :=
-    ⟨fun hp g => div_nonneg (hp g) (hW g).le,
-      fun hp g => by simpa only [div_mul_cancel₀ _ (hW g).ne'] using mul_nonneg (hp g) (hW g).le⟩
+  have hp_iff : (∀ g, 0 < p g) ↔ ∀ g, 0 < p g / E.totalSupply g :=
+    ⟨fun hp g => div_pos (hp g) (hW g),
+      fun hp g => by simpa only [div_mul_cancel₀ _ (hW g).ne'] using mul_pos (hp g) (hW g)⟩
   constructor
   · rintro ⟨hμ, hp, x, hdem, hsup⟩
     refine ⟨hμ, hp_iff.1 hp, fun i g => E.totalSupply g * x i g,
@@ -713,7 +715,7 @@ theorem isWeakApproxEquilibrium_of_withPhantomTrader (E : ExchangeMarket I G)
   obtain ⟨hμ, hp, x, hdem, hclear⟩ := h
   have hμμ' : μ ≤ μ * (1 + η) := by nlinarith
   refine ⟨by nlinarith, hp, fun i => x (some i),
-    fun i => (hdem (some i)).mono hμμ' hp (E.endowment_nonneg i)
+    fun i => (hdem (some i)).mono hμμ' (fun g => (hp g).le) (E.endowment_nonneg i)
       (hu_nn i (x (some i)) (hdem (some i)).2.1),
     fun g => ?_⟩
   have htot := hclear g
@@ -1293,8 +1295,9 @@ WGS exchange economy `E` (`∀ g, 0 < E.totalSupply g`) with nonnegative ray-con
 (`IsRayConcave`), whose excess demand `Z`, induced by Marshallian demands `d i`, is continuous,
 homogeneous of degree `0` and satisfies Walras's law, and accuracy `0 < ε ≤ 1`, running projected
 discrete tâtonnement on the rescaled, regularized excess-demand oracle with `η = ε / 3` from uniform
-prices `(fun _ => 1) ∈ Δ` visits within `⌊|G| / μ⌋` oracle calls a price vector whose un-rescaled
-image `(fun g => p_k g / E.totalSupply g)` is a weak `(1 + ε)`-approximate equilibrium of the
+prices `(fun _ => 1) ∈ Δ` visits within `⌊|G| / μ⌋` oracle calls a price vector
+`p_k ∈ tatonnementOuterBox G η` whose strictly positive un-rescaled image
+`(fun g => p_k g / E.totalSupply g)` is a weak `(1 + ε)`-approximate equilibrium of the
 original market `E`. -/
 theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     {E : ExchangeMarket I G} (hW : ∀ g, 0 < E.totalSupply g)
@@ -1313,9 +1316,11 @@ theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     let δ : ℝ := tatonnementDelta (Fintype.card G) η η
     let μ : ℝ := tatonnementMu (Fintype.card G) η δ
     ∃ k ≤ Nat.floor ((Fintype.card G : ℝ) / μ),
-      E.IsWeakApproxEquilibrium (1 + ε)
-        (fun g =>
-          tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / E.totalSupply g) := by
+      tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k ∈
+          tatonnementOuterBox G η ∧
+        E.IsWeakApproxEquilibrium (1 + ε)
+          (fun g =>
+            tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / E.totalSupply g) := by
   intro Z' η δ μ
   have hη0 : 0 < η := by
     dsimp only [η]
@@ -1327,10 +1332,10 @@ theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     E.unitRescale_wgs_transfer hW hray hu_nn hd hZ_eq hH hWalras hWGS hcont
   have hp0_box : (fun _ : G => (1 : ℝ)) ∈ tatonnementBox G η := fun g =>
     ⟨(div_le_one (by positivity)).2 (by cast_linarith [Fintype.card_pos (α := G), hη1]), le_rfl⟩
-  obtain ⟨k, hk_le, -, hk_approx⟩ :=
+  obtain ⟨k, hk_le, hk_in, hk_approx⟩ :=
     exists_le_tatonnementIter_isWeakApproxEquilibrium hray' hu_nn' hd' hZ'_eq hsup'
       hH' hW' hWGS' hcont' hη0 hη1 hη0 hη1 hp0_box
-  exact ⟨k, hk_le,
+  exact ⟨k, hk_le, hk_in,
     E.isWeakApproxEquilibrium_of_unitRescale_withPhantomTrader hW hu_nn hε0.le (by linarith)
       hk_approx⟩
 
@@ -1376,8 +1381,10 @@ theorem exists_weakApproxEquilibrium_tatonnement [Nonempty G]
     let δ : ℝ := tatonnementDelta (Fintype.card G) η η
     let μ : ℝ := tatonnementMu (Fintype.card G) η δ
     ∃ k ≤ Nat.floor ((Fintype.card G : ℝ) / μ),
-      E.toExchangeMarket.IsWeakApproxEquilibrium (1 + ε)
-        (fun g => tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / W g) :=
+      tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k ∈
+          tatonnementOuterBox G η ∧
+        E.toExchangeMarket.IsWeakApproxEquilibrium (1 + ε)
+          (fun g => tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / W g) :=
   exists_weakApproxEquilibrium_of_wgs_oracle hW
     E.isRayConcave_toExchangeMarket_utility
     (fun i _ hb => E.toExchangeMarket_utility_nonneg i hb)

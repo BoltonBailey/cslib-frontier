@@ -8,17 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.GameTheory.Market.EllipsoidWGS
-import CslibFrontier.GameTheory.Market.Tatonnement
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 set_option linter.privateModule false
 
@@ -314,8 +304,9 @@ theorem cobbDouglas2x2_perturbed_isWeakApproxEquilibrium :
   norm_num
 
 /-- **Theorem 6.10** instantiated end-to-end on `cobbDouglas2x2` at `ε = 1 / 2`: projected discrete
-tâtonnement visits a price vector whose un-rescaled image is a weak `(3 / 2)`-approximate
-equilibrium of `cobbDouglas2x2.toExchangeMarket` within the explicit polynomial iteration bound. -/
+tâtonnement visits an iterate in `tatonnementOuterBox (Fin 2) η` whose strictly positive
+un-rescaled image is a weak `(3 / 2)`-approximate equilibrium of `cobbDouglas2x2.toExchangeMarket`
+within the explicit polynomial iteration bound. -/
 theorem cobbDouglas2x2_exists_tatonnement_approxEquilibrium :
     let W := cobbDouglas2x2.toExchangeMarket.totalSupply
     let Z' : (Fin 2 → ℝ) → Fin 2 → ℝ :=
@@ -324,13 +315,58 @@ theorem cobbDouglas2x2_exists_tatonnement_approxEquilibrium :
     let δ : ℝ := tatonnementDelta 2 η η
     let μ : ℝ := tatonnementMu 2 η δ
     ∃ k ≤ Nat.floor ((2 : ℝ) / μ),
-      cobbDouglas2x2.toExchangeMarket.IsWeakApproxEquilibrium (3 / 2)
-        (fun g => tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / W g) := by
+      tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k ∈
+          tatonnementOuterBox (Fin 2) η ∧
+        (∀ g : Fin 2,
+          0 < tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / W g) ∧
+        cobbDouglas2x2.toExchangeMarket.IsWeakApproxEquilibrium (3 / 2)
+          (fun g => tatonnementIter (phantomExcessDemand Z' η) η δ (fun _ => 1) k g / W g) := by
   have hW : ∀ g : Fin 2, 0 < cobbDouglas2x2.toExchangeMarket.totalSupply g := by
     intro g; rw [cobbDouglas2x2_totalSupply g]; norm_num
-  simpa only [Fintype.card_fin, Nat.cast_ofNat, show (1 : ℝ) + 1 / 2 = 3 / 2 by norm_num]
-    using cobbDouglas2x2.exists_weakApproxEquilibrium_tatonnement hW
-      (ε := 1 / 2) (by norm_num) (by norm_num)
+  obtain ⟨k, hk_le, hk_in, hk_eq⟩ := cobbDouglas2x2.exists_weakApproxEquilibrium_tatonnement hW
+    (ε := 1 / 2) (by norm_num) (by norm_num)
+  have hk_eq' : cobbDouglas2x2.toExchangeMarket.IsWeakApproxEquilibrium (3 / 2)
+      (fun g => tatonnementIter
+        (phantomExcessDemand (fun p g => cobbDouglas2x2.excessDemandFn
+          (fun l => p l / cobbDouglas2x2.toExchangeMarket.totalSupply l) g /
+          cobbDouglas2x2.toExchangeMarket.totalSupply g) ((1 / 2) / 3))
+        ((1 / 2) / 3) (tatonnementDelta 2 ((1 / 2) / 3) ((1 / 2) / 3)) (fun _ => 1) k g /
+        cobbDouglas2x2.toExchangeMarket.totalSupply g) := by
+    simpa only [Fintype.card_fin, Nat.cast_ofNat, show (1 : ℝ) + 1 / 2 = 3 / 2 by norm_num]
+      using hk_eq
+  have ⟨_, hpos, _⟩ := hk_eq'
+  exact ⟨k, by simpa only [Fintype.card_fin, Nat.cast_ofNat] using hk_le,
+    by simpa only [Fintype.card_fin] using hk_in, hpos, hk_eq'⟩
+
+/-- Bounded, strictly increasing, strictly concave, ray-concave `1`-trader `2`-good exchange
+economy with `u 0 = 0` and positive endowments `![1, 1]`. -/
+noncomputable def boundedIncreasingMarket : ExchangeMarket (Fin 1) (Fin 2) where
+  endowment _ _ := 1
+  utility _ b := b 0 / (1 + b 0) + b 1 / (1 + b 1)
+  endowment_nonneg _ _ := zero_le_one
+
+/-- Degenerate zero-coordinate price vectors `![0, 0]` and `![1, 0]` are rejected as weak
+approximate equilibria of `boundedIncreasingMarket` (where exact demand is empty at `![0, 0]`). -/
+theorem boundedIncreasingMarket_not_weakApproxEquilibrium_zero_prices {ε : ℝ} :
+    boundedIncreasingMarket.demandSet ![0, 0] 0 = ∅ ∧
+      ¬ boundedIncreasingMarket.IsWeakApproxEquilibrium (1 + ε) ![0, 0] ∧
+      ¬ boundedIncreasingMarket.IsWeakApproxEquilibrium (1 + ε) ![1, 0] := by
+  refine ⟨Set.eq_empty_iff_forall_notMem.2 fun b hb => ?_,
+    fun ⟨_, hp, _⟩ => lt_irrefl (0 : ℝ) (by simpa using hp 0),
+    fun ⟨_, hp, _⟩ => lt_irrefl (0 : ℝ) (by simpa using hp 1)⟩
+  rw [ExchangeMarket.mem_demandSet, mem_demandSet] at hb
+  have hb0 : 0 ≤ b 0 := hb.1.1 0
+  have hb1 : 0 ≤ b 1 := hb.1.1 1
+  have hfeas : IsBudgetFeasible (![0, 0] : Fin 2 → ℝ)
+      (boundedIncreasingMarket.income ![0, 0] 0) ![b 0 + 1, b 1] := by
+    refine ⟨fun g => by fin_cases g <;> dsimp <;> linarith, ?_⟩
+    simp [ExchangeMarket.income_eq, expenditure_eq_sum, Fin.sum_univ_two]
+  have hle := hb.2 ![b 0 + 1, b 1] hfeas
+  dsimp only [boundedIncreasingMarket, Matrix.cons_val_zero, Matrix.cons_val_one] at hle
+  have hlt : b 0 / (1 + b 0) < (b 0 + 1) / (1 + (b 0 + 1)) := by
+    rw [div_lt_div_iff₀ (by linarith) (by linarith)]
+    nlinarith
+  linarith
 
 end CslibFrontierTests.GameTheory.GrossSubstitutes
 
