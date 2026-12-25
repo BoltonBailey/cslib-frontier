@@ -472,20 +472,11 @@ theorem le_succProbability_undeniableConfirmMultiRun_zeroForger (n : ℕ) (d : F
         (F.undeniableConfirmMultiRun n d (F.encode d (x • F.generator d))
           (F.encode d (F.generator d)) (F.encode d 0)
           (F.undeniableConfirmMultiZeroForgerSigner x.val) k st)) := by
-  refine Game.succProbability_seqMultiRun_ge _ (fun st' => ?_) k st
-  have heval :
-      ProbComp.eval (Prod.fst <$> (do
-        let ch ← F.undeniableConfirmChallenge n d (F.encode d (F.generator d))
-        let (respW, st'') ←
-          F.undeniableConfirmMultiZeroForgerSigner x.val (d, st', ch.challengeWord)
-        return (F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), F.encode d 0,
-          ch.aBits, ch.bBits, respW⟩, st''))) =
-        F.undeniableConfirmSoundGame n d (F.generator d) x (F.encode d 0)
-          (F.undeniableConfirmZeroForgerSigner x.val) := by
-    simp [undeniableConfirmMultiZeroForgerSigner, undeniableConfirmZeroForgerSigner,
-      undeniableConfirmSoundGame, pmf_norm]
-  rw [heval]
-  exact F.le_succProbability_undeniableConfirmSoundGame_zeroForger n d x
+  simp only [undeniableConfirmMultiRun, F.isElem_encode, ↓reduceIte]
+  exact Game.succProbability_seqMultiRun_ge _ (fun st' => by
+    simpa only [undeniableConfirmMultiZeroForgerSigner, undeniableConfirmZeroForgerSigner,
+      undeniableConfirmSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm] using
+      F.le_succProbability_undeniableConfirmSoundGame_zeroForger n d x) k st
 
 /-- Lower-bound refutation for `succWithin_undeniableConfirmMultiRun`: any bound strictly below
 `((F.order (d n₀))⁻¹) ^ (k n₀)` fails when `undeniableConfirmMultiZeroForgerSigner` is
@@ -620,20 +611,11 @@ theorem le_succProbability_undeniableDisavowMultiRun_cheat (n : ℕ) (d : F.Desc
         (F.undeniableDisavowMultiRun n d (F.encode d (x • F.generator d))
           (F.encode d m) (F.encode d (sign x m))
           (F.undeniableDisavowMultiCheatSigner x.val) k st)) := by
-  refine Game.succProbability_seqMultiRun_ge _ (fun st' => ?_) k st
-  have heval :
-      ProbComp.eval (Prod.fst <$> (do
-        let ch₁ ← F.undeniableConfirmChallenge n d (F.encode d m)
-        let ch₂ ← F.undeniableConfirmChallenge n d (F.encode d m)
-        let ((d₁W, d₂W), st'') ← F.undeniableDisavowMultiCheatSigner x.val
-          (d, st', ch₁.challengeWord, ch₂.challengeWord)
-        return (F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d),
-          F.encode d (sign x m), ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩, st''))) =
-        F.undeniableDisavowSoundGame n d m x (F.undeniableDisavowCheatSigner x.val) := by
-    simp [undeniableDisavowMultiCheatSigner, undeniableDisavowCheatSigner,
-      undeniableDisavowSoundGame, pmf_norm]
-  rw [heval]
-  exact F.le_succProbability_undeniableDisavowSoundGame_cheat n d m x
+  simp only [undeniableDisavowMultiRun, F.isElem_encode, ↓reduceIte]
+  exact Game.succProbability_seqMultiRun_ge _ (fun st' => by
+    simpa only [undeniableDisavowMultiCheatSigner, undeniableDisavowCheatSigner,
+      undeniableDisavowSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm] using
+      F.le_succProbability_undeniableDisavowSoundGame_cheat n d m x) k st
 
 /-- Lower-bound refutation for `succWithin_undeniableDisavowMultiRun`: any bound strictly below
 `((F.order (d n₀))⁻¹) ^ (k n₀)` fails whenever `undeniableDisavowMultiCheatSigner` is

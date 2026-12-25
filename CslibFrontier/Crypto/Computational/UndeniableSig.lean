@@ -14,17 +14,10 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Game.Repeat
 public import CslibFrontier.Crypto.Protocols.UndeniableSig
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -38,9 +31,9 @@ a `DecodablePrimeOrderGroupFamily`, with cheating-signer confirmation/disavowal 
 single-key, random-message, no-oracle `CDH`/`DDH` security bounds.
 
 Every signing, confirmation, and disavowal algorithm validates canonical group-element encodings via
-`F.isElem`; consequently, a non-canonical signature word can be neither confirmed nor disavowed
-(`undeniableDisavowHonest_forgery_fail_le` requires `F.isElem (d, zW) = true`). In every `CDH`
-and `DDH` game below, the adversary runs against a single public key on random group-element
+`F.isElem`; consequently, a non-canonical message or signature word can be neither confirmed nor
+disavowed (`undeniableDisavowHonest_forgery_fail_le` requires `F.isElem (d, zW) = true`). In every
+`CDH` and `DDH` game below, the adversary runs against a single public key on random group-element
 messages sampled with `undeniableSampleElem` and has **no** signing, confirmation, or disavowal
 oracle:
 
@@ -270,19 +263,23 @@ Chaum–van Antwerpen signature `sign x m = x • m`. -/
     ZMod.natCast_zmod_val, sign]
 
 /-- Sample a Chaum–van Antwerpen confirmation/disavowal challenge `(aBits, bBits, a • m + b • g)`
-using `sampleExp n d`. -/
+using `sampleExp n d` when `mW` is a canonical group-element encoding (`F.isElem (d, mW)`), and
+return `none` on malformed message words. -/
 @[expose] noncomputable def undeniableConfirmChallenge (n : ℕ) (d : F.Desc) (mW : List Bool) :
-    ProbComp WordChallenge := do
-  let a ← F.sampleExp n d
-  let b ← F.sampleExp n d
-  return ⟨(a % F.order d).bits, (b % F.order d).bits,
-    F.add (d, F.smul (d, a, mW), F.smul (d, b, F.encode d (F.generator d)))⟩
+    ProbComp (Option WordChallenge) :=
+  if F.isElem (d, mW) then do
+    let a ← F.sampleExp n d
+    let b ← F.sampleExp n d
+    return some ⟨(a % F.order d).bits, (b % F.order d).bits,
+      F.add (d, F.smul (d, a, mW), F.smul (d, b, F.encode d (F.generator d)))⟩
+  else return none
 
 /-- `undeniableConfirmChallenge` is uniform strict PPT in `(n, d, mW)`. -/
 theorem isPPTOn_undeniableConfirmChallenge :
-    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encWordChallenge
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) (encSilentOption encWordChallenge)
       (fun p : ℕ × F.Desc × List Bool => F.undeniableConfirmChallenge p.1 p.2.1 p.2.2) := by
-  realize_ppt [undeniableConfirmChallenge]
+  unfold undeniableConfirmChallenge
+  realize_ppt
 
 /-- Word-level confirmation check: validates canonical encodings for `pk`, `z`, and `resp`, and
 checks `resp = a • z + b • pk` (so non-canonical `sigWord` cannot be confirmed). -/
@@ -365,20 +362,21 @@ theorem eval_undeniableSampleElem (n : ℕ) (d : F.Desc) :
         F.encode d ((y : ZMod (F.order d)) • F.generator d) := by
   simp only [undeniableSampleElem, pmf_norm, F.smul_encode, ← PMF.bind_pure_comp]
 
-/-- Output distribution of `undeniableConfirmChallenge`: two independent `sampleExp` scalars
-and the encoded challenge `a • m + b • g`. -/
+/-- Output distribution of `undeniableConfirmChallenge` on a canonical message `encode d m`:
+two independent `sampleExp` scalars and `some` of the encoded challenge `a • m + b • g`. -/
 theorem eval_undeniableConfirmChallenge (n : ℕ) (d : F.Desc) (m : F.Carrier d) :
     ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m)) =
       (ProbComp.eval (F.sampleExp n d)).bind fun a =>
         (ProbComp.eval (F.sampleExp n d)).map fun b =>
-          WordChallenge.mk
+          some (WordChallenge.mk
             (F.encScalar d (a : ZMod (F.order d)))
             (F.encScalar d (b : ZMod (F.order d)))
             (F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m
-              (a : ZMod (F.order d)) (b : ZMod (F.order d)))) := by
-  simp only [undeniableConfirmChallenge, pmf_norm, ← PMF.bind_pure_comp,
-    PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, Turing.MultiTapeTM.encNat_apply,
-    ZMod.val_natCast, F.smul_encode, F.add_encode, Protocols.UndeniableSig.challenge]
+              (a : ZMod (F.order d)) (b : ZMod (F.order d))))) := by
+  simp only [undeniableConfirmChallenge, F.isElem_encode, ↓reduceIte, pmf_norm,
+    ← PMF.bind_pure_comp, PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk,
+    Turing.MultiTapeTM.encNat_apply, ZMod.val_natCast, F.smul_encode, F.add_encode,
+    Protocols.UndeniableSig.challenge]
 
 private theorem succProbability_le_inv_order (d : F.Desc) {g : Game}
     (h : g true ≤ (F.order d : ℝ≥0∞)⁻¹) :
@@ -391,13 +389,16 @@ canonical messages, and honest `undeniableSignWord` signatures and replies. -/
 theorem undeniableConfirm_complete (n : ℕ) (d : F.Desc) {pkW skW : List Bool}
     (hkey : (pkW, skW) ∈ (ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).support)
     (m : F.Carrier d) :
-    ((ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))).bind fun ch =>
+    ((ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))).bind fun ch? =>
       PMF.pure <|
-        match F.undeniableSignWord d skW (F.encode d m),
-            F.undeniableSignWord d skW ch.challengeWord with
-        | some zW, some respW =>
-            F.undeniableConfirmCheck ⟨d, pkW, zW, ch.aBits, ch.bBits, respW⟩
-        | _, _ => false) true = 1 := by
+        match ch? with
+        | some ch =>
+            match F.undeniableSignWord d skW (F.encode d m),
+                F.undeniableSignWord d skW ch.challengeWord with
+            | some zW, some respW =>
+                F.undeniableConfirmCheck ⟨d, pkW, zW, ch.aBits, ch.bBits, respW⟩
+            | _, _ => false
+        | none => false) true = 1 := by
   simp only [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkey
   obtain ⟨α, _, hα⟩ := hkey
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hα
@@ -418,10 +419,13 @@ response satisfies `undeniableConfirmCheck`. -/
     (x : ZMod (F.order d)) (zW : List Bool) (D : F.Desc × List Bool → ProbComp (List Bool)) :
     Game :=
   ProbComp.eval do
-    let ch ← F.undeniableConfirmChallenge n d (F.encode d m)
-    let respW ← D (d, ch.challengeWord)
-    return F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
-      ch.aBits, ch.bBits, respW⟩
+    let ch? ← F.undeniableConfirmChallenge n d (F.encode d m)
+    match ch? with
+    | none => return false
+    | some ch =>
+        let respW ← D (d, ch.challengeWord)
+        return F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
+          ch.aBits, ch.bBits, respW⟩
 
 /-- For any canonical message `m`, key `x`, forged candidate `zW ≠ encode d (sign x m)`, and any
 (even computationally unbounded) signer `D`, one confirmation round accepts with probability at most
@@ -468,14 +472,20 @@ theorem succProbability_undeniableConfirmSound_le (n : ℕ) (d : F.Desc) (m : F.
   exact (Game.succProbability_le_add_of_advantage_le hadv).trans (add_le_add hexact le_rfl)
 
 /-- Sequential `k`-round adaptive stateful confirmation protocol against a cheating signer `D`
-returning `(respW, nextState)`. Stops with `false` on the first rejected exchange. -/
+returning `(respW, nextState)`. Rejects malformed message words via `F.isElem (d, mW)` and stops
+with `false` on the first rejected exchange. -/
 @[expose] noncomputable def undeniableConfirmMultiRun (n : ℕ) (d : F.Desc) (pkW mW zW : List Bool)
     (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool))
     (k : ℕ) (st : List Bool) : ProbComp Bool :=
-  Game.seqMultiRun (fun st' => do
-    let ch ← F.undeniableConfirmChallenge n d mW
-    let (respW, nextSt) ← D (d, st', ch.challengeWord)
-    return (F.undeniableConfirmCheck ⟨d, pkW, zW, ch.aBits, ch.bBits, respW⟩, nextSt)) k st
+  if F.isElem (d, mW) then
+    Game.seqMultiRun (fun st' => do
+      let ch? ← F.undeniableConfirmChallenge n d mW
+      match ch? with
+      | none => return (false, st')
+      | some ch =>
+          let (respW, nextSt) ← D (d, st', ch.challengeWord)
+          return (F.undeniableConfirmCheck ⟨d, pkW, zW, ch.aBits, ch.bBits, respW⟩, nextSt)) k st
+  else pure false
 
 private theorem negligible_inv_order_add_div_pow_two_pow (d : ℕ → F.Desc) {c N : ℕ}
     (hc : 4 * c ≤ 2 ^ N) (f : ℕ → ℝ≥0)
@@ -505,9 +515,10 @@ theorem succProbability_undeniableConfirmMultiSound_le (n : ℕ) (d : F.Desc) (m
     Game.succProbability
         (ProbComp.eval (F.undeniableConfirmMultiRun n d
           (F.encode d (x • F.generator d)) (F.encode d m) zW D k st)) ≤
-      ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n) ^ k :=
-  Game.succProbability_seqMultiRun_le _ (fun st' => by
-    simpa only [undeniableConfirmSoundGame, pmf_norm] using
+      ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n) ^ k := by
+  simp only [undeniableConfirmMultiRun, F.isElem_encode, ↓reduceIte]
+  exact Game.succProbability_seqMultiRun_le _ (fun st' => by
+    simpa only [undeniableConfirmSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm] using
       F.succProbability_undeniableConfirmSound_le n d m x hz
         fun p => Prod.fst <$> D (p.1, st', p.2)) k st
 
@@ -606,9 +617,12 @@ challenge. -/
     let (pkW, _) ← F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d
     let mW ← F.undeniableSampleElem n d
     let out ← A.forge n ⟨d, pkW, mW⟩
-    let ch ← F.undeniableConfirmChallenge n d mW
-    let respW ← A.respond n ⟨out.stateWord, ch.challengeWord⟩
-    return F.undeniableConfirmCheck ⟨d, pkW, out.sigWord, ch.aBits, ch.bBits, respW⟩
+    let ch? ← F.undeniableConfirmChallenge n d mW
+    match ch? with
+    | none => return false
+    | some ch =>
+        let respW ← A.respond n ⟨out.stateWord, ch.challengeWord⟩
+        return F.undeniableConfirmCheck ⟨d, pkW, out.sigWord, ch.aBits, ch.bBits, respW⟩
 
 /-- Concrete bound reducing no-oracle, random-message interactive confirmation unforgeability to
 `cdhWordGame`. -/
@@ -684,13 +698,16 @@ independent challenges via `undeniableConfirmChallenge`, the honest signer answe
 @[expose] noncomputable def undeniableDisavowHonestGame (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     (x : ZMod (F.order d)) (zW : List Bool) : Game :=
   ProbComp.eval do
-    let ch₁ ← F.undeniableConfirmChallenge n d (F.encode d m)
-    let ch₂ ← F.undeniableConfirmChallenge n d (F.encode d m)
-    match F.undeniableSignWord d (F.encScalar d x) ch₁.challengeWord,
-        F.undeniableSignWord d (F.encScalar d x) ch₂.challengeWord with
-    | some d₁W, some d₂W =>
-        return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), zW,
-          ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩
+    let ch₁? ← F.undeniableConfirmChallenge n d (F.encode d m)
+    let ch₂? ← F.undeniableConfirmChallenge n d (F.encode d m)
+    match ch₁?, ch₂? with
+    | some ch₁, some ch₂ =>
+        match F.undeniableSignWord d (F.encScalar d x) ch₁.challengeWord,
+            F.undeniableSignWord d (F.encScalar d x) ch₂.challengeWord with
+        | some d₁W, some d₂W =>
+            return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), zW,
+              ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩
+        | _, _ => return false
     | _, _ => return false
 
 /-- An honest signer never disavows a valid signature `encode d (sign x m)`. -/
@@ -753,11 +770,14 @@ signature `(pk = x • g, z = sign x m)`. -/
     (x : ZMod (F.order d)) (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool)) :
     Game :=
   ProbComp.eval do
-    let ch₁ ← F.undeniableConfirmChallenge n d (F.encode d m)
-    let ch₂ ← F.undeniableConfirmChallenge n d (F.encode d m)
-    let (d₁W, d₂W) ← D (d, ch₁.challengeWord, ch₂.challengeWord)
-    return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), F.encode d (sign x m),
-      ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩
+    let ch₁? ← F.undeniableConfirmChallenge n d (F.encode d m)
+    let ch₂? ← F.undeniableConfirmChallenge n d (F.encode d m)
+    match ch₁?, ch₂? with
+    | some ch₁, some ch₂ =>
+        let (d₁W, d₂W) ← D (d, ch₁.challengeWord, ch₂.challengeWord)
+        return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), F.encode d (sign x m),
+          ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩
+    | _, _ => return false
 
 /-- For any valid signature `sign x m` and any (even computationally unbounded) cheating signer `D`,
 false disavowal succeeds with probability at most `(F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n`. -/
@@ -820,17 +840,23 @@ theorem succProbability_undeniableDisavowSound_le (n : ℕ) (d : F.Desc) (m : F.
   exact (Game.succProbability_le_add_of_advantage_le hadv).trans (add_le_add hexact le_rfl)
 
 /-- Repeated `k`-round adaptive stateful disavowal against a cheating signer `D` on an arbitrary
-candidate signature word `zW`. -/
+candidate signature word `zW`. Rejects malformed message words via `F.isElem (d, mW)` and stops
+with `false` on the first rejected exchange. -/
 @[expose] noncomputable def undeniableDisavowMultiRun (n : ℕ) (d : F.Desc) (pkW mW zW : List Bool)
     (D : F.Desc × List Bool × List Bool × List Bool →
       ProbComp ((List Bool × List Bool) × List Bool))
     (k : ℕ) (st : List Bool) : ProbComp Bool :=
-  Game.seqMultiRun (fun st' => do
-    let ch₁ ← F.undeniableConfirmChallenge n d mW
-    let ch₂ ← F.undeniableConfirmChallenge n d mW
-    let ((d₁W, d₂W), st'') ← D (d, st', ch₁.challengeWord, ch₂.challengeWord)
-    return (F.undeniableDisavowCheck ⟨d, pkW, zW, ch₁.aBits, ch₁.bBits, d₁W,
-      ch₂.aBits, ch₂.bBits, d₂W⟩, st'')) k st
+  if F.isElem (d, mW) then
+    Game.seqMultiRun (fun st' => do
+      let ch₁? ← F.undeniableConfirmChallenge n d mW
+      let ch₂? ← F.undeniableConfirmChallenge n d mW
+      match ch₁?, ch₂? with
+      | some ch₁, some ch₂ =>
+          let ((d₁W, d₂W), st'') ← D (d, st', ch₁.challengeWord, ch₂.challengeWord)
+          return (F.undeniableDisavowCheck ⟨d, pkW, zW, ch₁.aBits, ch₁.bBits, d₁W,
+            ch₂.aBits, ch₂.bBits, d₂W⟩, st'')
+      | _, _ => return (false, st')) k st
+  else pure false
 
 /-- False-disavowal probability over `k` sequential adaptive repetitions is at most
 `((F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ k`. -/
@@ -842,9 +868,10 @@ theorem succProbability_undeniableDisavowMultiSound_le (n : ℕ) (d : F.Desc) (m
     Game.succProbability
         (ProbComp.eval (F.undeniableDisavowMultiRun n d
           (F.encode d (x • F.generator d)) (F.encode d m) (F.encode d (sign x m)) D k st)) ≤
-      ((F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ k :=
-  Game.succProbability_seqMultiRun_le _ (fun st' => by
-    simpa only [undeniableDisavowSoundGame, pmf_norm] using
+      ((F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ k := by
+  simp only [undeniableDisavowMultiRun, F.isElem_encode, ↓reduceIte]
+  exact Game.succProbability_seqMultiRun_le _ (fun st' => by
+    simpa only [undeniableDisavowSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm] using
       F.succProbability_undeniableDisavowSound_le n d m x fun p =>
         Prod.fst <$> D (p.1, st', p.2.1, p.2.2)) k st
 

@@ -8,10 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.UndeniableSig
 import CslibFrontier.Crypto.Computational.UndeniableSig.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Crypto.Protocols.UndeniableSig
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -151,7 +149,7 @@ inhabitation on `schnorrDecodableGroups` (`d23`).
 -/
 namespace CslibFrontierTests.Crypto.UndeniableSigSecurity
 
-open Cslib Cslib.Crypto Cslib.Crypto.DecodablePrimeOrderGroupFamily
+open Cslib Cslib.Crypto Cslib.Crypto.DecodablePrimeOrderGroupFamily Probability
 open Turing.MultiTapeTM
 open scoped NNReal
 
@@ -187,6 +185,75 @@ example : schnorrDecodableGroups.undeniableSignWord d23 (Nat.bits 3) [] = none :
 example : schnorrDecodableGroups.undeniableSignWord d23 (Nat.bits 3) (Nat.bits 5) = none := by
   simp only [undeniableSignWord, schnorrDecodableGroups_isElem]
   decide
+
+-- Non-canonical / non-subgroup message words (`[false]` and `Nat.bits 5`) are rejected with `none`
+-- by `undeniableConfirmChallenge` and with `false` (acceptance probability `0`, for every `k`
+-- including `k = 0`) by `undeniableConfirmMultiRun` and `undeniableDisavowMultiRun`.
+example (n k : ℕ) (pkW zW st : List Bool)
+    (D : schnorrDecodableGroups.Desc × List Bool × List Bool →
+      ProbComp (List Bool × List Bool))
+    (D' : schnorrDecodableGroups.Desc × List Bool × List Bool × List Bool →
+      ProbComp ((List Bool × List Bool) × List Bool)) :
+    schnorrDecodableGroups.undeniableConfirmChallenge n d23 [false] = pure none ∧
+      schnorrDecodableGroups.undeniableConfirmChallenge n d23 (Nat.bits 5) = pure none ∧
+      schnorrDecodableGroups.undeniableConfirmMultiRun n d23 pkW [false] zW D k st = pure false ∧
+      schnorrDecodableGroups.undeniableConfirmMultiRun n d23 pkW (Nat.bits 5) zW D k st =
+        pure false ∧
+      schnorrDecodableGroups.undeniableDisavowMultiRun n d23 pkW [false] zW D' k st =
+        pure false ∧
+      schnorrDecodableGroups.undeniableDisavowMultiRun n d23 pkW (Nat.bits 5) zW D' k st =
+        pure false := by
+  have hfalse : schnorrDecodableGroups.isElem (d23, [false]) = false := by
+    simp only [schnorrDecodableGroups_isElem]
+    decide
+  have h5 : schnorrDecodableGroups.isElem (d23, Nat.bits 5) = false := by
+    simp only [schnorrDecodableGroups_isElem]
+    decide
+  simp only [undeniableConfirmChallenge, undeniableConfirmMultiRun, undeniableDisavowMultiRun,
+    hfalse, h5, Bool.false_eq_true, ↓reduceIte, and_self]
+
+-- Positive canonical challenge and `k`-round confirmation witness on `d23`: canonical
+-- `encode d23 g` never produces `none` in `undeniableConfirmChallenge`, and the honest signer
+-- confirms the valid signature `encode d23 (sign 3 g)` across `k` rounds with probability `1`.
+example (n k : ℕ) (st : List Bool) :
+    let x : ZMod (schnorrDecodableGroups.order d23) := 3
+    let g := schnorrDecodableGroups.generator d23
+    let skW := schnorrDecodableGroups.encScalar d23 x
+    let honestMulti : schnorrDecodableGroups.Desc × List Bool × List Bool →
+        ProbComp (List Bool × List Bool) :=
+      fun (d, st', chW) =>
+        pure ((schnorrDecodableGroups.undeniableSignWord d skW chW).getD [], st')
+    (ProbComp.eval
+        (schnorrDecodableGroups.undeniableConfirmChallenge n d23
+          (schnorrDecodableGroups.encode d23 g))) none = 0 ∧
+      Game.succProbability (ProbComp.eval
+        (schnorrDecodableGroups.undeniableConfirmMultiRun n d23
+          (schnorrDecodableGroups.encode d23 (x • g))
+          (schnorrDecodableGroups.encode d23 g)
+          (schnorrDecodableGroups.encode d23 (Protocols.UndeniableSig.sign x g))
+          honestMulti k st)) = 1 := by
+  dsimp only
+  refine ⟨?_, ?_⟩
+  · simp [schnorrDecodableGroups.eval_undeniableConfirmChallenge]
+  · simp only [undeniableConfirmMultiRun, schnorrDecodableGroups.isElem_encode, ↓reduceIte]
+    refine le_antisymm (Game.succProbability_le_one _) ?_
+    simpa only [one_pow] using
+      (Game.succProbability_seqMultiRun_ge _ (p := 1) (fun st' => by
+        have hmatch (a b : ZMod (schnorrDecodableGroups.order d23)) :
+            Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
+                (Protocols.UndeniableSig.challenge (schnorrDecodableGroups.generator d23)
+                  (schnorrDecodableGroups.generator d23) a b) =
+              Protocols.UndeniableSig.challenge
+                ((3 : ZMod (schnorrDecodableGroups.order d23)) •
+                  schnorrDecodableGroups.generator d23)
+                (Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
+                  (schnorrDecodableGroups.generator d23)) a b := by
+          simp only [Protocols.UndeniableSig.challenge, Protocols.UndeniableSig.sign]
+          module
+        simp [Game.succProbability, schnorrDecodableGroups.eval_undeniableConfirmChallenge,
+          ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def,
+          ← PMF.bind_pure_comp, undeniableSignWord_encode, undeniableConfirmCheck_encode,
+          hmatch, PMF.bind_const]) k st)
 
 -- Valid confirmation check: `pk = 8 = 2 ^ 3`, `z = 18 = 2 ^ 6`, `(a, b) = (1, 2)` gives
 -- `resp = 18 ^ 1 * 8 ^ 2 ≡ 2 (mod 23)`.
@@ -298,7 +365,7 @@ example : ∃ D : WordBatchInvisNoOracleDistinguisher schnorrDecodableGroups, D.
 
 section Concrete
 
-open Probability Probability.ControlTime
+open Probability.ControlTime
 open scoped ENNReal
 
 private theorem d23_true_ne_sign3 :
