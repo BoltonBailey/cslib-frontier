@@ -4,13 +4,18 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Reduction.Autoreducibility
-import CslibFrontier.Computability.Complexity.Reduction.Mitoticity
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+module
+-- upstream: local-only (tests)
 
-/-! Tests for resource-bounded autoreducibility and mitoticity: singleton, co-singleton, and
-universal obstructions, concrete autoreducible and mitotic language instances, and hierarchy
-projections. -/
+import CslibFrontier.Computability.Complexity.Reduction.Mitoticity.Splitting
+import CslibFrontier.Computability.Complexity.Reduction.Nontrivial
+
+/-! Tests for resource-bounded autoreducibility, mitoticity, `NP`-hardness nontriviality, and
+conditional `NP`-complete splitting: singleton, co-singleton, empty, and universal obstructions,
+concrete autoreducible, mitotic, and splitting witnesses, hierarchy projections, and `module`-mode
+private-import encapsulation. -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Autoreducibility
 
@@ -57,7 +62,9 @@ theorem coSingleton_mitotic : PolyTimeManyOneMitotic encBits ({[]}ᶜ : Set (Lis
   ⟨headTrueSet, headTrueSet_mem_P,
     ⟨⟨fun w => if w.isEmpty then [] else [true], by fun_prop,
        fun w => by cases w <;> simp [headTrueSet]⟩,
-     ⟨fun w => if w.headD false then [true] else [], by fun_prop,
+     ⟨fun w => if w.headD false then [true] else [],
+       (show ComputableInPolyTime (fun w => w.headD false) encBits encBool by fun_prop).ite
+         (.const [true]) (.const []),
        fun w => by rcases w with _ | ⟨_ | _, _⟩ <;> simp [headTrueSet]⟩⟩,
     ⟨⟨fun w => if w.isEmpty then [] else [false], by fun_prop,
        fun w => by cases w <;> simp [headTrueSet]⟩,
@@ -108,5 +115,77 @@ example :
     ¬ PolyTimeManyOneAutoreducible encBits ({[]} : Set (List Bool)) ∧
     ¬ PolyTimeManyOneMitotic encBits ({[]} : Set (List Bool)) :=
   ⟨not_polyTimeManyOneAutoreducible_singleton [], not_polyTimeManyOneMitotic_singleton []⟩
+
+/-! ### NP-hardness nontriviality and conditional splitting -/
+
+-- `∅` and `Set.univ` over `List Bool` are never `NP`-hard, even without assuming `P ≠ NP`.
+example :
+    ¬ NPHard encBits (∅ : Set (List Bool)) ∧
+    ¬ NPHard encBits (Set.univ : Set (List Bool)) :=
+  ⟨fun h => h.nonempty.elim fun _ hx => hx,
+   fun h => h.compl_nonempty.elim fun _ hx => hx trivial⟩
+
+-- Under `P ≠ NP` (for any encoding), neither `{[]}` nor `{[]}ᶜ` is `NP`-hard.
+example {β : Type*} {encB : β ↪ List Bool} (hPNP : P encB ≠ NP encB) :
+    ¬ NPHard encBits ({[]} : Set (List Bool)) ∧
+    ¬ NPHard encBits ({[]}ᶜ : Set (List Bool)) := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · obtain ⟨_, _, h2, _⟩ := h.nontrivial_of_P_ne_NP hPNP
+    obtain ⟨y, hy, hne⟩ := h2 [] rfl
+    exact hne hy
+  · obtain ⟨_, _, _, h2⟩ := h.nontrivial_of_P_ne_NP hPNP
+    obtain ⟨n, hn, hne⟩ := h2 [] (not_not.mpr rfl)
+    exact hne (not_not.mp hn)
+
+-- `SAT` splits via a `P`-separator into two disjoint, nonempty, proper `NP`-complete subsets.
+example :
+    ∃ S ∈ P encCNF,
+      Disjoint (SAT ∩ S) (SAT \ S) ∧
+      (SAT ∩ S) ∪ (SAT \ S) = SAT ∧
+      (SAT ∩ S).Nonempty ∧ (SAT \ S).Nonempty ∧
+      NPComplete encCNF (SAT ∩ S) ∧ NPComplete encCNF (SAT \ S) := by
+  obtain ⟨S, hS, h1, h2⟩ := SAT_exists_split_NPComplete
+  exact ⟨S, hS, Set.disjoint_sdiff_inter.symm, Set.inter_union_sdiff SAT S,
+    h1.2.nonempty, h2.2.nonempty, h1, h2⟩
+
+-- `ThreeSAT` splits via a `P`-separator into two disjoint, nonempty, proper `NP`-complete subsets.
+example :
+    ∃ S ∈ P encCNF,
+      Disjoint (ThreeSAT ∩ S) (ThreeSAT \ S) ∧
+      (ThreeSAT ∩ S) ∪ (ThreeSAT \ S) = ThreeSAT ∧
+      (ThreeSAT ∩ S).Nonempty ∧ (ThreeSAT \ S).Nonempty ∧
+      NPComplete encCNF (ThreeSAT ∩ S) ∧ NPComplete encCNF (ThreeSAT \ S) := by
+  obtain ⟨S, hS, h1, h2⟩ := ThreeSAT_exists_split_NPComplete
+  exact ⟨S, hS, Set.disjoint_sdiff_inter.symm, Set.inter_union_sdiff ThreeSAT S,
+    h1.2.nonempty, h2.2.nonempty, h1, h2⟩
+
+-- Under `BermanHartmanisConjecture`, every `NP`-complete bit-string language is `m`-autoreducible,
+-- `m`-mitotic, and splits into two disjoint nonempty `NP`-complete halves (and both generic
+-- splitting bridges yield disjoint nonempty `NP`-complete halves without extra assumptions).
+example (hBH : BermanHartmanisConjecture) {L : Set (List Bool)} (hL : NPComplete encBits L) :
+    PolyTimeManyOneAutoreducible encBits L ∧ PolyTimeManyOneMitotic encBits L ∧
+      ∃ S ∈ P encBits, (L ∩ S).Nonempty ∧ (L \ S).Nonempty ∧
+        NPComplete encBits (L ∩ S) ∧ NPComplete encBits (L \ S) := by
+  obtain ⟨hauto, hmit, S, hS, h1, h2⟩ := hBH.NPComplete_exists_split hL
+  exact ⟨hauto, hmit, S, hS, h1.2.nonempty, h2.2.nonempty, h1, h2⟩
+
+example {α : Type} {encA : α ↪ List Bool} {A : Set α}
+    (hA : NPComplete encA A) (hpad : Paddable encA A) :
+    ∃ S₁ ∈ P encA, (A ∩ S₁) ⊂ A ∧ ∃ S₂ ∈ P encA, (A \ S₂) ⊂ A := by
+  obtain ⟨S₁, hS₁, _, h2⟩ := hA.exists_split_of_paddable hpad
+  obtain ⟨S₂, hS₂, h1, _⟩ :=
+    hA.exists_split_of_polyTimeManyOneAutoreducible hpad.polyTimeManyOneAutoreducible
+  obtain ⟨x, hxA, hxS₁⟩ := h2.2.nonempty
+  obtain ⟨y, hyA, hyS₂⟩ := h1.2.nonempty
+  exact ⟨S₁, hS₁, ⟨Set.inter_subset_left, fun h => hxS₁ (h hxA).2⟩,
+    S₂, hS₂, ⟨Set.sdiff_subset, fun h => (h hyA).2 hyS₂⟩⟩
+
+-- Private proof imports of `Reduction.Nontrivial` and `Reduction.Mitoticity.Splitting` do not leak
+-- across the `module` boundary.
+example : True := by
+  fail_if_success have := @Set.Finite.mem_P
+  fail_if_success have := @CookLevin.SAT_npComplete
+  fail_if_success have := @inter_mem_NP
+  trivial
 
 end CslibFrontierTests.Autoreducibility
