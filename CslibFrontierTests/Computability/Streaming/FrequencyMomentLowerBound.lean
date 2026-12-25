@@ -463,3 +463,95 @@ example :
     simpa only [Finset.card_univ, Fintype.card_fin] using Finset.card_le_card hsub
   exact (Nat.cast_le.mpr (hcard.trans (card_spokenOn_le_depth p allTrue))).trans
     (ViewProtocol.PublicCoin.depth_le_depth hp)
+
+/-! ### Time-homogeneous `Streaming.Randomized` vs. online fresh-coin separation -/
+
+/-- Model separation (`α = Unit`, `β = Bool`, `b = 1`): every 1-bit time-homogeneous
+`Streaming.Randomized` distribution with `Pr[run [] = true] = 0` satisfies
+`Pr[run (replicate 100 ()) = true] ≤ Pr[run [()] = true]`, whereas the 2-state online fresh-coin
+Bernoulli(`1 / 100`) chain reaches absorbing state `true` with probability `0` on `[]`, `1 / 100`
+on `[()]`, and `1 - (99 / 100) ^ 100 > 6 / 10 > 1 / 100` on `replicate 100 ()`. -/
+example {σ : Type*} (μ : Randomized σ Unit Bool) (hSpace : μ.SpaceLE 100 1)
+    (hNil : (μ.toOuterMeasure {A | A.run [] = true}).toReal = 0) :
+    (μ.toOuterMeasure {A | A.run (List.replicate 100 ()) = true}).toReal ≤
+      (μ.toOuterMeasure {A | A.run [()] = true}).toReal ∧
+    (6 / 10 : ℝ) < 1 - (99 / 100 : ℝ) ^ 100 := by
+  have hpow : ((99 / 100 : ℝ) ^ 10) ^ 10 < (91 / 100 : ℝ) ^ 10 :=
+    pow_lt_pow_left₀ (by norm_num) (by positivity) (by norm_num)
+  rw [← pow_mul] at hpow
+  refine ⟨?_, by linarith [show (91 / 100 : ℝ) ^ 10 < 4 / 10 by norm_num]⟩
+  have htop : ∀ S : Set (Algorithm σ Unit Bool), μ.toOuterMeasure S ≠ ⊤ := fun S =>
+    ne_top_of_le_ne_top ENNReal.one_ne_top <| by
+      rw [PMF.toOuterMeasure_apply, ← μ.tsum_coe]
+      exact tsum_le_tsum fun B => Set.indicator_le_self S μ B
+  have hsub : {A : Algorithm σ Unit Bool | A.run (List.replicate 100 ()) = true} ∩ μ.support ⊆
+      {A | A.run [()] = true} := by
+    rintro A ⟨hA100, hAsupp⟩
+    have hA0 : A.run [] = false := by
+      cases h0 : A.run [] with
+      | false => rfl
+      | true =>
+        let S : Set (Algorithm σ Unit Bool) := {B | B.run [] = true}
+        have hpos : (0 : ℝ) < (μ A).toReal :=
+          ENNReal.toReal_pos ((PMF.mem_support_iff ..).mp hAsupp) (PMF.apply_ne_top _ _)
+        have hle : μ A ≤ μ.toOuterMeasure S := by
+          rw [PMF.toOuterMeasure_apply, ← Set.indicator_of_mem (show A ∈ S from h0) μ]
+          exact le_tsum (S.indicator μ) A
+        linarith [ENNReal.toReal_mono (htop S) hle]
+    obtain ⟨enc, henc⟩ := hSpace A hAsupp
+    have hne100 : A.state (List.replicate 100 ()) ≠ A.state [] := fun heq =>
+      Bool.noConfusion ((hA100.symm.trans (congrArg A.output heq)).trans hA0)
+    have hne1 : A.state [()] ≠ A.state [] := fun heq => by
+      have hconst : ∀ k : ℕ, A.state (List.replicate k ()) = A.state [] := fun k => by
+        induction k with
+        | zero => rfl
+        | succ k ih =>
+          rw [List.replicate_succ', Algorithm.state_append, ih, Algorithm.stateFrom_cons,
+            Algorithm.stateFrom_nil]
+          exact heq
+      exact hne100 (hconst 100)
+    have hr0 : A.state [] ∈ A.reachable 100 := A.state_mem_reachable (by simp)
+    have hr1 : A.state [()] ∈ A.reachable 100 := A.state_mem_reachable (by simp)
+    have hr100 : A.state (List.replicate 100 ()) ∈ A.reachable 100 :=
+      A.state_mem_reachable (by simp)
+    have heq_enc : enc (A.state (List.replicate 100 ())) = enc (A.state [()]) := by
+      funext i
+      rw [Fin.eq_zero i]
+      have h01 : enc (A.state [()]) 0 ≠ enc (A.state []) 0 := fun h =>
+        hne1 (henc hr1 hr0 (funext fun j => Fin.eq_zero j ▸ h))
+      have h0100 : enc (A.state (List.replicate 100 ())) 0 ≠ enc (A.state []) 0 := fun h =>
+        hne100 (henc hr100 hr0 (funext fun j => Fin.eq_zero j ▸ h))
+      cases h0' : enc (A.state []) 0 <;> cases h1' : enc (A.state [()]) 0 <;>
+        cases h100' : enc (A.state (List.replicate 100 ())) 0 <;> simp_all
+    exact (congrArg A.output (henc hr100 hr1 heq_enc)).symm.trans hA100
+  refine ENNReal.toReal_mono (htop _) ?_
+  rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
+  refine tsum_le_tsum fun A => ?_
+  by_cases hAsupp : A ∈ μ.support
+  · by_cases hA : A.run (List.replicate 100 ()) = true
+    · rw [Set.indicator_of_mem hA, Set.indicator_of_mem (hsub ⟨hA, hAsupp⟩)]
+    · rw [Set.indicator_of_notMem hA]
+      exact zero_le
+  · have h0 : μ A = 0 := not_not.mp ((PMF.mem_support_iff ..).not.mp hAsupp)
+    simp only [Set.indicator, h0, ite_self, le_refl]
+
+/-- High-pass `F_k` boundary (`k = 3`, `n = 10 ^ 18`, `p = 100`, `m = 2 * n`):
+`freqMoment_multiPass_rpow_lower_bound` forces `12 ≤ b` in `MultiPass.Randomized`, whereas storing
+a `(pass, pos)` counter in `Fin p × Fin (m + 1)` requires `68` bits
+(`2 ^ 67 < p * (m + 1) < 2 ^ 68`), making the deduced bound `b + 68 ≥ 12` vacuous for online
+fresh-coin algorithms. -/
+example {σ : Type*} {b : ℕ} (μ : MultiPass.Randomized σ (Fin (10 ^ 18)) ℝ)
+    (hSpace : μ.SpaceLE 100 (2 * 10 ^ 18) b)
+    (hSolves : μ.Solves 100 (1 / 3)
+      (fun s y => |y - freqMoment 3 s| ≤ (0 : ℝ) * freqMoment 3 s) (2 * 10 ^ 18)) :
+    12 ≤ b ∧ 2 ^ 67 < 100 * (2 * 10 ^ 18 + 1) ∧ 100 * (2 * 10 ^ 18 + 1) < 2 ^ 68 := by
+  have hlb := freqMoment_multiPass_rpow_lower_bound (n := 10 ^ 18) (k := 3) (p := 100) (b := b)
+    le_rfl (by norm_num) (by norm_num) le_rfl (by norm_num) μ hSpace hSolves
+  have hlhs : ((10 ^ 18 : ℕ) : ℝ) ^ (1 - 2 / ((3 : ℕ) : ℝ)) = ((10 ^ 6 : ℕ) : ℝ) := by
+    rw [show (1 - 2 / ((3 : ℕ) : ℝ)) = (1 / 3 : ℝ) by norm_num,
+      show ((10 ^ 18 : ℕ) : ℝ) = ((10 ^ 6 : ℕ) : ℝ) ^ (3 : ℕ) by norm_num,
+      ← Real.rpow_natCast, ← Real.rpow_mul (by positivity)]
+    norm_num
+  rw [hlhs] at hlb
+  have hnat : 10 ^ 6 ≤ 864 * (100 * b + 1) := by exact_mod_cast hlb
+  exact ⟨by omega, by norm_num, by norm_num⟩

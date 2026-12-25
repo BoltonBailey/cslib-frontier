@@ -277,8 +277,12 @@ theorem ecomplexityFun_le_of_spaceLE {p m b : ℕ} (hp : 0 < p) (hA : A.SpaceLE 
 /-! ### Randomized multi-pass algorithms -/
 
 /-- A randomized multi-pass streaming algorithm with **public randomness**: a distribution over
-deterministic ones. As for one pass (`Cslib.Streaming.Randomized`), the random choices are not
-charged to the memory. -/
+deterministic time- and pass-homogeneous `MultiPass` algorithms. As for one pass
+(`Cslib.Streaming.Randomized`), the random choices are not charged to memory, so up-front /
+two-way-tape and seed-charged algorithms embed with zero overhead, whereas embedding an online
+fresh-coin (per-item private-coin) `p`-pass algorithm by counting `(pass, pos)` on streams of length
+at most `m` costs `⌈log₂ (p * (m + 1))⌉` additional bits (`⌈log₂ (m + 1)⌉` for `p = 1`, see
+`CslibFrontier.Computability.Streaming.Basic`; `⌈log₂ p⌉` for pass-dependent steps). -/
 abbrev Randomized (σ α β : Type*) : Type _ :=
   PMF (MultiPass σ α β)
 

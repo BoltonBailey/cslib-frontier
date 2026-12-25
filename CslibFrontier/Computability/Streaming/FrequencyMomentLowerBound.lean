@@ -50,11 +50,19 @@ space lower bounds for approximating higher frequency moments `F_k` (`k ≥ 3`)
 
 ## Scope
 
-Lower bounds are stated directly on `Cslib.Streaming.MultiPass.Randomized` and
-`Cslib.Streaming.Randomized` using their canonical `Solves` predicates and the standard `(1 ± ε)`
-frequency-moment approximation relation `fun s y => |y - freqMoment k s| ≤ ε * freqMoment k s`.
-Public randomness is free and only the working memory `b` between stream items is charged, so the
-bounds apply immediately to private-coin and seed-charged algorithms as well.
+Lower bounds are stated directly on `Cslib.Streaming.MultiPass.Randomized` (`PMF (MultiPass σ α β)`)
+and `Cslib.Streaming.Randomized` (`PMF (Algorithm σ α β)`) using their canonical `Solves` predicates
+and the standard `(1 ± ε)` frequency-moment approximation relation
+`fun s y => |y - freqMoment k s| ≤ ε * freqMoment k s`. Public randomness is free and only the
+working memory `b` between stream items is charged, so the bounds apply immediately with zero
+overhead to up-front / two-way-tape randomized algorithms and seed-charged algorithms (cf.
+`CslibFrontier.Computability.Streaming.SeedChargedMomentLowerBound`). Because each drawn algorithm
+has time-homogeneous `update : σ → α → σ` and pass-homogeneous `endPass : σ → σ`, reducing an online
+fresh-coin (per-item private-coin) `p`-pass streaming algorithm (`σ → α → PMF σ`) to
+`MultiPass.Randomized` by storing a `(pass, pos)` counter on streams of length at most `m` incurs
+`⌈log₂ (p * (m + 1))⌉` additional bits (`⌈log₂ (m + 1)⌉` for `p = 1`, see
+`CslibFrontier.Computability.Streaming.Basic`; `⌈log₂ p⌉` for pass-dependent steps), which can
+dominate the `Ω(n ^ (1 - 2 / k) / p)` bound whenever `p = Ω(n ^ (1 - 2 / k) / log n)`.
 
 ## Main definitions
 

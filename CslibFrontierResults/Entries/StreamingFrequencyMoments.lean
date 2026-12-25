@@ -89,12 +89,18 @@ register_result "bjks-jayram-streaming-fk-lower-bound" where
     (JCSS 68(4), SHA-256 84e6e6f4); Jayram2009 (paywalled, credited in scope) omitted from \
     verified sources; not human review."
   scope := "Non-uniform randomized p-pass (MultiPass.Randomized) and one-pass \
-    (Streaming.Randomized) streaming algorithms with free public randomness approximating \
-    freqMoment k (k ≥ 3) within relative error 0 ≤ ε < 1 / 2 and failure probability ≤ 1 / 3 on \
-    streams of length ≤ 2 * n over Fin n (n ≥ 4, p ≥ 1). Combines the BJKS 2004 Theorem 3.1 \
-    t-player p-pass NIH reduction (NIH.ecomplexity_le_of_multiPass_spaceLE) with Jayram's \
-    [Jayram2009] Ω(n / t) unique-disjointness bound at optimal player count \
-    t = ⌈(3 * n) ^ (1 / k)⌉ to prove n ^ (1 - 2 / k) ≤ 864 * (p * b + 1) for p passes and \
-    n ^ (1 - 2 / k) ≤ 864 * (b + 1) for one pass."
+    (Streaming.Randomized) streaming algorithms with free public randomness (distributions over \
+    time- and pass-homogeneous deterministic algorithms) approximating freqMoment k (k ≥ 3) within \
+    relative error 0 ≤ ε < 1 / 2 and failure probability ≤ 1 / 3 on streams of length ≤ 2 * n over \
+    Fin n (n ≥ 4, p ≥ 1). Applies immediately with zero overhead to up-front / two-way-tape and \
+    seed-charged algorithms, whereas reducing an online fresh-coin (per-item private-coin) p-pass \
+    algorithm to MultiPass.Randomized by storing a (pass, pos) counter incurs \
+    +⌈log₂ (p * (m + 1))⌉ bits of counter overhead (+⌈log₂ (m + 1)⌉ for p = 1; +⌈log₂ p⌉ for \
+    pass-dependent steps), which can dominate n ^ (1 - 2 / k) / p when \
+    p = Ω(n ^ (1 - 2 / k) / log n). Combines the BJKS 2004 Theorem 3.1 t-player p-pass NIH \
+    reduction (NIH.ecomplexity_le_of_multiPass_spaceLE) with Jayram's [Jayram2009] Ω(n / t) \
+    unique-disjointness bound at optimal player count t = ⌈(3 * n) ^ (1 / k)⌉ to prove \
+    n ^ (1 - 2 / k) ≤ 864 * (p * b + 1) for p passes and n ^ (1 - 2 / k) ≤ 864 * (b + 1) for \
+    one pass."
 
 end
