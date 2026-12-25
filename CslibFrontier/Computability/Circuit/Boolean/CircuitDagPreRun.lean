@@ -55,7 +55,8 @@ answer of `Dag.outPreimagesDesc`, a list of at most `cap` outputs, within `steps
 ## Main results
 
 The rules assume a `Dag` whose children precede their parents, with bounded wires and a valid
-cache `K`.
+cache `K`. The append and composition rules bound only the answers that exist, not every answer
+as `Dag.OutPreBound` does, since a lookup through a substitution node may answer `none`.
 
 * `outPreimagesBounded_eq`: under `PreExecBound` at node `i`, for `i < fuel ≤ D.nodes.length`,
   `outPreimagesBounded` with the `Dag.allGates` table returns `Dag.outPreimagesDesc`.
@@ -68,6 +69,17 @@ cache `K`.
 * `preExecBound_balanced_pos`: one step suffices at a balanced node of at least one member with
   at most `cap` outputs, when `outSteps` is at least `dagOutSteps D i`.
 * `preExecBound_parallel`, `preExecBound_replicate`: two more steps than the children suffice.
+* `preExecBound_append`: three more steps than the two parts together suffice at an append whose
+  answers at shared input wires have at most `cap` outputs.
+* `preExecBound_append_wireComp_disj`: six more steps than the larger bound of the two parts
+  suffice at an append of two compositions after wirings `fL`, `fR` on the same inputs, when each
+  input wire has no preimage under `fL` or none under `fR`.
+* `preExecBound_comp_allGates`: one more step than the later part suffices at a composition whose
+  later part `Dag.allGates` marks.
+* `preExecBound_comp`: `sc + max Bc 1 * (sd + 1) + 2` steps suffice at a composition whose answers
+  have at most `cap` outputs, when its earlier part has bound `sc` and answers of at most `Bc`
+  outputs and its later part has bound `sd`. The `max _ 1` pays for the single lookup in the later
+  part of a wire past the earlier part's gates.
 -/
 
 @[expose] public section
@@ -305,6 +317,17 @@ private theorem PreReturns.mono {par : PrePar F} {budget budget' : ℕ} {start :
   | none => obtain ⟨s, hs, hr⟩ := h; exact ⟨s, hs.trans hle, hr⟩
   | some os => obtain ⟨hlen, s, hs, hr⟩ := h; exact ⟨hlen, s, hs.trans hle, hr⟩
 
+omit [DagCodeFamilyPrev F] in
+-- A run that reaches `mid` in `k` steps returns what `mid` returns, `k` steps later.
+private theorem PreReturns.of_iterate {par : PrePar F} {k b budget : ℕ} {start mid : PreState}
+    {ks : List PreCont} {answer : Option (List ℕ)}
+    (h : (preRunStep members par)^[k] start = mid) (hr : PreReturns members par b mid ks answer)
+    (hle : k + b ≤ budget) : PreReturns members par budget start ks answer := by
+  cases answer with
+  | none => obtain ⟨s, hs, hr⟩ := hr; exact ⟨s + k, by omega, Function.iterate_trans h hr⟩
+  | some os =>
+    obtain ⟨hlen, s, hs, hr⟩ := hr; exact ⟨hlen, s + k, by omega, Function.iterate_trans h hr⟩
+
 /-- An execution bound remains one for a larger budget. -/
 theorem PreExecBound.mono {outSteps cap i s₁ s₂ : ℕ}
     (h : PreExecBound members D K outSteps cap i s₁) (hle : s₁ ≤ s₂) :
@@ -348,19 +371,19 @@ private theorem preRetList_of_outPre {fuel i w cap wireCap : ℕ} {os : List ℕ
   simp only [preRetList, hlen, all_le_wireCap_of_outPre hD hB hK hi hwc hres, and_self,
     ↓reduceIte]
 
-private theorem preRunStep_noSubst_short {outSteps cap wireCap fuel i w : ℕ}
-    {ks : List PreCont} (hi : i < fuel) (hwCap : w ≤ wireCap)
+-- A call that the `noSubst` shortcut answers returns `some []` in one step.
+private theorem PreReturns.of_short {outSteps cap wireCap fuel i w steps : ℕ}
+    {ks : List PreCont} (hi : i < fuel) (hwCap : w ≤ wireCap) (hs : 1 ≤ steps)
     (hsh : (D.noSubst.getD i false && decide (D.inputs i + K.size i ≤ w)) = true) :
-    D.outPreimagesDesc K D.allGates fuel i w = some [] ∧
-      (preRunStep members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩)^[1]
-        (.call fuel i w ks) = .ret (some []) ks := by
+    PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ steps
+      (.call fuel i w ks) ks (D.outPreimagesDesc K D.allGates fuel i w) := by
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hsh
-  refine ⟨Dag.outPreimagesDesc_eq_some_nil_of_noSubst hD hB hK hi hsh.1 hsh.2, ?_⟩
+  rw [Dag.outPreimagesDesc_eq_some_nil_of_noSubst hD hB hK hi hsh.1 hsh.2]
   cases fuel with
   | zero => omega
   | succ f =>
-    simp only [Function.iterate_one, preRunStep, preCallStep, hwCap, hsh.1, hsh.2, decide_true,
-      Bool.and_self, ↓reduceIte]
+    exact ⟨Nat.zero_le _, 1, hs, by simp only [Function.iterate_one, preRunStep, preCallStep,
+      hwCap, hsh.1, hsh.2, decide_true, Bool.and_self, ↓reduceIte]⟩
 
 omit hD hB hK in
 private theorem PreExecBound.tailCall {outSteps cap steps budget c f u wireCap : ℕ}
@@ -371,13 +394,9 @@ private theorem PreExecBound.tailCall {outSteps cap steps budget c f u wireCap :
     (hc : c < f) (hf : f ≤ D.nodes.length) (hwc : dagWireCap D K ≤ wireCap)
     (hu : u + f * K.outputs.foldl max 0 ≤ wireCap) (hs : steps + 1 ≤ budget) :
     PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ budget start ks
-      (D.outPreimagesDesc K D.allGates f c u) := by
-  have run := hC f u wireCap ks hc hf hwc hu
-  rcases hv : D.outPreimagesDesc K D.allGates f c u with _ | os <;> rw [hv] at run
-  · obtain ⟨s, ht, hr⟩ := run
-    exact ⟨s + 1, by omega, by rw [Function.iterate_succ_apply, hStep, hr]⟩
-  · obtain ⟨hlen, s, ht, hr⟩ := run
-    exact ⟨hlen, s + 1, by omega, by rw [Function.iterate_succ_apply, hStep, hr]⟩
+      (D.outPreimagesDesc K D.allGates f c u) :=
+  PreReturns.of_iterate (k := 1) (by rw [Function.iterate_one, hStep])
+    (hC f u wireCap ks hc hf hwc hu) (by omega)
 
 private theorem PreExecBound.mapAdd {outSteps cap steps budget i w c f u wireCap off : ℕ}
     {ks : List PreCont} (hC : PreExecBound members D K outSteps cap c steps)
@@ -413,10 +432,7 @@ private theorem PreExecBound.of_not_short {outSteps cap i steps : ℕ} (hs : 1 �
   intro fuel w wireCap ks hi hfn hwc hw
   have hwCap : w ≤ wireCap := by omega
   by_cases hsh : (D.noSubst.getD i false && decide (D.inputs i + K.size i ≤ w)) = true
-  · obtain ⟨hnil, hstep⟩ := preRunStep_noSubst_short (members := members) (outSteps := outSteps)
-      (cap := cap) (ks := ks) hD hB hK hi hwCap hsh
-    rw [hnil]
-    exact ⟨Nat.zero_le _, 1, hs, hstep⟩
+  · exact PreReturns.of_short hD hB hK hi hwCap hs hsh
   · cases fuel with
     | zero => omega
     | succ f => exact h f w wireCap ks hi hfn hwc hw (hi.trans_le hfn) hwCap hsh
@@ -612,6 +628,333 @@ theorem preExecBound_replicate {outSteps cap i n k c sc : ℕ}
           (by simp only [Dag.outPreimagesDesc, hx, h1, h2, ↓reduceIte])
           (by simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true, ↓reduceIte,
             hx, h1, h2])
+
+/-! ### Appends and compositions -/
+
+omit hD hB hK in
+-- At a shared input wire, an append joins the answers of its two parts.
+private theorem outPreimagesDesc_append_shared {f i n c d w : ℕ}
+    (hx : D.nodes[i]? = some (.append n c d)) (hwn : w < n) :
+    D.outPreimagesDesc K D.allGates (f + 1) i w =
+      match D.outPreimagesDesc K D.allGates f c w, D.outPreimagesDesc K D.allGates f d w with
+      | some osL, some osR => some (osL ++ osR.map (K.outputCount c + ·))
+      | _, _ => none := by
+  simp only [Dag.outPreimagesDesc, hx, hwn, show w < n + K.size c by omega, ↓reduceIte]
+  rfl
+
+-- At a shared input wire of an append, the machine lists the outputs of the first part, then
+-- those of the second part, and joins the two lists.
+private theorem PreReturns.append_shared {outSteps cap wireCap budget f i n c d w l r : ℕ}
+    {ks : List PreCont} (hx : D.nodes[i]? = some (.append n c d)) (hi : i < f + 1)
+    (hwc : dagWireCap D K ≤ wireCap) (hwCap : w ≤ wireCap) (hwn : w < n)
+    (hStep : preRunStep members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩
+      (.call (f + 1) i w ks) = .call f c w (.appSecond f d w (K.outputCount c) :: ks))
+    (hLen : ∀ os, D.outPreimagesDesc K D.allGates (f + 1) i w = some os → os.length ≤ cap)
+    (left : ∀ ks, PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ l
+      (.call f c w ks) ks (D.outPreimagesDesc K D.allGates f c w))
+    (right : ∀ ks, PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ r
+      (.call f d w ks) ks (D.outPreimagesDesc K D.allGates f d w))
+    (hb : l + r + 3 ≤ budget) :
+    PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ budget
+      (.call (f + 1) i w ks) ks (D.outPreimagesDesc K D.allGates (f + 1) i w) := by
+  have hEq := outPreimagesDesc_append_shared (K := K) (f := f) hx hwn
+  rw [hEq]
+  have left := left (.appSecond f d w (K.outputCount c) :: ks)
+  generalize D.outPreimagesDesc K D.allGates f c w = lhs at left hEq ⊢
+  cases lhs with
+  | none => exact PreReturns.of_iterate (k := 1) hStep left (by omega)
+  | some osL =>
+    obtain ⟨-, s, hs, hr⟩ := left
+    have hRight : (preRunStep members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩)^[s + 2]
+        (.call (f + 1) i w ks) = .call f d w (.appJoin osL (K.outputCount c) :: ks) := by
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply, hStep, hr]
+      simp only [preRunStep, preRetStep, hwCap, ↓reduceIte]
+    have right := right (.appJoin osL (K.outputCount c) :: ks)
+    generalize D.outPreimagesDesc K D.allGates f d w = rhs at right hEq ⊢
+    cases rhs with
+    | none => exact PreReturns.of_iterate hRight right (by omega)
+    | some osR =>
+      obtain ⟨-, t, ht, hr'⟩ := right
+      have hL := hLen _ hEq
+      refine ⟨hL, t + (s + 2) + 1, by omega, ?_⟩
+      rw [Function.iterate_succ_apply', Function.iterate_add_apply, hRight, hr']
+      exact preRetList_of_outPre hD hB hK hi hwc hEq hL
+
+-- Only shared input wires visit both parts of an append, so the budget of the two runs, and the
+-- length bound on the joined answer, are asked for there only.
+private theorem PreExecBound.append_of_budget {outSteps cap i n c d sc sd budget : ℕ}
+    (hx : D.nodes[i]? = some (.append n c d))
+    (hC : PreExecBound members D K outSteps cap c sc) (hsc : sc + 1 ≤ budget)
+    (hD' : PreExecBound members D K outSteps cap d sd) (hsd : sd + 2 ≤ budget)
+    (pair : ∀ f w wireCap, i < f + 1 → f + 1 ≤ D.nodes.length → c < f → d < f →
+      dagWireCap D K ≤ wireCap → w + f * K.outputs.foldl max 0 ≤ wireCap → w < n →
+      ∃ l r, l + r + 3 ≤ budget ∧
+        (∀ os, D.outPreimagesDesc K D.allGates (f + 1) i w = some os → os.length ≤ cap) ∧
+        (∀ ks, PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ l
+          (.call f c w ks) ks (D.outPreimagesDesc K D.allGates f c w)) ∧
+        (∀ ks, PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ r
+          (.call f d w ks) ks (D.outPreimagesDesc K D.allGates f d w))) :
+    PreExecBound members D K outSteps cap i budget :=
+  PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw _ hwCap hsh => by
+    have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
+    have hdLt : d < i := hD.lt hx (by simp [DagNode.children])
+    have hfMul : f * K.outputs.foldl max 0 ≤ (f + 1) * K.outputs.foldl max 0 :=
+      Nat.mul_le_mul_right _ (Nat.le_succ f)
+    by_cases hmid : n ≤ w ∧ w < n + K.size c
+    · have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
+          D.outPreimagesDesc K D.allGates f c w := by
+        simp only [Dag.outPreimagesDesc, hx, hmid.1.not_gt, hmid.2, ↓reduceIte]
+        cases D.outPreimagesDesc K D.allGates f c w <;> simp
+      rw [hEq]
+      exact hC.tailCall (by simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true,
+        ↓reduceIte, hx, hmid.1.not_gt, hmid.2]) (by omega) (by omega) hwc (by omega) hsc
+    by_cases hhigh : n + K.size c ≤ w
+    · exact PreExecBound.mapAdd hD hB hK hD'
+        (by simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx,
+          hhigh.not_gt, show ¬ w < n by omega]; rfl)
+        (by simp only [Dag.outPreimagesDesc, hx, hhigh.not_gt, show ¬ w < n by omega, ↓reduceIte]
+            cases D.outPreimagesDesc K D.allGates f d (w - K.size c) <;> rfl)
+        hi (by omega) (by omega) hwc (by omega) hsd
+    obtain ⟨l, r, hb, hLen, left, right⟩ :=
+      pair f w wireCap hi hfn (by omega) (by omega) hwc (by omega) (by omega)
+    exact PreReturns.append_shared hD hB hK hx hi hwc hwCap (by omega)
+      (by simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx,
+        show w < n by omega])
+      hLen left right hb
+
+/-- At an append whose parts have execution bounds `sc` and `sd`, `sc + sd + 3` steps suffice
+when every answer at a shared input wire has at most `cap` outputs. -/
+theorem preExecBound_append {outSteps cap i n c d sc sd : ℕ}
+    (hx : D.nodes[i]? = some (.append n c d))
+    (hC : PreExecBound members D K outSteps cap c sc)
+    (hD' : PreExecBound members D K outSteps cap d sd)
+    (hLen : ∀ fuel w os, i < fuel → fuel ≤ D.nodes.length → w < n →
+      D.outPreimagesDesc K D.allGates fuel i w = some os → os.length ≤ cap) :
+    PreExecBound members D K outSteps cap i (sc + sd + 3) :=
+  PreExecBound.append_of_budget hD hB hK hx hC (by omega) hD' (by omega)
+    fun f w wireCap hi hfn hc hd hwc hw hwn =>
+      ⟨sc, sd, le_rfl, fun os => hLen _ w os hi hfn hwn,
+        fun ks => hC f w wireCap ks hc (by omega) hwc hw,
+        fun ks => hD' f w wireCap ks hd (by omega) hwc hw⟩
+
+omit hB hK in
+-- At a wire `w < n` of a composition after a wiring `fw` with no preimage of `w`, the answer is
+-- `some []`.
+private theorem outPreimagesDesc_comp_wire_nil {fuel i n d c m w : ℕ} {fw : WireExpr}
+    (hx : D.nodes[i]? = some (.comp n d c)) (hcx : D.nodes[c]? = some (.wire n m fw))
+    (hi : i < fuel) (hwn : w < n) (hnil : fw.preimages w m = []) :
+    D.outPreimagesDesc K D.allGates fuel i w = some [] := by
+  have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
+  obtain ⟨g, rfl⟩ : ∃ g, fuel = g + 1 + 1 := ⟨fuel - 2, by omega⟩
+  have hlow : ¬ n + K.size c ≤ w := by omega
+  cases hAG : D.allGates.getD d false
+  · simp only [Dag.outPreimagesDesc, hx, hlow, hAG, Bool.false_eq_true, ↓reduceIte, hcx, hnil]
+    rfl
+  · simp only [Dag.outPreimagesDesc, hx, hlow, hAG, ↓reduceIte]
+
+-- In the same case, the run returns within three steps.
+private theorem PreReturns.comp_wire_nil {outSteps cap wireCap fuel i n d c m w : ℕ}
+    {fw : WireExpr} {ks : List PreCont} (hx : D.nodes[i]? = some (.comp n d c))
+    (hcx : D.nodes[c]? = some (.wire n m fw)) (hi : i < fuel) (hwCap : w ≤ wireCap)
+    (hwn : w < n) (hnil : fw.preimages w m = []) :
+    PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ 3
+      (.call fuel i w ks) ks (D.outPreimagesDesc K D.allGates fuel i w) := by
+  by_cases hsh : (D.noSubst.getD i false && decide (D.inputs i + K.size i ≤ w)) = true
+  · exact PreReturns.of_short hD hB hK hi hwCap (by omega) hsh
+  have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
+  rw [outPreimagesDesc_comp_wire_nil hD hx hcx hi hwn hnil]
+  obtain ⟨g, rfl⟩ : ∃ g, fuel = g + 1 + 1 := ⟨fuel - 2, by omega⟩
+  have hlow : ¬ n + K.size c ≤ w := by omega
+  by_cases hAG : D.allGates.getD d false = true
+  · exact PreReturns.of_nil (by omega) rfl (by simp only [preRunStep, preCallStep, hwCap, hsh,
+      Bool.false_eq_true, ↓reduceIte, hx, hlow, hAG])
+  have hAGf : D.allGates.getD d false = false := Bool.eq_false_iff.2 hAG
+  have hbnil : wirePreimagesBounded fw cap w m = [] :=
+    List.eq_nil_iff_forall_not_mem.2 fun j hj => by
+      simpa [hnil] using mem_preimages_of_mem_wirePreimagesBounded hj
+  refine ⟨Nat.zero_le _, 2 + 1, le_rfl, ?_⟩
+  rw [Function.iterate_succ_apply', Function.iterate_succ_apply, Function.iterate_one]
+  simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx, hlow, hAGf,
+    hcx, hbnil, preRetList, List.length_nil, Nat.zero_le, List.all_nil, and_self, ite_self,
+    preRetStep]
+
+/-- At an append of two compositions after wirings `fL` and `fR` on the same `n` inputs, where
+every input wire has no preimage under `fL` or none under `fR`, `max sLc sRc + 6` steps suffice
+when the compositions have execution bounds `sLc` and `sRc`. On each input wire one of the two
+compositions answers `some []` within three steps. When the other one answers a list, the append
+answers with that list, of the same length: unchanged if the empty answer is the right one, and
+with every output index shifted by the left composition's output count if it is the left one.
+When the other one answers `none`, so does the append. -/
+theorem preExecBound_append_wireComp_disj {outSteps cap i n lc rc l rt sl sr mL mR sLc sRc : ℕ}
+    {fL fR : WireExpr} (hx : D.nodes[i]? = some (.append n lc rc))
+    (hlcx : D.nodes[lc]? = some (.comp n l sl)) (hrcx : D.nodes[rc]? = some (.comp n rt sr))
+    (hslx : D.nodes[sl]? = some (.wire n mL fL)) (hsrx : D.nodes[sr]? = some (.wire n mR fR))
+    (hdisj : ∀ w < n, fL.preimages w mL = [] ∨ fR.preimages w mR = [])
+    (hlc : PreExecBound members D K outSteps cap lc sLc)
+    (hrc : PreExecBound members D K outSteps cap rc sRc) :
+    PreExecBound members D K outSteps cap i (max sLc sRc + 6) :=
+  PreExecBound.append_of_budget hD hB hK hx hlc (by omega) hrc (by omega)
+    fun f w wireCap hi hfn hl hr hwc hw hwn => by
+      have hEq := outPreimagesDesc_append_shared (K := K) (f := f) hx hwn
+      have hL := hlc f w wireCap [] hl (by omega) hwc hw
+      have hR := hrc f w wireCap [] hr (by omega) hwc hw
+      rcases hdisj w hwn with h | h
+      · refine ⟨3, sRc, by omega, fun os hos => ?_,
+          fun ks => PreReturns.comp_wire_nil hD hB hK hlcx hslx hl (by omega) hwn h,
+          fun ks => hrc f w wireCap ks hr (by omega) hwc hw⟩
+        rw [hEq, outPreimagesDesc_comp_wire_nil hD hlcx hslx hl hwn h] at hos
+        rcases hv : D.outPreimagesDesc K D.allGates f rc w with _ | osR <;> rw [hv] at hos hR
+        · cases hos
+        · cases hos
+          simpa using hR.1
+      · refine ⟨sLc, 3, by omega, fun os hos => ?_,
+          fun ks => hlc f w wireCap ks hl (by omega) hwc hw,
+          fun ks => PreReturns.comp_wire_nil hD hB hK hrcx hsrx hr (by omega) hwn h⟩
+        rw [hEq, outPreimagesDesc_comp_wire_nil hD hrcx hsrx hr hwn h] at hos
+        rcases hv : D.outPreimagesDesc K D.allGates f lc w with _ | osL <;> rw [hv] at hos hL
+        · cases hos
+        · cases hos
+          simpa using hL.1
+
+omit hB hK in
+-- At a composition, a wire past the inputs and gates of the earlier part `c` is looked up in the
+-- later part `d`, and when `Dag.allGates` marks `d`, any other wire answers `some []` at once.
+private theorem PreReturns.comp_direct {outSteps cap i n d c sd budget f w wireCap : ℕ}
+    {ks : List PreCont} (hx : D.nodes[i]? = some (.comp n d c))
+    (hD' : PreExecBound members D K outSteps cap d sd) (hi : i < f + 1)
+    (hfn : f + 1 ≤ D.nodes.length) (hwc : dagWireCap D K ≤ wireCap)
+    (hw : w + (f + 1) * K.outputs.foldl max 0 ≤ wireCap) (hwCap : w ≤ wireCap)
+    (hsh : ¬ (D.noSubst.getD i false && decide (D.inputs i + K.size i ≤ w)) = true)
+    (hdir : n + K.size c ≤ w ∨ D.allGates.getD d false = true) (hs : sd + 1 ≤ budget) :
+    PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩ budget
+      (.call (f + 1) i w ks) ks (D.outPreimagesDesc K D.allGates (f + 1) i w) := by
+  by_cases h1 : n + K.size c ≤ w
+  · have hdLt : d < i := hD.lt hx (by simp [DagNode.children])
+    have hmc := outputCount_le_foldl_max K c
+    have hfMul := Nat.add_one_mul f (K.outputs.foldl max 0)
+    simp only [Dag.outPreimagesDesc, hx, h1, ↓reduceIte]
+    exact hD'.tailCall (by simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true,
+      ↓reduceIte, hx, h1, show K.outputCount c + (w - (n + K.size c)) ≤ wireCap by omega])
+      (by omega) (by omega) hwc (by omega) hs
+  · have hAG := hdir.resolve_left h1
+    exact PreReturns.of_nil (by omega) (by simp only [Dag.outPreimagesDesc, hx, h1, hAG,
+      ↓reduceIte]) (by simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true,
+      ↓reduceIte, hx, h1, hAG])
+
+/-- At a composition whose later part `d` is marked in `Dag.allGates` and has execution bound
+`sd`, `sd + 1` steps suffice. -/
+theorem preExecBound_comp_allGates {outSteps cap i n d c sd : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c)) (hAG : D.allGates.getD d false = true)
+    (hD' : PreExecBound members D K outSteps cap d sd) :
+    PreExecBound members D K outSteps cap i (sd + 1) :=
+  PreExecBound.of_not_short hD hB hK (by omega) fun _ _ _ _ hi hfn hwc hw _ hwCap hsh =>
+    PreReturns.comp_direct hD hx hD' hi hfn hwc hw hwCap hsh (.inr hAG) le_rfl
+
+omit hD hB hK in
+-- After the step that passes `xs` to a `compNext` frame, each remaining output `o ∈ rem` of the
+-- earlier part of a composition is looked up in the later part `d`, in at most `sd + 1` steps.
+private theorem PreReturns.compNext {outSteps cap wireCap f d sd : ℕ} {ks : List PreCont}
+    (hD' : PreExecBound members D K outSteps cap d sd) (hdf : d < f) (hfn : f ≤ D.nodes.length)
+    (hwc : dagWireCap D K ≤ wireCap) :
+    ∀ rem acc xs, (∀ o ∈ rem, o + f * K.outputs.foldl max 0 ≤ wireCap) →
+      acc.length + xs.length + rem.length * cap ≤ cap * cap + cap →
+      (∀ ys, outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rem = some ys →
+        (acc ++ xs ++ ys).dedup.length ≤ cap ∧
+          ((acc ++ xs ++ ys).dedup.all fun v => decide (v ≤ wireCap)) = true) →
+      PreReturns members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩
+        (rem.length * (sd + 1))
+        (preRunStep members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩
+          (.ret (some xs) (.compNext f d acc rem :: ks))) ks
+        ((outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rem).map
+          fun ys => (acc ++ xs ++ ys).dedup)
+  | [], acc, xs, _, _, hok => by
+    obtain ⟨hlen, hall⟩ := hok [] rfl
+    rw [List.append_nil] at hlen hall
+    exact ⟨by simpa [outPreimagesCollect] using hlen, 0, Nat.zero_le _, by
+      simp only [Function.iterate_zero_apply, preRunStep, preRetStep, preRetList, hlen, hall,
+        and_self, ↓reduceIte, List.append_nil]⟩
+  | o :: rest, acc, xs, hrem, hacc, hok => by
+    rw [List.length_cons, Nat.succ_mul] at hacc ⊢
+    have ho := hrem o List.mem_cons_self
+    rw [show preRunStep members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩
+        (.ret (some xs) (.compNext f d acc (o :: rest) :: ks)) =
+        .call f d o (.compNext f d (acc ++ xs) rest :: ks) by
+      simp only [preRunStep, preRetStep, show o ≤ wireCap by omega, List.length_append,
+        show acc.length + xs.length ≤ cap * cap by omega, and_self, ↓reduceIte]]
+    have hDo := hD' f o wireCap (.compNext f d (acc ++ xs) rest :: ks) hdf hfn hwc ho
+    simp only [outPreimagesCollect] at hok ⊢
+    rcases hdv : D.outPreimagesDesc K D.allGates f d o with _ | xs1 <;> simp only [hdv] at hDo hok
+    · obtain ⟨s, hs, hr⟩ := hDo
+      exact ⟨s, by omega, hr⟩
+    obtain ⟨hxs1, s, hs, hr⟩ := hDo
+    dsimp only at hxs1
+    have ih := PreReturns.compNext (ks := ks) hD' hdf hfn hwc rest (acc ++ xs) xs1
+      (fun o' ho' => hrem o' (List.mem_cons_of_mem _ ho'))
+      (by simp only [List.length_append]; omega)
+      fun ys hys => by simpa only [List.append_assoc] using hok (xs1 ++ ys) (by simp only [hys])
+    refine PreReturns.of_iterate (k := s + 1) (b := rest.length * (sd + 1))
+      (by rw [Function.iterate_succ_apply', hr]) ?_ (by omega)
+    rcases hrv : outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rest with _ | ys <;>
+      rw [hrv] at ih <;> simpa only [Option.map_none, Option.map_some, List.append_assoc] using ih
+
+/-- At a composition whose earlier part `c` has execution bound `sc` and answers of at most `Bc`
+outputs, and whose later part `d` has execution bound `sd`, `sc + max Bc 1 * (sd + 1) + 2` steps
+suffice when every answer at the composition has at most `cap` outputs. The `max _ 1` pays for
+the single lookup in `d` of a wire past the inputs and gates of `c`. -/
+theorem preExecBound_comp {outSteps cap i n d c sc sd Bc : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c))
+    (hC : PreExecBound members D K outSteps cap c sc)
+    (hD' : PreExecBound members D K outSteps cap d sd)
+    (hLenC : ∀ fuel w os, c < fuel → fuel ≤ D.nodes.length →
+      D.outPreimagesDesc K D.allGates fuel c w = some os → os.length ≤ Bc)
+    (hLen : ∀ fuel w os, i < fuel → fuel ≤ D.nodes.length →
+      D.outPreimagesDesc K D.allGates fuel i w = some os → os.length ≤ cap) :
+    PreExecBound members D K outSteps cap i (sc + max Bc 1 * (sd + 1) + 2) :=
+  PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw _ hwCap hsh => by
+    have hmax := Nat.mul_le_mul_right (sd + 1) (le_max_right Bc 1)
+    by_cases hdir : n + K.size c ≤ w ∨ D.allGates.getD d false = true
+    · exact PreReturns.comp_direct hD hx hD' hi hfn hwc hw hwCap hsh hdir (by omega)
+    obtain ⟨h1, hAG⟩ := not_or.mp hdir
+    have hAGf : D.allGates.getD d false = false := Bool.eq_false_iff.2 hAG
+    have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
+    have hdLt : d < i := hD.lt hx (by simp [DagNode.children])
+    have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
+        (D.outPreimagesDesc K D.allGates f c w).bind fun os =>
+          (outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) os).map List.dedup := by
+      simp only [Dag.outPreimagesDesc, hx, h1, hAGf, Bool.false_eq_true, ↓reduceIte]
+      cases D.outPreimagesDesc K D.allGates f c w <;> rfl
+    have hStep : preRunStep members ⟨D, K, D.allGates, D.noSubst, outSteps, cap, wireCap⟩
+        (.call (f + 1) i w ks) = .call f c w (.compCollect f d :: ks) := by
+      simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx, h1, hAGf]
+    have hfMul := Nat.add_one_mul f (K.outputs.foldl max 0)
+    have hC' := hC f w wireCap (.compCollect f d :: ks) (by omega) (by omega) hwc (by omega)
+    rw [hEq]
+    rcases hcv : D.outPreimagesDesc K D.allGates f c w with _ | os <;> rw [hcv] at hC'
+    · exact PreReturns.of_iterate (k := 1) hStep hC' (by omega)
+    obtain ⟨hcap, s, hs, hr⟩ := hC'
+    dsimp only at hcap
+    have hW : ∀ o ∈ os, o + f * K.outputs.foldl max 0 ≤ wireCap := fun o ho => by
+      have := ((D.outPreimagesDesc_spec hD hB hK f c (by omega) w os hcv o).1 ho).1
+      rw [← (hK c).2.1] at this
+      have := outputCount_le_foldl_max K c
+      omega
+    have hrun := PreReturns.compNext (ks := ks) hD' (by omega) (by omega) hwc os [] [] hW
+      (by simp only [List.length_nil, Nat.zero_add]; have := Nat.mul_le_mul_right cap hcap; omega)
+      fun ys hys => by
+        have hFull : D.outPreimagesDesc K D.allGates (f + 1) i w = some ys.dedup := by
+          simp [hEq, hcv, hys]
+        simp only [List.nil_append]
+        exact ⟨hLen _ w _ hi hfn hFull, all_le_wireCap_of_outPre hD hB hK hi hwc hFull⟩
+    have hos := Nat.mul_le_mul_right (sd + 1) ((hLenC f w os (by omega) (by omega) hcv).trans
+      (le_max_left Bc 1))
+    refine PreReturns.of_iterate (k := s + 2) ?_ (by simpa [List.nil_append] using hrun)
+      (by omega)
+    rw [Function.iterate_succ_apply', Function.iterate_succ_apply, hStep, hr]
+    cases os with
+    | nil => simp [preRunStep, preRetStep, preRetList]
+    | cons o rest =>
+      simp only [preRunStep, preRetStep, show o ≤ wireCap by have := hW o (by simp); omega,
+        List.append_nil, List.length_nil, Nat.zero_le, and_self, ↓reduceIte]
 
 end Rules
 

@@ -83,11 +83,16 @@ theorem dagWireCap_inputs_add_size_lt {D : Dag W S F} {K : DagCache} {j : ℕ} :
   unfold dagWireCap DagCache.size
   omega
 
+/-- The cached output count of any node is at most the largest cached output count. -/
+theorem outputCount_le_foldl_max (K : DagCache) (j : ℕ) :
+    K.outputCount j ≤ K.outputs.foldl max 0 :=
+  ForMathlib.List.getD_le_foldl_max K.outputs j 0
+
 /-- The cached output count of any node is below the wire cap. -/
 theorem dagWireCap_outputCount_lt {D : Dag W S F} {K : DagCache} {j : ℕ} :
     K.outputCount j < dagWireCap D K := by
-  have := ForMathlib.List.getD_le_foldl_max K.outputs j 0
-  unfold dagWireCap DagCache.outputCount
+  have := outputCount_le_foldl_max K j
+  unfold dagWireCap
   omega
 
 /-- The step budget of a node, from the budgets `get j` of its children. -/

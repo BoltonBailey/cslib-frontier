@@ -47,6 +47,8 @@ polynomial-time.
 
 * `Cslib.Circuits.Boolean.wireCandsBounded_eq`, `Cslib.Circuits.Boolean.wirePreimagesBounded_eq`:
   for a non-degenerate `f` with `f.fanout ≤ cap`, they are `f.cands` and `f.preimages`.
+* `Cslib.Circuits.Boolean.mem_preimages_of_mem_wirePreimagesBounded`: for every `f` and `cap`,
+  the capped preimages are preimages.
 * `Cslib.Circuits.Boolean.wireCandsBounded_polyTime`,
   `Cslib.Circuits.Boolean.wirePreimagesBounded_polyTime`: both are polynomial-time under
   `eWireExpr`, a unary cap and binary `y` and `n`.
@@ -574,5 +576,11 @@ theorem wireCandsBounded_eq {f : WireExpr} (hnd : f.Nondeg) {cap : ℕ} (hcap : 
 theorem wirePreimagesBounded_eq {f : WireExpr} (hnd : f.Nondeg) {cap : ℕ} (hcap : f.fanout ≤ cap)
     (y n : ℕ) : wirePreimagesBounded f cap y n = f.preimages y n := by
   simp only [wirePreimagesBounded, WireExpr.preimages, wireCandsBounded_eq hnd hcap]
+
+/-- Every capped preimage is a preimage, for every `f` and `cap`. -/
+theorem mem_preimages_of_mem_wirePreimagesBounded {f : WireExpr} {cap y n j : ℕ}
+    (h : j ∈ wirePreimagesBounded f cap y n) : j ∈ f.preimages y n := by
+  simp only [wirePreimagesBounded, List.mem_dedup, List.mem_filter, decide_eq_true_eq] at h
+  exact WireExpr.mem_preimages.2 h.2
 
 end Cslib.Circuits.Boolean
