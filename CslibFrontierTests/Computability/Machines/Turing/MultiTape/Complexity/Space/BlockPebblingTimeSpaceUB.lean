@@ -20,7 +20,8 @@ Verifies:
    including a checked finite threshold (`H = 256`, `N = 8`) where `blockPebblingSpace` strictly
    beats the linear horizon `H`.
 2. Concrete sublinear-time (`t = 1`) transducer `fun w : List Bool => w.headD false`, exercising
-   `ComputableInTimeAndSpace.exists_space_div_log` where `|w| ≤ t w` fails for `|w| ≥ 2`.
+   both `ComputableInTimeAndSpace.exists_space_div_log` and `ComputableInO.exists_space_div_log`
+   where `|w| ≤ t w` fails for `|w| ≥ 2`.
 3. Concrete short-output `ComputableInSpaceWithOutput` witness (`List.getLast?`).
 -/
 
@@ -82,11 +83,17 @@ example : blockPebblingSpace hpvParameters 8 256 < 256 := by
 
 /-! ### 2. Sublinear transducer and short-output witnesses -/
 
-/-- Sublinear (`t = 1`) transducer witness where `|encIn w| ≤ t w` fails for all `|w| ≥ 2`. -/
+/-- Sublinear (`t = 1`) transducer witness where `|encIn w| ≤ t w` fails for all `|w| ≥ 2`,
+exercising both `ComputableInTimeAndSpace.exists_space_div_log` and
+`ComputableInO.exists_space_div_log`. -/
 example :
-    ∃ c : ℕ, ∃ t' : List Bool → ℕ,
+    (∃ c : ℕ, ∃ t' : List Bool → ℕ,
       ComputableInTimeAndSpace (fun w : List Bool => w.headD false) encBits encBool t'
-        fun w => c * (max w.length 1 / (Nat.log2 (max w.length 1) + 1) + 1) := by
+        fun w => c * (max w.length 1 / (Nat.log2 (max w.length 1) + 1) + 1)) ∧
+    (∃ T' : List Bool → ℕ,
+      ComputableInO (fun w : List Bool => w.headD false) encBits encBool T'
+        fun w => max w.length 1 / (Nat.log2 (max w.length 1) + 1)) ∧
+    max 16 1 / (Nat.log2 (max 16 1) + 1) = 3 := by
   have hhead : ComputableInTimeAndSpace (fun w : List Bool => w.headD false) encBits encBool
       (fun _ => 1) (fun _ => 0) := by
     let tm : MultiTapeTM 0 Bool Unit :=
@@ -113,7 +120,8 @@ example :
     exact ⟨⟨1, hhalt', by simp only [encBits_apply, encBool_apply, hstep]⟩,
       runsInTime_of_halted hhalt',
       runsInSpace_of_halted hhalt' (by simp [MultiTapeNTM.RunPath.space])⟩
-  exact hhead.exists_space_div_log
+  exact ⟨hhead.exists_space_div_log,
+    (ComputableInO.of_bounds hhead (.refl _) (.refl _)).exists_space_div_log, by decide⟩
 
 /-! ### 3. Short-output `ComputableInSpaceWithOutput` witnesses (`List.getLast?` and `eqWords`) -/
 
