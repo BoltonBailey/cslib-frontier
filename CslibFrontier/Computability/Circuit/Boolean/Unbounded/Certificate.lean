@@ -29,7 +29,10 @@ through the arguments of the gate. A claim on an input is checked by the input i
 are *valid* (`claimsValid`) for an output wire when two things hold. First, Kleene evaluation finds
 the output true, with the claimed gates replaced by constants and from the claimed inputs. Second,
 every check lies at *small depth* at most `d`. The small depth (`smallDepths`) is the length of a
-longest path of gates with at most two arguments that ends at the wire, capped at `d + 1`.
+longest path of gates with at most two arguments that ends at the wire, capped at `d + 1`. The same
+check for a claimed value of any wire is `claimsValidFor`, and `claimsGive` is its first half. The
+claims for a wire of weft at most `t + 1` can be chosen with checks of weft at most `t`
+(`exists_claimsGive`), which serves the levels above `W[1]`.
 
 * **Soundness** (`eval_of_claimsValid`): if the claims are valid and every check holds on an
   input, then the output is true on that input.
@@ -50,14 +53,18 @@ the precise theorem number there is not verified).
 
 ## Main definitions
 
-* `WeftOne.claimsValid`: the certificate check.
+* `WeftOne.claimsValid`, `WeftOne.claimsValidFor`: the certificate check, for a true output and for
+  any value of a wire.
+* `WeftOne.claimsGive`: whether claims give a wire a value, whatever their checks.
 * `WeftOne.claimChecks`: the checks of a claim.
 * `WeftOne.smallDepths`: the capped small depths of the wires.
 
 ## Main results
 
-* `WeftOne.eval_of_claimsValid`, `WeftOne.eval_of_claimsValid_circuit`: soundness.
-* `WeftOne.exists_claimsValid`, `WeftOne.exists_claimsValid_circuit`: completeness.
+* `WeftOne.eval_of_claimsGive`, `WeftOne.eval_of_claimsValid`,
+  `WeftOne.eval_of_claimsValid_circuit`: soundness.
+* `WeftOne.exists_claimsGive`, `WeftOne.exists_claimsValidFor`, `WeftOne.exists_claimsValid`,
+  `WeftOne.exists_claimsValid_circuit`: completeness.
 * `WeftOne.exists_determining`: locality.
 * `WeftOne.checks_correct`: correct claims have checks that hold.
 * `WeftOne.computableInPolyTime_claimsValid`, `WeftOne.computableInPolyTime_checks`: the check of
@@ -134,17 +141,33 @@ def smallDepths (d n : ℕ) (gates : List (Op × List ℕ)) : List ℕ :=
   gates.foldl (fun sd g => sd ++ [smallDepthOp d g.1 (g.2.map (sd.getD · (d + 1)))])
     (List.replicate n 0)
 
-/-- **The certificate check.** The claims are valid for output wire `o` of a gate list from `n`
-inputs when Kleene evaluation of the gates with the claimed gates replaced by constants, from the
-claimed inputs, finds `o` true, and every check of a claim is at small depth at most `d`. -/
-def claimsValid (d n : ℕ) (gates : List (Op × List ℕ)) (o : ℕ) (claims : List (ℕ × Bool)) :
+/-- The claims give wire `e.1` the value `e.2`: Kleene evaluation of the gates with the claimed
+gates replaced by constants, from the claimed inputs, finds that value. -/
+def claimsGive (n : ℕ) (gates : List (Op × List ℕ)) (e : ℕ × Bool) (claims : List (ℕ × Bool)) :
     Bool :=
-  decide ((kleeneEval (claimInputs n claims) (overrideGates n claims gates)).getD o none =
-      some true) &&
+  decide ((kleeneEval (claimInputs n claims) (overrideGates n claims gates)).getD e.1 none =
+    some e.2)
+
+/-- **The certificate check** for the value `e.2` of wire `e.1` of a gate list from `n` inputs: the
+claims give the wire that value, and every check of a claim is at small depth at most `d`. -/
+def claimsValidFor (d n : ℕ) (gates : List (Op × List ℕ)) (e : ℕ × Bool)
+    (claims : List (ℕ × Bool)) : Bool :=
+  claimsGive n gates e claims &&
     (claims.flatMap (claimChecks n gates)).all fun e =>
       decide ((smallDepths d n gates).getD e.1 (d + 1) ≤ d)
 
+/-- **The certificate check** for the output wire `o` to be true. -/
+def claimsValid (d n : ℕ) (gates : List (Op × List ℕ)) (o : ℕ) (claims : List (ℕ × Bool)) :
+    Bool :=
+  claimsValidFor d n gates (o, true) claims
+
 /-! ### Basic facts -/
+
+/-- The checks of valid claims are at small depth at most `d`. -/
+theorem smallDepths_le_of_claimsValidFor {d n : ℕ} {gates : List (Op × List ℕ)} {e : ℕ × Bool}
+    {claims : List (ℕ × Bool)} (h : claimsValidFor d n gates e claims = true) :
+    ∀ e ∈ claims.flatMap (claimChecks n gates), (smallDepths d n gates).getD e.1 (d + 1) ≤ d :=
+  fun e he => decide_eq_true_iff.1 (List.all_eq_true.1 (Bool.and_eq_true_iff.1 h).2 e he)
 
 @[simp] theorem length_overrideGates (n : ℕ) (claims : List (ℕ × Bool))
     (gates : List (Op × List ℕ)) : (overrideGates n claims gates).length = gates.length := by
@@ -254,16 +277,16 @@ theorem getD_evalCode_eq_iff_of_claimable {n : ℕ} {gates : List (Op × List �
     subst hlen
     simp [interpretation_and, interpretation_or, List.mem_iff_getElem, Fin.forall_iff]
 
-/-- **Soundness of the certificate check.** If claims are valid for wire `o` and every check of a
-claim holds on an input, the input makes wire `o` true. -/
-theorem eval_of_claimsValid {d n : ℕ} {gates : List (Op × List ℕ)}
-    (h : Program.IsCodeFrom signature n 0 gates) {o : ℕ} {claims : List (ℕ × Bool)}
-    (hvalid : claimsValid d n gates o claims = true) {x : List Bool} (hx : x.length = n)
+/-- **Soundness of claims.** If claims give a wire a value and every check of a claim holds on an
+input, the wire has that value on the input. -/
+theorem eval_of_claimsGive {n : ℕ} {gates : List (Op × List ℕ)}
+    (h : Program.IsCodeFrom signature n 0 gates) {e : ℕ × Bool} {claims : List (ℕ × Bool)}
+    (hgive : claimsGive n gates e claims = true) {x : List Bool} (hx : x.length = n)
     (hchecks : ∀ e ∈ claims.flatMap (claimChecks n gates),
       (evalCode interpretation false x gates).getD e.1 false = e.2) :
-    (evalCode interpretation false x gates).getD o false = true := by
-  simp only [claimsValid, Bool.and_eq_true, decide_eq_true_eq] at hvalid
-  refine (approx_some.1 (hvalid.1 ▸ approx_override h hx (fun c hc hcases => ?_) o)).symm
+    (evalCode interpretation false x gates).getD e.1 false = e.2 := by
+  rw [claimsGive, decide_eq_true_eq] at hgive
+  refine (approx_some.1 (hgive ▸ approx_override h hx (fun c hc hcases => ?_) e.1)).symm
   rcases Nat.lt_or_ge c.1 n with hlt | hge
   · exact hchecks c (List.mem_flatMap.2 ⟨c, hc, by simp [claimChecks, hlt]⟩)
   · obtain ⟨j, hj⟩ := Nat.exists_eq_add_of_le hge
@@ -275,6 +298,16 @@ theorem eval_of_claimsValid {d n : ℕ} {gates : List (Op × List ℕ)}
     exact fun c' hc' => hchecks (c', c.2) (List.mem_flatMap.2
       ⟨c, hc, by simp [claimChecks, hj, gateAt_add hg, hb, Nat.not_lt.2 (Nat.le_add_right n j),
         hc']⟩)
+
+/-- **Soundness of the certificate check.** If claims are valid for wire `o` and every check of a
+claim holds on an input, the input makes wire `o` true. -/
+theorem eval_of_claimsValid {d n : ℕ} {gates : List (Op × List ℕ)}
+    (h : Program.IsCodeFrom signature n 0 gates) {o : ℕ} {claims : List (ℕ × Bool)}
+    (hvalid : claimsValid d n gates o claims = true) {x : List Bool} (hx : x.length = n)
+    (hchecks : ∀ e ∈ claims.flatMap (claimChecks n gates),
+      (evalCode interpretation false x gates).getD e.1 false = e.2) :
+    (evalCode interpretation false x gates).getD o false = true :=
+  eval_of_claimsGive h (Bool.and_eq_true_iff.1 hvalid).1 hx hchecks
 
 /-! ### Small depths and the inputs that determine a wire -/
 
@@ -303,6 +336,13 @@ theorem getD_smallDepths_of_lt (d n : ℕ) (gates : List (Op × List ℕ)) {w : 
   induction gates with
   | nil => exact fun _ => List.prefix_refl _
   | cons _ _ ih => exact fun _ => (List.prefix_append _ _).trans (ih _)
+
+/-- Inputs have depth zero. -/
+private theorem getD_evalCode_depth_of_lt (cost : Op → ℕ) {n : ℕ} (gates : List (Op × List ℕ))
+    {w : ℕ} (hw : w < n) : (evalCode (depthInterpretation (σ := signature) cost) 0
+      (List.replicate n 0) gates).getD w 0 = 0 := by
+  rw [getD_evalCode_of_lt _ _ _ _ (by simpa using hw)]
+  simp [hw]
 
 theorem length_smallDepths (d n : ℕ) (gates : List (Op × List ℕ)) :
     (smallDepths d n gates).length = n + gates.length := by
@@ -437,23 +477,34 @@ private theorem getD_kleeneEval_overrideGates_ne_none {n : ℕ} {gates : List (O
   rw [getD_kleeneEval_overrideGates h (length_claimInputs n claims) claims hg]
   split_ifs <;> first | exact Option.some_ne_none _ | exact hne
 
-/-- **Claims for a wire.** A wire of weft at most one and depth at most `d` has a list of at most
-`2 ^ depth` correct claims whose checks are at small depth at most `d`, such that with any correct
-claims including them, Kleene evaluation of the gates with the claimed ones replaced knows the
-wire. -/
-theorem exists_claims {d n : ℕ} {gates : List (Op × List ℕ)}
+/-- A large gate can be claimed to have some value. -/
+private theorem exists_claimable {g : Op × List ℕ} (hg : 2 < g.1.arity) :
+    ∃ b, claimable g = some b := by
+  obtain ⟨_ | _ | _, args⟩ := g
+  · simp [Op.arity] at hg
+  all_goals exact ⟨_, rfl⟩
+
+/-- **Claims for a wire.** A wire of weft at most `t + 1` has a list of at most `2 ^ depth` correct
+claims whose checks have weft at most `t` and are no deeper than the wire, such that with any
+correct claims including them, Kleene evaluation of the gates with the claimed ones replaced knows
+the wire. -/
+private theorem exists_claims {t n : ℕ} {gates : List (Op × List ℕ)}
     (h : Program.IsCodeFrom signature n 0 gates) {x : List Bool} (hx : x.length = n) {w : ℕ}
     (hw : w < n + gates.length)
     (hwd : (evalCode (depthInterpretation (largeGateCost signature)) 0 (List.replicate n 0)
-      gates).getD w 0 ≤ 1)
-    (hdp : (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
-      gates).getD w 0 ≤ d) :
+      gates).getD w 0 ≤ t + 1) :
     ∃ cl : List (ℕ × Bool),
       cl.length ≤ 2 ^ (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
         gates).getD w 0 ∧
       (∀ c ∈ cl, c.1 < n + gates.length ∧
         (evalCode interpretation false x gates).getD c.1 false = c.2) ∧
-      (∀ e ∈ cl.flatMap (claimChecks n gates), (smallDepths d n gates).getD e.1 (d + 1) ≤ d) ∧
+      (∀ e ∈ cl.flatMap (claimChecks n gates), e.1 < n + gates.length ∧
+        (evalCode (depthInterpretation (largeGateCost signature)) 0 (List.replicate n 0)
+          gates).getD e.1 0 ≤ t ∧
+        (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
+          gates).getD e.1 0 ≤
+          (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
+            gates).getD w 0) ∧
       ∀ claims : List (ℕ × Bool), cl ⊆ claims →
         (∀ c ∈ claims, (evalCode interpretation false x gates).getD c.1 false = c.2) →
         (kleeneEval (claimInputs n claims) (overrideGates n claims gates)).getD w none ≠ none := by
@@ -461,10 +512,12 @@ theorem exists_claims {d n : ℕ} {gates : List (Op × List ℕ)}
   induction w using Nat.strong_induction_on with
   | _ w ih =>
     rcases Nat.lt_or_ge w n with hwn | hwn
-    · refine ⟨[(w, v.getD w false)], by simpa using Nat.one_le_two_pow, by simp [hw], fun e he =>
-        (by simpa only [List.flatMap_singleton, claimChecks, hwn, ↓reduceIte,
-          List.mem_singleton] using he : e = _) ▸ (getD_smallDepths_of_lt d n gates hwn).symm ▸
-          Nat.zero_le d, fun claims hsub _ => ?_⟩
+    · refine ⟨[(w, v.getD w false)], by simpa using Nat.one_le_two_pow, by simp [hw],
+        fun e he => ?_, fun claims hsub _ => ?_⟩
+      · obtain rfl : e = (w, v.getD w false) := by
+          simpa only [List.flatMap_singleton, claimChecks, hwn, ↓reduceIte,
+            List.mem_singleton] using he
+        exact ⟨hw, (getD_evalCode_depth_of_lt _ gates hwn).trans_le (Nat.zero_le t), le_rfl⟩
       have hmem := hsub (List.mem_singleton_self _)
       rw [getD_kleeneEval_of_lt _ _ (by simp [hwn]), getD_claimInputs _ hwn, claimInput]
       cases hb : v.getD w false <;> split_ifs <;> simp_all
@@ -473,14 +526,12 @@ theorem exists_claims {d n : ℕ} {gates : List (Op × List ℕ)}
     obtain ⟨hlen, hlt⟩ := (List.getElem?_eq_some_iff.1 hg).2 ▸ h.getElem j (by omega)
     have hwdc (c : ℕ) (hc : c ∈ g.2) := (getD_evalCode_depth_le _ h hg hc).trans hwd
     have hdpc (c : ℕ) (hc : c ∈ g.2) : _ + 1 ≤ _ := getD_evalCode_depth_le 1 h hg hc
+    have hle (c : ℕ) (hc : c ∈ g.2) := (Nat.le_succ _).trans (hdpc c hc)
     have ihc (c : ℕ) (hc : c ∈ g.2) := ih c (hlt c hc) ((hlt c hc).trans hw)
-      ((Nat.le_add_right _ _).trans (hwdc c hc)) ((Nat.le_succ _).trans ((hdpc c hc).trans hdp))
+      ((Nat.le_add_right _ _).trans (hwdc c hc))
     by_cases hlarge : 2 < g.2.length
     · have hcost : largeGateCost signature g.1 = 1 := by grind [largeGateCost]
-      obtain ⟨b0, hb0⟩ : ∃ b0, claimable g = some b0 := by
-        obtain ⟨_ | _ | _, args⟩ := g
-        · exact absurd (hlarge.trans_eq hlen) (by simp [Op.arity])
-        all_goals exact ⟨_, rfl⟩
+      obtain ⟨b0, hb0⟩ := exists_claimable (hlarge.trans_eq hlen)
       by_cases hvb : v.getD (n + j) false = b0
       · refine ⟨[(n + j, b0)], by simpa using Nat.one_le_two_pow,
           fun c hc => List.mem_singleton.1 hc ▸ ⟨hw, hvb⟩, fun e he => ?_, fun claims hsub _ => by
@@ -489,22 +540,22 @@ theorem exists_claims {d n : ℕ} {gates : List (Op × List ℕ)}
         obtain ⟨c, hc, rfl⟩ := List.mem_map.1 (by
           simpa only [List.flatMap_singleton, claimChecks, Nat.not_lt.2 (Nat.le_add_right n j),
             gateAt_add hg, hb0, ↓reduceIte] using he)
-        exact (getD_smallDepths_le (d := d) (w := c) h ((hlt c hc).trans hw)
-          (Nat.le_zero.1 (Nat.le_of_succ_le_succ
-            ((Nat.add_le_add_left hcost.ge _).trans (hwdc c hc))))).trans
-          ((Nat.le_succ _).trans ((hdpc c hc).trans hdp))
+        exact ⟨(hlt c hc).trans hw, Nat.le_of_succ_le_succ
+          ((Nat.add_le_add_left hcost.ge _).trans (hwdc c hc)), hle c hc⟩
       · obtain ⟨c, hc, hvc⟩ : ∃ c ∈ g.2, v.getD c false ≠ b0 := by
           simpa only [v, getD_evalCode_eq_iff_of_claimable h hx hg hb0, not_forall,
             Classical.not_imp, exists_prop] using hvb
         obtain ⟨cl, hlen', hcorr', hchk', hfin'⟩ := ihc c hc
-        exact ⟨cl, hlen'.trans (Nat.pow_le_pow_right two_pos ((Nat.le_succ _).trans (hdpc c hc))),
-          hcorr', hchk', fun claims hsub hcorr => getD_kleeneEval_overrideGates_ne_none h claims hg
+        exact ⟨cl, hlen'.trans (Nat.pow_le_pow_right two_pos (hle c hc)), hcorr',
+          fun e he => (hchk' e he).imp_right (.imp_right (·.trans (hle c hc))),
+          fun claims hsub hcorr => getD_kleeneEval_overrideGates_ne_none h claims hg
             (kleeneOp_of_claimable hb0 (List.mem_map.2 ⟨c, hc,
               (getD_kleeneEval_overrideGates_eq h hx hcorr (hfin' claims hsub hcorr)).trans
                 (congrArg some (Bool.eq_not_iff.2 hvc))⟩))⟩
     · choose! CL hCL_len hCL_corr hCL_chk hCL_fin using ihc
       refine ⟨g.2.flatMap CL, ?_, List.forall_mem_flatMap.2 hCL_corr,
-        by simpa only [List.flatMap_assoc] using List.forall_mem_flatMap.2 hCL_chk,
+        List.flatMap_assoc ▸ List.forall_mem_flatMap.2 (fun c hc e he =>
+          (hCL_chk c hc e he).imp_right (.imp_right (·.trans (hle c hc)))),
         fun claims hsub hcorr => getD_kleeneEval_overrideGates_ne_none h claims hg ?_⟩
       · have h1 : 1 ≤ _ := cost_le_getD_evalCode_depth 1 h hg
         refine (List.length_flatMap ▸ List.sum_le_length_nsmul _ _ (List.forall_mem_map.2
@@ -538,9 +589,53 @@ theorem checks_correct {n : ℕ} {gates : List (Op × List ℕ)}
     exact ((getD_evalCode_eq_iff_of_claimable h hx hg h₂).1 (hj ▸ hcl c hc)) c' hc'
   · cases he
 
-/-- **Completeness of the certificate check.** If wire `o`, of weft at most one and depth at most
-`d`, is true on an input, then some list of at most `2 ^ d` claims that are correct on the input is
-valid for it. -/
+/-- **Completeness of claims.** A wire of weft at most `t + 1` and depth at most `d` has a list of
+at most `2 ^ d` claims, correct on the input, that give it its value and whose checks have weft at
+most `t` and depth at most `d`. -/
+theorem exists_claimsGive {t d n : ℕ} {gates : List (Op × List ℕ)}
+    (h : Program.IsCodeFrom signature n 0 gates) {x : List Bool} (hx : x.length = n) {w : ℕ}
+    (hw : w < n + gates.length)
+    (hwd : (evalCode (depthInterpretation (largeGateCost signature)) 0 (List.replicate n 0)
+      gates).getD w 0 ≤ t + 1)
+    (hdp : (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
+      gates).getD w 0 ≤ d) :
+    ∃ claims : List (ℕ × Bool), claims.length ≤ 2 ^ d ∧
+      (∀ c ∈ claims, c.1 < n + gates.length ∧
+        (evalCode interpretation false x gates).getD c.1 false = c.2) ∧
+      claimsGive n gates (w, (evalCode interpretation false x gates).getD w false) claims = true ∧
+      ∀ e ∈ claims.flatMap (claimChecks n gates), e.1 < n + gates.length ∧
+        (evalCode (depthInterpretation (largeGateCost signature)) 0 (List.replicate n 0)
+          gates).getD e.1 0 ≤ t ∧
+        (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
+          gates).getD e.1 0 ≤ d := by
+  obtain ⟨cl, hlen, hcorr, hchk, hfin⟩ := exists_claims h hx hw hwd
+  exact ⟨cl, hlen.trans (Nat.pow_le_pow_right (by decide) hdp), hcorr,
+    decide_eq_true (getD_kleeneEval_overrideGates_eq h hx (fun c hc => (hcorr c hc).2)
+      (hfin cl (.refl _) fun c hc => (hcorr c hc).2)),
+    fun e he => (hchk e he).imp_right (.imp_right (·.trans hdp))⟩
+
+/-- **Completeness of the certificate check.** If wire `w` has weft at most one and depth at most
+`d`, then some list of at most `2 ^ d` claims that are correct on the input is valid for its
+value. -/
+theorem exists_claimsValidFor {d n : ℕ} {gates : List (Op × List ℕ)}
+    (h : Program.IsCodeFrom signature n 0 gates) {x : List Bool} (hx : x.length = n) {w : ℕ}
+    (hw : w < n + gates.length)
+    (hwd : (evalCode (depthInterpretation (largeGateCost signature)) 0 (List.replicate n 0)
+      gates).getD w 0 ≤ 1)
+    (hdp : (evalCode (depthInterpretation (σ := signature) 1) 0 (List.replicate n 0)
+      gates).getD w 0 ≤ d) :
+    ∃ claims : List (ℕ × Bool), claims.length ≤ 2 ^ d ∧
+      (∀ c ∈ claims, c.1 < n + gates.length ∧
+        (evalCode interpretation false x gates).getD c.1 false = c.2) ∧
+      claimsValidFor d n gates (w, (evalCode interpretation false x gates).getD w false)
+        claims = true := by
+  obtain ⟨cl, hlen, hcorr, hgive, hchk⟩ := exists_claimsGive (t := 0) h hx hw hwd hdp
+  exact ⟨cl, hlen, hcorr, Bool.and_eq_true_iff.2 ⟨hgive, List.all_eq_true.2 fun e he =>
+    decide_eq_true ((getD_smallDepths_le h (hchk e he).1
+      (Nat.le_zero.1 (hchk e he).2.1)).trans (hchk e he).2.2)⟩⟩
+
+/-- **Completeness of the certificate check** for a true wire `o`, of weft at most one and depth at
+most `d`. -/
 theorem exists_claimsValid {d n : ℕ} {gates : List (Op × List ℕ)}
     (h : Program.IsCodeFrom signature n 0 gates) {x : List Bool} (hx : x.length = n) {o : ℕ}
     (ho : o < n + gates.length)
@@ -553,13 +648,14 @@ theorem exists_claimsValid {d n : ℕ} {gates : List (Op × List ℕ)}
       (∀ c ∈ claims, c.1 < n + gates.length ∧
         (evalCode interpretation false x gates).getD c.1 false = c.2) ∧
       claimsValid d n gates o claims = true := by
-  obtain ⟨cl, hlen, hcorr, hchk, hfin⟩ := exists_claims h hx ho hwd hdp
-  exact ⟨cl, hlen.trans (Nat.pow_le_pow_right (by decide) hdp), hcorr, Bool.and_eq_true_iff.2
-    ⟨decide_eq_true ((getD_kleeneEval_overrideGates_eq h hx (fun c hc => (hcorr c hc).2)
-      (hfin cl (.refl _) fun c hc => (hcorr c hc).2)).trans (congrArg some hv)),
-      List.all_eq_true.2 fun _ he => decide_eq_true (hchk _ he)⟩⟩
+  obtain ⟨cl, hlen, hcorr, hvalid⟩ := exists_claimsValidFor h hx ho hwd hdp
+  exact ⟨cl, hlen, hcorr, by rwa [hv] at hvalid⟩
 
 /-! ### Polynomial time -/
+
+/-- The encoding of lists of claims, with wires in unary. -/
+abbrev encClaimList : List (ℕ × Bool) ↪ List Bool :=
+  encList (encProd encUnary encBool)
 
 section PolyTime
 
@@ -582,7 +678,7 @@ private theorem claimInput_eq (claims : List (ℕ × Bool)) (i : ℕ) :
 @[local fun_prop]
 private theorem computableInPolyTime_claimInputs
     (hn : ComputableInPolyTime nf encIn encUnary)
-    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
+    (hc : ComputableInPolyTime cf encIn encClaimList) :
     ComputableInPolyTime (fun a => claimInputs (nf a) (cf a)) encIn
       (encList (encSilentOption encBool)) := by
   refine ComputableInPolyTime.mapWithInput (by fun_prop) ?_
@@ -610,7 +706,7 @@ private theorem overrideGate_eq (n : ℕ) (claims : List (ℕ × Bool)) (g : Op 
 private theorem computableInPolyTime_overrideGates
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
-    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
+    (hc : ComputableInPolyTime cf encIn encClaimList) :
     ComputableInPolyTime (fun a => overrideGates (nf a) (cf a) (gf a)) encIn
       (encList (Circuit.encGate encOp)) := by
   simp only [overrideGates, overrideGate_eq]
@@ -628,7 +724,7 @@ polynomial time. -/
 theorem computableInPolyTime_checks
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
-    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
+    (hc : ComputableInPolyTime cf encIn encClaimList) :
     ComputableInPolyTime (fun a => (cf a).flatMap (claimChecks (nf a) (gf a))) encIn
       (encList (encProd encNat encBool)) := by
   refine ComputableInPolyTime.flatMapWithInput hc ?_
@@ -662,24 +758,45 @@ private theorem computableInPolyTime_smallDepths (d : ℕ)
   · have := smallDepthOp_le d g.1 (g.2.map (sd.getD · (d + 1)))
     enc_len [encList_append, List.append_nil]
 
-/-- **The certificate check is polynomial-time**, for a fixed depth bound `d` and inputs, gates,
-output and claims computed in polynomial time. -/
-theorem computableInPolyTime_claimsValid (d : ℕ)
+/-- Whether claims give a wire a value is decided in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_claimsGive {ef : γ → ℕ × Bool}
     (hn : ComputableInPolyTime nf encIn encUnary)
     (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
-    (ho : ComputableInPolyTime of encIn encNat)
-    (hc : ComputableInPolyTime cf encIn (encList (encProd encUnary encBool))) :
-    ComputableInPolyTime (fun a => claimsValid d (nf a) (gf a) (of a) (cf a)) encIn encBool := by
+    (he : ComputableInPolyTime ef encIn (encProd encNat encBool))
+    (hc : ComputableInPolyTime cf encIn encClaimList) :
+    ComputableInPolyTime (fun a => claimsGive (nf a) (gf a) (ef a) (cf a)) encIn encBool := by
   have _ := ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool)
     (encL := encList (encSilentOption encBool)) none
     (computableInPolyTime_kleeneEval (computableInPolyTime_claimInputs hn hc)
-      (computableInPolyTime_overrideGates hn hg hc)) ho
+      (computableInPolyTime_overrideGates hn hg hc)) he.fst'
+  polytime [claimsGive]
+
+/-- **The certificate check is polynomial-time**, for a fixed depth bound `d` and inputs, gates,
+wire, value and claims computed in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_claimsValidFor (d : ℕ) {ef : γ → ℕ × Bool}
+    (hn : ComputableInPolyTime nf encIn encUnary)
+    (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
+    (he : ComputableInPolyTime ef encIn (encProd encNat encBool))
+    (hc : ComputableInPolyTime cf encIn encClaimList) :
+    ComputableInPolyTime (fun a => claimsValidFor d (nf a) (gf a) (ef a) (cf a)) encIn
+      encBool := by
   have _ := ComputableInPolyTime.listGetD_binary (encA := encUnary) (encL := encList encUnary)
     (d + 1) ((computableInPolyTime_smallDepths d hn hg).comp
       (g := fun p : γ × (ℕ × Bool) => p.1) (by polytime))
     (by polytime : ComputableInPolyTime (fun p : γ × (ℕ × Bool) => p.2.1)
       (encProd encIn (encProd encNat encBool)) encNat)
-  polytime [claimsValid]
+  polytime [claimsValidFor]
+
+/-- The certificate check for a true output is polynomial-time. -/
+theorem computableInPolyTime_claimsValid (d : ℕ)
+    (hn : ComputableInPolyTime nf encIn encUnary)
+    (hg : ComputableInPolyTime gf encIn (encList (Circuit.encGate encOp)))
+    (ho : ComputableInPolyTime of encIn encNat)
+    (hc : ComputableInPolyTime cf encIn encClaimList) :
+    ComputableInPolyTime (fun a => claimsValid d (nf a) (gf a) (of a) (cf a)) encIn encBool :=
+  computableInPolyTime_claimsValidFor d hn hg (ho.prod (.const true)) hc
 
 end PolyTime
 

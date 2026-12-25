@@ -9,12 +9,14 @@ module
 
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Certificate
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique
+import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.DominatingSet
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.ShortTMAcceptance
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
 
-/-! Concrete tests for the W-hierarchy (`W[1]`, `W[P]`, `XP`), weft/depth, weighted circuit
-satisfiability, weft-one certificates, and the `WCS → Clique` / `IndependentSet → WCS` reductions.
+/-! Concrete tests for the W-hierarchy (`W[1]`, `W[2]`, `W[P]`, `XP`), weft/depth, weighted circuit
+satisfiability, weft-one and weft-two certificates, and the `WCS → Clique`, `IndependentSet → WCS`,
+`DominatingSet → WCS` and `WCS → DominatingSet` reductions.
 -/
 
 set_option linter.privateModule false
@@ -174,6 +176,81 @@ example : (⟨Graph.ofAdj [0, 1, 2] fun a b => a != b, 3⟩ : CliqueInstance) �
   omega
 
 end CliqueAndCertificates
+
+section DominatingSet
+
+open Cslib Cslib.Complexity Cslib.Circuits Cslib.Circuits.Boolean
+open Cslib.Circuits.Boolean.Unbounded WCS WCS.ToDominatingSet
+
+private def P4 : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)]⟩
+
+private def first : WeftCircuit 2 0 :=
+  ⟨⟨2, ⟨Program.empty, fun _ => .input 0⟩⟩, by decide, by decide⟩
+
+private def nestedAnd3 : WeftCircuit 2 2 := ⟨seriesAnd3, by decide, by decide⟩
+
+-- Closed neighborhoods contain their vertex, and ignore undeclared vertices and repetitions.
+example : DominatingSet.closedNeighborhoods P4 = [[0, 1], [0, 1, 2], [1, 2, 3], [2, 3]] ∧
+    DominatingSet.closedNeighborhoods ⟨[4, 7], []⟩ = [[0], [1]] ∧
+    DominatingSet.closedNeighborhoods ⟨[0, 0], [(0, 0), (0, 5)]⟩ = [[0]] := by decide
+
+example : DominatingSet.circuitCode ⟨[], []⟩ = ([(.and 0, [])], [0]) ∧
+    DominatingSet.circuitCode ⟨[4, 7], [(4, 7)]⟩ =
+      ([(.or 2, [0, 1]), (.or 2, [0, 1]), (.and 2, [2, 3])], [4]) := by
+  simp only [DominatingSet.circuitCode_eq]
+  decide
+
+private theorem mem_WCS_iff {G : Graph} {k : ℕ} : DominatingSet.toWCS ⟨G, k⟩ ∈ WCS 2 2 ↔
+    ∃ S ∈ G.vertices.toFinset.powerset, S.card = k ∧ DominatingSet.isDominating G S.toList := by
+  rw [DominatingSet.toWCS_mem_WCS_iff, mem_DominatingSet_iff]
+  refine exists_congr fun S => ?_
+  rw [DominatingSet.isDominating_eq_true_iff]
+  simp only [Finset.mem_powerset, Finset.subset_iff, List.mem_toFinset, Finset.mem_toList]
+  tauto
+
+-- The empty graph is dominated by no vertices, and by no positive number of them; an isolated
+-- vertex must be chosen; one vertex of a clique dominates, and not more vertices than there are;
+-- the path on four vertices needs two.
+example : DominatingSet.toWCS ⟨⟨[], []⟩, 0⟩ ∈ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨⟨[], []⟩, 1⟩ ∉ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨⟨[4], []⟩, 0⟩ ∉ WCS 2 2 ∧ DominatingSet.toWCS ⟨⟨[4], []⟩, 1⟩ ∈ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨K3, 0⟩ ∉ WCS 2 2 ∧ DominatingSet.toWCS ⟨K3, 1⟩ ∈ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨K3, 3⟩ ∈ WCS 2 2 ∧ DominatingSet.toWCS ⟨K3, 4⟩ ∉ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨P4, 1⟩ ∉ WCS 2 2 ∧ DominatingSet.toWCS ⟨P4, 2⟩ ∈ WCS 2 2 := by
+  simp only [mem_WCS_iff, DominatingSet.isDominating_eq_true_iff, Finset.mem_toList,
+    ← Graph.adjBool_eq_true_iff]
+  decide
+
+-- Weft two is not light, and weft one is; `lightWire` inherits `rawDepthWithTable`'s `0` default on
+-- malformed gate references while `WeftOne.smallDepths` keeps its `d + 1` rejection default, and
+-- the refuter of a true input claims it false.
+example : Circuit.rawDepthWithTable (largeGateCost Unbounded.signature) 3
+      [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] = [0, 0, 0, 1, 2] ∧
+    lightWire 1 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = true ∧
+    lightWire 0 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = false ∧
+    lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 4 = false ∧
+    lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 5 = false ∧
+    lightWire 1 0 [(.not, [0])] 0 = true ∧
+    WeftOne.smallDepths 1 0 [(.not, [0])] = [2] ∧
+    outerCerts 0 2 [] 0 = [[(0, true)]] ∧ refuters 0 2 [] [(0, true)] = [[(0, false)]] ∧
+    (toDominatingSet ⟨first, 0⟩).bound = 2 ∧
+    (toDominatingSet ⟨first, 1⟩).bound = 4 := by decide
+
+example : (toDominatingSet ⟨first, 0⟩).graph.vertices.length = 10 ∧
+    (toDominatingSet ⟨first, 1⟩).graph.vertices.length = 60 := by
+  simp only [toDominatingSet, ToDominatingSet.graph, DominatingSet.vertices_selectionGraph,
+    List.length_range]
+  decide
+
+example : toDominatingSet ⟨first, 0⟩ ∉ DominatingSet ∧ toDominatingSet ⟨first, 1⟩ ∈ DominatingSet ∧
+    toDominatingSet ⟨first, 3⟩ ∉ DominatingSet ∧
+    toDominatingSet ⟨nestedAnd3, 3⟩ ∈ DominatingSet ∧
+    toDominatingSet ⟨nestedAnd3, 2⟩ ∉ DominatingSet := by
+  simp only [toDominatingSet_mem_iff, mem_WCS, Circuit.SatisfiableWithWeight]
+  unfold BitString.weight
+  decide
+
+end DominatingSet
 
 section ShortTMAcceptance
 

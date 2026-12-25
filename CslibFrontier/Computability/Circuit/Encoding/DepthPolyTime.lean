@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Circuit.Encoding.Basic
+public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Encoding.Layer
@@ -47,7 +48,8 @@ every well-formed circuit (`Program.IsCodeFrom`), `rawDepthWithTable` agrees wit
 
 ## Main results
 
-* `Cslib.Circuits.Circuit.length_rawDepthWithTable`,
+* `Cslib.Circuits.Circuit.rawDepthWithTable_eq_evalCode`,
+  `Cslib.Circuits.Circuit.length_rawDepthWithTable`,
   `Cslib.Circuits.Circuit.le_of_mem_rawDepthWithTable`,
   `Cslib.Circuits.Circuit.getD_rawDepthWithTable_input`,
   `Cslib.Circuits.Circuit.getD_rawDepthWithTable_wire_le`,
@@ -220,7 +222,9 @@ theorem getD_rawDepthTable_wire_lt {σ : Signature} (n : ℕ) (gates : List (σ.
     (rawDepthTable n gates).getD u 0 + 1 ≤ (rawDepthTable n gates).getD (n + g) 0 :=
   getD_rawDepthWithTable_wire_le (fun _ => 1) n gates hg hu hu_lt
 
-private theorem rawDepthWithTable_eq_evalCode {σ : Signature} (cost : σ.Op → ℕ) (n : ℕ)
+/-- On gate lists whose gates have as many inputs as their arities, `rawDepthWithTable` agrees
+with `evalCode (depthInterpretation cost)`. -/
+theorem rawDepthWithTable_eq_evalCode {σ : Signature} (cost : σ.Op → ℕ) (n : ℕ)
     (gates : List (σ.Op × List ℕ)) (h : ∀ g ∈ gates, g.2.length = σ.Arity g.1) :
     rawDepthWithTable cost n gates =
       evalCode (depthInterpretation (σ := σ) cost) 0 (List.replicate n 0) gates := by

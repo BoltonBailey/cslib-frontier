@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Clique
 public import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Complexity.Parameterized.Clique
+import CslibFrontier.Computability.Complexity.Problems.Graph.SelectedVertices
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -150,9 +151,6 @@ theorem evalCode_circuitGates {n : ℕ} {E : List (ℕ × ℕ)} (hE : ∀ e ∈ 
     Nat.add_sub_cancel_left, List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_map]
   grind
 
-/-- The circuit of `G` has one input for each distinct declared vertex. -/
-theorem toCircuit_fst (G : Graph) : (toCircuit G).1 = G.distinctVertices.length := rfl
-
 /-- The circuit of `G` outputs `true` exactly when no edge has both ends `true`. -/
 theorem eval_toCircuit (G : Graph) (x : BitString (toCircuit G).1) :
     (toCircuit G).2.eval Unbounded.interpretation x 0 =
@@ -164,35 +162,13 @@ theorem eval_toCircuit (G : Graph) (x : BitString (toCircuit G).1) :
     code_toCircuit]
   exact evalCode_circuitGates (fun _ => lt_of_mem_edgeIndices) _ List.length_ofFn
 
-/-- The declared vertices at the positions where `x` is `true`. -/
-private def vertexSet (G : Graph) (x : BitString (toCircuit G).1) : Finset ℕ :=
-  (Finset.univ.filter fun i => x i = true).map
-    ⟨fun i => G.distinctVertices[i.val]'(i.isLt.trans_eq (toCircuit_fst G)), fun _ _ h =>
-      Fin.ext ((List.Nodup.getElem_inj_iff G.nodup_distinctVertices).1 h)⟩
-
-private theorem mem_vertexSet {G : Graph} {x : BitString (toCircuit G).1} {v : ℕ} :
-    v ∈ vertexSet G x ↔ ∃ h : v ∈ G.vertices,
-      x ⟨G.distinctVertices.idxOf v,
-        List.idxOf_lt_length_iff.2 (Graph.mem_distinctVertices.2 h)⟩ = true := by
-  simp only [vertexSet, Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and]
-  refine ⟨fun ⟨i, hi, h⟩ => ⟨Graph.mem_distinctVertices.1 (h ▸ List.getElem_mem _), ?_⟩,
-    fun ⟨_, hx⟩ => ⟨_, hx, List.getElem_idxOf _⟩⟩
-  convert hi using 2
-  exact Fin.ext (h ▸ G.nodup_distinctVertices.idxOf_getElem _ _)
-
-private theorem edgeIndices_iff (G : Graph) (x : BitString (toCircuit G).1) :
+private theorem edgeIndices_iff (G : Graph) (x : BitString G.distinctVertices.length) :
     (∀ e ∈ edgeIndices G, ¬((List.ofFn x).getD e.1 false = true ∧
       (List.ofFn x).getD e.2 false = true)) ↔
-      G.toSimpleGraph.IsIndepSet (vertexSet G x : Set ℕ) := by
-  have hmem {a} (ha : a ∈ vertexSet G x) : a ∈ G.vertices := (mem_vertexSet.1 ha).1
-  have hget (a : ℕ) (ha : a ∈ G.vertices) :
-      (List.ofFn x).getD (G.distinctVertices.idxOf a) false = true ↔ a ∈ vertexSet G x := by
-    have hi : G.distinctVertices.idxOf a < (toCircuit G).1 :=
-      List.idxOf_lt_length_iff.2 (Graph.mem_distinctVertices.2 ha)
-    simp [mem_vertexSet, ha, hi]
+      G.toSimpleGraph.IsIndepSet (G.selectedVertices x : Set ℕ) := by
   simp only [edgeIndices, List.mem_map, List.mem_filter, decide_eq_true_eq, forall_exists_index,
     and_imp, Prod.forall, SimpleGraph.isIndepSet_iff, Set.Pairwise, Finset.mem_coe,
-    Graph.toSimpleGraph_adj]
+    Graph.toSimpleGraph_adj, Graph.mem_selectedVertices]
   grind
 
 /-- **Correctness of the circuit.** The circuit of `G` has a satisfying input with `k` ones exactly
@@ -200,17 +176,12 @@ when `G` has an independent set of `k` declared vertices. -/
 theorem toCircuit_satisfiableWithWeight_iff (G : Graph) (k : ℕ) :
     (toCircuit G).2.SatisfiableWithWeight Unbounded.interpretation k ↔
       (⟨G, k⟩ : IndependentSetInstance) ∈ IndependentSet := by
-  simp only [Circuit.SatisfiableWithWeight, eval_toCircuit, decide_eq_true_eq, edgeIndices_iff,
+  simp only [Circuit.SatisfiableWithWeight, eval_toCircuit, decide_eq_true_eq,
     mem_IndependentSet_iff_mk]
-  refine ⟨fun ⟨x, hk, hx⟩ =>
-    ⟨vertexSet G x, fun _ hv => (mem_vertexSet.1 hv).1, hx, (Finset.card_map _).trans hk⟩,
-    fun ⟨S, hS, hind, hk⟩ => ?_⟩
-  let x : BitString (toCircuit G).1 := fun i =>
-    decide (G.distinctVertices[i.val]'(i.isLt.trans_eq (toCircuit_fst G)) ∈ S)
-  have hvS : vertexSet G x = S := Finset.ext fun v => by
-    simp only [mem_vertexSet, x, decide_eq_true_eq, List.getElem_idxOf, exists_prop]
-    exact ⟨And.right, fun hv => ⟨hS v hv, hv⟩⟩
-  exact ⟨x, (Finset.card_map _).symm.trans ((congrArg Finset.card hvS).trans hk), hvS.symm ▸ hind⟩
+  exact ((exists_congr fun x => and_congr_right' (edgeIndices_iff G x)).trans
+    (Graph.exists_selectedVertices_iff (p := fun S => G.toSimpleGraph.IsIndepSet S))).trans
+    (exists_congr fun _ => and_congr_right'
+      ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.isIndepSet, h.card_eq⟩⟩)
 
 /-- The values that the circuit computes in the depth interpretation, from zero inputs, are at most
 the sum of bounds on the costs of its three layers. -/

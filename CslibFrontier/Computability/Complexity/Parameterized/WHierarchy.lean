@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Weft
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.Weight
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
 # The W-hierarchy
@@ -166,6 +167,15 @@ theorem WeftCircuit.computableInPolyTime_outputs {t d : ℕ} {γ : Type}
     ComputableInPolyTime (fun a => (g a).toCircuit.2.code.2) encIn (encList encNat) :=
   (ComputableInDegree.snd' (ComputableInDegree.snd'
     (computableInDegree_weftCircuitFields t d))).computableInPolyTime.comp h
+
+/-- Projecting the number of the output wire of a `WeftCircuit` is polynomial-time. -/
+theorem WeftCircuit.computableInPolyTime_output {t d : ℕ} {γ : Type}
+    {encIn : γ ↪ List Bool} {g : γ → WeftCircuit t d}
+    (h : ComputableInPolyTime g encIn (encWeftCircuit t d)) :
+    ComputableInPolyTime (fun a => ((g a).toCircuit.2.outputs 0).toNat) encIn encNat := by
+  have _ := WeftCircuit.computableInPolyTime_outputs h
+  exact (by fun_prop : ComputableInPolyTime (fun a => (g a).toCircuit.2.code.2.getD 0 0) encIn
+    encNat).of_enc_eq fun a => by simp [Circuit.code]
 
 /-- An instance of bounded-weft, bounded-depth weighted circuit satisfiability `WCS[C_{t,d}]`
 [Cygan et al., Section 13.3][CyganEtAl2015]. -/
