@@ -12748,6 +12748,8 @@ Cited for Definition 2.8 and Theorem 2.9 (§2.1, pp. 109–110; Chomsky normal f
 An independent non-author primary-source check in PR #22257 (`https://github.com/cslib-community/cslib-frontier/pull/22257#issuecomment-8055278419`) verified those third-edition locators against course PDF excerpts ([§7.2, pp. 290–291](https://www.cs.swarthmore.edu/courses/CS46/CS46website21/misc/CNF-alg.pdf#page=1) and [§4.1, p. 200](https://www.cs.swarthmore.edu/~fontes/cs46/20s/misc/Sipser-ch4.pdf#page=5)).
 Also cited for §5.2 and Theorem 5.15 (Post's correspondence problem is undecidable, proved through the modified problem MPCP by a reduction from `A_TM`).
 That locator was checked against secondary summaries, not the printed book.
+Also cited for §4.1, Theorem 4.8 (printed p. 199, `E_CFG` is decidable by marking generating variables, supplying no resource bound) in [Emptiness.lean](../CslibFrontier/Computability/Languages/Emptiness.lean) and as background for the native polynomial-time strengthening in [CFGEmptiness.lean](../CslibFrontier/Computability/Complexity/Classes/P/CFGEmptiness.lean).
+An independent non-author primary-source check in [PR #22289](https://github.com/cslib-community/cslib-frontier/pull/22289#issuecomment-8056573000) verified §4.1, Theorem 4.8 (p. 199), Definition 2.2 (p. 104), and §3.3 (p. 185) against course scan excerpts ([Theorem 4.8](https://www.cs.swarthmore.edu/~fontes/cs46/20s/misc/Sipser-ch4.pdf#page=4)).
 
 <a id="sipser1983borel"></a>
 ## sipser1983borel
