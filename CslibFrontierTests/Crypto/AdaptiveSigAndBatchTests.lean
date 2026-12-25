@@ -412,13 +412,13 @@ theorem replayForger11_succProb_zero :
 
 /-- Non-canonical salts (`s.salt ≥ q`) are rejected by `fullVerifyWord`, blocking modular salt
 malleability in `FullSUFCMA`. -/
-example (P : DecodablePairingGroupFamily)
+example (P : BiDecodablePairingGroupFamily)
     (pk : FullPublicKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord) :
     fullVerifyWord P pk m ⟨s.sigWord, s.salt + P.G₀.order pk.desc⟩ = false := by
   simp [fullVerifyWord]
 
 /-- Non-canonical `G₀` words (`P.isElem₀ = false`) are rejected by `fullVerifyWord`. -/
-example (P : DecodablePairingGroupFamily)
+example (P : BiDecodablePairingGroupFamily)
     (pk : FullPublicKeyWord P.toPairingGroupFamily) (m : ℕ) (s : FullSigWord)
     (hbad : P.isElem₀ (pk.desc, s.sigWord) = false) :
     fullVerifyWord P pk m s = false := by
@@ -459,7 +459,7 @@ private theorem fullType2QSDHAdversary_inputReadingFullForger_isPPT
 /-- External-`module` instantiation of `QSDHHard.fullSufCma` and `QSDHHard.fullEufCma` on
 `inputReadingFullForger`. -/
 private theorem inputReadingFullForger_fullSufCma_and_fullEufCma_negligible
-    (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (hqsdh : QSDHHard P.toPairingGroupFamily setup)
     (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
     Negligible (fun n =>

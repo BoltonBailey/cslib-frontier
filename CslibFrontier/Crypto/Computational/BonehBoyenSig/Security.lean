@@ -25,9 +25,9 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Weak chosen-message security of Boneh–Boyen short signatures under `QSDHHard`
 
-As a step toward full Boneh–Boyen signatures (`#5739`) resting on the novel assumption `QSDHHard`,
+As a step toward full Boneh-Boyen signatures (`#5739`) resting on the novel assumption `QSDHHard`,
 this module formalizes word-level key generation, signing, and pairing verification for Weak
-Boneh–Boyen signatures over a decodable pairing-group family `P : DecodablePairingGroupFamily`,
+Boneh-Boyen signatures over a bi-decodable pairing-group family `P : BiDecodablePairingGroupFamily`,
 together with the weak chosen-message attack game (`WeakCMA`) and a uniform strict-PPT reduction
 to `QSDHHard`.
 
@@ -161,48 +161,60 @@ theorem weakSignWord_eq_encode_weakSignVal (P : PairingGroupFamily) (sk : Secret
       rw [BinaryGcd.natCast_modInv_eq_inv hpos hcop, ZMod.natCast_mod, Nat.cast_add]
     rw [hinv]
 
-/-- Deterministic word-level Weak Boneh–Boyen verification algorithm: checks `σWord` and
-`pk.g₀Word` encode `G₀` elements and `e(σ, u + m • g₁) = e(g₀', g₁)`. -/
-@[expose] def weakVerifyWord (P : DecodablePairingGroupFamily)
+/-- Deterministic word-level Weak Boneh-Boyen verification algorithm: checks `σWord` and
+`pk.g₀Word` encode `G₀` elements, `pk.g₀Word ≠ P.G₀.encode pk.desc 0`, `pk.uWord` encodes a
+`G₁` element, and `e(σ, u + m • g₁) = e(g₀', g₁)`. -/
+@[expose] def weakVerifyWord (P : BiDecodablePairingGroupFamily)
     (pk : PublicKey P.toPairingGroupFamily) (m : ℕ) (σWord : List Bool) : Bool :=
   P.isElem₀ (pk.desc, σWord) && P.isElem₀ (pk.desc, pk.g₀Word) &&
+    (pk.g₀Word != P.G₀.encode pk.desc 0) && P.isElem₁ (pk.desc, pk.uWord) &&
     (P.pairEncoded (pk.desc, σWord,
       P.G₁.add (pk.desc, pk.uWord,
         P.G₁.smul (pk.desc, m, P.G₁.encode pk.desc (P.G₁.generator pk.desc)))) ==
       P.pairEncoded (pk.desc, pk.g₀Word, P.G₁.encode pk.desc (P.G₁.generator pk.desc)))
 
-/-- `weakVerifyWord P pk m σWord` accepts iff both `σWord` and `pk.g₀Word` are valid `G₀`
-encodings and their pairing equation holds. -/
-theorem weakVerifyWord_eq_true_iff (P : DecodablePairingGroupFamily)
+/-- `weakVerifyWord P pk m σWord` accepts iff `σWord` and `pk.g₀Word` are canonical `G₀`
+encodings, `pk.g₀Word ≠ P.G₀.encode pk.desc 0`, `pk.uWord` is a canonical `G₁` encoding, and
+their pairing equation holds. -/
+theorem weakVerifyWord_eq_true_iff (P : BiDecodablePairingGroupFamily)
     (pk : PublicKey P.toPairingGroupFamily) (m : ℕ) (σWord : List Bool) :
     weakVerifyWord P pk m σWord = true ↔
       P.isElem₀ (pk.desc, σWord) = true ∧ P.isElem₀ (pk.desc, pk.g₀Word) = true ∧
+        pk.g₀Word ≠ P.G₀.encode pk.desc 0 ∧ P.isElem₁ (pk.desc, pk.uWord) = true ∧
         P.pairEncoded (pk.desc, σWord,
           P.G₁.add (pk.desc, pk.uWord,
             P.G₁.smul (pk.desc, m, P.G₁.encode pk.desc (P.G₁.generator pk.desc)))) =
           P.pairEncoded (pk.desc, pk.g₀Word,
             P.G₁.encode pk.desc (P.G₁.generator pk.desc)) := by
-  simp only [weakVerifyWord, Bool.and_eq_true, beq_iff_eq, and_assoc]
+  simp only [weakVerifyWord, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, and_assoc]
 
-theorem computableInPolyTime_weakVerifyWord (P : DecodablePairingGroupFamily) :
+theorem computableInPolyTime_weakVerifyWord (P : BiDecodablePairingGroupFamily) :
     ComputableInPolyTime (fun p : (PublicKey P.toPairingGroupFamily × ℕ) × List Bool =>
       weakVerifyWord P p.1.1 p.1.2 p.2)
       (encProd (encProd (encPublicKey P.toPairingGroupFamily) encNat) encBits) encBool := by
   have _ := P.computableInPolyTime_pairEncoded
   realize_ppt [weakVerifyWord]
 
-theorem weakVerifyWord_weakSignWord (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+theorem weakVerifyWord_weakSignWord (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     {pk : PublicKey P.toPairingGroupFamily} {sk : SecretKey P.toPairingGroupFamily}
     (hkeys : (pk, sk) ∈ (ProbComp.eval (weakKeyGen P.toPairingGroupFamily n d)).support)
     (m : ℕ) (hm : (sk.xNat + m : ZMod (P.G₀.order d)) ≠ 0) :
     weakVerifyWord P pk m (weakSignWord P.toPairingGroupFamily sk m) = true := by
   rcases pk with ⟨d', g₀w, uw⟩
   rcases sk with ⟨d'', α, x⟩
-  obtain ⟨hpkd, hskd, -, -, hg₀, hu⟩ := mem_support_weakKeyGen P.toPairingGroupFamily n d hkeys
-  dsimp only at hpkd hskd hg₀ hu hm
+  obtain ⟨hpkd, hskd, hα1, hαlt, hg₀, hu⟩ := mem_support_weakKeyGen P.toPairingGroupFamily n d hkeys
+  dsimp only at hpkd hskd hα1 hαlt hg₀ hu hm
   subst d' d'' g₀w uw
   rw [weakVerifyWord_eq_true_iff, weakSignWord_eq_encode_weakSignVal]
-  refine ⟨P.toDecodableG₀.isElem_encode d _, P.toDecodableG₀.isElem_encode d _, ?_⟩
+  have hα0 : (α : ZMod (P.G₀.order d)) ≠ 0 := by
+    intro h0
+    have hval := congrArg ZMod.val h0
+    rw [ZMod.val_natCast_of_lt hαlt, ZMod.val_zero] at hval
+    omega
+  have hg₀ne : P.G₀.encode d ((α : ZMod (P.G₀.order d)) • P.G₀.generator d) ≠ P.G₀.encode d 0 :=
+    fun h => hα0 (P.G₀.smul_generator_injective d (by simpa using P.G₀.encode_injective d h))
+  refine ⟨P.toDecodableG₀.isElem_encode d _, P.toDecodableG₀.isElem_encode d _, hg₀ne,
+    P.G₁Dec.isElem_encode d _, ?_⟩
   simp only [P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode,
     (P.GT.encode_injective d).eq_iff]
   have hm' : (x : ZMod (P.G₀.order d)) + (m : ZMod (P.G₀.order d)) ≠ 0 := by
@@ -210,7 +222,7 @@ theorem weakVerifyWord_weakSignWord (P : DecodablePairingGroupFamily) (n : ℕ) 
   exact weakVerify_weakSignVal (P.pair d) ((α : ZMod (P.G₀.order d)) • P.G₀.generator d)
     (P.G₁.generator d) (x := (x : ZMod (P.G₀.order d))) (m := (m : ZMod (P.G₀.order d))) hm'
 
-theorem eq_encode_inv_of_weakVerifyWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+theorem eq_encode_inv_of_weakVerifyWord (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (α : (ZMod (P.G₀.order d))ˣ) (x : ZMod (P.G₀.order d)) (m : ℕ) (σWord : List Bool)
     (hver : weakVerifyWord P
       ⟨d, P.G₀.encode d ((α : ZMod (P.G₀.order d)) • P.G₀.generator d),
@@ -220,7 +232,7 @@ theorem eq_encode_inv_of_weakVerifyWord (P : DecodablePairingGroupFamily) (d : P
         P.G₀.generator d) := by
   let q := P.G₀.order d
   rw [weakVerifyWord_eq_true_iff] at hver
-  rcases hver with ⟨hσElem, -, hpair⟩
+  rcases hver with ⟨hσElem, -, -, -, hpair⟩
   obtain ⟨σ, hdec⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem (d := d) (w := σWord) hσElem
   let σ' : P.G₀.Carrier d := σ
   have hσEq : σWord = P.G₀.encode d σ' := hdec.2.symm
@@ -266,7 +278,7 @@ structure WeakForger (P : PairingGroupFamily) where
 /-- The Weak-CMA game (`weakCmaGame`): draw `d ← setup n`, run `A.commit n d` to obtain
 `msgs`, generate `(pk, sk) ← weakKeyGen`, sign every message in `msgs`, run `A.forge`, and accept
 when `m*` is fresh modulo `P.G₀.order d` and verifies under `pk`. -/
-@[expose] noncomputable def weakCmaGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def weakCmaGame (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (A : WeakForger P.toPairingGroupFamily) (n : ℕ) : Game := do
   let d ← setup n
   let (msgs, st) ← ProbComp.eval (A.commit n d)
@@ -278,7 +290,7 @@ when `m*` is fresh modulo `P.G₀.order d` and verifies under `pk`. -/
 
 /-- Weak chosen-message unforgeability (`WeakCMA`): every uniform strict-PPT two-stage forger
 wins `weakCmaGame` with negligible probability. -/
-@[expose] def WeakCMA (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
+@[expose] def WeakCMA (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
   ∀ A : WeakForger P.toPairingGroupFamily, A.IsPPT →
     Negligible fun n => Game.succProbability (weakCmaGame P setup A n)
 
@@ -382,7 +394,7 @@ theorem isPPT_qsdhAdversary (P : PairingGroupFamily) {deg : ℕ → ℕ}
 
 /-! ### Three-hop security proof and asymptotic theorems -/
 
-private noncomputable def weakCmaIdealInner (P : DecodablePairingGroupFamily)
+private noncomputable def weakCmaIdealInner (P : BiDecodablePairingGroupFamily)
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (msgs : List ℕ) (st : A.State) (α x : ZMod (P.G₀.order d)) : Game :=
   let g₀' := α • P.G₀.generator d
@@ -394,7 +406,7 @@ private noncomputable def weakCmaIdealInner (P : DecodablePairingGroupFamily)
     PMF.pure (decide ((∀ m ∈ msgs, (m : ZMod (P.G₀.order d)) ≠ (mStar : ZMod (P.G₀.order d))) ∧
       weakVerifyWord P pk mStar σWord = true))
 
-private noncomputable def weakCmaIdealExperiment (P : DecodablePairingGroupFamily)
+private noncomputable def weakCmaIdealExperiment (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (A : WeakForger P.toPairingGroupFamily) (n : ℕ) : Game := do
   let d ← setup n
   let (msgs, st) ← ProbComp.eval (A.commit n d)
@@ -436,7 +448,7 @@ private noncomputable def qsdhIdealExperiment (P : PairingGroupFamily) (deg : �
   let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
   qsdhIdealInner P deg A n d x msgs st
 
-private theorem advantage_weakCmaCommit_ideal_le (P : DecodablePairingGroupFamily)
+private theorem advantage_weakCmaCommit_ideal_le (P : BiDecodablePairingGroupFamily)
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (msgs : List ℕ) (st : A.State) :
     Game.advantage
@@ -475,7 +487,7 @@ private theorem advantage_weakCmaCommit_ideal_le (P : DecodablePairingGroupFamil
     fun α => P.G₀.advantage_bind_sampleExp_le n d (weakCmaIdealInner P A n d msgs st α)
   game_trans using [h1, h2]
 
-private theorem advantage_weakCmaGame_weakCmaIdealGame_le (P : DecodablePairingGroupFamily)
+private theorem advantage_weakCmaGame_weakCmaIdealGame_le (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (A : WeakForger P.toPairingGroupFamily) (n : ℕ) :
     Game.advantage (weakCmaGame P setup A n) (weakCmaIdealExperiment P setup A n) ≤ 2 / 2 ^ n := by
   unfold weakCmaGame weakCmaIdealExperiment
@@ -567,7 +579,7 @@ private theorem qsdhSimSignatures_eq (P : PairingGroupFamily) (d : P.G₀.Desc) 
   rw [evalPowers_polyDivLinear_powers P d deg x f m hf_len, hq_eval]
   simp only [weakSignVal, smul_smul]
 
-private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
+private theorem qsdhFinish_win_eq (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (x : ZMod (P.G₀.order d)) (msgs : List ℕ) (hle : msgs.length ≤ deg)
     (β α : (ZMod (P.G₀.order d))ˣ)
     (hf_eval : Polynomial.evalCoeffList x
@@ -621,7 +633,7 @@ private theorem qsdhFinish_win_eq (P : DecodablePairingGroupFamily) (d : P.G₀.
   rw [hσ, hqstar, P.G₀.smul_encode, P.G₀.add_encode, P.G₀.smul_encode, hinv, hneg1,
     smul_smul, ← add_smul, smul_smul, hcalc]
 
-private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ)
+private theorem qsdhIdeal_none_case_le (P : BiDecodablePairingGroupFamily) (deg : ℕ → ℕ)
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (x : ZMod (P.G₀.order d))
     (msgs : List ℕ) (st : A.State) (hle : msgs.length ≤ deg n)
     (hnone : ∀ m ∈ msgs, x + (m : ZMod (P.G₀.order d)) ≠ 0)
@@ -668,7 +680,7 @@ private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : 
   exact fun ⟨h1, h2⟩ => qsdhFinish_win_eq P d (deg n) x msgs hle β α hf_eval res.1 res.2 h1 h2
 
 private theorem succProbability_weakCmaIdealGame_le_qsdhIdealGame
-    (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ)
     (hbound : ∀ d ∈ (setup n).support, ∀ res ∈ (ProbComp.eval (A.commit n d)).support,
       res.1.length ≤ deg n) :
@@ -776,7 +788,7 @@ private theorem advantage_qsdhIdealGame_qsdhGame_le (P : PairingGroupFamily) (de
 /-- Concrete security reduction: any Weak-CMA forger whose first stage outputs at most `deg n`
 messages wins `weakCmaGame` with probability at most the success probability of `qsdhAdversary`
 plus `3 / 2 ^ n`. -/
-theorem succProbability_weakCmaGame_le (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ)
+theorem succProbability_weakCmaGame_le (P : BiDecodablePairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (A : WeakForger P.toPairingGroupFamily) (n : ℕ)
     (hbound : ∀ d ∈ (setup n).support, ∀ res ∈ (ProbComp.eval (A.commit n d)).support,
       res.1.length ≤ deg n) :
@@ -803,7 +815,7 @@ theorem succProbability_weakCmaGame_le (P : DecodablePairingGroupFamily) (deg : 
 /-- Step toward weak chosen-message unforgeability: under `QSDHHard`, any uniform strict-PPT
 weak forger whose first-stage message list has polynomially bounded length `≤ deg n` succeeds with
 negligible probability. -/
-theorem QSDHHard.weakCma_bounded (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+theorem QSDHHard.weakCma_bounded (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (hqsdh : QSDHHard P.toPairingGroupFamily setup) (deg : ℕ → ℕ)
     (hdeg : PolynomiallyBounded deg) (A : WeakForger P.toPairingGroupFamily) (hA : A.IsPPT)
     (hbound : ∀ n, ∀ d ∈ (setup n).support, ∀ res ∈ (ProbComp.eval (A.commit n d)).support,
@@ -826,7 +838,7 @@ theorem QSDHHard.weakCma_bounded (P : DecodablePairingGroupFamily) (setup : ℕ 
 
 /-- Step toward full Boneh–Boyen signatures (`#5739`): under `QSDHHard` for any polynomially sized
 parameter setup, the word-level Weak Boneh–Boyen signature scheme satisfies `WeakCMA`. -/
-theorem QSDHHard.weakCma (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+theorem QSDHHard.weakCma (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (hqsdh : QSDHHard P.toPairingGroupFamily setup)
     (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
     WeakCMA P setup := by

@@ -28,9 +28,13 @@ for `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`:
   efficiency instantiation (`#11067`), plus concrete input-reading witnesses for
   `WithinQSDHControl`, `WithinWeakControl`, `exists_weakCma_succWithin_of_qsdhControlWithin`, and
   the degree/query-cap instantiations.
-* `not_qsdhHard_const` and concrete `primeDecodablePairing` refutations: nonvacuity against fixed
+* `not_qsdhHard_const` and concrete `biDecodablePrimePairing` refutations: nonvacuity against fixed
   group descriptors, `WithinQSDHControl`, `WithinWeakControl`, and `ComputesOracleInTimeOn`
   via `0`-query exponent decoding.
+* Positive honest execution and negative subgroup/non-identity regression checks on
+  `biDecodablePrimePairing` and `cofactor2PairingFamily`, verifying rejection of zero-base
+  `g₀Word`, zero `vWord`, torsion `uWord`/`vWord`, and shifted non-subgroup keys in
+  `fullVerifyWord` and `weakVerifyWord`.
 * Ordinary-import exposure checks for `PrimeOrderGroupFamily.polyMulLinear` and
   `PrimeOrderGroupFamily.evalPowers` (`#14393`).
 * Concrete input-reading PPT attack witnesses for `Cslib.Crypto.Models.AGM` (`agmSingleRelGame`,
@@ -151,7 +155,7 @@ private example (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
         let x ← P.G₀.sampleExp n d
         return weakKeyGenPair P d α x) := rfl
 
-private example (P : DecodablePairingGroupFamily) (pk : PublicKey P.toPairingGroupFamily)
+private example (P : BiDecodablePairingGroupFamily) (pk : PublicKey P.toPairingGroupFamily)
     (m : ℕ) (σWord : List Bool) (hbad : P.isElem₀ (pk.desc, pk.g₀Word) = false) :
     weakVerifyWord P pk m σWord = false := by
   simp [weakVerifyWord, hbad]
@@ -199,7 +203,7 @@ private theorem isQueryBounded_inputReadingFullForger (P : PairingGroupFamily) (
 -- Concrete input-reading non-vacuity witnesses for `WithinQSDHControl`, `WithinWeakControl`,
 -- `exists_withinQSDHControl_qsdhAdversary`, `polynomiallyBounded_weakQSDHControlProfile`, and
 -- `exists_weakCma_succWithin_of_qsdhControlWithin` firing end-to-end on `inputReadingForger`.
-private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+private example (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {LD : ℕ → ℕ} (hLD : PolynomiallyBounded LD)
     (hGroup : ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ LD n)
     {εQSDH : (ℕ → ℕ) → ℕ → ControlProfile → ℝ≥0}
@@ -245,7 +249,7 @@ private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.De
 -- Positive hoisted-quantifier witness: one `(kGlue, sGlue, c, d)` tuple obtained once from
 -- `exists_weakCma_succWithin_of_qsdhControlWithin P hdeg` applies uniformly across two distinct
 -- `(setup, LD, εQSDH)` choices.
-private example (P : DecodablePairingGroupFamily) {deg : ℕ → ℕ}
+private example (P : BiDecodablePairingGroupFamily) {deg : ℕ → ℕ}
     (hdeg : ComputableInPolyTime deg encUnary encUnary)
     (setup₁ setup₂ : ℕ → PMF P.G₀.Desc) {LD₁ LD₂ : ℕ → ℕ}
     (hGroup₁ : ∀ n, ∀ desc ∈ (setup₁ n).support, (P.G₀.encDesc desc).length ≤ LD₁ n)
@@ -275,7 +279,7 @@ private example (P : DecodablePairingGroupFamily) {deg : ℕ → ℕ}
 -- Concrete instantiations of `succProbability_weakCmaGame_le_of_computesInTimeOn`,
 -- `succProbability_fullSufCmaWordGame_le_of_queryBounded`, and
 -- `succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn`.
-private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (n LD LE₀ LE₁ : ℕ)
+private example (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (n LD LE₀ LE₁ : ℕ)
     (hGroup : ∀ d ∈ (setup n).support,
       (P.G₀.encDesc d).length ≤ LD ∧
         (∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤ LE₀) ∧
@@ -292,7 +296,7 @@ private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.De
         (fullType1QSDHAdversary P.toPairingGroupFamily (fun _ => 1)
           (inputReadingFullForger P.toPairingGroupFamily)) n) +
       Game.succProbability (qsdhGame P.toPairingGroupFamily (fun _ => 1) setup
-        (fullType2QSDHAdversary P (fun _ => 1)
+        (fullType2QSDHAdversary P.toDecodablePairingGroupFamily (fun _ => 1)
           (inputReadingFullForger P.toPairingGroupFamily)) n) +
       fullCmaConcreteSlack 1
         (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n) ∧
@@ -304,7 +308,8 @@ private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.De
           (fullType1QSDHAdversary P.toPairingGroupFamily Qₛ
             (inputReadingFullForger P.toPairingGroupFamily)) n) +
         Game.succProbability (qsdhGame P.toPairingGroupFamily Qₛ setup
-          (fullType2QSDHAdversary P Qₛ (inputReadingFullForger P.toPairingGroupFamily)) n) +
+          (fullType2QSDHAdversary P.toDecodablePairingGroupFamily Qₛ
+            (inputReadingFullForger P.toPairingGroupFamily)) n) +
         fullCmaConcreteSlack (Qₛ n)
           (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n) := by
   obtain ⟨Bw, hBw1, -, hw⟩ :=
@@ -351,61 +356,63 @@ private theorem primeDecodeG1Exp_spec (d : PrimeDesc)
 
 -- Concrete finite-control and oracle-time refutations (with each polynomially bounded resource
 -- witness bound directly inside the refuted `Game.SuccWithin` statement) plus asymptotic
--- impossibility on `primeDecodablePairing`.
+-- impossibility on `biDecodablePrimePairing`.
 private example (deg : ℕ → ℕ) (setup : ℕ → PMF PrimeDesc) :
     (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ¬ Game.SuccWithin (qsdhGame primeDecodablePairing.toPairingGroupFamily deg
+      ¬ Game.SuccWithin (qsdhGame biDecodablePrimePairing.toPairingGroupFamily deg
           (fun _ => PMF.pure d7))
-        (fun n r A => r = B ∧ WithinQSDHControl primeDecodablePairing.toPairingGroupFamily n r A)
+        (fun n r A =>
+          r = B ∧ WithinQSDHControl biDecodablePrimePairing.toPairingGroupFamily n r A)
         (fun _ _ => (8 : ℝ≥0)⁻¹)) ∧
     (∃ B : ControlProfile × ControlProfile,
       PolynomiallyBounded B.1.profile ∧ PolynomiallyBounded B.2.profile ∧
-      ¬ Game.SuccWithin (weakCmaGame primeDecodablePairing setup)
-        (fun n r A => r = B ∧ WithinWeakControl primeDecodablePairing.toPairingGroupFamily n r A)
+      ¬ Game.SuccWithin (weakCmaGame biDecodablePrimePairing setup)
+        (fun n r A =>
+          r = B ∧ WithinWeakControl biDecodablePrimePairing.toPairingGroupFamily n r A)
         (fun _ _ => (1 : ℝ≥0) / 2)) ∧
     (∃ t : ℕ → ℕ, PolynomiallyBounded t ∧
-      ¬ Game.SuccWithin (fullEufCmaWordGame primeDecodablePairing setup)
+      ¬ Game.SuccWithin (fullEufCmaWordGame biDecodablePrimePairing setup)
         (fun _ r A => r = t ∧ ComputesOracleInTimeOn
-          (encProd encUnary (encFullPublicKeyWord primeDecodablePairing.toPairingGroupFamily))
+          (encProd encUnary (encFullPublicKeyWord biDecodablePrimePairing.toPairingGroupFamily))
           (encProd encNat encFullSigWord)
           (fun x => r (encProd encUnary
-            (encFullPublicKeyWord primeDecodablePairing.toPairingGroupFamily) x).length)
+            (encFullPublicKeyWord biDecodablePrimePairing.toPairingGroupFamily) x).length)
           (fun x => A x.1 x.2))
         (fun _ _ => (1 : ℝ≥0) / 2)) ∧
-    ¬ QSDHHard primeDecodablePairing.toPairingGroupFamily setup ∧
-    ¬ WeakCMA primeDecodablePairing setup ∧
-    ¬ FullEUFCMA primeDecodablePairing setup := by
+    ¬ QSDHHard biDecodablePrimePairing.toPairingGroupFamily setup ∧
+    ¬ WeakCMA biDecodablePrimePairing setup ∧
+    ¬ FullEUFCMA biDecodablePrimePairing setup := by
   obtain ⟨Bq, hBq, hq⟩ := exists_withinControlProfile_of_isPPTOn
-    (isPPT_qsdhGuessGen primeDecodablePairing.toPairingGroupFamily)
+    (isPPT_qsdhGuessGen biDecodablePrimePairing.toPairingGroupFamily)
   obtain ⟨Bw, hBw1, hBw2, hw⟩ := exists_withinWeakControl_of_isPPT
-    (isPPT_weakZeroQueryDLogForger primeDecodablePairing.toPairingGroupFamily
+    (isPPT_weakZeroQueryDLogForger biDecodablePrimePairing.toPairingGroupFamily
       computableInPolyTime_primeDecodeG1Exp)
   obtain ⟨tf, htf, hcf⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp
-    (isPPT_fullZeroQueryDLogForger primeDecodablePairing.toPairingGroupFamily
+    (isPPT_fullZeroQueryDLogForger biDecodablePrimePairing.toPairingGroupFamily
       computableInPolyTime_primeDecodeG1Exp)
   obtain ⟨cf, df, hfle⟩ := htf.exists_le
   refine ⟨⟨Bq, hBq, ?_⟩, ⟨Bw, hBw1, hBw2, ?_⟩,
     ⟨gluePoly cf df, polynomiallyBounded_gluePoly cf df, ?_⟩,
-    not_qsdhHard_of_zeroQueryDLog primeDecodablePairing.toPairingGroupFamily setup
+    not_qsdhHard_of_zeroQueryDLog biDecodablePrimePairing.toPairingGroupFamily setup
       computableInPolyTime_primeDecodeG1Exp primeDecodeG1Exp_spec,
-    not_weakCma_of_zeroQueryDLog primeDecodablePairing setup
+    not_weakCma_of_zeroQueryDLog biDecodablePrimePairing setup
       computableInPolyTime_primeDecodeG1Exp primeDecodeG1Exp_spec,
-    not_fullEufCma_of_zeroQueryDLog primeDecodablePairing setup
+    not_fullEufCma_of_zeroQueryDLog biDecodablePrimePairing setup
       computableInPolyTime_primeDecodeG1Exp primeDecodeG1Exp_spec⟩
-  · refine not_qsdh_succWithin_of_guessGen primeDecodablePairing.toPairingGroupFamily deg
+  · refine not_qsdh_succWithin_of_guessGen biDecodablePrimePairing.toPairingGroupFamily deg
       (fun _ => PMF.pure d7) (n := 0) (r := Bq) ⟨rfl, hq 0⟩ ?_
     have hsum : (∑' d' : PrimeDesc, (PMF.pure d7) d' *
-        ((primeDecodablePairing.G₀.order d' : ℝ≥0∞)⁻¹)).toNNReal = (7 : ℝ≥0)⁻¹ := by
+        ((biDecodablePrimePairing.G₀.order d' : ℝ≥0∞)⁻¹)).toNNReal = (7 : ℝ≥0)⁻¹ := by
       simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, d7]
     rw [hsum]
     norm_num
-  · exact not_weakCma_succWithin_of_zeroQueryDLog primeDecodablePairing setup
+  · exact not_weakCma_succWithin_of_zeroQueryDLog biDecodablePrimePairing setup
       primeDecodeG1Exp_spec (n := 0) (r := Bw) ⟨rfl, hw 0⟩ (by norm_num)
-  · exact not_fullEufCma_succWithin_of_zeroQueryDLog primeDecodablePairing setup
+  · exact not_fullEufCma_succWithin_of_zeroQueryDLog biDecodablePrimePairing setup
       primeDecodeG1Exp_spec (n := 0) (r := gluePoly cf df) ⟨rfl, hcf.mono hfle⟩ (by norm_num)
 
 -- Concrete non-vacuity witness for hoisted `exists_weakCma_succWithin_of_qsdhControlWithin`:
--- one `(kGlue, sGlue, c, d)` tuple on `primeDecodablePairing` is reused across two provably
+-- one `(kGlue, sGlue, c, d)` tuple on `biDecodablePrimePairing` is reused across two provably
 -- distinct setups (`d5` vs `d7`) and bounds (`ε₁ ≠ ε₂`).
 private example :
     let d5 : PrimeDesc := ⟨5, by decide⟩
@@ -416,23 +423,23 @@ private example :
     let deg : ℕ → ℕ := fun n => n + 2
     setup₁ ≠ setup₂ ∧ ε₁ ≠ ε₂ ∧
       ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        Game.SuccWithin (weakCmaGame primeDecodablePairing setup₁)
+        Game.SuccWithin (weakCmaGame biDecodablePrimePairing setup₁)
           (fun n (B : ControlProfile × ControlProfile) A =>
             stepEnvelope B.1.profile (weakCommitInputLen n (encPrime d5).length) ≤ deg n ∧
-              WithinWeakControl primeDecodablePairing.toPairingGroupFamily n B A)
+              WithinWeakControl biDecodablePrimePairing.toPairingGroupFamily n B A)
           (fun n B =>
             ε₁ n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) ∧
-        Game.SuccWithin (weakCmaGame primeDecodablePairing setup₂)
+        Game.SuccWithin (weakCmaGame biDecodablePrimePairing setup₂)
           (fun n (B : ControlProfile × ControlProfile) A =>
             stepEnvelope B.1.profile (weakCommitInputLen n (encPrime d7).length) ≤ deg n ∧
-              WithinWeakControl primeDecodablePairing.toPairingGroupFamily n B A)
+              WithinWeakControl biDecodablePrimePairing.toPairingGroupFamily n B A)
           (fun n B =>
             ε₂ n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
   let d5 : PrimeDesc := ⟨5, by decide⟩
   have hdeg : ComputableInPolyTime (fun n => n + 2) encUnary encUnary :=
     ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (.const 2)
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hSucc⟩ :=
-    exists_weakCma_succWithin_of_qsdhControlWithin primeDecodablePairing hdeg
+    exists_weakCma_succWithin_of_qsdhControlWithin biDecodablePrimePairing hdeg
   have hSetupNe : (fun _ : ℕ => PMF.pure d5) ≠ (fun _ : ℕ => PMF.pure d7) := fun h => by
     have h0 := congrArg (fun f => f 0 d5) h
     have hne : d5 ≠ d7 := by decide
@@ -442,10 +449,10 @@ private example :
       have h0 := congrArg (fun f => f 0 ⟨0, 0, fun _ => 0⟩) h
       norm_num at h0
   have hG1 : ∀ _ : ℕ, ∀ desc ∈ (PMF.pure d5).support,
-      (primeDecodablePairing.G₀.encDesc desc).length ≤ (encPrime d5).length := fun _ _ hmem =>
+      (biDecodablePrimePairing.G₀.encDesc desc).length ≤ (encPrime d5).length := fun _ _ hmem =>
     (Set.mem_singleton_iff.mp (PMF.support_pure d5 ▸ hmem)) ▸ le_rfl
   have hG2 : ∀ _ : ℕ, ∀ desc ∈ (PMF.pure d7).support,
-      (primeDecodablePairing.G₀.encDesc desc).length ≤ (encPrime d7).length := fun _ _ hmem =>
+      (biDecodablePrimePairing.G₀.encDesc desc).length ≤ (encPrime d7).length := fun _ _ hmem =>
     (Set.mem_singleton_iff.mp (PMF.support_pure d7 ▸ hmem)) ▸ le_rfl
   exact ⟨hSetupNe, hEpsNe, kGlue, sGlue, c, d, hc, hd,
     hSucc (fun _ => PMF.pure d5) hG1 (fun _ _ _ _ => Game.succProbability_le_one _),
@@ -453,7 +460,7 @@ private example :
       (fun _ _ _ _ => (Game.succProbability_le_one _).trans (by norm_num))⟩
 
 -- Negative boundary witness for the hoisted `exists_weakCma_succWithin_of_qsdhControlWithin`
--- resource predicate (including its `stepEnvelope ≤ deg n` guard): on `primeDecodablePairing`,
+-- resource predicate (including its `stepEnvelope ≤ deg n` guard): on `biDecodablePrimePairing`,
 -- `weakZeroQueryDLogForger` refutes the resulting `Game.SuccWithin` bound at `εQSDH = 0`
 -- (where `0 + weakCmaConcreteSlack 2 = 3 / 4 < 1`).
 private example (setup : ℕ → PMF PrimeDesc) (LD : ℕ → ℕ) (kGlue sGlue c d : ℕ) :
@@ -461,22 +468,175 @@ private example (setup : ℕ → PMF PrimeDesc) (LD : ℕ → ℕ) (kGlue sGlue 
     ∃ (deg : ℕ → ℕ) (Bw : ControlProfile × ControlProfile),
       ComputableInPolyTime deg encUnary encUnary ∧
       PolynomiallyBounded Bw.1.profile ∧ PolynomiallyBounded Bw.2.profile ∧
-      ¬ Game.SuccWithin (weakCmaGame primeDecodablePairing setup)
+      ¬ Game.SuccWithin (weakCmaGame biDecodablePrimePairing setup)
         (fun n (B : ControlProfile × ControlProfile) A =>
           stepEnvelope B.1.profile (weakCommitInputLen n (LD n)) ≤ deg n ∧
-            WithinWeakControl primeDecodablePairing.toPairingGroupFamily n B A)
+            WithinWeakControl biDecodablePrimePairing.toPairingGroupFamily n B A)
         (fun n B =>
           εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
   obtain ⟨Bw, hBw1, hBw2, hw⟩ := exists_withinWeakControl_of_isPPT
-    (isPPT_weakZeroQueryDLogForger primeDecodablePairing.toPairingGroupFamily
+    (isPPT_weakZeroQueryDLogForger biDecodablePrimePairing.toPairingGroupFamily
       computableInPolyTime_primeDecodeG1Exp)
   let deg : ℕ → ℕ := fun _ => stepEnvelope Bw.1.profile (weakCommitInputLen 2 (LD 2))
   refine ⟨deg, Bw, ComputableInPolyTime.const _, hBw1, hBw2, ?_⟩
-  exact not_weakCma_succWithin_of_zeroQueryDLog primeDecodablePairing setup
+  exact not_weakCma_succWithin_of_zeroQueryDLog biDecodablePrimePairing setup
     primeDecodeG1Exp_spec (n := 2) (r := Bw) ⟨le_rfl, hw 2⟩
     (by simpa only [zero_add] using weakCmaConcreteSlack_lt_one le_rfl)
 
 end PrimeDecodableWitnesses
+
+section SubgroupAndNonIdentityRegression
+
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+
+private theorem honest_weak_and_full_verifyWord (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (α x y m r : ℕ)
+    (hα : (α : ZMod (P.G₀.order d)) ≠ 0) (hy : (y : ZMod (P.G₀.order d)) ≠ 0)
+    (hxm : (x : ZMod (P.G₀.order d)) + (m : ZMod (P.G₀.order d)) ≠ 0)
+    (hden : (x : ZMod (P.G₀.order d)) + (m : ZMod (P.G₀.order d)) +
+      (y : ZMod (P.G₀.order d)) * (r : ZMod (P.G₀.order d)) ≠ 0)
+    (hr : r < P.G₀.order d) :
+    let q := P.G₀.order d
+    let g₀' := (α : ZMod q) • P.G₀.generator d
+    let pkFull : FullPublicKeyWord P.toPairingGroupFamily :=
+      ⟨d, P.G₀.encode d g₀', P.G₁.encode d ((x : ZMod q) • P.G₁.generator d),
+        P.G₁.encode d ((y : ZMod q) • P.G₁.generator d)⟩
+    let σFull := (fullSignVal g₀' (x : ZMod q) (y : ZMod q) (m : ZMod q) (r : ZMod q)).sig
+    weakVerifyWord P (weakKeyGenPair P.toPairingGroupFamily d α x).1 m
+        (weakSignWord P.toPairingGroupFamily ⟨d, α, x⟩ m) = true ∧
+      fullVerifyWord P pkFull m ⟨P.G₀.encode d σFull, r⟩ = true := by
+  let q := P.G₀.order d
+  have hg₀ne : P.G₀.encode d ((α : ZMod q) • P.G₀.generator d) ≠ P.G₀.encode d 0 :=
+    fun h => hα (P.G₀.smul_generator_injective d (by simpa using P.G₀.encode_injective d h))
+  have hvne : P.G₁.encode d ((y : ZMod q) • P.G₁.generator d) ≠ P.G₁.encode d 0 :=
+    fun h => hy (P.G₁.toFamily.smul_generator_injective d
+      (by simpa using P.G₁.encode_injective d h))
+  constructor
+  · rw [weakVerifyWord_eq_true_iff, weakSignWord_eq_encode_weakSignVal]
+    dsimp only [weakKeyGenPair]
+    rw [P.G₀.smul_encode, P.G₁.smul_encode]
+    refine ⟨P.toDecodableG₀.isElem_encode d _, P.toDecodableG₀.isElem_encode d _, hg₀ne,
+      P.G₁Dec.isElem_encode d _, ?_⟩
+    simp only [P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode,
+      (P.GT.encode_injective d).eq_iff]
+    exact weakVerify_weakSignVal (P.pair d) _ (P.G₁.generator d) hxm
+  · dsimp only [fullVerifyWord]
+    have he1 : P.isElem₀ (d, P.G₀.encode d
+        (fullSignVal ((α : ZMod q) • P.G₀.generator d)
+          (x : ZMod q) (y : ZMod q) (m : ZMod q) (r : ZMod q)).sig) = true :=
+      P.toDecodableG₀.isElem_encode d _
+    have he2 : P.isElem₀ (d, P.G₀.encode d ((α : ZMod q) • P.G₀.generator d)) = true :=
+      P.toDecodableG₀.isElem_encode d _
+    have hg₀b : (P.G₀.encode d ((α : ZMod q) • P.G₀.generator d) != P.G₀.encode d 0) = true :=
+      bne_iff_ne.mpr hg₀ne
+    have heU : P.isElem₁ (d, P.G₁.encode d ((x : ZMod q) • P.G₁.generator d)) = true :=
+      P.G₁Dec.isElem_encode d _
+    have heV : P.isElem₁ (d, P.G₁.encode d ((y : ZMod q) • P.G₁.generator d)) = true :=
+      P.G₁Dec.isElem_encode d _
+    have hvb : (P.G₁.encode d ((y : ZMod q) • P.G₁.generator d) != P.G₁.encode d 0) = true :=
+      bne_iff_ne.mpr hvne
+    simp only [decide_eq_true hr, he1, he2, hg₀b, heU, heV, hvb, Bool.true_and, P.G₁.smul_encode,
+      P.G₁.add_encode, P.pairEncoded_encode, beq_iff_eq, (P.GT.encode_injective d).eq_iff]
+    exact fullVerify_fullSignVal (P.pair d) _ (P.G₁.generator d) hden
+
+-- Positive honest execution on `biDecodablePrimePairing` (`d7`), covering both `x ≠ 0` and
+-- honest `x = 0` keys for `weakVerifyWord` and `fullVerifyWord`.
+private example :
+    let P := biDecodablePrimePairing
+    let pkFull : FullPublicKeyWord P.toPairingGroupFamily :=
+      ⟨d7, P.G₀.encode d7 ((3 : ZMod 7) • P.G₀.generator d7),
+        P.G₁.encode d7 ((2 : ZMod 7) • P.G₁.generator d7),
+        P.G₁.encode d7 ((5 : ZMod 7) • P.G₁.generator d7)⟩
+    let pkFull0 : FullPublicKeyWord P.toPairingGroupFamily :=
+      ⟨d7, P.G₀.encode d7 ((3 : ZMod 7) • P.G₀.generator d7),
+        P.G₁.encode d7 ((0 : ZMod 7) • P.G₁.generator d7),
+        P.G₁.encode d7 ((5 : ZMod 7) • P.G₁.generator d7)⟩
+    weakVerifyWord P (weakKeyGenPair P.toPairingGroupFamily d7 3 2).1 4
+        (weakSignWord P.toPairingGroupFamily ⟨d7, 3, 2⟩ 4) = true ∧
+      fullVerifyWord P pkFull 4
+        ⟨P.G₀.encode d7 (fullSignVal ((3 : ZMod 7) • P.G₀.generator d7)
+          (2 : ZMod 7) (5 : ZMod 7) (4 : ZMod 7) (1 : ZMod 7)).sig, 1⟩ = true ∧
+      weakVerifyWord P (weakKeyGenPair P.toPairingGroupFamily d7 3 0).1 1
+        (weakSignWord P.toPairingGroupFamily ⟨d7, 3, 0⟩ 1) = true ∧
+      fullVerifyWord P pkFull0 1
+        ⟨P.G₀.encode d7 (fullSignVal ((3 : ZMod 7) • P.G₀.generator d7)
+          (0 : ZMod 7) (5 : ZMod 7) (1 : ZMod 7) (1 : ZMod 7)).sig, 1⟩ = true := by
+  have h1 := honest_weak_and_full_verifyWord biDecodablePrimePairing d7 3 2 5 4 1
+    (by decide) (by decide) (by decide) (by decide) (by decide)
+  have h0 := honest_weak_and_full_verifyWord biDecodablePrimePairing d7 3 0 5 1 1
+    (by decide) (by decide) (by decide) (by decide) (by decide)
+  exact ⟨h1.1, h1.2, h0.1, h0.2⟩
+
+-- Universal negative rejections across EVERY `BiDecodablePairingGroupFamily`:
+-- (1) identity base `pk.g₀Word = encode₀ d 0` is rejected by `fullVerifyWord` and `weakVerifyWord`
+--     even on the zero signature `encode₀ d 0` and any salt `r < q`;
+-- (2) identity `pk.vWord = encode₁ d 0` is rejected by `fullVerifyWord` (closing universal salt
+--     malleability);
+-- (3) any non-subgroup `uWord` or `vWord` (`isElem₁ = false`) is rejected by both verifiers.
+private example (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (g₀W uW vW σW : List Bool) (m r : ℕ) (s : FullSigWord) :
+    fullVerifyWord P ⟨d, P.G₀.encode d 0, uW, vW⟩ m ⟨P.G₀.encode d 0, r⟩ = false ∧
+      weakVerifyWord P ⟨d, P.G₀.encode d 0, uW⟩ m (P.G₀.encode d 0) = false ∧
+      fullVerifyWord P ⟨d, g₀W, uW, P.G₁.encode d 0⟩ m s = false ∧
+      (P.isElem₁ (d, uW) = false →
+        fullVerifyWord P ⟨d, g₀W, uW, vW⟩ m s = false ∧
+          weakVerifyWord P ⟨d, g₀W, uW⟩ m σW = false) ∧
+      (P.isElem₁ (d, vW) = false →
+        fullVerifyWord P ⟨d, g₀W, uW, vW⟩ m s = false) := by
+  refine ⟨?_, ?_, ?_, fun hu => ⟨?_, ?_⟩, fun hv => ?_⟩ <;>
+    simp [fullVerifyWord, weakVerifyWord, *]
+
+-- Cofactor-2 regression on shared `cofactor2PairingFamily` covering every attack vector and
+-- honest positive contrast:
+-- (1) non-identity torsion `uWord = vWord = cofactor2TorsionWord d` zero-key forgery is rejected
+--     by `fullVerifyWord` and `weakVerifyWord`;
+-- (2) partial torsion `vWord = cofactor2TorsionWord d` under honest `(g₀', u)` is rejected by
+--     `fullVerifyWord`, eliminating `FullSUFCMA` salt malleability;
+-- (3) shifted non-subgroup keys `(cofactor2ShiftedWord d u, cofactor2ShiftedWord d v)` and
+--     `cofactor2ShiftedWord d u` are rejected by `fullVerifyWord` and `weakVerifyWord`, whereas
+--     honest subgroup keys accept valid signatures.
+private example
+    (d : Cofactor2OddPrime) (g₀' u v : ZMod d.val) (m r : ℕ) (s : FullSigWord) (σW : List Bool) :
+    let P := cofactor2PairingFamily
+    let σForge := P.G₀.encode d ((m : ZMod d.val)⁻¹ * g₀')
+    cofactor2TorsionWord d ≠ P.G₁.encode d (0 : ZMod d.val) ∧
+      cofactor2ShiftedWord d u ≠ P.G₁.encode d u ∧
+      fullVerifyWord P ⟨d, P.G₀.encode d g₀', cofactor2TorsionWord d, cofactor2TorsionWord d⟩
+        m ⟨σForge, r⟩ = false ∧
+      weakVerifyWord P ⟨d, P.G₀.encode d g₀', cofactor2TorsionWord d⟩ m σForge = false ∧
+      fullVerifyWord P ⟨d, P.G₀.encode d g₀', P.G₁.encode d u, cofactor2TorsionWord d⟩
+        m s = false ∧
+      fullVerifyWord P ⟨d, P.G₀.encode d g₀', cofactor2ShiftedWord d u, cofactor2ShiftedWord d v⟩
+        m s = false ∧
+      fullVerifyWord P ⟨d, P.G₀.encode d g₀', P.G₁.encode d u, cofactor2ShiftedWord d v⟩
+        m s = false ∧
+      weakVerifyWord P ⟨d, P.G₀.encode d g₀', cofactor2ShiftedWord d u⟩ m σW = false ∧
+      (let d5 : P.G₀.Desc := ⟨5, by decide⟩
+       let g₀' := ((2 : ℕ) : ZMod (P.G₀.order d5)) • P.G₀.generator d5
+       let pkFull : FullPublicKeyWord P.toPairingGroupFamily :=
+         ⟨d5, P.G₀.encode d5 g₀',
+           P.G₁.encode d5 (((1 : ℕ) : ZMod (P.G₀.order d5)) • P.G₁.generator d5),
+           P.G₁.encode d5 (((3 : ℕ) : ZMod (P.G₀.order d5)) • P.G₁.generator d5)⟩
+       weakVerifyWord P (weakKeyGenPair P.toPairingGroupFamily d5 2 1).1 2
+           (weakSignWord P.toPairingGroupFamily ⟨d5, 2, 1⟩ 2) = true ∧
+         fullVerifyWord P pkFull 2
+           ⟨P.G₀.encode d5 (fullSignVal g₀' ((1 : ℕ) : ZMod (P.G₀.order d5))
+             ((3 : ℕ) : ZMod (P.G₀.order d5)) ((2 : ℕ) : ZMod (P.G₀.order d5))
+             ((1 : ℕ) : ZMod (P.G₀.order d5))).sig, 1⟩ = true) := by
+  obtain ⟨htNe, ht⟩ := cofactor2TorsionWord_spec d
+  obtain ⟨hsuNe, hsu⟩ := cofactor2ShiftedWord_spec d u
+  have hsv := (cofactor2ShiftedWord_spec d v).2
+  have hhonest := honest_weak_and_full_verifyWord cofactor2PairingFamily ⟨5, by decide⟩
+    2 1 3 2 1 (by decide) (by decide) (by decide) (by decide) (by decide)
+  refine ⟨htNe, hsuNe, ?_, ?_, ?_, ?_, ?_, ?_, hhonest.1, hhonest.2⟩
+  · simp [fullVerifyWord, ht]
+  · simp [weakVerifyWord, ht]
+  · simp [fullVerifyWord, ht]
+  · simp [fullVerifyWord, hsu]
+  · simp [fullVerifyWord, hsv]
+  · simp [weakVerifyWord, hsu]
+
+end SubgroupAndNonIdentityRegression
 
 section AGMAttackWitnesses
 

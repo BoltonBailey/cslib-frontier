@@ -413,7 +413,7 @@ for any descriptor schedule `setup` with encoding length bounded by `LD` and any
 finite-control `q`-SDH bound `εQSDH`, every `WeakForger` obeying `WithinWeakControl` whose
 commit-stage step envelope fits within `deg n` has Weak-CMA success probability at most
 `εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n`. -/
-theorem exists_weakCma_succWithin_of_qsdhControlWithin (P : DecodablePairingGroupFamily)
+theorem exists_weakCma_succWithin_of_qsdhControlWithin (P : BiDecodablePairingGroupFamily)
     {deg : ℕ → ℕ} (hdeg : ComputableInPolyTime deg encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (setup : ℕ → PMF P.G₀.Desc) {LD : ℕ → ℕ},
@@ -445,7 +445,7 @@ theorem exists_weakCma_succWithin_of_qsdhControlWithin (P : DecodablePairingGrou
 t₁ (weakCommitInputLen n LD)` from a halting `ComputesInTimeOn` commit clock `t₁` without
 existential schedule unpacking (this does not bound the running time of `qsdhAdversary`). -/
 theorem succProbability_weakCmaGame_le_of_computesInTimeOn
-    (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (A : WeakForger P.toPairingGroupFamily) (n : ℕ) {LD : ℕ} {t₁ : ℕ → ℕ}
     (hGroup : ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ LD)
     (hCommit : ComputesInTimeOn (encProd encUnary P.G₀.encDesc)
@@ -514,7 +514,7 @@ length-indexed query bound `qₐ` via `fullForgerInputLen`: tracks the explicit 
 `Qₛ` without existential schedule unpacking (this does not bound the running time of
 `fullType1QSDHAdversary` or `fullType2QSDHAdversary`). -/
 theorem succProbability_fullSufCmaWordGame_le_of_queryBounded
-    (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
     (A : FullForger P.toPairingGroupFamily) (n : ℕ) {LD LE₀ LE₁ : ℕ} {qₐ : ℕ → ℕ}
     (hGroup : ∀ d ∈ (setup n).support,
       (P.G₀.encDesc d).length ≤ LD ∧
@@ -529,7 +529,7 @@ theorem succProbability_fullSufCmaWordGame_le_of_queryBounded
       Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
         (fullType1QSDHAdversary P.toPairingGroupFamily Qₛ A) n) +
       Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType2QSDHAdversary P Qₛ A) n) +
+        (fullType2QSDHAdversary P.toDecodablePairingGroupFamily Qₛ A) n) +
       fullCmaConcreteSlack (Qₛ n)
         (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n := by
   intro Qₛ
@@ -550,7 +550,7 @@ signing-query cap `Qₛ := stepEnvelope tₐ (fullForgerInputLen n LD LE₀ LE�
 `ComputesOracleInTimeOn.isQueryBounded` (this does not bound the running time of
 `fullType1QSDHAdversary` or `fullType2QSDHAdversary`). -/
 theorem succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn
-    (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
     (A : FullForger P.toPairingGroupFamily) (n : ℕ) {LD LE₀ LE₁ : ℕ} {tₐ : ℕ → ℕ}
     (hGroup : ∀ d ∈ (setup n).support,
       (P.G₀.encDesc d).length ≤ LD ∧
@@ -567,7 +567,7 @@ theorem succProbability_fullSufCmaWordGame_le_of_computesOracleInTimeOn
       Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
         (fullType1QSDHAdversary P.toPairingGroupFamily Qₛ A) n) +
       Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType2QSDHAdversary P Qₛ A) n) +
+        (fullType2QSDHAdversary P.toDecodablePairingGroupFamily Qₛ A) n) +
       fullCmaConcreteSlack (Qₛ n)
         (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal n :=
   succProbability_fullSufCmaWordGame_le_of_queryBounded
@@ -607,7 +607,7 @@ private theorem verify_zeroQueryDLog_scalar {q : ℕ} (hq : q.Prime) (xNat x : �
   ring
 
 /-- `weakZeroQueryDLogForger` wins `weakCmaGame` with exact law `PMF.pure true` (`0` messages). -/
-theorem weakCmaGame_weakZeroQueryDLogForger_eq_pure_true (P : DecodablePairingGroupFamily)
+theorem weakCmaGame_weakZeroQueryDLogForger_eq_pure_true (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
@@ -618,9 +618,9 @@ theorem weakCmaGame_weakZeroQueryDLogForger_eq_pure_true (P : DecodablePairingGr
     PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
   refine PMF.bind_eq_pure_of_forall_mem_support fun d _ => ?_
   refine PMF.bind_eq_pure_of_forall_mem_support fun ⟨pk, sk⟩ hkeys => ?_
-  obtain ⟨hpkd, -, -, -, hg₀, hu⟩ := mem_support_weakKeyGen P.toPairingGroupFamily n d hkeys
+  obtain ⟨hpkd, -, hα1, hαlt, hg₀, hu⟩ := mem_support_weakKeyGen P.toPairingGroupFamily n d hkeys
   rcases pk with ⟨d', g₀W, uW⟩
-  dsimp only at hpkd hg₀ hu
+  dsimp only at hpkd hα1 hαlt hg₀ hu
   subst d' g₀W uW
   have hq : (P.G₀.order d).Prime := P.G₀.prime_order d
   let q := P.G₀.order d
@@ -628,11 +628,19 @@ theorem weakCmaGame_weakZeroQueryDLogForger_eq_pure_true (P : DecodablePairingGr
   let mStar := (q - xNat % q + 1) % q
   have hxm : (sk.xNat : ZMod q) + (mStar : ZMod q) = 1 :=
     verify_zeroQueryDLog_scalar hq xNat sk.xNat (hExp d (sk.xNat : ZMod q))
+  have hα0 : (sk.αNat : ZMod q) ≠ 0 := by
+    intro h0
+    have hval := congrArg ZMod.val h0
+    rw [ZMod.val_natCast_of_lt hαlt, ZMod.val_zero] at hval
+    omega
+  have hg₀ne : P.G₀.encode d ((sk.αNat : ZMod q) • P.G₀.generator d) ≠ P.G₀.encode d 0 :=
+    fun h => hα0 (P.G₀.smul_generator_injective d (by simpa using P.G₀.encode_injective d h))
   have hver : weakVerifyWord P ⟨d, P.G₀.encode d ((sk.αNat : ZMod q) • P.G₀.generator d),
       P.G₁.encode d ((sk.xNat : ZMod q) • P.G₁.generator d)⟩ mStar
       (P.G₀.encode d ((sk.αNat : ZMod q) • P.G₀.generator d)) = true := by
     rw [weakVerifyWord_eq_true_iff]
-    refine ⟨P.toDecodableG₀.isElem_encode d _, P.toDecodableG₀.isElem_encode d _, ?_⟩
+    refine ⟨P.toDecodableG₀.isElem_encode d _, P.toDecodableG₀.isElem_encode d _, hg₀ne,
+      P.G₁Dec.isElem_encode d _, ?_⟩
     rw [P.G₁.smul_encode, P.G₁.add_encode, ← add_smul, hxm, one_smul]
   dsimp only [mStar, xNat, q] at hver
   exact congrArg PMF.pure hver
@@ -640,7 +648,7 @@ theorem weakCmaGame_weakZeroQueryDLogForger_eq_pure_true (P : DecodablePairingGr
 /-- Any concrete resource predicate `Within` admitting `weakZeroQueryDLogForger P decodeG1Exp`
 at `(n, r)` cannot satisfy `Game.SuccWithin (weakCmaGame P setup) Within ε` below `1` when `G₁`
 generator exponents are decodable by `decodeG1Exp`. -/
-theorem not_weakCma_succWithin_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
+theorem not_weakCma_succWithin_of_zeroQueryDLog (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
@@ -655,7 +663,7 @@ theorem not_weakCma_succWithin_of_zeroQueryDLog (P : DecodablePairingGroupFamily
   simpa [Game.succProbability] using hε
 
 /-- Asymptotic `WeakCMA` refutation whenever `G₁` generator exponents are efficiently decodable. -/
-theorem not_weakCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+theorem not_weakCma_of_zeroQueryDLog (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
@@ -737,7 +745,7 @@ theorem isPPT_fullZeroQueryDLogForger (P : PairingGroupFamily)
   rw [FullForger.IsPPT]
   realize_ppt [fullZeroQueryDLogForger]
 
-private theorem fullVerifyWord_zeroQueryDLog (P : DecodablePairingGroupFamily)
+private theorem fullVerifyWord_zeroQueryDLog (P : BiDecodablePairingGroupFamily)
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
@@ -748,9 +756,11 @@ private theorem fullVerifyWord_zeroQueryDLog (P : DecodablePairingGroupFamily)
     let x := decodeG1Exp (pk.desc, pk.uWord)
     let mStar := (q - x % q + 1) % q
     fullVerifyWord P pk mStar ⟨pk.g₀Word, 0⟩ = true := by
-  supp_cases hkeys [fullKeyGenWord] with ⟨γ, -, x, -, y, -, rfl, rfl⟩
+  supp_cases hkeys [fullKeyGenWord] with ⟨γ, hγ, x, -, y, hy, rfl, rfl⟩
   have hq : (P.G₀.order d).Prime := P.G₀.prime_order d
   let q := P.G₀.order d
+  have hγ0 : (γ : ZMod q) ≠ 0 := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hγ
+  have hy0 : (y : ZMod q) ≠ 0 := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hy
   let xNat := decodeG1Exp (d, P.G₁.smul (d, x, P.G₁.encode d (P.G₁.generator d)))
   let mStar := (q - xNat % q + 1) % q
   have hxEq : xNat = decodeG1Exp (d, P.G₁.encode d ((x : ZMod q) • P.G₁.generator d)) := by
@@ -760,16 +770,26 @@ private theorem fullVerifyWord_zeroQueryDLog (P : DecodablePairingGroupFamily)
     verify_zeroQueryDLog_scalar hq xNat x (hxEq ▸ hExp d (x : ZMod q))
   have he0 : P.isElem₀ (d, P.G₀.encode d ((γ : ZMod q) • P.G₀.generator d)) = true :=
     P.toDecodableG₀.isElem_encode d _
+  have hg₀ne : (P.G₀.encode d ((γ : ZMod q) • P.G₀.generator d) != P.G₀.encode d 0) = true :=
+    bne_iff_ne.mpr fun h =>
+      hγ0 (P.G₀.smul_generator_injective d (by simpa using P.G₀.encode_injective d h))
+  have heU : P.isElem₁ (d, P.G₁.encode d ((x : ZMod q) • P.G₁.generator d)) = true :=
+    P.G₁Dec.isElem_encode d _
+  have heV : P.isElem₁ (d, P.G₁.encode d ((y : ZMod q) • P.G₁.generator d)) = true :=
+    P.G₁Dec.isElem_encode d _
+  have hvne : (P.G₁.encode d ((y : ZMod q) • P.G₁.generator d) != P.G₁.encode d 0) = true :=
+    bne_iff_ne.mpr fun h =>
+      hy0 (P.G₁.toFamily.smul_generator_injective d (by simpa using P.G₁.encode_injective d h))
   dsimp only [mStar] at hxm
   rw [hxEq] at hxm
   dsimp only [q] at hxm
   dsimp only
-  simp only [fullVerifyWord, hq.pos, decide_true, P.G₀.smul_encode, he0, P.G₁.smul_encode,
-    P.G₁.add_encode, Bool.true_and, Nat.cast_zero, zero_smul, add_zero]
+  simp only [fullVerifyWord, hq.pos, decide_true, P.G₀.smul_encode, he0, hg₀ne, P.G₁.smul_encode,
+    heU, heV, hvne, P.G₁.add_encode, Bool.true_and, Nat.cast_zero, zero_smul, add_zero]
   rw [← add_smul, hxm, one_smul, beq_self_eq_true]
 
 /-- `fullZeroQueryDLogForger` wins `fullEufCmaWordGame` with exact law `PMF.pure true`. -/
-theorem fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true (P : DecodablePairingGroupFamily)
+theorem fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
@@ -786,7 +806,7 @@ theorem fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true (P : DecodablePa
 /-- Any concrete resource predicate `Within` admitting `fullZeroQueryDLogForger P decodeG1Exp`
 at `(n, r)` cannot satisfy `Game.SuccWithin (fullEufCmaWordGame P setup) Within ε` below `1` when
 `G₁` generator exponents are decodable by `decodeG1Exp`. -/
-theorem not_fullEufCma_succWithin_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
+theorem not_fullEufCma_succWithin_of_zeroQueryDLog (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
@@ -802,7 +822,7 @@ theorem not_fullEufCma_succWithin_of_zeroQueryDLog (P : DecodablePairingGroupFam
 
 /-- Asymptotic `FullEUFCMA` refutation whenever `G₁` generator exponents are efficiently decodable
 (which also rules out `FullSUFCMA` via `succProbability_fullEufCmaWordGame_le_sufCma`). -/
-theorem not_fullEufCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
+theorem not_fullEufCma_of_zeroQueryDLog (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ d (s : ZMod (P.G₀.order d)),

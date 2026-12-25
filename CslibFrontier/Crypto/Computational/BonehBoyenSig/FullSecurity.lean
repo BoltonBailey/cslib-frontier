@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -1304,7 +1304,7 @@ private theorem qsdhGame_fullType2QSDHAdversary_eq (P : DecodablePairingGroupFam
 
 /-! ### Concrete family-level reduction and asymptotic `QSDHHard` security -/
 
-private theorem fullSufCmaWordGameAt_le_sdh_at_desc (P : DecodablePairingGroupFamily)
+private theorem fullSufCmaWordGameAt_le_sdh_at_desc (P : BiDecodablePairingGroupFamily)
     (deg qₛ : ℕ → ℕ) (A : FullForger P.toPairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (hdeg : qₛ n ≤ deg n)
     (hA : ∀ pk : FullPublicKey P.toPairingGroupFamily d,
@@ -1313,19 +1313,20 @@ private theorem fullSufCmaWordGameAt_le_sdh_at_desc (P : DecodablePairingGroupFa
     fullSufCmaWordGameAt P A n d true ≤
       (sdhGame P.toPairingGroupFamily d (deg n)
         (fun inp => fullType1ToSDH P.toPairingGroupFamily d (deg n) (qₛ n)
-          (toTypedFullForger P n d A) inp
+          (toTypedFullForger P.toDecodablePairingGroupFamily n d A) inp
           (sampleUnitsLaw P.toPairingGroupFamily n d)
           (sampleExpLaw P.toPairingGroupFamily n d))) true +
       (sdhGame P.toPairingGroupFamily d (deg n)
         (fun inp => fullType2ToSDH P.toPairingGroupFamily d (deg n) (qₛ n)
-          (toTypedFullForger P n d A) inp
+          (toTypedFullForger P.toDecodablePairingGroupFamily n d A) inp
           (sampleExpLaw P.toPairingGroupFamily n d)
           (sampleUnitsLaw P.toPairingGroupFamily n d))) true +
       ((4 * qₛ n : ℕ) : ℝ≥0∞) * ((P.G₀.order d : ℝ≥0∞)⁻¹) +
       ((((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
   have hstep1 := succProbability_fullSufCmaWordGameAt_le_typed P A n d (qₛ n) hA
   have htyped := ENNReal.coe_le_coe.mpr (succProbability_fullSufCmaGame_le_sdh_of_laws
-    P.toPairingGroupFamily d hdeg (isQueryBounded_toTypedFullForger P n d hA)
+    P.toPairingGroupFamily d hdeg
+    (isQueryBounded_toTypedFullForger P.toDecodablePairingGroupFamily n d hA)
     (sampleUnitsLaw P.toPairingGroupFamily n d)
     (closeTo_uniform_sampleUnitsLaw P.toPairingGroupFamily n d)
     (sampleExpLaw P.toPairingGroupFamily n d) (P.G₀.closeTo_uniform_sampleExp n d))
@@ -1367,7 +1368,7 @@ supported descriptor `d ∈ (setup n).support`,
 `succProb(fullSufCmaWordGame) ≤ succProb(qsdhGame (fullType1QSDHAdversary)) +
 succProb(qsdhGame (fullType2QSDHAdversary)) + (4 * qₛ n) * E_{d ← setup n}[1 / order d] +
 (3 * qₛ n + 7) / 2 ^ n`. -/
-theorem succProbability_fullSufCmaWordGame_le (P : DecodablePairingGroupFamily)
+theorem succProbability_fullSufCmaWordGame_le (P : BiDecodablePairingGroupFamily)
     (deg qₛ : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc) (A : FullForger P.toPairingGroupFamily) (n : ℕ)
     (hdeg : qₛ n ≤ deg n)
     (hA : ∀ d ∈ (setup n).support, ∀ pk : FullPublicKey P.toPairingGroupFamily d,
@@ -1377,12 +1378,14 @@ theorem succProbability_fullSufCmaWordGame_le (P : DecodablePairingGroupFamily)
       Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
         (fullType1QSDHAdversary P.toPairingGroupFamily qₛ A) n) +
       Game.succProbability (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType2QSDHAdversary P qₛ A) n) +
+        (fullType2QSDHAdversary P.toDecodablePairingGroupFamily qₛ A) n) +
       ((4 * qₛ n : ℕ) : ℝ≥0) *
         (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal +
       (((3 * qₛ n + 7 : ℕ) : ℝ≥0) / 2 ^ n) := by
-  have h1Eq := qsdhGame_fullType1QSDHAdversary_eq P deg qₛ setup A n hdeg hA
-  have h2Eq := qsdhGame_fullType2QSDHAdversary_eq P deg qₛ setup A n hdeg hA
+  have h1Eq := qsdhGame_fullType1QSDHAdversary_eq P.toDecodablePairingGroupFamily deg qₛ setup A n
+    hdeg hA
+  have h2Eq := qsdhGame_fullType2QSDHAdversary_eq P.toDecodablePairingGroupFamily deg qₛ setup A n
+    hdeg hA
   have hguess : Game.succProbability (qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
       (qsdhGuessGen P.toPairingGroupFamily) n) =
       (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal := by
@@ -1391,7 +1394,7 @@ theorem succProbability_fullSufCmaWordGame_le (P : DecodablePairingGroupFamily)
       (qsdhGame P.toPairingGroupFamily deg setup
         (fullType1QSDHAdversary P.toPairingGroupFamily qₛ A) n) true +
       (qsdhGame P.toPairingGroupFamily deg setup
-        (fullType2QSDHAdversary P qₛ A) n) true +
+        (fullType2QSDHAdversary P.toDecodablePairingGroupFamily qₛ A) n) true +
       ((4 * qₛ n : ℕ) : ℝ≥0∞) *
         (qsdhGame P.toPairingGroupFamily (fun _ => 0) setup
           (qsdhGuessGen P.toPairingGroupFamily) n) true +
@@ -1424,7 +1427,7 @@ theorem succProbability_fullSufCmaWordGame_le (P : DecodablePairingGroupFamily)
 /-- Under the library-novel assumption `QSDHHard` for any polynomially sized parameter setup,
 word-level Full Boneh–Boyen signatures satisfy `FullSUFCMA` against all uniform strict oracle-PPT
 forgers. -/
-theorem QSDHHard.fullSufCma (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+theorem QSDHHard.fullSufCma (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (hqsdh : QSDHHard P.toPairingGroupFamily setup)
     (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
     FullSUFCMA P setup := by
@@ -1467,8 +1470,8 @@ theorem QSDHHard.fullSufCma (P : DecodablePairingGroupFamily) (setup : ℕ → P
     enc_len [encFullPublicKeyWord_apply]
   have hT1 := hqsdh qₛ hqₛ_poly (fullType1QSDHAdversary P.toPairingGroupFamily qₛ A)
     (isPPT_fullType1QSDHAdversary P.toPairingGroupFamily hqₛ_pt hA)
-  have hT2 := hqsdh qₛ hqₛ_poly (fullType2QSDHAdversary P qₛ A)
-    (isPPT_fullType2QSDHAdversary P hqₛ_pt hA)
+  have hT2 := hqsdh qₛ hqₛ_poly (fullType2QSDHAdversary P.toDecodablePairingGroupFamily qₛ A)
+    (isPPT_fullType2QSDHAdversary P.toDecodablePairingGroupFamily hqₛ_pt hA)
   have hG : Negligible fun n =>
       (∑' d : P.G₀.Desc, setup n d * ((P.G₀.order d : ℝ≥0∞)⁻¹)).toNNReal := by
     simpa only [Game.succProbability, qsdhGame_qsdhGuessGen_apply_true] using
@@ -1484,7 +1487,7 @@ theorem QSDHHard.fullSufCma (P : DecodablePairingGroupFamily) (setup : ℕ → P
 /-- Under the library-novel assumption `QSDHHard` for any polynomially sized parameter setup,
 word-level Full Boneh–Boyen signatures satisfy `FullEUFCMA` against all uniform strict oracle-PPT
 forgers (via `QSDHHard.fullSufCma` and `succProbability_fullEufCmaWordGame_le_sufCma`). -/
-theorem QSDHHard.fullEufCma (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+theorem QSDHHard.fullEufCma (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (hqsdh : QSDHHard P.toPairingGroupFamily setup)
     (hsetup : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k) :
     FullEUFCMA P setup :=
