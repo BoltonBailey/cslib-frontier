@@ -257,7 +257,7 @@ private theorem toSimState_sub1_lazy (c κ : ℕ) (sid : MulOTSID) (s : HComMulS
   dsimp only [HComMulSimWordState.toSimState]
   congr 1
   funext sid'
-  dsimp only [MulOTWordState.get]
+  dsimp only [MulOTWordState.toSession]
   rw [congrFun (lookup_cons_eq_functionUpdate sid _ s.ot.msgs) sid',
     congrFun (contains_cons_eq_functionUpdate sid s.ot.deliv) sid']
   by_cases hs : sid' = sid
@@ -265,7 +265,7 @@ private theorem toSimState_sub1_lazy (c κ : ℕ) (sid : MulOTSID) (s : HComMulS
     have hfit : fitOTMessages (mulOTLen κ) ⟨v0 :: (v1 ++ v2), v0 :: (v1 ++ v2)⟩ =
         ⟨v0 :: (v1 ++ v2), v0 :: (v1 ++ v2)⟩ := fitOTMessages_eq hvs hvs
     simp only [Function.update_self, Option.map_some, hfit]
-  · simp [Function.update_of_ne hs, MulOTWordState.get]
+  · simp [Function.update_of_ne hs, MulOTWordState.toSession]
 
 private theorem runEq_sub1_deliver (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (sF : HComMulState)
     (sp : MulSpec) (mId j : ℕ) (s : HComMulSimWordState) :
@@ -276,7 +276,7 @@ private theorem runEq_sub1_deliver (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (F
   refine runEq_ite ?_ (fun _ => ?_)
     (fun _ => runEq_sub1_back_default cap κ C sF ⟨⟨sp, mId, j⟩, .deliver⟩ s)
   · simp [sub1LazyGuard, HComMulSimWordState.toSimState, MulP0SimWord.toP0State,
-      MulOTWordState.get]
+      MulOTWordState.toSession]
   · have hch : ((s.toSimState (cap κ) κ).ot ⟨sp, mId, j⟩).ot.receiverChoice =
         s.ot.choice.lookup ⟨sp, mId, j⟩ := rfl
     rw [hch]
@@ -653,12 +653,12 @@ private theorem simEq_commitOT1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
     try (split_ifs <;> exact simEq_pure rfl)
   case some.some ch sp =>
     split_ifs
-    · have hq : (multiOTStepIn 1 ⟨⟨sp, mId, j⟩, .query⟩ (s.ot.get κ)).1 =
-          s.ot.recvOut κ ⟨sp, mId, j⟩ := by
+    · have hq : (multiOTStepIn 1 ⟨⟨sp, mId, j⟩, .query⟩ (s.ot.toSession (mulOTLen κ))).1 =
+          s.ot.recvOut (mulOTLen κ) ⟨sp, mId, j⟩ := by
         rw [ot_recvOut_eq]
         rfl
       rw [hq]
-      rcases s.ot.recvOut κ ⟨sp, mId, j⟩ with _ | (vs | _)
+      rcases s.ot.recvOut (mulOTLen κ) ⟨sp, mId, j⟩ with _ | (vs | _)
       · exact simEq_pure rfl
       · dsimp only [classifyOT]
         by_cases hlen : vs.length = mulOTLen κ

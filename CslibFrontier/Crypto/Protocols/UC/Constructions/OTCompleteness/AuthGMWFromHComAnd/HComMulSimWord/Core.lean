@@ -30,9 +30,10 @@ decoded states):
    by `encNat c`.
 2. **Split, width-normalized OT tables (`MulOTWordState`):** per-session `OTState (List Bool)`
    fields live in four separate prepend-only lists (`msgs`, `choice`, `deliv`, `abort`) without
-   storing `msgLen`, and `MulOTWordState.get` normalizes sender messages through
-   `fitOTMessages (mulOTLen κ)`. Updating one field never re-copies another field's payload, and
-   `populateP1ChoicesWord` always copies width-`mulOTLen κ` vectors.
+   storing `msgLen` (shared via `AuthGMWFromHComAnd.MulOTWord`), and `MulOTWordState.toSession`
+   normalizes sender messages through `fitOTMessages (mulOTLen κ)`. Updating one field never
+   re-copies another field's payload, and `populateP1ChoicesWord` always copies width-`mulOTLen κ`
+   vectors.
 3. **Compact party-`0` OT marker and trailing `hcom`:** `hComMulSim` never reads `p0.bits` or
    `p1.bits` and only stores all-zero pairs in `p0.otData`, so `MulP0SimWord.otStarted` tracks only
    the started `(mId, j)` pairs. `hcom : HComAndWordState` is the trailing unframed field of
@@ -160,26 +161,6 @@ dec_structure encMulP1SimWord mulP1SimWordDecoder : MulP1SimWord where
   beaverV : (Decoder.list (Decoder.nat.pair Decoder.bool)),
   outShare : (Decoder.list (Decoder.nat.pair Decoder.bool)),
   aborted : (Decoder.list Decoder.nat)
-
-/-- Split prepend-only association-list word state for `MulOTSID → FixedLenOTState` at fixed width
-`mulOTLen κ`. -/
-structure MulOTWordState : Type where
-  /-- Sender message pairs keyed by `MulOTSID`. -/
-  msgs : List (MulOTSID × OTMessages (List Bool)) := []
-  /-- Receiver choice bits keyed by `MulOTSID`. -/
-  choice : List (MulOTSID × Bool) := []
-  /-- Delivered OT session identifiers. -/
-  deliv : List MulOTSID := []
-  /-- Aborted OT session identifiers. -/
-  abort : List MulOTSID := []
-  deriving DecidableEq, Repr
-
-/-- Framed tuple encoding and total decoder for `MulOTWordState`. -/
-dec_structure encMulOTWordState mulOTWordStateDecoder : MulOTWordState where
-  msgs : (Decoder.list (mulOTSIDDecoder.pair otBitsMsgsDecoder)),
-  choice : (Decoder.list (mulOTSIDDecoder.pair Decoder.bool)),
-  deliv : (Decoder.list mulOTSIDDecoder),
-  abort : (Decoder.list mulOTSIDDecoder)
 
 /-- Association-list word state for `hComMulSimWord`, placing `hcom` last so it is unframed. -/
 structure HComMulSimWordState : Type where
@@ -408,70 +389,7 @@ dec_inductive encHonestCheckRes honestCheckResDecoder honestCheckResEquiv : Hone
         (tr.ys.getD t false)))).1
     verifyB2Step acc pb (tr.as.getD t false)) (.passed [])
 
-/-! ### `MulOTWordState` operations and `populateP1ChoicesWord` -/
-
-/-- Interpret `ot` at session `sid` as a `FixedLenOTState` of width `mulOTLen κ`, normalizing any
-stored sender messages via `fitOTMessages`. -/
-@[expose] def MulOTWordState.get (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
-    FixedLenOTState where
-  msgLen := mulOTLen κ
-  ot :=
-    { senderMsgs := (ot.msgs.lookup sid).map (fitOTMessages (mulOTLen κ))
-      receiverChoice := ot.choice.lookup sid
-      delivered := ot.deliv.contains sid
-      aborted := ot.abort.contains sid }
-
-/-- Receiver `1`'s observable output for session `sid` using `fitOTMessages`. -/
-@[expose] def MulOTWordState.recvOut (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
-    Option (OTOutput (List Bool)) :=
-  if ot.abort.contains sid then some .aborted
-  else if ot.deliv.contains sid then
-    match ot.msgs.lookup sid, ot.choice.lookup sid with
-    | some msgs, some b => some (.delivered ((fitOTMessages (mulOTLen κ) msgs).select b))
-    | _, _ => none
-  else none
-
-/-- Public `OTStatus` flags for session `sid`. -/
-@[expose] def MulOTWordState.statusOf (ot : MulOTWordState) (sid : MulOTSID) : OTStatus where
-  senderReady := (ot.msgs.lookup sid).isSome
-  receiverReady := (ot.choice.lookup sid).isSome
-  delivered := ot.deliv.contains sid
-  aborted := ot.abort.contains sid
-
-/-- Word-state counterpart of `multiOTStepIn` at security parameter `κ`. -/
-@[expose] def MulOTWordState.stepIn (κ : ℕ) (i : Fin 2)
-    (req : SubSessionInput MulOTSID (OTInput (List Bool))) (ot : MulOTWordState) :
-    Option (OTOutput (List Bool)) × MulOTWordState :=
-  if i = 0 then
-    match req.input with
-    | .send msgs =>
-      if (ot.msgs.lookup req.ssid).isNone then
-        (none, { ot with msgs := (req.ssid, fitOTMessages (mulOTLen κ) msgs) :: ot.msgs })
-      else (none, ot)
-    | .choose _ | .query => (none, ot)
-  else
-    match req.input with
-    | .choose b =>
-      if (ot.choice.lookup req.ssid).isNone then
-        (none, { ot with choice := (req.ssid, b) :: ot.choice })
-      else (none, ot)
-    | .query => (ot.recvOut κ req.ssid, ot)
-    | .send _ => (none, ot)
-
-/-- Word-state counterpart of `multiOTStepBack`. -/
-@[expose] def MulOTWordState.stepBack (q : SubSessionBackdoor MulOTSID OTBackdoor)
-    (ot : MulOTWordState) :
-    OTBackdoorReply × MulOTWordState :=
-  match q.query with
-  | .query => (.status (ot.statusOf q.ssid), ot)
-  | .deliver =>
-    if (ot.msgs.lookup q.ssid).isSome && (ot.choice.lookup q.ssid).isSome &&
-        !ot.abort.contains q.ssid then
-      (.ack, { ot with deliv := q.ssid :: ot.deliv })
-    else (.ack, ot)
-  | .abort =>
-    if !ot.deliv.contains q.ssid then (.ack, { ot with abort := q.ssid :: ot.abort })
-    else (.ack, ot)
+/-! ### `populateP1ChoicesWord` -/
 
 /-- Single-repetition body of `populateP1ChoicesWord`. -/
 @[expose] def populateP1Step (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool) (ot : MulOTWordState)
@@ -532,7 +450,7 @@ stored sender messages via `fitOTMessages`. -/
     HComMulSimState where
   hyb := { p0 := s.p0.toP0State c κ, p1 := s.p1.toP1State c }
   hcom := s.hcom.toHComAndState
-  ot := s.ot.get κ
+  ot := s.ot.toSession (mulOTLen κ)
   chal1Data mId j := (s.chal1Data.lookup (mId, j)).map fun t => (t.es, t.ys, t.as)
   chal2Data mId j := (s.chal2Data.lookup (mId, j)).map fun t => (t.es, t.ys, t.as)
 
@@ -703,7 +621,7 @@ stored sender messages via `fitOTMessages`. -/
   match subQ with
   | .inl (i, x) =>
     if i ∈ C then
-      let r := s.ot.stepIn κ i x
+      let r := s.ot.stepIn (mulOTLen κ) true i x
       pure (.inl r.1, { s with ot := r.2 })
     else pure (.inl none, s)
   | .inr bq => simSub1BackWord c κ C bq s
@@ -739,7 +657,7 @@ stored sender messages via `fitOTMessages`. -/
       let zsU := List.replicate L false
       let h1 := commitZerosRangeWord 0 (slotMaskR c κ mId j 0) (2 * K) s.hcom
       let h2 := commitZerosRangeWord 0 (slotMaskU c κ mId j 0) L h1
-      let ot' := (s.ot.stepIn κ 0 ⟨⟨sp, mId, j⟩, .send ⟨zsU, zsU⟩⟩).2
+      let ot' := (s.ot.stepIn (mulOTLen κ) true 0 ⟨⟨sp, mId, j⟩, .send ⟨zsU, zsU⟩⟩).2
       { s with p0 := { s.p0 with otStarted := (mId, j) :: s.p0.otStarted }, hcom := h2, ot := ot' }
     | none => s
   else s
@@ -902,7 +820,7 @@ stored sender messages via `fitOTMessages`. -/
     match extractMulReq r 1 with
     | some sp =>
       if sp.inBounds c then
-        let ot' := (s.ot.stepIn κ 1 ⟨⟨sp, mId, j⟩, .choose false⟩).2
+        let ot' := (s.ot.stepIn (mulOTLen κ) true 1 ⟨⟨sp, mId, j⟩, .choose false⟩).2
         let p1' := { s.p1 with
           req := (mId, sp) :: s.p1.req
           choice := ((mId, j), false) :: s.p1.choice }
@@ -921,7 +839,7 @@ stored sender messages via `fitOTMessages`. -/
       (s.p1.choice.lookup (mId, j)).isSome then
     match reqGet c s.p1.req mId with
     | some sp =>
-      match classifyOT L (s.ot.recvOut κ ⟨sp, mId, j⟩) with
+      match classifyOT L (s.ot.recvOut L ⟨sp, mId, j⟩) with
       | .opened true =>
         let zs := List.replicate L false
         let h1 := (s.hcom.stepInput 1 (.commit (slotChoiceC c κ mId j) false)).2

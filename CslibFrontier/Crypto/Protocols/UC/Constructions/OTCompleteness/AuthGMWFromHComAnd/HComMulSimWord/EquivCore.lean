@@ -64,8 +64,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 
 open Cslib.BitString
-open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate contains_cons_eq_functionUpdate
-  lookup_pair_cons_eq_functionUpdate)
+open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate lookup_pair_cons_eq_functionUpdate)
 
 /-! ### Reachable invariant on `HComMulState` -/
 
@@ -523,110 +522,53 @@ theorem verifyB2SimWord_eq (c κ mId j : ℕ) (tr : ChalTriple) (k : ℕ)
 
 /-! ### `MulOTWordState`, `populateP1ChoicesWord`, and `toSimState_init` -/
 
-/-- `MulOTWordState.recvOut` agrees with `(ot.get κ sid).ot.receiverOutput`. -/
+/-- `MulOTWordState.recvOut` agrees with `(ot.toSession (mulOTLen κ) sid).ot.receiverOutput`. -/
 theorem ot_recvOut_eq (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
-    ot.recvOut κ sid = (ot.get κ sid).ot.receiverOutput := by
-  dsimp only [MulOTWordState.recvOut, MulOTWordState.get, OTState.receiverOutput]
-  cases ot.msgs.lookup sid <;> cases ot.choice.lookup sid <;> simp
+    ot.recvOut (mulOTLen κ) sid = (ot.toSession (mulOTLen κ) sid).ot.receiverOutput :=
+  MulOTWordState.recvOut_eq_receiverOutput (mulOTLen κ) ot sid
 
-/-- `MulOTWordState.stepIn` commutes with `MulOTWordState.get κ` against `multiOTStepIn`. -/
+/-- `MulOTWordState.stepIn` commutes with `MulOTWordState.toSession (mulOTLen κ)` against
+`multiOTStepIn`. -/
 theorem ot_stepIn_eq (κ : ℕ) (i : Fin 2)
     (req : SubSessionInput MulOTSID (OTInput (List Bool))) (ot : MulOTWordState) :
-    ((ot.stepIn κ i req).1, (ot.stepIn κ i req).2.get κ) =
-      multiOTStepIn i req (ot.get κ) := by
-  dsimp only [MulOTWordState.stepIn, multiOTStepIn, fotFixedLenInput]
-  by_cases hi : i = 0
-  · simp only [hi, ↓reduceIte]
-    cases req.input with
-    | choose _ | query => simp [Function.update_eq_self]
-    | send msgs =>
-      have hn : (ot.get κ req.ssid).ot.senderMsgs.isNone = (ot.msgs.lookup req.ssid).isNone := by
-        simp [MulOTWordState.get]
-      rw [hn]
-      split_ifs
-      · refine Prod.ext rfl (funext fun sid' => ?_)
-        dsimp only [MulOTWordState.get]
-        rw [congrFun (lookup_cons_eq_functionUpdate req.ssid _ ot.msgs) sid']
-        by_cases hs : sid' = req.ssid
-        · subst hs
-          simp only [Function.update_self, Option.map_some]
-          rw [fitOTMessages_eq (length_fitOTMessages_m₀ _ _) (length_fitOTMessages_m₁ _ _)]
-        · simp [Function.update_of_ne hs, MulOTWordState.get]
-      · simp [Function.update_eq_self]
-  · simp only [hi, ↓reduceIte]
-    cases req.input with
-    | send _ => simp [Function.update_eq_self]
-    | query => simp [ot_recvOut_eq, Function.update_eq_self]
-    | choose b =>
-      have hn : (ot.get κ req.ssid).ot.receiverChoice.isNone =
-          (ot.choice.lookup req.ssid).isNone := rfl
-      rw [hn]
-      split_ifs
-      · refine Prod.ext rfl (funext fun sid' => ?_)
-        dsimp only [MulOTWordState.get]
-        rw [congrFun (lookup_cons_eq_functionUpdate req.ssid b ot.choice) sid']
-        by_cases hs : sid' = req.ssid <;> simp [Function.update, hs, MulOTWordState.get]
-      · simp [Function.update_eq_self]
+    ((ot.stepIn (mulOTLen κ) true i req).1,
+        (ot.stepIn (mulOTLen κ) true i req).2.toSession (mulOTLen κ)) =
+      multiOTStepIn i req (ot.toSession (mulOTLen κ)) :=
+  MulOTWordState.stepIn_toSession (mulOTLen κ) true i req ot
 
 /-- Reply projection of `ot_stepIn_eq`. -/
 theorem ot_stepIn_fst (κ : ℕ) (i : Fin 2)
     (req : SubSessionInput MulOTSID (OTInput (List Bool))) (ot : MulOTWordState) :
-    (ot.stepIn κ i req).1 = (multiOTStepIn i req (ot.get κ)).1 :=
+    (ot.stepIn (mulOTLen κ) true i req).1 =
+      (multiOTStepIn i req (ot.toSession (mulOTLen κ))).1 :=
   congrArg Prod.fst (ot_stepIn_eq κ i req ot)
 
 /-- State projection of `ot_stepIn_eq`. -/
 theorem ot_stepIn_snd (κ : ℕ) (i : Fin 2)
     (req : SubSessionInput MulOTSID (OTInput (List Bool))) (ot : MulOTWordState) :
-    (ot.stepIn κ i req).2.get κ = (multiOTStepIn i req (ot.get κ)).2 :=
+    (ot.stepIn (mulOTLen κ) true i req).2.toSession (mulOTLen κ) =
+      (multiOTStepIn i req (ot.toSession (mulOTLen κ))).2 :=
   congrArg Prod.snd (ot_stepIn_eq κ i req ot)
 
-/-- `MulOTWordState.stepBack` commutes with `MulOTWordState.get κ` against `multiOTStepBack`. -/
+/-- `MulOTWordState.stepBack` commutes with `MulOTWordState.toSession (mulOTLen κ)` against
+`multiOTStepBack`. -/
 theorem ot_stepBack_eq (κ : ℕ) (q : SubSessionBackdoor MulOTSID OTBackdoor)
     (ot : MulOTWordState) :
-    ((ot.stepBack q).1, (ot.stepBack q).2.get κ) = multiOTStepBack q (ot.get κ) := by
-  dsimp only [MulOTWordState.stepBack, multiOTStepBack, fotFixedLenBackdoor]
-  cases q.query with
-  | query =>
-    refine Prod.ext ?_ (Function.update_eq_self _ _).symm
-    simp [MulOTWordState.statusOf, MulOTWordState.get, OTState.status]
-  | deliver =>
-    dsimp only
-    have hg : ((ot.get κ q.ssid).ot.senderMsgs.isSome &&
-        (ot.get κ q.ssid).ot.receiverChoice.isSome && !(ot.get κ q.ssid).ot.aborted) =
-        ((ot.msgs.lookup q.ssid).isSome && (ot.choice.lookup q.ssid).isSome &&
-          !ot.abort.contains q.ssid) := by
-      simp [MulOTWordState.get]
-    rw [hg]
-    by_cases h : ((ot.msgs.lookup q.ssid).isSome && (ot.choice.lookup q.ssid).isSome &&
-        !ot.abort.contains q.ssid) = true
-    · simp only [h, ↓reduceIte]
-      refine Prod.ext rfl (funext fun sid' => ?_)
-      dsimp only [MulOTWordState.get]
-      rw [congrFun (contains_cons_eq_functionUpdate q.ssid ot.deliv) sid']
-      by_cases hs : sid' = q.ssid <;> simp [Function.update, hs, MulOTWordState.get]
-    · simp only [h, Bool.false_eq_true, ↓reduceIte, Function.update_eq_self]
-  | abort =>
-    dsimp only
-    have hd : (ot.get κ q.ssid).ot.delivered = ot.deliv.contains q.ssid := rfl
-    rw [hd]
-    by_cases h : (!ot.deliv.contains q.ssid) = true
-    · simp only [h, ↓reduceIte]
-      refine Prod.ext rfl (funext fun sid' => ?_)
-      dsimp only [MulOTWordState.get]
-      rw [congrFun (contains_cons_eq_functionUpdate q.ssid ot.abort) sid']
-      by_cases hs : sid' = q.ssid <;> simp [Function.update, hs, MulOTWordState.get]
-    · simp only [h, Bool.false_eq_true, ↓reduceIte, Function.update_eq_self]
+    ((ot.stepBack q).1, (ot.stepBack q).2.toSession (mulOTLen κ)) =
+      multiOTStepBack q (ot.toSession (mulOTLen κ)) :=
+  MulOTWordState.stepBack_toSession (mulOTLen κ) q ot
 
 /-- Reply projection of `ot_stepBack_eq`. -/
 theorem ot_stepBack_fst (κ : ℕ) (q : SubSessionBackdoor MulOTSID OTBackdoor)
     (ot : MulOTWordState) :
-    (ot.stepBack q).1 = (multiOTStepBack q (ot.get κ)).1 :=
+    (ot.stepBack q).1 = (multiOTStepBack q (ot.toSession (mulOTLen κ))).1 :=
   congrArg Prod.fst (ot_stepBack_eq κ q ot)
 
 /-- State projection of `ot_stepBack_eq`. -/
 theorem ot_stepBack_snd (κ : ℕ) (q : SubSessionBackdoor MulOTSID OTBackdoor)
     (ot : MulOTWordState) :
-    (ot.stepBack q).2.get κ = (multiOTStepBack q (ot.get κ)).2 :=
+    (ot.stepBack q).2.toSession (mulOTLen κ) =
+      (multiOTStepBack q (ot.toSession (mulOTLen κ))).2 :=
   congrArg Prod.snd (ot_stepBack_eq κ q ot)
 
 /-- `populateP1ChoicesWord` abstracts to `populateP1Choices`. -/
@@ -634,14 +576,15 @@ theorem populateP1ChoicesWord_eq (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool
     (ot : MulOTWordState) (k : ℕ) (st : MulP1SimWord × HComAndWordState) :
     let r := populateP1ChoicesWord c κ mId sp cs ot k st
     (r.1.toP1State c, r.2.toHComAndState) =
-      populateP1Choices c κ mId sp cs (ot.get κ) k (st.1.toP1State c, st.2.toHComAndState) := by
+      populateP1Choices c κ mId sp cs (ot.toSession (mulOTLen κ)) k
+        (st.1.toP1State c, st.2.toHComAndState) := by
   induction k with
   | zero => rfl
   | succ k ih =>
     dsimp only [populateP1ChoicesWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
       populateP1Choices, ← ih]
-    dsimp only [populateP1Step, MulOTWordState.get, OTMessages.select]
+    dsimp only [populateP1Step, MulOTWordState.toSession, OTMessages.select]
     cases ot.msgs.lookup ⟨sp, mId, k⟩ <;>
       exact Prod.ext
         (by simp only [MulP1SimWord.toP1State, lookup_pair_cons_eq_functionUpdate,
@@ -652,12 +595,14 @@ theorem populateP1ChoicesWord_eq (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool
             HComAndWordState.toHComAndState_setBankBit]
           rfl)
 
-/-- `sampleOrPure` on `deriveA?` agrees with `sampleOrDeriveA` on `ot.get κ sid`. -/
+/-- `sampleOrPure` on `deriveA?` agrees with `sampleOrDeriveA` on `ot.toSession (mulOTLen κ) sid`.
+-/
 theorem sampleOrPure_deriveA?_eq (κ vShift : ℕ) (C : Finset (Fin 2))
     (ot : MulOTWordState) (sid : MulOTSID) (es ys : List Bool) :
     sampleOrPure (mulCheckReps κ) (deriveA? κ vShift C ot sid es ys) =
-      sampleOrDeriveA (mulCheckReps κ) vShift C (ot.get κ sid) es ys := by
-  dsimp only [sampleOrPure, deriveA?, sampleOrDeriveA, MulOTWordState.get, OTState.receiverOutput]
+      sampleOrDeriveA (mulCheckReps κ) vShift C (ot.toSession (mulOTLen κ) sid) es ys := by
+  dsimp only [sampleOrPure, deriveA?, sampleOrDeriveA, MulOTWordState.toSession,
+    OTState.receiverOutput]
   by_cases h1 : (1 : Fin 2) ∈ C <;> cases hd : ot.deliv.contains sid <;>
     cases ha : ot.abort.contains sid <;> cases hc : ot.choice.lookup sid <;>
     cases hm : ot.msgs.lookup sid <;> simp [h1, deriveA_eq]
@@ -666,7 +611,7 @@ theorem sampleOrPure_deriveA?_eq (κ vShift : ℕ) (C : Finset (Fin 2))
 theorem toSimState_init (c κ : ℕ) :
     (HComMulSimWordState.init c κ).toSimState c κ = HComMulSimState.init c κ := by
   dsimp only [HComMulSimWordState.toSimState, HComMulSimWordState.init, HComMulSimState.init,
-    MulP0SimWord.toP0State, MulP1SimWord.toP1State, MulOTWordState.get, reqGet]
+    MulP0SimWord.toP0State, MulP1SimWord.toP1State, MulOTWordState.toSession, reqGet]
   simp only [HComAndWordState.toHComAndState_init, List.lookup_nil, List.contains_nil,
     Bool.false_eq_true, ↓reduceIte, Option.map_none]
   rfl

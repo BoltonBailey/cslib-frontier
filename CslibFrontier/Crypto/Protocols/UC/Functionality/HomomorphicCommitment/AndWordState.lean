@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -68,6 +69,9 @@ laws, polytime certificates, and encoded-state growth bounds for downstream exte
   `fHComAnd`.
 * `Cslib.Crypto.Protocols.UC.fHComAndWord_isPPT`: uniform strict-PPT certificate for
   `fHComAndWord`.
+* `Cslib.Crypto.Protocols.UC.fHComAndWord_exists_linear_cert`: uniform strict-PPT certificate for
+  `corruptRouter C ((fHComAndWord cap).toProtocol κ C)` with explicit linear-in-request reply and
+  encoded-state growth bounds.
 
 ## Scope and guarantees
 
@@ -1284,17 +1288,14 @@ theorem length_encHComAndWordState_reply_stepBackdoor_le (q : HComAndBackdoor)
     dsimp only [HComAndWordState.stepBackdoor]
     cases s.slot _ _ <;> simp only [encOption_none, List.length_nil, Nat.zero_le]
 
-/-- In the word-port UC model over `(hcomAndPartyPort, hcomAndBackPort)`, `fHComAndWord cap` is
-uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
-`encNat`. -/
-theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort := by
+private noncomputable def fHComAndWordCert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComAndWord cap).PPTCertificate hcomAndPartyPort hcomAndBackPort :=
   have hinit : ComputableInPolyTime
       (fun p : ℕ × Finset (Fin 2) => HComAndWordState.init (cap p.1))
       (encProd encUnary (encFinite (Finset (Fin 2)))) encHComAndWordState := by
     realize_ppt [HComAndWordState.init, HCom2WordState.init, HComWordState.init]
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder hcomAndWordStateDecoder
+  { stateCodec := WordCodec.ofDecoder hcomAndWordStateDecoder
     init := (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => by
       dsimp only [fHComAndWord]
       simp only [map_pure]
@@ -1325,7 +1326,62 @@ theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
       obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
       exact (length_encHComAndWordState_stepBackdoor_le _ s).trans (by
         dsimp only
-        omega) }⟩
+        omega) }
+
+/-- In the word-port UC model over `(hcomAndPartyPort, hcomAndBackPort)`, `fHComAndWord cap` is
+uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
+`encNat`. -/
+theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort :=
+  ⟨fHComAndWordCert hcap⟩
+
+/-- Uniform strict-PPT certificate for `corruptRouter C ((fHComAndWord cap).toProtocol κ C)` with
+explicit linear-in-request reply and encoded-state growth bounds for downstream
+`PPTCertificate.isPPT_comp_of_steady` consumers. -/
+theorem fHComAndWord_exists_linear_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComAndWord cap).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomAndPartyPort (WordPort.sum hcomAndPartyPort hcomAndBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComAndInput HComAndOutput (RoutedNetQ 2 HComAndInput HComAndBackdoor)
+          (RoutedNetR HComAndOutput (Option HComAndOutput)) q ×
+          ((fHComAndWord cap).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComAndWord cap).toProtocol p.secParam p.corrupted)).handle q).run s)) →
+        ((WordInterface.protocol hcomAndPartyPort
+            (WordPort.sum hcomAndPartyPort hcomAndBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 := by
+  have hparty := WordPort.computable_partyIndex (n := 2)
+    (WordPort.ofDecoder hcomAndInputDecoder hcomAndOutputDecoder)
+  refine ⟨(fHComAndWordCert hcap).toProtocol.routeCorrupt hparty, fun p q s y hy => ?_⟩
+  have hb := routeCorrupt_step_bounds ((fHComAndWord cap).toProtocol p.secParam p.corrupted)
+    p.corrupted WordInterface.empty p.replyBound hcomAndPartyPort hcomAndBackPort
+    (fun s => (encHComAndWordState s).length) (fun L => 32 * L + 192)
+    (fun _ => by omega) (by decide) hy
+    (fun i x _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComAndWord, StateT.run] at hr
+      rw [ProbOracleComp.sample_pure] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
+      exact ⟨le_trans (length_encHComAndWordState_reply_stepInput_le (i, x) s) (by omega),
+        le_trans (length_encHComAndWordState_stepInput_le (i, x) s) (by omega)⟩)
+    (fun bq _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComAndWord, StateT.run,
+        Functor.map, StateT.map] at hr
+      rw [ProbOracleComp.sample_pure] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
+      exact ⟨le_trans (length_encHComAndWordState_reply_stepBackdoor_le bq s) (by omega),
+        le_trans (length_encHComAndWordState_stepBackdoor_le bq s) (by omega)⟩)
+  exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
+    hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
 end Cslib.Crypto.Protocols.UC
 
