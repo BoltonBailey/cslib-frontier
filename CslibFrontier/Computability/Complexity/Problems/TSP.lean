@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -59,6 +60,7 @@ with fewer than three vertices have no Hamiltonian cycle and are mapped to a fix
 
 ## Main results
 
+* `Cslib.Complexity.TSP.dist_le_listMax`: every matrix entry is at most the nested `listMax`.
 * `Cslib.Complexity.TSP.tourLength_eq_sum`: the tour length as a sum over the positions of the
   tour.
 * `Cslib.Complexity.TSP.computableInPolyTime_tourLength`: tour lengths are polynomial-time.
@@ -117,6 +119,18 @@ matrices charges zero for missing entries. An absent entry permits a free trip. 
   {x | ∃ p : List ℕ, p.Perm (List.range x.dist.length) ∧ TSP.tourLength x.dist p ≤ x.bound}
 
 namespace TSP
+
+/-- Every entry `dist D i j` is at most the nested `listMax` over the rows of `D`. -/
+theorem dist_le_listMax (D : List (List ℕ)) (i j : ℕ) :
+    dist D i j ≤ listMax (listMax id) D := by
+  unfold dist
+  simp_rw [List.getD_eq_getElem?_getD]
+  rcases h1 : D[i]? with _ | row
+  · simp
+  · rcases h2 : row[j]? with _ | a
+    · simp [h2]
+    · simpa [h2] using (le_listMax (f := id) (List.mem_of_getElem? h2)).trans
+        (le_listMax (f := listMax id) (List.mem_of_getElem? h1))
 
 /-- The tour length as a sum over the positions of the tour: with `q = p ++ p.take 1`, the tour
 with its first city repeated at the end, position `k` pays the distance from entry `k` of `q` to

@@ -204,19 +204,26 @@ structurally valid, their vertex sets are pairwise disjoint, and they cover all 
 
 /-! ### Partition and uniqueness helpers -/
 
+/-- Two top-level positions in a partition that share a vertex must be the same index. -/
+theorem IsPartition.unique_idx {st : DualState n} (hp : st.IsPartition)
+    {i j : ℕ} (hi : i < st.topLevel.length) (hj : j < st.topLevel.length)
+    {v : Fin n} (hv₁ : v ∈ st.topLevel[i].blossom.verts)
+    (hv₂ : v ∈ st.topLevel[j].blossom.verts) : i = j := by
+  by_contra hij
+  rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
+  · exact Finset.disjoint_left.mp
+      (List.pairwise_iff_getElem.mp hp.2.1 i j hi hj hlt) hv₁ hv₂
+  · exact Finset.disjoint_left.mp
+      (List.pairwise_iff_getElem.mp hp.2.1 j i hj hi hgt) hv₂ hv₁
+
 theorem IsPartition.unique_of_mem {st : DualState n} (hp : st.IsPartition)
     {lb₁ lb₂ : LabeledBlossom n} (h₁ : lb₁ ∈ st.topLevel) (h₂ : lb₂ ∈ st.topLevel)
     {v : Fin n} (hv₁ : v ∈ lb₁.blossom.verts) (hv₂ : v ∈ lb₂.blossom.verts) :
     lb₁ = lb₂ := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp h₁
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp h₂
-  by_contra hne
-  have hij : i ≠ j := fun h => hne (by subst h; rfl)
-  rcases lt_or_gt_of_ne hij with hlt | hgt
-  · exact Finset.disjoint_left.mp
-      ((List.pairwise_iff_getElem.mp hp.2.1) i j hi hj hlt) hv₁ hv₂
-  · exact Finset.disjoint_left.mp
-      ((List.pairwise_iff_getElem.mp hp.2.1) j i hj hi hgt) hv₂ hv₁
+  cases hp.unique_idx hi hj hv₁ hv₂
+  rfl
 
 theorem findTop_eq_some_of_mem {st : DualState n} (hp : st.IsPartition)
     {lb : LabeledBlossom n} (hlb : lb ∈ st.topLevel) {v : Fin n} (hv : v ∈ lb.blossom.verts) :
