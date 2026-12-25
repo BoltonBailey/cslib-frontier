@@ -7,17 +7,15 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.SIS.MLKEM.Asymptotic
 import CslibFrontier.Crypto.Computational.SIS.MLKEM.CiphertextEncoding
-import CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding
+import CslibFrontier.Crypto.Computational.SIS.MLKEM.NTT
 import CslibFrontier.Crypto.Computational.SIS.MLKEM.PRFSecurity
-import CslibFrontier.Crypto.Computational.SIS.MLKEM.Security
 import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 meta import CslibFrontier.Crypto.Computational.SIS.MLKEM.CiphertextEncoding
 meta import CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding
-meta import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 meta import CslibFrontier.Crypto.Computational.SIS.MLKEM.KPKE
-import CslibFrontier.Probability.PMF
+meta import CslibFrontier.Crypto.Computational.SIS.MLKEM.NTT
+meta import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 import CslibFrontierTests.Crypto.MLKEMFixture
 
 /-!
@@ -29,6 +27,8 @@ import CslibFrontierTests.Crypto.MLKEMFixture
    byte packing for ML-KEM-512 and ML-KEM-1024.
 4. Joint satisfiability of `indCPA_kpkeIdealCoins_of_decisionModuleLWEWith` and
    `indCPA_kpkePRF_of_decisionModuleLWEWith` at modulus `1`.
+5. Compiled `@[csimp]` executable regressions for full 256-coefficient FIPS 203 NTT products
+   (`ntt`, `invNtt`, `mulNTTs`, `nttPoly`, `invNttPoly`) and large-exponent `powMod3329`.
 -/
 
 set_option linter.privateModule false
@@ -187,5 +187,55 @@ example {F : List Bool → List Bool → List Bool}
     (kpkePRF (fun _ => trivialParams) F).INDCPA :=
   indCPA_kpkePRF_of_decisionModuleLWEWith (ComputableInPolyTime.const trivialParams) hF
     (decisionModuleLWEWith_one _ _ _ _ _) (decisionModuleLWEWith_one _ _ _ _ _)
+
+/-! ### 5. Compiled FIPS 203 NTT and `powMod3329` executable regressions -/
+
+private def nttPolyA : Fin 256 → ZMod 3329 := fun i => ((i.val + 1 : ℕ) : ZMod 3329)
+private def nttPolyB : Fin 256 → ZMod 3329 := fun i => ((2 * i.val + 3 : ℕ) : ZMod 3329)
+private def nttPolyX : Fin 256 → ZMod 3329 := fun i => if i.val = 1 then 1 else 0
+private def nttPolyX255 : Fin 256 → ZMod 3329 := fun i => if i.val = 255 then 1 else 0
+
+-- Full 256-coefficient FIPS 203 NTT product via `invNtt (mulNTTs (ntt a) (ntt b))` matches both
+-- the exact butterfly list pipeline and expected prefix/total residue sums.
+#guard
+  let prod := invNtt (mulNTTs (ntt nttPolyA) (ntt nttPolyB))
+  let coeffs := List.ofFn fun i : Fin 256 => (prod i).val
+  let expected := invNttList (mulNTTsList
+    (nttList (List.ofFn fun i : Fin 256 => (nttPolyA i).val))
+    (nttList (List.ofFn fun i : Fin 256 => (nttPolyB i).val)))
+  coeffs == expected &&
+    (coeffs.take 1).sum == 2888 &&
+    (coeffs.take 2).sum == 4275 &&
+    (coeffs.take 4).sum == 7983 &&
+    coeffs.sum == 411015
+
+-- Negacyclic wrap-around `X * X^255 ≡ -1 = 3328 (mod X^256 + 1, 3329)` across all 256 coeffs.
+#guard
+  let prod := invNtt (mulNTTs (ntt nttPolyX) (ntt nttPolyX255))
+  decide (∀ i : Fin 256, prod i = if i.val = 0 then (3328 : ZMod 3329) else 0)
+
+-- Forward/inverse NTT round-trips on both `ntt`/`invNtt` and `nttPoly`/`invNttPoly`.
+#guard
+  let rt := invNtt (ntt nttPolyA)
+  decide (∀ i : Fin 256, rt i = nttPolyA i)
+#guard
+  let rt := ntt (invNtt nttPolyB)
+  decide (∀ i : Fin 256, rt i = nttPolyB i)
+#guard decide (∀ i : Fin 256, invNtt (ntt nttPolyA) i = nttPolyA i)
+#guard
+  let h768 : mlkem768.IsStandard := Or.inr (Or.inl rfl)
+  let rt : Fin 256 → ZMod 3329 := invNttPoly h768 (nttPoly h768 nttPolyA)
+  decide (∀ i : Fin 256, rt i = nttPolyA i)
+
+-- Large-exponent and boundary `powMod3329` evaluations via `Nat.powMod`.
+#guard powMod3329 0 0 == 1
+#guard powMod3329 17 0 == 1
+#guard powMod3329 0 10000000 == 0
+#guard powMod3329 17 128 == 3328
+#guard powMod3329 17 256 == 1
+#guard powMod3329 17 10000000 == 3328
+#guard powMod3329 17 (10 ^ 12) == 1
+#guard powMod3329 2 3328 == 1
+#guard powMod3329 2 10000000 == 102
 
 end CslibFrontierTests.Crypto.MLKEM

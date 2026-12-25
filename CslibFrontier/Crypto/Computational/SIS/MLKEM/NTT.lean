@@ -44,6 +44,12 @@ This module formalizes the FIPS 203 Number-Theoretic Transform `ntt` (Algorithm 
 * `Cslib.Crypto.MLKEM.nttList`, `Cslib.Crypto.MLKEM.invNttList`,
   `Cslib.Crypto.MLKEM.mulNTTsList`: fast `List ℕ` butterfly forward/inverse NTT and pointwise NTT
   multiplication.
+* `Cslib.Crypto.MLKEM.powMod3329Impl`, `Cslib.Crypto.MLKEM.nttVec`, `Cslib.Crypto.MLKEM.nttImpl`,
+  `Cslib.Crypto.MLKEM.invNttVec`, `Cslib.Crypto.MLKEM.invNttImpl`,
+  `Cslib.Crypto.MLKEM.mulNTTsVec`, `Cslib.Crypto.MLKEM.mulNTTsImpl`,
+  `Cslib.Crypto.MLKEM.nttPolyImpl`, `Cslib.Crypto.MLKEM.invNttPolyImpl`: binary modular
+  exponentiation and materialized `Vector`-backed compiler implementations of `powMod3329`, `ntt`,
+  `invNtt`, `mulNTTs`, `nttPoly`, and `invNttPoly`.
 
 ## Main results
 
@@ -58,6 +64,12 @@ This module formalizes the FIPS 203 Number-Theoretic Transform `ntt` (Algorithm 
 * `Cslib.Crypto.MLKEM.getD_nttList`, `Cslib.Crypto.MLKEM.getD_invNttList`,
   `Cslib.Crypto.MLKEM.getD_mulNTTsList`: exact agreement of the fast butterfly list evaluators with
   `ntt`, `invNtt`, and `mulNTTs`.
+* `Cslib.Crypto.MLKEM.powMod3329_eq_powMod3329Impl`, `Cslib.Crypto.MLKEM.ntt_eq_nttImpl`,
+  `Cslib.Crypto.MLKEM.invNtt_eq_invNttImpl`, `Cslib.Crypto.MLKEM.mulNTTs_eq_mulNTTsImpl`,
+  `Cslib.Crypto.MLKEM.nttPoly_eq_nttPolyImpl`, `Cslib.Crypto.MLKEM.invNttPoly_eq_invNttPolyImpl`:
+  `@[csimp]` compiler equivalences replacing `powMod3329` with `Nat.powMod` and `ntt`, `invNtt`,
+  `mulNTTs`, `nttPoly`, and `invNttPoly` with single-pass materialized butterfly `Vector`
+  evaluators.
 
 ## References
 
@@ -494,60 +506,6 @@ theorem invNtt_mulNTTs (a b : Fin 256 → ZMod 3329) :
   have h := congrArg invNtt (ntt_negacyclicMul (invNtt a) (invNtt b))
   simpa only [ntt_invNtt, invNtt_ntt] using h.symm
 
-/-! ### Standard-Parameter Wrappers (`Fin P.n → ZMod P.q`) -/
-
-/-- Equivalence transporting `Fin P.n → ZMod P.q` to `Fin 256 → ZMod 3329` for standard ML-KEM
-parameters `P.IsStandard`. -/
-@[expose] def polyToStandard {P : Params} (h : P.IsStandard) :
-    (Fin P.n → ZMod P.q) ≃ (Fin 256 → ZMod 3329) :=
-  (finCongr h.bounds.1).arrowCongr (ZMod.ringEquivCongr h.bounds.2.1).toEquiv
-
-/-- Standard-parameter FIPS 203 `NTT` on `Fin P.n → ZMod P.q`. -/
-@[expose] def nttPoly {P : Params} (h : P.IsStandard) (f : Fin P.n → ZMod P.q) :
-    Fin P.n → ZMod P.q :=
-  (polyToStandard h).symm (ntt (polyToStandard h f))
-
-/-- Standard-parameter FIPS 203 `NTT⁻¹` on `Fin P.n → ZMod P.q`. -/
-@[expose] def invNttPoly {P : Params} (h : P.IsStandard) (fhat : Fin P.n → ZMod P.q) :
-    Fin P.n → ZMod P.q :=
-  (polyToStandard h).symm (invNtt (polyToStandard h fhat))
-
-/-- Left inverse on standard parameters: `invNttPoly h (nttPoly h f) = f`. -/
-@[simp] theorem invNttPoly_nttPoly {P : Params} (h : P.IsStandard)
-    (f : Fin P.n → ZMod P.q) : invNttPoly h (nttPoly h f) = f := by
-  simp only [invNttPoly, nttPoly, Equiv.apply_symm_apply, invNtt_ntt, Equiv.symm_apply_apply]
-
-/-- Right inverse on standard parameters: `nttPoly h (invNttPoly h fhat) = fhat`. -/
-@[simp] theorem nttPoly_invNttPoly {P : Params} (h : P.IsStandard)
-    (fhat : Fin P.n → ZMod P.q) : nttPoly h (invNttPoly h fhat) = fhat := by
-  simp only [invNttPoly, nttPoly, Equiv.apply_symm_apply, ntt_invNtt, Equiv.symm_apply_apply]
-
-private theorem polyToStandard_eq_id {k η₁ η₂ du dv : ℕ}
-    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
-    (f : Fin 256 → ZMod 3329) : polyToStandard h f = f := by
-  funext idx
-  simp only [polyToStandard, Equiv.arrowCongr_apply, Function.comp_apply, ZMod.ringEquivCongr_refl,
-    RingEquiv.toEquiv_eq_coe, RingEquiv.coe_toEquiv, RingEquiv.refl_apply, finCongr_refl,
-    Equiv.refl_symm, Equiv.refl_apply]
-
-private theorem polyToStandard_symm_eq_id {k η₁ η₂ du dv : ℕ}
-    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
-    (g : Fin 256 → ZMod 3329) : (polyToStandard h).symm g = g := by
-  apply (polyToStandard h).injective
-  rw [Equiv.apply_symm_apply, polyToStandard_eq_id]
-
-/-- When `P.n = 256` and `P.q = 3329` definitionally, `nttPoly h` coincides with `ntt`. -/
-theorem nttPoly_eq_ntt {k η₁ η₂ du dv : ℕ}
-    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
-    (f : Fin 256 → ZMod 3329) : nttPoly h f = ntt f := by
-  rw [nttPoly, polyToStandard_eq_id, polyToStandard_symm_eq_id]
-
-/-- When `P.n = 256` and `P.q = 3329` definitionally, `invNttPoly h` coincides with `invNtt`. -/
-theorem invNttPoly_eq_invNtt {k η₁ η₂ du dv : ℕ}
-    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
-    (fhat : Fin 256 → ZMod 3329) : invNttPoly h fhat = invNtt fhat := by
-  rw [invNttPoly, polyToStandard_eq_id, polyToStandard_symm_eq_id]
-
 /-! ### Fast `O(n log n)` Butterfly NTT Evaluators on `List ℕ` -/
 
 /-- Modular exponentiation modulo `3329` on natural numbers for fast kernel NTT evaluation. -/
@@ -561,6 +519,25 @@ private theorem powMod3329_cast (b e : ℕ) :
   | zero => simp only [powMod3329, Nat.cast_one, pow_zero]
   | succ e ih =>
     simp only [powMod3329, ZMod.natCast_mod, Nat.cast_mul, ih, pow_succ']
+
+/-- Compiler implementation of `powMod3329` via binary square-and-multiply modular exponentiation
+(`Nat.powMod`), performing at most `Nat.log2 e + 1` squarings and at most as many modular
+multiplications modulo `3329`. -/
+def powMod3329Impl (b e : ℕ) : ℕ :=
+  Nat.powMod b e 3329
+
+/-- Proved compiler replacement of `powMod3329` by `powMod3329Impl`. -/
+@[csimp] theorem powMod3329_eq_powMod3329Impl : @powMod3329 = @powMod3329Impl := by
+  funext b e
+  have hlt : powMod3329 b e < 3329 := by
+    cases e with
+    | zero => simp only [powMod3329]; decide
+    | succ e => exact Nat.mod_lt _ (by decide)
+  have hcast : ((powMod3329 b e : ℕ) : ZMod 3329) = ((b ^ e : ℕ) : ZMod 3329) := by
+    rw [powMod3329_cast, Nat.cast_pow]
+  have hval := congrArg ZMod.val hcast
+  rw [ZMod.val_natCast_of_lt hlt, ZMod.val_natCast] at hval
+  rw [hval, powMod3329Impl, Nat.powMod_def]
 
 /-- Split the first `2 * n` entries of a residue list into even- and odd-indexed `n`-entry halves
 (zero-padding short tails) in a single linear pass. -/
@@ -1260,6 +1237,165 @@ theorem getD_mulNTTsList (a b : List ℕ) (idx : Fin 256) :
   · simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, powMod3329_cast, nttRoot, nttZeta,
       Nat.cast_ofNat]
   · simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
+
+/-! ### Materialized `Vector`-Backed `@[csimp]` Bridges for `ntt`, `invNtt`, and `mulNTTs` -/
+
+private def listToZModVec (l : List ℕ) (hl : l.length = 256) : Vector (ZMod 3329) 256 :=
+  ⟨(l.map fun x : ℕ => (x : ZMod 3329)).toArray, by simp only [List.size_toArray,
+    List.length_map, hl]⟩
+
+private theorem getElem_listToZModVec {l : List ℕ} (hl : l.length = 256) (idx : Fin 256) :
+    (listToZModVec l hl)[idx.val] = (l.getD idx.val 0 : ZMod 3329) := by
+  have hlt : idx.val < l.length := by
+    rw [hl]
+    exact idx.isLt
+  simp only [listToZModVec, Vector.getElem_mk, List.getElem_toArray, List.getElem_map,
+    List.getD_eq_getElem l 0 hlt]
+
+private theorem ofFn_zmod_val_getD (f : Fin 256 → ZMod 3329) :
+    (fun j : Fin 256 =>
+      ((List.ofFn fun i : Fin 256 => (f i).val).getD j.val 0 : ZMod 3329)) = f := by
+  funext j
+  have hlt : j.val < (List.ofFn fun i : Fin 256 => (f i).val).length := by
+    rw [List.length_ofFn]
+    exact j.isLt
+  rw [List.getD_eq_getElem _ _ hlt, List.getElem_ofFn, ZMod.natCast_zmod_val]
+
+/-- Materialized 256-entry `Vector` evaluator for `ntt`, running `nttList` once. -/
+@[noinline] def nttVec (f : Fin 256 → ZMod 3329) : Vector (ZMod 3329) 256 :=
+  listToZModVec (nttList (List.ofFn fun i : Fin 256 => (f i).val)) (length_nttList _)
+
+/-- Materialized `Vector`-backed compiler implementation of `ntt`. -/
+@[expose, macro_inline] def nttImpl (f : Fin 256 → ZMod 3329) : Fin 256 → ZMod 3329 :=
+  have v := nttVec f
+  fun idx => v[idx.val]
+
+/-- Proved compiler replacement of `ntt` by the 7-stage radix-2 butterfly implementation
+`nttImpl`. -/
+@[csimp] theorem ntt_eq_nttImpl : @ntt = @nttImpl := by
+  funext f idx
+  simpa only [nttImpl, nttVec, getElem_listToZModVec, ofFn_zmod_val_getD] using
+    (getD_nttList (List.ofFn fun i : Fin 256 => (f i).val) idx).symm
+
+/-- Materialized 256-entry `Vector` evaluator for `invNtt`, running `invNttList` once. -/
+@[noinline] def invNttVec (fhat : Fin 256 → ZMod 3329) : Vector (ZMod 3329) 256 :=
+  listToZModVec (invNttList (List.ofFn fun i : Fin 256 => (fhat i).val)) (length_invNttList _)
+
+/-- Materialized `Vector`-backed compiler implementation of `invNtt`. -/
+@[expose, macro_inline] def invNttImpl (fhat : Fin 256 → ZMod 3329) : Fin 256 → ZMod 3329 :=
+  have v := invNttVec fhat
+  fun idx => v[idx.val]
+
+/-- Proved compiler replacement of `invNtt` by the 7-stage radix-2 butterfly implementation
+`invNttImpl`. -/
+@[csimp] theorem invNtt_eq_invNttImpl : @invNtt = @invNttImpl := by
+  funext fhat idx
+  simpa only [invNttImpl, invNttVec, getElem_listToZModVec, ofFn_zmod_val_getD] using
+    (getD_invNttList (List.ofFn fun i : Fin 256 => (fhat i).val) idx).symm
+
+/-- Materialized 256-entry `Vector` evaluator for `mulNTTs`, running `mulNTTsList` once. -/
+@[noinline] def mulNTTsVec (a b : Fin 256 → ZMod 3329) : Vector (ZMod 3329) 256 :=
+  listToZModVec
+    (mulNTTsList (List.ofFn fun i : Fin 256 => (a i).val)
+      (List.ofFn fun i : Fin 256 => (b i).val))
+    (length_mulNTTsList _ _)
+
+/-- Materialized `Vector`-backed compiler implementation of `mulNTTs`. -/
+@[expose, macro_inline] def mulNTTsImpl (a b : Fin 256 → ZMod 3329) : Fin 256 → ZMod 3329 :=
+  have v := mulNTTsVec a b
+  fun idx => v[idx.val]
+
+/-- Proved compiler replacement of `mulNTTs` by the materialized implementation `mulNTTsImpl`. -/
+@[csimp] theorem mulNTTs_eq_mulNTTsImpl : @mulNTTs = @mulNTTsImpl := by
+  funext a b idx
+  simpa only [mulNTTsImpl, mulNTTsVec, getElem_listToZModVec, ofFn_zmod_val_getD] using
+    (getD_mulNTTsList (List.ofFn fun i : Fin 256 => (a i).val)
+      (List.ofFn fun i : Fin 256 => (b i).val) idx).symm
+
+/-! ### Standard-Parameter Wrappers (`Fin P.n → ZMod P.q`) -/
+
+/-- Equivalence transporting `Fin P.n → ZMod P.q` to `Fin 256 → ZMod 3329` for standard ML-KEM
+parameters `P.IsStandard`. -/
+@[expose] def polyToStandard {P : Params} (h : P.IsStandard) :
+    (Fin P.n → ZMod P.q) ≃ (Fin 256 → ZMod 3329) :=
+  (finCongr h.bounds.1).arrowCongr (ZMod.ringEquivCongr h.bounds.2.1).toEquiv
+
+/-- Standard-parameter FIPS 203 `NTT` on `Fin P.n → ZMod P.q`. -/
+@[expose] def nttPoly {P : Params} (h : P.IsStandard) (f : Fin P.n → ZMod P.q) :
+    Fin P.n → ZMod P.q :=
+  (polyToStandard h).symm (ntt (polyToStandard h f))
+
+/-- Materialized `Vector`-backed compiler implementation of `nttPoly`. -/
+@[expose, macro_inline] def nttPolyImpl {P : Params} (h : P.IsStandard) (f : Fin P.n → ZMod P.q) :
+    Fin P.n → ZMod P.q :=
+  have v := nttVec (polyToStandard h f)
+  fun idx => (ZMod.ringEquivCongr h.bounds.2.1).symm v[(finCongr h.bounds.1 idx).val]
+
+/-- Proved compiler replacement of `nttPoly` by the materialized implementation `nttPolyImpl`. -/
+@[csimp] theorem nttPoly_eq_nttPolyImpl : @nttPoly = @nttPolyImpl := by
+  funext P h f idx
+  change (ZMod.ringEquivCongr h.bounds.2.1).symm
+      (ntt (polyToStandard h f) (finCongr h.bounds.1 idx)) =
+    (ZMod.ringEquivCongr h.bounds.2.1).symm
+      (nttImpl (polyToStandard h f) (finCongr h.bounds.1 idx))
+  rw [ntt_eq_nttImpl]
+
+/-- Standard-parameter FIPS 203 `NTT⁻¹` on `Fin P.n → ZMod P.q`. -/
+@[expose] def invNttPoly {P : Params} (h : P.IsStandard) (fhat : Fin P.n → ZMod P.q) :
+    Fin P.n → ZMod P.q :=
+  (polyToStandard h).symm (invNtt (polyToStandard h fhat))
+
+/-- Materialized `Vector`-backed compiler implementation of `invNttPoly`. -/
+@[expose, macro_inline] def invNttPolyImpl {P : Params} (h : P.IsStandard)
+    (fhat : Fin P.n → ZMod P.q) : Fin P.n → ZMod P.q :=
+  have v := invNttVec (polyToStandard h fhat)
+  fun idx => (ZMod.ringEquivCongr h.bounds.2.1).symm v[(finCongr h.bounds.1 idx).val]
+
+/-- Proved compiler replacement of `invNttPoly` by the materialized implementation
+`invNttPolyImpl`. -/
+@[csimp] theorem invNttPoly_eq_invNttPolyImpl : @invNttPoly = @invNttPolyImpl := by
+  funext P h fhat idx
+  change (ZMod.ringEquivCongr h.bounds.2.1).symm
+      (invNtt (polyToStandard h fhat) (finCongr h.bounds.1 idx)) =
+    (ZMod.ringEquivCongr h.bounds.2.1).symm
+      (invNttImpl (polyToStandard h fhat) (finCongr h.bounds.1 idx))
+  rw [invNtt_eq_invNttImpl]
+
+/-- Left inverse on standard parameters: `invNttPoly h (nttPoly h f) = f`. -/
+@[simp] theorem invNttPoly_nttPoly {P : Params} (h : P.IsStandard)
+    (f : Fin P.n → ZMod P.q) : invNttPoly h (nttPoly h f) = f := by
+  simp only [invNttPoly, nttPoly, Equiv.apply_symm_apply, invNtt_ntt, Equiv.symm_apply_apply]
+
+/-- Right inverse on standard parameters: `nttPoly h (invNttPoly h fhat) = fhat`. -/
+@[simp] theorem nttPoly_invNttPoly {P : Params} (h : P.IsStandard)
+    (fhat : Fin P.n → ZMod P.q) : nttPoly h (invNttPoly h fhat) = fhat := by
+  simp only [invNttPoly, nttPoly, Equiv.apply_symm_apply, ntt_invNtt, Equiv.symm_apply_apply]
+
+private theorem polyToStandard_eq_id {k η₁ η₂ du dv : ℕ}
+    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
+    (f : Fin 256 → ZMod 3329) : polyToStandard h f = f := by
+  funext idx
+  simp only [polyToStandard, Equiv.arrowCongr_apply, Function.comp_apply, ZMod.ringEquivCongr_refl,
+    RingEquiv.toEquiv_eq_coe, RingEquiv.coe_toEquiv, RingEquiv.refl_apply, finCongr_refl,
+    Equiv.refl_symm, Equiv.refl_apply]
+
+private theorem polyToStandard_symm_eq_id {k η₁ η₂ du dv : ℕ}
+    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
+    (g : Fin 256 → ZMod 3329) : (polyToStandard h).symm g = g := by
+  apply (polyToStandard h).injective
+  rw [Equiv.apply_symm_apply, polyToStandard_eq_id]
+
+/-- When `P.n = 256` and `P.q = 3329` definitionally, `nttPoly h` coincides with `ntt`. -/
+theorem nttPoly_eq_ntt {k η₁ η₂ du dv : ℕ}
+    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
+    (f : Fin 256 → ZMod 3329) : nttPoly h f = ntt f := by
+  rw [nttPoly, polyToStandard_eq_id, polyToStandard_symm_eq_id]
+
+/-- When `P.n = 256` and `P.q = 3329` definitionally, `invNttPoly h` coincides with `invNtt`. -/
+theorem invNttPoly_eq_invNtt {k η₁ η₂ du dv : ℕ}
+    (h : ({ n := 256, q := 3329, k, η₁, η₂, du, dv } : Params).IsStandard)
+    (fhat : Fin 256 → ZMod 3329) : invNttPoly h fhat = invNtt fhat := by
+  rw [invNttPoly, polyToStandard_eq_id, polyToStandard_symm_eq_id]
 
 /-- The NTT of the unit constant polynomial `1` (`fun j => if j.val = 0 then 1 else 0`) is `1` on
 even indices and `0` on odd indices. -/
