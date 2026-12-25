@@ -76,17 +76,17 @@ steps whose existential bounds `(tapes, states, C, D)` (raising `clock` to `D`) 
   `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInControlTimeOn_pbsConcreteForkingAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkingAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.exists_withinDiscreteLogControl_pbsConcreteForkingAdversary`,
-  `succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`,
-  `exists_pbsConcreteForkingReduction_of_computesOracleInTime`,
+  `DecodablePrimeOrderGroupFamily.succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le`,
+  `DecodablePrimeOrderGroupFamily.exists_pbsConcreteForkingReduction_of_computesOracleInTime`,
   `exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime`,
-  `eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin`:
+  `DecodablePrimeOrderGroupFamily.eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin`:
   single-machine joint-input and schedule-uniform finite-control certificates, per-machine
   unblinded static-info ROM EUF-CMA forking reduction steps, and asymptotic EUF-CMA recovery under
   `WithinDiscreteLogControl`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.withinAllQueries_pbsConstGroupForger`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.wordEufCmaGame_pbsConstGroupForger_eq_one`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_wordEufCma_pbsStaticInfo_succWithin_const_group`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group`:
+  `DecodablePrimeOrderGroupFamily.wordEufCmaGame_pbsConstGroupForger_eq_one`,
+  `DecodablePrimeOrderGroupFamily.not_wordEufCma_pbsStaticInfo_succWithin_const_group`,
+  `DecodablePrimeOrderGroupFamily.not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group`:
   explicit `1`-query constant-group refutations for any error bound `< 1`.
 
 ## References
@@ -348,7 +348,7 @@ private theorem run_interpret_handler_concreteForge (F : PrimeOrderGroupFamily) 
         ((F.pbsDecodedForger d
           (concreteCoinForger machine (encBitString m) pkLen clock q n)).forge y coins)).run st =
       Prod.map (Prod.map id (fun rawSig =>
-        let sigW := decoderPbsSignatureWord.decode rawSig
+        let sigW := decodeCanonicalPbsSignatureWord rawSig
         ((y.2, reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW)), sigW))) id <$>
         (OracleComp.interpret (pbsTypedRawStep F d)
           (concreteRawProg machine pkLen q n pkz coins)).run st := by
@@ -530,7 +530,32 @@ theorem pbsConcreteError_mono (q n m : ℕ) {ε₁ ε₂ : ℝ≥0} (hε : ε₁
   rw [← NNReal.coe_le_coe, coe_pbsConcreteError, coe_pbsConcreteError]
   gcongr
 
-private theorem keyGen_length_le_of_pair_le (F : PrimeOrderGroupFamily) (n pkLen m : ℕ)
+end ConcreteSecurity
+
+/-! ### Explicit `1`-query fixed-group concrete refutation -/
+
+/-- `pbsConstGroupForger` makes at most `1` external random-oracle query on every input key word. -/
+theorem withinAllQueries_pbsConstGroupForger (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
+    (width : ℕ → ℕ) (n : ℕ) :
+    Game.WithinAllQueries n 1 (F.pbsConstGroupForger d₀ width) := by
+  intro pkz
+  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+    (ProbOracleComp.IsQueryBounded.query _)).bind fun _ => .pure _ 0
+
+end Cslib.Crypto.PrimeOrderGroupFamily
+
+namespace Cslib.Crypto.DecodablePrimeOrderGroupFamily
+
+open Cslib Cslib.Probability Cslib.Probability.ControlTime
+open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.PartiallyBlindSig
+open Cslib.Crypto.Protocols.SigmaProtocol Cslib.Crypto.Protocols.ROMSignature
+open Cslib.Crypto.PrimeOrderGroupFamily
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
+open scoped ENNReal NNReal
+
+section ConcreteSecurity
+
+private theorem keyGen_length_le_of_pair_le (F : DecodablePrimeOrderGroupFamily) (n pkLen m : ℕ)
     (d : F.Desc)
     (hpk : ∀ u v : F.Carrier d,
       (encPbsKeyPairWord (F.encode d u, F.encode d v)).length ≤ pkLen) :
@@ -547,7 +572,7 @@ calls on key-pair words up to length `pkLen` has EUF-CMA success probability at 
 `pbsConcreteError q n (width n) ε_DL`, where `ε_DL` is the success probability of
 `pbsConcreteForkingAdversary machine width clock q pkLen` on `d`. -/
 theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
-    (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
+    (F : DecodablePrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
     (n clock q pkLen : ℕ) (d : F.Desc) (hm : 2 ^ width n ≤ F.order d)
     (hpk : ∀ u v : F.Carrier d,
@@ -575,17 +600,19 @@ theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
   have hforgery := F.succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le n clock q q (width n)
     d hm (F.pbsDecodedForger d A).forge (F.callBounded_pbsDecodedForger d hcall)
     (fun pkz tape banks =>
-      pbsConcreteForkPass F machine d ((clock, q, pkLen), ⟨n, pkz, tape, banks⟩))
-    (pbsConcreteForkPairFromKey F machine width (clock, q, pkLen) n d)
+      PrimeOrderGroupFamily.pbsConcreteForkPass F.toPrimeOrderGroupFamily machine d
+        ((clock, q, pkLen), ⟨n, pkz, tape, banks⟩))
+    (PrimeOrderGroupFamily.pbsConcreteForkPairFromKey F.toPrimeOrderGroupFamily machine width
+      (clock, q, pkLen) n d)
     (fun _ _ => rfl)
     (F.pbsConcreteForkingAdversary machine width clock q pkLen n)
     (fun _ => rfl)
     (fun y tape hcoins trs htrs answers default =>
-      eval_pbsConcreteForkPass F machine n clock q pkLen d hm y tape hcoins trs (by omega)
-        answers default)
+      PrimeOrderGroupFamily.eval_pbsConcreteForkPass F.toPrimeOrderGroupFamily machine n clock q
+        pkLen d hm y tape hcoins trs (by omega) answers default)
   have hq_le : (q * (q + q) : ℝ) / F.order d ≤ q * (q + q) / 2 ^ width n :=
     div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hm)
-  rw [← NNReal.coe_le_coe, coe_pbsConcreteError, heq]
+  rw [← NNReal.coe_le_coe, PrimeOrderGroupFamily.coe_pbsConcreteError, heq]
   have hδ : ((((3 * q + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
       (3 * q + 2 : ℝ) / 2 ^ n := by push_cast; ring
   rw [hδ] at hworld
@@ -599,7 +626,7 @@ theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
   linarith
 
 /-- Per-machine unpacked concrete forking reduction step after [PointchevalStern2000],
-[BellareNeven2006], and Abe–Okamoto (CRYPTO 2000) for the unblinded static-info scheme
+[BellareNeven2006], and Abe-Okamoto (CRYPTO 2000) for the unblinded static-info scheme
 `pbsStaticInfoNativeROMScheme`.
 
 This theorem falls short of both interactive blind-signature one-more unforgeability (OMUF, left
@@ -610,7 +637,8 @@ to `D`) post-adversary. Those bounds are fixed once outside all `(n, clock, q, p
 `F.encSchnorrConcreteForkInput` while tying `machine` back to `adv`. For a single `n`-uniform
 `IsPPTOn` and `WithinDiscreteLogControl` solver under unary polynomial-time schedules, see
 `exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime`. -/
-theorem exists_pbsConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrderGroupFamily)
+theorem exists_pbsConcreteForkingReduction_of_computesOracleInTime
+    (F : DecodablePrimeOrderGroupFamily)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
     {t : ℕ → ℕ → ℕ} {adv : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)}
     (hcomp : ComputesOracleInTime (encProd encBits encBits) t adv) :
@@ -628,8 +656,9 @@ theorem exists_pbsConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrd
       ComputesInControlTimeOn F.encSchnorrConcreteForkInput encBits tapes states
         (fun ((clock, q, pkLen), (n, d, pk)) =>
           C * (n + (F.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
-        (pbsConcreteForkCore F machine width) ∧
-      IsPPTOn F.encSchnorrConcreteForkInput encBits (pbsConcreteForkCore F machine width) ∧
+        (pbsConcreteForkCore F.toPrimeOrderGroupFamily machine width) ∧
+      IsPPTOn F.encSchnorrConcreteForkInput encBits
+        (pbsConcreteForkCore F.toPrimeOrderGroupFamily machine width) ∧
       ∀ (n clock q pkLen : ℕ) (d : F.Desc),
         2 ^ width n ≤ F.order d →
         (∀ u v : F.Carrier d, (encPbsKeyPairWord (F.encode d u, F.encode d v)).length ≤ pkLen) →
@@ -654,7 +683,7 @@ theorem exists_pbsConcreteForkingReduction_of_computesOracleInTime (F : PrimeOrd
     hhalt]
 
 /-- Per-machine schedule-uniform concrete forking reduction step after [PointchevalStern2000],
-[BellareNeven2006], and Abe–Okamoto (CRYPTO 2000) for `pbsStaticInfoNativeROMScheme`.
+[BellareNeven2006], and Abe-Okamoto (CRYPTO 2000) for `pbsStaticInfoNativeROMScheme`.
 
 This theorem falls short of both interactive blind-signature OMUF (left open under `#5293`) and an
 adversary-independent finite-control oracle `Game.SuccWithin` transfer (left open under `#5285`):
@@ -665,7 +694,7 @@ post-adversary (independently of `description`), exporting a single discrete-log
 `dlAdv` certified both `IsPPTOn` (for `F.DiscreteLog`) and `WithinDiscreteLogControl n B` across
 all `n`. -/
 theorem exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime
-    (F : PrimeOrderGroupFamily) {width clock q pkLen : ℕ → ℕ}
+    (F : DecodablePrimeOrderGroupFamily) {width clock q pkLen : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hclock : ComputableInPolyTime clock encUnary encUnary)
     (hqPoly : ComputableInPolyTime q encUnary encUnary)
@@ -693,7 +722,7 @@ theorem exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime
       ComputesInControlTimeOn F.encSchnorrConcreteForkInput encBits tapes states
         (fun ((clock', q', pkLen'), (n', d', pk')) =>
           C * (n' + (F.encDesc d').length + pk'.length + clock' + q' + pkLen' + 1) ^ D)
-        (pbsConcreteForkCore F machine width) ∧
+        (pbsConcreteForkCore F.toPrimeOrderGroupFamily machine width) ∧
       IsPPTOn F.encDiscreteLogInput encBits (fun input => dlAdv input.1 input.2) ∧
       (∀ n : ℕ, F.WithinDiscreteLogControl n B dlAdv) ∧
       ∀ {description : ℕ → F.Desc},
@@ -720,7 +749,8 @@ theorem exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime
 negligible error along polynomially bounded `ControlProfile`s imply asymptotic unblinded
 static-info `ROMSignature.EUFCMA` for `pbsStaticInfoNativeROMScheme` (not interactive OMUF;
 `#5293`). -/
-theorem eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin (F : PrimeOrderGroupFamily)
+theorem eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin
+    (F : DecodablePrimeOrderGroupFamily)
     {description : ℕ → F.Desc}
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
@@ -738,21 +768,11 @@ theorem eufCma_pbsStaticInfoNativeROMScheme_of_discreteLogControlWithin (F : Pri
 
 end ConcreteSecurity
 
-/-! ### Explicit `1`-query fixed-group concrete refutation -/
-
 section ConcreteRefutation
 
-/-- `pbsConstGroupForger` makes at most `1` external random-oracle query on every input key word. -/
-theorem withinAllQueries_pbsConstGroupForger (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
-    (width : ℕ → ℕ) (n : ℕ) :
-    Game.WithinAllQueries n 1 (F.pbsConstGroupForger d₀ width) := by
-  intro pkz
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-    (ProbOracleComp.IsQueryBounded.query _)).bind fun _ => .pure _ 0
-
 /-- Exact forgery probability `1` for `pbsConstGroupForger` on constant group `d₀`. -/
-theorem wordEufCmaGame_pbsConstGroupForger_eq_one (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
-    (width : ℕ → ℕ) (n : ℕ) :
+theorem wordEufCmaGame_pbsConstGroupForger_eq_one (F : DecodablePrimeOrderGroupFamily)
+    (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ) :
     Game.succProbability (wordEufCmaGame (encBitString (width n))
       (F.pbsStaticInfoNativeROMScheme n d₀ (width n)) (F.pbsConstGroupForger d₀ width n)) = 1 :=
   Game.succProbability_eq_one_iff.mpr (F.wordEufCmaGame_pbsConstGroupForger_eq_true d₀ width n)
@@ -760,7 +780,7 @@ theorem wordEufCmaGame_pbsConstGroupForger_eq_one (F : PrimeOrderGroupFamily) (d
 /-- **Concrete fixed-group EUF-CMA refutation**: for any resource predicate `Within` satisfied at
 `(n, r)` by `pbsConstGroupForger` with error bound `ε n r < 1`, concrete `Game.SuccWithin` fails
 over any fixed constant group description `d₀`. -/
-theorem not_wordEufCma_pbsStaticInfo_succWithin_const_group (F : PrimeOrderGroupFamily)
+theorem not_wordEufCma_pbsStaticInfo_succWithin_const_group (F : DecodablePrimeOrderGroupFamily)
     (d₀ : F.Desc) (width : ℕ → ℕ) {Resource : Type*}
     {Within : ℕ → Resource →
       (ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) → Prop}
@@ -778,7 +798,8 @@ time bound, no error bound satisfying `ε n 1 < 1` at any parameter `n` holds fo
 `pbsStaticInfoNativeROMScheme` (unlike the PPT constant-group break
 `not_eufCma_pbsStaticInfo_const_group`, this runtime-unbounded break applies to arbitrary group
 schedules, instantiated here at fixed constant `d₀`). -/
-theorem not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group (F : PrimeOrderGroupFamily)
+theorem not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group
+    (F : DecodablePrimeOrderGroupFamily)
     (d₀ : F.Desc) (width : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0} {n : ℕ} (hlt : ε n 1 < 1) :
     ¬ Game.SuccWithin
         (fun forger k => wordEufCmaGame (encBitString (width k))
@@ -789,4 +810,4 @@ theorem not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group (F : PrimeOrde
 
 end ConcreteRefutation
 
-end Cslib.Crypto.PrimeOrderGroupFamily
+end Cslib.Crypto.DecodablePrimeOrderGroupFamily

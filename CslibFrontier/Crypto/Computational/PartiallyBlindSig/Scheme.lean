@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PartiallyBlindSig
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrSignature
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
@@ -52,17 +53,21 @@ security under `F.DiscreteLog` live in
 ## Main definitions
 
 * `PbsSignerCoinsWord`, `PbsBlindingCoinsWord`, `PbsCommitPairWord`, `PbsSignerRespWord`,
-  `PbsSignatureWord`, `PbsSessionInput`, `PbsVerifyInput`, and `decoderPbsSignatureWord`:
-  bit-level wire types, domain records, `enc_structure` encodings, and total signature decoder.
+  `PbsSignatureWord`, `PbsSessionInput`, `PbsVerifyInput`, `decoderPbsSignatureWord`, and
+  `decodeCanonicalPbsSignatureWord`: bit-level wire types, domain records, `enc_structure`
+  encodings, and total/canonical signature decoders.
 * `pbsSignerCommitWord`, `pbsBlindCommitWord`, `pbsBlindChallengeWord`, `pbsSignerRespondWord`,
-  `pbsViewValidWord`, `pbsUnblindWord`, `pbsReconCommitWord`, `pbsVerifyWord`: deterministic
-  word-level four-move signature operations.
+  `pbsViewValidWord`, `pbsUnblindWord`, `pbsReconCommitWord`, `pbsSigCanonical`, `pbsVerifyWord`:
+  deterministic word-level four-move signature operations and canonical scalar checks.
 * `pbsSampleSignerCoins`, `pbsSampleBlindingCoins`, `pbsIdealBlindingCoins`,
-  `pbsStaticInfoKeyGen`, `pbsSignSessionHonest`, `pbsROMVerify`: native `sampleExp` samplers and
-  interactive ROM signing/verification protocols.
+  `pbsStaticInfoKeyGen`, `pbsSignSessionHonest`,
+  `DecodablePrimeOrderGroupFamily.pbsROMVerify`: native `sampleExp` samplers and interactive ROM
+  signing/verification protocols (with subgroup validation on `pk` and `z`).
 * `pbsWordSigma`, `PbsOrWitnessRel`, `pbsWordSimulate`, `pbsWordExtract`, `pbsHashPointEmbedding`,
-  `pbsIdealWitnessKeyGen`, `pbsWordROMScheme`, `pbsStaticInfoEncodedROMScheme`,
-  `pbsStaticInfoNativeROMScheme`, `pbsDecodedForger`: static-info Word-ROM and Native-ROM interface.
+  `pbsIdealWitnessKeyGen`, `pbsWordROMScheme`, `pbsDecodedForger`,
+  `DecodablePrimeOrderGroupFamily.pbsStaticInfoEncodedROMScheme`,
+  `DecodablePrimeOrderGroupFamily.pbsStaticInfoNativeROMScheme`: static-info Word-ROM and
+  Native-ROM interface.
 
 ## Main results
 
@@ -169,6 +174,28 @@ enc_structure encPbsSignerRespWord : PbsSignerRespWord where
 /-- Encoding of `PbsSignatureWord` as `(rho, omega, sigma, delta)`. -/
 dec_structure encPbsSignatureWord decoderPbsSignatureWord : PbsSignatureWord where
   rho : Decoder.bits, omega : Decoder.bits, sigma : Decoder.bits, delta : Decoder.bits
+
+/-- Decode `raw` into a `PbsSignatureWord`, returning the non-canonical sentinel
+`⟨[false], [], [], []⟩` whenever `encPbsSignatureWord` does not round-trip to `raw`. -/
+@[expose] def decodeCanonicalPbsSignatureWord (raw : List Bool) : PbsSignatureWord :=
+  let sig := decoderPbsSignatureWord.decode raw
+  if encPbsSignatureWord sig == raw then sig else ⟨[false], [], [], []⟩
+
+/-- `decodeCanonicalPbsSignatureWord` inverts `encPbsSignatureWord`. -/
+theorem decodeCanonicalPbsSignatureWord_enc (sig : PbsSignatureWord) :
+    decodeCanonicalPbsSignatureWord (encPbsSignatureWord sig) = sig := by
+  simp only [decodeCanonicalPbsSignatureWord, Decoder.decode_enc, beq_self_eq_true, ↓reduceIte]
+
+/-- Composition polynomial-time certificate for `decodeCanonicalPbsSignatureWord`. -/
+@[fun_prop] theorem computableInPolyTime_decodeCanonicalPbsSignatureWord
+    {α : Type} {encIn : α ↪ List Bool} {raw : α → List Bool}
+    (hraw : ComputableInPolyTime raw encIn encBits) :
+    ComputableInPolyTime (fun p => decodeCanonicalPbsSignatureWord (raw p))
+      encIn encPbsSignatureWord := by
+  have henc : ComputableInPolyTime (fun s : PbsSignatureWord => encPbsSignatureWord s)
+      encPbsSignatureWord encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  realize_ppt [decodeCanonicalPbsSignatureWord]
 
 /-- Encoding of a pair `(pk, z)` or `(sk, z)` as framed bit strings. -/
 abbrev encPbsKeyPairWord : (List Bool × List Bool) ↪ List Bool :=
@@ -433,16 +460,63 @@ theorem pbsViewValidWord_eq_true_iff (d : F.Desc) (u zv : F.Carrier d)
       encIn encPbsCommitPairWord := by
   realize_ppt [pbsReconCommitWord]
 
-/-- Word-level signature scalar check `(ω + δ) ≡ eps (mod q)` for the digest `eps`. -/
-@[expose] def pbsVerifyWord (d : F.Desc) (sig : PbsSignatureWord) (eps : List Bool) : Bool :=
-  (ofBits sig.omega + ofBits sig.delta) % F.order d == ofBits eps % F.order d
+/-- Boolean check that all four scalar fields of `sig : PbsSignatureWord` satisfy
+`ofBits s < F.order d` and `(ofBits s).bits == s`. -/
+@[expose] def pbsSigCanonical (d : F.Desc) (sig : PbsSignatureWord) : Bool :=
+  (decide (ofBits sig.rho < F.order d) && ((ofBits sig.rho).bits == sig.rho)) &&
+  (decide (ofBits sig.omega < F.order d) && ((ofBits sig.omega).bits == sig.omega)) &&
+  (decide (ofBits sig.sigma < F.order d) && ((ofBits sig.sigma).bits == sig.sigma)) &&
+  (decide (ofBits sig.delta < F.order d) && ((ofBits sig.delta).bits == sig.delta))
 
-/-- `pbsVerifyWord` agrees with `ω + δ = eps` in `ZMod (F.order d)`. -/
+/-- Every canonically encoded `toPbsSignatureWord` satisfies `pbsSigCanonical`. -/
+@[simp] theorem pbsSigCanonical_toWord (d : F.Desc)
+    (sig : Protocols.PartiallyBlindSig.Signature (F.order d)) :
+    F.pbsSigCanonical d (F.toPbsSignatureWord d sig) = true := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  simp [pbsSigCanonical, toPbsSignatureWord, encScalar, encNat_apply, ofBits_bits, ZMod.val_lt]
+
+/-- `pbsSigCanonical` on `decodeCanonicalPbsSignatureWord raw` checks both canonical wire framing
+`encPbsSignatureWord sig == raw` and canonical scalar bounds/bits on `sig`. -/
+@[simp] theorem pbsSigCanonical_decodeCanonicalPbsSignatureWord (d : F.Desc) (raw : List Bool) :
+    F.pbsSigCanonical d (decodeCanonicalPbsSignatureWord raw) =
+      ((encPbsSignatureWord (decoderPbsSignatureWord.decode raw) == raw) &&
+        F.pbsSigCanonical d (decoderPbsSignatureWord.decode raw)) := by
+  dsimp only [decodeCanonicalPbsSignatureWord]
+  cases encPbsSignatureWord (decoderPbsSignatureWord.decode raw) == raw
+  · have hf : ((ofBits [false]).bits == [false]) = false := rfl
+    simp [pbsSigCanonical, hf]
+  · simp
+
+/-- Signature words formed directly from `pbsSignerRespondWord` satisfy `pbsSigCanonical`. -/
+@[simp] theorem pbsSigCanonical_pbsSignerRespondWord (d : F.Desc) (sk e : List Bool)
+    (sc : PbsSignerCoinsWord) :
+    let resp := F.pbsSignerRespondWord d sk e sc
+    F.pbsSigCanonical d ⟨resp.r, resp.c, resp.s, resp.d⟩ = true := by
+  simp [pbsSigCanonical, pbsSignerRespondWord, ofBits_bits, Nat.mod_lt _ (F.prime_order d).pos]
+
+/-- Composition polynomial-time certificate for `pbsSigCanonical`. -/
+@[fun_prop] theorem computableInPolyTime_pbsSigCanonical {α : Type} {encIn : α ↪ List Bool}
+    {d : α → F.Desc} {sig : α → PbsSignatureWord}
+    (hd : ComputableInPolyTime d encIn F.encDesc)
+    (hsig : ComputableInPolyTime sig encIn encPbsSignatureWord) :
+    ComputableInPolyTime (fun p => F.pbsSigCanonical (d p) (sig p)) encIn encBool := by
+  have hord := F.computableInPolyTime_order
+  realize_ppt [pbsSigCanonical]
+
+/-- Word-level signature scalar check enforcing canonical `< F.order d` binary encodings on all
+four signature scalars and `(omega + delta) = eps (mod q)` for the digest `eps`. -/
+@[expose] def pbsVerifyWord (d : F.Desc) (sig : PbsSignatureWord) (eps : List Bool) : Bool :=
+  F.pbsSigCanonical d sig &&
+    ((ofBits sig.omega + ofBits sig.delta) % F.order d == ofBits eps % F.order d)
+
+/-- `pbsVerifyWord` holds iff `sig` satisfies `pbsSigCanonical` and `omega + delta = eps` in
+`ZMod (F.order d)`. -/
 theorem pbsVerifyWord_eq_true_iff (d : F.Desc) (sig : PbsSignatureWord) (eps : List Bool) :
     F.pbsVerifyWord d sig eps = true ↔
-      (F.decodePbsSignature d sig).omega + (F.decodePbsSignature d sig).delta =
-        (ofBits eps : ZMod (F.order d)) := by
-  simp only [pbsVerifyWord, decodePbsSignature, beq_iff_eq,
+      F.pbsSigCanonical d sig = true ∧
+        (F.decodePbsSignature d sig).omega + (F.decodePbsSignature d sig).delta =
+          (ofBits eps : ZMod (F.order d)) := by
+  simp only [pbsVerifyWord, Bool.and_eq_true, decodePbsSignature, beq_iff_eq,
     ← ZMod.natCast_eq_natCast_iff' (c := F.order d), Nat.cast_add]
 
 /-- Composition polynomial-time certificate for `pbsVerifyWord`. -/
@@ -484,7 +558,8 @@ theorem pbsVerifyWord_unblind_honest (d : F.Desc) (sk : List Bool) (u zv : F.Car
   subst hsk
   simp only [pbsSignerCommitWord_encode, pbsBlindCommitWord_encode, pbsUnblindWord_eq,
     pbsReconCommitWord_encode, decodePbsSignature_toWord, pbsVerifyWord_eq_true_iff,
-    decodePbsSignerResp_pbsSignerRespondWord, pbsBlindChallengeWord_cast]
+    pbsSigCanonical_toWord, true_and, decodePbsSignerResp_pbsSignerRespondWord,
+    pbsBlindChallengeWord_cast]
   refine ⟨congrArg _ (by
     ext <;> simp only [reconCommit, unblind, blindCommit, signerRespond, signerCommit] <;> module),
     by simp only [unblind, signerRespond, decodePbsBlindingCoins]; ring⟩
@@ -606,27 +681,7 @@ enc_structure encPbsSessionInput (F : PrimeOrderGroupFamily) : PbsSessionInput F
   secParam : encUnary, desc : (F.encDesc), width : encUnary, pk : encBits,
   sk : encBits, tag : encBits, msg : encBits
 
-/-- Input record `(desc, width, pk, tag, msg, sig)` of `pbsROMVerify`. -/
-@[ext] structure PbsVerifyInput (F : PrimeOrderGroupFamily) where
-  /-- Group description. -/
-  desc : F.Desc
-  /-- Challenge bit-length. -/
-  width : ℕ
-  /-- Signer public key word. -/
-  pk : List Bool
-  /-- Shared public info tag word. -/
-  tag : List Bool
-  /-- Signed message word. -/
-  msg : List Bool
-  /-- Partially blind signature word. -/
-  sig : PbsSignatureWord
-
-/-- Encoding of `PbsVerifyInput F`. -/
-enc_structure encPbsVerifyInput (F : PrimeOrderGroupFamily) : PbsVerifyInput F where
-  desc : (F.encDesc), width : encUnary, pk : encBits, tag : encBits,
-  msg : encBits, sig : encPbsSignatureWord
-
-/-- Native strict oracle-PPT four-move Abe–Okamoto signing session in the word ROM. Queries the
+/-- Native strict oracle-PPT four-move Abe-Okamoto signing session in the word ROM. Queries the
 hash oracle once on `(cm', z, msg)` and returns `none` iff the signer view check fails. -/
 noncomputable def pbsSignSessionHonest (n : ℕ) (d : F.Desc) (m : ℕ)
     (pk sk z msg : List Bool) : FunctionOracleComp Unit (Option PbsSignatureWord) := do
@@ -649,46 +704,6 @@ theorem isOraclePPTOn_pbsSignSessionHonest :
   have hs1 := F.isPPTOn_pbsSampleSignerCoins
   have hs2 := F.isPPTOn_pbsSampleBlindingCoins
   realize_ppt [pbsSignSessionHonest]
-
-/-- Native word-ROM verification of a `PbsSignatureWord` against public key `pk`, tag `z`,
-message `msg`, and `m`-bit hash oracle. -/
-def pbsROMVerify (d : F.Desc) (m : ℕ) (pk z msg : List Bool) (sig : PbsSignatureWord) :
-    FunctionOracleComp Unit Bool := do
-  let cm' := F.pbsReconCommitWord d pk z sig
-  let eps ← List.take m <$> ProbOracleComp.query ((), encPbsHashInput (cm', z, msg))
-  return F.pbsVerifyWord d sig eps
-
-/-- `pbsROMVerify` is uniform strict oracle-PPT. -/
-theorem isOraclePPTOn_pbsROMVerify :
-    IsOraclePPTOn (encPbsVerifyInput F) encBool
-      (fun p => F.pbsROMVerify p.desc p.width p.pk p.tag p.msg p.sig) := by
-  realize_ppt [pbsROMVerify]
-
-/-- Exact completeness of the native four-move signing session followed by `pbsROMVerify` against
-any shared lazy uniform `m`-bit random oracle under valid key and canonical tag. -/
-theorem pbsSignSessionHonest_complete (n : ℕ) (d : F.Desc) (m : ℕ) (sk : List Bool)
-    (u zv : F.Carrier d) (hsk : (ofBits sk : ZMod (F.order d)) • F.generator d = u)
-    (msg : List Bool) (cache : List (List Bool × BitString m)) :
-    (ProbOracleComp.runWith
-      (fun (q : Unit × List Bool) st =>
-        ((ROMSignature.oracle (BitString m) q.2 st).map (Prod.map List.ofFn id)))
-      (do
-        match ← F.pbsSignSessionHonest n d m (F.encode d u) sk (F.encode d zv) msg with
-        | none => return false
-        | some sig => F.pbsROMVerify d m (F.encode d u) (F.encode d zv) msg sig)
-      cache).map Prod.fst = PMF.pure true := by
-  simp only [pbsSignSessionHonest, runWith_norm, pmf_norm]
-  drop_uniform with sc
-  drop_uniform with bc
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ⟨c₀, st₀⟩ hc₀ => ?_).trans
-    (PMF.bind_const _ _)
-  obtain ⟨hrec, hver⟩ := F.pbsVerifyWord_unblind_honest d sk u zv hsk sc bc (List.ofFn c₀)
-  have hor := ROMSignature.run_oracle_of_lookup_eq_some
-    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₀).1
-  dsimp only [StateT.run] at hor
-  simp only [List.take_of_length_le (by rw [List.length_ofFn] : (List.ofFn c₀).length ≤ m),
-    F.pbsViewValidWord_honest d sk u zv hsk sc _, ↓reduceIte, pbsROMVerify, runWith_norm, pmf_norm,
-    hrec, hor, hver]
 
 /-! ### Static-info word-ROM and native-ROM schemes -/
 
@@ -714,8 +729,9 @@ theorem pbsSignSessionHonest_complete (n : ℕ) (d : F.Desc) (m : ℕ) (sk : Lis
       F.toPbsSignatureWord d ⟨sc.u, sc.s, s', d'⟩
   verify y t eps sigW :=
     let sig := F.decodePbsSignature d sigW
-    decide (t.1 = y.2 ∧ reconCommit (F.generator d) y.1 y.2 sig = t.2 ∧
-      sig.omega + sig.delta = F.challengeEmbedding d hm eps)
+    F.pbsSigCanonical d sigW &&
+      decide (t.1 = y.2 ∧ reconCommit (F.generator d) y.1 y.2 sig = t.2 ∧
+        sig.omega + sig.delta = F.challengeEmbedding d hm eps)
 
 /-- Witness relation `(inl x, (pk, z)) ↦ x•g = pk`, `(inr α, (pk, z)) ↦ α•g = z`. -/
 @[expose] def PbsOrWitnessRel (d : F.Desc) :
@@ -731,7 +747,8 @@ theorem pbsWordSigma_accepts_iff (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order 
     (y : F.Carrier d × F.Carrier d) (t : F.Carrier d × CommitPair (F.Carrier d))
     (eps : BitString m) (sigW : PbsSignatureWord) :
     (F.pbsWordSigma d hm).Accepts y t eps sigW ↔
-      t.1 = y.2 ∧ reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW) = t.2 ∧
+      F.pbsSigCanonical d sigW = true ∧
+        t.1 = y.2 ∧ reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW) = t.2 ∧
         (F.decodePbsSignature d sigW).omega + (F.decodePbsSignature d sigW).delta =
           F.challengeEmbedding d hm eps := by
   simp [SigmaProtocol.Accepts, pbsWordSigma]
@@ -743,8 +760,8 @@ theorem pbsWordSigma_complete (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d) 
   rcases w with x | α <;> (
     supp_cases hmem [SigmaProtocol.transcript, pbsWordSigma]
     dsimp only [PbsOrWitnessRel] at hw
-    simp only [pbsWordSigma_accepts_iff, decodePbsSignature_toWord, reconCommit, signerRespond,
-      signerCommit, CommitPair.mk.injEq, true_and, and_true] at hw ⊢
+    simp only [pbsWordSigma_accepts_iff, pbsSigCanonical_toWord, decodePbsSignature_toWord,
+      reconCommit, signerRespond, signerCommit, CommitPair.mk.injEq, true_and, and_true] at hw ⊢
     subst hw
     exact ⟨by module, by abel⟩)
 
@@ -807,8 +824,8 @@ and `inv_sub_mul_sub_smul_eq_of_smul_add_smul_eq`. -/
 theorem pbsWordSigma_specialSoundness (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d) :
     (F.pbsWordSigma d hm).SpecialSoundness (F.PbsOrWitnessRel d) (F.pbsWordExtract d hm) := by
   intro ⟨pk, z⟩ ⟨z', cm'⟩ eps₁ sigW₁ eps₂ sigW₂ hne hv₁ hv₂
-  obtain ⟨rfl, hrec₁, hchal₁⟩ := (F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₁
-  obtain ⟨-, hrec₂, hchal₂⟩ := (F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₂
+  obtain ⟨-, rfl, hrec₁, hchal₁⟩ := (F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₁
+  obtain ⟨-, -, hrec₂, hchal₂⟩ := (F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₂
   have hrecon := hrec₁.trans hrec₂.symm
   dsimp only [pbsWordExtract]
   split_ifs with hω
@@ -883,41 +900,9 @@ theorem pbsWordROMScheme_correct (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order 
   fiatShamir_correct (F.pbsHashPointEmbedding d) (F.pbsWordSigma_complete d hm)
     fun _ h => F.mem_support_pbsIdealWitnessKeyGen d h
 
-/-- Concrete word-interface static-info scheme with explicit key and signer-coin laws. -/
-@[expose] noncomputable def pbsStaticInfoEncodedROMScheme (d : F.Desc) (m : ℕ)
-    (keyLaw : PMF (List Bool × List Bool))
-    (coinsLaw : PMF (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))) :
-    ROMSignature.Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString m) where
-  keyGen := keyLaw
-  SignCoins := ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)
-  signCoins _ _ := coinsLaw
-  sign skz msg := fun (u, s, dv) =>
-    let (sk, z) := (Decoder.bits.pair Decoder.bits).decode skz
-    let scW := F.toPbsSignerCoinsWord d ⟨u, s, dv⟩
-    let cmW := F.pbsSignerCommitWord d z scW
-    (fun eps =>
-      let resp := F.pbsSignerRespondWord d sk (List.ofFn eps) scW
-      encPbsSignatureWord ⟨resp.r, resp.c, resp.s, resp.d⟩) <$>
-      OracleComp.query (encPbsHashInput (cmW, z, msg))
-  verify pkz msg sig :=
-    let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
-    let sigW := decoderPbsSignatureWord.decode sig
-    let cmW := F.pbsReconCommitWord d pk z sigW
-    (fun eps => F.pbsVerifyWord d sigW (List.ofFn eps)) <$>
-      OracleComp.query (encPbsHashInput (cmW, z, msg))
-
-/-- **The Abe–Okamoto static-info signature scheme in the ROM** with native `sampleExp` keygen,
-public tag generation, and signer randomness (`3` exponent draws per signature). -/
-@[expose] noncomputable def pbsStaticInfoNativeROMScheme (n : ℕ) (d : F.Desc) (m : ℕ) :
-    ROMSignature.Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
-      (BitString m) :=
-  F.pbsStaticInfoEncodedROMScheme d m (ProbComp.eval (F.pbsStaticInfoKeyGen n d))
-    ((ProbComp.eval (F.pbsSampleSignerCoins n d)).map fun sc =>
-      (ofBits sc.u, ofBits sc.s, ofBits sc.d))
-
 /-- Adapt a word forger `A` to the canonical statement `(pk, z)` and `(T × Z)` output of
-`pbsWordROMScheme`. -/
+`pbsWordROMScheme`. Non-canonically framed raw signature words decode to the rejected sentinel
+`⟨[false], [], [], []⟩` via `decodeCanonicalPbsSignatureWord`. -/
 @[expose] def pbsDecodedForger (d : F.Desc) {Digest : Type}
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) Digest) :
     Forger (F.Carrier d × F.Carrier d) (List Bool)
@@ -926,7 +911,7 @@ public tag generation, and signer randomness (`3` exponent draws per signature).
   coins := A.coins
   forge y coins :=
     (fun out : List Bool × List Bool =>
-      let sigW := decoderPbsSignatureWord.decode out.2
+      let sigW := decodeCanonicalPbsSignatureWord out.2
       let cm := reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW)
       (out.1, ((y.2, cm), sigW))) <$>
     OracleComp.interpret (OracleComp.sumHandler
@@ -944,6 +929,125 @@ theorem callBounded_pbsDecodedForger (d : F.Desc) {Digest : Type}
     IsCostBounded.interpret (fun q => by
       cases q <;> [exact (isCostBounded_map_iff _ _ _).mpr (.query _); exact .query _])
       (by first | exact (hA _ coins).1 | exact (hA _ coins).2)
+
+end Cslib.Crypto.PrimeOrderGroupFamily
+
+namespace Cslib.Crypto.DecodablePrimeOrderGroupFamily
+
+open Probability Turing.MultiTapeTM Protocols Protocols.PartiallyBlindSig
+  Protocols.SigmaProtocol Protocols.ROMSignature OracleComp PrimeOrderGroupFamily
+open scoped ENNReal NNReal
+
+/-- Input record `(desc, width, pk, tag, msg, sig)` of `pbsROMVerify`. -/
+@[ext] structure PbsVerifyInput (F : DecodablePrimeOrderGroupFamily) where
+  /-- Group description. -/
+  desc : F.Desc
+  /-- Challenge bit-length. -/
+  width : ℕ
+  /-- Signer public key word. -/
+  pk : List Bool
+  /-- Shared public info tag word. -/
+  tag : List Bool
+  /-- Signed message word. -/
+  msg : List Bool
+  /-- Partially blind signature word. -/
+  sig : PbsSignatureWord
+
+/-- Encoding of `PbsVerifyInput F`. -/
+enc_structure encPbsVerifyInput (F : DecodablePrimeOrderGroupFamily) : PbsVerifyInput F where
+  desc : (F.encDesc), width : encUnary, pk : encBits, tag : encBits,
+  msg : encBits, sig : encPbsSignatureWord
+
+variable (F : DecodablePrimeOrderGroupFamily)
+
+/-- Native word-ROM verification of a `PbsSignatureWord` against public key `pk`, tag `z`,
+message `msg`, and `m`-bit hash oracle. Validates canonical subgroup membership
+`F.isElem (d, pk) && F.isElem (d, z)` and canonical `< F.order d` binary scalar encodings
+(`pbsSigCanonical`) before reconstructing commitments or querying the random oracle. -/
+@[expose] def pbsROMVerify (d : F.Desc) (m : ℕ) (pk z msg : List Bool)
+    (sig : PbsSignatureWord) : FunctionOracleComp Unit Bool :=
+  if F.isElem (d, pk) && F.isElem (d, z) && F.pbsSigCanonical d sig then do
+    let cm' := F.pbsReconCommitWord d pk z sig
+    let eps ← List.take m <$> ProbOracleComp.query ((), encPbsHashInput (cm', z, msg))
+    return F.pbsVerifyWord d sig eps
+  else
+    return false
+
+/-- `pbsROMVerify` is uniform strict oracle-PPT. -/
+theorem isOraclePPTOn_pbsROMVerify :
+    IsOraclePPTOn (encPbsVerifyInput F) encBool
+      (fun p => F.pbsROMVerify p.desc p.width p.pk p.tag p.msg p.sig) := by
+  realize_ppt [pbsROMVerify]
+
+/-- Exact completeness of the native four-move signing session followed by `pbsROMVerify` against
+any shared lazy uniform `m`-bit random oracle under valid key and canonical tag. -/
+theorem pbsSignSessionHonest_complete (n : ℕ) (d : F.Desc) (m : ℕ) (sk : List Bool)
+    (u zv : F.Carrier d) (hsk : (ofBits sk : ZMod (F.order d)) • F.generator d = u)
+    (msg : List Bool) (cache : List (List Bool × BitString m)) :
+    (ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st =>
+        ((ROMSignature.oracle (BitString m) q.2 st).map (Prod.map List.ofFn id)))
+      (do
+        match ← F.pbsSignSessionHonest n d m (F.encode d u) sk (F.encode d zv) msg with
+        | none => return false
+        | some sig => F.pbsROMVerify d m (F.encode d u) (F.encode d zv) msg sig)
+      cache).map Prod.fst = PMF.pure true := by
+  simp only [pbsSignSessionHonest, runWith_norm, pmf_norm]
+  drop_uniform with sc
+  drop_uniform with bc
+  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ⟨c₀, st₀⟩ hc₀ => ?_).trans
+    (PMF.bind_const _ _)
+  obtain ⟨hrec, hver⟩ := F.pbsVerifyWord_unblind_honest d sk u zv hsk sc bc (List.ofFn c₀)
+  have hcan : F.pbsSigCanonical d
+      (F.pbsUnblindWord d (F.pbsSignerRespondWord d sk
+        (F.pbsBlindChallengeWord d (List.ofFn c₀) bc) sc) bc) = true :=
+    (F.pbsVerifyWord_eq_true_iff d _ (List.ofFn c₀)).mp hver |>.1
+  have hor := ROMSignature.run_oracle_of_lookup_eq_some
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₀).1
+  dsimp only [StateT.run] at hor
+  simp only [List.take_of_length_le (by rw [List.length_ofFn] : (List.ofFn c₀).length ≤ m),
+    F.pbsViewValidWord_honest d sk u zv hsk sc _, ↓reduceIte, pbsROMVerify, F.isElem_encode, hcan,
+    Bool.and_self, runWith_norm, pmf_norm, hrec, hor, hver]
+
+/-- Concrete word-interface static-info scheme with explicit key and signer-coin laws.
+Verification validates canonical key-pair and signature wire framing, subgroup membership
+`F.isElem (d, pk) && F.isElem (d, z)`, and canonical `< F.order d` binary scalar encodings
+(`pbsSigCanonical`) before reconstructing commitments or querying the random oracle. -/
+@[expose] noncomputable def pbsStaticInfoEncodedROMScheme (d : F.Desc) (m : ℕ)
+    (keyLaw : PMF (List Bool × List Bool))
+    (coinsLaw : PMF (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))) :
+    ROMSignature.Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
+      (BitString m) where
+  keyGen := keyLaw
+  SignCoins := ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)
+  signCoins _ _ := coinsLaw
+  sign skz msg := fun (u, s, dv) =>
+    let (sk, z) := (Decoder.bits.pair Decoder.bits).decode skz
+    let scW := F.toPbsSignerCoinsWord d ⟨u, s, dv⟩
+    let cmW := F.pbsSignerCommitWord d z scW
+    (fun eps =>
+      let resp := F.pbsSignerRespondWord d sk (List.ofFn eps) scW
+      encPbsSignatureWord ⟨resp.r, resp.c, resp.s, resp.d⟩) <$>
+      OracleComp.query (encPbsHashInput (cmW, z, msg))
+  verify pkz msg sigWord :=
+    let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
+    let sigW := decoderPbsSignatureWord.decode sigWord
+    if (encPbsKeyPairWord (pk, z) == pkz) && (encPbsSignatureWord sigW == sigWord) &&
+        F.isElem (d, pk) && F.isElem (d, z) && F.pbsSigCanonical d sigW then
+      let cmW := F.pbsReconCommitWord d pk z sigW
+      (fun eps => F.pbsVerifyWord d sigW (List.ofFn eps)) <$>
+        OracleComp.query (encPbsHashInput (cmW, z, msg))
+    else
+      pure false
+
+/-- **The Abe-Okamoto static-info signature scheme in the ROM** with native `sampleExp` keygen,
+public tag generation, and signer randomness (`3` exponent draws per signature). -/
+@[expose] noncomputable def pbsStaticInfoNativeROMScheme (n : ℕ) (d : F.Desc) (m : ℕ) :
+    ROMSignature.Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
+      (BitString m) :=
+  F.pbsStaticInfoEncodedROMScheme d m (ProbComp.eval (F.pbsStaticInfoKeyGen n d))
+    ((ProbComp.eval (F.pbsSampleSignerCoins n d)).map fun sc =>
+      (ofBits sc.u, ofBits sc.s, ofBits sc.d))
 
 private theorem pbsStaticInfoEncodedROMScheme_sign_eq {d : F.Desc} {m : ℕ} (hm : 2 ^ m ≤ F.order d)
     (keyLaw : PMF (List Bool × List Bool))
@@ -967,21 +1071,43 @@ private theorem pbsStaticInfoEncodedROMScheme_sign_eq {d : F.Desc} {m : ℕ} (hm
       sub_eq_add_neg,
       show F.challengeEmbedding d hm eps = (ofBits (List.ofFn eps) : ZMod (F.order d)) from rfl]
 
-private theorem pbsStaticInfoEncodedROMScheme_verify_eq {d : F.Desc} {m : ℕ}
+private theorem runWith_pbsStaticInfoEncodedROMScheme_verify_bind {d : F.Desc} {m : ℕ}
     (hm : 2 ^ m ≤ F.order d) (keyLaw : PMF (List Bool × List Bool))
     (coinsLaw : PMF (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)))
-    (pk zv : F.Carrier d) (msg rawSig : List Bool) :
-    (F.pbsStaticInfoEncodedROMScheme d m keyLaw coinsLaw).verify
-        (encPbsKeyPairWord (F.encode d pk, F.encode d zv)) msg rawSig =
-      (F.pbsWordROMScheme d hm).verify (pk, zv) msg
-        ((zv, reconCommit (F.generator d) pk zv
-            (F.decodePbsSignature d (decoderPbsSignatureWord.decode rawSig))),
-          decoderPbsSignatureWord.decode rawSig) := by
+    (pk zv : F.Carrier d) (msg rawSig : List Bool)
+    (cache : List (List Bool × BitString m)) (cont : Bool → PMF Bool) :
+    (runWith (oracle (BitString m))
+      ((F.pbsStaticInfoEncodedROMScheme d m keyLaw coinsLaw).verify
+        (encPbsKeyPairWord (F.encode d pk, F.encode d zv)) msg rawSig) cache).bind
+        (fun v => cont v.1) =
+      (runWith (oracle (BitString m))
+        ((F.pbsWordROMScheme d hm).verify (pk, zv) msg
+          ((zv, reconCommit (F.generator d) pk zv
+              (F.decodePbsSignature d (decodeCanonicalPbsSignatureWord rawSig))),
+            decodeCanonicalPbsSignatureWord rawSig)) cache).bind
+        (fun v => cont v.1) := by
+  have hcanEq := F.pbsSigCanonical_decodeCanonicalPbsSignatureWord d rawSig
   simp only [pbsStaticInfoEncodedROMScheme, pbsWordROMScheme, fiatShamir, pbsWordSigma,
-    pbsHashPointEmbedding, Decoder.decode_enc, pbsReconCommitWord_encode]
-  refine congrArg (· <$> _) (funext fun eps => ?_)
-  rw [Bool.eq_iff_iff, pbsVerifyWord_eq_true_iff, decide_eq_true_iff]
-  simp [show F.challengeEmbedding d hm eps = (ofBits (List.ofFn eps) : ZMod (F.order d)) from rfl]
+    pbsHashPointEmbedding, Decoder.decode_enc, beq_self_eq_true, F.isElem_encode, Bool.true_and,
+    Bool.and_true]
+  by_cases hok :
+      ((encPbsSignatureWord (decoderPbsSignatureWord.decode rawSig) == rawSig) &&
+        F.pbsSigCanonical d (decoderPbsSignatureWord.decode rawSig)) = true
+  · obtain ⟨hframe, hsig⟩ := Bool.and_eq_true_iff.mp hok
+    have hdec : decodeCanonicalPbsSignatureWord rawSig = decoderPbsSignatureWord.decode rawSig := by
+      simp only [decodeCanonicalPbsSignatureWord, hframe, ↓reduceIte]
+    simp only [hok, ↓reduceIte, hdec, F.pbsReconCommitWord_encode]
+    refine congrArg (fun p => (runWith (oracle (BitString m)) p cache).bind fun v => cont v.1)
+      (congrArg (· <$> _) (funext fun eps => ?_))
+    rw [Bool.eq_iff_iff, F.pbsVerifyWord_eq_true_iff]
+    simp [hsig,
+      show F.challengeEmbedding d hm eps = (ofBits (List.ofFn eps) : ZMod (F.order d)) from rfl]
+  · have hokF :
+        ((encPbsSignatureWord (decoderPbsSignatureWord.decode rawSig) == rawSig) &&
+          F.pbsSigCanonical d (decoderPbsSignatureWord.decode rawSig)) = false :=
+      Bool.eq_false_iff.mpr hok
+    rw [hokF] at hcanEq ⊢
+    simp [hcanEq, runWith_norm, pmf_norm]
 
 private theorem runWith_pbsDecodedForger (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order d)
     (keyLaw : PMF (List Bool × List Bool))
@@ -995,7 +1121,7 @@ private theorem runWith_pbsDecodedForger (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ 
         (encPbsKeyPairWord (F.encScalar d x, F.encode d zv)))
         (A.forge (encPbsKeyPairWord (F.encode d pk₀, F.encode d zv₀)) coins) state).map
           (Prod.map (Prod.map id (fun raw =>
-            let sigW := decoderPbsSignatureWord.decode raw
+            let sigW := decodeCanonicalPbsSignatureWord raw
             ((zv₀, reconCommit (F.generator d) pk₀ zv₀ (F.decodePbsSignature d sigW)), sigW)))
             id) := by
   simp only [pbsDecodedForger, runWith_map]
@@ -1017,23 +1143,28 @@ private theorem runWith_pbsDecodedForger (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ 
 private theorem eufCmaGame_pbsStaticInfoEncodedROMScheme_eq (d : F.Desc) {m : ℕ}
     (hm : 2 ^ m ≤ F.order d)
     (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m)) :
-    eufCmaGame (F.pbsStaticInfoEncodedROMScheme d m (F.pbsStaticInfoIdealKeyGen d)
+    eufCmaGame (F.pbsStaticInfoEncodedROMScheme d m
+      (F.toPrimeOrderGroupFamily.pbsStaticInfoIdealKeyGen d)
       (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)))) A =
       eufCmaGame (F.pbsWordROMScheme d hm) (F.pbsDecodedForger d A) := by
   unfold eufCmaGame
   conv_lhs =>
     arg 1
-    simp only [pbsStaticInfoEncodedROMScheme, pbsStaticInfoIdealKeyGen, schnorrIdealKeyGen]
+    simp only [pbsStaticInfoEncodedROMScheme, PrimeOrderGroupFamily.pbsStaticInfoIdealKeyGen,
+      schnorrIdealKeyGen]
   conv_rhs =>
     arg 1
     simp only [pbsWordROMScheme, fiatShamir, pbsIdealWitnessKeyGen]
   simp only [pmf_norm, ← OracleComp.runWith_eq_run_interpret]
   refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun α =>
     congrArg (PMF.bind _) (funext fun coins => ?_)))
-  rw [F.runWith_pbsDecodedForger d hm (F.pbsStaticInfoIdealKeyGen d) A x
+  rw [F.runWith_pbsDecodedForger d hm (F.toPrimeOrderGroupFamily.pbsStaticInfoIdealKeyGen d) A x
     (x • F.generator d) (α • F.generator d) (x • F.generator d) (α • F.generator d) coins ([], []),
     PMF.bind_map]
-  simp only [Function.comp_def, Prod.map, id_eq, F.pbsStaticInfoEncodedROMScheme_verify_eq hm]
+  refine congrArg (PMF.bind _) (funext fun out => ?_)
+  dsimp only [Function.comp_def, Prod.map, id_eq]
+  exact F.runWith_pbsStaticInfoEncodedROMScheme_verify_bind hm _ _ _ _ out.1.1 out.1.2 out.2.1
+    (fun b => PMF.pure (b && !@List.contains (List Bool) instBEqOfDecidableEq out.2.2 out.1.1))
 
 /-- Adaptive signing pays `3 / 2 ^ n` sampler error per signing call, retaining cache and log. -/
 private theorem closeTo_runWith_pbsStaticInfoEncodedROMScheme (n : ℕ) (d : F.Desc) (m : ℕ)
@@ -1074,12 +1205,15 @@ theorem closeTo_eufCmaGame_pbsStaticInfoNativeROMScheme (n : ℕ) (d : F.Desc) {
   rw [pbsStaticInfoNativeROMScheme, ← F.eufCmaGame_pbsStaticInfoEncodedROMScheme_eq d hm A]
   simp only [eufCmaGame, pbsStaticInfoEncodedROMScheme, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, ← OracleComp.runWith_eq_run_interpret]
-  convert (F.closeTo_pbsStaticInfoKeyGen n d).symm.bind (δ := Qs * (3 / 2 ^ n : ℝ≥0))
+  convert (F.toPrimeOrderGroupFamily.closeTo_pbsStaticInfoKeyGen n d).symm.bind
+    (δ := Qs * (3 / 2 ^ n : ℝ≥0))
     fun keys _ => CloseTo.bind_right A.coins fun coins _ =>
-      (F.closeTo_runWith_pbsStaticInfoEncodedROMScheme n d m (F.pbsStaticInfoIdealKeyGen d)
+      (F.closeTo_runWith_pbsStaticInfoEncodedROMScheme n d m
+        (F.toPrimeOrderGroupFamily.pbsStaticInfoIdealKeyGen d)
         keys.2 (A.forge keys.1 coins) (hA keys.1 coins).1 ([], [])).bind_left fun f =>
         (runWith (oracle (BitString m)) ((F.pbsStaticInfoEncodedROMScheme d m
-          (F.pbsStaticInfoIdealKeyGen d) (PMF.uniformOfFintype _)).verify keys.1 f.1.1 f.1.2)
+          (F.toPrimeOrderGroupFamily.pbsStaticInfoIdealKeyGen d)
+          (PMF.uniformOfFintype _)).verify keys.1 f.1.1 f.1.2)
           f.2.1).bind fun v => PMF.pure (v.1 && !@List.contains _ instBEqOfDecidableEq f.2.2 f.1.1)
     using 1
   · refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
@@ -1128,4 +1262,4 @@ theorem exists_closeTo_wordEufCmaGame_pbsStaticInfoNativeROMScheme
     ⟨hbudget, heq ▸ F.closeTo_eufCmaGame_pbsStaticInfoNativeROMScheme n (description n)
       (hwq n) _ hbudget⟩⟩
 
-end Cslib.Crypto.PrimeOrderGroupFamily
+end Cslib.Crypto.DecodablePrimeOrderGroupFamily

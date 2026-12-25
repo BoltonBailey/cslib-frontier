@@ -324,7 +324,7 @@ and return the fork index code (`0` on failure), challenge, and signature word. 
     ℕ × List Bool × PbsSignatureWord :=
   let ((msg, rawSig), state) := out
   let (pk, z) := (Decoder.bits.pair Decoder.bits).decode pkz
-  let sigW := decoderPbsSignatureWord.decode rawSig
+  let sigW := decodeCanonicalPbsSignatureWord rawSig
   let cmW := F.pbsReconCommitWord d pk z sigW
   let point := encPbsHashInput (cmW, z, msg)
   let (challenge, tag, queries) :=
@@ -408,7 +408,7 @@ theorem eval_pbsForkPass_of_raw (F : PrimeOrderGroupFamily) {m B : ℕ} (d : F.D
           (ForkingReduction.handler (FiatShamir.signer (F.pbsHashPointEmbedding d)))
           (A.forge y coins)).run st =
         Prod.map (Prod.map id (fun rawSig =>
-          let sigW := decoderPbsSignatureWord.decode rawSig
+          let sigW := decodeCanonicalPbsSignatureWord rawSig
           ((y.2, reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW)), sigW))) id <$>
           (OracleComp.interpret (pbsTypedRawStep F d) rawProg).run st) :
     ProbComp.eval (pbsForkFinish F d (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2))
@@ -424,11 +424,11 @@ theorem eval_pbsForkPass_of_raw (F : PrimeOrderGroupFamily) {m B : ℕ} (d : F.D
     (FiatShamir.check (F.pbsHashPointEmbedding d) (F.pbsWordSigma d hm) y)
     (fun s : (F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord => encPbsSignatureWord s.2)
     (fun rawSig =>
-      let sigW := decoderPbsSignatureWord.decode rawSig
+      let sigW := decodeCanonicalPbsSignatureWord rawSig
       ((y.2, reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW)), sigW))
     (pbsTranscriptWords F d) Inhabited.default
     (fun word tr => (tr.signature, encPbsHashInput (tr.cm, tr.tag, word), tr.challenge))
-    (fun _ rawSig ch => F.pbsVerifyWord d (decoderPbsSignatureWord.decode rawSig) ch)
+    (fun _ rawSig ch => F.pbsVerifyWord d (decodeCanonicalPbsSignatureWord rawSig) ch)
     (fun msg _ st => !st.log.contains msg)
     (pbsForkFinish F d (encPbsKeyPairWord (F.encode d y.1, F.encode d y.2))
       ((List.ofFn answers).map List.ofFn))
@@ -443,7 +443,8 @@ theorem eval_pbsForkPass_of_raw (F : PrimeOrderGroupFamily) {m B : ℕ} (d : F.D
     (fun msg rawSig ch => by
       have hce : F.challengeEmbedding d hm ch = (ofBits (List.ofFn ch) : ZMod (F.order d)) := rfl
       rw [Bool.eq_iff_iff, F.pbsVerifyWord_eq_true_iff]
-      simp only [FiatShamir.check, pbsWordSigma, decide_eq_true_eq, true_and, hce])
+      simp only [FiatShamir.check, pbsWordSigma, Bool.and_eq_true, decide_eq_true_eq, true_and,
+        hce])
     (fun msg _ _ _ => Bool.eq_iff_iff.mpr (by simp [FiatShamir.check, forkNativeState]))
 
 /-- One native pass of `pbsForkPass` agrees exactly with `forkRunWords` of
@@ -478,7 +479,7 @@ theorem eval_pbsForkPass (F : PrimeOrderGroupFamily) {m k : ℕ} {Control : Type
         (fun s : (F.Carrier d × CommitPair (F.Carrier d)) × PbsSignatureWord =>
           encPbsSignatureWord s.2)
         (fun rawSig =>
-          let sigW := decoderPbsSignatureWord.decode rawSig
+          let sigW := decodeCanonicalPbsSignatureWord rawSig
           ((y.2, reconCommit (F.generator d) y.1 y.2 (F.decodePbsSignature d sigW)), sigW))
         machine c e keyC keyD n pkz coins)
 

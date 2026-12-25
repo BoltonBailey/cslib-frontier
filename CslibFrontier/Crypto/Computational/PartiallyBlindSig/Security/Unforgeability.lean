@@ -46,10 +46,11 @@ with a boundary refutation showing that fixing a constant group description `d�
   generic two-pass coin-flipped forking reduction bound for `pbsWordROMScheme` against
   `F.discreteLogGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme`:
-  asymptotic unblinded static-info ROM EUF-CMA step for `pbsStaticInfoNativeROMScheme` under
-  `F.DiscreteLog` (not interactive OMUF; `#5293`).
-* `Cslib.Crypto.PrimeOrderGroupFamily.not_eufCma_pbsStaticInfo_const_group`: boundary refutation
-  showing `ROMSignature.EUFCMA` fails over any fixed constant group description `d₀`.
+  asymptotic unblinded static-info ROM EUF-CMA step for
+  `DecodablePrimeOrderGroupFamily.pbsStaticInfoNativeROMScheme` under `F.DiscreteLog`
+  (not interactive OMUF; `#5293`).
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_eufCma_pbsStaticInfo_const_group`: boundary
+  refutation showing `ROMSignature.EUFCMA` fails over any fixed constant group description `d₀`.
 
 ## Implementation notes
 
@@ -347,8 +348,8 @@ private theorem fork_isSome_le_sum_pbsForkBranchPMF (n : ℕ) (d : F.Desc) {m : 
     · have hδ : (F.decodePbsSignature d o₁.response).delta ≠
           (F.decodePbsSignature d o₂.response).delta := fun h =>
         (F.challengeEmbedding d hm).injective.ne hne <| by
-          rw [← ((F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₁).2.2,
-            ← ((F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₂).2.2, not_not.mp hω, h]
+          rw [← ((F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₁).2.2.2,
+            ← ((F.pbsWordSigma_accepts_iff d hm _ _ _ _).mp hv₂).2.2.2, not_not.mp hω, h]
       simp_all [PbsOrWitnessRel, (F.smul_generator_injective d).eq_iff]
 
 section TwoPassBinders
@@ -556,7 +557,8 @@ theorem succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le (F : PrimeOrderGr
 
 /-- Concrete single-parameter reduction bound from `wordEufCmaGame` on
 `pbsStaticInfoNativeROMScheme` to `F.discreteLogGame` via `pbsForkingAdversary`. -/
-private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le {k : ℕ} {Control : Type}
+private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le
+    {F : DecodablePrimeOrderGroupFamily} {k : ℕ} {Control : Type}
     (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)
     (description : ℕ → F.Desc) (width : ℕ → ℕ)
     (program : ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool)) (n : ℕ)
@@ -567,7 +569,8 @@ private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le {k : ℕ} {Contr
       (wordEufCmaGame (encBitString (width n))
         (F.pbsStaticInfoNativeROMScheme n (description n) (width n)) (program n))
       (eufCmaGame (F.pbsWordROMScheme (description n) hwq)
-        (pbsSavedForger machine c e keyC keyD width (description n) n))
+        (pbsSavedForger (F := F.toPrimeOrderGroupFamily) machine c e keyC keyD width
+          (description n) n))
       (((3 * savedCoinBudget c e keyC keyD n + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0))) :
     (Game.succProbability (wordEufCmaGame (encBitString (width n))
       (F.pbsStaticInfoNativeROMScheme n (description n) (width n)) (program n)) : ℝ) ≤
@@ -582,21 +585,29 @@ private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le {k : ℕ} {Contr
   set B := savedCoinBudget c e keyC keyD n
   have hworld := Game.coe_succProbability_le_add_of_advantage_le
     (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
-  have hforgery := succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le F n B B B (width n)
-    (description n) hwq (pbsSavedForger machine c e keyC keyD width (description n) n).forge
+  have hforgery := succProbability_eufCmaGame_pbsWordROMScheme_twoPass_le
+    F.toPrimeOrderGroupFamily n B B B (width n)
+    (description n) hwq
+    (pbsSavedForger (F := F.toPrimeOrderGroupFamily) machine c e keyC keyD width
+      (description n) n).forge
     (F.callBounded_pbsDecodedForger (description n) hcall)
-    (fun pkz tape bk => pbsForkPass F machine c e keyC keyD (description n) ⟨n, pkz, tape, bk⟩)
-    (fun pkz coin => F.pbsForkPairFromKey machine c e keyC keyD width n (description n) pkz coin)
+    (fun pkz tape bk =>
+      pbsForkPass F.toPrimeOrderGroupFamily machine c e keyC keyD (description n)
+        ⟨n, pkz, tape, bk⟩)
+    (fun pkz coin =>
+      F.toPrimeOrderGroupFamily.pbsForkPairFromKey machine c e keyC keyD width n (description n)
+        pkz coin)
     (fun _ _ => rfl) (F.pbsForkingAdversary machine c e keyC keyD width n) (fun _ => rfl)
     (fun y tape _ trs htrs answers default =>
-      eval_pbsForkPass F machine c e keyC keyD n (description n) hwq y tape trs (by omega) answers
-        default)
+      eval_pbsForkPass F.toPrimeOrderGroupFamily machine c e keyC keyD n (description n) hwq y tape
+        trs (by omega) answers default)
   have hq : (B * (B + B) : ℝ) / F.order (description n) ≤ B * (B + B) / 2 ^ width n :=
     div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hwq)
   simp only [NNReal.coe_mul, NNReal.coe_add, NNReal.coe_natCast, NNReal.coe_div, NNReal.coe_pow,
     NNReal.coe_ofNat, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, mul_one_div] at hworld
   change (Game.succProbability (eufCmaGame (F.pbsWordROMScheme (description n) hwq)
-    (pbsSavedForger machine c e keyC keyD width (description n) n)) : ℝ) ≤ _ at hforgery
+    (pbsSavedForger (F := F.toPrimeOrderGroupFamily) machine c e keyC keyD width
+      (description n) n)) : ℝ) ≤ _ at hforgery
   simp only [discreteLogGame] at hforgery ⊢
   linarith
 
@@ -604,14 +615,15 @@ private theorem succProbability_wordEufCmaGame_pbsStaticInfo_le {k : ℕ} {Contr
 `pbsStaticInfoNativeROMScheme` under `F.DiscreteLog`, not interactive blind-signature one-more
 unforgeability (OMUF; left open under `#5293`).
 
-Proved as an intermediate step after Abe–Okamoto (CRYPTO 2000), [BonehShoup2023], Section 19.6,
+Proved as an intermediate step after Abe-Okamoto (CRYPTO 2000), [BonehShoup2023], Section 19.6,
 and [BellareNeven2006], Lemma 1: flipping a coin to embed the discrete-logarithm challenge into
 either `pk` or the shared public tag `z` reduces any native oracle-PPT EUF-CMA forger on
 `pbsStaticInfoNativeROMScheme` to the strict-PPT solver `pbsForkingAdversary`. Unlike interactive
-OMUF in Abe–Okamoto (CRYPTO 2000) (whose concurrent poly-many variant is strictly stronger and
+OMUF in Abe-Okamoto (CRYPTO 2000) (whose concurrent poly-many variant is strictly stronger and
 broken under plain `DiscreteLog` by ROS attacks), signing queries here are unblinded on a single
 static tag `z`. -/
-theorem DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme {description : ℕ → F.Desc}
+theorem DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme {F : DecodablePrimeOrderGroupFamily}
+    {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
@@ -678,7 +690,7 @@ private theorem constGroupForger_verify (d₀ : F.Desc) (x α : ZMod (F.order d�
         ⟨[], [], []⟩ (List.ofFn eps)
   rw [F.pbsReconCommitWord_encode, F.pbsSignerCommitWord_encode, F.pbsVerifyWord_eq_true_iff]
   exact ⟨congrArg (F.toPbsCommitPairWord d₀) (CommitPair.ext hv.commitA_eq.symm hv.commitB_eq.symm),
-    hv.chal_eq⟩
+    F.pbsSigCanonical_pbsSignerRespondWord d₀ _ _ _, hv.chal_eq⟩
 
 private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ)
     (x α : ZMod (F.order d₀)) :
@@ -700,28 +712,44 @@ private theorem constGroupForger_route (d₀ : F.Desc) (width : ℕ → ℕ) (n 
   exact congrArg (· <$> OracleComp.query (Sum.inr (Sum.inr _))) (funext fun eps => by
     simp [constGroupSig, List.take_of_length_le (List.length_ofFn (f := eps)).le])
 
+end Cslib.Crypto.PrimeOrderGroupFamily
+
+namespace Cslib.Crypto.DecodablePrimeOrderGroupFamily
+
+open Probability Turing.MultiTapeTM Protocols Protocols.PartiallyBlindSig
+open Protocols.SigmaProtocol Protocols.ROMSignature PrimeOrderGroupFamily
+open scoped ENNReal NNReal
+
+variable (F : DecodablePrimeOrderGroupFamily)
+
 /-- On fixed group `d₀`, `pbsConstGroupForger` wins `wordEufCmaGame` with probability `1`. -/
 theorem wordEufCmaGame_pbsConstGroupForger_eq_true (d₀ : F.Desc) (width : ℕ → ℕ) (n : ℕ) :
     wordEufCmaGame (encBitString (width n)) (F.pbsStaticInfoNativeROMScheme n d₀ (width n))
-      (pbsConstGroupForger F d₀ width n) = PMF.pure true := by
+      (F.pbsConstGroupForger d₀ width n) = PMF.pure true := by
   simp only [wordEufCmaGame, worldGame, pbsStaticInfoNativeROMScheme, PMF.monad_bind_eq_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (PMF.bind_const _ _)
   supp_cases hkeys [pbsStaticInfoEncodedROMScheme, pbsStaticInfoKeyGen, ProbComp.eval_bind,
     eval_schnorrSigKeyGen, ProbComp.eval_pure] with ⟨_, ⟨x, -, rfl⟩, _, ⟨α, -, rfl⟩, rfl⟩
-  rw [eval_world_worldRealize, constGroupForger_route]
+  rw [eval_world_worldRealize, F.toPrimeOrderGroupFamily.constGroupForger_route]
   simp only [runLoggedForger, liftOracleForger, forgerWorldImpl, OracleComp.interpret_map,
     OracleComp.interpret_query]
   change (((oracle (BitString (width n)) _).run []).map fun p =>
-    ((([], encPbsSignatureWord (constGroupSig F d₀ _ (List.ofFn p.1))), []), p.2)).bind _ = _
+    ((([], encPbsSignatureWord
+        (PrimeOrderGroupFamily.constGroupSig F.toPrimeOrderGroupFamily d₀ _ (List.ofFn p.1))), []),
+      p.2)).bind _ = _
   rw [run_oracle_of_lookup_eq_none rfl]
   simp only [pmf_norm]
   refine (PMF.bind_congr_on_support _ _ _ fun eps _ => ?_).trans (PMF.bind_const _ _)
-  obtain ⟨hrecon, hver⟩ := constGroupForger_verify F d₀ x α (width n) eps
-  simp only [pbsStaticInfoEncodedROMScheme, Decoder.decode_enc, hrecon, OracleComp.interpret_map,
-    OracleComp.interpret_query, StateT.run_map, pmf_norm, List.map_nil, List.contains_nil,
-    Bool.not_false, Bool.and_true]
+  obtain ⟨hrecon, hver⟩ := F.toPrimeOrderGroupFamily.constGroupForger_verify d₀ x α (width n) eps
+  have hcan : F.pbsSigCanonical d₀
+      (PrimeOrderGroupFamily.constGroupSig F.toPrimeOrderGroupFamily d₀
+        (F.encode d₀ (x • F.generator d₀)) (List.ofFn eps)) = true :=
+    (F.pbsVerifyWord_eq_true_iff d₀ _ (List.ofFn eps)).mp hver |>.1
+  simp only [pbsStaticInfoEncodedROMScheme, Decoder.decode_enc, beq_self_eq_true, F.isElem_encode,
+    hcan, Bool.and_self, ↓reduceIte, hrecon, OracleComp.interpret_map, OracleComp.interpret_query,
+    StateT.run_map, pmf_norm, List.map_nil, List.contains_nil, Bool.not_false, Bool.and_true]
   rw [show (oracle (BitString (width n)) _).run [(_, eps)] = PMF.pure (eps, _) from
-    run_oracle_of_lookup_eq_some (by simp [List.lookup, constGroupQuery])]
+    run_oracle_of_lookup_eq_some (by simp [List.lookup, PrimeOrderGroupFamily.constGroupQuery])]
   simp only [pmf_norm, hver]
 
 /-- **Necessity of an asymptotic group family for EUF-CMA**: over any fixed constant group
@@ -732,8 +760,8 @@ theorem not_eufCma_pbsStaticInfo_const_group (d₀ : F.Desc)
         (fun n => F.pbsStaticInfoNativeROMScheme n d₀ (width n)) := by
   intro heuf
   apply not_negligible_const one_ne_zero
-  refine (heuf.negligible (pbsConstGroupForger F d₀ width)
-    (isOraclePPT_pbsConstGroupForger F d₀ hwidth)).congr fun n => ?_
-  simp [wordEufCmaGame_pbsConstGroupForger_eq_true, Game.succProbability]
+  refine (heuf.negligible (F.pbsConstGroupForger d₀ width)
+    (F.isOraclePPT_pbsConstGroupForger d₀ hwidth)).congr fun n => ?_
+  simp [F.wordEufCmaGame_pbsConstGroupForger_eq_true, Game.succProbability]
 
-end Cslib.Crypto.PrimeOrderGroupFamily
+end Cslib.Crypto.DecodablePrimeOrderGroupFamily

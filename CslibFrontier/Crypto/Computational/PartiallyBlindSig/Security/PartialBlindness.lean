@@ -665,9 +665,9 @@ theorem advantage_pbsDiffTag_eq_one (n : ℕ) (d : F.Desc) {z₀ z₁ : F.Carrie
   have hsum (eps : List Bool) (bcW : PbsBlindingCoinsWord) :
       F.pbsVerifyWord d (F.pbsUnblindWord d ⟨[], F.pbsBlindChallengeWord d eps bcW, [], []⟩ bcW)
         [true] = decide ((ofBits eps : ZMod (F.order d)) = ofBits [true]) := by
-    rw [Bool.eq_iff_iff, decide_eq_true_eq, F.pbsVerifyWord_eq_true_iff, F.pbsUnblindWord_eq,
-      decodePbsSignature_toWord]
-    simp only [unblind, decodePbsSignerResp, decodePbsBlindingCoins, pbsBlindChallengeWord_cast]
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, F.pbsVerifyWord_eq_true_iff, F.pbsUnblindWord_eq]
+    simp only [pbsSigCanonical_toWord, decodePbsSignature_toWord, true_and, unblind,
+      decodePbsSignerResp, decodePbsBlindingCoins, pbsBlindChallengeWord_cast]
     rw [show (ofBits ([] : List Bool) : ZMod (F.order d)) = 0 by simp [ofBits]]
     exact iff_of_eq (congrArg (· = _) (by ring))
   have hgame (b : Bool) :
