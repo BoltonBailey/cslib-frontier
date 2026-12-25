@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Christian Reitwiessner
 -/
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPLAmplification
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPP
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ConfigurationMatrix
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.PolyTime
@@ -168,6 +169,15 @@ example (enc : ℕ ↪ List Bool) : ∃ (k : ℕ) (State : Type) (_ : Finite Sta
   refine ⟨k, State, hfin, M, c, fun a => ⟨(hM a).1, ?_⟩⟩
   obtain ⟨t, ht, hmem, -⟩ := (hM a).2
   exact ⟨t, ht, by simpa using hmem trivial⟩
+
+-- An advantage over one half is needed: with error exactly `1/2`, `coinFlip` decides every
+-- language.
+example (enc : ℕ ↪ List Bool) (A : Set ℕ) :
+    A ∈ Cslib.Complexity.BPLWithError enc fun _ => 1 / 2 :=
+  ⟨0, Unit, inferInstance, coinFlip, 0, fun a =>
+    ⟨MultiTapeNTM.runsInSpace_zero_tapes _ _ _, 1, runsInTime_coinFlip _,
+      fun _ => by rw [acceptCoins_coinFlip]; norm_num,
+      fun _ => by rw [acceptCoins_coinFlip]; norm_num⟩⟩
 
 end Amplification
 

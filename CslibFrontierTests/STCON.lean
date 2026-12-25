@@ -8,10 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Reachability.Reingold
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.BPLAmplification
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 import CslibFrontier.Computability.Complexity.Problems.STCON.Search
 import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
+import CslibFrontier.Computability.Complexity.Problems.USTCON.RandomWalk
 import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
 meta import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler
 meta import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.Machine
@@ -96,16 +99,40 @@ example :
     edgeInstance.encode = [true, true, false, false, true, false, false, true, true, false] := by
   decide
 
-example : edgeInstance ∈ USTCON :=
+private theorem edgeInstance_mem : edgeInstance ∈ USTCON :=
   SimpleGraph.Adj.reachable (by decide)
 
-example : emptyInstance ∉ USTCON := by
+private theorem emptyInstance_notMem : emptyInstance ∉ USTCON := by
   intro h
   obtain ⟨p⟩ := h
   cases p with
   | cons hadj _ =>
     have h := (USTCONInstance.graph_adj emptyInstance).1 hadj
     contradiction
+
+-- One random-walk machine accepts the edge on at least half of its coin strings, and the empty
+-- graph on none.
+example : ∃ (k : ℕ) (State : Type) (M : Turing.MultiTapePTM k Bool State) (t t' : ℕ),
+    2 ^ t ≤ 2 * M.acceptCoins edgeInstance.encode t ∧
+      M.acceptCoins emptyInstance.encode t' = 0 := by
+  obtain ⟨k, State, -, M, c, hM⟩ := USTCON_mem_RL_via_randomWalk
+  obtain ⟨-, t, -, hmem, -⟩ := hM edgeInstance
+  obtain ⟨-, t', -, -, hnot⟩ := hM emptyInstance
+  exact ⟨k, State, M, t, t', hmem edgeInstance_mem, hnot emptyInstance_notMem⟩
+
+-- The random walk places `USTCON` in `BPL` with every admissible error, here an inverse
+-- exponential in the square of the input length and a constant close to one half.
+example : USTCON ∈ BPLWithError encUSTCON
+    fun I => (1 / 2) ^ ((encUSTCON I).length ^ 2 + 2) := by
+  have hBPL := RL_subset_BPL USTCON_mem_RL_via_randomWalk
+  rw [BPL_eq_BPLWithError] at hBPL
+  refine BPLWithError.amplify (p := fun n => n ^ 2 + 2) (q := fun _ => 6) (by fun_prop)
+    (by fun_prop) (fun _ => Nat.succ_pos 5) (BPLWithError_mono (fun _ => ?_) hBPL)
+  norm_num
+
+example : USTCON ∈ BPLWithError encUSTCON fun _ => 49 / 100 := by
+  rw [BPLWithError_const_eq_BPL (by norm_num) (by norm_num)]
+  exact RL_subset_BPL USTCON_mem_RL_via_randomWalk
 
 namespace Reingold
 

@@ -32,8 +32,12 @@ binary-choice `Turing.NondeterministicQueryMachine` to the exact rational accept
   successor probabilities.
 * `Cslib.Complexity.nqmProb_nonneg`, `Cslib.Complexity.nqmProb_mono`: `nqmProb` is nonnegative and
   monotone in the step fuel.
+* `Cslib.Complexity.nqmProb_add`: `nqmProb` is the average, over the first `m` coins, of the
+  acceptance probability of the replayed state.
 * `Cslib.Complexity.table_acceptCoins_ratio`: for compiled `Routines`, the native fair-coin
   acceptance ratio of `Native.table` equals `nqmProb` at any halting clock.
+* `Cslib.Complexity.exists_acceptCoins_div_eq_nqmProb`: a halting query machine with logspace
+  callbacks compiles to a logspace fair-coin machine with acceptance probability `nqmProb`.
 
 ## Implementation notes
 
@@ -122,6 +126,27 @@ theorem nqmProb_mono {σ : Type*} (Q : NondeterministicQueryMachine σ)
         exact div_le_div_of_nonneg_right
           (add_le_add (ih (Q.step input t false)) (ih (Q.step input t true))) (by decide)
   exact monotone_nat_of_le_succ (f := fun fuel => nqmProb Q input s fuel) (fun f => hstep f s) h
+
+/-- **Averaging over the first `m` coins**: the acceptance probability within `m + fuel` steps is
+the average, over the coin strings of length `m`, of that of the replayed state within `fuel`
+steps. -/
+theorem nqmProb_add {σ : Type*} (Q : NondeterministicQueryMachine σ) (input : List Bool)
+    (m fuel : ℕ) (s : σ) :
+    nqmProb Q input s (m + fuel) =
+      (∑ w : Fin m → Bool, nqmProb Q input (Q.replay input (List.ofFn w) s) fuel) / 2 ^ m := by
+  induction m generalizing s with
+  | zero => simp
+  | succ m ih =>
+    rw [← (Fin.consEquiv fun _ => Bool).sum_comp, Fintype.sum_prod_type, Fintype.sum_bool]
+    simp only [Fin.consEquiv_apply, List.ofFn_cons, replay_cons]
+    rw [pow_succ, ← div_div, add_div, ← ih, ← ih, Nat.add_right_comm]
+    cases hh : Q.halted s with
+    | true =>
+      have hstep (b : Bool) : Q.step input s b = s := by
+        simp [NondeterministicQueryMachine.step, hh]
+      rw [hstep, hstep, nqmProb_of_halted Q input hh, nqmProb_of_halted Q input hh]
+      ring
+    | false => rw [nqmProb_succ_of_not_halted Q input hh, add_comm]
 
 /-! ### Coin-string acceptance counts from arbitrary configurations -/
 
@@ -357,6 +382,34 @@ theorem table_acceptCoins_ratio (R : Routines Q start enc S) (a : α) {fuel T : 
   rw [hrat_I, hrat_chk]
   exact table_boundary_ratio R a T (start a) ((Q.withInit (start a)).reachable_init _) hhalt
     (fuel - d - 1) hr_b0
+
+/-- **Compiling a halting query machine to a logspace fair-coin machine**: if the callbacks of `Q`
+use linear space in the encoded state, the start state is computable in logarithmic space, reachable
+states have logarithmic encoded length and every branch halts within `T a` steps, then one
+finite-state fair-coin machine runs in logarithmic space, halts on every branch, and accepts `enc a`
+with probability exactly `nqmProb Q (enc a) (start a) (T a)`. -/
+theorem exists_acceptCoins_div_eq_nqmProb {encS : σ ↪ List Bool}
+    (hquery : ComputableInSpaceWithOutput Q.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput Q.next (encProd encS encReadChoice) encS
+      fun p => (encProd encS encReadChoice p).length)
+    (hhalted : ComputableInSpaceWithOutput Q.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput Q.accept encS encBool fun s => (encS s).length)
+    (hstart : ComputableInSpaceWithOutput start enc encS fun a => Nat.log2 (enc a).length + 1)
+    (hsize : ∃ c, ∀ a choices,
+      (encS (Q.replay (enc a) choices (start a))).length ≤ c * (Nat.log2 (enc a).length + 1))
+    {T : α → ℕ} (hhalt : ∀ a, Q.HaltsFrom (enc a) (start a) (T a)) :
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (P : MultiTapePTM k Bool State) (c : ℕ),
+      ∀ a, P.toNTM.RunsInSpace (enc a) (c * (Nat.log2 (enc a).length + 1)) ∧
+        ∃ t, P.toNTM.RunsInTime (enc a) t ∧
+          (P.acceptCoins (enc a) t : ℚ) / 2 ^ t = nqmProb Q (enc a) (start a) (T a) := by
+  obtain ⟨R⟩ := Q.exists_routines hquery hnext hhalted haccept start
+    (fun a => Nat.log2 (enc a).length + 1) (fun _ => le_rfl) hstart hsize
+  obtain ⟨L, d, hLd⟩ := R.exists_logSpace_polyClock hhalt
+  let : Finite R.SI := R.finiteI
+  let : ∀ b, Finite (R.SP b) := R.finiteP
+  let : Finite R.SF := R.finiteF
+  exact ⟨R.k, Native.State R.SI R.SP R.SF, inferInstance, Native.table R.I R.P R.F R.C, L,
+    fun a => ⟨(hLd a).1, _, (hLd a).2, table_acceptCoins_ratio R a (hLd a).2 (hhalt a)⟩⟩
 
 end NativeTableProb
 
