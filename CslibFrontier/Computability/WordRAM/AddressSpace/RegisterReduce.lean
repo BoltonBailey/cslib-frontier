@@ -784,7 +784,8 @@ private theorem compileGrow_exec {w L : ℕ} {t_park t : ι} {hwp : (σ t_park).
     exact (storeAndClear_flat hr hf hw').toPeak le_rfl
 
 private theorem compileOp_exec {w L : ℕ} {t_park : ι} {hwp : (σ t_park).canWrite = true}
-    {φ : exactAdditive.Simulates B} (hArity : ∀ f : B.Op, B.Arity f ≤ 2) (hfit : Fits w (L + r))
+    {φ : exactAdditive.Simulates B} (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
+    (hfit : 0 < r → Fits w (L + r))
     {o : Op σ B r} {x y : Data ι r} (hok : OkState w t_park x)
     (hL : max (x.addressSpaces t_park).frontier (y.addressSpaces t_park).frontier ≤ L)
     (he : o.eval w x = some y) :
@@ -792,6 +793,14 @@ private theorem compileOp_exec {w L : ℕ} {t_park : ι} {hwp : (σ t_park).canW
       (fun z pk => z = emb t_park y ∧
         pk = shiftPeak r t_park (fun t =>
           max (x.addressSpaces t).frontier (y.addressSpaces t).frontier)) dilation := by
+  rcases Nat.eq_zero_or_pos r with rfl | hpos
+  · cases o with
+    | shrink =>
+      obtain ⟨_, hpp, rfl⟩ := Option.map_eq_some_iff.mp he
+      exact compileShrink_exec hpp
+    | const d _ | copy d _ | alu _ d _ | load d _ _ | store _ _ d _
+    | grow d _ _ | addressSpaceLen d _ | addressSpaceWidth d _ => exact d.elim0
+  have hfit := hfit hpos
   have hr : Fits w r := by fits
   have hLx : (x.addressSpaces t_park).frontier ≤ L := (Nat.le_max_left _ _).trans hL
   cases o with
@@ -842,8 +851,9 @@ private theorem reduceMacro_singleRand (w : ℕ) (t_park : ι) (hwp : (σ t_park
     (φ : exactAdditive.Simulates B) :
     (reduceMacro (r := r) t_park hwp φ).SingleRand w w
       (fun x₁ x₂ => OkState w t_park x₁ ∧ x₂ = emb t_park x₁)
-      (fun pk => Fits w (pk t_park + r)) (shiftPeak r t_park) dilation := by
+      (fun pk => 0 < r → Fits w (pk t_park + r)) (shiftPeak r t_park) dilation := by
   rintro dst src x₁ _ p₂ pc₂ ⟨hok, rfl⟩ hfit hpk hp
+  have hpk := hpk dst.pos
   dsimp only at hpk
   have hr : Fits w r := by fits
   have hrest := contains_seq_right hp
@@ -868,8 +878,8 @@ private def reduceSound (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = tr
   dataRel x₁ x₂ := OkState w t_park x₁ ∧ x₂ = emb t_park x₁
   opOk _ := True
   randOk := True
-  peakOk pk := Fits w (pk t_park + r)
-  peakOk_anti hfg hg := hg.of_le (Nat.add_le_add_right (hfg t_park) r)
+  peakOk pk := 0 < r → Fits w (pk t_park + r)
+  peakOk_anti hfg hg hr := (hg hr).of_le (Nat.add_le_add_right (hfg t_park) r)
   peakMap := shiftPeak r t_park
   peakMap_mono _ _ h := shiftPeak_mono h
   c := dilation
@@ -886,8 +896,9 @@ private def reduceSound (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = tr
   condSound := .gadget
     (fun cd x₁ x₂ => OkState w t_park x₁ ∧ x₂ = embCond t_park cd x₁)
     4 2 (by decide)
-    (fun ⟨hok, hx⟩ hpk =>
-      hx ▸ ((loadCond_flat (hpk.of_le (Nat.le_add_left _ _)) hok.1).toPeak le_rfl).mono
+    (fun {cd _ _} ⟨hok, hx⟩ hpk =>
+      hx ▸ ((loadCond_flat ((hpk (condRegs cd).1.pos).of_le (Nat.le_add_left _ _)) hok.1).toPeak
+        le_rfl).mono
         (fun _ _ ⟨hz, hp⟩ => ⟨⟨hok, hz⟩, hp.le⟩) le_rfl)
     (fun ⟨_, hx⟩ => hx ▸ condOp_holds t_park _ _)
     (fun ⟨hok, hx⟩ _ =>
@@ -903,15 +914,16 @@ def CompileRel (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = true)
   (reduceSound w t_park hwp φ hArity).BlockRel c pc₂ s₁ s₂
 
 /-- Strict (`q = 0`, `c = dilation`, `cExit = 0`) subprogram simulation of `c.program` by any flat
-target program `p₂` containing `(compileCode t_park hwp φ c).assemble pc₂` at `pc₂`. -/
+target program `p₂` containing `(compileCode t_park hwp φ c).assemble pc₂` at `pc₂`, with
+`peakOk := fun pk => 0 < r → Fits w (pk t_park + r)` (unconditionally satisfied when `r = 0`). -/
 @[expose] def compileCodeSubprogSim (w : ℕ) (t_park : ι) (hwp : (σ t_park).canWrite = true)
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     {c : Code σ B r} {p₂ : Program σ B 2} {pc₂ : ℕ}
     (hp₂ : Contains p₂ pc₂ ((compileCode t_park hwp φ c).assemble pc₂)) :
     SubprogSim w w c.program p₂ (pc₂ + (compileCode t_park hwp φ c).size) where
   Rel := CompileRel w t_park hwp φ hArity c pc₂
-  peakOk pk := Fits w (pk t_park + r)
-  peakOk_anti hfg hg := hg.of_le (Nat.add_le_add_right (hfg t_park) r)
+  peakOk pk := 0 < r → Fits w (pk t_park + r)
+  peakOk_anti hfg hg hr := (hg hr).of_le (Nat.add_le_add_right (hfg t_park) r)
   peakMap := shiftPeak r t_park
   peakMap_mono _ _ h := shiftPeak_mono h
   c := dilation
@@ -1042,14 +1054,18 @@ private theorem clearPrefix_epilogue [DecidableEq ι] {w pc₂ : ℕ} {t_park : 
     (hp₂ : Contains p₂ pc₂ ((compileWithClear t_park hwp φ c).assemble pc₂))
     (hhalt : p₂[pc₂ + (compileWithClear t_park hwp φ c).size]? = some .halt)
     {y₁ : Data ι r} {y₂ : Data ι 2} (hex : OkState w t_park y₁ ∧ y₂ = emb t_park y₁)
-    (hpk : Fits w ((y₁.addressSpaces t_park).frontier + r)) :
+    (hpk : 0 < r → Fits w ((y₁.addressSpaces t_park).frontier + r)) :
     ∃ fin₂, HaltsPeak w p₂ ⟨pc₂ + (compileCode t_park hwp φ c).size, y₂⟩
         (fun fin' q => fin' = fin₂ ∧ q ≤ shiftPeak r t_park fun t => (y₁.addressSpaces t).frontier)
         (clearCost r + 1) ∧
       fin₂ = Function.update y₁.addressSpaces t_park
         (prependBank (fun _ : Fin r => 0) (y₁.addressSpaces t_park)) := by
   obtain ⟨_, rfl⟩ := hex
-  have hr : r ≤ 2 ^ w := Nat.le_of_lt (show Fits w r by fits)
+  have hr : r ≤ 2 ^ w := by
+    rcases Nat.eq_zero_or_pos r with rfl | hpos
+    · exact Nat.zero_le _
+    · have := hpk hpos
+      exact Nat.le_of_lt (show Fits w r by fits)
   obtain ⟨_, _, k, hk, _, ⟨rfl, rfl⟩, hdr⟩ :=
     DetReach.of_codeExecPeak (clearPrefix_execPeak t_park hwp hr y₁) (contains_seq_right hp₂)
   have hhalt' : p₂[pc₂ + (compileCode t_park hwp φ c).size +
@@ -1065,8 +1081,10 @@ private theorem clearPrefix_epilogue [DecidableEq ι] {w pc₂ : ℕ} {t_park : 
 
 /-- Strict (`q = 0`, `c = dilation`, `cHalt = clearCost r + 1`) whole-program simulation of
 `c.program` by any flat program `p₂` containing `(compileWithClear t_park hwp φ c).assemble pc₂` at
-`pc₂` immediately followed by `Instr.halt`. Upon halting, `t_park` carries `r` zeroed prefix cells
-before the source bank and all other ports are unchanged. -/
+`pc₂` immediately followed by `Instr.halt`, with
+`peakOk := fun pk => 0 < r → Fits w (pk t_park + r)` (unconditionally satisfied when `r = 0`). Upon
+halting, `t_park` carries `r` zeroed prefix cells before the source bank and all other ports are
+unchanged. -/
 @[expose] def compileWithClearStepSim [DecidableEq ι] (w : ℕ) (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B)
     (hArity : ∀ f : B.Op, B.Arity f ≤ 2) {c : Code σ B r} {p₂ : Program σ B 2} {pc₂ : ℕ}
@@ -1086,7 +1104,8 @@ before the source bank and all other ports are unchanged. -/
           (fun hex hpk _ => clearPrefix_epilogue hp₂ hhalt hex hpk)).halt_step hrel hs hok }
 
 /-- Zero-prologue `WrappedSim` for `(compileWithClear t_park hwp φ c).program` starting from
-`⟨0, emb t_park x⟩`, with `c = dilation`, `q = 0`, `cPre = 0`, and `cHalt = clearCost r + 1`. -/
+`⟨0, emb t_park x⟩`, with `c = dilation`, `q = 0`, `cPre = 0`, `cHalt = clearCost r + 1`, and
+`peakOk := fun pk => 0 < r → Fits w (pk t_park + r)` (unconditionally satisfied when `r = 0`). -/
 @[expose] def compileWithClearWrappedSim [DecidableEq ι] (w : ℕ) (t_park : ι)
     (hwp : (σ t_park).canWrite = true) (φ : exactAdditive.Simulates B)
     (hArity : ∀ f : B.Op, B.Arity f ≤ 2) (c : Code σ B r) {x : Data ι r}
@@ -1241,9 +1260,10 @@ private theorem prependGrow_prologue [DecidableEq ι] {w : ℕ} (t_park : ι)
 
 /-- Whole-call `WrappedSim` that allocates `r` zeroed parked slots via `growZeroPrefix` and then
 runs `compileWithClear` from `State.init st`, with `c = dilation`, `q = 0`,
-`cPre = growZeroCost r`, `cHalt = clearCost r + 1`, and
-`pkPre = shiftPeak r t_park (fun t => (st t).frontier)`. The `hzero` and `hfit` preconditions are
-guarded by `0 < r`, matching `growZeroPrefix_init_execPeak`. -/
+`cPre = growZeroCost r`, `cHalt = clearCost r + 1`,
+`pkPre = shiftPeak r t_park (fun t => (st t).frontier)`, and
+`peakOk := fun pk => 0 < r → Fits w (pk t_park + r)` (unconditionally satisfied when `r = 0`). The
+`hzero` and `hfit` preconditions are guarded by `0 < r`, matching `growZeroPrefix_init_execPeak`. -/
 @[expose] def prependGrowWrappedSim [DecidableEq ι] (w : ℕ) (t_park : ι)
     (hg : (σ t_park).canGrow = true) (φ : exactAdditive.Simulates B)
     (hArity : ∀ f : B.Op, B.Arity f ≤ 2) (c : Code σ B r) (st : AddressSpaceStore ι)
@@ -1289,9 +1309,7 @@ private example :
       ⟨[], [.halt], rfl, rfl⟩), ?_⟩
   have hsrc : HaltsPeak 0 c.program ⟨0, Data.init (r := 0) (exStore 0)⟩
       (fun fin pk => fin = exStore 0 ∧ pk () = 0) (0 + 1) := .halt rfl ⟨rfl, rfl⟩
-  refine (W.haltsPeak hsrc fun _ _ ⟨_, hp⟩ => by simp [W, compileWithClearWrappedSim,
-    StepSim.toWrappedSim, compileWithClearStepSim, compileCodeSubprogSim, hp,
-    fits_zero]).mono ?_ le_rfl
+  refine (W.haltsPeak hsrc fun _ _ _ h => absurd h (Nat.lt_irrefl 0)).mono ?_ le_rfl
   rintro _ _ ⟨_, _, ⟨rfl, hp⟩, rfl, hle⟩
   refine ⟨funext fun ⟨⟩ => AddressSpace.ext rfl rfl (funext fun _ => rfl), ?_⟩
   simpa [W, compileWithClearWrappedSim, compileWithClearStepSim, compileCodeSubprogSim,
@@ -1299,23 +1317,44 @@ private example :
     AddressSpace.empty, Data.init] using hle ()
 
 -- Boundary witness: `r = 2 ^ w` (`w = 1, r = 2`, where `¬Fits 1 2`) for `clearPrefix_execPeak`,
--- plus `r = 0` `prependGrowWrappedSim` on a nonzero, non-fitting bank.
+-- an `r = 0` `prependGrowWrappedSim` `W.haltsPeak` transfer on `.op (.shrink () rfl)` over a
+-- nonzero, non-fitting bank (`ofList 4 [7, 9]`), and a negative `peakOk` check at `w = 1, r = 1`.
 private example :
     let x : Data Unit 2 := ⟨![1, 1], exStore 1⟩
+    let st₀ : AddressSpaceStore Unit := fun _ => AddressSpace.ofList 4 [7, 9]
+    let c₀ : Code exSig .exact 0 := .op (.shrink () rfl)
+    let W₁ := prependGrowWrappedSim 1 () rfl exactAdditiveSimExact arity_le_two_exact
+      (Code.skip : Code exSig .exact 1) (exStore 1) (fun _ _ => rfl) (fun _ => by decide) le_rfl
     ¬Fits 1 2 ∧
       CodeExecPeak (σ := exSig) (B := .exact) 1 (clearPrefix () rfl 2) (emb () x)
         (fun z pk => z = embCleared () x ∧ pk () = 2) 4 ∧
-      Nonempty (WrappedSim 1 1 (Code.skip : Code exSig .exact 0).program
+      HaltsPeak 1
         (Code.seq (growZeroPrefix () rfl 0)
-          (compileWithClear () rfl exactAdditiveSimExact (Code.skip : Code exSig .exact 0))).program
-        (.init fun _ => AddressSpace.ofList 4 [7, 9])
-        (.init fun _ => AddressSpace.ofList 4 [7, 9])) := by
-  intro x
+          (compileWithClear () rfl exactAdditiveSimExact c₀)).program
+        (.init st₀) (fun fin pk => (fin ()).frontier = 1 ∧ pk () ≤ 2)
+        (growZeroCost 0 + dilation * 1 + (clearCost 0 + 1)) ∧
+      ¬W₁.sim.peakOk (fun _ => 1) := by
+  intro x st₀ c₀ W₁
+  have hsrc : CodeExecPeak (σ := exSig) (B := .exact) 1 c₀ (Data.init (r := 0) st₀)
+      (fun y pk => (y.addressSpaces ()).frontier = 1 ∧ pk () ≤ 2) 1 :=
+    (CodeExecPeak.shrink (by decide : 1 ≤ (st₀ ()).frontier)).mono
+      (fun _ _ ⟨hy, hp⟩ => ⟨by simp [hy, Data.setAddressSpace, Data.init, st₀, AddressSpace.ofList],
+        by simpa [Data.init, st₀, AddressSpace.ofList] using (hp ()).le⟩) le_rfl
+  let W₀ := prependGrowWrappedSim 1 () rfl exactAdditiveSimExact arity_le_two_exact c₀ st₀
+    (fun h => absurd h (Nat.lt_irrefl 0)) (fun h => absurd h (Nat.lt_irrefl 0)) (by decide)
   refine ⟨by decide, (clearPrefix_execPeak (σ := exSig) (B := .exact) () rfl
     (by decide : 2 ≤ 2 ^ 1) x).mono (fun _ _ ⟨hz, hp⟩ => ⟨hz, by
-      simp [hp, shiftPeak, x, exStore, AddressSpace.empty]⟩) le_rfl,
-    ⟨prependGrowWrappedSim 1 () rfl exactAdditiveSimExact arity_le_two_exact .skip _
-      (fun h => absurd h (Nat.lt_irrefl 0)) (fun h => absurd h (Nat.lt_irrefl 0)) (by decide)⟩⟩
+      simp [hp, shiftPeak, x, exStore, AddressSpace.empty]⟩) le_rfl, ?_, ?_⟩
+  · refine (W₀.haltsPeak hsrc.program_halts fun _ _ _ h => absurd h (Nat.lt_irrefl 0)).mono
+      ?_ le_rfl
+    rintro _ _ ⟨_, pk, ⟨y, rfl, hyf, hpk⟩, rfl, hle⟩
+    refine ⟨by simp [prependBank, hyf], ?_⟩
+    have h0 := hle ()
+    simp only [W₀, prependGrowWrappedSim, compileWithClearStepSim, compileCodeSubprogSim,
+      Pi.sup_apply, shiftPeak, ↓reduceIte, st₀, AddressSpace.ofList, Nat.add_zero] at h0
+    exact h0.trans (max_le le_rfl hpk)
+  · intro hok
+    exact absurd (hok Nat.zero_lt_one) (by decide : ¬Fits 1 (1 + 1))
 
 -- Non-vacuity witness: grow-store-shrink on `t_park` with `r = 3, w = 4`, exercising
 -- `prependGrowWrappedSim` and `IsSingleRand` together with grow/shrink and prefix clearing.
@@ -1350,9 +1389,8 @@ private example :
       (fun _ => rfl.le) ?_
     exact (CodeExecPeak.shrink (by simp [Data.set, Data.setAddressSpace])).mono
       (fun _ _ ⟨hy, hp⟩ => ⟨hy ▸ rfl, (hp ()).le⟩) le_rfl
-  refine (W.haltsPeak hsrc.program_halts fun _ _ ⟨_, _, _, hpk1⟩ => by
-    change Fits 4 (_ + 3)
-    exact Nat.lt_of_le_of_lt (Nat.add_le_add_right hpk1 3) (by decide)).mono ?_ le_rfl
+  refine (W.haltsPeak hsrc.program_halts fun _ _ ⟨_, _, _, hpk1⟩ _ =>
+    Nat.lt_of_le_of_lt (Nat.add_le_add_right hpk1 3) (by decide)).mono ?_ le_rfl
   rintro _ _ ⟨_, pk, ⟨y, rfl, hyf, hpk1⟩, rfl, hle⟩
   refine ⟨by simp [prependBank, hyf],
     fun a ha => by simpa [prependBank] using prependMem_lt (fun _ : Fin 3 => 0) _ ⟨a, ha⟩, ?_⟩

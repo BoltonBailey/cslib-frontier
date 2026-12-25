@@ -220,7 +220,7 @@ private theorem reduce_call_sim {resizeMode : ResizeMode} {B : Basis}
     rfl
   rw [← hinit]
   refine ⟨compileWithClearWrappedSim w .state rfl φ hArity c ⟨fun _ => fits_zero w, hwid⟩,
-    le_rfl, (Nat.zero_add _).le, le_rfl, hfit,
+    le_rfl, (Nat.zero_add _).le, le_rfl, fun _ => hfit,
     sup_le (fun p => (embWith_frontier ..).le.trans (shiftPeak_callStore_le r hfr p))
       (shiftPeak_threeAddressSpacePeak ..).le,
     fun _ _ => reduce_exit_post⟩
@@ -244,7 +244,7 @@ private theorem reduceGrow_init_sim {B : Basis}
   let st := callStore (zeroAddressSpace stateWidth initFr) initIn outW initOutL
   exact ⟨prependGrowWrappedSim w ThreeAddressSpacePort.state rfl φ hArity P.initCode st
       (fun _ _ => rfl) (fun _ => show Fits w (initFr + r) by fits) hwid,
-    le_rfl, (Nat.add_assoc ..).ge, le_rfl, hfit,
+    le_rfl, (Nat.add_assoc ..).ge, le_rfl, fun _ => hfit,
     sup_le (shiftPeak_callStore_le (st := zeroAddressSpace stateWidth initFr) r hfr)
       (shiftPeak_threeAddressSpacePeak ..).le,
     fun _ _ => reduce_exit_post⟩
