@@ -178,6 +178,11 @@ theorem runs_load_eq {i j : ℕ} {g r r' : List ℕ} {n : ℕ} (h₁ : Fits W G 
     (h₂ : Fits W G (g, r')) (h : write r i (g.getD j 0) = r') :
     P.Runs w W G (.load i j) (g, r) n (g, r') := h ▸ .load h₁ (h ▸ h₂)
 
+/-- A store to an explicit end state. -/
+theorem runs_store_eq {j : ℕ} {e : Expr} {g g' r : List ℕ} {n : ℕ} (h₁ : Fits W G (g, r))
+    (h₂ : Fits W G (g', r)) (h : write g j (e.eval r) = g') :
+    P.Runs w W G (.store j e) (g, r) n (g', r) := h ▸ .store h₁ (h ▸ h₂)
+
 /-- One step of a scan: ask the digits of `d₁` and `d₂` at the place into local registers `1` and
 `2`, run `step`, move the place register `pl` up by one and count down local register `3`. -/
 @[expose] def scanStep (pl d₁ d₂ : ℕ) (step : Stmt) : Stmt :=

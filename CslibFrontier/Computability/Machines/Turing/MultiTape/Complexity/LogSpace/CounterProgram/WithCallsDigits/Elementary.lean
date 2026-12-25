@@ -407,11 +407,8 @@ theorem avgBody_digitProc {p pl d₁ d₂ J J' D b M : ℕ} {Ok : List ℕ → P
   all_goals try simp only [write, List.headD, List.tail_cons, Expr.eval, List.getD_cons_zero,
     List.getD_cons_succ, eval_decodeExpr]
   all_goals try exact hR t (by omega) _ (by simp) (by bound_entries)
-  have hz : |(streamVal (x g) + streamVal (y g)) / 2| ≤ 1 := by
-    rw [abs_div, abs_two]
-    linarith [abs_add_le (streamVal (x g)) (streamVal (y g)), hvx g hg, hvy g hg]
-  have happ := pairAvgApprox_isScaledApprox (hx g hg) (hy g hg)
-  rw [code_diffDigit (diffDigit_isSignedStream hz happ t)]
+  rw [code_diffDigit (isSignedStream_diffDigit_pairAvgApprox (hx g hg) (hy g hg) (hvx g hg)
+    (hvy g hg) t)]
   refine decodeCode_congr (pairAvgApprox_emod (K := t) (lo := t - 5) (n := t + 5 - (t - 5))
     (by omega) (by omega)).symm fun ht0 => ?_
   exact (pairAvgApprox_emod (K := t - 1) (lo := t - 5) (n := t + 5 - (t - 5) - 1) (by omega)

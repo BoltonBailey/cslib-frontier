@@ -61,6 +61,8 @@ identities for the elementary signed-digit stream operations of
   `Cslib.SignedDigitStream.shiftClipApprox_isScaledApprox`,
   `Cslib.SignedDigitStream.zeroPaddedRankApprox_isScaledApprox`: `< 2` scaled approximation
   bounds.
+* `Cslib.SignedDigitStream.isSignedStream_diffDigit_pairAvgApprox`: the average of two normalized
+  streams has signed difference digits.
 * `Cslib.SignedDigitStream.bufferedTest_eq_true_of_two_mul_lt`,
   `Cslib.SignedDigitStream.bufferedTest_eq_false_of_le`: soundness of buffered margin tests.
 
@@ -279,6 +281,16 @@ theorem pairAvgApprox_isScaledApprox {x y : ℕ → ℤ}
     have := abs_sub_le_iff.mp (abs_streamVal_sub_streamPrefix_le hy (t + 4))
     rw [abs_sub_le_iff]
     constructor <;> linarith
+
+/-- The difference digits of the average approximation of two signed-digit streams with values in
+`[-1, 1]` are signed digits. -/
+theorem isSignedStream_diffDigit_pairAvgApprox {x y : ℕ → ℤ} (hx : IsSignedStream x)
+    (hy : IsSignedStream y) (hvx : |streamVal x| ≤ 1) (hvy : |streamVal y| ≤ 1) :
+    IsSignedStream (diffDigit (pairAvgApprox x y)) := by
+  have h : |(streamVal x + streamVal y) / 2| ≤ 1 := by
+    rw [abs_div, abs_two]
+    linarith [abs_add_le (streamVal x) (streamVal y)]
+  exact diffDigit_isSignedStream h (pairAvgApprox_isScaledApprox hx hy)
 
 theorem pairAvgApprox_emod {x y : ℕ → ℤ} (t q : ℕ) :
     pairAvgApprox x y t % (2 : ℤ) ^ q =
