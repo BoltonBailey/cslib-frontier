@@ -25,7 +25,6 @@ Range index and duplicate-free natural-list length bounds shared across certific
 * `List.length_filter_range_eq_one_iff`: exactly one number below `n` passes a test.
 * `Cslib.ForMathlib.List.find?_range_getD_eq_self_iff`: the first hit of a search over
   `range N`, or `N` when there is none, is `N` exactly when there is no hit.
-* `Cslib.ForMathlib.List.range_eq_map_val_finRange`: `List.range n = (List.finRange n).map Fin.val`.
 -/
 
 public section
@@ -84,8 +83,3 @@ theorem Cslib.ForMathlib.List.find?_range_getD_eq_self_iff (p : ℕ → Bool) (N
   | some j =>
     have hj : j < N := List.mem_range.1 (List.mem_of_find?_eq_some h)
     simp [Nat.ne_of_lt hj]
-
-/-- `List.range n` equals `List.finRange n` mapped through `Fin.val`. -/
-theorem Cslib.ForMathlib.List.range_eq_map_val_finRange (n : ℕ) :
-    List.range n = (List.finRange n).map Fin.val :=
-  List.ext_getElem (by simp) (by simp)

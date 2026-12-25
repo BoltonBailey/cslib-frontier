@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Problems.TSP.Approximation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Foundations.Data.List.LookupBEq
-import CslibFrontier.Foundations.Data.List.Range
 
 /-!
 # Simulation Between Flat Arena Operations and Edmonds' Weighted Blossom Algorithm
@@ -343,7 +342,7 @@ private theorem flatSubNodesStep_nil (nodes : List FlatNode) (done : List ℕ) (
   | zero => rfl
   | succ k ih => rw [Function.iterate_succ_apply', ih]; rfl
 
-theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Blossom n}
+private theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Blossom n}
     (ht : TreeNode nodes n id b) :
     ∀ (done rest : List ℕ),
       (∀ k ∈ subIds nodes id, k ∉ done ∧ k ∉ rest) → rest.Nodup →
@@ -354,7 +353,7 @@ theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Bloss
     intro done rest hdisj hnd_rest
     have hsub := subIds_leaf hid hnd
     have hcont : done.contains id = false := by
-      simpa using (hdisj id (by rw [hsub]; exact List.mem_cons_self)).1
+      simpa using (hdisj id (hsub ▸ List.mem_cons_self)).1
     rw [hsub, List.length_singleton, Function.iterate_one]
     simp only [flatSubNodesStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
       List.headD_cons, List.tail_cons, hid, decide_true, hcont, Bool.not_false, Bool.and_true,
@@ -364,34 +363,33 @@ theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Bloss
     intro done rest hdisj hnd_rest
     have hsub := subIds_eq_of_node hid hnd hlen hfields
     have hcont : done.contains id = false := by
-      simpa using (hdisj id (by rw [hsub]; exact List.mem_cons_self)).1
+      simpa using (hdisj id (hsub ▸ List.mem_cons_self)).1
     have hch_self : ∀ s ∈ fslots, s.child ∈ subIds nodes s.child := fun s hs => by
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hs
       exact (hchild i hi (hlen ▸ hi)).self_mem_subIds
-    have hch_sub : ∀ s ∈ fslots, s.child ∈ subIds nodes id := fun s hs => by
-      rw [hsub]
-      exact List.mem_cons_of_mem _ (List.mem_flatMap.mpr
-        ⟨s, List.mem_reverse.mpr hs, hch_self s hs⟩)
+    have hch_sub : ∀ s ∈ fslots, s.child ∈ subIds nodes id := fun s hs =>
+      hsub ▸ List.mem_cons_of_mem _
+        (List.mem_flatMap.mpr ⟨s, List.mem_reverse.mpr hs, hch_self s hs⟩)
     have hnd_stack : ∀ (ls : List FlatSlot), (∀ s ∈ ls, s ∈ fslots) →
         (ls.map fun s => subIds nodes s.child).Pairwise List.Disjoint →
-        (∀ s ∈ ls, s.child ∉ rest) → (ls.map FlatSlot.child ++ rest).Nodup := by
-      intro ls hmem hpw hnotr
-      rw [List.nodup_append]
-      refine ⟨List.pairwise_map.mpr (List.Pairwise.imp_of_mem (fun {s₁ s₂} hs₁ _ hd heq =>
-          hd (hch_self s₁ (hmem s₁ hs₁)) (heq ▸ hch_self s₁ (hmem s₁ hs₁)))
-        (List.pairwise_map.mp hpw)), hnd_rest, fun c hc r hr hcr => ?_⟩
-      obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hc
-      exact hnotr s hs (hcr ▸ hr)
+        (∀ s ∈ ls, s.child ∉ rest) → (ls.map FlatSlot.child ++ rest).Nodup :=
+      fun ls hmem hpw hnotr =>
+      List.nodup_append.mpr ⟨List.pairwise_map.mpr (List.Pairwise.imp_of_mem
+          (fun {s₁ _} hs₁ _ hd heq =>
+            hd (hch_self s₁ (hmem s₁ hs₁)) (heq ▸ hch_self s₁ (hmem s₁ hs₁)))
+          (List.pairwise_map.mp hpw)),
+        hnd_rest, fun c hc r hr hcr => by
+          obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hc
+          exact hnotr s hs (hcr ▸ hr)⟩
     have hrev_pw : (fslots.reverse.map fun s => subIds nodes s.child).Pairwise List.Disjoint := by
       rw [List.map_reverse, List.pairwise_reverse]
       exact hdisj_ch.imp fun h => h.symm
     have hfilt : ((fslots.reverse.map FlatSlot.child).filter fun c =>
-        decide (c < id) && !(done.contains c)) = fslots.reverse.map FlatSlot.child := by
-      rw [List.filter_eq_self]
-      intro c hc
-      obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hc
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (List.mem_reverse.mp hs)
-      simp [(hfields i hi (hlen ▸ hi)).1, (hdisj _ (hch_sub _ (List.getElem_mem hi))).1]
+        decide (c < id) && !(done.contains c)) = fslots.reverse.map FlatSlot.child :=
+      List.filter_eq_self.mpr fun c hc => by
+        obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hc
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (List.mem_reverse.mp hs)
+        simp [(hfields i hi (hlen ▸ hi)).1, (hdisj _ (hch_sub _ (List.getElem_mem hi))).1]
     have hstep1 : flatSubNodesStep nodes (done, id :: rest) =
         (done ++ [id], fslots.reverse.map FlatSlot.child ++ rest) := by
       simp only [flatSubNodesStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
@@ -401,8 +399,7 @@ theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Bloss
           decide (c < id) && !(done.contains c)) ++ rest).dedup) = _
       rw [hfilt, List.dedup_eq_self.mpr (hnd_stack fslots.reverse (fun _ h => List.mem_reverse.mp h)
         hrev_pw fun s hs => (hdisj _ (hch_sub s (List.mem_reverse.mp hs))).2)]
-    have hwalk : ∀ (ls : List FlatSlot) (d : List ℕ),
-        (∀ s ∈ ls, s ∈ fslots) →
+    have hwalk : ∀ (ls : List FlatSlot) (d : List ℕ), (∀ s ∈ ls, s ∈ fslots) →
         (ls.map fun s => subIds nodes s.child).Pairwise List.Disjoint →
         (∀ s ∈ ls, ∀ k ∈ subIds nodes s.child, k ∉ d ∧ k ∉ rest) →
         (flatSubNodesStep nodes)^[(ls.flatMap fun s => subIds nodes s.child).length]
@@ -410,7 +407,7 @@ theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Bloss
           (d ++ ls.flatMap (fun s => subIds nodes s.child), rest) := by
       intro ls
       induction ls with
-      | nil => intro d _ _ _; simp
+      | nil => exact fun d _ _ _ => by simp
       | cons s ls ih_ls =>
         intro d hmem_ls hpw_ls hdisj_ls
         rw [List.map_cons, List.pairwise_cons] at hpw_ls
@@ -418,15 +415,14 @@ theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Bloss
         rw [add_comm, Function.iterate_add_apply]
         obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (hmem_ls s List.mem_cons_self)
         have htail_mem : ∀ t ∈ ls, t ∈ fslots := fun t ht => hmem_ls t (List.mem_cons_of_mem _ ht)
-        have hfirst := ih i hi (hlen ▸ hi) d (ls.map FlatSlot.child ++ rest)
+        rw [ih i hi (hlen ▸ hi) d (ls.map FlatSlot.child ++ rest)
           (fun k hk => ⟨(hdisj_ls _ List.mem_cons_self k hk).1, fun hkr =>
             (List.mem_append.mp hkr).elim
               (fun h => let ⟨t, ht, htc⟩ := List.mem_map.mp h
                 hpw_ls.1 _ (List.mem_map_of_mem ht) hk (htc ▸ hch_self t (htail_mem t ht)))
               (hdisj_ls _ List.mem_cons_self k hk).2⟩)
           (hnd_stack ls htail_mem hpw_ls.2 fun t ht =>
-            (hdisj_ls t (List.mem_cons_of_mem _ ht) _ (hch_self t (htail_mem t ht))).2)
-        rw [hfirst]
+            (hdisj_ls t (List.mem_cons_of_mem _ ht) _ (hch_self t (htail_mem t ht))).2)]
         simpa only [List.append_assoc] using ih_ls (d ++ subIds nodes (fslots[i]'hi).child)
           htail_mem hpw_ls.2 fun t ht k hk =>
             ⟨fun hkd => (List.mem_append.mp hkd).elim
@@ -434,17 +430,16 @@ theorem flatSubNodesStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Bloss
               (fun h => hpw_ls.1 _ (List.mem_map_of_mem ht) h hk),
              (hdisj_ls t (List.mem_cons_of_mem _ ht) k hk).2⟩
     rw [hsub, List.length_cons, Function.iterate_succ_apply, hstep1]
-    have hw := hwalk fslots.reverse (done ++ [id])
+    simpa only [List.append_assoc, List.singleton_append] using hwalk fslots.reverse (done ++ [id])
       (fun _ h => List.mem_reverse.mp h) hrev_pw fun s hs k hk => by
-        have hmem_k : k ∈ subIds nodes id := by
-          rw [hsub]; exact List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨s, hs, hk⟩)
+        have hmem_k : k ∈ subIds nodes id :=
+          hsub ▸ List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨s, hs, hk⟩)
         refine ⟨fun hkd => (List.mem_append.mp hkd).elim (hdisj k hmem_k).1 fun h => ?_,
           (hdisj k hmem_k).2⟩
         obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (List.mem_reverse.mp hs)
         have := (mem_subIds_le (hchild i hi (hlen ▸ hi)) _ (List.mem_singleton.mp h ▸ hk)).1
         have := (hfields i hi (hlen ▸ hi)).1
         omega
-    simpa only [List.append_assoc, List.singleton_append] using hw
 
 theorem flatAllSubNodes_eq_subIds {nodes : List FlatNode} {n id : ℕ} {b : Blossom n}
     (ht : TreeNode nodes n id b) (hb : b.StructValid) :
@@ -813,7 +808,7 @@ theorem flatOuterOuterCandidates_eq {D : List (List ℕ)} {st : PhaseState D.len
     cases (st.entries[i₂].label == .outer && i₁ != i₂)
     · simp
     · simp only [↓reduceIte, List.map_flatMap, List.map_map, Function.comp_def,
-        Cslib.ForMathlib.List.range_eq_map_val_finRange, List.filter_map]
+        ← List.map_coe_finRange_eq_range, List.filter_map]
       rw [List.filter_congr fun v _ => ht₁.flatVerts_contains_fin
           (hv.entry_structValid (List.getElem_mem h₁')) v,
         List.filter_congr fun v _ => ht₂.flatVerts_contains_fin
@@ -904,7 +899,7 @@ theorem flatOuterFreeCandidates_forall₂ {D : List (List ℕ)} {st : PhaseState
               simp [Fin.ext_iff]) with
           ⟨h1, h2⟩ | ⟨z, fz, h1, h2, hfz⟩
         · simp only [h1, h2, Option.elim_none]; exact .nil
-        · simp only [h1, h2, Option.elim_some, Cslib.ForMathlib.List.range_eq_map_val_finRange,
+        · simp only [h1, h2, Option.elim_some, ← List.map_coe_finRange_eq_range,
             List.filter_map, Function.comp_def]
           rw [List.filter_congr fun v _ => htx.flatVerts_contains_fin hx_val v,
             List.filter_congr fun v _ => hty.flatVerts_contains_fin hy_val v,
@@ -1234,42 +1229,37 @@ theorem repState_growStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
     · exact (hkept_ne ffe hffe).1
     · exact (hkept_ne ffe hffe).2
 
-/-- Finding the top-level entry whose vertex set contains `v` uniquely returns `fst.entries[i]`. -/
-theorem RepState.find?_entries_verts {D : List (List ℕ)} {st : PhaseState D.length}
+private theorem RepState.find?_entries_verts {D : List (List ℕ)} {st : PhaseState D.length}
     {fst : FlatPhaseState} (hrep : RepState D st fst) (hpart : st.toDualState.IsPartition)
     {i : ℕ} (hi₁ : i < st.entries.length) (hi₂ : i < fst.entries.length) {v : Fin D.length}
     (hv_in : v ∈ (st.entries[i]'hi₁).blossom.verts) :
     (fst.entries.find? fun fe => (flatVerts fst.nodes D.length fe.nodeId).contains v.val) =
       some (fst.entries[i]'hi₂) := by
-  have hsv : ∀ (k : ℕ) (hk : k < st.entries.length), (st.entries[k]'hk).blossom.StructValid :=
-    fun k hk => hpart.1 ⟨(st.entries[k]'hk).blossom, (st.entries[k]'hk).label⟩
-      (List.mem_map_of_mem (List.getElem_mem hk))
   cases hf :
       fst.entries.find? fun fe => (flatVerts fst.nodes D.length fe.nodeId).contains v.val with
   | none =>
     have hnone := List.find?_eq_none.mp hf _ (List.getElem_mem hi₂)
-    rw [(hrep.entries_rep i hi₁ hi₂).1.flatVerts_contains_fin (hsv i hi₁)] at hnone
+    rw [(hrep.entries_rep i hi₁ hi₂).1.flatVerts_contains_fin
+      (hpart.1 _ (List.mem_map_of_mem (List.getElem_mem hi₁)))] at hnone
     exact absurd (decide_eq_true hv_in) hnone
   | some ffe =>
     obtain ⟨k, hk₂, hget⟩ := List.mem_iff_getElem.mp (List.mem_of_find?_eq_some hf)
     have hk₁ : k < st.entries.length := hrep.entries_len ▸ hk₂
     have hp := List.find?_some hf
-    rw [← hget, (hrep.entries_rep k hk₁ hk₂).1.flatVerts_contains_fin (hsv k hk₁)] at hp
-    have hpw : st.entries.Pairwise fun a b => Disjoint a.blossom.verts b.blossom.verts := by
-      simpa only [PhaseState.toDualState, List.pairwise_map] using hpart.2.1
+    rw [← hget, (hrep.entries_rep k hk₁ hk₂).1.flatVerts_contains_fin
+      (hpart.1 _ (List.mem_map_of_mem (List.getElem_mem hk₁)))] at hp
+    have hpw := List.pairwise_iff_getElem.mp
+      (by simpa only [PhaseState.toDualState, List.pairwise_map] using hpart.2.1 :
+        st.entries.Pairwise fun a b => Disjoint a.blossom.verts b.blossom.verts)
     have hki : k = i := by
       by_contra hne
       rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-      · exact Finset.disjoint_left.mp (List.pairwise_iff_getElem.mp hpw k i hk₁ hi₁ hlt)
-          (of_decide_eq_true hp) hv_in
-      · exact Finset.disjoint_left.mp (List.pairwise_iff_getElem.mp hpw i k hi₁ hk₁ hgt)
-          hv_in (of_decide_eq_true hp)
+      · exact Finset.disjoint_left.mp (hpw k i hk₁ hi₁ hlt) (of_decide_eq_true hp) hv_in
+      · exact Finset.disjoint_left.mp (hpw i k hi₁ hk₁ hgt) hv_in (of_decide_eq_true hp)
     exact congrArg some (hki ▸ hget.symm)
 
-/-- Finding a top-level entry by its `nodeId` uniquely returns `fst.entries[i]`. -/
-theorem RepState.find?_entries_nodeId {D : List (List ℕ)} {st : PhaseState D.length}
-    {fst : FlatPhaseState} (hrep : RepState D st fst)
-    {i : ℕ} (hi₂ : i < fst.entries.length) :
+private theorem RepState.find?_entries_nodeId {D : List (List ℕ)} {st : PhaseState D.length}
+    {fst : FlatPhaseState} (hrep : RepState D st fst) {i : ℕ} (hi₂ : i < fst.entries.length) :
     (fst.entries.find? fun fe => fe.nodeId == (fst.entries[i]'hi₂).nodeId) =
       some (fst.entries[i]'hi₂) := by
   obtain ⟨ffe, hfm, hfind, hnid⟩ := List.find?_of_mem_map (f := FlatEntry.nodeId)
@@ -1282,9 +1272,7 @@ theorem RepState.find?_entries_nodeId {D : List (List ℕ)} {st : PhaseState D.l
       (hnid ▸ (hrep.entries_rep i (hrep.entries_len ▸ hi₂) hi₂).1.self_mem_subIds)
   exact hki ▸ hfind
 
-/-- Node-update specification for `flatDualStep`: preserves `TreeNode` (with `updateTopWeight`) and
-`subIds` for every top-level entry. -/
-theorem RepState.dualStep_treeNode {D : List (List ℕ)} {st : PhaseState D.length}
+private theorem RepState.dualStep_treeNode {D : List (List ℕ)} {st : PhaseState D.length}
     {fst : FlatPhaseState} (hrep : RepState D st fst) (Δ : ℕ)
     (i : ℕ) (h₁ : i < st.entries.length) (h₂ : i < fst.entries.length) :
     TreeNode (flatDualStep D.length fst Δ).nodes D.length (fst.entries[i]'h₂).nodeId
@@ -1294,8 +1282,7 @@ theorem RepState.dualStep_treeNode {D : List (List ℕ)} {st : PhaseState D.leng
   set nodes' := (flatDualStep D.length fst Δ).nodes
   have hnodes_len : nodes'.length = fst.nodes.length := by simp [nodes', flatDualStep]
   have hstrict : ∀ k ∈ subIds fst.nodes (fst.entries[i]'h₂).nodeId,
-      k ≠ (fst.entries[i]'h₂).nodeId → fst.nodes[k]? = nodes'[k]? := by
-    intro k hk hne_self
+      k ≠ (fst.entries[i]'h₂).nodeId → fst.nodes[k]? = nodes'[k]? := fun k hk hne_self => by
     have hk_lt : k < fst.nodes.length := ((hrep.entries_rep i h₁ h₂).1.mem_subIds_le k hk).2
     have hfind_none : (fst.entries.find? fun fe => fe.nodeId == k) = none :=
       List.find?_eq_none.mpr fun fe hfe => by
@@ -1325,15 +1312,14 @@ theorem RepState.dualStep_treeNode {D : List (List ℕ)} {st : PhaseState D.leng
     have hsub_orig := TreeNode.subIds_eq_of_node hid hnd hlen hfields
     have hch_upd : ∀ (j : ℕ) (hj₁ : j < fslots.length) (hj₂ : j < (head :: tail).length),
         TreeNode nodes' D.length (fslots[j]'hj₁).child ((head :: tail)[j]'hj₂).sub ∧
-        subIds nodes' (fslots[j]'hj₁).child = subIds fst.nodes (fslots[j]'hj₁).child := by
-      intro j hj₁ hj₂
-      refine (hchild j hj₁ hj₂).congr fun k hk => hstrict k ?_ (Nat.ne_of_lt <| by
-        have := ((hchild j hj₁ hj₂).mem_subIds_le k hk).1
-        have := (hfields j hj₁ hj₂).1
-        omega)
-      rw [hsub_orig]
-      exact List.mem_cons_of_mem _ (List.mem_flatMap.mpr
-        ⟨fslots[j]'hj₁, List.mem_reverse.mpr (List.getElem_mem hj₁), hk⟩)
+        subIds nodes' (fslots[j]'hj₁).child = subIds fst.nodes (fslots[j]'hj₁).child :=
+      fun j hj₁ hj₂ => (hchild j hj₁ hj₂).congr fun k hk => hstrict k
+        (hsub_orig ▸ List.mem_cons_of_mem _ (List.mem_flatMap.mpr
+          ⟨fslots[j]'hj₁, List.mem_reverse.mpr (List.getElem_mem hj₁), hk⟩))
+        (Nat.ne_of_lt <| by
+          have := ((hchild j hj₁ hj₂).mem_subIds_le k hk).1
+          have := (hfields j hj₁ hj₂).1
+          omega)
     have hmap_sub : (fslots.map fun s => subIds nodes' s.child) =
         (fslots.map fun s => subIds fst.nodes s.child) :=
       List.ext_getElem (by simp) fun j hj _ => by
@@ -1349,10 +1335,9 @@ theorem RepState.dualStep_treeNode {D : List (List ℕ)} {st : PhaseState D.leng
         (fun j hj₁ hj₂ => (hch_upd j hj₁ hj₂).1) (hmap_sub ▸ hdisj)
     refine ⟨ht_new, ?_⟩
     rw [TreeNode.subIds_eq_of_node (hnodes_len.symm ▸ hid) hnd_at hlen hfields, hsub_orig]
-    congr 1
-    exact List.flatMap_congr fun s hs => by
+    exact congrArg (List.cons _) (List.flatMap_congr fun s hs => by
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp (List.mem_reverse.mp hs)
-      exact (hch_upd j hj (hlen ▸ hj)).2
+      exact (hch_upd j hj (hlen ▸ hj)).2)
 
 theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst : FlatPhaseState}
     (hrep : RepState D st fst) {Δ : ℕ}
@@ -1370,8 +1355,8 @@ theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
     obtain ⟨i, hi₁, rfl⟩ := List.mem_iff_getElem.mp hfe
     have hi₂ : i < fst.entries.length := hrep.entries_len.symm ▸ hi₁
     have hv_in : v ∈ (st.entries[i]'hi₁).blossom.verts := by
-      have hbeq : (st.entries[i]'hi₁).blossom = lb.blossom := congrArg LabeledBlossom.blossom hlb_eq
-      exact hbeq ▸ hv_lb
+      rw [← congrArg LabeledBlossom.blossom hlb_eq] at hv_lb
+      exact hv_lb
     obtain ⟨ht_i, hlbl_i, _⟩ := hrep.entries_rep i hi₁ hi₂
     have hvp : fst.vertexPot[v.val]?.getD 0 = st.vertexPot v := by
       simpa only [List.getD_eq_getElem?_getD] using hrep.vertexPot_eq v
@@ -1385,7 +1370,7 @@ theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
     | @leaf _ v₀ hid hnd =>
       simp only [List.getElem?_eq_getElem hid, Option.getD_some, hnd, ↓reduceIte, hlbl_i]
       cases lbl <;> simp [encodeLabel, PhaseState.toDualState]
-    | @node _ w _ _ fslots hid hnd _ _ _ _ =>
+    | @node _ _ _ _ _ hid hnd _ _ _ _ =>
       simp [List.getElem?_eq_getElem hid, hnd, PhaseState.toDualState]
   · intro i h₁ h₂
     simp only [PhaseState.dualStep, List.length_map] at h₁
@@ -1408,7 +1393,7 @@ theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
     simp only [flatDualStep, List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
     by_cases hleaf : (fst.nodes[k]'hk_orig).isLeaf = true
     · simpa only [hleaf, ↓reduceIte] using ⟨hv_b, hw_b, hsl_b, hs_b'⟩
-    · simp only [hleaf]
+    · simp only [hleaf, Bool.false_eq_true, ↓reduceIte]
       cases hf : fst.entries.find? fun fe => fe.nodeId == k with
       | none => exact ⟨hv_b, hw_b, hsl_b, hs_b'⟩
       | some ffe =>
@@ -1428,31 +1413,25 @@ theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
           have hnd_k : fst.nodes[k]'hk_orig = ⟨false, 0, w, fslots⟩ := by
             simpa only [hnid_eq] using hnd
           rw [hnd_k] at hw_b hsl_b hs_b'
-          simp only [Bool.false_eq_true, ↓reduceIte, Option.elim_some, ← hget_fe, hlbl_i, hnd_k]
+          simp only [Option.elim_some, ← hget_fe, hlbl_i, hnd_k]
           cases lbl with
           | outer =>
             have hlb_mem : (⟨Blossom.node (w + Δ) head tail, .outer⟩ : LabeledBlossom D.length) ∈
                 (st.dualStep Δ).toDualState.topLevel :=
               List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨_, List.getElem_mem hi₁, by rw [hfe_eq]⟩, rfl⟩
-            have hodd_mem : ((Blossom.node (w + Δ) head tail).verts, w + Δ) ∈
-                (Blossom.node (w + Δ) head tail).oddSetEntries :=
-              Blossom.oddSetEntries_node _ _ _ ▸ List.mem_cons_self
             have hB_mem : (⟨(Blossom.node (w + Δ) head tail).verts, w + Δ,
-                Blossom.odd_card_of_mem_oddSetEntries (hv'.isPart.1 _ hlb_mem) _ hodd_mem⟩ :
-                OddSet D.length) ∈
+                Blossom.odd_card_of_mem_oddSetEntries (hv'.isPart.1 _ hlb_mem) _
+                  (Blossom.oddSetEntries_node _ _ _ ▸ List.mem_cons_self)⟩ : OddSet D.length) ∈
                 ((st.dualStep Δ).toDualState.toOddSetDual hv'.isPart).oddSets := by
               simp only [DualState.toOddSetDual, Blossom.toOddSets, List.mem_flatMap, List.mem_map,
                 List.mem_attach, true_and, Subtype.exists]
-              exact ⟨_, hlb_mem, _, hodd_mem, rfl⟩
+              exact ⟨_, hlb_mem, _, Blossom.oddSetEntries_node _ _ _ ▸ List.mem_cons_self, rfl⟩
             simp only [encodeLabel, beq_self_eq_true, ↓reduceIte]
-            have hexp' : 0 < (st.dualStep Δ).exposedCount :=
-              hv'.exposedCount_pos_of_outer (by simpa [PhaseState.dualStep] using hi₁)
-                (by simp [PhaseState.dualStep, hfe_eq])
-            exact ⟨Nat.zero_le _, hv'.oddSet_weight_le hexp'
+            exact ⟨Nat.zero_le _, hv'.oddSet_weight_le
+              (hv'.exposedCount_pos_of_outer (by simpa [PhaseState.dualStep] using hi₁)
+                (by simp [PhaseState.dualStep, hfe_eq]))
               (symmCost_finDist_le_listMax D) hB_mem, hsl_b, hs_b'⟩
-          | inner =>
-            exact ⟨Nat.zero_le _, (Nat.sub_le w Δ).trans hw_b, hsl_b, hs_b'⟩
-          | free =>
-            exact ⟨Nat.zero_le _, hw_b, hsl_b, hs_b'⟩
+          | inner => exact ⟨Nat.zero_le _, (Nat.sub_le w Δ).trans hw_b, hsl_b, hs_b'⟩
+          | free => exact ⟨Nat.zero_le _, hw_b, hsl_b, hs_b'⟩
 
 end Cslib.Complexity.Matching
