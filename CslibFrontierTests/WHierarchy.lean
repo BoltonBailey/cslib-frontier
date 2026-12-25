@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Certificate
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
+import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.ShortTMAcceptance
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
 
 /-! Concrete tests for the W-hierarchy (`W[1]`, `W[P]`, `XP`), weft/depth, weighted circuit
@@ -173,5 +174,51 @@ example : (⟨Graph.ofAdj [0, 1, 2] fun a b => a != b, 3⟩ : CliqueInstance) �
   omega
 
 end CliqueAndCertificates
+
+section ShortTMAcceptance
+
+open Cslib.Complexity
+
+/-- Machine that accepts immediately in state `0`, with an outgoing rule leaving `0`. -/
+private def immediateWithExit : SingleTapeNTMDesc :=
+  ⟨0, [0], [⟨0, none, 1, some 5, .pos⟩]⟩
+
+/-- Machine that writes `9` at cell `0`, moves left to cell `-1` (blank), stays once while writing
+`4`, moves right back to cell `0`, erases `9` to blank, stays, and accepts only upon reading that
+blank (5 steps total). -/
+private def twoWayOverwrite : SingleTapeNTMDesc :=
+  ⟨0, [5],
+    [⟨0, some 1, 1, some 9, .neg⟩,
+     ⟨1, none, 2, some 4, .zero⟩,
+     ⟨2, some 4, 3, some 4, .pos⟩,
+     ⟨3, some 9, 4, none, .zero⟩,
+     ⟨4, none, 5, none, .pos⟩]⟩
+
+/-- Nondeterministic machine that branches at state `0`: one branch dies in state `2`, the other
+reads `2` at cell `1` and accepts in state `3` (with a duplicate rule in the table). -/
+private def branching : SingleTapeNTMDesc :=
+  ⟨0, [3],
+    [⟨0, some 1, 2, some 1, .pos⟩,
+     ⟨0, some 1, 1, some 1, .pos⟩,
+     ⟨0, some 1, 1, some 1, .pos⟩,
+     ⟨1, some 2, 3, none, .neg⟩]⟩
+
+/-- Executable `decide` checks across the `module` boundary: `k = 0`, empty machine, outgoing rule
+from an accepting state, left-of-origin movement, stay moves, blank overwrite, nondeterministic
+branching, duplicate rules, and tight step bounds. -/
+example :
+    (⟨immediateWithExit, [], 0⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨immediateWithExit, [], 3⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨⟨0, [], []⟩, [], 0⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨⟨0, [], []⟩, [1, 2], 4⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨twoWayOverwrite, [1], 5⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨twoWayOverwrite, [1], 4⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨twoWayOverwrite, [], 5⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨branching, [1, 2, 99], 2⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨branching, [1, 2], 1⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨branching, [1, 3], 2⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance := by
+  decide
+
+end ShortTMAcceptance
 
 end CslibFrontierTests.WHierarchy
