@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
-import CslibFrontier.Computability.Complexity.Classes.IP.Guessing
 import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
 import CslibFrontier.Computability.Complexity.Classes.IP.Games.Oracle
-import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Guessing
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -56,84 +52,7 @@ open scoped Cslib.Probability.PMF
 
 namespace SDInstance
 
-private def circuit (x : SDInstance) (b : Bool) : Circuit signature x.inputs x.outputs :=
-  if b then x.right else x.left
-
-private noncomputable def message (x : SDInstance) (b : Bool) : ProbComp (List Bool) :=
-  evalCircuitOutputs (x.circuit b).code <$> BitString.sampleList x.inputs
-
-private theorem eval_message (x : SDInstance) (b : Bool) :
-    ProbComp.eval (x.message b) = ((x.circuit b).outputDist interpretation).map List.ofFn := by
-  rw [message, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
-    Circuit.outputDist, PMF.map_comp, PMF.map_comp]
-  congr 1 with r : 1
-  exact evalCircuitOutputs_code _ r
-
-private theorem isPPTOn_message :
-    IsPPTOn (encProd encSDInstance encBool) encBits (fun p => message p.1 p.2) := by
-  have h := computableInPolyTime_parts (ComputableInPolyTime.fst encSDInstance encBool)
-  have hc : ComputableInPolyTime (fun p : SDInstance × Bool => (p.1.circuit p.2).code)
-      (encProd encSDInstance encBool) encCode := by
-    have heq (p : SDInstance × Bool) : (p.1.circuit p.2).code =
-        (if p.2 then p.1.right.code else p.1.left.code) := by cases p.2 <;> rfl
-    simp only [heq]
-    have hr := h.snd'.snd'
-    have hl := h.snd'.fst'
-    fun_prop
-  apply IsPPTOn.of_seeded (f := fun p => evalCircuitOutputs
-    (p.1.1.circuit p.1.2).code p.2) h.fst'.fst'
-  exact computableInPolyTime_evalCircuitOutputs
-    (hc.comp (ComputableInPolyTime.fst _ encBits)) (ComputableInPolyTime.snd _ encBits)
-
 private noncomputable def round (x : SDInstance) := guessingRound x.message
-
-private theorem round_probability (x : SDInstance) (P : Prover Unit) :
-    (acceptProb x.round P).toReal = (∑ y : BitString x.outputs,
-      ((x.left.outputDist interpretation y).toReal *
-        (P.guessProb P.init (List.ofFn y) false).toReal +
-       (x.right.outputDist interpretation y).toReal *
-        (P.guessProb P.init (List.ofFn y) true).toReal)) / 2 := by
-  rw [round, acceptProb_guessingRound]
-  simp only [eval_message, Probability.PMF.tsum_map_mul, tsum_fintype, circuit,
-    Bool.false_eq_true, ↓reduceIte, ← Finset.sum_add_distrib]
-  have hfin (y : BitString x.outputs) (b : Bool) : P.guessProb P.init (List.ofFn y) b ≠ ⊤ :=
-    PMF.apply_ne_top _ _
-  ennreal_to_real
-
-private theorem round_probability_le (x : SDInstance) (P : Prover Unit) :
-    (acceptProb x.round P).toReal ≤ (1 + x.distance) / 2 := by
-  rw [round_probability, distance, ← Probability.PMF.sum_max_toReal]
-  gcongr with y
-  let q := fun b => P.guessProb P.init (List.ofFn y) b
-  have hn (b : Bool) : q b ≠ ⊤ := PMF.apply_ne_top _ _
-  have h := P.guessProb_add_le_one P.init (List.ofFn y)
-  change q false + q true ≤ 1 at h
-  ennreal_to_real at h
-  calc
-    _ ≤ max _ _ * (q false).toReal + max _ _ * (q true).toReal :=
-      add_le_add (mul_le_mul_of_nonneg_right (le_max_left _ _) ENNReal.toReal_nonneg)
-        (mul_le_mul_of_nonneg_right (le_max_right _ _) ENNReal.toReal_nonneg)
-    _ ≤ _ := by rw [← mul_add]; exact mul_le_of_le_one_right (by positivity) h
-
-private noncomputable def best (x : SDInstance) : Prover Unit where
-  State := Unit
-  init := ()
-  respond req s :=
-    let y := BitString.ofList x.outputs req.2
-    pure ([decide ((x.left.outputDist interpretation y).toReal <
-      (x.right.outputDist interpretation y).toReal)], s)
-
-private theorem round_probability_best (x : SDInstance) :
-    (acceptProb x.round x.best).toReal = (1 + x.distance) / 2 := by
-  rw [round_probability, distance, ← Probability.PMF.sum_max_toReal]
-  congr 1
-  apply Finset.sum_congr rfl
-  intro y _
-  by_cases h : (x.left.outputDist interpretation y).toReal <
-    (x.right.outputDist interpretation y).toReal
-  · simp [Prover.guessProb, best, BitString.ofList_ofFn, h, max_eq_right h.le, StateT.run]
-  · simp [Prover.guessProb, best, BitString.ofList_ofFn, h,
-      max_eq_left (le_of_not_gt h), StateT.run]
 
 private theorem round_queryBound (x : SDInstance) : x.round.IsQueryBounded 1 := by
   unfold round guessingRound ProbOracleComp.IsQueryBounded
@@ -186,15 +105,14 @@ theorem reducibleToSD_subset_AM : ReducibleToSD enc ⊆ AM enc := by
     · cases s
       have : acceptProb (f a).round (f a).best ≠ ⊤ := PMF.apply_ne_top _ _
       ennreal_to_real
-      rw [SDInstance.round_probability_best]
+      rw [SDInstance.round, SDInstance.round_probability_best]
       linarith
   · intro a ha P
     have hd := (mem_no_statisticalDifference (by norm_num : (1 / 16 : ℝ) < 15 / 16)).mp (hno ha)
     refine (acceptProb_sequentialRepeat_le (ε := 17 / 32) (fun Q => ?_) 2 P).trans ?_
-    · have : acceptProb (f a).round Q ≠ ⊤ := PMF.apply_ne_top _ _
+    · refine ((f a).round_probability_le Q).trans ?_
       ennreal_to_real
-      refine ((f a).round_probability_le Q).trans ?_
-      linarith
+      linarith [ENNReal.toReal_ofReal (f a).distance_nonneg]
     · simp (discharger := norm_num) only [← ENNReal.coe_ofNat, ← ENNReal.coe_one,
         ← ENNReal.coe_div, ← ENNReal.coe_pow, ENNReal.coe_le_coe, ← NNReal.coe_le_coe,
         NNReal.coe_pow, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_one]

@@ -75,6 +75,7 @@ exact failure decay `q ^ fuel` (`eval_retrySome_none`), zero conditional bias ag
   `Cslib.OracleComp.eval_retrySome_some`, `Cslib.OracleComp.eval_retrySome_some_eq_conditioned`,
   `Cslib.OracleComp.filter_eval_retrySome_isSome`, `Cslib.OracleComp.closeTo_retrySome_conditioned`,
   `Cslib.OracleComp.closeTo_retrySome_totalConditionedSome`,
+  `Cslib.OracleComp.totalConditionedSome_map_some`,
   `Cslib.OracleComp.closeTo_retrySome_retrySome`: `Option`-attempt failure decay, zero conditional
   bias, and statistical closeness bounds for `retrySome`.
 * `Cslib.OracleComp.expectedCost_retry`, `Cslib.OracleComp.expectedCost_retry_le_two_mul`: the
@@ -343,6 +344,28 @@ theorem totalConditionedSome_of_not_exists (attempt : ProbComp (Option α))
       o ∈ (ProbComp.eval attempt).support) :
     totalConditionedSome attempt = PMF.pure none :=
   dite_eq_right hnot
+
+/-- Conditioning an abort-free `some`-wrapped computation on `isSome` leaves its law
+unchanged. -/
+theorem totalConditionedSome_map_some (prog : ProbComp α) :
+    totalConditionedSome (some <$> prog) = (ProbComp.eval prog).map some := by
+  obtain ⟨b, hb⟩ := (ProbComp.eval prog).support_nonempty
+  have hgood : ∃ o ∈ ({o : Option α | o.isSome = true} : Set (Option α)),
+      o ∈ (ProbComp.eval (some <$> prog)).support :=
+    ⟨some b, rfl, by
+      rw [ProbComp.eval_map, PMF.mem_support_map_iff]
+      exact ⟨b, hb, rfl⟩⟩
+  rw [totalConditionedSome_of_exists _ hgood, conditionedSome]
+  have hmass : (ProbComp.eval (some <$> prog)).toOuterMeasure {o | o.isSome = true} = 1 := by
+    rw [ProbComp.eval_map, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
+    simp [Set.preimage]
+  ext o
+  rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, hmass, inv_one, mul_one, ProbComp.eval_map]
+  cases o with
+  | none =>
+    rw [Set.indicator_of_notMem (by simp), PMF.map_apply]
+    exact (tsum_eq_zero_iff.mpr fun _ => by simp).symm
+  | some v => exact Set.indicator_of_mem rfl _
 
 private theorem setOf_not_isSome_eq :
     {o : Option α | ¬ o.isSome = true} = ({none} : Set (Option α)) := by

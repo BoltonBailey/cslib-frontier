@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
+public import CslibFrontier.Languages.Probabilistic.Transcript
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
@@ -52,6 +53,7 @@ deterministic machine evaluates it.
 ## Main definitions
 
 * `Cslib.Complexity.Interaction.History`, `Cslib.Complexity.Interaction.after`,
+  `Cslib.Complexity.Interaction.after_of_mem_support_withTranscript`,
   `Cslib.Complexity.Interaction.outcome`: histories and what remains of a program after them.
 * `Cslib.Complexity.Interaction.acceptFrom`: the probability that a prover accepts from a state.
 * `Cslib.Complexity.Interaction.value`: the value of a history.
@@ -120,6 +122,43 @@ theorem after_append (p : WordQueryComp Unit α) (h e : History) :
   | case2 => rfl -- pure, _ :: _
   | case3 _ _ _ _ ih => exact (ite_eq_left rfl).trans ih -- liftBind, message matches
   | case4 _ _ _ _ _ hne => exact ite_eq_right hne -- liftBind, message differs
+
+/-- Replaying a deterministic word-query program along any transcript in the support of its
+`withTranscript` run reaches its returned value. -/
+theorem after_of_mem_support_withTranscript {State : Type}
+    (oracle : (q : Unit × List Bool) → StateT State PMF (List Bool)) :
+    ∀ (prog : WordQueryComp Unit α) (s : State) {a : α} {s' : State}
+      {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)},
+      (a, s', tr) ∈ ((OracleComp.interpret (OracleComp.withTranscript oracle) prog).run
+        (s, [])).support →
+      after prog (tr.map fun ⟨(_, m), y⟩ => (m, y)).reverse = some (.pure a) := by
+  intro prog
+  induction prog using PFunctor.FreeM.induction with
+  | pure res =>
+    intro s a s' tr hmem
+    change (a, s', tr) ∈ (PMF.pure (res, s, [])).support at hmem
+    have h := (PMF.mem_support_pure_iff _ _).mp hmem
+    cases h
+    rfl
+  | lift_bind q cont ih =>
+    obtain ⟨⟨⟩, m⟩ := q
+    intro s a s' tr hmem
+    change (a, s', tr) ∈ ((OracleComp.interpret (OracleComp.withTranscript oracle)
+      (OracleComp.query ((), m) >>= cont)).run (s, [])).support at hmem
+    rw [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
+      Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hmem
+    obtain ⟨⟨y, s₁, tr₁⟩, hq, hrest⟩ := hmem
+    simp only [StateT.run, OracleComp.withTranscript, PMF.mem_support_map_iff] at hq
+    obtain ⟨⟨y', s₁'⟩, _, heq⟩ := hq
+    cases heq
+    rw [OracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at hrest
+    obtain ⟨⟨a', s'', fresh⟩, hfresh, htr⟩ := hrest
+    cases htr
+    simp only [List.map_append, List.map_cons, List.map_nil, List.reverse_append,
+      List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append]
+    change after (OracleComp.query ((), m) >>= cont) _ = _
+    rw [after_query_bind_cons, ite_eq_left rfl]
+    exact ih y' s₁' hfresh
 
 /-- The outcome of a program after a history: it has finished with a result, it sends a message,
 or it does not send the messages of the history. -/
