@@ -13,10 +13,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Order.Filter.AtTopBot.Archimedean
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -82,18 +79,6 @@ variable {ι : Type*} [Fintype ι] {M : Type*}
 
 /-! ### The packing bound -/
 
-/-- The likelihood `p ^ k (1 - p) ^ (n - k)` of a fixed noise pattern of weight `k` decreases in `k`
-for `p ≤ 1 / 2`. -/
-private theorem pow_mul_pow_sub_anti {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 2) {n a k : ℕ}
-    (hak : a ≤ k) (hkn : k ≤ n) : p ^ k * (1 - p) ^ (n - k) ≤ p ^ a * (1 - p) ^ (n - a) := by
-  obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le hak
-  have hpq : p ≤ 1 - p := by linarith
-  have hq0 : 0 ≤ 1 - p := by linarith
-  rw [show n - a = j + (n - (a + j)) by omega, pow_add, pow_add]
-  calc p ^ a * p ^ j * (1 - p) ^ (n - (a + j))
-      ≤ p ^ a * (1 - p) ^ j * (1 - p) ^ (n - (a + j)) := by gcongr
-    _ = _ := by ring
-
 /-- **The packing bound** behind the strong converse for `BSC_p`, `p ≤ 1 / 2`: for every code
 `E : M → (ι → Bool)` with `|M|` messages, every decoder `D` and every `a : ℕ`, the average success
 probability is at most `T + 2 ^ n p ^ a (1 - p) ^ (n - a) / |M|`, where `n = |ι|` and
@@ -142,7 +127,7 @@ theorem one_sub_expect_decodingError_le [Fintype M] [Nonempty M] (p : I) (hp : (
         linarith
       · simp only [hD, hw, ite_true, ite_false, mul_one, mul_zero, zero_add]
         rw [bernoulliWeight_eq_pow_mul_pow, hq]
-        exact pow_mul_pow_sub_anti hp0 hp (not_lt.mp hw) (weight_le e)
+        exact pow_mul_pow_sub_antitone hp0 (by linarith) (not_lt.mp hw) (weight_le e)
     · simp only [hD, ite_false, mul_zero, add_zero]
       split_ifs <;> simp [hw0]
   -- the decoding regions partition the received words

@@ -27,6 +27,9 @@ The rounding theorem bounds the number of missed coordinates when selecting a se
 correct cardinality by largest score. If the scores are close to a scaled indicator in squared
 Euclidean distance, the selected set has small symmetric difference from its support. The proof
 pairs each missed coordinate with an incorrectly selected coordinate.
+
+A companion inequality compares sums: a set `t` at least as large as `s`, whose values dominate
+those of `s` outside it, has at least the sum of `s` when the values are nonnegative.
 -/
 
 public section
@@ -114,3 +117,31 @@ theorem card_sdiff_mul_sq_le_sum_sq (S T : Finset ι) (x : ι → ℝ) {a : ℝ}
     _ ≤ 2 * ∑ i, error i := mul_le_mul_of_nonneg_left hsum (by norm_num)
 
 end Finset
+
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
+
+/-- A sum of nonnegative values over `s` is at most the sum over a set `t` at least as large, when
+every value on `t` is at least every value of `s` outside `t`. -/
+theorem sum_le_sum_of_card_le {X : Type*} {s t : Finset X} {f : X → ℝ}
+    (hst : #s ≤ #t) (hf : ∀ x, 0 ≤ f x) (hout : ∀ x ∈ s, x ∉ t → ∀ y ∈ t, f x ≤ f y) :
+    ∑ x ∈ s, f x ≤ ∑ x ∈ t, f x := by
+  classical
+  rw [← sum_sdiff (inter_subset_left : s ∩ t ⊆ s), ← sum_sdiff (inter_subset_right : s ∩ t ⊆ t)]
+  refine add_le_add_left (α := ℝ) ?_ _
+  have hcard : #(s \ (s ∩ t)) ≤ #(t \ (s ∩ t)) := by
+    rw [card_sdiff_of_subset inter_subset_left, card_sdiff_of_subset inter_subset_right]
+    omega
+  rcases (s \ (s ∩ t)).eq_empty_or_nonempty with h | hne
+  · rw [h, sum_empty]
+    exact sum_nonneg fun x _ => hf x
+  obtain ⟨x₀, hx₀, hmax⟩ := exists_max_image _ f hne
+  have hx₀s := (mem_sdiff.1 hx₀).1
+  have hx₀t : x₀ ∉ t := fun h => (mem_sdiff.1 hx₀).2 (mem_inter.2 ⟨hx₀s, h⟩)
+  calc ∑ x ∈ s \ (s ∩ t), f x ≤ #(s \ (s ∩ t)) • f x₀ := sum_le_card_nsmul _ _ _ hmax
+    _ ≤ #(t \ (s ∩ t)) • f x₀ := nsmul_le_nsmul_left (hf x₀) hcard
+    _ ≤ ∑ x ∈ t \ (s ∩ t), f x :=
+        card_nsmul_le_sum _ _ _ fun y hy => hout x₀ hx₀s hx₀t y (mem_sdiff.1 hy).1
+
+end Cslib.ForMathlib.Finset

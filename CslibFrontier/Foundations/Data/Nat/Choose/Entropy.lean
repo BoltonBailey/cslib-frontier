@@ -43,6 +43,8 @@ binomial expansion of `(p + (1 - p)) ^ n = 1` (`Cslib.choose_mul_pow_le_mode`).
   `exp (n h(w / n)) ≤ (n + 1) C(n, w)`.
 * `Cslib.exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow`: the `q`-ary lower bound
   `exp (n H_q(e / n)) ≤ (n + 1) C(n, e) (q - 1) ^ e`.
+* `Cslib.exp_mul_qaryEntropy_le_succ_mul_sum_choose_mul_pow`: the Hamming ball volume bound
+  `exp (n H_q(e / n)) ≤ (n + 1) V_q(n, e)` of [Roth2006], Lemma 4.8.
 * `Cslib.qaryEntropy_le_log`, `Cslib.qaryEntropy_one_sub_one_div`: `H_q(p) ≤ log q` for `q ≥ 2`
   and `0 ≤ p ≤ 1`, with equality at `1 - 1/q`.
 * `Cslib.binEntropy_le_mul_log_exp_one_div`: `h(y) ≤ y log (e / y)`.
@@ -51,6 +53,7 @@ binomial expansion of `(p + (1 - p)) ^ n = 1` (`Cslib.choose_mul_pow_le_mode`).
 
 * [V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*][GuruswamiRudraSudan2019], draft of
   26 August 2025
+* [R. M. Roth, *Introduction to Coding Theory*][Roth2006], Lemma 4.8
 -/
 
 public section
@@ -205,6 +208,19 @@ theorem exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow {q n e : ℕ}
   rw [qaryEntropy_eq q (by positivity)
     ((div_le_one (Nat.cast_pos.2 hn0)).2 (by exact_mod_cast hen))]
   real_log [exp_mul_binEntropy_le_succ_mul_choose hen]
+
+/-- **The volume of a Hamming ball is at least `exp (n H_q(e / n)) / (n + 1)`** [Roth2006],
+Lemma 4.8 (p. 106): for `q ≥ 2` and `e ≤ n`,
+`exp (n H_q(e / n)) ≤ (n + 1) ∑_{j ≤ e} C(n, j) (q - 1) ^ j`, with `H_q` in nats. -/
+theorem exp_mul_qaryEntropy_le_succ_mul_sum_choose_mul_pow {q n e : ℕ}
+    (hq : 2 ≤ q) (hen : e ≤ n) :
+    exp (n * qaryEntropy q ((e : ℝ) / n)) ≤
+      (n + 1 : ℝ) * (∑ j ∈ Finset.range (e + 1), n.choose j * (q - 1) ^ j : ℕ) := by
+  refine (exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow hq hen).trans
+    (mul_le_mul_of_nonneg_left ?_ (by positivity))
+  rw [← Nat.cast_pred (by omega)]
+  exact_mod_cast Finset.single_le_sum (f := fun j => n.choose j * (q - 1) ^ j)
+    (fun _ _ => Nat.zero_le _) (Finset.mem_range.2 (Nat.lt_succ_self e))
 
 /-- For an alphabet of size `q ≥ 2`, entropy at the uniform distribution is `log q`. -/
 theorem qaryEntropy_one_sub_one_div {q : ℕ} (hq : 2 ≤ q) :

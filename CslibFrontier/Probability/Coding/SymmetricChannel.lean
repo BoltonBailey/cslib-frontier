@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 public import CslibFrontier.Probability.Coding.Concatenation
 public import CslibFrontier.Probability.Coding.ConcatenationExponent
+public import CslibFrontier.Probability.BinaryKL
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Probability.Coding.RandomLinear
 import Mathlib.Algebra.Field.ZMod  -- shake: keep (Field instance for the binary example)
 import Mathlib.Tactic.Linarith
@@ -28,17 +30,21 @@ decoder. This proves existence, without an algorithmic cost for selecting the ma
 
 This gives the inner-code existence statement on p. 378 with a factor of one.
 The average over all codes in Theorem 4.17 and the fraction of good codes in
-Corollary 4.18 are separate questions.
+Corollary 4.18 are separate questions. The noise weight is binomial, so its tails obey the
+large-deviations bounds of Lemma 4.13.
 
 ## Main results
 
+* `Cslib.Code.qaryNoise_hammingNorm_le_le_exp`, `Cslib.Code.qaryNoise_le_hammingNorm_le_exp`:
+  the noise weight tails of [Roth2006], Lemma 4.13.
 * `Cslib.Code.qarySymmetric_apply_toReal` gives the single-symbol probabilities.
 * `Cslib.Code.memorylessError_qarySymmetric` writes conditional error as an additive noise event.
 * `Cslib.Code.exists_linear_qarySymmetric_error_le` supplies a common linear encoder.
 
 ## References
 
-* [R. M. Roth, *Introduction to Coding Theory*, pp. 117–118 and 378–380][Roth2006]
+* [R. M. Roth, *Introduction to Coding Theory*][Roth2006], Lemma 4.13 (p. 112);
+  pp. 117–118 and 378–380
 -/
 
 public section
@@ -89,6 +95,77 @@ theorem qaryNoise_mass (hp : p ∈ Set.Icc 0 1) (e : ι → F) :
   rw [card_univ] at hc
   unfold hammingNorm
   rw [Nat.sub_eq_of_eq_add (hc.symm.trans (add_comm _ _))]
+
+/-- The weight of q-ary symmetric noise is binomial: the noise patterns whose weight satisfies
+`P` have total probability `∑_{j ≤ n, P j} C(n, j) p ^ j (1 - p) ^ (n - j)`. -/
+theorem qaryNoise_toOuterMeasure_hammingNorm (hp : p ∈ Set.Icc 0 1) (P : ℕ → Prop)
+    [DecidablePred P] :
+    ((PMF.pi (fun _ : ι => qaryNoise (F := F) hp)).toOuterMeasure
+      {e | P (hammingNorm e)}).toReal =
+      ∑ j ∈ range (Fintype.card ι + 1) with P j,
+        ((Fintype.card ι).choose j : ℝ) * p ^ j * (1 - p) ^ (Fintype.card ι - j) := by
+  classical
+  set n := Fintype.card ι
+  have hq1 : 1 ≤ Fintype.card F := Fintype.card_pos
+  have hq : (Fintype.card F - 1 : ℝ) ≠ 0 :=
+    (sub_pos.mpr (by exact_mod_cast Fintype.one_lt_card (α := F))).ne'
+  calc ((PMF.pi (fun _ : ι => qaryNoise (F := F) hp)).toOuterMeasure
+        {e | P (hammingNorm e)}).toReal
+      = ∑ e ∈ univ.filter fun e : ι → F => P (hammingNorm e),
+          (p / (Fintype.card F - 1 : ℝ)) ^ hammingNorm e * (1 - p) ^ (n - hammingNorm e) := by
+        rw [PMF.toOuterMeasure_apply_fintype, ENNReal.toReal_sum fun e _ => ?_, sum_filter]
+        · refine sum_congr rfl fun e _ => ?_
+          simp only [Set.indicator_apply, Set.mem_ofPred_eq]
+          split_ifs
+          · exact qaryNoise_mass hp e
+          · rfl
+        · simp only [Set.indicator_apply, Set.mem_ofPred_eq]
+          split_ifs
+          · exact PMF.apply_ne_top _ _
+          · exact ENNReal.zero_ne_top
+    _ = ∑ j ∈ range (n + 1) with P j, ∑ e ∈ (univ.filter fun e : ι → F => P (hammingNorm e))
+          with hammingNorm e = j, (p / (Fintype.card F - 1 : ℝ)) ^ j * (1 - p) ^ (n - j) := by
+        rw [← sum_fiberwise_of_maps_to (g := hammingNorm) fun e he => mem_filter.2
+          ⟨mem_range.2 (Nat.lt_succ_of_le (hammingNorm_le_card_fintype)), (mem_filter.1 he).2⟩]
+        refine sum_congr rfl fun j _ => sum_congr rfl fun e he => ?_
+        rw [(mem_filter.1 he).2]
+    _ = _ := by
+        refine sum_congr rfl fun j hj => ?_
+        have hPj := (mem_filter.1 hj).2
+        rw [sum_const, nsmul_eq_mul, filter_filter,
+          filter_congr fun e _ => show P (hammingNorm e) ∧ hammingNorm e = j ↔
+            hammingDist 0 e = j by
+              rw [hammingDist_zero_left]
+              exact ⟨And.right, fun h => ⟨h ▸ hPj, h⟩⟩,
+          card_filter_hammingDist_eq_choose_mul_pow (β := fun _ : ι => F) (fun _ => rfl) 0 j]
+        push_cast [Nat.cast_sub hq1]
+        rw [div_pow]
+        field_simp
+        ring
+
+/-- **Large-deviation estimate, lower tail** [Roth2006], Lemma 4.13 (i) (p. 112): for
+`0 ≤ θ ≤ p < 1`, q-ary symmetric noise on `n` symbols has weight at most `θ n` with probability
+at most `exp (-n binaryKL θ p)`. With `binaryKL` in nats, this is Roth's `q ^ (-n D_q(θ ‖ p))`.
+The alphabet needs only a distinguished zero symbol; Roth's is an Abelian group (p. 110). -/
+theorem qaryNoise_hammingNorm_le_le_exp (hp : p ∈ Set.Icc 0 1) {θ : ℝ} (hθ : 0 ≤ θ)
+    (hθp : θ ≤ p) (hp1 : p < 1) :
+    ((PMF.pi (fun _ : ι => qaryNoise (F := F) hp)).toOuterMeasure
+      {e | (hammingNorm e : ℝ) ≤ θ * Fintype.card ι}).toReal ≤
+      exp (-(Fintype.card ι * binaryKL θ p)) := by
+  rw [qaryNoise_toOuterMeasure_hammingNorm hp fun j => (j : ℝ) ≤ θ * Fintype.card ι]
+  exact sum_filter_le_choose_mul_pow_le_exp_binaryKL hθ hθp hp1
+
+/-- **Large-deviation estimate, upper tail** [Roth2006], Lemma 4.13 (ii) (p. 112): for
+`0 < p ≤ θ ≤ 1`, q-ary symmetric noise on `n` symbols has weight at least `θ n` with probability
+at most `exp (-n binaryKL θ p)`. Roth bounds weight above `θ n`; the event here contains it.
+The alphabet needs only a distinguished zero symbol; Roth's is an Abelian group (p. 110). -/
+theorem qaryNoise_le_hammingNorm_le_exp (hp : p ∈ Set.Icc 0 1) {θ : ℝ} (hp0 : 0 < p)
+    (hpθ : p ≤ θ) (hθ1 : θ ≤ 1) :
+    ((PMF.pi (fun _ : ι => qaryNoise (F := F) hp)).toOuterMeasure
+      {e | θ * Fintype.card ι ≤ (hammingNorm e : ℝ)}).toReal ≤
+      exp (-(Fintype.card ι * binaryKL θ p)) := by
+  rw [qaryNoise_toOuterMeasure_hammingNorm hp fun j => θ * Fintype.card ι ≤ (j : ℝ)]
+  exact sum_filter_le_choose_mul_pow_le_exp_binaryKL' hp0 hpθ hθ1
 
 end Noise
 

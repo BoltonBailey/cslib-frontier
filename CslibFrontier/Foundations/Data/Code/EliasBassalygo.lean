@@ -17,7 +17,6 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
-import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -42,8 +41,8 @@ Section 8.1] in finite form:
 exceed half the minimum distance, at the price of a polynomial factor.
 
 Combining `Cslib.Code.card_mul_sum_choose_le` with the `q`-ary Johnson-radius bridge
-`Cslib.Code.mul_le_sub_one_mul_and_lt_of_lt_johnsonRadius` and the single-term entropy lower bound
-`Cslib.exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow`
+`Cslib.Code.mul_le_sub_one_mul_and_lt_of_lt_johnsonRadius` and the entropy lower bound on the
+ball volume `Cslib.exp_mul_qaryEntropy_le_succ_mul_sum_choose_mul_pow`
 (`CslibFrontier.Foundations.Data.Nat.Choose.Entropy`) gives the finite rate upper bound
 `rate C ≤ 1 - H_q(e / n) / log q + log_q((q - 1) n d (n + 1)) / n` for every `e / n < J_q(d / n)`
 (`Cslib.Code.rate_le_of_lt_johnsonRadius`), and passing to the limit as `n → ∞` yields the
@@ -196,13 +195,8 @@ theorem rate_le_of_lt_johnsonRadius [Fintype ι] [Nonempty ι] [Fintype α] [Dec
   have : Nonempty α := Fintype.card_pos_iff.1 (by omega)
   have heb := card_mul_sum_choose_le hd hhyp.1 hhyp.2
   set V : ℕ := ∑ j ∈ range (e + 1), n.choose j * (q - 1) ^ j
-  have hV_term : ((n.choose e : ℝ) * ((q : ℝ) - 1) ^ e) ≤ (V : ℝ) := by
-    rw [← Nat.cast_pred (by omega)]
-    exact_mod_cast Finset.single_le_sum (f := fun j => n.choose j * (q - 1) ^ j)
-      (fun _ _ => Nat.zero_le _) (mem_range.2 (Nat.lt_succ_self e))
   have hvol : Real.exp (n * Real.qaryEntropy q ((e : ℝ) / n)) ≤ (n + 1 : ℝ) * V :=
-    (exp_mul_qaryEntropy_le_succ_mul_choose_mul_pow hq hen).trans
-      (mul_le_mul_of_nonneg_left hV_term (by positivity))
+    exp_mul_qaryEntropy_le_succ_mul_sum_choose_mul_pow hq hen
   have hcomb : (#C : ℝ) * Real.exp (n * Real.qaryEntropy q ((e : ℝ) / n)) ≤
       (q : ℝ) ^ n * (((q : ℝ) - 1) * n * d * (n + 1)) := by
     have hebR : ((#C * V : ℕ) : ℝ) ≤ ((q ^ n * ((q - 1) * n * d) : ℕ) : ℝ) := by

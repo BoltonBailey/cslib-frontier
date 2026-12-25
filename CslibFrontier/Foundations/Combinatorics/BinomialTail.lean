@@ -40,6 +40,8 @@ For the unbiased case `p = 1 / 2` in counting form on `ι → Bool`, see
 
 * `Cslib.one_sub_mul_exp_add_mul_exp_le`, `Cslib.one_sub_add_mul_exp_le`: Hoeffding's lemma for a
   biased Bernoulli trial (centered and uncentered forms).
+* `Cslib.pow_mul_pow_sub_antitone`: below `a ≤ b`, weight-`w` terms `a ^ w b ^ (n - w)` decrease
+  in `w`.
 * `Cslib.sum_choose_mul_pow_eq_one`: binomial probability weights sum to `1`.
 * `Cslib.choose_mul_pow_le_mode`: the binomial weight is largest at the mode `n p` when that is an
   integer.
@@ -84,6 +86,16 @@ theorem one_sub_add_mul_exp_le {p : ℝ} (hp₀ : 0 ≤ p) (hp₁ : p ≤ 1) (s 
     (exp_pos (p * s)).le)).trans_eq (exp_add _ _).symm
   rw [show -s * p = -(p * s) by ring, show s * (1 - p) = s + -(p * s) by ring, exp_add, exp_neg]
   linear_combination (-(1 - p) - p * exp s) * mul_inv_cancel₀ (exp_ne_zero (p * s))
+
+/-- **A pattern of larger weight is less likely**: for `0 ≤ a ≤ b` and `w₁ ≤ w₂ ≤ n`,
+`a ^ w₂ * b ^ (n - w₂) ≤ a ^ w₁ * b ^ (n - w₁)`. With `a` the probability of a given error symbol
+and `b` that of no error, this orders noise patterns by weight. -/
+theorem pow_mul_pow_sub_antitone {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) {n w₁ w₂ : ℕ}
+    (hw : w₁ ≤ w₂) (hw₂ : w₂ ≤ n) : a ^ w₂ * b ^ (n - w₂) ≤ a ^ w₁ * b ^ (n - w₁) := by
+  rw [← Nat.add_sub_cancel' hw, pow_add, show n - w₁ = (w₂ - w₁) + (n - w₂) by omega, pow_add,
+    Nat.add_sub_cancel' hw, mul_assoc]
+  exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ ha hab _)
+    (pow_nonneg (ha.trans hab) _)) (pow_nonneg ha _)
 
 /-- The binomial weights `C(Q, k) p^k (1 - p)^(Q - k)` sum to `1`. -/
 theorem sum_choose_mul_pow_eq_one (Q : ℕ) (p : ℝ) :
