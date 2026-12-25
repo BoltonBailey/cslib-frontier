@@ -97,14 +97,8 @@ private theorem Stored.description_fits {r v h a H : ℕ} {ι : Type*} [Fintype 
     ∀ x ∈ description D param target, Fits v x := by
   have hs : D.serialize.length = 3 + 4 * D.program.length + 2 * D.advice.length + D.fixed.length :=
     D.serialize_length
-  have hp : InputFits v (ProgramTape.words D.program) := by
-    apply ProgramTape.words_fit _ (hSize.of_le (by omega))
-    intro ins hi
-    obtain ⟨pc, valid, rfl⟩ := List.mem_iff_getElem.mp hi
-    have fits := fields_fit_of_maxOperand hOperands pc
-    rw [List.getElem?_eq_getElem valid] at fits
-    exact ⟨(fields_opcode_lt _).trans_le
-      (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) hSmall), fits⟩
+  have hp : InputFits v (ProgramTape.words D.program) :=
+    ProgramTape.words_fit _ (by fits) (fitsFields_of_maxOperand hSmall hOperands)
   have ha : D.adviceWords = [] := by simp [Stored.adviceWords, hAdvice]
   simp only [description, Stored.serialize, ha, List.nil_append, List.forall_mem_append]
   refine ⟨⟨?_, hp.2, hFixed⟩, List.forall_mem_ofFn_iff.mpr ?_⟩

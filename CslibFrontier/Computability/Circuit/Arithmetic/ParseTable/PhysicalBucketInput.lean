@@ -60,6 +60,9 @@ preparation budget of that theorem.
   port bits, the fixed word and the issued values are at their addresses in the loaded input.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.inputWords_fits`: a word
   width that holds the header and the input length holds every input word.
+* `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.inputPortSize_le`: a port
+  has at most `256 * 2 ^ low * (w + 6) ^ 3` bits once the clock index and the row bus fit the
+  word up to one and five bits.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.rawFrame_preparation_le`:
   the request and the frame expansion together cost at most `n ^ 18`.
 
@@ -85,6 +88,27 @@ abbrev inputBase : ℕ := 1936 + 1
 /-- The number of bits of a port word: one per slot of an arc of the clock. -/
 abbrev inputPortSize (h low r k w : ℕ) : ℕ :=
   (SlotDirection.cells h low + h) * (Clock.tickWidth r k w + Clock.memoryWidth h low w)
+
+/-- A port of a clock whose index `h + low` has at most `w + 1` bits and whose row bus has at most
+`w + 5` bits has at most `256 * 2 ^ low * (w + 6) ^ 3` bits. -/
+theorem inputPortSize_le {h low k w : ℕ} (hd : h + low ≤ w + 1) (hk : k ≤ w + 5) :
+    inputPortSize h low 115 k w ≤ 256 * 2 ^ low * (w + 6) ^ 3 := by
+  have hS : 0 < 2 ^ low := Nat.two_pow_pos low
+  have hCells : SlotDirection.cells h low + h ≤ 2 * (w + 6) ^ 2 * 2 ^ low := by
+    have hh : h ≤ (w + 6) ^ 2 * 2 ^ low :=
+      (by nlinarith : h ≤ (w + 6) ^ 2).trans (Nat.le_mul_of_pos_right _ hS)
+    have hsq : (h + low) * (h + low) + 1 ≤ (w + 6) ^ 2 := by nlinarith
+    calc
+      _ ≤ (w + 6) ^ 2 * 2 ^ low + (w + 6) ^ 2 * 2 ^ low :=
+        Nat.add_le_add (Nat.mul_le_mul_right _ hsq) hh
+      _ = _ := by ring
+  have hBits : Clock.tickWidth 115 k w + Clock.memoryWidth h low w ≤ 128 * (w + 6) := by
+    simp only [Clock.tickWidth, Clock.memoryWidth, EventOutput.outputWidth,
+      EventOutput.probeWidth, Memory.fields]
+    omega
+  calc
+    _ ≤ (2 * (w + 6) ^ 2 * 2 ^ low) * (128 * (w + 6)) := Nat.mul_le_mul hCells hBits
+    _ = _ := by ring
 
 /-- The address of the fixed word, after the four port words. -/
 abbrev inputFixed (h low r k w : ℕ) : ℕ := inputBase + 4 * inputPortSize h low r k w

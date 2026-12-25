@@ -22,6 +22,8 @@ the opcode and three operands in program order.
 
 ## Main results
 
+* `fitsFields_of_maxOperand`: every instruction's fields fit once the opcode bits and the
+  largest operand fit.
 * `ProgramTape.words_fit` bounds the length and all words from the individual fields.
 * `ProgramTape.image_init` identifies the tape in memory after an input prefix.
 -/
@@ -33,6 +35,16 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Fetch
 /-- The instruction fields fit the word width. -/
 @[expose] def FitsFields (w : ℕ) (f : Uniform.Record) : Prop :=
   Fits w f.opcode ∧ Fits w f.first ∧ Fits w f.second ∧ Fits w f.third
+
+/-- Once the five opcode bits and the largest operand `maxOperand p` fit in `w` bits, the fields
+of every instruction of `p` fit. -/
+theorem fitsFields_of_maxOperand {r w : ℕ} {p : List (Jobs.Instruction .exact r)} (hw : 5 ≤ w)
+    (h : Fits w (maxOperand p)) : ∀ ins ∈ p, FitsFields w (fields (some ins)) := by
+  intro ins hi
+  obtain ⟨pc, valid, rfl⟩ := List.mem_iff_getElem.mp hi
+  have fits := fields_fit_of_maxOperand h pc
+  rw [List.getElem?_eq_getElem valid] at fits
+  exact ⟨(fields_opcode_lt _).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hw), fits⟩
 
 namespace ProgramTape
 
