@@ -54,23 +54,6 @@ dec_structure encAGMW2HybridWordState agmw2HybridWordStateDecoder : AGMW2HybridW
 
 /-! ### Polynomial-time helpers for party steps and wire operations -/
 
-@[local fun_prop] private theorem computable_agmwDepsReady :
-    ComputableInPolyTime (fun p : List ℕ × AuthGMWWireOp 2 => agmwDepsReady p.1 p.2)
-      (encProd (encList encNat) (encAuthGMWWireOp 2)) encBool := by
-  have h := authGMWWireOp_cases_poly 2 (γ := List ℕ) (δ := Bool)
-    (eg := encList encNat) (ed := encBool)
-    (fI := fun _ _ => true)
-    (fC := fun _ _ => true)
-    (fN := fun l w₁ => l.contains w₁)
-    (fX := fun l q => l.contains q.1 && l.contains q.2)
-    (fA := fun l q => l.contains q.1 && l.contains q.2)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  exact h.of_enc_eq fun ⟨r, op⟩ => by
-    dsimp only
-    cases op with
-    | input _ => rfl
-    | gate g => cases g <;> simp [agmwDepsReady]
-
 /-- `agmwAsAnd` is computable in polynomial time. -/
 @[fun_prop] theorem computable_agmwAsAnd :
     ComputableInPolyTime agmwAsAnd (encAuthGMWWireOp 2)

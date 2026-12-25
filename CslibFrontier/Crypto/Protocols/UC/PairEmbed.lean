@@ -61,8 +61,9 @@ lifts to an `n`-party dummy simulator with the same call budget and exact execut
   `Cslib.Crypto.Protocols.UC.Emulates.embedPair`,
   `Cslib.Crypto.Protocols.UC.Realizes.embedPair`,
   `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise`,
-  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise_unbounded`: lifting of concrete and
-  asymptotic UC emulation and realization.
+  `Cslib.Crypto.Protocols.UC.exists_embedPair_dummy_of_pointwise_unbounded`,
+  `Cslib.Crypto.Protocols.UC.eval_exec_embedPair_eq`: lifting of concrete and
+  asymptotic UC emulation, realization, and exact execution equivalence.
 
 ## References
 
@@ -770,6 +771,23 @@ theorem Realizes.embedPair {n : ℕ} {In Out NQ NR BackQ BackR : Type}
     Realizes (π.embedPair p0 p1 hne) (F.embedPair p0 p1 hne) := by
   rw [Realizes, IdealFunctionality.toProtocol_embedPair]
   exact Emulates.embedPair hne h
+
+/-- Lifting execution equivalence across `Protocol.embedPair`: if `π₁` and `π₂` yield identical
+execution distributions against `dummyAdversary 2`, then `π₁.embedPair p0 p1 hne` and
+`π₂.embedPair p0 p1 hne` yield identical execution distributions against every `n`-party
+adversary. -/
+theorem eval_exec_embedPair_eq {n : ℕ} {In Out NQ NR AdvQ AdvR : Type}
+    (p0 p1 : Fin n) (hne : p0 ≠ p1) {π₁ π₂ : Protocol 2 In Out NQ NR}
+    (h : ∀ C₂ Z₂ κ z,
+      (exec π₁ (dummyAdversary 2 _ _) C₂ Z₂ κ z).eval =
+        (exec π₂ (dummyAdversary 2 _ _) C₂ Z₂ κ z).eval)
+    (A : ExecAdversary n In Out NQ NR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (exec (π₁.embedPair p0 p1 hne) A C Z κ z).eval =
+      (exec (π₂.embedPair p0 p1 hne) A C Z κ z).eval := by
+  rw [exec_eq_exec_dummy (π₁.embedPair p0 p1 hne), exec_eq_exec_dummy (π₂.embedPair p0 p1 hne),
+    exec_embedPair_dummy, exec_embedPair_dummy]
+  exact h _ _ κ z
 
 /-! ### Checked boundary and non-vacuity witness (`n = 3`, `p0 = 0`, `p1 = 2`) -/
 

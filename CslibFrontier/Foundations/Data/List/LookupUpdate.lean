@@ -22,8 +22,11 @@ import CslibFrontier.Foundations.Data.List.Lookup
 
 ## Main results
 
-* `Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate`: extending an association list updates
-  `List.lookup` via `Function.update`.
+* `Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.lookup_isSome_cons_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.lookup_getD_cons_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.lookup_pair_cons`: extending an association list updates `List.lookup`
+  (and its `isSome` / `getD` projections) via `Function.update` or curried pair lookup.
 * `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`: extending a list updates
   `List.contains` via `Function.update`.
 * `Cslib.ForMathlib.List.lookup_upsertAssoc`: lookup law for `upsertAssoc`.
@@ -57,6 +60,33 @@ theorem Cslib.ForMathlib.List.contains_cons_eq_functionUpdate {α : Type*} [BEq 
     (fun x => (k :: l).contains x) = Function.update (fun x => l.contains x) k true := by
   funext x
   by_cases h : x = k <;> simp [Function.update, h]
+
+/-- Checking `isSome` on an association list extended by an entry equals a `Function.update`
+to `true`. -/
+theorem Cslib.ForMathlib.List.lookup_isSome_cons_eq_functionUpdate {α β : Type*} [BEq α]
+    [LawfulBEq α] [DecidableEq α] (k : α) (b : β) (l : List (α × β)) :
+    (fun x => (((k, b) :: l).lookup x).isSome) =
+      Function.update (fun x => (l.lookup x).isSome) k true := by
+  funext x
+  by_cases h : x = k <;> simp [List.lookup_cons_eq_ite, Function.update, h]
+
+/-- Projecting `getD d` on an association list extended by an entry equals a `Function.update`
+to `b`. -/
+theorem Cslib.ForMathlib.List.lookup_getD_cons_eq_functionUpdate {α β : Type*} [BEq α]
+    [LawfulBEq α] [DecidableEq α] (k : α) (b d : β) (l : List (α × β)) :
+    (fun x => (((k, b) :: l).lookup x).getD d) =
+      Function.update (fun x => (l.lookup x).getD d) k b := by
+  funext x
+  by_cases h : x = k <;> simp [List.lookup_cons_eq_ite, Function.update, h]
+
+/-- Curried lookup in a pair-keyed association list extended by `((a, b), v)`. -/
+theorem Cslib.ForMathlib.List.lookup_pair_cons {α β γ : Type*} [BEq α] [LawfulBEq α]
+    [BEq β] [LawfulBEq β] [DecidableEq α] [DecidableEq β]
+    (a : α) (b : β) (v : γ) (l : List ((α × β) × γ)) :
+    (fun a' b' => (((a, b), v) :: l).lookup (a', b')) =
+      fun a' b' => if a' = a ∧ b' = b then some v else l.lookup (a', b') := by
+  funext a' b'
+  simp [List.lookup_cons_eq_ite, Prod.ext_iff]
 
 /-- Upsert `(k, v)` into an association list in place: replaces the first entry with key `k`,
 or appends `(k, v)` at the end when `k` is absent, preserving insertion order without growing

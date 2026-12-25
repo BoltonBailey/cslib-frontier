@@ -91,6 +91,7 @@ theorem mentioning `fAuthGMW` depends on `AuthGMWGateOp`, `AuthGMWWireOp`, `Auth
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.inBounds_iff_deps`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.depsReady_eq`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.evalWireOp_isSome_iff_deps`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.onInput_frame`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_fields`,
@@ -290,6 +291,24 @@ theorem AuthGMWWireOp.inBounds_iff_deps {n : ℕ} (cap : ℕ) (op : AuthGMWWireO
   cases op with
   | input _ => simp [AuthGMWWireOp.inBounds, AuthGMWWireOp.deps]
   | gate g => cases g <;> simp [AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds, AuthGMWWireOp.deps]
+
+/-- Check whether every dependency wire of `op` is present in `ready`. -/
+def AuthGMWWireOp.depsReady {n : ℕ} (ready : List ℕ) : AuthGMWWireOp n → Bool
+  | .input _ | .gate (.const _) => true
+  | .gate (.not w₁) => ready.contains w₁
+  | .gate (.xor w₁ w₂) | .gate (.and w₁ w₂) => ready.contains w₁ && ready.contains w₂
+
+/-- Evaluating `op.depsReady ready` equals evaluating `f` across `op.deps` whenever `ready.contains`
+agrees pointwise with `f`. -/
+theorem AuthGMWWireOp.depsReady_eq {n : ℕ} (ready : List ℕ) {f : ℕ → Bool}
+    (hf : ∀ w, ready.contains w = f w) (op : AuthGMWWireOp n) :
+    op.depsReady ready = op.deps.all f := by
+  cases op with
+  | input _ => rfl
+  | gate g =>
+    cases g <;>
+      simp only [AuthGMWWireOp.depsReady, AuthGMWWireOp.deps, List.all_cons, List.all_nil,
+        Bool.and_true, hf]
 
 /-- `s.evalWireOp w op` succeeds iff the owner's input bit (for `.input`) or every dependency wire
 (for `.gate`) is defined in `s`. -/

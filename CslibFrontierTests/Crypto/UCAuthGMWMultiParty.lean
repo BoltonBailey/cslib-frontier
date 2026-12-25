@@ -10,6 +10,9 @@ module
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusion
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.HybridEquiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.Ports
+import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.WordState
 
 /-!
 # External-`module` tests for general `n`-party `authGMWProtocol`
@@ -36,6 +39,9 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
   documented `#1212` `i ∈ C` boundary.
 * All-corrupt exact simulation (`eval_exec_authGMW_allCorrupt`) for `n = 0` (`C = ∅`) and
   `n = 3, C = Finset.univ`, against arbitrary environments.
+* Association-list word-state functionality and protocol equivalence (`fAuthGMWWord`,
+  `fAuthGMWWord_isPPT`, `eval_exec_fAuthGMWWord_eq`, `eval_exec_authGMWWordProtocol_eq`,
+  `authGMWRealNetPort`) plus concrete `C = ∅` `.abort` no-op and `openReady` latch checks.
 -/
 
 set_option linter.privateModule false
@@ -311,5 +317,51 @@ private example (κ : ℕ) :
   refine ⟨?_, ?_⟩
   · simp [authGMWPartyCanFinalize]
   · simp [authGMWPartyCanFinalize]
+
+/-- External-`module` witness for `fAuthGMWWord`, `authGMWWordProtocol`, and `authGMWRealNetPort`:
+uniform strict PPT of `fAuthGMWWord 3 (fun _ => 4)`, unconditional `exec` equivalence with
+`fAuthGMW` and `authGMWProtocol`, and `authGMWRealNetPort` decoding round-trip. -/
+private example {AdvQ₁ AdvR₁ AdvQ₂ AdvR₂ : Type}
+    (A₁ : ExecAdversary 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWBackQ 3) (AuthGMWBackR 3)
+      AdvQ₁ AdvR₁)
+    (Z₁ : Environment 3 (AuthGMWInput 3) AuthGMWOutput AdvQ₁ AdvR₁)
+    (A₂ : ExecAdversary 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWCompNetQ 3) (AuthGMWCompNetR 3)
+      AdvQ₂ AdvR₂)
+    (Z₂ : Environment 3 (AuthGMWInput 3) AuthGMWOutput AdvQ₂ AdvR₂)
+    (C : Finset (Fin 3)) (κ : ℕ) (z : List Bool) :
+    (fAuthGMWWord 3 (fun _ => 4)).IsPPT (authGMWPartyPort 3) (authGMWBackPort 3) ∧
+      ((exec (fAuthGMWWord 3 (fun _ => 4)).toProtocol A₁ C Z₁ κ z).eval =
+        (exec (fAuthGMW 3 (fun _ => 4)).toProtocol A₁ C Z₁ κ z).eval) ∧
+      ((exec (authGMWWordProtocol 3 (fun _ => 4)) A₂ C Z₂ κ z).eval =
+        (exec (authGMWProtocol 3 (fun _ => 4)) A₂ C Z₂ κ z).eval) ∧
+      ((authGMWRealNetPort 3).queryDecoder.decode
+          ((authGMWRealNetPort 3).query (.inr (.outer (.startOpen 2 0 1)))) =
+        .inr (.outer (.startOpen 2 0 1))) :=
+  ⟨fAuthGMWWord_isPPT 3 (Turing.MultiTapeTM.ComputableInPolyTime.const 4),
+    eval_exec_fAuthGMWWord_eq 3 (fun _ => 4) A₁ C Z₁ κ z,
+    eval_exec_authGMWWordProtocol_eq 3 (fun _ => 4) A₂ C Z₂ κ z,
+    Turing.MultiTapeTM.Decoder.decode_enc _ _⟩
+
+/-- Concrete word-state boundary witness matching `#22086`: `HybridState.setAbortAll ∅` leaves
+state unchanged (whereas `{2}` aborts honest party `0`), `netStartOpen` on corrupt `2 ∈ {2}`
+latches `pub.openReady` so `allOpenStarted` holds without touching `party 2`, and `netHandleWord`
+simulates `authGMWNetHandle` along `HybridState.toHybridState`. -/
+private example (κ : ℕ) :
+    let st : AuthGMWWordState.HybridState 3 :=
+      { pub := { openReady := [(0, 0, 1), (1, 0, 1)] } }
+    let st' := st.updOpenReady 2 0 1
+    st.setAbortAll ∅ = st ∧
+      ((st.setAbortAll {2}).party 0).openSt.aborted = true ∧
+      ((st.setAbortAll {2}).party 2).openSt.aborted = false ∧
+      AuthGMWWordState.allOpenStarted st.pub 0 1 = false ∧
+      AuthGMWWordState.allOpenStarted st'.pub 0 1 = true ∧
+      (Prod.map id (AuthGMWWordState.HybridState.toHybridState 2) <$>
+          AuthGMWWordState.netStartOpen κ 2 {2} 2 0 1 st =
+        authGMWNetHandle κ 2 {2} (.startOpen 2 0 1) (st.toHybridState 2)) := by
+  intro st st'
+  refine ⟨ite_eq_right Finset.not_nonempty_empty, rfl, rfl, ?_, ?_, ?_⟩
+  · decide
+  · decide
+  · exact AuthGMWWordState.map_netHandleWord κ 2 {2} (.startOpen 2 0 1) st
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty

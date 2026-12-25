@@ -35,11 +35,14 @@ word-state UC constructions such as `AuthGMWFromHComMul.WordState` (`#1212`).
   `Cslib.Crypto.Protocols.UC.authGMWBackQ_elim_poly`: polynomial-time eliminators.
 * `Cslib.Crypto.Protocols.UC.computable_authGMWGateOp_inBounds`,
   `Cslib.Crypto.Protocols.UC.computable_authGMWWireOp_inBounds`,
+  `Cslib.Crypto.Protocols.UC.computable_authGMWWireOp_depsReady`,
   `Cslib.Crypto.Protocols.UC.computable_authGMWOutKeyToOutput`: `fun_prop` bounds/reply helpers.
 * `Cslib.Crypto.Protocols.UC.length_encAuthGMWWireOp_gate_le`,
   `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_query_commitInput_le`,
   `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_query_gate_le`,
-  `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_query_openTo_le`: query-length bounds.
+  `Cslib.Crypto.Protocols.UC.length_authGMWPartyPort_query_openTo_le`,
+  `Cslib.Crypto.Protocols.UC.length_authGMWBackPort_query_deliverWire_le`,
+  `Cslib.Crypto.Protocols.UC.length_authGMWBackPort_query_deliverOpen_le`: query-length bounds.
 -/
 
 public section
@@ -257,6 +260,26 @@ theorem authGMWBackQ_elim_poly (n : ℕ) [NeZero n] {γ δ : Type} {eg : γ ↪ 
         cases op' <;> rfl
   exact hf.comp (ComputableInPolyTime.id'.prod hop)
 
+@[fun_prop] theorem computable_authGMWWireOp_depsReady (n : ℕ) {γ : Type} {eg : γ ↪ List Bool}
+    {ready : γ → List ℕ} {op : γ → AuthGMWWireOp n}
+    (hr : ComputableInPolyTime ready eg (encList encNat))
+    (hop : ComputableInPolyTime op eg (encAuthGMWWireOp n)) :
+    ComputableInPolyTime (fun x => (op x).depsReady (ready x)) eg encBool := by
+  let f : List ℕ × AuthGMWWireOp n → Bool := fun p => p.2.depsReady p.1
+  have hf : ComputableInPolyTime f (encProd (encList encNat) (encAuthGMWWireOp n)) encBool :=
+    (authGMWWireOp_cases_poly n (γ := List ℕ) (δ := Bool)
+      (eg := encList encNat) (ed := encBool)
+      (fI := fun _ _ => true) (fC := fun _ _ => true)
+      (fN := fun l w₁ => l.contains w₁)
+      (fX := fun l q => l.contains q.1 && l.contains q.2)
+      (fA := fun l q => l.contains q.1 && l.contains q.2)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt)).of_enc_eq fun ⟨_, op'⟩ => by
+        cases op' with
+        | input _ => rfl
+        | gate g => cases g <;> rfl
+  exact hf.comp (hr.prod hop)
+
 /-- Intermediate sum key representing `Option AuthGMWOutput` with a standard polynomial-time
 encoding. -/
 abbrev AuthGMWOutKey : Type := Option (Unit ⊕ Option Bool)
@@ -321,6 +344,21 @@ theorem length_authGMWPartyPort_query_openTo_le (n : ℕ) [NeZero n] (i : Fin n)
   rw [length_encProd, authGMWInputPort_query_apply]
   simp only [authGMWInputEquiv, Equiv.coe_fn_mk]
   enc_len
+
+/-- Wire-index query-length lower bound for `.deliverWire`. -/
+theorem length_authGMWBackPort_query_deliverWire_le (n : ℕ) [NeZero n] (w : ℕ)
+    (op : AuthGMWWireOp n) :
+    (encNat w).length ≤ ((authGMWBackPort n).query (.deliverWire w op)).length := by
+  rw [authGMWBackPort_query_apply]
+  simp only [authGMWBackQEquiv, Equiv.coe_fn_mk]
+  enc_len [encSilentOption_some]
+
+/-- Wire-index query-length lower bound for `.deliverOpen`. -/
+theorem length_authGMWBackPort_query_deliverOpen_le (n : ℕ) [NeZero n] (w : ℕ) (r : Fin n) :
+    (encNat w).length ≤ ((authGMWBackPort n).query (.deliverOpen w r)).length := by
+  rw [authGMWBackPort_query_apply]
+  simp only [authGMWBackQEquiv, Equiv.coe_fn_mk]
+  enc_len [encSilentOption_some]
 
 end Cslib.Crypto.Protocols.UC
 

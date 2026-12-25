@@ -193,16 +193,10 @@ theorem agmwPartyState_eq {p₁ p₂ : AGMWPartyState}
     else if p.aborted = true then (some .aborted, p)
     else (none, p)
 
-/-- Check whether all wire dependencies of `op` are marked ready in `ready`. -/
-@[expose] def agmwDepsReady (ready : List ℕ) : AuthGMWWireOp 2 → Bool
-  | .input _ | .gate (.const _) => true
-  | .gate (.not w₁) => ready.contains w₁
-  | .gate (.xor w₁ w₂) | .gate (.and w₁ w₂) => ready.contains w₁ && ready.contains w₂
-
 /-- Word-state guard for `AGMWNetQ.startWire`. -/
 @[expose] def agmwStartWireGuardWord (c : ℕ) (p : AGMWPartyWordState) (w : ℕ)
     (op : AuthGMWWireOp 2) : Bool :=
-  decide (w < c) && !p.aborted && !p.started.contains w && agmwDepsReady p.ready op
+  decide (w < c) && !p.aborted && !p.started.contains w && op.depsReady p.ready
 
 /-- Word-state guard for `AGMWNetQ.finishAndShare`. -/
 @[expose] def agmwFinishAndGuardWord (c : ℕ) (p : AGMWPartyWordState) (w : ℕ) : Bool :=
@@ -587,11 +581,8 @@ theorem agmwGuards_toAGMWPartyState (c : ℕ) (p : AGMWPartyWordState) (w : ℕ)
       agmwStartOpenGuardWord c p w r = agmwStartOpenGuard c p.toAGMWPartyState w r ∧
       agmwSendOpenGuardWord c p w r = agmwSendOpenGuard c p.toAGMWPartyState w r ∧
       agmwFinalizeOpenGuardWord c p w r = agmwFinalizeOpenGuard c p.toAGMWPartyState w r := by
-  have hdeps : agmwDepsReady p.ready op = op.deps.all p.toAGMWPartyState.ready := by
-    cases op with
-    | input _ => rfl
-    | gate g => cases g <;> simp [agmwDepsReady, AuthGMWWireOp.deps,
-      AGMWPartyWordState.toAGMWPartyState]
+  have hdeps : op.depsReady p.ready = op.deps.all p.toAGMWPartyState.ready :=
+    op.depsReady_eq p.ready (fun _ => rfl)
   exact ⟨by simp [agmwStartWireGuardWord, agmwStartWireGuard, hdeps,
     AGMWPartyWordState.toAGMWPartyState], rfl, rfl, rfl, rfl, rfl⟩
 

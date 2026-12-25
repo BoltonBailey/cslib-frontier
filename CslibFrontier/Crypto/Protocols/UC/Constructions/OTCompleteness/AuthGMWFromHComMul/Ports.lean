@@ -34,7 +34,7 @@ These codecs live in this library's static-corruption, two-party, pull-based wor
 `CslibFrontier/Crypto/Protocols/UC/PPT.lean`). Because `AGMWPartyState` and `AuthGMWState` store
 `ℕ`-indexed functions, strict-PPT certificates are proved in `AuthGMWFromHComMul.WordState` for the
 association-list word-state counterparts `authGMW2HybridWord`, `authGMW2WordProtocol`, and
-`fAuthGMW2Word` rather than directly on `authGMW2Protocol` / `fAuthGMW 2`. No equivalence with
+`fAuthGMWWord 2` rather than directly on `authGMW2Protocol` / `fAuthGMW 2`. No equivalence with
 interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Main definitions

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimWordState.Equiv
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState.Ideal
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.WordState
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimWordState.Growth
@@ -34,7 +34,7 @@ without re-proving it.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_authGMW2SimWord`: composing it with any
   `SteadyAdversaryAdmissible` real-world adversary over `agmwRealNetPort` is uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fAuthGMW2Word_authGMW2SimWord_eq`: running
-  `authGMW2SimWord cap` against the word-state functionality `fAuthGMW2Word cap` is
+  `authGMW2SimWord cap` against the word-state functionality `fAuthGMWWord 2 cap` is
   execution-equivalent to running `authGMW2Sim cap` against `fAuthGMW 2 cap`.
 
 ## Scope and guarantees
@@ -120,15 +120,15 @@ theorem isPPT_compSim_authGMW2SimWord {cap : ℕ → ℕ}
       authGMW2SimWord_growth cap p.secParam p.corrupted p.replyBound q s y hy
 
 /-- Running the word-state simulator `authGMW2SimWord cap` against the word-state functionality
-`fAuthGMW2Word cap` is execution-equivalent to running `authGMW2Sim cap` against
+`fAuthGMWWord 2 cap` is execution-equivalent to running `authGMW2Sim cap` against
 `fAuthGMW 2 cap`, for every static corruption set, environment, security parameter, and auxiliary
 input. -/
 theorem eval_exec_fAuthGMW2Word_authGMW2SimWord_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR) (κ : ℕ)
     (z : List Bool) :
-    (exec (fAuthGMW2Word cap).toProtocol (authGMW2SimWord cap) C Z κ z).eval =
+    (exec (fAuthGMWWord 2 cap).toProtocol (authGMW2SimWord cap) C Z κ z).eval =
       (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) C Z κ z).eval :=
-  (eval_exec_fAuthGMW2Word_eq cap (authGMW2SimWord cap) C Z κ z).trans
+  (eval_exec_fAuthGMWWord_eq 2 cap (authGMW2SimWord cap) C Z κ z).trans
     (eval_exec_authGMW2SimWord_eq cap C Z κ z)
 
 -- Non-vacuity: the identity capacity meets the hypothesis of `authGMW2SimWord_isPPT` and
