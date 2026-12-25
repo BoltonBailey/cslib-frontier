@@ -73,17 +73,18 @@ private theorem card_pi_filter_eval_eq {Idx : Type*} [Fintype Idx] [DecidableEq 
       m * #(Finset.univ.filter fun p : Idx → Fin m => p i₀ = pos) := by
   rw [← card_univ, Finset.card_eq_sum_card_fiberwise (f := fun p : Idx → Fin m => p i₀)
     (t := Finset.univ) fun _ _ => mem_univ _]
-  have heq : ∀ v : Fin m,
+  have heq (v : Fin m) :
       #(Finset.univ.filter fun p : Idx → Fin m => p i₀ = v) =
-      #(Finset.univ.filter fun p : Idx → Fin m => p i₀ = pos) := fun v =>
-    Finset.card_bij (fun p _ => Function.update p i₀ pos)
-      (fun _ _ => mem_filter.mpr ⟨mem_univ _, by simp⟩)
-      (fun p₁ h₁ p₂ h₂ h => funext fun i => by
-        by_cases hi : i = i₀
-        · exact hi ▸ (mem_filter.mp h₁).2.trans (mem_filter.mp h₂).2.symm
-        · simpa only [Function.update_of_ne hi] using congrFun h i)
-      (fun q hq => ⟨Function.update q i₀ v, mem_filter.mpr ⟨mem_univ _, by simp⟩,
-        by rw [Function.update_idem, Function.update_eq_self_iff.mpr (mem_filter.mp hq).2.symm]⟩)
+      #(Finset.univ.filter fun p : Idx → Fin m => p i₀ = pos) :=
+    Finset.card_nbij' (fun p => Function.update p i₀ pos) (fun q => Function.update q i₀ v)
+      (fun _ _ => mem_coe.mpr (mem_filter.mpr ⟨mem_univ _, by simp⟩))
+      (fun _ _ => mem_coe.mpr (mem_filter.mpr ⟨mem_univ _, by simp⟩))
+      (fun p hp => by
+        dsimp only
+        rw [Function.update_idem, Function.update_eq_self_iff.mpr (mem_filter.mp hp).2.symm])
+      (fun q hq => by
+        dsimp only
+        rw [Function.update_idem, Function.update_eq_self_iff.mpr (mem_filter.mp hq).2.symm])
   simp only [heq, Finset.sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
 
 /-- Finite Markov + union-bound lemma: if an event `Hit` holds on at least `1 / C0` of `Ω` and a
@@ -110,12 +111,15 @@ private theorem markov_joint_hit_and_bound {Ω : Type*} [Fintype Ω]
           (Finset.mul_card_filter_le_sum Finset.univ _ (fun ω => val ω * t)
             fun _ _ h => Nat.le_of_lt h).trans
             ((Finset.sum_mul _ _ _).symm.trans (mul_comm _ t) ▸ hexp)) hB
-  have hcard_le := (card_le_card (s := Finset.univ.filter P)
-    (t := (Finset.univ.filter fun ω : Ω => P ω ∧ val ω * t ≤ 2 * C0 * B) ∪ Overflow)
-    fun ω hω => (le_or_gt (val ω * t) (2 * C0 * B)).elim
-      (fun hle => mem_union_left _ (mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hω).2, hle⟩))
-      (fun hgt => mem_union_right _ (mem_filter.mpr ⟨mem_univ _, hgt⟩))).trans (card_union_le _ _)
-  nlinarith
+  have h1 := Nat.mul_le_mul_left (2 * C0) <|
+    (card_le_card (s := Finset.univ.filter P)
+      (t := (Finset.univ.filter fun ω : Ω => P ω ∧ val ω * t ≤ 2 * C0 * B) ∪ Overflow)
+      fun ω hω => (le_or_gt (val ω * t) (2 * C0 * B)).elim
+        (fun hle => mem_union_left _ (mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hω).2, hle⟩))
+        (fun hgt => mem_union_right _ (mem_filter.mpr ⟨mem_univ _, hgt⟩))).trans (card_union_le _ _)
+  have h2 := (Nat.mul_le_mul_left 2 hhit).trans_eq (mul_assoc 2 C0 _).symm
+  rw [mul_add] at h1
+  omega
 
 /-! ### A step of Lemma 4.4: Modeled Real 3SUM to Real Convolution 3SUM -/
 
@@ -152,19 +156,8 @@ private theorem modeledPopHashBound_mono {c K p₁ p₂ : ℕ} (hp : p₁ ≤ p�
     modeledPopHashBound c K p₁ ≤ modeledPopHashBound c K p₂ := by
   unfold modeledPopHashBound
   dsimp only
-  have hlog : Nat.log 2 p₁ + 1 ≤ Nat.log 2 p₂ + 1 := Nat.succ_le_succ (Nat.log_mono_right hp)
-  have hd : 4 * ((2 * 1 + 1) * c) * (4 * K) +
-      2 * (4 * ((2 * 1 + 1) * c) * (4 * K) * (Nat.log 2 p₁ + 1) ^ 2 + 1) * (Nat.log 2 p₁ + 1) +
-      2 * (Nat.log 2 1 + 1) ≤
-      4 * ((2 * 1 + 1) * c) * (4 * K) +
-      2 * (4 * ((2 * 1 + 1) * c) * (4 * K) * (Nat.log 2 p₂ + 1) ^ 2 + 1) * (Nat.log 2 p₂ + 1) +
-      2 * (Nat.log 2 1 + 1) := by
-    refine Nat.add_le_add_right (Nat.add_le_add_left ?_ _) _
-    exact Nat.mul_le_mul (Nat.mul_le_mul_left 2
-      (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hlog 2)) 1)) hlog
-  exact Nat.add_le_add_right (Nat.mul_le_mul (Nat.mul_le_mul_left 10 hd)
-    (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left 5
-      (Nat.pow_le_pow_left (Nat.mul_le_mul_right 14 (Nat.succ_le_succ hd)) 3)))) 2
+  have := Nat.log_mono_right (b := 2) hp
+  gcongr
 
 /-- Bundled hashing data for a step of Lemma 4.4 ([FischerPolakSchmidt2026], pp. 22–23; set-based
 decomposition and hashing stage, no comparison-addition runtime is proved), indexed by a
@@ -244,12 +237,11 @@ theorem ModeledConvReduction.unpopPairs_card_le {g s c K t : ℕ} {A : Finset �
   set X := A.image mod.phi
   set U := X \ P
   set T := (X ×ˢ U ×ˢ X).filter fun (x, y, z) => |x + y + z| ≤ mod.delta
-  have hfib_all : ∀ y : ℝ, #{a ∈ A | mod.phi a = y} ≤ s := fun y => by
+  have hfib_all (y : ℝ) : #{a ∈ A | mod.phi a = y} ≤ s := by
     by_cases hy : y ∈ X
     · exact mod.fiber_card_le y hy
-    · have hemp : A.filter (fun a => mod.phi a = y) = ∅ :=
-        filter_eq_empty_iff.mpr fun a ha hfa => hy (hfa ▸ mem_image_of_mem _ ha)
-      rw [hemp, card_empty]
+    · rw [show {a ∈ A | mod.phi a = y} = ∅ from
+        filter_eq_empty_iff.mpr fun a ha hfa => hy (hfa ▸ mem_image_of_mem _ ha), card_empty]
       exact Nat.zero_le s
   have hU_card : #red.unpopPairs ≤ #T * s ^ 2 :=
     card_biUnion_le.trans <|
@@ -261,10 +253,11 @@ theorem ModeledConvReduction.unpopPairs_card_le {g s c K t : ℕ} {A : Finset �
       mod.image_spaced (A := X) (B := U))).trans_eq (by ring)).trans <|
       ((Nat.mul_le_mul_left (9 * c * #X) red.unpop_energy_le).trans_eq (by ring)).trans
         (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left mod.image_card_le 4))
-  have h2 : K * (#red.unpopPairs) ^ 2 ≤ (9 * c * g ^ 4) * s ^ 4 :=
-    ((Nat.mul_le_mul_left K (Nat.pow_le_pow_left hU_card 2)).trans_eq (by ring)).trans
-      (Nat.mul_le_mul_right _ hT_sq)
-  linarith [show (9 * c * g ^ 4) * s ^ 4 ≤ 81 * c * s ^ 4 * g ^ 4 by nlinarith]
+  exact (((Nat.mul_le_mul_left K (Nat.pow_le_pow_left hU_card 2)).trans_eq
+    (by ring : K * (#T * s ^ 2) ^ 2 = (K * #T ^ 2) * s ^ 4)).trans
+    (Nat.mul_le_mul_right (s ^ 4) hT_sq)).trans <|
+    ((Nat.mul_le_mul_right (c * g ^ 4 * s ^ 4) (by decide : 9 ≤ 81)).trans_eq' (by ring)).trans_eq
+      (by ring)
 
 /-- Per-triple solution split: every exact 3SUM triple `(a, b, c')` in `A` either has one of
 `(a, b)`, `(b, a)`, `(a, c')` in `red.unpopPairs` or lies wholly in `red.popSet ^ 3`. -/
@@ -376,22 +369,17 @@ theorem ModeledConvReduction.seed_card_le {g s c K t : ℕ} {A : Finset ℝ}
   have : NeZero red.hash.linFam.prime := red.hash.linFam.instNeZero
   have hP_le : #P ≤ g := (card_le_card red.popImg_subset).trans mod.image_card_le
   have hp_le : red.hash.linFam.prime ≤ 2 * max (4 * modeledPopHashBound c K g + 1) g :=
-    red.hash.linFam.prime_le.trans <| Nat.mul_le_mul_left 2 <|
-      max_le_max_right g <| Nat.add_le_add_right
-        (Nat.mul_le_mul_left 4 (red.popHash_bound_le.trans (modeledPopHashBound_mono hP_le))) 1
-  have h3 : 3 ^ #P ≤ 3 ^ g := Nat.pow_le_pow_right (by decide) hP_le
+    red.hash.linFam.prime_le.trans (by
+      have := red.popHash_bound_le.trans (modeledPopHashBound_mono hP_le)
+      gcongr)
   have h25 : (#(shiftSet3 g)) ^ #P ≤ 25 ^ g :=
     (Nat.pow_le_pow_left (card_shiftSet3_le g) #P).trans (Nat.pow_le_pow_right (by decide) hP_le)
-  have hsq : red.hash.linFam.prime * red.hash.linFam.prime ≤
-      (2 * max (4 * modeledPopHashBound c K g + 1) g) ^ 2 :=
-    (sq red.hash.linFam.prime).symm ▸ Nat.pow_le_pow_left hp_le 2
   calc Fintype.card red.hash.Seed
-      = 3 ^ #P * (red.hash.linFam.prime * red.hash.linFam.prime) * (#(shiftSet3 g)) ^ #P := by
+      = 3 ^ #P * red.hash.linFam.prime ^ 2 * (#(shiftSet3 g)) ^ #P := by
         simp only [ComposedPopHash.Seed, Fintype.card_prod, Fintype.card_fun, Fintype.card_coe,
-          Fintype.card_fin, ZMod.card]
+          Fintype.card_fin, ZMod.card, sq]
         ring
-    _ ≤ 3 ^ g * (2 * max (4 * modeledPopHashBound c K g + 1) g) ^ 2 * 25 ^ g :=
-        Nat.mul_le_mul (Nat.mul_le_mul h3 hsq) h25
+    _ ≤ 3 ^ g * (2 * max (4 * modeledPopHashBound c K g + 1) g) ^ 2 * 25 ^ g := by gcongr
     _ = 75 ^ g * (2 * max (4 * modeledPopHashBound c K g + 1) g) ^ 2 := by
         rw [show (75 : ℕ) ^ g = 3 ^ g * 25 ^ g by rw [← Nat.mul_pow]]
         ring
@@ -471,10 +459,9 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
   set Idx := ↥(Finset.Icc (-(3 * g + 1 : ℤ)) (3 * g + 1))
   set Pick := Idx → Fin (s * t)
   set good := red.popSet \ red.badSet ω
-  have hmem_seq : ∀ (p : Pick) (i : ℤ) (a : ℝ), goodBucketSeq red ω p i = some a → a ∈ A := by
-    intro p i a ha
+  have hmem_seq (p : Pick) (i : ℤ) (a : ℝ) (ha : goodBucketSeq red ω p i = some a) : a ∈ A := by
     unfold goodBucketSeq at ha
-    split_ifs at ha with hi
+    split_ifs at ha
     exact red.popSet_subset
       (mem_sdiff.mp (mem_filter.mp ((Finset.mem_sort (· ≤ ·)).mp (List.mem_of_getElem? ha))).1).1
   refine ⟨fun pA pB pC hconv => ?_, fun a ha b hb c' hc' hsum hhash => ?_⟩
@@ -483,8 +470,8 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
     exact ⟨a, hmem_seq pA i a hu, b, hmem_seq pB j b hv, c', hmem_seq pC k c' hw, habc⟩
   · let mkIdx (x : ℝ) (hx : x ∈ good) : Idx :=
       ⟨red.hashFn ω x, red.hashFn_range ω (mem_sdiff.mp hx).1⟩
-    have hpick : ∀ x (hx : x ∈ good), ∃ pos : Fin (s * t), ∀ p : Pick,
-        p (mkIdx x hx) = pos → goodBucketSeq red ω p (red.hashFn ω x) = some x := fun x hx => by
+    have hpick (x : ℝ) (hx : x ∈ good) : ∃ pos : Fin (s * t), ∀ p : Pick,
+        p (mkIdx x hx) = pos → goodBucketSeq red ω p (red.hashFn ω x) = some x := by
       have hlt_st : #{u ∈ red.popSet | red.hashFn ω u = red.hashFn ω x} < s * t :=
         lt_of_not_ge fun hge => (mem_sdiff.mp hx).2 ((red.badSet_eq ω x).mpr
           ⟨(mem_sdiff.mp hx).1, hge⟩)
@@ -493,9 +480,8 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
         ⟨(mem_sdiff.mp (mem_filter.mp hu).1).1, (mem_filter.mp hu).2⟩).trans_lt hlt_st
       have hidx_lt : (B.sort (· ≤ ·)).idxOf x < (B.sort (· ≤ ·)).length :=
         List.idxOf_lt_length_iff.mpr ((Finset.mem_sort (· ≤ ·)).mpr (mem_filter.mpr ⟨hx, rfl⟩))
-      have hidx_B : (B.sort (· ≤ ·)).idxOf x < #B :=
-        (Finset.length_sort (s := B) (· ≤ ·)) ▸ hidx_lt
-      refine ⟨⟨(B.sort (· ≤ ·)).idxOf x, hidx_B.trans hB_lt⟩, fun p hp => ?_⟩
+      refine ⟨⟨(B.sort (· ≤ ·)).idxOf x,
+        ((Finset.length_sort (s := B) (· ≤ ·)) ▸ hidx_lt).trans hB_lt⟩, fun p hp => ?_⟩
       unfold goodBucketSeq
       dsimp only [mkIdx] at hp
       simp only [red.hashFn_range ω (mem_sdiff.mp hx).1, ↓reduceDIte, hp]
@@ -508,24 +494,22 @@ theorem goodBuckets_to_realConv {g s c K t : ℕ} {A : Finset ℝ}
     set FC := Finset.univ.filter fun p : Pick => p (mkIdx c' hc') = posC
     have hsub : FA ×ˢ FB ×ˢ FC ⊆ Finset.univ.filter fun (pA, pB, pC) =>
         HasRealConvolution (symmThreeConvToOneArray (3 * g + 1)
-          (goodBucketSeq red ω pA) (goodBucketSeq red ω pB)
-          (goodBucketSeq red ω pC)) := fun ⟨pA, pB, pC⟩ hp => by
-      obtain ⟨hpA, hpBC⟩ := mem_product.mp hp
-      obtain ⟨hpB, hpC⟩ := mem_product.mp hpBC
-      exact mem_filter.mpr ⟨mem_univ _,
-        (hasSymmThreeRealConv_iff_hasRealConvolution (3 * g + 1) _ _ _).mp
-          ⟨_, (mkIdx a ha).property, _, (mkIdx b hb).property, _, (mkIdx c' hc').property, hhash,
-            a, b, c', hposA pA (mem_filter.mp hpA).2, hposB pB (mem_filter.mp hpB).2,
-            hposC pC (mem_filter.mp hpC).2, hsum⟩⟩
-    calc Fintype.card (Pick × Pick × Pick)
-        = ((s * t) * #FA) * ((s * t) * #FB) * ((s * t) * #FC) := by
-          rw [Fintype.card_prod, Fintype.card_prod, ← card_pi_filter_eval_eq (mkIdx a ha) posA,
-            ← card_pi_filter_eval_eq (mkIdx b hb) posB,
-            ← card_pi_filter_eval_eq (mkIdx c' hc') posC, mul_assoc]
-      _ = (s * t) ^ 3 * #(FA ×ˢ FB ×ˢ FC) := by
-          rw [card_product, card_product]
-          ring
-      _ ≤ (s * t) ^ 3 * _ := Nat.mul_le_mul_left _ (card_le_card hsub)
+          (goodBucketSeq red ω pA) (goodBucketSeq red ω pB) (goodBucketSeq red ω pC)) :=
+      fun ⟨pA, pB, pC⟩ hp => by
+        obtain ⟨hpA, hpBC⟩ := mem_product.mp hp
+        obtain ⟨hpB, hpC⟩ := mem_product.mp hpBC
+        exact mem_filter.mpr ⟨mem_univ _,
+          (hasSymmThreeRealConv_iff_hasRealConvolution (3 * g + 1) _ _ _).mp
+            ⟨_, (mkIdx a ha).property, _, (mkIdx b hb).property, _, (mkIdx c' hc').property, hhash,
+              a, b, c', hposA pA (mem_filter.mp hpA).2, hposB pB (mem_filter.mp hpB).2,
+              hposC pC (mem_filter.mp hpC).2, hsum⟩⟩
+    exact (show (s * t) ^ 3 * #(FA ×ˢ FB ×ˢ FC) = Fintype.card (Pick × Pick × Pick) by
+      rw [card_product, card_product, Fintype.card_prod, Fintype.card_prod,
+        show (s * t) ^ 3 * (#FA * (#FB * #FC)) =
+          ((s * t) * #FA) * (((s * t) * #FB) * ((s * t) * #FC)) by ring,
+        ← card_pi_filter_eval_eq (mkIdx a ha) posA, ← card_pi_filter_eval_eq (mkIdx b hb) posB,
+        ← card_pi_filter_eval_eq (mkIdx c' hc') posC]).symm.trans_le
+      (Nat.mul_le_mul_left _ (card_le_card hsub))
 
 /-! ### Supporting algebraic exponent inequalities for §4 (after Theorem 4.1, pp. 20, 24) -/
 
@@ -561,44 +545,48 @@ theorem realToConv_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hD : 1 ≤ D)
   have hε₀_pos : 0 < ε₀ := lt_min hε0 (div_pos one_pos hD_pos)
   have hε₀_le_ε : ε₀ ≤ ε := min_le_left _ _
   have hε₀_le1 : ε₀ ≤ 1 := (min_le_right _ _).trans ((div_le_one hD_pos).mpr hD)
+  have hε₀_sq : ε₀ * ε₀ ≤ ε₀ := mul_le_of_le_one_right hε₀_pos.le hε₀_le1
+  have hε₀_sq_pos : 0 < ε₀ * ε₀ := mul_pos hε₀_pos hε₀_pos
   have hε₀_D : ε₀ * D ≤ 1 := (le_div_iff₀ hD_pos).mp (min_le_right _ _)
   have hn0 : 0 ≤ n := by linarith
   have hn_pos : 0 < n := by linarith
-  have collapse : ∀ (a b c : ℝ), n ^ a * (n ^ b) ^ c = n ^ (a + b * c) := fun a b c => by
+  have collapse (a b c : ℝ) : n ^ a * (n ^ b) ^ c = n ^ (a + b * c) := by
     rw [← Real.rpow_mul hn0, ← Real.rpow_add hn_pos]
-  have collapse3 : ∀ (a b c d e : ℝ),
-      n ^ a * ((n ^ b) ^ c * (n ^ d) ^ e) = n ^ (a + b * c + d * e) := fun a b c d e => by
+  have collapse3 (a b c d e : ℝ) :
+      n ^ a * ((n ^ b) ^ c * (n ^ d) ^ e) = n ^ (a + b * c + d * e) := by
     rw [← Real.rpow_mul hn0, ← Real.rpow_mul hn0, ← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos,
       add_assoc]
   have hceil : 4 * (ε₀ / 100) * (ε₀ / 100) / 4 ≤
       4 * (ε₀ / 100) / (2 * (⌈1 / (ε₀ / 100)⌉₊ : ℝ)) := by
-    have hγ_pos : 0 < ε₀ / 100 := by positivity
-    have hinv_ge : (1 : ℝ) ≤ 1 / (ε₀ / 100) := (one_le_div hγ_pos).mpr (by linarith)
-    have hceil_lt : (⌈1 / (ε₀ / 100)⌉₊ : ℝ) < 2 / (ε₀ / 100) := by
+    have hinv_ge : (1 : ℝ) ≤ 1 / (ε₀ / 100) := (one_le_div (by positivity)).mpr (by linarith)
+    have hceil_lt : (⌈1 / (ε₀ / 100)⌉₊ : ℝ) ≤ 2 / (ε₀ / 100) := by
       linarith [Nat.ceil_lt_add_one (show (0 : ℝ) ≤ 1 / (ε₀ / 100) by positivity),
         show 2 / (ε₀ / 100) = 1 / (ε₀ / 100) + 1 / (ε₀ / 100) by ring]
-    have hceil_pos : (0 : ℝ) < (⌈1 / (ε₀ / 100)⌉₊ : ℝ) :=
-      lt_of_lt_of_le (by positivity) (Nat.le_ceil _)
-    rw [le_div_iff₀ (by positivity)]
-    have hle := mul_le_mul_of_nonneg_left hceil_lt.le (by positivity : 0 ≤ (ε₀ / 100) ^ 2 * 2)
-    have hsimp : (ε₀ / 100) ^ 2 * 2 * (2 / (ε₀ / 100)) = 4 * (ε₀ / 100) := by
-      field_simp
-      ring
-    linarith [show 4 * (ε₀ / 100) * (ε₀ / 100) / 4 * (2 * (⌈1 / (ε₀ / 100)⌉₊ : ℝ)) =
-      (ε₀ / 100) ^ 2 * 2 * (⌈1 / (ε₀ / 100)⌉₊ : ℝ) by ring]
-  have hD_rew := collapse3 (3 * (ε₀ / 100)) (1 - 4 * (ε₀ / 100) / 2) 1
-    (1 - 4 * (ε₀ / 100) / 2) (2 * (ε₀ / 8) * D)
-  rw [Real.rpow_one] at hD_rew
+    rw [le_div_iff₀ (mul_pos two_pos (lt_of_lt_of_le (by positivity) (Nat.le_ceil _)))]
+    calc 4 * (ε₀ / 100) * (ε₀ / 100) / 4 * (2 * (⌈1 / (ε₀ / 100)⌉₊ : ℝ))
+        ≤ 4 * (ε₀ / 100) * (ε₀ / 100) / 4 * (2 * (2 / (ε₀ / 100))) := by gcongr
+      _ = 4 * (ε₀ / 100) := by
+          field_simp
+          norm_num
   have hprod_nn : 0 ≤ (4 * (ε₀ / 100) / 2) * (2 * (ε₀ / 8) * D) := by positivity
+  have heps_mon : (1 - 4 * (ε₀ / 100) / 2) * (2 - ε + 4 * (ε₀ / 8)) ≤
+      (1 - 4 * (ε₀ / 100) / 2) * (2 - ε₀ + 4 * (ε₀ / 8)) :=
+    mul_le_mul_of_nonneg_left (by linarith) (by linarith)
   refine ⟨by positivity,
     Real.rpow_le_rpow_of_exponent_le hn (by linarith),
-    Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
-    Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
-    (collapse _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
-    (collapse3 _ _ _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
-    (collapse3 _ _ _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
-    (collapse3 _ _ _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by nlinarith),
-    hD_rew.symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by nlinarith)⟩
+    Real.rpow_le_rpow_of_exponent_le hn (by linarith),
+    Real.rpow_le_rpow_of_exponent_le hn (by linarith),
+    (collapse _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by linarith),
+    (collapse3 _ _ _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by linarith),
+    (collapse3 _ _ _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by linarith),
+    (collapse3 _ _ _ _ _).symm ▸ Real.rpow_le_rpow_of_exponent_le hn (by linarith),
+    by
+      conv_lhs =>
+        arg 2
+        arg 1
+        rw [← Real.rpow_one (n ^ (1 - 4 * (ε₀ / 100) / 2))]
+      rw [collapse3]
+      exact Real.rpow_le_rpow_of_exponent_le hn (by linarith)⟩
 
 /-! ### Inline Non-Vacuity & Boundary Witnesses -/
 

@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.Convolution
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -70,15 +68,8 @@ there exist `a, b, c ∈ A` with `a + b + c = 0`. -/
 /-- Bridge between finite-set Real 3SUM and canonical 3-set Real 3SUM on an enumeration. -/
 theorem hasFinsetThreeSum_iff_hasThreeSetSum {n : ℕ} (x : Fin n → ℝ) :
     HasFinsetThreeSum (Finset.univ.image x) ↔ HasThreeSetSum x x x := by
-  constructor
-  · rintro ⟨a, ha, b, hb, c, hc, hsum⟩
-    obtain ⟨i, -, rfl⟩ := mem_image.mp ha
-    obtain ⟨j, -, rfl⟩ := mem_image.mp hb
-    obtain ⟨k, -, rfl⟩ := mem_image.mp hc
-    exact ⟨i, j, k, hsum⟩
-  · rintro ⟨i, j, k, hsum⟩
-    exact ⟨x i, mem_image_of_mem x (mem_univ i), x j, mem_image_of_mem x (mem_univ j),
-      x k, mem_image_of_mem x (mem_univ k), hsum⟩
+  simp only [HasFinsetThreeSum, HasThreeSetSum, mem_image, mem_univ, true_and,
+    exists_exists_eq_and]
 
 /-- Strict upper bound `1 + ∑ |entry|` over all entries of three arrays `A, B, C : Fin N → ℝ`. -/
 private def threeArrayScale {N : ℕ} (A B C : Fin N → ℝ) : ℝ :=
@@ -114,22 +105,20 @@ def threeArrayToOneArray {N : ℕ} (A B C : Fin N → ℝ) (p : Fin (4 * N)) : �
 private theorem threeArrayToOneArray_block1 {N : ℕ} (A B C : Fin N → ℝ) {p : Fin (4 * N)}
     (h1 : N ≤ p.val) (h2 : p.val < 2 * N) :
     threeArrayToOneArray A B C p = A ⟨p.val - N, by omega⟩ + 100 * threeArrayScale A B C := by
-  unfold threeArrayToOneArray
-  rw [dite_eq_right (by omega), dite_eq_left h2]
+  rw [threeArrayToOneArray, dite_eq_right (by omega), dite_eq_left h2]
 
 private theorem threeArrayToOneArray_block2 {N : ℕ} (A B C : Fin N → ℝ) {p : Fin (4 * N)}
     (h1 : 2 * N ≤ p.val) (h2 : p.val < 3 * N) :
     threeArrayToOneArray A B C p =
       B ⟨p.val - 2 * N, by omega⟩ + 10 * (100 * threeArrayScale A B C) := by
-  unfold threeArrayToOneArray
-  rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left h2]
+  rw [threeArrayToOneArray, dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left h2]
 
 private theorem threeArrayToOneArray_block3 {N : ℕ} (A B C : Fin N → ℝ) {p : Fin (4 * N)}
     (h1 : 3 * N ≤ p.val) :
     threeArrayToOneArray A B C p =
       C ⟨p.val - 3 * N, by omega⟩ + 11 * (100 * threeArrayScale A B C) := by
-  unfold threeArrayToOneArray
-  rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega)]
+  rw [threeArrayToOneArray, dite_eq_right (by omega), dite_eq_right (by omega),
+    dite_eq_right (by omega)]
 
 /-- Guard-band center classification for `threeArrayToOneArray A B C`. -/
 private theorem threeArrayToOneArray_center {N : ℕ} (A B C : Fin N → ℝ) (r : Fin (4 * N)) :
@@ -141,21 +130,23 @@ private theorem threeArrayToOneArray_center {N : ℕ} (A B C : Fin N → ℝ) (r
       (c = 10 → 2 * N ≤ r.val ∧ r.val < 3 * N) := by
   dsimp only
   by_cases h1 : r.val < N
-  · refine ⟨1000, Or.inl rfl, ?_, by norm_num, by norm_num⟩
-    unfold threeArrayToOneArray
-    rw [dite_eq_left h1, sub_self, abs_zero]
-    exact threeArrayScale_pos A B C
+  · exact ⟨1000, Or.inl rfl, by
+      rw [threeArrayToOneArray, dite_eq_left h1, sub_self, abs_zero]
+      exact threeArrayScale_pos A B C, by norm_num, by norm_num⟩
   · by_cases h2 : r.val < 2 * N
-    · refine ⟨1, Or.inr (Or.inl rfl), ?_, fun _ => ⟨by omega, h2⟩, by norm_num⟩
-      rw [threeArrayToOneArray_block1 A B C (by omega) h2, one_mul, add_sub_cancel_right]
-      exact (abs_le_threeArrayScale A B C ⟨r.val - N, by omega⟩).1
+    · exact ⟨1, Or.inr (Or.inl rfl), by
+        rw [threeArrayToOneArray_block1 A B C (by omega) h2, one_mul, add_sub_cancel_right]
+        exact (abs_le_threeArrayScale A B C ⟨r.val - N, by omega⟩).1,
+        fun _ => ⟨by omega, h2⟩, by norm_num⟩
     · by_cases h3 : r.val < 3 * N
-      · refine ⟨10, Or.inr (Or.inr (Or.inl rfl)), ?_, by norm_num, fun _ => ⟨by omega, h3⟩⟩
-        rw [threeArrayToOneArray_block2 A B C (by omega) h3, add_sub_cancel_right]
-        exact (abs_le_threeArrayScale A B C ⟨r.val - 2 * N, by omega⟩).2.1
-      · refine ⟨11, Or.inr (Or.inr (Or.inr rfl)), ?_, by norm_num, by norm_num⟩
-        rw [threeArrayToOneArray_block3 A B C (by omega), add_sub_cancel_right]
-        exact (abs_le_threeArrayScale A B C ⟨r.val - 3 * N, by omega⟩).2.2
+      · exact ⟨10, Or.inr (Or.inr (Or.inl rfl)), by
+          rw [threeArrayToOneArray_block2 A B C (by omega) h3, add_sub_cancel_right]
+          exact (abs_le_threeArrayScale A B C ⟨r.val - 2 * N, by omega⟩).2.1,
+          by norm_num, fun _ => ⟨by omega, h3⟩⟩
+      · exact ⟨11, Or.inr (Or.inr (Or.inr rfl)), by
+          rw [threeArrayToOneArray_block3 A B C (by omega), add_sub_cancel_right]
+          exact (abs_le_threeArrayScale A B C ⟨r.val - 3 * N, by omega⟩).2.2,
+          by norm_num, by norm_num⟩
 
 /-- Decoding an in-band solution `(a, b)` of `threeArrayToOneArray A B C` back to
 `HasThreeArrayConvolution A B C`. -/
@@ -168,10 +159,9 @@ private theorem hasThreeArrayConvolution_of_inBand {N : ℕ} (A B C : Fin N → 
   refine ⟨⟨a.val - N, by omega⟩, ⟨b.val - 2 * N, by omega⟩, by grind, ?_⟩
   rw [threeArrayToOneArray_block1 A B C ha.1 ha.2,
     threeArrayToOneArray_block2 A B C hb.1 hb.2,
-    threeArrayToOneArray_block3 A B C (by grind)] at heq
-  have hidx : (⟨a.val + b.val - 3 * N, by omega⟩ : Fin N) =
-      ⟨a.val - N + (b.val - 2 * N), by omega⟩ := Fin.ext (by grind)
-  rw [hidx] at heq
+    threeArrayToOneArray_block3 A B C (by grind),
+    show (⟨a.val + b.val - 3 * N, by omega⟩ : Fin N) =
+      ⟨a.val - N + (b.val - 2 * N), by omega⟩ from Fin.ext (by grind)] at heq
   linarith
 
 /-- Exact equivalence between canonical three-array and canonical one-array
@@ -180,24 +170,22 @@ theorem hasThreeArrayConvolution_iff_hasRealConvolution {N : ℕ} (A B C : Fin N
     HasThreeArrayConvolution A B C ↔ HasRealConvolution (threeArrayToOneArray A B C) := by
   set Bnd := threeArrayScale A B C
   have hBnd : 0 < Bnd := threeArrayScale_pos A B C
-  set W := 100 * Bnd
   constructor
   · rintro ⟨i, j, hij, hsum⟩
     refine ⟨⟨N + i.val, by omega⟩, ⟨2 * N + j.val, by omega⟩, by grind, ?_⟩
     rw [threeArrayToOneArray_block1 A B C (by grind) (by grind),
       threeArrayToOneArray_block2 A B C (by grind) (by grind),
-      threeArrayToOneArray_block3 A B C (by grind)]
-    have hfi : (⟨N + i.val - N, by omega⟩ : Fin N) = i := Fin.ext (by grind)
-    have hfj : (⟨2 * N + j.val - 2 * N, by omega⟩ : Fin N) = j := Fin.ext (by grind)
-    have hfc : (⟨N + i.val + (2 * N + j.val) - 3 * N, by omega⟩ : Fin N) =
-        ⟨i.val + j.val, hij⟩ := Fin.ext (by grind)
-    rw [hfi, hfj, hfc]
+      threeArrayToOneArray_block3 A B C (by grind),
+      show (⟨N + i.val - N, by omega⟩ : Fin N) = i from Fin.ext (by grind),
+      show (⟨2 * N + j.val - 2 * N, by omega⟩ : Fin N) = j from Fin.ext (by grind),
+      show (⟨N + i.val + (2 * N + j.val) - 3 * N, by omega⟩ : Fin N) =
+        ⟨i.val + j.val, hij⟩ from Fin.ext (by grind)]
     linarith
   · rintro ⟨p, q, hpq, hsum⟩
     obtain ⟨cp, hcp_in, hcp_b, hcp1, hcp10⟩ := threeArrayToOneArray_center A B C p
     obtain ⟨cq, hcq_in, hcq_b, hcq1, hcq10⟩ := threeArrayToOneArray_center A B C q
     obtain ⟨cr, hcr_in, hcr_b, _, _⟩ := threeArrayToOneArray_center A B C ⟨p.val + q.val, hpq⟩
-    have hcdiff : |(cp + cq - cr) * W| < 3 * Bnd :=
+    have hcdiff : |(cp + cq - cr) * (100 * Bnd)| < 3 * Bnd :=
       abs_lt.mpr ⟨by linarith [abs_lt.mp hcp_b, abs_lt.mp hcq_b, abs_lt.mp hcr_b],
         by linarith [abs_lt.mp hcp_b, abs_lt.mp hcq_b, abs_lt.mp hcr_b]⟩
     have hcase : (cp = 1 ∧ cq = 10 ∧ cr = 11) ∨ (cp = 10 ∧ cq = 1 ∧ cr = 11) := by
@@ -208,20 +196,16 @@ theorem hasThreeArrayConvolution_iff_hasRealConvolution {N : ℕ} (A B C : Fin N
           exact absurd (abs_lt.mp hcdiff) fun h => by linarith
     rcases hcase with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
     · exact hasThreeArrayConvolution_of_inBand A B C p q hpq (hcp1 rfl) (hcq10 rfl) hsum
-    · have hpq' : q.val + p.val < 4 * N := by omega
-      have hfin : (⟨q.val + p.val, hpq'⟩ : Fin (4 * N)) = ⟨p.val + q.val, hpq⟩ :=
-        Fin.ext (Nat.add_comm _ _)
-      exact hasThreeArrayConvolution_of_inBand A B C q p hpq' (hcq1 rfl) (hcp10 rfl) (by
-        rw [hfin, add_comm]
+    · exact hasThreeArrayConvolution_of_inBand A B C q p (by omega) (hcq1 rfl) (hcp10 rfl) (by
+        rw [show (⟨q.val + p.val, by omega⟩ : Fin (4 * N)) = ⟨p.val + q.val, hpq⟩ from
+          Fin.ext (Nat.add_comm _ _), add_comm]
         exact hsum)
 
 /-- Nonnegative magnitude `|x|` on `some x` and `0` on `none`. -/
 private def optAbs (o : Option ℝ) : ℝ := o.elim 0 (|·|)
 
-private theorem optAbs_nonneg (o : Option ℝ) : 0 ≤ optAbs o := by
-  cases o with
-  | none => exact le_refl 0
-  | some x => exact abs_nonneg x
+private theorem optAbs_nonneg (o : Option ℝ) : 0 ≤ optAbs o :=
+  o.casesOn (le_refl 0) abs_nonneg
 
 /-- Strict magnitude bound `1 + ∑ |entries|` over `[-M, M]` for three optional sequences. -/
 private def symmConvScale (M : ℕ) (u v w : ℤ → Option ℝ) : ℝ :=
@@ -259,8 +243,7 @@ private def symmConvArrC (M : ℕ) (u v w : ℤ → Option ℝ) (p : Fin (4 * M 
 private theorem symmConvArrPos_eq_some {M : ℕ} {f : ℤ → Option ℝ} {fill a : ℝ}
     {p : Fin (4 * M + 1)} (hp : p.val ≤ 2 * M) (hf : f ((p.val : ℤ) - M) = some a) :
     symmConvArrPos M f fill p = a := by
-  unfold symmConvArrPos
-  rw [ite_eq_left hp, hf, Option.getD_some]
+  rw [symmConvArrPos, ite_eq_left hp, hf, Option.getD_some]
 
 private theorem symmConvArrPos_cases {M : ℕ} {f : ℤ → Option ℝ} {Bnd fill : ℝ}
     (hf : ∀ i ∈ Finset.Icc (-(M : ℤ)) M, optAbs (f i) < Bnd)
@@ -270,11 +253,12 @@ private theorem symmConvArrPos_cases {M : ℕ} {f : ℤ → Option ℝ} {Bnd fil
     symmConvArrPos M f fill p = fill := by
   unfold symmConvArrPos
   split_ifs with hp
-  · have hlt := hf ((p.val : ℤ) - M) (mem_Icc.mpr ⟨by omega, by omega⟩)
-    cases hfx : f ((p.val : ℤ) - M) with
+  · cases hfx : f ((p.val : ℤ) - M) with
     | none => exact Or.inr rfl
     | some x =>
-      exact Or.inl ⟨hp, x, rfl, rfl, by simpa only [hfx, optAbs, Option.elim_some] using hlt⟩
+      exact Or.inl ⟨hp, x, rfl, rfl, by
+        simpa only [hfx, optAbs, Option.elim_some] using
+          hf ((p.val : ℤ) - M) (mem_Icc.mpr ⟨by omega, by omega⟩)⟩
   · exact Or.inr rfl
 
 private theorem symmConvArrC_cases (M : ℕ) (u v w : ℤ → Option ℝ) (r : Fin (4 * M + 1)) :
@@ -284,12 +268,13 @@ private theorem symmConvArrC_cases (M : ℕ) (u v w : ℤ → Option ℝ) (r : F
     symmConvArrC M u v w r = 1000 * symmConvScale M u v w := by
   unfold symmConvArrC
   split_ifs with hr
-  · have hlt := (optAbs_lt_symmConvScale M u v w
-      (i := 2 * (M : ℤ) - r.val) (mem_Icc.mpr ⟨by omega, by omega⟩)).2.2
-    cases hw : w (2 * (M : ℤ) - r.val) with
+  · cases hw : w (2 * (M : ℤ) - r.val) with
     | none => exact Or.inr rfl
     | some c =>
-      exact Or.inl ⟨hr, c, rfl, rfl, by simpa only [hw, optAbs, Option.elim_some] using hlt⟩
+      exact Or.inl ⟨hr, c, rfl, rfl, by
+        simpa only [hw, optAbs, Option.elim_some] using
+          (optAbs_lt_symmConvScale M u v w
+            (i := 2 * (M : ℤ) - r.val) (mem_Icc.mpr ⟨by omega, by omega⟩)).2.2⟩
   · exact Or.inr rfl
 
 /-- Exact equivalence between symmetric three-sequence `[-M, M]` Real Convolution 3SUM and
@@ -304,39 +289,32 @@ private theorem hasSymmThreeRealConv_iff_hasThreeArrayConvolution (M : ℕ) (u v
   have hBnd : 0 < Bnd := symmConvScale_pos M u v w
   constructor
   · rintro ⟨i, hi, j, hj, k, hk, hijk, a, b, c, hu, hv, hw, habc⟩
-    have hi_b := mem_Icc.mp hi
-    have hj_b := mem_Icc.mp hj
-    have hk_b := mem_Icc.mp hk
+    have := mem_Icc.mp hi
+    have := mem_Icc.mp hj
+    have := mem_Icc.mp hk
     let p : Fin (4 * M + 1) := ⟨(i + M).toNat, by omega⟩
     let q : Fin (4 * M + 1) := ⟨(j + M).toNat, by omega⟩
-    have hpq : p.val + q.val < 4 * M + 1 := by grind
-    refine ⟨p, q, hpq, ?_⟩
-    have hA := symmConvArrPos_eq_some (fill := 10 * Bnd) (p := p) (by grind)
-      (by rwa [show (p.val : ℤ) - M = i by grind])
-    have hB := symmConvArrPos_eq_some (fill := 100 * Bnd) (p := q) (by grind)
-      (by rwa [show (q.val : ℤ) - M = j by grind])
-    have hC : symmConvArrC M u v w ⟨p.val + q.val, hpq⟩ = -c := by
-      unfold symmConvArrC
-      rw [ite_eq_left (by grind),
-        show 2 * (M : ℤ) - ((p.val + q.val : ℕ) : ℤ) = k by grind, hw]
-    rw [hA, hB, hC]
+    refine ⟨p, q, by grind, ?_⟩
+    rw [symmConvArrPos_eq_some (fill := 10 * Bnd) (p := p) (by grind)
+        (by rwa [show (p.val : ℤ) - M = i by grind]),
+      symmConvArrPos_eq_some (fill := 100 * Bnd) (p := q) (by grind)
+        (by rwa [show (q.val : ℤ) - M = j by grind]),
+      symmConvArrC, ite_eq_left (by grind),
+      show 2 * (M : ℤ) - ((p.val + q.val : ℕ) : ℤ) = k by grind, hw]
     linarith
   · rintro ⟨p, q, hpq, hsum⟩
-    have hA_c := symmConvArrPos_cases (fill := 10 * Bnd)
-      (fun _ hi => (optAbs_lt_symmConvScale M u v w hi).1) p
-    have hB_c := symmConvArrPos_cases (fill := 100 * Bnd)
-      (fun _ hi => (optAbs_lt_symmConvScale M u v w hi).2.1) q
-    have hC_c := symmConvArrC_cases M u v w ⟨p.val + q.val, hpq⟩
-    rcases hA_c with ⟨hp, a, hu, hA, ha⟩ | hA <;>
-      rcases hB_c with ⟨hq, b, hv, hB, hb⟩ | hB <;>
-      rcases hC_c with ⟨hr, c, hw, hC, hc⟩ | hC
-    · dsimp only at hr
-      refine ⟨(p.val : ℤ) - M, mem_Icc.mpr ⟨by omega, by omega⟩,
+    rcases symmConvArrPos_cases (fill := 10 * Bnd)
+        (fun _ hi => (optAbs_lt_symmConvScale M u v w hi).1) p with
+        ⟨hp, a, hu, hA, ha⟩ | hA <;>
+      rcases symmConvArrPos_cases (fill := 100 * Bnd)
+        (fun _ hi => (optAbs_lt_symmConvScale M u v w hi).2.1) q with
+        ⟨hq, b, hv, hB, hb⟩ | hB <;>
+      rcases symmConvArrC_cases M u v w ⟨p.val + q.val, hpq⟩ with
+        ⟨hr, c, hw, hC, hc⟩ | hC
+    · exact ⟨(p.val : ℤ) - M, mem_Icc.mpr ⟨by omega, by omega⟩,
         (q.val : ℤ) - M, mem_Icc.mpr ⟨by omega, by omega⟩,
-        2 * (M : ℤ) - (p.val + q.val : ℕ), mem_Icc.mpr ⟨by omega, by omega⟩,
-        by omega, a, b, c, hu, hv, hw, ?_⟩
-      rw [hA, hB, hC] at hsum
-      linarith
+        2 * (M : ℤ) - (p.val + q.val : ℕ), mem_Icc.mpr ⟨by grind, by grind⟩,
+        by omega, a, b, c, hu, hv, hw, by linarith⟩
     all_goals
       rw [hA, hB, hC] at hsum
       try have := abs_lt.mp ha
@@ -386,19 +364,16 @@ private theorem oneArrayToSymmConv_eq_some {N : ℕ} (x : Fin N → ℝ) (idx : 
       (∃ k : Fin N, idx = -((k.val : ℤ) + 2 * (N + 1)) ∧ v = -x k - 20 * S ∧
         -21 * S < v ∧ v < -19 * S) := by
   intro S h
-  have hx_lt : ∀ i : Fin N, |x i| < S := fun i =>
+  have hx_lt (i : Fin N) : |x i| < S :=
     lt_add_of_le_of_pos (Finset.single_le_sum (fun j _ => abs_nonneg (x j)) (mem_univ i)) one_pos
-  unfold oneArrayToSymmConv at h
-  dsimp only at h
+  dsimp only [oneArrayToSymmConv] at h
   split_ifs at h with h1 h2
   · obtain ⟨rfl⟩ := Option.some.inj h
-    set i : Fin N := ⟨(idx - (N + 1)).toNat, by omega⟩
-    exact Or.inl ⟨i, by grind, rfl, by linarith [abs_lt.mp (hx_lt i)],
-      by linarith [abs_lt.mp (hx_lt i)]⟩
+    have := abs_lt.mp (hx_lt ⟨(idx - (N + 1)).toNat, by omega⟩)
+    exact Or.inl ⟨⟨(idx - (N + 1)).toNat, by omega⟩, by grind, rfl, by linarith, by linarith⟩
   · obtain ⟨rfl⟩ := Option.some.inj h
-    set k : Fin N := ⟨(-idx - 2 * (N + 1)).toNat, by omega⟩
-    exact Or.inr ⟨k, by grind, rfl, by linarith [abs_lt.mp (hx_lt k)],
-      by linarith [abs_lt.mp (hx_lt k)]⟩
+    have := abs_lt.mp (hx_lt ⟨(-idx - 2 * (N + 1)).toNat, by omega⟩)
+    exact Or.inr ⟨⟨(-idx - 2 * (N + 1)).toNat, by omega⟩, by grind, rfl, by linarith, by linarith⟩
 
 /-- Exact equivalence between canonical length-`N` one-array
 `Cslib.Query.ThreeSum.HasRealConvolution` and symmetric one-sequence
@@ -411,27 +386,26 @@ theorem hasRealConvolution_iff_hasSymmRealConv {N : ℕ} (x : Fin N → ℝ) :
     add_pos_of_nonneg_of_pos (Finset.sum_nonneg fun _ _ => abs_nonneg _) one_pos
   constructor
   · rintro ⟨i, j, hij, hsum⟩
-    have hpos : ∀ t : Fin N, oneArrayToSymmConv x ((t.val : ℤ) + (N + 1)) = some (x t + 10 * S) :=
-      fun t => by
-        unfold oneArrayToSymmConv
-        dsimp only
-        rw [dite_eq_left (by omega), show (⟨((t.val : ℤ) + (N + 1) - (N + 1)).toNat,
-          by omega⟩ : Fin N) = t from Fin.ext (by grind)]
+    have hpos (t : Fin N) : oneArrayToSymmConv x ((t.val : ℤ) + (N + 1)) = some (x t + 10 * S) := by
+      dsimp only [oneArrayToSymmConv]
+      rw [dite_eq_left (by omega), show (⟨((t.val : ℤ) + (N + 1) - (N + 1)).toNat,
+        by omega⟩ : Fin N) = t from Fin.ext (by grind)]
     refine ⟨(i.val : ℤ) + (N + 1), mem_Icc.mpr ⟨by omega, by omega⟩,
       (j.val : ℤ) + (N + 1), mem_Icc.mpr ⟨by omega, by omega⟩,
       -(((i.val + j.val : ℕ) : ℤ) + 2 * (N + 1)), mem_Icc.mpr ⟨by omega, by omega⟩,
       by omega, x i + 10 * S, x j + 10 * S, -x ⟨i.val + j.val, hij⟩ - 20 * S,
       hpos i, hpos j, ?_, by linarith⟩
-    unfold oneArrayToSymmConv
-    dsimp only
+    dsimp only [oneArrayToSymmConv]
     rw [dite_eq_right (by omega), dite_eq_left (by omega),
       show (⟨(-(-(((i.val + j.val : ℕ) : ℤ) + 2 * (N + 1))) - 2 * (N + 1)).toNat,
         by omega⟩ : Fin N) = ⟨i.val + j.val, hij⟩ from Fin.ext (by grind)]
   · rintro ⟨p, _, q, _, r, _, hpqr, vp, vq, vr, hp, hq, hr, hv⟩
-    have mkSol : ∀ (i j k : Fin N),
-        ((i.val : ℤ) + (N + 1)) + ((j.val : ℤ) + (N + 1)) + -((k.val : ℤ) + 2 * (N + 1)) = 0 →
-        (x i + 10 * S) + (x j + 10 * S) + (-x k - 20 * S) = 0 → HasRealConvolution x :=
-      fun i j k hidx hval => ⟨i, j, (by omega : i.val + j.val = k.val) ▸ k.isLt, by
+    have mkSol (i j k : Fin N)
+        (hidx : ((i.val : ℤ) + (N + 1)) + ((j.val : ℤ) + (N + 1)) +
+          -((k.val : ℤ) + 2 * (N + 1)) = 0)
+        (hval : (x i + 10 * S) + (x j + 10 * S) + (-x k - 20 * S) = 0) :
+        HasRealConvolution x :=
+      ⟨i, j, (by omega : i.val + j.val = k.val) ▸ k.isLt, by
         rw [show (⟨i.val + j.val, _⟩ : Fin N) = k from Fin.ext (by grind)]
         linarith⟩
     rcases oneArrayToSymmConv_eq_some x p vp hp with

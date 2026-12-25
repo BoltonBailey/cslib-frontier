@@ -11,10 +11,7 @@ public import CslibFrontier.Algorithms.ThreeSum.Convolution
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.ConvToInt
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.ListingToDecision
 public import Mathlib.Data.Nat.Sqrt
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Supporting Components for the Real-to-Integer 3SUM Reduction and Real Exact Triangle
@@ -132,24 +129,22 @@ theorem hasDistinctThreeSum_to_cases {n : ℕ} (x : Fin n → ℝ) :
       (∃ a ∈ Finset.univ.image x, ∃ b ∈ Finset.univ.image x, ∃ c ∈ Finset.univ.image x,
         a ≠ b ∧ b ≠ c ∧ a ≠ c ∧ a + b + c = 0) := by
   classical
-  constructor
-  · rintro ⟨i, j, k, hij, hjk, hik, hsum⟩
-    by_cases h1 : x i = x j
-    · exact Or.inl ⟨i, j, k, hij, hjk, hik, h1, by linarith⟩
-    · by_cases h2 : x j = x k
-      · exact Or.inl ⟨j, k, i, hjk, hik.symm, hij.symm, h2, by linarith⟩
-      · by_cases h3 : x i = x k
-        · exact Or.inl ⟨i, k, j, hik, hjk.symm, hij, h3, by linarith⟩
-        · exact Or.inr ⟨x i, mem_image_of_mem _ (mem_univ _),
-            x j, mem_image_of_mem _ (mem_univ _), x k, mem_image_of_mem _ (mem_univ _),
-            h1, h2, h3, hsum⟩
-  · rintro (⟨i, j, k, hij, hjk, hik, h1, h2⟩ | ⟨a, ha, b, hb, c, hc, hab, hbc, hac, hsum⟩)
-    · exact ⟨i, j, k, hij, hjk, hik, by linarith⟩
-    · obtain ⟨i, _, rfl⟩ := mem_image.mp ha
-      obtain ⟨j, _, rfl⟩ := mem_image.mp hb
-      obtain ⟨k, _, rfl⟩ := mem_image.mp hc
-      exact ⟨i, j, k, fun h => hab (congrArg x h), fun h => hbc (congrArg x h),
-        fun h => hac (congrArg x h), hsum⟩
+  refine ⟨fun ⟨i, j, k, hij, hjk, hik, hsum⟩ => ?_,
+    fun h => h.elim (fun ⟨i, j, k, hij, hjk, hik, h1, h2⟩ => ⟨i, j, k, hij, hjk, hik, by linarith⟩)
+      fun ⟨_, ha, _, hb, _, hc, hab, hbc, hac, hsum⟩ => by
+        obtain ⟨i, _, rfl⟩ := mem_image.mp ha
+        obtain ⟨j, _, rfl⟩ := mem_image.mp hb
+        obtain ⟨k, _, rfl⟩ := mem_image.mp hc
+        exact ⟨i, j, k, fun h => hab (congrArg x h), fun h => hbc (congrArg x h),
+          fun h => hac (congrArg x h), hsum⟩⟩
+  by_cases h1 : x i = x j
+  · exact Or.inl ⟨i, j, k, hij, hjk, hik, h1, by linarith⟩
+  · by_cases h2 : x j = x k
+    · exact Or.inl ⟨j, k, i, hjk, hik.symm, hij.symm, h2, by linarith⟩
+    · by_cases h3 : x i = x k
+      · exact Or.inl ⟨i, k, j, hik, hjk.symm, hij, h3, by linarith⟩
+      · exact Or.inr ⟨x i, mem_image_of_mem _ (mem_univ _), x j, mem_image_of_mem _ (mem_univ _),
+          x k, mem_image_of_mem _ (mem_univ _), h1, h2, h3, hsum⟩
 
 /-- Pack three integer sets `A, B, C : Finset ℤ` into a single array of length `#A + #B + #C`
 by modular tagging `a ↦ 10 * a + 1`, `b ↦ 10 * b + 2`, `c ↦ 10 * c - 3`. -/
@@ -158,11 +153,17 @@ by modular tagging `a ↦ 10 * a + 1`, `b ↦ 10 * b + 2`, `c ↦ 10 * c - 3`. -
   let LB := B.sort (· ≤ ·)
   let LC := C.sort (· ≤ ·)
   if h1 : idx.val < #A then
-    10 * LA[idx.val]'(by rw [Finset.length_sort]; exact h1) + 1
+    10 * LA[idx.val]'(by
+      rw [Finset.length_sort]
+      exact h1) + 1
   else if h2 : idx.val < #A + #B then
-    10 * LB[idx.val - #A]'(by rw [Finset.length_sort]; omega) + 2
+    10 * LB[idx.val - #A]'(by
+      rw [Finset.length_sort]
+      omega) + 2
   else
-    10 * LC[idx.val - (#A + #B)]'(by rw [Finset.length_sort]; omega) - 3
+    10 * LC[idx.val - (#A + #B)]'(by
+      rw [Finset.length_sort]
+      omega) - 3
 
 /-- Helper: every entry of `threeSetsToArray A B C` has residue `1`, `2`, or `7` modulo `10`,
 identifying its originating set (`A`, `B`, or `C`). -/
@@ -171,75 +172,40 @@ private theorem threeSetsToArray_classify (A B C : Finset ℤ) (idx : Fin (#A + 
     (#A ≤ idx.val ∧ idx.val < #A + #B ∧ ∃ b ∈ B, threeSetsToArray A B C idx = 10 * b + 2) ∨
     (#A + #B ≤ idx.val ∧ ∃ c ∈ C, threeSetsToArray A B C idx = 10 * c - 3) := by
   unfold threeSetsToArray
-  by_cases h1 : idx.val < #A
-  · rw [dite_eq_left h1]
-    exact Or.inl ⟨h1, _, (Finset.mem_sort (· ≤ ·)).mp (List.getElem_mem _), rfl⟩
-  · rw [dite_eq_right h1]
-    by_cases h2 : idx.val < #A + #B
-    · rw [dite_eq_left h2]
-      exact Or.inr (Or.inl
-        ⟨by omega, h2, _, (Finset.mem_sort (· ≤ ·)).mp (List.getElem_mem _), rfl⟩)
-    · rw [dite_eq_right h2]
-      exact Or.inr (Or.inr ⟨by omega, _, (Finset.mem_sort (· ≤ ·)).mp (List.getElem_mem _), rfl⟩)
+  dsimp only
+  split_ifs with h1 h2
+  · exact Or.inl ⟨h1, _, (Finset.mem_sort (· ≤ ·)).mp (List.getElem_mem _), rfl⟩
+  · exact Or.inr (Or.inl ⟨by omega, h2, _, (Finset.mem_sort (· ≤ ·)).mp (List.getElem_mem _), rfl⟩)
+  · exact Or.inr (Or.inr ⟨by omega, _, (Finset.mem_sort (· ≤ ·)).mp (List.getElem_mem _), rfl⟩)
 
 /-- Exact equivalence between canonical three-set Integer 3SUM (`HasThreeSetSolution`) and canonical
 distinct-position Integer 3SUM (`HasSolution`) on the modular-tagged array `threeSetsToArray`. -/
 theorem hasThreeSetSolution_iff_hasSolution (A B C : Finset ℤ) :
     HasThreeSetSolution A B C ↔ HasSolution (threeSetsToArray A B C) := by
-  constructor
-  · rintro ⟨a, ha, b, hb, c, hc, hsum⟩
-    set LA := A.sort (· ≤ ·)
-    set LB := B.sort (· ≤ ·)
-    set LC := C.sort (· ≤ ·)
-    have hia : LA.idxOf a < #A := by
-      rw [← Finset.length_sort (s := A) (· ≤ ·)]
-      exact List.idxOf_lt_length_iff.mpr ((Finset.mem_sort (· ≤ ·)).mpr ha)
-    have hib : LB.idxOf b < #B := by
-      rw [← Finset.length_sort (s := B) (· ≤ ·)]
-      exact List.idxOf_lt_length_iff.mpr ((Finset.mem_sort (· ≤ ·)).mpr hb)
-    have hic : LC.idxOf c < #C := by
-      rw [← Finset.length_sort (s := C) (· ≤ ·)]
-      exact List.idxOf_lt_length_iff.mpr ((Finset.mem_sort (· ≤ ·)).mpr hc)
-    let i : Fin (#A + #B + #C) := ⟨LA.idxOf a, by omega⟩
-    let j : Fin (#A + #B + #C) := ⟨#A + LB.idxOf b, by omega⟩
-    let k : Fin (#A + #B + #C) := ⟨#A + #B + LC.idxOf c, by omega⟩
-    refine ⟨i, j, k, fun h => by
-        have := congrArg Fin.val h
-        dsimp [i, j] at this
-        omega,
-      fun h => by
-        have := congrArg Fin.val h
-        dsimp [j, k] at this
-        omega,
-      fun h => by
-        have := congrArg Fin.val h
-        dsimp [i, k] at this
-        omega, ?_⟩
+  refine ⟨fun ⟨a, ha, b, hb, c, hc, hsum⟩ => ?_, fun ⟨i, j, k, _, _, _, hsum⟩ => ?_⟩
+  · have hidx {S : Finset ℤ} {x : ℤ} (hx : x ∈ S) : (S.sort (· ≤ ·)).idxOf x < #S :=
+      (Finset.length_sort (s := S) (· ≤ ·)) ▸
+        List.idxOf_lt_length_iff.mpr ((Finset.mem_sort (· ≤ ·)).mpr hx)
+    have hia := hidx ha
+    have hib := hidx hb
+    have hic := hidx hc
+    let i : Fin (#A + #B + #C) := ⟨(A.sort (· ≤ ·)).idxOf a, by omega⟩
+    let j : Fin (#A + #B + #C) := ⟨#A + (B.sort (· ≤ ·)).idxOf b, by omega⟩
+    let k : Fin (#A + #B + #C) := ⟨#A + #B + (C.sort (· ≤ ·)).idxOf c, by omega⟩
+    refine ⟨i, j, k, ne_of_lt (Fin.mk_lt_mk.mpr (by omega)), ne_of_lt (Fin.mk_lt_mk.mpr (by omega)),
+      ne_of_lt (Fin.mk_lt_mk.mpr (by omega)), ?_⟩
     have hi_eq : threeSetsToArray A B C i = 10 * a + 1 := by
-      unfold threeSetsToArray
-      dsimp only [i]
-      rw [dite_eq_left hia]
-      dsimp only [LA]
-      rw [List.getElem_idxOf]
+      simp only [threeSetsToArray, i, hia, ↓reduceDIte, List.getElem_idxOf]
     have hj_eq : threeSetsToArray A B C j = 10 * b + 2 := by
-      unfold threeSetsToArray
-      dsimp only [j]
-      rw [dite_eq_right (by omega : ¬(#A + LB.idxOf b < #A)),
-        dite_eq_left (by omega : #A + LB.idxOf b < #A + #B)]
-      simp only [Nat.add_sub_cancel_left]
-      dsimp only [LB]
-      rw [List.getElem_idxOf]
+      simp only [threeSetsToArray, j, show ¬(#A + (B.sort (· ≤ ·)).idxOf b < #A) by omega,
+        show #A + (B.sort (· ≤ ·)).idxOf b < #A + #B by omega, ↓reduceDIte,
+        Nat.add_sub_cancel_left, List.getElem_idxOf]
     have hk_eq : threeSetsToArray A B C k = 10 * c - 3 := by
-      unfold threeSetsToArray
-      dsimp only [k]
-      rw [dite_eq_right (by omega : ¬(#A + #B + LC.idxOf c < #A)),
-        dite_eq_right (by omega : ¬(#A + #B + LC.idxOf c < #A + #B))]
-      simp only [Nat.add_sub_cancel_left]
-      dsimp only [LC]
-      rw [List.getElem_idxOf]
+      simp only [threeSetsToArray, k, show ¬(#A + #B + (C.sort (· ≤ ·)).idxOf c < #A) by omega,
+        show ¬(#A + #B + (C.sort (· ≤ ·)).idxOf c < #A + #B) by omega, ↓reduceDIte,
+        Nat.add_sub_cancel_left, List.getElem_idxOf]
     omega
-  · rintro ⟨i, j, k, -, -, -, hsum⟩
-    rcases threeSetsToArray_classify A B C i with
+  · rcases threeSetsToArray_classify A B C i with
       ⟨_, a, ha, hi⟩ | ⟨_, _, b, hb, hi⟩ | ⟨_, c, hc, hi⟩ <;>
     rcases threeSetsToArray_classify A B C j with
       ⟨_, a', ha', hj⟩ | ⟨_, _, b', hb', hj⟩ | ⟨_, c', hc', hj⟩ <;>
@@ -281,10 +247,10 @@ theorem listing_to_decision_via_hasSolution
     (fun X Y Z => intOracle (threeSetsToArray X Y Z))
     (fun X Y Z => (hintOracle _).trans (hasThreeSetSolution_iff_hasSolution X Y Z).symm)
     (T := T) hA hB hC
-  refine ⟨hspec.1, hspec.2.1, hspec.2.2.1, hspec.2.2.2.1, hspec.2.2.2.2.1,
-    hspec.2.2.2.2.2.1, fun q hq => ?_⟩
-  obtain ⟨h1, h2, h3⟩ := hspec.2.2.2.2.2.2 q hq
-  omega
+  exact ⟨hspec.1, hspec.2.1, hspec.2.2.1, hspec.2.2.2.1, hspec.2.2.2.2.1,
+    hspec.2.2.2.2.2.1, fun q hq => by
+      obtain ⟨h1, h2, h3⟩ := hspec.2.2.2.2.2.2 q hq
+      omega⟩
 
 /-! ### Section 2: Supporting Stage-1 + Stage-2 Steps & Exponent Inequalities (Theorem 1.1, p. 2) -/
 
@@ -334,17 +300,15 @@ theorem modeledConvReduction_full_spec {g s c K t : ℕ}
       refine mem_filter.mpr ⟨mem_univ _, hbad_le, ?_⟩
       by_cases hbad : a ∈ red.badSet ω ∨ b ∈ red.badSet ω ∨ c' ∈ red.badSet ω
       · rcases hbad with haB | hbB | hcB
-        · exact Or.inl ⟨a, haB, b, hb, by rw [show -(a + b) = c' by linarith]; exact hc'⟩
-        · exact Or.inl ⟨b, hbB, a, ha, by rw [show -(b + a) = c' by linarith]; exact hc'⟩
-        · exact Or.inl ⟨c', hcB, a, ha, by rw [show -(c' + a) = b by linarith]; exact hb⟩
+        · exact Or.inl ⟨a, haB, b, hb, (show -(a + b) = c' by linarith) ▸ hc'⟩
+        · exact Or.inl ⟨b, hbB, a, ha, (show -(b + a) = c' by linarith) ▸ hc'⟩
+        · exact Or.inl ⟨c', hcB, a, ha, (show -(c' + a) = b by linarith) ▸ hb⟩
       · push Not at hbad
-        refine Or.inr ?_
-        have hgood := (goodBuckets_to_realConv red ω).2
+        exact Or.inr <| ((goodBuckets_to_realConv red ω).2
           a (mem_sdiff.mpr ⟨haP, hbad.1⟩) b (mem_sdiff.mpr ⟨hbP, hbad.2.1⟩)
-          c' (mem_sdiff.mpr ⟨hcP, hbad.2.2⟩) hsum hhash
-        refine hgood.trans (Nat.mul_le_mul_left _ (card_le_card fun t ht => ?_))
-        exact mem_filter.mpr ⟨mem_univ _,
-          (hasRealConvolution_iff_hasSymmRealConv _).mp (mem_filter.mp ht).2⟩
+          c' (mem_sdiff.mpr ⟨hcP, hbad.2.2⟩) hsum hhash).trans
+          (Nat.mul_le_mul_left _ (card_le_card fun _ ht => mem_filter.mpr
+            ⟨mem_univ _, (hasRealConvolution_iff_hasSymmRealConv _).mp (mem_filter.mp ht).2⟩))
 
 open Classical in
 /-- **Supporting Stage-1 Set-Based Decomposition Step for `modeledDecomp`**
@@ -428,32 +392,28 @@ private theorem mem_listThreeSumOut_of_card_le
     (∀ q ∈ (listThreeSumBoxes oracle N T X Y Z).2,
       #q.first + #q.second + #q.third ≤ 3 * blkSize) := by
   have hspec := listing_to_decision_via_hasSolution intOracle hintOracle (T := T) hX hY hZ
-  set totalSols := (X ×ˢ Y ×ˢ Z).filter fun (a, b, c) => a + b + c = 0
   have heq : listThreeSumOut (fun A B C => intOracle (threeSetsToArray A B C)) N T X Y Z =
-      totalSols := by
-    refine Finset.eq_of_subset_of_card_le hspec.2.2.2.1 ?_
-    have hmin : min T #totalSols = #totalSols := min_eq_right hT
-    exact hmin ▸ hspec.2.2.2.2.1
-  refine ⟨?_, heq ▸ hT, hspec.2.2.2.2.2.1, hspec.2.2.2.2.2.2⟩
-  rw [heq]
-  exact mem_filter.mpr ⟨mem_product.mpr ⟨hx, mem_product.mpr ⟨hy, hz⟩⟩, hxyz⟩
+      (X ×ˢ Y ×ˢ Z).filter fun (a, b, c) => a + b + c = 0 :=
+    Finset.eq_of_subset_of_card_le hspec.2.2.2.1 (min_eq_right hT ▸ hspec.2.2.2.2.1)
+  exact ⟨heq ▸ mem_filter.mpr ⟨mem_product.mpr ⟨hx, mem_product.mpr ⟨hy, hz⟩⟩, hxyz⟩,
+    heq ▸ hT, hspec.2.2.2.2.2.1, hspec.2.2.2.2.2.2⟩
 
 /-- Helper: bounding hashed integer 3-sums on images `f(A) × f(B) × f(C)` by index-level
 solutions on `A × B × C`. -/
 private theorem card_image_zeroSum_le (A B C : Finset ℤ) (f : ℤ → ℤ) :
     #(((A.image f) ×ˢ (B.image f) ×ˢ (C.image f)).filter fun (x, y, z) => x + y + z = 0) ≤
-      #((A ×ˢ B ×ˢ C).filter fun (u, v, w) => f u + f v + f w = 0) := by
-  refine (card_le_card (t := ((A ×ˢ B ×ˢ C).filter fun (u, v, w) =>
-      f u + f v + f w = 0).image fun (u, v, w) => (f u, f v, f w)) ?_).trans card_image_le
-  rintro ⟨x, y, z⟩ ht
-  obtain ⟨hp, hsum⟩ := mem_filter.mp ht
-  obtain ⟨hx, hyz⟩ := mem_product.mp hp
-  obtain ⟨hy, hz⟩ := mem_product.mp hyz
-  obtain ⟨u, hu, rfl⟩ := mem_image.mp hx
-  obtain ⟨v, hv, rfl⟩ := mem_image.mp hy
-  obtain ⟨w, hw, rfl⟩ := mem_image.mp hz
-  exact mem_image.mpr ⟨(u, v, w),
-    mem_filter.mpr ⟨mem_product.mpr ⟨hu, mem_product.mpr ⟨hv, hw⟩⟩, hsum⟩, rfl⟩
+      #((A ×ˢ B ×ˢ C).filter fun (u, v, w) => f u + f v + f w = 0) :=
+  (card_le_card (t := ((A ×ˢ B ×ˢ C).filter fun (u, v, w) =>
+      f u + f v + f w = 0).image fun (u, v, w) => (f u, f v, f w)) fun ⟨_, _, _⟩ ht => by
+    obtain ⟨hp, hsum⟩ := mem_filter.mp ht
+    obtain ⟨hx, hyz⟩ := mem_product.mp hp
+    obtain ⟨hy, hz⟩ := mem_product.mp hyz
+    obtain ⟨u, hu, rfl⟩ := mem_image.mp hx
+    obtain ⟨v, hv, rfl⟩ := mem_image.mp hy
+    obtain ⟨w, hw, rfl⟩ := mem_image.mp hz
+    exact mem_image.mpr ⟨(u, v, w),
+      mem_filter.mpr ⟨mem_product.mpr ⟨hu, mem_product.mpr ⟨hv, hw⟩⟩, hsum⟩, rfl⟩).trans
+    card_image_le
 
 /-- **Supporting Single Stage-2 Peeling Round Wired to a Boolean `HasSolution` Oracle**
 (a step of [FischerPolakSchmidt2026], Theorem 5.1 + Lemma 5.2, pp. 24-34; single peeling round with
@@ -549,11 +509,10 @@ theorem conv3Sum_peeling_round_via_hasSolution
   obtain ⟨d, H₁, H₂, hH₁_bound, hH₁_seed, hH₂_bound, hH₂_seed, hlb, hdisj, hsound, hwork, hcov⟩ :=
     conv3Sum_peeling_round hΔ hLM hLK hΔ_lt h2Δ
   have hPQ_sub : d.P ∪ d.Q ⊆ activeDom n a := d.union_eq ▸ subset_union_left
-  have hQ_sub : d.Q ⊆ activeDom n a := subset_union_right.trans hPQ_sub
-  have hA_le : #(activeDom n a) ≤ 2 * n + 1 :=
-    (card_le_card (filter_subset _ _)).trans (by simp [idxDom]; omega)
+  have hA_le : #(activeDom n a) ≤ 2 * n + 1 := (card_le_card (filter_subset _ _)).trans <| by
+    rw [idxDom, Int.card_Icc]
+    omega
   have hK2 : 1 ≤ K ^ 2 := Nat.one_le_pow 2 K hK
-  have hL_pos : 0 < L := by omega
   refine ⟨d, H₁, H₂, hH₁_bound, hH₁_seed, hH₂_bound, hH₂_seed,
     hlb, hdisj, hsound, hwork, fun hsym => ?_⟩
   rcases hcov hsym with
@@ -562,33 +521,24 @@ theorem conv3Sum_peeling_round_via_hasSolution
   · refine Or.inl ⟨i, hi, j, hj, k, hk, hijk, h0,
       hseeds.trans (Nat.mul_le_mul_left _ (card_le_card fun ω hω => ?_))⟩
     obtain ⟨hzero, hcnt⟩ := (mem_filter.mp hω).2
-    have hT₁ : #(((d.P.image fun u => H₁.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ×ˢ
-        (d.P.image fun u => H₁.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ×ˢ
-        (d.P.image fun u => H₁.eval ω (embedVal (seqEmbedScale n a Δ) a u))).filter
-          fun (x, y, z) => x + y + z = 0) ≤ #(convIdxTriples n) / K := by
-      refine (card_image_zeroSum_le d.P d.P d.P _).trans ?_
-      exact (Nat.le_div_iff_mul_le hK).mpr (by rw [mul_comm]; exact Nat.le_of_lt hcnt)
-    have hS₁ : #(d.P.image fun u => H₁.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ≤ #d.P :=
-      card_image_le
     exact mem_filter.mpr ⟨mem_univ _, hcnt,
-      mem_listThreeSumOut_of_card_le intOracle hintOracle hS₁ hS₁ hS₁ hT₁
+      mem_listThreeSumOut_of_card_le intOracle hintOracle card_image_le card_image_le card_image_le
+        ((card_image_zeroSum_le d.P d.P d.P _).trans
+          ((Nat.le_div_iff_mul_le hK).mpr (by
+            rw [mul_comm]
+            exact hcnt.le)))
         (mem_image_of_mem _ hi) (mem_image_of_mem _ hj) (mem_image_of_mem _ hk) hzero⟩
   · refine Or.inr (Or.inl ⟨i, hi, j, hj, k, hk, hijk, h0,
       hseeds.trans (Nat.mul_le_mul_left _ (card_le_card fun ω hω => ?_))⟩)
     obtain ⟨hzero, hcnt⟩ := (mem_filter.mp hω).2
-    have hT₂ : #((((d.P ∪ d.Q).image fun u => H₂.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ×ˢ
-        (d.Q.image fun u => H₂.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ×ˢ
-        ((d.P ∪ d.Q).image fun u => H₂.eval ω (embedVal (seqEmbedScale n a Δ) a u))).filter
-          fun (x, y, z) => x + y + z = 0) ≤ Nat.sqrt (9 * (2 * n + 1) ^ 4 / L) := by
-      refine (card_image_zeroSum_le (d.P ∪ d.Q) d.Q (d.P ∪ d.Q) _).trans ?_
-      rw [Nat.le_sqrt]
-      exact (Nat.le_div_iff_mul_le hL_pos).mpr (by rw [mul_comm, ← sq]; exact hcnt)
-    have hS₂ : #((d.P ∪ d.Q).image fun u => H₂.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ≤
-        2 * n + 1 := card_image_le.trans ((card_le_card hPQ_sub).trans hA_le)
-    have hQ₂ : #(d.Q.image fun u => H₂.eval ω (embedVal (seqEmbedScale n a Δ) a u)) ≤
-        2 * n + 1 := card_image_le.trans ((card_le_card hQ_sub).trans hA_le)
     exact mem_filter.mpr ⟨mem_univ _, hcnt,
-      mem_listThreeSumOut_of_card_le intOracle hintOracle hS₂ hQ₂ hS₂ hT₂
+      mem_listThreeSumOut_of_card_le intOracle hintOracle
+        (card_image_le.trans ((card_le_card hPQ_sub).trans hA_le))
+        (card_image_le.trans ((card_le_card (subset_union_right.trans hPQ_sub)).trans hA_le))
+        (card_image_le.trans ((card_le_card hPQ_sub).trans hA_le))
+        ((card_image_zeroSum_le (d.P ∪ d.Q) d.Q (d.P ∪ d.Q) _).trans
+          (Nat.le_sqrt.mpr ((Nat.le_div_iff_mul_le (by omega)).mpr
+            (by simpa only [mul_comm, ← sq] using hcnt))))
         (mem_image_of_mem _ hi) (mem_image_of_mem _ hj) (mem_image_of_mem _ hk) hzero⟩
   · exact Or.inr (Or.inr (Or.inl hT3))
   · exact Or.inr (Or.inr (Or.inr hT4))
@@ -633,21 +583,18 @@ theorem realToInt_3sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε
     n ^ (3 * γ) * (g * g ^ (2 * β * D)) ≤ n ^ (2 - η) := by
   dsimp only
   obtain ⟨hε'0, hc1, hc2, hc3, hc4⟩ := convToInt_exponent_transfer hε0 hε1 hD hn
-  have hmin : min (ε ^ 2 / (80 * D)) (1 / D) = ε ^ 2 / (80 * D) :=
-    min_eq_left (by
-      rw [div_le_div_iff₀ (by positivity) (by positivity)]
-      have hε_sq : ε ^ 2 ≤ 1 := by nlinarith
-      nlinarith)
-  obtain ⟨hη0, hr0, hr1, hr2, hr3, hr4, hr5, hr6, hr7⟩ :=
-    realToConv_exponent_transfer hε'0 hD hn
-  rw [hmin] at hη0 hr0 hr1 hr2 hr3 hr4 hr5 hr6 hr7
-  have hη_eq : 4 * (ε ^ 2 / (80 * D) / 100) * (ε ^ 2 / (80 * D) / 100) / 4 =
-      ε ^ 4 / (64000000 * D ^ 2) := by ring
-  rw [hη_eq] at hη0 hr0 hr1 hr2 hr3 hr4 hr5 hr6 hr7
+  have hmin : min (ε ^ 2 / (80 * D)) (1 / D) = ε ^ 2 / (80 * D) := min_eq_left <| by
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    have hε_sq : ε ^ 2 ≤ 1 := by
+      rw [sq]
+      exact (mul_le_of_le_one_left hε0.le hε1).trans hε1
+    exact (mul_le_mul_of_nonneg_right hε_sq (by linarith : 0 ≤ D)).trans (by linarith)
+  obtain ⟨hη0, hr0, hr1, hr2, hr3, hr4, hr5, hr6, hr7⟩ := realToConv_exponent_transfer hε'0 hD hn
+  rw [hmin, show 4 * (ε ^ 2 / (80 * D) / 100) * (ε ^ 2 / (80 * D) / 100) / 4 =
+      ε ^ 4 / (64000000 * D ^ 2) by ring] at hη0 hr0 hr1 hr2 hr3 hr4 hr5 hr6 hr7
   have hn_pos : 0 < n := by linarith
-  have hT_pos : 0 < n ^ (2 : ℝ) / n ^ (ε / (40 * D)) :=
-    div_pos (Real.rpow_pos_of_pos hn_pos _) (Real.rpow_pos_of_pos hn_pos _)
-  exact ⟨hη0, listing_to_decision_exponent hn_pos hT_pos,
+  exact ⟨hη0, listing_to_decision_exponent hn_pos
+      (div_pos (Real.rpow_pos_of_pos hn_pos _) (Real.rpow_pos_of_pos hn_pos _)),
     hc1, hc2, hc3, hc4, hr0, hr1, hr2, hr3, hr4, hr5, hr6, hr7⟩
 
 /-! ### Section 3: Real Convolution 3SUM → Real Exact Triangle & `3 - ε` Exponent Algebra -/
@@ -660,28 +607,25 @@ theorem realToInt_3sum_exponent_transfer {ε D : ℝ} (hε0 : 0 < ε) (hε1 : ε
 /-- Exact equivalence between `Cslib.Query.ThreeSum.HasRealConvolution x` and polymorphic
 `Cslib.Algorithms.ThreeSum.ConvolutionOver N (realArrayPad x)`. -/
 private theorem hasRealConvolution_iff_convolutionOver {N : ℕ} (x : Fin N → ℝ) :
-    HasRealConvolution x ↔ ConvolutionOver N (realArrayPad x) := by
-  constructor
-  · rintro ⟨i, j, hij, hsum⟩
-    refine ⟨i.val, j.val, hij, ?_⟩
-    unfold realArrayPad
-    rw [dite_eq_left i.isLt, dite_eq_left j.isLt, dite_eq_left hij]
-    exact hsum
-  · rintro ⟨i, j, hij, hsum⟩
-    unfold realArrayPad at hsum
-    rw [dite_eq_left (by omega : i < N), dite_eq_left (by omega : j < N),
-      dite_eq_left hij] at hsum
-    exact ⟨⟨i, by omega⟩, ⟨j, by omega⟩, hij, hsum⟩
+    HasRealConvolution x ↔ ConvolutionOver N (realArrayPad x) :=
+  ⟨fun ⟨i, j, hij, hsum⟩ => ⟨i.val, j.val, hij, by
+      simpa only [realArrayPad, i.isLt, j.isLt, hij, ↓reduceDIte] using hsum⟩,
+   fun ⟨i, j, hij, hsum⟩ => ⟨⟨i, by omega⟩, ⟨j, by omega⟩, hij, by
+      simpa only [realArrayPad, show i < N by omega, show j < N by omega, hij, ↓reduceDIte]
+        using hsum⟩⟩
 
 /-- Exact equivalence between canonical integer `ExactTriangle.HasZeroTriangle` and polymorphic
 `ExactTriangle.HasZeroTriangleOver` on integer-valued weight matrices cast to `ℝ`. -/
 theorem hasZeroTriangle_iff_real {t : ℕ} (wAB wBC wAC : Fin t → Fin t → ℤ) :
     HasZeroTriangle wAB wBC wAC ↔
       HasZeroTriangleOver (fun a b => (wAB a b : ℝ)) (fun b c => (wBC b c : ℝ))
-        (fun a c => (wAC a c : ℝ)) := by
-  constructor
-  · rintro ⟨a, b, c, h⟩; exact ⟨a, b, c, by dsimp only; exact_mod_cast h⟩
-  · rintro ⟨a, b, c, h⟩; dsimp only at h; exact ⟨a, b, c, by exact_mod_cast h⟩
+        (fun a c => (wAC a c : ℝ)) :=
+  ⟨fun ⟨a, b, c, h⟩ => ⟨a, b, c, by
+      dsimp only
+      exact_mod_cast h⟩,
+   fun ⟨a, b, c, h⟩ => ⟨a, b, c, by
+      dsimp only at h
+      exact_mod_cast h⟩⟩
 
 /-- **Real Convolution 3SUM → Real Exact Triangle Instance Reduction**
 ([VassilevskaWilliamsWilliams2013], Theorem 4.3; supporting combinatorial step related to
@@ -699,7 +643,7 @@ theorem hasRealConvolution_iff_exists_hasZeroTriangle {t N : ℕ} {x : Fin N →
         (weightACOver (t := t) N s (realArrayPad x) (2 * U + 1)) :=
   (hasRealConvolution_iff_convolutionOver x).trans
     (convolutionOver_iff hU hNt fun i hi => by
-      unfold realArrayPad; rw [dite_eq_left hi]; exact hx ⟨i, hi⟩)
+      simpa only [realArrayPad, hi, ↓reduceDIte] using hx ⟨i, hi⟩)
 
 /-- Square-root instantiation `t = Nat.sqrt N + 1` of the Real Convolution 3SUM → Real Exact
 Triangle reduction, using the automatic bound `U = ∑ i : Fin N, |x i|`. -/
@@ -721,7 +665,8 @@ theorem hasRealConvolution_iff_sqrt {N : ℕ} (x : Fin N → ℝ) :
 theorem realExactTriangle_to_conv_exponent {N ε : ℝ} (hN : 0 < N) :
     Real.sqrt N * (Real.sqrt N) ^ (3 - ε) = N ^ (2 - ε / 2) := by
   rw [Real.sqrt_eq_rpow, ← Real.rpow_mul hN.le, ← Real.rpow_add hN]
-  congr 1; ring
+  congr 1
+  ring
 
 /-- **Supporting Algebraic Exponent Inequalities Starting from Subcubic `3 - ε`**
 (separate algebraic calculation kept distinct from the printed `O(n ^ (2 - ε))` Real Exact Triangle
@@ -753,10 +698,9 @@ theorem realExactTriangle_to_real3Sum_exponent_transfer {ε D : ℝ} (hε0 : 0 <
     n ^ (3 * γ) * (s ^ (3 : ℝ) * g ^ (1 + 4 * β)) ≤ n ^ (2 - α) ∧
     n ^ (3 * γ) * (g * g ^ (2 * β * D)) ≤ n ^ (2 - α) := by
   dsimp only
-  have hconv := realExactTriangle_to_conv_exponent (ε := ε) (by linarith : 0 < n)
   obtain ⟨hα0, h0, h1, h2, h3, h4, h5, h6, h7⟩ :=
     realToConv_exponent_transfer (ε := ε / 2) (D := D) (by linarith) hD hn
-  exact ⟨hα0, hconv, h0, h1, h2, h3, h4, h5, h6, h7⟩
+  exact ⟨hα0, realExactTriangle_to_conv_exponent (by linarith), h0, h1, h2, h3, h4, h5, h6, h7⟩
 
 /-! ### Inline Non-Vacuity & Boundary Examples -/
 

@@ -166,11 +166,10 @@ private theorem greedyStarts_gt {E : Finset ℝ} {Δ : ℝ} (hΔ : 0 ≤ Δ) :
     by_cases hE : E.Nonempty
     · set m := E.min' hE
       set rest := E.filter fun b => m + max Δ 0 < b
-      have hfar : ∀ z ∈ greedyStarts rest Δ, Δ < |z - m| := fun z hz => by
+      have hfar (z : ℝ) (hz : z ∈ greedyStarts rest Δ) : Δ < |z - m| := by
         have hgt := (mem_filter.mp (greedyStarts_subset rest Δ hz)).2
         rw [max_eq_left hΔ] at hgt
-        rw [abs_of_pos (by linarith)]
-        linarith
+        exact (lt_abs.mpr (Or.inl (by linarith)))
       rw [greedyStarts_of_nonempty hE Δ] at hx hy
       rcases mem_insert.mp hx with rfl | hx' <;> rcases mem_insert.mp hy with rfl | hy'
       · exact absurd rfl hxy
@@ -215,38 +214,39 @@ theorem card_greedyStarts_mul_le {A : Finset ℝ} {Δ : ℝ} (hΔ : 0 ≤ Δ) (t
   set S := greedyStarts E Δ
   let rep (x : ℝ) : ℝ :=
     if h : ∃ d ∈ densePts A Δ t, |x - d| ≤ Δ then Classical.choose h else x
-  have hrep : ∀ x ∈ S, rep x ∈ densePts A Δ t ∧ |x - rep x| ≤ Δ := fun x hx => by
-    have hEx : ∃ d ∈ densePts A Δ t, |x - d| ≤ Δ := (mem_filter.mp (greedyStarts_subset E Δ hx)).2
+  have hrep (x : ℝ) (hx : x ∈ S) : rep x ∈ densePts A Δ t ∧ |x - rep x| ≤ Δ := by
+    have hEx := (mem_filter.mp (greedyStarts_subset E Δ hx)).2
     simpa only [rep, hEx, ↓reduceDIte] using Classical.choose_spec hEx
   set P := (S ×ˢ E).filter fun xb => |xb.2 - rep xb.1| ≤ Δ
   have hlo : #S * t ≤ #P := by
     rw [Finset.card_eq_sum_card_fiberwise (f := Prod.fst)
-      fun xb hxb => (mem_product.mp (mem_filter.mp hxb).1).1]
+      fun _ hxb => (mem_product.mp (mem_filter.mp hxb).1).1]
     refine (Finset.card_nsmul_le_sum S _ t fun x hx => ?_).trans_eq' (smul_eq_mul _ _)
     obtain ⟨hd, _⟩ := hrep x hx
-    refine (mem_filter.mp hd).2.trans (Finset.card_le_card_of_injOn (fun b => (x, b)) ?_
+    refine (mem_filter.mp hd).2.trans (Finset.card_le_card_of_injOn (fun b => (x, b))
+      (fun b hb => by
+        obtain ⟨hbA, hdist⟩ := mem_filter.mp hb
+        rw [abs_sub_comm] at hdist
+        exact mem_filter.mpr ⟨mem_filter.mpr
+          ⟨mem_product.mpr ⟨hx, mem_filter.mpr ⟨hbA, rep x, hd, hdist⟩⟩, hdist⟩, rfl⟩)
       fun _ _ _ _ h => congrArg Prod.snd h)
-    intro b hb
-    obtain ⟨hbA, hdist⟩ := mem_filter.mp hb
-    have hdist' : |b - rep x| ≤ Δ := by rwa [abs_sub_comm]
-    exact mem_filter.mpr ⟨mem_filter.mpr
-      ⟨mem_product.mpr ⟨hx, mem_filter.mpr ⟨hbA, rep x, hd, hdist'⟩⟩, hdist'⟩, rfl⟩
   have hhi : #P ≤ 5 * #E := by
     rw [Finset.card_eq_sum_card_fiberwise (f := Prod.snd)
-      fun xb hxb => (mem_product.mp (mem_filter.mp hxb).1).2]
-    refine (Finset.sum_le_card_nsmul E _ 5 fun b _ => ?_).trans_eq (by rw [smul_eq_mul, mul_comm])
-    have hball := (greedyStarts_isSpaced (E := E) hΔ).card_ball_mul_le hΔ 2 b
-    refine (Finset.card_le_card_of_injOn Prod.fst ?_ fun _ h₁ _ h₂ heq =>
-      Prod.ext heq ((mem_filter.mp h₁).2.trans (mem_filter.mp h₂).2.symm)).trans
-      (by simpa only [Nat.reduceMul, Nat.reduceAdd, mul_one] using hball)
-    intro xb hxb
-    obtain ⟨hxbP, rfl⟩ := mem_filter.mp hxb
-    obtain ⟨hprod, hbd⟩ := mem_filter.mp hxbP
-    have hxS := (mem_product.mp hprod).1
-    have hxd := (hrep xb.1 hxS).2
-    have htri := abs_sub_le xb.1 (rep xb.1) xb.2
-    rw [abs_sub_comm (rep xb.1) xb.2] at htri
-    exact mem_filter.mpr ⟨hxS, by cast_linarith⟩
+      fun _ hxb => (mem_product.mp (mem_filter.mp hxb).1).2]
+    refine (Finset.sum_le_card_nsmul E _ 5 fun b _ =>
+      (Finset.card_le_card_of_injOn Prod.fst (t := S.filter fun x => |x - b| ≤ ((2 : ℕ) : ℝ) * Δ)
+        (fun xb hxb => by
+          obtain ⟨hxbP, rfl⟩ := mem_filter.mp hxb
+          obtain ⟨hprod, hbd⟩ := mem_filter.mp hxbP
+          have hxS := (mem_product.mp hprod).1
+          have htri := abs_sub_le xb.1 (rep xb.1) xb.2
+          rw [abs_sub_comm (rep xb.1) xb.2] at htri
+          exact mem_filter.mpr ⟨hxS, by cast_linarith [(hrep xb.1 hxS).2]⟩)
+        fun _ h₁ _ h₂ heq =>
+          Prod.ext heq ((mem_filter.mp h₁).2.trans (mem_filter.mp h₂).2.symm)).trans
+      (by simpa only [Nat.reduceMul, Nat.reduceAdd, mul_one] using
+        (greedyStarts_isSpaced (E := E) hΔ).card_ball_mul_le hΔ 2 b)).trans_eq
+      (by rw [smul_eq_mul, mul_comm])
   exact hlo.trans hhi
 
 open Classical in
@@ -274,32 +274,29 @@ theorem minWidthWindow_spec {A : Finset ℝ} {s : ℕ} (hs : 2 ≤ s) (hA : s �
   have hne : (Finset.univ.image gap).Nonempty := ⟨_, mem_image_of_mem _ (mem_univ ⟨0, by omega⟩)⟩
   obtain ⟨j₀, -, hj₀_eq⟩ := mem_image.mp (Finset.min'_mem _ hne)
   have hΔ_eq : minWidthWindow A s = gap j₀ := by
-    unfold minWidthWindow
-    rw [dite_eq_left ⟨hs, hA⟩]
-    exact hj₀_eq.symm
-  have hj₀_min : ∀ j, gap j₀ ≤ gap j := fun j =>
+    rw [minWidthWindow, dite_eq_left ⟨hs, hA⟩, ← hj₀_eq]
+  have hj₀_min (j : Fin (#A - (s - 1))) : gap j₀ ≤ gap j :=
     hj₀_eq ▸ Finset.min'_le _ _ (mem_image_of_mem _ (mem_univ j))
   dsimp only
   rw [hΔ_eq]
-  refine ⟨sub_pos.mpr (e.strictMono (Fin.mk_lt_mk.mpr (by omega))), ?_, ?_⟩
-  · intro x
-    by_contra hgt
-    push Not at hgt
+  refine ⟨sub_pos.mpr (e.strictMono (Fin.mk_lt_mk.mpr (by omega))),
+    fun x => by_contra fun hgt => ?_, ?_⟩
+  · push Not at hgt
     set B := A.filter fun a => x ≤ a ∧ a ≤ x + gap j₀
     set I := (Finset.univ : Finset (Fin #A)).filter fun i => e i ∈ B
     have hcard_I : #B ≤ #I := (card_le_card (t := I.image e) fun a ha => by
-      have haR : a ∈ Set.range e := (Finset.range_orderEmbOfFin A rfl).symm ▸
-        Finset.mem_coe.mpr (mem_filter.mp ha).1
-      obtain ⟨i, rfl⟩ := Set.mem_range.mp haR
+      obtain ⟨i, rfl⟩ := Set.mem_range.mp ((Finset.range_orderEmbOfFin A rfl).symm ▸
+        Finset.mem_coe.mpr (mem_filter.mp ha).1)
       exact mem_image_of_mem e (mem_filter.mpr ⟨mem_univ _, ha⟩)).trans card_image_le
     have hI_ne : I.Nonempty := card_pos.mp (by omega)
     set imin := I.min' hI_ne
     set imax := I.max' hI_ne
-    have hspan : #I ≤ imax.val + 1 - imin.val := by
-      rw [← card_image_of_injOn (f := Fin.val) fun _ _ _ _ h => Fin.ext h]
-      refine (card_le_card fun _ hv => ?_).trans_eq (Nat.card_Icc imin.val imax.val)
-      obtain ⟨idx, hidx, rfl⟩ := mem_image.mp hv
-      exact mem_Icc.mpr ⟨min'_le I idx hidx, le_max' I idx hidx⟩
+    have hspan : #I ≤ imax.val + 1 - imin.val :=
+      (card_image_of_injOn (f := Fin.val) fun _ _ _ _ h => Fin.ext h).symm.trans_le <|
+        (card_le_card fun _ hv => by
+          obtain ⟨idx, hidx, rfl⟩ := mem_image.mp hv
+          exact mem_Icc.mpr ⟨min'_le I idx hidx, le_max' I idx hidx⟩).trans_eq
+          (Nat.card_Icc imin.val imax.val)
     have hmin_le : gap j₀ ≤ e ⟨imin.val + (s - 1), by omega⟩ - e imin :=
       hj₀_min ⟨imin.val, by omega⟩
     have hlt : e ⟨imin.val + (s - 1), by omega⟩ < e imax :=
@@ -308,17 +305,17 @@ theorem minWidthWindow_spec {A : Finset ℝ} {s : ℕ} (hs : 2 ≤ s) (hA : s �
       (mem_filter.mp (mem_filter.mp (max'_mem I hI_ne)).2).2.2]
   · let w (r : Fin s) : ℝ := e ⟨j₀.val + r.val, by omega⟩
     have hw_card : #(Finset.univ.image w) = s := by
-      rw [card_image_of_injective _ fun r₁ r₂ h => Fin.ext (by
-        have := congrArg Fin.val (e.injective h); grind), card_univ, Fintype.card_fin]
-    have hw_bounds : ∀ r : Fin s,
-        e ⟨j₀.val, by omega⟩ ≤ w r ∧ w r ≤ e ⟨j₀.val + (s - 1), by omega⟩ := fun r =>
+      rw [card_image_of_injective _ fun _ _ h =>
+        Fin.ext (Nat.add_left_cancel (congrArg Fin.val (e.injective h))),
+        card_univ, Fintype.card_fin]
+    have hw_bounds (r : Fin s) :
+        e ⟨j₀.val, by omega⟩ ≤ w r ∧ w r ≤ e ⟨j₀.val + (s - 1), by omega⟩ :=
       ⟨e.monotone (Fin.mk_le_mk.mpr (by omega)), e.monotone (Fin.mk_le_mk.mpr (by omega))⟩
     rw [← hw_card]
     refine card_le_card fun _ ha => ?_
     obtain ⟨r, -, rfl⟩ := mem_image.mp ha
     refine mem_filter.mpr ⟨A.orderEmbOfFin_mem rfl _, card_le_card fun _ hb => ?_⟩
     obtain ⟨r', -, rfl⟩ := mem_image.mp hb
-    have hgap : gap j₀ = e ⟨j₀.val + (s - 1), by omega⟩ - e ⟨j₀.val, by omega⟩ := rfl
     exact mem_filter.mpr ⟨A.orderEmbOfFin_mem rfl _,
       abs_le.mpr ⟨by linarith [hw_bounds r, hw_bounds r'],
         by linarith [hw_bounds r, hw_bounds r']⟩⟩
@@ -332,13 +329,8 @@ least one of its six ordered pairs lies in `P`. -/
 
 private theorem CoversTriple.mono {P Q : Finset (ℝ × ℝ)} (hPQ : P ⊆ Q) {a b c : ℝ}
     (h : CoversTriple P a b c) : CoversTriple Q a b c := by
-  rcases h with h | h | h | h | h | h
-  · exact Or.inl (hPQ h)
-  · exact Or.inr (Or.inl (hPQ h))
-  · exact Or.inr (Or.inr (Or.inl (hPQ h)))
-  · exact Or.inr (Or.inr (Or.inr (Or.inl (hPQ h))))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (hPQ h)))))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (hPQ h)))))
+  simp only [CoversTriple] at h ⊢
+  rcases h with h | h | h | h | h | h <;> grind
 
 private theorem CoversTriple.exists_pair {A : Finset ℝ} {P : Finset (ℝ × ℝ)} {a b c : ℝ}
     (ha : a ∈ A) (hb : b ∈ A) (hc : c ∈ A) (hsum : a + b + c = 0) (h : CoversTriple P a b c) :
@@ -394,9 +386,9 @@ private theorem greedyModeling_image_card_le {A : Finset ℝ} {Δ : ℝ} (hΔ : 
 private theorem greedyModeling_image_spaced {E : Finset ℝ} {Δ : ℝ} (hΔ : 0 ≤ Δ) (y : ℝ) :
     #{z ∈ E.image (greedyModelPhi E Δ) | |y - z| ≤ 2 * Δ} ≤ 5 := by
   classical
-  have h5 := (greedyStarts_isSpaced (E := E) hΔ).card_ball_mul_le hΔ 2 (y - Δ / 2)
   refine (Finset.card_le_card_of_injOn (· - Δ / 2) ?_ fun _ _ _ _ h => by linarith).trans
-    (by simpa only [Nat.reduceMul, Nat.reduceAdd, mul_one] using h5)
+    (by simpa only [Nat.reduceMul, Nat.reduceAdd, mul_one] using
+      (greedyStarts_isSpaced (E := E) hΔ).card_ball_mul_le hΔ 2 (y - Δ / 2))
   intro z hz
   obtain ⟨hzI, hdist⟩ := mem_filter.mp hz
   obtain ⟨x, hxS, rfl⟩ := mem_image.mp (greedyModelPhi_image_subset hΔ hzI)
@@ -412,11 +404,10 @@ private theorem greedyModeling_fiber_card_le {A : Finset ℝ} {Δ : ℝ} (hΔ : 
   classical
   set E := denseCoverSet A Δ t
   obtain ⟨a₀, _, rfl⟩ := mem_image.mp hy
-  set x := greedyIntervalBase E Δ a₀
-  refine (card_le_card fun a ha => ?_).trans (hwin x)
+  refine (card_le_card fun a ha => ?_).trans (hwin (greedyIntervalBase E Δ a₀))
   obtain ⟨haE, hphi⟩ := mem_filter.mp ha
   obtain ⟨_, h1, h2⟩ := greedyIntervalBase_spec hΔ haE
-  have hbeq : greedyIntervalBase E Δ a = x := by
+  have hbeq : greedyIntervalBase E Δ a = greedyIntervalBase E Δ a₀ := by
     unfold greedyModelPhi at hphi
     linarith
   exact mem_filter.mpr ⟨denseCoverSet_subset A Δ t haE, hbeq ▸ h1, hbeq ▸ h2⟩
@@ -508,28 +499,27 @@ private theorem scale_peel_threeSum_cases {A : Finset ℝ} {Δ : ℝ} (hΔ : 0 �
   set Ak := denseCoverSet A Δ tCur
   set Ak1 := denseCoverSet A Δ tNext
   set c1 := case1Candidates A (greedyStarts Ak Δ) Δ tNext
-  have step : ∀ u ∈ Ak, ∀ v ∈ A, ∀ w ∈ A, u + v + w = 0 →
-      ((v, w) ∈ c1 ∨ (w, v) ∈ c1) ∨ (u ∈ Ak1 ∧ v ∈ Ak1 ∧ w ∈ Ak1) := fun u hu v hv w hw h => by
+  have step (u v w : ℝ) (hu : u ∈ Ak) (hv : v ∈ A) (hw : w ∈ A) (h : u + v + w = 0) :
+      ((v, w) ∈ c1 ∨ (w, v) ∈ c1) ∨ (u ∈ Ak1 ∧ v ∈ Ak1 ∧ w ∈ Ak1) := by
     by_cases hv1 : v ∈ Ak1
     · by_cases hw1 : w ∈ Ak1
       · exact Or.inr ⟨denseCoverSet_anti ht hu, hv1, hw1⟩
       · exact Or.inl (Or.inr (mem_case1Candidates_of_cross hΔ hu hw hw1 hv (by linarith)))
     · exact Or.inl (Or.inl (mem_case1Candidates_of_cross hΔ hu hv hv1 hw h))
   by_cases haK : a ∈ Ak
-  · rcases step a haK b hb c hc hsum with (h1 | h2) | ⟨h1, h2, h3⟩
-    · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h1)))))
-    · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h2)))))
-    · exact Or.inr (Or.inl ⟨h1, h2, h3⟩)
+  · exact (step a b c haK hb hc hsum).elim
+      (fun h => Or.inl (h.elim (fun h => Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+        (fun h => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h)))))))
+      (Or.inr ∘ Or.inl)
   · by_cases hbK : b ∈ Ak
-    · rcases step b hbK a ha c hc (by linarith) with (h1 | h2) | ⟨h1, h2, h3⟩
-      · exact Or.inl (Or.inr (Or.inr (Or.inl h1)))
-      · exact Or.inl (Or.inr (Or.inr (Or.inr (Or.inl h2))))
-      · exact Or.inr (Or.inl ⟨h2, h1, h3⟩)
+    · exact (step b a c hbK ha hc (by linarith)).elim
+        (fun h => Or.inl (h.elim (fun h => Or.inr (Or.inr (Or.inl h)))
+          (fun h => Or.inr (Or.inr (Or.inr (Or.inl h))))))
+        fun ⟨h1, h2, h3⟩ => Or.inr (Or.inl ⟨h2, h1, h3⟩)
     · by_cases hcK : c ∈ Ak
-      · rcases step c hcK a ha b hb (by linarith) with (h1 | h2) | ⟨h1, h2, h3⟩
-        · exact Or.inl (Or.inl h1)
-        · exact Or.inl (Or.inr (Or.inl h2))
-        · exact Or.inr (Or.inl ⟨h2, h3, h1⟩)
+      · exact (step c a b hcK ha hb (by linarith)).elim
+          (fun h => Or.inl (h.elim Or.inl (Or.inr ∘ Or.inl)))
+          fun ⟨h1, h2, h3⟩ => Or.inr (Or.inl ⟨h2, h3, h1⟩)
       · exact Or.inr (Or.inr ⟨mem_sdiff.mpr ⟨ha, haK⟩,
           mem_sdiff.mpr ⟨hb, hbK⟩, mem_sdiff.mpr ⟨hc, hcK⟩⟩)
 
@@ -571,16 +561,17 @@ private theorem goodScaleLevel_spec {n tLow R L B s : ℕ}
     1 ≤ #(denseCoverSet A Δ (tLow * R ^ (L - k))) ∧
     tLow * R ^ (L - k) = R * (tLow * R ^ (L - (k + 1))) := by
   classical
-  have hL : 1 ≤ L := Nat.pos_of_ne_zero fun h0 => by subst h0; simp only [pow_zero] at hn; omega
+  have hL : 1 ≤ L := Nat.pos_of_ne_zero fun h0 => by
+    subst h0
+    simp only [pow_zero] at hn
+    omega
   set Δ := minWidthWindow A s
   have hspec := minWidthWindow_spec hs hge
-  have hΔ : 0 ≤ Δ := hspec.1.le
-  have hA0_pos : 1 ≤ #(denseCoverSet A Δ (tLow * R ^ L)) := by
-    have h1 : densePts A Δ s ⊆ densePts A Δ (tLow * R ^ L) := fun _ ha =>
-      mem_filter.mpr ⟨(mem_filter.mp ha).1, ht0.trans (mem_filter.mp ha).2⟩
-    have h2 := card_le_card (h1.trans (densePts_subset_denseCoverSet hΔ _))
-    have h3 : s ≤ #(densePts A Δ s) := hspec.2.2
-    omega
+  have hA0_pos : 1 ≤ #(denseCoverSet A Δ (tLow * R ^ L)) :=
+    (by omega : 1 ≤ s).trans <| hspec.2.2.trans <| card_le_card <|
+      Finset.Subset.trans (fun _ ha => mem_filter.mpr
+        ⟨(mem_filter.mp ha).1, ht0.trans (mem_filter.mp ha).2⟩)
+        (densePts_subset_denseCoverSet hspec.1.le _)
   obtain ⟨k₀, hk₀L, hk₀_ratio⟩ := exists_good_scale_level hL hn
     (fun j => #(denseCoverSet A Δ (tLow * R ^ (L - j))))
     (by simpa only [Nat.sub_zero] using hA0_pos)
@@ -591,16 +582,14 @@ private theorem goodScaleLevel_spec {n tLow R L B s : ℕ}
   have hne : good.Nonempty := ⟨k₀, mem_filter.mpr ⟨mem_range.mpr hk₀L, hk₀_ratio⟩⟩
   have hmem := mem_filter.mp (Finset.min'_mem good hne)
   have hkeq : goodScaleLevel A Δ tLow R L B = good.min' hne := by
-    unfold goodScaleLevel
-    rw [dite_eq_left hne]
+    rw [goodScaleLevel, dite_eq_left hne]
   have hkL : goodScaleLevel A Δ tLow R L B < L := hkeq ▸ mem_range.mp hmem.1
-  refine ⟨hkL, hkeq ▸ hmem.2, ?_, ?_⟩
-  · rw [hkeq]
-    exact hA0_pos.trans (card_le_card (denseCoverSet_anti
-      (Nat.mul_le_mul_left tLow (Nat.pow_le_pow_right hR (Nat.sub_le L _)))))
-  · rw [show L - goodScaleLevel A Δ tLow R L B =
+  refine ⟨hkL, hkeq ▸ hmem.2,
+    hA0_pos.trans (card_le_card (denseCoverSet_anti
+      (Nat.mul_le_mul_left tLow (Nat.pow_le_pow_right hR (Nat.sub_le L _))))), ?_⟩
+  rw [show L - goodScaleLevel A Δ tLow R L B =
       (L - (goodScaleLevel A Δ tLow R L B + 1)) + 1 by omega, pow_succ']
-    ring
+  ring
 
 private theorem card_sdiff_Ak_lt {n tLow R L B s : ℕ}
     (hR : 1 ≤ R) (hs : 2 ≤ s) (hn : n ≤ B ^ L) (ht0 : tLow * R ^ L ≤ s)
@@ -846,27 +835,25 @@ theorem modeledDecomp_bounds {n tLow R L B s : ℕ} (M : ℕ)
           #decRem.directPairs ≤ decRem.case1Budget + decRem.case21Budget ∧
           R * decRem.case1Budget ≤ 5 * n * #(A \ Ak) ∧
           decRem.case21Budget ≤ M * B * #(A \ Ak) + s ^ 2 ∧
-          decRem.instances.length * M ≤ B * #(A \ Ak) :=
-        ih #(A \ Ak) (hcard ▸ card_sdiff_Ak_lt hR hs hn ht0 hA hge)
-          ((card_le_card sdiff_subset).trans hA) rfl
+          decRem.instances.length * M ≤ B * #(A \ Ak) := ih #(A \ Ak)
+        (hcard ▸ card_sdiff_Ak_lt hR hs hn ht0 hA hge) ((card_le_card sdiff_subset).trans hA) rfl
       have hc1_tot : R * (#A * #Sk * tNext + decRem.case1Budget) ≤ 5 * n * #A := by
         linarith [mul_add R (#A * #Sk * tNext) decRem.case1Budget, hadd (5 * n)]
       have hle_A (c : ℕ) : c * #(A \ Ak) ≤ c * #A := (hadd c) ▸ Nat.le_add_right _ _
       by_cases hSmall : #Ak1 ≤ M
       · rw [modeledDecomp_of_ge_of_le M htLow hR hs hn ht0 hA hge hSmall]
-        have hcard_u : #(case1Candidates A Sk Δ tNext ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs) ≤
-            #(case1Candidates A Sk Δ tNext) + #Ak1 ^ 2 + #decRem.directPairs :=
-          (card_union_le _ _).trans
-            (Nat.add_le_add_right ((card_union_le _ _).trans_eq (by rw [card_product, ← sq])) _)
+        have := (card_union_le (case1Candidates A Sk Δ tNext ∪ (Ak1 ×ˢ Ak1))
+          decRem.directPairs).trans
+          (Nat.add_le_add_right ((card_union_le _ _).trans_eq (by rw [card_product, ← sq])) _)
         have hsq : #Ak1 ^ 2 ≤ M * B * #Ak :=
           (sq #Ak1).symm ▸ (Nat.mul_le_mul hSmall hk_ratio).trans_eq (by ring)
-        refine ⟨show #(case1Candidates A Sk Δ tNext ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs) ≤
+        exact ⟨show #(case1Candidates A Sk Δ tNext ∪ (Ak1 ×ˢ Ak1) ∪ decRem.directPairs) ≤
             (#A * #Sk * tNext + decRem.case1Budget) + (#Ak1 ^ 2 + decRem.case21Budget) by omega,
-          hc1_tot, ?_, by simpa only [List.length_map] using hlen_r.trans (hle_A B)⟩
-        exact show #Ak1 ^ 2 + decRem.case21Budget ≤ M * B * #A + s ^ 2 by linarith [hadd (M * B)]
+          hc1_tot, show #Ak1 ^ 2 + decRem.case21Budget ≤ M * B * #A + s ^ 2 by
+            linarith [hadd (M * B)],
+          by simpa only [List.length_map] using hlen_r.trans (hle_A B)⟩
       · rw [modeledDecomp_of_ge_of_gt M htLow hR hs hn ht0 hA hge (Nat.lt_of_not_ge hSmall)]
-        have hcard_u := card_union_le (case1Candidates A Sk Δ tNext) decRem.directPairs
-        have hk_ratio' : #Ak1 ≤ B * #Ak := hk_ratio
+        have := card_union_le (case1Candidates A Sk Δ tNext) decRem.directPairs
         exact ⟨show #(case1Candidates A Sk Δ tNext ∪ decRem.directPairs) ≤
             (#A * #Sk * tNext + decRem.case1Budget) + decRem.case21Budget by omega,
           hc1_tot, hc21_r.trans (Nat.add_le_add_right (hle_A (M * B)) _),
@@ -904,9 +891,9 @@ theorem modeledDecomp_spec {n tLow R L B s : ℕ} (M : ℕ)
 private theorem denseCoverSet_one_eq_self {A : Finset ℝ} {Δ : ℝ} (hΔ : 0 ≤ Δ) :
     denseCoverSet A Δ 1 = A := by
   classical
-  refine Finset.Subset.antisymm (denseCoverSet_subset A Δ 1) fun a ha => ?_
-  refine densePts_subset_denseCoverSet hΔ 1 (mem_filter.mpr ⟨ha, ?_⟩)
-  exact card_pos.mpr ⟨a, mem_filter.mpr ⟨ha, by simpa only [sub_self, abs_zero] using hΔ⟩⟩
+  exact Finset.Subset.antisymm (denseCoverSet_subset A Δ 1) fun a ha =>
+    densePts_subset_denseCoverSet hΔ 1 (mem_filter.mpr ⟨ha,
+      card_pos.mpr ⟨a, mem_filter.mpr ⟨ha, by simpa only [sub_self, abs_zero] using hΔ⟩⟩⟩)
 
 /-- Positive witness (`#A ≥ s`, Case 2.2 with `#Ak1 > M`): on `A = {-1, 0, 1}` with `s = 2`,
 `M = 1`, `modeledDecomp` emits a nonempty modeled subinstance containing the 3SUM triple
@@ -930,27 +917,26 @@ private example :
     rw [card_insert_of_notMem (by norm_num), card_insert_of_notMem (by norm_num), card_singleton]
   have hge : 2 ≤ #A := by omega
   have hΔ : 0 ≤ minWidthWindow A 2 := (minWidthWindow_spec le_rfl hge).1.le
-  have hk0 : goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 = 0 := by
-    have := (goodScaleLevel_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
+  have hk0 : goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 = 0 := Nat.lt_one_iff.mp
+    (goodScaleLevel_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
       le_rfl le_rfl (by norm_num) (by norm_num) hA hge).1
-    omega
   have hAk1 : denseCoverSet A (minWidthWindow A 2) (1 * 1 ^ (1 - (0 + 1))) = A := by
     simpa only [one_pow, mul_one] using denseCoverSet_one_eq_self (A := A) hΔ
   have hLarge : 1 < #(denseCoverSet A (minWidthWindow A 2)
       (1 * 1 ^ (1 - (goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 + 1)))) := by
-    rw [hk0, hAk1, hcard]; omega
-  have hdec := modeledDecomp_of_ge_of_gt (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-    1 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge hLarge
+    rw [hk0, hAk1, hcard]
+    omega
   dsimp only [dec]
-  rw [hdec]
-  refine ⟨List.cons_ne_nil _ _, ⟨_, List.mem_cons_self, ?_, ?_, ?_⟩⟩
-  · dsimp only
-    rw [hk0, hAk1]
-    exact ⟨-1, by simp [A], 0, by simp [A], 1, by simp [A], by norm_num⟩
-  · dsimp only
-    rw [greedyModeling_phi, hk0, hAk1]
-  · dsimp only
-    rw [greedyModeling_delta]
+  rw [modeledDecomp_of_ge_of_gt (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
+    1 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge hLarge]
+  refine ⟨List.cons_ne_nil _ _, ⟨_, List.mem_cons_self, ?_, by
+    dsimp only
+    rw [greedyModeling_phi, hk0, hAk1], by
+    dsimp only
+    rw [greedyModeling_delta]⟩⟩
+  dsimp only
+  rw [hk0, hAk1]
+  exact ⟨-1, by simp [A], 0, by simp [A], 1, by simp [A], by norm_num⟩
 
 /-- Positive witness (`#A ≥ s`, Case 2.1 with `#Ak1 ≤ M`): on `A = {-1, 0, 1}` with `s = 2`,
 `M = 3`, `modeledDecomp` covers `(-1, 0, 1)` directly via `dec.directPairs`. -/
@@ -970,42 +956,28 @@ private example :
     rw [card_insert_of_notMem (by norm_num), card_insert_of_notMem (by norm_num), card_singleton]
   have hge : 2 ≤ #A := by omega
   have hΔ : 0 ≤ minWidthWindow A 2 := (minWidthWindow_spec le_rfl hge).1.le
-  have hk0 : goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 = 0 := by
-    have := (goodScaleLevel_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
+  have hk0 : goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 = 0 := Nat.lt_one_iff.mp
+    (goodScaleLevel_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
       le_rfl le_rfl (by norm_num) (by norm_num) hA hge).1
-    omega
-  have hAk : denseCoverSet A (minWidthWindow A 2) (1 * 1 ^ (1 - 0)) = A := by
+  have hAk : ∀ j, denseCoverSet A (minWidthWindow A 2) (1 * 1 ^ j) = A := fun _ => by
     simpa only [one_pow, mul_one] using denseCoverSet_one_eq_self (A := A) hΔ
-  have hAk1 : denseCoverSet A (minWidthWindow A 2) (1 * 1 ^ (1 - (0 + 1))) = A := by
-    simpa only [one_pow, mul_one] using denseCoverSet_one_eq_self (A := A) hΔ
-  have hSmall : #(denseCoverSet A (minWidthWindow A 2)
-      (1 * 1 ^ (1 - (goodScaleLevel A (minWidthWindow A 2) 1 1 1 3 + 1)))) ≤ 3 := by
-    rw [hk0, hAk1, hcard]
-  have hdec := modeledDecomp_of_ge_of_le (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-    3 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge hSmall
-  have hspec := modeledDecomp_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
-    3 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA
   have hnil : dec.instances = [] := by
     dsimp only [dec]
-    rw [hdec]
+    rw [modeledDecomp_of_ge_of_le (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
+      3 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA hge (by rw [hk0, hAk, hcard])]
     dsimp only
-    have hsdiff : A \ denseCoverSet A (minWidthWindow A 2)
-        (1 * 1 ^ (1 - goodScaleLevel A (minWidthWindow A 2) 1 1 1 3)) = ∅ := by
-      rw [hk0, hAk, sdiff_self, bot_eq_empty]
-    have hrem : (modeledDecomp (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 3
-        le_rfl le_rfl le_rfl (by norm_num) (by norm_num)
-        (A \ denseCoverSet A (minWidthWindow A 2)
-          (1 * 1 ^ (1 - goodScaleLevel A (minWidthWindow A 2) 1 1 1 3)))
-        ((card_le_card sdiff_subset).trans hA)).instances = [] := by
-      rw [modeledDecomp_of_lt (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 3
-        le_rfl le_rfl le_rfl (by norm_num) (by norm_num) _
-        (by rw [hsdiff, card_empty]; omega)]
-    rw [hrem, List.map_nil]
+    rw [modeledDecomp_of_lt (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2) 3
+        le_rfl le_rfl le_rfl (by norm_num) (by norm_num) _ (by
+          rw [hk0, hAk, sdiff_self, bot_eq_empty, card_empty]
+          decide),
+      List.map_nil]
   refine ⟨?_, hnil⟩
-  rcases hspec.1 (-1) (by simp [A]) 0 (by simp [A]) 1 (by simp [A]) (by norm_num) with
+  rcases (modeledDecomp_spec (n := 3) (tLow := 1) (R := 1) (L := 1) (B := 3) (s := 2)
+      3 le_rfl le_rfl le_rfl (by norm_num) (by norm_num) hA).1
+      (-1) (by simp [A]) 0 (by simp [A]) 1 (by simp [A]) (by norm_num) with
     hcov | ⟨_, hmem, _⟩
   · exact hcov
-  · rw [hnil] at hmem; cases hmem
+  · exact absurd (hnil ▸ hmem) List.not_mem_nil
 
 /-- Negative witness (`#A ≥ s`, `¬HasFinsetThreeSum A`): on `A = {1, 2, 4}`, `modeledDecomp_spec`
 rules out both direct-pair completions and subinstance 3SUM triples. -/

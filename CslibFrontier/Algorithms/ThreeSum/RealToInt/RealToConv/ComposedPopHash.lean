@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.FreimanCompression
 public import CslibFrontier.Algorithms.ThreeSum.RealToInt.LinearHash
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Composed Popular-to-Linear Hash
@@ -115,13 +113,11 @@ private theorem ComposedPopHash.sum_seed_le_of_linSeed {Δ : ℝ} {c m : ℕ} {P
         B * H.linFam.prime ^ 2) :
     ∑ ω : H.Seed, f ω ≤ B * Fintype.card H.Seed := by
   have : NeZero H.linFam.prime := H.linFam.instNeZero
-  have hsum : ∑ ω : H.Seed, f ω = ∑ σ : ↥P → Fin 3, ∑ lam : ↥P → ↥(shiftSet3 m),
-      ∑ sd : ZMod H.linFam.prime × ZMod H.linFam.prime, f (σ, sd, lam) := by
-    rw [Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun σ _ => ?_
+  rw [Fintype.sum_prod_type]
+  refine (Finset.sum_le_sum (g := fun _ =>
+      ∑ _lam : ↥P → ↥(shiftSet3 m), B * H.linFam.prime ^ 2) fun σ _ => by
     rw [Fintype.sum_prod_type, Finset.sum_comm]
-  rw [hsum]
-  refine (Finset.sum_le_sum fun σ _ => Finset.sum_le_sum fun lam _ => hper σ lam).trans_eq ?_
+    exact Finset.sum_le_sum fun lam _ => hper σ lam).trans_eq ?_
   simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, ComposedPopHash.Seed,
     Fintype.card_prod, ZMod.card]
   ring
@@ -130,11 +126,10 @@ theorem ComposedPopHash.eval_range {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
     (H : ComposedPopHash Δ c m P) (hm : 1 ≤ m) (ω : H.Seed) {x : ℝ} (hx : x ∈ P) :
     H.eval ω x ∈ Finset.Icc (-(3 * m + 1 : ℤ)) (3 * m + 1) := by
   have : NeZero H.linFam.prime := H.linFam.instNeZero
-  rcases ω with ⟨σ, sd, lam⟩
-  rw [H.eval_of_mem σ sd lam hx]
-  have h1 := abs_le.mp <|
-    linearHash_abs_le (p := H.linFam.prime) (m := m) (by omega) sd (H.evalInner σ x)
-  have h2 := abs_le.mp <| shiftSet3_abs_le (lam ⟨x, hx⟩).property
+  rw [H.eval_of_mem ω.1 ω.2.1 ω.2.2 hx]
+  have := abs_le.mp <|
+    linearHash_abs_le (p := H.linFam.prime) (m := m) (by omega) ω.2.1 (H.evalInner ω.1 x)
+  have := abs_le.mp (shiftSet3_abs_le (ω.2.2 ⟨x, hx⟩).property)
   exact mem_Icc.mpr ⟨by linarith, by linarith⟩
 
 /-- **Completeness of `ComposedPopHash`** (Lemmas 4.4(i), 5.7(i), 5.8(i)):
@@ -162,33 +157,28 @@ theorem ComposedPopHash.completeness {Δ : ℝ} {c m : ℕ} {P : Finset ℝ}
         exact Finset.sum_congr rfl fun sd _ => (Finset.card_filter _ _).symm
   have hsum_inner : #Gσ * Fintype.card (ZMod H.linFam.prime × ZMod H.linFam.prime) *
       Fintype.card (↥P → ↥(shiftSet3 m)) ≤ 25 ^ 3 * #G := by
-    have hstep : #Gσ * Fintype.card (ZMod H.linFam.prime × ZMod H.linFam.prime) *
-        Fintype.card (↥P → ↥(shiftSet3 m)) ≤
-        ∑ σ ∈ Gσ, ∑ sd : ZMod H.linFam.prime × ZMod H.linFam.prime,
-          25 ^ 3 * #(Finset.univ.filter fun lam : ↥P → ↥(shiftSet3 m) =>
-            H.eval (σ, sd, lam) x + H.eval (σ, sd, lam) y + H.eval (σ, sd, lam) z = 0) :=
-      (by simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_assoc] :
-        _ = ∑ _σ ∈ Gσ, ∑ _sd : ZMod H.linFam.prime × ZMod H.linFam.prime,
-          Fintype.card (↥P → ↥(shiftSet3 m))).trans_le <|
-        Finset.sum_le_sum fun σ hσ => Finset.sum_le_sum fun sd _ => by
-          have hsum1 : H.evalInner σ x + H.evalInner σ y + H.evalInner σ z = 0 := by
-            simpa only [H.evalInner_of_mem σ hx, H.evalInner_of_mem σ hy,
-              H.evalInner_of_mem σ hz] using (mem_filter.mp hσ).2
-          simpa only [H.eval_of_mem σ sd _ hx, H.eval_of_mem σ sd _ hy,
-            H.eval_of_mem σ sd _ hz] using card_shiftSet3_zero_sum_ge (p := H.linFam.prime)
-              (m := m) sd (fun u : ↥P => H.evalInner σ u.val) ⟨x, hx⟩ ⟨y, hy⟩ ⟨z, hz⟩ hsum1
-    simp only [← Finset.mul_sum] at hstep
-    exact hstep.trans (Nat.mul_le_mul_left _ hG_ge)
+    refine (Nat.mul_le_mul_left (25 ^ 3) hG_ge).trans' ?_
+    simp only [Finset.mul_sum]
+    refine (Finset.sum_le_sum fun σ hσ => Finset.sum_le_sum fun sd _ => by
+      have hsum1 : H.evalInner σ x + H.evalInner σ y + H.evalInner σ z = 0 := by
+        simpa only [H.evalInner_of_mem σ hx, H.evalInner_of_mem σ hy,
+          H.evalInner_of_mem σ hz] using (mem_filter.mp hσ).2
+      simpa only [H.eval_of_mem σ sd _ hx, H.eval_of_mem σ sd _ hy,
+        H.eval_of_mem σ sd _ hz] using card_shiftSet3_zero_sum_ge (p := H.linFam.prime)
+          (m := m) sd (fun u : ↥P => H.evalInner σ u.val) ⟨x, hx⟩ ⟨y, hy⟩ ⟨z, hz⟩ hsum1).trans_eq'
+      (by simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_assoc])
   have hcard : Fintype.card H.Seed = Fintype.card (↥P → Fin 3) *
       (Fintype.card (ZMod H.linFam.prime × ZMod H.linFam.prime) *
         Fintype.card (↥P → ↥(shiftSet3 m))) := by
-    simp only [ComposedPopHash.Seed]
-    rw [Fintype.card_prod, Fintype.card_prod]
+    simp only [ComposedPopHash.Seed, Fintype.card_prod]
   rw [hcard]
-  have h1 := Nat.mul_le_mul_right (Fintype.card (ZMod H.linFam.prime × ZMod H.linFam.prime) *
-    Fintype.card (↥P → ↥(shiftSet3 m))) (H.popHash.completeness x hx y hy z hz hxyz)
-  have h2 := Nat.mul_le_mul_left 27 hsum_inner
-  nlinarith
+  exact (Nat.mul_le_mul_right _ (H.popHash.completeness x hx y hy z hz hxyz)).trans <|
+    (by simp only [mul_assoc] :
+        27 * #Gσ * (Fintype.card (ZMod H.linFam.prime × ZMod H.linFam.prime) *
+          Fintype.card (↥P → ↥(shiftSet3 m))) =
+        27 * (#Gσ * Fintype.card (ZMod H.linFam.prime × ZMod H.linFam.prime) *
+          Fintype.card (↥P → ↥(shiftSet3 m)))).trans_le <|
+      (Nat.mul_le_mul_left 27 hsum_inner).trans_eq (mul_assoc _ _ _).symm
 
 /-- **False-positive probability bound for `ComposedPopHash`** (Lemmas 5.7(ii) and 5.8(ii) of
 [FischerPolakSchmidt2026], pp. 29–31):
@@ -201,27 +191,25 @@ theorem ComposedPopHash.falsePositive_count_le {Δ : ℝ} {c m : ℕ} {P : Finse
       H.eval ω x + H.eval ω y + H.eval ω z = 0) ≤ 50 * Fintype.card H.Seed := by
   classical
   have : NeZero H.linFam.prime := H.linFam.instNeZero
-  have hrew : m * #(Finset.univ.filter fun ω : H.Seed =>
+  rw [show m * #(Finset.univ.filter fun ω : H.Seed =>
       H.eval ω x + H.eval ω y + H.eval ω z = 0) =
-      ∑ ω : H.Seed, if H.eval ω x + H.eval ω y + H.eval ω z = 0 then m else 0 := by
-    rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, smul_eq_mul, mul_comm]
-  rw [hrew]
+      ∑ ω : H.Seed, if H.eval ω x + H.eval ω y + H.eval ω z = 0 then m else 0 by
+    rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, smul_eq_mul, mul_comm]]
   refine H.sum_seed_le_of_linSeed _ 50 fun σ lam => ?_
   have hsum_ne : H.evalInner σ x + H.evalInner σ y + H.evalInner σ z ≠ 0 := fun hzero => by
     let σExt : ℝ → Fin 3 := fun u => if hu : u ∈ P then σ ⟨u, hu⟩ else 0
-    have h100 := H.popHash.soundness σExt x hx y hy z hz (by
+    linarith [H.popHash.soundness σExt x hx y hy z hz (by
       simpa only [H.evalInner_of_mem σ hx, H.evalInner_of_mem σ hy, H.evalInner_of_mem σ hz,
-        σExt, hx, hy, hz, ↓reduceDIte] using hzero)
-    linarith
-  set tgt : ℤ := -((lam ⟨x, hx⟩).val + (lam ⟨y, hy⟩).val + (lam ⟨z, hz⟩).val)
+        σExt, hx, hy, hz, ↓reduceDIte] using hzero)]
   rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, smul_eq_mul, mul_comm]
   convert linearHash_triple_eq_const_le H.linFam.prime_isPrime H.linFam.four_mul_lt hm
     H.linFam.range_le (H.evalInner_abs_le σ hx) (H.evalInner_abs_le σ hy)
-    (H.evalInner_abs_le σ hz) hsum_ne tgt using 3
+    (H.evalInner_abs_le σ hz) hsum_ne
+    (-((lam ⟨x, hx⟩).val + (lam ⟨y, hy⟩).val + (lam ⟨z, hz⟩).val)) using 3
   ext sd
   simp only [mem_filter, mem_univ, true_and, H.eval_of_mem σ sd lam hx,
-    H.eval_of_mem σ sd lam hy, H.eval_of_mem σ sd lam hz, tgt]
-  constructor <;> intro h <;> linarith
+    H.eval_of_mem σ sd lam hy, H.eval_of_mem σ sd lam hz]
+  constructor <;> omega
 
 /-- **Expected bucket size under `ComposedPopHash`** (Lemma 4.4(ii), p. 22):
 pulling `H` back through a modeling map `phi` with fiber size `≤ s` and `#popSet ≤ g * s` yields
@@ -249,47 +237,34 @@ theorem ComposedPopHash.expected_bucket_le {Δ : ℝ} {g s c : ℕ} (hg : 1 ≤ 
       have heq := (mem_filter.mp hb).2
       simp only [H.evalInner_of_mem σ hbP, H.evalInner_of_mem σ haP] at heq
       exact mem_filter.mpr ⟨hbP, by simpa only [σExt, haP, hbP, ↓reduceDIte] using heq.symm⟩]
-    exact (Finset.sum_le_card_nsmul B₁ _ s fun y hy => (card_le_card fun b hb =>
+    exact (Finset.sum_le_card_nsmul B₁ _ s fun y hy => (card_le_card fun _ hb =>
       mem_filter.mpr ⟨hpop_sub (mem_filter.mp (mem_filter.mp hb).1).1, (mem_filter.mp hb).2⟩).trans
         (hfiber y (mem_filter.mp hy).1)).trans
-      (by
-        simpa only [smul_eq_mul] using
-          Nat.mul_le_mul_right s (H.popHash.bucket_le σExt (phi a) haP))
-  have hswap : ∑ sd : ZMod H.linFam.prime × ZMod H.linFam.prime,
-        #{b ∈ popSet | H.eval (σ, sd, lam) (phi b) = H.eval (σ, sd, lam) (phi a)} =
-      (∑ b ∈ Ssame, #{sd : ZMod H.linFam.prime × ZMod H.linFam.prime |
-        H.eval (σ, sd, lam) (phi b) = H.eval (σ, sd, lam) (phi a)}) +
-      (∑ b ∈ Sdiff, #{sd : ZMod H.linFam.prime × ZMod H.linFam.prime |
-        H.eval (σ, sd, lam) (phi b) = H.eval (σ, sd, lam) (phi a)}) := by
-    simp only [Finset.card_filter]
-    rw [Finset.sum_comm, ← Finset.sum_filter_add_sum_filter_not popSet
-      (fun b => H.evalInner σ (phi b) = H.evalInner σ (phi a))]
-  have hpart1 : ∑ b ∈ Ssame, #{sd : ZMod H.linFam.prime × ZMod H.linFam.prime |
-        H.eval (σ, sd, lam) (phi b) = H.eval (σ, sd, lam) (phi a)} ≤
-      65 * c * s * H.linFam.prime ^ 2 :=
-    (Finset.sum_le_card_nsmul Ssame _ (H.linFam.prime ^ 2) fun _ _ => (card_filter_le _ _).trans_eq
-      (by simp only [card_univ, Fintype.card_prod, ZMod.card, sq])).trans <| by
-        simpa only [smul_eq_mul] using Nat.mul_le_mul_right _ hsame_card
-  have hpart2 : ∑ b ∈ Sdiff, #{sd : ZMod H.linFam.prime × ZMod H.linFam.prime |
-        H.eval (σ, sd, lam) (phi b) = H.eval (σ, sd, lam) (phi a)} ≤
-      4 * s * H.linFam.prime ^ 2 := by
-    have hmul : g * ∑ b ∈ Sdiff, #{sd : ZMod H.linFam.prime × ZMod H.linFam.prime |
-          H.eval (σ, sd, lam) (phi b) = H.eval (σ, sd, lam) (phi a)} ≤
-        g * (4 * s * H.linFam.prime ^ 2) := by
-      rw [Finset.mul_sum]
-      refine (Finset.sum_le_card_nsmul Sdiff _ (4 * H.linFam.prime ^ 2) fun b hb => ?_).trans
-        (by
-          rw [smul_eq_mul]
-          exact (Nat.mul_le_mul_right _ ((card_filter_le _ _).trans hpop_card)).trans_eq (by ring))
-      have hbP := hpop_img b (mem_filter.mp hb).1
-      convert linearHash_sub_eq_const_le H.linFam.prime_isPrime H.linFam.four_mul_lt hg
-        H.linFam.range_le (H.evalInner_abs_le σ hbP) (H.evalInner_abs_le σ haP)
-        (mem_filter.mp hb).2 ((lam ⟨phi a, haP⟩).val - (lam ⟨phi b, hbP⟩).val) using 3
-      ext sd
-      simp only [mem_filter, mem_univ, true_and, H.eval_of_mem σ sd lam hbP,
-        H.eval_of_mem σ sd lam haP]
-      constructor <;> intro h <;> linarith
-    exact Nat.le_of_mul_le_mul_left hmul (by omega)
-  linarith
+      (by simpa only [smul_eq_mul] using
+        Nat.mul_le_mul_right s (H.popHash.bucket_le σExt (phi a) haP))
+  simp only [Finset.card_filter]
+  rw [Finset.sum_comm, ← Finset.sum_filter_add_sum_filter_not popSet
+    (fun b => H.evalInner σ (phi b) = H.evalInner σ (phi a))]
+  simp only [← Finset.card_filter]
+  refine (Nat.add_le_add (b := 65 * c * s * H.linFam.prime ^ 2)
+    (d := 4 * s * H.linFam.prime ^ 2) ?_ ?_).trans_eq (by ring)
+  · exact (Finset.sum_le_card_nsmul Ssame _ (H.linFam.prime ^ 2) fun _ _ =>
+      (card_filter_le _ _).trans_eq
+        (by simp only [card_univ, Fintype.card_prod, ZMod.card, sq])).trans
+      (by simpa only [smul_eq_mul] using Nat.mul_le_mul_right _ hsame_card)
+  · refine Nat.le_of_mul_le_mul_left
+      (?_ : g * _ ≤ g * (4 * s * H.linFam.prime ^ 2)) (by omega)
+    rw [Finset.mul_sum]
+    refine (Finset.sum_le_card_nsmul Sdiff _ (4 * H.linFam.prime ^ 2) fun b hb => ?_).trans
+      ((smul_eq_mul _ _).trans_le <|
+        (Nat.mul_le_mul_right _ ((card_filter_le _ _).trans hpop_card)).trans_eq (by ring))
+    have hbP := hpop_img b (mem_filter.mp hb).1
+    convert linearHash_sub_eq_const_le H.linFam.prime_isPrime H.linFam.four_mul_lt hg
+      H.linFam.range_le (H.evalInner_abs_le σ hbP) (H.evalInner_abs_le σ haP)
+      (mem_filter.mp hb).2 ((lam ⟨phi a, haP⟩).val - (lam ⟨phi b, hbP⟩).val) using 3
+    ext sd
+    simp only [mem_filter, mem_univ, true_and, H.eval_of_mem σ sd lam hbP,
+      H.eval_of_mem σ sd lam haP]
+    constructor <;> omega
 
 end Cslib.Algorithms.ThreeSum.RealToInt
