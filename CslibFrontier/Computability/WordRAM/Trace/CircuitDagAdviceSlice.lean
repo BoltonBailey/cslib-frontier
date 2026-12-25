@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortLeaves
+public import CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedGraph
+import CslibFrontier.Computability.WordRAM.Trace.CircuitDagConsumerOrder
 
 /-!
 # Advice-slice ranges of the augmented circuit DAG
@@ -48,6 +50,8 @@ computed on any slice, for instance on the empty one.
   `Dag.SortLeafSpec`.
 * `augmentedDagSlice_sameExcept`: two slices give the same nodes except for the substitution.
 * `augmentedDagSlice_cache_eq`: all slices give the same root and cache.
+* `augmentedDagSlice_cache_root`: at the root of every slice, the cache counts the gates of
+  `augmentedGraphCircuit`, and its argument slots and outputs are the consumers of that circuit.
 * `augmentedDagSlice_adviceSliceRange_eq`: all slices give the same gate and link ranges.
 * `adviceGateSliceRange_len_le`, `adviceLinkSliceRange_len_le`: the range of a window of `cnt`
   gates has at most `2 * cnt + 2` rows, and the range of a window of `cnt` argument slots at most
@@ -239,6 +243,28 @@ theorem augmentedDagSlice_cache_eq
   obtain ⟨hroot, hne, h₁, h₂⟩ := augmentedDagSlice_sameExcept emit addr sel cmp family alu
     w n t p pc dst adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂
   exact ⟨hroot, (cache_allGates_eq_of_subst_diff hne h₁ h₂).1⟩
+
+/-- **The root of every slice.** At the root of `augmentedDagSlice` on any slice of
+`advice.length` rows, the cache counts the gates of `augmentedGraphCircuit`, and its argument
+slots and outputs together are as many as the consumers of that circuit. -/
+theorem augmentedDagSlice_cache_root (s : Registers r)
+    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (h : WriterFits r (w + 1) n t)
+    (base : ℕ) (addrs vals : List ℕ) :
+    let D := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length base
+      addrs vals
+    let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h
+    D.cache.size D.root = C.size ∧
+      D.cache.arity D.root + D.cache.outputCount D.root =
+        (PairSweep.orderedConsumers C).length := by
+  obtain ⟨hroot, hcache⟩ := augmentedDagSlice_cache_eq emit addr sel cmp family alu w n t p s.pc
+    dst advice.length base 0 addrs vals (advice.map (·.1.val)) (advice.map (·.2.val))
+  have hcode := (augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst h).code
+  dsimp only [augmentedDag] at hcode ⊢
+  rw [hroot, hcache, (Dag.cache_valid _ _).1, (Dag.cache_valid _ _).2.1,
+    (Dag.cache_valid _ _).2.2, hcode, Circuit.length_code_fst,
+    ← List.length_map (f := PairSweep.rawConsumer _),
+    PairSweep.map_rawConsumer_orderedConsumers]
+  simp [Circuit.code]
 
 /-- All slices give `augmentedDagSlice` the same gate and link ranges, for every `subIdx`. -/
 theorem augmentedDagSlice_adviceSliceRange_eq
