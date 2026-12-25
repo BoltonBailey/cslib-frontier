@@ -153,6 +153,14 @@ theorem sound_max {r₁ r₂ : PrevResult} {x₁ x₂ : Option ℕ}
     (h₁ : r₁.Sound x₁) (h₂ : r₂.Sound x₂) : (r₁.max r₂).Sound (Max.max x₁ x₂) := by
   cases r₁ <;> cases r₂ <;> simp_all [Sound, max]
 
+/-- `PrevResult.max` is associative. -/
+theorem max_assoc (a b c : PrevResult) : (a.max b).max c = a.max (b.max c) := by
+  cases a <;> cases b <;> cases c <;> simp [max, Nat.max_assoc]
+
+/-- A miss is a left identity of `PrevResult.max`. -/
+theorem miss_max (a : PrevResult) : miss.max a = a := by
+  cases a <;> rfl
+
 /-- Searching the right part first either produces a translated hit, exhausts the
 budget, or passes the remaining budget to the left part. -/
 theorem sound_fallback {off : ℕ} {r : PrevResult × ℕ} {x y : Option ℕ}
