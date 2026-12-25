@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.Classes.PH.Reduction -- shake: keep
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
+import CslibFrontier.Computability.Complexity.Problems.Graph.Decoder
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -826,12 +827,8 @@ theorem NP_inter_coAM_subset_LowP_two : NP encBits ∩ coAM encBits ⊆ LowP 2 :
     AM_subset_PiP_two (NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM hA_np hA_coam _ hBc_np)
   exact mem_SigmaP_of_exists (by omega : 1 ≤ 2) (compl_mem_PiP_iff.mp hBc_pi) p
 
-private def decoderGraph : Decoder encGraph :=
-  (Decoder.pair (Decoder.list .nat) (Decoder.list (Decoder.pair .nat .nat))).map
-    (fun p => ⟨p.1, p.2⟩) (fun G => (G.vertices, G.edges)) (fun _ => rfl) (fun _ => rfl)
-
 private def decoderGraphIsomorphism : Decoder encGraphIsomorphism :=
-  (Decoder.pair decoderGraph decoderGraph).map
+  (Decoder.pair Graph.decoder Graph.decoder).map
     (fun p => ⟨p.1, p.2⟩) (fun x => (x.first, x.second)) (fun _ => rfl) (fun _ => rfl)
 
 /-- **Graph isomorphism lies in `Low₂`** [Schöning, Corollary 4.5, p. 321][Schoening1988]: the

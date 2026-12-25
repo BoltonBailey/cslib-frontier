@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
 import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.NPComplete
 import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs
+import CslibFrontier.Computability.Complexity.Problems.Graph.Decoder
 import CslibFrontier.Computability.Complexity.Problems.SuccinctCircuitValue
 import CslibFrontier.Computability.Complexity.Problems.SuccinctGraph
 import CslibFrontier.Computability.Complexity.Problems.ThreeDimensionalMatching
@@ -21,8 +22,9 @@ import CslibFrontier.Init
 /-!
 # Graph, CSP, 3DM, 3-Partition, Succinct Circuit/Graph, and USTCON Concrete Witnesses
 
-Consolidated concrete witnesses for Unique CSP, Circle 1-2 Domination, 3DM, 3-Partition,
-Succinct Circuit Value, Succinct Graph Connectivity / `st`-Connectivity, and USTCON UTS.
+Consolidated concrete witnesses for Unique CSP, Circle 1-2 Domination, `Graph.decoder`, 3DM,
+3-Partition, Succinct Circuit Value, Succinct Graph Connectivity / `st`-Connectivity, and
+USTCON UTS.
 -/
 
 set_option linter.privateModule false
@@ -628,3 +630,30 @@ example : ∃ h : inst2Accept.WellFormed,
   decide
 
 end CslibFrontierTests.Computability.Complexity.Problems.SuccinctCVP
+
+namespace CslibFrontierTests.Computability.Complexity.Problems.Graph.Decoder
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-- Canonical round-trip decoding on empty, simple, and noisy (duplicate vertices, self-loop,
+undeclared endpoint) encoded graphs. -/
+example :
+    let gEmpty : Graph := ⟨[], []⟩
+    let gEdge : Graph := ⟨[0, 1], [(0, 1)]⟩
+    let gNoisy : Graph := ⟨[0, 0, 1], [(0, 1), (0, 0), (1, 99)]⟩
+    Graph.decoder.decode (encGraph gEmpty) = gEmpty ∧
+      Graph.decoder.decode (encGraph gEdge) = gEdge ∧
+      Graph.decoder.decode (encGraph gNoisy) = gNoisy :=
+  ⟨Graph.decoder.decode_enc _, Graph.decoder.decode_enc _, Graph.decoder.decode_enc _⟩
+
+/-- `Graph.decoder` integrates with `fun_prop` for direct decoding and downstream graph
+operations. -/
+example :
+    ComputableInPolyTime Graph.decoder.decode encBits encGraph ∧
+      ComputableInPolyTime (fun w : List Bool => (Graph.decoder.decode w).vertices)
+        encBits (encList encNat) ∧
+      ComputableInPolyTime (fun p : List Bool × ℕ => (Graph.decoder.decode p.1).adjBool p.2 0)
+        (encProd encBits encNat) encBool := by
+  refine ⟨?_, ?_, ?_⟩ <;> fun_prop
+
+end CslibFrontierTests.Computability.Complexity.Problems.Graph.Decoder
