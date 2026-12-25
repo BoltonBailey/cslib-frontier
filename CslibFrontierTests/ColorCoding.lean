@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Parameterized.Clique
+import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding.Derandomized
 import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding.Randomized
 import CslibFrontier.Foundations.Combinatorics.ColoringCount
 
@@ -20,8 +21,9 @@ Concrete instances of `LongPath` and `ColorfulPath` on the path `0 - 1 - 2 - 3`:
 decider accepts a colorful coloring and rejects a coloring with repeated colors, both evaluated by
 `decide`; edge cases `k = 0`, `k` above the number of vertices, and colors at least `k`; randomized
 color coding (`ColorCoding.anyMaskOfCard`, `ColorCoding.singleTrial`, `ColorCoding.randDecider`,
-`LongPath_solvesWithErrorInExpTime_rp`) across the `module` boundary; and the resource
-consequences: an exponent at least `1`, and `FPT` for a larger parameter.
+`LongPath_solvesWithErrorInExpTime_rp`) across the `module` boundary; the resource
+consequences: an exponent at least `1`, and `FPT` for a larger parameter; and the deterministic
+decider `longPathBool` on yes- and no-instances.
 -/
 
 namespace CslibFrontierTests.ColorCoding
@@ -245,5 +247,42 @@ example : ∃ (δ : ℝ) (e c : ℕ) (clock : LongPathInstance → ℕ) (k : ℕ
     exists_ptm_of_solvesWithErrorInTimeO (fun _ => by positivity) h
   exact ⟨δ, e, c, clock, k, State, hfin, M, hclk,
     fun a ha => (hyes a ha).1, fun a ha => hno a ha⟩
+
+/-! ### Deterministic color coding -/
+
+/-- The star with center `0` and leaves `1`, `2`, `3`. -/
+private def K13 : Graph := ⟨[0, 1, 2, 3], [(0, 1), (0, 2), (0, 3)]⟩
+
+example : longPathBool ⟨P4, 4⟩ = true :=
+  (longPathBool_eq_true_iff _).2 ⟨[0, 1, 2, 3], P4_isVertexPath, rfl⟩
+
+example : longPathBool ⟨P4, 0⟩ = true := (longPathBool_eq_true_iff _).2 (mem_LongPath_zero P4)
+
+example : longPathBool ⟨P4, 5⟩ = false :=
+  Bool.eq_false_iff.2 fun h =>
+    not_mem_LongPath_of_lt (by decide) ((longPathBool_eq_true_iff _).1 h)
+
+-- The star has four vertices but no path through all of them.
+example : longPathBool ⟨K13, 4⟩ = false := Bool.eq_false_iff.2 fun h => by
+  obtain ⟨p, ⟨hnd, hV, hch⟩, hlen⟩ := (longPathBool_eq_true_iff _).1 h
+  obtain ⟨a, b, c, d, rfl⟩ := List.length_eq_four.1 hlen
+  simp only [List.isChain_cons_cons, List.isChain_singleton, and_true,
+    ← Graph.adjBool_eq_true_iff] at hch
+  exact (by decide : ∀ a ∈ K13.vertices, ∀ b ∈ K13.vertices, ∀ c ∈ K13.vertices,
+      ∀ d ∈ K13.vertices, [a, b, c, d].Nodup → ¬(K13.adjBool a b = true ∧
+        K13.adjBool b c = true ∧ K13.adjBool c d = true))
+    a (hV a (by simp)) b (hV b (by simp)) c (hV c (by simp)) d (hV d (by simp)) hnd hch
+
+-- Any perfect hash family suffices: the identity coloring alone is one for two positions.
+example : (⟨P2, 2⟩ : LongPathInstance) ∈ LongPath :=
+  (mem_LongPath_iff_of_isPerfectHashFamily (P := {id})
+    fun _ _ => ⟨id, Finset.mem_singleton_self _, Function.injective_id.injOn⟩).2
+    ⟨id, Finset.mem_singleton_self _, (colorfulPathBool_eq_true_iff _).1 (by decide)⟩
+
+example : ∃ δ : ℝ, 1 ≤ δ ∧ DecidableInExpTime LongPath encLongPath LongPathInstance.target δ :=
+  let ⟨δ, h⟩ := LongPath_decidableInExpTime
+  ⟨max δ 1, le_max_right _ _, h.mono (le_max_left _ _)⟩
+
+example : LongPath ∈ FPT encLongPath (·.target) := LongPath_mem_FPT
 
 end CslibFrontierTests.ColorCoding

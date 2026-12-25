@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Two
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PrimeSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
@@ -101,7 +101,7 @@ private def roabpPrimeBound (n w δ : ℕ) : ℕ :=
 Bertrand window `[2 n² w⁸ + δ + 1, 2 (2 n² w⁸ + δ + 1)]`. -/
 private def computeROABPPrime (n w δ : ℕ) : ℕ :=
   let b := roabpPrimeBound n w δ
-  ((List.range (2 * b + 1)).find? fun q => decide (b ≤ q) && decide q.Prime).getD 0
+  Cslib.leastPrimeIn b (2 * b)
 
 /-- One extension round for parameter lists over `0, …, p - 1`: keep the empty list and prepend
 every `x < p` to every list in `acc`. -/
@@ -135,19 +135,9 @@ def genROABPHittingSet (n w δ : ℕ) : List (List ℕ) :=
 /-! ### Correctness and exact bridge to `roabpHittingSet` -/
 
 private theorem computeROABPPrime_eq_roabpPrime (n w δ : ℕ) :
-    computeROABPPrime n w δ = roabpPrime n w δ := by
-  have hpred : (decide (roabpPrimeBound n w δ ≤ roabpPrime n w δ) &&
-      decide (roabpPrime n w δ).Prime) = true := by
-    simp [roabpPrimeBound, lt_roabpPrime, roabpPrime_prime]
-  rcases hfind : (List.range (2 * roabpPrimeBound n w δ + 1)).find?
-      (fun q => decide (roabpPrimeBound n w δ ≤ q) && decide q.Prime) with _ | q
-  · exact absurd (List.find?_eq_none.1 hfind _
-      (List.mem_range.2 (Nat.lt_succ_of_le (roabpPrime_le n w δ)))) (by simp [hpred])
-  · obtain ⟨hq, i, hi, rfl, hmin⟩ := List.find?_eq_some_iff_getElem.1 hfind
-    simp only [computeROABPPrime, hfind, Option.getD_some, List.getElem_range,
-      Bool.and_eq_true, decide_eq_true_eq] at hq hmin ⊢
-    exact le_antisymm (not_lt.1 fun hlt => absurd (hmin _ hlt) (by simp [hpred]))
-      (roabpPrime_le_of_prime hq.2 hq.1)
+    computeROABPPrime n w δ = roabpPrime n w δ :=
+  Cslib.leastPrimeIn_eq_of_least (roabpPrime_prime n w δ) (lt_roabpPrime n w δ)
+    (roabpPrime_le n w δ) fun _ hq hlt => roabpPrime_le_of_prime hq hlt
 
 private theorem mem_levelListsStep {p : ℕ} {acc : List (List ℕ)} {a : List ℕ} :
     a ∈ levelListsStep p acc ↔ a = [] ∨ ∃ x < p, ∃ as ∈ acc, a = x :: as := by
@@ -252,10 +242,8 @@ private theorem computableInPolyTime_computeROABPPrime {α : Type} {encIn : α �
     {n w δ : α → ℕ} (hn : ComputableInPolyTime n encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary) (hδ : ComputableInPolyTime δ encIn encUnary) :
     ComputableInPolyTime (fun x => computeROABPPrime (n x) (w x) (δ x)) encIn encUnary := by
-  have : ComputableInPolyTime (fun p : α × ℕ => decide p.2.Prime)
-      (encProd encIn encUnary) encBool :=
-    ComputableInPolyTime.unary_decide_prime.comp (.snd _ _)
-  polytime [computeROABPPrime, roabpPrimeBound]
+  unfold computeROABPPrime roabpPrimeBound
+  exact ComputableInPolyTime.unary_leastPrimeIn (by polytime) (by polytime)
 
 /-- Capped extension round for `levelListsList`: keeps at most `N` lists so every intermediate
 iterate has polynomially bounded encoded size in `(p, N)`. -/
