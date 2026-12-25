@@ -78,9 +78,9 @@ variable {N : STNU V K G} {Ω : Set (K → G)} {r : Reaction}
 
 private theorem isDynamicallyControllable_of_not_hasSRNLoop [Finite V] (hN : N.WellFormed)
     (h : ¬ N.HasSRNLoop r) : N.IsDynamicallyControllable r := by
-  cases r with
-  | delayed => exact (isDynamicallyControllable_iff_not_hasSRNLoop hN).mpr h
-  | instantaneous => exact (isDynamicallyControllable_instantaneous_iff hN).mpr h
+  cases r
+  · exact (isDynamicallyControllable_iff_not_hasSRNLoop hN).mpr h
+  · exact (isDynamicallyControllable_instantaneous_iff hN).mpr h
 
 /-- **Only extreme durations matter**: if the durations are known to form a situation in a set that
 is extremal-closed ([CairoRizzi2017][CairoRizzi2017], Definition 2) and not empty, this does not
@@ -88,11 +88,10 @@ make the network easier to control. This generalizes the second half of their Co
 `isDynamicallyControllableOn_extremes_iff`. -/
 theorem isDynamicallyControllableOn_iff [Finite V] [DecidableEq K] (hN : N.WellFormed)
     (hΩ : N.IsExtremalClosed Ω) (hne : Ω.Nonempty) :
-    N.IsDynamicallyControllableOn Ω r ↔ N.IsDynamicallyControllable r := by
-  refine ⟨fun h => ?_, fun h =>
-    (isDynamicallyControllableOn_setOf_isSituation.mpr h).mono hΩ.isSituation⟩
-  exact isDynamicallyControllable_of_not_hasSRNLoop hN fun hl =>
-    not_isDynamicallyControllableOn_of_hasSRNLoop hN hΩ hne hl h
+    N.IsDynamicallyControllableOn Ω r ↔ N.IsDynamicallyControllable r :=
+  ⟨fun h => isDynamicallyControllable_of_not_hasSRNLoop hN fun hl =>
+      not_isDynamicallyControllableOn_of_hasSRNLoop hN hΩ hne hl h,
+    fun h => (isDynamicallyControllableOn_setOf_isSituation.mpr h).mono hΩ.isSituation⟩
 
 omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] in
 /-- The situations in which every duration is least or greatest form an extremal-closed set. -/
@@ -124,14 +123,15 @@ known to form a situation in an extremal-closed set that is not empty. -/
 theorem isDynamicallyControllableRevealing_iff [Finite V] [DecidableEq K] {ρ : K → G → G}
     (hN : N.WellFormed) (hΩ : N.IsExtremalClosed Ω) (hne : Ω.Nonempty)
     (hρ : ∀ ω ∈ Ω, ∀ k, N.lower k ≤ ρ k (ω k) ∧ ρ k (ω k) ≤ ω k) :
-    N.IsDynamicallyControllableRevealing ρ Ω r ↔ N.IsDynamicallyControllable r := by
-  refine ⟨fun h => ?_, fun h => ?_⟩
-  swap
-  · obtain ⟨σ, hv, hd⟩ := (isDynamicallyControllableOn_iff hN hΩ hne).mpr h
-    exact ⟨σ, hv, hd.revealing hv.follows
-      (fun ω h k => (hN.lower_pos k).trans_le (hΩ.isSituation ω h k).1) fun ω h k => (hρ ω h k).2⟩
-  exact isDynamicallyControllable_of_not_hasSRNLoop hN fun hl =>
-    not_isDynamicallyControllableRevealing_of_hasSRNLoop hN hΩ hne (fun ω h k => (hρ ω h k).1) hl h
+    N.IsDynamicallyControllableRevealing ρ Ω r ↔ N.IsDynamicallyControllable r :=
+  ⟨fun h => isDynamicallyControllable_of_not_hasSRNLoop hN fun hl =>
+      not_isDynamicallyControllableRevealing_of_hasSRNLoop hN hΩ hne (fun ω h k => (hρ ω h k).1)
+        hl h,
+    fun h =>
+      let ⟨σ, hv, hd⟩ := (isDynamicallyControllableOn_iff hN hΩ hne).mpr h
+      ⟨σ, hv, hd.revealing hv.follows
+        (fun ω h k => (hN.lower_pos k).trans_le (hΩ.isSituation ω h k).1)
+        fun ω h k => (hρ ω h k).2⟩⟩
 
 /-! ### Examples -/
 
@@ -151,15 +151,13 @@ controllable. -/
 private theorem announce_not_isDynamicallyControllable :
     ¬ announce.IsDynamicallyControllable := by
   rw [isDynamicallyControllable_iff_not_hasSRNLoop announce_wellFormed, not_not]
-  refine ⟨0, [⟨0, .lower 0, 1, 1⟩, ⟨1, .ordinary, -1, 2⟩, ⟨2, .ordinary, 1, 1⟩,
+  exact ⟨0, [⟨0, .lower 0, 1, 1⟩, ⟨1, .ordinary, -1, 2⟩, ⟨2, .ordinary, 1, 1⟩,
     ⟨1, .upper 0, -3, 0⟩], ⟨rfl, .lower (N := announce) 0, rfl, .requirement rfl,
       rfl, .requirement rfl, rfl, .upper (N := announce) 0, rfl⟩,
     ⟨[⟨0, .ordinary, 1 + -1, 2⟩, ⟨2, .ordinary, 1, 1⟩, ⟨1, .upper 0, -3, 0⟩],
       .single ⟨[], ⟨[_, _], [_]⟩, [_, _],
-        ⟨_, rfl, .lowerCase _ _ _ _ _ _ (by simp [Reaction.Guard])
-          fun _ => by decide⟩, rfl, rfl⟩,
-      by simp⟩, ?_⟩
-  simp [ArcGraph.walkWeight, edgeGraph]
+        ⟨_, rfl, .lowerCase _ _ _ _ _ _ (by simp [Reaction.Guard]) fun _ => by decide⟩, rfl, rfl⟩,
+      by simp⟩, by simp [ArcGraph.walkWeight, edgeGraph]⟩
 
 /-- Hence it is not if only the durations 1 and 3 can occur. -/
 private example : ¬ announce.IsDynamicallyControllableOn
@@ -183,7 +181,8 @@ private example : announce.IsDynamicallyControllableRevealing (fun _ _ => -1)
     fun ω₁ h₁ ω₂ _ x hx h => ?_⟩
   · obtain rfl := Subsingleton.elim k 0
     simp [announce]
-  · fin_cases i <;> fin_cases j <;> simp [announce]; norm_cast
+  · fin_cases i <;> fin_cases j <;> simp [announce]
+    norm_cast
   · have h0 : 1 ≤ ω₁ 0 := (h₁ 0).1
     fin_cases x
     · rfl
@@ -196,10 +195,10 @@ private example : announce.IsDynamicallyControllableRevealing (fun _ _ => -1)
 
 /-- The set must be extremal-closed: if only the duration 2 can occur, the network is
 controllable. -/
-private example : announce.IsDynamicallyControllableOn {fun _ => 2} := by
-  refine ⟨fun _ => ![0, 2, 1], ⟨?_, ?_⟩, fun _ _ _ _ _ _ _ => rfl⟩
-  · rintro ω rfl; decide
-  · rintro ω rfl; decide
+private example : announce.IsDynamicallyControllableOn {fun _ => 2} :=
+  ⟨fun _ => ![0, 2, 1],
+    ⟨fun _ h => h ▸ by decide, fun _ _ => by decide⟩,
+    fun _ _ _ _ _ _ _ => rfl⟩
 
 /-- The set must not be empty. -/
 private example : announce.IsDynamicallyControllableOn ∅ :=

@@ -82,9 +82,8 @@ theorem Generates.of_rules {P : Edge V K G → Prop} (hE : ∀ e, N.HasEdge e �
     (hR : ∀ {es e}, N.Rule r es e → (∀ e ∈ es, P e) → P e) {l : Option K} {u v : V} {w : G}
     (h : N.Generates r l u v w) : P ⟨u, l.elim .ordinary .upper, w, v⟩ := by
   obtain ⟨es, hw, ht⟩ := h
-  have := (isWalk_of_reflTransGen_transforms hR ht (hw.mono fun e he => hE e (hw.mem e he))).2.2 _
-    (.head _)
-  cases l <;> exact this
+  cases l <;> exact (isWalk_of_reflTransGen_transforms hR ht
+    (hw.mono fun e he => hE e (hw.mem e he))).2.2 _ (.head _)
 
 private theorem transforms_append {as as' bs bs' : List (Edge V K G)}
     (ha : Relation.ReflTransGen (N.Transforms r) as as')
@@ -110,31 +109,30 @@ theorem Generates.upper (k : K) :
 /-- An ordinary edge composes with an edge that follows it. -/
 theorem Generates.comp {l : Option K} {d e f : V} {v w : G} (h₁ : N.Generates r none d e v)
     (h₂ : N.Generates r l e f w) (hd : r = .delayed → ∀ k, l = some k → d ≠ N.tgt k) :
-    N.Generates r l d f (v + w) := by
-  obtain ⟨es₁, p₁, t₁⟩ := h₁
-  obtain ⟨es₂, p₂, t₂⟩ := h₂
-  refine ⟨es₁ ++ es₂, p₁.append p₂, (transforms_append t₁ t₂).tail (transforms_of_rule ?_)⟩
-  cases l with
-  | none => exact .noCase ..
-  | some k => exact .upperCase _ _ _ _ _ _ fun hr => hd hr k rfl
+    N.Generates r l d f (v + w) :=
+  let ⟨es₁, p₁, t₁⟩ := h₁
+  let ⟨es₂, p₂, t₂⟩ := h₂
+  ⟨es₁ ++ es₂, p₁.append p₂, (transforms_append t₁ t₂).tail <| transforms_of_rule <|
+    match l with
+    | none => .noCase ..
+    | some k => .upperCase _ _ _ _ _ _ fun hr => hd hr k rfl⟩
 
 /-- A lower-case edge composes with a short enough edge that follows it. -/
 theorem Generates.lower {l : Option K} {k : K} {f : V} {w : G}
     (h : N.Generates r l (N.tgt k) f w) (hw : r.Guard w)
     (hl : ∀ j, l = some j → N.tgt j ≠ N.tgt k) (hf : r = .delayed → N.tgt k ≠ f) :
-    N.Generates r l (N.act k) f (N.lower k + w) := by
-  obtain ⟨es, p, t⟩ := h
-  refine ⟨_ :: es, ⟨rfl, .lower k, p⟩, .tail
-    (transforms_append (as := [_]) .refl t) (transforms_of_rule ?_)⟩
-  cases l with
-  | none => exact .lowerCase _ _ _ _ _ _ hw hf
-  | some j => exact .crossCase _ _ _ _ _ _ _ hw (hl j rfl) hf
+    N.Generates r l (N.act k) f (N.lower k + w) :=
+  let ⟨es, p, t⟩ := h
+  ⟨_ :: es, ⟨rfl, .lower k, p⟩, (transforms_append (as := [_]) .refl t).tail <|
+    transforms_of_rule <| match l with
+    | none => .lowerCase _ _ _ _ _ _ hw hf
+    | some j => .crossCase _ _ _ _ _ _ _ hw (hl j rfl) hf⟩
 
 /-- The label of a long enough upper-case edge can be removed. -/
 theorem Generates.unlabel {k : K} {d a : V} {z : G} (h : N.Generates r (some k) d a z)
-    (hz : -N.lower k ≤ z) : N.Generates r none d a z := by
-  obtain ⟨es, p, t⟩ := h
-  exact ⟨es, p, t.tail (transforms_of_rule (.labelRemoval _ _ _ _ hz))⟩
+    (hz : -N.lower k ≤ z) : N.Generates r none d a z :=
+  let ⟨es, p, t⟩ := h
+  ⟨es, p, t.tail (transforms_of_rule (.labelRemoval _ _ _ _ hz))⟩
 
 /-- Edges closed under the rules, each up to a shorter edge with the same label and endpoints. -/
 private structure Closed (N : STNU V K G) (E : Option K → V → V → G → Prop) : Prop where
@@ -188,23 +186,20 @@ private theorem Path.mono {E' : Option K → V → V → G → Prop} {S' : Set K
 /-- Without semi-reducible negative loops, every loop of generated edges is nonnegative. -/
 private theorem Path.nonneg (hN : ¬ N.HasSRNLoop r) {u : V} {w : G}
     (p : Path (N.Generates r) S u u w) : 0 ≤ w := by
-  have key : ∀ {u v : V} {w : G}, Path (N.Generates r) S u v w → ∃ es es',
+  have key {u v : V} {w : G} (p : Path (N.Generates r) S u v w) : ∃ es es',
       (edgeGraph V K G).IsWalk N.HasEdge u v es ∧
       Relation.ReflTransGen (N.Transforms r) es es' ∧
       (∀ e ∈ es', ∀ k, e.label ≠ .lower k) ∧ (edgeGraph V K G).walkWeight es ≤ w := by
-    intro u v w p
     induction p with
     | nil h => exact ⟨[], [], rfl, .refl, by simp, by simpa⟩
     | @cons l u v y w w' w'' e _ _ hw ih =>
       obtain ⟨es, p, t⟩ := e
       obtain ⟨fs, fs', q, s, hf, hw'⟩ := ih
       have hes : (edgeGraph V K G).walkWeight es = w := by
-        have := (isWalk_of_reflTransGen_transforms (P := fun _ => True) (fun _ _ => trivial) t
-          (p.mono fun _ _ => trivial)).2.1
-        simpa [edgeGraph] using this.symm
-      refine ⟨es ++ fs, _ :: fs', p.append q, transforms_append t s, ?_, ?_⟩
-      · intro e he k
-        rcases List.mem_cons.mp he with rfl | he
+        simpa [edgeGraph] using (isWalk_of_reflTransGen_transforms (P := fun _ => True)
+          (fun _ _ => trivial) t (p.mono fun _ _ => trivial)).2.1.symm
+      refine ⟨es ++ fs, _ :: fs', p.append q, transforms_append t s, fun e he k => ?_, ?_⟩
+      · rcases List.mem_cons.mp he with rfl | he
         · cases l <;> simp [label]
         · exact hf e he k
       · rw [ArcGraph.walkWeight_append, hes]
@@ -221,19 +216,18 @@ private theorem Path.nonneg (hN : ¬ N.HasSRNLoop r) {u : V} {w : G}
 negative loop. -/
 theorem hasSRNLoop_of_transGen {u : V} (h : Relation.TransGen (N.NegEdge r) u u) :
     N.HasSRNLoop r := by
-  have key : ∀ {v}, Relation.TransGen (N.NegEdge r) u v →
+  have key {v} (h : Relation.TransGen (N.NegEdge r) u v) :
       ∃ w < 0, Path (N.Generates r) Set.univ u v w := by
-    intro v h
     induction h with
     | single h =>
-      obtain ⟨l, w, hw, h⟩ := h
-      exact ⟨w, hw, .single h fun k _ => Set.mem_univ k⟩
+      obtain ⟨_, w, hw, h⟩ := h
+      exact ⟨w, hw, .single h fun _ _ => Set.mem_univ _⟩
     | tail _ h ih =>
-      obtain ⟨l, w, hw, h⟩ := h
+      obtain ⟨_, w, hw, h⟩ := h
       obtain ⟨w', hw', p⟩ := ih
-      exact ⟨w' + w, add_neg hw' hw, p.append (.single h fun k _ => Set.mem_univ k)⟩
+      exact ⟨w' + w, add_neg hw' hw, p.append (.single h fun _ _ => Set.mem_univ _)⟩
   by_contra hN
-  obtain ⟨w, hw, p⟩ := key h
+  obtain ⟨_, hw, p⟩ := key h
   exact hw.not_ge (p.nonneg hN)
 
 /-- **Reduction.** A path of nonpositive length that leaves a contingent time-point, without the
@@ -243,41 +237,36 @@ private theorem Path.reduce (hE : N.Closed E) (hN : N.WellFormed) {k : K}
     (hloop : ∀ {w}, Path E S (N.tgt k) (N.tgt k) w → 0 ≤ w) (hk : k ∉ S)
     {v : V} {L : G} (p : Path E S (N.tgt k) v L) (hL : L ≤ 0) (hv : N.tgt k ≠ v) :
     Path E S (N.act k) v (N.lower k + L) := by
-  have hk' : ∀ {l : Option K}, (∀ j, l = some j → j ∈ S) →
-      ∀ j, l = some j → N.tgt k ≠ N.tgt j := fun hl j hj h =>
-    hk (hN.tgt_injective h ▸ hl j hj)
-  have key : ∀ {u : V} {L : G}, Path E S u v L →
+  have hk' {l : Option K} (hl : ∀ j, l = some j → j ∈ S) (j : K) (hj : l = some j) :
+      N.tgt k ≠ N.tgt j := fun h => hk (hN.tgt_injective h ▸ hl j hj)
+  suffices ∀ {u L}, Path E S u v L →
       (u = N.tgt k → L ≤ 0 → Path E S (N.act k) v (N.lower k + L)) ∧
       (∀ l w, E l (N.tgt k) u w → (∀ j, l = some j → j ∈ S) → w + L ≤ 0 →
-        Path E S (N.act k) v (N.lower k + (w + L))) := by
-    clear p hL
-    intro u L p
-    have step : ∀ {l u w L}, E l (N.tgt k) u w → (∀ j, l = some j → j ∈ S) → w ≤ 0 →
-        N.tgt k ≠ u → Path E S u v L → Path E S (N.act k) v (N.lower k + (w + L)) := by
-      intro l u w L h hl hw hu p
-      obtain ⟨w', hw', h'⟩ := hE.lower h hw (fun j hj => (hk' hl j hj).symm) hu
-      exact .cons h' hl p (by grind)
-    induction p with
-    | nil h₀ =>
-      exact ⟨fun h => absurd h.symm hv, fun l w h hl hw => step h hl (by grind) hv (.nil h₀)⟩
-    | @cons l' u u' y w' L₂ L₃ h' hl' p hL ih =>
-      have hA : u = N.tgt k → L₃ ≤ 0 → Path E S (N.act k) y (N.lower k + L₃) := by
-        rintro rfl hw
-        exact ((ih hv step).2 l' w' h' hl' (hL.trans hw)).weaken (by grind)
-      refine ⟨hA, fun l w h hl hw => ?_⟩
-      rcases le_or_gt w 0 with hw0 | hw0
-      · by_cases hu : N.tgt k = u
-        · subst hu
-          have h0 := hloop (.single h hl)
-          exact (hA rfl (by grind)).weaken (by grind)
-        · exact step h hl hw0 hu (.cons h' hl' p hL)
-      · obtain ⟨w₁, hw₁, h₁⟩ : ∃ w₁ ≤ w, E none (N.tgt k) u w₁ := by
-          cases l with
-          | none => exact ⟨w, le_rfl, h⟩
-          | some j => exact hE.unlabel h (by have := hN.lower_pos j; grind)
-        obtain ⟨w₂, hw₂, h₂⟩ := hE.comp h₁ h' (hk' hl')
-        exact ((ih hv step).2 l' w₂ h₂ hl' (by grind)).weaken (by grind)
-  exact (key p).1 rfl hL
+        Path E S (N.act k) v (N.lower k + (w + L))) from (this p).1 rfl hL
+  clear p hL
+  intro u L q
+  have step {l u v w L} (h : E l (N.tgt k) u w) (hl : ∀ j, l = some j → j ∈ S) (hw : w ≤ 0)
+      (hu : N.tgt k ≠ u) (p : Path E S u v L) : Path E S (N.act k) v (N.lower k + (w + L)) :=
+    let ⟨_, hw', h'⟩ := hE.lower h hw (fun j hj => (hk' hl j hj).symm) hu
+    .cons h' hl p (by grind)
+  induction q with
+  | nil h₀ => exact ⟨fun h => absurd h.symm hv, fun _ _ h hl _ => step h hl (by grind) hv (.nil h₀)⟩
+  | @cons l' u u' y w' L₂ L₃ h' hl' p hL ih =>
+    have hA : u = N.tgt k → L₃ ≤ 0 → Path E S (N.act k) y (N.lower k + L₃) := fun hu hw =>
+      ((ih hv).2 l' w' (hu ▸ h') hl' (hL.trans hw)).weaken (by grind)
+    refine ⟨hA, fun l w h hl hw => ?_⟩
+    rcases le_or_gt w 0 with hw0 | hw0
+    · by_cases hu : N.tgt k = u
+      · subst hu
+        have := hloop (.single h hl)
+        exact (hA rfl (by grind)).weaken (by grind)
+      · exact step h hl hw0 hu (.cons h' hl' p hL)
+    · obtain ⟨w₁, hw₁, h₁⟩ : ∃ w₁ ≤ w, E none (N.tgt k) u w₁ :=
+        match l with
+        | none => ⟨w, le_rfl, h⟩
+        | some j => hE.unlabel h ((neg_nonpos.mpr (hN.lower_pos j).le).trans hw0.le)
+      obtain ⟨w₂, hw₂, h₂⟩ := hE.comp h₁ h' (hk' hl')
+      exact ((ih hv).2 l' w₂ h₂ hl' (by grind)).weaken (by grind)
 
 /-! ### Loops of ordinary and lower-case edges -/
 
@@ -293,44 +282,35 @@ private theorem LowerPath.append {u v y : V} {w w' : G} (p : N.LowerPath u v w)
     (q : N.LowerPath v y w') : N.LowerPath u y (w + w') := by
   induction p with
   | nil => simpa using q
-  | ordinary h _ ih => rw [add_assoc]; exact .ordinary h (ih q)
-  | lower k _ ih => rw [add_assoc]; exact .lower k (ih q)
+  | @ordinary _ _ _ w _ h _ ih => exact add_assoc w _ _ ▸ .ordinary h (ih q)
+  | lower k _ ih => exact add_assoc (N.lower k) _ _ ▸ .lower k (ih q)
 
 /-- A loop of ordinary and lower-case edges is nonnegative: started where the length so far is
 least, it would reduce to a negative loop of ordinary edges. -/
 private theorem LowerPath.nonneg (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) {u : V} {w : G}
     (p : N.LowerPath u u w) : 0 ≤ w := by
-  have red {k : K} {v : V} {L : G} (p : Path (N.Generates .delayed) ∅ (N.tgt k) v L) (hL : L ≤ 0)
-      (hv : N.tgt k ≠ v) := p.reduce closed_generates hN (Path.nonneg hS) (Set.notMem_empty k) hL hv
-  have key : ∀ {u v : V} {L : G}, N.LowerPath u v L → ∃ z L₁ L₂, L₁ + L₂ = L ∧ L₁ ≤ 0 ∧
+  have red {k : K} {v : V} {L : G} (p : Path (N.Generates .delayed) ∅ (N.tgt k) v L) (hL : L < 0) :=
+    p.reduce closed_generates hN (Path.nonneg hS) (Set.notMem_empty k) hL.le
+      fun h => hL.not_ge ((h ▸ p).nonneg hS)
+  have key {u v : V} {L : G} (p : N.LowerPath u v L) : ∃ z L₁ L₂, L₁ + L₂ = L ∧ L₁ ≤ 0 ∧
       Path (N.Generates .delayed) ∅ u z L₁ ∧ ∀ t b, b + L₂ ≤ 0 →
-        Path (N.Generates .delayed) ∅ v t b →
-        Path (N.Generates .delayed) ∅ z t (b + L₂) := by
-    intro u v L p
+        Path (N.Generates .delayed) ∅ v t b → Path (N.Generates .delayed) ∅ z t (b + L₂) := by
     induction p with
-    | nil u => exact ⟨u, 0, 0, by simp, le_rfl, .nil le_rfl, fun t b _ q => by simpa using q⟩
+    | nil u => exact ⟨u, 0, 0, by simp, le_rfl, .nil le_rfl, fun _ _ _ q => by simpa using q⟩
     | @ordinary u v y w w' h _ ih =>
-      obtain ⟨z, L₁, L₂, rfl, h₁, p₁, p₂⟩ := ih
+      obtain ⟨z, L₁, L₂, rfl, _, p₁, p₂⟩ := ih
       have e : Path (N.Generates .delayed) ∅ u v w := .single h (by simp)
       rcases le_or_gt (w + L₁) 0 with hw | hw
       · exact ⟨z, w + L₁, L₂, by grind, hw, e.append p₁, p₂⟩
-      · refine ⟨u, 0, w + (L₁ + L₂), by simp, le_rfl, .nil le_rfl, fun t b hb q => ?_⟩
-        exact (e.append (p₁.append (p₂ t b (by grind) q))).weaken (by grind)
+      · exact ⟨u, 0, w + (L₁ + L₂), by simp, le_rfl, .nil le_rfl, fun t b hb q =>
+          (e.append (p₁.append (p₂ t b (by grind) q))).weaken (by grind)⟩
     | @lower k y w' _ ih =>
-      obtain ⟨z, L₁, L₂, rfl, h₁, p₁, p₂⟩ := ih
-      have hx := hN.lower_pos k
+      obtain ⟨z, L₁, L₂, rfl, _, p₁, p₂⟩ := ih
+      have := hN.lower_pos k
       rcases le_or_gt (N.lower k + L₁) 0 with hw | hw
-      · refine ⟨z, N.lower k + L₁, L₂, by grind, hw, red p₁ h₁ ?_, p₂⟩
-        rintro rfl
-        have := p₁.nonneg hS
-        grind
-      · refine ⟨N.act k, 0, N.lower k + (L₁ + L₂), by simp, le_rfl, .nil le_rfl,
-          fun t b hb q => ?_⟩
-        have p₃ := p₁.append (p₂ t b (by grind) q)
-        refine (red p₃ (by grind) ?_).weaken (by grind)
-        rintro rfl
-        have := p₃.nonneg hS
-        grind
+      · exact ⟨z, N.lower k + L₁, L₂, by grind, hw, red p₁ (by grind), p₂⟩
+      · exact ⟨N.act k, 0, N.lower k + (L₁ + L₂), by simp, le_rfl, .nil le_rfl, fun t b hb q =>
+          (red (p₁.append (p₂ t b (by grind) q)) (by grind)).weaken (by grind)⟩
   by_contra hw
   obtain ⟨z, L₁, L₂, rfl, _, p₁, p₂⟩ := key p
   exact hw ((p₂ z L₁ (not_le.mp hw).le p₁).nonneg hS)
@@ -356,11 +336,10 @@ theorem exists_of_inf_ite_eq {ι : Type*} [Fintype ι] {p : ι → Prop} [Decida
     {g : ι → WithTop G} {w : G} (hg : (Finset.univ.inf fun i => if p i then g i else ⊤) = w) :
     ∃ i, p i ∧ g i = w := by
   rcases inf_eq_top_or fun i => if p i then g i else ⊤ with h | ⟨i, h⟩
-  · rw [h] at hg; exact absurd hg WithTop.top_ne_coe
-  · rw [h] at hg
-    by_cases hi : p i
-    · exact ⟨i, hi, by simpa [hi] using hg⟩
-    · simp [hi] at hg
+  · exact absurd (h ▸ hg) WithTop.top_ne_coe
+  · by_cases hi : p i
+    · exact ⟨i, hi, by simpa [hi] using h.symm.trans hg⟩
+    · simpa [hi] using h.symm.trans hg
 
 /-- One round of edge generation, keeping the shortest edge for each label and endpoints. The label
 `none` is ordinary and `some k` is upper-case. -/
@@ -400,26 +379,23 @@ private theorem table_antitone : Antitone (N.table) :=
 omit [IsOrderedAddMonoid G] in
 private theorem round_comp_le (T : Option K × V × V → WithTop G) {l : Option K} {d f : V}
     (hd : ∀ k, l = some k → d ≠ N.tgt k) (e : V) :
-    N.round T (l, d, f) ≤ T (none, d, e) + T (l, e, f) := by
-  refine (min_le_right _ _).trans ((min_le_left _ _).trans
-    ((Finset.inf_le (Finset.mem_univ e)).trans ?_))
-  rw [ite_eq_left hd]
+    N.round T (l, d, f) ≤ T (none, d, e) + T (l, e, f) :=
+  (min_le_right _ _).trans <| (min_le_left _ _).trans <|
+    (Finset.inf_le (Finset.mem_univ e)).trans (ite_eq_left hd).le
 
 omit [IsOrderedAddMonoid G] in
 private theorem round_lower_le (T : Option K × V × V → WithTop G) {l : Option K} {k : K} {f : V}
     (hw : T (l, N.tgt k, f) ≤ 0) (hl : ∀ j, l = some j → N.tgt j ≠ N.tgt k) (hf : N.tgt k ≠ f) :
-    N.round T (l, N.act k, f) ≤ N.lower k + T (l, N.tgt k, f) := by
-  refine (min_le_right _ _).trans ((min_le_right _ _).trans ((min_le_left _ _).trans
-    ((Finset.inf_le (Finset.mem_univ k)).trans ?_)))
-  rw [ite_eq_left ⟨rfl, hw, hl, hf⟩]
+    N.round T (l, N.act k, f) ≤ N.lower k + T (l, N.tgt k, f) :=
+  (min_le_right _ _).trans <| (min_le_right _ _).trans <| (min_le_left _ _).trans <|
+    (Finset.inf_le (Finset.mem_univ k)).trans (ite_eq_left ⟨rfl, hw, hl, hf⟩).le
 
 omit [IsOrderedAddMonoid G] in
 private theorem round_unlabel_le (T : Option K × V × V → WithTop G) {k : K} {d f : V}
     (hz : ((-N.lower k : G) : WithTop G) ≤ T (some k, d, f)) :
-    N.round T (none, d, f) ≤ T (some k, d, f) := by
-  refine (min_le_right _ _).trans ((min_le_right _ _).trans ((min_le_right _ _).trans
-    ((Finset.inf_le (Finset.mem_univ k)).trans ?_)))
-  rw [ite_eq_left ⟨rfl, hz⟩]
+    N.round T (none, d, f) ≤ T (some k, d, f) :=
+  (min_le_right _ _).trans <| (min_le_right _ _).trans <| (min_le_right _ _).trans <|
+    (Finset.inf_le (Finset.mem_univ k)).trans (ite_eq_left ⟨rfl, hz⟩).le
 
 omit [IsOrderedAddMonoid G] in
 /-- Every edge of a round is an old one or comes from a rule. -/
@@ -431,15 +407,11 @@ private theorem round_cases {T : Option K × V × V → WithTop G} {l : Option K
       N.tgt k ≠ f ∧ N.lower k + T (l, N.tgt k, f) = w) ∨
     ∃ k, l = none ∧ ((-N.lower k : G) : WithTop G) ≤ T (some k, d, f) ∧ T (some k, d, f) = w := by
   simp only [round] at h
-  rcases min_choice (T (l, d, f)) _ with h' | h' <;> rw [h'] at h
+  rcases (min_choice _ _).imp (· ▸ h) (· ▸ h) with h | h
   · exact .inl h
-  rcases min_choice (Finset.univ.inf fun e => if ∀ k, l = some k → d ≠ N.tgt k then
-    T (none, d, e) + T (l, e, f) else ⊤) _ with h' | h' <;> rw [h'] at h
-  · obtain ⟨e, h₁, h₂⟩ := exists_of_inf_ite_eq h
-    exact .inr (.inl ⟨e, h₁, h₂⟩)
-  rcases min_choice (Finset.univ.inf fun k => if N.act k = d ∧ T (l, N.tgt k, f) ≤ 0 ∧
-    (∀ j, l = some j → N.tgt j ≠ N.tgt k) ∧ N.tgt k ≠ f then N.lower k + T (l, N.tgt k, f)
-    else ⊤) _ with h' | h' <;> rw [h'] at h
+  rcases (min_choice _ _).imp (· ▸ h) (· ▸ h) with h | h
+  · exact .inr (.inl (exists_of_inf_ite_eq h))
+  rcases (min_choice _ _).imp (· ▸ h) (· ▸ h) with h | h
   · obtain ⟨k, ⟨h₁, h₂, h₃, h₄⟩, h₅⟩ := exists_of_inf_ite_eq h
     exact .inr (.inr (.inl ⟨k, h₁, h₂, h₃, h₄, h₅⟩))
   · obtain ⟨k, ⟨h₁, h₂⟩, h₃⟩ := exists_of_inf_ite_eq h
@@ -448,27 +420,24 @@ private theorem round_cases {T : Option K × V × V → WithTop G} {l : Option K
 omit [IsOrderedAddMonoid G] in
 private theorem generates_of_table : ∀ n {l : Option K} {u v : V} {w : G},
     N.table n (l, u, v) = w → N.Generates .delayed l u v w
-  | 0, none, u, v, w, h => .requirement h
-  | 0, some k, u, v, w, h => by
+  | 0, none, _, _, _, h => .requirement h
+  | 0, some k, _, _, _, h => by
     simp only [table] at h
     split at h
     · rename_i h'
       obtain ⟨rfl, rfl⟩ := h'
-      obtain rfl := WithTop.coe_injective h
-      exact .upper k
+      exact WithTop.coe_injective h ▸ .upper k
     · exact absurd h WithTop.top_ne_coe
-  | n + 1, l, u, v, w, h => by
+  | n + 1, _, _, _, _, h => by
     have ih := @generates_of_table n
     rcases round_cases h with h | ⟨e, hd, h⟩ | ⟨k, rfl, h0, hl, hf, h⟩ | ⟨k, rfl, hz, h⟩
     · exact ih h
-    · obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp h
+    · obtain ⟨_, _, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp h
       exact (ih ha.symm).comp (ih hb.symm) fun _ => hd
-    · obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp h
+    · obtain ⟨_, _, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp h
       obtain rfl := WithTop.coe_injective ha
-      rw [← hb] at h0
-      exact (ih hb.symm).lower (WithTop.coe_le_coe.mp h0) hl fun _ => hf
-    · rw [h] at hz
-      exact (ih h).unlabel (by exact_mod_cast hz)
+      exact (ih hb.symm).lower (WithTop.coe_le_coe.mp (hb ▸ h0)) hl fun _ => hf
+    · exact (ih h).unlabel (by exact_mod_cast h ▸ hz)
 
 /-- The edge `s` of length `w` was generated from the edge `s'` of length `w'`. -/
 private def Descends (N : STNU V K G) (s : Option K × V × V) (w : G) (s' : Option K × V × V)
@@ -483,27 +452,26 @@ private theorem exists_descends {n : ℕ} {s : Option K × V × V} {w : G}
     ∃ s', ∃ w' : G, N.table (n + 1) s' = w' ∧ N.table (n + 1) s' < N.table n s' ∧
       N.Descends s w s' w' := by
   obtain ⟨l, d, f⟩ := s
-  have anti : ∀ s, N.table (n + 1) s ≤ N.table n s := fun s => round_le _ s
   by_contra hcon
   push Not at hcon
-  have same : ∀ s', ∀ w' : G, N.table (n + 1) s' = w' → N.Descends (l, d, f) w s' w' →
-      N.table n s' = w' := fun s' w' h h' =>
-    ((anti s').antisymm (not_lt.mp fun hl => hcon s' w' h hl h')).symm.trans h
+  have same s' (w' : G) (h : N.table (n + 1) s' = w') (h' : N.Descends (l, d, f) w s' w') :
+      N.table n s' = w' :=
+    ((round_le _ s').antisymm (not_lt.mp fun hl => hcon s' w' h hl h')).symm.trans h
   refine hlt.not_ge (hw ▸ ?_)
   rcases round_cases hw with h | ⟨e, hd, h⟩ | ⟨k, rfl, h0, hl, hf, h⟩ | ⟨k, rfl, hz, h⟩
   · exact h.le
   · obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp h
-    have ga := generates_of_table _ ha.symm
-    have gb := generates_of_table _ hb.symm
-    have h₁ := same _ a ha.symm ⟨0, b, .nil _, .single gb fun k _ => Set.mem_univ k, by simp⟩
-    have h₂ := same _ b hb.symm ⟨a + 0, 0, .ordinary ga (.nil _), .nil le_rfl, by simp⟩
-    exact (round_comp_le _ hd e).trans (by rw [h₁, h₂]; rfl)
+    have h₁ := same _ a ha.symm
+      ⟨0, b, .nil _, .single (generates_of_table _ hb.symm) fun _ _ => Set.mem_univ _, by simp⟩
+    have h₂ := same _ b hb.symm
+      ⟨a + 0, 0, .ordinary (generates_of_table _ ha.symm) (.nil _), .nil le_rfl, by simp⟩
+    exact (round_comp_le _ hd e).trans (h₁ ▸ h₂ ▸ le_rfl)
   · obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp h
     obtain rfl := WithTop.coe_injective ha
     have h₂ := same _ b hb.symm ⟨N.lower k + 0, 0, .lower k (.nil _), .nil le_rfl, by simp⟩
-    exact (round_lower_le _ (by rw [h₂, hb]; exact h0) hl hf).trans (by rw [h₂]; rfl)
+    exact (round_lower_le _ (h₂.symm ▸ hb.symm ▸ h0) hl hf).trans (h₂ ▸ le_rfl)
   · have h₂ := same _ w h ⟨0, 0, .nil _, .nil le_rfl, by simp⟩
-    exact (round_unlabel_le _ (by rw [h₂, ← h]; exact hz)).trans h₂.le
+    exact (round_unlabel_le _ (h₂.symm ▸ h ▸ hz)).trans h₂.le
 
 /-- **Edge generation ends** (after [Hunsberger2016][Hunsberger2016], Theorem 7, p. 123): without
 semi-reducible negative loops, nothing changes after as many rounds as there are entries in the
@@ -513,39 +481,32 @@ that end elsewhere than at the activation of their link, and there are never any
 theorem table_succ_eq (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) :
     N.table (Fintype.card (Option K × V × V) + 1) =
       N.table (Fintype.card (Option K × V × V)) := by
-  have chain : ∀ n s, ∀ w : G, N.table (n + 1) s = w → N.table (n + 1) s < N.table n s →
+  have chain (n : ℕ) : ∀ s (w : G), N.table (n + 1) s = w → N.table (n + 1) s < N.table n s →
       ∃ (f : ℕ → Option K × V × V) (g : ℕ → G), f n = s ∧ g n = w ∧
         (∀ j ≤ n, N.table (j + 1) (f j) = g j ∧ N.table (j + 1) (f j) < N.table j (f j)) ∧
         ∀ i ≤ n, ∀ j ≤ i, N.Descends (f i) (g i) (f j) (g j) := by
-    intro n
-    have refl : ∀ s w, N.Descends s w s w := fun s w =>
-      ⟨0, 0, .nil _, .nil le_rfl, by simp⟩
+    have refl s w : N.Descends s w s w := ⟨0, 0, .nil _, .nil le_rfl, by simp⟩
     induction n with
     | zero =>
-      intro s w h hlt
-      refine ⟨fun _ => s, fun _ => w, rfl, rfl, ?_, fun _ _ _ _ => refl _ _⟩
-      intro j hj
-      obtain rfl := Nat.le_zero.mp hj
-      exact ⟨h, hlt⟩
+      exact fun s w h hlt => ⟨fun _ => s, fun _ => w, rfl, rfl,
+        fun j hj => Nat.le_zero.mp hj ▸ ⟨h, hlt⟩, fun _ _ _ _ => refl _ _⟩
     | succ n ih =>
       intro s w h hlt
       obtain ⟨s', w', h', hlt', a, b, pa, pb, hab⟩ := exists_descends h hlt
       obtain ⟨f, g, rfl, rfl, hf, hd⟩ := ih s' w' h' hlt'
-      refine ⟨Function.update f (n + 1) s, Function.update g (n + 1) w, by simp, by simp, ?_, ?_⟩
-      · intro j hj
-        rcases hj.lt_or_eq with hj | rfl
+      refine ⟨Function.update f (n + 1) s, Function.update g (n + 1) w, by simp, by simp,
+        fun j hj => ?_, fun i hi j hj => ?_⟩
+      · rcases hj.lt_or_eq with hj | rfl
         · simpa [hj.ne] using hf j (by omega)
         · simpa using ⟨h, hlt⟩
-      · intro i hi j hj
-        rcases hi.lt_or_eq with hi | rfl
+      · rcases hi.lt_or_eq with hi | rfl
         · simpa [hi.ne, (hj.trans_lt hi).ne] using hd i (by omega) j hj
         · rcases hj.lt_or_eq with hj | rfl
           · obtain ⟨a', b', pa', pb', hab'⟩ := hd n le_rfl j (by omega)
             simp only [Function.update_self, Function.update_of_ne hj.ne]
             exact ⟨a + a', b' + b, pa.append pa', pb'.append pb, by grind⟩
           · exact refl _ _
-  refine funext fun s => ?_
-  by_contra hne
+  refine funext fun s => by_contra fun hne => ?_
   have hlt := (round_le (N := N) _ s).lt_of_ne hne
   obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hlt.ne_top
   obtain ⟨f, g, -, -, hf, hd⟩ := chain _ s w hw.symm hlt
@@ -554,15 +515,11 @@ theorem table_succ_eq (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) :
   wlog h : j < i generalizing i j
   · exact this j i hij.symm hfij.symm (lt_of_le_of_ne (not_lt.mp h) hij)
   obtain ⟨a, b, pa, pb, hab⟩ := hd i (by omega) j (by omega)
-  rw [hfij] at pa pb
-  have ha := pa.nonneg hN hS
-  have hb := pb.nonneg hS
-  have h₁ := hf i (by omega)
-  have h₂ := hf j (by omega)
-  have : (g i : WithTop G) < g j := by
-    rw [← h₁.1, ← h₂.1, ← hfij]
-    exact h₁.2.trans_le (table_antitone (by omega) _)
-  have := WithTop.coe_lt_coe.mp this
+  have ha := (hfij ▸ pa).nonneg hN hS
+  have hb := (hfij ▸ pb).nonneg hS
+  have hlt' : g i < g j := WithTop.coe_lt_coe.mp <|
+    (hf i (by omega)).1 ▸ (hf j (by omega)).1 ▸ hfij ▸
+      (hf i (by omega)).2.trans_le (table_antitone (by omega) _)
   grind
 
 /-- Without semi-reducible negative loops, the shortest edges after any number of rounds have no
@@ -576,15 +533,16 @@ theorem walkWeight_shortest_nonneg (hS : ¬ N.HasSRNLoop) (n : ℕ) {u : V}
         ((distanceGraph (shortest (N.table n))).walkWeight arcs) := by
     intro arcs
     induction arcs with
-    | nil => rintro u v rfl; exact .nil le_rfl
+    | nil =>
+      rintro u _ rfl
+      exact .nil le_rfl
     | cons e arcs ih =>
       rintro _ v ⟨rfl, -, h⟩
       obtain ⟨⟨i, j⟩, he⟩ := e
       obtain h' | ⟨l, hl⟩ := inf_eq_top_or fun l => N.table n (l, i, j)
       · exact absurd h' he
-      · refine .cons (l := l) (generates_of_table n ?_) (fun _ _ => Set.mem_univ _)
-          (ih _ _ h) le_rfl
-        exact hl.symm.trans (WithTop.coe_untop _ he).symm
+      · exact .cons (l := l) (generates_of_table n (hl.symm.trans (WithTop.coe_untop _ he).symm))
+          (fun _ _ => Set.mem_univ _) (ih _ _ h) le_rfl
   exact (key _ _ _ h).nonneg hS
 
 end Rounds
@@ -607,55 +565,43 @@ private theorem Path.exists_isLeast [Finite V] [Finite K] {T : Option K × V × 
       Path (fun l u v (w : G) => T (l, u, v) = w) S u (l.getLastD u) c := by
     intro l
     induction l with
-    | nil =>
-      intro u c h
-      have : (0 : WithTop G) = c := congrArg MinTropical.untrop h
-      exact .nil (by exact_mod_cast this.le)
+    | nil => exact fun _ _ h => .nil (by simpa using (congrArg MinTropical.untrop h).le)
     | cons x l ih =>
       intro u c h
-      rw [walkWeight_cons] at h
-      have h' : L.inf (fun l => T (l, u, x)) + (walkWeight W x l).untrop = c :=
-        congrArg MinTropical.untrop h
-      obtain ⟨a, b, ha, hb, hab⟩ := WithTop.add_eq_coe.mp h'
+      obtain ⟨a, b, ha, hb, hab⟩ := WithTop.add_eq_coe.mp <|
+        congrArg MinTropical.untrop (walkWeight_cons W u x l ▸ h)
       obtain ⟨m, hm, hle⟩ := (Finset.inf_le_iff (WithTop.coe_lt_top a)).mp ha.ge
-      obtain ⟨a', ha'⟩ := WithTop.ne_top_iff_exists.mp (hle.trans_lt (WithTop.coe_lt_top a)).ne
-      have hle' : a' ≤ a := by rw [← ha'] at hle; exact_mod_cast hle
+      obtain ⟨a', ha', hle'⟩ := WithTop.le_coe_iff.mp hle
       rw [List.getLastD_cons]
-      exact .cons ha'.symm (by simpa [L] using hm) (ih x b (congrArg MinTropical.trop hb.symm))
+      exact .cons ha' (by simpa [L] using hm) (ih x b (congrArg MinTropical.trop hb.symm))
         (by grind)
-  have ofPath : ∀ {u v w}, Path (fun l u v (w : G) => T (l, u, v) = w) S u v w →
+  have ofPath {u v w} (p : Path (fun l u v (w : G) => T (l, u, v) = w) S u v w) :
       ∃ l : List V, l.getLastD u = v ∧ (walkWeight W u l).untrop ≤ (w : WithTop G) := by
-    intro u v w p
     induction p with
     | nil h => exact ⟨[], rfl, WithTop.coe_le_coe.mpr h⟩
     | @cons l u x _ a _ _ e hl _ hw ih =>
       obtain ⟨m, hm, hle⟩ := ih
       refine ⟨x :: m, by rwa [List.getLastD_cons], ?_⟩
-      have h : L.inf (fun l => T (l, u, x)) ≤ a :=
-        (Finset.inf_le (by simpa [L] using hl)).trans e.le
       rw [walkWeight_cons]
-      exact (add_le_add h hle).trans (by exact_mod_cast hw)
+      exact (add_le_add ((Finset.inf_le (f := fun l => T (l, u, x))
+        (by simpa [L] using hl)).trans e.le) hle).trans (by exact_mod_cast hw)
   have hW : NoNegCycle W := fun i l hl => by
     change (0 : WithTop G) ≤ (walkWeight W i l).untrop
     cases h : (walkWeight W i l).untrop with
     | top => exact le_top
-    | coe c =>
-      exact_mod_cast hloop i c (hl ▸ toPath l i c (congrArg MinTropical.trop h) :)
-  have best : ∀ {w}, Path (fun l u v (w : G) => T (l, u, v) = w) S u v w → ∃ l ∈ simpleWalks u v,
-      (walkWeight W u l).untrop ≤ (w : WithTop G) := by
-    intro w p
-    obtain ⟨l, hl, hw⟩ := ofPath p
-    obtain ⟨l', hn, hl', hw'⟩ := exists_nodup_walk hW u l
-    exact ⟨l', mem_simpleWalks.mpr ⟨hn, hl'.trans hl⟩, (MinTropical.untrop_le_iff.mpr hw').trans hw⟩
+    | coe c => exact_mod_cast hloop i c (hl ▸ toPath l i c (congrArg MinTropical.trop h) :)
+  have best {w} (p : Path (fun l u v (w : G) => T (l, u, v) = w) S u v w) :
+      ∃ l ∈ simpleWalks u v, (walkWeight W u l).untrop ≤ (w : WithTop G) :=
+    let ⟨l, hl, hw⟩ := ofPath p
+    let ⟨l', hn, hl', hw'⟩ := exists_nodup_walk hW u l
+    ⟨l', mem_simpleWalks.mpr ⟨hn, hl'.trans hl⟩, (MinTropical.untrop_le_iff.mpr hw').trans hw⟩
   obtain ⟨l₁, h₁, h₁'⟩ := best p
   obtain ⟨l, hl, hmin⟩ := (simpleWalks u v).exists_min_image
     (fun l => (walkWeight W u l).untrop) ⟨l₁, h₁⟩
-  obtain ⟨m, hm⟩ := WithTop.ne_top_iff_exists.mp
-    (((hmin _ h₁).trans h₁').trans_lt (WithTop.coe_lt_top w)).ne
-  refine ⟨m, ?_, fun c q => ?_⟩
-  · exact (mem_simpleWalks.mp hl).2 ▸ toPath l u m (congrArg MinTropical.trop hm.symm)
-  · obtain ⟨l₂, h₂, h₂'⟩ := best q
-    exact WithTop.coe_le_coe.mp (hm.le.trans ((hmin _ h₂).trans h₂'))
+  obtain ⟨m, hm, -⟩ := WithTop.le_coe_iff.mp ((hmin _ h₁).trans h₁')
+  exact ⟨m, (mem_simpleWalks.mp hl).2 ▸ toPath l u m (congrArg MinTropical.trop hm), fun c q =>
+    let ⟨l₂, h₂, h₂'⟩ := best q
+    WithTop.coe_le_coe.mp (hm ▸ (hmin _ h₂).trans h₂')⟩
 
 /-! ### The interface for executing a network -/
 
@@ -680,27 +626,22 @@ theorem exists_isDerivedBound_of_table_succ_eq [Fintype V] [Fintype K] [Decidabl
     (hloop : ∀ u arcs, (distanceGraph (shortest (N.table n))).IsWalk (fun _ => True) u u arcs →
       0 ≤ (distanceGraph (shortest (N.table n))).walkWeight arcs) :
     ∃ B, N.IsDerivedBound B := by
-  set E : Option K → V → V → G → Prop := fun l u v w => N.table n (l, u, v) = w with hE
+  let E : Option K → V → V → G → Prop := fun l u v w => N.table n (l, u, v) = w
   have le_table : ∀ s, N.table n s ≤ N.table 0 s := table_antitone (Nat.zero_le n)
-  have fix : ∀ s, N.round (N.table n) s = N.table n s := fun s => congrFun hn s
-  have dom : ∀ {l u v} {w : G}, N.table n (l, u, v) ≤ w → ∃ w' ≤ w, E l u v w' := by
-    intro l u v w h
-    obtain ⟨w', hw'⟩ := WithTop.ne_top_iff_exists.mp (h.trans_lt (WithTop.coe_lt_top w)).ne
-    exact ⟨w', by rw [← hw'] at h; exact_mod_cast h, hw'.symm⟩
+  have fix s : N.round (N.table n) s = N.table n s := congrFun hn s
+  have dom {l u v} {w : G} (h : N.table n (l, u, v) ≤ w) : ∃ w' ≤ w, E l u v w' :=
+    let ⟨w', hw', h'⟩ := WithTop.le_coe_iff.mp h
+    ⟨w', h', hw'⟩
   have closed : N.Closed E :=
-    { comp := fun {l d e f v w} h₁ h₂ hd => dom <| by
-        rw [← fix]
-        exact (round_comp_le _ hd e).trans (by rw [h₁, h₂]; rfl)
-      lower := fun {l k f w} h hw hl hf => dom <| by
-        rw [← fix]
-        exact (round_lower_le _ (by rw [h]; exact_mod_cast hw) hl hf).trans (by rw [h]; rfl)
-      unlabel := fun {k d a z} h hz => dom <| by
-        rw [← fix]
-        exact (round_unlabel_le _ (by rw [h]; exact_mod_cast hz)).trans h.le }
-  have walk : ∀ {S u v w}, Path E S u v w → ∃ arcs,
+    { comp := fun {l d e f v w} h₁ h₂ hd => dom <|
+        fix _ ▸ (round_comp_le _ hd e).trans (h₁ ▸ h₂ ▸ le_rfl)
+      lower := fun {l k f w} h hw hl hf => dom <|
+        fix _ ▸ (round_lower_le _ (h.symm ▸ by exact_mod_cast hw) hl hf).trans (h ▸ le_rfl)
+      unlabel := fun {k d a z} h hz => dom <|
+        fix _ ▸ (round_unlabel_le _ (h.symm ▸ by exact_mod_cast hz)).trans h.le }
+  have walk {S u v w} (p : Path E S u v w) : ∃ arcs,
       (distanceGraph (shortest (N.table n))).IsWalk (fun _ => True) u v arcs ∧
         (distanceGraph (shortest (N.table n))).walkWeight arcs ≤ w := by
-    intro S u v w p
     induction p with
     | nil h => exact ⟨[], rfl, by simpa⟩
     | @cons l u v y w w' w'' e _ _ hw ih =>
@@ -710,25 +651,24 @@ theorem exists_isDerivedBound_of_table_succ_eq [Fintype V] [Fintype K] [Decidabl
       refine ⟨⟨(u, v), hne⟩ :: arcs, ⟨rfl, trivial, h⟩, ?_⟩
       rw [ArcGraph.walkWeight_cons]
       exact (add_le_add ((WithTop.untop_le_iff hne).mpr hle) h').trans hw
-  have loop : ∀ {S u w}, Path E S u u w → 0 ≤ w := fun p =>
+  have loop {S u w} (p : Path E S u u w) : 0 ≤ w :=
     let ⟨arcs, h, h'⟩ := walk p
     (hloop _ arcs h).trans h'
-  refine ⟨Path E, ?_⟩
-  exact
-    { refl := fun S u => .nil le_rfl
+  exact ⟨Path E,
+    { refl := fun _ _ => .nil le_rfl
       weaken := Path.weaken
       mono := fun h p => p.mono (fun _ _ _ _ h => h) h
       trans := Path.append
       nonneg := loop
-      requirement := fun S i j w h => by
-        obtain ⟨w', hw', e⟩ := dom ((le_table (none, i, j)).trans h.le)
-        exact (Path.single e (by simp)).weaken hw'
-      upper := fun {S k} hk => by
-        obtain ⟨w', hw', e⟩ := dom (w := -N.upper k)
+      requirement := fun _ _ _ _ h =>
+        let ⟨_, hw', e⟩ := dom ((le_table (none, _, _)).trans h.le)
+        (Path.single e (by simp)).weaken hw'
+      upper := fun {S k} hk =>
+        let ⟨_, hw', e⟩ := dom (w := -N.upper k)
           ((le_table (some k, N.tgt k, N.act k)).trans (by simp [table]))
-        exact (Path.single e (by simpa using hk)).weaken hw'
+        (Path.single e (by simpa using hk)).weaken hw'
       reduce := fun p hk hw hv => p.reduce closed hN loop hk hw hv
-      exists_isLeast := Path.exists_isLeast fun _ _ => loop }
+      exists_isLeast := Path.exists_isLeast fun _ _ => loop }⟩
 
 /-- A network without semi-reducible negative loops has derived bounds. -/
 theorem exists_isDerivedBound [Finite V] (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) :

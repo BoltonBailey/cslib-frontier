@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Algebra.Order.Group.Int
+import Mathlib.Algebra.Order.Group.Int -- shake: keep
 
 /-!
 # Deciding dynamic controllability
@@ -82,22 +82,21 @@ theorem isDynamicallyControllable_iff_table [IsOrderedAddMonoid G] (hN : N.WellF
     have hS := (isDynamicallyControllable_iff_not_hasSRNLoop hN).mp h
     refine ⟨table_succ_eq hN hS, ?_⟩
     cases hc : close (shortest (N.table (Fintype.card (Option K × V × V)))) ks with
-    | inl k =>
-      obtain ⟨arcs, h, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl hc
-      exact absurd (walkWeight_shortest_nonneg hS _ h) (not_le.mpr hneg)
+    | inl _ =>
+      obtain ⟨_, h, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl hc
+      exact absurd (walkWeight_shortest_nonneg hS _ h) hneg.not_ge
     | inr D => exact ⟨D, rfl⟩
   · rintro ⟨hn, hc⟩
-    obtain ⟨s, hs⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mpr hc
-    obtain ⟨B, hB⟩ := exists_isDerivedBound_of_table_succ_eq hN hn
+    obtain ⟨_, hs⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mpr hc
+    obtain ⟨_, hB⟩ := exists_isDerivedBound_of_table_succ_eq hN hn
       fun _ _ h => hs.walkWeight_nonneg h
     exact hB.isDynamicallyControllable hN
 
 /-- Once a round changes nothing, no later one does. -/
-private theorem table_add_eq {i : ℕ} (h : N.table (i + 1) = N.table i) (n : ℕ) :
-    N.table (i + n) = N.table i := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [← add_assoc, table, ih]; exact h
+private theorem table_add_eq {i : ℕ} (h : N.table (i + 1) = N.table i) :
+    ∀ n : ℕ, N.table (i + n) = N.table i
+  | 0 => rfl
+  | n + 1 => (congrArg N.round (table_add_eq h n)).trans h
 
 end Table
 
@@ -131,9 +130,8 @@ private theorem settle_store [Fintype V] [Fintype K] [DecidableEq V] [DecidableE
     by_cases h : N.round (N.table i) = N.table i
     · have h' := table_add_eq (N := N) (i := i) h
       rw [ite_eq_left h, add_assoc, h', h', ite_eq_left rfl]
-    · rw [ite_eq_right h]
-      have := ih (i + 1)
-      rwa [show i + 1 + n = i + (n + 1) by omega] at this
+    · rw [ite_eq_right h, show i + (n + 1) = i + 1 + n by omega]
+      exact ih (i + 1)
 
 /-- Path consistency through every time-point, on a stored matrix. -/
 private def closeStored {n : ℕ} (D : Vector (WithTop G) (n * n)) :
@@ -148,7 +146,7 @@ private theorem isRight_closeStored {n : ℕ} (D : Fin n → Fin n → WithTop G
   have := map_closeWith (entry := fun D i j => fetch finProdFinEquiv D (i, j))
     (step := fun D k => store finProdFinEquiv fun p =>
       relax (fun i j => fetch finProdFinEquiv D (i, j)) k p.1 p.2)
-    (fun D k => by simp only [fetch_store])
+    (fun _ _ => by simp only [fetch_store])
     (store finProdFinEquiv fun p : Fin n × Fin n => D p.1 p.2) (List.finRange n)
   simp only [fetch_store] at this
   rw [← this, ← Sum.isRight_iff, Sum.isRight_map]
@@ -165,9 +163,9 @@ def isControllable {n m : ℕ} (N : STNU (Fin n) (Fin m) G) : Bool :=
 is dynamically controllable. -/
 theorem isControllable_iff [IsOrderedAddMonoid G] {n m : ℕ} {N : STNU (Fin n) (Fin m) G}
     (hN : N.WellFormed) : N.isControllable = true ↔ N.IsDynamicallyControllable := by
-  have hc : Fintype.card (Option (Fin m) × Fin n × Fin n) = (m + 1) * (n * n) := by simp
-  rw [isDynamicallyControllable_iff_table hN (List.mem_finRange (n := n)), hc, isControllable,
-    settle_store, zero_add]
+  rw [isDynamicallyControllable_iff_table hN (List.mem_finRange (n := n)),
+    show Fintype.card (Option (Fin m) × Fin n × Fin n) = (m + 1) * (n * n) by simp,
+    isControllable, settle_store, zero_add]
   split_ifs with h
   · simp only [fetch_store, isRight_closeStored, h, true_and]
   · simp [h]

@@ -163,40 +163,30 @@ private theorem merge (h : N.SearchCertificate O D rank) {u v x : V} {c e : G}
   have hc0' : (0 : WithTop G) ≤ c := by exact_mod_cast hc0
   obtain ⟨s, hD, hw⟩ := h.exists_worth_le he.le he0 hω hu
   have hP := le_projection_iff.mp hc.ge
-  -- Whatever the first entry is, the search has gone on over it.
-  have key : ∀ b : WithTop G, b ≤ c → D x s u ≤ D x s v + b →
+  have key (b : WithTop G) (hb : b ≤ c) (hub : D x s u ≤ D x s v + b) :
       (N.withDistances O D).projection ω u x ≤ (c + e : G) := by
-    intro b hb hub
-    have hle : D x s u ≤ c + worth D ω x v s := hub.trans <| by
-      rw [add_comm]
-      exact add_le_add hb le_worth
-    rw [WithTop.coe_add]
-    refine le_trans ?_ (add_le_add_right hw _)
+    have hle : D x s u ≤ c + worth D ω x v s :=
+      hub.trans (add_comm _ b ▸ add_le_add hb le_worth)
+    refine le_trans ?_ (WithTop.coe_add c e ▸ add_le_add_right hw c)
     by_cases h0 : D x s u < 0
-    · exact (h.projection_le_worth h0).trans
-        (match s, hle with
-          | none, hle => hle
-          | some _, hle => sup_le hle (le_sup_right.trans (le_add_of_nonneg_left hc0')))
+    · exact (h.projection_le_worth h0).trans <| match s, hle with
+        | none, hle => hle
+        | some _, hle => sup_le hle (le_sup_right.trans (le_add_of_nonneg_left hc0'))
     · exact ((le_projection_iff.mp le_rfl).1.trans
         (inf_le_left.trans (h.save (not_lt.mp h0)))).trans hle
   rcases projection_le_coe_iff.mp hc.le with hr | ⟨k, ⟨rfl, rfl, hk⟩ | ⟨rfl, ⟨rfl, hk⟩ | hk⟩⟩
   · have hO := hc0'.trans (hP.1.trans inf_le_left)
-    have hO' : O u v ≤ c := (inf_le_iff.mp hr).elim id
-      (h.save (hc0'.trans (hP.1.trans inf_le_right))).trans
-    exact .inl (key _ hO' (h.extend hD hO))
+    exact .inl (key _ ((inf_le_iff.mp hr).elim id
+      (h.save (hc0'.trans (hP.1.trans inf_le_right))).trans) (h.extend hD hO))
   · by_cases hs : s = some k
     · subst hs
-      refine .inr ⟨h.act_eq hD, ?_⟩
-      have : ((-ω k : G) : WithTop G) ≤ e := le_sup_right.trans hw
-      have : -ω k ≤ e := by exact_mod_cast this
-      have hk : ω k ≤ c := hk
-      grind
+      have : -ω k ≤ e := by exact_mod_cast le_sup_right.trans hw
+      exact .inr ⟨h.act_eq hD, by grind⟩
     · exact .inl (key (N.lower k) (by exact_mod_cast (hl k).trans hk) (h.lower hD hs))
-  · have := ((hP.2 k).2 rfl).1 rfl
-    have : c ≤ -ω k := by exact_mod_cast this
+  · have : c ≤ -ω k := by exact_mod_cast ((hP.2 k).2 rfl).1 rfl
     exact absurd (hc0.trans this) (not_le.mpr (neg_neg_of_pos (hω k)))
-  · have := hc0'.trans ((hP.2 k).2 rfl).2
-    refine absurd this (not_le.mpr (sup_lt_iff.mpr ⟨?_, by exact_mod_cast neg_neg_of_pos (hω k)⟩))
+  · refine absurd (hc0'.trans ((hP.2 k).2 rfl).2)
+      (not_le.mpr (sup_lt_iff.mpr ⟨?_, by exact_mod_cast neg_neg_of_pos (hω k)⟩))
     by_cases hD : D (N.act k) (some k) u < 0
     · simp [withDistances, hD]
     · simp [withDistances, hD] at hk
@@ -204,17 +194,14 @@ private theorem merge (h : N.SearchCertificate O D rank) {u v x : V} {c e : G}
 /-- **Finished searches make a network dispatchable**, together with the distances that they have
 found. -/
 theorem isDispatchable [Finite V] (h : N.SearchCertificate O D rank) (hl : ∀ k, 0 < N.lower k) :
-    (N.withDistances O D).IsDispatchable := by
-  intro ω hω
-  have hpos : ∀ k, 0 < ω k := fun k => (hl k).trans_le (hω k).1
-  refine isDispatchable_iff_hasVeePaths.mpr (hasVeePaths_of_merge (rank := rank) ?_ ?_)
-  · intro u x hux
-    obtain ⟨e, he⟩ := WithTop.ne_top_iff_exists.mp (hux.trans_le le_top).ne
-    obtain ⟨s, hs, -⟩ := h.exists_worth_le he.ge (by rw [← he] at hux; exact_mod_cast hux) hpos
-      fun k => (hω k).2
-    exact h.rank_lt hs
-  · exact fun u v x c e hc he hc0 he0 =>
-      h.merge hc he hc0 he0 hpos (fun k => (hω k).1) fun k => (hω k).2
+    (N.withDistances O D).IsDispatchable := fun ω hω =>
+  have hpos k : 0 < ω k := (hl k).trans_le (hω k).1
+  isDispatchable_iff_hasVeePaths.mpr <| hasVeePaths_of_merge (rank := rank)
+    (fun _ _ hux =>
+      let ⟨_, he⟩ := WithTop.ne_top_iff_exists.mp (hux.trans_le le_top).ne
+      let ⟨_, hs, _⟩ := h.exists_worth_le he.ge (by exact_mod_cast he ▸ hux) hpos fun k => (hω k).2
+      h.rank_lt hs)
+    fun _ _ _ _ _ hc he hc0 he0 => h.merge hc he hc0 he0 hpos (fun k => (hω k).1) fun k => (hω k).2
 
 end SearchCertificate
 
@@ -225,8 +212,7 @@ theorem wellFormed_withDistances (hN : N.WellFormed) : (N.withDistances O D).Wel
   wait_neg x k h := by
     simp only [withDistances] at h ⊢
     split_ifs at h ⊢ with h'
-    · exact h'
-    · exact absurd rfl h
+    exacts [h', absurd rfl h]
 
 /-! ### The program -/
 
@@ -273,40 +259,36 @@ theorem le_projection_of_dispatchableForm (hN : N.WellFormed) (h : N.dispatchabl
   | top => simp
   | coe b =>
   norm_cast
-  have req : ∀ {t : WithTop G}, t ≤ b → (∀ w : G, t = w → N.Generates .instantaneous none i j w) →
-      σ ω j ≤ σ ω i + b := by
-    intro t ht hg
-    obtain ⟨w, rfl⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top ht)
-    exact (IsDynamic.le_of_generates hd hN hv (hg w rfl) hω).trans
-      (add_le_add_right (by exact_mod_cast ht) _)
+  have req {t : WithTop G} (ht : t ≤ b)
+      (hg : ∀ w : G, t = w → N.Generates .instantaneous none i j w) : σ ω j ≤ σ ω i + b :=
+    let ⟨w, hw, hwb⟩ := WithTop.le_coe_iff.mp ht
+    (IsDynamic.le_of_generates hd hN hv (hg w hw) hω).trans (add_le_add_right hwb _)
   rcases projection_le_coe_iff.mp hb.le with hr | ⟨k, ⟨rfl, rfl, hk⟩ | ⟨rfl, ⟨rfl, hk⟩ | hk⟩⟩
   · exact (inf_le_iff.mp hr).elim (req · (hO i j)) (req · (hD j none i))
   · exact (hv.follows ω hω k).le.trans (add_le_add_right hk _)
   · have := hv.follows ω hω k
-    change σ ω (N.act k) ≤ σ ω (N.tgt k) + b
+    dsimp only [withDistances]
     grind
   · obtain ⟨hw, hk⟩ := sup_le_iff.mp hk
     have hk : -ω k ≤ b := by exact_mod_cast hk
     simp only [withDistances] at hw
     split_ifs at hw
-    · obtain ⟨w, hw'⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top hw)
-      rw [← hw'] at hw
-      have hw : w ≤ b := by exact_mod_cast hw
+    · obtain ⟨w, hw', hwb⟩ := WithTop.le_coe_iff.mp hw
       have := hv.follows ω hω k
-      change σ ω (N.act k) ≤ σ ω i + b
-      rcases IsDynamic.wait_of_generates hd hN hv (hD _ _ _ w hw'.symm) hω with h | h <;> grind
+      dsimp only [withDistances]
+      rcases IsDynamic.wait_of_generates hd hN hv (hD _ _ _ w hw') hω with h | h <;> grind
     · simp at hw
 
 /-- **The answer has the same viable dynamic strategies as the network**, including the waits. -/
 theorem isViable_iff_of_dispatchableForm (hN : N.WellFormed) (h : N.dispatchableForm = some M) :
     M.IsViable σ ∧ M.IsDynamic σ .instantaneous ↔
       N.IsViable σ ∧ N.IsDynamic σ .instantaneous := by
-  have key := @le_projection_of_dispatchableForm _ _ _ _ _ _ N M σ hN h
   obtain ⟨-, -, -, -, hr⟩ := links_of_dispatchableForm h fun k => (hN.lower_pos k).le
-  obtain ⟨F, hs, rfl⟩ := Option.map_eq_some_iff.mp h
-  refine ⟨fun ⟨hv, hd⟩ => ⟨⟨hv.follows, fun ω hω i j => (hv.meets ω hω i j).trans
-    (add_le_add_right (hr i j) _)⟩, hd⟩,
-    fun ⟨hv, hd⟩ => ⟨isViable_iff_le_projection.mpr fun ω hω => key hv hd hω, hd⟩⟩
+  obtain ⟨F, -, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact ⟨fun ⟨hv, hd⟩ => ⟨⟨hv.follows, fun ω hω i j =>
+      (hv.meets ω hω i j).trans (add_le_add_right (hr i j) _)⟩, hd⟩,
+    fun ⟨hv, hd⟩ => ⟨isViable_iff_le_projection.mpr fun _ hω =>
+      le_projection_of_dispatchableForm hN h hv hd hω, hd⟩⟩
 
 end STNU
 
@@ -327,25 +309,21 @@ private theorem not_isDispatchable_of_potential {D : Fin 4 → Fin 4 → WithTop
     WithTop.coe_injective ((coe_distanceGraph_weight D a).trans hc)
   have hb : (distanceGraph D).weight b = e :=
     WithTop.coe_injective ((coe_distanceGraph_weight D b).trans he)
-  have hab : (distanceGraph D).IsWalk (fun _ => True) x y [a, b] :=
-    ⟨rfl, trivial, rfl, trivial, rfl⟩
-  obtain ⟨p, q, hpq, hp, hq, hle⟩ := isDispatchable_iff_hasVeePaths.mp h x y ⟨_, hab⟩
-  have hle := hle _ hab
+  obtain ⟨p, q, hpq, hp, hq, hle⟩ :=
+    isDispatchable_iff_hasVeePaths.mp h x y ⟨[a, b], rfl, trivial, rfl, trivial, rfl⟩
+  have hle := hle [a, b] ⟨rfl, trivial, rfl, trivial, rfl⟩
   simp only [ArcGraph.walkWeight_cons, ArcGraph.walkWeight_nil, ha, hb, add_zero] at hle
   rcases p with _ | ⟨a, p⟩
   · have hf : (distanceGraph D).IsFeasiblePotential
-        (fun a => 0 ≤ (distanceGraph D).weight a) s := by
-      intro a ha
-      have := hs a.val.1 a.val.2 (by rw [← coe_distanceGraph_weight D a]; exact_mod_cast ha)
-      rw [← coe_distanceGraph_weight D a] at this
-      exact_mod_cast this
+        (fun a => 0 ≤ (distanceGraph D).weight a) s := fun a ha => by
+      exact_mod_cast coe_distanceGraph_weight D a ▸
+        hs a.val.1 a.val.2 (coe_distanceGraph_weight D a ▸ by exact_mod_cast ha)
     have := hf.le_add_walkWeight (hpq.mono hq)
     simp only [List.nil_append] at this hle
     omega
-  · have hx : a.val.1 = x := hpq.1
-    have := h₀ a.val.2
-    rw [← hx, ← coe_distanceGraph_weight D a] at this
-    exact absurd (hp a (.head _)) (not_lt.mpr (by exact_mod_cast this))
+  · have h0 : 0 ≤ D a.val.1 a.val.2 := (show a.val.1 = x from hpq.1).symm ▸ h₀ a.val.2
+    rw [← coe_distanceGraph_weight D a] at h0
+    exact (hp a (.head _)).not_ge (by exact_mod_cast h0)
 
 /-- A link from `0` to `1` of duration between `0` and `3`, with these bounds also as requirements.
 The time-point `2` is at least `1` before `0`, and `1` is at most `2` after `3`. -/
@@ -373,23 +351,14 @@ wait is an entry `0`, and the path from `3` over `0` to `2` has length `-1`. But
 went from `3` over `1`, and has saved only the entry `1`. So a run can start with `3`, and then it
 is too late for `2`. -/
 private example : zero.SearchCertificate zeroEdge zeroDist ![1, 0, 2, 0] ∧ zero.IsSituation 0 ∧
-    ¬ IsDispatchable ((zero.withDistances zeroEdge zeroDist).projection 0) := by
-  refine ⟨⟨by decide +kernel, @fun u x => ?_, by decide +kernel, @fun x k u => ?_,
-    @fun x s u v => ?_, @fun x s j => ?_, @fun x s u => ?_, @fun x s u => ?_⟩,
+    ¬ IsDispatchable ((zero.withDistances zeroEdge zeroDist).projection 0) :=
+  ⟨⟨by decide +kernel, fun {_ _} => by decide +kernel +revert, by decide +kernel,
+    fun {_ _ _} => by decide +kernel +revert, fun {_ _ _ _} => by decide +kernel +revert,
+    fun {_ _ _} => by decide +kernel +revert, fun {_ _ _} => by decide +kernel +revert,
+    fun {_ _ _} => by decide +kernel +revert⟩,
     by simp [STNU.IsSituation, zero],
     not_isDispatchable_of_potential 3 0 2 (c := 0) (e := -1) (by decide +kernel)
       (by decide +kernel) ![0, 0, 1, 0] (by decide +kernel) (by decide +kernel) (by decide)⟩
-  · revert u x
-    decide +kernel
-  · revert x k u
-    decide +kernel
-  · revert x s u v
-    decide +kernel
-  · revert x s j
-    decide +kernel
-  all_goals
-    revert x s u
-    decide +kernel
 
 /-- [Morris2014], Definition 4, for distinct time-points: if a shortest path has only nonnegative
 proper prefixes and only negative proper suffixes, then there is an edge of the same length. -/
@@ -412,11 +381,8 @@ private theorem dist_le {D : Fin 4 → Fin 4 → WithTop ℤ}
     ∀ {p : List {e : Fin 4 × Fin 4 // D e.1 e.2 ≠ ⊤}} {k},
       (distanceGraph D).IsWalk (fun _ => True) k j p →
         dist D i j ≤ dist D i k + (distanceGraph D).walkWeight p
-  | [], _, h => by
-    obtain rfl := h
-    simp
-  | a :: p, _, ⟨h, _, hp⟩ => by
-    obtain rfl := h
+  | [], _, rfl => by simp
+  | a :: p, _, ⟨rfl, _, hp⟩ => by
     refine (dist_le h₁ hp).trans ?_
     rw [ArcGraph.walkWeight_cons, WithTop.coe_add, ← add_assoc, coe_distanceGraph_weight]
     exact add_le_add_left (h₁ i a.val.1 a.val.2) _
@@ -430,8 +396,10 @@ private theorem dist_eq_of_concat {D : Fin 4 → Fin 4 → WithTop ℤ}
     (distanceGraph D).IsWalk (fun _ => True) i a.val.1 q ∧ a.val.2 = j ∧
       dist D i a.val.1 = (distanceGraph D).walkWeight q := by
   obtain ⟨_, hq, rfl, -, rfl⟩ := ArcGraph.isWalk_append.mp hw
-  change (distanceGraph D).IsWalk _ i a.val.1 q at hq
-  refine ⟨hq, rfl, le_antisymm (by simpa [dist] using dist_le h₁ (i := i) hq) ?_⟩
+  have hle : dist D i a.val.1 ≤ (distanceGraph D).walkWeight q := by
+    have := dist_le h₁ (i := i) (j := a.val.1) hq
+    simpa [dist] using this
+  refine ⟨hq, rfl, le_antisymm hle ?_⟩
   have h := h.symm.trans_le (h₁ i a.val.1 a.val.2)
   rw [ArcGraph.walkWeight_append, WithTop.coe_add, ← coe_distanceGraph_weight D] at h
   simpa using h
@@ -447,14 +415,14 @@ private theorem isPrefixPostfixComplete_of_dist {D : Fin 4 → Fin 4 → WithTop
   have hd : dist D i j = (distanceGraph D).walkWeight p := by
     have hle : dist D i j ≤ (distanceGraph D).walkWeight p := by
       simpa [dist] using dist_le h₁ (i := i) hp
-    obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top hle)
+    obtain ⟨w, hw, -⟩ := WithTop.le_coe_iff.mp hle
     have hw' := hw
     simp only [dist, hij, ite_false] at hw'
     split at hw'
-    · exact absurd hw' WithTop.coe_ne_top
+    · exact absurd hw' WithTop.top_ne_coe
     · next hc =>
-      obtain ⟨r, hr, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hc hw'.symm
-      exact le_antisymm hle (hw ▸ by exact_mod_cast hmin r hr)
+      obtain ⟨r, hr, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hc hw'
+      exact le_antisymm hle (hw.symm ▸ by exact_mod_cast hmin r hr)
   rcases h₂ i j hij with h | h
   · exact h.trans hd
   rcases p.eq_nil_or_concat with rfl | ⟨q, a, rfl⟩
@@ -465,20 +433,20 @@ private theorem isPrefixPostfixComplete_of_dist {D : Fin 4 → Fin 4 → WithTop
   · obtain rfl : i = a.val.1 := hq
     simp [coe_distanceGraph_weight]
   rw [List.concat_eq_append] at *
-  have ha := (hpp (q ++ [b]) [a] rfl (by simp) (by simp)).2
-  obtain ⟨h₃, h₄⟩ := h a.val.1 (by rw [← coe_distanceGraph_weight D]; simpa using ha)
-    (by rw [hd, hqd, ← coe_distanceGraph_weight D, ArcGraph.walkWeight_append _ (q ++ [b])]; simp)
+  obtain ⟨h₃, h₄⟩ := h a.val.1
+    (by simpa [← coe_distanceGraph_weight D] using (hpp (q ++ [b]) [a] rfl (by simp) (by simp)).2)
+    (by simp [hd, hqd, ← coe_distanceGraph_weight D, ArcGraph.walkWeight_append, add_assoc])
   obtain ⟨hq', hb, hqd'⟩ := dist_eq_of_concat h₁ hq hqd
   rcases eq_or_ne q [] with rfl | hne
   · obtain rfl : i = b.val.1 := hq'
     refine absurd ?_ h₃
     rw [hqd, ← hb, ← coe_distanceGraph_weight D]
     simp
-  · have hab := (hpp q [b, a] (by simp) hne (by simp)).2
-    refine absurd ?_ (h₄ b.val.1 ?_)
+  · refine absurd ?_ (h₄ b.val.1 ?_)
     · rw [hqd, hqd', ← hb, ← coe_distanceGraph_weight D]
-      simp
-    · rw [← hb, ← coe_distanceGraph_weight D, hb, ← coe_distanceGraph_weight D]
+      simp [ArcGraph.walkWeight_append]
+    · have hab := (hpp q [b, a] (by simp) hne (by simp)).2
+      rw [← hb, ← coe_distanceGraph_weight D, hb, ← coe_distanceGraph_weight D]
       simpa [← WithTop.coe_add] using hab
 
 /-- Links from `0` to `3` of duration at most `3` and from `1` to `2` of duration at most `1`. The
@@ -501,11 +469,10 @@ private example : (∀ ω ∈ [![0, 0], ![3, 0], ![0, 1]],
       IsPrefixPostfixComplete (basic.projection ω)) ∧
     basic.IsSituation ![3, 1] ∧ ¬ IsPrefixPostfixComplete (basic.projection ![3, 1]) ∧
     ¬ IsDispatchable (basic.projection ![3, 1]) := by
-  have h₁ : ∀ ω ∈ [![0, 0], ![3, 0], ![0, 1]], IsPrefixPostfixComplete (basic.projection ω) := by
-    intro ω hω
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hω
-    rcases hω with rfl | rfl | rfl <;>
-      exact isPrefixPostfixComplete_of_dist (by decide +kernel) (by decide +kernel)
+  have h₁ : ∀ ω ∈ [![0, 0], ![3, 0], ![0, 1]], IsPrefixPostfixComplete (basic.projection ω) :=
+    fun ω hω => by
+      rcases (by simpa using hω : ω = ![0, 0] ∨ ω = ![3, 0] ∨ ω = ![0, 1]) with rfl | rfl | rfl <;>
+        exact isPrefixPostfixComplete_of_dist (by decide +kernel) (by decide +kernel)
   have h02 : basic.projection ![3, 1] 0 2 = (5 : ℤ) := by decide +kernel
   have h21 : basic.projection ![3, 1] 2 1 = (-1 : ℤ) := by decide +kernel
   -- Without negative arcs, `1` is only reached from `0` over `3`, at length `6`.
@@ -523,7 +490,7 @@ private example : (∀ ω ∈ [![0, 0], ![3, 0], ![0, 1]],
   have hf := (isFeasiblePotential_distanceGraph_iff (D := D)
     (s := (![0, 4, 5, 3] : Fin 4 → ℤ))).mpr (by decide +kernel)
   refine absurd (h 0 1 [a, b] (by decide) ⟨rfl, trivial, rfl, trivial, rfl⟩ (fun r hr => ?_) ?_)
-    (by rw [hw]; decide +kernel)
+    (hw ▸ by decide +kernel)
   · simpa [hw] using hf.le_add_walkWeight hr
   · intro q r hqr hq hr
     rcases q with _ | ⟨c, _ | ⟨d, q⟩⟩
@@ -549,28 +516,20 @@ private example :
           N.IsViable σ ∧ N.IsDynamic σ .instantaneous) := by
   intro N σ M'
   have hN : N.WellFormed := ⟨by decide, by decide, by decide⟩
-  have hvN : N.IsViable σ := by
-    refine ⟨fun ω _ k => by rw [Fin.eq_zero k]; simp [N, σ], fun ω hω i j => ?_⟩
-    have h : ω = (fun _ => 1) ∨ ω = (fun _ => 2) := by
+  have hvN : N.IsViable σ :=
+    ⟨fun _ _ k => Subsingleton.elim k 0 ▸ by simp [N, σ], fun ω hω i j => by
       have h0 : 1 ≤ ω 0 ∧ ω 0 ≤ 2 := hω 0
-      rcases (by omega : ω 0 = 1 ∨ ω 0 = 2) with h | h
-      · exact .inl (funext fun k => by rw [Fin.eq_zero k, h])
-      · exact .inr (funext fun k => by rw [Fin.eq_zero k, h])
-    rcases h with rfl | rfl <;> revert i j <;> decide
-  have hdN : N.IsDynamic σ .instantaneous := by
-    intro _ _ _ _ x hx _
-    match x with
-    | 0 => rfl
-    | 1 => exact absurd ⟨0, rfl⟩ hx
-    | 2 => rfl
-  have hsome : N.dispatchableForm.isSome = true :=
-    (STNU.isSome_dispatchableForm_iff hN).mpr ⟨σ, hvN, hdN⟩
-  obtain ⟨M, hM⟩ := Option.isSome_iff_exists.mp hsome
-  refine ⟨⟨M, hM, (STNU.isViable_iff_of_dispatchableForm hN hM).mpr ⟨hvN, hdN⟩⟩, rfl,
-    fun hiff => ?_⟩
-  have hw := (hiff.mpr ⟨hvN, hdN⟩).1.waits (fun _ => 2) (by simp [STNU.IsSituation, M', N]) 2 0
-  revert hw
-  decide
+      rcases (by omega : ω 0 = 1 ∨ ω 0 = 2) with h | h <;>
+        obtain rfl : ω = _ := funext fun k => Fin.eq_zero k ▸ h <;>
+        revert i j <;> decide⟩
+  have hdN : N.IsDynamic σ .instantaneous := fun _ _ _ _ x hx _ => match x with
+    | 0 | 2 => rfl
+    | 1 => absurd ⟨0, rfl⟩ hx
+  obtain ⟨M, hM⟩ := Option.isSome_iff_exists.mp
+    ((STNU.isSome_dispatchableForm_iff hN).mpr ⟨σ, hvN, hdN⟩)
+  exact ⟨⟨M, hM, (STNU.isViable_iff_of_dispatchableForm hN hM).mpr ⟨hvN, hdN⟩⟩, rfl, fun hiff =>
+    absurd ((hiff.mpr ⟨hvN, hdN⟩).1.waits (fun _ => 2) (by simp [STNU.IsSituation, M', N]) 2 0)
+      (by decide)⟩
 
 end Examples
 

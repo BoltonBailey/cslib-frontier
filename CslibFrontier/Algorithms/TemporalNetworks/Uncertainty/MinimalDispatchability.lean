@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchabil
 public import Mathlib.Data.Set.Card
 public import Mathlib.Logic.Relation
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
+import CslibFrontier.Foundations.Algebra.Order.WithTop
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Finite.Lemmas
 import Mathlib.Tactic.FinCases
@@ -197,38 +198,35 @@ private theorem Follows.shift (h : Follows N ω d) (h' : Follows N ω' d')
       d' x y ≤ ((a + (f y - f x) : G) : WithTop G) ∧
       d' y x ≤ ((-(a + (f y - f x)) : G) : WithTop G) := by
   induction hxy with
-  | rel x y hxy =>
+  | rel _ _ hxy =>
     obtain ⟨k, rfl, rfl⟩ := hxy
     have := hf k
-    refine ⟨-ω k, h.tgt_act k, by simpa using h.act_tgt k, ?_, ?_⟩
-    · rw [show -ω k + (f (N.act k) - f (N.tgt k)) = -ω' k by grind]; exact h'.tgt_act k
-    · rw [show -(-ω k + (f (N.act k) - f (N.tgt k))) = ω' k by grind]; exact h'.act_tgt k
-  | refl x =>
+    exact ⟨-ω k, h.tgt_act k, by simpa using h.act_tgt k,
+      (by grind : -ω k + (f (N.act k) - f (N.tgt k)) = -ω' k) ▸ h'.tgt_act k,
+      (by grind : -(-ω k + (f (N.act k) - f (N.tgt k))) = ω' k) ▸ h'.act_tgt k⟩
+  | refl _ =>
     exact ⟨0, by simp [hd.self], by simp [hd.self], by simp [hd'.self], by simp [hd'.self]⟩
   | symm x y _ ih =>
     obtain ⟨a, h₁, h₂, h₃, h₄⟩ := ih
-    refine ⟨-a, h₂, by simpa using h₁, ?_, ?_⟩
-    · rw [show -a + (f x - f y) = -(a + (f y - f x)) by grind]; exact h₄
-    · rw [show -(-a + (f x - f y)) = a + (f y - f x) by grind]; exact h₃
+    exact ⟨-a, h₂, by simpa using h₁,
+      (by grind : -a + (f x - f y) = -(a + (f y - f x))) ▸ h₄,
+      (by grind : -(-a + (f x - f y)) = a + (f y - f x)) ▸ h₃⟩
   | trans x y z _ _ ih₁ ih₂ =>
     obtain ⟨a, h₁, h₂, h₃, h₄⟩ := ih₁
     obtain ⟨b, g₁, g₂, g₃, g₄⟩ := ih₂
-    refine ⟨a + b, hd.le_add h₁ g₁, ?_, ?_, ?_⟩
-    · rw [show -(a + b) = -b + -a by grind]; exact hd.le_add g₂ h₂
-    · rw [show a + b + (f z - f x) = (a + (f y - f x)) + (b + (f z - f y)) by grind]
-      exact hd'.le_add h₃ g₃
-    · rw [show -(a + b + (f z - f x)) = -(b + (f z - f y)) + -(a + (f y - f x)) by grind]
-      exact hd'.le_add g₄ h₄
+    exact ⟨a + b, hd.le_add h₁ g₁, (by grind : -(a + b) = -b + -a) ▸ hd.le_add g₂ h₂,
+      (by grind : a + b + (f z - f x) = (a + (f y - f x)) + (b + (f z - f y))) ▸ hd'.le_add h₃ g₃,
+      (by grind : -(a + b + (f z - f x)) = -(b + (f z - f y)) + -(a + (f y - f x))) ▸
+        hd'.le_add g₄ h₄⟩
 
 private theorem Follows.le_zero (h : Follows N ω d) (hd : IsDistanceMatrix d)
     (hxy : Relation.ReflTransGen (Up N) x y) : d x y ≤ ((0 : G) : WithTop G) := by
   induction hxy with
-  | refl => simp [hd.self]
+  | refl => exact (hd.self _).le
   | tail _ h' ih =>
     obtain ⟨k, rfl, rfl⟩ := h'
-    refine (hd.le_add ih (h.tgt_act k)).trans ?_
     have := h.pos k
-    exact_mod_cast (by grind : 0 + -ω k ≤ 0)
+    exact (hd.le_add ih (h.tgt_act k)).trans (by exact_mod_cast (by grind : (0 : G) + -ω k ≤ 0))
 
 private theorem Follows.not_up (h : Follows N ω d) (hd : IsDistanceMatrix d) (k : K) :
     ¬ Relation.ReflTransGen (Up N) (N.act k) (N.tgt k) := fun h' => by
@@ -276,64 +274,55 @@ private theorem Follows.separate (h : Follows N ω d) (hd : IsDistanceMatrix d)
     (hxy : N.IsLinked x y) (hne : x ≠ y) : ∃ k, ¬ (Relation.ReflTransGen (Up N) x (N.tgt k) ↔
       Relation.ReflTransGen (Up N) y (N.tgt k)) := by
   by_contra! hall
-  have stay : ∀ {a b}, (∀ k, N.tgt k ≠ a) → Relation.ReflTransGen (Up N) a b → a = b := by
-    intro a b ha hab
-    rcases hab.cases_head with h | ⟨_, ⟨k, hk, -⟩, -⟩
-    · exact h
-    · exact absurd hk (ha k)
+  have stay {a b} (ha : ∀ k, N.tgt k ≠ a) (hab : Relation.ReflTransGen (Up N) a b) : a = b :=
+    hab.cases_head.elim id fun ⟨_, ⟨k, hk, _⟩, _⟩ => absurd hk (ha k)
   by_cases hx : ∃ k, N.tgt k = x <;> by_cases hy : ∃ k, N.tgt k = y
   · obtain ⟨⟨k, rfl⟩, l, rfl⟩ := hx, hy
-    have h₁ := (hall k).mp .refl
-    have h₂ := (hall l).mpr .refl
-    have h₃ := (up_iff ht (y := N.tgt l) hne).mp h₂
-    exact h.not_up hd k (h₃.trans h₁)
+    exact h.not_up hd k (((up_iff ht (y := N.tgt l) hne).mp ((hall l).mpr .refl)).trans
+      ((hall k).mp .refl))
   · obtain ⟨k, rfl⟩ := hx
-    push Not at hy
-    exact hne (stay hy ((hall k).mp .refl)).symm
+    exact hne (stay (not_exists.mp hy) ((hall k).mp .refl)).symm
   · obtain ⟨k, rfl⟩ := hy
-    push Not at hx
-    exact hne (stay hx ((hall k).mpr .refl))
-  · push Not at hx hy
-    exact hne (stay hx ((up_iff_of_isLinked ht hxy hy).mpr .refl))
+    exact hne (stay (not_exists.mp hx) ((hall k).mpr .refl))
+  · exact hne (stay (not_exists.mp hx)
+      ((up_iff_of_isLinked ht hxy (not_exists.mp hy)).mpr .refl))
 
 /-- Linked time-points are joined by a vee-path of links. -/
 private theorem Follows.vee [Finite V] (h : Follows N ω d) (hd : IsDistanceMatrix d)
     (hC : ∀ i j, d i j ≤ C i j) (h₁ : ∀ k, C (N.act k) (N.tgt k) ≤ ω k)
     (h₂ : ∀ k, C (N.tgt k) (N.act k) ≤ ((-ω k : G) : WithTop G)) (ht : Function.Injective N.tgt)
     (hxy : N.IsLinked x y) (hw : d x y = w) : Vee C x y w := by
-  have eq₁ : ∀ k, C (N.act k) (N.tgt k) = ω k := fun k => by
-    obtain ⟨c, hc, hck⟩ := WithTop.le_coe_iff.mp (h₁ k)
+  have eq₁ k : C (N.act k) (N.tgt k) = ω k :=
+    let ⟨c, hc, hck⟩ := WithTop.le_coe_iff.mp (h₁ k)
     have := hd.nonneg_add ((hC _ _).trans_eq hc) (h.tgt_act k)
-    rw [hc, show c = ω k by grind]
-  have eq₂ : ∀ k, C (N.tgt k) (N.act k) = ((-ω k : G) : WithTop G) := fun k => by
-    obtain ⟨c, hc, hck⟩ := WithTop.le_coe_iff.mp (h₂ k)
+    hc.trans (by exact_mod_cast (by grind : c = ω k))
+  have eq₂ k : C (N.tgt k) (N.act k) = ((-ω k : G) : WithTop G) :=
+    let ⟨c, hc, hck⟩ := WithTop.le_coe_iff.mp (h₂ k)
     have := hd.nonneg_add (h.act_tgt k) ((hC _ _).trans_eq hc)
-    rw [hc, show c = -ω k by grind]
-  have walk : ∀ {x r}, Relation.ReflTransGen (Up N) x r → ∃ a : G, Walk C (· < 0) x r a ∧
+    hc.trans (by exact_mod_cast (by grind : c = -ω k))
+  have walk {x r} (hxr : Relation.ReflTransGen (Up N) x r) : ∃ a : G, Walk C (· < 0) x r a ∧
       Walk (fun i j => C j i) (0 ≤ ·) x r (-a) ∧ d r x ≤ ((-a : G) : WithTop G) ∧
       d x r ≤ (a : WithTop G) := by
-    intro x r hxr
     induction hxr using Relation.ReflTransGen.head_induction_on with
     | refl => exact ⟨0, .nil _, by simpa using Walk.nil _, by simp [hd.self], by simp [hd.self]⟩
     | head h' _ ih =>
       obtain ⟨k, rfl, rfl⟩ := h'
       obtain ⟨a, g₁, g₂, g₃, g₄⟩ := ih
       have := h.pos k
-      refine ⟨-ω k + a, .cons (eq₂ k) (by grind) g₁, ?_, ?_, hd.le_add (h.tgt_act k) g₄⟩
-      · rw [show -(-ω k + a) = ω k + -a by grind]
-        exact .cons (eq₁ k) this.le g₂
-      · rw [show -(-ω k + a) = -a + ω k by grind]
-        exact hd.le_add g₃ (h.act_tgt k)
+      exact ⟨-ω k + a, .cons (eq₂ k) (by grind) g₁,
+        (by grind : -(-ω k + a) = ω k + -a) ▸ .cons (eq₁ k) this.le g₂,
+        (by grind : -(-ω k + a) = -a + ω k) ▸ hd.le_add g₃ (h.act_tgt k),
+        hd.le_add (h.tgt_act k) g₄⟩
   obtain ⟨r, hr, hroot⟩ : ∃ r, Relation.ReflTransGen (Up N) x r ∧ ∀ k, N.tgt k ≠ r := by
     obtain ⟨r, hr, hmin⟩ := Set.exists_min_image {r | Relation.ReflTransGen (Up N) x r}
       (fun r => {q | Relation.ReflTransGen (Up N) r q}.ncard) (Set.toFinite _) ⟨x, .refl⟩
-    refine ⟨r, hr, ?_⟩
-    rintro k rfl
-    refine absurd (hmin (N.act k) (hr.tail ⟨k, rfl, rfl⟩)) (not_le.mpr (Set.ncard_lt_ncard ?_))
-    exact ⟨fun q hq => .head ⟨k, rfl, rfl⟩ hq, fun hs => h.not_up hd k (hs .refl)⟩
-  have hyr := (up_iff_of_isLinked ht hxy hroot).mp hr
+    refine ⟨r, hr, fun k hk => ?_⟩
+    subst hk
+    exact (Set.ncard_lt_ncard ⟨fun q hq => Relation.ReflTransGen.head ⟨k, rfl, rfl⟩ hq,
+      fun hs => h.not_up hd k (hs Relation.ReflTransGen.refl)⟩).not_ge
+        (hmin (N.act k) (hr.tail ⟨k, rfl, rfl⟩))
   obtain ⟨a, a₁, -, a₃, -⟩ := walk hr
-  obtain ⟨b, -, b₂, -, b₄⟩ := walk hyr
+  obtain ⟨b, -, b₂, -, b₄⟩ := walk ((up_iff_of_isLinked ht hxy hroot).mp hr)
   have := hd.nonneg_add (hd.le_add a₃ hw.le) b₄
   exact ⟨r, a, -b, a₁, b₂, by grind⟩
 
@@ -347,53 +336,46 @@ private theorem Follows.exists_separating {u v : V} (h : Follows N ω d) (hd : I
       ∀ (f : V → G) (δ : G), (∀ x, Relation.ReflTransGen (Up N) x (N.tgt k) → f x = δ) →
         (∀ x, ¬ Relation.ReflTransGen (Up N) x (N.tgt k) → f x = 0) →
         f u - f i + (f j - f v) = δ ∨ f u - f i + (f j - f v) = -δ := by
+  classical
   obtain ⟨k, hk⟩ : ∃ k, ¬ ((Relation.ReflTransGen (Up N) i (N.tgt k) ↔
       Relation.ReflTransGen (Up N) u (N.tgt k)) ∧ (Relation.ReflTransGen (Up N) v (N.tgt k) ↔
-        Relation.ReflTransGen (Up N) j (N.tgt k))) := by
-    by_cases h₃ : i = u
-    · obtain ⟨k, hk⟩ := h.separate hd ht lj fun h₄ => hne ⟨h₃, h₄⟩
-      exact ⟨k, fun h => hk h.2⟩
-    · obtain ⟨k, hk⟩ := h.separate hd ht li h₃
-      exact ⟨k, fun h => hk h.1⟩
-  have up_linked : ∀ {x y}, Relation.ReflTransGen (Up N) x y → N.IsLinked x y := fun h => by
-    induction h with
+        Relation.ReflTransGen (Up N) j (N.tgt k))) :=
+    if h₃ : i = u then
+      (h.separate hd ht lj fun h₄ => hne ⟨h₃, h₄⟩).imp fun _ hk h => hk h.2
+    else (h.separate hd ht li h₃).imp fun _ hk h => hk h.1
+  let P (x : V) : Prop := Relation.ReflTransGen (Up N) x (N.tgt k)
+  have up_linked {x y} (hxy : Relation.ReflTransGen (Up N) x y) : N.IsLinked x y := by
+    induction hxy with
     | refl => exact .refl _
     | tail _ h ih => exact .trans _ _ _ ih (.rel _ _ h)
-  have far : ∀ {x y}, x = i ∨ x = u → y = j ∨ y = v → ¬ N.IsLinked x y := by
-    intro x y hx hy hxy
-    have h₃ : N.IsLinked i x := by rcases hx with rfl | rfl; exacts [.refl _, li]
-    have h₄ : N.IsLinked y j := by rcases hy with rfl | rfl; exacts [.refl _, lj]
-    exact hij (.trans _ _ _ h₃ (.trans _ _ _ hxy h₄))
-  have apart : ∀ {x y}, x = i ∨ x = u → y = j ∨ y = v → Relation.ReflTransGen (Up N) x (N.tgt k) →
-      ¬ Relation.ReflTransGen (Up N) y (N.tgt k) := fun hx hy h₁ h₂ =>
+  have far {x y} (hx : x = i ∨ x = u) (hy : y = j ∨ y = v) (hxy : N.IsLinked x y) : False :=
+    hij (.trans _ _ _ (hx.elim (· ▸ .refl _) (· ▸ li))
+      (.trans _ _ _ hxy (hy.elim (· ▸ .refl _) (· ▸ lj))))
+  have apart {x y} (hx : x = i ∨ x = u) (hy : y = j ∨ y = v) (h₁ : P x) (h₂ : P y) : False :=
     far hx hy (.trans _ _ _ (up_linked h₁) (.symm _ _ (up_linked h₂)))
-  have start : ∀ {x y}, x = i ∨ x = u → y = j ∨ y = v → y = N.act k →
-      ¬ Relation.ReflTransGen (Up N) x (N.tgt k) := fun hx hy h₁ h₂ =>
+  have start {x y} (hx : x = i ∨ x = u) (hy : y = j ∨ y = v) (h₁ : y = N.act k) (h₂ : P x) :
+      False :=
     far hx hy (h₁ ▸ .trans _ _ _ (up_linked h₂) (.rel _ _ ⟨k, rfl, rfl⟩))
-  have a₁ := apart (.inl rfl) (.inl rfl)
-  have a₂ := apart (.inl rfl) (.inr rfl)
-  have a₃ := apart (.inr rfl) (.inl rfl)
-  have a₄ := apart (.inr rfl) (.inr rfl)
   have hnot := h.not_up hd k
-  refine ⟨k, fun hj => ?_, fun hv => ?_, fun f δ f₁ f₂ => ?_⟩
-  · have := start (.inl rfl) (.inl rfl) hj
-    have := start (.inr rfl) (.inl rfl) hj
-    rw [← hj] at hnot
-    tauto
-  · have := start (.inl rfl) (.inr rfl) hv
-    have := start (.inr rfl) (.inr rfl) hv
-    rw [← hv] at hnot
-    tauto
-  · -- The pair that `k` does not separate moves together, and exactly one end of the other moves.
-    have hi := f₁ i
-    have hi' := f₂ i
-    have hu := f₁ u
-    have hu' := f₂ u
-    have hv := f₁ v
-    have hv' := f₂ v
-    have hj := f₁ j
-    have hj' := f₂ j
-    grind
+  have no_i {y} (hy : y = j ∨ y = v) (ha : y = N.act k) : ¬ (P v ↔ P j) :=
+    fun h => hk ⟨iff_of_false (start (.inl rfl) hy ha) (start (.inr rfl) hy ha), h⟩
+  refine ⟨k, fun hj => by_contra fun hv => no_i (.inl rfl) hj (iff_of_false hv (hj.symm ▸ hnot)),
+    fun hv => by_contra fun hj => no_i (.inr rfl) hv (iff_of_false (hv.symm ▸ hnot) hj),
+    fun f δ f₁ f₂ => ?_⟩
+  · have half {x y a b} (hxy : ¬ (P x ↔ P y)) (ha : ∀ z, z = x ∨ z = y → P z → ¬ P a)
+        (hb : ∀ z, z = x ∨ z = y → P z → ¬ P b) :
+        f y - f x + (f b - f a) = δ ∨ f y - f x + (f b - f a) = -δ := by
+      by_cases hx : P x <;> by_cases hy : P y
+      · exact absurd (iff_of_true hx hy) hxy
+      · rw [f₁ x hx, f₂ y hy, f₂ a (ha x (.inl rfl) hx), f₂ b (hb x (.inl rfl) hx)]
+        exact .inr (by grind)
+      · rw [f₂ x hx, f₁ y hy, f₂ a (ha y (.inr rfl) hy), f₂ b (hb y (.inr rfl) hy)]
+        exact .inl (by grind)
+      · exact absurd (iff_of_false hx hy) hxy
+    exact if hiu : P i ↔ P u then add_comm (f j - f v) (f u - f i) ▸
+      half (fun hvj => hk ⟨hiu, hvj⟩) (fun _ hz h₂ h₁ => apart (.inl rfl) hz.symm h₁ h₂)
+        (fun _ hz h₂ h₁ => apart (.inr rfl) hz.symm h₁ h₂)
+    else half hiu (fun _ hz => apart hz (.inr rfl)) (fun _ hz => apart hz (.inl rfl))
 end Links
 
 /-! ### Changing one entry -/
@@ -431,16 +413,12 @@ private theorem le_net {b : WithTop G} : b ≤ (net N c).projection ω x y ↔
     (∀ e : Entry V K, src e = x → dst N e = y → b ≤ val ω (c e) e) ∧
       ∀ k, (N.act k = x → N.tgt k = y → b ≤ ω k) ∧
         (N.act k = y → N.tgt k = x → b ≤ ((-ω k : G) : WithTop G)) := by
-  rw [le_projection_iff]
-  constructor
-  · rintro ⟨h₁, h₂⟩
-    refine ⟨?_, fun k => ⟨(h₂ k).1, fun h => ((h₂ k).2 h).1⟩⟩
-    rintro (⟨i, j⟩ | ⟨i, k⟩) rfl rfl
-    · exact h₁
-    · exact ((h₂ k).2 rfl).2
-  · rintro ⟨h₁, h₂⟩
-    exact ⟨h₁ (.inl (x, y)) rfl rfl,
-      fun k => ⟨(h₂ k).1, fun h => ⟨(h₂ k).2 h, h₁ (.inr (x, k)) rfl h⟩⟩⟩
+  refine le_projection_iff.trans
+    ⟨fun ⟨h₁, h₂⟩ => ⟨?_, fun k => ⟨(h₂ k).1, fun h => ((h₂ k).2 h).1⟩⟩,
+      fun ⟨h₁, h₂⟩ => ⟨h₁ (.inl (x, y)) rfl rfl,
+        fun k => ⟨(h₂ k).1, fun h => ⟨(h₂ k).2 h, h₁ (.inr (x, k)) rfl h⟩⟩⟩⟩
+  rintro (⟨_, _⟩ | ⟨_, k⟩) rfl rfl
+  exacts [h₁, ((h₂ k).2 rfl).2]
 
 omit [IsOrderedAddMonoid G] in
 private theorem net_mono {c' : Entry V K → WithTop G} (h : ∀ e, c' e ≤ c e) :
@@ -454,33 +432,29 @@ variable [DecidableEq K]
 
 omit [IsOrderedAddMonoid G] in
 private theorem net_update_of_ne (h : ¬ (x = src e ∧ y = dst N e)) :
-    (net N c).projection ω x y = (net N (Function.update c e r)).projection ω x y := by
-  refine eq_of_forall_le_iff fun b => ?_
-  rw [le_net, le_net]
-  refine and_congr_left fun _ => forall_congr' fun f => ?_
-  by_cases hf : f = e
-  · subst hf
-    exact iff_of_true (fun h₁ h₂ => absurd ⟨h₁.symm, h₂.symm⟩ h)
-      fun h₁ h₂ => absurd ⟨h₁.symm, h₂.symm⟩ h
-  · rw [Function.update_of_ne hf]
+    (net N c).projection ω x y = (net N (Function.update c e r)).projection ω x y :=
+  eq_of_forall_le_iff fun _ => le_net.trans <|
+    (and_congr_left fun _ => forall_congr' fun f => by
+      rcases eq_or_ne f e with rfl | hf
+      · exact iff_of_true (fun h₁ h₂ => absurd ⟨h₁.symm, h₂.symm⟩ h)
+          fun h₁ h₂ => absurd ⟨h₁.symm, h₂.symm⟩ h
+      · rw [Function.update_of_ne hf]).trans le_net.symm
 
 omit [IsOrderedAddMonoid G] in
 private theorem net_update_le :
     (net N (Function.update c e r)).projection ω (src e) (dst N e) ≤ val ω r e := by
-  have := (le_net.mp (le_refl
+  simpa using (le_net.mp (le_refl
     ((net N (Function.update c e r)).projection ω (src e) (dst N e)))).1 e rfl rfl
-  rwa [Function.update_self] at this
 
 omit [IsOrderedAddMonoid G] in
 private theorem min_le_net_update : (net N c).projection ω (src e) (dst N e) ⊓ val ω r e ≤
-    (net N (Function.update c e r)).projection ω (src e) (dst N e) := by
-  refine le_net.mpr ⟨fun f h₁ h₂ => ?_, fun k => ?_⟩
-  · by_cases hf : f = e
-    · subst hf; rw [Function.update_self]; exact inf_le_right
-    · rw [Function.update_of_ne hf]
-      exact inf_le_left.trans ((le_net.mp le_rfl).1 f h₁ h₂)
-  · exact ⟨fun h₁ h₂ => inf_le_left.trans (((le_net.mp le_rfl).2 k).1 h₁ h₂),
-      fun h₁ h₂ => inf_le_left.trans (((le_net.mp le_rfl).2 k).2 h₁ h₂)⟩
+    (net N (Function.update c e r)).projection ω (src e) (dst N e) :=
+  le_net.mpr ⟨fun f h₁ h₂ => by
+    rcases eq_or_ne f e with rfl | hf
+    · simp
+    · exact inf_le_left.trans (Function.update_of_ne hf r c ▸ (le_net.mp le_rfl).1 f h₁ h₂),
+    fun k => ⟨fun h₁ h₂ => inf_le_left.trans (((le_net.mp le_rfl).2 k).1 h₁ h₂),
+      fun h₁ h₂ => inf_le_left.trans (((le_net.mp le_rfl).2 k).2 h₁ h₂)⟩⟩
 
 /-! ### The exchange step -/
 
@@ -509,10 +483,7 @@ private theorem Setting.situation_pos (S : Setting N dd) (hω : N.IsSituation ω
 omit [IsOrderedAddMonoid G] in
 private theorem Repairs.update_le (h : Repairs N dd c e r) (i j : V) :
     (net N (Function.update c e r)).projection ω i j ≤ (net N c).projection ω i j :=
-  net_mono fun f => by
-    by_cases hf : f = e
-    · subst hf; simpa using h.le
-    · rw [Function.update_of_ne hf]
+  net_mono fun f => by by_cases hf : f = e <;> simp [hf, h.le]
 
 omit [IsOrderedAddMonoid G] in
 private theorem Repairs.low_base (h : Repairs N dd c e r) (hω : N.IsSituation ω) (i j : V) :
@@ -562,11 +533,8 @@ private theorem Repairs.absurd_of_shorter (h : Repairs N dd c e r) (S : Setting 
 
 omit [AddCommGroup G] [IsOrderedAddMonoid G] [Fintype K] [DecidableEq V] in
 private theorem isSituation_update (hω : N.IsSituation ω) {s : G} (h₁ : N.lower k ≤ s)
-    (h₂ : s ≤ N.upper k) : N.IsSituation (Function.update ω k s) := by
-  intro l
-  by_cases hl : l = k
-  · subst hl; simpa using ⟨h₁, h₂⟩
-  · simpa [hl] using hω l
+    (h₂ : s ≤ N.upper k) : N.IsSituation (Function.update ω k s) := fun l => by
+  rcases eq_or_ne l k with rfl | hl <;> simp [*, hω l]
 
 /-- Two different entries between the same time-points, one of them a wait, are not both needed. -/
 private theorem Repairs.absurd_of_parallel {x : V} (S : Setting N dd)
@@ -575,51 +543,41 @@ private theorem Repairs.absurd_of_parallel {x : V} (S : Setting N dd)
     (hvr : val ω r (.inr (x, k) : Entry V K) = ε) (hvt : val ω t g = ε)
     (hv : ¬ Vee ((net N c).projection ω) x (N.act k) ε) : False := by
   have hreg := h.regular x k rfl
-  have hoth : ∀ s l, l ≠ k → Function.update ω k s l = ω l := fun s l hl => by simp [hl]
-  have hvg : ∀ s, val (Function.update ω k s) t g = ε := by
-    intro s
-    rw [← hvt]
-    rcases g with g | ⟨y, l⟩
-    · rfl
-    · have : l ≠ k := by rintro rfl; exact hg y rfl
-      simp [val, this]
+  have hoth s l (hl : l ≠ k) : Function.update ω k s l = ω l := by simp [hl]
+  have hvg s : val (Function.update ω k s) t g = ε := by
+    rcases g with _ | ⟨y, l⟩
+    · exact hvt
+    · simpa [val, show l ≠ k from fun h => hg y (h ▸ rfl)] using hvt
   simp only [val, Sum.elim_inr] at hvr
   rcases (hω k).1.lt_or_eq with hlo | hlo
-  · -- For a shorter duration the wait is longer than the other entry.
-    have hs := isSituation_update hω le_rfl (S.lt k).le
-    have hε : ε < -N.lower k := by
-      have : ((ε : G) : WithTop G) < ((-N.lower k : G) : WithTop G) := by
-        rw [← hvr]; exact sup_lt_iff.mpr ⟨hreg, by exact_mod_cast neg_lt_neg hlo⟩
-      exact_mod_cast this
+  · have hs := isSituation_update hω le_rfl (S.lt k).le
+    have hε : ((ε : G) : WithTop G) < ((-N.lower k : G) : WithTop G) :=
+      hvr ▸ sup_lt_iff.mpr ⟨hreg, by exact_mod_cast neg_lt_neg hlo⟩
     refine h.absurd_of_shorter S hω hs (hoth _) hv (b := ε) ?_ ?_
       (.inr ⟨le_rfl, rfl, by simpa using hlo.le⟩)
     · have h₁ := (h'.low _ hs (src g) (dst N g)).trans net_update_le
-      rw [hvg, hsrc, hdst] at h₁
-      exact h₁
+      rwa [hvg, hsrc, hdst] at h₁
     · simp only [val, Sum.elim_inr, Function.update_self]
-      exact lt_of_lt_of_le (by exact_mod_cast hε) le_sup_right
-  · -- For a longer duration the wait is shorter.
-    have hε : ε = -N.lower k := by
-      have : ((ε : G) : WithTop G) = ((-N.lower k : G) : WithTop G) := by
-        rw [← hvr, ← hlo]; exact sup_eq_right.mpr hreg.le
+      exact lt_of_lt_of_le hε le_sup_right
+  · have hε : ε = -N.lower k := by
+      have : ((ε : G) : WithTop G) = ((-N.lower k : G) : WithTop G) :=
+        hvr.symm.trans ((sup_eq_right.mpr (hlo ▸ hreg).le).trans (by rw [← hlo]))
       exact_mod_cast this
-    obtain ⟨s, h₁, h₂, h₃⟩ : ∃ s, N.lower k < s ∧ s ≤ N.upper k ∧ r ≤ ((-s : G) : WithTop G) := by
-      cases r with
-      | top => simp at hreg
-      | coe r =>
-        have : r < -N.lower k := by exact_mod_cast hreg
-        exact ⟨min (N.upper k) (-r), lt_min (S.lt k) (by grind), min_le_left _ _,
-          by exact_mod_cast (by have := min_le_right (N.upper k) (-r); grind)⟩
-    have hs := isSituation_update hω h₁.le h₂
+    obtain ⟨r, rfl⟩ := WithTop.ne_top_iff_exists.mp (hreg.trans_le le_top).ne
+    have hr : r < -N.lower k := by exact_mod_cast hreg
+    let s := min (N.upper k) (-r)
+    have h₁ : N.lower k < s := lt_min (S.lt k) (by grind)
+    have hs := isSituation_update hω h₁.le (min_le_left _ _)
     subst hsrc
-    rw [← hdst] at hv
-    refine h'.absurd_of_shorter S hω hs (hoth _) hv (b := -s) ?_ ?_ (.inl ?_)
+    refine h'.absurd_of_shorter S hω hs (hoth _) (hdst.symm ▸ hv) (b := -s) ?_ ?_ (.inl ?_)
     · rw [hdst]
       refine (h.low _ hs (src g) (N.act k)).trans ((net_update_le (e := .inr (src g, k))).trans ?_)
       simp only [val, Sum.elim_inr, Function.update_self]
-      exact sup_le h₃ le_rfl
-    · rw [hvg, hε]; exact_mod_cast neg_lt_neg h₁
-    · rw [Function.update_self, ← hlo, abs_of_pos (sub_pos.mpr h₁), hε]; grind
+      exact sup_le (WithTop.coe_le_coe.mpr (le_neg.mpr (min_le_right _ _))) le_rfl
+    · rw [hvg, hε]
+      exact_mod_cast neg_lt_neg h₁
+    · rw [Function.update_self, ← hlo, abs_of_pos (sub_pos.mpr h₁), hε]
+      grind
 
 /-- If the entry at `e` is needed although the one at `g` repairs the network, a shortest path from
 `src e` to `dst N e` goes through the entry at `g`. -/
@@ -648,20 +606,18 @@ private theorem Follows.val_update {d : V → V → WithTop G} (h : Follows N ω
     (hup : dst N e = N.act k → Relation.ReflTransGen (Up N) (dst N g) (N.tgt k))
     (hb : d (dst N e) (dst N g) ≤ ((-b : G) : WithTop G)) (hsum : ε = a + γ + b)
     (hγ₁ : γ < 0 → a ≤ 0) (hγ₂ : 0 ≤ γ → 0 ≤ b) : val (Function.update ω k s) r e = ε := by
-  rcases e with e | ⟨x, l⟩
+  rcases e with _ | ⟨x, l⟩
   · exact hε
-  by_cases hl : l = k
-  · subst hl
-    have h₃ := hd.le_add (h.le_zero hd (hup rfl)) (h.tgt_act l)
-    have h₄ := hd.nonneg_add h₃ hb
+  rcases eq_or_ne l k with rfl | hl
+  · have h₄ := hd.nonneg_add (hd.le_add (h.le_zero hd (hup rfl)) (h.tgt_act l)) hb
     have h₅ := h.pos l
-    have h₆ : -ω l ≤ ε := by
-      have : ((-ω l : G) : WithTop G) ≤ ε := hε ▸ le_sup_right
-      exact_mod_cast this
+    have h₆ : -ω l ≤ ε := by exact_mod_cast (hε ▸ le_sup_right : ((-ω l : G) : WithTop G) ≤ ε)
     rcases lt_or_ge γ 0 with h | h
-    · have := hγ₁ h; grind
-    · have := hγ₂ h; grind
-  · rw [← hε]; simp [val, hl]
+    · have := hγ₁ h
+      grind
+    · have := hγ₂ h
+      grind
+  · simpa [val, hl] using hε
 
 /-- Two needed entries that are not between the same time-points: the duration of a link that
 separates them makes one of the two unnecessary. -/
@@ -679,51 +635,49 @@ private theorem Repairs.absurd_of_separated {a b : G} (S : Setting N dd) (h : Re
       f (src g) - f (src e) + (f (dst N e) - f (dst N g)) = δ ∨
         f (src g) - f (src e) + (f (dst N e) - f (dst N g)) = -δ) : False := by
   classical
-  obtain ⟨s, hs₁, hs₂, hs₃⟩ : ∃ s, N.lower k ≤ s ∧ s ≤ N.upper k ∧ s ≠ ω k := by
-    by_cases h₃ : ω k = N.lower k
-    · exact ⟨N.upper k, (S.lt k).le, le_rfl, h₃ ▸ (S.lt k).ne'⟩
-    · exact ⟨N.lower k, le_rfl, (S.lt k).le, fun h => h₃ h.symm⟩
+  obtain ⟨s, hs₁, hs₂, hs₃⟩ : ∃ s, N.lower k ≤ s ∧ s ≤ N.upper k ∧ s ≠ ω k :=
+    if h₃ : ω k = N.lower k then ⟨N.upper k, (S.lt k).le, le_rfl, h₃ ▸ (S.lt k).ne'⟩
+    else ⟨N.lower k, le_rfl, (S.lt k).le, fun h => h₃ h.symm⟩
   have hω' := isSituation_update hω hs₁ hs₂
-  have hoth : ∀ l, l ≠ k → Function.update ω k s l = ω l := fun l hl => by simp [hl]
+  have hoth l (hl : l ≠ k) : Function.update ω k s l = ω l := by simp [hl]
   have hdω := S.ref ω hω
   have hdω' := S.ref _ hω'
-  let f : V → G := fun x => if Relation.ReflTransGen (Up N) x (N.tgt k) then
-    Function.update ω k s k - ω k else 0
+  let f : V → G := fun x =>
+    if Relation.ReflTransGen (Up N) x (N.tgt k) then Function.update ω k s k - ω k else 0
   have hf := (S.follows h hω).moved hdω S.inj hoth
   obtain ⟨a₁, p₁, p₂, p₃, p₄⟩ := (S.follows h hω).shift (S.follows h hω') hdω hdω' (f := f) hf
     (S.linked ω hω _ _ a ha ha')
   obtain ⟨b₁, q₁, q₂, q₃, q₄⟩ := (S.follows h hω).shift (S.follows h hω') hdω hdω' (f := f) hf
     (S.linked ω hω _ _ b hb hb')
-  obtain rfl : a₁ = a := by
-    have := hdω.nonneg_add p₁ ha'
-    have := hdω.nonneg_add ha p₂
+  have heq {x y : G} {u v : V} (h₁ : dd ω u v ≤ x) (h₂ : dd ω v u ≤ ((-x : G) : WithTop G))
+      (h₃ : dd ω u v ≤ y) (h₄ : dd ω v u ≤ ((-y : G) : WithTop G)) : x = y := by
+    have := hdω.nonneg_add h₁ h₄
+    have := hdω.nonneg_add h₃ h₂
     grind
-  obtain rfl : b₁ = b := by
-    have := hdω.nonneg_add q₁ hb'
-    have := hdω.nonneg_add hb q₂
-    grind
+  obtain rfl : a₁ = a := heq p₁ p₂ ha ha'
+  obtain rfl : b₁ = b := heq q₁ q₂ hb hb'
   have hδ := hk f (s - ω k) (fun x hx => by simp [f, hx]) fun x hx => by simp [f, hx]
   generalize f (src g) - f (src e) = δ₁ at p₃ p₄ hδ
   generalize f (dst N e) - f (dst N g) = δ₂ at q₃ q₄ hδ
   have hs₀ : s - ω k ≠ 0 := sub_ne_zero.mpr hs₃
   have habs : |Function.update ω k s k - ω k| = |δ₁ + δ₂| := by
-    rw [Function.update_self]
-    rcases hδ with h | h <;> rw [h]
-    rw [abs_neg]
+    rcases hδ with h | h <;> simp [h, abs_sub_comm]
   have hne : δ₁ + δ₂ ≠ 0 := by rcases hδ with h | h <;> grind
   rcases lt_or_gt_of_ne hne with hneg | hpos'
-  · refine h.absurd_of_shorter (b := ε + (δ₁ + δ₂)) S hω hω' hoth vε ?_ ?_ (.inl ?_)
+  · refine h.absurd_of_shorter (b := ε + (δ₁ + δ₂)) S hω hω' hoth vε ?_
+      (heε s ▸ by exact_mod_cast (by grind : ε + (δ₁ + δ₂) < ε)) (.inl ?_)
     · have := hdω'.le_add (hdω'.le_add p₃
         (((h'.low _ hω' _ _).trans net_update_le).trans_eq (hgγ s))) q₃
       rwa [show a₁ + δ₁ + γ + (b₁ + δ₂) = ε + (δ₁ + δ₂) by grind] at this
-    · rw [heε]; exact_mod_cast (by grind : ε + (δ₁ + δ₂) < ε)
-    · rw [habs, abs_of_neg hneg]; grind
-  · refine h'.absurd_of_shorter (b := γ - (δ₁ + δ₂)) S hω hω' hoth vγ ?_ ?_ (.inl ?_)
+    · rw [habs, abs_of_neg hneg]
+      grind
+  · refine h'.absurd_of_shorter (b := γ - (δ₁ + δ₂)) S hω hω' hoth vγ ?_
+      (hgγ s ▸ by exact_mod_cast (by grind : γ - (δ₁ + δ₂) < γ)) (.inl ?_)
     · have := hdω'.le_add (hdω'.le_add p₄
         (((h.low _ hω' _ _).trans net_update_le).trans_eq (heε s))) q₄
       rwa [show -(a₁ + δ₁) + ε + -(b₁ + δ₂) = γ - (δ₁ + δ₂) by grind] at this
-    · rw [hgγ]; exact_mod_cast (by grind : γ - (δ₁ + δ₂) < γ)
-    · rw [habs, abs_of_pos hpos']; grind
+    · rw [habs, abs_of_pos hpos']
+      grind
 
 /-- **The exchange step.** If either of two different entries repairs a network, it needs neither.
 -/
@@ -739,9 +693,7 @@ private theorem Repairs.exchange [Finite V] (S : Setting N dd) (h : Repairs N dd
   obtain ⟨a', b', ha', hb', hab', hε₁, hε₂⟩ := h.cross S hω hε dε dγ vγ
   have h₁ := hdω.nonneg_add ha ha'
   have h₂ := hdω.nonneg_add hb hb'
-  obtain rfl : a' = -a := by grind
-  obtain rfl : b' = -b := by grind
-  have hsum : ε = a + γ + b := by grind
+  obtain ⟨rfl, rfl, hsum⟩ : a' = -a ∧ b' = -b ∧ ε = a + γ + b := ⟨by grind, by grind, by grind⟩
   have li := S.linked ω hω _ _ a ha ha'
   have lj := S.linked ω hω _ _ b hb hb'
   have hij : ¬ N.IsLinked (src e) (dst N e) := fun hl => vε <|
@@ -749,17 +701,16 @@ private theorem Repairs.exchange [Finite V] (S : Setting N dd) (h : Repairs N dd
       (fun k => (le_net.mp le_rfl).2 k |>.2 rfl rfl) S.inj hl dε
   by_cases hsame : src e = src g ∧ dst N g = dst N e
   · obtain ⟨h₃, h₄⟩ := hsame
-    obtain rfl : γ = ε := by
-      rw [← h₃, h₄, dε] at dγ
-      exact_mod_cast dγ.symm
+    obtain rfl : γ = ε := by exact_mod_cast (h₄ ▸ dγ).symm.trans (h₃ ▸ dε)
     rcases e with ⟨i, j⟩ | ⟨i, k⟩
     · rcases g with ⟨u, v⟩ | ⟨u, k⟩
-      · exact heg (by simp only [src, dst, Sum.elim_inl] at h₃ h₄; rw [h₃, h₄])
+      · simp only [src, dst, Sum.elim_inl] at h₃ h₄
+        exact heg (congrArg Sum.inl (Prod.ext h₃ h₄.symm))
       · exact h'.absurd_of_parallel S h hω h₃ h₄.symm (by simp) hγ hε vγ
-    · refine h.absurd_of_parallel S h' hω h₃.symm h₄ (fun y hy => heg ?_) hε hγ vε
-      subst hy
-      simp only [src, Sum.elim_inr] at h₃
-      rw [h₃]
+    · exact h.absurd_of_parallel S h' hω h₃.symm h₄
+        (fun _ hy => heg (by
+          subst hy
+          exact congrArg Sum.inr (Prod.ext h₃ rfl))) hε hγ vε
   obtain ⟨k, hk₁, hk₂, hk⟩ := fol.exists_separating hdω S.inj li lj hij hsame
   exact h.absurd_of_separated S h' hω vε vγ ha hb ha' hb' hsum
     (fun s => fol.val_update hdω (g := g) s hε hk₁ hb' hsum hγ₁ hγ₂)
@@ -828,7 +779,9 @@ private theorem size_net_le
     (h : ∀ e, (∀ i, e ≠ .inl (i, i)) → n e ≠ ⊤ → m e ≠ ⊤) :
     (net N n).size ≤ (net N m).size :=
   add_le_add
-    (Set.encard_le_encard fun p hp => ⟨hp.1, h (.inl p) (by rintro i ⟨⟩; exact hp.1 rfl) hp.2⟩)
+    (Set.encard_le_encard fun p hp => ⟨hp.1, h (.inl p) (fun i hi => by
+      cases hi
+      exact hp.1 rfl) hp.2⟩)
     (Set.encard_le_encard fun p hp => h (.inr p) (by simp) hp)
 
 omit [AddCommGroup G] [LinearOrder G] [Fintype K] in
@@ -839,20 +792,18 @@ private theorem size_net_erase [DecidableEq K] (he : ∀ i, e ≠ .inl (i, i)) (
         {q | q.1 ≠ q.2 ∧ (net N n).req q.1 q.2 ≠ ⊤} \ {p} := by
       ext q
       by_cases hq : q = p <;> simp [net, hq]
-    have h₂ := Set.encard_sdiff_singleton_add_one
-      (s := {q : V × V | q.1 ≠ q.2 ∧ (net N n).req q.1 q.2 ≠ ⊤}) (a := p)
-      ⟨fun h => he p.1 (congrArg Sum.inl (Prod.ext rfl h.symm)), hn⟩
     simp only [size, h₁]
-    rw [← h₂, add_right_comm]
+    rw [add_right_comm, Set.encard_sdiff_singleton_add_one
+      (s := {q : V × V | q.1 ≠ q.2 ∧ (net N n).req q.1 q.2 ≠ ⊤})
+      ⟨fun h => he p.1 (congrArg Sum.inl (Prod.ext rfl h.symm)), hn⟩]
     simp [net]
   · have h₁ : {q : V × K | (net N (Function.update n (.inr p) ⊤)).wait q.1 q.2 ≠ ⊤} =
         {q | (net N n).wait q.1 q.2 ≠ ⊤} \ {p} := by
       ext q
       by_cases hq : q = p <;> simp [net, hq]
-    have h₂ := Set.encard_sdiff_singleton_add_one
-      (s := {q : V × K | (net N n).wait q.1 q.2 ≠ ⊤}) (a := p) hn
     simp only [size, h₁]
-    rw [← h₂, ← add_assoc]
+    rw [add_assoc, Set.encard_sdiff_singleton_add_one
+      (s := {q : V × K | (net N n).wait q.1 q.2 ≠ ⊤}) hn]
     simp [net]
 
 omit [AddCommGroup G] [LinearOrder G] [Fintype K] [DecidableEq V] in
@@ -874,15 +825,13 @@ private def Fits (N : STNU V K G) (c : Entry V K → WithTop G)
 
 private theorem le_net_inf {b : WithTop G} {x y : V} (h₁ : b ≤ (net N n).projection ω x y)
     (h₂ : b ≤ (net N m).projection ω x y) (h : ∀ f, n f ⊓ m f ≤ c f) :
-    b ≤ (net N c).projection ω x y := by
-  refine le_net.mpr ⟨fun f hf₁ hf₂ => ?_, (le_net.mp h₁).2⟩
-  have a₁ := (le_net.mp h₁).1 f hf₁ hf₂
-  have a₂ := (le_net.mp h₂).1 f hf₁ hf₂
-  rcases f with f | f
-  · exact (le_inf a₁ a₂).trans (h _)
-  · refine le_trans ?_ (sup_le_sup_right (h (.inr f)) _)
-    rw [sup_inf_right]
-    exact le_inf a₁ a₂
+    b ≤ (net N c).projection ω x y :=
+  le_net.mpr ⟨fun f hf₁ hf₂ => by
+    have a := le_inf ((le_net.mp h₁).1 f hf₁ hf₂) ((le_net.mp h₂).1 f hf₁ hf₂)
+    rcases f with _ | _
+    · exact a.trans (h _)
+    · exact (sup_inf_right (n (.inr _)) (m (.inr _)) _ ▸ a).trans
+        (sup_le_sup_right (h _) _), (le_net.mp h₁).2⟩
 
 variable [IsOrderedAddMonoid G]
 
@@ -899,13 +848,13 @@ private theorem IsEquivalent.exists_fits [Nontrivial G]
     (h : (net N n).IsEquivalent (net N m)) (hn : (net N n).IsDispatchable)
     (hm : (net N m).IsDispatchable) :
     ∃ dd, (∀ ω, N.IsSituation ω → IsDistanceMatrix (dd ω)) ∧ Fits N n dd ∧ Fits N m dd := by
-  have ref : ∀ ω, ∃ d, N.IsSituation ω → IsDistanceMatrix d ∧
+  classical
+  have ref ω : ∃ d, N.IsSituation ω → IsDistanceMatrix d ∧
       ((∀ i j, d i j ≤ (net N n).projection ω i j) ∧ HasVees ((net N n).projection ω) d) ∧
         (∀ i j, d i j ≤ (net N m).projection ω i j) ∧ HasVees ((net N m).projection ω) d := by
-    intro ω
     by_cases hω : N.IsSituation ω
     · obtain ⟨d, h₁, h₂, h₃, h₄⟩ := exists_isDistanceMatrix (hn ω hω)
-      obtain ⟨d', g₁, g₂, g₃, g₄⟩ := exists_isDistanceMatrix (hm ω hω)
+      obtain ⟨d', -, g₂, g₃, g₄⟩ := exists_isDistanceMatrix (hm ω hω)
       have hs := h.schedules ω hω
       have : d = d' := funext₂ fun i j => le_antisymm
         (h₄ d' (fun s hs' => (g₃.meets_iff g₂).mp ((hs s).mpr hs')) i j)
@@ -927,53 +876,36 @@ private theorem Fits.erase [Finite V] [DecidableEq K] (hN : Fits N n dd) (hM : F
     Function.update n e ⊤ f ⊓ if f ∈ S then m f else ⊤
   have hcn : ∀ S, ∀ f, f ≠ e → c S f ≤ n f := fun S f hf =>
     inf_le_left.trans_eq (Function.update_of_ne hf _ _)
-  have hinf : ∀ S f, n f ⊓ m f ≤ c S f := by
-    intro S f
-    refine le_inf (inf_le_left.trans ?_) (inf_le_right.trans ?_)
-    · exact le_update_top f
-    · split_ifs <;> simp
-  have low : ∀ {c : Entry V K → WithTop G}, (∀ f, n f ⊓ m f ≤ c f) → ∀ ω, N.IsSituation ω →
-      ∀ i j, dd ω i j ≤ (net N c).projection ω i j := fun h ω hω i j =>
+  have hinf S f : n f ⊓ m f ≤ c S f :=
+    le_inf (inf_le_left.trans (le_update_top f)) (inf_le_right.trans (by split_ifs <;> simp))
+  have low {c : Entry V K → WithTop G} (h : ∀ f, n f ⊓ m f ≤ c f) ω (hω : N.IsSituation ω) i j :
+      dd ω i j ≤ (net N c).projection ω i j :=
     le_net_inf ((hN ω hω).1 i j) ((hM ω hω).1 i j) h
-  have step : ∀ T : Finset (Entry V K),
+  have step (T : Finset (Entry V K)) :
       (∀ ω, N.IsSituation ω → HasVees ((net N (c T)).projection ω) (dd ω)) →
       ∀ ω, N.IsSituation ω → HasVees ((net N (c ∅)).projection ω) (dd ω) := by
-    intro T
     induction T using Finset.induction_on with
     | empty => exact id
     | insert g T hg ih =>
-      intro hG
-      refine ih ?_
-      have hins : c (insert g T) = Function.update (c T) g (c T g ⊓ m g) := by
-        funext f
-        by_cases hf : f = g <;> simp [c, hf, hg]
+      refine fun hG => ih ?_
+      have hins : c (insert g T) = Function.update (c T) g (c T g ⊓ m g) :=
+        funext fun f => by by_cases hf : f = g <;> simp [c, hf, hg]
       rcases le_or_gt (c T g) (m g) with hle | hlt
-      · rw [inf_eq_left.mpr hle, Function.update_eq_self] at hins
-        exact hins ▸ hG
+      · exact (Function.update_eq_self g (c T) ▸ inf_eq_left.mpr hle ▸ hins) ▸ hG
       rw [inf_eq_right.mpr hlt.le] at hins
-      have heg : e ≠ g := by
-        rintro rfl
-        exact absurd hlt (by simp [hme])
-      have hle : ∀ f, n f ⊓ m f ≤ Function.update (c T) e (n e) f := fun f => by
+      have heg : e ≠ g := fun h => absurd (h ▸ hlt) (by simp [hme])
+      have hle f : n f ⊓ m f ≤ Function.update (c T) e (n e) f := by
         by_cases hf : f = e <;> simp [hf, hinf T f]
-      have r₁ : Repairs N dd (c T) e (n e) :=
+      exact fun ω hω => Repairs.exchange S
         ⟨by simp [c, hme], low hle, fun ω hω => (hN ω hω).2.mono (S.ref ω hω)
-          (fun i j => net_mono fun f => by
-            by_cases hf : f = e <;> simp [hf, hcn T f]) (low hle ω hω),
-          by
-            rintro x k rfl
-            exact hn x k hne⟩
-      have r₂ : Repairs N dd (c T) g (m g) :=
+          (fun i j => net_mono fun f => by by_cases hf : f = e <;> simp [hf, hcn T f])
+          (low hle ω hω), fun x k h => h ▸ hn x k (h ▸ hne)⟩
         ⟨hlt.le, hins ▸ low (hinf _), hins ▸ hG,
-          by
-            rintro x k rfl
-            exact hm x k (hlt.trans_le le_top).ne⟩
-      exact fun ω hω => r₁.exchange S r₂ heg hω
+          fun x k h => h ▸ hm x k (h ▸ (hlt.trans_le le_top).ne)⟩ heg hω
   have hc : c ∅ = Function.update n e ⊤ := funext fun f => by simp [c]
-  rw [← hc]
-  refine fun ω hω => ⟨low (hinf ∅) ω hω, step Finset.univ (fun ω hω => ?_) ω hω⟩
-  exact (hM ω hω).2.mono (S.ref ω hω) (fun i j => net_mono fun f => by simp [c])
-    (low (hinf _) ω hω)
+  exact hc ▸ fun ω hω => ⟨low (hinf ∅) ω hω, step Finset.univ (fun ω hω =>
+    (hM ω hω).2.mono (S.ref ω hω) (fun _ _ => net_mono fun _ => by simp [c]) (low (hinf _) ω hω))
+    ω hω⟩
 
 end Net
 
@@ -1000,8 +932,7 @@ private theorem isRegular_regularize (N : ExtendedSTNU V K G) : N.regularize.IsR
   intro x k h
   simp only [regularize] at h ⊢
   split_ifs at h ⊢ with h'
-  · exact absurd rfl h
-  · exact not_le.mp h'
+  exacts [absurd rfl h, not_le.mp h']
 
 private theorem projection_regularize {ω : K → G} (hω : N.IsSituation ω) :
     N.regularize.projection ω = N.projection ω := by
@@ -1009,64 +940,48 @@ private theorem projection_regularize {ω : K → G} (hω : N.IsSituation ω) :
   funext i j
   refine eq_of_forall_le_iff fun b => ?_
   rw [le_projection_iff, le_projection_iff]
-  have hneg : ∀ k, ((-ω k : G) : WithTop G) ≤ ((-N.lower k : G) : WithTop G) := fun k => by
-    exact_mod_cast neg_le_neg (hω k).1
   simp only [regularize, le_inf_iff, Finset.le_inf_iff, Finset.mem_univ, true_imp_iff]
-  constructor
-  · rintro ⟨⟨h₁, h₂⟩, h₃⟩
-    refine ⟨h₁, fun k => ⟨(h₃ k).1, fun hk => ⟨((h₃ k).2 hk).1, ?_⟩⟩⟩
-    by_cases hw : ((-N.lower k : G) : WithTop G) ≤ N.wait i k
-    · have := h₂ k
-      simp only [hk, hw, and_self, ↓reduceIte] at this
-      exact this.trans le_sup_left
-    · have := ((h₃ k).2 hk).2
-      simpa only [hw, ↓reduceIte] using this
-  · rintro ⟨h₁, h₃⟩
-    refine ⟨⟨h₁, fun k => ?_⟩, fun k => ⟨(h₃ k).1, fun hk => ⟨((h₃ k).2 hk).1, ?_⟩⟩⟩
-    · split_ifs with h
-      · exact ((h₃ k).2 h.1).2.trans (sup_le le_rfl ((hneg k).trans h.2))
-      · exact le_top
-    · split_ifs with h
-      · simp
-      · exact ((h₃ k).2 hk).2
+  refine ⟨fun ⟨⟨h₁, h₂⟩, h₃⟩ => ⟨h₁, fun k => ⟨(h₃ k).1, fun hk => ⟨((h₃ k).2 hk).1, ?_⟩⟩⟩,
+    fun ⟨h₁, h₃⟩ => ⟨⟨h₁, fun k => ?_⟩, fun k => ⟨(h₃ k).1, fun hk => ⟨((h₃ k).2 hk).1, ?_⟩⟩⟩⟩
+  · by_cases hw : ((-N.lower k : G) : WithTop G) ≤ N.wait i k
+    · exact (by simpa only [hk, hw, and_self, ↓reduceIte] using h₂ k : b ≤ N.wait i k).trans
+        le_sup_left
+    · simpa only [hw, ↓reduceIte] using ((h₃ k).2 hk).2
+  · split_ifs with h
+    exacts [((h₃ k).2 h.1).2.trans
+      (sup_le le_rfl ((WithTop.coe_le_coe.mpr (neg_le_neg (hω k).1)).trans h.2)), le_top]
+  · split_ifs
+    exacts [le_top, ((h₃ k).2 hk).2]
 
 omit [IsOrderedAddMonoid G] in
 private theorem size_regularize_le (N : ExtendedSTNU V K G) :
     N.regularize.size ≤ N.size := by
   classical
-  have key : ∀ p : V × V, p.1 ≠ p.2 ∧ N.regularize.req p.1 p.2 ≠ ⊤ → N.req p.1 p.2 = ⊤ →
-      ∃ k, N.act k = p.2 ∧ ((-N.lower k : G) : WithTop G) ≤ N.wait p.1 k ∧ N.wait p.1 k ≠ ⊤ := by
-    rintro ⟨i, j⟩ ⟨-, h⟩ h₀
-    by_contra! hno
-    refine h ?_
-    simp only [regularize]
-    rw [show N.req i j = ⊤ from h₀, top_inf_eq, Finset.inf_eq_top_iff]
-    intro k _
-    split_ifs with hk
-    · exact hno k hk.1 hk.2
-    · rfl
   let A : Set (V × V) := {p | p.1 ≠ p.2 ∧ N.req p.1 p.2 ≠ ⊤}
   let W : Set (V × K) := {p | N.regularize.wait p.1 p.2 ≠ ⊤}
   let W' : Set (V × K) := {p | N.wait p.1 p.2 ≠ ⊤ ∧ N.regularize.wait p.1 p.2 = ⊤}
   have h₁ : {p : V × V | p.1 ≠ p.2 ∧ N.regularize.req p.1 p.2 ≠ ⊤} ⊆
       A ∪ (fun p : V × K => (p.1, N.act p.2)) '' W' := by
-    rintro ⟨i, j⟩ hp
-    by_cases h : N.req i j = ⊤
-    · obtain ⟨k, rfl, h₂, h₃⟩ := key _ hp h
-      exact .inr ⟨(i, k), ⟨h₃, by simp only [regularize]; exact ite_eq_left h₂⟩, rfl⟩
-    · exact .inl ⟨hp.1, h⟩
-  have h₂ : W' ∪ W ⊆ {p : V × K | N.wait p.1 p.2 ≠ ⊤} := by
-    rintro p (hp | hp)
-    · exact hp.1
-    · intro h
-      exact hp (by simp only [regularize]; split_ifs; exacts [rfl, h])
+    rintro ⟨i, j⟩ ⟨hne, h⟩
+    by_cases h₀ : N.req i j = ⊤
+    · suffices ∃ k, N.act k = j ∧ ((-N.lower k : G) : WithTop G) ≤ N.wait i k ∧ N.wait i k ≠ ⊤ by
+        obtain ⟨k, rfl, h₂, h₃⟩ := this
+        exact .inr ⟨(i, k), ⟨h₃, ite_eq_left h₂⟩, rfl⟩
+      by_contra! hno
+      refine h ?_
+      simp only [regularize, h₀, top_inf_eq, Finset.inf_eq_top_iff, Finset.mem_univ, true_imp_iff]
+      intro k
+      split_ifs with hk
+      exacts [hno k hk.1 hk.2, rfl]
+    · exact .inl ⟨hne, h₀⟩
+  have h₂ : W' ∪ W ⊆ {p : V × K | N.wait p.1 p.2 ≠ ⊤} := fun p hp => hp.elim (·.1) fun hp h =>
+    hp <| if h' : ((-N.lower p.2 : G) : WithTop G) ≤ N.wait p.1 p.2 then ite_eq_left h'
+      else (ite_eq_right h').trans h
   have h₃ : Disjoint W' W := Set.disjoint_left.mpr fun p hp hp' => hp' hp.2
-  have h₄ := (Set.encard_le_encard h₁).trans (Set.encard_union_le _ _)
-  have h₅ := Set.encard_image_le (fun p : V × K => (p.1, N.act p.2)) W'
-  have h₆ := Set.encard_le_encard h₂
-  rw [Set.encard_union_eq h₃] at h₆
-  exact (add_le_add_left (h₄.trans (add_le_add_right h₅ _)) _).trans
-    ((add_assoc _ _ _).trans_le (add_le_add_right h₆ _))
+  have h₄ := ((Set.encard_le_encard h₁).trans (Set.encard_union_le _ _)).trans
+    (add_le_add_right (Set.encard_image_le (fun p : V × K => (p.1, N.act p.2)) W') _)
+  have h₆ := Set.encard_union_eq h₃ ▸ Set.encard_le_encard h₂
+  exact (add_le_add_left h₄ _).trans ((add_assoc _ _ _).trans_le (add_le_add_right h₆ _))
 
 end
 
@@ -1077,20 +992,16 @@ private theorem exists_slot (N : ExtendedSTNU V K G) (i j : V) : ∃ e : Entry V
   classical
   let f : K → WithTop G := fun k =>
     if N.act k = j ∧ ((-N.lower k : G) : WithTop G) ≤ N.wait i k then N.wait i k else ⊤
-  change ∃ e : Entry V K, _ ∧ _ ∧ _ = N.req i j ⊓ Finset.univ.inf f ∧ _
   rcases le_or_gt (N.req i j) (Finset.univ.inf f) with h | h
   · exact ⟨.inl (i, j), rfl, rfl, (inf_eq_left.mpr h).symm, by simp⟩
-  · have hK : (Finset.univ : Finset K).Nonempty := by
-      by_contra hK
-      simp [Finset.not_nonempty_iff_eq_empty.mp hK] at h
-    obtain ⟨k, -, hk⟩ := Finset.exists_mem_eq_inf _ hK f
-    by_cases hc : N.act k = j ∧ ((-N.lower k : G) : WithTop G) ≤ N.wait i k
-    · refine ⟨.inr (i, k), rfl, hc.1, ?_, ?_⟩
-      · rw [inf_eq_right.mpr h.le, hk]
-        exact (ite_eq_left hc).symm
-      · rintro x l ⟨⟩; exact hc.2
-    · rw [hk, show f k = ⊤ from ite_eq_right hc] at h
-      exact absurd h not_top_lt
+  · obtain ⟨k, -, hk⟩ := Finset.exists_mem_eq_inf Finset.univ
+      (Finset.ne_empty_iff_nonempty.mp fun he => by simp [he] at h) f
+    have hc : N.act k = j ∧ ((-N.lower k : G) : WithTop G) ≤ N.wait i k :=
+      by_contra fun hc => not_top_lt ((hk.trans (ite_eq_right hc)) ▸ h)
+    refine ⟨.inr (i, k), rfl, hc.1,
+      ((ite_eq_left hc).symm.trans hk.symm).trans (inf_eq_right.mpr h.le).symm, ?_⟩
+    rintro _ _ ⟨⟩
+    exact hc.2
 
 /-- An entry of `N` that a requirement of `N.regularize` comes from. -/
 private noncomputable def slotOf (N : ExtendedSTNU V K G) (i j : V) : Entry V K :=
@@ -1108,9 +1019,8 @@ private noncomputable def pulled (N : ExtendedSTNU V K G) (p : Entry V K → Wit
 section Pulled
 variable {p : Entry V K → WithTop G}
 
-private theorem kept_of_pulled {e : Entry V K} (h : N.pulled p e ≠ ⊤) : N.Kept p e := by
-  by_contra h'
-  exact h (ite_eq_right h')
+private theorem kept_of_pulled {e : Entry V K} (h : N.pulled p e ≠ ⊤) : N.Kept p e :=
+  by_contra fun h' => h (ite_eq_right h')
 
 private theorem entries_of_part (hp : ∀ e, p e = N.regularize.entries e ∨ p e = ⊤) :
     (∀ i j, p (.inl (i, j)) ≠ ⊤ → N.entries (N.slotOf i j) = p (.inl (i, j))) ∧
@@ -1118,12 +1028,10 @@ private theorem entries_of_part (hp : ∀ e, p e = N.regularize.entries e ∨ p 
   classical
   refine ⟨fun i j h => (N.exists_slot i j).choose_spec.2.2.1.trans ((hp _).resolve_right h).symm,
     fun x k h => ?_⟩
-  have h₁ := (hp _).resolve_right h
+  have h₁ := (hp (.inr (x, k))).resolve_right h
   rw [h₁] at h ⊢
   simp only [entries, regularize, Sum.elim_inr] at h ⊢
-  split_ifs at h ⊢
-  · exact absurd rfl h
-  · rfl
+  exact (ite_eq_right fun h' => h (ite_eq_left h')).symm
 
 private theorem projection_pulled [IsOrderedAddMonoid G]
     (hp : ∀ e, p e = N.regularize.entries e ∨ p e = ⊤) {ω : K → G} (hω : N.IsSituation ω) :
@@ -1131,39 +1039,31 @@ private theorem projection_pulled [IsOrderedAddMonoid G]
   classical
   obtain ⟨hr, hw⟩ := entries_of_part hp
   have vt : ∀ e : Entry V K, val ω ⊤ e = ⊤ := fun e => by rcases e <;> simp [val]
-  have hv : ∀ i j, p (.inl (i, j)) ≠ ⊤ →
+  have hv i j (h : p (.inl (i, j)) ≠ ⊤) :
       val ω (N.pulled p (N.slotOf i j)) (N.slotOf i j) = p (.inl (i, j)) := by
-    intro i j h
-    obtain ⟨-, -, -, h₄⟩ := (N.exists_slot i j).choose_spec
     rw [show N.pulled p (N.slotOf i j) = _ from ite_eq_left (.inl ⟨i, j, h, rfl⟩), hr i j h]
-    rcases hs : N.slotOf i j with q | ⟨x, k⟩
+    rcases hs : N.slotOf i j with _ | ⟨x, k⟩
     · rfl
-    · refine sup_eq_left.mpr ?_
-      rw [← hr i j h, hs]
-      exact le_trans (by exact_mod_cast neg_le_neg (hω k).1) (h₄ x k hs)
-  have hv' : ∀ x k, p (.inr (x, k)) ≠ ⊤ → N.pulled p (.inr (x, k)) = p (.inr (x, k)) :=
-    fun x k h => (ite_eq_left (.inr ⟨x, k, h, rfl⟩)).trans (hw x k h)
-  funext x y
-  refine eq_of_forall_le_iff fun b => ?_
-  rw [le_net, le_net]
-  refine and_congr_left fun _ => ⟨fun h e h₁ h₂ => ?_, fun h e h₁ h₂ => ?_⟩
+    · exact sup_eq_left.mpr (hr i j h ▸ hs ▸ (WithTop.coe_le_coe.mpr (neg_le_neg (hω k).1)).trans
+        ((N.exists_slot i j).choose_spec.2.2.2 x k hs))
+  have hv' x k (h : p (.inr (x, k)) ≠ ⊤) : N.pulled p (.inr (x, k)) = p (.inr (x, k)) :=
+    (ite_eq_left (.inr ⟨x, k, h, rfl⟩)).trans (hw x k h)
+  refine funext₂ fun x y => eq_of_forall_le_iff fun b =>
+    le_net.trans <| (and_congr_left fun _ => ⟨fun h e h₁ h₂ => ?_, fun h e h₁ h₂ => ?_⟩).trans
+      le_net.symm
   · by_cases he : p e = ⊤
-    · rw [he, vt]; exact le_top
+    · exact he.symm ▸ (vt e).symm ▸ le_top
     rcases e with ⟨i, j⟩ | ⟨x, k⟩
-    · obtain rfl : i = _ := h₁
-      obtain rfl : j = _ := h₂
+    · obtain ⟨rfl, rfl⟩ : i = x ∧ j = y := ⟨h₁, h₂⟩
       obtain ⟨h₁, h₂, -⟩ := (N.exists_slot i j).choose_spec
       exact (h (N.slotOf i j) h₁ h₂).trans_eq (hv i j he)
-    · have := h (.inr (x, k)) h₁ h₂
-      rwa [hv' x k he] at this
+    · exact hv' x k he ▸ h (.inr (x, k)) h₁ h₂
   · by_cases he : N.pulled p e = ⊤
-    · rw [he, vt]; exact le_top
+    · exact he.symm ▸ (vt e).symm ▸ le_top
     rcases kept_of_pulled he with ⟨i, j, h₃, rfl⟩ | ⟨x, k, h₃, rfl⟩
     · obtain ⟨h₄, h₅, -⟩ := (N.exists_slot i j).choose_spec
-      rw [hv i j h₃]
-      exact h (.inl (i, j)) (h₄.symm.trans h₁) (h₅.symm.trans h₂)
-    · rw [hv' x k h₃]
-      exact h _ h₁ h₂
+      exact hv i j h₃ ▸ h (.inl (i, j)) (h₄.symm.trans h₁) (h₅.symm.trans h₂)
+    · exact hv' x k h₃ ▸ h _ h₁ h₂
 
 private theorem size_pulled_le (hp : ∀ e, p e = N.regularize.entries e ∨ p e = ⊤)
     (hdiag : ∀ k, ((-N.lower k : G) : WithTop G) ≤ N.wait (N.act k) k →
@@ -1173,43 +1073,29 @@ private theorem size_pulled_le (hp : ∀ e, p e = N.regularize.entries e ∨ p e
   let W : Set (V × K) :=
     {q | N.slotOf q.1 (N.act q.2) = .inr q ∧ p (.inl (q.1, N.act q.2)) ≠ ⊤}
   let f : V × K → V × V := fun q => (q.1, N.act q.2)
-  have slot : ∀ {i j e}, N.slotOf i j = e → src e = i ∧ dst N.toSTNU e = j := by
-    rintro i j _ rfl
-    exact ⟨(N.exists_slot i j).choose_spec.1, (N.exists_slot i j).choose_spec.2.1⟩
+  have slot {i j e} (h : N.slotOf i j = e) : src e = i ∧ dst N.toSTNU e = j :=
+    h ▸ ⟨(N.exists_slot i j).choose_spec.1, (N.exists_slot i j).choose_spec.2.1⟩
   have hf : Set.InjOn f W := by
     rintro ⟨x, k⟩ ⟨h₁, -⟩ ⟨x', k'⟩ ⟨h₂, -⟩ h
-    obtain ⟨h₃, h₄⟩ := Prod.mk.inj h
-    simp only at h₁ h₂ h₃ h₄
-    subst h₃
-    rw [h₄, h₂] at h₁
-    exact (Sum.inr.inj h₁).symm
-  have hA : ∀ q ∈ A, N.slotOf q.1 q.2 = .inl q ∧ p (.inl q) ≠ ⊤ := by
-    rintro q ⟨-, hq⟩
-    rcases kept_of_pulled hq with ⟨i, j, h₃, h₄⟩ | ⟨x, k, -, h₄⟩
-    · obtain rfl : q = (i, j) := Prod.ext (slot h₄).1 (slot h₄).2
-      exact ⟨h₄, h₃⟩
-    · simp at h₄
-  have hdis : Disjoint A (f '' W) := by
-    rw [Set.disjoint_left]
-    rintro _ hq ⟨q, ⟨h₁, -⟩, rfl⟩
-    have := (hA _ hq).1
-    simp [f, h₁] at this
+    obtain ⟨rfl, h₄⟩ := Prod.mk.inj h
+    exact Sum.inr.inj (h₁.symm.trans (h₄ ▸ h₂))
+  have hA q (hq : q ∈ A) : N.slotOf q.1 q.2 = .inl q ∧ p (.inl q) ≠ ⊤ :=
+    (kept_of_pulled hq.2).elim (fun ⟨i, j, h₃, h₄⟩ =>
+      have hq' : q = (i, j) := Prod.ext (slot h₄).1 (slot h₄).2
+      ⟨hq'.symm ▸ h₄, hq'.symm ▸ h₃⟩) fun ⟨_, _, _, h₄⟩ => by simp at h₄
+  have hdis : Disjoint A (f '' W) :=
+    Set.disjoint_left.mpr fun _ hq ⟨_, ⟨h₁, _⟩, h₂⟩ => by simpa [f, h₁, ← h₂] using (hA _ hq).1
   have h₁ : A ∪ f '' W ⊆ {q | q.1 ≠ q.2 ∧ p (.inl q) ≠ ⊤} := by
     rintro _ (hq | ⟨⟨x, k⟩, ⟨h₁, h₂⟩, rfl⟩)
     · exact ⟨hq.1, (hA _ hq).2⟩
     · refine ⟨fun h : x = N.act k => h₂ ?_, h₂⟩
-      have h₃ := (entries_of_part hp).1 _ _ h₂
-      have h₄ := (N.exists_slot x (N.act k)).choose_spec.2.2.2 _ _ h₁
-      simp only at h₁ h₃ h₄ ⊢
-      rw [← h₃, h₁]
-      subst h
-      exact hdiag k h₄
-  have h₂ : {q : V × K | N.pulled p (.inr q) ≠ ⊤} ⊆ W ∪ {q | p (.inr q) ≠ ⊤} := by
-    rintro q hq
-    rcases kept_of_pulled hq with ⟨i, j, h₃, h₄⟩ | ⟨x, k, h₃, h₄⟩
+      rw [← (entries_of_part hp).1 _ _ h₂, h₁]
+      exact h ▸ hdiag k (h ▸ (N.exists_slot x (N.act k)).choose_spec.2.2.2 _ _ h₁)
+  have h₂ : {q : V × K | N.pulled p (.inr q) ≠ ⊤} ⊆ W ∪ {q | p (.inr q) ≠ ⊤} := fun q hq => by
+    rcases kept_of_pulled hq with ⟨_, _, h₃, h₄⟩ | ⟨_, _, h₃, h₄⟩
     · obtain ⟨rfl, rfl⟩ := slot h₄
       exact .inl ⟨h₄, h₃⟩
-    · obtain rfl := Sum.inr.inj h₄; exact .inr h₃
+    · exact Sum.inr.inj h₄ ▸ .inr h₃
   have h₃ := Set.encard_le_encard h₁
   rw [Set.encard_union_eq hdis, hf.encard_image] at h₃
   have h₄ := (Set.encard_le_encard h₂).trans (Set.encard_union_le _ _)
@@ -1232,28 +1118,21 @@ private theorem IsIrredundant.wait_act [Finite V] [Nontrivial G] (h : N.IsIrredu
     (m := N.entries) hself h.1 h.1
   have hle := le_update_top (n := N.entries) (e := e)
   obtain ⟨g₁, g₂⟩ := isEquivalent_of_fits hd hn (c := Function.update N.entries e ⊤) fun ω hω => by
-    have low := fun i j => ((hn ω hω).1 i j).trans (net_mono (N := N.toSTNU) (ω := ω) hle)
+    have low i j := ((hn ω hω).1 i j).trans (net_mono (N := N.toSTNU) (ω := ω) hle)
     refine ⟨low, ?_⟩
-    have h₀ := (hn ω hω).1 (N.act k) (N.act k)
     cases hc : (net N.toSTNU N.entries).projection ω (N.act k) (N.act k) with
     | top =>
-      have : (net N.toSTNU (Function.update N.entries e ⊤)).projection ω =
-          (net N.toSTNU N.entries).projection ω := by
-        funext x y
-        by_cases hxy : x = src e ∧ y = dst N.toSTNU e
-        · obtain ⟨rfl, rfl⟩ := hxy
-          have h₃ := net_mono (N := N.toSTNU) (ω := ω) (x := N.act k) (y := N.act k) hle
-          rw [hc, top_le_iff] at h₃
-          exact h₃.trans hc.symm
-        · exact (net_update_of_ne hxy).symm
-      rw [this]; exact (hn ω hω).2
+      have heq : (net N.toSTNU (Function.update N.entries e ⊤)).projection ω =
+          (net N.toSTNU N.entries).projection ω := funext₂ fun x y =>
+        if hxy : x = src e ∧ y = dst N.toSTNU e then
+          hxy.1 ▸ hxy.2 ▸ (top_le_iff.mp (hc.symm.le.trans (net_mono hle))).trans hc.symm
+        else (net_update_of_ne hxy).symm
+      exact heq ▸ (hn ω hω).2
     | coe c =>
-      rw [hc, (hd ω hω).self] at h₀
-      have h₀ : 0 ≤ c := by exact_mod_cast h₀
       exact (hn ω hω).2.of_vee hc (hd ω hω) (hn ω hω).1
-        (fun x y hxy => (net_update_of_ne (e := e) hxy).symm) low ((Vee.nil _).mono_right h₀)
-  have h₁ := h.2 _ (isPart_net_update (n := N.entries)) g₁ g₂
-  exact h₁.not_gt (lt_size_of_add_one_eq
+        (fun _ _ hxy => (net_update_of_ne (e := e) hxy).symm) low
+        ((Vee.nil _).mono_right (by exact_mod_cast hc ▸ (hd ω hω).self (N.act k) ▸ (hn ω hω).1 _ _))
+  exact (h.2 _ (isPart_net_update (n := N.entries)) g₁ g₂).not_gt (lt_size_of_add_one_eq
     (size_net_erase (N := N.toSTNU) (n := N.entries) (e := e) (by simp [e]) hw) (size_ne_top N))
 
 private theorem isEquivalent_regularize (N : ExtendedSTNU V K G) :
@@ -1261,14 +1140,14 @@ private theorem isEquivalent_regularize (N : ExtendedSTNU V K G) :
   ⟨rfl, rfl, rfl, rfl, fun ω hω s => by rw [projection_regularize hω]⟩
 
 private theorem IsDispatchable.regularize (h : N.IsDispatchable) : N.regularize.IsDispatchable :=
-  fun ω hω => by rw [projection_regularize (N := N) hω]; exact h ω hω
+  fun ω hω => projection_regularize (N := N) hω ▸ h ω hω
 
 omit [IsOrderedAddMonoid G] in
 /-- Equivalence is transitive. -/
 public theorem IsEquivalent.trans {P : ExtendedSTNU V K G} (h : N.IsEquivalent M)
     (h' : M.IsEquivalent P) : N.IsEquivalent P :=
   ⟨h'.act.trans h.act, h'.tgt.trans h.tgt, h'.lower.trans h.lower, h'.upper.trans h.upper,
-    fun ω hω s => (h'.schedules ω (fun k => by rw [h.lower, h.upper]; exact hω k) s).trans
+    fun ω hω s => (h'.schedules ω (fun k => h.lower ▸ h.upper ▸ hω k) s).trans
       (h.schedules ω hω s)⟩
 
 /-- Parts of `N.regularize` are not smaller than an irredundant `N` either. -/
@@ -1280,14 +1159,12 @@ private theorem IsIrredundant.size_le_of_isPart_regularize [Finite V] [Nontrivia
   obtain ⟨p, rfl⟩ : ∃ p, P = net N.toSTNU p := ⟨_, hP.eq_net⟩
   have hp : ∀ e, p e = N.regularize.entries e ∨ p e = ⊤ :=
     entries_net (c := p) ▸ hP.entries_eq
-  refine (h.2 (net N.toSTNU (N.pulled p)) (isPart_net (n := N.entries) fun e => ?_)
-    ⟨rfl, rfl, rfl, rfl, fun ω hω s => ?_⟩ fun ω hω => ?_).trans
-      (size_pulled_le hp fun k _ => h.wait_act k)
-  · by_cases hk : N.Kept p e
-    · exact .inl (ite_eq_left hk)
-    · exact .inr (ite_eq_right hk)
-  · rw [projection_pulled hp hω]; exact he.schedules ω hω s
-  · rw [projection_pulled hp hω]; exact hD ω hω
+  exact (h.2 (net N.toSTNU (N.pulled p))
+    (isPart_net (n := N.entries) fun e =>
+      if hk : N.Kept p e then .inl (ite_eq_left hk) else .inr (ite_eq_right hk))
+    ⟨rfl, rfl, rfl, rfl, fun ω hω s => projection_pulled hp hω ▸ he.schedules ω hω s⟩
+    (fun ω hω => projection_pulled hp hω ▸ hD ω hω)).trans
+    (size_pulled_le hp fun k _ => h.wait_act k)
 
 /-- `IsIrredundant.size_le` if there is more than one time. -/
 private theorem IsIrredundant.size_le_of_nontrivial [Finite V] [Nontrivial G]
@@ -1314,32 +1191,25 @@ private theorem IsIrredundant.size_le_of_nontrivial [Finite V] [Nontrivial G]
     obtain ⟨s, hs, hne⟩ := hfix ω hω i j hl a
     rw [← projection_regularize hω] at hs
     have hs := ((hn₁ ω hω).2.meets_iff (hn₁ ω hω).1).mp hs
-    have a₁ := (hs i j).trans (add_le_add_right h₁ _)
-    have a₂ := (hs j i).trans (add_le_add_right h₂ _)
-    have a₁ : s j ≤ s i + a := by exact_mod_cast a₁
-    have a₂ : s i ≤ s j + -a := by exact_mod_cast a₂
+    have a₁ : s j ≤ s i + a := by exact_mod_cast (hs i j).trans (add_le_add_right h₁ _)
+    have a₂ : s i ≤ s j + -a := by exact_mod_cast (hs j i).trans (add_le_add_right h₂ _)
     exact hne (by grind)⟩
   refine size_net_le (n := N.regularize.entries) fun e hdiag hne hme => ?_
   obtain ⟨g₁, g₂⟩ := isEquivalent_of_fits hd hn₁
     (hn₁.erase hm₁ S (isRegular_regularize N) hm hne hme)
-  have := (size_regularize_le N).trans (h.size_le_of_isPart_regularize
+  exact ((size_regularize_le N).trans (h.size_le_of_isPart_regularize
     (isPart_net_update (n := N.regularize.entries))
-    ((isEquivalent_regularize N).trans g₁) g₂)
-  exact this.not_gt (lt_size_of_add_one_eq
-    (size_net_erase (N := N.toSTNU) hdiag hne) (size_ne_top N.regularize))
+    ((isEquivalent_regularize N).trans g₁) g₂)).not_gt
+    (lt_size_of_add_one_eq (size_net_erase (N := N.toSTNU) hdiag hne) (size_ne_top N.regularize))
 
 private theorem follows_sub {ω : K → G} {s : V → G}
     (h : ∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) (hω : ∀ k, 0 < ω k) :
     Follows N.toSTNU ω fun i j => ((s j - s i : G) : WithTop G) where
   pos := hω
-  act_tgt k := by
-    have := (h _ _).trans (add_le_add_right (projection_act_tgt k) _)
-    norm_cast at this ⊢
-    grind
-  tgt_act k := by
-    have := (h _ _).trans (add_le_add_right (projection_tgt_act k) _)
-    norm_cast at this ⊢
-    grind
+  act_tgt k := ForMathlib.WithTop.coe_le_coe_add_iff.mp
+    ((h _ _).trans (add_le_add_right (projection_act_tgt k) _))
+  tgt_act k := ForMathlib.WithTop.coe_le_coe_add_iff.mp
+    ((h _ _).trans (add_le_add_right (projection_tgt_act k) _))
 
 omit [AddCommGroup G] [LinearOrder G] [Fintype K] [DecidableEq V] [IsOrderedAddMonoid G] in
 /-- Without links, no two time-points are linked. -/
@@ -1390,13 +1260,11 @@ omit [IsOrderedAddMonoid G] in
 public theorem OnlyLinksFix.size_eq_zero [Subsingleton G] (hfix : N.OnlyLinksFix)
     (hlt : ∀ k, N.lower k < N.upper k) (M : ExtendedSTNU V K G) : M.size = 0 := by
   obtain ⟨hK, hV⟩ := hfix.subsingleton hlt
-  have h₁ : {p : V × V | p.1 ≠ p.2 ∧ M.req p.1 p.2 ≠ ⊤} = ∅ := by
-    ext p
-    simp [Subsingleton.elim p.1 p.2]
-  have h₂ : {p : V × K | M.wait p.1 p.2 ≠ ⊤} = ∅ := by
-    ext p
-    exact hK.elim p.2
-  simp only [size, h₁, h₂, Set.encard_empty, add_zero]
+  have h₁ : {p : V × V | p.1 ≠ p.2 ∧ M.req p.1 p.2 ≠ ⊤} = ∅ :=
+    Set.eq_empty_iff_forall_notMem.mpr fun p hp => hp.1 (Subsingleton.elim _ _)
+  have h₂ : {p : V × K | M.wait p.1 p.2 ≠ ⊤} = ∅ :=
+    Set.eq_empty_iff_forall_notMem.mpr fun p => hK.elim p.2
+  simp [size, h₁, h₂]
 
 /-- **An irredundant network has the fewest entries.** Let the least durations be positive, and
 let different links have different ends. If each link can take different durations, and only links
@@ -1420,10 +1288,13 @@ private theorem exists_isPart_size_add_one (h : N.size ≠ 0) :
     exact ⟨_, isPart_net_update (n := N.entries), he⟩
   by_cases h₁ : {p : V × V | p.1 ≠ p.2 ∧ N.req p.1 p.2 ≠ ⊤} = ∅
   · obtain ⟨p, hp⟩ : {p : V × K | N.wait p.1 p.2 ≠ ⊤}.Nonempty :=
-      Set.ne_empty_iff_nonempty.mp fun h₂ => h (by simp only [size, h₁, h₂]; simp)
+      Set.ne_empty_iff_nonempty.mp fun h₂ => h (by simp [size, h₁, h₂])
     exact ⟨.inr p, size_net_erase (n := N.entries) (by simp) hp⟩
   · obtain ⟨p, hp⟩ := Set.ne_empty_iff_nonempty.mp h₁
-    exact ⟨.inl p, size_net_erase (n := N.entries) (by rintro i ⟨⟩; exact hp.1 rfl) hp.2⟩
+    exact ⟨.inl p, size_net_erase (n := N.entries)
+      (fun i hi => by
+        cases hi
+        exact hp.1 rfl) hp.2⟩
 
 omit [DecidableEq V] in
 /-- If all times are the same, every network is dispatchable. -/
@@ -1448,13 +1319,12 @@ private theorem IsDispatchable.size_le_of_isPart [Finite V] [Nontrivial G]
   refine size_net_le (n := N.entries) fun e hdiag hne hme => ?_
   obtain ⟨dd, hd, hn, hm⟩ := IsEquivalent.exists_fits (n := N.entries) h₂ h h₃
   have hle : ∀ f, N.entries f ≤ Function.update N.entries e ⊤ f ∧
-      Function.update N.entries e ⊤ f ≤ m f := by
-    intro f
-    by_cases hf : f = e
-    · subst hf; simp [hme]
+      Function.update N.entries e ⊤ f ≤ m f := fun f => by
+    rcases eq_or_ne f e with rfl | hf
+    · simp [hme]
     · rw [Function.update_of_ne hf]
-      refine ⟨le_rfl, ?_⟩
-      rcases entries_net (c := m) ▸ h₁.entries_eq f with h | h <;> simp [h]
+      exact ⟨le_rfl,
+        (entries_net (c := m) ▸ h₁.entries_eq f).elim (fun h => h.ge) fun h => h ▸ le_top⟩
   have low : ∀ ω, N.IsSituation ω → ∀ i j, dd ω i j ≤
       (net N.toSTNU (Function.update N.entries e ⊤)).projection ω i j := fun ω hω i j =>
     ((hn ω hω).1 i j).trans (net_mono fun f => (hle f).1)
@@ -1483,29 +1353,24 @@ public theorem IsDispatchable.isIrredundant_iff (h : N.IsDispatchable) :
   refine ⟨fun hN M h₁ h₂ h₃ h₄ => (hN.2 M h₁ h₂ h₃).not_gt
     (lt_size_of_add_one_eq h₄ hN.size_ne_top), fun hN => ⟨h, ?_⟩⟩
   intro M h₁ h₂ h₃
-  -- Without durations, or with only one time, every part is equivalent and dispatchable.
   have all : (∀ P : ExtendedSTNU V K G, P.IsPart N → N.IsEquivalent P ∧ P.IsDispatchable) →
-      N.size ≤ M.size := by
-    intro hall
-    by_contra hlt
-    obtain ⟨P, hP, hs⟩ := exists_isPart_size_add_one (N := N) (ne_zero_of_lt (not_le.mp hlt))
-    exact hN P hP (hall P hP).1 (hall P hP).2 hs
+      N.size ≤ M.size := fun hall => by_contra fun hlt =>
+    let ⟨P, hP, hs⟩ := exists_isPart_size_add_one (N := N) (ne_zero_of_lt (not_le.mp hlt))
+    hN P hP (hall P hP).1 (hall P hP).2 hs
   by_cases hω : ∃ ω, N.IsSituation ω
   · obtain ⟨ω, hω⟩ := hω
     have := finite_of_isDispatchable (h ω hω)
     rcases subsingleton_or_nontrivial G with hG | hG
-    · refine all fun P hP => ⟨⟨hP.act, hP.tgt, hP.lower, hP.upper, fun ω _ s => ?_⟩,
-        fun ω _ => isDispatchable_of_subsingleton _⟩
-      have hle : ∀ (a b : G) (x : WithTop G), (a : WithTop G) ≤ b + x := fun a b x => by
+    · refine all fun P hP => ⟨⟨hP.act, hP.tgt, hP.lower, hP.upper, fun _ _ _ => ?_⟩,
+        fun _ _ => isDispatchable_of_subsingleton _⟩
+      have hle (a b : G) (x : WithTop G) : (a : WithTop G) ≤ b + x := by
         cases x with
         | top => simp
         | coe c => exact_mod_cast (Subsingleton.elim a (b + c)).le
       exact iff_of_true (fun _ _ => hle _ _ _) fun _ _ => hle _ _ _
     · exact h.size_le_of_isPart hN h₁ h₂ h₃
-  · refine all fun P hP => ⟨⟨hP.act, hP.tgt, hP.lower, hP.upper, fun ω h => absurd ⟨ω, h⟩ hω⟩,
-      fun ω h => absurd ⟨ω, fun k => ?_⟩ hω⟩
-    rw [← hP.lower, ← hP.upper]
-    exact h k
+  · exact all fun P hP => ⟨⟨hP.act, hP.tgt, hP.lower, hP.upper, fun ω h => absurd ⟨ω, h⟩ hω⟩,
+      fun ω h => absurd ⟨ω, fun k => hP.lower ▸ hP.upper ▸ h k⟩ hω⟩
 
 omit [IsOrderedAddMonoid G] in
 /-- Every dispatchable network has an irredundant part that is equivalent. -/
@@ -1570,7 +1435,7 @@ private theorem isDispatchable_waiting :
     decide +kernel
   obtain ⟨h₁, h₂⟩ := key r hr w hw
   refine isDispatchable_iff_hasVeePaths.mpr (hasVeePaths_of_merge h₁ fun u v x c e hc he h₀ h => ?_)
-  have := h₂ u v x (by rw [hc]; exact_mod_cast h₀) (by rw [he]; exact_mod_cast h)
+  have := h₂ u v x (hc.symm ▸ WithTop.coe_nonneg.mpr h₀) (he.symm ▸ WithTop.coe_lt_zero.mpr h)
   rw [hc, he] at this
   exact_mod_cast this
 
@@ -1586,21 +1451,55 @@ private def without : Entry (Fin 4) (Fin 1) → ℤ × (Fin 4 → ℤ)
 /-- A network is irredundant if every entry alone forbids some schedule. -/
 private theorem isIrredundant_waiting {r : Fin 4 → Fin 4 → WithTop ℤ}
     (hd : (waiting r).IsDispatchable) (t : Entry (Fin 4) (Fin 1) → ℤ × (Fin 4 → ℤ))
-    (key : ∀ e, (waiting r).entries e ≠ ⊤ → (waiting r).IsSituation (fun _ => (t e).1) ∧
-      (∀ i j, ((t e).2 j : WithTop ℤ) ≤ (t e).2 i + (net (waiting r).toSTNU
-        (Function.update (waiting r).entries e ⊤)).projection (fun _ => (t e).1) i j) ∧
-      ¬ ∀ i j, ((t e).2 j : WithTop ℤ) ≤ (t e).2 i +
-        (waiting r).projection (fun _ => (t e).1) i j) : (waiting r).IsIrredundant := by
+    (key : ∀ e, (waiting r).entries e ≠ ⊤ →
+      (1 ≤ (t e).1 ∧ (t e).1 ≤ 5) ∧ (t e).2 3 = (t e).2 2 + (t e).1 ∧
+      (∀ i j, .inl (i, j) ≠ e → ((t e).2 j : WithTop ℤ) ≤ (t e).2 i + r i j) ∧
+      (∀ x, .inr (x, 0) ≠ e → ((t e).2 2 : WithTop ℤ) ≤ (t e).2 x +
+        ((waiting r).wait x 0 ⊔ ((-(t e).1 : ℤ) : WithTop ℤ))) ∧
+      ¬ ((t e).2 (dst (waiting r).toSTNU e) : WithTop ℤ) ≤
+        (t e).2 (src e) + val (fun _ => (t e).1) ((waiting r).entries e) e) :
+    (waiting r).IsIrredundant := by
   refine ⟨hd, fun M h₁ h₂ _ => ?_⟩
   obtain ⟨m, rfl⟩ : ∃ m, M = net (waiting r).toSTNU m := ⟨_, h₁.eq_net⟩
   refine size_net_le (n := (waiting r).entries) fun e _ hne hme => ?_
-  obtain ⟨hω, h₃, h₄⟩ := key e hne
-  refine h₄ ((h₂.schedules _ hω _).mp fun i j => (h₃ i j).trans (add_le_add_right ?_ _))
-  refine net_mono fun f => ?_
-  by_cases hf : f = e
-  · subst hf; simp [hme]
-  · rw [Function.update_of_ne hf]
-    rcases entries_net (c := m) ▸ h₁.entries_eq f with h | h <;> simp [h]
+  obtain ⟨⟨hlo, hhi⟩, h32, hreq, hwait, hforb⟩ := key e hne
+  have hM i j : ((t e).2 j : WithTop ℤ) ≤
+      (t e).2 i + (net (waiting r).toSTNU m).projection (fun _ => (t e).1) i j := by
+    refine ForMathlib.WithTop.coe_le_coe_add_iff.mpr
+      (le_net.mpr ⟨fun f hf₁ hf₂ => ?_, fun _ => ⟨?_, ?_⟩⟩)
+    · rcases eq_or_ne f e with rfl | hf
+      · rcases f with _ | _ <;> simp [hme, val]
+      · rcases entries_net (c := m) ▸ h₁.entries_eq f with hmf | hmf
+        · rcases f with ⟨u, v⟩ | ⟨x, k⟩
+          · obtain ⟨rfl, rfl⟩ : u = i ∧ v = j := ⟨hf₁, hf₂⟩
+            exact hmf ▸ ForMathlib.WithTop.coe_le_coe_add_iff.mp (hreq u v hf)
+          · obtain rfl := Subsingleton.elim k 0
+            obtain ⟨rfl, rfl⟩ : x = i ∧ (2 : Fin 4) = j := ⟨hf₁, hf₂⟩
+            exact hmf ▸ ForMathlib.WithTop.coe_le_coe_add_iff.mp (hwait x hf)
+        · rcases f with _ | _ <;> simp [hmf, val]
+    · rintro rfl rfl
+      simp only [waiting]
+      exact WithTop.coe_le_coe.mpr (by omega)
+    · rintro rfl rfl
+      simp only [waiting]
+      exact WithTop.coe_le_coe.mpr (by omega)
+  have hsched := (h₂.schedules (fun _ => (t e).1) (fun _ => ⟨hlo, hhi⟩) (t e).2).mp hM
+  exact hforb ((hsched (src e) (dst (waiting r).toSTNU e)).trans
+    (add_le_add_right ((le_net (N := (waiting r).toSTNU)
+      (c := (waiting r).entries).mp le_rfl).1 e rfl rfl) _))
+
+private theorem size_waiting (r : Fin 4 → Fin 4 → WithTop ℤ) (S : Finset (Fin 4 × Fin 4))
+    (hS : ∀ i j, (i ≠ j ∧ r i j ≠ ⊤) ↔ (i, j) ∈ S) : (waiting r).size = S.card + 2 := by
+  have hr : {p : Fin 4 × Fin 4 | p.1 ≠ p.2 ∧ (waiting r).req p.1 p.2 ≠ ⊤} = S := by
+    ext ⟨i, j⟩
+    exact hS i j
+  have hw : {p : Fin 4 × Fin 1 | (waiting r).wait p.1 p.2 ≠ ⊤} =
+      ({(0, 0), (1, 0)} : Finset (Fin 4 × Fin 1)) := by
+    ext ⟨x, k⟩
+    simp only [waiting, Set.mem_ofPred_eq, Finset.mem_coe]
+    fin_cases x <;> fin_cases k <;> decide
+  simp only [size, hr, hw, Set.encard_coe_eq_coe_finsetCard]
+  rfl
 
 private theorem isEquivalent_waiting :
     (waiting deadlines).IsEquivalent (waiting oneDeadline) := by
@@ -1615,18 +1514,16 @@ private theorem isEquivalent_waiting :
           (waiting r.1).projection (fun _ => w) l j ≤
             (waiting r.2).projection (fun _ => w) i j := by
     decide +kernel
-  have step : ∀ r ∈ [(deadlines, oneDeadline), (oneDeadline, deadlines)],
-      (∀ i j, (s j : WithTop ℤ) ≤ s i + (waiting r.1).projection (fun _ => w) i j) →
-      ∀ i j, (s j : WithTop ℤ) ≤ s i + (waiting r.2).projection (fun _ => w) i j := by
-    intro r hr hs i j
+  have step r (hr : r ∈ [(deadlines, oneDeadline), (oneDeadline, deadlines)])
+      (hs : ∀ i j, (s j : WithTop ℤ) ≤ s i + (waiting r.1).projection (fun _ => w) i j) i j :
+      (s j : WithTop ℤ) ≤ s i + (waiting r.2).projection (fun _ => w) i j := by
     rcases key w hw r hr i j with h | ⟨k, h | ⟨l, h⟩⟩
     · exact h ▸ hs i j
-    · refine le_trans ?_ (add_le_add_right h _)
-      rw [← add_assoc]
-      exact (hs k j).trans (add_le_add_left (hs i k) _)
-    · refine le_trans ?_ (add_le_add_right h _)
-      rw [← add_assoc, ← add_assoc]
-      exact (hs l j).trans (add_le_add_left ((hs k l).trans (add_le_add_left (hs i k) _)) _)
+    · exact (((hs k j).trans (add_le_add_left (hs i k) _)).trans_eq (add_assoc ..)).trans
+        (add_le_add_right h _)
+    · exact (((hs l j).trans
+          (add_le_add_left ((hs k l).trans (add_le_add_left (hs i k) _)) _)).trans_eq
+        (by rw [add_assoc, add_assoc, add_assoc])).trans (add_le_add_right h _)
   exact ⟨step (oneDeadline, deadlines) (by simp), step (deadlines, oneDeadline) (by simp)⟩
 
 /-- **If more than links fix distances, irredundant networks can be too large.** When the link takes
@@ -1639,17 +1536,17 @@ private example : (waiting deadlines).WellFormed ∧
     (waiting deadlines).IsEquivalent (waiting oneDeadline) ∧ (waiting oneDeadline).IsDispatchable ∧
     (waiting oneDeadline).size < (waiting deadlines).size := by
   refine ⟨⟨⟨by decide, by decide, by decide⟩, by decide⟩, by decide, fun h => ?_,
-    isIrredundant_waiting (isDispatchable_waiting _ (by simp)) without
-      (by unfold STNU.IsSituation; decide +kernel), isEquivalent_waiting,
-    isDispatchable_waiting _ (by simp), ?_⟩
-  · have hl : ∀ {x y}, (waiting deadlines).IsLinked x y → (x = 0 ↔ y = 0) := by
-      intro x y h
+    isIrredundant_waiting (isDispatchable_waiting _ (by simp)) without (by decide +kernel),
+    isEquivalent_waiting, isDispatchable_waiting _ (by simp), ?_⟩
+  · have hl {x y} (h : (waiting deadlines).IsLinked x y) : x = 0 ↔ y = 0 := by
       induction h with
-      | rel x y h => obtain ⟨_, rfl, rfl⟩ := h; simp [waiting]
+      | rel _ _ h =>
+        obtain ⟨_, rfl, rfl⟩ := h
+        simp [waiting]
       | refl => rfl
       | symm _ _ _ ih => exact ih.symm
       | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
-    obtain ⟨s, hs, hne⟩ := h (fun _ => 2) (by unfold STNU.IsSituation; decide) 0 3
+    obtain ⟨s, hs, hne⟩ := h (fun _ => 2) (fun _ => by simp [waiting]) 0 3
       (fun h => by simpa using hl h) 0
     have h₁ := (hs 0 2).trans
       (add_le_add_right (show _ ≤ ((-2 : ℤ) : WithTop ℤ) by decide +kernel) _)
@@ -1659,15 +1556,15 @@ private example : (waiting deadlines).WellFormed ∧
       (add_le_add_right (show _ ≤ ((0 : ℤ) : WithTop ℤ) by decide +kernel) _)
     norm_cast at h₁ h₂ h₃
     omega
-  · simp only [size, Set.encard_eq_coe_toFinset_card]
-    decide +kernel
+  · rw [size_waiting oneDeadline {(0, 1), (2, 0), (3, 0)} (by decide),
+      size_waiting deadlines {(2, 0), (2, 1), (3, 0), (3, 1)} (by decide)]
+    decide
 
 /-- **An entry that made others unnecessary has to stay.** With the deadline of `1` from `0`, the
 two deadlines from the link can go. Without all three, `1` can come at any time after its wait. -/
-private example : ¬ (waiting deadlines).IsEquivalent (waiting noDeadline) := by
-  intro h
-  have h₁ := h.schedules (fun _ => 3) (by unfold STNU.IsSituation; decide) ![2, 50, 0, 3]
-  exact absurd (h₁.mp (by decide +kernel)) (by decide +kernel)
+private example : ¬ (waiting deadlines).IsEquivalent (waiting noDeadline) := fun h =>
+  let h₁ := h.schedules (fun _ => 3) (fun _ => by simp [waiting]) ![2, 50, 0, 3]
+  absurd (h₁.mp (by decide +kernel)) (by decide +kernel)
 
 /-- The conditions of `IsIrredundant.size_le` can be met: with only a late deadline for `0`, all
 three entries are needed, and every equivalent dispatchable network has at least three. -/
@@ -1677,10 +1574,10 @@ private example : (waiting late).IsIrredundant ∧ (waiting late).size = 3 ∧
     (fun e => match e with
       | .inl _ => (1, ![11, 5, 0, 1])
       | .inr (0, _) => (1, ![0, 5, 0, 1])
-      | _ => (1, ![5, 0, 0, 1])) (by unfold STNU.IsSituation; decide +kernel)
+      | _ => (1, ![5, 0, 0, 1])) (by decide +kernel)
   have h₂ : (waiting late).size = 3 := by
-    simp only [size, Set.encard_eq_coe_toFinset_card]
-    decide +kernel
+    rw [size_waiting late {(2, 0)} (by decide)]
+    decide
   refine ⟨h₁, h₂, fun M he hM => h₂ ▸ h₁.size_le ⟨by decide, by decide, by decide⟩
     (by decide) (fun ω hω i j hl a => ?_) he hM⟩
   obtain ⟨w, hw, rfl⟩ := waiting_situation hω
@@ -1695,7 +1592,9 @@ private example : (waiting late).IsIrredundant ∧ (waiting late).size = 3 ∧
     | exact hl (.refl _)
     | exact hl h32
     | exact hl (.symm _ _ h32)
-    | (simp at a₁ a₂; omega)
+    | exact by
+        simp at a₁ a₂
+        omega
 
 end ExtendedSTNU
 

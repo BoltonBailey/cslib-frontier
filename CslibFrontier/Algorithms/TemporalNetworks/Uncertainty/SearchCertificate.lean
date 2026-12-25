@@ -84,9 +84,9 @@ private def Neg (N : STNU V K G) (D : V → Option K → V → WithTop G) (S : S
 private def Pos (O : V → V → WithTop G) (u v : V) (c : G) : Prop := O u v = c ∧ 0 ≤ c
 
 private theorem Neg.mono (hST : S ⊆ T) {u x : V} {c : G} (h : N.Neg D S u x c) :
-    N.Neg D T u x c := by
-  obtain ⟨s, h₁, h₂, h₃, h₄⟩ := h
-  exact ⟨s, h₁, h₂, h₃, fun k hk hT => h₄ k hk fun hS => hT (hST hS)⟩
+    N.Neg D T u x c :=
+  let ⟨s, h₁, h₂, h₃, h₄⟩ := h
+  ⟨s, h₁, h₂, h₃, fun k hk hT => h₄ k hk fun hS => hT (hST hS)⟩
 
 variable [IsOrderedAddMonoid G]
 
@@ -94,13 +94,12 @@ omit [IsOrderedAddMonoid G] in
 /-- An ordinary edge is one of the two. -/
 private theorem SearchCertificate.edge (h : N.SearchCertificate O D rank) {u x : V} {t : G}
     (ht : O u x ≤ t) : (∃ c ≤ t, N.Neg D S u x c) ∨ ∃ c ≤ t, Pos O u x c := by
-  obtain ⟨o, ho⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top ht)
-  rw [← ho] at ht
+  obtain ⟨o, ho, hot⟩ := WithTop.le_coe_iff.mp ht
   rcases lt_or_ge o 0 with h0 | h0
-  · have hO : O u x < 0 := by rw [← ho]; exact_mod_cast h0
+  · have hO : O u x < 0 := ho.symm ▸ by exact_mod_cast h0
     have hD := h.ordinary hO
-    exact .inl ⟨o, by exact_mod_cast ht, none, hD.trans_lt hO, by rwa [ho], h0.le, by simp⟩
-  · exact .inr ⟨o, by exact_mod_cast ht, ho.symm, h0⟩
+    exact .inl ⟨o, hot, none, hD.trans_lt hO, hD.trans ho.le, h0.le, by simp⟩
+  · exact .inr ⟨o, hot, ho, h0⟩
 
 omit [IsOrderedAddMonoid G] in
 /-- So is a distance. -/
@@ -108,11 +107,8 @@ private theorem SearchCertificate.piece (h : N.SearchCertificate O D rank) {u x 
     {t : G} (ht : D x s u ≤ t) (hk : ∀ k, s = some k → k ∉ S → -N.lower k ≤ t)
     (hl : ∀ k, -N.lower k ≤ 0) : (∃ c ≤ t, N.Neg D S u x c) ∨ ∃ c ≤ t, Pos O u x c := by
   rcases lt_or_ge (D x s u) 0 with h0 | h0
-  · refine .inl ⟨min t 0, min_le_left _ _, s, h0, ?_, min_le_right _ _, fun k hs hS =>
-      le_min (hk k hs hS) (hl k)⟩
-    rcases min_choice t 0 with h' | h' <;> rw [h']
-    · exact ht
-    · exact h0.le
+  · exact .inl ⟨min t 0, min_le_left _ _, s, h0, WithTop.coe_min t 0 ▸ le_min ht h0.le,
+      min_le_right _ _, fun k hs hS => le_min (hk k hs hS) (hl k)⟩
   · exact h.edge ((h.save h0).trans ht)
 
 /-- A nonnegative edge followed by a negative distance is a single one of the two. -/
@@ -120,12 +116,11 @@ private theorem SearchCertificate.merge (h : N.SearchCertificate O D rank)
     (hl : ∀ k, -N.lower k ≤ 0)
     {u v x : V} {c e : G} (hp : Pos O u v c) (hn : N.Neg D S v x e) :
     (∃ c' ≤ c + e, N.Neg D S u x c') ∨ ∃ c' ≤ c + e, Pos O u x c' := by
-  obtain ⟨s, h₁, h₂, h₃, h₄⟩ := hn
-  obtain ⟨ho, hc⟩ := hp
-  refine h.piece (s := s) ?_ (fun k hs hS => (h₄ k hs hS).trans (le_add_of_nonneg_left hc)) hl
-  refine (h.extend h₁ (v := u) (by rw [ho]; exact_mod_cast hc)).trans ?_
-  rw [ho, add_comm, WithTop.coe_add]
-  gcongr
+  obtain ⟨s, h₁, h₂, -, h₄⟩ := hn
+  refine h.piece (s := s)
+    ((h.extend h₁ (v := u) (hp.1.symm ▸ by exact_mod_cast hp.2)).trans
+      (hp.1.symm ▸ WithTop.coe_add c e ▸ add_comm (c : WithTop G) e ▸ add_le_add_left h₂ _))
+    (fun k hs hS => (h₄ k hs hS).trans (le_add_of_nonneg_left hp.2)) hl
 
 /-- `n` negative distances in a row. -/
 private inductive NegPath (N : STNU V K G) (D : V → Option K → V → WithTop G) (S : Set K) :
@@ -142,7 +137,7 @@ private inductive PosPath (O : V → V → WithTop G) : ℕ → V → V → G �
 private theorem NegPath.nonpos {n : ℕ} {u v : V} {a : G} (p : N.NegPath D S n u v a) : a ≤ 0 := by
   induction p with
   | nil => rfl
-  | cons h _ ih => obtain ⟨_, _, _, h, _⟩ := h; exact add_nonpos h ih
+  | cons h _ ih => exact add_nonpos h.choose_spec.2.2.1 ih
 
 private theorem PosPath.nonneg {n : ℕ} {u v : V} {b : G} (p : PosPath O n u v b) : 0 ≤ b := by
   induction p with
@@ -154,7 +149,7 @@ private theorem PosPath.cons {n : ℕ} {u v y : V} {b c : G} (h : Pos O u v c)
     (p : PosPath O n v y b) : PosPath O (n + 1) u y (c + b) := by
   induction p with
   | nil => simpa using (PosPath.nil (O := O) u).snoc h
-  | snoc _ h' ih => rw [← add_assoc]; exact (ih h).snoc h'
+  | snoc _ h' ih => exact add_assoc c _ _ ▸ (ih h).snoc h'
 
 omit [IsOrderedAddMonoid G] in
 private theorem NegPath.mono (hST : S ⊆ T) {n : ℕ} {u v : V} {a : G}
@@ -168,7 +163,9 @@ private theorem NegPath.rank_le (h : N.SearchCertificate O D rank) {n : ℕ} {u 
     (p : N.NegPath D S n u v a) : rank u + n ≤ rank v := by
   induction p with
   | nil => rfl
-  | cons h' _ ih => obtain ⟨_, h', _⟩ := h'; have := h.rank_lt h'; omega
+  | cons h' _ ih =>
+    have := h.rank_lt h'.choose_spec.1
+    omega
 
 /-- A path of length at most `w` in normal form: negative distances, with labels in `S` when the
 label is not removed, and then nonnegative edges or one more negative distance, with label in `T`.
@@ -184,14 +181,14 @@ private theorem Normal.nil {n : ℕ} {u : V} {w : G} (hw : 0 ≤ w) : N.Normal O
 
 omit [IsOrderedAddMonoid G] in
 private theorem Normal.weaken {n n' : ℕ} {u v : V} {w w' : G} (p : N.Normal O D S T n u v w)
-    (hn : n ≤ n') (hw : w ≤ w') : N.Normal O D S T n' u v w' := by
-  obtain ⟨i, j, t, a, b, h₁, h₂, h₃⟩ := p
-  exact ⟨i, j, t, a, b, h₁.trans hn, h₂.trans hw, h₃⟩
+    (hn : n ≤ n') (hw : w ≤ w') : N.Normal O D S T n' u v w' :=
+  let ⟨i, j, t, a, b, h₁, h₂, h₃⟩ := p
+  ⟨i, j, t, a, b, h₁.trans hn, h₂.trans hw, h₃⟩
 
 private theorem Normal.cons_neg {n : ℕ} {u v y : V} {c w : G} (h : N.Neg D S u v c)
-    (p : N.Normal O D S T n v y w) : N.Normal O D S T (n + 1) u y (c + w) := by
-  obtain ⟨i, j, t, a, b, h₁, h₂, h₃, h₄⟩ := p
-  exact ⟨i + 1, j, t, c + a, b, by omega, by rw [add_assoc]; gcongr, .cons h h₃, h₄⟩
+    (p : N.Normal O D S T n v y w) : N.Normal O D S T (n + 1) u y (c + w) :=
+  let ⟨i, j, t, a, b, h₁, h₂, h₃, h₄⟩ := p
+  ⟨i + 1, j, t, c + a, b, by omega, by grind, .cons h h₃, h₄⟩
 
 private theorem Normal.cons_pos (h : N.SearchCertificate O D rank) (hl : ∀ k, -N.lower k ≤ 0)
     {n : ℕ} {u v y : V} {c w : G} (hp : Pos O u v c) (p : N.Normal O D S T n v y w) :
@@ -204,12 +201,12 @@ private theorem Normal.cons_pos (h : N.SearchCertificate O D rank) (hl : ∀ k, 
     rcases h₄ with h₄ | ⟨rfl, h₄⟩
     · exact ⟨0, j + 1, u, 0, c + b, by omega, by simp, .nil u, .inl (.cons hp h₄)⟩
     · rcases h.merge hl hp h₄ with ⟨c', hc, h'⟩ | ⟨c', hc, h'⟩
-      · exact ⟨0, 1, u, 0, c', by omega, by simpa using hc, .nil u, .inr ⟨rfl, h'⟩⟩
-      · exact ⟨0, 1, u, 0, 0 + c', by omega, by simpa using hc, .nil u, .inl (.snoc (.nil u) h')⟩
+      exacts [⟨0, 1, u, 0, c', by omega, by simpa using hc, .nil u, .inr ⟨rfl, h'⟩⟩,
+        ⟨0, 1, u, 0, 0 + c', by omega, by simpa using hc, .nil u, .inl (.snoc (.nil u) h')⟩]
   | @cons i v v' y' e a h₃ p ih =>
     rcases h.merge hl hp h₃ with ⟨c', hc, h'⟩ | ⟨c', hc, h'⟩
-    · exact ⟨i + 1, j, y', c' + a, b, by omega, by grind, .cons h' p, h₄⟩
-    · exact (ih h' h₄).weaken (by omega) (by grind)
+    exacts [⟨i + 1, j, y', c' + a, b, by omega, by grind, .cons h' p, h₄⟩,
+      (ih h' h₄).weaken (by omega) (by grind)]
 
 /-- Paths in normal form compose. -/
 private theorem Normal.append (h : N.SearchCertificate O D rank) (hl : ∀ k, -N.lower k ≤ 0)
@@ -231,44 +228,39 @@ private theorem Normal.append (h : N.SearchCertificate O D rank) (hl : ∀ k, -N
 
 omit [IsOrderedAddMonoid G] in
 private theorem Normal.of_piece {u x : V} {t : G}
-    (h : (∃ c ≤ t, N.Neg D T u x c) ∨ ∃ c ≤ t, Pos O u x c) : N.Normal O D S T 1 u x t := by
-  rcases h with ⟨c, hc, h⟩ | ⟨c, hc, h⟩
-  · exact ⟨0, 1, u, 0, c, by simp, by simpa, .nil u, .inr ⟨rfl, h⟩⟩
-  · exact ⟨0, 1, u, 0, 0 + c, by simp, by simpa, .nil u, .inl (.snoc (.nil u) h)⟩
+    (h : (∃ c ≤ t, N.Neg D T u x c) ∨ ∃ c ≤ t, Pos O u x c) : N.Normal O D S T 1 u x t :=
+  h.elim (fun ⟨c, hc, h⟩ => ⟨0, 1, u, 0, c, by simp, by simpa, .nil u, .inr ⟨rfl, h⟩⟩)
+    fun ⟨c, hc, h⟩ => ⟨0, 1, u, 0, 0 + c, by simp, by simpa, .nil u, .inl (.snoc (.nil u) h)⟩
 
 private theorem Normal.unlabel (hl : ∀ k, -N.lower k ≤ 0) {n : ℕ} {u x : V} {k : K} {z : G}
     (p : N.Normal O D ∅ {k} n u x z) (hz : -N.lower k ≤ z) : N.Normal O D ∅ ∅ n u x z := by
-  obtain ⟨i, j, t, a, b, h₁, h₂, h₃, h₄⟩ := p
-  rcases h₄ with h₄ | ⟨rfl, s, h₄, h₅, h₆, h₇⟩
+  classical
+  obtain ⟨i, j, t, a, b, h₁, h₂, h₃, h₄ | ⟨rfl, s, h₄, h₅, h₆, h₇⟩⟩ := p
   · exact ⟨i, j, t, a, b, h₁, h₂, h₃, .inl h₄⟩
-  · refine ⟨i, 1, t, a, max b (-N.lower k), h₁, ?_, h₃, .inr ⟨rfl, s, h₄, ?_, ?_, ?_⟩⟩
-    · have := h₃.nonpos
-      have := hl k
-      grind
-    · exact h₅.trans (by exact_mod_cast le_max_left _ _)
-    · exact max_le h₆ (hl k)
-    · intro k' hs _
-      by_cases hk : k' = k
-      · exact hk ▸ le_max_right _ _
-      · exact (h₇ k' hs hk).trans (le_max_left _ _)
+  · have := h₃.nonpos
+    have := hl k
+    refine ⟨i, 1, t, a, max b (-N.lower k), h₁, by grind, h₃,
+      .inr ⟨rfl, s, h₄, h₅.trans (by exact_mod_cast le_max_left _ _), max_le h₆ (hl k),
+        fun k' hs _ => if hk : k' = k then hk ▸ le_max_right _ _
+          else (h₇ k' hs hk).trans (le_max_left _ _)⟩⟩
 
 /-- **Lower-case edges compose** with paths of negative length. -/
 private theorem Normal.lower (h : N.SearchCertificate O D rank) (hl : ∀ k, -N.lower k ≤ 0) {n : ℕ}
     {x : V} {j : K} {w : G} (p : N.Normal O D ∅ T n (N.tgt j) x w) (hw : w < 0) (hj : j ∉ T) :
     N.Normal O D ∅ T (n + 1) (N.act j) x (N.lower j + w) := by
-  have key : ∀ {S : Set K} {y : V} {e : G}, j ∉ S → N.Neg D S (N.tgt j) y e →
+  have key {S : Set K} {y : V} {e : G} (hS : j ∉ S) : N.Neg D S (N.tgt j) y e →
       (N.act j = y ∧ -N.lower j ≤ e) ∨
         ((∃ c ≤ N.lower j + e, N.Neg D S (N.act j) y c) ∨
           ∃ c ≤ N.lower j + e, Pos O (N.act j) y c) := by
-    rintro S y e hS ⟨s, h₁, h₂, h₃, h₄⟩
+    rintro ⟨s, h₁, h₂, -, h₄⟩
     by_cases hs : s = some j
     · subst hs
       exact .inl ⟨h.act_eq h₁, h₄ j rfl hS⟩
-    · refine .inr (h.piece (s := s) ?_ (fun k hk hS => (h₄ k hk hS).trans ?_) hl)
-      · refine (h.lower h₁ hs).trans ?_
-        rw [add_comm, WithTop.coe_add]
-        gcongr
-      · have := hl j; grind
+    · have := hl j
+      exact .inr (h.piece (s := s)
+        ((h.lower h₁ hs).trans (WithTop.coe_add (N.lower j) e ▸
+          add_comm (N.lower j : WithTop G) e ▸ add_le_add_left h₂ _))
+        (fun k hk hS => (h₄ k hk hS).trans (by grind)) hl)
   obtain ⟨i, m, t, a, b, h₁, h₂, h₃, h₄⟩ := p
   generalize hC : N.tgt j = C at h₃
   cases h₃ with
@@ -278,15 +270,13 @@ private theorem Normal.lower (h : N.SearchCertificate O D rank) (hl : ∀ k, -N.
     · have := h₄.nonneg
       grind
     · rcases key hj h₄ with ⟨rfl, h'⟩ | h'
-      · exact .nil (by grind)
-      · exact (Normal.of_piece h').weaken (by omega) (by grind)
+      exacts [.nil (by grind), (Normal.of_piece h').weaken (by omega) (by grind)]
   | @cons i _ y _ e a h₃ p =>
     subst hC
     have q : N.Normal O D ∅ T (i + m) y x (a + b) := ⟨i, m, t, a, b, le_rfl, le_rfl, p, h₄⟩
     rcases key (Set.notMem_empty j) h₃ with ⟨rfl, h'⟩ | ⟨c, hc, h'⟩ | ⟨c, hc, h'⟩
-    · exact q.weaken (by omega) (by grind)
-    · exact (q.cons_neg h').weaken (by omega) (by grind)
-    · exact (q.cons_pos h hl h').weaken (by omega) (by grind)
+    exacts [q.weaken (by omega) (by grind), (q.cons_neg h').weaken (by omega) (by grind),
+      (q.cons_pos h hl h').weaken (by omega) (by grind)]
 
 /-- There is no loop of negative length: turn it until a nonnegative edge comes before a negative
 distance, and merge them. When only negative distances are left, their ranks increase. -/
@@ -294,8 +284,7 @@ private theorem Normal.nonneg (h : N.SearchCertificate O D rank) (hl : ∀ k, -N
     {u : V} {w : G} (p : N.Normal O D S S n u u w) : 0 ≤ w := by
   induction n using Nat.strong_induction_on generalizing u w with
   | _ n ih =>
-    obtain ⟨i, j, t, a, b, h₁, h₂, h₃, h₄⟩ := p
-    rcases h₄ with h₄ | ⟨rfl, s, h₄, _⟩
+    obtain ⟨i, j, t, a, b, h₁, h₂, h₃, h₄ | ⟨rfl, s, h₄, _⟩⟩ := p
     · cases h₄ with
       | nil =>
         have := h₃.rank_le h
@@ -309,10 +298,8 @@ private theorem Normal.nonneg (h : N.SearchCertificate O D rank) (hl : ∀ k, -N
           have q' : N.Normal O D S S (i + j) y v (a + b) :=
             ⟨i, j, t, a, b, le_rfl, le_rfl, q, .inl p⟩
           rcases h.merge hl hp h₃ with ⟨c', hc, h'⟩ | ⟨c', hc, h'⟩
-          · have := ih _ (by omega) (q'.cons_neg h')
-            grind
-          · have := ih _ (by omega) (q'.cons_pos h hl h')
-            grind
+          exacts [(ih _ (by omega) (q'.cons_neg h')).trans (by grind),
+            (ih _ (by omega) (q'.cons_pos h hl h')).trans (by grind)]
     · have := h₃.rank_le h
       have := h.rank_lt h₄
       omega
@@ -337,31 +324,23 @@ theorem SearchCertificate.not_hasSRNLoop (h : N.SearchCertificate O D rank)
   replace hl : ∀ k, -N.lower k ≤ 0 := fun k => neg_nonpos.mpr (hl k)
   have base : ∀ e, N.HasEdge e → N.Bounded O D e := by
     rintro _ (hr | k | k)
-    · exact ⟨1, .of_piece (h.edge (hr ▸ h.req_le _ _))⟩
-    · exact ⟨rfl, rfl, rfl⟩
-    · exact ⟨1, .of_piece (h.piece (h.upper k) (by simp [Label.kept]) hl)⟩
+    exacts [⟨1, .of_piece (h.edge (hr ▸ h.req_le _ _))⟩, ⟨rfl, rfl, rfl⟩,
+      ⟨1, .of_piece (h.piece (h.upper k) (by simp [Label.kept]) hl)⟩]
   have step : ∀ {es e}, N.Rule .instantaneous es e → (∀ e ∈ es, N.Bounded O D e) →
       N.Bounded O D e := by
-    rintro _ _ (⟨d, e, f, v, w⟩ | ⟨d, e, f, v, w, k, _⟩ | ⟨a, c, f, v, w, k, hw, _⟩ |
-      ⟨a, c, f, v, w, k, j, hw, hj, _⟩ | ⟨d, a, z, k, hz⟩) hes
-    · obtain ⟨n, p⟩ := hes _ (.head _)
-      obtain ⟨m, q⟩ := hes _ (.tail _ (.head _))
-      exact ⟨n + m, p.append h hl q⟩
-    · obtain ⟨n, p⟩ := hes _ (.head _)
-      obtain ⟨m, q⟩ := hes _ (.tail _ (.head _))
-      exact ⟨n + m, p.append h hl q⟩
-    · obtain ⟨h₁, h₂, h₃⟩ := hes _ (.head _)
-      obtain ⟨m, q⟩ := hes _ (.tail _ (.head _))
-      dsimp only at h₁ h₂ h₃ q
-      subst h₁ h₂ h₃
-      exact ⟨m + 1, q.lower h hl hw (Set.notMem_empty k)⟩
-    · obtain ⟨h₁, h₂, h₃⟩ := hes _ (.head _)
-      obtain ⟨m, q⟩ := hes _ (.tail _ (.head _))
-      dsimp only at h₁ h₂ h₃ q
-      subst h₁ h₂ h₃
-      exact ⟨m + 1, q.lower h hl hw fun hk => hj (by rw [Set.mem_singleton_iff.mp hk])⟩
-    · obtain ⟨n, p⟩ := hes _ (.head _)
-      exact ⟨n, p.unlabel hl hz⟩
+    rintro _ _ (⟨_, _, _, _, _⟩ | ⟨_, _, _, _, _, _, _⟩ | ⟨_, _, _, _, _, k, hw, _⟩ |
+      ⟨_, _, _, _, _, k, j, hw, hj, _⟩ | ⟨_, _, _, _, hz⟩) hes
+    · exact (hes _ (.head _)).elim fun n p =>
+        (hes _ (.tail _ (.head _))).elim fun m q => ⟨n + m, p.append h hl q⟩
+    · exact (hes _ (.head _)).elim fun n p =>
+        (hes _ (.tail _ (.head _))).elim fun m q => ⟨n + m, p.append h hl q⟩
+    · obtain ⟨rfl, rfl, rfl⟩ := hes _ (.head _)
+      exact (hes _ (.tail _ (.head _))).elim fun m q =>
+        ⟨m + 1, q.lower h hl hw (Set.notMem_empty k)⟩
+    · obtain ⟨rfl, rfl, rfl⟩ := hes _ (.head _)
+      exact (hes _ (.tail _ (.head _))).elim fun m q =>
+        ⟨m + 1, q.lower h hl hw fun hk => hj (Set.mem_singleton_iff.mp hk ▸ rfl)⟩
+    · exact (hes _ (.head _)).elim fun n p => ⟨n, p.unlabel hl hz⟩
   rintro ⟨u, es, hw, ⟨es', ht, hn⟩, hneg⟩
   obtain ⟨hw', hww, hb⟩ := isWalk_of_reflTransGen_transforms step ht
     (hw.mono fun e he => base e (hw.mem e he))
@@ -371,18 +350,15 @@ theorem SearchCertificate.not_hasSRNLoop (h : N.SearchCertificate O D rank)
         ∃ n, N.Normal O D Set.univ Set.univ n u v ((edgeGraph V K G).walkWeight es') := by
     intro es'
     induction es' with
-    | nil => rintro u _ rfl _ _; exact ⟨0, .nil le_rfl⟩
+    | nil => exact fun h _ _ => h ▸ ⟨0, .nil le_rfl⟩
     | cons e es' ih =>
-      rintro u v ⟨rfl, _, h₂⟩ hn hb
+      rintro u v ⟨rfl, -, h₂⟩ hn hb
       obtain ⟨m, q⟩ := ih h₂ (fun e he => hn e (.tail _ he)) fun e he => hb e (.tail _ he)
       obtain ⟨n, i, j, t, a, b, h₃, h₄, h₅, h₆⟩ :
-          ∃ n, N.Normal O D ∅ e.label.kept n e.src e.dst e.weight := by
-        have := hb e (.head _)
-        have hk := hn e (.head _)
-        unfold Bounded at this
-        split at this
-        · exact absurd ‹_› (hk _)
-        · exact this
+          ∃ n, N.Normal O D ∅ e.label.kept n e.src e.dst e.weight :=
+        match hlbl : e.label with
+        | .lower k => absurd hlbl (hn e (.head _) k)
+        | .ordinary | .upper _ => by simpa [Bounded, hlbl] using hb e (.head _)
       exact ⟨n + m, Normal.append h hl ⟨i, j, t, a, b, h₃, h₄, h₅.mono (Set.empty_subset _),
         h₆.imp_right fun h => ⟨h.1, h.2.mono (Set.subset_univ _)⟩⟩ q⟩
   obtain ⟨n, p⟩ := path hw' hn hb

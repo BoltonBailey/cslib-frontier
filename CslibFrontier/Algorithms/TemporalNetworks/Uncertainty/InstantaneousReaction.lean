@@ -151,23 +151,19 @@ private theorem isCausallyControllable_of_slacken (h : N.slacken.IsDynamicallyCo
     N.IsCausallyControllable := by
   obtain ⟨τ, hv, hd⟩ := h
   refine ⟨fun ω => τ fun k => rankedDuration (ω k), fun ω h => hv.follows _ (isSituation_slacken h),
-    fun ω h i j => ?_, fun ω₁ ω₂ h₁ h₂ x hx hist => ?_⟩
-  · have := hv.meets _ (isSituation_slacken h) i j
-    cases hr : N.req i j with
-    | top => simp
-    | coe w =>
-      simp only [slacken, hr, WithTop.map_coe] at this
-      exact_mod_cast Prod.Lex.monotone_fst _ _ (WithTop.coe_le_coe.mp this)
-  · refine hd _ _ (isSituation_slacken h₁) (isSituation_slacken h₂) x hx ?_
-    ext ⟨j, d⟩
-    rw [hv.mem_history (isSituation_slacken h₁), hv.mem_history (isSituation_slacken h₂)]
-    constructor
-    · rintro ⟨a, rfl⟩
-      obtain ⟨b, hb⟩ := (Set.ext_iff.mp hist (j, ω₁ j)).mp ⟨a, rfl⟩
-      exact ⟨b, congrArg _ hb⟩
-    · rintro ⟨a, rfl⟩
-      obtain ⟨b, hb⟩ := (Set.ext_iff.mp hist (j, ω₂ j)).mpr ⟨a, rfl⟩
-      exact ⟨b, congrArg _ hb⟩
+    fun ω h i j => ?_, fun ω₁ ω₂ h₁ h₂ x hx hist =>
+      hd _ _ (isSituation_slacken h₁) (isSituation_slacken h₂) x hx <| Set.ext fun ⟨j, _⟩ => by
+        rw [hv.mem_history (isSituation_slacken h₁), hv.mem_history (isSituation_slacken h₂)]
+        exact ⟨fun ⟨a, e⟩ => let ⟨b, hb⟩ := (Set.ext_iff.mp hist (j, ω₁ j)).mp ⟨a, rfl⟩
+              ⟨b, congrArg _ hb |>.trans e⟩,
+            fun ⟨a, e⟩ => let ⟨b, hb⟩ := (Set.ext_iff.mp hist (j, ω₂ j)).mpr ⟨a, rfl⟩
+              ⟨b, congrArg _ hb |>.trans e⟩⟩⟩
+  have := hv.meets _ (isSituation_slacken h) i j
+  cases hr : N.req i j with
+  | top => simp
+  | coe w =>
+    simp only [slacken, hr, WithTop.map_coe] at this
+    exact_mod_cast Prod.Lex.monotone_fst _ _ (WithTop.coe_le_coe.mp this)
 
 /-! ### Loops -/
 
@@ -183,7 +179,7 @@ private theorem Tight.trans {u v y : V} {w w' : G} (p : N.Tight u v w) (q : N.Ti
     N.Tight u y (w + w') := by
   induction p with
   | refl => simpa using q
-  | step h _ ih => rw [add_assoc]; exact .step h (ih q)
+  | @step k _ _ h _ ih => exact add_assoc (-N.upper k) _ _ ▸ .step h (ih q)
 
 private theorem Tight.eq_or_neg [IsOrderedAddMonoid G] (hN : N.WeaklyWellFormed) {u v : V} {w : G}
     (p : N.Tight u v w) : (u = v ∧ w = 0) ∨ w < 0 := by
@@ -191,8 +187,7 @@ private theorem Tight.eq_or_neg [IsOrderedAddMonoid G] (hN : N.WeaklyWellFormed)
   | refl => exact .inl ⟨rfl, rfl⟩
   | @step k _ _ _ _ ih =>
     have := hN.upper_pos k
-    right
-    rcases ih with ⟨_, rfl⟩ | h <;> grind
+    exact .inr (ih.elim (fun ⟨_, e⟩ => by grind) fun _ => by grind)
 
 private theorem Tight.of_tgt (hN : N.WeaklyWellFormed) {k : K} {v : V} {w : G}
     (p : N.Tight (N.tgt k) v w) (hv : N.tgt k ≠ v) :
@@ -200,9 +195,7 @@ private theorem Tight.of_tgt (hN : N.WeaklyWellFormed) {k : K} {v : V} {w : G}
   generalize hu : N.tgt k = u at p
   cases p with
   | refl => exact absurd hu hv
-  | step h p =>
-    obtain rfl := hN.tgt_injective hu
-    exact ⟨h, _, p, rfl⟩
+  | step h p => exact (hN.tgt_injective hu).symm ▸ ⟨h, _, p, rfl⟩
 
 /-- What holds of the edges generated from the slackened network: only a tight path has no
 infinitesimal, followed by an upper-case edge if there is that label. -/
@@ -234,82 +227,59 @@ are forgotten. -/
 private theorem Slack.rule (hN : N.WeaklyWellFormed) {es : List (Edge V K (G ×ₗ ℤ))}
     {e : Edge V K (G ×ₗ ℤ)} (h : N.slacken.Rule .delayed es e) (hes : ∀ e ∈ es, N.Slack e) :
     N.Slack e ∧ N.Rule .instantaneous (es.map forget) (forget e) := by
-  have guard {w : G ×ₗ ℤ} (h : w ≤ 0) : (ofLex w).1 < 0 ∨ (ofLex w).1 = 0 ∧ (ofLex w).2 ≤ 0 :=
-    Prod.Lex.le_iff.mp h
+  have hlt {w : G ×ₗ ℤ} (hw : w ≤ 0) (h₂ : 0 < (ofLex w).2) : (ofLex w).1 < 0 :=
+    (Prod.Lex.le_iff.mp hw).resolve_right fun h => by
+      have : (ofLex w).2 ≤ 0 := h.2
+      omega
   cases h with
   | noCase d e f v w =>
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hes
-    obtain ⟨h₁, h₂⟩ := hes
     refine ⟨?_, .noCase ..⟩
+    have h₁ := hes _ (.head _)
+    have h₂ := hes _ (.tail _ (.head _))
     simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add] at h₁ h₂ ⊢
-    rcases h₁ with h₁ | ⟨h₁, p⟩ <;> rcases h₂ with h₂ | ⟨h₂, q⟩
-    · exact .inl (by omega)
-    · exact .inl (by omega)
-    · exact .inl (by omega)
-    · exact .inr ⟨by omega, p.trans q⟩
+    rcases h₁ with h₁ | ⟨h₁, p⟩
+    · exact .inl (by rcases h₂ with h₂ | ⟨h₂, -⟩ <;> omega)
+    · exact h₂.imp (fun h₂ => by omega) fun ⟨h₂, q⟩ => ⟨by omega, p.trans q⟩
   | upperCase d e f v w k _ =>
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hes
-    obtain ⟨h₁, h₂⟩ := hes
-    refine ⟨?_, .upperCase _ _ _ _ _ _ nofun⟩
+    have h₁ := hes _ (.head _)
+    obtain ⟨rfl, h₂⟩ := hes _ (.tail _ (.head _))
+    refine ⟨⟨rfl, ?_⟩, .upperCase _ _ _ _ _ _ nofun⟩
     simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add] at h₁ h₂ ⊢
-    refine ⟨h₂.1, ?_⟩
-    rcases h₁ with h₁ | ⟨h₁, p⟩ <;> rcases h₂.2 with h₂ | ⟨h₂, w', q, hw⟩
-    · exact .inl (by omega)
-    · exact .inl (by omega)
-    · exact .inl (by omega)
-    · exact .inr ⟨by omega, _, p.trans q, by rw [hw, add_assoc]⟩
+    rcases h₁ with h₁ | ⟨h₁, p⟩
+    · exact .inl (by rcases h₂ with h₂ | ⟨h₂, -⟩ <;> omega)
+    · exact h₂.imp (fun h₂ => by omega) fun ⟨h₂, _, q, hw⟩ => ⟨by omega, _, p.trans q, by grind⟩
   | lowerCase a c f v w k hw hf =>
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hes
-    obtain ⟨⟨ha, hc, hx⟩, h₂⟩ := hes
-    simp only at ha hc hx
-    subst ha hc hx
-    have hw := guard hw
+    obtain ⟨rfl, rfl, rfl⟩ := hes _ (.head _)
+    have h₂ := hes _ (.tail _ (.head _))
     simp only [Slack] at h₂
     refine ⟨?_, .lowerCase _ _ _ _ _ _ (?_ : (ofLex w).1 < 0) nofun⟩
     · simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add, rankedDuration, ofLex_toLex]
       rcases h₂ with h₂ | ⟨h₂, p⟩
       · exact .inl (by split <;> omega)
-      · obtain ⟨he, w', q, hw'⟩ := p.of_tgt hN (hf rfl)
+      · obtain ⟨he, _, q, hw'⟩ := p.of_tgt hN (hf rfl)
         exact .inr ⟨by simp [h₂, he, (hN.upper_pos k).ne'], by simpa [hw', he] using q⟩
-    · rcases h₂ with h₂ | ⟨h₂, p⟩
-      · rcases hw with hw | hw
-        · exact hw
-        · omega
-      · exact (p.eq_or_neg hN).resolve_left fun h => hf rfl h.1
+    · exact h₂.elim (hlt hw) fun ⟨_, p⟩ => (p.eq_or_neg hN).resolve_left fun h => hf rfl h.1
   | crossCase a c f v w k j hw hj hf =>
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hes
-    obtain ⟨⟨ha, hc, hx⟩, hg, h₂⟩ := hes
-    simp only at ha hc hx hg h₂
-    subst ha hc hx hg
-    have hw := guard hw
-    refine ⟨?_, .crossCase _ _ _ _ _ _ _ (?_ : (ofLex w).1 < 0) hj nofun⟩
-    · simp only [Slack, ofLex_add, Prod.snd_add, Prod.fst_add, rankedDuration, ofLex_toLex,
-        true_and]
-      rcases h₂ with h₂ | ⟨h₂, u, p, hu⟩
+    obtain ⟨rfl, rfl, rfl⟩ := hes _ (.head _)
+    obtain ⟨rfl, h₂⟩ := hes _ (.tail _ (.head _))
+    refine ⟨⟨rfl, ?_⟩, .crossCase _ _ _ _ _ _ _ (?_ : (ofLex w).1 < 0) hj nofun⟩
+    · simp only [ofLex_add, Prod.snd_add, Prod.fst_add, rankedDuration, ofLex_toLex]
+      dsimp only at h₂
+      rcases h₂ with h₂ | ⟨h₂, _, p, hu⟩
       · exact .inl (by split <;> omega)
       · obtain ⟨he, w', q, hw'⟩ := p.of_tgt hN (Ne.symm hj)
-        exact .inr ⟨by simp [h₂, he, (hN.upper_pos k).ne'], w', q,
-          by rw [hu, hw', he, add_assoc, add_neg_cancel_left]⟩
-    · rcases h₂ with h₂ | ⟨h₂, u, p, hu⟩
-      · rcases hw with hw | hw
-        · exact hw
-        · omega
-      · have := hN.upper_pos j
-        rcases p.eq_or_neg hN with h | h <;> grind
+        exact .inr ⟨by simp [h₂, he, (hN.upper_pos k).ne'], w', q, by grind⟩
+    · refine h₂.elim (hlt hw) fun ⟨_, _, p, hu⟩ => ?_
+      have := hN.upper_pos j
+      rcases p.eq_or_neg hN with h | h <;> grind
   | labelRemoval d a z k hz =>
-    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hes
-    obtain ⟨ha, h₂⟩ := hes
-    simp only at ha h₂
-    subst ha
+    obtain ⟨rfl, h₂⟩ := hes _ (.head _)
     have hz' : -N.lower k ≤ (ofLex z).1 := Prod.Lex.monotone_fst _ _ hz
-    refine ⟨?_, .labelRemoval _ _ _ _ hz'⟩
-    simp only [Slack]
-    rcases h₂ with h₂ | ⟨h₂, u, p, hu⟩
-    · exact .inl h₂
-    · have he : N.lower k = N.upper k := by
-        have := hN.lower_le_upper k
-        rcases p.eq_or_neg hN with h | h <;> grind
-      exact .inr ⟨h₂, by simpa [hu] using p.trans (.step he (.refl _))⟩
+    refine ⟨h₂.imp id fun ⟨h₂, _, p, hu⟩ => ⟨h₂, ?_⟩, .labelRemoval _ _ _ _ hz'⟩
+    have he : N.lower k = N.upper k := by
+      have := hN.lower_le_upper k
+      rcases p.eq_or_neg hN with h | h <;> grind
+    simpa [hu] using p.trans (.step he (.refl _))
 
 /-- Slackening makes no loop that instantaneous reaction does not have. -/
 private theorem hasSRNLoop_of_slacken (hN : N.WeaklyWellFormed) (h : N.slacken.HasSRNLoop) :
@@ -321,48 +291,37 @@ private theorem hasSRNLoop_of_slacken (hN : N.WeaklyWellFormed) (h : N.slacken.H
     induction ht with
     | refl => exact ⟨fun e he => slack_of_hasEdge hN (hw.mem e he), .refl⟩
     | tail _ h ih =>
-      obtain ⟨i₁, i₂⟩ := ih
-      refine ⟨h.forall_mem (fun hr hes => (Slack.rule hN hr hes).1) i₁, i₂.tail ?_⟩
+      refine ⟨h.forall_mem (fun hr hes => (Slack.rule hN hr hes).1) ih.1, ih.2.tail ?_⟩
       obtain ⟨as, ⟨fs, _⟩, bs, ⟨e, rfl, hr⟩, rfl, rfl⟩ := h
       exact ⟨as.map forget, ⟨fs.map forget, [forget e]⟩, bs.map forget, ⟨_, rfl,
-        (Slack.rule hN hr fun e he => i₁ e (by simp [he])).2⟩, by simp, by simp⟩
-  obtain ⟨-, ht'⟩ := key
+        (Slack.rule hN hr fun e he => ih.1 e (by simp [he])).2⟩, by simp, by simp⟩
   have hmap : N.slacken.map (OrderAddMonoidHom.fstₗ G ℤ : G ×ₗ ℤ →+ G) = N := by
     obtain ⟨req, _, _, _, _⟩ := N
     simp only [map, slacken, mk.injEq, true_and]
-    refine ⟨?_, rfl, rfl⟩
-    funext i j
-    cases req i j <;> simp
-  refine ⟨u, es.map forget, isWalk_map_iff.mpr (hw.mono fun e he => ?_),
-    ⟨es'.map forget, ht', ?_⟩, ?_⟩
-  · have := hasEdge_map (f := (OrderAddMonoidHom.fstₗ G ℤ : G ×ₗ ℤ →+ G)) (hw.mem e he)
-    rwa [hmap] at this
-  · intro e he k
-    obtain ⟨e, he', rfl⟩ := List.mem_map.mp he
-    exact hl e he' k
-  · have hpos : ∀ {es : List (Edge V K (G ×ₗ ℤ))}, (∀ e ∈ es, N.slacken.HasEdge e) →
-        0 ≤ (ofLex ((edgeGraph V K (G ×ₗ ℤ)).walkWeight es)).2 := by
-      intro es h
-      induction es with
-      | nil => simp
-      | cons e es ih =>
-        have h₁ := ih fun e he => h e (.tail _ he)
-        have h₂ : 0 ≤ (ofLex e.weight).2 := by
-          cases h e (.head _) with
-          | requirement hr =>
-            obtain ⟨w, -, rfl⟩ := WithTop.map_eq_some_iff.mp hr
-            exact Int.one_nonneg
-          | lower k =>
-            change (0 : ℤ) ≤ if N.lower k = 0 then 1 else 0
-            split <;> omega
-          | upper k => simp [slacken, rankedDuration, (hN.upper_pos k).ne']
-        rw [ArcGraph.walkWeight_cons]
-        exact Int.add_nonneg h₂ h₁
-    rw [walkWeight_map]
-    have := hpos hw.mem
-    rcases Prod.Lex.lt_iff.mp hneg with h | ⟨_, h⟩
-    · exact h
-    · exact absurd h (not_lt.mpr this)
+    exact ⟨funext fun i => funext fun j => by cases req i j <;> simp, rfl, rfl⟩
+  have hpos : ∀ {es : List (Edge V K (G ×ₗ ℤ))}, (∀ e ∈ es, N.slacken.HasEdge e) →
+      0 ≤ (ofLex ((edgeGraph V K (G ×ₗ ℤ)).walkWeight es)).2 := by
+    intro es h
+    induction es with
+    | nil => simp
+    | cons e es ih =>
+      rw [ArcGraph.walkWeight_cons]
+      refine Int.add_nonneg ?_ (ih fun e he => h e (.tail _ he))
+      cases h e (.head _) with
+      | requirement hr =>
+        obtain ⟨_, -, rfl⟩ := WithTop.map_eq_some_iff.mp hr
+        exact Int.one_nonneg
+      | lower k =>
+        change (0 : ℤ) ≤ if N.lower k = 0 then 1 else 0
+        split <;> omega
+      | upper k =>
+        simp only [edgeGraph, slacken, rankedDuration, (hN.upper_pos k).ne', ↓reduceIte]
+        exact le_rfl
+  refine ⟨u, es.map forget, isWalk_map_iff.mpr (hw.mono fun e he =>
+      hmap ▸ hasEdge_map (f := (OrderAddMonoidHom.fstₗ G ℤ : G ×ₗ ℤ →+ G)) (hw.mem e he)),
+    ⟨es'.map forget, key.2, by simpa [forget, mapEdge] using hl⟩, ?_⟩
+  rw [walkWeight_map]
+  exact (Prod.Lex.lt_iff.mp hneg).resolve_right fun ⟨_, h⟩ => h.not_ge (hpos hw.mem)
 
 /-! ### The theorems -/
 
@@ -477,16 +436,15 @@ private theorem wellFormed_follow (c : ℤ) : (follow c).WellFormed :=
 /-- The end of a link can be met at once. With a later reaction it cannot: see the examples in
 `Controllability`. -/
 private example : (follow 0).IsDynamicallyControllable .instantaneous := by
-  have hv : (follow 0).IsViable fun ω => ![0, ω 0, ω 0] := by
-    refine ⟨fun ω _ k => ?_, fun ω _ i j => ?_⟩
-    · fin_cases k; simp [follow]
-    · fin_cases i <;> fin_cases j <;> simp [follow]
+  have hv : (follow 0).IsViable fun ω => ![0, ω 0, ω 0] :=
+    ⟨fun _ _ k => Subsingleton.elim k 0 ▸ by simp [follow],
+      fun _ _ i j => by fin_cases i <;> fin_cases j <;> simp [follow]⟩
   refine ⟨_, hv, fun ω₁ ω₂ h₁ h₂ x hx hist => ?_⟩
   fin_cases x
   · rfl
   · exact absurd ⟨0, rfl⟩ hx
-  · have := hist ▸ (hv.mem_history (k := 0) h₁).mpr ⟨by simp [follow], rfl⟩
-    exact ((hv.mem_history h₂).mp this).2.symm
+  · exact ((hv.mem_history h₂).mp
+      (hist ▸ (hv.mem_history (k := 0) h₁).mpr ⟨by simp [follow], rfl⟩)).2.symm
 
 /-- It cannot be anticipated. -/
 private example : ¬ (follow (-1)).IsDynamicallyControllable .instantaneous := by

@@ -98,12 +98,12 @@ private theorem exists_of_hasEdge_map {e' : Edge V K H} (h : (N.map f).HasEdge e
   | lower k => exact ⟨_, .lower k, rfl⟩
   | upper k => exact ⟨_, .upper k, by simp [mapEdge, map]⟩
 
+private theorem guard_map_iff (hf : StrictMono f) {w : G} : r.Guard (f w) ↔ r.Guard w := by
+  cases r <;> simp only [Reaction.Guard, ← map_zero f, hf.le_iff_le, hf.lt_iff_lt]
+
 private theorem rule_map (hf : StrictMono f) {es : List (Edge V K G)} {e : Edge V K G}
     (h : N.Rule r es e) : (N.map f).Rule r (es.map (mapEdge f)) (mapEdge f e) := by
-  have h0 : ∀ {w}, r.Guard w → r.Guard (f w) := fun h => by
-    cases r
-    · simpa [Reaction.Guard] using hf.monotone h
-    · simpa [Reaction.Guard] using hf h
+  have h0 {w} : r.Guard w → r.Guard (f w) := (guard_map_iff hf).mpr
   cases h with
   | noCase => simpa [mapEdge] using .noCase ..
   | upperCase _ _ _ _ _ _ hd => simpa [mapEdge] using .upperCase _ _ _ _ _ _ hd
@@ -116,40 +116,24 @@ private theorem rule_map (hf : StrictMono f) {es : List (Edge V K G)} {e : Edge 
 private theorem exists_of_rule_map (hf : StrictMono f) {es : List (Edge V K G)}
     {es' : List (Edge V K H)} {e' : Edge V K H} (h : (N.map f).Rule r es' e')
     (hes : es.map (mapEdge f) = es') : ∃ e, N.Rule r es e ∧ mapEdge f e = e' := by
-  have h0 : ∀ {w}, r.Guard (f w) → r.Guard w := fun {w} h => by
-    cases r
-    · exact hf.le_iff_le.mp (by simpa [Reaction.Guard] using h)
-    · exact hf.lt_iff_lt.mp (by simpa [Reaction.Guard] using h)
-  cases h <;>
-    simp only [List.map_eq_cons_iff, List.map_eq_nil_iff, mapEdge, Edge.mk.injEq] at hes
-  case noCase =>
-    obtain ⟨⟨_, _, _, _⟩, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, ⟨_, _, _, _⟩, _, rfl, ⟨h, rfl, rfl, rfl⟩,
-      rfl⟩ := hes
-    simp only at h
-    subst h
+  have h0 {w} : r.Guard (f w) → r.Guard w := (guard_map_iff hf).mp
+  rcases es with _ | ⟨⟨s₁, l₁, w₁, d₁⟩, _ | ⟨⟨s₂, l₂, w₂, d₂⟩, _ | _⟩⟩ <;> cases h <;>
+    simp only [List.map_cons, List.map_nil, mapEdge, List.cons.injEq, Edge.mk.injEq,
+      and_true, and_false, reduceCtorEq] at hes
+  · next hz =>
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := hes
+    exact ⟨_, .labelRemoval _ _ _ _ (hf.le_iff_le.mp (by simpa [map] using hz)), rfl⟩
+  · obtain ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩⟩ := hes
     exact ⟨_, .noCase .., by simp [mapEdge]⟩
-  case upperCase hd =>
-    obtain ⟨⟨_, _, _, _⟩, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, ⟨_, _, _, _⟩, _, rfl, ⟨h, rfl, rfl, rfl⟩,
-      rfl⟩ := hes
-    simp only at h
-    subst h
+  · next hd =>
+    obtain ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩⟩ := hes
     exact ⟨_, .upperCase _ _ _ _ _ _ hd, by simp [mapEdge]⟩
-  case lowerCase hw hc =>
-    obtain ⟨⟨_, _, _, _⟩, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, ⟨_, _, _, _⟩, _, rfl, ⟨h, rfl, rfl, rfl⟩,
-      rfl⟩ := hes
-    simp only at h
-    subst h
+  · next hw hc =>
+    obtain ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩⟩ := hes
     exact ⟨_, .lowerCase _ _ _ _ _ _ (h0 hw) hc, by simp [mapEdge]⟩
-  case crossCase hw hj hc =>
-    obtain ⟨⟨_, _, _, _⟩, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, ⟨_, _, _, _⟩, _, rfl, ⟨h, rfl, rfl, rfl⟩,
-      rfl⟩ := hes
-    simp only at h
-    subst h
+  · next hw hj hc =>
+    obtain ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩⟩ := hes
     exact ⟨_, .crossCase _ _ _ _ _ _ _ (h0 hw) hj hc, by simp [mapEdge]⟩
-  case labelRemoval hz =>
-    obtain ⟨⟨_, _, _, _⟩, _, rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩ := hes
-    refine ⟨_, .labelRemoval _ _ _ _ (hf.le_iff_le.mp ?_), rfl⟩
-    simpa [map] using hz
 
 omit [LinearOrder G] [LinearOrder H] in
 /-- A path is a path in another group of times. -/
@@ -166,7 +150,9 @@ theorem walkWeight_map (es : List (Edge V K G)) :
     (edgeGraph V K H).walkWeight (es.map (mapEdge f)) = f ((edgeGraph V K G).walkWeight es) := by
   induction es with
   | nil => simp
-  | cons e es ih => simp only [List.map_cons, ArcGraph.walkWeight_cons, ih, map_add]; rfl
+  | cons e es ih =>
+    rw [List.map_cons, ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons, ih, map_add]
+    rfl
 
 /-- Semi-reducible negative loops do not depend on the group of times. -/
 theorem hasSRNLoop_map_iff (hf : StrictMono f) :
@@ -175,15 +161,15 @@ theorem hasSRNLoop_map_iff (hf : StrictMono f) :
   constructor
   · rintro ⟨u, es', hw, ⟨fs', ht, hl⟩, hneg⟩
     obtain ⟨es, rfl⟩ : ∃ es : List (Edge V K G), es.map (mapEdge f) = es' := by
-      have := hw.mem
+      have hmem := hw.mem
       clear hw ht hneg
       induction es' with
       | nil => exact ⟨[], rfl⟩
       | cons e es' ih =>
-        obtain ⟨es, rfl⟩ := ih fun e he => this e (List.mem_cons_of_mem _ he)
-        obtain ⟨e, _, rfl⟩ := exists_of_hasEdge_map (this e List.mem_cons_self)
+        obtain ⟨es, rfl⟩ := ih fun _ he => hmem _ (List.mem_cons_of_mem _ he)
+        obtain ⟨e, -, rfl⟩ := exists_of_hasEdge_map (hmem e List.mem_cons_self)
         exact ⟨e :: es, rfl⟩
-    have key : ∃ fs, Relation.ReflTransGen (N.Transforms r) es fs ∧
+    obtain ⟨fs, h₁, rfl⟩ : ∃ fs, Relation.ReflTransGen (N.Transforms r) es fs ∧
         fs.map (mapEdge f) = fs' := by
       clear hl
       induction ht with
@@ -198,27 +184,20 @@ theorem hasSRNLoop_map_iff (hf : StrictMono f) :
           (PostCorrespondence.Domino.rewrites_map_iff hinj (d := ⟨xs, [e]⟩)).mp hd
         exact ⟨gs, h₁.tail (PostCorrespondence.rewrites_iff_exists_domino.mpr
           ⟨_, ⟨e, rfl, hr'⟩, hg⟩), rfl⟩
-    obtain ⟨fs, h₁, rfl⟩ := key
-    refine ⟨u, es, (isWalk_map_iff.mp hw).mono fun e he => ?_, ⟨fs, h₁, fun e he =>
-      hl (mapEdge f e) (List.mem_map_of_mem he)⟩, ?_⟩
-    · obtain ⟨e₀, h₀, h⟩ := exists_of_hasEdge_map ((isWalk_map_iff.mp hw).mem e he)
-      exact hinj h ▸ h₀
-    · rw [walkWeight_map, ← map_zero f] at hneg
-      exact hf.lt_iff_lt.mp hneg
+    refine ⟨u, es, (isWalk_map_iff.mp hw).mono fun e he => ?_,
+      ⟨fs, h₁, fun e he => hl (mapEdge f e) (List.mem_map_of_mem he)⟩,
+      hf.lt_iff_lt.mp (by rwa [← walkWeight_map, map_zero])⟩
+    obtain ⟨e₀, h₀, h⟩ := exists_of_hasEdge_map ((isWalk_map_iff.mp hw).mem e he)
+    exact hinj h ▸ h₀
   · rintro ⟨u, es, hw, ⟨fs, ht, hl⟩, hneg⟩
     refine ⟨u, es.map (mapEdge f),
       isWalk_map_iff.mpr (hw.mono fun e he => hasEdge_map (hw.mem e he)),
-      ⟨fs.map (mapEdge f), ?_, ?_⟩, ?_⟩
-    · refine Relation.ReflTransGen.lift (List.map (mapEdge f)) ?_ _ _ ht
-      intro _ _ h
-      obtain ⟨⟨_, _⟩, ⟨e, rfl, hr⟩, hd⟩ := PostCorrespondence.rewrites_iff_exists_domino.mp h
-      exact PostCorrespondence.rewrites_iff_exists_domino.mpr
-        ⟨_, ⟨mapEdge f e, rfl, rule_map hf hr⟩, hd.map (mapEdge f)⟩
-    · intro e he k
-      obtain ⟨e, he', rfl⟩ := List.mem_map.mp he
-      exact hl e he' k
-    · rw [walkWeight_map, ← map_zero f]
-      exact hf hneg
+      ⟨fs.map (mapEdge f), Relation.ReflTransGen.lift _ (fun _ _ h => ?_) _ _ ht,
+        by simpa [mapEdge] using hl⟩,
+      by rwa [walkWeight_map, ← map_zero f, hf.lt_iff_lt]⟩
+    obtain ⟨⟨_, _⟩, ⟨e, rfl, hr⟩, hd⟩ := PostCorrespondence.rewrites_iff_exists_domino.mp h
+    exact PostCorrespondence.rewrites_iff_exists_domino.mpr
+      ⟨_, ⟨mapEdge f e, rfl, rule_map hf hr⟩, hd.map (mapEdge f)⟩
 
 /-- A well-formed network is well-formed in another group of times. -/
 theorem WellFormed.map (hf : StrictMono f) (hN : N.WellFormed) : (N.map f).WellFormed :=

@@ -118,81 +118,61 @@ private theorem exists_isDecision_of_deadline [Finite V] (hB : N.IsDerivedBound 
     ∃ t X, N.IsDecision B s t X := by
   let P : Set (V × V) :=
     {p | p.1 ∈ s.done ∧ s.Waiting N p.2 ∧ ∃ w, B (s.pending N) p.1 p.2 w}
-  have hP : ∀ p ∈ P, ∃ w, IsLeast {w | B (s.pending N) p.1 p.2 w} w := by
-    rintro p ⟨_, _, w, h⟩
-    exact hB.exists_isLeast h
-  choose! m hm using hP
+  choose! m hm using fun p (hp : p ∈ P) => hB.exists_isLeast hp.2.2.choose_spec
   obtain ⟨u, x, w, hu, hx, h⟩ := hd
   obtain ⟨⟨u₀, x₀⟩, hp₀, hmin⟩ := Set.exists_min_image P (fun p => s.time p.1 + m p)
     (Set.toFinite P) ⟨(u, x), hu, hx, w, h⟩
-  have hle : ∀ {u x w}, u ∈ s.done → s.Waiting N x → B (s.pending N) u x w →
-      s.time u₀ + m (u₀, x₀) ≤ s.time u + w := fun {u x w} hu hx h =>
-    (hmin (u, x) ⟨hu, hx, w, h⟩).trans
-      (add_le_add_right ((hm (u, x) ⟨hu, hx, w, h⟩).2 h) _)
-  refine ⟨s.time u₀ + m (u₀, x₀), {x | s.Waiting N x ∧ ∃ u ∈ s.done, ∃ w,
-    B (s.pending N) u x w ∧ s.time u + w = s.time u₀ + m (u₀, x₀)}, ?_⟩
-  exact
+  have hle {u x w} (hu : u ∈ s.done) (hx : s.Waiting N x) (h : B (s.pending N) u x w) :
+      s.time u₀ + m (u₀, x₀) ≤ s.time u + w :=
+    (hmin (u, x) ⟨hu, hx, w, h⟩).trans (add_le_add_right ((hm (u, x) ⟨hu, hx, w, h⟩).2 h) _)
+  exact ⟨s.time u₀ + m (u₀, x₀), {x | s.Waiting N x ∧ ∃ u ∈ s.done, ∃ w,
+      B (s.pending N) u x w ∧ s.time u + w = s.time u₀ + m (u₀, x₀)},
     { lt := hs.ahead hp₀.1 hp₀.2.1 (hm _ hp₀).1
       waiting := fun h => h.1
       nonempty := ⟨x₀, hp₀.2.1, u₀, hp₀.1, _, (hm _ hp₀).1, rfl⟩
       le := hle
       mem := fun hu hx h he => ⟨hx, _, hu, _, h, he⟩
-      ge := by
-        rintro x v w ⟨_, u, hu, w₀, h₀, he⟩ hv h
+      ge := fun ⟨_, _, hu, _, h₀, he⟩ hv h => by
         have := hs.bound hu hv (hB.trans h₀ h)
         grind
-      closed := by
-        rintro x y w ⟨_, u, hu, w₀, h₀, he⟩ hy h hw
+      closed := fun ⟨_, u, hu, _, h₀, he⟩ hy h hw =>
+        ⟨hy, u, hu, _, hB.trans h₀ h, by
+          have := hle hu hy (hB.trans h₀ h)
+          grind⟩
+      nonneg := fun ⟨_, _, hu, _, h₀, he⟩ ⟨hy, _⟩ h => by
         have := hle hu hy (hB.trans h₀ h)
-        exact ⟨hy, u, hu, _, hB.trans h₀ h, by grind⟩
-      nonneg := by
-        rintro x y w ⟨_, u, hu, w₀, h₀, he⟩ ⟨hy, _⟩ h
-        have := hle hu hy (hB.trans h₀ h)
-        grind }
+        grind }⟩
 
 /-- Without a deadline: decide on a time after every lower bound. -/
 private theorem exists_isDecision_of_no_deadline [Finite V] [Nontrivial G]
     (hB : N.IsDerivedBound B) {s : State V G} (hW : ∃ x, s.Waiting N x)
     (hd : ∀ u x w, u ∈ s.done → s.Waiting N x → ¬ B (s.pending N) u x w) :
     ∃ t X, N.IsDecision B s t X := by
-  -- a class of waiting time-points that no other must precede
   let r : V → V → Prop := fun y x => B (s.pending N) x y 0 ∧ ¬ B (s.pending N) y x 0
-  have : IsTrans V r := ⟨fun a b c h h' =>
+  have : IsTrans V r := ⟨fun _ _ _ h h' =>
     ⟨by simpa using hB.trans h'.1 h.1, fun h'' => h.2 (by simpa using hB.trans h'' h'.1)⟩⟩
-  have : Std.Irrefl r := ⟨fun a h => h.2 h.1⟩
+  have : Std.Irrefl r := ⟨fun _ h => h.2 h.1⟩
   obtain ⟨x₀, hx₀, hmin⟩ := (Finite.wellFounded_of_trans_of_irrefl r).has_min
     {x | s.Waiting N x} hW
-  have hback : ∀ y, s.Waiting N y → B (s.pending N) x₀ y 0 → B (s.pending N) y x₀ 0 := by
-    intro y hy h
-    by_contra h'
-    exact hmin y hy ⟨h, h'⟩
-  -- a time after every lower bound
   let P : Set (V × V) := {p | ∃ w, B (s.pending N) p.1 p.2 w}
-  have hP : ∀ p ∈ P, ∃ w, IsLeast {w | B (s.pending N) p.1 p.2 w} w := by
-    rintro p ⟨w, h⟩
-    exact hB.exists_isLeast h
-  choose! m hm using hP
+  choose! m hm using fun p (hp : p ∈ P) => hB.exists_isLeast hp.choose_spec
   obtain ⟨M, hM⟩ := ((Set.toFinite P).image fun p => s.time p.2 - m p).bddAbove
   obtain ⟨t, ht⟩ := exists_gt (max M s.now)
-  refine ⟨t, {y | s.Waiting N y ∧ B (s.pending N) x₀ y 0}, ?_⟩
-  exact
+  exact ⟨t, {y | s.Waiting N y ∧ B (s.pending N) x₀ y 0},
     { lt := (le_max_right _ _).trans_lt ht
       waiting := fun h => h.1
       nonempty := ⟨x₀, hx₀, hB.refl _ _⟩
       le := fun hu hx h => absurd h (hd _ _ _ hu hx)
       mem := fun hu hx h => absurd h (hd _ _ _ hu hx)
-      ge := by
-        intro x v w _ _ h
-        have h₁ : s.time v - m (x, v) ≤ M := hM ⟨(x, v), ⟨w, h⟩, rfl⟩
-        have h₂ : m (x, v) ≤ w := (hm (x, v) ⟨w, h⟩).2 h
+      ge := fun _ _ h => by
+        have : s.time _ - m (_, _) ≤ M := hM ⟨(_, _), ⟨_, h⟩, rfl⟩
+        have := (hm (_, _) ⟨_, h⟩).2 h
         have := (le_max_left M s.now).trans_lt ht
         grind
-      closed := by
-        rintro x y w ⟨_, hx⟩ hy h hw
-        exact ⟨hy, hB.weaken (hB.trans hx h) (by simpa using hw)⟩
-      nonneg := by
-        rintro x y w ⟨_, hx⟩ ⟨hy, hy'⟩ h
-        simpa using hB.nonneg (hB.trans (hB.trans hx h) (hback y hy hy')) }
+      closed := fun ⟨_, hx⟩ hy h hw => ⟨hy, hB.weaken (hB.trans hx h) (by simpa using hw)⟩
+      nonneg := fun ⟨_, hx⟩ ⟨hy, hy'⟩ h => by
+        simpa using hB.nonneg
+          (hB.trans (hB.trans hx h) (by_contra fun h' => hmin _ hy ⟨hy', h'⟩)) }⟩
 
 /-- While an executable time-point waits, there is a safe decision. -/
 private theorem exists_isDecision [Finite V] [Nontrivial G] (hB : N.IsDerivedBound B) {ω : K → G}
@@ -200,8 +180,7 @@ private theorem exists_isDecision [Finite V] [Nontrivial G] (hB : N.IsDerivedBou
     ∃ t X, N.IsDecision B s t X := by
   by_cases hd : ∃ u x w, u ∈ s.done ∧ s.Waiting N x ∧ B (s.pending N) u x w
   · exact exists_isDecision_of_deadline hB hs hd
-  · push Not at hd
-    exact exists_isDecision_of_no_deadline hB hW hd
+  · exact exists_isDecision_of_no_deadline hB hW fun u x w hu hx h => hd ⟨u, x, w, hu, hx, h⟩
 
 /-! ### One step of execution -/
 
@@ -321,15 +300,14 @@ private theorem Safe.bound_advance (hB : N.IsDerivedBound B) {ω : K → G}
     exact hs.bound hu hv p'
   · rw [time_advance_of_done hu, time_advance_of_fired hv]
     rcases hv with ⟨rfl, hv⟩ | ⟨k, rfl, hk⟩
-    · have hd := isDecision_of_mem hv
-      exact hd.le hu (hd.waiting hv) p'
+    · exact (isDecision_of_mem hv).le hu ((isDecision_of_mem hv).waiting hv) p'
     · have := hs.bound hu hk.2.1 (forth hB hk p')
       have := (ends_at hω hk).2
       grind
   · rw [time_advance_of_fired hu, time_advance_of_done hv]
     rcases hu with ⟨rfl, hu⟩ | ⟨k, rfl, hk⟩
     · exact (isDecision_of_mem hu).ge hu hv p'
-    · have hle := hs.le_now hv
+    · have := hs.le_now hv
       rcases le_or_gt w 0 with hw | hw
       · have := hs.bound hk.2.1 hv (back hB hk p hw fun h => hk.1 (h ▸ hv))
         have := (ends_at hω hk).1
@@ -337,19 +315,17 @@ private theorem Safe.bound_advance (hB : N.IsDerivedBound B) {ω : K → G}
       · grind
   · rw [time_advance_of_fired hu, time_advance_of_fired hv]
     refine le_add_of_nonneg_right (not_lt.mp fun hw => ?_)
-    rcases hu with ⟨hmt, hu⟩ | ⟨k, rfl, hk⟩ <;> rcases hv with ⟨hmt', hv⟩ | ⟨j, rfl, hj⟩
+    rcases hu with ⟨_, hu⟩ | ⟨k, rfl, hk⟩ <;> rcases hv with ⟨_, hv⟩ | ⟨j, rfl, hj⟩
     · exact ((isDecision_of_mem hu).nonneg hu hv p').not_gt hw
     · have := (isDecision_of_mem hu).ge hu hj.2.1 (forth hB hj p')
       have := (ends_at hω hj).2
       grind
     · have hd := isDecision_of_mem hv
-      have hne : N.tgt k ≠ v := fun h => (hd.waiting hv).2 ⟨k, h⟩
-      have := hd.le hk.2.1 (hd.waiting hv) (back hB hk p hw.le hne)
+      have := hd.le hk.2.1 (hd.waiting hv) (back hB hk p hw.le fun h => (hd.waiting hv).2 ⟨k, h⟩)
       have := (ends_at hω hk).1
       grind
     · by_cases hkj : N.tgt k = N.tgt j
-      · rw [hkj] at p
-        exact (hB.nonneg p).not_gt hw
+      · exact (hB.nonneg (hkj ▸ p)).not_gt hw
       · have := hs.bound hk.2.1 hj.2.1 (forth hB hj (back hB hk p hw.le hkj))
         have := (ends_at hω hk).1
         have := (ends_at hω hj).2
@@ -365,15 +341,11 @@ private theorem Safe.ahead_advance [Finite V] [Nontrivial G] (hB : N.IsDerivedBo
   have hx' : s.Waiting N x := ⟨fun h => hx.1 (.inl h), hx.2⟩
   have hd := isDecision_of_waiting hB hs hx'
   have hmt : m ≤ (N.decision B s).1 := hm.2 (.inl ⟨hd.nonempty, rfl⟩)
-  have strict : ∀ {u w}, u ∈ s.done → B (s.pending N) u x w → m < s.time u + w := by
-    intro u w hu p
-    refine lt_of_le_of_ne (hmt.trans (hd.le hu hx' p)) fun h => hx.1 (.inr (.inl ⟨?_, ?_⟩))
-    · exact hmt.antisymm (h ▸ hd.le hu hx' p)
-    · exact hd.mem hu hx' p (le_antisymm (h ▸ hmt) (hd.le hu hx' p))
-  change m < _
+  have strict {u w} (hu : u ∈ s.done) (p : B (s.pending N) u x w) : m < s.time u + w :=
+    lt_of_le_of_ne (hmt.trans (hd.le hu hx' p)) fun h => hx.1 <| .inr <| .inl
+      ⟨hmt.antisymm (h ▸ hd.le hu hx' p), hd.mem hu hx' p (le_antisymm (h ▸ hmt) (hd.le hu hx' p))⟩
   rcases hu with hu | hu
-  · rw [time_advance_of_done hu]
-    exact strict hu p'
+  · exact time_advance_of_done hu ▸ strict hu p'
   · rw [time_advance_of_fired hu]
     refine lt_add_of_pos_right _ (not_le.mp fun hw => ?_)
     rcases hu with ⟨hmt', hu⟩ | ⟨k, rfl, hk⟩
@@ -382,74 +354,61 @@ private theorem Safe.ahead_advance [Finite V] [Nontrivial G] (hB : N.IsDerivedBo
       have := (ends_at hω hk).1
       grind
 
+omit [IsOrderedAddMonoid G] in
+private theorem Safe.now_lt_of_isLeast {ω : K → G} {s : State V G} (hs : N.Safe B ω s) {m : G}
+    (hm : IsLeast (N.events B ω s) m) : s.now < m :=
+  hm.1.elim (fun ⟨⟨_, hx⟩, e⟩ => e ▸ (isDecision_of_mem hx).lt)
+    fun ⟨_, h₁, h₂, e⟩ => e ▸ hs.active h₁ h₂
+
 /-- **A step is safe.** -/
 private theorem Safe.advance [Finite V] [Nontrivial G] (hB : N.IsDerivedBound B)
     (hN : N.WellFormed) {ω : K → G} (hω : N.IsSituation ω) {s : State V G} (hs : N.Safe B ω s)
-    {m : G} (hm : IsLeast (N.events B ω s) m) : N.Safe B ω (N.advance B ω s m) := by
-  have hnow : s.now < m := by
-    rcases hm.1 with ⟨⟨x, hx⟩, rfl⟩ | ⟨k, h₁, h₂, rfl⟩
-    · exact (isDecision_of_mem hx).lt
-    · exact hs.active h₁ h₂
-  constructor
-  case bound => exact hs.bound_advance hB hω hnow
-  case ahead => exact hs.ahead_advance hB hω hm
-  case link =>
-    rintro k (hk | hk)
-    · obtain ⟨h₁, h₂⟩ := hs.link hk
-      exact ⟨.inl h₁, by rw [time_advance_of_done hk, time_advance_of_done h₁, h₂]⟩
-    · rw [time_advance_of_fired hk]
-      rcases hk with ⟨_, hk⟩ | ⟨j, hj, hk⟩
-      · exact absurd ⟨k, rfl⟩ ((isDecision_of_mem hk).waiting hk).2
-      · obtain rfl := hN.tgt_injective hj
-        exact ⟨.inl hk.2.1, by rw [time_advance_of_done hk.2.1, hk.2.2]⟩
-  case active =>
-    intro k hk ha
-    have hk' : N.tgt k ∉ s.done := fun h => hk (.inl h)
-    change m < _
-    rcases ha with ha | ha
-    · rw [time_advance_of_done ha]
-      exact lt_of_le_of_ne (hm.2 (.inr ⟨k, hk', ha, rfl⟩)) fun h =>
-        hk (.inr (.inr ⟨k, rfl, hk', ha, h.symm⟩))
-    · rw [time_advance_of_fired ha]
+    {m : G} (hm : IsLeast (N.events B ω s) m) : N.Safe B ω (N.advance B ω s m) where
+  bound := hs.bound_advance hB hω (hs.now_lt_of_isLeast hm)
+  ahead := hs.ahead_advance hB hω hm
+  link {k} hk := hk.elim
+    (fun hk =>
+      let ⟨h₁, h₂⟩ := hs.link hk
+      ⟨.inl h₁, by rw [time_advance_of_done hk, time_advance_of_done h₁, h₂]⟩)
+    fun hk => hk.elim (fun ⟨_, hk⟩ => absurd ⟨k, rfl⟩ ((isDecision_of_mem hk).waiting hk).2)
+      fun ⟨_, hj, hk'⟩ => hN.tgt_injective hj ▸
+        ⟨.inl hk'.2.1,
+          by rw [time_advance_of_fired (hj.symm ▸ hk), time_advance_of_done hk'.2.1, hk'.2.2]⟩
+  active {k} hk ha := ha.elim
+    (fun ha => time_advance_of_done ha ▸ lt_of_le_of_ne
+      (hm.2 (.inr ⟨k, fun h => hk (.inl h), ha, rfl⟩))
+      fun h => hk (.inr (.inr ⟨k, rfl, fun h => hk (.inl h), ha, h.symm⟩)))
+    fun ha => by
+      rw [time_advance_of_fired ha]
       exact lt_add_of_pos_right _ ((hN.lower_pos k).trans_le (hω k).1)
-  case le_now =>
-    rintro u (hu | hu)
-    · rw [time_advance_of_done hu]
-      exact (hs.le_now hu).trans hnow.le
-    · rw [time_advance_of_fired hu]
-      exact le_rfl
+  le_now {u} hu := hu.elim
+    (fun hu => time_advance_of_done hu ▸ (hs.le_now hu).trans (hs.now_lt_of_isLeast hm).le)
+    fun hu => (time_advance_of_fired hu).le
 
 /-- Something happens next until everything is executed. -/
 private theorem exists_isLeast_events [Finite V] [Finite K] [Nontrivial G]
     (hB : N.IsDerivedBound B) (hN : N.WellFormed) {ω : K → G} {s : State V G}
     (hs : N.Safe B ω s) (h : s.done ≠ Set.univ) : ∃ m, IsLeast (N.events B ω s) m := by
-  have hfin : (N.events B ω s).Finite := by
-    refine ((Set.finite_singleton (N.decision B s).1).union
-      (Set.finite_range fun k => s.time (N.act k) + ω k)).subset ?_
-    rintro m (⟨_, rfl⟩ | ⟨k, _, _, rfl⟩)
-    · exact .inl rfl
-    · exact .inr ⟨k, rfl⟩
-  suffices hne : (N.events B ω s).Nonempty by
-    obtain ⟨m, hm, hmin⟩ := Set.exists_min_image _ id hfin hne
-    exact ⟨m, hm, hmin⟩
+  have hfin : (N.events B ω s).Finite :=
+    ((Set.finite_singleton (N.decision B s).1).union
+      (Set.finite_range fun k => s.time (N.act k) + ω k)).subset
+      fun _ hm => hm.imp (fun ⟨_, e⟩ => e) fun ⟨k, _, _, e⟩ => ⟨k, e⟩
+  suffices hne : (N.events B ω s).Nonempty from
+    let ⟨m, hm, hmin⟩ := Set.exists_min_image _ id hfin hne
+    ⟨m, hm, hmin⟩
   by_cases hW : ∃ x, s.Waiting N x
-  · obtain ⟨x, hx⟩ := hW
+  · obtain ⟨_, hx⟩ := hW
     exact ⟨_, .inl ⟨(isDecision_of_waiting hB hs hx).nonempty, rfl⟩⟩
-  · -- some link is active: otherwise the upper-case edges have a negative loop
-    let r : V → V → Prop := fun y x => ∃ w < 0, B Set.univ x y w
-    have : IsTrans V r := ⟨fun a b c ⟨w, hw, h⟩ ⟨w', hw', h'⟩ =>
+  · let r : V → V → Prop := fun y x => ∃ w < 0, B Set.univ x y w
+    have : IsTrans V r := ⟨fun _ _ _ ⟨w, hw, h⟩ ⟨w', hw', h'⟩ =>
       ⟨w' + w, add_neg hw' hw, hB.trans h' h⟩⟩
-    have : Std.Irrefl r := ⟨fun a ⟨w, hw, h⟩ => (hB.nonneg h).not_gt hw⟩
+    have : Std.Irrefl r := ⟨fun _ ⟨_, hw, h⟩ => (hB.nonneg h).not_gt hw⟩
     obtain ⟨x, hx, hmin⟩ := (Finite.wellFounded_of_trans_of_irrefl r).has_min s.doneᶜ
       (Set.nonempty_compl.mpr h)
-    obtain ⟨k, rfl⟩ : N.IsContingent x := by
-      by_contra hc
-      exact hW ⟨x, hx, hc⟩
-    refine ⟨_, .inr ⟨k, hx, ?_, rfl⟩⟩
-    by_contra ha
-    exact hmin _ ha ⟨-N.upper k,
+    obtain ⟨k, rfl⟩ : N.IsContingent x := by_contra fun hc => hW ⟨x, hx, hc⟩
+    exact ⟨_, .inr ⟨k, hx, by_contra fun ha => hmin _ ha ⟨-N.upper k,
       neg_neg_iff_pos.mpr ((hN.lower_pos k).trans_le (hN.lower_le_upper k)),
-      hB.upper (Set.mem_univ k)⟩
+      hB.upper (Set.mem_univ k)⟩, rfl⟩⟩
 
 /-! ### Runs -/
 
@@ -499,57 +458,41 @@ private theorem safe_run [Finite V] [Nontrivial G]
 private theorem done_run_card [Finite V] [Finite K] [Nontrivial G]
     (hB : N.IsDerivedBound B) (hN : N.WellFormed) {ω : K → G} (hω : N.IsSituation ω) :
     (N.run B ω (Nat.card V)).done = Set.univ := by
-  have key : ∀ n, (N.run B ω n).done = Set.univ ∨ n ≤ (N.run B ω n).done.ncard := by
-    intro n
+  have key (n : ℕ) : (N.run B ω n).done = Set.univ ∨ n ≤ (N.run B ω n).done.ncard := by
     induction n with
     | zero => simp
     | succ n ih =>
       by_cases h : (N.run B ω n).done = Set.univ
       · exact .inl (Set.eq_univ_of_forall fun v => (run_succ_of_done (h ▸ Set.mem_univ v)).1)
       · obtain ⟨m, hm⟩ := exists_isLeast_events hB hN (safe_run hB hN hω n) h
-        obtain ⟨v, hv⟩ : (N.fired B ω (N.run B ω n) m).Nonempty := by
-          rcases hm.1 with ⟨⟨x, hx⟩, h⟩ | ⟨k, hk⟩
-          · exact ⟨x, .inl ⟨h, hx⟩⟩
-          · exact ⟨_, .inr ⟨k, rfl, hk⟩⟩
+        obtain ⟨v, hv⟩ : (N.fired B ω (N.run B ω n) m).Nonempty :=
+          hm.1.elim (fun ⟨⟨x, hx⟩, h⟩ => ⟨x, .inl ⟨h, hx⟩⟩) fun ⟨k, hk⟩ => ⟨_, .inr ⟨k, rfl, hk⟩⟩
         refine .inr ((ih.resolve_left h).trans_lt (Set.ncard_lt_ncard ?_ (Set.toFinite _)))
         rw [run_succ, step_eq hm]
         exact ⟨Set.subset_union_left, fun h => notMem_done_of_fired hv (h (.inr hv))⟩
-  rcases key (Nat.card V) with h | h
-  · exact h
-  · exact Set.eq_of_subset_of_ncard_le (Set.subset_univ _) (by rwa [Set.ncard_univ])
+  exact (key (Nat.card V)).elim id fun h =>
+    Set.eq_of_subset_of_ncard_le (Set.subset_univ _) (by rwa [Set.ncard_univ])
 
 /-- What is not executed by a step is executed after it. -/
 private theorem now_lt_of_notMem [Finite V] [Finite K] [Nontrivial G]
     (hB : N.IsDerivedBound B) (hN : N.WellFormed) {ω : K → G} (hω : N.IsSituation ω)
     {n m : ℕ} (hnm : n ≤ m) {v : V} (h : v ∉ (N.run B ω n).done)
     (h' : v ∈ (N.run B ω m).done) : (N.run B ω n).now < (N.run B ω m).time v := by
-  have hmono : ∀ n, (N.run B ω n).done ≠ Set.univ → ∃ m, IsLeast (N.events B ω (N.run B ω n)) m ∧
-      (N.run B ω n).now < m := by
-    intro n hn
-    obtain ⟨m, hm⟩ := exists_isLeast_events hB hN (safe_run hB hN hω n) hn
-    refine ⟨m, hm, ?_⟩
-    rcases hm.1 with ⟨⟨x, hx⟩, rfl⟩ | ⟨k, h₁, h₂, rfl⟩
-    · exact (isDecision_of_mem hx).lt
-    · exact (safe_run hB hN hω n).active h₁ h₂
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hnm
   clear hnm
   induction d generalizing n with
   | zero => exact absurd h' h
   | succ d ih =>
-    obtain ⟨m, hm, hlt⟩ := hmono n fun hu => h (hu ▸ Set.mem_univ v)
-    have hr : N.run B ω (n + 1) = N.advance B ω (N.run B ω n) m := by rw [run_succ, step_eq hm]
-    have hnow : (N.run B ω (n + 1)).now = m := by rw [hr]; rfl
+    have hs := safe_run hB hN hω n
+    obtain ⟨m, hm⟩ := exists_isLeast_events hB hN hs fun hu => h (hu ▸ Set.mem_univ v)
+    have hr : N.run B ω (n + 1) = N.advance B ω (N.run B ω n) m := step_eq hm
     by_cases hv : v ∈ (N.run B ω (n + 1)).done
-    · rw [(run_of_done (m := n + (d + 1)) (by omega) hv).2]
-      rw [hr] at hv ⊢
-      rcases hv with hv | hv
-      · exact absurd hv h
-      · rwa [time_advance_of_fired hv]
-    · have := ih (n := n + 1) hv (by convert h' using 3; omega)
-      rw [hnow] at this
-      have e : n + 1 + d = n + (d + 1) := by omega
-      rw [e] at this
-      exact hlt.trans this
+    · rw [(run_of_done (m := n + (d + 1)) (by omega) hv).2, hr,
+        time_advance_of_fired ((hr ▸ hv).resolve_left h)]
+      exact hs.now_lt_of_isLeast hm
+    · have e : n + 1 + d = n + (d + 1) := by omega
+      have hnow : (N.run B ω (n + 1)).now = m := congrArg State.now hr
+      exact (hs.now_lt_of_isLeast hm).trans (hnow ▸ e ▸ ih hv (e.symm ▸ h'))
 
 /-! ### The strategy -/
 
@@ -560,7 +503,7 @@ private noncomputable def strategy (N : STNU V K G) (B : Set K → V → V → G
 private theorem isViable_strategy [Finite V] [Finite K] [Nontrivial G] (hB : N.IsDerivedBound B)
     (hN : N.WellFormed) : N.IsViable (N.strategy B) where
   follows ω hω k := ((safe_run hB hN hω _).link
-    (by rw [done_run_card hB hN hω]; exact Set.mem_univ _)).2
+    (done_run_card hB hN hω ▸ Set.mem_univ _)).2
   meets ω hω i j := by
     cases h : N.req i j with
     | top => simp
@@ -586,97 +529,73 @@ private theorem run_succ_eq_or [Finite V] [Finite K] [Nontrivial G] (hB : N.IsDe
     N.run B ω₁ (n + 1) = N.run B ω₂ (n + 1) ∨
       (x ∈ (N.run B ω₂ (n + 1)).done ∧
         (N.run B ω₂ (n + 1)).time x = N.strategy B ω₁ x) := by
-  have hc₁ := done_run_card hB hN h₁
   have hn' : n ≤ Nat.card V := by omega
-  set t := N.strategy B ω₁ x with ht
-  have hne : (N.run B ω₁ n).done ≠ Set.univ := fun h => hxd (h ▸ Set.mem_univ x)
-  obtain ⟨m₁, hm₁⟩ := exists_isLeast_events hB hN (safe_run hB hN h₁ n) hne
-  have hlink : ∀ {k}, N.tgt k ∉ (N.run B ω₁ n).done → N.act k ∈ (N.run B ω₁ n).done →
+  set t := N.strategy B ω₁ x
+  obtain ⟨m₁, hm₁⟩ := exists_isLeast_events hB hN (safe_run hB hN h₁ n)
+    fun h => hxd (h ▸ Set.mem_univ x)
+  have hlink {k} (_ : N.tgt k ∉ (N.run B ω₁ n).done) (ha : N.act k ∈ (N.run B ω₁ n).done) :
       N.strategy B ω₁ (N.tgt k) = (N.run B ω₁ n).time (N.act k) + ω₁ k ∧
-      N.strategy B ω₂ (N.tgt k) = (N.run B ω₁ n).time (N.act k) + ω₂ k := by
-    intro k _ ha
-    rw [(isViable_strategy hB hN).follows ω₁ h₁, (isViable_strategy hB hN).follows ω₂ h₂,
-      strategy_eq hn' ha, strategy_eq hn' (heq ▸ ha), heq]
-    exact ⟨rfl, rfl⟩
-  have hr₁ : N.run B ω₁ (n + 1) = N.advance B ω₁ (N.run B ω₁ n) m₁ := by
-    rw [run_succ, step_eq hm₁]
+      N.strategy B ω₂ (N.tgt k) = (N.run B ω₁ n).time (N.act k) + ω₂ k :=
+    ⟨((isViable_strategy hB hN).follows ω₁ h₁ k).trans (by rw [strategy_eq hn' ha]),
+      ((isViable_strategy hB hN).follows ω₂ h₂ k).trans
+        (by rw [strategy_eq hn' (heq ▸ ha), heq])⟩
+  have hr₁ : N.run B ω₁ (n + 1) = N.advance B ω₁ (N.run B ω₁ n) m₁ := step_eq hm₁
   by_cases hxd' : x ∈ (N.run B ω₁ (n + 1)).done
-  · -- `x` is executed in this step
-    have hxf : x ∈ N.fired B ω₁ (N.run B ω₁ n) m₁ := by
-      rw [hr₁] at hxd'
-      exact hxd'.resolve_left hxd
-    have hmt : m₁ = t := by
-      rw [ht, strategy_eq hn hxd', hr₁, time_advance_of_fired hxf]
+  · have hxf : x ∈ N.fired B ω₁ (N.run B ω₁ n) m₁ := (hr₁ ▸ hxd').resolve_left hxd
+    have hmt : m₁ = t :=
+      (time_advance_of_fired hxf).symm.trans (hr₁ ▸ (strategy_eq hn hxd').symm)
     rcases hxf with ⟨hm, hxX⟩ | ⟨k, hk, _⟩
     · have hm₂ : IsLeast (N.events B ω₂ (N.run B ω₂ n)) m₁ := by
         rw [← heq]
-        refine ⟨.inl ⟨⟨x, hxX⟩, hm⟩, ?_⟩
-        rintro m (⟨_, rfl⟩ | ⟨k, hk₁, hk₂, rfl⟩)
-        · exact hm.le
-        · by_contra hlt
-          rw [not_le] at hlt
-          have e := obs k (.inr (by rw [(hlink hk₁ hk₂).2, ← hmt]; exact hlt))
-          rw [← e] at hlt
-          exact hlt.not_ge (hm₁.2 (.inr ⟨k, hk₁, hk₂, rfl⟩))
+        refine ⟨.inl ⟨⟨x, hxX⟩, hm⟩, fun m hm' => hm'.elim (fun ⟨_, e⟩ => e ▸ hm.le) ?_⟩
+        rintro ⟨k, hk₁, hk₂, rfl⟩
+        refine not_lt.mp fun hlt => hlt.not_ge ?_
+        have e := obs k (.inr ((hlink hk₁ hk₂).2.symm ▸ hmt ▸ hlt))
+        exact e ▸ hm₁.2 (.inr ⟨k, hk₁, hk₂, rfl⟩)
       have hf : x ∈ N.fired B ω₂ (N.run B ω₂ n) m₁ := .inl (heq ▸ ⟨hm, hxX⟩)
-      refine .inr ?_
-      rw [run_succ, step_eq hm₂]
-      exact ⟨.inr hf, by rw [time_advance_of_fired hf, hmt]⟩
+      have hr₂ : N.run B ω₂ (n + 1) = N.advance B ω₂ (N.run B ω₂ n) m₁ := step_eq hm₂
+      exact .inr (hr₂.symm ▸ ⟨.inr hf, (time_advance_of_fired hf).trans hmt⟩)
     · exact absurd ⟨k, hk⟩ hx
-  · -- `x` is executed later, so both runs observe the same
-    have hlt : m₁ < t := by
-      have := now_lt_of_notMem hB hN h₁ hn hxd' (hc₁ ▸ Set.mem_univ x)
-      rwa [hr₁] at this
-    have ends : ∀ k m, m ≤ m₁ →
-        (N.EndsAt ω₁ (N.run B ω₁ n) k m ↔ N.EndsAt ω₂ (N.run B ω₁ n) k m) := by
-      intro k m hm
-      refine and_congr_right fun hk₁ => and_congr_right fun hk₂ => ?_
-      constructor <;> intro h
-      · rw [← obs k (.inl (by rw [(hlink hk₁ hk₂).1, h]; exact hm.trans_lt hlt)), h]
-      · rw [obs k (.inr (by rw [(hlink hk₁ hk₂).2, h]; exact hm.trans_lt hlt)), h]
+  · have hnow₁ : (N.run B ω₁ (n + 1)).now = m₁ := congrArg State.now hr₁
+    have hlt : m₁ < t := hnow₁ ▸
+      now_lt_of_notMem hB hN h₁ hn hxd' (done_run_card hB hN h₁ ▸ Set.mem_univ x)
+    have ends k m (hm : m ≤ m₁) :
+        N.EndsAt ω₁ (N.run B ω₁ n) k m ↔ N.EndsAt ω₂ (N.run B ω₁ n) k m :=
+      and_congr_right fun hk₁ => and_congr_right fun hk₂ =>
+        ⟨fun h => obs k (.inl ((hlink hk₁ hk₂).1.symm ▸ h ▸ hm.trans_lt hlt)) ▸ h,
+          fun h => (obs k (.inr ((hlink hk₁ hk₂).2.symm ▸ h ▸ hm.trans_lt hlt))).symm ▸ h⟩
     have hm₂ : IsLeast (N.events B ω₂ (N.run B ω₂ n)) m₁ := by
       rw [← heq]
-      constructor
-      · exact hm₁.1.imp id fun ⟨k, hk⟩ => ⟨k, (ends k m₁ le_rfl).mp hk⟩
-      · rintro m (h | ⟨k, hk⟩)
-        · exact hm₁.2 (.inl h)
-        · by_contra hlt'
-          exact hlt' (hm₁.2 (.inr ⟨k, (ends k m (not_le.mp hlt').le).mpr hk⟩))
-    have hf : N.fired B ω₁ (N.run B ω₁ n) m₁ = N.fired B ω₂ (N.run B ω₁ n) m₁ := by
-      ext v
-      simp only [fired, Set.mem_ofPred_eq, ends _ m₁ le_rfl]
-    refine .inl ?_
-    rw [hr₁, run_succ, step_eq hm₂, ← heq, advance, advance, hf]
+      exact ⟨hm₁.1.imp id fun ⟨k, hk⟩ => ⟨k, (ends k m₁ le_rfl).mp hk⟩,
+        fun m hm => hm.elim (fun h => hm₁.2 (.inl h)) fun ⟨k, hk⟩ =>
+          by_contra fun hlt' => hlt' (hm₁.2 (.inr ⟨k, (ends k m (not_le.mp hlt').le).mpr hk⟩))⟩
+    have hf : N.fired B ω₁ (N.run B ω₁ n) m₁ = N.fired B ω₂ (N.run B ω₁ n) m₁ :=
+      Set.ext fun _ => or_congr_right
+        (exists_congr fun k => and_congr_right fun _ => ends k m₁ le_rfl)
+    exact .inl (by rw [hr₁, run_succ, step_eq hm₂, ← heq, advance, advance, hf])
 
 private theorem isDynamic_strategy [Finite V] [Finite K] [Nontrivial G] (hB : N.IsDerivedBound B)
     (hN : N.WellFormed) : N.IsDynamic (N.strategy B) := by
   intro ω₁ ω₂ h₁ h₂ x hx hist
   have hv := isViable_strategy hB hN
-  set t := N.strategy B ω₁ x with ht
-  -- a link that ends before `t` in one situation has the same duration in the other
-  have obs : ∀ k, N.strategy B ω₁ (N.tgt k) < t ∨ N.strategy B ω₂ (N.tgt k) < t →
-      ω₁ k = ω₂ k := by
-    rintro k (h | h)
-    · have := hist ▸ (hv.mem_history h₁).mpr ⟨Reaction.seen_delayed.mpr h, rfl⟩
-      exact ((hv.mem_history h₂).mp this).2.symm
-    · have := hist.symm ▸ (hv.mem_history h₂).mpr ⟨Reaction.seen_delayed.mpr h, rfl⟩
-      exact ((hv.mem_history h₁).mp this).2
-  have key : ∀ n ≤ Nat.card V, N.run B ω₁ n = N.run B ω₂ n ∨
+  set t := N.strategy B ω₁ x
+  have obs k (h : N.strategy B ω₁ (N.tgt k) < t ∨ N.strategy B ω₂ (N.tgt k) < t) : ω₁ k = ω₂ k :=
+    h.elim (fun h => ((hv.mem_history h₂).mp (hist ▸ (hv.mem_history h₁).mpr
+        ⟨Reaction.seen_delayed.mpr h, rfl⟩)).2.symm)
+      fun h => ((hv.mem_history h₁).mp (hist.symm ▸ (hv.mem_history h₂).mpr
+        ⟨Reaction.seen_delayed.mpr h, rfl⟩)).2
+  have key n (hn : n ≤ Nat.card V) : N.run B ω₁ n = N.run B ω₂ n ∨
       (x ∈ (N.run B ω₂ n).done ∧ (N.run B ω₂ n).time x = t) := by
-    intro n hn
     induction n with
     | zero => exact .inl rfl
     | succ n ih =>
       rcases ih (by omega) with heq | ⟨h, h'⟩
       · by_cases hxd : x ∈ (N.run B ω₁ n).done
         · have := run_succ_of_done (heq ▸ hxd)
-          exact .inr ⟨this.1, by rw [this.2, ← heq, ← strategy_eq (by omega) hxd]⟩
+          exact .inr ⟨this.1, this.2.trans (heq ▸ (strategy_eq (by omega) hxd).symm)⟩
         · exact run_succ_eq_or hB hN h₁ h₂ hx obs hn heq hxd
-      · have := run_succ_of_done h
-        exact .inr ⟨this.1, this.2.trans h'⟩
-  rcases key _ le_rfl with h | ⟨_, h⟩
-  · rw [ht, strategy, strategy, h]
-  · exact h.symm
+      · exact .inr ⟨(run_succ_of_done h).1, (run_succ_of_done h).2.trans h'⟩
+  exact (key _ le_rfl).elim (fun h => congrArg (fun s => s.time x) h) fun ⟨_, h⟩ => h.symm
 
 /-- A well-formed network with derived bounds is dynamically controllable. -/
 theorem IsDerivedBound.isDynamicallyControllable [Finite V] (hB : N.IsDerivedBound B)
@@ -687,7 +606,7 @@ theorem IsDerivedBound.isDynamicallyControllable [Finite V] (hB : N.IsDerivedBou
       fun _ _ _ _ _ _ _ => rfl⟩
     cases h : N.req i j with
     | top => simp
-    | coe w => rw [Subsingleton.elim w 0]; simp
+    | coe w => exact (Subsingleton.elim w 0).symm ▸ by simp
   · exact ⟨N.strategy B, isViable_strategy hB hN, isDynamic_strategy hB hN⟩
 
 /-- **The fundamental theorem of simple temporal networks with uncertainty**

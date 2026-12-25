@@ -13,11 +13,11 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGenerati
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.SearchCertificate
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
-import Mathlib.Algebra.Order.Monoid.Prod
-import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Algebra.Order.Field.Basic -- shake: keep
+import Mathlib.Algebra.Order.Monoid.Prod -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -159,15 +159,10 @@ private theorem dist_eq (s : Search n m G) (x : Fin n) (start : Option (Fin m)) 
       (∀ D, ⟨x, start, D⟩ ∉ s.log) ∧ ∀ u, s.dist x start u = ⊤ := by
   unfold dist
   cases h : s.log.find? fun e => e.target = x ∧ e.start = start with
-  | none =>
-    refine .inr ⟨fun D hD => ?_, fun _ => rfl⟩
-    simpa using List.find?_eq_none.mp h _ hD
+  | none => exact .inr ⟨fun D hD => by simpa using List.find?_eq_none.mp h _ hD, fun _ => rfl⟩
   | some e =>
-    obtain ⟨y, t, D⟩ := e
-    have := List.find?_some h
-    simp only [decide_eq_true_eq] at this
-    obtain ⟨rfl, rfl⟩ := this
-    exact .inl ⟨D, List.mem_of_find?_eq_some h, fun _ => rfl⟩
+    obtain ⟨rfl, rfl⟩ := by simpa using List.find?_some h
+    exact .inl ⟨e.dist, List.mem_of_find?_eq_some h, fun _ => rfl⟩
 
 private theorem edge_tighten (s : Search n m G) (u x : Fin n) (w : G) (v y : Fin n) :
     (s.tighten u x w).edge v y = if v = u ∧ y = x then min (s.edge u x) ↑w else s.edge v y := by
@@ -281,12 +276,10 @@ omit [IsOrderedAddMonoid G] in
 private theorem Sound.record {s : Search n m G} (hs : N.Sound s) {x : Fin n}
     {start : Option (Fin m)} {dist : Vector (WithTop G) n}
     (hD : ∀ v : Fin n, ∀ w : G, dist[v] = (w : WithTop G) →
-      N.Generates .instantaneous start v x w) : N.Sound (s.record x start dist) := by
-  refine ⟨hs.1, fun y t D h => ?_⟩
-  rcases List.mem_cons.mp h with h | h
-  · obtain ⟨rfl, rfl, rfl⟩ := by simpa using h
-    exact hD
-  · exact hs.2 y t D h
+      N.Generates .instantaneous start v x w) : N.Sound (s.record x start dist) :=
+  ⟨hs.1, fun y t D h => (List.mem_cons.mp h).elim (fun h => by
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      exact hD) (hs.2 y t D)⟩
 
 omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] in
 /-- A fold that can fail: `F` holds if it does, and otherwise the invariant `J` is preserved, the
@@ -307,19 +300,19 @@ private theorem foldlM_induction {σ β : Type*} {f : σ → β → Option σ} {
       obtain ⟨h₁, h₂, h₃⟩ := (hf s b (.head _) hs).2 s₁ h
       have ih := foldlM_induction (f := f) (F := F) (Q := Q) hR hR' hQ l s₁
         (fun s b hb => hf s b (.tail _ hb)) h₁
-      refine ⟨ih.1, fun s' h' => ?_⟩
-      obtain ⟨h₄, h₅, h₆⟩ := ih.2 s' h'
-      exact ⟨h₄, hR' h₂ h₅, List.forall_mem_cons.mpr ⟨hQ h₅ h₃, h₆⟩⟩
+      exact ⟨ih.1, fun s' h' =>
+        let ⟨h₄, h₅, h₆⟩ := ih.2 s' h'
+        ⟨h₄, hR' h₂ h₅, List.forall_mem_cons.mpr ⟨hQ h₅ h₃, h₆⟩⟩⟩
 
 omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] in
 private theorem foldlM_sound {σ β : Type*} {f : σ → β → Option σ} {J : σ → Prop} {F : Prop}
     (l : List β) (s : σ)
     (hf : ∀ s, ∀ b ∈ l, J s → (f s b = none → F) ∧ ∀ s', f s b = some s' → J s') (hs : J s) :
-    (l.foldlM f s = none → F) ∧ ∀ s', l.foldlM f s = some s' → J s' := by
-  have := foldlM_induction (R := fun _ _ => True) (Q := fun _ _ => True) (fun _ => trivial)
+    (l.foldlM f s = none → F) ∧ ∀ s', l.foldlM f s = some s' → J s' :=
+  have h := foldlM_induction (R := fun _ _ => True) (Q := fun _ _ => True) (fun _ => trivial)
     (fun _ _ => trivial) (fun _ _ => trivial) l s
     (fun s b hb hs => ⟨(hf s b hb hs).1, fun s' h => ⟨(hf s b hb hs).2 s' h, trivial, trivial⟩⟩) hs
-  exact ⟨this.1, fun s' h => (this.2 s' h).1⟩
+  ⟨h.1, fun s' hs' => (h.2 s' hs').1⟩
 
 omit [IsOrderedAddMonoid G] in
 private theorem sound_extend (hN : Function.Injective N.tgt)
@@ -331,20 +324,16 @@ private theorem sound_extend (hN : Function.Injective N.tgt)
     N.Generates .instantaneous start v x w := by
   have hu := hD u d hu
   rw [getElem_extend] at hw
-  rcases min_choice dist[v] _ with h | h <;> rw [h] at hw
+  rcases (min_choice _ _).imp (· ▸ hw) (· ▸ hw) with hw | hw
   · exact hD v w hw
-  rcases min_choice (if 0 ≤ s.edge v u then (d : WithTop G) + s.edge v u else ⊤) _ with h | h <;>
-    rw [h] at hw
+  rcases (min_choice _ _).imp (· ▸ hw) (· ▸ hw) with hw | hw
   · split_ifs at hw
-    · obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp hw
-      obtain rfl := WithTop.coe_injective ha
-      rw [add_comm]
-      exact (hs.1 v u b hb.symm).comp hu (by simp)
+    · obtain ⟨_, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp hw
+      exact WithTop.coe_injective ha ▸ add_comm b d ▸ (hs.1 v u b hb.symm).comp hu (by simp)
     · exact absurd hw WithTop.top_ne_coe
   · obtain ⟨j, ⟨rfl, rfl, hj⟩, hw'⟩ := exists_of_inf_ite_eq hw
     obtain rfl : d + N.lower j = w := by exact_mod_cast hw'
-    rw [add_comm]
-    exact hu.lower hd (fun k hk h => hj (by rw [hk, hN h])) (by simp)
+    exact add_comm (N.lower j) d ▸ hu.lower hd (fun k hk h => hj (by rw [hk, hN h])) (by simp)
 
 private theorem sound_drain (hl : ∀ k, 0 ≤ N.lower k) (hN : Function.Injective N.tgt) {F : Prop}
     {visit : Search n m G → Fin n → Option (Search n m G)} {x : Fin n} {start : Option (Fin m)}
@@ -354,7 +343,7 @@ private theorem sound_drain (hl : ∀ k, 0 ≤ N.lower k) (hN : Function.Injecti
       (∀ v, ∀ w : G, dist[v] = (w : WithTop G) → N.Generates .instantaneous start v x w) →
       (drain N visit x start c s dist queue = none → F) ∧
         ∀ s', drain N visit x start c s dist queue = some s' → N.Sound s'
-  | 0, s, _, _, hs, hD => by simp [drain, hs.record hD]
+  | 0, _, _, _, hs, hD => by simp [drain, hs.record hD]
   | c + 1, s, dist, queue, hs, hD => by
     unfold drain
     split
@@ -364,18 +353,16 @@ private theorem sound_drain (hl : ∀ k, 0 ≤ N.lower k) (hN : Function.Injecti
       · simp [hs.record hD]
       · rename_i d hd
         split_ifs with h0
-        · refine sound_drain hl hN hv c _ _ _ ⟨?_, hs.2⟩ hD
-          intro v y w hw
+        · refine sound_drain hl hN hv c _ _ _ ⟨fun v y w hw => ?_, hs.2⟩ hD
           rw [Search.edge_tighten] at hw
           split_ifs at hw with h
           · obtain ⟨rfl, rfl⟩ := h
-            rcases min_choice (s.edge v y) d with h | h <;> rw [h] at hw
-            · exact hs.1 v y w hw
-            · obtain rfl := WithTop.coe_injective hw
-              have := hD v d hd
-              cases start with
-              | none => exact this
-              | some k => exact this.unlabel ((neg_nonpos.mpr (hl k)).trans h0)
+            refine (min_choice (s.edge v y) (d : WithTop G)).elim
+              (fun hm => hs.1 v y w (hm ▸ hw)) fun hm => ?_
+            obtain rfl := WithTop.coe_injective (hm ▸ hw)
+            cases start with
+            | none => exact hD v d hd
+            | some k => exact (hD v d hd).unlabel ((neg_nonpos.mpr (hl k)).trans h0)
           · exact hs.1 v y w hw
         · have h0 := not_le.mp h0
           obtain ⟨h₁, h₂⟩ := hv s u hs ⟨start, d, h0, hD u d hd⟩
@@ -393,14 +380,11 @@ private theorem sound_seed {s : Search n m G} (hs : N.Sound s) {x : Fin n} {star
   | none =>
     simp only [seed, Fin.getElem_fin, Vector.getElem_ofFn, Fin.eta] at hw
     split_ifs at hw
-    · exact hs.1 v x w hw
-    · exact absurd hw WithTop.top_ne_coe
+    exacts [hs.1 v x w hw, absurd hw WithTop.top_ne_coe]
   | some k =>
     simp only [seed, Fin.getElem_fin, Vector.getElem_ofFn, Fin.eta] at hw
     split_ifs at hw with h
-    · obtain rfl := WithTop.coe_injective hw
-      obtain rfl := hx k rfl
-      exact h ▸ .upper k
+    · exact WithTop.coe_injective hw ▸ hx k rfl ▸ h ▸ .upper k
     · exact absurd hw WithTop.top_ne_coe
 
 omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] in
@@ -416,9 +400,9 @@ private theorem sound_visit (hl : ∀ k, 0 ≤ N.lower k) (hN : Function.Injecti
       path.Nodup → N.Sound s → (∀ y ∈ path, Relation.TransGen (N.NegEdge .instantaneous) x y) →
       (visit N c path s x = none → N.HasSRNLoop .instantaneous) ∧
         ∀ s', visit N c path s x = some s' → N.Sound s'
-  | 0, path, s, x, hc, hp, _, _ => by
+  | 0, _, _, _, hc, hp, _, _ => by
     have := hp.length_le_card
-    simp at this
+    simp only [Fintype.card_fin] at this
     omega
   | c + 1, path, s, x, hc, hp, hs, hr => by
     unfold visit
@@ -429,14 +413,12 @@ private theorem sound_visit (hl : ∀ k, 0 ≤ N.lower k) (hN : Function.Injecti
         (f := fun s start => drain N (visit N c (x :: path)) x start n s (seed N s x start)
           (List.finRange n)) (((List.finRange m).filter (N.act · = x)).map some ++ [none]) s
         (fun s start hb hs => sound_drain hl hN (fun s u hs hu => sound_visit hl hN c (x :: path)
-          s u (by simp; omega) (List.nodup_cons.mpr ⟨hx, hp⟩) hs (by
-            intro y hy
-            rcases List.mem_cons.mp hy with rfl | hy
-            · exact .single hu
-            · exact .head hu (hr y hy))) n s _ _ hs (sound_seed hs (mem_starts.mp hb))) hs
-      refine ⟨fun h => hfold.1 (Option.map_eq_none_iff.mp h), fun s' h => ?_⟩
-      obtain ⟨s₁, h₁, rfl⟩ := Option.map_eq_some_iff.mp h
-      exact hfold.2 s₁ h₁
+          s u (by grind) (List.nodup_cons.mpr ⟨hx, hp⟩) hs fun y hy =>
+            (List.mem_cons.mp hy).elim (· ▸ .single hu) fun hy => .head hu (hr y hy))
+          n s _ _ hs (sound_seed hs (mem_starts.mp hb))) hs
+      exact ⟨fun h => hfold.1 (Option.map_eq_none_iff.mp h), fun _ h =>
+        let ⟨s₁, h₁, e⟩ := Option.map_eq_some_iff.mp h
+        e ▸ hfold.2 s₁ h₁⟩
 
 /-! ### A success gives a certificate -/
 
@@ -489,10 +471,10 @@ private theorem Seeded.later {s s' : Search n m G} (h : Later s s') {x : Fin n}
 omit [IsOrderedAddMonoid G] in
 private theorem Settled.later {s s' : Search n m G} (h : Later s s') {x u : Fin n}
     {start : Option (Fin m)} {D : Fin n → WithTop G} (hD : Settled N s x start D u) :
-    Settled N s' x start D u := by
-  refine ⟨fun h0 => (h.le u x).trans (hD.1 h0), fun h0 => ?_⟩
-  obtain ⟨h₁, h₂, h₃⟩ := hD.2 h0
-  exact ⟨(h.done h₁).1, fun v hv => by rw [(h.done h₁).2] at hv ⊢; exact h₂ v hv, h₃⟩
+    Settled N s' x start D u :=
+  ⟨fun h0 => (h.le u x).trans (hD.1 h0), fun h0 =>
+    let ⟨h₁, h₂, h₃⟩ := hD.2 h0
+    ⟨(h.done h₁).1, fun v hv => (h.done h₁).2 v ▸ h₂ v ((h.done h₁).2 v ▸ hv), h₃⟩⟩
 
 /-- The distances found respect the edges. Each finished time-point has the distances of its
 searches, which went through time-points finished before it. -/
@@ -506,11 +488,10 @@ private def Certified (N : STNU (Fin n) (Fin m) G) (s : Search n m G) : Prop :=
 omit [IsOrderedAddMonoid G] in
 private theorem Certified.later {s s' : Search n m G} (h : Later s s')
     (hd : ∀ x : Fin n, s'.done[x] = true → s.done[x] = true) (he : s'.log = s.log)
-    (hs : N.Certified s) : N.Certified s' := by
-  obtain ⟨hg, rank, hr⟩ := hs
-  refine ⟨fun x start D hD => ?_, rank, fun x hx => he ▸ hr x (hd x hx)⟩
-  obtain ⟨h₁, h₂⟩ := hg x start D (he ▸ hD)
-  exact ⟨h₁.later h, fun u => (h₂ u).later h⟩
+    (hs : N.Certified s) : N.Certified s' :=
+  let ⟨hg, rank, hr⟩ := hs
+  ⟨fun x start D hD => (hg x start D (he ▸ hD)).imp (·.later h) fun h₂ u => (h₂ u).later h,
+    rank, fun x hx => he ▸ hr x (hd x hx)⟩
 
 omit [IsOrderedAddMonoid G] in
 /-- The distances of a search that is over can be kept. -/
@@ -520,18 +501,14 @@ private theorem Certified.record {s : Search n m G} (hs : N.Certified s) {x : Fi
     N.Certified (s.record x start dist) := by
   obtain ⟨hg, rank, hr⟩ := hs
   have hL := later_record s x start dist
-  refine ⟨fun y t D hD => ?_, rank, fun y hy => ⟨fun t ht => ?_, fun t D hD => ?_⟩⟩
-  · rcases List.mem_cons.mp hD with h | h
-    · obtain ⟨rfl, rfl, rfl⟩ := by simpa using h
-      exact ⟨h₁.later hL, fun u => (h₂ u).later hL⟩
-    · obtain ⟨h₁, h₂⟩ := hg y t D h
-      exact ⟨h₁.later hL, fun u => (h₂ u).later hL⟩
-  · obtain ⟨D, hD⟩ := (hr y hy).1 t ht
-    exact ⟨D, .tail _ hD⟩
-  · rcases List.mem_cons.mp hD with h | h
-    · obtain ⟨rfl, -, -⟩ := by simpa using h
-      exact absurd hy (by simp [Search.record, hx])
-    · exact (hr y hy).2 t D h
+  refine ⟨fun y t D hD => (List.mem_cons.mp hD).elim (fun h => by
+      obtain ⟨rfl, rfl, rfl⟩ := by simpa using h
+      exact ⟨h₁.later hL, fun u => (h₂ u).later hL⟩)
+    fun h => (hg y t D h).imp (·.later hL) fun h' u => (h' u).later hL,
+    rank, fun y hy => ⟨fun t ht => ((hr y hy).1 t ht).imp fun _ => .tail _, fun t D hD =>
+      (List.mem_cons.mp hD).elim (fun h => absurd hy (by
+        obtain ⟨rfl, -, -⟩ := by simpa using h
+        simp [Search.record, hx])) ((hr y hy).2 t D)⟩⟩
 
 /-- The invariant while the time-points in `path` are under way. -/
 private def Inv (N : STNU (Fin n) (Fin m) G) (path : List (Fin n)) (s : Search n m G) : Prop :=
@@ -540,23 +517,18 @@ private def Inv (N : STNU (Fin n) (Fin m) G) (path : List (Fin n)) (s : Search n
 omit [IsOrderedAddMonoid G] in
 private theorem later_tighten {s : Search n m G} {u x : Fin n} {d : G} (hx : s.done[x] = false)
     (hd : 0 ≤ d) : Later s (s.tighten u x d) where
-  le v y := by
-    rw [Search.edge_tighten]
+  le v y := (Search.edge_tighten ..).trans_le <| by
     split_ifs with h
-    · obtain ⟨rfl, rfl⟩ := h; exact min_le_left _ _
-    · rfl
+    exacts [h.1 ▸ h.2 ▸ min_le_left _ _, le_rfl]
   ge_of_neg {v y} h := by
     rw [Search.edge_tighten] at h ⊢
     split_ifs at h ⊢ with h'
     · obtain ⟨rfl, rfl⟩ := h'
-      rcases min_choice (s.edge v y) d with h' | h' <;> rw [h'] at h ⊢
-      exact absurd h (not_lt.mpr (by exact_mod_cast hd))
+      exact (min_choice (s.edge v y) (d : WithTop G)).elim (·.ge) fun hm =>
+        absurd (hm ▸ h) (not_lt.mpr (by exact_mod_cast hd))
     · rfl
-  done {y} hy := by
-    refine ⟨hy, fun v => ?_⟩
-    rw [Search.edge_tighten, ite_eq_right]
-    rintro ⟨-, rfl⟩
-    simp [hx] at hy
+  done {y} hy := ⟨hy, fun v => (Search.edge_tighten ..).trans <|
+    ite_eq_right fun ⟨_, e⟩ => by simp [e, hx] at hy⟩
   log _ h := h
 
 omit [IsOrderedAddMonoid G] in
@@ -567,11 +539,10 @@ private theorem extend_le {s : Search n m G} {start : Option (Fin m)} {u v : Fin
       ∀ j, N.act j = v → N.tgt j = u → start ≠ some j →
         (extend N s start u d dist)[v] ≤ (d : WithTop G) + N.lower j := by
   rw [getElem_extend]
-  refine ⟨min_le_left _ _, fun h => ?_, fun j h₁ h₂ h₃ => ?_⟩
-  · exact (min_le_right _ _).trans ((min_le_left _ _).trans (by rw [ite_eq_left h]))
-  · refine (min_le_right _ _).trans ((min_le_right _ _).trans
-      ((Finset.inf_le (Finset.mem_univ j)).trans ?_))
-    rw [ite_eq_left ⟨h₁, h₂, h₃⟩]
+  exact ⟨min_le_left _ _,
+    fun h => (min_le_right _ _).trans <| (min_le_left _ _).trans (ite_eq_left h).le,
+    fun j h₁ h₂ h₃ => (min_le_right _ _).trans <| (min_le_right _ _).trans <|
+      (Finset.inf_le (Finset.mem_univ j)).trans (ite_eq_left ⟨h₁, h₂, h₃⟩).le⟩
 
 private theorem le_extend (hl : ∀ k, 0 ≤ N.lower k) {s : Search n m G} {start : Option (Fin m)}
     {u v : Fin n} {d : G} {dist : Vector (WithTop G) n} {t : WithTop G} (h₁ : t ≤ dist[v])
@@ -579,11 +550,9 @@ private theorem le_extend (hl : ∀ k, 0 ≤ N.lower k) {s : Search n m G} {star
   rw [getElem_extend]
   refine le_min h₁ (le_min ?_ (Finset.le_inf fun j _ => ?_))
   · split_ifs with h
-    · exact h₂.trans (le_add_of_nonneg_right h)
-    · exact le_top
+    exacts [h₂.trans (le_add_of_nonneg_right h), le_top]
   · split_ifs
-    · exact h₂.trans (le_add_of_nonneg_right (by exact_mod_cast hl j))
-    · exact le_top
+    exacts [h₂.trans (le_add_of_nonneg_right (by exact_mod_cast hl j)), le_top]
 
 /-- What holds while time-points are taken off the queue. -/
 private structure Draining (N : STNU (Fin n) (Fin m) G) (s : Search n m G) (x : Fin n)
@@ -631,16 +600,13 @@ private theorem Draining.save {s : Search n m G} (h : Draining N s x start dist 
   settled {v} hv := by
     by_cases hvu : v = u
     · subst hvu
-      refine ⟨fun _ => ?_, fun h => absurd h (not_lt.mpr ?_)⟩
-      · rw [Search.edge_tighten, ite_eq_left ⟨rfl, rfl⟩]
-        exact (min_le_right _ _).trans hd.ge
-      · have h0 : (0 : WithTop G) ≤ d := by exact_mod_cast h0
-        exact h0.trans hd.ge
+      exact ⟨fun _ => (Search.edge_tighten ..).trans_le <|
+          (ite_eq_left ⟨rfl, rfl⟩).trans_le ((min_le_right _ _).trans hd.ge),
+        fun h => (h.not_ge ((WithTop.coe_le_coe.mpr h0).trans hd.ge)).elim⟩
     · exact (h.settled fun h' => hv ((List.mem_erase_of_ne hvu).mpr h')).later hL
-  le {v y} hv hy := by
-    by_cases hvu : v = u
-    · exact hvu ▸ hle y (List.mem_of_mem_erase hy)
-    · exact h.le (fun h' => hv ((List.mem_erase_of_ne hvu).mpr h')) (List.mem_of_mem_erase hy)
+  le {v y} hv hy :=
+    if hvu : v = u then hvu ▸ hle y (List.mem_of_mem_erase hy)
+    else h.le (fun h' => hv ((List.mem_erase_of_ne hvu).mpr h')) (List.mem_of_mem_erase hy)
 
 /-- Going on through the nearest time-point deals with it if its distance is negative. The distances
 of the time-points dealt with before do not change. -/
@@ -649,32 +615,27 @@ private theorem Draining.pass (hl : ∀ k, 0 ≤ N.lower k) {s : Search n m G}
     (hu : u ∈ queue) (hle : ∀ v ∈ queue, dist[u] ≤ dist[v]) (hd : dist[u] = (d : WithTop G))
     (h0 : d < 0) {s₁ : Search n m G} (hL : Later s s₁) (hdone : s₁.done[u] = true) :
     Draining N s₁ x start (extend N s₁ start u d dist) (queue.erase u) := by
-  have same : ∀ v : Fin n, dist[v] ≤ (d : WithTop G) → (extend N s₁ start u d dist)[v] = dist[v] :=
-    fun v hv => le_antisymm extend_le.1 (le_extend hl le_rfl hv)
-  have old : ∀ v, v ∉ queue.erase u → v = u ∨ v ∉ queue := fun v hv =>
+  have same (v : Fin n) (hv : dist[v] ≤ (d : WithTop G)) :
+      (extend N s₁ start u d dist)[v] = dist[v] := le_antisymm extend_le.1 (le_extend hl le_rfl hv)
+  have old v (hv : v ∉ queue.erase u) : v = u ∨ v ∉ queue :=
     or_iff_not_imp_left.mpr fun hvu h' => hv ((List.mem_erase_of_ne hvu).mpr h')
-  have le : ∀ v, v ∉ queue.erase u → dist[v] ≤ (d : WithTop G) := fun v hv => by
-    rcases old v hv with rfl | hv
-    exacts [hd.le, (h.le hv hu).trans hd.le]
+  have le v (hv : v ∉ queue.erase u) : dist[v] ≤ (d : WithTop G) :=
+    (old v hv).elim (· ▸ hd.le) fun hv => (h.le hv hu).trans hd.le
   refine ⟨h.nodup.erase u, ⟨fun hs v hv => extend_le.1.trans ((h.seeded.later hL).1 hs v hv),
     fun k hk => extend_le.1.trans (h.seeded.2 k hk)⟩, fun {v} hv => ?_, fun {v y} hv hy => ?_⟩
   · unfold Settled
     dsimp only
     rw [same v (le v hv)]
     rcases old v hv with rfl | hv
-    · rw [hd]
-      exact ⟨fun h => absurd h (not_le.mpr (by exact_mod_cast h0)), fun _ => ⟨hdone,
-        fun y hy => extend_le.2.1 hy, fun j hj hst => extend_le.2.2 j rfl hj hst⟩⟩
-    · obtain ⟨h₁, h₂⟩ := (h.settled hv).later hL
-      refine ⟨h₁, fun h => ?_⟩
-      obtain ⟨h₂, h₃, h₄⟩ := h₂ h
-      exact ⟨h₂, fun y hy => extend_le.1.trans (h₃ y hy),
-        fun j hj hst => extend_le.1.trans (h₄ j hj hst)⟩
+    · exact ⟨fun h => ((hd ▸ h).not_gt (by exact_mod_cast h0)).elim, fun _ => ⟨hdone,
+        fun _ hy => hd ▸ extend_le.2.1 hy, fun j hj hst => hd ▸ extend_le.2.2 j rfl hj hst⟩⟩
+    · exact ((h.settled hv).later hL).imp id fun h₂ h =>
+        let ⟨h₂, h₃, h₄⟩ := h₂ h
+        ⟨h₂, fun y hy => extend_le.1.trans (h₃ y hy),
+          fun j hj hst => extend_le.1.trans (h₄ j hj hst)⟩
   · replace hy := List.mem_of_mem_erase hy
     rw [same v (le v hv)]
-    refine le_extend hl ?_ (le v hv)
-    rcases old v hv with rfl | hv
-    exacts [hle y hy, h.le hv hy]
+    exact le_extend hl ((old v hv).elim (· ▸ hle y hy) fun hv => h.le hv hy) (le v hv)
 
 end Draining
 
@@ -697,31 +658,29 @@ private theorem certified_drain (hl : ∀ k, 0 ≤ N.lower k) {path : List (Fin 
       (s' : Search n m G), N.Inv path s → Draining N s x start dist queue → queue.length ≤ c →
       drain N visit x start c s dist queue = some s' →
       N.Inv path s' ∧ Later s s' ∧ ∃ D, ⟨x, start, D⟩ ∈ s'.log
-  | 0, s, dist, queue, s', hs, hD, hc, h => by
-    obtain rfl := Option.some.inj h
-    obtain rfl := List.length_eq_zero_iff.mp (Nat.le_zero.mp hc)
-    exact over hx hs hD fun _ h => absurd h List.not_mem_nil
+  | 0, _, _, _, _, hs, hD, hc, h =>
+    Option.some.inj h ▸ over hx hs hD fun _ h' =>
+      absurd (List.length_eq_zero_iff.mp (Nat.le_zero.mp hc) ▸ h') List.not_mem_nil
   | c + 1, s, dist, queue, s', hs, hD, hc, h => by
     unfold drain at h
     split at h
     · rename_i hn
-      obtain rfl := Option.some.inj h
-      obtain rfl := List.argmin_eq_none.mp hn
-      exact over hx hs hD fun _ h => absurd h List.not_mem_nil
+      exact Option.some.inj h ▸ over hx hs hD fun _ h' =>
+        absurd (List.argmin_eq_none.mp hn ▸ h') List.not_mem_nil
     · rename_i u hu
       have hq := List.argmin_mem hu
-      have hle : ∀ v ∈ queue, dist[u] ≤ dist[v] := fun v hv =>
+      have hle v (hv : v ∈ queue) : dist[u] ≤ dist[v] :=
         List.le_of_mem_argmin (f := fun v : Fin n => dist[v]) hv hu
       have hc' : (queue.erase u).length ≤ c := by
         rw [List.length_erase_of_mem hq]
         omega
       split at h
       · rename_i htop
-        obtain rfl := Option.some.inj h
-        exact over hx hs hD fun v hv => top_le_iff.mp ((le_of_eq htop.symm).trans (hle v hv))
+        exact Option.some.inj h ▸
+          over hx hs hD fun v hv => top_le_iff.mp (htop.symm.le.trans (hle v hv))
       · rename_i d hd
         split_ifs at h with h0
-        · have hL : Later s (s.tighten u x d) := later_tighten (hs.2 x hx) h0
+        · have hL := later_tighten (u := u) (hs.2 x hx) h0
           obtain ⟨h₁, h₂, h₃⟩ := certified_drain hl hx hv c _ _ _ s'
             ⟨hs.1.later hL (fun _ h => h) rfl, hs.2⟩ (hD.save hle hd h0 hL) hc' h
           exact ⟨h₁, hL.trans h₂, h₃⟩
@@ -734,7 +693,7 @@ private theorem certified_drain (hl : ∀ k, 0 ≤ N.lower k) {path : List (Fin 
 omit [IsOrderedAddMonoid G] in
 private theorem later_finish (s : Search n m G) (x : Fin n) : Later s (s.finish x) :=
   ⟨fun _ _ => le_rfl, fun _ => le_rfl, fun {y} h =>
-    ⟨by rw [Search.done_finish]; split_ifs <;> simp [h], fun _ => rfl⟩, fun _ h => h⟩
+    ⟨(Search.done_finish s x y).trans (by split_ifs <;> simp [h]), fun _ => rfl⟩, fun _ h => h⟩
 
 private theorem certified_visit (hl : ∀ k, 0 ≤ N.lower k) :
     ∀ (c : ℕ) (path : List (Fin n)) (s : Search n m G) (x : Fin n) (s' : Search n m G),
@@ -744,13 +703,10 @@ private theorem certified_visit (hl : ∀ k, 0 ≤ N.lower k) :
   | c + 1, path, s, x, s', hs, h => by
     unfold visit at h
     split_ifs at h with hx hd
-    · obtain rfl := Option.some.inj h
-      exact ⟨hs, .refl s, hd⟩
+    · exact Option.some.inj h ▸ ⟨hs, .refl s, hd⟩
     · obtain ⟨s₁, h₁, rfl⟩ := Option.map_eq_some_iff.mp h
-      have hs₀ : N.Inv (x :: path) s := ⟨hs.1, by
-        intro y hy
-        rcases List.mem_cons.mp hy with rfl | hy
-        exacts [by simpa using hd, hs.2 y hy]⟩
+      have hs₀ : N.Inv (x :: path) s :=
+        ⟨hs.1, fun y hy => (List.mem_cons.mp hy).elim (· ▸ by simpa using hd) (hs.2 y)⟩
       obtain ⟨hI, hL, hQ⟩ := (foldlM_induction (J := N.Inv (x :: path)) (F := True) (R := Later)
         (Q := fun start s => ∃ D, ⟨x, start, D⟩ ∈ s.log)
         Later.refl Later.trans (fun h ⟨D, hD⟩ => ⟨D, h.log hD⟩) _ s
@@ -758,28 +714,23 @@ private theorem certified_visit (hl : ∀ k, 0 ≤ N.lower k) :
           (fun s u s' hs h => certified_visit hl c (x :: path) s u s' hs h) n s _ _ s' hs
           draining_seed (by simp) h⟩) hs₀).2 s₁ h₁
       have hF := later_finish s₁ x
-      refine ⟨⟨?_, fun y hy => ?_⟩, hL.trans hF, by rw [Search.done_finish, ite_eq_left rfl]⟩
-      · obtain ⟨⟨hg, rank, hr⟩, hp⟩ := hI
-        have hx₁ : s₁.done[x] = false := hp x (.head _)
-        refine ⟨fun y start D hD => ?_, Function.update rank x (Finset.univ.sup rank + 1),
-          fun y hy => ?_⟩
-        · obtain ⟨h₁, h₂⟩ := hg y start D hD
-          exact ⟨h₁.later hF, fun u => (h₂ u).later hF⟩
-        have hne : ∀ {start D} {y u : Fin n}, ⟨y, start, D⟩ ∈ s₁.log → D[u] < 0 → u ≠ x := by
-          rintro start D y u hD h0 rfl
-          have := (((hg y start D hD).2 u).2 h0).1
-          simp [hx₁] at this
-        by_cases hyx : y = x
-        · subst hyx
-          refine ⟨fun start hst => hQ start (mem_starts.mpr hst), fun start D hD u h0 => ?_⟩
+      refine ⟨⟨?_, fun y hy => (Search.done_finish s₁ x y).trans <|
+        (ite_eq_right fun (e : y = x) => hx (e ▸ hy)).trans (hI.2 y (.tail _ hy))⟩,
+        hL.trans hF, (Search.done_finish s₁ x x).trans (ite_eq_left rfl)⟩
+      obtain ⟨⟨hg, rank, hr⟩, hp⟩ := hI
+      have hx₁ : s₁.done[x] = false := hp x (.head _)
+      refine ⟨fun y start D hD => (hg y start D hD).imp (·.later hF) fun h₂ u => (h₂ u).later hF,
+        Function.update rank x (Finset.univ.sup rank + 1), fun y hy => ?_⟩
+      have hne {start D} {y u : Fin n} (hD : ⟨y, start, D⟩ ∈ s₁.log) (h0 : D[u] < 0) : u ≠ x :=
+        fun e => by simpa [e, hx₁] using (((hg y start D hD).2 u).2 h0).1
+      rcases eq_or_ne y x with rfl | hyx
+      · exact ⟨fun start hst => hQ start (mem_starts.mpr hst), fun start D hD u h0 => by
           rw [Function.update_of_ne (hne hD h0), Function.update_self]
-          exact Nat.lt_succ_of_le (Finset.le_sup (Finset.mem_univ u))
-        · rw [Search.done_finish, ite_eq_right hyx] at hy
-          refine ⟨(hr y hy).1, fun start D hD u h0 => ?_⟩
+          exact Nat.lt_succ_of_le (Finset.le_sup (Finset.mem_univ u))⟩
+      · rw [Search.done_finish, ite_eq_right hyx] at hy
+        exact ⟨(hr y hy).1, fun start D hD u h0 => by
           rw [Function.update_of_ne (hne hD h0), Function.update_of_ne hyx]
-          exact (hr y hy).2 start D hD u h0
-      · rw [Search.done_finish, ite_eq_right (by rintro rfl; exact hx hy)]
-        exact hI.2 y (.tail _ hy)
+          exact (hr y hy).2 start D hD u h0⟩
 
 /-! ### Correctness -/
 
@@ -790,65 +741,46 @@ private theorem Search.edge_init (u v : Fin n) : (Search.init N).edge u v = N.re
 /-- What the program has found is a certificate that there is no semi-reducible negative loop. -/
 theorem exists_searchCertificate (hl : ∀ k, 0 ≤ N.lower k) {F : Findings (Fin n) (Fin m) G}
     (h : N.backPropagation = some F) : ∃ rank, N.SearchCertificate F.edge F.dist rank := by
-  obtain ⟨s, hs, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨s, hs, hF⟩ := Option.map_eq_some_iff.mp h
+  have hFe : F.edge = s.edge := by rw [← hF]
   obtain ⟨⟨⟨hg, rank, hr⟩, -⟩, hL, hd⟩ := (foldlM_induction (J := N.Inv []) (F := True) (R := Later)
     (Q := fun x s => s.done[x] = true) Later.refl Later.trans (fun h h' => (h.done h').1) _ _
     (fun s x _ hs => ⟨fun _ => trivial, fun s' h => certified_visit hl (n + 1) [] s x s' hs h⟩)
     ⟨⟨by simp [Search.init], 0, by simp [Search.init]⟩, by simp⟩).2 s hs
-  have hst : ∀ {x start}, (∀ k, start = some k → N.act k = x) →
-      ∃ E : Vector (WithTop G) n, ⟨x, start, E⟩ ∈ s.log ∧ ∀ u, s.dist x start u = E[u] :=
-    fun {x start} h => (s.dist_eq x start).resolve_right fun h' =>
-      have ⟨E, hE⟩ := (hr x (hd x (List.mem_finRange x))).1 start h
+  have hmem {x start} (h : ∀ k, start = some k → N.act k = x) :
+      ∃ E : Vector (WithTop G) n, ⟨x, start, E⟩ ∈ s.log ∧ F.dist x start = (E[·]) :=
+    let ⟨E, hE, he⟩ := (s.dist_eq x start).resolve_right fun h' =>
+      let ⟨E, hE⟩ := (hr x (hd x (List.mem_finRange x))).1 start h
       h'.1 E hE
-  refine ⟨rank, ?_⟩
-  change N.SearchCertificate s.edge (fun x start => if ∀ k, start = some k → N.act k = x then
-    s.dist x start else fun _ => ⊤) rank
-  have key : ∀ x start, (∀ u, (if ∀ k, start = some k → N.act k = x then s.dist x start
-      else fun _ => ⊤) u = ⊤) ∧ ¬ (∀ k, start = some k → N.act k = x) ∨
-      (∀ k, start = some k → N.act k = x) ∧ ∃ E : Vector (WithTop G) n, ⟨x, start, E⟩ ∈ s.log ∧
-        (if ∀ k, start = some k → N.act k = x then s.dist x start else fun _ => ⊤) = (E[·]) := by
-    intro x start
-    by_cases h : ∀ k, start = some k → N.act k = x
-    · obtain ⟨E, hE, he⟩ := hst h
-      exact .inr ⟨h, E, hE, by rw [ite_eq_left h]; exact funext he⟩
-    · exact .inl ⟨fun u => by rw [ite_eq_right h], h⟩
-  constructor
-  · exact fun u v => (hL.le u v).trans (Search.edge_init u v).le
-  · intro u x hu
-    obtain ⟨-, h⟩ | ⟨-, E, hE, he⟩ := key x none
-    · simp at h
-    · rw [he]
-      exact (hg _ _ _ hE).1.1 rfl u hu
-  · intro k
-    obtain ⟨-, h⟩ | ⟨-, E, hE, he⟩ := key (N.act k) (some k)
-    · simp at h
-    · rw [he]
-      exact (hg _ _ _ hE).1.2 k rfl
-  all_goals intro x start u
-  · intro h
-    obtain ⟨h', -⟩ | ⟨h', -⟩ := key x (some start)
-    · exact absurd h (not_lt.mpr (le_top.trans_eq (h' u).symm))
-    · exact h' _ rfl
-  · intro v h hv
-    obtain ⟨h', -⟩ | ⟨-, E, hE, he⟩ := key x start
-    · simp [h'] at h
-    · rw [he] at h ⊢
-      exact (((hg _ _ _ hE).2 u).2 h).2.1 v hv
-  · intro h hj
-    obtain ⟨h', -⟩ | ⟨-, E, hE, he⟩ := key x start
-    · simp [h'] at h
-    · rw [he] at h ⊢
-      exact (((hg _ _ _ hE).2 _).2 h).2.2 u rfl hj
-  · intro h
-    obtain ⟨h', -⟩ | ⟨-, E, hE, he⟩ := key x start
-    · simp [h']
-    · rw [he] at h ⊢
-      exact ((hg _ _ _ hE).2 u).1 h
-  · intro h
-    obtain ⟨h', -⟩ | ⟨-, E, hE, he⟩ := key x start
-    · simp [h'] at h
-    · rw [he] at h
-      exact (hr x (hd x (List.mem_finRange x))).2 start E hE u h
+    ⟨E, hE, hF ▸ (ite_eq_left h).trans (funext he)⟩
+  have hok {x start u} (hu : F.dist x start u < 0) : ∀ k, start = some k → N.act k = x :=
+    by_contra fun h' => by
+      rw [← hF] at hu
+      simp [h'] at hu
+  refine ⟨rank,
+    { req_le := fun u v => hFe ▸ (hL.le u v).trans (Search.edge_init u v).le
+      ordinary := fun {u x} hu =>
+        let ⟨_, hE, he⟩ := hmem (x := x) (start := none) (by simp)
+        he.symm ▸ hFe ▸ (hg _ _ _ hE).1.1 rfl u (hFe ▸ hu)
+      upper := fun k =>
+        let ⟨_, hE, he⟩ := hmem (x := N.act k) (start := some k) (by simp)
+        he.symm ▸ (hg _ _ _ hE).1.2 k rfl
+      act_eq := fun hu => hok hu _ rfl
+      extend := fun hu hv =>
+        let ⟨_, hE, he⟩ := hmem (hok hu)
+        he.symm ▸ hFe ▸ (((hg _ _ _ hE).2 _).2 (he ▸ hu)).2.1 _ (hFe ▸ hv)
+      lower := fun hu hj =>
+        let ⟨_, hE, he⟩ := hmem (hok hu)
+        he.symm ▸ (((hg _ _ _ hE).2 _).2 (he ▸ hu)).2.2 _ rfl hj
+      save := fun {x start u} hu => by
+        by_cases h : ∀ k, start = some k → N.act k = x
+        · obtain ⟨_, hE, he⟩ := hmem h
+          exact hFe ▸ he.symm ▸ ((hg _ _ _ hE).2 u).1 (he ▸ hu)
+        · rw [← hF]
+          simp [h]
+      rank_lt := fun hu =>
+        let ⟨_, hE, he⟩ := hmem (hok hu)
+        (hr _ (hd _ (List.mem_finRange _))).2 _ _ hE _ (congrFun he _ ▸ hu) }⟩
 
 private theorem sound_search (hl : ∀ k, 0 ≤ N.lower k) (hN : Function.Injective N.tgt) :
     (N.search = none → N.HasSRNLoop .instantaneous) ∧ ∀ s, N.search = some s → N.Sound s :=
@@ -866,24 +798,22 @@ theorem generates_of_backPropagation (hl : ∀ k, 0 ≤ N.lower k) (hN : Functio
   refine ⟨h₁, fun x start u w hw => ?_⟩
   dsimp only at hw
   split_ifs at hw
-  · obtain ⟨E, hE, he⟩ | ⟨-, he⟩ := s.dist_eq x start
-    · exact h₂ x start E hE u w ((he u).symm.trans hw)
-    · exact absurd ((he u).symm.trans hw) WithTop.top_ne_coe
+  · exact (s.dist_eq x start).elim (fun ⟨E, hE, he⟩ => h₂ x start E hE u w ((he u).symm.trans hw))
+      fun ⟨_, he⟩ => absurd ((he u).symm.trans hw) WithTop.top_ne_coe
   · exact absurd hw WithTop.top_ne_coe
 
 /-- **Morris's algorithm** answers `true` exactly when the network has no semi-reducible negative
 loop, for instantaneous reaction. -/
 theorem backPropagate_iff_not_hasSRNLoop (hl : ∀ k, 0 ≤ N.lower k)
     (hN : Function.Injective N.tgt) :
-    N.backPropagate = true ↔ ¬ N.HasSRNLoop .instantaneous := by
-  constructor
-  · intro h
-    obtain ⟨F, h⟩ := Option.isSome_iff_exists.mp h
-    obtain ⟨rank, hc⟩ := exists_searchCertificate hl h
-    exact hc.not_hasSRNLoop hl
-  · intro h
-    rw [backPropagate, backPropagation, Option.isSome_map, ← Option.ne_none_iff_isSome]
-    exact fun hn => h ((sound_search hl hN).1 hn)
+    N.backPropagate = true ↔ ¬ N.HasSRNLoop .instantaneous :=
+  ⟨fun h =>
+      let ⟨_, hF⟩ := Option.isSome_iff_exists.mp h
+      let ⟨_, hc⟩ := exists_searchCertificate hl hF
+      hc.not_hasSRNLoop hl,
+    fun h => by
+      rw [backPropagate, backPropagation, Option.isSome_map, ← Option.ne_none_iff_isSome]
+      exact fun hn => h ((sound_search hl hN).1 hn)⟩
 
 /-- **Morris's algorithm is correct** ([Morris2014][Morris2014], Theorem 3): on a well-formed
 network, it answers `true` exactly when the network is dynamically controllable with instantaneous
@@ -1004,8 +934,8 @@ semi-reducible negative loop. But each link would have to start before the other
 private example : cycle.backPropagate = true ∧ ¬ cycle.IsCausallyControllable := by
   refine ⟨by decide +kernel, fun ⟨σ, hσ⟩ => ?_⟩
   have h : cycle.IsSituation 0 := fun _ => ⟨le_rfl, le_rfl⟩
-  have hlt k : σ 0 (cycle.act k) < σ 0 (cycle.tgt k) := by
-    rw [hσ.follows 0 h k]; exact lt_add_of_pos_right _ (rankedDuration_pos le_rfl)
+  have hlt k : σ 0 (cycle.act k) < σ 0 (cycle.tgt k) :=
+    hσ.follows 0 h k ▸ lt_add_of_pos_right _ (rankedDuration_pos le_rfl)
   exact lt_asymm (hlt 0) (hlt 1)
 
 /-- Links from `1` to `2` and from `0` to `3`, both of duration between 0 and 1. The time-point `0`
@@ -1033,26 +963,33 @@ private theorem isDynamicallyControllableOn_overlap (G : Type*) [Ring G] [Linear
     fun ω₁ h₁ ω₂ h₂ x hx hist => ?_⟩
   · by_cases h₂ : i = 2 ∧ j = 0
     · obtain ⟨rfl, rfl⟩ := h₂
-      have : start ω ≤ 1 + ω 1 + ω 0 + -1 := by
+      exact WithTop.coe_le_coe.mpr <| by
         rcases h 0 with a | a <;> rcases h 1 with b | b <;> norm_num [start, a, b]
-      exact WithTop.coe_le_coe.mpr this
     by_cases h₃ : i = 3 ∧ j = 2
     · obtain ⟨rfl, rfl⟩ := h₃
-      have : 1 + ω 1 + ω 0 ≤ start ω + ω 1 + 1 := by
+      exact WithTop.coe_le_coe.mpr <| by
         rcases h 0 with a | a <;> rcases h 1 with b | b <;> norm_num [start, a, b]
-      exact WithTop.coe_le_coe.mpr this
     · simp [overlap, h₂, h₃]
-  · have key (k : Fin 2) (d : G) := Set.ext_iff.mp hist (k, d)
-    simp only [history, Set.mem_ofPred_eq, Reaction.seen_instantaneous] at key
-    have k₀ := key 0 0
-    have k₁ := key 1 0
-    have k₂ := key 1 1
-    obtain a₀ | a₀ := h₁ 0 <;> obtain a₁ | a₁ := h₁ 1 <;> obtain b₀ | b₀ := h₂ 0 <;>
-      obtain b₁ | b₁ := h₂ 1 <;> fin_cases x <;>
-      first
-      | exact absurd ⟨0, rfl⟩ hx
-      | exact absurd ⟨1, rfl⟩ hx
-      | simp_all [overlap, start]
+  · have hmem (k : Fin 2) (d : G) := Set.ext_iff.mp hist (k, d)
+    simp only [history, Set.mem_ofPred_eq, Reaction.seen_instantaneous, overlap] at hmem
+    have hstart (ω : Fin 2 → G) : start ω ≤ 1 := by
+      dsimp only [start]
+      split_ifs <;> simp
+    fin_cases x
+    · by_cases h1 : ω₁ 0 = 0 ∧ ω₁ 1 = 0 <;> by_cases h2 : ω₂ 0 = 0 ∧ ω₂ 1 = 0
+      · simp [start, h1, h2]
+      · have h0 := (hmem 1 0).mp (by simp [start, h1])
+        have h21 : ω₂ 1 = 0 := by simpa using h0.2
+        have h20 : ω₂ 0 ≠ 0 := fun h => h2 ⟨h, h21⟩
+        have hle : (1 : G) ≤ 0 := by simpa [start, h1, h20, h21] using h0.1
+        exact ((zero_lt_one (α := G)).not_ge hle).elim
+      · exact absurd ⟨by simpa using ((hmem 0 0).mpr (by simp [start, h1, h2])).2,
+          by simpa using ((hmem 1 0).mpr (by simp [start, h1, h2])).2⟩ h1
+      · simp [start, h1, h2]
+    · have h1 := (hmem 1 (ω₁ 1)).mp ⟨by simpa using add_le_add_left (hstart ω₁) (ω₁ 1), by simp⟩
+      simp [show ω₂ 1 = ω₁ 1 by simpa using h1.2]
+    · exact absurd ⟨0, rfl⟩ hx
+    · exact absurd ⟨1, rfl⟩ hx
 
 /-- **In discrete time the two definitions of instantaneous reaction differ when a least duration is
 `0`**, even if all greatest durations are positive. The network is not causally controllable. But

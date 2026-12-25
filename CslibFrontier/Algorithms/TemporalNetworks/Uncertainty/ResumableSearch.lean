@@ -153,7 +153,7 @@ theorem SearchScan.some [DecidableEq V] {k : K} (hx : N.act k = x)
 theorem SearchScan.negEdge (h : N.SearchScan O done x s E seen) (hu : E u < 0) :
     N.NegEdge .instantaneous u x := by
   obtain ⟨d, hd⟩ := WithTop.ne_top_iff_exists.mp (hu.trans_le le_top).ne
-  exact ⟨s, d, by rw [← hd] at hu; exact_mod_cast hu, h.sound hd.symm⟩
+  exact ⟨s, d, by exact_mod_cast hd.symm ▸ hu, h.sound hd.symm⟩
 
 variable [IsOrderedAddMonoid G]
 
@@ -164,48 +164,35 @@ theorem SearchScan.step (h : N.SearchScan O done x s E seen) (hl : ∀ k, 0 ≤ 
     (hneg : E u < 0) (hmin : ∀ v, ¬ seen v → E u ≤ E v) (hdone : done u)
     (hE : N.SearchExtend O s u E E') :
     N.SearchScan O done x s E' fun v => seen v ∨ v = u := by
-  have ge : ∀ {v} {t : WithTop G}, t ≤ E v → t ≤ E u → t ≤ E' v := by
-    intro v t h₁ h₂
+  have ge {v} {t : WithTop G} (h₁ : t ≤ E v) (h₂ : t ≤ E u) : t ≤ E' v := by
     rcases hE.eq v with h' | ⟨h₀, h'⟩ | ⟨j, -, -, -, h'⟩ <;> rw [h']
-    · exact h₁
-    · exact h₂.trans (le_add_of_nonneg_right h₀)
-    · exact h₂.trans (le_add_of_nonneg_right (by exact_mod_cast hl j))
-  have le : ∀ {v}, seen v ∨ v = u → E v ≤ E u := by
-    rintro v (hv | rfl)
-    exacts [h.le hv hu, le_rfl]
-  have same : ∀ {v}, seen v ∨ v = u → E' v = E v := fun {v} hv =>
-    le_antisymm (hE.le v) (ge le_rfl (le hv))
+    exacts [h₁, h₂.trans (le_add_of_nonneg_right h₀),
+      h₂.trans (le_add_of_nonneg_right (by exact_mod_cast hl j))]
+  have le {v} (hv : seen v ∨ v = u) : E v ≤ E u := hv.elim (h.le · hu) (· ▸ le_rfl)
+  have same {v} (hv : seen v ∨ v = u) : E' v = E v := le_antisymm (hE.le v) (ge le_rfl (le hv))
   obtain ⟨d, hd⟩ := WithTop.ne_top_iff_exists.mp (hneg.trans_le le_top).ne
-  have hd0 : d < 0 := by rw [← hd] at hneg; exact_mod_cast hneg
+  have hd0 : d < 0 := by exact_mod_cast hd.symm ▸ hneg
   refine ⟨fun {v w} hw => ?_, fun hs hv => (hE.le _).trans (h.ordinary hs hv),
-    fun hs => (hE.le _).trans (h.upper hs), fun hv => ?_, ?_, fun {v y} hv hy => ?_,
-    fun {j} hv hj => ?_, fun {v y} hv hy => ?_⟩
-  · rcases hE.eq v with h' | ⟨h₀, h'⟩ | ⟨j, rfl, rfl, hj, h'⟩ <;> rw [h'] at hw
-    · exact h.sound hw
-    · rw [← hd] at hw
-      obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp hw
-      obtain rfl := WithTop.coe_injective ha
-      rw [add_comm]
-      exact (hO.sound hb.symm).comp (h.sound hd.symm) (by simp)
-    · rw [← hd] at hw
-      obtain rfl : d + N.lower j = w := by exact_mod_cast hw
-      rw [add_comm]
-      exact (h.sound hd.symm).lower hd0 (fun k hk h => hj (by rw [hk, hN h])) (by simp)
-  · rw [same hv]
-    rcases hv with hv | rfl
-    exacts [h.neg hv, hneg]
-  · rintro v (hv | rfl)
-    exacts [h.done hv, hdone]
-  · rw [same hv]
-    rcases hv with hv | rfl
-    exacts [(hE.le _).trans (h.extend hv hy), hE.extend hy]
-  · rw [same hv]
-    rcases hv with hv | hv
-    · exact (hE.le _).trans (h.lower hv hj)
-    · rw [hv]; exact hE.lower hv hj
-  · rw [same hv]
-    obtain ⟨hy, -⟩ := not_or.mp hy
-    exact ge ((le hv).trans (hmin y hy)) (le hv)
+    fun hs => (hE.le _).trans (h.upper hs),
+    fun hv => same hv ▸ hv.elim h.neg (· ▸ hneg),
+    fun hv => hv.elim h.done (· ▸ hdone),
+    fun {v y} hv hy => match hv with
+      | .inl hv => same (.inl hv) ▸ (hE.le _).trans (h.extend hv hy)
+      | .inr rfl => same (.inr rfl) ▸ hE.extend hy,
+    fun {j} hv hj => match hv with
+      | .inl hv => same (.inl hv) ▸ (hE.le _).trans (h.lower hv hj)
+      | .inr hv => same (.inr hv) ▸ hv ▸ hE.lower hv hj,
+    fun {v y} hv hy => same hv ▸ ge ((le hv).trans (hmin y (not_or.mp hy).1)) (le hv)⟩
+  rcases hE.eq v with h' | ⟨-, h'⟩ | ⟨j, rfl, rfl, hj, h'⟩ <;> rw [h'] at hw
+  · exact h.sound hw
+  · rw [← hd] at hw
+    obtain ⟨a, b, ha, hb, rfl⟩ := WithTop.add_eq_coe.mp hw
+    obtain rfl := WithTop.coe_injective ha.symm
+    exact add_comm b d ▸ (hO.sound hb.symm).comp (h.sound hd.symm) (by simp)
+  · rw [← hd] at hw
+    obtain rfl : d + N.lower j = w := by exact_mod_cast hw
+    exact add_comm (N.lower j) d ▸
+      (h.sound hd.symm).lower hd0 (fun k hk h => hj (by rw [hk, hN h])) (by simp)
 
 /-! ### Between searches -/
 
@@ -218,46 +205,34 @@ theorem SearchProgress.finish_search [DecidableEq V] [DecidableEq K]
     (hO : ∀ u y, O' u y = if y = x ∧ 0 ≤ E u then min (O u y) (E u) else O u y) :
     N.SearchProgress O' done (fun y t => fin y t ∨ y = x ∧ t = s)
       (fun y t => if y = x ∧ t = s then E else D y t) rank := by
-  have hle : ∀ u y, O' u y ≤ O u y := fun u y => by
-    rw [hO]; split_ifs; exacts [min_le_left _ _, le_rfl]
-  have hneg : ∀ {u y}, O' u y < 0 → O' u y = O u y := by
-    intro u y hu
+  have hle u y : O' u y ≤ O u y := (hO u y).le.trans (by split_ifs <;> simp)
+  have hneg {u y} (hu : O' u y < 0) : O' u y = O u y := by
     rw [hO] at hu ⊢
     split_ifs at hu ⊢ with h'
-    · rcases min_choice (O u y) (E u) with h'' | h'' <;> rw [h''] at hu ⊢
-      exact absurd hu (not_lt.mpr h'.2)
-    · rfl
-  have hsame : ∀ {u y}, done y → O' u y = O u y := by
-    intro u y hy
-    rw [hO, ite_eq_right]
-    rintro ⟨rfl, -⟩
-    exact hx hy
-  have hseen : ∀ {u}, E u < 0 → seen u := fun {u} hu => by
-    by_contra h'
-    exact absurd hu (not_lt.mpr (hover u h'))
-  constructor
-  · exact fun u v => (hle u v).trans (h.req_le u v)
+    exacts [(min_choice _ _).elim id fun e => absurd (e ▸ hu) h'.2.not_gt, rfl]
+  have hsame {u y} (hy : done y) : O' u y = O u y :=
+    (hO u y).trans (ite_eq_right fun ⟨e, _⟩ => hx (e ▸ hy))
+  have hseen {u} (hu : E u < 0) : seen u := by_contra fun h' => hu.not_ge (hover u h')
+  refine ⟨fun u v => (hle u v).trans (h.req_le u v), ?_,
+    fun hy => hy.elim h.act_eq fun ⟨hx', ht⟩ => hx' ▸ hs _ ht.symm, ?_, ?_, ?_, ?_, ?_, ?_,
+    fun hy ht => .inl (h.fin_of_done hy ht), ?_⟩
   · intro u y w hw
     rw [hO] at hw
     split_ifs at hw with h'
     · obtain ⟨rfl, h0⟩ := h'
       rcases min_choice (O u y) (E u) with h' | h' <;> rw [h'] at hw
       · exact h.sound hw
-      · have hg := hE.sound hw
-        cases s with
-        | none => exact hg
+      · cases s with
+        | none => exact hE.sound hw
         | some k =>
-          exact hg.unlabel ((neg_nonpos.mpr (hl k)).trans (by rw [hw] at h0; exact_mod_cast h0))
+          exact (hE.sound hw).unlabel
+            ((neg_nonpos.mpr (hl k)).trans (by exact_mod_cast hw ▸ h0))
     · exact h.sound hw
-  · rintro y k (hy | ⟨rfl, hy⟩)
-    exacts [h.act_eq hy, hs k hy.symm]
   · intro u y hy hu
-    have hu' := hneg hu
-    rw [hu'] at hu ⊢
+    have hEq := hneg hu
+    rw [hEq] at hu ⊢
     split_ifs with h'
-    · obtain ⟨rfl, h'⟩ := h'
-      exact hE.ordinary h'.symm hu
-    · exact h.ordinary (hy.resolve_right h') hu
+    exacts [h'.1 ▸ hE.ordinary h'.2.symm (h'.1 ▸ hu), h.ordinary (hy.resolve_right h') hu]
   · intro y k hy
     split_ifs with h'
     exacts [hE.upper h'.2.symm, h.upper (hy.resolve_right h')]
@@ -266,28 +241,21 @@ theorem SearchProgress.finish_search [DecidableEq V] [DecidableEq K]
     exacts [hE.done (hseen hu), h.done_of_neg (hy.resolve_right h') hu]
   · intro y t u v hy hu hv
     split_ifs at hu ⊢ with h'
-    · have hu := hseen hu
-      rw [hsame (hE.done hu)] at hv ⊢
-      exact hE.extend hu hv
-    · replace hy := hy.resolve_right h'
-      rw [hsame (h.done_of_neg hy hu)] at hv ⊢
-      exact h.extend hy hu hv
+    · rw [hsame (hE.done (hseen hu))] at hv ⊢
+      exact hE.extend (hseen hu) hv
+    · rw [hsame (h.done_of_neg (hy.resolve_right h') hu)] at hv ⊢
+      exact h.extend (hy.resolve_right h') hu hv
   · intro y t j hy hu hj
     split_ifs at hu ⊢ with h'
-    · exact hE.lower (hseen hu) (h'.2 ▸ hj)
-    · exact h.lower (hy.resolve_right h') hu hj
+    exacts [hE.lower (hseen hu) (h'.2 ▸ hj), h.lower (hy.resolve_right h') hu hj]
   · intro y t u hy hu
     split_ifs at hu ⊢ with h'
     · rw [hO, ite_eq_left ⟨h'.1, hu⟩]
       exact min_le_right _ _
     · exact (hle u y).trans (h.save (hy.resolve_right h') hu)
-  · exact fun hy ht => .inl (h.fin_of_done hy ht)
   · intro y t u hy ht hu
-    have h' : ¬ (y = x ∧ t = s) := by
-      rintro ⟨rfl, -⟩
-      exact hx hy
-    rw [ite_eq_right h'] at hu
-    exact h.rank_lt hy (ht.resolve_right h') hu
+    have h' : ¬ (y = x ∧ t = s) := fun ⟨e, _⟩ => hx (e ▸ hy)
+    exact h.rank_lt hy (ht.resolve_right h') (by simpa [h'] using hu)
 
 omit [IsOrderedAddMonoid G] in
 /-- A time-point is finished when all its searches are. -/
@@ -304,9 +272,7 @@ theorem SearchProgress.finish [Fintype V] [DecidableEq V] (h : N.SearchProgress 
   extend := h.extend
   lower := h.lower
   save := h.save
-  fin_of_done {y s} hy hs := by
-    rcases hy with hy | rfl
-    exacts [h.fin_of_done hy hs, hf s hs]
+  fin_of_done {y s} hy hs := hy.elim (h.fin_of_done · hs) fun h' => h' ▸ hf _ (h' ▸ hs)
   rank_lt {y s u} hy hs hu := by
     have hux : u ≠ x := fun h' => hx (h' ▸ h.done_of_neg hs hu)
     rw [Function.update_of_ne hux]
@@ -320,38 +286,30 @@ theorem SearchProgress.finish [Fintype V] [DecidableEq V] (h : N.SearchProgress 
 theorem SearchProgress.not_hasSRNLoop (h : N.SearchProgress O done fin D rank)
     (hl : ∀ k, 0 ≤ N.lower k) (hd : ∀ x, done x) : ¬ N.HasSRNLoop .instantaneous := by
   classical
-  have hf {x s} : (∀ k, s = some k → N.act k = x) → fin x s := h.fin_of_done (hd x)
-  have key : ∀ {x s u}, (if fin x s then D x s else fun _ => ⊤) u < 0 → fin x s := by
-    intro x s u hu
-    by_contra h'
-    simp [h'] at hu
+  have key {x s u} (hu : (if fin x s then D x s else fun _ => ⊤) u < 0) : fin x s :=
+    by_contra fun h' => by simp [h'] at hu
   refine SearchCertificate.not_hasSRNLoop (O := O) (rank := rank)
-    (D := fun x s => if fin x s then D x s else fun _ => ⊤) ?_ hl
-  constructor
-  · exact h.req_le
-  · intro u x hu
-    have := hf (x := x) (s := none) (by simp)
-    simpa [this] using h.ordinary this hu
-  · intro k
-    have := hf (x := N.act k) (s := some k) (by simp)
-    simpa [this] using h.upper this
-  · exact fun hu => h.act_eq (key hu)
-  · intro x s u v hu hv
-    have := key hu
-    simp only [this, ite_true] at hu ⊢
-    exact h.extend this hu hv
-  · intro x s j hu hj
-    have := key hu
-    simp only [this, ite_true] at hu ⊢
-    exact h.lower this hu hj
-  · intro x s u hu
-    by_cases h' : fin x s
-    · simp only [h', ite_true] at hu ⊢
-      exact h.save h' hu
-    · simp [h']
-  · intro x s u hu
-    have := key hu
-    simp only [this, ite_true] at hu
-    exact h.rank_lt (hd x) this hu
+    (D := fun x s => if fin x s then D x s else fun _ => ⊤)
+    { req_le := h.req_le
+      ordinary := fun {u x} hu => by
+        have hf := h.fin_of_done (hd x) (s := none) (by simp)
+        simpa [hf] using h.ordinary hf hu
+      upper := fun k => by
+        have hf := h.fin_of_done (hd (N.act k)) (s := some k) (by simp)
+        simpa [hf] using h.upper hf
+      act_eq := fun hu => h.act_eq (key hu)
+      extend := fun hu hv => by
+        have hf := key hu
+        simpa [hf] using h.extend hf (by simpa [hf] using hu) hv
+      lower := fun hu hj => by
+        have hf := key hu
+        simpa [hf] using h.lower hf (by simpa [hf] using hu) hj
+      save := fun {x s u} hu => by
+        by_cases hf : fin x s
+        · simpa [hf] using h.save hf (by simpa [hf] using hu)
+        · simp [hf]
+      rank_lt := fun {x s u} hu => by
+        have hf := key hu
+        exact h.rank_lt (hd x) hf (by simpa [hf] using hu) } hl
 
 end Cslib.Algorithms.TemporalNetworks.STNU
