@@ -67,6 +67,14 @@ No `CslibFrontierResults/` entry is claimed.
   rounding and scalar LWE odd-mask modulus switching.
 * `Cslib.Crypto.RLWE.TFHE.autPBS`, `Cslib.Crypto.RLWE.TFHE.autPBSNoiseBound`: end-to-end
   automorphic programmable bootstrapping and its input-independent worst-case noise bound.
+* `Cslib.Crypto.RLWE.TFHE.countEq`, `Cslib.Crypto.RLWE.TFHE.bucketSum`,
+  `Cslib.Crypto.RLWE.TFHE.mulBucket`: bucket cardinality, weighted sum, and RGSW bucket
+  accumulation helper.
+* `Cslib.Crypto.RLWE.TFHE.polyToVec`, `Cslib.Crypto.RLWE.TFHE.vecToPoly`,
+  `Cslib.Crypto.RLWE.TFHE.vecToCt`, `Cslib.Crypto.RLWE.TFHE.negacyclicMulVec`,
+  `Cslib.Crypto.RLWE.TFHE.galoisAutomorphVec`, `Cslib.Crypto.RLWE.TFHE.kskToVec`,
+  `Cslib.Crypto.RLWE.TFHE.automorphKeySwitchVec`, `Cslib.Crypto.RLWE.TFHE.mulBucketVec`:
+  shared materialized `Vector`-backed helpers for automorphic blind rotation implementations.
 
 ## Main results
 
@@ -80,6 +88,19 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.TFHE.phase_autPBS`, `Cslib.Crypto.RLWE.TFHE.autPBS_correct`,
   `Cslib.Crypto.RLWE.TFHE.autPBS_decode_correct`: raw phase identity, LUT evaluation correctness
   with input-independent noise `≤ autPBSNoiseBound`, and rounded `ZMod.modulusSwitch p` decoding.
+* `Cslib.Crypto.RLWE.TFHE.negTarget_inj`, `Cslib.Crypto.RLWE.TFHE.posTarget_inj`,
+  `Cslib.Crypto.RLWE.TFHE.negTarget_ne_posTarget`, `Cslib.Crypto.RLWE.TFHE.sum_coset_buckets`,
+  `Cslib.Crypto.RLWE.TFHE.sum_countEq_cosets`, `Cslib.Crypto.RLWE.TFHE.phase_mulBucket`,
+  `Cslib.Crypto.RLWE.TFHE.phase_automorphStep`,
+  `Cslib.Crypto.RLWE.TFHE.galoisAutomorph_five_pow_halfDim`,
+  `Cslib.Crypto.RLWE.TFHE.galoisAutomorph_conj_invol`: reusable coset-disjointness,
+  bucket-multiplication, automorphism-involution, and key-switch step lemmas.
+* `Cslib.Crypto.RLWE.TFHE.vecToPoly_polyToVec`, `Cslib.Crypto.RLWE.TFHE.vecToPoly_replicate_zero`,
+  `Cslib.Crypto.RLWE.TFHE.vecToPoly_negacyclicMulVec`,
+  `Cslib.Crypto.RLWE.TFHE.vecToPoly_galoisAutomorphVec`,
+  `Cslib.Crypto.RLWE.TFHE.vecToCt_automorphKeySwitchVec`,
+  `Cslib.Crypto.RLWE.TFHE.vecToCt_mulBucketVec`: correctness lemmas relating the shared
+  `Vector`-backed helpers to their polynomial specifications.
 
 ## References
 
@@ -142,14 +163,17 @@ entries are multiplied in across both cosets. -/
   autBRNoiseBound m b_g ℓ_g B_rgsw b_ak ℓ_ak B_ak n +
     2 ^ m * ℓ_ks * (2 ^ b_ks - 1) * B_lweks
 
-private def countEq {α : Type*} [DecidableEq α] {n : ℕ} (a : Fin n → α) (target : α) : ℕ :=
+/-- Number of indices `i : Fin n` satisfying `a i = target`. -/
+@[expose] def countEq {α : Type*} [DecidableEq α] {n : ℕ} (a : Fin n → α) (target : α) : ℕ :=
   (Finset.univ.filter fun i : Fin n => a i = target).card
 
-private def bucketSum {m n : ℕ} (a : Fin n → ZMod (2 * 2 ^ m)) (s_in : Fin n → ℤ)
+/-- Sum of secret entries `s_in i` (cast to `ZMod (2 * 2 ^ m)`) over indices with `a i = target`. -/
+@[expose] def bucketSum {m n : ℕ} (a : Fin n → ZMod (2 * 2 ^ m)) (s_in : Fin n → ℤ)
     (target : ZMod (2 * 2 ^ m)) : ZMod (2 * 2 ^ m) :=
   ∑ i : Fin n, if a i = target then (s_in i : ZMod (2 * 2 ^ m)) else 0
 
-private def mulBucket {m q ℓ_g n : ℕ} (b_g : ℕ)
+/-- Accumulate RGSW external products for all indices `i` with `a i = target` onto `acc`. -/
+@[expose] def mulBucket {m q ℓ_g n : ℕ} (b_g : ℕ)
     (bk : Fin n → RGSWCiphertext (2 ^ m) q ℓ_g)
     (a : Fin n → ZMod (2 * 2 ^ m)) (target : ZMod (2 * 2 ^ m))
     (acc : Ciphertext (2 ^ m) q) : Ciphertext (2 ^ m) q :=
@@ -192,18 +216,22 @@ def autBlindRotate {m q ℓ_g ℓ_ak n : ℕ} (b_g b_ak : ℕ)
 
 /-! ### 1b. Materialized `Vector`-Backed Implementation of `autBlindRotate` -/
 
-private def polyToVec {R : Type*} {d : ℕ} (p : Negacyclic R d) : Vector R d :=
+/-- Materialize a `Negacyclic` polynomial into a coefficient `Vector`. -/
+def polyToVec {R : Type*} {d : ℕ} (p : Negacyclic R d) : Vector R d :=
   Vector.ofFn p.coeffs
 
-private def vecToPoly {R : Type*} {d : ℕ} (v : Vector R d) : Negacyclic R d :=
+/-- Reconstruct a `Negacyclic` polynomial from a coefficient `Vector`. -/
+def vecToPoly {R : Type*} {d : ℕ} (v : Vector R d) : Negacyclic R d :=
   Negacyclic.ofCoeffs fun i => v[i.val]
 
-private theorem vecToPoly_polyToVec {R : Type*} {d : ℕ} (p : Negacyclic R d) :
+/-- Round-trip identity `vecToPoly (polyToVec p) = p`. -/
+theorem vecToPoly_polyToVec {R : Type*} {d : ℕ} (p : Negacyclic R d) :
     vecToPoly (polyToVec p) = p := by
   ext i
   simp only [vecToPoly, polyToVec, Negacyclic.coeffs_ofCoeffs, Vector.getElem_ofFn]
 
-private theorem vecToPoly_replicate_zero {R : Type*} [Zero R] {d : ℕ} :
+/-- Reconstructing a zero-replicated `Vector` yields the zero polynomial. -/
+theorem vecToPoly_replicate_zero {R : Type*} [Zero R] {d : ℕ} :
     vecToPoly (Vector.replicate d (0 : R)) = 0 := by
   ext i
   simp only [vecToPoly, Vector.getElem_replicate, Negacyclic.coeffs_ofCoeffs,
@@ -213,7 +241,8 @@ private def ctToVec {d q : ℕ} (ct : Ciphertext d q) :
     Vector (ZMod q) d × Vector (ZMod q) d :=
   (polyToVec ct.mask, polyToVec ct.body)
 
-private def vecToCt {d q : ℕ} (v : Vector (ZMod q) d × Vector (ZMod q) d) : Ciphertext d q :=
+/-- Reconstruct an RLWE ciphertext from a pair of coefficient `Vector`s. -/
+@[expose] def vecToCt {d q : ℕ} (v : Vector (ZMod q) d × Vector (ZMod q) d) : Ciphertext d q :=
   ⟨vecToPoly v.1, vecToPoly v.2⟩
 
 private def vecAdd {d q : ℕ} (a b : Vector (ZMod q) d) : Vector (ZMod q) d :=
@@ -243,20 +272,23 @@ private theorem vecToPoly_vecNeg {d q : ℕ} (a : Vector (ZMod q) d) :
   simp only [vecToPoly, vecNeg, Negacyclic.coeffs_ofCoeffs, Vector.getElem_ofFn,
     Negacyclic.coeffs_neg, Pi.neg_apply]
 
-private def negacyclicMulVec {d q : ℕ} (a b : Vector (ZMod q) d) : Vector (ZMod q) d :=
+/-- Materialized negacyclic polynomial multiplication over `Vector (ZMod q) d`. -/
+def negacyclicMulVec {d q : ℕ} (a b : Vector (ZMod q) d) : Vector (ZMod q) d :=
   Vector.ofFn fun i : Fin d =>
     Fin.foldl d (fun acc j =>
       acc + (if h : j.val ≤ i.val then a[i.val - j.val]'(by omega)
         else -a[d + i.val - j.val]'(by omega)) * b[j.val]) 0
 
-private theorem vecToPoly_negacyclicMulVec {d q : ℕ} (a b : Vector (ZMod q) d) :
+/-- `negacyclicMulVec` matches multiplication in `Negacyclic (ZMod q) d`. -/
+theorem vecToPoly_negacyclicMulVec {d q : ℕ} (a b : Vector (ZMod q) d) :
     vecToPoly (negacyclicMulVec a b) = vecToPoly a * vecToPoly b := by
   ext i
   simp only [vecToPoly, negacyclicMulVec, Negacyclic.coeffs_ofCoeffs, Vector.getElem_ofFn,
     Cslib.ForMathlib.Fin.foldl_add, zero_add, Negacyclic.coeffs_mul, negacyclicMul,
     Matrix.mulVec, dotProduct, rotMatrix, Matrix.of_apply]
 
-private def galoisAutomorphVec {d q : ℕ} (hd : 0 < d) (k : ℕ)
+/-- Materialized Galois automorphism `τ_k` over `Vector (ZMod q) d`. -/
+def galoisAutomorphVec {d q : ℕ} (hd : 0 < d) (k : ℕ)
     (a : Vector (ZMod q) d) : Vector (ZMod q) d :=
   Fin.foldl d (fun acc j =>
     let e := j.val * k
@@ -265,7 +297,8 @@ private def galoisAutomorphVec {d q : ℕ} (hd : 0 < d) (k : ℕ)
     let term := if (e / d) % 2 = 0 then a[j.val] else -a[j.val]
     acc.set idx (acc[idx] + term) hidx) (Vector.replicate d 0)
 
-private theorem vecToPoly_galoisAutomorphVec {d q : ℕ} (hd : 0 < d) (k : ℕ) (hk : Odd k)
+/-- `galoisAutomorphVec` matches `galoisAutomorph` for odd `k`. -/
+theorem vecToPoly_galoisAutomorphVec {d q : ℕ} (hd : 0 < d) (k : ℕ) (hk : Odd k)
     (a : Vector (ZMod q) d) :
     vecToPoly (galoisAutomorphVec hd k a) = galoisAutomorph k hk (vecToPoly a) := by
   have hfold (t : ℕ) (ht : t ≤ d) (i : Fin d) :
@@ -308,7 +341,8 @@ private theorem vecToPoly_polyDecompDigitVec {d q ℓ : ℕ} (b : ℕ) (a : Vect
   simp only [vecToPoly, polyDecompDigitVec, castPoly, coeffs_mapPoly, coeffs_polyDecomp,
     Negacyclic.coeffs_ofCoeffs, Vector.getElem_ofFn, Int.coe_castRingHom, Int.cast_natCast]
 
-private def kskToVec {d q ℓ : ℕ} (ksk : KeySwitchKey d q ℓ) :
+/-- Materialize an RLWE key-switching key as a `Vector` of coefficient-`Vector` pairs. -/
+def kskToVec {d q ℓ : ℕ} (ksk : KeySwitchKey d q ℓ) :
     Vector (Vector (ZMod q) d × Vector (ZMod q) d) ℓ :=
   Vector.ofFn fun j => ctToVec (ksk.entries j)
 
@@ -370,12 +404,14 @@ private theorem vecToCt_keySwitchVec {d q ℓ : ℕ} (b : ℕ) (ksk : KeySwitchK
   simp only [keySwitchVec, kskToVec, vecToCt, vecToPoly_vecNeg, vecToPoly_vecSub, hs.1, hs.2,
     keySwitch, keySwitchWith]
 
-private def automorphKeySwitchVec {d q ℓ : ℕ} (hd : 0 < d) (b : ℕ) (k : ℕ)
+/-- Materialized automorphism key-switch over `Vector (ZMod q) d` ciphertext pairs. -/
+def automorphKeySwitchVec {d q ℓ : ℕ} (hd : 0 < d) (b : ℕ) (k : ℕ)
     (ksk : Vector (Vector (ZMod q) d × Vector (ZMod q) d) ℓ)
     (ct : Vector (ZMod q) d × Vector (ZMod q) d) : Vector (ZMod q) d × Vector (ZMod q) d :=
   keySwitchVec b ksk (galoisAutomorphVec hd k ct.1, galoisAutomorphVec hd k ct.2)
 
-private theorem vecToCt_automorphKeySwitchVec {d q ℓ : ℕ} (hd : 0 < d) (b : ℕ)
+/-- `automorphKeySwitchVec` matches `automorphKeySwitch` for odd `k`. -/
+theorem vecToCt_automorphKeySwitchVec {d q ℓ : ℕ} (hd : 0 < d) (b : ℕ)
     (k : ℕ) (hk : Odd k) (ksk : KeySwitchKey d q ℓ)
     (ct : Vector (ZMod q) d × Vector (ZMod q) d) :
     vecToCt (automorphKeySwitchVec hd b k (kskToVec ksk) ct) =
@@ -402,7 +438,8 @@ private theorem vecToCt_rgswExternalProductVec {d q ℓ : ℕ} (b : ℕ) (C : RG
   simp only [rgswExternalProductVec, rgswToVec, vecToCt, vecToPoly_vecAdd, hs₀.1, hs₀.2,
     hs₁.1, hs₁.2, rgswExternalProduct_eq]
 
-private def mulBucketVec {m q ℓ_g n : ℕ} (b_g : ℕ)
+/-- Materialized RGSW bucket accumulation over `Vector (ZMod q) (2 ^ m)` ciphertext pairs. -/
+def mulBucketVec {m q ℓ_g n : ℕ} (b_g : ℕ)
     (bk : Fin n → RGSWCiphertext (2 ^ m) q ℓ_g)
     (aVec : Vector (ZMod (2 * 2 ^ m)) n) (target : ZMod (2 * 2 ^ m))
     (acc : Vector (ZMod q) (2 ^ m) × Vector (ZMod q) (2 ^ m)) :
@@ -412,7 +449,8 @@ private def mulBucketVec {m q ℓ_g n : ℕ} (b_g : ℕ)
       if aVec[i.val] = target then rgswExternalProductVec b_g (rgswToVec (bk i)) c else c)
     acc
 
-private theorem vecToCt_mulBucketVec {m q ℓ_g n : ℕ} (b_g : ℕ)
+/-- `mulBucketVec` matches `mulBucket`. -/
+theorem vecToCt_mulBucketVec {m q ℓ_g n : ℕ} (b_g : ℕ)
     (bk : Fin n → RGSWCiphertext (2 ^ m) q ℓ_g)
     (a : Fin n → ZMod (2 * 2 ^ m)) (target : ZMod (2 * 2 ^ m))
     (acc : Vector (ZMod q) (2 ^ m) × Vector (ZMod q) (2 ^ m)) :
@@ -592,7 +630,7 @@ private theorem odd_of_eq_sign_five_pow {m : ℕ} (s : Fin 2) (e : ℕ)
     Nat.mod_mod_of_dvd _ (⟨2 ^ m, rfl⟩ : 2 ∣ 2 * 2 ^ m)]
   exact Nat.odd_iff.mp hk
 
-private theorem negTarget_inj {m : ℕ} (hm : 1 ≤ m) {r₁ r₂ : Fin (2 ^ m / 2)}
+theorem negTarget_inj {m : ℕ} (hm : 1 ≤ m) {r₁ r₂ : Fin (2 ^ m / 2)}
     (heq : -((5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - r₁.val)) =
       -((5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - r₂.val))) :
     r₁ = r₂ := by
@@ -607,7 +645,7 @@ private theorem negTarget_inj {m : ℕ} (hm : 1 ≤ m) {r₁ r₂ : Fin (2 ^ m /
   have hval := five_pow_inj hm (by split_ifs <;> omega) (by split_ifs <;> omega) h5
   exact Fin.ext (by split_ifs at hval <;> omega)
 
-private theorem posTarget_inj {m : ℕ} (hm : 1 ≤ m) {r₁ r₂ : Fin (2 ^ m / 2)}
+theorem posTarget_inj {m : ℕ} (hm : 1 ≤ m) {r₁ r₂ : Fin (2 ^ m / 2)}
     (heq : (5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - 1 - r₁.val) =
       (5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - 1 - r₂.val)) :
     r₁ = r₂ := by
@@ -642,7 +680,7 @@ private theorem odd_iff_in_cosets {m : ℕ} (hm : 1 ≤ m) (x : ZMod (2 * 2 ^ m)
     · exact odd_of_eq_sign_five_pow 1 (2 ^ m / 2 - r.val) (by simpa using hr)
     · exact odd_of_eq_sign_five_pow 0 (2 ^ m / 2 - 1 - r.val) (by simpa using hr)
 
-private theorem negTarget_ne_posTarget {m : ℕ} (hm : 1 ≤ m) (r₁ r₂ : Fin (2 ^ m / 2)) :
+theorem negTarget_ne_posTarget {m : ℕ} (hm : 1 ≤ m) (r₁ r₂ : Fin (2 ^ m / 2)) :
     -((5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - r₁.val)) ≠
       (5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - 1 - r₂.val) := by
   have hred : (5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - r₁.val) =
@@ -694,7 +732,7 @@ private theorem sum_coset_partition {m n : ℕ} {M : Type*} [AddCommMonoid M] (h
           simp [hne],
       add_zero]
 
-private theorem sum_coset_buckets {m n : ℕ} (hm : 1 ≤ m)
+theorem sum_coset_buckets {m n : ℕ} (hm : 1 ≤ m)
     (a : Fin n → ZMod (2 * 2 ^ m)) (s_in : Fin n → ℤ)
     (ha : ∀ i, a i = 0 ∨ Odd (a i).val) :
     (∑ r : Fin (2 ^ m / 2),
@@ -716,7 +754,7 @@ private theorem sum_coset_buckets {m n : ℕ} (hm : 1 ≤ m)
   · simp [h0]
   · simp [hodd]
 
-private theorem sum_countEq_cosets {m n : ℕ} (hm : 1 ≤ m) (a : Fin n → ZMod (2 * 2 ^ m)) :
+theorem sum_countEq_cosets {m n : ℕ} (hm : 1 ≤ m) (a : Fin n → ZMod (2 * 2 ^ m)) :
     (∑ r : Fin (2 ^ m / 2), countEq a (-((5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - r.val)))) +
       (∑ r : Fin (2 ^ m / 2), countEq a ((5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2 - 1 - r.val))) =
       countOdd a := by
@@ -728,7 +766,7 @@ private theorem sum_countEq_cosets {m n : ℕ} (hm : 1 ≤ m) (a : Fin n → ZMo
 
 /-! ### 3. Blind Rotation Phase and Noise Proofs -/
 
-private theorem phase_mulBucket {m q ℓ_g n : ℕ} [NeZero q]
+theorem phase_mulBucket {m q ℓ_g n : ℕ} [NeZero q]
     (b_g B_rgsw : ℕ) (hq_g : q ≤ 2 ^ (ℓ_g * b_g))
     (S : Negacyclic (ZMod q) (2 ^ m)) (s_in : Fin n → ℤ)
     (bk : Fin n → RGSWCiphertext (2 ^ m) q ℓ_g)
@@ -791,7 +829,7 @@ private theorem phase_mulBucket {m q ℓ_g n : ℕ} [NeZero q]
         by simpa only [hfold, hsum, ite_eq_right hm, add_zero] using hprev_ph,
         fun i => by simpa only [hcnt, ite_eq_right hm, add_zero] using hprev_bd i⟩
 
-private theorem phase_automorphStep {m q ℓ_ak : ℕ} [NeZero q]
+theorem phase_automorphStep {m q ℓ_ak : ℕ} [NeZero q]
     (b_ak B_ak : ℕ) (hq_ak : q ≤ 2 ^ (ℓ_ak * b_ak))
     (k : ℕ) (hk : Odd k) (S : Negacyclic (ZMod q) (2 ^ m))
     (ak : KeySwitchKey (2 ^ m) q ℓ_ak) (e_ak : Fin ℓ_ak → Negacyclic ℤ (2 ^ m))
@@ -823,7 +861,7 @@ private theorem galoisAutomorph_five_step {m q : ℕ} (k : ℕ) (p : Negacyclic 
   rw [galoisAutomorph_comp]
   exact galoisAutomorph_congr _ _ (by rw [pow_succ']) _
 
-private theorem galoisAutomorph_five_pow_halfDim {m q : ℕ} (hm : 1 ≤ m)
+theorem galoisAutomorph_five_pow_halfDim {m q : ℕ} (hm : 1 ≤ m)
     (p : Negacyclic (ZMod q) (2 ^ m)) :
     galoisAutomorph (5 ^ (2 ^ m / 2)) odd_five.pow p = p := by
   have : NeZero (2 * 2 ^ m) := ⟨by positivity⟩
@@ -834,6 +872,26 @@ private theorem galoisAutomorph_five_pow_halfDim {m q : ℕ} (hm : 1 ≤ m)
       by simp, ZMod.val_natCast, ZMod.val_one,
       ← Nat.mod_eq_of_lt (Fact.out (p := 1 < 2 * 2 ^ m))] at hv
     exact hv
+  exact (galoisAutomorph_congr _ odd_one hmod _).trans (galoisAutomorph_one _)
+
+/-- Conjugation automorphism `τ_{2 * 2 ^ m - 1}` is an involution on `Negacyclic (ZMod q) (2 ^ m)`.
+-/
+theorem galoisAutomorph_conj_invol {m q : ℕ} (p : Negacyclic (ZMod q) (2 ^ m)) :
+    galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m)
+      (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) p) = p := by
+  have : NeZero (2 * 2 ^ m) := ⟨by positivity⟩
+  have hgt : 1 < 2 * 2 ^ m := by
+    have := Nat.two_pow_pos m
+    omega
+  have : Fact (1 < 2 * 2 ^ m) := ⟨hgt⟩
+  have hmod : ((2 * 2 ^ m - 1) * (2 * 2 ^ m - 1)) % (2 * 2 ^ m) = 1 % (2 * 2 ^ m) := by
+    have hsq : (((2 * 2 ^ m - 1) * (2 * 2 ^ m - 1) : ℕ) : ZMod (2 * 2 ^ m)) = 1 := by
+      rw [Nat.cast_mul, ZMod.natCast_self_sub_one]
+      ring
+    have hv := congrArg ZMod.val hsq
+    rw [ZMod.val_natCast, ZMod.val_one, ← Nat.mod_eq_of_lt hgt] at hv
+    simpa only [Nat.mod_eq_of_lt hgt] using hv
+  rw [galoisAutomorph_comp]
   exact (galoisAutomorph_congr _ odd_one hmod _).trans (galoisAutomorph_one _)
 
 private theorem phase_negCosetWalk {m q ℓ_g ℓ_ak n : ℕ} [NeZero q] (hm : 1 ≤ m)
@@ -1023,20 +1081,7 @@ theorem phase_autBlindRotate {m q ℓ_g ℓ_ak n : ℕ} [NeZero q] (hm : 1 ≤ m
     e₀ e₁ e₅ e_neg habk he₀ he₁ he₅ a tv
   obtain ⟨e₂, hph₂, hbd₂⟩ := phase_automorphStep b_ak B_ak hq_ak (2 * 2 ^ m - 1)
     (odd_two_mul_two_pow_sub_one m) S abk.akNeg e_neg habk.2.2 he_neg _ _ _ e₁' _ hph₁ hbd₁
-  have hinv_tv : galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m)
-      (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) tv) = tv := by
-    have : NeZero (2 * 2 ^ m) := ⟨by positivity⟩
-    have : Fact (1 < 2 * 2 ^ m) := ⟨by have := Nat.two_pow_pos m; omega⟩
-    have hmod : ((2 * 2 ^ m - 1) * (2 * 2 ^ m - 1)) % (2 * 2 ^ m) = 1 % (2 * 2 ^ m) := by
-      have hsq : (((2 * 2 ^ m - 1) * (2 * 2 ^ m - 1) : ℕ) : ZMod (2 * 2 ^ m)) = 1 := by
-        rw [Nat.cast_mul, ZMod.natCast_self_sub_one]; ring
-      have hv := congrArg ZMod.val hsq
-      rw [ZMod.val_natCast, ZMod.val_one] at hv
-      have h1mod : 1 % (2 * 2 ^ m) = 1 := Nat.mod_eq_of_lt (Fact.out (p := 1 < 2 * 2 ^ m))
-      exact hv.trans h1mod.symm
-    rw [galoisAutomorph_comp]
-    exact (galoisAutomorph_congr _ odd_one hmod _).trans (galoisAutomorph_one _)
-  rw [hinv_tv, ZMod.natCast_self_sub_one] at hph₂
+  rw [galoisAutomorph_conj_invol tv, ZMod.natCast_self_sub_one] at hph₂
   obtain ⟨e₃, hph₃, hbd₃⟩ := phase_posCosetWalk hm b_g b_ak B_rgsw B_ak hq_g hq_ak S s_in abk
     e₀ e₁ e₅ e_neg habk he₀ he₁ he₅ a _ tv _ e₂ _ hph₂ hbd₂
   have hsum_eq :

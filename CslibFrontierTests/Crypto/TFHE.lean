@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
 meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.Automorphic
+meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.WindowedAutomorphic
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
 meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.SignedPBS
 import CslibFrontier.Crypto.Negligible.Basic
@@ -1028,6 +1029,66 @@ private meta def checkAutBlindRotateEvenSkip : Bool :=
   checkAutBlindRotate 4 17 4 4 2,
   checkAutPBS_m3,
   checkAutBlindRotateEvenSkip)
+
+private meta def mkTestWBK (w m q ℓ_g ℓ_ak n b_g b_ak : ℕ)
+    (S : Negacyclic (ZMod q) (2 ^ m)) (s_in : Fin n → ℤ) :
+    WindowedAutBootKey w m q ℓ_g ℓ_ak n where
+  bk i := rgswEncrypt b_g S (negacyclicMonomial (s_in i : ZMod (2 * 2 ^ m)).val)
+    (fun _ => 1 + negacyclicX) (fun _ => 1) (fun _ => 0) (fun _ => 0)
+  ak r := mkTestKSK (2 ^ m) q ℓ_ak b_ak S (galoisAutomorph (5 ^ (r.val + 1)) odd_five.pow S)
+  akNeg := mkTestKSK (2 ^ m) q ℓ_ak b_ak S
+    (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) S)
+
+private meta def checkWindowedAutMask {n : ℕ} (w m q ℓ b : ℕ) (a : Fin n → ZMod (2 * 2 ^ m)) :
+    Bool :=
+  let S : Negacyclic (ZMod q) (2 ^ m) := 1 + negacyclicX
+  let s_in : Fin n → ℤ := fun i => if i.val % 2 = 0 then 1 else -1
+  let body : ZMod (2 * 2 ^ m) := 4
+  let tv : Negacyclic (ZMod q) (2 ^ m) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod q)
+  let wbk := mkTestWBK w m q ℓ ℓ n b b S s_in
+  let ct := windowedAutBlindRotate b b wbk a body tv
+  let rot := body - ∑ i : Fin n, a i * (s_in i : ZMod (2 * 2 ^ m))
+  let expected := negacyclicMonomial (2 * 2 ^ m - rot.val) * tv
+  decide (ct.phase S = expected)
+
+private meta def checkWindowedAutPBS_m3 : ZMod 3 :=
+  let q := 16383
+  let S : Negacyclic (ZMod q) (2 ^ 3) := 1 + negacyclicX
+  let s_in : Fin 2 → ℤ := ![1, -1]
+  let wbk := mkTestWBK 2 3 q 14 14 2 1 1 S s_in
+  let ksk : LWEKeySwitchKey (2 ^ 3) 2 q 14 :=
+    ⟨fun j r => ⟨![1, 1], (![1, 1] : Fin 2 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      (2 ^ (r.val * 1) : ZMod q) * S.coeffs j + (1 : ℤ)⟩⟩
+  let f : ZMod (2 * 2 ^ 3) → ZMod q := fun k => if k.val < 8 then 5461 else -5461
+  let ct_in : LWECiphertext 2 q :=
+    ⟨![1, 1], (![1, 1] : Fin 2 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      ((4093 : ℤ) : ZMod q)⟩
+  ZMod.modulusSwitch 3
+    ((windowedAutPBS 1 1 1 wbk ksk f ct_in).phase (fun i => (s_in i : ZMod q)))
+
+private meta def checkWindowedAutBoundary : Bool :=
+  let S : Negacyclic (ZMod 17) (2 ^ 2) := 1 + negacyclicX
+  let s_in : Fin 1 → ℤ := ![1]
+  let tv : Negacyclic (ZMod 17) (2 ^ 2) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod 17)
+  let wbk2 := mkTestWBK 2 2 17 2 2 1 3 3 S s_in
+  let ctEven := windowedAutBlindRotate 3 3 wbk2 ![2] 0 tv
+  let expEven := negacyclicMonomial (2 * 2 ^ 2 - (0 - (2 : ZMod (2 * 2 ^ 2)) * (1 : ℤ)).val) * tv
+  let wbk0 := mkTestWBK 0 2 17 2 2 1 3 3 S s_in
+  let ct0 := windowedAutBlindRotate 3 3 wbk0 ![5] 0 tv
+  let exp0 := negacyclicMonomial (2 * 2 ^ 2 - (0 - (5 : ZMod (2 * 2 ^ 2)) * (1 : ℤ)).val) * tv
+  decide (ctEven.phase S ≠ expEven ∧ ct0.phase S ≠ exp0)
+
+/-- info: (true, true, true, true, true, true, true, 1, true) -/
+#guard_msgs in
+#eval (checkWindowedAutMask 2 3 17 3 2 (![5, 3] : Fin 2 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![15, 1] : Fin 2 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![13] : Fin 1 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![15] : Fin 1 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![0] : Fin 1 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 4 17 4 2 (fun i : Fin 4 => ((2 * i.val + 1 : ℕ) : ZMod (2 * 2 ^ 4))),
+  checkWindowedAutMask 3 4 17 4 2 (![1, 31] : Fin 2 → ZMod (2 * 2 ^ 4)),
+  checkWindowedAutPBS_m3,
+  checkWindowedAutBoundary)
 
 end Automorphic
 
