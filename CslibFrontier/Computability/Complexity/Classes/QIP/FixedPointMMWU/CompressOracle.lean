@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 
 import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Internal.CompressOracle
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
+import CslibFrontier.Computability.Complexity.Classes.QIP.RegisterPacking
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.GaussianInt
@@ -332,53 +333,33 @@ section Soundness
 
 universe u
 
-private def packLowBit {α : Type*} {d : ℕ} (e : α ≃ Fin d) : Bool × α ≃ Fin (2 * d) :=
-  ((Equiv.prodComm Bool α).trans (e.prodCongr finTwoEquiv.symm)).trans
-    (finProdFinEquiv.trans (finCongr (mul_comm d 2)))
-
-private theorem packLowBit_apply_val {α : Type*} {d : ℕ} (e : α ≃ Fin d) (b : Bool) (a : α) :
-    (packLowBit e (b, a)).val = 2 * (e a).val + b.toNat := by
-  have hb : (finTwoEquiv.symm b).val = b.toNat := by cases b <;> rfl
-  simp only [packLowBit, Equiv.trans_apply, Equiv.prodComm_apply, Prod.swap_prod_mk,
-    Equiv.prodCongr_apply, Prod.map_apply, finCongr_apply_coe, finProdFinEquiv_apply_val, hb,
-    add_comm]
-
-private theorem packLowBit_symm {α : Type*} {d : ℕ} (e : α ≃ Fin d) (x : Fin (2 * d)) :
-    (packLowBit e).symm x = (decide (x.val % 2 = 1), e.symm ⟨x.val / 2, by omega⟩) := by
-  have hbit (i : Fin 2) : finTwoEquiv i = decide (i.val = 1) := by fin_cases i <;> decide
-  simp only [packLowBit, Equiv.symm_trans_apply, finCongr_symm, finProdFinEquiv_symm_apply,
-    Equiv.prodCongr_symm, Equiv.prodCongr_apply, Equiv.symm_symm, Equiv.prodComm_symm,
-    Equiv.prodComm_apply, Prod.map_apply, Prod.swap_prod_mk, hbit]
-  rfl
-
 private def halveVEquiv {VReg : Type u} {dV : ℕ} (eV : VReg ≃ Fin dV) :
     HalveVReg VReg ≃ Fin (8 * dV) :=
-  (packLowBit (packLowBit (packLowBit eV))).trans (finCongr (by ring))
+  (packLowBit (packTwoLowBits eV)).trans (finCongr (by ring))
 
 private def halveMEquiv {VReg MReg : Type u} {dV dM : ℕ}
     (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) :
     HalveMReg VReg MReg ≃ Fin (2 * (dV * dM)) :=
-  packLowBit (((Equiv.prodComm VReg MReg).trans (eM.prodCongr eV)).trans
-    (finProdFinEquiv.trans (finCongr (mul_comm dM dV))))
+  packLowBitProd eV eM
 
 private theorem halveVEquiv_symm {VReg : Type u} {dV : ℕ} (eV : VReg ≃ Fin dV)
     (x : Fin (8 * dV)) :
     (halveVEquiv eV).symm x =
       (decide (x.val % 2 = 1), decide (x.val / 2 % 2 = 1), decide (x.val / 4 % 2 = 1),
         eV.symm ⟨x.val / 8, by omega⟩) := by
-  change ((packLowBit (packLowBit (packLowBit eV))).symm ⟨x.val, by omega⟩ :
+  change ((packLowBit (packTwoLowBits eV)).symm ⟨x.val, by omega⟩ :
     Bool × Bool × Bool × VReg) = _
-  simp only [packLowBit_symm, Nat.div_div_eq_div_mul]
+  simp only [packLowBit_symm_apply, packTwoLowBits_symm_apply, Nat.div_div_eq_div_mul]
 
 private theorem halveMEquiv_symm {VReg MReg : Type u} {dV dM : ℕ}
-    (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) (hdV : 0 < dV) (y : Fin (2 * (dV * dM))) :
+    (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) (y : Fin (2 * (dV * dM))) :
     (halveMEquiv eV eM).symm y =
-      (decide (y.val % 2 = 1), eV.symm ⟨y.val / 2 % dV, Nat.mod_lt _ hdV⟩,
-        eM.symm ⟨y.val / 2 / dV, Nat.div_lt_of_lt_mul (by omega)⟩) := by
-  change ((packLowBit (((Equiv.prodComm VReg MReg).trans (eM.prodCongr eV)).trans
-    (finProdFinEquiv.trans (finCongr (mul_comm dM dV))))).symm y : Bool × VReg × MReg) = _
-  rw [packLowBit_symm]
-  rfl
+      (decide (y.val % 2 = 1),
+        eV.symm ⟨y.val / 2 % dV, Nat.mod_lt _ (Nat.pos_of_ne_zero fun h => by
+          have hy := y.isLt
+          simp [h] at hy)⟩,
+        eM.symm ⟨y.val / 2 / dV, Nat.div_lt_of_lt_mul (by omega)⟩) :=
+  packLowBitProd_symm_apply eV eM y
 
 private theorem halveEquiv_init_acc {m dV dM : ℕ} {VReg MReg : Type u}
     [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
@@ -390,14 +371,12 @@ private theorem halveEquiv_init_acc {m dV dM : ℕ} {VReg MReg : Type u}
       halveOkBit v.val = decide ((halveVEquiv eV).symm v ∈ (halveVerifier V hm).acc) := by
   refine ⟨?_, ?_, fun v => ?_⟩
   · rw [halveVerifier_v0]
-    change (packLowBit (packLowBit (packLowBit eV)) (false, false, false, V.v0)).val = _
-    simp only [packLowBit_apply_val, Bool.toNat_false]
+    change (packLowBit (packTwoLowBits eV) (false, false, false, V.v0)).val = _
+    simp only [packLowBit_apply_val, packTwoLowBits_apply_val, Bool.toNat_false]
     ring
   · rw [halveVerifier_m0]
-    change (packLowBit (((Equiv.prodComm VReg MReg).trans (eM.prodCongr eV)).trans
-      (finProdFinEquiv.trans (finCongr (mul_comm dM dV)))) (false, V.v0, V.m0)).val = _
-    rw [packLowBit_apply_val]
-    change 2 * ((eV V.v0).val + dV * (eM V.m0).val) + 0 = _
+    change (packLowBitProd eV eM (false, V.v0, V.m0)).val = _
+    rw [packLowBitProd_apply_val, Bool.toNat_false]
     ring
   · have hmem : (halveVEquiv eV).symm v ∈ (halveVerifier V hm).acc ↔
         decide (v.val / 2 % 2 = 1) = true := by
@@ -543,7 +522,7 @@ private theorem unhalveStepZero_spec {m dV dM : ℕ} {VReg MReg : Type u}
   have hrv : rV.val / 8 < dV := by omega
   have hrmm : rM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
   have hcmm : cM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
-  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm _ _ hdV, halveMEquiv_symm _ _ hdV,
+  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm, halveMEquiv_symm,
     halveVerifier_step_zero_apply]
   dsimp only [unhalveStepZero, HalveSideCoords.decode]
   refine rqMatches_ite (by
@@ -599,7 +578,7 @@ private theorem unhalveStepSucc_spec {m dV dM : ℕ} {VReg MReg : Type u}
   have hcv : cV.val / 8 < dV := by omega
   have hrmm : rM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
   have hcmm : cM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
-  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm _ _ hdV, halveMEquiv_symm _ _ hdV,
+  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm, halveMEquiv_symm,
     halveVerifier_step_succ_apply V hm t ht]
   dsimp only [unhalveStepSucc, HalveSideCoords.decode]
   rw [unhalve_flip_eq V eV eM hacc (decide (rV.val % 2 = 1)) t.val ⟨_, hrv⟩ ⟨_, hrmm⟩]

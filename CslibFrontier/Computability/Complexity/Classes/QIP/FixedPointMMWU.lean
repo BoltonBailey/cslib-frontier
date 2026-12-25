@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Params
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussianDyadic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
-import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
