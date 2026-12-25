@@ -32,6 +32,8 @@ each followed by its frame. The cap `dagWireCap D K` lies above every wire of ev
 * `OutCont`, `OutState`: the frames and states of the machine.
 * `outRunStep`, `outRun`: one step and a run of a given length.
 * `outDescBounded`: output descent by the machine, with a step budget.
+* `dagBalOutBounded`: an output of the balanced code of an interval of members of a balanced
+  node, by the machine, with a step budget.
 * `dagOutSteps`: the step budget of a node.
 * `dagWireCap`: a cap above every wire, from the node input counts and the cache.
 
@@ -47,6 +49,9 @@ cache `K`, and a cap `wireCap` at least `dagWireCap D K`.
   budget per halving.
 * `outDescBounded_eq`: for a node `i` below the fuel and a budget of at least `dagOutSteps D i`
   steps, `outDescBounded` returns `Dag.outDesc`.
+* `dagBalOutBounded_eq`: for a balanced node whose operator is below the fuel, an interval within
+  its `k` members, an interval fuel at most `dagBalFuel k` that covers the interval, and a budget
+  of at least the node's `dagOutSteps`, `dagBalOutBounded` returns `dagBalOut`.
 
 Without any of these assumptions, `outDescBounded_le` bounds every wire that `outDescBounded`
 returns by the cap of its run.
@@ -252,6 +257,24 @@ def outDescBounded (D : Dag W S F) (K : DagCache) (steps fuel i o : ℕ) : Optio
   match outRun D K (dagWireCap D K + o) steps (.call fuel i o []) with
   | .ret val [] => some val
   | _ => none
+
+/-- Output `o` of the balanced code of members `[lo, lo + len)` of node `balNode`, with interval
+fuel `bf`, found by the machine: an interval of at most one member reads the family, and a longer
+one calls the operator under the balanced frame and runs for `steps` steps with node fuel `fuel`.
+It gives `none` if the interval fuel is `0`, `balNode` is not a balanced node or the run has not
+returned to an empty stack. `dagBalOutBounded_eq` identifies it with `dagBalOut` when the budget
+covers `dagOutSteps`. -/
+def dagBalOutBounded (D : Dag W S F) (K : DagCache) (steps fuel balNode bf lo len o : ℕ) :
+    Option ℕ :=
+  match bf, D.nodes[balNode]? with
+  | bf + 1, some (.balanced _ op _ _ fam) =>
+    if len ≤ 1 then (DagCodeFamily.member fam lo).2[o]?
+    else
+      match outRun D K (dagWireCap D K + o) steps
+          (.call fuel op o [.bal fuel balNode bf lo len]) with
+      | .ret val [] => val
+      | _ => none
+  | _, _ => none
 
 /-- Within `budget` steps, the run from `start` returns `answer`: a found wire is passed to the
 frames `ks`, and a missing output clears the stack. -/
@@ -650,31 +673,74 @@ theorem outRun_bal_eval (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.V
             n + dagBalSize (K.size op) fam lo len :=
   outRun_bal_eval_of_runs hD hB hK hcap hbal hopLt (outRun_eval hD hB hK hcap f op hopLt)
 
+/-- A run that has returned to an empty stack within `steps` steps stays there. -/
+private theorem outRun_of_iterate {st : OutState} {s steps : ℕ} {v : Option ℕ} (hs : s ≤ steps)
+    (hrun : (outRunStep D K wireCap)^[s] st = .ret v []) :
+    outRun D K wireCap steps st = .ret v [] := by
+  have fixed : outRunStep D K wireCap (.ret v []) = .ret v [] := by
+    cases v <;> rfl
+  rw [outRun, ← Nat.sub_add_cancel hs,
+    Function.iterate_trans hrun (Function.iterate_fixed fixed _)]
+
 /-- In a `Dag` whose children precede their parents, with bounded wires and a valid cache `K`,
 for a node `i < fuel` and a budget of at least `dagOutSteps D i` steps, `outDescBounded` returns
 the output descent `Dag.outDesc`. -/
 theorem outDescBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     {steps fuel i o : ℕ} (hi : i < fuel) (hsteps : dagOutSteps D i ≤ steps) :
     outDescBounded D K steps fuel i o = some (D.outDesc K fuel i o) := by
-  unfold outDescBounded outRun
+  unfold outDescBounded
   have h := outRun_eval hD hB hK (Nat.le_add_right (dagWireCap D K) o) fuel i hi o []
     (Nat.le_add_left o (dagWireCap D K))
-  have extend {s : ℕ} {v : Option ℕ} (hs : s ≤ dagOutSteps D i)
-      (hrun : (outRunStep D K (dagWireCap D K + o))^[s] (.call fuel i o []) = .ret v []) :
-      (outRunStep D K (dagWireCap D K + o))^[steps] (.call fuel i o []) = .ret v [] := by
-    have fixed : outRunStep D K (dagWireCap D K + o) (.ret v []) = .ret v [] := by
-      cases v <;> rfl
-    rw [← Nat.sub_add_cancel (hs.trans hsteps),
-      Function.iterate_trans hrun (Function.iterate_fixed fixed _)]
   cases hv : D.outDesc K fuel i o with
   | none =>
     rw [hv] at h
     obtain ⟨s, hs, hrun⟩ := h
-    rw [extend hs hrun]
+    rw [outRun_of_iterate (hs.trans hsteps) hrun]
   | some w =>
     rw [hv] at h
     obtain ⟨s, hs, hrun⟩ := h
-    rw [extend hs hrun]
+    rw [outRun_of_iterate (hs.trans hsteps) hrun]
+
+/-- In a `Dag` whose children precede their parents, with bounded wires and a valid cache `K`,
+take a balanced node whose operator `op` is below the fuel, an interval `[lo, lo + len)` within
+its `k` members with `2 * len ≤ 2 ^ bf` for an interval fuel `bf ≤ dagBalFuel k`, and a budget
+of at least `dagOutSteps D balNode` steps. Then `dagBalOutBounded` returns the output
+`dagBalOut` of the balanced code of the interval. -/
+theorem dagBalOutBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    {steps fuel balNode n op unit k bf lo len o : ℕ} {fam : F}
+    (hbal : D.nodes[balNode]? = some (.balanced n op unit k fam)) (hop : op < fuel)
+    (hlo : lo + len ≤ k) (hpow : 2 * len ≤ 2 ^ bf) (hbf : bf ≤ dagBalFuel k)
+    (hsteps : dagOutSteps D balNode ≤ steps) :
+    dagBalOutBounded D K steps fuel balNode bf lo len o =
+      dagBalOut n fam (K.size op) (K.outputCount op) (D.outDesc K fuel op) bf lo len o := by
+  cases bf with
+  | zero => simp [dagBalOutBounded, dagBalOut]
+  | succ bf =>
+    simp only [dagBalOutBounded, hbal, dagBalOut]
+    split_ifs with hlen
+    · rfl
+    have budget : dagOutSteps D op + (bf * (dagOutSteps D op + 3) + 1) ≤ steps := by
+      have hcost := Nat.mul_le_mul_right (dagOutSteps D op + 3) hbf
+      rw [Nat.succ_mul] at hcost
+      rw [dagOutSteps_of_getElem? hD hbal] at hsteps
+      simp only [dagOutStepsStep, show k ≠ 0 by omega, show ¬k ≤ 1 by omega,
+        ↓reduceIte] at hsteps
+      omega
+    have hcap := Nat.le_add_right (dagWireCap D K) o
+    have run := outRun_eval hD hB hK hcap fuel op hop o [.bal fuel balNode bf lo len]
+      (Nat.le_add_left o _)
+    rcases hv : D.outDesc K fuel op o with _ | w <;> rw [hv] at run
+    · obtain ⟨s, hs, hrun⟩ := run
+      rw [outRun_of_iterate (by omega) hrun]
+      rfl
+    · obtain ⟨s, hs, hrun⟩ := run
+      rw [Dag.outDesc_eq hD hK fuel op hop o] at hv
+      have hw := (hB.code op).2 w (List.mem_of_getElem? hv)
+      rw [(hB.balanced_pos hbal (by omega)).1] at hw
+      obtain ⟨t, ht, finish, _⟩ :=
+        outRun_bal_eval hD hB hK hcap hbal hop bf lo len (by omega) hlo hpow w [] hw
+      rw [outRun_of_iterate (by omega) (Function.iterate_trans hrun finish)]
+      rfl
 
 /-! ### The cap on returned wires -/
 
