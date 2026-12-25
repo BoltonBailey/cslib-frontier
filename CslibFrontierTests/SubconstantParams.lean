@@ -113,6 +113,12 @@ theorem sublinearRegime : ValidRegime testU testV testN testR 1 1 1 1 where
       _ ≤ testR ^ 10 * Nat.log 2 testN :=
           Nat.mul_le_mul_left _ (four_pow_ten_le_testLogN.trans hlog)
 
+/-- `sublinearRegime` with its value bound replaced by any positive `V`, stated directly over
+`thresholdN 1 1` and `thresholdLogN 1 1`. -/
+theorem sublinearRegimeOf {V : ℕ} (hV : 1 ≤ V) :
+    ValidRegime (thresholdN 1 1 ^ 2) V (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2)) 1 1 1 1 :=
+  { sublinearRegime with val_pos := hV }
+
 /-- Non-vacuous `ConcentrationReady` witness via `canonicalSchedule`. -/
 theorem sublinearConcentrationReady : (canonicalSchedule sublinearRegime).ConcentrationReady :=
   canonicalSchedule_concentrationReady sublinearRegime
