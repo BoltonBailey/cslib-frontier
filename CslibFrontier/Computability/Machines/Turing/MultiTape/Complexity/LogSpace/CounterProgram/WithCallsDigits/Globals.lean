@@ -117,23 +117,28 @@ theorem forall_mem_writes {p : ℕ → Prop} (h0 : p 0) :
       (forall_mem_write hg h0 (hl q List.mem_cons_self)) fun q' hq' =>
         hl q' (List.mem_cons_of_mem q hq')
 
+/-- **Restoring writes**: writes that put back the values of `g` into every register written
+before restore `g`. -/
+theorem writes_restore {g : List ℕ} {l l' : List (ℕ × ℕ)}
+    (hlen' : ∀ p ∈ l', p.1 < g.length) (hsub : ∀ j ∈ l.map Prod.fst, j ∈ l'.map Prod.fst)
+    (hv : ∀ q ∈ l', q.2 = g.getD q.1 0) : writes (writes g l) l' = g := by
+  have hlen : ∀ p ∈ l, p.1 < g.length := fun p hp => by
+    obtain ⟨q, hq, hqe⟩ := List.mem_map.1 (hsub p.1 (List.mem_map_of_mem hp))
+    exact hqe ▸ hlen' q hq
+  have hl : (writes g l).length = g.length := length_writes hlen
+  refine List.ext_getElem (by rw [length_writes (fun p hp => hl ▸ hlen' p hp), hl])
+    fun j h₁ h₂ => ?_
+  rw [List.getElem_eq_getD 0, List.getElem_eq_getD 0]
+  by_cases hj : j ∈ l'.map Prod.fst
+  · exact getD_writes_of_forall hj fun q hq hqj => hqj ▸ hv q hq
+  · rw [getD_writes_of_not_mem hj, getD_writes_of_not_mem fun h => hj (hsub j h)]
+
 /-- **Undoing writes**: writing zeros to registers that held zeros restores them. -/
 theorem writes_zeros {g : List ℕ} {l : List (ℕ × ℕ)}
     (h : ∀ p ∈ l, p.1 < g.length ∧ g.getD p.1 0 = 0) :
-    writes (writes g l) (l.map fun p => (p.1, 0)) = g := by
-  have hl : (writes g l).length = g.length := length_writes fun p hp => (h p hp).1
-  have hl' : ∀ p ∈ l.map (fun p => (p.1, 0)), p.1 < (writes g l).length := by
-    simp only [List.mem_map]
-    rintro _ ⟨p, hp, rfl⟩
-    rw [hl]; exact (h p hp).1
-  have hkeys : (l.map fun p => ((p.1, 0) : ℕ × ℕ)).map Prod.fst = l.map Prod.fst := by
-    simp [Function.comp_def]
-  refine List.ext_getElem (by rw [length_writes hl', hl]) fun j h₁ h₂ => ?_
-  rw [List.getElem_eq_getD 0, List.getElem_eq_getD 0]
-  by_cases hj : j ∈ l.map Prod.fst
-  · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hj
-    rw [getD_writes_of_forall (v := 0) (hkeys ▸ hj) (by simp), (h p hp).2]
-  · rw [getD_writes_of_not_mem (hkeys ▸ hj), getD_writes_of_not_mem hj]
+    writes (writes g l) (l.map fun p => (p.1, 0)) = g :=
+  writes_restore (by simpa using fun p hp => (h p hp).1)
+    (by simp [Function.comp_def]) (by simpa using fun p hp => ((h p hp).2).symm)
 
 /-! ### Straight-line statements -/
 
