@@ -283,4 +283,47 @@ example :
     exact_mod_cast (happrox φ hdist).1
   linarith
 
+/-! ### Degenerate and relaxed threshold regimes for `gapMax_restrict_mem_PromiseP_of_approx` -/
+
+-- `c ≤ s`, `s < 0` with `ρ < 0`, `ρ = 0`, `0 < ρ` with `c < 0`, and `s < 1 < c`.
+example :
+    (PromiseProblem.gapMax (fun _ : CNF ℕ => 1 - (0 : ℝ)) (fun _ => (-1 : ℝ))
+      (fun _ => (-1 / 2 : ℝ))).restrict {_φ | True} ∈ PromiseP encCNF :=
+  gapMax_restrict_mem_PromiseP_of_approx (enc := encCNF) (len := fun _ => 1) (u := fun _ => 0)
+    (uval := fun _ => 0) (ρ := 0) (by norm_num) (by norm_num) (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.const 0) (fun _ _ => by norm_num)
+    (fun _ _ h => absurd h (lt_irrefl _)) (fun _ _ => by norm_num)
+
+example :
+    (PromiseProblem.gapMax (fun _ : CNF ℕ => 1 - (0 : ℝ)) (fun _ => (-1 : ℝ))
+      (fun _ => (-1 : ℝ))).restrict {_φ | True} ∈ PromiseP encCNF :=
+  gapMax_restrict_mem_PromiseP_of_approx (enc := encCNF) (len := fun _ => 1) (u := fun _ => 0)
+    (uval := fun _ => 0) (ρ := -1) (by norm_num) (by norm_num) (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.const 0) (fun _ _ => by norm_num)
+    (fun _ _ h => absurd h (lt_irrefl _)) (fun _ _ => by norm_num)
+
+example :
+    (PromiseProblem.gapMax (fun _ : CNF ℕ => 1 - (0 : ℝ)) (fun _ => (1 : ℝ))
+      (fun _ => (-1 : ℝ))).restrict {_φ | True} ∈ PromiseP encCNF :=
+  gapMax_restrict_mem_PromiseP_of_approx (enc := encCNF) (len := fun _ => 1) (u := fun _ => 0)
+    (uval := fun _ => 0) (ρ := 0) (by norm_num) (by norm_num) (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.const 0) (fun _ _ => by norm_num)
+    (fun _ _ h => absurd h (lt_irrefl _)) (fun _ _ => by norm_num)
+
+example :
+    (PromiseProblem.gapMax (fun _ : CNF ℕ => 1 - (0 : ℝ)) (fun _ => (-1 / 2 : ℝ))
+      (fun _ => (-1 : ℝ))).restrict {_φ | True} ∈ PromiseP encCNF :=
+  gapMax_restrict_mem_PromiseP_of_approx (enc := encCNF) (len := fun _ => 1) (u := fun _ => 0)
+    (uval := fun _ => 0) (ρ := 1) (by norm_num) (by norm_num) (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.const 0) (fun _ _ => by norm_num)
+    (fun _ _ h => absurd h (lt_irrefl _)) (fun _ _ => by norm_num)
+
+example :
+    (PromiseProblem.gapMax (fun _ : CNF ℕ => 1 - (0 : ℝ)) (fun _ => (2 : ℝ))
+      (fun _ => (1 / 2 : ℝ))).restrict {_φ | True} ∈ PromiseP encCNF :=
+  gapMax_restrict_mem_PromiseP_of_approx (enc := encCNF) (len := fun _ => 1) (u := fun _ => 0)
+    (uval := fun _ => 0) (ρ := 1) (by norm_num) (by norm_num) (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.const 0) (fun _ _ => by norm_num)
+    (fun _ _ h => absurd h (lt_irrefl _)) (fun _ _ => by norm_num)
+
 end CslibFrontierTests.HastadHardness

@@ -132,7 +132,7 @@ Define logspace and DLOGTIME uniformity with explicit gate-address, direct-conne
 
 ### Approximation and PCP
 
-- **MAX 2-SAT**: APX-hardness with explicit inapproximability constants, and a gap-preserving reduction from MAX 2-SAT to unweighted MAX CUT.
+- **MAX 2-SAT and MAX CUT**: APX-hardness, and Håstad's inapproximability constants 21/22 for MAX 2-SAT and 16/17 for unweighted MAX CUT.
 - **Approximation classes and gap reductions:** `APX` and `APX`-completeness, CSP approximation classifications and relaxation gaps, and the 2-to-2 games theorem, with assumptions such as the Unique Games Conjecture stated explicitly.
 - **Approximation algorithms** ([#3230](https://github.com/cslib-community/cslib-frontier/issues/3230)): a general interface for approximation ratios of optimization problems connecting polynomial-time algorithms and matching hardness results, and further LP and SDP rounding algorithms.
   Goemans–Williamson needs polynomial-time SDP solving with precision accounting, a `ProbComp` realization of the Gaussian sample, the Feige–Schechtman tightness gap, the Section 7.2.2 MAX-SAT LP/SDP hybrid, and derandomization.

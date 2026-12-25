@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Problems.MaxTwoSAT
+import CslibFrontier.Computability.PCP.Approximation.MaxTwoSAT
 
 /-!
 # MAX 2-SAT: tests
@@ -13,7 +13,8 @@ The gadget table of Garey, Johnson and Stockmeyer on all of its cases that matte
 `MaxTwoSAT` of an unsatisfiable 2-CNF formula with a small target and its failure for a larger
 target or a wide clause; the reduction on concrete formulas, including a satisfiable and an
 unsatisfiable exact 3-CNF formula, the empty formula, and the fixed no-instance for a clause of
-another width; and the headline results.
+another width; the headline results; and the gap problem, with the exact values of two reduced
+formulas and a yes- and a no-instance at thresholds where it is NP-hard.
 -/
 
 namespace CslibFrontierTests.MaxTwoSAT
@@ -126,5 +127,46 @@ example : toMaxTwoSAT [[(0, true), (1, true), (2, true), (3, true)]] = ⟨[[]], 
 example : (⟨[[]], 1⟩ : MaxTwoSATInstance) ∉ MaxTwoSAT := by
   rintro ⟨-, σ, hσ⟩
   simp at hσ
+
+-- `countP_formula_toMaxTwoSAT_le` also holds without a width-3 assumption (on a 2-CNF clause).
+example :
+    (toMaxTwoSAT [[(0, true), (1, true)]]).formula.countP (Clause.eval fun _ => true) ≤
+      6 * ([[(0, true), (1, true)]] : CNF ℕ).length +
+        ([[(0, true), (1, true)]] : CNF ℕ).countP
+          (Clause.eval fun v => (fun _ : ℕ => true) (2 * v)) :=
+  countP_formula_toMaxTwoSAT_le _ _
+
+/-! ### The gap problem -/
+
+/-- MAX 2-SAT with completeness `7 / 10` and soundness `69 / 100`. -/
+private noncomputable def gapSpec : GapKSATSpec :=
+  ⟨2, 7 / 10, 69 / 100, by norm_num, by norm_num, by norm_num⟩
+
+example : PromiseProblem.NPHard encCNF (GapKSAT gapSpec) :=
+  GapKSAT_npHard le_rfl le_rfl (by norm_num [gapSpec])
+
+/-- The satisfiable formula has value `7 / 10` after the reduction. -/
+private theorem unsatVal_sat3 : (toMaxTwoSAT sat3).formula.unsatVal = 3 / 10 := by
+  rw [unsatVal_formula_toMaxTwoSAT (by decide) (by decide),
+    (CNF.unsatVal_eq_zero_iff sat3).2 ⟨fun v => v == 2, by decide⟩, add_zero]
+
+/-- The unsatisfiable formula, of value `1 / 2`, has value `13 / 20` after the reduction. -/
+private theorem unsatVal_unsat3 : (toMaxTwoSAT unsat3).formula.unsatVal = 7 / 20 := by
+  rw [unsatVal_formula_toMaxTwoSAT (by decide) (by decide),
+    show unsat3 = GapExactThreeSAT.contradiction from rfl,
+    GapExactThreeSAT.unsatVal_contradiction]
+  norm_num
+
+example : (toMaxTwoSAT sat3).formula ∈ (GapKSAT gapSpec).yes :=
+  mem_yes_GapKSAT.2 ⟨fun _ => length_le_two_of_mem_formula_toMaxTwoSAT, by
+    norm_num [unsatVal_sat3, gapSpec]⟩
+
+example : (toMaxTwoSAT unsat3).formula ∈ (GapKSAT gapSpec).no :=
+  mem_no_GapKSAT.2 ⟨fun _ => length_le_two_of_mem_formula_toMaxTwoSAT, by
+    norm_num [unsatVal_unsat3, gapSpec]⟩
+
+-- The exact value needs a nonempty formula: the empty formula stays empty, of value `1`.
+example : (toMaxTwoSAT []).formula.unsatVal = 0 :=
+  (CNF.unsatVal_eq_zero_iff _).2 ⟨fun _ => false, by decide⟩
 
 end CslibFrontierTests.MaxTwoSAT

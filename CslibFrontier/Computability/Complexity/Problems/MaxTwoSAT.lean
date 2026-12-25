@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Logics.Propositional.MaxSAT
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.PolyTime
 
@@ -52,9 +53,12 @@ formula with a clause of another width becomes a fixed no-instance. Composed wit
 * `Cslib.Complexity.MaxTwoSAT.mem_NP`: `MaxTwoSAT ∈ NP encMaxTwoSAT`.
 * `Cslib.Complexity.MaxTwoSAT.countP_gadget`: the satisfied clauses of one gadget, counted by
   `MaxTwoSAT.gadgetScore`.
-* `Cslib.Complexity.MaxTwoSAT.gadgetScore_le`, `Cslib.Complexity.MaxTwoSAT.gadgetScore_majority`,
-  `Cslib.Complexity.MaxTwoSAT.gadgetScore_false_le`: at most seven, seven when the clause holds and
-  the fresh variable is the majority, at most six when the clause fails.
+* `Cslib.Complexity.MaxTwoSAT.gadgetScore_le`, `Cslib.Complexity.MaxTwoSAT.gadgetScore_majority`:
+  at most seven when the clause holds and at most six when it fails, attained when the fresh
+  variable is the majority.
+* `Cslib.Complexity.countP_formula_toMaxTwoSAT_le`,
+  `Cslib.Complexity.exists_countP_formula_toMaxTwoSAT_eq`: the maximum number of satisfied clauses
+  grows by exactly six per clause.
 * `Cslib.Complexity.mem_MaxTwoSAT_toMaxTwoSAT_iff`: correctness of the reduction.
 * `Cslib.Complexity.polyTimeReducible_ExactThreeSAT_MaxTwoSAT`,
   `Cslib.Complexity.polyTimeReducible_ThreeSAT_MaxTwoSAT`: `ExactThreeSAT` and `ThreeSAT` reduce
@@ -184,22 +188,17 @@ theorem countP_gadget (σ : ℕ → Bool) (a b c : Literal ℕ) (w : ℕ) :
   cases Literal.eval σ a <;> cases Literal.eval σ b <;> cases Literal.eval σ c <;> cases σ w <;>
     rfl
 
-/-- A gadget never has more than seven satisfied clauses. -/
-theorem gadgetScore_le (x y z q : Bool) : gadgetScore x y z q ≤ 7 := by
-  cases x <;> cases y <;> cases z <;> cases q <;> decide
-
 /-- The majority of three truth values. -/
 def majority (x y z : Bool) : Bool := x && y || x && z || y && z
 
-/-- If the clause holds, setting the variable to the majority of its literals satisfies seven
-clauses of the gadget. -/
-theorem gadgetScore_majority {x y z : Bool} (h : (x || y || z) = true) :
-    gadgetScore x y z (majority x y z) = 7 := by
-  cases x <;> cases y <;> cases z <;> simp_all [gadgetScore, majority]
+/-- A gadget has at most seven satisfied clauses if its clause holds, and at most six otherwise. -/
+theorem gadgetScore_le (x y z q : Bool) : gadgetScore x y z q ≤ 6 + (x || y || z).toNat := by
+  cases x <;> cases y <;> cases z <;> cases q <;> decide
 
-/-- If the clause fails, the gadget has at most six satisfied clauses. -/
-theorem gadgetScore_false_le (q : Bool) : gadgetScore false false false q ≤ 6 := by
-  cases q <;> decide
+/-- Setting the variable to the majority of the literals attains the bound of `gadgetScore_le`. -/
+theorem gadgetScore_majority (x y z : Bool) :
+    gadgetScore x y z (majority x y z) = 6 + (x || y || z).toNat := by
+  cases x <;> cases y <;> cases z <;> rfl
 
 /-- Every clause of a gadget has at most two literals. -/
 private theorem length_le_of_mem_gadget {a b c : Literal ℕ} {w : ℕ} {d : Clause ℕ}
@@ -234,12 +233,25 @@ def toMaxTwoSAT (φ : CNF ℕ) : MaxTwoSATInstance :=
     ⟨φ.zipIdx.flatMap fun c => clauseGadget c.1 c.2, 7 * φ.length⟩
   else ⟨[[]], 1⟩
 
-/-- The satisfied clauses of the reduced formula are the sum of the satisfied clauses of the
-gadgets. -/
-private theorem MaxTwoSAT.countP_flatMap_clauseGadget (σ : ℕ → Bool) (φ : CNF ℕ) :
-    (φ.zipIdx.flatMap fun c => clauseGadget c.1 c.2).countP (Clause.eval σ) =
-      (φ.zipIdx.map fun c => (clauseGadget c.1 c.2).countP (Clause.eval σ)).sum :=
-  List.countP_flatMap ..
+/-- On a formula of three-literal clauses the reduction lists the gadgets of the clauses. -/
+private theorem MaxTwoSAT.toMaxTwoSAT_of_length {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length = 3) :
+    toMaxTwoSAT φ = ⟨φ.zipIdx.flatMap fun c => clauseGadget c.1 c.2, 7 * φ.length⟩ :=
+  ite_eq_left (by simpa using h3)
+
+/-- Every clause of the reduced formula has at most two literals. -/
+theorem length_le_two_of_mem_formula_toMaxTwoSAT {φ : CNF ℕ} {d : Clause ℕ}
+    (hd : d ∈ (toMaxTwoSAT φ).formula) : d.length ≤ 2 := by
+  unfold toMaxTwoSAT at hd
+  split_ifs at hd
+  · obtain ⟨_, _, hd⟩ := List.mem_flatMap.1 hd
+    exact length_le_of_mem_gadget hd
+  · simp [List.mem_singleton.1 hd]
+
+/-- The reduced formula has ten clauses per clause of the source. -/
+theorem length_formula_toMaxTwoSAT {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length = 3) :
+    (toMaxTwoSAT φ).formula.length = 10 * φ.length := by
+  rw [toMaxTwoSAT_of_length h3, List.length_flatMap_of_forall_length_eq (k := 10) fun _ _ => rfl,
+    List.length_zipIdx, mul_comm]
 
 /-- On a clause of three literals, the gadget score under `σ` is that of the three literal values
 under any `τ` with `τ v = σ (2 v)`. -/
@@ -250,61 +262,77 @@ private theorem MaxTwoSAT.countP_clauseGadget (σ τ : ℕ → Bool) (hτ : ∀ 
   cases funext hτ
   exact countP_gadget _ _ _ _ _
 
+/-- Six clauses per numbered clause, and one more for each clause satisfied by `τ`. -/
+private theorem MaxTwoSAT.sum_zipIdx_six_add (τ : ℕ → Bool) (φ : CNF ℕ) :
+    (φ.zipIdx.map fun p => 6 + (Clause.eval τ p.1).toNat).sum =
+      6 * φ.length + φ.countP (Clause.eval τ) := by
+  rw [show (fun p : Clause ℕ × ℕ => 6 + (Clause.eval τ p.1).toNat) =
+    (fun c => 6 + (Clause.eval τ c).toNat) ∘ Prod.fst from rfl, ← List.map_map,
+    List.zipIdx_map_fst]
+  induction φ with
+  | nil => rfl
+  | cons c φ ih =>
+    rw [List.map_cons, List.sum_cons, ih, List.countP_cons, List.length_cons]
+    cases Clause.eval τ c <;> simp <;> ring
+
+/-- An assignment `σ` of the reduced formula satisfies at most six clauses per gadget, and one
+more for each source clause satisfied by the values of the doubled variables. -/
+theorem countP_formula_toMaxTwoSAT_le (φ : CNF ℕ) (σ : ℕ → Bool) :
+    (toMaxTwoSAT φ).formula.countP (Clause.eval σ) ≤
+      6 * φ.length + φ.countP (Clause.eval fun v => σ (2 * v)) := by
+  by_cases h3 : ∀ c ∈ φ, c.length = 3
+  · rw [toMaxTwoSAT_of_length h3, List.countP_flatMap, ← sum_zipIdx_six_add]
+    refine List.sum_le_sum fun ⟨c, j⟩ hp => ?_
+    obtain ⟨a, b, d, rfl⟩ := List.length_eq_three.1 (h3 c (List.fst_mem_of_mem_zipIdx hp))
+    dsimp only [Function.comp_apply]
+    rw [countP_clauseGadget σ _ fun _ => rfl]
+    simpa [Clause.eval_cons, Bool.or_assoc] using gadgetScore_le _ _ _ (σ (2 * j + 1))
+  · have hred : toMaxTwoSAT φ = ⟨[[]], 1⟩ := ite_eq_right (by simpa using h3)
+    simp [hred]
+
+/-- Every assignment `τ` of the source extends to an assignment of the reduced formula attaining
+the bound of `countP_formula_toMaxTwoSAT_le`: the fresh variable of a gadget takes the majority of
+its literals. -/
+theorem exists_countP_formula_toMaxTwoSAT_eq {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length = 3)
+    (τ : ℕ → Bool) : ∃ σ : ℕ → Bool, (toMaxTwoSAT φ).formula.countP (Clause.eval σ) =
+      6 * φ.length + φ.countP (Clause.eval τ) := by
+  refine ⟨fun n => if n % 2 = 0 then τ (n / 2) else
+    MaxTwoSAT.majority (Literal.eval τ ((φ.getD (n / 2) []).headD (0, true)))
+      (Literal.eval τ ((φ.getD (n / 2) []).tail.headD (0, true)))
+      (Literal.eval τ ((φ.getD (n / 2) []).tail.tail.headD (0, true))), ?_⟩
+  rw [toMaxTwoSAT_of_length h3, List.countP_flatMap, ← sum_zipIdx_six_add]
+  refine congrArg List.sum (List.map_congr_left fun ⟨c, j⟩ hp => ?_)
+  obtain ⟨a, b, d, rfl⟩ := List.length_eq_three.1 (h3 c (List.fst_mem_of_mem_zipIdx hp))
+  have hget : φ[j]? = some [a, b, d] := List.mem_zipIdx_iff_getElem?.1 hp
+  dsimp only [Function.comp_apply]
+  rw [countP_clauseGadget _ τ fun _ => by simp]
+  simp only [show ¬(2 * j + 1) % 2 = 0 by omega, show (2 * j + 1) / 2 = j by omega,
+    ↓reduceIte, List.getD_eq_getElem?_getD, hget, Option.getD_some, List.headD_cons,
+    List.tail_cons]
+  simpa [Clause.eval_cons, Bool.or_assoc] using gadgetScore_majority _ _ _
+
 /-- A formula is in `ExactThreeSAT` exactly when its image under `toMaxTwoSAT` is in
 `MaxTwoSAT`. -/
 theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
     toMaxTwoSAT φ ∈ MaxTwoSAT ↔ φ ∈ ExactThreeSAT := by
-  by_cases hall : (φ.all fun c => c.length == 3) = true
-  · have h3 : ∀ c ∈ φ, c.length = 3 := by simpa using hall
-    have hzip : ∀ c j, (c, j) ∈ φ.zipIdx → ∃ a b d : Literal ℕ, c = [a, b, d] := fun c j hp =>
-      List.length_eq_three.1 (h3 c (List.fst_mem_of_mem_zipIdx hp))
-    simp only [toMaxTwoSAT, hall, ↓reduceIte, mem_MaxTwoSAT_iff, countP_flatMap_clauseGadget]
+  by_cases h3 : ∀ c ∈ φ, c.length = 3
+  · have htarget : (toMaxTwoSAT φ).target = 7 * φ.length := by rw [toMaxTwoSAT_of_length h3]
+    have heval (τ : ℕ → Bool) : φ.eval τ = true ↔ φ.countP (Clause.eval τ) = φ.length :=
+      (CNF.eval_eq_true_iff _ _).trans List.countP_eq_length.symm
     constructor
     · rintro ⟨-, σ, hσ⟩
-      refine ⟨h3, fun v => σ (2 * v), (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_⟩
-      by_contra hfalse
-      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
-      have hmem : (φ[i], i) ∈ φ.zipIdx :=
-        List.mem_zipIdx_iff_getElem?.2 (List.getElem?_eq_getElem hi)
-      refine not_lt_of_ge hσ ?_
-      simpa [List.map_const', List.sum_replicate, List.length_zipIdx, mul_comm] using
-        List.sum_lt_sum (l := φ.zipIdx)
-          (fun p => (clauseGadget p.1 p.2).countP (Clause.eval σ)) (fun _ => 7)
-          (fun ⟨c, j⟩ hp => by
-            obtain ⟨a, b, d, rfl⟩ := hzip c j hp
-            rw [countP_clauseGadget σ _ fun _ => rfl]
-            exact gadgetScore_le _ _ _ _)
-          ⟨(φ[i], i), hmem, by
-            obtain ⟨a, b, d, hp⟩ := hzip _ _ hmem
-            simp only [hp, Clause.eval_cons, Clause.eval_nil, Bool.or_false, Bool.not_eq_true,
-              Bool.or_eq_false_iff] at hfalse
-            rcases hfalse with ⟨ha, hb, hd⟩
-            dsimp only
-            rw [hp, countP_clauseGadget σ _ fun _ => rfl, ha, hb, hd]
-            exact (gadgetScore_false_le _).trans_lt (by decide)⟩
+      refine ⟨h3, fun v => σ (2 * v), (heval _).2 (le_antisymm List.countP_le_length ?_)⟩
+      have := countP_formula_toMaxTwoSAT_le φ σ
+      omega
     · rintro ⟨-, τ, hτ⟩
-      refine ⟨fun d hd => ?_, fun n => if n % 2 = 0 then τ (n / 2) else
-        MaxTwoSAT.majority (Literal.eval τ ((φ.getD (n / 2) []).headD (0, true)))
-          (Literal.eval τ ((φ.getD (n / 2) []).tail.headD (0, true)))
-          (Literal.eval τ ((φ.getD (n / 2) []).tail.tail.headD (0, true))), le_of_eq ?_⟩
-      · obtain ⟨_, _, hd⟩ := List.mem_flatMap.1 hd
-        exact length_le_of_mem_gadget hd
-      · rw [List.map_congr_left (g := fun _ => 7) fun p hp => ?_]
-        · simp [List.map_const', List.sum_replicate, List.length_zipIdx, mul_comm]
-        rcases p with ⟨c, j⟩
-        obtain ⟨a, b, d, rfl⟩ := hzip c j hp
-        have hget : φ[j]? = some [a, b, d] := List.mem_zipIdx_iff_getElem?.1 hp
-        have hc := (CNF.eval_eq_true_iff _ _).1 hτ _ (List.mem_of_getElem? hget)
-        dsimp only
-        rw [countP_clauseGadget _ τ fun _ => by simp]
-        simp only [show ¬(2 * j + 1) % 2 = 0 by omega, show (2 * j + 1) / 2 = j by omega,
-          ↓reduceIte, List.getD_eq_getElem?_getD, hget, Option.getD_some, List.headD_cons,
-          List.tail_cons]
-        exact gadgetScore_majority (by simpa [Clause.eval_cons, Bool.or_assoc] using hc)
-  · simp only [toMaxTwoSAT, hall, Bool.false_eq_true, ↓reduceIte]
-    refine iff_of_false (fun ⟨_, σ, hσ⟩ => ?_) fun ⟨h3, _⟩ => hall ?_
-    · simp at hσ
-    · simpa using h3
+      obtain ⟨σ, hσ⟩ := exists_countP_formula_toMaxTwoSAT_eq h3 τ
+      refine ⟨fun _ => length_le_two_of_mem_formula_toMaxTwoSAT, σ, ?_⟩
+      have := (heval τ).1 hτ
+      omega
+  · have hred : toMaxTwoSAT φ = ⟨[[]], 1⟩ := ite_eq_right (by simpa using h3)
+    rw [hred]
+    refine iff_of_false (fun ⟨_, σ, hσ⟩ => ?_) fun ⟨h, _⟩ => h3 h
+    simp at hσ
 
 /-! ### Polynomial time -/
 

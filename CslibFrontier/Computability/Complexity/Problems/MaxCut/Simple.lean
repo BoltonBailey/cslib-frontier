@@ -10,16 +10,14 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph
 public import CslibFrontier.Computability.Complexity.Problems.NAEThreeSAT
 public import Mathlib.Combinatorics.SimpleGraph.Density
+public import Mathlib.Combinatorics.SimpleGraph.Finite
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Complexity.Reduction.Guard
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Blocks
-import Mathlib.Data.List.GetD
+import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 
 /-!
 # Unweighted maximum cut
@@ -71,6 +69,13 @@ The output graph has `18` edges per clause and the bound `17 * m`.
 * `Cslib.Complexity.SimpleMaxCut.card_interedges_eq_crossCount`: on a simple edge list, the cut of
   the simple graph is the count of crossing list entries.
 * `Cslib.Complexity.SimpleMaxCut.mem_NP`: `SimpleMaxCut ∈ NP encSimpleMaxCut`.
+* `Cslib.Complexity.SimpleMaxCut.card_edgeFinset_eq_length`: on a simple edge list, the number of
+  edges of the simple graph is the length of the list.
+* `Cslib.Complexity.SimpleMaxCut.computableInPolyTime_card_interedges`,
+  `Cslib.Complexity.SimpleMaxCut.computableInPolyTime_two_mul_card_edgeFinset`: counting the edges
+  of a cut and of the graph in polynomial time.
+* `Cslib.Complexity.SimpleMaxCut.mem_SimpleMaxCut_subdivide_iff`: the cuts of a subdivided
+  multigraph.
 * `Cslib.Complexity.toSimpleMaxCut_mem_iff`: correctness of the reduction.
 * `Cslib.Complexity.polyTimeReducible_NAEEUThreeSAT_SimpleMaxCut`,
   `Cslib.Complexity.SimpleMaxCut_npHard`, `Cslib.Complexity.SimpleMaxCut_npComplete`:
@@ -155,10 +160,44 @@ theorem mem_SimpleMaxCut_iff {x : SimpleMaxCutInstance} :
 
 /-! ### Membership in NP -/
 
+/-- The ordered pairs `(u, v)` of adjacent distinct declared vertices. -/
+private def adjacentPairs (G : Graph) : List (ℕ × ℕ) :=
+  (G.distinctVertices.flatMap fun u => G.distinctVertices.map fun v => (u, v)).filter
+    fun p => G.adjBool p.1 p.2
+
+private theorem nodup_adjacentPairs (G : Graph) : (adjacentPairs G).Nodup :=
+  (G.nodup_distinctVertices.product G.nodup_distinctVertices).filter _
+
+private theorem mem_adjacentPairs {G : Graph} {p : ℕ × ℕ} :
+    p ∈ adjacentPairs G ↔ p.1 ∈ G.vertices ∧ p.2 ∈ G.vertices ∧ G.toSimpleGraph.Adj p.1 p.2 := by
+  simp only [adjacentPairs, List.mem_filter, List.mem_flatMap, List.mem_map,
+    Graph.mem_distinctVertices, Graph.adjBool_eq_true_iff]
+  constructor
+  · rintro ⟨⟨u, hu, v, hv, rfl⟩, hadj⟩
+    exact ⟨hu, hv, hadj⟩
+  · rintro ⟨hu, hv, hadj⟩
+    exact ⟨⟨p.1, hu, p.2, hv, rfl⟩, hadj⟩
+
 /-- The ordered pairs `(u, v)` of adjacent distinct declared vertices with `u ∈ S` and `v ∉ S`. -/
 private def crossingPairs (G : Graph) (S : List ℕ) : List (ℕ × ℕ) :=
-  (G.distinctVertices.flatMap fun u => G.distinctVertices.map fun v => (u, v)).filter
-    fun p => G.adjBool p.1 p.2 && (decide (p.1 ∈ S) && !decide (p.2 ∈ S))
+  (adjacentPairs G).filter fun p => decide (p.1 ∈ S) && !decide (p.2 ∈ S)
+
+private theorem length_crossingPairs (G : Graph) (l : List ℕ) :
+    (crossingPairs G l).length = (G.induced.interedges (l.toFinset.subtype (· ∈ G.vertices))
+      (l.toFinset.subtype (· ∈ G.vertices))ᶜ).card :=
+  (card_interedges_eq_length G l.toFinset ((nodup_adjacentPairs G).filter _) fun p => by
+    simp [mem_adjacentPairs, and_assoc]).symm
+
+/-- The number of edges between a set of declared vertices, given as a list, and its complement
+is computable in polynomial time. -/
+theorem computableInPolyTime_card_interedges :
+    ComputableInPolyTime (fun x : Graph × List ℕ =>
+      (x.1.induced.interedges (x.2.toFinset.subtype (· ∈ x.1.vertices))
+        (x.2.toFinset.subtype (· ∈ x.1.vertices))ᶜ).card)
+      (encProd encGraph (encList encNat)) encNat := by
+  simp only [← length_crossingPairs]
+  unfold crossingPairs adjacentPairs
+  fun_prop
 
 /-- The check of a side `S` of a cut, given as a list: at least `x.bound` crossing pairs. -/
 private def check (x : SimpleMaxCutInstance × List ℕ) : Bool :=
@@ -167,25 +206,14 @@ private def check (x : SimpleMaxCutInstance × List ℕ) : Bool :=
 /-- The check of a side of a cut is polynomial-time. -/
 private theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd encSimpleMaxCut (encList encNat)) encBool := by
-  unfold check crossingPairs
+  unfold check crossingPairs adjacentPairs
   fun_prop
 
 private theorem check_eq_true_iff (x : SimpleMaxCutInstance) (l : List ℕ) :
     check (x, l) = true ↔ x.bound ≤ (x.graph.induced.interedges
       (l.toFinset.subtype (· ∈ x.graph.vertices))
       (l.toFinset.subtype (· ∈ x.graph.vertices))ᶜ).card := by
-  have hnd : (crossingPairs x.graph l).Nodup :=
-    (x.graph.nodup_distinctVertices.product x.graph.nodup_distinctVertices).filter _
-  rw [card_interedges_eq_length x.graph l.toFinset hnd fun p => ?_]
-  · simp [check]
-  · simp only [crossingPairs, List.mem_filter, List.mem_flatMap, List.mem_map,
-      Graph.mem_distinctVertices, Bool.and_eq_true, Graph.adjBool_eq_true_iff,
-      decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not, List.mem_toFinset]
-    constructor
-    · rintro ⟨⟨u, hu, v, hv, rfl⟩, hadj, h1, h2⟩
-      exact ⟨hu, hv, hadj, h1, h2⟩
-    · rintro ⟨hu, hv, hadj, h1, h2⟩
-      exact ⟨⟨p.1, hu, p.2, hv, rfl⟩, hadj, h1, h2⟩
+  rw [← length_crossingPairs, check, decide_eq_true_iff]
 
 /-- `SimpleMaxCut` belongs to `NP`: a certificate selects the side `S` of the cut among the
 declared vertices. -/
@@ -248,6 +276,54 @@ theorem card_interedges_eq_crossCount (G : Graph) (S : Finset ℕ)
       · exact ⟨⟨p, hp, Or.inl rfl⟩, h1, h2⟩
       · exact ⟨⟨p.swap, hp, Or.inr rfl⟩, h1, h2⟩
 
+/-- Twice the number of edges of `G.induced` is the length of any duplicate-free list of its
+ordered pairs of adjacent declared vertices. -/
+private theorem two_mul_card_edgeFinset_eq_length (G : Graph) {l : List (ℕ × ℕ)} (hl : l.Nodup)
+    (hmem : ∀ p : ℕ × ℕ, p ∈ l ↔
+      p.1 ∈ G.vertices ∧ p.2 ∈ G.vertices ∧ G.toSimpleGraph.Adj p.1 p.2) :
+    2 * G.induced.edgeFinset.card = l.length := by
+  rw [SimpleGraph.two_mul_card_edgeFinset, ← List.toFinset_card_of_nodup hl, ← Finset.card_map
+    ((Function.Embedding.subtype (· ∈ G.vertices)).prodMap
+      (Function.Embedding.subtype (· ∈ G.vertices)))]
+  congr 1
+  ext ⟨a, b⟩
+  simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and, Graph.induced_adj,
+    Function.Embedding.coe_prodMap, Function.Embedding.coe_subtype, Prod.exists, Prod.map_apply,
+    Prod.mk.injEq, List.mem_toFinset, hmem]
+  constructor
+  · rintro ⟨u, v, huv, rfl, rfl⟩
+    exact ⟨u.property, v.property, huv⟩
+  · rintro ⟨ha, hb, hab⟩
+    exact ⟨⟨a, ha⟩, ⟨b, hb⟩, hab, rfl, rfl⟩
+
+/-- Twice the number of edges of a graph is computable in polynomial time. -/
+theorem computableInPolyTime_two_mul_card_edgeFinset :
+    ComputableInPolyTime (fun G : Graph => 2 * G.induced.edgeFinset.card) encGraph encNat := by
+  simp only [fun G : Graph => two_mul_card_edgeFinset_eq_length G (nodup_adjacentPairs G)
+    fun _ => mem_adjacentPairs]
+  unfold adjacentPairs
+  fun_prop
+
+/-- **Edges of simple edge lists.** If the orientations of the edges of `G` are pairwise distinct
+and the edges join declared vertices, then `G.induced` has as many edges as the list. -/
+theorem card_edgeFinset_eq_length (G : Graph) (hnd : (orientations G.edges).Nodup)
+    (hV : ∀ e ∈ G.edges, e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices) :
+    G.induced.edgeFinset.card = G.edges.length := by
+  have hloop : ∀ e ∈ G.edges, e.1 ≠ e.2 := fun e he heq =>
+    List.pairwise_pair.1 ((List.nodup_flatMap.1 hnd).1 e he) (Prod.ext heq heq.symm)
+  have h := two_mul_card_edgeFinset_eq_length G hnd fun p => ?_
+  · rw [orientations, List.length_flatMap_of_forall_length_eq (k := 2) fun _ _ => rfl] at h
+    omega
+  · simp only [orientations, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false,
+      Graph.toSimpleGraph_adj]
+    constructor
+    · rintro ⟨e, he, rfl | rfl⟩
+      · exact ⟨(hV _ he).1, (hV _ he).2, hloop _ he, Or.inl he⟩
+      · exact ⟨(hV e he).2, (hV e he).1, (hloop e he).symm, Or.inr (by simpa using he)⟩
+    · rintro ⟨-, -, -, hp | hp⟩
+      · exact ⟨p, hp, Or.inl rfl⟩
+      · exact ⟨p.swap, hp, Or.inr rfl⟩
+
 /-! ### Subdivision -/
 
 /-- The path `2u – 4k+1 – 4k+3 – 2v` replacing the `k`-th edge `(u, v)` of a multigraph. -/
@@ -262,6 +338,13 @@ private def subdivisionEdges (E : List (ℕ × ℕ)) : List (ℕ × ℕ) :=
 two fresh vertices; the result is a simple graph. -/
 def subdivide (E : List (ℕ × ℕ)) : Graph :=
   ⟨(subdivisionEdges E).flatMap fun e => [e.1, e.2], subdivisionEdges E⟩
+
+/-- Subdivision triples the number of edges. -/
+theorem length_edges_subdivide (E : List (ℕ × ℕ)) :
+    (subdivide E).edges.length = 3 * E.length := by
+  simp only [subdivide, subdivisionEdges]
+  rw [List.length_flatMap_of_forall_length_eq (k := 3) (fun _ _ => rfl), List.length_range,
+    Nat.mul_comm]
 
 theorem nodup_orientations_subdivide (E : List (ℕ × ℕ)) :
     (orientations (subdivide E).edges).Nodup := by
@@ -345,13 +428,32 @@ theorem exists_subdivide_iff (E : List (ℕ × ℕ)) (K : ℕ) :
       ← crossCount_eq_sum_range]
     omega
 
+/-- **Cuts of the subdivided graph.** The simple graph of a multigraph `E` has a cut of
+`2 * E.length + K` edges exactly when `E` has a cut of `K` edges. -/
+theorem mem_SimpleMaxCut_subdivide_iff (E : List (ℕ × ℕ)) (K : ℕ) :
+    (⟨subdivide E, 2 * E.length + K⟩ : SimpleMaxCutInstance) ∈ SimpleMaxCut ↔
+      ∃ side : ℕ → Bool, K ≤ crossCount E side := by
+  rw [← exists_subdivide_iff, mem_SimpleMaxCut_iff]
+  simp only [card_interedges_eq_crossCount _ _ (nodup_orientations_subdivide _)
+    (endpoints_mem_subdivide _)]
+  constructor
+  · rintro ⟨S, -, hS⟩
+    exact ⟨_, hS⟩
+  · rintro ⟨side, hside⟩
+    refine ⟨((subdivide E).vertices.filter side).toFinset, fun v hv => ?_, ?_⟩
+    · exact (List.mem_filter.1 (List.mem_toFinset.1 hv)).1
+    · rwa [crossCount_congr (side' := side) fun e he => by
+        have : e.1 ∈ (subdivide E).vertices ∧ e.2 ∈ (subdivide E).vertices :=
+          endpoints_mem_subdivide _ e he
+        simp [this.1, this.2]]
+
 /-! ### The multigraph of a formula -/
 
 /-- The vertex of the literal `(i, b)`: `2 * i` when `b` is true, `2 * i + 1` otherwise. -/
-private def literalVertex (l : Literal ℕ) : ℕ := if l.2 then 2 * l.1 else 2 * l.1 + 1
+@[expose] def literalVertex (l : Literal ℕ) : ℕ := if l.2 then 2 * l.1 else 2 * l.1 + 1
 
 /-- The edge between the two literal vertices of the variable of `l`. -/
-private def variableEdge (l : Literal ℕ) : ℕ × ℕ := (2 * l.1, 2 * l.1 + 1)
+@[expose] def variableEdge (l : Literal ℕ) : ℕ × ℕ := (2 * l.1, 2 * l.1 + 1)
 
 /-- The edges of a clause of three literals `a, b, c`: the triangle on their vertices and the
 edges of their variables. -/
@@ -487,19 +589,17 @@ theorem exists_le_crossCount_formulaEdges_iff {φ : CNF ℕ} (hφ : ∀ c ∈ φ
 
 /-! ### Polynomial time -/
 
-private theorem computableInPolyTime_literalVertex :
+@[fun_prop]
+theorem computableInPolyTime_literalVertex :
     ComputableInPolyTime literalVertex (encProd encNat encBool) encNat := by
   unfold literalVertex
   fun_prop
 
-attribute [local fun_prop] computableInPolyTime_literalVertex
-
-private theorem computableInPolyTime_variableEdge :
+@[fun_prop]
+theorem computableInPolyTime_variableEdge :
     ComputableInPolyTime variableEdge (encProd encNat encBool) (encProd encNat encNat) := by
   unfold variableEdge
   fun_prop
-
-attribute [local fun_prop] computableInPolyTime_variableEdge
 
 @[fun_prop]
 theorem computableInPolyTime_formulaEdges :
@@ -531,32 +631,15 @@ open SimpleMaxCut in
 /-- **Correctness of the reduction to `SimpleMaxCut`.** -/
 theorem toSimpleMaxCut_mem_iff {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length = 3) :
     toSimpleMaxCut φ ∈ SimpleMaxCut ↔ φ.NAESatisfiable := by
-  rw [← exists_le_crossCount_formulaEdges_iff hφ, ← exists_subdivide_iff,
-    length_formulaEdges, mem_SimpleMaxCut_iff]
-  set G := subdivide (formulaEdges φ)
-  have hb : 17 * φ.length = 2 * (6 * φ.length) + 5 * φ.length := by ring
-  change (∃ S : Finset ℕ, (∀ v ∈ S, v ∈ G.vertices) ∧ 17 * φ.length ≤
-    (G.induced.interedges (S.subtype (· ∈ G.vertices))
-      (S.subtype (· ∈ G.vertices))ᶜ).card) ↔ _
-  simp only [card_interedges_eq_crossCount G _ (nodup_orientations_subdivide _)
-    (endpoints_mem_subdivide _), hb]
-  constructor
-  · rintro ⟨S, -, hS⟩
-    exact ⟨_, hS⟩
-  · rintro ⟨side, hside⟩
-    refine ⟨(G.vertices.filter side).toFinset, fun v hv => ?_, ?_⟩
-    · exact (List.mem_filter.1 (List.mem_toFinset.1 hv)).1
-    · rwa [crossCount_congr (side' := side) fun e he => by
-        have : e.1 ∈ G.vertices ∧ e.2 ∈ G.vertices := endpoints_mem_subdivide _ e he
-        simp [this.1, this.2]]
+  rw [← exists_le_crossCount_formulaEdges_iff hφ, ← mem_SimpleMaxCut_subdivide_iff,
+    length_formulaEdges, toSimpleMaxCut,
+    show 2 * (6 * φ.length) + 5 * φ.length = 17 * φ.length by ring]
 
 /-- The output graph has `18` edges per clause: six edges of the clause multigraph, each
 subdivided into three. -/
 theorem length_edges_toSimpleMaxCut (φ : CNF ℕ) :
     (toSimpleMaxCut φ).graph.edges.length = 18 * φ.length := by
-  simp only [toSimpleMaxCut, SimpleMaxCut.subdivide, SimpleMaxCut.subdivisionEdges]
-  rw [List.length_flatMap_of_forall_length_eq (k := 3) (fun _ _ => rfl),
-    List.length_range, SimpleMaxCut.length_formulaEdges]
+  rw [toSimpleMaxCut, SimpleMaxCut.length_edges_subdivide, SimpleMaxCut.length_formulaEdges]
   ring
 
 /-- The reduction `toSimpleMaxCut` is polynomial-time. -/

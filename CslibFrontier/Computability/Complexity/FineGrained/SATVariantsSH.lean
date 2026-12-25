@@ -198,25 +198,14 @@ private theorem size_toExactThreeSAT {φ : CNF ℕ} (hw : ∀ c ∈ φ, c.length
 
 private theorem size_toMaxTwoSAT (x : CNF ℕ) :
     (toMaxTwoSAT x).formula.numVars + (toMaxTwoSAT x).formula.length ≤ 30 * x.length + 3 := by
-  unfold toMaxTwoSAT
-  split_ifs
-  · have hw : ∀ c ∈ x.zipIdx.flatMap (fun c => MaxTwoSAT.clauseGadget c.1 c.2),
-        c.length ≤ 2 := by
-      intro c hc
-      obtain ⟨e, -, hce⟩ := List.mem_flatMap.mp hc
-      simp only [MaxTwoSAT.clauseGadget, MaxTwoSAT.gadget, List.mem_cons, List.not_mem_nil,
-        or_false] at hce
-      rcases hce with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
-    have hl : (x.zipIdx.flatMap fun c => MaxTwoSAT.clauseGadget c.1 c.2).length =
-        10 * x.length := by
-      simp [List.length_flatMap, MaxTwoSAT.clauseGadget, MaxTwoSAT.gadget, List.length_zipIdx,
-        mul_comm]
-    have hn := CNF.numVars_le_mul_length hw
-    dsimp only
+  have hn := CNF.numVars_le_mul_length (φ := (toMaxTwoSAT x).formula)
+    fun _ => length_le_two_of_mem_formula_toMaxTwoSAT
+  by_cases h3 : ∀ c ∈ x, c.length = 3
+  · have := length_formula_toMaxTwoSAT h3
     omega
-  · have h0 : CNF.numVars ([[]] : CNF ℕ) = 0 :=
-      Nat.eq_zero_of_le_zero ((CNF.numVars_le_length_vars _).trans (by simp [CNF.vars]))
-    simp [h0]
+  · have hred : toMaxTwoSAT x = ⟨[[]], 1⟩ := ite_eq_right (by simpa using h3)
+    simp only [hred, List.length_singleton] at hn ⊢
+    omega
 
 /-- Under SH, exact-three SAT admits no fixed power saving in the number of occurring variables
 plus clauses. -/

@@ -78,6 +78,8 @@ completeness `1` and permits repeated literals in a clause). For Håstad's stron
 * `Cslib.Complexity.GapLin_npHard_of_lt`: NP-hardness of `GapLin (1 - δ) (1 / 2 + ε)`.
 * `Cslib.Complexity.GapMaxExactThreeSAT_npHard`: NP-hardness of
   `GapMaxExactThreeSAT (1 - δ) (7 / 8 + ε)`.
+* `Cslib.Complexity.gapMax_restrict_mem_PromiseP_of_approx`: an approximation algorithm decides
+  the gap problem of a maximization objective.
 * `Cslib.Complexity.P_eq_NP_of_maxExactThreeLin_approx`: `[Hastad2001]` Theorem 5.4,
   inapproximability of MAX-E3LIN-2 beyond `1 / 2` (factor `2 - ε`).
 * `Cslib.Complexity.P_eq_NP_of_maxExactThreeSAT_approx`: `[Hastad2001]` Theorem 6.1,
@@ -349,11 +351,10 @@ private theorem exists_gap_params_of_gt {t ρ : ℝ} (ht0 : 0 ≤ t) (ht1 : t < 
     by linarith [min_le_right ρ 1], by nlinarith [lt_min hρ ht1, min_le_left ρ 1, min_le_right ρ 1]⟩
 
 /-- Generic rational-threshold decider turning a polynomial-time `ρ`-approximation algorithm into a
-`PromiseP` decider for a restricted `gapMax (1 - uval)` problem when `0 ≤ s < c ≤ 1` and
-`s < ρ * c`. -/
-private theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Bool}
+`PromiseP` decider for a restricted `gapMax (1 - uval)` problem when `s < 1` and `s < ρ * c`. -/
+theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Bool}
     {P : α → Prop} {len u : α → ℕ} {uval : α → ℝ} {ρ c s : ℝ}
-    (hs0 : 0 ≤ s) (hsc : s < c) (hc1 : c ≤ 1) (hsρc : s < ρ * c)
+    (hs1 : s < 1) (hsρc : s < ρ * c)
     (hlen : ComputableInPolyTime len enc encNat)
     (hu : ComputableInPolyTime u enc encNat)
     (huval_le : ∀ x, P x → uval x ≤ (u x : ℝ) / len x)
@@ -361,21 +362,50 @@ private theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪
     (happrox : ∀ x, P x → ρ * (1 - uval x) * len x ≤ (len x : ℝ) - u x) :
     (PromiseProblem.gapMax (fun x => 1 - uval x) (fun _ => c) (fun _ => s)).restrict {x | P x} ∈
       PromiseP enc := by
-  obtain ⟨a, b, hb, hsq, hqρc⟩ := exists_nat_div_nat_btwn (lt_of_le_of_lt hs0 hsρc) hsρc
-  refine mem_PromiseP_iff.2 ⟨fun x => decide (a * len x + b * u x ≤ b * len x), by polytime,
-    fun x hx => ?_, fun x hx => ?_⟩
-  · simp only [PromiseProblem.yes_restrict, Set.mem_inter_iff, PromiseProblem.mem_yes_gapMax,
+  by_cases hno : c ≤ s ∨ ρ < 0
+  · refine mem_PromiseP_iff.2 ⟨fun _ => true, ComputableInPolyTime.const true,
+      fun _ _ => rfl, fun x hx => False.elim ?_⟩
+    simp only [PromiseProblem.no_restrict, Set.mem_inter_iff, PromiseProblem.mem_no_gapMax,
       Set.mem_ofPred_eq] at hx
-    exact decide_eq_true ((Nat.mul_add_mul_le_mul_iff_div_mul_le_sub hb).2 <|
-      (mul_le_mul_of_nonneg_right (hqρc.le.trans (mul_le_mul_of_nonneg_left hx.1
-        (by nlinarith : (0 : ℝ) ≤ ρ))) (Nat.cast_nonneg _)).trans (happrox x hx.2))
-  · simp only [PromiseProblem.no_restrict, Set.mem_inter_iff,
-      PromiseProblem.mem_no_gapMax_of_lt (c := fun _ => c) (s := fun _ => s) hsc,
-      Set.mem_ofPred_eq] at hx
-    refine decide_eq_false fun h => ?_
-    have hpos : (0 : ℝ) < len x := Nat.cast_pos.2 (hlen_pos x hx.2 (by linarith))
-    have hle := (le_div_iff₀ hpos).1 (huval_le x hx.2)
-    nlinarith [(Nat.mul_add_mul_le_mul_iff_div_mul_le_sub (K := ℝ) hb).1 h]
+    rcases hno with hcs | hρ
+    · exact hcs.not_gt hx.1.2
+    · have hpos : (0 : ℝ) < len x := Nat.cast_pos.2 (hlen_pos x hx.2 (by linarith))
+      by_cases hs0 : s < 0
+      · have : 0 < ρ * (1 - uval x) := mul_pos_of_neg_of_neg hρ (by linarith)
+        nlinarith [happrox x hx.2, (le_div_iff₀ hpos).1 (huval_le x hx.2)]
+      · have : c < 0 := by nlinarith [not_lt.1 hs0]
+        linarith
+  · obtain ⟨hcs, hρ⟩ := not_or.1 hno
+    rw [not_le] at hcs
+    rw [not_lt] at hρ
+    have hdec : ∃ (dec : α → Bool) (q : ℝ), ComputableInPolyTime dec enc encBool ∧
+        s < q ∧ q < ρ * c ∧ ∀ y, dec y = true ↔ q * len y ≤ (len y : ℝ) - u y := by
+      by_cases hs0 : 0 ≤ s
+      · obtain ⟨a, b, hb, hsq, hqρc⟩ := exists_nat_div_nat_btwn (lt_of_le_of_lt hs0 hsρc) hsρc
+        refine ⟨fun x => decide (a * len x + b * u x ≤ b * len x), (a : ℝ) / b, by polytime,
+          hsq, hqρc, fun y => ?_⟩
+        simpa [decide_eq_true_eq] using Nat.mul_add_mul_le_mul_iff_div_mul_le_sub (K := ℝ) hb
+      · obtain ⟨a, b, hb, hqa, hqb⟩ :=
+          exists_nat_div_nat_btwn (by linarith : 0 < -s) (by linarith : -ρ * c < -s)
+        refine ⟨fun x => decide (b * u x ≤ (a + b) * len x), -((a : ℝ) / b), by polytime,
+          by linarith, by linarith, fun y => ?_⟩
+        rw [decide_eq_true_eq, ← Nat.cast_le (α := ℝ), neg_mul, neg_le_sub_iff_le_add,
+          div_mul_eq_mul_div, ← sub_le_iff_le_add', le_div_iff₀ (Nat.cast_pos.2 hb)]
+        push_cast
+        constructor <;> intro h <;> linarith
+    obtain ⟨dec, q, hpoly, hsq, hqρc, hiff⟩ := hdec
+    refine mem_PromiseP_iff.2 ⟨dec, hpoly, fun x hx => ?_, fun x hx => ?_⟩
+    · simp only [PromiseProblem.yes_restrict, Set.mem_inter_iff, PromiseProblem.mem_yes_gapMax,
+        Set.mem_ofPred_eq] at hx
+      exact (hiff x).2 <|
+        (mul_le_mul_of_nonneg_right (hqρc.le.trans (mul_le_mul_of_nonneg_left hx.1 hρ))
+          (Nat.cast_nonneg _)).trans (happrox x hx.2)
+    · simp only [PromiseProblem.no_restrict, Set.mem_inter_iff, PromiseProblem.mem_no_gapMax,
+        Set.mem_ofPred_eq] at hx
+      refine Bool.eq_false_iff.2 fun h => ?_
+      have hpos : (0 : ℝ) < len x := Nat.cast_pos.2 (hlen_pos x hx.2 (by linarith))
+      have hle := (le_div_iff₀ hpos).1 (huval_le x hx.2)
+      nlinarith [(hiff x).1 h]
 
 /-- **Håstad's Theorem 5.4: MAX-E3LIN-2 has no polynomial-time `(1 / 2 + ε)`-approximation
 algorithm (factor `2 - ε`) unless `P = NP`** `[Hastad2001]` (author PDF p. 27 / JACM p. 821).
@@ -392,7 +422,7 @@ theorem P_eq_NP_of_maxExactThreeLin_approx {A : CSP Bool ℕ → List ℕ} {ρ :
   obtain ⟨δ, ε, hδ, hε, hgap, hsρc⟩ :=
     exists_gap_params_of_gt (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num) hρ
   exact (GapExactThreeLin_npHard hδ hε hgap).P_eq_NP_of_mem_PromiseP
-    (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hgap (by linarith) hsρc
+    (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hsρc
       (length_list_binary _) (unary_to_binary.comp (by polytime))
       (fun F hF => CSP.countUnsat_toCNFBounded CSP.paritySem (fun e he => (hF e he).1.le) _ ▸
         CSP.unsatVal_le CSP.paritySem F _)
@@ -416,7 +446,7 @@ theorem P_eq_NP_of_maxExactThreeSAT_approx {A : CNF ℕ → List ℕ} {ρ : ℝ}
   obtain ⟨δ, ε, hδ, hε, hgap, hsρc⟩ :=
     exists_gap_params_of_gt (by norm_num : (0 : ℝ) ≤ 7 / 8) (by norm_num) hρ
   exact (GapMaxExactThreeSAT_npHard hδ hε hgap).P_eq_NP_of_mem_PromiseP
-    (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hgap (by linarith) hsρc
+    (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hsρc
       (by polytime) (unary_to_binary.comp (by polytime))
       (fun φ _ => CNF.unsatVal_le φ _)
       (fun _ _ hpos => CNF.length_pos_of_unsatVal_pos hpos) happrox) enc
