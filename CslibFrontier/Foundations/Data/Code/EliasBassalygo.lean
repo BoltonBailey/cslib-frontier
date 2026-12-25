@@ -61,6 +61,8 @@ asymptotic **Elias–Bassalygo rate bound**
   radius strictly below the `q`-ary Johnson radius.
 * `Cslib.Code.eventually_rate_le_one_sub_qaryEntropy_johnsonRadius`: the asymptotic
   Elias–Bassalygo rate upper bound as the block length tends to infinity.
+* `Cslib.Code.eventually_rate_le_one_sub_qaryEntropy_half`: the asymptotic rate is at most
+  `1 - H_q(δ / 2)`, [Roth2006], Theorem 4.9, derived here from the Elias–Bassalygo bound.
 
 ## References
 
@@ -68,6 +70,8 @@ asymptotic **Elias–Bassalygo rate bound**
   (locator unverified)
 * [V. Guruswami, A. Rudra, M. Sudan, *Essential Coding Theory*][GuruswamiRudraSudan2019]
   (locator unverified for the rate bounds)
+* [R. M. Roth, *Introduction to Coding Theory*][Roth2006], §4.5, Theorem 4.9 (p. 107) and the
+  comparison of the asymptotic bounds (p. 110).
 -/
 
 public section
@@ -312,6 +316,78 @@ theorem eventually_rate_le_one_sub_qaryEntropy_johnsonRadius
   rw [sub_div] at hent'
   dsimp only [q, n] at hent' htail ⊢
   linarith
+
+/-- The Johnson radius is at least half the relative distance on `[0, 1 - 1 / q]`:
+`√(1 - x) ≤ 1 - x / 2` for `x = q δ / (q - 1) ∈ [0, 1]`. -/
+private theorem half_le_johnsonRadius {q δ : ℝ} (hq : 1 < q) (hδ0 : 0 ≤ δ)
+    (hδ : q * δ ≤ q - 1) : δ / 2 ≤ johnsonRadius q δ := by
+  have hq1 : 0 < q - 1 := sub_pos.2 hq
+  set x := q * δ / (q - 1)
+  have hx0 : 0 ≤ x := by positivity
+  have hx1 : x ≤ 1 := (div_le_one hq1).2 hδ
+  have hsqrt : Real.sqrt (1 - x) ≤ 1 - x / 2 := by
+    simpa [sub_eq_add_neg, neg_div] using Real.sqrt_one_add_le (x := -x) (by linarith)
+  have hδx : δ / 2 = (1 - 1 / q) * (x / 2) := by
+    simp only [x]
+    field_simp
+  rw [hδx, johnsonRadius]
+  exact mul_le_mul_of_nonneg_left (by linarith)
+    (sub_nonneg.2 ((div_le_one (zero_lt_one.trans hq)).2 hq.le))
+
+/-- **The asymptotic sphere-packing bound** [Roth2006], Theorem 4.9 (p. 107): for any family of
+codes `C s` over `q ≥ 2` letters whose lengths `n_s` tend to infinity along `l` and whose relative
+minimum distances are at least `δ ∈ [0, 1]`, eventually `rate (C s) ≤ 1 - H_q(δ / 2) + ε` for every
+`ε > 0`, with `H_q = Real.qaryEntropy q / log q` in base `q`.
+
+Roth proves this from the sphere-packing bound and the lower volume estimate. Here it follows from
+the Elias bound `eventually_rate_le_one_sub_qaryEntropy_johnsonRadius`, which Roth states (without
+proof) is at least as strong, p. 110. The comparison here uses `δ / 2 ≤ J_q(δ)` and that `H_q`
+increases on `[0, 1 - 1 / q]`. Above
+`1 - 1 / q` the Elias bound at relative distance `1 - 1 / q` already gives rate at most `ε`. -/
+theorem eventually_rate_le_one_sub_qaryEntropy_half
+    {σ : Type*} {ιs : σ → Type*} [∀ s, Fintype (ιs s)] [Fintype α] [DecidableEq α] [Nontrivial α]
+    {l : Filter σ} {C : ∀ s, Finset (ιs s → α)} {δ : ℝ} (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1)
+    (hC : ∀ s, ∀ x ∈ C s, ∀ y ∈ C s, x ≠ y → δ * Fintype.card (ιs s) ≤ hammingDist x y)
+    (hn : Tendsto (fun s => Fintype.card (ιs s)) l atTop) {ε : ℝ} (hε : 0 < ε) :
+    ∀ᶠ s in l, rate (C s : Set (ιs s → α)) ≤
+      1 - Real.qaryEntropy (Fintype.card α) (δ / 2) / Real.log (Fintype.card α) + ε := by
+  set q : ℕ := Fintype.card α
+  have hq : 2 ≤ q := Fintype.one_lt_card
+  have hqR : (1 : ℝ) < q := by exact_mod_cast hq
+  have hlogq : 0 < Real.log q := Real.log_pos hqR
+  have hq0 : (0 : ℝ) < q := zero_lt_one.trans hqR
+  -- Apply the Elias bound at `δ' = min δ (1 - 1 / q)`.
+  set δ' := min δ (1 - 1 / q)
+  have hδ'0 : 0 ≤ δ' := le_min hδ0 (sub_nonneg.2 ((div_le_one hq0).2 hqR.le))
+  have hδ' : (q : ℝ) * δ' ≤ q - 1 := by
+    have := min_le_right δ (1 - 1 / (q : ℝ))
+    calc (q : ℝ) * δ' ≤ q * (1 - 1 / q) := by gcongr
+      _ = q - 1 := by field_simp
+  have hC' : ∀ s, ∀ x ∈ C s, ∀ y ∈ C s, x ≠ y → δ' * Fintype.card (ιs s) ≤ hammingDist x y :=
+    fun s x hx y hy hxy => (mul_le_mul_of_nonneg_right (min_le_left _ _) (Nat.cast_nonneg _)).trans
+      (hC s x hx y hy hxy)
+  refine (eventually_rate_le_one_sub_qaryEntropy_johnsonRadius hδ'0 hδ' hC' hn hε).mono
+    fun s hs => hs.trans ?_
+  gcongr
+  -- `H_q(δ / 2) ≤ H_q(J_q(δ'))`.
+  have hJ := johnsonRadius_le_one_sub_inv (δ := δ') hqR
+  have hJ0 := johnsonRadius_nonneg hqR hδ'0
+  rcases le_total δ (1 - 1 / q) with hle | hlt
+  · have hδ'eq : δ' = δ := min_eq_left hle
+    rw [hδ'eq] at hJ hJ0 ⊢
+    have hhalf := half_le_johnsonRadius hqR hδ0 (hδ'eq ▸ hδ')
+    exact (Real.qaryEntropy_strictMonoOn hq).monotoneOn ⟨by positivity, by linarith⟩
+      ⟨hJ0, hJ⟩ hhalf
+  · have hδ'eq : δ' = 1 - 1 / q := min_eq_right hlt
+    have hJeq : johnsonRadius q δ' = 1 - 1 / q := by
+      refine le_antisymm hJ ?_
+      have hsq : Real.sqrt (1 - q * δ' / (q - 1)) = 0 := by
+        rw [Real.sqrt_eq_zero', hδ'eq]
+        field_simp
+        linarith
+      rw [johnsonRadius, hsq, sub_zero, mul_one]
+    rw [hJeq, qaryEntropy_one_sub_one_div hq]
+    exact qaryEntropy_le_log hq (by positivity) (by linarith)
 
 end Rate
 
