@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.EXPSPACE
+import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Padding
 import CslibFrontier.Computability.Complexity.Classes.HardTable
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Ring
 
 /-!
 # Unconditional exponential circuit lower bound in `EXPSPACE`
@@ -28,7 +28,7 @@ At input length `n`, `shannonHardLanguage` evaluates the lexicographically first
 whose De Morgan circuit complexity exceeds `2 ^ n / (n + 1)`. On padded pairs `(x, N)` encoded by
 `qPadInEnc` (`encProd encBits encUnary`, with `N` in unary), recognizing the truth-table value at
 threshold `N / (x.length + 1)` lies in `PSPACE` (`paddedFirstHardLanguage_mem_PSPACE`), and
-substituting `N = 2 ^ x.length` via `exists_decidableInTimeAndSpace_of_mem_PSPACE_pad` places
+substituting `N = 2 ^ x.length` via `setOf_mem_EXPSPACE_of_mem_PSPACE_pad` places
 `shannonHardLanguage` in `DSPACE (2 ^ O(n)) ⊆ EXPSPACE`.
 
 ## Main definitions
@@ -57,25 +57,6 @@ public section
 namespace Cslib.Complexity
 
 open Circuits Circuits.Boolean _root_.Turing.MultiTapeTM Filter
-
-/-! ### Exponential space padding from `PSPACE` -/
-
-/-- Padding a `PSPACE` language on `(x, N)` (with `N` in unary) at `N = 2 ^ x.length` lands in
-`EXPSPACE encBits`. -/
-private theorem setOf_mem_EXPSPACE_of_mem_PSPACE_pad {B : Set (List Bool × ℕ)}
-    (hB : B ∈ PSPACE qPadInEnc) :
-    {x : List Bool | (x, 2 ^ x.length) ∈ B} ∈ EXPSPACE encBits := by
-  obtain ⟨K, E, t, hdec⟩ :=
-    exists_decidableInTimeAndSpace_of_mem_PSPACE_pad ComputableInPolyTime.length_bits hB
-  refine DSPACE_two_pow_subset_EXPSPACE (h := fun n => 2 * E * n) (by fun_prop)
-    (mem_DSPACE_iff.mpr ⟨K, 0, t, hdec.mono (fun _ => le_rfl) fun x => ?_⟩)
-  have hpow : (x.length + 1) ^ E * 2 ^ (E * x.length) ≤ 2 ^ (2 * E * x.length) := by
-    calc (x.length + 1) ^ E * 2 ^ (E * x.length)
-        ≤ (2 ^ x.length) ^ E * 2 ^ (E * x.length) :=
-          Nat.mul_le_mul_right _ (Nat.pow_le_pow_left Nat.lt_two_pow_self E)
-      _ = 2 ^ (2 * E * x.length) := by
-          rw [← pow_mul, ← pow_add, Nat.mul_comm x.length E, ← Nat.two_mul, Nat.mul_assoc]
-  simpa [encBits_apply] using Nat.mul_le_mul_left K hpow
 
 /-! ### Shannon-hard truth tables -/
 
@@ -108,7 +89,7 @@ theorem shannonHardLanguage_mem_EXPSPACE :
         not_lt.1 fun h => hnot ⟨hlen, h⟩
       obtain ⟨u, hu, hV⟩ := MCSP.exists_tableVerifier_append hlen heasy
       exact ⟨u, hu.trans_le (certLength_budget_le_qPadLen id x), hV⟩)
-  have hmem := setOf_mem_EXPSPACE_of_mem_PSPACE_pad hPSPACE
+  have hmem := setOf_mem_EXPSPACE_of_mem_PSPACE_pad hPSPACE ComputableInPolyTime.length_bits
   simp only [id_eq, Set.mem_ofPred_eq, true_and, List.take_length] at hmem
   exact hmem
 
