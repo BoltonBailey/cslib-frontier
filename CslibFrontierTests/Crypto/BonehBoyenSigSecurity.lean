@@ -235,12 +235,42 @@ private example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.De
   obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hred⟩ :=
     exists_withinQSDHControl_qsdhAdversary P.toPairingGroupFamily hdeg
   obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hSucc⟩ :=
-    exists_weakCma_succWithin_of_qsdhControlWithin P hdeg setup hGroup (hQSDH _ hdeg)
+    exists_weakCma_succWithin_of_qsdhControlWithin P hdeg
   exact ⟨gluePoly c₀ d₀, B, hdeg, hB1, hB2, hcap, hW,
     ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, polynomiallyBounded_weakQSDHControlProfile hB1 hB2,
       fun n => hred n B _ (hW n)⟩,
     ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, polynomiallyBounded_weakQSDHControlProfile hB1 hB2,
-      fun n => hSucc n B _ ⟨hcap n, hW n⟩⟩⟩
+      fun n => hSucc setup hGroup (hQSDH _ hdeg) n B _ ⟨hcap n, hW n⟩⟩⟩
+
+-- Positive hoisted-quantifier witness: one `(kGlue, sGlue, c, d)` tuple obtained once from
+-- `exists_weakCma_succWithin_of_qsdhControlWithin P hdeg` applies uniformly across two distinct
+-- `(setup, LD, εQSDH)` choices.
+private example (P : DecodablePairingGroupFamily) {deg : ℕ → ℕ}
+    (hdeg : ComputableInPolyTime deg encUnary encUnary)
+    (setup₁ setup₂ : ℕ → PMF P.G₀.Desc) {LD₁ LD₂ : ℕ → ℕ}
+    (hGroup₁ : ∀ n, ∀ desc ∈ (setup₁ n).support, (P.G₀.encDesc desc).length ≤ LD₁ n)
+    (hGroup₂ : ∀ n, ∀ desc ∈ (setup₂ n).support, (P.G₀.encDesc desc).length ≤ LD₂ n)
+    {ε₁ ε₂ : ℕ → ControlProfile → ℝ≥0}
+    (hQSDH₁ : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup₁)
+      (WithinQSDHControl P.toPairingGroupFamily) ε₁)
+    (hQSDH₂ : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup₂)
+      (WithinQSDHControl P.toPairingGroupFamily) ε₂) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.SuccWithin (weakCmaGame P setup₁)
+        (fun n (B : ControlProfile × ControlProfile) A =>
+          stepEnvelope B.1.profile (weakCommitInputLen n (LD₁ n)) ≤ deg n ∧
+            WithinWeakControl P.toPairingGroupFamily n B A)
+        (fun n B =>
+          ε₁ n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) ∧
+      Game.SuccWithin (weakCmaGame P setup₂)
+        (fun n (B : ControlProfile × ControlProfile) A =>
+          stepEnvelope B.1.profile (weakCommitInputLen n (LD₂ n)) ≤ deg n ∧
+            WithinWeakControl P.toPairingGroupFamily n B A)
+        (fun n B =>
+          ε₂ n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hSucc⟩ :=
+    exists_weakCma_succWithin_of_qsdhControlWithin P hdeg
+  exact ⟨kGlue, sGlue, c, d, hc, hd, hSucc setup₁ hGroup₁ hQSDH₁, hSucc setup₂ hGroup₂ hQSDH₂⟩
 
 -- Concrete instantiations of `succProbability_weakCmaGame_le_of_computesInTimeOn`,
 -- `succProbability_fullSufCmaWordGame_le_of_queryBounded`, and
@@ -373,6 +403,78 @@ private example (deg : ℕ → ℕ) (setup : ℕ → PMF PrimeDesc) :
       primeDecodeG1Exp_spec (n := 0) (r := Bw) ⟨rfl, hw 0⟩ (by norm_num)
   · exact not_fullEufCma_succWithin_of_zeroQueryDLog primeDecodablePairing setup
       primeDecodeG1Exp_spec (n := 0) (r := gluePoly cf df) ⟨rfl, hcf.mono hfle⟩ (by norm_num)
+
+-- Concrete non-vacuity witness for hoisted `exists_weakCma_succWithin_of_qsdhControlWithin`:
+-- one `(kGlue, sGlue, c, d)` tuple on `primeDecodablePairing` is reused across two provably
+-- distinct setups (`d5` vs `d7`) and bounds (`ε₁ ≠ ε₂`).
+private example :
+    let d5 : PrimeDesc := ⟨5, by decide⟩
+    let setup₁ : ℕ → PMF PrimeDesc := fun _ => PMF.pure d5
+    let setup₂ : ℕ → PMF PrimeDesc := fun _ => PMF.pure d7
+    let ε₁ : ℕ → ControlProfile → ℝ≥0 := fun _ _ => 1
+    let ε₂ : ℕ → ControlProfile → ℝ≥0 := fun _ _ => 2
+    let deg : ℕ → ℕ := fun n => n + 2
+    setup₁ ≠ setup₂ ∧ ε₁ ≠ ε₂ ∧
+      ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        Game.SuccWithin (weakCmaGame primeDecodablePairing setup₁)
+          (fun n (B : ControlProfile × ControlProfile) A =>
+            stepEnvelope B.1.profile (weakCommitInputLen n (encPrime d5).length) ≤ deg n ∧
+              WithinWeakControl primeDecodablePairing.toPairingGroupFamily n B A)
+          (fun n B =>
+            ε₁ n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) ∧
+        Game.SuccWithin (weakCmaGame primeDecodablePairing setup₂)
+          (fun n (B : ControlProfile × ControlProfile) A =>
+            stepEnvelope B.1.profile (weakCommitInputLen n (encPrime d7).length) ≤ deg n ∧
+              WithinWeakControl primeDecodablePairing.toPairingGroupFamily n B A)
+          (fun n B =>
+            ε₂ n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
+  let d5 : PrimeDesc := ⟨5, by decide⟩
+  have hdeg : ComputableInPolyTime (fun n => n + 2) encUnary encUnary :=
+    ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (.const 2)
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hSucc⟩ :=
+    exists_weakCma_succWithin_of_qsdhControlWithin primeDecodablePairing hdeg
+  have hSetupNe : (fun _ : ℕ => PMF.pure d5) ≠ (fun _ : ℕ => PMF.pure d7) := fun h => by
+    have h0 := congrArg (fun f => f 0 d5) h
+    have hne : d5 ≠ d7 := by decide
+    simp only [PMF.pure_apply, ↓reduceIte, hne, one_ne_zero] at h0
+  have hEpsNe : (fun (_ : ℕ) (_ : ControlProfile) => (1 : ℝ≥0)) ≠ (fun _ _ => (2 : ℝ≥0)) :=
+    fun h => by
+      have h0 := congrArg (fun f => f 0 ⟨0, 0, fun _ => 0⟩) h
+      norm_num at h0
+  have hG1 : ∀ _ : ℕ, ∀ desc ∈ (PMF.pure d5).support,
+      (primeDecodablePairing.G₀.encDesc desc).length ≤ (encPrime d5).length := fun _ _ hmem =>
+    (Set.mem_singleton_iff.mp (PMF.support_pure d5 ▸ hmem)) ▸ le_rfl
+  have hG2 : ∀ _ : ℕ, ∀ desc ∈ (PMF.pure d7).support,
+      (primeDecodablePairing.G₀.encDesc desc).length ≤ (encPrime d7).length := fun _ _ hmem =>
+    (Set.mem_singleton_iff.mp (PMF.support_pure d7 ▸ hmem)) ▸ le_rfl
+  exact ⟨hSetupNe, hEpsNe, kGlue, sGlue, c, d, hc, hd,
+    hSucc (fun _ => PMF.pure d5) hG1 (fun _ _ _ _ => Game.succProbability_le_one _),
+    hSucc (fun _ => PMF.pure d7) hG2 (εQSDH := fun _ _ => (2 : ℝ≥0))
+      (fun _ _ _ _ => (Game.succProbability_le_one _).trans (by norm_num))⟩
+
+-- Negative boundary witness for the hoisted `exists_weakCma_succWithin_of_qsdhControlWithin`
+-- resource predicate (including its `stepEnvelope ≤ deg n` guard): on `primeDecodablePairing`,
+-- `weakZeroQueryDLogForger` refutes the resulting `Game.SuccWithin` bound at `εQSDH = 0`
+-- (where `0 + weakCmaConcreteSlack 2 = 3 / 4 < 1`).
+private example (setup : ℕ → PMF PrimeDesc) (LD : ℕ → ℕ) (kGlue sGlue c d : ℕ) :
+    let εQSDH : ℕ → ControlProfile → ℝ≥0 := fun _ _ => 0
+    ∃ (deg : ℕ → ℕ) (Bw : ControlProfile × ControlProfile),
+      ComputableInPolyTime deg encUnary encUnary ∧
+      PolynomiallyBounded Bw.1.profile ∧ PolynomiallyBounded Bw.2.profile ∧
+      ¬ Game.SuccWithin (weakCmaGame primeDecodablePairing setup)
+        (fun n (B : ControlProfile × ControlProfile) A =>
+          stepEnvelope B.1.profile (weakCommitInputLen n (LD n)) ≤ deg n ∧
+            WithinWeakControl primeDecodablePairing.toPairingGroupFamily n B A)
+        (fun n B =>
+          εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
+  obtain ⟨Bw, hBw1, hBw2, hw⟩ := exists_withinWeakControl_of_isPPT
+    (isPPT_weakZeroQueryDLogForger primeDecodablePairing.toPairingGroupFamily
+      computableInPolyTime_primeDecodeG1Exp)
+  let deg : ℕ → ℕ := fun _ => stepEnvelope Bw.1.profile (weakCommitInputLen 2 (LD 2))
+  refine ⟨deg, Bw, ComputableInPolyTime.const _, hBw1, hBw2, ?_⟩
+  exact not_weakCma_succWithin_of_zeroQueryDLog primeDecodablePairing setup
+    primeDecodeG1Exp_spec (n := 2) (r := Bw) ⟨le_rfl, hw 2⟩
+    (by simpa only [zero_add] using weakCmaConcreteSlack_lt_one le_rfl)
 
 end PrimeDecodableWitnesses
 

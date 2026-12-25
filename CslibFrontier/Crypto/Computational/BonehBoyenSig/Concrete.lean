@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -34,9 +33,11 @@ for the underlying attack games in `Security.lean` and `FullWord.lean`):
   `(A.commit, A.forge)` of any `WeakForger` directly (no proof-internal predicates on
   `qsdhAdversary`). `exists_withinQSDHControl_qsdhAdversary` lifts any `WithinWeakControl` budget
   on `A` to `WithinQSDHControl` on `qsdhAdversary P deg A` at `weakQSDHControlProfile` with
-  adversary-independent constants `(kGlue, sGlue, c, d)`, yielding the self-contained concrete
-  `Game.SuccWithin` bound `exists_weakCma_succWithin_of_qsdhControlWithin` alongside the
-  degree-cap instantiation `succProbability_weakCmaGame_le_of_computesInTimeOn`.
+  existential reduction overheads `(kGlue, sGlue, c, d)` depending only on `(P, deg)`, yielding
+  the self-contained concrete `Game.SuccWithin` bound
+  `exists_weakCma_succWithin_of_qsdhControlWithin` (with `(kGlue, sGlue, c, d)` hoisted outside
+  `setup`, `LD`, and `εQSDH`) alongside the degree-cap instantiation
+  `succProbability_weakCmaGame_le_of_computesInTimeOn`.
 * **Full Boneh–Boyen degree/query-cap instantiations**: `fullForgerInputLen`,
   `fullCmaConcreteSlack`, `fullCmaConcreteSlack_lt_one`,
   `succProbability_fullSufCmaWordGame_le_of_queryBounded`, and
@@ -405,35 +406,37 @@ theorem exists_withinQSDHControl_qsdhAdversary (P : PairingGroupFamily) {deg : �
   exact (hcomb.mono (by omega) (by omega) fun _ => le_rfl).congr
     (eval_qsdhAdversary_eq_straightLine P deg A)
 
-/-- **Concrete finite-control Weak Boneh–Boyen security from `q`-SDH.** Any concrete finite-control
-`q`-SDH bound `εQSDH` yields adversary-independent reduction overheads `(kGlue, sGlue, c, d)` such
-that every `WeakForger` obeying `WithinWeakControl` whose commit-stage step envelope fits within
-`deg n` has Weak-CMA success probability at most
+/-- **Concrete finite-control Weak Boneh–Boyen security from `q`-SDH.** There exist reduction
+overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`, existential rather than numeric constants)
+depending only on `(P, deg)` (independent of `setup`, `LD`, `εQSDH`, `n`, `B`, and `A`) such that
+for any descriptor schedule `setup` with encoding length bounded by `LD` and any concrete
+finite-control `q`-SDH bound `εQSDH`, every `WeakForger` obeying `WithinWeakControl` whose
+commit-stage step envelope fits within `deg n` has Weak-CMA success probability at most
 `εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n`. -/
 theorem exists_weakCma_succWithin_of_qsdhControlWithin (P : DecodablePairingGroupFamily)
-    {deg : ℕ → ℕ} (hdeg : ComputableInPolyTime deg encUnary encUnary)
-    (setup : ℕ → PMF P.G₀.Desc) {LD : ℕ → ℕ}
-    (hGroup : ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ LD n)
-    {εQSDH : ℕ → ControlProfile → ℝ≥0}
-    (hQSDH : Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
-      (WithinQSDHControl P.toPairingGroupFamily) εQSDH) :
+    {deg : ℕ → ℕ} (hdeg : ComputableInPolyTime deg encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (weakCmaGame P setup)
-        (fun n (B : ControlProfile × ControlProfile) A =>
-          stepEnvelope B.1.profile (weakCommitInputLen n (LD n)) ≤ deg n ∧
-            WithinWeakControl P.toPairingGroupFamily n B A)
-        (fun n B =>
-          εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
+      ∀ (setup : ℕ → PMF P.G₀.Desc) {LD : ℕ → ℕ},
+        (∀ n, ∀ desc ∈ (setup n).support, (P.G₀.encDesc desc).length ≤ LD n) →
+        ∀ {εQSDH : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
+            (WithinQSDHControl P.toPairingGroupFamily) εQSDH →
+          Game.SuccWithin (weakCmaGame P setup)
+            (fun n (B : ControlProfile × ControlProfile) A =>
+              stepEnvelope B.1.profile (weakCommitInputLen n (LD n)) ≤ deg n ∧
+                WithinWeakControl P.toPairingGroupFamily n B A)
+            (fun n B =>
+              εQSDH n (weakQSDHControlProfile kGlue sGlue c d B) + weakCmaConcreteSlack n) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ :=
     exists_withinQSDHControl_qsdhAdversary P.toPairingGroupFamily hdeg
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A ⟨hcap, hA⟩ => ?_⟩
-  have hbound : ∀ d ∈ (setup n).support,
-      ∀ res ∈ (ProbComp.eval (A.commit n d)).support, res.1.length ≤ deg n := by
-    intro d hd res hres
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun setup {LD} hGroup {εQSDH} hQSDH n B A ⟨hcap, hA⟩ => ?_⟩
+  have hbound : ∀ desc ∈ (setup n).support,
+      ∀ res ∈ (ProbComp.eval (A.commit n desc)).support, res.1.length ≤ deg n := by
+    intro desc hdesc res hres
     have hlen1 := length_le_length_encList encNat res.1
     have hlen2 := length_le_encProd_left (encList encNat) A.encState res
-    have hlen3 := hA.1.length_le (n, d) hres
-    have hlenIn := length_weakCommitInput_le P.toPairingGroupFamily n (hGroup n d hd)
+    have hlen3 := hA.1.length_le (n, desc) hres
+    have hlenIn := length_weakCommitInput_le P.toPairingGroupFamily n (hGroup n desc hdesc)
     exact hlen1.trans (hlen2.trans (hlen3.trans ((le_stepEnvelope B.1.profile hlenIn).trans hcap)))
   exact (succProbability_weakCmaGame_le P deg setup A n hbound).trans
     (add_le_add (hQSDH n _ _ (hred n B A hA)) le_rfl)
