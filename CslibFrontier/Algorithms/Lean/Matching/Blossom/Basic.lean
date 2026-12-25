@@ -65,8 +65,8 @@ the bases of consecutive sub-blossoms. Consequently:
   `(b.base :: endpoints b.internalMatching).Perm b.verts.toList` and its extension across lists of
   blossoms.
 * `Blossom.odd_card_verts`, `Blossom.three_le_card_verts`, `Blossom.mem_verts_of_mem_allEdges`,
-  `Blossom.two_mul_nonTrivialCount_le_card`: odd cardinality, size `≥ 3`, cycle-edge endpoint
-  containment, and non-trivial blossom count bound.
+  `Blossom.two_mul_nonTrivialCount_le_card`, `Blossom.treeSize_le_two_mul_card`: odd cardinality,
+  size `≥ 3`, cycle-edge endpoint containment, and blossom node-count bounds.
 * `Blossom.countP_crossesCut_eq_one_of_extends`: every nested odd cut in `b` is crossed once by
   any perfect matching extending `b.internalMatching`.
 * `Blossom.verts_reroot`, `Blossom.oddSetEntries_reroot_perm`, `Blossom.allEdges_reroot_symm`,
@@ -525,6 +525,17 @@ theorem mem_verts_of_mem_allEdges :
 termination_by b => sizeOf b
 decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 
+private theorem card_verts_node (w : ℕ) (head : BlossomSlot (Blossom n) n)
+    (tail : List (BlossomSlot (Blossom n) n))
+    (hdisj : (head :: tail).Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts) :
+    (Blossom.node w head tail).verts.card =
+      ((head :: tail).map fun s => s.sub.verts.card).sum := by
+  rw [verts_node]
+  have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
+    List.pairwise_map.mpr hdisj
+  simpa only [List.map_map, Function.comp_def] using
+    Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
+
 /-- Every structurally valid blossom satisfies `2 * nonTrivialCount + 1 ≤ verts.card`. -/
 theorem two_mul_nonTrivialCount_le_card :
     ∀ {b : Blossom n}, b.StructValid → 2 * b.nonTrivialCount + 1 ≤ b.verts.card
@@ -534,13 +545,7 @@ theorem two_mul_nonTrivialCount_le_card :
   | .node w head tail, hb => by
     obtain ⟨htail, hsub, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
     have hnt := nonTrivialCount_node w head tail
-    have hcard : (Blossom.node w head tail).verts.card =
-        ((head :: tail).map fun s => s.sub.verts.card).sum := by
-      rw [verts_node]
-      have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
-        List.pairwise_map.mpr hdisj
-      simpa only [List.map_map, Function.comp_def] using
-        Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
+    have hcard := card_verts_node w head tail hdisj
     have hih : ∀ s ∈ head :: tail, 2 * s.sub.nonTrivialCount + 1 ≤ s.sub.verts.card :=
       fun s hs => by
       have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
@@ -557,6 +562,30 @@ theorem two_mul_nonTrivialCount_le_card :
     omega
 termination_by b => sizeOf b
 decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
+
+private theorem treeSize_eq_card_add_nonTrivialCount :
+    ∀ {b : Blossom n}, b.StructValid → b.treeSize = b.verts.card + b.nonTrivialCount
+  | .leaf v, _ => by
+    simp [treeSize, verts_leaf, nonTrivialCount_leaf]
+  | .node w head tail, hb => by
+    obtain ⟨_, hsub_val, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
+    rw [treeSize_node, nonTrivialCount_node, card_verts_node w head tail hdisj]
+    have hcongr : ((head :: tail).map fun s => s.sub.treeSize) =
+        ((head :: tail).map fun s => s.sub.verts.card + s.sub.nonTrivialCount) :=
+      List.map_congr_left fun s hs => by
+        have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
+        exact treeSize_eq_card_add_nonTrivialCount (hsub_val s hs)
+    rw [hcongr, List.sum_map_add]
+    omega
+termination_by b => sizeOf b
+decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
+
+/-- Every structurally valid blossom has total tree size at most `2 * verts.card`. -/
+theorem treeSize_le_two_mul_card {b : Blossom n} (hb : b.StructValid) :
+    b.treeSize ≤ 2 * b.verts.card := by
+  have hnt := two_mul_nonTrivialCount_le_card hb
+  have hts := treeSize_eq_card_add_nonTrivialCount hb
+  omega
 
 /-- Every entry in `b.oddSetEntries` has odd vertex cardinality. -/
 theorem odd_card_of_mem_oddSetEntries :

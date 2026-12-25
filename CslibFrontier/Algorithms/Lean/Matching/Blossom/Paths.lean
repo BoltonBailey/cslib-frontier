@@ -32,8 +32,9 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
 * `Cslib.Algorithms.Lean.Matching.PhaseState.rootPath_eq_singleton_of_none`,
   `Cslib.Algorithms.Lean.Matching.PhaseState.rootPath_eq_append_singleton_of_parent`: unfolding
   equations for `rootPath`.
-* `Cslib.Algorithms.Lean.Matching.PhaseState.rootPath_outer_spec`: every `outer` entry has a
-  valid odd-length alternating `RootPathSpec` ending at itself.
+* `Cslib.Algorithms.Lean.Matching.PhaseState.rootPath_outer_spec`,
+  `PhaseState.Valid.exposedCount_pos_of_outer`: every `outer` entry has a valid odd-length
+  alternating `RootPathSpec` ending at itself and witnesses `0 < st.exposedCount`.
 * `Cslib.Algorithms.Lean.Matching.PhaseState.rootPath_disjoint_of_ne_head`: root paths with
   distinct heads are disjoint.
 * `Cslib.Algorithms.Lean.Matching.PhaseState.lca_spec`: two distinct `outer` entries sharing a
@@ -298,6 +299,17 @@ theorem rootPath_outer_spec {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (rootPath st.entries i).length % 2 = 1 := by
   obtain ⟨hs, hlast, hodd, _⟩ := rootPath_spec_aux hv i hi (by simp [houter])
   exact ⟨hs, hlast, hodd houter⟩
+
+/-- Any valid phase state containing an `outer` entry has at least one exposed root. -/
+theorem Valid.exposedCount_pos_of_outer {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) {i : ℕ} (hi : i < st.entries.length)
+    (houter : st.entries[i].label = .outer) : 0 < st.exposedCount := by
+  obtain ⟨hs, _, hodd⟩ := rootPath_outer_spec hv hi houter
+  have hp0 : 0 < (rootPath st.entries i).length := by omega
+  have hr_lt := hs.lt_len _ (List.getElem_mem hp0)
+  have hr_exp := hv.outerRootSpec _ (List.getElem_mem hr_lt) (hs.label_even 0 hp0 rfl)
+    (hs.root_none hp0)
+  exact List.countP_pos_iff.mpr ⟨_, List.getElem_mem hr_lt, decide_eq_true hr_exp⟩
 
 private theorem ancestorsOf_getLast?_of_mem (entries : List (ForestEntry n)) :
     ∀ {i x : ℕ}, x ∈ ancestorsOf entries i →
