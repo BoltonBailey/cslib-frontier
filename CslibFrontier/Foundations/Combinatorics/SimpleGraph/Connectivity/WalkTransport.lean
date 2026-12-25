@@ -14,13 +14,16 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 # Transport along graph reachability
 
 Induction-free transport combinators for `SimpleGraph.Reachable`: propagating predicates,
-equivalences, function values, generalized reachability maps, and closed-set induced lifts across
-edges without unpacking walks or rewriting to `Relation.ReflTransGen`.
+equivalences, function values, generalized reachability maps, connected-fiber lifts, and
+closed-set induced lifts across edges without unpacking walks or rewriting to
+`Relation.ReflTransGen`.
 
 ## Main results
 
 * `Cslib.ForMathlib.SimpleGraph.Reachable.imp_of_adj`: transport an edge-preserved predicate along
   reachability.
+* `Cslib.ForMathlib.SimpleGraph.Reachable.lift_of_connected_fibers`: reachability lifts along a
+  label map whose fibers are connected and whose source edges lift to reachable pairs.
 * `SimpleGraph.Reachable.iff_of_adj`: an edge-invariant predicate has the same truth value at
   reachable vertices.
 * `SimpleGraph.Reachable.apply_eq_of_adj`: an edge-invariant function takes the same value at
@@ -45,6 +48,22 @@ theorem Reachable.imp_of_adj {P : V → Prop} {u v : V} (h : G.Reachable u v)
   induction p with
   | nil => exact hu
   | cons hab _ ih => exact ih (hP hab hu)
+
+/-- If `label : W → V` has `H`-connected fibers and every edge of `G` lifts to an `H`-reachable
+pair over its endpoints, then reachability between `label a` and `label b` in `G` lifts to
+`H`-reachability between `a` and `b`. -/
+theorem Reachable.lift_of_connected_fibers {W : Type*} {H : _root_.SimpleGraph W} {u v : V}
+    (h : G.Reachable u v) (label : W → V) {a b : W} (ha : label a = u) (hb : label b = v)
+    (hfiber : ∀ ⦃x y : W⦄, label x = label y → H.Reachable x y)
+    (hlift : ∀ ⦃u' v' : V⦄, G.Adj u' v' →
+      ∃ x y : W, label x = u' ∧ label y = v' ∧ H.Reachable x y) :
+    H.Reachable a b :=
+  Reachable.imp_of_adj h (P := fun z => ∀ y : W, label y = z → H.Reachable a y)
+    (fun _ _ huv hz _ hy =>
+      let ⟨_, _, hx', hy', hxy⟩ := hlift huv
+      (hz _ hx').trans (hxy.trans (hfiber (hy'.trans hy.symm))))
+    (fun _ hy => hfiber (ha.trans hy.symm))
+    b hb
 
 end Cslib.ForMathlib.SimpleGraph
 
