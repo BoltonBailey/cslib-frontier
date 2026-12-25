@@ -347,6 +347,182 @@ theorem rootPath_disjoint_of_ne_head {entries : List (ForestEntry n)} {i₁ i₂
   rw [rootPath, rootPath, List.head?_reverse, List.head?_reverse] at hne
   exact hne (h1.trans h2.symm)
 
+private theorem ancestorsOf_structural (entries : List (ForestEntry n)) (i : ℕ) :
+    (∀ k ∈ ancestorsOf entries i, k ≤ i ∧ k < entries.length) ∧
+    (ancestorsOf entries i).Pairwise (· > ·) ∧
+    ∀ (t : ℕ) (ht : t < (ancestorsOf entries i).length),
+      (ancestorsOf entries i).drop t = ancestorsOf entries ((ancestorsOf entries i)[t]'ht) := by
+  have hsing : i < entries.length → ancestorsOf entries i = [i] →
+      (∀ k ∈ ancestorsOf entries i, k ≤ i ∧ k < entries.length) ∧
+      (ancestorsOf entries i).Pairwise (· > ·) ∧
+      ∀ (t : ℕ) (ht : t < (ancestorsOf entries i).length),
+        (ancestorsOf entries i).drop t = ancestorsOf entries ((ancestorsOf entries i)[t]'ht) := by
+    intro hi heq
+    refine ⟨fun k hk => by
+        rw [heq, List.mem_singleton] at hk
+        exact ⟨hk.le, hk ▸ hi⟩,
+      by rw [heq]; exact List.pairwise_singleton _ _, fun t ht => ?_⟩
+    have ht0 : t = 0 := Nat.lt_one_iff.mp (by simpa [heq] using ht)
+    subst ht0
+    have h0 : (ancestorsOf entries i)[0]'ht = i := by simp [heq]
+    rw [List.drop_zero, h0]
+  by_cases hi : i < entries.length
+  · cases hpar : entries[i].parentEdge with
+    | none =>
+      refine hsing hi ?_
+      conv_lhs => unfold ancestorsOf
+      simp only [hi, hpar, ↓reduceDIte]
+    | some p =>
+      rcases p with ⟨u, v⟩
+      set j := entries.findIdx fun fe => decide (u ∈ fe.blossom.verts)
+      by_cases hj : j < i
+      · have heq : ancestorsOf entries i = i :: ancestorsOf entries j := by
+          conv_lhs => unfold ancestorsOf
+          simp only [hi, hpar, ↓reduceDIte, j, hj]
+        obtain ⟨hmem_j, hpw_j, hdrop_j⟩ := ancestorsOf_structural entries j
+        refine ⟨fun k hk => (List.mem_cons.mp (heq ▸ hk)).elim (fun h => ⟨h.le, h ▸ hi⟩)
+            (fun h =>
+              let ⟨hle, hlt⟩ := hmem_j k h
+              ⟨Nat.le_of_lt (Nat.lt_of_le_of_lt hle hj), hlt⟩),
+          heq.symm ▸ List.pairwise_cons.mpr
+            ⟨fun k hk => Nat.lt_of_le_of_lt (hmem_j k hk).1 hj, hpw_j⟩,
+          fun t ht => ?_⟩
+        cases t with
+        | zero =>
+          have h0 : (ancestorsOf entries i)[0]'ht = i := by simp [heq]
+          rw [List.drop_zero, h0]
+        | succ t =>
+          have ht' : t < (ancestorsOf entries j).length :=
+            Nat.lt_of_succ_lt_succ (by simpa [heq] using ht)
+          have hd : (ancestorsOf entries i).drop (t + 1) = (ancestorsOf entries j).drop t := by
+            simp [heq]
+          have hg : (ancestorsOf entries i)[t + 1]'ht = (ancestorsOf entries j)[t]'ht' := by
+            simp [heq]
+          rw [hd, hg]
+          exact hdrop_j t ht'
+      · refine hsing hi ?_
+        conv_lhs => unfold ancestorsOf
+        simp only [hi, hpar, ↓reduceDIte, j, hj]
+  · have heq : ancestorsOf entries i = [] := by
+      conv_lhs => unfold ancestorsOf
+      simp only [hi, ↓reduceDIte]
+    refine ⟨fun _ h => absurd (heq ▸ h) (List.not_mem_nil),
+      heq.symm ▸ .nil, fun _ ht => absurd (heq ▸ ht) (Nat.not_lt_zero _)⟩
+termination_by i
+
+/-- Every index on `rootPath entries i` lies strictly below `entries.length`. -/
+theorem rootPath_lt_len (entries : List (ForestEntry n)) (i : ℕ) :
+    ∀ k ∈ rootPath entries i, k < entries.length :=
+  fun k hk => ((ancestorsOf_structural entries i).1 k (List.mem_reverse.mp hk)).2
+
+/-- `rootPath entries i` is strictly increasing. -/
+theorem rootPath_pairwise_lt (entries : List (ForestEntry n)) (i : ℕ) :
+    (rootPath entries i).Pairwise (· < ·) :=
+  List.pairwise_reverse.mpr (ancestorsOf_structural entries i).2.1
+
+private theorem rootPath_take_succ (entries : List (ForestEntry n)) (i t : ℕ)
+    (ht : t < (rootPath entries i).length) :
+    (rootPath entries i).take (t + 1) = rootPath entries ((rootPath entries i)[t]'ht) := by
+  have ht_rev : t < (ancestorsOf entries i).length := by
+    simpa only [rootPath, List.length_reverse] using ht
+  have ht' : (ancestorsOf entries i).length - (t + 1) < (ancestorsOf entries i).length := by omega
+  have hdrop := (ancestorsOf_structural entries i).2.2
+    ((ancestorsOf entries i).length - (t + 1)) ht'
+  unfold rootPath at ht ⊢
+  rw [List.take_reverse, List.getElem_reverse]
+  simp only [show (ancestorsOf entries i).length - 1 - t = (ancestorsOf entries i).length - (t + 1)
+    by omega]
+  exact congrArg List.reverse hdrop
+
+/-- The two suffixes produced by `splitCommonPrefix` on any two root paths are disjoint. -/
+theorem rootPath_splitCommonPrefix_disjoint (entries : List (ForestEntry n)) (i₁ i₂ : ℕ) :
+    let (_, rem₁, rem₂) :=
+      Cslib.ForMathlib.List.splitCommonPrefix (rootPath entries i₁) (rootPath entries i₂)
+    List.Disjoint rem₁ rem₂ := by
+  have hspec := Cslib.ForMathlib.List.splitCommonPrefix_spec
+    (rootPath entries i₁) (rootPath entries i₂)
+  rcases hres : Cslib.ForMathlib.List.splitCommonPrefix
+      (rootPath entries i₁) (rootPath entries i₂) with ⟨common, rem₁, rem₂⟩
+  rw [hres] at hspec
+  obtain ⟨heq₁, heq₂, hdiv⟩ := hspec
+  intro x hx₁ hx₂
+  obtain ⟨k₁, hk₁, rfl⟩ := List.mem_iff_getElem.mp hx₁
+  obtain ⟨k₂, hk₂, heqx⟩ := List.mem_iff_getElem.mp hx₂
+  have hlen1 : common.length + rem₁.length = (rootPath entries i₁).length := by
+    rw [← List.length_append, heq₁]
+  have hlen2 : common.length + rem₂.length = (rootPath entries i₂).length := by
+    rw [← List.length_append, heq₂]
+  have hget1 : ∀ k (hk : k < rem₁.length),
+      (rootPath entries i₁)[common.length + k]'(by omega) = rem₁[k]'hk := by
+    intro k hk; simp [← heq₁]
+  have hget2 : ∀ k (hk : k < rem₂.length),
+      (rootPath entries i₂)[common.length + k]'(by omega) = rem₂[k]'hk := by
+    intro k hk; simp [← heq₂]
+  have htake : (rootPath entries i₁).take (common.length + k₁ + 1) =
+      (rootPath entries i₂).take (common.length + k₂ + 1) := by
+    rw [rootPath_take_succ entries i₁ _ (by omega), hget1 k₁ hk₁, ← heqx,
+      ← hget2 k₂ hk₂, rootPath_take_succ entries i₂ _ (by omega)]
+  have hget_at : (rootPath entries i₁)[common.length]'(by omega) =
+      (rootPath entries i₂)[common.length]'(by omega) := by
+    have h : ((rootPath entries i₁).take (common.length + k₁ + 1))[common.length]'(by simp; omega) =
+        ((rootPath entries i₂).take (common.length + k₂ + 1))[common.length]'(by simp; omega) := by
+      simp [htake]
+    simpa only [List.getElem_take] using h
+  obtain ⟨c₁, t₁, hr1⟩ :=
+    List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < rem₁.length))
+  obtain ⟨c₂, t₂, hr2⟩ :=
+    List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < rem₂.length))
+  have hc1 : (rootPath entries i₁)[common.length]'(by omega) = c₁ := by
+    simpa [hr1] using hget1 0 (hr1 ▸ List.length_pos_of_ne_nil (List.cons_ne_nil c₁ t₁))
+  have hc2 : (rootPath entries i₂)[common.length]'(by omega) = c₂ := by
+    simpa [hr2] using hget2 0 (hr2 ▸ List.length_pos_of_ne_nil (List.cons_ne_nil c₂ t₂))
+  exact hdiv c₁ t₁ c₂ t₂ hr1 hr2 (hc1.symm.trans (hget_at.trans hc2))
+
+/-- Structural cycle invariants for a non-empty common prefix of two root paths: `lca` is the last
+element of `common`, all entries of `lca :: rem₁` and `rem₂` lie below `entries.length`, every
+suffix entry exceeds `lca`, `(rem₁ ++ rem₂).Nodup`, and `(lca :: rem₁ ++ rem₂.reverse).Nodup`. -/
+theorem rootPath_splitCommonPrefix_cycle_spec {entries : List (ForestEntry n)} {i₁ i₂ : ℕ}
+    {common rem₁ rem₂ : List ℕ}
+    (hsp : Cslib.ForMathlib.List.splitCommonPrefix (rootPath entries i₁) (rootPath entries i₂) =
+      (common, rem₁, rem₂))
+    (hne_c : common ≠ []) :
+    let hc_lt : common.length - 1 < common.length :=
+      Nat.sub_lt (List.length_pos_of_ne_nil hne_c) Nat.one_pos
+    let lca := common[common.length - 1]'hc_lt
+    common.getLast? = some lca ∧
+    (∀ k ∈ lca :: rem₁, k < entries.length) ∧
+    (∀ k ∈ rem₂, k < entries.length) ∧
+    (∀ k ∈ rem₁ ++ rem₂, lca < k) ∧
+    (rem₁ ++ rem₂).Nodup ∧
+    (lca :: rem₁ ++ rem₂.reverse).Nodup := by
+  have hc_lt : common.length - 1 < common.length :=
+    Nat.sub_lt (List.length_pos_of_ne_nil hne_c) Nat.one_pos
+  set lca := common[common.length - 1]'hc_lt
+  obtain ⟨heq₁, heq₂, _⟩ := by
+    simpa only [hsp] using Cslib.ForMathlib.List.splitCommonPrefix_spec
+      (rootPath entries i₁) (rootPath entries i₂)
+  have hdisj : List.Disjoint rem₁ rem₂ := by
+    simpa only [hsp] using rootPath_splitCommonPrefix_disjoint entries i₁ i₂
+  have hinc₁ := List.pairwise_append.mp (heq₁.symm ▸ rootPath_pairwise_lt entries i₁)
+  have hinc₂ := List.pairwise_append.mp (heq₂.symm ▸ rootPath_pairwise_lt entries i₂)
+  have hlca_mem : lca ∈ common := List.getElem_mem hc_lt
+  have hgt : ∀ k ∈ rem₁ ++ rem₂, lca < k := fun k hk =>
+    (List.mem_append.mp hk).elim (hinc₁.2.2 lca hlca_mem k) (hinc₂.2.2 lca hlca_mem k)
+  have hdrop_nd : (rem₁ ++ rem₂).Nodup := List.nodup_append.mpr
+    ⟨hinc₁.2.1.imp Nat.ne_of_lt, hinc₂.2.1.imp Nat.ne_of_lt,
+      fun a ha b hb hab => hdisj ha (hab ▸ hb)⟩
+  refine ⟨(List.getLast?_eq_some_getLast hne_c).trans
+      (congrArg some (List.getLast_eq_getElem hne_c)),
+    fun k hk => (List.mem_cons.mp hk).elim
+      (· ▸ rootPath_lt_len entries i₁ lca (heq₁ ▸ List.mem_append_left _ hlca_mem))
+      (fun h => rootPath_lt_len entries i₁ k (heq₁ ▸ List.mem_append_right _ h)),
+    fun k hk => rootPath_lt_len entries i₂ k (heq₂ ▸ List.mem_append_right _ hk),
+    hgt, hdrop_nd, ?_⟩
+  have hperm : (lca :: rem₁ ++ rem₂.reverse).Perm (lca :: (rem₁ ++ rem₂)) :=
+    ((List.reverse_perm rem₂).append_left rem₁).cons lca
+  exact hperm.nodup_iff.mpr
+    (List.nodup_cons.mpr ⟨fun h => Nat.lt_irrefl lca (hgt lca h), hdrop_nd⟩)
+
 /-- When two distinct `outer` entries share a root, their `splitCommonPrefix` yields a non-empty
 odd-length common prefix (whose last entry is `outer` by `RootPathSpec.label_even`), plus disjoint
 even-length suffixes. -/
@@ -421,26 +597,10 @@ theorem lca_spec {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     rw [hp_eq, hlast₂] at hlast₁
     exact hne (Option.some.inj hlast₁).symm
   have hdisj : List.Disjoint rem₁ rem₂ := by
-    intro x hx₁ hx₂
-    obtain ⟨k₁, hk₁, rfl⟩ := List.mem_iff_getElem.mp hx₁
-    obtain ⟨k₂, hk₂, heqx⟩ := List.mem_iff_getElem.mp hx₂
-    have htake : p₁.take (common.length + k₁ + 1) = p₂.take (common.length + k₂ + 1) := by
-      rw [hs₁.prefix_det _ (by omega), hget_r heq₁ k₁ hk₁, ← heqx,
-        ← hget_r heq₂ k₂ hk₂, hs₂.prefix_det _ (by omega)]
-    have hget_at : p₁[common.length]'(by omega) = p₂[common.length]'(by omega) := by
-      have h : (p₁.take (common.length + k₁ + 1))[common.length]'(by simp; omega) =
-          (p₂.take (common.length + k₂ + 1))[common.length]'(by simp; omega) := by
-        simp [htake]
-      simpa only [List.getElem_take] using h
-    obtain ⟨c₁, t₁, hr1⟩ :=
-      List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < rem₁.length))
-    obtain ⟨c₂, t₂, hr2⟩ :=
-      List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < rem₂.length))
-    have hc1 : p₁[common.length]'(by omega) = c₁ := by
-      simpa [hr1] using hget_r heq₁ 0 (hr1 ▸ List.length_pos_of_ne_nil (List.cons_ne_nil c₁ t₁))
-    have hc2 : p₂[common.length]'(by omega) = c₂ := by
-      simpa [hr2] using hget_r heq₂ 0 (hr2 ▸ List.length_pos_of_ne_nil (List.cons_ne_nil c₂ t₂))
-    exact hdiv c₁ t₁ c₂ t₂ hr1 hr2 (hc1.symm.trans (hget_at.trans hc2))
+    have h := rootPath_splitCommonPrefix_disjoint st.entries i₁ i₂
+    change (let (_, r₁, r₂) := Cslib.ForMathlib.List.splitCommonPrefix p₁ p₂; List.Disjoint r₁ r₂)
+      at h
+    rwa [hres] at h
   have hgt1 : ∀ x ∈ rem₁, ∀ y ∈ common, y < x := fun x hx y hy =>
     (List.pairwise_append.mp (heq₁.symm ▸ hs₁.increasing)).2.2 y hy x hx
   have hgt2 : ∀ x ∈ rem₂, ∀ y ∈ common, y < x := fun x hx y hy =>

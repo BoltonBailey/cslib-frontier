@@ -56,7 +56,7 @@ namespace PhaseState
 
 /-- Build the forward half of a blossom ring starting at `curr` along suffix `rem`, closing with
 `endEdge` at the final slot. -/
-private def buildForwardSlots (entries : List (ForestEntry n)) (endEdge : CycleEdge n) :
+@[expose] def buildForwardSlots (entries : List (ForestEntry n)) (endEdge : CycleEdge n) :
     ℕ → List ℕ → List (BlossomSlot (Blossom n) n)
   | curr, [] =>
       match entries[curr]? with
@@ -73,7 +73,7 @@ private def buildForwardSlots (entries : List (ForestEntry n)) (endEdge : CycleE
 
 /-- Build the backward half of a blossom ring along a reversed suffix `remRev`, reversing each
 node's tree `parentEdge` so it points back toward its parent. -/
-private def buildBackwardSlots (entries : List (ForestEntry n)) (fallback : CycleEdge n) :
+@[expose] def buildBackwardSlots (entries : List (ForestEntry n)) (fallback : CycleEdge n) :
     List ℕ → List (BlossomSlot (Blossom n) n)
   | [] => []
   | curr :: rest =>
@@ -87,7 +87,7 @@ private def buildBackwardSlots (entries : List (ForestEntry n)) (fallback : Cycl
 
 /-- Contract the odd alternating cycle formed by two `outer` entries `i₁, i₂` sharing a root and a
 tight edge `(u, v)` between them into a new zero-weight `outer` blossom placed at their LCA. -/
-def contractStep (st : PhaseState n) (i₁ i₂ : ℕ) (u v : Fin n) : PhaseState n :=
+@[expose] def contractStep (st : PhaseState n) (i₁ i₂ : ℕ) (u v : Fin n) : PhaseState n :=
   let (common, rem₁, rem₂) := splitCommonPrefix (rootPath st.entries i₁) (rootPath st.entries i₂)
   match common.getLast? with
   | none => st
@@ -486,26 +486,15 @@ private theorem contract_cycle_spec {st : PhaseState n} {δ : Fin n → Fin n �
   have hlen₁ : (rootPath st.entries i₁).length = c.length + r₁.length := heq₁ ▸ List.length_append
   have hlen₂ : (rootPath st.entries i₂).length = c.length + r₂.length := heq₂ ▸ List.length_append
   set lca := c[c.length - 1]'(by omega)
-  have hlca_mem_c : lca ∈ c := List.getElem_mem (by omega)
+  obtain ⟨_, hfwd_lt, hr2_lt, hgt_all, hdrop_nd, _⟩ :=
+    rootPath_splitCommonPrefix_cycle_spec hsp hne_c
   obtain ⟨hlca_p1, hp1_rem, _⟩ := rootPath_suffix_getElem heq₁ hc_pos
   have hp2_rem := (rootPath_suffix_getElem heq₂ hc_pos).2.1
-  have hlca_lt : lca < st.entries.length :=
-    hs₁.lt_len lca (heq₁ ▸ List.mem_append_left _ hlca_mem_c)
-  have hr1_lt : ∀ k ∈ r₁, k < st.entries.length :=
-    fun k hk => hs₁.lt_len k (heq₁ ▸ List.mem_append_right _ hk)
-  have hr2_lt : ∀ k ∈ r₂, k < st.entries.length :=
-    fun k hk => hs₂.lt_len k (heq₂ ▸ List.mem_append_right _ hk)
-  have hfwd_lt : ∀ k ∈ lca :: r₁, k < st.entries.length :=
-    fun k hk => (List.mem_cons.mp hk).elim (· ▸ hlca_lt) (hr1_lt k)
+  have hlca_lt : lca < st.entries.length := hfwd_lt lca List.mem_cons_self
+  have hr1_lt : ∀ k ∈ r₁, k < st.entries.length := fun k hk => hfwd_lt k (List.mem_cons_of_mem _ hk)
   have hbwd_lt : ∀ k ∈ r₂.reverse, k < st.entries.length := fun k hk => hr2_lt k (by simpa using hk)
   have hdrop_lt : ∀ k ∈ r₁ ++ r₂, k < st.entries.length :=
     fun k hk => (List.mem_append.mp hk).elim (hr1_lt k) (hr2_lt k)
-  have hgt_all : ∀ k ∈ r₁ ++ r₂, lca < k := fun k hk => (List.mem_append.mp hk).elim
-    (fun h => hgt1 k h lca hlca_mem_c) (fun h => hgt2 k h lca hlca_mem_c)
-  have hdrop_nd : (r₁ ++ r₂).Nodup := List.nodup_append.mpr
-    ⟨(List.pairwise_append.mp (heq₁.symm ▸ hs₁.increasing)).2.1.imp Nat.ne_of_lt,
-     (List.pairwise_append.mp (heq₂.symm ▸ hs₂.increasing)).2.1.imp Nat.ne_of_lt,
-     fun a ha b hb h => hdisj ha (h ▸ hb)⟩
   set fwd := buildForwardSlots st.entries ⟨u, v⟩ lca r₁
   set bwd := buildBackwardSlots st.entries ⟨u, v⟩ r₂.reverse
   obtain ⟨hfwd_len, hfwd_get⟩ := buildForwardSlots_getElem (endEdge := ⟨u, v⟩) lca r₁ hfwd_lt
