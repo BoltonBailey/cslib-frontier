@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasisExpand
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.TotallyRegular
 public import Mathlib.Algebra.Field.ZMod
@@ -47,8 +48,8 @@ This module proves four families of unconditional matrix rigidity lower bounds (
    upper-cutoff hypotheses, while double-counting ordered off-diagonal pairs of uncorrupted rows per
    column yields the sharp `K_{2, 2}`-free quadratic upper bound on `2 * (m * n - A.rigidity 1)`.
 3. **Zero-rank-loss Galois subfield row expansion and fixed-`ZMod p` square Cauchy matrices**
-   (`Cslib.ForMathlib.Matrix.galoisRowExpand`,
-   `Cslib.ForMathlib.Matrix.rigidity_le_galoisRowExpand`,
+   (`Cslib.ForMathlib.Matrix.basisExpand`,
+   `Cslib.ForMathlib.Matrix.rigidity_le_basisExpand`,
    `Cslib.ForMathlib.Matrix.galoisCauchySquare`,
    `Cslib.ForMathlib.Matrix.mul_rigidity_cauchy_le_galoisCauchySquare`,
    `Cslib.ForMathlib.Matrix.galoisCauchySquare_rigidity_lb`): expanding each `E`-entry into `e` rows
@@ -72,10 +73,8 @@ This module proves four families of unconditional matrix rigidity lower bounds (
 
 ## Main definitions
 
-* `Cslib.ForMathlib.Matrix.galoisRowExpand`: expands `A : Matrix α β E` into a `(Fin e × α) × β`
-  matrix over a subfield `F` via coordinates in `b : Module.Basis (Fin e) F E`.
 * `Cslib.ForMathlib.Matrix.galoisCauchySquare`: `(e * M) × (e * M)` matrix over `F` tiling `e`
-  horizontal copies of `galoisRowExpand b (cauchy x y)` for a caller-supplied basis `b` and nodes
+  horizontal copies of `basisExpand b (cauchy x y)` for a caller-supplied basis `b` and nodes
   `x, y : Fin M → E`.
 
 ## Main results
@@ -86,8 +85,8 @@ This module proves four families of unconditional matrix rigidity lower bounds (
   Kővári–Sós–Turán power bound on `m * n - A.rigidity r - r * m`.
 * `Cslib.ForMathlib.Matrix.IsTotallyRegular.two_mul_sub_rigidity_one_le`: `K_{2, 2}`-free quadratic
   upper bound on `2 * (m * n - A.rigidity 1)`.
-* `Cslib.ForMathlib.Matrix.rigidity_le_galoisRowExpand`:
-  `A.rigidity r ≤ (galoisRowExpand b A).rigidity r`.
+* `Cslib.ForMathlib.Matrix.rigidity_le_basisExpand`:
+  `A.rigidity r ≤ (basisExpand b A).rigidity r`.
 * `Cslib.ForMathlib.Matrix.mul_rigidity_cauchy_le_galoisCauchySquare`:
   `e * (cauchy x y).rigidity r ≤ (galoisCauchySquare b x y).rigidity r`.
 * `Cslib.ForMathlib.Matrix.galoisCauchySquare_rigidity_lb`: existence of `N × N` matrices over
@@ -290,19 +289,13 @@ theorem IsTotallyRegular.two_mul_sub_rigidity_one_le {K : Type*} [Field K] {m n 
 
 /-! ### 2. Galois subfield row expansion and fixed-`ZMod p` square Cauchy matrices -/
 
-/-- Expands each entry of `A : Matrix α β E` into `e` rows over `F` using its coordinates with
-respect to a basis `b : Module.Basis (Fin e) F E`. -/
-@[expose] noncomputable def galoisRowExpand {F E α β : Type*} [Field F] [Field E] [Algebra F E]
-    {e : ℕ} (b : Module.Basis (Fin e) F E) (A : Matrix α β E) : Matrix (Fin e × α) β F :=
-  Matrix.of fun ki j => b.repr (A ki.2 j) ki.1
-
 /-- **Zero-rank-loss Galois subfield row expansion**: expanding `A : Matrix α β E` over `F` along
 any basis `b : Module.Basis (Fin e) F E` satisfies
-`A.rigidity r ≤ (galoisRowExpand b A).rigidity r` for every target rank `r`. -/
-theorem rigidity_le_galoisRowExpand {F E α β : Type*} [Field F] [Field E] [Algebra F E]
+`A.rigidity r ≤ (basisExpand b A).rigidity r` for every target rank `r`. -/
+theorem rigidity_le_basisExpand {F E α β : Type*} [Field F] [Field E] [Algebra F E]
     [Finite α] [Finite β] {e : ℕ} (b : Module.Basis (Fin e) F E)
     (A : Matrix α β E) (r : ℕ) :
-    A.rigidity r ≤ (galoisRowExpand b A).rigidity r := by
+    A.rigidity r ≤ (basisExpand b A).rigidity r := by
   classical
   have := Fintype.ofFinite α
   have := Fintype.ofFinite β
@@ -326,14 +319,14 @@ theorem rigidity_le_galoisRowExpand {F E α β : Type*} [Field F] [Field E] [Alg
   refine (rigidity_le hBE_rank).trans ?_
   rw [diffCount_eq_card_filter, diffCount_eq_card_filter]
   refine (Finset.card_le_card (t := (Finset.univ.filter fun q : (Fin e × α) × β =>
-      galoisRowExpand b A q.1 q.2 ≠ B q.1 q.2).image fun q => (q.1.2, q.2)) ?_).trans
+      basisExpand b A q.1 q.2 ≠ B q.1 q.2).image fun q => (q.1.2, q.2)) ?_).trans
     Finset.card_image_le
   rintro ⟨i, j⟩ hp
   by_contra hnot
   refine (Finset.mem_filter.mp hp).2 (Eq.symm ?_)
   calc B_E i j = ∑ k : Fin e, B (k, i) j • b k := rfl
     _ = ∑ k : Fin e, b.repr (A i j) k • b k := Finset.sum_congr rfl fun k _ => by
-        have hk : galoisRowExpand b A (k, i) j = B (k, i) j := by
+        have hk : basisExpand b A (k, i) j = B (k, i) j := by
           by_contra hne
           exact hnot (Finset.mem_image.mpr ⟨((k, i), j),
             Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩, rfl⟩)
@@ -347,7 +340,7 @@ theorem rigidity_le_galoisRowExpand {F E α β : Type*} [Field F] [Field E] [Alg
     {e M : ℕ} (b : Module.Basis (Fin e) F E) (x y : Fin M → E) :
     Matrix (Fin (e * M)) (Fin (e * M)) F :=
   Matrix.of fun row col =>
-    galoisRowExpand b (cauchy x y) (finProdFinEquiv.symm row) (finProdFinEquiv.symm col).2
+    basisExpand b (cauchy x y) (finProdFinEquiv.symm row) (finProdFinEquiv.symm col).2
 
 /-- **Horizontal tiling rigidity amplification for `galoisCauchySquare`**: for any basis
 `b : Module.Basis (Fin e) F E`, node tuples `x y : Fin M → E`, and target rank `r`,
@@ -355,7 +348,7 @@ theorem rigidity_le_galoisRowExpand {F E α β : Type*} [Field F] [Field E] [Alg
 theorem mul_rigidity_cauchy_le_galoisCauchySquare {F E : Type*} [Field F] [Field E] [Algebra F E]
     {e M : ℕ} (b : Module.Basis (Fin e) F E) (x y : Fin M → E) (r : ℕ) :
     e * (cauchy x y).rigidity r ≤ (galoisCauchySquare b x y).rigidity r := by
-  let G := galoisRowExpand b (cauchy x y)
+  let G := basisExpand b (cauchy x y)
   let eqvN : Fin (e * M) ≃ Fin e × Fin M := finProdFinEquiv.symm
   let row : Fin e → Fin e × Fin M → Fin (e * M) := fun _ => eqvN.symm
   let col : Fin e → Fin M → Fin (e * M) := fun t j => eqvN.symm (t, j)
@@ -370,7 +363,7 @@ theorem mul_rigidity_cauchy_le_galoisCauchySquare {F E : Type*} [Field F] [Field
       hne (Prod.mk.inj (eqvN.symm.injective (Prod.mk.inj hp).2)).1) r
   simp_rw [hsub] at hadd
   rw [Finset.sum_const, Finset.card_fin, smul_eq_mul] at hadd
-  exact (Nat.mul_le_mul_left e (rigidity_le_galoisRowExpand b (cauchy x y) r)).trans hadd
+  exact (Nat.mul_le_mul_left e (rigidity_le_basisExpand b (cauchy x y) r)).trans hadd
 
 /-- **Existence of square Galois–Cauchy matrices over fixed `ZMod p`**: for every prime `p`
 (including `p = 2`) and every extension degree `2 ≤ e`, with `M = p ^ e / 2` and `N = e * M`,
