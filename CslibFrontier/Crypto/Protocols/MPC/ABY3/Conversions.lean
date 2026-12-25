@@ -42,21 +42,30 @@ This module formalizes the 3-party Arithmetic (`ZMod (2 ^ k)`), Binary (`BitStri
 3. **Yao ↔ Binary (`Y2B`, `B2Y`) and Round-Trips:**
    - `YShare3`, `YShare3.Valid`, `y2bExtract`, `y2bExtract_correct`: zero-communication
      point-and-permute `Y2B` extraction. `y2bExtract` yields a 2-party XOR sharing
-     `(perm, color)` of `x` between the garblers `P₀, P₁` (who know `perm`) and the evaluator `P₂`
-     (who knows `color`), not a 3-party `RSS3Share (BitString k)`.
-   - `b2yProtocol`, `b2yProtocol_correct`, `b2yProtocol_one_private`: 3-party information-theoretic
-     OT label transfer (`0 → 1`, `0 → 2`, `1 → 2`) requiring zero base OTs, with exact correctness
-     and `1`-party simulation privacy.
-   - `roundtrip_A_B_A`, `roundtrip_B_A_B`, `roundtrip_B_Y_B`: algebraic round-trip identities
-     across all three ABY3 sharing domains.
+     `(perm, color)` of `x` between the garblers `P₀, P₁` (who share `(lbl, perm)`) and the
+     evaluator `P₂` (who holds `active`), not a 3-party `RSS3Share (BitString k)`.
+   - `b2yPartyIn`, `b2yProtocol`, `b2yProtocol_correct`, `b2yProtocol_fixedLabel_one_private`,
+     `b2yProtocol_partyView_eq`, `b2yProtocol_evaluator_uniform`: 3-party information-theoretic
+     OT active-label transfer (`0 → 1`, `0 → 2`, `1 → 2`) from shared garbler material
+     `(lbl, perm)` held by `P₀` and `P₁` to evaluator `P₂` requiring zero base OTs, with exact
+     correctness, fixed-label `1`-party OT simulation privacy, single-party view marginals (`P₀`
+     hides `b 2` and `P₁` hides `b 0` even for fixed `(lbl, perm)`), and evaluator joint
+     view-and-output uniformity under uniform shared `(lbl, perm)` (hiding `reconstruct b`).
+   - `roundtrip_A_B_A`, `roundtrip_B_A_B`, `roundtrip_B_Y_B`: algebraic `A → B → A`,
+     `B → A → B`, and `B → Y → B` round-trip identities (`Y → B → Y` is omitted because
+     `y2bExtract` produces a 2-party XOR pair rather than an `RSS3Share`).
 
 ## Scope
 
 * Standalone formalization motivated by [MohasselRindal2018] rather than tied to numbered theorem
   statements in that paper.
-* `b2aProtocol_one_private` and `b2yProtocol_one_private` prove exact information-theoretic
-  1-party simulation in `noOracleWorld` on consistent replicated inputs `fun i => partyHold b i`,
-  with `noncomputable` simulators (no PPT efficiency certificate, `#5293`).
+* `b2aProtocol_one_private` and `b2yProtocol_fixedLabel_one_private` prove exact
+  information-theoretic 1-party simulation in `noOracleWorld` on consistent replicated inputs
+  (`fun i => partyHold b i` and `b2yPartyIn b lbl perm`), with `noncomputable` simulators (no PPT
+  efficiency certificate, `#5293`). Because `b2yIdealOut` deterministically delivers
+  `(lbl j (reconstruct b j), perm j + reconstruct b j)` for fixed `(lbl, perm)` held by garblers
+  `P₀, P₁`, hiding `reconstruct b` from evaluator `P₂` requires uniform shared `(lbl, perm)`
+  (`b2yProtocol_evaluator_uniform`).
 * `rippleAdd_carryView_eq_uniform` and `a2b_carryView_eq_uniform` are distributional statements
   over uniform carry/refresh/mask coins rather than `Protocol` simulations, and they omit party
   `i`'s incoming output-refresh coin `d (i + 1)` from the view tuple.
@@ -79,9 +88,10 @@ This module formalizes the 3-party Arithmetic (`ZMod (2 ^ k)`), Binary (`BitStri
   `Cslib.Crypto.Protocols.MPC.ABY3.y2bExtract`: 3-party Yao wire-label sharing and
   zero-communication `Y2B` extraction.
 * `Cslib.Crypto.Protocols.MPC.ABY3.b2ySchedule`, `Cslib.Crypto.Protocols.MPC.ABY3.B2YIn`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yPartyIn`,
   `Cslib.Crypto.Protocols.MPC.ABY3.B2YCoins`, `Cslib.Crypto.Protocols.MPC.ABY3.B2YOut`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol`, `Cslib.Crypto.Protocols.MPC.ABY3.b2yIdealOut`,
-  `Cslib.Crypto.Protocols.MPC.ABY3.b2ySimView`: 3-party IT-OT `B2Y` protocol.
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2ySimView`: 3-party IT-OT `B2Y` active-label transfer protocol.
 
 ## Main results
 
@@ -100,11 +110,15 @@ This module formalizes the 3-party Arithmetic (`ZMod (2 ^ k)`), Binary (`BitStri
   sharing.
 * `Cslib.Crypto.Protocols.MPC.ABY3.y2bExtract_correct`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_correct`,
-  `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_one_private`: `Y2B` correctness and `B2Y`
-  correctness and 1-privacy.
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_fixedLabel_one_private`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_partyView_eq`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_evaluator_uniform`: `Y2B` correctness, `B2Y`
+  active-label correctness, fixed-label 1-party OT simulation privacy, single-party view marginals,
+  and evaluator view-and-output uniformity under uniform shared garbler randomness.
 * `Cslib.Crypto.Protocols.MPC.ABY3.roundtrip_A_B_A`,
   `Cslib.Crypto.Protocols.MPC.ABY3.roundtrip_B_A_B`,
-  `Cslib.Crypto.Protocols.MPC.ABY3.roundtrip_B_Y_B`: full `A ↔ B ↔ Y` round-trips.
+  `Cslib.Crypto.Protocols.MPC.ABY3.roundtrip_B_Y_B`: `A → B → A`, `B → A → B`, and `B → Y → B`
+  round-trips (`Y → B → Y` is omitted).
 
 ## References
 
@@ -787,13 +801,14 @@ theorem a2b_carryView_eq_uniform {k : ℕ} (x : RSS3Share (ZMod (2 ^ k))) (i : F
 
 /-! ### 3. Yao ↔ Binary (`Y2B`, `B2Y`) and `A ↔ B ↔ Y` Round-Trips -/
 
-/-- A 3-party Yao garbled wire-label sharing of a `k`-bit value with point-and-permute bits. -/
+/-- A 3-party Yao garbled wire-label sharing of a `k`-bit value with point-and-permute bits:
+garblers `P₀, P₁` share `(lbl, perm)` while evaluator `P₂` holds `active`. -/
 structure YShare3 (k : ℕ) (L : Type*) where
-  /-- Pair of wire labels `(lbl j false, lbl j true)` for each bit `j`. -/
+  /-- Pair of wire labels `(lbl j false, lbl j true)` for each bit `j`, shared by `P₀, P₁`. -/
   lbl : Fin k → Bool → L
-  /-- Point-and-permute color masks `perm j` known to garblers `P₀, P₁`. -/
+  /-- Point-and-permute color masks `perm j` shared by garblers `P₀, P₁`. -/
   perm : BitString k
-  /-- Active wire labels with point-and-permute color bits known to evaluator `P₂`. -/
+  /-- Active wire labels with point-and-permute color bits held by evaluator `P₂`. -/
   active : Fin k → L × Bool
 
 /-- Validity invariant of a `YShare3 k L` encoding `x : BitString k`. -/
@@ -820,11 +835,21 @@ theorem y2bExtract_correct {k : ℕ} {L : Type*} {y : YShare3 k L} {x : BitStrin
    .message 0 2 (Fin k → Bool → L × Bool),
    .message 1 2 (Fin k → L × Bool)]
 
-/-- Input type for `b2yProtocol`. -/
+/-- Input type for `b2yProtocol`: garblers `P₀` and `P₁` each hold their replicated binary share
+pair together with shared garbler material `(lbl, perm)`, while evaluator `P₂` holds only its
+replicated binary share pair. -/
 abbrev B2YIn (k : ℕ) (L : Type) : Fin 3 → Type
   | 0 => (BitString k × BitString k) × ((Fin k → Bool → L) × BitString k)
-  | 1 => BitString k × BitString k
+  | 1 => (BitString k × BitString k) × ((Fin k → Bool → L) × BitString k)
   | 2 => BitString k × BitString k
+
+/-- Assemble 3-party `b2yProtocol` inputs from a replicated binary sharing `b` and shared garbler
+wire-label material `(lbl, perm)` held by garblers `P₀` and `P₁`. -/
+@[expose] def b2yPartyIn {k : ℕ} {L : Type} (b : RSS3Share (BitString k))
+    (lbl : Fin k → Bool → L) (perm : BitString k) : (i : Fin 3) → B2YIn k L i
+  | 0 => (partyHold b 0, (lbl, perm))
+  | 1 => (partyHold b 1, (lbl, perm))
+  | 2 => partyHold b 2
 
 /-- Coin type for `b2yProtocol`. -/
 abbrev B2YCoins (k : ℕ) (L : Type) : Fin 3 → Type
@@ -832,13 +857,27 @@ abbrev B2YCoins (k : ℕ) (L : Type) : Fin 3 → Type
   | 1 => Unit
   | 2 => Unit
 
-/-- Output type for `b2yProtocol`. -/
+private noncomputable instance instFintypeB2YCoins (k : ℕ) (L : Type) [Fintype L] :
+    ∀ j, Fintype (B2YCoins k L j)
+  | 0 => inferInstanceAs (Fintype (Fin k → Bool → L × Bool))
+  | 1 => inferInstanceAs (Fintype Unit)
+  | 2 => inferInstanceAs (Fintype Unit)
+
+private instance instNonemptyB2YCoins (k : ℕ) (L : Type) [Zero L] :
+    ∀ j, Nonempty (B2YCoins k L j)
+  | 0 => ⟨fun _ _ => (0, false)⟩
+  | 1 => ⟨()⟩
+  | 2 => ⟨()⟩
+
+/-- Output type for `b2yProtocol`: garblers `P₀, P₁` already hold `(lbl, perm)` in `B2YIn`, while
+evaluator `P₂` outputs the `k` active point-and-permute wire labels. -/
 abbrev B2YOut (k : ℕ) (L : Type) : Fin 3 → Type
   | 0 => Unit
   | 1 => Unit
   | 2 => Fin k → L × Bool
 
-/-- 3PC `noOracleSpec` protocol for `B2Y` (3-party information-theoretic OT label transfer using
+/-- 3PC `noOracleSpec` protocol for `B2Y` active-label transfer (3-party information-theoretic OT
+label transfer from shared garbler material `(lbl, perm)` held by `P₀, P₁` to evaluator `P₂` using
 one-time-pad masking in `AddCommGroup (L × Bool)`). -/
 @[expose] noncomputable def b2yProtocol (k : ℕ) (L : Type) [AddCommGroup L] [Fintype L] :
     Protocol 3 noOracleSpec (b2ySchedule k L) (B2YIn k L) (B2YCoins k L) (B2YOut k L) where
@@ -852,21 +891,25 @@ one-time-pad masking in `AddCommGroup (L × Bool)`). -/
         let bit := b1 j + (b0 j + d)
         (lbl j bit, perm j + bit) + pad j d) <|
     .message (sender := 0) (receiver := 2) (fun ((_, pad), _) => pad) <|
-    .message (sender := 1) (receiver := 2) (fun ((((_, b2), _), ct), _) j => ct rfl j (b2 j)) <|
+    .message (sender := 1) (receiver := 2)
+      (fun (((((_, b2), _), _), ct), _) j => ct rfl j (b2 j)) <|
     .done fun i st => match i, st with
       | 0, _ => ()
       | 1, _ => ()
       | 2, (((((b2, _), _), _), pad), selCt) =>
         fun j => selCt rfl j - pad rfl j (b2 j)
 
-/-- Deterministic ideal output of `b2yProtocol`. -/
+/-- Deterministic fixed-label OT transfer output of `b2yProtocol`: delivers `(lbl j bit, perm j +
+bit)` (with `bit = reconstruct b j` on consistent inputs) to evaluator `P₂` for fixed garbler input
+`(lbl, perm)`. When `perm` is fixed rather than uniformly sampled, `perm j + bit` exposes
+`reconstruct b` up to `perm`. -/
 @[expose] def b2yIdealOut (k : ℕ) (L : Type) (inp : (i : Fin 3) → B2YIn k L i) :
     (i : Fin 3) → B2YOut k L i
   | 0 => ()
   | 1 => ()
   | 2 =>
     let ((b0, b1), (lbl, perm)) := inp 0
-    let (_, b2) := inp 1
+    let ((_, b2), _) := inp 1
     fun j =>
       let bit := b1 j + (b0 j + b2 j)
       (lbl j bit, perm j + bit)
@@ -875,14 +918,12 @@ one-time-pad masking in `AddCommGroup (L × Bool)`). -/
 theorem b2yProtocol_correct {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
     (b : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (perm : BitString k)
     (r : (i : Fin 3) → B2YCoins k L i) :
-    let inp : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl, perm))
-      | 1 => partyHold b 1
-      | 2 => partyHold b 2
-    YShare3.Valid ⟨lbl, perm, protocolOutDet (b2yProtocol k L) inp r 2⟩ (reconstruct b) := by
-  intro inp j
+    YShare3.Valid ⟨lbl, perm, protocolOutDet (b2yProtocol k L) (b2yPartyIn b lbl perm) r 2⟩
+      (reconstruct b) := by
+  intro j
   simp only [protocolOutDet, Protocol.outputOfView, protocolViewDet, b2yProtocol, stepsExecDet,
-    Steps.outputAt, Round.deliverMessage_apply, inp, partyHold, Fin.reduceAdd, add_sub_cancel_right]
+    Steps.outputAt, Round.deliverMessage_apply, b2yPartyIn, partyHold, Fin.reduceAdd,
+    add_sub_cancel_right]
   rw [show b 1 j + (b 0 j + b 2 j) = (reconstruct b) j by
     change b 1 j + (b 0 j + b 2 j) = b 0 j + b 1 j + b 2 j
     abel]
@@ -898,24 +939,19 @@ theorem b2yProtocol_correct {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
     ⟨(b2, b0), (), ((fun h => nomatch h), (fun _ => s),
       (fun _ j => out2 j + s j (b2 j)), ())⟩
 
-/-- **`B2Y` 1-Privacy** (`I.card ≤ 1` in `noOracleWorld`). -/
-theorem b2yProtocol_one_private {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
+/-- **Fixed-Label 3-Party OT Transfer 1-Privacy** (`I.card ≤ 1` in `noOracleWorld`): for fixed
+shared garbler material `(lbl, perm)` held by `P₀` and `P₁`, `b2yProtocol k L` simulates the
+deterministic active-label transfer `b2yIdealOut k L` against any single corrupted party. Hiding
+`reconstruct b` from evaluator `P₂` requires uniform shared `(lbl, perm)` (see
+`b2yProtocol_evaluator_uniform`). -/
+theorem b2yProtocol_fixedLabel_one_private {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
     (b : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (perm : BitString k)
     (I : Finset (Fin 3)) (hI : I.card ≤ 1) :
-    let inp : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl, perm))
-      | 1 => partyHold b 1
-      | 2 => partyHold b 2
+    let inp := b2yPartyIn b lbl perm
     ProbComp.eval (idealJoint (Functionality.ofDeterministic (b2yIdealOut k L))
       I (singlePartySim (fun _ => Fin k → Bool → L × Bool) (b2ySimView k L) I) inp) =
     (b2yProtocol k L).realJoint noOracleWorld I inp := by
   intro inp
-  let _ : ∀ j, Fintype (B2YCoins k L j) := fun j => match j with
-    | 0 => inferInstanceAs (Fintype (Fin k → Bool → L × Bool))
-    | 1 => inferInstanceAs (Fintype Unit)
-    | 2 => inferInstanceAs (Fintype Unit)
-  let _ : ∀ j, Nonempty (B2YCoins k L j) := fun j => match j with
-    | 0 => ⟨fun _ _ => (0, false)⟩ | 1 => ⟨()⟩ | 2 => ⟨()⟩
   rw [show ProbComp.eval (idealJoint (Functionality.ofDeterministic (b2yIdealOut k L)) I
       (singlePartySim (fun _ => Fin k → Bool → L × Bool) (b2ySimView k L) I) inp) =
       ProbComp.eval (idealJoint (fun x => (fun _ : Unit => b2yIdealOut k L x) <$>
@@ -943,7 +979,7 @@ theorem b2yProtocol_one_private {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L
     · rfl
     · funext l
       simp [protocolOutDet, Protocol.outputOfView, protocolViewDet, b2yProtocol,
-        stepsExecDet, Steps.outputAt, b2yIdealOut, inp, partyHold]
+        stepsExecDet, Steps.outputAt, b2yIdealOut, inp, b2yPartyIn, partyHold]
   · fin_cases i
     · refine PartyView.ext rfl rfl (Prod.ext (Round.received_message_ext fun h => nomatch h) <|
         Prod.ext (Round.received_message_ext fun h => nomatch h) <|
@@ -951,7 +987,7 @@ theorem b2yProtocol_one_private {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L
     · refine PartyView.ext rfl rfl (Prod.ext (Round.received_message_ext fun _ => by
           funext j d
           simp [protocolViewDet, b2yProtocol, stepsExecDet, b2ySimView,
-            eqI, baseEq, msg, inp, partyHold]) <|
+            eqI, baseEq, msg, inp, b2yPartyIn, partyHold]) <|
         Prod.ext (Round.received_message_ext fun h => nomatch h) <|
         Prod.ext (Round.received_message_ext fun h => nomatch h) rfl)
     · refine PartyView.ext rfl rfl (Prod.ext (Round.received_message_ext fun h => nomatch h) <|
@@ -959,7 +995,122 @@ theorem b2yProtocol_one_private {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L
         Prod.ext (Round.received_message_ext fun _ => by
           funext j
           simp [protocolViewDet, b2yProtocol, stepsExecDet, b2ySimView,
-            b2yIdealOut, eqI, baseEq, inp, partyHold]) rfl)
+            b2yIdealOut, eqI, baseEq, inp, b2yPartyIn, partyHold]) rfl)
+
+private theorem eval_b2yCoins {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L] :
+    ProbComp.eval (OracleComp.pi (b2yProtocol k L).sampleCoins) =
+      (PMF.uniformOfFintype (Fin k → Bool → L × Bool)).map
+        fun pad j => match j with | 0 => pad | 1 => () | 2 => () := by
+  have hs : (b2yProtocol k L).sampleCoins = fun j => ProbComp.uniform (B2YCoins k L j) := by
+    ext j
+    fin_cases j <;> rfl
+  rw [hs, ProbComp.eval_pi_uniform]
+  let e : ((j : Fin 3) → B2YCoins k L j) ≃ (Fin k → Bool → L × Bool) :=
+    ⟨fun r => r 0, fun pad j => match j with | 0 => pad | 1 => () | 2 => (),
+     fun r => by ext j; fin_cases j <;> rfl, fun _ => rfl⟩
+  exact (PMF.uniformOfFintype_map_equiv e.symm).symm
+
+/-- **Single-Party Real `PartyView` Marginal of `b2yProtocol`:** for fixed `(lbl, perm)`, party
+`i`'s real view equals `b2ySimView k L i` driven by uniform `Fin k → Bool → L × Bool`. In
+particular, for `i = 0` (`y₀ = ()`) the view depends only on `(partyHold b 0, (lbl, perm))`
+(hiding `b 2`), and for `i = 1` (`y₁ = ()`) it depends only on `(partyHold b 1, (lbl, perm))`
+(hiding `b 0` even though `P₁` holds `(lbl, perm)`). -/
+theorem b2yProtocol_partyView_eq {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
+    (b : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (perm : BitString k) (i : Fin 3) :
+    (((b2yProtocol k L).evalWith noOracleWorld (b2yPartyIn b lbl perm)).map fun res => res.1 i) =
+      (PMF.uniformOfFintype (Fin k → Bool → L × Bool)).map
+        (b2ySimView k L i (b2yPartyIn b lbl perm i)
+          (b2yIdealOut k L (b2yPartyIn b lbl perm) i)) := by
+  rw [protocol_evalWith_noOracle_eq, eval_b2yCoins, PMF.map_comp]
+  let msg : Fin k → Bool → L × Bool := fun j d =>
+    let bit := b 1 j + (b 0 j + d)
+    (lbl j bit, perm j + bit)
+  let eqI : (Fin k → Bool → L × Bool) ≃ (Fin k → Bool → L × Bool) := match i with
+    | 0 => Equiv.refl _
+    | 1 => Equiv.addLeft msg
+    | 2 => Equiv.refl _
+  relabel_uniform eqI with pad
+  fin_cases i
+  · exact PartyView.ext rfl rfl (Prod.ext (Round.received_message_ext fun h => nomatch h) <|
+      Prod.ext (Round.received_message_ext fun h => nomatch h) <|
+      Prod.ext (Round.received_message_ext fun h => nomatch h) rfl)
+  · refine PartyView.ext rfl rfl (Prod.ext (Round.received_message_ext fun _ => by
+        funext j d
+        simp [protocolViewDet, b2yProtocol, stepsExecDet, b2ySimView, eqI, msg, b2yPartyIn,
+          partyHold]) <|
+      Prod.ext (Round.received_message_ext fun h => nomatch h) <|
+      Prod.ext (Round.received_message_ext fun h => nomatch h) rfl)
+  · refine PartyView.ext rfl rfl (Prod.ext (Round.received_message_ext fun h => nomatch h) <|
+      Prod.ext (Round.received_message_ext fun _ => rfl) <|
+      Prod.ext (Round.received_message_ext fun _ => by
+        funext j
+        simp [protocolViewDet, b2yProtocol, stepsExecDet, b2ySimView, b2yIdealOut, eqI,
+          b2yPartyIn, partyHold]) rfl)
+
+private theorem b2yActiveLabels_uniform {k : ℕ} {L : Type} [Fintype L] [Nonempty L]
+    (x : BitString k) :
+    (PMF.uniformOfFintype ((Fin k → Bool → L) × BitString k)).map
+        (fun gp j => (gp.1 j (x j), gp.2 j + x j)) =
+      PMF.uniformOfFintype (Fin k → L × Bool) := by
+  let e : ((Fin k → Bool → L) × BitString k) ≃ ((Fin k → L × Bool) × (Fin k → L)) :=
+    { toFun gp := (fun j => (gp.1 j (x j), gp.2 j + x j), fun j => gp.1 j (!(x j)))
+      invFun p :=
+        (fun j bit => if bit = x j then (p.1 j).1 else p.2 j,
+         fun j => (p.1 j).2 + x j)
+      left_inv := fun ⟨lbl, perm⟩ => by
+        refine Prod.ext (funext fun j => funext fun bit => ?_) (funext fun j => ?_)
+        · dsimp only
+          cases x j <;> cases bit <;> rfl
+        · dsimp only
+          cases perm j <;> cases x j <;> rfl
+      right_inv := fun ⟨act, inact⟩ => by
+        refine Prod.ext (funext fun j => Prod.ext ?_ ?_) (funext fun j => ?_)
+        · simp only [↓reduceIte]
+        · dsimp only
+          cases (act j).2 <;> cases x j <;> rfl
+        · dsimp only
+          cases x j <;> simp }
+  have hcomp : (fun (gp : (Fin k → Bool → L) × BitString k) j => (gp.1 j (x j), gp.2 j + x j)) =
+      Prod.fst ∘ e := rfl
+  rw [hcomp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_prod_map_fst]
+
+/-- **`B2Y` Evaluator Joint View-and-Output Uniformity:** when garblers `P₀` and `P₁` share
+uniform `(lbl, perm) : (Fin k → Bool → L) × BitString k`, evaluator `P₂`'s joint real `PartyView`
+and active-label output distribution is uniform and depends only on `partyHold b 2`, completely
+hiding `b 1` and `reconstruct b`. -/
+theorem b2yProtocol_evaluator_uniform {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
+    (b : RSS3Share (BitString k)) :
+    ((PMF.uniformOfFintype ((Fin k → Bool → L) × BitString k)).bind fun gp =>
+        ((b2yProtocol k L).evalWith noOracleWorld (b2yPartyIn b gp.1 gp.2)).map
+          fun res => (res.1 2, res.2 2)) =
+      (PMF.uniformOfFintype ((Fin k → L × Bool) × (Fin k → Bool → L × Bool))).map
+        fun ⟨act, pad⟩ => (b2ySimView k L 2 (partyHold b 2) act pad, act) := by
+  have hbit : ∀ j, b 1 j + (b 0 j + b 2 j) = reconstruct b j := fun j => by
+    change b 1 j + (b 0 j + b 2 j) = b 0 j + b 1 j + b 2 j
+    abel
+  have hstep : ∀ gp : (Fin k → Bool → L) × BitString k,
+      ((b2yProtocol k L).evalWith noOracleWorld (b2yPartyIn b gp.1 gp.2)).map
+          (fun res => (res.1 2, res.2 2)) =
+        (PMF.uniformOfFintype (Fin k → Bool → L × Bool)).map fun pad =>
+          let act := fun j => (gp.1 j (reconstruct b j), gp.2 j + reconstruct b j)
+          (b2ySimView k L 2 (partyHold b 2) act pad, act) := fun gp => by
+    rw [protocol_evalWith_noOracle_eq, eval_b2yCoins, PMF.map_comp, PMF.map_comp]
+    refine congrArg (fun f => PMF.map f (PMF.uniformOfFintype (Fin k → Bool → L × Bool)))
+      (funext fun pad => Prod.ext ?_ ?_)
+    · refine PartyView.ext rfl rfl (Prod.ext (Round.received_message_ext fun h => nomatch h) <|
+        Prod.ext (Round.received_message_ext fun _ => rfl) <|
+        Prod.ext (Round.received_message_ext fun _ => by
+          funext j
+          simp [protocolViewDet, b2yProtocol, stepsExecDet, b2ySimView, b2yPartyIn, partyHold,
+            hbit]) rfl)
+    · funext j
+      simp [protocolOutDet, Protocol.outputOfView, protocolViewDet, b2yProtocol, stepsExecDet,
+        Steps.outputAt, b2yPartyIn, partyHold, hbit]
+  simp_rw [hstep]
+  symm
+  rw [← PMF.uniformOfFintype_prod, PMF.map_bind, ← b2yActiveLabels_uniform (L := L) (reconstruct b),
+    PMF.bind_map]
+  simp only [PMF.map_comp, Function.comp_def]
 
 /-- **Round-Trip `A → B → A`:** `b2aShare ∘ a2bShare` recovers `reconstruct x`. -/
 theorem roundtrip_A_B_A {k : ℕ} (x : RSS3Share (ZMod (2 ^ k))) (mA : BitString k)
@@ -979,15 +1130,15 @@ theorem roundtrip_B_A_B {k : ℕ} (b : RSS3Share (BitString k)) (mB : Fin k → 
   rw [reconstruct_a2bShare _ mA αA βA hαA hβA, reconstruct_b2aShare k b mB αB hαB,
     zmodToBits_bitsToZMod]
 
-/-- **Round-Trip `B → Y → B`:** `y2bExtract ∘ b2yProtocol` recovers `reconstruct b`. -/
+/-- **Round-Trip `B → Y → B`:** `y2bExtract` on the `YShare3` formed from garblers `P₀, P₁`'s
+shared `(lbl, perm)` input and evaluator `P₂`'s `b2yProtocol` output recovers `reconstruct b`. -/
 theorem roundtrip_B_Y_B {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
     (b : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (perm : BitString k)
     (r : (i : Fin 3) → B2YCoins k L i) :
-    let inp : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl, perm))
-      | 1 => partyHold b 1
-      | 2 => partyHold b 2
-    let y : YShare3 k L := ⟨lbl, perm, protocolOutDet (b2yProtocol k L) inp r 2⟩
+    let inp := b2yPartyIn b lbl perm
+    let (_, (lbl0, _)) := inp 0
+    let (_, (_, perm1)) := inp 1
+    let y : YShare3 k L := ⟨lbl0, perm1, protocolOutDet (b2yProtocol k L) inp r 2⟩
     (y2bExtract y).fst + (y2bExtract y).snd = reconstruct b :=
   y2bExtract_correct (b2yProtocol_correct b lbl perm r)
 
