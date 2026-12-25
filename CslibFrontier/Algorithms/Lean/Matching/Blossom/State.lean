@@ -516,18 +516,37 @@ theorem oddSets_filter_pos_perm_of_unwrap {st₁ st₂ : PhaseState n}
     simp
   exact (hp1.filter _).trans (hfilt ▸ (hp2.filter _).symm)
 
-/-! ### Basic consequences of `Valid` and potential bound -/
+/-! ### Basic consequences of `IsPartition`, `Valid`, and potential bound -/
+
+theorem entry_structValid_of_isPartition {st : PhaseState n} (hp : st.toDualState.IsPartition)
+    {fe : ForestEntry n} (hfe : fe ∈ st.entries) : fe.blossom.StructValid :=
+  hp.1 ⟨fe.blossom, fe.label⟩ (List.mem_map_of_mem hfe)
+
+theorem pairwise_disjoint_of_isPartition {st : PhaseState n} (hp : st.toDualState.IsPartition) :
+    st.entries.Pairwise fun fe₁ fe₂ => Disjoint fe₁.blossom.verts fe₂.blossom.verts := by
+  have h := hp.2.1
+  simp only [toDualState, List.pairwise_map] at h
+  exact h
+
+theorem unique_entry_idx_of_isPartition {st : PhaseState n} (hp : st.toDualState.IsPartition)
+    {i j : ℕ} (hi : i < st.entries.length) (hj : j < st.entries.length)
+    {v : Fin n} (hv₁ : v ∈ st.entries[i].blossom.verts)
+    (hv₂ : v ∈ st.entries[j].blossom.verts) : i = j := by
+  by_contra hij
+  rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
+  · exact Finset.disjoint_left.mp
+      (List.pairwise_iff_getElem.mp (pairwise_disjoint_of_isPartition hp) i j hi hj hlt) hv₁ hv₂
+  · exact Finset.disjoint_left.mp
+      (List.pairwise_iff_getElem.mp (pairwise_disjoint_of_isPartition hp) j i hj hi hgt) hv₂ hv₁
 
 theorem Valid.entry_structValid {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) {fe : ForestEntry n} (hfe : fe ∈ st.entries) : fe.blossom.StructValid :=
-  hv.isPart.1 ⟨fe.blossom, fe.label⟩ (List.mem_map_of_mem hfe)
+  entry_structValid_of_isPartition hv.isPart hfe
 
 theorem Valid.pairwise_disjoint {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) :
-    st.entries.Pairwise fun fe₁ fe₂ => Disjoint fe₁.blossom.verts fe₂.blossom.verts := by
-  have hp := hv.isPart.2.1
-  simp only [toDualState, List.pairwise_map] at hp
-  exact hp
+    st.entries.Pairwise fun fe₁ fe₂ => Disjoint fe₁.blossom.verts fe₂.blossom.verts :=
+  pairwise_disjoint_of_isPartition hv.isPart
 
 theorem Valid.nodup_entries {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) : st.entries.Nodup := by
@@ -539,13 +558,8 @@ theorem Valid.nodup_entries {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
 theorem Valid.unique_entry_idx {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) {i j : ℕ} (hi : i < st.entries.length) (hj : j < st.entries.length)
     {v : Fin n} (hv₁ : v ∈ st.entries[i].blossom.verts)
-    (hv₂ : v ∈ st.entries[j].blossom.verts) : i = j := by
-  by_contra hij
-  rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
-  · exact Finset.disjoint_left.mp
-      (List.pairwise_iff_getElem.mp hv.pairwise_disjoint i j hi hj hlt) hv₁ hv₂
-  · exact Finset.disjoint_left.mp
-      (List.pairwise_iff_getElem.mp hv.pairwise_disjoint j i hj hi hgt) hv₂ hv₁
+    (hv₂ : v ∈ st.entries[j].blossom.verts) : i = j :=
+  unique_entry_idx_of_isPartition hv.isPart hi hj hv₁ hv₂
 
 theorem Valid.unique_entry_of_mem {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) {fe₁ fe₂ : ForestEntry n} (h₁ : fe₁ ∈ st.entries) (h₂ : fe₂ ∈ st.entries)
