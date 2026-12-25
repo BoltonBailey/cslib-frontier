@@ -4,12 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Oracle
 import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.DeterministicTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Tactic.LogSpace
 
 /-! Logarithmic space regression witnesses: `logspace` tactic composition, a nondeterministic
-machine with a looping branch, `coreCode` collision boundary, and BFS on concrete graphs. -/
+machine with a looping branch, `coreCode` collision boundary, BFS on concrete graphs, and
+relativized `NL` oracle closure (`NL^O = NL`, `NL^{NL} = NL`). -/
 
 namespace CslibFrontierTests.LogSpace
 
@@ -120,5 +122,104 @@ example :
       exact ENat.natCast_lt_natCast.mp (by rwa [ENat.natCast_toNat hne])
     generalize (Reachability.closingRound pathSucc 0).toNat = k at hclosed hltNat
     interval_cases k <;> exact absurd hclosed (by decide)
+
+/-! ### Relativized logarithmic space (`NL^O = NL` and `NL^{NL} = NL`) -/
+
+private def queryEmptyMachine : Turing.MultiTapeMachine 0 Bool Bool Unit Set where
+  initial := false
+  tr q _ _ ans :=
+    match q with
+    | false => {.query () true}
+    | true => {.step ⟨0, Fin.elim0, some ((ans ()).getD false), none⟩ (fun _ => none) (fun _ => 0)}
+
+private theorem queryEmptyMachine_accepts_iff (O : Set (List Bool)) (w : List Bool) :
+    OracleAccepts queryEmptyMachine O w ↔ ([] : List Bool) ∈ O := by
+  classical
+  let cfg₀ := queryEmptyMachine.initialConfig w
+  let cfg₁ := cfg₀.receive () true [decide (([] : List Bool) ∈ O)]
+  let cfg₂ : Turing.MultiTapeMachine.Config 0 Bool Bool Unit w :=
+    cfg₁.step ⟨0, Fin.elim0, some (decide (([] : List Bool) ∈ O)), none⟩
+      (fun _ => none) (fun _ => 0)
+  have hans : cfg₁.answerSymbols () = some (decide (([] : List Bool) ∈ O)) := by
+    simp [cfg₁, Turing.MultiTapeMachine.Config.answerSymbols,
+      Turing.MultiTapeMachine.Channel.answerSymbol, Turing.MultiTapeMachine.Config.receive]
+  have hs1 : cfg₁.tapes.state = some true := rfl
+  have hs01 : OracleStep queryEmptyMachine O cfg₀ cfg₁ := by
+    simp only [OracleStep, cfg₀, Turing.MultiTapeMachine.initialConfig, Cfg.init,
+      queryEmptyMachine, Set.mem_singleton_iff, exists_eq_left]
+    exact ⟨decide (([] : List Bool) ∈ O), by simp, rfl⟩
+  have hs12 : OracleStep queryEmptyMachine O cfg₁ cfg₂ := by
+    simp only [OracleStep, hs1, queryEmptyMachine, Set.mem_singleton_iff, exists_eq_left, hans]
+    rfl
+  constructor
+  · rintro ⟨p, hhalt, hout⟩
+    have h1 : ∀ j : Fin (p.toRunPath.length + 1),
+        (j.val = 0 ∧ p.toRunPath j = cfg₀) ∨ (j.val = 1 ∧ p.toRunPath j = cfg₁) ∨
+        (2 ≤ j.val ∧ p.toRunPath j = cfg₂) := fun ⟨j, hj⟩ => by
+      induction j with
+      | zero => exact .inl ⟨rfl, p.head_eq⟩
+      | succ j ih =>
+        have hst : OracleStep queryEmptyMachine O (p.toRunPath ⟨j, by omega⟩)
+            (p.toRunPath ⟨j + 1, hj⟩) := p.toRunPath.step ⟨j, by omega⟩
+        rcases ih (by omega) with ⟨h0, heq⟩ | ⟨h1', heq⟩ | ⟨h2, heq⟩
+        · rw [heq] at hst
+          simp only [OracleStep, cfg₀, Turing.MultiTapeMachine.initialConfig, Cfg.init,
+            queryEmptyMachine, Set.mem_singleton_iff, exists_eq_left] at hst
+          obtain ⟨b, hb, hnxt⟩ := hst
+          have hbe : b = decide (([] : List Bool) ∈ O) := by cases b <;> simp_all
+          exact .inr (.inl ⟨by dsimp only at h0 ⊢; omega, hnxt.trans (by subst hbe; rfl)⟩)
+        · rw [heq] at hst
+          simp only [OracleStep, hs1, queryEmptyMachine, Set.mem_singleton_iff, exists_eq_left,
+            hans] at hst
+          exact .inr (.inr ⟨by dsimp only at h1' ⊢; omega, hst⟩)
+        · rw [heq] at hst
+          simp only [OracleStep, cfg₂, Turing.MultiTapeMachine.Config.step, Action.apply] at hst
+          exact .inr (.inr ⟨by dsimp only at h2 ⊢; omega, hst⟩)
+    rcases h1 (Fin.last p.toRunPath.length) with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
+    · simp [OracleComputationPath.last, RelSeries.last, h, cfg₀,
+        Turing.MultiTapeMachine.initialConfig, Cfg.init, Cfg.Halted] at hhalt
+    · simp [OracleComputationPath.last, RelSeries.last, h, cfg₁,
+        Turing.MultiTapeMachine.Config.receive, Cfg.Halted] at hhalt
+    · simpa [OracleComputationPath.last, RelSeries.last, h, cfg₂, cfg₁, cfg₀,
+        Turing.MultiTapeMachine.initialConfig, Cfg.init, Turing.MultiTapeMachine.Config.step,
+        Turing.MultiTapeMachine.Config.receive, Action.apply] using hout
+  · intro hmem
+    let r1 : OracleRunPath queryEmptyMachine O w := (RelSeries.singleton _ cfg₀).snoc cfg₁ hs01
+    let r2 : OracleRunPath queryEmptyMachine O w :=
+      r1.snoc cfg₂ (by change OracleStep queryEmptyMachine O r1.last cfg₂
+                       rw [show r1.last = cfg₁ from RelSeries.last_snoc ..]; exact hs12)
+    refine ⟨⟨r2, by rw [RelSeries.head_snoc,
+        show r1.head = cfg₀ from (RelSeries.head_snoc ..).trans (RelSeries.head_singleton ..)]⟩,
+      by simp [OracleComputationPath.last, r2, cfg₂, Turing.MultiTapeMachine.Config.step,
+        Action.apply, Cfg.Halted],
+      by simp [OracleComputationPath.last, r2, cfg₂, cfg₁, cfg₀,
+        Turing.MultiTapeMachine.initialConfig, Cfg.init, Turing.MultiTapeMachine.Config.step,
+        Turing.MultiTapeMachine.Config.receive, Action.apply, hmem]⟩
+
+-- Concrete positive and negative oracle-query witnesses on `queryEmptyMachine`.
+example :
+    OracleAccepts queryEmptyMachine {[]} [true, false] ∧
+    ¬ OracleAccepts queryEmptyMachine {[true]} [true, false] := by
+  simp [queryEmptyMachine_accepts_iff]
+
+-- Concrete `NL` oracle collapse (`oddOnes`), `coNL` oracle collapse, non-vacuous self/complement
+-- oracle queries for arbitrary `O`, and `NL^{NL} = NL` across distinct encodings.
+example (O : Set (List Bool)) :
+    let oddSet : Set (List Bool) := {w | oddOnes w = true}
+    NLWithOracle oddSet encBits = NL encBits ∧
+    NLWithOracle oddSetᶜ encBits = NL encBits ∧
+    O ∈ NLWithOracle O encBits ∧
+    Oᶜ ∈ NLWithOracle O encBits ∧
+    NLWithOracle ∅ encBits = NL encBits ∧
+    NLWithNLOracle encBits = NL encBits ∧
+    NLWithNLOracle (encProd encBits encBool) = NL (encProd encBits encBool) := by
+  have hodd : {w : List Bool | oddOnes w = true} ∈ NL encBits :=
+    L_subset_NL ⟨oddOnes, computableInLogSpace_oddOnes, fun _ => Iff.rfl⟩
+  have hco : ({w : List Bool | oddOnes w = true}ᶜ : Set (List Bool)) ∈ coNL encBits := by
+    simpa [coNL] using hodd
+  exact ⟨NLWithOracle_eq_NL hodd encBits, NLWithOracle_eq_NL_of_mem_coNL hco encBits,
+    oracle_mem_NLWithOracle O, compl_oracle_mem_NLWithOracle O,
+    NLWithOracle_empty encBits, NLWithNLOracle_eq_NL encBits,
+    NLWithNLOracle_eq_NL (encProd encBits encBool)⟩
 
 end CslibFrontierTests.LogSpace

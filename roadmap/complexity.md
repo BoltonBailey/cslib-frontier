@@ -87,7 +87,6 @@ Ordered first-order complexity follows Immerman: structures on {0, …, n-1} wit
 Numeric predicates are computed from the universe size, not supplied as unverified input tables.
 
 - **Projection refinements** ([#4394](https://github.com/cslib-community/cslib-frontier/issues/4394)): first-order and quantifier-free projection refinements (`≤_fop`, `≤_qfp`) of ordered `REACH` `NL`-completeness, and order-free projection reducibility on arbitrary finite structure classes.
-- **Native NL closure facts:** NL^NL = NL.
 - **Further logical characterizations:** on ordered structures, DLOGTIME-uniform AC⁰ = FO(≤, BIT) (Barrington–Immerman–Straubing); then order-invariant and fixed-point queries and uniform translations between syntax, structures and algorithms.
 - **Logical lower-bound methods**: Ehrenfeucht–Fraïssé games with constants, Gaifman's normal form, and fixed-point expressiveness with Cai–Fürer–Immerman separations, linked to the ordered capture theorems, where FO(≤, BIT) defines EVEN.
 - **Nondefinability applications**: Libkin's balanced binary trees and same generation, planarity, Hamiltonicity and `k`-colorability for `k ≥ 3`.
