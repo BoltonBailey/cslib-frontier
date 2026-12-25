@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.WireExpr
+public import CslibFrontier.Computability.Circuit.Boolean.WireExprSupport
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
 import CslibFrontier.Tactic.StrideOmega
 
@@ -58,6 +58,11 @@ evaluates. `DagWires.adviceSubstSliceExpr` is the substitution for any such slic
 * `DagWires.exists_adviceSubstSliceExpr_eval_eq_inr`: if `1 ≤ Nat.clog 2 (adviceLen + n)`, then
   for each bit `b` and each `q`, records `2 * q` and `2 * q + 1` contain an output that every
   slice evaluates to the constant `b`.
+* `DagWires.exists_adviceSubstSliceExpr_eval_eq_inl`: for every `j`, every input wire of raw row
+  `j` is read by some output of the record built from that row.
+* `DagWires.adviceSubstExpr_nil_inputImage_bounds`: without advice, if a record row plus `2 + a`
+  fits in `c` raw rows, the input image of a range of input wires lies within `c` record rows
+  before and one after the raw rows holding them.
 -/
 
 @[expose] public section
@@ -407,5 +412,134 @@ theorem exists_adviceSubstSliceExpr_eval_eq_inr {a w adviceLen n : ℕ}
   · simp (disch := omega) only [d, RW, adviceSubstSliceExpr, recordExpr, SubstExpr.eval_bind,
       SubstExpr.eval_cond_add_mul, SubstExpr.eval_bit, eval_digits_add_mul, eval_affine]
     cases b <;> simp [Nat.lt_of_succ_le hd]
+
+/-- Let `d = Nat.clog 2 (adviceLen + n)` and let `RW = (a + d) + ((a + (w + w)) + 1)` be the
+record width. Record `Z + adviceLen + j`, after the `Z = 2 ^ d - (adviceLen + n)` padding rows and
+the advice rows, is built from raw row `j`, for every `j`: each input wire
+`col + ((a + w) + 1) * j` of that row is read by some output of the record, in every slice. -/
+theorem exists_adviceSubstSliceExpr_eval_eq_inl {a w adviceLen n col : ℕ} (hcol : col < (a + w) + 1)
+    (j : ℕ) :
+    let d := Nat.clog 2 (adviceLen + n)
+    let RW := (a + d) + ((a + (w + w)) + 1)
+    ∃ rcol < RW, ∀ base addrs vals,
+      (adviceSubstSliceExpr a w adviceLen n base addrs vals).eval
+          (rcol + RW * (2 ^ d - (adviceLen + n) + adviceLen + j)) =
+        .inl (col + ((a + w) + 1) * j) := by
+  intro d RW
+  have live (Z base : ℕ) (addrs vals : List ℕ) (k : ℕ) :
+      (advicePrefixExpr a w Z adviceLen base addrs vals).eval
+        ((a + w + 1) * (Z + adviceLen + j) + k) = .inl (k + (a + w + 1) * j) := by
+    rw [show (a + w + 1) * (Z + adviceLen + j) + k =
+      (Z + adviceLen) * (a + w + 1) + (k + (a + w + 1) * j) by ring,
+      advicePrefixExpr, SubstExpr.eval_cond_zero_add]
+    simp
+  rcases Nat.lt_or_ge col (1 + a) with hc | hc
+  · rcases Nat.eq_zero_or_pos col with rfl | hc0
+    · refine ⟨a + d, by omega, fun base addrs vals => ?_⟩
+      simp (disch := omega) only [RW, d, adviceSubstSliceExpr, recordExpr, SubstExpr.eval_bind,
+        SubstExpr.eval_cond_add_mul, SubstExpr.eval_inp, eval_digits, eval_affine]
+      simpa using live _ base addrs vals 0
+    · refine ⟨col - 1, by omega, fun base addrs vals => ?_⟩
+      simp (disch := omega) only [RW, d, adviceSubstSliceExpr, recordExpr, SubstExpr.eval_bind,
+        SubstExpr.eval_cond_add_mul, SubstExpr.eval_inp, eval_digits_add_mul, eval_affine,
+        show col - 1 < a by omega, ite_true, Sum.elim_inl]
+      rw [Nat.add_assoc, live]
+      congr 1
+      omega
+  · refine ⟨a + d + 1 + a + (col - 1 - a), by omega, fun base addrs vals => ?_⟩
+    simp (disch := omega) only [RW, d, adviceSubstSliceExpr, recordExpr, SubstExpr.eval_bind,
+      SubstExpr.eval_cond_add_mul, SubstExpr.eval_inp, eval_digits_add_mul, eval_affine]
+    split_ifs <;> try omega
+    simp only [Sum.elim_inl, Nat.one_mul, Nat.add_zero]
+    rw [Nat.add_assoc, live]
+    congr 1
+    omega
+
+/-! ### Input images without advice -/
+
+-- A nonempty input image comes from a nonempty interval and lies in `[lower, upper)`.
+private def ImageBounds (lo hi lower upper : ℕ) (r : ℕ × ℕ) : Prop :=
+  r.1 < r.2 → lo < hi ∧ lower ≤ r.1 ∧ r.2 ≤ upper
+
+private theorem ImageBounds.union {lo hi lower left right : ℕ} {x y : ℕ × ℕ}
+    (hx : ImageBounds lo hi lower left x) (hy : ImageBounds lo hi lower right y) :
+    ImageBounds lo hi lower (max left right) (intervalUnion x y) := by
+  unfold ImageBounds intervalUnion at *; split_ifs <;> omega
+
+private theorem ImageBounds.shift {lo hi lower upper : ℕ} {x : ℕ × ℕ}
+    (hx : ImageBounds lo hi lower upper x) (c : ℕ) :
+    ImageBounds lo hi lower (c + upper) (shiftInterval c x) := by
+  unfold ImageBounds shiftInterval at *; split <;> omega
+
+-- The records reading raw rows `[lo, hi)` lie in record rows `(lo - (2 + a + RW)) / raw` up to
+-- `(hi + raw - 1) / raw`, the left end loosened by the columns before the address.
+private theorem recordExpr_inputImage_bounds (d a w m lo hi : ℕ) :
+    let RW := (a + d) + ((a + (w + w)) + 1)
+    let raw := (a + w) + 1
+    ImageBounds lo hi (((lo - (2 + a + RW)) / raw) * RW)
+      ((a + d + 1 + a) + ((hi + raw - 1) / raw) * RW)
+      ((recordExpr d a w).inputImage m lo hi) := by
+  intro RW raw
+  set lower := ((lo - (2 + a + RW)) / raw) * RW
+  set upper := ((hi + raw - 1) / raw) * RW
+  have hdig (m b : ℕ) (loE : WireExpr) (hb : b ≤ 1 + a) (hrb : loE.rangeBound RW ≤ RW + 1) :
+      ImageBounds lo hi lower upper ((digits RW (affine raw b) loE).inputImage m lo hi) := by
+    have hne : ¬ (RW = 0 ∨ raw = 0) := by omega
+    simp only [ImageBounds, WireExpr.inputImage, WireExpr.digitsAffineImage, hne, ↓reduceIte]
+    split_ifs <;> try omega
+    exact fun _ => ⟨by omega, Nat.mul_le_mul_right RW (Nat.div_le_div_right (by omega)),
+      (Nat.min_le_right _ _).trans (Nat.mul_le_mul_right RW (Nat.div_le_div_right (by omega)))⟩
+  have addr (m : ℕ) := hdig m 1 idE (by omega) (by simp [WireExpr.rangeBound])
+  have flag (m : ℕ) := hdig m 0 (affine 0 0) (by omega) (by simp [WireExpr.rangeBound])
+  have value (m : ℕ) := hdig m (1 + a) idE le_rfl (by simp [WireExpr.rangeBound])
+  have empty : ImageBounds lo hi lower upper (0, 0) := fun h => absurd h (Nat.lt_irrefl _)
+  simp only [recordExpr, SubstExpr.inputImage]
+  simp only [show (a + d) + ((a + (w + w)) + 1) = RW from rfl, show (a + w) + 1 = raw from rfl]
+  rw [show shiftInterval w (0, 0) = (0, 0) by simp [shiftInterval]]
+  have payload := (flag (m - a - d)).union
+    (((addr (m - a - d - 1)).union (((value (m - a - d - 1 - a)).union empty).shift a)).shift 1)
+  have recBounds := (addr m).union ((empty.union (payload.shift d)).shift a)
+  intro h; obtain ⟨hne, hlo, hhi⟩ := recBounds h; exact ⟨hne, hlo, by omega⟩
+
+/-- Let `d = Nat.clog 2 n`, let `RW = (a + d) + ((a + (w + w)) + 1)` be the record width and
+`raw = (a + w) + 1` the raw row width, and suppose `2 + a + RW ≤ c * raw`. Without advice, the
+records reading input wires in `[lo, hi)`, that is raw rows `lo / raw` up to `(hi - 1) / raw`, lie
+in record rows `Z + lo / raw - c` up to `Z + (hi + raw - 1) / raw + 1`, after the
+`Z = 2 ^ d - n` padding rows. -/
+theorem adviceSubstExpr_nil_inputImage_bounds {a w n m lo hi c : ℕ}
+    (hle : 2 + a + ((a + Nat.clog 2 n) + ((a + (w + w)) + 1)) ≤ c * ((a + w) + 1)) :
+    let d := Nat.clog 2 n
+    let RW := (a + d) + ((a + (w + w)) + 1)
+    let raw := (a + w) + 1
+    let Z := 2 ^ d - n
+    let r := (adviceSubstExpr (a := a) (w := w) n []).inputImage m lo hi
+    r.1 < r.2 →
+      (Z + lo / raw - c) * RW ≤ r.1 ∧ r.2 ≤ (Z + (hi + raw - 1) / raw + 1) * RW := by
+  intro d RW raw Z r hne
+  have hraw : 0 < raw := by omega
+  have hle' : 2 + a + RW ≤ c * raw := hle
+  set r1 := (advicePrefixExpr a w Z 0 0 [] []).inputImage ((recordExpr d a w).rangeBound m) lo hi
+  have hr : r = (recordExpr d a w).inputImage m r1.1 r1.2 := by
+    simp [r, r1, adviceSubstExpr, adviceSubstSliceExpr, SubstExpr.inputImage, d, Z]
+  rw [hr] at hne ⊢
+  obtain ⟨h₁, hl, hr⟩ := recordExpr_inputImage_bounds d a w m r1.1 r1.2 hne
+  have hpre : Z * raw + lo ≤ r1.1 ∧ r1.2 ≤ Z * raw + hi := by
+    revert h₁
+    simp only [r1, raw, advicePrefixExpr, Nat.add_zero, SubstExpr.inputImage, shiftInterval, le_rfl,
+      ↓reduceIte, intervalUnion, WireExpr.inputImage, Nat.one_ne_zero, Nat.sub_zero,
+      Nat.add_sub_cancel, Nat.div_one]
+    split_ifs <;> omega
+  constructor
+  · refine (Nat.mul_le_mul_right RW ((Nat.le_div_iff_mul_le hraw).2 ?_)).trans hl
+    have hmul : (Z + lo / raw) * raw ≤ r1.1 := by
+      rw [Nat.add_mul]
+      exact (Nat.add_le_add_left (Nat.div_mul_le_self lo raw) _).trans hpre.1
+    rw [Nat.sub_mul]; omega
+  · have hdiv : (r1.2 + raw - 1) / raw ≤ Z + (hi + raw - 1) / raw := by
+      rw [← Nat.mul_add_div hraw]
+      exact Nat.div_le_div_right (by rw [Nat.mul_comm raw]; omega)
+    refine hr.trans ?_
+    rw [Nat.succ_mul, Nat.add_comm _ RW]
+    exact Nat.add_le_add (by omega) (Nat.mul_le_mul_right RW hdiv)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires

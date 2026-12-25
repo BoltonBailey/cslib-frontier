@@ -45,6 +45,9 @@ structural preimage bounds of wire expressions.
 * `Dag.realizes_rowPins`, `Dag.realizes_prefixPins`, `Dag.realizes_headerPins`,
   `Dag.realizes_regPins`, `Dag.realizes_probePins`: the wiring nodes.
 * `DagWires.eval_readTraceExpr`, `DagWires.eval_commandExpr`: the checker substitutions.
+* `DagWires.exists_readTraceExpr_eval_eq_inr`, `DagWires.exists_commandExpr_eval_eq_inr`: every
+  two consecutive read rows, and every command row with a clear address bit, output both
+  constants in their tag and address columns.
 -/
 
 @[expose] public section
@@ -343,5 +346,65 @@ theorem eval_commandExpr {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) {srcE :
   intro s
   rw [eval_comp, eval_digits_add_mul (by omega)]
   simpa [eval_affine] using hsrc p
+
+/-- Read row `j` of `readTraceExpr a w u base` has the address `base + j`. If `1 ≤ a`, then each
+constant `b` is output in the tag or address columns of read row `j` or `j + 1`: `false` as the
+tag of row `j`, and `true` as the lowest address bit of whichever of `base + j` and `base + j + 1`
+is odd. -/
+theorem exists_readTraceExpr_eval_eq_inr {a w u base : ℕ} (ha : 1 ≤ a) (j : ℕ) (b : Bool) :
+    ∃ i < 2, ∃ col < 1 + a,
+      (readTraceExpr a w u base).eval (col + ((a + (w + 1)) + 1) * (u + (j + i))) = .inr b := by
+  set R := (a + (w + 1)) + 1
+  have skip (col i : ℕ) : col + R * (u + (j + i)) = u * R + (col + R * (j + i)) := by ring
+  unfold readTraceExpr; dsimp only
+  cases b with
+  | false =>
+    refine ⟨0, by omega, 0, by omega, ?_⟩
+    rw [skip, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  | true =>
+    obtain ⟨i, hi, hodd⟩ : ∃ i < 2, (base + (j + i)) % 2 = 1 := by
+      rcases Nat.mod_two_eq_zero_or_one (base + j) with h | h
+      exacts [⟨1, by omega, by omega⟩, ⟨0, by omega, by omega⟩]
+    refine ⟨i, hi, 1 + (a - 1), by omega, ?_⟩
+    rw [skip, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_add (by omega),
+      SubstExpr.eval_cond_of_lt (by omega), SubstExpr.eval_bit,
+      eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+    simp [eval_affine, Nat.add_comm _ base, Nat.testBit_zero, hodd]
+
+/-- Command row `j < d` of `commandExpr a w d u src` has the source address `src.eval j`. If that
+address is below `2 ^ a - 1`, so that one of its `a` low bits is clear, the row outputs each
+constant `b` in its tag or address columns: `true` as its tag, `false` as a clear address bit. -/
+theorem exists_commandExpr_eval_eq_inr {a w d u j : ℕ} {src : WireExpr} (hj : j < d)
+    (hsrc : src.eval j < 2 ^ a - 1) (b : Bool) :
+    ∃ col < 1 + a, (commandExpr a w d u src).eval (col + ((a + (w + 1)) + 1) * j) = .inr b := by
+  set R := (a + (w + 1)) + 1
+  have hlt {col : ℕ} (hc : col < R) : col + R * j < d * R :=
+    (Nat.add_comm _ _).trans_lt (Nat.mul_add_lt_mul_of_lt_of_lt hj hc)
+  have hlt' {col : ℕ} (hc : col < R) : col + R * j < (d + u) * R :=
+    (hlt hc).trans_le (Nat.mul_le_mul_right R (Nat.le_add_right d u))
+  unfold commandExpr; dsimp only
+  cases b with
+  | true =>
+    refine ⟨0, by omega, ?_⟩
+    rw [SubstExpr.eval_cond_zero_of_lt (hlt' (by omega)),
+      SubstExpr.eval_cond_zero_of_lt (hlt (by omega)), SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  | false =>
+    obtain ⟨bit, hbit, htest⟩ : ∃ bit < a, (src.eval j).testBit bit = false := by
+      by_contra! h
+      have hpow : 2 ^ a - 1 < 2 ^ a := Nat.sub_one_lt (Nat.two_pow_pos a).ne'
+      refine hsrc.ne (Nat.eq_of_testBit_eq fun i => ?_)
+      rw [Nat.testBit_two_pow_sub_one]
+      by_cases hi : i < a
+      · simpa [hi] using h i hi
+      · have hle := Nat.pow_le_pow_right (by decide : 0 < 2) (not_lt.mp hi)
+        simp [hi, Nat.testBit_lt_two_pow ((hsrc.trans hpow).trans_le hle)]
+    refine ⟨1 + (a - 1 - bit), by omega, ?_⟩
+    rw [SubstExpr.eval_cond_zero_of_lt (hlt' (by omega)),
+      SubstExpr.eval_cond_zero_of_lt (hlt (by omega)), SubstExpr.eval_cond_add (by omega),
+      SubstExpr.eval_cond_of_lt (by omega), SubstExpr.eval_bit, eval_comp,
+      eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+    simp [eval_affine, show a - 1 - (a - 1 - bit) = bit by omega, htest]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires
