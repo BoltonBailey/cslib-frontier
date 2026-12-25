@@ -45,8 +45,9 @@ the rules below bound the answers of a node from those of its children directly.
 The rules assume a `Dag` whose children precede their parents, with bounded wires and a valid
 cache.
 
-* `preNodeOk_leaf`, `preNodeOk_leaf_nodup`, `preNodeOk_wire`, `preNodeOk_wire_inj`,
-  `preNodeOk_subst`, `preNodeOk_propagate`, `preNodeOk_pi`: the bounds at nodes without children.
+* `preNodeOk_leaf`, `preNodeOk_leaf_nodup`, `preNodeOk_wire`, `preNodeOk_wire_le`,
+  `preNodeOk_wire_of_eq`, `preNodeOk_wire_inj`, `preNodeOk_shiftE`, `preNodeOk_subst`,
+  `preNodeOk_propagate`, `preNodeOk_pi`: the bounds at nodes without children.
 * `PreNodeOk.subst_zero`: a substitution with no input wires answers with no outputs.
 * `preNodeOk_balanced`: the bounds at a balanced tree of copies of a family, at least one copy.
 * `preNodeOk_parallel`, `preNodeOk_replicate`, `preNodeOk_append`, `preNodeOk_comp_allGates`,
@@ -234,10 +235,21 @@ theorem preNodeOk_wire (members : F → ℕ → ℕ → ℕ → List ℕ) (outSt
   ⟨by rw [dagOutSteps_of_getElem? hD hx]; exact le_rfl,
    (Dag.outPreBound_wire hx hnd).length_le, preExecBound_wire hD hB hK hx hnd hfan⟩
 
-private theorem preNodeOk_wire_le (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ)
+/-- A non-degenerate wiring with `e.fanout ≤ F' ≤ cap` has budgets one, `F'` and one. -/
+theorem preNodeOk_wire_le (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ)
     {i n m F' : ℕ} {e : WireExpr} (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg)
     (hfan : e.fanout ≤ F') (hcap : F' ≤ cap) : PreNodeOk members D K outSteps cap i 1 F' 1 :=
   (preNodeOk_wire hD hB hK members outSteps cap hx hnd (hfan.trans hcap)).mono le_rfl hfan le_rfl
+
+/-- A wiring whose wire map `e` is injective on its `m` outputs, and whose capped preimages below
+`m` are its preimages, has budgets one, one and one. -/
+theorem preNodeOk_wire_of_eq (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ)
+    {i n m : ℕ} {e : WireExpr} (hx : D.nodes[i]? = some (.wire n m e))
+    (hinj : ∀ a < m, ∀ b < m, e.eval a = e.eval b → a = b)
+    (heq : ∀ w, wirePreimagesBounded e cap w m = e.preimages w m) :
+    PreNodeOk members D K outSteps cap i 1 1 1 :=
+  ⟨by rw [dagOutSteps_of_getElem? hD hx]; exact le_rfl,
+   (Dag.outPreBound_wire_inj hx hinj).length_le, preExecBound_wire_of_eq hD hB hK hx heq⟩
 
 /-- A wiring with a non-degenerate wire map `e` with `e.fanout ≤ cap`, injective on its `m`
 outputs, has budgets one, one and one. -/
@@ -245,8 +257,8 @@ theorem preNodeOk_wire_inj (members : F → ℕ → ℕ → ℕ → List ℕ) (o
     {e : WireExpr} (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg)
     (hfan : e.fanout ≤ cap) (hinj : ∀ a < m, ∀ b < m, e.eval a = e.eval b → a = b) :
     PreNodeOk members D K outSteps cap i 1 1 1 :=
-  ⟨by rw [dagOutSteps_of_getElem? hD hx]; exact le_rfl,
-   (Dag.outPreBound_wire_inj hx hinj).length_le, preExecBound_wire hD hB hK hx hnd hfan⟩
+  preNodeOk_wire_of_eq hD hB hK members outSteps cap hx hinj fun w =>
+    wirePreimagesBounded_eq hnd hfan w m
 
 /-- A substitution with a non-degenerate map `ρ` with `ρ.candFanout ≤ cap` has budgets one,
 `ρ.candFanout` and one. -/
@@ -452,7 +464,8 @@ theorem preNodeOk_idE (members : F → ℕ → ℕ → ℕ → List ℕ) (outSte
   preNodeOk_wire_le hD hB hK members outSteps cap hx
     (by simp [WireExpr.Nondeg]) (by simp [WireExpr.fanout]) hcap
 
-private theorem preNodeOk_shiftE (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ)
+/-- A shift wiring has budgets one, one and one when `1 ≤ cap`. -/
+theorem preNodeOk_shiftE (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ)
     {i n m s : ℕ} (hx : D.nodes[i]? = some (.wire n m (shiftE s))) (hcap : 1 ≤ cap) :
     PreNodeOk members D K outSteps cap i 1 1 1 :=
   preNodeOk_wire_le hD hB hK members outSteps cap hx

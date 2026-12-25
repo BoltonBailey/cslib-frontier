@@ -53,6 +53,9 @@ polynomial-time.
 * `Cslib.Circuits.Boolean.wirePreimagesBounded_cond_eq`: for a `cond` map that never reaches its
   second branch below `m`, with a non-degenerate first branch, fanout at most `cap` and injective
   below `m`, the capped preimages are the preimages, even when the second branch is degenerate.
+* `Cslib.Circuits.Boolean.wirePreimagesBounded_cond_eq_of_le`: for a `cond` map that never reaches
+  its first branch below `m`, with a non-degenerate second branch and fanout at most `cap`, the
+  capped preimages are the preimages, even when the first branch is degenerate.
 * `Cslib.Circuits.Boolean.wireCandsBounded_polyTime`,
   `Cslib.Circuits.Boolean.wirePreimagesBounded_polyTime`: both are polynomial-time under
   `eWireExpr`, a unary cap and binary `y` and `n`.
@@ -664,5 +667,25 @@ theorem wirePreimagesBounded_cond_eq {R c m cap : ℕ} {lo hi : WireExpr}
   · rw [hl] at hp; exact List.perm_nil.1 hp
   · rw [hl] at hp; exact hp.eq_singleton
   · simp [hl] at hle
+
+/-- A wire map `cond R c lo hi` with `c ≤ j % R` for every `j < m` never reaches `lo` below `m`.
+If `hi` is non-degenerate and the fanout of the map is at most `cap`, the capped preimages below
+`m` are the preimages, whatever `lo` is. -/
+theorem wirePreimagesBounded_cond_eq_of_le {R c m cap : ℕ} {lo hi : WireExpr}
+    (hge : ∀ j < m, c ≤ j % R) (hhi : hi.Nondeg) (hcap : (WireExpr.cond R c lo hi).fanout ≤ cap)
+    (y : ℕ) :
+    wirePreimagesBounded (.cond R c lo hi) cap y m = (WireExpr.cond R c lo hi).preimages y m := by
+  have hsub (l : List ℕ) : l.filter (fun j => decide (j < m ∧ (WireExpr.cond R c lo hi).eval j = y))
+      ⊆ ((hi.cands y m).map (· + c)).filter
+        fun j => decide (j < m ∧ (WireExpr.cond R c lo hi).eval j = y) := fun j hj => by
+    obtain ⟨-, hj, he⟩ := by simpa only [List.mem_filter, decide_eq_true_eq] using hj
+    have hc : ¬ j % R < c := Nat.not_lt.2 (hge j hj)
+    have hcj : c ≤ j := (hge j hj).trans (Nat.mod_le j R)
+    have he' : hi.eval (j - c) = y := by simpa only [WireExpr.eval, hc, ↓reduceIte] using he
+    simpa only [List.mem_filter, decide_eq_true_eq] using
+      ⟨List.mem_map.2 ⟨j - c, hi.mem_cands (by omega) he', by omega⟩, hj, he⟩
+  simp only [wirePreimagesBounded, WireExpr.preimages, wireCandsBounded_eq_target hcap, wCandTarget,
+    wCandTarget_eq_cands hi hhi, WireExpr.cands, List.filter_append,
+    (hsub _).dedup_append_right]
 
 end Cslib.Circuits.Boolean
