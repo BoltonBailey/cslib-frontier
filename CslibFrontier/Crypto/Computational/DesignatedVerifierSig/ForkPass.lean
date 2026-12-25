@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.RealizePPT
 This module realizes one native pass (`dvsForkPass`) of `FiatShamir.forkingProgram` for a native
 DVS word forger (`savedWordReplay`), proves that the pass is uniform strict PPT in its full
 input, and establishes exact agreement (`eval_dvsForkPass`) with `OracleComp.forkingAlgorithm`
-over `FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d m)` by reusing the shared
+over `FiatShamir.forkingProgram (F.dvsHashPoint d) (F.dvsWordSigma d m)` by reusing the shared
 `SchnorrForkState` machinery in `SchnorrSignature.ForkPass`.
 
 ## Main definitions
@@ -107,13 +107,14 @@ enc_structure encDVSForkPassInput : DVSForkPassInput where
 
 /-! ### 2. Native step, final check, and strict-PPT pass -/
 
-/-- Signing-branch word projection `(reply, point, challenge)` for `wordForkStep`. -/
-private def dvsSignFrom (banks : DVSForkBanks) (word : List Bool) (tr : DVSWordTranscript) :
-    List Bool × List Bool × List Bool :=
-  (tr.sigWord, encDVSHashQuery ⟨banks.pkSWord, banks.pkVWord, tr.r1Word, tr.r2Word, word⟩,
-    tr.challengeWord)
-
 variable (F : PrimeOrderGroupFamily)
+
+/-- Signing-branch word projection `(reply, point, challenge)` for `wordForkStep`. -/
+private def dvsSignFrom (d : F.Desc) (banks : DVSForkBanks) (word : List Bool)
+    (tr : DVSWordTranscript) : List Bool × List Bool × List Bool :=
+  (tr.sigWord,
+    encDVSHashQuery ⟨F.encDesc d, banks.pkSWord, banks.pkVWord, tr.r1Word, tr.r2Word, word⟩,
+    tr.challengeWord)
 
 /-- Final check of one native DVS pass via `forkResolve`. -/
 private def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (List Bool))
@@ -122,7 +123,7 @@ private def dvsForkFinish (d : F.Desc) (pkWord : List Bool) (answers : List (Lis
   let pk := dvsPKDecoder.decode pkWord
   let sw := dvsSigWordDecoder.decode sigWord
   let r := F.dvsCommitWords d pk.pkSWord pk.pkVWord sw
-  let pt := encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩
+  let pt := encDVSHashQuery ⟨F.encDesc d, pk.pkSWord, pk.pkVWord, r.1, r.2, msg⟩
   forkResolve answers pt sigWord (F.dvsVerifyBits d sigWord) (!state.log.contains msg) state
 
 /-- **One native pass of the DVS forking reduction**. -/
@@ -132,7 +133,7 @@ noncomputable def dvsForkPass {k : ℕ} {Control : Type}
   F.dvsForkFinish d input.publicKey input.banks.answers <$>
     wordForkRun machine c e keyC keyD
       (wordForkStep input.banks.answers input.banks.transcripts ⟨[], [], [], []⟩
-        (dvsSignFrom input.banks))
+        (F.dvsSignFrom d input.banks))
       (input.secParam, input.publicKey, input.tape)
 
 /-- **One native DVS forking pass is uniform strict PPT**. -/
@@ -142,13 +143,17 @@ theorem isPPTOn_dvsForkPass {k : ℕ} {Control : Type} [Finite Control]
       (fun (d, input) => F.dvsForkPass machine c e keyC keyD d input) := by
   have hsign : ComputableInPolyTime
       (fun x : (F.Desc × DVSForkPassInput) × List Bool × DVSWordTranscript =>
-        dvsSignFrom x.1.2.banks x.2.1 x.2.2)
+        F.dvsSignFrom x.1.1 x.1.2.banks x.2.1 x.2.2)
       (encProd (encProd F.encDesc encDVSForkPassInput) (encProd encBits encDVSWordTranscript))
       (encProd encBits (encProd encBits encBits)) := by
+    have hdesc : ComputableInPolyTime
+        (fun x : (F.Desc × DVSForkPassInput) × List Bool × DVSWordTranscript => F.encDesc x.1.1)
+        (encProd (encProd F.encDesc encDVSForkPassInput) (encProd encBits encDVSWordTranscript))
+        encBits := ((ComputableInPolyTime.fst F.encDesc _).comp (by fun_prop)).encoding_comp
     have := (show ComputableInPolyTime
         (fun x : (F.Desc × DVSForkPassInput) × List Bool × DVSWordTranscript =>
-          (⟨x.1.2.banks.pkSWord, x.1.2.banks.pkVWord, x.2.2.r1Word, x.2.2.r2Word, x.2.1⟩ :
-            DVSHashQuery))
+          (⟨F.encDesc x.1.1, x.1.2.banks.pkSWord, x.1.2.banks.pkVWord, x.2.2.r1Word, x.2.2.r2Word,
+            x.2.1⟩ : DVSHashQuery))
         (encProd (encProd F.encDesc encDVSForkPassInput) (encProd encBits encDVSWordTranscript))
         encDVSHashQuery by fun_prop).encoding_comp
     realize_ppt [dvsSignFrom]
@@ -158,12 +163,18 @@ theorem isPPTOn_dvsForkPass {k : ℕ} {Control : Type} [Finite Control]
       (encProd (encProd F.encDesc encDVSForkPassInput)
         (encProd (encProd encBits encBits) encSchnorrForkState))
       encSchnorrForkPassOutput := by
+    have hdesc : ComputableInPolyTime
+        (fun x : (F.Desc × DVSForkPassInput) × ((List Bool × List Bool) × SchnorrForkState) =>
+          F.encDesc x.1.1)
+        (encProd (encProd F.encDesc encDVSForkPassInput)
+          (encProd (encProd encBits encBits) encSchnorrForkState))
+        encBits := ((ComputableInPolyTime.fst F.encDesc _).comp (by fun_prop)).encoding_comp
     have := (show ComputableInPolyTime
         (fun x : (F.Desc × DVSForkPassInput) ×
             ((List Bool × List Bool) × SchnorrForkState) =>
           let pk := dvsPKDecoder.decode x.1.2.publicKey
           let r := F.dvsCommitWords x.1.1 pk.pkSWord pk.pkVWord (dvsSigWordDecoder.decode x.2.1.2)
-          (⟨pk.pkSWord, pk.pkVWord, r.1, r.2, x.2.1.1⟩ : DVSHashQuery))
+          (⟨F.encDesc x.1.1, pk.pkSWord, pk.pkVWord, r.1, r.2, x.2.1.1⟩ : DVSHashQuery))
         (encProd (encProd F.encDesc encDVSForkPassInput)
           (encProd (encProd encBits encBits) encSchnorrForkState))
         encDVSHashQuery by realize_ppt).encoding_comp
@@ -171,7 +182,8 @@ theorem isPPTOn_dvsForkPass {k : ℕ} {Control : Type} [Finite Control]
   exact (isPPTOn_wordForkPass encDVSWordTranscript machine c e keyC keyD
     (fun x : F.Desc × DVSForkPassInput => (x.2.secParam, x.2.publicKey, x.2.tape))
     (fun x => x.2.banks.answers) (fun x => x.2.banks.transcripts) ⟨[], [], [], []⟩
-    (fun x => dvsSignFrom x.2.banks) (fun x => F.dvsForkFinish x.1 x.2.publicKey x.2.banks.answers)
+    (fun x => F.dvsSignFrom x.1 x.2.banks)
+    (fun x => F.dvsForkFinish x.1 x.2.publicKey x.2.banks.answers)
     (by fun_prop) (by fun_prop) (by fun_prop) hsign hfin).congr fun _ => rfl
 
 /-! ### 3. Agreement with `FiatShamir.forkingProgram` -/
@@ -194,7 +206,7 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
           (List.ofFn answers).map List.ofFn⟩⟩) =
       PMF.pure (forkRunWords (OracleComp.forkingAlgorithm default
         (savedCoinBudget c e keyC keyD n + 1)
-        (FiatShamir.forkingProgram dvsHashPoint (F.dvsWordSigma d m)
+        (FiatShamir.forkingProgram (F.dvsHashPoint d) (F.dvsWordSigma d m)
           (F.dvsDecodedForger d (savedCoinForger machine (encBitString m) c e keyC keyD n)))
         (y, coins, trs) answers)) := by
   dsimp only
@@ -206,21 +218,21 @@ theorem eval_dvsForkPass {m k : ℕ} {Control : Type}
     (⟨pkS, pkV, r.1, r.2⟩, sigWord)
   simpa only [dvsForkPass, OracleComp.forkingAlgorithm, FiatShamir.forkingProgram] using
     eval_wordForkPass machine c e keyC keyD n pkWord coins
-      (FiatShamir.signer (Z := List Bool) dvsHashPoint)
-      (FiatShamir.check dvsHashPoint (F.dvsWordSigma d m) y)
+      (FiatShamir.signer (Z := List Bool) (F.dvsHashPoint d))
+      (FiatShamir.check (F.dvsHashPoint d) (F.dvsWordSigma d m) y)
       Prod.snd decodeSig dvsTranscriptToWord ⟨[], [], [], []⟩
-      (dvsSignFrom ⟨pkS, pkV, trs.map dvsTranscriptToWord, (List.ofFn answers).map List.ofFn⟩)
+      (F.dvsSignFrom d ⟨pkS, pkV, trs.map dvsTranscriptToWord, (List.ofFn answers).map List.ofFn⟩)
       (fun _ sig => F.dvsVerifyBits d sig) (fun msg _ st => !st.log.contains msg)
       (F.dvsForkFinish d pkWord ((List.ofFn answers).map List.ofFn))
       trs htrsLen answers default
       (fun ⟨t, ch, sig⟩ htr word =>
         let ⟨hpkS, hpkV⟩ := htrsPk t ch sig htr
-        ⟨(t, sig), dvsHashPoint (word, t), ch, rfl, by
+        ⟨(t, sig), F.dvsHashPoint d (word, t), ch, rfl, by
           simp [dvsSignFrom, dvsTranscriptToWord, dvsHashPoint, pkS, pkV, hpkS, hpkV]⟩)
       ((F.dvsDecodedForger d (savedCoinForger machine (encBitString m) c e keyC keyD n)).forge y
         coins)
       (run_interpret_wordTypedRawStep_savedWordReplay
-        (ForkingReduction.handler (FiatShamir.signer (Z := List Bool) dvsHashPoint))
+        (ForkingReduction.handler (FiatShamir.signer (Z := List Bool) (F.dvsHashPoint d)))
         Prod.snd decodeSig machine c e keyC keyD n pkWord coins ⟨[], [], 0, trs⟩)
       (fun msg sig st used => by
         simp only [dvsForkFinish, pkWord, dvsPKDecoder.decode_enc, forkResolve, forkResolveWith,

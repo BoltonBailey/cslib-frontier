@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.DLEQVRF.Concrete
 import CslibFrontier.Crypto.Protocols.HMQV
 import CslibFrontier.Crypto.Computational.DamgardJurik
 import CslibFrontier.Crypto.Computational.DesignatedVerifierSig.Concrete
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.KurosawaDesmedt.Concrete
@@ -23,7 +24,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontierTests.Crypto.Pairing
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -158,9 +159,10 @@ theorem extract_eq_sk_of_fork_zmod7 :
 section Computational
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
+open Cslib.Crypto.DecodablePrimeOrderGroupFamily
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
 open Cslib.Crypto.Protocols.DesignatedVerifierSig Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
 open scoped NNReal
 
 /-- Prime modulus `7` for concrete `primeFields` smoke tests. -/
@@ -189,7 +191,7 @@ private noncomputable def compSimSig7 : List Bool :=
 private theorem realSig7_verifies :
     primeFields.dvsVerifyBits d7 compRealSig7 roAnswer5 = true := by
   dsimp only [compRealSig7, PrimeOrderGroupFamily.dvsSignWords,
-    PrimeOrderGroupFamily.dvsVerifyBits]
+    PrimeOrderGroupFamily.dvsVerifyBits, PrimeOrderGroupFamily.dvsSigWordValid]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
@@ -197,7 +199,7 @@ private theorem realSig7_verifies :
 private theorem realSig7_rejects_wrong_ro :
     primeFields.dvsVerifyBits d7 compRealSig7 [false] = false := by
   dsimp only [compRealSig7, PrimeOrderGroupFamily.dvsSignWords,
-    PrimeOrderGroupFamily.dvsVerifyBits]
+    PrimeOrderGroupFamily.dvsVerifyBits, PrimeOrderGroupFamily.dvsSigWordValid]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
@@ -205,7 +207,7 @@ private theorem realSig7_rejects_wrong_ro :
 private theorem simSig7_verifies :
     primeFields.dvsVerifyBits d7 compSimSig7 roAnswer5 = true := by
   dsimp only [compSimSig7, PrimeOrderGroupFamily.dvsSimSignWords,
-    PrimeOrderGroupFamily.dvsVerifyBits]
+    PrimeOrderGroupFamily.dvsVerifyBits, PrimeOrderGroupFamily.dvsSigWordValid]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
@@ -213,7 +215,7 @@ private theorem simSig7_verifies :
 private theorem simSig7_rejects_wrong_ro :
     primeFields.dvsVerifyBits d7 compSimSig7 [false] = false := by
   dsimp only [compSimSig7, PrimeOrderGroupFamily.dvsSimSignWords,
-    PrimeOrderGroupFamily.dvsVerifyBits]
+    PrimeOrderGroupFamily.dvsVerifyBits, PrimeOrderGroupFamily.dvsSigWordValid]
   rw [dvsSigWordDecoder.decode_enc]
   decide
 
@@ -311,7 +313,7 @@ example (setup : ℕ → PMF primeFields.Desc) {εDL : ℕ → ControlTime.Contr
   fun h => PrimeFieldGroups.not_discreteLog setup (primeFields.discreteLog_of_controlWithin h hNeg)
 
 /-- Reduction over an abstract family, independent of the insecure additive fixture. -/
-example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+example (G : DecodablePrimeOrderGroupFamily) (desc : ℕ → G.Desc)
     (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
     (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     Negligible fun n => Game.succProbability (wordEufCmaGame (encBitString (n + 2))
@@ -324,7 +326,7 @@ example : dvsConcreteError 1 7 5 67 (1 / 64) < 1 :=
   dvsConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 -- Test finite-control recovery without assuming hardness for the scalar encoding.
-example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+example (G : DecodablePrimeOrderGroupFamily) (desc : ℕ → G.Desc)
     (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
     {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
     (hDL : Game.SuccWithin (G.discreteLogGame fun m => PMF.pure (desc m))
@@ -353,35 +355,36 @@ example (n : ℕ) :
     IsOraclePPT (encProd encBits encBits) dvsZeroQueryForger ∧
     (1 / 4 : ℝ≥0) =
       Game.succProbability (wordEufCmaGame (encBitString 2)
-        (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ∧
+        (primeDecodableFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ∧
     Game.succProbability (wordEufCmaGame (encBitString 4)
-        (primeFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
+        (primeDecodableFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
       (1 / 7 + 1 / 16 : ℝ≥0) ∧
     ¬ ROMSignature.EUFCMA (fun _ => encBitString 2)
-        (fun m => primeFields.dvsNativeROMScheme m d7 2) := by
+        (fun m => primeDecodableFields.dvsNativeROMScheme m d7 2) := by
   have hinv4 : ((2 ^ 2 : ℝ≥0)⁻¹) = 1 / 4 := by
     apply NNReal.coe_injective
     push_cast
     norm_num
-  have hwrapEq : (primeFields.order d7 : ℝ≥0)⁻¹ + (2 ^ 4 : ℝ≥0)⁻¹ = 1 / 7 + 1 / 16 := by
-    rw [show primeFields.order d7 = 7 from rfl]
+  have hwrapEq : (primeDecodableFields.order d7 : ℝ≥0)⁻¹ + (2 ^ 4 : ℝ≥0)⁻¹ = 1 / 7 + 1 / 16 := by
+    rw [show primeDecodableFields.order d7 = 7 from rfl]
     apply NNReal.coe_injective
     push_cast
     norm_num
   have hlo : (1 / 4 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
-      (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) :=
-    hinv4 ▸ primeFields.inv_two_pow_le_succProbability_wordEufCmaGame_dvsZeroQueryForger n d7 2
+      (primeDecodableFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) :=
+    hinv4 ▸
+      primeDecodableFields.inv_two_pow_le_succProbability_wordEufCmaGame_dvsZeroQueryForger n d7 2
   have hhi : Game.succProbability (wordEufCmaGame (encBitString 2)
-      (primeFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ≤ (1 / 4 : ℝ≥0) :=
-    hinv4 ▸ primeFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le_of_le n d7 2
+      (primeDecodableFields.dvsNativeROMScheme n d7 2) (dvsZeroQueryForger n)) ≤ (1 / 4 : ℝ≥0) :=
+    hinv4 ▸ primeDecodableFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le_of_le n d7 2
       (by decide) (dvsZeroQueryForger n) (isQueryBounded_dvsZeroQueryForger n)
   have hwrap : Game.succProbability (wordEufCmaGame (encBitString 4)
-      (primeFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
+      (primeDecodableFields.dvsNativeROMScheme n d7 4) (dvsZeroQueryForger n)) ≤
         (1 / 7 + 1 / 16 : ℝ≥0) :=
-    hwrapEq ▸ primeFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le n d7 4
+    hwrapEq ▸ primeDecodableFields.succProbability_wordEufCmaGame_dvsNative_zeroQuery_le n d7 4
       (dvsZeroQueryForger n) (isQueryBounded_dvsZeroQueryForger n)
   exact ⟨isOraclePPT_dvsZeroQueryForger, le_antisymm hlo hhi, hwrap,
-    primeFields.not_wordEUFCMA_dvsNative_of_not_negligible (fun _ => d7) (fun _ => 2)
+    primeDecodableFields.not_wordEUFCMA_dvsNative_of_not_negligible (fun _ => d7) (fun _ => 2)
       (Cslib.Crypto.not_negligible_const (c := (1 / 2 ^ 2 : ℝ≥0)) (by norm_num))⟩
 
 example (n : ℕ) :
@@ -390,20 +393,20 @@ example (n : ℕ) :
     (∀ pk, (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n pk).IsQueryBounded 1) ∧
     (13 / 49 : ℝ≥0) ≤
       Game.succProbability (wordEufCmaGame (encBitString 4)
-        (primeFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
+        (primeDecodableFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
           (primeFields.dvsSampledRand n d7))
         (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) n)) ∧
     (13 / 49 - 1 / 16 : ℝ≥0) ≤
       Game.succProbability (wordEufCmaGame (encBitString 4)
-        (primeFields.dvsNativeROMScheme 5 d7 4)
+        (primeDecodableFields.dvsNativeROMScheme 5 d7 4)
         (primeFields.dvsZeroKeyForger (fun _ => d7) (fun _ => 4) 5)) := by
   have hdesc : ComputableInPolyTime (fun _ : List Bool => d7) encBits primeFields.encDesc :=
     ComputableInPolyTime.const _
-  have hid := primeFields.succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
+  have hid := primeDecodableFields.succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
     (fun _ => d7) (fun _ => d7) (fun _ => 4) n rfl
-  have hnat := primeFields.succProbability_wordEufCmaGame_dvsNative_dvsZeroKeyForger_ge
+  have hnat := primeDecodableFields.succProbability_wordEufCmaGame_dvsNative_dvsZeroKeyForger_ge
     (fun _ => d7) (fun _ => d7) (fun _ => 4) 5 rfl
-  have hq : primeFields.order d7 = 7 := rfl
+  have hq : primeDecodableFields.order d7 = 7 := rfl
   rw [hq] at hid hnat
   have h13 : (13 / 49 : ℝ≥0) = (2 * (7 : ℝ≥0) - 1) / (7 : ℝ≥0) ^ 2 := by
     apply NNReal.coe_injective
@@ -429,16 +432,16 @@ example (n : ℕ) :
       (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4)) ∧
     (∀ pk, (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n pk).IsQueryBounded 1) ∧
     wordEufCmaGame (encBitString 4)
-        (primeFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
+        (primeDecodableFields.dvsEncodedROMScheme d7 4 (primeFields.dvsIdealKeyGen d7)
           (primeFields.dvsSampledRand n d7))
         (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n) = PMF.pure true ∧
     (15 / 16 : ℝ≥0) ≤
       Game.succProbability (wordEufCmaGame (encBitString 4)
-        (primeFields.dvsNativeROMScheme 5 d7 4)
+        (primeDecodableFields.dvsNativeROMScheme 5 d7 4)
         (primeFields.dvsBruteForger 7 (fun _ => d7) (fun _ => 4) 5)) := by
   have hdesc : ComputableInPolyTime (fun _ : List Bool => d7) encBits primeFields.encDesc :=
     ComputableInPolyTime.const _
-  have hnat := primeFields.succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge 7
+  have hnat := primeDecodableFields.succProbability_wordEufCmaGame_dvsNative_dvsBruteForger_ge 7
     (fun _ => d7) (fun _ => d7) (fun _ => 4) 5 rfl (by decide)
   have h15 : (15 / 16 : ℝ≥0) = 1 - 2 / 2 ^ 5 := by
     apply NNReal.coe_injective
@@ -450,8 +453,8 @@ example (n : ℕ) :
     norm_num
   exact ⟨primeFields.isOraclePPT_dvsBruteForger 7 hdesc (by fun_prop),
     primeFields.isQueryBounded_dvsBruteForger 7 (fun _ => d7) (fun _ => 4) n,
-    primeFields.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true 7 (fun _ => d7) (fun _ => d7)
-      (fun _ => 4) n rfl (by decide),
+    primeDecodableFields.wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true 7 (fun _ => d7)
+      (fun _ => d7) (fun _ => 4) n rfl (by decide),
     h15 ▸ hnat⟩
 
 example :
@@ -512,23 +515,28 @@ example (n : ℕ) :
       (dvsPKDecoder.decode keys.1).descWord = primeFields.encDesc d7) ∧
     (∀ keys ∈ (primeFields.dvsNativeKeyGen n d7).eval.support,
       (dvsPKDecoder.decode keys.1).descWord = primeFields.encDesc d7) ∧
-    (primeFields.dvsNativeROMScheme n d7 4).Correct := by
+    (primeDecodableFields.dvsNativeROMScheme n d7 4).Correct := by
   refine ⟨dvsPKDecoder.decode_enc _, fun keys hkeys => ?_,
     fun _ hkeys => primeFields.descWord_of_mem_support_dvsNativeKeyGen hkeys,
-    primeFields.dvsNativeROMScheme_correct n d7 4⟩
+    primeDecodableFields.dvsNativeROMScheme_correct n d7 4⟩
   simp only [PrimeOrderGroupFamily.dvsIdealKeyGen, PMF.mem_support_bind_iff,
     PMF.mem_support_map_iff] at hkeys
   rcases hkeys with ⟨_, _, _, _, rfl⟩
   rw [dvsPKDecoder.decode_enc]
 
-/-- Two-group prime-order family (`false ↦ ZMod 5`, `true ↦ ZMod 7`, encoded by `encBool`) whose
-descriptors admit the total polynomial-time decoder `Decoder.bool`. -/
-private abbrev twoPrimeFields : PrimeOrderGroupFamily where
+/-- Prime descriptor for `twoPrimeFields` (`false ↦ 5`, `true ↦ 7`). -/
+private abbrev twoPrimeDesc : Bool → PrimeDesc
+  | false => ⟨5, by decide⟩
+  | true => ⟨7, by decide⟩
+
+/-- Two-group decodable prime-order family (`false ↦ ZMod 5`, `true ↦ ZMod 7`, encoded by
+`encBool`) whose descriptors admit the total polynomial-time decoder `Decoder.bool`. -/
+private abbrev twoPrimeFields : DecodablePrimeOrderGroupFamily where
   Desc := Bool
   encDesc := encBool
-  order b := if b then 7 else 5
-  prime_order b := by cases b <;> decide
-  Carrier b := ZMod (if b then 7 else 5)
+  order b := (twoPrimeDesc b).val
+  prime_order b := (twoPrimeDesc b).property
+  Carrier b := ZMod (twoPrimeDesc b).val
   generator _ := 1
   card_carrier b := by cases b <;> exact Nat.card_zmod _
   generator_ne_zero b := by cases b <;> decide
@@ -537,21 +545,51 @@ private abbrev twoPrimeFields : PrimeOrderGroupFamily where
     cases b
     · exact ZMod.val_injective 5 (encNat.injective h)
     · exact ZMod.val_injective 7 (encNat.injective h)
-  add p := ((ofBits p.2.1 + ofBits p.2.2) % (if p.1 then 7 else 5)).bits
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % (twoPrimeDesc p.1).val).bits
   add_encode b x y := by
-    cases b <;> simp only [↓reduceIte, Bool.false_eq_true, ofBits_bits, ZMod.val_add]
-  smul p := (p.2.1 * ofBits p.2.2 % (if p.1 then 7 else 5)).bits
+    cases b <;> simp only [twoPrimeDesc, ofBits_bits, ZMod.val_add]
+  smul p := (p.2.1 * ofBits p.2.2 % (twoPrimeDesc p.1).val).bits
   smul_encode b a x := by
-    cases b <;> simp only [↓reduceIte, Bool.false_eq_true, ofBits_bits, smul_eq_mul,
+    cases b <;> simp only [twoPrimeDesc, ofBits_bits, smul_eq_mul,
       ZMod.val_mul, ZMod.val_natCast, Nat.mod_mul_mod]
-  computableInPolyTime_order := by realize_ppt
+  computableInPolyTime_order := by
+    have h : (fun b : Bool => (twoPrimeDesc b).val) = fun b : Bool => if b then 7 else 5 :=
+      funext fun b => by cases b <;> rfl
+    rw [h]
+    realize_ppt
   computableInPolyTime_generator := by
-    have h : (fun b : Bool => ((1 : ZMod (if b then 7 else 5)).val).bits) =
+    have h : (fun b : Bool => ((1 : ZMod (twoPrimeDesc b).val).val).bits) =
         fun _ => [true] := funext fun b => by cases b <;> decide
     rw [h]
     exact ComputableInPolyTime.const _
-  computableInPolyTime_add := by realize_ppt
-  computableInPolyTime_smul := by realize_ppt
+  computableInPolyTime_add := by
+    have h : (fun p : Bool × List Bool × List Bool =>
+        ((ofBits p.2.1 + ofBits p.2.2) % (twoPrimeDesc p.1).val).bits) =
+        fun p => ((ofBits p.2.1 + ofBits p.2.2) % (if p.1 then 7 else 5)).bits :=
+      funext fun p => by cases p.1 <;> rfl
+    rw [h]
+    realize_ppt
+  computableInPolyTime_smul := by
+    have h : (fun p : Bool × ℕ × List Bool =>
+        (p.2.1 * ofBits p.2.2 % (twoPrimeDesc p.1).val).bits) =
+        fun p => (p.2.1 * ofBits p.2.2 % (if p.1 then 7 else 5)).bits :=
+      funext fun p => by cases p.1 <;> rfl
+    rw [h]
+    realize_ppt
+  decode b := primeDecode (twoPrimeDesc b)
+  decode_encode b := primeDecode_encode (twoPrimeDesc b)
+  encode_eq_of_decode_eq_some h := primeEncode_eq_of_decode_eq_some h
+  computableInPolyTime_isElem := by
+    have hdesc : ComputableInPolyTime twoPrimeDesc encBool encPrime := by
+      have hord : ComputableInPolyTime (fun b : Bool => (twoPrimeDesc b).val) encBool encNat := by
+        have h : (fun b : Bool => (twoPrimeDesc b).val) = fun b : Bool => if b then 7 else 5 :=
+          funext fun b => by cases b <;> rfl
+        rw [h]
+        realize_ppt
+      exact hord.of_enc_eq fun _ => rfl
+    exact computableInPolyTime_primeIsElem.comp
+      ((hdesc.comp (ComputableInPolyTime.fst encBool encBits)).prod
+        (ComputableInPolyTime.snd encBool encBits))
 
 /-- Negative witness (arbitrary small-order schedule): `dvsBruteForger` recovers `schedule n`
 directly from `DVSPublicKey.descWord` via `Decoder.bool` and breaks `ROMSignature.EUFCMA` on
@@ -576,9 +614,10 @@ private theorem computableInPolyTime_scaledVal :
       encScaledPrime (encProd encNat encNat) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-/-- Additive groups `(ZMod p, g = k)` parameterized by `(p, k)` with `p` prime and `0 < k < p`:
-recovering `skS = pkS * k⁻¹ mod p` requires reading `(p, k)` from `DVSPublicKey.descWord`. -/
-private abbrev scaledPrimeFields : PrimeOrderGroupFamily where
+/-- Additive decodable groups `(ZMod p, g = k)` parameterized by `(p, k)` with `p` prime and
+`0 < k < p`: recovering `skS = pkS * k⁻¹ mod p` requires reading `(p, k)` from
+`DVSPublicKey.descWord`. -/
+private abbrev scaledPrimeFields : DecodablePrimeOrderGroupFamily where
   Desc := ScaledPrimeDesc
   encDesc := encScaledPrime
   order d := d.val.1
@@ -633,6 +672,18 @@ private abbrev scaledPrimeFields : PrimeOrderGroupFamily where
       (ComputableInPolyTime.binary_mul' hp.snd'.fst'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
       hord).encoding_comp
+  decode d := primeDecode ⟨d.val.1, d.property.1⟩
+  decode_encode d := primeDecode_encode ⟨d.val.1, d.property.1⟩
+  encode_eq_of_decode_eq_some h := primeEncode_eq_of_decode_eq_some h
+  computableInPolyTime_isElem := by
+    have hdesc : ComputableInPolyTime
+        (fun d : ScaledPrimeDesc => (⟨d.val.1, d.property.1⟩ : PrimeDesc))
+        encScaledPrime encPrime :=
+      ((ComputableInPolyTime.fst encNat encNat).comp computableInPolyTime_scaledVal).of_enc_eq
+        fun _ => rfl
+    exact computableInPolyTime_primeIsElem.comp
+      ((hdesc.comp (ComputableInPolyTime.fst encScaledPrime encBits)).prod
+        (ComputableInPolyTime.snd encScaledPrime encBits))
 
 /-- Nonzero modulus decoded from `DVSPublicKey.descWord` (falling back to `1` on `0`). -/
 private def scaledSafeOrder (pkWord : List Bool) : ℕ :=
@@ -694,7 +745,8 @@ private def scaledPrimeForger (width : ℕ → ℕ) (n : ℕ) (pkWord : List Boo
   let p := scaledSafeOrder pkWord
   let skS := scaledRecoverSk pkWord
   let c ← List.take (width n) <$>
-    ProbOracleComp.query (true, encDVSHashQuery ⟨pk.pkSWord, pk.pkVWord, [], [], []⟩)
+    ProbOracleComp.query
+      (true, encDVSHashQuery ⟨pk.descWord, pk.pkSWord, pk.pkVWord, [], [], []⟩)
   let cMod := ofBits c % p
   return ([], encDVSSigWord ⟨cMod.bits, (cMod * skS % p).bits, [], []⟩)
 
@@ -732,8 +784,8 @@ private theorem wordEufCmaGame_scaledPrimeForger_ideal (d : ScaledPrimeDesc) (wi
     simp only [scaledRecoverSk, hord, pkWord, dvsPKDecoder.decode_enc]
     rw [show (Decoder.nat.pair Decoder.nat).decode (scaledPrimeFields.encDesc d) = (p, k) from
       (Decoder.nat.pair Decoder.nat).decode_enc (p, k)]
-    simp only [pkSWord, k, smul_eq_mul, ofBits_bits, ZMod.natCast_mod,
-      Nat.cast_mul, ZMod.natCast_zmod_val, invModNat_cast hk0, mul_inv_cancel_right₀ hk0]
+    simp [pkSWord, k, smul_eq_mul, ofBits_bits, ZMod.natCast_mod, invModNat_cast hk0,
+      mul_inv_cancel_right₀ hk0]
   have htake (c : BitString (width n)) : List.take (width n) (List.ofFn c) = List.ofFn c :=
     List.take_of_length_le (by simp)
   dsimp only [scaledPrimeForger]
@@ -745,7 +797,7 @@ private theorem wordEufCmaGame_scaledPrimeForger_ideal (d : ScaledPrimeDesc) (wi
   simp only [wordQuery, interp_norm, ROMSignature.handler]
   simp only [StateT.run, Functor.map]
   rw [show ROMSignature.oracle (BitString (width n))
-      (encDVSHashQuery ⟨pkSWord, pkVWord, [], [], []⟩) [] = _ from
+      (encDVSHashQuery ⟨scaledPrimeFields.encDesc d, pkSWord, pkVWord, [], [], []⟩) [] = _ from
     ROMSignature.run_oracle_of_lookup_eq_none (cache := []) rfl]
   simp only [PMF.monad_bind_eq_bind, Function.comp_def, PMF.monad_pure_eq_pure,
     PMF.bind_bind, PMF.pure_bind, encBitString_apply, htake]
@@ -758,17 +810,24 @@ private theorem wordEufCmaGame_scaledPrimeForger_ideal (d : ScaledPrimeDesc) (wi
       Nat.cast_mul, hskRec, show ofBits [] = 0 from rfl, Nat.cast_zero,
       zero_smul, mul_smul, sub_self, ZMod.val_zero]
     rfl
-  simp only [PrimeOrderGroupFamily.dvsEncodedROMScheme, dvsPKDecoder.decode_enc,
-    dvsSigWordDecoder.decode_enc]
-  rw [hcom, OracleComp.interpret_map, OracleComp.interpret_query]
+  have hpPos : 0 < scaledPrimeFields.order d := d.property.1.pos
+  have hsigV : scaledPrimeFields.dvsSigWordValid d
+      (encDVSSigWord ⟨(ofBits (List.ofFn c) % p).bits,
+        (ofBits (List.ofFn c) % p * scaledRecoverSk pkWord % p).bits, [], []⟩) = true := by
+    rw [dvsSigWordValid_encDVSSigWord]
+    simp [ofBits_bits, show ofBits [] = 0 from rfl, show (0 : ℕ).bits = [] from rfl,
+      hpPos, Nat.mod_lt _ hpPos, p]
+  dsimp only [DecodablePrimeOrderGroupFamily.dvsEncodedROMScheme]
+  rw [scaledPrimeFields.dvsVerifyIdeal_encode d (width n) _ _ [] hsigV]
+  dsimp only
+  rw [dvsSigWordDecoder.decode_enc, hcom, OracleComp.interpret_map, OracleComp.interpret_query]
   simp only [Functor.map, StateT.map]
   rw [show ROMSignature.oracle (BitString (width n))
-      (encDVSHashQuery ⟨pkSWord, pkVWord, [], [], []⟩)
-      [(encDVSHashQuery ⟨pkSWord, pkVWord, [], [], []⟩, c)] = _ from
+      (encDVSHashQuery ⟨scaledPrimeFields.encDesc d, pkSWord, pkVWord, [], [], []⟩)
+      [(encDVSHashQuery ⟨scaledPrimeFields.encDesc d, pkSWord, pkVWord, [], [], []⟩, c)] = _ from
     ROMSignature.run_oracle_of_lookup_eq_some List.lookup_cons_self]
-  simp only [pmf_norm, PMF.pure_bind, List.contains_nil, Bool.not_false, Bool.and_true,
-    PrimeOrderGroupFamily.dvsVerifyBits, dvsSigWordDecoder.decode_enc, ofBits_bits,
-    show ofBits [] = 0 from rfl, add_zero, p, Nat.mod_mod, beq_self_eq_true]
+  simp only [pmf_norm, PrimeOrderGroupFamily.dvsVerifyBits, hsigV, dvsSigWordDecoder.decode_enc]
+  simp [ofBits_bits, show ofBits [] = 0 from rfl, p]
 
 /-- Negative witness (growing-order `(p_n, k_n)` counterexample): for ANY schedule `k : ℕ → ℕ`
 with `0 < k n < (bertrandPrime n).val` (non-vacuous since `1 < (bertrandPrime n).val`),
@@ -798,7 +857,7 @@ example (k : ℕ → ℕ) (hk : ∀ n, 0 < k n ∧ k n < (bertrandPrime n).val) 
         (scaledPrimeForger (fun n => n + 2) n))
       (2 / 2 ^ n : ℝ≥0) := by
     rw [wordEufCmaGame_eq_handler_bind, wordEufCmaGame_eq_handler_bind,
-      PrimeOrderGroupFamily.dvsNativeROMScheme]
+      DecodablePrimeOrderGroupFamily.dvsNativeROMScheme]
     exact (scaledPrimeFields.closeTo_dvsNativeKeyGen n (desc n)).bind_left _
   have hprob := hclose {true}
   rw [wordEufCmaGame_scaledPrimeForger_ideal (desc n) (fun n => n + 2) n,
@@ -821,6 +880,344 @@ example (k : ℕ → ℕ) (hk : ∀ n, 0 < k n ∧ k n < (bertrandPrime n).val) 
     rw [div_le_div_iff₀ (by positivity) (by norm_num)]
     linarith
   linarith
+
+/-! ### Subgroup, canonical scalar, wire-framing, and `descWord` regression tests -/
+
+/-- Concrete valid Schnorr group parameter bundle `(p, q, g) = (23, 11, 2)`. -/
+private def schnorrDesc23 : schnorrGroups.Desc where
+  modulus := 23
+  order := 11
+  generatorResidue := 2
+  prime_modulus := by decide
+  prime_order := by decide
+  one_lt_generator := by decide
+  generator_lt := by decide
+  generator_pow := by decide
+
+/-- Concrete valid Schnorr group parameter bundle `(p, q, g) = (7, 3, 2)`. -/
+private def schnorrDesc7 : schnorrGroups.Desc where
+  modulus := 7
+  order := 3
+  generatorResidue := 2
+  prime_modulus := by decide
+  prime_order := by decide
+  one_lt_generator := by decide
+  generator_lt := by decide
+  generator_pow := by decide
+
+/-- Shift `c1Word` by `+ F.order d` in a `DVSSigWord`, producing an unreduced scalar word with
+identical residue modulo `F.order d`. -/
+private def malleateDVSSigShift (F : PrimeOrderGroupFamily) (d : F.Desc) (sigWord : List Bool) :
+    List Bool :=
+  let sw := dvsSigWordDecoder.decode sigWord
+  encDVSSigWord ⟨(ofBits sw.c1Word + F.order d).bits, sw.s1Word, sw.c2Word, sw.s2Word⟩
+
+/-- Append a trailing `false` bit to `c1Word` in a `DVSSigWord`, preserving `ofBits` while breaking
+canonical `.bits` encoding. -/
+private def malleateDVSSigPad (sigWord : List Bool) : List Bool :=
+  let sw := dvsSigWordDecoder.decode sigWord
+  encDVSSigWord ⟨sw.c1Word ++ [false], sw.s1Word, sw.c2Word, sw.s2Word⟩
+
+/-- Positive completeness on `schnorrDecodableGroups`: both `dvsNativeROMScheme` and
+`dvsROMSimSign` pass hardened `dvsROMVerify`, and concrete `(23, 11, 2)` public keys and signatures
+pass `dvsPublicKeyValid` and `dvsSigWordValid` while rejecting concrete twist `(23 - 1).bits`,
+zero-residue `[]`, unframed bitstrings, and cross-group `descWord`. -/
+example (n w : ℕ) (d : schnorrGroups.Desc) (pkS : schnorrGroups.Carrier d)
+    (skV : ZMod (schnorrGroups.order d)) (msg : List Bool)
+    (cache : List (List Bool × BitString w)) :
+    (schnorrDecodableGroups.dvsNativeROMScheme n d w).Correct ∧
+    (ProbOracleComp.runWith
+      (fun (q : Unit × List Bool) st => (oracle (BitString w) q.2 st).map (Prod.map List.ofFn id))
+      (do
+        let sig ← schnorrGroups.dvsROMSimSign n d w (schnorrGroups.encScalar d skV)
+          (encDVSPublicKey ⟨schnorrGroups.encDesc d, schnorrGroups.encode d pkS,
+            schnorrGroups.encode d (skV • schnorrGroups.generator d)⟩) msg
+        schnorrDecodableGroups.dvsROMVerify d w
+          (encDVSPublicKey ⟨schnorrGroups.encDesc d, schnorrGroups.encode d pkS,
+            schnorrGroups.encode d (skV • schnorrGroups.generator d)⟩) msg sig)
+      cache).bind (fun res => PMF.pure res.1) true = 1 ∧
+    schnorrDecodableGroups.dvsPublicKeyValid schnorrDesc23
+      (encDVSPublicKey ⟨schnorrGroups.encDesc schnorrDesc23, [false, true], [false, false, true]⟩) =
+      true ∧
+    schnorrGroups.dvsSigWordValid schnorrDesc23
+      (encDVSSigWord ⟨[true], [false, true], [true, true], []⟩) = true ∧
+    schnorrDecodableGroups.dvsPublicKeyValid schnorrDesc23
+      (encDVSPublicKey ⟨schnorrGroups.encDesc schnorrDesc23, [false, true], []⟩) = false ∧
+    schnorrDecodableGroups.dvsPublicKeyValid schnorrDesc23
+      (encDVSPublicKey ⟨schnorrGroups.encDesc schnorrDesc23, [false, true], (22 : ℕ).bits⟩) =
+      false ∧
+    schnorrDecodableGroups.dvsPublicKeyValid schnorrDesc23
+      (encDVSPublicKey
+        ⟨schnorrGroups.encDesc schnorrDesc7, [false, true], [false, false, true]⟩) = false ∧
+    schnorrDecodableGroups.dvsPublicKeyValid schnorrDesc23 [] = false ∧
+    schnorrGroups.dvsSigWordValid schnorrDesc23 [] = false := by
+  have hdescNe :
+      (schnorrGroups.encDesc schnorrDesc7 == schnorrGroups.encDesc schnorrDesc23) = false :=
+    beq_false_of_ne (schnorrGroups.encDesc.injective.ne fun h => by
+      have := congrArg SchnorrGroup.Desc.modulus h
+      simp [schnorrDesc7, schnorrDesc23] at this)
+  have hpkNil : (encDVSPublicKey (dvsPKDecoder.decode []) == []) = false :=
+    beq_false_of_ne fun h => by
+      have := congrArg List.length h
+      simp [encDVSPublicKey_apply, encProd, length_delimit] at this
+  have hsigNil : (encDVSSigWord (dvsSigWordDecoder.decode []) == []) = false :=
+    beq_false_of_ne fun h => by
+      have := congrArg List.length h
+      simp [encDVSSigWord_apply, encProd, length_delimit] at this
+  have henc : schnorrDecodableGroups.encDesc schnorrDesc23 =
+      schnorrGroups.encDesc schnorrDesc23 := rfl
+  refine ⟨schnorrDecodableGroups.dvsNativeROMScheme_correct n d w,
+    schnorrDecodableGroups.dvsROMSimSign_correct n d w pkS skV msg cache,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey schnorrDesc23 _, henc]
+    simp only [beq_self_eq_true, Bool.true_and,
+      schnorrDecodableGroups_isElem, SchnorrGroup.isElem, encNat_apply]
+    decide
+  · rw [schnorrGroups.dvsSigWordValid_encDVSSigWord]
+    have hord : schnorrGroups.order schnorrDesc23 = 11 := rfl
+    rw [hord]
+    decide
+  · rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey schnorrDesc23 _]
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, encNat_apply]
+    decide
+  · rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey schnorrDesc23 _]
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, encNat_apply, ofBits_bits]
+    decide
+  · rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey schnorrDesc23 _, henc]
+    simp [hdescNe]
+  · dsimp only [DecodablePrimeOrderGroupFamily.dvsPublicKeyValid]
+    rw [hpkNil]
+    rfl
+  · dsimp only [PrimeOrderGroupFamily.dvsSigWordValid]
+    rw [hsigNil]
+    rfl
+
+private theorem dvsROMVerify_eq_pure_false_of_pkInvalid {F : DecodablePrimeOrderGroupFamily}
+    {d : F.Desc} {w : ℕ} {pkWord : List Bool} (msg sigWord : List Bool)
+    (h : F.dvsPublicKeyValid d pkWord = false) :
+    F.dvsROMVerify d w pkWord msg sigWord = pure false := by
+  dsimp only [DecodablePrimeOrderGroupFamily.dvsROMVerify]
+  rw [h]
+  rfl
+
+private theorem dvsROMVerify_eq_pure_false_of_sigInvalid {F : DecodablePrimeOrderGroupFamily}
+    {d : F.Desc} {w : ℕ} (pkWord msg : List Bool) {sigWord : List Bool}
+    (h : F.dvsSigWordValid d sigWord = false) :
+    F.dvsROMVerify d w pkWord msg sigWord = pure false := by
+  dsimp only [DecodablePrimeOrderGroupFamily.dvsROMVerify]
+  rw [h]
+  simp
+
+/-- Negative regression (SUF-CMA scalar shifting and zero-padding malleability rejected across every
+`DecodablePrimeOrderGroupFamily`): shifting any of `c1Word`, `s1Word`, `c2Word`, or `s2Word` by
+`+ F.order d`, or padding `c1Word` or `s2Word` with a trailing `false` bit, is rejected
+(`pure false`) by `dvsROMVerify` without querying the random oracle, including on every honest
+`dvsNativeROMScheme` signature. -/
+example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (w : ℕ)
+    (pkWord msg sigWord : List Bool) (sw : DVSSigWord) :
+    F.dvsROMVerify d w pkWord msg (malleateDVSSigShift F.toPrimeOrderGroupFamily d sigWord) =
+      pure false ∧
+    F.dvsROMVerify d w pkWord msg (malleateDVSSigPad sigWord) = pure false ∧
+    F.dvsSigWordValid d
+      (encDVSSigWord ⟨sw.c1Word, (ofBits sw.s1Word + F.order d).bits, sw.c2Word, sw.s2Word⟩) =
+      false ∧
+    F.dvsSigWordValid d
+      (encDVSSigWord ⟨sw.c1Word, sw.s1Word, (ofBits sw.c2Word + F.order d).bits, sw.s2Word⟩) =
+      false ∧
+    F.dvsSigWordValid d
+      (encDVSSigWord ⟨sw.c1Word, sw.s1Word, sw.c2Word, (ofBits sw.s2Word + F.order d).bits⟩) =
+      false ∧
+    F.dvsSigWordValid d (encDVSSigWord sw ++ [false]) = false ∧
+    (∀ {pkW skW : List Bool},
+      (pkW, skW) ∈ (ProbComp.eval (F.dvsNativeKeyGen n d)).support →
+      ∀ (rand : Rand (F.order d)) (cache : List (List Bool × BitString w))
+        {sig₁ : List Bool} {st₁ : List (List Bool × BitString w)},
+      (sig₁, st₁) ∈ ((OracleComp.interpret (oracle (BitString w))
+        ((F.dvsNativeROMScheme n d w).sign skW msg rand)).run cache).support →
+      ((OracleComp.interpret (oracle (BitString w))
+        ((F.dvsNativeROMScheme n d w).verify pkW msg
+          (malleateDVSSigShift F.toPrimeOrderGroupFamily d sig₁))).run st₁).map Prod.fst =
+        PMF.pure false) := by
+  have hnotLt (a : ℕ) : ¬ (a + F.order d < F.order d) := by omega
+  have hpadNe (x : List Bool) : ((ofBits (x ++ [false])).bits == x ++ [false]) = false := by
+    refine beq_false_of_ne fun h => ?_
+    have hsub : (ofBits (x ++ [false])).bits = (ofBits x).bits := by simp [bits_ofBits]
+    have hle : ((ofBits x).bits).length ≤ x.length := length_encNat_ofBits_le x
+    rw [← hsub, h] at hle
+    simp at hle
+  have htail : F.dvsSigWordValid d (encDVSSigWord sw ++ [false]) = false := by
+    have heq : encDVSSigWord sw ++ [false] =
+        encDVSSigWord ⟨sw.c1Word, sw.s1Word, sw.c2Word, sw.s2Word ++ [false]⟩ := by
+      simp [encDVSSigWord_apply, encProd, List.append_assoc]
+    rw [heq, dvsSigWordValid_encDVSSigWord]
+    simp [hpadNe]
+  have hsh (s : List Bool) :
+      F.dvsSigWordValid d (malleateDVSSigShift F.toPrimeOrderGroupFamily d s) = false := by
+    rw [malleateDVSSigShift, dvsSigWordValid_encDVSSigWord]
+    simp [ofBits_bits, hnotLt]
+  have hpad (s : List Bool) : F.dvsSigWordValid d (malleateDVSSigPad s) = false := by
+    rw [malleateDVSSigPad, dvsSigWordValid_encDVSSigWord]
+    simp [hpadNe]
+  refine ⟨dvsROMVerify_eq_pure_false_of_sigInvalid pkWord msg (hsh sigWord),
+    dvsROMVerify_eq_pure_false_of_sigInvalid pkWord msg (hpad sigWord), ?_, ?_, ?_, htail, ?_⟩
+  · rw [dvsSigWordValid_encDVSSigWord]
+    simp [ofBits_bits, hnotLt]
+  · rw [dvsSigWordValid_encDVSSigWord]
+    simp [ofBits_bits, hnotLt]
+  · rw [dvsSigWordValid_encDVSSigWord]
+    simp [ofBits_bits, hnotLt]
+  · intro pkW skW _ rand cache sig₁ st₁ _
+    dsimp only [DecodablePrimeOrderGroupFamily.dvsNativeROMScheme,
+      DecodablePrimeOrderGroupFamily.dvsEncodedROMScheme,
+      DecodablePrimeOrderGroupFamily.dvsVerifyIdeal]
+    rw [hsh]
+    simp
+
+/-- Negative regression (wire-framing rejection across every `DecodablePrimeOrderGroupFamily`):
+every unframed `rawPk` outside `Set.range encDVSPublicKey` and every unframed `rawSig` outside
+`Set.range encDVSSigWord` (including truncated words `[true]` and `[true, false]`) is rejected
+(`pure false`) by `dvsROMVerify` before querying the random oracle. -/
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
+    (pkWord msg sigWord rawPk rawSig : List Bool)
+    (hrawPk : ∀ pk, encDVSPublicKey pk ≠ rawPk)
+    (hrawSig : ∀ s, encDVSSigWord s ≠ rawSig) :
+    F.dvsROMVerify d w rawPk msg sigWord = pure false ∧
+    F.dvsROMVerify d w pkWord msg rawSig = pure false ∧
+    F.dvsROMVerify d w [true] msg sigWord = pure false ∧
+    F.dvsROMVerify d w pkWord msg [true, false] = pure false := by
+  have hpkBad : F.dvsPublicKeyValid d rawPk = false := by
+    have hne := beq_false_of_ne (hrawPk (dvsPKDecoder.decode rawPk))
+    dsimp only [DecodablePrimeOrderGroupFamily.dvsPublicKeyValid]
+    rw [hne]
+    rfl
+  have hsigBad : F.dvsSigWordValid d rawSig = false := by
+    have hne := beq_false_of_ne (hrawSig (dvsSigWordDecoder.decode rawSig))
+    dsimp only [PrimeOrderGroupFamily.dvsSigWordValid]
+    rw [hne]
+    rfl
+  have hpkShort : F.dvsPublicKeyValid d [true] = false := by
+    have hne : (encDVSPublicKey (dvsPKDecoder.decode [true]) == [true]) = false :=
+      beq_false_of_ne fun h => by
+        have := congrArg List.length h
+        simp [encDVSPublicKey_apply, encProd, length_delimit] at this
+        omega
+    dsimp only [DecodablePrimeOrderGroupFamily.dvsPublicKeyValid]
+    rw [hne]
+    rfl
+  have hsigShort : F.dvsSigWordValid d [true, false] = false := by
+    have hne : (encDVSSigWord (dvsSigWordDecoder.decode [true, false]) == [true, false]) = false :=
+      beq_false_of_ne fun h => by
+        have := congrArg List.length h
+        simp [encDVSSigWord_apply, encProd, length_delimit] at this
+        omega
+    dsimp only [PrimeOrderGroupFamily.dvsSigWordValid]
+    rw [hne]
+    rfl
+  exact ⟨dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpkBad,
+    dvsROMVerify_eq_pure_false_of_sigInvalid pkWord msg hsigBad,
+    dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpkShort,
+    dvsROMVerify_eq_pure_false_of_sigInvalid pkWord msg hsigShort⟩
+
+/-- Negative regression (zero-residue `pkVWord = []` and `pkSWord = []` rejected on every Schnorr
+group): `schnorrDecodableGroups.isElem (d, []) = false`, so `dvsROMVerify` rejects both zero-residue
+public keys with `pure false` across all messages, signatures, and oracle caches. -/
+example (d : schnorrGroups.Desc) (w : ℕ) (pkU : schnorrGroups.Carrier d)
+    (msg sigWord : List Bool) :
+    schnorrDecodableGroups.isElem (d, []) = false ∧
+    schnorrDecodableGroups.dvsROMVerify d w
+      (encDVSPublicKey ⟨schnorrGroups.encDesc d, schnorrGroups.encode d pkU, []⟩) msg sigWord =
+      pure false ∧
+    schnorrDecodableGroups.dvsROMVerify d w
+      (encDVSPublicKey ⟨schnorrGroups.encDesc d, [], schnorrGroups.encode d pkU⟩) msg sigWord =
+      pure false := by
+  have hnot : schnorrDecodableGroups.isElem (d, []) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    have h0 : ofBits [] = 0 := rfl
+    simp [SchnorrGroup.isElem, h0]
+  have hpk1 : schnorrDecodableGroups.dvsPublicKeyValid d
+      (encDVSPublicKey ⟨schnorrGroups.encDesc d, schnorrGroups.encode d pkU, []⟩) = false := by
+    rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey d _]
+    simp [hnot]
+  have hpk2 : schnorrDecodableGroups.dvsPublicKeyValid d
+      (encDVSPublicKey ⟨schnorrGroups.encDesc d, [], schnorrGroups.encode d pkU⟩) = false := by
+    rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey d _]
+    simp [hnot]
+  exact ⟨hnot,
+    dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk1,
+    dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk2⟩
+
+/-- Negative regression (canonical `< p` order-2 twist `pkVWord = (d.modulus - 1).bits` and
+`pkSWord = (d.modulus - 1).bits` rejected on every odd-order Schnorr group `2 < d.order`):
+`pkTwist` is a canonical positive reduced residue `< d.modulus` failing `isElem`, and
+`dvsROMVerify` rejects it with `pure false` across all messages and signatures. -/
+example (d : schnorrGroups.Desc) (hq : 2 < d.order) (w : ℕ) (pkU : schnorrGroups.Carrier d)
+    (msg sigWord : List Bool) :
+    let pkTwist := (d.modulus - 1).bits
+    0 < ofBits pkTwist ∧ ofBits pkTwist < d.modulus ∧ (ofBits pkTwist).bits = pkTwist ∧
+    schnorrDecodableGroups.isElem (d, pkTwist) = false ∧
+    schnorrDecodableGroups.dvsROMVerify d w
+      (encDVSPublicKey ⟨schnorrGroups.encDesc d, schnorrGroups.encode d pkU, pkTwist⟩) msg sigWord =
+      pure false ∧
+    schnorrDecodableGroups.dvsROMVerify d w
+      (encDVSPublicKey ⟨schnorrGroups.encDesc d, pkTwist, schnorrGroups.encode d pkU⟩) msg sigWord =
+      pure false := by
+  dsimp only
+  have hp2 : 2 < d.modulus := by
+    have h1 := d.one_lt_generator
+    have h2 := d.generator_lt
+    omega
+  have hqOdd : d.order % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.prime_order).resolve_left (Nat.ne_of_gt hq)
+  have hnot : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    simp only [SchnorrGroup.isElem, ofBits_bits]
+    have : NeZero d.modulus := ⟨by omega⟩
+    have hcast :
+        (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
+          ((d.modulus - 1 : ℕ) : ZMod d.modulus) := by
+      simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus),
+        ZMod.natCast_self, zero_sub, Nat.cast_one]
+      rw [show d.order = 2 * (d.order / 2) + 1 by omega, pow_succ, pow_mul, neg_sq]
+      simp
+    have hpow := congrArg ZMod.val hcast
+    rw [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
+      ZMod.val_natCast_of_lt (by omega)] at hpow
+    have hne1 : (d.modulus - 1) ^ d.order % d.modulus ≠ 1 := by omega
+    simp [hne1]
+  have hpk1 : schnorrDecodableGroups.dvsPublicKeyValid d
+      (encDVSPublicKey
+        ⟨schnorrGroups.encDesc d, schnorrGroups.encode d pkU, (d.modulus - 1).bits⟩) = false := by
+    rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey d _]
+    simp [hnot]
+  have hpk2 : schnorrDecodableGroups.dvsPublicKeyValid d
+      (encDVSPublicKey
+        ⟨schnorrGroups.encDesc d, (d.modulus - 1).bits, schnorrGroups.encode d pkU⟩) = false := by
+    rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey d _]
+    simp [hnot]
+  have hpos : 0 < ofBits (d.modulus - 1).bits := by
+    rw [ofBits_bits]
+    omega
+  have hlt : ofBits (d.modulus - 1).bits < d.modulus := by
+    rw [ofBits_bits]
+    omega
+  exact ⟨hpos, hlt, congrArg Nat.bits (ofBits_bits _), hnot,
+    dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk1,
+    dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk2⟩
+
+/-- Negative regression (`DVSPublicKey.descWord` binding): mutating `descWord` away from
+`F.encDesc d` causes `dvsPublicKeyValid` to return `false` and `dvsROMVerify` to reject with
+`pure false` across every `DecodablePrimeOrderGroupFamily`. -/
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (w : ℕ)
+    (badDesc pkSWord pkVWord msg sigWord : List Bool) (hbad : badDesc ≠ F.encDesc d) :
+    let pkWordBad := encDVSPublicKey ⟨badDesc, pkSWord, pkVWord⟩
+    F.dvsPublicKeyValid d pkWordBad = false ∧
+    F.dvsROMVerify d w pkWordBad msg sigWord = pure false := by
+  dsimp only
+  have hbeq : (badDesc == F.encDesc d) = false := beq_false_of_ne hbad
+  have hpk : F.dvsPublicKeyValid d (encDVSPublicKey ⟨badDesc, pkSWord, pkVWord⟩) = false := by
+    rw [F.dvsPublicKeyValid_encDVSPublicKey]
+    simp [hbeq]
+  exact ⟨hpk, dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk⟩
 
 end Computational
 
