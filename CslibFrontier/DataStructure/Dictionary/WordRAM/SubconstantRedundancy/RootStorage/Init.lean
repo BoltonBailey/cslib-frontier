@@ -196,11 +196,12 @@ theorem hdr_write_frame {w V : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ
   exact ⟨fun _ _ => extractBTreeSlice_congr fun _ _ h _ => heq _ _ ((l _ _).trans h),
     fun _ _ _ => ⟨hk _ _ (l _ _), hk _ _ ((l _ _).trans (l _ _))⟩, hf.1, hf.2⟩
 
-/-- Disjoint writes inside the `RootPool` region preserve `rootCountsOf`, headers, all B+-tree
-slices, keys, and quotients. -/
+/-- Bitstream agreement on `[fe.forestBitOff, rootPoolOff fe)` (e.g. across disjoint writes before
+the forest or inside the `RootPool` region) preserves `rootCountsOf`, headers, all B+-tree slices,
+keys, and quotients. -/
 theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
     (hew : w = fe.w)
-    (heq : ∀ off width, off + width ≤ rootPoolOff fe →
+    (heq : ∀ off width, fe.forestBitOff ≤ off → off + width ≤ rootPoolOff fe →
       readBitsAt fe.streamBase off width w mem' = readBitsAt fe.streamBase off width w mem) :
     rootCountsOf fe mem' = rootCountsOf fe mem ∧
     (∀ u < fe.numRoots,
@@ -213,18 +214,19 @@ theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
       readRootKey fe mem' u i = readRootKey fe mem u i ∧
       readRootQuot fe mem' u i = readRootQuot fe mem u i) := by
   subst hew
-  let l := Nat.le_add_right
-  have hq := fun o k (h : o + k ≤ rootQuotArrOff fe) => heq o k (h.trans (l _ _))
-  have hk := fun o k (h : o + k ≤ rootKeyArrOff fe) => hq o k (h.trans (l _ _))
-  have hs := fun o k (h : o + k ≤ rootSlicesOff fe) => hk o k (h.trans (l _ _))
-  exact ⟨rootCountsOf_congr fun _ _ _ => hs _ _,
-    fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) fun _ _ _ => hs _ _,
-      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) fun _ _ _ => hs _ _⟩,
-    fun _ hu => extractBTreeSlice_congr fun _ _ _ h => hk _ _ (h.trans
-      (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
-        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu) _)),
-    fun _ hu _ hi => ⟨rootArr_read_congr hu hi fun _ _ _ => hq _ _,
-      rootArr_read_congr hu hi fun _ _ _ => heq _ _⟩⟩
+  obtain ⟨h01, h12, h23, h34, _⟩ := rootOff_le fe
+  have hq := fun o k ha (h : o + k ≤ rootQuotArrOff fe) => heq o k ha (h.trans h34)
+  have hk := fun o k ha (h : o + k ≤ rootKeyArrOff fe) => hq o k ha (h.trans h23)
+  have hs := fun o k ha (h : o + k ≤ rootSlicesOff fe) => hk o k ha (h.trans h12)
+  exact ⟨rootCountsOf_congr hs,
+    fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) hs,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hs⟩,
+    fun _ hu => extractBTreeSlice_congr fun _ _ ha h =>
+      hk _ _ (h01.trans ((Nat.le_add_right _ _).trans ha)) (h.trans
+        (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
+          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu) _)),
+    fun _ hu _ hi => ⟨rootArr_read_congr hu hi fun _ _ ha => hq _ _ ((h01.trans h12).trans ha),
+      rootArr_read_congr hu hi fun _ _ ha => heq _ _ ((h01.trans (h12.trans h23)).trans ha)⟩⟩
 
 /-! ## Section 2: Word-Bounds and Header Primitives -/
 
@@ -508,7 +510,7 @@ private theorem rootPopOneStep_framedTriple {w totalBits V u₁ k : ℕ} {fe : R
     (Nat.succ_pos k)).mono le_rfl
     fun _ sA ⟨_, hfrA, hwfA, hpotA, hpoolA, hdisA⟩ => ?_).bind_same (c₂ := 4)).mono
     (Nat.add_assoc _ 8 4).le fun _ _ h => h
-  have hP := pool_write_frame rfl fun _ _ h => hdisA _ _ (Or.inl h)
+  have hP := pool_write_frame rfl fun _ _ _ h => hdisA _ _ (Or.inl h)
   refine ((writeRootHdr_framedTriple (hv.of_frontier hfrA.ge) hwfA (by omega)
     (rootCount_lt_pow hv hpool hu (hrc ▸ Nat.lt_succ_self k))).mono le_rfl
     fun _ sB ⟨hwfB, hfrB, hrcB, hothB, hdisB⟩ => ?_).bind_same (c₂ := 0)

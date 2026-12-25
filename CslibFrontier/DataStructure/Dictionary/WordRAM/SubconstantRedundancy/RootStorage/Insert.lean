@@ -288,7 +288,7 @@ private theorem rootInsertPrep_framedTriple {U V n R p_min q_min p_max q_max w t
     ((hwf1.writeBitsAt hfp_le a.key).writeBitsAt hv.quot1Bits_le a.quot) hv1.frontier_le
     (rootPoolPtrBounds_of_valid hv1) hpool2 hu (by rw [rootCountsOf, ite_eq_left hu]) hc_lt
     hpool_cap hv_lt).mono le_rfl fun _ s3 ⟨hfr3, hwf3, hcp3, hp3, hd3⟩ => ?_).bind_same (c₂ := 0)
-  obtain ⟨hpf_cnt, hpf_hdr, hpf_sl, hpf_kq⟩ := pool_write_frame rfl fun _ _ h => hd3 _ _ (.inl h)
+  obtain ⟨hpf_cnt, hpf_hdr, hpf_sl, hpf_kq⟩ := pool_write_frame rfl fun _ _ _ h => hd3 _ _ (.inl h)
   have hpf_ins u hu' := (hpf_hdr u hu').2.trans (hins2 u hu')
   obtain ⟨hbi_hal, hns_cap, hbrep3, hvalid4⟩ :=
     rootSlice_insert_ready (u₁ := a.rootIdx) hcore1.fe_eq (hcore1.insCount_le a.rootIdx hu)

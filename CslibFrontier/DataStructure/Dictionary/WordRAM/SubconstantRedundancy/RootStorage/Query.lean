@@ -33,6 +33,8 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
   arguments `(rootIdx, key, quot, val)`.
 * `RootStorage.RootPointOpPre`, `RootStorage.RootOverwritePre`: admissibility domains for
   `rootQueryGenProg` and `rootOverwriteGenProg`.
+* `RootStorage.readRootQuotGenProg`: non-exposed parameter-free reader returning the dense quotient
+  at local slot `(u₁, idx)` (`cost ≤ 2`).
 * `RootStorage.rootQueryGenProg`, `RootStorage.rootOverwriteGenProg`: `O(1)` worst-case
   lookup and in-place payload overwrite programs.
 
@@ -45,6 +47,10 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
   `RootStorage.RootStorageRep.congr`: header/array/pool/count/potential/representation congruence,
   root-array lookup characterization, and active-count vs. `StorageTable` domain-cardinality
   equality.
+* `RootStorage.memoryCost_readRootQuotGenProg`, `RootStorage.readRootQuot_framedTriple`,
+  `RootStorage.realizes_readRootQuotGen`: exact `memoryCost` equation (`2` memory calls), read-only
+  `Memory.FramedTriple` (`cost ≤ 2`, `∅` frame), and `Realizes .exact` (`work = 0`) certificate for
+  `readRootQuotGenProg`.
 * `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizes_rootQueryGen`: exact
   read-only lookup certificates (`cost ≤ 270`, `∅` frame).
 * `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizes_rootOverwriteGen`:
@@ -499,7 +505,9 @@ theorem clientResult_mkRootPoolEnvGenProg (fe : RootForestEnv) (s : Memory.State
 private def rootQuotSlotOffProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog ℕ
   | (fe, (u₁, idx)) => pure (rootQuotSlotOff fe u₁ idx)
 
-private def readRootQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog ℕ
+/-- Non-exposed parameter-free reader returning `readRootQuot fe mem u₁ idx` for dense local slot
+`(u₁, idx)` (`cost ≤ 2`). -/
+def readRootQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog ℕ
   | (fe, (u₁, idx)) => do
     let pos ← rootQuotSlotOffProg (fe, (u₁, idx))
     readBitsAtGenProg ⟨fe.streamBase, pos, fe.quot1Bits, fe.w⟩
@@ -549,7 +557,8 @@ private theorem realizes_rootQuotSlotOff :
       rootHdrBits, Fits] at *
     omega
 
-private theorem realizes_readRootQuotGen :
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootQuotGenProg`. -/
+theorem realizes_readRootQuotGen :
     Realizes .exact readRootQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
   realize [realizes_rootQuotSlotOff, realizes_readBitsAtGen]
   · exact h
@@ -557,6 +566,25 @@ private theorem realizes_readRootQuotGen :
     exact ⟨t, hv.w_eq.symm, Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge, hv.quot1Bits_le,
       Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (rootQuotSlotOff_lt_totalBits hv hu hidx).1,
       hv.frontier_le⟩
+
+/-- Exact memory operation count for `readRootQuotGenProg` (`2` memory calls). -/
+theorem memoryCost_readRootQuotGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (readRootQuotGenProg d) s = 2 := by
+  rcases d with ⟨fe, u₁, idx⟩
+  simp only [readRootQuotGenProg, rootQuotSlotOffProg, pure_bind, memoryCost_readBitsAtGenProg]
+
+/-- Read-only `Memory.FramedTriple` specification (`cost ≤ 2`, `∅` frame) for
+`readRootQuotGenProg`. -/
+theorem readRootQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
+    {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) (hu : u₁ < fe.numRoots)
+    (hidx : idx < fe.tableCap1) :
+    Memory.FramedTriple w s (readRootQuotGenProg (fe, (u₁, idx))) 2 ∅ fun r t =>
+      r = readRootQuot fe s.mem u₁ idx ∧ t = s := by
+  rcases hv.w_eq with rfl
+  simp only [readRootQuotGenProg, rootQuotSlotOffProg, pure_bind]
+  exact readBitsAtGenProg_framedTriple rfl (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
+    (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (rootQuotSlotOff_lt_totalBits hv hu hidx).1)
+    hv.frontier_le
 
 private theorem realizes_writeRootQuotGen :
     Realizes .exact writeRootQuotGenProg encode encode WriteRootQuotPre (fun _ _ => 0) := by
@@ -674,12 +702,9 @@ theorem rootQueryGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBi
   · cases hq
   · obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj _ hu)).mp hmap
     obtain ⟨hq_eq, hv_eq⟩ := Prod.mk.inj (Option.some.inj hq)
-    simp only [↓reduceIte, readRootQuotGenProg, rootQuotSlotOffProg, pure_bind]
-    refine (((readBitsAtGenProg_framedTriple rfl
-        (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
-        (Nat.lt_of_le_of_lt (Nat.le_add_right _ _)
-          (rootQuotSlotOff_lt_totalBits hv hu (hidx_cnt.trans_le (rootCount_le_tc hcore hu))).1)
-        hv.frontier_le).mono le_rfl fun _ _ ⟨hq', ht'⟩ => ?_).bind
+    simp only [↓reduceIte]
+    refine (((readRootQuot_framedTriple hv hu
+        (hidx_cnt.trans_le (rootCount_le_tc hcore hu))).mono le_rfl fun _ _ ⟨hq', ht'⟩ => ?_).bind
       (c₁ := 2) (c₂ := 6)).frame_mono (Set.empty_union _).subset
     rw [ht', hq', mkRootPoolEnvGenProg_eq, pure_bind]
     exact (((poolReadVal_framedTriple hv.pool hv.frontier_le hcore.pool hu

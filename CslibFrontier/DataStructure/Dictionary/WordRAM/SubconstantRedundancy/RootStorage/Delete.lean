@@ -422,7 +422,7 @@ private theorem rootDeleteSwapMid_framedTriple {w totalBits u₁ idx lastIdx vLa
   refine ((swapMidPool_framedTriple hv hwf hpool hu (hc_u.symm ▸ hidx_lt) hvLast).mono le_rfl
     fun _ s1 ⟨hvDel, hwf1, hfr1, hpool1, hpot1, hdis1⟩ => ?_).bind_same (c₁ := 14) (c₂ := 286)
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
+  have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
   have hkq1 := hP.2.2.2 u₁ hu lastIdx hlast_tc
   refine (((readRootKeyQuot_framedTriple hv1 hu hlast_tc).mono le_rfl fun _ t₁ ⟨hkq_r, hs1⟩ =>
     ?_).bind (c₁ := 4) (c₂ := 282)).frame_mono (Set.empty_union _).subset
@@ -496,7 +496,7 @@ private theorem realizes_rootDeleteSwapMidGen :
     obtain ⟨_, _, hfr1, _, _, hdis1⟩ := clientState_width _ _ _ ▸
       (swapMidPool_framedTriple hv hmem hp hu (hc_u.symm ▸ hi) hvL).post
     have hv1 := hv.of_frontier hfr1.ge
-    have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
+    have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (.inl (h.trans (Nat.le_add_right _ _)))
     have hkq1 := hP.2.2.2 _ hu _ hlast
     rw [clientState_readRootKeyQuotGenProg, clientResult_readRootKeyQuotGenProg,
       clientState_writeRootKeyQuotGenProg, clientState_mkRootSliceEnvGenProg,
@@ -887,7 +887,7 @@ private theorem rootDeleteHit_framedTriple {w totalBits u₁ k idx : ℕ} {fe : 
     (Nat.zero_lt_of_lt hidx_cnt)) Set.Subset.rfl
     fun _ s1 ⟨hvL, hfr1, hwf1, hpot1, hpool1, hdis1⟩ _ hmc1 => ?_
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl h)
+  have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
   rw [hvL] at hmc1 ⊢
   refine ftBind (c₂ := 278)
     (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1 hP.2.1 hP.2.2.1 hP.2.2.2) Set.Subset.rfl
@@ -950,7 +950,7 @@ private theorem hit_mid_post {w totalBits u₁ k idx : ℕ} {fe : RootForestEnv}
       (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
       (Nat.zero_lt_of_lt hidx_cnt)).post
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame hv.w_eq fun _ _ h => hdis1 _ _ (Or.inl h)
+  have hP := pool_write_frame hv.w_eq fun _ _ _ h => hdis1 _ _ (Or.inl h)
   obtain ⟨_, _, hfr2, _, _, _, _, hsl2, _, _⟩ := clientState_width w _ _ ▸
     (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1 hP.2.1 hP.2.2.1 hP.2.2.2).post
   dsimp only [s2]
@@ -993,7 +993,7 @@ private theorem realizes_rootDeleteHitGen : Realizes .exact rootDeleteHitGenProg
         (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
         (Nat.zero_lt_of_lt hidx)).post
     have hv1 := hv.of_frontier hfr1.ge
-    have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl h)
+    have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
     have hlast := Nat.sub_lt (Nat.zero_lt_of_lt hidx) Nat.one_pos
     exact ⟨t, V, hv1, hidx, hc_tc, fun hlt => ⟨t, V, _, vals, hv1, hpool1, hu, by omega,
       hlast.trans_le hc_tc, Function.update_self .., hvL ▸ (hcore.pool.root_bounds _ hu).2.2.2 _
