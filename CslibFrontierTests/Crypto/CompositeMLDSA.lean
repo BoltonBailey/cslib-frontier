@@ -45,9 +45,10 @@ Exercises `CslibFrontier.Crypto.Protocols.CompositeSig` as a downstream `module`
      - Missing public-key-binding BUFF `CEO` break (`not_plainCeo_of_altKey`).
    * Instantiation of specialized uniform-message (no `aux`, no signing oracle) ROM BUFF
      non-resignability (`buff_uniform_nr_rom`, `succProbability_uniformNrRomGame_le`), a low-entropy
-     message separation witness exceeding `(Q + 1) / 2 ^ n`, and typed ROM combiner completeness
-     (`compositeROMScheme_correct`) pairing `SigmaProtocol.schnorrROMScheme` with RFC 10082
-     `cmsMessageRepresentative`.
+     message separation witness exceeding `(Q + 1) / 2 ^ n`, canonical public-key and secret-key
+     framing regressions for `buffSign` / `buffVerifyWithDigest` / `buffVerify`, and typed ROM
+     combiner completeness (`compositeROMScheme_correct`) pairing `SigmaProtocol.schnorrROMScheme`
+     with RFC 10082 `cmsMessageRepresentative`.
 -/
 
 namespace CslibFrontierTests.Crypto.CompositeMLDSA
@@ -412,7 +413,7 @@ theorem negative_witness_ceoGame (n : ℕ) :
     simp only [ceoGame, ceoBrokenAdv, buffKeyGen, altKeyScheme, detEchoScheme, constZeroHash,
       buffVerify, buffVerifyWithDigest, OracleComp.interpret_pure, StateT.run_pure,
       buffPKDecoder.decode_enc, buffSigDecoder.decode_enc, compositeSigDecoder.decode_enc, hne,
-      List.append_nil, beq_self_eq_true, Bool.true_or, Bool.or_true, Bool.and_self, Bool.true_and,
+      List.append_nil, beq_self_eq_true, Bool.true_or, Bool.or_true, Bool.and_self,
       ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind,
       PMF.bind_const]
   rw [heval]
@@ -429,7 +430,7 @@ theorem negative_witness_deoGame (n : ℕ) :
     simp only [deoGame, deoBrokenAdv, buffKeyGen, altKeyScheme, detEchoScheme, constZeroHash,
       buffVerify, buffVerifyWithDigest, OracleComp.interpret_pure, StateT.run_pure,
       buffPKDecoder.decode_enc, buffSigDecoder.decode_enc, compositeSigDecoder.decode_enc, hne,
-      List.append_nil, beq_self_eq_true, Bool.true_or, Bool.or_true, Bool.and_self, Bool.true_and,
+      List.append_nil, beq_self_eq_true, Bool.true_or, Bool.or_true, Bool.and_self,
       ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, PMF.pure_bind,
       PMF.bind_const]
   rw [heval]
@@ -647,5 +648,146 @@ theorem negative_witness_freshStripRightGame (n : ℕ) :
       beq_self_eq_true, Bool.and_self, PMF.bind_const]
   rw [heval]
   simp [Game.succProbability]
+
+/-! ### Canonical public-key and secret-key framing regressions for BUFF -/
+
+/-- Minimal deterministic `WordSignatureScheme` whose honest keys are `([], [])`, used to separate
+canonical `encBuffPK ⟨[], []⟩` / `encBuffSK ⟨[], [], [], []⟩` from malformed short words. -/
+private noncomputable def zeroKeyEchoScheme : WordSignatureScheme where
+  keyGen _ := pure ([], [])
+  sign _ msg := pure msg
+  verify pk msg sig := pk == [] && sig == msg
+  keyGen_ppt := by ppt
+  sign_ppt := by ppt
+  verify_polyTime := by fun_prop
+  verify_sign _ pk sk hkeys msg sig hsig := by
+    obtain ⟨rfl, rfl⟩ : pk = [] ∧ sk = [] := by simpa using hkeys
+    obtain rfl : sig = msg := by simpa using hsig
+    simp
+
+/-- Non-canonical prefix of `encBuffPK ⟨pqPK, []⟩` obtained by omitting the trailing `false`
+delimiter bit. -/
+private def unframedBuffPK (pqPK : List Bool) : List Bool :=
+  pqPK.flatMap fun b => [true, b]
+
+private theorem unframedBuffPK_ne_encBuffPK (pqPK : List Bool) (r : BuffPK) :
+    unframedBuffPK pqPK ≠ encBuffPK r := by
+  simp only [encBuffPK_apply, encProd_apply, encBits_apply]
+  obtain ⟨a, b⟩ := r
+  dsimp only
+  induction a generalizing pqPK with
+  | nil =>
+    cases pqPK <;> simp [unframedBuffPK, delimit]
+  | cons x xs ih =>
+    cases pqPK with
+    | nil => simp [unframedBuffPK, delimit]
+    | cons y ys =>
+      simp only [unframedBuffPK, List.flatMap_cons, List.cons_append, List.nil_append,
+        delimit, ne_eq, List.cons.injEq, true_and, not_and]
+      intro _
+      exact ih ys
+
+/-- Positive BUFF canonical key-framing regression across edge cases (`n = 0`, `n = 1`, empty and
+non-empty messages): canonically framed `encBuffSK` signs to a canonical signature accepted by
+`buffVerify` under `encBuffPK`. -/
+theorem buff_canonical_sign_and_verify_positive :
+    let sig0 := encBuffSig ⟨encCompositeSig ⟨[], []⟩, []⟩
+    let pk1 := encBuffPK ⟨[false], [false]⟩
+    let sk1 := encBuffSK ⟨[true], [true], [false], [false]⟩
+    let h1 := rawMsgHash [true] (buffInput pk1 [true, false])
+    let sig1 := encBuffSig ⟨encCompositeSig ⟨h1, h1⟩, h1⟩
+    buffSign zeroKeyEchoScheme zeroKeyEchoScheme constZeroHash [] []
+        (encBuffSK ⟨[], [], [], []⟩) [] = pure sig0 ∧
+      buffVerify zeroKeyEchoScheme zeroKeyEchoScheme constZeroHash [] []
+        (encBuffPK ⟨[], []⟩) [] sig0 = true ∧
+      buffSign detEchoScheme detEchoScheme rawMsgHash [] [true] sk1 [true, false] = pure sig1 ∧
+      buffVerify detEchoScheme detEchoScheme rawMsgHash [] [true] pk1 [true, false] sig1 =
+        true := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [buffSign, buffSKDecoder.decode_enc, beq_self_eq_true, ↓reduceIte, constZeroHash,
+      zeroKeyEchoScheme, List.nil_append, pure_bind]
+  · simp only [buffVerify, buffVerifyWithDigest, constZeroHash, zeroKeyEchoScheme,
+      buffPKDecoder.decode_enc, buffSigDecoder.decode_enc, compositeSigDecoder.decode_enc,
+      List.nil_append, beq_self_eq_true, Bool.and_self]
+  · simp only [buffSign, buffSKDecoder.decode_enc, beq_self_eq_true, ↓reduceIte, detEchoScheme,
+      List.nil_append, pure_bind]
+  · simp only [buffVerify, buffVerifyWithDigest, detEchoScheme, buffPKDecoder.decode_enc,
+      buffSigDecoder.decode_enc, compositeSigDecoder.decode_enc, List.nil_append, beq_self_eq_true,
+      Bool.and_self]
+
+/-- Negative BUFF public-key framing regression: for every `pqPK`, the delimiter-stripped word
+`unframedBuffPK pqPK` is distinct from `encBuffPK ⟨pqPK, []⟩` and unconditionally rejected by
+`buffVerifyWithDigest` and `buffVerify`. -/
+theorem buff_rejects_unframed_pk (S₁ S₂ : WordSignatureScheme)
+    (H : List Bool → List Bool → List Bool) (tag hk pqPK h msg sig : List Bool) :
+    unframedBuffPK pqPK ≠ encBuffPK ⟨pqPK, []⟩ ∧
+      buffVerifyWithDigest S₁ S₂ tag (unframedBuffPK pqPK) h sig = false ∧
+      buffVerify S₁ S₂ H tag hk (unframedBuffPK pqPK) msg sig = false := by
+  have hne : unframedBuffPK pqPK ≠ encBuffPK (buffPKDecoder.decode (unframedBuffPK pqPK)) :=
+    unframedBuffPK_ne_encBuffPK pqPK _
+  refine ⟨unframedBuffPK_ne_encBuffPK pqPK ⟨pqPK, []⟩, ?_, ?_⟩
+  · simp only [buffVerifyWithDigest, beq_false_of_ne hne, Bool.false_and]
+  · simp only [buffVerify, buffVerifyWithDigest, beq_false_of_ne hne, Bool.false_and]
+
+/-- Negative BUFF malformed-key aliasing regression: `[]` and `[true]` are unconditionally rejected
+by `buffVerifyWithDigest` and `buffVerify`, strictly separating them from canonical
+`encBuffPK ⟨[], []⟩`. -/
+theorem buff_rejects_malformed_pk_words (S₁ S₂ : WordSignatureScheme)
+    (tag h sig : List Bool) :
+    buffVerifyWithDigest S₁ S₂ tag [] h sig = false ∧
+      buffVerifyWithDigest S₁ S₂ tag [true] h sig = false ∧
+      buffVerify S₁ S₂ constZeroHash tag [] [] [] sig = false ∧
+      buffVerify S₁ S₂ constZeroHash tag [] [true] [] sig = false ∧
+      buffVerifyWithDigest zeroKeyEchoScheme zeroKeyEchoScheme []
+        (encBuffPK ⟨[], []⟩) [] (encBuffSig ⟨encCompositeSig ⟨[], []⟩, []⟩) = true := by
+  have h0 : (([] : List Bool) == encBuffPK (buffPKDecoder.decode [])) = false := by decide
+  have h1 : (([true] : List Bool) == encBuffPK (buffPKDecoder.decode [true])) = false := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp only [buffVerifyWithDigest, h0, Bool.false_and]
+  · simp only [buffVerifyWithDigest, h1, Bool.false_and]
+  · simp only [buffVerify, buffVerifyWithDigest, h0, Bool.false_and]
+  · simp only [buffVerify, buffVerifyWithDigest, h1, Bool.false_and]
+  · simp only [buffVerifyWithDigest, zeroKeyEchoScheme, buffPKDecoder.decode_enc,
+      buffSigDecoder.decode_enc, compositeSigDecoder.decode_enc, List.nil_append, beq_self_eq_true,
+      Bool.and_self]
+
+/-- Negative BUFF secret-key framing regression: malformed secret keys `[]`, `[false]`, `[true]`,
+and `[false, false]` fail closed to `pure []` in `buffSign`, the fail-closed output `[]` is
+unconditionally rejected by `buffVerifyWithDigest`, and malformed secret keys never alias the
+canonical zero-component secret key `encBuffSK ⟨[], [], [], []⟩`. -/
+theorem buff_sign_rejects_malformed_sk (S₁ S₂ : WordSignatureScheme)
+    (H : List Bool → List Bool → List Bool) (tag hk pk h msg : List Bool) :
+    buffSign S₁ S₂ H tag hk [] msg = pure [] ∧
+      buffSign S₁ S₂ H tag hk [false] msg = pure [] ∧
+      buffSign S₁ S₂ H tag hk [true] msg = pure [] ∧
+      buffSign S₁ S₂ H tag hk [false, false] msg = pure [] ∧
+      buffVerifyWithDigest S₁ S₂ tag pk h [] = false ∧
+      ProbComp.eval (buffSign S₁ S₂ H tag hk [] msg) ≠
+        ProbComp.eval (buffSign S₁ S₂ H tag hk (encBuffSK ⟨[], [], [], []⟩) msg) := by
+  have hs0 : (([] : List Bool) == encBuffSK (buffSKDecoder.decode [])) = false := by decide
+  have hs1 : (([false] : List Bool) == encBuffSK (buffSKDecoder.decode [false])) = false := by
+    decide
+  have hs2 : (([true] : List Bool) == encBuffSK (buffSKDecoder.decode [true])) = false := by decide
+  have hs3 : (([false, false] : List Bool) ==
+      encBuffSK (buffSKDecoder.decode [false, false])) = false := by decide
+  have hsig0 : (([] : List Bool) == encBuffSig (buffSigDecoder.decode [])) = false := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [buffSign, hs0, Bool.false_eq_true, ↓reduceIte]
+  · simp only [buffSign, hs1, Bool.false_eq_true, ↓reduceIte]
+  · simp only [buffSign, hs2, Bool.false_eq_true, ↓reduceIte]
+  · simp only [buffSign, hs3, Bool.false_eq_true, ↓reduceIte]
+  · simp only [buffVerifyWithDigest, hsig0, Bool.and_false, Bool.false_and]
+  · intro heq
+    have hmem : ([] : List Bool) ∈ (ProbComp.eval (buffSign S₁ S₂ H tag hk [] msg)).support := by
+      simp only [buffSign, hs0, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
+        PMF.mem_support_pure_iff]
+    rw [heq] at hmem
+    simp only [buffSign, buffSKDecoder.decode_enc, beq_self_eq_true, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hmem
+    obtain ⟨σ₁, _, σ₂, _, hnil⟩ := hmem
+    have hlen := congrArg List.length hnil
+    simp only [List.length_nil, encBuffSig_apply, length_encProd, encBits_apply] at hlen
+    omega
 
 end CslibFrontierTests.Crypto.CompositeMLDSA

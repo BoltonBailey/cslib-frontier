@@ -31,8 +31,11 @@ defensive counterexample proving that omitting public-key binding breaks exclusi
 * **Public-key-bound composite transcript (`buffInput`, `buffKeyGen`, `buffSign`, `buffVerify`):**
   encodes `buffInput pk msg := encProd encBits encBits (pk, msg)`, hashes `h = H hk (buffInput pk
   msg)`, signs `tag ++ h` with both `S₁` and `S₂`, and outputs `encBuffSig ⟨compSig, h⟩`.
-  Verification checks canonical serialization, `transcriptTag == H hk (buffInput pk msg)`, and
-  both component verifications.
+  As a library-hardening guard beyond the abstract Cremers et al. (2021) transform, `buffSign`
+  validates canonical secret-key framing (`sk == encBuffSK (buffSKDecoder.decode sk)`, failing
+  closed to `pure []`, which is never accepted by `buffVerifyWithDigest`) and
+  `buffVerifyWithDigest` / `buffVerify` validate canonical framing on `pk`, `sig`, and `compSig`
+  together with `transcriptTag == H hk (buffInput pk msg)` and both component verifications.
 * **Exclusive Ownership (`BuffCEO`, `BuffDEO`) and Message-Bound Signatures (`BuffMBS`):**
   tight loss-1 concrete and asymptotic reductions to `CollisionResistant H` (`buff_ceo_of_crhf`,
   `buff_deo_of_crhf`, `buff_mbs_of_crhf`) via explicit uniform strict PPT collision finders
@@ -244,25 +247,36 @@ noncomputable def buffKeyGen (n : ℕ) : ProbComp (List Bool × List Bool) := do
   let (pk₂, sk₂) ← S₂.keyGen n
   return (encBuffPK ⟨pk₁, pk₂⟩, encBuffSK ⟨sk₁, sk₂, pk₁, pk₂⟩)
 
-/-- BUFF composite signing with pre-hash key `hk`: compute `h = H hk (buffInput pk msg)`, sign
-`tag ++ h` under both `S₁` and `S₂`, and return `encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, h⟩`. -/
-def buffSign (hk sk msg : List Bool) : ProbComp (List Bool) := do
+/-- BUFF composite signing with pre-hash key `hk`: as a library-hardening guard beyond the
+abstract Cremers et al. (2021) transform, validate canonical `BuffSK` framing
+(`sk == encBuffSK (buffSKDecoder.decode sk)`, failing closed to `pure []` otherwise), compute
+`h = H hk (buffInput pk msg)`, sign `tag ++ h` under both `S₁` and `S₂`, and return
+`encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, h⟩`. -/
+def buffSign (hk sk msg : List Bool) : ProbComp (List Bool) :=
   let skRec := buffSKDecoder.decode sk
-  let pkBits := encBuffPK ⟨skRec.pqPK, skRec.tradPK⟩
-  let h := H hk (buffInput pkBits msg)
-  let m' := tag ++ h
-  let σ₁ ← S₁.sign skRec.pqSK m'
-  let σ₂ ← S₂.sign skRec.tradSK m'
-  return encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, h⟩
+  if sk == encBuffSK skRec then do
+    let pkBits := encBuffPK ⟨skRec.pqPK, skRec.tradPK⟩
+    let h := H hk (buffInput pkBits msg)
+    let m' := tag ++ h
+    let σ₁ ← S₁.sign skRec.pqSK m'
+    let σ₂ ← S₂.sign skRec.tradSK m'
+    return encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, h⟩
+  else
+    pure []
 
 /-- BUFF composite verification given an already-computed transcript digest `h` (used by both the
-standard-model verifier `buffVerify` and the random-oracle verifier in `uniformNrRomGame`). -/
+standard-model verifier `buffVerify` and the random-oracle verifier in `uniformNrRomGame`).
+As a library-hardening guard beyond the abstract Cremers et al. (2021) transform, enforces
+canonical framing on the public key (`pk == encBuffPK pkRec`), signature
+(`sig == encBuffSig sigRec`), and inner composite signature
+(`sigRec.compSig == encCompositeSig compRec`) alongside `sigRec.transcriptTag == h` and both
+component verifications. -/
 def buffVerifyWithDigest (pk h sig : List Bool) : Bool :=
   let pkRec := buffPKDecoder.decode pk
   let sigRec := buffSigDecoder.decode sig
   let compRec := compositeSigDecoder.decode sigRec.compSig
   let m' := tag ++ h
-  (sig == encBuffSig sigRec) && (sigRec.transcriptTag == h) &&
+  (pk == encBuffPK pkRec) && (sig == encBuffSig sigRec) && (sigRec.transcriptTag == h) &&
     (sigRec.compSig == encCompositeSig compRec) &&
     S₁.verify pkRec.pqPK m' compRec.pqSig && S₂.verify pkRec.tradPK m' compRec.tradSig
 
@@ -293,7 +307,7 @@ theorem verify_sign_buff (n : ℕ) (hk pk sk : List Bool)
     buffVerify S₁ S₂ H tag hk pk msg sig = true := by
   supp_cases hkeys [buffKeyGen] with ⟨⟨pk₁, sk₁⟩, h₁, ⟨pk₂, sk₂⟩, h₂, hpair⟩
   obtain ⟨rfl, rfl⟩ := hpair
-  simp only [buffSign, buffSKDecoder.decode_enc] at hsig
+  simp only [buffSign, buffSKDecoder.decode_enc, beq_self_eq_true, ↓reduceIte] at hsig
   supp_cases hsig with ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
   unfold buffVerify buffVerifyWithDigest
   rw [buffPKDecoder.decode_enc, buffSigDecoder.decode_enc]
