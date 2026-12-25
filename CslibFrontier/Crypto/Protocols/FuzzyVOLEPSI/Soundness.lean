@@ -39,14 +39,21 @@ paper's theorems.
 
 Tracked under `#14000`:
 
+* **Unhashed linear VOLE-OPRF core and unmasked constant shares:** `execDist` uses the unhashed
+  affine-linear `VOLE.PSI.receiverOPRF` / `senderOPRF` core (omitting outer hash `H₂`, compare
+  `CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed`) and encodes the constant share `s_j` into
+  `Q_{k, j}`. This suffices for the out-of-ball uniformity and false-positive bounds here, but
+  precludes full-view semi-honest receiver privacy for `execDist` under `vandermondeOKVS` (see
+  `Basic.lean` and `QueryView.lean`).
 * **Ideal-VOLE hybrid:** all bounds live in `execDist`, which draws correlations from
   `voleIdealDist` rather than a concrete VOLE realization.
 * **Component hypotheses:** soundness assumes `ActiveRowsInjective` on the first-layer OKVS and
   `HasSlack (2 * δ + 1)` on the second-layer OKVS (both discharged for the concrete polynomial
   OKVS instance below).
 * **Caller-supplied cells and deferred properties:** queries take explicit target cells `G`;
-  bounding the failure probability of the second-layer rank hypothesis `hQ` in `Basic.lean`,
-  receiver-side view analysis, and general `L_p` distance sharing live in follow-up modules.
+  bounding the failure probability of the second-layer rank hypothesis `hQ` in `Basic.lean`, a
+  hashed/per-key-masked variant for full receiver privacy, and general `L_p` distance sharing
+  remain deferred under `#14000`.
 
 ## Main definitions
 

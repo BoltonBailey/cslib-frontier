@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Sharing
 public import CslibFrontier.Probability.Product
 
 import CslibFrontier.Tactic.SuppCases
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Fuzzy PSI from VOLE: construction, conditional `L_∞` correctness and sender privacy
@@ -43,12 +44,29 @@ lies in cell `g` and within `L_∞` distance `δ` of `y` (`senderEval_eq_of_mem_
 the semi-honest sender-output model, the receiver's incoming Round-1 view `receiverRound1View` is
 exactly uniform (`fuzzyVOLE_ideal_sender_private`). These are original analyses of a construction
 after [vanBaarsenPu2025], not statements of the paper's theorems; in particular the cell-tagged
-keys and the per-query cell `g` are this formalization's choices.
+keys, the per-query cell `g`, the unhashed affine-linear VOLE-OPRF core (omitting the outer hash
+`H₂` of [RindalSchoppmann2021]), and the unmasked constant-share second-layer encoding are this
+formalization's choices.
 
 ## Scope
 
 Tracked under `#14000`:
 
+* **Unhashed affine-linear VOLE-OPRF core (omitted outer hash `H₂`):** `senderOPRFKey` and
+  `receiverOPRFKeys` call the unhashed linear core `VOLE.PSI.receiverOPRF` and
+  `VOLE.PSI.senderOPRF` rather than an outer-hashed OPRF
+  (`CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed`). Without `H₂` [RindalSchoppmann2021],
+  `receiverOPRFKeys` is affine-linear in `Δ_j`: knowing even one unencoded receiver OPRF key
+  recovers `Δ_j` deterministically from `(P_j, v_j)` (`VOLE.PSI.delta_eq_of_senderOPRF`).
+* **Unmasked constant-share encoding (full-view receiver privacy is false):** `queryDist` encodes
+  the constant `s_j` at all `2 * δ + 1` keys in `receiverOPRFKeys` rather than masking each
+  encoded share with an independent per-key OPRF-derived pad. Together with the omitted outer hash
+  `H₂`, full-view semi-honest receiver privacy cannot hold for `execDist` under `vandermondeOKVS`
+  (witnessed concretely in `QueryView.lean`, where a semi-honest sender given
+  `(e.storeP 0, (e.vole 0).v, e.storeQ 0 0)` separates two non-matching queries with advantage at
+  least `14 / 29` over `ZMod 29`). Informally (not formalized here), even with an ideal outer hash
+  `H₂`, constant-`s_j` polynomial encoding leaks per-coordinate hits through polynomial
+  factorization.
 * **Ideal-VOLE hybrid:** `execDist` draws correlations from `voleIdealDist` rather than a
   concrete VOLE realization.
 * **Execution-dependent second-layer rank (`hQ`):** `senderEval_eq_of_mem_support` and
@@ -62,15 +80,16 @@ Tracked under `#14000`:
   message returned to the receiver, and Round-2 local coins `(shares, storeQ)` omitted from
   `receiverRound1View`).
 * **Caller-supplied cells and deferred properties:** queries take explicit target cells `G` rather
-  than expanding each point automatically via `cellCoverLinf`; out-of-ball uniformity,
-  false-positive bounds, receiver-side view analysis, and general `L_p` distance sharing live in
-  follow-up modules.
+  than expanding each point automatically via `cellCoverLinf`; out-of-ball uniformity and
+  false-positive bounds live in `Soundness.lean`, decoded-table analysis and the full-view privacy
+  counterexample live in `QueryView.lean`, and a hashed/per-key-masked variant for full receiver
+  privacy as well as general `L_p` distance sharing remain deferred under `#14000`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.FuzzyVOLEPSI.CellKey`, `cellKey`, `senderCellKeys`, `coordWindow`:
   first-layer keys and the receiver's coordinate windows.
-* `senderOPRFKey`, `receiverOPRFKeys`: the two parties' VOLE-OPRF keys.
+* `senderOPRFKey`, `receiverOPRFKeys`: the two parties' unhashed linear VOLE-OPRF keys.
 * `FuzzyVOLEExec`, `round1Dist`, `queryDist`, `execDist`: the execution record and its
   distribution.
 * `senderEval`, `matchOutput`, `cellMatches`, `receiverRound1View`: outputs and views.
@@ -143,15 +162,19 @@ section Protocol
 
 variable {R : Type} [CommRing R] {d mP mQ nX nY : ℕ}
 
-/-- The sender's VOLE-OPRF key at point `x` in coordinate `j`. The sender holds `(u_j, v_j)` and
-encodes the store, so it plays the role of `Cslib.Crypto.Protocols.VOLE.PSI.receiverOPRF`. -/
+/-- The sender's unhashed affine-linear VOLE-OPRF key at point `x` in coordinate `j` (omitting
+the outer hash `H₂` of [RindalSchoppmann2021]; compare
+`CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed`). The sender holds `(u_j, v_j)` and encodes the
+store, so it plays the role of `Cslib.Crypto.Protocols.VOLE.PSI.receiverOPRF`. -/
 @[expose] def senderOPRFKey (O_P : LinearOKVS (CellKey d) R mP) (δ : ℕ) (c : VOLECorrelation R mP)
     (x : Fin d → ℤ) (j : Fin d) : R :=
   receiverOPRF O_P c (cellKey δ x j)
 
-/-- The receiver's `2 * δ + 1` VOLE-OPRF keys at cell `g` around the coordinate value `t`. The
-receiver holds `(Δ_j, w_j)` and the masked store, so it plays the role of
-`Cslib.Crypto.Protocols.VOLE.PSI.senderOPRF`. -/
+/-- The receiver's `2 * δ + 1` unhashed affine-linear VOLE-OPRF keys at cell `g` around coordinate
+value `t` (omitting the outer hash `H₂` of [RindalSchoppmann2021]; compare
+`CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed`). The receiver holds `(Δ_j, w_j)` and the masked
+store, so it plays the role of `Cslib.Crypto.Protocols.VOLE.PSI.senderOPRF`. Because `H₂` is
+omitted, any single unencoded key recovers `Δ_j` (`VOLE.PSI.delta_eq_of_senderOPRF`). -/
 @[expose] def receiverOPRFKeys (O_P : LinearOKVS (CellKey d) R mP) (H : CellKey d → R) (δ : ℕ)
     (c : VOLECorrelation R mP) (P : Fin mP → R) (g : Fin d → ℤ) (t : ℤ) : Fin (2 * δ + 1) → R :=
   fun i ↦ senderOPRF O_P H c P ⟨g, coordWindow δ t i⟩
@@ -336,5 +359,34 @@ theorem fuzzyVOLE_ideal_sender_private (O_P : LinearOKVS (CellKey d) R mP) (H : 
   simp only [hinner, PMF.bind_const]
 
 end Properties
+
+/-! ### 4. Boundary witness for unhashed VOLE key recovery -/
+
+section Witness
+
+/-- Negative boundary witness: on the `ZMod 29` polynomial OKVS instance with store `P = ![0, 20]`
+encoding `H k = h k ^ 2` at `⟨0, 0⟩` and `⟨![1, 1], 4⟩`, the unencoded window entry `⟨0, 1⟩`
+(`i = 2` of `coordWindow 1 0`) satisfies `O_P.decode P ⟨0, 1⟩ = 20 ≠ 1 = H ⟨0, 1⟩`, so
+`VOLE.PSI.delta_eq_of_senderOPRF` recovers `c.delta = 7` from `(P, c.v)` and that OPRF key. -/
+private example :
+    letI : Fact (Nat.Prime 29) := ⟨by norm_num⟩
+    let h (p : CellKey 2) : ZMod 29 := ((5 * p.cell 0 + 11 * p.cell 1 + p.coord : ℤ) : ZMod 29)
+    let O_P : LinearOKVS (CellKey 2) (ZMod 29) 2 := ⟨fun p j ↦ h p ^ (j : ℕ)⟩
+    let H : CellKey 2 → ZMod 29 := fun p ↦ h p ^ 2
+    let P : Fin 2 → ZMod 29 := ![0, 20]
+    let c : VOLECorrelation (ZMod 29) 2 := voleSample ![3, 5] ![2, 11] 7
+    O_P.decode P ⟨0, coordWindow 1 0 2⟩ ≠ H ⟨0, coordWindow 1 0 2⟩ ∧
+    (receiverOPRFKeys O_P H 1 c P 0 0 2 - O_P.decode c.v ⟨0, coordWindow 1 0 2⟩) /
+      (O_P.decode P ⟨0, coordWindow 1 0 2⟩ - H ⟨0, coordWindow 1 0 2⟩) = 7 := by
+  intro h O_P H P c
+  have hx : O_P.decode P ⟨0, coordWindow 1 0 2⟩ ≠ H ⟨0, coordWindow 1 0 2⟩ := by
+    dsimp only [O_P, H, h, P]
+    decide
+  have : Fact (Nat.Prime 29) := ⟨by norm_num⟩
+  refine ⟨hx, ?_⟩
+  simpa [c, receiverOPRFKeys, receiverOPRF] using
+    delta_eq_of_senderOPRF O_P H (valid_voleSample ![3, 5] ![2, 11] 7) P hx
+
+end Witness
 
 end Cslib.Crypto.Protocols.FuzzyVOLEPSI
