@@ -28,17 +28,18 @@ Intermediate step toward `#10426` extending
 amplification, exact single-forger reconstruction success probability, threshold-violation breaks,
 concrete `Game.IndistinguishableWithin` / `Game.SuccWithin` security, and asymptotic recovery:
 
-1. **Coalition-size soundness amplification (`icAuth_reconstruct_sound_choose_le`,
+1. **Coalition-size soundness amplification (`icAuthProb_reconstruct_sound_choose_le`,
    `icAuthReconstruct_succWithin_of_card`):**
    Under honest majority `2 * t + 1 ≤ n` and `c = |C| ≤ t`, any corrupt party can obtain at most
    `c` self-votes from `C` and must therefore forge check vectors against at least `t + 1 - c`
    independent honest verifiers in `Cᶜ`. Unioning over `(i, J)` with `i ∈ C` and
    `J ∈ Cᶜ.powersetCard (t + 1 - c)` yields reconstruction failure probability at most
-   `c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)`.
+   `c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)` against any stateful randomized
+   (`ProbComp`) two-round rushing coalition.
    - At `C = ∅`, failure probability is exact `0` (`icAuthReconstruct_succWithin_of_card` at
      `c = 0`).
    - For `1 ≤ c < t`, the error decays exponentially in the honest-vote deficit `t + 1 - c` (versus
-     the worst-case `t * (n - t) / (|F| - 1)` bound of `icAuth_reconstruct_sound_le`).
+     the worst-case `t * (n - t) / (|F| - 1)` bound of `icAuthProb_reconstruct_sound_le`).
    - At `c = t`, it recovers `t * (n - t) / (|F| - 1)`.
 2. **Concrete `Game` packaging and polynomial-party asymptotic soundness:**
    - `icAuthPrivacy_indistinguishableWithin`: exact `0`-error `Game.IndistinguishableWithin` lift
@@ -56,7 +57,7 @@ concrete `Game.IndistinguishableWithin` / `Game.SuccWithin` security, and asympt
      `1 - (1 - (|F| - 1)⁻¹) ^ (n - t)` (refutable against smaller `Game.SuccWithin` bounds via
      `Game.SuccWithin.not_of_lt`). Because only one corrupt party cheats rather than all `t` corrupt
      parties, this single-forger attack leaves a union-bound factor-of-`t` gap relative to
-     `icAuth_reconstruct_sound_le` when `t ≥ 2`, and for `t = 1, n ≥ 3` lies strictly below the
+     `icAuthProb_reconstruct_sound_le` when `t ≥ 2`, and for `t = 1, n ≥ 3` lies strictly below the
      union bound `(n - t) / (|F| - 1)` (for example `7 / 16 < 1 / 2` over `ZMod 5` with `n = 3,
      t = 1`).
    - `succProbability_icAuthReconstructGame_shiftForgeAdv_above_threshold`: for `t + 1 ≤ |C|`,
@@ -70,15 +71,17 @@ concrete `Game.IndistinguishableWithin` / `Game.SuccWithin` security, and asympt
 
 ## Scope
 
-Inherits the honest-dealer, synchronous broadcast opening model of
+Inherits the honest-dealer, synchronous two-round broadcast reconstruction model of
 `CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir.lean` (the honest-dealer step toward
-`#10426`, not full Rabin–Ben-Or WSS/VSS or interactive dealer verification). Security is
-information-theoretic under static corruption (`corrupt κ`), with **deterministic** rushing active
-strategies `ICAuthActiveAdversary.adv κ : ICAuthAdversary (F κ) (n κ) (corrupt κ)` (unlike
-the probabilistic view distinguishers `ICAuthPrivacyAdversary.dist : ... → ProbComp Bool`).
-`icAuthPrivacyGame`, `icAuthReconstructGame`, and `icAuthPrivacyReconstructAdv` are
-`noncomputable`, and `icAuthReconstruct_indistinguishable_of_poly` / `Game.SuccWithin` carry no
-computational hardness assumptions or running-time certificates.
+`#10426`, not full Rabin-Ben-Or WSS/VSS or interactive dealer verification). Security is
+information-theoretic under static corruption (`corrupt κ`), with stateful randomized (`ProbComp`)
+two-round rushing active strategies
+`ICAuthActiveAdversary.adv κ : ICAuthProbAdversary (F κ) (n κ) (corrupt κ)` (matching the
+probabilistic view distinguishers `ICAuthPrivacyAdversary.dist : ... → ProbComp Bool`;
+deterministic two-round rushing `ICAuthAdversary` strategies embed via
+`ICAuthAdversary.toProbAdversary`). `icAuthPrivacyGame`, `icAuthReconstructGame`, and
+`icAuthPrivacyReconstructAdv` are `noncomputable`, and `icAuthReconstruct_indistinguishable_of_poly`
+/ `Game.SuccWithin` carry no computational hardness assumptions or running-time certificates.
 
 ## Main definitions
 
@@ -87,7 +90,8 @@ computational hardness assumptions or running-time certificates.
   coalition-view distinguishing game.
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.ICAuthActiveAdversary`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthReconstructGame`: concrete active
-  reconstruction-failure game against deterministic rushing `ICAuthAdversary` strategies.
+  reconstruction-failure game against stateful randomized (`ProbComp`) two-round rushing
+  `ICAuthProbAdversary` strategies.
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthShiftForgeAdv`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthActiveShiftForgeAdv`: explicit shift
   forgery adversary used for both honest-majority single-forger success probability and `t + 1`
@@ -99,7 +103,8 @@ computational hardness assumptions or running-time certificates.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_reconstruct_sound_choose_le`,
+* `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProbAuth_reconstruct_sound_choose_le`,
+  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProb_reconstruct_sound_choose_le`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthReconstruct_succWithin_of_card`:
   honest-verifier threshold amplification bound
   `c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)` (vanishing at `c = 0`).
@@ -137,131 +142,123 @@ open scoped ENNReal NNReal
 
 section Amplification
 
-private lemma exists_corrupt_forgery_subset_of_reconstruct_ne {F : Type} [Field F] [DecidableEq F]
+private lemma exists_corrupt_forgery_subset_with_of_reconstruct_ne
+    {F : Type} [Field F] [DecidableEq F]
     {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
     (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
-    (adv : ICAuthAdversary F n C) (r : Shamir.Randomness params) (s : F)
+    (r : Shamir.Randomness params) (s : F)
     (y : Fin n → Fin n → F) (b : Fin n × Fin n → Fˣ)
-    (hne : icAuthReconstruct params
-        (icAuthVotes C adv (icAuthStateOf (Shamir.share params r s) y b))
-        (icAuthOpenSigs C adv (icAuthStateOf (Shamir.share params r s) y b)) ≠ s) :
-    ∃ i ∈ C, ∃ J ∈ Cᶜ.powersetCard (params.threshold + 1 - C.card),
+    (cSigs : (i : C) → ICSignature.BatchSignature F n) (cVotes : (j : C) → Fin n → Bool)
+    (hne :
       let st := icAuthStateOf (Shamir.share params r s) y b
-      let oS := icAuthOpenSigs C adv st
+      let oS := icAuthOpenSigsWith C st cSigs
+      icAuthReconstruct params (icAuthVotesWith C st oS cVotes) oS ≠ s) :
+    let st := icAuthStateOf (Shamir.share params r s) y b
+    let oS := icAuthOpenSigsWith C st cSigs
+    ∃ i ∈ C, ∃ J ∈ Cᶜ.powersetCard (params.threshold + 1 - C.card),
       (oS i).val ≠ Shamir.share params r s i ∧
         ∀ j ∈ J, (st.checks i j).Verify ⟨(oS i).val, (oS i).masks j⟩ := by
-  let votes := icAuthVotes C adv (icAuthStateOf (Shamir.share params r s) y b)
+  intro st oS
   obtain ⟨i, hiA, hiC, hiNe⟩ :=
-    icAuth_accepted_forgery_of_ne params h2t C hC adv r s y b hne
-  let honVotes := Finset.univ.filter fun j => j ∉ C ∧ votes j i = true
-  have hacc : params.threshold + 1 ≤ (Finset.univ.filter fun j => votes j i = true).card := by
-    simpa [icAuthAccepted] using (Finset.mem_filter.mp hiA).2
+    icAuth_accepted_forgery_with_of_ne params h2t C hC r s y b cSigs cVotes hne
+  let honVotes := Cᶜ.filter fun j => (st.checks i j).Verify ⟨(oS i).val, (oS i).masks j⟩
   have hle : params.threshold + 1 - C.card ≤ honVotes.card := by
-    finset_card [show Finset.univ.filter (fun j => votes j i = true) ⊆ C ∪ honVotes from
-      fun j hj => if hjC : j ∈ C then Finset.mem_union_left _ hjC else Finset.mem_union_right _
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hjC, (Finset.mem_filter.mp hj).2⟩), hacc]
+    finset_card [show Finset.univ.filter (fun j => icAuthVotesWith C st oS cVotes j i = true) ⊆
+        C ∪ honVotes from fun j hj => if hjC : j ∈ C then Finset.mem_union_left _ hjC else
+          Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_compl.mpr hjC, by
+            simpa [icAuthVotesWith, icAuthHonestVotes, hjC] using (Finset.mem_filter.mp hj).2⟩),
+      of_decide_eq_true (Finset.mem_filter.mp hiA).2]
   obtain ⟨J, hJsub, hJcard⟩ := Finset.exists_subset_card_eq hle
-  exact ⟨i, hiC, J, Finset.mem_powersetCard.mpr ⟨fun j hj =>
-    Finset.mem_compl.mpr (Finset.mem_filter.mp (hJsub hj)).2.1, hJcard⟩, hiNe, fun j hj => by
-    have hjv := (Finset.mem_filter.mp (hJsub hj)).2
-    simpa [votes, icAuthVotes, hjv.1] using hjv.2⟩
+  exact ⟨i, hiC, J, Finset.mem_powersetCard.mpr ⟨hJsub.trans (Finset.filter_subset _ _), hJcard⟩,
+    hiNe, fun j hj => (Finset.mem_filter.mp (hJsub hj)).2⟩
 
-private lemma icAuth_auth_reconstruct_sound_choose_ennreal_le
+/-- **Fixed-Randomness Honest-Verifier Threshold Amplification (`ProbComp` two-round rushing,
+`2t + 1 ≤ n`, `|C| ≤ t`):** on any fixed Shamir randomness `r` and secret `s`, any stateful
+randomized (`ProbComp`) two-round rushing coalition `C` of size `c ≤ t` causes reconstruction
+failure in `icAuthProbAuthRun` with probability at most
+`c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)`. -/
+theorem icAuthProbAuth_reconstruct_sound_choose_le
     {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
     (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
-    (adv : ICAuthAdversary F n C) (r : Shamir.Randomness params) (s : F) :
-    (icAuthAuthRun params C adv r s).toOuterMeasure {s' | s' ≠ s} ≤
-      ((C.card * (n - C.card).choose (params.threshold + 1 - C.card) : ℕ) : ℝ≥0∞) *
-        (((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹) ^ (params.threshold + 1 - C.card) := by
+    (adv : ICAuthProbAdversary F n C) (r : Shamir.Randomness params) (s : F) :
+    ((icAuthProbAuthRun params C adv r s).toOuterMeasure {s' | s' ≠ s}).toReal ≤
+      ((C.card * (n - C.card).choose (params.threshold + 1 - C.card) : ℕ) : ℝ) /
+        ((Fintype.card F : ℝ) - 1) ^ (params.threshold + 1 - C.card) := by
   classical
   let k := params.threshold + 1 - C.card
   let sh := Shamir.share params r s
-  let badSub (y : Fin n → Fin n → F) (iJ : Fin n × Finset (Fin n)) : Set (Fin n × Fin n → Fˣ) :=
-    {b | let st := icAuthStateOf sh y b; let oS := icAuthOpenSigs C adv st
-         (oS iJ.1).val ≠ sh iJ.1 ∧
-           ∀ j ∈ iJ.2, (st.checks iJ.1 j).Verify ⟨(oS iJ.1).val, (oS iJ.1).masks j⟩}
-  rw [icAuthAuthRun, icAuthVectors, PMF.map_comp, PMF.toOuterMeasure_map_apply,
-    ← Probability.PMF.uniformOfFintype_prod]
-  refine PMF.toOuterMeasure_bind_le _ _ _ fun y => ?_
-  rw [PMF.toOuterMeasure_map_apply]
-  refine ((PMF.uniformOfFintype _).toOuterMeasure.mono fun b hb => ?_).trans
-    ((MeasureTheory.measure_biUnion_finset_le
-      (μ := (PMF.uniformOfFintype (Fin n × Fin n → Fˣ)).toOuterMeasure)
-      (C ×ˢ Cᶜ.powersetCard k) (badSub y)).trans
-      ((Finset.sum_le_card_nsmul _ _ ((((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹) ^ k)
-        fun iJ hiJ => ?_).trans_eq ?_))
-  · obtain ⟨i, hiC, J, hJ, h1, h2⟩ :=
-      exists_corrupt_forgery_subset_of_reconstruct_ne params h2t C hC adv r s y b hb
-    exact Set.mem_biUnion (x := (i, J)) (Finset.mem_product.mpr ⟨hiC, hJ⟩) ⟨h1, h2⟩
-  · rcases Finset.mem_product.mp hiJ with ⟨hiC, hJ⟩
-    rcases Finset.mem_powersetCard.mp hJ with ⟨hJsub, hJcard⟩
-    let S : Finset (Fin n × Fin n) := {iJ.1} ×ˢ iJ.2
-    let e := (Equiv.piEquivPiSubtypeProd (fun p => p ∈ S) (fun _ => Fˣ)).trans
-      (Equiv.prodComm _ _)
-    refine (Probability.PMF.toOuterMeasure_uniformOfFintype_cond_le e (fun _ => True)
-      (· ∈ badSub y iJ) (p_top := 0)
-      (p_bot := (((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹) ^ k) (by simp) fun bOut _ => ?_).trans_eq
-      (zero_add _)
-    refine (Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton
-      fun b₁ hb₁ b₂ hb₂ => ?_).trans_eq (by
-        rw [Fintype.card_fun, Fintype.card_coe, Fintype.card_units, Finset.card_product,
-          Finset.card_singleton, one_mul, hJcard, Nat.cast_pow, ENNReal.inv_pow])
-    have hbEq {bA bB : S → Fˣ} (hS : ∀ p ∈ S, e.symm (bOut, bA) p = e.symm (bOut, bB) p) :
-        bA = bB :=
-      funext fun p => by
-        simpa [e, Equiv.piEquivPiSubtypeProd, p.property] using hS p.val p.property
-    have hview : icAuthViewOf C (icAuthStateOf sh y (e.symm (bOut, b₁))) =
-        icAuthViewOf C (icAuthStateOf sh y (e.symm (bOut, b₂))) := by
-      refine ICAuthCoalitionView.ext rfl (funext fun p => funext fun ⟨j, hj⟩ => ?_)
-      have hpS : (p, j) ∉ S := fun hmem =>
-        Finset.mem_compl.mp (hJsub (Finset.mem_product.mp hmem).2) hj
-      simp [icAuthViewOf, icAuthStateOf, e, Equiv.piEquivPiSubtypeProd, hpS]
-    have hoS : icAuthOpenSigs C adv (icAuthStateOf sh y (e.symm (bOut, b₁))) iJ.1 =
-        icAuthOpenSigs C adv (icAuthStateOf sh y (e.symm (bOut, b₂))) iJ.1 := by
-      simp only [icAuthOpenSigs, hiC, ↓reduceDIte, hview]
-      rfl
-    refine hbEq fun ⟨p, j⟩ hpS => ?_
-    rcases Finset.mem_product.mp hpS with ⟨hp, hj⟩
-    rcases Finset.mem_singleton.mp hp with rfl
-    exact ICSignature.verify_forge_subsingleton ⟨sh iJ.1, y iJ.1 j⟩
-      ⟨(icAuthOpenSigs C adv (icAuthStateOf sh y (e.symm (bOut, b₁))) iJ.1).val,
-        (icAuthOpenSigs C adv (icAuthStateOf sh y (e.symm (bOut, b₁))) iJ.1).masks j⟩
-      hb₁.1 (by simpa [icAuthStateOf] using hb₁.2 j hj)
-      (by have hb2' := hb₂.2 j hj; rw [← hoS] at hb2'; simpa [icAuthStateOf] using hb2')
-  · rw [nsmul_eq_mul, Finset.card_product, Finset.card_powersetCard, Finset.card_compl,
-      Fintype.card_fin, Nat.cast_mul]
-
-/-- **Honest-Verifier Threshold Amplification (`2t + 1 ≤ n`, `|C| ≤ t`):** any coalition `C`
-of size `c ≤ t` can supply at most `c` self-votes, so a corrupt opening must simultaneously
-deceive `t + 1 - c` independent honest verifiers in `Cᶜ`. Reconstruction therefore fails with
-probability at most `c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)`, giving exact `0`
-when `C = ∅` and exponential decay in `t + 1 - c` when `c < t`. -/
-theorem icAuth_reconstruct_sound_choose_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
-    (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
-    (adv : ICAuthAdversary F n C) (s : F) :
-    ((icAuthRun params C adv s).toOuterMeasure {s' | s' ≠ s}).toReal ≤
-      ((C.card * (n - C.card).choose (params.threshold + 1 - C.card) : ℕ) : ℝ) /
-        ((Fintype.card F : ℝ) - 1) ^ (params.threshold + 1 - C.card) := by
   have h1 : 1 < Fintype.card F := Fintype.one_lt_card_iff.mpr ⟨0, 1, zero_ne_one⟩
-  have hrun : icAuthRun params C adv s =
-      (PMF.uniformOfFintype (Shamir.Randomness params)).bind fun r =>
-        icAuthAuthRun params C adv r s := by
-    rw [icAuthRun, icAuthShare, PMF.map_bind]
-    rfl
+  let badSub (y : Fin n → Fin n → F) (oS : Fin n → ICSignature.BatchSignature F n)
+      (iJ : Fin n × Finset (Fin n)) : Set (Fin n × Fin n → Fˣ) :=
+    {b | (oS iJ.1).val ≠ sh iJ.1 ∧ ∀ j ∈ iJ.2,
+      ((icAuthStateOf sh y b).checks iJ.1 j).Verify ⟨(oS iJ.1).val, (oS iJ.1).masks j⟩}
+  let Bad (y : Fin n → Fin n → F) (oS : Fin n → ICSignature.BatchSignature F n) :=
+    ⋃ iJ ∈ C ×ˢ Cᶜ.powersetCard k, badSub y oS iJ
+  refine icAuthProbAuthRun_ne_le_of_honestKeyEvent params C adv r s Bad
+    (fun y oS {b₁ b₂} hEq => by
+      simp only [Bad, Set.mem_iUnion₂, Finset.mem_product, badSub, Set.mem_ofPred_eq]
+      exact exists_congr fun iJ => exists_congr fun hiJ => and_congr_right' <|
+        forall_congr' fun j => imp_congr_right fun hj => by
+          simp [icAuthStateOf, hEq (iJ.1, j)
+            (Finset.mem_compl.mp ((Finset.mem_powersetCard.mp hiJ.2).1 hj))])
+    (fun y b cSigs cVotes hfail =>
+      let ⟨i, hiC, J, hJ, h1', h2'⟩ := exists_corrupt_forgery_subset_with_of_reconstruct_ne params
+        h2t C hC r s y b cSigs cVotes hfail
+      Set.mem_biUnion (x := (i, J)) (Finset.mem_product.mpr ⟨hiC, hJ⟩) ⟨h1', h2'⟩) fun y oS => ?_
   have hinvTop : ((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ :=
     ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (by omega))
-  have hbound : (icAuthRun params C adv s).toOuterMeasure {s' | s' ≠ s} ≤
-      ((C.card * (n - C.card).choose (params.threshold + 1 - C.card) : ℕ) : ℝ≥0∞) *
-        (((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹) ^ (params.threshold + 1 - C.card) := by
-    rw [hrun]
-    exact PMF.toOuterMeasure_bind_le _ _ _ fun r =>
-      icAuth_auth_reconstruct_sound_choose_ennreal_le params h2t C hC adv r s
-  have hcast : ((Fintype.card F - 1 : ℕ) : ℝ) = (Fintype.card F : ℝ) - 1 := by
-    rw [Nat.cast_sub (le_of_lt h1), Nat.cast_one]
-  rw [div_eq_mul_inv, ← inv_pow, ← hcast]
-  ennreal_to_real using hbound
+  have hle : (PMF.uniformOfFintype (Fin n × Fin n → Fˣ)).toOuterMeasure (Bad y oS) ≤
+      ((C.card * (n - C.card).choose k : ℕ) : ℝ≥0∞) *
+        (((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹) ^ k := by
+    refine (MeasureTheory.measure_biUnion_finset_le
+      (μ := (PMF.uniformOfFintype (Fin n × Fin n → Fˣ)).toOuterMeasure) (C ×ˢ Cᶜ.powersetCard k)
+      (badSub y oS)).trans ((Finset.sum_le_card_nsmul _ _
+        ((((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹) ^ k) fun iJ hiJ => ?_).trans_eq ?_)
+    · rcases Finset.mem_powersetCard.mp (Finset.mem_product.mp hiJ).2 with ⟨_, hJcard⟩
+      let e := (Equiv.piEquivPiSubtypeProd (· ∈ ({iJ.1} ×ˢ iJ.2 : Finset _)) (fun _ => Fˣ)).trans
+        (Equiv.prodComm _ _)
+      refine (Probability.PMF.toOuterMeasure_uniformOfFintype_cond_le e (fun _ => True)
+        (· ∈ badSub y oS iJ) (p_top := 0) (p_bot := (((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹) ^ k)
+        (by simp) fun bOut _ => ?_).trans_eq (zero_add _)
+      refine (Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton
+        fun b₁ hb₁ b₂ hb₂ => funext fun ⟨⟨p, j⟩, hpS⟩ => ?_).trans_eq (by
+          rw [Fintype.card_fun, Fintype.card_coe, Fintype.card_units, Finset.card_product,
+            Finset.card_singleton, one_mul, hJcard, Nat.cast_pow, ENNReal.inv_pow])
+      rcases Finset.mem_product.mp hpS with ⟨hp, hj⟩
+      rcases Finset.mem_singleton.mp hp with rfl
+      have hv := ICSignature.verify_forge_subsingleton ⟨sh iJ.1, y iJ.1 j⟩
+        ⟨(oS iJ.1).val, (oS iJ.1).masks j⟩ hb₁.1 (by simpa [icAuthStateOf] using hb₁.2 j hj)
+        (by simpa [icAuthStateOf] using hb₂.2 j hj)
+      simpa [e, Equiv.piEquivPiSubtypeProd, hpS, hj] using hv
+    · rw [nsmul_eq_mul, Finset.card_product, Finset.card_powersetCard, Finset.card_compl,
+        Fintype.card_fin, Nat.cast_mul]
+  rw [div_eq_mul_inv, ← inv_pow, ← Nat.cast_one (R := ℝ), ← Nat.cast_sub (le_of_lt h1)]
+  ennreal_to_real using hle
+
+/-- **Honest-Verifier Threshold Amplification (`ProbComp` two-round rushing, `2t + 1 ≤ n`,
+`|C| ≤ t`):** any stateful randomized (`ProbComp`) two-round rushing coalition `C` of size `c ≤ t`
+can supply at most `c` self-votes, so a corrupt opening must simultaneously deceive `t + 1 - c`
+independent honest verifiers in `Cᶜ`. Reconstruction in `icAuthProbRun` therefore fails with
+probability at most `c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)`, giving exact `0`
+when `C = ∅` and exponential decay in `t + 1 - c` when `c < t`. -/
+theorem icAuthProb_reconstruct_sound_choose_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
+    (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
+    (adv : ICAuthProbAdversary F n C) (s : F) :
+    ((icAuthProbRun params C adv s).toOuterMeasure {s' | s' ≠ s}).toReal ≤
+      ((C.card * (n - C.card).choose (params.threshold + 1 - C.card) : ℕ) : ℝ) /
+        ((Fintype.card F : ℝ) - 1) ^ (params.threshold + 1 - C.card) := by
+  have h1R : (1 : ℝ) < Fintype.card F := by
+    exact_mod_cast Fintype.one_lt_card_iff.mpr ⟨(0 : F), 1, zero_ne_one⟩
+  have hq : 0 ≤ ((C.card * (n - C.card).choose (params.threshold + 1 - C.card) : ℕ) : ℝ) /
+      ((Fintype.card F : ℝ) - 1) ^ (params.threshold + 1 - C.card) :=
+    div_nonneg (Nat.cast_nonneg _) (pow_nonneg (by linarith) _)
+  rw [icAuthProbRun, icAuthShare, PMF.bind_bind]
+  exact (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hq).mp
+    (PMF.toOuterMeasure_bind_le _ _ _ fun r =>
+      (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hq).mpr
+        (icAuthProbAuth_reconstruct_sound_choose_le params h2t C hC adv r s))
 
 end Amplification
 
@@ -287,18 +284,19 @@ of `icAuthShare (params κ) (s κ)`. -/
     (adversary.dist κ (icAuthViewOf (adversary.corrupt κ) st)).eval
 
 /-- Active reconstruction adversary specifying a static corrupt coalition `corrupt κ` and a
-deterministic rushing `ICAuthAdversary`. -/
+stateful randomized (`ProbComp`) two-round rushing `ICAuthProbAdversary`. -/
 @[ext] structure ICAuthActiveAdversary (F : ℕ → Type) (n : ℕ → ℕ) where
   /-- Corrupt party indices at parameter `κ`. -/
   corrupt : ∀ κ, Finset (Fin (n κ))
-  /-- Deterministic rushing active reconstruction strategy. -/
-  adv : ∀ κ, ICAuthAdversary (F κ) (n κ) (corrupt κ)
+  /-- Stateful randomized (`ProbComp`) two-round rushing active reconstruction strategy. -/
+  adv : ∀ κ, ICAuthProbAdversary (F κ) (n κ) (corrupt κ)
 
-/-- Concrete reconstruction-failure game checking whether `icAuthRun` outputs a value `s' ≠ s κ`. -/
+/-- Concrete reconstruction-failure game checking whether `icAuthProbRun` outputs a value
+`s' ≠ s κ`. -/
 @[expose] noncomputable def icAuthReconstructGame
     (params : ∀ κ, Shamir.Params (F κ) (Fin (n κ)))
     (s : ∀ κ, F κ) (adversary : ICAuthActiveAdversary F n) (κ : ℕ) : Game :=
-  (icAuthRun (params κ) (adversary.corrupt κ) (adversary.adv κ) (s κ)).map fun s' =>
+  (icAuthProbRun (params κ) (adversary.corrupt κ) (adversary.adv κ) (s κ)).map fun s' =>
     decide (s' ≠ s κ)
 
 private lemma succProbability_ne_le_of_toReal_le {α : Type*} [DecidableEq α]
@@ -330,9 +328,11 @@ theorem icAuthPrivacy_indistinguishableWithin {Resource : Type*}
   rw [hmap s₀, hmap s₁, hpriv]
   simp
 
-/-- **Concrete honest-verifier threshold soundness (`|corrupt| = c κ`):** for arbitrary `{Resource,
-Within}` enforcing `(adv.corrupt κ).card = c κ`, reconstruction failure has `Game.SuccWithin`
-bound `c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)` (vanishing at `c = 0`). -/
+/-- **Concrete honest-verifier threshold soundness (`|corrupt| = c κ`, stateful `ProbComp`
+two-round rushing):** for arbitrary `{Resource, Within}` enforcing `(adv.corrupt κ).card = c κ`
+over static coalitions of stateful randomized (`ProbComp`) two-round rushing `ICAuthProbAdversary`
+strategies, reconstruction failure has `Game.SuccWithin` bound
+`c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)` (vanishing at `c = 0`). -/
 theorem icAuthReconstruct_succWithin_of_card {Resource : Type*}
     (params : ∀ κ, Shamir.Params (F κ) (Fin (n κ)))
     (Within : ℕ → Resource → ICAuthActiveAdversary F n → Prop)
@@ -346,15 +346,17 @@ theorem icAuthReconstruct_succWithin_of_card {Resource : Type*}
           ((Fintype.card (F κ) : ℝ≥0) - 1) ^ ((params κ).threshold + 1 - c κ)) := by
   intro κ r adv hw
   have hcard : (adv.corrupt κ).card = c κ := hC κ r adv hw
-  have hreal := icAuth_reconstruct_sound_choose_le (params κ) (h2t κ) (adv.corrupt κ)
+  have hreal := icAuthProb_reconstruct_sound_choose_le (params κ) (h2t κ) (adv.corrupt κ)
     (hcard.le.trans (hc κ)) (adv.adv κ) (s κ)
   rw [hcard] at hreal
   refine succProbability_ne_le_of_toReal_le _ (s κ) ?_
   have h1 : 1 ≤ Fintype.card (F κ) := Fintype.card_pos
   simpa [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_sub, h1] using hreal
 
-/-- **Concrete robust reconstruction soundness (`|corrupt| ≤ t`):** over arbitrary `{Resource,
-Within}` enforcing `(adv.corrupt κ).card ≤ (params κ).threshold`, reconstruction fails with
+/-- **Concrete robust reconstruction soundness (`|corrupt| ≤ t`, stateful `ProbComp` two-round
+rushing):** over arbitrary `{Resource, Within}` enforcing
+`(adv.corrupt κ).card ≤ (params κ).threshold` against static coalitions of stateful randomized
+(`ProbComp`) two-round rushing `ICAuthProbAdversary` strategies, reconstruction fails with
 probability at most `t * (n - t) / (|F| - 1)`. -/
 theorem icAuthReconstruct_succWithin {Resource : Type*}
     (params : ∀ κ, Shamir.Params (F κ) (Fin (n κ)))
@@ -369,14 +371,15 @@ theorem icAuthReconstruct_succWithin {Resource : Type*}
   refine succProbability_ne_le_of_toReal_le _ (s κ) ?_
   rw [NNReal.coe_div, NNReal.coe_sub (by exact_mod_cast Fintype.card_pos (α := F κ)),
     NNReal.coe_natCast, NNReal.coe_natCast, NNReal.coe_one]
-  exact icAuth_reconstruct_sound_le (params κ) (h2t κ) (adv.corrupt κ) (hC κ r adv hw)
+  exact icAuthProb_reconstruct_sound_le (params κ) (h2t κ) (adv.corrupt κ) (hC κ r adv hw)
     (adv.adv κ) (s κ)
 
 /-- **Asymptotic reconstruction soundness (`Negligible` failure):** whenever honest majority holds
 (`2 * t + 1 ≤ n`), party count `n` is `PolynomiallyBounded`, and `(|F| - 1)⁻¹` is `Negligible`,
 `icAuthReconstructGame` (which is `noncomputable`, with no running-time certificates) is
 asymptotically `Game.Indistinguishable` from `PMF.pure false` against all static coalitions of
-deterministic rushing `ICAuthAdversary` strategies eventually satisfying `|corrupt κ| ≤ t κ`. -/
+stateful randomized (`ProbComp`) two-round rushing `ICAuthProbAdversary` strategies eventually
+satisfying `|corrupt κ| ≤ t κ`. -/
 theorem icAuthReconstruct_indistinguishable_of_poly
     (params : ∀ κ, Shamir.Params (F κ) (Fin (n κ)))
     (h2t : ∀ κ, 2 * (params κ).threshold + 1 ≤ n κ)
@@ -428,23 +431,28 @@ and `-1` to every verification mask while all corrupt verifiers vote `true`. -/
   forgeSigs view _ i :=
     if i.val = i₀ then ⟨(view.sigs i).val + 1, fun j => (view.sigs i).masks j - 1⟩
     else view.sigs i
-  forgeVotes _ _ _ _ := true
+  forgeVotes _ _ _ _ _ := true
 
 /-- Active family wrapper around `icAuthShiftForgeAdv`. -/
 @[expose] def icAuthActiveShiftForgeAdv {F : ℕ → Type} {n : ℕ → ℕ}
     [∀ κ, Add (F κ)] [∀ κ, Sub (F κ)] [∀ κ, One (F κ)]
     (C : ∀ κ, Finset (Fin (n κ))) (i₀ : ∀ κ, Fin (n κ)) : ICAuthActiveAdversary F n where
   corrupt := C
-  adv κ := icAuthShiftForgeAdv (C κ) (i₀ κ)
+  adv κ := (icAuthShiftForgeAdv (C κ) (i₀ κ)).toProbAdversary
+
+/-- Explicit deterministic abstention `ICAuthAdversary`: all corrupt parties open honestly but vote
+`false` for every party. -/
+@[expose] def icAuthAbstainDetAdv {F : Type} {n : ℕ} (C : Finset (Fin n)) :
+    ICAuthAdversary F n C where
+  forgeSigs view _ i := view.sigs i
+  forgeVotes _ _ _ _ _ := false
 
 /-- Explicit abstention `ICAuthActiveAdversary`: all corrupt parties open honestly but vote
 `false` for every party. -/
 @[expose] def icAuthAbstainAdv {F : ℕ → Type} {n : ℕ → ℕ}
     (C : ∀ κ, Finset (Fin (n κ))) : ICAuthActiveAdversary F n where
   corrupt := C
-  adv _ :=
-    { forgeSigs := fun view _ i => view.sigs i
-      forgeVotes := fun _ _ _ _ => false }
+  adv κ := (icAuthAbstainDetAdv (C κ)).toProbAdversary
 
 /-- Coalition Lagrange reconstruction distinguisher testing whether `C`'s Shamir shares
 reconstruct `s₀ κ`. -/
@@ -462,7 +470,8 @@ private lemma icAuthOpenSigs_shiftForgeAdv {F : Type} [Field F] {n : ℕ}
     (icAuthOpenSigs C (icAuthShiftForgeAdv C i₀) (icAuthStateOf sh y b) k).val =
       sh k + if k = i₀ then 1 else 0 := by
   by_cases hki₀ : k = i₀ <;> by_cases hkC : k ∈ C <;>
-    simp [icAuthOpenSigs, icAuthShiftForgeAdv, icAuthViewOf, icAuthStateOf, hi₀, hkC, hki₀]
+    simp [icAuthOpenSigs, icAuthOpenSigsWith, icAuthShiftForgeAdv, icAuthViewOf, icAuthStateOf,
+      hi₀, hkC, hki₀]
 
 private lemma icAuthShiftForgeAdv_votes_i₀_iff {F : Type} [Field F] [DecidableEq F]
     {n : ℕ} (C : Finset (Fin n)) {i₀ : Fin n} (hi₀ : i₀ ∈ C)
@@ -470,14 +479,15 @@ private lemma icAuthShiftForgeAdv_votes_i₀_iff {F : Type} [Field F] [Decidable
     icAuthVotes C (icAuthShiftForgeAdv C i₀) (icAuthStateOf sh y b) j i₀ = true ↔
       j ∈ C ∨ (j ∉ C ∧ b (i₀, j) = 1) := by
   by_cases hj : j ∈ C
-  · simp [icAuthVotes, icAuthShiftForgeAdv, hj]
+  · simp [icAuthVotes, icAuthVotesWith, icAuthShiftForgeAdv, hj]
   · simp only [hj, false_or]
     have heq : (sh i₀ + 1 + (y i₀ j - 1) * (b (i₀, j) : F) =
         sh i₀ + y i₀ j * (b (i₀, j) : F)) ↔ b (i₀, j) = 1 := by
       rw [← Units.val_inj, Units.val_one]
       exact ⟨fun h => (sub_eq_zero.mp (by linear_combination h)).symm, fun h => by rw [h]; ring⟩
-    simpa [icAuthVotes, icAuthOpenSigs, icAuthShiftForgeAdv, icAuthViewOf,
-      icAuthStateOf, ICSignature.CheckVec.Verify, hj, hi₀] using heq
+    simpa [icAuthVotes, icAuthVotesWith, icAuthHonestVotes, icAuthOpenSigs, icAuthOpenSigsWith,
+      icAuthShiftForgeAdv, icAuthViewOf, icAuthStateOf, ICSignature.CheckVec.Verify, hj, hi₀]
+      using heq
 
 private lemma icAuthShiftForgeAdv_reconstruct_ne_iff {F : Type} [Field F] [DecidableEq F]
     {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
@@ -500,7 +510,8 @@ private lemma icAuthShiftForgeAdv_reconstruct_ne_iff {F : Type} [Field F] [Decid
       exact hneVal (by simp [icAuthOpenSigs_shiftForgeAdv C i₀ _ y b hi₀ i, Ne.symm hi])
     rcases rfl_i with rfl
     have hv : votes j i₀ = true := by
-      simpa [votes, icAuthVotes, Finset.mem_compl.mp hj] using hverify
+      simpa [votes, icAuthVotes, icAuthVotesWith, icAuthHonestVotes, Finset.mem_compl.mp hj]
+        using hverify
     exact ⟨j, hj, ((hvotes j).mp hv).resolve_left (Finset.mem_compl.mp hj) |>.2⟩
   · rintro ⟨j₀, hj₀, hb1⟩
     have hsub : insert j₀ C ⊆ Finset.univ.filter fun j => votes j i₀ = true := fun j hj =>
@@ -550,7 +561,7 @@ theorem succProbability_icAuthReconstructGame_shiftForgeAdv
       rw [NNReal.coe_sub (by exact_mod_cast h1lt.le), NNReal.coe_natCast,
         NNReal.coe_natCast, Nat.cast_sub h1lt.le, Nat.cast_one, NNReal.coe_one]))
   dsimp only [icAuthReconstructGame, icAuthActiveShiftForgeAdv]
-  rw [icAuthRun, icAuthShare, PMF.map_comp, PMF.map_bind]
+  rw [icAuthProbRun_toProbAdversary, icAuthRun, icAuthShare, PMF.map_comp, PMF.map_bind]
   refine Game.succProbability_bind_eq_of_support _ fun r _ => ?_
   rw [icAuthVectors, PMF.map_comp, ← Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
   refine Game.succProbability_bind_eq_of_support _ fun y _ => ?_
@@ -586,7 +597,8 @@ theorem succProbability_icAuthReconstructGame_shiftForgeAdv_above_threshold
     Game.succProbability
         (icAuthReconstructGame params s (icAuthActiveShiftForgeAdv C i₀) κ₀) = 1 := by
   dsimp only [icAuthReconstructGame, icAuthActiveShiftForgeAdv]
-  rw [Game.succProbability_eq_one_iff, Probability.PMF.map_eq_pure_iff]
+  rw [icAuthProbRun_toProbAdversary, Game.succProbability_eq_one_iff,
+    Probability.PMF.map_eq_pure_iff]
   intro s' hs'
   supp_cases hs' [icAuthRun, icAuthShare, icAuthVectors] with ⟨_, ⟨r, ⟨y, b⟩, rfl⟩, rfl⟩
   let st := icAuthStateOf (Shamir.share (params κ₀) r (s κ₀)) y b
@@ -596,7 +608,7 @@ theorem succProbability_icAuthReconstructGame_shiftForgeAdv_above_threshold
     simp only [icAuthAccepted, decide_eq_true_eq]
     have hsub : C κ₀ ⊆ Finset.univ.filter fun j => votes j i = true := fun j hj =>
       Finset.mem_filter.mpr ⟨Finset.mem_univ j, by
-        simp [votes, icAuthVotes, icAuthShiftForgeAdv, hj]⟩
+        simp [votes, icAuthVotes, icAuthVotesWith, icAuthShiftForgeAdv, hj]⟩
     exact hC.trans (Finset.card_le_card hsub)
   have hauth : Shamir.authorized (params κ₀) (icAuthAcceptedSet (params κ₀) votes) := by
     rw [Finset.eq_univ_iff_forall.mpr hacc]
@@ -616,11 +628,12 @@ theorem succProbability_icAuthReconstructGame_abstainAdv
     (hnohm : n κ₀ ≤ (C κ₀).card + (params κ₀).threshold) (hs : s κ₀ ≠ 0) :
     Game.succProbability (icAuthReconstructGame params s (icAuthAbstainAdv C) κ₀) = 1 := by
   dsimp only [icAuthReconstructGame, icAuthAbstainAdv]
-  rw [Game.succProbability_eq_one_iff, Probability.PMF.map_eq_pure_iff]
+  rw [icAuthProbRun_toProbAdversary, Game.succProbability_eq_one_iff,
+    Probability.PMF.map_eq_pure_iff]
   intro s' hs'
   supp_cases hs' [icAuthRun, icAuthShare, icAuthVectors] with ⟨_, ⟨r, ⟨y, b⟩, rfl⟩, rfl⟩
   let st := icAuthStateOf (Shamir.share (params κ₀) r (s κ₀)) y b
-  let votes := icAuthVotes (C κ₀) ((icAuthAbstainAdv C).adv κ₀) st
+  let votes := icAuthVotes (C κ₀) (icAuthAbstainDetAdv (C κ₀)) st
   have hempty : icAuthAcceptedSet (params κ₀) votes = ∅ := by
     refine Finset.eq_empty_iff_forall_notMem.mpr fun i hi => ?_
     have hacc : (params κ₀).threshold + 1 ≤
@@ -629,17 +642,17 @@ theorem succProbability_icAuthReconstructGame_abstainAdv
     have hsub : Finset.univ.filter (fun j => votes j i = true) ⊆ (C κ₀)ᶜ := fun j hj => by
       have hjv : votes j i = true := (Finset.mem_filter.mp hj).2
       exact Finset.mem_compl.mpr fun hjC => by
-        simp [votes, icAuthVotes, icAuthAbstainAdv, hjC] at hjv
+        simp [votes, icAuthVotes, icAuthVotesWith, icAuthAbstainDetAdv, hjC] at hjv
     finset_card [hsub, hacc, hnohm]
   refine decide_eq_true ?_
   have hempty' : IsEmpty (icAuthAcceptedSet (params κ₀) votes) :=
     ⟨fun ⟨_, hx⟩ => by rw [hempty] at hx; exact Finset.notMem_empty _ hx⟩
   have hzero : icAuthReconstruct (params κ₀) votes
-      (icAuthOpenSigs (C κ₀) ((icAuthAbstainAdv C).adv κ₀) st) = 0 := by
+      (icAuthOpenSigs (C κ₀) (icAuthAbstainDetAdv (C κ₀)) st) = 0 := by
     rw [icAuthReconstruct, Shamir.reconstruct,
       Shamir.Polynomial.reconstruct_eq_sum_lagrangeWeightAtZero, Fintype.sum_empty]
   change icAuthReconstruct (params κ₀) votes
-    (icAuthOpenSigs (C κ₀) ((icAuthAbstainAdv C).adv κ₀) st) ≠ s κ₀
+    (icAuthOpenSigs (C κ₀) (icAuthAbstainDetAdv (C κ₀)) st) ≠ s κ₀
   rw [hzero]
   exact hs.symm
 
