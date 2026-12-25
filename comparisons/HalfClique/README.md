@@ -109,7 +109,12 @@ code builds on the signed decomposition, sampling and threshold constructions in
    One unordered pair of distinct letters per coordinate gives a matching
    by all orientations. Crossing different orientations forces equality in
    some coordinate. Keeping l orientations per matching retains at least
-   a quarter of all possible edges. Certificate parts choose one symbol
+   a quarter of all possible edges. Each position also carries an h-bit
+   colour, and each matching shifts the colours of its left and right
+   endpoints by two masks of its own, so each side of a matching has
+   distinct colours. A clique then pays for at most 2^h ≤ 2l colours on
+   each side rather than for every position, as in [Nunley v1, §13](https://hexagonmath.org/pdf/2612.04373v1).
+   Certificate parts choose one symbol
    each and check pairwise compatibility and required input bits. With
    polynomially many parts (here at most (l+1)^3) and a fixed alphabet the
    construction fits Ω(N/l) copies for each fixed logarithmic block scale.

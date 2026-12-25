@@ -18,7 +18,9 @@ import Mathlib.Tactic.Ring
 A finite version of the control construction in [Sheshadri, Lemma 18][Sheshadri2026Sunflowers].
 A local certificate chooses one symbol per part. Binary compatibility constraints check these
 symbols, and a symbol can require any set of input bits to be present. Induced matchings
-allow different copies to occupy the same two groups of vertices.
+allow different copies to occupy the same two groups of vertices. A colouring of the positions
+that is injective on each side of each matching lets the clique pay for colours instead of
+positions, after [Nunley2026] (v1, Section 13).
 
 ## Main results
 
@@ -100,7 +102,7 @@ local notation "U" x => Sum.inr (Sum.inr (Sum.inr x))
 
 private def part : Control t P A → Fin t ⊕ P := Sum.map id Prod.fst
 
-variable (left right : J → Fin l → D)
+variable (left right : J → Fin l → D) {E : Type} (col : D → E)
     (pair : P → A → P → A → Prop) (need : P → A → Fin l → Prop)
 
 private def compatible : Control t P A → Control t P A → Prop
@@ -115,8 +117,8 @@ private abbrev Blocks (a : ℕ) (J : Type) := Fin a × Fin a × J
 
 private def link (X : Blocks a J → BitString l) :
     Site a t u D J P A → Site a t u D J P A → Prop
-  | L x, L y => x.1 = y.1 ∧ x.2.1 ≠ y.2.1
-  | R x, R y => x.1 = y.1 ∧ x.2 ≠ y.2
+  | L x, L y => x.1 = y.1 ∧ col x.2.1 ≠ col y.2.1
+  | R x, R y => x.1 = y.1 ∧ col x.2 ≠ col y.2
   | L x, R y => ∀ j i, (x.2.1,y.2) = (left j i, right j i) →
       x.2.2 = true → X (x.1,y.1,j) i = true
   | C x, C y => x.1 = y.1 ∧ part x.2 ≠ part y.2 ∧ compatible pair x.2 y.2
@@ -153,7 +155,8 @@ private theorem local_edge
     (idx : Blocks a J ≃ Fin b) (v w : Site a t u D J P A) :
     ∃ d : (Fin b × Fin l) ⊕ Bool, ∀ X : Fin b → BitString l,
       d.elim (fun p => X p.1 p.2) id = true ↔
-      link left right pair need (X ∘ idx) v w ∧ link left right pair need (X ∘ idx) w v := by
+      link left right col pair need (X ∘ idx) v w ∧
+        link left right col pair need (X ∘ idx) w v := by
   rcases v with v|v|v|v <;> rcases w with w|w|w|w <;>
     simp only [link, true_and, and_true, Function.comp_apply]
   all_goals first | exact fixed | exact flag left right inj idx _ _
@@ -166,9 +169,9 @@ private def occupies (j : J) : Site a t u D J P A → Slot l t u P → Prop
   | U x, U i => x = i
   | _, _ => False
 
-private def outside : Site a t u D J P A → D ⊕ D ⊕ Fin u → Prop
-  | L x, .inl y => x.2.1 = y
-  | R x, .inr (.inl y) => x.2 = y
+private def outside : Site a t u D J P A → E ⊕ E ⊕ Fin u → Prop
+  | L x, .inl y => col x.2.1 = y
+  | R x, .inr (.inl y) => col x.2 = y
   | U x, .inr (.inr y) => x = y
   | _, _ => False
 
@@ -180,23 +183,23 @@ private theorem color_inj {S V T : Type} {h : S → V} {adj : V → V → Prop}
   by_contra ne
   exact diff _ _ (f j) (e ▸ hf i) (hf j) (cl _ _ ne)
 
-private theorem has_control [Fintype D] [Finite P]
+private theorem has_control [Fintype E] [Finite P]
     (X : Blocks a J → BitString l)
     (h : Slot l t u P → Site a t u D J P A)
-    (cl : ∀ i j, i ≠ j → link left right pair need X (h i) (h j))
-    (large : 2 * card D < t) :
+    (cl : ∀ i j, i ≠ j → link left right col pair need X (h i) (h j))
+    (large : 2 * card E < t) :
     ∃ i j p, h i = C (j, p) := by
   classical
   let _ := Fintype.ofFinite P
   by_contra! empty
-  have out (i) : ∃ z, outside (h i) z := by
+  have out (i) : ∃ z, outside col (h i) z := by
     rcases eq : h i with v|v|⟨j,p⟩|v
     · exact ⟨.inl _,rfl⟩
     · exact ⟨.inr (.inl _),rfl⟩
     · exact (empty i j p eq).elim
     · exact ⟨.inr (.inr _),rfl⟩
   choose f hf using out
-  have inj := color_inj cl outside (by
+  have inj := color_inj cl (outside col) (by
     rintro (v|v|v|v) (w|w|w|w) (i|i|i) <;> simp [outside,link] <;> grind) hf
   have cap := card_le_of_injective f inj
   simp only [Slot, Fintype.card_sum, Fintype.card_fin] at cap
@@ -204,11 +207,11 @@ private theorem has_control [Fintype D] [Finite P]
 
 private theorem full_slots [Finite P] (X : Blocks a J → BitString l)
     (h : Slot l t u P → Site a t u D J P A)
-    (cl : ∀ i j, i ≠ j → link left right pair need X (h i) (h j))
+    (cl : ∀ i j, i ≠ j → link left right col pair need X (h i) (h j))
     {i j p} (ctrl : h i = C (j, p)) :
     ∃ H : Slot l t u P → Site a t u D J P A,
       (∀ s, occupies left right j (H s) s) ∧
-      ∀ s t, s ≠ t → link left right pair need X (H s) (H t) := by
+      ∀ s t, s ≠ t → link left right col pair need X (H s) (H t) := by
   classical
   let _ := Fintype.ofFinite P
   have all (r) : ∃ z, occupies left right j (h r) z := by
@@ -237,7 +240,7 @@ private theorem recover (X : Blocks a J → BitString l) (hl : 0 < l)
     (linj : ∀ j, Function.Injective (left j)) (j : J)
     (H : Slot l t u P → Site a t u D J P A)
     (occ : ∀ s, occupies left right j (H s) s)
-    (cl : ∀ s t, s ≠ t → link left right pair need X (H s) (H t)) :
+    (cl : ∀ s t, s ≠ t → link left right col pair need X (H s) (H t)) :
     ∃ B, ∃ w : P → A, (∀ i k, pair i (w i) k (w k)) ∧ ∀ i k, need i (w i) k → X B k = true := by
   have ls (i : Fin l) : ∃ f z, H (L i) = L (f, left j i, z) := by
     have e := occ (L i)
@@ -294,13 +297,14 @@ private def realize (X : Blocks a J → BitString l) (B : Blocks a J) (w : P →
   | U i => U i
 
 private theorem realize_clique
-    (linj : ∀ j, Function.Injective (left j)) (rinj : ∀ j, Function.Injective (right j))
+    (lcol : ∀ j, Function.Injective (col ∘ left j)) (rcol : ∀ j, Function.Injective (col ∘ right j))
     (inj : Function.Injective (fun w : J × Fin l => (left w.1 w.2, right w.1 w.2)))
     (cross : ∀ j {i i' : Fin l}, i ≠ i' → ∀ j' v, (left j i, right j i') ≠ (left j' v, right j' v))
     (X : Blocks a J → BitString l) (B : Blocks a J) (w : P → A)
     (hp : ∀ i j, pair i (w i) j (w j)) (hn : ∀ i v, need i (w i) v → X B v = true) :
     ∀ x y : Slot l t u P, x ≠ y →
-      link left right pair need X (realize left right X B w x) (realize left right X B w y) := by
+      link left right col pair need X (realize left right X B w x)
+        (realize left right X B w y) := by
   have LR (i k : Fin l) (j : J) (v : Fin l)
       (eq : (left B.2.2 i,right B.2.2 k) = (left j v,right j v)) :
       X B i = true → X (B.1,B.2.1,j) v = true := by
@@ -310,8 +314,10 @@ private theorem realize_clique
       rw [← (Prod.mk.inj e).1,← (Prod.mk.inj e).2]
       exact id
     exact (cross _ h _ _ eq).elim
+  have lc (j : J) {i k : Fin l} : col (left j i) = col (left j k) ↔ i = k := (lcol j).eq_iff
+  have rc (j : J) {i k : Fin l} : col (right j i) = col (right j k) ↔ i = k := (rcol j).eq_iff
   rintro (i|i|(i|i)|i) (k|k|(k|k)|k) ne <;>
-    simp only [realize, link, part, compatible, reads, hp, (linj _).eq_iff, (rinj _).eq_iff,
+    simp only [realize, link, part, compatible, reads, hp, lc, rc,
       Sum.map_inl, Sum.map_inr, Sum.inr.injEq, Sum.inl.injEq, ne_eq, not_false_eq_true,
       true_and, and_true, reduceCtorEq, Prod.mk.injEq, and_imp] at ne ⊢
   all_goals first
@@ -323,19 +329,23 @@ private theorem realize_clique
 
 /-- Finite clique packing for a relation with local symbol constraints. Each
 of the `a²` group pairs supports one independent copy per induced matching.
+The colouring `col` is injective on the endpoints of each matching side, so a
+clique pays for colours instead of positions; `col = id` is always allowed.
 The two inequalities pay for the clique size and for all remaining vertices,
 respectively. With zero blocks, the projection gives the empty graph.
 This form uses a certificate for `g` directly. -/
 public theorem packs_clique {g : BooleanFunction l}
-    [Fintype D] [Fintype J] [Fintype P] [Fintype A]
+    [Fintype D] [Fintype E] [Fintype J] [Fintype P] [Fintype A]
     (hl : 0 < l) (left right : J → Fin l → D)
     (inj : Function.Injective (fun w : J × Fin l => (left w.1 w.2, right w.1 w.2)))
     (cross : ∀ j {i i' : Fin l}, i ≠ i' → ∀ j' v, (left j i, right j i') ≠ (left j' v, right j' v))
+    (col : D → E) (lcol : ∀ j, Function.Injective (col ∘ left j))
+    (rcol : ∀ j, Function.Injective (col ∘ right j))
     (pair : P → A → P → A → Prop) (need : P → A → Fin l → Prop)
     (cert : ∀ x, g x = true ↔ ∃ w : P → A,
       (∀ i j, pair i (w i) j (w j)) ∧ ∀ i v, need i (w i) v → x v = true)
-    (target : 2 * l + card P + 2 * card D + 1 ≤ k)
-    (space : 3 * a * card D + card J * (card P * card A + 2 * card D + 1) + k ≤ m) :
+    (target : 2 * l + card P + 2 * card E + 1 ≤ k)
+    (space : 3 * a * card D + card J * (card P * card A + 2 * card E + 1) + k ≤ m) :
     Packs (clique m k) (a * a * card J) g := by
   classical
   by_cases empty : a * a * card J = 0
@@ -350,11 +360,8 @@ public theorem packs_clique {g : BooleanFunction l}
   have pos := Nat.pos_of_ne_zero empty
   have ha := Nat.pos_of_mul_pos_right (Nat.pos_of_mul_pos_right pos)
   let : Nonempty J := Fintype.card_pos_iff.mp (Nat.pos_of_mul_pos_left pos)
-  have linj (j) : Function.Injective (left j) :=
-    fun _ i' h => by_contra fun ne => cross j ne j i' (Prod.ext h rfl)
-  have rinj (j) : Function.Injective (right j) :=
-    fun i _ h => by_contra fun ne => cross j ne j i (Prod.ext rfl h.symm)
-  let t := 2 * card D + 1
+  have linj (j) : Function.Injective (left j) := (lcol j).of_comp
+  let t := 2 * card E + 1
   let u := k - (2 * l + card P + t)
   let V := Site a t u D J P A
   let S := Slot l t u P
@@ -364,27 +371,27 @@ public theorem packs_clique {g : BooleanFunction l}
   let _ : Nonempty V := ⟨L (⟨0,ha⟩,left j ⟨0,hl⟩,false)⟩
   have room : card V ≤ m := by
     simp only [V,Site,Control,card_sum,card_prod,card_bool,card_fin,u,t]
-    rw [show card J * (2 * card D + 1 + card P * card A) =
-      card J * (card P * card A + 2 * card D + 1) by ring]
+    rw [show card J * (2 * card E + 1 + card P * card A) =
+      card J * (card P * card A + 2 * card E + 1) by ring]
     rw [show a * (card D * 2) = 2 * (a * card D) by ring]
     rw [Nat.mul_assoc 3] at space
     omega
   have total : card S = k := by
     simp only [S,Slot,card_sum,card_fin,u,t]
     omega
-  apply clique_slots room total (fun X => link left right pair need (X ∘ idx))
-    _ (local_edge left right pair need inj idx)
+  apply clique_slots room total (fun X => link left right col pair need (X ∘ idx))
+    _ (local_edge left right col pair need inj idx)
   · intro X
     constructor
     · rintro ⟨h,cl⟩
-      obtain ⟨i,j,p,e⟩ := has_control left right pair need _ h cl (Nat.lt_succ_self _)
-      obtain ⟨H,occ,cl'⟩ := full_slots left right pair need _ h cl e
-      obtain ⟨B,w,hp,hn⟩ := recover left right pair need _ hl linj j H occ cl'
+      obtain ⟨i,j,p,e⟩ := has_control left right col pair need _ h cl (Nat.lt_succ_self _)
+      obtain ⟨H,occ,cl'⟩ := full_slots left right col pair need _ h cl e
+      obtain ⟨B,w,hp,hn⟩ := recover left right col pair need _ hl linj j H occ cl'
       exact ⟨idx B,(cert _).mpr ⟨w,hp,hn⟩⟩
     · rintro ⟨i,hi⟩
       obtain ⟨B,rfl⟩ := idx.surjective i
       obtain ⟨w,hp,hn⟩ := (cert _).mp hi
-      exact ⟨_,realize_clique left right pair need linj rinj inj cross (X ∘ idx) B w hp hn⟩
+      exact ⟨_,realize_clique left right col pair need lcol rcol inj cross (X ∘ idx) B w hp hn⟩
   · rintro X (v|v|v|v) <;> simp [link]
 
 end
