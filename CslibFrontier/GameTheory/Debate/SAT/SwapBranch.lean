@@ -177,6 +177,30 @@ private theorem matches_tree (P : Protocol ι Msg Str) (f : Fin N → Bool) (n :
       rw [ht] at ha
       exact ha
 
+include hr in
+/-- A consistent swap takes a path below one target to a path below the swapped target
+with the same program and chance weights. The initial draw is outside both paths. -/
+theorem swap_target (P : Protocol ι Msg Str) (f : Fin N → Bool) (l l' : Lit N)
+    (hl : swapLit f l = l')
+    (z : Terminal (P.treeFrom (parityCNF G true) P.depth (rootState (some l))))
+    (hf : ConsistentSwap G r f
+      ((P.finalFrom (parityCNF G true) P.depth
+        (rootState (some l)) z).args.map Prod.fst).toFinset) :
+    let F := parityCNF G true
+    let A := P.finalFrom F P.depth (rootState (some l))
+    let B := P.finalFrom F P.depth (rootState (some l'))
+    ∃ y, (B y).args = (A z).args.map (swapLit f) ∧ (B y).prog = (A z).prog ∧
+      chances y = chances z ∧ moves y = (moves z).map (fun p => ⟨p.1, swapChoice f p.2⟩) ∧
+        ∀ j, y.seq j = (z.seq j).map (swapChoice f) := by
+  have hh := matches_tree (G := G) hr P f P.depth (rootState (some l)) z hf
+  have he : shifted f (rootState (Msg := Msg) (some l)) = rootState (some l') := by
+    subst l'
+    rfl
+  rw [he] at hh
+  obtain ⟨y, hy, hc, hm, hs⟩ := hh
+  have hprog := congrArg Transcripts.prog hy
+  exact ⟨y, congrArg Transcripts.args hy, hprog, hc, hm, hs⟩
+
 include hr hu' in
 /-- Swapping a debate [HeckettCostaWaldchen2026, Section 4.2, Lemma 4, p. 19].
 The ordered moves keep their actors. The final programs agree, so their initial

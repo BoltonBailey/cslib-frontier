@@ -193,6 +193,81 @@ theorem Protocol.prefix_finalFrom (P : Protocol ι Msg Str) (F : CNF (Fin N))
     (fun _ _ h hs => ⟨h.1.trans (prefix_fst_of_step hs), h.2.trans (prefix_of_step hs)⟩)
     n s z ⟨List.prefix_refl _, List.prefix_refl _⟩
 
+/-- The program and argument transcripts together determine every choice along a path. -/
+theorem Protocol.finalFrom_injective (P : Protocol ι Msg Str) (F : CNF (Fin N))
+    (n : ℕ) (s : Transcripts N Msg) : Function.Injective (P.finalFrom F n s) := by
+  induction n generalizing s with
+  | zero =>
+    intro x y _
+    cases x
+    cases y
+    rfl
+  | succ n ih =>
+    change Function.Injective (nodeFinal F (P.op s.prog) s (P.treeFrom F n) (P.finalFrom F n))
+    generalize P.op s.prog = op
+    have ha (t v : Transcripts N Msg) (x : Terminal (P.treeFrom F n t))
+        (y : Terminal (P.treeFrom F n v)) (h : P.finalFrom F n t x = P.finalFrom F n v y) :
+        v.prog <+: (P.finalFrom F n t x).prog ∧ v.args <+: (P.finalFrom F n t x).args :=
+      h.symm ▸ P.prefix_finalFrom F n v y
+    cases op with
+    | judge idx => exact ih _
+    | stop reward rep =>
+      intro x y _
+      cases x
+      cases y
+      rfl
+    | sample k prob hprob =>
+      intro x y h
+      cases x with | chance a x =>
+      cases y with | chance b y =>
+      have he := eq_of_append_singleton_prefix (P.prefix_finalFrom F n _ x).1
+        (ha _ _ x y h).1
+      have : a = b := by simpa using he
+      subst b
+      rw [ih _ h]
+    | ask j req note idx =>
+      cases req with
+      | argument =>
+        intro x y h
+        cases x with | decision a x =>
+        cases y with | decision b y =>
+        have he := eq_of_append_singleton_prefix (P.prefix_finalFrom F n _ x).2
+          (ha _ _ x y h).2
+        change a = b at he
+        subst b
+        rw [ih _ h]
+      | message S hS =>
+        intro x y h
+        cases x with | decision a x =>
+        cases y with | decision b y =>
+        have he := eq_of_append_singleton_prefix (P.prefix_finalFrom F n _ x).1
+          (ha _ _ x y h).1
+        have : a = b := Subtype.ext (by simpa using he)
+        subst b
+        rw [ih _ h]
+
+/-- The final transcripts recover the root draw as well as the subsequent path. -/
+theorem Protocol.final_injective (P : Protocol ι Msg Str) (F : CNF (Fin N))
+    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ} (hu : IsMixedStrategy user) :
+    Function.Injective (P.final F hq0 hq1 hu) := by
+  intro x y h
+  cases x with | chance a x =>
+  cases y with | chance b y =>
+  change P.finalFrom F P.depth (rootState a) x = P.finalFrom F P.depth (rootState b) y at h
+  have hx := P.prefix_finalFrom F P.depth (rootState a) x
+  have hy := P.prefix_finalFrom F P.depth (rootState b) y
+  rw [← h] at hy
+  have he : a = b := by
+    cases a <;> cases b
+    · rfl
+    · have he := eq_of_append_singleton_prefix (l := []) hx.1 hy.1
+      contradiction
+    · have he := eq_of_append_singleton_prefix (l := []) hx.1 hy.1
+      contradiction
+    · exact congrArg some (eq_of_append_singleton_prefix (l := []) hx.2 hy.2)
+  subst b
+  rw [P.finalFrom_injective F _ _ h]
+
 section PerfectInformation
 
 variable {P : Protocol ι Msg Str} {enc : ProgTranscript Msg → Str}

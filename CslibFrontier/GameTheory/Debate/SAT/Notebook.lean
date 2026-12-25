@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 public import CslibFrontier.GameTheory.Debate.SAT.NotebookWeight
-public import CslibFrontier.GameTheory.Extensive.BehaviorGame
+public import CslibFrontier.GameTheory.Extensive.MappedNash
 
 /-!
 # Realizing uniform averages over consistent swaps
