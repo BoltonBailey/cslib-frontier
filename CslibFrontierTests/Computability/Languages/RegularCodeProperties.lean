@@ -14,7 +14,9 @@ import CslibFrontier.Computability.Languages.Code.RegularIntercode
 import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 import CslibFrontier.Computability.Languages.Code.RegularSyntacticMonoid
 import CslibFrontier.Computability.Languages.Code.ImplicationalConditions
+import CslibFrontier.Computability.Languages.Code.MultitapeDecidability
 meta import CslibFrontier.Computability.Languages.Code.DependenceDecision
+meta import CslibFrontier.Computability.Languages.Code.MultitapeDecidability
 meta import CslibFrontier.Computability.Languages.Code.RegularFinite
 meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
@@ -58,6 +60,12 @@ The procedure of Theorem 9.2 (`PointedPredicate.IsInvariant.decidableNotMemAccep
 codes (`I_si`), on every branch: the empty language (independent for both), `0*1` and `1*0`
 (p-infix codes that are not s-infix codes), `01*` (an s-infix code), `0⁺` (neither; non-erasing
 syntactic morphism) and the words containing `1` (neither; the syntactic morphism erases `0`).
+
+Theorems 9.3 and 9.4 (`MultitapeDecidability`) run with the two-tape automaton `prefixPairNFA`
+for the pairs `(x, y)` with `x` a proper prefix of `y` or `x = y = ε`, a relation `ω_D` for prefix
+dependence (Table 9.2, finite-state row). Theorem 9.4 accepts the empty language, `0*1` and
+`{01, 10}` as prefix codes and rejects `{0, 01, 10}` (`0` is a prefix of `01`) and `0*` (empty
+word); Theorem 9.3 finds `ω_D ∩ {1} × 0*1` empty and `ω_D ∩ 0⁺ × 0*1` nonempty.
 -/
 
 set_option linter.privateModule false
@@ -383,5 +391,168 @@ def decSInfixAccepts {Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA Bool Q)
 
 -- The words containing `1` take the erasing branch: the syntactic morphism erases `0`.
 #guard !decide (∀ w, containsOne.accepts.homSyntacticMonoid w = 1 → w = 1)
+
+/-! ### Theorems 9.3 and 9.4: a two-tape automaton for prefix codes -/
+
+/-- The states of `prefixPairNFA`; `pending a` waits for the letter `a` on tape `1`. -/
+inductive PrefixPairState where
+  | init
+  | common
+  | pending (a : Bool)
+  | tail
+  deriving DecidableEq, Fintype
+
+/-- The transitions of `prefixPairNFA`: from `common` read a letter on tape `0` and then the
+same letter on tape `1`, or read a letter on tape `1` alone and move to `tail`, which reads the
+rest of tape `1`. -/
+def prefixPairMove : PrefixPairState → TapeAction 2 Bool → PrefixPairState → Bool
+  | .common, some (i, a), .pending b => decide (i = 0) && a == b
+  | .pending a, some (i, b), .common => decide (i = 1) && a == b
+  | .common, some (i, _), .tail => decide (i = 1)
+  | .tail, some (i, _), .tail => decide (i = 1)
+  | _, _, _ => false
+
+/-- A two-tape automaton accepting the pairs `(x, y)` such that `x` is a proper prefix of `y`
+(from `common`) or `x = y = ε` (from `init`). -/
+def prefixPairNFA : NFA (TapeAction 2 Bool) PrefixPairState where
+  step q a := {q' | prefixPairMove q a q' = true}
+  start := {.init, .common}
+  accept := {.init, .tail}
+
+instance (q : PrefixPairState) (a : TapeAction 2 Bool) :
+    DecidablePred (· ∈ prefixPairNFA.step q a) :=
+  fun q' => inferInstanceAs (Decidable (prefixPairMove q a q' = true))
+
+instance : DecidablePred (· ∈ prefixPairNFA.start) :=
+  fun q => inferInstanceAs (Decidable (q = .init ∨ q = .common))
+
+instance : DecidablePred (· ∈ prefixPairNFA.accept) :=
+  fun q => inferInstanceAs (Decidable (q = .init ∨ q = .tail))
+
+/-- What a path of `prefixPairNFA` from a state to an accepting state reads on the two tapes. -/
+def PrefixPairInv : PrefixPairState → List Bool → List Bool → Prop
+  | .init, x, y => x = [] ∧ y = []
+  | .common, x, y => ∃ b z, y = x ++ b :: z
+  | .pending a, x, y => ∃ b z, y = a :: (x ++ b :: z)
+  | .tail, x, _ => x = []
+
+theorem prefixPairInv_of_path {q q' : PrefixPairState} {w : List (TapeAction 2 Bool)}
+    (P : prefixPairNFA.Path q q' w) (hq' : q' ∈ prefixPairNFA.accept) :
+    PrefixPairInv q (tapeWord 0 w) (tapeWord 1 w) := by
+  induction P with
+  | nil q =>
+    rcases hq' with rfl | rfl
+    exacts [⟨rfl, rfl⟩, rfl]
+  | cons t q u a x ht P ih =>
+    have ih := ih hq'
+    change prefixPairMove q a t = true at ht
+    rcases a with _ | ⟨i, d⟩
+    · rcases q <;> rcases t <;> simp [prefixPairMove] at ht
+    fin_cases i <;> rcases q with _ | _ | c | _ <;> rcases t with _ | _ | e | _ <;>
+      simp only [prefixPairMove, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+        Bool.false_eq_true] at ht <;> simp_all [PrefixPairInv]
+
+theorem exists_path_tail (z : List Bool) : ∃ w, Nonempty (prefixPairNFA.Path .tail .tail w) ∧
+    tapeWord 0 w = [] ∧ tapeWord 1 w = z := by
+  induction z with
+  | nil => exact ⟨[], ⟨.nil _⟩, rfl, rfl⟩
+  | cons b z ih =>
+    obtain ⟨w, ⟨P⟩, h0, h1⟩ := ih
+    exact ⟨some (1, b) :: w, ⟨.cons _ _ _ _ _ rfl P⟩, by simpa, by simpa⟩
+
+theorem exists_path_common (x : List Bool) (b : Bool) (z : List Bool) :
+    ∃ w, Nonempty (prefixPairNFA.Path .common .tail w) ∧
+      tapeWord 0 w = x ∧ tapeWord 1 w = x ++ b :: z := by
+  induction x with
+  | nil =>
+    obtain ⟨w, ⟨P⟩, h0, h1⟩ := exists_path_tail z
+    exact ⟨some (1, b) :: w, ⟨.cons _ _ _ _ _ rfl P⟩, by simpa, by simpa⟩
+  | cons a x ih =>
+    obtain ⟨w, ⟨P⟩, h0, h1⟩ := ih
+    refine ⟨some (0, a) :: some (1, a) :: w,
+      ⟨.cons (.pending a) _ _ _ _ (by simp [prefixPairNFA, prefixPairMove])
+        (.cons _ _ _ _ _ (by simp [prefixPairNFA, prefixPairMove]) P)⟩, ?_, ?_⟩ <;>
+      simp [h0, h1]
+
+/-- The relation of `prefixPairNFA`: proper-prefix pairs and `(ε, ε)`. -/
+theorem mem_multitapeAccepts_prefixPairNFA {t : Fin 2 → List Bool} :
+    t ∈ multitapeAccepts prefixPairNFA ↔ t 0 = [] ∧ t 1 = [] ∨ t 0 ≠ t 1 ∧ t 0 <+: t 1 := by
+  constructor
+  · rintro ⟨w, hw, ht⟩
+    obtain ⟨q, hq, q', hq', ⟨P⟩⟩ := NFA.accepts_iff_exists_path.mp hw
+    have h := prefixPairInv_of_path P hq'
+    rw [ht 0, ht 1] at h
+    rcases hq with rfl | rfl
+    · exact Or.inl h
+    · obtain ⟨b, z, h⟩ := h
+      refine Or.inr ⟨fun he => ?_, ⟨b :: z, h.symm⟩⟩
+      rw [he] at h
+      simpa using congrArg List.length h
+  · rintro (⟨h0, h1⟩ | ⟨hne, z, hz⟩)
+    · refine ⟨[], NFA.accepts_iff_exists_path.mpr ⟨.init, .inl rfl, .init, .inl rfl, ⟨.nil _⟩⟩,
+        fun i => ?_⟩
+      fin_cases i <;> simp [h0, h1]
+    · obtain _ | ⟨b, z⟩ := z
+      · exact absurd (by simpa using hz) hne
+      obtain ⟨w, ⟨P⟩, h0, h1⟩ := exists_path_common (t 0) b z
+      refine ⟨w, NFA.accepts_iff_exists_path.mpr ⟨.common, .inr rfl, .tail, .inr rfl, ⟨P⟩⟩,
+        fun i => ?_⟩
+      fin_cases i
+      exacts [h0, h1.trans hz]
+
+/-- The relation of `prefixPairNFA` is a relation `ω_D` (p. 579) for prefix dependence. -/
+theorem range_mem_prefixDependent :
+    ∀ t ∈ multitapeAccepts prefixPairNFA, Set.range t ∈ prefixDependent := by
+  intro t ht
+  rcases mem_multitapeAccepts_prefixPairNFA.mp ht with ⟨h0, -⟩ | ⟨hne, hp⟩
+  · exact Or.inl ⟨0, h0⟩
+  · exact Or.inr ⟨t 0, ⟨0, rfl⟩, t 1, ⟨1, rfl⟩, hne, hp⟩
+
+theorem pair_mem_multitapeAccepts {x y : List Bool} (hne : x ≠ y) (hp : x <+: y) :
+    ![x, y] ∈ multitapeAccepts prefixPairNFA :=
+  mem_multitapeAccepts_prefixPairNFA.mpr (Or.inr ⟨hne, hp⟩)
+
+theorem exists_mem_multitapeAccepts :
+    ∀ L ∈ prefixDependent, L.encard ≤ 2 →
+      ∃ t ∈ multitapeAccepts prefixPairNFA, Set.range t = L := by
+  have pair {L : Set (List Bool)} {x y} (hx : x ∈ L) (hy : y ∈ L) (hne : x ≠ y) (hp : x <+: y)
+      (hL : L.encard ≤ 2) : ∃ t ∈ multitapeAccepts prefixPairNFA, Set.range t = L := by
+    refine ⟨_, pair_mem_multitapeAccepts hne hp, ?_⟩
+    rw [Matrix.range_cons_cons_empty]
+    exact (Set.toFinite _).eq_of_subset_of_encard_le (Set.pair_subset hx hy)
+      (by rw [Set.encard_pair hne]; exact hL)
+  rintro L (hε | ⟨x, hx, y, hy, hne, hp⟩) hL
+  · by_cases hs : L ⊆ {[]}
+    · refine ⟨![[], []], mem_multitapeAccepts_prefixPairNFA.mpr (Or.inl ⟨rfl, rfl⟩), ?_⟩
+      rw [Matrix.range_cons_cons_empty, Set.pair_eq_singleton]
+      exact (Set.singleton_subset_iff.mpr hε).antisymm hs
+    · obtain ⟨y, hy, hy'⟩ := Set.not_subset.mp hs
+      exact pair hε hy (Ne.symm hy') List.nil_prefix hL
+  · exact pair hx hy hne hp hL
+
+/-- Theorem 9.4 for prefix dependence: decides whether `L(M)` is a prefix code not containing
+`ε`. -/
+def decPrefixByMultitape {Q : Type} [Fintype Q] [DecidableEq Q] (M : DFA Bool Q)
+    [DecidablePred (· ∈ M.accept)] : Decidable ((M.accepts : Set (List Bool)) ∉ prefixDependent) :=
+  decidableNotMemAcceptsOfMultitape prefixPairNFA isNDependenceSystem_prefix
+    range_mem_prefixDependent exists_mem_multitapeAccepts M
+
+#guard (decPrefixByMultitape emptyLang).decide
+#guard (decPrefixByMultitape zeroStarOne).decide
+#guard (decPrefixByMultitape oneTen).decide
+#guard !(decPrefixByMultitape zeroOneTen).decide
+#guard !(decPrefixByMultitape zeroStar).decide
+
+instance (i : Fin 2) : DecidablePred (· ∈ (![single, zeroStarOne] i).accept) :=
+  fun q => decidable_of_iff (q = 1) (by fin_cases i <;> exact Iff.rfl)
+
+instance (i : Fin 2) : DecidablePred (· ∈ (![zeroPlus, zeroStarOne] i).accept) :=
+  fun q => decidable_of_iff (q = 1) (by fin_cases i <;> exact Iff.rfl)
+
+-- Theorem 9.3 directly: `{1} × 0*1` has no proper-prefix pair, `0⁺ × 0*1` has `(0, 01)`.
+#guard decide (multitapeAccepts prefixPairNFA ∩
+  Set.univ.pi (fun i => ((![single, zeroStarOne] i).accepts : Set (List Bool))) = ∅)
+#guard !decide (multitapeAccepts prefixPairNFA ∩
+  Set.univ.pi (fun i => ((![zeroPlus, zeroStarOne] i).accepts : Set (List Bool))) = ∅)
 
 end CslibFrontierTests.RegularCodeProperties
