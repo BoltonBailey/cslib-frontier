@@ -51,8 +51,9 @@ No primary-source internal theorem/section locators or `register_result` entries
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.BGV.abs_natSmul_coeffs_le`: scaling an integer polynomial by `t` scales its
-  `ℓ_∞` coefficient bound by `t`.
+* `Cslib.Crypto.RLWE.BGV.abs_natSmul_coeffs_le`, `Cslib.Crypto.RLWE.BGV.abs_encrypt_phase_le`:
+  scaling an integer polynomial by `t` and bounding fresh encryption phase
+  `centerLiftPoly m + t • e` by `t / 2 + t * B_e`.
 * `Cslib.Crypto.RLWE.BGV.decrypt_correct`, `Cslib.Crypto.RLWE.BGV.decrypt_encrypt`: bounded-noise
   BGV decryption correctness under `2 * ‖v‖_∞ < q`.
 * `Cslib.Crypto.RLWE.BGV.add_phase_and_noise_le`, `Cslib.Crypto.RLWE.BGV.add_correct`: phase,
@@ -157,6 +158,14 @@ theorem abs_natSmul_coeffs_le {d t B : ℕ} {e : Negacyclic ℤ d}
   simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_natCast,
     Nat.cast_mul] using mul_le_mul_of_nonneg_left (he i) (Int.natCast_nonneg t)
 
+/-- Coefficientwise `ℓ_∞` bound on a fresh BGV encryption phase `centerLiftPoly m + t • e`:
+whenever `‖e‖_∞ ≤ B_e`, every coefficient has absolute value at most `t / 2 + t * B_e`. -/
+theorem abs_encrypt_phase_le {d t B_e : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d)
+    {e : Negacyclic ℤ d} (he : ∀ i : Fin d, |e.coeffs i| ≤ B_e) (i : Fin d) :
+    |(centerLiftPoly m + (t : ℤ) • e).coeffs i| ≤ (t / 2 + t * B_e : ℕ) := by
+  simpa only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using
+    (abs_add_le _ _).trans (add_le_add (abs_centerLiftPoly_le m i) (abs_natSmul_coeffs_le he i))
+
 private theorem two_mul_abs_lt_of_le {a : ℤ} {B q : ℕ} (ha : |a| ≤ B) (hq : 2 * B < q) :
     2 * |a| < q := by
   omega
@@ -168,10 +177,7 @@ theorem decrypt_encrypt {d t q B_e : ℕ} [NeZero t]
     (he : ∀ i : Fin d, |e.coeffs i| ≤ B_e) (hq : 2 * (t / 2 + t * B_e) < q) :
     decrypt t s (encrypt t s a e m) = m :=
   (decrypt_correct (t := t) s _ (centerLiftPoly m) e (phase_encrypt t s a e m) fun i =>
-    two_mul_abs_lt_of_le (B := t / 2 + t * B_e) (by
-      simpa only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using (abs_add_le _ _).trans
-        (add_le_add (abs_centerLiftPoly_le m i) (abs_natSmul_coeffs_le he i)))
-    hq).trans (castPoly_centerLiftPoly m)
+    two_mul_abs_lt_of_le (abs_encrypt_phase_le m he i) hq).trans (castPoly_centerLiftPoly m)
 
 /-! ### `t`-Scaled Key-Switching Keys and Homomorphic Operations -/
 

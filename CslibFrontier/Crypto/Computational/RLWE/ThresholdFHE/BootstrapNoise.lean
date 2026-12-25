@@ -399,11 +399,8 @@ theorem succProbability_bgvRefreshDecodeErrorGame_le {d t q Q n B_u B_e B₀ B�
   refine succProbability_refresh3_le_of_clean _ _ _ _ _ _ _ _ (fun e e₀ e₁ u he he₀ he₁ hu => ?_)
     htail_e htail₀ htail₁
   let v := centerLiftPoly m + (t : ℤ) • e
-  have hv : ∀ k : Fin d, |v.coeffs k| ≤ ((t / 2 + t * B_e : ℕ) : ℤ) := fun k => by
-    have hm := abs_centerLiftPoly_le m k
-    have hte := BGV.abs_natSmul_coeffs_le (t := t) he k
-    simp only [v, Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add]
-    exact (abs_add_le _ _).trans (add_le_add hm hte)
+  have hv : ∀ k : Fin d, |v.coeffs k| ≤ ((t / 2 + t * B_e : ℕ) : ℤ) :=
+    BGV.abs_encrypt_phase_le m he
   have hu' : ∀ i : Fin n, ∀ k : Fin d, |(u i).coeffs k| ≤ (B_u : ℤ) := fun i =>
     (mem_support_polyUniformPMF d B_u _).mp ((mem_support_piFintype_iff _ _).mp hu i)
   obtain ⟨e_rf, hph, hmod, _, hbd⟩ := refresh_phase_and_noise_le (η := t) s s_share hs s' s'_share

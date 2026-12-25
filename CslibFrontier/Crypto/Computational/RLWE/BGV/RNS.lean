@@ -311,11 +311,7 @@ theorem rnsDecrypt_rnsEncrypt {k d t B_e : ℕ} [NeZero t] (B : RNSBasis k)
     rnsDecrypt t B s (rnsEncrypt t B s a e m) = m :=
   rnsDecrypt_correct B s _ (centerLiftPoly m + (t : ℤ) • e) m (rnsEncrypt_phase t B s a e m)
     (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
-    (fun r => by
-      simpa only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using
-        (abs_add_le _ _).trans (add_le_add (abs_centerLiftPoly_le m r)
-          (abs_natSmul_coeffs_le he r)))
-    hQ
+    (abs_encrypt_phase_le m he) hQ
 
 /-- General decryption correctness for `bgvRNSModDownCt`: for any `Nat.Coprime t q_last`, recovers
 `(q_last : ZMod t)⁻¹ • m` whenever `2 * rnsModSwitchNoiseBound B t B_v s < B.init.Q`. -/

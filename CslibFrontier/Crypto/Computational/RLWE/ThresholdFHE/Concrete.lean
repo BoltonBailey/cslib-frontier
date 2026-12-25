@@ -236,17 +236,7 @@ theorem succProbability_bgvThresholdDecodeErrorGame_le {d t q B_e B_sm : ℕ} [N
     (bgvThresholdDecodeErrorGame S B_sm s s_share a errLaw m).succProbability ≤ δ_e := by
   unfold bgvThresholdDecodeErrorGame
   refine succProbability_thresholdDecode_le_of_clean (E := S) _ (fun e he' e_sm hsm' => ?_) htail
-  have hv : ∀ k : Fin d, |(centerLiftPoly m + (t : ℤ) • e).coeffs k| ≤
-      ((t / 2 + t * B_e : ℕ) : ℤ) := fun k => by
-    have hm := abs_centerLiftPoly_le m k
-    have htri : |(centerLiftPoly m + (t : ℤ) • e).coeffs k| ≤
-        |(centerLiftPoly m).coeffs k| + (t : ℤ) * |e.coeffs k| := by
-      simpa only [Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
-        smul_eq_mul, abs_mul, abs_of_nonneg (Int.natCast_nonneg t)] using
-        abs_add_le ((centerLiftPoly m).coeffs k) ((t : ℤ) * e.coeffs k)
-    have hmul := mul_le_mul_of_nonneg_left (he' k) (Int.natCast_nonneg t)
-    rw [Nat.cast_add, Nat.cast_mul]
-    exact htri.trans (add_le_add hm hmul)
+  have hv := BGV.abs_encrypt_phase_le m he'
   have hmod : castPoly (q := t) (centerLiftPoly m + (t : ℤ) • e) = m := by
     rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero]
   have hdec := bgv_decrypt_correct_of_sum S s s_share hs (BGV.encrypt t s a e m)

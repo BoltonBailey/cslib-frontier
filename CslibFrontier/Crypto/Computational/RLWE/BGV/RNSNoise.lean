@@ -187,12 +187,6 @@ private theorem neZero_of_last_modEq_one {k t : ℕ} (B : RNSBasis (k + 1))
     have hgt : 1 < B.q (Fin.last k) := B.hq (Fin.last k)
     omega⟩
 
-private theorem rnsEncrypt_phase_bound {d t B_e : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d)
-    {e : Negacyclic ℤ d} (he : ∀ r : Fin d, |e.coeffs r| ≤ (B_e : ℤ)) (r : Fin d) :
-    |(centerLiftPoly m + (t : ℤ) • e).coeffs r| ≤ ((t / 2 + t * B_e : ℕ) : ℤ) := by
-  simpa only [Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using
-    (abs_add_le _ _).trans (add_le_add (abs_centerLiftPoly_le m r) (abs_natSmul_coeffs_le he r))
-
 private theorem castPoly_t_mul_Q_div_eq_neg_mod {k d : ℕ} (B : RNSBasis k) (t : ℕ)
     (p : Negacyclic ℤ d) (i : Fin k) :
     castPoly (q := B.q i) ((t : ℤ) • (((B.Q / t : ℕ) : ℤ) • p)) =
@@ -297,10 +291,10 @@ private theorem rnsMulRelin_shift_phase_and_bound {k d t B_e1 B_e2 B_ksk : ℕ} 
     ring
   · rw [map_sub, map_add, map_mul, hm₁, hm₂, castPoly_smul_self, add_zero, castPoly_smul_nat, hm₂]
   · have hks := abs_natSmul_coeffs_le (t := t) (abs_rnsRelinNoise_le hek qct) r
-    have hmul := abs_negacyclicMul_le (rnsEncrypt_phase_bound m₁ he₁)
-      (rnsEncrypt_phase_bound m₂ he₂) r
+    have hmul := abs_negacyclicMul_le (abs_encrypt_phase_le m₁ he₁)
+      (abs_encrypt_phase_le m₂ he₂) r
     rw [← Negacyclic.coeffs_mul] at hmul
-    have hmod := abs_natSmul_coeffs_le (t := B.Q % t) (rnsEncrypt_phase_bound m₂ he₂) r
+    have hmod := abs_natSmul_coeffs_le (t := B.Q % t) (abs_encrypt_phase_le m₂ he₂) r
     have htri := (abs_sub _ _).trans
       (add_le_add ((abs_add_le _ _).trans (add_le_add hmul hks)) hmod)
     simpa only [rnsMulRelinNoiseBound, Negacyclic.coeffs_sub, Negacyclic.coeffs_add,
@@ -369,7 +363,7 @@ theorem succProbability_rnsBGVEncryptErrorGame_shift_eq_one {k d t B_e : ℕ} [N
     rw [map_sub, map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero, castPoly_smul_nat,
       map_one]
   have hw (r : Fin d) : |w.coeffs r| ≤ ((t / 2 + t * B_e + B.Q % t : ℕ) : ℤ) := by
-    have h1 := rnsEncrypt_phase_bound m (not_not.mp h) r
+    have h1 := abs_encrypt_phase_le m (not_not.mp h) r
     have h2 : |(((B.Q % t : ℕ) : ℤ) • (1 : Negacyclic ℤ d)).coeffs r| ≤ (B.Q % t : ℕ) := by
       have h1' : ∀ r' : Fin d, |(1 : Negacyclic ℤ d).coeffs r'| ≤ (1 : ℕ) := fun r' => by
         rw [Negacyclic.coeffs_one]
@@ -421,7 +415,7 @@ theorem succProbability_rnsBGVMulRelinErrorGame_le {k d t B_e1 B_e2 B_ksk : ℕ}
     (rnsEncrypt_phase t B s a₁ e₁ m₁) (rnsEncrypt_phase t B s a₂ e₂ m₂)
     (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
     (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
-    (rnsEncrypt_phase_bound m₁ h1) (rnsEncrypt_phase_bound m₂ h2)
+    (abs_encrypt_phase_le m₁ h1) (abs_encrypt_phase_le m₂ h2)
   have hdec := rnsDecrypt_correct B s _ v' (m₁ * m₂) hph' hm' hbd' hQ
   dsimp only
   simp only [Set.mem_singleton_iff, decide_eq_true_eq, not_not, hdec]
@@ -543,7 +537,7 @@ theorem succProbability_rnsBGVMulModSwitchErrorGame_le {k d t B_s B_e1 B_e2 B_ks
     (rnsEncrypt_phase t B (fun _ => castPoly s) a₂ e₂ m₂)
     (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
     (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
-    (rnsEncrypt_phase_bound m₁ h1e) (rnsEncrypt_phase_bound m₂ h2e) hQs
+    (abs_encrypt_phase_le m₁ h1e) (abs_encrypt_phase_le m₂ h2e) hQs
   dsimp only
   simp only [Set.mem_singleton_iff, decide_eq_true_eq, not_not, hdec]
 

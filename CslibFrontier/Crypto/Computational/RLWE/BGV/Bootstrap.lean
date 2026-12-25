@@ -93,6 +93,8 @@ No `CslibFrontierResults/` entry is claimed.
   and scaled quotient error `δ` for `BGV.modSwitch` and `roundScalePoly (p ^ r) q₀`.
 * `Cslib.Crypto.RLWE.BGV.bgvDivPlain_phase_and_noise_le`: exact phase division and `B / p` noise
   bound for `bgvDivPlain` under `Nat.Coprime p Q`.
+* `Cslib.Crypto.RLWE.BGV.bgvHornerNoise_le_pow`: power-of-two upper bound on `bgvHornerNoise`
+  from its degree-`1` value and per-step multiplier bound `d * B + 1 ≤ 2 ^ c`.
 * `Cslib.Crypto.RLWE.BGV.bgvDigitExtract_phase_and_noise_le`: phase invariant and `ℓ_∞` noise
   bound `bgvDigitExtractNoise` for `r`-step `bgvDigitExtract`.
 * `Cslib.Crypto.RLWE.BGV.bgvHomLinearPhase_phase_and_noise_le`: phase invariant and `ℓ_∞` noise
@@ -560,9 +562,7 @@ theorem bgvHomLinearPhase_phase_and_noise_le {d Q T T_bk B_bk : ℕ} [NeZero T_b
             fun j _ => by
               rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul]
               exact mul_le_mul (Int.abs_eq_natAbs _ ▸ Int.ofNat_le.mpr (ZMod.natAbs_valMinAbs_le _))
-                (by simpa only [w_j, Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add] using
-                  (abs_add_le _ _).trans (add_le_add (abs_centerLiftPoly_le _ k)
-                    (abs_natSmul_coeffs_le (he_bk j) k)))
+                (abs_encrypt_phase_le _ (he_bk j) k)
                 (abs_nonneg _) (Nat.cast_nonneg _)).trans_eq
             (by simp [mul_assoc])))
 
@@ -789,27 +789,33 @@ theorem bgvBootstrap_decrypt_eq {d q_in q₀ Q p e r b ksLen kskBd B_s B_in B_bk
   exact decrypt_of_phase (castPoly s_out) _ v_out m hph_out hm_out fun i =>
     by linarith [hbd_out i]
 
-/-! ### Concrete Witnesses -/
-
-private theorem bgvHornerNoise_le_pow {d T T_max b ksLen kskBd B a c : ℕ}
+/-- Power-of-two upper bound on `bgvHornerNoise`: if the degree-`1` bound fits within `2 ^ a` and
+the per-step multiplier `d * B + 1` fits within `2 ^ c`, then for every degree `n : ℕ`,
+`bgvHornerNoise d T T_max b ksLen kskBd B n ≤ 2 ^ (a + (n - 1) * c)`. -/
+theorem bgvHornerNoise_le_pow {d T T_max b ksLen kskBd B a c : ℕ}
     (h1 : d * B * (T / 2) + (T_max * ksLen * d * (2 ^ b - 1) * kskBd + T / 2) ≤ 2 ^ a)
-    (h2 : d * B + 1 ≤ 2 ^ c)
-    (hK : T_max * ksLen * d * (2 ^ b - 1) * kskBd + T / 2 ≤ 2 ^ a) :
-    ∀ n : ℕ, 1 ≤ n → bgvHornerNoise d T T_max b ksLen kskBd B n ≤ 2 ^ (a + (n - 1) * c)
-  | 0, hn => by omega
-  | 1, _ => by simpa [bgvHornerNoise, add_assoc] using h1
-  | n + 2, _ =>
+    (h2 : d * B + 1 ≤ 2 ^ c) :
+    ∀ n : ℕ, bgvHornerNoise d T T_max b ksLen kskBd B n ≤ 2 ^ (a + (n - 1) * c)
+  | 0 => by
+      simp only [bgvHornerNoise, Nat.zero_sub, zero_mul, add_zero]
+      omega
+  | 1 => by simpa [bgvHornerNoise, add_assoc] using h1
+  | n + 2 =>
+      have hK : T_max * ksLen * d * (2 ^ b - 1) * kskBd + T / 2 ≤ 2 ^ a :=
+        Nat.le_of_add_left_le h1
       calc bgvHornerNoise d T T_max b ksLen kskBd B (n + 2)
           = d * B * bgvHornerNoise d T T_max b ksLen kskBd B (n + 1) +
               (T_max * ksLen * d * (2 ^ b - 1) * kskBd + T / 2) := by
             simp [bgvHornerNoise, add_assoc]
         _ ≤ d * B * 2 ^ (a + n * c) + 2 ^ (a + n * c) := Nat.add_le_add
-            (Nat.mul_le_mul_left _ (bgvHornerNoise_le_pow h1 h2 hK (n + 1) (by omega)))
+            (Nat.mul_le_mul_left _ (bgvHornerNoise_le_pow h1 h2 (n + 1)))
             (hK.trans (Nat.pow_le_pow_right (by decide) (by omega)))
         _ = (d * B + 1) * 2 ^ (a + n * c) := by ring
         _ ≤ 2 ^ c * 2 ^ (a + n * c) := Nat.mul_le_mul_right _ h2
         _ = 2 ^ (a + (n + 1) * c) := by
             rw [← pow_add, show c + (a + n * c) = a + (n + 1) * c by ring]
+
+/-! ### Concrete Witnesses -/
 
 private theorem witness_hQ_ok : 2 * bgvBootstrapNoise 2 2 1 3 32 84 1 1 17 < 2 ^ 2688 - 1 := by
   have h2add {a b : ℕ} (h : a < b) : 2 ^ a + 2 ^ a ≤ 2 ^ b :=
@@ -817,10 +823,10 @@ private theorem witness_hQ_ok : 2 * bgvBootstrapNoise 2 2 1 3 32 84 1 1 17 < 2 ^
       Nat.pow_le_pow_right (by decide) h
   have hB1 : (392 + bgvHornerNoise 2 16 16 32 84 1 392 8) / 2 < 2 ^ 110 := by
     norm_num [bgvHornerNoise]
-  have hstep : ∀ {T B m a n k kT : ℕ}, T ≤ 16 → T / 2 = 2 ^ kT → 1 ≤ n →
+  have hstep : ∀ {T B m a n k kT : ℕ}, T ≤ 16 → T / 2 = 2 ^ kT →
       a + (n - 1) * (m + 1) = k → B < 2 ^ m → m + kT + 1 < a → 44 ≤ m + kT + 1 → m < k →
       (B + bgvHornerNoise 2 T 16 32 84 1 B n) / 2 < 2 ^ k :=
-    fun {T B m a n k kT} hT hkT hn hidx hB ha h44 hmk => by
+    fun {T B m a n k kT} hT hkT hidx hB ha h44 hmk => by
       have hKT : 16 * 84 * 2 * (2 ^ 32 - 1) * 1 + T / 2 ≤ 2 ^ 44 :=
         (Nat.add_le_add (by simp : 16 * 84 * 2 * (2 ^ 32 - 1) * 1 ≤ 16 * 84 * 2 * 2 ^ 32)
           (by omega : T / 2 ≤ 8)).trans (by norm_num)
@@ -834,16 +840,15 @@ private theorem witness_hQ_ok : 2 * bgvBootstrapNoise 2 2 1 3 32 84 1 1 17 < 2 ^
           exact (Nat.add_le_add (Nat.mul_le_mul_right _
             (Nat.mul_le_mul_left 2 (Nat.le_of_lt hB))) hKT).trans ha_pow)
         ((Nat.succ_le_of_lt (Nat.mul_lt_mul_of_pos_left hB (by decide))).trans
-          (by rw [← pow_succ']))
-        (hKT.trans (Nat.pow_le_pow_right (by decide) (by omega))) n hn
+          (by rw [← pow_succ'])) n
       rw [hidx] at hH
       exact Nat.div_lt_of_lt_mul (by
         linarith [Nat.add_lt_add_of_lt_of_le
           (hB.trans (Nat.pow_lt_pow_right (show 1 < 2 by decide) hmk)) hH])
   have hstep1 := hstep (T := 8) (m := 110) (a := 114) (n := 6) (k := 669) (kT := 2)
-    (by decide) (by decide) (by decide) (by decide) hB1 (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) hB1 (by decide) (by decide) (by decide)
   have hstep2 := hstep (T := 4) (m := 669) (a := 672) (n := 4) (k := 2682) (kT := 1)
-    (by decide) (by decide) (by decide) (by decide) hstep1 (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) hstep1 (by decide) (by decide) (by decide)
   have h49 : 49 ≤ 2 ^ 2682 :=
     (by decide : 49 ≤ 2 ^ 6).trans (pow_le_pow_right₀ (by decide) (by decide : 6 ≤ 2682))
   have hfin : 2 * bgvBootstrapNoise 2 2 1 3 32 84 1 1 17 ≤ 2 ^ 2685 :=
