@@ -42,7 +42,8 @@ scale-and-round routines, and BGV prime-dropping modulus switching over `ZMod Q`
    prime-dropping congruence-preserving modulus switch `Q' * q_last → Q'` with exact divisibility,
    plaintext-modulus congruence, `|c' - c / q_last| ≤ t / 2`, and polynomial and ciphertext-level
    phase error bounds.
-5. **Pure-RNS Relinearization** (`IsRNSRelinKey`, `rnsRelin`, `rnsMulRelin`,
+5. **Pure-RNS Relinearization** (`IsRNSRelinKey`, `rnsRelinKeyOfErr`,
+   `isRNSRelinKey_rnsRelinKeyOfErr`, `rnsRelin`, `rnsMulRelin`,
    `rnsRelin_phase_and_noise_le`):
    limbwise relinearization of a quadratic ciphertext (and direct ciphertext tensor-and-relin
    multiplication) using centered CRT digits `[c₂ · Q_i⁻¹]_{q_i}` without a special modulus,
@@ -70,10 +71,11 @@ paper PDFs were not locally inspected for internal theorem or section locators.
 * `Cslib.Crypto.RLWE.bgvRNSModDown`, `Cslib.Crypto.RLWE.bgvRNSModDownInt`,
   `Cslib.Crypto.RLWE.bgvRNSModDownPoly`, `Cslib.Crypto.RLWE.bgvRNSModDownPolyInt`,
   `Cslib.Crypto.RLWE.bgvRNSModDownCt`: BGV prime-dropping `ModDown` routines.
-* `Cslib.Crypto.RLWE.IsRNSRelinKey`, `Cslib.Crypto.RLWE.rnsRelin`,
-  `Cslib.Crypto.RLWE.rnsMulRelin`, `Cslib.Crypto.RLWE.rnsRelinNoise`: pure-RNS relinearization
-  key predicate, CRT-digit relinearization, tensor-and-relinearize multiplication, and its
-  integer noise polynomial.
+* `Cslib.Crypto.RLWE.IsRNSRelinKey`, `Cslib.Crypto.RLWE.rnsRelinKeyOfErr`,
+  `Cslib.Crypto.RLWE.rnsRelin`, `Cslib.Crypto.RLWE.rnsMulRelin`,
+  `Cslib.Crypto.RLWE.rnsRelinNoise`: pure-RNS relinearization key predicate and constructor,
+  CRT-digit relinearization, tensor-and-relinearize multiplication, and its integer noise
+  polynomial.
 
 ## Main results
 
@@ -98,9 +100,10 @@ paper PDFs were not locally inspected for internal theorem or section locators.
   `Cslib.Crypto.RLWE.bgvRNSModDown_error_le`, `Cslib.Crypto.RLWE.bgvRNSModDownPoly_phase_error_le`,
   `Cslib.Crypto.RLWE.bgvRNSModDownCt_phase_and_error_le`: BGV `ModDown` divisibility,
   plaintext-modulus congruence, and phase scaling error bounds.
-* `Cslib.Crypto.RLWE.rnsRelin_phase_eq`, `Cslib.Crypto.RLWE.abs_rnsRelinNoise_le`,
-  `Cslib.Crypto.RLWE.rnsRelin_phase_and_noise_le`: phase identity and `ℓ_∞` noise bound for
-  pure-RNS relinearization.
+* `Cslib.Crypto.RLWE.isRNSRelinKey_rnsRelinKeyOfErr`,
+  `Cslib.Crypto.RLWE.rnsRelin_phase_eq`, `Cslib.Crypto.RLWE.abs_rnsRelinNoise_le`,
+  `Cslib.Crypto.RLWE.rnsRelin_phase_and_noise_le`: key-construction certificate, phase identity,
+  and `ℓ_∞` noise bound for pure-RNS relinearization.
 
 ## References
 
@@ -1067,6 +1070,26 @@ theorem bgvRNSModDownCt_phase_and_error_le {k d : ℕ} (B : RNSBasis (k + 1)) (t
     (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
     (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j)) (e : Fin k → Negacyclic ℤ d) : Prop :=
   ∀ i j, (rlk i j).phase (s j) = B.cofactor i • s j ^ 2 + castPoly (e i)
+
+/-- Construct a pure-RNS relinearization key for `s` over `B : RNSBasis k` from limb masks `a`
+and integer errors `e : Fin k → Negacyclic ℤ d`: entry `(i, j)` has mask `a i j` and body
+`a i j * s j + B.cofactor i • s j ^ 2 + castPoly (e i)`. Setting
+`e = fun i => (t : ℤ) • e_k i` yields a `t`-scaled BGV key; setting `e = e_k` supports BFV
+and CKKS. -/
+@[expose] def rnsRelinKeyOfErr {k d : ℕ} (B : RNSBasis k)
+    (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
+    (a : Fin k → ∀ j : Fin k, Negacyclic (ZMod (B.q j)) d)
+    (e : Fin k → Negacyclic ℤ d) :
+    Fin k → ∀ j : Fin k, Ciphertext d (B.q j) :=
+  fun i j => ⟨a i j, a i j * s j + B.cofactor i • s j ^ 2 + castPoly (e i)⟩
+
+/-- `rnsRelinKeyOfErr B s a e` satisfies `IsRNSRelinKey B s _ e` for every mask table `a`. -/
+theorem isRNSRelinKey_rnsRelinKeyOfErr {k d : ℕ} (B : RNSBasis k)
+    (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
+    (a : Fin k → ∀ j : Fin k, Negacyclic (ZMod (B.q j)) d)
+    (e : Fin k → Negacyclic ℤ d) :
+    IsRNSRelinKey B s (rnsRelinKeyOfErr B s a e) e := fun i j => by
+  simp only [rnsRelinKeyOfErr, Ciphertext.phase, add_assoc, add_sub_cancel_left]
 
 /-- Pure-RNS relinearization: the centered CRT digits `u_i = [c₂ · Q_i⁻¹]_{q_i}` of the quadratic
 component, computed from its residues, multiply the key ciphertexts in every limb. -/

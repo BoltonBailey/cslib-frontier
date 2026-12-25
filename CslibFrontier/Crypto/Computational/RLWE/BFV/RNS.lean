@@ -679,16 +679,12 @@ private def basisP : RNSBasis 2 where
 remain the independent `decide` checks). -/
 private example :
     let s : Negacyclic ℤ 1 := 1
-    let rlk : Fin 2 → ∀ j : Fin 2, Ciphertext 1 (basisQ.q j) := fun i j =>
-      ⟨1, 1 + (basisQ.cofactor i • (castPoly s : Negacyclic (ZMod (basisQ.q j)) 1) ^ 2 +
-        castPoly 1)⟩
+    let rlk := rnsRelinKeyOfErr basisQ (fun _ => castPoly s) (fun _ _ => 1) (fun _ => 1)
     let rct := rnsEncrypt 2 basisQ (fun _ => castPoly s) (fun _ => 1) 1 1
     IsRNSRelinKey basisQ (fun _ => castPoly s) rlk (fun _ => 1) ∧
       rnsDecrypt basisQ 2 6 (fun _ => castPoly s) (rnsMul basisQ basisP 3 2 6 rlk rct rct) = 1 := by
-  have hrlk : IsRNSRelinKey basisQ (fun _ => castPoly (1 : Negacyclic ℤ 1))
-      (fun i j => ⟨1, 1 + (basisQ.cofactor i • (castPoly (1 : Negacyclic ℤ 1)) ^ 2 + castPoly 1)⟩)
-      (fun _ => 1) := fun i j => by
-    simp only [Ciphertext.phase, map_one, one_mul, add_sub_cancel_left]
+  have hrlk := isRNSRelinKey_rnsRelinKeyOfErr basisQ (fun _ => castPoly (1 : Negacyclic ℤ 1))
+    (fun _ _ => 1) (fun _ => 1)
   refine ⟨hrlk, ?_⟩
   have hQ : basisQ.Q = 10403 := by decide
   have hP : basisP.Q = 190087 := by decide

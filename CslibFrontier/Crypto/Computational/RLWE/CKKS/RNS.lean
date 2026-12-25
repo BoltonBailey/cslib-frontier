@@ -502,8 +502,7 @@ private example :
     let e_err : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, 0, -1, 0]
     let a : ∀ i : Fin 3, Negacyclic (ZMod (basisBig.q i)) 4 :=
       fun _ => castPoly (Negacyclic.ofCoeffs ![3, 5, 7, 11])
-    let rlk : Fin 3 → ∀ j : Fin 3, Ciphertext 4 (basisBig.q j) := fun i j =>
-      ⟨a j, a j * castPoly s + basisBig.cofactor i • castPoly s ^ 2 + castPoly e_err⟩
+    let rlk := rnsRelinKeyOfErr basisBig (fun _ => castPoly s) (fun _ j => a j) (fun _ => e_err)
     let z₁ : Fin (2 ^ 2 / 2) → ℂ := fun j => if j.val = 0 then 1 else -1
     let z₂ : Fin (2 ^ 2 / 2) → ℂ := fun j => if j.val = 0 then (1 / 2 : ℂ) else 1
     let m₁ := encode (m := 2) (by decide) 1000 z₁
@@ -527,9 +526,8 @@ private example :
   have hs1 : ∑ l : Fin 4, |(s.coeffs l : ℝ)| = 3 := by
     simp only [s, Fin.sum_univ_four]
     norm_num
-  have hrlk : IsRNSRelinKey basisBig (fun _ => castPoly s) rlk (fun _ => e_err) := fun i j => by
-    simp only [rlk, Ciphertext.phase]
-    ring
+  have hrlk := isRNSRelinKey_rnsRelinKeyOfErr basisBig (fun _ => castPoly s)
+    (fun _ j => a j) (fun _ => e_err)
   have henc (z : Fin (2 ^ 2 / 2) → ℂ) := rnsEncrypt_phase_and_error_le hd basisBig
     (fun _ => castPoly s) a (encode (m := 2) (by decide) 1000 z) e_err z
     (norm_embedInt_encode_sub_le (m := 2) (by decide) (by norm_num : (0 : ℝ) < 1000) z) he
