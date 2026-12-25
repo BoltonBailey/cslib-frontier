@@ -22,6 +22,7 @@ specifies these digits group by group; no procedure computes them here.
 * `ClampedRowDigits.iterate`: the retained positions and the digits of the clamped row before a
   group, from the digits of the increments.
 * `ClampedRowDigits.candidateRow`: a candidate row with the retention bits of `iterate`.
+* `ClampedRowDigits.representatives`: the representatives of the candidates of a group.
 
 ## Main results
 
@@ -89,7 +90,10 @@ variable {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRo
   (K b ηBits M : ℕ) (increment : ℕ → ι → Fin 2 → ℕ → Dig)
 
 open Classical in
-private noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) : ℕ → Option ι :=
+/-- The representatives of the group `j`: the candidates (the retained positions of `x`, followed
+by the new terms of `X`) at the candidates that are representatives (`IsRep`), and none
+elsewhere. -/
+@[expose] noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) : ℕ → Option ι :=
   let cand := candPos (CandidateRow.oldLen (compatibleCapacity K (groups M)) j) x.position
     (X.term j)
   fun c => if IsRep cand c then cand c else none
@@ -123,6 +127,11 @@ noncomputable def iterate : ℕ → ClampedRowDigits ι
     ⟨nthPos (X.count n j) (fun c => x.keep X K b ηBits M increment j c = true) r,
       v.clampedEntryDigits floor r (n j) K (X.count n j) d,
       v.clampedDefaultDigits floor r (n j) K (X.count n j) d⟩
+
+/-- Before the first group, the clamped row has no retained position and zero digits. -/
+theorem iterate_zero : iterate X K b ηBits M increment 0 =
+    ⟨fun _ => none, fun _ _ _ => zeroDig, fun _ => zeroDig⟩ := by
+  rw [iterate]
 
 /-- The candidate row `X` with the retention bits computed by `iterate`. -/
 noncomputable def candidateRow : CandidateRow mask Δ :=
