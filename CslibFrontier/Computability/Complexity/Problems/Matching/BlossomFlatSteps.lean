@@ -792,22 +792,8 @@ private theorem flatSlotWeight_sum_reverseRing (ring : List FlatSlot) :
       refine List.ext_getElem (by simp [L, hlen]) fun i hi _ => ?_
       have hiL : i < ring.length := by simpa [L, hlen] using hi
       simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hiL]
-    have hperm1 : ((List.range L).map fun i => (L - i) % L).Perm (List.range L) := by
-      have heq : ((List.range L).map fun i => (L - i) % L) =
-          0 :: ((List.range k).map Nat.succ).reverse := by
-        refine List.ext_getElem (by simp [L]) fun i hi _ => ?_
-        cases i with
-        | zero => simp [L]
-        | succ i =>
-          have hi' : i < k := by simpa [L] using hi
-          have hmod : (k + 1 - (i + 1)) % (k + 1) = k - i := by
-            rw [show k + 1 - (i + 1) = k - i by omega]
-            exact Nat.mod_eq_of_lt (by omega)
-          simp only [List.getElem_map, List.getElem_range, List.getElem_cons_succ,
-            List.getElem_reverse, List.length_map, List.length_range, L, hmod]
-          omega
-      rw [heq, List.range_succ_eq_map]
-      exact (List.reverse_perm _).cons 0
+    have hperm1 : ((List.range L).map fun i => (L - i) % L).Perm (List.range L) :=
+      Cslib.ForMathlib.List.perm_map_sub_mod_range L
     have hperm2 : ((List.range L).map fun i => (L - i - 1) % L).Perm (List.range L) := by
       have heq : ((List.range L).map fun i => (L - i - 1) % L) = (List.range L).reverse := by
         refine List.ext_getElem (by simp [L]) fun i hi _ => ?_

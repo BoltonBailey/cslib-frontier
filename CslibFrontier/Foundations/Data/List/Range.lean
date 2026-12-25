@@ -23,6 +23,8 @@ Range index and duplicate-free natural-list length bounds shared across certific
 * `List.idxOf_range_of_lt`, `List.length_filter_lt_le`, `List.length_le_of_nodup_lt`,
   `List.length_le_of_nodup_Ioc`.
 * `List.length_filter_range_eq_one_iff`: exactly one number below `n` passes a test.
+* `Cslib.ForMathlib.List.perm_map_sub_mod_range`: cyclic reversal `i ↦ (n - i) % n` permutes
+  `List.range n`.
 * `Cslib.ForMathlib.List.find?_range_getD_eq_self_iff`: the first hit of a search over
   `range N`, or `N` when there is none, is `N` exactly when there is no hit.
 * `Cslib.ForMathlib.List.find?_range_getD_le_of_le`: the first hit of a search over `range m`,
@@ -76,6 +78,22 @@ theorem length_filter_range_eq_one_iff {n : ℕ} {p : ℕ → Bool} :
         List.mem_singleton.symm)).length_eq
 
 end List
+
+/-- Cyclic reversal `i ↦ (n - i) % n` is a permutation of `List.range n`. -/
+theorem Cslib.ForMathlib.List.perm_map_sub_mod_range : ∀ n : ℕ,
+    ((List.range n).map fun i => (n - i) % n).Perm (List.range n)
+  | 0 => by simp
+  | k + 1 => by
+    have hrev : ((List.range k).map fun i => (k + 1 - i.succ) % (k + 1)) =
+        ((List.range k).map Nat.succ).reverse := by
+      refine List.ext_getElem (by simp) fun i hi _ => ?_
+      simp only [List.length_map, List.length_range] at hi
+      simp only [List.getElem_map, List.getElem_range, List.getElem_reverse,
+        List.length_map, List.length_range, Nat.mod_eq_of_lt (by omega : k + 1 - i.succ < k + 1)]
+      omega
+    rw [List.range_succ_eq_map, List.map_cons, Nat.sub_zero, Nat.mod_self, List.map_map]
+    simpa only [Function.comp_def, hrev] using
+      List.Perm.cons 0 (List.reverse_perm ((List.range k).map Nat.succ))
 
 /-- A first hit below `N`, or `N` when there is none, is `N` exactly when there is no hit. -/
 theorem Cslib.ForMathlib.List.find?_range_getD_eq_self_iff (p : ℕ → Bool) (N : ℕ) :

@@ -30,7 +30,7 @@ certify it.
   one copy of each entry.
 -/
 
-@[expose] public section
+public section
 
 namespace List
 
@@ -103,3 +103,16 @@ theorem mem_eraseDupsBy_eq {l : List α} {a : α} :
 end Eq
 
 end List
+
+/-- If `l.map f` has no duplicates, `eraseDupsBy` on equal `f`-labels leaves `l` unchanged. -/
+theorem Cslib.ForMathlib.List.eraseDupsBy_eq_self_of_nodup_map {α κ : Type*} [DecidableEq κ]
+    {f : α → κ} :
+    ∀ {l : List α}, (l.map f).Nodup → l.eraseDupsBy (fun a b => decide (f a = f b)) = l
+  | [], _ => rfl
+  | a :: l, hnd => by
+    rw [List.map_cons, List.nodup_cons] at hnd
+    have hfilt : l.filter (fun b => decide (f b = f a) = false) = l :=
+      List.filter_eq_self.mpr fun b hb => by
+        simp only [decide_eq_false_iff_not, decide_eq_true_eq]
+        exact fun h => hnd.1 (List.mem_map.mpr ⟨b, hb, h⟩)
+    rw [List.eraseDupsBy_cons, hfilt, eraseDupsBy_eq_self_of_nodup_map hnd.2]

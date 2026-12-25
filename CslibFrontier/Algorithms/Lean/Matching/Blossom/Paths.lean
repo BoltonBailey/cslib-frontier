@@ -410,6 +410,12 @@ private theorem ancestorsOf_structural (entries : List (ForestEntry n)) (i : ℕ
       heq.symm ▸ .nil, fun _ ht => absurd (heq ▸ ht) (Nat.not_lt_zero _)⟩
 termination_by i
 
+/-- For an out-of-range index `i ≥ entries.length`, `rootPath entries i` is empty. -/
+theorem rootPath_eq_nil_of_ge {entries : List (ForestEntry n)} {i : ℕ} (hge : entries.length ≤ i) :
+    rootPath entries i = [] := by
+  unfold rootPath ancestorsOf
+  simp [Nat.not_lt.mpr hge]
+
 /-- Every index on `rootPath entries i` lies strictly below `entries.length`. -/
 theorem rootPath_lt_len (entries : List (ForestEntry n)) (i : ℕ) :
     ∀ k ∈ rootPath entries i, k < entries.length :=
