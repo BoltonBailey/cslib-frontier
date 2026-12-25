@@ -19,19 +19,26 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Computational Strict-PPT UC Emulation for Two-Party Authenticated GMW
+# Intermediate Synchronous-Barrier Strict-PPT UC Emulation Steps for Two-Party Authenticated GMW
 
-Composes the exact zero-error dummy-adversary simulation `eval_exec_authGMW2_dummy_eq`
+Intermediate `#1212` step module (falls short of a distributed, party-local, `C`-independent
+strict-PPT UC realization because `authGMW2HybridWord` retains a monolithic `finalizeWire`
+synchronous barrier reading both honest parties' uncommunicated `wireCmd` lists, short-circuiting
+`i ∈ C` in `netMaybeCanFinalizeWord`, and atomically marking honest `ready` logs via
+`agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort` via `agmwSetAbortWord`; full
+`#1212`, `#5293`, and `#10521` remain open). Composes the exact zero-error dummy-adversary
+simulation `eval_exec_authGMW2_dummy_eq`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/OTCompleteness/AuthGMWFromHComMul/Realize.lean`),
 the word-state protocol equivalence `eval_exec_authGMW2WordProtocol_eq`
 (`AuthGMWFromHComMul.WordState.Hybrid`), and the word-state simulator `authGMW2SimWord` with
 its execution equivalence `eval_exec_fAuthGMW2Word_authGMW2SimWord_eq` and uniform strict-PPT
 certificates `authGMW2SimWord_isPPT` and `isPPT_compSim_authGMW2SimWord`
 (`AuthGMWFromHComMul.SimWordState`) to prove concrete `RuntimeBudget`-indexed
-(`Computational.ConcreteEmulates`) and asymptotic (`Computational.EmulatesOn`) computational UC
-emulation of `fAuthGMW2Word cap` (and its abstract counterpart `fAuthGMW 2 cap`) by
-`authGMW2WordProtocol cap` in the `fHComMulWord (authGMW2MulCap cap)`-hybrid model across all four
-static corruption sets `C ∈ {∅, {0}, {1}, {0, 1}}` (#1212, #5293, #8377, #11047).
+(`Computational.ConcreteEmulates`) and asymptotic (`Computational.EmulatesOn`) synchronous-barrier
+computational UC emulation steps targeting `fAuthGMW2Word cap` (and its abstract counterpart
+`fAuthGMW 2 cap`) for `authGMW2WordProtocol cap` in the `fHComMulWord (authGMW2MulCap cap)`-hybrid
+model across all four static corruption sets `C ∈ {∅, {0}, {1}, {0, 1}}` (#1212, #5293, #8377,
+#11047).
 
 ## Model boundary
 
@@ -53,9 +60,10 @@ hybrid functionality. No equivalence to interactive Turing machine UC [Canetti20
   `HComMulOutput` and `HComMulBackR` payloads (such as `openedLin` index lists and `mulStatus`
   specifications) whose lengths are not bounded independently of queries and state.
 * Against `dummyAdversary 2 AGMWRealQ AGMWRealR` at `agmwRealNetPort`,
-  `authGMW2Source_eligible_dummy` and `authGMW2DummyWitness` cover every strict-PPT environment `Z`
-  and uniform strict-PPT auxiliary-input sampler across all four static corruption sets directly via
-  `authGMW2SimWord cap`, without `SteadyAdversaryAdmissible` or cryptographic hardness assumptions.
+  `authGMW2Source_eligible_dummy` and `authGMW2DummyWitness_of_syncBarrier` cover every strict-PPT
+  environment `Z` and uniform strict-PPT auxiliary-input sampler across all four static corruption
+  sets directly via `authGMW2SimWord cap`, without `SteadyAdversaryAdmissible` or cryptographic
+  hardness assumptions.
 * `Computational.Close` quantifies over uniform strict-PPT auxiliary-input samplers rather than
   non-uniform advice; however, the underlying pointwise identities `eval_exec_authGMW2Word_dummy_eq`
   and `advantage_authGMW2Word_compSim_eq_zero` hold with exact error `0` for every `cap : ℕ → ℕ` (no
@@ -71,16 +79,21 @@ hybrid functionality. No equivalence to interactive Turing machine UC [Canetti20
   (and `authGMW2HybridWord_isPPT`, `AuthGMWFromHComMul.WordState`, over `fHComMulWord_isPPT`)
   and `fAuthGMW2Word_isPPT` (`AuthGMWFromHComMul.WordState.Ideal`). The abstract
   `authGMW2Protocol cap` and `fAuthGMW 2 cap` store `ℕ`-indexed total functions and carry no
-  `WordCodec`; `authGMW2_emulatesOn_admissible` transfers emulation to `(fAuthGMW 2 cap).toProtocol`
-  via `eval_exec_fAuthGMW2Word_eq` to match callers written against `fAuthGMW 2` (such as
-  `maliciousGMWAuthProtocol`).
-* Outer-network activations `finalizeWire` and `abort` of `authGMW2HybridWord` remain synchronous
-  public-control ticks matching `fAuthGMW`'s global wire-ready and abort flags. Honest-run
-  completeness (`eval_exec_authGMW2HonestEnv` in `AuthGMWFromHComMul.Completeness`, for
-  `C = ∅` and `6 ≤ cap κ`) transfers directly to `authGMW2WordProtocol cap` via
-  `eval_exec_authGMW2WordProtocol_eq`. Realizing `fHComMulWord` from bit OT and composing
-  `authGMW2WordProtocol` with `maliciousGMWAuthHybrid` in the strict-PPT layer remain subsequent
-  work under #1212 (with uniform growing-circuit-family SFE tracked in #5285).
+  `WordCodec`; `authGMW2_emulatesOn_admissible_of_syncBarrier` transfers synchronous-barrier
+  emulation to `(fAuthGMW 2 cap).toProtocol` via `eval_exec_fAuthGMW2Word_eq` to match callers
+  written against `fAuthGMW 2` (such as `maliciousGMWAuthProtocol`).
+* Outer-network activation `finalizeWire` of `authGMW2HybridWord` remains a monolithic synchronous
+  public-control barrier (reading both honest parties' uncommunicated `wireCmd` lists, branching on
+  `i ∈ C` in `netMaybeCanFinalizeWord`, and atomically marking honest `ready` logs via
+  `agmwSetReadyWord` to match `fAuthGMW`'s global `wires` table), while `AGMWNetQ.abort`
+  (`agmwSetAbortWord`) branches directly on `0 ∈ C ∨ 1 ∈ C` (`C.Nonempty`) with zero `fHComMulWord`
+  calls. Honest-run completeness (`eval_exec_authGMW2HonestEnv` in
+  `AuthGMWFromHComMul.Completeness`, for `C = ∅` and `6 ≤ cap κ`) transfers directly to
+  `authGMW2WordProtocol cap` via `eval_exec_authGMW2WordProtocol_eq`. Decoupling
+  `finalizeWire`/`abort` into party-local `C`-independent activations, realizing `fHComMulWord`
+  from bit OT, and composing `authGMW2WordProtocol` with `maliciousGMWAuthHybrid` in the strict-PPT
+  layer remain subsequent work under #1212 (with uniform growing-circuit-family SFE tracked in
+  #5285).
 
 ## Main definitions
 
@@ -100,21 +113,24 @@ hybrid functionality. No equivalence to interactive Turing machine UC [Canetti20
   with `authGMW2SimWord cap`.
 * `Cslib.Crypto.Protocols.UC.advantage_authGMW2Word_compSim_eq_zero`: exact zero pointwise
   distinguishing advantage for any adversary `A` and `compSim (authGMW2SimWord cap) A`.
-* `Cslib.Crypto.Protocols.UC.authGMW2_concreteWitness`,
-  `Cslib.Crypto.Protocols.UC.authGMW2_concreteEmulates`: `RuntimeBudget`-indexed
-  `Computational.ConcreteWitness` and `Computational.ConcreteEmulates` for
-  `authGMW2WordProtocol cap` against `(fAuthGMW2Word cap).toProtocol` with identity budget map and
-  error `0`.
-* `Cslib.Crypto.Protocols.UC.authGMW2DummyWitness`: designated `Computational.Witness` pairing
-  `dummyAdversary` directly with `authGMW2SimWord cap` against `(fAuthGMW2Word cap).toProtocol`.
-* `Cslib.Crypto.Protocols.UC.authGMW2Witness`: designated `Computational.Witness` pairing any
-  `authGMW2Source`-eligible adversary `A` with `compSim (authGMW2SimWord cap) A` against
-  `(fAuthGMW2Word cap).toProtocol`.
-* `Cslib.Crypto.Protocols.UC.authGMW2_emulatesOn_fAuthGMW2Word_admissible`: uniform strict-PPT
-  `Computational.EmulatesOn` of `(fAuthGMW2Word cap).toProtocol` by `authGMW2WordProtocol cap` over
+* `Cslib.Crypto.Protocols.UC.authGMW2_concreteWitness_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.authGMW2_concreteEmulates_of_syncBarrier`: intermediate
+  synchronous-barrier `RuntimeBudget`-indexed `Computational.ConcreteWitness` and
+  `Computational.ConcreteEmulates` steps for `authGMW2WordProtocol cap` targeting
+  `(fAuthGMW2Word cap).toProtocol` with identity budget map and error `0`.
+* `Cslib.Crypto.Protocols.UC.authGMW2DummyWitness_of_syncBarrier`: intermediate synchronous-barrier
+  `Computational.Witness` step pairing `dummyAdversary` directly with `authGMW2SimWord cap`
+  targeting `(fAuthGMW2Word cap).toProtocol`.
+* `Cslib.Crypto.Protocols.UC.authGMW2Witness_of_syncBarrier`: intermediate synchronous-barrier
+  `Computational.Witness` step pairing any `authGMW2Source`-eligible adversary `A` with
+  `compSim (authGMW2SimWord cap) A` targeting `(fAuthGMW2Word cap).toProtocol`.
+* `Cslib.Crypto.Protocols.UC.authGMW2_emulatesOn_fAuthGMW2Word_admissible_of_syncBarrier`:
+  intermediate synchronous-barrier uniform strict-PPT `Computational.EmulatesOn` step for
+  `authGMW2WordProtocol cap` targeting `(fAuthGMW2Word cap).toProtocol` over
   `authGMW2Source control` and uncapped `authGMW2Target Q R`.
-* `Cslib.Crypto.Protocols.UC.authGMW2_emulatesOn_admissible`: transfer of
-  `authGMW2Witness` to the abstract ideal functionality `(fAuthGMW 2 cap).toProtocol`.
+* `Cslib.Crypto.Protocols.UC.authGMW2_emulatesOn_admissible_of_syncBarrier`: intermediate
+  synchronous-barrier transfer of `authGMW2Witness_of_syncBarrier` to the abstract ideal
+  functionality `(fAuthGMW 2 cap).toProtocol`.
 
 ## References
 
@@ -175,13 +191,16 @@ theorem authGMW2Source_eligible_dummy :
   ⟨Adversary.isPPT_dummyAdversary 2 agmwRealNetPort,
     steadyAdversaryAdmissible_dummy 2 agmwRealNetPort⟩
 
-/-! ### Exact zero-error simulation and `RuntimeBudget`-indexed concrete emulation -/
+/-! ### Exact zero-error simulation and synchronous-barrier concrete emulation steps -/
 
-/-- Exact zero-error `PMF` execution equality between `authGMW2WordProtocol cap` (with
-`dummyAdversary`) and `(fAuthGMW2Word cap).toProtocol` (with `authGMW2SimWord cap`) for every
-capacity schedule `cap : ℕ → ℕ`, static corruption set `C : Finset (Fin 2)`, environment `Z`,
-security parameter `κ`, and auxiliary input `z` (#1212; zero hardness or complexity assumptions on
-`cap`, `Z`, or `z`). -/
+/-- Intermediate `#1212` step (retaining `authGMW2HybridWord`'s monolithic `finalizeWire`
+synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`): exact zero-error `PMF` execution equality between
+`authGMW2WordProtocol cap` (with `dummyAdversary`) and `(fAuthGMW2Word cap).toProtocol` (with
+`authGMW2SimWord cap`) for every capacity schedule `cap : ℕ → ℕ`, static corruption set
+`C : Finset (Fin 2)`, environment `Z`, security parameter `κ`, and auxiliary input `z` (zero
+hardness or complexity assumptions on `cap`, `Z`, or `z`). -/
 theorem eval_exec_authGMW2Word_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR)
     (κ : ℕ) (z : List Bool) :
@@ -200,10 +219,14 @@ private theorem eval_exec_authGMW2Word_compSim_eq (cap : ℕ → ℕ) {Q R : Typ
   rw [exec_eq_exec_dummy (authGMW2WordProtocol cap) A, exec_compSim]
   exact eval_exec_authGMW2Word_dummy_eq cap C (absorbAdversary C A Z) κ z
 
-/-- Exact zero pointwise distinguishing advantage between `authGMW2WordProtocol cap` with any
-adversary `A` and `(fAuthGMW2Word cap).toProtocol` with `compSim (authGMW2SimWord cap) A` (#1212,
-#11047), for every capacity schedule `cap`, static corruption set `C : Finset (Fin 2)`, environment
-`Z`, security parameter `κ`, and auxiliary input `z` (zero hardness assumptions). -/
+/-- Intermediate `#1212` step (retaining `authGMW2HybridWord`'s monolithic `finalizeWire`
+synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`): exact zero pointwise distinguishing advantage between
+`authGMW2WordProtocol cap` with any adversary `A` and `(fAuthGMW2Word cap).toProtocol` with
+`compSim (authGMW2SimWord cap) A` (#1212, #11047), for every capacity schedule `cap`, static
+corruption set `C : Finset (Fin 2)`, environment `Z`, security parameter `κ`, and auxiliary input
+`z` (zero hardness assumptions). -/
 theorem advantage_authGMW2Word_compSim_eq_zero (cap : ℕ → ℕ) {Q R : Type}
     (A : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput AGMWCompNetQ AGMWCompNetR Q R)
     (C : Finset (Fin 2)) (Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput Q R)
@@ -212,15 +235,19 @@ theorem advantage_authGMW2Word_compSim_eq_zero (cap : ℕ → ℕ) {Q R : Type}
       (compSim (authGMW2SimWord cap) A) C Z κ z = 0 := by
   rw [advantage, eval_exec_authGMW2Word_compSim_eq, Game.advantage_self]
 
-/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
-`#5293`, and leaves `authGMW2Target` uncapped, `#10521`; pull-based word-port model over ideal
-`fHComMulWord (authGMW2MulCap cap)`, not ITM UC [Canetti2020]): `RuntimeBudget`-indexed
-`Computational.ConcreteWitness` pairing any `authGMW2Source`-eligible adversary `A` with
-`compSim (authGMW2SimWord cap) A` for `authGMW2WordProtocol cap` against
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent strict-PPT UC realization: `authGMW2HybridWord` retains the monolithic
+`finalizeWire` synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`; restricts general adversaries to `SteadyAdversaryAdmissible`, `#5293`, and
+leaves `authGMW2Target` uncapped, `#10521`; pull-based word-port model over ideal
+`fHComMulWord (authGMW2MulCap cap)`, not ITM UC [Canetti2020]; `#1212` remains open):
+`RuntimeBudget`-indexed `Computational.ConcreteWitness` pairing any `authGMW2Source`-eligible
+adversary `A` with `compSim (authGMW2SimWord cap) A` for `authGMW2WordProtocol cap` targeting
 `(fAuthGMW2Word cap).toProtocol`, for any `cap` computable in polynomial time from unary `κ` to
 binary `encNat`, with identity budget map and exact error `0` across all four static corruption
 sets `C : Finset (Fin 2)`. -/
-theorem authGMW2_concreteWitness {cap : ℕ → ℕ}
+theorem authGMW2_concreteWitness_of_syncBarrier {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput AGMWCompNetQ AGMWCompNetR Q R}
@@ -233,31 +260,41 @@ theorem authGMW2_concreteWitness {cap : ℕ → ℕ}
     (fun _ _ _ _ _ h => h)
     (eval_exec_authGMW2Word_compSim_eq cap A)
 
-/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
-`#5293`, and leaves `authGMW2Target` uncapped, `#10521`; pull-based word-port model over ideal
-`fHComMulWord (authGMW2MulCap cap)`, not ITM UC [Canetti2020]): `RuntimeBudget`-indexed
-`Computational.ConcreteEmulates` of `(fAuthGMW2Word cap).toProtocol` by `authGMW2WordProtocol cap`
-over any control port `control`, for any `cap` computable in polynomial time from unary `κ` to
-binary `encNat`, with identity budget map and exact error `0`. -/
-theorem authGMW2_concreteEmulates {cap : ℕ → ℕ}
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent strict-PPT UC realization: `authGMW2HybridWord` retains the monolithic
+`finalizeWire` synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`; restricts general adversaries to `SteadyAdversaryAdmissible`, `#5293`, and
+leaves `authGMW2Target` uncapped, `#10521`; pull-based word-port model over ideal
+`fHComMulWord (authGMW2MulCap cap)`, not ITM UC [Canetti2020]; `#1212` remains open):
+`RuntimeBudget`-indexed `Computational.ConcreteEmulates` step targeting
+`(fAuthGMW2Word cap).toProtocol` for `authGMW2WordProtocol cap` over any control port `control`,
+for any `cap` computable in polynomial time from unary `κ` to binary `encNat`, with identity budget
+map and exact error `0`. -/
+theorem authGMW2_concreteEmulates_of_syncBarrier {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R) :
     Computational.ConcreteEmulates (authGMW2RuntimeSource control) (authGMW2RuntimeTarget control)
       (authGMW2WordProtocol cap) (fAuthGMW2Word cap).toProtocol
       (fun _ b => b) (fun _ _ => 0) :=
-  fun _ hA => ⟨compSim (authGMW2SimWord cap) _, authGMW2_concreteWitness hcap control hA⟩
+  fun _ hA =>
+    ⟨compSim (authGMW2SimWord cap) _, authGMW2_concreteWitness_of_syncBarrier hcap control hA⟩
 
-/-! ### Asymptotic uniform strict-PPT witnesses and `Computational.EmulatesOn` -/
+/-! ### Synchronous-barrier asymptotic uniform strict-PPT witness and emulation steps -/
 
-/-- Intermediate step toward `#1212` (pull-based word-port model over ideal
-`fHComMulWord (authGMW2MulCap cap)` with uncapped target `#10521`, not ITM UC [Canetti2020]):
-designated uniform strict-PPT `Computational.Witness` pairing `dummyAdversary` directly with
-`authGMW2SimWord cap` over `agmwRealNetPort` for `authGMW2WordProtocol cap` against
-`(fAuthGMW2Word cap).toProtocol`, for every strict-PPT environment `Z` and uniform strict-PPT
-sampler `draw` across all four static corruption sets `∅, {0}, {1}, {0, 1}`, whenever `cap` is
-polynomial-time computable (`encUnary → encNat`). No `SteadyAdversaryAdmissible` or
-`PolynomiallyBounded cap` hypothesis is required. -/
-theorem authGMW2DummyWitness {cap : ℕ → ℕ}
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent strict-PPT UC realization: `authGMW2HybridWord` retains the monolithic
+`finalizeWire` synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`; pull-based word-port model over ideal `fHComMulWord (authGMW2MulCap cap)`
+with uncapped target `#10521`, not ITM UC [Canetti2020]; `#1212` remains open): designated uniform
+strict-PPT `Computational.Witness` pairing `dummyAdversary` directly with `authGMW2SimWord cap`
+over `agmwRealNetPort` for `authGMW2WordProtocol cap` targeting `(fAuthGMW2Word cap).toProtocol`,
+for every strict-PPT environment `Z` and uniform strict-PPT sampler `draw` across all four static
+corruption sets `∅, {0}, {1}, {0, 1}`, whenever `cap` is polynomial-time computable
+(`encUnary → encNat`). No `SteadyAdversaryAdmissible` or `PolynomiallyBounded cap` hypothesis is
+required. -/
+theorem authGMW2DummyWitness_of_syncBarrier {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     Computational.Witness (authGMWPartyPort 2) agmwRealNetPort
       (authGMW2Source agmwRealNetPort) (authGMW2Target AGMWRealQ AGMWRealR)
@@ -267,15 +304,19 @@ theorem authGMW2DummyWitness {cap : ℕ → ℕ}
   carry _ _ h := ⟨h.1, trivial⟩
   close C Z _ := Computational.Close.of_eval_eq (eval_exec_authGMW2Word_dummy_eq cap C Z)
 
-/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
-`#5293`, and leaves `authGMW2Target` uncapped, `#10521`; pull-based word-port model over ideal
-`fHComMulWord (authGMW2MulCap cap)`, not ITM UC [Canetti2020]): designated uniform strict-PPT
-`Computational.Witness` pairing any `authGMW2Source`-eligible adversary `A` with
-`compSim (authGMW2SimWord cap) A` for `authGMW2WordProtocol cap` against
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent strict-PPT UC realization: `authGMW2HybridWord` retains the monolithic
+`finalizeWire` synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`; restricts general adversaries to `SteadyAdversaryAdmissible`, `#5293`, and
+leaves `authGMW2Target` uncapped, `#10521`; pull-based word-port model over ideal
+`fHComMulWord (authGMW2MulCap cap)`, not ITM UC [Canetti2020]; `#1212` remains open): designated
+uniform strict-PPT `Computational.Witness` pairing any `authGMW2Source`-eligible adversary `A` with
+`compSim (authGMW2SimWord cap) A` for `authGMW2WordProtocol cap` targeting
 `(fAuthGMW2Word cap).toProtocol` over any control port `control`, derived from
-`authGMW2_concreteWitness` via `Computational.ConcreteWitness.toWitness_runtime` (requiring only
-`ComputableInPolyTime cap encUnary encNat`, not `PolynomiallyBounded cap`). -/
-theorem authGMW2Witness {cap : ℕ → ℕ}
+`authGMW2_concreteWitness_of_syncBarrier` via `Computational.ConcreteWitness.toWitness_runtime`
+(requiring only `ComputableInPolyTime cap encUnary encNat`, not `PolynomiallyBounded cap`). -/
+theorem authGMW2Witness_of_syncBarrier {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput AGMWCompNetQ AGMWCompNetR Q R}
@@ -284,44 +325,53 @@ theorem authGMW2Witness {cap : ℕ → ℕ}
       (authGMW2Source control) (authGMW2Target Q R)
       (authGMW2WordProtocol cap) (fAuthGMW2Word cap).toProtocol
       A (compSim (authGMW2SimWord cap) A) :=
-  (authGMW2_concreteWitness hcap control hA).toWitness_runtime (.const 0) fun _ _ =>
+  (authGMW2_concreteWitness_of_syncBarrier hcap control hA).toWitness_runtime (.const 0) fun _ _ =>
     negligible_zero
 
-/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
-`#5293`, rather than unrestricted `Computational.Realizes`, and leaves `authGMW2Target` uncapped
-without `ExecCap`, `#10521`; pull-based word-port model over ideal
-`fHComMulWord (authGMW2MulCap cap)`, not ITM UC [Canetti2020]): uniform strict-PPT computational UC
-emulation (`Computational.EmulatesOn`) of `(fAuthGMW2Word cap).toProtocol` by
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent strict-PPT UC realization: `authGMW2HybridWord` retains the monolithic
+`finalizeWire` synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`; restricts general adversaries to `SteadyAdversaryAdmissible`, `#5293`,
+rather than unrestricted `Computational.Realizes`, and leaves `authGMW2Target` uncapped without
+`ExecCap`, `#10521`; pull-based word-port model over ideal `fHComMulWord (authGMW2MulCap cap)`,
+not ITM UC [Canetti2020]; `#1212` remains open): uniform strict-PPT computational UC emulation step
+(`Computational.EmulatesOn`) targeting `(fAuthGMW2Word cap).toProtocol` for
 `authGMW2WordProtocol cap` over `authGMW2Source control` and `authGMW2Target Q R` across all four
 static corruption sets `∅, {0}, {1}, {0, 1}`, whenever `cap` is polynomial-time computable
 (`encUnary → encNat`), with zero computational hardness assumptions and no
 `PolynomiallyBounded cap` hypothesis. Both endpoints are separately certified uniform strict PPT
 under `hcap` (`authGMW2WordProtocol_isPPT`, `fAuthGMW2Word_isPPT`). Derived from
-`authGMW2_concreteEmulates` via `Computational.ConcreteEmulates.toEmulatesOn_runtime`;
-`authGMW2DummyWitness` covers `dummyAdversary` directly via `authGMW2SimWord cap` without
-`SteadyAdversaryAdmissible`. -/
-theorem authGMW2_emulatesOn_fAuthGMW2Word_admissible {cap : ℕ → ℕ}
+`authGMW2_concreteEmulates_of_syncBarrier` via
+`Computational.ConcreteEmulates.toEmulatesOn_runtime`; `authGMW2DummyWitness_of_syncBarrier` covers
+`dummyAdversary` directly via `authGMW2SimWord cap` without `SteadyAdversaryAdmissible`. -/
+theorem authGMW2_emulatesOn_fAuthGMW2Word_admissible_of_syncBarrier {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (authGMWPartyPort 2) control
       (authGMW2Source control) (authGMW2Target Q R)
       (authGMW2WordProtocol cap) (fAuthGMW2Word cap).toProtocol :=
-  (authGMW2_concreteEmulates hcap control).toEmulatesOn_runtime (.const 0) fun _ _ =>
-    negligible_zero
+  (authGMW2_concreteEmulates_of_syncBarrier hcap control).toEmulatesOn_runtime (.const 0)
+    fun _ _ => negligible_zero
 
-/-- Intermediate step toward `#1212` (same model boundary and `SteadyAdversaryAdmissible` /
-uncapped-target restrictions as `authGMW2_emulatesOn_fAuthGMW2Word_admissible`, `#5293`, `#10521`;
-not unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]): transfers
-`authGMW2Witness` from `(fAuthGMW2Word cap).toProtocol` to the abstract ideal functionality
-`(fAuthGMW 2 cap).toProtocol` via exact execution equivalence `eval_exec_fAuthGMW2Word_eq`. -/
-theorem authGMW2_emulatesOn_admissible {cap : ℕ → ℕ}
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent strict-PPT UC realization: `authGMW2HybridWord` retains the monolithic
+`finalizeWire` synchronous barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting in
+`netMaybeCanFinalizeWord`, and atomic `agmwSetReadyWord`, plus `C.Nonempty`-gated `AGMWNetQ.abort`
+via `agmwSetAbortWord`, with the same `SteadyAdversaryAdmissible` and uncapped-target restrictions
+as `authGMW2_emulatesOn_fAuthGMW2Word_admissible_of_syncBarrier`, `#5293`, `#10521`; not
+unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; `#1212` remains open):
+transfers `authGMW2Witness_of_syncBarrier` from `(fAuthGMW2Word cap).toProtocol` to the abstract
+ideal functionality `(fAuthGMW 2 cap).toProtocol` via exact execution equivalence
+`eval_exec_fAuthGMW2Word_eq`. -/
+theorem authGMW2_emulatesOn_admissible_of_syncBarrier {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (authGMWPartyPort 2) control
       (authGMW2Source control) (authGMW2Target Q R)
       (authGMW2WordProtocol cap) (fAuthGMW 2 cap).toProtocol :=
   fun A hA =>
-    let w := authGMW2Witness hcap control hA
+    let w := authGMW2Witness_of_syncBarrier hcap control hA
     ⟨compSim (authGMW2SimWord cap) A, w.eligible, w.carry, fun C Z hZ =>
       Game.Indistinguishable.trans (w.close C Z hZ)
         (Computational.Close.of_eval_eq fun κ z =>
@@ -378,14 +428,16 @@ private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
       ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
   obtain ⟨budget, hpoly, _, hrun⟩ :=
     Computational.exists_polyRuntimeSchedule hZ hdraw (fun _ => 0) (.const 0)
-  have wC := authGMW2_concreteWitness hcap agmwRealNetPort authGMW2Source_eligible_dummy
+  have wC :=
+    authGMW2_concreteWitness_of_syncBarrier hcap agmwRealNetPort authGMW2Source_eligible_dummy
   exact ⟨authGMW2WordProtocol_isPPT hcap,
     fAuthGMW2Word_isPPT hcap,
-    authGMW2_emulatesOn_fAuthGMW2Word_admissible hcap control,
-    authGMW2_emulatesOn_admissible hcap control,
-    authGMW2_concreteEmulates hcap control,
-    (authGMW2DummyWitness hcap).close C Z hTests,
-    (authGMW2Witness hcap agmwRealNetPort authGMW2Source_eligible_dummy).close C Z hTests,
+    authGMW2_emulatesOn_fAuthGMW2Word_admissible_of_syncBarrier hcap control,
+    authGMW2_emulatesOn_admissible_of_syncBarrier hcap control,
+    authGMW2_concreteEmulates_of_syncBarrier hcap control,
+    (authGMW2DummyWitness_of_syncBarrier hcap).close C Z hTests,
+    (authGMW2Witness_of_syncBarrier hcap agmwRealNetPort authGMW2Source_eligible_dummy).close
+      C Z hTests,
     advantage_authGMW2Word_compSim_eq_zero cap D C Z 5 [true, false],
     ⟨budget, hpoly, fun κ =>
       let ht := ⟨trivial, Nat.zero_le _, hrun κ⟩
@@ -421,15 +473,16 @@ private example (C : Finset (Fin 2)) :
   have hcap : ComputableInPolyTime cap encUnary encNat := .const 0
   exact ⟨authGMW2WordProtocol_isPPT hcap,
     fAuthGMW2Word_isPPT hcap,
-    authGMW2_concreteEmulates hcap agmwRealNetPort,
-    authGMW2DummyWitness hcap,
-    authGMW2_emulatesOn_fAuthGMW2Word_admissible hcap agmwRealNetPort,
-    authGMW2_emulatesOn_admissible hcap agmwRealNetPort,
+    authGMW2_concreteEmulates_of_syncBarrier hcap agmwRealNetPort,
+    authGMW2DummyWitness_of_syncBarrier hcap,
+    authGMW2_emulatesOn_fAuthGMW2Word_admissible_of_syncBarrier hcap agmwRealNetPort,
+    authGMW2_emulatesOn_admissible_of_syncBarrier hcap agmwRealNetPort,
     advantage_authGMW2Word_compSim_eq_zero cap D C Z 0 [],
     fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun⟩
 
 -- Super-polynomial binary-encoded capacity witness `cap κ = 2 ^ κ`, confirming that
--- `PolynomiallyBounded cap` is not required for the strict-PPT emulation theorems.
+-- `PolynomiallyBounded cap` is not required for the synchronous-barrier strict-PPT emulation
+-- steps.
 private example :
     let cap : ℕ → ℕ := fun κ => 2 ^ κ
     (authGMW2WordProtocol cap).IsPPT (authGMWPartyPort 2) agmwCompNetPort ∧
@@ -443,8 +496,8 @@ private example :
   let hcap := ComputableInPolyTime.binary_two_pow
   ⟨authGMW2WordProtocol_isPPT hcap,
     fAuthGMW2Word_isPPT hcap,
-    authGMW2_emulatesOn_fAuthGMW2Word_admissible hcap agmwRealNetPort,
-    authGMW2_emulatesOn_admissible hcap agmwRealNetPort⟩
+    authGMW2_emulatesOn_fAuthGMW2Word_admissible_of_syncBarrier hcap agmwRealNetPort,
+    authGMW2_emulatesOn_admissible_of_syncBarrier hcap agmwRealNetPort⟩
 
 end Cslib.Crypto.Protocols.UC
 

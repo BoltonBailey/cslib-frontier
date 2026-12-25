@@ -1239,12 +1239,12 @@ private example (cap : ℕ → ℕ)
       (fsfe (MPC.circuitFunctionality 2 1 1 andCircuit)) :=
   ⟨fun C => eval_exec_authGMW2_dummy_eq cap C Z 0 [],
     eval_exec_authGMW2_dummy_eq (fun _ => 0) Finset.univ Z 0 [],
-    realizesWithin_authGMW2 cap,
-    realizes_authGMW2 cap,
+    realizesWithin_authGMW2_of_syncBarrier cap,
+    realizes_authGMW2_of_syncBarrier cap,
     maliciousGMW2FromHComMulProtocol_polyBounded 1 1 andCircuit,
     fun Cset => eval_exec_maliciousGMW2FromHComMul_dummy_eq 1 1 andCircuit Cset ZSFE 0 [],
-    realizesWithin_maliciousGMW2FromHComMul 1 1 andCircuit,
-    realizes_maliciousGMW2FromHComMul 1 1 andCircuit⟩
+    realizesWithin_maliciousGMW2FromHComMul_of_syncBarrier 1 1 andCircuit,
+    realizes_maliciousGMW2FromHComMul_of_syncBarrier 1 1 andCircuit⟩
 
 /-- Concrete non-vacuous execution witnesses for `AuthGMWFromHComMul.Realize`:
 both-corrupt (`C = Finset.univ`) input suppression on `authGMW2Protocol` and honest-party
@@ -1335,11 +1335,11 @@ private theorem authGMW2OfFot_linearCap_bounds :
     simp
   exact
     ⟨⟨_, authGMW2ProtocolOfFot_polyBounded hcap⟩,
-      realizes_authGMW2_of_fot
+      realizes_authGMW2_of_fot_syncBarrier
         ⟨2, Filter.eventually_atTop.2 ⟨4, fun n hn => by dsimp only; rw [sq]; nlinarith⟩⟩⟩
 
 /-- Non-vacuity witness: `maliciousGMW2ProtocolOfFot` has a strictly positive polynomial budget at
-`κ = 0` and realizes `fsfe (MPC.circuitFunctionality 2 ...)` on both `andCircuit` and the
+`κ = 0` and satisfies `realizes_maliciousGMW2_of_fot_syncBarrier` on both `andCircuit` and the
 asymmetric two-gate `asymAndNotCircuit`. -/
 private theorem maliciousGMW2OfFot_instantiations :
     (∃ p : Polynomial ℕ,
@@ -1349,8 +1349,8 @@ private theorem maliciousGMW2OfFot_instantiations :
       Realizes (maliciousGMW2ProtocolOfFot 1 1 UCGMW2PCProtocol.asymAndNotCircuit)
         (fsfe (MPC.circuitFunctionality 2 1 1 UCGMW2PCProtocol.asymAndNotCircuit)) := by
   refine ⟨⟨_, maliciousGMW2ProtocolOfFot_polyBounded 1 1 andCircuit, ?_⟩,
-    realizes_maliciousGMW2_of_fot 1 1 andCircuit,
-    realizes_maliciousGMW2_of_fot 1 1 UCGMW2PCProtocol.asymAndNotCircuit⟩
+    realizes_maliciousGMW2_of_fot_syncBarrier 1 1 andCircuit,
+    realizes_maliciousGMW2_of_fot_syncBarrier 1 1 UCGMW2PCProtocol.asymAndNotCircuit⟩
   simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_ofNat]
   omega
 
@@ -1414,17 +1414,18 @@ private theorem maliciousGMW2OfFot_andCircuit_exec_and_realizes :
       exact (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
         (OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0
-    obtain ⟨S, pS, hS, hbound⟩ := realizes_maliciousGMW2_of_fot 1 1 andCircuit
+    obtain ⟨S, pS, hS, hbound⟩ := realizes_maliciousGMW2_of_fot_syncBarrier 1 1 andCircuit
       _ _ (dummyAdversary 2 _ _) 1 (dummyAdversary_polyBounded 2 _ _)
     obtain ⟨ν, hneg, hle⟩ := hbound (Polynomial.C 2)
     exact ⟨S, ⟨pS, hS⟩, ν, hneg, fun κ => hle ∅ _ hZ κ []⟩
 
-/-- Positive and negative `wireCmd`-agreement witnesses on `authGMW2Protocol (fun _ => 1)` at
-`C = ∅`: when party `0` commits `.input 0` (`true`) and party `1` either matches with `.input 0`
-(`false`, run `E1`) or mismatches with `.gate (.const true)` (run `E2`), both runs produce the
-exact same `fHComMul` state after bank-`0` commit delivery and bank-`1` commit/opening delivery;
-`finalizeWire 0 (.input 0)` marks wire `0` ready (`queryWire 0 = some .wireReady`) in `E1` but
-keeps wire `0` unfinalized (`queryWire 0 = none`) in `E2`. -/
+/-- Positive and negative `wireCmd`-agreement and `C`-dependence witnesses on
+`authGMW2Protocol (fun _ => 1)`: when party `0` commits `.input 0` (`true`) and party `1` either
+matches with `.input 0` (`false`, run `E1`) or mismatches with `.gate (.const true)` (run `E2`),
+both runs produce the exact same `fHComMul` state after bank-`0` commit delivery and bank-`1`
+commit/opening delivery; at `C = ∅`, `finalizeWire 0 (.input 0)` marks wire `0` ready in `E1` and
+keeps wire `0` unfinalized in `E2`, whereas on the same mismatched state `E2` at `C = {1}`,
+`finalizeWire 0 (.input 0)` marks honest party `0` ready (`some .wireReady`). -/
 private example :
     let hm0 := HComMulState.init 7 ∅
     let st0 : Fin 2 → AGMWPartyState := fun _ => {}
@@ -1447,12 +1448,14 @@ private example :
     let e2 := stepStart p1Mis
     let f1 := agmwRealNetStep 1 ∅ (.finalizeWire 0 (.input 0)) e1.1 e1.2
     let f2 := agmwRealNetStep 1 ∅ (.finalizeWire 0 (.input 0)) e2.1 e2.2
+    let f2Corrupt := agmwRealNetStep 1 {1} (.finalizeWire 0 (.input 0)) e2.1 e2.2
     e1.1 0 = e2.1 0 ∧ e1.2 = e2.2 ∧
       ((f1.1 0).onInput 1 0 (.queryWire 0)).1 = some .wireReady ∧
       ((f1.1 1).onInput 1 1 (.queryWire 0)).1 = some .wireReady ∧
       ((f2.1 0).onInput 1 0 (.queryWire 0)).1 = none ∧
-      ((f2.1 1).onInput 1 1 (.queryWire 0)).1 = none :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ((f2.1 1).onInput 1 1 (.queryWire 0)).1 = none ∧
+      ((f2Corrupt.1 0).onInput 1 0 (.queryWire 0)).1 = some .wireReady :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Negative faultless `C = ∅` `.abort` witness (on both `authGMW2Protocol` and
 `maliciousGMW2FromHComMulProtocol 1 1 andCircuit`) paired with a positive `C = {1}` post-abort

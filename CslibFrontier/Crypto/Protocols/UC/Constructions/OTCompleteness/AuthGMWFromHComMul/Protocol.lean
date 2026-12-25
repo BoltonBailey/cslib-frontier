@@ -22,9 +22,13 @@ cap)).toProtocol`, targeting `fAuthGMW 2 cap` in this library's call-bounded, st
 pull-based UC port model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting
 [Canetti2020], Section 4; budgets count oracle calls and private coin draws only, with unbounded
 local computation, and no implication to polynomial-time ITM UC is claimed). It proves constant
-call budgets (`4`, `11`), polynomial capacity closure, and closed step laws
-(`closeEval_authGMW2Real_*`). The remaining corruption regimes (`C = ∅`, `{0}`, `{1}`), full
-`Realizes`, and honest-run completeness are not proved in the library yet and are tracked by #1212.
+call budgets (`4`, `11`), polynomial capacity closure, party-local `C`-independence for the six
+non-barrier network steps, and closed step laws (`closeEval_authGMW2Real_*`). All four static
+corruption regimes (`Sim.lean`, `SimBothHonest.lean`, `SimOneCorrupt.lean`), intermediate
+synchronous-barrier realization steps (`Realize.lean`), and an honest-run completeness witness
+(`Completeness.lean`) are proved in sibling modules; decoupling `finalizeWire` and `abort` into
+strictly per-party, `C`-independent activations over an explicit authenticated channel remains
+tracked by `#1212`.
 
 ## Protocol overview
 
@@ -54,14 +58,17 @@ session IDs (`agmwMulAB`, `agmwMulBA`, `agmwMulPad w 0`, `agmwMulPad w 1`):
 
 ## Inter-party isolation and model scope
 
-The hybrid state is `Fin 2 → AGMWPartyState`. Every party-port input and every `initZero`,
-`startWire`, `finishAndShare`, `startOpen`, `sendOpen`, and `finalizeOpen` activation accesses only
-a single honest party's `AGMWPartyState` and queries only that party's `fHComMul` port. No secret
-bits (`inputVal`, `share`, `opened`, or `mulShare`) ever cross between parties. The outer network
-interface retains one multi-party synchronous public-control barrier and one corruption-gated
-single-honest-party abort tick (intermediate `#1212` idealizations over `AGMWSubSpec = partySpec 2
-HComMulInput HComMulOutput`, which models `fHComMul` alone with no separate `fauth` or synchronous
-barrier hybrid):
+The hybrid state is `Fin 2 → AGMWPartyState`. Every party-port input (`AGMWPartyState.onInput`)
+and every `initZero`, `startWire`, `finishAndShare`, `startOpen`, `sendOpen`, and `finalizeOpen`
+activation (`q.localOwner? = some i`) factors through the `C`-independent single-party handler
+`agmwPartyLocalStep`, which reads and updates only party `i`'s own `AGMWPartyState` and queries
+only party `i`'s `fHComMul` port (`queriesSatisfy_agmwPartyLocalStep`, `agmwNetHandle_local_eq`,
+`agmwNetHandle_local_c_indep`, `authGMW2Hybrid_party_c_indep`). No secret bits (`inputVal`,
+`share`, `opened`, or `mulShare`) ever cross between parties. The outer network interface retains
+one multi-party synchronous public-control barrier and one corruption-gated single-honest-party
+abort tick (intermediate `#1212` idealizations over `AGMWSubSpec = partySpec 2 HComMulInput
+HComMulOutput`, which models `fHComMul` alone with no separate `fauth` or synchronous barrier
+hybrid):
 
 * `AGMWNetQ.finalizeWire w op`: evaluates `agmwMaybeCanFinalize` on both parties (`0` and `1`) and
   atomically flips `ready w := true` for all honest parties `i ∉ C` iff `ok0 && ok1`. Beyond
@@ -86,10 +93,12 @@ barrier hybrid):
   `agmwSlotMulBA`, `agmwSlotPad`, `agmwMulAB`, `agmwMulBA`, `agmwMulPad`, `agmwSpecAB`,
   `agmwSpecBA`, `agmwSpecPad`, `agmwLinAnd`, `agmwLinOpen`, `agmwAsAnd`, `agmwGateOpen`: disjoint
   slot/session layout and gate-opening specifications.
-* `Cslib.Crypto.Protocols.UC.AGMWPartyState`, `AGMWNetQ`, `AGMWNetR`, `AGMWCompNetQ`,
-  `AGMWCompNetR`, `AGMWRealQ`, `AGMWRealR`: per-party state and network-port types.
-* `Cslib.Crypto.Protocols.UC.authGMW2Hybrid`, `authGMW2Protocol`: the `fHComMul`-hybrid protocol
-  and its composition with `fHComMul (authGMW2MulCap cap)`.
+* `Cslib.Crypto.Protocols.UC.AGMWPartyState`, `AGMWNetQ`, `AGMWNetQ.localOwner?`, `AGMWNetR`,
+  `AGMWCompNetQ`, `AGMWCompNetR`, `AGMWRealQ`, `AGMWRealR`: per-party state, local-owner
+  classifier, and network-port types.
+* `Cslib.Crypto.Protocols.UC.agmwPartyLocalStep`, `authGMW2Hybrid`, `authGMW2Protocol`: the
+  `C`-independent single-party local step, the `fHComMul`-hybrid protocol, and its composition with
+  `fHComMul (authGMW2MulCap cap)`.
 * `Cslib.Crypto.Protocols.UC.agmwRealNetStep`: pure single-step semantics of `AGMWNetQ` against
   `fHComMul`.
 
@@ -97,6 +106,9 @@ barrier hybrid):
 
 * `Cslib.Crypto.Protocols.UC.authGMW2MulCap_polynomiallyBounded`: polynomial closure of
   `authGMW2MulCap`.
+* `Cslib.Crypto.Protocols.UC.queriesSatisfy_agmwPartyLocalStep`, `agmwNetHandle_local_c_indep`,
+  `authGMW2Hybrid_party_c_indep`: deterministic port-`i` isolation and `C`-independence for
+  party-port inputs and all six local `AGMWNetQ` activations.
 * `Cslib.Crypto.Protocols.UC.authGMW2Hybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.authGMW2Protocol_polyBounded`: constant call budgets `4` and `11`.
 * `Cslib.Crypto.Protocols.UC.closeEval_authGMW2Real_party`,
@@ -457,6 +469,19 @@ inductive AGMWNetQ : Type
   | abort
   deriving DecidableEq, Repr
 
+/-- Owning party for the six strictly single-party, `C`-independent outer-network activations of
+`authGMW2Hybrid`; returns `none` for the two `#1212` synchronous-barrier ticks (`finalizeWire` and
+`abort`). -/
+def AGMWNetQ.localOwner? : AGMWNetQ → Option (Fin 2)
+  | .initZero i => some i
+  | .startWire i _ _ => some i
+  | .finishAndShare i _ => some i
+  | .finalizeWire _ _ => none
+  | .startOpen i _ _ => some i
+  | .sendOpen _ r => some (1 - r)
+  | .finalizeOpen _ r => some r
+  | .abort => none
+
 /-- Outer network replies of `authGMW2Hybrid` (acknowledgement only; no data leaks). -/
 inductive AGMWNetR : Type
   | ack
@@ -555,103 +580,101 @@ def agmwMaybeCanFinalize (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (p : AGMWPar
     (w : ℕ) (op : AuthGMWWireOp 2) : ProbOracleComp AGMWSubSpec Bool :=
   if i ∈ C then pure true else agmwPartyCanFinalize c i p w op
 
-/-- Outer-network activation handler of `authGMW2Hybrid` at capacity `c` and corruption set `C`. -/
-def agmwNetHandle (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ) (st : Fin 2 → AGMWPartyState) :
-    ProbOracleComp AGMWSubSpec (AGMWNetR × (Fin 2 → AGMWPartyState)) :=
+/-- Strictly single-party, `C`-independent local transition for the six non-barrier `AGMWNetQ`
+activations: reads and updates only party `i`'s own `AGMWPartyState` and queries only party `i`'s
+`fHComMul` port (no-op on the two `#1212` barrier queries `finalizeWire` and `abort`). Direct
+callers must supply `i` matching `q.localOwner? = some i` (as `agmwNetHandle` does), since this
+helper uses `i` rather than the party index embedded in `q`. -/
+def agmwPartyLocalStep (c : ℕ) (i : Fin 2) (q : AGMWNetQ) (p : AGMWPartyState) :
+    ProbOracleComp AGMWSubSpec AGMWPartyState :=
   match q with
-  | .initZero i =>
-    if i ∈ C then pure (.ack, st)
-    else
-      let p := st i
-      if !p.zeroCommitted then do
-        let _ ← qAGMWSub i (.commit agmwSlotZero false)
-        pure (.ack, Function.update st i { p with zeroCommitted := true })
-      else pure (.ack, st)
-  | .startWire i w op =>
-    if i ∈ C then pure (.ack, st)
-    else
-      let p := st i
-      if agmwStartWireGuard c p w op && decide (p.wireCmd w = some op) then
-        match agmwAsAnd op with
-        | some (w₁, w₂) => do
-          let _ ← qAGMWSub i (.commit (agmwSlotLocAnd w) (p.share w₁ && p.share w₂))
-          let _ ← qAGMWSub i (.proveAnd (agmwSlotShare w₁) (agmwSlotShare w₂) (agmwSlotLocAnd w))
-          let _ ← qAGMWSub i (.reqMul (agmwMulAB w) (agmwSpecAB w w₁ w₂))
-          let _ ← qAGMWSub i (.reqMul (agmwMulBA w) (agmwSpecBA w w₁ w₂))
-          pure (.ack, Function.update st i { p with started := Function.update p.started w true })
-        | none => do
-          let sh := agmwLocalShare i p.inputVal p.share w op
+  | .initZero _ =>
+    if !p.zeroCommitted then do
+      let _ ← qAGMWSub i (.commit agmwSlotZero false)
+      pure { p with zeroCommitted := true }
+    else pure p
+  | .startWire _ w op =>
+    if agmwStartWireGuard c p w op && decide (p.wireCmd w = some op) then
+      match agmwAsAnd op with
+      | some (w₁, w₂) => do
+        let _ ← qAGMWSub i (.commit (agmwSlotLocAnd w) (p.share w₁ && p.share w₂))
+        let _ ← qAGMWSub i (.proveAnd (agmwSlotShare w₁) (agmwSlotShare w₂) (agmwSlotLocAnd w))
+        let _ ← qAGMWSub i (.reqMul (agmwMulAB w) (agmwSpecAB w w₁ w₂))
+        let _ ← qAGMWSub i (.reqMul (agmwMulBA w) (agmwSpecBA w w₁ w₂))
+        pure { p with started := Function.update p.started w true }
+      | none => do
+        let sh := agmwLocalShare i p.inputVal p.share w op
+        let _ ← qAGMWSub i (.commit (agmwSlotShare w) sh)
+        let p' := { p with
+          started := Function.update p.started w true
+          shareCommitted := Function.update p.shareCommitted w true
+          share := Function.update p.share w sh }
+        match agmwGateOpen i w op with
+        | some (ids, _) => do
+          let _ ← qAGMWSub i (.openLin ids)
+          pure p'
+        | none => pure p'
+    else pure p
+  | .finishAndShare _ w =>
+    if agmwFinishAndGuard c p w then
+      match p.wireCmd w with
+      | some (.gate (.and w₁ w₂)) => do
+        let r1 ← qAGMWSub i (.queryMul (agmwMulAB w))
+        let r2 ← qAGMWSub i (.queryMul (agmwMulBA w))
+        match agmwExtractMulShare r1, agmwExtractMulShare r2 with
+        | some u1, some u2 => do
+          let sh := (p.share w₁ && p.share w₂) ^^ u1 ^^ u2
           let _ ← qAGMWSub i (.commit (agmwSlotShare w) sh)
-          let p' := { p with
-            started := Function.update p.started w true
+          let _ ← qAGMWSub i (.openLin (agmwLinAnd w))
+          pure { p with
             shareCommitted := Function.update p.shareCommitted w true
             share := Function.update p.share w sh }
-          match agmwGateOpen i w op with
-          | some (ids, _) => do
-            let _ ← qAGMWSub i (.openLin ids)
-            pure (.ack, Function.update st i p')
-          | none => pure (.ack, Function.update st i p')
-      else pure (.ack, st)
-  | .finishAndShare i w =>
-    if i ∈ C then pure (.ack, st)
-    else
-      let p := st i
-      if agmwFinishAndGuard c p w then
-        match p.wireCmd w with
-        | some (.gate (.and w₁ w₂)) => do
-          let r1 ← qAGMWSub i (.queryMul (agmwMulAB w))
-          let r2 ← qAGMWSub i (.queryMul (agmwMulBA w))
-          match agmwExtractMulShare r1, agmwExtractMulShare r2 with
-          | some u1, some u2 => do
-            let sh := (p.share w₁ && p.share w₂) ^^ u1 ^^ u2
-            let _ ← qAGMWSub i (.commit (agmwSlotShare w) sh)
-            let _ ← qAGMWSub i (.openLin (agmwLinAnd w))
-            let p' := { p with
-              shareCommitted := Function.update p.shareCommitted w true
-              share := Function.update p.share w sh }
-            pure (.ack, Function.update st i p')
-          | _, _ => pure (.ack, st)
-        | _ => pure (.ack, st)
-      else pure (.ack, st)
-  | .finalizeWire w op => do
-    let ok0 ← agmwMaybeCanFinalize c C 0 (st 0) w op
-    let ok1 ← agmwMaybeCanFinalize c C 1 (st 1) w op
-    pure (.ack, if ok0 && ok1 then agmwSetReady C w st else st)
-  | .startOpen i w r =>
-    if i ∈ C then pure (.ack, st)
-    else
-      let p := st i
-      if agmwStartOpenGuard c p w r && p.openVote w r then do
-        let _ ← qAGMWSub i (.reqMul (agmwMulPad w r) (agmwSpecPad w r))
-        pure (.ack, Function.update st i { p with openStarted := agmwUpd2 p.openStarted w r true })
-      else pure (.ack, st)
+        | _, _ => pure p
+      | _ => pure p
+    else pure p
+  | .startOpen _ w r =>
+    if agmwStartOpenGuard c p w r && p.openVote w r then do
+      let _ ← qAGMWSub i (.reqMul (agmwMulPad w r) (agmwSpecPad w r))
+      pure { p with openStarted := agmwUpd2 p.openStarted w r true }
+    else pure p
   | .sendOpen w r =>
-    let s : Fin 2 := 1 - r
-    if s ∈ C then pure (.ack, st)
-    else
-      let p := st s
-      if agmwSendOpenGuard c p w r then do
-        let rm ← qAGMWSub s (.queryMul (agmwMulPad w r))
-        match agmwExtractMulShare rm with
-        | some _ => do
-          let _ ← qAGMWSub s (.openLin (agmwLinOpen w r))
-          pure (.ack, Function.update st s { p with openSent := agmwUpd2 p.openSent w r true })
-        | none => pure (.ack, st)
-      else pure (.ack, st)
+    if agmwSendOpenGuard c p w r then do
+      let rm ← qAGMWSub i (.queryMul (agmwMulPad w r))
+      match agmwExtractMulShare rm with
+      | some _ => do
+        let _ ← qAGMWSub i (.openLin (agmwLinOpen w r))
+        pure { p with openSent := agmwUpd2 p.openSent w r true }
+      | none => pure p
+    else pure p
   | .finalizeOpen w r =>
-    if r ∈ C then pure (.ack, st)
-    else
-      let p := st r
-      if agmwFinalizeOpenGuard c p w r then do
-        let rm ← qAGMWSub r (.queryMul (agmwMulPad w r))
-        let ro ← qAGMWSub r (.queryOpen (agmwLinOpen w r))
-        match agmwExtractMulShare rm, agmwExtractOpened ro with
-        | some pad, some d =>
-          let p' := { p with opened := Function.update p.opened w (some (p.share w ^^ (d ^^ pad))) }
-          pure (.ack, Function.update st r p')
-        | _, _ => pure (.ack, st)
-      else pure (.ack, st)
-  | .abort => pure (.ack, agmwSetAbort C st)
+    if agmwFinalizeOpenGuard c p w r then do
+      let rm ← qAGMWSub i (.queryMul (agmwMulPad w r))
+      let ro ← qAGMWSub i (.queryOpen (agmwLinOpen w r))
+      match agmwExtractMulShare rm, agmwExtractOpened ro with
+      | some pad, some d =>
+        pure { p with opened := Function.update p.opened w (some (p.share w ^^ (d ^^ pad))) }
+      | _, _ => pure p
+    else pure p
+  | .finalizeWire _ _ | .abort => pure p
+
+/-- Outer-network activation handler of `authGMW2Hybrid` at capacity `c` and corruption set `C`.
+Dispatches the six local queries (`q.localOwner? = some i`) through the `C`-independent per-party
+handler `agmwPartyLocalStep`, and retains the two `#1212` synchronous-barrier ticks
+(`finalizeWire` and `abort`). -/
+def agmwNetHandle (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ) (st : Fin 2 → AGMWPartyState) :
+    ProbOracleComp AGMWSubSpec (AGMWNetR × (Fin 2 → AGMWPartyState)) :=
+  match q.localOwner? with
+  | some i =>
+    if i ∈ C then pure (.ack, st)
+    else (fun p' => (.ack, Function.update st i p')) <$> agmwPartyLocalStep c i q (st i)
+  | none =>
+    match q with
+    | .finalizeWire w op => do
+      let ok0 ← agmwMaybeCanFinalize c C 0 (st 0) w op
+      let ok1 ← agmwMaybeCanFinalize c C 1 (st 1) w op
+      pure (.ack, if ok0 && ok1 then agmwSetReady C w st else st)
+    | .abort => pure (.ack, agmwSetAbort C st)
+    | _ => pure (.ack, st)
 
 /-- Intermediate `#1212` deterministic two-party `fHComMul`-hybrid protocol targeting
 `fAuthGMW 2 cap` (retains the monolithic `finalizeWire` synchronous barrier with cross-party
@@ -677,6 +700,85 @@ def authGMW2Protocol (cap : ℕ → ℕ) :
     Protocol 2 (AuthGMWInput 2) AuthGMWOutput AGMWCompNetQ AGMWCompNetR :=
   compose (authGMW2Hybrid cap) (fHComMul (authGMW2MulCap cap)).toProtocol
 
+/-! ### Party locality and `C`-independence for non-barrier activations -/
+
+private theorem qs_qAGMWSub (i : Fin 2) (x : HComMulInput) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) fun pq : Fin 2 × HComMulInput => pq.1 = i)
+      (qAGMWSub i x) :=
+  OracleComp.QueriesSatisfy.query rfl
+
+/-- Every local single-party activation `agmwPartyLocalStep c i q p` is deterministic (samples no
+private coins) and queries only party `i`'s `fHComMul` port. -/
+theorem queriesSatisfy_agmwPartyLocalStep (c : ℕ) (i : Fin 2) (q : AGMWNetQ) (p : AGMWPartyState) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) fun pq : Fin 2 × HComMulInput => pq.1 = i)
+      (agmwPartyLocalStep c i q p) := by
+  cases q with
+  | finalizeWire _ _ | abort => exact .pure _
+  | initZero _ | startOpen _ _ _ =>
+    dsimp only [agmwPartyLocalStep]; split_ifs
+    · exact (qs_qAGMWSub i _).bind fun _ => .pure _
+    · exact .pure _
+  | startWire _ w op =>
+    dsimp only [agmwPartyLocalStep]; split_ifs
+    · cases agmwAsAnd op with
+      | some _ =>
+        exact (qs_qAGMWSub i _).bind fun _ => (qs_qAGMWSub i _).bind fun _ =>
+          (qs_qAGMWSub i _).bind fun _ => (qs_qAGMWSub i _).bind fun _ => .pure _
+      | none =>
+        refine (qs_qAGMWSub i _).bind fun _ => ?_
+        cases agmwGateOpen i w op with
+        | some _ => exact (qs_qAGMWSub i _).bind fun _ => .pure _
+        | none => exact .pure _
+    · exact .pure _
+  | finishAndShare _ w =>
+    dsimp only [agmwPartyLocalStep]; split_ifs
+    · rcases p.wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
+      all_goals try exact .pure _
+      refine (qs_qAGMWSub i _).bind fun r1 => (qs_qAGMWSub i _).bind fun r2 => ?_
+      cases agmwExtractMulShare r1 <;> cases agmwExtractMulShare r2
+      all_goals first
+        | exact .pure _
+        | exact (qs_qAGMWSub i _).bind fun _ => (qs_qAGMWSub i _).bind fun _ => .pure _
+    · exact .pure _
+  | sendOpen _ _ =>
+    dsimp only [agmwPartyLocalStep]; split_ifs
+    · refine (qs_qAGMWSub i _).bind fun rm => ?_
+      cases agmwExtractMulShare rm with
+      | some _ => exact (qs_qAGMWSub i _).bind fun _ => .pure _
+      | none => exact .pure _
+    · exact .pure _
+  | finalizeOpen _ _ =>
+    dsimp only [agmwPartyLocalStep]; split_ifs
+    · refine (qs_qAGMWSub i _).bind fun rm => (qs_qAGMWSub i _).bind fun ro => ?_
+      cases agmwExtractMulShare rm <;> cases agmwExtractOpened ro <;> exact .pure _
+    · exact .pure _
+
+/-- For every non-barrier outer-network query (`q.localOwner? = some i`) on an honest party
+`i ∉ C`, `agmwNetHandle` depends only on `st i`, queries only party `i`'s `fHComMul` port, and
+updates only slot `i` via `agmwPartyLocalStep`. -/
+theorem agmwNetHandle_local_eq {c : ℕ} {C : Finset (Fin 2)} {q : AGMWNetQ} {i : Fin 2}
+    (hq : q.localOwner? = some i) (hi : i ∉ C) (st : Fin 2 → AGMWPartyState) :
+    agmwNetHandle c C q st =
+      (fun p' => (.ack, Function.update st i p')) <$> agmwPartyLocalStep c i q (st i) := by
+  simp only [agmwNetHandle, hq, ite_eq_right hi]
+
+/-- `C`-independence for the six local outer-network queries: for any two static corruption sets
+`C₁, C₂` agreeing on whether the owning party `i` is corrupted (`i ∈ C₁ ↔ i ∈ C₂`), `agmwNetHandle`
+produces the exact same oracle program. -/
+theorem agmwNetHandle_local_c_indep {c : ℕ} {C₁ C₂ : Finset (Fin 2)} {q : AGMWNetQ} {i : Fin 2}
+    (hq : q.localOwner? = some i) (h : i ∈ C₁ ↔ i ∈ C₂) (st : Fin 2 → AGMWPartyState) :
+    agmwNetHandle c C₁ q st = agmwNetHandle c C₂ q st := by
+  simp only [agmwNetHandle, hq, h]
+
+/-- `C`-independence for party-port inputs of `authGMW2Hybrid`: for any two static corruption sets
+`C₁, C₂` agreeing on whether party `i` is corrupted (`i ∈ C₁ ↔ i ∈ C₂`), party `i`'s input
+transition is identical (and depends only on `st i`). -/
+theorem authGMW2Hybrid_party_c_indep (cap : ℕ → ℕ) (κ : ℕ) {C₁ C₂ : Finset (Fin 2)} {i : Fin 2}
+    (h : i ∈ C₁ ↔ i ∈ C₂) (x : AuthGMWInput 2) (st : Fin 2 → AGMWPartyState) :
+    ((authGMW2Hybrid cap κ C₁).handle (.inl (i, x))).run st =
+      ((authGMW2Hybrid cap κ C₂).handle (.inl (i, x))).run st := by
+  simp only [authGMW2Hybrid, StateT.run, h]
+
 /-! ### Constant call-budget bounds -/
 
 private theorem qb_qAGMWSub (i : Fin 2) (x : HComMulInput) :
@@ -699,65 +801,57 @@ private theorem qb_agmwPartyCanFinalize (c : ℕ) (i : Fin 2) (p : AGMWPartyStat
       | none => exact ((qb_qAGMWSub i _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
   · exact .pure _ 2
 
+private theorem qb_agmwPartyLocalStep (c : ℕ) (i : Fin 2) (q : AGMWNetQ) (p : AGMWPartyState) :
+    OracleComp.IsQueryBounded (agmwPartyLocalStep c i q p) 4 := by
+  have q1 {m} (x : HComMulInput)
+      {k : Option HComMulOutput → ProbOracleComp AGMWSubSpec AGMWPartyState}
+      (hk : ∀ r, OracleComp.IsQueryBounded (k r) m) :
+      OracleComp.IsQueryBounded (qAGMWSub i x >>= k) (1 + m) := (qb_qAGMWSub i x).bind hk
+  cases q <;> dsimp only [agmwPartyLocalStep]
+  all_goals try exact .pure _ 4
+  all_goals split_ifs
+  all_goals try exact .pure _ 4
+  · exact (q1 _ fun _ => .pure _ 0).mono (by omega)
+  · cases agmwAsAnd _ with
+    | some _ =>
+      exact (q1 _ fun _ => q1 _ fun _ => q1 _ fun _ => q1 _ fun _ => .pure _ 0).mono (by omega)
+    | none =>
+      refine (q1 (m := 1) _ fun _ => ?_).mono (by omega)
+      cases agmwGateOpen i _ _
+      all_goals first | exact .pure _ 1 | exact (q1 _ fun _ => .pure _ 0).mono (by omega)
+  · rcases p.wireCmd _ with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
+    all_goals try exact .pure _ 4
+    refine (q1 (m := 3) _ fun r1 => q1 (m := 2) _ fun r2 => ?_).mono (by omega)
+    cases agmwExtractMulShare r1 <;> cases agmwExtractMulShare r2
+    all_goals first
+      | exact .pure _ 2
+      | exact (q1 _ fun _ => q1 _ fun _ => .pure _ 0).mono (by omega)
+  · exact (q1 _ fun _ => .pure _ 0).mono (by omega)
+  · refine (q1 (m := 1) _ fun rm => ?_).mono (by omega)
+    cases agmwExtractMulShare rm
+    all_goals first | exact .pure _ 1 | exact (q1 _ fun _ => .pure _ 0).mono (by omega)
+  · refine (q1 (m := 1) _ fun rm => q1 (m := 0) _ fun ro => ?_).mono (by omega)
+    cases agmwExtractMulShare rm <;> cases agmwExtractOpened ro <;> exact .pure _ 0
+
 private theorem qb_agmwNetHandle (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
     (st : Fin 2 → AGMWPartyState) : OracleComp.IsQueryBounded (agmwNetHandle c C q st) 4 := by
-  cases q with
-  | abort => exact .pure _ 4
-  | initZero i | startOpen i _ _ =>
-    dsimp only [agmwNetHandle]; split_ifs
-    all_goals first
-      | exact .pure _ 4
-      | exact ((qb_qAGMWSub i _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-  | startWire i w op =>
-    dsimp only [agmwNetHandle]; split_ifs
-    · exact .pure _ 4
-    · cases agmwAsAnd op with
-      | some _ =>
-        exact ((qb_qAGMWSub i _).bind fun _ => (qb_qAGMWSub i _).bind fun _ =>
-          (qb_qAGMWSub i _).bind fun _ =>
-            (qb_qAGMWSub i _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-      | none =>
-        refine ((qb_qAGMWSub i _).bind (m := 1) fun _ => ?_).mono (by omega)
-        cases agmwGateOpen i w op with
-        | some _ => exact ((qb_qAGMWSub i _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-        | none => exact .pure _ 1
-    · exact .pure _ 4
-  | finishAndShare i w =>
-    dsimp only [agmwNetHandle]; split_ifs
-    · exact .pure _ 4
-    · rcases (st i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-      all_goals try exact .pure _ 4
-      refine ((qb_qAGMWSub i _).bind (m := 3) fun r1 =>
-        (qb_qAGMWSub i _).bind (m := 2) fun r2 => ?_).mono (by omega)
-      cases agmwExtractMulShare r1 <;> cases agmwExtractMulShare r2
-      all_goals first
-        | exact .pure _ 2
-        | exact ((qb_qAGMWSub i _).bind fun _ =>
-            (qb_qAGMWSub i _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-    · exact .pure _ 4
-  | finalizeWire w op =>
-    dsimp only [agmwNetHandle]
-    have hm : ∀ i : Fin 2,
-        OracleComp.IsQueryBounded (agmwMaybeCanFinalize c C i (st i) w op) 2 := fun i => by
-      dsimp only [agmwMaybeCanFinalize]
-      split_ifs <;> [exact .pure _ 2; exact qb_agmwPartyCanFinalize ..]
-    exact ((hm 0).bind (m := 2) fun _ =>
-      ((hm 1).bind (m := 0) fun _ => .pure _ 0).mono (by omega)).mono (by omega)
-  | sendOpen w r =>
-    dsimp only [agmwNetHandle]; split_ifs
-    · exact .pure _ 4
-    · refine ((qb_qAGMWSub (1 - r) _).bind (m := 1) fun rm => ?_).mono (by omega)
-      cases agmwExtractMulShare rm with
-      | some _ => exact ((qb_qAGMWSub (1 - r) _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-      | none => exact .pure _ 1
-    · exact .pure _ 4
-  | finalizeOpen w r =>
-    dsimp only [agmwNetHandle]; split_ifs
-    · exact .pure _ 4
-    · refine ((qb_qAGMWSub r _).bind (m := 1) fun rm =>
-        (qb_qAGMWSub r _).bind (m := 0) fun ro => ?_).mono (by omega)
-      cases agmwExtractMulShare rm <;> cases agmwExtractOpened ro <;> exact .pure _ 0
-    · exact .pure _ 4
+  dsimp only [agmwNetHandle]
+  cases q.localOwner? with
+  | some i =>
+    by_cases hi : i ∈ C
+    · simpa only [hi, ↓reduceIte] using OracleComp.IsCostBounded.pure _ 4
+    · simpa only [hi, ↓reduceIte, OracleComp.isCostBounded_map_iff] using
+        qb_agmwPartyLocalStep c i q (st i)
+  | none =>
+    cases q with
+    | finalizeWire w op =>
+      have hm (i : Fin 2) :
+          OracleComp.IsQueryBounded (agmwMaybeCanFinalize c C i (st i) w op) 2 := by
+        dsimp only [agmwMaybeCanFinalize]
+        split_ifs <;> [exact .pure _ 2; exact qb_agmwPartyCanFinalize ..]
+      exact ((hm 0).bind (m := 2) fun _ =>
+        ((hm 1).bind (m := 0) fun _ => .pure _ 0).mono (by omega)).mono (by omega)
+    | _ => exact .pure _ 4
 
 /-- `authGMW2Hybrid cap` makes at most `4` subroutine calls per activation (independent of `κ` and
 `cap`). -/
@@ -952,81 +1046,101 @@ private theorem runFrom_agmwPartyCanFinalize (cap : ℕ → ℕ) (κ : ℕ) {C :
       | none => rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryCommit_snd]; rfl
   · rfl
 
+private theorem runFrom_agmwLocal_map (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    {i : Fin 2} (st : Fin 2 → AGMWPartyState) (prog : ProbOracleComp AGMWSubSpec AGMWPartyState)
+    (hm : HComMulState) :
+    (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
+        (liftParty ((fun p => (AGMWNetR.ack, Function.update st i p)) <$> prog)) hm =
+      Prod.map (fun p => (AGMWNetR.ack, Function.update st i p)) id <$>
+        (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
+          (liftParty prog) hm := by
+  rw [show liftParty ((fun p => (AGMWNetR.ack, Function.update st i p)) <$> prog) =
+    (fun p => (AGMWNetR.ack, Function.update st i p)) <$> liftParty prog from
+      OracleComp.interpret_map _ _ _]
+  exact Machine.runFrom_map _ _ _ _
+
+private theorem runFrom_agmwLocal_id (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    {i : Fin 2} (st : Fin 2 → AGMWPartyState) (hm : HComMulState) :
+    Prod.map (fun p => (AGMWNetR.ack, Function.update st i p)) id <$>
+        (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
+          (liftParty (pure (st i))) hm =
+      pure ((.ack, st), hm) := by
+  change (pure ((AGMWNetR.ack, Function.update st i (st i)), hm) :
+      ProbOracleComp OracleSpec.empty _) = _
+  rw [Function.update_eq_self]
+
+private theorem runFrom_agmwPartyLocalStep (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
+    {i : Fin 2} (hi : i ∉ C) (q : AGMWNetQ) (hq : q.localOwner? = some i)
+    (st : Fin 2 → AGMWPartyState) (hm : HComMulState) :
+    (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
+        (liftParty ((fun p => (AGMWNetR.ack, Function.update st i p)) <$>
+          agmwPartyLocalStep (cap κ) i q (st i))) hm =
+      pure ((.ack, (agmwRealNetStep (cap κ) C q st hm).1),
+        (agmwRealNetStep (cap κ) C q st hm).2) := by
+  rw [runFrom_agmwLocal_map]
+  cases q <;> cases hq
+  all_goals dsimp only [agmwPartyLocalStep, agmwRealNetStep, agmwRealStartWireBody]
+  all_goals simp only [hi, ↓reduceIte]
+  all_goals split_ifs
+  all_goals try exact runFrom_agmwLocal_id cap κ st hm
+  · exact (congrArg _ (runFrom_qAGMWSub_bind cap κ hi ..)).trans rfl
+  · cases agmwAsAnd _ with
+    | some _ =>
+      simp only [runFrom_qAGMWSub_bind cap κ hi]
+      rfl
+    | none =>
+      rw [runFrom_qAGMWSub_bind cap κ hi]
+      cases agmwGateOpen i _ _ with
+      | none => rfl
+      | some _ => exact (congrArg _ (runFrom_qAGMWSub_bind cap κ hi ..)).trans rfl
+  · rcases (st i).wireCmd _ with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
+    all_goals try exact runFrom_agmwLocal_id cap κ st hm
+    rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd,
+      runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd]
+    cases agmwExtractMulShare (hm.stepInput i _).1 <;>
+      cases agmwExtractMulShare (hm.stepInput i _).1
+    all_goals try exact runFrom_agmwLocal_id cap κ st hm
+    simp only [runFrom_qAGMWSub_bind cap κ hi]
+    rfl
+  · exact (congrArg _ (runFrom_qAGMWSub_bind cap κ hi ..)).trans rfl
+  · rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd]
+    cases agmwExtractMulShare (hm.stepInput (1 - _) _).1 with
+    | none => exact runFrom_agmwLocal_id cap κ st hm
+    | some _ => exact (congrArg _ (runFrom_qAGMWSub_bind cap κ hi ..)).trans rfl
+  · rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd,
+      runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryOpen_snd]
+    cases agmwExtractMulShare (hm.stepInput i _).1 <;>
+      cases agmwExtractOpened (hm.stepInput i _).1
+    all_goals first | rfl | exact runFrom_agmwLocal_id cap κ st hm
+
 private theorem runFrom_agmwNetHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : AGMWNetQ) (st : Fin 2 → AGMWPartyState) (hm : HComMulState) :
     (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
         (liftParty (agmwNetHandle (cap κ) C q st)) hm =
       pure ((.ack, (agmwRealNetStep (cap κ) C q st hm).1),
         (agmwRealNetStep (cap κ) C q st hm).2) := by
-  cases q with
-  | abort => rfl
-  | initZero i | startOpen i _ _ =>
-    dsimp only [agmwNetHandle, agmwRealNetStep]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · rfl
-    · split_ifs
-      · rw [runFrom_qAGMWSub_bind cap κ hi]; rfl
-      · rfl
-  | startWire i w op =>
-    dsimp only [agmwNetHandle, agmwRealNetStep, agmwRealStartWireBody]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · rfl
-    · split_ifs
-      · cases agmwAsAnd op with
-        | some _ =>
-          simp only [runFrom_qAGMWSub_bind cap κ hi]; rfl
-        | none =>
-          rw [runFrom_qAGMWSub_bind cap κ hi]
-          cases agmwGateOpen i w op with
-          | some _ => rw [runFrom_qAGMWSub_bind cap κ hi]; rfl
-          | none => rfl
-      · rfl
-  | finishAndShare i w =>
-    dsimp only [agmwNetHandle, agmwRealNetStep]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · rfl
-    · split_ifs
-      · rcases (st i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-        all_goals try rfl
-        rw [runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd,
-          runFrom_qAGMWSub_bind cap κ hi, HComMulState.stepInput_queryMul_snd]
-        cases agmwExtractMulShare (hm.stepInput i (.queryMul (agmwMulAB w))).1 <;>
-          cases agmwExtractMulShare (hm.stepInput i (.queryMul (agmwMulBA w))).1
-        all_goals try rfl
-        simp only [runFrom_qAGMWSub_bind cap κ hi]; rfl
-      · rfl
-  | finalizeWire w op =>
-    dsimp only [agmwNetHandle, agmwRealNetStep]
-    have hstep : ∀ i : Fin 2,
-        (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
-          (liftParty (agmwMaybeCanFinalize (cap κ) C i (st i) w op)) hm =
-        pure (if i ∈ C then true else agmwCanFinalizePure (cap κ) i (st i) hm w op, hm) := by
-      intro i; dsimp only [agmwMaybeCanFinalize]
-      by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-      · rfl
-      · exact runFrom_agmwPartyCanFinalize cap κ hi (st i) w op hm
-    refine (runFrom_liftParty_bind_of_pure _ _ (hstep 0)).trans ?_
-    refine (runFrom_liftParty_bind_of_pure _ _ (hstep 1)).trans rfl
-  | sendOpen w r =>
-    dsimp only [agmwNetHandle, agmwRealNetStep]
-    by_cases hs : (1 - r) ∈ C <;> simp only [hs, ↓reduceIte]
-    · rfl
-    · split_ifs
-      · rw [runFrom_qAGMWSub_bind cap κ hs, HComMulState.stepInput_queryMul_snd]
-        cases agmwExtractMulShare (hm.stepInput (1 - r) (.queryMul (agmwMulPad w r))).1 with
-        | some _ => rw [runFrom_qAGMWSub_bind cap κ hs]; rfl
-        | none => rfl
-      · rfl
-  | finalizeOpen w r =>
-    dsimp only [agmwNetHandle, agmwRealNetStep]
-    by_cases hr : r ∈ C <;> simp only [hr, ↓reduceIte]
-    · rfl
-    · split_ifs
-      · rw [runFrom_qAGMWSub_bind cap κ hr, HComMulState.stepInput_queryMul_snd,
-          runFrom_qAGMWSub_bind cap κ hr, HComMulState.stepInput_queryOpen_snd]
-        cases agmwExtractMulShare (hm.stepInput r (.queryMul (agmwMulPad w r))).1 <;>
-          cases agmwExtractOpened (hm.stepInput r (.queryOpen (agmwLinOpen w r))).1 <;> rfl
-      · rfl
+  dsimp only [agmwNetHandle]
+  cases hq : q.localOwner? with
+  | some i =>
+    by_cases hi : i ∈ C
+    · cases q <;> cases hq <;> simp only [agmwRealNetStep, hi, ↓reduceIte] <;> rfl
+    · simpa only [hi, ↓reduceIte] using runFrom_agmwPartyLocalStep cap κ hi q hq st hm
+  | none =>
+    cases q with
+    | abort => rfl
+    | finalizeWire w op =>
+      have hstep (i : Fin 2) :
+          (corruptRouter C ((fHComMul (authGMW2MulCap cap)).toProtocol κ C)).runFrom
+            (liftParty (agmwMaybeCanFinalize (cap κ) C i (st i) w op)) hm =
+          pure (if i ∈ C then true else agmwCanFinalizePure (cap κ) i (st i) hm w op, hm) := by
+        by_cases hi : i ∈ C
+        · simp only [agmwMaybeCanFinalize, hi, ↓reduceIte]
+          rfl
+        · simpa only [agmwMaybeCanFinalize, hi, ↓reduceIte] using
+            runFrom_agmwPartyCanFinalize cap κ hi (st i) w op hm
+      exact (runFrom_liftParty_bind_of_pure _ _ (hstep 0)).trans
+        ((runFrom_liftParty_bind_of_pure _ _ (hstep 1)).trans rfl)
+    | _ => cases hq
 
 /-- Closed evaluation of `corruptRouter C (authGMW2Protocol cap κ C)` on a party-port input. -/
 theorem closeEval_authGMW2Real_party (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -1077,5 +1191,60 @@ theorem closeEval_authGMW2Real_subNet (cap : ℕ → ℕ) (κ : ℕ) (C : Finset
     ((congrArg Machine.closeEval
       ((fHComMul (authGMW2MulCap cap)).routedStep_eq_corruptRouter κ C subQ hm)).trans
       (Machine.closeEval_sample _))
+
+/-! ### Checked locality and synchronous-barrier boundary witnesses -/
+
+/-- Positive locality witness: on local outer-network activation `startWire 0 0 (.input 0)` and
+honest party-port input `.commitInput 0 0 true`, `agmwNetHandle` and `authGMW2Hybrid` are identical
+across `C = ∅` and `C = {1}` (`agmwNetHandle_local_c_indep`, `authGMW2Hybrid_party_c_indep`), and
+`agmwPartyLocalStep` issues only party-`0` `fHComMul` calls
+(`queriesSatisfy_agmwPartyLocalStep`). -/
+private example (st : Fin 2 → AGMWPartyState) :
+    agmwNetHandle 1 ∅ (.startWire 0 0 (.input 0)) st =
+        agmwNetHandle 1 {1} (.startWire 0 0 (.input 0)) st ∧
+      OracleComp.QueriesSatisfy
+        (Sum.elim (fun _ => False) fun pq : Fin 2 × HComMulInput => pq.1 = 0)
+        (agmwPartyLocalStep 1 0 (.startWire 0 0 (.input 0)) (st 0)) ∧
+      ((authGMW2Hybrid (fun _ => 1) 0 ∅).handle (.inl (0, .commitInput 0 0 true))).run st =
+        ((authGMW2Hybrid (fun _ => 1) 0 {1}).handle (.inl (0, .commitInput 0 0 true))).run st :=
+  ⟨agmwNetHandle_local_c_indep rfl (by decide) st,
+    queriesSatisfy_agmwPartyLocalStep 1 0 (.startWire 0 0 (.input 0)) (st 0),
+    authGMW2Hybrid_party_c_indep (fun _ => 1) 0 (by decide) (.commitInput 0 0 true) st⟩
+
+/-- Negative `#1212` barrier boundary witnesses on `authGMW2Hybrid`:
+1. On wire `0`, party `1` running `.gate (.const true)` emits the exact same `agmwLocalShare` and
+   `agmwGateOpen` as `.input 0` (identical `fHComMul` bank-`1` transcript to a corrupt party `1`
+   under `C = {1}`), yet after delivering bank-`1`'s opening, `.finalizeWire 0 (.input 0)` marks
+   honest party `0` ready at `C = {1}` (`some .wireReady`) while keeping it unready at `C = ∅`
+   (`none`) via cross-party inspection of `(st 1).wireCmd 0` and `1 ∈ C => pure true`.
+2. `.abort` with zero `fHComMul` calls leaves honest party `0` at `none` when `C = ∅` and flips it
+   to `some .aborted` when `C = {1}`.
+3. Upstream `fAuthGMW 2 cap` forces identical `.queryWire` outputs for both parties in every state,
+   explaining why strictly per-party wire delivery requires updating `fAuthGMW` under `#1212`. -/
+private example (s : AuthGMWState 2) (w : ℕ) :
+    let st0 : Fin 2 → AGMWPartyState := fun _ => {}
+    let p0 := ((st0 0).onInput 1 0 (.commitInput 0 0 true)).2
+    let p1 := ((st0 1).onInput 1 1 (.gate 0 (.const true))).2
+    let stInit := Function.update (Function.update st0 0 p0) 1 p1
+    let s1 := agmwRealNetStep 1 ∅ (.startWire 0 0 (.input 0)) stInit (HComMulState.init 7 ∅)
+    let s2 := agmwRealNetStep 1 ∅ (.startWire 1 0 (.gate (.const true))) s1.1 s1.2
+    let hmDel : HComMulState :=
+      { s2.2 with hcomAnd :=
+          (((s2.2.hcomAnd.stepBackdoor (.hcom ⟨0, .deliverCommit 1⟩)).2.stepBackdoor
+            (.hcom ⟨1, .deliverCommit 1⟩)).2.stepBackdoor
+            (.hcom ⟨1, .deliverOpen [1]⟩)).2 }
+    let fEmpty := agmwRealNetStep 1 ∅ (.finalizeWire 0 (.input 0)) s2.1 hmDel
+    let fCorrupt := agmwRealNetStep 1 {1} (.finalizeWire 0 (.input 0)) s2.1 hmDel
+    let abEmpty := agmwRealNetStep 1 ∅ .abort st0 (HComMulState.init 7 ∅)
+    let abCorrupt := agmwRealNetStep 1 {1} .abort st0 (HComMulState.init 7 {1})
+    agmwLocalShare 1 p1.inputVal p1.share 0 (.gate (.const true)) =
+        agmwLocalShare 1 p1.inputVal p1.share 0 (.input 0) ∧
+      agmwGateOpen 1 0 (.gate (.const true)) = agmwGateOpen 1 0 (.input 0) ∧
+      ((fCorrupt.1 0).onInput 1 0 (.queryWire 0)).1 = some .wireReady ∧
+      ((fEmpty.1 0).onInput 1 0 (.queryWire 0)).1 = none ∧
+      ((abEmpty.1 0).onInput 1 0 (.queryWire 0)).1 = none ∧
+      ((abCorrupt.1 0).onInput 1 0 (.queryWire 0)).1 = some .aborted ∧
+      (s.onInput 0 (.queryWire w)).1 = (s.onInput 1 (.queryWire w)).1 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Cslib.Crypto.Protocols.UC

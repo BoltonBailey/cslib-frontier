@@ -17,18 +17,17 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousG
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
-# Unconditional Call-Bounded UC Realizations for Malicious 2PC
+# Intermediate Synchronous-Barrier UC Realization Steps for Malicious 2PC
 
-This module assembles the four static-corruption simulation regimes for `authGMW2Protocol cap`
-(`eval_exec_authGMW2_bothHonest` in `SimBothHonest.lean`, `eval_exec_authGMW2_oneCorrupt` in
-`SimOneCorrupt.lean`, and `eval_exec_authGMW2_bothCorrupt` in `Sim.lean`) into unconditional
-exact zero-error UC realization of `fAuthGMW 2 cap` in the `fHComMul`-hybrid model, composes it
-with `maliciousGMWAuthHybrid 2 wIn wOut C` to obtain unconditional exact zero-error UC realization
-of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the `fHComMul`-hybrid model, and further
-instantiates `fHComMul` with `hComMulProtocolOfFot` (`HComMulRealize.lean`) to obtain unconditional
-statistical asymptotic UC realizations of both `fAuthGMW 2 cap` and
-`fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the bidirectional 1-out-of-2 bit-OT (`fot Bool`)
-hybrid model.
+Intermediate `#1212` step module (falls short of a distributed, party-local, `C`-independent UC
+realization because `authGMW2Hybrid` uses a monolithic `finalizeWire` synchronous barrier with
+cross-party `wireCmd` reads and `i ∈ C` branching plus `C.Nonempty`-gated `AGMWNetQ.abort`; full
+`#1212` remains open). This module assembles the four static-corruption simulation regimes for
+`authGMW2Protocol cap` (`eval_exec_authGMW2_bothHonest` in `SimBothHonest.lean`,
+`eval_exec_authGMW2_oneCorrupt` in `SimOneCorrupt.lean`, and `eval_exec_authGMW2_bothCorrupt` in
+`Sim.lean`) into call-bounded synchronous-barrier realization steps for `fAuthGMW 2 cap` and
+`fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the `fHComMul`-hybrid and bidirectional
+1-out-of-2 bit-OT (`fot Bool`) hybrid models.
 
 ## Security guarantees and model scope
 
@@ -36,29 +35,30 @@ hybrid model.
   establishes exact `PMF` execution equality against `dummyAdversary` with the straight-line
   simulator `authGMW2Sim cap` (constant call budget `3`) for every capacity schedule `cap : ℕ → ℕ`
   (including `cap κ = 0`), every static corruption set `C`, and every environment `Z`.
-* **Concrete and asymptotic `fAuthGMW 2 cap` realization (`fHComMul`-hybrid):**
-  `realizesWithin_authGMW2` proves `RealizesWithin (authGMW2Protocol cap) (fAuthGMW 2 cap)
-  (compSimPoly 3) (fun _ _ _ => 0)`, and `realizes_authGMW2` deduces `Realizes (authGMW2Protocol
-  cap) (fAuthGMW 2 cap)` with zero computational assumptions and no polynomial bound required on
-  `cap`.
-* **Composed two-party Boolean-circuit SFE in the `fHComMul`-hybrid model:** instantiating the
-  `fAuthGMW 2 (gmwCap 2 wIn wOut C)` subroutine of `maliciousGMWAuthHybrid 2 wIn wOut C` with
-  `authGMW2Protocol (gmwCap 2 wIn wOut C)` yields `maliciousGMW2FromHComMulProtocol wIn wOut C`
-  (constant call budget `12 * gmwHybridBudget 2 wIn wOut C + 23`), exact `0`-error simulation by
+* **Concrete and asymptotic `fAuthGMW 2 cap` synchronous-barrier steps (`fHComMul`-hybrid):**
+  `realizesWithin_authGMW2_of_syncBarrier` proves `RealizesWithin (authGMW2Protocol cap)
+  (fAuthGMW 2 cap) (compSimPoly 3) (fun _ _ _ => 0)`, and `realizes_authGMW2_of_syncBarrier`
+  deduces `Realizes (authGMW2Protocol cap) (fAuthGMW 2 cap)` with zero computational assumptions
+  and no polynomial bound required on `cap`.
+* **Composed two-party Boolean-circuit SFE synchronous-barrier steps (`fHComMul`-hybrid):**
+  instantiating the `fAuthGMW 2 (gmwCap 2 wIn wOut C)` subroutine of
+  `maliciousGMWAuthHybrid 2 wIn wOut C` with `authGMW2Protocol (gmwCap 2 wIn wOut C)` yields
+  `maliciousGMW2FromHComMulProtocol wIn wOut C` (constant call budget
+  `12 * gmwHybridBudget 2 wIn wOut C + 23`), exact `0`-error simulation by
   `compSim (maliciousGMWAuthSim 2 wIn wOut C) (hybridSim (authGMW2Sim (gmwCap 2 wIn wOut C)))`
   (constant call budget `24`), concrete `RealizesWithin` with overhead `compSimPoly 24` and error
-  `0`, and asymptotic `Realizes` against `fsfe (MPC.circuitFunctionality 2 wIn wOut C)`.
-* **End-to-end bidirectional bit-OT-hybrid realizations (`authGMW2ProtocolOfFot`,
+  `0` (`realizesWithin_maliciousGMW2FromHComMul_of_syncBarrier`), and asymptotic `Realizes` against
+  `fsfe (MPC.circuitFunctionality 2 wIn wOut C)`
+  (`realizes_maliciousGMW2FromHComMul_of_syncBarrier`).
+* **Bidirectional bit-OT-hybrid synchronous-barrier steps (`authGMW2ProtocolOfFot`,
   `maliciousGMW2ProtocolOfFot`):** instantiating `fHComMul (authGMW2MulCap cap)` inside
   `authGMW2Hybrid cap` with `hComMulProtocolOfFot (authGMW2MulCap cap)` yields
   `authGMW2ProtocolOfFot cap` (explicit polynomial call budget `authGMW2ProtocolOfFot_polyBounded`
-  and unconditional asymptotic `Realizes (authGMW2ProtocolOfFot cap) (fAuthGMW 2 cap)` whenever
-  `PolynomiallyBounded cap`). Composing with `maliciousGMWAuthHybrid 2 wIn wOut C` yields
-  `maliciousGMW2ProtocolOfFot wIn wOut C` (explicit polynomial call budget
-  `maliciousGMW2ProtocolOfFot_polyBounded` and unconditional asymptotic
-  `Realizes (maliciousGMW2ProtocolOfFot wIn wOut C) (fsfe (MPC.circuitFunctionality 2 wIn wOut
-  C))` with zero computational or capacity hypotheses, as `gmwCap 2 wIn wOut C` is constant in
-  `κ`).
+  and `realizes_authGMW2_of_fot_syncBarrier` whenever `PolynomiallyBounded cap`). Composing with
+  `maliciousGMWAuthHybrid 2 wIn wOut C` yields `maliciousGMW2ProtocolOfFot wIn wOut C` (explicit
+  polynomial call budget `maliciousGMW2ProtocolOfFot_polyBounded` and
+  `realizes_maliciousGMW2_of_fot_syncBarrier` with zero computational or capacity hypotheses, as
+  `gmwCap 2 wIn wOut C` is constant in `κ`).
 * **Model boundaries:** All realization statements are intermediate native call-bounded UC steps
   toward `#1212` (not `register_result` textbook endpoints) in this library's static-corruption,
   pull-based UC port model (`Execution.lean`, `DummyAdversary.lean`, `Composition.lean`,
@@ -89,8 +89,9 @@ hybrid model.
 * `Cslib.Crypto.Protocols.UC.authGMW2ProtocolOfFot`: two-party `fAuthGMW` protocol in the
   bidirectional 1-out-of-2 bit-OT (`fot Bool`) hybrid model, composing `authGMW2Hybrid cap` with
   `hComMulProtocolOfFot (authGMW2MulCap cap)`.
-* `Cslib.Crypto.Protocols.UC.maliciousGMW2ProtocolOfFot`: end-to-end two-party malicious
-  Boolean-circuit GMW protocol in the bidirectional 1-out-of-2 bit-OT (`fot Bool`) hybrid model,
+* `Cslib.Crypto.Protocols.UC.maliciousGMW2ProtocolOfFot`: two-party malicious Boolean-circuit GMW
+  protocol in the bidirectional 1-out-of-2 bit-OT (`fot Bool`) hybrid model (inheriting
+  `authGMW2Hybrid`'s synchronous `finalizeWire` barrier and `C.Nonempty`-gated `abort`),
   composing `maliciousGMWAuthHybrid 2 wIn wOut C` with
   `authGMW2ProtocolOfFot (gmwCap 2 wIn wOut C)`.
 
@@ -98,28 +99,31 @@ hybrid model.
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_authGMW2_dummy_eq`: exact zero-error `PMF` execution
   equality for `authGMW2Protocol cap` against `fAuthGMW 2 cap` across all `C : Finset (Fin 2)`.
-* `Cslib.Crypto.Protocols.UC.realizesWithin_authGMW2`: concrete zero-error call-bounded UC
-  realization of `fAuthGMW 2 cap` with simulator overhead `compSimPoly 3`.
-* `Cslib.Crypto.Protocols.UC.realizes_authGMW2`: unconditional asymptotic call-bounded UC
-  realization `Realizes (authGMW2Protocol cap) (fAuthGMW 2 cap)` for every `cap : ℕ → ℕ`.
+* `Cslib.Crypto.Protocols.UC.realizesWithin_authGMW2_of_syncBarrier`: intermediate synchronous-
+  barrier step proving concrete zero-error call-bounded UC realization of `fAuthGMW 2 cap` with
+  simulator overhead `compSimPoly 3`.
+* `Cslib.Crypto.Protocols.UC.realizes_authGMW2_of_syncBarrier`: intermediate synchronous-barrier
+  step proving asymptotic call-bounded UC realization `Realizes (authGMW2Protocol cap)
+  (fAuthGMW 2 cap)` in the `fHComMul`-hybrid model for every `cap : ℕ → ℕ`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMW2FromHComMulProtocol_polyBounded`: constant call budget
   `12 * gmwHybridBudget 2 wIn wOut C + 23` for `maliciousGMW2FromHComMulProtocol`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_maliciousGMW2FromHComMul_dummy_eq`: exact zero-error `PMF`
   execution equality for `maliciousGMW2FromHComMulProtocol wIn wOut C` against
   `fsfe (MPC.circuitFunctionality 2 wIn wOut C)`.
-* `Cslib.Crypto.Protocols.UC.realizesWithin_maliciousGMW2FromHComMul`: concrete zero-error
-  call-bounded UC realization of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the
-  `fHComMul`-hybrid model with simulator overhead `compSimPoly 24`.
-* `Cslib.Crypto.Protocols.UC.realizes_maliciousGMW2FromHComMul`: unconditional asymptotic
-  call-bounded UC realization of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the
-  `fHComMul`-hybrid model.
+* `Cslib.Crypto.Protocols.UC.realizesWithin_maliciousGMW2FromHComMul_of_syncBarrier`: intermediate
+  synchronous-barrier step proving concrete zero-error call-bounded UC realization of
+  `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the `fHComMul`-hybrid model with simulator
+  overhead `compSimPoly 24`.
+* `Cslib.Crypto.Protocols.UC.realizes_maliciousGMW2FromHComMul_of_syncBarrier`: intermediate
+  synchronous-barrier step proving asymptotic call-bounded UC realization of
+  `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the `fHComMul`-hybrid model.
 * `Cslib.Crypto.Protocols.UC.authGMW2ProtocolOfFot_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.realizes_authGMW2_of_fot`: explicit polynomial call-budget bound and
-  unconditional statistical asymptotic UC realization of `fAuthGMW 2 cap` in the bidirectional
-  bit-OT hybrid model for `PolynomiallyBounded cap`.
+  `Cslib.Crypto.Protocols.UC.realizes_authGMW2_of_fot_syncBarrier`: explicit polynomial call-budget
+  bound and intermediate synchronous-barrier statistical UC realization step for `fAuthGMW 2 cap`
+  in the bidirectional bit-OT hybrid model for `PolynomiallyBounded cap`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMW2ProtocolOfFot_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.realizes_maliciousGMW2_of_fot`: explicit polynomial call-budget
-  bound and unconditional statistical asymptotic UC realization of
+  `Cslib.Crypto.Protocols.UC.realizes_maliciousGMW2_of_fot_syncBarrier`: explicit polynomial
+  call-budget bound and intermediate synchronous-barrier statistical UC realization step for
   `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` in the bidirectional bit-OT hybrid model.
 
 ## References
@@ -140,7 +144,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Circuits Polynomial
 open scoped NNReal
 
-/-! ### Full-`C` exact simulation and UC realization of `fAuthGMW 2 cap` -/
+/-! ### Full-`C` exact simulation and synchronous-barrier `fAuthGMW 2 cap` steps -/
 
 /-- Intermediate call-bounded UC step toward `#1212` (retaining `authGMW2Hybrid`'s monolithic
 `finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd` agreement check, and `i ∈ C`
@@ -162,27 +166,29 @@ theorem eval_exec_authGMW2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     · exact eval_exec_authGMW2_oneCorrupt cap κ 0 h0 h1 Z z
     · exact eval_exec_authGMW2_bothHonest cap κ h0 h1 Z z
 
-/-- Intermediate call-bounded UC step toward `#1212` (retaining `authGMW2Hybrid`'s monolithic
-`finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd` agreement check, and `i ∈ C`
-branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated `AGMWNetQ.abort`; no PPT ITM claim is
-made): concrete unconditional zero-error call-bounded UC realization of `fAuthGMW 2 cap` by
-`authGMW2Protocol cap` across all static corruption sets `C : Finset (Fin 2)` and arbitrary
-`cap : ℕ → ℕ`, with black-box simulator call overhead `compSimPoly 3`. -/
-theorem realizesWithin_authGMW2 (cap : ℕ → ℕ) :
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent UC realization: `authGMW2Hybrid` retains the monolithic `finalizeWire` synchronous
+barrier with unmodelled cross-party `wireCmd` agreement and `i ∈ C` branching in
+`agmwMaybeCanFinalize`, plus `C.Nonempty`-gated `AGMWNetQ.abort`; `#1212` remains open and no PPT
+ITM claim is made): concrete unconditional zero-error call-bounded UC realization of
+`fAuthGMW 2 cap` by `authGMW2Protocol cap` across all static corruption sets `C : Finset (Fin 2)`
+and arbitrary `cap : ℕ → ℕ`, with black-box simulator call overhead `compSimPoly 3`. -/
+theorem realizesWithin_authGMW2_of_syncBarrier (cap : ℕ → ℕ) :
     RealizesWithin (authGMW2Protocol cap) (fAuthGMW 2 cap)
       (compSimPoly 3) (fun _ _ _ => 0) :=
   EmulatesDummyWithin.emulatesWithin
     ⟨authGMW2Sim cap, authGMW2Sim_polyBounded cap, fun C Z _ _ κ z => by
       rw [advantage, eval_exec_authGMW2_dummy_eq cap C Z κ z, Game.advantage_self]⟩
 
-/-- Intermediate call-bounded UC step toward `#1212` (retaining `authGMW2Hybrid`'s monolithic
-`finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd` agreement check, and `i ∈ C`
-branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated `AGMWNetQ.abort`; no PPT ITM claim is
-made): unconditional asymptotic call-bounded UC realization of `fAuthGMW 2 cap` by
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent UC realization: `authGMW2Hybrid` retains the monolithic `finalizeWire` synchronous
+barrier with unmodelled cross-party `wireCmd` agreement and `i ∈ C` branching in
+`agmwMaybeCanFinalize`, plus `C.Nonempty`-gated `AGMWNetQ.abort`; `#1212` remains open and no PPT
+ITM claim is made): unconditional asymptotic call-bounded UC realization of `fAuthGMW 2 cap` by
 `authGMW2Protocol cap` in the `fHComMul`-hybrid model for every capacity schedule `cap : ℕ → ℕ`. -/
-theorem realizes_authGMW2 (cap : ℕ → ℕ) :
+theorem realizes_authGMW2_of_syncBarrier (cap : ℕ → ℕ) :
     Realizes (authGMW2Protocol cap) (fAuthGMW 2 cap) :=
-  (realizesWithin_authGMW2 cap).emulates fun _ _ => Crypto.negligible_zero
+  (realizesWithin_authGMW2_of_syncBarrier cap).emulates fun _ _ => Crypto.negligible_zero
 
 /-! ### Composed two-party malicious GMW in the `fHComMul`-hybrid model -/
 
@@ -238,14 +244,15 @@ theorem eval_exec_maliciousGMW2FromHComMul_dummy_eq (wIn wOut : ℕ)
       (maliciousGMWAuthSim 2 wIn wOut C) (hybridSim SAuth) Cset Z κ z,
     exec_maliciousGMWAuth_eq C Cset (absorbAdversary Cset (hybridSim SAuth) Z) κ z]
 
-/-- Intermediate call-bounded UC step toward `#1212` (`fHComMul` remains ideal, `authGMW2Hybrid`
-retains the monolithic `finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd`
-agreement check, and `i ∈ C` branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated
-`AGMWNetQ.abort`; no PPT ITM claim is made): concrete unconditional zero-error call-bounded UC
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent UC realization: `fHComMul` remains ideal, and `authGMW2Hybrid` retains the
+monolithic `finalizeWire` synchronous barrier with unmodelled cross-party `wireCmd` agreement and
+`i ∈ C` branching in `agmwMaybeCanFinalize`, plus `C.Nonempty`-gated `AGMWNetQ.abort`; `#1212`
+remains open and no PPT ITM claim is made): concrete unconditional zero-error call-bounded UC
 realization of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by
 `maliciousGMW2FromHComMulProtocol wIn wOut C` in the `fHComMul`-hybrid model with constant black-box
 simulator call overhead `compSimPoly 24`. -/
-theorem realizesWithin_maliciousGMW2FromHComMul (wIn wOut : ℕ)
+theorem realizesWithin_maliciousGMW2FromHComMul_of_syncBarrier (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     RealizesWithin (maliciousGMW2FromHComMulProtocol wIn wOut C)
       (fsfe (MPC.circuitFunctionality 2 wIn wOut C))
@@ -262,23 +269,26 @@ theorem realizesWithin_maliciousGMW2FromHComMul (wIn wOut : ℕ)
       rw [advantage, eval_exec_maliciousGMW2FromHComMul_dummy_eq wIn wOut C Cset Z κ z,
         Game.advantage_self]⟩
 
-/-- Intermediate call-bounded UC step toward `#1212` (`fHComMul` remains ideal, `authGMW2Hybrid`
-retains the monolithic `finalizeWire` synchronous barrier, unmodelled cross-party `wireCmd`
-agreement check, and `i ∈ C` branching in `agmwMaybeCanFinalize`, with `C.Nonempty`-gated
-`AGMWNetQ.abort`; no PPT ITM claim is made): unconditional asymptotic call-bounded UC realization of
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent UC realization: `fHComMul` remains ideal, and `authGMW2Hybrid` retains the
+monolithic `finalizeWire` synchronous barrier with unmodelled cross-party `wireCmd` agreement and
+`i ∈ C` branching in `agmwMaybeCanFinalize`, plus `C.Nonempty`-gated `AGMWNetQ.abort`; `#1212`
+remains open and no PPT ITM claim is made): unconditional asymptotic call-bounded UC realization of
 `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by `maliciousGMW2FromHComMulProtocol wIn wOut C` in
 the `fHComMul`-hybrid model for every Boolean circuit `C`. -/
-theorem realizes_maliciousGMW2FromHComMul (wIn wOut : ℕ)
+theorem realizes_maliciousGMW2FromHComMul_of_syncBarrier (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     Realizes (maliciousGMW2FromHComMulProtocol wIn wOut C)
       (fsfe (MPC.circuitFunctionality 2 wIn wOut C)) :=
-  (realizesWithin_maliciousGMW2FromHComMul wIn wOut C).emulates fun _ _ => Crypto.negligible_zero
+  (realizesWithin_maliciousGMW2FromHComMul_of_syncBarrier wIn wOut C).emulates fun _ _ =>
+    Crypto.negligible_zero
 
-/-! ### End-to-end bit-OT-hybrid realizations -/
+/-! ### Synchronous-barrier bit-OT-hybrid realization steps -/
 
-/-- End-to-end bidirectional 1-out-of-2 bit-OT (`fot Bool` and `(fot Bool).embedPair 1 0 _`)
-hybrid protocol realizing `fAuthGMW 2 cap` in the call-bounded port model, obtained by
-instantiating the `fHComMul (authGMW2MulCap cap)` subroutine of `authGMW2Hybrid cap` with
+/-- Bidirectional 1-out-of-2 bit-OT (`fot Bool` and `(fot Bool).embedPair 1 0 _`) hybrid protocol
+targeting `fAuthGMW 2 cap` in the call-bounded port model (inheriting `authGMW2Hybrid`'s
+synchronous `finalizeWire` barrier and `C.Nonempty`-gated `abort`), obtained by instantiating the
+`fHComMul (authGMW2MulCap cap)` subroutine of `authGMW2Hybrid cap` with
 `hComMulProtocolOfFot (authGMW2MulCap cap)`. -/
 abbrev authGMW2ProtocolOfFot (cap : ℕ → ℕ) :=
   compose (authGMW2Hybrid cap) (hComMulProtocolOfFot (authGMW2MulCap cap))
@@ -307,23 +317,24 @@ theorem authGMW2ProtocolOfFot_polyBounded {cap : ℕ → ℕ} {pCap : Polynomial
     Polynomial.eval_ofNat]
   exact le_of_eq (by ring)
 
-/-- Intermediate call-bounded UC step toward `#1212` (not PPT ITM UC [Canetti2020], and no
-`Adversary.IsPPT` or `Computational.EmulatesOn` claim; `#1212` and `#5285` remain open):
-unconditional statistical asymptotic UC realization of `fAuthGMW 2 cap` by
-`authGMW2ProtocolOfFot cap` in the bidirectional 1-out-of-2 bit-OT (`fot Bool` and
-`(fot Bool).embedPair 1 0 _`) hybrid model whenever `PolynomiallyBounded cap`, with zero
-computational assumptions. Inherits `authGMW2Hybrid`'s monolithic `finalizeWire` synchronous barrier
-(cross-party `wireCmd` agreement check and `i ∈ C` branching in `agmwMaybeCanFinalize`),
-`C.Nonempty`-gated `AGMWNetQ.abort`, and `hComHybrid0`'s authenticated-channel outer-network wire
-guards. -/
-theorem realizes_authGMW2_of_fot {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent UC realization, not PPT ITM UC [Canetti2020], and no `Adversary.IsPPT` or
+`Computational.EmulatesOn` claim; `#1212` and `#5285` remain open): unconditional statistical
+asymptotic UC realization of `fAuthGMW 2 cap` by `authGMW2ProtocolOfFot cap` in the bidirectional
+1-out-of-2 bit-OT (`fot Bool` and `(fot Bool).embedPair 1 0 _`) hybrid model whenever
+`PolynomiallyBounded cap`, with zero computational assumptions. Inherits `authGMW2Hybrid`'s
+monolithic `finalizeWire` synchronous barrier (cross-party `wireCmd` agreement check and `i ∈ C`
+branching in `agmwMaybeCanFinalize`), `C.Nonempty`-gated `AGMWNetQ.abort`, and `hComHybrid0`'s
+authenticated-channel outer-network wire guards. -/
+theorem realizes_authGMW2_of_fot_syncBarrier {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
     Realizes (authGMW2ProtocolOfFot cap) (fAuthGMW 2 cap) :=
   Realizes.compose_trans (authGMW2Hybrid_polyBounded cap)
     (realizes_hComMul_of_fot (authGMW2MulCap_polynomiallyBounded hcap))
-    (realizes_authGMW2 cap)
+    (realizes_authGMW2_of_syncBarrier cap)
 
-/-- End-to-end two-party malicious Boolean-circuit GMW protocol in the bidirectional 1-out-of-2
-bit-OT (`fot Bool` and `(fot Bool).embedPair 1 0 _`) hybrid model, obtained by instantiating the
+/-- Two-party malicious Boolean-circuit GMW protocol in the bidirectional 1-out-of-2 bit-OT
+(`fot Bool` and `(fot Bool).embedPair 1 0 _`) hybrid model (inheriting `authGMW2Hybrid`'s
+synchronous `finalizeWire` barrier and `C.Nonempty`-gated `abort`), obtained by instantiating the
 `fAuthGMW 2 (gmwCap 2 wIn wOut C)` subroutine of `maliciousGMWAuthHybrid 2 wIn wOut C` with
 `authGMW2ProtocolOfFot (gmwCap 2 wIn wOut C)`. -/
 abbrev maliciousGMW2ProtocolOfFot (wIn wOut : ℕ)
@@ -355,9 +366,10 @@ theorem maliciousGMW2ProtocolOfFot_polyBounded (wIn wOut : ℕ)
     Polynomial.eval_ofNat]
   exact le_of_eq (by ring)
 
-/-- Intermediate call-bounded UC step toward `#1212` (not a `register_result` textbook endpoint,
-not PPT ITM UC [Canetti2020], and not uniform across growing circuit families `#5285`; `#1212` and
-`#5285` remain open): unconditional statistical asymptotic UC realization of
+/-- Intermediate synchronous-barrier step of `#1212` (falls short of a distributed, party-local,
+`C`-independent UC realization, not a `register_result` textbook endpoint, not PPT ITM UC
+[Canetti2020], and not uniform across growing circuit families `#5285`; `#1212` and `#5285` remain
+open): unconditional statistical asymptotic UC realization of
 `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by `maliciousGMW2ProtocolOfFot wIn wOut C` in the
 bidirectional 1-out-of-2 bit-OT (`fot Bool` and `(fot Bool).embedPair 1 0 _`) hybrid model for
 every fixed `(wIn, wOut, C)`, with zero computational assumptions.
@@ -370,12 +382,12 @@ unbounded; no `Adversary.IsPPT` or `Computational.EmulatesOn` claim), `authGMW2H
 `agmwMaybeCanFinalize`), `C.Nonempty`-gated `AGMWNetQ.abort`, `hComHybrid0`'s authenticated-channel
 outer-network wire guards, adversary-scheduled delivery, and fixed-circuit scoping (end-to-end
 honest-run completeness of the composed bit-OT stack is not separately constructed here). -/
-theorem realizes_maliciousGMW2_of_fot (wIn wOut : ℕ)
+theorem realizes_maliciousGMW2_of_fot_syncBarrier (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     Realizes (maliciousGMW2ProtocolOfFot wIn wOut C)
       (fsfe (MPC.circuitFunctionality 2 wIn wOut C)) :=
   Realizes.compose_trans (maliciousGMWAuthHybrid_polyBounded 2 wIn wOut C)
-    (realizes_authGMW2_of_fot (PolynomiallyBounded.const (gmwCapVal 2 wIn wOut C)))
+    (realizes_authGMW2_of_fot_syncBarrier (PolynomiallyBounded.const (gmwCapVal 2 wIn wOut C)))
     (realizes_maliciousGMW_in_authGMW 2 wIn wOut C)
 
 end Cslib.Crypto.Protocols.UC
