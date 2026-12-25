@@ -321,16 +321,6 @@ def windowedAutBlindRotate {w m q ℓ_g ℓ_ak n : ℕ} (b_g b_ak : ℕ)
 
 /-! ### 2b. Materialized `Vector`-Backed Implementation of `windowedAutBlindRotate` -/
 
-private theorem odd_powMod_five (m e : ℕ) : Odd (Nat.powMod 5 e (2 * 2 ^ m)) := by
-  rw [Nat.powMod_def, Nat.odd_iff, Nat.mod_mod_of_dvd _ (dvd_mul_right 2 (2 ^ m)), ← Nat.odd_iff]
-  exact odd_five.pow
-
-private theorem galoisAutomorph_powMod_five {m q : ℕ} (e : ℕ)
-    (p : Negacyclic (ZMod q) (2 ^ m)) :
-    galoisAutomorph (Nat.powMod 5 e (2 * 2 ^ m)) (odd_powMod_five m e) p =
-      galoisAutomorph (5 ^ e) odd_five.pow p :=
-  galoisAutomorph_congr _ _ (by rw [Nat.powMod_def, Nat.mod_mod]) p
-
 private def applyJumpVec {w m q ℓ_ak : ℕ} (b_ak : ℕ)
     (akVec : Vector (Vector (Vector (ZMod q) (2 ^ m) × Vector (ZMod q) (2 ^ m)) ℓ_ak) w)
     (δ : ℕ) (ct : Vector (ZMod q) (2 ^ m) × Vector (ZMod q) (2 ^ m)) :

@@ -73,6 +73,8 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
   `Cslib.Crypto.RLWE.CKKS.circuit_eval_phase_and_error_le`,
   `Cslib.Crypto.RLWE.CKKS.approx_eval_error_le`.
 * `Cslib.Crypto.RLWE.CKKS.diagMatVec_eq_mulVec`,
+  `Cslib.Crypto.RLWE.CKKS.sum_norm_row_le_of_approx`,
+  `Cslib.Crypto.RLWE.CKKS.norm_mulVec_sub_le_of_approx`,
   `Cslib.Crypto.RLWE.CKKS.canonicalEmbed_diagTransform_eq_mulVec`,
   `Cslib.Crypto.RLWE.CKKS.diagLinear_phase_and_error_le`.
 * `Cslib.Crypto.RLWE.CKKS.scaled_sine_mod_approx_le`, `Cslib.Crypto.RLWE.CKKS.abs_scaledSin_sub_le`,
@@ -618,6 +620,28 @@ theorem diagMatVec_eq_mulVec {R : Type*} [NonUnitalNonAssocSemiring R] {n : ℕ}
   have : NeZero n := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)⟩
   simpa only [Matrix.mulVec, dotProduct, diagMatVec_apply] using
     (Fintype.sum_equiv (Equiv.addLeft j) (fun k => M j (j + k) * v (j + k)) _ fun _ => rfl).symm
+
+/-- Row-sum perturbation bound for `Matrix (Fin n) (Fin n) ℂ`: if `‖M r c - M_target r c‖ ≤ ε`
+in row `r`, then `∑ c, ‖M r c‖ ≤ (∑ c, ‖M_target r c‖) + n * ε`. -/
+theorem sum_norm_row_le_of_approx {n : ℕ} (M M_target : Matrix (Fin n) (Fin n) ℂ) {ε : ℝ}
+    (r : Fin n) (hdiff : ∀ c : Fin n, ‖M r c - M_target r c‖ ≤ ε) :
+    ∑ c : Fin n, ‖M r c‖ ≤ (∑ c : Fin n, ‖M_target r c‖) + (n : ℝ) * ε :=
+  (Finset.sum_le_sum fun c _ => show ‖M r c‖ ≤ ‖M_target r c‖ + ε by
+    linarith [norm_sub_norm_le (M r c) (M_target r c), hdiff c]).trans_eq
+    (by simp [Finset.sum_add_distrib])
+
+/-- Matrix-vector perturbation bound for `Matrix (Fin n) (Fin n) ℂ`: if
+`‖M r c - M_target r c‖ ≤ ε` in row `r` and `‖v c‖ ≤ B` for every column `c`, then
+`‖M.mulVec v r - M_target.mulVec v r‖ ≤ n * ε * B`. -/
+theorem norm_mulVec_sub_le_of_approx {n : ℕ} (M M_target : Matrix (Fin n) (Fin n) ℂ)
+    (v : Fin n → ℂ) {ε B : ℝ} (r : Fin n)
+    (hdiff : ∀ c : Fin n, ‖M r c - M_target r c‖ ≤ ε) (hv : ∀ c : Fin n, ‖v c‖ ≤ B) :
+    ‖M.mulVec v r - M_target.mulVec v r‖ ≤ (n : ℝ) * ε * B := by
+  rw [Matrix.mulVec, dotProduct, Matrix.mulVec, dotProduct, ← Finset.sum_sub_distrib]
+  refine (norm_sum_le _ _).trans ((Finset.sum_le_sum (g := fun _ => ε * B) fun c _ => ?_).trans_eq
+    (by simp [mul_assoc]))
+  rw [← sub_mul, norm_mul]
+  exact mul_le_mul (hdiff c) (hv c) (norm_nonneg _) ((norm_nonneg _).trans (hdiff c))
 
 /-- Plaintext-level `CoeffToSlot` / `SlotToCoeff` identity over `canonicalEmbed`: summing diagonal
 products `diag k * τ_{5^k}(p)` computes `M *ᵥ canonicalEmbed (2 ^ m) hd p` whenever

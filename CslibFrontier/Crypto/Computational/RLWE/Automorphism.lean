@@ -64,6 +64,8 @@ this API.
   `Cslib.Crypto.RLWE.abs_galoisAutomorph_le`: signed-permutation coefficient action, coefficient
   ring-map commutation, constant-coefficient inner-product identity for `τ_{2d - 1}`, and `ℓ_∞`
   bound preservation (`≤ B`) when `Nat.Coprime k d`.
+* `Cslib.Crypto.RLWE.odd_powMod_five`, `Cslib.Crypto.RLWE.galoisAutomorph_powMod_five`: oddness
+  and `galoisAutomorph` invariance of `Nat.powMod 5 e (2 * 2 ^ m)` on `Negacyclic R (2 ^ m)`.
 * `Cslib.Crypto.RLWE.zmod_twoMulPow_units_gen`, `Cslib.Crypto.RLWE.zmod_five_pow_halfDim_eq_one`,
   `Cslib.Crypto.RLWE.fin_eq_of_two_mul_add_one_zmod`: unique `5^e * (-1)^s` decomposition modulo
   `2 * d`, order-dividing identity `5 ^ (2 ^ m / 2) = 1`, and injectivity of `j ↦ 2 * j + 1` in
@@ -627,6 +629,19 @@ theorem odd_two_mul_two_pow_sub_one (m : ℕ) : Odd (2 * 2 ^ m - 1) :=
 /-- Every product `5^e * (2 * 2^m - 1)^s` is odd. -/
 theorem odd_five_pow_mul_neg_pow (m e s : ℕ) : Odd (5 ^ e * (2 * 2 ^ m - 1) ^ s) :=
   (Odd.pow odd_five).mul (Odd.pow (odd_two_mul_two_pow_sub_one m))
+
+/-- `Nat.powMod 5 e (2 * 2 ^ m)` is odd for every `m` and `e`. -/
+theorem odd_powMod_five (m e : ℕ) : Odd (Nat.powMod 5 e (2 * 2 ^ m)) := by
+  rw [Nat.powMod_def, Nat.odd_iff, Nat.mod_mod_of_dvd _ (dvd_mul_right 2 (2 ^ m)), ← Nat.odd_iff]
+  exact odd_five.pow
+
+/-- Reducing the Galois exponent `5 ^ e` modulo `2 * 2 ^ m` via `Nat.powMod` leaves
+`galoisAutomorph` unchanged on `Negacyclic R (2 ^ m)`. -/
+theorem galoisAutomorph_powMod_five {R : Type*} [CommRing R] {m : ℕ} (e : ℕ)
+    (p : Negacyclic R (2 ^ m)) :
+    galoisAutomorph (Nat.powMod 5 e (2 * 2 ^ m)) (odd_powMod_five m e) p =
+      galoisAutomorph (5 ^ e) odd_five.pow p :=
+  galoisAutomorph_congr _ _ (by rw [Nat.powMod_def, Nat.mod_mod]) p
 
 /-- Factored Galois trace identity for `d = 2^m` (`1 ≤ m`): summing `τ_{5^e * (2d - 1)^s}` over
 `(e, s) ∈ Fin (d / 2) × Fin 2` equals the full Galois trace `(d : R) • p_0`. -/

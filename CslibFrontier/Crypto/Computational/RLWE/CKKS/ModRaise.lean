@@ -332,22 +332,8 @@ theorem diagLinear_approx_phase_and_error_le {m q : ℕ} [NeZero q] (ks : KeySwi
   have _ : NeZero (2 ^ m / 2) := ⟨Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt)⟩
   have hdiff (i : Fin (2 ^ m / 2)) : ‖M j i - M_target j i‖ ≤ ε_diag := by
     simpa only [M, Matrix.of_apply, add_sub_cancel] using happrox j (i - j)
-  have hrow : ∑ i : Fin (2 ^ m / 2), ‖M j i‖ ≤
-      (∑ i : Fin (2 ^ m / 2), ‖M_target j i‖) + ((2 ^ m / 2 : ℕ) : ℝ) * ε_diag := by
-    calc _ ≤ ∑ i : Fin (2 ^ m / 2), (‖M_target j i‖ + ε_diag) := Finset.sum_le_sum fun i _ => by
-            linarith [norm_sub_norm_le (M j i) (M_target j i), hdiff i]
-      _ = _ := by
-            rw [Finset.sum_add_distrib]
-            simp
-  have hmv : ‖M.mulVec (embedInt hd msg) j - M_target.mulVec (embedInt hd msg) j‖ ≤
-      ((2 ^ m / 2 : ℕ) : ℝ) * ε_diag * B_msg := by
-    rw [Matrix.mulVec, Matrix.mulVec, dotProduct, dotProduct, ← Finset.sum_sub_distrib]
-    calc _ ≤ ∑ i : Fin (2 ^ m / 2), ‖(M j i - M_target j i) * embedInt hd msg i‖ :=
-            (norm_sum_le _ _).trans_eq (Finset.sum_congr rfl fun i _ => by rw [sub_mul])
-      _ ≤ ∑ _i : Fin (2 ^ m / 2), ε_diag * B_msg := Finset.sum_le_sum fun i _ => by
-            rw [norm_mul]
-            exact mul_le_mul (hdiff i) (hmsg i) (norm_nonneg _) ((norm_nonneg _).trans (hdiff i))
-      _ = _ := by simp [mul_assoc]
+  have hrow := sum_norm_row_le_of_approx M M_target j hdiff
+  have hmv := norm_mulVec_sub_le_of_approx M M_target (embedInt hd msg) j hdiff hmsg
   have hBerr_nn : 0 ≤ B_err + ((2 ^ m : ℕ) : ℝ) * (ks.ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
       ((2 ^ ks.b - 1 : ℕ) : ℝ) * (ks.noiseBound : ℝ) := by
     have := (norm_nonneg _).trans (hBerr j)
