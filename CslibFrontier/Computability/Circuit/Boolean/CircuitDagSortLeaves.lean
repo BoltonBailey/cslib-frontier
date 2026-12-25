@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPureBuilder
+import CslibFrontier.Computability.Circuit.Boolean.CompareSwapCode
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 
 /-!
@@ -41,8 +42,13 @@ wire of those two records is read by an argument slot of that leaf.
 * `Dag.buildSortTraceAux_sortTraceChildren`: the sort roots of depth `d + 2` have the sort roots of
   depth `d + 1` as their half-sorters.
 * `Dag.buildSortTraceAux_sortLeafSpec`: both sort roots of depth `d ≥ 1`, built from two
-  comparator nodes that are marked in `Dag.allGates` and read every input wire below `r + r`,
-  satisfy `Dag.SortLeafSpec` and are marked in `Dag.allGates`.
+  comparator nodes that are marked in `Dag.allGates`, read some wire and read every input wire
+  below `r + r`, satisfy `Dag.SortLeafSpec` and are marked in `Dag.allGates`.
+* `Dag.buildSortTrace_sortLeafSpec`: the root of `DagState.buildSortTrace` of depth `d ≥ 1`
+  satisfies `Dag.SortLeafSpec`.
+* `Dag.SortLeafSpec.of_isPrefix`: appending nodes to a `Dag` whose children precede their parents
+  keeps `Dag.SortLeafSpec`.
+* `Dag.compChild?_of_isPrefix`: appending nodes keeps the child of a composition.
 -/
 
 public section
@@ -360,20 +366,19 @@ private theorem sortRoot_one_code (hD : D.ChildrenEarlier) {r cmp id0 : ℕ}
   exact ⟨hx.trans (hm'.trans hl), hAGx⟩
 
 omit [DagCodeFamilyGates F] in
--- A node with the gates of a code that reads every input wire below `r + r` has the leaves of
--- depth one.
-private theorem sortLeafSpec_one {K : DagCache} (hK : K.Valid D) {r node cmp : ℕ} (hr : 0 < r)
-    (hcode : (D.code node).1 = (D.code cmp).1) (hread : ∀ u < r + r, u ∈ argWires (D.code cmp)) :
-    SortLeafSpec D K r 1 node := by
-  have hmem : ∀ u < r + r, u ∈ argWires (D.code node) := fun u hu => by
-    rw [show argWires (D.code node) = argWires (D.code cmp) by simp only [argWires, hcode]]
-    exact hread u hu
+-- A node with the gates of a code that reads some wire and every input wire below `r + r` has
+-- the leaves of depth one.
+private theorem sortLeafSpec_one {K : DagCache} (hK : K.Valid D) {r node cmp : ℕ}
+    (hcode : (D.code node).1 = (D.code cmp).1) (hne : argWires (D.code cmp) ≠ [])
+    (hread : ∀ u < r + r, u ∈ argWires (D.code cmp)) : SortLeafSpec D K r 1 node := by
+  have hargs : argWires (D.code node) = argWires (D.code cmp) := by simp only [argWires, hcode]
+  have hmem : ∀ u < r + r, u ∈ argWires (D.code node) := fun u hu => hargs ▸ hread u hu
   have hApos : 1 ≤ K.arity node := by
-    rw [hK.arity_eq node]
-    exact List.length_pos_iff_exists_mem.2 ⟨0, hmem 0 (by omega)⟩
+    rw [hK.arity_eq node, hargs]
+    exact List.length_pos_of_ne_nil hne
   have hSpos : 1 ≤ K.size node := by
     rw [(hK node).1]
-    exact List.length_pos_of_ne_nil fun h => by simpa [argWires, h] using hmem 0 (by omega)
+    exact List.length_pos_of_ne_nil fun h => hne (by simp [argWires, ← hcode, h])
   refine ⟨.one hSpos, .one hApos,
     fun _ _ _ _ _ _ _ => by unfold findLeafForGate countSortLeaves; simp; omega,
     fun _ _ _ _ => by unfold findLeafForArg countSortLeaves; simp; omega,
@@ -631,20 +636,131 @@ private theorem SortChainNodes.sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.Gat
 
 end Step
 
+/-! ### Appending nodes -/
+
+section Prefix
+
+variable {W S F : Type*} {D₀ D : Dag W S F}
+
+-- Appending nodes does not change the child of a composition at an existing node.
+private theorem compChild?_eq_of_isPrefix (h : D₀.nodes <+: D.nodes) {i : ℕ}
+    (hi : i < D₀.nodes.length) (pick : ℕ × ℕ → ℕ) : compChild? D pick i = compChild? D₀ pick i := by
+  rw [compChild?, compChild?, List.prefix_iff_getElem?.1 h i hi, List.getElem?_eq_getElem hi]
+
+/-- Appending nodes keeps the child of a composition. -/
+theorem compChild?_of_isPrefix (h : D₀.nodes <+: D.nodes) {pick : ℕ × ℕ → ℕ} {i j : ℕ}
+    (hj : compChild? D₀ pick i = some j) : compChild? D pick i = some j := by
+  have hi : i < D₀.nodes.length := by
+    by_contra hge
+    simp [compChild?, List.getElem?_eq_none (not_lt.1 hge)] at hj
+  rwa [compChild?_eq_of_isPrefix h hi]
+
+-- In a `Dag` whose children precede their parents, the earlier part of a composition is earlier.
+private theorem compChild?_snd_lt (hD : D₀.ChildrenEarlier) {i j : ℕ}
+    (hj : compChild? D₀ Prod.snd i = some j) : j < i := by
+  unfold compChild? at hj
+  split at hj
+  · next hx =>
+    obtain rfl := Option.some.inj hj
+    exact hD.lt hx (by simp [DagNode.children])
+  · cases hj
+
+-- In a `Dag` whose children precede their parents, the half-sorters of a node are earlier.
+private theorem sortTraceChildren_lt (hD : D₀.ChildrenEarlier) {i l r : ℕ}
+    (h : sortTraceChildren D₀ i = some (l, r)) : l < i ∧ r < i := by
+  obtain ⟨a, b, c, ha, hb, hc, _, _, hx⟩ := sortTraceChildren_path h
+  have := compChild?_snd_lt hD ha
+  have := compChild?_snd_lt hD hb
+  have := compChild?_snd_lt hD hc
+  have := hD.lt hx (j := l) (by simp [DagNode.children])
+  have := hD.lt hx (j := r) (by simp [DagNode.children])
+  omega
+
+-- Appending nodes does not change the half-sorters of an existing node.
+private theorem sortTraceChildren_eq_of_isPrefix (hD₀ : D₀.ChildrenEarlier)
+    (h : D₀.nodes <+: D.nodes) {i : ℕ} (hi : i < D₀.nodes.length) :
+    sortTraceChildren D i = sortTraceChildren D₀ i := by
+  have hc (j : ℕ) (hj : j < D₀.nodes.length) := compChild?_eq_of_isPrefix h hj Prod.snd
+  simp only [sortTraceChildren, hc i hi]
+  refine Option.bind_congr fun a ha => ?_
+  have ha' := (compChild?_snd_lt hD₀ ha).trans hi
+  rw [hc a ha']
+  refine Option.bind_congr fun b hb => ?_
+  have hb' := (compChild?_snd_lt hD₀ hb).trans ha'
+  rw [hc b hb']
+  refine Option.bind_congr fun c hc' => ?_
+  have hlt := (compChild?_snd_lt hD₀ hc').trans hb'
+  rw [parallelChildren?, parallelChildren?, List.prefix_iff_getElem?.1 h c hlt,
+    List.getElem?_eq_getElem hlt]
+
+-- The leaf count at a node depends only on the children and weights of the nodes below it.
+private theorem countSortLeaves_congr {c₁ c₂ : ℕ → Option (ℕ × ℕ)} {w₁ w₂ : ℕ → ℕ} {N : ℕ}
+    (hc : ∀ i < N, c₁ i = c₂ i) (hw : ∀ i < N, w₁ i = w₂ i)
+    (hlt : ∀ i l r, c₂ i = some (l, r) → l < i ∧ r < i) :
+    ∀ d node, node < N → countSortLeaves c₁ w₁ d node = countSortLeaves c₂ w₂ d node
+  | 0, _, _ | 1, _, _ => rfl
+  | d + 2, node, hn => by
+    funext cut
+    rw [countSortLeaves, countSortLeaves, hc node hn]
+    cases hch : c₂ node with
+    | none => rfl
+    | some p =>
+      obtain ⟨l, r⟩ := p
+      obtain ⟨hl, hr⟩ := hlt node l r hch
+      dsimp only
+      rw [hw l (hl.trans hn), hw r (hr.trans hn),
+        countSortLeaves_congr hc hw hlt (d + 1) l (hl.trans hn),
+        countSortLeaves_congr hc hw hlt (d + 1) r (hr.trans hn)]
+
+variable [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
+
+/-- **Appending nodes.** Let `D₀` have its children before their parents, and let its nodes be a
+prefix of those of `D`. If a node satisfies `Dag.SortLeafSpec` in `D₀` with a valid cache `K₀`,
+it satisfies it in `D` with any valid cache `K`. -/
+theorem SortLeafSpec.of_isPrefix (hD₀ : D₀.ChildrenEarlier) (h : D₀.nodes <+: D.nodes)
+    {K₀ K : DagCache} (hK₀ : K₀.Valid D₀) (hK : K.Valid D) {r d node : ℕ}
+    (hS : SortLeafSpec D₀ K₀ r d node) : SortLeafSpec D K r d node := by
+  have hnode : node < D₀.nodes.length := by
+    by_contra hge
+    have := hS.gates.weight_pos
+    rw [(hK₀ node).1, code_of_getElem?_eq_none _ (List.getElem?_eq_none (not_lt.1 hge))] at this
+    simp at this
+  have hcode := code_eq_of_isPrefix h hnode
+  have hch (i : ℕ) (hi : i < D₀.nodes.length) := sortTraceChildren_eq_of_isPrefix hD₀ h hi
+  have hlt (i l r : ℕ) := sortTraceChildren_lt hD₀ (i := i) (l := l) (r := r)
+  have hG : findLeafForGate D K d node = findLeafForGate D₀ K₀ d node :=
+    countSortLeaves_congr hch (fun i hi => by
+      rw [(hK i).1, (hK₀ i).1, code_eq_of_isPrefix h hi]) hlt d node hnode
+  have hA : findLeafForArg D K d node = findLeafForArg D₀ K₀ d node :=
+    countSortLeaves_congr hch (fun i hi => by
+      rw [(hK i).2.2, (hK₀ i).2.2, code_eq_of_isPrefix h hi]) hlt d node hnode
+  have hsize : K.size node = K₀.size node := by rw [(hK node).1, (hK₀ node).1, hcode]
+  have harity : K.arity node = K₀.arity node := by rw [(hK node).2.2, (hK₀ node).2.2, hcode]
+  obtain ⟨hg, ha, hgw, haw, hhit⟩ := hS
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rwa [hsize, hG]
+  · rwa [harity, hA]
+  · rwa [hcode, hG]
+  · rwa [hcode, hA]
+  · rwa [harity, hcode, hA]
+
+end Prefix
+
 /-! ### The leaves of a traced sorter -/
 
 variable {S F : Type*} [DagSubstMap S] [DagCodeFamily F] [DagCodeFamilyGates F]
   {D : Dag WireExpr S F}
 
 /-- **Leaves of a traced sorter.** Let `D` have its children before their parents and satisfy
-`Dag.GateOutputArities`, let `K` be a valid cache for it, and let `0 < r`. Let the comparator
-nodes `cmpT` and `cmpF` be marked in `Dag.allGates` and read every input wire below `r + r`. If
+`Dag.GateOutputArities`, and let `K` be a valid cache for it. Let the comparator nodes `cmpT` and
+`cmpF` be marked in `Dag.allGates`, read some wire and read every input wire below `r + r`. If
 `DagState.buildSortTraceAux` of depth `d ≥ 1` returns the state `next` and the sort roots `sortT`
 and `sortF`, and `next` sits in `D`, then both sort roots satisfy `Dag.SortLeafSpec` at depth `d`
 on records of `r` wires and are marked in `Dag.allGates`. -/
 theorem buildSortTraceAux_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutputArities)
-    {K : DagCache} (hK : K.Valid D) {r cmpT cmpF : ℕ} (hr : 0 < r)
+    {K : DagCache} (hK : K.Valid D) {r cmpT cmpF : ℕ}
     (hAGcT : D.allGates.getD cmpT false = true) (hAGcF : D.allGates.getD cmpF false = true)
+    (hneT : argWires (D.code cmpT) ≠ []) (hneF : argWires (D.code cmpF) ≠ [])
     (hreadT : ∀ u < r + r, u ∈ argWires (D.code cmpT))
     (hreadF : ∀ u < r + r, u ∈ argWires (D.code cmpF)) {d : ℕ} (hd : 1 ≤ d)
     {st next : DagState WireExpr S F} {mergeT mergeF sortT sortF : ℕ}
@@ -657,12 +773,13 @@ theorem buildSortTraceAux_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutp
   induction d generalizing next mergeT mergeF sortT sortF with
   | zero =>
     have hone := DagState.buildSortTraceAux_one_cases h hIn (P := fun cmp x =>
-        D.allGates.getD cmp false = true → (∀ u < r + r, u ∈ argWires (D.code cmp)) →
+        D.allGates.getD cmp false = true → argWires (D.code cmp) ≠ [] →
+          (∀ u < r + r, u ∈ argWires (D.code cmp)) →
           SortLeafSpec D K r (0 + 1) x ∧ D.allGates.getD x false = true)
-      fun hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn hS hSIn hAGc hread =>
+      fun hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn hS hSIn hAGc hne hread =>
         have hx := sortRoot_one_code hD hAGc hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn hS hSIn
-        ⟨sortLeafSpec_one hK hr hx.1 hread, hx.2⟩
-    exact ⟨hone.1 hAGcT hreadT, hone.2 hAGcF hreadF⟩
+        ⟨sortLeafSpec_one hK hx.1 hne hread, hx.2⟩
+    exact ⟨hone.1 hAGcT hneT hreadT, hone.2 hAGcF hneF hreadF⟩
   | succ d ih =>
     rcases hprev : DagState.buildSortTraceAux r cmpT cmpF (d + 1) st with
       ⟨prev, mergeT₀, mergeF₀, sortT₀, sortF₀⟩
@@ -670,5 +787,28 @@ theorem buildSortTraceAux_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutp
     obtain ⟨⟨hL, hGL⟩, hR, hGR⟩ := ih hInPrev hprev
     exact ⟨⟨hT.sortLeafSpec hD hA hK hL hR hGL hGR, hT.allGates hD hGL hGR⟩,
       hF.sortLeafSpec hD hA hK hL hR hGL hGR, hF.allGates hD hGL hGR⟩
+
+/-- **Leaves of a traced sorter.** Let `D` have its children before their parents and satisfy
+`Dag.GateOutputArities`, let `K` be a valid cache for it, and let `1 ≤ d`. If the state after
+`DagState.buildSortTrace` of depth `d` on records of `r` wires sits in `D`, then its root satisfies
+`Dag.SortLeafSpec` at depth `d` on records of `r` wires. -/
+theorem buildSortTrace_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutputArities)
+    {K : DagCache} (hK : K.Valid D) {k r d : ℕ} {key : Fin k → Fin r} (hd : 1 ≤ d)
+    {st : DagState WireExpr S F} (hIn : (st.buildSortTrace key d).1.InDag D) :
+    SortLeafSpec D K r d (st.buildSortTrace key d).2 := by
+  dsimp only [DagState.buildSortTrace] at hIn ⊢
+  have hIn2 : (st.push _ |>.1.push _).1.InDag D :=
+    ((PureBuilder.buildSortTraceAux r _ _ d).extends _).inDag hIn
+  peel_pushes hIn2 => [hcmpT, hcmpF]
+  have hcT := hD.code_eq hcmpT
+  have hcF := hD.code_eq hcmpF
+  exact (buildSortTraceAux_sortLeafSpec hD hA hK
+    (allGates_leaf hD hcmpT (bitonicSortTraceCircuit.le_of_mem_comparator_code_snd key true))
+    (allGates_leaf hD hcmpF (bitonicSortTraceCircuit.le_of_mem_comparator_code_snd key false))
+    (hcT ▸ bitonicSortTraceCircuit.argWires_pair_code_ne_nil _ true)
+    (hcF ▸ bitonicSortTraceCircuit.argWires_pair_code_ne_nil _ false)
+    (fun _ hu => hcT ▸ bitonicSortTraceCircuit.mem_argWires_pair_code _ true hu)
+    (fun _ hu => hcF ▸ bitonicSortTraceCircuit.mem_argWires_pair_code _ false hu)
+    hd rfl hIn).1.1
 
 end Cslib.Circuits.Boolean.Dag

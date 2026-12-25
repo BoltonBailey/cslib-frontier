@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPureBuilder
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortLeaves
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortSearch
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagBroadcast
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagWireAdvice
@@ -79,6 +80,8 @@ every wire, and the predicate search passes through them to the sorter
 * `Dag.buildRouteValues_predSearchComplete`, `Dag.buildTraceCheck_predSearchComplete`: from
   depth one on, these roots are marked in `Dag.allGates` and the predicate search there meets
   `Dag.PredSearchComplete`.
+* `Dag.buildTraceCheck_sortLeafSpec`: from depth one on, the sorter three compositions below the
+  root of `buildTraceCheck` satisfies `Dag.SortLeafSpec`.
 * `PureBuilder.buildTraceCheck`, `PureBuilder.buildAdviceTraceCheck`,
   `PureBuilder.buildAugmentedWriterCheck`, `PureBuilder.buildAdviceTraceCheckSlice`,
   `PureBuilder.buildCheckMemorySlice`, `PureBuilder.buildBroadcast`,
@@ -545,5 +548,22 @@ theorem buildTraceCheck_predSearchComplete (hD : D.ChildrenEarlier) (hB : D.Wire
   exact ⟨allGates_comp_right hD h8x hAGmid, .comp_allGates hD h8x hAGmid
     (.comp_allGates hD h4x hAGsrt (.comp_allGates hD h2x hAG
       (buildSortTrace_predSearchComplete hD hB hK hd hIn)))⟩
+
+/-- **Sorter of the memory checker.** Let `D` have its children before their parents and satisfy
+`Dag.GateOutputArities`, let `K` be a valid cache for it, and let `1 ≤ d`. If the state after
+`DagState.buildTraceCheck` of depth `d` sits in `D`, then following the earlier parts of three
+compositions from its root reaches the root of its sorter, which satisfies `Dag.SortLeafSpec` at
+depth `d` on records of `(a + d) + ((a + (w + w)) + 1)` wires. -/
+theorem buildTraceCheck_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutputArities)
+    (hK : K.Valid D) {d a w : ℕ} (hd : 1 ≤ d)
+    {st : DagState WireExpr SubstExpr Compiler.AugFamily}
+    (hIn : (st.buildTraceCheck d a w).1.InDag D) :
+    ∃ mid srt sort, compChild? D Prod.snd (st.buildTraceCheck d a w).2 = some mid ∧
+      compChild? D Prod.snd mid = some srt ∧ compChild? D Prod.snd srt = some sort ∧
+      SortLeafSpec D K ((a + d) + ((a + (w + w)) + 1)) d sort := by
+  dsimp only [DagState.buildTraceCheck, DagState.buildBitonicSort] at hIn ⊢
+  peel_pushes hIn => [_h1x, h2x, _h3x, h4x, _h5x, _h6x, _h7x, h8x]
+  simp only [compChild?, h8x, h4x, h2x, Option.some.injEq, exists_and_left, exists_eq_left']
+  exact buildSortTrace_sortLeafSpec hD hA hK hd hIn
 
 end Cslib.Circuits.Boolean.Dag

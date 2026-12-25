@@ -17,7 +17,8 @@ as leaves holding their serialized codes. Bounds on the searches `Dag.outPreimag
 `Dag.argPrevDesc` at such a leaf need three facts about its code: every output wire is a gate
 wire rather than an input, no two outputs coincide, and a gate reads each input wire. This file
 computes the codes and proves the first two facts for both leaves and the third for the
-comparator.
+comparator. The comparator reads some wire even on empty records, through the negation of its
+flag.
 
 The switch has one three-gate selector per output bit, and its outputs are the last gates of
 the selectors. The comparator is `bitonicSortTraceCircuit.pair` applied to a lexicographic
@@ -36,8 +37,9 @@ for every flag; the gate bound needs the flag's output to be a gate wire.
 * `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.le_of_mem_pair_code_snd`,
   `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.le_of_mem_comparator_code_snd`: they are gate
   wires when the flag's output is, in particular for the comparator.
-* `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.mem_argWires_pair_code`: a gate of a
-  compare-exchange element reads each input wire.
+* `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.mem_argWires_pair_code`,
+  `Cslib.Circuits.Boolean.bitonicSortTraceCircuit.argWires_pair_code_ne_nil`: a gate of a
+  compare-exchange element reads each input wire, and some gate reads a wire.
 -/
 
 public section
@@ -139,18 +141,19 @@ private abbrev base (flag : Circuit signature (r + r) 1) :
     List (Op × List ℕ) × List ℕ :=
   ((flagPair.comp flag).append (Circuit.id signature (r + r))).code
 
+private theorem flagPair_code : flagPair.code = ([(.not, [0])], [0, 1]) := by
+  rw [flagPair, Circuit.code_append, Circuit.id, Circuit.code_wiring, Formula.not,
+    Formula.toCircuit, Circuit.code_comp, Circuit.code_oneGate, Circuit.code_pi]
+  simp [Formula.toCircuit, Circuit.code_wiring, Circuit.appendCodes, Circuit.appendCode,
+    Circuit.compCode, Circuit.compCodeWire, Circuit.shiftCodeWire, List.ofFn_succ,
+    List.ofFn_zero]
+
 private theorem base_code (hfout : flag.code.2 = [fout]) :
     (base flag).1.length = flag.code.1.length + 1 ∧
       (base flag).2 = [fout, r + r + flag.code.1.length] ++ List.range (r + r) := by
-  have hfp : flagPair.code = ([(.not, [0])], [0, 1]) := by
-    rw [flagPair, Circuit.code_append, Circuit.id, Circuit.code_wiring, Formula.not,
-      Formula.toCircuit, Circuit.code_comp, Circuit.code_oneGate, Circuit.code_pi]
-    simp [Formula.toCircuit, Circuit.code_wiring, Circuit.appendCodes, Circuit.appendCode,
-      Circuit.compCode, Circuit.compCodeWire, Circuit.shiftCodeWire, List.ofFn_succ,
-      List.ofFn_zero]
   have hfpCode : (flagPair.comp flag).code.1.length = flag.code.1.length + 1 ∧
       (flagPair.comp flag).code.2 = [fout, r + r + flag.code.1.length] := by
-    rw [Circuit.code_comp, hfp]
+    rw [Circuit.code_comp, flagPair_code]
     simp [Circuit.compCode, Circuit.compCodeWire, hfout]
   rw [base, Circuit.code_append, Circuit.id, Circuit.code_wiring]
   simp only [Circuit.appendCode, List.length_append, List.length_map, List.length_nil,
@@ -241,6 +244,13 @@ private theorem mem_argWires_record_code (flag : Circuit signature (r + r) 1) {u
   exact ⟨2 + u, mem_argWires_switch_code r hu, by
     unfold Circuit.shiftCodeWire; split_ifs <;> omega⟩
 
+-- The negation gate of the flag pair reads the flag, so `record` reads some wire.
+private theorem argWires_record_code_ne_nil (flag : Circuit signature (r + r) 1) :
+    argWires (record flag).code ≠ [] := by
+  rw [record_code, argWires_compCode, base, Circuit.code_append, argWires_appendCode,
+    Circuit.code_comp, argWires_compCode, flagPair_code]
+  simp
+
 end Record
 
 end compareSwapCircuit
@@ -330,6 +340,16 @@ theorem mem_argWires_pair_code {r : ℕ} (flag : Circuit signature (r + r) 1) (a
   · simp only [Bool.false_eq_true, ↓reduceIte, Circuit.code_comp, argWires_compCode]
     exact List.mem_append_left _ (mem_argWires_record_code _ hu)
   · exact mem_argWires_record_code _ hu
+
+/-- A gate of `pair` reads some wire, even when the records are empty. -/
+theorem argWires_pair_code_ne_nil {r : ℕ} (flag : Circuit signature (r + r) 1)
+    (ascending : Bool) : argWires (pair flag ascending).code ≠ [] := by
+  unfold pair
+  cases ascending
+  · simp only [Bool.false_eq_true, ↓reduceIte, Circuit.code_comp, argWires_compCode, ne_eq,
+      List.append_eq_nil_iff, not_and]
+    exact fun h => absurd h (argWires_record_code_ne_nil _)
+  · exact argWires_record_code_ne_nil _
 
 /-- Every output of the comparator is a gate wire. -/
 theorem le_of_mem_comparator_code_snd {k r : ℕ} (key : Fin k → Fin r) (ascending : Bool) :
