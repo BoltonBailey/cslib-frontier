@@ -52,14 +52,12 @@ variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
   simpa only [List.dropWhile_eq_drop_findIdx_not] using
     (ComputableInPolyTime.listDropWithInput hx hn)
 
-/-- Erasing the first element satisfying `p` splits the list around `l.findIdx p`. -/
-theorem eraseP_eq_take_drop_findIdx {β : Type*} (p : β → Bool) (l : List β) :
+private theorem eraseP_eq_take_drop_findIdx {β : Type*} (p : β → Bool) (l : List β) :
     l.eraseP p = l.take (l.findIdx p) ++ l.drop (l.findIdx p + 1) := by
-  induction l with
-  | nil => rfl
-  | cons a t ih =>
-    rw [List.eraseP_cons, List.findIdx_cons]
-    cases p a <;> simp [ih]
+  rw [List.eraseP_eq_eraseIdx, List.findIdx_eq_getD_findIdx?]
+  cases l.findIdx? p with
+  | none => simp
+  | some i => simpa using List.eraseIdx_eq_take_drop_succ l i
 
 /-- Erase the first element satisfying an input-dependent polynomial-time predicate. -/
 @[fun_prop] theorem erasePWithInput
