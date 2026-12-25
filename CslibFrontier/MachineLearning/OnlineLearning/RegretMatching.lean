@@ -17,46 +17,69 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Internal regret, nonpositive-orthant projection, and Blackwell–Hart–Mas-Colell regret-matching
+# Deterministic expected internal regret, orthant projection, and regret-matching
 
-This module formalizes **internal regret**, its quantitative relationship with external and swap
-regret ([BlumMansour2007AGT] §§4.2, 4.4 and Exercise 4.1), the **Euclidean metric projection** onto
-the nonpositive orthant with **Blackwell's quadratic potential bound** ([Blackwell1956];
-[HartMasColell2000] §3, Figure 2, pp. 1135–1138 and Appendix Step M1, p. 1146), and the resulting
-horizon-free, parameter-free **`O(√T)` external and internal/swap regret-matching algorithms**
-([HartMasColell2000] Theorem A, eqs. `(3.1)`–`(3.5)`, pp. 1133–1138, and Theorem B, eqs.
-`(4.2a)`–`(4.2b)`, p. 1139):
+This module formalizes **deterministic mixed-strategy (expected-regret, loss-convention)**
+external, internal, and swap regret ([BlumMansour2007AGT] §4.2, §4.4, and Exercise 4.1), the
+**Blackwell nonpositive-orthant potential bound** ([Blackwell1956]; [HartMasColell2000] §3,
+Figure 2, pp. 1135-1138 and Appendix Step M1, p. 1146) built from the Euclidean projection
+`nonposOrthant` / `metricProjection_nonposOrthant` imported from
+`CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection` and the cone potential
+bound `Blackwell.blackwell_cone_dist_sq_le_sum` imported from
+`CslibFrontier.MachineLearning.OnlineLearning.Blackwell`, and the resulting horizon-free,
+parameter-free **`O(√T)` deterministic expected regret-matching bounds**: the deterministic
+halfspace/potential core after [HartMasColell2000] Theorem A (eqs. `(3.1)`-`(3.5)`, pp. 1133-1138)
+and Theorem B (eqs. `(4.2a)`-`(4.2b)`, p. 1139).
 
-1. **External, internal, and swap regret functionals**: for an action sequence `p : ℕ → ι → ℝ` and
-   loss sequence `ℓ : ℕ → ι → ℝ` over `T` rounds, `pairInternalRegret p ℓ T j k` measures the cost
-   saved by replacing action `j` with `k` (`switchAction j k`), `swapRegretOf p ℓ T δ` measures the
-   cost saved by an arbitrary modification rule `δ : ι → ι`, and `externalRegretOf p ℓ T k`
-   compares against the constant action `k`. Swap regret decomposes as
-   `∑ j, pairInternalRegret p ℓ T j (δ j)`, bounding both internal regret (`δ = switchAction j k`)
-   and external regret (`δ = fun _ => k`), while internal regret at most `R` bounds swap regret by
-   `|ι| * R` ([BlumMansour2007AGT] Exercise 4.1).
+## Scope
+
+All regret functionals and learners in this module operate on **deterministic sequences of mixed
+strategy vectors** `p : ℕ → ι → ℝ` and **loss vectors** `ℓ : ℕ → ι → ℝ` (the loss-minimization
+convention of [BlumMansour2007AGT] §4.2, opposite in sign to the payoff convention of
+[HartMasColell2000]). There is no `PMF`, `Measure`, pure-action sampling, realized-regret
+feedback, or martingale / almost-sure convergence step here. In [HartMasColell2000] §3, Theorem A
+establishes single-player almost-sure vanishing of realized regret under sampled pure play (with
+its Corollary giving empirical correlated-equilibrium convergence); this module proves the
+underlying deterministic finite-horizon expected-regret potential core, and companion
+`CslibFrontier.GameTheory.Strategic.RegretMatching` derives the corresponding deterministic
+product-mixed-distribution `ε`-CCE and `ε`-CE bounds.
+
+1. **External, internal, and swap expected-regret functionals**: for a mixed-strategy sequence
+   `p : ℕ → ι → ℝ` and loss sequence `ℓ : ℕ → ι → ℝ` over `T` rounds,
+   `pairInternalRegret p ℓ T j k = ∑ t < T, p t j * (ℓ t j - ℓ t k)` weights each loss difference
+   by the deterministic weight `p t j` (equaling `T * D_T^i(j, k)` in loss sign when each `p t` is
+   a point mass on a realized pure action, and its conditional expectation given `p t` in general),
+   `swapRegretOf p ℓ T δ` measures expected cost saved by a modification rule `δ : ι → ι`, and
+   `externalRegretOf p ℓ T k` compares expected loss against the constant action `k`. Swap regret
+   decomposes as `∑ j, pairInternalRegret p ℓ T j (δ j)`, bounding both internal regret
+   (`δ = switchAction j k`) and external regret (`δ = fun _ => k`), while internal regret at most
+   `R` bounds swap regret by `|ι| * R` ([BlumMansour2007AGT] Exercise 4.1).
 2. **Euclidean projection onto `ℝ_{\le 0}^L` and Blackwell's potential**: reusing
-   `Cslib.metricProjection` from
-   `CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection`,
-   the nearest point of `nonposOrthant L = {z : EuclideanSpace ℝ L | ∀ l, z l ≤ 0}` to `y` is
-   `l ↦ min 0 (y l)` (`metricProjection_nonposOrthant`, Figure 2 of [HartMasColell2000], p. 1137),
-   with squared residual norm `∑ l, max 0 (y l) ^ 2`. Whenever an instantaneous vector sequence
-   `r : ℕ → L → ℝ` satisfies the **Blackwell halfspace condition**
-   `∑ l, max 0 (∑ s < t, r s l) * r t l ≤ 0` for all `t < T`, the squared Euclidean distance of
-   `∑ t < T, r t` to `nonposOrthant L` is at most `∑ t < T, ∑ l, r t l ^ 2`
+   `Cslib.metricProjection`, `nonposOrthant`, and `metricProjection_nonposOrthant` from
+   `CslibFrontier.Foundations.Analysis.InnerProductSpace.MetricProjection` together with
+   `Blackwell.blackwell_cone_dist_sq_le_sum` from
+   `CslibFrontier.MachineLearning.OnlineLearning.Blackwell`, the nearest point of
+   `nonposOrthant L = {z : EuclideanSpace ℝ L | ∀ l, z l ≤ 0}` to `y` is `l ↦ min 0 (y l)`
+   (Figure 2 of [HartMasColell2000], p. 1137), with squared residual norm `∑ l, max 0 (y l) ^ 2`.
+   Whenever an instantaneous vector sequence `r : ℕ → L → ℝ` satisfies the **Blackwell halfspace
+   condition** `∑ l, max 0 (∑ s < t, r s l) * r t l ≤ 0` for all `t < T`, the squared Euclidean
+   distance of `∑ t < T, r t` to `nonposOrthant L` is at most `∑ t < T, ∑ l, r t l ^ 2`
    (`blackwell_orthant_potential_le`).
-3. **Blackwell external regret-matching (`regretMatchingProb`)**: playing `p_t(a) ∝ [R_t(a)]_+`
-   (and uniformly when no positive regrets exist; [HartMasColell2000] eq. `(4.2b)`, p. 1139)
-   satisfies the Blackwell condition with equality in every round without any learning-rate or
-   horizon parameter, yielding `externalRegretOf (regretMatchingProb ℓ) ℓ T k ≤ B √(|ι| T)`
-   whenever pairwise loss differences are bounded by `B` (`regretMatching_externalRegret_le`).
-4. **Hart–Mas-Colell stationary internal regret-matching (`internalRegretMatchingProb`)**: playing
-   a stationary distribution (`Matrix.stationaryVec`) of the positive-diagonal inertial transition
-   matrix built from positive pairwise regrets ([HartMasColell2000] eqs. `(2.2)` and `(3.1)`,
-   Theorem A, pp. 1130–1138) satisfies balance equation `(3.1)` and the Blackwell condition on
-   `ι × ι` with equality, guaranteeing anytime internal regret at most `B √((|ι| - 1) T)`
-   (`internalRegretMatching_pairInternalRegret_le`) and swap regret at most
-   `B √(|ι| (|ι| - 1) T)` (`internalRegretMatching_swapRegret_le`).
+3. **Deterministic external regret-matching (`regretMatchingProb`)**: updating deterministically
+   from cumulative expected external regrets via `p_t(a) ∝ [R_t(a)]_+` (and uniformly when no
+   positive regrets exist; after [HartMasColell2000] eq. `(4.2b)`, p. 1139, in the
+   [BlumMansour2007AGT] §4.2 expected-loss model) satisfies the Blackwell condition with equality
+   in every round without any learning-rate or horizon parameter, yielding
+   `externalRegretOf (regretMatchingProb ℓ) ℓ T k ≤ B √(|ι| T)` whenever pairwise loss differences
+   are bounded by `B` (`regretMatching_externalRegret_le`).
+4. **Deterministic stationary internal regret-matching (`internalRegretMatchingProb`)**: updating
+   deterministically via a stationary distribution (`Matrix.stationaryVec`) of the
+   positive-diagonal inertial transition matrix built from positive cumulative expected pairwise
+   regrets (after [HartMasColell2000] eqs. `(2.2)` and `(3.1)`, pp. 1130-1138, in the
+   [BlumMansour2007AGT] §4.2 expected-loss model) satisfies balance equation `(3.1)` and the
+   Blackwell condition on `ι × ι` with equality, guaranteeing anytime expected internal regret at
+   most `B √((|ι| - 1) T)` (`internalRegretMatching_pairInternalRegret_le`) and expected swap
+   regret at most `B √(|ι| (|ι| - 1) T)` (`internalRegretMatching_swapRegret_le`).
 
 ## Main definitions
 
@@ -64,14 +87,15 @@ horizon-free, parameter-free **`O(√T)` external and internal/swap regret-match
   mapping `j` to `k` and fixing all other actions ([BlumMansour2007AGT] §4.4).
 * `Cslib.MachineLearning.OnlineLearning.Experts.pairInternalRegret`,
   `Cslib.MachineLearning.OnlineLearning.Experts.swapRegretOf`,
-  `Cslib.MachineLearning.OnlineLearning.Experts.externalRegretOf`: cumulative internal, swap, and
-  external regret over `T` rounds.
+  `Cslib.MachineLearning.OnlineLearning.Experts.externalRegretOf`: cumulative deterministic
+  mixed-strategy (expected) internal, swap, and external regret over `T` rounds in loss convention.
 * `Cslib.MachineLearning.OnlineLearning.Experts.regretMatchingStep`,
-  `Cslib.MachineLearning.OnlineLearning.Experts.regretMatchingProb`: Blackwell's parameter-free
+  `Cslib.MachineLearning.OnlineLearning.Experts.regretMatchingProb`: deterministic expected-regret
   external regret-matching learner (`p_t(a) ∝ [R_t(a)]_+`).
 * `Cslib.MachineLearning.OnlineLearning.Experts.internalRegretTransition`,
-  `Cslib.MachineLearning.OnlineLearning.Experts.internalRegretMatchingProb`: Hart and Mas-Colell's
-  inertial regret-transition matrix and its stationary internal regret-matching learner.
+  `Cslib.MachineLearning.OnlineLearning.Experts.internalRegretMatchingProb`: inertial
+  regret-transition matrix and its deterministic expected-regret stationary internal
+  regret-matching learner.
 
 ## Main results
 
@@ -79,19 +103,22 @@ horizon-free, parameter-free **`O(√T)` external and internal/swap regret-match
   `Cslib.MachineLearning.OnlineLearning.Experts.swapRegretOf_switchAction`,
   `Cslib.MachineLearning.OnlineLearning.Experts.swapRegretOf_const`,
   `Cslib.MachineLearning.OnlineLearning.Experts.swapRegretOf_le_card_mul_of_pairInternalRegret_le`:
-  exact relationships among external, internal, and swap regret ([BlumMansour2007AGT] §4.2 and
-  Exercise 4.1).
+  exact relationships among deterministic expected external, internal, and swap regret
+  ([BlumMansour2007AGT] §4.2 and Exercise 4.1).
 * `Cslib.MachineLearning.OnlineLearning.Experts.blackwell_orthant_potential_le`: Blackwell's
   quadratic potential bound for `ℝ_{\le 0}^L` ([HartMasColell2000] §3, Figure 2, and Step M1).
 * `Cslib.MachineLearning.OnlineLearning.Experts.regretMatching_externalRegret_le`,
   `Cslib.MachineLearning.OnlineLearning.Experts.regretMatching_externalRegret_le_of_mem_Icc`,
   `Cslib.MachineLearning.OnlineLearning.Experts.regretMatching_externalRegret_le_of_abs_le`:
-  anytime `O(√T)` external-regret bounds for `regretMatchingProb` ([HartMasColell2000] Theorem B).
+  anytime `O(√T)` deterministic expected external-regret bounds for `regretMatchingProb`
+  (deterministic potential core after [HartMasColell2000] Theorem B; no action sampling or
+  almost-sure convergence).
 * `Cslib.MachineLearning.OnlineLearning.Experts.sum_mul_internalRegretTransition_balance`,
   `Cslib.MachineLearning.OnlineLearning.Experts.internalRegretMatching_pairInternalRegret_le`,
   `Cslib.MachineLearning.OnlineLearning.Experts.internalRegretMatching_swapRegret_le`:
-  Hart–Mas-Colell balance equation `(3.1)` and anytime `O(√T)` internal- and swap-regret bounds
-  ([HartMasColell2000] Theorem A).
+  Hart-Mas-Colell balance equation `(3.1)` and anytime `O(√T)` deterministic expected internal-
+  and swap-regret bounds (deterministic potential core after [HartMasColell2000] Theorem A; no
+  pure-action sampling or martingale / almost-sure convergence).
 
 ## References
 
@@ -128,9 +155,12 @@ theorem switchAction_of_ne [DecidableEq ι] {j k x : ι} (hx : x ≠ j) : switch
 @[simp] theorem switchAction_same [DecidableEq ι] (j x : ι) : switchAction j j x = x := by
   by_cases h : x = j <;> simp [switchAction, h]
 
-/-- Cumulative **pairwise internal regret** for replacing action `j` with `k` over the first `T`
-rounds ([BlumMansour2007AGT] §4.2; `T` times `D_T^i(j, k)` in [HartMasColell2000] eq. `(2.1b)`,
-p. 1130). -/
+/-- Cumulative deterministic mixed-strategy (expected) **pairwise internal regret** for replacing
+action `j` with `k` over the first `T` rounds in the loss convention ([BlumMansour2007AGT] §4.2).
+This weights each loss difference `ℓ t j - ℓ t k` by `p t j`; it equals `T * D_T^i(j, k)` in
+[HartMasColell2000] eq. `(2.1b)`, p. 1130 (with the payoff-to-loss sign flip) when each `p t` is a
+point mass on a realized pure action, and equals its one-step conditional expectation given `p t`
+in general. -/
 @[expose] def pairInternalRegret (p ℓ : ℕ → ι → ℝ) (T : ℕ) (j k : ι) : ℝ :=
   ∑ t ∈ range T, p t j * (ℓ t j - ℓ t k)
 
@@ -149,13 +179,13 @@ theorem pairInternalRegret_succ (p ℓ : ℕ → ι → ℝ) (T : ℕ) (j k : ι
 
 variable [Fintype ι]
 
-/-- Cumulative **swap regret** against a modification rule `δ : ι → ι` over the first `T` rounds
-([BlumMansour2007AGT] §4.2). -/
+/-- Cumulative deterministic mixed-strategy (expected) **swap regret** against a modification rule
+`δ : ι → ι` over the first `T` rounds in the loss convention ([BlumMansour2007AGT] §4.2). -/
 @[expose] def swapRegretOf (p ℓ : ℕ → ι → ℝ) (T : ℕ) (δ : ι → ι) : ℝ :=
   ∑ t ∈ range T, ∑ j, p t j * (ℓ t j - ℓ t (δ j))
 
-/-- Cumulative **external regret** against a fixed action `k : ι` over the first `T` rounds
-([BlumMansour2007AGT] §4.2). -/
+/-- Cumulative deterministic mixed-strategy (expected) **external regret** against a fixed action
+`k : ι` over the first `T` rounds in the loss convention ([BlumMansour2007AGT] §4.2). -/
 @[expose] def externalRegretOf (p ℓ : ℕ → ι → ℝ) (T : ℕ) (k : ι) : ℝ :=
   ∑ t ∈ range T, (∑ j, p t j * ℓ t j - ℓ t k)
 
@@ -280,10 +310,12 @@ theorem mul_regretMatchingStep_eq {rPos : ι → ℝ} (hr : ∀ b, 0 ≤ rPos b)
     exact ((sum_eq_zero_iff_of_nonneg fun b _ => hr b).mp h0 a (mem_univ a)).symm
   · exact mul_div_cancel₀ (rPos a) h0
 
-/-- **Blackwell's external regret-matching learner** ([Blackwell1956]; [HartMasColell2000] §4(c),
-eqs. `(4.2a)`–`(4.2b)`, p. 1139): in round `t`, plays proportional to the positive cumulative
-external regrets `max 0 (externalRegretOf p ℓ t a)`, defaulting to the uniform distribution when no
-action has positive regret. -/
+/-- **Deterministic mixed-strategy external regret-matching learner** (expected-regret,
+loss-convention form after [Blackwell1956], [HartMasColell2000] §4(c), eqs. `(4.2a)`-`(4.2b)`,
+p. 1139, and [BlumMansour2007AGT] §4.2): in round `t`, updates deterministically from cumulative
+expected external regrets `max 0 (externalRegretOf p ℓ t a)` (defaulting to the uniform
+distribution when no action has positive regret), without pure-action sampling or realized-regret
+feedback. -/
 noncomputable def regretMatchingProb (ℓ : ℕ → ι → ℝ) : ℕ → ι → ℝ :=
   WellFounded.fix Nat.lt_wfRel.wf fun t p =>
     regretMatchingStep fun a =>
@@ -345,9 +377,12 @@ theorem sum_max_externalRegret_regretMatchingProb_sq_le [Nonempty ι] (ℓ : ℕ
   blackwell_orthant_potential_le (r := fun t a => ∑ b, regretMatchingProb ℓ t b * ℓ t b - ℓ t a)
     fun t _ => (sum_max_externalRegret_mul_sub_eq_zero ℓ t).le
 
-/-- **Anytime `O(√T)` external regret of Blackwell's regret-matching** ([Blackwell1956];
-[HartMasColell2000] §4(c), Theorem B, p. 1139, quantitative finite-horizon form): if pairwise loss
-differences in rounds `< T` are bounded by `B ≥ 0`, then against every expert `k : ι`,
+/-- **Anytime `O(√T)` deterministic expected external-regret bound for `regretMatchingProb`**
+(deterministic finite-horizon halfspace/potential core after [Blackwell1956] and
+[HartMasColell2000] §4(c), Theorem B, p. 1139, in the expected-loss convention of
+[BlumMansour2007AGT] §4.2, without pure-action sampling, realized-regret feedback, or martingale /
+almost-sure convergence): if pairwise loss differences in rounds `< T` are bounded by `B ≥ 0`, then
+against every expert `k : ι`,
 `externalRegretOf (regretMatchingProb ℓ) ℓ T k ≤ B * √(|ι| * T)`. -/
 theorem regretMatching_externalRegret_le {ℓ : ℕ → ι → ℝ} {T : ℕ} {B : ℝ} (hB0 : 0 ≤ B)
     (hℓ : ∀ s < T, ∀ a b, |ℓ s a - ℓ s b| ≤ B) (k : ι) :
@@ -391,7 +426,7 @@ theorem regretMatching_externalRegret_le_of_abs_le {ℓ : ℕ → ι → ℝ} {T
 
 end ExternalRegretMatching
 
-/-! ### Hart–Mas-Colell stationary internal regret-matching (`Theorem A`) -/
+/-! ### Deterministic stationary internal regret-matching (after Hart-Mas-Colell Theorem A) -/
 
 section InternalRegretMatching
 
@@ -467,9 +502,11 @@ theorem sum_balance_mul_sub_eq_zero {rPos : ι → ι → ℝ} {q : ι → ℝ}
       rw [← mul_sum, hbal k],
     sub_self]
 
-/-- **Hart–Mas-Colell stationary internal regret-matching learner** ([HartMasColell2000] §3,
-eq. `(3.1)`, Theorem A, p. 1133): in round `t`, chooses `Matrix.stationaryVec` of the inertial
-regret-transition matrix formed from the positive cumulative internal regrets of rounds `< t`. -/
+/-- **Deterministic mixed-strategy stationary internal regret-matching learner** (expected-regret,
+loss-convention form after [HartMasColell2000] §3, eq. `(3.1)`, p. 1133, and [BlumMansour2007AGT]
+§4.2): in round `t`, chooses `Matrix.stationaryVec` of the inertial regret-transition matrix formed
+deterministically from the positive cumulative expected pairwise internal regrets of rounds `< t`,
+without pure-action sampling or realized-regret feedback. -/
 noncomputable def internalRegretMatchingProb (ℓ : ℕ → ι → ℝ) : ℕ → ι → ℝ :=
   WellFounded.fix Nat.lt_wfRel.wf fun t p =>
     Matrix.stationaryVec (internalRegretTransition fun j k =>
@@ -557,10 +594,13 @@ theorem sum_max_pairInternalRegret_sq_le [Nonempty ι] {ℓ : ℕ → ι → ℝ
       simp only [sum_const, card_range, nsmul_eq_mul]
       ring)
 
-/-- **Quantitative Theorem A** of [HartMasColell2000] (§3, pp. 1133, 1138): if pairwise loss
-differences in rounds `< T` are bounded by `B ≥ 0`, then `internalRegretMatchingProb` achieves
-pairwise internal regret at most `B * √((|ι| - 1) * T)` for every pair of actions `(j, k)` and
-every horizon `T`. -/
+/-- **Anytime `O(√T)` deterministic expected internal-regret bound for
+`internalRegretMatchingProb`** (deterministic finite-horizon halfspace/potential core after
+[HartMasColell2000] §3, Theorem A, pp. 1133, 1138, in the expected-loss convention of
+[BlumMansour2007AGT] §4.2, without pure-action sampling, realized-regret feedback, or martingale /
+almost-sure convergence): if pairwise loss differences in rounds `< T` are bounded by `B ≥ 0`, then
+`internalRegretMatchingProb` achieves expected pairwise internal regret at most
+`B * √((|ι| - 1) * T)` for every pair of actions `(j, k)` and every horizon `T`. -/
 theorem internalRegretMatching_pairInternalRegret_le {ℓ : ℕ → ι → ℝ} {T : ℕ} {B : ℝ}
     (hB0 : 0 ≤ B) (hℓ : ∀ s < T, ∀ a b, |ℓ s a - ℓ s b| ≤ B) (j k : ι) :
     pairInternalRegret (internalRegretMatchingProb ℓ) ℓ T j k ≤
@@ -573,9 +613,9 @@ theorem internalRegretMatching_pairInternalRegret_le {ℓ : ℕ → ι → ℝ} 
       (sum_max_pairInternalRegret_sq_le hℓ))).trans_eq ?_
   rw [sqrt_mul (sq_nonneg B), sqrt_sq hB0]
 
-/-- **Anytime `O(√T)` swap regret of Hart–Mas-Colell stationary regret-matching**: by Cauchy–Schwarz
-over the `|ι|` pairs `(j, δ j)`, if pairwise loss differences in rounds `< T` are bounded by
-`B ≥ 0`, then against every modification rule `δ : ι → ι`,
+/-- **Anytime `O(√T)` deterministic expected swap-regret bound for `internalRegretMatchingProb`**:
+by Cauchy-Schwarz over the `|ι|` pairs `(j, δ j)`, if pairwise loss differences in rounds `< T` are
+bounded by `B ≥ 0`, then against every modification rule `δ : ι → ι`,
 `swapRegretOf (internalRegretMatchingProb ℓ) ℓ T δ ≤ B * √(|ι| * (|ι| - 1) * T)`. -/
 theorem internalRegretMatching_swapRegret_le [Nonempty ι] {ℓ : ℕ → ι → ℝ} {T : ℕ} {B : ℝ}
     (hB0 : 0 ≤ B) (hℓ : ∀ s < T, ∀ a b, |ℓ s a - ℓ s b| ≤ B) (δ : ι → ι) :

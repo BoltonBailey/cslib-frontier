@@ -18,9 +18,12 @@ import Mathlib.Tactic.NormNum
 Non-vacuous checked witnesses for `CslibFrontier.MachineLearning.OnlineLearning.RegretMatching` and
 `CslibFrontier.GameTheory.Strategic.RegretMatching`:
 
-1. **Concrete orthant projection and regret-matching iterate (`Fin 3`)**:
+1. **Concrete orthant projection, expected vs. point-mass internal regret, and regret-matching
+   iterate**:
    - Verifies `metricProjection_nonposOrthant` on `![2, -3, 1]` (`= ![0, -3, 0]`, squared residual
-     norm `5`) and evaluates round `0` and round `1` of `regretMatchingProb` on `![1, 0, 1]`.
+     norm `5`), contrasts `pairInternalRegret` on `Fin 2` for a point-mass strategy versus the
+     uniform mixed strategy, and evaluates round `0` and round `1` of `regretMatchingProb` on
+     `![1, 0, 1]`.
 2. **Rock–Paper–Scissors (`rps`)**:
    - Deterministic 6-round non-tie cycle `rpsCycle` whose `empiricalDist` has **zero external
      regret** (`IsCoarseCorrelatedEquilibrium` holds), exact average pairwise internal regret
@@ -112,6 +115,21 @@ example :
   unfold regretMatchingStep
   rw [Fin.sum_univ_three]
   match a, ha with | 0, _ | 1, _ | 2, _ => norm_num
+
+-- Point-mass vs. uniform mixed strategy on `Fin 2`: `pairInternalRegret` recovers the indicator
+-- loss difference `ℓ 0 0 - ℓ 0 1 = 1` on a point mass (`![1, 0]`), and weights it by `p 0 j = 1/2`
+-- (conditional expectation, `1/2` and `-1/2`) on the uniform mix (`![1/2, 1/2]`).
+example :
+    let ℓ : ℕ → Fin 2 → ℝ := fun _ => ![1, 0]
+    let pPure : ℕ → Fin 2 → ℝ := fun _ => ![1, 0]
+    let pUnif : ℕ → Fin 2 → ℝ := fun _ => ![1 / 2, 1 / 2]
+    pairInternalRegret pPure ℓ 1 0 1 = 1 ∧
+      pairInternalRegret pPure ℓ 1 1 0 = 0 ∧
+      pairInternalRegret pUnif ℓ 1 0 1 = 1 / 2 ∧
+      pairInternalRegret pUnif ℓ 1 1 0 = -1 / 2 := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    simp only [pairInternalRegret, sum_range_one, Matrix.cons_val_zero, Matrix.cons_val_one] <;>
+    norm_num
 
 /-! ### 2. Rock–Paper–Scissors: deterministic empirical cycle and anytime regret-matching -/
 

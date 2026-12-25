@@ -46,15 +46,19 @@ without duplication:
      [HartMasColell2000] §3, pp. 1133–1134), and
      `empiricalDist_isApproxCoarseCorrelatedEquilibrium_iff` (average external regret `≤ ε i` ↔
      `ε`-CCE).
-3. **Coupled anytime multi-player regret-matching dynamics**: unlike `hedgeProb` (`Hedge.lean`) and
-   `blumMansourDynamics` (`SwapRegretDynamics.lean`), which depend on a pre-selected horizon `T`
-   and require `T ≥ m_i ln m_i`, both `extRegretMatchingDynamics` ([HartMasColell2000] `(4.2)`,
-   Theorem B) and `intRegretMatchingDynamics` ([HartMasColell2000] `(3.1)`, Theorem A & Corollary)
-   define a **single horizon-free, parameter-free trajectory** whose product-distribution time
-   average at *every* `T > 0` is respectively a `2 M √(|S i| / T)`-CCE and a
-   `2 M √(|S i| (|S i| - 1) / T)`-CE (and `2 M √((|S i| - 1) / T)` pairwise correlated
-   `ε`-equilibrium) whenever `|G.cost i s| ≤ M`. Combining this swap-regret bound with
-   `Dominance.lean`'s Theorem 4.13 (`timeAverage_weight_isEpsStrictlyDominatedMixed_set_le`),
+3. **Deterministic coupled anytime multi-player mixed-strategy regret-matching dynamics**: unlike
+   `hedgeProb` (`Hedge.lean`) and `blumMansourDynamics` (`SwapRegretDynamics.lean`), which depend
+   on a pre-selected horizon `T` and require `T ≥ m_i ln m_i`, both `extRegretMatchingDynamics`
+   (deterministic expected-play core after [HartMasColell2000] `(4.2)`, Theorem B) and
+   `intRegretMatchingDynamics` (deterministic expected-play core after [HartMasColell2000] `(3.1)`,
+   Theorem A and Corollary) define a **single horizon-free, parameter-free deterministic trajectory
+   of mixed strategies** updating from expected deviation costs (`G.deviationCost`), without
+   pure-action sampling or martingale / almost-sure convergence of empirical play. The time average
+   of their product mixed distributions at *every* `T > 0` is respectively a
+   `2 M √(|S i| / T)`-CCE and a `2 M √(|S i| (|S i| - 1) / T)`-CE (and
+   `2 M √((|S i| - 1) / T)` pairwise correlated `ε`-equilibrium) whenever `|G.cost i s| ≤ M`.
+   Combining this swap-regret bound with `Dominance.lean`'s Theorem 4.13
+   (`timeAverage_weight_isEpsStrictlyDominatedMixed_set_le`),
    `intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le` gives an anytime
    `2 M √(|S i| (|S i| - 1) / T) / ε` upper bound on the time-averaged weight placed on any finite
    set of `ε`-strictly dominated strategies (by mixed, and in particular pure, dominators).
@@ -81,12 +85,14 @@ without duplication:
   bidirectional deterministic bridges from swap, internal, and external regret to `ε`-CE, pairwise
   `ε`-CE ([HartMasColell2000] §3 Proposition), and `ε`-CCE.
 * `Cslib.GameTheory.CostGame.extRegretMatching_isApproxCoarseCorrelatedEquilibrium`: anytime
-  `O(1 / √T)` convergence of coupled external regret-matching to `ε`-CCE ([HartMasColell2000]
-  Theorem B).
+  `O(1 / √T)` convergence of the time-averaged product mixed distributions of deterministic coupled
+  external regret-matching to `ε`-CCE (expected-play core after [HartMasColell2000] Theorem B; no
+  sampled pure play or almost-sure convergence).
 * `Cslib.GameTheory.CostGame.intRegretMatching_isApproxInternalCorrelatedEquilibrium`,
   `Cslib.GameTheory.CostGame.intRegretMatching_isApproxCorrelatedEquilibrium`: anytime `O(1 / √T)`
-  convergence of coupled stationary internal regret-matching to pairwise and swap `ε`-CE
-  ([HartMasColell2000] Theorem A and Corollary).
+  convergence of the time-averaged product mixed distributions of deterministic coupled stationary
+  internal regret-matching to pairwise and swap `ε`-CE (expected-play core after
+  [HartMasColell2000] Theorem A and Corollary; no sampled pure play or almost-sure convergence).
 * `Cslib.GameTheory.CostGame.intRegretMatching_weight_isEpsStrictlyDominatedMixed_set_le`:
   anytime `O(1 / (ε √T))` decay of weight on strategies `ε`-strictly dominated by mixed (and in
   particular pure) strategies under coupled internal regret-matching ([BlumMansour2007AGT]
@@ -316,9 +322,11 @@ section RegretMatchingDynamics
 variable {ι : Type*} {S : ι → Type*} [DecidableEq ι] [Fintype ι] [∀ i, Fintype (S i)]
   (G : CostGame ι S)
 
-/-- Coupled horizon-free **Blackwell external regret-matching dynamics** ([HartMasColell2000]
-§4(c), eqs. `(4.2a)`–`(4.2b)`, Theorem B, p. 1139): in round `t`, each player `i` runs
-`regretMatchingProb` against its realized expected cost vectors from rounds `< t`. -/
+/-- Deterministic coupled horizon-free **external regret-matching mixed-strategy dynamics**
+(expected-play core after [HartMasColell2000] §4(c), eqs. `(4.2a)`-`(4.2b)`, Theorem B, p. 1139,
+in the cost convention of [BlumMansour2007AGT] §4.2): in round `t`, each player `i` runs
+`regretMatchingProb` deterministically against its expected deviation cost vectors
+`G.deviationCost` from rounds `< t`, without pure-action sampling. -/
 noncomputable def extRegretMatchingDynamics : ℕ → ∀ i, S i → ℝ :=
   WellFounded.fix Nat.lt_wfRel.wf fun t p i =>
     regretMatchingProb (fun s c => if h : s < t then G.deviationCost (p s h) i c else 0) t
@@ -346,10 +354,11 @@ noncomputable def extRegretMatchingDist [∀ i, Nonempty (S i)] (t : ℕ) :
 
 variable [∀ i, DecidableEq (S i)]
 
-/-- Coupled horizon-free **Hart–Mas-Colell stationary internal regret-matching dynamics**
-([HartMasColell2000] §3, eq. `(3.1)`, Theorem A and Corollary, pp. 1133–1134): in round `t`, each
-player `i` runs `internalRegretMatchingProb` against its realized expected cost vectors from rounds
-`< t`. -/
+/-- Deterministic coupled horizon-free **stationary internal regret-matching mixed-strategy
+dynamics** (expected-play core after [HartMasColell2000] §3, eq. `(3.1)`, Theorem A and Corollary,
+pp. 1133-1134, in the cost convention of [BlumMansour2007AGT] §4.2): in round `t`, each player `i`
+runs `internalRegretMatchingProb` deterministically against its expected deviation cost vectors
+`G.deviationCost` from rounds `< t`, without pure-action sampling. -/
 noncomputable def intRegretMatchingDynamics : ℕ → ∀ i, S i → ℝ :=
   WellFounded.fix Nat.lt_wfRel.wf fun t p i =>
     internalRegretMatchingProb (fun s c => if h : s < t then G.deviationCost (p s h) i c else 0) t
@@ -382,10 +391,13 @@ noncomputable def intRegretMatchingDist (t : ℕ) : Convexity.StdSimplex ℝ (�
 variable {G}
 
 omit [∀ i, DecidableEq (S i)] in
-/-- **Anytime `O(1 / √T)` convergence of external regret-matching to `ε`-CCE** ([HartMasColell2000]
-§4(c), Theorem B, p. 1139): if game costs satisfy `|G.cost i s| ≤ M` (`0 ≤ M`), then at *every*
-horizon `T > 0` (without any lower bound on `T`), the time average of `extRegretMatchingDist` is a
-`(fun i => 2 * M * √(|S i| / T))`-approximate coarse correlated equilibrium. -/
+/-- **Anytime `O(1 / √T)` convergence of deterministic coupled external regret-matching to
+`ε`-CCE** (deterministic product-mixed-distribution core after [HartMasColell2000] §4(c),
+Theorem B, p. 1139, using expected deviation costs without pure-action sampling or almost-sure
+convergence): if game costs satisfy `|G.cost i s| ≤ M` (`0 ≤ M`), then at *every* horizon `T > 0`
+(without any lower bound on `T`), the time average of the product mixed distributions
+`extRegretMatchingDist` is a `(fun i => 2 * M * √(|S i| / T))`-approximate coarse correlated
+equilibrium. -/
 theorem extRegretMatching_isApproxCoarseCorrelatedEquilibrium {M : ℝ} (hM : 0 ≤ M)
     (hc : ∀ i s, |G.cost i s| ≤ M) {T : ℕ} (hT : 0 < T) :
     G.IsApproxCoarseCorrelatedEquilibrium
@@ -423,8 +435,11 @@ private theorem abs_deviationCost_sub_le {M : ℝ} (hc : ∀ i s, |G.cost i s| �
     _ ≤ M + M := by rw [abs_neg]; exact add_le_add hc1 hd1
     _ = 2 * M := by ring
 
-/-- **Quantitative Theorem A and Corollary** of [HartMasColell2000] (§3, pp. 1133–1134, 1138): if
-`|G.cost i s| ≤ M` (`0 ≤ M`), then at *every* horizon `T > 0`, the time average of
+/-- **Anytime `O(1 / √T)` convergence of deterministic coupled internal regret-matching to
+pairwise `ε`-CE** (deterministic product-mixed-distribution core after [HartMasColell2000] §3,
+Theorem A and Corollary, pp. 1133-1134, 1138, using expected deviation costs without pure-action
+sampling or almost-sure convergence of empirical play): if `|G.cost i s| ≤ M` (`0 ≤ M`), then at
+*every* horizon `T > 0`, the time average of the product mixed distributions
 `intRegretMatchingDist` is a `(fun i => 2 * M * √((|S i| - 1) / T))` pairwise correlated
 `ε`-equilibrium. -/
 theorem intRegretMatching_isApproxInternalCorrelatedEquilibrium {M : ℝ} (hM : 0 ≤ M)
@@ -469,11 +484,11 @@ private theorem intRegretMatching_swapRegret_le {M : ℝ} (hM : 0 ≤ M)
   rw [mul_comm (T : ℝ)]
   linarith
 
-/-- **Anytime `O(1 / √T)` convergence of Hart–Mas-Colell stationary regret-matching to `ε`-CE**
-(full swap-regret correlated equilibrium, [BlumMansour2007AGT] Definition 4.11 & Theorem 4.12): if
-`|G.cost i s| ≤ M` (`0 ≤ M`), then at *every* horizon `T > 0`, the time average of
-`intRegretMatchingDist` is a `(fun i => 2 * M * √(|S i| * (|S i| - 1) / T))`-approximate correlated
-equilibrium. -/
+/-- **Anytime `O(1 / √T)` convergence of deterministic coupled stationary regret-matching to
+`ε`-CE** (full swap-regret correlated equilibrium on time-averaged product mixed distributions,
+[BlumMansour2007AGT] Definition 4.11 and Theorem 4.12): if `|G.cost i s| ≤ M` (`0 ≤ M`), then at
+*every* horizon `T > 0`, the time average of `intRegretMatchingDist` is a
+`(fun i => 2 * M * √(|S i| * (|S i| - 1) / T))`-approximate correlated equilibrium. -/
 theorem intRegretMatching_isApproxCorrelatedEquilibrium {M : ℝ} (hM : 0 ≤ M)
     (hc : ∀ i s, |G.cost i s| ≤ M) {T : ℕ} (hT : 0 < T) :
     G.IsApproxCorrelatedEquilibrium
