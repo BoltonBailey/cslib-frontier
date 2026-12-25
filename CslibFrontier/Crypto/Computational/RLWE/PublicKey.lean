@@ -78,6 +78,9 @@ claimed.
 * `Cslib.Crypto.RLWE.PublicKey.mulAddRes` (interface lemma `mulAddRes_eq`),
   `Cslib.Crypto.RLWE.PublicKey.ctWord` (interface lemma `ctWord_eq`): residue-list multiply-add and
   single-ciphertext word encoding helpers.
+* `Cslib.Crypto.RLWE.PublicKey.coeffResidues_eq_polyResidues`,
+  `Cslib.Crypto.RLWE.PublicKey.decode_encodeCiphertext`: residue-list and ciphertext-word
+  conversion interface lemmas.
 * `Family`, `Family.samplePKWord` (interface lemma `Family.eval_samplePKWord`),
   `Family.idealPKWord`, `Family.keyGen`, `Family.encrypt`: conditional public-key draw (and its
   uniform-mask ideal law) and the word-level scheme.
@@ -213,12 +216,16 @@ theorem bgv_decrypt_encryptDet {d t q B_s B_e B_u B_e' : ℕ} [NeZero t]
 
 /-! ### Residue words -/
 
-private theorem padResidues_eq_coeffResidues {d q : ℕ} (l : List ℕ) :
-    padResidues d q l = coeffResidues (decodePolyResidues d q l) := by
-  rw [padResidues_eq_polyResidues]
-  exact List.ext_getElem (by simp [coeffResidues, polyResidues]) fun i hi _ => by
-    have hid : i < d := by simpa [polyResidues] using hi
+/-- `coeffResidues` coincides with `polyResidues` on the polynomial's coefficient vector. -/
+theorem coeffResidues_eq_polyResidues {d q : ℕ} (p : Negacyclic (ZMod q) d) :
+    coeffResidues p = polyResidues p.coeffs :=
+  List.ext_getElem (by simp [coeffResidues, polyResidues]) fun i hi _ => by
+    have hid : i < d := by simpa [coeffResidues] using hi
     simp [coeffResidues, polyResidues, flattenPolyVec, Fin.modNat, Nat.mod_eq_of_lt hid]
+
+private theorem padResidues_eq_coeffResidues {d q : ℕ} (l : List ℕ) :
+    padResidues d q l = coeffResidues (decodePolyResidues d q l) :=
+  (padResidues_eq_polyResidues l).trans (coeffResidues_eq_polyResidues _).symm
 
 /-- `a * u + c • e` on residue lists, reading `u` and `e` with `decodePolyResidues`. -/
 @[expose] def mulAddRes (d q c : ℕ) (a u e : List ℕ) : List ℕ :=
@@ -247,7 +254,8 @@ theorem ctWord_eq {d q : ℕ} [NeZero q] (ct : Ciphertext d q) :
       encodeCiphertext ct :=
   encodeRLWEBatchResidues_polyResidues (fun _ : Fin 1 => ct)
 
-private theorem decode_encodeCiphertext {d q : ℕ} (ct : Ciphertext d q) :
+/-- Decoding a single `encodeCiphertext` word recovers its mask and body `polyResidues`. -/
+theorem decode_encodeCiphertext {d q : ℕ} (ct : Ciphertext d q) :
     decodeRLWEBatchResidues 1 d (encodeCiphertext ct) =
       ([polyResidues ct.mask.coeffs], [polyResidues ct.body.coeffs]) :=
   decodeRLWEBatchResidues_encodeRLWEBatch (fun _ : Fin 1 => ct)
