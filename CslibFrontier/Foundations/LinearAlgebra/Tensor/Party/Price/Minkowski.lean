@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 import CslibFrontier.Foundations.Geometry.BehrendFreeMeanWidth
+import CslibFrontier.Foundations.Geometry.TriangleWidth
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.DiagonalCopying
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Triangle
 
@@ -133,15 +134,6 @@ theorem delta_image_add_zero_pair [Infinite K] (he : Isometry e) {A : Finset E}
     rw [← image_inter _ _ he.injective]
     exact h.image e
 
-/-- The difference body of a triangle has the same finite vertex generators as the sum of
-its three oriented edge segments. The zero vector is retained in both finite sets. -/
-theorem triangle_add_reflection {G : Type*} [AddCommGroup G] [DecidableEq G] (a b c : G) :
-    ({a, b, c} : Finset G) + {-a, -b, -c} = {0, b - a} + {0, c - b} + {0, a - c} := by
-  ext w
-  simp only [insert_eq, union_add, add_union, singleton_add_singleton, mem_union, mem_singleton]
-  abel_nf
-  tauto
-
 include hadd in
 /-- Adding a triangle increases the diagonal price by half its perimeter. This applies to
 degenerate triangles, including repeated vertices. -/
@@ -151,11 +143,6 @@ theorem delta_image_add_triple [Infinite K] (he : Isometry e) {A : Finset E} (hA
       (dist a b + dist b c + dist c a) / 2 := by
   classical
   let d (F : Finset E) := S.delta (F.image e)
-  let T : Finset E := {a, b, c}
-  let R : Finset E := {-a, -b, -c}
-  let p := dist a b + dist b c + dist c a
-  have hT : T.Nonempty := insert_nonempty ..
-  have hR : R.Nonempty := insert_nonempty ..
   have htr (x y z : E) :
       2 * d {x, y, z} ≤ dist x y + dist y z + dist z x := by
     have ht := S.two_mul_delta_le_perimeter ![e x, e y, e z]
@@ -163,20 +150,7 @@ theorem delta_image_add_triple [Infinite K] (he : Isometry e) {A : Finset E} (hA
     simp only [image_insert, Matrix.cons_val_zero, Matrix.cons_val_one, image_singleton,
       Matrix.cons_val, he.dist_eq, dist_comm x z] at ht
     simpa only [d, image_insert, image_singleton, add_comm, add_left_comm, add_assoc] using ht
-  have hneg : 2 * d R ≤ p := by simpa only [R, p, dist_neg_neg] using htr (-a) (-b) (-c)
-  have hpos : 2 * d T ≤ p := htr a b c
-  have hupper : d (A + T) ≤ d A + d T := hadd hA hT
-  have hboth : d (A + T + R) ≤ d (A + T) + d R := hadd (hA.add hT) hR
-  have hfull : d (A + T + R) = d A + p := by
-    rw [add_assoc, show T + R = _ from triangle_add_reflection a b c, ← add_assoc, ← add_assoc]
-    unfold d
-    rw [S.delta_image_add_zero_pair e hadd he
-        ((hA.add (insert_nonempty ..)).add (insert_nonempty ..)),
-      S.delta_image_add_zero_pair e hadd he (hA.add (insert_nonempty ..)),
-      S.delta_image_add_zero_pair e hadd he hA]
-    simp only [p, dist_eq_norm']
-    ring
-  change d (A + T) = d A + p / 2
-  linarith
+  exact DiagonalRate.add_triangle_of_add_segment d (fun h => hadd h)
+    (fun h => S.delta_image_add_zero_pair e hadd he h) htr hA a b c
 
 end Cslib.PartyTensor.SpectralSpace

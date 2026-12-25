@@ -10868,6 +10868,11 @@ Bibliography key `OpenAI2026Sunflowers`; the Euclidean planar spectrum input it 
 [BroadcastCorrection.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/BroadcastCorrection.lean) formalizes spherical broadcast codes (`BroadcastCode`), controlled broadcasting (`exists_broadcast`), binary error correction (`exists_correction`), and alphabet-uniform recursive equality filters (`exists_equality_filter`).
 [PlanarPlacement.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/PlanarPlacement.lean) formalizes the two-anchor forcing rule system (`anchorRules`, `exists_violated_anchorRule`) and the planar configuration (`placement_deficit_pos`, `exists_rule_sites`) directly via `Cslib.Geometry.planarMeanWidth`.
 [Exponential.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/Exponential.lean) proves the unconditional spectral comparison bound (`wordComparison`, `exists_rule_device`) and derives the conditional exponential sunflower theorem (`containsSunflower_exponential_of_planarMeanWidthSpace`) from `PlanarMeanWidthSpace` (whose construction from [OpenAI2026EuclideanSpectrum] remains open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623)).
+[PlanarMeanWidth.lean](../CslibFrontier/Foundations/Geometry/PlanarMeanWidth.lean) identifies the angular width of a finite planar set with its normalized Gaussian mean width.
+The proof generalizes the triangle approximation argument of [OpenAI2026EuclideanSpectrum, §5] to every `TriangleSubmodularWidth` in finite Euclidean dimension.
+`PlanarMeanWidthSpace.ofAffineConvexPrice` combines this equality with the spectral patch law.
+It requires a complex spectral plane with jointly convex tensor prices.
+Constructing that plane remains open in [#21915](https://github.com/cslib-community/cslib-frontier/issues/21915).
 [Lean source directory](https://github.com/openai/math/tree/d8a83e95f2784780115951f4e26343f0de305676/lean/OAI/Combinatorics/Sunflower).
 
 <a id="openai-threshold-recovery26"></a>

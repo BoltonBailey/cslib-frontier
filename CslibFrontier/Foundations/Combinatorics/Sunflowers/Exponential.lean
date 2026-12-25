@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Sunflowers.LocalFilter
 public import CslibFrontier.Foundations.Combinatorics.Sunflowers.PlanarPlacement
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TangentFlat
+import CslibFrontier.Foundations.Geometry.PlanarMeanWidth
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RelativePatch
 import CslibFrontier.Foundations.Combinatorics.Sunflowers.BroadcastCorrection
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -498,6 +501,16 @@ structure PlanarMeanWidthSpace [DecidableEq Plane] where
   /-- Agreement of the spectral diagonal rate with `Cslib.Geometry.planarMeanWidth`. -/
   delta_eq_planarMeanWidth :
     ∀ S : Finset Plane, S.Nonempty → space.delta S = Geometry.planarMeanWidth S
+
+/-- A complex spectral plane with jointly convex tensor prices supplies the planar
+widths used by the sunflower argument. Existence of the plane remains open in #21915. -/
+def PlanarMeanWidthSpace.ofAffineConvexPrice [DecidableEq Plane] (S : SpectralSpace ℂ Plane)
+    (hc : S.HasAffineConvexPriceOn id Set.univ) : PlanarMeanWidthSpace where
+  space := S
+  delta_eq_planarMeanWidth V _ := by
+    rw [Geometry.planarMeanWidth_eq_meanWidth]
+    simpa using S.delta_eq_meanWidth_of_affineConvexPrice convex_univ
+      id (fun _ _ _ _ => rfl) hc (Set.subset_univ (V : Set Plane))
 
 /-- Given a `PlanarMeanWidthSpace` and a finite planar embedding of positive mean width, there is a
 single complex additive spectral point whose diagonal prices are the normalized planar mean widths.

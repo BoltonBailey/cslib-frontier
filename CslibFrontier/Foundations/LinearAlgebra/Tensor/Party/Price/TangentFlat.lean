@@ -14,7 +14,8 @@ import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.AffineSiteCone
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Blowup
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConeHomogenization
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Minkowski
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.PolytopeApproximation
+import CslibFrontier.Foundations.Geometry.PolytopeApproximation
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConvexHull
 import Mathlib.Analysis.Convex.Deriv
 
 /-!
@@ -45,12 +46,27 @@ and by taking limits. The homogeneous flat law then identifies each tangent diag
 public section
 
 open Filter Finset Cslib.DiagonalRate
-open scoped Topology
+open scoped Topology Pointwise
 
 namespace Cslib.PartyTensor.SpectralSpace
 
 variable {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y] (S : SpectralSpace K Y)
   {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+/-- A spectral diagonal price that is subadditive for Minkowski sums on an
+isometrically embedded Euclidean space agrees there with Gaussian mean width. -/
+theorem delta_eq_meanWidth_of_subadditive [Infinite K] {k : ℕ}
+    (e : EuclideanSpace ℝ (Fin k) → Y) (he : Isometry e)
+    (hadd : ∀ {A B : Finset (EuclideanSpace ℝ (Fin k))}, A.Nonempty → B.Nonempty →
+      S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e))
+    (V : Finset (EuclideanSpace ℝ (Fin k))) : S.delta (V.image e) = meanWidth V := by
+  rcases V.eq_empty_or_nonempty with rfl | hV
+  · simp [S.delta_empty, meanWidth]
+  apply eq_meanWidth_of_add_triangle (fun U => S.delta (U.image e)) _ _ _ hV
+  · intro U W _ h
+    exact S.delta_image_le_of_subset_convexHull e (fun _ _ _ _ => he.dist_eq _ _) h
+  · exact fun h => S.delta_image_add_triple e hadd he h
+  · simp [S.delta_singleton]
 
 /-- Joint convexity of tensor prices when the leg positions vary on straight segments in
 a Euclidean chart. -/
