@@ -30,6 +30,8 @@ string algorithms use it as a specification: suffix and LCP arrays
 * `Cslib.ForMathlib.List.le_lcpLen_iff`: `k ≤ lcpLen u v` iff both lists have length at least `k`
   and agree on their first `k` entries.
 * `Cslib.ForMathlib.List.splitCommonPrefix_spec`: specification of `splitCommonPrefix`.
+* `Cslib.ForMathlib.List.findIdx_zip_eq_lcpLen` and `splitCommonPrefix_eq_findIdx`: expressing
+  `lcpLen` and `splitCommonPrefix` via `(u.zip v).findIdx (fun p => decide (p.1 ≠ p.2))`.
 * `Cslib.ForMathlib.List.lcpLen_eq_add_lcpLen_drop`: a known common prefix of length `h` splits
   off.
 * `Cslib.ForMathlib.List.min_lcpLen_eq_of_take_eq`: lists that agree on their first `m` entries
@@ -199,6 +201,30 @@ theorem splitCommonPrefix_spec (u v : List α) :
   have hdrop := lcpLen_eq_add_lcpLen_drop (u := u) (v := v) (h := k) le_rfl
   rw [h1, h2, lcpLen_cons_cons_self] at hdrop
   omega
+
+/-- `lcpLen u v` equals the first mismatch index in `u.zip v`. -/
+theorem findIdx_zip_eq_lcpLen (u v : List α) :
+    (u.zip v).findIdx (fun p => decide (p.1 ≠ p.2)) = lcpLen u v := by
+  induction u generalizing v with
+  | nil => simp
+  | cons a u ih =>
+    cases v with
+    | nil => simp
+    | cons b v =>
+      by_cases h : a = b
+      · subst h
+        rw [zip_cons_cons, findIdx_cons, lcpLen_cons_cons_self, ih v]
+        simp
+      · rw [zip_cons_cons, findIdx_cons, lcpLen_cons_cons]
+        simp [h]
+
+/-- `splitCommonPrefix u v` splits both lists at
+`(u.zip v).findIdx (fun p => decide (p.1 ≠ p.2))`. -/
+theorem splitCommonPrefix_eq_findIdx (u v : List α) :
+    splitCommonPrefix u v =
+      let k := (u.zip v).findIdx fun p => decide (p.1 ≠ p.2)
+      (u.take k, u.drop k, v.drop k) := by
+  rw [splitCommonPrefix, findIdx_zip_eq_lcpLen]
 
 end lcp
 
