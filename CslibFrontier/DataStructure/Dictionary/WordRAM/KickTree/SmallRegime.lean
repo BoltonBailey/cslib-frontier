@@ -179,102 +179,31 @@ theorem smallDictRep_init {U V w k nMax base : ℕ} {mem : ℕ → ℕ} (hw : 0 
     fun _ hi => by omega, fun _ hi => by omega, fun _ hi => by omega, fun u v => ?_⟩
   simp [Dictionary.empty, hb0]
 
-private theorem SmallDictRep.len_eq_card_dom {U V w k nMax base : ℕ} {dict : Dictionary.State U}
-    {mem : ℕ → ℕ} (hrep : SmallDictRep U V w k nMax base dict mem) :
-    mem base = (Dictionary.dom dict).card := by
-  classical
-  let p := smallParams U V w k nMax
-  let keyOf (i : Fin (mem base)) : Fin U := ⟨quotAt base p mem i.val, hrep.key_lt i.val i.isLt⟩
-  have himg : Finset.univ.image keyOf = Dictionary.dom dict := by
-    ext u
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, Dictionary.mem_dom_iff_isSome,
-      Option.isSome_iff_exists, hrep.lookup_iff]
-    exact ⟨fun ⟨i, hi⟩ => ⟨_, i.val, i.isLt, congrArg Fin.val hi, rfl⟩,
-      fun ⟨_, i, hi, hq, _⟩ => ⟨⟨i, hi⟩, Fin.ext hq⟩⟩
-  rw [← himg, Finset.card_image_of_injective _ fun i j h =>
-    Fin.ext (hrep.key_inj _ i.isLt _ j.isLt (congrArg Fin.val h)), Finset.card_fin]
-
-private theorem arrays_update_base {U V w k nMax base : ℕ} (hw : 0 < w) (m : ℕ → ℕ) (v : ℕ) :
-    let p := smallParams U V w k nMax
-    quotAt base p (Function.update m base v) = quotAt base p m ∧
-      valAt base p (Function.update m base v) = valAt base p m ∧
-      occAt base p (Function.update m base v) = occAt base p m := by
-  have h := arrays_congr_of_eq_on (base := base) (smallParams U V w k nMax) hw fun a ha1 _ =>
-    Function.update_of_ne (Nat.ne_of_gt (Nat.lt_of_succ_le ha1)) v m
-  exact ⟨h.1, h.2.1, h.2.2.1⟩
-
-private theorem SmallDictRep.append {U V w k nMax base : ℕ} {dict : Dictionary.State U}
-    {m m' : ℕ → ℕ} {u : Fin U} {v : ℕ}
+private theorem SmallDictRep.putActiveSlot {U V w k nMax base slot v : ℕ}
+    {dict : Dictionary.State U} {m m' : ℕ → ℕ} {u : Fin U}
     (hrep : SmallDictRep U V w k nMax base dict m)
-    (hdu : dict u = none) (hlt : m base < nMax) (hv_lt : v < V)
-    (hbase : m' base = m base + 1)
+    (hsl : slot ≤ m base) (hsl_n : slot < nMax) (hv_lt : v < V)
+    (huniq : ∀ j < m base, quotAt base (smallParams U V w k nMax) m j = u.val ↔ j = slot)
+    (hbase : m' base = max (m base) (slot + 1))
     (hq : quotAt base (smallParams U V w k nMax) m' =
-      Function.update (quotAt base (smallParams U V w k nMax) m) (m base) u.val)
-    (hv : valAt base (smallParams U V w k nMax) m' =
-      Function.update (valAt base (smallParams U V w k nMax) m) (m base) v)
-    (ho : occAt base (smallParams U V w k nMax) m' =
-      Function.update (occAt base (smallParams U V w k nMax) m) (m base) 1) :
-    SmallDictRep U V w k nMax base (Function.update dict u (some v)) m' := by
-  let p := smallParams U V w k nMax
-  have hno_u : ∀ j < m base, quotAt base p m j ≠ u.val := fun j hj hqj => by
-    have := (hrep.lookup_iff u (valAt base p m j)).mpr ⟨j, hj, hqj, rfl⟩
-    grind
-  refine ⟨by omega,
-    fun i hi => by simp only [hbase, ho, Function.update_apply] at hi ⊢; grind [hrep.occ_one],
-    fun i hle hi_n => by
-      simp only [hbase, ho, Function.update_apply] at hle ⊢; grind [hrep.occ_zero],
-    fun i hi => by
-      have := hrep.key_lt i
-      simp only [hbase, hq, Function.update_apply] at hi ⊢; grind [u.isLt],
-    fun i hi => by
-      have := hrep.val_lt i
-      simp only [hbase, hv, Function.update_apply] at hi ⊢; grind,
-    fun i hi j hj hqij => by
-      simp only [hbase, hq, Function.update_apply] at hi hj hqij; grind [hrep.key_inj],
-    fun x w_val => ?_⟩
-  by_cases hxu : x = u
-  · subst hxu
-    simp only [Function.update_self, Option.some.injEq, hbase, hq, hv]
-    exact ⟨fun hw => ⟨m base, by omega, by simp [hw]⟩,
-      fun ⟨i, hi, hqi, hvi⟩ => by grind [Function.update_apply]⟩
-  · simp only [Function.update_of_ne hxu, hrep.lookup_iff, hbase, hq, hv]
-    have hval_ne : u.val ≠ x.val := fun h => hxu (Fin.ext h.symm)
-    exact ⟨fun ⟨i, hi, hqi, hvi⟩ => ⟨i, by omega, by grind [Function.update_apply]⟩,
-      fun ⟨i, hi, hqi, hvi⟩ => ⟨i, by grind [Function.update_apply]⟩⟩
-
-private theorem SmallDictRep.overwrite {U V w k nMax base : ℕ} {dict : Dictionary.State U}
-    {m m' : ℕ → ℕ} {u : Fin U} {slot v : ℕ}
-    (hrep : SmallDictRep U V w k nMax base dict m)
-    (hsl : slot < m base) (hq_sl : quotAt base (smallParams U V w k nMax) m slot = u.val)
-    (hv_lt : v < V) (hbase : m' base = m base)
-    (hq : quotAt base (smallParams U V w k nMax) m' = quotAt base (smallParams U V w k nMax) m)
+      Function.update (quotAt base (smallParams U V w k nMax) m) slot u.val)
     (hv : valAt base (smallParams U V w k nMax) m' =
       Function.update (valAt base (smallParams U V w k nMax) m) slot v)
-    (ho : occAt base (smallParams U V w k nMax) m' = occAt base (smallParams U V w k nMax) m) :
+    (ho : occAt base (smallParams U V w k nMax) m' =
+      Function.update (occAt base (smallParams U V w k nMax) m) slot 1) :
     SmallDictRep U V w k nMax base (Function.update dict u (some v)) m' := by
-  refine ⟨hbase ▸ hrep.len_le,
-    fun i hi => ho ▸ hrep.occ_one i (hbase ▸ hi),
-    fun i hle hi_n => ho ▸ hrep.occ_zero i (hbase ▸ hle) hi_n,
-    fun i hi => hq ▸ hrep.key_lt i (hbase ▸ hi),
-    fun i hi => by
-      have := hrep.val_lt i
-      simp only [hbase, hv, Function.update_apply] at hi ⊢; grind,
-    fun i hi j hj heq => hrep.key_inj i (hbase ▸ hi) j (hbase ▸ hj) (hq ▸ heq),
-    fun x w_val => ?_⟩
-  by_cases hxu : x = u
-  · subst hxu
-    simp only [Function.update_self, Option.some.injEq, hbase, hq, hv]
-    exact ⟨fun hw => ⟨slot, hsl, hq_sl, by simp [hw]⟩,
-      fun ⟨i, hi, hqi, hvi⟩ => by
-        have := hrep.key_inj i hi slot hsl (hqi.trans hq_sl.symm)
-        grind [Function.update_apply]⟩
-  · simp only [Function.update_of_ne hxu, hrep.lookup_iff, hbase, hq, hv]
-    have hval_ne : u.val ≠ x.val := fun h => hxu (Fin.ext h.symm)
-    exact ⟨fun ⟨i, hi, hqi, hvi⟩ => ⟨i, hi, hqi, by grind [Function.update_apply]⟩,
-      fun ⟨i, hi, hqi, hvi⟩ => ⟨i, hi, hqi, by grind [Function.update_apply]⟩⟩
+  obtain ⟨hlen, ho1, ho0, hk, hvl, hinj, hlk⟩ := hrep
+  refine ⟨by omega, ?_, ?_, ?_, ?_, ?_, fun x y => by
+    simp only [Function.update_apply, hbase, hq, hv]
+    rcases eq_or_ne x u with rfl | hxu
+    · exact ⟨fun _ => ⟨slot, by grind⟩, fun ⟨i, _⟩ => by grind⟩
+    · simp only [hxu, ↓reduceIte, hlk]
+      exact exists_congr fun _ => by grind [Fin.ext_iff]⟩
+  all_goals simp only [hbase, hq, hv, ho, Function.update_apply]
+  all_goals grind
 
-private theorem SmallDictRep.swapDelete {U V w k nMax base : ℕ} {dict : Dictionary.State U}
-    {m m' : ℕ → ℕ} {u : Fin U} {slot : ℕ}
+private theorem SmallDictRep.swapDelete {U V w k nMax base slot : ℕ} {dict : Dictionary.State U}
+    {m m' : ℕ → ℕ} {u : Fin U}
     (hrep : SmallDictRep U V w k nMax base dict m)
     (hsl : slot < m base) (hq_sl : quotAt base (smallParams U V w k nMax) m slot = u.val)
     (hbase : m' base = m base - 1)
@@ -288,35 +217,16 @@ private theorem SmallDictRep.swapDelete {U V w k nMax base : ℕ} {dict : Dictio
       Function.update (Function.update (occAt base (smallParams U V w k nMax) m) slot
         (occAt base (smallParams U V w k nMax) m (m base - 1))) (m base - 1) 0) :
     SmallDictRep U V w k nMax base (Function.update dict u none) m' := by
-  let srcIdx (i : ℕ) : ℕ := if i = slot then m base - 1 else i
-  have hsrc : ∀ i < m base - 1, srcIdx i < m base ∧ srcIdx i ≠ slot := fun _ _ => by grind
-  have hupd : ∀ {f f' : ℕ → ℕ},
-      f' = Function.update (Function.update f slot (f (m base - 1))) (m base - 1) 0 →
-      ∀ i < m base - 1, f' i = f (srcIdx i) := fun h i hi => by
-    simp only [h, Function.update_apply]; grind
-  have hq_src := hupd hq
-  have hv_src := hupd hv
-  refine ⟨hbase ▸ (Nat.sub_le _ _).trans hrep.len_le,
-    fun i hi => (hupd ho i (by omega)).symm ▸ hrep.occ_one _ (hsrc i (by omega)).1,
-    fun i hle hi_n => by
-      simp only [hbase, ho, Function.update_apply] at hle ⊢; grind [hrep.occ_zero],
-    fun i hi => (hq_src i (by omega)).symm ▸ hrep.key_lt _ (hsrc i (by omega)).1,
-    fun i hi => (hv_src i (by omega)).symm ▸ hrep.val_lt _ (hsrc i (by omega)).1,
-    fun i hi j hj heq => by
-      have := hrep.key_inj _ (hsrc i (by omega)).1 _ (hsrc j (by omega)).1 (by grind)
-      grind,
-    fun x w_val => ?_⟩
-  by_cases hxu : x = u
-  · subst hxu
-    simp only [Function.update_self, reduceCtorEq, false_iff, not_exists, not_and]
-    intro i hi hqi _
-    have := hrep.key_inj _ (hsrc i (by omega)).1 slot hsl
-    grind
-  · simp only [Function.update_of_ne hxu, hrep.lookup_iff, hbase]
-    refine ⟨fun ⟨j, hj, hqj, hvj⟩ => ?_,
-      fun ⟨i, hi, _, _⟩ => ⟨srcIdx i, (hsrc i hi).1, by grind, by grind⟩⟩
-    have : j ≠ slot := fun h => hxu (Fin.ext (hqj.symm.trans (h ▸ hq_sl)))
-    exact ⟨if j = m base - 1 then slot else j, by grind, by grind⟩
+  obtain ⟨hlen, ho1, ho0, hk, hvl, hinj, hlk⟩ := hrep
+  refine ⟨by omega, ?_, ?_, ?_, ?_, ?_, fun x y => by
+    simp only [Function.update_apply, hbase, hq, hv]
+    rcases eq_or_ne x u with rfl | hxu
+    · grind
+    · simp only [hxu, ↓reduceIte, hlk]
+      exact ⟨fun ⟨j, _⟩ => ⟨if j = m base - 1 then slot else j, by grind [Fin.ext_iff]⟩,
+        fun ⟨i, _⟩ => ⟨if i = slot then m base - 1 else i, by grind⟩⟩⟩
+  all_goals simp only [hbase, hq, hv, ho, Function.update_apply]
+  all_goals grind
 
 private structure SmallScanEnv where
   base : ℕ
@@ -542,78 +452,97 @@ theorem realizes_smallOpGen :
     | exact ⟨henv, hn_fit, hlen_le, hfnd_lt⟩
     | exact ⟨henv, hn_fit, hlen_le, hins_lt (by assumption), fun hne => (hfnd_lt hne).1⟩
 
-private theorem writePacked_small_ft {U V w k nMax base offset N kb idx val : ℕ}
-    {s : Memory.State} (hw : 0 < w) (hkb : kb ≤ w) (hidx : idx < N)
-    (hwf : Memory.WellFormed w s)
-    (ha : base + offset + packedWords N kb w ≤ s.frontier)
-    (hle : offset + packedWords N kb w ≤ totalSpace (smallParams U V w k nMax)) :
-    Memory.FramedTriple w s (writePackedGenProg ((((base, offset), (kb, w)), idx), val))
-      4 (Set.Ico base (base + totalSpace (smallParams U V w k nMax)))
-      fun r t => r = () ∧ t = ⟨writePacked (base + offset) kb w s.mem idx val, s.frontier⟩ :=
-  framedTriple_writePackedGen hw hkb hidx hwf ha fun _ ⟨h1, h2⟩ => ⟨by omega, by omega⟩
+private theorem writePacked_small_bind {U V w k nMax base offset N kb idx val c : ℕ}
+    {α : Type} {s : Memory.State} {cont : Unit → Memory.Prog α} {Q : α → Memory.State → Prop}
+    (hw : 0 < w) (hkb : kb ≤ w) (hidx : idx < N) (hwf : Memory.WellFormed w s)
+    (ha : base + totalSpace (smallParams U V w k nMax) ≤ s.frontier)
+    (hle : offset + packedWords N kb w ≤ totalSpace (smallParams U V w k nMax))
+    (hk : Memory.WellFormed w ⟨writePacked (base + offset) kb w s.mem idx val, s.frontier⟩ →
+      Memory.FramedTriple w ⟨writePacked (base + offset) kb w s.mem idx val, s.frontier⟩
+        (cont ()) c (Set.Ico base (base + totalSpace (smallParams U V w k nMax))) Q) :
+    Memory.FramedTriple w s (writePackedGenProg ((((base, offset), (kb, w)), idx), val) >>= cont)
+      (4 + c) (Set.Ico base (base + totalSpace (smallParams U V w k nMax))) Q :=
+  (framedTriple_writePackedGen hw hkb hidx hwf (by omega)
+    fun _ ⟨h1, h2⟩ => ⟨by omega, by omega⟩).call_eq subset_rfl
+    (hk ⟨hwf.frontier_fits, writePacked_lt_two_pow hkb hwf.mem_fits idx val⟩)
+
+private theorem writeBase_small_ft {U V w k nMax base newLen fr : ℕ} {s : Memory.State}
+    {dict' : Dictionary.State U} (hw : 0 < w) (hfr : s.frontier = fr)
+    (ha : base + totalSpace (smallParams U V w k nMax) ≤ fr) (hfit : Fits w newLen)
+    (hrep : ∀ m', m' base = newLen →
+      quotAt base (smallParams U V w k nMax) m' = quotAt base (smallParams U V w k nMax) s.mem →
+      valAt base (smallParams U V w k nMax) m' = valAt base (smallParams U V w k nMax) s.mem →
+      occAt base (smallParams U V w k nMax) m' = occAt base (smallParams U V w k nMax) s.mem →
+      SmallDictRep U V w k nMax base dict' m') :
+    Memory.FramedTriple w s (Memory.write base newLen >>= fun _ => pure (none : Option ℕ)) 1
+      (Set.Ico base (base + totalSpace (smallParams U V w k nMax)))
+      fun res s' => s'.frontier = fr ∧ SmallDictRep U V w k nMax base dict' s'.mem ∧
+        res = none := by
+  have hpos := one_lt_totalSpace_smallParams U V w k nMax
+  obtain ⟨hq, hv, ho, _⟩ := arrays_congr_of_eq_on (base := base) (smallParams U V w k nMax) hw
+    fun _ ha1 _ => Function.update_of_ne (Nat.ne_of_gt (Nat.lt_of_succ_le ha1)) newLen s.mem
+  exact .write_bind_of_mem (by omega) hfit ⟨le_rfl, by omega⟩
+    (.pure ⟨hfr, hrep _ (Function.update_self _ _ _) hq hv ho, rfl⟩)
 
 private theorem smallScanIter_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U}
-    (u : Fin U) {s : Memory.State}
-    (henv : KickEnv (smallParams U V w k nMax) w base)
+    (u : Fin U) {s : Memory.State} (henv : KickEnv (smallParams U V w k nMax) w base)
     (ha : base + totalSpace (smallParams U V w k nMax) ≤ s.frontier)
     (hrep : SmallDictRep U V w k nMax base dict s.mem) :
     let p := smallParams U V w k nMax
     let env : SmallScanEnv := ⟨base, u.val, mkKickRuntimeParams p⟩
-    let len := s.mem base
-    forRangeFoldSafe smallScanBodyGenProg SmallScanBodySafe w env len ⟨0, 0, 0⟩ s ∧
-      Memory.FramedTriple w s (forRangeFoldProg smallScanBodyGenProg env len ⟨0, 0, 0⟩)
-        (6 * len) ∅ fun scan t =>
-          t = s ∧
-            ((scan.found = 0 ∧ dict u = none) ∨
-              (scan.found = 1 ∧ scan.slot < len ∧
-                quotAt base p s.mem scan.slot = u.val ∧
-                valAt base p s.mem scan.slot = scan.val ∧
-                dict u = some scan.val)) := by
+    forRangeFoldSafe smallScanBodyGenProg SmallScanBodySafe w env (s.mem base) ⟨0, 0, 0⟩ s ∧
+      Memory.FramedTriple w s (forRangeFoldProg smallScanBodyGenProg env (s.mem base) ⟨0, 0, 0⟩)
+        (6 * s.mem base) ∅ fun scan t => s = t ∧
+          ((scan.found = 0 ∧ dict u = none) ∨
+            (scan.found = 1 ∧ scan.slot < s.mem base ∧
+              quotAt base p s.mem scan.slot = u.val ∧ dict u = some scan.val)) := by
   set p := smallParams U V w k nMax
-  let inv (i : ℕ) (st : SmallScanState) (t : Memory.State) : Prop :=
-    t = s ∧
-      ((st.found = 0 ∧ ∀ j < i, quotAt base p s.mem j ≠ u.val) ∨
-        (st.found = 1 ∧ st.slot < i ∧
-          quotAt base p s.mem st.slot = u.val ∧ valAt base p s.mem st.slot = st.val))
-  refine forRangeFoldProg_framed (c := 6) (S := ∅) inv
-    ⟨rfl, Or.inl ⟨rfl, fun _ hj => by omega⟩⟩
-    (fun i hi st t ⟨ht, hcases⟩ _ => by
-      subst t
-      have hi_lt : i < nMax := lt_of_lt_of_le hi hrep.len_le
-      have hq_spec := querySlotProg_spec p (base := base) (slot := i) (q := u.val) hi_lt s
-      refine ⟨⟨⟨p, rfl, henv⟩, hi_lt⟩, Memory.FramedTriple.call_eq (c₂ := 0)
-        (Memory.FramedTriple.of_readOnly
-          (validHistory_querySlotProg (w := w) p rfl henv.2.1 hi_lt ha) hq_spec.1 hq_spec.2
-          (memoryCost_querySlotProg_le p base i u.val s)) subset_rfl ?_⟩
-      have hocc : occAt base p s.mem i = 1 := hrep.occ_one i hi
-      rw [ite_eq_right (by omega : occAt base p s.mem i ≠ 0)]
-      split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, by grind⟩)
-    (fun scan t ⟨ht, hcases⟩ _ => ⟨ht, hcases.imp
-      (fun ⟨hf0, hnone⟩ => ⟨hf0, Option.eq_none_iff_forall_ne_some.mpr fun v hdu =>
-        let ⟨j, hj, hqj, _⟩ := (hrep.lookup_iff u v).mp hdu
-        hnone j hj hqj⟩)
-      (fun ⟨hf1, hsl, hq_eq, hv_eq⟩ =>
-        ⟨hf1, hsl, hq_eq, hv_eq, (hrep.lookup_iff u _).mpr ⟨_, hsl, hq_eq, hv_eq⟩⟩)⟩)
+  have ⟨_, hw, _⟩ := henv
+  refine forRangeFoldProg_framed (c := 6) (S := ∅)
+    (fun i st t => s = t ∧ ((st.found = 0 ∧ ∀ j < i, quotAt base p s.mem j ≠ u.val) ∨
+      (st.found = 1 ∧ st.slot < i ∧ quotAt base p s.mem st.slot = u.val ∧
+        valAt base p s.mem st.slot = st.val)))
+    ⟨rfl, .inl ⟨rfl, fun _ _ => by omega⟩⟩ (fun i hi st _ ⟨rfl, hcases⟩ _ => by
+      have hi_lt := hi.trans_le hrep.len_le
+      obtain ⟨hqs, hqr⟩ := querySlotProg_spec p (base := base) (q := u.val) hi_lt s
+      refine ⟨⟨⟨p, rfl, henv⟩, hi_lt⟩, (Memory.FramedTriple.of_readOnly
+        (validHistory_querySlotProg (w := w) p rfl hw hi_lt ha) hqs hqr
+        (memoryCost_querySlotProg_le p base i u.val s)).call_eq (c₂ := 0) subset_rfl ?_⟩
+      simp only [p, hrep.occ_one i hi, Nat.one_ne_zero, ↓reduceIte] at hcases ⊢
+      split_ifs <;> exact .pure ⟨rfl, by grind⟩)
+    fun _ _ ⟨ht, hc⟩ _ => ⟨ht, hc.imp (fun ⟨hf0, _⟩ => ⟨hf0,
+      Option.eq_none_iff_forall_ne_some.mpr fun _ h => by grind [hrep.lookup_iff]⟩)
+      fun ⟨hf1, hsl, hq, hv⟩ => ⟨hf1, hsl, hq, (hrep.lookup_iff u _).mpr ⟨_, hsl, hq, hv⟩⟩⟩
 
 private theorem SmallDictRep.len_lt_of_valid_insert_none {U V w k nMax base : ℕ}
     {dict : Dictionary.State U} {m : ℕ → ℕ} {u : Fin U} {v : ℕ}
     (hrep : SmallDictRep U V w k nMax base dict m)
     (hval : (Dynamic.spec U V nMax).valid dict (.insert u v)) (hdu : dict u = none) :
     m base < nMax := by
-  rcases hval.1 with hcard | hsome
-  · exact hrep.len_eq_card_dom.trans_lt hcard
-  · simp [hdu] at hsome
+  classical
+  refine hval.1.elim (lt_of_eq_of_lt ?_) (by simp only [hdu, Option.isSome_none,
+    Bool.false_eq_true, false_implies])
+  let keyOf (i : Fin (m base)) : Fin U :=
+    ⟨quotAt base (smallParams U V w k nMax) m i.val, hrep.key_lt i.val i.isLt⟩
+  have himg : Finset.univ.image keyOf = Dictionary.dom dict := by
+    ext x
+    simp only [Finset.mem_image, Finset.mem_univ, true_and, Dictionary.mem_dom_iff_isSome,
+      Option.isSome_iff_exists, hrep.lookup_iff]
+    exact ⟨fun ⟨i, hi⟩ => ⟨_, i.val, i.isLt, congrArg Fin.val hi, rfl⟩,
+      fun ⟨_, i, hi, hq, _⟩ => ⟨⟨i, hi⟩, Fin.ext hq⟩⟩
+  rw [← himg, Finset.card_image_of_injective _ fun i j h =>
+    Fin.ext (hrep.key_inj _ i.isLt _ j.isLt (congrArg Fin.val h)), Finset.card_fin]
 
 private theorem smallInsertBranch_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U}
     {u : Fin U} {v : ℕ} {scan : SmallScanState} {s : Memory.State}
     (henv : KickEnv (smallParams U V w k nMax) w base) (hn_fit : Fits w nMax)
-    (hwf : Memory.WellFormed w s)
-    (ha : base + totalSpace (smallParams U V w k nMax) ≤ s.frontier)
+    (hwf : Memory.WellFormed w s) (ha : base + totalSpace (smallParams U V w k nMax) ≤ s.frontier)
     (hrep : SmallDictRep U V w k nMax base dict s.mem)
     (hval : (Dynamic.spec U V nMax).valid dict (.insert u v))
     (hscan : (scan.found = 0 ∧ dict u = none) ∨
       (scan.found = 1 ∧ scan.slot < s.mem base ∧
-        quotAt base (smallParams U V w k nMax) s.mem scan.slot = u.val)) :
+        quotAt base (smallParams U V w k nMax) s.mem scan.slot = u.val ∧
+        dict u = some scan.val)) :
     let p := smallParams U V w k nMax
     Memory.FramedTriple w s
       (smallInsertBranchGenProg
@@ -623,89 +552,38 @@ private theorem smallInsertBranch_spec {U V w k nMax base : ℕ} {dict : Diction
           SmallDictRep U V w k nMax base (Function.update dict u (some v)) s'.mem ∧
           res = none := by
   set p := smallParams U V w k nMax
-  set len := s.mem base
-  have hw : 0 < w := henv.2.1
-  obtain ⟨hQ, hV, _, hO⟩ := array_ends_le_frontier p ha
-  have hv_bits : v < 2 ^ valBits V := hval.2.trans_le (Nat.le_pow_clog Nat.one_lt_two V)
-  unfold smallInsertBranchGenProg
-  dsimp only [mkKickRuntimeParams]
-  rcases hscan with ⟨hf0, hdu⟩ | ⟨hf1, hsl, hq_sl⟩
-  · rw [ite_eq_left hf0]
-    have hpos : 1 < totalSpace p := one_lt_totalSpace_smallParams U V w k nMax
-    have hlt : len < nMax := hrep.len_lt_of_valid_insert_none hval hdu
-    have hlt_occ : len < occLen p := slot_lt_occLen hlt
-    have h1 := writePacked_small_ft hw henv.2.2.1 hlt hwf hQ (quot_end_le_totalSpace p)
-      (val := u.val)
-    let s1 : Memory.State := ⟨writeQuotMem base p s.mem len u.val, s.frontier⟩
-    have hwf1 : Memory.WellFormed w s1 :=
-      ⟨hwf.frontier_fits, writePacked_lt_two_pow henv.2.2.1 hwf.mem_fits len u.val⟩
-    have h2 := writePacked_small_ft hw henv.2.2.2.1 hlt hwf1 hV (val_end_le_totalSpace p) (val := v)
-    let s2 : Memory.State := ⟨writeValMem base p s1.mem len v, s.frontier⟩
-    have hwf2 : Memory.WellFormed w s2 :=
-      ⟨hwf.frontier_fits, writePacked_lt_two_pow henv.2.2.2.1 hwf1.mem_fits len v⟩
-    have h3 := writePacked_small_ft hw hw hlt_occ hwf2 hO (occ_end_le_totalSpace p) (val := 1)
-    framed_triple
-    have heQ := writeQuotMem_effects (base := base) p hw s.mem hlt
+  obtain ⟨_, hw, hqw, hvw, _, _⟩ := henv
+  have hvb : v < 2 ^ valBits V := hval.2.trans_le (Nat.le_pow_clog Nat.one_lt_two V)
+  rcases hscan with ⟨hf0, hdu⟩ | ⟨hf1, hsl, hq_sl, _⟩
+  · simp only [smallInsertBranchGenProg, mkKickRuntimeParams, hf0, ↓reduceIte]
+    have hlt := hrep.len_lt_of_valid_insert_none hval hdu
+    refine writePacked_small_bind (c := 9) hw hqw hlt hwf ha (quot_end_le_totalSpace p) fun hwf1 =>
+      writePacked_small_bind (c := 5) hw hvw hlt hwf1 ha (val_end_le_totalSpace p) fun hwf2 =>
+      writePacked_small_bind (c := 1) hw hw (slot_lt_occLen hlt) hwf2 ha (occ_end_le_totalSpace p)
+        fun _ => writeBase_small_ft hw rfl ha (lt_of_le_of_lt hlt hn_fit) fun _ hb hq4 hv4 ho4 => ?_
+    obtain ⟨hq1, hv1, ho1, _⟩ := writeQuotMem_effects (base := base) p hw s.mem hlt
       (u.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two U))
-    have heV := writeValMem_effects (base := base) p hw s1.mem hlt hv_bits
-    have heO := writeOccMem_effects (base := base) p hw s2.mem hlt_occ (by decide : 1 < 2 ^ 1)
-    obtain ⟨hq4, hv4, ho4⟩ := arrays_update_base (U := U) (V := V) (k := k) (nMax := nMax)
-      (base := base) hw (writeOccMem base p s2.mem len 1) (len + 1)
-    exact ⟨rfl, hrep.append hdu hlt hval.2 (Function.update_self _ _ _)
-      (hq4.trans (heO.1.trans (heV.1.trans heQ.1)))
-      (hv4.trans (heO.2.1.trans (heV.2.1.trans (by rw [heQ.2.1]))))
-      (ho4.trans (heO.2.2.1.trans (by rw [heV.2.2.1, heQ.2.2.1]))), rfl⟩
-  · rw [ite_eq_right (by omega : scan.found ≠ 0)]
-    have hsl_n : scan.slot < nMax := lt_of_lt_of_le hsl hrep.len_le
-    have hft := writePacked_small_ft hw henv.2.2.2.1 hsl_n hwf hV (val_end_le_totalSpace p)
-      (val := v)
-    framed_triple
-    have heV := writeValMem_effects (base := base) p hw s.mem hsl_n hv_bits
-    exact ⟨rfl, hrep.overwrite hsl hq_sl hval.2
-      (heV.2.2.2.2.2 base (by simp only [offVal, offQuot, p, smallParams, mkKickTreeParams]; omega))
-      heV.1 heV.2.1 heV.2.2.1, rfl⟩
-
-private theorem smallDeleteBranch_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U}
-    {u : Fin U} {scan : SmallScanState} {s : Memory.State}
-    (henv : KickEnv (smallParams U V w k nMax) w base) (hn_fit : Fits w nMax)
-    (hwf : Memory.WellFormed w s)
-    (ha : base + totalSpace (smallParams U V w k nMax) ≤ s.frontier)
-    (hrep : SmallDictRep U V w k nMax base dict s.mem)
-    (hscan : (scan.found = 0 ∧ dict u = none) ∨
-      (scan.found = 1 ∧ scan.slot < s.mem base ∧
-        quotAt base (smallParams U V w k nMax) s.mem scan.slot = u.val)) :
-    let p := smallParams U V w k nMax
-    Memory.FramedTriple w s
-      (smallDeleteBranchGenProg ⟨base, s.mem base, scan.found, scan.slot, mkKickRuntimeParams p⟩)
-      47 (Set.Ico base (base + totalSpace p)) fun res s' =>
-        s'.frontier = s.frontier ∧
-          SmallDictRep U V w k nMax base (Function.update dict u none) s'.mem ∧
-          res = none := by
-  set p := smallParams U V w k nMax
-  have hw : 0 < w := henv.2.1
-  unfold smallDeleteBranchGenProg
-  dsimp only
-  rcases hscan with ⟨hf0, hdu⟩ | ⟨hf1, hsl, hq_sl⟩
-  · rw [ite_eq_left hf0]
-    exact Memory.FramedTriple.pure ⟨rfl, (hdu ▸ Function.update_eq_self u dict).symm ▸ hrep, rfl⟩
-  · rw [ite_eq_right (by omega : scan.found ≠ 0), pure_bind]
-    set len := s.mem base
-    have hpos : 1 < totalSpace p := one_lt_totalSpace_smallParams U V w k nMax
-    have hsl_n : scan.slot < nMax := lt_of_lt_of_le hsl hrep.len_le
-    have hlast_n : len - 1 < nMax := lt_of_lt_of_le (by omega) hrep.len_le
-    obtain ⟨_, hfr_pop, hout_pop, hq_pop, hv_pop, _, ho_pop, _⟩ :=
-      popUnindexedSlotProg_spec p hw (base := base) hsl_n hlast_n s
-    have hpop_ft := Memory.FramedTriple.of_realization (S := Set.Ico base (base + totalSpace p))
-      (validHistory_popUnindexedSlotProg p henv hsl_n hlast_n hwf ha) hfr_pop
-      fun a hne => not_not.mp fun haS => hne (hout_pop a (by simp only [Set.mem_Ico] at haS; omega))
-    rw [memoryCost_popUnindexedSlotProg] at hpop_ft
-    set sPop := (Memory.spec 0).clientState s (popUnindexedSlotProg p base scan.slot (len - 1))
-    have hbase_lt : base < sPop.frontier := hfr_pop.symm ▸ (by omega)
-    framed_triple
-    obtain ⟨hqf, hvf, hof⟩ := arrays_update_base (U := U) (V := V) (k := k) (nMax := nMax)
-      (base := base) hw sPop.mem (len - 1)
-    exact ⟨hfr_pop, hrep.swapDelete hsl hq_sl (Function.update_self _ _ _)
-      (hqf.trans hq_pop) (hvf.trans hv_pop) (hof.trans ho_pop), rfl⟩
+    let m1 := writeQuotMem base p s.mem (s.mem base) u.val
+    obtain ⟨hq2, hv2, ho2, _⟩ := writeValMem_effects (base := base) p hw m1 hlt hvb
+    obtain ⟨hq3, hv3, ho3, _⟩ := writeOccMem_effects (base := base) p hw
+      (writeValMem base p m1 _ v) (slot_lt_occLen hlt) Nat.one_lt_two
+    exact hrep.putActiveSlot le_rfl hlt hval.2
+      (fun j hj => ⟨fun hq =>
+          (nomatch hdu.symm.trans ((hrep.lookup_iff u _).mpr ⟨j, hj, hq, rfl⟩)),
+        fun h => absurd h hj.ne⟩)
+      (by omega) (hq4.trans (hq3.trans (hq2.trans hq1))) (hv4.trans (hv3.trans (hv1 ▸ hv2)))
+      (ho4.trans ((ho2.trans ho1) ▸ ho3))
+  · simp only [smallInsertBranchGenProg, mkKickRuntimeParams, hf1, Nat.one_ne_zero, ↓reduceIte]
+    have hsl_n := hsl.trans_le hrep.len_le
+    obtain ⟨hq, hv, ho, _, _, hout⟩ := writeValMem_effects (base := base) p hw s.mem hsl_n hvb
+    exact writePacked_small_bind (c := 9) hw hvw hsl_n hwf ha (val_end_le_totalSpace p) fun _ =>
+      .pure ⟨rfl, hrep.putActiveSlot hsl.le hsl_n hval.2
+        (fun j hj => ⟨fun hqj => hrep.key_inj j hj _ hsl (hqj.trans hq_sl.symm),
+          fun h => h ▸ hq_sl⟩)
+        ((hout base fun h => Nat.not_lt_of_ge h.1 (Nat.lt_add_of_pos_right
+          (Nat.add_pos_left Nat.one_pos _))).trans (Nat.max_eq_left hsl).symm)
+        (hq.trans (hq_sl ▸ (Function.update_eq_self scan.slot (quotAt base p s.mem)).symm)) hv
+        (ho.trans (by rw [← hrep.occ_one _ hsl, Function.update_eq_self])), rfl⟩
 
 /-- End-to-end `Memory.FramedTriple` specification for `smallOpGenProg` across `query`, `insert`,
 and `delete`: proves `SmallOpSafe` (for `realizes_smallOpGen`), admissibility, memory framing on
@@ -730,45 +608,41 @@ theorem smallOpProg_spec {U V w k nMax base : ℕ} {dict : Dictionary.State U} (
             | .delete _ => res = none := by
   set p := smallParams U V w k nMax
   have hpos : 1 < totalSpace p := one_lt_totalSpace_smallParams U V w k nMax
-  have henv : KickEnv p w base := kickEnv_smallParams hn hU hV (hwf.frontier_fits.of_le ha)
-  have hlen_le : s.mem base ≤ nMax := hrep.len_le
-  let key : Fin U := match (generalizing := false) o with
-    | .query u => u | .insert u _ => u | .delete u => u
+  have henv : KickEnv p w base := kickEnv_smallParams hn hU hV (lt_of_le_of_lt ha hwf.frontier_fits)
+  have ⟨⟨_, hw, _⟩, hlen_le⟩ := And.intro henv hrep.len_le
+  let key : Fin U := match (generalizing := false) o with | .query u | .insert u _ | .delete u => u
   obtain ⟨hsafe_sc, hft_sc⟩ := smallScanIter_spec key henv ha hrep
-  have hsc_post := (framedTriple_iff_realization.mp hft_sc).2.2.2.2
-  have huVal_eq : (mkSmallOpInput base p o).uVal = key.val := by cases o <;> rfl
-  refine ⟨⟨⟨p, rfl, henv⟩, hn, hlen_le, huVal_eq ▸ hsafe_sc, ?_, fun hne => ?_⟩, ?_⟩
-  · cases o with
-    | insert u v =>
-      intro _ hf0
-      dsimp only [mkSmallOpInput, key, p, smallParams, mkKickTreeParams,
-        mkKickRuntimeParams] at hf0 hsc_post
-      exact hrep.len_lt_of_valid_insert_none hval (by grind)
-    | _ =>
-      intro htag
-      simp [mkSmallOpInput] at htag
-  · rw [huVal_eq] at hne ⊢
-    dsimp only [mkSmallOpInput] at hne ⊢
-    grind
-  · unfold smallOpGenProg
-    refine Memory.FramedTriple.mono (c := (6 * s.mem base + 47) + 1)
-      (Memory.FramedTriple.read_bind (by omega : base < s.frontier) ?_) (by omega) (fun _ _ => id)
-    rw [huVal_eq]
-    refine Memory.FramedTriple.call hft_sc (Set.empty_subset _) fun scan t ⟨ht, hscan⟩ _ => ?_
-    subst t
-    have hscan' : (scan.found = 0 ∧ dict key = none) ∨
-        (scan.found = 1 ∧ scan.slot < s.mem base ∧ quotAt base p s.mem scan.slot = key.val) :=
-      hscan.imp id fun ⟨hf1, hsl, hq_sl, _⟩ => ⟨hf1, hsl, hq_sl⟩
-    cases o with
-    | query u =>
-      simp only [mkSmallOpInput, key, ↓reduceIte] at hscan ⊢
-      split_ifs <;> exact Memory.FramedTriple.pure ⟨rfl, hrep, by grind⟩
-    | insert u v =>
-      simp only [mkSmallOpInput, key, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte] at hscan' ⊢
-      exact (smallInsertBranch_spec henv hn hwf ha hrep hval hscan').mono (by omega) (fun _ _ => id)
-    | delete u =>
-      simp only [mkSmallOpInput, key, show (2 : ℕ) ≠ 0 by decide,
-        show (2 : ℕ) ≠ 1 by decide, ↓reduceIte] at hscan' ⊢
-      exact smallDeleteBranch_spec henv hn hwf ha hrep hscan'
+  obtain ⟨scan, _, hsc_res, _, hft_eq, _, rfl, hscan⟩ := hft_sc.exists_eq
+  dsimp only [SmallOpSafe, smallOpGenProg]
+  simp only [show (mkSmallOpInput base p o).uVal = key.val by cases o <;> rfl]
+  simp only [mkSmallOpInput, p, hsc_res]
+  refine ⟨⟨⟨p, rfl, henv⟩, hn, hlen_le, hsafe_sc, fun ht hf0 => ?_, fun _ => by grind⟩,
+    Memory.FramedTriple.mono (.read_bind (c := 6 * s.mem base + 47) (by omega)
+      (hft_eq.call_eq (c₂ := 47) (Set.empty_subset _) ?_)) (by omega) fun _ _ => id⟩
+  · cases o <;> first | exact hrep.len_lt_of_valid_insert_none hval (by grind) | cases ht
+  cases o with
+  | query u =>
+    simp only [key, ↓reduceIte] at hscan ⊢
+    framed_walk <;> exact ⟨rfl, hrep, by grind⟩
+  | insert u v =>
+    simp only [key, Nat.one_ne_zero, ↓reduceIte] at hscan ⊢
+    exact (smallInsertBranch_spec henv hn hwf ha hrep hval hscan).mono (by omega) fun _ _ => id
+  | delete u =>
+    simp only [key, smallDeleteBranchGenProg, (by decide : 2 ≠ 0), (by decide : 2 ≠ 1),
+      ↓reduceIte, pure_bind] at hscan ⊢
+    rcases hscan with ⟨hf0, hdu⟩ | ⟨hf1, hsl, hq_sl, _⟩
+    · rw [ite_eq_left hf0]
+      exact .pure ⟨rfl, (hdu ▸ Function.update_eq_self u dict).symm ▸ hrep, rfl⟩
+    · simp only [hf1, Nat.one_ne_zero, ↓reduceIte]
+      have hlast : s.mem base - 1 < nMax := by omega
+      obtain ⟨_, hfr, hout, hqp, hvp, _, hop, _⟩ :=
+        popUnindexedSlotProg_spec p hw (base := base) (hsl.trans_le hlen_le) hlast s
+      exact Memory.FramedTriple.call_eq (c₁ := 46) (c₂ := 1)
+        (memoryCost_popUnindexedSlotProg p base scan.slot (s.mem base - 1) s ▸
+          Memory.FramedTriple.of_realization (S := Set.Ico base (base + totalSpace p))
+            (validHistory_popUnindexedSlotProg p henv (hsl.trans_le hlen_le) hlast hwf ha) hfr
+            fun a hne => not_not.mp fun hS => hne (hout a fun ⟨h1, h2⟩ => hS ⟨by omega, h2⟩))
+        subset_rfl (writeBase_small_ft hw hfr ha (lt_trans hlast hn) fun _ hb hq hv ho =>
+          hrep.swapDelete hsl hq_sl hb (hq.trans hqp) (hv.trans hvp) (ho.trans hop))
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
