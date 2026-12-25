@@ -245,8 +245,8 @@ end ReproductionGames
 
 section Constructions
 
-/-- Concrete security transfer for `SecureSketch.sketchAndExtract` ([FullerMengReyzin2020],
-Lemma 2.5): if the extractor's real and ideal helper/key distributions
+/-- Concrete advantage-transfer step for `SecureSketch.sketchAndExtract` (a step of
+[FullerMengReyzin2020], Lemma 2.5): if the extractor's real and ideal helper/key distributions
 `(extractorRealLaw, extractorIdealLaw)` are concretely `(Within, ε)`-indistinguishable for every
 `source ∈ sources`, then `sketchAndExtract` satisfies `Game.IndistinguishableWithin` with the same
 `(Within, ε)`. -/

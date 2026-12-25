@@ -9,10 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Game.Experiment
+public import CslibFrontier.Probability.MinEntropy.Average
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+public import CslibFrontier.Probability.UniversalHash
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.MinEntropy.LeftoverHash
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -29,10 +35,14 @@ that for every `W ∈ sources`, the joint distribution `(R, P)` produced by `Gen
 computationally indistinguishable from `(U, P)`, where `U` is uniform over `Key` and independent of
 `P`.
 
-This module also formalizes secure sketches ([FullerMengReyzin2020], Definition 2.3), average-case
-extractors (Definition 2.4), and the sketch-and-extract construction (Lemma 2.5), proving that
-sketch-and-extract preserves both zero-error and `δ`-error reproduction correctness and transfers
-average-case extractor security on `(W, SS(W))` directly to fuzzy-extractor security.
+This module also formalizes statistical fuzzy-extractor security ([FullerMengReyzin2020],
+Definition 2.1, item 4), secure sketches with both correctness and average conditional min-entropy
+security (Definition 2.3, items 1-4), average-case extractors (Definition 2.4), and the
+sketch-and-extract construction (Lemma 2.5), proving that sketch-and-extract preserves both
+zero-error and `δ`-error reproduction correctness and composes sketch residual-entropy security
+with an average-case extractor into statistical and concrete computational fuzzy-extractor
+security. Algorithm efficiency is not bundled in `FuzzyExtractor` or `SecureSketch`, and finite
+nonempty types `Key` and `Seed` generalize `{0,1}^ℓ` and `{0,1}^d`.
 
 ## Main definitions
 
@@ -44,7 +54,9 @@ average-case extractor security on `(W, SS(W))` directly to fuzzy-extractor secu
   `Cslib.Crypto.FuzzyExtractor.CorrectHammingWithError`: zero-error and `δ`-error correctness
   for general distance functions and for Hamming distance.
 * `Cslib.Crypto.FuzzyExtractor.realDistribution`, `Cslib.Crypto.FuzzyExtractor.idealDistribution`:
-  the real `(R, P)` and ideal `(U, P)` distributions on a source `W` (Definition 2.2).
+  the real `(R, P)` and ideal `(U, P)` distributions on a source `W` (Definitions 2.1 and 2.2).
+* `Cslib.Crypto.FuzzyExtractor.StatisticallySecure`: statistical security for all sources of
+  min-entropy at least `m` (Definition 2.1, item 4).
 * `Cslib.Crypto.FuzzyExtractor.realExperiment`, `Cslib.Crypto.FuzzyExtractor.idealExperiment`,
   `Cslib.Crypto.FuzzyExtractor.realGame`, `Cslib.Crypto.FuzzyExtractor.idealGame`,
   `Cslib.Crypto.FuzzyExtractor.securityAdvantage`,
@@ -56,8 +68,10 @@ average-case extractor security on `(W, SS(W))` directly to fuzzy-extractor secu
   extractors indexed by the security parameter, a set of source ensembles and a class of
   distinguisher families, with negligible advantage in place of the concrete bound.
 * `Cslib.Crypto.SecureSketch`, `Cslib.Crypto.SketchHelper`,
-  `Cslib.Crypto.SecureSketch.sketchAndExtract`: secure sketches (Definition 2.3) and the
-  sketch-and-extract fuzzy extractor (Lemma 2.5).
+  `Cslib.Crypto.SecureSketch.Secure`, `Cslib.Crypto.SecureSketch.IsAverageCaseExtractor`,
+  `Cslib.Crypto.SecureSketch.sketchAndExtract`: syntax of a secure sketch (Definition 2.3,
+  items 1-2), residual-entropy security (Definition 2.3, item 4), average-case extractors
+  (Definition 2.4), and the sketch-and-extract fuzzy extractor (Lemma 2.5).
 
 ## Main results
 
@@ -71,6 +85,8 @@ average-case extractor security on `(W, SS(W))` directly to fuzzy-extractor secu
   implies reproduction success probability at least `1 - δ`.
 * `Cslib.Crypto.FuzzyExtractor.realGame_eq_bind`, `Cslib.Crypto.FuzzyExtractor.idealGame_eq_bind`:
   the games are the distinguisher run on `realDistribution W` and `idealDistribution W`.
+* `Cslib.Crypto.FuzzyExtractor.StatisticallySecure.computationallySecureFor`: statistical security
+  implies concrete computational security against every distinguisher class.
 * `Cslib.Crypto.FuzzyExtractor.securityAdvantage_eq_zero_of_realDistribution_eq`,
   `Cslib.Crypto.FuzzyExtractor.computationallySecureFor_zero_of_realDistribution_eq`:
   exact equality of `(R, P)` and `(U, P)` implies zero distinguishing advantage against all
@@ -81,8 +97,12 @@ average-case extractor security on `(W, SS(W))` directly to fuzzy-extractor secu
 * `Cslib.Crypto.SecureSketch.failProbability_reproduceGame_sketchAndExtract_le`,
   `Cslib.Crypto.SecureSketch.Correct.sketchAndExtract`,
   `Cslib.Crypto.SecureSketch.CorrectWithError.sketchAndExtract`,
-  `Cslib.Crypto.SecureSketch.securityAdvantage_sketchAndExtract_eq`: Lemma 2.5 correctness and
-  security transfer for sketch-and-extract.
+  `Cslib.Crypto.SecureSketch.securityAdvantage_sketchAndExtract_eq`,
+  `Cslib.Crypto.SecureSketch.isAverageCaseExtractor_of_isTwoUniversal`,
+  `Cslib.Crypto.SecureSketch.Secure.sketchAndExtract_statisticallySecure`,
+  `Cslib.Crypto.SecureSketch.Secure.sketchAndExtract_computationallySecureFor`: Lemma 2.5
+  correctness, advantage-unfolding step, generalized leftover hash lemma, and composed statistical
+  and concrete computational security for sketch-and-extract.
 
 ## References
 
@@ -298,6 +318,17 @@ noncomputable abbrev securityAdvantage [Fintype Key] [Nonempty Key]
     (D : Key → Helper → Experiment) : ℝ≥0 :=
   Game.advantage (fe.realGame W D) (fe.idealGame W D)
 
+/-- Statistical security of a fuzzy extractor for all sources of min-entropy at least `m`
+with statistical-distance error `ε` ([FullerMengReyzin2020], Definition 2.1, item 4): for
+every source `W : PMF M` with `m ≤ PMF.minEntropy W`, the real joint distribution `(R, P)` is
+within statistical distance `ε` (`CloseTo`) of the ideal distribution `(U, P)`. Generalizes
+`{0,1}^ℓ` to any finite nonempty `Key` and discrete `M, Helper`, and does not bundle algorithm
+efficiency. -/
+def StatisticallySecure [Fintype Key] [Nonempty Key]
+    (fe : FuzzyExtractor M Key Helper) (m : ℝ) (ε : ℝ≥0) : Prop :=
+  ∀ W : PMF M, m ≤ PMF.minEntropy W →
+    CloseTo (fe.realDistribution W) (fe.idealDistribution W) ε
+
 /-- Concrete computational security of a fuzzy extractor for a source family `sources` against
 a distinguisher class `Admissible` with advantage bound `ε`
 ([FullerMengReyzin2020], Definition 2.2, item 4, p. 6 of the ePrint revision of June 23, 2020).
@@ -309,6 +340,17 @@ def ComputationallySecureFor [Fintype Key] [Nonempty Key]
     (fe : FuzzyExtractor M Key Helper) (sources : Set (PMF M))
     (Admissible : (Key → Helper → Experiment) → Prop) (ε : ℝ≥0) : Prop :=
   ∀ W ∈ sources, ∀ D, Admissible D → fe.securityAdvantage W D ≤ ε
+
+/-- Statistical security implies concrete computational security with the same error `ε` on all
+sources of min-entropy at least `m`, against every distinguisher class `Admissible`. -/
+theorem StatisticallySecure.computationallySecureFor [Fintype Key] [Nonempty Key]
+    {fe : FuzzyExtractor M Key Helper} {m : ℝ} {ε : ℝ≥0}
+    (h : fe.StatisticallySecure m ε)
+    (Admissible : (Key → Helper → Experiment) → Prop) :
+    fe.ComputationallySecureFor {W : PMF M | m ≤ PMF.minEntropy W} Admissible ε := by
+  intro W hW D _
+  rw [securityAdvantage, realGame_eq_bind, idealGame_eq_bind]
+  exact Game.advantage_bind_le_of_closeTo (h W hW) fun rp => ProbComp.eval (D rp.1 rp.2)
 
 /-- When the real `(R, P)` and ideal `(U, P)` distributions coincide, every distinguisher
 (regardless of computational resources) has advantage `0`. -/
@@ -393,8 +435,10 @@ end FuzzyExtractor
 
 /-! ### Secure sketches and the sketch-and-extract construction (Section 2.2) -/
 
-/-- A secure sketch `(SS, Rec)` over `M` with sketch type `Sketch`
-([FullerMengReyzin2020], Definition 2.3). -/
+/-- Syntax of a secure sketch `(SS, Rec)` over `M` with sketch type `Sketch`
+([FullerMengReyzin2020], Definition 2.3, items 1 and 2). Recovery correctness is stated by
+`Correct` / `CorrectWithError` (item 3), and residual-entropy security by `Secure` (item 4);
+algorithm efficiency is not bundled. -/
 structure SecureSketch (M Sketch : Type) where
   /-- Sketching procedure `SS(w)`, producing a public sketch `s`. -/
   sketch : M → ProbComp Sketch
@@ -512,8 +556,15 @@ noncomputable def jointSketch (ss : SecureSketch M Sketch) (W : PMF M) : PMF (M 
   let s ← ProbComp.eval (ss.sketch w)
   pure (w, s)
 
+/-- Residual-entropy security of a secure sketch ([FullerMengReyzin2020], Definition 2.3,
+item 4): for every source `W : PMF M` with min-entropy at least `m`, the average conditional
+min-entropy of `W` given `SS(W)` is at least `mTilde`. -/
+def Secure (ss : SecureSketch M Sketch) (m mTilde : ℝ) : Prop :=
+  ∀ W : PMF M, m ≤ PMF.minEntropy W →
+    mTilde ≤ PMF.averageMinEntropy ((ss.jointSketch W).map Prod.swap)
+
 /-- The real average-case extractor distribution `(ext(X, U_d), ⟨Y, U_d⟩)` on a joint source
-`(X, Y) : PMF (M × Sketch)` ([FullerMengReyzin2020], Definition 2.4). -/
+`(X, Y) : PMF (M × Sketch)` (used in [FullerMengReyzin2020], Definition 2.4). -/
 noncomputable def extractorRealLaw [Fintype Seed] [Nonempty Seed]
     (ext : M → Seed → Key) (XY : PMF (M × Sketch)) :
     PMF (Key × SketchHelper Sketch Seed) := do
@@ -522,13 +573,79 @@ noncomputable def extractorRealLaw [Fintype Seed] [Nonempty Seed]
   pure (ext w x, ⟨s, x⟩)
 
 /-- The ideal average-case extractor distribution `(U_Key, ⟨Y, U_d⟩)` on a joint source
-`(X, Y) : PMF (M × Sketch)` ([FullerMengReyzin2020], Definition 2.4). -/
+`(X, Y) : PMF (M × Sketch)` (used in [FullerMengReyzin2020], Definition 2.4). -/
 noncomputable def extractorIdealLaw [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
     (XY : PMF (M × Sketch)) : PMF (Key × SketchHelper Sketch Seed) := do
   let (_, s) ← XY
   let x ← PMF.uniformOfFintype Seed
   let u ← PMF.uniformOfFintype Key
   pure (u, ⟨s, x⟩)
+
+/-- An `(mTilde, ε)`-average-case extractor ([FullerMengReyzin2020], Definition 2.4;
+[DodisOstrovskyReyzinSmith2008], Definition 2.4): for every side-information type `Sketch` and
+every joint distribution `XY : PMF (M × Sketch)` with average conditional min-entropy at least
+`mTilde`, `extractorRealLaw ext XY` is within statistical distance `ε` (`CloseTo`) of
+`extractorIdealLaw XY`. Generalizes `{0,1}^d → {0,1}^ℓ` to arbitrary finite nonempty `Seed, Key`
+and arbitrary discrete `M` and `Sketch`. -/
+def IsAverageCaseExtractor [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
+    (ext : M → Seed → Key) (mTilde : ℝ) (ε : ℝ≥0) : Prop :=
+  ∀ (Sketch : Type) (XY : PMF (M × Sketch)),
+    mTilde ≤ PMF.averageMinEntropy (XY.map Prod.swap) →
+    CloseTo (extractorRealLaw ext XY) (extractorIdealLaw XY) ε
+
+/-- **Generalized leftover hash lemma** ([DodisOstrovskyReyzinSmith2008], Lemma 2.4): any
+two-universal hash family `hash : Seed → M → Key` under the uniform seed is an
+`(mTilde, √(|Key| · 2 ^ (-mTilde)) / 2)`-average-case extractor over arbitrary (possibly
+infinite) side-information types `Sketch`. -/
+theorem isAverageCaseExtractor_of_isTwoUniversal
+    [Finite M] [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
+    {hash : Seed → M → Key} (hhash : IsTwoUniversal (PMF.uniformOfFintype Seed) hash)
+    (mTilde : ℝ) :
+    IsAverageCaseExtractor (fun w x => hash x w) mTilde
+      (Real.toNNReal (Real.sqrt (Fintype.card Key * 2 ^ (-mTilde)) / 2)) := by
+  intro Sketch XY hXY
+  let joint : PMF (Sketch × M) := XY.map Prod.swap
+  let side : PMF Sketch := joint.map Prod.fst
+  let seed : PMF Seed := PMF.uniformOfFintype Seed
+  let idealSeedKey : PMF (Seed × Key) :=
+    seed.bind fun x => (PMF.uniformOfFintype Key).map (x, ·)
+  let toHelper (s : Sketch) : Seed × Key → Key × SketchHelper Sketch Seed :=
+    fun ⟨x, k⟩ => (k, ⟨s, x⟩)
+  let scale : ℝ := Real.sqrt (Fintype.card Key) / 2
+  have hreal : side.bind (fun s => (seededHash seed (PMF.conditionalSnd joint s) hash).map
+      (toHelper s)) = extractorRealLaw (fun w x => hash x w) XY := by
+    have h1 := congrArg (fun p => p.map fun ⟨s, x, k⟩ => (k, SketchHelper.mk s x))
+      (bind_conditionalSnd_seededHash joint seed hash)
+    simpa only [side, joint, seed, toHelper, extractorRealLaw, pmf_norm, PMF.map, Function.comp_def,
+      Prod.fst_swap, Prod.snd_swap] using h1
+  have hideal : side.bind (fun s => idealSeedKey.map (toHelper s)) = extractorIdealLaw XY := by
+    simp only [side, joint, seed, idealSeedKey, toHelper, extractorIdealLaw, pmf_norm, PMF.map,
+      Function.comp_def, Prod.fst_swap]
+  have hclose : CloseTo (extractorRealLaw (fun w x => hash x w) XY) (extractorIdealLaw XY)
+      (∑' s : Sketch, side s * ENNReal.ofReal
+        (scale * Real.sqrt (PMF.collisionProbability (PMF.conditionalSnd joint s)))) := by
+    rw [← hreal, ← hideal]
+    refine CloseTo.bind_right_tsum side fun s _ =>
+      (closeTo_of_dist_le_ofReal ?_).map (toHelper s)
+    refine (hhash.leftover_hash (PMF.conditionalSnd joint s)).trans_eq ?_
+    rw [Real.sqrt_mul (Nat.cast_nonneg _), div_mul_eq_mul_div]
+  refine hclose.mono ?_
+  calc ∑' s : Sketch, side s * ENNReal.ofReal
+        (scale * Real.sqrt (PMF.collisionProbability (PMF.conditionalSnd joint s)))
+      = ENNReal.ofReal scale * ∑' s : Sketch, side s *
+          ENNReal.ofReal (Real.sqrt (PMF.collisionProbability (PMF.conditionalSnd joint s))) := by
+        rw [← ENNReal.tsum_mul_left]
+        refine tsum_congr fun s => ?_
+        rw [ENNReal.ofReal_mul (by positivity : 0 ≤ scale), mul_left_comm]
+    _ ≤ ENNReal.ofReal scale *
+          ENNReal.ofReal (Real.sqrt (2 ^ (-PMF.averageMinEntropy joint))) := by
+        gcongr
+        exact PMF.tsum_mul_ofReal_sqrt_collisionProbability_conditionalSnd_le joint
+    _ = ENNReal.ofReal (Real.sqrt (Fintype.card Key * 2 ^ (-PMF.averageMinEntropy joint)) / 2) := by
+        rw [← ENNReal.ofReal_mul (by positivity : 0 ≤ scale), div_mul_eq_mul_div,
+          ← Real.sqrt_mul (Nat.cast_nonneg _)]
+    _ ≤ ENNReal.ofReal (Real.sqrt (Fintype.card Key * 2 ^ (-mTilde)) / 2) :=
+        ENNReal.ofReal_le_ofReal (by gcongr; norm_num)
 
 /-- The real distribution of `ss.sketchAndExtract ext` on `W` is the average-case extractor real
 law on `(W, SS(W))`. -/
@@ -549,9 +666,12 @@ theorem idealDistribution_sketchAndExtract
   simp only [FuzzyExtractor.idealDistribution, sketchAndExtract, extractorIdealLaw, jointSketch,
     ProbComp.eval_uniform, pmf_norm]
 
-/-- Security of `sketchAndExtract` ([FullerMengReyzin2020], Lemma 2.5): the fuzzy-extractor
-distinguishing advantage of `D` on source `W` equals the average-case extractor advantage of `D`
-on the joint distribution `(W, SS(W))`. -/
+/-- Advantage-unfolding step for `sketchAndExtract` (a step of [FullerMengReyzin2020], Lemma 2.5):
+the fuzzy-extractor distinguishing advantage of `D` on source `W` equals the distinguishing
+advantage of `D` between `extractorRealLaw ext (ss.jointSketch W)` and
+`extractorIdealLaw (ss.jointSketch W)`. See `Secure.sketchAndExtract_statisticallySecure` and
+`Secure.sketchAndExtract_computationallySecureFor` for the composed Lemma 2.5 security
+guarantees. -/
 theorem securityAdvantage_sketchAndExtract_eq
     [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
     (ss : SecureSketch M Sketch) (ext : M → Seed → Key) (W : PMF M)
@@ -563,6 +683,32 @@ theorem securityAdvantage_sketchAndExtract_eq
   simp only [FuzzyExtractor.securityAdvantage, FuzzyExtractor.realGame_eq_bind,
     FuzzyExtractor.idealGame_eq_bind, realDistribution_sketchAndExtract,
     idealDistribution_sketchAndExtract]
+
+/-- Statistical security of `sketchAndExtract` ([FullerMengReyzin2020], Lemma 2.5): combining
+an `(m, mTilde)`-secure sketch `ss` (`Secure`, Definition 2.3 item 4) with an
+`(mTilde, ε)`-average-case extractor `ext` (`IsAverageCaseExtractor`, Definition 2.4) yields a
+fuzzy extractor with statistical security `(m, ε)` (Definition 2.1 item 4). -/
+theorem Secure.sketchAndExtract_statisticallySecure
+    [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
+    {ss : SecureSketch M Sketch} {ext : M → Seed → Key} {m mTilde : ℝ} {ε : ℝ≥0}
+    (hss : ss.Secure m mTilde) (hext : IsAverageCaseExtractor ext mTilde ε) :
+    (ss.sketchAndExtract ext).StatisticallySecure m ε := by
+  intro W hW
+  rw [realDistribution_sketchAndExtract, idealDistribution_sketchAndExtract]
+  exact hext Sketch (ss.jointSketch W) (hss W hW)
+
+/-- Concrete computational security of `sketchAndExtract` ([FullerMengReyzin2020], Lemma 2.5
+and Definition 2.2, item 4): combining an `(m, mTilde)`-secure sketch `ss` with an
+`(mTilde, ε)`-average-case extractor `ext` yields concrete error `ε` on all sources of
+min-entropy at least `m`, against every distinguisher class `Admissible`. -/
+theorem Secure.sketchAndExtract_computationallySecureFor
+    [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
+    {ss : SecureSketch M Sketch} {ext : M → Seed → Key} {m mTilde : ℝ} {ε : ℝ≥0}
+    (hss : ss.Secure m mTilde) (hext : IsAverageCaseExtractor ext mTilde ε)
+    (Admissible : (Key → SketchHelper Sketch Seed → Experiment) → Prop) :
+    (ss.sketchAndExtract ext).ComputationallySecureFor
+      {W : PMF M | m ≤ PMF.minEntropy W} Admissible ε :=
+  (hss.sketchAndExtract_statisticallySecure hext).computationallySecureFor Admissible
 
 end SecureSketch
 
