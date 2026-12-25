@@ -7,6 +7,7 @@ Authors: Mayank Rathee
 module
 
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Data.ZMod.Basic
@@ -348,9 +349,9 @@ public theorem farWord_iopVerify_eq_false :
     fun k => (prefixChallenges sampleChals (Fin.last 2) k).foldScalar
   have h1le : 1 ≤ params257.m := by decide
   have hω0 : IsPrimitiveRoot (params257.ω ^ 2 ^ params257.cumLog 0) (2 * 4) :=
-    isPrimitiveRoot_pow_two_pow params257.hω (by decide : 0 ≤ params257.d)
+    Cslib.isPrimitiveRoot_pow_two_pow params257.hω (by decide : 0 ≤ params257.d)
   have hω1 : IsPrimitiveRoot (params257.ω ^ 2 ^ params257.cumLog 1) (2 * 2) :=
-    isPrimitiveRoot_pow_two_pow params257.hω (by decide : 1 ≤ params257.d)
+    Cslib.isPrimitiveRoot_pow_two_pow params257.hω (by decide : 1 ≤ params257.d)
   have hw1 : ∀ (zs1 : Fin 1 → ZMod 257) (j : Fin 4),
       friSmoothHonestWord params257 farWord 1 h1le zs1 j = (-1 : ZMod 257) ^ j.val := by
     intro zs1 j

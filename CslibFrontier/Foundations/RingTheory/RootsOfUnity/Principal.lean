@@ -45,6 +45,8 @@ principal `2 ^ (k + 1)`-th root of unity in every commutative ring
   `2 ^ (k + 1)`-th root of unity.
 * `IsPrimitiveRoot.pow_two_pow_eq_neg_one`: in a domain, a primitive `2 ^ (k + 1)`-th root of
   unity satisfies `ω ^ (2 ^ k) = -1`.
+* `Cslib.isPrimitiveRoot_pow_two_pow`: squaring a primitive `2 ^ d`-th root of unity `i ≤ d`
+  times yields a primitive `2 ^ (d - i)`-th root of unity.
 
 ## References
 
@@ -154,3 +156,11 @@ theorem pow_two_pow_eq_neg_one {k : ℕ} (h : IsPrimitiveRoot ω (2 ^ (k + 1))) 
   exact h2.eq_neg_one_of_two_right
 
 end IsPrimitiveRoot
+
+/-- Squaring a primitive `2 ^ d`-th root of unity `i` times produces a primitive `2 ^ (d - i)`-th
+root of unity. -/
+theorem Cslib.isPrimitiveRoot_pow_two_pow {F : Type*} [CommMonoid F] {ω : F} {d i : ℕ}
+    (hω : IsPrimitiveRoot ω (2 ^ d)) (hi : i ≤ d) :
+    IsPrimitiveRoot (ω ^ (2 ^ i)) (2 ^ (d - i)) := by
+  simpa only [Nat.pow_div hi two_pos] using
+    hω.pow_of_dvd (pow_ne_zero i two_ne_zero) (Nat.pow_dvd_pow 2 hi)

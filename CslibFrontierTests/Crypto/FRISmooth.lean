@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Crypto.Protocols.FRI.BatchProtocol
 public import CslibFrontierTests.Crypto.FRI
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -459,7 +460,7 @@ private theorem farWord32_smooth_reject (stepLog : Fin 2 → ℕ)
     have hω0 : IsPrimitiveRoot ((15 : ZMod 257) ^ (2 ^ params.cumLog 0))
         (params.arity ⟨0, h0m⟩ * 2 ^ (5 - params.cumLog 1)) := by
       simpa only [← hsplit] using
-        isPrimitiveRoot_pow_two_pow params.hω (params.cumLog_le_d (by omega))
+        Cslib.isPrimitiveRoot_pow_two_pow params.hω (params.cumLog_le_d (by omega))
     have hfib :
         (fun t : Fin (params.arity ⟨0, h0m⟩) =>
           friSmoothHonestWord params farWord32 0 (by omega) (fun k => zs1 k.castSucc)
@@ -489,7 +490,7 @@ private theorem farWord32_smooth_reject (stepLog : Fin 2 → ℕ)
     have hω1 : IsPrimitiveRoot ((15 : ZMod 257) ^ (2 ^ params.cumLog 1))
         (params.arity ⟨1, h1m⟩ * 2 ^ (5 - params.cumLog 2)) := by
       simpa only [← hsplit] using
-        isPrimitiveRoot_pow_two_pow params.hω (params.cumLog_le_d (by omega))
+        Cslib.isPrimitiveRoot_pow_two_pow params.hω (params.cumLog_le_d (by omega))
     have hdom2 : 2 ^ (5 - params.cumLog 2) = 2 := by
       change 2 ^ (5 - friCumLog stepLog 2) = 2
       rw [htot]

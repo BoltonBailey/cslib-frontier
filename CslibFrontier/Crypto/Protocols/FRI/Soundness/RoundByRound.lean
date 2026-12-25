@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.Interactive
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.Weights
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import CslibFrontier.Probability.PMF.UniformBound
 
 /-!

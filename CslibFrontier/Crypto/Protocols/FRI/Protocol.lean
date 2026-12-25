@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM
 public import CslibFrontier.Crypto.Protocols.FRI.Folding
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.FinRange
 import Mathlib.Data.List.GetD

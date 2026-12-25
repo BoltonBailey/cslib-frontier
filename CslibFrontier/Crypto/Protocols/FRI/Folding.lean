@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
@@ -153,14 +154,6 @@ theorem cosetPoint_fiberIdx (g ω : F) {a N : ℕ} (ha : 0 < a) (j : Fin N) (t :
     cosetPoint g ω (a * N) (fiberIdx j t) =
       cosetPoint g ω (a * N) ⟨j.val, by nlinarith [j.isLt, ha]⟩ * (ω ^ N) ^ t.val := by
   simp only [cosetPoint, fiberIdx, pow_add, ← pow_mul, mul_assoc, mul_comm N t.val]
-
-/-- Squaring a primitive `2 ^ d`-th root of unity `i` times produces a primitive `2 ^ (d - i)`-th
-root of unity. -/
-theorem isPrimitiveRoot_pow_two_pow {ω : F} {d i : ℕ} (hω : IsPrimitiveRoot ω (2 ^ d))
-    (hi : i ≤ d) :
-    IsPrimitiveRoot (ω ^ (2 ^ i)) (2 ^ (d - i)) := by
-  simpa only [Nat.pow_div hi two_pos] using
-    hω.pow_of_dvd (pow_ne_zero i (by omega)) (Nat.pow_dvd_pow 2 hi)
 
 /-- Fiberwise primitive `a`-th root of unity `ω ^ N` from a primitive `(a * N)`-th root `ω`. -/
 private theorem isPrimitiveRoot_fiber {ω : F} {a N : ℕ} (hN : 0 < N)
