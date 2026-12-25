@@ -10,7 +10,8 @@ module
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.CompositeSig
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.SchnorrSignature
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 
 set_option linter.privateModule false
 
@@ -42,9 +43,11 @@ Exercises `CslibFrontier.Crypto.Protocols.CompositeSig` as a downstream `module`
      - RFC 10073 Section 9.2.2 randomized mix-and-match break (`not_sufCma_of_mixAndMatch`,
        concrete lower bound `1 / 4`).
      - Missing public-key-binding BUFF `CEO` break (`not_plainCeo_of_altKey`).
-   * Instantiation of unconditional ROM BUFF Non-Resignability (`buff_nr_rom`) and typed ROM
-     combiner completeness (`compositeROMScheme_correct`) pairing `SigmaProtocol.schnorrROMScheme`
-     with RFC 10082 `cmsMessageRepresentative`.
+   * Instantiation of specialized uniform-message (no `aux`, no signing oracle) ROM BUFF
+     non-resignability (`buff_uniform_nr_rom`, `succProbability_uniformNrRomGame_le`), a low-entropy
+     message separation witness exceeding `(Q + 1) / 2 ^ n`, and typed ROM combiner completeness
+     (`compositeROMScheme_correct`) pairing `SigmaProtocol.schnorrROMScheme` with RFC 10082
+     `cmsMessageRepresentative`.
 -/
 
 namespace CslibFrontierTests.Crypto.CompositeMLDSA
@@ -348,13 +351,14 @@ theorem nonvacuity_missing_pk_binding_not_ceo :
     refine ⟨by decide, fun msg σ₁ hv => ?_⟩
     simpa [altKeyScheme] using hv
 
-/-- **Non-vacuity check 5 (unconditional ROM BUFF Non-Resignability & deterministic witness):**
-instantiates `buff_nr_rom` on concrete `WordSignatureScheme` components and confirms
-`IsDeterministicSign` is jointly satisfiable. -/
-theorem nonvacuity_buff_nr_rom_and_det :
-    BuffNRROM detEchoScheme detEchoScheme (domainTagBits .mlDSA65Ed25519SHA512 []) ∧
+/-- **Non-vacuity check 5 (specialized uniform-message ROM BUFF non-resignability & deterministic
+witness):** instantiates `buff_uniform_nr_rom` (uniform `mStar ← {0, 1}^n`, no `aux`, no signing
+oracle) on concrete `WordSignatureScheme` components and confirms `IsDeterministicSign` is jointly
+satisfiable. -/
+theorem nonvacuity_buff_uniform_nr_rom_and_det :
+    BuffUniformNRROM detEchoScheme detEchoScheme (domainTagBits .mlDSA65Ed25519SHA512 []) ∧
     IsDeterministicSign detEchoScheme :=
-  ⟨buff_nr_rom detEchoScheme detEchoScheme (domainTagBits .mlDSA65Ed25519SHA512 []),
+  ⟨buff_uniform_nr_rom detEchoScheme detEchoScheme (domainTagBits .mlDSA65Ed25519SHA512 []),
    isDeterministicSign_detEchoScheme⟩
 
 private local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
@@ -446,19 +450,19 @@ theorem negative_witness_mbsGame (n : ℕ) :
   rw [heval]
   simp [Game.succProbability]
 
-/-- Negative witness showing `nrRomGame` is non-vacuously winnable with probability `1` at the
-`n = 0` (0-bit message and digest) boundary. -/
-theorem negative_witness_nrRomGame :
+/-- Negative witness showing `uniformNrRomGame` is non-vacuously winnable with probability `1` at
+the `n = 0` (0-bit message and digest) boundary. -/
+theorem negative_witness_uniformNrRomGame :
     Game.succProbability (ProbComp.eval
-      (nrRomGame altKeyScheme detEchoScheme [] nrZeroBitAdv 0)) = 1 := by
+      (uniformNrRomGame altKeyScheme detEchoScheme [] nrZeroBitAdv 0)) = 1 := by
   have heval : ProbComp.eval
-      (nrRomGame altKeyScheme detEchoScheme [] nrZeroBitAdv 0) = PMF.pure true := by
+      (uniformNrRomGame altKeyScheme detEchoScheme [] nrZeroBitAdv 0) = PMF.pure true := by
     have hpkne : (encBuffPK ⟨[true], [false]⟩ != encBuffPK ⟨[false], [false]⟩) = true := by
       decide
     have hne : (buffInput (encBuffPK ⟨[true], [false]⟩) [] ==
         buffInput (encBuffPK ⟨[false], [false]⟩) []) = false := by
       decide
-    simp only [nrRomGame, nrZeroBitAdv, buffKeyGen, altKeyScheme, detEchoScheme,
+    simp only [uniformNrRomGame, nrZeroBitAdv, buffKeyGen, altKeyScheme, detEchoScheme,
       OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
       BitString.eval_sampleList, BitString.uniformList_zero, PMF.pure_bind]
     simp only [nrRoOracle, StateT.run, List.lookup, hne, hpkne, buffVerifyWithDigest,
@@ -468,6 +472,109 @@ theorem negative_witness_nrRomGame :
       BitString.uniformList_zero, PMF.pure_bind]
   rw [heval]
   simp [Game.succProbability]
+
+/-- One-query certified `IsOraclePPT` adversary guessing `mStar = List.replicate n false`, querying
+`RO(buffInput pk' (List.replicate n false))`, and re-signing under `pk' = ⟨[true], [false]⟩`. -/
+private def nrAllZeroGuessAdv : NRAdversary := fun n _ => do
+  let h' ← List.take n <$>
+    ProbOracleComp.query ((), buffInput (encBuffPK ⟨[true], [false]⟩) (List.replicate n false))
+  return (encBuffPK ⟨[true], [false]⟩, encBuffSig ⟨encCompositeSig ⟨h', h'⟩, h'⟩)
+
+private theorem isOraclePPT_nrAllZeroGuessAdv :
+    IsOraclePPT (encProd encBits encBits) nrAllZeroGuessAdv := by
+  realize_ppt [nrAllZeroGuessAdv, buffInput]
+
+private theorem isQueryBounded_nrAllZeroGuessAdv (n : ℕ) (aux : List Bool) :
+    (nrAllZeroGuessAdv n aux).IsQueryBounded 1 :=
+  ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind
+    fun _ => .pure _ 0
+
+/-- Generalized `k`-bit min-entropy variant of `uniformNrRomGame` (`mStar = 0^{n-k} ++ r` for
+uniform `r ← {0, 1}^k`, coinciding with `uniformNrRomGame` when `k = n`). -/
+private noncomputable def lowEntropyNrRomGame (adversary : NRAdversary) (n k : ℕ) :
+    ProbComp Bool := do
+  let (pk, sk) ← buffKeyGen altKeyScheme detEchoScheme n
+  let skRec := buffSKDecoder.decode sk
+  let r ← BitString.sampleList k
+  let mStar := List.replicate (n - k) false ++ r
+  let hStar ← BitString.sampleList n
+  let σ₁ ← altKeyScheme.sign skRec.pqSK hStar
+  let σ₂ ← detEchoScheme.sign skRec.tradSK hStar
+  let sigStar := encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩
+  let qStar := buffInput pk mStar
+  let ((pk', sig'), cache) ← (OracleComp.interpret
+    (OracleComp.sumHandler (fun j => StateT.lift (ProbComp.unifFin j)) (nrRoOracle n))
+    (adversary n (encProd encBits encBits (pk, sigStar)))).run [(qStar, hStar)]
+  let (h', _) ← (nrRoOracle n ((), buffInput pk' mStar)).run cache
+  return (pk' != pk) && buffVerifyWithDigest altKeyScheme detEchoScheme [] pk' h' sig'
+
+private theorem pow_half_le_succProbability_lowEntropyNrRomGame {n k : ℕ} (hk : k ≤ n) :
+    ((1 / 2 : ℝ≥0) ^ k) ≤
+      Game.succProbability (ProbComp.eval (lowEntropyNrRomGame nrAllZeroGuessAdv n k)) := by
+  rw [Game.le_succProbability_iff_le_apply_true]
+  have hpkne : (encBuffPK ⟨[true], [false]⟩ != encBuffPK ⟨[false], [false]⟩) = true := by decide
+  have hqne : (buffInput (encBuffPK ⟨[true], [false]⟩) (List.replicate n false) ==
+      buffInput (encBuffPK ⟨[false], [false]⟩) (List.replicate n false)) = false :=
+    beq_false_of_ne fun h => by
+      have hpk := encBuffPK.injective (buffInput_injective h).1
+      cases hpk
+  simp only [lowEntropyNrRomGame, nrAllZeroGuessAdv, buffKeyGen,
+    OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+    OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure,
+    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, BitString.eval_sampleList]
+  dsimp only [altKeyScheme, detEchoScheme]
+  simp only [ProbComp.eval_pure, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  refine le_trans ?_ (le_tsum _ (List.replicate k false))
+  have hm : List.replicate (n - k) false ++ List.replicate k false = List.replicate n false := by
+    rw [← List.replicate_add, Nat.sub_add_cancel hk]
+  rw [hm, show ((BitString.uniformList n).bind _) = PMF.pure true from by
+    refine PMF.bind_eq_pure_of_forall_mem_support fun hStar _ => ?_
+    simp only [StateT.run, nrRoOracle, List.lookup, hqne, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleList, PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun h' hh' => ?_
+    have htake : h'.take n = h' :=
+      List.take_of_length_le (BitString.length_of_mem_support_uniformList hh').le
+    simp only [htake, hpkne, buffVerifyWithDigest, buffPKDecoder.decode_enc,
+      buffSigDecoder.decode_enc, compositeSigDecoder.decode_enc, List.nil_append,
+      beq_self_eq_true, Bool.or_true, Bool.true_and, ProbComp.eval_pure,
+      PMF.pure_bind], BitString.uniformList_apply]
+  simp [ENNReal.coe_pow, one_div]
+
+/-- Positive quantitative witness instantiating `succProbability_uniformNrRomGame_le` at `n = 4`,
+`Q = 1` on the certified `IsOraclePPT` 1-query adversary `nrAllZeroGuessAdv`, yielding the
+non-trivial concrete upper bound `≤ 1 / 8 < 1`. -/
+theorem nonvacuity_succProbability_uniformNrRomGame_le_q1 :
+    IsOraclePPT (encProd encBits encBits) nrAllZeroGuessAdv ∧
+    Game.succProbability
+        (ProbComp.eval (uniformNrRomGame altKeyScheme detEchoScheme [] nrAllZeroGuessAdv 4)) ≤
+      1 / 8 := by
+  refine ⟨isOraclePPT_nrAllZeroGuessAdv, ?_⟩
+  refine (succProbability_uniformNrRomGame_le altKeyScheme detEchoScheme []
+    nrAllZeroGuessAdv 4 1 fun _ _ _ _ _ _ _ _ _ => isQueryBounded_nrAllZeroGuessAdv 4 _).trans ?_
+  norm_num
+
+/-- Non-trivial `n > 0` (`n = 1`) attack witness on `uniformNrRomGame` achieving success
+probability at least `1 / 2` with `Q = 1` random-oracle query. -/
+theorem positive_param_attack_uniformNrRomGame :
+    (1 / 2 : ℝ≥0) ≤ Game.succProbability (ProbComp.eval
+      (uniformNrRomGame altKeyScheme detEchoScheme [] nrAllZeroGuessAdv 1)) := by
+  have heq : lowEntropyNrRomGame nrAllZeroGuessAdv 1 1 =
+      uniformNrRomGame altKeyScheme detEchoScheme [] nrAllZeroGuessAdv 1 := by
+    simp [lowEntropyNrRomGame, uniformNrRomGame]
+  simpa only [pow_one, heq] using pow_half_le_succProbability_lowEntropyNrRomGame (le_refl 1)
+
+/-- Separation witness between `uniformNrRomGame` and general min-entropy `NR`: at `n = 4` with
+`k = 2`-bit min-entropy (`mStar = [false, false] ++ r`), the 1-query `IsOraclePPT` adversary
+`nrAllZeroGuessAdv` wins with probability at least `1 / 4`, strictly exceeding the uniform-message
+bound `(Q + 1) / 2 ^ n = 2 / 16 = 1 / 8`. -/
+theorem separation_lowEntropy_exceeds_uniformNrRom_bound :
+    (((1 + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ 4) < 1 / 4) ∧
+    (1 / 4 : ℝ≥0) ≤
+      Game.succProbability (ProbComp.eval (lowEntropyNrRomGame nrAllZeroGuessAdv 4 2)) := by
+  refine ⟨by norm_num, ?_⟩
+  simpa only [show ((1 / 2 : ℝ≥0) ^ 2) = 1 / 4 by norm_num] using
+    pow_half_le_succProbability_lowEntropyNrRomGame (by decide : 2 ≤ 4)
 
 /-- Negative witness showing `crossAlgStripLeftGame` is winnable with probability `1` on a
 trivially forgeable left component. -/

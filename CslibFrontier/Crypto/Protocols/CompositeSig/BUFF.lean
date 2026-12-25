@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.ROBitString
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
@@ -21,7 +20,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# BUFF Security Properties (`CEO`, `DEO`, `MBS`, `NR`) for Composite Signatures
+# BUFF Security Properties (`CEO`, `DEO`, `MBS`, and Uniform-Message `NR`) for Composite Signatures
 
 Formalizes the public-key-bound BUFF transform (Cremers, Düzlü, Fiedler, Fischlin, and Janson,
 IEEE S&P 2021; locator not verified) applied on top of our LAMPS Composite ML-DSA combiner
@@ -40,12 +39,14 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
   is a universal/strong exclusive-ownership variant (`UEO = CEO ∧ DEO`, novel to this library) that
   omits the `msg₁ ≠ msg₂` side condition of standard DEO, yielding the direct implication
   `buffDEO_implies_buffCEO` via `eval_ceoGame_eq_deoGame`.
-* **Non-Resignability in the Random Oracle Model (`BuffNRROM`):** specializes non-resignability to
-  a uniformly random hidden message `mStar ← {0, 1}^n` with no auxiliary leakage `aux` and no
-  signing oracle; proves the concrete query-bounded upper bound
-  `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)` (`succProbability_nrRomGame_le`) via
-  `ROBitString.ro_bind_check_le_with_init`, yielding unconditional asymptotic `BuffNRROM` against
-  all uniform strict oracle-PPT adversaries (`buff_nr_rom`).
+* **Uniform-message Non-Resignability specialization in the Random Oracle Model
+  (`BuffUniformNRROM`):** falls short of full Cremers et al. (2021) non-resignability (`NR`, which
+  remains open for general unpredictable `(mStar, aux)` message distributions and signing-oracle
+  access) by fixing a uniformly random hidden message `mStar ← {0, 1}^n` with no auxiliary leakage
+  `aux` and no signing oracle; proves the concrete query-bounded step
+  `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)` (`succProbability_uniformNrRomGame_le`) via
+  `ROBitString.ro_bind_check_le_with_init`, yielding unconditional asymptotic `BuffUniformNRROM`
+  against all uniform strict oracle-PPT adversaries (`buff_uniform_nr_rom`).
 * **Defensive counterexample (`not_plainCeo_of_altKey`):** omitting public-key binding from the
   pre-hash (`plainCeoGame`, hashing only `msg` while checking canonical alternate public keys) lets
   a 1-query oracle-PPT attacker (`unpkBoundCeoAttacker`) break `CEO` with exact probability `1`
@@ -57,8 +58,12 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
   signatures, and injective public-key-bound hash input.
 * `Cslib.Crypto.CompositeSig.buffKeyGen`, `buffSign`, `buffVerifyWithDigest`, `buffVerify`:
   BUFF-transformed composite signature algorithms.
-* `Cslib.Crypto.CompositeSig.ceoGame`, `BuffCEO`, `deoGame`, `BuffDEO`, `mbsGame`, `BuffMBS`,
-  `nrRomGame`, `BuffNRROM`: canonical BUFF security games and definitions.
+* `Cslib.Crypto.CompositeSig.ceoGame`, `BuffCEO`, `deoGame`, `BuffDEO`, `mbsGame`, `BuffMBS`:
+  BUFF exclusive-ownership and message-bound-signature games and security predicates (`deoGame` /
+  `BuffDEO` is the strong `UEO = CEO ∧ DEO` variant omitting `msg₁ ≠ msg₂`).
+* `Cslib.Crypto.CompositeSig.uniformNrRomGame`, `BuffUniformNRROM`: specialized uniform-message,
+  no-auxiliary-leakage, no-signing-oracle ROM non-resignability game and predicate (falling short
+  of full Cremers et al. 2021 `NR`).
 * `Cslib.Crypto.CompositeSig.ceoToCollisionFinder`, `deoToCollisionFinder`,
   `mbsToCollisionFinder`: explicit PPT collision-finding reductions.
 * `Cslib.Crypto.CompositeSig.plainCeoGame`, `unpkBoundCeoAttacker`: un-key-bound CEO game and
@@ -74,8 +79,9 @@ counterexample proving that omitting public-key binding breaks exclusive ownersh
   `CollisionResistant H` and direct implication to `BuffCEO`.
 * `Cslib.Crypto.CompositeSig.succProbability_mbsGame_le`, `buff_mbs_of_crhf`: malicious-key
   Message-Bound Signatures under `CollisionResistant H`.
-* `Cslib.Crypto.CompositeSig.succProbability_nrRomGame_le`, `buff_nr_rom`: uniform-message
-  Non-Resignability in the Random Oracle Model with concrete bound `(Q + 1) / 2 ^ n`.
+* `Cslib.Crypto.CompositeSig.succProbability_uniformNrRomGame_le`, `buff_uniform_nr_rom`:
+  specialized uniform-message (no `aux`, no signing oracle) ROM non-resignability step with
+  concrete bound `(Q + 1) / 2 ^ n` (full Cremers et al. 2021 `NR` remains open).
 * `Cslib.Crypto.CompositeSig.succProbability_plainCeoGame_unpkBound_eq_one`,
   `not_plainCeo_of_altKey`: missing-PK-binding CEO counterexample.
 
@@ -249,7 +255,7 @@ def buffSign (hk sk msg : List Bool) : ProbComp (List Bool) := do
   return encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, h⟩
 
 /-- BUFF composite verification given an already-computed transcript digest `h` (used by both the
-standard-model verifier `buffVerify` and the random-oracle verifier in `nrRomGame`). -/
+standard-model verifier `buffVerify` and the random-oracle verifier in `uniformNrRomGame`). -/
 def buffVerifyWithDigest (pk h sig : List Bool) : Bool :=
   let pkRec := buffPKDecoder.decode pk
   let sigRec := buffSigDecoder.decode sig
@@ -655,13 +661,13 @@ theorem buff_mbs_of_crhf (hCR : CollisionResistant H) : BuffMBS S₁ S₂ H tag 
 
 end CRHFProperties
 
-/-! ### Non-Resignability (`NR`) in the Random Oracle Model -/
+/-! ### Specialized Uniform-Message Non-Resignability in the Random Oracle Model -/
 
 section NonResignabilityROM
 
-/-- Adaptive random-oracle adversary for the BUFF Non-Resignability (`NR`) game: given `(pk, sig)`
-for a hidden uniform `n`-bit message `mStar` and oracle access to the `n`-bit random oracle,
-outputs `(pk', sig')`. -/
+/-- Adaptive random-oracle adversary for `uniformNrRomGame`: given `(pk, sigStar)` for a hidden
+uniform `n`-bit message `mStar` (with no auxiliary leakage `aux` and no signing oracle) and oracle
+access to the `n`-bit random oracle, outputs `(pk', sig')`. -/
 abbrev NRAdversary := ℕ → List Bool → FunctionOracleComp Unit (List Bool × List Bool)
 
 /-- Lazy `n`-bit random oracle over `ProbComp` backed by an association list. -/
@@ -674,15 +680,16 @@ noncomputable def nrRoOracle (n : ℕ) (request : Unit × List Bool) :
       let digest ← BitString.sampleList n
       return (digest, (request.2, digest) :: cache)
 
-/-- **Uniform-message BUFF Non-Resignability (`NR`) game in the Random Oracle Model** (specializes
-Cremers et al.'s `NR`, IEEE S&P 2021, locator not verified, to a uniformly random hidden `n`-bit
-message `mStar ← {0, 1}^n` with no auxiliary leakage `aux` and no signing oracle): sample
-`(pk, sk) ← buffKeyGen n`, hidden uniform message `mStar ← {0, 1}^n`, and random oracle value
-`hStar ← {0, 1}^n` at `qStar = buffInput pk mStar`; sign `tag ++ hStar` with both components to
-form `sigStar`; run `adversary` on `(pk, sigStar)` with RO access initialized to
-`[(qStar, hStar)]`; and accept iff `pk' ≠ pk` and `buffVerifyWithDigest` accepts `(pk', h', sig')`
+/-- Specialized uniform-message ROM non-resignability game that falls short of full Cremers et al.
+(IEEE S&P 2021) BUFF Non-Resignability (`NR`, which remains open): instead of an arbitrary
+unpredictable message/auxiliary-leakage sampler `(mStar, aux)` and a signing oracle, this step
+fixes a uniformly random hidden message `mStar ← {0, 1}^n` with no auxiliary leakage `aux` and no
+signing oracle. Samples `(pk, sk) ← buffKeyGen n`, `mStar ← {0, 1}^n`, and random-oracle digest
+`hStar ← {0, 1}^n` at `qStar = buffInput pk mStar`; signs `tag ++ hStar` with both components to
+form `sigStar`; runs `adversary` on `(pk, sigStar)` with RO access initialized to
+`[(qStar, hStar)]`; and accepts iff `pk' ≠ pk` and `buffVerifyWithDigest` accepts `(pk', h', sig')`
 where `h'` is returned by the same RO on `buffInput pk' mStar`. -/
-noncomputable def nrRomGame (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
+noncomputable def uniformNrRomGame (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
     (adversary : NRAdversary) (n : ℕ) : ProbComp Bool := do
   let (pk, sk) ← buffKeyGen S₁ S₂ n
   let skRec := buffSKDecoder.decode sk
@@ -698,11 +705,14 @@ noncomputable def nrRomGame (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
   let (h', _) ← (nrRoOracle n ((), buffInput pk' mStar)).run cache
   return (pk' != pk) && buffVerifyWithDigest S₁ S₂ tag pk' h' sig'
 
-/-- Random-Oracle BUFF Non-Resignability (`BuffNRROM`) in the uniform-message, no-auxiliary-leakage,
-no-signing-oracle specialization against all uniform strict oracle-PPT adversaries. -/
-def BuffNRROM (S₁ S₂ : WordSignatureScheme) (tag : List Bool) : Prop :=
+/-- Specialized uniform-message ROM non-resignability predicate (`BuffUniformNRROM`) that falls
+short of full Cremers et al. (IEEE S&P 2021) BUFF Non-Resignability (`NR`, which remains open),
+requiring `uniformNrRomGame` (uniform `mStar ← {0, 1}^n`, no auxiliary leakage `aux`, and no
+signing oracle) to have negligible success probability against all uniform strict oracle-PPT
+adversaries. -/
+def BuffUniformNRROM (S₁ S₂ : WordSignatureScheme) (tag : List Bool) : Prop :=
   Game.Indistinguishable
-    (fun adversary n => ProbComp.eval (nrRomGame S₁ S₂ tag adversary n))
+    (fun adversary n => ProbComp.eval (uniformNrRomGame S₁ S₂ tag adversary n))
     (fun _ _ => PMF.pure false)
     (IsOraclePPT (encProd encBits encBits))
 
@@ -712,10 +722,12 @@ private theorem eval_nrRoOracle (n : ℕ) (q : Unit × List Bool)
   unfold nrRoOracle ROBitString.roDistHandler memoize
   cases h : cache.lookup q.2 <;> simp [BitString.eval_sampleList, pmf_norm, PMF.map]
 
-/-- **Concrete BUFF Non-Resignability bound in the ROM:** for every adversary whose calls on
-supported `(pk, sigStar)` inputs are `Q`-query-bounded, `nrRomGame` succeeds with probability at
-most `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)`. -/
-theorem succProbability_nrRomGame_le (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
+/-- Concrete query-bounded ROM step for `uniformNrRomGame` (falling short of full Cremers et al.,
+IEEE S&P 2021, BUFF Non-Resignability `NR` by fixing uniform `mStar ← {0, 1}^n` with no auxiliary
+leakage `aux` and no signing oracle; full `NR` remains open): for every adversary whose calls on
+supported `(pk, sigStar)` inputs are `Q`-query-bounded, `uniformNrRomGame` succeeds with
+probability at most `((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)`. -/
+theorem succProbability_uniformNrRomGame_le (S₁ S₂ : WordSignatureScheme) (tag : List Bool)
     (adversary : NRAdversary) (n Q : ℕ)
     (hQ : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (buffKeyGen S₁ S₂ n)).support →
       ∀ hStar, hStar.length = n →
@@ -725,14 +737,15 @@ theorem succProbability_nrRomGame_le (S₁ S₂ : WordSignatureScheme) (tag : Li
           (ProbComp.eval (S₂.sign (buffSKDecoder.decode sk).tradSK (tag ++ hStar))).support →
           (adversary n (encProd encBits encBits
             (pk, encBuffSig ⟨encCompositeSig ⟨σ₁, σ₂⟩, hStar⟩))).IsQueryBounded Q) :
-    Game.succProbability (ProbComp.eval (nrRomGame S₁ S₂ tag adversary n)) ≤
+    Game.succProbability (ProbComp.eval (uniformNrRomGame S₁ S₂ tag adversary n)) ≤
       ((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
   rw [Game.succProbability_le_iff_apply_true_le]
   have hcast : (((((Q + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) : ℝ≥0) : ℝ≥0∞) =
       (Q : ℝ≥0∞) * (Fintype.card (BitString n) : ℝ≥0∞)⁻¹ + (1 : ℝ≥0∞) / 2 ^ n := by
     simp [ENNReal.coe_mul, ENNReal.coe_pow, one_div, add_mul]
   rw [hcast]
-  simp only [nrRomGame, ProbOracleComp.eval_run_interpret, BitString.eval_sampleList, pmf_norm]
+  simp only [uniformNrRomGame, ProbOracleComp.eval_run_interpret, BitString.eval_sampleList,
+    pmf_norm]
   simp only [StateT.run, eval_nrRoOracle]
   refine PMF.bind_apply_le_on_support _ fun ⟨pk, sk⟩ hkeys => ?_
   rw [PMF.bind_comm]
@@ -837,11 +850,13 @@ private theorem exists_nr_aux_length_bound (S₁ S₂ : WordSignatureScheme) (ta
   dsimp only [L]
   enc_len [encBuffSig_apply, encCompositeSig_apply]
 
-/-- **Asymptotic BUFF Non-Resignability (`BuffNRROM`):** in the uniform-message,
-no-auxiliary-leakage, no-signing-oracle Random Oracle Model specialization, the BUFF composite
-signature transform is non-resignable against all uniform strict oracle-PPT adversaries. -/
-theorem buff_nr_rom (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
-    BuffNRROM S₁ S₂ tag := by
+/-- Asymptotic uniform-message ROM non-resignability step (`BuffUniformNRROM`), falling short of
+full Cremers et al. (IEEE S&P 2021) BUFF Non-Resignability (`NR`, which remains open for general
+unpredictable `(mStar, aux)` distributions and signing-oracle access): in the uniform-message,
+no-auxiliary-leakage, no-signing-oracle specialization, `uniformNrRomGame` has negligible success
+probability against all uniform strict oracle-PPT adversaries. -/
+theorem buff_uniform_nr_rom (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
+    BuffUniformNRROM S₁ S₂ tag := by
   obtain ⟨L, hLpoly, hL⟩ := exists_nr_aux_length_bound S₁ S₂ tag
   apply Game.Indistinguishable.of_negligible_succProbability
   intro adversary hadversary
@@ -853,9 +868,9 @@ theorem buff_nr_rom (S₁ S₂ : WordSignatureScheme) (tag : List Bool) :
   have hneg : Negligible (fun n => ((Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) :=
     (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).polynomiallyBounded_mul hQpoly
   have hbound (n : ℕ) :
-      Game.succProbability (ProbComp.eval (nrRomGame S₁ S₂ tag adversary n)) ≤
+      Game.succProbability (ProbComp.eval (uniformNrRomGame S₁ S₂ tag adversary n)) ≤
         ((Q n + 1 : ℕ) : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n) := by
-    refine succProbability_nrRomGame_le S₁ S₂ tag adversary n (Q n) ?_
+    refine succProbability_uniformNrRomGame_le S₁ S₂ tag adversary n (Q n) ?_
     intro pk sk hkeys hStar hhStar σ₁ hσ₁ σ₂ hσ₂
     have hlen := hL n pk sk hkeys hStar hhStar σ₁ hσ₁ σ₂ hσ₂
     have hin : (encProd encUnary encBits

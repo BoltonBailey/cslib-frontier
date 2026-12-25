@@ -36,7 +36,9 @@ Umbrella module re-exporting the LAMPS Composite ML-DSA formalization:
   anti-stripping, cross-algorithm/cross-context non-separability, fresh-message component
   unforgeability, and the defensive missing-domain-prefix stripping counterexample.
 * `CslibFrontier.Crypto.Protocols.CompositeSig.BUFF`: public-key-bound BUFF transform achieving
-  `CEO`, `DEO`, and `MBS` under `CollisionResistant H` and `NR` in the Random Oracle Model with
-  concrete bound `(Q + 1) / 2 ^ n`, paired with a defensive missing-public-key-binding `CEO`
-  counterexample.
+  `CEO`, strong `DEO` (`UEO = CEO ∧ DEO`), and `MBS` under `CollisionResistant H`, plus a
+  specialized uniform-message (no auxiliary leakage, no signing oracle) non-resignability step
+  (`BuffUniformNRROM`) in the Random Oracle Model with concrete bound `(Q + 1) / 2 ^ n` (falling
+  short of full Cremers et al. 2021 `NR`), paired with a defensive missing-public-key-binding
+  `CEO` counterexample.
 -/
