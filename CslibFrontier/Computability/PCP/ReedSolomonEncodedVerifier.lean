@@ -925,7 +925,7 @@ oracle, including when the original proof replies are shorter or longer than the
 theorem exists_proofTable_reedSolomonEncodedOracleCheck (width : ℕ)
     (multiplication : List (List (List Bool))) (parent : List (List Bool)) :
     ∃ cells : Finset (List Bool),
-      cells.card * width ≤ 64 * 2 ^ (reedSolomonTapeBudget parent.length) * width ∧
+      cells.card ≤ 64 * 2 ^ (reedSolomonTapeBudget parent.length) ∧
       (reedSolomonEncodedOracleCheck width multiplication parent).QueriesSatisfy
         (fun q => q.1 = true → q.2 ∈ cells) ∧
       ∀ proofReply : List Bool → List Bool, ∃ table : cells → BitString width,
@@ -939,7 +939,7 @@ theorem exists_proofTable_reedSolomonEncodedOracleCheck (width : ℕ)
   classical
   obtain ⟨cells, hcard, hcover⟩ :=
     exists_proofAddresses_reedSolomonEncodedOracleCheck width multiplication parent
-  refine ⟨cells, Nat.mul_le_mul_right _ hcard, hcover, fun proofReply => ?_⟩
+  refine ⟨cells, hcard, hcover, fun proofReply => ?_⟩
   let table (address : cells) := BitString.ofList width (proofReply address.val)
   refine ⟨table, fun inputReply => ?_⟩
   let program := reedSolomonEncodedOracleCheck width multiplication parent
@@ -1108,21 +1108,56 @@ private theorem exists_proofReplies_eval_eq_structuredRandomCheck {w k : ℕ} (h
     let B := BinaryField.basis (by omega : w ≠ 0)
     let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
     let parent := List.ofFn (encode ∘ Subtype.val ∘ basis)
-    ∃ reply : List Bool → List Bool, ∀ input : List Bool → List Bool,
-      ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
-        (fun q => pure (if q.1 then reply q.2 else input q.2))) =
-        proof.randomCheck (fun z => BinaryField.fieldOfBits B (input (encode z.val))) := by
+    ∃ reply : List Bool → List Bool,
+      (∀ addr, (reply addr).length ≤ w) ∧
+      (∀ path (cell : reedSolomonBasisProofCells basis path),
+        reply (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2 =
+          encode (proof path cell)) ∧
+      (∀ addr,
+        (¬ ∃ path, ∃ cell : reedSolomonBasisProofCells basis path,
+          addr = (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2) →
+        reply addr = []) ∧
+      ∀ input : List Bool → List Bool,
+        ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+          (fun q => pure (if q.1 then reply q.2 else input q.2))) =
+          proof.randomCheck (fun z => BinaryField.fieldOfBits B (input (encode z.val))) := by
+  classical
   intro B encode parent
-  obtain ⟨reply, hreply⟩ := proof.exists_wordReplies B
-  refine ⟨reply, fun input => by
+  obtain ⟨raw, hraw⟩ := proof.exists_wordReplies B
+  let reply (addr : List Bool) : List Bool :=
+    if ∃ path, ∃ cell : reedSolomonBasisProofCells basis path,
+        addr = (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2 then
+      BinaryField.fieldBits B (BinaryField.fieldOfBits B (raw addr))
+    else []
+  have hcell : ∀ path (cell : reedSolomonBasisProofCells basis path),
+      reply (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2 =
+        encode (proof path cell) := by
+    intro path cell
+    have hmem : ∃ path', ∃ cell' : reedSolomonBasisProofCells basis path',
+        (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2 =
+          (reedSolomonProofCellRequest B path' cell'.val.1 cell'.val.2).2 :=
+      ⟨path, cell, rfl⟩
+    simp only [reply, ite_eq_left hmem, hraw path cell]
+    rfl
+  refine ⟨reply, fun addr => ?_, hcell, fun addr hnot => ite_eq_right hnot, fun input => ?_⟩
+  · dsimp only [reply]
+    split_ifs
+    · rw [BinaryField.length_fieldBits]
+    · exact Nat.zero_le w
+  · have hdecode : ∀ path (cell : reedSolomonBasisProofCells basis path),
+        BinaryField.fieldOfBits B
+          (reply (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2) =
+            proof path cell := fun path cell => by
+      rw [hcell path cell]
+      exact BinaryField.fieldOfBits_fieldBits B (proof path cell)
     simpa only [parent, encode, B, reedSolomonProofCellRequest_tag, Bool.false_eq_true, ite_true,
-      ite_false, hreply] using eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw
-      htable basis fun q => if q.1 then reply q.2 else input q.2⟩
+      ite_false, hdecode] using eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw
+      htable basis fun q => if q.1 then reply q.2 else input q.2
 
-/-- For an input codeword, a fixed proof makes the encoded verifier accept with
-probability one. The proof works for every input reply function that decodes to the
-codeword at its encoded coordinates. The proof reply function encodes a complete
-structured proof on its legal cell addresses. -/
+/-- For an input codeword, a complete structured proof is realized by a fixed proof reply
+function supported on its legal cell addresses, with every reply word of length at most `w`.
+The encoded verifier accepts with probability one for every input reply function that decodes
+to the codeword at its encoded coordinates. -/
 theorem exists_proof_reedSolomonEncodedOracleCheck_of_mem {w k : ℕ} (hw : 2 ≤ w)
     {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable (BinaryField.basis (by omega : w ≠ 0)) table)
@@ -1131,14 +1166,27 @@ theorem exists_proof_reedSolomonEncodedOracleCheck_of_mem {w k : ℕ} (hw : 2 �
     let B := BinaryField.basis (by omega : w ≠ 0)
     let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
     let parent := List.ofFn (encode ∘ Subtype.val ∘ b)
-    ∃ proof : List Bool → List Bool, ∀ input : List Bool → List Bool,
-      (∀ z : L, BinaryField.fieldOfBits B (input (encode z.val)) = word z) →
-      ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
-        (fun q => pure (if q.1 then proof q.2 else input q.2))) = PMF.pure true := by
+    ∃ (structured : ReedSolomonBasisProof b) (proof : List Bool → List Bool),
+      structured.randomCheck word = PMF.pure true ∧
+      (∀ addr, (proof addr).length ≤ w) ∧
+      (∀ path (cell : reedSolomonBasisProofCells b path),
+        proof (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2 =
+          encode (structured path cell)) ∧
+      (∀ addr,
+        (¬ ∃ path, ∃ cell : reedSolomonBasisProofCells b path,
+          addr = (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2) →
+        proof addr = []) ∧
+      ∀ input : List Bool → List Bool,
+        (∀ z : L, BinaryField.fieldOfBits B (input (encode z.val)) = word z) →
+        ProbComp.eval ((reedSolomonEncodedOracleCheck w table parent).run
+          (fun q => pure (if q.1 then proof q.2 else input q.2))) = PMF.pure true := by
   intro B encode parent
-  obtain ⟨proof, haccept⟩ := ReedSolomonBasisProof.exists_randomCheck_eq_pure_true_of_mem b hword
-  obtain ⟨reply, hreply⟩ := exists_proofReplies_eval_eq_structuredRandomCheck hw htable proof
-  exact ⟨reply, fun input hagree => (hreply input).trans (funext hagree ▸ haccept)⟩
+  obtain ⟨structured, haccept⟩ :=
+    ReedSolomonBasisProof.exists_randomCheck_eq_pure_true_of_mem b hword
+  obtain ⟨reply, hlen, hcell, hsupp, hreply⟩ :=
+    exists_proofReplies_eval_eq_structuredRandomCheck hw htable structured
+  exact ⟨structured, reply, haccept, hlen, hcell, hsupp,
+    fun input hagree => (hreply input).trans (funext hagree ▸ haccept)⟩
 
 private theorem eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true (w : ℕ)
     (table : List (List (List Bool))) (parent : List (List Bool))
@@ -1187,10 +1235,10 @@ private theorem exists_paired_proofs_of_mem {Op : Type} {w k : ℕ}
       (g := (Polynomial.X : (BinaryField w)[X]) ^ exponent)
       (by simpa only [Polynomial.natDegree_X_pow] using hword)
     simpa only [Polynomial.eval_pow, Polynomial.eval_X] using h
-  obtain ⟨original, horiginalProof⟩ := exists_proof_reedSolomonEncodedOracleCheck_of_mem
-    hw htable basis horiginal
-  obtain ⟨shifted, hshiftedProof⟩ := exists_proof_reedSolomonEncodedOracleCheck_of_mem
-    hw htable basis hshifted
+  obtain ⟨_, original, _, _, _, _, horiginalProof⟩ :=
+    exists_proof_reedSolomonEncodedOracleCheck_of_mem hw htable basis horiginal
+  obtain ⟨_, shifted, _, _, _, _, hshiftedProof⟩ :=
+    exists_proof_reedSolomonEncodedOracleCheck_of_mem hw htable basis hshifted
   refine ⟨original, shifted, fun reply hwordReply hp hs tape htape => ?_⟩
   have htape' : tape.length = reedSolomonTapeBudget parent.length := by
     simpa only [parent, List.length_ofFn] using htape
@@ -1629,28 +1677,50 @@ theorem exists_canonicalVerifier_bounds :
           ⟨BinaryField.modulusBits w, List.ofFn (encode ∘ Subtype.val ∘ basis)⟩
         let decode := fun (input : List Bool → List Bool) (z : L) =>
           BinaryField.fieldOfBits B (input (encode z.val))
+        let decodeProof : (Bool × List Bool → List Bool) → ReedSolomonBasisProof basis :=
+          fun reply path cell =>
+            BinaryField.fieldOfBits B
+              (reply (true, (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2))
+        let realizesProof := fun (proof : ReedSolomonBasisProof basis)
+            (proofReply : List Bool → List Bool) =>
+          (∀ addr, (proofReply addr).length ≤ w) ∧
+          (∀ path (cell : reedSolomonBasisProofCells basis path),
+            proofReply (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2 =
+              encode (proof path cell)) ∧
+          (∀ addr,
+            (¬ ∃ path, ∃ cell : reedSolomonBasisProofCells basis path,
+              addr = (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2) →
+            proofReply addr = [])
         let verdict := fun (reply : Bool × List Bool → List Bool) =>
           ProbComp.eval (instanceInput.verify.run (fun q => pure (reply q)))
         t instanceInput ≤ c * (w + 1) ^ d ∧
         OracleComp.IsCostBounded (Sum.elim id (fun _ => 0)) instanceInput.verify
           (reedSolomonTapeBudget k) ∧
+        Finite (Σ path, reedSolomonBasisProofCells basis path) ∧
         Nat.card (Σ path, reedSolomonBasisProofCells basis path) ≤
           8 * 2 ^ k * 13 ^ Nat.clog 2 (k - 5) ∧
+        (∀ reply : Bool × List Bool → List Bool,
+          verdict reply =
+            (decodeProof reply).randomCheck (decode (fun address => reply (false, address)))) ∧
         (∀ proof : ReedSolomonBasisProof basis, ∃ proofReply : List Bool → List Bool,
+          realizesProof proof proofReply ∧
           ∀ input : List Bool → List Bool,
             verdict (fun q => if q.1 then proofReply q.2 else input q.2) =
               proof.randomCheck (decode input)) ∧
         (∀ word ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
-          ∃ proofReply : List Bool → List Bool, ∀ input : List Bool → List Bool,
-            decode input = word →
-              verdict (fun q => if q.1 then proofReply q.2 else input q.2) = PMF.pure true) ∧
+          ∃ (proof : ReedSolomonBasisProof basis) (proofReply : List Bool → List Bool),
+            proof.randomCheck word = PMF.pure true ∧
+            realizesProof proof proofReply ∧
+            ∀ input : List Bool → List Bool,
+              decode input = word →
+                verdict (fun q => if q.1 then proofReply q.2 else input q.2) = PMF.pure true) ∧
         (∀ reply : Bool × List Bool → List Bool,
           ∃ codeword ∈ Code.reedSolomon Subtype.val (Nat.card L / 8),
             (Nat.card {z : L | decode (fun address => reply (false, address)) z ≠ codeword z} :
               ℝ≥0∞) / Nat.card L ≤ (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) * verdict reply false) := by
   obtain ⟨t, c, d, hcompute, htime⟩ := exists_width_timeAndQueries_verify
   refine ⟨t, c, d, hcompute, ?_⟩
-  intro w k hw L basis B encode instanceInput decode verdict
+  intro w k hw L basis B encode instanceInput decode decodeProof realizesProof verdict
   have hw₀ : w ≠ 0 := by omega
   have hrank : k ≤ w := by
     simpa only [finrank_eq_card_basis basis, finrank_eq_card_basis B, Fintype.card_fin] using
@@ -1660,7 +1730,8 @@ theorem exists_canonicalVerifier_bounds :
     verify_modulusBits hw₀ _
   have htable := BinaryField.isMulTable_fieldTable hw₀
   refine ⟨htime instanceInput w (BinaryField.length_modulusBits hw₀) ?_ ?_,
-    ?_, natCard_reedSolomonBasisProofCells_le basis, ?_, ?_, ?_⟩
+    ?_, finite_reedSolomonBasisProofCells basis, natCard_reedSolomonBasisProofCells_le basis,
+    ?_, ?_, ?_, ?_⟩
   · simpa only [instanceInput, List.length_ofFn] using hrank
   · intro word hword
     obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hword
@@ -1669,13 +1740,22 @@ theorem exists_canonicalVerifier_bounds :
     simpa only [id_eq, Nat.mul_one, Nat.mul_zero, Nat.add_zero, instanceInput, List.length_ofFn]
       using isCostBounded_reedSolomonEncodedOracleCheck id 0 w
         (BinaryField.fieldTable w) instanceInput.basisWords
-  · exact fun proof => by
-      simpa only [verdict, hverify] using
-        exists_proofReplies_eval_eq_structuredRandomCheck hw htable proof
+  · intro reply
+    have hreq : ∀ path (cell : reedSolomonBasisProofCells basis path),
+        (true, (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2) =
+          reedSolomonProofCellRequest B path cell.val.1 cell.val.2 := fun path cell => by
+      rw [← reedSolomonProofCellRequest_tag B path cell.val.1 cell.val.2]
+    simpa only [verdict, decodeProof, hverify, hreq] using
+      eval_run_reedSolomonEncodedOracleCheck_eq_structuredRandomCheck hw htable basis reply
+  · intro proof
+    obtain ⟨reply, hlen, hcell, hsupp, hreply⟩ :=
+      exists_proofReplies_eval_eq_structuredRandomCheck hw htable proof
+    exact ⟨reply, ⟨hlen, hcell, hsupp⟩, fun input => by
+      simpa only [verdict, hverify] using hreply input⟩
   · intro word hword
-    obtain ⟨reply, hreply⟩ :=
+    obtain ⟨proof, reply, haccept, hlen, hcell, hsupp, hreply⟩ :=
       exists_proof_reedSolomonEncodedOracleCheck_of_mem hw htable basis hword
-    exact ⟨reply, fun input hinput => by
+    exact ⟨proof, reply, haccept, ⟨hlen, hcell, hsupp⟩, fun input hinput => by
       simpa only [verdict, hverify] using hreply input (congrFun hinput)⟩
   · exact fun reply => by
       simpa only [verdict, hverify] using

@@ -17,14 +17,11 @@ import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck -- Unfold reedSolomonLeafOracleCheck.
 -- Evaluate ofSourceRows and ofPathFrames and replay the plan's read and assemble.
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
-import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
 -- Evaluate the codec, reedSolomonWordProofOracle and the word-routing functions.
 import all CslibFrontier.Computability.PCP.ReedSolomonFunctionOracle
 -- Evaluate subspaceEvalWords through its private subspaceEvalStep.
 import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
-import CslibFrontier.Languages.Probabilistic.Basic
-import CslibFrontier.Languages.Probabilistic.Simulation
-import Mathlib.Data.Finset.Sort
+import CslibFrontier.Probability.PMF.Support
 
 -- This module only supplies regression tests.
 set_option linter.privateModule false
@@ -793,5 +790,168 @@ example :
     plan.requests = [(true, [false, false] ++ column ++ zero), (false, column)] ∧
       plan.rows.map (·.point) = [zero, height] ∧ plan.rows.map (·.replyIndex) = [1, 2] := by
   decide +kernel
+
+-- Positive and tail-perturbation witness exercising `exists_canonicalVerifier_bounds` at rank 7:
+-- the zero codeword has an accepting `proofReply` of length at most `w = 7` supported on legal
+-- proof-cell addresses, and perturbing proof-reply bits at index >= 7 or truncating back to `7`
+-- bits preserves the verdict. The all-empty reply also accepts the zero codeword.
+example :
+    let B := BinaryField.basis (by decide : 7 ≠ 0)
+    let L : Submodule (ZMod 2) (BinaryField 7) := ⊤
+    let basis : Basis (Fin 7) (ZMod 2) L := B.map Submodule.topEquiv.symm
+    let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+    let instanceInput : ReedSolomonModulusInput :=
+      ⟨BinaryField.modulusBits 7, List.ofFn (encode ∘ Subtype.val ∘ basis)⟩
+    let verdict := fun (reply : Bool × List Bool → List Bool) =>
+      ProbComp.eval (instanceInput.verify.run (fun q => pure (reply q)))
+    verdict (fun _ => []) = PMF.pure true ∧
+    ∃ proofReply : List Bool → List Bool,
+      (∀ addr, (proofReply addr).length ≤ 7) ∧
+      (∀ addr,
+        (¬ ∃ path, ∃ cell : reedSolomonBasisProofCells basis path,
+          addr = (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2) →
+        proofReply addr = []) ∧
+      let perturbed := fun addr =>
+        proofReply addr ++ List.replicate (7 - (proofReply addr).length) false ++ [true]
+      verdict (fun q => if q.1 then proofReply q.2 else []) = PMF.pure true ∧
+      verdict (fun q => if q.1 then perturbed q.2 else []) = PMF.pure true ∧
+      verdict (fun q => if q.1 then (perturbed q.2).take 7 else []) = PMF.pure true := by
+  classical
+  intro B L basis encode instanceInput verdict
+  obtain ⟨_, _, _, _, hbounds⟩ := ReedSolomonModulusInput.exists_canonicalVerifier_bounds
+  obtain ⟨_, _, _, _, hdecodeEq, _, hcomplete, _⟩ := hbounds (by decide : 2 ≤ 7) basis
+  have hzeroWord : ∀ {S : Submodule (ZMod 2) (BinaryField 7)},
+      (fun _ : S => (0 : BinaryField 7)) ∈ Code.reedSolomon Subtype.val (Nat.card S / 8) :=
+    fun {_} => Code.mem_reedSolomon.mpr
+      ⟨0, by simp only [Polynomial.degree_zero]; exact WithBot.bot_lt_coe _,
+        funext fun _ => Polynomial.eval_zero⟩
+  have hzeroAcc : verdict (fun _ => []) = PMF.pure true := by
+    rw [show verdict (fun _ => []) = _ from hdecodeEq (fun _ => []),
+      ReedSolomonBasisProof.randomCheck_eq_of_agree _ _ (fun _ _ _ => 0)
+        (fun _ _ => BinaryField.fieldOfBits_nil B),
+      reedSolomonBasisRandomCheck_of_large _ (by decide)]
+    have hcomb0 : (reedSolomonSplitOfBasis (Subtype.val ∘ basis) (by decide)).combinedTable
+        (fun _ : L => BinaryField.fieldOfBits B []) (fun _ => 0) = fun _ _ => 0 := by
+      funext x y
+      simp only [ReedSolomonSplit.combinedTable, ReedSolomonSplit.tableSource,
+        BinaryField.fieldOfBits_nil]
+      split_ifs <;> rfl
+    rw [hcomb0]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun row _ => ?_
+    cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;>
+      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
+    · rw [reedSolomonBasisRandomCheck_of_small _ (by decide : 7 - 7 / 2 ≤ 6),
+        decide_eq_true hzeroWord]
+    · rw [reedSolomonBasisRandomCheck_of_small _ (by decide : 7 / 2 + 3 ≤ 6),
+        decide_eq_true hzeroWord]
+  obtain ⟨_, proofReply, _, ⟨hlen, _, hsupp⟩, hacc⟩ := hcomplete 0 hzeroWord
+  have hbase : verdict (fun q => if q.1 then proofReply q.2 else []) = PMF.pure true :=
+    hacc (fun _ => []) (funext fun _ => BinaryField.fieldOfBits_nil B)
+  let perturbed (addr : List Bool) : List Bool :=
+    proofReply addr ++ List.replicate (7 - (proofReply addr).length) false ++ [true]
+  have hpertBits (addr : List Bool) :
+      BinaryField.fieldOfBits B (perturbed addr) = BinaryField.fieldOfBits B (proofReply addr) := by
+    refine congrArg (BinaryField.ofBits B) (funext fun u => ?_)
+    have hlu : u.val < 7 := u.isLt
+    have hlenA := hlen addr
+    simp only [perturbed, List.append_assoc, List.getD_eq_getElem?_getD, List.getElem?_append,
+      List.length_replicate]
+    split_ifs with h1 h2
+    · rfl
+    · rw [List.getElem?_replicate, ite_eq_left (by omega), Option.getD_some,
+        List.getElem?_eq_none (by omega), Option.getD_none]
+    · omega
+  have hpertEq : verdict (fun q => if q.1 then perturbed q.2 else []) =
+      verdict (fun q => if q.1 then proofReply q.2 else []) := by
+    rw [show verdict (fun q => if q.1 then perturbed q.2 else []) = _ from hdecodeEq _,
+      show verdict (fun q => if q.1 then proofReply q.2 else []) = _ from hdecodeEq _]
+    exact congrArg (fun p : ReedSolomonBasisProof basis => p.randomCheck _)
+      (funext fun _ => funext fun _ => hpertBits _)
+  have htruncEq : verdict (fun q => if q.1 then (perturbed q.2).take 7 else []) =
+      verdict (fun q => if q.1 then perturbed q.2 else []) := by
+    rw [show verdict (fun q => if q.1 then (perturbed q.2).take 7 else []) = _ from hdecodeEq _,
+      show verdict (fun q => if q.1 then perturbed q.2 else []) = _ from hdecodeEq _]
+    exact congrArg (fun p : ReedSolomonBasisProof basis => p.randomCheck _)
+      (funext fun _ => funext fun _ => BinaryField.fieldOfBits_take B _)
+  exact ⟨hzeroAcc, proofReply, hlen, hsupp, hbase, hpertEq.trans hbase,
+    htruncEq.trans (hpertEq.trans hbase)⟩
+
+-- Negative witness at rank 7: changing bit 0 (inside the first `w = 7` bits) of a single legal
+-- off-graph proof cell reply from the accepting all-empty reply to `[true]` causes rejection,
+-- while keeping the input channel fixed to the zero codeword.
+example :
+    let B := BinaryField.basis (by decide : 7 ≠ 0)
+    let L : Submodule (ZMod 2) (BinaryField 7) := ⊤
+    let basis : Basis (Fin 7) (ZMod 2) L := B.map Submodule.topEquiv.symm
+    let v := Subtype.val ∘ basis
+    let split := reedSolomonSplitOfBasis v (by decide : 5 ≤ 7)
+    let badAddr := (reedSolomonProofCellRequest B [] 0 (split.vertical.eval (v 6))).2
+    let encode := fun x => List.ofFn (BinaryField.basisEquivBits B x)
+    let instanceInput : ReedSolomonModulusInput :=
+      ⟨BinaryField.modulusBits 7, List.ofFn (encode ∘ Subtype.val ∘ basis)⟩
+    let verdict := fun (reply : Bool × List Bool → List Bool) =>
+      ProbComp.eval (instanceInput.verify.run (fun q => pure (reply q)))
+    let replyBit0 : Bool × List Bool → List Bool :=
+      fun q => if q = (true, badAddr) then [true] else []
+    verdict replyBit0 ≠ PMF.pure true := by
+  classical
+  intro B L basis v split badAddr encode instanceInput verdict replyBit0 htrue
+  obtain ⟨_, _, _, _, hbounds⟩ := ReedSolomonModulusInput.exists_canonicalVerifier_bounds
+  obtain ⟨_, _, _, _, hdecodeEq, _, _, _⟩ := hbounds (by decide : 2 ≤ 7) basis
+  have hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+  obtain ⟨hinj, _, _, hcols, _, hcolDim⟩ := reedSolomon_row_column_domains_of_basis v hv (by decide)
+  have hcell0 : (0, split.vertical.eval (v 6)) ∈ split.proofAddresses L :=
+    let hl : v 6 ∈ split.rowLabels :=
+      Submodule.subset_span ⟨6, Finset.mem_Ici.mpr (by decide), rfl⟩
+    ⟨⟨v 6, hl, zero_mem _, rfl⟩, fun hgraph => hv.ne_zero 6 (hinj hl (zero_mem _) hgraph.2)⟩
+  rw [show verdict replyBit0 = _ from hdecodeEq replyBit0,
+    ReedSolomonBasisProof.randomCheck_eq_of_agree _ _
+      (fun path x y => BinaryField.fieldOfBits B
+        (replyBit0 (true, (reedSolomonProofCellRequest B path x y).2)))
+      (fun _ _ => rfl),
+    reedSolomonBasisRandomCheck_of_large _ (by decide)] at htrue
+  refine (by simp : false ∉ (PMF.pure true).support) ?_
+  rw [← htrue, PMF.mem_support_bind_iff]
+  refine ⟨false, by simp, ?_⟩
+  simp only [Bool.false_eq_true, ite_false, PMF.mem_support_bind_iff]
+  refine ⟨⟨0, zero_mem _⟩, by simp, ?_⟩
+  rw [reedSolomonBasisRandomCheck_of_small _ (by decide : 7 - 7 / 2 ≤ 6),
+    PMF.mem_support_pure_iff, eq_comm, decide_eq_false_iff_not]
+  intro hmem
+  obtain ⟨p, hp, hpeval⟩ := Code.mem_reedSolomon.mp hmem
+  have hy0Mem : split.vertical.eval (v 6) ∈ split.columnSpace :=
+    (Set.ext_iff.mp (hcols 0 (zero_mem _)) _).mp hcell0.1
+  have hcardCol : Nat.card split.columnSpace = 16 := by
+    rw [Module.natCard_eq_pow_finrank (K := ZMod 2), Nat.card_zmod, hcolDim]; rfl
+  have hp1 : p.eval (split.vertical.eval (v 6)) = 1 := by
+    rw [congrFun hpeval ⟨split.vertical.eval (v 6), hy0Mem⟩]
+    dsimp only [ReedSolomonSplit.combinedTable, ReedSolomonSplit.tableSource]
+    split_ifs with h1 h2
+    · exact (hcell0.2 h1).elim
+    · simpa only [Option.map_some, Option.getD_some, Sum.elim_inr, replyBit0, badAddr,
+        ite_true] using BinaryField.fieldOfBits_one (by decide : 7 ≠ 0)
+    · exact (h2 hcell0.1).elim
+  have hp0 : p ≠ 0 := fun h => by simp [h] at hp1
+  let _ := Fintype.ofFinite split.columnSpace
+  have hsub : (Finset.univ.erase ⟨split.vertical.eval (v 6), hy0Mem⟩).image Subtype.val ⊆
+      p.roots.toFinset := by
+    intro x hx
+    rcases Finset.mem_image.mp hx with ⟨z, hz, rfl⟩
+    have hneq : (reedSolomonProofCellRequest B [] 0 z.val).2 ≠ badAddr := fun h =>
+      (Finset.mem_erase.mp hz).1 (Subtype.ext
+        (Prod.mk.inj (Prod.mk.inj (@proofCellPayload_injective (BinaryField 7) _ _ 7 B
+          ([], 0, z.val) ([], 0, split.vertical.eval (v 6)) h)).2).2)
+    rw [Multiset.mem_toFinset, Polynomial.mem_roots hp0, Polynomial.IsRoot.def, congrFun hpeval z]
+    dsimp only [ReedSolomonSplit.combinedTable, ReedSolomonSplit.tableSource]
+    split_ifs <;> simp only [Option.map_some, Option.getD_some, Option.map_none, Option.getD_none,
+      Sum.elim_inl, Sum.elim_inr, replyBit0, Prod.mk.injEq, Bool.false_eq_true, false_and,
+      true_and, hneq, ite_false, BinaryField.fieldOfBits_nil]
+  have hc := (Finset.card_le_card hsub).trans
+    ((Multiset.toFinset_card_le _).trans (Polynomial.card_roots' p))
+  rw [Finset.card_image_of_injective _ Subtype.val_injective,
+    Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ,
+    ← Nat.card_eq_fintype_card, hcardCol] at hc
+  rw [hcardCol, Polynomial.degree_eq_natDegree hp0] at hp
+  exact absurd (by exact_mod_cast hp : p.natDegree < 2) (by omega)
 
 end CslibFrontierTests.PCPReedSolomonRandomCheck
