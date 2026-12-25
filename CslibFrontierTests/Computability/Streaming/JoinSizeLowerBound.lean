@@ -21,7 +21,9 @@ import Mathlib.Tactic.NormNum
 Concrete, non-vacuous client instantiations of the headline streaming space lower bounds
 (with exact-history `PMF.pure` solvers, a two-sided `joinSketchRandom` vs.
 `joinSize_inv_sq_space_lower_bound` witness, boundary `ε = 0` and `n < k` checks, a multi-seed
-`s = 1` witness, and `MisraGries.spaceLE_misraGries` witnesses).
+`s = 1` witness, `MisraGries.spaceLE_misraGries` simultaneous and for-each union-bound witnesses,
+and a `k = 1, n = 64, b = 2` negative witness separating for-each `1 / 3` from simultaneous
+point-query lower bounds).
 -/
 
 public section
@@ -323,6 +325,113 @@ example :
   push_cast at h
   have hb5 : (5 : ℝ) ≤ (b : ℝ) := by linarith
   exact_mod_cast hb5
+
+-- Positive witness for the union-bound corollary
+-- `heavyHitters_pointQuery_forEach_randomized_space_lower_bound` on `Fin 64` (`k = 2`), and
+-- negative/boundary witness (`k = 1`, `n = 64`, `b = 2`) showing that the weaker per-query
+-- (for-each) `1 / 3` guarantee does NOT imply the `k * log₂ (n / (4 * k)) - 1 ≤ b` bound under
+-- public-coin `Cslib.Streaming.Randomized`.
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 64) (Fin 64 → ℝ)),
+      (∀ a : Fin 64, μ.Solves (1 / (3 * (64 : ℝ))) (fun s est =>
+        |est a - (s.count a : ℝ)| ≤ (s.length : ℝ) / (2 * (2 : ℝ) + 1)) 2) ∧
+      μ.SpaceLE 2 32 ∧
+      ∀ b, μ.SpaceLE 2 b → 5 ≤ b := by
+  let A : Algorithm (Multiset (Fin 64)) (Fin 64) (Fin 64 → ℝ) :=
+    (misraGries 4).reduce [] id fun f a => (f a : ℝ)
+  let μ : Randomized (Multiset (Fin 64)) (Fin 64) (Fin 64 → ℝ) := PMF.pure A
+  have hsol : ∀ a : Fin 64, μ.Solves (1 / (3 * (64 : ℝ))) (fun s est =>
+      |est a - (s.count a : ℝ)| ≤ (s.length : ℝ) / (2 * (2 : ℝ) + 1)) 2 := fun a => by
+    refine (Randomized.solves_pure A fun s _ => ?_).mono (by norm_num) le_rfl
+    simp only [A, Algorithm.run_reduce, List.nil_append, List.map_id]
+    have hle : ((misraGries 4).run s a : ℝ) ≤ (s.count a : ℝ) := by
+      exact_mod_cast MisraGries.run_le_count (k := 4) s a
+    have hlo := MisraGries.count_sub_div_le_run (k := 4) s a
+    rw [abs_of_nonpos (by linarith), neg_sub]
+    norm_num at hlo ⊢
+    linarith
+  have hsp : μ.SpaceLE 2 32 := Randomized.spaceLE_pure (Algorithm.SpaceLE.reduce []
+    (MisraGries.spaceLE_misraGries (by
+      simp only [Fintype.card_fin]
+      norm_num)) id _)
+  refine ⟨Multiset (Fin 64), μ, hsol, hsp, fun b hb => ?_⟩
+  have h := heavyHitters_pointQuery_forEach_randomized_space_lower_bound (n := 64) (k := 2)
+    (by decide) (by decide) μ hsol hb
+  rw [show ((64 : ℕ) : ℝ) / (4 * ((2 : ℕ) : ℝ)) = (2 : ℝ) ^ (3 : ℕ) by norm_num,
+    Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one] at h
+  push_cast at h
+  have hb5 : (5 : ℝ) ≤ (b : ℝ) := by linarith
+  exact_mod_cast hb5
+
+-- Negative/boundary witness (`k = 1`, `n = 64`, `b = 2`): uniform hashing into `Fin 3` gives a
+-- public-coin `2`-bit streaming algorithm satisfying the per-query (for-each) `1 / 3` additive
+-- point-query guarantee on streams of length at most `1`, while the simultaneous lower bound
+-- `1 * log₂ (64 / 4) - 1 = 3 > 2` fails.
+example :
+    ∃ (σ : Type) (μ : Randomized σ (Fin 64) (Fin 64 → ℝ)),
+      (∀ a : Fin 64, μ.Solves (1 / 3) (fun s est =>
+        |est a - (s.count a : ℝ)| ≤ (s.length : ℝ) / (2 * (1 : ℝ) + 1)) 1) ∧
+      μ.SpaceLE 1 2 ∧
+      ¬ ((1 : ℝ) * Real.logb 2 ((64 : ℝ) / (4 * (1 : ℝ))) - 1 ≤ (2 : ℝ)) := by
+  classical
+  let alg (ω : Fin 64 → Fin 3) : Algorithm (Option (Fin 3)) (Fin 64) (Fin 64 → ℝ) :=
+    { init := none, update := fun _ x => some (ω x),
+      output := fun st a => match st with | none => 0 | some c => if ω a = c then 1 else 0 }
+  let μ : Randomized (Option (Fin 3)) (Fin 64) (Fin 64 → ℝ) :=
+    (Cslib.Probability.PMF.uniformOfFintype (Fin 64 → Fin 3)).map alg
+  refine ⟨Option (Fin 3), μ, ?_, ?_, ?_⟩
+  · intro a s hs
+    rw [Randomized.errorProb_map_uniformOfFintype]
+    rcases s with _ | ⟨x, _ | ⟨_, _⟩⟩
+    · rw [Finset.filter_eq_empty_iff.mpr fun ω _ => not_not.mpr (by
+          simp only [alg, Algorithm.run, Algorithm.state, Algorithm.stateFrom_nil, List.count_nil,
+            List.length_nil, Nat.cast_zero, sub_self, abs_zero, zero_div, le_refl]),
+        Finset.dens_empty]
+      norm_num
+    · by_cases hax : a = x
+      · subst hax
+        rw [Finset.filter_eq_empty_iff.mpr fun ω _ => not_not.mpr (by
+            simp only [alg, Algorithm.run, Algorithm.state, Algorithm.stateFrom_cons,
+              Algorithm.stateFrom_nil, ↓reduceIte, List.count_cons_self, List.count_nil,
+              List.length_singleton, Nat.cast_one]
+            norm_num), Finset.dens_empty]
+        norm_num
+      · have hxa : x ≠ a := Ne.symm hax
+        let g : ({b : Fin 64 // b ≠ a} → Fin 3) → (Fin 64 → Fin 3) :=
+          fun f b => if h : b = a then f ⟨x, hxa⟩ else f ⟨b, h⟩
+        have himg : Finset.univ.image g = Finset.univ.filter (fun ω : Fin 64 → Fin 3 =>
+            ¬ |(alg ω).run [x] a - (([x].count a : ℕ) : ℝ)| ≤
+              (([x].length : ℕ) : ℝ) / (2 * (1 : ℝ) + 1)) := by
+          ext ω
+          simp only [Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_filter, alg,
+            Algorithm.run, Algorithm.state, Algorithm.stateFrom_cons, Algorithm.stateFrom_nil,
+            List.count_cons, beq_iff_eq, hxa, ↓reduceIte, List.count_nil, add_zero,
+            List.length_singleton, Nat.cast_zero, Nat.cast_one, sub_zero]
+          refine ⟨fun ⟨f, hf⟩ => hf ▸ by
+              simp only [g, dite_eq_left rfl, dite_eq_right hxa, ↓reduceIte]
+              norm_num,
+            fun hω => ⟨fun b => ω b.val, funext fun b => ?_⟩⟩
+          by_cases hb : b = a
+          · simp only [g, dite_eq_left hb]
+            by_contra hne
+            simp only [hb ▸ Ne.symm hne, ↓reduceIte] at hω
+            exact hω (by norm_num)
+          · simp only [g, dite_eq_right hb]
+        rw [← himg, Finset.nnratCast_dens, Finset.card_image_of_injective _ (fun _ _ h =>
+            funext fun ⟨b, hb⟩ => by simpa only [g, dite_eq_right hb] using congrFun h b),
+          Finset.card_univ, Fintype.card_fun, Fintype.card_fun, Fintype.card_subtype_compl,
+          Fintype.card_fin, Fintype.card_fin, Fintype.card_unique]
+        norm_num
+    · simp only [List.length_cons] at hs
+      omega
+  · intro A hA
+    rcases (PMF.support_map .. ▸ hA) with ⟨ω, _, rfl⟩
+    let e := Fintype.equivOfCardEq (show Fintype.card (Option (Fin 3)) =
+      Fintype.card (Cslib.BitString 2) by simp [Fintype.card_fin, Fintype.card_bool])
+    exact ⟨e, fun _ _ _ _ h => e.injective h⟩
+  · rw [show (64 : ℝ) / (4 * (1 : ℝ)) = (2 : ℝ) ^ (4 : ℕ) by norm_num,
+      Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
+    norm_num
 
 private def taggedDistinctAlg (flag : Bool) : Algorithm (Bool × List (Fin 256)) (Fin 256) ℝ :=
   { init := (flag, [])
