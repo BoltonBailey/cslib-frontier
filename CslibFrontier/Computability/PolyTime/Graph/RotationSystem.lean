@@ -97,7 +97,7 @@ private theorem componentBool_polyTime {α : Type} {enc : α ↪ List Bool}
 attribute [local fun_prop] componentBool_polyTime
 
 private theorem reverseIndex_polyTime : ComputableInPolyTime reverseIndex encNat encNat := by
-  polytime [reverseIndex]
+  polytime [reverseIndex, ForMathlib.Nat.pairSwap]
 
 attribute [local fun_prop] reverseIndex_polyTime
 

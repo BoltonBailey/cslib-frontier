@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Foundations.Data.Nat.PairSwap
 public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -356,12 +357,12 @@ theorem componentBool_eq_true_iff {G : Graph} {root v : ℕ} (hr : root ∈ G.ve
         (G.vertices.length - p.length)
 
 /-- Reverse a dart's endpoint bit without inspecting vertex labels. -/
-@[expose] def reverseIndex (i : ℕ) : ℕ := if i % 2 = 0 then i + 1 else i - 1
+@[expose] def reverseIndex (i : ℕ) : ℕ := ForMathlib.Nat.pairSwap i
 
 /-- Binary reversal agrees with reversal of the existing indexed dart. -/
 theorem reverseIndex_index {G : Graph} (d : Dart G) : reverseIndex d.index = d.reverse.index := by
   rcases d with ⟨i, b⟩
-  cases b <;> simp [reverseIndex, Dart.index, Dart.reverse]
+  cases b <;> simp [reverseIndex, ForMathlib.Nat.pairSwap, Dart.index, Dart.reverse]
 
 /-- The face successor table: reverse the edge, then look up the inverse rotation.
 `idxOf` returns the table length on failure, making this total on malformed certificates. -/

@@ -508,13 +508,13 @@ private theorem realizes_maxP : Realizes .exact (fun q : ℕ × ℕ => maxP q.1 
   realize
   all_goals grind [Fits]
 
-private theorem realizes_leP : Realizes .exact (fun q : ℕ × ℕ => leP q.1 q.2)
+theorem realizes_leP : Realizes .exact (fun q : ℕ × ℕ => leP q.1 q.2)
     WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 4) (fun _ _ => 0) := by
   unfold leP cle
   realize
   all_goals grind [Fits]
 
-private theorem realizes_addP : Realizes .exact (fun q : ℕ × ℕ × ℕ => addP q.1 q.2.1 q.2.2)
+theorem realizes_addP : Realizes .exact (fun ((c, a, b) : ℕ × ℕ × ℕ) => addP c a b)
     WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 4) (fun _ _ => 0) := by
   unfold addP
   realize [signedAddProg_realizes] with hv

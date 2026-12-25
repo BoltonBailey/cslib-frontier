@@ -64,8 +64,8 @@ These results are the correctness part of [PlankenDeWeerdtYorkeSmith2010], Theor
 that exactly the ends of changed entries are visited completely, besides `a`.
 
 * **Running time.** The source bounds the time in two ways: by the number of edges of the chordal
-  graph, and by the number of ends of changed entries times the greatest degree. Nothing is claimed
-  about this here.
+  graph, and by the number of ends of changed entries times the greatest degree. These bounds are
+  proved for a program in `CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening`.
 * **The vertex `a`.** The source counts `a` among the ends of changed entries. If the bound does not
   change, there are none, but `a` is still visited in full. If the bound would go up, the algorithm
   returns `D` before any visit, and `localRun` describes a search that is not made.

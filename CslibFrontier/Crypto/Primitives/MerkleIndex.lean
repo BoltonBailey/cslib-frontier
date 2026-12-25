@@ -7,6 +7,7 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Nat.PairSwap
 public import CslibFrontier.Init
 
 /-!
@@ -26,16 +27,15 @@ namespace Cslib.Crypto
 
 /-- The position of the sibling of node `p` within its level. -/
 @[expose] def merkleSibling (p : ℕ) : ℕ :=
-  if p % 2 = 0 then p + 1 else p - 1
+  ForMathlib.Nat.pairSwap p
 
 /-- Sibling horizontal index remains strictly below `2 ^ (h - l)` whenever `l < h`. -/
 theorem merkleSibling_lt {h l pos : ℕ} (hl : l < h) (hpos : pos < 2 ^ (h - l)) :
     merkleSibling pos < 2 ^ (h - l) := by
-  have hsub : h - l = (h - l - 1) + 1 := by omega
   have heven : 2 ^ (h - l) = 2 * 2 ^ (h - l - 1) := by
-    conv_lhs => rw [hsub]
-    rw [Nat.pow_succ, Nat.mul_comm]
-  by_cases hp : pos % 2 = 0 <;> simp only [merkleSibling, hp, ↓reduceIte] <;> omega
+    rw [← Nat.pow_succ', Nat.succ_eq_add_one, Nat.sub_add_cancel (Nat.sub_pos_of_lt hl)]
+  rw [heven] at hpos ⊢
+  exact ForMathlib.Nat.pairSwap_lt_two_mul hpos
 
 /-- Dividing a leaf index `q < 2 ^ h` by `2 ^ l` yields an index `< 2 ^ (h - l)`. -/
 theorem div_two_pow_lt {h l q : ℕ} (hq : q < 2 ^ h) : q / 2 ^ l < 2 ^ (h - l) := by
@@ -76,11 +76,11 @@ theorem merkle_parity_step {α : Type*} {h l : ℕ} (hl : l < h) {idx : ℕ} (hi
   by_cases heven : (idx / 2 ^ l) % 2 = 0
   · have hlEq : idx / 2 ^ l = 2 * (idx / 2 ^ (l + 1)) := by omega
     have hrEq : merkleSibling (idx / 2 ^ l) = 2 * (idx / 2 ^ (l + 1)) + 1 := by
-      simp only [merkleSibling, heven, ↓reduceIte]; omega
+      simp only [merkleSibling, ForMathlib.Nat.pairSwap, heven, ↓reduceIte]; omega
     simp only [heven, ↓reduceIte]
     rw [hcongr hlEq, hcongr hrEq]
   · have hlEq : merkleSibling (idx / 2 ^ l) = 2 * (idx / 2 ^ (l + 1)) := by
-      simp only [merkleSibling, heven, ↓reduceIte]; omega
+      simp only [merkleSibling, ForMathlib.Nat.pairSwap, heven, ↓reduceIte]; omega
     have hrEq : idx / 2 ^ l = 2 * (idx / 2 ^ (l + 1)) + 1 := by omega
     simp only [heven, ↓reduceIte]
     rw [hcongr hlEq, hcongr hrEq]

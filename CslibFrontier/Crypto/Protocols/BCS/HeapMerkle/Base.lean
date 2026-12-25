@@ -352,7 +352,7 @@ private theorem heapSiblingsFrom_walk {D : Type} {hash2 : D → D → D} {toBits
     rcases Nat.mod_two_eq_zero_or_one k with hev | hodd
     · have hkeq : k = 2 * (k / 2) := by omega
       have hsib : merkleSibling k = 2 * (k / 2) + 1 := by
-        unfold merkleSibling
+        unfold merkleSibling ForMathlib.Nat.pairSwap
         split <;> omega
       have hactP := hpar (k / 2) hp1 hpn (Or.inl (hkeq ▸ hact))
       obtain ⟨hpeq, hvl, hvr⟩ := hhash (k / 2) hp1 hpn hactP
@@ -366,7 +366,7 @@ private theorem heapSiblingsFrom_walk {D : Type} {hash2 : D → D → D} {toBits
       rw [hnode _ _ hvl hvr, ← hpeq, ihR]
     · have hkeq : k = 2 * (k / 2) + 1 := by omega
       have hsib : merkleSibling k = 2 * (k / 2) := by
-        unfold merkleSibling
+        unfold merkleSibling ForMathlib.Nat.pairSwap
         split <;> omega
       have hactP := hpar (k / 2) hp1 hpn (Or.inr (hkeq ▸ hact))
       obtain ⟨hpeq, hvl, hvr⟩ := hhash (k / 2) hp1 hpn hactP

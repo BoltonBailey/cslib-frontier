@@ -54,9 +54,11 @@ For a chordal graph `Γ`, a partially path-consistent `D` and an edge from `a` t
 
 These results are the correctness part of [PlankenDeWeerdtYorkeSmith2010], Theorem 3.
 
-* **Running time.** The source bounds the time and space by the number of edges. Nothing is claimed
-  about this here, and the search used here is not the linear-time implementation. The variant of
-  Theorem 5, which only passes on distances from ends of changed entries, is in
+* **Running time.** The source bounds the time and space by the number of edges. Neither is claimed
+  here, and the search used here is not the linear-time implementation. A program for the improved
+  algorithm, which has the same result, has this time bound: see
+  `CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening`. The variant of Theorem
+  5, which only passes on distances from ends of changed entries, is in
   `LocalIncrementalPathConsistency`.
 * **Lemma 2.** The source says that when a vertex other than `a` is visited, its two stored values
   are its distance to `a` and its distance from `b`. This is true for the distance to `a`. The

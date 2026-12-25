@@ -222,7 +222,7 @@ theorem length_of_mem_merklePath {ℓ : ℕ} (hlen : ∀ x, (H k x).length = ℓ
   have hsib : merkleSibling (i / 2 ^ t) < (merkleLevel H k leaves t).length := by
     rw [length_merkleLevel, Nat.pow_div ht.le Nat.zero_lt_two, ← hdt, pow_succ']
     generalize i / 2 ^ t = p, 2 ^ (d - t - 1) = f at hpos ⊢
-    unfold merkleSibling
+    unfold merkleSibling ForMathlib.Nat.pairSwap
     split <;> omega
   rw [List.getD_eq_getElem _ _ hsib]
   exact length_of_mem_merkleLevel hlen (List.getElem_mem hsib)

@@ -383,7 +383,7 @@ theorem directNode_eq_copathNode_lcaLevel {h : ℕ} {ℓ₁ ℓ₂ : LeafIndex h
   have hdiv : (ℓ₁.val / 2 ^ lcaLevel ℓ₁ ℓ₂) / 2 = (ℓ₂.val / 2 ^ lcaLevel ℓ₁ ℓ₂) / 2 := by
     simpa [Nat.div_div_eq_div_mul, Nat.pow_succ] using hgt _ (Nat.lt_succ_self _) hlt
   refine NodePos.ext rfl ?_
-  simp only [directNode_offset, copathNode_offset, merkleSibling]
+  simp only [directNode_offset, copathNode_offset, merkleSibling, ForMathlib.Nat.pairSwap]
   generalize ℓ₁.val / 2 ^ lcaLevel ℓ₁ ℓ₂ = a at hdiv hneq ⊢
   generalize ℓ₂.val / 2 ^ lcaLevel ℓ₁ ℓ₂ = b at hdiv hneq ⊢
   split_ifs <;> omega
@@ -640,7 +640,7 @@ theorem applyUpdatePathPublic_directNode (tree : PublicRatchetTree h PK)
 private theorem copathNode_ne_directNode (sender : LeafIndex h) (k : ℕ) (hk : k < h) :
     copathNode sender k hk ≠ directNode sender k (Nat.le_of_lt hk) := fun heq => by
   have hoff := congrArg NodePos.offset heq
-  simp only [copathNode_offset, directNode_offset, merkleSibling] at hoff
+  simp only [copathNode_offset, directNode_offset, merkleSibling, ForMathlib.Nat.pairSwap] at hoff
   split_ifs at hoff <;> omega
 
 /-- `applyUpdatePathPublic` leaves every node on `upd.sender`'s copath unchanged. -/
@@ -1120,7 +1120,8 @@ private theorem directNode_eq_copathNode_iff {sender member : LeafIndex h}
     have hpar : directNode sender (j + 1) hlt = directNode member (j + 1) hlt := by
       refine NodePos.ext rfl ?_
       have hoff := congrArg NodePos.offset heq
-      simp only [directNode_offset, copathNode_offset, merkleSibling] at hoff ⊢
+      simp only [directNode_offset, copathNode_offset, merkleSibling,
+        ForMathlib.Nat.pairSwap] at hoff ⊢
       rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul, hoff]
       generalize sender.val / 2 ^ j = a
       split_ifs <;> omega

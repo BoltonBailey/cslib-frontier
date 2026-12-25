@@ -272,10 +272,11 @@ private theorem hash_head_merkleInputs_take (leaves : List (List Bool)) {i : ℕ
       exact Nat.div_lt_div_of_lt_of_dvd (pow_dvd_pow 2 (by omega)) hi
     rw [getD_merkleParents hq, pow_succ, ← Nat.div_div_eq_div_mul]
     rcases Nat.mod_two_eq_zero_or_one (i / 2 ^ j) with hp | hp
-    · simp only [hp, ↓reduceIte, merkleSibling, show 2 * (i / 2 ^ j / 2) = i / 2 ^ j by omega]
+    · simp only [hp, ↓reduceIte, merkleSibling, ForMathlib.Nat.pairSwap,
+        show 2 * (i / 2 ^ j / 2) = i / 2 ^ j by omega]
     · rw [show 2 * (i / 2 ^ j / 2) + 1 = i / 2 ^ j by omega,
         show 2 * (i / 2 ^ j / 2) = i / 2 ^ j - 1 by omega]
-      simp only [hp, one_ne_zero, ↓reduceIte, merkleSibling]
+      simp only [hp, one_ne_zero, ↓reduceIte, merkleSibling, ForMathlib.Nat.pairSwap]
 
 /-- **Correctness**: opening leaf `i` with its authentication path recomputes the root. -/
 theorem merkleRootOfPath_merklePath (leaves : List (List Bool)) {i : ℕ}
@@ -520,7 +521,7 @@ private theorem computableInPolyTime_merklePath_struct
     (par := fun p : MerklePathIn => p.key) (count := fun p => Nat.clog 2 p.leaves.length)
     (init := fun p => (⟨merkleLeafLevel H p.key p.leaves, p.idx, []⟩ : MerklePathState))
     (step := merklePathStepStruct H) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt [merklePathStepStruct, merkleSibling])
+    (by realize_ppt [merklePathStepStruct, merkleSibling, ForMathlib.Nat.pairSwap])
     (fun p j state => LevelInv p.key p.leaves.length state.level ∧ state.pos ≤ p.idx ∧
       (∀ y ∈ state.path, y.length ≤ p.key.length) ∧ state.path.length ≤ j)
     (fun p => ⟨levelInv_merkleLeafLevel hlen p.key p.leaves, le_rfl, by simp, by simp⟩)

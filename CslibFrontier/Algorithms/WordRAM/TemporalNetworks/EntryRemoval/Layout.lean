@@ -362,6 +362,13 @@ theorem rd {Q : α → Memory.State → Prop} {a v c : ℕ} {k : ℕ → Memory.
     HT w s (Memory.read a >>= k) c Q :=
   (Memory.FramedTriple.read_bind ha (hv ▸ h)).mono (by omega) fun _ _ => id
 
+/-- A write that can be anywhere. -/
+theorem wr {Q : α → Memory.State → Prop} {a v c : ℕ} {k : Unit → Memory.Prog α}
+    (ha : a < s.frontier) (hv : Fits w v)
+    (h : HT w ⟨Function.update s.mem a v, s.frontier⟩ (k ()) (c - 1) Q) (hc : 1 ≤ c := by omega) :
+    HT w s (Memory.write a v >>= k) c Q :=
+  (Memory.FramedTriple.write_bind_of_mem ha hv trivial h).mono (by omega) fun _ _ => id
+
 theorem cl {p : Memory.Prog β} {k : β → Memory.Prog α} {c₁ c : ℕ} {Q₁ : β → Memory.State → Prop}
     {Q : α → Memory.State → Prop} (hp : HT w s p c₁ Q₁)
     (hk : ∀ b t, Q₁ b t → HT w t (k b) (c - c₁) Q) (hc : c₁ ≤ c := by omega) :

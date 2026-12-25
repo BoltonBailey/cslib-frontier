@@ -1959,7 +1959,8 @@ private theorem reconstruct_commit_tree_and_upd {m n : ℕ}
       t0.node (copathNode sender k hk) :=
     hbase _ fun h => by
       have hoff := congrArg NodePos.offset h
-      simp only [copathNode_offset, copathNode_level, directNode_offset, merkleSibling] at hoff
+      simp only [copathNode_offset, copathNode_level, directNode_offset, merkleSibling,
+        ForMathlib.Nat.pairSwap] at hoff
       split_ifs at hoff <;> omega
   have hcop : ∀ k (hk : k < m),
       ∃ pk, (base.node (copathNode sender k hk)).publicKey = some pk := fun k hk =>
