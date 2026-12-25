@@ -28,7 +28,7 @@ import CslibFrontier.Probability.Product.Split
 
 Prefix-hybrid games, eager child-function tables, adaptive first-use child-channel routing, and
 distribution-level equivalence laws for the word-cascade security proof of [BonehShoup2023],
-v0.6, Sections 4.6.1 (printed pp. 152–154) and 6.4.2 (printed pp. 229–230).
+v0.6, Sections 4.6.1 (printed pp. 151-154) and 6.4.2 (printed pp. 229-230).
 
 ## Main definitions
 
@@ -60,8 +60,8 @@ v0.6, Sections 4.6.1 (printed pp. 152–154) and 6.4.2 (printed pp. 229–230).
 
 ## References
 
-* [BonehShoup2023], v0.6, Section 4.6.1 (printed pp. 152–154) and Section 6.4.2
-  (printed pp. 229–230).
+* [BonehShoup2023], v0.6, Section 4.6.1 (printed pp. 151-154) and Section 6.4.2
+  (printed pp. 229-230).
 -/
 
 public section

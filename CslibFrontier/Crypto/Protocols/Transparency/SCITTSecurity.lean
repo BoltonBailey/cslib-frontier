@@ -81,7 +81,8 @@ collision resistance (`Cslib.Crypto.CollisionResistantForOn`):
   Trustworthy and Transparent Digital Supply Chains* / *COSE Receipts* (IETF SCITT / RFC 9942,
   locator not verified).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 8.1.1 (Attack Game 8.1 and Definitions 8.1–8.2).
+  Version 0.6][BonehShoup2023], Sections 8.1-8.1.1 (Attack Game 8.1 and Definitions 8.1-8.2,
+  printed pp. 290-291).
 -/
 
 public section

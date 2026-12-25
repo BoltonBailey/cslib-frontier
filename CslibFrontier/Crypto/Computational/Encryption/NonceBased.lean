@@ -56,7 +56,8 @@ Nonce-based counter mode, Theorem 5.6, and the unscaled-nonce counter-overlap se
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 5.5 (printed pp. 201–202) and Section 9.5 (printed pp. 378–379).
+  Section 5.5 (printed pp. 201-204; syntax and Attack Game 5.3 on pp. 201-202) and Section 9.5
+  (printed pp. 377-379; Definitions 9.7-9.9 and Attack Game 9.3 on pp. 378-379).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
   Section 5.2.1 (Definition 5.4, pp. 152–153).
 -/

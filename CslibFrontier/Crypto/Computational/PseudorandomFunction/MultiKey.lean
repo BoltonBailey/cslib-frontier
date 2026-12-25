@@ -98,7 +98,7 @@ exact factor `count n` of the exercise), while `advantage_prfPolyMulti_le_sum` a
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
   Exercise 4.26 (printed pp. 174–175), parallel composition of a PRF; Section 4.6.1
-  (printed pp. 152–154) and Section 6.4.2 (printed pp. 229–230) for the cascade hybrid step; and
+  (printed pp. 151-154) and Section 6.4.2 (printed pp. 229-230) for the cascade hybrid step; and
   Theorem 4.9 (pp. 144–145) for the Feistel round keys.
 -/
 

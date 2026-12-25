@@ -60,7 +60,8 @@ Deterministic nonce-based counter mode ([BonehShoup2023], Section 5.5.2, pp. 203
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 5.4.2 (pp. 189–192), Section 5.5 (p. 202), and Section 5.5.2 (pp. 203–204).
+  Section 5.4.2 (pp. 189-194), Section 5.5 (Attack Game 5.3 and Definition 5.3, p. 202), and
+  Section 5.5.2 (pp. 203-204).
 -/
 
 public section

@@ -53,7 +53,7 @@ Differences from the book:
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Definition 2.9 (p. 30), Section 8.1.1 (p. 290), Section 15.5.2 (pp. 630–633) and
+  Definition 2.9 (p. 30), Section 8.1.1 (p. 290), Section 15.5.2 (pp. 629-633) and
   Exercise 15.11(c) (p. 675).
 -/
 

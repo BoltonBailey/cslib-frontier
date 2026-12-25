@@ -94,7 +94,8 @@ This module stacks directly on `CslibFrontier.Crypto.Protocols.TLog.MerkleLog` a
 * [B. Laurie, A. Langley, E. Kasper, *Certificate Transparency*, RFC 6962][RFC6962],
   Sections 2.1.1 and 2.1.2.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 8.1.1 (Attack Game 8.1 and Definitions 8.1–8.2).
+  Version 0.6][BonehShoup2023], Sections 8.1-8.1.1 (Attack Game 8.1 and Definitions 8.1-8.2,
+  printed pp. 290-291).
 -/
 
 public section
