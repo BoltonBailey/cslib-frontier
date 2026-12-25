@@ -14,7 +14,6 @@ public import CslibFrontier.Crypto.Protocols.FNPPSI.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.ZMod.Multiples
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
@@ -809,7 +808,7 @@ lifts concrete `WithinDCRControl` security relative to `setup` to any key genera
 public-key marginal is within `εKey n` statistical distance of
 `(setup n).map (fun d => encNat d.modulus)`, existentially hoisting overheads
 `(ovC, ovG, kGlue, sGlue, c, d)` outside `keyGen`, `setup`, `εKey`, `εDCR`, and all DCR
-hypotheses via `Paillier.exists_withinControlProfile_dcrDistinguisher` and
+hypotheses via `Paillier.indcpaControlWithin_of_closeTo` and
 `fnpWordClient_indcpaControlWithin_of_paillier`. -/
 theorem fnpWordClient_indcpaControlWithin_of_closeTo {nX : ℕ → ℕ}
     (hnX : ComputableInPolyTime nX encUnary encUnary) :
@@ -832,21 +831,9 @@ theorem fnpWordClient_indcpaControlWithin_of_closeTo {nX : ℕ → ℕ}
               ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩) +
               (2 * εKey n + 10 / 2 ^ n)) := by
   obtain ⟨ovC, ovG, hpaillier⟩ := fnpWordClient_indcpaControlWithin_of_paillier hnX
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := Paillier.exists_withinControlProfile_dcrDistinguisher
-  refine ⟨ovC, ovG, kGlue, sGlue, c, d, fun {keyGen setup εKey εDCR} hclose hsize hDCR => ?_⟩
-  have hCPA : Game.IndistinguishableWithin
-      (fun D n => ProbComp.eval (gameOn Paillier.validMessages keyGen Paillier.encrypt D false n))
-      (fun D n => ProbComp.eval (gameOn Paillier.validMessages keyGen Paillier.encrypt D true n))
-      (WithinStageControl encNat)
-      fun n B => 2 * εDCR n (twoStageWrapperControlProfile kGlue sGlue c d B) +
-        (2 * εKey n + 10 / 2 ^ n) := by
-    intro n B adversary hA
-    refine (Paillier.advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary).trans ?_
-    dsimp only
-    rw [two_mul (εDCR n _)]
-    exact add_le_add (add_le_add (hDCR n _ _ (htime n adversary B false hA))
-      (hDCR n _ _ (htime n adversary B true hA))) le_rfl
-  exact hpaillier hCPA
+  obtain ⟨kGlue, sGlue, c, d, -, -, hcloseTo⟩ := Paillier.indcpaControlWithin_of_closeTo
+  exact ⟨ovC, ovG, kGlue, sGlue, c, d, fun hclose hsize hDCR =>
+    hpaillier (hcloseTo hclose hsize hDCR)⟩
 
 /-- **Finite-control concrete `(k, s, t, ε)` transfer for standard-model, semi-honest,
 single-challenge client-message-only privacy** (`fnpWordClientMsg`, `Paillier.keyGen gen`) under
@@ -869,18 +856,10 @@ theorem fnpWordClient_indcpaControlWithin_paillier {nX : ℕ → ℕ}
           fun n B => fnpConcreteClientError (nX n)
             (εDCR n (twoStageWrapperControlProfile kGlue sGlue c d
               ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩)) n := by
-  obtain ⟨ovC, ovG, kGlue, sGlue, c, d, hof⟩ := fnpWordClient_indcpaControlWithin_of_closeTo hnX
-  refine ⟨ovC, ovG, kGlue, sGlue, c, d, fun {gen εDCR} hsize hDCR => ?_⟩
-  have hclose : ∀ n, Probability.CloseTo
-      ((ProbComp.eval (Paillier.keyGen gen n)).map Prod.fst)
-      ((ProbComp.eval (gen n)).map fun desc => encNat desc.modulus) 0 := fun n => by
-    have hmap : (ProbComp.eval (Paillier.keyGen gen n)).map Prod.fst =
-        (ProbComp.eval (gen n)).map fun desc => encNat desc.modulus := by
-      simp only [Paillier.keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-        PMF.pure_map]
-      exact PMF.bind_pure_comp _ _
-    exact hmap.symm ▸ Probability.CloseTo.refl _
-  simpa only [mul_zero, zero_add, fnpConcreteClientError] using hof hclose hsize hDCR
+  obtain ⟨ovC, ovG, hpaillier⟩ := fnpWordClient_indcpaControlWithin_of_paillier hnX
+  obtain ⟨kGlue, sGlue, c, d, -, -, hpaillierDCR⟩ := Paillier.indcpaControlWithin_paillier
+  exact ⟨ovC, ovG, kGlue, sGlue, c, d, fun hsize hDCR => by
+    simpa only [fnpConcreteClientError] using hpaillier (hpaillierDCR hsize hDCR)⟩
 
 /-- **Step toward finite-control concrete `(k, s, t, ε)` standard-model, semi-honest,
 single-challenge client-message-only privacy for native Paillier** (`Paillier.nativeKeyGen`;
@@ -904,14 +883,10 @@ theorem fnpWordClient_indcpaControlWithin_nativePaillier {nX : ℕ → ℕ}
           fun n B => fnpNativeConcreteClientError (nX n)
             (εDCR n (twoStageWrapperControlProfile kGlue sGlue c d
               ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩)) n := by
-  obtain ⟨ovC, ovG, kGlue, sGlue, c, d, hof⟩ := fnpWordClient_indcpaControlWithin_of_closeTo hnX
-  refine ⟨ovC, ovG, kGlue, sGlue, c, d, fun {εDCR} hDCR => ?_⟩
-  have h := hof Paillier.closeTo_nativeKeyGen_idealKeyGen
-    Paillier.mem_support_balancedModulusSetup_size hDCR
-  convert h using 4
-  dsimp only [fnpNativeConcreteClientError, Paillier.nativeModulusErr]
-  push_cast
-  ring
+  obtain ⟨ovC, ovG, hpaillier⟩ := fnpWordClient_indcpaControlWithin_of_paillier hnX
+  obtain ⟨kGlue, sGlue, c, d, -, -, hnative⟩ := Paillier.indcpaControlWithin_nativePaillier
+  exact ⟨ovC, ovG, kGlue, sGlue, c, d, fun hDCR => by
+    simpa only [fnpNativeConcreteClientError] using hpaillier (hnative hDCR)⟩
 
 /-- **Conditional concrete-to-asymptotic step for standard-model, semi-honest, single-challenge
 client-message-only privacy** (`Encryption.INDCPAOn`, `#5293`): assuming concrete finite-control

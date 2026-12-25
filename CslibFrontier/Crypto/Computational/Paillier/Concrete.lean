@@ -50,7 +50,9 @@ strict-PPT asymptotic security (`dcr_of_controlWithin`, `indcpaOn_paillier_of_co
   `Cslib.Crypto.Paillier.indcpaControlWithin_upTo_paillier`,
   `Cslib.Crypto.Paillier.indcpaControlWithin_nativePaillier`: finite-control concrete IND-CPA
   transfers from concrete DCR for arbitrary close-to-`Desc` key generators, `keyGen gen`, and
-  `nativeKeyGen` (step against conditioned `balancedModulusSetup`, `#5293`).
+  `nativeKeyGen` (step against conditioned `balancedModulusSetup`, `#5293`), with reduction
+  overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) hoisted outside setup, key-generator,
+  length-bound, and error parameters.
 * `Cslib.Crypto.Paillier.dcr_of_controlWithin`,
   `Cslib.Crypto.Paillier.indcpaOn_paillier_of_controlWithin`: asymptotic recovery of `DCR` and
   `Encryption.INDCPAOn` when the concrete DCR error surface is negligible on polynomial step
@@ -149,26 +151,31 @@ private theorem map_fst_eval_keyGen {gen : ℕ → ProbComp Desc} (n : ℕ) :
 
 /-- Step toward finite-control concrete `(k, s, t, ε)` IND-CPA security for Paillier via `CloseTo`
 (after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified; tracked in
-`#5293`): lifts concrete `WithinDCRControl` security relative to `setup` to any key generator whose
-public-key marginal is within `εKey n` statistical distance of
-`(setup n).map (fun d => encNat d.modulus)`. -/
-theorem indcpaControlWithin_of_closeTo
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)} {setup : ℕ → PMF Desc}
-    {εKey : ℕ → ℝ≥0} {εDCR : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hclose : ∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
-      ((setup n).map fun d => encNat d.modulus) (εKey n))
-    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hDCR : Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
-      WithinDCRControl εDCR) :
-    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary false n))
-      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary true n))
-      (WithinStageControl encNat)
-      fun n B => 2 * εDCR n (twoStageWrapperControlProfile kGlue sGlue c d B) +
-        (2 * εKey n + 10 / 2 ^ n) := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
-    (advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary).trans ?_⟩
+`#5293`): there exist reduction overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`), hoisted
+outside `keyGen`, `setup`, `εKey`, `εDCR`, and the adversary, lifting concrete `WithinDCRControl`
+security relative to `setup` to any key generator whose public-key marginal is within `εKey n`
+statistical distance of `(setup n).map (fun desc => encNat desc.modulus)`. -/
+theorem indcpaControlWithin_of_closeTo :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {keyGen : ℕ → ProbComp (List Bool × List Bool)} {setup : ℕ → PMF Desc}
+        {εKey : ℕ → ℝ≥0} {εDCR : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        (∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
+          ((setup n).map fun desc => encNat desc.modulus) (εKey n)) →
+        (∀ n, ∀ desc ∈ (setup n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
+        Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
+          WithinDCRControl εDCR →
+        Game.IndistinguishableWithin
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages keyGen encrypt adversary false n))
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages keyGen encrypt adversary true n))
+          (WithinStageControl encNat)
+          fun n B => 2 * εDCR n (twoStageWrapperControlProfile kGlue sGlue c d B) +
+            (2 * εKey n + 10 / 2 ^ n) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, htime⟩ := exists_withinControlProfile_dcrDistinguisher
+  refine ⟨kGlue, sGlue, c, d, hc, hd,
+    fun {keyGen setup εKey εDCR} hclose hsize hDCR n B adversary hA =>
+      (advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary).trans ?_⟩
   dsimp only
   rw [two_mul (εDCR n _)]
   exact add_le_add (add_le_add (hDCR n _ _ (htime n adversary B false hA))
@@ -176,27 +183,33 @@ theorem indcpaControlWithin_of_closeTo
 
 /-- Step toward finite-control scalar `(k, s, t, ε)` IND-CPA security for Paillier via `CloseTo`
 (after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not verified; tracked in
-`#5293`), with separate `(choose, guess)` finite-control `StageControlBudgets`. -/
-theorem indcpaControlWithin_upTo_of_closeTo
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)} {setup : ℕ → PMF Desc}
-    {maxLen : ℕ → ℕ} {εKey : ℕ → ℝ≥0} {εDCR : ℕ → StageControlBudget → ℝ≥0}
-    (hclose : ∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
-      ((setup n).map fun d => encNat d.modulus) (εKey n))
-    (hsize : ∀ n, ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hDCR : Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
-      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo
-        encModulusChallengeInput encBool maxLen n b fun x => D x.1 x.2) εDCR) :
-    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary false n))
-      (fun adversary n => ProbComp.eval (gameOn validMessages keyGen encrypt adversary true n))
-      (WithinStageControlUpTo encNat
-        (fun n => Probability.ControlTime.gluePoly c d (maxLen n))
-        (fun n tChoose => stageGuessControlLen c d tChoose (maxLen n)))
-      fun n B => 2 * εDCR n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
-        (2 * εKey n + 10 / 2 ^ n) := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, htime⟩ := exists_withinControlProfile_dcrDistinguisher
-  refine ⟨kGlue, sGlue, c, d, fun n B adversary hA =>
-    (advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary).trans ?_⟩
+`#5293`), with separate `(choose, guess)` finite-control `StageControlBudgets` and reduction
+overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) hoisted outside `keyGen`, `setup`, `maxLen`,
+`εKey`, and `εDCR`. -/
+theorem indcpaControlWithin_upTo_of_closeTo :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {keyGen : ℕ → ProbComp (List Bool × List Bool)} {setup : ℕ → PMF Desc}
+        {maxLen : ℕ → ℕ} {εKey : ℕ → ℝ≥0} {εDCR : ℕ → StageControlBudget → ℝ≥0},
+        (∀ n, CloseTo ((ProbComp.eval (keyGen n)).map Prod.fst)
+          ((setup n).map fun desc => encNat desc.modulus) (εKey n)) →
+        (∀ n, ∀ desc ∈ (setup n).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
+        Game.IndistinguishableWithin (dcrRealGame setup) (dcrRandomGame setup)
+          (fun n b D => Probability.ControlTime.WithinControlProfileUpTo
+            encModulusChallengeInput encBool maxLen n b fun x => D x.1 x.2) εDCR →
+        Game.IndistinguishableWithin
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages keyGen encrypt adversary false n))
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages keyGen encrypt adversary true n))
+          (WithinStageControlUpTo encNat
+            (fun n => Probability.ControlTime.gluePoly c d (maxLen n))
+            (fun n tChoose => stageGuessControlLen c d tChoose (maxLen n)))
+          fun n B => 2 * εDCR n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
+            (2 * εKey n + 10 / 2 ^ n) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, htime⟩ := exists_withinControlProfile_dcrDistinguisher
+  refine ⟨kGlue, sGlue, c, d, hc, hd,
+    fun {keyGen setup maxLen εKey εDCR} hclose hsize hDCR n B adversary hA =>
+      (advantage_gameOn_le_dcr_of_closeTo (hclose n) (hsize n) adversary).trans ?_⟩
   dsimp only
   rw [two_mul (εDCR n _)]
   exact add_le_add (add_le_add
@@ -207,71 +220,80 @@ theorem indcpaControlWithin_upTo_of_closeTo
 
 /-- **Finite-control concrete `(k, s, t, ε)` IND-CPA transfer for Paillier encryption**
 (formal adaptation of [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not
-verified). Because `WithinDCRControl` and `WithinStageControl` track fixed `(tapes, states)`
-independent of `n` (`#5285`, `#11120`), this concrete transfer recovers asymptotic `DCR` and
-`Encryption.INDCPAOn` (`dcr_of_controlWithin`, `indcpaOn_paillier_of_controlWithin`). -/
-theorem indcpaControlWithin_paillier {gen : ℕ → ProbComp Desc}
-    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
-      (dcrRandomGame fun n => ProbComp.eval (gen n)) WithinDCRControl ε) :
-    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
-      (fun adversary n =>
-        ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
-      (fun adversary n =>
-        ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
-      (WithinStageControl encNat)
-      fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 10 / 2 ^ n := by
-  simpa only [mul_zero, zero_add] using indcpaControlWithin_of_closeTo
-    (εKey := fun _ => 0)
+verified). Reduction overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) are hoisted outside
+`gen`, `ε`, and the adversary; because `WithinDCRControl` and `WithinStageControl` track fixed
+`(tapes, states)` independent of `n` (`#5285`, `#11120`), this concrete transfer recovers
+asymptotic `DCR` and `Encryption.INDCPAOn` (`dcr_of_controlWithin`,
+`indcpaOn_paillier_of_controlWithin`). -/
+theorem indcpaControlWithin_paillier :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {gen : ℕ → ProbComp Desc} {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        (∀ n, ∀ desc ∈ (ProbComp.eval (gen n)).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
+        Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
+          (dcrRandomGame fun n => ProbComp.eval (gen n)) WithinDCRControl ε →
+        Game.IndistinguishableWithin
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
+          (WithinStageControl encNat)
+          fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) + 10 / 2 ^ n := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hclose⟩ := indcpaControlWithin_of_closeTo
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {gen ε} hsize hDCR => ?_⟩
+  simpa only [mul_zero, zero_add] using hclose (εKey := fun _ => 0)
     (fun n => (map_fst_eval_keyGen (gen := gen) n).symm ▸ CloseTo.refl _) hsize hDCR
 
 /-- **Finite-control scalar `(k, s, t, ε)` IND-CPA transfer for Paillier encryption**
 (formal adaptation of [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators not
-verified), with separate `(choose, guess)` finite-control `StageControlBudgets`. -/
-theorem indcpaControlWithin_upTo_paillier {gen : ℕ → ProbComp Desc} {maxLen : ℕ → ℕ}
-    {ε : ℕ → StageControlBudget → ℝ≥0}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hDCR : Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
-      (dcrRandomGame fun n => ProbComp.eval (gen n))
-      (fun n b D => Probability.ControlTime.WithinControlProfileUpTo
-        encModulusChallengeInput encBool maxLen n b fun x => D x.1 x.2) ε) :
-    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
-      (fun adversary n =>
-        ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
-      (fun adversary n =>
-        ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
-      (WithinStageControlUpTo encNat
-        (fun n => Probability.ControlTime.gluePoly c d (maxLen n))
-        (fun n tChoose => stageGuessControlLen c d tChoose (maxLen n)))
-      fun n B => 2 * ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
-        10 / 2 ^ n := by
-  simpa only [mul_zero, zero_add] using indcpaControlWithin_upTo_of_closeTo
-    (εKey := fun _ => 0)
+verified), with separate `(choose, guess)` finite-control `StageControlBudgets` and reduction
+overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) hoisted outside `gen`, `maxLen`, and `ε`. -/
+theorem indcpaControlWithin_upTo_paillier :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {gen : ℕ → ProbComp Desc} {maxLen : ℕ → ℕ} {ε : ℕ → StageControlBudget → ℝ≥0},
+        (∀ n, ∀ desc ∈ (ProbComp.eval (gen n)).support, n ≤ desc.p.size ∧ n ≤ desc.q.size) →
+        Game.IndistinguishableWithin (dcrRealGame fun n => ProbComp.eval (gen n))
+          (dcrRandomGame fun n => ProbComp.eval (gen n))
+          (fun n b D => Probability.ControlTime.WithinControlProfileUpTo
+            encModulusChallengeInput encBool maxLen n b fun x => D x.1 x.2) ε →
+        Game.IndistinguishableWithin
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary false n))
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages (keyGen gen) encrypt adversary true n))
+          (WithinStageControlUpTo encNat
+            (fun n => Probability.ControlTime.gluePoly c d (maxLen n))
+            (fun n tChoose => stageGuessControlLen c d tChoose (maxLen n)))
+          fun n B => 2 * ε n (twoStageWrapperControlBudget kGlue sGlue c d B (maxLen n)) +
+            10 / 2 ^ n := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hclose⟩ := indcpaControlWithin_upTo_of_closeTo
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {gen maxLen ε} hsize hDCR => ?_⟩
+  simpa only [mul_zero, zero_add] using hclose (εKey := fun _ => 0)
     (fun n => (map_fst_eval_keyGen (gen := gen) n).symm ▸ CloseTo.refl _) hsize hDCR
 
 /-- Step toward finite-control concrete `(k, s, t, ε)` IND-CPA security for native Paillier
 (`nativeKeyGen`, `encrypt`; after [KatzLindell2020], Definition 15.10 and Theorem 15.13, locators
-not verified; closing the setup gap is tracked in `#5293`): assumes concrete `WithinDCRControl`
-security relative to `balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned
-on `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself),
-yielding additive key-generation and dyadic-sampling error
+not verified; closing the setup gap is tracked in `#5293`): there exist reduction overheads
+`(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`), hoisted outside `ε` and the adversary, such that any
+concrete `WithinDCRControl` security bound relative to `balancedModulusSetup` (the output law of
+`genBalancedModulus n` conditioned on `GoodBalancedPair n`, whereas [KatzLindell2020] states DCR
+relative to `GenModulus` itself) yields additive key-generation and dyadic-sampling error
 `((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n`. -/
-theorem indcpaControlWithin_nativePaillier
-    {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hDCR : Game.IndistinguishableWithin (dcrRealGame balancedModulusSetup)
-      (dcrRandomGame balancedModulusSetup) WithinDCRControl ε) :
-    ∃ kGlue sGlue c d : ℕ, Game.IndistinguishableWithin
-      (fun adversary n =>
-        ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary false n))
-      (fun adversary n =>
-        ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary true n))
-      (WithinStageControl encNat)
-      fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) +
-        ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n := by
-  have h := indcpaControlWithin_of_closeTo closeTo_nativeKeyGen_idealKeyGen
-    mem_support_balancedModulusSetup_size hDCR
-  refine h.imp fun _ h => h.imp fun _ h => h.imp fun _ h => h.imp fun _ h => ?_
+theorem indcpaControlWithin_nativePaillier :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (dcrRealGame balancedModulusSetup)
+          (dcrRandomGame balancedModulusSetup) WithinDCRControl ε →
+        Game.IndistinguishableWithin
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary false n))
+          (fun adversary n =>
+            ProbComp.eval (gameOn validMessages nativeKeyGen encrypt adversary true n))
+          (WithinStageControl encNat)
+          fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) +
+            ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hclose⟩ := indcpaControlWithin_of_closeTo
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun {ε} hDCR => ?_⟩
+  have h := hclose closeTo_nativeKeyGen_idealKeyGen mem_support_balancedModulusSetup_size hDCR
   convert h using 4
   dsimp only [nativeModulusErr]
   push_cast
@@ -301,7 +323,8 @@ theorem indcpaOn_paillier_of_controlWithin {gen : ℕ → ProbComp Desc}
     (hneg : ∀ b : Probability.ControlTime.ControlProfile,
       PolynomiallyBounded b.profile → Negligible fun n => ε n b) :
     INDCPAOn validMessages encNat (keyGen gen) encrypt := by
-  obtain ⟨kGlue, sGlue, c, d, hconc⟩ := indcpaControlWithin_paillier hsize hDCR
+  obtain ⟨kGlue, sGlue, c, d, -, -, hconc⟩ := indcpaControlWithin_paillier
+  have hconc := hconc hsize hDCR
   intro adversary hA
   obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinStageControl
   have _ := hneg (twoStageWrapperControlProfile kGlue sGlue c d B)
