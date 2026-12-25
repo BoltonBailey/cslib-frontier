@@ -7,19 +7,24 @@ Authors: Christian Reitwiessner, Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Boolean.PPoly.Closure
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BennettGill
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Hemachandra
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PartialOracle
+import CslibFrontier.Computability.Complexity.Classes.PH.LowHierarchy
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Init
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Oracle Basic Witnesses (Bennett-Gill, Partial Oracles, and Hemachandra)
+# Oracle Basic Witnesses (Bennett-Gill, Partial Oracles, Hemachandra, and Low/High Hierarchies)
 
 Consolidated concrete witnesses for Bennett-Gill random oracles, partial oracle definiteness,
-and Hemachandra's theorem (`P^{NP[O(log n)]} = P^{NP}_{tt}`).
+Hemachandra's theorem (`P^{NP[O(log n)]} = P^{NP}_{tt}`), `AM` closure boundaries, and
+Schöning's low/high hierarchies in `NP`.
 -/
 
 set_option linter.privateModule false
@@ -222,3 +227,61 @@ example :
   exact ⟨rfl, by simp [A], rfl, by simp [B], hred.PWithOracleQueries_subset encBits hself⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.Oracle.Hemachandra
+
+namespace CslibFrontierTests.LowHierarchy
+
+open Cslib.Circuits.Boolean Cslib.Complexity _root_.Turing.MultiTapeTM
+
+private theorem singleton_true_mem_P : ({[true]} : Set (List Bool)) ∈ P encBits :=
+  ⟨fun w => decide (w = [true]), by fun_prop, fun _ => by simp⟩
+
+private theorem image_SAT_mem_HighP_zero : encCNF '' SAT ∈ HighP 0 :=
+  mem_HighP_zero_iff_SAT_mem_PWithOracle.mpr
+    ⟨image_SAT_mem_NP,
+      (show PolyTimeReducible encCNF encBits SAT (encCNF '' SAT) from
+        ⟨encCNF, by fun_prop, fun _ => by simp [encCNF.injective.eq_iff]⟩).mem_PWithOracle
+        (mem_PWithOracle_self _)⟩
+
+example : ({[true]} : Set (List Bool)) ∈ LowP 0 :=
+  LowP_zero.symm ▸ singleton_true_mem_P
+
+example : ({[true]} : Set (List Bool)) ∈ LowP 1 :=
+  LowP_one.symm ▸ ⟨P_subset_NP singleton_true_mem_P, P_subset_coNP singleton_true_mem_P⟩
+
+example : SigmaPWithOracle ({[true]} : Set (List Bool)) 2 encCNF = SigmaP 2 encCNF :=
+  SigmaPWithOracle_eq_SigmaP_of_mem_LowP
+    (NP_inter_SPARSE_subset_LowP_two
+      ⟨P_subset_NP singleton_true_mem_P, (Set.finite_singleton [true]).mem_SPARSE⟩) encCNF
+
+example : SigmaPWithOracle ({[true]} : Set (List Bool)) 3 encCNF = SigmaP 3 encCNF :=
+  SigmaPWithOracle_eq_SigmaP_of_mem_LowP
+    (NP_inter_PPolyOn_subset_LowP_three
+      ⟨P_subset_NP singleton_true_mem_P, P_subset_PPolyOn singleton_true_mem_P⟩) encCNF
+
+example : SigmaPWithOracle (encGraphIsomorphism '' GraphIsomorphism) 2 encCNF = SigmaP 2 encCNF :=
+  SigmaPWithOracle_eq_SigmaP_of_mem_LowP image_GraphIsomorphism_mem_LowP_two encCNF
+
+example (hPH : PH encBits ≠ SigmaP 2 encBits) :
+    encGraphIsomorphism '' GraphIsomorphism ∉ HighP 2 := fun hHigh =>
+  hPH (PH_eq_SigmaP_of_mem_LowP_inter_HighP ⟨image_GraphIsomorphism_mem_LowP_two, hHigh⟩ encBits)
+
+example : SigmaPWithOracle (encCNF '' SAT) 1 encBits = SigmaP 2 encBits :=
+  SigmaPWithOracle_eq_SigmaP_succ_of_mem_HighP le_rfl
+    (HighP_mono (Nat.zero_le 1) image_SAT_mem_HighP_zero) encBits
+
+example (hPH : PH encBits ≠ SigmaP 0 encBits) : encCNF '' SAT ∉ LowP 0 := fun hLow =>
+  Set.disjoint_left.mp (disjoint_LowP_HighP_iff.mpr hPH) hLow image_SAT_mem_HighP_zero
+
+example : (Set.univ : Set (List Bool)) ∈ AM encBits := by
+  have h := mem_AM_of_forall_lt (enc := encBits) (N := fun _ => 0) (by fun_prop)
+    (NP_subset_AM (P_subset_NP (empty_mem_P (enc := encProd encBits encUnary))))
+  convert h using 1
+  ext w
+  simp
+
+example : ({[true]} : Set (List Bool)) ∈ AM encBits := by
+  convert union_mem_AM_of_mem_P singleton_true_mem_P
+    (NP_subset_AM (P_subset_NP (empty_mem_P (enc := encBits)))) using 1
+  simp
+
+end CslibFrontierTests.LowHierarchy

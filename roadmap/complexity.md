@@ -50,7 +50,6 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Logspace autoreducibility of complete sets** ([#2468](https://github.com/cslib-community/cslib-frontier/issues/2468)): the full expanded 2013 paper of Glaßer, Nguyen, Reitwießner, Selman and Witek: Lemma 3.3's transfer from local self-reducibility with answer regeneration and adaptive-to-tt conversion, its bounded and many-one cases, Theorem 3.5, and Sections 4 and 5 (query bounds, separations, mitoticity, diagonalization).
   The parity-logspace application needs native path counting and complement closure.
 - **Selectivity and downward self-reducibility:** downward self-reducible sets lie in PSPACE, self-reducible P-selective sets lie in P, and P-selective sets are not `≤ₜₜᵖ`-hard for NP unless P = NP.
-- **Low and high hierarchies in NP** (Schöning): sparse NP sets lie in `Low₂` (Ko and Schöning), and so does graph isomorphism, via graph non-isomorphism in AM.
 - **Immunity**: complexity cores for `PSPACE`, core density (Orponen–Schöning) and core sizes (Juedes–Lutz).
   Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
 - **Exponential-time complete problems**: succinct circuit value for `EXP` and succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets.
