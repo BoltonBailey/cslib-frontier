@@ -168,7 +168,7 @@ private theorem flatExpandAt_entries_spec {nodes : List FlatNode} {n : ℕ}
     {head : BlossomSlot (Blossom n) n} {tail : List (BlossomSlot (Blossom n) n)}
     {fhead : FlatSlot} {ftail : List FlatSlot}
     (hrep_ring : List.Forall₂ (RepSlot nodes n) (head :: tail) (fhead :: ftail))
-    (htail_ev : tail.length % 2 = 0) (u v : Fin n) {j : ℕ} (hj_lt : j < (head :: tail).length) :
+    (htail_ev : tail.length % 2 = 0) (u v : Fin n) {j : ℕ} (hj_le : j ≤ (head :: tail).length) :
     let fonPath := if j % 2 == 0 then
       flatExpandWalk true nodes n u.val v.val ((fhead :: ftail).take (j + 1)).reverse
     else
@@ -191,7 +191,8 @@ private theorem flatExpandAt_entries_spec {nodes : List FlatNode} {n : ℕ}
   · simp only [PhaseState.expandOnPath, PhaseState.expandOffPath, hev, beq_self_eq_true, ↓reduceIte,
       List.map_append, List.map_map, Function.comp_def, flatExpandWalk_map_nodeId]
     have hodd : ((head :: tail).take (j + 1)).reverse.length % 2 = 1 := by
-      rw [List.length_reverse, List.length_take, Nat.min_eq_left (by omega)]
+      simp only [List.length_cons] at hj_le
+      rw [List.length_reverse, List.length_take, Nat.min_eq_left (by simp; omega)]
       omega
     refine ⟨flatExpandWalk_rep true u v hodd
         (List.forall₂_reverse_iff.mpr (List.forall₂_take (j + 1) hrep_ring)),
@@ -204,7 +205,7 @@ private theorem flatExpandAt_entries_spec {nodes : List FlatNode} {n : ℕ}
     simp only [PhaseState.expandOnPath, PhaseState.expandOffPath, hev, hbe, Bool.false_eq_true,
       ↓reduceIte, List.map_append, List.map_map, Function.comp_def, flatExpandWalk_map_nodeId]
     have hodd : ((head :: tail).drop j ++ [head]).length % 2 = 1 := by
-      simp only [List.length_append, List.length_drop, List.length_cons, List.length_nil] at hj_lt ⊢
+      simp only [List.length_append, List.length_drop, List.length_cons, List.length_nil] at hj_le ⊢
       omega
     refine ⟨flatExpandWalk_rep false u v hodd
         (List.rel_append (List.forall₂_drop j hrep_ring) (.cons hhead_rep .nil)),
@@ -262,7 +263,7 @@ private theorem RepState.expand_entries_disj {D : List (List ℕ)} {st : PhaseSt
       (List.mem_flatMap.mpr ⟨s, List.mem_reverse.mpr hs, hseq ▸ hxb⟩))
 
 theorem repState_expandStep {D : List (List ℕ)} {st : PhaseState D.length} {fst : FlatPhaseState}
-    (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D))) (idx : ℕ) :
+    (hrep : RepState D st fst) (hval : ∀ fe ∈ st.entries, fe.blossom.StructValid) (idx : ℕ) :
     RepState D (st.expandStep idx) (flatExpandStep D.length fst idx) := by
   by_cases hidx : idx < st.entries.length
   · have hidx_f : idx < fst.entries.length := hrep.entries_len.symm ▸ hidx
@@ -277,71 +278,75 @@ theorem repState_expandStep {D : List (List ℕ)} {st : PhaseState D.length} {fs
       simpa [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_getElem hidx,
         List.getElem?_eq_getElem hidx_f, hfe, hlbl_f, encodeLabel] using hrep
     | inner =>
-      obtain ⟨⟨⟨u, v⟩, hpar_eq, _, _, _, _, hv_in, _⟩, _⟩ := hv.innerSpec idx hidx (by rw [hfe])
-      rw [hfe] at hpar_eq hv_in
-      dsimp only at hpar_eq hv_in
-      subst hpar_eq
-      cases ht_idx with
-      | @leaf _ v₀ hid hnd =>
-        simpa [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_getElem hidx,
-          List.getElem?_eq_getElem hidx_f, hfe, List.getD_eq_getElem?_getD,
-          List.getElem?_eq_getElem hid, hnd] using hrep
-      | @node _ w head tail fslots hid hnd hlen hfields hchild hdisj_ch =>
-        cases w with
-        | succ w' =>
+      cases par with
+      | none =>
+        simp only [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_getElem hidx,
+          List.getElem?_eq_getElem hidx_f, hfe, Option.elim_some, hpar_f, Option.map_none,
+          Option.elim_none, ite_self]
+        exact hrep
+      | some uv =>
+        rcases uv with ⟨u, v⟩
+        cases ht_idx with
+        | @leaf _ v₀ hid hnd =>
           simpa [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_getElem hidx,
             List.getElem?_eq_getElem hidx_f, hfe, List.getD_eq_getElem?_getD,
             List.getElem?_eq_getElem hid, hnd] using hrep
-        | zero =>
-          have hb_val : (Blossom.node 0 head tail).StructValid := by
-            have := hv.entry_structValid (List.getElem_mem hidx)
-            rwa [hfe] at this
-          obtain ⟨_, hsub_val, _, _, hodd_m⟩ := (Blossom.structValid_node_iff 0 head tail).mp hb_val
-          have htail_ev : tail.length % 2 = 0 :=
-            Nat.even_iff.mp (Blossom.oddSlotsMatched_iff_getElem.mp hodd_m).1
-          cases hf : fslots with
-          | nil => simp [hf] at hlen
-          | cons fhead ftail =>
-            have hrep_ring :
-                List.Forall₂ (RepSlot fst.nodes D.length) (head :: tail) (fhead :: ftail) :=
-              List.forall₂_of_length_eq_of_get (by simpa [hf] using hlen.symm) fun i h₁ h₂ => by
-                have h1 := hfields i (by simpa [hf] using h₂) h₁
-                have h2 := hchild i (by simpa [hf] using h₂) h₁
-                simp only [hf] at h1 h2
-                exact ⟨h1.2.1, h1.2.2, h2, hsub_val _ (List.getElem_mem h₁)⟩
-            have hrep_tail := (List.forall₂_cons.mp hrep_ring).2
-            have hj_eq := findIdx_flatVerts_eq hrep_ring v
-            set j := (head :: tail).findIdx fun s => decide (v ∈ s.sub.verts)
-            have hj_lt : j < (head :: tail).length :=
-              let ⟨bs, hbs, hvb⟩ := Blossom.mem_verts_node_iff.mp hv_in
-              List.findIdx_lt_length_of_exists ⟨bs, hbs, decide_eq_true hvb⟩
-            have hnd_get : fst.nodes.getD (fst.entries[idx]'hidx_f).nodeId defaultFlatNode =
-                ⟨false, 0, 0, fhead :: ftail⟩ := by
-              rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hid, hnd, hf]
-              rfl
-            obtain ⟨hon_rep, hoff_rep, hslots_perm⟩ :=
-              flatExpandAt_entries_spec hrep_ring htail_ev u v hj_lt
-            simp only [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_getElem hidx,
-              List.getElem?_eq_getElem hidx_f, hfe, Option.elim_some, hnd_get, hlbl_f,
-              encodeLabel, beq_self_eq_true, Bool.not_false, Bool.and_true, ↓reduceIte,
-              hpar_f, Option.map_some, List.isEmpty_cons, Bool.false_eq_true,
-              List.headD_cons, List.tail_cons, hj_eq, flatExpandAt]
-            have hbase_f2 : List.Forall₂ (RepEntry fst.nodes D.length) st.entries fst.entries :=
-              List.forall₂_of_length_eq_of_get hrep.entries_len.symm hrep.entries_rep
-            have hall_rep := List.rel_append (List.rel_append
-              (List.rel_append (List.forall₂_take idx hbase_f2) hon_rep)
-              (List.forall₂_drop (idx + 1) hbase_f2)) hoff_rep
-            have hext_eq : flatOddSlotEdges ftail ++ fst.extMatch =
-                (Blossom.oddSlotEdges tail ++ st.extMatch).map fun e => (e.1.val, e.2.val) := by
-              rw [List.map_append, ← hrep.extMatch_eq]
-              congr 1
-              refine TreeNode.flatOddSlotEdges_eq hrep_tail.length_eq.symm fun _ h₁ h₂ =>
-                ⟨(hrep_tail.get h₂ h₁).exitVert_eq, (hrep_tail.get h₂ h₁).nextEntry_eq⟩
-            exact ⟨hrep.vertexPot_len, hrep.vertexPot_eq, hall_rep.length_eq.symm,
-              fun _ h₁ h₂ => hall_rep.get h₁ h₂,
-              hrep.expand_entries_disj hidx_f
-                (hf ▸ TreeNode.subIds_eq_of_node hid hnd hlen hfields) (hf ▸ hdisj_ch) hslots_perm,
-              hext_eq, hrep.nodes_bounds⟩
+        | @node _ w head tail fslots hid hnd hlen hfields hchild hdisj_ch =>
+          cases w with
+          | succ w' =>
+            simpa [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_getElem hidx,
+              List.getElem?_eq_getElem hidx_f, hfe, List.getD_eq_getElem?_getD,
+              List.getElem?_eq_getElem hid, hnd] using hrep
+          | zero =>
+            have hb_val : (Blossom.node 0 head tail).StructValid := by
+              have := hval _ (List.getElem_mem hidx)
+              rwa [hfe] at this
+            obtain ⟨_, hsub_val, _, _, hodd_m⟩ :=
+              (Blossom.structValid_node_iff 0 head tail).mp hb_val
+            have htail_ev : tail.length % 2 = 0 :=
+              Nat.even_iff.mp (Blossom.oddSlotsMatched_iff_getElem.mp hodd_m).1
+            cases hf : fslots with
+            | nil => simp [hf] at hlen
+            | cons fhead ftail =>
+              have hrep_ring :
+                  List.Forall₂ (RepSlot fst.nodes D.length) (head :: tail) (fhead :: ftail) :=
+                List.forall₂_of_length_eq_of_get (by simpa [hf] using hlen.symm) fun i h₁ h₂ => by
+                  have h1 := hfields i (by simpa [hf] using h₂) h₁
+                  have h2 := hchild i (by simpa [hf] using h₂) h₁
+                  simp only [hf] at h1 h2
+                  exact ⟨h1.2.1, h1.2.2, h2, hsub_val _ (List.getElem_mem h₁)⟩
+              have hrep_tail := (List.forall₂_cons.mp hrep_ring).2
+              have hj_eq := findIdx_flatVerts_eq hrep_ring v
+              set j := (head :: tail).findIdx fun s => decide (v ∈ s.sub.verts)
+              have hj_le : j ≤ (head :: tail).length := List.findIdx_le_length
+              have hnd_get : fst.nodes.getD (fst.entries[idx]'hidx_f).nodeId defaultFlatNode =
+                  ⟨false, 0, 0, fhead :: ftail⟩ := by
+                rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hid, hnd, hf]
+                rfl
+              obtain ⟨hon_rep, hoff_rep, hslots_perm⟩ :=
+                flatExpandAt_entries_spec hrep_ring htail_ev u v hj_le
+              simp only [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_getElem hidx,
+                List.getElem?_eq_getElem hidx_f, hfe, Option.elim_some, hnd_get, hlbl_f,
+                encodeLabel, beq_self_eq_true, Bool.not_false, Bool.and_true, ↓reduceIte,
+                hpar_f, Option.map_some, List.isEmpty_cons, Bool.false_eq_true,
+                List.headD_cons, List.tail_cons, hj_eq, flatExpandAt]
+              have hbase_f2 : List.Forall₂ (RepEntry fst.nodes D.length) st.entries fst.entries :=
+                List.forall₂_of_length_eq_of_get hrep.entries_len.symm hrep.entries_rep
+              have hall_rep := List.rel_append (List.rel_append
+                (List.rel_append (List.forall₂_take idx hbase_f2) hon_rep)
+                (List.forall₂_drop (idx + 1) hbase_f2)) hoff_rep
+              have hext_eq : flatOddSlotEdges ftail ++ fst.extMatch =
+                  (Blossom.oddSlotEdges tail ++ st.extMatch).map fun e => (e.1.val, e.2.val) := by
+                rw [List.map_append, ← hrep.extMatch_eq]
+                congr 1
+                refine TreeNode.flatOddSlotEdges_eq hrep_tail.length_eq.symm fun _ h₁ h₂ =>
+                  ⟨(hrep_tail.get h₂ h₁).exitVert_eq, (hrep_tail.get h₂ h₁).nextEntry_eq⟩
+              exact ⟨hrep.vertexPot_len, hrep.vertexPot_eq, hall_rep.length_eq.symm,
+                fun _ h₁ h₂ => hall_rep.get h₁ h₂,
+                hrep.expand_entries_disj hidx_f
+                  (hf ▸ TreeNode.subIds_eq_of_node hid hnd hlen hfields)
+                  (hf ▸ hdisj_ch) hslots_perm,
+                hext_eq, hrep.nodes_bounds⟩
   · have hidx_st : st.entries.length ≤ idx := by omega
     have hidx_f : fst.entries.length ≤ idx := by rw [hrep.entries_len]; omega
     simpa [PhaseState.expandStep, flatExpandStep, List.getElem?_eq_none hidx_st,
@@ -586,35 +591,15 @@ theorem repState_contractStep {D : List (List ℕ)} {st : PhaseState D.length} {
     simp only [PhaseState.contractStep, flatContractStep, flatRootPath_eq hrep hv h₁,
       flatRootPath_eq hrep hv h₂, hsp, List.getLast?_nil, List.isEmpty_nil, ↓reduceIte]
     exact ⟨hrep, Nat.le_succ _⟩
-  obtain ⟨heq₁, heq₂, _⟩ := by
-    simpa only [hsp] using Cslib.ForMathlib.List.splitCommonPrefix_spec
-      (PhaseState.rootPath st.entries i₁) (PhaseState.rootPath st.entries i₂)
-  have hdisj_r : List.Disjoint rem₁ rem₂ := by
-    simpa only [hsp] using PhaseState.rootPath_splitCommonPrefix_disjoint st.entries i₁ i₂
-  have hinc₁ := List.pairwise_append.mp (heq₁.symm ▸ PhaseState.rootPath_pairwise_lt st.entries i₁)
-  have hinc₂ := List.pairwise_append.mp (heq₂.symm ▸ PhaseState.rootPath_pairwise_lt st.entries i₂)
-  have hc_lt : common.length - 1 < common.length := by
-    have := List.length_pos_of_ne_nil hne_c; omega
+  have hc_lt : common.length - 1 < common.length :=
+    Nat.sub_lt (List.length_pos_of_ne_nil hne_c) Nat.one_pos
   set lca := common[common.length - 1]'hc_lt
-  have hlca_last : common.getLast? = some lca :=
-    (List.getLast?_eq_some_getLast hne_c).trans (congrArg some (List.getLast_eq_getElem hne_c))
-  have hlca_mem_c : lca ∈ common := List.getElem_mem _
-  have hlt_c1 : ∀ k ∈ lca :: rem₁, k < st.entries.length := fun k hk =>
-    (List.mem_cons.mp hk).elim
-      (· ▸ PhaseState.rootPath_lt_len st.entries i₁ lca (heq₁ ▸ List.mem_append_left _ hlca_mem_c))
-      (fun h => PhaseState.rootPath_lt_len st.entries i₁ k (heq₁ ▸ List.mem_append_right _ h))
-  have hlt_r2 : ∀ k ∈ rem₂.reverse, k < st.entries.length := fun k hk =>
-    PhaseState.rootPath_lt_len st.entries i₂ k
-      (heq₂ ▸ List.mem_append_right _ (List.mem_reverse.mp hk))
+  obtain ⟨hlca_last, hlt_c1, hr2_lt, _, _, hcycle_nd⟩ :=
+    PhaseState.rootPath_splitCommonPrefix_cycle_spec hsp hne_c
+  have hlt_r2 : ∀ k ∈ rem₂.reverse, k < st.entries.length :=
+    fun k hk => hr2_lt k (List.mem_reverse.mp hk)
   have hcycle_lt : ∀ k ∈ lca :: rem₁ ++ rem₂.reverse, k < fst.entries.length := fun k hk =>
     hrep.entries_len.symm ▸ (List.mem_append.mp hk).elim (hlt_c1 k) (hlt_r2 k)
-  have hcycle_nd : (lca :: rem₁ ++ rem₂.reverse).Nodup := by
-    rw [List.cons_append, List.nodup_cons, List.mem_append, List.nodup_append]
-    exact ⟨fun h => h.elim (fun h => Nat.lt_irrefl lca (hinc₁.2.2 lca hlca_mem_c lca h))
-        (fun h => Nat.lt_irrefl lca (hinc₂.2.2 lca hlca_mem_c lca (List.mem_reverse.mp h))),
-      hinc₁.2.1.imp Nat.ne_of_lt,
-      List.nodup_reverse.mpr (hinc₂.2.1.imp Nat.ne_of_lt),
-      fun a ha b hb hab => hdisj_r ha (hab ▸ List.mem_reverse.mp hb)⟩
   set slots := PhaseState.buildForwardSlots st.entries ⟨u, v⟩ lca rem₁ ++
     PhaseState.buildBackwardSlots st.entries ⟨u, v⟩ rem₂.reverse
   set fslots := flatBuildForwardSlots fst.entries u.val v.val (lca :: rem₁) ++
@@ -639,30 +624,20 @@ theorem repState_contractStep {D : List (List ℕ)} {st : PhaseState D.length} {
     if p.2 == lca then [⟨newId, 0, p.1.parentEdge⟩]
     else if dropSet.contains p.2 then []
     else [p.1]
-  have hst_eq : st.contractStep i₁ i₂ u v =
-      { vertexPot := st.vertexPot
-        entries := st.entries.zipIdx.filterMap fun p =>
-          if p.2 = lca then some ⟨.node 0 head tail, .outer, p.1.parentEdge⟩
-          else if p.2 ∈ dropSet then none
-          else some p.1
-        extMatch := removeMatchingEdges st.extMatch (Blossom.oddSlotEdges tail) } := by
-    unfold PhaseState.contractStep
-    simp only [hsp, hlca_last]
-    rw [show PhaseState.buildForwardSlots st.entries { exitVert := u, nextEntry := v } lca rem₁ ++
-        PhaseState.buildBackwardSlots st.entries { exitVert := u, nextEntry := v } rem₂.reverse =
-        slots from rfl, hslots_eq]
-  have hfst_eq : flatContractStep D.length fst i₁ i₂ u.val v.val =
-      { nodes := nodes'
-        vertexPot := fst.vertexPot
-        entries := fst.entries.zipIdx.flatMap f
-        extMatch := removeMatchingEdges fst.extMatch (flatOddSlotEdges ftail) } := by
-    simp only [flatContractStep, flatRootPath_eq hrep hv h₁, flatRootPath_eq hrep hv h₂, hsp,
-      List.isEmpty_iff.not.mpr hne_c, Bool.false_eq_true, ↓reduceIte,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc_lt, Option.getD_some, flatContractAt]
-    rw [show flatBuildForwardSlots fst.entries u.val v.val (lca :: rem₁) ++
-        flatBuildBackwardSlots fst.entries u.val v.val rem₂.reverse = fslots from rfl]
-    simp only [hfslots_eq, List.tail_cons, nodes', newId, dropSet, f, lca]
-  rw [hst_eq, hfst_eq]
+  simp only [PhaseState.contractStep, flatContractStep, flatRootPath_eq hrep hv h₁,
+    flatRootPath_eq hrep hv h₂, hsp, hlca_last, List.isEmpty_iff.not.mpr hne_c,
+    Bool.false_eq_true, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc_lt,
+    Option.getD_some, flatContractAt]
+  rw [show PhaseState.buildForwardSlots st.entries { exitVert := u, nextEntry := v } lca rem₁ ++
+      PhaseState.buildBackwardSlots st.entries { exitVert := u, nextEntry := v } rem₂.reverse =
+      slots from rfl,
+    show flatBuildForwardSlots fst.entries u.val v.val (lca :: rem₁) ++
+      flatBuildBackwardSlots fst.entries u.val v.val rem₂.reverse = fslots from rfl,
+    hslots_eq]
+  rw [show fslots.tail = ftail by simp [hfslots_eq]]
+  change RepState D _ ⟨nodes', fst.vertexPot, fst.entries.zipIdx.flatMap f,
+      removeMatchingEdges fst.extMatch (flatOddSlotEdges ftail)⟩ ∧
+    nodes'.length ≤ newId + 1
   refine ⟨?_, by simp [nodes', newId]⟩
   obtain ⟨ht_new, hnodes_bounds'⟩ := hrep.contract_node_spec hv hcycle_lt hcycle_nd
     (hslots_eq ▸ hrep_slots) hfslots_child
@@ -677,7 +652,9 @@ theorem repState_contractStep {D : List (List ℕ)} {st : PhaseState D.length} {
       else if dropSet.contains p.2 then none
       else some p.1
     rw [show fst.entries.zipIdx.flatMap f = fst.entries.zipIdx.filterMap g from
-      (List.flatMap_congr fun p _ => by dsimp only [f, g]; split_ifs <;> rfl).trans
+      (List.flatMap_congr fun p _ => by
+        dsimp only [f, g]
+        split_ifs <;> rfl).trans
         (List.filterMap_eq_flatMap_toList g _).symm]
     refine List.rel_filterMap
       (R := fun p₁ p₂ => RepEntry nodes' D.length p₁.1 p₂.1 ∧ p₁.2 = p₂.2)

@@ -478,6 +478,51 @@ theorem rootPath_splitCommonPrefix_disjoint (entries : List (ForestEntry n)) (i�
     simpa [hr2] using hget2 0 (hr2 ▸ List.length_pos_of_ne_nil (List.cons_ne_nil c₂ t₂))
   exact hdiv c₁ t₁ c₂ t₂ hr1 hr2 (hc1.symm.trans (hget_at.trans hc2))
 
+/-- Structural cycle invariants for a non-empty common prefix of two root paths: `lca` is the last
+element of `common`, all entries of `lca :: rem₁` and `rem₂` lie below `entries.length`, every
+suffix entry exceeds `lca`, `(rem₁ ++ rem₂).Nodup`, and `(lca :: rem₁ ++ rem₂.reverse).Nodup`. -/
+theorem rootPath_splitCommonPrefix_cycle_spec {entries : List (ForestEntry n)} {i₁ i₂ : ℕ}
+    {common rem₁ rem₂ : List ℕ}
+    (hsp : Cslib.ForMathlib.List.splitCommonPrefix (rootPath entries i₁) (rootPath entries i₂) =
+      (common, rem₁, rem₂))
+    (hne_c : common ≠ []) :
+    let hc_lt : common.length - 1 < common.length :=
+      Nat.sub_lt (List.length_pos_of_ne_nil hne_c) Nat.one_pos
+    let lca := common[common.length - 1]'hc_lt
+    common.getLast? = some lca ∧
+    (∀ k ∈ lca :: rem₁, k < entries.length) ∧
+    (∀ k ∈ rem₂, k < entries.length) ∧
+    (∀ k ∈ rem₁ ++ rem₂, lca < k) ∧
+    (rem₁ ++ rem₂).Nodup ∧
+    (lca :: rem₁ ++ rem₂.reverse).Nodup := by
+  have hc_lt : common.length - 1 < common.length :=
+    Nat.sub_lt (List.length_pos_of_ne_nil hne_c) Nat.one_pos
+  set lca := common[common.length - 1]'hc_lt
+  obtain ⟨heq₁, heq₂, _⟩ := by
+    simpa only [hsp] using Cslib.ForMathlib.List.splitCommonPrefix_spec
+      (rootPath entries i₁) (rootPath entries i₂)
+  have hdisj : List.Disjoint rem₁ rem₂ := by
+    simpa only [hsp] using rootPath_splitCommonPrefix_disjoint entries i₁ i₂
+  have hinc₁ := List.pairwise_append.mp (heq₁.symm ▸ rootPath_pairwise_lt entries i₁)
+  have hinc₂ := List.pairwise_append.mp (heq₂.symm ▸ rootPath_pairwise_lt entries i₂)
+  have hlca_mem : lca ∈ common := List.getElem_mem hc_lt
+  have hgt : ∀ k ∈ rem₁ ++ rem₂, lca < k := fun k hk =>
+    (List.mem_append.mp hk).elim (hinc₁.2.2 lca hlca_mem k) (hinc₂.2.2 lca hlca_mem k)
+  have hdrop_nd : (rem₁ ++ rem₂).Nodup := List.nodup_append.mpr
+    ⟨hinc₁.2.1.imp Nat.ne_of_lt, hinc₂.2.1.imp Nat.ne_of_lt,
+      fun a ha b hb hab => hdisj ha (hab ▸ hb)⟩
+  refine ⟨(List.getLast?_eq_some_getLast hne_c).trans
+      (congrArg some (List.getLast_eq_getElem hne_c)),
+    fun k hk => (List.mem_cons.mp hk).elim
+      (· ▸ rootPath_lt_len entries i₁ lca (heq₁ ▸ List.mem_append_left _ hlca_mem))
+      (fun h => rootPath_lt_len entries i₁ k (heq₁ ▸ List.mem_append_right _ h)),
+    fun k hk => rootPath_lt_len entries i₂ k (heq₂ ▸ List.mem_append_right _ hk),
+    hgt, hdrop_nd, ?_⟩
+  have hperm : (lca :: rem₁ ++ rem₂.reverse).Perm (lca :: (rem₁ ++ rem₂)) :=
+    ((List.reverse_perm rem₂).append_left rem₁).cons lca
+  exact hperm.nodup_iff.mpr
+    (List.nodup_cons.mpr ⟨fun h => Nat.lt_irrefl lca (hgt lca h), hdrop_nd⟩)
+
 /-- When two distinct `outer` entries share a root, their `splitCommonPrefix` yields a non-empty
 odd-length common prefix (whose last entry is `outer` by `RootPathSpec.label_even`), plus disjoint
 even-length suffixes. -/
