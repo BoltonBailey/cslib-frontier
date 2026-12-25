@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
-import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -87,12 +87,12 @@ oracle-PPT certificate, query bound and real-run law.
   aggregate-MAC security theorems.
 * `Cslib.Crypto.AggregateMAC.aggMac_dup_forgery_succProbability`, `aggMac_xor_cancel_forgery`,
   `aggMac_subset_xor_forgery`, `aggMac_zero_width_boundary`, `not_aggMacEufCma_constZero`,
-  `not_aggMacMultiEufCma_constZero`, `aggMacMultiEufCma_zero`: sharpness counterexamples for odd
-  multiplicity, unqueried entry freshness, zero-bit tags and the empty sender set (`t = 0`), and
-  an insecure family: the constant-zero family is computable in polynomial time and
-  length-preserving, yet is forged with probability `1` for every positive sender count, so
-  these two properties of a `PseudorandomFunction` do not imply security without
-  pseudorandomness.
+  `not_aggMacMultiEufCma_constZero`, `aggMacMultiEufCma_zero`: duplicate-pair and zero-width
+  verifier rejection (`succProbability = 0`), unqueried-entry freshness necessity on distinct
+  queried pairs (`succProbability = 1`), empty sender set (`t = 0`), and an insecure family: the
+  constant-zero family is computable in polynomial time and length-preserving, yet is forged with
+  probability `1` at every positive tag width and positive sender count, so these two properties
+  of a `PseudorandomFunction` do not imply security without pseudorandomness.
 
 ## Scope
 
@@ -202,7 +202,8 @@ private noncomputable def aggMacChannelCore {K : Type} [DecidableEq K]
     (OracleComp.sumHandler (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
       (macChannelLogHandlerOn (fun n msg => msg.length == n) id (Function.uncurry Entry.mk) n))
     (adversary n aux)).run []
-  if attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
+  if decide (0 < n) && !attempt.batch.isEmpty && decide attempt.batch.Nodup &&
+      attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
       hasOddFreshEntry queried attempt.batch then
     let tags ← attempt.batch.mapM (fun e => List.take n <$> ProbOracleComp.query (e.key, e.msg))
     pure (Cslib.BitString.listXor n tags == attempt.tag)
@@ -294,13 +295,18 @@ private theorem isOraclePPTOn_aggMacChannelCore {K : Type} [Finite K] [Decidable
     IsOraclePPT encBool (aggMacChannelCore adversary) := by
   have hcond : ComputableInPolyTime
       (fun v : ChannelVerifyInput K =>
-        v.attempt.batch.all (fun e => e.msg.length == v.param) &&
+        decide (0 < v.param) && !v.attempt.batch.isEmpty && decide v.attempt.batch.Nodup &&
+          v.attempt.batch.all (fun e => e.msg.length == v.param) &&
           (v.attempt.tag.length == v.param) &&
           hasOddFreshEntry v.queried v.attempt.batch)
       (encChannelVerifyInput K encK) encBool := by
+    have hnodup : ComputableInPolyTime
+        (fun v : ChannelVerifyInput K => decide v.attempt.batch.Nodup)
+        (encChannelVerifyInput K encK) encBool :=
+      ComputableInPolyTime.decide_nodup (encA := encAggEntry encK) (by realize_ppt)
     realize_ppt
-  have _ := isOraclePPTOn_phase1_packed encK hadversary
-  have _ := isOraclePPTOn_aggMacChannelCore_true encK
+  have hphase := isOraclePPTOn_phase1_packed encK hadversary
+  have htrue := isOraclePPTOn_aggMacChannelCore_true encK
   have heq : (fun caller : ℕ × List Bool => aggMacChannelCore adversary caller.1 caller.2) =
       (fun caller => (do
         let v ← (do
@@ -311,7 +317,8 @@ private theorem isOraclePPTOn_aggMacChannelCore {K : Type} [Finite K] [Decidable
                 (Function.uncurry Entry.mk) caller.1))
             (adversary caller.1 caller.2)).run []
           pure (⟨caller.1, attempt, queried⟩ : ChannelVerifyInput K))
-        if v.attempt.batch.all (fun e => e.msg.length == v.param) &&
+        if decide (0 < v.param) && !v.attempt.batch.isEmpty && decide v.attempt.batch.Nodup &&
+            v.attempt.batch.all (fun e => e.msg.length == v.param) &&
             (v.attempt.tag.length == v.param) &&
             hasOddFreshEntry v.queried v.attempt.batch then
           let tags ← v.attempt.batch.mapM
@@ -471,25 +478,30 @@ private theorem eval_aggMacChannelCore_real_eq {K : Type} [DecidableEq K]
     eval_run_macChannelLogHandlerOn (Function.uncurry Entry.mk) n oracle
       (fun request hv => (hlen request (beq_iff_eq.mp hv)).le) (adversary n []) []]
   refine congrArg (PMF.bind _) (funext fun ⟨attempt, queried⟩ => ?_)
-  by_cases hcond : (attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
+  by_cases hcond : (decide (0 < n) && !attempt.batch.isEmpty && decide attempt.batch.Nodup &&
+      attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
       hasOddFreshEntry queried attempt.batch) = true
   · simp only [hcond, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
       ProbComp.eval_bind, ProbComp.eval_pure]
     have hbatch : ∀ e ∈ attempt.batch, e.msg.length = n := by
       simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hcond
-      exact hcond.1.1
+      exact hcond.1.1.2
     rw [eval_run_mapM_query_take oracle n attempt.batch hbatch hlen, PMF.pure_bind]
     simp only [Bool.and_eq_true] at hcond
     simp [aggMacVerifyWith, hcond]
-  · have hcond_f : (attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
+  · have hcond_f : (decide (0 < n) && !attempt.batch.isEmpty && decide attempt.batch.Nodup &&
+        attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
         hasOddFreshEntry queried attempt.batch) = false := Bool.eq_false_iff.mpr hcond
     simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure]
     refine congrArg PMF.pure (Eq.symm ?_)
     simp only [aggMacVerifyWith, Bool.and_eq_false_iff] at hcond_f ⊢
-    rcases hcond_f with (h1 | h2) | h3
-    · exact Or.inl (Or.inl (Or.inl h1))
-    · exact Or.inl (Or.inl (Or.inr h2))
-    · exact Or.inr h3
+    rcases hcond_f with ((((h1 | h2) | h3) | h4) | h5) | h6
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inl h1)))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h2)))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr h3))))
+    · exact Or.inl (Or.inl (Or.inl (Or.inr h4)))
+    · exact Or.inl (Or.inl (Or.inr h5))
+    · exact Or.inr h6
 
 private theorem hasOddFreshEntry_map_unit (queried batch : List (List Bool)) :
     hasOddFreshEntry (queried.map (Entry.mk ())) (batch.map (Entry.mk ())) =
@@ -567,9 +579,12 @@ theorem eval_prfRealGame_prfToAggMacDistinguisher
   rcases x with ⟨attempt, queried⟩
   dsimp only [Function.comp_apply]
   apply congrArg PMF.pure
+  have hnodup_map : decide (attempt.batch.map (Entry.mk ())).Nodup = decide attempt.batch.Nodup :=
+    decide_eq_decide.mpr (List.nodup_map_iff fun _ _ h => congrArg Entry.msg h)
   apply Bool.eq_iff_iff.mpr
-  simp only [aggMacVerifyWord, aggMacVerifyWith, hasOddFreshEntry_map_unit, id_eq,
-    List.all_map, List.map_map, Function.comp_def, Bool.and_eq_true]
+  simp only [aggMacVerifyWord, hklen, beq_self_eq_true, Bool.true_and, aggMacVerifyWith,
+    hasOddFreshEntry_map_unit, hnodup_map, List.isEmpty_map, id_eq, List.all_map, List.map_map,
+    Function.comp_def, Bool.and_eq_true]
 
 /-- In `prfMultiRealGame family t`, `prfToAggMacMultiDistinguisher t adversary` computes the exact
 distribution of `aggMacMultiEufCmaGame family t adversary n` whenever `family` preserves bit
@@ -600,7 +615,7 @@ theorem eval_prfMultiRealGame_prfToAggMacMultiDistinguisher
   simp only [ProbComp.eval_bind]
   refine congrArg (PMF.bind _) (funext fun x => ?_)
   rcases x with ⟨attempt, queried⟩
-  rfl
+  simp [aggMacMultiVerifyWord, hklen]
 
 /-! ### Ideal random-function bound (`1 / 2 ^ n`) -/
 
@@ -622,7 +637,8 @@ private def idealChannelPost {K : Type} [DecidableEq K] (n : ℕ)
     (table : K × BitString n → BitString n)
     (out : AggMacForgery (Entry K (List Bool)) × List (Entry K (List Bool))) : Bool :=
   let (attempt, queried) := out
-  if attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
+  if decide (0 < n) && !attempt.batch.isEmpty && decide attempt.batch.Nodup &&
+      attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
       hasOddFreshEntry queried attempt.batch then
     decide (aggVerify (fun u : Entry K (BitString n) => table (u.key, u.msg))
       (fun i : Fin attempt.batch.length =>
@@ -643,23 +659,24 @@ private theorem idealChannelPost_eq {K : Type} [DecidableEq K] (n : ℕ)
       idealChannelPost n table out := by
   rcases out with ⟨attempt, queried⟩
   dsimp only [idealChannelPost]
-  by_cases hbatch : ∀ e ∈ attempt.batch, e.msg.length = n
-  · by_cases htag : attempt.tag.length = n
-    · have hall : attempt.batch.all (fun e => e.msg.length == n) = true :=
-        List.all_eq_true.mpr fun e he => beq_iff_eq.mpr (hbatch e he)
-      have hbridge := aggMacVerifyWith_iff_aggVerify (msgOf := fun e => e.msg)
-        (tagOf := fun e => randomFunctionOracle n (fun m => table (e.key, m)) e.msg)
-        (fun e => e.key) (fun u : Entry K (BitString n) => table (u.key, u.msg)) hbatch htag
-        fun e he => by simp [randomFunctionOracle, hbatch e he]
-      by_cases hfresh : hasOddFreshEntry queried attempt.batch = true
-      · simp only [hall, beq_iff_eq.mpr htag, hfresh, Bool.and_self, Bool.and_true, ↓reduceIte]
-        exact Bool.eq_iff_iff.mpr (hbridge.trans decide_eq_true_iff.symm)
-      · simp [Bool.eq_false_iff.mpr hfresh]
-    · simp [aggMacVerifyWith, beq_false_of_ne htag]
-  · have hall : attempt.batch.all (fun e => e.msg.length == n) = false :=
-      Bool.eq_false_iff.mpr fun h =>
-        hbatch fun e he => beq_iff_eq.mp (List.all_eq_true.mp h e he)
-    simp [aggMacVerifyWith, hall]
+  by_cases hcond : (decide (0 < n) && !attempt.batch.isEmpty && decide attempt.batch.Nodup &&
+      attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
+      hasOddFreshEntry queried attempt.batch) = true
+  · have hc := hcond
+    simp only [Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+      decide_eq_true_eq, List.all_eq_true, beq_iff_eq] at hc
+    have hbridge := aggMacVerifyWith_iff_aggVerify (msgOf := fun e => e.msg)
+      (tagOf := fun e => randomFunctionOracle n (fun m => table (e.key, m)) e.msg)
+      (fun e => e.key) (fun u : Entry K (BitString n) => table (u.key, u.msg)) hc.1.1.2 hc.1.2
+      fun e he => by simp [randomFunctionOracle, hc.1.1.2 e he]
+    rw [ite_eq_left hcond]
+    simp only [hc.2, Bool.and_true]
+    exact Bool.eq_iff_iff.mpr (hbridge.trans ⟨fun h => decide_eq_true h.2.2.2,
+      fun h => ⟨hc.1.1.1.1.1, hc.1.1.1.1.2, hc.1.1.1.2, of_decide_eq_true h⟩⟩)
+  · rw [ite_eq_right hcond]
+    exact Bool.eq_false_iff.mpr fun h => hcond <| by
+      simp only [aggMacVerifyWith, Bool.and_eq_true] at h
+      simp [h]
 
 private theorem eval_idealChannelGame_bind_complete {K : Type} [Fintype K] [DecidableEq K] (n : ℕ)
     (adversary : ℕ → List Bool → FunctionOracleComp K (AggMacForgery (Entry K (List Bool)))) :
@@ -902,11 +919,13 @@ private theorem idealPost_true_prob_le {K : Type} [Fintype K] [DecidableEq K] (n
   let d : K × BitString n → PMF (BitString n) := fun _ => PMF.uniformOfFintype (BitString n)
   rcases out with ⟨attempt, queried⟩
   dsimp only [idealChannelPost]
-  by_cases hcond : (attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
+  by_cases hcond : (decide (0 < n) && !attempt.batch.isEmpty && decide attempt.batch.Nodup &&
+      attempt.batch.all (fun e => e.msg.length == n) && (attempt.tag.length == n) &&
       hasOddFreshEntry queried attempt.batch) = true
   · simp only [hcond, ↓reduceIte]
     have hbatch : ∀ e ∈ attempt.batch, e.msg.length = n := by
-      simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hcond; exact hcond.1.1
+      simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hcond
+      exact hcond.1.1.2
     have hfresh : hasOddFreshEntry queried attempt.batch = true := by
       simp only [Bool.and_eq_true] at hcond; exact hcond.2
     obtain ⟨eStar, heMem, heNotQ, heOdd⟩ := (hasOddFreshEntry_iff queried attempt.batch).mp hfresh
@@ -1084,11 +1103,11 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.aggMacMultiEufCma
 
 /-! ### Structural boundaries and an insecure family -/
 
-/-- Even without any oracle queries, duplicating an arbitrary message `[msg, msg]` with the zero
-tag passes `aggMacVerifyWord` with probability `1` for any function family (no output-length
-assumption needed), whereas `hasOddFreshEntry [] [msg, msg]` rejects it (`= false`). -/
+/-- Without oracle queries, duplicating an arbitrary message `[msg, msg]` with the zero tag is
+rejected both by `hasOddFreshEntry [] [msg, msg]` (`= false`) and by `aggMacVerifyWord`'s `Nodup`
+check (`succProbability = 0`), for every function family and tag width `n`. -/
 theorem aggMac_dup_forgery_succProbability (family : List Bool → List Bool → List Bool)
-    {n : ℕ} {msg : List Bool} (hmsg : msg.length = n) :
+    (n : ℕ) (msg : List Bool) :
     hasOddFreshEntry [] [msg, msg] = false ∧
       Game.succProbability (ProbComp.eval (do
         let key ← BitString.sampleList n
@@ -1097,61 +1116,22 @@ theorem aggMac_dup_forgery_succProbability (family : List Bool → List Bool →
             (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle family n) n
               key))
           (pure ⟨[msg, msg], List.replicate msg.length false⟩)).run []
-        pure (aggMacVerifyWord family n key attempt))) = 1 := by
+        pure (aggMacVerifyWord family n key attempt))) = 0 := by
   refine ⟨by simp [hasOddFreshEntry], ?_⟩
   simp only [OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.pure_bind, BitString.eval_sampleList]
-  have h1 : ∀ key : List Bool,
-      aggMacVerifyWord family n key ⟨[msg, msg], List.replicate msg.length false⟩ = true := by
+  have hfalse : ∀ key : List Bool,
+      aggMacVerifyWord family n key ⟨[msg, msg], List.replicate msg.length false⟩ = false := by
     intro key
-    have hzero : Cslib.BitString.listXor n
-        [prfOracle family n key msg, prfOracle family n key msg] =
-        List.replicate n false := by
-      rw [Cslib.BitString.listXor_pair, BitString.add_self]
-      exact List.ext_getElem (by simp) fun _ _ _ => by
-        simp only [List.getElem_ofFn, Pi.zero_apply, List.getElem_replicate]
-        rfl
-    simp [aggMacVerifyWord, aggMacVerifyWith, hmsg, hzero]
-  simp_rw [h1, PMF.bind_const]
+    simp [aggMacVerifyWord, aggMacVerifyWith]
+  simp_rw [hfalse, PMF.bind_const]
   simp [Game.succProbability]
 
-private theorem verify_cancel_middle (family : List Bool → List Bool → List Bool)
-    {n : ℕ} {key m₁ m₂ : List Bool} (hklen : key.length = n)
-    (hm₁ : m₁.length = n) (hm₂ : m₂.length = n)
-    (hlen : ∀ k q, q.length = k.length → (family k q).length = k.length) :
-    aggMacVerifyWord family n key ⟨[m₁, m₂, m₂], prfOracle family n key m₁⟩ = true := by
-  have hfl₁ : (prfOracle family n key m₁).length = n := by
-    simp only [prfOracle, hm₁, ↓reduceIte]
-    simpa only [hklen] using hlen key m₁ (hm₁.trans hklen.symm)
-  have hfl₂ : (prfOracle family n key m₂).length = n := by
-    simp only [prfOracle, hm₂, ↓reduceIte]
-    simpa only [hklen] using hlen key m₂ (hm₂.trans hklen.symm)
-  have hentries : [prfOracle family n key m₁, prfOracle family n key m₂,
-      prfOracle family n key m₂] =
-      List.ofFn fun i : Fin 3 =>
-        List.ofFn (BitString.ofList n (prfOracle family n key ([m₁, m₂, m₂][i]))) := by
-    refine List.ext_getElem (by simp) fun i hi₁ hi₂ => ?_
-    rcases i with _ | _ | _ | i <;> simp [BitString.ofFn_ofList hfl₁, BitString.ofFn_ofList hfl₂]
-  have hxor : Cslib.BitString.listXor n [prfOracle family n key m₁,
-      prfOracle family n key m₂, prfOracle family n key m₂] =
-      prfOracle family n key m₁ := by
-    rw [hentries, Cslib.BitString.listXor_eq_ofFn_sum, Fin.sum_univ_three]
-    simp only [BitString.ofList_ofFn]
-    change List.ofFn
-      (BitString.ofList n (prfOracle family n key m₁) +
-        BitString.ofList n (prfOracle family n key m₂) +
-        BitString.ofList n (prfOracle family n key m₂)) =
-      prfOracle family n key m₁
-    rw [add_assoc, BitString.add_self, add_zero, BitString.ofFn_ofList hfl₁]
-  simp [aggMacVerifyWord, aggMacVerifyWith, hm₁, hm₂, hfl₁, hxor]
-
-/-- Querying `m₁` alone and outputting `[m₁, m₂, m₂]` with `m₁`'s tag passes `aggMacVerifyWord`
-with probability `1`, even when `m₂ ≠ m₁` so `m₂` was never queried (`m₂ ∉ [m₁]`);
-`hasOddFreshEntry` rejects because `m₁` was queried and any other `m₂` has even multiplicity
-`2`. -/
+/-- Querying `m₁` alone and outputting `[m₁, m₂, m₂]` with `m₁`'s tag is rejected both by
+`hasOddFreshEntry [m₁] [m₁, m₂, m₂]` (`= false`) and by `aggMacVerifyWord`'s `Nodup` check
+(`succProbability = 0`), blocking duplicate-pair injection of unqueried messages. -/
 theorem aggMac_xor_cancel_forgery (family : List Bool → List Bool → List Bool)
-    {n : ℕ} {m₁ m₂ : List Bool} (hm₁ : m₁.length = n) (hm₂ : m₂.length = n)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length) :
+    (n : ℕ) (m₁ m₂ : List Bool) :
     hasOddFreshEntry [m₁] [m₁, m₂, m₂] = false ∧
       Game.succProbability (ProbComp.eval (do
         let key ← BitString.sampleList n
@@ -1160,31 +1140,30 @@ theorem aggMac_xor_cancel_forgery (family : List Bool → List Bool → List Boo
             (macSigningOracleOn (fun n msg => msg.length == n) (prfOracle family n) n
               key))
           (do let t₁ ← ProbOracleComp.query ((), m₁); pure ⟨[m₁, m₂, m₂], t₁⟩)).run []
-        pure (aggMacVerifyWord family n key attempt))) = 1 := by
+        pure (aggMacVerifyWord family n key attempt))) = 0 := by
   have hfresh : hasOddFreshEntry [m₁] [m₁, m₂, m₂] = false := by
     by_cases h : m₂ = m₁
     · subst h; simp [hasOddFreshEntry]
     · simp [hasOddFreshEntry, h, Ne.symm h]
   refine ⟨hfresh, ?_⟩
   simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query,
-    OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure]
-  dsimp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn]
-  simp only [beq_iff_eq.mpr hm₁, ↓reduceIte, pure_bind, ProbComp.eval_bind,
-    ProbComp.eval_pure, BitString.eval_sampleList]
-  have hconst : ((BitString.uniformList n).bind fun key =>
-      PMF.pure (aggMacVerifyWord family n key ⟨[m₁, m₂, m₂], prfOracle family n key m₁⟩)) =
-      PMF.pure true :=
-    (PMF.bind_congr_on_support _ _ _ fun key hkey => congrArg PMF.pure
-      (verify_cancel_middle family (BitString.length_of_mem_support_uniformList hkey)
-        hm₁ hm₂ hlen)).trans (PMF.bind_const _ _)
-  rw [hconst]
+    OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, BitString.eval_sampleList]
+  have hfalse : ∀ (key t₁ : List Bool),
+      aggMacVerifyWord family n key ⟨[m₁, m₂, m₂], t₁⟩ = false := by
+    intro key t₁
+    simp [aggMacVerifyWord, aggMacVerifyWith]
+  simp_rw [hfalse, PMF.bind_const]
   simp [Game.succProbability]
 
-/-- Querying `m₁` and `m₂` individually lets any forger assemble a valid aggregate MAC for the
-previously unsubmitted batch `[m₁, m₂]` with probability `1`; hence requiring an unqueried entry
-(`hasOddFreshEntry`) is essential. -/
+/-- Querying distinct `n`-bit messages `m₁ ≠ m₂` individually lets any forger assemble a valid
+aggregate MAC for the duplicate-free batch `[m₁, m₂]` with probability `1` (`0 < n` follows from
+`m₁ ≠ m₂` and `m₁.length = n = m₂.length`); hence requiring an unqueried entry
+(`hasOddFreshEntry`) in `aggMacEufCmaGame` remains essential even with `Nodup` enforced by
+`aggMacVerifyWord`. -/
 theorem aggMac_subset_xor_forgery (family : List Bool → List Bool → List Bool)
-    {n : ℕ} {m₁ m₂ : List Bool} (hm₁ : m₁.length = n) (hm₂ : m₂.length = n) :
+    {n : ℕ} {m₁ m₂ : List Bool} (hne : m₁ ≠ m₂)
+    (hm₁ : m₁.length = n) (hm₂ : m₂.length = n) :
     hasOddFreshEntry [m₂, m₁] [m₁, m₂] = false ∧
       Game.succProbability (ProbComp.eval (do
         let key ← BitString.sampleList n
@@ -1197,35 +1176,42 @@ theorem aggMac_subset_xor_forgery (family : List Bool → List Bool → List Boo
             let t₂ ← ProbOracleComp.query ((), m₂)
             pure ⟨[m₁, m₂], Cslib.BitString.listXor n [t₁, t₂]⟩)).run []
         pure (aggMacVerifyWord family n key attempt))) = 1 := by
+  have hn : 0 < n := Nat.pos_of_ne_zero fun h0 => hne <|
+    (List.length_eq_zero_iff.mp (hm₁.trans h0)).trans
+      (List.length_eq_zero_iff.mp (hm₂.trans h0)).symm
   refine ⟨by simp [hasOddFreshEntry], ?_⟩
   simp only [OracleComp.interpret_bind, ProbOracleComp.interpret_query,
     OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure]
   dsimp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn]
   simp only [beq_iff_eq.mpr hm₁, beq_iff_eq.mpr hm₂, ↓reduceIte, pure_bind,
     ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
-  have h1 : ∀ key : List Bool,
-      aggMacVerifyWord family n key
+  have hnodup : [m₁, m₂].Nodup := by simp [hne]
+  have hconst : ((BitString.uniformList n).bind fun key =>
+      PMF.pure (aggMacVerifyWord family n key
         ⟨[m₁, m₂],
-          Cslib.BitString.listXor n [prfOracle family n key m₁, prfOracle family n key m₂]⟩ =
-        true := fun key => aggMacVerifyWith_combine_tags (batch := [m₁, m₂])
-    (fun m hm => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with rfl | rfl <;> assumption)
-  simp_rw [h1, PMF.bind_const]
+          Cslib.BitString.listXor n [prfOracle family n key m₁, prfOracle family n key m₂]⟩)) =
+      PMF.pure true :=
+    (PMF.bind_congr_on_support _ _ _ fun key hkey => congrArg PMF.pure <|
+      aggMacVerifyWord_combine_tags hn (BitString.length_of_mem_support_uniformList hkey)
+        (List.cons_ne_nil _ _) hnodup fun m hm => by
+          simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+          rcases hm with rfl | rfl <;> assumption).trans (PMF.bind_const _ _)
+  rw [hconst]
   simp [Game.succProbability]
 
-/-- At tag width `n = 0`, the trivial 0-query forgery `⟨[[]], []⟩` succeeds with probability `1`,
-matching the `1 / 2 ^ 0 = 1` ideal bound. -/
-theorem aggMac_zero_width_boundary (family : List Bool → List Bool → List Bool) :
-    Game.succProbability (ProbComp.eval (aggMacEufCmaGame family
-      (fun _ _ => pure ⟨[[]], []⟩) 0)) = 1 := by
-  simp only [aggMacEufCmaGame, OracleComp.interpret_pure, StateT.run_pure,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, BitString.eval_sampleList,
-    BitString.uniformList_zero]
-  have hverify : aggMacVerifyWord family 0 [] ⟨[[]], []⟩ = true := by
-    simp [aggMacVerifyWord, aggMacVerifyWith, Cslib.BitString.listXor]
-  have hfresh : hasOddFreshEntry ([] : List (List Bool)) [[]] = true := by decide
-  simp [hverify, hfresh, Game.succProbability]
+/-- At degenerate tag width `n = 0`, `aggMacVerifyWord` rejects every candidate forgery, so
+`aggMacEufCmaGame` has exact success probability `0` for every function family and forger. -/
+theorem aggMac_zero_width_boundary (family : List Bool → List Bool → List Bool)
+    (adversary : AggMacForger) :
+    Game.succProbability (ProbComp.eval (aggMacEufCmaGame family adversary 0)) = 0 := by
+  have hfalse : ∀ (key : List Bool) (attempt : AggMacForgery (List Bool)),
+      aggMacVerifyWord family 0 key attempt = false := by
+    intro key attempt
+    simp [aggMacVerifyWord, aggMacVerifyWith]
+  have hev : ProbComp.eval (aggMacEufCmaGame family adversary 0) = PMF.pure false := by
+    simp only [aggMacEufCmaGame, ProbComp.eval_bind, ProbComp.eval_pure]
+    simp_rw [hfalse, Bool.false_and, PMF.bind_const]
+  simp [hev, Game.succProbability]
 
 private theorem listXor_singleton_zero (n : ℕ) :
     Cslib.BitString.listXor n [List.replicate n false] = List.replicate n false := by
@@ -1250,28 +1236,29 @@ private theorem not_negligible_constZero_singleton {α : Type} [DecidableEq α]
     (keyLen : ℕ → ℕ) (extractKey : ℕ → List Bool → List Bool)
     (hkeyLen : ∀ n keys, keys.length = keyLen n → (extractKey n keys).length = n)
     (entry : ℕ → α) (verify : ℕ → List Bool → Bool)
-    (hverify : ∀ n keys, verify n keys =
+    (hverify : ∀ n, 0 < n → ∀ keys, keys.length = keyLen n → verify n keys =
       (Cslib.BitString.listXor n
         [prfOracle (fun key _ => List.replicate key.length false) n
           (extractKey n keys) (List.replicate n false)] == List.replicate n false)) :
     ¬ Negligible (fun n => Game.succProbability (ProbComp.eval (do
       let keys ← BitString.sampleList (keyLen n)
       pure (verify n keys && hasOddFreshEntry [] [entry n])))) := by
-  have hwin : ∀ n, Game.succProbability (ProbComp.eval (do
+  have hwin : ∀ n, 0 < n → Game.succProbability (ProbComp.eval (do
       let keys ← BitString.sampleList (keyLen n)
       pure (verify n keys && hasOddFreshEntry [] [entry n]))) = 1 := by
-    intro n
+    intro n hn
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList]
     have h1 : ∀ keys ∈ (BitString.uniformList (keyLen n)).support,
         verify n keys && hasOddFreshEntry [] [entry n] = true := by
       intro keys hkeys
-      have hkl := hkeyLen n keys (BitString.length_of_mem_support_uniformList hkeys)
+      have hk := BitString.length_of_mem_support_uniformList hkeys
+      have hkl := hkeyLen n keys hk
       have hxor : Cslib.BitString.listXor n
           [prfOracle (fun key _ => List.replicate key.length false) n
             (extractKey n keys) (List.replicate n false)] = List.replicate n false := by
         simpa only [prfOracle, List.length_replicate, ↓reduceIte, hkl] using
           listXor_singleton_zero n
-      simp [hverify n keys, hxor, hasOddFreshEntry]
+      simp [hverify n hn keys hk, hxor, hasOddFreshEntry]
     have hconst : ((BitString.uniformList (keyLen n)).bind fun keys =>
         PMF.pure (verify n keys && hasOddFreshEntry [] [entry n])) = PMF.pure true :=
       (PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
@@ -1279,11 +1266,9 @@ private theorem not_negligible_constZero_singleton {α : Type} [DecidableEq α]
     rw [hconst]
     simp [Game.succProbability]
   intro hneg
-  have hfun : (fun n => Game.succProbability (ProbComp.eval (do
-      let keys ← BitString.sampleList (keyLen n)
-      pure (verify n keys && hasOddFreshEntry [] [entry n])))) = fun _ => 1 := funext hwin
-  rw [hfun] at hneg
-  exact not_negligible_const one_ne_zero hneg
+  exact not_negligible_const one_ne_zero <|
+    negligible_of_eventually_le hneg <|
+      Filter.eventually_atTop.mpr ⟨1, fun n hn => (hwin n hn).ge⟩
 
 /-- **Efficiency and length preservation do not give security.** The constant-zero family is
 computable in polynomial time and length-preserving, and it violates `AggMacEUFCMA`. So the
@@ -1305,7 +1290,7 @@ theorem not_aggMacEufCma_constZero :
     (fun n => List.replicate n false)
     (fun n key => aggMacVerifyWord (fun key _ => List.replicate key.length false) n key
       ⟨[List.replicate n false], List.replicate n false⟩)
-    (fun n key => by simp [aggMacVerifyWord, aggMacVerifyWith]) hneg
+    (fun n hn key hk => by simp [aggMacVerifyWord, aggMacVerifyWith, hn, hk]) hneg
 
 /-- **Efficiency and length preservation do not give security, for every positive sender
 count.** The polynomial-time, length-preserving constant-zero family violates
@@ -1329,7 +1314,8 @@ theorem not_aggMacMultiEufCma_constZero {t : ℕ} (ht : 0 < t) :
     (fun n => Entry.mk s0 (List.replicate n false))
     (fun n keys => aggMacMultiVerifyWord (fun key _ => List.replicate key.length false) n keys
       ⟨[⟨s0, List.replicate n false⟩], List.replicate n false⟩)
-    (fun n keys => by simp [aggMacMultiVerifyWord, aggMacVerifyWith, aggMacMultiTagWord]) hneg
+    (fun n hn keys hk => by
+      simp [aggMacMultiVerifyWord, aggMacVerifyWith, aggMacMultiTagWord, hn, hk]) hneg
 
 /-- With `t = 0` senders, `AggMacMultiEUFCMA family 0` holds vacuously for every `family` because
 no nonempty batch of `Entry (Fin 0) (List Bool)` exists (matching the `0 < t` sharpness boundary of
