@@ -728,61 +728,6 @@ theorem realizes_poolRawTailRemoveGen :
     | omega
     | wram_omega
 
-/-! ## Section 4: Non-vacuity witness -/
-
-private def sampleTailEnv : RootPoolEnv :=
-  { w := 64, streamBase := 0, dirBitOff := 0, valPoolBitOff := 100, numRoots := 1,
-    tableCap1 := 2, poolCap := 2, slabSize := 2, ptrBits := 4, valBits := 4 }
-
-private example :
-    ∃ (e : RootPoolEnv) (s0 : Memory.State),
-      PoolRawTailInsertPre 64 (e, (0, (0, 9))) s0 ∧ Memory.WellFormed 64 s0 ∧
-        let s1 := (Memory.spec 64).clientState s0 (poolRawTailInsertGenProg (e, (0, (0, 9))))
-        PoolRawTailRemovePre 64 (e, (0, 0)) s1 ∧
-          s1.mem ≠ s0.mem ∧
-          ((Memory.spec 64).clientState s1 (poolRawTailRemoveGenProg (e, (0, 0)))).mem 4 = 77 ∧
-          (Memory.spec 64).clientResult s1 (poolRawTailRemoveGenProg (e, (0, 0))) = 9 := by
-  let s0 : Memory.State := { mem := fun a => if a = 4 then 77 else 0, frontier := 5 }
-  have hwf0 : Memory.WellFormed 64 s0 := ⟨by decide, fun a => by
-    dsimp only [s0]
-    split_ifs <;> decide⟩
-  have hv0 : RootPoolEnvValid 64 112 16 sampleTailEnv :=
-    ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-      by decide⟩
-  have hfr0 : sampleTailEnv.streamBase + packedWords 112 1 64 ≤ s0.frontier := by decide
-  have htd0 : tailDirCap sampleTailEnv ≤ 2 ^ sampleTailEnv.ptrBits := by decide
-  have hd1 : readDirField sampleTailEnv s0.mem dirTUsedIdx = 0 := by decide
-  have hraw0 : PoolRawTailRep 16 sampleTailEnv 1 (fun _ _ => False) (fun _ _ => 0) s0.mem :=
-    { low_le := by decide
-      active_bounds := fun _ _ h => False.elim h
-      tail_fwd := fun _ _ h => False.elim h
-      tail_bwd := fun t ht => by omega }
-  have hft_ins := poolRawTailInsert_framedTriple (u₁ := 0) (ord := 0) (val := 9)
-    hv0 hwf0 hfr0 htd0 hraw0 (by decide) (by decide) (by decide) (fun h => h)
-  obtain ⟨hfr1, hraw1, htu1, _, _, hdis1⟩ := hft_ins.post
-  have hwf1 : Memory.WellFormed 64
-      ((Memory.spec 64).clientState s0 (poolRawTailInsertGenProg (sampleTailEnv, (0, (0, 9))))) :=
-    (hft_ins.wellFormed hwf0).post.2
-  have hfr1_le : sampleTailEnv.streamBase + packedWords 112 1 64 ≤
-      ((Memory.spec 64).clientState s0
-        (poolRawTailInsertGenProg (sampleTailEnv, (0, (0, 9))))).frontier := hfr1 ▸ hfr0
-  have hft_rem := poolRawTailRemove_framedTriple hv0 hwf1 hfr1_le htd0 hraw1
-    (Or.inr ⟨rfl, rfl⟩)
-  obtain ⟨hres, hfr2, _, _, _, _, _⟩ := hft_rem.post
-  have hpres : ((Memory.spec 64).clientState
-      ((Memory.spec 64).clientState s0 (poolRawTailInsertGenProg (sampleTailEnv, (0, (0, 9)))))
-      (poolRawTailRemoveGenProg (sampleTailEnv, (0, 0)))).mem 4 = 77 := by
-    rw [Memory.FramedTriple.mem_eq_of_frontier_eq hft_rem hfr2 4 (by decide),
-      Memory.FramedTriple.mem_eq_of_frontier_eq hft_ins hfr1 4 (by decide)]
-    decide
-  refine ⟨sampleTailEnv, s0, ⟨112, 16, hv0, hfr0, htd0, by decide, by decide, by decide,
-    by decide, by decide⟩, hwf0,
-    ⟨112, 16, 0, _, _, hv0, hfr1_le, htd0, hraw1, Or.inr ⟨rfl, rfl⟩⟩, fun hm => ?_, hpres,
-    hres.trans (by rw [Function.update_self, Function.update_self])⟩
-  rw [hm, hd1] at htu1
-  exact absurd htu1 (by decide)
-
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 
 end
-

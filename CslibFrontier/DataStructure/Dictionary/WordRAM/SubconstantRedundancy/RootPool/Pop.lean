@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Push
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Demote
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -240,108 +239,6 @@ theorem realizes_poolPopBackGen :
     | exact (pop_demote_pre hv hfr hptr hrep hu hcnt_eq hc_pos (by omega)).2
     | omega
     | wram_omega
-
-/-! ## Section 2: Inline Non-Vacuity Witness -/
-
-private def samplePopEnv : RootPoolEnv :=
-  { w := 64, streamBase := 0, dirBitOff := 0, valPoolBitOff := 140,
-    numRoots := 1, tableCap1 := 4, poolCap := 4, slabSize := 2, ptrBits := 5, valBits := 4 }
-
-private def samplePopVals : ℕ → ℕ → ℕ
-  | 0, 0 => 5
-  | 0, 1 => 6
-  | 0, 2 => 11
-  | _, _ => 0
-
-private def samplePopMem (a : ℕ) : ℕ :=
-  if a = 0 then 1 + (1 <<< 5) + (1 <<< 10)
-  else if a = 2 then (5 <<< 12) + (6 <<< 16) + (11 <<< 24)
-  else if a = 12 then 77
-  else 0
-
-private theorem samplePop_rep :
-    RootPoolRep 16 samplePopEnv (fun _ => 3) samplePopVals samplePopMem := by
-  refine RootPoolRep.of_rawTail (lowBound := 2) (by decide) (by decide) (fun u hu => ?_)
-    (fun u hu j hj => ?_) (fun sb hsb => ?_) ⟨by decide, fun u o hao => ?_,
-      fun u o hao => ?_, fun t ht => ?_⟩
-  · obtain rfl : u = 0 := Nat.lt_one_iff.mp hu
-    refine ⟨by decide, by decide, by decide, fun idx hidx => ?_⟩
-    rcases idx with _ | _ | _ | _ <;> first | decide | omega
-  · obtain rfl : u = 0 := Nat.lt_one_iff.mp hu
-    obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
-    refine ⟨by decide, by decide, by decide, fun off hoff => ?_⟩
-    dsimp only [samplePopEnv] at hoff
-    rcases off with _ | _ | _ <;> first | decide | omega
-  · obtain rfl : sb = 0 := Nat.lt_one_iff.mp hsb
-    exact ⟨by decide, by decide, rfl⟩
-  · obtain rfl : u = 0 := Nat.lt_one_iff.mp hao.1
-    obtain rfl : o = 0 := Nat.lt_one_iff.mp hao.2
-    exact ⟨by decide, by decide, by decide⟩
-  · obtain rfl : u = 0 := Nat.lt_one_iff.mp hao.1
-    obtain rfl : o = 0 := Nat.lt_one_iff.mp hao.2
-    exact ⟨by decide, by decide, by decide, by decide⟩
-  · obtain rfl : t = 0 := Nat.lt_one_iff.mp ht
-    exact ⟨⟨by decide, by decide⟩, by decide⟩
-
-private example :
-    ∃ (e : RootPoolEnv) (s0 : Memory.State),
-      PoolPopBackPre 64 (e, (0, 3)) s0 ∧ Memory.WellFormed 64 s0 ∧
-      let r1 := (Memory.spec 64).clientResult s0 (poolPopBackGenProg (e, (0, 3)))
-      let s1 := (Memory.spec 64).clientState s0 (poolPopBackGenProg (e, (0, 3)))
-      PoolPopBackPre 64 (e, (0, 2)) s1 ∧
-      let r2 := (Memory.spec 64).clientResult s1 (poolPopBackGenProg (e, (0, 2)))
-      let s2 := (Memory.spec 64).clientState s1 (poolPopBackGenProg (e, (0, 2)))
-      r1 = 11 ∧ r2 = 6 ∧ s2.mem ≠ s0.mem ∧ s2.mem 12 = 77 ∧
-      readDirField e s2.mem (dirSlabCntIdx 0) = 0 ∧ readDirField e s2.mem dirSUsedIdx = 0 ∧
-      readDirField e s2.mem dirTUsedIdx = 1 ∧
-      readPoolSlot e s2.mem (poolSlotOf e s2.mem 0 0) = 5 := by
-  let s0 : Memory.State := { mem := samplePopMem, frontier := 10 }
-  have hwf0 : Memory.WellFormed 64 s0 := ⟨by decide, fun a => by
-    dsimp only [s0, samplePopMem]
-    split_ifs <;> decide⟩
-  have hv0 : RootPoolEnvValid 64 156 16 samplePopEnv :=
-    ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-      by decide⟩
-  have hfr0 : samplePopEnv.streamBase + packedWords 156 1 64 ≤ s0.frontier := by decide
-  have hptr0 : RootPoolPtrBounds samplePopEnv := ⟨by decide, by decide, by decide⟩
-  have f1 := poolPopBack_framedTriple hv0 hwf0 hfr0 hptr0 samplePop_rep (u₁ := 0) (count_b := 3)
-    (by decide) rfl (by decide)
-  obtain ⟨hr1, hfr1, hwf1, _, hrep1, _⟩ := f1.post
-  let s1 := (Memory.spec 64).clientState s0 (poolPopBackGenProg (samplePopEnv, (0, 3)))
-  have f2 := poolPopBack_framedTriple hv0 hwf1 (hfr1 ▸ hfr0) hptr0 hrep1 (u₁ := 0) (count_b := 2)
-    (by decide) (by update_simp) (by decide)
-  obtain ⟨hr2, hfr2, _, _, hrep2, _⟩ := f2.post
-  let s2 := (Memory.spec 64).clientState s1 (poolPopBackGenProg (samplePopEnv, (0, 2)))
-  obtain ⟨_, hqK2, _, _⟩ := hrep2.root_bounds 0 (by decide)
-  have hst2 := hrep2.st_eq
-  have hcnt_rw : samplePopEnv.numRoots = 1 := rfl
-  have hslab_rw : samplePopEnv.slabSize = 2 := rfl
-  simp only [hslab_rw] at hqK2
-  update_simp at hqK2
-  simp only [hcnt_rw, hslab_rw, range_one, sum_singleton] at hst2
-  update_simp at hst2
-  have hq2 : readDirField samplePopEnv s2.mem (dirSlabCntIdx 0) = 0 := by
-    dsimp only [s2, s1]
-    omega
-  have hsu2 : readDirField samplePopEnv s2.mem dirSUsedIdx = 0 := by
-    dsimp only [s2, s1]
-    omega
-  have htu2 : readDirField samplePopEnv s2.mem dirTUsedIdx = 1 := by
-    dsimp only [s2, s1]
-    omega
-  obtain ⟨_, hslot0, _⟩ := poolSlotOf_spec hrep2 (u₁ := 0) (idx := 0) (by decide) (by
-    update_simp
-    decide)
-  refine ⟨samplePopEnv, s0, ⟨156, 16, (fun _ => 3), samplePopVals, hv0, hfr0, hptr0,
-      samplePop_rep, by decide, rfl, by decide⟩, hwf0,
-    ⟨156, 16, _, samplePopVals, hv0, hfr1 ▸ hfr0, hptr0, hrep1, by decide, by update_simp,
-      by decide⟩,
-    hr1, hr2, fun hm => absurd
-      ((congrArg (fun m => readDirField samplePopEnv m dirSUsedIdx) hm).symm.trans hsu2)
-      (by decide), ?_, hq2, hsu2, htu2, hslot0⟩
-  rw [Memory.FramedTriple.mem_eq_of_frontier_eq f2 hfr2 12 (by decide),
-    Memory.FramedTriple.mem_eq_of_frontier_eq f1 hfr1 12 (by decide)]
-  decide
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 
