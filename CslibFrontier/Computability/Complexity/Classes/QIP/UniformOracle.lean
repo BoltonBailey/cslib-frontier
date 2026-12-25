@@ -1327,6 +1327,7 @@ private example :
             (Circuit.ofPhaseCodes 1 []).mapWires (Fin.castAddEmb 0) = _
         rw [hmap, hmap]
         rfl
+      rw [UniformInteractiveVerifier.acceptProb_eq_measureProb]
       change measureProb (Circuit.eval (n := 1) (V.interaction 0 strat : Circuit 1)
           (ket (inputState 1 []))) (accepting 1) =
         measureProb (Circuit.eval (n := 1) c0 (ket (inputState 1 []))) (accepting 1)
@@ -1398,6 +1399,7 @@ private theorem headBitQIP3Verifier_acceptProb (x : List Bool) {p : ℕ}
     fin_cases j
     have hv : n + 1 = 0 := congrArg Fin.val h
     omega
+  rw [UniformInteractiveVerifier.acceptProb_eq_measureProb]
   change measureProb (Circuit.eval (n := N)
     (headBitQIP3Verifier.interaction x.length strat : Circuit N)
     (ket (inputState N x))) (accepting N) = _

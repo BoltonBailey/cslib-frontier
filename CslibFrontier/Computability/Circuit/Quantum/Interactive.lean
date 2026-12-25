@@ -37,8 +37,14 @@ qubits that start in the zero state, and its erasure gates are qubits that the v
 
 ## Main definitions
 
+* `Cslib.Quantum.interactionVerifierWires`, `Cslib.Quantum.interactionProverWires`: wire embeddings
+  for the verifier-and-message and message-and-prover blocks of a joint `v + w + p`-qubit register.
+* `Cslib.Quantum.interactionCircuit`, `Cslib.Quantum.interactionAcceptProb`: shared fixed-instance
+  alternating circuit and acceptance probability from an arbitrary computational-basis initial
+  state, with a nonempty verifier-private register supplying the output qubit (used by
+  `UniformInteractiveVerifier` here).
 * `Cslib.Quantum.UniformInteractiveVerifier`: polynomial-time generation of a verifier's
-  register widths and sequence of circuits.
+  register widths and sequence of circuits from the unary input length.
 * `Cslib.Quantum.UniformInteractiveVerifier.interaction`: alternating verifier and prover
   operations on the joint registers.
 * `Cslib.Quantum.UniformInteractiveVerifier.acceptProb`: the probability that the verifier
@@ -46,6 +52,11 @@ qubits that start in the zero state, and its erasure gates are qubits that the v
 
 ## Main results
 
+* `Cslib.Quantum.interactionAcceptProb_eq_accepting`: the verifier's first private qubit is wire
+  `0` of the joint register, so `interactionAcceptProb` measures `Cslib.Quantum.accepting`
+  (`Cslib.Quantum.UniformInteractiveVerifier.acceptProb_eq_measureProb` for uniform verifiers).
+* `Cslib.Quantum.interactionAcceptProb_nonneg`, `Cslib.Quantum.interactionAcceptProb_le_one`:
+  fixed-instance acceptance probabilities lie in `[0, 1]` for every initial basis state.
 * `Cslib.Quantum.exists_gate_prep`: every unit `p`-qubit state can be prepared from `|0⟩` by a
   `p`-qubit gate.
 * `Cslib.Quantum.measureProb_unitaryEquiv_place_of_agreeOff`: a gate acting on wires `e`
@@ -62,6 +73,65 @@ namespace Cslib.Quantum
 
 open Turing.MultiTapeTM
 open Cslib.ForMathlib.Matrix (exists_unitary_extension)
+
+/-- Verifier-private and message qubits form the initial block of a joint `v + w + p`-qubit
+register. -/
+@[expose] def interactionVerifierWires (v w p : ℕ) : Fin (v + w) ↪ Fin (v + w + p) :=
+  Fin.castAddEmb p
+
+/-- Message and prover-private qubits form the final block of a joint `v + w + p`-qubit register. -/
+@[expose] def interactionProverWires (v w p : ℕ) : Fin (w + p) ↪ Fin (v + w + p) :=
+  blockEmb v (Nat.add_assoc v w p).ge
+
+/-- Execute a fixed-instance protocol with `v` verifier-private qubits, `w` shared message qubits,
+and `p` prover-private qubits. Each turn in `exchangeTurns` is followed by the corresponding prover
+response; `finalTurn` comes last. -/
+@[expose] noncomputable def interactionCircuit (v w : ℕ)
+    (exchangeTurns : List (List PhaseGateCode)) (finalTurn : List PhaseGateCode) {p : ℕ}
+    (strategy : Fin exchangeTurns.length → Gate (w + p)) : Circuit (v + w + p) :=
+  let verifierTurn := fun gs =>
+    (Circuit.ofPhaseCodes (v + w) gs).mapWires (interactionVerifierWires v w p)
+  (List.ofFn fun i : Fin exchangeTurns.length =>
+    verifierTurn exchangeTurns[i] ++ [⟨w + p, strategy i, interactionProverWires v w p⟩]).flatten ++
+    verifierTurn finalTurn
+
+/-- Measure the verifier's first private qubit after running `interactionCircuit` from the
+computational-basis state `init`. The hypothesis `hv` supplies that qubit, so the measured wire
+never belongs to the message or prover register. -/
+@[expose] noncomputable def interactionAcceptProb (v w : ℕ) (hv : 0 < v)
+    (exchangeTurns : List (List PhaseGateCode)) (finalTurn : List PhaseGateCode) {p : ℕ}
+    (init : Fin (v + w + p) → Bool)
+    (strategy : Fin exchangeTurns.length → Gate (w + p)) : ℝ :=
+  measureProb ((interactionCircuit v w exchangeTurns finalTurn strategy).run init)
+    {y | y (interactionVerifierWires v w p (Fin.castAdd w ⟨0, hv⟩)) = true}
+
+/-- The verifier's first private qubit is wire `0` of the joint register, so
+`interactionAcceptProb` is the probability of the `accepting` outcomes. -/
+theorem interactionAcceptProb_eq_accepting (v w : ℕ) (hv : 0 < v)
+    (exchangeTurns : List (List PhaseGateCode)) (finalTurn : List PhaseGateCode) {p : ℕ}
+    (init : Fin (v + w + p) → Bool) (strategy : Fin exchangeTurns.length → Gate (w + p)) :
+    interactionAcceptProb v w hv exchangeTurns finalTurn init strategy =
+      measureProb ((interactionCircuit v w exchangeTurns finalTurn strategy).run init)
+        (accepting (v + w + p)) := by
+  refine congrArg _ (Finset.ext fun y => ?_)
+  rw [mem_accepting (by omega), Finset.mem_filter_univ]
+  rfl
+
+/-- A fixed-instance interaction's acceptance probability is nonnegative. -/
+theorem interactionAcceptProb_nonneg (v w : ℕ) (hv : 0 < v)
+    (exchangeTurns : List (List PhaseGateCode)) (finalTurn : List PhaseGateCode) {p : ℕ}
+    (init : Fin (v + w + p) → Bool) (strategy : Fin exchangeTurns.length → Gate (w + p)) :
+    0 ≤ interactionAcceptProb v w hv exchangeTurns finalTurn init strategy :=
+  measureProb_nonneg _ _
+
+/-- A fixed-instance interaction starts in a basis state and preserves its norm, so its acceptance
+probability is at most `1`. -/
+theorem interactionAcceptProb_le_one (v w : ℕ) (hv : 0 < v)
+    (exchangeTurns : List (List PhaseGateCode)) (finalTurn : List PhaseGateCode) {p : ℕ}
+    (init : Fin (v + w + p) → Bool) (strategy : Fin exchangeTurns.length → Gate (w + p)) :
+    interactionAcceptProb v w hv exchangeTurns finalTurn init strategy ≤ 1 := by
+  refine (measureProb_le_measureProb_univ _ _).trans_eq ?_
+  rw [measureProb_univ, Circuit.norm_run, one_pow]
 
 /-- Uniform verifier: widths and all circuit turns are computed in polynomial time from the
 unary input length, so the number of turns is polynomially bounded. Qubit zero belongs to the
@@ -97,37 +167,43 @@ abbrev Strategy (n p : ℕ) := Fin (V.exchangeTurns n).length → Gate (V.messag
 /-- Verifier-private and message qubits are the initial block of the joint register. -/
 @[expose] def verifierWires (n p : ℕ) :
     Fin (V.privateWidth n + V.messageWidth n) ↪ Fin (V.privateWidth n + V.messageWidth n + p) :=
-  Fin.castAddEmb p
+  interactionVerifierWires (V.privateWidth n) (V.messageWidth n) p
 
 /-- Message and prover-private qubits are the final block of the joint register. -/
 @[expose] def proverWires (n p : ℕ) :
     Fin (V.messageWidth n + p) ↪ Fin (V.privateWidth n + V.messageWidth n + p) :=
-  blockEmb (V.privateWidth n) (Nat.add_assoc _ _ _).ge
+  interactionProverWires (V.privateWidth n) (V.messageWidth n) p
 
 /-- Execute the protocol using one shared message register. Each earlier verifier circuit
 is followed by the corresponding prover response; the final verifier circuit comes last. -/
 @[expose] noncomputable def interaction (n : ℕ) {p : ℕ} (strategy : V.Strategy n p) :
     Circuit (V.privateWidth n + V.messageWidth n + p) :=
-  let verifierTurn := fun gs => (Circuit.ofPhaseCodes _ gs).mapWires (V.verifierWires n p)
-  (List.ofFn fun i : Fin (V.exchangeTurns n).length =>
-    verifierTurn (V.exchangeTurns n)[i] ++ [⟨_, strategy i, V.proverWires n p⟩]).flatten ++
-    verifierTurn (V.finalTurn n)
+  interactionCircuit (V.privateWidth n) (V.messageWidth n) (V.exchangeTurns n) (V.finalTurn n)
+    strategy
 
 /-- Measure the verifier's first private qubit after the interaction. -/
 @[expose] noncomputable def acceptProb (x : List Bool) {p : ℕ}
     (strategy : V.Strategy x.length p) : ℝ :=
-  measureProb ((V.interaction x.length strategy).run (inputState _ x)) (accepting _)
+  interactionAcceptProb (V.privateWidth x.length) (V.messageWidth x.length)
+    (V.privateWidth_pos x.length) (V.exchangeTurns x.length) (V.finalTurn x.length)
+    (inputState _ x) strategy
+
+/-- The acceptance probability is the probability of the `accepting` outcomes after running
+`V.interaction` on the input state. -/
+theorem acceptProb_eq_measureProb (x : List Bool) {p : ℕ} (strategy : V.Strategy x.length p) :
+    V.acceptProb x strategy =
+      measureProb ((V.interaction x.length strategy).run (inputState _ x)) (accepting _) :=
+  interactionAcceptProb_eq_accepting _ _ _ _ _ _ _
 
 /-- The measurement has nonnegative probability. -/
 theorem acceptProb_nonneg (x : List Bool) {p : ℕ} (strategy : V.Strategy x.length p) :
     0 ≤ V.acceptProb x strategy :=
-  measureProb_nonneg _ _
+  interactionAcceptProb_nonneg _ _ _ _ _ _ _
 
 /-- The joint circuit starts in a basis state and preserves its norm. -/
 theorem acceptProb_le_one (x : List Bool) {p : ℕ} (strategy : V.Strategy x.length p) :
-    V.acceptProb x strategy ≤ 1 := by
-  refine (measureProb_le_measureProb_univ _ _).trans_eq ?_
-  rw [measureProb_univ, Circuit.norm_run, one_pow]
+    V.acceptProb x strategy ≤ 1 :=
+  interactionAcceptProb_le_one _ _ _ _ _ _ _
 
 end UniformInteractiveVerifier
 

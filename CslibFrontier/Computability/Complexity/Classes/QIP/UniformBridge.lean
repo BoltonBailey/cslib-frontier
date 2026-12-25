@@ -615,8 +615,8 @@ theorem acceptProb_toUnitaryProver (V : UniformInteractiveVerifier) (x : List Bo
     at hfinal
   change reindexVec _ (V.toUnitaryProver x strategy).finalState =
     (V.interaction x.length strategy).run _ at hfinal
-  unfold UnitaryProver.acceptProb acceptProb acceptProbVec
-  rw [← hfinal, ← filter_univ_mem (accepting _), measureProb_reindexVec]
+  rw [UnitaryProver.acceptProb, acceptProbVec, acceptProb_eq_measureProb, ← hfinal,
+    ← filter_univ_mem (accepting _), measureProb_reindexVec]
   refine congrArg _ (filter_congr fun ⟨⟨a, b⟩, c⟩ _ => ?_)
   have hv : 0 < V.privateWidth x.length := V.privateWidth_pos x.length
   rw [toQIPVerifier_acc]

@@ -346,9 +346,10 @@ private theorem acceptProb_ofVerifierFamily (V : UniformVerifierFamily) (x : Lis
     (ofVerifierFamily V).acceptProb x strategy =
       ∑ z : Fin p → Bool,
         V.acceptProb x (proverSlice (strategy (firstTurnIdx V x.length)) z) :=
-  (measureProb_prover_then_verifier (V.width_pos x.length) x (V.le_width x.length)
-    (strategy (firstTurnIdx V x.length))
-    (Circuit.ofPhaseCodes _ (verifierFinalTurn V x.length))).trans
+  ((ofVerifierFamily V).acceptProb_eq_measureProb x strategy).trans <|
+    (measureProb_prover_then_verifier (V.width_pos x.length) x (V.le_width x.length)
+      (strategy (firstTurnIdx V x.length))
+      (Circuit.ofPhaseCodes _ (verifierFinalTurn V x.length))).trans
       (Finset.sum_congr rfl fun _ _ => measureProb_verifierFinalTurn V x _)
 
 /-- **A prover sends any unit witness**: for every unit witness state `ψ` of a `QMA` verifier `V`,

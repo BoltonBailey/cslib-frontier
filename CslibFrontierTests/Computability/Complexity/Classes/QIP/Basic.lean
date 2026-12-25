@@ -8,15 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
-import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
-import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
-import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU
 import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Space
 import CslibFrontier.Computability.Complexity.Classes.QIP.IP
-import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
-import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
-import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
@@ -827,8 +821,8 @@ private theorem firstBitVerifier_qipUnitaryValue (x : List Bool) :
   have hacc (p : ℕ) (s : firstBitVerifier.Strategy x.length p) :
       firstBitVerifier.acceptProb x s = if x.headD false then 1 else 0 := by
     have hinter : firstBitVerifier.interaction x.length s = [] := rfl
-    unfold UniformInteractiveVerifier.acceptProb
-    rw [hinter, Circuit.run, Circuit.eval_nil]
+    rw [UniformInteractiveVerifier.acceptProb_eq_measureProb, hinter, Circuit.run,
+      Circuit.eval_nil]
     change measureProb (ket (inputState (x.length + 1 + 0 + p) x))
       (accepting (x.length + 1 + 0 + p)) = _
     rw [measureProb_ket]
