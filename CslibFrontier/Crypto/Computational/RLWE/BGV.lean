@@ -67,8 +67,10 @@ No primary-source internal theorem/section locators or `register_result` entries
   `Cslib.Crypto.RLWE.BGV.modSwitch`: pure-integer congruent rounding and BGV modulus switching.
 * `Cslib.Crypto.RLWE.BGV.LeveledParams`, `Cslib.Crypto.RLWE.BGV.Circuit`,
   `Cslib.Crypto.RLWE.BGV.Circuit.evalPlain`, `Cslib.Crypto.RLWE.BGV.Circuit.evalCt`,
-  `Cslib.Crypto.RLWE.BGV.Circuit.noiseBound`: `L`-level modulus-chain parameters, level-indexed
-  circuits, evaluation, and recursive worst-case `ℓ_∞` noise bound.
+  `Cslib.Crypto.RLWE.BGV.Circuit.noiseBoundWith`, `Cslib.Crypto.RLWE.BGV.Circuit.noiseBound`,
+  `Cslib.Crypto.RLWE.BGV.Circuit.SatisfiesChainWith`: `L`-level modulus-chain parameters,
+  level-indexed circuits, evaluation, parameterized and specialized recursive worst-case `ℓ_∞`
+  noise bounds, and parameterized chain invariant.
 * `Cslib.Crypto.RLWE.BGV.encryptLaw`, `Cslib.Crypto.RLWE.BGV.ciphertextLaw`,
   `Cslib.Crypto.RLWE.BGV.encodedEnsemble`: fixed-secret encryption step built on
   `Cslib.Crypto.RLWE.BGV.encryptMod`, symmetric BGV ciphertext law, and encoded ciphertext ensemble
@@ -84,14 +86,20 @@ No primary-source internal theorem/section locators or `register_result` entries
 
 * `Cslib.Crypto.RLWE.BGV.roundCongruent_modEq`,
   `Cslib.Crypto.RLWE.BGV.two_mul_abs_roundCongruent_error_le`,
+  `Cslib.Crypto.RLWE.BGV.modSwitch_phase_and_noise_int_fin`,
   `Cslib.Crypto.RLWE.BGV.modSwitch_phase_and_noise_int`,
+  `Cslib.Crypto.RLWE.BGV.modSwitch_real_bound_of_int`,
   `Cslib.Crypto.RLWE.BGV.modSwitch_phase_and_noise_le`, `Cslib.Crypto.RLWE.BGV.modSwitch_correct`:
-  mod-`t` preservation, pure-integer rounding error bound, phase-noise shrinkage, and post-switch
-  decryption correctness.
-* `Cslib.Crypto.RLWE.BGV.circuit_eval_phase_and_noise_le`,
+  mod-`t` preservation, pure-integer rounding error bound, multi-mask and single-key phase-noise
+  shrinkage, and post-switch decryption correctness.
+* `Cslib.Crypto.RLWE.BGV.abs_negacyclicMul_le_real`,
+  `Cslib.Crypto.RLWE.BGV.circuit_eval_phase_and_noise_le`,
+  `Cslib.Crypto.RLWE.BGV.Circuit.noiseBoundWith_nonneg`,
+  `Cslib.Crypto.RLWE.BGV.Circuit.noiseBoundWith_le_of_chain`,
   `Cslib.Crypto.RLWE.BGV.Circuit.noiseBound_le_of_chain`,
-  `Cslib.Crypto.RLWE.BGV.leveledEval_correct_of_chain`: inductive leveled-circuit invariant,
-  chain-invariant noise bound, and conditional `L`-level evaluation correctness.
+  `Cslib.Crypto.RLWE.BGV.leveledEval_correct_of_chain`: real product coefficient bound, inductive
+  leveled-circuit invariant, parameterized and specialized chain-invariant noise bounds, and
+  conditional `L`-level evaluation correctness.
 * `Cslib.Crypto.RLWE.BGV.encryptLaw_map_castPoly`,
   `Cslib.Crypto.RLWE.BGV.ciphertextLaw_map_castPoly`,
   `Cslib.Crypto.RLWE.BGV.withEvalKeysLaw_map_castPoly`: explicit equalities tying `encryptLaw`,
@@ -203,6 +211,79 @@ coefficient to the nearest integer congruent modulo `t` to `(q' / q) * x`, and r
   mask := castPoly (q := q') (roundCongruentPoly t q q' (centerLiftPoly ct.mask))
   body := castPoly (q := q') (roundCongruentPoly t q q' (centerLiftPoly ct.body))
 
+/-- Pure-integer multi-mask BGV modulus-switching phase identity, mod-`t` residue preservation,
+and scaled integer noise upper bound
+`2 * q * |v'.coeffs i| ≤ 2 * q' * |v.coeffs i| + q * t * (1 + n * d * B_s)`. -/
+theorem modSwitch_phase_and_noise_int_fin {n d t q q' B_s : ℕ}
+    (ht : 0 < t) (hq : 0 < q) (hmod : q' ≡ q [MOD t])
+    (s_int : Fin n → Negacyclic ℤ d) (hs : ∀ j i, |(s_int j).coeffs i| ≤ B_s)
+    (masks : Fin n → Negacyclic (ZMod q) d) (body : Negacyclic (ZMod q) d)
+    (v : Negacyclic ℤ d)
+    (hphase : body - ∑ j : Fin n, masks j * castPoly (q := q) (s_int j) =
+      castPoly (q := q) v) :
+    ∃ v' : Negacyclic ℤ d,
+      castPoly (q := q') (roundCongruentPoly t q q' (centerLiftPoly body)) -
+          ∑ j : Fin n,
+            castPoly (q := q') (roundCongruentPoly t q q' (centerLiftPoly (masks j))) *
+              castPoly (q := q') (s_int j) = castPoly (q := q') v' ∧
+      castPoly (q := t) v' = castPoly (q := t) v ∧
+      ∀ i : Fin d,
+        2 * (q : ℤ) * |v'.coeffs i| ≤
+          2 * (q' : ℤ) * |v.coeffs i| +
+            (q : ℤ) * (t : ℤ) * (1 + (n : ℤ) * (d : ℤ) * (B_s : ℤ)) := by
+  let a_int (j : Fin n) := centerLiftPoly (masks j)
+  let b_int := centerLiftPoly body
+  let a'_int (j : Fin n) := roundCongruentPoly t q q' (a_int j)
+  let b'_int := roundCongruentPoly t q q' b_int
+  obtain ⟨k, hk⟩ := exists_quot_of_castPoly_eq q (b_int - ∑ j, a_int j * s_int j) v (by
+    simp only [map_sub, map_sum, map_mul, b_int, a_int, castPoly_centerLiftPoly]
+    exact hphase)
+  have hk_eq : (q : ℤ) • k = b_int - ∑ j, a_int j * s_int j - v :=
+    eq_sub_of_add_eq' hk.symm
+  let v' : Negacyclic ℤ d := b'_int - ∑ j, a'_int j * s_int j - (q' : ℤ) • k
+  have hcast : castPoly (q := t) v' = castPoly (q := t) v := by
+    have hq_mod : (q' : ZMod t) = (q : ZMod t) := (ZMod.natCast_eq_natCast_iff q' q t).mpr hmod
+    simp only [v', a'_int, b'_int, map_sub, map_sum, map_mul, castPoly_smul_nat,
+      castPoly_roundCongruentPoly_mod, hq_mod]
+    rw [eq_sub_of_add_eq hk.symm]
+    simp only [map_sub, map_sum, map_mul, castPoly_smul_nat]
+  refine ⟨v', by simp only [v', a'_int, b'_int, a_int, b_int, map_sub, map_sum, map_mul,
+      castPoly_smul_self, sub_zero], hcast, fun i => ?_⟩
+  let δ_b := (2 : ℤ) • ((q : ℤ) • b'_int - (q' : ℤ) • b_int)
+  let δ_a (j : Fin n) := (2 : ℤ) • ((q : ℤ) • a'_int j - (q' : ℤ) • a_int j)
+  have h2qv' : (2 : ℤ) • ((q : ℤ) • v') =
+      (2 : ℤ) • ((q' : ℤ) • v) + δ_b - ∑ j, δ_a j * s_int j := by
+    have hcomm : (q : ℤ) • ((q' : ℤ) • k) = (q' : ℤ) • ((q : ℤ) • k) := by
+      rw [smul_smul, smul_smul, mul_comm]
+    simp only [v', δ_b, δ_a, smul_sub, Finset.smul_sum, smul_mul_assoc, sub_mul,
+      Finset.sum_sub_distrib, hcomm, hk_eq]
+    abel
+  have hδ (p : Negacyclic ℤ d) (j : Fin d) :
+      |((2 : ℤ) • ((q : ℤ) • roundCongruentPoly t q q' p - (q' : ℤ) • p)).coeffs j| ≤
+        (q * t : ℕ) := by
+    simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, Negacyclic.coeffs_sub,
+      Pi.sub_apply, coeffs_roundCongruentPoly, abs_mul,
+      abs_of_nonneg (show (0 : ℤ) ≤ 2 by decide), Nat.cast_mul] using
+      two_mul_abs_roundCongruent_error_le ht hq q' (p.coeffs j)
+  have hsum : |(∑ j, δ_a j * s_int j).coeffs i| ≤
+      (n : ℤ) * ((d : ℤ) * ((q : ℤ) * (t : ℤ)) * (B_s : ℤ)) := by
+    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using
+      Negacyclic.abs_sum_coeffs_le Finset.univ (fun j => δ_a j * s_int j) i
+        (B := fun _ => (d : ℤ) * ((q : ℤ) * (t : ℤ)) * (B_s : ℤ)) fun j _ => by
+          simpa only [Negacyclic.coeffs_mul, Nat.cast_mul] using
+            abs_negacyclicMul_le (hδ (a_int j)) (hs j) i
+  have hi_eq := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) h2qv'
+  simp only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, Negacyclic.coeffs_sub,
+    Pi.sub_apply, Negacyclic.coeffs_add, Pi.add_apply] at hi_eq
+  have habs (m : ℕ) (x : ℤ) : |2 * ((m : ℤ) * x)| = 2 * (m : ℤ) * |x| := by
+    rw [abs_mul, abs_mul, abs_of_nonneg (show (0 : ℤ) ≤ 2 by decide), Int.abs_natCast, mul_assoc]
+  have hδb_i : |δ_b.coeffs i| ≤ (q : ℤ) * (t : ℤ) := by simpa only [Nat.cast_mul] using hδ b_int i
+  have hrhs : (q : ℤ) * (t : ℤ) + (n : ℤ) * ((d : ℤ) * ((q : ℤ) * (t : ℤ)) * (B_s : ℤ)) =
+      (q : ℤ) * (t : ℤ) * (1 + (n : ℤ) * (d : ℤ) * (B_s : ℤ)) := by ring
+  rw [← habs q (v'.coeffs i), hi_eq]
+  linarith [abs_sub (2 * ((q' : ℤ) * v.coeffs i) + δ_b.coeffs i) ((∑ j, δ_a j * s_int j).coeffs i),
+    abs_add_le (2 * ((q' : ℤ) * v.coeffs i)) (δ_b.coeffs i), habs q' (v.coeffs i)]
+
 /-- Pure-integer BGV modulus-switching phase identity, mod-`t` residue preservation, and scaled
 integer noise upper bound
 `2 * q * |v'.coeffs i| ≤ 2 * q' * |v.coeffs i| + q * t * (1 + d * B_s)`. -/
@@ -217,62 +298,25 @@ theorem modSwitch_phase_and_noise_int {d t q q' B_s : ℕ}
       ∀ i : Fin d,
         2 * (q : ℤ) * |v'.coeffs i| ≤
           2 * (q' : ℤ) * |v.coeffs i| + (q : ℤ) * (t : ℤ) * (1 + (d : ℤ) * (B_s : ℤ)) := by
-  have hq_pos : 0 < q := hq
-  let a_int := centerLiftPoly ct.mask
-  let b_int := centerLiftPoly ct.body
-  let a'_int := roundCongruentPoly t q q' a_int
-  let b'_int := roundCongruentPoly t q q' b_int
-  obtain ⟨k, hk⟩ := exists_quot_of_castPoly_eq q (b_int - a_int * s_int) v (by
-    rw [map_sub, map_mul, castPoly_centerLiftPoly, castPoly_centerLiftPoly]
-    exact hphase)
-  have hk_eq : (q : ℤ) • k = b_int - a_int * s_int - v := by rw [hk]; abel
-  let v' : Negacyclic ℤ d := b'_int - a'_int * s_int - (q' : ℤ) • k
-  have hcast : castPoly (q := t) v' = castPoly (q := t) v := by
-    have hq_mod : (q' : ZMod t) = (q : ZMod t) := (ZMod.natCast_eq_natCast_iff q' q t).mpr hmod
-    have hsub : b_int - a_int * s_int - (q : ℤ) • k = v := by rw [hk_eq]; abel
-    simp only [v', a'_int, b'_int, map_sub, map_mul, castPoly_smul_nat,
-      castPoly_roundCongruentPoly_mod, hq_mod]
-    rw [← hsub]
-    simp only [map_sub, map_mul, castPoly_smul_nat]
-  refine ⟨v', by simp only [v', map_sub, map_mul, castPoly_smul_self, sub_zero]; rfl,
-    hcast, fun i => ?_⟩
-  let δ_b := (2 : ℤ) • ((q : ℤ) • b'_int - (q' : ℤ) • b_int)
-  let δ_a := (2 : ℤ) • ((q : ℤ) • a'_int - (q' : ℤ) • a_int)
-  have h2qv' : (2 : ℤ) • ((q : ℤ) • v') = (2 : ℤ) • ((q' : ℤ) • v) + δ_b - δ_a * s_int := by
-    have hcomm : (q : ℤ) • ((q' : ℤ) • k) = (q' : ℤ) • ((q : ℤ) • k) := by
-      rw [smul_smul, smul_smul, mul_comm]
-    have h1 : (q : ℤ) • v' = (q : ℤ) • b'_int - ((q : ℤ) • a'_int) * s_int -
-        (q' : ℤ) • (b_int - a_int * s_int - v) := by
-      simp only [v', smul_sub, smul_mul_assoc, hcomm, hk_eq]
-    rw [h1]
-    simp only [δ_b, δ_a, smul_sub, smul_mul_assoc, sub_mul]
-    abel
-  have hδ (p : Negacyclic ℤ d) (j : Fin d) :
-      |((2 : ℤ) • ((q : ℤ) • roundCongruentPoly t q q' p - (q' : ℤ) • p)).coeffs j| ≤
-        (q * t : ℕ) := by
-    simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, Negacyclic.coeffs_sub,
-      Pi.sub_apply, coeffs_roundCongruentPoly, abs_mul,
-      abs_of_nonneg (show (0 : ℤ) ≤ 2 by decide), Nat.cast_mul] using
-      two_mul_abs_roundCongruent_error_le ht hq_pos q' (p.coeffs j)
-  have hmul : |(δ_a * s_int).coeffs i| ≤ (d : ℤ) * ((q : ℤ) * (t : ℤ)) * (B_s : ℤ) := by
-    simpa only [Negacyclic.coeffs_mul, Nat.cast_mul] using abs_negacyclicMul_le (hδ a_int) hs i
-  have hi_eq := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) h2qv'
-  simp only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, Negacyclic.coeffs_sub,
-    Pi.sub_apply, Negacyclic.coeffs_add, Pi.add_apply] at hi_eq
-  have habs_lhs : |2 * ((q : ℤ) * v'.coeffs i)| = 2 * (q : ℤ) * |v'.coeffs i| := by
-    rw [abs_mul, abs_mul, abs_of_nonneg (show (0 : ℤ) ≤ 2 by decide),
-      abs_of_nonneg (Int.natCast_nonneg q), mul_assoc]
-  have hq'_abs : |2 * ((q' : ℤ) * v.coeffs i)| = 2 * (q' : ℤ) * |v.coeffs i| := by
-    rw [abs_mul, abs_mul, abs_of_nonneg (show (0 : ℤ) ≤ 2 by decide),
-      abs_of_nonneg (Int.natCast_nonneg q'), mul_assoc]
-  have htri1 := abs_sub (2 * ((q' : ℤ) * v.coeffs i) + δ_b.coeffs i) ((δ_a * s_int).coeffs i)
-  have htri2 := abs_add_le (2 * ((q' : ℤ) * v.coeffs i)) (δ_b.coeffs i)
-  have hδb_i : |δ_b.coeffs i| ≤ (q : ℤ) * (t : ℤ) := by
-    simpa only [Nat.cast_mul] using hδ b_int i
-  have hrhs : (q : ℤ) * (t : ℤ) + (d : ℤ) * ((q : ℤ) * (t : ℤ)) * (B_s : ℤ) =
-      (q : ℤ) * (t : ℤ) * (1 + (d : ℤ) * (B_s : ℤ)) := by ring
-  rw [← habs_lhs, hi_eq]
-  linarith
+  obtain ⟨v', hph', hcast', hbd'⟩ := modSwitch_phase_and_noise_int_fin (n := 1) ht hq hmod
+    (fun _ => s_int) (fun _ => hs) (fun _ => ct.mask) ct.body v
+    (by simpa only [Ciphertext.phase, Fin.sum_univ_one] using hphase)
+  exact ⟨v', by simpa only [modSwitch, Ciphertext.phase, Fin.sum_univ_one] using hph', hcast',
+    fun i => by simpa only [Nat.cast_one, one_mul] using hbd' i⟩
+
+/-- Convert a scaled integer modulus-switch bound `2 * q * |z| ≤ 2 * q' * |w| + q * t * C`
+(`0 < q`) into the real bound `|(z : ℝ)| ≤ (q' / q) * |(w : ℝ)| + (t / 2) * C`. -/
+theorem modSwitch_real_bound_of_int {q q' t : ℕ} (hq : 0 < q) {z w C : ℤ}
+    (h : 2 * (q : ℤ) * |z| ≤ 2 * (q' : ℤ) * |w| + (q : ℤ) * (t : ℤ) * C) :
+    |(z : ℝ)| ≤ ((q' : ℝ) / (q : ℝ)) * |(w : ℝ)| + ((t : ℝ) / 2) * (C : ℝ) := by
+  have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
+  have h2q_pos : (0 : ℝ) < 2 * (q : ℝ) := by positivity
+  have hreal : (2 * (q : ℝ)) * |(z : ℝ)| ≤
+      2 * (q' : ℝ) * |(w : ℝ)| + (q : ℝ) * (t : ℝ) * (C : ℝ) := by exact_mod_cast h
+  have hdiv := div_le_div_of_nonneg_right hreal h2q_pos.le
+  rw [mul_div_cancel_left₀ _ h2q_pos.ne'] at hdiv
+  refine hdiv.trans_eq ?_
+  field_simp [hq_pos.ne']
 
 /-- BGV modulus-switching phase preservation and real noise upper bound: under `0 < t`, `0 < q`,
 and `q' ≡ q [MOD t]`, switching `ct` from `q` to `q'` yields integer phase `v'` with the same
@@ -292,16 +336,9 @@ theorem modSwitch_phase_and_noise_le {d t q q' B_s : ℕ}
             ((t : ℝ) / 2) * (1 + (d : ℝ) * (B_s : ℝ)) := by
   obtain ⟨v', hph', hcast', hint⟩ :=
     modSwitch_phase_and_noise_int ht hq hmod s_int hs ct v hphase
-  refine ⟨v', hph', hcast', fun i => ?_⟩
-  have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr hq
-  have h2q_pos : (0 : ℝ) < 2 * (q : ℝ) := by positivity
-  have hreal : (2 * (q : ℝ)) * |(v'.coeffs i : ℝ)| ≤
-      2 * (q' : ℝ) * |(v.coeffs i : ℝ)| + (q : ℝ) * (t : ℝ) * (1 + (d : ℝ) * (B_s : ℝ)) := by
-    exact_mod_cast hint i
-  have hdiv := div_le_div_of_nonneg_right hreal h2q_pos.le
-  rw [mul_div_cancel_left₀ _ h2q_pos.ne'] at hdiv
-  refine hdiv.trans_eq ?_
-  field_simp [hq_pos.ne']
+  exact ⟨v', hph', hcast', fun i => by
+    simpa only [Int.cast_add, Int.cast_one, Int.cast_mul, Int.cast_natCast] using
+      modSwitch_real_bound_of_int hq (hint i)⟩
 
 /-- Decryption correctness after `modSwitch` whenever
 `2 * ((q' / q) * B_v + (t / 2) * (1 + d * B_s)) < q'`. -/
@@ -399,33 +436,50 @@ inductive Circuit (d t L : ℕ) : ℕ → Type
           (c₁.evalCt P rlk cts) (c₂.evalCt P rlk cts))
   | ℓ, .modSwitch _ c => BGV.modSwitch t (P.q (ℓ + 1)) (P.q ℓ) (c.evalCt P rlk cts)
 
+/-- Parameterized real-valued worst-case `ℓ_∞` phase-noise bound tracked recursively across a BGV
+circuit given level moduli `q`, fresh noise `fresh`, per-level additive relinearization noise
+`mulAdd`, and modulus-switching additive noise `swAdd`. -/
+@[expose] noncomputable def Circuit.noiseBoundWith {d t L : ℕ}
+    (q : ℕ → ℕ) (fresh : ℝ) (mulAdd : ℕ → ℝ) (swAdd : ℝ) :
+    {ℓ : ℕ} → Circuit d t L ℓ → ℝ
+  | _, .input _ => fresh
+  | _, .add c₁ c₂ =>
+      c₁.noiseBoundWith q fresh mulAdd swAdd + c₂.noiseBoundWith q fresh mulAdd swAdd
+  | ℓ, .mulModSwitch _ c₁ c₂ =>
+      ((q ℓ : ℝ) / (q (ℓ + 1) : ℝ)) *
+          ((d : ℝ) * c₁.noiseBoundWith q fresh mulAdd swAdd *
+            c₂.noiseBoundWith q fresh mulAdd swAdd + mulAdd (ℓ + 1)) + swAdd
+  | ℓ, .modSwitch _ c =>
+      ((q ℓ : ℝ) / (q (ℓ + 1) : ℝ)) * c.noiseBoundWith q fresh mulAdd swAdd + swAdd
+
+/-- Every parameterized circuit noise bound is nonnegative when `fresh`, `mulAdd`, and `swAdd`
+are nonnegative. -/
+theorem Circuit.noiseBoundWith_nonneg {d t L ℓ : ℕ} {q : ℕ → ℕ} {fresh swAdd : ℝ}
+    {mulAdd : ℕ → ℝ} (hfresh : 0 ≤ fresh) (hmul : ∀ j, 0 ≤ mulAdd j) (hsw : 0 ≤ swAdd)
+    (c : Circuit d t L ℓ) : 0 ≤ c.noiseBoundWith q fresh mulAdd swAdd := by
+  induction c with
+  | input _ => exact hfresh
+  | add _ _ ih₁ ih₂ => exact add_nonneg ih₁ ih₂
+  | @mulModSwitch j _ _ _ ih₁ ih₂ =>
+      have := hmul (j + 1)
+      simp only [Circuit.noiseBoundWith]
+      positivity
+  | modSwitch _ _ ih =>
+      simp only [Circuit.noiseBoundWith]
+      positivity
+
 /-- Real-valued worst-case `ℓ_∞` phase-noise bound tracked recursively across a BGV circuit. -/
 @[expose] noncomputable def Circuit.noiseBound {d t L : ℕ} (P : LeveledParams d t L) :
-    {ℓ : ℕ} → Circuit d t L ℓ → ℝ
-  | _, .input _ => (P.freshBd : ℝ)
-  | _, .add c₁ c₂ => c₁.noiseBound P + c₂.noiseBound P
-  | ℓ, .mulModSwitch _ c₁ c₂ =>
-      ((P.q ℓ : ℝ) / (P.q (ℓ + 1) : ℝ)) *
-          ((d : ℝ) * c₁.noiseBound P * c₂.noiseBound P +
-            (t : ℝ) * (P.ksLen (ℓ + 1) : ℝ) * (d : ℝ) *
-              ((2 ^ P.b (ℓ + 1) - 1 : ℕ) : ℝ) * (P.kskBd : ℝ)) +
-        ((t : ℝ) / 2) * (1 + (d : ℝ) * (P.secretBd : ℝ))
-  | ℓ, .modSwitch _ c =>
-      ((P.q ℓ : ℝ) / (P.q (ℓ + 1) : ℝ)) * c.noiseBound P +
-        ((t : ℝ) / 2) * (1 + (d : ℝ) * (P.secretBd : ℝ))
+    {ℓ : ℕ} → Circuit d t L ℓ → ℝ :=
+  Circuit.noiseBoundWith P.q (P.freshBd : ℝ)
+    (fun j => (t : ℝ) * (P.ksLen j : ℝ) * (d : ℝ) *
+      ((2 ^ P.b j - 1 : ℕ) : ℝ) * (P.kskBd : ℝ))
+    (((t : ℝ) / 2) * (1 + (d : ℝ) * (P.secretBd : ℝ)))
 
 /-- Every circuit noise bound is nonnegative. -/
 theorem Circuit.noiseBound_nonneg {d t L ℓ : ℕ} (P : LeveledParams d t L)
-    (c : Circuit d t L ℓ) : 0 ≤ c.noiseBound P := by
-  induction c with
-  | input _ => exact Nat.cast_nonneg _
-  | add _ _ ih₁ ih₂ => exact add_nonneg ih₁ ih₂
-  | mulModSwitch _ _ _ ih₁ ih₂ =>
-      simp only [Circuit.noiseBound]
-      positivity
-  | modSwitch _ _ ih =>
-      simp only [Circuit.noiseBound]
-      positivity
+    (c : Circuit d t L ℓ) : 0 ≤ c.noiseBound P :=
+  c.noiseBoundWith_nonneg (Nat.cast_nonneg _) (fun _ => by positivity) (by positivity)
 
 /-- Additive fan-in at the output level of a circuit since the last modulus switch or input. -/
 @[expose] def Circuit.addFactor {d t L : ℕ} : {ℓ : ℕ} → Circuit d t L ℓ → ℕ
@@ -463,24 +517,30 @@ theorem Circuit.addFactor_le_maxAddFactor {d t L ℓ : ℕ} (c : Circuit d t L �
     (cts idx).phase (castPoly (q := P.q L) s_int) = castPoly v ∧
     castPoly (q := t) v = inputs idx ∧ ∀ i : Fin d, |v.coeffs i| ≤ P.freshBd
 
+/-- Parameterized level-modulus chain inequality maintaining noise invariant `B` across all `L`
+levels for additive fan-in bound `A`. -/
+@[expose] def Circuit.SatisfiesChainWith (d L : ℕ) (q : ℕ → ℕ)
+    (fresh : ℝ) (mulAdd : ℕ → ℝ) (swAdd : ℝ) (A : ℕ) (B : ℝ) : Prop :=
+  0 ≤ B ∧ fresh ≤ B ∧
+  (∀ j < L,
+    ((q j : ℝ) / (q (j + 1) : ℝ)) *
+        ((d : ℝ) * ((A : ℝ) * B) * ((A : ℝ) * B) + mulAdd (j + 1)) + swAdd ≤ B) ∧
+  (∀ j < L, ((q j : ℝ) / (q (j + 1) : ℝ)) * ((A : ℝ) * B) + swAdd ≤ B)
+
 /-- Explicit BGV level-modulus chain inequality maintaining noise invariant `B` across all `L`
 levels for additive fan-in bound `A`. -/
 @[expose] def LeveledParams.SatisfiesChain {d t L : ℕ} (P : LeveledParams d t L)
     (A : ℕ) (B : ℝ) : Prop :=
-  0 ≤ B ∧ (P.freshBd : ℝ) ≤ B ∧
-  (∀ j < L,
-    ((P.q j : ℝ) / (P.q (j + 1) : ℝ)) *
-        ((d : ℝ) * ((A : ℝ) * B) * ((A : ℝ) * B) +
-          (t : ℝ) * (P.ksLen (j + 1) : ℝ) * (d : ℝ) *
-            ((2 ^ P.b (j + 1) - 1 : ℕ) : ℝ) * (P.kskBd : ℝ)) +
-      ((t : ℝ) / 2) * (1 + (d : ℝ) * (P.secretBd : ℝ)) ≤ B) ∧
-  (∀ j < L,
-    ((P.q j : ℝ) / (P.q (j + 1) : ℝ)) * ((A : ℝ) * B) +
-      ((t : ℝ) / 2) * (1 + (d : ℝ) * (P.secretBd : ℝ)) ≤ B)
+  Circuit.SatisfiesChainWith d L P.q (P.freshBd : ℝ)
+    (fun j => (t : ℝ) * (P.ksLen j : ℝ) * (d : ℝ) *
+      ((2 ^ P.b j - 1 : ℕ) : ℝ) * (P.kskBd : ℝ))
+    (((t : ℝ) / 2) * (1 + (d : ℝ) * (P.secretBd : ℝ))) A B
 
 /-! ### Inductive Noise Invariant and Leveled Correctness -/
 
-private theorem abs_negacyclicMul_le_real {d : ℕ} {a b : Negacyclic ℤ d} {B₁ B₂ : ℝ}
+/-- Real-valued `ℓ_∞` coefficient bound for integer negacyclic multiplication:
+`|((a * b).coeffs i : ℝ)| ≤ d * B₁ * B₂`. -/
+theorem abs_negacyclicMul_le_real {d : ℕ} {a b : Negacyclic ℤ d} {B₁ B₂ : ℝ}
     (ha : ∀ i : Fin d, |(a.coeffs i : ℝ)| ≤ B₁)
     (hb : ∀ j : Fin d, |(b.coeffs j : ℝ)| ≤ B₂) (i : Fin d) :
     |((a * b).coeffs i : ℝ)| ≤ (d : ℝ) * B₁ * B₂ := by
@@ -574,7 +634,7 @@ theorem circuit_eval_phase_and_noise_le {d t L ℓ : ℕ}
   | input idx =>
       obtain ⟨v, hph, hmod, hv⟩ := hfresh idx
       refine ⟨v, hph, hmod, fun i => ?_⟩
-      simp only [Circuit.noiseBound]
+      simp only [Circuit.noiseBound, Circuit.noiseBoundWith]
       exact_mod_cast hv i
   | add c₁ c₂ ih₁ ih₂ =>
       obtain ⟨v₁, hph₁, hmod₁, hv₁⟩ := ih₁
@@ -584,8 +644,10 @@ theorem circuit_eval_phase_and_noise_le {d t L ℓ : ℕ}
       have htri : |((v₁ + v₂).coeffs i : ℝ)| ≤ |(v₁.coeffs i : ℝ)| + |(v₂.coeffs i : ℝ)| := by
         simpa only [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add] using
           abs_add_le (v₁.coeffs i : ℝ) (v₂.coeffs i : ℝ)
-      simp only [Circuit.noiseBound]
-      linarith [hv₁ i, hv₂ i]
+      have h1 := hv₁ i
+      have h2 := hv₂ i
+      simp only [Circuit.noiseBound, Circuit.noiseBoundWith] at h1 h2 ⊢
+      linarith
   | @mulModSwitch ℓ hℓ c₁ c₂ ih₁ ih₂ =>
       obtain ⟨v₁, hph₁, hmod₁, hv₁⟩ := ih₁
       obtain ⟨v₂, hph₂, hmod₂, hv₂⟩ := ih₂
@@ -603,7 +665,53 @@ theorem circuit_eval_phase_and_noise_le {d t L ℓ : ℕ}
       have h1 := hsw_bd i
       have h2 := mul_le_mul_of_nonneg_left (hv i)
         (show (0 : ℝ) ≤ (P.q ℓ : ℝ) / (P.q (ℓ + 1) : ℝ) by positivity)
-      simp only [Circuit.noiseBound]
+      simp only [Circuit.noiseBound, Circuit.noiseBoundWith] at h2 ⊢
+      linarith
+
+/-- Under `Circuit.SatisfiesChainWith d L q fresh mulAdd swAdd A B`, every circuit `c` with
+`c.maxAddFactor ≤ A` satisfies `c.noiseBoundWith q fresh mulAdd swAdd ≤ c.addFactor * B`. -/
+theorem Circuit.noiseBoundWith_le_of_chain {d t L ℓ A : ℕ} {q : ℕ → ℕ} {fresh swAdd B : ℝ}
+    {mulAdd : ℕ → ℝ} (hfresh : 0 ≤ fresh) (hmul_nn : ∀ j, 0 ≤ mulAdd j) (hsw : 0 ≤ swAdd)
+    (hchain : Circuit.SatisfiesChainWith d L q fresh mulAdd swAdd A B)
+    (c : Circuit d t L ℓ) (hA : c.maxAddFactor ≤ A) :
+    c.noiseBoundWith q fresh mulAdd swAdd ≤ (c.addFactor : ℝ) * B := by
+  obtain ⟨hB, hfresh_le, hchain_mul, hchain_sw⟩ := hchain
+  have hlift {k : ℕ} {x : Circuit d t L k}
+      (hx : x.noiseBoundWith q fresh mulAdd swAdd ≤ (x.addFactor : ℝ) * B)
+      (hAx : x.maxAddFactor ≤ A) : x.noiseBoundWith q fresh mulAdd swAdd ≤ (A : ℝ) * B :=
+    hx.trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (x.addFactor_le_maxAddFactor.trans hAx))
+      hB)
+  induction c with
+  | input _ =>
+      simpa only [Circuit.noiseBoundWith, Circuit.addFactor, Nat.cast_one, one_mul]
+  | add c₁ c₂ ih₁ ih₂ =>
+      have h1 := ih₁ (le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hA)
+      have h2 := ih₂ (le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hA)
+      simp only [Circuit.noiseBoundWith, Circuit.addFactor, Nat.cast_add]
+      linarith
+  | @mulModSwitch ℓ hℓ c₁ c₂ ih₁ ih₂ =>
+      have hA₁ : c₁.maxAddFactor ≤ A := le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hA
+      have hA₂ : c₂.maxAddFactor ≤ A := le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hA
+      have h1 := hlift (ih₁ hA₁) hA₁
+      have h2 := hlift (ih₂ hA₂) hA₂
+      have hmul : (d : ℝ) * c₁.noiseBoundWith q fresh mulAdd swAdd *
+            c₂.noiseBoundWith q fresh mulAdd swAdd ≤
+          (d : ℝ) * ((A : ℝ) * B) * ((A : ℝ) * B) :=
+        (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg d))
+          (c₂.noiseBoundWith_nonneg hfresh hmul_nn hsw)).trans
+          (mul_le_mul_of_nonneg_left h2 (mul_nonneg (Nat.cast_nonneg d)
+            (mul_nonneg (Nat.cast_nonneg A) hB)))
+      have hstep := mul_le_mul_of_nonneg_left (add_le_add_right hmul (mulAdd (ℓ + 1)))
+        (show (0 : ℝ) ≤ (q ℓ : ℝ) / (q (ℓ + 1) : ℝ) by positivity)
+      have hch := hchain_mul ℓ hℓ
+      simp only [Circuit.noiseBoundWith, Circuit.addFactor, Nat.cast_one, one_mul]
+      linarith
+  | @modSwitch ℓ hℓ c ih =>
+      have hAc : c.maxAddFactor ≤ A := le_trans (le_max_right _ _) hA
+      have hstep := mul_le_mul_of_nonneg_left (hlift (ih hAc) hAc)
+        (show (0 : ℝ) ≤ (q ℓ : ℝ) / (q (ℓ + 1) : ℝ) by positivity)
+      have hch := hchain_sw ℓ hℓ
+      simp only [Circuit.noiseBoundWith, Circuit.addFactor, Nat.cast_one, one_mul]
       linarith
 
 /-- Under `P.SatisfiesChain A B`, every circuit `c` with `c.maxAddFactor ≤ A` satisfies
@@ -611,45 +719,9 @@ theorem circuit_eval_phase_and_noise_le {d t L ℓ : ℕ}
 theorem Circuit.noiseBound_le_of_chain {d t L ℓ A : ℕ}
     (P : LeveledParams d t L) {B : ℝ} (hchain : P.SatisfiesChain A B)
     (c : Circuit d t L ℓ) (hA : c.maxAddFactor ≤ A) :
-    c.noiseBound P ≤ (c.addFactor : ℝ) * B := by
-  obtain ⟨hB, hfresh_le, hchain_mul, hchain_sw⟩ := hchain
-  have hlift {k : ℕ} {x : Circuit d t L k} (hx : x.noiseBound P ≤ (x.addFactor : ℝ) * B)
-      (hAx : x.maxAddFactor ≤ A) : x.noiseBound P ≤ (A : ℝ) * B :=
-    hx.trans (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (x.addFactor_le_maxAddFactor.trans hAx))
-      hB)
-  induction c with
-  | input _ =>
-      simpa only [Circuit.noiseBound, Circuit.addFactor, Nat.cast_one, one_mul]
-  | add c₁ c₂ ih₁ ih₂ =>
-      have h1 := ih₁ (le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hA)
-      have h2 := ih₂ (le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hA)
-      simp only [Circuit.noiseBound, Circuit.addFactor, Nat.cast_add]
-      linarith
-  | @mulModSwitch ℓ hℓ c₁ c₂ ih₁ ih₂ =>
-      have hA₁ : c₁.maxAddFactor ≤ A := le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hA
-      have hA₂ : c₂.maxAddFactor ≤ A := le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hA
-      have h1 := hlift (ih₁ hA₁) hA₁
-      have h2 := hlift (ih₂ hA₂) hA₂
-      have hmul : (d : ℝ) * c₁.noiseBound P * c₂.noiseBound P ≤
-          (d : ℝ) * ((A : ℝ) * B) * ((A : ℝ) * B) :=
-        (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg d))
-          (c₂.noiseBound_nonneg P)).trans
-          (mul_le_mul_of_nonneg_left h2 (mul_nonneg (Nat.cast_nonneg d)
-            (mul_nonneg (Nat.cast_nonneg A) hB)))
-      set K : ℝ := (t : ℝ) * (P.ksLen (ℓ + 1) : ℝ) * (d : ℝ) *
-        ((2 ^ P.b (ℓ + 1) - 1 : ℕ) : ℝ) * (P.kskBd : ℝ)
-      have hstep := mul_le_mul_of_nonneg_left (add_le_add_right hmul K)
-        (show (0 : ℝ) ≤ (P.q ℓ : ℝ) / (P.q (ℓ + 1) : ℝ) by positivity)
-      have hch := hchain_mul ℓ hℓ
-      simp only [Circuit.noiseBound, Circuit.addFactor, Nat.cast_one, one_mul]
-      linarith
-  | @modSwitch ℓ hℓ c ih =>
-      have hAc : c.maxAddFactor ≤ A := le_trans (le_max_right _ _) hA
-      have hstep := mul_le_mul_of_nonneg_left (hlift (ih hAc) hAc)
-        (show (0 : ℝ) ≤ (P.q ℓ : ℝ) / (P.q (ℓ + 1) : ℝ) by positivity)
-      have hch := hchain_sw ℓ hℓ
-      simp only [Circuit.noiseBound, Circuit.addFactor, Nat.cast_one, one_mul]
-      linarith
+    c.noiseBound P ≤ (c.addFactor : ℝ) * B :=
+  c.noiseBoundWith_le_of_chain (Nat.cast_nonneg _) (fun _ => by positivity) (by positivity)
+    hchain hA
 
 /-- Conditional `L`-level BGV evaluation correctness under caller-supplied compatible inputs and
 relinearization keys, the explicit level-modulus chain inequality `P.SatisfiesChain A B`, additive
