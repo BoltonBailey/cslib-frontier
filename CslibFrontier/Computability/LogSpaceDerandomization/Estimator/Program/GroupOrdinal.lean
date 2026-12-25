@@ -26,6 +26,11 @@ entry is the default of the previous group for the signal `0` (zero before the f
 zero for the signal `1`. So the old entries are read by ordinal, and a procedure computing them
 need not hold an endpoint.
 
+The candidates are not exposed; `encodedCand_oldLen_add` unfolds them at the new terms: the
+candidate `n + e` is the endpoint of the descriptor `e`, so it is a candidate `y` exactly when the
+descriptor `e` ends at the value of `y` (`encodedCand_oldLen_add_eq_some_iff`, for endpoints
+below `P`).
+
 ## Main definitions
 
 * `encodedCand`, `encodedOldEntry`, `encodedDefault`: the candidates, the old entries and the
@@ -66,6 +71,34 @@ noncomputable def encodedOldEntry (j c' : ℕ) (ν : Fin 2) : ℕ → Dig :=
 /-- The default digits after the group `j`. -/
 noncomputable def encodedDefault (j : ℕ) : ℕ → Dig :=
   (encodedGroupDigits read p N ζBits ηBits c margin τ M σ x (j + 1)).defaultDigit
+
+/-- The new term `e` of the group `j` is the candidate after the list before the group (the
+interface of `encodedCand`). -/
+theorem encodedCand_oldLen_add (j e : ℕ) :
+    encodedCand read p N ζBits ηBits c margin τ M σ x j
+        (CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j + e) =
+      (encodedCandidateRow read p N τ M σ x).term j e := by
+  simp only [encodedCand, candPos, Nat.not_lt.mpr (Nat.le_add_right _ e), ↓reduceIte,
+    Nat.add_sub_cancel_left]
+
+/-- **The endpoint test as a comparison of candidates.** The new term `n + e` of the group `j`,
+for the length `n` of the list before the group, is the candidate `y` exactly when the descriptor
+`e` ends at the value of `y`, if its endpoints are below `P`. -/
+theorem encodedCand_oldLen_add_eq_some_iff (j e : ℕ) (y : ZMod P)
+    (hlt : ∀ v, (Desc.ofNat concreteParams.m N (dyadicSlack (groups M) j) e).encodedEndpoint
+      read.basePort p (.ofTask τ) concreteParams.k N M (dyadicSlack (groups M) j) P (ofEnv σ)
+      read.position x.val = some v → v < P) :
+    encodedCand read p N ζBits ηBits c margin τ M σ x j
+        (CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j + e) = some y ↔
+      (Desc.ofNat concreteParams.m N (dyadicSlack (groups M) j) e).encodedEndpoint
+        read.basePort p (.ofTask τ) concreteParams.k N M (dyadicSlack (groups M) j) P (ofEnv σ)
+        read.position x.val = some y.val := by
+  simp only [encodedCand_oldLen_add, encodedCandidateRow, Option.map_eq_some_iff]
+  constructor
+  · rintro ⟨v, hv, rfl⟩
+    rw [hv, ZMod.val_natCast_of_lt (hlt v hv)]
+  · intro h
+    exact ⟨y.val, h, ZMod.natCast_zmod_val y⟩
 
 open Classical in
 /-- **The ordinal lemma.** The old entry at a representative `c'` below the length of the list
