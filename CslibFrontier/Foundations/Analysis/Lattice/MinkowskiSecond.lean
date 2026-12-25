@@ -23,7 +23,7 @@ specialization to `ZLattice.successiveMinimum`.
 ## Main results
 
 * `Cslib.ForMathlib.ZLattice.measure_le_covolume_of_pairwise_disjoint_vadd`: Blichfeldt's packing
-  bound for a measurable set with pairwise disjoint lattice translates.
+  bound in `ℝ≥0∞` for a measurable set with pairwise disjoint lattice translates.
 * `Cslib.ForMathlib.Seminorm.successiveMinimum`: the `k`-th successive minimum of a lattice `L`
   with respect to a seminorm `p`.
 * `Cslib.ForMathlib.Seminorm.measure_closedBall_zero_eq_ball`: equality of Haar measures of
@@ -815,22 +815,22 @@ private lemma map_linearEquiv_addHaar_eq_smul {E : Type*} [NormedAddCommGroup E]
     ENNReal.coe_toReal]
 
 /-- **Blichfeldt's packing principle**: any measurable set whose `L`-translates are pairwise
-disjoint has measure at most `ZLattice.covolume L μ`. -/
+disjoint has measure at most `ENNReal.ofReal (ZLattice.covolume L μ)` in `ℝ≥0∞` (in particular,
+it has finite measure). -/
 public theorem Cslib.ForMathlib.ZLattice.measure_le_covolume_of_pairwise_disjoint_vadd
     {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
     [MeasurableSpace E] [BorelSpace E] (L : Submodule ℤ E) [DiscreteTopology L]
     [IsZLattice ℝ L] (μ : Measure E := by volume_tac) [μ.IsAddHaarMeasure]
     {Ω : Set E} (hΩ : MeasurableSet Ω)
     (hdisj : ∀ l₁ l₂ : L, l₁ ≠ l₂ → Disjoint ((l₁ : E) +ᵥ Ω) ((l₂ : E) +ᵥ Ω)) :
-    μ.real Ω ≤ ZLattice.covolume L μ := by
+    μ Ω ≤ ENNReal.ofReal (ZLattice.covolume L μ) := by
   have : MeasurableVAdd L E := (inferInstance : MeasurableVAdd L.toAddSubgroup E)
   have : VAddInvariantMeasure L E μ := (inferInstance : VAddInvariantMeasure L.toAddSubgroup E μ)
   let b₀ := Module.Free.chooseBasis ℤ L
-  let F := ZSpan.fundamentalDomain (Module.Basis.ofZLatticeBasis ℝ L b₀)
   have hdom := ZLattice.isAddFundamentalDomain b₀ μ
-  rw [ZLattice.covolume_eq_measure_fundamentalDomain L μ hdom]
-  refine ENNReal.toReal_mono (ZSpan.fundamentalDomain_isBounded _).measure_lt_top.ne
-    (le_of_not_gt fun hlt => ?_)
+  rw [ZLattice.covolume_eq_measure_fundamentalDomain L μ hdom, measureReal_def,
+    ENNReal.ofReal_toReal (ZSpan.fundamentalDomain_isBounded _).measure_lt_top.ne]
+  refine le_of_not_gt fun hlt => ?_
   obtain ⟨l₁, l₂, hne, hnot⟩ :=
     MeasureTheory.exists_pair_mem_lattice_not_disjoint_vadd hdom hΩ.nullMeasurableSet hlt
   exact hnot (hdisj l₁ l₂ hne)
@@ -896,8 +896,9 @@ public theorem Cslib.ForMathlib.Seminorm.prod_successiveMinimum_mul_volume_le {E
     exact hne (Subtype.ext (add_right_cancel ((eq_of_sub_mem_of_mem_compressChain hn b
       (fun i => (Module.Basis.mk_apply hv htop i).symm) hp' hpe hv_pos hv_mono hv_filt hx hx₁
       hx₂) ▸ hz2.symm)))
-  have hcov_le := Cslib.ForMathlib.ZLattice.measure_le_covolume_of_pairwise_disjoint_vadd L μ
-    (hΩ'_meas.preimage b.equivFun.toContinuousLinearEquiv.continuous.measurable) hdisj
+  have hcov_le := ENNReal.toReal_le_of_le_ofReal (ZLattice.covolume_pos L μ).le
+    (Cslib.ForMathlib.ZLattice.measure_le_covolume_of_pairwise_disjoint_vadd L μ
+      (hΩ'_meas.preimage b.equivFun.toContinuousLinearEquiv.continuous.measurable) hdisj)
   calc (∏ i : Fin n, p (v i)) * μ.real {x : E | p x ≤ 1}
       = (∏ i : Fin n, p (v i)) * (c * volume.real {y : Fin n → ℝ | p' y < 1}) := by
         rw [measureReal_def, Cslib.ForMathlib.Seminorm.measure_closedBall_zero_eq_ball μ p,
@@ -965,3 +966,36 @@ private example :
       rw [Module.Basis.coe_span_apply, Pi.basisFun_apply, Matrix.one_apply]
       simp [Pi.single_apply, eq_comm]
     rw [hmat, Matrix.det_one, abs_one]
+
+-- Positive packing witness and infinite-measure contrapositive witness for Blichfeldt's bound in
+-- `ℝ≥0∞` on `ℤ ⊆ ℝ`.
+private example :
+    let L : Submodule ℤ ℝ := Submodule.span ℤ (Set.range (Module.Basis.singleton Unit ℝ))
+    (volume : Measure ℝ) (Set.Ico (0 : ℝ) 1) ≤ ENNReal.ofReal (ZLattice.covolume L volume) ∧
+      ¬ ∀ l₁ l₂ : L, l₁ ≠ l₂ →
+        Disjoint ((l₁ : ℝ) +ᵥ Set.Ici (0 : ℝ)) ((l₂ : ℝ) +ᵥ Set.Ici (0 : ℝ)) := by
+  let L : Submodule ℤ ℝ := Submodule.span ℤ (Set.range (Module.Basis.singleton Unit ℝ))
+  have hrange : Set.range (Module.Basis.singleton Unit ℝ) = {(1 : ℝ)} := by
+    rw [Module.Basis.coe_singleton]
+    exact Set.range_const
+  have hmem_int : ∀ l : L, ∃ n : ℤ, (l : ℝ) = n := fun l => by
+    have hl : (l : ℝ) ∈ Submodule.span ℤ {(1 : ℝ)} := hrange ▸ l.property
+    obtain ⟨n, hn⟩ := Submodule.mem_span_singleton.mp hl
+    exact ⟨n, by simpa only [zsmul_eq_mul, mul_one] using hn.symm⟩
+  refine ⟨Cslib.ForMathlib.ZLattice.measure_le_covolume_of_pairwise_disjoint_vadd
+      L volume measurableSet_Ico fun l₁ l₂ hne => Set.disjoint_left.mpr ?_, ?_⟩
+  · rintro x ⟨y₁, hy₁, rfl⟩ ⟨y₂, hy₂, hxy⟩
+    obtain ⟨n₁, hn₁⟩ := hmem_int l₁
+    obtain ⟨n₂, hn₂⟩ := hmem_int l₂
+    have hfl₁ : ⌊(l₁ : ℝ) + y₁⌋ = n₁ :=
+      Int.floor_eq_iff.mpr ⟨by linarith [hy₁.1], by linarith [hy₁.2]⟩
+    have hfl₂ : ⌊(l₁ : ℝ) + y₁⌋ = n₂ := by
+      have hsum : (l₁ : ℝ) + y₁ = (n₂ : ℝ) + y₂ := by
+        simpa only [vadd_eq_add, hn₂] using hxy.symm
+      exact Int.floor_eq_iff.mpr ⟨by linarith [hy₂.1], by linarith [hy₂.2]⟩
+    exact hne (Subtype.ext (by rw [hn₁, hn₂, ← hfl₁, hfl₂]))
+  · intro hdisj
+    have hle := Cslib.ForMathlib.ZLattice.measure_le_covolume_of_pairwise_disjoint_vadd
+      L volume measurableSet_Ici hdisj
+    rw [Real.volume_Ici] at hle
+    exact ENNReal.ofReal_ne_top (top_le_iff.mp hle)
