@@ -16,8 +16,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
@@ -56,12 +54,20 @@ This module bridges the two models:
    stateful `PMF` word prover is bounded by an optimal plain-model typed `ProverStrategy`. Thus
    plain-model soundness with error `ε_s` implies word-level soundness with error `ε_s` against
    all `Cslib.Complexity.Prover Unit`.
-5. **Statistical-distance stability and uniform `IP` membership**
+5. **Statistical-distance stability and fixed-specification `IP` membership**
    (`closeTo_runWordRounds`, `Verifier.isOraclePPTOn_wordVerifierWith`,
-   `mem_IP_of_reduction_closeTo`, `Reduction.mem_IP`):
+   `mem_IP_of_fixedSpec_closeTo`, `Reduction.mem_IP_of_fixedSpec`):
    Replacing ideal challenge samplers by `δ`-close distributions shifts word-level acceptance
-   probabilities by at most `PerChallenge.sum s δ`, and polynomial-time round codecs plus challenge
-   samplers yield `IsOraclePPTOn` and membership in `Cslib.Complexity.IP`.
+   probabilities by at most `PerChallenge.sum s δ`. When the round specification `s`, every prover
+   message cap `c.limit`, and the challenge samplers `smp` are all fixed independent of the input
+   statement `x`, polynomial-time round codecs, fixed-sampler `IsPPTOn encUnit` certificates, and a
+   polynomial-time decision predicate yield `IsOraclePPTOn` and membership in `Cslib.Complexity.IP`.
+   Because `s`, `c.limit`, and `smp` do not depend on `x`, the compiled protocol exchanges only
+   `O(1)` bits of communication and every language proved in `IP encStmt` via
+   `mem_IP_of_fixedSpec_closeTo` or `Reduction.mem_IP_of_fixedSpec` unconditionally lies in
+   `P encStmt` (these fixed-specification theorems do not capture general constant-round `NP`/`AM`
+   or statement-dependent families such as `Sumcheck` and `GKR`, which require an indexed family
+   mirroring `Interactive.Encoding`).
 
 ## Main definitions
 
@@ -77,8 +83,9 @@ This module bridges the two models:
   `Cslib.Complexity.Prover Unit`.
 * `Cslib.Interactive.optimalTypedStrategy`: optimal plain-model typed strategy bounding all
   word-level provers by backwards induction.
-* `Cslib.Interactive.RoundEncodings`, `Cslib.Interactive.RoundCodecs.IsPolyTime`: uniform
-  polynomial-time certificates for round codecs and challenge samplers.
+* `Cslib.Interactive.RoundEncodings`, `Cslib.Interactive.RoundCodecs.IsPolyTime`:
+  fixed-specification polynomial-time certificates for round codecs and constant challenge samplers
+  (`s`, `c.limit`, and `smp` independent of `x`).
 * `Cslib.Interactive.roundCodecsAppend`, `Cslib.Interactive.runWordState`,
   `Cslib.Interactive.PerChallenge.SuppSub`: sequential composition and intermediate-state execution
   for word-compiled verifiers.
@@ -91,11 +98,14 @@ This module bridges the two models:
   `Interactive.Verifier.Sound` against arbitrary `Cslib.Complexity.Prover Unit`.
 * `Cslib.Interactive.Reduction.isInteractiveProof_wordVerifier`: an interactive reduction for a
   relation induces an `IsInteractiveProof` for its language.
-* `Cslib.Interactive.Verifier.isOraclePPTOn_wordVerifierWith`: uniform `IsOraclePPTOn`
-  certificate for the compiled word verifier.
-* `Cslib.Interactive.mem_IP_of_reduction_closeTo`, `Cslib.Interactive.Reduction.mem_IP`: a language
-  admitting an efficient public-coin interactive reduction with completeness and soundness errors
-  at most `1 / 3` lies in `IP`.
+* `Cslib.Interactive.Verifier.isOraclePPTOn_wordVerifierWith`: `IsOraclePPTOn` certificate for the
+  compiled word verifier of a fixed specification `s`, fixed `codecs`, and fixed samplers `smp`
+  (independent of `x`).
+* `Cslib.Interactive.mem_IP_of_fixedSpec_closeTo`,
+  `Cslib.Interactive.Reduction.mem_IP_of_fixedSpec`:
+  fixed-specification (`O(1)`-communication) `IP` membership for a single `s : Spec`, fixed
+  `codecs`, and fixed samplers `smp` independent of `x` (hence capturing only languages in
+  `P encStmt`, not general `NP`/`AM` or statement-dependent `IP` families).
 * `Cslib.Interactive.runWordState_sound`, `Cslib.Interactive.runWordState_append`,
   `Cslib.Interactive.acceptProb_wordVerifierWith_honestWordProver`: word-level soundness,
   sequential stage composition, and completeness with approximate challenge samplers.
@@ -852,7 +862,7 @@ theorem Verifier.acceptProb_wordVerifierWith_le_wordVerifier_add
   have h := (V.closeTo_wordVerifierWith codecs hClose x P).symm {true}
   simpa [Complexity.acceptProb, Verifier.wordVerifier, PMF.toOuterMeasure_apply_singleton] using h
 
-/-! ### Uniform polynomial-time certificates and `IP` membership -/
+/-! ### Fixed-specification polynomial-time certificates and `IP` membership -/
 
 /-- Per-round bit-word encodings for a protocol specification `s`, giving a canonical nested-pair
 encoding `RoundEncodings.transcript : Transcript s ↪ List Bool`. -/
@@ -897,15 +907,20 @@ theorem ProverCodec.isPolyTime_ofDecoder {M : Type} {encM : M ↪ List Bool}
     (ProverCodec.ofDecoder D default limit).IsPolyTime encM :=
   ProverCodec.isPolyTime_ofTotal D.computableInPolyTime
 
-/-- A `ChallengeCodec C` and challenge sampler `smp : ProbComp C` are polynomial-time with respect
-to `encC : C ↪ List Bool` when `smp` is `IsPPTOn` and `c.encode` is polynomial-time. -/
+/-- A `ChallengeCodec C` and single fixed challenge sampler `smp : ProbComp C` are polynomial-time
+with respect to `encC : C ↪ List Bool` when `smp` is `IsPPTOn encUnit encC (fun _ : Unit => smp)`
+and `c.encode` is polynomial-time. Because `IsPPTOn encUnit` is evaluated on the 1-point type
+`Unit`, this certifies only a single fixed distribution `smp` independent of the statement `x` and
+imposes no asymptotic runtime bound across growing challenge sizes. -/
 @[expose]
 def ChallengeCodec.IsPolyTime {C : Type} (encC : C ↪ List Bool)
     (c : ChallengeCodec C) (smp : ProbComp C) : Prop :=
   IsPPTOn encUnit encC (fun _ : Unit => smp) ∧
     ComputableInPolyTime c.encode encC encBits
 
-/-- Per-round polynomial-time certificate for `RoundCodecs s` and challenge samplers `smp`. -/
+/-- Per-round polynomial-time certificate for a fixed specification `s`, fixed `RoundCodecs s`
+(with constant per-round `limit`), and fixed challenge samplers `smp` independent of the input
+statement. -/
 @[reducible, expose]
 def RoundCodecs.IsPolyTime :
     {s : Spec} → RoundEncodings s → RoundCodecs s → PerChallenge ProbComp s → Prop
@@ -915,9 +930,10 @@ def RoundCodecs.IsPolyTime :
   | .verifier _ :: _, (encC, encs), (c, cs), (smp, smps) =>
       c.IsPolyTime encC smp ∧ RoundCodecs.IsPolyTime encs cs smps
 
-/-- When the round codecs and challenge samplers of `s` are polynomial-time, `runWordRounds` is a
-uniform polynomial-time function-oracle computation (`IsOraclePPTOn`) for any input encoding
-`encIn`. -/
+/-- When the round codecs and fixed challenge samplers of a fixed specification `s` satisfy
+`codecs.IsPolyTime encs smp`, the input-independent `runWordRounds s codecs smp` is an
+`IsOraclePPTOn` function-oracle computation for any input encoding `encIn`. Because `s`, `codecs`,
+and `smp` do not vary with the input, `runWordRounds` exchanges only `O(1)` bits. -/
 theorem isOraclePPTOn_runWordRounds {α : Type} (encIn : α ↪ List Bool) :
     ∀ (s : Spec) (encs : RoundEncodings s) (codecs : RoundCodecs s)
       (smp : PerChallenge ProbComp s),
@@ -934,9 +950,10 @@ theorem isOraclePPTOn_runWordRounds {α : Type} (encIn : α ↪ List Bool) :
         (encProd (encProd encIn encC) encBits) s encs cs smps hcs
       realize_ppt [runWordRounds, RoundEncodings.transcript]
 
-/-- If the round codecs and challenge samplers of `s` are polynomial-time and the verifier's
-acceptance predicate `(V.outputOn x τ).isSome` is polynomial-time in `(x, τ)`, then the compiled
-word-level verifier `V.wordVerifierWith codecs smp` is `IsOraclePPTOn`. -/
+/-- For a fixed specification `s`, fixed round codecs `codecs`, and fixed challenge samplers `smp`
+(all independent of `x : Statement`), if `codecs.IsPolyTime encs smp` and the verifier's acceptance
+predicate `(V.outputOn x τ).isSome` is polynomial-time in `(x, τ)`, then the compiled word-level
+verifier `V.wordVerifierWith codecs smp` is `IsOraclePPTOn`. -/
 theorem Verifier.isOraclePPTOn_wordVerifierWith
     (V : Verifier OracleSpec.empty s Statement OutStmt) (encStmt : Statement ↪ List Bool)
     (encs : RoundEncodings s) (codecs : RoundCodecs s) (smp : PerChallenge ProbComp s)
@@ -959,13 +976,21 @@ theorem Verifier.isOraclePPTOn_wordVerifier
     IsOraclePPTOn encStmt encBool (V.wordVerifier codecs) :=
   V.isOraclePPTOn_wordVerifierWith encStmt encs codecs V.samplers hRounds hDecide
 
-/-- **Public-coin interactive reductions to `IP`**: if a relation `relIn` admits a plain-model
-interactive reduction `R` with completeness error `ε_c`, soundness error `ε_s` (to `Set.univ`),
-lawful round codecs `codecs`, and challenge samplers `smp` within total variation `δ` of
-`R.verifier.samplers` such that `ε_c + PerChallenge.sum s δ ≤ 1 / 3` and
-`ε_s + PerChallenge.sum s δ ≤ 1 / 3`, and the compiled word verifier is `IsOraclePPTOn`, then
-`language relIn ∈ IP encStmt`. -/
-theorem mem_IP_of_reduction_closeTo
+/-- **Fixed-specification `IP` membership (approximate challenge samplers)**: falls short of
+general uniform `IP` compilation because the round specification `s : Spec`, every prover reply
+cap `c.limit`, and the challenge samplers `smp` are all fixed independent of the input statement
+`x : Statement`. Consequently, the compiled protocol has `O(1)` total communication and every
+language proved in `IP encStmt` by this lemma already lies in `P encStmt` (it does not capture
+general constant-round `NP`/`AM` protocols with growing messages or challenges, nor input-dependent
+round-count families such as `Sumcheck` and `GKR`).
+
+Given a plain-model interactive reduction `R` over a single fixed `s`, lawful round codecs `codecs`
+satisfying `hRounds : codecs.IsPolyTime encs smp`, a polynomial-time acceptance check
+`hDecide : ComputableInPolyTime (fun p => (R.verifier.outputOn p.1 p.2).isSome) ...`, challenge
+samplers `smp` within total variation `δ` of `R.verifier.samplers`, and completeness/soundness
+errors satisfying `ε_c + PerChallenge.sum s δ ≤ 1 / 3` and `ε_s + PerChallenge.sum s δ ≤ 1 / 3`,
+the induced word verifier witnesses `language relIn ∈ IP encStmt`. -/
+theorem mem_IP_of_fixedSpec_closeTo
     {R : Reduction OracleSpec.empty OracleSpec.empty s Statement Witness OutStmt OutWit}
     {relIn : Statement → Witness → Prop} {relOut : OutStmt → OutWit → Prop}
     {encStmt : Statement ↪ List Bool}
@@ -1008,11 +1033,13 @@ theorem mem_IP_of_reduction_closeTo
     have h2 := R.verifier.acceptProb_wordVerifierWith_le_wordVerifier_add codecs hClose x P
     exact h2.trans ((add_le_add h1 le_rfl).trans hεs)
 
-/-- **Public-coin interactive reductions to `IP` (exact challenge samplers)**: if a relation
-`relIn` admits a plain-model interactive reduction `R` with completeness error `ε_c ≤ 1 / 3`,
-soundness error `ε_s ≤ 1 / 3` (to `Set.univ`), and lawful polynomial-time round codecs, then
-`language relIn ∈ IP encStmt`. -/
-theorem Reduction.mem_IP
+/-- **Fixed-specification `IP` membership (exact challenge samplers)**: falls short of general
+uniform `IP` compilation because `s`, `c.limit`, and `R.verifier.samplers` are fixed independent of
+the input statement `x` (`O(1)` total communication, so captured languages already lie in
+`P encStmt`). Specializes `mem_IP_of_fixedSpec_closeTo` to `smp = R.verifier.samplers` and `δ = 0`,
+assuming lawful codecs, `hRounds : codecs.IsPolyTime encs R.verifier.samplers`, polynomial-time
+acceptance check `hDecide`, and errors `ε_c ≤ 1 / 3` and `ε_s ≤ 1 / 3`. -/
+theorem Reduction.mem_IP_of_fixedSpec
     {R : Reduction OracleSpec.empty OracleSpec.empty s Statement Witness OutStmt OutWit}
     {relIn : Statement → Witness → Prop} {relOut : OutStmt → OutWit → Prop}
     {encStmt : Statement ↪ List Bool}
@@ -1026,7 +1053,7 @@ theorem Reduction.mem_IP
     (hSound : R.verifier.Sound (oP := OracleSpec.empty) World.plain (language relIn) Set.univ ε_s)
     (hεc : ε_c ≤ 1 / 3) (hεs : ε_s ≤ 1 / 3) :
     language relIn ∈ IP encStmt :=
-  mem_IP_of_reduction_closeTo hLawful hRounds hDecide
+  mem_IP_of_fixedSpec_closeTo hLawful hRounds hDecide
     (PerChallenge.closeTo_refl s R.verifier.samplers) hComp hSound
     (by simpa [PerChallenge.sum_zero] using hεc)
     (by simpa [PerChallenge.sum_zero] using hεs)

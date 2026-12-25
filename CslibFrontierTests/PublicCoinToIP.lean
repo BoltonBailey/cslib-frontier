@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Interactive.ToIP
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -20,7 +21,10 @@ that rejects malformed bit strings (`length ≠ 1`), proving:
    (`Verifier.Sound.acceptProb_wordVerifier`).
 3. Explicit adversarial decoding rejection when a cheating word prover sends a malformed bit string
    whose length exceeds 1, even when `c.default = true`.
-4. Full `IP` membership (`Reduction.mem_IP`).
+4. Fixed-specification `IP` membership on the nonempty two-round `bitCoinReduction`, exercising
+   `ProverCodec.IsPolyTime`, `ChallengeCodec.IsPolyTime`, `RoundCodecs.IsPolyTime`,
+   `mem_IP_of_fixedSpec_closeTo`, and `Reduction.mem_IP_of_fixedSpec` (all with `s`, `c.limit`,
+   and `smp` fixed independent of the statement).
 5. Exact transcript transfer when a prover codec round-trips only the message the honest prover
    sends.
 -/
@@ -170,60 +174,69 @@ theorem acceptProb_malformedWordProver_eq_zero :
   injection h2 with hvalid _
   simp [← hvalid]
 
-/-- Concrete 0-round reduction demonstrating `Reduction.mem_IP` end-to-end. -/
-noncomputable def zeroRoundReduction :
-    Reduction OracleSpec.empty OracleSpec.empty [] Bool Bool Unit Unit where
-  prover _ _ := pure ((), ())
-  verifier :=
-    { samplers := ()
-      decide := fun x _ => return (if x then some () else none) }
+/-- Round encodings for `bitCoinSpec`. -/
+abbrev bitCoinEncodings : RoundEncodings bitCoinSpec :=
+  (encBool, (encBool, ()))
 
-theorem zeroRoundReduction_complete :
-    zeroRoundReduction.Complete World.plain bitRel Accept 0 := by
-  rintro x w ⟨rfl, rfl⟩
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  have hempty :
-      ((fun r : Transcript [] × Unit × Unit =>
-        Execution.mk r.1 (zeroRoundReduction.verifier.outputOn true r.1) r.2) ⁻¹'
-          {r : Execution [] Unit (Unit × Unit) |
-            ¬(r.output = some r.result.1 ∧ Accept r.result.1 r.result.2)}) = ∅ := by
-    ext ⟨⟨⟩, ⟨⟩, ⟨⟩⟩
-    exact iff_of_false (fun h => h ⟨rfl, trivial⟩) id
-  rw [hempty]
-  simp
+theorem strictBoolProverCodec_isPolyTime : strictBoolProverCodec.IsPolyTime encBool := by
+  refine ⟨?_, ?_⟩
+  · have hEq :
+        (fun w : List Bool => (strictBoolProverCodec.decode w).isSome) =
+        fun w => (w == [false]) || (w == [true]) := by
+      funext w
+      rcases w with _ | ⟨b, _ | ⟨b', rest⟩⟩
+      · rfl
+      · cases b <;> rfl
+      · cases b <;> rfl
+    rw [hEq]
+    fun_prop
+  · have hEq :
+        strictBoolProverCodec.decodeOrDefault = fun w : List Bool => !(w == [false]) := by
+      funext w
+      rcases w with _ | ⟨b, _ | ⟨b', rest⟩⟩
+      · rfl
+      · cases b <;> rfl
+      · cases b <;> rfl
+    rw [hEq]
+    fun_prop
 
-theorem zeroRoundReduction_sound :
-    zeroRoundReduction.verifier.Sound (oP := OracleSpec.empty) World.plain
-      (language bitRel) Set.univ 0 := by
-  intro x hx α P
-  have hxf : x = false := by
-    cases x with
-    | false => rfl
-    | true => exact False.elim (hx ⟨true, rfl, rfl⟩)
-  subst hxf
-  rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  have hempty :
-      ((fun r : Transcript [] × α =>
-        Execution.mk r.1 (zeroRoundReduction.verifier.outputOn false r.1) r.2) ⁻¹'
-          {r : Execution [] Unit α | ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'}) = ∅ := by
-    ext r
-    exact iff_of_false (fun ⟨_, _, h⟩ => by cases h) id
-  rw [hempty]
-  simp
+theorem boolChallengeCodec_isPolyTime :
+    ChallengeCodec.bool.IsPolyTime encBool (ProbComp.uniform Bool) :=
+  ⟨isPPTOn_uniform_bool encUnit, ComputableInPolyTime.of_finite ChallengeCodec.bool.encode⟩
 
-theorem bitRel_mem_IP : language bitRel ∈ IP encBool := by
+theorem bitCoinCodecs_isPolyTime :
+    bitCoinCodecs.IsPolyTime bitCoinEncodings bitCoinReduction.verifier.samplers :=
+  ⟨strictBoolProverCodec_isPolyTime, ⟨boolChallengeCodec_isPolyTime, trivial⟩⟩
+
+theorem bitCoinReduction_decide_polyTime :
+    ComputableInPolyTime
+      (fun p : Bool × Transcript bitCoinSpec => (bitCoinReduction.verifier.outputOn p.1 p.2).isSome)
+      (encProd encBool bitCoinEncodings.transcript) encBool := by
   have heq :
-      (fun p : Bool × Transcript [] => (zeroRoundReduction.verifier.outputOn p.1 p.2).isSome) =
-      Prod.fst := by
-    funext ⟨b, _⟩
-    cases b <;> rfl
-  have hDecide : ComputableInPolyTime
-      (fun p : Bool × Transcript [] => (zeroRoundReduction.verifier.outputOn p.1 p.2).isSome)
-      (encProd encBool (RoundEncodings.transcript (s := []) ())) encBool := by
-    rw [heq]
-    exact by fun_prop
-  exact zeroRoundReduction.mem_IP
-    (encs := ()) (codecs := ()) trivial trivial hDecide
-    zeroRoundReduction_complete zeroRoundReduction_sound (by norm_num) (by norm_num)
+      (fun p : Bool × Transcript bitCoinSpec =>
+        (bitCoinReduction.verifier.outputOn p.1 p.2).isSome) =
+      fun p => p.1 && p.2.1 := by
+    funext ⟨x, m, ch, ⟨⟩⟩
+    cases x <;> cases m <;> rfl
+  rw [heq]
+  fun_prop
+
+/-- Nonempty two-round witness for `Reduction.mem_IP_of_fixedSpec` on `bitCoinReduction`. -/
+theorem bitRel_mem_IP : language bitRel ∈ IP encBool :=
+  bitCoinReduction.mem_IP_of_fixedSpec
+    (encs := bitCoinEncodings) (codecs := bitCoinCodecs)
+    bitCoinCodecs_lawful bitCoinCodecs_isPolyTime bitCoinReduction_decide_polyTime
+    bitCoinReduction_complete bitCoinReduction_sound (by norm_num) (by norm_num)
+
+/-- Direct instantiation of `mem_IP_of_fixedSpec_closeTo` on the nonempty two-round
+`bitCoinReduction` (with zero sampler drift `δ = (0, ())`). -/
+example : language bitRel ∈ IP encBool :=
+  mem_IP_of_fixedSpec_closeTo
+    (R := bitCoinReduction) (encs := bitCoinEncodings) (codecs := bitCoinCodecs)
+    (smp := bitCoinReduction.verifier.samplers) (δ := (0, ()))
+    bitCoinCodecs_lawful bitCoinCodecs_isPolyTime bitCoinReduction_decide_polyTime
+    (PerChallenge.closeTo_refl bitCoinSpec bitCoinReduction.verifier.samplers)
+    bitCoinReduction_complete bitCoinReduction_sound
+    (by simp [PerChallenge.sum]) (by simp [PerChallenge.sum])
 
 end CslibFrontierTests.PublicCoinToIP
