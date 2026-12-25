@@ -10,10 +10,8 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix.Env
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.BucketRank
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -52,6 +50,8 @@ operates directly on interleaved `(key, val)` bitfields via `Bitstream.readBitsA
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.writePairAt_framedTriple`:
+  `Memory.FramedTriple` specification (`cost ≤ 8`) for writing one packed `(key, val)` pair slot.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.realizes_pairRadixSort`:
   exact parameter-free (`¬ReadsWidth`, `work = 0`) Word-RAM realization certificate for
   `pairRadixSortProg`.
@@ -80,6 +80,58 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
 
 /-! ## Section 1: Single Counting Pass (`pairPassProg`) -/
 
+private theorem readPairAt_congr {base off kB vB w idx : ℕ} {mem' mem : ℕ → ℕ}
+    (h : ∀ o wd, off + idx * (kB + vB) ≤ o → o + wd ≤ off + idx * (kB + vB) + (kB + vB) →
+      readBitsAt base o wd w mem' = readBitsAt base o wd w mem) :
+    readPairAt base off kB vB w mem' idx = readPairAt base off kB vB w mem idx := by
+  dsimp only [readPairAt]
+  rw [h _ _ (by omega) (by omega), h _ _ (by omega) (by omega)]
+
+/-- Framed specification for writing packed `(key, val)` pair `idx` at bitstream offset `off`
+(`cost ≤ 8`), using `writeBitsAtGenProg_framedTriple`'s padded-block access bound on the second
+field (`off + idx * (keyBits + valBits) + keyBits < totalBits`). -/
+theorem writePairAt_framedTriple
+    {w base totalBits off keyBits valBits idx kVal vVal : ℕ} {s : Memory.State}
+    (hkw : keyBits ≤ w) (hvw : valBits ≤ w)
+    (hpos : off + idx * (keyBits + valBits) + keyBits < totalBits)
+    (hk : kVal < 2 ^ keyBits) (hv : vVal < 2 ^ valBits)
+    (hwf : Memory.WellFormed w s)
+    (hfr : base + packedWords totalBits 1 w ≤ s.frontier) :
+    let b := off + idx * (keyBits + valBits)
+    Memory.FramedTriple w s
+      (do writeBitsAtGenProg (⟨base, b, keyBits, w⟩, kVal)
+          writeBitsAtGenProg (⟨base, b + keyBits, valBits, w⟩, vVal))
+      8 (Set.Ico base (base + packedWords totalBits 1 w)) fun () t =>
+      t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
+      readPairAt base off keyBits valBits w t.mem idx = (kVal, vVal) ∧
+      (∀ j, j ≠ idx →
+        readPairAt base off keyBits valBits w t.mem j =
+          readPairAt base off keyBits valBits w s.mem j) ∧
+      (∀ o wd, (o + wd ≤ b ∨ b + (keyBits + valBits) ≤ o) →
+        readBitsAt base o wd w t.mem = readBitsAt base o wd w s.mem) := by
+  intro b
+  have hw : 0 < w := pos_of_packedWords_le hwf hfr
+  have hwt1 := writeBitsAtGenProg_framedTriple_unit (val := kVal) hkw (by omega : b < totalBits)
+    hwf hfr
+  have hwf1 := hwf.writeBitsAt (base := base) (bitPos := b) hkw kVal
+  have hwt2 := writeBitsAtGenProg_framedTriple_unit (val := vVal) hvw
+    (hpos : b + keyBits < totalBits) hwf1 hfr
+  framed_walk
+  have hout : ∀ o wd, (o + wd ≤ b ∨ b + (keyBits + valBits) ≤ o) →
+      readBitsAt base o wd w
+        (writeBitsAt base (b + keyBits) valBits w (writeBitsAt base b keyBits w s.mem kVal) vVal) =
+      readBitsAt base o wd w s.mem := fun o wd hd => by
+    rw [readBitsAt_writeBitsAt_of_disjoint hw (by omega),
+      readBitsAt_writeBitsAt_of_disjoint hw (by omega)]
+  refine ⟨rfl, hwf1.writeBitsAt hvw vVal, Prod.ext ?_ (readBitsAt_writeBitsAt_self _ _ _ _ _ hv),
+    fun j hne => readPairAt_congr fun o wd hlo hhi => hout o wd ?_, hout⟩
+  · dsimp only [readPairAt]
+    rw [readBitsAt_writeBitsAt_of_disjoint hw (Or.inr (by omega)),
+      readBitsAt_writeBitsAt_self _ _ _ _ _ hk]
+  · dsimp only [b]
+    exact (lt_or_gt_of_ne hne).elim (fun _ => Or.inl (by stride_omega))
+      fun _ => Or.inr (by stride_omega)
+
 private structure PairPassEnv where
   w : ℕ
   streamBase : ℕ
@@ -103,6 +155,23 @@ private instance : WordEncoding PairPassEnv := ⟨11, encPairPassEnv⟩
 
 private abbrev PairPassEnv.pairW (p : PairPassEnv) : ℕ :=
   p.keyBits + p.valBits
+
+private abbrev pairDigit (k shift radBits : ℕ) : ℕ :=
+  (k >>> shift) &&& ((1 <<< radBits) - 1)
+
+private abbrev PairCntEq (w : ℕ) (p : PairPassEnv) (mem : ℕ → ℕ)
+    (f : Fin (2 ^ p.radBits) → ℕ) : Prop :=
+  ∀ b : Fin (2 ^ p.radBits),
+    readBitsAt p.streamBase (p.cntBitOff + b.val * p.cntBits) p.cntBits w mem = f b
+
+private abbrev PairCntOutside (w : ℕ) (p : PairPassEnv) (mem' mem : ℕ → ℕ) : Prop :=
+  ∀ off wd, (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
+    readBitsAt p.streamBase off wd w mem' = readBitsAt p.streamBase off wd w mem
+
+private abbrev PairOutsideTwo (w : ℕ) (p : PairPassEnv) (mem' mem : ℕ → ℕ) : Prop :=
+  ∀ off wd, (off + wd ≤ p.dstBitOff ∨ p.dstBitOff + p.len * (p.keyBits + p.valBits) ≤ off) →
+    (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
+    readBitsAt p.streamBase off wd w mem' = readBitsAt p.streamBase off wd w mem
 
 private def PairPassEnv.toBucketCnt (p : PairPassEnv) : BucketCntEnv :=
   { w := p.w, streamBase := p.streamBase, cntBitOff := p.cntBitOff,
@@ -146,81 +215,91 @@ private theorem PairPassValid.radBits_lt {w totalBits : ℕ} {p : PairPassEnv} {
   exact (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
     (lt_of_le_of_lt (by omega : 2 ^ p.radBits ≤ totalBits) hv.fits_totalBits)
 
-private theorem PairPassValid.cntBitOff_lt {w totalBits : ℕ} {p : PairPassEnv} {s : Memory.State}
-    (hv : PairPassValid w totalBits p s) : p.cntBitOff < totalBits := by
-  have h1 : 1 ≤ 2 ^ p.radBits * p.cntBits :=
-    Nat.mul_pos (Nat.two_pow_pos _) hv.cntBits_pos
-  have h2 := hv.cnt_le_totalBits
-  omega
-
-private theorem PairPassValid.step_bounds {w totalBits i d : ℕ} {p : PairPassEnv}
-    {s : Memory.State} (hv : PairPassValid w totalBits p s) (hi : i < p.len)
-    (hd : d < 2 ^ p.radBits) :
-    let bSrc := p.srcBitOff + i * p.pairW
-    let bCnt := p.cntBitOff + d * p.cntBits
-    p.w = w ∧ 0 < w ∧ p.keyBits ≤ w ∧ p.valBits ≤ w ∧ p.radBits < w ∧ p.cntBits ≤ w ∧
-    bSrc < totalBits ∧ bSrc + p.keyBits < totalBits ∧ bCnt < totalBits ∧
-    p.streamBase + packedWords totalBits 1 w ≤ s.frontier ∧
-    Fits w bSrc ∧ Fits w (bSrc + p.keyBits) ∧ Fits w bCnt ∧ Fits w (1 <<< p.radBits) ∧
-    Fits w p.pairW := by
-  have hrbw := hv.radBits_lt
-  have hclt := hv.cntBitOff_lt
-  have h1w : 1 <<< p.radBits < 2 ^ w := by
-    rw [Nat.one_shiftLeft]
-    exact Nat.pow_lt_pow_right Nat.one_lt_two hrbw
-  have hsrc := hv.src_le_cnt
+private theorem PairPassValid.pair_slot_lt {w totalBits off i : ℕ} {p : PairPassEnv}
+    {s : Memory.State} (hv : PairPassValid w totalBits p s)
+    (hoff : off + p.len * p.pairW ≤ p.cntBitOff) (hi : i < p.len) :
+    off + i * (p.keyBits + p.valBits) + p.keyBits + p.valBits < totalBits := by
+  have h1 : 1 ≤ 2 ^ p.radBits * p.cntBits := Nat.mul_pos (Nat.two_pow_pos _) hv.cntBits_pos
   have hcnt := hv.cnt_le_totalBits
-  have hcb1 := hv.cntBits_pos
-  dsimp only [PairPassEnv.pairW] at hsrc ⊢
-  have hbSrc_end : p.srcBitOff + i * (p.keyBits + p.valBits) + p.keyBits + p.valBits ≤
-      p.cntBitOff := by stride_omega
-  have hbCnt_end : p.cntBitOff + d * p.cntBits + p.cntBits ≤ totalBits := by stride_omega
-  have hpw_le : p.keyBits + p.valBits ≤ p.len * (p.keyBits + p.valBits) :=
-    Nat.le_mul_of_pos_left _ (by omega)
-  exact ⟨hv.w_eq, by omega, hv.keyBits_le, hv.valBits_le, hrbw, hv.cntBits_le,
-    by omega, by omega, by omega, hv.stream_le_frontier,
-    hv.fits_totalBits.of_le (by omega), hv.fits_totalBits.of_le (by omega),
-    hv.fits_totalBits.of_le (by omega), h1w, hv.fits_totalBits.of_le (by omega)⟩
+  dsimp only [PairPassEnv.pairW] at hoff
+  stride_omega
 
-private theorem PairPassValid.dst_bounds {w totalBits pos : ℕ} {p : PairPassEnv}
-    {s : Memory.State} (hv : PairPassValid w totalBits p s) (hpos : pos < p.len) :
-    p.dstBitOff + pos * p.pairW < totalBits ∧
-    p.dstBitOff + pos * p.pairW + p.keyBits < totalBits ∧
-    Fits w (p.dstBitOff + pos * p.pairW) ∧
-    Fits w (p.dstBitOff + pos * p.pairW + p.keyBits) := by
-  have hclt := hv.cntBitOff_lt
-  have hdst := hv.dst_le_cnt
-  dsimp only [PairPassEnv.pairW] at hdst ⊢
-  have h1 : p.dstBitOff + pos * (p.keyBits + p.valBits) + p.keyBits + p.valBits ≤ p.cntBitOff := by
-    stride_omega
-  exact ⟨by omega, by omega, hv.fits_totalBits.of_le (by omega),
-    hv.fits_totalBits.of_le (by omega)⟩
-
-private theorem pairDigit_lt {k shift radBits : ℕ} :
-    (k >>> shift) &&& ((1 <<< radBits) - 1) < 2 ^ radBits := by
-  rw [Nat.one_shiftLeft]
-  exact Nat.and_two_pow_sub_one_lt _ _
+private theorem PairPassValid.pair_step_bounds {w totalBits d : ℕ} {p : PairPassEnv}
+    {s : Memory.State} (hv : PairPassValid w totalBits p s) (hd : d < 2 ^ p.radBits) :
+    p.w = w ∧ 0 < w ∧ p.keyBits ≤ w ∧ p.valBits ≤ w ∧ p.cntBits ≤ w ∧
+    p.cntBitOff + d * p.cntBits < totalBits ∧
+    p.streamBase + packedWords totalBits 1 w ≤ s.frontier ∧
+    Fits w totalBits ∧ Fits w (1 <<< p.radBits) ∧ 1 ≤ 1 <<< p.radBits := by
+  obtain ⟨hew, hw, hcbw, hc_lt, hfr, _, _⟩ := hv.bucketCnt.step_bounds hd
+  have h1 : 1 <<< p.radBits = 2 ^ p.radBits := Nat.one_shiftLeft _
+  exact ⟨hew, hw, hv.keyBits_le, hv.valBits_le, hcbw, hc_lt, hfr, hv.fits_totalBits,
+    h1.symm ▸ Nat.pow_lt_pow_right Nat.one_lt_two hv.radBits_lt,
+    h1.symm ▸ Nat.one_le_two_pow⟩
 
 private theorem pairDigit_eq_div_mod (k shift radBits : ℕ) :
-    (k >>> shift) &&& ((1 <<< radBits) - 1) = (k / 2 ^ shift) % 2 ^ radBits := by
-  rw [Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow, Nat.and_two_pow_sub_one_eq_mod]
+    pairDigit k shift radBits = (k / 2 ^ shift) % 2 ^ radBits := by
+  rw [pairDigit, Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow, Nat.and_two_pow_sub_one_eq_mod]
+
+private theorem pairDigit_lt {k shift radBits : ℕ} :
+    pairDigit k shift radBits < 2 ^ radBits :=
+  (pairDigit_eq_div_mod k shift radBits).trans_lt (Nat.mod_lt _ (Nat.two_pow_pos _))
 
 private theorem PairPassValid.readPairAt_eq_of_disj {w totalBits : ℕ} {p : PairPassEnv}
     {s₀ s : Memory.State} (hv : PairPassValid w totalBits p s₀)
     (src : Fin p.len → ℕ × ℕ)
     (hsrc : ∀ i : Fin p.len,
       readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s₀.mem i.val = src i)
-    (hout : ∀ off wd,
-      (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
-      readBitsAt p.streamBase off wd w s.mem = readBitsAt p.streamBase off wd w s₀.mem) :
+    (hout : PairCntOutside w p s.mem s₀.mem) :
     ∀ i : Fin p.len,
       readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s.mem i.val = src i := by
-  have hsc := hv.src_le_cnt
-  dsimp only [PairPassEnv.pairW] at hsc
-  intro i
-  dsimp only [readPairAt]
-  rw [hout _ _ (Or.inl (by stride_omega)), hout _ _ (Or.inl (by stride_omega))]
-  exact hsrc i
+  have hsc : p.srcBitOff + p.len * (p.keyBits + p.valBits) ≤ p.cntBitOff := hv.src_le_cnt
+  exact fun i => (readPairAt_congr fun _ _ _ _ => hout _ _ (Or.inl (by stride_omega))).trans
+    (hsrc i)
+
+private theorem PairPassValid.pair_inc_cnt_ft {w totalBits k : ℕ} {p : PairPassEnv}
+    {s : Memory.State} (hv : PairPassValid w totalBits p s) (hwf : Memory.WellFormed w s)
+    {kv : ℕ × ℕ} {bkt : Fin p.len → Fin (2 ^ p.radBits)}
+    {base : Fin (2 ^ p.radBits) → ℕ} (hk : k < p.len)
+    (hsrc_k : readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s.mem k = kv)
+    (hbkt : (bkt ⟨k, hk⟩).val = pairDigit kv.1 p.shift p.radBits)
+    (hcnt : PairCntEq w p s.mem fun b => base b + bucketSeen bkt k b)
+    (hlt : base (bkt ⟨k, hk⟩) + bucketSeen bkt k (bkt ⟨k, hk⟩) < p.len) :
+    let d := (readBitsAt p.streamBase (p.srcBitOff + k * (p.keyBits + p.valBits)) p.keyBits w
+      s.mem >>> p.shift) &&& ((1 <<< p.radBits) - 1)
+    let c := base (bkt ⟨k, hk⟩) + bucketSeen bkt k (bkt ⟨k, hk⟩)
+    p.w = w ∧ 0 < w ∧
+    p.srcBitOff + k * (p.keyBits + p.valBits) + p.keyBits + p.valBits < totalBits ∧
+    p.cntBitOff + d * p.cntBits < totalBits ∧
+    p.streamBase + packedWords totalBits 1 w ≤ s.frontier ∧
+    readBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits w s.mem = c ∧
+    Memory.FramedTriple w s
+      (writeBitsAtGenProg (⟨p.streamBase, p.cntBitOff + d * p.cntBits, p.cntBits, p.w⟩, c + 1))
+      4 (Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)) fun () t =>
+      t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
+      PairCntEq w p t.mem (fun b => base b + bucketSeen bkt (k + 1) b) ∧
+      PairCntOutside w p t.mem s.mem := by
+  intro d c
+  have hd : d = (bkt ⟨k, hk⟩).val :=
+    (congrArg (fun x => pairDigit x.1 p.shift p.radBits) hsrc_k).trans hbkt.symm
+  rw [hd]
+  obtain ⟨hew, hw, _, _, hcbw, hc_lt, hfr, _⟩ := hv.pair_step_bounds (bkt ⟨k, hk⟩).isLt
+  refine ⟨hew, hw, hv.pair_slot_lt hv.src_le_cnt hk, hc_lt, hfr, hcnt (bkt ⟨k, hk⟩),
+    (writeBitsAtGenProg_framedTriple hew hcbw hc_lt hwf hfr).mono le_rfl fun () t ht => ?_⟩
+  subst ht
+  dsimp only
+  refine ⟨rfl, hwf.writeBitsAt hcbw _, fun b => ?_, fun off wd hob =>
+    readBitsAt_writeBitsAt_of_disjoint hw (hob.elim (fun _ => Or.inr (by omega))
+      fun _ => Or.inl (by stride_omega)) _ _⟩
+  simp only [bucketSeen_succ bkt hk b]
+  by_cases hcb : bkt ⟨k, hk⟩ = b
+  · subst hcb
+    rw [ite_eq_left rfl, ← Nat.add_assoc]
+    exact readBitsAt_writeBitsAt_self _ _ _ _ _ (Nat.lt_of_le_of_lt hlt hv.len_lt)
+  · have hne : b.val ≠ (bkt ⟨k, hk⟩).val := fun h => hcb (Fin.ext h.symm)
+    rw [ite_eq_right hcb, Nat.add_zero, readBitsAt_writeBitsAt_of_disjoint hw
+      ((lt_or_gt_of_ne hne).elim (fun _ => Or.inr (by stride_omega))
+        fun _ => Or.inl (by stride_omega))]
+    exact hcnt b
 
 private def countPairStepProg : PairPassEnv × ℕ → Memory.Prog Unit
   | (p, i) => do
@@ -244,19 +323,18 @@ private theorem realizes_countPairStep :
   realize [realizes_readBitsAtGen, realizes_writeBitsAtGen] cases ⟨p, i⟩
   all_goals (
     obtain ⟨totalBits, hv, hi, hc⟩ := h
-    have hd : (readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits w s.mem >>>
-        p.shift) &&& ((1 <<< p.radBits) - 1) < 2 ^ p.radBits := pairDigit_lt
-    obtain ⟨rfl, hw, hkw, _, _, hcbw, hs_lt, _, hc_lt, hfr, hfit_s, _, hfit_c, hfit_1,
-      hfit_pw⟩ := hv.step_bounds hi hd
-    have hc_le : readBitsAt p.streamBase _ p.cntBits p.w s.mem + 1 < 2 ^ p.w :=
-      hc.trans_le (Nat.pow_le_pow_right Nat.two_pos hcbw)
-    have hpow : 1 ≤ 1 <<< p.radBits := (Nat.one_shiftLeft _).symm ▸ Nat.one_le_two_pow
+    have hs := hv.pair_slot_lt hv.src_le_cnt hi
+    obtain ⟨rfl, hw, hkw, _, hcbw, hc_lt, hfr, hfit_tb, hfit_1, hpow⟩ :=
+      hv.pair_step_bounds (pairDigit_lt (k := readBitsAt p.streamBase
+        (p.srcBitOff + i * p.pairW) p.keyBits w s.mem) (shift := p.shift))
+    have hc_w := hc.trans_le (Nat.pow_le_pow_right Nat.two_pos hcbw)
     repeat rw [clientState_readBitsAtGenProg] at *
     repeat rw [clientResult_readBitsAtGenProg] at *
+    dsimp only [BitAccessPre, PairPassEnv.pairW, pairDigit] at *
     first
+      | exact ⟨totalBits, rfl, hw, by assumption, by omega, hfr⟩
       | assumption
-      | exact ⟨totalBits, rfl, hw, hkw, hs_lt, hfr⟩
-      | exact ⟨totalBits, rfl, hw, hcbw, hc_lt, hfr⟩)
+      | fits)
 
 private def countPairLoopProg : PairPassEnv × ℕ → Memory.Prog Unit
   | (p, n) => forRangeProg countPairStepProg p n
@@ -270,98 +348,38 @@ private theorem realizes_countPairLoop :
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
 
-private theorem countPairStep_ft {w totalBits i : ℕ} {p : PairPassEnv} {s : Memory.State}
-    (hv : PairPassValid w totalBits p s) (hi : i < p.len) (hwf : Memory.WellFormed w s) :
-    let k := readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits w s.mem
-    let d := (k >>> p.shift) &&& ((1 <<< p.radBits) - 1)
-    let c := readBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits w s.mem
-    Memory.FramedTriple w s (countPairStepProg (p, i)) 8
-      (Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)) fun () t =>
-      t = { mem := writeBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits w s.mem (c + 1),
-            frontier := s.frontier } := by
-  have hd : (readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits w s.mem >>>
-      p.shift) &&& ((1 <<< p.radBits) - 1) < 2 ^ p.radBits := pairDigit_lt
-  obtain ⟨rfl, hw, _, _, _, hcbw, hs_lt, _, hc_lt, hfr, _⟩ := hv.step_bounds hi hd
-  unfold countPairStepProg
-  let k := readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits p.w s.mem
-  let d := (k >>> p.shift) &&& ((1 <<< p.radBits) - 1)
-  let c := readBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits p.w s.mem
-  refine readBitsAtGenProg_framedTriple_bind (c₂ := 6) hw _ _ _ hs_lt hfr ?_
-  dsimp only
-  refine readBitsAtGenProg_framedTriple_bind (c₂ := 4) hw _ _ _ hc_lt hfr ?_
-  exact (writeBitsAtGenProg_framedTriple_unit (val := c + 1) hcbw hc_lt hwf hfr).mono
-    le_rfl fun () _ h => h.2
-
 private theorem countPairLoop_spec {w totalBits : ℕ} {p : PairPassEnv} {s₀ : Memory.State}
     (hv : PairPassValid w totalBits p s₀) (hwf₀ : Memory.WellFormed w s₀)
     (bkt : Fin p.len → Fin (2 ^ p.radBits))
     (hbkt : ∀ i : Fin p.len,
-      (bkt i).val = ((readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s₀.mem i.val).1 >>>
-        p.shift) &&& ((1 <<< p.radBits) - 1))
+      (bkt i).val = pairDigit
+        (readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s₀.mem i.val).1
+        p.shift p.radBits)
     (hzero : ∀ b < 2 ^ p.radBits,
       readBitsAt p.streamBase (p.cntBitOff + b * p.cntBits) p.cntBits w s₀.mem = 0) :
-    let S := Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)
     forRangeSafe countPairStepProg CountPairStepPre w p p.len s₀ ∧
-    Memory.FramedTriple w s₀ (countPairLoopProg (p, p.len)) (8 * p.len) S fun () s' =>
+    Memory.FramedTriple w s₀ (countPairLoopProg (p, p.len)) (8 * p.len)
+      (Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)) fun () s' =>
       s'.frontier = s₀.frontier ∧ Memory.WellFormed w s' ∧
-      (∀ b : Fin (2 ^ p.radBits),
-        readBitsAt p.streamBase (p.cntBitOff + b.val * p.cntBits) p.cntBits w s'.mem =
-          bucketCount bkt b) ∧
-      (∀ off wd, (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
-        readBitsAt p.streamBase off wd w s'.mem = readBitsAt p.streamBase off wd w s₀.mem) := by
-  have hw : 0 < w := Nat.lt_of_le_of_lt (Nat.zero_le _) hv.radBits_lt
-  have hsc := hv.src_le_cnt
-  dsimp only [PairPassEnv.pairW] at hsc
-  let inv (m : ℕ) (s : Memory.State) : Prop :=
-    s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
-    (∀ b : Fin (2 ^ p.radBits),
-      readBitsAt p.streamBase (p.cntBitOff + b.val * p.cntBits) p.cntBits w s.mem =
-        bucketSeen bkt m b) ∧
-    (∀ off wd, (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
-      readBitsAt p.streamBase off wd w s.mem = readBitsAt p.streamBase off wd w s₀.mem)
-  refine forRangeProg_framed inv
-    ⟨rfl, hwf₀, fun b => by rw [bucketSeen_zero, hzero b.val b.isLt], fun _ _ _ => rfl⟩
+      PairCntEq w p s'.mem (bucketCount bkt) ∧ PairCntOutside w p s'.mem s₀.mem := by
+  refine forRangeProg_framed (fun m s => s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
+      PairCntEq w p s.mem (fun b => 0 + bucketSeen bkt m b) ∧ PairCntOutside w p s.mem s₀.mem)
+    ⟨rfl, hwf₀, fun b => by simp only [bucketSeen_zero, hzero b.val b.isLt], fun _ _ _ => rfl⟩
     (fun k hk s ⟨hfr_s, hwf_s, hcnt_s, hout_s⟩ _ => by
       have hv_s := hv.of_frontier hfr_s.symm.le
-      have hk_eq : readBitsAt p.streamBase (p.srcBitOff + k * p.pairW) p.keyBits w s.mem =
-          readBitsAt p.streamBase (p.srcBitOff + k * p.pairW) p.keyBits w s₀.mem := by
-        dsimp only [PairPassEnv.pairW]
-        exact hout_s _ _ (Or.inl (by stride_omega))
-      have hd_eq : ((readBitsAt p.streamBase (p.srcBitOff + k * p.pairW) p.keyBits w s.mem >>>
-          p.shift) &&& ((1 <<< p.radBits) - 1)) = (bkt ⟨k, hk⟩).val := by
-        have hb := hbkt ⟨k, hk⟩
-        dsimp only [readPairAt] at hb
-        rw [hk_eq, ← hb]
-      have hc_s := hcnt_s (bkt ⟨k, hk⟩)
-      have hseen_le : bucketSeen bkt k (bkt ⟨k, hk⟩) ≤ k :=
-        (Finset.card_le_card_of_injOn Fin.val
-          (fun _ hi => by
-            obtain ⟨_, hlt, _⟩ := Finset.mem_filter.mp hi
-            exact Finset.mem_range.mpr hlt)
-          (fun _ _ _ _ h => Fin.ext h)).trans_eq (Finset.card_range k)
-      have hlen_lt := hv.len_lt
-      refine ⟨⟨totalBits, hv_s, hk, ?_⟩,
-        (countPairStep_ft hv_s hk hwf_s).mono le_rfl fun () t ht => ?_⟩
-      · dsimp only
-        rw [hd_eq, hc_s]
-        omega
-      subst t
-      refine ⟨hfr_s, hwf_s.writeBitsAt hv.cntBits_le _, fun b => ?_, fun off wd hob => ?_⟩
-      · rw [hd_eq, bucketSeen_succ bkt hk b]
-        by_cases hcb : bkt ⟨k, hk⟩ = b
-        · subst hcb
-          rw [ite_eq_left rfl, ← hc_s]
-          exact readBitsAt_writeBitsAt_self _ _ _ _ _ (by omega)
-        · rw [ite_eq_right hcb, Nat.add_zero]
-          have hne : b.val ≠ (bkt ⟨k, hk⟩).val := fun h => hcb (Fin.ext h.symm)
-          rw [readBitsAt_writeBitsAt_of_disjoint hw
-            (by rcases lt_or_gt_of_ne hne with h | h <;> [right; left] <;> stride_omega)]
-          exact hcnt_s b
-      · rw [readBitsAt_writeBitsAt_of_disjoint hw
-          (hob.elim (fun h1 => Or.inr (by stride_omega)) (fun h2 => Or.inl (by stride_omega)))]
-        exact hout_s off wd hob)
-    fun s ⟨hfr_s, hwf_s, hcnt_s, hout_s⟩ _ =>
-      ⟨hfr_s, hwf_s, fun b => by rw [hcnt_s b, bucketSeen_eq_bucketCount], hout_s⟩
+      have hlt : 0 + bucketSeen bkt k (bkt ⟨k, hk⟩) < p.len := (Nat.zero_add _).trans_lt
+        ((Nat.le_add_left _ _).trans_lt (bucketRankPerm bkt ⟨k, hk⟩).isLt)
+      obtain ⟨rfl, hw, hs, hc_lt, hfr, hc_eq, hinc⟩ := hv_s.pair_inc_cnt_ft hwf_s hk
+        (hv.readPairAt_eq_of_disj _ (fun _ => rfl) hout_s ⟨k, hk⟩) (hbkt ⟨k, hk⟩) hcnt_s hlt
+      refine ⟨⟨totalBits, hv_s, hk, Nat.lt_of_le_of_lt (hc_eq.trans_lt hlt) hv.len_lt⟩, ?_⟩
+      dsimp only [countPairStepProg, PairPassEnv.pairW]
+      refine readBitsAtGenProg_framedTriple_bind (c₂ := 6) hw _ _ _ (by omega) hfr ?_
+      refine readBitsAtGenProg_framedTriple_bind (c₂ := 4) hw _ _ _ hc_lt hfr ?_
+      rw [hc_eq]
+      exact hinc.mono le_rfl fun () _ ⟨hfr', hwf', hcnt', hout'⟩ =>
+        ⟨hfr'.trans hfr_s, hwf', hcnt', fun o wd h => (hout' o wd h).trans (hout_s o wd h)⟩)
+    fun _ ⟨hfr_s, hwf_s, hcnt_s, hout_s⟩ _ => ⟨hfr_s, hwf_s,
+      fun b => by simp only [hcnt_s b, Nat.zero_add, bucketSeen_eq_bucketCount], hout_s⟩
 
 private def scatterPairStepProg : PairPassEnv × ℕ → Memory.Prog Unit
   | (p, i) => do
@@ -390,30 +408,21 @@ private theorem realizes_scatterPairStep :
   realize [realizes_readBitsAtGen, realizes_writeBitsAtGen] cases ⟨p, i⟩
   all_goals (
     obtain ⟨totalBits, hv, hi, hpos⟩ := h
-    have hd : (readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits w s.mem >>>
-        p.shift) &&& ((1 <<< p.radBits) - 1) < 2 ^ p.radBits := pairDigit_lt
-    obtain ⟨rfl, hw, hkw, hvw, _, hcbw, hs_lt, hv_lt, hc_lt, hfr, hfit_s, hfit_v, hfit_c,
-      hfit_1, hfit_pw⟩ := hv.step_bounds hi hd
-    obtain ⟨hdst_k, hdst_v, hfit_dk, hfit_dv⟩ := hv.dst_bounds hpos
-    let k := readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits p.w s.mem
-    let d := (k >>> p.shift) &&& ((1 <<< p.radBits) - 1)
-    have hlen_lt := hv.len_lt
-    have hpos_c : readBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits p.w s.mem + 1 <
-        2 ^ p.w := by
-      have hc_lt_len : readBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits p.w s.mem <
-          p.len := hpos
-      exact (by omega : _ < 2 ^ p.cntBits).trans_le (Nat.pow_le_pow_right Nat.two_pos hcbw)
-    have hpow : 1 ≤ 1 <<< p.radBits := (Nat.one_shiftLeft _).symm ▸ Nat.one_le_two_pow
+    have hs := hv.pair_slot_lt hv.src_le_cnt hi
+    have hdst := hv.pair_slot_lt hv.dst_le_cnt hpos
+    obtain ⟨rfl, hw, hkw, hvw, hcbw, hc_lt, hfr, hfit_tb, hfit_1, hpow⟩ :=
+      hv.pair_step_bounds (pairDigit_lt (k := readBitsAt p.streamBase
+        (p.srcBitOff + i * p.pairW) p.keyBits w s.mem) (shift := p.shift))
+    have hpos_w := (Nat.lt_of_le_of_lt hpos hv.len_lt).trans_le
+      (Nat.pow_le_pow_right Nat.two_pos hcbw)
     repeat rw [clientState_writeBitsAtGenProg] at *
     repeat rw [clientState_readBitsAtGenProg] at *
     repeat rw [clientResult_readBitsAtGenProg] at *
+    dsimp only [BitAccessPre, PairPassEnv.pairW, pairDigit] at *
     first
+      | exact ⟨totalBits, rfl, hw, by assumption, by omega, hfr⟩
       | assumption
-      | exact ⟨totalBits, rfl, hw, hkw, hs_lt, hfr⟩
-      | exact ⟨totalBits, rfl, hw, hvw, hv_lt, hfr⟩
-      | exact ⟨totalBits, rfl, hw, hcbw, hc_lt, hfr⟩
-      | exact ⟨totalBits, rfl, hw, hkw, hdst_k, hfr⟩
-      | exact ⟨totalBits, rfl, hw, hvw, hdst_v, hfr⟩)
+      | fits)
 
 private def scatterPairLoopProg : PairPassEnv × ℕ → Memory.Prog Unit
   | (p, n) => forRangeProg scatterPairStepProg p n
@@ -427,194 +436,60 @@ private theorem realizes_scatterPairLoop :
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
 
-private theorem scatterPairStep_ft {w totalBits i : ℕ} {p : PairPassEnv} {s : Memory.State}
-    (hv : PairPassValid w totalBits p s) (hi : i < p.len) (hwf : Memory.WellFormed w s)
-    (hpos : readBitsAt p.streamBase (p.cntBitOff + (((readBitsAt p.streamBase
-      (p.srcBitOff + i * p.pairW) p.keyBits w s.mem >>> p.shift) &&&
-      ((1 <<< p.radBits) - 1)) * p.cntBits)) p.cntBits w s.mem < p.len) :
-    let k := readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits w s.mem
-    let v := readBitsAt p.streamBase (p.srcBitOff + i * p.pairW + p.keyBits) p.valBits w s.mem
-    let d := (k >>> p.shift) &&& ((1 <<< p.radBits) - 1)
-    let pos := readBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits w s.mem
-    let mem1 := writeBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits w s.mem (pos + 1)
-    let mem2 := writeBitsAt p.streamBase (p.dstBitOff + pos * p.pairW) p.keyBits w mem1 k
-    let mem3 := writeBitsAt p.streamBase (p.dstBitOff + pos * p.pairW + p.keyBits) p.valBits
-      w mem2 v
-    Memory.FramedTriple w s (scatterPairStepProg (p, i)) 18
-      (Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)) fun () t =>
-      t = { mem := mem3, frontier := s.frontier } := by
-  let k := readBitsAt p.streamBase (p.srcBitOff + i * p.pairW) p.keyBits w s.mem
-  let v := readBitsAt p.streamBase (p.srcBitOff + i * p.pairW + p.keyBits) p.valBits w s.mem
-  let d := (k >>> p.shift) &&& ((1 <<< p.radBits) - 1)
-  let pos := readBitsAt p.streamBase (p.cntBitOff + d * p.cntBits) p.cntBits w s.mem
-  have hd : d < 2 ^ p.radBits := pairDigit_lt
-  obtain ⟨rfl, hw, hkw, hvw, _, hcbw, hs_lt, hv_lt, hc_lt, hfr, _⟩ := hv.step_bounds hi hd
-  obtain ⟨hdst_k, hdst_v, _⟩ := hv.dst_bounds hpos
-  unfold scatterPairStepProg
-  refine readBitsAtGenProg_framedTriple_bind (c₂ := 16) hw _ _ _ hs_lt hfr ?_
-  refine readBitsAtGenProg_framedTriple_bind (c₂ := 14) hw _ _ _ hv_lt hfr ?_
-  dsimp only
-  refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw _ _ _ hc_lt hfr ?_
-  have hwt1 := writeBitsAtGenProg_framedTriple_unit (w := p.w) (base := p.streamBase)
-    (endBit := totalBits) (bitPos := p.cntBitOff + d * p.cntBits) (width := p.cntBits)
-    (val := pos + 1) hcbw hc_lt hwf hfr
-  have hwf1 := hwf.writeBitsAt (base := p.streamBase)
-    (bitPos := p.cntBitOff + d * p.cntBits) hcbw (pos + 1)
-  have hwt2 := writeBitsAtGenProg_framedTriple_unit (w := p.w) (base := p.streamBase)
-    (endBit := totalBits) (bitPos := p.dstBitOff + pos * p.pairW) (width := p.keyBits)
-    (val := k) hkw hdst_k hwf1 hfr
-  have hwf2 := hwf1.writeBitsAt (base := p.streamBase)
-    (bitPos := p.dstBitOff + pos * p.pairW) hkw k
-  have hwt3 := writeBitsAtGenProg_framedTriple_unit (w := p.w) (base := p.streamBase)
-    (endBit := totalBits) (bitPos := p.dstBitOff + pos * p.pairW + p.keyBits) (width := p.valBits)
-    (val := v) hvw hdst_v hwf2 hfr
-  framed_triple
-
-private theorem scatterPairStep_dst_eq {w base dOff kB vB cOff cB numB len k pos b : ℕ}
-    {mem : ℕ → ℕ} {src : Fin len → ℕ × ℕ} {bkt : Fin len → Fin numB} (hw : 0 < w)
-    (hsrc : ∀ i, (src i).1 < 2 ^ kB ∧ (src i).2 < 2 ^ vB)
-    (hdc : dOff + len * (kB + vB) ≤ cOff)
-    (hdst : ∀ j : Fin len, j.val < k →
-      readPairAt base dOff kB vB w mem ((bucketRankPerm bkt j).val) = src j)
-    (j : Fin len) (hj : j.val < k + 1) (hk : k < len)
-    (hpk : pos = (bucketRankPerm bkt ⟨k, hk⟩).val)
-    (kVal vVal : ℕ) (hkv : (kVal, vVal) = src ⟨k, hk⟩) :
-    let mem1 := writeBitsAt base (cOff + b * cB) cB w mem (pos + 1)
-    let mem2 := writeBitsAt base (dOff + pos * (kB + vB)) kB w mem1 kVal
-    let mem3 := writeBitsAt base (dOff + pos * (kB + vB) + kB) vB w mem2 vVal
-    readPairAt base dOff kB vB w mem3 ((bucketRankPerm bkt j).val) = src j := by
-  dsimp only [readPairAt]
-  rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
-  · have hne : (bucketRankPerm bkt j).val ≠ pos :=
-      hpk ▸ Fin.val_ne_of_ne ((bucketRankPerm bkt).injective.ne (Fin.ne_of_val_ne hlt.ne))
-    have hlt_j := (bucketRankPerm bkt j).isLt
-    rw [readBitsAt_writeBitsAt_of_disjoint hw
-        (by rcases lt_or_gt_of_ne hne with h | h <;> [right; left] <;> stride_omega),
-      readBitsAt_writeBitsAt_of_disjoint hw
-        (by rcases lt_or_gt_of_ne hne with h | h <;> [right; left] <;> stride_omega),
-      readBitsAt_writeBitsAt_of_disjoint hw (Or.inr (by stride_omega)),
-      readBitsAt_writeBitsAt_of_disjoint hw
-        (by rcases lt_or_gt_of_ne hne with h | h <;> [right; left] <;> stride_omega),
-      readBitsAt_writeBitsAt_of_disjoint hw
-        (by rcases lt_or_gt_of_ne hne with h | h <;> [right; left] <;> stride_omega),
-      readBitsAt_writeBitsAt_of_disjoint hw (Or.inr (by stride_omega))]
-    exact hdst j hlt
-  · have hjeq : (⟨j.val, hk⟩ : Fin len) = j := Fin.ext rfl
-    rw [hjeq] at hpk hkv
-    have hlt_j := hsrc j
-    rw [← hkv] at hlt_j
-    rw [← hpk, ← hkv]
-    refine Prod.ext ?_ (readBitsAt_writeBitsAt_self _ _ _ _ _ hlt_j.2)
-    rw [readBitsAt_writeBitsAt_of_disjoint hw (Or.inr (by omega)),
-      readBitsAt_writeBitsAt_self _ _ _ _ _ hlt_j.1]
-
-private theorem scatterPairStep_cnt_eq {w base dOff kB vB cOff cB numB len k pos : ℕ}
-    {mem : ℕ → ℕ} (bkt : Fin len → Fin numB) (hk : k < len) (hw : 0 < w)
-    (hpos1 : pos + 1 < 2 ^ cB) (hdc : dOff + len * (kB + vB) ≤ cOff) (hpos : pos < len)
-    (hcnt : ∀ c : Fin numB,
-      readBitsAt base (cOff + c.val * cB) cB w mem = bucketPrefix bkt c + bucketSeen bkt k c)
-    (hp : pos = bucketPrefix bkt (bkt ⟨k, hk⟩) + bucketSeen bkt k (bkt ⟨k, hk⟩))
-    (kVal vVal : ℕ) (c : Fin numB) :
-    let mem1 := writeBitsAt base (cOff + (bkt ⟨k, hk⟩).val * cB) cB w mem (pos + 1)
-    let mem2 := writeBitsAt base (dOff + pos * (kB + vB)) kB w mem1 kVal
-    let mem3 := writeBitsAt base (dOff + pos * (kB + vB) + kB) vB w mem2 vVal
-    readBitsAt base (cOff + c.val * cB) cB w mem3 =
-      bucketPrefix bkt c + bucketSeen bkt (k + 1) c := by
-  dsimp only
-  rw [readBitsAt_writeBitsAt_of_disjoint hw (Or.inl (by stride_omega)),
-    readBitsAt_writeBitsAt_of_disjoint hw (Or.inl (by stride_omega)),
-    bucketSeen_succ bkt hk c]
-  by_cases hcb : bkt ⟨k, hk⟩ = c
-  · subst hcb
-    rw [ite_eq_left rfl, ← Nat.add_assoc, ← hp]
-    exact readBitsAt_writeBitsAt_self _ _ _ _ _ hpos1
-  · rw [ite_eq_right hcb, Nat.add_zero]
-    have hne : c.val ≠ (bkt ⟨k, hk⟩).val := fun h => hcb (Fin.ext h.symm)
-    rw [readBitsAt_writeBitsAt_of_disjoint hw
-      (by rcases lt_or_gt_of_ne hne with h | h <;> [right; left] <;> stride_omega)]
-    exact hcnt c
-
 private theorem scatterPairLoop_spec {w totalBits : ℕ} {p : PairPassEnv} {s₀ : Memory.State}
     (hv : PairPassValid w totalBits p s₀) (hwf₀ : Memory.WellFormed w s₀)
     (src : Fin p.len → ℕ × ℕ)
     (hsrc_mem : ∀ i : Fin p.len,
       readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s₀.mem i.val = src i)
-    (hsrc_lt : ∀ i : Fin p.len, (src i).1 < 2 ^ p.keyBits ∧ (src i).2 < 2 ^ p.valBits)
     (bkt : Fin p.len → Fin (2 ^ p.radBits))
-    (hbkt : ∀ i : Fin p.len,
-      (bkt i).val = ((src i).1 >>> p.shift) &&& ((1 <<< p.radBits) - 1))
-    (hpref₀ : ∀ b : Fin (2 ^ p.radBits),
-      readBitsAt p.streamBase (p.cntBitOff + b.val * p.cntBits) p.cntBits w s₀.mem =
-        bucketPrefix bkt b) :
-    let S := Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)
+    (hbkt : ∀ i : Fin p.len, (bkt i).val = pairDigit (src i).1 p.shift p.radBits)
+    (hpref₀ : PairCntEq w p s₀.mem (bucketPrefix bkt)) :
     forRangeSafe scatterPairStepProg ScatterPairStepPre w p p.len s₀ ∧
-    Memory.FramedTriple w s₀ (scatterPairLoopProg (p, p.len)) (18 * p.len) S fun () s' =>
+    Memory.FramedTriple w s₀ (scatterPairLoopProg (p, p.len)) (18 * p.len)
+      (Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)) fun () s' =>
       s'.frontier = s₀.frontier ∧ Memory.WellFormed w s' ∧
       (∀ q : Fin p.len,
         readPairAt p.streamBase p.dstBitOff p.keyBits p.valBits w s'.mem q.val =
           src ((bucketRankPerm bkt).symm q)) ∧
-      (∀ off wd,
-        (off + wd ≤ p.dstBitOff ∨ p.dstBitOff + p.len * p.pairW ≤ off) →
-        (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
-        readBitsAt p.streamBase off wd w s'.mem = readBitsAt p.streamBase off wd w s₀.mem) := by
-  have hw : 0 < w := Nat.lt_of_le_of_lt (Nat.zero_le _) hv.radBits_lt
+      PairOutsideTwo w p s'.mem s₀.mem := by
   have ⟨_, _, _, _, _, _, hsd, hsc, hdc, _, _, _⟩ := hv
   dsimp only [PairPassEnv.pairW] at hsd hsc hdc
-  let inv (m : ℕ) (s : Memory.State) : Prop :=
-    s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
-    (∀ j : Fin p.len, j.val < m →
-      readPairAt p.streamBase p.dstBitOff p.keyBits p.valBits w s.mem
-        ((bucketRankPerm bkt j).val) = src j) ∧
-    (∀ b : Fin (2 ^ p.radBits), readBitsAt p.streamBase (p.cntBitOff + b.val * p.cntBits)
-      p.cntBits w s.mem = bucketPrefix bkt b + bucketSeen bkt m b) ∧
-    (∀ off wd, (off + wd ≤ p.dstBitOff ∨ p.dstBitOff + p.len * (p.keyBits + p.valBits) ≤ off) →
-      (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
-      readBitsAt p.streamBase off wd w s.mem = readBitsAt p.streamBase off wd w s₀.mem)
-  refine forRangeProg_framed inv
+  refine forRangeProg_framed (fun m s => s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
+      (∀ j : Fin p.len, j.val < m → readPairAt p.streamBase p.dstBitOff p.keyBits p.valBits w s.mem
+        (bucketRankPerm bkt j).val = src j) ∧
+      PairCntEq w p s.mem (fun b => bucketPrefix bkt b + bucketSeen bkt m b) ∧
+      PairOutsideTwo w p s.mem s₀.mem)
     ⟨rfl, hwf₀, fun _ h => absurd h (Nat.not_lt_zero _),
-      fun b => by rw [bucketSeen_zero, Nat.add_zero, hpref₀ b], fun _ _ _ _ => rfl⟩
+      fun b => by simp only [bucketSeen_zero, Nat.add_zero, hpref₀ b], fun _ _ _ _ => rfl⟩
     (fun k hk s ⟨hfr_s, hwf_s, hdst_s, hcnt_s, hout_s⟩ _ => by
       have hv_s := hv.of_frontier hfr_s.symm.le
-      let iF : Fin p.len := ⟨k, hk⟩
-      set pos := bucketPrefix bkt (bkt iF) + bucketSeen bkt k (bkt iF)
-      have hpos_lt : pos < p.len := (bucketRankPerm bkt iF).isLt
-      have hpk_eq : pos = (bucketRankPerm bkt iF).val := rfl
-      have hsrc_k : readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s.mem k = src iF := by
-        dsimp only [readPairAt]
-        have hkb : k * (p.keyBits + p.valBits) + (p.keyBits + p.valBits) ≤
-            p.len * (p.keyBits + p.valBits) := by stride_omega
-        rw [hout_s _ _ (by omega) (by omega), hout_s _ _ (by omega) (by omega)]
-        exact hsrc_mem iF
-      have hd_eq : (readBitsAt p.streamBase (p.srcBitOff + k * (p.keyBits + p.valBits)) p.keyBits w
-          s.mem >>> p.shift) &&& ((1 <<< p.radBits) - 1) = (bkt iF).val := by
-        rw [show readBitsAt p.streamBase (p.srcBitOff + k * (p.keyBits + p.valBits)) p.keyBits w
-          s.mem = (src iF).1 from congrArg Prod.fst hsrc_k, ← hbkt iF]
-      have hc_eq : readBitsAt p.streamBase (p.cntBitOff + (bkt iF).val * p.cntBits) p.cntBits w
-          s.mem = pos := hcnt_s (bkt iF)
-      have hpos_s : readBitsAt p.streamBase (p.cntBitOff + ((readBitsAt p.streamBase
-          (p.srcBitOff + k * (p.keyBits + p.valBits)) p.keyBits w s.mem >>> p.shift) &&&
-          ((1 <<< p.radBits) - 1)) * p.cntBits) p.cntBits w s.mem < p.len := by
-        rw [hd_eq, hc_eq]
-        exact hpos_lt
-      refine ⟨⟨totalBits, hv_s, hk, hpos_s⟩,
-        (scatterPairStep_ft hv_s hk hwf_s hpos_s).mono le_rfl fun () t ht => ?_⟩
-      subst t
-      dsimp only [PairPassEnv.pairW]
-      refine ⟨hfr_s, ((hwf_s.writeBitsAt hv.cntBits_le _).writeBitsAt hv.keyBits_le _).writeBitsAt
-          hv.valBits_le _, fun j hj => ?_, fun c => ?_, fun off wd hod hoc => ?_⟩
-      · rw [hd_eq, hc_eq]
-        exact scatterPairStep_dst_eq hw hsrc_lt hdc hdst_s j hj hk hpk_eq _ _ hsrc_k
-      · rw [hd_eq, hc_eq]
-        exact scatterPairStep_cnt_eq bkt hk hw (Nat.lt_of_le_of_lt hpos_lt hv.len_lt)
-          hdc hpos_lt hcnt_s rfl _ _ c
-      · rw [hd_eq, hc_eq]
-        have hpo : pos * (p.keyBits + p.valBits) + (p.keyBits + p.valBits) ≤
-            p.len * (p.keyBits + p.valBits) := by stride_omega
-        rw [readBitsAt_writeBitsAt_of_disjoint hw (by omega),
-          readBitsAt_writeBitsAt_of_disjoint hw (by omega),
-          readBitsAt_writeBitsAt_of_disjoint hw
-            (hoc.elim (fun h1 => Or.inr (by stride_omega)) (fun h2 => Or.inl (by stride_omega)))]
-        exact hout_s off wd hod hoc)
+      have hpos_lt : bucketPrefix bkt (bkt ⟨k, hk⟩) + bucketSeen bkt k (bkt ⟨k, hk⟩) < p.len :=
+        (bucketRankPerm bkt ⟨k, hk⟩).isLt
+      have hdst := hv_s.pair_slot_lt hv_s.dst_le_cnt hpos_lt
+      have hsrc_k := (readPairAt_congr (mem' := s.mem) fun _ _ _ _ => hout_s _ _
+        (hsd.elim (fun _ => Or.inl (by stride_omega)) fun _ => Or.inr (by omega))
+        (Or.inl (by stride_omega))).trans (hsrc_mem ⟨k, hk⟩)
+      obtain ⟨rfl, hw, hs, hc_lt, hfr, hc_eq, hinc⟩ :=
+        hv_s.pair_inc_cnt_ft hwf_s hk hsrc_k (hbkt ⟨k, hk⟩) hcnt_s hpos_lt
+      refine ⟨⟨totalBits, hv_s, hk, hc_eq.trans_lt hpos_lt⟩, ?_⟩
+      dsimp only [scatterPairStepProg, PairPassEnv.pairW]
+      refine readBitsAtGenProg_framedTriple_bind (c₂ := 16) hw _ _ _ (by omega) hfr ?_
+      refine readBitsAtGenProg_framedTriple_bind (c₂ := 14) hw _ _ _ (by omega) hfr ?_
+      refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw _ _ _ hc_lt hfr ?_
+      rw [hc_eq]
+      refine hinc.call (c₂ := 8) subset_rfl fun () _ ⟨hfr₁, hwf₁, hcnt₁, hout₁⟩ _ => ?_
+      refine (writePairAt_framedTriple hv.keyBits_le hv.valBits_le
+        ((Nat.le_add_right _ _).trans_lt hdst) (readBitsAt_lt _ _ _ _ _) (readBitsAt_lt _ _ _ _ _)
+        hwf₁ (hfr₁.symm ▸ hfr)).mono le_rfl fun () _ ⟨hfr₂, hwf₂, hself, hne, hout₂⟩ =>
+        ⟨hfr₂.trans (hfr₁.trans hfr_s), hwf₂, fun j hj => ?_,
+          fun c => (hout₂ _ _ (Or.inr (by stride_omega))).trans (hcnt₁ c),
+          fun o wd hod hoc => (hout₂ o wd (hod.elim (fun _ => Or.inl (by omega)) fun _ =>
+            Or.inr (by stride_omega))).trans ((hout₁ o wd hoc).trans (hout_s o wd hod hoc))⟩
+      rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
+      · exact (hne _ (Fin.val_ne_of_ne ((bucketRankPerm bkt).injective.ne
+          (Fin.ne_of_val_ne hlt.ne)))).trans ((readPairAt_congr fun _ _ _ _ =>
+            hout₁ _ _ (Or.inl (by stride_omega))).trans (hdst_s j hlt))
+      · exact hself.trans hsrc_k)
     fun _ ⟨hfr_s, hwf_s, hdst_s, _, hout_s⟩ _ => ⟨hfr_s, hwf_s, fun q => by
       simpa only [Equiv.apply_symm_apply] using hdst_s _ ((bucketRankPerm bkt).symm q).isLt, hout_s⟩
 
@@ -654,15 +529,11 @@ private theorem realizes_pairPass :
     realizes_scatterPairLoop]
   all_goals (
     obtain ⟨hrb, hz, hc, hp, hs⟩ := h
-    have h1sh : 1 <<< d.radBits = 2 ^ d.radBits := Nat.one_shiftLeft _
-    dsimp only [PairPassEnv.toBucketCnt, Fits] at *
-    rw [h1sh] at *
+    dsimp only [PairPassEnv.toBucketCnt] at *
+    rw [Nat.one_shiftLeft] at *
     first
       | exact Nat.pow_lt_pow_right Nat.one_lt_two hrb
-      | exact hz
-      | exact hc
-      | exact hp
-      | exact hs)
+      | assumption)
 
 private theorem bucketRankPerm_mono_mod {len radBits shift : ℕ} {key : Fin len → ℕ}
     (hsorted : ∀ i₁ i₂ : Fin len, i₁.val ≤ i₂.val →
@@ -675,34 +546,17 @@ private theorem bucketRankPerm_mono_mod {len radBits shift : ℕ} {key : Fin len
   intro σ q₁ q₂ hq
   have hle : (bucketRankPerm bkt (σ q₁)).val ≤ (bucketRankPerm bkt (σ q₂)).val := by
     simpa only [σ, Equiv.apply_symm_apply] using hq
-  have hsplit (i : Fin len) :
-      key i % 2 ^ (shift + radBits) = key i % 2 ^ shift + 2 ^ shift * (bkt i).val := by
-    rw [hbkt i, Nat.pow_add, Nat.mod_mul]
-  rw [hsplit (σ q₁), hsplit (σ q₂)]
+  rw [Nat.pow_add, Nat.mod_mul, Nat.mod_mul, ← hbkt (σ q₁), ← hbkt (σ q₂),
+    Nat.mul_comm (2 ^ shift), Nat.mul_comm (2 ^ shift) (bkt (σ q₂)).val]
   rcases lt_or_eq_of_le (bucketRankPerm_bkt_mono bkt hle) with hlt | heq
-  · have hm := Nat.mul_le_mul_left (2 ^ shift) hlt
-    have := Nat.mod_lt (key (σ q₁)) (Nat.two_pow_pos shift)
-    rw [Nat.succ_eq_add_one, Nat.mul_add, Nat.mul_one] at hm
-    omega
+  · have := Nat.mod_lt (key (σ q₁)) (Nat.two_pow_pos shift)
+    stride_omega
   · have hb : bkt (σ q₁) = bkt (σ q₂) := Fin.ext heq
-    have hi : (σ q₁).val ≤ (σ q₂).val := by
-      by_contra hlt
-      have hr : bucketRank bkt (σ q₂) < bucketRank bkt (σ q₁) :=
-        Finset.card_lt_card (Finset.ssubset_iff_of_subset
-          (fun l hl => by
-            obtain ⟨_, h1, h2⟩ := Finset.mem_filter.mp hl
-            exact Finset.mem_filter.mpr
-              ⟨Finset.mem_univ _, h1.trans (by omega), h2.trans hb.symm⟩) |>.mpr
-          ⟨σ q₂, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, hb.symm⟩, fun hm => by
-            obtain ⟨_, hlt', _⟩ := Finset.mem_filter.mp hm
-            exact Nat.lt_irrefl _ hlt'⟩)
-      change bucketPrefix bkt (bkt (σ q₁)) + bucketRank bkt (σ q₁) ≤
-        bucketPrefix bkt (bkt (σ q₂)) + bucketRank bkt (σ q₂) at hle
-      rw [hb] at hle
-      omega
-    have := hsorted (σ q₁) (σ q₂) hi
-    rw [heq]
-    omega
+    have hle' : bucketPrefix bkt (bkt (σ q₁)) + bucketRank bkt (σ q₁) ≤
+        bucketPrefix bkt (bkt (σ q₂)) + bucketRank bkt (σ q₂) := hle
+    have hi : (σ q₁).val ≤ (σ q₂).val := Nat.le_of_not_lt fun hlt =>
+      Nat.not_lt_of_le (Nat.le_of_add_le_add_left (hb ▸ hle')) (bucketRank_lt_of_lt bkt hlt hb.symm)
+    exact heq ▸ Nat.add_le_add_right (hsorted (σ q₁) (σ q₂) hi) _
 
 private structure PairPassPost (w : ℕ) (p : PairPassEnv) (s₀ : Memory.State)
     (src : Fin p.len → ℕ × ℕ) (s' : Memory.State) : Prop where
@@ -715,11 +569,7 @@ private structure PairPassPost (w : ℕ) (p : PairPassEnv) (s₀ : Memory.State)
       (∀ q₁ q₂ : Fin p.len, q₁.val ≤ q₂.val →
         (src (σ q₁)).1 % 2 ^ (p.shift + p.radBits) ≤
           (src (σ q₂)).1 % 2 ^ (p.shift + p.radBits))
-  outside_eq :
-    ∀ off wd,
-      (off + wd ≤ p.dstBitOff ∨ p.dstBitOff + p.len * p.pairW ≤ off) →
-      (off + wd ≤ p.cntBitOff ∨ p.cntBitOff + 2 ^ p.radBits * p.cntBits ≤ off) →
-      readBitsAt p.streamBase off wd w s'.mem = readBitsAt p.streamBase off wd w s₀.mem
+  outside_eq : PairOutsideTwo w p s'.mem s₀.mem
 
 private theorem pairPass_spec {w totalBits : ℕ} {p : PairPassEnv} {s₀ : Memory.State}
     (hv : PairPassValid w totalBits p s₀) (hwf₀ : Memory.WellFormed w s₀)
@@ -728,49 +578,36 @@ private theorem pairPass_spec {w totalBits : ℕ} {p : PairPassEnv} {s₀ : Memo
       readPairAt p.streamBase p.srcBitOff p.keyBits p.valBits w s₀.mem i.val = src i)
     (hsrc_sorted : ∀ i₁ i₂ : Fin p.len, i₁.val ≤ i₂.val →
       (src i₁).1 % 2 ^ p.shift ≤ (src i₂).1 % 2 ^ p.shift) :
-    let S := Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)
     PairPassPre w p s₀ ∧
-    Memory.FramedTriple w s₀ (pairPassProg p) (10 * 2 ^ p.radBits + 26 * p.len) S fun () s' =>
+    Memory.FramedTriple w s₀ (pairPassProg p) (10 * 2 ^ p.radBits + 26 * p.len)
+      (Set.Ico p.streamBase (p.streamBase + packedWords totalBits 1 w)) fun () s' =>
       PairPassPost w p s₀ src s' := by
-  have hsrc_lt : ∀ i : Fin p.len, (src i).1 < 2 ^ p.keyBits ∧ (src i).2 < 2 ^ p.valBits :=
-    fun i => ⟨hsrc_mem i ▸ readBitsAt_lt _ _ _ _ _, hsrc_mem i ▸ readBitsAt_lt _ _ _ _ _⟩
-  let bkt : Fin p.len → Fin (2 ^ p.radBits) := fun i =>
-    ⟨((src i).1 >>> p.shift) &&& ((1 <<< p.radBits) - 1), pairDigit_lt⟩
+  let bkt : Fin p.len → Fin _ := fun i => ⟨pairDigit (src i).1 p.shift p.radBits, pairDigit_lt⟩
   obtain ⟨hz_pre, hz_ft⟩ := zeroBucketLoop_spec hv.bucketCnt hwf₀
-  dsimp only [PairPassEnv.toBucketCnt] at hz_ft
-  obtain ⟨_, s₁, -, hs₁_eq, -, -, hfr₁, hwf₁, hz₁, hout₁⟩ := hz_ft.exists_eq
+  obtain ⟨_, s₁, -, hs₁, hz_eq, -, hfr₁, hwf₁, hz₁, hout₁⟩ := hz_ft.exists_eq
   have hv₁ := hv.of_frontier hfr₁.symm.le
   have hsrc₁ := hv.readPairAt_eq_of_disj src hsrc_mem hout₁
   obtain ⟨hc_pre, hc_ft⟩ := countPairLoop_spec hv₁ hwf₁ bkt (fun i => by rw [hsrc₁ i]) hz₁
-  obtain ⟨⟨⟩, s₂, -, hs₂_eq, -, -, hfr₂, hwf₂, hcnt₂, hout₂⟩ := hc_ft.exists_eq
+  obtain ⟨⟨⟩, s₂, -, hs₂, hc_eq, -, hfr₂, hwf₂, hcnt₂, hout₂⟩ := hc_ft.exists_eq
   have hv₂ := hv₁.of_frontier hfr₂.symm.le
-  have htot_lt : ∑ c : Fin (2 ^ p.radBits), bucketCount bkt c < 2 ^ p.cntBits := by
-    rw [sum_bucketCount_eq]
-    exact hv.len_lt
-  obtain ⟨hp_pre, hp_ft⟩ := prefixSumLoop_spec hv₂.bucketCnt hwf₂ (bucketCount bkt) hcnt₂ htot_lt
-  dsimp only [PairPassEnv.toBucketCnt] at hp_ft
-  obtain ⟨_, s₃, -, hs₃_eq, -, -, hfr₃, hwf₃, hpref₃, hout₃⟩ := hp_ft.exists_eq
-  have hv₃ := hv₂.of_frontier hfr₃.symm.le
+  obtain ⟨hp_pre, hp_ft⟩ := prefixSumLoop_spec hv₂.bucketCnt hwf₂ (bucketCount bkt) hcnt₂
+    ((sum_bucketCount_eq bkt).trans_lt hv.len_lt)
+  obtain ⟨_, s₃, -, hs₃, hp_eq, -, hfr₃, hwf₃, hpref₃, hout₃⟩ := hp_ft.exists_eq
   have hsrc₃ := hv₂.readPairAt_eq_of_disj src (hv₁.readPairAt_eq_of_disj src hsrc₁ hout₂) hout₃
-  obtain ⟨hs_pre, hs_ft⟩ :=
-    scatterPairLoop_spec hv₃ hwf₃ src hsrc₃ hsrc_lt bkt (fun _ => rfl) (fun b => hpref₃ b)
-  refine ⟨⟨hv.radBits_lt, hz_pre, ?_, ?_, ?_⟩, ?_⟩
-  · simpa only [PairPassEnv.toBucketCnt, hs₁_eq] using hc_pre
-  · simpa only [PairPassEnv.toBucketCnt, hs₁_eq, hs₂_eq] using hp_pre
-  · simpa only [PairPassEnv.toBucketCnt, hs₁_eq, hs₂_eq, hs₃_eq] using hs_pre
-  unfold pairPassProg
-  rw [show 1 <<< p.radBits = 2 ^ p.radBits from Nat.one_shiftLeft _]
-  refine Memory.FramedTriple.mono
-    (c := 4 * 2 ^ p.radBits + (8 * p.len + (6 * 2 ^ p.radBits + 18 * p.len)))
-    ?_ (by omega) fun _ _ => id
-  exact hz_ft.seq subset_rfl (hs₁_eq ▸ hc_ft.seq subset_rfl (hs₂_eq ▸ hp_ft.seq subset_rfl
-    (hs₃_eq ▸ hs_ft.mono le_rfl fun () s' ⟨hfr', hwf', hdst', hout'⟩ =>
-      { frontier_eq := hfr'.trans (hfr₃.trans (hfr₂.trans hfr₁))
-        wf := hwf'
-        perm_sorted := ⟨(bucketRankPerm bkt).symm, hdst', bucketRankPerm_mono_mod hsrc_sorted bkt
-          fun i => pairDigit_eq_div_mod (src i).1 p.shift p.radBits⟩
-        outside_eq := fun off wd hod hoc => (hout' off wd hod hoc).trans
-          ((hout₃ off wd hoc).trans ((hout₂ off wd hoc).trans (hout₁ off wd hoc))) })))
+  obtain ⟨hs_pre, hs_ft⟩ := scatterPairLoop_spec (hv₂.of_frontier hfr₃.symm.le) hwf₃ src hsrc₃
+    bkt (fun _ => rfl) hpref₃
+  obtain ⟨⟨⟩, s₄, -, -, hs_eq, -, hfr₄, hwf₄, hdst₄, hout₄⟩ := hs_ft.exists_eq
+  clear hz_ft hc_ft hp_ft hs_ft
+  refine ⟨⟨hv.radBits_lt, hz_pre, hs₁.symm ▸ hc_pre, hs₁.symm ▸ hs₂.symm ▸ hp_pre,
+    hs₁.symm ▸ hs₂.symm ▸ hs₃.symm ▸ hs_pre⟩, ?_⟩
+  rw [pairPassProg, Nat.one_shiftLeft]
+  dsimp only [PairPassEnv.toBucketCnt] at hz_eq hp_eq
+  framed_walk
+  exact ⟨hfr₄.trans (hfr₃.trans (hfr₂.trans hfr₁)), hwf₄,
+    ⟨(bucketRankPerm bkt).symm, hdst₄, bucketRankPerm_mono_mod hsrc_sorted bkt
+      fun i => pairDigit_eq_div_mod (src i).1 p.shift p.radBits⟩,
+    fun o wd hod hoc => (hout₄ o wd hod hoc).trans
+      ((hout₃ o wd hoc).trans ((hout₂ o wd hoc).trans (hout₁ o wd hoc)))⟩
 
 /-! ## Section 2: 4-Pass Ping-Pong Driver and Specification -/
 
@@ -825,30 +662,17 @@ theorem realizes_pairRadixSort :
       PairRadixSortPre (fun _ _ => 0) := by
   realize [realizes_pairPass]
   all_goals (
-    dsimp only [PairRadixSortPre] at h
     obtain ⟨h2r, h3r, hp0, hp1, hp2, hp3⟩ := h
-    dsimp only [PairRadixEnv.pass, Fits] at *
-    first
-      | exact h2r
-      | exact h3r
-      | exact hp0
-      | exact hp1
-      | exact hp2
-      | exact hp3)
+    dsimp only [PairRadixEnv.pass] at *
+    assumption)
 
-private theorem three_mul_lt_two_pow {r w : ℕ} (h : r < w) : 3 * r < 2 ^ w := by
-  have hbase : ∀ n, 3 * n < 2 ^ (n + 1) := by
-    intro n
-    induction n with
-    | zero => decide
-    | succ n ih =>
+private theorem three_mul_lt_two_pow {r w : ℕ} (h : r < w) : 3 * r < 2 ^ w :=
+  lt_of_lt_of_le (b := 2 ^ (r + 1)) (match r with
+    | 0 | 1 | 2 => by decide
+    | k + 3 => by
+      have := Nat.two_mul_lt_two_pow (Nat.le_add_left 3 k)
       rw [Nat.pow_succ]
-      rcases n with _ | n
-      · decide
-      · have h4 : 4 ≤ 2 ^ (n + 2) :=
-          (show 4 = 2 ^ 2 by decide) ▸ Nat.pow_le_pow_right Nat.two_pos (by omega)
-        omega
-  exact (hbase r).trans_le (Nat.pow_le_pow_right Nat.two_pos h)
+      omega) (Nat.pow_le_pow_right Nat.two_pos h)
 
 private theorem PairRadixValid.pass_valid {w totalBits : ℕ} {e : PairRadixEnv}
     {s : Memory.State} (hv : PairRadixValid w totalBits e s) (shift : ℕ) :
@@ -878,59 +702,39 @@ theorem pairRadixSort_spec {w totalBits : ℕ} {e : PairRadixEnv} {s₀ : Memory
   have htc := hv.tmp_le_cnt
   obtain ⟨hp0, hft0⟩ := pairPass_spec (hv.pass_valid 0).1 hwf₀ orig horig fun _ _ _ => by
     simp only [PairRadixEnv.pass, pow_zero, Nat.mod_one, le_refl]
-  obtain ⟨⟨⟩, s₁, -, hs₁_eq, -, -, hpost₁⟩ := hft0.exists_eq
-  obtain ⟨σ₀, hmem₁, hsort₁⟩ := hpost₁.perm_sorted
-  have hv₁ := hv.of_frontier hpost₁.frontier_eq.symm.le
-  obtain ⟨hp1, hft1⟩ := pairPass_spec (hv₁.pass_valid e.radBits).2 hpost₁.wf
-    (fun i => orig (σ₀ i)) hmem₁ fun q₁ q₂ h12 => by
-      simpa only [PairRadixEnv.pass, Nat.zero_add] using hsort₁ q₁ q₂ h12
-  obtain ⟨⟨⟩, s₂, -, hs₂_eq, -, -, hpost₂⟩ := hft1.exists_eq
-  obtain ⟨σ₁, hmem₂, hsort₂⟩ := hpost₂.perm_sorted
-  have hv₂ := hv₁.of_frontier hpost₂.frontier_eq.symm.le
-  obtain ⟨hp2, hft2⟩ := pairPass_spec (hv₂.pass_valid (2 * e.radBits)).1 hpost₂.wf
-    (fun i => orig (σ₀ (σ₁ i))) hmem₂ fun q₁ q₂ h12 => by
-      simpa only [PairRadixEnv.pass, two_mul] using hsort₂ q₁ q₂ h12
-  obtain ⟨⟨⟩, s₃, -, hs₃_eq, -, -, hpost₃⟩ := hft2.exists_eq
-  obtain ⟨σ₂, hmem₃, hsort₃⟩ := hpost₃.perm_sorted
-  have hv₃ := hv₂.of_frontier hpost₃.frontier_eq.symm.le
-  obtain ⟨hp3, hft3⟩ := pairPass_spec (hv₃.pass_valid (3 * e.radBits)).2 hpost₃.wf
-    (fun i => orig (σ₀ (σ₁ (σ₂ i)))) hmem₃ fun q₁ q₂ h12 => by
-      simpa only [PairRadixEnv.pass,
-        show 2 * e.radBits + e.radBits = 3 * e.radBits by omega] using hsort₃ q₁ q₂ h12
+  obtain ⟨⟨⟩, s₁, -, hs₁, heq0, -, hfr₁, hwf₁, ⟨σ₀, hm₁, hso₁⟩, ho₁⟩ := hft0.exists_eq
+  have hv₁ := hv.of_frontier hfr₁.symm.le
+  obtain ⟨hp1, hft1⟩ := pairPass_spec (hv₁.pass_valid e.radBits).2 hwf₁ (fun i => orig (σ₀ i)) hm₁
+    fun q₁ q₂ h => by simpa only [PairRadixEnv.pass, Nat.zero_add] using hso₁ q₁ q₂ h
+  obtain ⟨⟨⟩, s₂, -, hs₂, heq1, -, hfr₂, hwf₂, ⟨σ₁, hm₂, hso₂⟩, ho₂⟩ := hft1.exists_eq
+  have hv₂ := hv₁.of_frontier hfr₂.symm.le
+  obtain ⟨hp2, hft2⟩ := pairPass_spec (hv₂.pass_valid (2 * e.radBits)).1 hwf₂
+    (fun i => orig (σ₀ (σ₁ i))) hm₂ fun q₁ q₂ h => by
+      simpa only [PairRadixEnv.pass, Nat.two_mul] using hso₂ q₁ q₂ h
+  obtain ⟨⟨⟩, s₃, -, hs₃, heq2, -, hfr₃, hwf₃, ⟨σ₂, hm₃, hso₃⟩, ho₃⟩ := hft2.exists_eq
+  obtain ⟨hp3, hft3⟩ := pairPass_spec ((hv₂.of_frontier hfr₃.symm.le).pass_valid
+    (3 * e.radBits)).2 hwf₃ (fun i => orig (σ₀ (σ₁ (σ₂ i)))) hm₃ fun q₁ q₂ h => by
+      simpa only [PairRadixEnv.pass, show 2 * e.radBits + e.radBits = 3 * e.radBits by omega]
+        using hso₃ q₁ q₂ h
+  obtain ⟨⟨⟩, s₄, -, -, heq3, -, hfr₄, hwf₄, ⟨σ₃, hm₄, hso₄⟩, ho₄⟩ := hft3.exists_eq
+  clear hft0 hft1 hft2 hft3
   have h3r : Fits w (3 * e.radBits) := three_mul_lt_two_pow (hv.pass_valid 0).1.radBits_lt
-  refine ⟨⟨h3r.of_le (by omega), h3r, hp0, ?_, ?_, ?_⟩, ?_⟩
-  · simpa only [hs₁_eq] using hp1
-  · simpa only [hs₁_eq, hs₂_eq] using hp2
-  · simpa only [hs₁_eq, hs₂_eq, hs₃_eq] using hp3
+  refine ⟨⟨by fits, h3r, hp0, hs₁.symm ▸ hp1, hs₁.symm ▸ hs₂.symm ▸ hp2,
+    hs₁.symm ▸ hs₂.symm ▸ hs₃.symm ▸ hp3⟩, ?_⟩
   unfold pairRadixSortProg
-  dsimp only [PairRadixEnv.pass] at hft0 hft1 hft2 hft3 hs₁_eq hs₂_eq hs₃_eq
+  dsimp only [PairOutsideTwo, PairRadixEnv.pass] at heq0 heq1 heq2 heq3 ho₁ ho₂ ho₃ ho₄
+  framed_walk
   have hkb4 := hv.keyBits_le_four_rad
-  let c1 := 10 * 2 ^ e.radBits + 26 * e.len
-  refine Memory.FramedTriple.mono (c := c1 + (c1 + (c1 + c1))) ?_ (by omega) fun _ _ => id
-  exact hft0.seq subset_rfl (hs₁_eq ▸ hft1.seq subset_rfl (hs₂_eq ▸ hft2.seq subset_rfl
-    (hs₃_eq ▸ hft3.mono le_rfl fun () s' hpost₄ =>
-      let ⟨σ₃, hmem₄, hsort₄⟩ := hpost₄.perm_sorted
-      let τ : Equiv.Perm (Fin e.len) := ((σ₃.trans σ₂).trans σ₁).trans σ₀
-      have hlt4 : ∀ i : Fin e.len, (orig i).1 < 2 ^ (3 * e.radBits + e.radBits) := fun i =>
-        ((horig i ▸ readBitsAt_lt _ _ _ _ _ : (orig i).1 < 2 ^ e.keyBits)).trans_le
-          (Nat.pow_le_pow_right Nat.two_pos (by omega))
-      { frontier_eq := hpost₄.frontier_eq.trans
-          (hpost₃.frontier_eq.trans (hpost₂.frontier_eq.trans hpost₁.frontier_eq))
-        wf := hpost₄.wf
-        perm_sorted := ⟨τ, fun q => hmem₄ q, fun q₁ q₂ h12 => by
-          have hm := hsort₄ q₁ q₂ h12
-          change (orig (τ q₁)).1 % 2 ^ (3 * e.radBits + e.radBits) ≤
-            (orig (τ q₂)).1 % 2 ^ (3 * e.radBits + e.radBits) at hm
-          rwa [Nat.mod_eq_of_lt (hlt4 (τ q₁)), Nat.mod_eq_of_lt (hlt4 (τ q₂))] at hm⟩
-        outside_eq := fun off wd h => by
-          have ha : off + wd ≤ e.arrBitOff ∨ e.arrBitOff + e.len * (e.keyBits + e.valBits) ≤ off :=
-            h.elim Or.inl fun h2 => Or.inr (by omega)
-          have ht : off + wd ≤ e.tmpBitOff ∨ e.tmpBitOff + e.len * (e.keyBits + e.valBits) ≤ off :=
-            h.elim (fun h1 => Or.inl (by omega)) fun h2 => Or.inr (by omega)
-          have hc : off + wd ≤ e.cntBitOff ∨ e.cntBitOff + 2 ^ e.radBits * e.cntBits ≤ off :=
-            h.elim (fun h1 => Or.inl (by omega)) Or.inr
-          exact (hpost₄.outside_eq off wd ha hc).trans ((hpost₃.outside_eq off wd ht hc).trans
-            ((hpost₂.outside_eq off wd ha hc).trans (hpost₁.outside_eq off wd ht hc))) })))
+  have hlt4 (i : Fin e.len) : (orig i).1 < 2 ^ (3 * e.radBits + e.radBits) :=
+    (horig i ▸ readBitsAt_lt _ _ _ _ _ : (orig i).1 < 2 ^ e.keyBits).trans_le
+      (Nat.pow_le_pow_right Nat.two_pos (by omega))
+  let τ : Equiv.Perm (Fin e.len) := ((σ₃.trans σ₂).trans σ₁).trans σ₀
+  refine ⟨hfr₄.trans (hfr₃.trans (hfr₂.trans hfr₁)), hwf₄, ⟨τ, hm₄, fun q₁ q₂ h => ?_⟩,
+    fun o wd h => (ho₄ o wd (by omega) (by omega)).trans ((ho₃ o wd (by omega) (by omega)).trans
+      ((ho₂ o wd (by omega) (by omega)).trans (ho₁ o wd (by omega) (by omega))))⟩
+  have hm : (orig (τ q₁)).1 % 2 ^ (3 * e.radBits + e.radBits) ≤
+      (orig (τ q₂)).1 % 2 ^ (3 * e.radBits + e.radBits) := hso₄ q₁ q₂ h
+  rwa [Nat.mod_eq_of_lt (hlt4 _), Nat.mod_eq_of_lt (hlt4 _)] at hm
 
 private example :
     let e : PairRadixEnv := ⟨8, 0, 2, 2, 1, 1, 2, 0, 6, 12⟩

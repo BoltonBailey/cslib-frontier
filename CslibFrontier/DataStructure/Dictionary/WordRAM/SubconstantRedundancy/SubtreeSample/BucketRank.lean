@@ -47,6 +47,7 @@ implements that redistribution step via stable counting sort and a packed exclus
 * `sum_bucketCount_eq`, `bucketPrefix_add_count_le_prefix`, `bucketPrefix_add_count_le_len`,
   `bucketRank_lt_count`, `bucketRankPerm_bkt_mono`: partition sum, slice-endpoint monotonicity,
   within-bucket rank bounds, and bucket-order monotonicity under `bucketRankPerm`.
+* `bucketRank_lt_of_lt`: strict monotonicity of `bucketRank` within a single bucket.
 * `bucketSeen_zero`, `bucketSeen_succ`, `bucketSeen_eq_bucketCount`: base, step, and full-slice
   identities for running per-bucket counts.
 * `realizes_prefixSumLoop`, `prefixSumLoop_spec`: `Realizes .exact` certificate and
@@ -135,7 +136,8 @@ theorem bucketRank_lt_count {len numB : ℕ} (bkt : Fin len → Fin numB) (i : F
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     exact Nat.lt_irrefl _ (Finset.mem_filter.mp hm).2.1
 
-private theorem bucketRank_lt_of_lt {len numB : ℕ} (bkt : Fin len → Fin numB) {i j : Fin len}
+/-- Within a single bucket, `bucketRank` is strictly increasing in the item index. -/
+theorem bucketRank_lt_of_lt {len numB : ℕ} (bkt : Fin len → Fin numB) {i j : Fin len}
     (hij : i.val < j.val) (hb : bkt i = bkt j) :
     bucketRank bkt i < bucketRank bkt j := by
   refine Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨?_, ?_⟩)
