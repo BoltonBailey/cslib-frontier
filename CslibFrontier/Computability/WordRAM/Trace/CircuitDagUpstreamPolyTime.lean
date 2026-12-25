@@ -123,16 +123,16 @@ theorem argPrevBounded_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K
 /-! ### The consumer, upstream, terminal-port and pair-word queries -/
 
 /-- The node count of a computed DAG is polynomial-time in unary. -/
-private theorem nodeCount_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily}
+theorem dag_nodes_length_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily}
     (hD : ComputableInPolyTime D encIn eAugDag) :
     ComputableInPolyTime (fun x => (D x).nodes.length) encIn encUnary :=
   (ComputableInPolyTime.length eAugNode (encL := encList eAugNode)).comp
     (eAugDag_nodes_polyTime hD)
 
 attribute [local fun_prop] binary_lt' binary_le' binary_add' binary_sub' binary_mul' binary_min'
-  dagCache_size_polyTime dagCache_outputCount_polyTime dagCache_arity_polyTime nodeCount_polyTime
-  outPreimagesBounded_polyTime argPrevBounded_polyTime argDesc_polyTime gateDescBounded_polyTime
-  outDescBounded_polyTime option_foldr_max
+  dagCache_size_polyTime dagCache_outputCount_polyTime dagCache_arity_polyTime
+  dag_nodes_length_polyTime outPreimagesBounded_polyTime argPrevBounded_polyTime argDesc_polyTime
+  gateDescBounded_polyTime outDescBounded_polyTime option_foldr_max
 
 /-- The bounded consumer query `prevConsumerBounded`, with the input-member query
 `AugFamily.inputMembersBounded`, is polynomial-time in a unary output-descent budget, cap,
