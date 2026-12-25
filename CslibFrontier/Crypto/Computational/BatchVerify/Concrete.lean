@@ -16,7 +16,10 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -66,8 +69,8 @@ concrete reductions `succProbability_batchSchnorrSmallGame_le`,
   `DecodablePrimeOrderGroupFamily.not_batchSchnorrSmall_succWithin_of_lt`,
   `DecodablePrimeOrderGroupFamily.inv_order_sub_le_succProbability_batchSchnorrGame_zeroSig`,
   `DecodablePrimeOrderGroupFamily.not_batchSchnorr_succWithin_of_lt`,
-  `DecodablePairingGroupFamily.inv_order_sub_le_succProbability_batchBLSGame_zeroSig`,
-  `DecodablePairingGroupFamily.not_batchBLS_succWithin_of_lt`: unconditional
+  `BiDecodablePairingGroupFamily.inv_order_sub_le_succProbability_batchBLSGame_zeroSig`,
+  `BiDecodablePairingGroupFamily.not_batchBLS_succWithin_of_lt`: unconditional
   `0`-query soundness lower bounds and `Game.SuccWithin` refutations.
 
 ## Scope
@@ -729,9 +732,36 @@ private theorem bind_bind_bind_comm {α β γ δ : Type*} (μ : PMF α) (ν : α
   simp_rw [h1]
   exact PMF.bind_comm _ _ _
 
+private theorem real_inv_sub_le_prod {q : ℕ} (hq : 2 < q) {y full : ℝ≥0} {pA pW : ℝ}
+    (hA : pA ≤ (q : ℝ)⁻¹ + y) (hW : (q : ℝ)⁻¹ - y ≤ pW) (hpW1 : pW ≤ 1)
+    (hfull : (1 - pA) * (1 - (1 - (q : ℝ)⁻¹) * (1 - pW)) ≤ full) :
+    (q : ℝ≥0)⁻¹ - y ≤ full := by
+  rcases le_or_gt (q : ℝ≥0)⁻¹ y with hle | hlt
+  · exact (tsub_eq_zero_of_le hle).symm ▸ zero_le
+  let x : ℝ := (q : ℝ)⁻¹
+  have hxy : (y : ℝ) < x := by simpa [x] using NNReal.coe_lt_coe.mpr hlt
+  have hx3 : 3 * x ≤ 1 := by
+    simpa [x, ← div_eq_mul_inv] using
+      (div_le_one (by positivity : (0 : ℝ) < q)).2 (by exact_mod_cast hq)
+  rw [← NNReal.coe_le_coe, NNReal.coe_sub hlt.le, NNReal.coe_inv, NNReal.coe_natCast]
+  refine le_trans (le_trans ?_ (mul_le_mul (show 1 - x - y ≤ 1 - pA by linarith)
+    (show 1 - (1 - x) * (1 - x + y) ≤ 1 - (1 - x) * (1 - pW) by nlinarith)
+    (by nlinarith [y.coe_nonneg]) (by linarith))) hfull
+  nlinarith [mul_nonneg (show 0 ≤ x by positivity) (show 0 ≤ 1 - 3 * x by linarith),
+    pow_nonneg (show 0 ≤ x by positivity) 3,
+    mul_nonneg (by linarith : 0 ≤ 1 - x) (sq_nonneg (y : ℝ))]
+
 end SharpnessHelpers
 
 namespace DecodablePrimeOrderGroupFamily
+
+private theorem isValidSchnorrBatchEntry_zeroSig (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (u : F.Carrier d) (msg : List Bool) :
+    F.isValidSchnorrBatchEntry d
+      ⟨F.encode d u, msg, encProd encBits encBits (F.encode d 0, [])⟩ = true := by
+  simp only [DecodablePrimeOrderGroupFamily.isValidSchnorrBatchEntry,
+    (Decoder.bits.pair Decoder.bits).decode_enc, F.isElem_encode, beq_self_eq_true,
+    PrimeOrderGroupFamily.isScalarWord_nil, Bool.and_self]
 
 private theorem batchSchnorrCheck_zeroSig_of_weight_zero (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (u : F.Carrier d) (msg c : List Bool) {w : ℕ}
@@ -745,6 +775,8 @@ private theorem batchSchnorrCheck_zeroSig_of_weight_zero (F : DecodablePrimeOrde
     (Decoder.bits.pair Decoder.bits).decode_enc (R0, [])
   have hpkElem : F.isElem (d, pk) = true := F.isElem_encode d u
   have hR0Elem : F.isElem (d, R0) = true := F.isElem_encode d 0
+  have hval : F.isValidSchnorrBatchEntry d ⟨pk, msg, sig⟩ = true :=
+    F.isValidSchnorrBatchEntry_zeroSig d u msg
   have hwc : (((w * ofBits c) % F.order d : ℕ) : ZMod (F.order d)) = 0 := by
     rw [ZMod.natCast_mod, Nat.cast_mul, hw, zero_mul]
   have hLHS : F.smul (d, (0 + w * ofBits ([] : List Bool)) % F.order d,
@@ -756,7 +788,7 @@ private theorem batchSchnorrCheck_zeroSig_of_weight_zero (F : DecodablePrimeOrde
       F.smul (d, (w * ofBits c) % F.order d, pk))) = R0 := by
     simp only [R0, pk, F.smul_encode, F.add_encode, smul_zero, hwc, zero_smul, add_zero]
   simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, pk, R0, sig, hdec, hpkElem,
-    hR0Elem, List.zip_cons_cons, List.zip_nil_right, List.length_singleton, decide_true,
+    hR0Elem, hval, List.zip_cons_cons, List.zip_nil_right, List.length_singleton, decide_true,
     List.all_cons, List.all_nil, Bool.and_self, Bool.true_and, List.foldl_cons, List.foldl_nil,
     ite_true]
   exact beq_iff_eq.mpr (hLHS.trans hRHS.symm)
@@ -773,11 +805,12 @@ theorem inv_pow_le_succProbability_batchSchnorrSmallGame_zeroSig
     show ((2 ^ ℓ : ℝ≥0) : ℝ≥0∞) = ((2 ^ ℓ : ℕ) : ℝ≥0∞) from by push_cast; rfl]
   simp only [DecodablePrimeOrderGroupFamily.batchSchnorrSmallGame, batchSchnorrZeroSigForger,
     runLoggedForger, routeWordProgram, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
-    DecodablePrimeOrderGroupFamily.batchVerifySchnorrWordSmall, List.length_singleton,
+    DecodablePrimeOrderGroupFamily.batchVerifySchnorrWordSmall,
+    F.isValidSchnorrBatchEntry_zeroSig, List.length_singleton,
     OracleComp.replicate, List.replicate_succ, List.replicate_zero, List.mapM_cons, List.mapM_nil,
     runWith_norm, pmf_norm, List.map_cons, List.map_nil, List.all_cons, List.all_nil,
     List.any_cons, List.any_nil, List.contains_nil, Bool.not_false, Bool.and_true, Bool.or_false,
-    beq_self_eq_true]
+    beq_self_eq_true, ↓reduceIte]
   refine Probability.PMF.le_bind_apply_on_support _ fun α _ => ?_
   refine Probability.PMF.le_bind_apply_on_support _ fun ⟨c, _⟩ _ => ?_
   dsimp only
@@ -868,11 +901,11 @@ theorem inv_order_sub_le_succProbability_batchSchnorrGame_zeroSig
         mul_zero, add_zero]
     simp only [DecodablePrimeOrderGroupFamily.batchSchnorrGame, batchSchnorrZeroSigForger,
       runLoggedForger, routeWordProgram, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
-      DecodablePrimeOrderGroupFamily.batchVerifySchnorrWord, List.length_singleton,
-      OracleComp.replicate, List.replicate_succ, List.replicate_zero, List.mapM_cons, List.mapM_nil,
-      runWith_norm, pmf_norm, List.map_nil, List.all_cons, List.all_nil, List.any_cons,
-      List.any_nil, List.contains_nil, Bool.not_false, Bool.and_true, Bool.or_false,
-      beq_self_eq_true]
+      DecodablePrimeOrderGroupFamily.batchVerifySchnorrWord, F.isValidSchnorrBatchEntry_zeroSig,
+      List.length_singleton, OracleComp.replicate, List.replicate_succ, List.replicate_zero,
+      List.mapM_cons, List.mapM_nil, runWith_norm, pmf_norm, List.map_nil, List.all_cons,
+      List.all_nil, List.any_cons, List.any_nil, List.contains_nil, Bool.not_false, Bool.and_true,
+      Bool.or_false, beq_self_eq_true, ↓reduceIte]
     rw [bind_bind_bind_comm]
     refine PMF.bind_congr_on_support _ _ _ fun w _ =>
       PMF.bind_congr_on_support _ _ _ fun α _ =>
@@ -900,86 +933,101 @@ theorem not_batchSchnorr_succWithin_of_lt (F : DecodablePrimeOrderGroupFamily)
 
 end DecodablePrimeOrderGroupFamily
 
-namespace DecodablePairingGroupFamily
+namespace BiDecodablePairingGroupFamily
 
-private theorem batchBLSCheckShared_zeroSig_of_weight_zero (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (u : P.G₁.Carrier d) (msg : List Bool) (hEl : P.G₀.Carrier d) {w : ℕ}
-    (hw : (w : ZMod (P.G₀.order d)) = 0) :
+private theorem batchBLSCheckShared_zeroSig_of_nonzero_pk (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (u : P.G₁.Carrier d) (hu : u ≠ 0) (msg : List Bool) (hEl : P.G₀.Carrier d)
+    {w : ℕ} (hw : hEl = 0 ∨ (w : ZMod (P.G₀.order d)) = 0) :
     P.batchBLSCheckShared d (P.G₁.encode d u) [⟨msg, P.G₀.encode d 0⟩]
       [P.G₀.encode d hEl] [w] = true := by
+  have hpkElem : P.isElem₁ (d, P.G₁.encode d u) = true := P.G₁Dec.isElem_encode d u
+  have hpkNe : (P.G₁.encode d u != P.G₁.encode d 0) = true :=
+    bne_iff_ne.mpr fun h => hu (P.G₁.encode_injective d h)
   have hs0 : P.isElem₀ (d, P.G₀.encode d (0 : P.G₀.Carrier d)) = true :=
     DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (0 : P.G₀.Carrier d)
   have hh : P.isElem₀ (d, P.G₀.encode d hEl) = true :=
     DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d hEl
-  simp only [DecodablePairingGroupFamily.batchBLSCheckShared, List.zip_cons_cons,
-    List.zip_nil_right, List.length_singleton, decide_true, List.all_cons, List.all_nil,
-    hs0, hh, Bool.and_self, List.foldl_cons, List.foldl_nil, ite_true,
-    P.G₀.smul_encode, P.G₀.add_encode, smul_zero, hw, zero_smul, add_zero,
-    P.pairEncoded_encode, map_zero, LinearMap.zero_apply, beq_self_eq_true]
+  have hzero : (w : ZMod (P.G₀.order d)) • hEl = 0 :=
+    hw.elim (fun h => by rw [h, smul_zero]) (fun h => by rw [h, zero_smul])
+  simp only [BiDecodablePairingGroupFamily.batchBLSCheckShared, hpkElem, hpkNe, List.zip_cons_cons,
+    List.zip_nil_right, List.length_singleton, decide_true, List.all_cons, List.all_nil, hs0, hh,
+    Bool.and_self, List.foldl_cons, List.foldl_nil, ite_true, P.G₀.smul_encode, P.G₀.add_encode,
+    smul_zero, hzero, add_zero, P.pairEncoded_encode, map_zero, LinearMap.zero_apply,
+    beq_self_eq_true]
 
 /-- **Sharp `0`-query `(P.G₀.order d)⁻¹ - 2 ^ (-n)` soundness lower bound for `batchBLSGame`:**
-across every pairing family `P`, `n`, `d`, `limit` covering all encoded `G₀` elements, and `msg`,
+across every bi-decodable pairing family `P`, `n`, odd-prime-order group `d` (`2 < P.G₀.order d`),
+`limit` covering all encoded `G₀` elements, and `msg`,
 `batchBLSZeroSigForger (P.G₀.encode d 0) msg` wins `batchBLSGame` with probability at least
 `(P.G₀.order d)⁻¹ - 1 / 2 ^ n`. -/
 theorem inv_order_sub_le_succProbability_batchBLSGame_zeroSig
-    (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (hq : 2 < P.G₀.order d)
     (limit : ℕ) (hlim : ∀ h : P.G₀.Carrier d, (P.G₀.encode d h).length ≤ limit)
     (msg : List Bool) :
     (P.G₀.order d : ℝ≥0)⁻¹ - (1 / 2 ^ n : ℝ≥0) ≤ Game.succProbability
       (P.batchBLSGame n d limit (batchBLSZeroSigForger (P.G₀.encode d 0) msg n)) := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  let g : ZMod (P.G₀.order d) → Game := fun w =>
-    (ProbComp.eval (P.G₁.toFamily.sampleExp n d)).bind fun (α : ℕ) =>
-      ((oracle (P.G₀.Carrier d) msg).run []).bind fun p =>
-        PMF.pure (P.batchBLSCheckShared d
-          (P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d))
-          [⟨msg, P.G₀.encode d 0⟩] [List.take limit (P.G₀.encode d p.1)] [w.val])
-  have hg0 : g 0 = PMF.pure true := by
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun α _ => ?_
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨h, _⟩ _ => ?_
-    dsimp only
-    rw [List.take_of_length_le (hlim h),
-      P.batchBLSCheckShared_zeroSig_of_weight_zero d
-        ((α : ZMod (P.G₀.order d)) • P.G₁.generator d) msg h
-        (ZMod.natCast_zmod_val (0 : ZMod (P.G₀.order d)))]
-  have heq : P.batchBLSGame n d limit (batchBLSZeroSigForger (P.G₀.encode d 0) msg n) =
-      (ProbComp.eval (P.G₀.sampleExp n d)).bind fun w => g (w : ZMod (P.G₀.order d)) := by
-    have hchk : ∀ (α : ℕ) (h : P.G₀.Carrier d) (w : ℕ),
-        P.batchBLSCheckShared d
-            (P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d))
-            [⟨msg, P.G₀.encode d 0⟩] [List.take limit (P.G₀.encode d h)] [w] =
-          P.batchBLSCheckShared d
-            (P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d))
-            [⟨msg, P.G₀.encode d 0⟩] [List.take limit (P.G₀.encode d h)]
-            [(w : ZMod (P.G₀.order d)).val] := by
-      intro α h w
-      rw [List.take_of_length_le (hlim h)]
-      have hs0 : P.isElem₀ (d, P.G₀.encode d (0 : P.G₀.Carrier d)) = true :=
-        DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (0 : P.G₀.Carrier d)
-      have hh0 : P.isElem₀ (d, P.G₀.encode d h) = true :=
-        DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d h
-      simp only [DecodablePairingGroupFamily.batchBLSCheckShared, List.zip_cons_cons,
-        List.zip_nil_right, List.foldl_cons, List.foldl_nil, List.length_singleton, hs0, hh0,
-        ite_true, P.G₀.smul_encode, ZMod.natCast_zmod_val]
-    simp only [DecodablePairingGroupFamily.batchBLSGame, batchBLSZeroSigForger, runLoggedForger,
+  let : DecidableEq (P.G₀.Carrier d) := Classical.decEq _
+  let eZ : ℕ → Bool := fun t => decide (0 = (t : ZMod (P.G₀.order d)))
+  let gA : Game := (ProbComp.eval (P.G₁.toFamily.sampleExp n d)).map eZ
+  let gW : Game := (ProbComp.eval (P.G₀.sampleExp n d)).map eZ
+  let gBad : Game := (PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
+    (ProbComp.eval (P.G₀.sampleExp n d)).bind fun w => PMF.pure (!decide (h = 0) && !eZ w)
+  have hle : ((ProbComp.eval (P.G₁.toFamily.sampleExp n d)).bind fun α =>
+        gBad.bind fun b => PMF.pure (!eZ α && !b)) true ≤
+      (P.batchBLSGame n d limit (batchBLSZeroSigForger (P.G₀.encode d 0) msg n)) true := by
+    simp only [BiDecodablePairingGroupFamily.batchBLSGame, batchBLSZeroSigForger, runLoggedForger,
       routeWordProgram, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
       PrimeOrderGroupFamily.Companion.toFamily,
-      DecodablePairingGroupFamily.batchVerifyBLSWordShared, List.length_singleton,
+      BiDecodablePairingGroupFamily.batchVerifyBLSWordShared, List.length_singleton,
       OracleComp.replicate, List.replicate_succ, List.replicate_zero, List.mapM_cons,
       List.mapM_nil, runWith_norm, pmf_norm, List.map_nil, List.any_cons, List.any_nil,
       List.contains_nil, Bool.not_false, Bool.and_true, Bool.or_false]
-    rw [bind_bind_bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun w _ =>
-      PMF.bind_congr_on_support _ _ _ fun α _ =>
-        PMF.bind_congr_on_support _ _ _ fun h _ => by
-          exact congrArg PMF.pure (hchk α h.1 w)
-  rw [heq]
-  exact inv_order_sub_le_of_zero (P.G₀.advantage_bind_sampleExp_le n d) g hg0
+    refine PMF.bind_apply_mono_on_support _ true fun α _ => ?_
+    by_cases hα : (α : ZMod (P.G₀.order d)) = 0
+    · simp [eZ, hα]
+    · set u := (α : ZMod (P.G₀.order d)) • P.G₁.generator d
+      have hu : u ≠ 0 := fun h0 =>
+        hα ((P.G₁.toFamily.smul_generator_injective d) (by simpa [u] using h0))
+      have hpkOk : (P.isElem₁ (d, P.G₁.encode d u) && (P.G₁.encode d u != P.G₁.encode d 0)) =
+          true := Bool.and_eq_true_iff.mpr
+        ⟨P.G₁Dec.isElem_encode d u, bne_iff_ne.mpr fun h => hu (P.G₁.encode_injective d h)⟩
+      simp only [eZ, gBad, Ne.symm hα, decide_false, Bool.not_false, Bool.true_and, Bool.not_and,
+        Bool.not_not, hpkOk, ↓reduceIte, runWith_norm, pmf_norm, Protocols.ROMSignature.oracle,
+        memoize, List.lookup_nil, StateT.run]
+      refine PMF.bind_apply_mono_on_support _ true fun h _ =>
+        PMF.map_true_mono _ fun w _ hhw => ?_
+      simpa only [List.take_of_length_le (hlim h)] using
+        P.batchBLSCheckShared_zeroSig_of_nonzero_pk d u hu msg h
+          (by simpa [eZ, @eq_comm _ (0 : ZMod _), Bool.or_eq_true, decide_eq_true_eq] using hhw)
+  have hA : (gA true).toReal ≤ (P.G₀.order d : ℝ)⁻¹ + (1 / 2 ^ n : ℝ≥0) := by
+    simpa only [gA, eZ, PMF.map, Function.comp_def, NNReal.coe_add, Game.coe_succProbability,
+      PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ennreal_toReal] using
+      NNReal.coe_le_coe.mpr (Game.succProbability_le_add_of_advantage_le
+        (P.G₁.toFamily.advantage_bind_sampleExp_le n d fun t => PMF.pure (decide (0 = t))))
+  have hW : (P.G₀.order d : ℝ)⁻¹ - (1 / 2 ^ n : ℝ≥0) ≤ (gW true).toReal :=
+    sub_le_iff_le_add.mpr <| by
+      simpa only [gW, eZ, PMF.map, Function.comp_def, NNReal.coe_add, Game.coe_succProbability,
+        PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ennreal_toReal] using
+        NNReal.coe_le_coe.mpr (Game.succProbability_le_add_of_advantage_le
+          ((Game.advantage_comm _ _).trans_le
+            (P.G₀.advantage_bind_sampleExp_le n d fun t => PMF.pure (decide (0 = t)))))
+  refine real_inv_sub_le_prod hq hA hW
+    (by linarith [PMF.toReal_true_eq_one_sub gW, ENNReal.toReal_nonneg (a := gW false)]) ?_
+  rw [PMF.bind_and_apply_true,
+    show (gBad.map (!·)) true = 1 - gBad true by simpa using PMF.map_not_true gBad id] at hle
+  ennreal_to_real at hle
+  rw [PMF.bind_and_apply_true, PMF.map_not_true, PMF.map_not_true, PMF.map_not_true] at hle
+  ennreal_to_real at hle
+  simpa only [Game.coe_succProbability, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply,
+    ← Nat.card_eq_fintype_card, P.G₀.card_carrier d, ennreal_toReal, gA, gW] using hle
 
 /-- **Concrete `Game.SuccWithin` refutation for `batchBLSGame`:** any resource predicate `Within`
 admitting `batchBLSZeroSigForger (P.G₀.encode (description n) 0) msg` at `(n, r)` cannot satisfy
-`Game.SuccWithin` at any threshold `ε n r < (P.G₀.order (description n))⁻¹ - 1 / 2 ^ n`. -/
-theorem not_batchBLS_succWithin_of_lt (P : DecodablePairingGroupFamily)
+`Game.SuccWithin` at any threshold `ε n r < (P.G₀.order (description n))⁻¹ - 1 / 2 ^ n` when
+`2 < P.G₀.order (description n)`. -/
+theorem not_batchBLS_succWithin_of_lt (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (limit : ℕ → ℕ)
     (hlim : ∀ n (h : P.G₀.Carrier (description n)),
@@ -987,15 +1035,16 @@ theorem not_batchBLS_succWithin_of_lt (P : DecodablePairingGroupFamily)
     {Resource : Type*} {Within : ℕ → Resource →
       (ℕ → List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry)) → Prop}
     {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (msg : List Bool)
+    (hq : 2 < P.G₀.order (description n))
     (hw : Within n r (batchBLSZeroSigForger (P.G₀.encode (description n) 0) msg))
     (hε : ε n r < (P.G₀.order (description n) : ℝ≥0)⁻¹ - (1 / 2 ^ n : ℝ≥0)) :
     ¬ Game.SuccWithin
         (fun A k => P.batchBLSGame k (description k) (limit k) (A k)) Within ε :=
   Game.SuccWithin.not_of_lt n r (batchBLSZeroSigForger (P.G₀.encode (description n) 0) msg) hw
     (lt_of_lt_of_le hε
-      (P.inv_order_sub_le_succProbability_batchBLSGame_zeroSig n (description n) (limit n)
+      (P.inv_order_sub_le_succProbability_batchBLSGame_zeroSig n (description n) hq (limit n)
         (hlim n) msg))
 
-end DecodablePairingGroupFamily
+end BiDecodablePairingGroupFamily
 
 end Cslib.Crypto
