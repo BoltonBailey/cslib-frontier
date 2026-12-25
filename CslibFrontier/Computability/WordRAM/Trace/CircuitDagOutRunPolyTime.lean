@@ -50,6 +50,8 @@ too, this gives the bounded output descent `outDescBounded`.
   polynomial-time state, for a unary step budget and a binary cap, is polynomial-time.
 * `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.outDescBounded_polyTime`: the bounded output
   descent is polynomial-time in a unary step budget, fuel and node and a binary output index.
+* `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augFamily_locateBlock_sizeSum_polyTime`:
+  locating the member of a family that holds a gate is polynomial-time.
 -/
 
 public section
@@ -122,6 +124,15 @@ private theorem locateBlock_outputSum_polyTime {fam : γ → AugFamily} {k o : �
       encIn encNat :=
   Algorithms.Lean.computableInPolyTime_locateBlock hfam hk ho
     (augFamily_outputSum_polyTime (snd _ _))
+
+/-- Locating the member of a family that holds a gate is polynomial-time. -/
+theorem augFamily_locateBlock_sizeSum_polyTime {fam : γ → AugFamily} {k g : γ → ℕ}
+    (hfam : ComputableInPolyTime fam encIn eAugFamily)
+    (hk : ComputableInPolyTime k encIn encNat) (hg : ComputableInPolyTime g encIn encNat) :
+    ComputableInPolyTime (fun x => Algorithms.Lean.locateBlock (fam x).sizeSum (k x) (g x))
+      encIn encNat :=
+  Algorithms.Lean.computableInPolyTime_locateBlock hfam hk hg
+    (augFamily_sizeSum_polyTime (fst _ _) (snd _ _))
 
 /-- The wire of an input or a constant of a substitution is polynomial-time. -/
 @[local fun_prop]

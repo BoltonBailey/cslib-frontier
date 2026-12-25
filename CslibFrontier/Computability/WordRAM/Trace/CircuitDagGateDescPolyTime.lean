@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagGateRun
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagOutRunPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BinarySearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
@@ -93,16 +92,7 @@ attribute [local fun_prop] dagBalFuel_polyTime dagBalSize_polyTime
   eOutCont_compC_polyTime eOutCont_bal_polyTime
   eBalGateState_active_polyTime eBalGateState_member_polyTime eBalGateState_op_polyTime
   eGateDescState_call_polyTime eGateDescState_found_polyTime eGateDescState_missing_polyTime
-
-/-- Locating the member of a family that holds a gate is polynomial-time. -/
-@[local fun_prop]
-private theorem locateBlock_sizeSum_polyTime {fam : γ → AugFamily} {k x : γ → ℕ}
-    (hfam : ComputableInPolyTime fam encIn eAugFamily)
-    (hk : ComputableInPolyTime k encIn encNat) (hx : ComputableInPolyTime x encIn encNat) :
-    ComputableInPolyTime (fun z => Algorithms.Lean.locateBlock (fam z).sizeSum (k z) (x z))
-      encIn encNat :=
-  Algorithms.Lean.computableInPolyTime_locateBlock hfam hk hx
-    (augFamily_sizeSum_polyTime (fst _ _) (snd _ _))
+  augFamily_locateBlock_sizeSum_polyTime
 
 private theorem balGateStep_polyTime :
     ComputableInPolyTime (fun q : BalGatePar × BalGateState =>
