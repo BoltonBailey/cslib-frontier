@@ -19,12 +19,18 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Verified Quasilinear Decoder for Flat Sparse Word-RAM Snapshots
+# Verified Decoder for Flat Sparse Word-RAM Snapshots
 
 Defines the total verified decoder `decodeFlatSparseSnap` from raw bitstrings to
 `Option FlatSparseSnap`, proves its soundness (`decodeFlatSparseSnap_sound`) and completeness on
-valid encodings (`decodeFlatSparseSnap_enc`), and establishes its quasilinear multi-tape
-Turing-machine time and space bound (`computableInO_decodeFlatSparseSnap`).
+valid encodings (`decodeFlatSparseSnap_enc`), and establishes its multi-tape Turing-machine time
+and space bound `O(|encDecSnapIn q| + (|raw| + 1) * (decSnapW q) ^ D)` (`2 ≤ D`,
+`computableInO_decodeFlatSparseSnap`). Because `encDecSnapIn` encodes `q.regs` and `q.w` in
+binary via `encNat` while `decSnapW q` depends linearly on their numeric values, `decSnapT D q`
+is pseudo-polynomial in `q.regs` and `q.w` (exponential in `|encDecSnapIn q|` when `regs` or `w`
+grows independently of `|raw|`) and polynomial of degree `D ≥ 2` in `q.maxPC.size`. It is
+quasilinear in `|raw|` in the regime `q.maxPC.size, q.regs, q.w = polylog(|raw|)` (for example,
+a fixed-program Word RAM at logarithmic word width).
 
 ## Main definitions
 
@@ -34,7 +40,8 @@ Turing-machine time and space bound (`computableInO_decodeFlatSparseSnap`).
   named input record for `decodeFlatSparseSnap` preserving the exact bit-level layout of
   `((maxPC, r), (w, raw))`.
 * `Cslib.WordRAM.decSnapW`, `Cslib.WordRAM.decSnapT`, `Cslib.WordRAM.DecComp`: width parameter
-  and quasilinear budget family for snapshot decoding.
+  and parameterized time/space budget family `|encDecSnapIn q| + (|raw| + 1) * (decSnapW q) ^ D`
+  for snapshot decoding (quasilinear in `|raw|` when `maxPC.size, regs, w = polylog(|raw|)`).
 
 ## Main results
 
@@ -43,7 +50,9 @@ Turing-machine time and space bound (`computableInO_decodeFlatSparseSnap`).
 * `Cslib.WordRAM.decodeFlatSparseSnap_enc`: `decodeFlatSparseSnap` inverts `encFlatSparseSnap` on
   every well-formed snapshot within bounds.
 * `Cslib.WordRAM.computableInO_decodeFlatSparseSnap`: `decodeFlatSparseSnap` is computable in time
-  and space `O(|raw| * (decSnapW q) ^ D)`.
+  and space `O(|encDecSnapIn q| + (|raw| + 1) * (decSnapW q) ^ D)` for some `D ≥ 2`
+  (pseudo-polynomial in the binary-encoded numeric parameters `regs` and `w`, polynomial of degree
+  `D ≥ 2` in `maxPC.size`, and quasilinear in `|raw|` when `maxPC.size, regs, w = polylog(|raw|)`).
 
 ## Implementation notes
 
@@ -185,7 +194,7 @@ theorem decodeFlatSparseSnap_enc {maxPC r w : ℕ} (s : FlatSparseSnap)
     hwf_b]
   simp [hpc_len]
 
-/-! ### 2. Input structure and quasilinear complexity of `decodeFlatSparseSnap` -/
+/-! ### 2. Input structure and parameterized complexity of `decodeFlatSparseSnap` -/
 
 /-- Header dimension parameters `(maxPC, regs)` for `decodeFlatSparseSnap`. -/
 structure DecSnapBounds where
@@ -227,11 +236,16 @@ abbrev DecSnapInput.maxPC (q : DecSnapInput) : ℕ := q.bounds.maxPC
 /-- Expected register count of a `DecSnapInput`. -/
 abbrev DecSnapInput.regs (q : DecSnapInput) : ℕ := q.bounds.regs
 
-/-- Width parameter for `decodeFlatSparseSnap` complexity bounds. -/
+/-- Width parameter `q.maxPC.size + q.regs + q.w + Nat.size (q.raw.length + q.w + 1) + 1` for
+`decodeFlatSparseSnap` complexity bounds. Note that `q.regs` and `q.w` are encoded in binary by
+`encDecSnapIn` via `encNat`, whereas `decSnapW` is linear in their numeric values. -/
 @[expose] def decSnapW (q : DecSnapInput) : ℕ :=
   q.maxPC.size + q.regs + q.w + Nat.size (q.raw.length + q.w + 1) + 1
 
-/-- Time/space bound function for `decodeFlatSparseSnap`. -/
+/-- Time/space bound function `(encDecSnapIn q).length + (q.raw.length + 1) * (decSnapW q) ^ d`
+for `decodeFlatSparseSnap`. Pseudo-polynomial in the binary-encoded fields `q.regs` and `q.w`
+(exponential in `(encDecSnapIn q).length` in general), polynomial of degree `d` in `q.maxPC.size`,
+and quasilinear in `|q.raw|` when `q.maxPC.size, q.regs, q.w = polylog(|q.raw|)`. -/
 @[expose] def decSnapT (d : ℕ) (q : DecSnapInput) : ℕ :=
   (encDecSnapIn q).length + (q.raw.length + 1) * (decSnapW q) ^ d
 
@@ -571,7 +585,13 @@ private theorem dec_safeWrites_inO :
       dsimp only [Function.comp_apply, decSafeWrites]
       split_ifs <;> rfl)⟩
 
-/-- Quasilinear time/space bound for `decodeFlatSparseSnap`. -/
+/-- Multi-tape Turing-machine time and space bound `O(|encDecSnapIn q| + (|raw| + 1) *
+(decSnapW q) ^ D)` (`2 ≤ D`) for `decodeFlatSparseSnap`. Since `encDecSnapIn` encodes `q.regs`
+and `q.w` in binary via `encNat` while `decSnapW` is linear in their numeric values, `decSnapT`
+is pseudo-polynomial in `q.regs` and `q.w` (exponential in `|encDecSnapIn q|`) and polynomial of
+degree `D ≥ 2` in `q.maxPC.size`; it is quasilinear in `|raw|` in the regime
+`q.maxPC.size, q.regs, q.w = polylog(|raw|)` (e.g., fixed-program Word RAM at logarithmic word
+width). -/
 theorem computableInO_decodeFlatSparseSnap :
     ∃ D : ℕ, 2 ≤ D ∧
       DecComp (fun q => decodeFlatSparseSnap q.maxPC q.regs q.w q.raw)
@@ -645,5 +665,54 @@ theorem computableInO_decodeFlatSparseSnap :
     · simp [h1])⟩
 
 end DecoderComplexity
+
+/-- Concrete scaling check for `decSnapW` and `decSnapT`: on a valid empty snapshot with word width
+`w = 2 ^ n`, `q.raw` has length `2` and `encDecSnapIn q` has length `2 * n + 8`, yet `decSnapW q`
+grows linearly in `2 ^ n` (so `decSnapT D q` is exponential in `|encDecSnapIn q|`), and at
+`raw = []` the `+ 1` factor in `q.raw.length + 1` keeps `decSnapT D q ≥ (decSnapW q) ^ D > 0`. -/
+private example (n r w D : ℕ) (hD : 2 ≤ D) :
+    let s₀ : FlatSparseSnap := ⟨0, [], []⟩
+    let q : DecSnapInput := ⟨⟨0, 0⟩, 2 ^ n, encFlatSparseSnap s₀⟩
+    let qEmpty : DecSnapInput := ⟨⟨0, r⟩, w, []⟩
+    decodeFlatSparseSnap q.maxPC q.regs q.w q.raw = some s₀ ∧
+      q.raw.length = 2 ∧
+      (encDecSnapIn q).length = 2 * n + 8 ∧
+      2 ^ n < decSnapW q ∧
+      (2 ^ n) ^ D < decSnapT D q ∧
+      r + w < decSnapW qEmpty ∧
+      (decSnapW qEmpty) ^ D ≤ decSnapT D qEmpty := by
+  intro s₀ q qEmpty
+  have hdec : decodeFlatSparseSnap q.maxPC q.regs q.w q.raw = some s₀ :=
+    decodeFlatSparseSnap_enc s₀ (Nat.le_refl 0) rfl
+      { regs_fit := fun i => Fin.elim0 i
+        writes_sorted := rfl
+        addr_fit := fun _ h => by cases h
+        val_fit := fun _ h => by cases h }
+  have hraw : (encFlatSparseSnap s₀).length = 2 := by
+    rw [encFlatSparseSnap_apply, encFlatSparseSnapFields, encProd_apply, encProd_apply]
+    rfl
+  have hsz : (2 ^ n).size = n + 1 :=
+    Nat.le_antisymm (Nat.size_le.mpr (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self n)))
+      (Nat.lt_size.mpr (Nat.le_refl _))
+  have henc : (encDecSnapIn q).length = 2 * n + 8 := by
+    simp only [encDecSnapIn_apply, encDecSnapInFields, length_encProd, encDecSnapBounds_apply,
+      encDecSnapBoundsFields, length_encNat_eq_size, encBits_apply, q, hraw, Nat.size_zero, hsz]
+    omega
+  have hW : 2 ^ n < decSnapW q := by
+    dsimp only [decSnapW, DecSnapInput.maxPC, DecSnapInput.regs, q]
+    omega
+  have hpow : (2 ^ n) ^ D < (decSnapW q) ^ D := Nat.pow_lt_pow_left hW (by omega)
+  have hT : (2 ^ n) ^ D < decSnapT D q := by
+    unfold decSnapT
+    have hmul : (decSnapW q) ^ D ≤ (q.raw.length + 1) * (decSnapW q) ^ D :=
+      Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    omega
+  have hWe : r + w < decSnapW qEmpty := by
+    dsimp only [decSnapW, DecSnapInput.maxPC, DecSnapInput.regs, qEmpty]
+    omega
+  have hTe : (decSnapW qEmpty) ^ D ≤ decSnapT D qEmpty := by
+    simp only [decSnapT, qEmpty, List.length_nil, zero_add, one_mul]
+    exact Nat.le_add_left _ _
+  exact ⟨hdec, hraw, henc, hW, hT, hWe, hTe⟩
 
 end Cslib.WordRAM

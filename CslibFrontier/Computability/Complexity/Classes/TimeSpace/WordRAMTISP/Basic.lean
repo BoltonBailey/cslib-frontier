@@ -34,7 +34,10 @@ time–space modules (`TimeSpace.Quantum.Basic`, `ArithmeticNepomnjascii.CRT`,
   `FlatSnap`, `FlatSparseSnap`), strictly sorted write-table lemmas, and shared quasilinear fold
   primitives.
 * `WordRAMTISP.SnapDecoder`: verified total snapshot decoder `decodeFlatSparseSnap` with soundness,
-  completeness, and quasilinear complexity (`computableInO_decodeFlatSparseSnap`).
+  completeness, and time/space bound `O(|encDecSnapIn q| + (|raw| + 1) * (decSnapW q) ^ D)`
+  (`computableInO_decodeFlatSparseSnap`, `2 ≤ D`; pseudo-polynomial in binary-encoded `regs` and
+  `w`, polynomial of degree `D ≥ 2` in `maxPC.size`, and quasilinear in `|raw|` when
+  `maxPC.size, regs, w = polylog(|raw|)`).
 * `WordRAMTISP.BlockLang`: guarded single-block transition language `RAMBlockLang` and query record
   `RAMBlockQuery` (`runs_of_mem_RAMBlockLang`, `mem_RAMBlockLang_of_honest`).
 * `WordRAMTISP.BlockDecider`: `RAMTISP .additive` upper bound for the complement of `RAMBlockLang`
