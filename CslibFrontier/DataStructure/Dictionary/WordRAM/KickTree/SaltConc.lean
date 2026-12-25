@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc
 public import CslibFrontier.Probability.KWiseIndependent.SaltSearch
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -362,36 +361,16 @@ private theorem saltSearchFail_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_
         if hu : p.2 ∈ W_set then H t (p.1, ⟨p.2, hu⟩) else ⟨0, Nat.two_pow_pos _⟩))
         B (sMaxKick c n_max) = sMaxKick c n_max} : Finset BotJ) : ℝ) ≤
       1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
-  classical
-  have : Nonempty BotJ := hh_ind.nonempty
   have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
-  have hbi : ({t : BotJ | ∃ B ∈ Buckets,
-      minValidSalt (maskSaltHash (bktTableExp (#B)) (fun p =>
-        if hu : p.2 ∈ W_set then H t (p.1, ⟨p.2, hu⟩) else ⟨0, Nat.two_pow_pos _⟩))
-        B (sMaxKick c n_max) = sMaxKick c n_max} : Finset BotJ) ⊆
-      Buckets.biUnion fun B => {t : BotJ |
-        minValidSalt (maskSaltHash (bktTableExp (#B)) (fun p =>
-          if hu : p.2 ∈ W_set then H t (p.1, ⟨p.2, hu⟩) else ⟨0, Nat.two_pow_pos _⟩))
-          B (sMaxKick c n_max) = sMaxKick c n_max} := by
-    intro t ht
-    rw [Finset.mem_filter] at ht
-    obtain ⟨B, hB, heq⟩ := ht.2
-    exact Finset.mem_biUnion.mpr ⟨B, hB, Finset.mem_filter.mpr ⟨Finset.mem_univ _, heq⟩⟩
-  let invD : ℝ := 1 / (2 * (n_max : ℝ) * (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)))
-  calc (dens _ : ℝ)
-      ≤ ((Buckets.biUnion _).dens : ℝ) := (NNRat.cast_le (K := ℝ)).mpr (Finset.dens_le_dens hbi)
-    _ ≤ ∑ B ∈ Buckets, (dens _ : ℝ) :=
-        ((NNRat.cast_le (K := ℝ)).mpr Finset.dens_biUnion_le).trans_eq (NNRat.cast_sum _ _)
-    _ ≤ ∑ _B ∈ Buckets, invD :=
-        Finset.sum_le_sum fun B hB =>
-          saltSearchFail_per_dens_le hth W_set H hh_ind B (hB_sub B hB) (hB_cap B hB)
-    _ = (#Buckets : ℝ) * invD := by rw [Finset.sum_const, nsmul_eq_mul]
-    _ ≤ (2 * (n_max : ℝ)) * invD := by
-        gcongr
-        exact_mod_cast hB_card
-    _ = 1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
-        dsimp only [invD]
-        field_simp
+  refine dens_union_le_inv_256 (M := 2 * n_max) (by omega) Buckets hB_card _
+    (fun B => {t : BotJ | minValidSalt (maskSaltHash (bktTableExp (#B)) (fun p =>
+      if hu : p.2 ∈ W_set then H t (p.1, ⟨p.2, hu⟩) else ⟨0, Nat.two_pow_pos _⟩))
+      B (sMaxKick c n_max) = sMaxKick c n_max})
+    (fun t ht => ?_) (fun B hB => ?_)
+  · obtain ⟨B, hB, heq⟩ := (Finset.mem_filter.mp ht).2
+    exact ⟨B, hB, Finset.mem_filter.mpr ⟨Finset.mem_univ _, heq⟩⟩
+  · simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+      saltSearchFail_per_dens_le hth W_set H hh_ind B (hB_sub B hB) (hB_cap B hB)
 
 private theorem kickMinValidSalt_eq_mask {c U n_max : ℕ} (j : Fin 32)
     (θ : KickSeedPrefix c U n_max 32) (B : Finset (Fin U)) :
