@@ -117,10 +117,7 @@ needed because `fastSwapLastDownProg` returns `pure ()` when `args.delLoc ≥ ar
     (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N),
     fl.pBase = args.pBase ∧
     FastLayoutReady w fl s ∧ fl.sysL.StateInv bp slack s.mem ∧
-    BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt s.mem ∧
-    BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s.mem ∧
+    FastBktSeedRep fl θ_bkt s.mem ∧ FastFpSeedRep fl θ_fp s.mem ∧
     args.b < numBucketsWhp fl.N ∧ bp.bktCount args.b ≤ capMaxWhp fl.N ∧
     bp.bktCount args.b = args.lastLoc + 1 ∧
     (args.delLoc < args.lastLoc →
@@ -189,8 +186,7 @@ private theorem b_delLoc_lt_ptrBits {fl : FastEpochLayout} {bp : BlockPoolState}
     (hv : fl.Valid w fr) (hb : b < numBucketsWhp fl.N)
     (hcnt : bp.bktCount b ≤ capMaxWhp fl.N) (hdel : delLoc < bp.bktCount b) :
     b < 2 ^ globalPtrBits fl.N ∧ delLoc < 2 ^ globalPtrBits fl.N := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, h16M, _⟩ :=
-    largeEpoch_param_bounds hv.thresh_le (hv.fits_U.of_le hv.N_le_U)
+  have hM := numBucketsWhp_le ((whpThreshold_pos fl.c).trans_le hv.thresh_le)
   obtain ⟨_, _, _, h8, _⟩ := large_bounds_lt_n_max hv.thresh_le
   have hN : fl.N < 2 ^ globalPtrBits fl.N :=
     lt_of_lt_of_le (Nat.lt_succ_self fl.N) (Nat.le_pow_clog Nat.one_lt_two (fl.N + 1))
@@ -226,14 +222,11 @@ private theorem slot_prov_of_bufInsert {rt : BufRt} {cTab bChar rk b delLoc last
     (hrep1 : rt.MemRep (bufInsert cTab bChar tr rk b delLoc) m₁) :
     BufRelocProv rt b delLoc lastLoc m₀ m₁ := fun _ _ h0 h1 hz0 hz1 => by
   have hact := bufInsert_active_props (b := b) (loc := delLoc) hvb hhit
-  obtain ⟨_, hzb0, _⟩ := hvb.bounds
-  obtain ⟨_, hzb1, _⟩ := hact.valid.bounds
+  obtain ⟨⟨_, hzb0, _⟩, ⟨_, hzb1, _⟩⟩ := And.intro hvb.bounds hact.valid.bounds
   have hcs0 := bufCheckSlot_eq_of_memRep h0 hrep0 hz0 hzb0
   have hcs1 := bufCheckSlot_eq_of_memRep h1 hrep1 hz1 hzb1
-  obtain ⟨_, _, _, hia0, _⟩ := h0
-  obtain ⟨_, _, _, hia1, _⟩ := h1
-  obtain ⟨_, _, _, hiar0, _⟩ := hrep0
-  obtain ⟨_, _, _, hiar1, _⟩ := hrep1
+  obtain ⟨⟨_, _, _, hia0, _⟩, ⟨_, _, _, hia1, _⟩⟩ := And.intro h0 h1
+  obtain ⟨⟨_, _, _, hiar0, _⟩, ⟨_, _, _, hiar1, _⟩⟩ := And.intro hrep0 hrep1
   obtain ⟨id₀, h_old, h_new, h_ne⟩ := hact.unique_slot
   refine ⟨(hia1.symm.trans hiar1).trans (hact.itemAlloc_eq.trans (hiar0.symm.trans hia0)),
     fun id b' loc' h => ?_⟩
@@ -269,10 +262,8 @@ private structure RelocEnv (fl : FastEpochLayout) (bp : BlockPoolState)
   wf : Memory.WellFormed w s₀
   ready : FastLayoutReady w fl s₀
   sys : fl.sysL.StateInv bp slack s₀.mem
-  sb : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt s₀.mem
-  sf : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s₀.mem
+  sb : FastBktSeedRep fl θ_bkt s₀.mem
+  sf : FastFpSeedRep fl θ_fp s₀.mem
   hb : b < numBucketsWhp fl.N
   cnt : bp.bktCount b ≤ capMaxWhp fl.N
   last_eq : bp.bktCount b = lastLoc + 1
@@ -332,10 +323,7 @@ private theorem coreOut_of_fm_eq {s₀ t : Memory.State}
     (hsys : fl.sysL.StateInv bp slack t.mem)
     (hN : t.mem fl.metaBase = s₀.mem fl.metaBase)
     (hm1 : t.mem (fl.metaBase + 1) = s₀.mem (fl.metaBase + 1))
-    (hsb : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt t.mem)
-    (hsf : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp t.mem)
+    (hsb : FastBktSeedRep fl θ_bkt t.mem) (hsf : FastFpSeedRep fl θ_fp t.mem)
     (hout : ∀ a < s₀.frontier, ¬fl.OwnsFastAddr a → t.mem a = s₀.mem a)
     (hcsp : BufRelocProv (fl.trieL.toBufRt (extractFastMeta fl s₀.mem).curBufRole)
       b delLoc lastLoc s₀.mem t.mem)
@@ -406,20 +394,6 @@ private structure BufPairSpec (slackCur : ℕ) (fl : FastEpochLayout) (bp : Bloc
   po : ∀ k' b' l', ¬(b' = b ∧ l' = lastLoc) → mapOld k' = some (b', l') →
     mapOld₁ k' = some (b', l')
 
-private theorem tierInvHole_of_fm_eq {m : ℕ → ℕ} {fm₀ fm₁ : FastEpochMeta}
-    (h : fm₁ = fm₀)
-    (ht : TierInvHoleWith slackCur fl bp θ_bkt θ_fp m fm₀ b lastLoc true
-      curTr oldTr mapCur mapOld mapBTree) :
-    TierInvHoleWith slackCur fl bp θ_bkt θ_fp m fm₁ b lastLoc true
-      curTr oldTr mapCur mapOld mapBTree :=
-  h ▸ ht
-
-private theorem other_trie_of_sub {r : ℕ} {m₀ m₁ : ℕ → ℕ} (hr : r < 2)
-    (h : ∀ tr', (fl.trieL.toBufRt (1 - (1 - r))).MemRep tr' m₀ →
-      (fl.trieL.toBufRt (1 - (1 - r))).MemRep tr' m₁) :
-    ∀ tr', (fl.trieL.toBufRt r).MemRep tr' m₀ → (fl.trieL.toBufRt r).MemRep tr' m₁ :=
-  Nat.sub_sub_self (Nat.le_of_lt_succ hr) ▸ h
-
 private theorem reloc_buf_out_of_update {role : ℕ} {tr : BufTrie} {mapFn : ℕ → Option (ℕ × ℕ)}
     {s₀ : Memory.State} (uLast : Fin fl.U)
     (E : RelocEnv fl bp w slack b delLoc lastLoc θ_bkt θ_fp uLast s₀)
@@ -473,8 +447,9 @@ private theorem reloc_buf_out_of_update {role : ℕ} {tr : BufTrie} {mapFn : ℕ
       fun {k' p} hm => if he : k' = rk then ⟨(b, lastLoc), (congrArg mapFn he).trans hhit⟩
         else ⟨p, (Function.update_of_ne he _ mapFn).symm.trans hm⟩⟩
   exact ⟨coreOut_of_fm_eq hp.wellFormed hp.frontier_eq hp.ready hsys' hp.hdr_N hp.hdr_mode
-    hsb' hsf' hp.outside_fast P.csp P.osp hp.fast_meta ⟨cTr₁, oTr₁, mC₁, mO₁, mapBTree,
-      tierInvHole_of_fm_eq hp.fast_meta (tierInvHole_reloc_update uLast ht hkey' E.key_del
+    hsb' hsf' hp.outside_fast P.csp P.osp hp.fast_meta ⟨cTr₁, oTr₁, mC₁, mO₁, mapBTree, by
+      rw [hp.fast_meta]
+      exact (tierInvHole_reloc_update uLast ht hkey' E.key_del
         (.of_eq rfl) P.cm P.cv P.ci P.cn P.cs P.om P.ov P.oc
         (fun b' hb' => let ⟨sl, hr0, hv0⟩ := ht.bt_valid b' hb'
           ⟨sl, hp.bt_memRep hb' (ht.bkt_meta_bounds b' hb').curRole_lt hr0, hv0⟩)
@@ -570,7 +545,7 @@ private theorem fastRelocLastProg_ft {s₀ : Memory.State} (uLast : Fin fl.U)
       htw.old_mem_rep hvo (fun hoh => reloc_buf_out_of_update uLast E hro htw.old_mem_rep hvo
         (nodeAlloc_slack_of_q E.ready.1 hna) hoh (fun _ _ _ h => (hso _ _ _ h).2) htw (.inr hoh)
         fun _ tr' m' U =>
-        let htc := other_trie_of_sub htw.role_lt U.other
+        let htc := Nat.sub_sub_self (Nat.le_of_lt_succ htw.role_lt) ▸ U.other
         ⟨curTr, tr', mapCur, m', .of_memRep htc, U.prov, htc _ htw.cur_mem_rep, htw.cur_valid,
           htw.cur_item_le, htw.cur_node_le,
           reloc_bufSound_unchanged uLast htw.cur_sound E.key_last hch, U.mem_rep,
@@ -639,10 +614,7 @@ private theorem tierInvHole_of_bpWriteAt {q v : ℕ} {s₀ t : Memory.State}
 private theorem bpWriteAt_last_ft {s₀ : Memory.State} {uLast : Fin fl.U} {vLast : Fin fl.V}
     (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
     (hsys : fl.sysL.StateInv bp slack s₀.mem)
-    (hsb : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt s₀.mem)
-    (hsf : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s₀.mem)
+    (hsb : FastBktSeedRep fl θ_bkt s₀.mem) (hsf : FastFpSeedRep fl θ_fp s₀.mem)
     (hb : b < numBucketsWhp fl.N) (hcnt : bp.bktCount b ≤ capMaxWhp fl.N)
     (hlast_eq : bp.bktCount b = lastLoc + 1) (hlt : delLoc < lastLoc)
     (huL : uLast.val = fastKeyAt fl bp θ_bkt s₀.mem b lastLoc)
@@ -682,10 +654,7 @@ and advancing `TierInvHole` from `(b, delLoc, false)` to `(b, lastLoc, true)`. -
 theorem fastSwapLastDownProg_framedTriple {s₀ : Memory.State}
     (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
     (hsys : fl.sysL.StateInv bp slack s₀.mem)
-    (hsb : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt s₀.mem)
-    (hsf : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s₀.mem)
+    (hsb : FastBktSeedRep fl θ_bkt s₀.mem) (hsf : FastFpSeedRep fl θ_fp s₀.mem)
     (hb : b < numBucketsWhp fl.N) (hcnt : bp.bktCount b ≤ capMaxWhp fl.N)
     (hlast_eq : bp.bktCount b = lastLoc + 1) (hdel_le : delLoc ≤ lastLoc)
     (hlast_ref : delLoc < lastLoc → FastLastSlotRef fl bp θ_bkt s₀.mem b delLoc lastLoc)
@@ -735,14 +704,14 @@ theorem fastSwapLastDownProg_framedTriple {s₀ : Memory.State}
         (hr.1.w_eq_io ▸ hr.1.w_eq ▸ hr.1.io_valid.hw) hio1 ho.io_pres hup)⟩
   · rw [ite_eq_right hlt]
     obtain rfl : delLoc = lastLoc := by omega
-    exact (Memory.FramedTriple.pure ⟨coreOut_of_fm_eq hwf rfl hr hsys rfl rfl hsb hsf
+    exact Memory.FramedTriple.pure ⟨coreOut_of_fm_eq hwf rfl hr hsys rfl rfl hsb hsf
       (fun _ _ _ => rfl) (.of_memRep fun _ => id) (.of_memRep fun _ => id) rfl
       ⟨curTr, oldTr, mapCur, mapOld, mapBTree, { htw with
         shadow := reloc_shadow_unchanged hb htw fun _ _ _ => id
         try_ok := reloc_tryInvPop_of_unchanged htw (fun _ _ _ => id)
           (fun _ _ _ _ _ h1 h2 => ⟨h1, h2⟩) (fun _ _ _ _ _ h1 h2 => ⟨h1, h2⟩) }⟩,
       fun _ _ _ _ => by rw [ite_eq_right fun ⟨_, _, h⟩ => hlt h],
-      fun _ => ⟨rfl, fun _ _ => rfl⟩⟩).mono (Nat.zero_le _) fun _ _ => id
+      fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
 
 end RelocCtx
 

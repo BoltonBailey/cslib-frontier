@@ -843,18 +843,11 @@ private theorem drainTry_writePos_ft {s₂ : Memory.State} {newTryIns : ℕ} {sl
     (hsl₃ slot hs (by omega)).trans (hsl₂ slot hs hm)
   obtain ⟨-, -, -, -, -, -, -, -, hkey'⟩ := shadow_frame_preserves hv hS hmod hsl_t
     hinv.param_table hinv.bp_inv hinv.seed_bkt hinv.seed_fp hinv.refines
-  have hbm' (b' : ℕ) (hb' : b' < numBucketsWhp fl.N) :
-      FastBucketMetaBounds (extractFastMeta fl t.mem) fl.c fl.N b' := by
-    have hbm := hinv.bkt_meta_bounds b' hb'
-    rw [hfm]
-    exact ⟨hbm.bktSalt_lt, hbm.curRole_lt, hbm.curIns_le, hbm.idle_curIns_lt⟩
-  have hinv_t := trySalt_inv_of_reset hv hinv htiers hS hmod hsl_t ht_inv.tryBkt_lt
-    ht_inv.subStep_lt ht_inv.shadowCode_zero
+  obtain ⟨_, _, _, hdp_le, hscan, _⟩ := (ite_eq_left ht_inv.subStep_lt).mp htiers.old_half
+  have hinv_t := hinv.of_drainHalf_meta hv htiers hmod hS hsl_t ht_inv.tryBkt_lt ht_inv.subStep_lt
     (fun b' hb' r' hr' hne sl₂ hp => hbt₃ b' hb' r' hr' _ (hbt₂ b' hb' r' hr' hne sl₂ hp))
-    (by rw [hfm]) (by rw [hfm]) (by rw [hfm]) (by rw [hfm])
-    (fun _ => ⟨by rw [hfm], by rw [hfm], by rw [hfm], by rw [hfm]⟩)
-    ⟨hfm ▸ hta1, by rw [hfm]⟩ hbm'
-    (htry t hfm hkey' (hbt₃ _ ht_inv.tryBkt_lt _ (tryRoleOf_lt_and_ne _).1 _ hrep₂))
+    hfm hdp_le hscan (fun b' hb' => (hinv.bkt_meta_bounds b' hb').idle_curIns_lt) htiers.try_le
+    fun _ => htry t hfm hkey' (hbt₃ _ ht_inv.tryBkt_lt _ (tryRoleOf_lt_and_ne _).1 _ hrep₂)
   exact ⟨hwf₃, hfr₃.trans hfr₂, hinv_t, by rw [hfm], by rw [hfm], by rw [hfm], by rw [hfm],
     by rw [hfm], by rw [hfm], by rw [hfm], Or.inl ⟨hfm ▸ hta1, by rw [hfm], by rw [hfm],
       by rw [hfm], Eq.mpr (by rw [hfm]) hti_le, by rw [hfm]⟩⟩

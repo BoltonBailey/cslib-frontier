@@ -104,9 +104,7 @@ theorem commitTrySaltProg_framedTriple {fl : FastEpochLayout} {w : ℕ} {s₀ : 
             bktSalt := Function.update fm.bktSalt fm.tryBkt fm.trySalt
             curRole := Function.update fm.curRole fm.tryBkt (tryRoleOf (fm.curRole fm.tryBkt))
             curIns := Function.update fm.curIns fm.tryBkt fm.tryIns } ∧
-        (∀ b' < numBucketsWhp fl.N, ∀ role' < 3, ∀ sl₂,
-          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ s₀.mem →
-          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ t.mem) := by
+        BtAllPres fl s₀.mem t.mem := by
   dsimp only
   set fm := extractFastMeta fl s₀.mem
   have hp_fr := (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2
@@ -162,12 +160,10 @@ theorem realizesBounded_commitTrySalt :
     have hpp : FastProgPre w fl.pBase s := ⟨fl, rfl, hr⟩
     have h11 : s.mem (fl.pBase + 11) = numBucketsWhp fl.N := hpt 11 (by decide)
     have h0 : s.mem fl.pBase = fl.N := hpt 0 (by decide)
-    have hrm7 := client_of_load_framedTriple (fastReadMetaProg_framedTriple hr (by decide : 7 < 18))
-    have hrm8 := client_of_load_framedTriple (fastReadMetaProg_framedTriple hr (by decide : 8 < 18))
-    have hrm2 := client_of_load_framedTriple (fastReadMetaProg_framedTriple hr (by decide : 2 < 18))
-    simp only [StateTransitionSpec.clientResult] at hrm7 hrm8 hrm2
+    have hrm (i) (hi : i < 18 := by decide) :=
+      client_of_load_framedTriple (fastReadMetaProg_framedTriple hr hi)
     simp only [StateTransitionSpec.clientResult,
-      hrm7.1, hrm7.2, hrm8.1, hrm8.2, hrm2.1, hrm2.2, h11, h0] at *
+      (hrm 7).1, (hrm 7).2, (hrm 8).1, (hrm 8).2, (hrm 2).1, (hrm 2).2, h11, h0] at *
     first
     | fits
     | decide
@@ -179,7 +175,6 @@ theorem realizesBounded_commitTrySalt :
          (readBktLane_ft hr rfl hb (by decide : 12 < 16) (readPacked_curRole_eq hb))
        have htr_c := client_of_load_framedTriple (tryRoleProg_ft (w := w)
          (r := (extractFastMeta fl s.mem).curRole (s.mem (fl.metaBase + 7))) (s := s))
-       simp only [StateTransitionSpec.clientResult] at hrl_c htr_c
        obtain ⟨hwf₁, hr₁⟩ := fastWriteBktLane_client_ok (lane := 5) hr hmem hb (by decide) hts
        obtain ⟨hwf₂, hr₂⟩ := fastWriteBktLane_client_ok (lane := 12)
          (val := tryRoleOf ((extractFastMeta fl s.mem).curRole (s.mem (fl.metaBase + 7))))
@@ -350,21 +345,15 @@ private example :
   have hb0 : 0 < numBucketsWhp fl.N := Nat.two_pow_pos _
   obtain ⟨_, s₁, -, hs₁, -, -, hwf₁, _, hr₁, _, hfm₁, -⟩ :=
     (startTrySaltProg_framedTriple hwf₀ hr₀ hb0).exists_eq
-  have htb1 := congrArg FastEpochMeta.tryBkt hfm₁
-  have hts1 := congrArg FastEpochMeta.trySalt hfm₁
-  have hti1 := congrArg FastEpochMeta.tryIns hfm₁
   obtain ⟨_, s₂, -, hs₂, -, -, _, _, _, _, hfm₂, -⟩ :=
-    (commitTrySaltProg_framedTriple hwf₁ hr₁ (htb1 ▸ hb0) (hts1 ▸ Nat.zero_le _)
-      (hti1 ▸ Nat.zero_le _)).exists_eq
+    (commitTrySaltProg_framedTriple hwf₁ hr₁ (hfm₁.symm ▸ hb0) (hfm₁.symm ▸ Nat.zero_le _)
+      (hfm₁.symm ▸ Nat.zero_le _)).exists_eq
   have hcr0 : (extractFastMeta fl s₀.mem).curRole 0 = 0 := by
     simp only [extractFastMeta, hb0, ↓reduceIte]
     exact readPacked_zero (hm₀ _ (by omega)) (hm₀ _ (by omega))
-  refine ⟨w, fl, s₀, s₁, s₂, ⟨fl, rfl, hr₀⟩, hs₁.symm, hs₂.symm,
-    by rw [hfm₁], by rw [hfm₂], ?_⟩
-  rw [hfm₂, hfm₁]
-  dsimp only
-  rw [Function.update_self, hcr0]
-  decide
+  exact ⟨w, fl, s₀, s₁, s₂, ⟨fl, rfl, hr₀⟩, hs₁.symm, hs₂.symm,
+    by rw [hfm₁], by rw [hfm₂],
+    by simp only [hfm₂, hfm₁, Function.update_self, hcr0, tryRoleOf, ↓reduceIte]⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 

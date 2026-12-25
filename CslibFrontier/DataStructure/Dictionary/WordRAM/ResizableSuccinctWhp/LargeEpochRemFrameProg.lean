@@ -203,23 +203,6 @@ theorem bufInsert_active_props {cTab bChar rKey b₀ loc₀ b loc : ℕ} {tr : B
     · simp only [bufCheckSlot, ite_eq_left hid, ite_eq_left (And.intro hc.1 hact'), hlk]
     · simp only [hupd b loc, bufCheckSlot, ite_eq_left hid, ite_eq_left hc, Function.update_self]
 
-private theorem bt_rdNode_congr_of_range {fl : FastEpochLayout} {w fr : ℕ} {m₁ m₂ : ℕ → ℕ}
-    (hv : fl.Valid w fr)
-    (hnode : ∀ addr, fl.metaBase + offBTreeMeta fl.c fl.w fl.N ≤ addr →
-      addr < fl.metaBase + offTrieChild fl.c fl.w fl.N 0 → m₂ addr = m₁ addr)
-    {b r u : ℕ} (hb : b < numBucketsWhp fl.N) (hr : r < 3) (hu : u < fl.btL.nSlice) :
-    (fl.btL.toSliceRef b r).rdNode m₂ ((fl.btL.toSliceRef b r).nodeBase + u) =
-      (fl.btL.toSliceRef b r).rdNode m₁ ((fl.btL.toSliceRef b r).nodeBase + u) := by
-  have hw_pos : 0 < fl.w := hv.w_eq ▸ hv.io_valid.hw
-  have hidx : (fl.btL.toSliceRef b r).nodeBase + u < totalBTreeNodesWhp fl.N :=
-    (Nat.add_lt_add_left hu _).trans_le (hv.bt_valid.toSliceRefValid hb hr).hnodeRange
-  dsimp only [BTreeSliceRef.rdNode, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
-    epochBTreeLayout]
-  congr 1
-  · exact readPacked_congr hw_pos (fun a ⟨h1, h2⟩ => hnode a (by omega) (by wram_omega)) hidx
-  · exact readPacked_congr hw_pos (fun a ⟨h1, h2⟩ => hnode a (by wram_omega) (by wram_omega)) hidx
-  · exact readPacked_congr hw_pos (fun a ⟨h1, h2⟩ => hnode a (by wram_omega) (by wram_omega)) hidx
-
 private theorem extractBTreeSlice_congr {fl : FastEpochLayout} {w fr b r : ℕ} {m₁ m₂ : ℕ → ℕ}
     (hv : fl.Valid w fr) (hb : b < numBucketsWhp fl.N) (hr : r < 3)
     (halloc : (fl.btL.toSliceRef b r).rdHdr m₂ (fl.btL.toSliceRef b r).hdrIdx =
@@ -232,11 +215,13 @@ private theorem extractBTreeSlice_congr {fl : FastEpochLayout} {w fr b r : ℕ} 
       extractBTreeSlice (fl.btL.toSliceRef b r) fl.btL.nSlice m₁ := by
   unfold extractBTreeSlice
   congr 1
-  funext u
-  by_cases hu : u < fl.btL.nSlice
-  · simp only [hu, ↓reduceIte]
-    exact bt_rdNode_congr_of_range hv hnode hb hr hu
-  · simp only [hu, ↓reduceIte]
+  refine funext fun u => ite_congr rfl (fun hu => ?_) fun _ => rfl
+  have hidx : (fl.btL.toSliceRef b r).nodeBase + u < totalBTreeNodesWhp fl.N :=
+    (Nat.add_lt_add_left hu _).trans_le (hv.bt_valid.toSliceRefValid hb hr).hnodeRange
+  dsimp only [BTreeSliceRef.rdNode, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
+    epochBTreeLayout]
+  congr 1 <;> exact readPacked_congr (hv.w_eq ▸ hv.io_valid.hw)
+    (fun _ ⟨_, _⟩ => hnode _ (by wram_omega) (by wram_omega)) hidx
 
 private theorem bt_memRep_of_extract_eq {r : BTreeSliceRef} {nS : ℕ} {sl : BTreeSlice}
     {m₁ m₂ : ℕ → ℕ} (heq : extractBTreeSlice r nS m₂ = extractBTreeSlice r nS m₁)
@@ -335,9 +320,7 @@ theorem fastBufInsertProg_update_framedTriple {fl : FastEpochLayout} {w : ℕ}
       (hv.mp_footprint_bounds ha).elim
         (fun h => hlow a (by omega) (by omega)) (fun h => hmid a h.1 (by wram_omega)),
     ?_, hlow _ le_rfl (by omega), hlow _ (by omega) (by omega), fun b' hb' r hr' => ?_,
-    fun tr' htr' => BufRt.MemRep.congr (by
-        dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
-        exact hw_pos)
+    fun tr' htr' => BufRt.MemRep.congr hw_pos
       (fun a ha => hm.2 a
         (((hv.trie_valid_w (1 - args.role)).owned_lt_end a ha).trans_le
           (trie_inFrontier hv (1 - args.role)))
@@ -350,11 +333,7 @@ theorem fastBufInsertProg_update_framedTriple {fl : FastEpochLayout} {w : ℕ}
   · unfold extractFastMeta
     congr 1
     any_goals exact hlow _ (by omega) (by omega)
-    all_goals
-      funext b'
-      split_ifs with hb'
-      · exact hbm _ (by omega)
-      · rfl
+    all_goals exact funext fun _ => ite_congr rfl (fun _ => hbm _ (by omega)) fun _ => rfl
   · refine extractBTreeSlice_congr hv hb' hr' ?_ ?_ fun a h1 h2 => hmid a (by wram_omega) h2
     · exact hbm (16 * b' + 6 + 2 * r) (by omega)
     · exact hbm (16 * b' + 6 + 2 * r + 1) (by omega)
@@ -392,14 +371,8 @@ theorem FastBpModFrame.bt_memRep {fl : FastEpochLayout} {fr b r : ℕ} {sl : BTr
 theorem FastBpModFrame.seeds {fl : FastEpochLayout} {w fr : ℕ}
     {θ_bkt : BktSeed fl.c fl.U fl.N} {θ_fp : FpSeed fl.c fl.U fl.N} {m₁ m₂ : ℕ → ℕ}
     (hv : fl.Valid w fr) (h : FastBpModFrame fl fr m₁ m₂)
-    (hsb : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt m₁)
-    (hsf : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp m₁) :
-    BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt m₂ ∧
-    BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp m₂ := by
+    (hsb : FastBktSeedRep fl θ_bkt m₁) (hsf : FastFpSeedRep fl θ_fp m₁) :
+    FastBktSeedRep fl θ_bkt m₂ ∧ FastFpSeedRep fl θ_fp m₂ := by
   have hw : 0 < fl.w := hv.w_eq ▸ hv.io_valid.hw
   obtain ⟨_, _, _, _, _, _, _, _, _, hbkt_fr, hfp_fr⟩ := hv.hash_bounds
   exact ⟨hsb.congr_on hw fun a h1 h2 =>
@@ -437,27 +410,20 @@ theorem fastBpMod_frame {fl : FastEpochLayout} {w fr : ℕ} {m₁ m₂ : ℕ →
       (fun hio => hv.disj_fast_io a (Or.inr (ha.elim
         (fun h => ⟨h.1, by wram_omega⟩) (fun h => ⟨by wram_omega, h.2⟩))) hio)
   refine ⟨?_, by simpa only [Nat.add_zero] using hsc 0 (by decide), hsc 1 (by decide),
-    fun b hb r hr => ?_, fun r tr hrep => BufRt.MemRep.congr (by
-        dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
-        exact hw_pos)
+    fun b hb r hr => ?_, fun r tr hrep => BufRt.MemRep.congr hw_pos
       (fun a ha => hhi a ((fl.trie_owned_bounds r a ha).imp id fun h => ⟨by wram_omega, h.2⟩)) hrep,
     fun a ha hnot => hout a ha fun hsys => hnot (hv.sys_owns hsys)⟩
   · unfold extractFastMeta
     congr 1
     any_goals exact hsc _ (by decide)
-    all_goals
-      funext b
-      split_ifs with hb
-      · exact hlanes b hb _ (by decide) (by decide)
-      · rfl
-  · refine extractBTreeSlice_congr hv hb hr ?_ ?_ fun a h1 h2 => hhi a (Or.inr ⟨h1, by wram_omega⟩)
-    · dsimp only [BTreeSliceRef.rdHdr, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
+    all_goals exact funext fun b =>
+      ite_congr rfl (fun hb => hlanes b hb _ (by decide) (by decide)) fun _ => rfl
+  · refine extractBTreeSlice_congr hv hb hr ?_ ?_ (fun a h1 h2 => hhi a (.inr ⟨h1, by wram_omega⟩))
+      <;> dsimp only [BTreeSliceRef.rdHdr, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
         epochBTreeLayout]
-      rw [show 16 * b + 6 + 2 * r = 16 * b + (6 + 2 * r) by omega]
+    · rw [show 16 * b + 6 + 2 * r = 16 * b + (6 + 2 * r) by omega]
       exact hlanes b hb (6 + 2 * r) (by omega) (by omega)
-    · dsimp only [BTreeSliceRef.rdHdr, BTreeEpochLayout.toSliceRef, FastEpochLayout.btL,
-        epochBTreeLayout]
-      rw [show 16 * b + 6 + 2 * r + 1 = 16 * b + (7 + 2 * r) by omega]
+    · rw [show 16 * b + 6 + 2 * r + 1 = 16 * b + (7 + 2 * r) by omega]
       exact hlanes b hb (7 + 2 * r) (by omega) (by omega)
 
 /-- `FastEpoch`-level postcondition for `fastBpWriteAtProg`, pairing `fl.sysL.StateInv`,
@@ -870,8 +836,7 @@ private example :
   have hcap_io : fl.io.AppendCap s₁.mem bp₀.nSide := by
     simp only [SlotIoLayout.AppendCap, hup, ↓reduceIte, hr₁.1.nCap_eq, bp₀, BlockPoolState.empty]
     exact (whpThreshold_pos fl.c).trans_le hr₁.1.thresh_le
-  have hbc₀ : bp₀.bktCount b₀ = 0 := by
-    simp only [bp₀, BlockPoolState.bktCount, BlockPoolState.empty, Nat.zero_mul, Nat.add_zero]
+  have hbc₀ : bp₀.bktCount b₀ = 0 := Nat.zero_mul fl.mp.K
   have hq0 : keyQuotient (bWhp fl.N) u₀.val < 2 ^ fl.io.pgL.qBits := by
     simp only [u₀, keyQuotient, Nat.zero_div, Nat.two_pow_pos]
   refine (fastBpAppendProg_fastFramedTriple (args := ⟨fl.pBase, b₀, keyQuotient (bWhp fl.N) u₀.val,
@@ -919,24 +884,18 @@ private example :
   obtain ⟨w, fl, s₀, _, hmb, _, hwf₀, hr₀, hm64, _⟩ :=
     FastEpochLayout.exists_ready_wellFormed_witness
   have hv₀ := hr₀.1
-  have hz (a : ℕ)
-      (ha : a ∈ (fl.trieL.toBufRt 0).childSet ∨ a ∈ (fl.trieL.toBufRt 0).metaSet) :
-      s₀.mem a = 0 := by
-    rcases ha with ha | ha <;>
-      (simp only [BufRt.childSet, BufRt.metaSet, BufRt.seg, EpochTrieLayout.toBufRt,
-         FastEpochLayout.trieL, epochTrieLayout, ↓reduceIte, Set.mem_Ico, hmb] at ha
-       exact hm64 a (by omega))
+  have hz {a : ℕ} (ha : a ∈ (fl.trieL.toBufRt 0).ownedSet) : s₀.mem a = 0 :=
+    hm64 a (by rcases fl.trie_owned_bounds 0 a ha with ⟨_, _⟩ | ⟨_, _⟩ <;> omega)
   have hmax := cTab_add_one_mul_le_maxTrieNodes hv₀.thresh_le
   have hq_pos : 0 < qEpochWhp fl.N := pow_pos (slabScale_pos fl.N) 18
   have hna₀ : emptyBufTrie.nodeAlloc + cTabWhp fl.c ≤ maxTrieNodesWhp fl.c fl.N := by
-    have hm := Nat.le_mul_of_pos_right (cTabWhp fl.c + 1) hq_pos
-    dsimp only [emptyBufTrie, maxTrieNodesWhp] at hm ⊢
+    change 1 + cTabWhp fl.c ≤ _
     omega
   have h1_ptr : 1 < 2 ^ globalPtrBits fl.N :=
     (four_le_of_whpThreshold_le hv₀.thresh_le).trans_lt' (by decide) |>.trans_le
       ((Nat.le_succ fl.N).trans (Nat.le_pow_clog Nat.one_lt_two (fl.N + 1)))
   refine ⟨w, fl, s₀, hmax, (fastBufInitEmptyProg_framedTriple hwf₀ hr₀ (by decide)
-    (fun a ha => hz a (Or.inl ha)) (fun a ha => hz a (Or.inr ha))).mono le_rfl
+    (fun _ ha => hz (.inl (.inl (.inr ha)))) (fun _ ha => hz (.inl (.inr ha)))).mono le_rfl
     fun _ s₁ ⟨hwf₁, _, hr₁, _, hrep₁⟩ => ?_⟩
   refine (fastBufInsertProg_framedTriple (args := ⟨fl.pBase, 0, 0, 0, 0⟩) hwf₁ hr₁ rfl
     Nat.zero_lt_two hrep₁ (validBufTrie_empty _ _) hna₀ hq_pos (Nat.two_pow_pos _)

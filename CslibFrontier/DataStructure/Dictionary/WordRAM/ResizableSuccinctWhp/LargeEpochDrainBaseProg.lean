@@ -111,21 +111,18 @@ theorem realizesBounded_fastBufItemAlloc :
     RealizesBounded .exact fastBufItemAllocProg (WordEncoding.encode (α := ℕ × ℕ))
       (WordEncoding.encode (α := ℕ)) (fun w (pBase, _) s => FastProgPre w pBase s)
       (fun _ _ => 0) := by
-  have hlt := realizesBounded_loadTrieRt
   unfold fastBufItemAllocProg
-  realize
+  realize [realizesBounded_loadTrieRt]
   all_goals
     rcases d with ⟨pBase, role⟩
     obtain ⟨fl, rfl, hr⟩ := h
-    have hv := hr.1
-    have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
     simp only [StateTransitionSpec.clientResult, hl_res, hl_st] at *
     first
-    | exact h2_fit
+    | exact hr.1.fits_of_lt_2048 (by decide)
     | exact ⟨fl, rfl, hr⟩
-    | exact (hv.trie_valid_w role).fits_hdrIA
+    | exact (hr.1.trie_valid_w role).fits_hdrIA
 
 /-! ## Section 2: Shared Drain and Tier-Invariance Lemmas -/
 
@@ -134,26 +131,13 @@ theorem realizesBounded_fastBufItemAlloc :
 theorem bufCheckSlot_bufDelete_self_none {cTab bChar rKey id : ℕ} {tr : BufTrie}
     (hwk : bufWalk bChar tr.trieChild rKey cTab 0 0 = some (tr.itemLeaf id)) :
     bufCheckSlot (bufDelete cTab bChar tr rKey) id = none := by
-  unfold bufDelete
-  rw [hwk]
-  dsimp only
+  simp only [bufDelete, hwk, bufCheckSlot]
   by_cases hcond : tr.nodeLeafItem (tr.itemLeaf id) = 0 ∨ tr.nodeActive (tr.itemLeaf id) = 0
-  · rw [ite_eq_left hcond]
-    unfold bufCheckSlot
-    by_cases hid : id < tr.itemAlloc
-    · rw [ite_eq_left hid]
-      dsimp only
-      rcases hcond with h0 | h0
-      · exact ite_eq_right fun h => Nat.succ_ne_zero id (h0 ▸ h.1.symm)
-      · exact ite_eq_right fun h => h.2 h0
-    · exact ite_eq_right hid
-  · rw [ite_eq_right hcond]
-    unfold bufCheckSlot
-    dsimp only
-    by_cases hid : id < tr.itemAlloc
-    · rw [ite_eq_left hid]
-      exact ite_eq_right fun h => h.2 (Function.update_self _ _ _)
-    · exact ite_eq_right hid
+  · simp only [hcond, ↓reduceIte, ite_eq_right_iff]
+    exact fun _ ⟨h1, h2⟩ => hcond.elim (fun h0 => (Nat.succ_ne_zero id (h0 ▸ h1.symm)).elim)
+      (fun h0 => (h2 h0).elim)
+  · simp only [hcond, ↓reduceIte, Function.update_self, ne_eq, not_true_eq_false, and_false,
+      ite_self]
 
 /-- Shared non-tier fields for rebuilding `FastEpochInvGen` across transitions that preserve
 `BlockPoolRep fl.mp bp`, `fl.io.ownedSet`, and non-owned addresses below `s.frontier`. -/
@@ -166,10 +150,7 @@ theorem FastEpochInvGen.fixed_pool_core {slackCur : ℕ} {fl : FastEpochLayout}
     (hoi : ∀ addr ∈ fl.io.ownedSet, t.mem addr = s.mem addr)
     (hof : ∀ addr < s.frontier, ¬fl.OwnsFastAddr addr → t.mem addr = s.mem addr) :
     t.mem fl.metaBase = fl.N ∧
-    BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt t.mem ∧
-    BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp t.mem ∧
+    FastBktSeedRep fl θ_bkt t.mem ∧ FastFpSeedRep fl θ_fp t.mem ∧
     fl.sysL.StateInv bp slack t.mem ∧
     (∀ b < numBucketsWhp fl.N, bp.bktCount b ≤ capMaxWhp fl.N) ∧
     PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt)
@@ -177,10 +158,7 @@ theorem FastEpochInvGen.fixed_pool_core {slackCur : ℕ} {fl : FastEpochLayout}
   have hw : 0 < fl.w := hv.w_eq ▸ hv.io_valid.hw
   have hio := fl.io.congr_of_outside (hv.w_eq_io ▸ hw) hinv.bp_inv.2.2 hoi
   obtain ⟨_, _, _, _, _, _, _, _, _, hbkt_fr, hfp_fr⟩ := hv.hash_bounds
-  have hhdr_lt : fl.metaBase < s.frontier := by
-    dsimp only [FastEpochLayout.bktHashBase, offBktHash] at hbkt_fr
-    omega
-  refine ⟨(hof fl.metaBase hhdr_lt hv.not_ownsFast_hdr0).trans hinv.hdr_N,
+  refine ⟨(hof fl.metaBase (by wram_omega) hv.not_ownsFast_hdr0).trans hinv.hdr_N,
     hinv.seed_bkt.congr_on hw fun a h1 h2 =>
       hof a (lt_of_lt_of_le h2 hbkt_fr) (hv.not_ownsFast_seeds (by wram_omega) (by wram_omega)),
     hinv.seed_fp.congr_on hw fun a h1 h2 =>
