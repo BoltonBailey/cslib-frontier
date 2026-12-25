@@ -5944,6 +5944,15 @@ Frieda Granot and Jadranka Skorin-Kapov.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
 Cited as background context for convex-QP extensions of Tardos variable fixing in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
 
+<a id="grassikhovratovichschofnegger2023"></a>
+## grassikhovratovichschofnegger2023
+
+Lorenzo Grassi, Dmitry Khovratovich and Markus Schofnegger.
+"Poseidon2: A Faster Version of the Poseidon Hash Function."
+*Progress in Cryptology — AFRICACRYPT 2023*, Lecture Notes in Computer Science 14064, 177–203, Springer, 2023 (bibliography key `GrassiKhovratovichSchofnegger2023`; https://doi.org/10.1007/978-3-031-37679-5_8 ; IACR Cryptology ePrint Archive, Paper 2023/323, https://eprint.iacr.org/2023/323 ).
+Bibliographic metadata only; the primary PDF was not inspected locally so no internal section or theorem locators were verified firsthand (locator not verified).
+Cited in [Poseidon2.lean](../CslibFrontier/Crypto/Primitives/Hash/Poseidon2.lean) for the Poseidon2 permutation architecture on width `t = 4k` (external and internal round structure, the `4 × 4` matrix `M_4`, external linear layer `M_E`, internal linear layer `M_I`, and power S-box `x ↦ x^d`); the alternative Plonky3-style row-circulant block `applyM4Circ` is outside the paper's `M_4` definition, and the explicit inverse formulas, bijectivity proofs, and sponge lifting via [Bertoni et al.](#bertonidaemenpeetersvanassche2008) are original to the module.
+
 <a id="gray1978"></a>
 ## gray1978
 
