@@ -85,6 +85,8 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.BFV.eval_polyEvalCircuit_noise`: `polyEvalCircuit` evaluates to
   `hornerNoise d t q P (B 0) f.natDegree` under `noiseInterpretation`.
 * `Cslib.Crypto.RLWE.BFV.hornerNoise_mono`: `hornerNoise` is monotone in its degree argument.
+* `Cslib.Crypto.RLWE.BFV.bfvDigitExtract_zero`: zero-step `bfvDigitExtract` is the identity on
+  ciphertexts.
 * `Cslib.Crypto.RLWE.BFV.bfvDigitExtract_phase_and_noise_le`: phase invariant and noise bound (at
   most `bfvDigitExtractNoise`) for `bfvDigitExtract` on `((u : ZMod (p ^ (e + r))) • 1)`.
 * `Cslib.Crypto.RLWE.BFV.bfvDigitExtract_decrypt_eq`: decryption correctness of `bfvDigitExtract`
@@ -334,6 +336,11 @@ noncomputable def bfvDigitExtract (d q p e : ℕ) :
   | 0, _, _, ct => ct
   | r + 1, P, rlk, ct =>
       bfvDigitExtract d q p e r P rlk (bfvStripLowestDigit d q p (e + r) P rlk ct)
+
+/-- Zero-step BFV digit extraction is the identity on ciphertexts. -/
+@[simp] theorem bfvDigitExtract_zero (d q p e : ℕ) (P : LeveledParams q)
+    (rlk : KeySwitchKey d q P.ksLen) (ct : Ciphertext d q) :
+    bfvDigitExtract d q p e 0 P rlk ct = ct := by rfl
 
 /-- Computable worst-case `ℓ_∞` noise bound for `bfvDigitExtract`, obtained by composing
 `hornerNoise` at the degree bound `max 1 ((2 * (e + r + 1) - 1) * (p - 1))` across `r` steps. -/
