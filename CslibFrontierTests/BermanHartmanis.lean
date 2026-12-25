@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
+import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.GraphProblems
 import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.NatPadding
 import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.NumberSetProblems
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -21,6 +22,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 * Client use of the SAT-variant isomorphisms through transitivity.
 * Positive-number padding via `Paddable.of_nat` and client uses of the number and set
   isomorphisms.
+* Concrete runs of the graph padding, with the boundary case that explains the undeclared vertex,
+  and client use of the graph and cross-family isomorphisms.
 -/
 
 open Turing.MultiTapeTM Cslib.Complexity Cslib.Logic.PL
@@ -197,5 +200,32 @@ example : PolyTimeIsomorphic encHittingSet encNatSetList HittingSet ThreeExactCo
 /-- `HittingSet` and `ThreeExactCover` lie in `P` together. -/
 example : HittingSet ∈ P encHittingSet ↔ ThreeExactCover ∈ P encNatSetList :=
   (polyTimeIsomorphic_SAT_HittingSet.symm.trans polyTimeIsomorphic_SAT_ThreeExactCover).mem_P_iff
+
+/-! ### Concrete runs of the graph padding and clients of the isomorphisms -/
+
+/-- Padding a graph records `5` as a loop at the undeclared vertex `1 + 2 + 5`. -/
+example : (⟨[1, 2], [(1, 2)]⟩ : Graph).pad 5 = ⟨[1, 2], [(8, 8), (1, 2)]⟩ ∧
+    ((⟨[1, 2], [(1, 2)]⟩ : Graph).pad 5).unpad = 5 := by
+  decide
+
+/-- A loop at the declared vertex `5` is a directed Hamiltonian cycle, so a directed padding must
+avoid the declared vertices. -/
+example : (⟨[5], [(5, 5)]⟩ : Graph) ∈ DirHamCycle :=
+  ⟨[5], by simp, by simp, by simp, by simp⟩
+
+/-- `Graph.pad` does avoid them: recording `5` creates no directed Hamiltonian cycle. -/
+example : (⟨[5], []⟩ : Graph).pad 5 ∉ DirHamCycle := by
+  rintro ⟨p, -, hp, hne, hch⟩
+  obtain ⟨a, l, rfl⟩ := List.exists_cons_of_ne_nil hne
+  have ha : a = 5 := by simpa using hp a
+  cases l <;> simp [ha, Graph.pad] at hch
+
+/-- `Clique` and `SubsetSum` are polynomial-time isomorphic, through `SAT`. -/
+example : PolyTimeIsomorphic encCliqueInstance encSubsetSum Clique SubsetSum :=
+  polyTimeIsomorphic_SAT_Clique.symm.trans polyTimeIsomorphic_SAT_SubsetSum
+
+/-- `HamCycle` and `ThreeExactCover` are in `P` together, from the isomorphisms. -/
+example : HamCycle ∈ P encGraph ↔ ThreeExactCover ∈ P encNatSetList :=
+  (polyTimeIsomorphic_SAT_HamCycle.symm.trans polyTimeIsomorphic_SAT_ThreeExactCover).mem_P_iff
 
 end CslibFrontierTests.BermanHartmanis
