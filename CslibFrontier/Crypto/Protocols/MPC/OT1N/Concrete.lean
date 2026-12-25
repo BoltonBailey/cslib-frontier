@@ -87,9 +87,8 @@ for the Brassard–Crépeau–Robert 1-out-of-`(k + 2)` OT reduction `bcrOT1NPro
   (not necessarily efficiently samplable) `setup : ℕ → PMF F.Desc` — not uniform
   `ProtocolFamily.SemiHonestSecure` or `SemiHonestWithin` (tracked under `#1212`, `#5293`, and
   `#11047`). Existential glue constants `(kGlue, sGlue, c, dGlue)` are independent of
-  `(nSec, B, D)` and round `j` (and by `exists_withinControlProfile_roundEnvToDDHDistinguisher`
-  also of `setup` and `εDDH`), though non-uniform in `k` (via `ComputableInPolyTime.of_finite`),
-  dependent on `(F, k, I, x)`, and quantified after `(setup, εDDH, hDDH)`.
+  `(setup, εDDH, nSec, B, D)` and round `j` and quantified ahead of `(setup, εDDH, hDDH)`, though
+  non-uniform in `k` (via `ComputableInPolyTime.of_finite`) and dependent on `(F, k, I, x)`.
 
 ## Main definitions
 
@@ -449,28 +448,32 @@ private theorem bcrOT1NDDHProb_nonReceiver_le (F : PrimeOrderGroupFamily)
   simp only [h1, ↓reduceIte] at hbound
   exact hbound
 
-/-- **Finite-control concrete DDH transfer for `bcrOT1NDDHProbProtocol`**: lifts any
-`WithinDDHControl F` bound `εDDH` to `WithinOT1NDDHControl F k I` across all four coalitions
-`I ∈ {∅, {0}, {1}, Finset.univ}` with zero constructed-reduction premises. -/
-theorem bcrOT1NDDHProb_of_ddhControlWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {εDDH : ℕ → ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      F.WithinDDHControl εDDH)
+/-- Fixed-`k`, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step toward
+`#1212`, `#5293`, and `#11047` (falling short of `ProtocolFamily.SemiHonestWithin`, which remains
+open): yields `(setup, εDDH)`-independent reduction constants `(kGlue, sGlue, c, dGlue)` (depending
+opaquely on `(F, k, I, x)` via `otBoolStepsPolyTime_of_finite`) lifting any `F.WithinDDHControl`
+bound `εDDH` to `WithinOT1NDDHControl F k I` across all four static coalitions
+`I ∈ {∅, {0}, {1}, Finset.univ}` with uncertified `noncomputable` simulator `bcrOT1NDDHProbSim` and
+zero constructed-reduction premises. -/
+theorem bcrOT1NDDHProb_of_ddhControlWithin {F : PrimeOrderGroupFamily}
     (k : ℕ) (I : Finset (Fin 2))
     {x : ℕ → F.Desc → (i : Fin 2) → (ot1NSpec (k + 2) Bool).Query () i}
     (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
       (encProd encUnary F.encDesc) (encDPi (bcrOT1NInEnc k))) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup I (fun nSec d => bcrOT1NDDHProbSim F nSec d k I)
-          (fun _ => ot1NFunctionality (k + 2) Bool) x)
-        (gmwSetupRealGame setup (fun nSec d => bcrOT1NDDHProbProtocol F nSec d k)
-          (fun _ => noOracleWorld) I x)
-        (WithinOT1NDDHControl F k I)
-        (fun nSec B => bcrOT1NDDHConcreteBound I k εDDH nSec
-          (samplePrepareControlProfile kGlue sGlue c dGlue B)) := by
+      ∀ {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          F.WithinDDHControl εDDH →
+        Game.IndistinguishableWithin
+          (gmwSetupIdealGame setup I (fun nSec d => bcrOT1NDDHProbSim F nSec d k I)
+            (fun _ => ot1NFunctionality (k + 2) Bool) x)
+          (gmwSetupRealGame setup (fun nSec d => bcrOT1NDDHProbProtocol F nSec d k)
+            (fun _ => noOracleWorld) I x)
+          (WithinOT1NDDHControl F k I)
+          (fun nSec B => bcrOT1NDDHConcreteBound I k εDDH nSec
+            (samplePrepareControlProfile kGlue sGlue c dGlue B)) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hbase⟩ :=
-    gmwDDHOTProb_compose_of_ddhControlWithin hDDH (bcrOT1NProtocol k Bool) (bcrOT1NInEnc k)
+    gmwDDHOTProb_compose_of_ddhControlWithin (bcrOT1NProtocol k Bool) (bcrOT1NInEnc k)
       (bcrOT1NCoinsEnc k) (bcrOT1NOutEnc k) (bcrOT1NOuterMsgEnc k)
       (isPPTOn_bcrSampleCoins k)
       (otBoolStepsPolyTime_of_finite _ (bcrOT1NOutEnc k) (bcrOT1NOuterMsgEnc k)
@@ -479,12 +482,12 @@ theorem bcrOT1NDDHProb_of_ddhControlWithin {F : PrimeOrderGroupFamily} {setup : 
       (fun d => composeSim (bcrOT1NProtocol k Bool) (bcrOT1NSim k Bool I)
         fun _ => bitOTOfGroupOTSim (F.generator d))
       hx (fun nSec d => bcrOT1N_bitOT_ideal_eq_real F k I d (x nSec d))
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun nSec B D hD => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {setup} {εDDH} hDDH nSec B D hD => ?_⟩
   by_cases h1 : I = {1}
   · subst h1
     simpa [bcrOT1NDDHConcreteBound, bcrOT1NDDHProbProtocol, bcrOT1NDDHProbSim,
       receiverOracleRounds_seqBatchOTSchedule_one, senderOracleRounds_seqBatchOTSchedule_one,
-      mul_div_assoc] using hbase nSec B D hD
+      mul_div_assoc] using hbase hDDH nSec B D hD
   · change setupSemiHonestAdvantage (setup nSec) (fun d => bcrOT1NDDHProbProtocol F nSec d k)
       (fun _ => noOracleWorld) (fun _ => ot1NFunctionality (k + 2) Bool) I
       (fun d => bcrOT1NDDHProbSim F nSec d k I) (x nSec) (D nSec) ≤ _

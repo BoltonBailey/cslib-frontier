@@ -22,9 +22,39 @@ import CslibFrontier.Tactic.Negligible
 /-!
 # Concrete Security Bounds, Finite-Control DDH Transfers, and Separations for GMW
 
-Packages all four modules under `CslibFrontier.Crypto.Protocols.MPC.GMW` into concrete
-`Game.IndistinguishableWithin` bounds, finite-control DDH transfers without caller-supplied
-reduction premises, asymptotic recovery theorems, and sharp parameter/assumption separations:
+Packages all four modules under `CslibFrontier.Crypto.Protocols.MPC.GMW` into fixed-circuit,
+static semi-honest concrete `Game.IndistinguishableWithin` step bounds, finite-control DDH
+transfers without caller-supplied reduction premises, asymptotic recovery corollaries, and sharp
+parameter/assumption separations toward `#1212` and `#5293`:
+
+## Scope and gaps
+
+* **Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator steps toward `#1212` and
+  `#5293`:** All positive privacy theorems in Sections 1-4 are static semi-honest step bounds on
+  bespoke `composeOuterIdealGame` / `composeOuterRealGame` (Sections 1-3) and `gmwSetupIdealGame` /
+  `gmwSetupRealGame` (Section 4) for a fixed circuit `C`, fixed static coalition `I`, and
+  deterministic input family `x`, rather than uniform circuit-family
+  `ProtocolFamily.SemiHonestWithin` or `ProtocolFamily.SemiHonestSecure` against a stateful
+  randomized PPT `Environment` (both objectives remain open). Every coalition simulator
+  (`gmwOT12Sim`, `gmwOT12RandomizedSim`, `gmwGroupOTSim`, `gmwGroupOTRandomizedSim`, `gmwDDHOTSim`,
+  `gmwDDHOTRandomizedSim`, `gmwRabinOTSim`, `gmwRabinOTRandomizedSim`, `gmwDDHOTProbSim`, and
+  `gmwDDHOTProbRandomizedSim`) is an explicit `noncomputable` `ProbComp` simulator with no
+  `IsPPTOn` or `ControlTime.WithinControlProfile` efficiency certificate.
+* **Hoisted `(setup, εDDH)`-independent overheads with opaque `of_finite` dependence on
+  `(F, m, n, k, C, I, x)`:** In `gmwDDHOTProb_compose_of_ddhControlWithin`,
+  `gmwDDHOTProb_of_ddhControlWithin`, and `gmwDDHOTProbRandomized_of_ddhControlWithin`, the
+  reduction glue constants `(kGlue, sGlue, c, dGlue)` are quantified ahead of `setup`, `εDDH`, and
+  `hDDH` (as well as `(nSec, B, D)` and challenged round `j`), matching
+  `exists_withinControlProfile_roundEnvToDDHDistinguisher`. In the GMW instantiations they still
+  depend opaquely on `(F, m, n, k, C, I, x)` (and `coins`) without a `poly(m, n, |C|)` bound,
+  because the imported coin-sampling and step witnesses (`isPPTOn_gmwOT12SampleCoins`,
+  `isPPTOn_gmwOT12RandomizedSampleCoins`, `otBoolStepsPolyTime_gmwOT12`, and
+  `otBoolStepsPolyTime_gmwOT12Randomized` in `GMW.ProbDDH`) rely on
+  `ComputableInPolyTime.of_finite` and `otBoolStepsPolyTime_of_finite` over finite per-instance
+  domains. Replacing `of_finite` with uniform circuit-family PPT witnesses and certifying the
+  simulators remain open under `#1212` and `#5293`.
+
+## Summary of sections
 
 1. **OT-hybrid and group-OT GMW (`GMW.OTBridge`):**
    * `gmwOT12_indistinguishableWithin`, `gmwOT12Randomized_indistinguishableWithin`,
@@ -60,13 +90,14 @@ reduction premises, asymptotic recovery theorems, and sharp parameter/assumption
      `(kGlue, sGlue, c, d)` into `PrimeOrderGroupFamily.WithinDDHControl` via the optionless
      sampler `ddhOTProbRoundGuessSampler` (`ControlTime.samplePrepareControlProfile`).
    * `gmwDDHOTProb_compose_of_ddhControlWithin`, `gmwDDHOTProb_of_ddhControlWithin`, and
-     `gmwDDHOTProbRandomized_of_ddhControlWithin`: finite-control concrete DDH-GMW security bounds
-     assuming only `Game.IndistinguishableWithin ... F.WithinDDHControl εDDH` (no caller-supplied
-     reduction wrapper).
+     `gmwDDHOTProbRandomized_of_ddhControlWithin`: static semi-honest fixed-circuit finite-control
+     DDH transfer steps toward `#1212` and `#5293` (with `(kGlue, sGlue, c, dGlue)` hoisted ahead
+     of `(setup, εDDH, hDDH)`, `of_finite`-backed per-instance overheads, and uncertified
+     `ProbComp` simulators).
    * `gmwDDHOTProb_negligible_of_controlWithin`,
       `gmwDDHOTProbRandomized_negligible_of_controlWithin`:
-     asymptotic recovery of `Negligible` security for uniform strict-PPT distinguishers from the
-     finite-control DDH hypothesis.
+     fixed-circuit static semi-honest asymptotic recovery steps toward `#1212` and `#5293` for
+     uniform strict-PPT distinguishers from the finite-control DDH hypothesis.
    * `gmwDDHOTProb_sender_indistinguishableWithin`, `gmwDDHOTProb_empty_indistinguishableWithin`:
      unconditional statistical (`(senderOracleRounds I _).card * (2 / 2 ^ nSec)`) and `0`-error
      concrete bounds when `receiverOracleRounds = ∅` or `I = ∅`.
@@ -86,8 +117,10 @@ open scoped NNReal
 
 /-! ### 1. OT-Hybrid and Group-OT GMW (`OTBridge`) -/
 
-/-- Exact `0`-error concrete semi-honest security of deterministic `gmwOT12Protocol` in
-`otWorld Bool` against arbitrary resources and distinguisher classes. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwOT12Sim` is `noncomputable`
+with no `IsPPTOn` certificate): exact `0`-error concrete privacy of deterministic
+`gmwOT12Protocol` in `otWorld Bool` against arbitrary resources and distinguisher classes. -/
 theorem gmwOT12_indistinguishableWithin {Resource : Type*}
     (m n k : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n) (m * k))
     (I : Finset (Fin m)) (x : ℕ → (i : Fin m) → BitString n)
@@ -105,8 +138,11 @@ theorem gmwOT12_indistinguishableWithin {Resource : Type*}
       Within (fun _ _ => 0) := fun ℓ _ D _ =>
   ((perfectSemiHonestPrivate_gmwOT12 m n k C).semiHonestAdvantage_eq_zero I (x ℓ) (D ℓ)).le
 
-/-- Exact `0`-error concrete semi-honest security of randomized `gmwOT12RandomizedProtocol` in
-`otWorld Bool` for every proper static coalition `I ≠ Finset.univ`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwOT12RandomizedSim` is
+`noncomputable` with no `IsPPTOn` certificate): exact `0`-error concrete privacy of randomized
+`gmwOT12RandomizedProtocol` in `otWorld Bool` for every proper static coalition
+`I ≠ Finset.univ`. -/
 theorem gmwOT12Randomized_indistinguishableWithin {Resource : Type*}
     (m coins n k : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n + coins) (m * k))
     {I : Finset (Fin m)} (hI : I ≠ Finset.univ) (x : ℕ → (i : Fin m) → BitString n)
@@ -130,8 +166,10 @@ theorem gmwOT12Randomized_indistinguishableWithin {Resource : Type*}
   rw [semiHonestAdvantage, ProbComp.eval_bind,
     perfectSemiHonestPrivateProper_gmwOT12Randomized m coins n k C I hI (x ℓ), Game.advantage_self]
 
-/-- Exact `0`-error concrete semi-honest security of deterministic `gmwGroupOTProtocol g` in
-`otWorld G` whenever `g ≠ 0`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwGroupOTSim` is
+`noncomputable` with no `IsPPTOn` certificate): exact `0`-error concrete privacy of deterministic
+`gmwGroupOTProtocol g` in `otWorld G` whenever `g ≠ 0`. -/
 theorem gmwGroupOT_indistinguishableWithin {Resource : Type*}
     {G : Type} [Zero G] [DecidableEq G] {g : G} (hg : g ≠ 0)
     (m n k : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n) (m * k))
@@ -151,8 +189,10 @@ theorem gmwGroupOT_indistinguishableWithin {Resource : Type*}
       Within (fun _ _ => 0) := fun ℓ _ D _ =>
   ((perfectSemiHonestPrivate_gmwGroupOT hg m n k C).semiHonestAdvantage_eq_zero I (x ℓ) (D ℓ)).le
 
-/-- Exact `0`-error concrete semi-honest security of randomized `gmwGroupOTRandomizedProtocol g` in
-`otWorld G` whenever `g ≠ 0` and `I ≠ Finset.univ`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwGroupOTRandomizedSim` is
+`noncomputable` with no `IsPPTOn` certificate): exact `0`-error concrete privacy of randomized
+`gmwGroupOTRandomizedProtocol g` in `otWorld G` whenever `g ≠ 0` and `I ≠ Finset.univ`. -/
 theorem gmwGroupOTRandomized_indistinguishableWithin {Resource : Type*}
     {G : Type} [Zero G] [DecidableEq G] {g : G} (hg : g ≠ 0)
     (m coins n k : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n + coins) (m * k))
@@ -269,8 +309,10 @@ theorem not_bitOTOfGroupOT_zero_indistinguishableWithin {Resource : Type*}
 
 /-! ### 2. Fixed-Group Deterministic-Coin DDH-GMW (`FixedDDH`) -/
 
-/-- Exact `0`-error concrete semi-honest security of deterministic `gmwDDHOTProtocol` in
-`noOracleWorld` whenever `g ≠ 0` and the coalition contains no OT receiver round
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwDDHOTSim` is `noncomputable`
+with no `IsPPTOn` certificate): exact `0`-error concrete privacy of deterministic `gmwDDHOTProtocol`
+in `noOracleWorld` whenever `g ≠ 0` and the static coalition contains no OT receiver round
 (`receiverOracleRounds I (gmwOT12Schedule m n k C) = ∅`). -/
 theorem gmwDDHOT_emptyReceiver_indistinguishableWithin {Resource : Type*}
     {G : Type} [AddCommGroup G] [DecidableEq G] {g : G} (hg : g ≠ 0)
@@ -310,9 +352,11 @@ theorem gmwDDHOT_emptyReceiver_indistinguishableWithin {Resource : Type*}
     (gmwGroupOTProtocol g m n k C) (Functionality.ofDeterministic (circuitFunctionality m n k C))
     (gmwGroupOTSim g m n k C) I (x ℓ) hpriv hrecv' (D ℓ)]
 
-/-- Exact `0`-error concrete semi-honest security of randomized `gmwDDHOTRandomizedProtocol` in
-`noOracleWorld` whenever `g ≠ 0`, `I ≠ Finset.univ`, and the coalition contains no OT receiver
-round. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwDDHOTRandomizedSim` is
+`noncomputable` with no `IsPPTOn` certificate): exact `0`-error concrete privacy of randomized
+`gmwDDHOTRandomizedProtocol` in `noOracleWorld` whenever `g ≠ 0`, `I ≠ Finset.univ`, and the static
+coalition contains no OT receiver round. -/
 theorem gmwDDHOTRandomized_emptyReceiver_indistinguishableWithin {Resource : Type*}
     {G : Type} [AddCommGroup G] [DecidableEq G] {g : G} (hg : g ≠ 0)
     (q : ℕ) [NeZero q] [Module (ZMod q) G] (m coins n k : ℕ) [NeZero m]
@@ -361,10 +405,13 @@ theorem gmwDDHOTRandomized_emptyReceiver_indistinguishableWithin {Resource : Typ
 
 /-! ### 3. Fixed-Circuit Statistical GMW over Rabin OT (`RabinOT`) -/
 
-/-- **Concrete statistical semi-honest `Game.IndistinguishableWithin` bound for deterministic
-Rabin-OT GMW (`gmwRabinOTProtocol`):** parameterized by repetition parameter `k`, achieving error
-`(gmwOT12Schedule m n out C).oracleRounds * Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6))` against
-arbitrary resource predicates and unbounded distinguishers. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest
+statistical step toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwRabinOTSim`
+is `noncomputable` with no `IsPPTOn` certificate): concrete `Game.IndistinguishableWithin` bound for
+deterministic Rabin-OT GMW (`gmwRabinOTProtocol`) parameterized by repetition parameter `k`,
+achieving error
+`(gmwOT12Schedule m n out C).oracleRounds * Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6))`
+against arbitrary resource predicates and unbounded distinguishers. -/
 theorem gmwRabinOT_indistinguishableWithin {Resource : Type*}
     (m n out : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n) (m * out))
     (I : Finset (Fin m)) (x : ℕ → (i : Fin m) → BitString n)
@@ -390,9 +437,11 @@ theorem gmwRabinOT_indistinguishableWithin {Resource : Type*}
     Real.coe_toNNReal _ (by positivity : 0 ≤ 2 * Real.exp (-(k : ℝ) / 6)), NNReal.coe_natCast]
   exact semiHonestAdvantage_gmwRabinOT_le m n out k C I (x k) (D k)
 
-/-- **Concrete statistical semi-honest `Game.IndistinguishableWithin` bound for randomized
-Rabin-OT GMW (`gmwRabinOTRandomizedProtocol`):** parameterized by `k` for every proper static
-coalition `I ≠ Finset.univ`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest
+statistical step toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`;
+`gmwRabinOTRandomizedSim` is `noncomputable` with no `IsPPTOn` certificate): concrete
+`Game.IndistinguishableWithin` bound for randomized Rabin-OT GMW (`gmwRabinOTRandomizedProtocol`)
+parameterized by `k` for every proper static coalition `I ≠ Finset.univ`. -/
 theorem gmwRabinOTRandomized_indistinguishableWithin {Resource : Type*}
     (m coins n out : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n + coins) (m * out))
     {I : Finset (Fin m)} (hI : I ≠ Finset.univ) (x : ℕ → (i : Fin m) → BitString n)
@@ -567,15 +616,16 @@ theorem exists_withinControlProfile_roundEnvToDDHDistinguisher
     (le_trans (Finset.le_sup hu) (le_max_right 1 _))
     (le_trans (Finset.le_sup hu) (le_max_right 1 _)) hround
 
-/-- **Finite-control concrete DDH transfer for composed `otSpec Bool` protocols (`ProbDDH`):**
-assuming only `hDDH : Game.IndistinguishableWithin ... F.WithinDDHControl εDDH` (with no
-caller-supplied reduction-control premise), derives concrete `Game.IndistinguishableWithin` security
-against `WithinGMWControl` distinguishers for `(Q.compose bitOTOfGroupOT).compose ddhOTProb`. -/
+/-- Fixed-protocol, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (falling short of `ProtocolFamily.SemiHonestWithin`, which remains open):
+for any fixed `otSpec Bool` protocol `Q`, static coalition `I`, and deterministic
+`ComputableInPolyTime` input family `x`, there exist `(setup, εDDH)`-independent reduction constants
+`(kGlue, sGlue, c, dGlue)` (depending opaquely on `(F, Q, encIn, encCoins₀, encOut, encMsg, I, x)`)
+transferring any `F.WithinDDHControl` DDH bound `εDDH` to concrete `Game.IndistinguishableWithin`
+privacy on `gmwSetupIdealGame` / `gmwSetupRealGame` against `WithinGMWControl` distinguishers for
+`(Q.compose bitOTOfGroupOT).compose ddhOTProb`, with uncertified simulator `composeSim`. -/
 theorem gmwDDHOTProb_compose_of_ddhControlWithin
-    {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      F.WithinDDHControl εDDH)
+    {F : PrimeOrderGroupFamily}
     {m : ℕ} {sc₀ : Schedule m (otSpec Bool)} {In Coins₀ Out : Fin m → Type}
     (Q : Protocol m (otSpec Bool) sc₀ In Coins₀ Out)
     (encIn : (i : Fin m) → In i ↪ List Bool)
@@ -596,26 +646,29 @@ theorem gmwDDHOTProb_compose_of_ddhControlWithin
       (Q.compose fun _ => bitOTOfGroupOT (F.generator d)).realJoint (otWorld (F.Carrier d)) I
         (x nSec d)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup I
-          (fun nSec d => composeSim (Q.compose fun _ => bitOTOfGroupOT (F.generator d)) (S₁ d)
-            (fun _ => F.ddhOTProbSimAll nSec d))
-          (fun _ => f) x)
-        (gmwSetupRealGame setup
-          (fun nSec d => (Q.compose fun _ => bitOTOfGroupOT (F.generator d)).compose
-            fun _ => F.ddhOTProbProtocol nSec d)
-          (fun _ => noOracleWorld) I x)
-        (WithinGMWControl F encIn encCoins₀ encOut encMsg I)
-        (fun nSec B =>
-          ((receiverOracleRounds I sc₀).card : ℝ≥0) *
-            εDDH nSec (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
-          (((senderOracleRounds I sc₀).card * 2 +
-              (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) /
-            2 ^ nSec) := by
+      ∀ {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          F.WithinDDHControl εDDH →
+        Game.IndistinguishableWithin
+          (gmwSetupIdealGame setup I
+            (fun nSec d => composeSim (Q.compose fun _ => bitOTOfGroupOT (F.generator d)) (S₁ d)
+              (fun _ => F.ddhOTProbSimAll nSec d))
+            (fun _ => f) x)
+          (gmwSetupRealGame setup
+            (fun nSec d => (Q.compose fun _ => bitOTOfGroupOT (F.generator d)).compose
+              fun _ => F.ddhOTProbProtocol nSec d)
+            (fun _ => noOracleWorld) I x)
+          (WithinGMWControl F encIn encCoins₀ encOut encMsg I)
+          (fun nSec B =>
+            ((receiverOracleRounds I sc₀).card : ℝ≥0) *
+              εDDH nSec (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
+            (((senderOracleRounds I sc₀).card * 2 +
+                (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) /
+              2 ^ nSec) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     exists_withinControlProfile_roundEnvToDDHDistinguisher F Q encIn encCoins₀ encOut encMsg
       hcoins hsteps I hx
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun nSec B D hD => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {setup} {εDDH} hDDH nSec B D hD => ?_⟩
   change setupSemiHonestAdvantage (setup nSec)
     (fun d => (Q.compose fun _ => bitOTOfGroupOT (F.generator d)).compose
       fun _ => F.ddhOTProbProtocol nSec d)
@@ -645,32 +698,38 @@ theorem gmwDDHOTProb_compose_of_ddhControlWithin
   ring_nf
   rfl
 
-/-- **Finite-control concrete DDH security for deterministic plain-model fair-coin DDH-GMW**
-(`gmwDDHOTProbProtocol`) under `WithinDDHControl`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (falling short of `ProtocolFamily.SemiHonestWithin`, which remains open):
+for fixed `(F, m, n, k, C, I, x)`, yields `(setup, εDDH)`-independent reduction constants
+`(kGlue, sGlue, c, dGlue)` transferring any `F.WithinDDHControl` DDH bound `εDDH` to concrete
+`Game.IndistinguishableWithin` privacy on `gmwSetupIdealGame` / `gmwSetupRealGame` for deterministic
+plain-model fair-coin DDH-GMW (`gmwDDHOTProbProtocol`), with uncertified `noncomputable` simulator
+`gmwDDHOTProbSim` and opaque per-`(F, m, n, k, C, I, x)` overheads backed by
+`ComputableInPolyTime.of_finite` and `otBoolStepsPolyTime_of_finite` (not `poly(m, n, |C|)`). -/
 theorem gmwDDHOTProb_of_ddhControlWithin
-    {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      F.WithinDDHControl εDDH)
+    {F : PrimeOrderGroupFamily}
     (m n k : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n) (m * k))
     (I : Finset (Fin m)) {x : (nSec : ℕ) → F.Desc → (i : Fin m) → BitString n}
     (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n)) :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup I (fun nSec d => gmwDDHOTProbSim F nSec d m n k C I)
-          (fun _ => Functionality.ofDeterministic (circuitFunctionality m n k C)) x)
-        (gmwSetupRealGame setup (fun nSec d => gmwDDHOTProbProtocol F nSec d m n k C)
-          (fun _ => noOracleWorld) I x)
-        (WithinGMWControl F (fun _ => encBitString n) (gmwOT12CoinsEnc m n k C)
-          (fun _ => encBitString k) (gmwOT12MessageEncodings m n k C) I)
-        (fun nSec B =>
-          ((receiverOracleRounds I (gmwOT12Schedule m n k C)).card : ℝ≥0) *
-            εDDH nSec (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
-          (((senderOracleRounds I (gmwOT12Schedule m n k C)).card * 2 +
-              (receiverOracleRounds I (gmwOT12Schedule m n k C)).card * 14 : ℕ) : ℝ≥0) /
-            2 ^ nSec) :=
-  gmwDDHOTProb_compose_of_ddhControlWithin hDDH (gmwOT12Protocol m n k C)
+      ∀ {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          F.WithinDDHControl εDDH →
+        Game.IndistinguishableWithin
+          (gmwSetupIdealGame setup I (fun nSec d => gmwDDHOTProbSim F nSec d m n k C I)
+            (fun _ => Functionality.ofDeterministic (circuitFunctionality m n k C)) x)
+          (gmwSetupRealGame setup (fun nSec d => gmwDDHOTProbProtocol F nSec d m n k C)
+            (fun _ => noOracleWorld) I x)
+          (WithinGMWControl F (fun _ => encBitString n) (gmwOT12CoinsEnc m n k C)
+            (fun _ => encBitString k) (gmwOT12MessageEncodings m n k C) I)
+          (fun nSec B =>
+            ((receiverOracleRounds I (gmwOT12Schedule m n k C)).card : ℝ≥0) *
+              εDDH nSec (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
+            (((senderOracleRounds I (gmwOT12Schedule m n k C)).card * 2 +
+                (receiverOracleRounds I (gmwOT12Schedule m n k C)).card * 14 : ℕ) : ℝ≥0) /
+              2 ^ nSec) :=
+  gmwDDHOTProb_compose_of_ddhControlWithin (gmwOT12Protocol m n k C)
     (fun _ => encBitString n) (gmwOT12CoinsEnc m n k C) (fun _ => encBitString k)
     (gmwOT12MessageEncodings m n k C) (isPPTOn_gmwOT12SampleCoins m n k C)
     (otBoolStepsPolyTime_gmwOT12 m n k C) (.ofDeterministic (circuitFunctionality m n k C)) I
@@ -678,14 +737,18 @@ theorem gmwDDHOTProb_of_ddhControlWithin
     (fun nSec d => perfectSemiHonestPrivate_gmwGroupOT (F.generator_ne_zero d) m n k C I
       (x nSec d))
 
-/-- **Finite-control concrete DDH security for randomized plain-model fair-coin DDH-GMW**
-(`gmwDDHOTProbRandomizedProtocol`) against any proper static coalition `I ≠ Finset.univ` under
-`WithinDDHControl`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (falling short of `ProtocolFamily.SemiHonestWithin`, which remains open):
+for fixed `(F, m, coins, n, k, C, I, x)` and proper static coalition `I ≠ Finset.univ`, yields
+`(setup, εDDH)`-independent reduction constants `(kGlue, sGlue, c, dGlue)` transferring any
+`F.WithinDDHControl` DDH bound `εDDH` to concrete `Game.IndistinguishableWithin` privacy on
+`gmwSetupIdealGame` / `gmwSetupRealGame` for randomized plain-model fair-coin DDH-GMW
+(`gmwDDHOTProbRandomizedProtocol`), with uncertified `noncomputable` simulator
+`gmwDDHOTProbRandomizedSim` and opaque per-`(F, m, coins, n, k, C, I, x)` overheads backed by
+`ComputableInPolyTime.of_finite` and `otBoolStepsPolyTime_of_finite`
+(not `poly(m, coins, n, |C|)`). -/
 theorem gmwDDHOTProbRandomized_of_ddhControlWithin
-    {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      F.WithinDDHControl εDDH)
+    {F : PrimeOrderGroupFamily}
     (m coins n k : ℕ) [NeZero m] (C : Circuit Boolean.signature (m * n + coins) (m * k))
     {I : Finset (Fin m)} (hI : I ≠ Finset.univ)
     {x : (nSec : ℕ) → F.Desc → (i : Fin m) → BitString n}
@@ -693,23 +756,26 @@ theorem gmwDDHOTProbRandomized_of_ddhControlWithin
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n)) :
     let sc₀ := gmwOT12Schedule m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup I
-          (fun nSec d => gmwDDHOTProbRandomizedSim F nSec d m coins n k C I)
-          (fun _ => randomizedCircuitFunctionality m coins n k C) x)
-        (gmwSetupRealGame setup
-          (fun nSec d => gmwDDHOTProbRandomizedProtocol F nSec d m coins n k C)
-          (fun _ => noOracleWorld) I x)
-        (WithinGMWControl F (fun _ => encBitString n) (gmwOT12RandomizedCoinsEnc m coins n k C)
-          (fun _ => encBitString k)
-          (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins))) I)
-        (fun nSec B =>
-          ((receiverOracleRounds I sc₀).card : ℝ≥0) *
-            εDDH nSec (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
-          (((senderOracleRounds I sc₀).card * 2 +
-              (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) /
-            2 ^ nSec) :=
-  gmwDDHOTProb_compose_of_ddhControlWithin hDDH (gmwOT12RandomizedProtocol m coins n k C)
+      ∀ {setup : ℕ → PMF F.Desc} {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          F.WithinDDHControl εDDH →
+        Game.IndistinguishableWithin
+          (gmwSetupIdealGame setup I
+            (fun nSec d => gmwDDHOTProbRandomizedSim F nSec d m coins n k C I)
+            (fun _ => randomizedCircuitFunctionality m coins n k C) x)
+          (gmwSetupRealGame setup
+            (fun nSec d => gmwDDHOTProbRandomizedProtocol F nSec d m coins n k C)
+            (fun _ => noOracleWorld) I x)
+          (WithinGMWControl F (fun _ => encBitString n) (gmwOT12RandomizedCoinsEnc m coins n k C)
+            (fun _ => encBitString k)
+            (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins))) I)
+          (fun nSec B =>
+            ((receiverOracleRounds I sc₀).card : ℝ≥0) *
+              εDDH nSec (ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B) +
+            (((senderOracleRounds I sc₀).card * 2 +
+                (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) /
+              2 ^ nSec) :=
+  gmwDDHOTProb_compose_of_ddhControlWithin (gmwOT12RandomizedProtocol m coins n k C)
     (fun _ => encBitString n) (gmwOT12RandomizedCoinsEnc m coins n k C)
     (fun _ => encBitString k)
     (gmwOT12MessageEncodings m (n + coins) k (C.comp (xorPreludeCircuit m n coins)))
@@ -720,8 +786,13 @@ theorem gmwDDHOTProbRandomized_of_ddhControlWithin
     (fun nSec d => perfectSemiHonestPrivateProper_gmwGroupOTRandomized (F.generator_ne_zero d)
       m coins n k C I hI (x nSec d))
 
-/-- **Asymptotic recovery for deterministic plain-model fair-coin DDH-GMW** from finite-control
-concrete `WithinDDHControl` DDH bounds negligible on every polynomially bounded `ControlProfile`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest
+asymptotic step toward `#1212` and `#5293` (falling short of `ProtocolFamily.SemiHonestSecure`,
+which remains open): recovers `Negligible` setup-averaged semi-honest advantage for deterministic
+plain-model fair-coin DDH-GMW (`gmwDDHOTProbProtocol`, uncertified `noncomputable` simulator
+`gmwDDHOTProbSim`, `of_finite`-backed per-`(F, m, n, k, C, I, x)` reduction overheads) against
+uniform strict-PPT distinguishers from finite-control `WithinDDHControl` DDH bounds negligible on
+every polynomially bounded `ControlProfile`. -/
 theorem gmwDDHOTProb_negligible_of_controlWithin
     {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
@@ -755,7 +826,7 @@ theorem gmwDDHOTProb_negligible_of_controlWithin
         (fun _ => noOracleWorld) (fun _ => .ofDeterministic (circuitFunctionality m n k C)) I
         (fun d => gmwDDHOTProbSim F nSec d m n k C I) (x nSec) (D nSec) := by
   obtain ⟨kGlue, sGlue, c, dGlue, _, _, hind⟩ :=
-    gmwDDHOTProb_of_ddhControlWithin hDDH m n k C I hx
+    gmwDDHOTProb_of_ddhControlWithin m n k C I hx
   obtain ⟨b, hb, hw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hD
   have hDDH' : Negligible fun nSec =>
       ((receiverOracleRounds I (gmwOT12Schedule m n k C)).card : ℝ≥0) *
@@ -770,11 +841,17 @@ theorem gmwDDHOTProb_negligible_of_controlWithin
       (((senderOracleRounds I (gmwOT12Schedule m n k C)).card * 2 +
           (receiverOracleRounds I (gmwOT12Schedule m n k C)).card * 14 : ℕ) : ℝ≥0) /
         2 ^ nSec := fun nSec =>
-    hind nSec b D (hw nSec)
+    hind hDDH nSec b D (hw nSec)
   negligible using hle
 
-/-- **Asymptotic recovery for randomized plain-model fair-coin DDH-GMW** from finite-control
-concrete `WithinDDHControl` DDH bounds negligible on every polynomially bounded `ControlProfile`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest
+asymptotic step toward `#1212` and `#5293` (falling short of `ProtocolFamily.SemiHonestSecure`,
+which remains open): for proper static coalition `I ≠ Finset.univ`, recovers `Negligible`
+setup-averaged semi-honest advantage for randomized plain-model fair-coin DDH-GMW
+(`gmwDDHOTProbRandomizedProtocol`, uncertified `noncomputable` simulator
+`gmwDDHOTProbRandomizedSim`, `of_finite`-backed per-`(F, m, coins, n, k, C, I, x)` reduction
+overheads) against uniform strict-PPT distinguishers from finite-control `WithinDDHControl` DDH
+bounds negligible on every polynomially bounded `ControlProfile`. -/
 theorem gmwDDHOTProbRandomized_negligible_of_controlWithin
     {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
@@ -820,7 +897,7 @@ theorem gmwDDHOTProbRandomized_negligible_of_controlWithin
         (fun d => gmwDDHOTProbRandomizedSim F nSec d m coins n k C I) (x nSec) (D nSec) := by
   let sc₀ := gmwOT12Schedule m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
   obtain ⟨kGlue, sGlue, c, dGlue, _, _, hind⟩ :=
-    gmwDDHOTProbRandomized_of_ddhControlWithin hDDH m coins n k C hI hx
+    gmwDDHOTProbRandomized_of_ddhControlWithin m coins n k C hI hx
   obtain ⟨b, hb, hw⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hD
   have hDDH' : Negligible fun nSec =>
       ((receiverOracleRounds I sc₀).card : ℝ≥0) *
@@ -835,12 +912,15 @@ theorem gmwDDHOTProbRandomized_negligible_of_controlWithin
       (((senderOracleRounds I sc₀).card * 2 +
           (receiverOracleRounds I sc₀).card * 14 : ℕ) : ℝ≥0) /
         2 ^ nSec := fun nSec =>
-    hind nSec b D (hw nSec)
+    hind hDDH nSec b D (hw nSec)
   negligible using hle
 
-/-- **Unconditional concrete statistical security without DDH** when `I` contains no OT receiver
-round (`receiverOracleRounds I (gmwOT12Schedule m n k C) = ∅`): every distinguisher (regardless
-of resources) has advantage at most `(senderOracleRounds I _).card * (2 / 2 ^ nSec)`. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest
+statistical step toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`;
+`gmwDDHOTProbSim` is `noncomputable` with no `IsPPTOn` certificate): unconditional concrete bound
+without DDH when static coalition `I` contains no OT receiver round
+(`receiverOracleRounds I (gmwOT12Schedule m n k C) = ∅`), bounding every distinguisher (regardless
+of resources) by `(senderOracleRounds I _).card * (2 / 2 ^ nSec)`. -/
 theorem gmwDDHOTProb_sender_indistinguishableWithin {Resource : Type*}
     (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (m n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n) (m * k)) (I : Finset (Fin m))
@@ -870,9 +950,11 @@ theorem gmwDDHOTProb_sender_indistinguishableWithin {Resource : Type*}
   exact advantage_gmwDDHOTProb_of_receiverRounds_empty F (setup nSec) nSec m n k C I hrecv
     (x nSec) (D nSec)
 
-/-- **Unconditional `0`-error empty-coalition (`∅`) concrete security** for deterministic
-plain-model fair-coin DDH-GMW (`gmwDDHOTProbProtocol`) against arbitrary resources and
-distinguishers. -/
+/-- Fixed-circuit, deterministic-input, uncertified-`ProbComp`-simulator static semi-honest step
+toward `#1212` and `#5293` (not `ProtocolFamily.SemiHonestWithin`; `gmwDDHOTProbSim` is
+`noncomputable` with no `IsPPTOn` certificate): unconditional `0`-error empty-coalition (`∅`)
+concrete privacy for deterministic plain-model fair-coin DDH-GMW (`gmwDDHOTProbProtocol`) against
+arbitrary resources and distinguishers. -/
 theorem gmwDDHOTProb_empty_indistinguishableWithin {Resource : Type*}
     (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (m n k : ℕ) [NeZero m]
     (C : Circuit Boolean.signature (m * n) (m * k))

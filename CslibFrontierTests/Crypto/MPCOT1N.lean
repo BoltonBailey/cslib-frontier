@@ -325,14 +325,17 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (hneg : ∀ b : Probability.ControlTime.ControlProfile,
       PolynomiallyBounded b.profile → Negligible fun n => εDDH n b) :
     (∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.IndistinguishableWithin
-        (gmwSetupIdealGame setup {1} (fun nSec d => bcrOT1NDDHProbSim F nSec d 2 {1})
-          (fun _ => ot1NFunctionality 4 Bool) (fun _ _ => bcrZeroGenInput 2))
-        (gmwSetupRealGame setup (fun nSec d => bcrOT1NDDHProbProtocol F nSec d 2)
-          (fun _ => noOracleWorld) {1} (fun _ _ => bcrZeroGenInput 2))
-        (WithinOT1NDDHControl F 2 {1})
-        (fun nSec B => bcrOT1NDDHConcreteBound {1} 2 εDDH nSec
-          (Probability.ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B))) ∧
+      ∀ {setup' : ℕ → PMF F.Desc} {εDDH' : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (F.ddhRealGame setup') (F.ddhRandomGame setup')
+          F.WithinDDHControl εDDH' →
+        Game.IndistinguishableWithin
+          (gmwSetupIdealGame setup' {1} (fun nSec d => bcrOT1NDDHProbSim F nSec d 2 {1})
+            (fun _ => ot1NFunctionality 4 Bool) (fun _ _ => bcrZeroGenInput 2))
+          (gmwSetupRealGame setup' (fun nSec d => bcrOT1NDDHProbProtocol F nSec d 2)
+            (fun _ => noOracleWorld) {1} (fun _ _ => bcrZeroGenInput 2))
+          (WithinOT1NDDHControl F 2 {1})
+          (fun nSec B => bcrOT1NDDHConcreteBound {1} 2 εDDH' nSec
+            (Probability.ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B))) ∧
     (∃ b : Probability.ControlTime.ControlProfile, PolynomiallyBounded b.profile ∧
       ∀ nSec, WithinOT1NDDHControl F 2 {1} nSec b (fun _ _ r => pure (r.2 1))) ∧
     Negligible (fun nSec =>
@@ -378,10 +381,55 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
         {1})
       Turing.MultiTapeTM.encBool (fun y => pure (y.outputs 1)) := by
     realize_ppt
-  refine ⟨bcrOT1NDDHProb_of_ddhControlWithin hDDH 2 {1} hx,
+  refine ⟨bcrOT1NDDHProb_of_ddhControlWithin 2 {1} hx,
     Probability.ControlTime.exists_withinControlProfile_of_isPPTOn hD,
     bcrOT1NDDHProb_negligible_of_ddhControlWithin hDDH hneg 2 {1} hx hD,
     fun h => bcrOT1NDDHProb_negligible_of_ddh h 2 {1} hx hD⟩
+
+open scoped Classical in
+example (F : PrimeOrderGroupFamily) (k : ℕ) (hk : k ≤ 2) :
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (setup : ℕ → PMF F.Desc) (nSec : ℕ) (B : Probability.ControlTime.ControlProfile)
+          (δ : ℝ≥0),
+        7 ≤ nSec →
+        PolynomiallyBounded B.profile →
+        δ ≤ 1 / 6 →
+        let W := Probability.ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B
+        let εT : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 :=
+          fun n b =>
+            if n = nSec ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+                ∀ m, b.profile m ≤ W.profile m then δ else 1
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          F.WithinDDHControl εT →
+        let G₁ := gmwSetupIdealGame setup {1} (fun n d => bcrOT1NDDHProbSim F n d k {1})
+          (fun _ => ot1NFunctionality (k + 2) Bool) (fun _ _ => bcrZeroGenInput k)
+        let G₂ := gmwSetupRealGame setup (fun n d => bcrOT1NDDHProbProtocol F n d k)
+          (fun _ => noOracleWorld) {1} (fun _ _ => bcrZeroGenInput k)
+        PolynomiallyBounded W.profile ∧
+          ∀ D, WithinOT1NDDHControl F k {1} nSec B D →
+            Game.advantage (G₁ D nSec) (G₂ D nSec) < 1 := by
+  have hx : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ × F.Desc => bcrZeroGenInput k)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary F.encDesc)
+      (Turing.MultiTapeTM.encDPi (bcrOT1NInEnc k)) :=
+    Turing.MultiTapeTM.ComputableInPolyTime.const _
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hconc⟩ :=
+    bcrOT1NDDHProb_of_ddhControlWithin (F := F) k {1} (x := fun _ _ => bcrZeroGenInput k) hx
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, ?_⟩
+  intro setup nSec B δ hn hBp hδ W εT hDDH G₁ G₂
+  refine ⟨Probability.ControlTime.polynomiallyBounded_samplePrepareSteps hBp, fun D hw => ?_⟩
+  have hle := hconc hDDH nSec B D hw
+  have hε : εT nSec W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change Game.advantage _ _ ≤ bcrOT1NDDHConcreteBound {1} k εT nSec W at hle
+  simp only [bcrOT1NDDHConcreteBound, ↓reduceIte, hε] at hle
+  have hk3 : ((k + 1 : ℕ) : ℝ≥0) ≤ 3 := by exact_mod_cast Nat.succ_le_succ hk
+  have hpow : (14 : ℝ≥0) / 2 ^ nSec ≤ (14 : ℝ≥0) / 2 ^ 7 :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) (pow_le_pow_right₀ (by norm_num) hn)
+  have h1 : ((k + 1 : ℕ) : ℝ≥0) * δ ≤ 1 / 2 :=
+    (mul_le_mul hk3 hδ (by positivity) (by positivity)).trans_eq (by norm_num)
+  have h2 : ((k + 1 : ℕ) : ℝ≥0) * (14 / 2 ^ nSec) < 1 / 2 :=
+    (mul_le_mul hk3 hpow (by positivity) (by positivity)).trans_lt (by norm_num)
+  exact hle.trans_lt ((add_lt_add_of_le_of_lt h1 h2).trans_eq (by norm_num))
 
 example :
     ¬ ∃ (S : ℕ → CoalitionSimulator (seqBatchOTSchedule 2 Bool)

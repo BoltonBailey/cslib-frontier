@@ -452,9 +452,13 @@ example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     {x : (nSec : ℕ) → F.Desc → (i : Fin 2) → BitString 1}
     (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin 2 => encBitString 1)) : True := by
-  have _ := gmwDDHOTProb_of_ddhControlWithin hDDH 2 1 1 twoPartyAndCircuit ({1} : Finset (Fin 2)) hx
-  have _ := gmwDDHOTProbRandomized_of_ddhControlWithin hDDH 2 1 1 1 twoPartyMaskCircuit
-    (I := ({1} : Finset (Fin 2))) (by decide) hx
+  obtain ⟨_, _, _, _, _, _, hdet⟩ :=
+    gmwDDHOTProb_of_ddhControlWithin 2 1 1 twoPartyAndCircuit ({1} : Finset (Fin 2)) hx
+  have _ := hdet hDDH
+  obtain ⟨_, _, _, _, _, _, hrand⟩ :=
+    gmwDDHOTProbRandomized_of_ddhControlWithin 2 1 1 1 twoPartyMaskCircuit
+      (I := ({1} : Finset (Fin 2))) (by decide) hx
+  have _ := hrand hDDH
   have _ :=
     @gmwDDHOTProb_negligible_of_controlWithin F setup εDDH hDDH hneg 2 1 1 _ twoPartyAndCircuit
       ({1} : Finset (Fin 2)) x hx
@@ -483,6 +487,122 @@ example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     gmwDDHOTProb_empty_indistinguishableWithin F setup 2 1 1 twoPartyAndCircuit x
       (fun _ (_ : Unit) _ => True)
   trivial
+
+/-- Concrete `WithinGMWControl` inhabitant reading both parties' outputs and corrupted party `1`'s
+encoded view coins across `(nSec, d)`. -/
+example (F : PrimeOrderGroupFamily) :
+    let D : (nSec : ℕ) → (d : F.Desc) → _ → ProbComp Bool := fun _ d r =>
+      let vw := ddhOTComposedViewWords F (fun _ => encBitString 1)
+        (encUnitComposedCoins (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit))
+        (Schedule.OuterMessageEncodings.compose
+          (sc₂ := fun _ => seqBatchOTSchedule 1 (F.Carrier d)) (fun _ => ()) _
+          (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit))
+        1 (r.1 ⟨1, by decide⟩)
+      pure (xor (xor (r.2 0 0) (r.2 1 0)) (vw.coins.headD false))
+    ∃ B, PolynomiallyBounded B.profile ∧
+      ∀ nSec,
+        WithinGMWControl F (sc₀ := gmwOT12Schedule 2 1 1 twoPartyAndCircuit)
+          (fun _ => encBitString 1) (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit)
+          (fun _ => encBitString 1) (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit)
+          ({1} : Finset (Fin 2)) nSec B D := by
+  intro D
+  have hD : IsPPTOn (encBitOTDDHOTGuessInput F (fun _ => encBitString 1)
+      (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit) (fun _ => encBitString 1)
+      (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit) {1}) encBool
+      fun y => D y.secParam y.desc (y.views, y.outputs) :=
+    isPPTOn_xorOutputViewBit (F := F) (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit)
+      (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit) (bitOfView := fun w => w.coins.headD false)
+      (by realize_ppt)
+  exact ControlTime.exists_withinControlProfile_of_isPPTOn hD
+
+-- Positive hoisted-quantifier threshold-`ε` witness for `gmwDDHOTProb_of_ddhControlWithin` on
+-- `twoPartyAndCircuit` (`I = {1}`, `9` receiver-corrupted OT rounds, `0` sender-corrupted OT
+-- rounds): one `(setup, εDDH)`-independent overhead tuple `(kGlue, sGlue, c, dGlue)` extracted
+-- ahead of `(setup, nSec, B, δ)` yields a polynomially bounded wrapper profile `W` for every
+-- polynomially bounded `B`, and gating `εT` on `(k = nSec, b.tapes, b.states, b.profile)`
+-- (returning `1` outside `W`) derives `≤ 9 * δ + 126 / 2 ^ nSec < 1` whenever `8 ≤ nSec` and
+-- `δ ≤ 1 / 18`.
+open scoped Classical in
+example (F : PrimeOrderGroupFamily)
+    {x : (nSec : ℕ) → F.Desc → (i : Fin 2) → BitString 1}
+    (hx : ComputableInPolyTime (fun p : ℕ × F.Desc => x p.1 p.2)
+      (encProd encUnary F.encDesc) (encDPi fun _ : Fin 2 => encBitString 1)) :
+    ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
+      ∀ (setup : ℕ → PMF F.Desc) (nSec : ℕ) (B : ControlTime.ControlProfile) (δ : ℝ≥0),
+        8 ≤ nSec →
+        PolynomiallyBounded B.profile →
+        δ ≤ 1 / 18 →
+        let W := ControlTime.samplePrepareControlProfile kGlue sGlue c dGlue B
+        let εT : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+          fun k b =>
+            if k = nSec ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+                ∀ m, b.profile m ≤ W.profile m then δ else 1
+        Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
+          F.WithinDDHControl εT →
+        let G₁ := gmwSetupIdealGame setup ({1} : Finset (Fin 2))
+          (fun n d => gmwDDHOTProbSim F n d 2 1 1 twoPartyAndCircuit ({1} : Finset (Fin 2)))
+          (fun _ => Functionality.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) x
+        let G₂ := gmwSetupRealGame setup
+          (fun n d => gmwDDHOTProbProtocol F n d 2 1 1 twoPartyAndCircuit)
+          (fun _ => noOracleWorld) ({1} : Finset (Fin 2)) x
+        PolynomiallyBounded W.profile ∧
+          ∀ D,
+            WithinGMWControl F (sc₀ := gmwOT12Schedule 2 1 1 twoPartyAndCircuit)
+              (fun _ => encBitString 1) (gmwOT12CoinsEnc 2 1 1 twoPartyAndCircuit)
+              (fun _ => encBitString 1) (gmwOT12MessageEncodings 2 1 1 twoPartyAndCircuit)
+              ({1} : Finset (Fin 2)) nSec B D →
+            Game.advantage (G₁ D nSec) (G₂ D nSec) ≤ 9 * δ + 126 / 2 ^ nSec ∧
+              Game.advantage (G₁ D nSec) (G₂ D nSec) < 1 := by
+  obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hconc⟩ :=
+    gmwDDHOTProb_of_ddhControlWithin 2 1 1 twoPartyAndCircuit ({1} : Finset (Fin 2)) hx
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, ?_⟩
+  intro setup nSec B δ hn hBp hδ W εT hDDH G₁ G₂
+  refine ⟨ControlTime.polynomiallyBounded_samplePrepareSteps hBp, fun D hw => ?_⟩
+  have hle := hconc hDDH nSec B D hw
+  have hrecv :
+      (receiverOracleRounds ({1} : Finset (Fin 2))
+        (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card = 9 := by decide
+  have hsend :
+      (senderOracleRounds ({1} : Finset (Fin 2))
+        (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card = 0 := by decide
+  have hε : εT nSec W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change Game.advantage _ _ ≤ _ * εT nSec W + _ / 2 ^ nSec at hle
+  rw [hrecv, hsend, hε] at hle
+  norm_num at hle
+  have hpow : (126 : ℝ≥0) / 2 ^ nSec ≤ (126 : ℝ≥0) / 2 ^ 8 :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) (pow_le_pow_right₀ (by norm_num) hn)
+  have hmul : (9 : ℝ≥0) * δ ≤ 1 / 2 :=
+    (mul_le_mul_of_nonneg_left hδ (by positivity)).trans_eq (by norm_num)
+  refine ⟨hle, hle.trans_lt ?_⟩
+  exact (add_lt_add_of_le_of_lt hmul
+    (hpow.trans_lt (by norm_num : (126 : ℝ≥0) / 2 ^ 8 < 1 / 2))).trans_eq (by norm_num)
+
+/-- Negative post-`εDDH` boundary check: if `sGlue` were chosen after a state-threshold DDH bound
+`εT _ b := if b.states < T then δ else 1`, picking `sGlue = T` forces `εT nSec W = 1` and makes the
+9-round GMW error bound at least `9 > 1`. -/
+example (T nSec : ℕ) (B : ControlTime.ControlProfile) (δ : ℝ≥0) :
+    let εT : ℕ → ControlTime.ControlProfile → ℝ≥0 := fun _ b => if b.states < T then δ else 1
+    let W := ControlTime.samplePrepareControlProfile 0 T 1 1 B
+    (1 : ℝ≥0) <
+      ((receiverOracleRounds ({1} : Finset (Fin 2))
+          (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card : ℝ≥0) * εT nSec W +
+        (((senderOracleRounds ({1} : Finset (Fin 2))
+              (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card * 2 +
+            (receiverOracleRounds ({1} : Finset (Fin 2))
+              (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card * 14 : ℕ) : ℝ≥0) /
+          2 ^ nSec := by
+  intro εT W
+  have hrecv :
+      (receiverOracleRounds ({1} : Finset (Fin 2))
+        (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card = 9 := by decide
+  have hε : εT nSec W = 1 :=
+    ite_eq_right_iff.mpr fun h => by
+      dsimp only [W, ControlTime.samplePrepareControlProfile] at h
+      omega
+  rw [hrecv, hε]
+  calc (1 : ℝ≥0) < 9 * 1 := by norm_num
+    _ ≤ ((9 : ℕ) : ℝ≥0) * 1 + _ := le_self_add
 
 /-- Constant-group `WithinDDHControl` separation instantiated on `PrimeFieldGroups.primeFields`
 at `q = 5` and error floor `1 / 10 < 1 / 5`. -/
