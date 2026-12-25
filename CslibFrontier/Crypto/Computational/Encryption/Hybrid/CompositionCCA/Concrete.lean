@@ -145,12 +145,11 @@ theorem hybridCCA_indistinguishableWithin_of_reduction_le {HybridRes KEMRes DEMR
         (hybridDecrypt ctSpace (fun n sk ct => (decaps n sk ct).map (F n)) E.decrypt) A true n))
       WithinHybrid (fun n r => 2 * εKEM n (mapKEM n r) + εDEM n (mapDEM n r)) := by
   intro n r adversary hw
-  have hmain := advantage_hybridCCA_le_two_mul E ctSpace keyLen F keyGen encaps decaps decBound
-    adversary n (hlaw n) (hcorrect n) (hdec n)
-  simp only [eval_hybridDEMGame E _ _ _ _ ctBound symBound adversary _ n (hct n) (hsym n)] at hmain
-  exact hmain.trans (add_le_add
-    (mul_le_mul_of_nonneg_left (hkem n _ _ (hwithinKEM n r adversary hw)) zero_le_two)
-    (hdem n _ _ (hwithinDEM n r adversary hw)))
+  exact (advantage_hybridCCA_le_two_mul_oneTime E ctSpace keyLen F keyGen encaps decaps
+    decBound ctBound symBound adversary n (hlaw n) (hcorrect n) (hdec n) (hct n) (hsym n)).trans
+    (add_le_add
+      (mul_le_mul_of_nonneg_left (hkem n _ _ (hwithinKEM n r adversary hw)) zero_le_two)
+      (hdem n _ _ (hwithinDEM n r adversary hw)))
 
 /-! ### External query-count preservation on the hybrid reductions -/
 

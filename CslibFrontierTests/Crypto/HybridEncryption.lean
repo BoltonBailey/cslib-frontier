@@ -7,20 +7,13 @@ Authors: Samuel Schlesinger, Anton Kovsharov
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.Encryption.Hybrid
-import CslibFrontier.Crypto.Computational.Encryption.CCA
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE
-import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
-import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.CCA
 import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.Concrete
-import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA
+import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA.Concrete
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # KEM–DEM Hybrid Encryption and CCA Composition Tests
@@ -1258,6 +1251,7 @@ namespace CslibFrontierTests.Crypto.HybridCompositionCCA
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.HybridDEMCCA
+open CslibFrontierTests.Crypto.HybridEncryption (toyKeyGen toyKeyGen_ppt)
 open CslibFrontierTests.Crypto.KEMFromPKECCA
 
 /-- Every actual strict-PPT key generator has one native unary seed schedule and total native
@@ -1349,46 +1343,87 @@ example {family : List Bool → List Bool → List Bool} (hprf : PseudorandomFun
   intro n keys hkeys kc hkc
   exact decrypt_encryptKeyEncaps_some decrypt (fun m ct _ hc => hcorrect n keys hkeys m ct hc) hkc
 
-/-- `HybridCCAReductions` is read by field and still yields the original unbundled statement of
-`exists_hybridCCA_reductions`: two oracle-PPT reductions with the factor-two bound at every `n`. -/
-example (E : SymmetricCipher) {ctSpace : ℕ → List Bool → Bool}
-    {keyLen : ℕ → ℕ} {F : ℕ → List Bool → List Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
-      (encKeyedInput encBits) (encSilentOption encBits))
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encProd encUnary encBits) encBits)
-    (hlaw : ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n))
-    (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
-      ∀ kc ∈ (ProbComp.eval (encaps n keys.1)).support, decaps n keys.2 kc.2 = some kc.1)
-    (adversary : WordCCA2Adversary) (hA : adversary.IsPPT) :
+/-- Closed concrete scaling `n`-bit witness (`0` free `Prop` hypotheses) for
+`exists_hybridCCA_explicit_reductions` and `advantage_hybridCCA_le_two_mul_oneTime` on
+`xorSymmetricCipher`, `toyKeyGen`, `encryptKeyEncaps id plainKeyEncrypt`, `fun _ _ ct => some ct`,
+and `leakyKEMBreakAdversary xorSymmetricCipher` (`q₁ = q₂ = 0`). Exercises `hadv` from
+`exists_hybridCCA_explicit_reductions` together with `IsOraclePPT` and external query-count bounds
+(`0` and `1`), and instantiates `advantage_hybridCCA_le_two_mul_oneTime` directly on explicit
+schedules `(fun _ ct => ct.length + 1, id, fun _ ct => ct.length + 1)`. -/
+example :
+    let ctSpace : ℕ → List Bool → Bool := fun _ _ => true
+    let F : ℕ → List Bool → List Bool := fun _ k => k
+    let encaps := encryptKeyEncaps id plainKeyEncrypt
+    let decaps : ℕ → List Bool → List Bool → Option (List Bool) := fun _ _ ct => some ct
     let encaps' := fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk
     let decaps' := fun n sk ct => (decaps n sk ct).map (F n)
-    ∃ (Bkem : OracleDistinguisher) (Bs : CCAAdversary),
-      IsOraclePPT encBool Bkem ∧ IsOraclePPT encBool Bs ∧ ∀ n,
+    let A := leakyKEMBreakAdversary xorSymmetricCipher
+    let advBound (B : WordCCA2Adversary) (decBound : ℕ → List Bool → ℕ) (ctBound : ℕ → ℕ)
+        (symBound : ℕ → List Bool → ℕ) (n : ℕ) : Prop :=
       Game.advantage
         (ProbComp.eval (cca2GameOn
-          (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-          (hybridEncrypt encaps' E.encrypt)
-          (hybridDecrypt ctSpace decaps' E.decrypt) adversary false n))
+          (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits toyKeyGen
+          (hybridEncrypt encaps' xorSymmetricCipher.encrypt)
+          (hybridDecrypt ctSpace decaps' xorSymmetricCipher.decrypt) B false n))
         (ProbComp.eval (cca2GameOn
-          (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-          (hybridEncrypt encaps' E.encrypt)
-          (hybridDecrypt ctSpace decaps' E.decrypt) adversary true n)) ≤
-        2 * Game.advantage (ProbComp.eval (kemCCARealGame ctSpace keyGen encaps decaps Bkem n))
-          (ProbComp.eval (kemCCAIdealGame ctSpace keyLen keyGen encaps decaps Bkem n)) +
-        Game.advantage (ProbComp.eval (E.ccaOneTimeGame Bs false n))
-          (ProbComp.eval (E.ccaOneTimeGame Bs true n)) := by
-  obtain ⟨R⟩ := exists_hybridCCA_reductions E hctSpace hkeyGen hencaps hdecaps hF hlaw hcorrect
-    adversary hA
-  exact ⟨R.kem, R.dem, R.kem_isOraclePPT, R.dem_isOraclePPT, R.advantage_le⟩
+          (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits toyKeyGen
+          (hybridEncrypt encaps' xorSymmetricCipher.encrypt)
+          (hybridDecrypt ctSpace decaps' xorSymmetricCipher.decrypt) B true n)) ≤
+        2 * Game.advantage
+          (ProbComp.eval (kemCCARealGame ctSpace toyKeyGen encaps decaps
+            (hybridToKEMCCAHiddenBit xorSymmetricCipher ctSpace F decBound B) n))
+          (ProbComp.eval (kemCCAIdealGame ctSpace id toyKeyGen encaps decaps
+            (hybridToKEMCCAHiddenBit xorSymmetricCipher ctSpace F decBound B) n)) +
+        Game.advantage
+          (ProbComp.eval (xorSymmetricCipher.ccaOneTimeGame
+            (hybridToOneTimeCCAAdversary xorSymmetricCipher ctSpace toyKeyGen encaps' decaps'
+              ctBound symBound B) false n))
+          (ProbComp.eval (xorSymmetricCipher.ccaOneTimeGame
+            (hybridToOneTimeCCAAdversary xorSymmetricCipher ctSpace toyKeyGen encaps' decaps'
+              ctBound symBound B) true n))
+    (∃ (decBound : ℕ → List Bool → ℕ) (ctBound : ℕ → ℕ) (symBound : ℕ → List Bool → ℕ),
+      IsOraclePPT encBool (hybridToKEMCCAHiddenBit xorSymmetricCipher ctSpace F decBound A) ∧
+      IsOraclePPT encBool (hybridToOneTimeCCAAdversary xorSymmetricCipher ctSpace toyKeyGen
+        encaps' decaps' ctBound symBound A) ∧
+      (∀ n input,
+        (hybridToKEMCCAHiddenBit xorSymmetricCipher ctSpace F decBound A n input).IsQueryBounded
+          0) ∧
+      (∀ n aux,
+        (hybridToOneTimeCCAAdversary xorSymmetricCipher ctSpace toyKeyGen encaps' decaps'
+          ctBound symBound A n aux).IsQueryBounded 1) ∧
+      ∀ (B : WordCCA2Adversary) (n : ℕ), advBound B decBound ctBound symBound n) ∧
+    ∀ n, advBound A (fun _ ct => ct.length + 1) id (fun _ ct => ct.length + 1) n := by
+  intro ctSpace F encaps decaps encaps' decaps' A advBound
+  have hlaw : ∀ n, (BitString.uniformList (id n)).map (F n) =
+      ProbComp.eval (xorSymmetricCipher.keyGen n) := fun n => by
+    simp only [F, id_eq, xorSymmetricCipher_keyGen, BitString.eval_sampleList]
+    exact PMF.map_id _
+  have hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (toyKeyGen n)).support →
+      ∀ kc ∈ (ProbComp.eval (encaps n keys.1)).support, decaps n keys.2 kc.2 = some kc.1 :=
+    fun n keys _ kc hkc => decrypt_encryptKeyEncaps_some decaps (sk := keys.2) (fun m c _ hc => by
+      simp only [plainKeyEncrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
+      simp [decaps, hc]) hkc
+  obtain ⟨decBound, ctBound, symBound, -, -, -, -, -, -, hred⟩ :=
+    exists_hybridCCA_explicit_reductions xorSymmetricCipher (ctSpace := ctSpace) (keyLen := id)
+      (F := F) (decaps := decaps) (by fun_prop) toyKeyGen_ppt
+      (isPPTOn_encryptKeyEncaps ComputableInPolyTime.id' isPPTOn_plainKeyEncrypt)
+      (by fun_prop) (by fun_prop) hlaw hcorrect
+  obtain ⟨hKemPPT, hDemPPT⟩ := (hred A).1 (isPPT_leakyKEMBreakAdversary xorSymmetricCipher)
+  have hq := isQueryBounded_leakyKEMBreakAdversary xorSymmetricCipher
+  refine ⟨⟨decBound, ctBound, symBound, hKemPPT, hDemPPT,
+    fun n input => isQueryBounded_hybridToKEMCCAHiddenBit xorSymmetricCipher ctSpace F decBound
+      n input (hq.1 n _) (hq.2 n),
+    fun n aux => isQueryBounded_hybridToOneTimeCCAAdversary xorSymmetricCipher ctSpace toyKeyGen
+      encaps' decaps' ctBound symBound n aux (fun keys _ => hq.1 n keys.1) (hq.2 n),
+    fun B => (hred B).2⟩, fun n => advantage_hybridCCA_le_two_mul_oneTime xorSymmetricCipher
+      ctSpace id F toyKeyGen encaps decaps (fun _ ct => ct.length + 1) id
+      (fun _ ct => ct.length + 1) A n (hlaw n) (hcorrect n)
+      (fun _ _ ct => by simp [decaps, encSilentOption]) (xorSymmetricCipher_ciphertextLengthLE n)
+      fun k _ ct => by
+        simp only [xorSymmetricCipher_decrypt]
+        split_ifs with hlen
+        · simp [encSilentOption, BitString.length_listXor, eq_of_beq hlen]
+        · simp [encSilentOption]⟩
 
 /-- The tight split map's correctness is checked on actual 3n-bit encapsulations over a proper
 KEM ciphertext space `properKemSpace`. No real-key length is silently inferred from asymptotic KEM
