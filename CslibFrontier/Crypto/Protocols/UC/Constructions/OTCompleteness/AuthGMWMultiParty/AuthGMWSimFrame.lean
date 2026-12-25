@@ -15,10 +15,13 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 Provides concise frame lemmas for single-party `AuthGMWHybridState.updParty` transitions,
 `mkRealParty` field projections, `PartyWF` contrapositives and preservation, per-edge write-once
 monotonicity `HMEdgeMono`, `mhOpenLin_eq`, `hmOpenLin_eq`, `applyPairPeers` / `updPair` helpers
-(including `hmCommit_bank_of_ne` and `applyPairPeers_commit_props`), `simRun` / `step_net_noop`
-shortcuts, single-party invariant frames (`IdealWF.of_updParty`, `HonestOcc.of_updParty`,
-`NonPivotBits.of_updParty`, `syncSac_and_budget_of_updParty`, `PivotStable.of_updParty_no_reveal`),
-function-level pivot equality lemmas, and `mkRealSt_updParty_*` snapshots.
+(including `hmCommit_step_eq`, `hmCommit_bank_of_ne`, `hmReqMul_step_eq`, `hmReqMul_req_of_ne`,
+and `applyPairPeers_commit_props`), `simRun` / `step_net_noop` / `step_sac_noop` / `step_sac_det`
+shortcuts, `pairMulShare_mkRealHM_nonPivot_nonIn`, single-party invariant frames
+(`IdealWF.of_updParty`, `HonestOcc.of_updParty`, `NonPivotBits.of_updParty`,
+`syncSac_and_budget_of_updParty`, `PivotStable.of_updParty_coins`,
+`PivotStable.of_updParty_no_reveal`), function-level pivot equality lemmas, and
+`mkRealSt_updParty_*` snapshots.
 
 ## Main definitions
 
@@ -28,12 +31,14 @@ function-level pivot equality lemmas, and `mkRealSt_updParty_*` snapshots.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWSim.mhOpenLin_eq`, `hmOpenLin_eq`: linear-opening step
-  equalities for `MultiHComState` and `HComMulState` when all linear-combination slots are
-  committed.
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.mhOpenLin_eq`, `hmOpenLin_eq`, `hmCommit_step_eq`,
+  `hmReqMul_step_eq`, `hmReqMul_req_of_ne`: linear-opening and `HComMulState` step helpers.
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.step_sac_noop`, `step_sac_det`: sacrificing-phase
+  outer-network `StepOK` wrappers.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.IdealWF.of_updParty`, `HonestOcc.of_updParty`,
   `NonPivotBits.of_updParty`, `syncSac_and_budget_of_updParty`,
-  `PivotStable.of_updParty_no_reveal`: single-party invariant-preservation frame lemmas.
+  `PivotStable.of_updParty_coins`, `PivotStable.of_updParty_no_reveal`: single-party
+  invariant-preservation frame lemmas.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.applyPairPeers_commit_props`: combined edge monotonicity,
   `mulSlots`, `opened`, and non-incident `bits` preservation under `applyPairPeers` commits.
 
@@ -107,6 +112,43 @@ theorem step_net_noop {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)}
     (hideal : simRun cap C (simNet κ (cap κ) C q s) sF = PMF.pure ((rep, s), sF)) :
     StepOK cap κ C hH (.inr (.inr (.outer q))) s sF :=
   step_net_det hreal hideal hI le_rfl
+
+/-- No-op sacrificing-phase outer-network `StepOK` wrapper dispatching via `realSacStep` and
+`simSac`. -/
+theorem step_sac_noop {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)}
+    {hH : (Finset.univ \ C).Nonempty} {s : AuthGMWSimState n} {sF : AuthGMWState n}
+    (hI : Inv κ (cap κ) C hH s sF) {i : Fin n} (hi : i ∉ C) {q : AuthGMWNetQ n}
+    (hqR : ∀ r, realNetStep κ (cap κ) C q r =
+      if i ∈ C then PMF.pure (.ack, r) else (realSacStep κ (cap κ) q r).map (.ack, ·))
+    (hqS : simNet κ (cap κ) C q s =
+      if i ∈ C then pure (.ack, s) else (.ack, ·) <$> simSac κ (cap κ) C q s)
+    (hreal : ∀ ω, realSacStep κ (cap κ) q (mkRealSnap κ (cap κ) C (pivot C hH) s sF ω) =
+      PMF.pure (mkRealSnap κ (cap κ) C (pivot C hH) s sF ω))
+    (hideal : simSac κ (cap κ) C q s = pure s) :
+    StepOK cap κ C hH (.inr (.inr (.outer q))) s sF :=
+  step_net_noop hI (rep := .ack)
+    (fun ω => by rw [hqR, ite_eq_right hi, hreal ω, PMF.pure_map])
+    (by rw [hqS, ite_eq_right hi, hideal, simRun_map_pure])
+
+/-- Deterministic sacrificing-phase outer-network `StepOK` wrapper dispatching via `realSacStep`
+and `simSac`. -/
+theorem step_sac_det {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)}
+    {hH : (Finset.univ \ C).Nonempty} {s : AuthGMWSimState n} {sF : AuthGMWState n}
+    {i : Fin n} (hi : i ∉ C) {q : AuthGMWNetQ n} {s' : AuthGMWSimState n}
+    (hqR : ∀ r, realNetStep κ (cap κ) C q r =
+      if i ∈ C then PMF.pure (.ack, r) else (realSacStep κ (cap κ) q r).map (.ack, ·))
+    (hqS : simNet κ (cap κ) C q s =
+      if i ∈ C then pure (.ack, s) else (.ack, ·) <$> simSac κ (cap κ) C q s)
+    (hreal : ∀ ω, realSacStep κ (cap κ) q (mkRealSnap κ (cap κ) C (pivot C hH) s sF ω) =
+      PMF.pure (mkRealSnap κ (cap κ) C (pivot C hH) s' sF ω))
+    (hideal : simSac κ (cap κ) C q s = pure s')
+    (hInv' : Inv κ (cap κ) C hH s' sF)
+    (hbud : totalBudget κ (cap κ) C (pivot C hH) (s', sF) ≤
+      totalBudget κ (cap κ) C (pivot C hH) (s, sF)) :
+    StepOK cap κ C hH (.inr (.inr (.outer q))) s sF :=
+  step_net_det (rep := .ack)
+    (fun ω => by rw [hqR, ite_eq_right hi, hreal ω, PMF.pure_map])
+    (by rw [hqS, ite_eq_right hi, hideal, simRun_map_pure]) hInv' hbud
 
 /-- `mkRealParty` preserves every control flag and ideal-input view for any honest party `i ∉ C`. -/
 structure RealPartyFlags (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -185,6 +227,24 @@ theorem realPeerPairBit_of_ne (κ c : ℕ) (h₀ : Fin n) (s : AuthGMWSimState n
     have hr : r ≠ 1 := fun he => hnp (by rw [he])
     simp [hr]
   | _ => rfl
+
+/-- `pairMulShare` on `mkRealHMEdge` agrees with `s.hm` for non-pivot `i ≠ h₀` on any in-bounds
+slot other than `.input` and `.pad 1`. -/
+theorem pairMulShare_mkRealHM_nonPivot_nonIn {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
+    (s : AuthGMWSimState n) (sF : AuthGMWState n) (ω : Coins n κ c) {i j : Fin n}
+    (hi0 : i ≠ h₀) (hne : i ≠ j) {w : ℕ} {mid : AuthGMWMulId} (hm : mid.inBounds κ)
+    (hni : mid ≠ .input) (hnp : mid ≠ .pad 1) :
+    pairMulShare (mkRealHMEdge κ c C h₀ s sF ω) i j hne (mpGMWMulId κ w mid) =
+      pairMulShare s.hm i j hne (mpGMWMulId κ w mid) := by
+  rcases eq_or_ne j h₀ with rfl | hj0
+  · refine pairMulShare_mkRealHM_peer_eq κ c C s sF ω hi0 _ (.inr ?_)
+    cases mid with
+    | input => exact absurd rfl hni
+    | pad r =>
+      have hr1 : r ≠ 1 := fun h => hnp (by rw [h])
+      simp [decodeMulId_encode (mid := .pad r) trivial, hr1]
+    | ab | ba | sacAY t | sacYA t => simp [decodeMulId_encode hm]
+  · exact pairMulShare_mkRealHM_of_ne_pivot κ c C s sF ω hne hi0 hj0 _
 
 /-- `authGMWSyncSlotReady` is monotone under monotone `started`, `shareCommitted`, `sacStarted`,
 and `wireCmd`. -/
@@ -539,6 +599,14 @@ theorem hmCommit_mulSlots (hs : HComMulState) (role : Fin 2) (id : ℕ) (b : Boo
     rfl
   · rw [hmCommit_eq_self b hg]
 
+/-- `hmStep role (.commit id b)` equals `setBankBit role id b` when `id` is in bounds and unset.
+-/
+theorem hmCommit_step_eq {hs : HComMulState} {role : Fin 2} {id : ℕ} (b : Bool)
+    (hlt : id < (hs.hcomAnd.hcom.bank role).cap)
+    (hnone : (hs.hcomAnd.hcom.bank role).bits id = none) :
+    hmStep role (.commit id b) hs = hs.setBankBit role id b :=
+  congrArg Prod.snd (HComMulState.stepInput_commit_eq hlt hnone)
+
 /-- `hmStep role (.commit id b)` leaves the opposite role's bank `r ≠ role` unchanged. -/
 theorem hmCommit_bank_of_ne (hs : HComMulState) {role r : Fin 2} (hr : r ≠ role)
     (id : ℕ) (b : Bool) :
@@ -588,6 +656,24 @@ theorem hmReqMul_mulMeta (hs : HComMulState) (role : Fin 2) (mId : ℕ) (sp : Mu
   split_ifs
   · by_cases hm : m = mId <;> simp [HComMulState.setMul, hm]
   · exact ⟨rfl, rfl, rfl⟩
+
+/-- `hmStep role (.reqMul mId sp)` updates slot `mId`'s `req role` when in bounds and unset. -/
+theorem hmReqMul_step_eq {hs : HComMulState} {role : Fin 2} {mId : ℕ} {sp : MulSpec}
+    (hlt : mId < hs.cap) (hib : sp.inBounds hs.cap = true)
+    (hnone : (hs.mulSlots mId).req role = none) :
+    hmStep role (.reqMul mId sp) hs =
+      hs.setMul mId { hs.mulSlots mId with
+        req := Function.update (hs.mulSlots mId).req role (some sp) } :=
+  congrArg Prod.snd (HComMulState.stepInput_reqMul_eq hlt hib hnone)
+
+/-- `hmStep role (.reqMul mId sp)` leaves the opposite role's `req r` (`r ≠ role`) unchanged. -/
+theorem hmReqMul_req_of_ne (hs : HComMulState) {role r : Fin 2} (hr : r ≠ role)
+    (mId : ℕ) (sp : MulSpec) (m : ℕ) :
+    ((hmStep role (.reqMul mId sp) hs).mulSlots m).req r = (hs.mulSlots m).req r := by
+  dsimp only [hmStep, HComMulState.stepInput]
+  split_ifs
+  · by_cases hm : m = mId <;> simp [HComMulState.setMul, hm, hr]
+  · rfl
 
 /-- `HMEdgeSound` implies `shares = none` whenever either `req role = none`. -/
 theorem HMEdgeSound.shares_none_of_req_none {κ c : ℕ} {C : Finset (Fin n)} {h₀ : Fin n}
@@ -1093,8 +1179,24 @@ private theorem updParty_proj_at {n : ℕ} {α : Sort*} {st : AuthGMWHybridState
     rw [updParty_self, hf rfl]
   · rw [updParty_of_ne st (Ne.symm h)]
 
+/-- Preserve `SyncSacWF.sacCoinComInv` under `updParty i p'` when `p'.sacCoinCommitted` is
+unchanged for honest `i`. -/
+theorem SyncSacWF.sacCoinComInv_of_updParty (hss : SyncSacWF κ c C (pivot C hH) s)
+    (hm : SubMono s s') {i : Fin n} {p' : AuthGMWPartyState n}
+    (hst : s'.st = s.st.updParty i p')
+    (hscc : i ∉ C → p'.sacCoinCommitted = (s.st.party i).sacCoinCommitted) :
+    ∀ j ∉ C, ∀ w t, (s'.st.party j).sacCoinCommitted (w, t) = true → ∀ k ∈ C,
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w .share)).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t))).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacProd t))).isSome = true ∧
+      ∀ hne : k ≠ j, ∃ b, (s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t)) = some b ∧
+        pairBit s'.hm k j hne (mpGMWPairSlot κ w (.sacMask t)) = some b :=
+  hss.sacCoinComInv_of_mono hm fun _ hj w t => by
+    rw [hst]
+    exact congrFun (updParty_proj_notMem AuthGMWPartyState.sacCoinCommitted hscc hj) (w, t)
+
 /-- `syncSac_and_budget_of_mono` specialized to `s'.st = s.st.updParty i p'` with unchanged
-`pivotSacD`, `pivotSacV`, and monotone corrupt openings. -/
+`pivotSacD`, `pivotSacV`, monotone corrupt openings, and caller-supplied `sacCoinComInv`. -/
 theorem syncSac_and_budget_of_updParty {sF' : AuthGMWState n}
     (hI : Inv κ c C hH s sF) (hm : SubMono s s')
     {i : Fin n} {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
@@ -1105,7 +1207,12 @@ theorem syncSac_and_budget_of_updParty {sF' : AuthGMWState n}
       ((s'.hm e).hcomAnd.hcom.bank r).opened ids = some v)
     (hsv : i ∉ C → p'.syncVerified = (s.st.party i).syncVerified)
     (hrd : i = pivot C hH → p'.ready = (s.st.party i).ready)
-    (hscc : i ∉ C → p'.sacCoinCommitted = (s.st.party i).sacCoinCommitted)
+    (hscc : ∀ j ∉ C, ∀ w t, (s'.st.party j).sacCoinCommitted (w, t) = true → ∀ k ∈ C,
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w .share)).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t))).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacProd t))).isSome = true ∧
+      ∀ hne : k ≠ j, ∃ b, (s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t)) = some b ∧
+        pairBit s'.hm k j hne (mpGMWPairSlot κ w (.sacMask t)) = some b)
     (hwc : i = pivot C hH → ∀ w op, (s.st.party i).wireCmd w = some op → p'.wireCmd w = some op)
     (hco : i = pivot C hH → p'.sacCoinOpened = (s.st.party i).sacCoinOpened)
     (hdo : i = pivot C hH → p'.sacDOpened = (s.st.party i).sacDOpened)
@@ -1128,9 +1235,7 @@ theorem syncSac_and_budget_of_updParty {sF' : AuthGMWState n}
     (fun w => by
       rw [hst]
       exact congrFun (updParty_proj_at AuthGMWPartyState.ready hrd) w)
-    (fun _ hj w t => by
-      rw [hst]
-      exact congrFun (updParty_proj_notMem AuthGMWPartyState.sacCoinCommitted hscc hj) (w, t))
+    hscc
     (fun w op h => by
       rw [hst]
       by_cases h0 : i = pivot C hH
@@ -1195,12 +1300,77 @@ theorem inShift_eq_of_updParty_wcMono (hI : Inv κ c C hH s sF)
     rw [hop, hwc hh hne.symm w op hop]
   · rw [updParty_of_ne _ hhi]
 
-/-- Build `PivotStable` for `s'.st = s.st.updParty i p'` when `sF`, `ω`, `pivotSacD`, `pivotOpenD`,
-`ready`, `sacDOpened`, `openSent`, `sacCoinOpened`, `sacCoinVal` (on opened rounds), and
-`sacCoinBit` (on opened rounds) are unchanged on the pivot (and `wireCmd` is monotone on `i ∉ C`).
--/
-theorem PivotStable.of_updParty_no_reveal (hI : Inv κ c C hH s sF) (hm : SubMono s s')
-    {i : Fin n} {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
+/-- Build `PivotStable` for `s'.st = s.st.updParty i p'` over arbitrary coin assignments
+`{ω ω'}` given `openPad`/`syncMask` coin agreement and explicit `realSacMask0`/`realSacCoin0`
+preservation. -/
+theorem PivotStable.of_updParty_coins {ω ω' : Coins n κ c} (hI : Inv κ c C hH s sF)
+    (hm : SubMono s s') {i : Fin n} {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
+    (hpO : s'.pivotOpenD = s.pivotOpenD)
+    (hwc : i ∉ C → ∀ w op, (s.st.party i).wireCmd w = some op → p'.wireCmd w = some op)
+    (hs : i = pivot C hH → ∀ w, (s.st.party i).started w = true → p'.started w = true)
+    (hsc : i = pivot C hH → ∀ w,
+      (s.st.party i).shareCommitted w = true → p'.shareCommitted w = true)
+    (hrd : i = pivot C hH → p'.ready = (s.st.party i).ready)
+    (hsp : i = pivot C hH → ∀ w t,
+      (s.st.party i).sacProdCommitted (w, t) = true → p'.sacProdCommitted (w, t) = true)
+    (hsn : i = pivot C hH → p'.openSent = (s.st.party i).openSent)
+    (hsm : i = pivot C hH → ∀ sk,
+      (s.st.party i).syncMaskCommitted sk = true → p'.syncMaskCommitted sk = true)
+    (hωP : ∀ w r, ω' (.openPad w r) = ω (.openPad w r))
+    (hωS : ∀ v k w r, ω' (.syncMask v k w r) = ω (.syncMask v k w r))
+    (hsacMask : ∀ w t, (s.st.party (pivot C hH)).sacStarted (w, t) = true →
+      realSacMask0 κ c (pivot C hH) s' sF ω' w t = realSacMask0 κ c (pivot C hH) s sF ω w t)
+    (hsacCoin : ∀ w t, (s.st.party (pivot C hH)).sacCoinCommitted (w, t) = true →
+      realSacCoin0 κ c (pivot C hH) s' ω' w t = realSacCoin0 κ c (pivot C hH) s ω w t) :
+    PivotStable κ c C (pivot C hH) s s' sF sF ω ω' := by
+  have hmono : ∀ {P : AuthGMWPartyState n → Prop},
+      (i = pivot C hH → P (s.st.party i) → P p') →
+      P (s.st.party (pivot C hH)) → P (s'.st.party (pivot C hH)) := fun hP h => by
+    rw [hst]
+    by_cases hi0 : i = pivot C hH
+    · subst hi0
+      rw [updParty_self]
+      exact hP rfl h
+    · rwa [updParty_of_ne _ (Ne.symm hi0)]
+  refine
+    { sub := hm, wiresMono := fun _ _ h => h, inVal0Mono := fun _ _ _ => rfl
+      inShiftEq := inShift_eq_of_updParty_wcMono hI hst fun hi _ => hwc hi
+      wc0Mono := fun w op => hmono (P := fun q => q.wireCmd w = some op)
+        (fun h0 => hwc (h0 ▸ pivot_notMem hH) w op)
+      started0Mono := fun w => hmono (P := fun q => q.started w = true) (fun h0 => hs h0 w)
+      sc0Mono := fun w => hmono (P := fun q => q.shareCommitted w = true) (fun h0 => hsc h0 w)
+      ready0Mono := fun w h => by rwa [hst, updParty_proj_at AuthGMWPartyState.ready hrd]
+      ready0Jump := fun w h0 h1 => by
+        rw [hst, updParty_proj_at AuthGMWPartyState.ready hrd, h0] at h1
+        cases h1
+      sacProd0Mono := fun w t =>
+        hmono (P := fun q => q.sacProdCommitted (w, t) = true) (fun h0 => hsp h0 w t)
+      sacMaskEq := hsacMask
+      padEq := fun w h _ _ _ => by
+        have hos : (s'.st.party (pivot C hH)).openSent = (s.st.party (pivot C hH)).openSent :=
+          hst ▸ updParty_proj_at AuthGMWPartyState.openSent hsn
+        simp only [realPad0, hpO, hos]
+        by_cases ho : (s.st.party (pivot C hH)).openSent (w, h) = true
+        · rw [ite_eq_left ho, ite_eq_left ho, realReadyShare0_eq_of_mono hI hm (fun _ _ h => h)
+            (hI.pwf0.openStartedWF w h (hI.pwf0.openSentWF w h ho).1)]
+        · rw [ite_eq_right ho, ite_eq_right ho]
+          split_ifs with hu
+          · exact hωP ⟨w, hu⟩ h
+          · rfl
+      sacCoinEq := hsacCoin
+      syncMaskMatch := fun sk hsm0 hloc => by
+        have hpub : s'.st.pub = s.st.pub := hst ▸ rfl
+        have hsm' := hmono (P := fun q => q.syncMaskCommitted sk = true) (fun h0 => hsm h0 sk) hsm0
+        simp only [realSyncMask0, hpub, hloc, hsm0, hsm', true_and]
+        split_ifs
+        · cases s.st.pub.syncChallenge sk <;> cases s.st.pub.syncResponse sk <;> simp [hωS]
+        · rfl }
+
+/-- Build `PivotStable` for `s'.st = s.st.updParty i p'` when `sF`, `pivotSacD`, `pivotOpenD`,
+`ready`, `sacDOpened`, `openSent`, `sacCoinOpened`, `sacCoinVal` (on opened rounds),
+`sacCoinBit` (on opened rounds), and active `ω` coins are preserved. -/
+theorem PivotStable.of_updParty_no_reveal {ω ω' : Coins n κ c} (hI : Inv κ c C hH s sF)
+    (hm : SubMono s s') {i : Fin n} {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
     (hpD : s'.pivotSacD = s.pivotSacD) (hpO : s'.pivotOpenD = s.pivotOpenD)
     (hwc : i ∉ C → ∀ w op, (s.st.party i).wireCmd w = some op → p'.wireCmd w = some op)
     (hs : i = pivot C hH → ∀ w, (s.st.party i).started w = true → p'.started w = true)
@@ -1222,55 +1392,65 @@ theorem PivotStable.of_updParty_no_reveal (hI : Inv κ c C hH s sF) (hm : SubMon
     (hsn : i = pivot C hH → p'.openSent = (s.st.party i).openSent)
     (hsm : i = pivot C hH → ∀ sk,
       (s.st.party i).syncMaskCommitted sk = true → p'.syncMaskCommitted sk = true)
-    (ω : Coins n κ c) :
-    PivotStable κ c C (pivot C hH) s s' sF sF ω ω := by
-  have his := inShift_eq_of_updParty_wcMono hI hst fun hi _ => hwc hi
-  by_cases hi0 : i = pivot C hH
-  · subst hi0
-    have hp0 : s'.st.party (pivot C hH) = p' := by rw [hst, updParty_self]
-    refine {
-      sub := hm, wiresMono := fun _ _ h => h, inVal0Mono := fun _ _ _ => rfl, inShiftEq := his
-      wc0Mono := fun w op h => hp0 ▸ hwc (pivot_notMem hH) w op h
-      started0Mono := fun w h => hp0 ▸ hs rfl w h
-      sc0Mono := fun w h => hp0 ▸ hsc rfl w h
-      ready0Mono := fun w h => hp0 ▸ hrd rfl ▸ h
-      ready0Jump := fun w h0 h1 => by
-        rw [hp0, hrd rfl, h0] at h1
-        cases h1
-      sacProd0Mono := fun w t h => hp0 ▸ hsp rfl w t h
-      sacMaskEq := fun w t hss0 => by
-        simp only [realSacMask0, hp0, hpD, hdo rfl]
-        by_cases hd : (s.st.party (pivot C hH)).sacDOpened (w, t) = true
-        · rw [ite_eq_left hd, ite_eq_left hd, hcv rfl w t hd]
-          obtain ⟨hst0, _, w₁, w₂, hw⟩ := hI.pwf0.sacStartedWF w t hss0
-          have hr1 := hI.pwf0.startedDeps w _ hst0 hw w₁ (by simp [AuthGMWWireOp.deps])
-          rw [hw, hwc (pivot_notMem hH) w _ hw]
-          dsimp only
-          rw [realReadyShare0_eq_of_mono hI hm (fun _ _ h => h) hr1]
-        · rw [ite_eq_right hd, ite_eq_right hd]
-          simp only [hss0, hss rfl w t hss0, true_and]
-      padEq := fun w h _ _ _ => by
-        dsimp only [realPad0]
-        rw [hp0, hpO, hsn rfl]
-        by_cases hos : (s.st.party (pivot C hH)).openSent (w, h) = true
-        · rw [ite_eq_left hos, ite_eq_left hos]
-          have hr := hI.pwf0.openStartedWF w h (hI.pwf0.openSentWF w h hos).1
-          rw [realReadyShare0_eq_of_mono hI hm (fun _ _ h => h) hr]
-        · rw [ite_eq_right hos, ite_eq_right hos]
-      sacCoinEq := fun w t hcc0 => by
-        simp only [realSacCoin0, hp0, hco rfl]
-        by_cases hco0 : (s.st.party (pivot C hH)).sacCoinOpened (w, t) = true
-        · simp [hco0, hcb rfl w t hco0]
-        · simp [hco0, hcc0, hcc rfl w t hcc0]
-      syncMaskMatch := fun sk hsm0 hloc => by
-        have hpub : s'.st.pub = s.st.pub := by
+    (hωP : ∀ w r, ω' (.openPad w r) = ω (.openPad w r))
+    (hωS : ∀ v k w r, ω' (.syncMask v k w r) = ω (.syncMask v k w r))
+    (hωM : ∀ u t, (s.st.party (pivot C hH)).sacStarted (u, t) = true → ∀ hu ht,
+      ω' (.sacMask ⟨u, hu⟩ ⟨t, ht⟩) = ω (.sacMask ⟨u, hu⟩ ⟨t, ht⟩))
+    (hωC : ∀ u t, (s.st.party (pivot C hH)).sacCoinCommitted (u, t) = true → ∀ hu ht,
+      ω' (.sacCoin ⟨u, hu⟩ ⟨t, ht⟩) = ω (.sacCoin ⟨u, hu⟩ ⟨t, ht⟩)) :
+    PivotStable κ c C (pivot C hH) s s' sF sF ω ω' :=
+  PivotStable.of_updParty_coins hI hm hst hpO hwc hs hsc hrd hsp hsn hsm hωP hωS
+    (fun w t hss0 => by
+      have hdo' : (s'.st.party (pivot C hH)).sacDOpened = (s.st.party (pivot C hH)).sacDOpened :=
+        hst ▸ updParty_proj_at AuthGMWPartyState.sacDOpened hdo
+      simp only [realSacMask0, hpD, hdo']
+      by_cases hd : (s.st.party (pivot C hH)).sacDOpened (w, t) = true
+      · obtain ⟨hst0, _, w₁, w₂, hw⟩ := hI.pwf0.sacStartedWF w t hss0
+        have hr1 := hI.pwf0.startedDeps w _ hst0 hw w₁ (by simp [AuthGMWWireOp.deps])
+        have hw' : (s'.st.party (pivot C hH)).wireCmd w = some (.gate (.and w₁ w₂)) := by
           rw [hst]
-          rfl
-        simp only [realSyncMask0, hp0, hpub, hloc, hsm0, hsm rfl sk hsm0, true_and] }
-  · refine PivotStable.of_same_pivot hI hm (by rw [hst, updParty_of_ne _ (Ne.symm hi0)])
-      ?_ hpD hpO (fun _ _ h => h) (fun _ _ _ => rfl) his ω
-    rw [hst]
-    rfl
+          by_cases h0 : i = pivot C hH
+          · subst h0
+            rw [updParty_self]
+            exact hwc (pivot_notMem hH) w _ hw
+          · rwa [updParty_of_ne _ (Ne.symm h0)]
+        have hcv' : (s'.st.party (pivot C hH)).sacCoinVal (w, t) =
+            (s.st.party (pivot C hH)).sacCoinVal (w, t) :=
+          hst ▸ updParty_proj_at (fun p => p.sacCoinVal (w, t)) (fun h0 => hcv h0 w t (h0 ▸ hd))
+        simp only [hd, ↓reduceIte, hw, hw', hcv',
+          realReadyShare0_eq_of_mono hI hm (fun _ _ h => h) hr1]
+      · rw [ite_eq_right hd, ite_eq_right hd]
+        have hss' : (s'.st.party (pivot C hH)).sacStarted (w, t) = true := by
+          rw [hst]
+          by_cases h0 : i = pivot C hH
+          · subst h0
+            rw [updParty_self]
+            exact hss rfl w t hss0
+          · rwa [updParty_of_ne _ (Ne.symm h0)]
+        by_cases hb : w < c ∧ t < κ + 1
+        · rw [dite_eq_left ⟨hss', hb⟩, dite_eq_left ⟨hss0, hb⟩, hωM w t hss0 hb.1 hb.2]
+        · rw [dite_eq_right (fun h => hb h.2), dite_eq_right (fun h => hb h.2)])
+    (fun w t hcc0 => by
+      have hco' : (s'.st.party (pivot C hH)).sacCoinOpened =
+          (s.st.party (pivot C hH)).sacCoinOpened :=
+        hst ▸ updParty_proj_at AuthGMWPartyState.sacCoinOpened hco
+      simp only [realSacCoin0, hco']
+      by_cases hco0 : (s.st.party (pivot C hH)).sacCoinOpened (w, t) = true
+      · have hcb' : (s'.st.party (pivot C hH)).sacCoinBit (w, t) =
+            (s.st.party (pivot C hH)).sacCoinBit (w, t) :=
+          hst ▸ updParty_proj_at (fun p => p.sacCoinBit (w, t)) (fun h0 => hcb h0 w t (h0 ▸ hco0))
+        simp [hco0, hcb']
+      · have hcc' : (s'.st.party (pivot C hH)).sacCoinCommitted (w, t) = true := by
+          rw [hst]
+          by_cases h0 : i = pivot C hH
+          · subst h0
+            rw [updParty_self]
+            exact hcc rfl w t hcc0
+          · rwa [updParty_of_ne _ (Ne.symm h0)]
+        simp only [hco0, Bool.false_eq_true, ↓reduceIte]
+        by_cases hb : w < c ∧ t < κ + 1
+        · rw [dite_eq_left ⟨hcc', hb⟩, dite_eq_left ⟨hcc0, hb⟩, hωC w t hcc0 hb.1 hb.2]
+        · rw [dite_eq_right (fun h => hb h.2), dite_eq_right (fun h => hb h.2)])
 
 /-- `realShare0` is globally equal when `shareCommitted` is unchanged on `h₀` and `ready` remains
 `false` on uncommitted shares. -/
@@ -1409,8 +1589,10 @@ end InvFrame
 section Witnesses
 
 /-- Concrete `n = 2`, `C = {1}` witness instantiating `HMEdgeMono`, `hmCommit_bank_of_ne`,
-`hmOpenLin_eq`, `applyPairPeers_commit_props`, `RealPartyFlags`, `IdealWF.mkRealParty_*`,
-`of_updParty`, `syncSac_and_budget_of_updParty`, and `PivotStable.of_updParty_no_reveal`. -/
+`hmCommit_step_eq`, `hmReqMul_step_eq`, `hmReqMul_req_of_ne`, `hmOpenLin_eq`,
+`applyPairPeers_commit_props`, `pairMulShare_mkRealHM_nonPivot_nonIn`, `step_sac_noop`,
+`step_sac_det`, `RealPartyFlags`, `IdealWF.mkRealParty_*`, `of_updParty`,
+`syncSac_and_budget_of_updParty`, and `PivotStable.of_updParty_no_reveal`. -/
 private example :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
@@ -1447,13 +1629,15 @@ private example :
   have hprops := applyPairPeers_commit_props (0 : Fin 2) s.hm 0 ![true, false]
   have hsub : SubMono s sCoin := .of_eq rfl rfl
   have hss := (syncSac_and_budget_of_updParty (sF' := sF) hI hsub rfl (fun _ _ _ _ h => h)
-    (fun _ _ _ _ _ h => h) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ _ h => h)
+    (fun _ _ _ _ _ h => h) (fun _ => rfl) (fun _ => rfl)
+    (hI.ss.sacCoinComInv_of_updParty hsub rfl fun _ => rfl) (fun _ _ _ h => h)
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ _ h => by cases h)
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) rfl rfl).1
-  have hps := PivotStable.of_updParty_no_reveal hI hsub rfl rfl rfl (fun _ _ _ h => h)
-    (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl) (fun _ _ _ h => h) (fun _ _ _ h => h)
-    (fun _ _ _ h => h) (fun _ => rfl) (fun _ _ _ h => by cases h) (fun _ => rfl)
-    (fun _ _ _ h => by cases h) (fun _ => rfl) (fun _ _ h => h) ω
+  have hps := PivotStable.of_updParty_no_reveal (ω := ω) (ω' := ω) hI hsub rfl rfl rfl
+    (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl) (fun _ _ _ h => h)
+    (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ => rfl) (fun _ _ _ h => by cases h) (fun _ => rfl)
+    (fun _ _ _ h => by cases h) (fun _ => rfl) (fun _ _ h => h)
+    (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
   have hbit0 : ((hmStep 0 (.commit 0 true) hs).hcomAnd.hcom.bank 0).bits 0 = some true := by
     simp [hstep, HComMulState.setBankBit]
   refine ⟨HMEdgeMono.commit hs 0 0 true, hmCommit_bank_of_ne hs (by decide) 0 true, hbit0,
@@ -1490,6 +1674,58 @@ private example :
     hflags.started, mkRealSt_updParty_pivot rfl rfl,
     (applyPairPeers_commit_props (0 : Fin 1) s.hm 0 (fun _ => true)).1,
     fun i hm => (applyPairPeers_commit_props i hm 0 (fun _ => false)).1, HMEdgeMono.refl _⟩
+
+/-- Witness exercising `hmCommit_step_eq`, `hmReqMul_step_eq`, `hmReqMul_req_of_ne`,
+`pairMulShare_mkRealHM_nonPivot_nonIn`, `step_sac_noop`, `step_sac_det`, and
+`PivotStable.of_updParty_coins` on `n = 2`, `C = {1}`. -/
+private example (w : ℕ) :
+    let C : Finset (Fin 2) := {1}
+    let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
+    let s := initState 2 0 1 C
+    let sF : AuthGMWState 2 := { cap := 1 }
+    let ω : Coins 2 0 1 := fun _ => false
+    let hs := s.hm ⟨0, by decide⟩
+    hmStep 0 (.commit 0 true) hs = hs.setBankBit 0 0 true ∧
+    hmStep 0 (.reqMul 0 (mpGMWSpecIn 0 0)) hs =
+      hs.setMul 0 { hs.mulSlots 0 with
+        req := Function.update (hs.mulSlots 0).req 0 (some (mpGMWSpecIn 0 0)) } ∧
+    ((hmStep 0 (.reqMul 0 (mpGMWSpecIn 0 0)) hs).mulSlots 0).req 1 = (hs.mulSlots 0).req 1 ∧
+    pairMulShare (mkRealHMEdge 0 1 C (pivot C hH) s sF ω) (1 : Fin 2) 0 (by decide)
+      (mpGMWMulId 0 0 .ab) = pairMulShare s.hm (1 : Fin 2) 0 (by decide) (mpGMWMulId 0 0 .ab) ∧
+    StepOK (fun _ => 1) 0 C hH (.inr (.inr (.outer (.sacStart 0 w 0)))) s sF ∧
+    StepOK (fun _ => 1) 0 C hH (.inr (.inr (.outer (.sacFinishProd 0 w 0)))) s sF ∧
+    PivotStable 0 1 C (pivot C hH) s s sF sF ω ω := by
+  intro C hH s sF ω hs
+  have hI := Inv.init (n := 2) 0 1 C hH
+  have hcap : 0 < (hs.hcomAnd.hcom.bank 0).cap :=
+    (hI.hm.cap ⟨0, by decide⟩ 0).symm ▸ Nat.add_pos_left Nat.zero_lt_one _
+  have hmcap : 0 < hs.cap :=
+    (hI.hm.edgeCap ⟨0, by decide⟩).symm ▸ Nat.add_pos_left Nat.zero_lt_one _
+  have hib : (mpGMWSpecIn 0 0).inBounds hs.cap = true := by
+    rw [hI.hm.edgeCap ⟨0, by decide⟩]
+    exact mpGMWSpecIn_inBounds Nat.zero_lt_one
+  have hstEq : s.st = s.st.updParty 0 (s.st.party 0) := AuthGMWHybridState.ext
+    (funext fun j => by by_cases h : j = 0 <;> simp [AuthGMWHybridState.updParty, h]) rfl
+  have hs0 : (s.st.party 0).started w = false := rfl
+  have hss0 : (s.st.party 0).sacStarted (w, 0) = false := rfl
+  refine ⟨hmCommit_step_eq true hcap rfl, hmReqMul_step_eq hmcap hib rfl,
+    hmReqMul_req_of_ne hs (by decide) 0 _ 0,
+    pairMulShare_mkRealHM_nonPivot_nonIn 0 1 C (pivot C hH) s sF ω (by decide) (by decide)
+      trivial (by simp) (by simp),
+    step_sac_det (s' := s) (show (0 : Fin 2) ∉ C by decide) (fun _ => rfl) rfl
+      (fun ω' => by
+        have hf := mkRealParty_flags 0 1 (pivot C hH) s sF ω' (show (0 : Fin 2) ∉ C by decide)
+        simp [realSacStep, mkRealSnap, hf.started, hs0])
+      (by simp [simSac, hs0]) hI le_rfl,
+    step_sac_noop hI (show (0 : Fin 2) ∉ C by decide) (fun _ => rfl) rfl
+      (fun ω' => by
+        have hf := mkRealParty_flags 0 1 (pivot C hH) s sF ω' (show (0 : Fin 2) ∉ C by decide)
+        simp [realSacStep, mkRealSnap, hf.sacStarted, hss0])
+      (by simp [simSac, hss0]),
+    PivotStable.of_updParty_coins hI (.of_eq rfl rfl) hstEq rfl
+      (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl) (fun _ _ _ h => h)
+      (fun _ => rfl) (fun _ _ h => h) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h)⟩
 
 end Witnesses
 

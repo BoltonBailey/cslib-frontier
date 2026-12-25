@@ -629,9 +629,25 @@ theorem sacBudget_le_of_mono {κ c : ℕ} {C : Finset (Fin n)} {hH : (Finset.uni
   · exact le_rfl
   · exact Finset.sum_le_sum fun w hw => (hslot w (Finset.mem_range.mp hw)).2
 
-/-- Combined `SyncSacWF` and `totalBudget` preservation for transitions that do not change any
-sync-challenge (corrupt-to-honest), `syncVerified`, `ready`, `sacCoinCommitted`, or pivot
-`sacCoinOpened`/`sacDOpened`/`sacVOpened`/`sacVerified` flags. -/
+/-- Preserve `SyncSacWF.sacCoinComInv` under `SubMono` when honest `sacCoinCommitted` flags
+are unchanged. -/
+theorem SyncSacWF.sacCoinComInv_of_mono {κ c : ℕ} {C : Finset (Fin n)} {h₀ : Fin n}
+    (hss : SyncSacWF κ c C h₀ s) (hm : SubMono s s')
+    (hscc : ∀ i ∉ C, ∀ w t,
+      (s'.st.party i).sacCoinCommitted (w, t) = (s.st.party i).sacCoinCommitted (w, t)) :
+    ∀ i ∉ C, ∀ w t, (s'.st.party i).sacCoinCommitted (w, t) = true → ∀ k ∈ C,
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w .share)).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t))).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacProd t))).isSome = true ∧
+      ∀ hne : k ≠ i, ∃ b, (s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t)) = some b ∧
+        pairBit s'.hm k i hne (mpGMWPairSlot κ w (.sacMask t)) = some b :=
+    fun i hi w t hc k hk => by
+  obtain ⟨h1, h2, h3, h4⟩ := hss.sacCoinComInv i hi w t ((hscc i hi w t).symm.trans hc) k hk
+  exact ⟨hm.mh_isSome h1, hm.mh_isSome h2, hm.mh_isSome h3, fun hne =>
+    (h4 hne).imp fun _ ⟨ha, hb⟩ => ⟨hm.mhBits _ _ _ ha, hm.pairBit hne hb⟩⟩
+
+/-- Combined `SyncSacWF` and `totalBudget` preservation for transitions that preserve
+non-`sacCoinCommitted` sync/sacrifice invariants (with caller-supplied `sacCoinComInv`). -/
 theorem syncSac_and_budget_of_mono {κ c : ℕ} {C : Finset (Fin n)}
     {hH : (Finset.univ \ C).Nonempty} {sF sF' : AuthGMWState n}
     (hI : Inv κ c C hH s sF) (hm : SubMono s s')
@@ -646,8 +662,12 @@ theorem syncSac_and_budget_of_mono {κ c : ℕ} {C : Finset (Fin n)}
       s'.st.pub.syncResponse sk = some z)
     (hsv : ∀ v ∉ C, ∀ sk, (s'.st.party v).syncVerified sk = (s.st.party v).syncVerified sk)
     (hrd : ∀ w, (s'.st.party (pivot C hH)).ready w = (s.st.party (pivot C hH)).ready w)
-    (hscc : ∀ i ∉ C, ∀ w t,
-      (s'.st.party i).sacCoinCommitted (w, t) = (s.st.party i).sacCoinCommitted (w, t))
+    (hscc : ∀ i ∉ C, ∀ w t, (s'.st.party i).sacCoinCommitted (w, t) = true → ∀ k ∈ C,
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w .share)).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t))).isSome = true ∧
+      ((s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacProd t))).isSome = true ∧
+      ∀ hne : k ≠ i, ∃ b, (s'.mh.bank k).bits (mpGMWMultiSlot n κ w (.sacMask t)) = some b ∧
+        pairBit s'.hm k i hne (mpGMWPairSlot κ w (.sacMask t)) = some b)
     (hwc : ∀ w op, (s.st.party (pivot C hH)).wireCmd w = some op →
       (s'.st.party (pivot C hH)).wireCmd w = some op)
     (hco : ∀ w t, (s'.st.party (pivot C hH)).sacCoinOpened (w, t) =
@@ -693,10 +713,7 @@ theorem syncSac_and_budget_of_mono {κ c : ℕ} {C : Finset (Fin n)}
     readySync := fun w hr j hj h hh hne => by
       obtain ⟨b, h1, h2⟩ := hI.ss.readySync w ((hrd w).symm.trans hr) j hj h hh hne
       exact ⟨b, hm.mhBits _ _ _ h1, hm.pairBit hne h2⟩
-    sacCoinComInv := fun i hi w t hc k hk => by
-      obtain ⟨h1, h2, h3, h4⟩ := hI.ss.sacCoinComInv i hi w t ((hscc i hi w t).symm.trans hc) k hk
-      exact ⟨hm.mh_isSome h1, hm.mh_isSome h2, hm.mh_isSome h3, fun hne =>
-        (h4 hne).imp fun _ ⟨ha, hb⟩ => ⟨hm.mhBits _ _ _ ha, hm.pairBit hne hb⟩⟩
+    sacCoinComInv := hscc
     sacCoinOpenInv := fun w t ho k hk =>
       hm.mh_isSome (hI.ss.sacCoinOpenInv w t ((hco w t).symm.trans ho) k hk)
     sacDOpenInv := fun w t hd => by
@@ -743,7 +760,8 @@ theorem syncSac_and_budget_of_same_st {κ c : ℕ} {C : Finset (Fin n)}
       totalBudget κ c C (pivot C hH) (s', sF') ≤ totalBudget κ c C (pivot C hH) (s, sF) :=
   syncSac_and_budget_of_mono hI hm hmhOp hhmOp
     (fun _ _ _ => by rw [hst]) (fun _ _ _ h => by rwa [hst]) (fun _ _ _ => by rw [hst])
-    (fun _ => by rw [hst]) (fun _ _ _ _ => by rw [hst]) (fun _ _ h => by rwa [hst])
+    (fun _ => by rw [hst]) (hI.ss.sacCoinComInv_of_mono hm fun _ _ _ _ => by rw [hst])
+    (fun _ _ h => by rwa [hst])
     (fun _ _ => by rw [hst]) (fun _ _ => by rw [hst]) (fun _ _ => by rw [hst])
     (fun _ _ => by rw [hst]) (fun _ _ _ => by rw [hst])
     (fun _ _ _ => ⟨by rw [hst], by rw [hpD]⟩) (fun _ _ _ => ⟨by rw [hst], by rw [hpV]⟩)

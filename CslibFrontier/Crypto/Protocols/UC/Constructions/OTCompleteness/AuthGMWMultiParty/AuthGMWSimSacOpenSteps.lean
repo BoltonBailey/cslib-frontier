@@ -188,37 +188,6 @@ private theorem sacGuard_eq {c : ℕ} {i : Fin n} (hi : i ∉ C) {w t : ℕ}
       f₁ (s.st.party i) (w, t) && !f₂ (s.st.party i) (w, t)) := by
   rw [(mkRealParty_flags κ c (pivot C hH) s sF ω hi).aborted, h₁ ω, h₂ ω]
 
-private theorem step_sac_noop (hI : Inv κ (cap κ) C hH s sF) {i : Fin n} (hi : i ∉ C)
-    {q : AuthGMWNetQ n}
-    (hqR : ∀ r, realNetStep κ (cap κ) C q r =
-      if i ∈ C then PMF.pure (.ack, r) else (realSacStep κ (cap κ) q r).map (.ack, ·))
-    (hqS : simNet κ (cap κ) C q s =
-      if i ∈ C then pure (.ack, s) else (.ack, ·) <$> simSac κ (cap κ) C q s)
-    (hreal : ∀ ω, realSacStep κ (cap κ) q (mkRealSnap κ (cap κ) C (pivot C hH) s sF ω) =
-      PMF.pure (mkRealSnap κ (cap κ) C (pivot C hH) s sF ω))
-    (hideal : simSac κ (cap κ) C q s = pure s) :
-    StepOK cap κ C hH (.inr (.inr (.outer q))) s sF :=
-  step_net_noop hI (rep := .ack)
-    (fun ω => by rw [hqR, ite_eq_right hi, hreal ω, PMF.pure_map])
-    (by rw [hqS, ite_eq_right hi, hideal, simRun_map_pure])
-
-private theorem step_sac_det {i : Fin n} (hi : i ∉ C)
-    {q : AuthGMWNetQ n} {s' : AuthGMWSimState n}
-    (hqR : ∀ r, realNetStep κ (cap κ) C q r =
-      if i ∈ C then PMF.pure (.ack, r) else (realSacStep κ (cap κ) q r).map (.ack, ·))
-    (hqS : simNet κ (cap κ) C q s =
-      if i ∈ C then pure (.ack, s) else (.ack, ·) <$> simSac κ (cap κ) C q s)
-    (hreal : ∀ ω, realSacStep κ (cap κ) q (mkRealSnap κ (cap κ) C (pivot C hH) s sF ω) =
-      PMF.pure (mkRealSnap κ (cap κ) C (pivot C hH) s' sF ω))
-    (hideal : simSac κ (cap κ) C q s = pure s')
-    (hInv' : Inv κ (cap κ) C hH s' sF)
-    (hbud : totalBudget κ (cap κ) C (pivot C hH) (s', sF) ≤
-      totalBudget κ (cap κ) C (pivot C hH) (s, sF)) :
-    StepOK cap κ C hH (.inr (.inr (.outer q))) s sF :=
-  step_net_det (rep := .ack)
-    (fun ω => by rw [hqR, ite_eq_right hi, hreal ω, PMF.pure_map])
-    (by rw [hqS, ite_eq_right hi, hideal, simRun_map_pure]) hInv' hbud
-
 private theorem step_sac_reveal_xor {q : AuthGMWNetQ n} {s' : Bool → AuthGMWSimState n}
     (key : CoinKey n κ (cap κ)) (shift : Coins n κ (cap κ) → Bool)
     (hqR : ∀ r, realNetStep κ (cap κ) C q r =
@@ -377,7 +346,7 @@ private theorem sacFlag_np_inv_bud {c : ℕ} (hI : Inv κ c C hH s sF) {s' : Aut
     (fun v _ _ => by
       rw [hst, updParty_proj s.st i p' AuthGMWPartyState.syncVerified hb.syncVerified])
     (fun _ => by rw [hp0])
-    (fun j _ _ _ => by
+    (hI.ss.sacCoinComInv_of_mono hsub fun j _ _ _ => by
       rw [hst, updParty_proj s.st i p' AuthGMWPartyState.sacCoinCommitted hb.sacCoinCommitted j])
     (fun _ _ h => by rwa [hp0]) (fun _ _ => by rw [hp0]) (fun _ _ => by rw [hp0])
     (fun _ _ => by rw [hp0]) (fun _ _ => by rw [hp0]) (fun _ _ _ => by rw [hp0])
@@ -430,7 +399,8 @@ private theorem sacFlag_pivotStable {c : ℕ} (hI : Inv κ c C hH s sF) {s' : Au
     (fun _ _ _ h => by rwa [hb.sacStarted]) (fun _ _ _ h => by rwa [hb.sacProdCommitted])
     (fun _ _ _ h => by rwa [hb.sacCoinCommitted]) (fun _ => hco) (fun _ _ _ _ => by rw [hcb])
     (fun _ => hdo) (fun _ _ _ _ => by rw [hcv]) (fun _ => hb.openSent)
-    (fun _ _ h => by rwa [hb.syncMaskCommitted]) ω
+    (fun _ _ h => by rwa [hb.syncMaskCommitted])
+    (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
 
 private theorem sacBudget_upd_le {c : ℕ} (hC : C ≠ ∅) (h₀ : Fin n) {s' : AuthGMWSimState n}
     {w : ℕ} (hw : w < c)
@@ -683,51 +653,6 @@ private theorem realSacMask0_eq_of_upd {c : ℕ} (hI : Inv κ c C hH s sF) {s' :
     · exact hω hb.2.1 hb.2.2
     · rfl
 
-private theorem sacReveal_pivotStable {c : ℕ} (hI : Inv κ c C hH s sF) {s' : AuthGMWSimState n}
-    {p' : AuthGMWPartyState n} {ω ω' : Coins n κ c}
-    (hsub : SubMono s s') (hst : s'.st = s.st.updParty (pivot C hH) p')
-    (hpO : s'.pivotOpenD = s.pivotOpenD) (hb : SacBaseEq (s.st.party (pivot C hH)) p')
-    (hpad : ∀ w r, ω' (.openPad w r) = ω (.openPad w r))
-    (hsmk : ∀ v k w r, ω' (.syncMask v k w r) = ω (.syncMask v k w r))
-    (hsacMaskEq : ∀ w t, (s.st.party (pivot C hH)).sacStarted (w, t) = true →
-      realSacMask0 κ c (pivot C hH) s' sF ω' w t = realSacMask0 κ c (pivot C hH) s sF ω w t)
-    (hsacCoinEq : ∀ w t, (s.st.party (pivot C hH)).sacCoinCommitted (w, t) = true →
-      realSacCoin0 κ c (pivot C hH) s' ω' w t = realSacCoin0 κ c (pivot C hH) s ω w t) :
-    PivotStable κ c C (pivot C hH) s s' sF sF ω ω' :=
-  have hp0 : s'.st.party (pivot C hH) = p' := by rw [hst, updParty_self]
-  { sub := hsub, wiresMono := fun _ _ h => h, inVal0Mono := fun _ _ _ => rfl
-    inShiftEq := inShift_eq_of_updParty_wcMono hI hst (fun _ _ _ _ h => by rwa [hb.wireCmd])
-    wc0Mono := fun _ _ h => by rwa [hp0, hb.wireCmd]
-    started0Mono := fun _ h => by rwa [hp0, hb.started]
-    sc0Mono := fun _ h => by rwa [hp0, hb.shareCommitted]
-    ready0Mono := fun _ h => by rwa [hp0, hb.ready]
-    ready0Jump := fun u h0 h1 => by
-      rw [hp0, hb.ready, h0] at h1
-      cases h1
-    sacProd0Mono := fun _ _ h => by rwa [hp0, hb.sacProdCommitted]
-    sacMaskEq := hsacMaskEq
-    padEq := fun u h _ _ _ => by
-      dsimp only [realPad0]
-      simp only [hp0, hpO, hb.openSent]
-      by_cases hos : (s.st.party (pivot C hH)).openSent (u, h) = true
-      · rw [ite_eq_left hos, ite_eq_left hos]
-        have hr := hI.pwf0.openStartedWF u h (hI.pwf0.openSentWF u h hos).1
-        rw [realReadyShare0_eq_of_mono hI hsub (fun _ _ h => h) hr]
-      · rw [ite_eq_right hos, ite_eq_right hos]
-        split_ifs
-        · exact hpad _ h
-        · rfl
-    sacCoinEq := hsacCoinEq
-    syncMaskMatch := fun sk _ hloc => by
-      have hpub : s'.st.pub = s.st.pub := by
-        rw [hst]
-        rfl
-      dsimp only [realSyncMask0]
-      simp only [hp0, hb.syncMaskCommitted, hpub]
-      split_ifs
-      · cases s.st.pub.syncChallenge sk <;> cases s.st.pub.syncResponse sk <;> simp [hloc, hsmk]
-      · rfl }
-
 /-! ### `sacOpenCoin` -/
 
 private def sacOpenCoinPivotBody (κ : ℕ) (h₀ : Fin n) (w t : ℕ) (eBit : Bool)
@@ -759,7 +684,14 @@ private theorem sacOpenCoin_pivot_real {c : ℕ} (hI : Inv κ c C hH s sF)
   let s' := sacOpenCoinPivotBody κ (pivot C hH) w t b s
   have hp0 : s'.st.party (pivot C hH) = p' := updParty_self _ _ _
   have hsub : SubMono s s' := subMono_of_same_bits (mhSetOpened_bits _ _ _ _) rfl
-  have hS := sacReveal_pivotStable hI hsub (p' := p') (ω := ωb) (ω' := ω) rfl rfl {}
+  have hS := PivotStable.of_updParty_coins hI hsub (p' := p') (ω := ωb) (ω' := ω) rfl rfl
+    (fun _ _ _ h => by rwa [SacBaseEq.wireCmd {}])
+    (fun _ _ h => by rwa [SacBaseEq.started {}])
+    (fun _ _ h => by rwa [SacBaseEq.shareCommitted {}])
+    (fun _ => SacBaseEq.ready {})
+    (fun _ _ _ h => by rwa [SacBaseEq.sacProdCommitted {}])
+    (fun _ => SacBaseEq.openSent {})
+    (fun _ _ h => by rwa [SacBaseEq.syncMaskCommitted {}])
     (fun _ _ => by simp [ωb, key]) (fun _ _ _ _ => by simp [ωb, key])
     (fun u t' hss => realSacMask0_eq_of_upd hI hsub hss (by simp [hp0, p']) (by simp [hp0, p'])
       (by simp [hp0, p']) (by simp [hp0, p']) rfl fun _ _ => by simp [ωb, key])
@@ -784,9 +716,7 @@ private theorem sacOpenCoin_pivot_real {c : ℕ} (hI : Inv κ c C hH s sF)
     (sacFlag_upd_false hcc fun _ _ => hI.pwf0.not_sacCoinOpen_of_not_cc)
     (by simp [MultiHComBank.allCommitted, mpGMWSacCoinIds, hbit])
     (by simp [mpGMWSacCoinIds, xorBits, hbit])
-    (by
-      dsimp only [mkRealSnap, mkRealParty, p', ωb, key]
-      simp only [pivot_notMem hH, ↓reduceIte])
+    (by simp [mkRealSnap, mkRealParty, p', ωb, key, pivot_notMem hH])
 
 private structure SacOpenCoinFacts (κ : ℕ) (C : Finset (Fin n)) (h₀ : Fin n) (w t : ℕ)
     (eBit : Bool) (s s' : AuthGMWSimState n) : Prop where
@@ -1094,7 +1024,11 @@ private theorem sacOpenD_pivot_real {c : ℕ} (hI : Inv κ c C hH s sF)
     (by simp [AuthGMWWireOp.deps])
   have hp0 : s'.st.party (pivot C hH) = p' := updParty_self _ _ _
   have hsub : SubMono s s' := subMono_of_same_bits (mhSetOpened_bits _ _ _ _) rfl
-  have hS := sacReveal_pivotStable hI hsub (p' := p') (ω := ωb) (ω' := ω) rfl rfl {}
+  have hS := PivotStable.of_updParty_coins hI hsub (p' := p') (ω := ωb) (ω' := ω) rfl rfl
+    (fun _ _ _ h => by rwa [SacBaseEq.wireCmd {}]) (fun _ _ h => by rwa [SacBaseEq.started {}])
+    (fun _ _ h => by rwa [SacBaseEq.shareCommitted {}]) (fun _ => SacBaseEq.ready {})
+    (fun _ _ _ h => by rwa [SacBaseEq.sacProdCommitted {}]) (fun _ => SacBaseEq.openSent {})
+    (fun _ _ h => by rwa [SacBaseEq.syncMaskCommitted {}])
     (fun _ _ => by simp [ωb, key]) (fun _ _ _ _ => by simp [ωb, key])
     (fun u t' hss' => by
       by_cases he : (u, t') = (w, t)
@@ -1110,8 +1044,7 @@ private theorem sacOpenD_pivot_real {c : ℕ} (hI : Inv κ c C hH s sF)
             simp only [key, CoinKey.sacMask.injEq, Fin.mk.injEq] at hk
             exact he (Prod.ext hk.1 hk.2)) _ _).symm)
     (fun u t' _ => by
-      dsimp only [realSacCoin0]
-      simp only [hp0, p']
+      simp only [realSacCoin0, hp0, p']
       split_ifs <;> simp [ωb, key])
   obtain ⟨hall, hv⟩ := mhOpenLin_sacD (e := e)
     (mkRealMH_pivot_val hI ωb (sl := .sacMask t) ht hss (v := b)
@@ -1121,9 +1054,7 @@ private theorem sacOpenD_pivot_real {c : ℕ} (hI : Inv κ c C hH s sF)
   exact sacOpen_snap_pivot hI hS (p' := p') rfl rfl rfl {}
     (sacFlag_upd_false hss fun _ _ => hI.pwf0.not_sacDOpen_of_not_ss)
     (fun _ _ h => hI.pwf0.not_sacCoinOpen_of_not_cc h) hall hv
-    (by
-      dsimp only [mkRealSnap, mkRealParty, p', ωb, key]
-      simp only [pivot_notMem hH, ↓reduceIte])
+    (by simp [mkRealSnap, mkRealParty, p', ωb, key, pivot_notMem hH])
 
 private theorem sacOpenD_pivot_inv {c : ℕ} (hI : Inv κ c C hH s sF)
     {w w₁ t : ℕ} {peerE : Bool}
@@ -1191,10 +1122,9 @@ theorem step_sacOpenD (hI : Inv κ (cap κ) C hH s sF) (i : Fin n) (w t : ℕ) :
         (fun ω b => by
           rw [hrealEq _]
           simp only [mkRealSnap, hI.ideal.mkRealParty_wireCmd_of_started hi _ hst, hwc,
-            collectPeerMHOpen_mkRealMH, hpe,
-            show ((mkRealParty κ (cap κ) C (pivot C hH) s sF (Function.update ω
-              (.sacMask ⟨w, hw⟩ ⟨t, ht⟩) b) (pivot C hH)).sacCoinBit (w, t) ^^ peerE) = e by
-              simp [mkRealParty, hi, realSacCoin0, hco, e, p]]
+            collectPeerMHOpen_mkRealMH, hpe, show ((mkRealParty κ (cap κ) C (pivot C hH) s sF
+              (Function.update ω (.sacMask ⟨w, hw⟩ ⟨t, ht⟩) b) (pivot C hH)).sacCoinBit (w, t) ^^
+              peerE) = e by simp [mkRealParty, hi, realSacCoin0, hco, e, p]]
           exact congrArg PMF.pure (sacOpenD_pivot_real hI hw ht hco hndo hwc e ω b))
         (by
           simp only [hidealEq, hwc, hpe, isPivot_pivot hH, ↓reduceIte]

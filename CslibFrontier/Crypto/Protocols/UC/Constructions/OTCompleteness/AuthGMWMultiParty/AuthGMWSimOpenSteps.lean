@@ -218,7 +218,9 @@ private theorem open_inv_of_updParty (hI : Inv κ c C hH s sF) {s' : AuthGMWSimS
     { hsub with } (p' := p') rfl
     (fun _ _ _ _ h => by dsimp only [sMid]; rwa [hmh])
     (fun e rl hrC _ _ h => by dsimp only [sMid]; rwa [hhmOp e rl hrC])
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ _ h => h)
+    (fun _ => rfl) (fun _ => rfl)
+    (hI.ss.sacCoinComInv_of_updParty (s' := sMid) { hsub with } (p' := p') rfl fun _ => rfl)
+    (fun _ _ _ h => h)
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) hpD hpV
   exact ⟨hsub, ⟨hideal, hmh.symm ▸ hI.mh, hhmS, hpwf, { hoccMid with }, { hnpMid with },
@@ -543,11 +545,12 @@ theorem step_startOpen (hI : Inv κ (cap κ) C hH s sF) (i : Fin n) (w : ℕ) (r
           (by simp only [simNet, simOpen, hi, ↓reduceIte, hg, simRun_map, simRun_bind, simRun_back,
             hbq, PMF.pure_bind, openVote, hov, simRun_pure, PMF.pure_map, s', sMid, p']) hInv' hbud
         have hS : PivotStable κ (cap κ) C (pivot C hH) s s' sF sF ω ω :=
-          { PivotStable.of_updParty_no_reveal hI (s' := sMid) { hsub with } (p' := p') rfl rfl rfl
-              (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl)
-              (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ => rfl)
-              (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl)
-              (fun _ _ h => h) ω with sub := hsub }
+          { PivotStable.of_updParty_no_reveal (ω := ω) (ω' := ω) hI (s' := sMid) { hsub with }
+              (p' := p') rfl rfl rfl (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h)
+              (fun _ => rfl) (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ _ _ h => h)
+              (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl)
+              (fun _ => rfl) (fun _ _ h => h) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+              (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl) with sub := hsub }
         dsimp only [realNetStep, realOpenStep, mkRealSnap]
         rw [ite_eq_right hi, ite_eq_left ((startOpen_guard_mkReal (hH := hH) ω hi w).trans
           (by simp [hw, hab, hrd, hzc, hov, hnos]))]
@@ -562,9 +565,8 @@ theorem step_startOpen (hI : Inv κ (cap κ) C hH s sF) (i : Fin n) (w : ℕ) (r
           refine (hS.mkRealHM_applyPairPeers hI (gS := fun role j =>
             hmStep role (.reqMul (mpGMWMulId κ w (.pad (pairRoleOf r j)))
               (mpGMWSpecPad κ w (pairRoleOf r j)))) (dite_eq_left hir) fun e _ _ => ?_).symm
-          rw [liftEdge_reqMul _ _ _ _ _ _ _ _ _ _ _ _
-            (fun _ _ _ => (hmSound_iff_edge.mp hI.hm e).shares_none_of_req_none),
-            hS.liftEdge_base hI e]
+          rw [liftEdge_reqMul _ _ _ _ _ _ _ _ _ _ _ _ (fun _ _ _ =>
+            (hmSound_iff_edge.mp hI.hm e).shares_none_of_req_none), hS.liftEdge_base hI e]
         · rw [dite_eq_right hir]
           refine (hS.mkRealHM_updPair hI hir (gS := fun role =>
             hmStep role (.reqMul (mpGMWMulId κ w (.pad (pairRoleOf r i)))

@@ -226,21 +226,6 @@ private theorem pairMulShare_mkRealHM_peer_input (ω : Coins n κ c) {i : Fin n}
   rw [decodeMulId_encode (mid := .input) trivial, edgeParty_findPair_other hi0.symm,
     ite_eq_left hi, hsame, hr]
 
-private theorem pairMulShare_mkRealHM_nonPivot_nonIn (ω : Coins n κ c) {i j : Fin n}
-    (hi0 : i ≠ pivot C hH) (hne : i ≠ j) {w : ℕ} {mid : AuthGMWMulId} (hm : mid.inBounds κ)
-    (hni : mid ≠ .input) (hnp : mid ≠ .pad 1) :
-    pairMulShare (mkRealHMEdge κ c C (pivot C hH) s sF ω) i j hne (mpGMWMulId κ w mid) =
-      pairMulShare s.hm i j hne (mpGMWMulId κ w mid) := by
-  rcases eq_or_ne j (pivot C hH) with rfl | hj0
-  · refine pairMulShare_mkRealHM_peer_eq κ c C s sF ω hi0 _ (.inr ?_)
-    cases mid with
-    | input => exact absurd rfl hni
-    | pad r =>
-      have hr1 : r ≠ 1 := fun h => hnp (by rw [h])
-      simp [decodeMulId_encode (mid := .pad r) trivial, hr1]
-    | ab | ba | sacAY t | sacYA t => simp [decodeMulId_encode hm]
-  · exact pairMulShare_mkRealHM_of_ne_pivot κ c C s sF ω hne hi0 hj0 _
-
 private theorem updPair_applyPairPeers_eq {i owner : Fin n} (hio : i ≠ owner)
     (f : Fin 2 → HComMulState → HComMulState) (g : Fin 2 → HComMulState → HComMulState)
     (hm : PairMap n) :
@@ -335,7 +320,8 @@ private theorem finishShare_pivotStable (hI : Inv κ c C hH s sF) {s' : AuthGMWS
   PivotStable.of_updParty_no_reveal hI hsub hst hpD hpO (fun _ _ _ h => h) (fun _ _ h => h)
     (fun _ u h => by by_cases hu : u = w <;> simp [hu, h]) (fun _ => rfl)
     (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ => rfl)
-    (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ h => h) ω
+    (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ h => h)
+    (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
 
 private theorem finishShare_mkRealSt (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
     {i : Fin n} (hi : i ∉ C) {w : ℕ} {shS shR : Bool} {crS : ℕ × Fin n → Bool}
@@ -444,12 +430,14 @@ private theorem mkRealHM_deliv_outBit (hI : Inv κ c C hH s sF) (ω : Coins n κ
         simpa [realPeerPairBit, mulIdOutSlot,
           decodePairSlot_encode (sl := .inShare) trivial, hin rfl] using hb
       | pad r =>
-        rw [pairMulShare_mkRealHM_nonPivot_nonIn ω hi0 hne hm (by simp) hnp, hpmS]
+        rw [pairMulShare_mkRealHM_nonPivot_nonIn κ c C (pivot C hH) s sF ω hi0 hne hm (by simp) hnp,
+          hpmS]
         have hr1 : r ≠ 1 := fun h => hnp (by rw [h])
         simpa [realPeerPairBit, mulIdOutSlot, decodePairSlot_encode (sl := .pad r) trivial,
           hr1] using hb
       | ab | ba | sacAY t | sacYA t =>
-        rw [pairMulShare_mkRealHM_nonPivot_nonIn ω hi0 hne hm (by simp) (by simp), hpmS]
+        rw [pairMulShare_mkRealHM_nonPivot_nonIn κ c C (pivot C hH) s sF ω hi0 hne hm (by simp)
+          (by simp), hpmS]
         dsimp only [realPeerPairBit] at hb
         rw [decodePairSlot_encode (mulIdOutSlot_inBounds hm)] at hb
         simpa [mulIdOutSlot] using hb
@@ -648,7 +636,8 @@ private theorem finishShare_inv_of_frame (hI : Inv κ c C hH s sF) {i : Fin n} (
   have hnp := finishShare_np hI hi hnsc hf hinOwnW handW
   obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_updParty hI hf.hsub hf.hstEq
     (fun k hk _ _ h => (hmhOpC k hk).symm ▸ h) (fun e rl hr _ _ h => (hhmOpC e rl hr).symm ▸ h)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ _ h => h)
+    (fun _ => rfl) (fun _ => rfl) (hI.ss.sacCoinComInv_of_updParty hf.hsub hf.hstEq fun _ => rfl)
+    (fun _ _ _ h => h)
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) hpD hpV
   exact ⟨hf.hsub, ⟨hI.ideal.of_updParty_same hf.hstEq rfl rfl rfl rfl rfl rfl,
@@ -948,13 +937,10 @@ private theorem finishInput_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
         subst hi0
         simp [mkRealParty, pivot_notMem hH])
       (fun hi0 => by simp [mkRealParty, hi, hi0])
-  · dsimp only [mkRealSnap, mkRealMH]
-    rw [liftMH_commit _ _ _ _ _ _ _ _ _ _ shS shR
-        (fun h0 _ _ => by
-          simpa only [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial] using hsh0 h0)
-        (fun hne _ _ => hshNe hne),
-      hS.liftMH_base hI]
-    rfl
+  · exact (hS.mkRealMH_commit hI rfl
+      (fun h0 => by
+        simpa only [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial] using hsh0 h0)
+      (fun hne => hshNe hne)).symm
   · refine (hS.mkRealHM_applyPairPeers hI hhmEq fun e rl hri => hgLift e rl hri ?_).symm
     rw [liftEdge_commit_slot _ _ _ _ _ _ _ _ _ _ _ .share trivial (by simp) (by simp) shS shR
         (fun h0 => by
@@ -1391,10 +1377,12 @@ private theorem finishAnd_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
   have hcrNe : i ≠ pivot C hH → crS = crR := fun hi0 => funext fun j => by
     simp only [hcrS j, hcrR j]
     split_ifs with h <;> try rfl
-    rw [pairMulShare_mkRealHM_nonPivot_nonIn ω hi0 h (mid := .ab) trivial (by simp) (by simp),
-      pairMulShare_mkRealHM_nonPivot_nonIn ω hi0 h (mid := .ba) trivial (by simp) (by simp)]
-  have hsh0 : i = pivot C hH → realShare0 κ c C (pivot C hH) s' sF ω w = shR := by
-    rintro rfl
+    rw [pairMulShare_mkRealHM_nonPivot_nonIn κ c C (pivot C hH) s sF ω hi0 h (mid := .ab) trivial
+        (by simp) (by simp),
+      pairMulShare_mkRealHM_nonPivot_nonIn κ c C (pivot C hH) s sF ω hi0 h (mid := .ba) trivial
+        (by simp) (by simp)]
+  have hsh0 : i = pivot C hH → realShare0 κ c C (pivot C hH) s' sF ω w = shR := fun h0 => by
+    subst h0
     simp only [realShare0, hst', hI.pwf0.not_ready_of_not_sc hnsc, Bool.false_eq_true, ↓reduceIte,
       Function.update_self, hwc, shR, pR, mkRealParty, pivot_notMem hH, hS.locAnd0_eq hI hst]
     exact congrArg _ (xorPeers_congr fun j _ => hcr0 rfl j)
@@ -1416,11 +1404,9 @@ private theorem finishAnd_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
           simpa only [realMHBit0, decodeMultiSlot_encode (sl := .cross j) trivial] using hcr0 h0 j)
         (fun hne j _ _ _ => congrFun (hcrNe hne) j),
       hS.liftMH_base hI]
-    obtain ⟨hall, hxor⟩ := (finishAnd_mh_open_ok hI hi hw hnsc
-      (mh := mkRealMH κ c C (pivot C hH) s sF ω) crR shR
+    exact (finishAnd_mh_open_ok hI hi hw hnsc (mh := mkRealMH κ c C (pivot C hH) s sF ω) crR shR
       (mkRealMH_meta κ c C (pivot C hH) s sF ω i).1 (mkRealMH_bits_isSome _ _ _ _ _ _ _ i)).2.2.2.2
-      (pR.locAnd w) (mkRealMH_locAnd hI ω hi hst hwc) rfl
-    exact mhOpenLin_eq hall hxor
+      (pR.locAnd w) (mkRealMH_locAnd hI ω hi hst hwc) rfl |> fun h => mhOpenLin_eq h.1 h.2
   · simp only [mkRealSnap, applyPairPeers_comp]
     refine (hS.mkRealHM_applyPairPeers hI (by dsimp only [s']) fun e rl hri => ?_).symm
     rw [liftEdge_commit_slot _ _ _ _ _ _ _ _ _ _ _ .share trivial (by simp) (by simp) shS shR

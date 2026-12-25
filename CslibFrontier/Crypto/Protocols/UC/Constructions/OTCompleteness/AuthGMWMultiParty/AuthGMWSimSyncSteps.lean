@@ -455,7 +455,8 @@ private theorem syncCommit_inv {c : ℕ} (hI : Inv κ c C hH s sF) {sk : AuthGMW
       simp [he, HComMulState.setBankBit_opened]
   obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_updParty (sF' := sF) hI hsub (i := sk.sender)
     (p' := p') rfl (fun k _ _ _ h => by simpa [s', simSyncCommitBody, mhCommit_opened] using h)
-    (fun e r _ _ _ h => (hhmOp e r).symm ▸ h) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun e r _ _ _ h => (hhmOp e r).symm ▸ h) (fun _ => rfl) (fun _ => rfl)
+    (hI.ss.sacCoinComInv_of_updParty hsub rfl fun _ => rfl)
     (fun _ _ _ h => h) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) rfl rfl
   have hpwf' : PartyWF κ c sk.sender p' :=
@@ -489,17 +490,13 @@ private theorem syncCommit_sub_eq {c : ℕ} (hI : Inv κ c C hH s sF)
         (mkRealHMEdge κ c C (pivot C hH) s sF ω) =
       mkRealHMEdge κ c C (pivot C hH) s' sF ω' := by
   refine ⟨?_, ?_⟩
-  · symm
-    dsimp only [mkRealMH]
-    refine (liftMH_commit _ _ _ _ _ _ _ _ _ _ bSim bReal (fun hi0 _ _ => ?_)
-      (fun hni _ _ => hne0 hni)).trans ?_
-    · dsimp only [realMHBit0]
-      rw [decodeMultiSlot_encode (sl := .mask sk.verifier sk.kind sk.round) ⟨hk, hr⟩]
-      dsimp only
-      rw [syncKey_eta hi0]
-      exact h0 hi0
-    · rw [hS.liftMH_base hI]
-      rfl
+  · refine (hS.mkRealMH_commit hI rfl (fun hi0 => by
+        dsimp only [realMHBit0]
+        rw [decodeMultiSlot_encode (sl := .mask sk.verifier sk.kind sk.round) ⟨hk, hr⟩]
+        dsimp only
+        rw [syncKey_eta hi0]
+        exact h0 hi0)
+      (fun hni => hne0 hni)).symm
   · symm
     refine hS.mkRealHM_updPair hI hne
       (gS := fun role => hmStep role (.commit (mpGMWPairSlot κ sk.wire (.mask sk.kind sk.round))
@@ -1013,9 +1010,8 @@ private theorem syncRespond_hon_inv {c : ℕ} (hI : Inv κ c C hH s sF)
     by_cases he : e = findPair sk.sender sk.verifier hne <;>
       simp [s', simSyncRespondBody, updPair, he, hmSetOpened_bits,
         show ∀ hs r ids v, (hmSetOpened hs r ids v).mulSlots = hs.mulSlots from fun _ _ _ _ => rfl]
-  have hpms : pairMulShare s'.hm = pairMulShare s.hm := by
-    funext a b hab m
-    simp only [pairMulShare, (hhmEq _).2]
+  have hpms : pairMulShare s'.hm = pairMulShare s.hm := funext fun _ => funext fun _ =>
+    funext fun _ => funext fun _ => by simp only [pairMulShare, (hhmEq _).2]
   have hsub : SubMono s s' := SubMono.of_edge (fun k _ _ h => by rwa [hmhBits k])
     (hmEdgeMono_updPair hne _ s.hm fun role hs => HMEdgeMono.setOpened hs role _ z)
   obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_mono (sF' := sF) hI hsub
@@ -1027,9 +1023,9 @@ private theorem syncRespond_hon_inv {c : ℕ} (hI : Inv κ c C hH s sF)
       (fun e' => hi (e' ▸ hrC))) _).trans h)
     (fun _ _ _ => rfl)
     (fun sk' _ hsd' h => (Function.update_of_ne (fun (e : sk' = sk) => hi (e ▸ hsd')) _ _).trans h)
-    (fun _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ h => h) (fun _ _ => rfl)
-    (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
-    (fun _ _ _ => ⟨rfl, rfl⟩) (fun _ _ _ => ⟨rfl, rfl⟩)
+    (fun _ _ _ => rfl) (fun _ => rfl) (hI.ss.sacCoinComInv_of_mono hsub fun _ _ _ _ => rfl)
+    (fun _ _ h => h) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ _ _ => rfl) (fun _ _ _ => ⟨rfl, rfl⟩) (fun _ _ _ => ⟨rfl, rfl⟩)
   refine ⟨hsub, ⟨{ hI.ideal with }, hI.mh.setOpened sk.sender _ z hmhOk,
     hI.hm.update _ (((hmSound_iff_edge.mp hI.hm) _).setOpened _ _ z
       fun h => hhmOk (edgeParty_findPair_self hne ▸ h)), hI.pwf,
@@ -1297,7 +1293,8 @@ theorem step_syncRespond (hI : Inv κ (cap κ) C hH s sF)
           obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_mono (s' := s') (sF' := sF) hI
             (.of_eq rfl rfl) (fun _ _ _ _ h => h) (fun _ _ _ _ _ h => h) (fun _ _ _ => rfl)
             (fun _ _ _ h => update_option_mono hrn h)
-            (fun _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ h => h)
+            (fun _ _ _ => rfl) (fun _ => rfl)
+            (hI.ss.sacCoinComInv_of_mono (.of_eq rfl rfl) fun _ _ _ _ => rfl) (fun _ _ h => h)
             (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
             (fun _ _ _ => rfl) (fun _ _ _ => ⟨rfl, rfl⟩) (fun _ _ _ => ⟨rfl, rfl⟩)
           refine step_net_det (rep := .pubBit (some zCorrupt)) (s' := s') (fun ω => ?_)
@@ -1420,10 +1417,12 @@ theorem step_syncVerify (hI : Inv κ (cap κ) C hH s sF) (sk : AuthGMWSyncKey n)
     refine step_net_det (rep := .ack) (s' := s') (fun ω => ?_)
       (by simp only [simNet, simSync, dite_eq_left hne, hg, ↓reduceIte, hch, hz, hvr,
         simRun_pure, s', p']) hInv' hbud
-    have hS := PivotStable.of_updParty_no_reveal hI (.of_eq rfl rfl) (s' := s') rfl rfl rfl
+    have hS := PivotStable.of_updParty_no_reveal (ω := ω) (ω' := ω) hI (.of_eq rfl rfl) (s' := s')
+      rfl rfl rfl
       (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl) (fun _ _ _ h => h)
       (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ => rfl) (fun _ _ _ _ => rfl)
-      (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ h => h) ω
+      (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ _ h => h)
+      (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
     simp only [realNetStep, realSyncStep, dite_eq_left hne, mkRealSnap, hgdEq ω, hg,
       ↓reduceIte, hch, hz, syncVerReady_mkReal, hvr]
     refine congrArg (fun x => PMF.pure (AuthGMWNetR.ack, x))
