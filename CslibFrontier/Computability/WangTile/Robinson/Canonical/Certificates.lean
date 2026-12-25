@@ -697,7 +697,7 @@ private def shadeStateEq (a b : ShadeState) : Bool :=
     optShadeEq a.south b.south && optShadeEq a.north b.north
 
 private theorem shadeStateEq_iff (a b : ShadeState) : shadeStateEq a b = true ↔ a = b := by
-  cases a; cases b
+  rcases a, b with ⟨⟨_, _, _, _⟩, ⟨_, _, _, _⟩⟩
   simp only [shadeStateEq, Bool.and_eq_true, optShadeEq_iff, ShadeState.mk.injEq, and_assoc]
 
 private def shadeBlockEq (a b : ShadeBlock) : Bool :=
@@ -705,7 +705,7 @@ private def shadeBlockEq (a b : ShadeBlock) : Bool :=
     shadeStateEq a.northwest b.northwest && shadeStateEq a.northeast b.northeast
 
 private theorem shadeBlockEq_iff (a b : ShadeBlock) : shadeBlockEq a b = true ↔ a = b := by
-  cases a; cases b
+  rcases a, b with ⟨⟨_, _, _, _⟩, ⟨_, _, _, _⟩⟩
   simp only [shadeBlockEq, Bool.and_eq_true, shadeStateEq_iff, ShadeBlock.mk.injEq, and_assoc]
 
 private def seamsEq (a b : Seams) : Bool :=
@@ -713,7 +713,7 @@ private def seamsEq (a b : Seams) : Bool :=
     Nat.beq a.south b.south && Nat.beq a.north b.north
 
 private theorem seamsEq_iff (a b : Seams) : seamsEq a b = true ↔ a = b := by
-  cases a; cases b
+  rcases a, b with ⟨⟨_, _, _, _⟩, ⟨_, _, _, _⟩⟩
   simp only [seamsEq, Bool.and_eq_true, Nat.beq_eq, Seams.mk.injEq, and_assoc]
 
 private def checkRow (a b c d : Seams) : Bool :=
@@ -825,16 +825,13 @@ private theorem cert_3 : allRange 234 78 = true := by decide +kernel
 
 private theorem certCheck_all (node : Node) : certCheck node = true := by
   rcases node with ⟨⟨c, hc⟩⟩
-  by_cases hlt0 : c < 78
-  · simpa [Nat.mod_eq_of_lt hc] using allRange_sound 0 78 cert_0 c hlt0
-  · by_cases hlt1 : c < 156
-    · have heq : (78 + (c - 78)) % 312 = c := by omega
-      simpa only [heq] using allRange_sound 78 78 cert_1 (c - 78) (by omega)
-    · by_cases hlt2 : c < 234
-      · have heq : (156 + (c - 156)) % 312 = c := by omega
-        simpa only [heq] using allRange_sound 156 78 cert_2 (c - 156) (by omega)
-      · have heq : (234 + (c - 234)) % 312 = c := by omega
-        simpa only [heq] using allRange_sound 234 78 cert_3 (c - 234) (by omega)
+  have h : allRange (78 * (c / 78)) 78 = true := by
+    have : c / 78 < 4 := by omega
+    match hq : c / 78 with
+    | 0 => exact cert_0 | 1 => exact cert_1 | 2 => exact cert_2 | 3 => exact cert_3
+    | _ + 4 => omega
+  simpa only [show (78 * (c / 78) + c % 78) % 312 = c by omega] using
+    allRange_sound _ 78 h (c % 78) (Nat.mod_lt _ (by decide))
 
 private theorem cert_unpacked (node : Node) :
     (cachedSeams node = actualSeams node) ∧
@@ -908,44 +905,18 @@ private theorem checkSide_at {x0 x1 x2 x3 code : Nat}
     (h : checkSide x0 x1 x2 x3 (seamRow code) = true) (i : Fin 4) :
     (match i.val with | 0 => x0 | 1 => x1 | 2 => x2 | _ => x3) = seamExpansion code i := by
   simp only [checkSide, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
-  rcases i with ⟨v, hv⟩
-  match v with
+  match i with
   | 0 => exact h.1
   | 1 => exact h.2.1
   | 2 => exact h.2.2.1
   | 3 => exact h.2.2.2
 
-private theorem checkRow_at {a b c d : Seams} (h : checkRow a b c d = true) (x : Fin 3) :
-    (match x.val with | 0 => a.east = b.west | 1 => b.east = c.west | _ => c.east = d.west) := by
-  simp only [checkRow, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
-  rcases x with ⟨v, hv⟩
-  match v with
-  | 0 => exact h.1
-  | 1 => exact h.2.1
-  | 2 => exact h.2.2
-
-private theorem checkCol_at {a b c d : Seams} (h : checkCol a b c d = true) (y : Fin 3) :
-    (match y.val with
-      | 0 => a.north = b.south | 1 => b.north = c.south | _ => c.north = d.south) := by
-  simp only [checkCol, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
-  rcases y with ⟨v, hv⟩
-  match v with
-  | 0 => exact h.1
-  | 1 => exact h.2.1
-  | 2 => exact h.2.2
-
 /-- Every quarter of a selected node satisfies the actual local shade rule. -/
 theorem Node.block_allowed (node : Node) (x y : Fin 2) :
     locallyAllowed ⟨node.parent, quadrantAt x.val y.val⟩
-      (node.block.at x.val y.val) = true := by
+      (node.block.at x.val y.val) = true :=
   have ⟨hsw, hnw, hse, hne⟩ := (cert_unpacked node).2.2.1
-  rcases x with ⟨xv, hx⟩
-  rcases y with ⟨yv, hy⟩
-  match xv, yv with
-  | 0, 0 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hsw
-  | 0, 1 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hnw
-  | 1, 0 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hse
-  | 1, 1 => simpa [quadrantAt, Quadrant.ofBits, ShadeBlock.at] using hne
+  match x, y with | 0, 0 => hsw | 0, 1 => hnw | 1, 0 => hse | 1, 1 => hne
 
 /-- All four internal shade seams of a selected node match. -/
 theorem Node.block_internal (node : Node) :
@@ -955,89 +926,48 @@ theorem Node.block_internal (node : Node) :
     node.block.southeast.north = node.block.northeast.south :=
   (cert_unpacked node).2.2.2.1
 
-private theorem child_parent_of_val {node : Node} {v : Nat} (hv : v < 16)
-    {p : Index} (h : (node.child ⟨v, hv⟩).parent.val = p.val)
-    (hp : fineGrid node.parent (v % 4) (v / 4) = p) :
-    (node.child ⟨v, hv⟩).parent = fineGrid node.parent (v % 4) (v / 4) :=
-  hp.symm ▸ Fin.ext h
-
 /-- The chosen child has exactly the parent prescribed by two Robinson substitutions. -/
 theorem Node.child_parent (node : Node) (position : Fin 16) :
     (node.child position).parent = fineGrid node.parent (position.val % 4) (position.val / 4) := by
   have ⟨hq0, hq1, hq2, hq3⟩ := (cert_unpacked node).2.2.2.2.1
   simp only [checkQuad, Bool.and_eq_true, Nat.beq_eq, and_assoc] at hq0 hq1 hq2 hq3
-  have fg := fineGrid_eq_childBlock node.parent
-  rcases position with ⟨v, hv⟩
-  match v with
-  | 0 => exact child_parent_of_val hv hq0.1 (fg 0 0 (by decide) (by decide))
-  | 1 => exact child_parent_of_val hv hq0.2.1 (fg 1 0 (by decide) (by decide))
-  | 2 => exact child_parent_of_val hv hq1.1 (fg 2 0 (by decide) (by decide))
-  | 3 => exact child_parent_of_val hv hq1.2.1 (fg 3 0 (by decide) (by decide))
-  | 4 => exact child_parent_of_val hv hq0.2.2.1 (fg 0 1 (by decide) (by decide))
-  | 5 => exact child_parent_of_val hv hq0.2.2.2 (fg 1 1 (by decide) (by decide))
-  | 6 => exact child_parent_of_val hv hq1.2.2.1 (fg 2 1 (by decide) (by decide))
-  | 7 => exact child_parent_of_val hv hq1.2.2.2 (fg 3 1 (by decide) (by decide))
-  | 8 => exact child_parent_of_val hv hq2.1 (fg 0 2 (by decide) (by decide))
-  | 9 => exact child_parent_of_val hv hq2.2.1 (fg 1 2 (by decide) (by decide))
-  | 10 => exact child_parent_of_val hv hq3.1 (fg 2 2 (by decide) (by decide))
-  | 11 => exact child_parent_of_val hv hq3.2.1 (fg 3 2 (by decide) (by decide))
-  | 12 => exact child_parent_of_val hv hq2.2.2.1 (fg 0 3 (by decide) (by decide))
-  | 13 => exact child_parent_of_val hv hq2.2.2.2 (fg 1 3 (by decide) (by decide))
-  | 14 => exact child_parent_of_val hv hq3.2.2.1 (fg 2 3 (by decide) (by decide))
-  | 15 => exact child_parent_of_val hv hq3.2.2.2 (fg 3 3 (by decide) (by decide))
-  | _ + 16 => omega
+  rw [fineGrid_eq_childBlock node.parent _ _ (Nat.mod_lt _ (by decide)) (by omega)]
+  exact Fin.ext (match position with
+    | 0 => hq0.1 | 1 => hq0.2.1 | 2 => hq1.1 | 3 => hq1.2.1
+    | 4 => hq0.2.2.1 | 5 => hq0.2.2.2 | 6 => hq1.2.2.1 | 7 => hq1.2.2.2
+    | 8 => hq2.1 | 9 => hq2.2.1 | 10 => hq3.1 | 11 => hq3.2.1
+    | 12 => hq2.2.2.1 | 13 => hq2.2.2.2 | 14 => hq3.2.2.1 | 15 => hq3.2.2.2
+    | ⟨_ + 16, hv⟩ => absurd hv (by omega))
 
 /-- The sparse southwest child retains the preceding shade block. -/
 theorem Node.child_zero_block (node : Node) : (node.child 0).block = node.block :=
   (cert_unpacked node).2.2.2.2.2.1
 
+private theorem checkTriple_at (i : Fin 3) {f g : Fin 3 → Nat}
+    (h : (Nat.beq (f 0) (g 0) && Nat.beq (f 1) (g 1) && Nat.beq (f 2) (g 2)) = true) :
+    f i = g i := by
+  simp only [Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
+  exact match i with | 0 => h.1 | 1 => h.2.1 | 2 => h.2.2
+
 /-- Horizontal neighbors within a selected expansion are compatible. -/
 theorem children_hCompatible_within (node : Node) (x : Fin 3) (y : Fin 4) :
     HCompatible (node.child (blockPosition ⟨x.val, by omega⟩ y))
       (node.child (blockPosition ⟨x.val + 1, by omega⟩ y)) := by
-  apply (hCompatible_cached _ _).mpr
-  have ⟨hr0, hr1, hr2, hr3⟩ := (cert_unpacked node).2.2.2.2.2.2.1
-  rcases y with ⟨yv, hy⟩
-  rcases x with ⟨xv, hx⟩
-  match yv, xv with
-  | 0, 0 => exact checkRow_at hr0 0
-  | 0, 1 => exact checkRow_at hr0 1
-  | 0, 2 => exact checkRow_at hr0 2
-  | 1, 0 => exact checkRow_at hr1 0
-  | 1, 1 => exact checkRow_at hr1 1
-  | 1, 2 => exact checkRow_at hr1 2
-  | 2, 0 => exact checkRow_at hr2 0
-  | 2, 1 => exact checkRow_at hr2 1
-  | 2, 2 => exact checkRow_at hr2 2
-  | 3, 0 => exact checkRow_at hr3 0
-  | 3, 1 => exact checkRow_at hr3 1
-  | 3, 2 => exact checkRow_at hr3 2
+  have ⟨r0, r1, r2, r3⟩ := (cert_unpacked node).2.2.2.2.2.2.1
+  exact (hCompatible_cached _ _).mpr <| checkTriple_at x
+    (f := fun i : Fin 3 => (cachedSeams (node.child (blockPosition ⟨i.val, by omega⟩ y))).east)
+    (g := fun i : Fin 3 => (cachedSeams (node.child (blockPosition ⟨i.val + 1, by omega⟩ y))).west)
+    (match y with | 0 => r0 | 1 => r1 | 2 => r2 | 3 => r3)
 
 /-- Vertical neighbors within a selected expansion are compatible. -/
 theorem children_vCompatible_within (node : Node) (x : Fin 4) (y : Fin 3) :
     VCompatible (node.child (blockPosition x ⟨y.val, by omega⟩))
       (node.child (blockPosition x ⟨y.val + 1, by omega⟩)) := by
-  apply (vCompatible_cached _ _).mpr
-  have ⟨hc0, hc1, hc2, hc3⟩ := (cert_unpacked node).2.2.2.2.2.2.2
-  have h0 := checkCol_at hc0 y
-  have h1 := checkCol_at hc1 y
-  have h2 := checkCol_at hc2 y
-  have h3 := checkCol_at hc3 y
-  rcases x with ⟨xv, hx⟩
-  rcases y with ⟨yv, hy⟩
-  match xv, yv with
-  | 0, 0 => exact h0
-  | 0, 1 => exact h0
-  | 0, 2 => exact h0
-  | 1, 0 => exact h1
-  | 1, 1 => exact h1
-  | 1, 2 => exact h1
-  | 2, 0 => exact h2
-  | 2, 1 => exact h2
-  | 2, 2 => exact h2
-  | 3, 0 => exact h3
-  | 3, 1 => exact h3
-  | 3, 2 => exact h3
+  have ⟨c0, c1, c2, c3⟩ := (cert_unpacked node).2.2.2.2.2.2.2
+  exact (vCompatible_cached _ _).mpr <| checkTriple_at y
+    (f := fun i : Fin 3 => (cachedSeams (node.child (blockPosition x ⟨i.val, by omega⟩))).north)
+    (g := fun i : Fin 3 => (cachedSeams (node.child (blockPosition x ⟨i.val + 1, by omega⟩))).south)
+    (match x with | 0 => c0 | 1 => c1 | 2 => c2 | 3 => c3)
 
 /-- Expansion preserves horizontal matching across neighboring parent blocks. -/
 theorem children_hCompatible_boundary {left right : Node}
@@ -1047,9 +977,7 @@ theorem children_hCompatible_boundary {left right : Node}
   have hl := checkSide_at (cert_unpacked left).2.1.2.1 y
   have hr := checkSide_at (cert_unpacked right).2.1.1 y
   have hm := (hCompatible_cached left right).mp compatible
-  rcases y with ⟨yv, hy⟩
-  match yv with
-  | 0 | 1 | 2 | 3 => exact hl.trans (hm ▸ hr.symm)
+  match y with | 0 | 1 | 2 | 3 => exact hl.trans (hm ▸ hr.symm)
 
 /-- Expansion preserves vertical matching across neighboring parent blocks. -/
 theorem children_vCompatible_boundary {lower upper : Node}
@@ -1059,9 +987,7 @@ theorem children_vCompatible_boundary {lower upper : Node}
   have hl := checkSide_at (cert_unpacked lower).2.1.2.2.2 x
   have hu := checkSide_at (cert_unpacked upper).2.1.2.2.1 x
   have hm := (vCompatible_cached lower upper).mp compatible
-  rcases x with ⟨xv, hx⟩
-  match xv with
-  | 0 | 1 | 2 | 3 => exact hl.trans (hm ▸ hu.symm)
+  match x with | 0 | 1 | 2 | 3 => exact hl.trans (hm ▸ hu.symm)
 
 /-- The chosen canonical seed decorates corrected Robinson index zero. -/
 theorem seedNode_parent : seedNode.parent = 0 := by decide +kernel

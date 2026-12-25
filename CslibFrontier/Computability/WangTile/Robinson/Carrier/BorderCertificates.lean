@@ -654,13 +654,14 @@ private def borderCheck (index : Fin 376) : Bool :=
       state.halo.row x.castSucc y.castSucc = state.node.rowInterior x y ∧
       state.halo.column x.castSucc y.castSucc = state.node.columnInterior x y) ∧
     (∀ childX childY : Fin 4,
-      state.refine childX childY = borderStateAt (borderTarget index childX childY)) ∧
-    (∀ childX childY : Fin 4, (state.refine childX childY).node.parent = 0 →
-      (childX = 0 ∧ childY = 0 ∧ state.node.parent = 0 ∧
-        state.xParity = 0 ∧ state.yParity = 0) ∨
-      (childX = 0 ∧ childY = 0 ∧ state.node.parent = 4 ∧
-        state.xParity = 1 ∧ state.yParity = 1) ∨
-      (childX = 2 ∧ childY = 2 ∧ state.xParity = 0 ∧ state.yParity = 0)))
+      let target := borderStateAt (borderTarget index childX childY)
+      state.refine childX childY = target ∧
+      (target.node.parent = 0 →
+        (childX = 0 ∧ childY = 0 ∧ state.node.parent = 0 ∧
+          state.xParity = 0 ∧ state.yParity = 0) ∨
+        (childX = 0 ∧ childY = 0 ∧ state.node.parent = 4 ∧
+          state.xParity = 1 ∧ state.yParity = 1) ∨
+        (childX = 2 ∧ childY = 2 ∧ state.xParity = 0 ∧ state.yParity = 0))))
 
 private def borderChunk (chunk : ℕ) : Bool :=
   (List.range 8).all fun offset =>
@@ -705,31 +706,24 @@ private theorem border_checked {state : BorderState} (h : state.Admissible) :
   let index : Fin 376 := rawIndex.cast borderTable_size
   have hchunk : borderChunk (index.val / 8) = true := by
     set c := index.val / 8
-    have hc : c < 47 := by omega
-    by_cases h1 : c < 8
-    · simpa using List.all_eq_true.mp border_0 c (List.mem_range.mpr h1)
-    · by_cases h2 : c < 16
-      · simpa [Nat.add_sub_of_le (not_lt.mp h1)] using
-          List.all_eq_true.mp border_1 (c - 8) (List.mem_range.mpr (by omega))
-      · by_cases h3 : c < 24
-        · simpa [Nat.add_sub_of_le (not_lt.mp h2)] using
-            List.all_eq_true.mp border_2 (c - 16) (List.mem_range.mpr (by omega))
-        · by_cases h4 : c < 32
-          · simpa [Nat.add_sub_of_le (not_lt.mp h3)] using
-              List.all_eq_true.mp border_3 (c - 24) (List.mem_range.mpr (by omega))
-          · by_cases h5 : c < 40
-            · simpa [Nat.add_sub_of_le (not_lt.mp h4)] using
-                List.all_eq_true.mp border_4 (c - 32) (List.mem_range.mpr (by omega))
-            · simpa [Nat.add_sub_of_le (not_lt.mp h5)] using
-                List.all_eq_true.mp border_5 (c - 40) (List.mem_range.mpr (by omega))
+    have hq : c / 8 < 6 := by omega
+    have hall : (List.range (if c / 8 = 5 then 7 else 8)).all
+        (fun i => borderChunk (8 * (c / 8) + i)) = true := by
+      match h : c / 8 with
+      | 0 => exact border_0 | 1 => exact border_1 | 2 => exact border_2
+      | 3 => exact border_3 | 4 => exact border_4 | 5 => exact border_5
+      | _ + 6 => omega
+    simpa only [Nat.div_add_mod] using
+      List.all_eq_true.mp hall (c % 8) (List.mem_range.mpr (by split_ifs <;> omega))
   have hidx : borderCheck index = true := by
-    have hlt : index.val < 376 := index.isLt
     have hmem := List.all_eq_true.mp hchunk (index.val % 8)
       (List.mem_range.mpr (Nat.mod_lt _ (by decide)))
+    have hmod : (8 * (index.val / 8) + index.val % 8) % 376 = index.val := by omega
     rwa [show (⟨(8 * (index.val / 8) + index.val % 8) % 376, Nat.mod_lt _ (by decide)⟩ :
-      Fin 376) = index from Fin.ext (by dsimp only; omega)] at hmem
+      Fin 376) = index from Fin.ext hmod] at hmem
   have checked := of_decide_eq_true hidx
-  exact ⟨checked.1, fun x y => checked.2.1 x y ▸ borderStateAt_mem _, checked.2.2⟩
+  exact ⟨checked.1, fun x y => (checked.2 x y).1 ▸ borderStateAt_mem _,
+    fun x y hc => (checked.2 x y).2 ((checked.2 x y).1 ▸ hc)⟩
 
 /-- The persistent outer-border seed belongs to the concrete halo invariant. -/
 theorem BorderState.seed_admissible : BorderState.seed.Admissible :=

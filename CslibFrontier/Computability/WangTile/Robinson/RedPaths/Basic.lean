@@ -261,14 +261,6 @@ theorem childBlock_thick_southwest (parent : Index) :
     refineIndexGrid grid (2 * x) (2 * y) = childBlock (grid x y) 0 0 := by
   simpa using refineIndexGrid_child grid x y 0 0
 
-@[simp] private theorem refineIndexGrid_odd_even (grid : Nat → Nat → Index) (x y : Nat) :
-    refineIndexGrid grid (2 * x + 1) (2 * y) = childBlock (grid x y) 1 0 := by
-  simpa using refineIndexGrid_child grid x y 1 0
-
-@[simp] private theorem refineIndexGrid_even_odd (grid : Nat → Nat → Index) (x y : Nat) :
-    refineIndexGrid grid (2 * x) (2 * y + 1) = childBlock (grid x y) 0 1 := by
-  simpa using refineIndexGrid_child grid x y 0 1
-
 /-- A rectangular red cycle with the four inward-facing lane orientations. -/
 structure CycleOn (grid : Nat → Nat → Index) (west east south north : Nat) : Prop where
   /-- Positive horizontal extent. -/
@@ -323,7 +315,8 @@ private theorem refinedHorizontalLane {grid : Nat → Nat → Index} {west east 
     ∀ x, 2 * west < x → x < 2 * east →
       containsLine (indexThick (refineIndexGrid grid x (2 * row))) line = true :=
   refinedLane _ _ (fun x => refineIndexGrid_even_even grid x row)
-    (fun x => refineIndexGrid_odd_even grid x row) parentLane hcert.1 (hcert.2 _ hwest)
+    (fun x => by simpa using refineIndexGrid_child grid x row 1 0)
+    parentLane hcert.1 (hcert.2 _ hwest)
 
 private theorem refinedVerticalLane {grid : Nat → Nat → Index} {south north column : Nat}
     {line : ThickLine} {corner : Thick}
@@ -338,7 +331,8 @@ private theorem refinedVerticalLane {grid : Nat → Nat → Index} {south north 
     ∀ y, 2 * south < y → y < 2 * north →
       containsLine (indexThick (refineIndexGrid grid (2 * column) y)) line = true :=
   refinedLane _ _ (fun y => refineIndexGrid_even_even grid column y)
-    (fun y => refineIndexGrid_even_odd grid column y) parentLane hcert.1 (hcert.2 _ hsouth)
+    (fun y => by simpa using refineIndexGrid_child grid column y 0 1)
+    parentLane hcert.1 (hcert.2 _ hsouth)
 
 /-- An oriented red cycle transfers across grids agreeing from the origin through its
 northeast corner. -/
@@ -347,14 +341,14 @@ theorem CycleOn.congr {g h : ℕ → ℕ → Index} {w e b t : ℕ}
     CycleOn h w e b t where
   west_lt_east := c.west_lt_east
   south_lt_north := c.south_lt_north
-  southwest := by rw [← eq w b c.west_lt_east.le c.south_lt_north.le]; exact c.southwest
-  southeast := by rw [← eq e b le_rfl c.south_lt_north.le]; exact c.southeast
-  northwest := by rw [← eq w t c.west_lt_east.le le_rfl]; exact c.northwest
-  northeast := by rw [← eq e t le_rfl le_rfl]; exact c.northeast
-  southLane x hl hu := by rw [← eq x b hu.le c.south_lt_north.le]; exact c.southLane x hl hu
-  northLane x hl hu := by rw [← eq x t hu.le le_rfl]; exact c.northLane x hl hu
-  westLane y hl hu := by rw [← eq w y c.west_lt_east.le hu.le]; exact c.westLane y hl hu
-  eastLane y hl hu := by rw [← eq e y le_rfl hu.le]; exact c.eastLane y hl hu
+  southwest := eq w b c.west_lt_east.le c.south_lt_north.le ▸ c.southwest
+  southeast := eq e b le_rfl c.south_lt_north.le ▸ c.southeast
+  northwest := eq w t c.west_lt_east.le le_rfl ▸ c.northwest
+  northeast := eq e t le_rfl le_rfl ▸ c.northeast
+  southLane x hl hu := eq x b hu.le c.south_lt_north.le ▸ c.southLane x hl hu
+  northLane x hl hu := eq x t hu.le le_rfl ▸ c.northLane x hl hu
+  westLane y hl hu := eq w y c.west_lt_east.le hu.le ▸ c.westLane y hl hu
+  eastLane y hl hu := eq e y le_rfl hu.le ▸ c.eastLane y hl hu
 
 /-- Substitution doubles an oriented red cycle and preserves all four lanes. -/
 theorem CycleOn.refine {grid : Nat → Nat → Index}
@@ -362,8 +356,8 @@ theorem CycleOn.refine {grid : Nat → Nat → Index}
     (cycle : CycleOn grid west east south north) :
     CycleOn (refineIndexGrid grid)
       (2 * west) (2 * east) (2 * south) (2 * north) where
-  west_lt_east := by have := cycle.west_lt_east; omega
-  south_lt_north := by have := cycle.south_lt_north; omega
+  west_lt_east := Nat.mul_lt_mul_of_pos_left cycle.west_lt_east Nat.two_pos
+  south_lt_north := Nat.mul_lt_mul_of_pos_left cycle.south_lt_north Nat.two_pos
   southwest := by simpa using (childBlock_thick_southwest (grid west south)).trans cycle.southwest
   southeast := by simpa using (childBlock_thick_southwest (grid east south)).trans cycle.southeast
   northwest := by simpa using (childBlock_thick_southwest (grid west north)).trans cycle.northwest
@@ -385,12 +379,9 @@ theorem fixed_cycle (parent : Index) :
       containsLine (indexThick (g 1 2)) .r0 = true ∧
       containsLine (indexThick (g 3 2)) .r2 = true := by decide
   obtain ⟨sw, se, nw, ne, s, n, w, e⟩ := checked parent
-  refine ⟨by decide, by decide, sw, se, nw, ne, ?_, ?_, ?_, ?_⟩
-  all_goals
-    intro z hz₁ hz₂
-    have : z = 2 := by omega
-    subst z
-    assumption
+  exact ⟨by decide, by decide, sw, se, nw, ne,
+    fun z _ _ => (show z = 2 by omega) ▸ s, fun z _ _ => (show z = 2 by omega) ▸ n,
+    fun z _ _ => (show z = 2 by omega) ▸ w, fun z _ _ => (show z = 2 by omega) ▸ e⟩
 
 /-- Every further substitution preserves the board and scales its coordinates by two. -/
 theorem CycleOn.iterateRefine {grid : Nat → Nat → Index} {w e s n : Nat}
@@ -529,13 +520,12 @@ inductive BoundedPath (indexGrid : Nat → Nat → Index)
 /-- Forgetting the rectangle bounds gives an ordinary red walk. -/
 theorem BoundedPath.path
     {indexGrid : Nat → Nat → Index} {width height : Nat}
-    {first second : Port} {parity : Bool}
-    (path : BoundedPath indexGrid width height first second parity) :
-    Path indexGrid first second parity := by
-  induction path with
-  | refl port => exact .refl port
-  | ofLink link => exact .ofLink link
-  | trans _ _ ih₁ ih₂ => exact .trans ih₁ ih₂
+    {first second : Port} {parity : Bool} :
+    BoundedPath indexGrid width height first second parity →
+    Path indexGrid first second parity
+  | .refl port _ => .refl port
+  | .ofLink link _ _ => .ofLink link
+  | .trans firstPath secondPath => .trans firstPath.path secondPath.path
 
 /-- The first endpoint of a bounded red walk lies in its bounding rectangle. -/
 theorem BoundedPath.first_inBounds

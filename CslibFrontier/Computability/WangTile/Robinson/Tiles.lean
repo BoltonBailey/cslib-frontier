@@ -244,11 +244,9 @@ The 416 entries flatten lean-wang's layer rules `phiL1Star`, `phiL2Component1`,
 @[simp] theorem refineIndexGrid_child (grid : Nat → Nat → Index) (x y : Nat)
     (dx dy : Fin 2) :
     refineIndexGrid grid (2 * x + dx) (2 * y + dy) = childBlock (grid x y) dx dy := by
-  have hx : (2 * x + dx) / 2 = x := by omega
-  have hy : (2 * y + dy) / 2 = y := by omega
-  have hdx : (2 * x + dx) % 2 = dx := by omega
-  have hdy : (2 * y + dy) % 2 = dy := by omega
-  simp only [refineIndexGrid, hx, hy, hdx, hdy]
+  simp only [refineIndexGrid, show (2 * x + dx) / 2 = x by omega,
+    show (2 * y + dy) / 2 = y by omega, show (2 * x + dx) % 2 = dx by omega,
+    show (2 * y + dy) % 2 = dy by omega]
 
 /-- Iterate simultaneous substitution. -/
 @[expose] def iterateRefine : Nat → (Nat → Nat → Index) → Nat → Nat → Index
@@ -258,9 +256,7 @@ The 416 entries flatten lean-wang's layer rules `phiL1Star`, `phiL2Component1`,
 /-- Refining in two successive stages adds their depths. -/
 theorem iterateRefine_add (m n : ℕ) (g : ℕ → ℕ → Index) :
     iterateRefine m (iterateRefine n g) = iterateRefine (m + n) g := by
-  induction m with
-  | zero => simp only [iterateRefine, Nat.zero_add]
-  | succ m ih => simp only [iterateRefine, Nat.succ_add, ih]
+  induction m <;> simp only [iterateRefine, Nat.zero_add, Nat.succ_add, *]
 
 /-- The substituted block below the origin depends only on the root tile. -/
 theorem iterateRefine_eq_of_root_eq {g h : ℕ → ℕ → Index} (eq : g 0 0 = h 0 0) (depth : ℕ) :
@@ -269,13 +265,12 @@ theorem iterateRefine_eq_of_root_eq {g h : ℕ → ℕ → Index} (eq : g 0 0 = 
   induction depth with
   | zero =>
     intro x y hx hy
-    have : x = 0 ∧ y = 0 := by simpa only [pow_zero, Nat.lt_one_iff] using And.intro hx hy
-    simpa only [iterateRefine, this.1, this.2] using eq
+    simp only [pow_zero, Nat.lt_one_iff] at hx hy
+    simp only [iterateRefine, hx, hy, eq]
   | succ depth ih =>
     intro x y hx hy
-    simp only [pow_succ] at hx hy
-    simp only [iterateRefine, refineIndexGrid]
-    rw [ih (x / 2) (y / 2) (by omega) (by omega)]
+    rw [pow_succ] at hx hy
+    simp only [iterateRefine, refineIndexGrid, ih (x / 2) (y / 2) (by omega) (by omega)]
 
 /-- The thin-layer phase immediately east of a given phase. -/
 @[expose] def phaseEast : Thin → Thin
@@ -346,113 +341,82 @@ private theorem pairs_checked :
     tileSummaries.all (fun x => tileSummaries.all (checkPair x)) = true := by
   decide +kernel
 
-private theorem checkInternal_all (i : Index) : checkInternal i = true :=
-  List.all_eq_true.mp internal_checked i (List.mem_finRange i)
+private theorem checkInternal_all (i : Index) :
+    (∀ x : Fin 2, (tile (components (childBlock i x 0))).top =
+      (tile (components (childBlock i x 1))).bottom) ∧
+    (∀ y : Fin 2, (tile (components (childBlock i 0 y))).right =
+      (tile (components (childBlock i 1 y))).left) := by
+  have h := List.all_eq_true.mp internal_checked i (List.mem_finRange i)
+  simp only [checkInternal, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
+  exact ⟨fun | ⟨0, _⟩ => h.1 | ⟨1, _⟩ => h.2.1, fun | ⟨0, _⟩ => h.2.2.1 | ⟨1, _⟩ => h.2.2.2⟩
 
 private theorem checkPair_all (i j : Index) :
-    checkPair (mkTileSummary i) (mkTileSummary j) = true := by
-  have hi : mkTileSummary i ∈ tileSummaries := List.mem_map.mpr ⟨i, List.mem_finRange i, rfl⟩
-  have hj : mkTileSummary j ∈ tileSummaries := List.mem_map.mpr ⟨j, List.mem_finRange j, rfl⟩
-  exact List.all_eq_true.mp (List.all_eq_true.mp pairs_checked _ hi) _ hj
+    ((tile (components i)).right = (tile (components j)).left ↔
+      ∀ y : Fin 2, (tile (components (childBlock i 1 y))).right =
+        (tile (components (childBlock j 0 y))).left) ∧
+    ((tile (components i)).right = (tile (components j)).left →
+      (components j).thin = phaseEast (components i).thin) ∧
+    ((tile (components i)).top = (tile (components j)).bottom ↔
+      ∀ x : Fin 2, (tile (components (childBlock i x 1))).top =
+        (tile (components (childBlock j x 0))).bottom) ∧
+    ((tile (components i)).top = (tile (components j)).bottom →
+      (components j).thin = phaseNorth (components i).thin) ∧
+    (tile (components i) = tile (components j) → i = j) := by
+  have h := List.all_eq_true.mp
+    (List.all_eq_true.mp pairs_checked _ (List.mem_map_of_mem (List.mem_finRange i)))
+    _ (List.mem_map_of_mem (List.mem_finRange j))
+  simp only [checkPair, mkTileSummary, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+    Bool.and_eq_false_iff, beq_iff_eq, Nat.beq_eq, thinEq_iff] at h
+  obtain ⟨⟨⟨⟨hh, hte⟩, hv⟩, htn⟩, hinj⟩ := h
+  refine ⟨?_, fun hm => hte.resolve_left (by simp [hm]),
+    ?_, fun hm => htn.resolve_left (by simp [hm]),
+    fun heq => Fin.ext (hinj.resolve_left (by simp [heq]))⟩
+  · rw [← Nat.beq_eq, hh, Bool.and_eq_true, Nat.beq_eq, Nat.beq_eq]
+    exact ⟨fun ⟨h0, h1⟩ => fun | ⟨0, _⟩ => h0 | ⟨1, _⟩ => h1, fun h => ⟨h 0, h 1⟩⟩
+  · rw [← Nat.beq_eq, hv, Bool.and_eq_true, Nat.beq_eq, Nat.beq_eq]
+    exact ⟨fun ⟨h0, h1⟩ => fun | ⟨0, _⟩ => h0 | ⟨1, _⟩ => h1, fun h => ⟨h 0, h 1⟩⟩
 
 /-- Distinct alphabet indices represent distinct Wang tiles. -/
-theorem tile_components_injective : Function.Injective (fun i : Index => tile (components i)) := by
-  intro i j hij
-  have h := (Bool.and_eq_true _ _ |>.mp (checkPair_all i j)).2
-  simp only [mkTileSummary, hij, Nat.beq_refl, Bool.and_self, Bool.not_true, Bool.false_or,
-    Nat.beq_eq] at h
-  exact Fin.ext h
+theorem tile_components_injective : Function.Injective (fun i : Index => tile (components i)) :=
+  fun i j => (checkPair_all i j).2.2.2.2
 
 /-- Children in each row of a substituted tile match horizontally. -/
 theorem child_horizontal (parent : Index) (y : Fin 2) :
     (tile (components (childBlock parent 0 y))).right =
-      (tile (components (childBlock parent 1 y))).left := by
-  have h := checkInternal_all parent
-  simp only [checkInternal, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
-  rcases y with ⟨v, hv⟩
-  match v with
-  | 0 => exact h.2.2.1
-  | 1 => exact h.2.2.2
+      (tile (components (childBlock parent 1 y))).left :=
+  (checkInternal_all parent).2 y
 
 /-- Children in each column of a substituted tile match vertically. -/
 theorem child_vertical (parent : Index) (x : Fin 2) :
     (tile (components (childBlock parent x 0))).top =
-      (tile (components (childBlock parent x 1))).bottom := by
-  have h := checkInternal_all parent
-  simp only [checkInternal, Bool.and_eq_true, Nat.beq_eq, and_assoc] at h
-  rcases x with ⟨v, hv⟩
-  match v with
-  | 0 => exact h.1
-  | 1 => exact h.2.1
+      (tile (components (childBlock parent x 1))).bottom :=
+  (checkInternal_all parent).1 x
 
 /-- Parent tiles match horizontally exactly when both substitution boundary edges match. -/
 theorem horizontal_iff_children (left right : Index) :
     (tile (components left)).right = (tile (components right)).left ↔
       ∀ y : Fin 2, (tile (components (childBlock left 1 y))).right =
-        (tile (components (childBlock right 0 y))).left := by
-  have h := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp
-    (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp
-      (checkPair_all left right)).1).1).1).1
-  simp only [mkTileSummary, beq_iff_eq] at h
-  have hiff : (tile (components left)).right = (tile (components right)).left ↔
-      (tile (components (childBlock left 1 0))).right =
-          (tile (components (childBlock right 0 0))).left ∧
-        (tile (components (childBlock left 1 1))).right =
-          (tile (components (childBlock right 0 1))).left := by
-    rw [← Nat.beq_eq, h, Bool.and_eq_true, Nat.beq_eq, Nat.beq_eq]
-  rw [hiff]
-  constructor
-  · rintro ⟨h0, h1⟩ ⟨v, hv⟩
-    match v with
-    | 0 => exact h0
-    | 1 => exact h1
-  · intro hy
-    exact ⟨hy 0, hy 1⟩
+        (tile (components (childBlock right 0 y))).left :=
+  (checkPair_all left right).1
 
 /-- Parent tiles match vertically exactly when both substitution boundary edges match. -/
 theorem vertical_iff_children (lower upper : Index) :
     (tile (components lower)).top = (tile (components upper)).bottom ↔
       ∀ x : Fin 2, (tile (components (childBlock lower x 1))).top =
-        (tile (components (childBlock upper x 0))).bottom := by
-  have h := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp
-    (checkPair_all lower upper)).1).1
-  have hv := (Bool.and_eq_true _ _ |>.mp h).2
-  simp only [mkTileSummary, beq_iff_eq] at hv
-  have hiff : (tile (components lower)).top = (tile (components upper)).bottom ↔
-      (tile (components (childBlock lower 0 1))).top =
-          (tile (components (childBlock upper 0 0))).bottom ∧
-        (tile (components (childBlock lower 1 1))).top =
-          (tile (components (childBlock upper 1 0))).bottom := by
-    rw [← Nat.beq_eq, hv, Bool.and_eq_true, Nat.beq_eq, Nat.beq_eq]
-  rw [hiff]
-  constructor
-  · rintro ⟨h0, h1⟩ ⟨v, hv'⟩
-    match v with
-    | 0 => exact h0
-    | 1 => exact h1
-  · intro hx
-    exact ⟨hx 0, hx 1⟩
+        (tile (components (childBlock upper x 0))).bottom :=
+  (checkPair_all lower upper).2.2.1
 
 /-- Horizontal matching determines the eastern tile's thin-layer phase. -/
 theorem thin_east {left right : Index}
     (matching : (tile (components left)).right = (tile (components right)).left) :
-    (components right).thin = phaseEast (components left).thin := by
-  have h := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp
-    (Bool.and_eq_true _ _ |>.mp (checkPair_all left right)).1).1).1
-  have hth := (Bool.and_eq_true _ _ |>.mp h).2
-  simp only [mkTileSummary, matching, Nat.beq_refl, Bool.not_true, Bool.false_or,
-    thinEq_iff] at hth
-  exact hth
+    (components right).thin = phaseEast (components left).thin :=
+  (checkPair_all left right).2.1 matching
 
 /-- Vertical matching determines the northern tile's thin-layer phase. -/
 theorem thin_north {lower upper : Index}
     (matching : (tile (components lower)).top = (tile (components upper)).bottom) :
-    (components upper).thin = phaseNorth (components lower).thin := by
-  have hth := (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp
-    (checkPair_all lower upper)).1).2
-  simp only [mkTileSummary, matching, Nat.beq_refl, Bool.not_true, Bool.false_or,
-    thinEq_iff] at hth
-  exact hth
+    (components upper).thin = phaseNorth (components lower).thin :=
+  (checkPair_all lower upper).2.2.2.1 matching
 
 /-- Two eastward phase steps return to the original phase. -/
 @[simp] theorem phaseEast_involutive (phase : Thin) : phaseEast (phaseEast phase) = phase := by

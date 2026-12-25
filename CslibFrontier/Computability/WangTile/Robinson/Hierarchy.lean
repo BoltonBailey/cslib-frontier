@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WangTile.Robinson.Tiles
 import CslibFrontier.Computability.WangTile.Robinson.Recognizability
 import CslibFrontier.Computability.WangTile.Compactness
 import Mathlib.Algebra.Ring.Periodic
-import Mathlib.Tactic.FinCases
 
 /-!
 # The corrected Robinson substitution hierarchy
@@ -92,18 +91,16 @@ theorem phase_even_of_involutive {β : Type*} (φ : ℤ → ℤ → β) (e n : �
     simpa only [show a + 2 = a + 1 + 1 by omega, east] using he _
   have hy : Function.Periodic (fun b : ℤ => φ x b) 2 := fun b => by
     simpa only [show b + 2 = b + 1 + 1 by omega, north] using hn _
-  calc φ (x + 2 * u) (y + 2 * v) = φ x (y + 2 * v) := by
-        simpa [mul_comm] using hx.int_mul u x
+  calc φ (x + 2 * u) (y + 2 * v) = φ x (y + 2 * v) := by simpa [mul_comm] using hx.int_mul u x
     _ = φ x y := by simpa [mul_comm] using hy.int_mul v y
 
 private theorem exists_phase_origin (p : IndexPlane) :
     ∃ x y : Fin 2, (components (p.index x.val y.val)).thin = .a := by
-  have he := thin_east (p.horizontal 0 0)
+  have he : (components (p.index 1 0)).thin = phaseEast (components (p.index 0 0)).thin := by
+    simpa using thin_east (p.horizontal 0 0)
   cases h : (components (p.index 0 0)).thin with
   | a => exact ⟨0, 0, h⟩
-  | b =>
-    have he' : (components (p.index 1 0)).thin = .d := by simpa [h, phaseEast] using he
-    exact ⟨1, 1, by simpa [he', phaseNorth] using thin_north (p.vertical 1 0)⟩
+  | b => exact ⟨1, 1, by simpa [h, phaseEast, phaseNorth, he] using thin_north (p.vertical 1 0)⟩
   | c => exact ⟨1, 0, by simpa [h, phaseEast] using he⟩
   | d => exact ⟨0, 1, by simpa [h, phaseNorth] using thin_north (p.vertical 0 0)⟩
 
@@ -111,16 +108,12 @@ private def neighborhood (p : IndexPlane) (x y : ℤ)
     (hphase : (components (p.index x y)).thin = .a) : Neighborhood where
   cell i j := p.index (x + i.val - 1) (y + j.val - 1)
   horizontal i j := by
-    have hx : x + (i.val : ℤ) - 1 + 1 = x + (i.succ.val : ℤ) - 1 := by
-      simp only [Fin.val_succ, Nat.cast_add, Nat.cast_one]
-      omega
-    simpa only [Fin.val_castSucc, hx] using
+    simpa only [Fin.val_castSucc, Fin.val_succ, Nat.cast_add, Nat.cast_one,
+      show x + (i.val : ℤ) - 1 + 1 = x + ((i.val : ℤ) + 1) - 1 by omega] using
       p.horizontal (x + (i.val : ℤ) - 1) (y + (j.val : ℤ) - 1)
   vertical i j := by
-    have hy : y + (j.val : ℤ) - 1 + 1 = y + (j.succ.val : ℤ) - 1 := by
-      simp only [Fin.val_succ, Nat.cast_add, Nat.cast_one]
-      omega
-    simpa only [Fin.val_castSucc, hy] using
+    simpa only [Fin.val_castSucc, Fin.val_succ, Nat.cast_add, Nat.cast_one,
+      show y + (j.val : ℤ) - 1 + 1 = y + ((j.val : ℤ) + 1) - 1 by omega] using
       p.vertical (x + (i.val : ℤ) - 1) (y + (j.val : ℤ) - 1)
   phase := by simpa using hphase
 
@@ -136,18 +129,17 @@ theorem nonempty_parent (fine : IndexPlane) : Nonempty (Parent fine) := by
           phaseEast phaseNorth phaseEast_involutive phaseNorth_involutive
           (fun x y => thin_east (fine.horizontal x y))
           (fun x y => thin_north (fine.vertical x y)) ox.val oy.val x y).trans hphase))
-    refine ⟨p, fun i j => ?_⟩
-    fin_cases i <;> fin_cases j <;>
-      simp [neighborhood, add_sub_assoc, hp.1, hp.2.1, hp.2.2.1, hp.2.2.2]
+    exact ⟨p, fun i j => by
+      fin_cases i <;> fin_cases j <;>
+        simp [neighborhood, add_sub_assoc, hp.1, hp.2.1, hp.2.2.1, hp.2.2.2]⟩
   choose coarse hc using hlocal
-  refine ⟨⟨⟨coarse, fun x y => (horizontal_iff_children _ _).mpr fun j => ?_,
-    fun x y => (vertical_iff_children _ _).mpr fun i => ?_⟩, ox, oy, hc⟩⟩
-  · rw [hc x y 1 j, hc (x + 1) y 0 j]
-    simpa [mul_add, add_assoc] using
-      fine.horizontal ((ox.val : ℤ) + 2 * x + 1) ((oy.val : ℤ) + 2 * y + j.val)
-  · rw [hc x y i 1, hc x (y + 1) i 0]
-    simpa [mul_add, add_assoc] using
-      fine.vertical ((ox.val : ℤ) + 2 * x + i.val) ((oy.val : ℤ) + 2 * y + 1)
+  exact ⟨⟨⟨coarse,
+    fun x y => (horizontal_iff_children _ _).mpr fun j => by
+      simpa [hc, mul_add, add_assoc] using
+        fine.horizontal ((ox.val : ℤ) + 2 * x + 1) ((oy.val : ℤ) + 2 * y + j.val),
+    fun x y => (vertical_iff_children _ _).mpr fun i => by
+      simpa [hc, mul_add, add_assoc] using
+        fine.vertical ((ox.val : ℤ) + 2 * x + i.val) ((oy.val : ℤ) + 2 * y + 1)⟩, ox, oy, hc⟩⟩
 
 /-- A substitution-parent tower above a prescribed indexed plane. -/
 structure Tower (base : IndexPlane) where
@@ -209,12 +201,8 @@ private theorem expansion_occurs {base : IndexPlane} (t : Tower base)
 /-- Every tile reaches tile `0` along the same path: its southwest child is a phase-`a` tile,
 whose northeast child is tile `4`, whose southwest child is tile `0`. -/
 private theorem zero_descends_cert :
-    ∀ p : Index, childBlock (childBlock (childBlock p 0 0) 1 1) 0 0 = 0 := by
+    ∀ p : Index, iterateRefine 3 (fun _ _ => p) 2 2 = 0 := by
   decide +kernel
-
-private theorem zero_descends :
-    ∀ p : Index, ∃ i j : Fin 8, iterateRefine 3 (fun _ _ => p) i j = 0 :=
-  fun p => ⟨2, 2, zero_descends_cert p⟩
 
 /-- The parent of `p` in a spanning tree of the child relation rooted at tile `0`; every tile
 reaches `0` within five steps (`fromZero_ok`). -/
@@ -255,39 +243,29 @@ private theorem fromZero_ok :
       (fromZeroParent^[5] p == 0)) = true := by
   decide +kernel
 
-private theorem fromZero_child (p : Index) :
-    childBlock (fromZeroParent p) (fromZeroDx p) (fromZeroDy p) = p :=
-  beq_iff_eq.mp
-    (Bool.and_eq_true_iff.mp (List.all_eq_true.mp fromZero_ok p (List.mem_finRange p))).1
-
-private theorem fromZero_root (p : Index) : fromZeroParent^[5] p = 0 :=
-  beq_iff_eq.mp
-    (Bool.and_eq_true_iff.mp (List.all_eq_true.mp fromZero_ok p (List.mem_finRange p))).2
-
 private theorem descends_step (n : ℕ) (p : Index) :
     ∃ i j : Fin (2 ^ n), iterateRefine n (fun _ _ => fromZeroParent^[n] p) i j = p := by
   induction n generalizing p with
   | zero => exact ⟨0, 0, rfl⟩
   | succ n ih =>
     obtain ⟨i, j, hij⟩ := ih (fromZeroParent p)
-    refine ⟨⟨2 * i.val + (fromZeroDx p).val, by rw [pow_succ]; omega⟩,
-      ⟨2 * j.val + (fromZeroDy p).val, by rw [pow_succ]; omega⟩, ?_⟩
-    simpa only [Function.iterate_succ_apply, iterateRefine, refineIndexGrid_child, hij] using
-      fromZero_child p
-
-private theorem descends_zero :
-    ∀ p : Index, ∃ i j : Fin 32, iterateRefine 5 (fun _ _ => 0) i j = p := fun p =>
-  let ⟨i, j, hij⟩ := descends_step 5 p
-  ⟨i, j, by simpa only [fromZero_root p] using hij⟩
+    have hchild : childBlock (fromZeroParent p) (fromZeroDx p) (fromZeroDy p) = p :=
+      beq_iff_eq.mp (Bool.and_eq_true_iff.mp
+        (List.all_eq_true.mp fromZero_ok p (List.mem_finRange p))).1
+    have hpow : 2 ^ (n + 1) = 2 * 2 ^ n := by rw [pow_succ']
+    refine ⟨⟨2 * i.val + (fromZeroDx p).val, by omega⟩,
+      ⟨2 * j.val + (fromZeroDy p).val, by omega⟩, ?_⟩
+    simpa only [Function.iterate_succ_apply, iterateRefine, refineIndexGrid_child, hij] using hchild
 
 /-- Every corrected tile type occurs at every level of every parent tower. -/
 theorem Tower.every_tile {base : IndexPlane} (t : Tower base) (level : ℕ) (target : Index) :
     ∃ x y : ℤ, (t.plane level).index x y = target := by
-  obtain ⟨i, j, hij⟩ := zero_descends ((t.plane (level + 5 + 3)).index 0 0)
-  obtain ⟨x, y, hxy⟩ := expansion_occurs t 3 (level + 5) 0 0 i j i.isLt j.isLt
-  obtain ⟨i', j', hij'⟩ := descends_zero target
+  obtain ⟨x, y, hxy⟩ := expansion_occurs t 3 (level + 5) 0 0 2 2 (by decide) (by decide)
+  obtain ⟨i', j', hij'⟩ := descends_step 5 target
+  have hroot : fromZeroParent^[5] target = 0 := beq_iff_eq.mp (Bool.and_eq_true_iff.mp
+    (List.all_eq_true.mp fromZero_ok target (List.mem_finRange target))).2
   obtain ⟨u, v, huv⟩ := expansion_occurs t 5 level x y i' j' i'.isLt j'.isLt
-  exact ⟨u, v, by rw [huv, hxy, hij, hij']⟩
+  exact ⟨u, v, by rw [huv, hxy, zero_descends_cert, ← hroot, hij']⟩
 
 private theorem parity_step (x : ℕ) :
     (x % 2 = 0 ∧ (x + 1) % 2 = 1 ∧ (x + 1) / 2 = x / 2) ∨
@@ -304,7 +282,8 @@ private theorem expansion_horizontal (n : ℕ) (p : Index) (x y : ℕ)
     rcases parity_step x with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
       simp only [iterateRefine, refineIndexGrid, h1, h2, h3]
     · exact child_horizontal _ _
-    · exact (horizontal_iff_children _ _).mp (ih (x / 2) (y / 2) (by rw [pow_succ] at hx; omega))
+    · exact (horizontal_iff_children _ _).mp
+        (ih (x / 2) (y / 2) (h3 ▸ Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hx)))
         ⟨y % 2, Nat.mod_lt _ (by decide)⟩
 
 private theorem expansion_vertical (n : ℕ) (p : Index) (x y : ℕ)
@@ -317,7 +296,8 @@ private theorem expansion_vertical (n : ℕ) (p : Index) (x y : ℕ)
     rcases parity_step y with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
       simp only [iterateRefine, refineIndexGrid, h1, h2, h3]
     · exact child_vertical _ _
-    · exact (vertical_iff_children _ _).mp (ih (x / 2) (y / 2) (by rw [pow_succ] at hy; omega))
+    · exact (vertical_iff_children _ _).mp
+        (ih (x / 2) (y / 2) (h3 ▸ Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hy)))
         ⟨x % 2, Nat.mod_lt _ (by decide)⟩
 
 private theorem square_bound {n x : ℕ} (h : x < n + 1) : x < 2 ^ n :=

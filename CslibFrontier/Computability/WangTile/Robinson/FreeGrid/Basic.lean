@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Geometry
 public import CslibFrontier.Computability.WangTile.Robinson.Signals
 import CslibFrontier.Computability.WangTile.Robinson.Canonical.Patches
-import CslibFrontier.Computability.WangTile.Robinson.RedPaths.Certificates
-import Mathlib.Algebra.Order.Monoid.Unbundled.Pow
-import Mathlib.Algebra.Ring.Parity
-import Mathlib.Data.Finset.Sort
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -98,32 +93,28 @@ private theorem select_lines {n lo hi : ℕ} {p : ℕ → Prop}
       ∀ (i : Fin n) (k : ℕ), g i.castSucc < k → k < g i.succ → ¬p k := by
   classical
   let s := (Finset.Ioo lo hi).filter (fun k => f 0 ≤ k ∧ p k)
-  have mem (i : Fin (n + 1)) : f i ∈ s :=
-    Finset.mem_filter.mpr ⟨Finset.mem_Ioo.mpr ⟨(hmem i).1, (hmem i).2.1⟩,
-      hf.monotone (Fin.zero_le i), (hmem i).2.2⟩
+  have mem (i : Fin (n + 1)) : f i ∈ s := Finset.mem_filter.mpr
+    ⟨Finset.mem_Ioo.mpr ⟨(hmem i).1, (hmem i).2.1⟩, hf.monotone (Fin.zero_le i), (hmem i).2.2⟩
   have card : n + 1 ≤ s.card := by
     simpa only [Fintype.card_fin, Fintype.card_coe] using Fintype.card_le_of_injective
       (fun i : Fin (n + 1) => (⟨f i, mem i⟩ : s))
       (fun _ _ h => hf.injective (congrArg Subtype.val h))
   let g := s.orderEmbOfCardLe card
-  have gmem := s.orderEmbOfCardLe_mem card
-  have properties i : lo < g i ∧ g i < hi ∧ p (g i) := by
-    have h := Finset.mem_filter.mp (gmem i)
-    exact ⟨(Finset.mem_Ioo.mp h.1).1, (Finset.mem_Ioo.mp h.1).2, h.2.2⟩
-  let inv {k : ℕ} (hk : k ∈ s) := (s.orderIsoOfFin rfl).symm ⟨k, hk⟩
-  have hinv {k : ℕ} (hk : k ∈ s) : (s.orderEmbOfFin rfl (inv hk) : ℕ) = k :=
+  have gmem i := Finset.mem_filter.mp (s.orderEmbOfCardLe_mem card i)
+  have props i : lo < g i ∧ g i < hi ∧ p (g i) :=
+    ⟨(Finset.mem_Ioo.mp (gmem i).1).1, (Finset.mem_Ioo.mp (gmem i).1).2, (gmem i).2.2⟩
+  have hinv {k} (hk : k ∈ s) :=
     congrArg Subtype.val ((s.orderIsoOfFin rfl).apply_symm_apply ⟨k, hk⟩)
   refine ⟨g, g.strictMono, le_antisymm
-      (((s.orderEmbOfFin rfl).monotone (Nat.zero_le (inv (mem 0)).val)).trans_eq (hinv (mem 0)))
-      (Finset.mem_filter.mp (gmem 0)).2.1,
-    properties, fun i k hl hu hp => ?_⟩
+      (((s.orderEmbOfFin rfl).monotone (Nat.zero_le _)).trans_eq (hinv (mem 0)))
+      (gmem 0).2.1, props, fun i k hl hu hp => ?_⟩
   have hk : k ∈ s := Finset.mem_filter.mpr
-    ⟨Finset.mem_Ioo.mpr ⟨(properties i.castSucc).1.trans hl, hu.trans (properties i.succ).2.1⟩,
-      (Finset.mem_filter.mp (gmem i.castSucc)).2.1.trans hl.le, hp⟩
-  have hlo : (i : ℕ) < (inv hk).val :=
-    (s.orderEmbOfFin rfl).lt_iff_lt.mp (hl.trans_eq (hinv hk).symm)
-  have hhi : (inv hk).val < i.val + 1 :=
-    (s.orderEmbOfFin rfl).lt_iff_lt.mp ((hinv hk).trans_lt hu)
+    ⟨Finset.mem_Ioo.mpr ⟨(props i.castSucc).1.trans hl, hu.trans (props i.succ).2.1⟩,
+      (gmem i.castSucc).2.1.trans hl.le, hp⟩
+  have hlt1 : i.val < ((s.orderIsoOfFin rfl).symm ⟨k, hk⟩).val :=
+    Fin.lt_def.mp ((s.orderEmbOfFin rfl).lt_iff_lt.mp (hl.trans_eq (hinv hk).symm))
+  have hlt2 : ((s.orderIsoOfFin rfl).symm ⟨k, hk⟩).val < i.val + 1 :=
+    Fin.lt_def.mp ((s.orderEmbOfFin rfl).lt_iff_lt.mp ((hinv hk).trans_lt hu))
   omega
 
 /-- Fill all gaps in sparse free lines without moving their marked southwest crossing. -/
@@ -139,16 +130,11 @@ private theorem MarkedFreeGrid.ofSparse
     (marker : QuarterIndex.mk (g (columns 0 / 2) (rows 0 / 2))
       (quadrantAt (columns 0) (rows 0)) = ⟨0, .northeast⟩) :
     Nonempty (MarkedFreeGrid g s west east south north n) := by
-  obtain ⟨c, hc, hc0, cmem, cnext⟩ := select_lines columns hcolumns column_mem
-  obtain ⟨r, hr, hr0, rmem, rnext⟩ := select_lines rows hrows row_mem
-  exact ⟨{
-    column := c, row := r
-    column_strictMono := hc, row_strictMono := hr
-    column_west := fun i => (cmem i).1, column_east := fun i => (cmem i).2.1
-    row_south := fun i => (rmem i).1, row_north := fun i => (rmem i).2.1
-    freeColumn := fun i => (cmem i).2.2, freeRow := fun i => (rmem i).2.2
-    noFreeColumnBetween := cnext, noFreeRowBetween := rnext
-    marker := by simpa only [hc0, hr0] using marker }⟩
+  obtain ⟨c, hc, hc0, cm, cn⟩ := select_lines columns hcolumns column_mem
+  obtain ⟨r, hr, hr0, rm, rn⟩ := select_lines rows hrows row_mem
+  exact ⟨⟨c, r, hc, hr, fun i => (cm i).1, fun i => (cm i).2.1, fun i => (rm i).1,
+    fun i => (rm i).2.1, fun i => (cm i).2.2, fun i => (rm i).2.2, cn, rn,
+    by simpa only [hc0, hr0] using marker⟩⟩
 
 private theorem crossing_ne {g : ℕ → ℕ → Index} {s : ℕ → ℕ → ShadeState}
     {w e b t w' e' b' t' x y : ℕ} {shade shade' : Shade}
@@ -159,15 +145,13 @@ private theorem crossing_ne {g : ℕ → ℕ → Index} {s : ℕ → ℕ → Sha
     (xlo : quarterWest w' < x) (xhi : x < quarterEast e')
     (ylo : quarterSouth b < y) (yhi : y < quarterNorth t) : shade ≠ shade' := by
   have ⟨vertical, first⟩ : hasVertical (componentAt g x y) (quadrantAt x y) = true ∧
-      (s x y).south = some shade := by
-    rcases hx with rfl | rfl
-    · exact ⟨CycleOn.west_path c ylo yhi, (hs.west_at c valid ylo yhi).1⟩
-    · exact ⟨CycleOn.east_path c ylo yhi, (hs.east_at c valid ylo yhi).1⟩
+      (s x y).south = some shade := hx.elim
+    (fun h => h ▸ ⟨c.west_path ylo yhi, (hs.west_at c valid ylo yhi).1⟩)
+    (fun h => h ▸ ⟨c.east_path ylo yhi, (hs.east_at c valid ylo yhi).1⟩)
   have ⟨horizontal, second⟩ : hasHorizontal (componentAt g x y) (quadrantAt x y) = true ∧
-      (s x y).west = some shade' := by
-    rcases hy with rfl | rfl
-    · exact ⟨CycleOn.south_path d xlo xhi, (ht.south_at d valid xlo xhi).1⟩
-    · exact ⟨CycleOn.north_path d xlo xhi, (ht.north_at d valid xlo xhi).1⟩
+      (s x y).west = some shade' := hy.elim
+    (fun h => h ▸ ⟨d.south_path xlo xhi, (ht.south_at d valid xlo xhi).1⟩)
+    (fun h => h ▸ ⟨d.north_path xlo xhi, (ht.north_at d valid xlo xhi).1⟩)
   exact fun eq =>
     (valid.rules x y).crossing_opposite horizontal vertical (by rw [first, second, eq])
 
@@ -198,15 +182,13 @@ private theorem has_light_cycle (g : ℕ → ℕ → Index)
   obtain ⟨a, ha⟩ := CycleOn.exists_cycleShade (large_cycle g level) valid
   obtain ⟨b, hb⟩ := CycleOn.exists_cycleShade (small_cycle g level hlevel) valid
   have pow_eq : 2 ^ level = 2 * 2 ^ (level - 1) := by rw [← pow_succ', Nat.sub_add_cancel hlevel]
-  have positive : 0 < 2 ^ (level - 1) := pow_pos (by decide) _
+  have : 0 < 2 ^ (level - 1) := pow_pos (by decide) _
   have neq := crossing_ne valid (large_cycle g level) (small_cycle g level hlevel) ha hb
-    (Or.inl rfl) (Or.inr rfl)
-    (by simp only [quarterWest, pow_eq]; omega)
-    (by simp only [quarterWest, quarterEast, pow_eq]; omega)
-    (by simp only [quarterSouth, quarterNorth, pow_eq]; omega)
-    (by simp only [quarterNorth, pow_eq]; omega)
-  cases a <;> cases b
-  exacts [Or.inl ha, Or.inl ha, Or.inr hb, (neq rfl).elim]
+    (.inl rfl) (.inr rfl) (show 2 * 2 ^ (level - 1) + 1 < 2 * 2 ^ level + 1 by omega)
+    (show 2 * 2 ^ level + 1 < 2 * (3 * 2 ^ (level - 1)) by omega)
+    (show 2 * 2 ^ level + 1 < 2 * (3 * 2 ^ (level - 1)) by omega)
+    (show 2 * (3 * 2 ^ (level - 1)) < 2 * (3 * 2 ^ level) by omega)
+  cases a <;> cases b <;> first | exact .inl ha | exact .inr hb | exact (neq rfl).elim
 
 private theorem exists_refined_zero (base : IndexPlane) (depth : ℕ) :
     ∃ (g : ℕ → ℕ → Index) (u v : ℤ), g 0 0 = 0 ∧
@@ -221,27 +203,28 @@ private theorem cell_cycle (g : ℕ → ℕ → Index) (bx by₀ : ℕ) :
       (4 * by₀ + 1) (4 * by₀ + 3) := by
   have same (x y : ℕ) (hx : x < 4) (hy : y < 4) :
       indexThick (iterateRefine 2 g (4 * bx + x) (4 * by₀ + y)) =
-        indexThick (fineGrid (g bx by₀) x y) := by
-    simpa only [componentAt,
-      show (8 * bx + 2 * x) / 2 = 4 * bx + x by omega,
-      show (8 * by₀ + 2 * y) / 2 = 4 * by₀ + y by omega,
-      show 2 * x / 2 = x by omega, show 2 * y / 2 = y by omega] using
-      componentAt_two_block g bx by₀ (2 * x) (2 * y) (by omega) (by omega)
+        indexThick (fineGrid (g bx by₀) x y) := congrArg indexThick (by
+    rw [iterateRefine_two_local, show (4 * bx + x) / 4 = bx by omega,
+      show (4 * by₀ + y) / 4 = by₀ by omega, show (4 * bx + x) % 4 = x by omega,
+      show (4 * by₀ + y) % 4 = y by omega])
   have lc := fixed_cycle (g bx by₀)
-  refine ⟨by omega, by omega,
+  exact ⟨by omega, by omega,
     (same 1 1 (by decide) (by decide)).trans lc.southwest,
     (same 3 1 (by decide) (by decide)).trans lc.southeast,
     (same 1 3 (by decide) (by decide)).trans lc.northwest,
     (same 3 3 (by decide) (by decide)).trans lc.northeast,
-    fun x _ _ => ?_, fun x _ _ => ?_, fun y _ _ => ?_, fun y _ _ => ?_⟩
-  · rw [show x = 4 * bx + 2 by omega, same 2 1 (by decide) (by decide)]
-    exact lc.southLane 2 (by decide) (by decide)
-  · rw [show x = 4 * bx + 2 by omega, same 2 3 (by decide) (by decide)]
-    exact lc.northLane 2 (by decide) (by decide)
-  · rw [show y = 4 * by₀ + 2 by omega, same 1 2 (by decide) (by decide)]
-    exact lc.westLane 2 (by decide) (by decide)
-  · rw [show y = 4 * by₀ + 2 by omega, same 3 2 (by decide) (by decide)]
-    exact lc.eastLane 2 (by decide) (by decide)
+    fun x _ _ => (show x = 4 * bx + 2 by omega) ▸
+      congrArg (containsLine · .r1) (same 2 1 (by decide) (by decide)) |>.trans
+        (lc.southLane 2 (by decide) (by decide)),
+    fun x _ _ => (show x = 4 * bx + 2 by omega) ▸
+      congrArg (containsLine · .r3) (same 2 3 (by decide) (by decide)) |>.trans
+        (lc.northLane 2 (by decide) (by decide)),
+    fun y _ _ => (show y = 4 * by₀ + 2 by omega) ▸
+      congrArg (containsLine · .r0) (same 1 2 (by decide) (by decide)) |>.trans
+        (lc.westLane 2 (by decide) (by decide)),
+    fun y _ _ => (show y = 4 * by₀ + 2 by omega) ▸
+      congrArg (containsLine · .r2) (same 3 2 (by decide) (by decide)) |>.trans
+        (lc.eastLane 2 (by decide) (by decide))⟩
 
 private theorem scaled_cell_cycle (g : ℕ → ℕ → Index) (depth bx by₀ : ℕ) :
     CycleOn (iterateRefine (depth + 2) g)
@@ -272,17 +255,23 @@ private theorem corner_shade_opposite
     else quarterSouth (2 ^ depth * (4 * (2 * by₀ + cy.val) + 1))
   apply crossing_ne valid (scaled_cell_cycle g (depth + 1) bx by₀) child_cycle
     ancestor descendant (x := x) (y := y)
+    (by fin_cases cx <;> simp [x]) (by fin_cases cy <;> simp [y])
   all_goals
-    have positive : 0 < 2 ^ depth := pow_pos (by decide) _
-    fin_cases cx <;> fin_cases cy <;>
-      simp [x, y, quarterWest, quarterEast, quarterSouth, quarterNorth, pow_succ] <;> nlinarith
+    have hpos : 0 < 2 ^ depth := pow_pos (by decide) _
+    rcases (show cx.val = 0 ∨ cx.val = 1 by omega) with hx | hx <;>
+      rcases (show cy.val = 0 ∨ cy.val = 1 by omega) with hy | hy <;>
+      simp only [x, y, hx, hy, quarterWest, quarterEast, quarterSouth, quarterNorth, pow_succ,
+        ↓reduceIte, Nat.reduceEqDiff] <;>
+      ring_nf <;> omega
 
 private theorem cell_half {scale block cell : ℕ}
     (lower : 2 * scale * block ≤ cell) (upper : cell < 2 * scale * (block + 1)) :
     ∃ corner : Fin 2, scale * (2 * block + corner.val) ≤ cell ∧
       cell < scale * (2 * block + corner.val + 1) := by
   refine ⟨if cell < scale * (2 * block + 1) then 0 else 1, ?_, ?_⟩ <;>
-    split_ifs <;> dsimp <;> nlinarith
+    split_ifs <;>
+    simp only [Fin.val_zero, Fin.val_one, Nat.mul_add, Nat.add_mul,
+      Nat.mul_comm, Nat.mul_left_comm] at * <;> omega
 
 /-- Each binary refinement step changes the shade between a board and each of its four
 corner descendants. Iterating gives the shade of every finest cell cycle. -/
@@ -317,19 +306,6 @@ private theorem descendant_shade (depth : ℕ) (g : ℕ → ℕ → Index)
     simpa only [Function.iterate_succ_apply] using
       ih (iterateRefine 1 g) valid' (2 * bx + cx.val) (2 * by₀ + cy.val) child xlo' xhi' ylo' yhi'
 
-/-- The distinguished local source port reads the shade of its translated finest cell cycle. -/
-private theorem cell_source_value
-    {g : ℕ → ℕ → Index} {s : ℕ → ℕ → ShadeState} {shade : Shade}
-    (valid : ValidShadeGrid g s) (bx by₀ : ℕ)
-    (cycle : CycleOn g (4 * bx + 1) (4 * bx + 3) (4 * by₀ + 1) (4 * by₀ + 3))
-    (shaded : CycleShade s (4 * bx + 1) (4 * bx + 3)
-      (4 * by₀ + 1) (4 * by₀ + 3) shade) :
-    value s (translatePort cycleSource (8 * bx) (8 * by₀)) = some shade := by
-  have h := shaded.south_at cycle valid (qx := 8 * bx + 4)
-    (by simp only [quarterWest]; omega) (by simp only [quarterEast]; omega)
-  simpa only [value, translatePort, cycleSource, quarterSouth,
-    show 2 * (4 * by₀ + 1) + 1 = 8 * by₀ + 3 by omega] using h.1
-
 /-- A root board determines the source shade in every finest descendant cell. -/
 private theorem root_descendant_source (depth : ℕ) (g : ℕ → ℕ → Index)
     {s : ℕ → ℕ → ShadeState} {shade : Shade}
@@ -341,11 +317,17 @@ private theorem root_descendant_source (depth : ℕ) (g : ℕ → ℕ → Index)
   have shaded := descendant_shade depth g valid 0 0 cellX cellY
     (by simpa only [Nat.mul_zero, Nat.zero_mul, Nat.zero_add, Nat.mul_one, Nat.one_mul,
       Nat.mul_comm] using root)
-    (by simp) (by simpa only [Nat.zero_add, Nat.mul_one] using hx)
-    (by simp) (by simpa only [Nat.zero_add, Nat.mul_one] using hy)
-  have cycle := cell_cycle (iterateRefine depth g) cellX cellY
-  rw [iterateRefine_add, Nat.add_comm 2 depth] at cycle
-  exact cell_source_value valid cellX cellY cycle shaded
+    (Nat.zero_le _) (by simpa only [Nat.zero_add, Nat.mul_one] using hx)
+    (Nat.zero_le _) (by simpa only [Nat.zero_add, Nat.mul_one] using hy)
+  have cycle : CycleOn (iterateRefine (depth + 2) g)
+      (4 * cellX + 1) (4 * cellX + 3) (4 * cellY + 1) (4 * cellY + 3) := by
+    simpa only [iterateRefine_add, Nat.add_comm 2 depth] using
+      cell_cycle (iterateRefine depth g) cellX cellY
+  simpa only [value, translatePort, cycleSource, quarterSouth,
+    show 2 * (4 * cellY + 1) + 1 = 8 * cellY + 3 by omega] using
+    (shaded.south_at cycle valid (qx := 8 * cellX + 4)
+      (show 2 * (4 * cellX + 1) + 1 < 8 * cellX + 4 by omega)
+      (show 8 * cellX + 4 < 2 * (4 * cellX + 3) by omega)).1
 
 /-- The sparse branch at index zero is even; every positive index is an odd branch. -/
 private def offset (depth index : ℕ) : ℕ :=
@@ -358,22 +340,27 @@ private def coordinate (phaseScale depth index : ℕ) : ℕ :=
 private theorem offset_bounds (depth index : ℕ) (hi : index ≤ depth) :
     0 < offset depth index ∧ offset depth index < 3 * 4 ^ depth := by
   have hp : 0 < 4 ^ depth := pow_pos (by decide) _
-  by_cases hz : index = 0
-  · simp only [offset, ite_eq_left hz]; omega
-  · have hpow : 4 ^ index ≤ 4 ^ depth := pow_le_pow_right (by decide) hi
-    have hstep : 4 ^ index = 4 ^ (index - 1) * 4 := by
-      simpa only [Nat.sub_add_cancel (Nat.pos_of_ne_zero hz)] using pow_succ 4 (index - 1)
-    have hsmall : 0 < 4 ^ (index - 1) := pow_pos (by decide) _
-    simp only [offset, ite_eq_right hz]; omega
+  rcases index with _ | index
+  · simp only [offset, ↓reduceIte]
+    omega
+  · have := pow_le_pow_right (by decide : 1 ≤ 4) hi
+    have := pow_succ 4 index
+    have : 0 < 4 ^ index := pow_pos (by decide) _
+    simp only [offset, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
+    omega
 
 private theorem offset_strictMono (depth : ℕ) : StrictMono (offset depth) := by
   intro i j hij
-  by_cases hi : i = 0
-  · have hp : 0 < 4 ^ (j - 1) := pow_pos (by decide) _
-    simp only [offset, ite_eq_left hi, ite_eq_right (show j ≠ 0 by omega)]; omega
-  · have hp : 4 ^ (i - 1) < 4 ^ (j - 1) := Nat.pow_lt_pow_right (by decide) (by omega)
-    have hpos : 0 < 4 ^ depth := pow_pos (by decide) _
-    simp only [offset, ite_eq_right hi, ite_eq_right (show j ≠ 0 by omega)]; omega
+  have : 0 < 4 ^ depth := pow_pos (by decide) _
+  rcases i with _ | i <;> rcases j with _ | j
+  · omega
+  · have : 0 < 4 ^ j := pow_pos (by decide) _
+    simp only [offset, ↓reduceIte, Nat.succ_ne_zero, Nat.add_sub_cancel]
+    omega
+  · omega
+  · have : 4 ^ i < 4 ^ j := Nat.pow_lt_pow_right (by decide) (by omega)
+    simp only [offset, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
+    omega
 
 /-- Closed coordinates form a strictly increasing sequence. -/
 private theorem coordinate_strictMono {phaseScale : ℕ} (hs : 0 < phaseScale) (depth : ℕ) :
@@ -386,13 +373,13 @@ private theorem coordinate_bounds {phaseScale depth index : ℕ} (hs : 0 < phase
     2 * (phaseScale * 4 ^ depth) + 1 < coordinate phaseScale depth index ∧
       coordinate phaseScale depth index < 6 * (phaseScale * 4 ^ depth) := by
   obtain ⟨hpos, hbound⟩ := offset_bounds depth index hi
+  have := Nat.mul_pos hs hpos
+  have := Nat.mul_lt_mul_of_pos_left hbound hs
+  have : phaseScale * (3 * 4 ^ depth) = 3 * (phaseScale * 4 ^ depth) := by ring
+  have := Nat.mul_pos hs (pow_pos (by decide : 0 < 4) depth)
   dsimp only [coordinate]
-  constructor <;> nlinarith
-
-/-- The first line passes through the persistent northeast marker. -/
-private theorem coordinate_zero (phaseScale depth : ℕ) :
-    coordinate phaseScale depth 0 = 4 * phaseScale * 4 ^ depth + 1 := by
-  simp only [coordinate, offset, ↓reduceIte]; ring
+  rw [Nat.mul_assoc]
+  omega
 
 /-- The two new descendants of the first offset, and the unique descendant of each tail offset. -/
 private theorem offset_children (depth index : ℕ) :
@@ -400,13 +387,14 @@ private theorem offset_children (depth index : ℕ) :
       if index = 0 then 4 * offset depth 0
       else if index = 1 then 4 * offset depth 0 + 1
       else 4 * offset depth (index - 1) + 3 := by
+  have hp : 0 < 4 ^ depth := pow_pos (by decide) _
   rcases index with _ | _ | index
-  · simp [offset, pow_succ]; omega
-  · simp [offset, pow_succ]; omega
-  · have hp : 0 < 4 ^ depth := pow_pos (by decide) _
-    have hq : 0 < 4 ^ index := pow_pos (by decide) _
-    simp only [offset, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.reduceEqDiff, Nat.add_sub_cancel, pow_succ]
+  · simp only [offset, ↓reduceIte, pow_succ]
+    omega
+  · simp only [offset, Nat.succ_ne_zero, ↓reduceIte, Nat.sub_self, pow_zero, pow_succ]
+    omega
+  · have : 0 < 4 ^ index := pow_pos (by decide) _
+    simp only [offset, Nat.succ_ne_zero, ↓reduceIte, Nat.reduceEqDiff, Nat.add_sub_cancel, pow_succ]
     omega
 
 /-- The geometric axis of a free-line scan. -/
@@ -493,24 +481,21 @@ private theorem even_checked3 : evenChunk 3 = true := by decide +kernel
 private theorem evenRules (node : Node) : EvenRules node := by
   rcases node with ⟨⟨k, hk⟩⟩
   have hchunk : evenChunk (k / 78) = true := by
-    rcases (show k / 78 = 0 ∨ k / 78 = 1 ∨ k / 78 = 2 ∨ k / 78 = 3 by omega) with h | h | h | h <;>
-      rw [h]
-    exacts [even_checked0, even_checked1, even_checked2, even_checked3]
+    have : k / 78 < 4 := by omega
+    match hq : k / 78 with
+    | 0 => exact even_checked0 | 1 => exact even_checked1
+    | 2 => exact even_checked2 | 3 => exact even_checked3
+    | _ + 4 => omega
   have hcore : EvenRulesCore ⟨⟨k, hk⟩⟩ := by
     simpa only [show (78 * (k / 78) + k % 78) % 312 = k by omega, decide_eq_true_eq] using
       (List.all_eq_true.mp hchunk) (k % 78) (List.mem_range.mpr (Nat.mod_lt _ (by decide)))
   intro axis
   obtain ⟨h0, h1, htail, h10⟩ := hcore axis
-  refine ⟨fun hc a => ?_, fun hc a => ?_, htail, h10⟩
-  · by_cases ha : a.val < 2
-    · exact h0 hc ⟨a.val, ha⟩
-    · simpa only [show a.val - 2 + 2 = a.val by omega] using
-        htail ⟨a.val - 2, by omega⟩ ⟨0, by decide⟩
-  · by_cases ha : a.val < 2
-    · exact h1 hc ⟨a.val, ha⟩
-    · let idx : Fin 6 := ⟨a.val - 2, by omega⟩
-      simpa only [idx, show a.val - 2 + 2 = a.val by omega] using
-        And.intro (htail idx ⟨1, by decide⟩) (htail idx ⟨2, by decide⟩)
+  have tail (a : Fin 8) (ha : ¬ a.val < 2) (f : Fin 3) : fineClear axis true ⟨⟨k, hk⟩⟩ a f := by
+    simpa only [show a.val - 2 + 2 = a.val by omega] using htail ⟨a.val - 2, by omega⟩ f
+  exact ⟨fun hc a => if ha : a.val < 2 then h0 hc ⟨a.val, ha⟩ else tail a ha 0,
+    fun hc a => if ha : a.val < 2 then h1 hc ⟨a.val, ha⟩ else ⟨tail a ha 1, tail a ha 2⟩,
+    htail, h10⟩
 
 private def rowEven : List ℕ :=
   [260, 253, 252, 222, 262, 177, 176, 79, 174, 77, 156, 186, 158, 184, 11, 250, 73, 224]
@@ -688,53 +673,43 @@ private theorem clearAt_succ_block (axis : LineAxis) (flipped : Bool) (level : �
 private theorem even_base (axis : LineAxis) (root : Node) :
     LineFree axis 1 0 true root 5 := by
   intro along hlo hhi
-  have hdiv : along / 2 = 2 := by norm_num at hlo hhi; omega
-  have h := (evenRules root axis).2.2.2 ⟨along % 2, Nat.mod_lt _ (by decide)⟩
+  have hdiv : along / 2 = 2 := by
+    simp only [pow_zero, Nat.mul_one] at hlo hhi
+    omega
+  have h := (evenRules root axis).2.2.2 ⟨along % 2, Nat.mod_lt _ Nat.two_pos⟩
   cases axis <;> simpa [LineFree, clearAt, nodeAt, hdiv, supertileNodeGrid,
     childPosition, blockPosition, clear, quadrantAt] using h
-
-private theorem even_refine {axis : LineAxis} {root : Node} {depth old child fixed : ℕ}
-    (oldFree : LineFree axis 1 depth true root old)
-    (hchild : child = 8 * (old / 2) + fixed) (hfixed : fixed < 3)
-    (refines : ∀ node : Node,
-      (∀ along : Fin 2, clear axis true node along (old % 2)) →
-      ∀ along : Fin 8, fineClear axis true node along fixed) :
-    LineFree axis 1 (depth + 1) true root child := by
-  intro along lower upper
-  have hlocal : along % 8 < 8 := Nat.mod_lt _ (by decide)
-  simp only [Nat.one_mul, pow_succ] at lower upper
-  rw [show along = 8 * (along / 8) + along % 8 by omega, hchild]
-  apply (clearAt_succ_block axis true (depth + 1) root _ _ _ _ hlocal (by omega)).2
-  by_cases hb : along / 8 = 4 ^ depth
-  · have hlocalLower : 2 ≤ along % 8 := by omega
-    simpa only [show along % 8 - 2 + 2 = along % 8 by omega] using
-      (evenRules (nodeAt axis (depth + 1) root (along / 8) (old / 2)) axis).2.2.1
-        ⟨along % 8 - 2, by omega⟩ ⟨fixed, hfixed⟩
-  · refine refines _ (fun a => ?_) ⟨along % 8, hlocal⟩
-    have hparent := oldFree (2 * (along / 8) + a.val)
-      (by simp only [Nat.one_mul]; omega) (by simp only [Nat.one_mul]; omega)
-    simpa only [clearAt, show (2 * (along / 8) + a.val) / 2 = along / 8 by omega,
-      show (2 * (along / 8) + a.val) % 2 = a.val by omega] using hparent
 
 private theorem even_child {axis : LineAxis} {root : Node} {depth old child : ℕ}
     (hold : LineFree axis 1 depth true root (2 * 4 ^ depth + 1 + old))
     (hchild : (old % 2 = 0 ∧ (child = 4 * old ∨ child = 4 * old + 1)) ∨
       (old % 2 = 1 ∧ child = 4 * old + 3)) :
     LineFree axis 1 (depth + 1) true root (2 * 4 ^ (depth + 1) + 1 + child) := by
+  have hpow : 4 ^ (depth + 1) = 4 * 4 ^ depth := pow_succ' 4 depth
   have step (fixed parity : ℕ) (hfixed : fixed < 3)
       (hp : (2 * 4 ^ depth + 1 + old) % 2 = parity)
       (hc : 2 * 4 ^ (depth + 1) + 1 + child = 8 * ((2 * 4 ^ depth + 1 + old) / 2) + fixed)
-      (certificate : ∀ node : Node,
-        (∀ along : Fin 2, clear axis true node along parity) →
-          ∀ along : Fin 8, fineClear axis true node along fixed) :=
-    even_refine hold hc hfixed (by simpa only [hp] using certificate)
+      (cert : ∀ node : Node, (∀ along : Fin 2, clear axis true node along parity) →
+        ∀ along : Fin 8, fineClear axis true node along fixed) :
+      LineFree axis 1 (depth + 1) true root (2 * 4 ^ (depth + 1) + 1 + child) := by
+    intro along lower upper
+    have hlocal : along % 8 < 8 := Nat.mod_lt _ (by decide)
+    rw [show along = 8 * (along / 8) + along % 8 by omega, hc]
+    apply (clearAt_succ_block axis true (depth + 1) root _ _ _ _ hlocal (by omega)).2
+    by_cases hb : along / 8 = 4 ^ depth
+    · simpa only [show along % 8 - 2 + 2 = along % 8 by omega] using
+        (evenRules (nodeAt axis (depth + 1) root (along / 8) ((2 * 4 ^ depth + 1 + old) / 2))
+          axis).2.2.1 ⟨along % 8 - 2, by omega⟩ ⟨fixed, hfixed⟩
+    · refine cert _ (fun a => ?_) ⟨along % 8, hlocal⟩
+      simpa only [clearAt, hp, show (2 * (along / 8) + a.val) / 2 = along / 8 by omega,
+        show (2 * (along / 8) + a.val) % 2 = a.val by omega] using
+        hold (2 * (along / 8) + a.val)
+          (show 2 * (1 * 4 ^ depth) + 1 < 2 * (along / 8) + a.val by omega)
+          (show 2 * (along / 8) + a.val < 6 * (1 * 4 ^ depth) by omega)
   rcases hchild with ⟨hparity, rfl | rfl⟩ | ⟨hparity, rfl⟩
-  · exact step 1 1 (by decide) (by omega) (by rw [pow_succ]; omega)
-      (fun node hclear along => ((evenRules node axis).2.1 hclear along).1)
-  · exact step 2 1 (by decide) (by omega) (by rw [pow_succ]; omega)
-      (fun node hclear along => ((evenRules node axis).2.1 hclear along).2)
-  · exact step 0 0 (by decide) (by omega) (by rw [pow_succ]; omega)
-      (fun node hclear along => (evenRules node axis).1 hclear along)
+  · exact step 1 1 (by decide) (by omega) (by omega) (fun n hc a => ((evenRules n axis).2.1 hc a).1)
+  · exact step 2 1 (by decide) (by omega) (by omega) (fun n hc a => ((evenRules n axis).2.1 hc a).2)
+  · exact step 0 0 (by decide) (by omega) (by omega) (fun n hc a => (evenRules n axis).1 hc a)
 
 private theorem offset_parity (depth index : ℕ) :
     offset depth index % 2 = if index = 0 then 0 else 1 := by
@@ -742,20 +717,8 @@ private theorem offset_parity (depth index : ℕ) :
   · simp [offset, h]
   · have hp : 0 < 4 ^ depth := pow_pos (by decide) _
     have hq : 0 < 4 ^ (index - 1) := pow_pos (by decide) _
-    simp only [offset, ite_eq_right h]; omega
-
-private theorem offset_parent {depth index : ℕ} (hi : index ≤ depth + 1) :
-    ∃ previous, previous ≤ depth ∧
-      ((offset depth previous % 2 = 0 ∧
-        (offset (depth + 1) index = 4 * offset depth previous ∨
-         offset (depth + 1) index = 4 * offset depth previous + 1)) ∨
-      (offset depth previous % 2 = 1 ∧
-        offset (depth + 1) index = 4 * offset depth previous + 3)) := by
-  rcases index with _ | _ | index
-  · exact ⟨0, Nat.zero_le _, by simp [offset_parity, offset_children]⟩
-  · exact ⟨0, Nat.zero_le _, by simp [offset_parity, offset_children]⟩
-  · refine ⟨index + 1, by omega, ?_⟩
-    simp [offset_parity, offset_children]
+    simp only [offset, ite_eq_right h]
+    omega
 
 private theorem even_free (axis : LineAxis) (root : Node) (depth index : ℕ)
     (hi : index ≤ depth) : LineFree axis 1 depth true root (coordinate 1 depth index) := by
@@ -764,10 +727,11 @@ private theorem even_free (axis : LineAxis) (root : Node) (depth index : ℕ)
       obtain rfl : index = 0 := by omega
       simpa [coordinate, offset] using even_base axis root
   | succ depth ih =>
-      obtain ⟨previous, hp, hchild⟩ := offset_parent hi
-      have hold := ih previous hp
-      simp only [coordinate, Nat.one_mul] at hold ⊢
-      exact even_child hold hchild
+      simp only [coordinate, Nat.one_mul] at ih ⊢
+      rcases index with _ | _ | index
+      · exact even_child (ih 0 (Nat.zero_le _)) (by simp [offset_parity, offset_children])
+      · exact even_child (ih 0 (Nat.zero_le _)) (by simp [offset_parity, offset_children])
+      · exact even_child (ih (index + 1) (by omega)) (by simp [offset_parity, offset_children])
 
 private def stripNode (axis : LineAxis) (depth offset along : ℕ) : Node :=
   nodeAt axis (depth + 2) seedNode along (2 * 4 ^ depth + offset)
@@ -782,96 +746,92 @@ private theorem stripNode_succ (axis : LineAxis) {depth old child : ℕ} (fixed 
     stripNode axis (depth + 1) child along =
       classChild axis (stripNode axis depth old (along / 4))
         ⟨along % 4, Nat.mod_lt _ (by decide)⟩ fixed := by
-  have hd : (2 * 4 ^ (depth + 1) + child) / 4 = 2 * 4 ^ depth + old := by rw [hc, pow_succ]; omega
-  have hm : (2 * 4 ^ (depth + 1) + child) % 4 = fixed.val := by rw [hc, pow_succ]; omega
+  have hpow : 4 ^ (depth + 1) = 4 * 4 ^ depth := by rw [pow_succ']
   cases axis <;>
-    simp [stripNode, nodeAt, supertileNodeGrid, classChild, childPosition, hd, hm,
-      Nat.mod_eq_of_lt fixed.isLt]
+    simp [stripNode, nodeAt, supertileNodeGrid, classChild, childPosition,
+      show (2 * 4 ^ (depth + 1) + child) / 4 = 2 * 4 ^ depth + old by omega,
+      show (2 * 4 ^ (depth + 1) + child) % 4 = fixed.val by omega, Nat.mod_eq_of_lt fixed.isLt]
 
 private theorem strip_step {axis : LineAxis} {depth old child : ℕ} (which : StripStep)
     (hold : StripClassified axis (transition which).old depth old)
     (hc : child = 4 * old + (transition which).fixed.val) :
     StripClassified axis (transition which).new (depth + 1) child := by
+  have hpow : 4 ^ (depth + 1) = 4 * 4 ^ depth := by rw [pow_succ']
   constructor
   · intro along hlo hhi
-    rw [pow_succ] at hlo hhi
     rw [stripNode_succ axis _ hc]
     have checked := odd_transitions axis which (stripNode axis depth old (along / 4))
     by_cases hb : along / 4 = 2 * 4 ^ depth
-    · have hlocal : 0 < along % 4 := by omega
-      simpa only [Fin.val_mk, show along % 4 - 1 + 1 = along % 4 by omega] using
+    · simpa only [Fin.val_mk, show along % 4 - 1 + 1 = along % 4 by omega] using
         (checked.2 (hb ▸ hold.2)).2 ⟨along % 4 - 1, by omega⟩
     · exact checked.1 (hold.1 _ (by omega) (by omega)) _
   · rw [stripNode_succ axis _ hc]
-    have hd : (2 * 4 ^ (depth + 1)) / 4 = 2 * 4 ^ depth := by rw [pow_succ]; omega
-    have hm : (2 * 4 ^ (depth + 1)) % 4 = 0 := by rw [pow_succ]; omega
-    simp only [hd, hm]
-    exact ((odd_transitions axis which _).2 hold.2).1
+    simpa only [show (2 * 4 ^ (depth + 1)) / 4 = 2 * 4 ^ depth by omega,
+      show (2 * 4 ^ (depth + 1)) % 4 = 0 by omega, Fin.mk_zero] using
+      ((odd_transitions axis which _).2 hold.2).1
 
 private theorem odd_classified (axis : LineAxis) (depth index : ℕ) (hi : index ≤ depth) :
     StripClassified axis (decide (index ≠ 0)) depth (offset depth index) := by
   induction depth generalizing index with
   | zero =>
       obtain rfl : index = 0 := by omega
-      constructor
-      · intro along hlo hhi
-        norm_num at hlo hhi
+      refine ⟨fun along hlo hhi => ?_, ?_⟩
+      · simp only [pow_zero, Nat.mul_one] at hlo hhi
         have h := (odd_base axis).1 ⟨along - 3, by omega⟩
         cases axis <;>
           simpa [stripNode, nodeAt, offset, show along - 3 + 3 = along by omega] using h
       · have h := (odd_base axis).2
         cases axis <;> simpa [stripNode, nodeAt, offset] using h
   | succ depth ih =>
-      have go (which : StripStep) (prev : ℕ) (hp : prev ≤ depth)
-          (hodd : (transition which).old = decide (prev ≠ 0))
-          (hnew : (transition which).new = decide (index ≠ 0))
-          (hoff : offset (depth + 1) index =
-            4 * offset depth prev + (transition which).fixed.val) :=
-        hnew ▸ strip_step (which := which) (hodd ▸ ih prev hp) hoff
       rcases index with _ | _ | index
-      · exact go .evenToEven 0 (Nat.zero_le _) rfl rfl (by simp [offset_children, transition])
-      · exact go .evenToOdd 0 (Nat.zero_le _) rfl rfl (by simp [offset_children, transition])
-      · exact go .oddToOdd (index + 1) (by omega) rfl rfl (by simp [offset_children, transition])
+      · exact strip_step (which := .evenToEven) (ih 0 (Nat.zero_le _))
+          (by simp [offset_children, transition])
+      · exact strip_step (which := .evenToOdd) (ih 0 (Nat.zero_le _))
+          (by simp [offset_children, transition])
+      · exact strip_step (which := .oddToOdd) (ih (index + 1) (by omega))
+          (by simp [offset_children, transition])
 
 private theorem odd_free (axis : LineAxis) (depth index : ℕ) (hi : index ≤ depth) :
     LineFree axis 2 depth false seedNode (coordinate 2 depth index) := by
   intro along hlo hhi
   have hmem := (odd_classified axis depth index hi).1 (along / 2) (by omega) (by omega)
-  have hd : coordinate 2 depth index / 2 = 2 * 4 ^ depth + offset depth index := by
-    dsimp only [coordinate]; omega
-  have hm : coordinate 2 depth index % 2 = 1 := by dsimp only [coordinate]; omega
-  simpa only [clearAt, hd, hm, stripNode] using
+  have hdiv : coordinate 2 depth index / 2 = 2 * 4 ^ depth + offset depth index := by
+    dsimp only [coordinate]
+    omega
+  have hmod : coordinate 2 depth index % 2 = 1 := by
+    dsimp only [coordinate]
+    omega
+  simpa only [clearAt, stripNode, hdiv, hmod] using
     odd_clear axis (decide (index ≠ 0)) (stripNode axis depth (offset depth index) (along / 2))
-      hmem ⟨along % 2, Nat.mod_lt _ (by decide)⟩
+      hmem ⟨along % 2, Nat.mod_lt _ Nat.two_pos⟩
 
 private theorem state_eq_of_present_eq {grid other : ℕ → ℕ → Index}
     {actual canonical : ℕ → ℕ → ShadeState} {x y : ℕ}
     (valid : ValidShadeGrid grid actual)
-    (allowed : locallyAllowed
-      ⟨other (x / 2) (y / 2), quadrantAt x y⟩ (canonical x y) = true)
+    (allowed : locallyAllowed ⟨other (x / 2) (y / 2), quadrantAt x y⟩ (canonical x y) = true)
     (geometry : componentAt other x y = componentAt grid x y)
     (agree : ∀ side, portPresent grid ⟨x, y, side⟩ = true →
       value actual ⟨x, y, side⟩ = value canonical ⟨x, y, side⟩) :
     actual x y = canonical x y := by
-  have values (side : Side) : value actual ⟨x, y, side⟩ = value canonical ⟨x, y, side⟩ := by
+  have val (side : Side) : value actual ⟨x, y, side⟩ = value canonical ⟨x, y, side⟩ := by
     by_cases hp : portPresent grid ⟨x, y, side⟩ = true
     · exact agree side hp
-    · have hg : portPresent other ⟨x, y, side⟩ = portPresent grid ⟨x, y, side⟩ := by
-        cases side <;> simp only [portPresent] <;> rw [geometry]
-      have ha := value_isSome_eq_portPresent valid ⟨x, y, side⟩
+    · have ha := value_isSome_eq_portPresent valid ⟨x, y, side⟩
       have hc := value_isSome_eq_portPresent_of_allowed ⟨x, y, side⟩ allowed
-      cases hactual : value actual ⟨x, y, side⟩ <;>
-        cases hcanonical : value canonical ⟨x, y, side⟩ <;> simp_all
-  have hw := values .west; have he := values .east
-  have hs := values .south; have hn := values .north
-  cases ha : actual x y; cases hc : canonical x y
-  simp only [value, ha, hc] at hw he hs hn; congr
+      have hg : portPresent other ⟨x, y, side⟩ = portPresent grid ⟨x, y, side⟩ := by
+        cases side <;> simp only [portPresent] <;> rw [geometry]
+      cases h1 : value actual ⟨x, y, side⟩ <;> cases h2 : value canonical ⟨x, y, side⟩ <;> simp_all
+  cases ha : actual x y
+  cases hc : canonical x y
+  simpa only [ShadeState.mk.injEq, value, ha, hc] using
+    (⟨val .west, val .east, val .south, val .north⟩ : _ ∧ _ ∧ _ ∧ _)
 
 private theorem sparse_block {bx by₀ : ℕ} {p : Port} (hx : p.x < 2) (hy : p.y < 2) :
     sparsePort (translatePort p (2 * bx) (2 * by₀)) =
       translatePort (sparsePort p) (8 * bx) (8 * by₀) := by
   cases p
-  simp [sparsePort, sparseCoordinate, translatePort]; omega
+  simp only [sparsePort, sparseCoordinate, translatePort, Port.mk.injEq, and_true]
+  omega
 
 /-- Data for the two-level shade comparison in the even and odd canonical phases. -/
 private structure RefinementComparison where
@@ -902,37 +862,6 @@ private structure RefinementComparison where
     value actual (translatePort cycleSource (8 * bx) (8 * by₀)) =
       value (localStates d bx by₀) cycleSource
 
-private theorem RefinementComparison.agreement_sparse (C : RefinementComparison)
-    {d : ℕ} {actual : ℕ → ℕ → ShadeState}
-    (validFine : ValidShadeGrid (iterateRefine 2 (C.grid d)) actual)
-    (ih : ∀ p, 2 * C.scale d ≤ p.x → p.x < 6 * C.scale d →
-      2 * C.scale d ≤ p.y → p.y < 6 * C.scale d → portPresent (C.grid d) p = true →
-      value (coarsen actual) p = value (C.states d) p)
-    {bx by₀ : ℕ} {old : Port} (hbx : C.scale d ≤ bx) (hbX : bx < 3 * C.scale d)
-    (hby : C.scale d ≤ by₀) (hbY : by₀ < 3 * C.scale d)
-    (oldPresent : portPresent (coarseGrid (C.grid d bx by₀)) old = true)
-    (oldBounds : old.x < 2 ∧ old.y < 2)
-    (sourceBounds : (sparsePort old).x < 8 ∧ (sparsePort old).y < 8) :
-    value actual (translatePort (sparsePort old) (8 * bx) (8 * by₀)) =
-      value (C.localStates d bx by₀) (sparsePort old) := by
-  let oldGlobal := translatePort old (2 * bx) (2 * by₀)
-  have oldGlobalPresent : portPresent (C.grid d) oldGlobal = true := by
-    rw [← portPresent_local]
-    simpa only [oldGlobal, translatePort, Nat.mul_add_div Nat.two_pos, Nat.mul_add_mod,
-      Nat.div_eq_of_lt oldBounds.1, Nat.div_eq_of_lt oldBounds.2, Nat.mod_eq_of_lt oldBounds.1,
-      Nat.mod_eq_of_lt oldBounds.2, Nat.add_zero] using oldPresent
-  have previous := ih oldGlobal
-    (by dsimp only [oldGlobal, translatePort]; omega)
-    (by dsimp only [oldGlobal, translatePort]; omega)
-    (by dsimp only [oldGlobal, translatePort]; omega)
-    (by dsimp only [oldGlobal, translatePort]; omega) oldGlobalPresent
-  have sparseActual : value actual (sparsePort oldGlobal) = value (C.states d) oldGlobal :=
-    Eq.trans ((livePortPath (C.grid d) oldGlobal oldGlobalPresent).sound validFine)
-      ((value_coarsen actual oldGlobal).symm.trans previous)
-  have blockValue := C.block d bx by₀ (sparsePort old) sourceBounds.1 sourceBounds.2
-  rw [← sparse_block (bx := bx) (by₀ := by₀) oldBounds.1 oldBounds.2] at blockValue ⊢
-  exact sparseActual.trans ((C.sparse d oldGlobal).symm.trans blockValue)
-
 private theorem RefinementComparison.agreement (C : RefinementComparison) :
     ∀ d actual, ValidShadeGrid (C.grid d) actual →
     CycleShade actual (C.scale d) (3 * C.scale d) (C.scale d) (3 * C.scale d) .light →
@@ -943,45 +872,53 @@ private theorem RefinementComparison.agreement (C : RefinementComparison) :
   induction d with
   | zero => exact C.base
   | succ d ih =>
-      intro actual valid shaded p hpx hpX hpy hpY present
+      intro actual valid shaded ⟨px, py, ps⟩ hpx hpX hpy hpY present
       have validFine : ValidShadeGrid (iterateRefine 2 (C.grid d)) actual :=
         (C.grid_succ d).symm ▸ valid
-      let bx := p.x / 8; let by₀ := p.y / 8
-      let localPort : Port := ⟨p.x % 8, p.y % 8, p.side⟩
-      have hx : localPort.x < 8 := Nat.mod_lt _ (by decide)
-      have hy : localPort.y < 8 := Nat.mod_lt _ (by decide)
-      have hlocation : translatePort localPort (8 * bx) (8 * by₀) = p := by
-        cases p
-        simp [localPort, bx, by₀, translatePort]; omega
-      have localPresent : portPresent (fineGrid (C.grid d bx by₀)) localPort = true := by
-        rwa [portPresent_two_block (C.grid d) bx by₀ localPort hx hy, C.grid_succ, hlocation]
-      obtain ⟨source, hsource, parity, path⟩ :=
-        exists_boundedPath (C.grid d bx by₀) (mem_portsIn_iff.mpr ⟨hx, hy⟩) localPresent
-      have actualPath := boundedPath_two_block (C.grid d) bx by₀ path
-      rw [C.grid_succ, hlocation] at actualPath
+      let bx := px / 8
+      let by₀ := py / 8
+      let lp : Port := ⟨px % 8, py % 8, ps⟩
+      have hx : lp.x < 8 := Nat.mod_lt _ (by decide)
+      have hy : lp.y < 8 := Nat.mod_lt _ (by decide)
+      have hloc : translatePort lp (8 * bx) (8 * by₀) = ⟨px, py, ps⟩ :=
+        by simp only [lp, bx, by₀, translatePort, Nat.div_add_mod]
+      obtain ⟨source, hsource, parity, path⟩ := exists_boundedPath (C.grid d bx by₀)
+        (mem_portsIn_iff.mpr ⟨hx, hy⟩)
+        (by rwa [portPresent_two_block (C.grid d) bx by₀ lp hx hy, C.grid_succ, hloc])
+      have actualPath : Path (C.grid (d + 1)) (translatePort source (8 * bx) (8 * by₀))
+          ⟨px, py, ps⟩ parity :=
+        hloc ▸ C.grid_succ d ▸ boundedPath_two_block (C.grid d) bx by₀ path
+      have := C.scale_succ d
+      dsimp only at hpx hpX hpy hpY
       have ⟨hbx, hbX, hby, hbY⟩ :
-          C.scale d ≤ bx ∧ bx < 3 * C.scale d ∧ C.scale d ≤ by₀ ∧ by₀ < 3 * C.scale d := by
-        rw [C.scale_succ] at hpx hpX hpy hpY; dsimp only [bx, by₀]; omega
+          C.scale d ≤ bx ∧ bx < 3 * C.scale d ∧ C.scale d ≤ by₀ ∧ by₀ < 3 * C.scale d := by omega
       have finish (h : value actual (translatePort source (8 * bx) (8 * by₀)) =
-          value (C.localStates d bx by₀) source) :
-          value actual p = value (C.states (d + 1)) p := by
-        have rel1 := actualPath.sound valid
-        have rel2 := C.local_sound d bx by₀ hbx hbX hby hbY path
-        rw [h] at rel1
-        rw [← C.block d bx by₀ localPort hx hy, hlocation] at rel2
-        exact Related.right_unique rel1 rel2
+          value (C.localStates d bx by₀) source) :=
+        Related.right_unique (h ▸ actualPath.sound valid)
+          (by simpa only [← C.block d bx by₀ lp hx hy, hloc] using
+            C.local_sound d bx by₀ hbx hbX hby hbY path)
       rcases source_cases hsource with rfl | ⟨old, _, oldPresent, rfl⟩
       · exact finish (C.new_source d actual bx by₀ valid shaded hbx hbX hby hbY)
-      · have coarseShaded : CycleShade (coarsen actual) (C.scale d) (3 * C.scale d)
-            (C.scale d) (3 * C.scale d) .light :=
-          CycleShade.coarsen validFine (C.cycle d)
-            (by convert shaded using 1 <;> rw [C.scale_succ] <;> omega)
-        have sourceBounds := path.first_inBounds
-        have oldBounds : old.x < 2 ∧ old.y < 2 := by
-          dsimp only [PortInBounds, sparsePort, sparseCoordinate] at sourceBounds; omega
-        exact finish (C.agreement_sparse validFine
-          (ih (coarsen actual) (ValidShadeGrid.coarsen validFine) coarseShaded)
-          hbx hbX hby hbY oldPresent oldBounds sourceBounds)
+      · have sb := path.first_inBounds
+        have ob : old.x < 2 ∧ old.y < 2 := by
+          dsimp only [PortInBounds, sparsePort, sparseCoordinate] at sb
+          omega
+        let og := translatePort old (2 * bx) (2 * by₀)
+        have ogp : portPresent (C.grid d) og = true := by
+          rw [← portPresent_local]
+          simpa only [og, translatePort, Nat.mul_add_div Nat.two_pos,
+            Nat.mul_add_mod, Nat.div_eq_of_lt ob.1, Nat.div_eq_of_lt ob.2,
+            Nat.mod_eq_of_lt ob.1, Nat.mod_eq_of_lt ob.2, Nat.add_zero] using oldPresent
+        have prev := ih (coarsen actual) (ValidShadeGrid.coarsen validFine)
+          (CycleShade.coarsen validFine (C.cycle d) (by convert shaded using 1 <;> omega)) og
+          (show 2 * C.scale d ≤ 2 * bx + old.x by omega)
+          (show 2 * bx + old.x < 6 * C.scale d by omega)
+          (show 2 * C.scale d ≤ 2 * by₀ + old.y by omega)
+          (show 2 * by₀ + old.y < 6 * C.scale d by omega) ogp
+        have bv := C.block d bx by₀ (sparsePort old) sb.1 sb.2
+        rw [← sparse_block (bx := bx) (by₀ := by₀) ob.1 ob.2] at bv finish
+        exact finish (Eq.trans ((livePortPath (C.grid d) og ogp).sound validFine)
+          ((value_coarsen actual og).symm.trans (prev.trans ((C.sparse d og).symm.trans bv))))
 
 private theorem canonical_source (flipped : Bool) (node : Node) :
     value (canonicalStates flipped 1 node) cycleSource =
@@ -1006,7 +943,8 @@ private theorem phase_cycle (flipped : Bool) (depth : ℕ) (coarse : ℕ → ℕ
       (3 * phaseScale flipped depth) (phaseScale flipped depth) (3 * phaseScale flipped depth) := by
   cases flipped
   · have power : 2 ^ (2 * depth + 2 - 1) = 2 * 4 ^ depth := by
-      rw [show 2 * depth + 2 - 1 = 1 + 2 * depth by omega, pow_add, pow_mul]; norm_num
+      rw [show 2 * depth + 2 - 1 = 1 + 2 * depth by omega, pow_add, pow_mul]
+      norm_num
     simpa only [phaseGrid, phaseScale, initialLevel, Bool.false_eq_true, ↓reduceIte,
       show 2 * depth + 2 + 2 = 2 * (depth + 2) by omega, power] using
       small_cycle coarse (2 * depth + 2) (by omega)
@@ -1027,55 +965,47 @@ private theorem phase_base (flipped : Bool) (coarse : ℕ → ℕ → Index)
     value actual target =
       value (canonicalStates flipped (initialLevel flipped) seedNode) target := by
   let level := initialLevel flipped
-  let canonical := canonicalStates flipped level seedNode
   let baseGrid := iterateRefine (2 * level) (coarseGrid 0)
   have geometry (x y : ℕ) (hx : x < 2 * 4 ^ level) (hy : y < 2 * 4 ^ level) :
-      componentAt baseGrid x y = componentAt (phaseGrid flipped 0 coarse) x y := by
-    unfold componentAt
-    rw [show baseGrid (x / 2) (y / 2) = phaseGrid flipped 0 coarse (x / 2) (y / 2) from by
-      simpa only [baseGrid, phaseGrid, Nat.zero_add] using
-        iterateRefine_eq_of_root_eq (g := coarseGrid 0) (h := coarse) rootEq.symm
-          (2 * level) (x / 2) (y / 2)
-          (by simpa [pow_mul] using (show x / 2 < 4 ^ level by omega))
-          (by simpa [pow_mul] using (show y / 2 < 4 ^ level by omega))]
-  have canonicalValid : ShadeValidOn baseGrid canonical (2 * 4 ^ level) (2 * 4 ^ level) := by
+      componentAt baseGrid x y = componentAt (phaseGrid flipped 0 coarse) x y :=
+    congrArg indexThick (by
+      simpa only [baseGrid, phaseGrid, Nat.zero_add, level] using
+        iterateRefine_eq_of_root_eq (g := coarseGrid 0) (h := coarse) rootEq.symm (2 * level)
+          (x / 2) (y / 2) (by simpa [pow_mul] using show x / 2 < 4 ^ level by omega)
+          (by simpa [pow_mul] using show y / 2 < 4 ^ level by omega))
+  have canonicalValid : ShadeValidOn baseGrid (canonicalStates flipped level seedNode)
+      (2 * 4 ^ level) (2 * 4 ^ level) := by
     simpa only [supertileIndexGrid_eq_iterateRefine, seedNode_parent] using
       canonical_valid flipped level seedNode
-  have targetBounds : target.x < 2 * 4 ^ level ∧ target.y < 2 * 4 ^ level := by
+  have tb : target.x < 2 * 4 ^ level ∧ target.y < 2 * 4 ^ level := by
     cases flipped <;> norm_num [phaseScale, initialLevel, level] at * <;> omega
   have basePresent : portPresent baseGrid target = true := by
     rcases target with ⟨x, y, side⟩
-    cases side <;> simp only [portPresent] <;>
-      rw [geometry x y targetBounds.1 targetBounds.2] <;> exact present
+    cases side <;> simp only [portPresent] <;> rw [geometry x y tb.1 tb.2] <;> exact present
   have finish {width : ℕ} {source : Port} {parity : Bool} (bound : width ≤ 2 * 4 ^ level)
       (path : BoundedPath baseGrid width width source target parity)
-      (actualSource : value actual source = some .light)
-      (canonicalSource : value canonical source = some .light) :
-      value actual target = value canonical target := by
-    have actualRelation := (boundedPath_translate (offsetX := 0) (offsetY := 0)
-      (by decide) (by decide)
-      (fun x y hx hy => by simpa only [Nat.zero_add] using geometry x y (by omega) (by omega))
-      path).sound valid
-    simp only [translatePort, Nat.zero_add, actualSource] at actualRelation
-    have canonicalRelation := path.sound
-      (fun x y hx hy => canonicalValid.allowed x y (by omega) (by omega))
-      (fun x y hx hy => canonicalValid.hmatch x y (by omega) (by omega))
-      (fun x y hx hy => canonicalValid.vmatch x y (by omega) (by omega))
-    rw [canonicalSource] at canonicalRelation
-    exact Related.right_unique actualRelation canonicalRelation
+      (hact : value actual source = some .light)
+      (hcan : value (canonicalStates flipped level seedNode) source = some .light) :=
+    Related.right_unique
+      (by simpa only [translatePort, Nat.zero_add, hact] using
+        (boundedPath_translate (offsetX := 0) (offsetY := 0) (by decide) (by decide)
+          (fun x y hx hy => by simpa only [Nat.zero_add] using geometry x y (by omega) (by omega))
+          path).sound valid)
+      (hcan ▸ path.sound (fun x y hx hy => canonicalValid.allowed x y (by omega) (by omega))
+        (fun x y hx hy => canonicalValid.hmatch x y (by omega) (by omega))
+        (fun x y hx hy => canonicalValid.vmatch x y (by omega) (by omega)))
   cases flipped
-  · obtain ⟨source, parity, sourceMem, path⟩ :=
+  · obtain ⟨source, _, sourceMem, path⟩ :=
       odd_base_exists_boundedPath west east south north basePresent
     simp only [List.mem_cons, List.not_mem_nil, or_false] at sourceMem
-    have ok (hact : value actual source = some .light)
-        (hcan : value (canonicalStates false 2 seedNode) source = some .light) :=
-      finish (by decide) path hact hcan
+    have h2 : level = 2 := rfl
+    rw [h2] at finish
     rcases sourceMem with rfl | rfl | rfl | rfl
-    · exact ok shaded.southwest (by simpa [canonicalStates, value] using odd_cycle_colours.1)
-    · exact ok shaded.southeast (by simpa [canonicalStates, value] using odd_cycle_colours.2.1)
-    · exact ok shaded.northeast (by simpa [canonicalStates, value] using odd_cycle_colours.2.2.1)
-    · exact ok shaded.northwest (by simpa [canonicalStates, value] using odd_cycle_colours.2.2.2)
-  · obtain ⟨parity, path⟩ := base_exists_boundedPath west east south north basePresent
+    · exact finish (by decide) path shaded.southwest odd_cycle_colours.1
+    · exact finish (by decide) path shaded.southeast odd_cycle_colours.2.1
+    · exact finish (by decide) path shaded.northeast odd_cycle_colours.2.2.1
+    · exact finish (by decide) path shaded.northwest odd_cycle_colours.2.2.2
+  · obtain ⟨_, path⟩ := base_exists_boundedPath west east south north basePresent
     exact finish (by decide) path
       (shaded.south_at (phase_cycle true 0 coarse) valid (by decide) (by decide)).1
       (canonical_source true seedNode)
@@ -1097,10 +1027,11 @@ private theorem phase_source (flipped : Bool) (depth : ℕ) (coarse : ℕ → �
     · exact (show 2 * (depth + 1) + 2 = 2 * (depth + 1 + 1) by omega) ▸ valid
   have scaleEq : 2 ^ k = phaseScale flipped (depth + 1) := by
     cases flipped <;> simp [k, phaseScale, pow_succ', pow_mul]
-  have h := root_descendant_source k g' valid' (by simpa only [scaleEq] using shaded) bx by₀
-    (by rw [scaleEq, phaseScale_succ]; omega) (by rw [scaleEq, phaseScale_succ]; omega)
+  have := phaseScale_succ flipped depth
   cases flipped <;>
-    simpa [k, Shade.opposite, Function.Involutive.iterate_two_mul Shade.opposite_opposite] using h
+    simpa [k, Shade.opposite, Function.Involutive.iterate_two_mul Shade.opposite_opposite] using
+      root_descendant_source k g' valid' (by simpa only [scaleEq] using shaded) bx by₀
+        (by omega) (by omega)
 
 private def phaseComparison (flipped : Bool) (coarse : ℕ → ℕ → Index)
     (rootEq : coarse 0 0 = 0) : RefinementComparison where
@@ -1111,7 +1042,8 @@ private def phaseComparison (flipped : Bool) (coarse : ℕ → ℕ → Index)
     (supertileNodeGrid (depth + initialLevel flipped) seedNode bx by₀)
   scale_succ := phaseScale_succ flipped
   grid_succ := fun depth => by
-    simp only [phaseGrid, iterateRefine_add]; congr 1; omega
+    simp only [phaseGrid, iterateRefine_add, show 2 * (depth + 1 + initialLevel flipped) =
+      2 + 2 * (depth + initialLevel flipped) by omega]
   cycle := fun depth => phase_cycle flipped depth coarse
   base := fun actual valid shaded p hx hX hy hY present => by
     simpa only [Nat.zero_add] using
@@ -1149,12 +1081,10 @@ private theorem phase_component (flipped : Bool) (depth : ℕ) (coarse : ℕ →
     (hx : x < 6 * phaseScale flipped depth) (hy : y < 6 * phaseScale flipped depth) :
     componentAt (supertileIndexGrid (depth + initialLevel flipped) seedNode) x y =
       componentAt (phaseGrid flipped depth coarse) x y := by
-  have hX := phase_bound flipped depth x hx
-  have hY := phase_bound flipped depth y hy
-  unfold componentAt
-  rw [supertileIndexGrid_eq_of_root_eq (depth + initialLevel flipped) seedNode coarse
-    (rootEq.trans seedNode_parent.symm) (by omega) (by omega)]
-  rfl
+  have := phase_bound flipped depth x hx
+  have := phase_bound flipped depth y hy
+  exact congrArg indexThick (supertileIndexGrid_eq_of_root_eq (depth + initialLevel flipped)
+    seedNode coarse (rootEq.trans seedNode_parent.symm) (by omega) (by omega))
 
 private theorem phase_state (flipped : Bool) (depth : ℕ) (coarse : ℕ → ℕ → Index)
     (rootEq : coarse 0 0 = 0) (actual : ℕ → ℕ → ShadeState)
@@ -1190,22 +1120,17 @@ private theorem phase_free (axis : LineAxis) (flipped : Bool) (depth index : ℕ
     else selectedVerticalFor
       (componentAt (phaseGrid flipped depth coarse) x y) (quadrantAt x y) (actual x y) = none := by
   let fixed := coordinate (if flipped then 1 else 2) depth index
-  have fixedBounds : 2 * phaseScale flipped depth + 1 < fixed ∧
-      fixed < 6 * phaseScale flipped depth :=
+  have fb : 2 * phaseScale flipped depth + 1 < fixed ∧ fixed < 6 * phaseScale flipped depth :=
     coordinate_bounds (by cases flipped <;> decide) hi
-  have canonicalFree : LineFree axis (if flipped then 1 else 2) depth flipped seedNode fixed := by
+  have free : clearAt axis flipped (depth + (if flipped then 1 else 2)) seedNode along fixed := by
     cases flipped
-    · exact odd_free axis depth index hi
-    · exact even_free axis seedNode depth index hi
-  have free := canonicalFree along lower upper
-  have stateEq (x y : ℕ) (hx : 2 * phaseScale flipped depth + 1 < x)
-      (hX : x < 6 * phaseScale flipped depth) (hy : 2 * phaseScale flipped depth + 1 < y)
-      (hY : y < 6 * phaseScale flipped depth) :=
-    phase_state flipped depth coarse rootEq actual valid shaded x y (by omega) hX (by omega) hY
+    · exact odd_free axis depth index hi along lower upper
+    · exact even_free axis seedNode depth index hi along lower upper
   cases axis <;> simp only [↓reduceIte, reduceCtorEq] at * <;>
-  · rw [stateEq _ _ (by omega) (by omega) (by omega) (by omega),
+  · rw [phase_state flipped depth coarse rootEq actual valid shaded _ _ (by omega) (by omega)
+        (by omega) (by omega),
       ← phase_component flipped depth coarse rootEq _ _ (by omega) (by omega)]
-    simpa [LineFree, clearAt, nodeAt, clear, canonicalStates, initialLevel,
+    simpa [clearAt, nodeAt, clear, canonicalStates, initialLevel,
       supertileShadeGrid, supertileIndexGrid, componentAt, quadrantAt, Nat.mod_mod] using free
 
 private theorem marker_checks :
@@ -1220,13 +1145,13 @@ private theorem marker_ray (coarse : ℕ → ℕ → Index) (base depth : ℕ)
   induction depth with
   | zero => simpa only [Nat.mul_zero, Nat.zero_add, pow_zero, Nat.mul_one] using start
   | succ depth ih =>
-    have hlev : 2 * (depth + 1) + 4 = 2 + (2 * depth + 4) := by omega
-    have hpow : base * 4 ^ (depth + 1) = 2 * (2 * (base * 4 ^ depth)) := by rw [pow_succ]; ring
     have hc (g : ℕ → ℕ → Index) (x : ℕ) : refineIndexGrid g (2 * x) (2 * x) =
         childBlock (g x x) 0 0 := by simpa using refineIndexGrid_child g x x 0 0
-    rw [hlev, ← iterateRefine_add, hpow]
+    rw [show 2 * (depth + 1) + 4 = 2 + (2 * depth + 4) by omega, ← iterateRefine_add,
+      show base * 4 ^ (depth + 1) = 2 * (2 * (base * 4 ^ depth)) by ring]
     change refineIndexGrid (refineIndexGrid (iterateRefine (2 * depth + 4) coarse)) _ _ = 0
-    simpa only [hc, ih] using marker_checks.2.2
+    rw [hc, hc, ih]
+    exact marker_checks.2.2
 
 private theorem phase_marker (flipped : Bool) (depth : ℕ)
     (positive : flipped = true → 0 < depth)
@@ -1237,30 +1162,30 @@ private theorem phase_marker (flipped : Bool) (depth : ℕ)
         (coordinate (if flipped then 1 else 2) depth 0 / 2))
       (quadrantAt (coordinate (if flipped then 1 else 2) depth 0)
         (coordinate (if flipped then 1 else 2) depth 0)) = ⟨0, .northeast⟩ := by
+  have ray (base k : ℕ) (hstart : iterateRefine 4 (fun _ _ => (0 : Index)) base base = 0)
+      (hb : base < 2 ^ 4) (hlev : 2 * (depth + initialLevel flipped) = 2 * k + 4)
+      (hcoord : 2 * phaseScale flipped depth = base * 4 ^ k) :
+      phaseGrid flipped depth coarse (2 * phaseScale flipped depth)
+        (2 * phaseScale flipped depth) = 0 := by
+    rw [phaseGrid, hlev, hcoord]
+    exact marker_ray coarse base k
+      ((iterateRefine_eq_of_root_eq (h := fun _ _ => 0) rootEq 4 base base hb hb).trans hstart)
   have index : phaseGrid flipped depth coarse (2 * phaseScale flipped depth)
       (2 * phaseScale flipped depth) = 0 := by
-    have ray (base k : ℕ) (hstart : iterateRefine 4 (fun _ _ => (0 : Index)) base base = 0)
-        (hb : base < 2 ^ 4) (hlev : 2 * (depth + initialLevel flipped) = 2 * k + 4)
-        (hcoord : 2 * phaseScale flipped depth = base * 4 ^ k) :
-        phaseGrid flipped depth coarse (2 * phaseScale flipped depth)
-          (2 * phaseScale flipped depth) = 0 := by
-      rw [phaseGrid, hlev, hcoord]
-      exact marker_ray coarse base k
-        ((iterateRefine_eq_of_root_eq (h := fun _ _ => 0) rootEq 4 base base hb hb).trans hstart)
     cases flipped
-    · exact ray 4 depth marker_checks.1 (by decide) (by simp [initialLevel]; omega)
-        (by simp [phaseScale]; ring)
-    · have hd := positive rfl
-      obtain ⟨extra, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : depth ≠ 0)
-      exact ray 8 extra marker_checks.2.1 (by decide) (by simp [initialLevel]; omega)
-        (by simp [phaseScale, pow_succ]; ring)
-  have first : coordinate (if flipped then 1 else 2) depth 0 =
-      4 * phaseScale flipped depth + 1 := by
-    rw [coordinate_zero]; simp only [phaseScale]; ring
-  have odd : (4 * phaseScale flipped depth + 1) % 2 = 1 := by omega
-  rw [first, show (4 * phaseScale flipped depth + 1) / 2 = 2 * phaseScale flipped depth by omega,
-    index]
-  simp [quadrantAt, Quadrant.ofBits, odd]
+    · exact ray 4 depth marker_checks.1 (by decide)
+        (show 2 * (depth + 2) = 2 * depth + 4 by omega)
+        (show 2 * (2 * 4 ^ depth) = 4 * 4 ^ depth by ring)
+    · obtain ⟨extra, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt (positive rfl))
+      exact ray 8 extra marker_checks.2.1 (by decide)
+        (show 2 * (extra + 1 + 1) = 2 * extra + 4 by omega)
+        (show 2 * (1 * 4 ^ (extra + 1)) = 8 * 4 ^ extra by ring)
+  have first :
+      coordinate (if flipped then 1 else 2) depth 0 = 4 * phaseScale flipped depth + 1 := by
+    simp only [coordinate, offset, ↓reduceIte, phaseScale]
+    ring
+  simp [first, show (4 * phaseScale flipped depth + 1) / 2 = 2 * phaseScale flipped depth by omega,
+    index, quadrantAt, Quadrant.ofBits, show (4 * phaseScale flipped depth + 1) % 2 = 1 by omega]
 
 private theorem phase_marked (flipped : Bool) (depth n : ℕ) (hn : n ≤ depth)
     (positive : flipped = true → 0 < depth)
@@ -1273,23 +1198,18 @@ private theorem phase_marked (flipped : Bool) (depth n : ℕ) (hn : n ≤ depth)
       (phaseScale flipped depth) (3 * phaseScale flipped depth)
       (phaseScale flipped depth) (3 * phaseScale flipped depth) n) := by
   let lines : Fin (n + 1) → ℕ := fun i => coordinate (if flipped then 1 else 2) depth i
-  have positiveScale : 0 < (if flipped then 1 else 2 : ℕ) := by cases flipped <;> decide
+  have pos : 0 < (if flipped then 1 else 2 : ℕ) := by cases flipped <;> decide
   have hle (i : Fin (n + 1)) : (i : ℕ) ≤ depth := Nat.le_trans (Nat.lt_succ_iff.mp i.isLt) hn
-  have bounds (i : Fin (n + 1)) : 2 * phaseScale flipped depth + 1 < lines i ∧
-      lines i < 6 * phaseScale flipped depth :=
-    coordinate_bounds positiveScale (hle i)
-  have hi (i : Fin (n + 1)) : lines i < 2 * (3 * phaseScale flipped depth) := by
-    have := (bounds i).2; omega
-  have mono : StrictMono lines := fun _ _ hij => coordinate_strictMono positiveScale depth hij
+  have bounds (i : Fin (n + 1)) := coordinate_bounds pos (hle i)
+  have mono : StrictMono lines := fun _ _ hij => coordinate_strictMono pos depth hij
+  have h6 : 6 * phaseScale flipped depth = 2 * (3 * phaseScale flipped depth) := by ring
   refine MarkedFreeGrid.ofSparse lines lines mono mono
-    (fun i => ⟨(bounds i).1, hi i, fun along lower upper =>
-      phase_free .column flipped depth i (hle i)
-        coarse rootEq actual valid shaded along lower
-        (by dsimp only [quarterNorth] at upper; omega)⟩)
-    (fun i => ⟨(bounds i).1, hi i, fun along lower upper =>
-      phase_free .row flipped depth i (hle i)
-        coarse rootEq actual valid shaded along lower
-        (by dsimp only [quarterEast] at upper; omega)⟩)
+    (fun i => ⟨(bounds i).1, lt_of_lt_of_eq (bounds i).2 h6, fun along lower upper =>
+      phase_free .column flipped depth i (hle i) coarse rootEq actual valid shaded along lower
+        (lt_of_lt_of_eq upper h6.symm)⟩)
+    (fun i => ⟨(bounds i).1, lt_of_lt_of_eq (bounds i).2 h6, fun along lower upper =>
+      phase_free .row flipped depth i (hle i) coarse rootEq actual valid shaded along lower
+        (lt_of_lt_of_eq upper h6.symm)⟩)
     (phase_marker flipped depth positive coarse rootEq)
 
 /-- For each `n`, every scaffold plane contains a light board with `n + 1` consecutive
@@ -1309,28 +1229,26 @@ theorem exists_markedFreeGrid {P : Cslib.WangTile.Plane scaffold.tiles}
   let states := fun x y => (D.siteGrid R a b x y).shade
   have valid : ValidShadeGrid (iterateRefine (2 * n + 4) coarse) states :=
     patch ▸ (D.validGrid R a b).shadeValid
-  have finish (flipped : Bool) (depth : ℕ) (hn : n ≤ depth)
-      (positive : flipped = true → 0 < depth)
-      (gridEq : phaseGrid flipped depth coarse = iterateRefine (2 * n + 4) coarse)
-      (shaded : CycleShade states (phaseScale flipped depth) (3 * phaseScale flipped depth)
-        (phaseScale flipped depth) (3 * phaseScale flipped depth) .light) :
-      ∃ scale, CycleOn (fun i j => R.parent.index (a + i) (b + j))
-          scale (3 * scale) scale (3 * scale) ∧
-        CycleShade states scale (3 * scale) scale (3 * scale) .light ∧
-        Nonempty (MarkedFreeGrid
-          (fun i j => R.parent.index (a + i) (b + j)) states
-          scale (3 * scale) scale (3 * scale) n) := by
-    rw [patch, ← gridEq]
-    exact ⟨_, phase_cycle flipped depth coarse, shaded, phase_marked flipped depth n hn positive
-      coarse rootEq states (gridEq.symm ▸ valid) shaded⟩
+  refine ⟨a, b, ?_⟩
+  rw [patch]
   rcases has_light_cycle coarse (2 * n + 2) (by omega)
       (s := states) (by simpa only [Nat.add_assoc] using valid) with large | small
-  · have power : 2 ^ (2 * n + 2) = 4 ^ (n + 1) := by rw [pow_add, pow_mul, pow_succ 4]; norm_num
-    exact ⟨a, b, finish true (n + 1) (by omega) (fun _ => Nat.succ_pos n) rfl
-      (by simpa only [phaseScale, ↓reduceIte, Nat.one_mul, power] using large)⟩
-  · have power : 2 ^ (2 * n + 2 - 1) = 2 * 4 ^ n := by
-      rw [Nat.add_sub_cancel (2 * n + 1) 1, pow_add, pow_mul, mul_comm]; norm_num
-    exact ⟨a, b, finish false n le_rfl (by simp) rfl
-      (by simpa only [phaseScale, Bool.false_eq_true, ↓reduceIte, power] using small)⟩
+  · have hp : 2 ^ (2 * n + 2) = 4 ^ (n + 1) := by
+      rw [pow_add, pow_mul, pow_succ 4]
+      norm_num
+    have hsh : CycleShade states (phaseScale true (n + 1)) (3 * phaseScale true (n + 1))
+        (phaseScale true (n + 1)) (3 * phaseScale true (n + 1)) .light := by
+      simpa only [phaseScale, ↓reduceIte, Nat.one_mul, hp] using large
+    exact ⟨_, phase_cycle true (n + 1) coarse, hsh,
+      phase_marked true (n + 1) n (by omega) (fun _ => Nat.succ_pos n) coarse rootEq states
+        valid hsh⟩
+  · have hp : 2 ^ (2 * n + 2 - 1) = 2 * 4 ^ n := by
+      rw [Nat.add_sub_cancel (2 * n + 1) 1, pow_add, pow_mul, mul_comm]
+      norm_num
+    have hsh : CycleShade states (phaseScale false n) (3 * phaseScale false n)
+        (phaseScale false n) (3 * phaseScale false n) .light := by
+      simpa only [phaseScale, Bool.false_eq_true, ↓reduceIte, hp] using small
+    exact ⟨_, phase_cycle false n coarse, hsh,
+      phase_marked false n n le_rfl (by simp) coarse rootEq states valid hsh⟩
 
 end Cslib.WangTile.Robinson

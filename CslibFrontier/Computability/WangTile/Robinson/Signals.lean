@@ -83,41 +83,39 @@ private def northPhase : Quadrant → Quadrant
 
 private theorem phase_east (P : QuarterPlane) (x y : ℤ) :
     (P.quarter (x + 1) y).quadrant = eastPhase (P.quarter x y).quadrant := by
-  have h := (subdivideTileAt_horizontal_iff _ _
-    (P.quarter x y).quadrant (P.quarter (x + 1) y).quadrant).mp (P.horizontal x y)
-  cases hl : (P.quarter x y).quadrant <;> cases hr : (P.quarter (x + 1) y).quadrant <;>
+  have h := (subdivideTileAt_horizontal_iff _ _ _ _).mp (P.horizontal x y)
+  cases h1 : (P.quarter x y).quadrant <;> cases h2 : (P.quarter (x + 1) y).quadrant <;>
     simp_all [eastPhase]
 
 private theorem phase_north (P : QuarterPlane) (x y : ℤ) :
     (P.quarter x (y + 1)).quadrant = northPhase (P.quarter x y).quadrant := by
-  have h := (subdivideTileAt_vertical_iff _ _
-    (P.quarter x y).quadrant (P.quarter x (y + 1)).quadrant).mp (P.vertical x y)
-  cases hl : (P.quarter x y).quadrant <;> cases hr : (P.quarter x (y + 1)).quadrant <;>
+  have h := (subdivideTileAt_vertical_iff _ _ _ _).mp (P.vertical x y)
+  cases h1 : (P.quarter x y).quadrant <;> cases h2 : (P.quarter x (y + 1)).quadrant <;>
     simp_all [northPhase]
 
 private theorem exists_origin (P : QuarterPlane) :
     ∃ x y : ℤ, (P.quarter x y).quadrant = .southwest := by
-  have he := phase_east P 0 0
+  have he : (P.quarter 1 0).quadrant = eastPhase (P.quarter 0 0).quadrant := by
+    simpa using phase_east P 0 0
   cases h : (P.quarter 0 0).quadrant with
   | southwest => exact ⟨0, 0, h⟩
   | southeast => exact ⟨1, 0, by simpa [h, eastPhase] using he⟩
   | northwest => exact ⟨0, 1, by simpa [h, northPhase] using phase_north P 0 0⟩
   | northeast =>
-    have h₁ : (P.quarter 1 0).quadrant = .northwest := by simpa [h, eastPhase] using he
-    exact ⟨1, 1, by simpa [h₁, northPhase] using phase_north P 1 0⟩
+    exact ⟨1, 1, by simpa [h, eastPhase, northPhase, he] using phase_north P 1 0⟩
 
 private theorem internal_horizontal {a b : QuarterIndex}
     (hphase : a.quadrant.xBit = false)
     (hmatch : (quarterTile a).right = (quarterTile b).left) : a.index = b.index := by
-  have h := (subdivideTileAt_horizontal_iff _ _ a.quadrant b.quadrant).mp hmatch
-  cases ha : a.quadrant <;> cases hb : b.quadrant <;>
+  have h := (subdivideTileAt_horizontal_iff _ _ _ _).mp hmatch
+  cases h1 : a.quadrant <;> cases h2 : b.quadrant <;>
     simp_all [Quadrant.xBit, tile_components_injective.eq_iff]
 
 private theorem internal_vertical {a b : QuarterIndex}
     (hphase : a.quadrant.yBit = false)
     (hmatch : (quarterTile a).top = (quarterTile b).bottom) : a.index = b.index := by
-  have h := (subdivideTileAt_vertical_iff _ _ a.quadrant b.quadrant).mp hmatch
-  cases ha : a.quadrant <;> cases hb : b.quadrant <;>
+  have h := (subdivideTileAt_vertical_iff _ _ _ _).mp hmatch
+  cases h1 : a.quadrant <;> cases h2 : b.quadrant <;>
     simp_all [Quadrant.yBit, tile_components_injective.eq_iff]
 
 private theorem block_spec (P : QuarterPlane) {x y : ℤ}
@@ -126,6 +124,9 @@ private theorem block_spec (P : QuarterPlane) {x y : ℤ}
     P.quarter (x + 1) y = ⟨(P.quarter x y).index, .southeast⟩ ∧
     P.quarter x (y + 1) = ⟨(P.quarter x y).index, .northwest⟩ ∧
     P.quarter (x + 1) (y + 1) = ⟨(P.quarter x y).index, .northeast⟩ := by
+  have mk_eq : ∀ {q : QuarterIndex} {i : Index} {d : Quadrant},
+      q.index = i → q.quadrant = d → q = ⟨i, d⟩
+    | ⟨_, _⟩, _, _, rfl, rfl => rfl
   have he : (P.quarter (x + 1) y).quadrant = .southeast := by simp [phase_east, hphase, eastPhase]
   have hn : (P.quarter x (y + 1)).quadrant = .northwest := by simp [phase_north, hphase, northPhase]
   have hen : (P.quarter (x + 1) (y + 1)).quadrant = .northeast := by
@@ -133,10 +134,8 @@ private theorem block_spec (P : QuarterPlane) {x y : ℤ}
   have hie := internal_horizontal (by simp [hphase, Quadrant.xBit]) (P.horizontal x y)
   have hin := internal_vertical (by simp [hphase, Quadrant.yBit]) (P.vertical x y)
   have hien := internal_horizontal (by simp [hn, Quadrant.xBit]) (P.horizontal x (y + 1))
-  have eq {q : QuarterIndex} {i r} (hi : q.index = i) (hr : q.quadrant = r) : q = ⟨i, r⟩ := by
-    cases q
-    simp_all
-  exact ⟨eq rfl hphase, eq hie.symm he, eq hin.symm hn, eq (hien.symm.trans hin.symm) hen⟩
+  exact ⟨mk_eq rfl hphase, mk_eq hie.symm he,
+    mk_eq hin.symm hn, mk_eq (hien.symm.trans hin.symm) hen⟩
 
 /-- An exact regrouping of a quarter plane into matching corrected parent tiles. -/
 structure Regrouped (Q : QuarterPlane) where
@@ -171,13 +170,13 @@ noncomputable def regroup (Q : QuarterPlane) : Regrouped Q :=
     index := index
     horizontal := fun x y => by
       have h := Q.horizontal (ox + 2 * x + 1) (oy + 2 * y)
-      have he : ox + 2 * x + 1 + 1 = ox + 2 * (x + 1) := by omega
-      rw [(blocks x y).2.1, he, (blocks (x + 1) y).1] at h
+      rw [(blocks x y).2.1, show ox + 2 * x + 1 + 1 = ox + 2 * (x + 1) by omega,
+        (blocks (x + 1) y).1] at h
       exact (subdivideTileAt_horizontal_iff _ _ .southeast .southwest).mp h
     vertical := fun x y => by
       have h := Q.vertical (ox + 2 * x) (oy + 2 * y + 1)
-      have hn : oy + 2 * y + 1 + 1 = oy + 2 * (y + 1) := by omega
-      rw [(blocks x y).2.2.1, hn, (blocks x (y + 1)).1] at h
+      rw [(blocks x y).2.2.1, show oy + 2 * y + 1 + 1 = oy + 2 * (y + 1) by omega,
+        (blocks x (y + 1)).1] at h
       exact (subdivideTileAt_vertical_iff _ _ .northwest .southwest).mp h }
   ⟨(ox, oy), parent, blocks⟩
 
@@ -295,8 +294,7 @@ The canonical seam certificates use the same coding as the scaffold's shade laye
 
 /-- The shade edge code retains absence and both shades. -/
 theorem Shade.code_injective : Function.Injective Shade.code := by
-  intro a b h
-  rcases a with _ | ⟨_ | _⟩ <;> rcases b with _ | ⟨_ | _⟩ <;> cases h <;> rfl
+  rintro (_ | _ | _) (_ | _ | _) h <;> cases h <;> rfl
 
 namespace ShadedSite
 
@@ -374,22 +372,22 @@ theorem routeRole_tile (s : ShadedSite) :
 theorem horizontalCarrier_iff (s : ShadedSite) :
     (routeRole (tile s)).horizontalCarrier = true ↔
       s.signal.west = .none ∧ s.signal.east = .none := by
-  rw [routeRole_tile]
+  simp only [routeRole_tile]
   split_ifs <;> simp_all [RouteRole.horizontalCarrier]
 
 /-- A site carries vertical data exactly when both vertical signal edges are clear. -/
 theorem verticalCarrier_iff (s : ShadedSite) :
     (routeRole (tile s)).verticalCarrier = true ↔
       s.signal.south = .none ∧ s.signal.north = .none := by
-  rw [routeRole_tile]
+  simp only [routeRole_tile]
   split_ifs <;> simp_all [RouteRole.verticalCarrier]
 
 /-- The unique seeded role is an all-clear northeast quarter of corrected index zero. -/
 theorem corner_iff (s : ShadedSite) :
     routeRole (tile s) = .corner ↔
       s.signal = SignalState.clear ∧ s.quarter = ⟨0, .northeast⟩ := by
-  rcases s with ⟨q, sh, ⟨w, e, so, no⟩⟩
-  rw [routeRole_tile]
+  rcases s with ⟨_, _, ⟨_, _, _, _⟩⟩
+  simp only [routeRole_tile]
   split_ifs <;> simp_all [SignalState.clear]
 
 /-- Horizontal wire cells have clear horizontal signals and a blocked vertical direction. -/
@@ -397,7 +395,7 @@ theorem horizontal_iff_role (s : ShadedSite) :
     routeRole (tile s) = .horizontal ↔
       (s.signal.west = .none ∧ s.signal.east = .none) ∧
         ¬ (s.signal.south = .none ∧ s.signal.north = .none) := by
-  rw [routeRole_tile]
+  simp only [routeRole_tile]
   split_ifs <;> simp_all
 
 /-- Vertical wire cells have a blocked horizontal direction and clear vertical signals. -/
@@ -405,15 +403,15 @@ theorem vertical_iff_role (s : ShadedSite) :
     routeRole (tile s) = .vertical ↔
       ¬ (s.signal.west = .none ∧ s.signal.east = .none) ∧
         s.signal.south = .none ∧ s.signal.north = .none := by
-  rw [routeRole_tile]
+  simp only [routeRole_tile]
   split_ifs <;> simp_all
 
 /-- Simultaneous clear directions give a crossing, possibly the seeded crossing. -/
 theorem crossing_iff (s : ShadedSite) :
     (routeRole (tile s) = .active ∨ routeRole (tile s) = .corner) ↔
       s.signal = SignalState.clear := by
-  rcases s with ⟨q, sh, ⟨w, e, so, no⟩⟩
-  rw [routeRole_tile]
+  rcases s with ⟨_, _, ⟨_, _, _, _⟩⟩
+  simp only [routeRole_tile]
   split_ifs <;> simp_all [SignalState.clear]
 
 end ShadedSite
@@ -479,9 +477,9 @@ noncomputable def DecodedPlane.ofPlane (P : Plane scaffold.tiles) :
   have hte x y := (h x y).choose_spec.2
   ⟨s, fun x y => (hte x y).2, hs, fun x y => (hte x y).1,
     fun x y => (ShadedSite.horizontal_iff _ _).mp
-      (by rw [(hte x y).2, (hte (x + 1) y).2]; exact P.horizontal x y),
+      (((hte x y).2 ▸ (hte (x + 1) y).2 ▸ P.horizontal x y)),
     fun x y => (ShadedSite.vertical_iff _ _).mp
-      (by rw [(hte x y).2, (hte x (y + 1)).2]; exact P.vertical x y)⟩
+      (((hte x y).2 ▸ (hte x (y + 1)).2 ▸ P.vertical x y))⟩
 
 namespace DecodedPlane
 
@@ -502,12 +500,9 @@ theorem quarter_at {Q : QuarterPlane} (R : QuarterPlane.Regrouped Q)
     Q.quarter (R.origin.1 + 2 * a + x) (R.origin.2 + 2 * b + y) =
       ⟨R.parent.index (a + (x / 2 : ℕ)) (b + (y / 2 : ℕ)),
         quadrantAt x y⟩ := by
-  have hx : R.origin.1 + 2 * a + x =
-      R.origin.1 + 2 * (a + (x / 2 : ℕ)) + (x % 2 : ℕ) := by omega
-  have hy : R.origin.2 + 2 * b + y =
-      R.origin.2 + 2 * (b + (y / 2 : ℕ)) + (y % 2 : ℕ) := by omega
   have blocks := R.blocks (a + (x / 2 : ℕ)) (b + (y / 2 : ℕ))
-  rw [hx, hy]
+  rw [show R.origin.1 + 2 * a + x = R.origin.1 + 2 * (a + (x / 2 : ℕ)) + (x % 2 : ℕ) by omega,
+    show R.origin.2 + 2 * b + y = R.origin.2 + 2 * (b + (y / 2 : ℕ)) + (y % 2 : ℕ) by omega]
   rcases Nat.mod_two_eq_zero_or_one x with hx | hx <;>
     rcases Nat.mod_two_eq_zero_or_one y with hy | hy
   · simpa [hx, hy, quadrantAt, Quadrant.ofBits] using blocks.1
@@ -543,21 +538,21 @@ theorem validGrid {P : Plane scaffold.tiles} (D : DecodedPlane P)
     (R : QuarterPlane.Regrouped D.quarterPlane) (a b : ℤ) :
     ValidSignalGrid (fun i j => R.parent.index (a + i) (b + j))
       (fun x y => (D.siteGrid R a b x y).shade)
-      (fun x y => (D.siteGrid R a b x y).signal) := by
-  refine ⟨⟨fun x y => ?_, fun x y => ?_, fun x y => ?_⟩,
-    fun x y => ?_, fun x y => ?_, fun x y => ?_⟩
-  · simpa only [siteGrid, quarterPlane, ← R.quarter_at] using
-      D.shadeAllowed (R.origin.1 + 2 * a + x) (R.origin.2 + 2 * b + y)
-  · simpa [siteGrid, add_assoc] using
-      (D.horizontal (R.origin.1 + 2 * a + x) (R.origin.2 + 2 * b + y)).2.1
-  · simpa [siteGrid, add_assoc] using
-      (D.vertical (R.origin.1 + 2 * a + x) (R.origin.2 + 2 * b + y)).2.1
-  · simpa only [siteGrid, quarterPlane, ← R.quarter_at] using
-      D.signalAllowed (R.origin.1 + 2 * a + x) (R.origin.2 + 2 * b + y)
-  · simpa [siteGrid, add_assoc] using
-      (D.horizontal (R.origin.1 + 2 * a + x) (R.origin.2 + 2 * b + y)).2.2
-  · simpa [siteGrid, add_assoc] using
-      (D.vertical (R.origin.1 + 2 * a + x) (R.origin.2 + 2 * b + y)).2.2
+      (fun x y => (D.siteGrid R a b x y).signal) :=
+  ⟨⟨fun x y => by simpa only [siteGrid, quarterPlane, ← R.quarter_at] using D.shadeAllowed _ _,
+    fun x y => by
+      simpa only [siteGrid, Int.natCast_add, Int.natCast_one, ← add_assoc] using
+        (D.horizontal _ _).2.1,
+    fun x y => by
+      simpa only [siteGrid, Int.natCast_add, Int.natCast_one, ← add_assoc] using
+        (D.vertical _ _).2.1⟩,
+   fun x y => by simpa only [siteGrid, quarterPlane, ← R.quarter_at] using D.signalAllowed _ _,
+   fun x y => by
+     simpa only [siteGrid, Int.natCast_add, Int.natCast_one, ← add_assoc] using
+       (D.horizontal _ _).2.2,
+   fun x y => by
+     simpa only [siteGrid, Int.natCast_add, Int.natCast_one, ← add_assoc] using
+       (D.vertical _ _).2.2⟩
 
 end DecodedPlane
 

@@ -197,10 +197,8 @@ theorem allowedFor_iff {component : Thick} {quadrant : Quadrant} {state : ShadeS
     allowedFor component quadrant state = true ↔ Allowed component quadrant state := by
   simp only [allowedFor, Bool.and_eq_true, decide_eq_true_eq,
     Bool.ite_eq_true_distrib, ite_true_right, and_imp, and_assoc]
-  exact ⟨fun ⟨hw, he, hs, hn, hh, hv, hes, hen, hws, hwn, hc⟩ =>
-      ⟨hw, he, hs, hn, hh, hv, hes, hen, hws, hwn, hc⟩,
-    fun ⟨hw, he, hs, hn, hh, hv, hes, hen, hws, hwn, hc⟩ =>
-      ⟨hw, he, hs, hn, hh, hv, hes, hen, hws, hwn, hc⟩⟩
+  constructor <;> rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩ <;>
+    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11⟩
 
 /-- Local red-path incidence, propagation, corner, and crossing rules. -/
 @[expose] def locallyAllowed (site : QuarterIndex) (state : ShadeState) : Bool :=
@@ -261,9 +259,7 @@ theorem componentAt_double_add (grid : Nat → Nat → Index)
     (x y dx dy : Nat) (hdx : dx < 2) (hdy : dy < 2) :
     componentAt grid (2 * x + dx) (2 * y + dy) =
       indexThick (grid x y) := by
-  have hx : (2 * x + dx) / 2 = x := by omega
-  have hy : (2 * y + dy) / 2 = y := by omega
-  simp only [componentAt, hx, hy]
+  simp only [componentAt, show (2 * x + dx) / 2 = x by omega, show (2 * y + dy) / 2 = y by omega]
 
 /-- The inward south quarter has its north-facing bit set. -/
 theorem quadrantAt_quarterSouth_yBit (x south : Nat) :
@@ -285,6 +281,9 @@ theorem quadrantAt_quarterEast_xBit (east y : Nat) :
     (quadrantAt (quarterEast east) y).xBit = false := by
   simp [quadrantAt_xBit, quarterEast]
 
+private theorem div_two_bounds {a b c : Nat} (h1 : 2 * a + 1 < c) (h2 : c < 2 * b) :
+    a < c / 2 ∧ c / 2 < b := by omega
+
 /-- The inward southwest quarter joins the east and north red edges. -/
 theorem CycleOn.southwest_corner
     {grid : Nat → Nat → Index} {west east south north : Nat}
@@ -295,11 +294,8 @@ theorem CycleOn.southwest_corner
       cornerNorth
         (componentAt grid (quarterWest west) (quarterSouth south))
         (quadrantAt (quarterWest west) (quarterSouth south)) = true := by
-  rw [quarterWest, quarterSouth,
-    componentAt_double_add grid west south 1 1 (by omega) (by omega),
-    cycle.southwest]
-  simp [quadrantAt, Quadrant.ofBits,
-    cornerEast, cornerNorth]
+  simp [quarterWest, quarterSouth, componentAt_double_add grid west south 1 1, cycle.southwest,
+    quadrantAt, Quadrant.ofBits, cornerEast, cornerNorth]
 
 /-- The inward southeast quarter joins the west and north red edges. -/
 theorem CycleOn.southeast_corner
@@ -311,9 +307,8 @@ theorem CycleOn.southeast_corner
       cornerNorth
         (componentAt grid (quarterEast east) (quarterSouth south))
         (quadrantAt (quarterEast east) (quarterSouth south)) = true := by
-  rw [quarterEast, quarterSouth, ← Nat.add_zero (2 * east),
-    componentAt_double_add grid east south 0 1 (by omega) (by omega), cycle.southeast]
-  simp [quadrantAt, Quadrant.ofBits, cornerWest, cornerNorth]
+  simp [quarterEast, quarterSouth, componentAt, Nat.mul_add_div Nat.two_pos,
+    cycle.southeast, quadrantAt, Quadrant.ofBits, cornerWest, cornerNorth]
 
 /-- The inward northeast quarter joins the west and south red edges. -/
 theorem CycleOn.northeast_corner
@@ -325,9 +320,8 @@ theorem CycleOn.northeast_corner
       cornerSouth
         (componentAt grid (quarterEast east) (quarterNorth north))
         (quadrantAt (quarterEast east) (quarterNorth north)) = true := by
-  rw [quarterEast, quarterNorth, ← Nat.add_zero (2 * east), ← Nat.add_zero (2 * north),
-    componentAt_double_add grid east north 0 0 (by omega) (by omega), cycle.northeast]
-  simp [quadrantAt, Quadrant.ofBits, cornerWest, cornerSouth]
+  simp [quarterEast, quarterNorth, componentAt,
+    cycle.northeast, quadrantAt, Quadrant.ofBits, cornerWest, cornerSouth]
 
 /-- The inward northwest quarter joins the east and south red edges. -/
 theorem CycleOn.northwest_corner
@@ -339,9 +333,8 @@ theorem CycleOn.northwest_corner
       cornerSouth
         (componentAt grid (quarterWest west) (quarterNorth north))
         (quadrantAt (quarterWest west) (quarterNorth north)) = true := by
-  rw [quarterWest, quarterNorth, ← Nat.add_zero (2 * north),
-    componentAt_double_add grid west north 1 0 (by omega) (by omega), cycle.northwest]
-  simp [quadrantAt, Quadrant.ofBits, cornerEast, cornerSouth]
+  simp [quarterWest, quarterNorth, componentAt, Nat.mul_add_div Nat.two_pos,
+    cycle.northwest, quadrantAt, Quadrant.ofBits, cornerEast, cornerSouth]
 
 /-- Every strict interior quarter on the south side carries a horizontal wire. -/
 theorem CycleOn.south_path
@@ -351,11 +344,9 @@ theorem CycleOn.south_path
     hasHorizontal
       (componentAt grid qx (quarterSouth south))
       (quadrantAt qx (quarterSouth south)) = true := by
-  have hline := cycle.southLane (qx / 2)
-    (by dsimp only [quarterWest, quarterEast] at hwest heast; omega)
-    (by dsimp only [quarterWest, quarterEast] at hwest heast; omega)
-  simp only [hasHorizontal, quadrantAt_quarterSouth_yBit]
-  simpa [redHorizontalAt, componentAt, quarterSouth, Nat.add_div] using hline
+  have hb := div_two_bounds hwest heast
+  simpa [hasHorizontal, quadrantAt_quarterSouth_yBit, redHorizontalAt, componentAt, quarterSouth,
+    Nat.add_div] using cycle.southLane (qx / 2) hb.1 hb.2
 
 /-- Every strict interior quarter on the north side carries a horizontal wire. -/
 theorem CycleOn.north_path
@@ -365,11 +356,9 @@ theorem CycleOn.north_path
     hasHorizontal
       (componentAt grid qx (quarterNorth north))
       (quadrantAt qx (quarterNorth north)) = true := by
-  have hline := cycle.northLane (qx / 2)
-    (by dsimp only [quarterWest, quarterEast] at hwest heast; omega)
-    (by dsimp only [quarterWest, quarterEast] at hwest heast; omega)
-  simp only [hasHorizontal, quadrantAt_quarterNorth_yBit]
-  simpa [redHorizontalAt, componentAt, quarterNorth, Nat.add_div] using hline
+  have hb := div_two_bounds hwest heast
+  simpa [hasHorizontal, quadrantAt_quarterNorth_yBit, redHorizontalAt, componentAt, quarterNorth,
+    Nat.add_div] using cycle.northLane (qx / 2) hb.1 hb.2
 
 /-- Every strict interior quarter on the west side carries a vertical wire. -/
 theorem CycleOn.west_path
@@ -379,11 +368,9 @@ theorem CycleOn.west_path
     hasVertical
       (componentAt grid (quarterWest west) qy)
       (quadrantAt (quarterWest west) qy) = true := by
-  have hline := cycle.westLane (qy / 2)
-    (by dsimp only [quarterSouth, quarterNorth] at hsouth hnorth; omega)
-    (by dsimp only [quarterSouth, quarterNorth] at hsouth hnorth; omega)
-  simp only [hasVertical, quadrantAt_quarterWest_xBit]
-  simpa [redVerticalAt, componentAt, quarterWest, Nat.add_div] using hline
+  have hb := div_two_bounds hsouth hnorth
+  simpa [hasVertical, quadrantAt_quarterWest_xBit, redVerticalAt, componentAt, quarterWest,
+    Nat.add_div] using cycle.westLane (qy / 2) hb.1 hb.2
 
 /-- Every strict interior quarter on the east side carries a vertical wire. -/
 theorem CycleOn.east_path
@@ -393,11 +380,9 @@ theorem CycleOn.east_path
     hasVertical
       (componentAt grid (quarterEast east) qy)
       (quadrantAt (quarterEast east) qy) = true := by
-  have hline := cycle.eastLane (qy / 2)
-    (by dsimp only [quarterSouth, quarterNorth] at hsouth hnorth; omega)
-    (by dsimp only [quarterSouth, quarterNorth] at hsouth hnorth; omega)
-  simp only [hasVertical, quadrantAt_quarterEast_xBit]
-  simpa [redVerticalAt, componentAt, quarterEast, Nat.add_div] using hline
+  have hb := div_two_bounds hsouth hnorth
+  simpa [hasVertical, quadrantAt_quarterEast_xBit, redVerticalAt, componentAt, quarterEast,
+    Nat.add_div] using cycle.eastLane (qy / 2) hb.1 hb.2
 
 /- The four path lemmas turn geometric cycle lanes into transmissive
 quarter-level red lines.  Starting from one present corner shade, edge matching
@@ -428,49 +413,25 @@ theorem CycleOn.cycleShade
     (hshade :
       (stateGrid (quarterWest west) (quarterSouth south)).east = some shade) :
     CycleShade stateGrid west east south north shade := by
-  have hwe := cycle.west_lt_east
-  have hsn := cycle.south_lt_north
-  have hquarterWestEast : quarterWest west < quarterEast east := by
-    dsimp only [quarterWest, quarterEast]; omega
-  have hquarterSouthNorth : quarterSouth south < quarterNorth north := by
-    dsimp only [quarterSouth, quarterNorth]; omega
-  have hsouth :
-      (stateGrid (quarterWest west) (quarterSouth south)).east =
-        (stateGrid (quarterEast east) (quarterSouth south)).west :=
-    value_between (fun x => stateGrid x (quarterSouth south))
-      ShadeState.east ShadeState.west hquarterWestEast
-      (fun x _ _ => valid.hmatch x (quarterSouth south))
-      (fun x hw he => (valid.rules x (quarterSouth south)).horizontal_eq (cycle.south_path hw he))
-  have hseNorth :
-      (stateGrid (quarterEast east) (quarterSouth south)).north = some shade := by
-    rw [← (valid.rules (quarterEast east) (quarterSouth south)).west_north_corner_eq
-      (cycle.southeast_corner).1 (cycle.southeast_corner).2]
-    exact hsouth.symm.trans hshade
-  have heast :
-      (stateGrid (quarterEast east) (quarterSouth south)).north =
-        (stateGrid (quarterEast east) (quarterNorth north)).south :=
-    value_between (fun y => stateGrid (quarterEast east) y)
-      ShadeState.north ShadeState.south hquarterSouthNorth
-      (fun y _ _ => valid.vmatch (quarterEast east) y)
-      (fun y hs hn => (valid.rules (quarterEast east) y).vertical_eq (cycle.east_path hs hn))
-  have hneWest :
-      (stateGrid (quarterEast east) (quarterNorth north)).west = some shade := by
-    rw [(valid.rules (quarterEast east) (quarterNorth north)).west_south_corner_eq
-      (cycle.northeast_corner).1 (cycle.northeast_corner).2]
-    exact heast.symm.trans hseNorth
-  have hnorth :
-      (stateGrid (quarterWest west) (quarterNorth north)).east =
-        (stateGrid (quarterEast east) (quarterNorth north)).west :=
-    value_between (fun x => stateGrid x (quarterNorth north))
-      ShadeState.east ShadeState.west hquarterWestEast
-      (fun x _ _ => valid.hmatch x (quarterNorth north))
-      (fun x hw he => (valid.rules x (quarterNorth north)).horizontal_eq (cycle.north_path hw he))
-  exact {
-    southwest := hshade
-    southeast := hsouth.symm.trans hshade
-    northeast := hneWest
-    northwest := hnorth.trans hneWest
-  }
+  have hwe : quarterWest west < quarterEast east :=
+    Nat.lt_of_lt_of_le (show 2 * west + 1 < 2 * (west + 1) by omega)
+      (Nat.mul_le_mul_left 2 cycle.west_lt_east)
+  have hsn : quarterSouth south < quarterNorth north :=
+    Nat.lt_of_lt_of_le (show 2 * south + 1 < 2 * (south + 1) by omega)
+      (Nat.mul_le_mul_left 2 cycle.south_lt_north)
+  have hrow (y) (ht : ∀ x, quarterWest west < x → x < quarterEast east →
+      hasHorizontal (componentAt grid x y) (quadrantAt x y) = true) :=
+    value_between (fun x => stateGrid x y) ShadeState.east ShadeState.west hwe
+      (fun x _ _ => valid.hmatch x y) (fun x hw he => (valid.rules x y).horizontal_eq (ht x hw he))
+  have hse := (hrow _ fun _ => cycle.south_path).symm.trans hshade
+  have hseN := ((valid.rules (quarterEast east) (quarterSouth south)).west_north_corner_eq
+    cycle.southeast_corner.1 cycle.southeast_corner.2).symm.trans hse
+  have heast := value_between (fun y => stateGrid (quarterEast east) y)
+    ShadeState.north ShadeState.south hsn (fun y _ _ => valid.vmatch _ y)
+    (fun y hs hn => (valid.rules _ y).vertical_eq (cycle.east_path hs hn))
+  have hne := ((valid.rules (quarterEast east) (quarterNorth north)).west_south_corner_eq
+    cycle.northeast_corner.1 cycle.northeast_corner.2).trans (heast.symm.trans hseN)
+  exact ⟨hshade, hse, hne, (hrow _ fun _ => cycle.north_path).trans hne⟩
 
 /-- Every oriented red board has one uniform light/dark corner shade. -/
 theorem CycleOn.exists_cycleShade
@@ -630,16 +591,6 @@ theorem Related.trans {first second third : Option Shade}
   · rcases firstRelation, secondRelation with ⟨⟨_, rfl, rfl⟩, ⟨_, ⟨⟩, rfl⟩⟩
     simp [Related]
 
-private theorem related_true_of_ne_of_present
-    {first second : Option Shade}
-    (hfirst : first.isSome = true) (hsecond : second.isSome = true)
-    (hne : first ≠ second) : Related true first second := by
-  rcases first with _ | first
-  · simp at hfirst
-  rcases second with _ | second
-  · simp at hsecond
-  exact ⟨first, rfl, congrArg some (Shade.eq_opposite_of_ne fun heq => hne (congrArg some heq))⟩
-
 private theorem Link.sound_on {indexGrid : Nat → Nat → Index}
     {stateGrid : Nat → Nat → ShadeState} {region : Nat → Nat → Prop}
     (allowed : ∀ x y, region x y → locallyAllowed
@@ -651,30 +602,28 @@ private theorem Link.sound_on {indexGrid : Nat → Nat → Index}
     {first second : Port} {parity : Bool} (link : Link indexGrid first second parity) :
     region first.x first.y → region second.x second.y →
       Related parity (value stateGrid first) (value stateGrid second) := by
+  have rules {x y} (h : region x y) := allowedFor_iff.mp (allowed x y h)
   induction link with
   | horizontalMatch x y => exact hmatch x y
   | verticalMatch x y => exact vmatch x y
-  | horizontal x y hpath =>
-      exact fun h _ => (allowedFor_iff.mp (allowed x y h)).horizontal_eq hpath
-  | vertical x y hpath =>
-      exact fun h _ => (allowedFor_iff.mp (allowed x y h)).vertical_eq hpath
-  | westNorth x y hwest hnorth =>
-      exact fun h _ => (allowedFor_iff.mp (allowed x y h)).west_north_corner_eq hwest hnorth
-  | westSouth x y hwest hsouth =>
-      exact fun h _ => (allowedFor_iff.mp (allowed x y h)).west_south_corner_eq hwest hsouth
-  | eastNorth x y heast hnorth =>
-      exact fun h _ => (allowedFor_iff.mp (allowed x y h)).east_north_corner_eq heast hnorth
-  | eastSouth x y heast hsouth =>
-      exact fun h _ => (allowedFor_iff.mp (allowed x y h)).east_south_corner_eq heast hsouth
-  | crossing x y hhorizontal hvertical =>
-      intro h _
-      have rules : Allowed (componentAt indexGrid x y) (quadrantAt x y) (stateGrid x y) :=
-        allowedFor_iff.mp (allowed x y h)
-      exact related_true_of_ne_of_present
-        (rules.west_present.trans (by simp only [hasWest, hhorizontal, Bool.true_or]))
-        (rules.south_present.trans (by simp only [hasSouth, hvertical, Bool.true_or]))
-        (rules.crossing_opposite hhorizontal hvertical)
-  | symm link ih => exact fun hfirst hsecond => Related.symm (ih hsecond hfirst)
+  | horizontal x y hp => exact fun h _ => (rules h).horizontal_eq hp
+  | vertical x y hp => exact fun h _ => (rules h).vertical_eq hp
+  | westNorth x y hw hn => exact fun h _ => (rules h).west_north_corner_eq hw hn
+  | westSouth x y hw hs => exact fun h _ => (rules h).west_south_corner_eq hw hs
+  | eastNorth x y he hn => exact fun h _ => (rules h).east_north_corner_eq he hn
+  | eastSouth x y he hs => exact fun h _ => (rules h).east_south_corner_eq he hs
+  | symm _ ih => exact fun h1 h2 => (ih h2 h1).symm
+  | crossing x y hh hv =>
+    intro h _
+    have r : Allowed (componentAt indexGrid x y) (quadrantAt x y) (stateGrid x y) := rules h
+    have hw := r.west_present.trans (by simp only [hasWest, hh, Bool.true_or] : _ = true)
+    have hs := r.south_present.trans (by simp only [hasSouth, hv, Bool.true_or] : _ = true)
+    rcases hew : (stateGrid x y).west with _ | w
+    · exact nomatch hew ▸ hw
+    rcases hes : (stateGrid x y).south with _ | s
+    · exact nomatch hes ▸ hs
+    exact ⟨w, hew, hes.trans (congrArg some (Shade.eq_opposite_of_ne fun e =>
+      r.crossing_opposite hh hv (hew.trans ((congrArg some e).trans hes.symm))))⟩
 
 /-- Each graph link enforces the corresponding shade parity in a valid grid. -/
 theorem Link.sound {indexGrid : Nat → Nat → Index}
@@ -710,12 +659,6 @@ namespace ValidPortLabeling
     south := labeling.label ⟨x, y, .south⟩
     north := labeling.label ⟨x, y, .north⟩ }
 
-private theorem ne_of_related_true
-    {first second : Option Shade}
-    (related : Related true first second) : first ≠ second := by
-  rintro rfl
-  rcases related with ⟨_ | _, rfl, h⟩ <;> cases h
-
 /-- Port incidence and parity-link consistency are exactly the local shade
 tile and edge-matching rules. -/
 theorem validShadeGrid {indexGrid : Nat → Nat → Index}
@@ -730,7 +673,9 @@ theorem validShadeGrid {indexGrid : Nat → Nat → Index}
      fun he hn => labeling.related (.eastNorth x y he hn),
      fun hw hs => labeling.related (.westSouth x y hw hs),
      fun hw hn => labeling.related (.westNorth x y hw hn),
-     fun hh hv => ne_of_related_true (labeling.related (.crossing x y hh hv))⟩,
+     fun hh hv heq => by
+       rcases labeling.related (.crossing x y hh hv) with ⟨_ | _, h1, h2⟩ <;>
+         simp [stateGrid, Shade.opposite, h1, h2] at heq⟩,
    fun x y => labeling.related (.horizontalMatch x y),
    fun x y => labeling.related (.verticalMatch x y)⟩
 
@@ -740,14 +685,12 @@ end ValidPortLabeling
 theorem Path.sound {indexGrid : Nat → Nat → Index}
     {stateGrid : Nat → Nat → ShadeState}
     (valid : ValidShadeGrid indexGrid stateGrid)
-    {first second : Port} {parity : Bool}
-    (path : Path indexGrid first second parity) :
-    Related parity (value stateGrid first) (value stateGrid second) := by
-  induction path with
-  | refl port => rfl
-  | ofLink link => exact link.sound valid
-  | trans firstPath secondPath firstIH secondIH =>
-      exact Related.trans firstIH secondIH
+    {first second : Port} {parity : Bool} :
+    Path indexGrid first second parity →
+    Related parity (value stateGrid first) (value stateGrid second)
+  | .refl _ => rfl
+  | .ofLink link => link.sound valid
+  | .trans p q => Related.trans (p.sound valid) (q.sound valid)
 
 /-- A bounded red-wire path relates its endpoint shades using only local validity and
 matching within the bounding rectangle. -/
@@ -759,17 +702,14 @@ theorem BoundedPath.sound {indexGrid : Nat → Nat → Index}
       (stateGrid x y).east = (stateGrid (x + 1) y).west)
     (vmatch : ∀ x y, x < width → y + 1 < height →
       (stateGrid x y).north = (stateGrid x (y + 1)).south)
-    {first second : Port} {parity : Bool}
-    (path : BoundedPath indexGrid width height first second parity) :
-    Related parity (value stateGrid first) (value stateGrid second) := by
-  induction path with
-  | refl port bounds => rfl
-  | ofLink link first second =>
-      exact link.sound_on (region := fun x y => x < width ∧ y < height)
-        (fun x y h => allowed x y h.1 h.2)
-        (fun x y _ h => hmatch x y h.1 h.2)
-        (fun x y _ h => vmatch x y h.1 h.2) first second
-  | trans firstPath secondPath firstIH secondIH => exact Related.trans firstIH secondIH
+    {first second : Port} {parity : Bool} :
+    BoundedPath indexGrid width height first second parity →
+    Related parity (value stateGrid first) (value stateGrid second)
+  | .refl _ _ => rfl
+  | .ofLink link h1 h2 => link.sound_on (region := fun x y => x < width ∧ y < height)
+      (fun x y h => allowed x y h.1 h.2) (fun x y _ h => hmatch x y h.1 h.2)
+      (fun x y _ h => vmatch x y h.1 h.2) h1 h2
+  | .trans p q => Related.trans (p.sound allowed hmatch vmatch) (q.sound allowed hmatch vmatch)
 
 @[expose] public section
 /-- Which side of a vertical red border is the board interior. -/

@@ -57,7 +57,7 @@ private inductive ExitSide where
   deriving DecidableEq
 
 private instance : Fintype ExitSide :=
-  Fintype.ofList [.east, .north] (by intro side; cases side <;> simp)
+  Fintype.ofList [.east, .north] fun side => by cases side <;> simp
 
 /-- Constant grid with the specified parent tile. -/
 @[expose] def coarseGrid (parent : Index) : Nat → Nat → Index := fun _ _ => parent
@@ -69,12 +69,10 @@ private instance : Fintype ExitSide :=
 /-- Two substitution steps depend only on the containing parent and local block coordinates. -/
 theorem iterateRefine_two_local (grid : ℕ → ℕ → Index) (x y : ℕ) :
     iterateRefine 2 grid x y = fineGrid (grid (x / 4) (y / 4)) (x % 4) (y % 4) := by
-  have coords (z : ℕ) : z / 2 / 2 = z / 4 ∧
-      (z % 4) / 2 = z / 2 % 2 ∧ (z % 4) % 2 = z % 2 := by omega
-  obtain ⟨hx₀, hx₁, hx₂⟩ := coords x
-  obtain ⟨hy₀, hy₁, hy₂⟩ := coords y
-  simp only [iterateRefine, refineIndexGrid, fineGrid, coarseGrid,
-    hx₀, hx₁, hx₂, hy₀, hy₁, hy₂, Nat.mod_mod]
+  simp only [iterateRefine, refineIndexGrid, fineGrid, coarseGrid, Nat.mod_mod,
+    show x / 2 / 2 = x / 4 by omega, show (x % 4) / 2 = x / 2 % 2 by omega,
+    show (x % 4) % 2 = x % 2 by omega, show y / 2 / 2 = y / 4 by omega,
+    show (y % 4) / 2 = y / 2 % 2 by omega, show (y % 4) % 2 = y % 2 by omega]
 
 /-- A live exit of the old southwest quarter block. -/
 private def internalPort (side : ExitSide) (offset : Nat) : Port :=
@@ -175,9 +173,9 @@ private theorem Move.link {grid : Nat → Nat → Index} (m : Move)
     cases kind <;>
       simp only [Move.valid, Move.first, Move.second, Move.baseFirst, Move.baseSecond,
         Move.parity, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_self_eq_true] at h ⊢
-    exacts [Link.horizontalMatch x y, Link.verticalMatch x y, Link.horizontal x y h,
-      Link.vertical x y h, Link.westNorth x y h.1 h.2, Link.westSouth x y h.1 h.2,
-      Link.eastNorth x y h.1 h.2, Link.eastSouth x y h.1 h.2, Link.crossing x y h.1 h.2]
+    exacts [.horizontalMatch x y, .verticalMatch x y, .horizontal x y h, .vertical x y h,
+      .westNorth x y h.1 h.2, .westSouth x y h.1 h.2, .eastNorth x y h.1 h.2,
+      .eastSouth x y h.1 h.2, .crossing x y h.1 h.2]
   cases reverse
   exacts [h0, h0.symm]
 
@@ -217,13 +215,16 @@ private def Forest.Valid {width : Nat} (grid : Nat → Nat → Index) (f : Fores
   PortInBounds (decodePort width f.root) width width ∧
   ∀ i : Fin f.rows.length,
     let r := f.row i
-    PortInBounds (decodePort width r.port) width width ∧
+    let p := decodePort width r.port
+    PortInBounds p width width ∧
     ((r.port = f.root ∧ r.parity = false) ∨
       (r.predecessor < i.val ∧
-       (decodeMove width r.move).valid grid = true ∧
-       (decodeMove width r.move).first = decodePort width (f.row r.predecessor).port ∧
-       (decodeMove width r.move).second = decodePort width r.port ∧
-       r.parity = ((f.row r.predecessor).parity ^^ (decodeMove width r.move).parity)))
+       let m := decodeMove width r.move
+       let pred := f.row r.predecessor
+       m.valid grid = true ∧
+       m.first = decodePort width pred.port ∧
+       m.second = p ∧
+       r.parity = (pred.parity ^^ m.parity)))
 
 private instance {width : Nat} (grid : Nat → Nat → Index) (f : Forest width) :
     Decidable (f.Valid grid) :=
@@ -558,14 +559,15 @@ private def connects (f : Forest 8) (start finish : Port) : Bool :=
     f.rows.any fun r => decide (decodePort 8 r.port = finish ∧ r.parity = false)
 
 private def Verified (parent : Index) : Prop :=
-  (∀ id ∈ selected parent,
-    (forest id).Valid (fineGrid parent) ∧ decodePort 8 (forest id).root ∈ sources parent) ∧
+  let sel := selected parent
+  let srcs := sources parent
+  (∀ id ∈ sel, (forest id).Valid (fineGrid parent) ∧ decodePort 8 (forest id).root ∈ srcs) ∧
   (∀ x y : Fin 8, ∀ s : Side,
     portPresent (fineGrid parent) ⟨x, y, s⟩ = true →
-    ((selected parent).any fun id => Forest.reaches (forest id) ⟨x, y, s⟩) = true) ∧
+    (sel.any fun id => Forest.reaches (forest id) ⟨x, y, s⟩) = true) ∧
   (∀ exit : ExitSide, ∀ offset : Fin 2,
     portPresent (coarseGrid parent) (internalPort exit offset) = true →
-    ((selected parent).any fun id =>
+    (sel.any fun id =>
       connects (forest id) (internalPort exit offset) (externalPort exit offset)) = true)
 
 private instance (parent : Index) : Decidable (Verified parent) :=
@@ -603,14 +605,6 @@ private theorem Forest.reaches_sound {width : Nat} {grid : Nat → Nat → Index
   obtain ⟨r, hr, eq⟩ := List.any_eq_true.mp h
   exact ⟨r.parity, of_decide_eq_true eq ▸ Forest.sound_mem valid hr⟩
 
-private theorem connects_sound {grid : Nat → Nat → Index} {f : Forest 8}
-    (valid : f.Valid grid) {start finish : Port} (h : connects f start finish = true) :
-    BoundedPath grid 8 8 start finish false := by
-  obtain ⟨hroot, hnode⟩ := Bool.and_eq_true_iff.mp h
-  obtain ⟨r, hr, hend⟩ := List.any_eq_true.mp hnode
-  obtain ⟨targetEq, parityEq⟩ := of_decide_eq_true hend
-  simpa only [of_decide_eq_true hroot, targetEq, parityEq] using Forest.sound_mem valid hr
-
 end RedPathCertificate
 open RedPathCertificate
 
@@ -623,7 +617,11 @@ private theorem boundedConnectorPath (parent : Index) (exit : ExitSide)
       (externalPort exit offset) false := by
   obtain ⟨id, hid, h⟩ :=
     List.any_eq_true.mp ((verified parent).2.2 exit ⟨offset, hoffset⟩ present)
-  exact connects_sound ((verified parent).1 id hid).1 h
+  obtain ⟨hroot, hnode⟩ := Bool.and_eq_true_iff.mp h
+  obtain ⟨r, hr, hend⟩ := List.any_eq_true.mp hnode
+  obtain ⟨targetEq, parityEq⟩ := of_decide_eq_true hend
+  simpa only [of_decide_eq_true hroot, targetEq, parityEq] using
+    Forest.sound_mem ((verified parent).1 id hid).1 hr
 
 open RedPathCertificate
 
@@ -750,15 +748,13 @@ private theorem link_translate
       (translatePort second offsetX offsetY) parity := by
   have quadrant (x y) : quadrantAt (offsetX + x) (offsetY + y) = quadrantAt x y := by
     simp [quadrantAt, Nat.add_mod, hx, hy]
-  induction link
-  case horizontalMatch x y =>
-    simpa only [translatePort, Nat.add_assoc] using
-      Link.horizontalMatch (indexGrid := other) (offsetX + x) (offsetY + y)
-  case verticalMatch x y =>
-    simpa only [translatePort, Nat.add_assoc] using
-      Link.verticalMatch (indexGrid := other) (offsetX + x) (offsetY + y)
-  case symm _ ih => exact Link.symm (ih hsecond hfirst)
-  all_goals constructor! <;> rwa [← componentsEq _ _ hfirst.1 hfirst.2, quadrant]
+  induction link with
+  | horizontalMatch x y =>
+    simpa only [translatePort, Nat.add_assoc] using Link.horizontalMatch (offsetX + x) (offsetY + y)
+  | verticalMatch x y =>
+    simpa only [translatePort, Nat.add_assoc] using Link.verticalMatch (offsetX + x) (offsetY + y)
+  | symm _ ih => exact .symm (ih hsecond hfirst)
+  | _ => constructor! <;> rwa [← componentsEq _ _ hfirst.1 hfirst.2, quadrant]
 
 /-- Transport a bounded path to any even translate with the same local components. -/
 theorem boundedPath_translate
@@ -766,29 +762,25 @@ theorem boundedPath_translate
     (hx : offsetX % 2 = 0) (hy : offsetY % 2 = 0)
     (componentsEq : ∀ x y, x < width → y < height →
       componentAt grid x y = componentAt other (offsetX + x) (offsetY + y))
-    {first second : Port} {parity : Bool}
-    (path : BoundedPath grid width height first second parity) :
+    {first second : Port} {parity : Bool} :
+    BoundedPath grid width height first second parity →
     Path other (translatePort first offsetX offsetY)
-      (translatePort second offsetX offsetY) parity := by
-  induction path with
-  | refl _ _ => exact .refl _
-  | ofLink link hfirst hsecond =>
-    exact .ofLink (link_translate hx hy componentsEq link hfirst hsecond)
-  | trans _ _ ih₁ ih₂ => exact .trans ih₁ ih₂
+      (translatePort second offsetX offsetY) parity
+  | .refl _ _ => .refl _
+  | .ofLink link hfirst hsecond => .ofLink (link_translate hx hy componentsEq link hfirst hsecond)
+  | .trans p q => .trans (boundedPath_translate hx hy componentsEq p)
+      (boundedPath_translate hx hy componentsEq q)
 
 /-- A twice-substituted macrocell depends only on its old parent tile. -/
 theorem componentAt_two_block (grid : Nat → Nat → Index) (bx by₀ x y : Nat)
     (hx : x < 8) (hy : y < 8) :
     componentAt (iterateRefine 2 grid) (8 * bx + x) (8 * by₀ + y) =
       componentAt (fineGrid (grid bx by₀)) x y := by
-  have coords (b z : Nat) (hz : z < 8) :
-      (8 * b + z) / 2 / 2 / 2 = b ∧
-      (8 * b + z) / 2 % 2 = z / 2 % 2 ∧
-      (8 * b + z) / 2 / 2 % 2 = z / 2 / 2 % 2 := by omega
-  obtain ⟨hx₀, hx₁, hx₂⟩ := coords bx x hx
-  obtain ⟨hy₀, hy₁, hy₂⟩ := coords by₀ y hy
   simp only [fineGrid, coarseGrid, componentAt, iterateRefine, refineIndexGrid,
-    hx₀, hx₁, hx₂, hy₀, hy₁, hy₂]
+    show (8 * bx + x) / 2 / 2 / 2 = bx by omega, show (8 * bx + x) / 2 % 2 = x / 2 % 2 by omega,
+    show (8 * bx + x) / 2 / 2 % 2 = x / 2 / 2 % 2 by omega,
+    show (8 * by₀ + y) / 2 / 2 / 2 = by₀ by omega, show (8 * by₀ + y) / 2 % 2 = y / 2 % 2 by omega,
+    show (8 * by₀ + y) / 2 / 2 % 2 = y / 2 / 2 % 2 by omega]
 
 /-- A checked local route transplanted into the corresponding arbitrary macrocell. -/
 theorem boundedPath_two_block (grid : Nat → Nat → Index) (blockX blockY : Nat)
@@ -800,22 +792,15 @@ theorem boundedPath_two_block (grid : Nat → Nat → Index) (blockX blockY : Na
   boundedPath_translate (by omega) (by omega)
     (fun x y hx hy => (componentAt_two_block grid blockX blockY x y hx hy).symm) path
 
-private theorem southwest_component (parent : Index) :
-    ∀ x y : Fin 2,
-      componentAt (fineGrid parent) x y = componentAt (coarseGrid parent) x y := by
-  intro x y
-  simpa [indexThick, fineGrid, coarseGrid, componentAt, iterateRefine, refineIndexGrid,
-    Nat.div_eq_of_lt x.isLt, Nat.div_eq_of_lt y.isLt, Nat.zero_div, Nat.zero_mod] using
-    (childBlock_thick_southwest (childBlock parent 0 0)).trans
-      (childBlock_thick_southwest parent)
-
 /-- The sparse old quarters retain their exact thick component. -/
 theorem componentAt_iterateRefine_two_sparse (grid : Nat → Nat → Index) (x y : Nat) :
     componentAt (iterateRefine 2 grid) (sparseCoordinate x) (sparseCoordinate y) =
       componentAt grid x y := by
-  exact (componentAt_two_block grid (x / 2) (y / 2) (x % 2) (y % 2) (by omega)
-    (by omega)).trans (southwest_component (grid (x / 2) (y / 2))
-      ⟨x % 2, by omega⟩ ⟨y % 2, by omega⟩)
+  rw [sparseCoordinate, sparseCoordinate, componentAt_two_block grid _ _ _ _ (by omega) (by omega)]
+  simpa [indexThick, fineGrid, coarseGrid, componentAt, iterateRefine, refineIndexGrid,
+    Nat.div_eq_of_lt (Nat.mod_lt x Nat.two_pos), Nat.div_eq_of_lt (Nat.mod_lt y Nat.two_pos)] using
+    (childBlock_thick_southwest (childBlock (grid (x / 2) (y / 2)) 0 0)).trans
+      (childBlock_thick_southwest _)
 
 private theorem quadrantAt_sparse (x y : Nat) :
     quadrantAt (sparseCoordinate x) (sparseCoordinate y) = quadrantAt x y := by
@@ -862,20 +847,18 @@ theorem portPresent_two_block (grid : Nat → Nat → Index) (blockX blockY : Na
 /-- The side-sensitive refined image carries a red wire exactly when the old port does. -/
 theorem refinedPort_present (grid : Nat → Nat → Index) (port : Port) :
     portPresent (iterateRefine 2 grid) (refinedPort port) = portPresent grid port := by
-  let x : Fin 2 := ⟨port.x % 2, Nat.mod_lt _ (by decide)⟩
-  let y : Fin 2 := ⟨port.y % 2, Nat.mod_lt _ (by decide)⟩
-  let oldPort : Port := ⟨x, y, port.side⟩
-  have localBounds (i j : Fin 2) (s : Side) : PortInBounds (refinedPort ⟨i, j, s⟩) 8 8 := by
-    cases s <;> fin_cases i <;> fin_cases j <;> unfold PortInBounds <;> decide
-  have image : refinedPort port =
-      translatePort (refinedPort oldPort) (8 * (port.x / 2)) (8 * (port.y / 2)) := by
-    have hx : port.x % 2 / 2 = 0 := Nat.div_eq_of_lt (Nat.mod_lt _ (by decide))
-    have hy : port.y % 2 / 2 = 0 := Nat.div_eq_of_lt (Nat.mod_lt _ (by decide))
+  let x : Fin 2 := ⟨port.x % 2, Nat.mod_lt _ Nat.two_pos⟩
+  let y : Fin 2 := ⟨port.y % 2, Nat.mod_lt _ Nat.two_pos⟩
+  have himg : refinedPort port =
+      translatePort (refinedPort ⟨x, y, port.side⟩) (8 * (port.x / 2)) (8 * (port.y / 2)) := by
     cases hs : port.side <;>
-      simp [refinedPort, sparsePort, exitCoordinate, sparseCoordinate,
-        translatePort, oldPort, x, y, hs, hx, hy, apply_ite]
-  rw [image, ← portPresent_two_block grid (port.x / 2) (port.y / 2)
-    (refinedPort oldPort) (localBounds x y port.side).1 (localBounds x y port.side).2,
+      simp [refinedPort, sparsePort, exitCoordinate, sparseCoordinate, translatePort, x, y, hs,
+        Nat.div_eq_of_lt (Nat.mod_lt _ Nat.two_pos), apply_ite]
+  have hbd : PortInBounds (refinedPort ⟨x, y, port.side⟩) 8 8 := by
+    cases port.side <;> refine ⟨?_, ?_⟩ <;>
+      simp only [refinedPort, sparsePort, exitCoordinate, sparseCoordinate, x, y] <;>
+      (try split_ifs) <;> omega
+  rw [himg, ← portPresent_two_block grid (port.x / 2) (port.y / 2) _ hbd.1 hbd.2,
     local_refinedPort_present (grid (port.x / 2) (port.y / 2)) x y port.side]
   exact portPresent_local grid port
 
@@ -883,28 +866,23 @@ theorem refinedPort_present (grid : Nat → Nat → Index) (port : Port) :
 theorem livePortPath (grid : Nat → Nat → Index) (port : Port)
     (live : portPresent grid port = true) :
     Path (iterateRefine 2 grid) (sparsePort port) (refinedPort port) false := by
-  have exitPath (exit : ExitSide)
-      (hs : port.side = match exit with | .east => .east | .north => .north) :
-      Path (iterateRefine 2 grid) (sparsePort port) (refinedPort port) false := by
-    let c := match exit with | .east => port.x | .north => port.y
-    let off := match exit with | .east => port.y % 2 | .north => port.x % 2
-    have hoff : off < 2 := by cases exit <;> exact Nat.mod_lt _ Nat.zero_lt_two
-    by_cases hc : c % 2 = 1
-    · have hpres : portPresent (coarseGrid (grid (port.x / 2) (port.y / 2)))
-          (internalPort exit off) = true := by
-        cases exit <;>
-          simpa only [internalPort, hs, c, off, hc] using (portPresent_local grid port).trans live
-      have hpath := boundedPath_two_block grid (port.x / 2) (port.y / 2)
-        (boundedConnectorPath _ exit hoff hpres)
-      cases exit <;>
-        simpa [sparsePort, refinedPort, hs, exitCoordinate, c, off, hc, internalPort,
-          externalPort, translatePort, sparseCoordinate] using hpath
-    · cases exit <;>
-        simpa [refinedPort, hs, exitCoordinate, c, hc, sparsePort] using Path.refl (sparsePort port)
+  have hloc := (portPresent_local grid port).trans live
   cases hs : port.side with
   | west | south => simpa only [refinedPort, hs] using Path.refl (sparsePort port)
-  | east => exact exitPath .east hs
-  | north => exact exitPath .north hs
+  | east =>
+    by_cases hc : port.x % 2 = 1
+    · simpa [sparsePort, refinedPort, hs, exitCoordinate, hc, internalPort, externalPort,
+        translatePort, sparseCoordinate] using boundedPath_two_block grid (port.x / 2) (port.y / 2)
+        (boundedConnectorPath _ .east (Nat.mod_lt _ Nat.two_pos)
+          (by simpa [internalPort, hs, hc] using hloc))
+    · simpa [refinedPort, hs, exitCoordinate, hc, sparsePort] using Path.refl (sparsePort port)
+  | north =>
+    by_cases hc : port.y % 2 = 1
+    · simpa [sparsePort, refinedPort, hs, exitCoordinate, hc, internalPort, externalPort,
+        translatePort, sparseCoordinate] using boundedPath_two_block grid (port.x / 2) (port.y / 2)
+        (boundedConnectorPath _ .north (Nat.mod_lt _ Nat.two_pos)
+          (by simpa [internalPort, hs, hc] using hloc))
+    · simpa [refinedPort, hs, exitCoordinate, hc, sparsePort] using Path.refl (sparsePort port)
 
 private theorem path_of_sparseLink {grid : Nat → Nat → Index} {first second : Port}
     {parity : Bool} (hfirst : portPresent grid first = true)
@@ -919,29 +897,27 @@ private theorem path_of_sparseLink {grid : Nat → Nat → Index} {first second 
 theorem Link.refine {grid : Nat → Nat → Index} {first second : Port} {parity : Bool}
     (link : Link grid first second parity) :
     Path (iterateRefine 2 grid) (refinedPort first) (refinedPort second) parity := by
-  induction link
-  case horizontalMatch x y =>
+  induction link with
+  | horizontalMatch x y =>
     simpa only [refinedPort, sparsePort, exitCoordinate_succ] using
       Path.ofLink (Link.horizontalMatch (indexGrid := iterateRefine 2 grid)
         (exitCoordinate x) (sparseCoordinate y))
-  case verticalMatch x y =>
+  | verticalMatch x y =>
     simpa only [refinedPort, sparsePort, exitCoordinate_succ] using
       Path.ofLink (Link.verticalMatch (indexGrid := iterateRefine 2 grid)
         (sparseCoordinate x) (exitCoordinate y))
-  case symm _ ih => exact ih.symm
-  all_goals
+  | symm _ ih => exact ih.symm
+  | _ =>
     apply path_of_sparseLink (by simp [portPresent, hasWest, hasEast, hasSouth, *])
       (by simp [portPresent, hasEast, hasSouth, hasNorth, *])
-    constructor! <;>
-      (simp only [componentAt_iterateRefine_two_sparse, quadrantAt_sparse]; assumption)
+    constructor! <;> simp only [componentAt_iterateRefine_two_sparse, quadrantAt_sparse, *]
 
 /-- Two substitutions preserve the crossing parity of every red path. -/
-theorem Path.refine {grid : Nat → Nat → Index} {first second : Port} {parity : Bool}
-    (path : Path grid first second parity) :
-    Path (iterateRefine 2 grid) (refinedPort first) (refinedPort second) parity := by
-  induction path with
-  | refl _ => exact .refl _
-  | ofLink link => exact Link.refine link
-  | trans _ _ ih₁ ih₂ => exact .trans ih₁ ih₂
+theorem Path.refine {grid : Nat → Nat → Index} {first second : Port} {parity : Bool} :
+    Path grid first second parity →
+    Path (iterateRefine 2 grid) (refinedPort first) (refinedPort second) parity
+  | .refl _ => .refl _
+  | .ofLink link => Link.refine link
+  | .trans p q => .trans p.refine q.refine
 
 end Cslib.WangTile.Robinson

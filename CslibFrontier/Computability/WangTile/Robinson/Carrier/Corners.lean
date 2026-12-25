@@ -41,90 +41,65 @@ open Canonical
 
 private theorem previousInterior_congr_of_lt
     {left right : Nat → Option Bool} {position : Nat}
-    (equal : ∀ coordinate, coordinate < position →
-      left coordinate = right coordinate) :
-    previousInterior left position =
-      previousInterior right position := by
+    (equal : ∀ coordinate, coordinate < position → left coordinate = right coordinate) :
+    previousInterior left position = previousInterior right position := by
   induction position with
   | zero => rfl
-  | succ position inductionHypothesis =>
+  | succ position ih =>
       rw [previousInterior, previousInterior, equal position (Nat.lt_succ_self _)]
-      cases right position with
-      | none => exact inductionHypothesis fun _ h => equal _ (Nat.lt_succ_of_lt h)
-      | some _ => rfl
+      cases right position
+      · exact ih fun _ h => equal _ (Nat.lt_succ_of_lt h)
+      · rfl
 
 private theorem nextInterior_congr_of_lt
     {left right : Nat → Option Bool} {length position fuel : Nat}
     (bounded : position + fuel ≤ length)
-    (equal : ∀ coordinate, coordinate < length →
-      left coordinate = right coordinate) :
-    nextInterior left position fuel =
-      nextInterior right position fuel := by
+    (equal : ∀ coordinate, coordinate < length → left coordinate = right coordinate) :
+    nextInterior left position fuel = nextInterior right position fuel := by
   induction fuel generalizing position with
   | zero => rfl
-  | succ fuel inductionHypothesis =>
+  | succ fuel ih =>
       rw [nextInterior, nextInterior, equal position (by omega)]
-      cases right position with
-      | none => exact inductionHypothesis (by omega)
-      | some _ => rfl
+      cases right position
+      · exact ih (by omega)
+      · rfl
 
 private theorem intervalEdge_congr_of_lt
     {left right : Nat → Option Bool} {length position : Nat}
     (bounded : position ≤ length)
-    (equal : ∀ coordinate, coordinate < length →
-      left coordinate = right coordinate) :
-    intervalEdge left length position =
-      intervalEdge right length position := by
-  rw [intervalEdge, intervalEdge,
-    nextInterior_congr_of_lt (by omega) equal,
+    (equal : ∀ coordinate, coordinate < length → left coordinate = right coordinate) :
+    intervalEdge left length position = intervalEdge right length position := by
+  rw [intervalEdge, intervalEdge, nextInterior_congr_of_lt (by omega) equal,
     previousInterior_congr_of_lt fun c hc => equal c (hc.trans_le bounded)]
 
 private theorem horizontalCarrier_canonicalPatch_iff
     (level : ℕ) (i j : Fin (side level)) :
     (scaffold.role ((canonicalPatch level seedNode).tile i j)).horizontalCarrier = true ↔
       isHorizontalCarrier level i j = true := by
-  have equal : ∀ x < side level, rowInterior level seedNode x j = selectedBorder level x j :=
-    fun x hx => rowInterior_seed_eq_selectedBorder level x j hx j.isLt
-  rw [scaffold_role]
-  change (ShadedSite.routeRole (ShadedSite.tile (site level seedNode i j))).horizontalCarrier =
-    true ↔ _
-  rw [ShadedSite.horizontalCarrier_iff]
-  change (intervalEdge _ _ _ = .none ∧ intervalEdge _ _ _ = .none) ↔ _
-  rw [intervalEdge_congr_of_lt i.isLt.le equal,
-    intervalEdge_congr_of_lt (Nat.succ_le_of_lt i.isLt) equal]
-  exact intervalEdge_pair_iff_horizontalCarrier i.isLt
+  have eq := fun x hx => rowInterior_seed_eq_selectedBorder level x j hx j.isLt
+  rw [scaffold_role, canonicalPatch, ShadedSite.horizontalCarrier_iff]
+  simpa only [site, intervalEdge_congr_of_lt i.isLt.le eq,
+    intervalEdge_congr_of_lt (Nat.succ_le_of_lt i.isLt) eq] using
+    intervalEdge_pair_iff_horizontalCarrier (transverse := j) i.isLt
 
 private theorem verticalCarrier_canonicalPatch_iff
     (level : ℕ) (i j : Fin (side level)) :
     (scaffold.role ((canonicalPatch level seedNode).tile i j)).verticalCarrier = true ↔
       isVerticalCarrier level i j = true := by
-  have equal : ∀ y < side level, columnInterior level seedNode i y = selectedBorder level y i :=
-    fun y hy => columnInterior_seed_eq_selectedBorder level i y i.isLt hy
-  rw [scaffold_role]
-  change (ShadedSite.routeRole (ShadedSite.tile (site level seedNode i j))).verticalCarrier =
-    true ↔ _
-  rw [ShadedSite.verticalCarrier_iff]
-  change (intervalEdge _ _ _ = .none ∧ intervalEdge _ _ _ = .none) ↔ _
-  rw [intervalEdge_congr_of_lt j.isLt.le equal,
-    intervalEdge_congr_of_lt (Nat.succ_le_of_lt j.isLt) equal]
-  exact intervalEdge_pair_iff_horizontalCarrier j.isLt
-
-private theorem eraseCorner_eq_carrierRole_of_carriers
-    (level x y : ℕ) (role : RouteRole)
-    (horizontal : role.horizontalCarrier = isHorizontalCarrier level x y)
-    (vertical : role.verticalCarrier = isVerticalCarrier level x y) :
-    eraseCorner role = carrierRole level x y := by
-  cases role <;>
-    cases horizontalCarrier : isHorizontalCarrier level x y <;>
-    cases verticalCarrier : isVerticalCarrier level x y <;>
-    simp_all [eraseCorner, carrierRole, RouteRole.horizontalCarrier, RouteRole.verticalCarrier]
+  have eq := fun y hy => columnInterior_seed_eq_selectedBorder level i y i.isLt hy
+  rw [scaffold_role, canonicalPatch, ShadedSite.verticalCarrier_iff]
+  simpa only [site, isVerticalCarrier, isHorizontalCarrier, intervalEdge_congr_of_lt j.isLt.le eq,
+    intervalEdge_congr_of_lt (Nat.succ_le_of_lt j.isLt) eq] using
+    intervalEdge_pair_iff_horizontalCarrier (transverse := i) j.isLt
 
 private theorem canonicalPatch_carrierRole (level : ℕ) (i j : Fin (side level)) :
     eraseCorner (scaffold.role ((canonicalPatch level seedNode).tile i j)) =
-      carrierRole level i j :=
-  eraseCorner_eq_carrierRole_of_carriers level i j _
-    (Bool.eq_iff_iff.mpr (horizontalCarrier_canonicalPatch_iff level i j))
-    (Bool.eq_iff_iff.mpr (verticalCarrier_canonicalPatch_iff level i j))
+      carrierRole level i j := by
+  have hh := Bool.eq_iff_iff.mpr (horizontalCarrier_canonicalPatch_iff level i j)
+  have hv := Bool.eq_iff_iff.mpr (verticalCarrier_canonicalPatch_iff level i j)
+  cases hr : scaffold.role ((canonicalPatch level seedNode).tile i j) <;>
+    cases isHorizontalCarrier level i j <;> cases isVerticalCarrier level i j <;>
+    simp_all [eraseCorner, carrierRole, RouteRole.horizontalCarrier, RouteRole.verticalCarrier]
 
 private theorem quadrantAt_eq_northeast_iff (x y : ℕ) :
     quadrantAt x y = .northeast ↔ x % 2 = 1 ∧ y % 2 = 1 := by
@@ -135,38 +110,28 @@ private theorem quadrantAt_eq_northeast_iff (x y : ℕ) :
 /-- Fine quarter coordinate of an inherited northeast quarter. -/
 private def liftCoordinate (coordinate : ℕ) : ℕ := 4 * coordinate - 3
 
-private theorem ceilDivFour_liftCoordinate
-    {coordinate : ℕ} (positive : 0 < coordinate) :
-    ceilDivFour (liftCoordinate coordinate) =
-      coordinate := by
-  exact ceilDivFour_four_mul_sub_three coordinate positive
-
-private theorem liftCoordinate_mod_four
-    {coordinate : ℕ} (positive : 0 < coordinate) :
-    liftCoordinate coordinate % 4 = 1 := by
-  simp only [liftCoordinate]; omega
-
 private theorem inFrame_succ_liftCoordinate
     (depth : ℕ) {coordinate : ℕ} (positive : 0 < coordinate) :
     inFrame (depth + 1) (liftCoordinate coordinate) =
       inFrame depth coordinate := by
-  rw [inFrame_succ_iff_ceilDivFour,
-    ceilDivFour_liftCoordinate positive]
+  rw [inFrame_succ_iff_ceilDivFour, liftCoordinate, ceilDivFour_four_mul_sub_three _ positive]
 
 private theorem liftCoordinate_centerResidue
     {depth coordinate : ℕ} (positive : 0 < coordinate)
     (center : coordinate % period depth = 2 * scale depth + 1) :
     liftCoordinate coordinate % period (depth + 1) =
       2 * scale (depth + 1) + 1 := by
-  have scaleEq : scale (depth + 1) = 4 * scale depth := by simp [scale, pow_succ, Nat.mul_comm]
-  have expression : liftCoordinate coordinate =
+  have hsc : scale (depth + 1) = 4 * scale depth := by simp [scale, pow_succ, Nat.mul_comm]
+  have hdiv := Nat.mod_add_div coordinate (period depth)
+  have hexpr : liftCoordinate coordinate =
       2 * scale (depth + 1) + 1 + period (depth + 1) * (coordinate / period depth) := by
-    have := Nat.mod_add_div coordinate (period depth)
-    rw [period_succ, scaleEq, Nat.mul_assoc, liftCoordinate]; omega
-  have centerLt : 2 * scale (depth + 1) + 1 < period (depth + 1) := by
+    rw [period_succ, hsc, Nat.mul_assoc, liftCoordinate]
+    omega
+  have hlt : 2 * scale (depth + 1) + 1 < period (depth + 1) := by
     have := scale_pos (depth + 1)
-    rw [period_eq_four_mul_scale]; omega
-  rw [expression, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt centerLt]
+    rw [period_eq_four_mul_scale]
+    omega
+  rw [hexpr, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt]
 
 /-- For coordinates at residue one modulo four, inherited positive-depth
 frames shift up by one depth and no new depth-one owner is introduced. -/
@@ -177,34 +142,17 @@ private theorem depthAt_liftCoordinate
       (depthAt bound coordinate).map (fun depth => depth + 1) := by
   induction bound with
   | zero =>
-      simp only [depthAt, Option.map_none, inFrame_succ_liftCoordinate 0 positive]
+      rw [depthAt, depthAt, inFrame_succ_liftCoordinate 0 positive]
       simp [inFrame, period, scale, frameStartResidue, frameEndResidue, modOne]
-  | succ bound inductionHypothesis =>
+  | succ bound ih =>
       conv_lhs => rw [depthAt]
       conv_rhs => rw [depthAt]
-      rw [inductionHypothesis]
+      rw [ih]
       cases depthAt bound coordinate with
-      | some depth => simp
+      | some _ => rfl
       | none =>
           rw [inFrame_succ_liftCoordinate (bound + 1) positive]
-          cases inFrame (bound + 1) coordinate <;> simp
-
-private theorem onFrameBoundary_eq_false_of_liftCoordinate
-    {depth coordinate : ℕ} (depthPositive : 0 < depth)
-    (coordinatePositive : 0 < coordinate)
-    (modOne : coordinate % 4 = 1)
-    (fineInterior :
-      onFrameBoundary (depth + 1) (liftCoordinate coordinate) = false) :
-    onFrameBoundary depth coordinate = false := by
-  have fineData := (onFrameBoundary_eq_false_iff _ _).mp fineInterior
-  refine Bool.eq_false_iff.2 fun boundary => ?_
-  simp only [onFrameBoundary, Bool.or_eq_true, decide_eq_true_eq] at boundary
-  rcases boundary with opening | closing
-  · exact fineData.1 ((openingBoundary_succ_iff depth (liftCoordinate coordinate)).2
-      ⟨by simpa [ceilDivFour_liftCoordinate coordinatePositive] using opening,
-        liftCoordinate_mod_four coordinatePositive⟩)
-  · have zeroResidue := largeClosing_mod_small depthPositive closing
-    simp [period, modOne] at zeroResidue
+          cases inFrame (bound + 1) coordinate <;> rfl
 
 private theorem horizontalCarrier_of_liftCoordinate
     {level x y : ℕ} (levelPositive : 0 < level)
@@ -223,27 +171,24 @@ private theorem horizontalCarrier_of_liftCoordinate
       obtain ⟨hIn, hNotBdy⟩ : inFrame (depth + 1) (liftCoordinate x) = true ∧
           onFrameBoundary (depth + 1) (liftCoordinate x) = false := by
         simpa [isHorizontalCarrier, rowShift, owner] using fineCarrier
-      simpa [isHorizontalCarrier, owner, ← inFrame_succ_liftCoordinate depth xPositive] using
-        ⟨hIn,
-          onFrameBoundary_eq_false_of_liftCoordinate (depthAt_pos owner) xPositive xMod hNotBdy⟩
-
-private theorem verticalCarrier_of_liftCoordinate
-    {level x y : ℕ} (levelPositive : 0 < level)
-    (xPositive : 0 < x) (yPositive : 0 < y)
-    (xMod : x % 4 = 1) (yMod : y % 4 = 1)
-    (fineCarrier : isVerticalCarrier (level + 1)
-      (liftCoordinate x) (liftCoordinate y) = true) :
-    isVerticalCarrier level x y = true := by
-  simpa only [isVerticalCarrier, isHorizontalCarrier] using
-    horizontalCarrier_of_liftCoordinate levelPositive yPositive xPositive
-      yMod xMod fineCarrier
+      simp only [isHorizontalCarrier, owner, Bool.and_eq_true, Bool.not_eq_true']
+      refine ⟨(inFrame_succ_liftCoordinate depth xPositive).symm.trans hIn,
+        Bool.eq_false_iff.2 fun hb => ?_⟩
+      simp only [onFrameBoundary, Bool.or_eq_true, decide_eq_true_eq] at hb
+      rcases hb with hopen | hclose
+      · exact ((onFrameBoundary_eq_false_iff _ _).mp hNotBdy).1
+          ((openingBoundary_succ_iff depth _).2
+            ⟨by simpa [liftCoordinate, ceilDivFour_four_mul_sub_three _ xPositive] using hopen,
+              show (4 * x - 3) % 4 = 1 by omega⟩)
+      · have h0 := largeClosing_mod_small (depthAt_pos owner) hclose
+        simp [period, xMod] at h0
 
 private theorem depthAt_eq_one_of_center_one
     {bound coordinate : ℕ} (boundPositive : 0 < bound)
     (center : coordinate % period 1 = 2 * scale 1 + 1) :
-    depthAt bound coordinate = some 1 := by
-  refine depthAt_eq_some_mono ?_ boundPositive
-  simp [depthAt, inFrame, center, frameStartResidue, frameEndResidue, scale]
+    depthAt bound coordinate = some 1 :=
+  depthAt_eq_some_mono
+    (by simp [depthAt, inFrame, center, frameStartResidue, frameEndResidue, scale]) boundPositive
 
 /-- A crossing lies at the common center of one horizontal and vertical
 carrier frame. -/
@@ -253,33 +198,11 @@ private structure Centered (level x y depth : ℕ) : Prop where
   xCenter : x % period depth = 2 * scale depth + 1
   yCenter : y % period depth = 2 * scale depth + 1
 
-private theorem Centered.lift
-    {level x y depth : ℕ} (centered : Centered level x y depth)
-    (levelPositive : 0 < level) (xPositive : 0 < x) (yPositive : 0 < y)
-    (xMod : x % 4 = 1) (yMod : y % 4 = 1) :
-    Centered (level + 1) (liftCoordinate x) (liftCoordinate y) (depth + 1) := by
-  refine ⟨?_, ?_, liftCoordinate_centerResidue xPositive centered.xCenter,
-    liftCoordinate_centerResidue yPositive centered.yCenter⟩
-  · simpa [Nat.sub_add_cancel levelPositive, centered.rowOwner] using
-      depthAt_liftCoordinate (level - 1) y yPositive yMod
-  · simpa [Nat.sub_add_cancel levelPositive, centered.columnOwner] using
-      depthAt_liftCoordinate (level - 1) x xPositive xMod
-
-private theorem centeredAtOne
-    {level x y : ℕ} (levelPositive : 0 < level)
-    (xCenter : x % period 1 = 2 * scale 1 + 1)
-    (yCenter : y % period 1 = 2 * scale 1 + 1) :
-    Centered (level + 1) x y 1 := by
-  exact ⟨depthAt_eq_one_of_center_one levelPositive yCenter,
-    depthAt_eq_one_of_center_one levelPositive xCenter,
-    xCenter, yCenter⟩
-
 /-- Every all-clear index-zero crossing in a canonical seed supertile is the
 center of one of its recursive carrier frames. -/
 private theorem indexZero_crossing_centered :
     ∀ level x y : ℕ,
-      x < 4 ^ level →
-      y < 4 ^ level →
+      x < 4 ^ level → y < 4 ^ level →
       supertileIndexGrid level seedNode x y = 0 →
       isHorizontalCarrier level (2 * x + 1) (2 * y + 1) = true →
       isVerticalCarrier level (2 * x + 1) (2 * y + 1) = true →
@@ -287,66 +210,60 @@ private theorem indexZero_crossing_centered :
   intro level x y xBound yBound indexZero horizontal vertical
   induction level generalizing x y with
   | zero => simp [isHorizontalCarrier] at horizontal
-  | succ level inductionHypothesis =>
-      have parentXBound : x / 4 < 4 ^ level := Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at xBound)
-      have parentYBound : y / 4 < 4 ^ level := Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at yBound)
-      have levelPositive : 0 < level := Nat.pos_of_ne_zero fun levelZero => by
-        subst level
+  | succ level ih =>
+      have levelPos : 0 < level := Nat.pos_of_ne_zero fun h => by
+        subst h
         simp [isHorizontalCarrier] at horizontal
-      let coarseX := 2 * (x / 4) + 1
-      let coarseY := 2 * (y / 4) + 1
       rcases supertileIndexGrid_zero_cases level x y xBound yBound indexZero with
           ⟨xMod, yMod, parentZero, parentXEven, parentYEven⟩ |
-          ⟨xMod, yMod, parentFour, parentXOdd, parentYOdd⟩ |
+          ⟨xMod, yMod, _, parentXOdd, parentYOdd⟩ |
           ⟨xMod, yMod, parentXEven, parentYEven⟩
-      · have coarseXPositive : 0 < coarseX := Nat.succ_pos _
-        have coarseYPositive : 0 < coarseY := Nat.succ_pos _
-        have coarseXMod : coarseX % 4 = 1 := by simp only [coarseX]; omega
-        have coarseYMod : coarseY % 4 = 1 := by simp only [coarseY]; omega
-        have fineXEq : 2 * x + 1 = liftCoordinate coarseX := by rw [liftCoordinate]; omega
-        have fineYEq : 2 * y + 1 = liftCoordinate coarseY := by rw [liftCoordinate]; omega
-        obtain ⟨depth, coarseCentered⟩ := inductionHypothesis (x / 4) (y / 4)
-          parentXBound parentYBound parentZero
-          (horizontalCarrier_of_liftCoordinate levelPositive coarseXPositive coarseYPositive
-            coarseXMod coarseYMod (fineXEq ▸ fineYEq ▸ horizontal))
-          (verticalCarrier_of_liftCoordinate levelPositive coarseXPositive coarseYPositive
-            coarseXMod coarseYMod (fineXEq ▸ fineYEq ▸ vertical))
-        exact ⟨depth + 1, fineXEq.symm ▸ fineYEq.symm ▸ coarseCentered.lift levelPositive
-          coarseXPositive coarseYPositive coarseXMod coarseYMod⟩
-      · refine ⟨1, centeredAtOne levelPositive ?_ ?_⟩ <;>
-          simp only [period, scale] <;> omega
-      · have xOpening : (2 * x + 1) % period 1 = frameStartResidue 1 := by
-          simp only [period, frameStartResidue, scale]; omega
-        have yInside : inFrame 1 (2 * y + 1) = true := by
-          simp [inFrame, period, frameStartResidue, frameEndResidue, scale]; omega
-        have rowOwner : depthAt level (2 * y + 1) = some 1 :=
-          depthAt_eq_some_mono (by simp [depthAt, yInside]) levelPositive
-        simp [isHorizontalCarrier, rowOwner, onFrameBoundary, xOpening] at horizontal
+      · have hfx : 2 * x + 1 = liftCoordinate (2 * (x / 4) + 1) :=
+          show 2 * x + 1 = 4 * (2 * (x / 4) + 1) - 3 by omega
+        have hfy : 2 * y + 1 = liftCoordinate (2 * (y / 4) + 1) :=
+          show 2 * y + 1 = 4 * (2 * (y / 4) + 1) - 3 by omega
+        obtain ⟨d, cd⟩ := ih (x / 4) (y / 4)
+          (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at xBound))
+          (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at yBound)) parentZero
+          (horizontalCarrier_of_liftCoordinate levelPos (by omega) (by omega) (by omega) (by omega)
+            (hfx ▸ hfy ▸ horizontal))
+          (horizontalCarrier_of_liftCoordinate levelPos (by omega) (by omega) (by omega) (by omega)
+            (hfx ▸ hfy ▸ vertical))
+        exact ⟨d + 1, hfx.symm ▸ hfy.symm ▸ ⟨
+          by simpa [Nat.sub_add_cancel levelPos, cd.rowOwner] using
+            depthAt_liftCoordinate (level - 1) (2 * (y / 4) + 1) (by omega) (by omega),
+          by simpa [Nat.sub_add_cancel levelPos, cd.columnOwner] using
+            depthAt_liftCoordinate (level - 1) (2 * (x / 4) + 1) (by omega) (by omega),
+          liftCoordinate_centerResidue (by omega) cd.xCenter,
+          liftCoordinate_centerResidue (by omega) cd.yCenter⟩⟩
+      · have hx : (2 * x + 1) % period 1 = 2 * scale 1 + 1 := show (2 * x + 1) % 16 = 9 by omega
+        have hy : (2 * y + 1) % period 1 = 2 * scale 1 + 1 := show (2 * y + 1) % 16 = 9 by omega
+        exact ⟨1, depthAt_eq_one_of_center_one levelPos hy,
+          depthAt_eq_one_of_center_one levelPos hx, hx, hy⟩
+      · have rowOwner : depthAt level (2 * y + 1) = some 1 := depthAt_eq_some_mono
+          (by simpa [depthAt, inFrame, period, frameStartResidue, frameEndResidue, scale] using
+            show 5 ≤ (2 * y + 1) % 16 ∧ (2 * y + 1) % 16 ≤ 12 by omega) levelPos
+        simp [isHorizontalCarrier, rowOwner, onFrameBoundary,
+          show (2 * x + 1) % period 1 = frameStartResidue 1 from
+            show (2 * x + 1) % 16 = 5 by omega] at horizontal
 
 private theorem corner_point_zero
     (level : ℕ) (i j : Fin (side level))
     (corner : scaffold.role ((canonicalPatch level seedNode).tile i j) = .corner) :
     point level i.val j.val = (0, 0) := by
-  have horizontal : isHorizontalCarrier level i.val j.val = true :=
-    (horizontalCarrier_canonicalPatch_iff level i j).mp (corner ▸ rfl)
-  have vertical : isVerticalCarrier level i.val j.val = true :=
-    (verticalCarrier_canonicalPatch_iff level i j).mp (corner ▸ rfl)
-  rw [scaffold_role] at corner
-  have marker := (ShadedSite.corner_iff (site level seedNode i j)).mp corner
-  have indexZero : supertileIndexGrid level seedNode (i.val / 2) (j.val / 2) = 0 := by
-    simpa only [site] using congrArg QuarterIndex.index marker.2
-  have parity : i.val % 2 = 1 ∧ j.val % 2 = 1 := (quadrantAt_eq_northeast_iff i.val j.val).mp
+  have horizontal := (horizontalCarrier_canonicalPatch_iff level i j).mp (corner ▸ rfl)
+  have vertical := (verticalCarrier_canonicalPatch_iff level i j).mp (corner ▸ rfl)
+  have marker := (ShadedSite.corner_iff (site level seedNode i j)).mp (scaffold_role ▸ corner)
+  have parity := (quadrantAt_eq_northeast_iff i.val j.val).mp
     (by simpa only [site] using congrArg QuarterIndex.quadrant marker.2)
   have iEq : 2 * (i.val / 2) + 1 = i.val := by omega
   have jEq : 2 * (j.val / 2) + 1 = j.val := by omega
-  obtain ⟨depth, rowOwner, columnOwner, xCenter, yCenter⟩ := indexZero_crossing_centered level
-    (i.val / 2) (j.val / 2)
+  obtain ⟨_, ro, co, xc, yc⟩ := indexZero_crossing_centered level (i.val / 2) (j.val / 2)
     (Nat.div_lt_of_lt_mul (by simpa only [side, Nat.mul_comm] using i.isLt))
     (Nat.div_lt_of_lt_mul (by simpa only [side, Nat.mul_comm] using j.isLt))
-    indexZero (by simpa only [iEq, jEq] using horizontal)
-    (by simpa only [iEq, jEq] using vertical)
-  exact point_eq_zero_of_centerResidues
-    (jEq ▸ rowOwner) (iEq ▸ columnOwner) (iEq ▸ xCenter) (jEq ▸ yCenter)
+    (by simpa only [site] using congrArg QuarterIndex.index marker.2)
+    (iEq.symm ▸ jEq.symm ▸ horizontal) (iEq.symm ▸ jEq.symm ▸ vertical)
+  exact point_eq_zero_of_centerResidues (jEq ▸ ro) (iEq ▸ co) (iEq ▸ xc) (jEq ▸ yc)
 
 private theorem cast_square_tile {τ : List WangTile} {m n : ℕ}
     (R : Rectangle τ m m) (h : m = n) (i j : Fin n) :
@@ -377,6 +294,7 @@ def canonicalAddressing (level : ℕ) :
     (i j : Fin (side level - 1 + 1)) :
     (canonicalAddressing level).base.tile i j =
       ShadedSite.tile (site level seedNode i.val j.val) := by
-  rw [canonicalAddressing, addressedSquareOfHierarchy_base, cast_square_tile]; rfl
+  simp only [canonicalAddressing, addressedSquareOfHierarchy_base, cast_square_tile,
+    canonicalPatch, Fin.val_cast]
 
 end Cslib.WangTile.Robinson.Carrier

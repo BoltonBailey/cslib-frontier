@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WangTile.Robinson.Canonical.Patches
 public import CslibFrontier.Computability.WangTile.Robinson.Carrier.BorderCertificates
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Data.Nat.Periodic
 
 /-!
 # Recursive owners and selected borders of canonical Robinson patches
@@ -126,12 +125,6 @@ private theorem depthAt_eq_some_iff {bound coordinate depth : ℕ} :
   exact ⟨fun ⟨inside, range, least⟩ => ⟨by omega, inside, least⟩,
     fun ⟨range, inside, least⟩ => ⟨inside, by omega, least⟩⟩
 
-private theorem depthAt_eq_none_iff {bound coordinate : ℕ} :
-    depthAt bound coordinate = none ↔
-      ∀ depth, 0 < depth → depth ≤ bound → inFrame depth coordinate = false := by
-  simp only [depthAt_eq_find?, List.find?_range'_eq_none, Bool.not_eq_eq_eq_not, Bool.not_true]
-  grind
-
 /-- Once a coordinate acquires an owner, increasing the search bound preserves it. -/
 theorem depthAt_eq_some_mono {small bound coordinate depth : ℕ}
     (owner : depthAt small coordinate = some depth) (hsmall : small ≤ bound) :
@@ -157,8 +150,10 @@ theorem inFrame_eq_true_of_depthAt_eq_some {bound coordinate depth : ℕ}
 /-- If no owner was found, none of the searched positive-depth frames contains the coordinate. -/
 theorem inFrame_eq_false_of_depthAt_eq_none {bound coordinate depth : ℕ}
     (owner : depthAt bound coordinate = none) (hpositive : 0 < depth) (hbound : depth ≤ bound) :
-    inFrame depth coordinate = false :=
-  depthAt_eq_none_iff.mp owner depth hpositive hbound
+    inFrame depth coordinate = false := by
+  simp only [depthAt_eq_find?, List.find?_range'_eq_none, Bool.not_eq_eq_eq_not,
+    Bool.not_true] at owner
+  exact owner depth (by omega) (by omega)
 
 /-- The returned owner is the smallest positive frame containing the coordinate. -/
 theorem depthAt_le_of_inFrame {bound coordinate ownerDepth depth : ℕ}
@@ -270,83 +265,66 @@ private theorem FrameSide.ceilDivFour_boundaryResidue_succ
       scale, pow_succ] <;>
     unfold ceilDivFour <;> omega
 
-private theorem inFrame_ceilDivFour_periodic (depth : ℕ) :
-    Function.Periodic (fun coordinate =>
-      inFrame depth (ceilDivFour coordinate)) (period (depth + 1)) := fun coordinate => by
-  simp [inFrame, period_succ, ceilDivFour_add_four_mul]
-
-private theorem inFrame_periodic (depth : ℕ) :
-    Function.Periodic (inFrame depth) (period depth) := fun coordinate => by
-  simp [inFrame]
+private theorem ceilDivFour_mod_period (depth coordinate : ℕ) :
+    ceilDivFour coordinate % period depth =
+      ceilDivFour (coordinate % period (depth + 1)) % period depth := by
+  conv_lhs =>
+    rw [← Nat.div_add_mod coordinate (period (depth + 1)), period_succ, Nat.mul_assoc,
+      Nat.add_comm, ceilDivFour_add_four_mul]
+  simp [Nat.add_mul_mod_self_left, ← period_succ]
 
 /-- A coordinate belongs to a refined frame exactly when its rounded coarse coordinate does. -/
 theorem inFrame_succ_iff_ceilDivFour (depth coordinate : ℕ) :
     inFrame (depth + 1) coordinate =
       inFrame depth (ceilDivFour coordinate) := by
-  let residue := coordinate % period (depth + 1)
-  have residueLt : residue < period (depth + 1) :=
-    Nat.mod_lt _ (lt_trans Nat.zero_lt_one (one_lt_period (depth + 1)))
-  rw [← (inFrame_periodic (depth + 1)).map_mod_nat coordinate,
-    ← (inFrame_ceilDivFour_periodic depth).map_mod_nat coordinate]
-  change inFrame (depth + 1) residue = inFrame depth (ceilDivFour residue)
-  have periodEq := period_succ depth
-  have startEq := frameStartResidue_succ depth
-  have endEq := frameEndResidue_succ depth
-  have coarseLe : ceilDivFour residue ≤ period depth := by
-    unfold ceilDivFour; rw [periodEq] at residueLt; omega
+  let r := coordinate % period (depth + 1)
+  have hr : r < period (depth + 1) := Nat.mod_lt _ (lt_trans Nat.zero_lt_one (one_lt_period _))
+  have hp := period_succ depth
+  have hs := frameStartResidue_succ depth
+  have he := frameEndResidue_succ depth
+  have hle : ceilDivFour r ≤ period depth := by
+    dsimp only [ceilDivFour]
+    omega
   apply Bool.eq_iff_iff.mpr
-  rw [inFrame_eq_true_iff, inFrame_eq_true_iff, Nat.mod_eq_of_lt residueLt]
-  rcases lt_or_eq_of_le coarseLe with coarseLt | coarseEq
-  · rw [Nat.mod_eq_of_lt coarseLt]
+  rw [inFrame_eq_true_iff, inFrame_eq_true_iff, ceilDivFour_mod_period]
+  rcases hle.lt_or_eq with hlt | heq
+  · rw [Nat.mod_eq_of_lt hlt]
     unfold ceilDivFour
     omega
   · have := scale_pos depth
     have := period_eq_four_mul_scale depth
-    rw [coarseEq, Nat.mod_self]
-    simp only [frameStartResidue, frameEndResidue] at endEq ⊢
-    unfold ceilDivFour at coarseEq
+    rw [heq, Nat.mod_self]
+    simp only [frameStartResidue, frameEndResidue] at he ⊢
+    unfold ceilDivFour at heq
     omega
-
-private theorem boundaryLiftCondition_periodic
-    (side : FrameSide) (depth : ℕ) :
-    Function.Periodic (fun coordinate =>
-      ceilDivFour coordinate % period depth = side.boundaryResidue depth ∧
-        coordinate % 4 = side.fineResidue) (period (depth + 1)) := fun _ =>
-  propext (by simp [period_succ, ceilDivFour_add_four_mul])
-
-private theorem boundary_periodic (side : FrameSide) (depth : ℕ) :
-    Function.Periodic (fun coordinate =>
-      coordinate % period (depth + 1) = side.boundaryResidue (depth + 1))
-      (period (depth + 1)) := fun _ => by simp
 
 private theorem boundary_succ_iff
     (side : FrameSide) (depth coordinate : ℕ) :
     coordinate % period (depth + 1) = side.boundaryResidue (depth + 1) ↔
       ceilDivFour coordinate % period depth = side.boundaryResidue depth ∧
         coordinate % 4 = side.fineResidue := by
-  let residue := coordinate % period (depth + 1)
-  have residueLt : residue < period (depth + 1) :=
-    Nat.mod_lt _ (lt_trans Nat.zero_lt_one (one_lt_period (depth + 1)))
-  rw [← (boundary_periodic side depth).map_mod_nat coordinate,
-    ← (boundaryLiftCondition_periodic side depth).map_mod_nat coordinate]
-  change residue % period (depth + 1) = side.boundaryResidue (depth + 1) ↔
-    ceilDivFour residue % period depth = side.boundaryResidue depth ∧
-      residue % 4 = side.fineResidue
-  rw [Nat.mod_eq_of_lt residueLt]
-  have periodEq := period_succ depth
-  have coarseLe : ceilDivFour residue ≤ period depth := by
-    unfold ceilDivFour; rw [periodEq] at residueLt; omega
+  let r := coordinate % period (depth + 1)
+  have hr : r < period (depth + 1) := Nat.mod_lt _ (lt_trans Nat.zero_lt_one (one_lt_period _))
+  have hp := period_succ depth
+  have hmod4 : coordinate % 4 = r % 4 := by
+    have hdvd : 4 ∣ period (depth + 1) := ⟨period depth, hp⟩
+    exact (Nat.mod_mod_of_dvd coordinate hdvd).symm
+  rw [ceilDivFour_mod_period, hmod4]
+  have hle : ceilDivFour r ≤ period depth := by
+    dsimp only [ceilDivFour]
+    omega
   have hpos := side.boundaryResidue_pos depth
-  rcases lt_or_eq_of_le coarseLe with coarseLt | coarseEq
-  · rw [Nat.mod_eq_of_lt coarseLt]
+  rcases hle.lt_or_eq with hlt | heq
+  · rw [Nat.mod_eq_of_lt hlt]
     cases side <;>
       simp only [FrameSide.boundaryResidue, FrameSide.fineResidue, frameStartResidue_succ,
         frameEndResidue_succ, ceilDivFour] at hpos ⊢ <;> omega
   · have := side.boundaryResidue_lt_period depth
     have := side.ceilDivFour_boundaryResidue_succ depth
-    rw [coarseEq, Nat.mod_self]
+    rw [heq, Nat.mod_self]
     refine ⟨fun h => ?_, fun ⟨h, _⟩ => by omega⟩
-    rw [h] at coarseEq; omega
+    rw [show r = side.boundaryResidue (depth + 1) from h] at heq
+    omega
 
 /-- An opening boundary survives refinement exactly at fine residue one. -/
 theorem openingBoundary_succ_iff (depth coordinate : ℕ) :
@@ -366,28 +344,15 @@ theorem closingBoundary_succ_iff (depth coordinate : ℕ) :
 
 private theorem frameBorder_succ (depth coordinate transverse : ℕ) :
     liftBorder coordinate
-        (frameBorder depth (ceilDivFour coordinate)
-          (ceilDivFour transverse)) =
+        (frameBorder depth (ceilDivFour coordinate) (ceilDivFour transverse)) =
       frameBorder (depth + 1) coordinate transverse := by
-  rw [frameBorder, frameBorder,
-    ← inFrame_succ_iff_ceilDivFour depth transverse]
-  simp only [openingBoundary_succ_iff, closingBoundary_succ_iff]
-  have boundaryDistinct : frameStartResidue depth ≠ frameEndResidue depth := by
+  have hne : frameStartResidue depth ≠ frameEndResidue depth := by
     have := scale_pos depth
     simp only [frameStartResidue, frameEndResidue]
     omega
-  cases inFrame (depth + 1) transverse
-  · rfl
-  · by_cases opening : ceilDivFour coordinate % period depth = frameStartResidue depth
-    · simp [liftBorder, opening, boundaryDistinct]
-    · by_cases closing : ceilDivFour coordinate % period depth = frameEndResidue depth
-      · simp [liftBorder, closing, boundaryDistinct.symm]
-      · simp [liftBorder, opening, closing]
-
-/- A deeper frame boundary projects to residue zero or one at every shallower
-scale.  Shallower frame boundaries lie strictly beyond those residues, so no
-point can belong to frame boundaries of two different depths.  The persistent
-outer opening at coordinate one is disjoint for the same reason. -/
+  rw [frameBorder, frameBorder, ← inFrame_succ_iff_ceilDivFour depth transverse]
+  simp only [openingBoundary_succ_iff, closingBoundary_succ_iff]
+  split_ifs <;> simp_all [liftBorder]
 
 /-- Every shallower frame period divides a deeper frame scale. -/
 theorem period_dvd_scale_of_lt {small large : ℕ} (h : small < large) :
@@ -398,25 +363,13 @@ private theorem largeBoundary_mod_small (side : FrameSide)
     {small large coordinate : ℕ} (h : small < large)
     (boundary : coordinate % period large = side.boundaryResidue large) :
     coordinate % period small = side.fineResidue := by
-  have periodDvd : period small ∣ period large := Nat.pow_dvd_pow 4 (Nat.succ_le_succ h.le)
-  have scaleDvd : period small ∣ scale large := period_dvd_scale_of_lt h
-  calc
-    coordinate % period small =
-        (coordinate % period large) % period small :=
-      (Nat.mod_mod_of_dvd coordinate periodDvd).symm
-    _ = side.boundaryResidue large % period small := by rw [boundary]
-    _ = side.fineResidue := by
-      cases side with
-      | opening =>
-          rw [FrameSide.boundaryResidue, FrameSide.fineResidue,
-            frameStartResidue, Nat.add_mod,
-            Nat.mod_eq_zero_of_dvd scaleDvd]
-          simp [Nat.mod_eq_of_lt (one_lt_period small)]
-      | closing =>
-          rw [FrameSide.boundaryResidue, FrameSide.fineResidue,
-            frameEndResidue, Nat.mul_mod,
-            Nat.mod_eq_zero_of_dvd scaleDvd]
-          simp
+  have hscale : scale large % period small = 0 :=
+    Nat.mod_eq_zero_of_dvd (period_dvd_scale_of_lt h)
+  have hdvd : period small ∣ period large := Nat.pow_dvd_pow 4 (Nat.succ_le_succ h.le)
+  rw [← Nat.mod_mod_of_dvd coordinate hdvd, boundary]
+  cases side <;>
+    simp [FrameSide.boundaryResidue, FrameSide.fineResidue, frameStartResidue, frameEndResidue,
+      Nat.add_mod, Nat.mul_mod, hscale, Nat.mod_eq_of_lt (one_lt_period small)]
 
 /-- A deeper opening has residue one in every shallower frame period. -/
 theorem largeOpening_mod_small {small large coordinate : ℕ}
@@ -565,9 +518,11 @@ private theorem lift_selectedBorder_eq_some_iff
   · intro lifted
     have coarse := liftBorder_eq_some_imp lifted
     rcases (selectedBorder_eq_some_iff _ _ _ _).1 coarse with outer | ⟨depth, hpos, hle, border⟩
-    · exact .inl (by rw [← outerBorder_lift]; simpa only [outer, coarse] using lifted)
+    · exact .inl ((outerBorder_lift coordinate transverse).symm.trans
+        ((congrArg (liftBorder coordinate) (outer.trans coarse.symm)).trans lifted))
     · exact .inr ⟨depth + 1, by omega, by omega,
-        by rw [← frameBorder_succ]; simpa only [border, coarse] using lifted⟩
+        (frameBorder_succ depth coordinate transverse).symm.trans
+          ((congrArg (liftBorder coordinate) (border.trans coarse.symm)).trans lifted)⟩
   · rintro (outer | ⟨depth, hlo, hhi, border⟩)
     · have h := (outerBorder_lift coordinate transverse).trans outer
       have hc := liftBorder_eq_some_imp h
@@ -579,27 +534,14 @@ private theorem lift_selectedBorder_eq_some_iff
         (.inr ⟨prior, by omega, by omega, hc⟩), hc] using border
 
 private theorem ceilDivFour_eight_mul_add (block offset : ℕ) :
-    ceilDivFour (8 * block + offset) =
-      2 * block + ceilDivFour offset := by
-  unfold ceilDivFour
-  have h : 8 * block + offset + 3 = (offset + 3) + 4 * (2 * block) := by omega
-  rw [h, Nat.add_mul_div_left _ _ (by decide), Nat.add_comm]
-
-private theorem frameBorder_zero_parity (coordinate transverse offsetX offsetY : ℕ) :
-    frameBorder 0 (2 * coordinate + offsetX) (2 * transverse + offsetY) =
-      frameBorder 0 (2 * (coordinate % 2) + offsetX)
-        (2 * (transverse % 2) + offsetY) := by
-  have hmod (a b : ℕ) : (2 * a + b) % 4 = (2 * (a % 2) + b) % 4 := by omega
-  simp [frameBorder, inFrame, period, frameStartResidue, frameEndResidue, scale, hmod]
+    ceilDivFour (8 * block + offset) = 2 * block + ceilDivFour offset := by
+  simpa only [Nat.add_comm, show 4 * (2 * block) = 8 * block by omega] using
+    ceilDivFour_add_four_mul offset (2 * block)
 
 private theorem liftBorder_eight_mul_add (block offset : ℕ)
     (border : Option Bool) :
     liftBorder (8 * block + offset) border = liftBorder offset border := by
-  cases border with
-  | none => rfl
-  | some orientation =>
-      cases orientation <;>
-        simp [liftBorder, Nat.add_mod, Nat.mul_mod]
+  rcases border with _ | (_ | _) <;> simp [liftBorder, Nat.add_mod, Nat.mul_mod]
 
 /-- Splitting the direct finite formula at depth one recovers the local
 substitution recurrence used by the finite-state factor. -/
@@ -616,39 +558,20 @@ private theorem selectedBorder_succ (level coordinate transverse : ℕ) :
     lift_selectedBorder_eq_some_iff, frameBorder_succ]
   constructor
   · rintro (outer | ⟨depth, positive, bounded, border⟩)
-    · exact Or.inl (Or.inl outer)
+    · exact .inl (.inl outer)
     · rcases eq_or_ne depth 1 with rfl | depthNe
       · refine .inr ⟨?_, border⟩
-        cases oldEq : liftBorder coordinate
-            (selectedBorder level (ceilDivFour coordinate)
-              (ceilDivFour transverse)) with
+        cases h : liftBorder coordinate (selectedBorder level _ _) with
         | none => rfl
         | some _ =>
-          rcases (lift_selectedBorder_eq_some_iff _ _ _ _).1 oldEq with
-            oldOuter | ⟨_, oldLower, _, oldBorder⟩
-          · exact (outerBorder_frameBorder_disjoint oldOuter border).elim
-          · exact (frameBorders_disjoint_of_lt oldLower border oldBorder).elim
+          rcases (lift_selectedBorder_eq_some_iff _ _ _ _).1 h with o | ⟨_, hl, _, ob⟩
+          · exact (outerBorder_frameBorder_disjoint o border).elim
+          · exact (frameBorders_disjoint_of_lt hl border ob).elim
       · exact .inl (.inr ⟨depth, by omega, bounded, border⟩)
   · rintro ((outer | ⟨depth, lower, bounded, border⟩) | ⟨_, new⟩)
-    · exact Or.inl outer
-    · exact Or.inr ⟨depth, by omega, bounded, border⟩
-    · exact Or.inr ⟨1, by omega, by omega, new⟩
-
-private theorem selectedBorder_succ_block
-    (level blockX blockY offsetX offsetY : ℕ) :
-    selectedBorder (level + 1)
-        (8 * blockX + offsetX) (8 * blockY + offsetY) =
-      Option.or
-        (liftBorder offsetX <|
-          selectedBorder level
-            (2 * blockX + ceilDivFour offsetX)
-            (2 * blockY + ceilDivFour offsetY))
-        (liftBorder offsetX <|
-          frameBorder 0
-            (2 * (blockX % 2) + ceilDivFour offsetX)
-            (2 * (blockY % 2) + ceilDivFour offsetY)) := by
-  rw [selectedBorder_succ, ceilDivFour_eight_mul_add, ceilDivFour_eight_mul_add,
-    liftBorder_eight_mul_add, liftBorder_eight_mul_add, frameBorder_zero_parity]
+    · exact .inl outer
+    · exact .inr ⟨depth, by omega, bounded, border⟩
+    · exact .inr ⟨1, by omega, by omega, new⟩
 
 private theorem selectedBorder_succ_child
     (level blockX blockY childX childY x y : ℕ) :
@@ -665,7 +588,10 @@ private theorem selectedBorder_succ_child
             (2 * (blockX % 2) + ceilDivFour (2 * childX + x))
             (2 * (blockY % 2) + ceilDivFour (2 * childY + y))) := by
   have h (a b c : ℕ) : 2 * (4 * a + b) + c = 8 * a + (2 * b + c) := by omega
-  rw [h, h, selectedBorder_succ_block]
+  have hmod (a b : ℕ) : (2 * a + b) % 4 = (2 * (a % 2) + b) % 4 := by omega
+  rw [h, h, selectedBorder_succ, ceilDivFour_eight_mul_add, ceilDivFour_eight_mul_add,
+    liftBorder_eight_mul_add, liftBorder_eight_mul_add]
+  simp [frameBorder, inFrame, period, frameStartResidue, frameEndResidue, scale, hmod]
 
 /-- The arithmetic halo at a canonical node, including its one-quarter boundary margin. -/
 private def arithmeticState (level x y : ℕ) : BorderState where
@@ -683,20 +609,20 @@ private theorem arithmeticState_succ (level x y : ℕ) (i j : Fin 4) :
       (arithmeticState level x y).refine i j := by
   have node : supertileNodeGrid (level + 1) seedNode (4 * x + i.val) (4 * y + j.val) =
       (supertileNodeGrid level seedNode x y).child (blockPosition i j) := by
-    have node := supertileNodeGrid_block level seedNode x y i.val j.val i.isLt j.isLt
-    simpa only [childPosition, Nat.mod_eq_of_lt i.isLt, Nat.mod_eq_of_lt j.isLt] using node
+    simpa only [childPosition, Nat.mod_eq_of_lt i.isLt, Nat.mod_eq_of_lt j.isLt] using
+      supertileNodeGrid_block level seedNode x y i.val j.val i.isLt j.isLt
   unfold arithmeticState BorderState.refine
   simp only [node]
   congr 1
   · fin_index
   · fin_index
-  · apply congrArg₂ BorderHalo.mk
-    · funext a b
-      simpa only [frameBorder_zero] using
-        selectedBorder_succ_child level x y i.val j.val a.val b.val
-    · funext a b
-      simpa only [frameBorder_zero] using
-        selectedBorder_succ_child level y x j.val i.val b.val a.val
+  · exact congrArg₂ BorderHalo.mk
+      (funext fun a => funext fun b => by
+        simpa only [frameBorder_zero] using
+          selectedBorder_succ_child level x y i.val j.val a.val b.val)
+      (funext fun a => funext fun b => by
+        simpa only [frameBorder_zero] using
+          selectedBorder_succ_child level y x j.val i.val b.val a.val)
 
 private theorem arithmeticState_zero : arithmeticState 0 0 0 = BorderState.seed := by
   unfold arithmeticState BorderState.seed
@@ -713,11 +639,12 @@ private theorem arithmeticState_admissible (level x y : ℕ)
     obtain rfl : y = 0 := by simpa using hy
     exact arithmeticState_zero.symm ▸ BorderState.seed_admissible
   | succ level ih =>
-    have hx' : x / 4 < 4 ^ level := by rw [pow_succ] at hx; omega
-    have hy' : y / 4 < 4 ^ level := by rw [pow_succ] at hy; omega
-    simpa only [← arithmeticState_succ, Nat.div_add_mod] using
-      BorderState.refine_admissible (ih _ _ hx' hy')
-        ⟨x % 4, Nat.mod_lt _ (by decide)⟩ ⟨y % 4, Nat.mod_lt _ (by decide)⟩
+    have h := BorderState.refine_admissible
+      (ih _ _ (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hx))
+        (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hy)))
+      ⟨x % 4, Nat.mod_lt _ (by decide)⟩ ⟨y % 4, Nat.mod_lt _ (by decide)⟩
+    rw [← arithmeticState_succ] at h
+    simpa only [Fin.val_mk, Nat.div_add_mod] using h
 
 /-- The three certified ways index zero occurs in a canonical child block. -/
 theorem supertileIndexGrid_zero_cases
@@ -732,8 +659,6 @@ theorem supertileIndexGrid_zero_cases
       (x / 4) % 2 = 1 ∧ (y / 4) % 2 = 1) ∨
     (x % 4 = 2 ∧ y % 4 = 2 ∧
       (x / 4) % 2 = 0 ∧ (y / 4) % 2 = 0) := by
-  have hx' : x / 4 < 4 ^ level := by rw [pow_succ] at hx; omega
-  have hy' : y / 4 < 4 ^ level := by rw [pow_succ] at hy; omega
   let i : Fin 4 := ⟨x % 4, Nat.mod_lt _ (by decide)⟩
   let j : Fin 4 := ⟨y % 4, Nat.mod_lt _ (by decide)⟩
   have eqn : (arithmeticState level (x / 4) (y / 4)).refine i j =
@@ -741,8 +666,10 @@ theorem supertileIndexGrid_zero_cases
     simp only [← arithmeticState_succ, i, j, Nat.div_add_mod]
   simpa only [arithmeticState, supertileIndexGrid, Fin.ext_iff, i, j, Fin.val_zero, Fin.val_one,
     Fin.val_two] using
-    BorderState.corner_transition (arithmeticState_admissible level _ _ hx' hy') i j
-      (eqn ▸ indexZero)
+    BorderState.corner_transition
+      (arithmeticState_admissible level _ _ (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hx))
+        (Nat.div_lt_of_lt_mul (by rwa [pow_succ'] at hy)))
+      i j (eqn ▸ indexZero)
 
 private theorem interiors_seed_eq_selectedBorder
     (level x y : ℕ) (hx : x < side level) (hy : y < side level) :

@@ -68,22 +68,18 @@ private structure CompatibleOn (grid : Nat → Nat → Node) (width height : Nat
 private theorem CompatibleOn.refine {grid : Nat → Nat → Node} {width height : Nat}
     (compatible : CompatibleOn grid width height) :
     CompatibleOn (refineNodeGrid grid) (4 * width) (4 * height) := by
-  constructor
-  · intro x y hx hy
-    by_cases hboundary : x % 4 = 3
-    · simpa [refineNodeGrid, childPosition, blockPosition, hboundary,
-        show (x + 1) / 4 = x / 4 + 1 by omega, show (x + 1) % 4 = 0 by omega] using
-        children_hCompatible_boundary (compatible.hmatch (x / 4) (y / 4) (by omega) (by omega))
-          ⟨y % 4, by omega⟩
+  refine ⟨fun x y hx hy => ?_, fun x y hx hy => ?_⟩
+  · by_cases h : x % 4 = 3
+    · simpa [refineNodeGrid, childPosition, blockPosition, h, show (x + 1) / 4 = x / 4 + 1 by omega,
+        show (x + 1) % 4 = 0 by omega] using children_hCompatible_boundary
+        (compatible.hmatch (x / 4) (y / 4) (by omega) (by omega)) ⟨y % 4, by omega⟩
     · simpa [refineNodeGrid, childPosition, blockPosition, show (x + 1) / 4 = x / 4 by omega,
         show (x + 1) % 4 = x % 4 + 1 by omega] using
         children_hCompatible_within (grid (x / 4) (y / 4)) ⟨x % 4, by omega⟩ ⟨y % 4, by omega⟩
-  · intro x y hx hy
-    by_cases hboundary : y % 4 = 3
-    · simpa [refineNodeGrid, childPosition, blockPosition, hboundary,
-        show (y + 1) / 4 = y / 4 + 1 by omega, show (y + 1) % 4 = 0 by omega] using
-        children_vCompatible_boundary (compatible.vmatch (x / 4) (y / 4) (by omega) (by omega))
-          ⟨x % 4, by omega⟩
+  · by_cases h : y % 4 = 3
+    · simpa [refineNodeGrid, childPosition, blockPosition, h, show (y + 1) / 4 = y / 4 + 1 by omega,
+        show (y + 1) % 4 = 0 by omega] using children_vCompatible_boundary
+        (compatible.vmatch (x / 4) (y / 4) (by omega) (by omega)) ⟨x % 4, by omega⟩
     · simpa [refineNodeGrid, childPosition, blockPosition, show (y + 1) / 4 = y / 4 by omega,
         show (y + 1) % 4 = y % 4 + 1 by omega] using
         children_vCompatible_within (grid (x / 4) (y / 4)) ⟨x % 4, by omega⟩ ⟨y % 4, by omega⟩
@@ -111,7 +107,8 @@ theorem supertileIndexGrid_eq_iterateRefine (level : ℕ) (root : Node) :
   | zero => rfl
   | succ level ih =>
       have hxy : (childPosition x y).val % 4 = x % 4 ∧ (childPosition x y).val / 4 = y % 4 := by
-        simp only [childPosition, blockPosition]; omega
+        dsimp only [childPosition, blockPosition]
+        omega
       rw [Nat.mul_succ, Nat.add_comm _ 2, ← iterateRefine_add, iterateRefine_two_local]
       change ((supertileNodeGrid level root (x / 4) (y / 4)).child
         (childPosition x y)).parent = _
@@ -141,7 +138,9 @@ theorem supertileShadeGrid_sparse (level : ℕ) (root : Node) (x y : ℕ) :
     supertileShadeGrid (level + 1) root (sparseCoordinate x) (sparseCoordinate y) =
       supertileShadeGrid level root x y := by
   have coords (z : ℕ) : sparseCoordinate z / 2 = 4 * (z / 2) ∧
-      sparseCoordinate z % 2 = z % 2 := by dsimp only [sparseCoordinate]; omega
+      sparseCoordinate z % 2 = z % 2 := by
+    dsimp only [sparseCoordinate]
+    omega
   have position : childPosition (4 * (x / 2)) (4 * (y / 2)) = 0 :=
     Fin.ext (by simp [childPosition, blockPosition])
   simp only [supertileShadeGrid, (coords x).1, (coords y).1, (coords x).2, (coords y).2,
@@ -186,34 +185,26 @@ theorem supertile_validShadeRectangle (level : Nat) (root : Node) :
     ShadeValidOn
       (supertileIndexGrid level root) (supertileShadeGrid level root)
       (2 * 4 ^ level) (2 * 4 ^ level) := by
-  refine ⟨fun x y hx hy => ?_, fun x y hx hy => ?_, fun x y hx hy => ?_⟩
+  refine ⟨fun x y _ _ => ?_, fun x y hx hy => ?_, fun x y hx hy => ?_⟩
   · simpa [supertileIndexGrid, supertileShadeGrid, quadrantAt, Nat.mod_mod] using
       (supertileNodeGrid level root (x / 2) (y / 2)).block_allowed
-        ⟨x % 2, Nat.mod_lt _ (by decide)⟩ ⟨y % 2, Nat.mod_lt _ (by decide)⟩
+        ⟨x % 2, Nat.mod_lt _ Nat.two_pos⟩ ⟨y % 2, Nat.mod_lt _ Nat.two_pos⟩
   · refine adjacent_pairs (fun a b : ShadeState => a.east = b.west)
       (fun i r => (supertileNodeGrid level root i (y / 2)).block.at r (y % 2))
-      (n := 4 ^ level) ?_ ?_ hx
-    · intro i _
-      rcases Nat.mod_two_eq_zero_or_one y with hy | hy <;>
-        simp [ShadeBlock.at, hy, (supertileNodeGrid level root i (y / 2)).block_internal]
-    · intro i hi
-      have blockMatch := ((supertileNodeGrid_compatible level root).hmatch
-        i (y / 2) hi (by omega)).2
-      simp only [ShadeBlock.hMatches, ShadeBlock.at, Bool.and_eq_true, decide_eq_true_eq,
-        one_ne_zero, ↓reduceIte] at blockMatch
-      rcases Nat.mod_two_eq_zero_or_one y with hy | hy <;> simp [ShadeBlock.at, hy, blockMatch]
+      (n := 4 ^ level) (fun i _ => ?_) (fun i hi => ?_) hx
+    · rcases Nat.mod_two_eq_zero_or_one y with h | h <;>
+        simp [ShadeBlock.at, h, (supertileNodeGrid level root i (y / 2)).block_internal]
+    · have hm := ((supertileNodeGrid_compatible level root).hmatch i (y / 2) hi (by omega)).2
+      rcases Nat.mod_two_eq_zero_or_one y with h | h <;>
+        simp_all [ShadeBlock.hMatches, ShadeBlock.at]
   · refine adjacent_pairs (fun a b : ShadeState => a.north = b.south)
       (fun i r => (supertileNodeGrid level root (x / 2) i).block.at (x % 2) r)
-      (n := 4 ^ level) ?_ ?_ hy
-    · intro i _
-      rcases Nat.mod_two_eq_zero_or_one x with hx | hx <;>
-        simp [ShadeBlock.at, hx, (supertileNodeGrid level root (x / 2) i).block_internal]
-    · intro i hi
-      have blockMatch := ((supertileNodeGrid_compatible level root).vmatch
-        (x / 2) i (by omega) hi).2
-      simp only [ShadeBlock.vMatches, ShadeBlock.at, Bool.and_eq_true, decide_eq_true_eq,
-        one_ne_zero, ↓reduceIte] at blockMatch
-      rcases Nat.mod_two_eq_zero_or_one x with hx | hx <;> simp [ShadeBlock.at, hx, blockMatch]
+      (n := 4 ^ level) (fun i _ => ?_) (fun i hi => ?_) hy
+    · rcases Nat.mod_two_eq_zero_or_one x with h | h <;>
+        simp [ShadeBlock.at, h, (supertileNodeGrid level root (x / 2) i).block_internal]
+    · have hm := ((supertileNodeGrid_compatible level root).vmatch (x / 2) i (by omega) hi).2
+      rcases Nat.mod_two_eq_zero_or_one x with h | h <;>
+        simp_all [ShadeBlock.vMatches, ShadeBlock.at]
 
 /-- Orientation of the last selected border strictly before an edge. -/
 @[expose] def previousInterior (interior : ℕ → Option Bool) : ℕ → Option Bool
@@ -251,19 +242,18 @@ theorem nextInterior_eq_of_no_opposite_before
   induction distance : border - position generalizing position with
   | zero =>
       obtain rfl : position = border := by omega
-      obtain ⟨fuel, hfuel⟩ : ∃ f, length - position = f + 1 := ⟨length - position - 1, by omega⟩
-      simp [hfuel, nextInterior, selected]
+      rw [show length - position = length - position - 1 + 1 by omega]
+      simp [nextInterior, selected]
   | succ distance ih =>
-      have fuelEq : length - position = length - (position + 1) + 1 := by omega
-      rw [fuelEq]
+      rw [show length - position = length - (position + 1) + 1 by omega]
       cases current : interior position with
       | none =>
-          simp only [nextInterior, current, Option.orElse_none]
-          apply ih (position := position + 1) <;>
-            first | omega | exact fun candidate lower => noOpposite candidate (by omega)
-      | some currentOrientation =>
+          simpa only [nextInterior, current, Option.orElse_none] using
+            ih (position := position + 1) (fun c lo => noOpposite c (by omega))
+              (by omega) (by omega)
+      | some o =>
           have := noOpposite position le_rfl (by omega)
-          cases orientation <;> cases currentOrientation <;> simp [nextInterior, current] at this ⊢
+          cases orientation <;> cases o <;> simp [nextInterior, current] at this ⊢
 
 /-- A successful suffix scan witnesses an actual selected border in the scanned interval. -/
 theorem exists_interior_of_nextInterior_eq_some
@@ -276,10 +266,9 @@ theorem exists_interior_of_nextInterior_eq_some
   | succ fuel ih =>
       cases current : interior position with
       | none =>
-          simp only [nextInterior, current, Option.orElse_none] at next
-          obtain ⟨candidate, lower, upper, selected⟩ := ih next
-          exact ⟨candidate, by omega, by omega, selected⟩
-      | some currentOrientation =>
+          obtain ⟨c, lo, hi, sel⟩ := ih (by simpa [nextInterior, current] using next)
+          exact ⟨c, by omega, by omega, sel⟩
+      | some o =>
           simp only [nextInterior, current, Option.orElse_some, Option.some.injEq] at next
           exact ⟨position, le_rfl, by omega, next ▸ current⟩
 
@@ -368,70 +357,57 @@ theorem interior_eq_none_of_adjacent_clear
     south := intervalEdge (fun y => columnInterior level root x y) (side level) y
     north := intervalEdge (fun y => columnInterior level root x y) (side level) (y + 1) }
 
-private theorem site_allowed (level : ℕ) (root : Node) (x y : ℕ)
-    (hx : x < side level) (hy : y < side level) :
-    signalsAllowed (site level root x y).quarter (site level root x y).shade
-      (site level root x y).signal = true := by
-  have hh := intervalEdge_allowed (fun x => rowInterior level root x y) (side level) x hx
-  have hv := intervalEdge_allowed (fun y => columnInterior level root x y) (side level) y hy
-  simpa [signalsAllowed, SignalState.horizontalAllowed, SignalState.verticalAllowed,
-    site, rowInterior, columnInterior, Node.rowInterior, Node.columnInterior,
-    supertileIndexGrid, supertileShadeGrid, quadrantAt, Nat.mod_mod] using
-    Bool.and_eq_true_iff.mpr ⟨hh, hv⟩
-
 private theorem quarter_hmatch (level : ℕ) (root : Node) (x y : ℕ)
     (hx : x + 1 < side level) (hy : y < side level) :
     (quarterTile (site level root x y).quarter).right =
       (quarterTile (site level root (x + 1) y).quarter).left := by
-  let block (i r : ℕ) : QuarterIndex :=
-    ⟨(supertileNodeGrid level root i (y / 2)).parent, quadrantAt r y⟩
-  have within (i : ℕ) (_ : i < 4 ^ level) :
-      (quarterTile (block i 0)).right = (quarterTile (block i 1)).left := by
-    rcases Nat.mod_two_eq_zero_or_one y with hybit | hybit <;>
-      simp [block, quarterTile, quadrantAt, Quadrant.ofBits,
-        subdivideTileAt_horizontal_iff, hybit]
-  have between (i : ℕ) (hi : i + 1 < 4 ^ level) :
-      (quarterTile (block i 1)).right = (quarterTile (block (i + 1) 0)).left := by
-    have matched := ((supertileNodeGrid_compatible level root).hmatch
-      i (y / 2) hi (by dsimp only [side] at hy; omega)).1
-    rcases Nat.mod_two_eq_zero_or_one y with hybit | hybit <;>
-      simpa [block, quarterTile, quadrantAt, Quadrant.ofBits,
-        subdivideTileAt_horizontal_iff, hybit] using matched
-  simpa only [block, site, supertileIndexGrid, quadrantAt, Nat.mod_mod] using
+  simpa only [site, supertileIndexGrid, quadrantAt, Nat.mod_mod] using
     adjacent_pairs (fun a b : QuarterIndex => (quarterTile a).right = (quarterTile b).left)
-      block within between (x := x) (by dsimp only [side] at hx; exact hx)
+      (fun i r => ⟨(supertileNodeGrid level root i (y / 2)).parent, quadrantAt r y⟩)
+      (fun i _ => by
+        rcases Nat.mod_two_eq_zero_or_one y with h | h <;>
+          simp [quarterTile, quadrantAt, Quadrant.ofBits, subdivideTileAt_horizontal_iff, h])
+      (fun i hi => by
+        have hm := ((supertileNodeGrid_compatible level root).hmatch i (y / 2) hi
+          (Nat.div_lt_of_lt_mul hy)).1
+        rcases Nat.mod_two_eq_zero_or_one y with h | h <;>
+          simpa [quarterTile, quadrantAt, Quadrant.ofBits, subdivideTileAt_horizontal_iff, h]
+            using hm)
+      hx
 
 private theorem quarter_vmatch (level : ℕ) (root : Node) (x y : ℕ)
     (hx : x < side level) (hy : y + 1 < side level) :
     (quarterTile (site level root x y).quarter).top =
       (quarterTile (site level root x (y + 1)).quarter).bottom := by
-  let block (i r : ℕ) : QuarterIndex :=
-    ⟨(supertileNodeGrid level root (x / 2) i).parent, quadrantAt x r⟩
-  have within (i : ℕ) (_ : i < 4 ^ level) :
-      (quarterTile (block i 0)).top = (quarterTile (block i 1)).bottom := by
-    rcases Nat.mod_two_eq_zero_or_one x with hxbit | hxbit <;>
-      simp [block, quarterTile, quadrantAt, Quadrant.ofBits,
-        subdivideTileAt_vertical_iff, hxbit]
-  have between (i : ℕ) (hi : i + 1 < 4 ^ level) :
-      (quarterTile (block i 1)).top = (quarterTile (block (i + 1) 0)).bottom := by
-    have matched := ((supertileNodeGrid_compatible level root).vmatch
-      (x / 2) i (by dsimp only [side] at hx; omega) hi).1
-    rcases Nat.mod_two_eq_zero_or_one x with hxbit | hxbit <;>
-      simpa [block, quarterTile, quadrantAt, Quadrant.ofBits,
-        subdivideTileAt_vertical_iff, hxbit] using matched
-  simpa only [block, site, supertileIndexGrid, quadrantAt, Nat.mod_mod] using
+  simpa only [site, supertileIndexGrid, quadrantAt, Nat.mod_mod] using
     adjacent_pairs (fun a b : QuarterIndex => (quarterTile a).top = (quarterTile b).bottom)
-      block within between (x := y) (by dsimp only [side] at hy; exact hy)
+      (fun i r => ⟨(supertileNodeGrid level root (x / 2) i).parent, quadrantAt x r⟩)
+      (fun i _ => by
+        rcases Nat.mod_two_eq_zero_or_one x with h | h <;>
+          simp [quarterTile, quadrantAt, Quadrant.ofBits, subdivideTileAt_vertical_iff, h])
+      (fun i hi => by
+        have hm := ((supertileNodeGrid_compatible level root).vmatch (x / 2) i
+          (Nat.div_lt_of_lt_mul hx) hi).1
+        rcases Nat.mod_two_eq_zero_or_one x with h | h <;>
+          simpa [quarterTile, quadrantAt, Quadrant.ofBits, subdivideTileAt_vertical_iff, h]
+            using hm)
+      hy
 
 /-- A canonical three-layer patch of the concrete scaffold, with matching edges and local
 shade/signal allowance proved from the closed decorated substitution. -/
 @[expose] def canonicalPatch (level : ℕ) (root : Node) :
     Rectangle scaffold.tiles (side level) (side level) where
   tile i j := ShadedSite.tile (site level root i.val j.val)
-  mem i j := by
-    exact ShadedSite.tile_mem _
-      ((supertile_validShadeRectangle level root).allowed i.val j.val i.isLt j.isLt)
-      (site_allowed level root i.val j.val i.isLt j.isLt)
+  mem i j := ShadedSite.tile_mem _
+    ((supertile_validShadeRectangle level root).allowed i.val j.val i.isLt j.isLt)
+    (by
+      simpa [signalsAllowed, SignalState.horizontalAllowed, SignalState.verticalAllowed, site,
+        rowInterior, columnInterior, Node.rowInterior, Node.columnInterior, supertileIndexGrid,
+        supertileShadeGrid, quadrantAt, Nat.mod_mod] using
+        Bool.and_eq_true_iff.mpr
+          ⟨intervalEdge_allowed (fun x => rowInterior level root x j.val) (side level) i.val i.isLt,
+           intervalEdge_allowed (fun y => columnInterior level root i.val y) (side level) j.val
+             j.isLt⟩)
   horizontal i j hi := by
     exact (ShadedSite.horizontal_iff _ _).mpr
       ⟨quarter_hmatch level root i.val j.val hi j.isLt,
@@ -445,7 +421,8 @@ shade/signal allowance proved from the closed decorated substitution. -/
 theorem lt_side (level : ℕ) : level < side level := by
   have := Nat.lt_two_pow_self (n := level)
   have := Nat.pow_le_pow_left (n := 2) (m := 4) (by decide) level
-  dsimp only [side]; omega
+  unfold side
+  omega
 
 /-- The concrete decorated Robinson scaffold has a plane tiling, by compactness of its
 canonical finite squares. This proves scaffold nonemptiness, not payload realization. -/

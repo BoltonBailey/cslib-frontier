@@ -263,40 +263,32 @@ theorem existsUnique_centerParent (N : Neighborhood) :
     ∃! p : Index,
       childBlock p 0 0 = N.cell 1 1 ∧ childBlock p 1 0 = N.cell 2 1 ∧
       childBlock p 0 1 = N.cell 1 2 ∧ childBlock p 1 1 = N.cell 2 2 := by
-  have hleft (i : Fin 3) (j : Fin 4) :
-      N.cell i.succ j ∈ leftTiles (tile (components (N.cell i.castSucc j))).right := by
-    rw [N.horizontal i j]; exact (edgeCert_at _).1
-  have hright (i : Fin 3) (j : Fin 4) :
-      N.cell i.castSucc j ∈ rightTiles (tile (components (N.cell i.succ j))).left := by
-    rw [← N.horizontal i j]; exact (edgeCert_at _).2.1
-  have hbot (i : Fin 4) (j : Fin 3) :
-      N.cell i j.succ ∈ bottomTiles (tile (components (N.cell i j.castSucc))).top := by
-    rw [N.vertical i j]; exact (edgeCert_at _).2.2.1
-  have htop (i : Fin 4) (j : Fin 3) :
-      N.cell i j.castSucc ∈ topTiles (tile (components (N.cell i j.succ))).bottom := by
-    rw [← N.vertical i j]; exact (edgeCert_at _).2.2.2.1
+  have hleft (i : Fin 3) (j : Fin 4) := N.horizontal i j ▸ (edgeCert_at (N.cell i.succ j)).1
+  have hright (i : Fin 3) (j : Fin 4) :=
+    (N.horizontal i j).symm ▸ (edgeCert_at (N.cell i.castSucc j)).2.1
+  have hbot (i : Fin 4) (j : Fin 3) := N.vertical i j ▸ (edgeCert_at (N.cell i j.succ)).2.2.1
+  have htop (i : Fin 4) (j : Fin 3) :=
+    (N.vertical i j).symm ▸ (edgeCert_at (N.cell i j.castSucc)).2.2.2.1
   have hsouth : hasSouth2 (tile (components (N.cell 1 1))).bottom
-      (tile (components (N.cell 2 1))).bottom = true := by
-    simp only [hasSouth2, List.any_eq_true, List.contains_iff_mem]
-    exact ⟨N.cell 1 0, htop 1 0, N.cell 2 0, htop 2 0, hleft 1 0⟩
+      (tile (components (N.cell 2 1))).bottom = true :=
+    List.any_eq_true.mpr ⟨_, htop 1 0, List.any_eq_true.mpr ⟨_, htop 2 0,
+      List.contains_iff_mem.mpr (hleft 1 0)⟩⟩
   have hwest : hasWest2 (tile (components (N.cell 1 1))).left
-      (tile (components (N.cell 1 2))).left = true := by
-    simp only [hasWest2, List.any_eq_true, List.contains_iff_mem]
-    exact ⟨N.cell 0 1, hright 0 1, N.cell 0 2, hright 0 2, hbot 0 1⟩
+      (tile (components (N.cell 1 2))).left = true :=
+    List.any_eq_true.mpr ⟨_, hright 0 1, List.any_eq_true.mpr ⟨_, hright 0 2,
+      List.contains_iff_mem.mpr (hbot 0 1)⟩⟩
   have h1 := List.all_eq_true.mp check2x2_ok (N.cell 1 1) (List.mem_finRange _)
   dsimp only at h1
   rw [N.phase] at h1
-  have h2 := List.all_eq_true.mp h1 (N.cell 1 2) (hbot 1 1)
-  have h3 := List.all_eq_true.mp h2 (N.cell 2 1, tile (components (N.cell 2 1)))
-    (List.mem_map_of_mem (hleft 1 1))
-  have h4 := List.all_eq_true.mp h3 (N.cell 2 2) (hleft 1 2)
+  have h4 := List.all_eq_true.mp
+    (List.all_eq_true.mp (List.all_eq_true.mp h1 (N.cell 1 2) (hbot 1 1))
+      (N.cell 2 1, tile (components (N.cell 2 1))) (List.mem_map_of_mem (hleft 1 1)))
+    (N.cell 2 2) (hleft 1 2)
   have hmem : (bottomTiles (tile (components (N.cell 2 1))).top).contains (N.cell 2 2) = true :=
     List.contains_iff_mem.mpr (hbot 2 1)
-  simp only [hmem, ↓reduceIte, hsouth, hwest, Bool.and_self, Bool.not_true, Bool.or_false,
-    Bool.and_eq_true, beq_iff_eq] at h4
-  obtain ⟨⟨⟨hc00, hc10⟩, hc01⟩, hc11⟩ := h4
-  refine ⟨parentOf (N.cell 1 1) (N.cell 2 2), ⟨hc00, hc10, hc01, hc11⟩, ?_⟩
-  rintro q ⟨hq00, _, _, hq11⟩
-  rw [← (edgeCert_at q).2.2.2.2, hq00, hq11]
+  simp only [hmem, ↓reduceIte, hsouth, hwest, Bool.and_self,
+    Bool.not_true, Bool.or_false, Bool.and_eq_true, beq_iff_eq, and_assoc] at h4
+  exact ⟨parentOf (N.cell 1 1) (N.cell 2 2), h4,
+    fun q ⟨hq00, _, _, hq11⟩ => hq00 ▸ hq11 ▸ (edgeCert_at q).2.2.2.2.symm⟩
 
 end Cslib.WangTile.Robinson

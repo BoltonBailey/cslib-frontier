@@ -57,9 +57,9 @@ private theorem flow_clear_between
     · exact (left_rule h).elim
     · exact (right_rule ((value_between id after before (hleft.trans hright)
         (fun x _ _ => matching x) transmit).symm.trans h)).elim
-  have at_position := (value_between id after before hleft (fun x _ _ => matching x)
+  have hpos := (value_between id after before hleft (fun x _ _ => matching x)
     fun x hl hx => transmit x hl (hx.trans hright)).symm.trans first
-  exact ⟨at_position, (transmit position hleft hright).symm.trans at_position⟩
+  exact ⟨hpos, (transmit position hleft hright).symm.trans hpos⟩
 
 private theorem flow_blocked_of_boundary
     {δ : Type*} (selected : ℕ → Option δ) (coding : Option δ → Option Bool)
@@ -78,24 +78,22 @@ private theorem flow_blocked_of_boundary
         ∀ x, bound < x → x < position → selected x = none)) :
     ¬ (before position = .none ∧ after position = .none) := by
   intro clear
-  have step_eq {lo hi : ℕ} (hle : lo < hi)
-      (between : ∀ x, lo < x → x < hi → selected x = none) : after lo = before hi :=
-    value_between (fun x => x) after before hle (fun x _ _ => matching x)
-      fun x hl hr => flow_transmits (by simpa only [between x hl hr, coding_none] using allowed x)
-  rcases boundary with here | ⟨bound, hbound, _, selected_bound, between⟩ |
-      ⟨bound, _, hbound, selected_bound, between⟩
-  · have local_rule := allowed position
+  have step_eq {lo hi : ℕ} (hle : lo < hi) (bet : ∀ x, lo < x → x < hi → selected x = none) :=
+    value_between id after before hle (fun x _ _ => matching x) fun x hl hr =>
+      flow_transmits (by simpa only [id_eq, bet x hl hr, coding_none] using allowed x)
+  rcases boundary with here | ⟨bound, hbound, _, hsel, bet⟩ | ⟨bound, _, hbound, hsel, bet⟩
+  · have hr := allowed position
     rcases h : coding (selected position) with _ | (_ | _)
     · rcases hs : selected position with _ | d
       · exact here hs
       · exact coding_live d (hs ▸ h)
-    all_goals simp [h, flowAllowed, clear.1, clear.2] at local_rule
-  · have local_rule := allowed bound
-    simp only [selected_bound, coding_positive, flowAllowed, decide_eq_true_eq] at local_rule
-    exact local_rule.1 ((step_eq hbound between).symm.trans clear.2)
-  · have local_rule := allowed bound
-    simp only [selected_bound, coding_negative, flowAllowed, decide_eq_true_eq] at local_rule
-    exact local_rule.1 ((step_eq hbound between).trans clear.1)
+    all_goals simp [h, flowAllowed, clear.1, clear.2] at hr
+  · have hr := allowed bound
+    simp only [hsel, coding_positive, flowAllowed, decide_eq_true_eq] at hr
+    exact hr.1 ((step_eq hbound bet).symm.trans clear.2)
+  · have hr := allowed bound
+    simp only [hsel, coding_negative, flowAllowed, decide_eq_true_eq] at hr
+    exact hr.1 ((step_eq hbound bet).trans clear.1)
 
 private theorem selected_horizontal_of_lane
     (component : Thick) (quadrant : Quadrant) (shade : ShadeState) (positive : Bool)
@@ -153,16 +151,15 @@ private theorem CycleShade.horizontal_selected
       (quadrantAt x (if positive then quarterSouth south else quarterNorth north))
       (shadeGrid x (if positive then quarterSouth south else quarterNorth north)) =
       some (if positive then .north else .south) := by
-  have hw' : west < x / 2 := by simp only [quarterWest] at hw; omega
-  have he' : x / 2 < east := by simp only [quarterEast] at he; omega
+  have hw' : 2 * west + 1 < x := hw
+  have he' : x < 2 * east := he
   cases positive
   · exact selected_horizontal_of_lane _ _ _ false
-      (by simpa [componentAt, quarterNorth, show 2 * north / 2 = north by omega] using
-        cycle.northLane (x / 2) hw' he')
+      (by simpa [componentAt, quarterNorth] using cycle.northLane (x / 2) (by omega) (by omega))
       (quadrantAt_quarterNorth_yBit x north) (shaded.north_at cycle valid.shadeValid hw he).1
   · exact selected_horizontal_of_lane _ _ _ true
       (by simpa [componentAt, quarterSouth, show (2 * south + 1) / 2 = south by omega] using
-        cycle.southLane (x / 2) hw' he')
+        cycle.southLane (x / 2) (by omega) (by omega))
       (quadrantAt_quarterSouth_yBit x south) (shaded.south_at cycle valid.shadeValid hw he).1
 
 private theorem CycleShade.vertical_selected
@@ -175,16 +172,15 @@ private theorem CycleShade.vertical_selected
       (quadrantAt (if positive then quarterWest west else quarterEast east) y)
       (shadeGrid (if positive then quarterWest west else quarterEast east) y) =
       some (if positive then .east else .west) := by
-  have hs' : south < y / 2 := by simp only [quarterSouth] at hs; omega
-  have hn' : y / 2 < north := by simp only [quarterNorth] at hn; omega
+  have hs' : 2 * south + 1 < y := hs
+  have hn' : y < 2 * north := hn
   cases positive
   · exact selected_vertical_of_lane _ _ _ false
-      (by simpa [componentAt, quarterEast, show 2 * east / 2 = east by omega] using
-        cycle.eastLane (y / 2) hs' hn')
+      (by simpa [componentAt, quarterEast] using cycle.eastLane (y / 2) (by omega) (by omega))
       (quadrantAt_quarterEast_xBit east y) (shaded.east_at cycle valid.shadeValid hs hn).1
   · exact selected_vertical_of_lane _ _ _ true
       (by simpa [componentAt, quarterWest, show (2 * west + 1) / 2 = west by omega] using
-        cycle.westLane (y / 2) hs' hn')
+        cycle.westLane (y / 2) (by omega) (by omega))
       (quadrantAt_quarterWest_xBit west y) (shaded.west_at cycle valid.shadeValid hs hn).1
 
 /-- Both horizontal signal edges vanish at each strict interior point of a free board row. -/
@@ -196,10 +192,8 @@ private theorem CycleShade.clear_at_free_row
     (free : IsFreeRow indexGrid shadeGrid west east y)
     (hw : quarterWest west < x) (he : x < quarterEast east) :
     (signalGrid x y).west = .none ∧ (signalGrid x y).east = .none := by
-  have hend (b : Bool) := by
-    have h := valid.horizontal_allowed (if b then quarterWest west else quarterEast east) y
-    rw [shaded.vertical_selected cycle valid b hs hn] at h
-    exact h
+  have hend (b : Bool) := shaded.vertical_selected cycle valid b hs hn ▸
+    valid.horizontal_allowed (if b then quarterWest west else quarterEast east) y
   exact flow_clear_between (fun x => (signalGrid x y).west)
     (fun x => (signalGrid x y).east) hw he (fun x => valid.horizontal x y)
     (fun x hxw hxe => flow_transmits (by
@@ -216,10 +210,8 @@ private theorem CycleShade.clear_at_free_column
     (free : IsFreeColumn indexGrid shadeGrid south north x)
     (hs : quarterSouth south < y) (hn : y < quarterNorth north) :
     (signalGrid x y).south = .none ∧ (signalGrid x y).north = .none := by
-  have hend (b : Bool) := by
-    have h := valid.vertical_allowed x (if b then quarterSouth south else quarterNorth north)
-    rw [shaded.horizontal_selected cycle valid b hw he] at h
-    exact h
+  have hend (b : Bool) := shaded.horizontal_selected cycle valid b hw he ▸
+    valid.vertical_allowed x (if b then quarterSouth south else quarterNorth north)
   exact flow_clear_between (fun y => (signalGrid x y).south)
     (fun y => (signalGrid x y).north) hs hn (fun y => valid.vertical x y)
     (fun y hys hyn => flow_transmits (by
@@ -318,12 +310,13 @@ def MarkedFreeGrid.routedGrid
       (grid.freeRow j) (grid.freeColumn i)
   { column := fun i => ox + grid.column i
     row := fun j => oy + grid.row j
-    column_strictMono := fun _ _ hij => by
-      dsimp only; exact Int.add_lt_add_left (Int.ofNat_lt.mpr (grid.column_strictMono hij)) ox
-    row_strictMono := fun _ _ hij => by
-      dsimp only; exact Int.add_lt_add_left (Int.ofNat_lt.mpr (grid.row_strictMono hij)) oy
+    column_strictMono := fun _ _ hij =>
+      Int.add_lt_add_left (Int.ofNat_lt.mpr (grid.column_strictMono hij)) ox
+    row_strictMono := fun _ _ hij =>
+      Int.add_lt_add_left (Int.ofNat_lt.mpr (grid.row_strictMono hij)) oy
     crossing := fun i j => by
-      simp only [role]; exact (ShadedSite.crossing_iff _).2 (crossing_clear i j)
+      rw [role]
+      exact (ShadedSite.crossing_iff _).2 (crossing_clear i j)
     corner := by
       rw [role]
       exact (ShadedSite.corner_iff _).2
@@ -331,31 +324,27 @@ def MarkedFreeGrid.routedGrid
     horizontal := by
       intro i j x hl hr
       let k := (x - ox).toNat
-      have hx : ox + k = x := by dsimp only [k]; omega
-      have left : grid.column i.castSucc < k := by dsimp only [k]; omega
-      have right : k < grid.column i.succ := by dsimp only [k]; omega
-      have hw := (grid.column_west i.castSucc).trans left
-      have he := right.trans (grid.column_east i.succ)
+      have hx : ox + k = x := by omega
+      have hw := (grid.column_west i.castSucc).trans (show grid.column i.castSucc < k by omega)
+      have he := (show k < grid.column i.succ by omega).trans (grid.column_east i.succ)
       change scaffold.role (P.tile x (oy + grid.row j)) = .horizontal
       rw [← hx, role]
       exact (ShadedSite.horizontal_iff_role _).2
         ⟨CycleShade.clear_at_free_row shaded cycle valid
            (grid.row_south j) (grid.row_north j) (grid.freeRow j) hw he,
          obstruction.verticalBlocked hw he (grid.row_south j) (grid.row_north j)
-           (grid.freeRow j) (grid.noFreeColumnBetween i k left right)⟩
+           (grid.freeRow j) (grid.noFreeColumnBetween i k (by omega) (by omega))⟩
     vertical := by
       intro i j y hl hr
       let k := (y - oy).toNat
-      have hy : oy + k = y := by dsimp only [k]; omega
-      have lower : grid.row j.castSucc < k := by dsimp only [k]; omega
-      have upper : k < grid.row j.succ := by dsimp only [k]; omega
-      have hs := (grid.row_south j.castSucc).trans lower
-      have hn := upper.trans (grid.row_north j.succ)
+      have hy : oy + k = y := by omega
+      have hs := (grid.row_south j.castSucc).trans (show grid.row j.castSucc < k by omega)
+      have hn := (show k < grid.row j.succ by omega).trans (grid.row_north j.succ)
       change scaffold.role (P.tile (ox + grid.column i) y) = .vertical
       rw [← hy, role]
       exact (ShadedSite.vertical_iff_role _).2
         ⟨obstruction.horizontalBlocked (grid.column_west i) (grid.column_east i)
-           hs hn (grid.freeColumn i) (grid.noFreeRowBetween j k lower upper),
+           hs hn (grid.freeColumn i) (grid.noFreeRowBetween j k (by omega) (by omega)),
          CycleShade.clear_at_free_column shaded cycle valid
            (grid.column_west i) (grid.column_east i) (grid.freeColumn i) hs hn⟩ }
 
