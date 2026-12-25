@@ -24,21 +24,29 @@ definitions of what a strategy can use:
 * `ConditionalNetwork.dynamicallyConsistentStrict`: an observation can only be used later
   (`LabeledCSTN.IsDynamicallyConsistent`). This is the definition of
   [CairoRizzi2016, Definitions 7-13][CairoRizzi2016], for networks with integer bounds and without
-  labels on time-points. The source also allows real bounds and labels on time-points, but its
-  reduction uses neither.
+  labels on time-points. The source also allows real bounds.
 * `ConditionalNetwork.dynamicallyConsistent`: an observation can be used at the time at which it is
   made (`CSTN.IsDynamicallyConsistent`). Here the time-point `zero` is at time `0`, no time is
   negative, and all times are at most some horizon.
 
-`ConditionalTemporalNetwork.Hardness` proves that both are `PSPACE`-hard, and
-`ConditionalTemporalNetwork.Membership` that they are `PSPACE`-complete, the first for times in an
-ordered field or integers.
+In the source time-points can have labels too, and are only executed in the scenarios that satisfy
+them. `PointLabeledNetwork` has such labels, and `PointLabeledNetwork.dynamicallyConsistentStrict`
+is the first problem for these networks. The source requires that the label of a constraint
+implies the labels of its time-points (Definition 8). Here this is not required, and a constraint
+only has to hold if both of its time-points are executed.
+
+`ConditionalTemporalNetwork.Membership` proves that all three problems are `PSPACE`-complete, those
+with observations that can only be used later for times in an ordered field or integers.
+`ConditionalTemporalNetwork.Hardness` has the hardness proof for the two problems without labels on
+time-points.
 
 Bounds are integers in binary, and times lie in a linearly ordered ring `K`, for example the real
-numbers. A label is a list of literals. The proposition `p` is the one that the `p`-th observation
-reveals, and a literal for any other number is ignored. So is a constraint on a number that is not a
-time-point. A label with a proposition and its negation is never satisfied. Several constraints can
-have the same time-points and the same label.
+numbers. The label of a constraint is a list of literals. The proposition `p` is the one that the
+`p`-th observation reveals, and a literal for any other number is ignored. So is a constraint on a
+number that is not a time-point. A list with a proposition and its negation is never satisfied.
+Several constraints can have the same time-points and the same label. The labels of time-points are
+a table, in which the first entry for a time-point and a proposition counts, and entries for other
+numbers are ignored.
 
 ## Main definitions
 
@@ -48,6 +56,9 @@ have the same time-points and the same label.
   the networks of `Algorithms.TemporalNetworks.Conditional`.
 * `Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict`,
   `Cslib.Complexity.ConditionalNetwork.dynamicallyConsistent`: the decision problems.
+* `Cslib.Complexity.PointLabeledNetwork`,
+  `Cslib.Complexity.PointLabeledNetwork.dynamicallyConsistentStrict`: networks with labels on
+  time-points, and the problem for them.
 
 ## Main results
 
@@ -146,13 +157,14 @@ section Meets
 variable {K : Type*} [Add K] [IntCast K] [LinearOrder K] [AddLeftMono K] {N : ConditionalNetwork}
   {s : Fin N.observations.length → Bool} {t : N.Point → K}
 
-/-- The entries of the matrix hold if and only if the constraints do. -/
-theorem meets_iff : (∀ x y l, CSTN.Sat s l → (t y : WithTop K) ≤ t x + N.con K x y l) ↔
-    ∀ c ∈ N.constraints, ∀ x y : N.Point, x.val = c.source → y.val = c.target →
-      (∀ p b, (p.val, b) ∈ c.label → s p = b) → t y ≤ t x + c.bound := by
+/-- The entries of the matrix for `x` and `y` hold if and only if the constraints do. -/
+theorem meets_at_iff {x y : N.Point} :
+    (∀ l, CSTN.Sat s l → (t y : WithTop K) ≤ t x + N.con K x y l) ↔
+      ∀ c ∈ N.constraints, x.val = c.source → y.val = c.target →
+        (∀ p b, (p.val, b) ∈ c.label → s p = b) → t y ≤ t x + c.bound := by
   constructor
-  · intro h c hc x y hx hy hs
-    have h1 := h x y (fun p => if (p.val, s p) ∈ c.label then some (s p) else none) (by
+  · intro h c hc hx hy hs
+    have h1 := h (fun p => if (p.val, s p) ∈ c.label then some (s p) else none) (by
       intro p b hb
       simp only [Option.ite_none_right_eq_some, Option.some.injEq] at hb
       exact hb.2)
@@ -164,14 +176,21 @@ theorem meets_iff : (∀ x y l, CSTN.Sat s l → (t y : WithTop K) ≤ t x + N.c
       simp only [Option.ite_none_right_eq_some, Option.some.injEq]
       exact ⟨fun ⟨h, hb⟩ => hb ▸ h, fun h => by have := hs p b h; subst this; exact ⟨h, rfl⟩⟩
     exact_mod_cast h1.trans (add_le_add_right h2 _)
-  · intro h x y l hl
+  · intro h l hl
     cases hm : N.con K x y l with
     | top => simp
     | coe w =>
       obtain ⟨c, hc, rfl⟩ := List.mem_map.mp (List.minimum_mem hm)
       simp only [List.mem_filter, decide_eq_true_eq] at hc
-      exact_mod_cast h c hc.1 x y hc.2.1.symm hc.2.2.1.symm fun p b hb =>
+      exact_mod_cast h c hc.1 hc.2.1.symm hc.2.2.1.symm fun p b hb =>
         hl p b ((hc.2.2.2 p b).mpr hb)
+
+/-- The entries of the matrix hold if and only if the constraints do. -/
+theorem meets_iff : (∀ x y l, CSTN.Sat s l → (t y : WithTop K) ≤ t x + N.con K x y l) ↔
+    ∀ c ∈ N.constraints, ∀ x y : N.Point, x.val = c.source → y.val = c.target →
+      (∀ p b, (p.val, b) ∈ c.label → s p = b) → t y ≤ t x + c.bound := by
+  simp only [meets_at_iff]
+  exact ⟨fun h c hc x y => h x y c hc, fun h x y c hc => h c hc x y⟩
 
 end Meets
 
@@ -304,5 +323,107 @@ private example : reactAtOnce ∉ dynamicallyConsistentStrict ℤ := by
   omega
 
 end ConditionalNetwork
+
+/-! ### Labels on time-points -/
+
+/-- A conditional network in which time-points have labels too. -/
+structure PointLabeledNetwork where
+  /-- The time-points and constraints. -/
+  network : ConditionalNetwork
+  /-- An entry `((x, p), b)` says that `x` is only executed if the proposition `p` has the value
+  `b`. Only the first entry for `x` and `p` counts. -/
+  labels : List ((ℕ × ℕ) × Bool)
+  deriving DecidableEq, Repr
+
+namespace PointLabeledNetwork
+
+/-- The network, and a list of pairs of numbers in binary with a bit. -/
+enc_structure enc : PointLabeledNetwork where
+  network : ConditionalNetwork.enc, labels : (encList (encProd (encProd encNat encNat) encBool))
+
+/-- The network, if an observation can only be used later. -/
+@[expose] def toLabeledCSTN (K : Type*) [IntCast K] [LinearOrder K] (N : PointLabeledNetwork) :
+    LabeledCSTN N.network.Point (Fin N.network.observations.length) K where
+  obs := N.network.obs
+  label x p := N.labels.lookup (x.val, p.val)
+  con := N.network.con K
+
+/-- The networks with a viable dynamic strategy, if an observation can only be used later. Every
+proposition has its own observation. -/
+@[expose] def dynamicallyConsistentStrict (K : Type*) [Ring K] [LinearOrder K] :
+    Set PointLabeledNetwork :=
+  {N | N.network.observations.Nodup ∧ (N.toLabeledCSTN K).IsDynamicallyConsistent}
+
+/-! ### Examples -/
+
+/-- With this entry `2` is only executed if the observation of `0` gives `true`. -/
+private theorem isExecuted_iff {N : ConditionalNetwork} {s : Fin N.observations.length → Bool}
+    {x : N.Point} : (toLabeledCSTN ℤ ⟨N, [((2, 0), true)]⟩).IsExecuted s x ↔
+      (x.val = 2 → ∀ p : Fin N.observations.length, p.val = 0 → s p = true) := by
+  have hl : ∀ p : Fin N.observations.length, (toLabeledCSTN ℤ ⟨N, [((2, 0), true)]⟩).label x p =
+      if x.val = 2 ∧ p.val = 0 then some true else none := fun p => by
+    simp only [toLabeledCSTN, List.lookup]
+    by_cases h : (x.val, p.val) = (2, 0)
+    · simp_all
+    · rw [beq_eq_false_iff_ne.mpr h, ite_eq_right (by simpa using h)]
+  constructor
+  · exact fun h hx p hp => h p true (by rw [hl]; simp [hx, hp])
+  · intro h p b hb
+    rw [hl] at hb
+    split_ifs at hb with hc
+    · exact (h hc.1 p hc.2).trans (Option.some.inj hb)
+
+/-- The first entry for a time-point and a proposition counts. -/
+private example : (toLabeledCSTN ℤ ⟨⟨0, [1], [2], []⟩, [((2, 0), true), ((2, 0), false)]⟩).label
+    ⟨2, by decide⟩ ⟨0, by decide⟩ = some true := by decide
+
+/-- The time-point `2` cannot be before itself if the observation `1` gives `false`. -/
+private def loop : ConditionalNetwork := ⟨0, [1], [2], [⟨2, 2, -1, [(0, false)]⟩]⟩
+
+/-- If `2` is only executed if the observation gives `true`, the constraint does not matter. -/
+private example : ⟨loop, [((2, 0), true)]⟩ ∈ dynamicallyConsistentStrict ℤ := by
+  refine ⟨List.nodup_singleton 1, fun _ x => if x.val = 2 then 1 else 0,
+    fun s x y l hl hx _ => ?_, fun s₁ s₂ x hx he => ⟨isExecuted_iff.mpr fun h2 p hp => ?_, rfl⟩⟩
+  · refine (ConditionalNetwork.meets_at_iff (N := loop) (t := fun x => if x.val = 2 then 1 else 0)
+      (K := ℤ)).mpr (fun c hc hx' _ hs => ?_) l hl
+    obtain rfl : c = ⟨2, 2, -1, [(0, false)]⟩ := by simpa [loop] using hc
+    exact absurd ((isExecuted_iff.mp hx hx' ⟨0, by decide⟩ rfl).symm.trans
+      (hs ⟨0, by decide⟩ false (by simp))) (by simp)
+  · have hobs : (loop.obs p).val = 1 := by
+      obtain ⟨p, hp'⟩ := p
+      obtain rfl : p = 0 := hp
+      rfl
+    have := (Set.ext_iff.mp he (p, s₁ p)).mp
+      ⟨rfl, isExecuted_iff.mpr fun h => absurd (hobs.symm.trans h) (by decide), by
+        simp [toLabeledCSTN, hobs, h2]⟩
+    exact this.1.symm.trans (isExecuted_iff.mp hx h2 p hp)
+
+/-- Without the label the constraint has to hold. -/
+private example : ⟨loop, []⟩ ∉ dynamicallyConsistentStrict ℤ := by
+  rintro ⟨_, σ, hv, _⟩
+  have := (ConditionalNetwork.meets_at_iff (N := loop) (K := ℤ)).mp (fun l hl =>
+    hv (fun _ => false) ⟨2, by decide⟩ ⟨2, by decide⟩ l hl (fun _ _ h => (nomatch h))
+      fun _ _ h => (nomatch h)) ⟨2, 2, -1, [(0, false)]⟩ (by simp [loop]) rfl rfl (by simp)
+  simp at this
+
+/-- The time-point `2` comes at the latest with the observation `1`. -/
+private def early : ConditionalNetwork := ⟨0, [1], [2], [⟨1, 2, 0, []⟩]⟩
+
+/-- There is no strategy if `2` is only executed if the observation gives `true`, because it has to
+come after the observation then. -/
+private example : ⟨early, [((2, 0), true)]⟩ ∉ dynamicallyConsistentStrict ℤ := by
+  rintro ⟨_, σ, hv, hσ⟩
+  let x₁ : early.Point := ⟨1, by decide⟩
+  let x₂ : early.Point := ⟨2, by decide⟩
+  have h₂ := isExecuted_iff (N := early) (s := fun _ => true) (x := x₂) |>.mpr fun _ _ _ => rfl
+  have hle := (ConditionalNetwork.meets_at_iff (N := early) (K := ℤ)).mp (fun l hl =>
+    hv (fun _ => true) x₁ x₂ l hl (isExecuted_iff.mpr (by simp [x₁])) h₂) ⟨1, 2, 0, []⟩
+      (by simp [early]) rfl rfl (by simp)
+  have := (hσ _ (fun _ => false) x₂ h₂ (hσ.history_eq _ _ _ fun p _ hp => by
+    obtain rfl : p = ⟨0, by decide⟩ := Fin.ext (by simpa [early] using p.isLt)
+    exact absurd (hp.trans_le hle) (by simp [x₁, toLabeledCSTN, ConditionalNetwork.obs, early]))).1
+  exact Bool.false_ne_true (isExecuted_iff.mp this rfl ⟨0, by decide⟩ rfl)
+
+end PointLabeledNetwork
 
 end Cslib.Complexity

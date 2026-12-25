@@ -33,11 +33,17 @@ be used at once, as for `CSTN`.
 * `Cslib.Algorithms.TemporalNetworks.ObservationGame.Wins`: the planner wins from a position within
   a number of rounds.
 * `Cslib.Algorithms.TemporalNetworks.OnlyUsesPast`: times only depend on what is observed earlier.
+* `Cslib.Algorithms.TemporalNetworks.LabeledCSTN.ShowsExecuted`,
+  `Cslib.Algorithms.TemporalNetworks.LabeledCSTN.fill`: times for everything, also for what is not
+  executed.
 
 ## Main results
 
 * `Cslib.Algorithms.TemporalNetworks.LabeledCSTN.isDynamic_iff_onlyUsesPast`: this is what it means
   for a strategy to be dynamic, if everything is executed in all scenarios.
+* `Cslib.Algorithms.TemporalNetworks.LabeledCSTN.isDynamic_of_showsExecuted`,
+  `Cslib.Algorithms.TemporalNetworks.LabeledCSTN.IsDynamic.onlyUsesPast_fill`: if time-points have
+  labels, what is not executed can get a late time.
 * `Cslib.Algorithms.TemporalNetworks.CSTN.IsDynamic.of_monotone`: strategies with other times.
 * `Cslib.Algorithms.TemporalNetworks.ObservationGame.wins_lt_iff`: strategies and wins, if an
   observation can only be used later.
@@ -49,6 +55,8 @@ be used at once, as for `CSTN`.
 * [Cairo and Rizzi, *Dynamic Controllability of Conditional Simple Temporal Networks is
   PSPACE-complete*][CairoRizzi2016], Section IV. The paper searches for a strategy recursively,
   with a similar choice of the next time and what is executed then.
+* [Cairo, Hunsberger, Posenato and Rizzi, *A Streamlined Model of Conditional Simple Temporal
+  Networks*][CairoHunsbergerPosenatoRizzi2017], Theorem 19, for `LabeledCSTN.fill`.
 -/
 
 public section
@@ -70,6 +78,67 @@ theorem LabeledCSTN.isDynamic_iff_onlyUsesPast [LinearOrder K] [Finite V] {N : L
   refine ⟨fun h s s' x hs => (h s s' x (hN s x) (h.history_eq s s' _ fun p _ => hs p)).2,
     fun h s s' x _ he => ⟨hN s' x, h s s' x fun p hp => ?_⟩⟩
   exact ((Set.ext_iff.mp he (p, s p)).mp ⟨rfl, hN s _, hp⟩).1.symm
+
+/-- The times show what is executed in the scenario `s`: every time-point that is executed comes
+later than the observations in its label, and earlier than everything that is not executed. -/
+@[expose] def LabeledCSTN.ShowsExecuted [LT K] (N : LabeledCSTN V P K) (s : P → Bool)
+    (t : V → K) : Prop :=
+  ∀ x, N.IsExecuted s x → (∀ p, N.label x p ≠ none → t (N.obs p) < t x) ∧
+    ∀ y, ¬ N.IsExecuted s y → t x < t y
+
+/-- A strategy that only uses the past is dynamic if its times show what is executed. -/
+theorem LabeledCSTN.isDynamic_of_showsExecuted [LinearOrder K] {N : LabeledCSTN V P K}
+    {σ : (P → Bool) → V → K} (h : OnlyUsesPast N.obs σ) (hs : ∀ s, N.ShowsExecuted s (σ s)) :
+    N.IsDynamic σ := by
+  intro s₁ s₂ x hx he
+  have hag : ∀ p, σ s₁ (N.obs p) < σ s₁ x → s₂ p = s₁ p := fun p hp => by
+    have hex : N.IsExecuted s₁ (N.obs p) := by
+      by_contra hn
+      exact ((hs s₁ x hx).2 _ hn).not_gt hp
+    exact ((Set.ext_iff.mp he (p, s₁ p)).mp ⟨rfl, hex, hp⟩).1.symm
+  exact ⟨fun p b hb => (hag p ((hs s₁ x hx).1 p (by simp [hb]))).trans (hx p b hb),
+    h s₁ s₂ x hag⟩
+
+open Classical in
+/-- The times of a strategy, with the time `B` for everything that is not executed. This is how
+[CairoHunsbergerPosenatoRizzi2017, Theorem 19][CairoHunsbergerPosenatoRizzi2017] extends a strategy,
+with a time just after the horizon. -/
+@[expose] noncomputable def LabeledCSTN.fill (N : LabeledCSTN V P K) (B : K)
+    (σ : (P → Bool) → V → K) (s : P → Bool) (x : V) : K :=
+  if N.IsExecuted s x then σ s x else B
+
+/-- A dynamic strategy still only uses the past if everything that is not executed gets the same
+late time, and then its times show what is executed. -/
+theorem LabeledCSTN.IsDynamic.onlyUsesPast_fill [LinearOrder K] [Finite V]
+    {N : LabeledCSTN V P K} {σ : (P → Bool) → V → K} (h : N.IsDynamic σ) {B : K}
+    (hB : ∀ s x, N.IsExecuted s x → σ s x < B) :
+    OnlyUsesPast N.obs (N.fill B σ) ∧ ∀ s, N.ShowsExecuted s (N.fill B σ s) := by
+  classical
+  constructor
+  · intro s s' x hs
+    by_cases hx : N.IsExecuted s x
+    · simp only [fill, hx, ite_true] at hs ⊢
+      have := h s s' x hx <| h.history_eq s s' _ fun p hp hlt => hs p (by simpa [hp] using hlt)
+      simp [this.1, this.2]
+    · simp only [fill, hx, ite_false] at hs ⊢
+      have hx' : ¬ N.IsExecuted s' x := fun hx' => hx <| (h s' s x hx' <|
+        (h.history_eq s s' _ fun p hp _ => hs p (by simpa [hp] using hB s _ hp)).symm).1
+      simp [hx']
+  · intro s x hx
+    refine ⟨fun p hp => ?_, fun y hy => by simpa [fill, hx, hy] using hB s x hx⟩
+    simp only [fill, hx, ite_true]
+    by_contra hge
+    -- otherwise the other value of `p` changes nothing before `x`
+    have hne : ∀ q, N.IsExecuted s (N.obs q) → σ s (N.obs q) < σ s x →
+        Function.update s p (!s p) q = s q := fun q hq hlt => by
+      refine Function.update_of_ne ?_ _ _
+      rintro rfl
+      exact hge (by simpa [hq] using hlt)
+    have := (h s _ x hx (h.history_eq s _ _ hne)).1
+    obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.mp hp
+    have h1 := this p b hb
+    have h2 := hx p b hb
+    simp [h2] at h1
 
 /-- If two scenarios agree on everything that is observed before `U` in one of them, they execute
 the same time-points up to `U`, at the same times. -/

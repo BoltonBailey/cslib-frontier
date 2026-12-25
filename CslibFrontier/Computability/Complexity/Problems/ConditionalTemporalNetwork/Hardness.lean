@@ -66,8 +66,8 @@ at a late time.
   time. All bounds are at most `n + 4` in absolute value, so hardness does not depend on the binary
   encoding.
 
-`ConditionalTemporalNetwork.Membership` proves that the problem for these networks is in `PSPACE`.
-That is the case of [CairoRizzi2016, Theorem 2][CairoRizzi2016] without labels on time-points.
+`ConditionalTemporalNetwork.Membership` proves that the problem is in `PSPACE`, also if time-points
+have labels [CairoRizzi2016, Theorem 2][CairoRizzi2016].
 
 ## Main results
 

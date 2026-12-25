@@ -216,8 +216,8 @@ register_result "cairo-rizzi-cstn-pspace-hard" where
     (https://github.com/cslib-community/cslib-frontier/pull/22121#issuecomment-8047064701). \
     It read Sections I-III of the arXiv version, confirmed the remark on Lemma 3, and \
     did not build the code."
-  scope := "Hardness only. That the problem is in PSPACE (Theorem 2 of the source, for \
-    networks without labels on time-points) is the entry cairo-rizzi-cstn-pspace-complete. \
+  scope := "Hardness only. That the problem is in PSPACE (Theorem 2 of the source) is the \
+    entry cairo-rizzi-cstn-pspace-complete. \
     The first theorem is for the definition of the source, in which an observation can only \
     be used later. The corollary is for the definition in which it can be used at the same \
     time; that is not in the source, but the same reduction proves it. Networks are finite \
@@ -232,27 +232,37 @@ register_result "cairo-rizzi-cstn-pspace-hard" where
     The lemma still holds, and the proof here handles this case."
 
 register_result "cairo-rizzi-cstn-pspace-complete" where
-  title := "Dynamic consistency of conditional simple temporal networks with discrete bounds and \
-    without labels on time-points is PSPACE-complete (Cairo and Rizzi 2016)"
+  title := "Dynamic consistency of conditional simple temporal networks with integer bounds is \
+    PSPACE-complete (Cairo and Rizzi 2016)"
   topic := "space complexity"
   sources := [
     { paper := CairoRizzi2016,
-      theorem := "Theorem 1, and Theorem 2 for networks without labels on time-points",
+      theorem := "Theorems 1 and 2",
       locator := "Sections II-IV of the arXiv version, 1608.08545v1: Definitions 5-13; \
         Theorem 1, Section III; Theorem 2, Section IV.C, with Definitions 15-25, Lemmas 7-15 and \
-        Algorithm 1" }
+        Algorithm 1" },
+    { paper := CairoHunsbergerPosenatoRizzi2017,
+      theorem := "Definition 18 and Theorem 19 (background)",
+      locator := "Section 4.1, pp. 10:7-10:9" }
   ]
   theorems := [
-    Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict_pspaceComplete
+    Cslib.Complexity.PointLabeledNetwork.dynamicallyConsistentStrict_pspaceComplete
   ]
   corollaries := [
+    Cslib.Complexity.PointLabeledNetwork.dynamicallyConsistentStrict_int_pspaceComplete,
+    Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict_pspaceComplete,
     Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict_int_pspaceComplete,
     Cslib.Complexity.ConditionalNetwork.dynamicallyConsistent_pspaceComplete
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
-    Claude (Opus 5.6), 2026-12-24, at commit b7f64c45718f993e06655c03d0c045d8823dc3ea, \
-    recorded on #22161 \
+    Claude (Opus 5.6), 2026-12-24, at commit 1b643226cf06a7d2c4a96c3e6a96efad231ca50d, \
+    recorded on #22187 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22187#issuecomment-8050442610). \
+    It read the arXiv version of the source and the definitions and results of the TIME 2017 \
+    paper that are cited, and did not build the code. An earlier check for networks with \
+    labels on constraints only: Claude (Opus 5.6), 2026-12-24, at commit \
+    b7f64c45718f993e06655c03d0c045d8823dc3ea, recorded on #22161 \
     (https://github.com/cslib-community/cslib-frontier/pull/22161#issuecomment-8048969878)."
   scope := "The first theorem is for the definition of the source, in which an \
     observation can only be used later, and for times in any linearly ordered field, such as \
@@ -260,12 +270,21 @@ register_result "cairo-rizzi-cstn-pspace-complete" where
     multiples of a real number w. If w is not 0, this is the same up to the unit of time and \
     the sign of the multiples, and if w is 0, all bounds are 0. The source also says, \
     without a proof, that the result extends to all real bounds (Section IV.D); that is not \
-    claimed here. Only constraints have labels. The source also allows labels on \
-    time-points, so membership is proved here for a special case of Theorem 2, while \
-    hardness already holds for this case. The corollaries are not in the source. The first \
-    is for integer times. The second is for observations that can be used at the same time, \
-    with times in any linearly ordered commutative ring; there one time-point is at time 0, \
-    no time is negative, and all times are at most some horizon. The proof has a game \
+    claimed here. Constraints and time-points have labels, as in \
+    the source. The source requires that the label of a constraint implies the labels of its \
+    time-points (Definition 8). Here this is not required, and a constraint only has to hold \
+    if both of its time-points are executed; for the networks of the source this is the \
+    same. The corollaries are for integer times, for networks with labels on constraints \
+    only, and for observations that can be used at the same time. The last of these is for \
+    labels on constraints only and times in any linearly ordered commutative ring; there one \
+    time-point is at time 0, no time is negative, and all times are at most some horizon. \
+    Integer times and observations that can be used at the same time are not in the source. \
+    In a label of a time-point the first entry for a proposition counts, and a network in \
+    which two propositions have the same observation is a negative instance. Labels on \
+    time-points are first replaced by constraints, in polynomial time: what is not executed \
+    gets a late time. This is not in the source; the idea is that of Definition 18 and \
+    Theorem 19 of Cairo, Hunsberger, Posenato and Rizzi (TIME 2017), who assume that the \
+    network is well defined and compare all times with a horizon. The proof has a game \
     against nature, whose plays a referee checks in polynomial time, instead of the \
     recursive Algorithm 1. Fractional parts of times are replaced by ranks as in Lemma 13, \
     but a horizon bounds the integer parts. The space bound of Lemma 15 is not proved, only \

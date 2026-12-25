@@ -10,51 +10,64 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Problems.ConditionalTemporalNetwork
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
+import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Problems.ConditionalTemporalNetwork.Discrete
 import CslibFrontier.Computability.Complexity.Problems.ConditionalTemporalNetwork.Hardness
+import CslibFrontier.Computability.Complexity.Problems.ConditionalTemporalNetwork.PointLabels
 import CslibFrontier.Computability.Complexity.Problems.ConditionalTemporalNetwork.Referee
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Dynamic consistency of conditional temporal networks is `PSPACE`-complete
 
 Is there a strategy for a conditional temporal network that meets all constraints and only uses what
-has been observed? For networks with integer bounds and labels on constraints only, this question
-is in `PSPACE`, and with `ConditionalTemporalNetwork.Hardness` it is `PSPACE`-complete.
+has been observed? For networks with integer bounds this question is in `PSPACE`, and with
+`ConditionalTemporalNetwork.Hardness` it is `PSPACE`-complete. This holds with labels on constraints
+only, and also if time-points have labels.
 
 A strategy is a way to win a game against nature with one round for each time-point
 (`Conditional.Game`). Natural numbers with polynomially many bits are enough as times
 (`ConditionalTemporalNetwork.Discrete`), so a play has polynomially many single-bit moves
 (`ConditionalTemporalNetwork.Replay`). A referee can tell in polynomial time who has won
 (`ConditionalTemporalNetwork.Referee`), and such games are in `PSPACE`
-(`IsGameVerifier.mem_PSPACE`).
+(`IsGameVerifier.mem_PSPACE`). Labels on time-points are first replaced by constraints, which leads
+to integer times (`ConditionalTemporalNetwork.PointLabels`).
 
 ## Main results
 
+* `Cslib.Complexity.PointLabeledNetwork.dynamicallyConsistentStrict_pspaceComplete`,
+  `Cslib.Complexity.PointLabeledNetwork.dynamicallyConsistentStrict_int_pspaceComplete`:
+  time-points can have labels, an observation can only be used later, and times are in an ordered
+  field or integers.
 * `Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict_pspaceComplete`,
-  `Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict_int_pspaceComplete`: an
-  observation can only be used later, and times are in an ordered field or integers.
+  `Cslib.Complexity.ConditionalNetwork.dynamicallyConsistentStrict_int_pspaceComplete`: the same
+  for networks with labels on constraints only.
 * `Cslib.Complexity.ConditionalNetwork.dynamicallyConsistent_pspaceComplete`: an observation can be
-  used at the same time, and times are in any ordered commutative ring.
+  used at the same time, times are in any ordered commutative ring, and only constraints have
+  labels.
 
 ## Comparison with the source
 
-The first of these, for real times, is [CairoRizzi2016, Theorem 1][CairoRizzi2016] together with the
-case of [CairoRizzi2016, Theorem 2][CairoRizzi2016] in which time-points have no labels, with these
-differences:
+The first of these, for real times, is [CairoRizzi2016, Theorems 1 and 2][CairoRizzi2016], with
+these differences:
 
 * Bounds are integers. In Theorem 2 they are integer multiples of a real number `w`. If `w` is not
   `0`, this is the same up to the unit of time and the sign of the multiples, and if `w` is `0`,
   all bounds are `0`. The source also says, without a proof, that the result extends to all real
   bounds (Section IV.D). That is not claimed here.
-* Only constraints have labels. The source also allows labels on time-points, so membership is
-  proved here for a special case of Theorem 2, while hardness already holds for this case.
+* In the source the label of a constraint implies the labels of its time-points (Definition 8). Here
+  this is not required, and a constraint only has to hold if both of its time-points are executed.
+  For the networks of the source this is the same.
+* The algorithm of the source handles labels on time-points directly: a play is over when everything
+  that has to be executed has been. Here they are replaced by constraints first, with an idea of
+  [CairoHunsbergerPosenatoRizzi2017, Theorem 19][CairoHunsbergerPosenatoRizzi2017].
 * The source enumerates the moves with a recursive procedure (Algorithm 1). Here a referee checks
   a whole play, and `PSPACE` is closed under such games.
 * The source makes the times small by replacing the multiples of `W * w` in them and their
   fractional parts by ranks, where `W` bounds the multiples of `w` in the constraints (Lemma 13).
   Here a horizon bounds the times first, and then only the fractional parts are replaced by their
-  ranks.
+  ranks (`ConditionalTemporalNetwork.Discrete`).
 * The space bound of Lemma 15 is not proved, only that the space is polynomial. The proof of that
   lemma in the arXiv version omits a term: `log M` is linear in the number of propositions, since
   `K` is `2 ^ |P| * |T|`. The bound that it gives is still polynomial.
@@ -65,6 +78,8 @@ The source does not consider integer times, or observations that can be used at 
 
 * [M. Cairo and R. Rizzi, *Dynamic Controllability of Conditional Simple Temporal Networks Is
   PSPACE-complete*][CairoRizzi2016]
+* [Cairo, Hunsberger, Posenato and Rizzi, *A Streamlined Model of Conditional Simple Temporal
+  Networks*][CairoHunsbergerPosenatoRizzi2017], Definition 18 and Theorem 19
 * [A. K. Chandra, D. C. Kozen, L. J. Stockmeyer, *Alternation*][ChandraKozenStockmeyer1981]
 -/
 
@@ -187,12 +202,6 @@ private theorem accepts_iff {strict : Bool} {R : ℕ} (d : Fin (2 ^ L)) (ev : Ne
 
 /-! ### The size of the game -/
 
-private theorem card_point_le : Fintype.card N.Point ≤ N.points.length := by
-  have h := Fintype.card_of_subtype (p := fun x => x ∈ N.points) N.points.toFinset
-    (fun x => List.mem_toFinset)
-  refine le_trans (le_of_eq ?_) (h.le.trans (List.toFinset_card_le _))
-  exact Fintype.card_congr (Equiv.refl _)
-
 private theorem neg_le_bound :
     ∀ c ∈ N.constraints, -((2 ^ (enc N).length : ℕ) : ℤ) ≤ c.bound := by
   intro c hc
@@ -203,8 +212,8 @@ private theorem neg_le_bound :
   have h3 : c.bound.natAbs < 2 ^ (enc N).length := Nat.size_le.mp h2
   omega
 
-private theorem scale_le (integral : Bool) : scale integral N ≤ 2 ^ (2 * (enc N).length) := by
-  cases integral
+private theorem scale_le (strict : Bool) : scale strict N ≤ 2 ^ (2 * (enc N).length) := by
+  cases strict
   · have h1 : N.observations.length ≤ (enc N).length := by
       have := length_le_length_encList encNat N.observations
       enc_len [enc_apply]
@@ -214,31 +223,26 @@ private theorem scale_le (integral : Bool) : scale integral N ≤ 2 ^ (2 * (enc 
   · exact Nat.one_le_two_pow
 
 /-- All times below the horizon have few enough bits. -/
-private theorem horizon_lt (integral : Bool) :
-    (Nat.card N.Point - 1) * 2 ^ (enc N).length * scale integral N < 2 ^ N.timeBits := by
+private theorem horizon_lt (strict : Bool) :
+    (Nat.card N.Point - 1) * 2 ^ (enc N).length * scale strict N < 2 ^ N.timeBits := by
   have h1 : Nat.card N.Point - 1 < 2 ^ (enc N).length := by
     rw [Nat.card_eq_fintype_card]
     exact (Nat.sub_le _ _).trans_lt
       ((card_point_le.trans (length_points_le N).1).trans_lt Nat.lt_two_pow_self)
   calc _ ≤ (Nat.card N.Point - 1) * 2 ^ (enc N).length * 2 ^ (2 * (enc N).length) :=
-        Nat.mul_le_mul_left _ (scale_le integral)
+        Nat.mul_le_mul_left _ (scale_le strict)
     _ < 2 ^ (enc N).length * 2 ^ (enc N).length * 2 ^ (2 * (enc N).length) := by gcongr
     _ = 2 ^ N.timeBits := by rw [timeBits, ← pow_add, ← pow_add]; congr 1; ring
-
-private theorem card_lt_scale :
-    Fintype.card ((Fin N.observations.length → Bool) × N.Point) < scale false N := by
-  rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  exact Nat.mul_lt_mul_of_pos_left (Nat.lt_succ_of_le card_point_le) (by positivity)
 
 /-! ### Membership in `PSPACE` -/
 
 /-- The game of single-bit moves is the observation game. -/
-private theorem isGameVerifier_verdict {strict integral : Bool} {A : Set ConditionalNetwork}
+private theorem isGameVerifier_verdict {strict : Bool} {A : Set ConditionalNetwork}
     (hA : ∀ N : ConditionalNetwork, N ∈ A ↔ N.observations.Nodup ∧
-      Wins N.obs (Goal strict N (scale integral N) N.timeBits)
+      Wins N.obs (Goal strict N (scale strict N) N.timeBits)
         (fun a b => before strict a.val b.val = true) N.points.length none ∅
         (fun _ => ⟨0, by positivity⟩) fun _ => false) :
-    IsGameVerifier enc (10 * Polynomial.X ^ 2) (verdict strict integral) A := by
+    IsGameVerifier enc (10 * Polynomial.X ^ 2) (verdict strict) A := by
   intro N
   rw [hA]
   by_cases hN : N.observations.Nodup
@@ -255,7 +259,7 @@ private theorem isGameVerifier_verdict {strict integral : Bool} {A : Set Conditi
   rw [← Nat.add_sub_cancel' hm, List.replicate_add, alternation_append_iff fun z => by
     rw [sum_replicate_one, finalEvents, finalEvents, blocks_take]]
   exact (alternation_replay_iff (pts := N.points) (B := N.moveBits)
-    (Q := fun ev => N.accepts strict (scale integral N) ev = true) le_rfl (obs_injective hN) _
+    (Q := fun ev => N.accepts strict (scale strict N) ev = true) le_rfl (obs_injective hN) _
     (accepts_iff _)).symm
 
 private theorem strict_wins_iff {R r : ℕ} (hr : Fintype.card N.Point ≤ r) (d : Fin (2 ^ L)) :
@@ -269,42 +273,84 @@ private theorem strict_wins_iff {R r : ℕ} (hr : Fintype.card N.Point ≤ r) (d
   simp [Goal]
 
 /-- **Dynamic consistency is in `PSPACE`**, if an observation can only be used later and times are
-in an ordered field. This is [Cairo and Rizzi, Theorem 2][CairoRizzi2016] for networks without
-labels on time-points. The source also allows such labels. -/
-theorem dynamicallyConsistentStrict_mem_PSPACE (K : Type*) [Field K] [LinearOrder K]
-    [IsStrictOrderedRing K] : dynamicallyConsistentStrict K ∈ PSPACE enc :=
-  (isGameVerifier_verdict (strict := true) (integral := false) fun _ =>
-    and_congr_right fun _ => (isDynamicallyConsistentStrict_iff_scaled neg_le_bound card_lt_scale
-      (horizon_lt false)).trans (strict_wins_iff card_point_le _).symm).mem_PSPACE
-    (computableInPolyTime_verdict _ _)
-
-/-- **Dynamic consistency is in `PSPACE`**, if an observation can only be used later and times are
 integers. -/
 theorem dynamicallyConsistentStrict_int_mem_PSPACE :
     dynamicallyConsistentStrict ℤ ∈ PSPACE enc :=
-  (isGameVerifier_verdict (strict := true) (integral := true) fun _ =>
+  (isGameVerifier_verdict (strict := true) fun _ =>
     and_congr_right fun _ => (isDynamicallyConsistentStrict_int_iff neg_le_bound
       (by simpa [scale] using horizon_lt true)).trans
-        (strict_wins_iff card_point_le _).symm).mem_PSPACE (computableInPolyTime_verdict _ _)
+        (strict_wins_iff card_point_le _).symm).mem_PSPACE (computableInPolyTime_verdict _)
 
 /-- **Dynamic consistency is in `PSPACE`**, if an observation can be used at the same time. -/
 theorem dynamicallyConsistent_mem_PSPACE (K : Type*) [CommRing K] [LinearOrder K]
     [IsStrictOrderedRing K] : dynamicallyConsistent K ∈ PSPACE enc := by
-  refine (isGameVerifier_verdict (strict := false) (integral := false) fun N =>
-    and_congr_right fun hN => ?_).mem_PSPACE (computableInPolyTime_verdict _ _)
+  refine (isGameVerifier_verdict (strict := false) fun N =>
+    and_congr_right fun hN => ?_).mem_PSPACE (computableInPolyTime_verdict _)
   have hrel : (fun a b : Fin (2 ^ N.timeBits) => before false a.val b.val = true) = (· ≤ ·) := by
     funext a b; simp [before]
-  rw [hrel, isDynamicallyConsistent_iff_scaled hN neg_le_bound card_lt_scale (horizon_lt false)]
+  rw [hrel,
+    isDynamicallyConsistent_iff_scaled hN neg_le_bound card_lt_resolution (horizon_lt false)]
   refine Iff.trans ?_ (wins_le_iff (N := N.unconstrained (2 ^ N.timeBits)) (obs_injective hN)
     card_point_le _ _).symm
-  simp [Goal]
+  simp [Goal, scale]
 
-/-! ### Completeness -/
+end Cslib.Complexity.ConditionalNetwork
+
+/-! ### Labels on time-points -/
+
+namespace Cslib.Complexity.PointLabeledNetwork
+
+/-- **Dynamic consistency is in `PSPACE`**, if time-points can have labels, an observation can only
+be used later and times are in an ordered field. This is
+[Cairo and Rizzi, Theorem 2][CairoRizzi2016] for integer bounds. -/
+theorem dynamicallyConsistentStrict_mem_PSPACE (K : Type*) [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K] : dynamicallyConsistentStrict K ∈ PSPACE enc :=
+  (dynamicallyConsistentStrict_reducible K).mem_PSPACE
+    ConditionalNetwork.dynamicallyConsistentStrict_int_mem_PSPACE
+
+/-- **Dynamic consistency is in `PSPACE`**, if time-points can have labels, an observation can only
+be used later and times are integers. -/
+theorem dynamicallyConsistentStrict_int_mem_PSPACE : dynamicallyConsistentStrict ℤ ∈ PSPACE enc :=
+  dynamicallyConsistentStrict_int_reducible.mem_PSPACE
+    ConditionalNetwork.dynamicallyConsistentStrict_int_mem_PSPACE
+
+/-- Networks without labels on time-points are a special case. -/
+private theorem reducible_mk_nil (K : Type*) [Ring K] [LinearOrder K] :
+    PolyTimeReducible ConditionalNetwork.enc enc (ConditionalNetwork.dynamicallyConsistentStrict K)
+      (dynamicallyConsistentStrict K) :=
+  ⟨fun N => ⟨N, []⟩, by polytime, fun _ => Iff.rfl⟩
+
+/-- **Dynamic consistency is `PSPACE`-complete**, for networks with integer bounds and with labels
+on constraints and time-points, if an observation can only be used later and times are in an ordered
+field. This is [Cairo and Rizzi, Theorems 1 and 2][CairoRizzi2016] for integer bounds. -/
+theorem dynamicallyConsistentStrict_pspaceComplete (K : Type*) [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K] : PSPACEComplete enc (dynamicallyConsistentStrict K) :=
+  ⟨dynamicallyConsistentStrict_mem_PSPACE K,
+    (ConditionalNetwork.dynamicallyConsistentStrict_pspaceHard K).trans (reducible_mk_nil K)⟩
+
+/-- **Dynamic consistency is `PSPACE`-complete**, if time-points can have labels, an observation can
+only be used later and times are integers. -/
+theorem dynamicallyConsistentStrict_int_pspaceComplete :
+    PSPACEComplete enc (dynamicallyConsistentStrict ℤ) :=
+  ⟨dynamicallyConsistentStrict_int_mem_PSPACE,
+    (ConditionalNetwork.dynamicallyConsistentStrict_pspaceHard ℤ).trans (reducible_mk_nil ℤ)⟩
+
+end Cslib.Complexity.PointLabeledNetwork
+
+/-! ### Labels on constraints only -/
+
+namespace Cslib.Complexity.ConditionalNetwork
+
+/-- **Dynamic consistency is in `PSPACE`**, if an observation can only be used later, times are in
+an ordered field and time-points have no labels. -/
+theorem dynamicallyConsistentStrict_mem_PSPACE (K : Type*) [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K] : dynamicallyConsistentStrict K ∈ PSPACE enc :=
+  (PointLabeledNetwork.reducible_mk_nil K).mem_PSPACE
+    (PointLabeledNetwork.dynamicallyConsistentStrict_mem_PSPACE K)
 
 /-- **Dynamic consistency is `PSPACE`-complete**, for networks with integer bounds and without
 labels on time-points, if an observation can only be used later and times are in an ordered field.
-This is [Cairo and Rizzi, Theorem 1][CairoRizzi2016] and the case of [Theorem 2][CairoRizzi2016]
-without such labels, which the source also allows. -/
+-/
 theorem dynamicallyConsistentStrict_pspaceComplete (K : Type*) [Field K] [LinearOrder K]
     [IsStrictOrderedRing K] : PSPACEComplete enc (dynamicallyConsistentStrict K) :=
   ⟨dynamicallyConsistentStrict_mem_PSPACE K, dynamicallyConsistentStrict_pspaceHard K⟩

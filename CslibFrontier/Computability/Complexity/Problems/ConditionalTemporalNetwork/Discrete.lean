@@ -16,31 +16,35 @@ import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
 /-!
-# Strategies of conditional networks with bounded natural numbers as times
+# Strategies of conditional networks with integers as times
 
 If a conditional network with integer bounds has a strategy, it has one in which all times are
-multiples of `1 / R` below a fixed horizon, where `R` is larger than the number of pairs of a
-scenario and a time-point. In units of `1 / R` the times are natural numbers below `2 ^ L`, and this
-is how they are written here: `ConditionalNetwork.MeetsScaled` has the bounds times `R`.
+multiples of `1 / R`, where `R` is larger than the number of pairs of a scenario and a time-point.
+In units of `1 / R` the times are integers, and this is how they are written here, with the bounds
+times `R` (`ConditionalNetwork.MeetsScaled`, `PointLabeledNetwork.MeetsScaled`). If time-points have
+no labels, there is also a horizon, so that natural numbers below `2 ^ L` are enough. If they have
+labels, the times also show what is executed (`LabeledCSTN.ShowsExecuted`).
 
 The horizon is that of `Conditional.StrictHorizon` and `Conditional.Horizon`. The rounding keeps the
 integer part of every time, and replaces the fractional parts by their ranks.
 
 ## Main definitions
 
-* `Cslib.Complexity.ConditionalNetwork.MeetsScaled`: natural numbers meet the constraints, in units
-  of `1 / R`.
+* `Cslib.Complexity.ConditionalNetwork.MeetsScaled`,
+  `Cslib.Complexity.PointLabeledNetwork.MeetsScaled`: times meet the constraints, in units of
+  `1 / R`.
 * `Cslib.Complexity.ConditionalNetwork.unconstrained`: the network with bounded natural numbers as
   times, without the constraints.
 
 ## Main results
 
-* `Cslib.Complexity.ConditionalNetwork.isDynamicallyConsistentStrict_iff_scaled`: an observation can
-  only be used later, and times are in an ordered field.
-* `Cslib.Complexity.ConditionalNetwork.isDynamicallyConsistentStrict_int_iff`: the same for integer
-  times, where `R` is `1`.
+* `Cslib.Complexity.ConditionalNetwork.isDynamicallyConsistentStrict_int_iff`: an observation can
+  only be used later, times are integers, and time-points have no labels. Here `R` is `1`.
 * `Cslib.Complexity.ConditionalNetwork.isDynamicallyConsistent_iff_scaled`: an observation can be
   used at the same time, and times are in any ordered commutative ring.
+* `Cslib.Complexity.PointLabeledNetwork.isDynamicallyConsistent_iff_scaled`,
+  `Cslib.Complexity.PointLabeledNetwork.isDynamicallyConsistent_int_iff`: an observation can only
+  be used later, and time-points have labels, for times in an ordered field and for integers.
 
 ## References
 
@@ -139,16 +143,6 @@ private theorem exists_isRounding (S : Finset K) {B R : ℕ} (hS : ∀ v ∈ S, 
       Int.toNat_of_nonneg (sub_nonneg.mpr (hge w hw))]
     constructor <;> intro <;> linarith
 
-private theorem isRounding_toNat (S : Finset ℤ) {B : ℕ} (hS : ∀ v ∈ S, 0 ≤ v ∧ v ≤ B) :
-    IsRounding S B 1 Int.toNat where
-  zero := rfl
-  le v hv := by have := hS v hv; omega
-  le_iff v hv w hw δ := by
-    have := hS v hv
-    have := hS w hw
-    simp only [Int.cast_id, Nat.cast_one, mul_one]
-    omega
-
 end Round
 
 /-! ### Strategies -/
@@ -174,7 +168,8 @@ section Ring
 
 variable {K : Type*} [CommRing K] [LinearOrder K] [IsStrictOrderedRing K]
 
-private theorem isViable_iff {σ : (Fin N.observations.length → Bool) → N.Point → K} :
+/-- A strategy is viable if and only if it meets the listed constraints. -/
+theorem isViable_iff {σ : (Fin N.observations.length → Bool) → N.Point → K} :
     (N.toLabeledCSTN K).IsViable σ ↔ ∀ s, ∀ c ∈ N.constraints, ∀ x y : N.Point, x.val = c.source →
       y.val = c.target → (∀ p b, (p.val, b) ∈ c.label → s p = b) → σ s y ≤ σ s x + c.bound :=
   forall_congr' fun s => ⟨fun h => meets_iff.mp fun x y l hl =>
@@ -209,34 +204,6 @@ omit [CommRing K] [IsStrictOrderedRing K] in
 private theorem card_times_lt {σ : (Fin N.observations.length → Bool) → N.Point → K}
     (hR : Fintype.card ((Fin N.observations.length → Bool) × N.Point) < R) :
     (times σ).card < R := Finset.card_image_le.trans_lt (by simpa using hR)
-
-/-- The part of `isDynamicallyConsistentStrict_iff_scaled` that also holds for integers. -/
-private theorem strict_iff_of_rounding (hM : ∀ c ∈ N.constraints, -(M : ℤ) ≤ c.bound)
-    (hL : (Nat.card N.Point - 1) * M * R < 2 ^ L)
-    (hround : ∀ σ : (Fin N.observations.length → Bool) → N.Point → K, ∀ B : ℕ,
-      (∀ s x, 0 ≤ σ s x ∧ σ s x ≤ B) → ∃ f, IsRounding (times σ) B R f)
-    (ψ : ℤ → K) (hψ : StrictMono ψ) (hψ' : ∀ a b δ : ℤ, a ≤ b + δ * R → ψ a ≤ ψ b + δ) :
-    (N.toLabeledCSTN K).IsDynamicallyConsistent ↔
-      ∃ σ : (Fin N.observations.length → Bool) → N.Point → Fin (2 ^ L),
-        (∀ s, N.MeetsScaled R s fun x => (σ s x).val) ∧ OnlyUsesPast N.obs σ := by
-  constructor
-  · intro hc
-    obtain ⟨σ, hv, hd, hb⟩ := (LabeledCSTN.isDynamicallyConsistentWithin_iff
-      (fun _ x p h => absurd rfl h) (Nat.cast_nonneg M) (neg_le_con hM) le_rfl).mpr hc
-    obtain ⟨f, hf⟩ := hround σ ((Nat.card N.Point - 1) * M) fun s x => by
-      simpa using hb s x (isExecuted s x)
-    rw [LabeledCSTN.isDynamic_iff_onlyUsesPast isExecuted] at hd
-    refine ⟨fun s x => ⟨f (σ s x), (hf.le _ (mem_times σ s x)).trans_lt hL⟩,
-      fun s c hc x y hx hy hs => (hf.le_iff _ (mem_times σ s y) _ (mem_times σ s x) _).mp
-        (isViable_iff.mp hv s c hc x y hx hy hs), fun s s' x hs => Fin.ext ?_⟩
-    exact congrArg f (hd s s' x fun p hp =>
-      hs p ((hf.lt_iff (mem_times σ s _) (mem_times σ s x)).mpr hp))
-  · rintro ⟨σ, hv, hd⟩
-    refine ⟨fun s x => ψ (σ s x).val, isViable_iff.mpr fun s c hc x y hx hy hs =>
-      hψ' _ _ _ (hv s c hc x y hx hy hs),
-      (LabeledCSTN.isDynamic_iff_onlyUsesPast isExecuted).mpr fun s s' x hs => ?_⟩
-    exact congrArg (fun a : Fin (2 ^ L) => ψ a.val) <| hd s s' x fun p hp =>
-      hs p (hψ (Int.ofNat_lt.mpr hp))
 
 /-- **Bounded natural numbers are enough**, if an observation can be used at the same time. -/
 theorem isDynamicallyConsistent_iff_scaled (hN : N.observations.Nodup)
@@ -287,31 +254,154 @@ theorem isDynamicallyConsistent_iff_scaled (hN : N.observations.Nodup)
 
 end Ring
 
-/-- **Bounded natural numbers are enough**, if an observation can only be used later and times are
-in an ordered field. This is false for integer times, where `R` has to be `1`. -/
-theorem isDynamicallyConsistentStrict_iff_scaled {K : Type*} [Field K] [LinearOrder K]
-    [IsStrictOrderedRing K] (hM : ∀ c ∈ N.constraints, -(M : ℤ) ≤ c.bound)
-    (hR : Fintype.card ((Fin N.observations.length → Bool) × N.Point) < R)
-    (hL : (Nat.card N.Point - 1) * M * R < 2 ^ L) :
-    (N.toLabeledCSTN K).IsDynamicallyConsistent ↔
-      ∃ σ : (Fin N.observations.length → Bool) → N.Point → Fin (2 ^ L),
-        (∀ s, N.MeetsScaled R s fun x => (σ s x).val) ∧ OnlyUsesPast N.obs σ := by
-  have hR0 : (0 : K) < R := by exact_mod_cast (Nat.zero_le _).trans_lt hR
-  refine strict_iff_of_rounding hM hL
-    (fun σ B hB => exists_isRounding _ (times_bounded hB) (card_times_lt hR)) (fun a => (a : K) / R)
-    (fun a b h => div_lt_div_of_pos_right (Int.cast_lt.mpr h) hR0) fun a b δ h => ?_
-  rw [div_le_iff₀ hR0, add_mul, div_mul_cancel₀ _ hR0.ne']
-  exact_mod_cast h
-
-/-- **Bounded natural numbers are enough**, if an observation can only be used later and times are
-integers. -/
+/-- **Bounded natural numbers are enough**, if an observation can only be used later, times are
+integers and time-points have no labels. -/
 theorem isDynamicallyConsistentStrict_int_iff (hM : ∀ c ∈ N.constraints, -(M : ℤ) ≤ c.bound)
     (hL : (Nat.card N.Point - 1) * M < 2 ^ L) :
     (N.toLabeledCSTN ℤ).IsDynamicallyConsistent ↔
       ∃ σ : (Fin N.observations.length → Bool) → N.Point → Fin (2 ^ L),
-        (∀ s, N.MeetsScaled 1 s fun x => (σ s x).val) ∧ OnlyUsesPast N.obs σ :=
-  strict_iff_of_rounding hM (by simpa using hL)
-    (fun _ _ hB => ⟨_, isRounding_toNat _ (times_bounded hB)⟩) id strictMono_id
-    fun a b δ h => by simpa using h
+        (∀ s, N.MeetsScaled 1 s fun x => (σ s x).val) ∧ OnlyUsesPast N.obs σ := by
+  constructor
+  · intro hc
+    obtain ⟨σ, hv, hd, hb⟩ := (LabeledCSTN.isDynamicallyConsistentWithin_iff
+      (fun _ x p h => absurd rfl h) (Int.natCast_nonneg M) (neg_le_con hM) le_rfl).mpr hc
+    have hb' : ∀ s x, 0 ≤ σ s x ∧ σ s x < (2 ^ L : ℕ) := fun s x => by
+      have := hb s x (isExecuted s x)
+      refine ⟨this.1, this.2.trans_lt ?_⟩
+      rw [nsmul_eq_mul]
+      exact_mod_cast hL
+    rw [LabeledCSTN.isDynamic_iff_onlyUsesPast isExecuted] at hd
+    refine ⟨fun s x => ⟨(σ s x).toNat, by have := hb' s x; omega⟩, fun s c hc x y hx hy hs => ?_,
+      fun s s' x hs => Fin.ext (congrArg Int.toNat (hd s s' x fun p hp => hs p ?_))⟩
+    · have := isViable_iff.mp hv s c hc x y hx hy hs
+      have := hb' s x
+      have := hb' s y
+      simp only [Int.cast_id, Nat.cast_one, mul_one] at *
+      omega
+    · exact Fin.lt_def.mpr ((Int.toNat_lt_toNat ((hb' s (N.obs p)).1.trans_lt hp)).mpr hp)
+  · rintro ⟨σ, hv, hd⟩
+    refine ⟨fun s x => (σ s x).val, isViable_iff.mpr fun s c hc x y hx hy hs => by
+        simpa using hv s c hc x y hx hy hs,
+      (LabeledCSTN.isDynamic_iff_onlyUsesPast isExecuted).mpr fun s s' x hs => ?_⟩
+    exact congrArg (fun a : Fin (2 ^ L) => (a.val : ℤ)) <| hd s s' x fun p hp =>
+      hs p (Int.ofNat_lt.mpr hp)
 
 end Cslib.Complexity.ConditionalNetwork
+
+/-! ### Labels on time-points -/
+
+namespace Cslib.Complexity.PointLabeledNetwork
+
+open Algorithms.TemporalNetworks ConditionalNetwork
+
+variable {N : PointLabeledNetwork} {R : ℕ}
+
+/-- Integers meet the constraints between time-points that are executed in the scenario `s`, in
+units of `1 / R`. -/
+@[expose] def MeetsScaled (N : PointLabeledNetwork) (R : ℕ)
+    (s : Fin N.network.observations.length → Bool) (t : N.network.Point → ℤ) : Prop :=
+  ∀ c ∈ N.network.constraints, ∀ x y : N.network.Point, x.val = c.source → y.val = c.target →
+    (∀ p b, (p.val, b) ∈ c.label → s p = b) → (N.toLabeledCSTN ℤ).IsExecuted s x →
+      (N.toLabeledCSTN ℤ).IsExecuted s y → t y ≤ t x + c.bound * R
+
+section Ring
+
+variable {K : Type*} [CommRing K] [LinearOrder K] [IsStrictOrderedRing K]
+
+private theorem isViable_iff {σ : (Fin N.network.observations.length → Bool) →
+    N.network.Point → K} :
+    (N.toLabeledCSTN K).IsViable σ ↔ ∀ s, ∀ c ∈ N.network.constraints, ∀ x y : N.network.Point,
+      x.val = c.source → y.val = c.target → (∀ p b, (p.val, b) ∈ c.label → s p = b) →
+      (N.toLabeledCSTN K).IsExecuted s x → (N.toLabeledCSTN K).IsExecuted s y →
+      σ s y ≤ σ s x + c.bound :=
+  forall_congr' fun _ =>
+    ⟨fun h c hc x y hx hy hs ex ey => meets_at_iff.mp (fun l hl => h x y l hl ex ey) c hc hx hy hs,
+      fun h x y l hl ex ey =>
+        meets_at_iff.mpr (fun c hc hx hy hs => h c hc x y hx hy hs ex ey) l hl⟩
+
+/-- There is a bound for the negative entries. -/
+private theorem exists_neg_le_con (N : ConditionalNetwork) : ∃ M : ℕ, 0 < M ∧
+    ∀ x y l, ((-(M : K) : K) : WithTop K) ≤ N.con K x y l :=
+  ⟨(N.constraints.map fun c => c.bound.natAbs).sum + 1, Nat.succ_pos _, neg_le_con fun c hc => by
+    have := List.single_le_sum (fun _ _ => Nat.zero_le _) _
+      (List.mem_map_of_mem (f := fun c : ConditionalConstraint => c.bound.natAbs) hc)
+    omega⟩
+
+/-- **Integer times are enough**, if the values of a strategy can be rounded: `ψ` gives the time of
+an integer in units of `1 / R`. -/
+private theorem isDynamicallyConsistent_iff_of_rounding
+    (hround : ∀ (S : Finset K) (B : ℕ), (∀ v ∈ S, 0 ≤ v ∧ v ≤ B) →
+      S.card ≤ Fintype.card ((Fin N.network.observations.length → Bool) × N.network.Point) →
+      ∃ f : K → ℤ, ∀ v ∈ S, ∀ w ∈ S, ∀ δ : ℤ, v ≤ w + δ ↔ f v ≤ f w + δ * R)
+    (ψ : ℤ → K) (hψ : StrictMono ψ) (hψ' : ∀ a b δ : ℤ, a ≤ b + δ * R → ψ a ≤ ψ b + δ) :
+    (N.toLabeledCSTN K).IsDynamicallyConsistent ↔
+      ∃ σ : (Fin N.network.observations.length → Bool) → N.network.Point → ℤ,
+        (∀ s, N.MeetsScaled R s (σ s) ∧ (N.toLabeledCSTN ℤ).ShowsExecuted s (σ s)) ∧
+          OnlyUsesPast N.network.obs σ := by
+  constructor
+  · intro hc
+    obtain ⟨M, hM0, hM⟩ := exists_neg_le_con (K := K) N.network
+    obtain ⟨σ, hv, hd, hb⟩ := (LabeledCSTN.isDynamicallyConsistentWithin_iff (M := (M : K))
+      (fun h => absurd h (by exact_mod_cast hM0.ne')) (Nat.cast_nonneg M) hM le_rfl).mpr hc
+    set B : ℕ := (Nat.card N.network.Point - 1) * M
+    have hb' : ∀ s x, (N.toLabeledCSTN K).IsExecuted s x → 0 ≤ σ s x ∧ σ s x ≤ B :=
+      fun s x hx => by simpa [B] using hb s x hx
+    obtain ⟨hp, hs⟩ := hd.onlyUsesPast_fill (B := (B : K) + 1) fun s x hx =>
+      (hb' s x hx).2.trans_lt (lt_add_one _)
+    set τ := (N.toLabeledCSTN K).fill ((B : K) + 1) σ
+    have hB : (0 : K) ≤ B := Nat.cast_nonneg _
+    obtain ⟨f, hf⟩ := hround (times τ) (B + 1) (times_bounded fun s x => by
+      simp only [τ, LabeledCSTN.fill]
+      push_cast
+      split_ifs with hx
+      · have := hb' _ _ hx
+        constructor <;> linarith
+      · constructor <;> linarith) Finset.card_image_le
+    have hS := mem_times τ
+    have hlt : ∀ s x s' y, f (τ s x) < f (τ s' y) ↔ τ s x < τ s' y := fun s x s' y => by
+      have := hf _ (hS s' y) _ (hS s x) 0
+      simp only [Int.cast_zero, add_zero, zero_mul] at this
+      rw [← not_le, ← not_le, this]
+    refine ⟨fun s x => f (τ s x), fun s => ⟨fun c hc x y hx hy hl ex ey => ?_, fun x hx =>
+      ⟨fun p h => (hlt ..).mpr ((hs s x hx).1 p h), fun y hy => (hlt ..).mpr ((hs s x hx).2 y hy)⟩⟩,
+      fun s s' x h => congrArg f (hp s s' x fun p hp' => h p ((hlt ..).mpr hp'))⟩
+    refine (hf _ (hS s y) _ (hS s x) _).mp ?_
+    have ex' : (N.toLabeledCSTN K).IsExecuted s x := ex
+    have ey' : (N.toLabeledCSTN K).IsExecuted s y := ey
+    simpa only [τ, LabeledCSTN.fill, ex', ey', ite_true] using
+      isViable_iff.mp hv s c hc x y hx hy hl ex ey
+  · rintro ⟨σ, hv, hd⟩
+    refine ⟨fun s x => ψ (σ s x), isViable_iff.mpr fun s c hc x y hx hy hl ex ey =>
+      hψ' _ _ _ ((hv s).1 c hc x y hx hy hl ex ey), LabeledCSTN.isDynamic_of_showsExecuted
+        (fun s s' x h => congrArg ψ (hd s s' x fun p hp => h p (hψ hp))) fun s x hx =>
+      ⟨fun p h => hψ (((hv s).2 x hx).1 p h), fun y hy => hψ (((hv s).2 x hx).2 y hy)⟩⟩
+
+end Ring
+
+/-- **Integers are enough**, if times are in an ordered field. The strategy also has times for what
+is not executed. This is false for integer times, where `R` has to be `1`. -/
+theorem isDynamicallyConsistent_iff_scaled {K : Type*} [Field K] [LinearOrder K]
+    [IsStrictOrderedRing K]
+    (hR : Fintype.card ((Fin N.network.observations.length → Bool) × N.network.Point) < R) :
+    (N.toLabeledCSTN K).IsDynamicallyConsistent ↔
+      ∃ σ : (Fin N.network.observations.length → Bool) → N.network.Point → ℤ,
+        (∀ s, N.MeetsScaled R s (σ s) ∧ (N.toLabeledCSTN ℤ).ShowsExecuted s (σ s)) ∧
+          OnlyUsesPast N.network.obs σ := by
+  have hR0 : (0 : K) < R := by exact_mod_cast (Nat.zero_le _).trans_lt hR
+  refine isDynamicallyConsistent_iff_of_rounding (fun S B hB hS => ?_) (fun a => (a : K) / R)
+    (fun a b h => div_lt_div_of_pos_right (Int.cast_lt.mpr h) hR0) fun a b δ h => ?_
+  · obtain ⟨f, hf⟩ := exists_isRounding S hB (hS.trans_lt hR)
+    exact ⟨fun v => f v, hf.le_iff⟩
+  · rw [div_le_iff₀ hR0, add_mul, div_mul_cancel₀ _ hR0.ne']
+    exact_mod_cast h
+
+/-- If times are integers, a strategy can also have times for what is not executed. -/
+theorem isDynamicallyConsistent_int_iff :
+    (N.toLabeledCSTN ℤ).IsDynamicallyConsistent ↔
+      ∃ σ : (Fin N.network.observations.length → Bool) → N.network.Point → ℤ,
+        (∀ s, N.MeetsScaled 1 s (σ s) ∧ (N.toLabeledCSTN ℤ).ShowsExecuted s (σ s)) ∧
+          OnlyUsesPast N.network.obs σ :=
+  isDynamicallyConsistent_iff_of_rounding (fun _ _ _ _ => ⟨id, by simp⟩) id strictMono_id
+    fun a b δ h => by simpa using h
+
+end Cslib.Complexity.PointLabeledNetwork

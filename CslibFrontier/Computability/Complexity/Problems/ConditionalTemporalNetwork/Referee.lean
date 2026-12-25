@@ -26,11 +26,13 @@ been executed and the times meet the constraints. Times are natural numbers in u
 with `timeBits` bits. This takes polynomial time, since a round adds at most one event for each
 time-point.
 
-There are two switches. With `strict` the time has to increase from round to round, and otherwise it
-must not decrease and the time-point `zero` has to be at `0`. With `integral` the unit is `1`.
+With the switch `strict` the time has to increase from round to round, and the unit is `1`.
+Otherwise the time must not decrease, and the time-point `zero` has to be at `0`.
 
 ## Main definitions
 
+* `Cslib.Complexity.ConditionalNetwork.resolution`: integers are enough as times in units of
+  `1 / resolution`.
 * `Cslib.Complexity.ConditionalNetwork.scale`, `Cslib.Complexity.ConditionalNetwork.timeBits`: the
   unit and the size of the times.
 * `Cslib.Complexity.ConditionalNetwork.verdict`: the answer of the referee.
@@ -52,10 +54,13 @@ open Replay Turing.MultiTapeTM
 /-- The listed time-points. -/
 def points (N : ConditionalNetwork) : List ℕ := N.zero :: (N.observations ++ N.others)
 
-/-- Times are multiples of `1 / scale`. The scale is `1`, or more than the number of pairs of a
-scenario and a time-point. -/
-def scale (integral : Bool) (N : ConditionalNetwork) : ℕ :=
-  if integral then 1 else 2 ^ N.observations.length * (N.points.length + 1)
+/-- More than the number of pairs of a scenario and a time-point. In units of `1 / resolution`,
+integers are enough as times (`ConditionalTemporalNetwork.Discrete`). -/
+def resolution (N : ConditionalNetwork) : ℕ :=
+  2 ^ N.observations.length * (N.points.length + 1)
+
+/-- Times are multiples of `1 / scale`. With `strict` the game is only used for integer times. -/
+def scale (strict : Bool) (N : ConditionalNetwork) : ℕ := if strict then 1 else N.resolution
 
 /-- The number of bits of a time. -/
 def timeBits (N : ConditionalNetwork) : ℕ := 4 * (enc N).length
@@ -86,9 +91,9 @@ def accepts (strict : Bool) (N : ConditionalNetwork) (R : ℕ) (ev : Events ℕ 
 
 /-- The answer of the referee. It rejects networks in which two propositions have the same
 observation. -/
-def verdict (strict integral : Bool) (x : ConditionalNetwork × List Bool) : Bool :=
+def verdict (strict : Bool) (x : ConditionalNetwork × List Bool) : Bool :=
   decide x.1.observations.Nodup &&
-    accepts strict x.1 (scale integral x.1) (finalEvents strict x)
+    accepts strict x.1 (scale strict x.1) (finalEvents strict x)
 
 /-! ### Examples -/
 
@@ -191,7 +196,8 @@ private theorem poly_holds : ComputableInPolyTime
   unfold holds
   polytime
 
-private theorem poly_points : ComputableInPolyTime points enc (encList encNat) := by
+/-- The list of time-points takes polynomial time. -/
+theorem computableInPolyTime_points : ComputableInPolyTime points enc (encList encNat) := by
   unfold points
   polytime
 
@@ -202,15 +208,18 @@ private theorem poly_timeBits : ComputableInPolyTime timeBits enc encUnary := by
 
 private theorem poly_moveBits : ComputableInPolyTime moveBits enc encUnary := by
   have h1 := poly_timeBits
-  have h2 := poly_points
+  have h2 := computableInPolyTime_points
   unfold moveBits
   polytime
 
-private theorem poly_scale (integral : Bool) :
-    ComputableInPolyTime (scale integral) enc encNat := by
-  cases integral
-  · have h := poly_points
-    exact binary_mul' (binary_two_pow.comp (by polytime)) (by polytime)
+/-- The resolution takes polynomial time. -/
+theorem computableInPolyTime_resolution : ComputableInPolyTime resolution enc encNat := by
+  have h := computableInPolyTime_points
+  exact binary_mul' (binary_two_pow.comp (by polytime)) (by polytime)
+
+private theorem poly_scale (strict : Bool) : ComputableInPolyTime (scale strict) enc encNat := by
+  cases strict
+  · exact computableInPolyTime_resolution
   · exact const 1
 
 private theorem poly_advanceBlock (strict : Bool) : ComputableInPolyTime
@@ -229,8 +238,8 @@ private theorem poly_advanceBlock (strict : Bool) : ComputableInPolyTime
       (fun p : ((ConditionalNetwork × List Bool) × Events ℕ ℕ) × List Bool =>
         moverBits p.1.1.1.moveBits false (p.2.drop (2 * p.1.1.1.moveBits)))
       (encProd (encProd encInput encEvents) encBits) (encList encBool) := by polytime
-  exact poly_stepBits strict (poly_timeBits.comp hN) (poly_points.comp hN) (by polytime)
-    (listToBits.comp hx) (listToBits.comp hy)
+  exact poly_stepBits strict (poly_timeBits.comp hN) (computableInPolyTime_points.comp hN)
+    (by polytime) (listToBits.comp hx) (listToBits.comp hy)
 
 /-- There are at most as many time-points as bits of the network, and they are not longer. -/
 theorem length_points_le (N : ConditionalNetwork) :
@@ -249,6 +258,19 @@ theorem length_points_le (N : ConditionalNetwork) :
       · have : (encNat p).length ≤ (encList encNat N.others).length :=
           length_le_encList_of_mem encNat hp
         enc_len [enc_apply]
+
+/-- There are at most as many time-points as entries in the lists. -/
+theorem card_point_le {N : ConditionalNetwork} : Fintype.card N.Point ≤ N.points.length := by
+  have h := Fintype.card_of_subtype (p := fun x => x ∈ N.points) N.points.toFinset
+    (fun x => List.mem_toFinset)
+  refine le_trans (le_of_eq ?_) (h.le.trans (List.toFinset_card_le _))
+  exact Fintype.card_congr (Equiv.refl _)
+
+/-- The resolution is large enough for `Discrete`. -/
+theorem card_lt_resolution {N : ConditionalNetwork} :
+    Fintype.card ((Fin N.observations.length → Bool) × N.Point) < N.resolution := by
+  rw [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+  exact Nat.mul_lt_mul_of_pos_left (Nat.lt_succ_of_le card_point_le) (by positivity)
 
 /-- A round adds at most one event for each time-point. -/
 private theorem length_advanceBlock_le (strict : Bool) (N : ConditionalNetwork) (ev : Events ℕ ℕ)
@@ -279,7 +301,7 @@ private theorem poly_finalEvents (strict : Bool) :
   have hB : ComputableInPolyTime (fun x : ConditionalNetwork × List Bool => x.1.moveBits)
       encInput encUnary := poly_moveBits.comp (fst _ _)
   have hp : ComputableInPolyTime (fun x : ConditionalNetwork × List Bool => x.1.points)
-      encInput (encList encNat) := poly_points.comp (fst _ _)
+      encInput (encList encNat) := computableInPolyTime_points.comp (fst _ _)
   have hblocks : ComputableInPolyTime (fun x : ConditionalNetwork × List Bool =>
       blocks (2 * x.1.moveBits) x.1.points.length x.2) encInput (encList encBits) := by
     have hB' := hB.comp (fst encInput encUnary)
@@ -295,20 +317,20 @@ private theorem poly_finalEvents (strict : Bool) :
       gcongr)⟩
 
 /-- **The referee takes polynomial time.** -/
-theorem computableInPolyTime_verdict (strict integral : Bool) :
-    ComputableInPolyTime (verdict strict integral) (encProd enc encBits) encBool := by
+theorem computableInPolyTime_verdict (strict : Bool) :
+    ComputableInPolyTime (verdict strict) (encProd enc encBits) encBool := by
   have hr := poly_finalEvents strict
   have hp : ComputableInPolyTime (fun x : ConditionalNetwork × List Bool => x.1.points)
-      encInput (encList encNat) := poly_points.comp (fst _ _)
-  have hR := (poly_scale integral).comp (fst enc encBits)
+      encInput (encList encNat) := computableInPolyTime_points.comp (fst _ _)
+  have hR := (poly_scale strict).comp (fst enc encBits)
   have h1 : ComputableInPolyTime (fun x : ConditionalNetwork × List Bool => x.1.points.all
       fun p => ((finalEvents strict x).map Prod.fst).contains p) encInput encBool := by polytime
   have h2 : ComputableInPolyTime
       (fun p : (ConditionalNetwork × List Bool) × ConditionalConstraint =>
-        holds p.1.1 (scale integral p.1.1) (finalEvents strict p.1) p.2)
+        holds p.1.1 (scale strict p.1.1) (finalEvents strict p.1) p.2)
       (encProd encInput encConditionalConstraint) encBool :=
     poly_holds.comp (g := fun p : (ConditionalNetwork × List Bool) × ConditionalConstraint =>
-      (((p.1.1, scale integral p.1.1), finalEvents strict p.1), p.2))
+      (((p.1.1, scale strict p.1.1), finalEvents strict p.1), p.2))
       ((((by polytime : ComputableInPolyTime
         (fun p : (ConditionalNetwork × List Bool) × ConditionalConstraint => p.1.1)
         (encProd encInput encConditionalConstraint) enc).prod (hR.comp (fst _ _))).prod
