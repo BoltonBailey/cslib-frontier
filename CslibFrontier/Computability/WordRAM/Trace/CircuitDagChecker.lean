@@ -485,6 +485,20 @@ theorem buildRouteValues_predSearchComplete (hD : D.ChildrenEarlier) (hB : D.Wir
     .comp_allGates hD h9x (allGates_comp_right hD h7x hAG)
       (.comp_allGates hD h7x hAG (buildSortTrace_predSearchComplete hD hB hK hd hIn1))⟩
 
+/-- The balanced tree of adjacent-row checks that `DagState.buildTraceCheck` appends has one output
+when its operator node has one. -/
+theorem outputCount_adjacentRow (hD : D.ChildrenEarlier) (hK : K.Valid D) {i n op unit d a w : ℕ}
+    (hx : D.nodes[i]? = some (.balanced n op unit (2 ^ d) (.adjacentRow (2 ^ d) a w)))
+    (hop : K.outputCount op = 1) : K.outputCount i = 1 :=
+  ((hK _).2.1.trans (congrArg (List.length ∘ Prod.snd) (hD.code_eq hx))).trans
+    (show _ = 1 by
+      rw [Function.comp_apply, DagNode.eval, List.range_eq_range', ← dagBalancedRange,
+        ← dagBalOutputs_eq (h := Nat.two_pow_pos d)]
+      unfold dagBalOutputs
+      split_ifs
+      · simp [DagCodeFamilySums.memberOutputSum, Compiler.AugFamily.outputSum]
+      · exact (hK _).2.1.symm.trans hop)
+
 /-- **Search budgets at the memory checker root.** Let `D` have its children before their parents
 and bounded wires, and let `K` be a valid cache for it. If the state after
 `DagState.buildTraceCheck` of depth `d` sits in `D`, then `Dag.outPreimagesDesc` lists at most one
@@ -512,14 +526,7 @@ theorem buildTraceCheck_outPreBound_argPrevOk (hD : D.ChildrenEarlier) (hB : D.W
   have hAmid := argPrevOk_comp_outPre hD hB hK h4x hPsrt hAsrt hApin hApin.toInput
   have hOpOut := ((hK _).2.1.trans (congrArg (List.length ∘ Prod.snd) (hD.code_eq h5x))).trans
     (show _ = 1 by simp [DagNode.eval, Circuit.code_oneGate])
-  have hAdjOut := ((hK _).2.1.trans (congrArg (List.length ∘ Prod.snd) (hD.code_eq h7x))).trans
-    (show _ = 1 by
-      rw [Function.comp_apply, DagNode.eval, List.range_eq_range', ← dagBalancedRange,
-        ← dagBalOutputs_eq (h := Nat.two_pow_pos d)]
-      unfold dagBalOutputs
-      split_ifs
-      · simp [DagCodeFamilySums.memberOutputSum, Compiler.AugFamily.outputSum]
-      · exact (hK _).2.1.symm.trans hOpOut)
+  have hAdjOut := outputCount_adjacentRow hD hK h7x hOpOut
   have hPadj : D.OutPreBound K _ 1 :=
     (outPreBound_balanced h7x (Nat.two_pow_pos d)).mono hAdjOut.le
   have hAadj := argPrevOk_balanced_one (B := 2) hD h7x (Nat.two_pow_pos d) hOpOut
