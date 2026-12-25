@@ -32,10 +32,11 @@ large-capacity quotiented `k`-kick tree (`kickThreshold c ≤ n_max`,
    `salt < 2 ^ SuccinctWhp.bCharWhp n_max`, certified with `RealizesBounded .exact`,
    `Memory.FramedTriple` (`∅` frame, reusing `evalGen_framedTriple`), and exact `evalSingleSeed`
    specs.
-3. **`AuxRegion 27` Framing (`aux27_cap_fit`, `slotDecodeInvs_of_outside_aux27`)**: proves the
-   `AuxRegion 27` scratch buffer fits inside one `auxRegionWords w n_max` block and preserves
-   `SeedPrefixRep`, `FRTablesRep`, `LevelTabsRep`, `VarBitArrayRep` (`coVBA`, `offVBA`, and
-   `sPrefVBAParams`), and `slotRecordAt` across any transition modifying only `Aux27Footprint`,
+3. **`AuxRegion 27` Framing (`aux27_cap_fit`, `slotDecodeInvs_of_outside_aux27`,
+   `sPrefActivePageCount_congr_outside_aux27`)**: proves the `AuxRegion 27` scratch buffer fits
+   inside one `auxRegionWords w n_max` block and preserves `SeedPrefixRep`, `FRTablesRep`,
+   `LevelTabsRep`, `VarBitArrayRep` (`coVBA`, `offVBA`, and `sPrefVBAParams`), `vbaActivePageCount`
+   of `sPrefVBAParams`, and `slotRecordAt` across any transition modifying only `Aux27Footprint`,
    factoring out reusable `levelTabsRep_congr_mem` and `slotRecordAt_congr_mem` lemmas.
 
 ## Main definitions
@@ -70,9 +71,9 @@ large-capacity quotiented `k`-kick tree (`kickThreshold c ≤ n_max`,
   `offAuxRegion_add`, `offAuxRegion_succ_le`, `offAuxRegion_32_le_totalSpace`,
   `first32Seeds_le_offAux0`, `first32Seeds_le_totalSpace`, `aux27_cap_fit`,
   `frp_allRegion_bounds_mkSlotPayloadCtx`, `levelTabsRep_congr_mem`, `slotRecordAt_congr_mem`,
-  `slotDecodeInvs_of_outside_aux27`: header/seed and auxiliary-region offset arithmetic,
-  `AuxRegion 27` fit, Four-Russians footprint bounds, reusable memory-congruence lemmas, and
-  cross-region invariant preservation.
+  `slotDecodeInvs_of_outside_aux27`, `sPrefActivePageCount_congr_outside_aux27`: header/seed and
+  auxiliary-region offset arithmetic, `AuxRegion 27` fit, Four-Russians footprint bounds, reusable
+  memory-congruence lemmas, and cross-region invariant and active-page-count preservation.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SaltBuildEnv.exists_init_witness`: initialized
   large-regime arena witness at `c = 1`, `U = V = n_max = kickThreshold 1`,
   `w = 2 * bMinKick 1 + 100`, `k = 1`, and `base = 0` preserving a given initial memory outside
@@ -1100,6 +1101,20 @@ theorem slotDecodeInvs_of_outside_aux27 {c U V w k n_max base : ℕ}
       omega
     exact ⟨haux_j (by decide : 7 ≤ 26) hrb.2.2.1 hz2,
       haux_j (by decide : 23 ≤ 26) hrb.2.2.2.1 hz2⟩
+
+/-- `vbaActivePageCount` of the canonical `sPrefVBAParams` instance (`AuxRegion 21`) is preserved
+across any two memories agreeing outside `Aux27Footprint`. -/
+theorem sPrefActivePageCount_congr_outside_aux27 {c U V w k n_max base : ℕ} {m₁ m₂ : ℕ → ℕ}
+    (hth : kickThreshold c ≤ n_max) (hn : n_max < 2 ^ w)
+    (hfit : Fits w (base + totalSpace (largeParams c U V w k n_max)))
+    (hout : ∀ a ∉ Aux27Footprint (mkSlotRouterCtx c w n_max base), m₁ a = m₂ a) :
+    vbaActivePageCount (sPrefVBAParams (mkSlotPayloadCtx c U V w k n_max base)) m₁ =
+      vbaActivePageCount (sPrefVBAParams (mkSlotPayloadCtx c U V w k n_max base)) m₂ :=
+  vbaActivePageCount_congr (sPrefVBAEnv_mkSlotPayloadCtx hth hn hfit) fun a ⟨_, hhi⟩ =>
+    hout a fun hin => by
+      simp only [Aux27Footprint, Set.mem_Ico, sPrefVBAParams, mkSlotPayloadCtx, mkFRTablesParams,
+        mkSlotRouterCtx, SlotRouterCtx.offReg] at hhi hin
+      omega
 
 /-! ### 4. Closed non-vacuity and concrete execution witness -/
 
