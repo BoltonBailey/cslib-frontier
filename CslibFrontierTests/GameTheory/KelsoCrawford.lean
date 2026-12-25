@@ -9,12 +9,8 @@ module
 
 import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.GrossSubstitutes
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Fin
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Gross substitutes and the Kelso–Crawford ascending auction: client checks and counterexamples
@@ -193,20 +189,89 @@ example : ¬ IsGrossSubstitutes (noEquilibriumVal true) := fun hbob =>
 
 /-! ### 4. Example 11.32 demand reduction & non-normalized gross-substitutes existence -/
 
-/-- Client check of Example 11.32 (`demandReduction_manipulation`): Bob's payoff is at most `2` in
-every truthful Walrasian equilibrium, whereas misreporting a unit-demand substitutes valuation
-yields a Walrasian equilibrium giving Bob true payoff `5`. -/
+/-- Client check of Example 11.32 (`demandReduction_manipulation` and
+`demandReduction_manipulation_all_equilibria`): Bob's payoff is at most `2` in every truthful
+Walrasian equilibrium, the explicit normalized monotone unit-demand misreport
+`unitDemandValuation (fun j => if j then 0 else 5)` attains true payoff `5` at the zero-price
+Walrasian equilibrium, and `unitDemandValuation (fun j => if j then 0 else 1)` guarantees true
+payoff at least `4 > 2` in every Walrasian equilibrium. -/
 example :
     IsWalrasianEquilibrium demandReductionVal (fun _ => 4)
       ⟨fun i => if i then univ else ∅, by
         intro i₁ i₂ hne
-        cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | exact by decide⟩ ∧
-    ∃ (vMis : Finset Bool → ℝ) (aMis : Allocation Bool Bool),
-      IsGrossSubstitutes vMis ∧
-      IsWalrasianEquilibrium (fun i => if i then vMis else demandReductionVal false)
-        (fun _ => 0) aMis ∧
-      demandReductionVal true (aMis.bundle true) - ∑ _j ∈ aMis.bundle true, (0 : ℝ) = 5 :=
-  ⟨demandReductionVal_truthful_equilibrium, demandReduction_manipulation.2⟩
+        cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩ ∧
+    (let vMis : Finset Bool → ℝ := unitDemandValuation (fun j => if j then 0 else 5)
+     let aMis : Allocation Bool Bool :=
+       ⟨fun i => if i then {false} else {true}, fun i₁ i₂ hne => by
+         cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
+     vMis ∅ = 0 ∧ Monotone vMis ∧ IsGrossSubstitutes vMis ∧
+     IsWalrasianEquilibrium (fun i => if i then vMis else demandReductionVal false)
+       (fun _ => 0) aMis ∧
+     demandReductionVal true (aMis.bundle true) - ∑ _j ∈ aMis.bundle true, (0 : ℝ) = 5) ∧
+    (let vMis₁ : Finset Bool → ℝ := unitDemandValuation (fun j => if j then 0 else 1)
+     vMis₁ ∅ = 0 ∧ Monotone vMis₁ ∧ IsGrossSubstitutes vMis₁ ∧
+     ∀ (p : Bool → ℝ) (a : Allocation Bool Bool),
+       IsWalrasianEquilibrium (fun i => if i then vMis₁ else demandReductionVal false) p a →
+         4 ≤ demandReductionVal true (a.bundle true) - ∑ j ∈ a.bundle true, p j) :=
+  ⟨demandReductionVal_truthful_equilibrium, demandReduction_manipulation.2,
+    demandReduction_manipulation_all_equilibria⟩
+
+/-- Equilibrium-selection boundary witness for Example 11.32: under Bob's misreported
+`vMis := unitDemandValuation (fun j => if j then 0 else 5)`, the nonzero price vector
+`p' = (5, 0)` with allocation `true ↦ {false}, false ↦ {true}` is also a Walrasian equilibrium,
+giving Bob true utility `0 < 2` (showing why `demandReduction_manipulation` specifically certifies
+the zero-price equilibrium). -/
+example :
+    let vMis : Finset Bool → ℝ := unitDemandValuation (fun j => if j then 0 else 5)
+    let p' : Bool → ℝ := fun j => if j then 0 else 5
+    let aMis : Allocation Bool Bool :=
+      ⟨fun i => if i then {false} else {true}, fun i₁ i₂ hne => by
+        cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
+    IsWalrasianEquilibrium (fun i => if i then vMis else demandReductionVal false) p' aMis ∧
+    demandReductionVal true (aMis.bundle true) - ∑ j ∈ aMis.bundle true, p' j = 0 := by
+  dsimp only
+  let vMis : Finset Bool → ℝ := unitDemandValuation (fun j => if j then 0 else 5)
+  let p' : Bool → ℝ := fun j => if j then 0 else 5
+  let aMis : Allocation Bool Bool :=
+    ⟨fun i => if i then {false} else {true}, fun i₁ i₂ hne => by
+      cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
+  have hp_nn : ∀ j : Bool, 0 ≤ p' j := fun j => by cases j <;> norm_num [p']
+  have huniv : (univ : Finset Bool) = {false, true} := by decide
+  refine ⟨⟨hp_nn, fun i S => ?_, fun j hj => ?_⟩, ?_⟩
+  · cases i
+    · have hS_le : unitDemandValuation (fun _ : Bool => (4 : ℝ)) S ≤ 4 :=
+        (unitDemandValuation_monotone _ (subset_univ S)).trans <| by
+          rw [huniv]
+          norm_num
+      have hsum_nn : 0 ≤ ∑ j ∈ S, (if j then (0 : ℝ) else 5) := sum_nonneg fun j _ => hp_nn j
+      simp only [Bool.false_eq_true, ↓reduceIte, demandReductionVal, sum_singleton,
+        unitDemandValuation_singleton]
+      norm_num
+      linarith
+    · have hsum_nn : 0 ≤ ∑ j ∈ S, (if j then (0 : ℝ) else 5) := sum_nonneg fun j _ => hp_nn j
+      simp only [↓reduceIte, sum_singleton, Bool.false_eq_true, unitDemandValuation_singleton]
+      norm_num
+      by_cases hf : false ∈ S
+      · have hS_le : unitDemandValuation (fun j : Bool => if j then (0 : ℝ) else 5) S ≤ 5 :=
+          (unitDemandValuation_monotone _ (subset_univ S)).trans <| by
+            rw [huniv]
+            norm_num
+        have hp_le : (5 : ℝ) ≤ ∑ j ∈ S, (if j then (0 : ℝ) else 5) := by
+          have := single_le_sum (f := fun j : Bool => if j then (0 : ℝ) else 5)
+            (fun j _ => hp_nn j) hf
+          simpa using this
+        linarith
+      · have hsub : S ⊆ {true} := fun x hx => by
+          cases x
+          · exact (hf hx).elim
+          · exact mem_singleton_self true
+        have hS_le : unitDemandValuation (fun j : Bool => if j then (0 : ℝ) else 5) S ≤ 0 :=
+          (unitDemandValuation_monotone _ hsub).trans (by norm_num)
+        linarith
+  · cases j
+    · exact (hj true (mem_singleton_self false)).elim
+    · exact (hj false (mem_singleton_self true)).elim
+  · simp [demandReductionVal, Cslib.Algorithms.Lean.Submodular.modularSum]
 
 /-- Shifting a gross-substitutes valuation by a constant (`v i ∅ = -7 < 0`) preserves
 `IsGrossSubstitutes` and still admits an exact Walrasian equilibrium via

@@ -10,18 +10,8 @@ module
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import CslibFrontier.Algorithms.Lean.Submodular.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Data.Set.Countable
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Ring.Real
-import Mathlib.Topology.MetricSpace.ProperSpace.Real
 import Mathlib.Topology.Sequences
 
 /-!
@@ -74,8 +64,15 @@ module formalizes §§11.4.1–11.4.2, §11.7.1, Example 11.32, and Exercise 11.
    integral (`0–1`) optimal solution to `LPR` whenever `∀ i, 0 ≤ v i ∅`.
 5. **Demand-reduction manipulation (`demandReductionVal`, Example 11.32, p. 292):**
    even when all valuations are gross substitutes, a bidder can strictly increase their payoff
-   (from at most `2` in *every* truthful Walrasian equilibrium to `5` under a misreported
-   unit-demand valuation) by shading multi-item demand.
+   by shading multi-item demand: Bob's payoff is at most `2` in *every* truthful Walrasian
+   equilibrium, whereas under the misreported normalized monotone unit-demand valuation
+   `unitDemandValuation (fun j => if j then 0 else 5)`, the zero-price (minimum-price) Walrasian
+   equilibrium `(p = 0, true ↦ {false}, false ↦ {true})` gives Bob true utility `5` (this certifies
+   the zero-price Walrasian equilibrium rather than a `kelsoCrawford` run; other Walrasian
+   equilibria for that misreport, such as `p = (5, 0)`, give Bob true utility `0`). Under the
+   further shaded misreport `unitDemandValuation (fun j => if j then 0 else 1)`, Bob's true utility
+   is at least `4 > 2` in *every* Walrasian equilibrium
+   (`demandReduction_manipulation_all_equilibria`).
 
 ## Main definitions
 
@@ -110,8 +107,11 @@ module formalizes §§11.4.1–11.4.2, §11.7.1, Example 11.32, and Exercise 11.
   `Cslib.GameTheory.CombinatorialAuction.exists_isIntegral_isLPROptimal_of_isGrossSubstitutes`:
   **Kelso–Crawford / Gul–Stacchetti Walrasian equilibrium existence** and zero `LPR` integrality gap
   for real-valued gross-substitutes valuations.
-* `Cslib.GameTheory.CombinatorialAuction.demandReduction_manipulation`: **Example 11.32** (p. 292)
-  strategic demand reduction under gross substitutes.
+* `Cslib.GameTheory.CombinatorialAuction.demandReduction_manipulation`,
+  `Cslib.GameTheory.CombinatorialAuction.demandReduction_manipulation_all_equilibria`:
+  **Example 11.32** (p. 292) strategic demand reduction under gross substitutes (zero-price
+  Walrasian equilibrium payoff `5` under `unitDemandValuation (fun j => if j then 0 else 5)`, and
+  all-equilibria payoff at least `4 > 2` under `unitDemandValuation (fun j => if j then 0 else 1)`).
 
 ## References
 
@@ -1078,24 +1078,29 @@ theorem demandReductionVal_truthful_equilibrium :
       sum_const, nsmul_eq_mul]
     cast_linarith only [Finset.card_le_card (subset_univ S)]
 
-/-- Stronger Example 11.32 property: in **every** truthful Walrasian equilibrium `(p, a)` of
-`demandReductionVal`, Bob's quasilinear payoff is **at most `2`** (`p false ≥ 4` and `p true ≥ 4`),
-whereas if Bob misreports the single-item substitutes valuation `unitDemandValuation (fun j => if j
-then 0 else 5)`, the zero-price outcome `p = 0` allocating `{false}` to Bob and `{true}` to Alice
-is a Walrasian equilibrium giving Bob **true utility `5 > 2`**! -/
+/-- Stronger Example 11.32 property ([BlumrosenNisan2007], p. 292): in **every** truthful
+Walrasian equilibrium `(p, a)` of `demandReductionVal`, Bob's quasilinear payoff is **at most `2`**
+(`p false ≥ 4` and `p true ≥ 4`), whereas if Bob misreports the normalized monotone unit-demand
+substitutes valuation `vMis := unitDemandValuation (fun j => if j then 0 else 5)`, the zero-price
+(minimum-price) outcome `p = 0` allocating `{false}` to Bob and `{true}` to Alice is a Walrasian
+equilibrium giving Bob **true utility `5 > 2`**. This certifies the zero-price Walrasian
+equilibrium rather than a `kelsoCrawford` run or every Walrasian equilibrium under `vMis` (e.g.,
+`p = (5, 0)` is also a Walrasian equilibrium giving Bob true utility `0`); see
+`demandReduction_manipulation_all_equilibria` for an all-equilibria manipulation. -/
 theorem demandReduction_manipulation :
     (∀ (p : Bool → ℝ) (a : Allocation Bool Bool),
       IsWalrasianEquilibrium demandReductionVal p a →
         demandReductionVal true (a.bundle true) - ∑ j ∈ a.bundle true, p j ≤ 2) ∧
-    ∃ (vMis : Finset Bool → ℝ) (aMis : Allocation Bool Bool),
-      IsGrossSubstitutes vMis ∧
-      IsWalrasianEquilibrium (fun i => if i then vMis else demandReductionVal false)
-        (fun _ => 0) aMis ∧
-      demandReductionVal true (aMis.bundle true) - ∑ _j ∈ aMis.bundle true, (0 : ℝ) = 5 := by
+    (let vMis : Finset Bool → ℝ := unitDemandValuation (fun j => if j then 0 else 5)
+     let aMis : Allocation Bool Bool :=
+       ⟨fun i => if i then {false} else {true}, fun i₁ i₂ hne => by
+         cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
+     vMis ∅ = 0 ∧ Monotone vMis ∧ IsGrossSubstitutes vMis ∧
+     IsWalrasianEquilibrium (fun i => if i then vMis else demandReductionVal false)
+       (fun _ => 0) aMis ∧
+     demandReductionVal true (aMis.bundle true) - ∑ _j ∈ aMis.bundle true, (0 : ℝ) = 5) := by
   refine ⟨fun p a heq => ?_, ?_⟩
-  · -- Any truthful Walrasian equilibrium allocation maximizes welfare (`= 10`), forcing
-    -- `a.bundle true = univ` and `a.bundle false = ∅`, hence `p j ≥ 4` by Alice's demand!
-    let aOpt : Allocation Bool Bool :=
+  · let aOpt : Allocation Bool Bool :=
       ⟨fun i => if i then univ else ∅, fun i₁ i₂ hne => by
         cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
     have hw_ge := heq.welfare_le aOpt
@@ -1104,8 +1109,8 @@ theorem demandReduction_manipulation :
     have ha_empty : a.bundle false = ∅ := by
       by_contra hne_emp
       obtain ⟨j, hj⟩ := ne_empty_iff_nonempty.1 hne_emp
-      have hd_ab : Disjoint (a.bundle false) (a.bundle true) := a.disjoint Bool.false_ne_true
-      have hj_not_bob : j ∉ a.bundle true := Finset.disjoint_left.1 hd_ab hj
+      have hj_not_bob : j ∉ a.bundle true :=
+        Finset.disjoint_left.1 (a.disjoint Bool.false_ne_true) hj
       have hbob_le : (a.bundle true).card ≤ 1 := by
         have hsub : a.bundle true ⊆ univ.erase j := fun x hx =>
           mem_erase.2 ⟨fun h => hj_not_bob (h ▸ hx), mem_univ x⟩
@@ -1122,52 +1127,105 @@ theorem demandReduction_manipulation :
       unfold welfare at hw_ge
       rw [Fintype.sum_bool, halice_val] at hw_ge
       linarith
-    have hp_ge_4 : ∀ j : Bool, 4 ≤ p j := by
-      intro j
+    have hp_ge_4 : ∀ j : Bool, 4 ≤ p j := fun j => by
       have hd := heq.demand false {j}
       rw [ha_empty] at hd
       norm_num [demandReductionVal] at hd
       exact hd
-    by_cases hb_univ : a.bundle true = univ
-    · rw [hb_univ, Fintype.sum_bool]
-      simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
-        sum_const, card_univ, Fintype.card_bool, nsmul_eq_mul]
+    simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
+      ← sum_sub_distrib]
+    calc
+      ∑ j ∈ a.bundle true, (5 - p j) ≤ ∑ _j ∈ a.bundle true, (1 : ℝ) :=
+        sum_le_sum fun j _ => by linarith [hp_ge_4 j]
+      _ ≤ 2 := by
+        rw [sum_const, nsmul_eq_mul, mul_one]
+        exact_mod_cast card_le_univ (a.bundle true)
+  · refine ⟨unitDemandValuation_empty _, unitDemandValuation_monotone _,
+      isGrossSubstitutes_unitDemandValuation (fun j => by cases j <;> norm_num),
+      ⟨fun _ => le_rfl, fun i S => ?_, fun _ _ => rfl⟩,
+      by simp [demandReductionVal, Cslib.Algorithms.Lean.Submodular.modularSum]⟩
+    cases i
+    · simp only [Bool.false_eq_true, ↓reduceIte, demandReductionVal, sum_const_zero, sub_zero,
+        unitDemandValuation_singleton]
+      exact (unitDemandValuation_monotone _ (subset_univ S)).trans (by
+        rw [show (univ : Finset Bool) = {false, true} by decide]
+        norm_num)
+    · simp only [↓reduceIte, sum_const_zero, sub_zero, unitDemandValuation_singleton,
+        Bool.false_eq_true]
+      exact (unitDemandValuation_monotone _ (subset_univ S)).trans (by
+        rw [show (univ : Finset Bool) = {false, true} by decide]
+        norm_num)
+
+/-- All-equilibria demand-reduction manipulation for Example 11.32: if Bob misreports the
+normalized monotone unit-demand substitutes valuation
+`vMis := unitDemandValuation (fun j => if j then 0 else 1)`, then in **every** Walrasian
+equilibrium `(p, a)` of the misreported profile, Bob receives `{false}` at price `p false ≤ 1` and
+attains **true utility at least `4 > 2`**. -/
+theorem demandReduction_manipulation_all_equilibria :
+    let vMis : Finset Bool → ℝ := unitDemandValuation (fun j => if j then 0 else 1)
+    vMis ∅ = 0 ∧ Monotone vMis ∧ IsGrossSubstitutes vMis ∧
+    ∀ (p : Bool → ℝ) (a : Allocation Bool Bool),
+      IsWalrasianEquilibrium (fun i => if i then vMis else demandReductionVal false) p a →
+        4 ≤ demandReductionVal true (a.bundle true) - ∑ j ∈ a.bundle true, p j := by
+  dsimp only
+  let vMis : Finset Bool → ℝ := unitDemandValuation (fun j => if j then 0 else 1)
+  let v' : Bool → Finset Bool → ℝ := fun i => if i then vMis else demandReductionVal false
+  refine ⟨unitDemandValuation_empty _, unitDemandValuation_monotone _,
+    isGrossSubstitutes_unitDemandValuation (fun j => by cases j <;> norm_num), fun p a heq => ?_⟩
+  let aStar : Allocation Bool Bool :=
+    ⟨fun i => if i then {false} else {true}, fun i₁ i₂ hne => by
+      cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
+  have hw_ge := heq.welfare_le aStar
+  have hwStar : welfare v' aStar = 5 := by
+    simp only [welfare, Fintype.sum_bool, v', vMis, aStar, demandReductionVal, ↓reduceIte,
+      Bool.false_eq_true, unitDemandValuation_singleton]
+    norm_num
+  have huniv : (univ : Finset Bool) = {false, true} := by decide
+  have halice_le : demandReductionVal false (a.bundle false) ≤ 4 :=
+    (unitDemandValuation_monotone _ (subset_univ _)).trans <| by
+      rw [huniv]
       norm_num
-      linarith [hp_ge_4 false, hp_ge_4 true]
-    · simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
-        ← sum_sub_distrib]
-      calc
-        ∑ j ∈ a.bundle true, (5 - p j) ≤ ∑ _j ∈ a.bundle true, (1 : ℝ) :=
-          sum_le_sum fun j _ => by linarith [hp_ge_4 j]
-        _ ≤ 2 := by
-          rw [sum_const, nsmul_eq_mul, mul_one]
-          exact_mod_cast card_le_univ (a.bundle true)
-  · -- Misreported unit-demand valuation `vMis` valuing `false` at `5` and `true` at `0`.
-    let wMis : Bool → ℝ := fun j => if j then 0 else 5
-    let aMis : Allocation Bool Bool :=
-      ⟨fun i => if i then {false} else {true}, fun i₁ i₂ hne => by
-        cases i₁ <;> cases i₂ <;> first | exact (hne rfl).elim | decide⟩
-    refine ⟨unitDemandValuation wMis, aMis,
-      isGrossSubstitutes_unitDemandValuation (fun j => by cases j <;> simp [wMis]),
-      ⟨fun _ => le_rfl, fun i S => ?_, fun _ _ => rfl⟩, ?_⟩
-    · cases i
-      · simp only [Bool.false_eq_true, ↓reduceIte, demandReductionVal, aMis, sum_const_zero,
-          sub_zero, unitDemandValuation_singleton]
-        rcases S.eq_empty_or_nonempty with rfl | hS
-        · simp
-        · obtain ⟨b, -, hb_eq⟩ := exists_mem_unitDemandValuation_eq
-            (w := fun _ : Bool => (4 : ℝ)) (fun _ => by norm_num) hS
-          rw [hb_eq]
-          norm_num
-      · simp only [↓reduceIte, aMis, sum_const_zero, sub_zero, unitDemandValuation_singleton, wMis,
-          Bool.false_eq_true]
-        rcases S.eq_empty_or_nonempty with rfl | hS
-        · simp
-        · obtain ⟨b, -, hb_eq⟩ := exists_mem_unitDemandValuation_eq
-            (w := wMis) (fun j => by cases j <;> simp [wMis]) hS
-          rw [hb_eq]
-          cases b <;> simp [wMis]
-    · simp [aMis, demandReductionVal, Cslib.Algorithms.Lean.Submodular.modularSum]
+  have hbob_le : vMis (a.bundle true) ≤ 1 :=
+    (unitDemandValuation_monotone _ (subset_univ _)).trans <| by
+      rw [huniv]
+      norm_num
+  have hfalse_bob : false ∈ a.bundle true := by
+    by_contra hnf
+    have hsub : a.bundle true ⊆ {true} := fun x hx => by
+      cases x
+      · exact (hnf hx).elim
+      · exact mem_singleton_self true
+    have hbob0 : vMis (a.bundle true) ≤ 0 :=
+      (unitDemandValuation_monotone _ hsub).trans (by norm_num [vMis])
+    rw [hwStar] at hw_ge
+    simp only [welfare, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true] at hw_ge
+    linarith
+  have halice_ne : (a.bundle false).Nonempty := by
+    by_contra hemp
+    rw [not_nonempty_iff_eq_empty] at hemp
+    rw [hwStar] at hw_ge
+    simp only [welfare, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, hemp,
+      demandReductionVal, unitDemandValuation_empty] at hw_ge
+    linarith
+  obtain ⟨j, hj⟩ := halice_ne
+  have htrue_alice : true ∈ a.bundle false := by
+    cases j
+    · exact (Finset.disjoint_left.1 (a.disjoint Bool.false_ne_true) hj hfalse_bob).elim
+    · exact hj
+  have hbob_eq : a.bundle true = {false} := by
+    ext x
+    cases x
+    · simp [hfalse_bob]
+    · simp [Finset.disjoint_left.1 (a.disjoint Bool.false_ne_true) htrue_alice]
+  have hp_le : p false ≤ 1 := by
+    have hd := heq.demand true ∅
+    rw [hbob_eq] at hd
+    norm_num [v', vMis] at hd
+    linarith
+  rw [hbob_eq]
+  simp only [demandReductionVal, ↓reduceIte, Cslib.Algorithms.Lean.Submodular.modularSum,
+    sum_singleton]
+  linarith
 
 end KelsoCrawford
 
