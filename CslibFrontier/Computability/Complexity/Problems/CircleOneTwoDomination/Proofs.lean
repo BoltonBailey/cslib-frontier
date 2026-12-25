@@ -31,11 +31,10 @@ clauses, `t = repetitionCount φ` variable repetitions):
   (`s_e`, `f_j^2`, and that `a_j^2` chord), so literal 2's variable occurs uniquely in `φ` and can
   be flipped independently to satisfy clause `j`.
 
-**Scope and model boundary.** This module formalizes only the combinatorial reduction correctness
-step (after §3, Lemmas 12–13, pp. 21–22) on `CNF ℕ` and `Graph`, not Theorem 2 (`NP`-completeness)
-itself. It makes no claim about bit-string encodings, Turing-machine `ComputableInPolyTime`, or
-`NP` membership; the separate encoded Theorem 2 direction is recorded in `roadmap/complexity.md`
-under *Circle-graph `[1, 2]`-domination NP-completeness*.
+**Scope and model boundary.** This module formalizes the combinatorial reduction correctness
+step (after §3, Lemmas 12–13, pp. 21–22) on `CNF ℕ` and `Graph`. The encoded decision problem,
+polynomial-time computability certificates, `NP` membership, and Theorem 2 (`NP`-completeness) live
+in `CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.NPComplete`.
 
 ## Main results
 

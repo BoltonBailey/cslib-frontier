@@ -82,6 +82,8 @@ inner existential quantifier used in the Karp–Lipton argument.
   with polynomially short witnesses decided in polynomial time defines a problem in `NP`.
 * `Cslib.Complexity.mem_NP_of_check`: the same for a problem given by a sound check under which
   every member has a short accepted witness.
+* `Cslib.Complexity.toFinset_selectDistinct_map_append`: the entries of a list selected by a set
+  mask with arbitrary trailing padding are the elements of the set.
 * `Cslib.Complexity.isVerifier_subsetVerifier`, `Cslib.Complexity.mem_NP_of_subsetWitness`:
   subset problems over polynomial-time candidate lists with polynomial-time checks are in `NP`.
 * `Cslib.Complexity.isVerifier_maskVerifier`, `Cslib.Complexity.mem_NP_of_subMultisetWitness`:
@@ -209,12 +211,11 @@ abbrev encWithEntries (enc : α ↪ List Bool) (encγ : γ ↪ List Bool) : α �
 
 section Subset
 
-variable [DecidableEq γ]
-
 /-- The entries of `l` selected by the mask of a set `S` of entries of `l`, followed by any bits,
 are the elements of `S`. -/
-private theorem toFinset_selectDistinct_map_append {l : List γ} {S : Finset γ} (hS : ∀ v ∈ S, v ∈ l)
-    (u : List Bool) : (selectDistinct l (l.map (fun v => decide (v ∈ S)) ++ u)).toFinset = S := by
+theorem toFinset_selectDistinct_map_append {γ : Type*} [DecidableEq γ] {l : List γ} {S : Finset γ}
+    (hS : ∀ v ∈ S, v ∈ l) (u : List Bool) :
+    (selectDistinct l (l.map (fun v => decide (v ∈ S)) ++ u)).toFinset = S := by
   have hget : ∀ v ∈ l,
       (l.map (fun v => decide (v ∈ S)) ++ u).getD (l.idxOf v) false = decide (v ∈ S) := by
     intro v hv
@@ -223,6 +224,8 @@ private theorem toFinset_selectDistinct_map_append {l : List γ} {S : Finset γ}
   rw [List.mem_toFinset, mem_selectDistinct]
   exact ⟨fun ⟨hv, h⟩ => of_decide_eq_true ((hget v hv).symm.trans h),
     fun hv => ⟨hS v hv, (hget v (hS v hv)).trans (decide_eq_true hv)⟩⟩
+
+variable [DecidableEq γ]
 
 /-- Selecting the entries of a list from a mask is polynomial-time. -/
 @[fun_prop]

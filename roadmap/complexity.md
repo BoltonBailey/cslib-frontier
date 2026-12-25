@@ -58,7 +58,6 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Immunity**: complexity cores for `PSPACE`, core density (Orponen–Schöning) and core sizes (Juedes–Lutz).
   Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
 - **Exponential-time complete problems**: succinct circuit value for `EXP` and succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets.
-- **Circle-graph `[1, 2]`-domination NP-completeness**: prove Theorem 2 of Alambardar Meybodi and Poureidi (DMTCS 26:3 #6, 2024) for the encoded circle-graph `[1, 2]`-domination decision problem by certifying `ComputableInPolyTime` for the encoded `EUThreeSAT` reduction (`reductionGraph`, `reductionBound`) and proving `NP` membership and `NP`-completeness.
 
 ### Average-case complexity
 

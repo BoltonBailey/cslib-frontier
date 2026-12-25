@@ -30,10 +30,10 @@ Its companion `CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomin
 proves the two combinatorial correctness directions (after §3, Lemmas 12–13).
 
 **Scope and model boundary.** This module formalizes the combinatorial circle-graph gadget
-construction and realization (§3, pp. 18–21, Figs. 10–13) on `CNF ℕ` and `Graph`, not Theorem 2
-(`NP`-completeness) itself. It makes no claim about bit-string encodings, Turing-machine
-`ComputableInPolyTime`, or `NP` membership; the separate encoded Theorem 2 direction is recorded
-in `roadmap/complexity.md` under *Circle-graph `[1, 2]`-domination NP-completeness*.
+construction and realization (§3, pp. 18–21, Figs. 10–13) on `CNF ℕ` and `Graph`. The encoded
+decision problem, polynomial-time computability certificates, `NP` membership, and Theorem 2
+(`NP`-completeness) live in
+`CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.NPComplete`.
 
 ## Source mapping (§3, pp. 18–21)
 
@@ -99,11 +99,13 @@ def ChordsAlternate (a b c d : ℕ) : Prop :=
   (a < c ∧ c < b ∧ b < d) ∨ (c < a ∧ a < d ∧ d < b)
 
 /-- Executable Boolean test for `ChordsAlternate`. -/
-private def chordsAlternateBool (a b c d : ℕ) : Bool :=
+@[expose]
+def chordsAlternateBool (a b c d : ℕ) : Bool :=
   (decide (a < c) && decide (c < b) && decide (b < d)) ||
   (decide (c < a) && decide (a < d) && decide (d < b))
 
-private theorem chordsAlternateBool_eq_true_iff (a b c d : ℕ) :
+/-- `chordsAlternateBool` decides `ChordsAlternate`. -/
+theorem chordsAlternateBool_eq_true_iff (a b c d : ℕ) :
     chordsAlternateBool a b c d = true ↔ ChordsAlternate a b c d := by
   simp [chordsAlternateBool, ChordsAlternate, and_assoc]
 
@@ -210,7 +212,8 @@ theorem isOneTwoDominatingSet_iff_toSimpleGraph (G : Graph) (D : Finset ℕ) :
 /-! ### 2. The 34-Vertex Clause Gadget (128-Slot Block) -/
 
 /-- Left endpoints of the 34 vertices of a clause gadget inside `[0, 128)`. -/
-private def baseL (g : Fin 34) : ℕ :=
+@[expose]
+def baseL (g : Fin 34) : ℕ :=
   match g.val with
   | 0 => 0   | 1 => 11  | 2 => 12  | 3 => 13  | 4 => 14  | 5 => 15
   | 6 => 30  | 7 => 41  | 8 => 42  | 9 => 43  | 10 => 44 | 11 => 45
@@ -220,7 +223,8 @@ private def baseL (g : Fin 34) : ℕ :=
   | 29 => 113 | 30 => 119 | 31 => 121 | 32 => 122 | _ => 123
 
 /-- Right endpoints of the 34 vertices of a clause gadget inside `[0, 128)`. -/
-private def baseR (g : Fin 34) : ℕ :=
+@[expose]
+def baseR (g : Fin 34) : ℕ :=
   match g.val with
   | 0 => 16  | 1 => 102 | 2 => 101 | 3 => 18  | 4 => 17  | 5 => 29
   | 6 => 46  | 7 => 109 | 8 => 108 | 9 => 48  | 10 => 47 | 11 => 59
@@ -234,7 +238,8 @@ def clauseAdj (g h : Fin 34) : Bool :=
   chordsAlternateBool (baseL g) (baseR g) (baseL h) (baseR h)
 
 /-- Start offset of the 10-point truth or false interval for literal `r ∈ {0, 1, 2}`. -/
-private def slotBase (r : ℕ) (isTrue : Bool) : ℕ :=
+@[expose]
+def slotBase (r : ℕ) (isTrue : Bool) : ℕ :=
   30 * r + (if isTrue then 1 else 19)
 
 /-- Canonical size-7 `[1, 2]`-dominating set of a clause gadget for `(b0, b1, b2) ≠ (0, 0, 0)`. -/
@@ -360,7 +365,8 @@ def redVertices (φ : CNF ℕ) : List ℕ :=
         (List.range 5).map fun q ↦ 34 * m + 5 * s + q
 
 /-- Left endpoint of vertex `v` in `G(φ)` (within `[0, 128 * m)`). -/
-private def chordL (φ : CNF ℕ) (v : ℕ) : ℕ :=
+@[expose]
+def chordL (φ : CNF ℕ) (v : ℕ) : ℕ :=
   let m := φ.length
   if v < 34 * m then
     128 * (v / 34) + baseL ⟨v % 34, Nat.mod_lt _ (by decide)⟩
@@ -379,7 +385,8 @@ private def chordL (φ : CNF ℕ) (v : ℕ) : ℕ :=
     | _ => sb + 3
 
 /-- Right endpoint of vertex `v` in `G(φ)` (within `[0, 128 * m)`). -/
-private def chordR (φ : CNF ℕ) (v : ℕ) : ℕ :=
+@[expose]
+def chordR (φ : CNF ℕ) (v : ℕ) : ℕ :=
   let m := φ.length
   if v < 34 * m then
     128 * (v / 34) + baseR ⟨v % 34, Nat.mod_lt _ (by decide)⟩
@@ -405,6 +412,7 @@ private def chordR (φ : CNF ℕ) (v : ℕ) : ℕ :=
 
 /-- Edges of `G(φ)`: all pairs `(u, v)` with `u, v ∈ redVertices φ`, `u < v`, and alternating
 chords. -/
+@[expose]
 def redEdges (φ : CNF ℕ) : List (ℕ × ℕ) :=
   let V := redVertices φ
   V.flatMap fun u ↦
