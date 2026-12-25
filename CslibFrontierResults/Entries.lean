@@ -8825,32 +8825,47 @@ register_result "one-way-not-second-preimage-resistant" where
     probability 1."
 
 register_result "second-preimage-resistant-not-one-way" where
-  title := "At a bounded compression factor, a second-preimage resistant function need not be \
-    one-way"
+  title := "At a polynomially bounded power-of-two compression factor, a second-preimage resistant \
+    function need not be one-way"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Exercise 8.23(c)", locator := "Section 8.14, p. 353" }
   ]
   theorems := [
+    Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranchAt,
+    Cslib.Crypto.not_oneWayOn_plantEasyBranchAt,
+    Cslib.Crypto.not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded,
     Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranch,
     Cslib.Crypto.not_oneWayOn_plantEasyBranch
   ]
-  scope := "For a function H on bit strings, evaluated in deterministic polynomial time, and \
-    k : ℕ, H′ = plantEasyBranch k H maps w to true :: (w without its first k bits) when those k \
-    bits are all false, and to false :: H(w) otherwise. \
-    SecondPreimageResistantOn.plantEasyBranch: if SecondPreimageResistantOn H valid, then \
-    SecondPreimageResistantOn H′ valid, on the same answer domain. not_oneWayOn_plantEasyBranch: \
-    for every H, H′ is not OneWayOn H′ valid for any valid that contains every n-bit word; \
-    plantEasyBranchInverter k, certified strict PPT (isPPT_plantEasyBranchInverter), answers \
-    with k false bits followed by the tail of its challenge and inverts with probability at \
-    least (1/2)^k at every length n ≥ k. At valid n w = decide (w.length = n) both notions are \
-    Definition 8.6 (Section 8.11.1, p. 336) on M = {0,1}^n, with uniform n-bit challenges and \
-    uniform strict PPT adversaries given n in unary. The exercise takes M := T × {1, …, 2s} \
-    and T′ := T × {0,1}: when H maps n-bit inputs to (n − k)-bit digests, 2s = 2^k, and H′ maps \
-    them to (n − k + 1)-bit digests (length_plantEasyBranch, same module), so H′ has \
-    compression ratio s = 2^(k−1), with s = 2 at k = 2. Only compression factors that are \
-    powers of two are covered. The two theorems hold for every H; the digest length only fixes \
-    the compression ratio."
+  scope := "For a function H on bit strings and a branch-width schedule k : ℕ → ℕ, \
+    H′ = plantEasyBranchAt k H maps a word w of length n to true :: w.drop (k n) when its first \
+    k n bits are all false, and to false :: H(w) otherwise (specializing to plantEasyBranch k H \
+    for constant k). SecondPreimageResistantOn.plantEasyBranchAt: when k is unary polynomial-time \
+    computable, SecondPreimageResistantOn H valid holds (so H is deterministic polynomial-time), \
+    and eventually every valid n-accepted word w′ has k w′.length = k n (as in Definition 8.6's \
+    fixed-length domain valid n w = decide (w.length = n), or for any valid when k is constant \
+    via SecondPreimageResistantOn.plantEasyBranch), then SecondPreimageResistantOn H′ valid. \
+    not_oneWayOn_plantEasyBranchAt and not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded: for \
+    every k : ℕ → ℕ and every H (with no computability hypothesis on k), when (1/2)^(k n) is \
+    non-negligible (in particular whenever 2^(k n) is polynomially bounded, or for any constant k \
+    via not_oneWayOn_plantEasyBranch), ¬ OneWayOn H′ valid for any valid that eventually contains \
+    every n-bit word; any OneWayOn witness hf yields a unary polynomial-time schedule \
+    kHat n = n + 1 - (H′ (List.replicate n false)).length from hf.polyTime agreeing with k n at \
+    every n ≥ k n, so plantEasyBranchAtInverter kHat is certified strict PPT \
+    (isPPT_plantEasyBranchAtInverter) and inverts with probability at least (1/2)^(k n) at every \
+    length n ≥ k n. At valid n w = decide (w.length = n) both notions are Definition 8.6 \
+    (Section 8.11.1, p. 336) on M = {0,1}^n, with uniform n-bit challenges and uniform strict PPT \
+    adversaries given n in unary. The exercise takes M := T × {1, …, 2s} and T′ := T × {0,1}: for \
+    k n ≥ 1 and n ≥ k n, when H maps n-bit inputs to (n − k n)-bit digests, 2s(n) = 2^(k n) and \
+    H′ maps them to (n − k n + 1)-bit digests (length_plantEasyBranchAt, \
+    length_plantEasyBranchAt_eq, length_plantEasyBranch, same module), giving compression ratio \
+    s(n) = 2^(k n − 1). Strict compression s(n) > 1 holds for k n ≥ 2 (with s = 2 at k = 2 and \
+    growing polynomially bounded s(n) when k n = Θ(log n)), whereas k n = 1 is length-preserving \
+    (s = 1) and k n = 0 expands by 1 bit (length n + 1, s = 1/2). Only power-of-two compression \
+    factors are covered (with unary polynomial-time k required for the positive half \
+    SecondPreimageResistantOn.plantEasyBranchAt); non-power-of-two s(n) remain open. The security \
+    theorems hold for every H; the digest length only fixes the compression ratio."
 
 register_result "xor-tcr-from-second-preimage" where
   title := "Masking the input with the key turns a second-preimage-resistant hash into a target \

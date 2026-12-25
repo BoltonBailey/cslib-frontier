@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete security bounds, finite-control transfers, and separations for second-preimage resistance
 
 Provides explicit finite-control (`ControlProfile`) security transfers with asymptotic recovery,
-Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witnesses, and Exercise
+Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ⁽ⁿ⁾` break/sharpness witnesses, and Exercise
 8.23(a) exhaustive compression search over
 `CslibFrontier.Crypto.Computational.SecondPreimageResistant`,
 `SecondPreimageResistant.Relations`, and `SecondPreimageResistant.XorTarget`.
@@ -36,12 +36,12 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
   `xorTargetControlProfile`) bounding work-tape count, control-state cardinality, and halting steps
   for `inverterToSecondPreimage`, `ignoreHeadBitInverter`, `secondPreimageToCollisionFinder`
   (uniformly across `r < 3`), and `xorTargetToSecondPreimage`.
-* **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ` regimes):** Section 3 establishes
-  unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranch`) SPR preservation,
-  sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest` at `N < 3`,
-  `ignoreHeadBit`, Exercise 8.23(c) (`plantEasyBranch`, `< 2⁻ᵏ`), Exercise 8.23(a) exhaustive
-  compression search (`< 1 - 2 ^ d / 2 ^ n`), and Theorem 8.12 (`xorTargetHash`) domain/validity
-  boundaries.
+* **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ⁽ⁿ⁾` regimes):** Section 3 establishes
+  unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranchAt` / `plantEasyBranch`)
+  SPR preservation, sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest`
+  at `N < 3`, `ignoreHeadBit`, Exercise 8.23(c) (`plantEasyBranchAt` / `plantEasyBranch`,
+  `< 2⁻ᵏ⁽ⁿ⁾`), Exercise 8.23(a) exhaustive compression search (`< 1 - 2 ^ d / 2 ^ n`), and
+  Theorem 8.12 (`xorTargetHash`) domain/validity boundaries.
 
 ## Main definitions
 
@@ -68,16 +68,18 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
   `Cslib.Crypto.targetCollision_xorTargetHash_controlWithin`,
   `Cslib.Crypto.oneWayOn_ignoreHeadBit_controlWithin`: explicit finite-control concrete transfers.
 * `Cslib.Crypto.succWithin_secondPreimageGameOn_of_injective`,
+  `Cslib.Crypto.succWithin_secondPreimageGameOn_plantEasyBranchAt`,
   `Cslib.Crypto.succWithin_secondPreimageGameOn_plantEasyBranch`: unconditional `0`-error
-  injective SPR and Exercise 8.23(c) SPR preservation.
+  injective SPR and Exercise 8.23(c) schedule-indexed and constant-`k` SPR preservation.
 * `Cslib.Crypto.not_succWithin_inversionGameOn_id`,
   `Cslib.Crypto.not_succWithin_secondPreimageGameOn_ignoreHeadBit`,
   `Cslib.Crypto.not_succWithin_secondPreimageGame_keyDigest_lt_three`,
+  `Cslib.Crypto.not_succWithin_inversionGameOn_plantEasyBranchAt`,
   `Cslib.Crypto.not_succWithin_inversionGameOn_plantEasyBranch`,
   `Cslib.Crypto.not_succWithin_secondPreimageGameOn_bruteForce_of_lt`,
   `Cslib.Crypto.not_succWithin_targetCollisionGame_xorTargetHash_unrestricted`,
   `Cslib.Crypto.not_succWithin_targetCollisionGame_xorTargetHash_constNil`: concrete `< 1` and
-  `< 2⁻ᵏ` refutations and sharpness witnesses.
+  `< 2⁻ᵏ⁽ⁿ⁾` refutations and sharpness witnesses.
 
 ## References
 
@@ -468,6 +470,23 @@ end FiniteControl
 
 /-! ## 3. Concrete baselines, `< 1` regimes, and break/sharpness witnesses -/
 
+/-- **Concrete Exercise 8.23(c) schedule-indexed SPR preservation (`loss = 1`, `err = 0`)**:
+`plantEasyBranchAt k H` inherits every `Game.SuccWithin` second-preimage bound of `H` against any
+resource predicate `Within`, provided every `valid n`-accepted word `w'` has branch-prefix width
+`k w'.length = k n`. -/
+theorem succWithin_secondPreimageGameOn_plantEasyBranchAt {Resource : Type*} (k : ℕ → ℕ)
+    {H : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
+    (hvalid : ∀ n, ∀ w' : List Bool, valid n w' = true → k w'.length = k n)
+    {Within : ℕ → Resource → SecondPreimageFinder → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (hSPR : Game.SuccWithin (fun A n => ProbComp.eval (secondPreimageGameOn H valid A n))
+      Within ε) :
+    Game.SuccWithin
+      (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranchAt k H) valid A n))
+      Within ε :=
+  fun n r A hw =>
+    (succProbability_secondPreimageGameOn_plantEasyBranchAt_le k H (hvalid n) A).trans
+      (hSPR n r A hw)
+
 /-- **Concrete Exercise 8.23(c) SPR preservation (`loss = 1`, `err = 0`)**: `plantEasyBranch k H`
 inherits every `Game.SuccWithin` second-preimage bound of `H` against any resource predicate
 `Within`. -/
@@ -479,8 +498,7 @@ theorem succWithin_secondPreimageGameOn_plantEasyBranch {Resource : Type*} (k : 
     Game.SuccWithin
       (fun A n => ProbComp.eval (secondPreimageGameOn (plantEasyBranch k H) valid A n))
       Within ε :=
-  fun n r A hw =>
-    (succProbability_secondPreimageGameOn_plantEasyBranch_le k H valid A n).trans (hSPR n r A hw)
+  succWithin_secondPreimageGameOn_plantEasyBranchAt (fun _ => k) (fun _ _ _ => rfl) hSPR
 
 /-- **Unconditional `0`-error SPR for injective functions**: whenever `f` has no valid second
 preimages colliding with `n`-bit inputs, `secondPreimageGameOn f valid` has success `0`
@@ -599,6 +617,22 @@ theorem not_succWithin_secondPreimageGame_keyDigest_lt_three {Resource : Type*}
   Game.SuccWithin.not_of_lt N r flipHeadBitFinder hadmit
     (by rwa [succProbability_secondPreimageGame_keyDigest_lt_three_eq_one h0 hN])
 
+/-- **Concrete Exercise 8.23(c) schedule-indexed inversion break (`< (1 / 2) ^ k n` regime)**:
+for every `n ≥ k n` where `valid n` accepts `n`-bit words, no `Game.SuccWithin` bound admitting
+`plantEasyBranchAtInverter k` achieves `ε n r < (1 / 2 : ℝ≥0) ^ k n` on
+`plantEasyBranchAt k H`. -/
+theorem not_succWithin_inversionGameOn_plantEasyBranchAt {Resource : Type*} (k : ℕ → ℕ)
+    (H : List Bool → List Bool) {valid : ℕ → List Bool → Bool}
+    {Within : ℕ → Resource → Inverter → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {n : ℕ} {r : Resource} (hn : k n ≤ n)
+    (hvalid : ∀ x : List Bool, x.length = n → valid n x = true)
+    (hadmit : Within n r (plantEasyBranchAtInverter k))
+    (hlt : ε n r < (1 / 2 : ℝ≥0) ^ k n) :
+    ¬ Game.SuccWithin
+      (fun A m => ProbComp.eval (inversionGameOn (plantEasyBranchAt k H) valid A m)) Within ε :=
+  Game.SuccWithin.not_of_lt n r (plantEasyBranchAtInverter k) hadmit
+    (hlt.trans_le (le_succProbability_inversionOn_plantEasyBranchAt k H hn hvalid))
+
 /-- **Concrete Exercise 8.23(c) inversion break (`< (1 / 2) ^ k` regime)**: for every `n ≥ k`
 where `valid n` accepts `n`-bit words, no `Game.SuccWithin` bound admitting
 `plantEasyBranchInverter k` achieves `ε n r < (1 / 2 : ℝ≥0) ^ k` on `plantEasyBranch k H`. -/
@@ -611,8 +645,7 @@ theorem not_succWithin_inversionGameOn_plantEasyBranch {Resource : Type*} (k : �
     (hlt : ε n r < (1 / 2 : ℝ≥0) ^ k) :
     ¬ Game.SuccWithin
       (fun A m => ProbComp.eval (inversionGameOn (plantEasyBranch k H) valid A m)) Within ε :=
-  Game.SuccWithin.not_of_lt n r (plantEasyBranchInverter k) hadmit
-    (hlt.trans_le (le_succProbability_inversionOn_plantEasyBranch k H hn hvalid))
+  not_succWithin_inversionGameOn_plantEasyBranchAt (fun _ => k) H hn hvalid hadmit hlt
 
 /-- Exhaustive candidate-list second-preimage search: scans `cand n` for the first valid distinct
 second preimage of `x` under `f`, falling back to `x` if none exists. -/

@@ -12,7 +12,8 @@ public import CslibFrontier.Crypto.Computational.FlipHeadBit
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -51,14 +52,26 @@ p. 353, and the two strict-separation constructions on bit strings:
   `ignoreHeadBitInverter` and `isPPT_ignoreHeadBitInverter`) while flipping the head bit
   (`flipHeadBit`) wins `secondPreimageGameOn` with probability `1`
   (`not_secondPreimageResistantOn_ignoreHeadBit`).
-* **Second-preimage resistance does not imply one-wayness at bounded compression**
-  ([BonehShoup2023], Exercise 8.23(c), p. 353, on bit strings): `plantEasyBranch k H` outputs
-  `true :: w.drop k` when `w.take k == List.replicate k false` and `false :: H w` otherwise (with
-  output lengths tracked by `length_plantEasyBranch`), preserving `SecondPreimageResistantOn` (and
-  thus `SecondPreimageResistant`) via `SecondPreimageResistantOn.plantEasyBranch` while failing
-  `OneWayOn` on every domain containing the `n`-bit words with inversion probability at least
-  `(1 / 2) ^ k` (`not_oneWayOn_plantEasyBranch`, via `plantEasyBranchInverter` and
-  `isPPT_plantEasyBranchInverter`).
+* **Second-preimage resistance does not imply one-wayness at polynomially bounded compression**
+  ([BonehShoup2023], Exercise 8.23(c), p. 353, on bit strings): for a branch-width schedule
+  `k : ℕ → ℕ`, `plantEasyBranchAt k H w` outputs `true :: w.drop (k w.length)` when the first
+  `k w.length` bits of `w` are all `false` and `false :: H w` otherwise (with output lengths
+  tracked by `length_plantEasyBranchAt` and `length_plantEasyBranchAt_eq`: for `k n ≥ 1` and
+  `n ≥ k n`, compression ratio `s n = 2 ^ (k n - 1)`, which is strict compression `s n > 1` for
+  `k n ≥ 2`, length-preserving at `k n = 1`, and 1-bit expanding at `k n = 0`). When `k` is unary
+  polynomial-time computable, it preserves `SecondPreimageResistantOn` on any domain `valid` whose
+  accepted answers at length `n` share branch width `k w'.length = k n` (such as Definition 8.6's
+  fixed-length domain `fun n w => decide (w.length = n)`) via
+  `SecondPreimageResistantOn.plantEasyBranchAt`. Conversely, for every `k : ℕ → ℕ` (with no
+  computability assumption on `k`: any `OneWayOn` witness yields a unary polynomial-time schedule
+  `kHat n = n + 1 - (plantEasyBranchAt k H (List.replicate n false)).length` agreeing with `k n`
+  whenever `k n ≤ n`), `plantEasyBranchAt k H` fails `OneWayOn` whenever `(1 / 2) ^ k n` is
+  non-negligible (in particular whenever `2 ^ k n` is polynomially bounded:
+  `not_oneWayOn_plantEasyBranchAt` and `not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded`,
+  via `plantEasyBranchAtInverter` and `isPPT_plantEasyBranchAtInverter`). Constant-`k`
+  specialization `plantEasyBranch k H` follows as a corollary
+  (`SecondPreimageResistantOn.plantEasyBranch`, `not_oneWayOn_plantEasyBranch`) and holds without
+  length restrictions on `valid` (including `SecondPreimageResistant`).
 
 ## Main definitions
 
@@ -68,8 +81,9 @@ p. 353, and the two strict-separation constructions on bit strings:
 * `Cslib.Crypto.ignoreHeadBit`, `Cslib.Crypto.ignoreHeadBitInverter`:
   the Section 8.11.1 separation construction and its reductions (re-exporting
   `Cslib.Crypto.flipHeadBit` from `CslibFrontier.Crypto.Computational.FlipHeadBit`).
-* `Cslib.Crypto.plantEasyBranch`, `Cslib.Crypto.plantEasyBranchInverter`: the bit-string form of
-  Exercise 8.23(c) and its inverter.
+* `Cslib.Crypto.plantEasyBranchAt`, `Cslib.Crypto.plantEasyBranchAtInverter`: the schedule-indexed
+  bit-string form of Exercise 8.23(c) and its inverter, with constant-`k` specializations
+  `Cslib.Crypto.plantEasyBranch` and `Cslib.Crypto.plantEasyBranchInverter`.
 
 ## Main results
 
@@ -81,7 +95,13 @@ p. 353, and the two strict-separation constructions on bit strings:
   `Cslib.Crypto.HashFamily.secondPreimageResistant_keyDigest`.
 * `Cslib.Crypto.not_secondPreimageResistantOn_ignoreHeadBit`,
   `Cslib.Crypto.isPPT_ignoreHeadBitInverter`, `Cslib.Crypto.OneWayOn.ignoreHeadBit`.
-* `Cslib.Crypto.length_plantEasyBranch`,
+* `Cslib.Crypto.length_plantEasyBranchAt`, `Cslib.Crypto.length_plantEasyBranchAt_eq`,
+  `Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranchAt`,
+  `Cslib.Crypto.isPPT_plantEasyBranchAtInverter`,
+  `Cslib.Crypto.le_succProbability_inversionOn_plantEasyBranchAt`,
+  `Cslib.Crypto.not_oneWayOn_plantEasyBranchAt`,
+  `Cslib.Crypto.not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded`, and their constant-`k`
+  corollaries `Cslib.Crypto.length_plantEasyBranch`,
   `Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranch`,
   `Cslib.Crypto.isPPT_plantEasyBranchInverter`,
   `Cslib.Crypto.le_succProbability_inversionOn_plantEasyBranch`,
@@ -359,48 +379,241 @@ theorem OneWayOn.ignoreHeadBit {f : List Bool → List Bool} {valid : ℕ → Li
     succProbability_inversionGameOn_ignoreHeadBit_succ_le f
       (by simpa only [Nat.add_sub_cancel] using hv) adversary
 
-/-- The bit-string form of Exercise 8.23(c) ([BonehShoup2023], p. 353): when the first `k` bits of
-`w` are all `false` (probability `1 / 2 ^ k` at length `n ≥ k`, so `1 / (2 * s)` with
-`2 * s = 2 ^ k`), output `true :: w.drop k`; otherwise output `false :: H w`. -/
+/-- The schedule-indexed bit-string form of Exercise 8.23(c) ([BonehShoup2023], p. 353): on a word
+`w` of length `n = w.length`, when the first `k n` bits of `w` are all `false` (probability
+`1 / 2 ^ k n` at length `n ≥ k n`, so `1 / (2 * s n)` with `2 * s n = 2 ^ k n`), output
+`true :: w.drop (k n)`; otherwise output `false :: H w`. -/
 @[expose]
-def plantEasyBranch (k : ℕ) (H : List Bool → List Bool) (w : List Bool) : List Bool :=
-  if w.take k == List.replicate k false then
-    true :: w.drop k
+def plantEasyBranchAt (k : ℕ → ℕ) (H : List Bool → List Bool) (w : List Bool) : List Bool :=
+  if w.take (k w.length) == List.replicate (k w.length) false then
+    true :: w.drop (k w.length)
   else
     false :: H w
 
+/-- Evaluating `plantEasyBranchAt k H` is polynomial-time whenever `k` is unary polynomial-time
+computable and `H` is polynomial-time computable. -/
+@[fun_prop]
+theorem computableInPolyTime_plantEasyBranchAt {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime k encUnary encUnary) {H : List Bool → List Bool}
+    (hH : ComputableInPolyTime H encBits encBits) :
+    ComputableInPolyTime (plantEasyBranchAt k H) encBits encBits := by
+  realize_ppt [plantEasyBranchAt]
+
+/-- Output length of `plantEasyBranchAt k H w`: when the first `k w.length` bits of `w` are `false`,
+it has length `w.length - k w.length + 1`; otherwise `(H w).length + 1`. For `k n ≥ 1` and
+`n ≥ k n`, if `H` maps `n`-bit inputs to `(n - k n)`-bit digests, then `plantEasyBranchAt k H` maps
+`n`-bit inputs to `(n - k n + 1)`-bit digests (compression by `k n - 1` bits, ratio
+`s n = 2 ^ (k n - 1)`, which is strict compression `s n > 1` when `k n ≥ 2` and length-preserving
+when `k n = 1`); at `k n = 0` the `true` branch outputs `true :: w` of length `n + 1` (1-bit
+expansion). -/
+theorem length_plantEasyBranchAt (k : ℕ → ℕ) (H : List Bool → List Bool) (w : List Bool) :
+    (plantEasyBranchAt k H w).length =
+      if w.take (k w.length) == List.replicate (k w.length) false then
+        w.length - k w.length + 1
+      else
+        (H w).length + 1 := by
+  unfold plantEasyBranchAt
+  split_ifs <;> simp
+
+/-- When `H` maps an `n`-bit word `w` to an `(n - k n)`-bit digest, `plantEasyBranchAt k H w` has
+length `n - k n + 1` on both branches. For `1 ≤ k n` and `k n ≤ n`, this equals `n - (k n - 1)`
+(strict compression iff `2 ≤ k n`, length-preserving at `k n = 1`); at `k n = 0` it is `n + 1`
+(1-bit expansion). -/
+theorem length_plantEasyBranchAt_eq {k : ℕ → ℕ} {H : List Bool → List Bool} {n : ℕ}
+    {w : List Bool} (hw : w.length = n) (hH : (H w).length = n - k n) :
+    (plantEasyBranchAt k H w).length = n - k n + 1 := by
+  rw [length_plantEasyBranchAt, hw, hH]
+  split_ifs <;> rfl
+
+/-- Any colliding input `w'` of `w` under `plantEasyBranchAt k H` with `k w'.length = k w.length`
+also collides under `H`: among inputs with equal branch-prefix width, any word whose first
+`k w.length` bits are `false` is uniquely determined by `plantEasyBranchAt k H w`. -/
+theorem eq_of_plantEasyBranchAt_eq (k : ℕ → ℕ) (H : List Bool → List Bool)
+    {w w' : List Bool} (hk : k w'.length = k w.length)
+    (heq : plantEasyBranchAt k H w' = plantEasyBranchAt k H w) :
+    H w' = H w := by
+  unfold plantEasyBranchAt at heq
+  rw [hk] at heq
+  split_ifs at heq with hw' hw
+  · refine congrArg H ?_
+    rw [beq_iff_eq] at hw' hw
+    calc
+      w' = w'.take (k w.length) ++ w'.drop (k w.length) := (List.take_append_drop _ _).symm
+      _ = w.take (k w.length) ++ w.drop (k w.length) := by rw [hw', hw, (List.cons.inj heq).2]
+      _ = w := List.take_append_drop _ _
+  · cases heq
+  · cases heq
+  · exact (List.cons.inj heq).2
+
+/-- For every second-preimage finder `adversary` at length `n`, if every `valid n`-accepted word
+`w'` has branch-prefix width `k w'.length = k n`, then `adversary`'s valid-domain success
+probability against `plantEasyBranchAt k H` is at most its valid-domain success probability against
+`H`. -/
+theorem succProbability_secondPreimageGameOn_plantEasyBranchAt_le
+    (k : ℕ → ℕ) (H : List Bool → List Bool) {valid : ℕ → List Bool → Bool} {n : ℕ}
+    (hvalid : ∀ w' : List Bool, valid n w' = true → k w'.length = k n)
+    (adversary : SecondPreimageFinder) :
+    Game.succProbability
+      (ProbComp.eval (secondPreimageGameOn (plantEasyBranchAt k H) valid adversary n)) ≤
+      Game.succProbability (ProbComp.eval (secondPreimageGameOn H valid adversary n)) :=
+  succProbability_secondPreimageGameOn_le_of_imp
+    (fun _ x' hx hval _ heq =>
+      ⟨hval, eq_of_plantEasyBranchAt_eq k H (hx ▸ hvalid x' hval) heq⟩)
+    adversary
+
+/-- **Exercise 8.23(c) on bit strings, schedule-indexed positive half** ([BonehShoup2023], p. 353):
+if `H` is second-preimage resistant on `valid`, `k` is unary polynomial-time computable, and
+eventually every `valid n`-accepted word `w'` satisfies `k w'.length = k n` (in particular for
+Definition 8.6's fixed-length domain `valid n w = decide (w.length = n)`), then
+`plantEasyBranchAt k H` is second-preimage resistant on `valid`. -/
+theorem SecondPreimageResistantOn.plantEasyBranchAt {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime k encUnary encUnary) {H : List Bool → List Bool}
+    {valid : ℕ → List Bool → Bool} (hH : SecondPreimageResistantOn H valid)
+    (hvalid : ∀ᶠ n in Filter.atTop, ∀ w' : List Bool, valid n w' = true → k w'.length = k n) :
+    SecondPreimageResistantOn (Cslib.Crypto.plantEasyBranchAt k H) valid := by
+  refine SecondPreimageResistantOn.of_negligible
+    (computableInPolyTime_plantEasyBranchAt hk hH.polyTime) fun adversary hadversary => ?_
+  exact negligible_of_eventually_le (hH.negligible adversary hadversary)
+    (hvalid.mono fun _ hn =>
+      succProbability_secondPreimageGameOn_plantEasyBranchAt_le k H hn adversary)
+
+/-- Inverter for `plantEasyBranchAt k H`: at parameter `n`, prepend `k n` `false` bits to the tail
+of the digest. -/
+@[expose]
+def plantEasyBranchAtInverter (k : ℕ → ℕ) : Inverter :=
+  fun n d => pure (List.replicate (k n) false ++ d.tail)
+
+/-- Running `plantEasyBranchAtInverter k` is uniformly strict PPT whenever `k` is unary
+polynomial-time computable. -/
+@[program_certificate]
+theorem isPPT_plantEasyBranchAtInverter {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime k encUnary encUnary) :
+    IsPPT encBits (plantEasyBranchAtInverter k) := by
+  realize_ppt [plantEasyBranchAtInverter]
+
+/-- Quantitative inversion lower bound for `plantEasyBranchAtInverter k` on `plantEasyBranchAt k H`
+([BonehShoup2023], Exercise 8.23(c), p. 353): for every `n ≥ k n` where `valid n` accepts all
+`n`-bit words, `plantEasyBranchAtInverter k` succeeds with probability at least `(1 / 2) ^ k n`. -/
+theorem le_succProbability_inversionOn_plantEasyBranchAt (k : ℕ → ℕ) (H : List Bool → List Bool)
+    {valid : ℕ → List Bool → Bool} {n : ℕ} (hn : k n ≤ n)
+    (hvalid : ∀ x : List Bool, x.length = n → valid n x = true) :
+    ((1 / 2 : ℝ≥0) ^ k n : ℝ≥0) ≤
+      Game.succProbability (ProbComp.eval
+        (inversionGameOn (plantEasyBranchAt k H) valid (plantEasyBranchAtInverter k) n)) := by
+  have hmass : (((1 / 2 : ℝ≥0) ^ k n : ℝ≥0) : ℝ≥0∞) ≤
+      BitString.uniformList (k n) (List.replicate (k n) false) := by
+    rw [ENNReal.coe_pow, one_div, ENNReal.coe_inv_two, ← ENNReal.inv_pow, ← one_div,
+      ← PMF.map_id (BitString.uniformList (k n)), BitString.uniformList_map_apply]
+    gcongr
+    exact_mod_cast Finset.card_pos.mpr ⟨fun _ => false, by simp⟩
+  have hsplit := (congrArg BitString.uniformList (Nat.add_sub_of_le hn).symm).trans
+    (BitString.uniformList_add (k n) (n - k n))
+  have henn : (((1 / 2 : ℝ≥0) ^ k n : ℝ≥0) : ℝ≥0∞) ≤
+      ProbComp.eval
+        (inversionGameOn (plantEasyBranchAt k H) valid (plantEasyBranchAtInverter k) n) true := by
+    simp only [inversionGameOn, plantEasyBranchAtInverter, BitString.eval_sampleList, hsplit,
+      pmf_norm]
+    rw [PMF.bind_apply]
+    refine (mul_one (((1 / 2 : ℝ≥0) ^ k n : ℝ≥0) : ℝ≥0∞)).symm.trans_le <|
+      (mul_le_mul_of_nonneg_right hmass zero_le).trans <|
+        (le_of_eq ?_).trans (le_tsum _ (List.replicate (k n) false))
+    congr 1
+    rw [PMF.bind_eq_pure_of_forall_mem_support (b := true) fun suf hsuf => by
+      have hlen : (List.replicate (k n) false ++ suf).length = n := by
+        rw [List.length_append, List.length_replicate,
+          BitString.length_of_mem_support_uniformList hsuf, Nat.add_sub_of_le hn]
+      simp [plantEasyBranchAt, hlen, hvalid _ hlen],
+      PMF.pure_apply_self]
+  ennreal_to_nnreal [Game.succProbability] using henn
+
+/-- **Exercise 8.23(c) on bit strings, schedule-indexed negative half** ([BonehShoup2023], p. 353):
+for every schedule `k : ℕ → ℕ` with `(1 / 2) ^ k n` non-negligible, `plantEasyBranchAt k H` is not
+one-way (Definition 8.6, p. 336) on any domain `valid` containing the `n`-bit words for
+sufficiently large `n`. No computability hypothesis on `k` is needed: any `OneWayOn` witness `hf`
+exposes `kHat n = n + 1 - (plantEasyBranchAt k H (List.replicate n false)).length` in unary
+polynomial time from `hf.polyTime`, agreeing with `k n` at every `n ≥ k n`, so
+`plantEasyBranchAtInverter kHat` is strict PPT and inverts with probability at least
+`(1 / 2) ^ k n` there, while lengths with `k n > n` satisfy `(1 / 2) ^ k n ≤ (1 / 2) ^ n`. -/
+theorem not_oneWayOn_plantEasyBranchAt (k : ℕ → ℕ) (H : List Bool → List Bool)
+    {valid : ℕ → List Bool → Bool}
+    (hnonneg : ¬ Negligible (fun n => (1 / 2 : ℝ≥0) ^ k n))
+    (hvalid : ∀ᶠ n in Filter.atTop, ∀ x : List Bool, x.length = n → valid n x = true) :
+    ¬ OneWayOn (plantEasyBranchAt k H) valid := by
+  intro hf
+  let kHat : ℕ → ℕ := fun n => n + 1 - (plantEasyBranchAt k H (List.replicate n false)).length
+  have hkHat : ComputableInPolyTime kHat encUnary encUnary :=
+    ComputableInPolyTime.unary_sub'
+      (ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.length_bits_comp
+        (hf.polyTime.comp (ComputableInPolyTime.bitsReplicate false)))
+  have hneg :=
+    hf.negligible (plantEasyBranchAtInverter kHat) (isPPT_plantEasyBranchAtInverter hkHat)
+  refine hnonneg <| negligible_of_eventually_le
+    (hneg.add (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)))
+    (hvalid.mono fun n hn => ?_)
+  by_cases hkn : k n ≤ n
+  · have hEq : kHat n = k n := by
+      have hlen : (plantEasyBranchAt k H (List.replicate n false)).length = n - k n + 1 := by
+        simp only [length_plantEasyBranchAt, List.length_replicate, List.take_replicate,
+          Nat.min_eq_left hkn, beq_self_eq_true, ↓reduceIte]
+      dsimp only [kHat]
+      omega
+    have hinv :
+        inversionGameOn (plantEasyBranchAt k H) valid (plantEasyBranchAtInverter k) n =
+          inversionGameOn (plantEasyBranchAt k H) valid (plantEasyBranchAtInverter kHat) n := by
+      simp only [inversionGameOn, plantEasyBranchAtInverter, hEq]
+    exact (hinv ▸ le_succProbability_inversionOn_plantEasyBranchAt k H hkn hn).trans le_self_add
+  · exact (pow_le_pow_of_le_one zero_le (by norm_num) (Nat.le_of_not_ge hkn)).trans le_add_self
+
+/-- **Exercise 8.23(c) on bit strings for polynomially bounded power-of-two compression**
+([BonehShoup2023], p. 353): for every schedule `k : ℕ → ℕ` with `2 ^ k n` polynomially bounded
+(equivalently the compression ratio `s n = 2 ^ (k n - 1)` is polynomially bounded, with `k n ≥ 2`
+for strict compression `s n > 1`), `plantEasyBranchAt k H` is not one-way on any domain containing
+the `n`-bit words for sufficiently large `n` (with no computability hypothesis on `k`, as
+`not_oneWayOn_plantEasyBranchAt` recovers `kHat` from `hf.polyTime`). -/
+theorem not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded (k : ℕ → ℕ)
+    (H : List Bool → List Bool) {valid : ℕ → List Bool → Bool}
+    (hpoly : PolynomiallyBounded (fun n => 2 ^ k n))
+    (hvalid : ∀ᶠ n in Filter.atTop, ∀ x : List Bool, x.length = n → valid n x = true) :
+    ¬ OneWayOn (plantEasyBranchAt k H) valid := by
+  refine not_oneWayOn_plantEasyBranchAt k H ?_ hvalid
+  have hnot := hpoly.not_negligible_inv
+    (Filter.Eventually.of_forall fun n => Nat.two_pow_pos (k n)).frequently
+  simpa only [Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow] using hnot
+
+/-- Constant-width specialization of `plantEasyBranchAt` ([BonehShoup2023], Exercise 8.23(c),
+p. 353): when the first `k` bits of `w` are all `false` (probability `1 / 2 ^ k` at length `n ≥ k`,
+so `1 / (2 * s)` with `2 * s = 2 ^ k`), output `true :: w.drop k`; otherwise output
+`false :: H w`. -/
+@[expose]
+def plantEasyBranch (k : ℕ) (H : List Bool → List Bool) (w : List Bool) : List Bool :=
+  plantEasyBranchAt (fun _ => k) H w
+
+/-- Evaluating `plantEasyBranch k H` is polynomial-time whenever `H` is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_plantEasyBranch (k : ℕ) {H : List Bool → List Bool}
     (hH : ComputableInPolyTime H encBits encBits) :
-    ComputableInPolyTime (plantEasyBranch k H) encBits encBits := by
-  realize_ppt [plantEasyBranch]
+    ComputableInPolyTime (plantEasyBranch k H) encBits encBits :=
+  computableInPolyTime_plantEasyBranchAt (ComputableInPolyTime.const k) hH
 
 /-- Output length of `plantEasyBranch k H w`: when the first `k` bits of `w` are `false`, it has
-length `w.length - k + 1`; otherwise `(H w).length + 1`. Thus if `H` compresses `n`-bit inputs
-by `k` bits for `n ≥ k`, `plantEasyBranch k H` compresses `n`-bit inputs by `k - 1` bits. -/
+length `w.length - k + 1`; otherwise `(H w).length + 1`. For `k ≥ 1` and `n ≥ k`, if `H` maps
+`n`-bit inputs to `(n - k)`-bit digests, then `plantEasyBranch k H` maps `n`-bit inputs to
+`(n - k + 1)`-bit digests (compressing by `k - 1` bits, so strict compression `s = 2 ^ (k - 1) > 1`
+requires `k ≥ 2`, while `k = 1` is length-preserving); at `k = 0` the `true` branch outputs
+`true :: w` of length `n + 1` (1-bit expansion). -/
 theorem length_plantEasyBranch (k : ℕ) (H : List Bool → List Bool) (w : List Bool) :
     (plantEasyBranch k H w).length =
-      if w.take k == List.replicate k false then w.length - k + 1 else (H w).length + 1 := by
-  unfold plantEasyBranch
-  split_ifs <;> simp
+      if w.take k == List.replicate k false then w.length - k + 1 else (H w).length + 1 :=
+  length_plantEasyBranchAt (fun _ => k) H w
 
 /-- Every second preimage under `plantEasyBranch k H` is a second preimage under `H`: any word
 whose first `k` bits are `false` is uniquely determined by `plantEasyBranch k H w`. -/
 theorem eq_of_plantEasyBranch_eq (k : ℕ) (H : List Bool → List Bool)
-    {w w' : List Bool} (hne : w' ≠ w)
+    {w w' : List Bool} (_ : w' ≠ w)
     (heq : plantEasyBranch k H w' = plantEasyBranch k H w) :
-    H w' = H w := by
-  unfold plantEasyBranch at heq
-  split_ifs at heq with hw' hw
-  · refine False.elim (hne ?_)
-    rw [beq_iff_eq] at hw' hw
-    calc
-      w' = w'.take k ++ w'.drop k := (List.take_append_drop k w').symm
-      _ = w.take k ++ w.drop k := by rw [hw', hw, (List.cons.inj heq).2]
-      _ = w := List.take_append_drop k w
-  · cases heq
-  · cases heq
-  · exact (List.cons.inj heq).2
+    H w' = H w :=
+  eq_of_plantEasyBranchAt_eq (fun _ => k) H rfl heq
 
 /-- For every second-preimage finder `adversary`, its valid-domain success probability against
 `plantEasyBranch k H` is at most its valid-domain success probability against `H`. -/
@@ -410,29 +623,28 @@ theorem succProbability_secondPreimageGameOn_plantEasyBranch_le
     Game.succProbability
       (ProbComp.eval (secondPreimageGameOn (plantEasyBranch k H) valid adversary n)) ≤
       Game.succProbability (ProbComp.eval (secondPreimageGameOn H valid adversary n)) :=
-  succProbability_secondPreimageGameOn_le_of_imp
-    (fun _ _ _ hval hne heq => ⟨hval, eq_of_plantEasyBranch_eq k H hne heq⟩) adversary
+  succProbability_secondPreimageGameOn_plantEasyBranchAt_le (fun _ => k) H (fun _ _ => rfl)
+    adversary
 
-/-- **Exercise 8.23(c) on bit strings, positive half** ([BonehShoup2023], p. 353): if `H` is
-second-preimage resistant on `valid`, then `plantEasyBranch k H` is also second-preimage resistant
-on `valid` (and in particular `SecondPreimageResistant` when `H` is). -/
+/-- **Exercise 8.23(c) on bit strings, constant-`k` positive half** ([BonehShoup2023], p. 353):
+if `H` is second-preimage resistant on `valid`, then `plantEasyBranch k H` is also second-preimage
+resistant on `valid` (without length restrictions on `valid`, so in particular
+`SecondPreimageResistant` when `H` is). -/
 theorem SecondPreimageResistantOn.plantEasyBranch (k : ℕ) {H : List Bool → List Bool}
     {valid : ℕ → List Bool → Bool} (hH : SecondPreimageResistantOn H valid) :
-    SecondPreimageResistantOn (Cslib.Crypto.plantEasyBranch k H) valid := by
-  refine SecondPreimageResistantOn.of_negligible
-    (computableInPolyTime_plantEasyBranch k hH.polyTime) fun adversary hadversary => ?_
-  exact negligible_of_le (hH.negligible adversary hadversary)
-    (succProbability_secondPreimageGameOn_plantEasyBranch_le k H valid adversary)
+    SecondPreimageResistantOn (Cslib.Crypto.plantEasyBranch k H) valid :=
+  hH.plantEasyBranchAt (ComputableInPolyTime.const k) (Filter.Eventually.of_forall fun _ _ _ => rfl)
 
 /-- Inverter for `plantEasyBranch k H`: prepend `k` `false` bits to the tail of the digest. -/
 @[expose]
 def plantEasyBranchInverter (k : ℕ) : Inverter :=
-  fun _ d => pure (List.replicate k false ++ d.tail)
+  plantEasyBranchAtInverter (fun _ => k)
 
+/-- Running `plantEasyBranchInverter k` is uniformly strict PPT. -/
 @[program_certificate]
 theorem isPPT_plantEasyBranchInverter (k : ℕ) :
-    IsPPT encBits (plantEasyBranchInverter k) := by
-  realize_ppt [plantEasyBranchInverter]
+    IsPPT encBits (plantEasyBranchInverter k) :=
+  isPPT_plantEasyBranchAtInverter (ComputableInPolyTime.const k)
 
 /-- Quantitative inversion lower bound for `plantEasyBranchInverter k` on `plantEasyBranch k H`
 ([BonehShoup2023], Exercise 8.23(c), p. 353): for every `n ≥ k` where `valid n` accepts all
@@ -442,46 +654,19 @@ theorem le_succProbability_inversionOn_plantEasyBranch (k : ℕ) (H : List Bool 
     (hvalid : ∀ x : List Bool, x.length = n → valid n x = true) :
     ((1 / 2 : ℝ≥0) ^ k : ℝ≥0) ≤
       Game.succProbability (ProbComp.eval
-        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n)) := by
-  have hmass : (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) ≤
-      BitString.uniformList k (List.replicate k false) := by
-    rw [ENNReal.coe_pow, one_div, ENNReal.coe_inv_two, ← ENNReal.inv_pow, ← one_div,
-      ← PMF.map_id (BitString.uniformList k), BitString.uniformList_map_apply]
-    gcongr
-    exact_mod_cast Finset.card_pos.mpr ⟨fun _ => false, by simp⟩
-  have hsplit := (congrArg BitString.uniformList (Nat.add_sub_of_le hn).symm).trans
-    (BitString.uniformList_add k (n - k))
-  have henn : (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞) ≤
-      ProbComp.eval
-        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n) true := by
-    simp only [inversionGameOn, plantEasyBranchInverter, BitString.eval_sampleList, hsplit,
-      pmf_norm]
-    rw [PMF.bind_apply]
-    refine (mul_one (((1 / 2 : ℝ≥0) ^ k : ℝ≥0) : ℝ≥0∞)).symm.trans_le <|
-      (mul_le_mul_of_nonneg_right hmass zero_le).trans <|
-        (le_of_eq ?_).trans (le_tsum _ (List.replicate k false))
-    congr 1
-    rw [PMF.bind_eq_pure_of_forall_mem_support (b := true) fun suf hsuf => by
-      have hlen : (List.replicate k false ++ suf).length = n := by
-        rw [List.length_append, List.length_replicate,
-          BitString.length_of_mem_support_uniformList hsuf, Nat.add_sub_of_le hn]
-      simp [plantEasyBranch, hvalid _ hlen],
-      PMF.pure_apply_self]
-  ennreal_to_nnreal [Game.succProbability] using henn
+        (inversionGameOn (plantEasyBranch k H) valid (plantEasyBranchInverter k) n)) :=
+  le_succProbability_inversionOn_plantEasyBranchAt (fun _ => k) H hn hvalid
 
-/-- **Exercise 8.23(c) on bit strings, negative half** ([BonehShoup2023], p. 353): for every `k`
-and `H`, `plantEasyBranch k H` is not one-way (Definition 8.6, p. 336) on any domain `valid` that
-contains the `n`-bit words for sufficiently large `n`: at length `n ≥ k`,
+/-- **Exercise 8.23(c) on bit strings, constant-`k` negative half** ([BonehShoup2023], p. 353):
+for every `k` and `H`, `plantEasyBranch k H` is not one-way (Definition 8.6, p. 336) on any domain
+`valid` that contains the `n`-bit words for sufficiently large `n`: at length `n ≥ k`,
 `plantEasyBranchInverter k` returns the sampled `n`-bit input with probability at least
 `(1 / 2) ^ k`. -/
 theorem not_oneWayOn_plantEasyBranch (k : ℕ) (H : List Bool → List Bool)
     {valid : ℕ → List Bool → Bool}
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ x : List Bool, x.length = n → valid n x = true) :
-    ¬ OneWayOn (plantEasyBranch k H) valid := by
-  intro hf
-  have hneg := hf.negligible (plantEasyBranchInverter k) (isPPT_plantEasyBranchInverter k)
-  exact not_negligible_const (c := (1 / 2 : ℝ≥0) ^ k) (pow_ne_zero k (by norm_num)) <| by
-    negligible eventually (((Filter.eventually_ge_atTop k).and hvalid).mono fun _ h =>
-      le_succProbability_inversionOn_plantEasyBranch k H h.1 h.2)
+    ¬ OneWayOn (plantEasyBranch k H) valid :=
+  not_oneWayOn_plantEasyBranchAt (fun _ => k) H
+    (not_negligible_const (c := (1 / 2 : ℝ≥0) ^ k) (pow_ne_zero k (by norm_num))) hvalid
 
 end Cslib.Crypto

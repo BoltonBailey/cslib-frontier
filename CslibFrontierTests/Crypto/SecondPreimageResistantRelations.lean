@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
-import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Relations
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -16,11 +15,13 @@ import CslibFrontier.Tactic.PolyTime
 Checks for `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Relations.lean` as a
 `module` client with ordinary imports:
 
-* Concrete evaluations of `ignoreHeadBit`, `flipHeadBit`, and `plantEasyBranch`.
+* Concrete evaluations of `ignoreHeadBit`, `flipHeadBit`, and `plantEasyBranch`, plus
+  boundary-length checks (`k = 0, 1, 2`) and a cross-length-collision witness for non-constant `k`.
 * The Section 8.11.1 separation (`not_secondPreimageResistant_ignoreHeadBit_id` and hypothesis-form
-  `OneWayOn.ignoreHeadBit`) and the bit-string Exercise 8.23(c) separation
-  (`secondPreimageResistant_plantEasyBranch_id`, `not_oneWayOn_plantEasyBranch_id`, and the
-  compressing instance `exercise8_23c_compressing`).
+  `OneWayOn.ignoreHeadBit`) and the bit-string Exercise 8.23(c) separations for constant `k`
+  (`secondPreimageResistant_plantEasyBranch_id`, `not_oneWayOn_plantEasyBranch_id`,
+  `exercise8_23c_compressing`) and growing schedules `plantEasyBranchAt`
+  (`exercise8_23c_polyBounded` and `Concrete.lean` witnesses).
 * Necessity of the super-polynomial compression premise in
   `SecondPreimageResistantOn.oneWayOn_of_outputLength`: `id` is `SecondPreimageResistant` and
   length-preserving (`outLen n = n`), yet not one-way on `{0,1}ⁿ` because `2 ^ n / 2 ^ n = 1` is
@@ -185,6 +186,27 @@ theorem not_oneWay_stripFalseHead : ¬ OneWay stripFalseHead := by
   refine not_oneWay_of_inverse stripFalseHead (fun _ y => inv y) hinv_poly.isPPT fun x =>
     hright (stripFalseHead x)
 
+/-- Concrete boundary-length checks at `k = 0, 1, 2`:
+- `k = 0`: `plantEasyBranch 0 id` expands `n`-bit words to `(n + 1)`-bit digests (`s = 1 / 2`).
+- `k = 1`: with `H = List.drop 1`, `plantEasyBranch 1 H` is length-preserving (`s = 1`, not strict
+  compression `s > 1`).
+- `k = 2`: with `H = List.drop 2`, `plantEasyBranch 2 H` compresses `n ↦ n - 1` (`s = 2 > 1`). -/
+example : plantEasyBranch 0 id [true, false] = [true, true, false] ∧
+    (plantEasyBranch 0 id [true, false]).length = 3 := ⟨rfl, rfl⟩
+
+example (w : List Bool) : (plantEasyBranch 0 id w).length = w.length + 1 := by
+  simpa [plantEasyBranch] using
+    length_plantEasyBranchAt_eq (k := fun _ => 0) (H := id) (n := w.length) rfl rfl
+
+example : (plantEasyBranch 1 (List.drop 1) [false, true]).length = 2 ∧
+    (plantEasyBranch 1 (List.drop 1) [true, false]).length = 2 := ⟨rfl, rfl⟩
+
+example (w : List Bool) (hw : 1 ≤ w.length) :
+    (plantEasyBranch 1 (List.drop 1) w).length = w.length := by
+  have h := length_plantEasyBranchAt_eq (k := fun _ => 1) (H := List.drop 1) (n := w.length)
+    rfl (by simp)
+  simpa [plantEasyBranch] using h.trans (by omega)
+
 /-- Concrete compressing output-length check for `plantEasyBranch 2 (List.drop 2)` (`3 ↦ 2`). -/
 example : (plantEasyBranch 2 (List.drop 2) [false, false, true]).length = 2 := rfl
 
@@ -192,11 +214,117 @@ example : (plantEasyBranch 2 (List.drop 2) [true, false, true]).length = 2 := rf
 
 theorem length_plantEasyBranch_drop (w : List Bool) (hw : 2 ≤ w.length) :
     (plantEasyBranch 2 (List.drop 2) w).length = w.length - 1 := by
-  rw [length_plantEasyBranch]
-  split_ifs
-  · omega
-  · simp
+  have h := length_plantEasyBranchAt_eq (k := fun _ => 2) (H := List.drop 2) (n := w.length)
+    rfl (by simp)
+  simpa [plantEasyBranch] using h.trans (by omega)
+
+/-- Growing polynomially bounded branch-width schedule `k n = Nat.log 2 (n + 1) + 1`, giving
+compression ratio `s n = 2 ^ Nat.log 2 (n + 1)` with `2 ≤ s n ≤ n + 1` and `s n > (n + 1) / 2` for
+every `n ≥ 1`. -/
+private def logBranchWidth (n : ℕ) : ℕ :=
+  Nat.log 2 (n + 1) + 1
+
+private theorem computableInPolyTime_logBranchWidth :
+    ComputableInPolyTime logBranchWidth encUnary encUnary := by
+  unfold logBranchWidth
+  exact ComputableInPolyTime.unary_add'
+    (ComputableInPolyTime.unary_log_two.comp
+      (ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1)))
+    (ComputableInPolyTime.const 1)
+
+private theorem logBranchWidth_le_self {n : ℕ} (hn : 2 ≤ n) : logBranchWidth n ≤ n := by
+  unfold logBranchWidth
+  suffices hlt : n + 1 < 2 ^ n from
+    Nat.succ_le_of_lt ((Nat.log_lt_iff_lt_pow (by decide) (by omega)).mpr hlt)
+  induction n, hn using Nat.le_induction with
+  | base => decide
+  | succ m hm ih =>
+    rw [pow_succ]
     omega
+
+private theorem polynomiallyBounded_two_pow_logBranchWidth :
+    PolynomiallyBounded (fun n => 2 ^ logBranchWidth n) := by
+  refine PolynomiallyBounded.mono_of_le (g := fun n => 2 * (n + 1)) (by fun_prop) fun n => ?_
+  rw [logBranchWidth, pow_succ', Nat.mul_le_mul_left_iff (by decide)]
+  exact Nat.pow_log_le_self 2 (Nat.succ_ne_zero n)
+
+/-- **Exercise 8.23(c), growing polynomially bounded compression witness**: with
+`k n = Nat.log 2 (n + 1) + 1`, `plantEasyBranchAt k H` compresses `n`-bit inputs (`n ≥ 2`) to
+`(n - Nat.log 2 (n + 1))`-bit digests (growing poly-bounded ratio `s n = 2 ^ Nat.log 2 (n + 1)`
+with `2 ≤ s n ≤ n + 1` and `s n > (n + 1) / 2` for `n ≥ 1`), preserves `SecondPreimageResistantOn`
+on Definition 8.6's fixed-length domain `{0,1}ⁿ`, and fails `OneWayOn` on `{0,1}ⁿ`. -/
+theorem exercise8_23c_polyBounded {H : List Bool → List Bool}
+    (hH : SecondPreimageResistantOn H (fun n w => decide (w.length = n)))
+    (hlen : ∀ w : List Bool, 2 ≤ w.length → (H w).length = w.length - logBranchWidth w.length) :
+    (∀ w : List Bool, 2 ≤ w.length →
+        (plantEasyBranchAt logBranchWidth H w).length = w.length - Nat.log 2 (w.length + 1)) ∧
+      SecondPreimageResistantOn (plantEasyBranchAt logBranchWidth H)
+        (fun n w => decide (w.length = n)) ∧
+      ¬ OneWayOn (plantEasyBranchAt logBranchWidth H)
+        (fun n w => decide (w.length = n)) := by
+  refine ⟨fun w hw => ?_,
+    hH.plantEasyBranchAt computableInPolyTime_logBranchWidth
+      (Filter.Eventually.of_forall fun _ _ hv => by rw [of_decide_eq_true hv]),
+    not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded logBranchWidth H
+      polynomiallyBounded_two_pow_logBranchWidth
+      (Filter.Eventually.of_forall fun _ _ => decide_eq_true)⟩
+  have hle := logBranchWidth_le_self hw
+  have h := length_plantEasyBranchAt_eq (k := logBranchWidth) (H := H) (n := w.length) rfl
+    (hlen w hw)
+  rw [h, logBranchWidth] at *
+  omega
+
+-- Unconditional witness for `plantEasyBranchAt logBranchWidth id` on `{0,1}ⁿ`, plus concrete
+-- cross-length collision showing necessity of `k w'.length = k n` for non-constant `k`:
+example :
+    SecondPreimageResistantOn (plantEasyBranchAt logBranchWidth id)
+        (fun n w => decide (w.length = n)) ∧
+      ¬ OneWayOn (plantEasyBranchAt logBranchWidth id) (fun n w => decide (w.length = n)) ∧
+      ([false, false] ≠ [false, false, false] ∧
+        plantEasyBranchAt logBranchWidth id [false, false] =
+          plantEasyBranchAt logBranchWidth id [false, false, false]) :=
+  ⟨(SecondPreimageResistantOn.of_injective (ComputableInPolyTime.id' (encIn := encBits))
+      fun _ _ _ _ _ h => h).plantEasyBranchAt computableInPolyTime_logBranchWidth
+      (Filter.Eventually.of_forall fun _ _ hv => by rw [of_decide_eq_true hv]),
+    not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded logBranchWidth id
+      polynomiallyBounded_two_pow_logBranchWidth
+      (Filter.Eventually.of_forall fun _ _ => decide_eq_true),
+    ⟨by decide, rfl⟩⟩
+
+-- Concrete `Concrete.lean` witnesses for `plantEasyBranchAt logBranchWidth`:
+example (H : List Bool → List Bool) {Resource : Type*}
+    (Within : ℕ → Resource → SecondPreimageFinder → Prop)
+    (InvWithin : ℕ → Resource → Inverter → Prop)
+    {ε : ℕ → Resource → ℝ≥0} {r : Resource}
+    (hSPR : Game.SuccWithin
+      (fun A n => ProbComp.eval (secondPreimageGameOn H (fun m w => decide (w.length = m)) A n))
+      Within ε)
+    (hadmitP : InvWithin 3 r (plantEasyBranchAtInverter logBranchWidth))
+    (hlt8 : ε 3 r < 1 / 8) :
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+        ∀ n, WithinInversionControl n B (plantEasyBranchAtInverter logBranchWidth)) ∧
+      Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (secondPreimageGameOn (plantEasyBranchAt logBranchWidth H)
+            (fun m w => decide (w.length = m)) A n))
+        Within ε ∧
+      ¬ Game.SuccWithin
+        (fun A m => ProbComp.eval
+          (inversionGameOn (plantEasyBranchAt logBranchWidth H)
+            (fun k w => decide (w.length = k)) A m))
+        InvWithin ε := by
+  refine ⟨Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
+      (isPPT_plantEasyBranchAtInverter computableInPolyTime_logBranchWidth),
+    succWithin_secondPreimageGameOn_plantEasyBranchAt logBranchWidth
+      (fun _ _ hv => by rw [of_decide_eq_true hv]) hSPR,
+    not_succWithin_inversionGameOn_plantEasyBranchAt logBranchWidth H (n := 3) (by decide)
+      (fun _ hw => decide_eq_true hw) hadmitP ?_⟩
+  have hpow : ((1 / 2 : ℝ≥0) ^ logBranchWidth 3 : ℝ≥0) = 1 / 8 := by
+    apply NNReal.coe_injective
+    have hk3 : logBranchWidth 3 = 3 := by decide
+    rw [hk3]
+    norm_num
+  rwa [hpow]
 
 /-- **Exercise 8.23(c), compressing instance at `k = 2`**: given any `SecondPreimageResistant H`
 compressing `n`-bit inputs to `(n - 2)`-bit digests (`n ≥ 2`), `plantEasyBranch 2 H` maps
