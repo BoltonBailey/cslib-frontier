@@ -2629,6 +2629,23 @@ Checked §2 (pp. 5–7): good/bad subspace decomposition and `a = ⟨Ψ₁|Ψ₁
 Checked §4 (pp. 15–20): Lemma 7 (`sin²` perturbation bound, p. 15), controlled-power operator `Λ_M(U)` (eq. (14), p. 15), Definition 8 (`|S_M(ω)⟩`, p. 16), Definition 9 (`d(ω₀, ω₁) = min_{z ∈ ℤ} |z + ω₁ - ω₀|`, p. 16), Lemma 10 (squared overlap, p. 16), Theorem 11 (phase estimation bounds `1 / (2 M Δ)²`, `1 - 1 / (2(k - 1))`, and `8 / π²`, pp. 17–18), algorithm `Est_Amp(A, χ, M)` and Figure 1 (pp. 18–19), and Theorem 12 (amplitude estimation error and exactness at `a = 0` and at `a = 1` for even `M`, pp. 19–20).
 Formalized in [AmplitudeAmplification.lean](../CslibFrontier/Foundations/Quantum/AmplitudeAmplification.lean) (vector-space invariant-plane rotation, §2 Lemma 1 and eq. (8), and randomized-round amplification bounds) and [AmplitudeEstimation.lean](../CslibFrontier/Algorithms/Quantum/AmplitudeEstimation.lean) inside `Cslib.Quantum` as unitary matrices acting on finite-dimensional `EuclideanSpace ℂ` using `Cslib.Quantum.qft` and `Cslib.distMul`, without claiming gate-level circuits or the query-count clause of Theorem 12 in a separate query machine; Theorem 11 (`k = 1`) and Theorem 12 are proved for all `M ≥ 1` (weakening the `M > 2` hypothesis in Theorem 11).
 
+<a id="braulovfilmussmal2026"></a>
+## braulovfilmussmal2026
+
+Grigorii Braulov, Yuval Filmus and Alexander V. Smal.
+*Hitting is Nullstellensatz in Disguise*.
+Preprint, arXiv:2612.37676 [cs.CC], submitted 22 December 2026, https://doi.org/10.48550/arXiv.2612.37676 (bibliography key `BraulovFilmusSmal2026`).
+The arXiv page names the licence CC BY 4.0.
+The preprint has not been peer reviewed, and its AI Methodology section discloses that OpenAI and Anthropic models were used to develop candidate proofs, check sources and draft the text, and that the authors are responsible for all statements.
+Section 3 was read on 2026-12-24 UTC in the arXiv HTML rendering of v1 (the PDF was not opened, so no page numbers are attributed): the definitions of succinct polynomials, valid assignments and sparsity, and Lemma 3.1.
+Lemma 3.1 says that a succinct polynomial `P` over the twin variables `x_k`, `x̄_k` of degree `d` and sparsity `σ` that vanishes on every valid assignment is `∑_k Q_k (x_k + x̄_k - 1)` for succinct polynomials `Q_k` free of `x_k` and `x̄_k`, with total sparsity polynomial in `σ`, degree `O(d)`, and every coefficient of every `Q_k` at most the sum of the magnitudes of the coefficients of `P`.
+Its proof reaches total sparsity `σ^(log_{3/2} 2) - σ` and degree `3 d / 2`.
+[Succinct.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Succinct.lean) represents a succinct polynomial by its table of coefficients on partial assignments (`Cslib.BitString.PartialAssignment`; `toPoly`, `val`, `sparsity`, `part`, `ext`).
+[Decomposition.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Decomposition.lean) proves the lemma as `exists_isDecomp` (on tables) and `exists_dual_decomposition` (an identity in `MvPolynomial (Literal V) R`), with total sparsity `σ ^ 2 - σ`, degree at most `3 / 2` times that of `P`, and the coefficient bound in every additive seminorm (the multipliers do not depend on the seminorm).
+The exponent 2 is weaker than the exponent of the proof but is polynomial, as the statement says.
+The remark that the proof is algorithmic is not formalized.
+The lemma is not registered in the result registry yet: registration waits for an independent check of the cited passage.
+
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
 
