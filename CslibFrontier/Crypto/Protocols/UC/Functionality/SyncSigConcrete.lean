@@ -103,9 +103,9 @@ structure SyncSigMonitorState (n : ℕ) (M : Type) : Type where
   /-- The underlying `fsyncSig` state. -/
   sig : SyncSigState n M
   /-- Previous `(round, party, prev)` responses observed via `readInbox`. -/
-  seenInboxes : List (ℕ × Fin n × List (SyncSigChain n M)) := []
+  seenInboxes : List (ℕ × Fin n × Finset (SyncSigChain n M)) := []
   /-- Valid chains submitted by honest parties during each round. -/
-  honestSent : ℕ → List (SyncSigChain n M) := fun _ => []
+  honestSent : ℕ → Finset (SyncSigChain n M) := fun _ => ∅
   /-- Whether `readInbox` observed a round-invalid chain. -/
   invalidChain : Bool := false
   /-- Whether `readInbox` observed a chain longer than `C.card` with no honest signer. -/
@@ -129,38 +129,38 @@ logs newly accepted honest outbox chains for round `s.sig.currentRound`. -/
 @[expose] def SyncSigMonitorState.input {n : ℕ} {M : Type} [DecidableEq M]
     (sender : Fin n) (rounds : ℕ) (i : Fin n) (x : SyncSigIn n M)
     (s : SyncSigMonitorState n M) : Option (SyncSigOut n M) × SyncSigMonitorState n M :=
-  let step := s.sig.onInput sender rounds i x
+  let (out, sig') := s.sig.onInput sender rounds i x
   match x with
   | .readInbox =>
-    match step.1 with
+    match out with
     | some (.inbox r prev) =>
       let inv' := s.invalidChain ||
-        (0 < r && prev.any fun ch => !ch.isValid sender s.sig.corrupt s.sig.signed (r - 1))
-      let miss' := s.missingHonestSigner || (0 < r && prev.any fun ch =>
-        decide (s.sig.corrupt.card < ch.signers.length) &&
-          !(ch.signers.any fun p => decide (p ∉ s.sig.corrupt) && decide (ch.msg ∈ s.sig.signed p)))
+        decide (0 < r ∧ ∃ ch ∈ prev, ch.isValid sender s.sig.corrupt s.sig.signed (r - 1) = false)
+      let miss' := s.missingHonestSigner || decide (0 < r ∧ ∃ ch ∈ prev,
+        s.sig.corrupt.card < ch.signers.length ∧
+          ¬ ∃ p ∈ ch.signers, p ∉ s.sig.corrupt ∧ ch.msg ∈ s.sig.signed p)
       let forg' := s.senderForgery ||
-        (0 < r && prev.any fun ch => !decide (ch.msg ∈ s.sig.signed sender))
-      let round' := s.roundInconsistency || !(decide (r ≤ rounds)) ||
-        (r == 0 && !prev.isEmpty) ||
-        (s.seenInboxes.any fun (r₀, i₀, prev₀) => r₀ == r && i₀ == i && prev₀ != prev) ||
-        (0 < r && !(s.honestSent (r - 1)).all fun ch => decide (ch ∈ prev))
-      (step.1, { s with
-        sig := step.2
+        decide (0 < r ∧ ∃ ch ∈ prev, ch.msg ∉ s.sig.signed sender)
+      let round' := s.roundInconsistency || !decide (r ≤ rounds) ||
+        (r == 0 && decide (prev ≠ ∅)) ||
+        (s.seenInboxes.any fun (r₀, i₀, prev₀) => r₀ == r && i₀ == i && decide (prev₀ ≠ prev)) ||
+        (0 < r && !decide (s.honestSent (r - 1) ⊆ prev))
+      (out, { s with
+        sig := sig'
         seenInboxes := (r, i, prev) :: s.seenInboxes
         invalidChain := inv'
         missingHonestSigner := miss'
         senderForgery := forg'
         roundInconsistency := round' })
-    | _ => (step.1, { s with sig := step.2 })
+    | _ => (out, { s with sig := sig' })
   | .sendRound r _ =>
     let sent' :=
       if i ∉ s.sig.corrupt ∧ r = s.sig.currentRound ∧ s.sig.currentRound < rounds ∧
           s.sig.ready i = false then
         Function.update s.honestSent s.sig.currentRound
-          (step.2.outbox i ++ s.honestSent s.sig.currentRound)
+          (sig'.outbox i ∪ s.honestSent s.sig.currentRound)
       else s.honestSent
-    (step.1, { s with sig := step.2, honestSent := sent' })
+    (out, { s with sig := sig', honestSent := sent' })
 
 /-- Backdoor transition of `fsyncSigMonitor`, delegating directly to `SyncSigState.onBackdoor`. -/
 @[expose] def SyncSigMonitorState.backdoor {n : ℕ} {M : Type} [DecidableEq M]
@@ -220,7 +220,7 @@ private structure SyncSigMonitorInv {n : ℕ} {M : Type} [DecidableEq M]
     (s : SyncSigMonitorState n M) : Prop where
   rounds_le : s.sig.currentRound ≤ rounds
   corrupt_sender : checkSender = true → sender ∉ s.sig.corrupt
-  ready_false_outbox : ∀ p, s.sig.ready p = false → s.sig.outbox p = []
+  ready_false_outbox : ∀ p, s.sig.ready p = false → s.sig.outbox p = ∅
   delivered_valid : ∀ ⦃r j ch⦄, r < s.sig.currentRound → ch ∈ s.sig.delivered r j →
     ch.isValid sender s.sig.corrupt s.sig.signed r = true
   outbox_valid : ∀ ⦃p ch⦄, p ∉ s.sig.corrupt → ch ∈ s.sig.outbox p →
@@ -228,12 +228,12 @@ private structure SyncSigMonitorInv {n : ℕ} {M : Type} [DecidableEq M]
   injected_valid : ∀ ⦃j ch⦄, ch ∈ s.sig.injected j →
     ch.isValid sender s.sig.corrupt s.sig.signed s.sig.currentRound = true
   seen_eq : ∀ ⦃r i prev⦄, (r, i, prev) ∈ s.seenInboxes →
-    r ≤ s.sig.currentRound ∧ prev = (if r = 0 then [] else s.sig.delivered (r - 1) i)
+    r ≤ s.sig.currentRound ∧ prev = (if r = 0 then ∅ else s.sig.delivered (r - 1) i)
   honestSent_cur : ∀ ⦃ch⦄, ch ∈ s.honestSent s.sig.currentRound →
     ∃ p ∉ s.sig.corrupt, ch ∈ s.sig.outbox p
   honestSent_deliv : ∀ ⦃r j ch⦄, r < s.sig.currentRound → ch ∈ s.honestSent r →
     ch ∈ s.sig.delivered r j
-  honestSent_above : ∀ ⦃r⦄, s.sig.currentRound < r → s.honestSent r = []
+  honestSent_above : ∀ ⦃r⦄, s.sig.currentRound < r → s.honestSent r = ∅
   invalid_false : s.invalidChain = false
   missing_false : s.missingHonestSigner = false
   forged_false : checkSender = true → s.senderForgery = false
@@ -243,53 +243,50 @@ private theorem readInbox_flags_false {n : ℕ} {M : Type} [DecidableEq M]
     {sender : Fin n} {rounds : ℕ} {checkSender : Bool} {s : SyncSigMonitorState n M}
     (hs : SyncSigMonitorInv sender rounds checkSender s) (i : Fin n) :
     let r := s.sig.currentRound
-    let prev := if r = 0 then [] else s.sig.delivered (r - 1) i
+    let prev := if r = 0 then ∅ else s.sig.delivered (r - 1) i
     (s.invalidChain ||
-      (0 < r && prev.any fun ch => !ch.isValid sender s.sig.corrupt s.sig.signed (r - 1))) = false ∧
-    (s.missingHonestSigner || (0 < r && prev.any fun ch =>
-      decide (s.sig.corrupt.card < ch.signers.length) &&
-        !(ch.signers.any fun p => decide (p ∉ s.sig.corrupt) &&
-          decide (ch.msg ∈ s.sig.signed p)))) = false ∧
+      decide (0 < r ∧ ∃ ch ∈ prev,
+        ch.isValid sender s.sig.corrupt s.sig.signed (r - 1) = false)) = false ∧
+    (s.missingHonestSigner || decide (0 < r ∧ ∃ ch ∈ prev,
+      s.sig.corrupt.card < ch.signers.length ∧
+        ¬ ∃ p ∈ ch.signers, p ∉ s.sig.corrupt ∧ ch.msg ∈ s.sig.signed p)) = false ∧
     (checkSender = true →
       (s.senderForgery ||
-        (0 < r && prev.any fun ch => !decide (ch.msg ∈ s.sig.signed sender))) = false) ∧
-    (s.roundInconsistency || !(decide (r ≤ rounds)) || (r == 0 && !prev.isEmpty) ||
-      (s.seenInboxes.any fun (r₀, i₀, prev₀) => r₀ == r && i₀ == i && prev₀ != prev) ||
-      (0 < r && !(s.honestSent (r - 1)).all fun ch => decide (ch ∈ prev))) = false := by
+        decide (0 < r ∧ ∃ ch ∈ prev, ch.msg ∉ s.sig.signed sender)) = false) ∧
+    (s.roundInconsistency || !decide (r ≤ rounds) || (r == 0 && decide (prev ≠ ∅)) ||
+      (s.seenInboxes.any fun (r₀, i₀, prev₀) => r₀ == r && i₀ == i && decide (prev₀ ≠ prev)) ||
+      (0 < r && !decide (s.honestSent (r - 1) ⊆ prev))) = false := by
   intro r prev
   have hdeliv : 0 < r → ∀ ch ∈ prev,
       ch.isValid sender s.sig.corrupt s.sig.signed (r - 1) = true := fun hr ch hmem =>
     hs.delivered_valid (Nat.sub_lt hr Nat.zero_lt_one)
       (by simpa [prev, Nat.pos_iff_ne_zero.mp hr] using hmem)
-  have band : ∀ {a : Bool} {p : SyncSigChain n M → Bool}, a = false →
-      (0 < r → ∀ ch ∈ prev, p ch = false) → (a || (decide (0 < r) && prev.any p)) = false :=
-    fun ha hp => by
-      by_cases hr : 0 < r
-      · simpa [ha, hr] using hp hr
-      · simp [ha, hr]
-  refine ⟨band hs.invalid_false fun hr ch hm => by simp [hdeliv hr ch hm],
-    band hs.missing_false fun hr ch hm => by
-      by_cases hlt : s.sig.corrupt.card < ch.signers.length
-      · obtain ⟨p, hp, hpC, hpsig⟩ := SyncSigChain.exists_honest_signer_of_card_le (hdeliv hr ch hm)
-          (by have := (SyncSigChain.isValid_iff.mp (hdeliv hr ch hm)).2.2.1; omega)
-        simp only [hlt, decide_true, Bool.true_and, Bool.not_eq_false', List.any_eq_true]
-        exact ⟨p, hp, by simp [hpC, hpsig]⟩
-      · simp [hlt],
-    fun hc1 => band (hs.forged_false hc1) fun hr ch hm => by
-      simp [SyncSigChain.sender_signed_of_isValid (hdeliv hr ch hm) (hs.corrupt_sender hc1)], ?_⟩
-  rw [hs.round_false, Bool.false_or]
-  simp only [Bool.or_eq_false_iff]
-  refine ⟨⟨⟨by simpa using hs.rounds_le, by by_cases hr0 : r = 0 <;> simp [hr0, prev]⟩, ?_⟩, ?_⟩
-  · rw [Bool.eq_false_iff]
-    intro h
-    simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h
-    obtain ⟨⟨_, _, _⟩, hm, ⟨rfl, rfl⟩, hne⟩ := h
-    exact hne (hs.seen_eq hm).2
-  · by_cases hr : 0 < r
-    · simpa [hr] using fun ch (hcm : ch ∈ s.honestSent (r - 1)) => by
+  refine ⟨?_, ?_, fun hc1 => ?_, ?_⟩
+  · simp only [hs.invalid_false, Bool.false_or, decide_eq_false_iff_not]
+    rintro ⟨hr, ch, hm, hfalse⟩
+    exact Bool.false_ne_true (hfalse.symm.trans (hdeliv hr ch hm))
+  · simp only [hs.missing_false, Bool.false_or, decide_eq_false_iff_not]
+    rintro ⟨hr, ch, hm, hlt, hnone⟩
+    obtain ⟨p, hp, hpC, hpsig⟩ := SyncSigChain.exists_honest_signer_of_card_le (hdeliv hr ch hm)
+      (by have := (SyncSigChain.isValid_iff.mp (hdeliv hr ch hm)).2.2.1; omega)
+    exact hnone ⟨p, hp, hpC, hpsig⟩
+  · simp only [hs.forged_false hc1, Bool.false_or, decide_eq_false_iff_not]
+    rintro ⟨hr, ch, hm, hnot⟩
+    exact hnot (SyncSigChain.sender_signed_of_isValid (hdeliv hr ch hm) (hs.corrupt_sender hc1))
+  · rw [hs.round_false, Bool.false_or]
+    simp only [Bool.or_eq_false_iff]
+    refine ⟨⟨⟨by simpa using hs.rounds_le, by by_cases hr0 : r = 0 <;> simp [hr0, prev]⟩, ?_⟩, ?_⟩
+    · rw [Bool.eq_false_iff]
+      intro h
+      simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+      obtain ⟨⟨_, _, _⟩, hm, ⟨rfl, rfl⟩, hne⟩ := h
+      exact hne (hs.seen_eq hm).2
+    · by_cases hr : 0 < r
+      · simp only [hr, decide_true, Bool.true_and, Bool.not_eq_false', decide_eq_true_eq]
+        intro ch hcm
         simpa [prev, Nat.pos_iff_ne_zero.mp hr] using
           hs.honestSent_deliv (Nat.sub_lt hr Nat.zero_lt_one) hcm (j := i)
-    · simp [hr]
+      · simp [hr]
 
 private theorem syncSigMonitorInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
     {sender : Fin n} {rounds : ℕ} {checkSender : Bool} (i : Fin n) (x : SyncSigIn n M)
@@ -311,9 +308,9 @@ private theorem syncSigMonitorInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
     simp only [SyncSigMonitorState.input, SyncSigState.onInput]
     split_ifs with hcond
     · obtain ⟨hiC, _, _, hready⟩ := hcond
-      set validChains := chains.filter (s.sig.canSendChain sender i)
+      set validChains := chains.filter fun ch => s.sig.canSendChain sender i ch = true
       set signed' := Function.update s.sig.signed i
-        (validChains.map SyncSigChain.msg ++ s.sig.signed i)
+        (validChains.image SyncSigChain.msg ∪ s.sig.signed i)
       have hsub : ∀ p m, m ∈ s.sig.signed p → m ∈ signed' p :=
         fun p m hm => by rcases eq_or_ne p i with rfl | hp <;> simp_all [signed']
       refine { hs with
@@ -326,14 +323,15 @@ private theorem syncSigMonitorInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
         outbox_valid := fun p ch hp hm => by
           rcases eq_or_ne p i with rfl | hpi
           · have hmem : ch ∈ validChains := by simpa [validChains] using hm
-            exact SyncSigState.isValid_of_canSendChain (s := s.sig) (List.mem_filter.mp hmem).2 hsub
+            exact SyncSigState.isValid_of_canSendChain (s := s.sig) (Finset.mem_filter.mp hmem).2
+              hsub
               (fun hne ch₀ hc₀ =>
                 hs.delivered_valid (Nat.sub_lt (Nat.pos_of_ne_zero hne) Nat.zero_lt_one) hc₀)
-              (by simp [signed', List.mem_map_of_mem (f := SyncSigChain.msg) hmem])
+              (by simp [signed', Finset.mem_image_of_mem SyncSigChain.msg hmem])
           · exact SyncSigChain.isValid_mono hsub (hs.outbox_valid hp (by simpa [hpi] using hm))
         injected_valid := fun _ _ hm => SyncSigChain.isValid_mono hsub (hs.injected_valid hm)
         honestSent_cur := fun ch hch => by
-          simp only [Function.update_self, List.mem_append] at hch
+          simp only [Function.update_self, Finset.mem_union] at hch
           rcases hch with hc | hc
           · exact ⟨i, hiC, by simp [hc]⟩
           · obtain ⟨p, hpC, hpout⟩ := hs.honestSent_cur hc
@@ -359,7 +357,7 @@ private theorem syncSigMonitorInv_onBackdoor {n : ℕ} {M : Type} [DecidableEq M
     · dsimp only
       refine { hs with injected_valid := fun j _ hj => ?_ }
       rcases eq_or_ne j recipient with rfl | hjr
-      · exact (List.mem_cons.mp (by simpa using hj)).elim
+      · exact (Finset.mem_insert.mp (by simpa using hj)).elim
           (fun h => by simpa [h] using hc.2.2) (fun hm => hs.injected_valid hm)
       · exact hs.injected_valid (by simpa [hjr] using hj)
     · dsimp only
@@ -375,11 +373,11 @@ private theorem syncSigMonitorInv_onBackdoor {n : ℕ} {M : Type} [DecidableEq M
           (fun hlt => hs.delivered_valid hlt (by simpa [Nat.ne_of_lt hlt] using hm))
           (fun heq => by
             subst heq
-            simp only [Function.update_self, List.mem_append, mem_honestOutboxChains_iff] at hm
+            simp only [Function.update_self, Finset.mem_union, mem_honestOutboxChains_iff] at hm
             exact hm.elim (fun ⟨_, hpC, hpout⟩ => hs.outbox_valid hpC hpout)
               (fun hm => hs.injected_valid hm))
-        outbox_valid := fun _ _ _ h => by cases h
-        injected_valid := fun _ _ h => by cases h
+        outbox_valid := fun _ _ _ h => absurd h (Finset.notMem_empty _)
+        injected_valid := fun _ _ h => absurd h (Finset.notMem_empty _)
         seen_eq := fun r _ _ hm => ⟨Nat.le_succ_of_le (hs.seen_eq hm).1, by
           by_cases hr0 : r = 0
           · simpa [hr0] using (hs.seen_eq hm).2
@@ -432,8 +430,10 @@ theorem syncSigEventGame_eq_pure_false {n : ℕ} {M : Type} [DecidableEq M] {Adv
     (SyncSigMonitorInv sender rounds (decide (ev = .senderForgery)))
     (fun st₀ hst₀ => mem_support_execMachine_ideal_init_of_pure rfl hst₀ ▸
       ⟨Nat.zero_le _, fun hc => hev (of_decide_eq_true hc), fun _ _ => rfl,
-        (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ _ h => by cases h),
-        (fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ h => by cases h),
+        (fun _ _ _ h => absurd h (Nat.not_lt_zero _)),
+        (fun _ _ _ h => absurd h (Finset.notMem_empty _)),
+        (fun _ _ h => absurd h (Finset.notMem_empty _)), (fun _ _ _ h => by cases h),
+        (fun _ h => absurd h (Finset.notMem_empty _)),
         (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ => rfl),
         rfl, rfl, fun _ => rfl, rfl⟩)
     (fun i x _ => syncSigMonitorInv_onInput i x) (fun q _ => syncSigMonitorInv_onBackdoor q)

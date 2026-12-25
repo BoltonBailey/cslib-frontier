@@ -57,7 +57,7 @@ Relative to the `(t + 1)`-phase algorithm of `[DolevStrong1983]` (§4, Theorem 3
   labels) with `sender` at `signers.head?` and each honest relayer appended at the tail.
 * **Relay to all parties:** honest relayers broadcast chains to every party (including signers
   already listed in the chain) via `fsyncSig`'s round barrier.
-* **`Option M` fallback:** `decideSingleton` outputs `some m` iff `extracted = [m]` and `none`
+* **`Option M` fallback:** `decideSingleton` outputs `some m` iff `extracted = {m}` and `none`
   otherwise, rather than selecting a fixed default value.
 * **Adversary-scheduled pull-based steps and monolithic state:** honest round steps are driven by
   the adversary through `DSNetQ.stepParty i`, while `fsyncSig`'s `advanceRound` enforces the
@@ -112,21 +112,28 @@ open Cslib.Crypto.Protocols.UC
 
 /-! ### Extraction, relay, and decision combinators -/
 
-/-- Decision rule: output `some m` iff the deduplicated extracted list is `[m]`, and `none`
+/-- Decision rule: output `some m` iff the extracted set is `{m}`, and `none`
 otherwise (empty or equivocation with `≥ 2` distinct messages). -/
-def decideSingleton {M : Type} : List M → Option M
-  | [m] => some m
-  | _ => none
+def decideSingleton {M : Type} (ext : Finset M) : Option M :=
+  Quot.liftOn ext.val (fun l => match l with | [m] => some m | _ => none) fun l₁ l₂ h =>
+    match l₁, l₂, h with
+    | [_], [_], h => congrArg some (List.singleton_inj.mp (List.perm_singleton.mp h))
+    | [_], [], h => absurd h.length_eq Nat.one_ne_zero
+    | [_], _ :: _ :: _, h => absurd h.length_eq (Nat.succ_ne_succ_iff.mpr (Nat.zero_ne_add_one _))
+    | [], [_], h => absurd h.length_eq Nat.zero_ne_one
+    | _ :: _ :: _, [_], h => absurd h.length_eq (Nat.succ_ne_succ_iff.mpr (Nat.add_one_ne_zero _))
+    | [], [], _ | [], _ :: _ :: _, _ | _ :: _ :: _, [], _ | _ :: _ :: _, _ :: _ :: _, _ => rfl
 
-/-- Deduplicated extraction update adding every message from `inbox` to `ext`. -/
+/-- Extraction update adding every message from `inbox` to `ext`. -/
 def extractNew {n : ℕ} {M : Type} [DecidableEq M]
-    (inbox : List (SyncSigChain n M)) (ext : List M) : List M :=
-  (ext ++ inbox.map SyncSigChain.msg).dedup
+    (inbox : Finset (SyncSigChain n M)) (ext : Finset M) : Finset M :=
+  ext ∪ inbox.image SyncSigChain.msg
 
 /-- Extended relay chains for every chain in `inbox` carrying a message not yet in `ext`. -/
 def relayNew {n : ℕ} {M : Type} [DecidableEq M]
-    (i : Fin n) (inbox : List (SyncSigChain n M)) (ext : List M) : List (SyncSigChain n M) :=
-  (inbox.filter fun ch => decide (ch.msg ∉ ext)).map fun ch =>
+    (i : Fin n) (inbox : Finset (SyncSigChain n M)) (ext : Finset M) :
+    Finset (SyncSigChain n M) :=
+  (inbox.filter fun ch => ch.msg ∉ ext).image fun ch =>
     { msg := ch.msg, signers := ch.signers ++ [i] }
 
 /-! ### Pure Dolev–Strong local state and round transitions -/
@@ -139,8 +146,8 @@ structure DSHybridState (n : ℕ) (M : Type) : Type where
   senderInput : Option M := none
   /-- Next round index (`0 .. t + 2`) that each party is due to execute. -/
   nextRound : Fin n → ℕ := fun _ => 0
-  /-- Deduplicated list of messages extracted so far by each party. -/
-  extracted : Fin n → List M := fun _ => []
+  /-- Set of messages extracted so far by each party. -/
+  extracted : Fin n → Finset M := fun _ => ∅
 
 /-- Derived final decision of party `i`: `some (decideSingleton (stH.extracted i))` once party `i`
 has completed round `t + 1` (`nextRound i = t + 2`), and `none` before. -/
@@ -157,8 +164,8 @@ def DSHybridState.recordSenderInput {n : ℕ} {M : Type} (sender i : Fin n) (m :
 `i = sender` at round `0` and `senderInput = none`, returns `(stH, none)` (no-op, keeping the
 round-`0` barrier closed until the sender submits an input). -/
 def dsRoundCompute {n : ℕ} {M : Type} [DecidableEq M]
-    (sender : Fin n) (t : ℕ) (i : Fin n) (r : ℕ) (inbox : List (SyncSigChain n M))
-    (stH : DSHybridState n M) : DSHybridState n M × Option (List (SyncSigChain n M)) :=
+    (sender : Fin n) (t : ℕ) (i : Fin n) (r : ℕ) (inbox : Finset (SyncSigChain n M))
+    (stH : DSHybridState n M) : DSHybridState n M × Option (Finset (SyncSigChain n M)) :=
   if stH.nextRound i ≠ r ∨ t + 1 < r then
     (stH, none)
   else if r = 0 then
@@ -167,11 +174,11 @@ def dsRoundCompute {n : ℕ} {M : Type} [DecidableEq M]
       | some m =>
         ({ stH with
             nextRound := Function.update stH.nextRound i 1
-            extracted := Function.update stH.extracted i (List.insert m (stH.extracted i)) },
-          some [{ msg := m, signers := [sender] }])
+            extracted := Function.update stH.extracted i (insert m (stH.extracted i)) },
+          some {{ msg := m, signers := [sender] }})
       | none => (stH, none)
     else
-      ({ stH with nextRound := Function.update stH.nextRound i 1 }, some [])
+      ({ stH with nextRound := Function.update stH.nextRound i 1 }, some ∅)
   else if r < t + 1 then
     ({ stH with
         nextRound := Function.update stH.nextRound i (r + 1)
@@ -187,7 +194,7 @@ def dsRoundCompute {n : ℕ} {M : Type} [DecidableEq M]
 def stepHonestParty {n : ℕ} {M : Type} [DecidableEq M]
     (sender : Fin n) (t : ℕ) (i : Fin n) (stH : DSHybridState n M) (stS : SyncSigState n M) :
     DSHybridState n M × SyncSigState n M :=
-  let inbox := if stS.currentRound = 0 then [] else stS.delivered (stS.currentRound - 1) i
+  let inbox := if stS.currentRound = 0 then ∅ else stS.delivered (stS.currentRound - 1) i
   let res := dsRoundCompute sender t i stS.currentRound inbox stH
   match res.2 with
   | some chains => (res.1, (stS.onInput sender (t + 1) i (.sendRound stS.currentRound chains)).2)
@@ -402,30 +409,22 @@ end AutomationAPI
 
 section DecisionHelpers
 
-private theorem decideSingleton_eq_some_iff {M : Type} {xs : List M} {m : M} :
-    decideSingleton xs = some m ↔ xs = [m] := by
-  cases xs with
-  | nil => simp [decideSingleton]
-  | cons a tl => cases tl <;> simp [decideSingleton]
+private theorem decideSingleton_eq_some_iff {M : Type} {xs : Finset M} {m : M} :
+    decideSingleton xs = some m ↔ xs = {m} := by
+  rcases xs with ⟨⟨l⟩, hnd⟩
+  rcases l with _ | ⟨a, _ | ⟨a', tl⟩⟩
+  · exact ⟨(fun h => nomatch h), fun h => by simpa using congrArg Finset.card h⟩
+  · exact ⟨fun h => Option.some.inj h ▸ rfl, fun h => congrArg some (Finset.singleton_inj.mp h)⟩
+  · exact ⟨(fun h => nomatch h), fun h => by simpa using congrArg Finset.card h⟩
 
-private theorem decideSingleton_eq_of_mem_iff {M : Type} {xs ys : List M}
-    (hx : xs.Nodup) (hy : ys.Nodup) (hiff : ∀ m, m ∈ xs ↔ m ∈ ys) :
-    decideSingleton xs = decideSingleton ys := by
-  have hperm := (List.perm_ext_iff_of_nodup hx hy).mpr hiff
-  cases h : decideSingleton xs <;> cases hy' : decideSingleton ys
-  · rfl
-  · simp [decideSingleton,
-      List.perm_singleton.mp (decideSingleton_eq_some_iff.mp hy' ▸ hperm)] at h
-  · simp [decideSingleton,
-      List.perm_singleton.mp (decideSingleton_eq_some_iff.mp h ▸ hperm.symm)] at hy'
-  · have := List.perm_singleton.mp (decideSingleton_eq_some_iff.mp hy' ▸ hperm)
-    simp_all [decideSingleton]
+private theorem decideSingleton_eq_of_mem_iff {M : Type} {xs ys : Finset M}
+    (hiff : ∀ m, m ∈ xs ↔ m ∈ ys) :
+    decideSingleton xs = decideSingleton ys :=
+  congrArg decideSingleton (Finset.ext hiff)
 
-private theorem decideSingleton_eq_some_of_iff {M : Type} {xs : List M} {m₀ : M}
-    (hx : xs.Nodup) (h : ∀ m, m ∈ xs ↔ m = m₀) : decideSingleton xs = some m₀ :=
-  decideSingleton_eq_some_iff.mpr <| List.perm_singleton.mp <|
-    (List.perm_ext_iff_of_nodup hx (List.nodup_singleton m₀)).mpr fun m =>
-      (h m).trans List.mem_singleton.symm
+private theorem decideSingleton_eq_some_of_iff {M : Type} {xs : Finset M} {m₀ : M}
+    (h : ∀ m, m ∈ xs ↔ m = m₀) : decideSingleton xs = some m₀ :=
+  decideSingleton_eq_some_iff.mpr (Finset.ext fun m => (h m).trans Finset.mem_singleton.symm)
 
 /-- Per-party safety invariant for an honest party `p ∉ C`. Separated from `DSInv` so that
 single-party steps frame every untouched party `q ≠ p` in one line (`DSPartyInv.frame`). -/
@@ -439,10 +438,8 @@ structure DSPartyInv {n : ℕ} {M : Type} (t : ℕ) (stH : DSHybridState n M)
   ready_iff : stS.currentRound < t + 1 →
     (stS.ready p = true ↔ stH.nextRound p = stS.currentRound + 1)
   /-- An unready honest party has an empty current-round outbox. -/
-  not_ready_outbox : stS.ready p = false → stS.outbox p = []
-  /-- Party `p`'s extracted list is duplicate-free. -/
-  extracted_nodup : (stH.extracted p).Nodup
-  /-- Every message signed by party `p` is in its extracted list. -/
+  not_ready_outbox : stS.ready p = false → stS.outbox p = ∅
+  /-- Every message signed by party `p` is in its extracted set. -/
   signed_imp_extracted : ∀ m, m ∈ stS.signed p → m ∈ stH.extracted p
   /-- Every message signed by `p` was either already delivered to all parties in an earlier round
   or sits in `p`'s current-round outbox. -/
@@ -471,7 +468,6 @@ private theorem DSPartyInv.frame {n : ℕ} {M : Type} {t : ℕ} {stH stH' : DSHy
   nextRound_le := hcr ▸ hnr ▸ h.nextRound_le
   ready_iff := hcr ▸ hrdy ▸ hnr ▸ h.ready_iff
   not_ready_outbox := hrdy ▸ hob ▸ h.not_ready_outbox
-  extracted_nodup := hext ▸ h.extracted_nodup
   signed_imp_extracted := hsig ▸ hext ▸ h.signed_imp_extracted
   signed_broadcast := hcr ▸ hdel ▸ hob ▸ hsig ▸ h.signed_broadcast
   delivered_imp_extracted := hnr ▸ hdel ▸ hext ▸ h.delivered_imp_extracted
@@ -521,15 +517,15 @@ theorem DSInv.init (sender : Fin n) (t : ℕ) (C : Finset (Fin n)) :
   party _ _ :=
     { nextRound_ge := Nat.le_refl 0, nextRound_le := Nat.zero_le 1
       ready_iff := fun _ => by simp
-      not_ready_outbox := fun _ => rfl, extracted_nodup := List.nodup_nil
-      signed_imp_extracted := fun _ h => nomatch h
-      signed_broadcast := fun _ h => nomatch h
+      not_ready_outbox := fun _ => rfl
+      signed_imp_extracted := fun _ h => absurd h (Finset.notMem_empty _)
+      signed_broadcast := fun _ h => absurd h (Finset.notMem_empty _)
       delivered_imp_extracted := fun _ hr _ _ => absurd hr (Nat.not_lt_zero _)
-      extracted_origin := fun _ h => nomatch h }
-  outbox_valid _ _ h := nomatch h
-  injected_valid _ _ h := nomatch h
+      extracted_origin := fun _ h => absurd h (Finset.notMem_empty _) }
+  outbox_valid _ _ h := absurd h (Finset.notMem_empty _)
+  injected_valid _ _ h := absurd h (Finset.notMem_empty _)
   delivered_valid _ hr _ _ _ := absurd hr (Nat.not_lt_zero _)
-  honest_sender_only _ _ h := nomatch h
+  honest_sender_only _ _ h := absurd h (Finset.notMem_empty _)
   honest_sender_sent _ h := absurd h (Nat.not_succ_le_zero _)
 
 /-- Recording an honest sender's input preserves `DSInv`. -/
@@ -548,17 +544,16 @@ theorem DSInv.recordSenderInput {sender i : Fin n} {t : ℕ} {C : Finset (Fin n)
         grind }
   · exact h
 
-omit [DecidableEq M] in
-private theorem mem_update_signed_of_mem {signed : Fin n → List M} {i : Fin n} {ms : List M}
+private theorem mem_update_signed_of_mem {signed : Fin n → Finset M} {i : Fin n} {ms : Finset M}
     {p : Fin n} {m : M} (hm : m ∈ signed p) :
-    m ∈ Function.update signed i (ms ++ signed i) p := by
+    m ∈ Function.update signed i (ms ∪ signed i) p := by
   by_cases hip : p = i <;> simp_all
 
 private theorem DSInv.of_activeRoundStep {sender i : Fin n} {t : ℕ} {C : Finset (Fin n)}
     {stH : DSHybridState n M} {stS : SyncSigState n M} (h : DSInv sender t C stH stS) (hi : i ∉ C)
     (hr : stS.currentRound < t + 1) (hnr : stH.nextRound i = stS.currentRound)
-    (ext' : List M) (chains : List (SyncSigChain n M))
-    (hext_nodup : ext'.Nodup) (hext_sub : ∀ m ∈ stH.extracted i, m ∈ ext')
+    (ext' : Finset M) (chains : Finset (SyncSigChain n M))
+    (hext_sub : ∀ m ∈ stH.extracted i, m ∈ ext')
     (hchains_canSend : ∀ ch ∈ chains, stS.canSendChain sender i ch = true)
     (hchains_ext : ∀ ch ∈ chains, ch.msg ∈ ext')
     (hext_new : ∀ m ∈ ext', m ∈ stH.extracted i ∨ ∃ ch ∈ chains, ch.msg = m)
@@ -566,7 +561,7 @@ private theorem DSInv.of_activeRoundStep {sender i : Fin n} {t : ℕ} {C : Finse
     (hsender_only : sender ∉ C → i = sender → ∀ ch ∈ chains, stH.senderInput = some ch.msg)
     (hsender_sent : sender ∉ C → 1 ≤ Function.update stH.nextRound i (stS.currentRound + 1) sender →
       ∃ m, stH.senderInput = some m ∧
-        m ∈ Function.update stS.signed i (chains.map SyncSigChain.msg ++ stS.signed i) sender) :
+        m ∈ Function.update stS.signed i (chains.image SyncSigChain.msg ∪ stS.signed i) sender) :
     DSInv sender t C
       { stH with
           nextRound := Function.update stH.nextRound i (stS.currentRound + 1)
@@ -575,12 +570,12 @@ private theorem DSInv.of_activeRoundStep {sender i : Fin n} {t : ℕ} {C : Finse
   have hpI := h.party i hi
   have hnotReady : stS.ready i = false :=
     Bool.eq_false_iff.mpr fun hri => absurd ((hpI.ready_iff hr).mp hri) (by omega)
-  set signed' := Function.update stS.signed i (chains.map SyncSigChain.msg ++ stS.signed i)
+  set signed' := Function.update stS.signed i (chains.image SyncSigChain.msg ∪ stS.signed i)
   have hsub : ∀ p m, m ∈ stS.signed p → m ∈ signed' p := fun _ _ => mem_update_signed_of_mem
   have hmemS : ∀ m, m ∈ signed' i ↔ (∃ ch ∈ chains, ch.msg = m) ∨ m ∈ stS.signed i := fun m => by
     simp [signed']
-  have hfilt : chains.filter (stS.canSendChain sender i) = chains :=
-    List.filter_eq_self.mpr hchains_canSend
+  have hfilt : (chains.filter fun ch => stS.canSendChain sender i ch = true) = chains :=
+    Finset.filter_true_of_mem hchains_canSend
   have hchains_valid : ∀ ch ∈ chains, ch.isValid sender C signed' stS.currentRound = true :=
     fun ch hch => h.corrupt_eq ▸ SyncSigState.isValid_of_canSendChain (hchains_canSend ch hch) hsub
       (fun hne ch₀ hc₀ => h.corrupt_eq ▸ h.delivered_valid (stS.currentRound - 1)
@@ -597,7 +592,6 @@ private theorem DSInv.of_activeRoundStep {sender i : Fin n} {t : ℕ} {C : Finse
           nextRound_le := by simp
           ready_iff := fun _ => by simp
           not_ready_outbox := fun hfalse => by simp at hfalse
-          extracted_nodup := by simpa using hext_nodup
           signed_imp_extracted := fun m hm => by
             simpa using ((hmemS m).mp hm).elim (fun ⟨ch, hch, he⟩ => he ▸ hchains_ext ch hch)
               (fun hold => hext_sub m (hpI.signed_imp_extracted m hold))
@@ -643,20 +637,20 @@ private theorem DSInv.stepHonestParty_round0 {sender i : Fin n} {t : ℕ} {C : F
       rw [stepHonestParty_sender_round0_none i t stH stS hr0 hinp]
       exact h
     | some m₀ =>
-      have hbase := h.of_activeRoundStep hi (by omega) (by omega) (List.insert m₀ (stH.extracted i))
-        [{ msg := m₀, signers := [i] }] (List.Nodup.insert (a := m₀) (h.party i hi).extracted_nodup)
-        (fun _ => List.mem_insert_of_mem)
+      have hbase := h.of_activeRoundStep hi (by omega) (by omega) (insert m₀ (stH.extracted i))
+        {{ msg := m₀, signers := [i] }}
+        (fun _ => Finset.mem_insert_of_mem)
         (fun ch hch => by
-          rw [List.mem_singleton.mp hch]
+          rw [Finset.mem_singleton.mp hch]
           simp [SyncSigState.canSendChain, hr0])
         (by simp)
-        (fun m hm => (List.mem_insert_iff.mp hm).elim
-          (fun he => Or.inr ⟨⟨m₀, [i]⟩, List.mem_singleton_self .., he.symm⟩) Or.inl)
+        (fun m hm => (Finset.mem_insert.mp hm).elim
+          (fun he => Or.inr ⟨⟨m₀, [i]⟩, Finset.mem_singleton_self .., he.symm⟩) Or.inl)
         (fun _ _ h0 => absurd hr0 h0) (by simp [hinp]) (fun _ _ => ⟨m₀, hinp, by simp⟩)
       simpa only [stepHonestParty, dsRoundCompute, hr0, hnr, hinp, ne_eq, not_true_eq_false,
         Nat.not_lt_zero, or_self, ↓reduceIte] using hbase
-  · have hbase := h.of_activeRoundStep hi (by omega) (by omega) (stH.extracted i) []
-      (h.party i hi).extracted_nodup (fun _ => id) (by simp) (by simp) (fun _ => Or.inl)
+  · have hbase := h.of_activeRoundStep hi (by omega) (by omega) (stH.extracted i) ∅
+      (fun _ => id) (by simp) (by simp) (fun _ => Or.inl)
       (fun _ _ h0 => absurd hr0 h0) (fun _ heq => absurd heq his)
       (fun hs hge => by
         simpa [Ne.symm his] using h.honest_sender_sent hs (by simpa [Ne.symm his] using hge))
@@ -664,16 +658,16 @@ private theorem DSInv.stepHonestParty_round0 {sender i : Fin n} {t : ℕ} {C : F
       Nat.not_lt_zero, or_self, ↓reduceIte, Function.update_eq_self] using hbase
 
 @[local simp, local grind =]
-private theorem mem_extractNew {inbox : List (SyncSigChain n M)} {ext : List M} {m : M} :
+private theorem mem_extractNew {inbox : Finset (SyncSigChain n M)} {ext : Finset M} {m : M} :
     m ∈ extractNew inbox ext ↔ m ∈ ext ∨ ∃ ch ∈ inbox, ch.msg = m := by
-  simp only [extractNew, List.mem_dedup, List.mem_append, List.mem_map]
+  simp only [extractNew, Finset.mem_union, Finset.mem_image]
 
 @[local grind =]
-private theorem mem_relayNew {i : Fin n} {inbox : List (SyncSigChain n M)} {ext : List M}
+private theorem mem_relayNew {i : Fin n} {inbox : Finset (SyncSigChain n M)} {ext : Finset M}
     {ch' : SyncSigChain n M} :
     ch' ∈ relayNew i inbox ext ↔
       ∃ ch ∈ inbox, ch.msg ∉ ext ∧ ch' = { msg := ch.msg, signers := ch.signers ++ [i] } := by
-  simp only [relayNew, List.mem_map, List.mem_filter, decide_eq_true_eq]
+  simp only [relayNew, Finset.mem_image, Finset.mem_filter]
   grind
 
 private theorem DSInv.stepHonestParty_relay {sender i : Fin n} {t : ℕ} {C : Finset (Fin n)}
@@ -684,7 +678,7 @@ private theorem DSInv.stepHonestParty_relay {sender i : Fin n} {t : ℕ} {C : Fi
       (stepHonestParty sender t i stH stS).2 := by
   let inbox := stS.delivered (stS.currentRound - 1) i
   have hbase := h.of_activeRoundStep hi hrlt hnr (extractNew inbox (stH.extracted i))
-    (relayNew i inbox (stH.extracted i)) (List.nodup_dedup _) (by grind)
+    (relayNew i inbox (stH.extracted i)) (by grind)
     (fun ch' hch' => by
       obtain ⟨ch, hch, hnotExt, rfl⟩ := mem_relayNew.mp hch'
       have hvalid := h.delivered_valid (stS.currentRound - 1) (by omega) i ch hch
@@ -728,7 +722,6 @@ private theorem DSInv.stepHonestParty_final {sender i : Fin n} {t : ℕ} {C : Fi
           nextRound_le := by simp [hr]
           ready_iff := fun hlt => by omega
           not_ready_outbox := hpI.not_ready_outbox
-          extracted_nodup := by simpa [extractNew] using List.nodup_dedup _
           signed_imp_extracted := fun m hm => by simp [hpI.signed_imp_extracted m hm]
           signed_broadcast := hpI.signed_broadcast
           delivered_imp_extracted := fun r hlt ch hch => by
@@ -776,7 +769,6 @@ private theorem DSInv.onBackdoor_advanceRound {sender : Fin n} {t : ℕ} {C : Fi
           nextRound_le := by simp [hnr_eq p hp]
           ready_iff := fun _ => by simp [hnr_eq p hp]
           not_ready_outbox := fun _ => rfl
-          extracted_nodup := (h.party p hp).extracted_nodup
           signed_imp_extracted := (h.party p hp).signed_imp_extracted
           signed_broadcast := fun m hm => Or.inl <|
             (h.party p hp).signed_broadcast m hm |>.elim
@@ -784,7 +776,7 @@ private theorem DSInv.onBackdoor_advanceRound {sender : Fin n} {t : ℕ} {C : Fi
                 simpa [Nat.ne_of_lt hlt] using hdel j⟩)
               (fun ⟨_, ch, hch, hmsg⟩ => ⟨stS.currentRound, Nat.lt_succ_self _, fun j =>
                 ⟨ch, by
-                  simp only [Function.update_self, List.mem_append, h.corrupt_eq,
+                  simp only [Function.update_self, Finset.mem_union, h.corrupt_eq,
                     mem_honestOutboxChains_iff]
                   exact Or.inl ⟨p, hp, hch⟩, hmsg⟩⟩)
           delivered_imp_extracted := fun r hlt ch hch => by
@@ -794,13 +786,13 @@ private theorem DSInv.onBackdoor_advanceRound {sender : Fin n} {t : ℕ} {C : Fi
           extracted_origin := fun m hm =>
             ((h.party p hp).extracted_origin m hm).elim Or.inl fun ⟨heq, _⟩ =>
               absurd (heq.symm.trans (hnr_eq p hp)) (by omega) }
-      outbox_valid := fun _ _ h => nomatch h
-      injected_valid := fun _ _ h => nomatch h
+      outbox_valid := fun _ _ h => absurd h (Finset.notMem_empty _)
+      injected_valid := fun _ _ h => absurd h (Finset.notMem_empty _)
       delivered_valid := fun r hlt j ch hch => by
         dsimp only at hlt hch
         by_cases hreq : r = stS.currentRound
         · subst hreq
-          simp only [Function.update_self, List.mem_append, h.corrupt_eq,
+          simp only [Function.update_self, Finset.mem_union, h.corrupt_eq,
             mem_honestOutboxChains_iff] at hch
           exact hch.elim (fun ⟨p, _, hp⟩ => h.outbox_valid p ch hp) (h.injected_valid j ch)
         · exact h.delivered_valid r (by omega) j ch (by simpa [hreq] using hch) }
@@ -828,7 +820,7 @@ theorem DSInv.stepRouted {sender : Fin n} {t : ℕ} {C : Finset (Fin n)}
           injected_valid := fun j ch' hch' => by
             dsimp only at hch' ⊢
             rcases eq_or_ne j recipient with rfl | hj
-            · rcases List.mem_cons.mp (by simpa using hch') with rfl | hmem
+            · rcases Finset.mem_insert.mp (by simpa using hch') with rfl | hmem
               · exact h.corrupt_eq ▸ hc.2.2
               · exact h.injected_valid j ch' hmem
             · exact h.injected_valid j ch' (by simpa [hj] using hch') }
@@ -860,7 +852,7 @@ theorem DSInv.validity_exists {sender i : Fin n} {t : ℕ} {C : Finset (Fin n)}
     Option.some.inj <| (h.honest_sender_only hs ch.msg <|
       SyncSigChain.sender_signed_of_isValid (h.delivered_valid r (by omega) i ch hch) hs).symm.trans
       hinp
-  refine ⟨m₀, hinp, decideSingleton_eq_some_of_iff (h.party i hi).extracted_nodup fun m =>
+  refine ⟨m₀, hinp, decideSingleton_eq_some_of_iff fun m =>
     ⟨fun hm => ?_, fun heq => heq ▸ h.extracted_of_honestSigned hi hs hnr hss⟩⟩
   rcases (h.party i hi).extracted_origin m hm with hsi | ⟨_, ch, hch, rfl⟩
   · rcases (h.party i hi).signed_broadcast m hsi with ⟨r, hlt, hdel⟩ | ⟨hlt, _⟩
@@ -906,8 +898,7 @@ theorem DSInv.agreement {sender i j : Fin n} {t : ℕ} {C : Finset (Fin n)}
   have hiff : ∀ m, m ∈ stH.extracted i ↔ m ∈ stH.extracted j := fun m =>
     (h.extracted_iff_honestSigned hC hi hnr₁ m).trans
       (h.extracted_iff_honestSigned hC hj hnr₂ m).symm
-  exact decideSingleton_eq_of_mem_iff (h.party i hi).extracted_nodup
-    (h.party j hj).extracted_nodup hiff
+  exact decideSingleton_eq_of_mem_iff hiff
 
 /-! ### Call budgets -/
 
@@ -987,7 +978,7 @@ theorem closeEval_real_stepParty (sender : Fin n) (t κ : ℕ) (C : Finset (Fin 
         hi _ _ _ rfl)).trans ?_
     dsimp only [stepHonestParty]
     cases (dsRoundCompute sender t i stS.currentRound
-        (if stS.currentRound = 0 then [] else stS.delivered (stS.currentRound - 1) i) stH).2 with
+        (if stS.currentRound = 0 then ∅ else stS.delivered (stS.currentRound - 1) i) stH).2 with
     | none => uc_norm
     | some chains =>
       refine (runFrom_liftParty_bind_of_pure _ _

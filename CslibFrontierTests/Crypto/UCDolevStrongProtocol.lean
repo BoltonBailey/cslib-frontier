@@ -23,7 +23,7 @@ Seven kernel-checked concrete traces exercising `fbc`, `fsyncSig`, and `dsHybrid
 
 1. **3-party dishonest majority (`n = 3, t = 2, C = {1, 2}`, honest `sender = 0`)**: honest sender
    broadcasts `42`; forged injections of unsigned `99` are rejected; party `0` finishes with
-   `extracted 0 = [42]` and `decided 2 0 = some (some 42)`.
+   `extracted 0 = {42}` and `decided 2 0 = some (some 42)`.
 2. **3-party corrupt-sender equivocation (`n = 3, t = 2, C = {0}`, honest `{1, 2}`)**: corrupted
    sender `0` sends `10` to party `1` and `20` to party `2`; honest parties relay in round `1`,
    both extract `{10, 20}`, and both decide `some none`.
@@ -83,7 +83,7 @@ private def dishonestMajEnd : DSHybridState 3 ℕ × SyncSigState 3 ℕ :=
 
 theorem dishonestMaj_validity_witness :
     dishonestMajEnd.2.currentRound = 3 ∧
-      dishonestMajEnd.1.extracted 0 = [42] ∧
+      dishonestMajEnd.1.extracted 0 = {42} ∧
       dishonestMajEnd.1.decided 2 0 = some (some 42) := by
   decide
 
@@ -130,7 +130,7 @@ theorem lateChain_pigeonhole_witness :
     let forgeRes :=
       lateChainMid.2.onBackdoor (0 : Fin 4) 3 (.inject 2 { msg := 88, signers := [0, 1, 3] })
     forgeRes.1 = .injected false ∧
-      forgeRes.2.injected 2 = [] ∧
+      forgeRes.2.injected 2 = ∅ ∧
       lateChainEnd.2.currentRound = 3 ∧
       lateChainEnd.1.decided 2 2 = some (some 77) ∧
       lateChainEnd.1.decided 2 3 = some (some 77) := by
@@ -182,13 +182,13 @@ theorem forgery_rejected_witness :
       { currentRound := 1, corrupt := ({1, 2} : Finset (Fin 3)) }
     let stSigned : SyncSigState 3 ℕ :=
       { currentRound := 1, corrupt := ({1, 2} : Finset (Fin 3)),
-        signed := fun p => if p = 0 then [99] else [] }
+        signed := fun p => if p = 0 then {99} else ∅ }
     let resReject := stUnsigned.onBackdoor (0 : Fin 3) 3 (.inject 0 ch)
     let resAccept := stSigned.onBackdoor (0 : Fin 3) 3 (.inject 0 ch)
     ch.signers.head? = some 0 ∧ ch.signers.Nodup ∧
       ch.signers.length = stUnsigned.currentRound + 1 ∧
-      resReject.1 = .injected false ∧ resReject.2.injected 0 = [] ∧
-      resAccept.1 = .injected true ∧ resAccept.2.injected 0 = [ch] := by
+      resReject.1 = .injected false ∧ resReject.2.injected 0 = ∅ ∧
+      resAccept.1 = .injected true ∧ resAccept.2.injected 0 = {ch} := by
   decide
 
 /-! ### 7. Honest `sendRound` provenance (relay + corrupt-forge / unreceived-prefix rejection) -/
@@ -196,49 +196,49 @@ theorem forgery_rejected_witness :
 theorem honest_sendRound_provenance_witness :
     let st0Hon : SyncSigState 2 ℕ := { corrupt := ∅ }
     let st0After0 :=
-      (st0Hon.onInput (0 : Fin 2) 2 0 (.sendRound 0 [{ msg := 42, signers := [0] }])).2
-    let st0After1 := (st0After0.onInput (0 : Fin 2) 2 1 (.sendRound 0 [])).2
+      (st0Hon.onInput (0 : Fin 2) 2 0 (.sendRound 0 {{ msg := 42, signers := [0] }})).2
+    let st0After1 := (st0After0.onInput (0 : Fin 2) 2 1 (.sendRound 0 ∅)).2
     let st1Hon := (st0After1.onBackdoor (0 : Fin 2) 2 .advanceRound).2
     let st1Relay :=
-      (st1Hon.onInput (0 : Fin 2) 2 1 (.sendRound 1 [{ msg := 42, signers := [0, 1] }])).2
+      (st1Hon.onInput (0 : Fin 2) 2 1 (.sendRound 1 {{ msg := 42, signers := [0, 1] }})).2
     let st0Cor : SyncSigState 2 ℕ := { corrupt := ({0} : Finset (Fin 2)) }
     let stCorForge :=
-      (st0Cor.onInput (0 : Fin 2) 2 1 (.sendRound 0 [{ msg := 99, signers := [0] }])).2
+      (st0Cor.onInput (0 : Fin 2) 2 1 (.sendRound 0 {{ msg := 99, signers := [0] }})).2
     let stCorR1 := (stCorForge.onBackdoor (0 : Fin 2) 2 .advanceRound).2
     let stCorInbox := (stCorR1.onInput (0 : Fin 2) 2 1 .readInbox).1
     let stCorUnrec :=
-      (stCorR1.onInput (0 : Fin 2) 2 1 (.sendRound 1 [{ msg := 99, signers := [0, 1] }])).2
-    st0After0.outbox 0 = [{ msg := 42, signers := [0] }] ∧
-      st1Relay.outbox 1 = [{ msg := 42, signers := [0, 1] }] ∧
-      st1Relay.signed 1 = [42] ∧
-      stCorForge.outbox 1 = [] ∧
-      stCorForge.signed 1 = [] ∧
-      stCorInbox = some (.inbox 1 []) ∧
-      stCorUnrec.outbox 1 = [] ∧
-      stCorUnrec.signed 1 = [] := by
+      (stCorR1.onInput (0 : Fin 2) 2 1 (.sendRound 1 {{ msg := 99, signers := [0, 1] }})).2
+    st0After0.outbox 0 = {{ msg := 42, signers := [0] }} ∧
+      st1Relay.outbox 1 = {{ msg := 42, signers := [0, 1] }} ∧
+      st1Relay.signed 1 = {42} ∧
+      stCorForge.outbox 1 = ∅ ∧
+      stCorForge.signed 1 = ∅ ∧
+      stCorInbox = some (.inbox 1 ∅) ∧
+      stCorUnrec.outbox 1 = ∅ ∧
+      stCorUnrec.signed 1 = ∅ := by
   decide
 
 /-! ### 8. Dropped-chain non-signing and `C = ∅` injection rejection witnesses -/
 
-/-- Positive self-signed batch versus negative dropped-chain non-signing (`[{ msg := 42,
-signers := [] }]` leaves `signed 0 = []` so `.inject 1 { msg := 42, signers := [0] }` is rejected
+/-- Positive self-signed batch versus negative dropped-chain non-signing (`{{ msg := 42,
+signers := [] }}` leaves `signed 0 = ∅` so `.inject 1 { msg := 42, signers := [0] }` is rejected
 even when `C = {2}` is nonempty) and negative `C = ∅` splicing rejection (`inject` rejects a valid
 all-honest chain at `C = ∅`, contrasted with acceptance when `C = {2}` is nonempty). -/
 example :
     let stDrop0 : SyncSigState 3 ℕ := { corrupt := ({2} : Finset (Fin 3)) }
-    let stDrop1 := (stDrop0.onInput (0 : Fin 3) 2 0 (.sendRound 0 [{ msg := 42, signers := [] }])).2
-    let stPos1 := (stDrop0.onInput (0 : Fin 3) 2 0 (.sendRound 0 [{ msg := 42, signers := [0] }])).2
+    let stDrop1 := (stDrop0.onInput (0 : Fin 3) 2 0 (.sendRound 0 {{ msg := 42, signers := [] }})).2
+    let stPos1 := (stDrop0.onInput (0 : Fin 3) 2 0 (.sendRound 0 {{ msg := 42, signers := [0] }})).2
     let stEmpty : SyncSigState 4 ℕ :=
       { corrupt := ∅, currentRound := 2,
-        signed := fun p => if p = 0 ∨ p = 1 ∨ p = 2 then [42] else [] }
+        signed := fun p => if p = 0 ∨ p = 1 ∨ p = 2 then {42} else ∅ }
     let stNonempty : SyncSigState 4 ℕ := { stEmpty with corrupt := ({2} : Finset (Fin 4)) }
     let chSplice : SyncSigChain 4 ℕ := { msg := 42, signers := [0, 1, 2] }
-    stDrop1.outbox 0 = [] ∧
-      stDrop1.signed 0 = [] ∧
+    stDrop1.outbox 0 = ∅ ∧
+      stDrop1.signed 0 = ∅ ∧
       (stDrop1.onBackdoor (0 : Fin 3) 2 (.inject 1 { msg := 42, signers := [0] })).1 =
         .injected false ∧
-      stPos1.outbox 0 = [{ msg := 42, signers := [0] }] ∧
-      stPos1.signed 0 = [42] ∧
+      stPos1.outbox 0 = {{ msg := 42, signers := [0] }} ∧
+      stPos1.signed 0 = {42} ∧
       (stPos1.onBackdoor (0 : Fin 3) 2 (.inject 1 { msg := 42, signers := [0] })).1 =
         .injected true ∧
       (stEmpty.onBackdoor (0 : Fin 4) 3 (.inject 3 chSplice)).1 = .injected false ∧
@@ -461,7 +461,8 @@ private def syncSigBrokenBackdoor {n : ℕ} {M : Type} [DecidableEq M]
     if s.sig.currentRound < rounds then
       (.injected true, { s with
         sig := { s.sig with
-          injected := Function.update s.sig.injected recipient (ch :: s.sig.injected recipient) } })
+          injected := Function.update s.sig.injected recipient
+            (insert ch (s.sig.injected recipient)) } })
     else (.injected false, s)
   | q => SyncSigMonitorState.backdoor sender rounds q s
 
@@ -487,7 +488,7 @@ private def syncSigForgeAttack {n : ℕ} {M : Type} (sender : Fin n) (m₀ : M) 
       (RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M))
       (RoutedNetR (SyncSigOut n M) (SyncSigBackR n M)) :=
   fun _ _ => do
-    let _ ← queryParty sender (.sendRound 0 [])
+    let _ ← queryParty sender (.sendRound 0 ∅)
     let _ ← queryAdv (.inr (.inject sender ⟨m₀, [sender, sender]⟩))
     let _ ← queryAdv (.inr .advanceRound)
     let _ ← queryParty sender .readInbox
@@ -580,12 +581,12 @@ private theorem succProbability_syncSigForgeAttack_broken {n : ℕ} {M : Type} [
     (onBack := syncSigBrokenBackdoor sender rounds) (fun _ _ _ => rfl) fun _ _ => rfl
   let s₀ : SyncSigMonitorState n M := { sig := { corrupt := C } }
   let ch : SyncSigChain n M := ⟨m₀, [sender, sender]⟩
-  let s₁ := (SyncSigMonitorState.input sender rounds sender (.sendRound 0 []) s₀).2
+  let s₁ := (SyncSigMonitorState.input sender rounds sender (.sendRound 0 ∅) s₀).2
   let s₂ := (syncSigBrokenBackdoor sender rounds (.inject sender ch) s₁).2
   let s₃ := (syncSigBrokenBackdoor sender rounds .advanceRound s₂).2
   have h1 : ((corruptRouter C (F.toProtocol κ C)).handle
-      (.inl (sender, .sendRound 0 []))).run s₀ = pure (some .ack, s₁) := by
-    rw [hl sender (.sendRound 0 []) s₀]
+      (.inl (sender, .sendRound 0 ∅))).run s₀ = pure (some .ack, s₁) := by
+    rw [hl sender (.sendRound 0 ∅) s₀]
     exact congrArg pure (Prod.ext
       (by simp [s₀, SyncSigMonitorState.input, SyncSigState.onInput, hnotC, h0])
       (by simp [s₁, hnotC]))
@@ -631,11 +632,11 @@ example (κ : ℕ) (z : List Bool) :
         Environment 2 (SyncSigIn 2 Bool) (SyncSigOut 2 Bool)
           (RoutedNetQ 2 (SyncSigIn 2 Bool) (SyncSigBackQ 2 Bool))
           (RoutedNetR (SyncSigOut 2 Bool) (SyncSigBackR 2 Bool)) := fun _ _ => do
-      let _ ← queryParty 0 (.sendRound 0 [⟨true, [0]⟩])
-      let _ ← queryParty 1 (.sendRound 0 [])
+      let _ ← queryParty 0 (.sendRound 0 {⟨true, [0]⟩})
+      let _ ← queryParty 1 (.sendRound 0 ∅)
       let _ ← queryAdv (.inr .advanceRound)
       let r ← queryParty 1 .readInbox
-      pure (r == some (.inbox 1 [⟨true, [0]⟩]))
+      pure (r == some (.inbox 1 {⟨true, [0]⟩}))
     (exec (fsyncSigMonitor 2 0 1 Bool).toProtocol
         (dummyAdversary 2 _ _) ∅ honestEnv κ z).eval = PMF.pure true ∧
       (exec (fsyncSig 2 0 1 Bool).toProtocol
@@ -656,14 +657,14 @@ example (κ : ℕ) (z : List Bool) :
       Prod.fst <$> (corruptRouter C (F.toProtocol κ C)).runFrom (honestEnv κ z) s) = PMF.pure true
     rw [ProbOracleComp.sample_pure, pure_bind, Machine.closeEval_map]
     dsimp only [honestEnv, queryParty, queryAdv]
-    erw [closeEval_corruptRouter_step F κ (hl 0 (.sendRound 0 [⟨true, [0]⟩]) _) _,
-      closeEval_corruptRouter_step F κ (hl 1 (.sendRound 0 []) _) _,
+    erw [closeEval_corruptRouter_step F κ (hl 0 (.sendRound 0 {⟨true, [0]⟩}) _) _,
+      closeEval_corruptRouter_step F κ (hl 1 (.sendRound 0 ∅) _) _,
       closeEval_corruptRouter_step F κ (hr (.inr .advanceRound) _) _,
       closeEval_corruptRouter_step F κ (hl 1 .readInbox _) _,
       Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
     simp [F, C, fsyncSig, SyncSigState.onInput, SyncSigState.onBackdoor, SyncSigState.canSendChain,
-      SyncSigChain.isValid, honestOutboxChains, routedPure_inr, List.finRange_succ,
-      List.finRange_zero]
+      SyncSigChain.isValid, honestOutboxChains, routedPure_inr, Fin.univ_succ,
+      Finset.filter_singleton]
   exact ⟨congrArg ProbComp.eval
     (exec_fsyncSigMonitor_eq 0 1 (dummyAdversary 2 _ _) C honestEnv κ z) |>.trans heval, heval⟩
 
