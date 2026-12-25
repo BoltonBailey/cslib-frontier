@@ -44,9 +44,9 @@ extensions `F[u] / (u ^ 2 - W)`, reuse Mathlib's `QuadraticAlgebra F W 0`):
 ## Main definitions
 
 * `Cslib.twoAdicRoot`: computable `2 ^ k`-th root-of-unity descent via `Nat.powMod`.
-* `Cslib.BinomialExt4`, `Cslib.BinomialExt4.adjoinRootEquiv`, `Cslib.BinomialExt4.invFn`: explicit
-  degree-4 binomial extension `F[u] / (u ^ 4 - W)`, isomorphism to `AdjoinRoot (X ^ 4 - C W)`, and
-  explicit quadratic-tower inverse.
+* `Cslib.BinomialExt4`, `Cslib.BinomialExt4.towerNorm`, `Cslib.BinomialExt4.adjoinRootEquiv`,
+  `Cslib.BinomialExt4.invFn`: explicit degree-4 binomial extension `F[u] / (u ^ 4 - W)`, quartic
+  tower norm, isomorphism to `AdjoinRoot (X ^ 4 - C W)`, and explicit quadratic-tower inverse.
 
 ## Main results
 
@@ -56,8 +56,10 @@ extensions `F[u] / (u ^ 2 - W)`, reuse Mathlib's `QuadraticAlgebra F W 0`):
   `Cslib.twoAdicRoot_isPrimitiveRoot`: 2-adic primitive-root criterion and computable descent.
 * `Cslib.irreducible_X_pow_four_sub_C`: irreducibility of `X ^ 4 - C w` when `¬ IsSquare w` and
   `IsSquare (-1)`.
-* `Cslib.BinomialExt4.card`, `Cslib.BinomialExt4.towerNorm_ne_zero`: exact cardinality and
-  non-vanishing tower norm.
+* `Cslib.BinomialExt4.card`, `Cslib.BinomialExt4.gen_not_isSquare`,
+  `Cslib.BinomialExt4.towerNorm_ne_zero`, `Cslib.BinomialExt4.towerNorm_ne_zero_of_noZeroDivisors`,
+  `Cslib.BinomialExt4.mul_invFn_of_towerNorm_ne_zero`: exact cardinality, non-squareness of `gen`
+  when `¬ IsSquare (-W)`, non-vanishing tower norm, and right-inverse correctness of `invFn`.
 
 ## References
 
@@ -504,6 +506,61 @@ theorem gen_pow_four : (gen (F := F) (W := W)) ^ 4 = algebraMap F (BinomialExt4 
   ext <;> simp only [gen, mul_c0, mul_c1, mul_c2, mul_c3, algebraMap_apply,
     mul_zero, mul_one, zero_add, add_zero]
 
+/-- Quartic tower norm `(c0 ^ 2 + W * c2 ^ 2 - 2 * W * c1 * c3) ^ 2 -
+W * (2 * c0 * c2 - c1 ^ 2 - W * c3 ^ 2) ^ 2`, the scalar denominator inverted by `invFn`. -/
+def towerNorm (a : BinomialExt4 F W) : F :=
+  let n0 := a.c0 * a.c0 + W * (a.c2 * a.c2) - 2 * W * (a.c1 * a.c3)
+  let n1 := 2 * (a.c0 * a.c2) - (a.c1 * a.c1 + W * (a.c3 * a.c3))
+  n0 * n0 - W * (n1 * n1)
+
+/-- Non-vanishing of `towerNorm a` for `a ≠ 0` whenever `BinomialExt4 F W` has no nontrivial
+zero divisors. -/
+theorem towerNorm_ne_zero_of_noZeroDivisors
+    (hmul_zero : ∀ x y : BinomialExt4 F W, x * y = 0 → x = 0 ∨ y = 0)
+    {a : BinomialExt4 F W} (ha : a ≠ 0) : towerNorm a ≠ 0 := by
+  intro hd0
+  let n0 := a.c0 * a.c0 + W * (a.c2 * a.c2) - 2 * W * (a.c1 * a.c3)
+  let n1 := 2 * (a.c0 * a.c2) - (a.c1 * a.c1 + W * (a.c3 * a.c3))
+  let conj1 : BinomialExt4 F W := ⟨a.c0, -a.c1, a.c2, -a.c3⟩
+  let mid : BinomialExt4 F W := ⟨n0, 0, n1, 0⟩
+  let conj2 : BinomialExt4 F W := ⟨n0, 0, -n1, 0⟩
+  have h1 : a * conj1 = mid := by
+    ext <;> simp only [mul_c0, mul_c1, mul_c2, mul_c3, conj1, mid, n0, n1] <;> ring
+  have h2 : mid * conj2 = 0 := by
+    ext <;> simp only [mul_c0, mul_c1, mul_c2, mul_c3, mid, conj2,
+      zero_c0, zero_c1, zero_c2, zero_c3]
+    · change n0 * n0 - W * (n1 * n1) = 0 at hd0
+      linear_combination hd0
+    · ring
+    · ring
+    · ring
+  have hmid0 : mid = 0 := by
+    rcases hmul_zero mid conj2 h2 with h | h
+    · exact h
+    · exact BinomialExt4.ext (congrArg BinomialExt4.c0 h : n0 = 0) rfl
+        (neg_eq_zero.mp (congrArg BinomialExt4.c2 h : -n1 = 0)) rfl
+  rcases hmul_zero a conj1 (h1.trans hmid0) with ha0 | hc0
+  · exact ha ha0
+  · exact ha (BinomialExt4.ext (congrArg BinomialExt4.c0 hc0 : a.c0 = 0)
+      (neg_eq_zero.mp (congrArg BinomialExt4.c1 hc0 : -a.c1 = 0))
+      (congrArg BinomialExt4.c2 hc0 : a.c2 = 0)
+      (neg_eq_zero.mp (congrArg BinomialExt4.c3 hc0 : -a.c3 = 0)))
+
+/-- The generator `gen` (`gen ^ 4 = algebraMap F _ W`) is not a square in `BinomialExt4 F W`
+whenever `-W` is not a square in `F`. -/
+theorem gen_not_isSquare (hneg : ¬ IsSquare (-W)) :
+    ¬ IsSquare (gen (F := F) (W := W)) := by
+  rintro ⟨a, ha⟩
+  have hsq : towerNorm (a * a) = towerNorm a ^ 2 := by
+    simp only [towerNorm, mul_c0, mul_c1, mul_c2, mul_c3]
+    ring
+  have hgen : towerNorm (gen (F := F) (W := W)) = -W := by
+    simp only [towerNorm, gen]
+    ring
+  have hn := congrArg towerNorm ha
+  rw [hgen, hsq, sq] at hn
+  exact hneg ⟨towerNorm a, hn⟩
+
 end CommRing
 
 end BinomialExt4
@@ -683,22 +740,35 @@ instance : RatCast (BinomialExt4 F W) where ratCast q := ⟨(q : F), 0, 0, 0⟩
 def invFn (a : BinomialExt4 F W) : BinomialExt4 F W :=
   let n0 := a.c0 * a.c0 + W * (a.c2 * a.c2) - 2 * W * (a.c1 * a.c3)
   let n1 := 2 * (a.c0 * a.c2) - (a.c1 * a.c1 + W * (a.c3 * a.c3))
-  let d := n0 * n0 - W * (n1 * n1)
-  let di := d⁻¹
+  let di := (towerNorm a)⁻¹
   (⟨a.c0, -a.c1, a.c2, -a.c3⟩ : BinomialExt4 F W) * ⟨n0 * di, 0, (-n1) * di, 0⟩
 
-private theorem invFn_mk0 (x : F) :
+/-- Value of `invFn` on an embedded base-field element `⟨x, 0, 0, 0⟩`. -/
+theorem invFn_mk0 (x : F) :
     invFn (⟨x, 0, 0, 0⟩ : BinomialExt4 F W) = ⟨x⁻¹, 0, 0, 0⟩ := by
   by_cases hx : x = 0
   · subst hx
-    ext <;> simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3, mul_zero, add_zero, sub_zero,
-      inv_zero, neg_zero]
-  · ext <;> simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3, mul_zero, zero_mul, add_zero,
-      sub_zero, neg_zero]
+    ext <;> simp only [invFn, towerNorm, mul_c0, mul_c1, mul_c2, mul_c3, mul_zero, add_zero,
+      sub_zero, inv_zero, neg_zero]
+  · ext <;> simp only [invFn, towerNorm, mul_c0, mul_c1, mul_c2, mul_c3, mul_zero, zero_mul,
+      add_zero, sub_zero, neg_zero]
     refine eq_inv_of_mul_eq_one_right ?_
     have hre : x * (x * (x * x * (x * x * (x * x))⁻¹)) =
         x * x * (x * x) * (x * x * (x * x))⁻¹ := by ring
     rw [hre, mul_inv_cancel₀ (mul_ne_zero (mul_ne_zero hx hx) (mul_ne_zero hx hx))]
+
+/-- `invFn a` is a right inverse of `a` whenever `towerNorm a ≠ 0`. -/
+theorem mul_invFn_of_towerNorm_ne_zero {a : BinomialExt4 F W} (hd : towerNorm a ≠ 0) :
+    a * invFn a = 1 := by
+  have hinv : a * invFn a = ⟨towerNorm a * (towerNorm a)⁻¹, 0, 0, 0⟩ := by
+    ext <;> simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3]
+    · simp only [towerNorm]
+      ring
+    · ring
+    · ring
+    · ring
+  rw [hinv, mul_inv_cancel₀ hd]
+  rfl
 
 /-- Non-vanishing of the quartic tower norm `d = n0 ^ 2 - W * n1 ^ 2` for `a ≠ 0` when
 `X ^ 4 - C W` is irreducible over `F`. -/
@@ -706,65 +776,21 @@ theorem towerNorm_ne_zero [Fact (Irreducible (Polynomial.X ^ 4 - Polynomial.C W 
     {a : BinomialExt4 F W} (ha : a ≠ 0) :
     let n0 := a.c0 * a.c0 + W * (a.c2 * a.c2) - 2 * W * (a.c1 * a.c3)
     let n1 := 2 * (a.c0 * a.c2) - (a.c1 * a.c1 + W * (a.c3 * a.c3))
-    n0 * n0 - W * (n1 * n1) ≠ 0 := by
-  intro n0 n1 hd0
-  have hmul_zero : ∀ x y : BinomialExt4 F W, x * y = 0 → x = 0 ∨ y = 0 := fun x y hxy => by
+    n0 * n0 - W * (n1 * n1) ≠ 0 :=
+  towerNorm_ne_zero_of_noZeroDivisors (fun x y hxy => by
     have hmap : adjoinRootEquiv x * adjoinRootEquiv y = 0 := by
       rw [← map_mul, hxy, map_zero]
-    rcases mul_eq_zero.mp hmap with hx | hy
-    · exact Or.inl <| adjoinRootEquiv.injective (hx.trans (map_zero _).symm)
-    · exact Or.inr <| adjoinRootEquiv.injective (hy.trans (map_zero _).symm)
-  let conj1 : BinomialExt4 F W := ⟨a.c0, -a.c1, a.c2, -a.c3⟩
-  let mid : BinomialExt4 F W := ⟨n0, 0, n1, 0⟩
-  let conj2 : BinomialExt4 F W := ⟨n0, 0, -n1, 0⟩
-  have h1 : a * conj1 = mid := by
-    ext <;> simp only [mul_c0, mul_c1, mul_c2, mul_c3, conj1, mid, n0, n1] <;> ring
-  have h2 : mid * conj2 = 0 := by
-    ext
-    · simp only [mul_c0, mid, conj2, zero_c0]
-      linear_combination hd0
-    · simp only [mul_c1, mid, conj2, zero_c1]
-      ring
-    · simp only [mul_c2, mid, conj2, zero_c2]
-      ring
-    · simp only [mul_c3, mid, conj2, zero_c3]
-      ring
-  have hmid0 : mid = 0 := by
-    rcases hmul_zero mid conj2 h2 with h | h
-    · exact h
-    · exact BinomialExt4.ext (congrArg BinomialExt4.c0 h : n0 = 0) rfl
-        (neg_eq_zero.mp (congrArg BinomialExt4.c2 h : -n1 = 0)) rfl
-  rcases hmul_zero a conj1 (h1.trans hmid0) with ha0 | hc0
-  · exact ha ha0
-  · exact ha (BinomialExt4.ext (congrArg BinomialExt4.c0 hc0 : a.c0 = 0)
-      (neg_eq_zero.mp (congrArg BinomialExt4.c1 hc0 : -a.c1 = 0))
-      (congrArg BinomialExt4.c2 hc0 : a.c2 = 0)
-      (neg_eq_zero.mp (congrArg BinomialExt4.c3 hc0 : -a.c3 = 0)))
+    exact (mul_eq_zero.mp hmap).imp
+      (fun hx => adjoinRootEquiv.injective (hx.trans (map_zero _).symm))
+      (fun hy => adjoinRootEquiv.injective (hy.trans (map_zero _).symm))) ha
 
 instance instField [Fact (Irreducible (Polynomial.X ^ 4 - Polynomial.C W : F[X]))] :
     Field (BinomialExt4 F W) where
   inv := invFn
-  mul_inv_cancel a ha := by
-    let n0 := a.c0 * a.c0 + W * (a.c2 * a.c2) - 2 * W * (a.c1 * a.c3)
-    let n1 := 2 * (a.c0 * a.c2) - (a.c1 * a.c1 + W * (a.c3 * a.c3))
-    let d := n0 * n0 - W * (n1 * n1)
-    have hd : d ≠ 0 := towerNorm_ne_zero ha
-    have hinv : a * invFn a = ⟨d * d⁻¹, 0, 0, 0⟩ := by
-      ext
-      · simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3]
-        dsimp only [d, n0, n1]
-        ring
-      · simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3]
-        ring
-      · simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3]
-        ring
-      · simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3]
-        ring
-    rw [hinv, mul_inv_cancel₀ hd]
-    rfl
+  mul_inv_cancel _ ha := mul_invFn_of_towerNorm_ne_zero (towerNorm_ne_zero ha)
   inv_zero := by
-    ext <;> simp only [invFn, mul_c0, mul_c1, mul_c2, mul_c3, zero_c0, zero_c1, zero_c2, zero_c3,
-      mul_zero, add_zero, sub_zero, inv_zero, neg_zero]
+    ext <;> simp only [invFn, towerNorm, mul_c0, mul_c1, mul_c2, mul_c3, zero_c0, zero_c1,
+      zero_c2, zero_c3, mul_zero, add_zero, sub_zero, inv_zero, neg_zero]
   nnratCast_def q := by
     change (⟨(q : F), 0, 0, 0⟩ : BinomialExt4 F W) =
       ⟨(q.num : F), 0, 0, 0⟩ * invFn ⟨(q.den : F), 0, 0, 0⟩
