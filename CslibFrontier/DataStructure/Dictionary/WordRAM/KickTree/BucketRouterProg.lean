@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2PoolProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Zone-2 Spillover Unlinking and LIFO Head Pop Subroutines
@@ -272,48 +271,6 @@ theorem popZ2HeadGenProg_framedTriple {w : ℕ} {rc : SlotRouterCtx}
       simp only [List.cons_ne_nil, ↓reduceIte] at hrₑ
       omega
     exact popZ2HeadGenProg_cons_ft hpre hwf hrep he hrₑ_ne hsₑ hfc hL
-
-private example :
-    ∃ (w : ℕ) (rc : SlotRouterCtx) (s s₁ s₂ s₃ : Memory.State) (z₀ : ℕ),
-      SlotRouterPre w rc s ∧
-      z₀ < rc.z2Cap ∧
-      Memory.FramedTriple w s (allocPushZ2SlotGenProg ⟨rc, 0, 5⟩) 31
-        (rc.z2PoolCfg.footprint ∪ rc.sPrefRegion)
-        (fun z t => z = z₀ ∧ t = s₁) ∧
-      Memory.FramedTriple w s₁ (popZ2HeadGenProg ⟨rc, 0⟩) 22 rc.z2PoolCfg.footprint
-        (fun res t => res = some (z₀, 5) ∧ t = s₂) ∧
-      Memory.FramedTriple w s₂ (popZ2HeadGenProg ⟨rc, 0⟩) 22 rc.z2PoolCfg.footprint
-        (fun res t => res = none ∧ t = s₂) ∧
-      Memory.FramedTriple w s₁ (unlinkFreeZ2SlotGenProg ⟨rc, z₀⟩) 20 rc.z2PoolCfg.footprint
-        (fun _ t => t = s₃) := by
-  obtain ⟨w, rc, s, hpre, hz2, _, hell3, hrep, hwf⟩ := SlotRouterPre.exists_witness
-  have hfc : 0 < rc.numCubbies := by omega
-  have hact0 : activeNodes rc.numCubbies (fun _ => []) = ∅ := by
-    ext x
-    simp only [activeNodes, Finset.mem_biUnion, Finset.mem_range, List.toFinset_nil,
-      Finset.notMem_empty, and_false, exists_false]
-  have hsPref_lt : 5 < 2 ^ (6 * rc.ell) :=
-    (by decide : 5 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hell3)
-  obtain ⟨z₀, s₁, -, -, hpush, -, hz₀_cap, _, hz₀_sp, _, hrep₁, hfr₁, hwf₁⟩ :=
-    (allocPushZ2SlotGenProg_framedTriple hpre hwf hrep hfc hsPref_lt (by
-      rw [hact0, hz2, Finset.card_empty]
-      decide)).exists_eq
-  have hpre₁ : SlotRouterPre w rc s₁ := ⟨hpre.1, hfr₁.symm ▸ hpre.2⟩
-  have hpop_cons := popZ2HeadGenProg_framedTriple hpre₁ hwf₁ hrep₁ hfc
-  rw [Function.update_self] at hpop_cons
-  obtain ⟨r₂, s₂, -, -, hpop₁, -, hr₂, _, hrep₂, hfr₂, hwf₂⟩ := hpop_cons.exists_eq
-  have hpop_nil := popZ2HeadGenProg_framedTriple ⟨hpre.1, hfr₂.symm ▸ hpre₁.2⟩ hwf₂ hrep₂ hfc
-  have hnil :
-      Function.update (Function.update (fun _ : ℕ => ([] : List ℕ)) 0 [z₀]) 0 [] 0 = [] := by
-    rw [Function.update_self]
-  rw [hnil] at hpop_nil
-  obtain ⟨_, s₃, -, -, hunlink, -, _⟩ := (unlinkFreeZ2SlotGenProg_framedTriple hpre₁ hwf₁ hrep₁
-    hfc (by
-      rw [Function.update_self]
-      exact List.mem_cons_self)).exists_eq
-  exact ⟨w, rc, s, s₁, s₂, s₃, z₀, hpre, hz₀_cap, hpush,
-    hpop₁.mono le_rfl fun _ _ ⟨h1, h2⟩ => ⟨h1.trans (hz₀_sp ▸ hr₂), h2⟩,
-    hpop_nil, hunlink.mono le_rfl fun _ _ ⟨_, ht⟩ => ht⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 

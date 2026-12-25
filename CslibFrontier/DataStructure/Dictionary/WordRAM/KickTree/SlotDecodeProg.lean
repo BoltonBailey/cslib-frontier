@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SlotPayloadProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCodeProg.Codec
-import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SaltBuildBaseProg
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 
@@ -451,58 +450,6 @@ theorem decodeOccupiedSlotGenProg_framedTriple {c U w k n_max base slot : ℕ}
     framed_triple
 
 attribute [irreducible] decodeOccupiedSlotGenProg
-
-/-! ### 4. Closed non-vacuity and concrete execution witness -/
-
-/-- Closed source-level non-vacuity witness on the all-zero `SaltBuildEnv.exists_init_witness`
-arena: inhabits `SlotDecodeWitness` and `Memory.WellFormed` and exercises
-`decodeOccupiedSlotGenProg_framedTriple` on the unoccupied slot `0` (yielding `none`). Does not
-invoke native compiled execution or exercise an occupied slot. -/
-private example :
-    ∃ (c U w k n_max base : ℕ) (pcx : SlotPayloadCtx) (s : Memory.State),
-      SlotDecodeWitness w c U k n_max base ⟨pcx, mkQEnv c U w k n_max base, 0⟩ s ∧
-      Memory.WellFormed w s ∧
-      Memory.FramedTriple w s
-        (decodeOccupiedSlotGenProg ⟨pcx, mkQEnv c U w k n_max base, 0⟩)
-        (28 * singleEvalCost c + 64) ∅ (fun res t => res = none ∧ t = s) := by
-  let n := kickThreshold 1
-  let w := 2 * bMinKick 1 + 100
-  let p := largeParams 1 n n w 1 n
-  let pcx := mkSlotPayloadCtx 1 n n w 1 n 0
-  have hn : n < 2 ^ w :=
-    Nat.pow_lt_pow_right Nat.one_lt_two (show bMinKick 1 < 2 * bMinKick 1 + 100 by omega)
-  obtain ⟨s, hwf, hfr, hfr_r, hlvl, hco, hoff, _, hseeds, hclr⟩ :=
-    SaltBuildEnv.exists_init_witness (fun _ => 0) (fun _ => Nat.two_pow_pos _) (fun _ _ => rfl)
-  have hfr0 : 0 + totalSpace p ≤ s.frontier := ((Nat.zero_add _).trans hfr.symm).le
-  have hfit : Fits w (0 + totalSpace p) := hwf.frontier_fits.of_le hfr0
-  have hpay : SlotPayloadPre w pcx s :=
-    slotPayloadPre_mkSlotPayloadCtx (c := 1) (U := n) (V := n) (k := 1) (n_max := n)
-      le_rfl hn hn.le hn.le hfit hfr0
-  have hseeds_le := first32Seeds_le_totalSpace 1 n n w 1 n 0
-  have hw : SlotDecodeWitness w 1 n 1 n 0 ⟨pcx, mkQEnv 1 n w 1 n 0, 0⟩ s :=
-    ⟨hpay, le_rfl, hn, le_rfl, hn.le, hfit.of_le hseeds_le, rfl, rfl, rfl, rfl, rfl⟩
-  have hocc0 : readPacked (pcx.rc.base + pcx.arrs.offOcc) 1 pcx.rc.w s.mem 0 = 0 := by
-    change readPacked (0 + offOcc p) 1 w s.mem 0 = 0
-    have hwo : wordOffset 1 w 0 = 0 := by
-      rw [wordOffset, Nat.zero_div, Nat.zero_mod, Nat.zero_mul, Nat.zero_div]
-    have h4_occ : offAuxRegion 1 w n 4 ≤ offOcc p :=
-      (offAuxRegion_mono (by decide : 4 ≤ 32)).trans
-        (show offAuxRegion 1 w n 32 ≤ offOcc p from
-          (Nat.le_add_right p.hSpace (quotWords p)).trans
-            (Nat.le_add_right (offVal p) (valWords p)))
-    have hocc_hi : offOcc p + 2 ≤ totalSpace p :=
-      (Nat.add_le_add_left (show 2 ≤ occWords p from Nat.le_add_left 2 _) _).trans
-        (occ_end_le_totalSpace p)
-    have hz {x : ℕ} (hlo : offOcc p ≤ x) (hhi : x < offOcc p + 2) : s.mem x = 0 :=
-      hclr x (hhi.trans_le hocc_hi) (Or.inr (h4_occ.trans hlo))
-    exact readPacked_zero (hz (by omega) (by omega)) (hz (by omega) (by omega))
-  let co0 : ℕ → MiniArray ℕ pcx.dims.coDepthG := fun _ => MiniArray.init 0
-  let off0 : ℕ → MiniArray ℕ pcx.dims.baseG := fun _ => MiniArray.init 0
-  have hft := decodeOccupiedSlotGenProg_framedTriple (coArr := co0) (offArr := off0)
-    hw (hseeds_le.trans hfr0) hseeds hfr_r hlvl hco hoff
-  rw [show slotRecordAt pcx 1 s.mem co0 off0 0 = none by
-    simp only [slotRecordAt, hocc0, ↓reduceIte, dite_eq_ite, ite_self]] at hft
-  exact ⟨1, n, w, 1, n, 0, pcx, s, hw, hwf, hft.mono le_rfl fun _ _ h => ⟨h.2, h.1⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 

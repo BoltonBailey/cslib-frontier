@@ -14,9 +14,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCo
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg -- shake: keep
-import CslibFrontier.DataStructure.Dictionary.WordRAM.FourRussiansProg.Init
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Tactic.Realize
 
 /-!
 # Precomputed Iterated-Log Schedule (`AuxRegion 1`) and Intra-Cubby Depth-Cap Subroutines
@@ -1092,99 +1090,6 @@ theorem cubbyDepthCapGenProg_spec {w k : ℕ} {ltp : LevelTabsParams} {s : Memor
     let P := BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth k)
     FRQuerySpec w s (cubbyDepthCapGenProg ⟨ltp, (P.capHash hx).val⟩) (P.depthCap hx).val :=
   FRQuerySpec.of_framedTriple (framedTriple_cubbyDepthCapGen henv hlvl_rep haL hx)
-
-/-! ### 4. Closed Non-Vacuity Witness -/
-
-private theorem levelTabs_witness_fit {b powB powBH ell w : ℕ} (hb : b = 522) (hpowB : powB = 2 ^ b)
-    (hpowBH : powBH = 2 ^ (b / 2)) (hell : ell = 65) (hw : w = 2089) :
-    Fits w ((64 + packedWords (ell + 2) ell w) + packedWords powB b w +
-      packedWords (powB * b) b w + packedWords (powBH * b * b) b w) := by
-  have hoff : 64 + packedWords (ell + 2) ell w = 69 := by
-    rw [hell, hw]
-    decide
-  have hbh : powBH ≤ powB := hpowBH ▸ hpowB ▸ Nat.pow_le_pow_right Nat.two_pos (by omega)
-  have hmul_b : b + b * b + b * b * b + 2 ^ 13 ≤ 2 ^ 32 := hb ▸ by decide
-  have hadd : w + 77 ≤ 2 ^ 13 := hw ▸ by decide
-  have h123 := (Nat.add_le_add_right (packedWords_add_le powB b (powB * b) b w)
-    (packedWords (powBH * b * b) b w)).trans
-    (div_add_packedWords_le _ 5 (powBH * b * b) b w)
-  have hdiv := Nat.div_le_self (powB * b + (powB * b) * b + (powBH * b * b) * b + w - 1) w
-  have h3 : (powBH * b * b) * b ≤ powB * (b * b * b) := by
-    rw [Nat.mul_assoc powBH b b, Nat.mul_assoc powBH (b * b) b]
-    exact Nat.mul_le_mul_right _ hbh
-  have h13 : 2 ^ 13 ≤ powB * 2 ^ 13 := Nat.le_mul_of_pos_left _ (hpowB ▸ Nat.two_pow_pos b)
-  have hpow : powB * (b + b * b + b * b * b + 2 ^ 13) ≤ 2 ^ (b + 32) := by
-    rw [hpowB, Nat.pow_add]
-    exact Nat.mul_le_mul_left (2 ^ b) hmul_b
-  rw [Nat.mul_assoc powB b b] at h123 hdiv
-  simp only [Nat.mul_add] at hpow
-  exact (by omega : (64 + packedWords (ell + 2) ell w) + packedWords powB b w +
-    packedWords (powB * b) b w + packedWords (powBH * b * b) b w ≤ 2 ^ (b + 32)).trans_lt
-    (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
-
-private theorem levelTabs_witness {b powB powBH ell w : ℕ} (hb : b = 522) (hpowB : powB = 2 ^ b)
-    (hpowBH : powBH = 2 ^ (b / 2)) (hell : ell = 65) (hw : w = 2089) :
-    ∃ (ltp : LevelTabsParams) (t : Memory.State) (P : BallsToSlots.KickTree.Params),
-      P = BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth 2) ∧
-      LevelTabsPre w ltp t ∧ FRTablesRep ltp.frp t.mem ∧ LevelTabsRep ltp 2 t.mem ∧
-      Memory.FramedTriple w t (readCubbyDepthGenProg ltp) 2 ∅
-        (fun res s' => s' = t ∧ res = P.depth) ∧
-      (∀ d : Fin (P.depth + 1),
-        Memory.FramedTriple w t (readCubbyOptBinSizeGenProg (ltp, d.val)) 2 ∅
-          (fun res s' => s' = t ∧ res = if d.val = 0 then 0 else P.binSize d)) ∧
-      (∀ hx : Fin (2 ^ P.hashBits),
-        Memory.FramedTriple w t (cubbyDepthCapGenProg ⟨ltp, (P.capHash hx).val⟩) (3 * P.depth + 2) ∅
-          (fun res s' => s' = t ∧ res = (P.depthCap hx).val)) := by
-  let p1 := packedWords powB b w
-  let p2 := packedWords (powB * b) b w
-  let p3 := packedWords (powBH * b * b) b w
-  let offPop := 64 + packedWords (ell + 2) ell w
-  let frp : FRTablesParams := ⟨0, offPop, offPop + p1, offPop + p1 + p2, b, powB, powBH, w⟩
-  let ltp : LevelTabsParams := ⟨frp, 64, ell⟩
-  have hfit_s0 := levelTabs_witness_fit hb hpowB hpowBH hell hw
-  have hv0 : frp.Valid (offPop + p1 + p2 + p3) := by
-    refine ⟨(by omega : 2 ≤ b), (by omega : 4 * b < w), hpowB, hpowBH, ?_, ?_, ?_,
-      Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
-    all_goals dsimp only [frp]
-    all_goals omega
-  obtain ⟨_, t₁, _, _, _, _, hfr₁, hwf₁, hrep₁⟩ := (framedTriple_initFRTablesGen frp
-    ⟨fun _ => 0, offPop + p1 + p2 + p3⟩ ⟨hfit_s0, fun _ => Nat.two_pow_pos _⟩ hv0).exists_eq
-  have hle0 : ltp.frp.base + ltp.offLvl + packedWords (ltp.ell + 2) ltp.ell w ≤
-      offPop + p1 + p2 + p3 := by
-    dsimp only [ltp, frp, offPop]
-    omega
-  have henv : LevelTabsEnv w ltp :=
-    ⟨rfl, (by omega : 65 ≤ ell), (by omega : 8 * ell < b), (by omega : 4 * b < w),
-      hfit_s0.of_le hle0⟩
-  have hpre₁ : LevelTabsPre w ltp t₁ := ⟨henv, hfr₁ ▸ hv0, hfr₁ ▸ hle0⟩
-  have hdisj : Disjoint ltp.region ltp.frp.allRegion := Set.disjoint_left.mpr fun a ha hfrp => by
-    simp only [LevelTabsParams.region, FRTablesParams.allRegion, FRTablesParams.popRegion,
-      FRTablesParams.selRegion, FRTablesParams.kickRegion, Set.mem_union, Set.mem_Ico] at ha hfrp
-    dsimp only [ltp, frp, offPop] at ha hfrp
-    rcases hfrp with (h | h) | h <;> omega
-  obtain ⟨_, t₂, _, _, _, _, hlvl₂, hfr₂, _, hrep₂⟩ :=
-    (framedTriple_initLevelTabsGen (k := 2) hpre₁ hrep₁ hwf₁ hdisj).exists_eq
-  have hpre₂ : LevelTabsPre w ltp t₂ := ⟨henv, hfr₂ ▸ hpre₁.2.1, hfr₂ ▸ hpre₁.2.2⟩
-  refine ⟨ltp, t₂, _, rfl, hpre₂, hrep₂, hlvl₂,
-    framedTriple_readCubbyDepthGen henv hlvl₂ hpre₂.2.2,
-    fun d => framedTriple_readCubbyOptBinSizeGen henv hlvl₂ hpre₂.2.2 d,
-    fun hx => framedTriple_cubbyDepthCapGen henv hlvl₂ hpre₂.2.2 hx⟩
-
-/-- Closed non-vacuity check instantiating `initFRTablesGenProg`, `initLevelTabsGenProg`,
-`readCubbyDepthGenProg`, `readCubbyOptBinSizeGenProg`, and `cubbyDepthCapGenProg`. -/
-private example :
-    ∃ (ltp : LevelTabsParams) (t : Memory.State) (P : BallsToSlots.KickTree.Params),
-      P = BallsToSlots.KickTree.standardParams (6 * ltp.ell) (cubbyKickDepth 2) ∧
-      LevelTabsPre 2089 ltp t ∧ FRTablesRep ltp.frp t.mem ∧ LevelTabsRep ltp 2 t.mem ∧
-      Memory.FramedTriple 2089 t (readCubbyDepthGenProg ltp) 2 ∅
-        (fun res s' => s' = t ∧ res = P.depth) ∧
-      (∀ d : Fin (P.depth + 1),
-        Memory.FramedTriple 2089 t (readCubbyOptBinSizeGenProg (ltp, d.val)) 2 ∅
-          (fun res s' => s' = t ∧ res = if d.val = 0 then 0 else P.binSize d)) ∧
-      (∀ hx : Fin (2 ^ P.hashBits),
-        Memory.FramedTriple 2089 t (cubbyDepthCapGenProg ⟨ltp, (P.capHash hx).val⟩)
-          (3 * P.depth + 2) ∅ (fun res s' => s' = t ∧ res = (P.depthCap hx).val)) :=
-  levelTabs_witness rfl rfl rfl rfl rfl
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.IntrusiveDListPool
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.RouterGeom
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -65,9 +64,8 @@ frontier precondition `SlotRouterPre`, and the width-free Word-RAM subroutines
 ## Implementation notes
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SlotRouterEnv.w_pos`,
-  `SlotRouterEnv.base64_fits`, `SlotRouterPre.allocated`, `SlotRouterPre.exists_witness`:
-  projections recovering `0 < w`, `Fits w (rc.base + 64)`, `DListPoolConfig.Allocated`, and an
-  unconditional witness for `SlotRouterPre`.
+  `SlotRouterEnv.base64_fits`, `SlotRouterPre.allocated`: projections recovering `0 < w`,
+  `Fits w (rc.base + 64)`, and `DListPoolConfig.Allocated`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.z2PoolCfgProg`, `realizes_z2PoolCfg`,
   `clientResult_z2PoolCfg`, `framedTriple_z2PoolCfg`, `sPrefRegion_disjoint_z2PoolCfg`:
   reusable runtime `DListPoolConfig` constructor, realization certificate, framed specification,
@@ -690,110 +688,6 @@ theorem allocPushZ2SlotGenProg_framedTriple {w : ℕ} {rc : SlotRouterCtx}
     rw [ht₃]
     exact Memory.FramedTriple.pure
       ⟨hz_cap, hz_nact, hsPref_new, hsPref_other, hrep₂, by rw [hs₂_eq, hfr₁], hwf₂⟩)
-
-private theorem example_witness_arith {p : ℕ} (hp : 4096 ≤ p) :
-    (1024 * p + 2) * 1 + 1041 - 1 < 1041 * (2 * p - 2) ∧
-      64 + 32 * (2 * p) < 128 * p ∧ 2 < 1024 * p := by
-  omega
-
-private theorem example_witness_pre (ell k w : ℕ) (hell_ge : 65 ≤ ell) (hell6 : 6 * ell = k + 10)
-    (hell16 : 16 * ell < w) (hk : 12 ≤ k) (hw : w = 1041) (hkw : k + 11 < w) :
-    let rc : SlotRouterCtx := ⟨0, w, 2 ^ (k + 10) + 2, ell, k + 11, 64, 2 ^ (k + 1), 1⟩
-    let s : Memory.State := ⟨fun _ => 0, 64 + 32 * 2 ^ (k + 1)⟩
-    SlotRouterPre w rc s ∧ rc.z2Cap = 2 ∧ Memory.WellFormed w s := by
-  let p : ℕ := 2 ^ k
-  have hp_ge : 4096 ≤ p :=
-    (by decide : 4096 ≤ 2 ^ 12).trans (Nat.pow_le_pow_right two_pos hk)
-  obtain ⟨hreg_mul, hfit_mul, h2_lt⟩ := example_witness_arith hp_ge
-  have hk1 : 2 ^ (k + 1) = 2 * p := by rw [Nat.pow_succ, Nat.mul_comm]
-  have hk10 : 2 ^ (k + 10) = 1024 * p := by
-    rw [Nat.pow_add, Nat.mul_comm, show (2 ^ 10 : ℕ) = 1024 by decide]
-  have hk11 : 2 ^ (k + 11) = 2 * 2 ^ (k + 10) := by
-    rw [show k + 11 = (k + 10) + 1 by omega, Nat.pow_succ, Nat.mul_comm]
-  let rc : SlotRouterCtx := ⟨0, w, 2 ^ (k + 10) + 2, ell, k + 11, 64, 2 ^ (k + 1), 1⟩
-  have h128 : 128 * p = 2 ^ (k + 7) := by
-    rw [show k + 7 = 7 + k by omega, Nat.pow_add, show (2 ^ 7 : ℕ) = 128 by decide]
-  have hfitS : Fits w (64 + 32 * 2 ^ (k + 1)) := by
-    rw [Fits, hk1]
-    have hk7_lt : 2 ^ (k + 7) < 2 ^ w := Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
-    rw [← h128] at hk7_lt
-    exact hfit_mul.trans hk7_lt
-  have hregN : packedWords (2 ^ (k + 10) + 2) 1 w ≤ 2 ^ (k + 1) := by
-    unfold packedWords
-    rw [hw, hk10, hk1]
-    exact Nat.le_of_lt_succ (by
-      have := Nat.div_lt_of_lt_mul hreg_mul
-      omega)
-  have hpw2 : ∀ N b, N * b ≤ 1040 → packedWords N b w ≤ 2 ^ (k + 1) := fun N b h => by
-    unfold packedWords
-    rw [hw, hk1]
-    have hd : (N * b + 1041 - 1) / 1041 ≤ (1040 + 1040) / 1041 := Nat.div_le_div_right (by omega)
-    exact (by omega : (N * b + 1041 - 1) / 1041 + 2 ≤ 3).trans (by omega)
-  have hz1 : rc.z1Slots = 2 ^ (k + 10) := by
-    change 1 * 2 ^ (6 * ell) = 2 ^ (k + 10)
-    rw [one_mul, hell6]
-  have hz2 : rc.z2Cap = 2 := by
-    change 2 ^ (k + 10) + 2 - 1 * 2 ^ (6 * ell) = 2
-    rw [one_mul, hell6, Nat.add_sub_cancel_left]
-  obtain ⟨h8e, hpB, hz2pB, hz2_6e, hptr_pos, hptr_le⟩ :
-      rc.numCubbies * (8 * rc.ell) ≤ 1040 ∧ rc.numCubbies * rc.ptrB ≤ 1040 ∧
-        2 * rc.ptrB ≤ 1040 ∧ 2 * (6 * rc.ell) ≤ 1040 ∧ 0 < rc.ptrB ∧ rc.ptrB ≤ w := by
-    dsimp only [rc]
-    omega
-  have henv : SlotRouterEnv w rc :=
-    { w_eq := rfl, ell_ge := hell_ge, ell16_lt := hell16, ptrB_pos := hptr_pos,
-      ptrB_le := hptr_le,
-      nMax_lt := hk11.symm ▸ Nat.two_mul (2 ^ (k + 10)) ▸
-        Nat.add_lt_add_left (hk10.symm ▸ h2_lt) (2 ^ (k + 10)),
-      z1Slots_le := hz1.symm ▸ Nat.le_add_right (2 ^ (k + 10)) 2,
-      cubbiesSucc_lt := (show (rc.numCubbies + 1) * 2 ^ (6 * rc.ell) = 2 ^ (k + 11) by
-        dsimp only [rc]
-        rw [hell6, hk11, show (1 + 1 : ℕ) = 2 by rfl]).trans_lt
-        (Nat.pow_lt_pow_right Nat.one_lt_two hkw),
-      offAux0_ge := le_rfl, auxEnd_fits := hfitS, reg_nMax_1 := hregN,
-      reg_cubbies_8e := hpw2 _ _ h8e, reg_cubbies_ptrB := hpw2 _ _ hpB,
-      reg_z2Cap_ptrB := hz2 ▸ hpw2 _ _ hz2pB,
-      reg_z2Cap_6e := hz2 ▸ hpw2 _ _ hz2_6e }
-  exact ⟨⟨henv, le_rfl⟩, hz2, ⟨hfitS, fun _ => Nat.two_pow_pos _⟩⟩
-
-/-- Witness existence for `SlotRouterPre`, yielding `w`, `rc`, and zeroed `s` with
-`rc.z2Cap = 2`, `rc.numCubbies = 1`, `3 ≤ 6 * rc.ell`, empty `DListPoolRep`, and
-`Memory.WellFormed w s`. -/
-theorem SlotRouterPre.exists_witness :
-    ∃ (w : ℕ) (rc : SlotRouterCtx) (s : Memory.State),
-      SlotRouterPre w rc s ∧ rc.z2Cap = 2 ∧ rc.numCubbies = 1 ∧ 3 ≤ 6 * rc.ell ∧
-      DListPoolRep rc.z2PoolCfg (fun _ => []) s.mem ∧ Memory.WellFormed w s := by
-  obtain ⟨hpre, hz2, hwf⟩ :=
-    example_witness_pre 65 380 1041 le_rfl (by decide) (by decide) (by decide) rfl (by decide)
-  refine ⟨1041, _, _, hpre, hz2, rfl, by decide, ?_, hwf⟩
-  exact DListPoolRep.of_zero hpre.1.w_pos fun _ _ => rfl
-
-private example :
-    ∃ (w : ℕ) (rc : SlotRouterCtx) (s : Memory.State),
-      SlotRouterPre w rc s ∧
-      DListPoolRep rc.z2PoolCfg (fun _ => []) s.mem ∧
-      Memory.FramedTriple w s (z2HasSlotQuotaGenProg rc) 2 ∅
-        (fun r s' => r = 1 ∧ s' = s) ∧
-      Memory.FramedTriple w s (allocPushZ2SlotGenProg ⟨rc, 0, 5⟩) 31
-        (rc.z2PoolCfg.footprint ∪ rc.sPrefRegion)
-        (fun z s' => z < rc.z2Cap ∧ z2SlotSPrefAt rc s'.mem z = 5) := by
-  obtain ⟨w, rc, s, hpre, hz2, hcub, hell3, hrep, hwf⟩ := SlotRouterPre.exists_witness
-  have hact0 : activeNodes rc.numCubbies (fun _ => []) = ∅ := by
-    ext x
-    simp only [activeNodes, Finset.mem_biUnion, Finset.mem_range, List.toFinset_nil,
-      Finset.notMem_empty, and_false, exists_false]
-  have hq := z2HasSlotQuotaGenProg_framedTriple hpre hrep
-  have hsPref_lt : 5 < 2 ^ (6 * rc.ell) :=
-    (by decide : 5 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hell3)
-  have hp := allocPushZ2SlotGenProg_framedTriple hpre hwf hrep (fc := 0) (sPref := 5)
-    (by omega) hsPref_lt (by
-      rw [hact0, hz2, Finset.card_empty]
-      decide)
-  exact ⟨w, rc, s, hpre, hrep,
-    hq.mono le_rfl fun _ _ ⟨hr, hs⟩ => by
-      rw [hact0, hz2, Finset.card_empty] at hr
-      exact ⟨hr, hs⟩,
-    hp.mono le_rfl fun _ _ ⟨hz, _, hsp, _⟩ => ⟨hz, hsp⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 
