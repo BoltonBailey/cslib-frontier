@@ -142,41 +142,49 @@ end Bodies
 
 section Layout
 
-variable {Lg cur node ctx : ℕ}
+variable {Lg cur node ctx : ℕ} {X : ℕ → Prop} {f : ℕ → ℕ}
 
 /-- **Entering a line**: putting the node `k` in front of the context `v` and clearing the node
 register gives the layout without a node, with the context `Nums.cons k v`. -/
-theorem CtxRb.push {v k : ℕ} {g : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v g x)
-    (hn : node < Lg) (hc : ctx < Lg) (hnc : node ≠ cur) (hcc : ctx ≠ cur) (hcn : ctx ≠ node) :
-    EdgeRb (CtxRb Lg cur node ctx (Nums.cons k v)) node
+theorem CtxRb.push {v k : ℕ} {g : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
+    (hn : node < Lg) (hc : ctx < Lg) (hnc : node ≠ cur) (hcc : ctx ≠ cur) (hcn : ctx ≠ node)
+    (hXn : ¬ X node) (hXc : ¬ X ctx) :
+    EdgeRb (CtxRb Lg cur node ctx (Nums.cons k v) X f) node
       (write (write g ctx (Nums.cons k v)) node 0) x := by
-  have h1 := h.1.write_node (v := Nums.cons k v) hc hcc fun hz => hz.2.2 rfl
-  exact ⟨⟨h1.write_node hn hnc fun hz => hz.2.1 rfl, by rw [getD_write_ne hcn, getD_write_self]⟩,
-    getD_write_self _ _ _⟩
+  have h1 := h.1.write_node (v := Nums.cons k v) hc hcc fun hz => hz.2.2.1 rfl
+  refine ⟨⟨h1.write_node hn hnc fun hz => hz.2.1 rfl, by rw [getD_write_ne hcn, getD_write_self],
+    fun j hj => ?_⟩, getD_write_self _ _ _⟩
+  rw [getD_write_ne fun e : j = node => hXn (e ▸ hj),
+    getD_write_ne fun e : j = ctx => hXc (e ▸ hj), h.2.2 j hj]
 
 /-- **Leaving a line**: taking the node `k` off the context back into the node register gives the
 layout with the context `v` and the node `k`. -/
 theorem EdgeRb.pop {v k : ℕ} {g : List ℕ} {x : ℕ}
-    (h : EdgeRb (CtxRb Lg cur node ctx (Nums.cons k v)) node g x) (hn : node < Lg)
-    (hc : ctx < Lg) (hnc : node ≠ cur) (hcc : ctx ≠ cur) (hcn : ctx ≠ node) :
-    CtxRb Lg cur node ctx v (write (write g ctx v) node k) x ∧
+    (h : EdgeRb (CtxRb Lg cur node ctx (Nums.cons k v) X f) node g x) (hn : node < Lg)
+    (hc : ctx < Lg) (hnc : node ≠ cur) (hcc : ctx ≠ cur) (hcn : ctx ≠ node) (hXn : ¬ X node)
+    (hXc : ¬ X ctx) :
+    CtxRb Lg cur node ctx v X f (write (write g ctx v) node k) x ∧
       (write (write g ctx v) node k).getD node 0 = k := by
-  have h1 := h.1.1.write_node (v := v) hc hcc fun hz => hz.2.2 rfl
-  exact ⟨⟨h1.write_node hn hnc fun hz => hz.2.1 rfl, by rw [getD_write_ne hcn, getD_write_self]⟩,
-    getD_write_self _ _ _⟩
+  have h1 := h.1.1.write_node (v := v) hc hcc fun hz => hz.2.2.1 rfl
+  refine ⟨⟨h1.write_node hn hnc fun hz => hz.2.1 rfl, by rw [getD_write_ne hcn, getD_write_self],
+    fun j hj => ?_⟩, getD_write_self _ _ _⟩
+  rw [getD_write_ne fun e : j = node => hXn (e ▸ hj),
+    getD_write_ne fun e : j = ctx => hXc (e ▸ hj), h.1.2.2 j hj]
 
-/-- **The layout determines the global registers**: the cursor, the context and the node fix
-them. -/
-theorem CtxRb.eq {v : ℕ} {g g' : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v g x)
-    (h' : CtxRb Lg cur node ctx v g' x) (hn : g.getD node 0 = g'.getD node 0) : g = g' := by
+/-- **The layout determines the global registers**: with the kept registers `X` holding the
+values `f`, the cursor, the context and the node fix them. -/
+theorem CtxRb.eq {v : ℕ} {g g' : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
+    (h' : CtxRb Lg cur node ctx v X f g' x) (hn : g.getD node 0 = g'.getD node 0) : g = g' := by
   refine Cslib.ForMathlib.List.ext_getD 0 (h.1.1.trans h'.1.1.symm) fun j _ => ?_
   by_cases hc : j = cur
   · rw [hc, h.1.2.1, h'.1.2.1]
   by_cases hj : j = node
   · rw [hj, hn]
   by_cases hr : j = ctx
-  · rw [hr, h.2, h'.2]
-  · rw [h.1.2.2 j ⟨hc, hj, hr⟩, h'.1.2.2 j ⟨hc, hj, hr⟩]
+  · rw [hr, h.2.1, h'.2.1]
+  by_cases hX : X j
+  · rw [h.2.2 j hX, h'.2.2 j hX]
+  · rw [h.1.2.2 j ⟨hc, hj, hr, hX⟩, h'.1.2.2 j ⟨hc, hj, hr, hX⟩]
 
 end Layout
 
@@ -249,9 +257,10 @@ end PushPop
 section Move
 
 variable {S : Spec} {P : WithCalls} {w : List Bool} {W G n s : ℕ} {a : LowerIdx}
-  {Lg cur : ℕ} {Mv : Move ℕ} {src guard : ℕ → Bool} {K Pc v k ℓ e q nC : ℕ}
+  {Lg cur : ℕ} {Mv : Move ℕ} {src guard : ℕ → Bool} {K Pc v k ℓ e q nC : ℕ} {X : ℕ → Prop}
+  {f : ℕ → ℕ}
 
-variable (S P w W G Lg cur a Mv src guard K Pc v k ℓ e q nC) in
+variable (S P w W G Lg cur a Mv src guard K Pc v k ℓ e q nC X f) in
 /-- **The hypotheses of the move of the line** of term `e` of group code `ℓ` of the node packed
 as `k` along a lower row, in the layout with the context `v`: the move `Mv` of the lower row is a
 partial bijection on the cursors below `Pc` with tokens below `K`; the port `q` of the line is
@@ -259,45 +268,48 @@ below `K`; the procedures of the source test `src`, the target test `guard` and 
 the global registers as they are; entering the line puts `k` in front of the context and clears
 the node register, and leaving it takes `k` back; the move procedure makes the move `Mv` in the
 layout without a node and with the context of the lower row; and the global registers fit in both
-layouts. Every call needs at most `nC`. -/
+layouts. In both layouts the kept registers `X` hold the values `f`, and neither the node nor the
+context register is kept (`node_not_kept`, `ctx_not_kept`). Every call needs at most `nC`. -/
 structure LowerHyp : Prop where
   valid : Mv.Valid K (· < Pc)
   port_lt : q < K
-  src {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v g x → g.getD a.node 0 = k → x < Pc →
+  src {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v X f g x → g.getD a.node 0 = k → x < Pc →
     S.Call P w W G a.src g [ℓ, e] nC fun g' u => g' = g ∧ u = (src x).toNat
-  guard {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v g x → g.getD a.node 0 = k → x < Pc →
+  guard {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v X f g x → g.getD a.node 0 = k → x < Pc →
     S.Call P w W G a.guard g [ℓ, e] nC fun g' u => g' = g ∧ u = (guard x).toNat
-  port {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v g x → g.getD a.node 0 = k → x < Pc →
+  port {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v X f g x → g.getD a.node 0 = k → x < Pc →
     S.Call P w W G a.port g [ℓ, e] nC fun g' u => g' = g ∧ u = q
-  push {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v g x → g.getD a.node 0 = k → x < Pc →
+  push {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v X f g x → g.getD a.node 0 = k → x < Pc →
     S.Call P w W G a.push g [] nC fun g' u =>
       g' = write (write g a.ctx (Nums.cons k v)) a.node 0 ∧ u = 0
   pop {g : List ℕ} {x : ℕ} :
-    EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v)) a.node g x → x < Pc →
+    EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v) X f) a.node g x → x < Pc →
     S.Call P w W G a.pop g [] nC fun g' u => g' = write (write g a.ctx v) a.node k ∧ u = 0
   move {g : List ℕ} {x d b : ℕ} :
-    EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v)) a.node g x → x < Pc → d ≤ 1 → b < K →
+    EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v) X f) a.node g x → x < Pc → d ≤ 1 → b < K →
     S.Call P w W G a.move g [d, b] nC fun g' u =>
-      EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v)) a.node g' (Move.cur x (Mv.go d b x)) ∧
+      EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v) X f) a.node g' (Move.cur x (Mv.go d b x)) ∧
         u = Move.tok (Mv.go d b x)
-  fit {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v g x → g.getD a.node 0 = k → x < Pc →
+  fit {g : List ℕ} {x : ℕ} : CtxRb Lg cur a.node a.ctx v X f g x → g.getD a.node 0 = k → x < Pc →
     width g ≤ G
   fit_push {g : List ℕ} {x : ℕ} :
-    EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v)) a.node g x → x < Pc → width g ≤ G
+    EdgeRb (CtxRb Lg cur a.node a.ctx (Nums.cons k v) X f) a.node g x → x < Pc → width g ≤ G
   node_lt : a.node < Lg
   ctx_lt : a.ctx < Lg
   node_ne_cur : a.node ≠ cur
   ctx_ne_cur : a.ctx ≠ cur
   ctx_ne_node : a.ctx ≠ a.node
+  node_not_kept : ¬ X a.node
+  ctx_not_kept : ¬ X a.ctx
 
 /-- Entering the line, making the move in direction `d` with `b`, and leaving it. -/
-private theorem lowGo_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc v k ℓ e q nC)
+private theorem lowGo_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc v k ℓ e q nC X f)
     (hW : 16 * (2 * s + 1) ≤ W) (hn : 16 * (2 * s + 1) + 1 + nC ≤ n) (hK : K + 1 < 2 ^ s)
     {g r : List ℕ} {x i d b : ℕ} {dE bE : Expr} {st : Stmt} {Q : List ℕ × List ℕ → Prop}
-    (hx : CtxRb Lg cur a.node a.ctx v g x) (hk : g.getD a.node 0 = k) (hxP : x < Pc)
+    (hx : CtxRb Lg cur a.node a.ctx v X f g x) (hk : g.getD a.node 0 = k) (hxP : x < Pc)
     (hr : Small 16 s r) (hi : i + 1 < 16) (hd : dE.eval (write r i 0) = d)
     (hb : bE.eval (write r i 0) = b) (hd1 : d ≤ 1) (hbK : b < K)
-    (hst : ∀ g', CtxRb Lg cur a.node a.ctx v g' (Move.cur x (Mv.go d b x)) →
+    (hst : ∀ g', CtxRb Lg cur a.node a.ctx v X f g' (Move.cur x (Mv.go d b x)) →
       g'.getD a.node 0 = k →
       Small 16 s (write (write (write r i 0) i (Move.tok (Mv.go d b x))) (i + 1) 0) →
       P.Triple w W G n
@@ -308,6 +320,7 @@ private theorem lowGo_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc 
     (by omega) ?_
   rintro g₁ u ⟨rfl, rfl⟩
   have hx₁ := hx.push (k := k) h.node_lt h.ctx_lt h.node_ne_cur h.ctx_ne_cur h.ctx_ne_node
+    h.node_not_kept h.ctx_not_kept
   refine ⟨h.fit_push hx₁ hxP, Nat.two_pow_pos s, fun hr₁ => ?_⟩
   refine tCallC hW le_rfl (vals := [d, b]) (by simp [hd, hb]) (h.move hx₁ hxP hd1 hbK)
     (h.fit_push hx₁ hxP) hr₁ hn (by omega) ?_
@@ -318,17 +331,18 @@ private theorem lowGo_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc 
     (by omega) ?_
   rintro g₃ u ⟨rfl, rfl⟩
   obtain ⟨hx₃, hk₃⟩ := EdgeRb.pop hx₂ h.node_lt h.ctx_lt h.node_ne_cur h.ctx_ne_cur h.ctx_ne_node
+    h.node_not_kept h.ctx_not_kept
   exact ⟨h.fit hx₃ hk₃ hcur, Nat.two_pow_pos s, fun hr₃ => hst _ hx₃ hk₃ hr₃⟩
 
 /-- **The forward move of a line along a lower row**: from the cursor `x` in the layout with the
 context `v` and the node `k`, the procedure makes the move
 `(guardMove Mv fun x z => src x && guard z).up q x` of the line. -/
-theorem lowUp_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc v k ℓ e q nC)
-    {g : List ℕ} {x : ℕ} (hx : CtxRb Lg cur a.node a.ctx v g x) (hk : g.getD a.node 0 = k)
+theorem lowUp_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc v k ℓ e q nC X f)
+    {g : List ℕ} {x : ℕ} (hx : CtxRb Lg cur a.node a.ctx v X f g x) (hk : g.getD a.node 0 = k)
     (hxP : x < Pc) (hW : 16 * (2 * s + 1) ≤ W) (hs : ℓ < 2 ^ s ∧ e < 2 ^ s ∧ K + 1 < 2 ^ s)
     (hn : 16 * (2 * s + 1) + 1 + nC ≤ n) :
     P.Triple w W G n (· = (g, [ℓ, e])) (lowUpBody a) fun y =>
-      Moved (CtxRb Lg cur a.node a.ctx v) a.node g y.1 (y.2.getD 0 0)
+      Moved (CtxRb Lg cur a.node a.ctx v X f) a.node g y.1 (y.2.getD 0 0)
         ((Mv.up q x).filter fun tz => src x && guard tz.2) := by
   obtain ⟨hℓ, he, hK⟩ := hs
   have hr : Small 16 s [ℓ, e] := ⟨by simp, by simp; omega⟩
@@ -387,12 +401,12 @@ open Classical in
 with the context `v` and the node `k`, with the token `u`, the procedure moves to the cursor
 before the move whose port is that of the line and whose source and target tests hold, if there
 is one. -/
-theorem lowBack_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc v k ℓ e q nC)
-    {g : List ℕ} {x u : ℕ} (hx : CtxRb Lg cur a.node a.ctx v g x) (hk : g.getD a.node 0 = k)
+theorem lowBack_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc v k ℓ e q nC X f)
+    {g : List ℕ} {x u : ℕ} (hx : CtxRb Lg cur a.node a.ctx v X f g x) (hk : g.getD a.node 0 = k)
     (hxP : x < Pc) (hu : u < K) (hW : 16 * (2 * s + 1) ≤ W)
     (hs : ℓ < 2 ^ s ∧ e < 2 ^ s ∧ K + 1 < 2 ^ s) (hn : 16 * (2 * s + 1) + 1 + nC ≤ n) :
     P.Triple w W G n (· = (g, [ℓ, e, u])) (lowBackBody a) fun y =>
-      Moved (CtxRb Lg cur a.node a.ctx v) a.node g y.1 (y.2.getD 0 0)
+      Moved (CtxRb Lg cur a.node a.ctx v X f) a.node g y.1 (y.2.getD 0 0)
         (((Mv.down u x).filter fun pz => decide (pz.1 = q ∧ src pz.2 = true ∧ guard x = true)).map
           fun pz => (0, pz.2)) := by
   obtain ⟨hℓ, he, hK⟩ := hs

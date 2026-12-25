@@ -20,8 +20,9 @@ For the descent of the final positions with its starts below `K` (`capDescent`) 
 discharges the following of them:
 
 * the layout (`CtxRb`): the global registers have a fixed length, hold the cursor in one
-  register, the packed node in another, a context in a third, and `0` in every other register
-  (`capZ`), so that the cursor and the state are unique. The procedures are the same for the tours
+  register, the packed node in another, a context in a third, fixed values in the kept registers
+  (such as the stack of a visit), and `0` in every other register (`capZ`), so that the cursor
+  and the state are unique. The procedures are the same for the tours
   of all rows, so the context names the root row of the tour: the tour of a lower row, which a
   line of the descent runs as its move, writes its own context there;
 * the widths: the digits of the local registers of the step and predecessor procedures at a legal
@@ -219,25 +220,28 @@ end Bounds
 end PositionDescent
 
 /-- The scratch registers of the layout of the descent: every register but the cursor `cur`, the
-node `node` and the context `ctx`. -/
-def capZ (cur node ctx j : ℕ) : Prop := j ≠ cur ∧ j ≠ node ∧ j ≠ ctx
+node `node`, the context `ctx` and the kept registers `X`. -/
+def capZ (cur node ctx : ℕ) (X : ℕ → Prop) (j : ℕ) : Prop := j ≠ cur ∧ j ≠ node ∧ j ≠ ctx ∧ ¬ X j
 
 /-- The layout of the global registers of the descent: the fixed length `Lg`, the cursor `x` in
 register `cur`, the value `v` in the context register `ctx`, and `0` in every other register but
-the node register. The context tells the procedures, which are the same for every tour, the root
-row of the tour; a procedure that runs the tour of another row writes its context there first. -/
-def CtxRb (Lg cur node ctx v : ℕ) (g : List ℕ) (x : ℕ) : Prop :=
-  LayoutRb Lg cur (capZ cur node ctx) g x ∧ g.getD ctx 0 = v
+the node register and the kept registers `X`, which hold the values `f`. The context tells the
+procedures, which are the same for every tour, the root row of the tour; a procedure that runs the
+tour of another row writes its context there first. The kept registers hold data that the
+procedures of the tour pass on unchanged, such as the stack of a visit. -/
+def CtxRb (Lg cur node ctx v : ℕ) (X : ℕ → Prop) (f : ℕ → ℕ) (g : List ℕ) (x : ℕ) : Prop :=
+  LayoutRb Lg cur (capZ cur node ctx X) g x ∧ g.getD ctx 0 = v ∧ ∀ j, X j → g.getD j 0 = f j
 
 section Layout
 
-variable {κ : Type} {Lg cur node : ℕ}
+variable {κ : Type} {Lg cur node : ℕ} {X : ℕ → Prop} {f : ℕ → ℕ}
 
-/-- The global registers of the layout hold the cursor, the node, the context and zeros, so their
-width is bounded by their number and the digits of the cursor, the node and the context. -/
+/-- The global registers of the layout hold the cursor, the node, the context, the kept values and
+zeros, so their width is bounded by their number and the digits of these. -/
 theorem capLayout_width {pk : κ → ℕ} {g : List ℕ} {z : ℕ × κ} {t ctx v : ℕ}
-    (h : EdgeR (CtxRb Lg cur node ctx v) node pk g z) (hx : z.1 < 2 ^ t)
-    (hk : pk z.2 < 2 ^ t) (hv : v < 2 ^ t) : width g ≤ Lg * (2 * t + 1) := by
+    (h : EdgeR (CtxRb Lg cur node ctx v X f) node pk g z) (hx : z.1 < 2 ^ t)
+    (hk : pk z.2 < 2 ^ t) (hv : v < 2 ^ t) (hf : ∀ j, X j → f j < 2 ^ t) :
+    width g ≤ Lg * (2 * t + 1) := by
   refine Small.width_le ⟨by rw [h.1.1.1], fun u hu => ?_⟩
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hu
   have hg : g[j] = g.getD j 0 := by simp [List.getD_eq_getElem?_getD, hj]
@@ -249,16 +253,32 @@ theorem capLayout_width {pk : κ → ℕ} {g : List ℕ} {z : ℕ × κ} {t ctx 
   · rw [hn, h.2]
     exact hk
   by_cases hr : j = ctx
-  · rw [hr, h.1.2]
+  · rw [hr, h.1.2.1]
     exact hv
-  · rw [h.1.1.2.2 j ⟨hc, hn, hr⟩]
+  by_cases hX : X j
+  · rw [h.1.2.2 j hX]
+    exact hf j hX
+  · rw [h.1.1.2.2 j ⟨hc, hn, hr, hX⟩]
     exact Nat.two_pow_pos t
 
 /-- Storing in the node register keeps the layout. -/
-theorem CtxRb.write_node {ctx v : ℕ} {g : List ℕ} {x u : ℕ} (h : CtxRb Lg cur node ctx v g x)
-    (hn : node < Lg) (hc : node ≠ cur) (hr : node ≠ ctx) :
-    CtxRb Lg cur node ctx v (write g node u) x :=
-  ⟨h.1.write_node hn hc fun hz => hz.2.1 rfl, by rw [getD_write_ne (Ne.symm hr), h.2]⟩
+theorem CtxRb.write_node {ctx v : ℕ} {g : List ℕ} {x u : ℕ}
+    (h : CtxRb Lg cur node ctx v X f g x) (hn : node < Lg) (hc : node ≠ cur) (hr : node ≠ ctx)
+    (hX : ¬ X node) : CtxRb Lg cur node ctx v X f (write g node u) x :=
+  ⟨h.1.write_node hn hc fun hz => hz.2.1 rfl, by rw [getD_write_ne (Ne.symm hr), h.2.1],
+    fun j hj => by rw [getD_write_ne fun e : j = node => hX (e ▸ hj), h.2.2 j hj]⟩
+
+/-- **Writing a kept register** keeps the layout, with the new value of that register. -/
+theorem CtxRb.write_kept {ctx v j u : ℕ} {g : List ℕ} {x : ℕ}
+    (h : CtxRb Lg cur node ctx v X f g x) (hj : X j) (hjL : j < Lg) (hc : j ≠ cur)
+    (hr : j ≠ ctx) : CtxRb Lg cur node ctx v X (Function.update f j u) (write g j u) x := by
+  refine ⟨⟨by rw [length_write_of_lt (h.1.1 ▸ hjL), h.1.1], by rw [getD_write_ne (Ne.symm hc),
+    h.1.2.1], fun i hi => ?_⟩, by rw [getD_write_ne (Ne.symm hr), h.2.1], fun i hi => ?_⟩
+  · rw [getD_write_ne fun e : i = j => hi.2.2.2 (e ▸ hj), h.1.2.2 i hi]
+  · by_cases e : i = j
+    · subst e
+      rw [getD_write_self, Function.update_self]
+    · rw [getD_write_ne e, Function.update_of_ne e, h.2.2 i hi]
 
 end Layout
 
@@ -318,7 +338,8 @@ theorem capDescent_need (root : DescentRow P)
   PositionDescent.descent_need capDescent_budgeted (fun r => (DescentRow.slack_zero r).le)
     DescentRow.slack_le_succ DescentRow.slack_succ_le hnRow hβ
 
-variable {S : Spec} {Q : WithCalls} {w : List Bool} {W G : ℕ} {a : PreIdx} {Lg cur ctx v E : ℕ}
+variable {S : Spec} {Q : WithCalls} {w : List Bool} {W G : ℕ} {a : PreIdx} {Lg cur ctx v E u : ℕ}
+  {X : ℕ → Prop} {f : ℕ → ℕ}
   {nRow nRoute : List PositionDescent.Record → ℕ → ℕ} {B nS : ℕ}
   {Ls Lp Lc : ℕ × PositionDescent.Node → Prop}
 
@@ -326,25 +347,26 @@ variable {S : Spec} {Q : WithCalls} {w : List Bool} {W G : ℕ} {a : PreIdx} {Lg
 `Turing.CounterProgram.WithCalls.Tour.EdgeHyp` for the tour of the descent from the root row, with
 cursors below `P`, starts at the ports below `K` (radix `B ≥ K`, `B ≥ 7`, e.g. `max 7 K`),
 and the global registers in the layout that holds the cursor in register `cur`, the packed
-node in register `a.node`, the context `v` in register `ctx` and `0` elsewhere. It asks the step
+node in register `a.node`, the context `v` in register `ctx`, the kept registers `X` with the
+values `f` below `2 ^ u` (`hf`), and `0` elsewhere. It asks the step
 at the legal states `Ls` and the predecessor step at the legal states `Lp`, whose procedures fit
 the budget `nS` (`hn`, `hnP`), and holds at the states `Lc` in both. For the whole tour all three
 are the legal states and `capDescent_need` gives a multiple of the budget of the root row. A
 visit needs the step at all the states that it passes, but the predecessor step only after a
 step, so its regions differ and may have a smaller budget. It remains to give the row
 procedures (`hrow`, `hpr`), the primitives, and the bodies of the step, predecessor and edge
-procedures at their numbers; the widths `W` and `G` are linear in the budget of the root row and
-the digits of the context. -/
+procedures at their numbers; the widths `W` and `G` are linear in the budget of the root row, the
+digits of the context and the bits `u` of the kept registers. -/
 theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens)
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
     (root : DescentRow P)
     (hLs : ∀ {z}, Ls z → (𝒟).Legal root (· < P) z) (hLp : ∀ {z}, Lp z → (𝒟).Legal root (· < P) z)
     (hcs : ∀ {z}, Lc z → Ls z) (hcp : ∀ {z}, Lc z → Lp z)
-    (hrow : ∀ {z}, Ls z → (𝒟).RowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v)
+    (hrow : ∀ {z}, Ls z → (𝒟).RowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v X f)
       a.toDescentIdx B nRow nRoute z.2)
     (hpr : ∀ {z}, Lp z →
-      (𝒟).PreRowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v) a B nRow nRoute z.2)
+      (𝒟).PreRowHyp root S Q w W G (· < P) (CtxRb Lg cur a.node ctx v X f) a B nRow nRoute z.2)
     (hn : ∀ {z : ℕ × PositionDescent.Node}, Ls z →
       16 * (2 * (𝒟 : PositionDescent (DescentRow P) ℕ).sCall z.2 + 1) + 1 +
         PositionDescent.stepNeed nRow nRoute z.2 ≤ nS)
@@ -358,11 +380,12 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (hbs : Q.body a.step = stepBody a.toDescentIdx B) (hbp : Q.body a.pre = preBody a B K)
     (hb : Q.body E = edgeBody a.toEdgeIdx B (.mul (.const (2 * B * B)) (.reg 1))
       ((𝒟).pk root B (.done [])))
-    (hnode : a.node < Lg) (hcn : a.node ≠ cur) (hrn : a.node ≠ ctx)
+    (hnode : a.node < Lg) (hcn : a.node ≠ cur) (hrn : a.node ≠ ctx) (hXn : ¬ X a.node)
+    (hf : ∀ j, X j → f j < 2 ^ u)
     (hW : 16 * (2 * szBound (descentDigits p.walk N tokens) root.budget K tokens B + 1) ≤ W)
     (hG : Lg * (2 * (Nat.size P + Nat.size v +
-      szBound (descentDigits p.walk N tokens) root.budget K tokens B) + 1) ≤ G) :
-    let Rb := CtxRb Lg cur a.node ctx v
+      szBound (descentDigits p.walk N tokens) root.budget K tokens B + u) + 1) ≤ G) :
+    let Rb := CtxRb Lg cur a.node ctx v X f
     let n := width [B + K + 8, B + K + 8] + 1 + nS
     EdgeHyp (edgeSpec ((𝒟).tour root) Ls Lp (· < P)
       (EdgeR Rb a.node ((𝒟).pk root B)) (EdgeRb Rb a.node) .start (.done []) port K n) Q w W G
@@ -378,18 +401,21 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     lt_of_lt_of_le (Nat.lt_size_self _) (Nat.pow_le_pow_right (by norm_num)
       ((show Nat.size ((𝒟).pk root B z.2) ≤ (𝒟).szPre root B z.2 by
         simp only [szPre]; omega).trans (hsz hz)))
-  have hP : ∀ {x : ℕ}, x < P → x < 2 ^ (Nat.size P + Nat.size v + S0) := fun hx =>
+  have hP : ∀ {x : ℕ}, x < P → x < 2 ^ (Nat.size P + Nat.size v + S0 + u) := fun hx =>
     lt_of_lt_of_le (hx.trans (Nat.lt_size_self P)) (Nat.pow_le_pow_right (by norm_num) (by omega))
-  have hv : v < 2 ^ (Nat.size P + Nat.size v + S0) :=
+  have hv : v < 2 ^ (Nat.size P + Nat.size v + S0 + u) :=
     lt_of_lt_of_le (Nat.lt_size_self v) (Nat.pow_le_pow_right (by norm_num) (by omega))
-  have hRbw : ∀ {g x u}, Rb g x → Rb (write g a.node u) x := fun h => h.write_node hnode hcn hrn
+  have hf' : ∀ j, X j → f j < 2 ^ (Nat.size P + Nat.size v + S0 + u) := fun j hj =>
+    lt_of_lt_of_le (hf j hj) (Nat.pow_le_pow_right (by norm_num) (by omega))
+  have hRbw : ∀ {g x u}, Rb g x → Rb (write g a.node u) x := fun h =>
+    h.write_node hnode hcn hrn hXn
   have hfit : ∀ {g z}, EdgeR Rb a.node ((𝒟).pk root B) g z → (𝒟).Legal root (· < P) z →
       width g ≤ G := fun h hz =>
     (capLayout_width h (hP hz.1) ((hpk hz).trans_le
-      (Nat.pow_le_pow_right (by norm_num) (by omega))) hv).trans hG
+      (Nat.pow_le_pow_right (by norm_num) (by omega))) hv hf').trans hG
   have hfitb : ∀ {g x}, EdgeRb Rb a.node g x → x < P → width g ≤ G := fun {g x} h hx =>
     (capLayout_width (pk := fun _ : Unit => 0) (z := (x, ())) h (hP hx)
-      (Nat.two_pow_pos _) hv).trans hG
+      (Nat.two_pow_pos _) hv hf').trans hG
   have hu : ∀ {g x x'}, Rb g x → Rb g x' → x = x' := fun h h' => h.1.unique h'.1
   have hport : ∀ {z : ℕ × PositionDescent.Node}, (𝒟).Legal root (· < P) z → port z.2 < B := by
     rintro ⟨x, k⟩ hz

@@ -226,4 +226,17 @@ theorem size_enc_le (l : List ℕ) : Nat.size (enc l) ≤ 2 * (l.map Nat.size).s
     simp only [enc, List.map_cons, List.sum_cons, List.length_cons]
     omega
 
+/-- An encoded list is at least its length: every number adds at least one. -/
+theorem length_le_enc (l : List ℕ) : l.length ≤ enc l := by
+  induction l with
+  | nil => simp
+  | cons v l ih =>
+    have h : 1 + 4 * enc l ≤ cons v (enc l) := by
+      unfold cons
+      have := Nat.le_mul_of_pos_left (1 + 4 * enc l) (Nat.pow_pos (n := Nat.size v)
+        (show 0 < 4 by omega))
+      omega
+    simp only [List.length_cons, enc]
+    omega
+
 end Turing.CounterProgram.WithCalls.Nums
