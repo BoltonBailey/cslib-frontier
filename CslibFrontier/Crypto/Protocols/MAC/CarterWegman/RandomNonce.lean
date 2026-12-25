@@ -508,8 +508,8 @@ private theorem length_dropDelimited_of_mem_carterWegmanKeyGen
   simpa [encProd_apply, encBits_apply, dropDelimited_delimit_append] using
     BitString.length_of_mem_support_uniformList hprfKey
 
-/-- **Computational randomized Carter–Wegman MAC (`MACScheme`)**
-([BonehShoup2023], Section 7.4, Theorem 7.9, pp. 267–270), obtained by applying the generic
+/-- **Computational randomized Carter-Wegman MAC (`MACScheme`)**
+([BonehShoup2023], Section 7.4, Theorem 7.9, pp. 267-270), obtained by applying the generic
 `NonceMACScheme.randomMAC` transform to `carterWegmanNonceMAC` with nonce-length extractor
 `fun sk => (dropDelimited sk).length`:
 * `keyGen n` samples `k ← seed n` and `prfKey ← BitString.sampleList n`, returning the framed pair
@@ -517,9 +517,10 @@ private theorem length_dropDelimited_of_mem_carterWegmanKeyGen
 * `sign sk msg` recovers `k := undelimit sk`, `prfKey := dropDelimited sk`, and
   `n := prfKey.length`, samples a fresh uniform `n`-bit nonce `nonce ← BitString.sampleList n`, and
   returns `encProd encBits encBits (nonce, tag)` where `tag` is
-  `BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n]` when
-  `msg.length == msgLen n` and `[]` otherwise (`MACScheme.signingPairOracle` still refuses
-  out-of-length queries with `[]` without recording them).
+  `true :: BitString.listXor n [hash n k msg, (prfOracle family n prfKey nonce).take n]` when
+  `carterWegmanValidKey sk` and `msg.length == msgLen n`, and `[false]` otherwise
+  (`MACScheme.signingPairOracle` still refuses out-of-length queries with `[]` without recording
+  them).
 * `verify sk msg fullTag` decodes `nonce := undelimit fullTag` and `tag := dropDelimited fullTag`,
   and checks `nonce.length == n`, canonical framing
   `encProd encBits encBits (nonce, tag) == fullTag`, and
@@ -548,7 +549,7 @@ noncomputable def prfRandomNonceToPrfDistinguisher (msgLen : ℕ → ℕ)
     (hash : ℕ → List Bool → List Bool → List Bool) (adversary : Forger) :
     OracleDistinguisher :=
   prfNonceToPrfDistinguisher msgLen seed hash
-    (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary)
+    (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n + 1) adversary)
 
 /-- `prfRandomNonceToPrfDistinguisher` is uniformly strict oracle-PPT (`IsOraclePPT encBool`)
 whenever `msgLen`, `seed`, `hash`, and `adversary` are uniformly polynomial-time / strict PPT. -/
@@ -564,14 +565,14 @@ theorem isOraclePPT_prfRandomNonceToPrfDistinguisher
     IsOraclePPT encBool (prfRandomNonceToPrfDistinguisher msgLen seed hash adversary) :=
   isOraclePPT_prfNonceToPrfDistinguisher hmsgLen hseed hhash
     (NonceMACScheme.isOraclePPT_randomNonceForger hmsgLen ComputableInPolyTime.id'
-      (ComputableInPolyTime.fst encUnary encUnary) hadversary)
+      (by fun_prop) hadversary)
 
 /-- Run the forger against uniform simulated nonces and tags via `nonceToDUF` composed with
 `NonceMACScheme.randomNonceForger`, then predict a hash difference from the earliest reply at the
 forgery's nonce. With no matching nonce, submit equal messages. -/
 noncomputable def randomNonceToDUF (msgLen : ℕ → ℕ) (adversary : Forger) (n : ℕ) :
     ProbComp (UHF.DifferenceGuess (List Bool) (List Bool)) :=
-  nonceToDUF msgLen (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary) n
+  nonceToDUF msgLen (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n + 1) adversary) n
 
 /-- A strict oracle-PPT forger gives a uniform strict-PPT difference predictor. -/
 theorem isPPTOn_randomNonceToDUF {msgLen : ℕ → ℕ} {adversary : Forger}
@@ -581,7 +582,7 @@ theorem isPPTOn_randomNonceToDUF {msgLen : ℕ → ℕ} {adversary : Forger}
       (randomNonceToDUF msgLen adversary) :=
   isPPTOn_nonceToDUF hmsgLen
     (NonceMACScheme.isOraclePPT_randomNonceForger hmsgLen ComputableInPolyTime.id'
-      (ComputableInPolyTime.fst encUnary encUnary) hadversary)
+      (by fun_prop) hadversary)
 
 private theorem sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
@@ -600,17 +601,21 @@ private theorem sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce
         adversary n] ≤
       (Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) +
         Pr[(carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily).sufCmaGame
-            (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary) n] := by
+            (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n + 1) adversary) n] := by
   have hle := NNReal.coe_le_coe.mpr <|
     NonceMACScheme.succProbability_sufCmaGame_randomMAC_le
       (M := carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily)
       (nonceLenOfKey := fun sk => (dropDelimited sk).length) (by fun_prop)
       (fun _ _ hsk => length_dropDelimited_of_mem_carterWegmanKeyGen hsk)
-      (bound := fun n _ => n)
+      (bound := fun n _ => n + 1)
       (fun sk hsk msg nonce hmsg hnonce tag htag => by
-        have hlen := length_dropDelimited_of_mem_carterWegmanKeyGen hsk
-        simp only [carterWegmanNonceMAC, hlen, hmsg, hnonce, beq_self_eq_true, Bool.and_self,
-          ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+        supp_cases hsk [carterWegmanNonceMAC, carterWegmanKeyGen, BitString.eval_sampleList] with
+          ⟨_, -, prfKey, hprfKey, rfl⟩
+        have hlen : prfKey.length = n := BitString.length_of_mem_support_uniformList hprfKey
+        simp only [carterWegmanNonceMAC, carterWegmanNonceSign?, encProd_apply, encBits_apply,
+          carterWegmanValidKey_delimit_append, dropDelimited_delimit_append, hlen, hmsg, hnonce,
+          beq_self_eq_true, Bool.and_self, ↓reduceIte, Cslib.Encoding.encOption_some,
+          ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
         simp [htag, BitString.length_listXor])
       hq
   simp only [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast,
@@ -658,7 +663,7 @@ theorem sufCmaGame_carterWegmanRandomMAC_toReal_le
               (prfRandomNonceToPrfDistinguisher msgLen seed hash adversary) n)) : ℝ) := by
   have h1 := sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce hmsgLen hseed hhash hfamily hq
   have h2 := sufCmaGame_carterWegmanNonceMAC_toReal_le hmsgLen hseed hhash hfamily hh
-    (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary)
+    (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n + 1) adversary)
   dsimp only [prfRandomNonceToPrfDistinguisher]
   linarith
 
@@ -695,7 +700,7 @@ theorem sufCmaGame_carterWegmanRandomMAC_toReal_le_computationalDUF
               (prfRandomNonceToPrfDistinguisher msgLen seed hash adversary) n)) : ℝ) := by
   have h1 := sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce hmsgLen hseed hhash hfamily hq
   have h2 := sufCmaGame_carterWegmanNonceMAC_toReal_le_computationalDUF keyCode hmsgLen hseed
-    hhash hfamily (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n) adversary) hseedLaw
+    hhash hfamily (NonceMACScheme.randomNonceForger msgLen id (fun n _ => n + 1) adversary) hseedLaw
   dsimp only [prfRandomNonceToPrfDistinguisher, randomNonceToDUF] at h2 ⊢
   linarith
 

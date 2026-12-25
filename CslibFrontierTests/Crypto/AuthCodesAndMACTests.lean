@@ -968,6 +968,269 @@ example :
     [true, true], BitString.mem_support_uniformList_iff.mpr rfl, ?_⟩
   decide
 
+/-! ### Canonical key- and tag-framing regressions for `carterWegmanNonceMAC` -/
+
+private def delimitMalleated : List Bool → List Bool
+  | [] => [true]
+  | b :: w => true :: b :: delimitMalleated w
+
+private theorem delimitMalleated_ne_delimit : ∀ w : List Bool, delimitMalleated w ≠ delimit w
+  | [] => by decide
+  | _ :: w => fun h => by
+    simp only [delimitMalleated, delimit_cons, List.cons.injEq, true_and] at h
+    exact delimitMalleated_ne_delimit w h
+
+private theorem carterWegmanValidKey_delimitMalleated (w : List Bool) :
+    carterWegmanValidKey (delimitMalleated w) = false := by
+  have hund : ∀ u : List Bool, undelimit (delimitMalleated u) = u := by
+    intro u
+    induction u with
+    | nil => rfl
+    | cons _ u ih => simp only [delimitMalleated, undelimit_true_cons_cons, ih]
+  have hdrop : ∀ u : List Bool, dropDelimited (delimitMalleated u) = [] := by
+    intro u
+    induction u with
+    | nil => rfl
+    | cons _ u ih => simp only [delimitMalleated, dropDelimited_true_cons_cons, ih]
+  rw [Bool.eq_false_iff]
+  intro hvalid
+  have heq := (carterWegmanValidKey_eq_true_iff _).mp hvalid
+  simp only [hund w, hdrop w, encProd_apply, encBits_apply, List.append_nil] at heq
+  exact delimitMalleated_ne_delimit w heq.symm
+
+-- Positive `n = 1` round-trip and canonical tag-framing boundary checks on `carterWegmanNonceMAC`,
+-- plus the canonical `n = 0` boundary `[false] = encProd ([], [])` with framed tag `[true]`.
+example :
+    let family : List Bool → List Bool → List Bool := List.zipWith xor
+    let hfamily : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
+        (encProd encBits encBits) encBits := by polytime
+    let mac := carterWegmanNonceMAC id (fun n => BitString.sampleList (n * id n))
+      BitString.LinearHash.wordHash family computableInPolyTime_id
+      (isPPTOn_linearHashSeed computableInPolyTime_id)
+      computableInPolyTime_linearHashWordHash hfamily
+    let sk1 := encProd encBits encBits ([true], [false])
+    carterWegmanValidKey sk1 = true ∧
+      carterWegmanNonceSign? id BitString.LinearHash.wordHash family sk1 [true] [false] =
+        some [true] ∧
+      mac.sign sk1 [true] [false] = pure [true, true] ∧
+      mac.verify sk1 [true] [false] [true, true] = true ∧
+      mac.verify sk1 [true] [false] [true, false] = false ∧
+      mac.verify sk1 [true] [false] [false, true] = false ∧
+      mac.verify sk1 [true] [false] [true] = false ∧
+      mac.verify sk1 [true] [false] [] = false ∧
+      mac.verify sk1 [true] [false] [false] = false ∧
+      carterWegmanValidKey [false] = true ∧
+      mac.sign [false] [] [] = pure [true] ∧
+      mac.verify [false] [] [] [true] = true ∧
+      mac.verify [false] [] [] [] = false ∧
+      mac.verify [false] [] [] [false] = false := by
+  intro family hfamily mac sk1
+  have hvalid1 : carterWegmanValidKey sk1 = true := by
+    simpa only [sk1, encProd_apply, encBits_apply] using
+      carterWegmanValidKey_delimit_append [true] [false]
+  have hsign1 :
+      carterWegmanNonceSign? id BitString.LinearHash.wordHash family sk1 [true] [false] =
+        some [true] := by
+    decide
+  refine ⟨hvalid1, hsign1, ?_, by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide, ?_, by decide, by decide, by decide⟩
+  · simp [mac, carterWegmanNonceMAC, hsign1]
+  · simp only [mac, carterWegmanNonceMAC]
+    congr 1
+
+-- Negative regression 1: same-length non-canonical `delimitMalleated k` is universally rejected
+-- by `.sign` (returns `[false]`) and `.verify` (returns `false`) and never aliases canonical
+-- `encProd encBits encBits (k, [])`.
+example (msgLen : ℕ → ℕ) (seed : ℕ → ProbComp (List Bool))
+    (hash : ℕ → List Bool → List Bool → List Bool) (family : List Bool → List Bool → List Bool)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hhash : ComputableInPolyTime
+      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
+      (encKeyedInput encBits) encBits)
+    (hfamily : ComputableInPolyTime
+      (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (k msg nonce tag : List Bool) :
+    let mac := carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily
+    let sk := encProd encBits encBits (k, [])
+    let sk' := delimitMalleated k
+    let m0 := List.replicate (msgLen 0) false
+    carterWegmanNonceSign? msgLen hash family sk' msg nonce = none ∧
+      mac.sign sk' msg nonce = pure [false] ∧
+      mac.verify sk' msg nonce tag = false ∧
+      mac.sign sk' m0 [] ≠ mac.sign sk m0 [] ∧
+      mac.verify sk' m0 [] [true] ≠ mac.verify sk m0 [] [true] := by
+  intro mac sk sk' m0
+  have hbad : carterWegmanValidKey sk' = false := carterWegmanValidKey_delimitMalleated k
+  have hnone := carterWegmanNonceSign?_eq_none_of_invalid msgLen hash family sk' msg nonce
+    (.inl hbad)
+  have hsign' := carterWegmanNonceMAC_sign_eq_reject_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily sk' msg nonce (.inl hbad)
+  have hver' := carterWegmanNonceMAC_verify_eq_false_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily sk' msg nonce tag (.inl hbad)
+  have hsign'0 := carterWegmanNonceMAC_sign_eq_reject_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily sk' m0 [] (.inl hbad)
+  have hver'0 := carterWegmanNonceMAC_verify_eq_false_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily sk' m0 [] [true] (.inl hbad)
+  have hdrop0 : dropDelimited (delimit k) = [] := by
+    simpa only [List.append_nil] using dropDelimited_delimit_append k []
+  have hvk0 : carterWegmanValidKey (delimit k) = true := by
+    simpa only [List.append_nil] using carterWegmanValidKey_delimit_append k []
+  have hxor0 (xs : List (List Bool)) : BitString.listXor 0 xs = [] := by
+    apply List.eq_nil_of_length_eq_zero
+    simp [BitString.length_listXor]
+  have hsign0 : mac.sign sk m0 [] = pure [true] := by
+    simp [mac, carterWegmanNonceMAC, carterWegmanNonceSign?, sk, m0, hdrop0, hvk0, hxor0]
+  have hver0 : mac.verify sk m0 [] [true] = true := by
+    simp [mac, carterWegmanNonceMAC, carterWegmanNonceSign?, sk, m0, hdrop0, hvk0, hxor0]
+  refine ⟨hnone, hsign', hver', ?_, ?_⟩
+  · rw [hsign'0, hsign0]
+    intro heq
+    have hmem := congrArg (fun p => ([false] : List Bool) ∈ (ProbComp.eval p).support) heq
+    simp at hmem
+  · rw [hver'0, hver0]
+    decide
+
+-- Negative regression 2: malformed keys `[]`, `[true]`, and `delimitMalleated k` fail verification
+-- unconditionally, canonical `[false]` rejects empty tags `[]` and rejection sentinels `[false]`,
+-- and `[true]` no longer aliases `[false]` when `msgLen 0 = 0`.
+example (msgLen : ℕ → ℕ) (seed : ℕ → ProbComp (List Bool))
+    (hash : ℕ → List Bool → List Bool → List Bool) (family : List Bool → List Bool → List Bool)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hhash : ComputableInPolyTime
+      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
+      (encKeyedInput encBits) encBits)
+    (hfamily : ComputableInPolyTime
+      (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (k msg nonce tag : List Bool) :
+    let mac := carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily
+    mac.verify [] msg nonce tag = false ∧
+      mac.verify [true] msg nonce tag = false ∧
+      mac.verify (delimitMalleated k) msg nonce tag = false ∧
+      mac.verify [false] msg nonce [] = false ∧
+      mac.verify [false] msg nonce [false] = false ∧
+      (msgLen 0 = 0 →
+        mac.sign [true] [] [] ≠ mac.sign [false] [] [] ∧
+        mac.verify [true] [] [] [true] ≠ mac.verify [false] [] [] [true]) := by
+  intro mac
+  have hbad0 : carterWegmanValidKey [] = false := by decide
+  have hbad1 : carterWegmanValidKey [true] = false := by decide
+  have hbadM : carterWegmanValidKey (delimitMalleated k) = false :=
+    carterWegmanValidKey_delimitMalleated k
+  refine ⟨
+    carterWegmanNonceMAC_verify_eq_false_of_invalid _ _ _ _ _ _ _ _ _ _ _ _ (.inl hbad0),
+    carterWegmanNonceMAC_verify_eq_false_of_invalid _ _ _ _ _ _ _ _ _ _ _ _ (.inl hbad1),
+    carterWegmanNonceMAC_verify_eq_false_of_invalid _ _ _ _ _ _ _ _ _ _ _ _ (.inl hbadM),
+    carterWegmanNonceMAC_verify_eq_false_of_invalid _ _ _ _ _ _ _ _ _ _ _ _
+      (.inr (.inr (.inr (by decide)))),
+    carterWegmanNonceMAC_verify_eq_false_of_invalid _ _ _ _ _ _ _ _ _ _ _ _
+      (.inr (.inr (.inr (by decide)))),
+    fun h0 => ?_⟩
+  have hxor0 (xs : List (List Bool)) : BitString.listXor 0 xs = [] := by
+    apply List.eq_nil_of_length_eq_zero
+    simp [BitString.length_listXor]
+  have hsignF : mac.sign [false] [] [] = pure [true] := by
+    have hvk : carterWegmanValidKey [false] = true := by decide
+    simp [mac, carterWegmanNonceMAC, carterWegmanNonceSign?, hvk, h0, hxor0]
+  have hsignT : mac.sign [true] [] [] = pure [false] :=
+    carterWegmanNonceMAC_sign_eq_reject_of_invalid _ _ _ _ _ _ _ _ _ _ _ (.inl hbad1)
+  have hverF : mac.verify [false] [] [] [true] = true := by
+    have hvk : carterWegmanValidKey [false] = true := by decide
+    simp [mac, carterWegmanNonceMAC, carterWegmanNonceSign?, hvk, h0, hxor0]
+  have hverT : mac.verify [true] [] [] [true] = false :=
+    carterWegmanNonceMAC_verify_eq_false_of_invalid _ _ _ _ _ _ _ _ _ _ _ _ (.inl hbad1)
+  refine ⟨?_, by simp [hverT, hverF]⟩
+  rw [hsignT, hsignF]
+  intro heq
+  have hmem := congrArg (fun p => ([false] : List Bool) ∈ (ProbComp.eval p).support) heq
+  simp at hmem
+
+-- Negative regression 3: on wrong message or nonce lengths, `.sign` returns explicit `[false]`
+-- rather than silent `[]`, `carterWegmanNonceSign?` returns `none`, and `.verify` rejects
+-- `[false]`.
+example (msgLen : ℕ → ℕ) (seed : ℕ → ProbComp (List Bool))
+    (hash : ℕ → List Bool → List Bool → List Bool) (family : List Bool → List Bool → List Bool)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hhash : ComputableInPolyTime
+      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
+      (encKeyedInput encBits) encBits)
+    (hfamily : ComputableInPolyTime
+      (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (k prfKey msg nonce : List Bool)
+    (hbad : msg.length ≠ msgLen prfKey.length ∨ nonce.length ≠ prfKey.length) :
+    let mac := carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily
+    let sk := encProd encBits encBits (k, prfKey)
+    carterWegmanNonceSign? msgLen hash family sk msg nonce = none ∧
+      mac.sign sk msg nonce = pure [false] ∧
+      mac.sign sk msg nonce ≠ pure [] ∧
+      mac.verify sk msg nonce [false] = false := by
+  intro mac sk
+  have hdrop : dropDelimited sk = prfKey := by simp [sk]
+  have hinv : carterWegmanValidKey sk = false ∨
+      msg.length ≠ msgLen (dropDelimited sk).length ∨
+      nonce.length ≠ (dropDelimited sk).length := by
+    rw [hdrop]
+    exact .inr hbad
+  have hsign := carterWegmanNonceMAC_sign_eq_reject_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily sk msg nonce hinv
+  refine ⟨carterWegmanNonceSign?_eq_none_of_invalid msgLen hash family sk msg nonce hinv,
+    hsign, ?_,
+    carterWegmanNonceMAC_verify_eq_false_of_invalid msgLen seed hash family hmsgLen
+      hseed hhash hfamily sk msg nonce [false] (.inr (.inr (.inr (by decide))))⟩
+  rw [hsign]
+  intro heq
+  have hmem := congrArg (fun p => ([false] : List Bool) ∈ (ProbComp.eval p).support) heq
+  simp at hmem
+
+-- Negative regression 4: `randomMAC` applied to `carterWegmanNonceMAC` inherits canonical key
+-- and inner tag framing rejection.
+example (msgLen : ℕ → ℕ) (seed : ℕ → ProbComp (List Bool))
+    (hash : ℕ → List Bool → List Bool → List Bool) (family : List Bool → List Bool → List Bool)
+    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    (hseed : IsPPTOn encUnary encBits seed)
+    (hhash : ComputableInPolyTime
+      (fun ((n, k, m) : ℕ × List Bool × List Bool) => hash n k m)
+      (encKeyedInput encBits) encBits)
+    (hfamily : ComputableInPolyTime
+      (fun p : List Bool × List Bool => family p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (k prfKey msg nonce fullTag : List Bool) :
+    let mac := carterWegmanNonceMAC msgLen seed hash family hmsgLen hseed hhash hfamily
+    let hlen : ∀ n, ∀ sk ∈ (ProbComp.eval (mac.keyGen n)).support,
+        (dropDelimited sk).length = n := by
+      intro n sk hsk
+      simp only [mac, carterWegmanNonceMAC, carterWegmanKeyGen, ProbComp.eval_bind,
+        ProbComp.eval_pure, BitString.eval_sampleList, PMF.mem_support_bind_iff,
+        PMF.mem_support_pure_iff] at hsk
+      rcases hsk with ⟨_, -, pk, hpk, rfl⟩
+      simpa using BitString.length_of_mem_support_uniformList hpk
+    let rmac := mac.randomMAC (fun sk => (dropDelimited sk).length) (by fun_prop) hlen
+    let sk := encProd encBits encBits (k, prfKey)
+    rmac.verify [] msg fullTag = false ∧
+      rmac.verify [true] msg fullTag = false ∧
+      rmac.verify sk msg (encProd encBits encBits (nonce, [])) = false ∧
+      rmac.verify sk msg (encProd encBits encBits (nonce, [false])) = false := by
+  intro mac hlen rmac sk
+  have hv0 := carterWegmanNonceMAC_verify_eq_false_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily [] msg (undelimit fullTag) (dropDelimited fullTag) (.inl (by decide))
+  have hv1 := carterWegmanNonceMAC_verify_eq_false_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily [true] msg (undelimit fullTag) (dropDelimited fullTag) (.inl (by decide))
+  have hve := carterWegmanNonceMAC_verify_eq_false_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily sk msg nonce [] (.inr (.inr (.inr (by decide))))
+  have hvf := carterWegmanNonceMAC_verify_eq_false_of_invalid msgLen seed hash family hmsgLen
+    hseed hhash hfamily sk msg nonce [false] (.inr (.inr (.inr (by decide))))
+  have hdn : dropDelimited (delimit nonce) = [] := by
+    simpa only [List.append_nil] using dropDelimited_delimit_append nonce []
+  refine ⟨by simp [rmac, mac, NonceMACScheme.randomMAC, hv0],
+    by simp [rmac, mac, NonceMACScheme.randomMAC, hv1],
+    by simp [rmac, mac, NonceMACScheme.randomMAC, hdn, hve],
+    by simp [rmac, mac, NonceMACScheme.randomMAC, hvf]⟩
+
 end CslibFrontierTests.Crypto.CarterWegman
 
 end CarterWegmanSection
