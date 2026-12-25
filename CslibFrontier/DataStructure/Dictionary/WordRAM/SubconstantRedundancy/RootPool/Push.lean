@@ -380,25 +380,17 @@ theorem RootPoolRep.preserveSlabs_of_tailOp {V : ℕ} {e : RootPoolEnv}
     hd1_oth dirSUsedIdx (by wram_omega) Nat.zero_ne_one
   have hd1_q u (hu : u < e.numRoots) :=
     hd1_oth _ (dir_slabCnt_lt_rtOff hu).2 (dir_slabCnt_lt_rtOff hu).1
-  by_cases hslab : 1 ≤ e.slabSize
-  · have hmps : readDirField e mem₀ dirSUsedIdx < maxPoolSlabs e :=
-      lt_div_max_succ le_rfl hslab ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
-    have h_slabs := hrep.preserveOldSlabs (vals' := vals') rfl
-      (fun u hu j hj => hd1_q u hu ▸ hj) hsu1.symm.le
-      (fun u hu j hj =>
-        have := dirRootSlabIdx_lt_slabOwnerRootOff hu (lt_div_max_succ hj.le hslab
-          ((hrep.root_bounds u hu).2.1.trans (hrep.root_bounds u hu).1))
-        hd1_oth _ (by wram_omega) (by wram_omega))
-      (fun _ _ => hd1_oth _ (by wram_omega) (by wram_omega))
-      (fun _ _ => hd1_oth _ (by wram_omega) (by wram_omega))
-      hp1_low hvals
-    exact ⟨hsu1, hd1_q, fun u hu j hj => (hd1_q u hu ▸ h_slabs.1 u hu j) (hd1_q u hu ▸ hj),
-      fun sb hsb => h_slabs.2 sb (hsu1 ▸ hsb)⟩
-  · have hcontra u (hu : u < e.numRoots) : False :=
-      Nat.not_lt_zero _
-        (Nat.mul_zero 2 ▸ Nat.eq_zero_of_not_pos hslab ▸ (hrep.root_bounds u hu).2.2.1)
-    exact ⟨hsu1, hd1_q, fun u hu _ _ => (hcontra u hu).elim,
-      fun sb hsb => (hcontra _ (hrep.slab_bwd sb (hsu1 ▸ hsb)).1).elim⟩
+  have hmps := hrep.sUsed_lt_maxPoolSlabs
+  have h_slabs := hrep.preserveOldSlabs (vals' := vals') rfl
+    (fun u hu j hj => hd1_q u hu ▸ hj) hsu1.symm.le
+    (fun u hu j hj =>
+      have := dirRootSlabIdx_lt_slabOwnerRootOff hu (hj.trans (hrep.slabCnt_lt_maxRootSlabs hu))
+      hd1_oth _ (by wram_omega) (by wram_omega))
+    (fun _ _ => hd1_oth _ (by wram_omega) (by wram_omega))
+    (fun _ _ => hd1_oth _ (by wram_omega) (by wram_omega))
+    hp1_low hvals
+  exact ⟨hsu1, hd1_q, fun u hu j hj => h_slabs.1 u hu j (hd1_q u hu ▸ hj),
+    fun sb hsb => h_slabs.2 sb (hsu1 ▸ hsb)⟩
 
 private theorem push_vals_eq_old {u₁ count_b val : ℕ} {vals : ℕ → ℕ → ℕ}
     {u idx : ℕ} (hidx : u = u₁ → idx < count_b) :
@@ -407,73 +399,16 @@ private theorem push_vals_eq_old {u₁ count_b val : ℕ} {vals : ℕ → ℕ �
   · rw [Function.update_self, Function.update_of_ne (hidx rfl).ne]
   · rw [Function.update_of_ne h]
 
-private theorem rootPoolRep_push_of_slabs {V u₁ count_b val lowBound : ℕ} {e : RootPoolEnv}
-    {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem' : ℕ → ℕ}
-    {active' : ℕ → ℕ → Prop} {tVals' : ℕ → ℕ → ℕ}
-    (hrep : RootPoolRep V e counts vals mem₀)
-    (hu : u₁ < e.numRoots) (hcnt_eq : count_b = counts u₁) (hval : val < V)
-    (hcap_root : count_b + 1 ≤ e.tableCap1)
-    (hcap_pool : (∑ u ∈ range e.numRoots, counts u) + 1 ≤ e.poolCap)
-    (hst_eq : readDirField e mem' dirSUsedIdx * e.slabSize + readDirField e mem' dirTUsedIdx =
-      (∑ u ∈ range e.numRoots, counts u) + 1)
-    (hq_other : ∀ u < e.numRoots, u ≠ u₁ →
-      readDirField e mem' (dirSlabCntIdx u) = readDirField e mem₀ (dirSlabCntIdx u))
-    (hq_u1 : readDirField e mem' (dirSlabCntIdx u₁) * e.slabSize ≤ count_b + 1 ∧
-      count_b + 1 - readDirField e mem' (dirSlabCntIdx u₁) * e.slabSize < 2 * e.slabSize)
-    (hslab_f : ∀ u < e.numRoots, ∀ j < readDirField e mem' (dirSlabCntIdx u),
-      let s := readDirField e mem' (dirRootSlabIdx e u j)
-      s < readDirField e mem' dirSUsedIdx ∧
-      readDirField e mem' (dirSlabOwnerRootIdx e s) = u ∧
-      readDirField e mem' (dirSlabOwnerOrdIdx e s) = j ∧
-      ∀ off < e.slabSize,
-        readPoolSlot e mem' (s * e.slabSize + off) =
-          Function.update vals u₁ (Function.update (vals u₁) count_b val) u
-            (j * e.slabSize + off))
-    (hslab_b : ∀ s < readDirField e mem' dirSUsedIdx,
-      let u := readDirField e mem' (dirSlabOwnerRootIdx e s)
-      let j := readDirField e mem' (dirSlabOwnerOrdIdx e s)
-      u < e.numRoots ∧ j < readDirField e mem' (dirSlabCntIdx u) ∧
-      readDirField e mem' (dirRootSlabIdx e u j) = s)
-    (hraw : PoolRawTailRep V e lowBound active' tVals' mem')
-    (hact_u1 : ∀ o, o < count_b + 1 - readDirField e mem' (dirSlabCntIdx u₁) * e.slabSize ↔
-      active' u₁ o)
-    (hact_ne : ∀ u o, u ≠ u₁ →
-      ((u < e.numRoots ∧ o < counts u - readDirField e mem₀ (dirSlabCntIdx u) * e.slabSize) ↔
-        active' u o))
-    (hval_u1 : ∀ o, active' u₁ o →
-      tVals' u₁ o = Function.update vals u₁ (Function.update (vals u₁) count_b val) u₁
-        (readDirField e mem' (dirSlabCntIdx u₁) * e.slabSize + o))
-    (hval_ne : ∀ u o, u ≠ u₁ → active' u o →
-      tVals' u o = vals u (readDirField e mem₀ (dirSlabCntIdx u) * e.slabSize + o)) :
-    RootPoolRep V e (Function.update counts u₁ (count_b + 1))
-      (Function.update vals u₁ (Function.update (vals u₁) count_b val)) mem' := by
-  have hsum_upd : (∑ u ∈ range e.numRoots, Function.update counts u₁ (count_b + 1) u) =
-      (∑ u ∈ range e.numRoots, counts u) + 1 := Nat.add_right_cancel <|
-    (Finset.sum_apply_update_add_of_mem (mem_range.mpr hu) (fun _ c => c) counts
-      (count_b + 1)).trans (hcnt_eq ▸ (Nat.add_assoc _ _ 1).symm.trans (Nat.add_right_comm _ _ 1))
-  refine RootPoolRep.of_rawTail (lowBound := lowBound) (hsum_upd ▸ hcap_pool)
-    (hsum_upd ▸ hst_eq) (fun u hu_lt => ?_) hslab_f hslab_b
-    (hraw.relabel le_rfl (fun u o => ?_) fun u o hao => ?_)
-  · rcases eq_or_ne u u₁ with rfl | hne
-    · rw [Function.update_self, Function.update_self]
-      refine ⟨hcap_root, hq_u1.1, hq_u1.2, fun idx hi => (eq_or_ne idx count_b).elim
-        (fun h => h.symm ▸ (Function.update_self count_b val (vals u)).symm ▸ hval) fun hi_ne =>
-          (Function.update_of_ne hi_ne val (vals u)).symm ▸ (hrep.root_bounds u hu_lt).2.2.2 idx
-            (hcnt_eq ▸ Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) hi_ne)⟩
-    · rw [Function.update_of_ne hne, hq_other u hu_lt hne, Function.update_of_ne hne]
-      exact hrep.root_bounds u hu_lt
-  · rcases eq_or_ne u u₁ with rfl | hne
-    · rw [Function.update_self]
-      exact (hact_u1 o).symm.trans (and_iff_right hu).symm
-    · rw [Function.update_of_ne hne]
-      exact (hact_ne u o hne).symm.trans
-        ⟨fun ⟨h1, h2⟩ => ⟨h1, (hq_other u h1 hne).symm ▸ h2⟩,
-          fun ⟨h1, h2⟩ => ⟨h1, hq_other u h1 hne ▸ h2⟩⟩
-  · rcases eq_or_ne u u₁ with rfl | hne
-    · exact hval_u1 o ((hact_u1 o).mp (Function.update_self u (count_b + 1) counts ▸ hao.2))
-    · rw [Function.update_of_ne hne, hq_other u hao.1 hne]
-      exact hval_ne u o hne ((hact_ne u o hne).mp ⟨hao.1,
-        Function.update_of_ne hne (count_b + 1) counts ▸ hq_other u hao.1 hne ▸ hao.2⟩)
+private theorem push_vals_lt {V u₁ count_b val : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
+    {vals : ℕ → ℕ → ℕ} {mem₀ : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem₀)
+    (hu : u₁ < e.numRoots) (hcnt_eq : count_b = counts u₁) (hval : val < V) :
+    ∀ idx < count_b + 1,
+      Function.update vals u₁ (Function.update (vals u₁) count_b val) u₁ idx < V := by
+  obtain ⟨_, _, _, hv_bd⟩ := hrep.root_bounds u₁ hu
+  intro idx hi
+  rcases (Nat.lt_add_one_iff.mp hi).eq_or_lt with rfl | hlt
+  · rwa [Function.update_self, Function.update_self]
+  · exact (push_vals_eq_old fun _ => hlt).symm ▸ hv_bd idx (hcnt_eq ▸ hlt)
 
 private theorem rootPoolRep_of_tailInsert {V u₁ count_b val : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ : ℕ → ℕ}
@@ -500,10 +435,13 @@ private theorem rootPoolRep_of_tailInsert {V u₁ count_b val : ℕ} {e : RootPo
   obtain ⟨hs1_su, hd1_q, hslab_f, hslab_b⟩ := hrep.preserveSlabs_of_tailOp
     (vals' := Function.update vals u₁ (Function.update (vals u₁) count_b val))
     hd1_oth hp1_low fun u _ idx hi => push_vals_eq_old fun h => (h ▸ hi).trans_le (hcnt_eq ▸ hqK_u)
-  refine rootPoolRep_push_of_slabs hrep hu hcnt_eq hval hcap_root hcap_pool
-    (by rw [hs1_su, htu1, ← hrep.st_eq, Nat.add_assoc])
-    (fun u hu_lt _ => hd1_q u hu_lt) (hd1_q u₁ hu ▸ ⟨by omega, by omega⟩)
-    hslab_f hslab_b hraw1
+  refine hrep.of_updateRoot hu (by omega)
+    (by
+      rw [hs1_su, htu1, ← hrep.st_eq]
+      omega)
+    (fun u hu_lt _ => hd1_q u hu_lt) (fun _ _ hne => Function.update_of_ne hne _ _)
+    ⟨hcap_root, hd1_q u₁ hu ▸ by omega, hd1_q u₁ hu ▸ by omega,
+      push_vals_lt hrep hu hcnt_eq hval⟩ hslab_f hslab_b hraw1
     (fun o => by
       simp only [hd1_q u₁ hu, hu, true_and, ← hcnt_eq]
       omega)
@@ -511,71 +449,9 @@ private theorem rootPoolRep_of_tailInsert {V u₁ count_b val : ℕ} {e : RootPo
     (fun o _ => (hd1_q u₁ hu).symm ▸ tailInsert_val_eq (hcnt_eq ▸ hqK_u) u₁ o)
     fun _ _ hne _ => by rw [Function.update_of_ne hne]
 
-private theorem ne6_of_chain {a b c r0 d r1 f1 r2 f2 g x : ℕ}
-    (h1 : a < b) (h2 : b < c) (h3 : c < r0) (h4 : r0 ≤ d) (h5 : d < r1)
-    (h6 : r1 ≤ f1) (h7 : f1 < r2) (h8 : r2 ≤ f2) (h9 : f2 < g)
-    (hx : (b < x ∧ x < r0 ∧ x ≠ c) ∨ (r0 ≤ x ∧ x < r1 ∧ x ≠ d) ∨
-      (r1 ≤ x ∧ x < f1) ∨ (r2 ≤ x ∧ x < f2)) :
-    x ≠ a ∧ x ≠ b ∧ x ≠ c ∧ x ≠ d ∧ x ≠ f1 ∧ x ≠ f2 ∧ x < g := by
-  rcases hx with ⟨_, _, _⟩ | ⟨_, _, _⟩ | ⟨_, _⟩ | ⟨_, _⟩ <;> omega
-
-private theorem promote_old_dir_eq {V u₁ : ℕ} {e : RootPoolEnv}
-    {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ mem₂ : ℕ → ℕ}
-    (hv_hslab : 1 ≤ e.slabSize) (hrep : RootPoolRep V e counts vals mem₀)
-    (hu : u₁ < e.numRoots)
-    (hqK1 : (readDirField e mem₀ (dirSlabCntIdx u₁) + 1) * e.slabSize ≤ e.tableCap1)
-    (hd1_oth : ∀ fidx < dirRootTailPosOff e, fidx ≠ dirTUsedIdx →
-      readDirField e mem₁ fidx = readDirField e mem₀ fidx)
-    (hd2_oth : ∀ fidx, fidx ≠ dirSUsedIdx → fidx ≠ dirTUsedIdx → fidx ≠ dirSlabCntIdx u₁ →
-      fidx ≠ dirRootSlabIdx e u₁ (readDirField e mem₀ (dirSlabCntIdx u₁)) →
-      fidx ≠ dirSlabOwnerRootIdx e (readDirField e mem₀ dirSUsedIdx) →
-      fidx ≠ dirSlabOwnerOrdIdx e (readDirField e mem₀ dirSUsedIdx) →
-      fidx < dirRootTailPosOff e → readDirField e mem₂ fidx = readDirField e mem₁ fidx) :
-    (∀ u < e.numRoots, u ≠ u₁ →
-      readDirField e mem₂ (dirSlabCntIdx u) = readDirField e mem₀ (dirSlabCntIdx u)) ∧
-    (∀ u < e.numRoots, ∀ j < readDirField e mem₀ (dirSlabCntIdx u),
-      readDirField e mem₂ (dirRootSlabIdx e u j) = readDirField e mem₀ (dirRootSlabIdx e u j)) ∧
-    (∀ s < readDirField e mem₀ dirSUsedIdx,
-      readDirField e mem₂ (dirSlabOwnerRootIdx e s) =
-        readDirField e mem₀ (dirSlabOwnerRootIdx e s)) ∧
-    (∀ s < readDirField e mem₀ dirSUsedIdx,
-      readDirField e mem₂ (dirSlabOwnerOrdIdx e s) =
-        readDirField e mem₀ (dirSlabOwnerOrdIdx e s)) := by
-  have hq_lt := lt_div_max_succ (Nat.le_succ _) hv_hslab hqK1
-  have hs_lt := lt_div_max_succ le_rfl hv_hslab
-    ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
-  have hd {x} (hx : _) :=
-    let ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ne6_of_chain Nat.zero_lt_one
-      (Nat.lt_add_right u₁ Nat.one_lt_two) (Nat.add_lt_add_left hu 2)
-      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
-      (dirRootSlabIdx_lt_slabOwnerRootOff hu hq_lt)
-      (Nat.le_add_right _ _) (Nat.add_lt_add_left hs_lt _)
-      (Nat.le_add_right _ _) (Nat.add_lt_add_left hs_lt _) (x := x) hx
-    (hd2_oth x h1 h2 h3 h4 h5 h6 h7).trans (hd1_oth x h7 h2)
-  refine ⟨fun u hu_lt hne =>
-      hd (Or.inl ⟨Nat.lt_add_right u Nat.one_lt_two, Nat.add_lt_add_left hu_lt 2,
-        fun h => hne (Nat.add_left_cancel h)⟩),
-    fun u hu_lt j hj => ?_,
-    fun s hs => hd (Or.inr (Or.inr (Or.inl ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hs _⟩))),
-    fun s hs => hd (Or.inr (Or.inr (Or.inr ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hs _⟩)))⟩
-  have hjm := lt_div_max_succ hj.le hv_hslab
-    ((hrep.root_bounds u hu_lt).2.1.trans (hrep.root_bounds u hu_lt).1)
-  refine hd (Or.inr (Or.inl ⟨(Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
-    dirRootSlabIdx_lt_slabOwnerRootOff hu_lt hjm, fun heq => ?_⟩))
-  have heq' : u * maxRootSlabs e + j =
-      u₁ * maxRootSlabs e + readDirField e mem₀ (dirSlabCntIdx u₁) :=
-    Nat.add_left_cancel ((Nat.add_assoc _ _ _).symm.trans (heq.trans (Nat.add_assoc _ _ _)))
-  rcases lt_trichotomy u u₁ with hlt | rfl | hgt
-  · exact (((Nat.add_lt_add_left hjm _).trans_le
-      (Nat.add_one_mul _ _ ▸ Nat.mul_le_mul_right _ hlt)).trans_le (Nat.le_add_right _ _)).ne heq'
-  · exact hj.ne (Nat.add_left_cancel heq')
-  · exact (((Nat.add_lt_add_left hq_lt _).trans_le
-      (Nat.add_one_mul _ _ ▸ Nat.mul_le_mul_right _ hgt)).trans_le (Nat.le_add_right _ _)).ne'
-      heq'
-
 private theorem rootPoolRep_of_promoteSlab {V u₁ count_b val : ℕ}
     {e : RootPoolEnv} {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ mem₂ : ℕ → ℕ}
-    (hv_hslab : 1 ≤ e.slabSize) (hrep : RootPoolRep V e counts vals mem₀)
+    (hrep : RootPoolRep V e counts vals mem₀)
     (hu : u₁ < e.numRoots) (hcnt_eq : count_b = counts u₁) (hval : val < V)
     (hcap_root : count_b + 1 ≤ e.tableCap1)
     (hcap_pool : (∑ u ∈ range e.numRoots, counts u) + 1 ≤ e.poolCap)
@@ -618,23 +494,27 @@ private theorem rootPoolRep_of_promoteSlab {V u₁ count_b val : ℕ}
   have hcnt1_eq : count_b + 1 =
       (readDirField e mem₀ (dirSlabCntIdx u₁) + 1) * e.slabSize + e.slabSize :=
     Nat.add_one_mul (readDirField e mem₀ (dirSlabCntIdx u₁)) e.slabSize ▸ by omega
-  have ⟨hd_u, hd_rs, hd_sr, hd_so⟩ :=
-    promote_old_dir_eq hv_hslab hrep hu (by omega) hd1_oth hd2_oth
+  obtain ⟨hd_u, hd_rs, hd_ow⟩ := slabDir_congr_of_ne hu hu (hrep.slabCnt_lt_maxRootSlabs hu)
+    hrep.sUsed_lt_maxPoolSlabs fun f h1 h2 h3 h4 h5 h6 hf =>
+      (hd2_oth f h1 h2 h3 h4 h5 h6 hf).trans (hd1_oth f hf h2)
   have h_slabs := hrep.preserveOldSlabs
     (vals' := Function.update vals u₁ (Function.update (vals u₁) count_b val)) rfl
     (fun u hu_lt j hj => (eq_or_ne u u₁).elim
       (fun h => h.symm ▸ hq2.symm ▸ (h ▸ hj).trans (Nat.lt_succ_self _))
       fun hne => (hd_u u hu_lt hne).symm ▸ hj)
-    (hs2 ▸ Nat.le_succ _) hd_rs hd_sr hd_so
+    (hs2 ▸ Nat.le_succ _)
+    (fun u hu' j hj => hd_rs u hu' j (hj.trans (hrep.slabCnt_lt_maxRootSlabs hu'))
+      fun ⟨h1, h2⟩ => Nat.lt_irrefl _ (h2 ▸ h1 ▸ hj))
+    (fun s hs => (hd_ow s (hs.trans hrep.sUsed_lt_maxPoolSlabs) hs.ne).1)
+    (fun s hs => (hd_ow s (hs.trans hrep.sUsed_lt_maxPoolSlabs) hs.ne).2)
     (fun p hp => (hp2_low p hp).trans (hp1_low p hp))
     fun u _ idx hi => push_vals_eq_old fun h => (h ▸ hi).trans_le (by omega)
-  refine ⟨rootPoolRep_push_of_slabs hrep hu hcnt_eq hval hcap_root hcap_pool
+  refine ⟨hrep.of_updateRoot hu (by omega)
     (by
       rw [hs2, Nat.add_one_mul, ← hrep.st_eq]
       omega)
-    hd_u (by
-      rw [hq2, hcnt1_eq, Nat.add_sub_cancel_left]
-      exact ⟨Nat.le_add_right _ _, by omega⟩)
+    hd_u (fun _ _ hne => Function.update_of_ne hne _ _)
+    ⟨hcap_root, hq2 ▸ by omega, hq2 ▸ by omega, push_vals_lt hrep hu hcnt_eq hval⟩
     (fun u hu_lt j hj => by
       rcases eq_or_ne u u₁ with rfl | hne
       · rcases (Nat.lt_add_one_iff.mp (hq2 ▸ hj)).eq_or_lt with rfl | hj'
@@ -642,13 +522,10 @@ private theorem rootPoolRep_of_promoteSlab {V u₁ count_b val : ℕ}
             fun off hoff => hrs2.symm ▸ hp2_new off hoff⟩
         · exact h_slabs.1 u hu_lt j hj'
       · exact h_slabs.1 u hu_lt j (hd_u u hu_lt hne ▸ hj))
-    (fun sb hsb => (Nat.lt_add_one_iff.mp (hs2 ▸ hsb)).eq_or_lt.elim
-      (fun h => by
-        subst sb
-        exact ⟨hsr2.symm ▸ hu, hsr2.symm ▸ hso2.symm ▸ hq2.symm ▸ Nat.lt_succ_self _,
-          hsr2.symm ▸ hso2.symm ▸ hrs2⟩)
-      (h_slabs.2 sb))
-    hraw2
+    (fun sb hsb => (Nat.lt_add_one_iff.mp (lt_of_lt_of_eq hsb hs2)).eq_or_lt.elim
+      (fun (h : sb = readDirField e mem₀ dirSUsedIdx) => h.symm ▸ ⟨hsr2.symm ▸ hu,
+        hsr2.symm ▸ hso2.symm ▸ hq2.symm ▸ Nat.lt_succ_self _, hsr2.symm ▸ hso2.symm ▸ hrs2⟩)
+      (h_slabs.2 sb)) hraw2
     (fun o => by simp only [hq2, hcnt1_eq, Nat.add_sub_cancel_left, ↓reduceIte])
     (fun _ _ hne => (ite_eq_right hne).symm ▸ Iff.rfl)
     (fun o _ => by simp only [↓reduceIte, hq2, Nat.add_one_mul, Nat.add_assoc])
@@ -707,57 +584,44 @@ theorem poolPushBack_framedTriple {w totalBits V u₁ count_b val : ℕ} {e : Ro
   have ⟨_, hqK_u', htb_lt, _⟩ := hrep.root_bounds u₁ hu
   have hqK_u : q₀ * e.slabSize ≤ count_b := hcnt_eq ▸ hqK_u'
   let prom := count_b - q₀ * e.slabSize + 1 = 2 * e.slabSize
-  have hft_core : Memory.FramedTriple w s prog
-      (2 + (22 + if prom then 46 * e.slabSize + 22 else 0))
-      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) fun () t =>
-      t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-      (memoryCost prog s ≤ 2 + (22 + if prom then 46 * e.slabSize + 22 else 0) →
-        memoryCost prog s + 46 * rootPoolPot e counts' t.mem ≤
-          46 * rootPoolPot e counts s.mem + 92) ∧
-      RootPoolRep V e counts' vals' t.mem ∧
-      (∀ off width, (off + width ≤ e.dirBitOff ∨
-          (e.dirBitOff + poolDirBits e ≤ off ∧ off + width ≤ e.valPoolBitOff) ∨
-          e.valPoolBitOff + poolValBits e ≤ off) →
-        readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
-    dsimp only [prog, poolPushBackGenProg]
-    refine (((readDirField_framedTriple hv hfr (dir_slabCnt_lt_poolDirFields hu)).mono le_rfl
-      fun _ _ ⟨hq1, hs0⟩ => ?_).bind (c₁ := 2)
-      (c₂ := 22 + if prom then 46 * e.slabSize + 22 else 0)).frame_mono (Set.empty_union _).subset
-    rw [hs0, hq1, pure_bind]
-    refine (((poolRawTailInsert_framedTriple (lowBound := readDirField e s.mem dirSUsedIdx *
-      e.slabSize) hv hwf hfr hptr.tailDir_le (hrep.toPoolRawTailRep hcap_pool) hu
-      (hcnt_eq.symm ▸ htb_lt) hval fun ⟨_, h⟩ => Nat.lt_irrefl _ (hcnt_eq ▸ h)).wellFormed
-      hwf).mono le_rfl fun _ _ ⟨⟨hfr1, hraw1, htu1, hd1, hp1, hdis1⟩, hwf1⟩ => ?_).bind_same
-    by_cases hprom : prom
-    · rw [ite_eq_left hprom, ite_eq_left hprom]
-      have hs1_su := hd1 dirSUsedIdx (by wram_omega) Nat.zero_ne_one
-      have hqK1 : (q₀ + 1) * e.slabSize ≤ e.tableCap1 := Nat.add_one_mul q₀ e.slabSize ▸ by omega
-      refine (promoteRootSlab_framedTriple hv hwf1 (hfr1 ▸ hfr) hptr hqK1
-        (poolPushBack_insert_raw_eq hrep hu hcnt_eq hs1_su hprom hraw1)).mono le_rfl
-        fun _ t ⟨hfr2, hwf2, hs2, htu2, hq2, hrs2, hsr2, hso2, hd2, hp2, hp_new2, hraw2,
-          hdis2⟩ => ?_
-      rw [hs1_su] at hs2 hrs2 hsr2 hso2 hd2 hp2 hp_new2 hraw2
-      have ⟨hrep2, hq_oth⟩ := rootPoolRep_of_promoteSlab hv.hslab hrep hu hcnt_eq hval hcap_root
-        hcap_pool hprom htu1 hd1 hp1 hs2 htu2 hq2 hrs2 hsr2 hso2 hd2 hp2 hp_new2 hraw2
-      exact ⟨hfr2.trans hfr1, hwf2, fun hmc => rootPoolPot_update_le hu hq_oth (hcnt_eq ▸ by
-          dsimp only [prom, q₀] at hprom hq2
-          have := @rootSlabPot_push_promote e.slabSize count_b
-            (readDirField e s.mem (dirSlabCntIdx u₁)) hv.hslab (by omega)
-          rw [hq2]
+  let c := 2 + (22 + if prom then 46 * e.slabSize + 22 else 0)
+  refine (fun h : Memory.FramedTriple w s prog c _ (fun _ _ => memoryCost prog s ≤ c → _) =>
+    h.mono (show 2 + (22 + if prom then 46 * e.slabSize + 22 else 0) ≤ _ by split_ifs <;> omega)
+      fun _ _ hq => hq (memoryCost_eq_totalCost w prog s ▸ h.cost_le)) ?_
+  dsimp only [prog, poolPushBackGenProg, c]
+  refine framed_readDir (idx := dirSlabCntIdx u₁) hv hfr (dir_slabCnt_lt_poolDirFields hu) ?_
+  rw [pure_bind]
+  refine (((poolRawTailInsert_framedTriple (lowBound := readDirField e s.mem dirSUsedIdx *
+    e.slabSize) hv hwf hfr hptr.tailDir_le (hrep.toPoolRawTailRep hcap_pool) hu
+    (hcnt_eq.symm ▸ htb_lt) hval fun ⟨_, h⟩ => Nat.lt_irrefl _ (hcnt_eq ▸ h)).wellFormed
+    hwf).mono le_rfl fun _ _ ⟨⟨hfr1, hraw1, htu1, hd1, hp1, hdis1⟩, hwf1⟩ => ?_).bind_same
+  by_cases hprom : prom
+  · rw [ite_eq_left hprom, ite_eq_left hprom]
+    have hs1_su := hd1 dirSUsedIdx (by wram_omega) Nat.zero_ne_one
+    have hqK1 : (q₀ + 1) * e.slabSize ≤ e.tableCap1 := Nat.add_one_mul q₀ e.slabSize ▸ by omega
+    refine (promoteRootSlab_framedTriple hv hwf1 (hfr1 ▸ hfr) hptr hqK1
+      (poolPushBack_insert_raw_eq hrep hu hcnt_eq hs1_su hprom hraw1)).mono le_rfl
+      fun _ t ⟨hfr2, hwf2, hs2, htu2, hq2, hrs2, hsr2, hso2, hd2, hp2, hp_new2, hraw2,
+        hdis2⟩ hmc => ?_
+    rw [hs1_su] at hs2 hrs2 hsr2 hso2 hd2 hp2 hp_new2 hraw2
+    have ⟨hrep2, hq_oth⟩ := rootPoolRep_of_promoteSlab hrep hu hcnt_eq hval hcap_root
+      hcap_pool hprom htu1 hd1 hp1 hs2 htu2 hq2 hrs2 hsr2 hso2 hd2 hp2 hp_new2 hraw2
+    exact ⟨hfr2.trans hfr1, hwf2, rootPoolPot_update_le hu hq_oth (hcnt_eq ▸ by
+        dsimp only [prom, q₀] at hprom hq2
+        have := rootSlabPot_push_promote (count := count_b)
+          (q := readDirField e s.mem (dirSlabCntIdx u₁)) hv.hslab (by omega)
+        rw [hq2]
+        omega), hrep2, fun o w h => (hdis2 o w h).trans (hdis1 o w h)⟩
+  · rw [ite_eq_right hprom, ite_eq_right hprom]
+    exact Memory.FramedTriple.pure fun hmc => ⟨hfr1, hwf1, rootPoolPot_update_le hu
+        (fun u hu_lt _ => hd1 _ (dir_slabCnt_lt_rtOff hu_lt).2 (dir_slabCnt_lt_rtOff hu_lt).1)
+        (hcnt_eq ▸ by
+          rw [hd1 _ (dir_slabCnt_lt_rtOff hu).2 (dir_slabCnt_lt_rtOff hu).1]
+          have := rootSlabPot_push_no_promote (K := e.slabSize) (count := count_b)
+            (q := readDirField e s.mem (dirSlabCntIdx u₁))
           omega),
-        hrep2, fun o w h => (hdis2 o w h).trans (hdis1 o w h)⟩
-    · rw [ite_eq_right hprom, ite_eq_right hprom]
-      exact Memory.FramedTriple.pure ⟨hfr1, hwf1, fun hmc => rootPoolPot_update_le hu
-          (fun u hu_lt _ => hd1 _ (dir_slabCnt_lt_rtOff hu_lt).2 (dir_slabCnt_lt_rtOff hu_lt).1)
-          (hcnt_eq ▸ by
-            rw [hd1 _ (dir_slabCnt_lt_rtOff hu).2 (dir_slabCnt_lt_rtOff hu).1]
-            have := @rootSlabPot_push_no_promote e.slabSize count_b
-              (readDirField e s.mem (dirSlabCntIdx u₁))
-            omega),
-        rootPoolRep_of_tailInsert hrep hu hcnt_eq hval hcap_root hcap_pool hprom htu1 hd1 hp1 hraw1,
-        hdis1⟩
-  exact hft_core.mono (by split_ifs <;> omega) fun _ _ ⟨h1, h2, h3, h4, h5⟩ =>
-    ⟨h1, h2, h3 (memoryCost_eq_totalCost w prog s ▸ hft_core.cost_le), h4, h5⟩
+      rootPoolRep_of_tailInsert hrep hu hcnt_eq hval hcap_root hcap_pool hprom htu1 hd1 hp1 hraw1,
+      hdis1⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `poolPushBackGenProg`. -/
 theorem realizes_poolPushBackGen :

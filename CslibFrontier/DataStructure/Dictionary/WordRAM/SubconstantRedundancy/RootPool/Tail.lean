@@ -41,6 +41,8 @@ to subsequent `RootPool` layers.
 * `PoolRawTailRep.tUsed_lt`, `PoolRawTailRep.congr`, `PoolRawTailRep.relabel`,
   `RootPoolRep.toPoolRawTailRep`: derived tail-capacity slack, tail-region congruence/relabeling,
   and `RootPoolRep` projection.
+* `framed_readDir`, `framed_readPool`, `framed_writeDir`: continuation-style `Memory.FramedTriple`
+  bind rules for directory reads, pool-slot reads, and directory writes.
 * `poolRawTailInsert_framedTriple`, `realizes_poolRawTailInsertGen`: `Memory.FramedTriple` and
   `Realizes .exact` certificates for `poolRawTailInsertGenProg`.
 * `poolRawTailRemove_framedTriple`, `realizes_poolRawTailRemoveGen`: `Memory.FramedTriple` and
@@ -61,10 +63,6 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Finset
-
-attribute [local wram_arith] tailDirCap poolDirFields dirTailOwnerOrdOff dirTailOwnerRootOff
-  dirRootTailPosOff dirSlabOwnerOrdOff dirSlabOwnerRootOff dirRootSlabOff dirSUsedIdx dirTUsedIdx
-  dirRootTailPosIdx dirTailOwnerRootIdx dirTailOwnerOrdIdx
 
 /-! ## Section 1: `PoolRawTailRep`, Bridges, and Shared Directory Helpers -/
 
@@ -120,8 +118,8 @@ private theorem rootPool_tail_valid_bounds {w totalBits V : ℕ} {e : RootPoolEn
     poolDirFields e < 2 ^ w ∧ 1 ≤ e.slabSize ∧ V ≤ 2 ^ e.valBits ∧ e.valBits ≤ w :=
   ⟨Nat.le_mul_of_pos_left _ hu_pos, Nat.le_mul_of_pos_left _ hu_pos,
     Nat.le_mul_of_pos_right _ (Nat.mul_pos two_pos hv.hslab), Nat.le_mul_of_pos_right _ hv.hslab,
-    by grind, by simp only [maxRootSlabs, max_eq_left hv.hslab],
-    by simp only [maxPoolSlabs, max_eq_left hv.hslab],
+    by rw [← Nat.mul_assoc, Nat.mul_comm e.numRoots 2],
+    (slab_caps_eq hv.hslab).1.symm, (slab_caps_eq hv.hslab).2.symm,
     rootPool_dirFields_lt_pow hv, hv.hslab, hv.hV_vb, hv.hval_w⟩
 
 /-- Expanded arithmetic form of `dirRootTailPosOff e` when `1 ≤ e.slabSize`. -/
@@ -131,20 +129,6 @@ theorem dirRootTailPosOff_eq {e : RootPoolEnv} (hK : 1 ≤ e.slabSize) :
   simp only [dirRootTailPosOff, dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff,
     maxRootSlabs, maxPoolSlabs, max_eq_left hK]
   omega
-
-private theorem clientState_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State)
-    {w totalBits V : ℕ} (hv : RootPoolEnvValid w totalBits V e)
-    (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) (hp : p < e.poolCap) :
-    (Memory.spec 0).clientState s (readPoolSlotGenProg (e, p)) = s := by
-  rw [← clientState_width w]
-  exact (readPoolSlot_framedTriple hv hfr hp).post.2
-
-private theorem clientResult_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State)
-    {w totalBits V : ℕ} (hv : RootPoolEnvValid w totalBits V e)
-    (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) (hp : p < e.poolCap) :
-    (Memory.spec 0).clientResult s (readPoolSlotGenProg (e, p)) = readPoolSlot e s.mem p := by
-  rw [← clientResult_width w]
-  exact (readPoolSlot_framedTriple hv hfr hp).post.1
 
 /-- Tail-region congruence for `PoolRawTailRep`: agreement on `dirTUsedIdx`, tail directory
 fields `≥ dirRootTailPosOff e`, and pool slots `≥ lowBound` suffices. -/
@@ -189,29 +173,29 @@ theorem PoolRawTailRep.relabel {V : ℕ} {e : RootPoolEnv} {lowBound lowBound' :
       ⟨ht_lt, htor, htoo, hpv.trans (hval u o hao)⟩,
     fun t ht => ⟨(hact _ _).mp (hraw.tail_bwd t ht).1, (hraw.tail_bwd t ht).2⟩⟩
 
-private theorem framed_readDir {w totalBits V cost : ℕ} {e : RootPoolEnv} {idx : ℕ}
-    {s : Memory.State} {α : Type} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
+/-- Sequence a directory-field read (`cost = 2`) before a continuation with any frame `S`. -/
+theorem framed_readDir {w totalBits V cost : ℕ} {e : RootPoolEnv} {idx : ℕ}
+    {s : Memory.State} {α : Type} {S : Set ℕ} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
     (hv : RootPoolEnvValid w totalBits V e)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) (hidx : idx < poolDirFields e)
-    (hk : Memory.FramedTriple w s (k (readDirField e s.mem idx)) cost
-      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) Q) :
-    Memory.FramedTriple w s (readDirFieldGenProg (e, idx) >>= k) (2 + cost)
-      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) Q :=
+    (hk : Memory.FramedTriple w s (k (readDirField e s.mem idx)) cost S Q) :
+    Memory.FramedTriple w s (readDirFieldGenProg (e, idx) >>= k) (2 + cost) S Q :=
   ((readDirField_framedTriple hv hfr hidx).mono le_rfl fun _ _ ⟨hr, ht⟩ =>
     ht ▸ hr ▸ hk).bind.frame_mono (Set.empty_union _).subset
 
-private theorem framed_readPool {w totalBits V cost : ℕ} {e : RootPoolEnv} {p : ℕ}
-    {s : Memory.State} {α : Type} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
+/-- Sequence a physical pool-slot read (`cost = 2`) before a continuation with any frame `S`. -/
+theorem framed_readPool {w totalBits V cost : ℕ} {e : RootPoolEnv} {p : ℕ}
+    {s : Memory.State} {α : Type} {S : Set ℕ} {k : ℕ → Memory.Prog α} {Q : α → Memory.State → Prop}
     (hv : RootPoolEnvValid w totalBits V e)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier) (hp : p < e.poolCap)
-    (hk : Memory.FramedTriple w s (k (readPoolSlot e s.mem p)) cost
-      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) Q) :
-    Memory.FramedTriple w s (readPoolSlotGenProg (e, p) >>= k) (2 + cost)
-      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) Q :=
+    (hk : Memory.FramedTriple w s (k (readPoolSlot e s.mem p)) cost S Q) :
+    Memory.FramedTriple w s (readPoolSlotGenProg (e, p) >>= k) (2 + cost) S Q :=
   ((readPoolSlot_framedTriple hv hfr hp).mono le_rfl fun _ _ ⟨hr, ht⟩ =>
     ht ▸ hr ▸ hk).bind.frame_mono (Set.empty_union _).subset
 
-private theorem framed_writeDir {w totalBits V cost : ℕ} {e : RootPoolEnv} {idx val : ℕ}
+/-- Sequence a directory-field write (`cost = 4`) before a continuation on the bitstream frame,
+forwarding `Memory.WellFormed` and the directory/pool frame equalities. -/
+theorem framed_writeDir {w totalBits V cost : ℕ} {e : RootPoolEnv} {idx val : ℕ}
     {s : Memory.State} {α : Type} {k : Unit → Memory.Prog α} {Q : α → Memory.State → Prop}
     (hv : RootPoolEnvValid w totalBits V e) (hwf : Memory.WellFormed w s)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier)
@@ -615,8 +599,7 @@ private theorem realizes_rawTailSwapTopGen :
     simp only [← hm1, ← hm2] at *
     try simp only [ReadDirFieldPre, ReadPoolSlotPre, WritePoolSlotPre, WriteDirFieldPre,
       clientState_readDirFieldGenProg, clientResult_readDirFieldGenProg,
-      clientState_readPoolSlotGenProg e (e.poolCap - 1 - tTop) s hv hfr (by omega),
-      clientResult_readPoolSlotGenProg e (e.poolCap - 1 - tTop) s hv hfr (by omega)] at *
+      clientState_readPoolSlotGenProg, clientResult_readPoolSlotGenProg] at *
     first
     | exact ⟨totalBits, V, hv, hfr, by first | omega | wram_omega⟩
     | (refine ⟨totalBits, V, hv, ?_, by wram_omega⟩
@@ -733,12 +716,7 @@ theorem realizes_poolRawTailRemoveGen :
     simp only [← hm1, ← hm2] at *
     try simp only [ReadDirFieldPre, ReadPoolSlotPre, RawTailSwapTopPre, WriteDirFieldPre,
       clientState_readDirFieldGenProg, clientResult_readDirFieldGenProg,
-      clientState_readPoolSlotGenProg e
-        (e.poolCap - 1 - readDirField e s.mem (dirRootTailPosOff e + u₁ * (2 * e.slabSize) + ord))
-        s hv hfr (by omega),
-      clientResult_readPoolSlotGenProg e
-        (e.poolCap - 1 - readDirField e s.mem (dirRootTailPosOff e + u₁ * (2 * e.slabSize) + ord))
-        s hv hfr (by omega)] at *
+      clientState_readPoolSlotGenProg, clientResult_readPoolSlotGenProg] at *
     first
     | exact ⟨totalBits, V, hv, hfr, by first | omega | wram_omega⟩
     | exact ⟨totalBits, V, lowBound, active, tVals, hv, hfr, htd_ptr, hraw,

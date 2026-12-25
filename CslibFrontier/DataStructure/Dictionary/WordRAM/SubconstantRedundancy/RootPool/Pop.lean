@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Push
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Demote
-import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Shared Root Value Pool: Amortized `O(1)` Pop-Back (`poolPopBackGenProg`)
@@ -82,42 +82,6 @@ def poolPopBackGenProg : RootPoolEnv × (ℕ × ℕ) → Memory.Prog ℕ
       count_b = counts u₁ ∧
       1 ≤ count_b
 
-private theorem pop_raw_of_remove {V u₁ count_b : ℕ} {e : RootPoolEnv}
-    {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ : ℕ → ℕ}
-    (hu : u₁ < e.numRoots) (hcnt_eq : count_b = counts u₁)
-    (hsu1 : readDirField e mem₁ dirSUsedIdx = readDirField e mem₀ dirSUsedIdx)
-    (hd1_q : ∀ u < e.numRoots,
-      readDirField e mem₁ (dirSlabCntIdx u) = readDirField e mem₀ (dirSlabCntIdx u))
-    (hraw1 : PoolRawTailRep V e (readDirField e mem₀ dirSUsedIdx * e.slabSize + 1)
-      (fun u o => (u < e.numRoots ∧ o < counts u - readDirField e mem₀ (dirSlabCntIdx u) *
-          e.slabSize) ∧
-        ¬(u = u₁ ∧ o = count_b - readDirField e mem₀ (dirSlabCntIdx u₁) * e.slabSize - 1))
-      (fun u o => vals u (readDirField e mem₀ (dirSlabCntIdx u) * e.slabSize + o)) mem₁) :
-    let counts' := Function.update counts u₁ (count_b - 1)
-    PoolRawTailRep V e (readDirField e mem₁ dirSUsedIdx * e.slabSize)
-      (fun u o =>
-        u < e.numRoots ∧ o < counts' u - readDirField e mem₁ (dirSlabCntIdx u) * e.slabSize)
-      (fun u o => vals u (readDirField e mem₁ (dirSlabCntIdx u) * e.slabSize + o)) mem₁ := by
-  intro counts'
-  have hact_iff : ∀ u o, ((u < e.numRoots ∧ o < counts u - readDirField e mem₀
-        (dirSlabCntIdx u) * e.slabSize) ∧
-      ¬(u = u₁ ∧ o = count_b - readDirField e mem₀ (dirSlabCntIdx u₁) * e.slabSize - 1)) ↔
-      (u < e.numRoots ∧ o < counts' u - readDirField e mem₁ (dirSlabCntIdx u) * e.slabSize) := by
-    intro u o
-    dsimp only [counts']
-    by_cases hu_eq : u = u₁
-    · subst u
-      update_simp
-      rw [hd1_q u₁ hu, ← hcnt_eq]
-      exact ⟨fun ⟨⟨hu', _⟩, hne⟩ =>
-          ⟨hu', Nat.lt_of_le_of_ne (by omega) fun h => hne ⟨rfl, by omega⟩⟩,
-        fun ⟨hu', _⟩ => ⟨⟨hu', by omega⟩, fun ⟨_, h⟩ => by omega⟩⟩
-    · update_simp
-      exact ⟨fun ⟨⟨hu', ho⟩, _⟩ => ⟨hu', (hd1_q u hu').symm ▸ ho⟩,
-        fun ⟨hu', ho⟩ => ⟨⟨hu', (hd1_q u hu') ▸ ho⟩, fun ⟨h, _⟩ => hu_eq h⟩⟩
-  exact hraw1.relabel (by rw [hsu1]; exact Nat.le_succ _) hact_iff fun u o hao =>
-    congrArg (fun q => vals u (q * e.slabSize + o)) (hd1_q u hao.1).symm
-
 private theorem pop_rep_of_tailRemove {V u₁ count_b : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem₁ : ℕ → ℕ}
     (hrep : RootPoolRep V e counts vals mem₀)
@@ -136,20 +100,20 @@ private theorem pop_rep_of_tailRemove {V u₁ count_b : ℕ} {e : RootPoolEnv}
     RootPoolRep V e (Function.update counts u₁ (count_b - 1)) vals mem₁ := by
   obtain ⟨hsu1, hd1_q, hslab_f, hslab_b⟩ := hrep.preserveSlabs_of_tailOp hd1_oth
     (fun p hp => hp1_low p (Nat.lt_succ_of_lt hp)) fun _ _ _ _ => rfl
-  have hadd := Finset.sum_apply_update_add_of_mem (mem_range.mpr hu) (fun _ c => c) counts
-    (count_b - 1)
-  have hst0 := hrep.st_eq
-  have hsum_le := hrep.sum_le
-  refine RootPoolRep.of_rawTail (lowBound := readDirField e mem₁ dirSUsedIdx * e.slabSize)
-    (by omega) (by rw [hsu1]; omega) (fun u hu' => ?_)
-    hslab_f hslab_b (pop_raw_of_remove hu hcnt_eq hsu1 hd1_q hraw1)
-  rw [hd1_q u hu']
-  rcases eq_or_ne u u₁ with rfl | hu_eq
-  · obtain ⟨hc, hqK, _, hv_bd⟩ := hrep.root_bounds u hu'
-    update_simp
-    exact ⟨by omega, by omega, by omega, fun idx hidx => hv_bd idx (by omega)⟩
-  · update_simp
-    exact hrep.root_bounds u hu'
+  obtain ⟨hc, hqK, h2K, hv_bd⟩ := hrep.root_bounds u₁ hu
+  refine hrep.of_updateRoot hu (Nat.add_le_add hrep.sum_le (by omega))
+    (by
+      rw [hsu1, ← hrep.st_eq]
+      omega)
+    (fun u hu' _ => hd1_q u hu') (fun _ _ _ => rfl)
+    ⟨by omega, hd1_q u₁ hu ▸ by omega, hd1_q u₁ hu ▸ by omega,
+      fun idx hi => hv_bd idx (by omega)⟩ hslab_f hslab_b hraw1
+    (fun o => by
+      simp only [hd1_q u₁ hu, hu, true_and, ← hcnt_eq]
+      omega)
+    (fun _ _ hne => by simp only [hne, false_and, not_false_eq_true, and_true])
+    (fun _ _ => by rw [hd1_q u₁ hu])
+    fun _ _ _ _ => rfl
 
 private theorem pop_demote_bounds {V u₁ count_b : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
@@ -189,64 +153,46 @@ theorem poolPopBack_framedTriple {w totalBits V u₁ count_b : ℕ} {e : RootPoo
         readBitsAt e.streamBase off width w t.mem =
           readBitsAt e.streamBase off width w s.mem) := by
   intro prog counts'
-  have hft_core : Memory.FramedTriple w s prog
-      (if 1 ≤ count_b - readDirField e s.mem (dirSlabCntIdx u₁) * e.slabSize then 34
-        else 36 * e.slabSize + 8)
-      (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 w)) fun r t =>
-      r = vals u₁ (count_b - 1) ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-      (∀ u < e.numRoots, u ≠ u₁ → readDirField e t.mem (dirSlabCntIdx u) =
-        readDirField e s.mem (dirSlabCntIdx u)) ∧ readDirField e t.mem (dirSlabCntIdx u₁) =
-        readDirField e s.mem (dirSlabCntIdx u₁) - (if 1 ≤ count_b - readDirField e s.mem
-          (dirSlabCntIdx u₁) * e.slabSize then 0 else 1) ∧
-      RootPoolRep V e counts' vals t.mem ∧ (∀ off width, (off + width ≤ e.dirBitOff ∨
-          (e.dirBitOff + poolDirBits e ≤ off ∧ off + width ≤ e.valPoolBitOff) ∨
-          e.valPoolBitOff + poolValBits e ≤ off) →
-        readBitsAt e.streamBase off width w t.mem = readBitsAt e.streamBase off width w s.mem) := by
-    dsimp only [prog, poolPopBackGenProg]
-    rw [show readDirFieldGenProg (e, 2 + u₁) = readDirFieldGenProg (e, dirSlabCntIdx u₁) from rfl,
-      show (if 1 ≤ count_b - readDirField e s.mem (dirSlabCntIdx u₁) * e.slabSize then 34
-        else 36 * e.slabSize + 8) = 2 + (if 1 ≤ count_b - readDirField e s.mem
-          (dirSlabCntIdx u₁) * e.slabSize then 32 else 36 * e.slabSize + 6) from by
-        split_ifs <;> omega]
-    refine ((readDirField_framedTriple hv hfr (dir_slabCnt_lt_poolDirFields hu)).mono le_rfl
-      fun q₁ s0 ⟨hq1, hs0⟩ => ?_).bind.frame_mono (Set.empty_union _).subset
-    rw [hs0, hq1, pure_bind]
-    by_cases htb : 1 ≤ count_b - readDirField e s.mem (dirSlabCntIdx u₁) * e.slabSize
-    · rw [ite_eq_left htb, ite_eq_left htb]
-      have hraw0 := hrep.toPoolRawTailRep (extraSlack := 0) (Nat.add_zero _ ▸ hrep.sum_le)
-      dsimp only at hraw0
-      obtain ⟨_, hqK_u, _, _⟩ := hrep.root_bounds u₁ hu
-      refine ((poolRawTailRemove_framedTriple hv hwf hfr hptr.tailDir_le hraw0
-        ⟨hu, by omega⟩).wellFormed hwf |>.mono le_rfl
-        fun r t ⟨⟨hr, hfr1, hraw1, htu1, hd1, hp1, hdis1⟩, hwf1⟩ => ?_)
-      refine ⟨hr.trans (congrArg (vals u₁) (by omega)), hfr1, hwf1,
-        fun u hu' _ => hd1 _ (dir_slabCnt_lt_rtOff hu').2 (dir_slabCnt_lt_rtOff hu').1,
-        (ite_eq_left htb).symm ▸ hd1 _ (dir_slabCnt_lt_rtOff hu).2 (dir_slabCnt_lt_rtOff hu).1,
-        pop_rep_of_tailRemove hrep hu hcnt_eq htb htu1 hd1 hp1 hraw1, hdis1⟩
-    · rw [ite_eq_right htb, ite_eq_right htb]
-      obtain ⟨hq1', hcnt_mul⟩ := pop_demote_bounds hrep hu hcnt_eq hc_pos (by omega)
-      refine (demoteAndPopSlab_framedTriple (qPrev := readDirField e s.mem (dirSlabCntIdx u₁) - 1)
-        hv hwf hfr hptr hrep hu (Nat.sub_add_cancel hq1')
-        (by rw [← hcnt_eq, hcnt_mul, Nat.sub_add_cancel hq1'])).mono le_rfl
-        fun r t ⟨hr, hfr1, hwf1, hq_u1, hq_oth, hrep1, hdis1⟩ => ⟨hr.trans (congrArg (vals u₁)
-          (by rw [hcnt_eq])), hfr1, hwf1, hq_oth, (ite_eq_right htb).symm ▸ hq_u1,
-          by simpa only [counts', hcnt_eq] using hrep1, hdis1⟩
-  have hmc := memoryCost_eq_totalCost w prog s ▸ hft_core.cost_le
   have hslab := hv.hslab
-  refine hft_core.mono (by split_ifs <;> omega) fun r t
-    ⟨hr, hfr_t, hwf_t, hq_oth, hq_u1, hrep_t, hdis_t⟩ =>
-    ⟨hr, hfr_t, hwf_t, rootPoolPot_update_le hu hq_oth (hcnt_eq ▸ ?_), hrep_t, hdis_t⟩
-  by_cases htb : 1 ≤ count_b - readDirField e s.mem (dirSlabCntIdx u₁) * e.slabSize
-  · simp only [ite_eq_left htb, Nat.sub_zero] at hmc hq_u1
-    have hpot := @rootSlabPot_pop_no_demote e.slabSize count_b
-      (readDirField e s.mem (dirSlabCntIdx u₁))
-    rw [hq_u1]
-    omega
-  · simp only [ite_eq_right htb] at hmc hq_u1
+  let hasTail := 1 ≤ count_b - readDirField e s.mem (dirSlabCntIdx u₁) * e.slabSize
+  let c := 2 + if hasTail then 32 else 36 * e.slabSize + 6
+  refine (fun h : Memory.FramedTriple w s prog c _ (fun _ _ => memoryCost prog s ≤ c → _) =>
+    h.mono (show 2 + (if hasTail then 32 else 36 * e.slabSize + 6) ≤ _ by split_ifs <;> omega)
+      fun _ _ hq => hq (memoryCost_eq_totalCost w prog s ▸ h.cost_le)) ?_
+  dsimp only [prog, poolPopBackGenProg, c]
+  refine framed_readDir (idx := dirSlabCntIdx u₁) hv hfr (dir_slabCnt_lt_poolDirFields hu) ?_
+  rw [pure_bind]
+  by_cases htb : hasTail
+  · rw [ite_eq_left htb, ite_eq_left htb]
+    dsimp only [hasTail] at htb
+    have hraw0 := hrep.toPoolRawTailRep (extraSlack := 0) (Nat.add_zero _ ▸ hrep.sum_le)
+    dsimp only at hraw0
+    obtain ⟨_, hqK_u, _, _⟩ := hrep.root_bounds u₁ hu
+    refine ((poolRawTailRemove_framedTriple hv hwf hfr hptr.tailDir_le hraw0
+      ⟨hu, by omega⟩).wellFormed hwf).mono le_rfl
+      fun r t ⟨⟨hr, hfr1, hraw1, htu1, hd1, hp1, hdis1⟩, hwf1⟩ hmc => ?_
+    exact ⟨hr.trans (congrArg (vals u₁) (by omega)), hfr1, hwf1,
+      rootPoolPot_update_le hu
+        (fun u hu' _ => hd1 _ (dir_slabCnt_lt_rtOff hu').2 (dir_slabCnt_lt_rtOff hu').1)
+        (hcnt_eq ▸ by
+          rw [hd1 _ (dir_slabCnt_lt_rtOff hu).2 (dir_slabCnt_lt_rtOff hu).1]
+          have := rootSlabPot_pop_no_demote (K := e.slabSize) (count := count_b)
+            (q := readDirField e s.mem (dirSlabCntIdx u₁))
+          omega),
+      pop_rep_of_tailRemove hrep hu hcnt_eq htb htu1 hd1 hp1 hraw1, hdis1⟩
+  · rw [ite_eq_right htb, ite_eq_right htb]
+    dsimp only [hasTail] at htb
     obtain ⟨hq1, hcnt_mul⟩ := pop_demote_bounds hrep hu hcnt_eq hc_pos (by omega)
-    have hpot := rootSlabPot_pop_demote hq1 hcnt_mul
-    rw [hq_u1]
-    omega
+    refine (demoteAndPopSlab_framedTriple (qPrev := readDirField e s.mem (dirSlabCntIdx u₁) - 1)
+      hv hwf hfr hptr hrep hu (Nat.sub_add_cancel hq1)
+      (by rw [← hcnt_eq, hcnt_mul, Nat.sub_add_cancel hq1])).mono le_rfl
+      fun r t ⟨hr, hfr1, hwf1, hq_u1, hq_oth, hrep1, hdis1⟩ hmc => ?_
+    exact ⟨hr.trans (congrArg (vals u₁) (by rw [hcnt_eq])), hfr1, hwf1,
+      rootPoolPot_update_le hu hq_oth (hcnt_eq ▸ by
+        have := rootSlabPot_pop_demote hq1 hcnt_mul
+        rw [hq_u1]
+        omega),
+      by simpa only [counts', hcnt_eq] using hrep1, hdis1⟩
 
 private theorem pop_demote_pre {w totalBits V u₁ count_b : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {s : Memory.State}
@@ -284,7 +230,7 @@ theorem realizes_poolPopBackGen :
       ((Nat.le_mul_of_pos_right _ hslab).trans hqK_u).trans_lt (hc_u.trans_lt htc_w)
     have hraw0 := hrep.toPoolRawTailRep (extraSlack := 0) (Nat.add_zero _ ▸ hrep.sum_le)
     dsimp only at hraw0
-    dsimp only [ReadDirFieldPre, PoolRawTailRemovePre, Fits, dirSlabCntIdx, dirSlabCntOff] at *
+    dsimp only [ReadDirFieldPre, PoolRawTailRemovePre, dirSlabCntIdx, dirSlabCntOff] at *
     try rw [clientState_readDirFieldGenProg] at *
     try simp only [clientResult_readDirFieldGenProg] at *
     first
@@ -293,6 +239,7 @@ theorem realizes_poolPopBackGen :
     | exact (pop_demote_pre hv hfr hptr hrep hu hcnt_eq hc_pos (by omega)).1
     | exact (pop_demote_pre hv hfr hptr hrep hu hcnt_eq hc_pos (by omega)).2
     | omega
+    | wram_omega
 
 /-! ## Section 2: Inline Non-Vacuity Witness -/
 
