@@ -58,15 +58,15 @@ private theorem computableInPolyTime_ladnerWord_binary :
 
 /-- Uniform binary Boolean checker for Levin search on `SAT`: at `p = (c, n)`, decodes `n` into a
 pair `(φ, w)` via `Ladner.word` and checks that `SAT.verifier (φ, w)` implies stage
-`c * (|encCNF φ| + 1) ^ c` of `SAT.levinStage` succeeds. -/
+`c * (|encCNF φ| + 1) ^ c` of `SAT.dovetailStage` succeeds. -/
 def levinSatCheck (p : ℕ × ℕ) : Bool :=
   let u := Ladner.word p.2
   let φ := cnfDecoder.decode (undelimit u)
   let w := dropDelimited u
-  !SAT.verifier (φ, w) || (SAT.levinStage φ (p.1 * ((encCNF φ).length + 1) ^ p.1)).isSome
+  !SAT.verifier (φ, w) || (SAT.dovetailStage φ (p.1 * ((encCNF φ).length + 1) ^ p.1)).isSome
 
 /-- At `p = (0, 0)`, `levinSatCheck (0, 0) = false` (the empty CNF `[]` is satisfied by `[]`,
-while `SAT.levinStage [] 0 = none`). -/
+while `SAT.dovetailStage [] 0 = none`). -/
 @[simp, scoped grind =]
 theorem levinSatCheck_zero_zero : levinSatCheck (0, 0) = false := by
   have hdec : cnfDecoder.decode (Cslib.Encoding.undelimit (Ladner.word 0)) = [] :=
@@ -75,10 +75,11 @@ theorem levinSatCheck_zero_zero : levinSatCheck (0, 0) = false := by
 
 /-- Pointwise evaluation of `levinSatCheck` at an encoded CNF-witness pair `(φ, w)`: decodes
 `Ladner.index (encProd encCNF encBits (φ, w))` back to `(φ, w)` and reduces to
-`!SAT.verifier (φ, w) || (SAT.levinStage φ (c * (|encCNF φ| + 1) ^ c)).isSome`. -/
+`!SAT.verifier (φ, w) || (SAT.dovetailStage φ (c * (|encCNF φ| + 1) ^ c)).isSome`. -/
 theorem levinSatCheck_index (c : ℕ) (φ : CNF ℕ) (w : List Bool) :
     levinSatCheck (c, Ladner.index (encProd encCNF encBits (φ, w))) =
-      (!SAT.verifier (φ, w) || (SAT.levinStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome) := by
+      (!SAT.verifier (φ, w) ||
+        (SAT.dovetailStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome) := by
   simp only [levinSatCheck, Ladner.word_index, encProd_apply, encBits_apply,
     undelimit_delimit_append, dropDelimited_delimit_append, cnfDecoder.decode_enc]
 
@@ -95,7 +96,7 @@ private theorem isComputable_levinSatCheck :
     polytime
   have hKbin : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * ((encCNF (φ p)).length + 1) ^ p.1)
       encU encNat := by polytime
-  have hstage := (optionIsSome (Complexity.computableInPolyTime_levinStage
+  have hstage := (optionIsSome (Complexity.computableInPolyTime_dovetailStage
       SAT.computableInPolyTime_verifier)).isComputable.comp
     (hφ.isComputable.prod (enc := encProd encCNF encUnary)
       (isComputable_natToUnary.comp hKbin.isComputable))
@@ -105,11 +106,11 @@ private theorem isComputable_levinSatCheck :
     bool_or.isComputable.comp (hver.isComputable.prod (enc := encProd encBool encBool) hstage)
 
 /-- For each degree parameter `c : ℕ`, `∀ n, levinSatCheck (c, n) = true` holds iff every
-satisfiable CNF formula `φ ∈ SAT` succeeds at stage `c * (|encCNF φ| + 1) ^ c` of `SAT.levinStage`.
--/
+satisfiable CNF formula `φ ∈ SAT` succeeds at stage `c * (|encCNF φ| + 1) ^ c` of
+`SAT.dovetailStage`. -/
 theorem forall_levinSatCheck_eq_true_iff (c : ℕ) :
     (∀ n : ℕ, levinSatCheck (c, n) = true) ↔
-      ∀ φ ∈ SAT, (SAT.levinStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome = true := by
+      ∀ φ ∈ SAT, (SAT.dovetailStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome = true := by
   refine ⟨fun hall φ hφ => ?_, fun hsat n => ?_⟩
   · obtain ⟨w, -, hw⟩ := (SAT.isVerifier φ).mp hφ
     simpa only [levinSatCheck_index, hw, Bool.not_true, Bool.false_or] using
@@ -135,12 +136,12 @@ theorem runBool_levinSatForm_spec :
   runBool_compileSigma2Form_spec isComputable_levinSatCheck
 
 /-- Fiber truth characterization for any `Sigma2Form` computing `levinSatCheck`: `s.FiberTrue c`
-holds iff every `φ ∈ SAT` is solved by `SAT.levinStage` within stage budget
+holds iff every `φ ∈ SAT` is solved by `SAT.dovetailStage` within stage budget
 `c * (|encCNF φ| + 1) ^ c`. -/
 theorem levinSat_fiberTrue_iff {s : Sigma2Form}
     (hs : ComputesBool (encProd encNat encNat) s.desc levinSatCheck) (c : ℕ) :
     s.FiberTrue c ↔
-      ∀ φ ∈ SAT, (SAT.levinStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome = true :=
+      ∀ φ ∈ SAT, (SAT.dovetailStage φ (c * ((encCNF φ).length + 1) ^ c)).isSome = true :=
   (hs.fiberTrue_iff c).trans (forall_levinSatCheck_eq_true_iff c)
 
 /-- Uniform `Σ₂⁰` characterization of `SAT ∈ P encCNF` for any `Sigma2Form` computing
@@ -148,14 +149,14 @@ theorem levinSat_fiberTrue_iff {s : Sigma2Form}
 theorem levinSat_holds_iff_SAT_mem_P {s : Sigma2Form}
     (hs : ComputesBool (encProd encNat encNat) s.desc levinSatCheck) :
     s.Holds ↔ SAT ∈ P encCNF := by
-  rw [SAT_mem_P_iff, ← SAT.exists_poly_levinStage_iff]
+  rw [SAT_mem_P_iff, ← SAT.exists_poly_dovetailStage_iff]
   refine ⟨fun ⟨c, hc⟩ => ?_, fun ⟨p, hp⟩ => ?_⟩
   · rw [levinSat_fiberTrue_iff hs] at hc
     refine ⟨Polynomial.C c * (Polynomial.X + 1) ^ c, fun φ hφ => ?_⟩
     simpa only [Polynomial.eval_mul, Polynomial.eval_pow, Polynomial.eval_add,
       Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_one] using hc φ hφ
   · obtain ⟨c₀, d₀, hle⟩ := polynomiallyBounded_iff_le.mp (PolynomiallyBounded.polynomial_eval p)
-    refine ⟨max c₀ d₀, (levinSat_fiberTrue_iff hs _).mpr fun φ hφ => isSome_levinStage_mono ?_
+    refine ⟨max c₀ d₀, (levinSat_fiberTrue_iff hs _).mpr fun φ hφ => isSome_dovetailStage_mono ?_
       (hp φ hφ)⟩
     exact (hle _).trans (Nat.mul_le_mul (le_max_left c₀ d₀)
       (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right c₀ d₀)))
@@ -182,7 +183,7 @@ private def satWitnessAtIndex (q : SatBlockParams × ℕ) : Bool :=
   let len := (encCNF φ).length
   let budget := min q.1.kMax (q.1.k * (len + 1) ^ q.1.k)
   decide (q.1.lo ≤ len) && decide (len ≤ q.1.hi) && SAT.verifier (φ, w) &&
-    !(SAT.levinStage φ budget).isSome
+    !(SAT.dovetailStage φ budget).isSome
 
 private theorem computableInPolyTime_satWitnessAtIndex :
     ComputableInPolyTime satWitnessAtIndex (encProd encSatBlockParams encNat) encBool := by
@@ -195,15 +196,16 @@ private theorem computableInPolyTime_satWitnessAtIndex :
   have _ : ComputableInPolyTime φ encIn encCNF := by polytime [φ]
   have _ : ComputableInPolyTime bud encIn encUnary :=
     binary_min_unary' (by polytime) (by polytime)
-  have _ : ComputableInPolyTime (fun q => !(SAT.levinStage (φ q) (bud q)).isSome) encIn encBool :=
-    bool_not.comp ((optionIsSome (Complexity.computableInPolyTime_levinStage
+  have _ : ComputableInPolyTime
+      (fun q => !(SAT.dovetailStage (φ q) (bud q)).isSome) encIn encBool :=
+    bool_not.comp ((optionIsSome (Complexity.computableInPolyTime_dovetailStage
       SAT.computableInPolyTime_verifier)).comp (g := fun q => (φ q, bud q)) (by polytime))
   polytime [satWitnessAtIndex]
 
 /-- Explicit Boolean checker for `SAT` interval hardness at threshold `M` and block index `k`:
 returns `true` vacuously for `k < M`, and for `k ≥ M` scans all encoded pairs `(φ, w)` below
 `2 ^ (3 * H̃ (H̃ k) + 2)` to test whether some satisfiable `φ` with `|encCNF φ| ∈ [H̃ k, H̃ (H̃ k)]`
-fails `SAT.levinStage` at stage `k * (|encCNF φ| + 1) ^ k`. -/
+fails `SAT.dovetailStage` at stage `k * (|encCNF φ| + 1) ^ k`. -/
 noncomputable def satBlockHardCheck (d_H : Universal.Desc) (htot : IsTotalGrowthDesc d_H)
     (M k : ℕ) : Bool :=
   if decide (M ≤ k) then
@@ -238,7 +240,7 @@ theorem satBlockHardCheck_eq_true_iff (d_H : Universal.Desc) (htot : IsTotalGrow
       (M ≤ k → ∃ φ ∈ SAT,
         clockedGrowth d_H htot k ≤ (encCNF φ).length ∧
         (encCNF φ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) ∧
-        (SAT.levinStage φ (k * ((encCNF φ).length + 1) ^ k)).isSome = false) := by
+        (SAT.dovetailStage φ (k * ((encCNF φ).length + 1) ^ k)).isSome = false) := by
   by_cases hk : M ≤ k
   · simp only [satBlockHardCheck, hk, decide_true, ↓reduceIte, List.any_eq_true, List.mem_map,
       List.mem_range, id_eq, true_imp_iff]
@@ -294,14 +296,14 @@ theorem runBool_satBlockHardPi1_spec (d_H : Universal.Desc) (htot : IsTotalGrowt
 
 /-- For any `φ : Pi1Form` computing `satBlockHardCheck d_H htot M`, `Pi1True φ` holds iff for
 every `k ≥ M`, some `ψ ∈ SAT` with `|encCNF ψ| ∈ [H̃ k, H̃ (H̃ k)]` defeats stage
-`k * (|encCNF ψ| + 1) ^ k` of `SAT.levinStage`. -/
+`k * (|encCNF ψ| + 1) ^ k` of `SAT.dovetailStage`. -/
 theorem pi1True_satBlockHard_iff {d_H : Universal.Desc} {htot : IsTotalGrowthDesc d_H}
     {M : ℕ} {φ : Pi1Form} (hφ : ComputesBool encNat φ (satBlockHardCheck d_H htot M)) :
     Pi1True φ ↔
       ∀ k ≥ M, ∃ ψ ∈ SAT,
         clockedGrowth d_H htot k ≤ (encCNF ψ).length ∧
         (encCNF ψ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) ∧
-        (SAT.levinStage ψ (k * ((encCNF ψ).length + 1) ^ k)).isSome = false :=
+        (SAT.dovetailStage ψ (k * ((encCNF ψ).length + 1) ^ k)).isSome = false :=
   hφ.pi1True_iff.trans (forall_congr' fun k => satBlockHardCheck_eq_true_iff d_H htot M k)
 
 /-- Semantic soundness of the `SAT` interval-hardness step (after Ben-David and Halevi 1992,
@@ -319,7 +321,7 @@ theorem pi2NegHolds_of_pi1True_satBlockHard {d_H : Universal.Desc}
     (pi1True_satBlockHard_iff hφ).mp hHard (max c M) (le_max_right c M)
   have hle : c * ((encCNF ψ).length + 1) ^ c ≤ max c M * ((encCNF ψ).length + 1) ^ max c M :=
     Nat.mul_le_mul (le_max_left c M) (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left c M))
-  exact absurd (isSome_levinStage_mono hle (hc ψ hψ)) (by simp [hfail])
+  exact absurd (isSome_dovetailStage_mono hle (hc ψ hψ)) (by simp [hfail])
 
 private theorem levin_padding_time_bound (C₀ D h m : ℕ) (hm : 1 ≤ m) :
     C₀ * 2 ^ (D * ((h + 1) * Nat.size (m + 1))) * (m + 1) ^ D ≤
@@ -346,7 +348,7 @@ private theorem length_encCNF_replicate_nil (n : ℕ) :
 
 /-- **Unconditional algorithmic core of massive-interval Levin-search `DTIME` reflection** (after
 Ben-David and Halevi 1992, unrefereed Technion TR 714; locator not verified): if on infinitely
-many intervals `[H̃ k, H̃ (H̃ k)]`, stage `k * (|encCNF φ| + 1) ^ k` of `SAT.levinStage` solves
+many intervals `[H̃ k, H̃ (H̃ k)]`, stage `k * (|encCNF φ| + 1) ^ k` of `SAT.dovetailStage` solves
 every satisfiable `φ` in that interval, then there exist a constant `C` (depending on `d_H`,
 independent of `n, k, M`) and a subset `B ⊆ SAT` (zero false positives at any length) in
 `DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse d_H n + 1)))` agreeing with `SAT` on
@@ -359,7 +361,7 @@ theorem SAT_mem_blockIO_DTIME
     (hEasy : ∀ M : ℕ, ∃ k ≥ M, ∀ φ ∈ SAT,
       clockedGrowth d_H htot k ≤ (encCNF φ).length →
       (encCNF φ).length ≤ clockedGrowth d_H htot (clockedGrowth d_H htot k) →
-      (SAT.levinStage φ (k * ((encCNF φ).length + 1) ^ k)).isSome = true) :
+      (SAT.dovetailStage φ (k * ((encCNF φ).length + 1) ^ k)).isSome = true) :
     ∃ (C : ℕ) (B : Set (CNF ℕ)),
       B ⊆ SAT ∧
       B ∈ DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse d_H n + 1))) ∧
@@ -381,12 +383,12 @@ theorem SAT_mem_blockIO_DTIME
     have _ : ComputableInPolyTime (fun φ : CNF ℕ => Nat.size ((encCNF φ).length + 1))
         encCNF encUnary := binary_size.comp (by polytime)
     polytime [ν]
-  obtain ⟨C₀, D, hO⟩ := (optionIsSome (Complexity.computableInPolyTime_levinStage
+  obtain ⟨C₀, D, hO⟩ := (optionIsSome (Complexity.computableInPolyTime_dovetailStage
     SAT.computableInPolyTime_verifier)).exists_computableInO_pad hν
-  let B : Set (CNF ℕ) := {φ | (SAT.levinStage φ (2 ^ ν φ)).isSome = true}
+  let B : Set (CNF ℕ) := {φ | (SAT.dovetailStage φ (2 ^ ν φ)).isSome = true}
   have hB_sub : B ⊆ SAT := fun φ hφ =>
     let ⟨w, hw⟩ := Option.isSome_iff_exists.mp hφ
-    ⟨SAT.assignment φ w, verifier_of_levinStage_eq_some hw⟩
+    ⟨SAT.assignment φ w, verifier_of_dovetailStage_eq_some hw⟩
   have hB_DT : B ∈ DTIME encCNF (fun n => (n + 1) ^ ((3 * D + 1) * (slowInverse d_H n + 1))) := by
     refine DTIME_mono_of_le_mul_add (C := C₀ * 2 ^ D + 1) (fun n => ?_)
       (setOf_mem_DTIME_of_computableInO
@@ -399,7 +401,7 @@ theorem SAT_mem_blockIO_DTIME
   intro M
   obtain ⟨k, hk, hall⟩ := hEasy M
   refine ⟨k, hk, by grind, ⟨List.replicate (clockedGrowth d_H htot k) [], by grind, by grind⟩,
-    fun φ hlo hhi => ⟨fun hφ => isSome_levinStage_mono ?_ (hall φ hφ hlo hhi), (hB_sub ·)⟩⟩
+    fun φ hlo hhi => ⟨fun hφ => isSome_dovetailStage_mono ?_ (hall φ hφ hlo hhi), (hB_sub ·)⟩⟩
   have hk_lt : k < slowInverse d_H (encCNF φ).length := by grind
   exact (show k * ((encCNF φ).length + 1) ^ k ≤
       ((encCNF φ).length + 1) ^ (slowInverse d_H (encCNF φ).length + 1) by

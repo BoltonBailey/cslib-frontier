@@ -24,8 +24,9 @@ Barrel re-exporting the five submodules under `BenDavidHaleviBridge/`:
 * `BenDavidHaleviBridge.Growth`: self-clocked total growth (`IsTotalGrowthDesc`, `TotalGrowthDesc`,
   `clockedGrowth`, `slowInverse`) and massive-interval `BlockInfinitelyOften` sub-interval transfer.
 * `BenDavidHaleviBridge.LevinCircuits`: pointwise-specified `Σ₂⁰`/`Π₁⁰` encodings and unconditional
-  massive-interval cores for `SAT` (via `SAT.levinStage` [Levin1973]) and non-uniform Boolean
-  circuits (`MCSP ∈ NP ⊆ EXP`, `SIZE`, and Natural Proofs usefulness [RazborovRudich1997]).
+  massive-interval cores for `SAT` (via `SAT.dovetailStage`, inspired by [Levin1973]) and
+  non-uniform Boolean circuits (`MCSP ∈ NP ⊆ EXP`, `SIZE`, and Natural Proofs usefulness
+  [RazborovRudich1997]).
 * `BenDavidHaleviBridge.Deductive`: minimal `True(Π₁⁰)` detachment (`Pi1TrueDetaches`),
   `ArithDeductiveSystem`, `pi1TrueExtension`, unconditional r.e. incompleteness for `Π₁⁰`, `Σ₂⁰`,
   and `T + True(Π₁⁰)` on `Π₂⁰`, `reArithSystem`, and concrete r.e. bridge axiom schemas.
