@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 public import Mathlib.Analysis.CStarAlgebra.Matrix
+import CslibFrontier.Foundations.Analysis.CubicSign
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -59,80 +60,9 @@ namespace Cslib.ForMathlib.Matrix
 
 section Scalar
 
-private noncomputable def nsScalar (x : ℝ) : ℝ :=
-  (2 : ℝ)⁻¹ * (x * (3 - x ^ 2))
-
-private theorem continuous_nsScalar : Continuous nsScalar := by
-  unfold nsScalar
+private theorem continuous_cubicSignStep : Continuous cubicSignStep := by
+  unfold cubicSignStep
   fun_prop
-
-private theorem nsScalar_neg (x : ℝ) : nsScalar (-x) = -nsScalar x := by
-  simp only [nsScalar]
-  ring
-
-private theorem nsScalar_iter_neg (m : ℕ) (x : ℝ) : nsScalar^[m] (-x) = -nsScalar^[m] x := by
-  induction m with
-  | zero => rfl
-  | succ m ih => rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih, nsScalar_neg]
-
-private theorem nsScalar_mem_Icc {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
-    x ≤ nsScalar x ∧ nsScalar x ≤ 1 := by
-  unfold nsScalar
-  constructor <;> nlinarith [sq_nonneg (1 - x), sq_nonneg x]
-
-private theorem nsScalar_iter_mem_Icc (m : ℕ) {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
-    0 ≤ nsScalar^[m] x ∧ nsScalar^[m] x ≤ 1 := by
-  induction m with
-  | zero => exact ⟨hx0, hx1⟩
-  | succ m ih =>
-      rw [Function.iterate_succ_apply']
-      have h := nsScalar_mem_Icc ih.1 ih.2
-      exact ⟨ih.1.trans h.1, h.2⟩
-
-private theorem nsScalar_iter_mono {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) {a b : ℕ} (hab : a ≤ b) :
-    nsScalar^[a] x ≤ nsScalar^[b] x := by
-  induction hab with
-  | refl => exact le_rfl
-  | @step m' _ ih =>
-      rw [Function.iterate_succ_apply']
-      have hm := nsScalar_iter_mem_Icc m' hx0 hx1
-      exact ih.trans (nsScalar_mem_Icc hm.1 hm.2).1
-
-private theorem nsScalar_iter_escape (k : ℕ) {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
-    (1 / 2 : ℝ) ≤ nsScalar^[k] x ∨ (5 / 4 : ℝ) ^ k * x ≤ nsScalar^[k] x := by
-  induction k with
-  | zero => exact Or.inr (by simp)
-  | succ k ih =>
-      have hm := nsScalar_iter_mem_Icc k hx0 hx1
-      have hstep := nsScalar_mem_Icc hm.1 hm.2
-      rw [Function.iterate_succ_apply']
-      rcases ih with hge | hgrow
-      · exact Or.inl (hge.trans hstep.1)
-      · by_cases hhalf : (1 / 2 : ℝ) ≤ nsScalar^[k] x
-        · exact Or.inl (hhalf.trans hstep.1)
-        · right
-          have hlt : nsScalar^[k] x < 1 / 2 := not_le.mp hhalf
-          have h54 : (5 / 4 : ℝ) * nsScalar^[k] x ≤ nsScalar (nsScalar^[k] x) := by
-            set y := nsScalar^[k] x
-            change (5 / 4 : ℝ) * y ≤ (2 : ℝ)⁻¹ * (y * (3 - y ^ 2))
-            nlinarith [hm.1, hlt, sq_nonneg y]
-          rw [pow_succ', mul_assoc]
-          exact (mul_le_mul_of_nonneg_left hgrow (by norm_num)).trans h54
-
-private theorem nsScalar_iter_contract (k : ℕ) {x : ℝ} (hx0 : (1 / 2 : ℝ) ≤ x) (hx1 : x ≤ 1) :
-    (1 / 2 : ℝ) ≤ nsScalar^[k] x ∧ nsScalar^[k] x ≤ 1 ∧ 1 - nsScalar^[k] x ≤ (3 / 4 : ℝ) ^ k := by
-  induction k with
-  | zero => exact ⟨hx0, hx1, by simp; linarith⟩
-  | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      have hstep := nsScalar_mem_Icc (by linarith [ih.1]) ih.2.1
-      have hcon : 1 - nsScalar (nsScalar^[k] x) ≤ (3 / 4 : ℝ) * (1 - nsScalar^[k] x) := by
-        set y := nsScalar^[k] x
-        change 1 - (2 : ℝ)⁻¹ * (y * (3 - y ^ 2)) ≤ (3 / 4 : ℝ) * (1 - y)
-        nlinarith [ih.1, ih.2.1]
-      refine ⟨ih.1.trans hstep.1, hstep.2, hcon.trans ?_⟩
-      rw [pow_succ']
-      exact mul_le_mul_of_nonneg_left ih.2.2 (by norm_num)
 
 private theorem inv_le_pow_ceil_log {a t : ℝ} {k : ℕ} (ht : 0 < t) (ha1 : 1 < a)
     (ha : Real.exp 1 ≤ a ^ k) :
@@ -154,31 +84,31 @@ private theorem inv_le_pow_ceil_log {a t : ℝ} {k : ℕ} (ht : 0 < t) (ha1 : 1 
 private theorem nsScalar_iter_close_of_ge {x μ κ : ℝ} (hxμ : μ ≤ x) (hx1 : x ≤ 1)
     (hμ0 : 0 < μ) (hκ0 : 0 < κ) {m : ℕ}
     (hm : Nat.ceil (5 * Real.log (1 / μ)) + Nat.ceil (4 * Real.log (1 / κ)) ≤ m) :
-    1 - nsScalar^[m] x ≤ κ := by
+    1 - cubicSignStep^[m] x ≤ κ := by
   set k₁ : ℕ := Nat.ceil (5 * Real.log (1 / μ))
   set k₂ : ℕ := Nat.ceil (4 * Real.log (1 / κ))
-  have hx0 : 0 ≤ x := hμ0.le.trans hxμ
+  have hxpos : 0 < x := hμ0.trans_le hxμ
   have h54_pow : (1 / μ : ℝ) ≤ (5 / 4 : ℝ) ^ k₁ := by
     simpa only [Nat.cast_ofNat] using
       inv_le_pow_ceil_log (k := 5) hμ0 (by norm_num) (Real.exp_one_lt_three.le.trans (by norm_num))
-  have hmid : (1 / 2 : ℝ) ≤ nsScalar^[k₁] x ∧ nsScalar^[k₁] x ≤ 1 := by
-    refine ⟨?_, (nsScalar_iter_mem_Icc k₁ hx0 hx1).2⟩
-    rcases nsScalar_iter_escape k₁ hx0 hx1 with hge | hgrow
-    · exact hge
-    · have h1 := mul_le_mul h54_pow hxμ hμ0.le (pow_nonneg (by norm_num) _)
-      rw [one_div_mul_cancel hμ0.ne'] at h1
-      linarith
+  have hk₁ : (1 / 2 : ℝ) ≤ (11 / 8 : ℝ) ^ k₁ * μ := by
+    have h1 := mul_le_mul_of_nonneg_right
+      (h54_pow.trans (pow_le_pow_left₀ (b := 11 / 8) (by norm_num) (by norm_num) k₁)) hμ0.le
+    rw [one_div_mul_cancel hμ0.ne'] at h1
+    linarith
   have h34_pow : (3 / 4 : ℝ) ^ k₂ ≤ κ := by
     have h4 : (1 / κ : ℝ) ≤ (4 / 3 : ℝ) ^ k₂ := by
-      simpa only [Nat.cast_ofNat] using
-        inv_le_pow_ceil_log (k := 4) hκ0 (by norm_num)
-          (Real.exp_one_lt_three.le.trans (by norm_num))
+      simpa only [Nat.cast_ofNat] using inv_le_pow_ceil_log (k := 4) hκ0 (by norm_num)
+        (Real.exp_one_lt_three.le.trans (by norm_num))
     have h5 := inv_anti₀ (one_div_pos.mpr hκ0) h4
-    rw [one_div, inv_inv, ← inv_pow, show ((4 / 3 : ℝ)⁻¹) = 3 / 4 by norm_num] at h5
-    exact h5
-  have hc := (nsScalar_iter_contract k₂ hmid.1 hmid.2).2.2.trans h34_pow
-  rw [← Function.iterate_add_apply, add_comm] at hc
-  linarith [nsScalar_iter_mono hx0 hx1 hm]
+    rwa [one_div, inv_inv, ← inv_pow, show ((4 / 3 : ℝ)⁻¹) = 3 / 4 by norm_num] at h5
+  have habs := abs_cubicSignStep_iter_sub_sign_le (k₂ := k₂) hk₁
+    (by rwa [abs_of_pos hxpos]) (by rwa [abs_of_pos hxpos])
+  rw [ite_eq_left hxpos, abs_le] at habs
+  have hc2 : (3 / 4 : ℝ) ^ (2 ^ k₂) ≤ (3 / 4 : ℝ) ^ k₂ :=
+    pow_le_pow_of_le_one (by norm_num) (by norm_num) Nat.lt_two_pow_self.le
+  linarith [pow_nonneg (show (0 : ℝ) ≤ 3 / 4 by norm_num) k₂,
+    cubicSignStep_iter_mono hxpos.le hx1 hm]
 
 end Scalar
 
@@ -197,28 +127,31 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
   newtonSchulzStep^[m] A
 
 private theorem newtonSchulzSign_eq_cfc (m : ℕ) {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
-    newtonSchulzSign m A = cfc (nsScalar^[m]) A := by
+    newtonSchulzSign m A = cfc (cubicSignStep^[m]) A := by
   have hsa : IsSelfAdjoint A := hA.isSelfAdjoint
   induction m with
   | zero => exact (cfc_id' ℝ A).symm
   | succ m ih =>
-      have hc : ContinuousOn (nsScalar^[m]) (spectrum ℝ A) :=
-        (continuous_nsScalar.iterate m).continuousOn
+      have hc : ContinuousOn (cubicSignStep^[m]) (spectrum ℝ A) :=
+        (continuous_cubicSignStep.iterate m).continuousOn
       have h3 : (3 : ℝ) • (1 : Matrix ι ι ℂ) = cfc (fun _ : ℝ => (3 : ℝ)) A := by
         simpa using (hA.cfc_affine 3 0).symm
-      have hc2 : ContinuousOn (fun x => nsScalar^[m] x * nsScalar^[m] x) (spectrum ℝ A) :=
+      have hc2 :
+          ContinuousOn (fun x => cubicSignStep^[m] x * cubicSignStep^[m] x) (spectrum ℝ A) :=
         hc.mul hc
       rw [newtonSchulzSign, Function.iterate_succ_apply', ← newtonSchulzSign, ih,
-        newtonSchulzStep, ← cfc_mul (f := nsScalar^[m]) (g := nsScalar^[m]) A hc hc,
-        h3, ← cfc_sub (f := fun _ => (3 : ℝ)) (g := fun x => nsScalar^[m] x * nsScalar^[m] x)
-          A continuousOn_const hc2,
-        ← cfc_mul (f := nsScalar^[m]) (g := fun x => 3 - nsScalar^[m] x * nsScalar^[m] x)
-          A hc (continuousOn_const.sub hc2),
+        newtonSchulzStep, ← cfc_mul (f := cubicSignStep^[m]) (g := cubicSignStep^[m]) A hc hc,
+        h3, ← cfc_sub (f := fun _ => (3 : ℝ))
+          (g := fun x => cubicSignStep^[m] x * cubicSignStep^[m] x) A continuousOn_const hc2,
+        ← cfc_mul (f := cubicSignStep^[m])
+          (g := fun x => 3 - cubicSignStep^[m] x * cubicSignStep^[m] x) A hc
+          (continuousOn_const.sub hc2),
         ← cfc_smul (R := ℝ) (2 : ℝ)⁻¹
-          (f := fun x => nsScalar^[m] x * (3 - nsScalar^[m] x * nsScalar^[m] x))
+          (f := fun x => cubicSignStep^[m] x * (3 - cubicSignStep^[m] x * cubicSignStep^[m] x))
           A (hc.mul (continuousOn_const.sub hc2))]
       refine cfc_congr fun x _ => ?_
-      simp [Function.iterate_succ_apply', nsScalar, sq]
+      simp only [Function.iterate_succ_apply', cubicSignStep]
+      ring
 
 /-- `newtonSchulzSign m A` is Hermitian whenever `A` is Hermitian. -/
 theorem isHermitian_newtonSchulzSign (m : ℕ) {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
@@ -244,27 +177,15 @@ theorem l2_opNorm_newtonSchulzSign_le_one (m : ℕ) {A : Matrix ι ι ℂ} (hA :
         cfc (fun _ : ℝ => (-1 : ℝ)) A by simpa using (hA.cfc_affine (-1) 0).symm,
       hA.cfc_le_cfc_iff]
     intro i
-    have hi : |hA.eigenvalues i| ≤ 1 := (IsHermitian.abs_eigenvalues_le_opNorm hA i).trans hAn
-    have hpos := nsScalar_iter_mem_Icc m (abs_nonneg (hA.eigenvalues i)) hi
-    rcases le_total 0 (hA.eigenvalues i) with h | h
-    · rw [abs_of_nonneg h] at hpos
-      linarith
-    · rw [show hA.eigenvalues i = -|hA.eigenvalues i| by rw [abs_of_nonpos h, neg_neg],
-        nsScalar_iter_neg]
-      linarith
+    exact (abs_le.mp (abs_cubicSignStep_iter_le_one m
+      ((IsHermitian.abs_eigenvalues_le_opNorm hA i).trans hAn))).1
   have hhi : newtonSchulzSign m A ≤ (1 : ℝ) • (1 : Matrix ι ι ℂ) := by
     rw [newtonSchulzSign_eq_cfc m hA, show (1 : ℝ) • (1 : Matrix ι ι ℂ) =
         cfc (fun _ : ℝ => (1 : ℝ)) A by simpa using (hA.cfc_affine 1 0).symm,
       hA.cfc_le_cfc_iff]
     intro i
-    have hi : |hA.eigenvalues i| ≤ 1 := (IsHermitian.abs_eigenvalues_le_opNorm hA i).trans hAn
-    have hpos := nsScalar_iter_mem_Icc m (abs_nonneg (hA.eigenvalues i)) hi
-    rcases le_total 0 (hA.eigenvalues i) with h | h
-    · rw [abs_of_nonneg h] at hpos
-      linarith
-    · rw [show hA.eigenvalues i = -|hA.eigenvalues i| by rw [abs_of_nonpos h, neg_neg],
-        nsScalar_iter_neg]
-      linarith
+    exact (abs_le.mp (abs_cubicSignStep_iter_le_one m
+      ((IsHermitian.abs_eigenvalues_le_opNorm hA i).trans hAn))).2
   rw [← neg_smul, hY.smul_one_le_iff_le_eigenvalues] at hlo
   rw [hY.le_smul_one_iff_eigenvalues_le] at hhi
   exact (IsHermitian.opNorm_toEuclideanCLM_le_iff hY zero_le_one).mpr fun i =>
@@ -279,27 +200,28 @@ theorem re_trace_newtonSchulzSign_mul_bounds {A : Matrix ι ι ℂ} (hA : A.IsHe
     A.traceNorm - ((Fintype.card ι : ℝ) * μ + κ * A.traceNorm) ≤
         (newtonSchulzSign m A * A).trace.re ∧
       (newtonSchulzSign m A * A).trace.re ≤ A.traceNorm := by
-  have hmul : newtonSchulzSign m A * A = cfc (fun x : ℝ => nsScalar^[m] x * x) A := by
+  have hmul : newtonSchulzSign m A * A = cfc (fun x : ℝ => cubicSignStep^[m] x * x) A := by
     rw [newtonSchulzSign_eq_cfc m hA]
     nth_rw 2 [← cfc_id' ℝ A]
-    exact (cfc_mul (f := nsScalar^[m]) (g := id) A
-      (continuous_nsScalar.iterate m).continuousOn continuousOn_id).symm
+    exact (cfc_mul (f := cubicSignStep^[m]) (g := id) A
+      (continuous_cubicSignStep.iterate m).continuousOn continuousOn_id).symm
   have htr : (newtonSchulzSign m A * A).trace.re =
-      ∑ i : ι, nsScalar^[m] (hA.eigenvalues i) * hA.eigenvalues i := by
+      ∑ i : ι, cubicSignStep^[m] (hA.eigenvalues i) * hA.eigenvalues i := by
     simpa only [hmul, RCLike.re_to_complex] using
-      hA.re_trace_cfc (fun x : ℝ => nsScalar^[m] x * x)
+      hA.re_trace_cfc (fun x : ℝ => cubicSignStep^[m] x * x)
   have hpt (i : ι) :
       |hA.eigenvalues i| - (μ + κ * |hA.eigenvalues i|) ≤
-        nsScalar^[m] (hA.eigenvalues i) * hA.eigenvalues i ∧
-      nsScalar^[m] (hA.eigenvalues i) * hA.eigenvalues i ≤ |hA.eigenvalues i| := by
+        cubicSignStep^[m] (hA.eigenvalues i) * hA.eigenvalues i ∧
+      cubicSignStep^[m] (hA.eigenvalues i) * hA.eigenvalues i ≤ |hA.eigenvalues i| := by
     set x := hA.eigenvalues i
     have hax : |x| ≤ 1 := (IsHermitian.abs_eigenvalues_le_opNorm hA i).trans hAn
-    have hpair : nsScalar^[m] x * x = nsScalar^[m] |x| * |x| := by
+    have hpair : cubicSignStep^[m] x * x = cubicSignStep^[m] |x| * |x| := by
       rcases le_total 0 x with hx | hx
       · rw [abs_of_nonneg hx]
-      · conv_lhs => rw [show x = -|x| by rw [abs_of_nonpos hx, neg_neg], nsScalar_iter_neg]
+      · conv_lhs =>
+          rw [show x = -|x| by rw [abs_of_nonpos hx, neg_neg], cubicSignStep_iter_neg]
         ring
-    have hbd := nsScalar_iter_mem_Icc m (abs_nonneg x) hax
+    have hbd := cubicSignStep_iter_mem_Icc m (abs_nonneg x) hax
     rw [hpair]
     refine ⟨?_, by nlinarith [abs_nonneg x]⟩
     by_cases hbig : μ ≤ |x|

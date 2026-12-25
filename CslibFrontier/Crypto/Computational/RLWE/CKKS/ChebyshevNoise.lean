@@ -514,17 +514,11 @@ private theorem witCheb_eval :
     chebSum witCoeffs (witInput ⟨0, by decide⟩) = -(3 / 4 : ℝ) ∧
     chebSum witCoeffs (witInput ⟨1, by decide⟩) = (1 / 4 : ℝ) ∧
     chebSum witCoeffs 0 = -(1 / 2 : ℝ) := by
-  have hT3 (u : ℝ) : (T ℝ (3 : ℤ)).eval u = 4 * u ^ 3 - 3 * u := by
-    have h := congrArg (Polynomial.eval u) (T_add_two (R := ℝ) 1)
-    rw [show (1 + 2 : ℤ) = 3 by norm_num, show (1 + 1 : ℤ) = 2 by norm_num] at h
-    simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X,
-      T_one, T_two, Polynomial.eval_pow, Polynomial.eval_one] at h
-    linarith
   have hsum (u : ℝ) : chebSum witCoeffs u = (1 / 2) * (2 * u ^ 2 - 1) +
       (1 / 2) * (4 * u ^ 3 - 3 * u) := by
     change ∑ i : Fin 4, witCoeffs i * (T ℝ (i.val : ℤ)).eval u = _
     simp only [Fin.sum_univ_four, witCoeffs, Fin.val_zero, Fin.val_one, Fin.val_two,
-      show (3 : Fin 4).val = 3 from rfl, Nat.cast_ofNat, T_two, hT3, Polynomial.eval_sub,
+      show (3 : Fin 4).val = 3 from rfl, Nat.cast_ofNat, T_two, eval_T_three, Polynomial.eval_sub,
       Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_pow, Polynomial.eval_X,
       Polynomial.eval_one]
     norm_num

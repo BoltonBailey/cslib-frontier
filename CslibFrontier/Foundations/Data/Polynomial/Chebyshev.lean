@@ -41,6 +41,8 @@ Properties of the Chebyshev polynomials `T_n` of the first kind (`Polynomial.Che
   `T_n(1 + μ) ≥ 1 + n² μ` for `μ ≥ 0`.
 * `Cslib.ForMathlib.Polynomial.Chebyshev.eval_T_mul_T`: product-to-sum identity
   `2 * T_m(x) * T_k(x) = T_{m + k}(x) + T_{m - k}(x)` over any commutative ring.
+* `Cslib.ForMathlib.Polynomial.Chebyshev.eval_T_three`: explicit cubic identity
+  `(T R 3).eval x = 4 * x ^ 3 - 3 * x` over any commutative ring.
 * `Cslib.ForMathlib.Polynomial.Chebyshev.chebSum_split`: exact splitting identity
   `chebSum c x = (Polynomial.Chebyshev.T R M).eval x * chebSum (chebQuot M c) x +
   chebSum (chebRem M c) x`.
@@ -78,6 +80,14 @@ theorem one_add_sq_mul_le_eval_T (n : ℕ) {μ : ℝ} (hμ : 0 ≤ μ) :
 theorem eval_T_mul_T {R : Type*} [CommRing R] (m k : ℤ) (x : R) :
     2 * (T R m).eval x * (T R k).eval x = (T R (m + k)).eval x + (T R (m - k)).eval x := by
   simpa only [eval_mul, eval_add, eval_ofNat] using congrArg (eval x) (T_mul_T (R := R) m k)
+
+/-- Explicit evaluation formula for the third Chebyshev polynomial of the first kind:
+`T_3(x) = 4 * x ^ 3 - 3 * x`. -/
+theorem eval_T_three {R : Type*} [CommRing R] (x : R) :
+    (T R 3).eval x = 4 * x ^ 3 - 3 * x := by
+  rw [show (3 : ℤ) = 1 + 2 from rfl, T_add_two, show (1 + 1 : ℤ) = 2 from rfl, T_two]
+  simp only [T_one, eval_sub, eval_mul, eval_X, eval_pow, eval_ofNat, eval_one]
+  ring
 
 /-- Quotient Chebyshev coefficient vector of length `M` for splitting `c : Fin (2 * M) → R` at
 `T_M`. -/
