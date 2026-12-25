@@ -1194,7 +1194,7 @@ private meta partial def pptFastSolve (goal : MVarId) (ranRootFunProp : IO.Ref B
         let baseState ← saveState
         for (cert, _) in simpleCerts do
           let some info := env.find? cert | continue
-          if ← Cslib.Tactic.PolyTime.typeHasRawPremise info.type then continue
+          if ← Cslib.Tactic.Realize.PPTCommon.typeHasRawPremise info.type then continue
           baseState.restore
           if ← tryApplyRuleFast goal cert (·.allM (solveSubgoal false)) then
             solvedCount := solvedCount + 1

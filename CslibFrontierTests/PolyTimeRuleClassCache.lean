@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Tactic.PPT
-import all CslibFrontier.Tactic.PolyTime
+meta import CslibFrontier.Tactic.PolyTime.PlainBoundary
 
 /-! # Shared classification and filtered-table caching for plain search
 
@@ -20,7 +20,7 @@ environment changes, that the per-call cost stays below its old floor, and that 
 name the subterm they could not certify.
 -/
 
-open Lean Meta Elab Tactic Turing.MultiTapeTM Cslib.Tactic.PolyTime
+open Lean Meta Elab Tactic Turing.MultiTapeTM Cslib.Tactic.PolyTime Cslib.Tactic.Realize
 
 namespace CslibFrontierTests.PolyTimeRuleClassCache
 
@@ -42,12 +42,12 @@ private meta def checkClassifications (expectShared : Bool) : TacticM Unit :=
       throwError "the invocation memo classified an imported rule"
     let cache ← shared.get
     if cache.premises.isEmpty then throwError "no imported rule has been classified"
-    let rawModules := (rawImportClosureExt.getState env).get
+    let rawModules := (PPTCommon.rawImportClosureExt.getState env).get
     for (name, cached) in cache.premises.toList do
       let some info := env.find? name | throwError "unknown rule {name}"
       let some i := env.getModuleIdxFor? name | throwError "{name} is not imported"
       let fresh ← if rawModules.getD env.header.moduleNames[i.toNat]! true then
-        typeHasRawPremise info.type else pure false
+        PPTCommon.typeHasRawPremise info.type else pure false
       unless fresh == cached do throwError "stale classification of {name}"
 
 elab (name := expectSharedClassifications) "expect_shared_classifications" : tactic =>

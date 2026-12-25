@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 /-!
@@ -28,7 +27,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Tactic.RealizePPT
 
-open Cslib Cslib.Probability Turing.MultiTapeTM
+open Cslib Cslib.Encoding Cslib.Probability Turing.MultiTapeTM
 
 /-- Product match flattening, `Option` match elimination, `bitsToList` zip, and bottom-up finite
 subterm factoring in one `realize_ppt` call. -/
@@ -398,6 +397,134 @@ example (sample : ProbComp Bool) (hs : IsPPTOn encUnit encBool (fun _ => sample)
       let b ← sample
       let w ← choose p.1 ()
       return (b, w)) := by
+  realize_ppt
+
+/-- Structure with `enc_structure` for testing unfolded encoding hints over binary arithmetic. -/
+private structure MiniWordSig where
+  tag : List Bool
+  residue : ℕ
+
+private enc_structure encMiniWordSig : MiniWordSig where
+  tag : encBits,
+  residue : encNat
+
+private def callOrd (ord : List Bool → ℕ) (w : List Bool) : ℕ :=
+  ord w
+
+private def buildMiniWordSig (ord : List Bool → ℕ) (p : List Bool × ℕ) : List Bool :=
+  let q := callOrd ord p.1
+  encMiniWordSig ⟨p.1, (q + 1 - p.2 % q) % q⟩
+
+/-- Unfolding an `enc_structure` encoding in `[hints]` preserves `@[fun_prop]` constructor lowering
+alongside shared binary `let` bindings and binary modular arithmetic. -/
+example (ord : List Bool → ℕ) (hord : ComputableInPolyTime (callOrd ord) encBits encNat) :
+    ComputableInPolyTime (buildMiniWordSig ord) (encProd encBits encNat) encBits := by
+  realize_ppt [buildMiniWordSig, encMiniWordSig]
+
+-- Speculative `encUnary` probes on a shared binary `let` binding must not pollute `first failing
+-- subgoal` when a later subgoal genuinely fails.
+/--
+error: realize_ppt: cannot certify
+  ComputableInPolyTime (fun w => (callOrd ord w + bad w) % callOrd ord w) encBits encNat
+first failing subgoal:
+ComputableInPolyTime bad encBits encNat
+-/
+#guard_msgs in
+example (ord : List Bool → ℕ) (hord : ComputableInPolyTime (callOrd ord) encBits encNat)
+    (bad : List Bool → ℕ) :
+    ComputableInPolyTime
+      (fun w : List Bool =>
+        let q := callOrd ord w
+        (q + bad w) % q)
+      encBits encNat := by
+  realize_ppt
+
+/-- Semireducible width alias for testing parameterized core, `enc_structure`, and `encSigma`
+encoding unification. -/
+private def keyLen : ℕ := 128
+
+private def zeroKey128 (_ : List Bool) : BitString 128 :=
+  fun _ => false
+
+-- (i) Parameterized core encoding `encBitString` unifies across a semireducible width alias in
+-- both local certificates and `@[fun_prop]` theorems without unfolding `encBitString`.
+section EncBitStringAlias
+
+@[local fun_prop]
+private theorem computableInPolyTime_zeroKey128 {α : Type} {encIn : α ↪ List Bool}
+    {f : α → List Bool} (_hf : ComputableInPolyTime f encIn encBits) :
+    ComputableInPolyTime (fun x => zeroKey128 (f x)) encIn (encBitString 128) :=
+  ComputableInPolyTime.const _
+
+example :
+    ComputableInPolyTime (fun p : List Bool × Bool => zeroKey128 p.1)
+      (encProd encBits encBool) (encBitString 128) := by
+  fun_prop
+
+example (deriveKey : List Bool → BitString 128)
+    (hderive : ComputableInPolyTime deriveKey encBits (encBitString 128)) :
+    ComputableInPolyTime
+      (fun p : List Bool × Bool => if p.2 then deriveKey p.1 else zeroKey128 p.1)
+      (encProd encBits encBool) (encBitString keyLen) := by
+  realize_ppt
+
+example (deriveKey : List Bool → BitString keyLen)
+    (hderive : ComputableInPolyTime deriveKey encBits (encBitString keyLen)) :
+    ComputableInPolyTime (fun p : List Bool × Bool => deriveKey p.1)
+      (encProd encBits encBool) (encBitString 128) := by
+  realize_ppt
+
+end EncBitStringAlias
+
+/-- (ii) Parameterized `enc_structure` definitions unify across semireducible value and encoding
+argument aliases while keeping the `enc_structure` definitions folded. -/
+private structure FixedSlot (n : ℕ) where
+  bits : BitString n
+  tag : Bool
+
+private enc_structure encFixedSlot (n : ℕ) : FixedSlot n where
+  bits : (encBitString n),
+  tag : encBool
+
+example (mkSlot : List Bool → FixedSlot 128)
+    (hmk : ComputableInPolyTime mkSlot encBits (encFixedSlot 128)) :
+    ComputableInPolyTime
+      (fun p : List Bool × Bool =>
+        let s := mkSlot p.1
+        FixedSlot.mk (n := keyLen) s.bits (s.tag && p.2))
+      (encProd encBits encBool) (encFixedSlot keyLen) := by
+  realize_ppt
+
+private structure ParametricBox (α : Type) where
+  val : α
+  ok : Bool
+
+private enc_structure encParametricBox (α : Type) (eVal : α ↪ List Bool) : ParametricBox α where
+  val : eVal,
+  ok : encBool
+
+private def slotEncAlias : FixedSlot 128 ↪ List Bool := encFixedSlot 128
+
+example (mkBox : List Bool → ParametricBox (FixedSlot 128))
+    (hmk : ComputableInPolyTime mkBox encBits (encParametricBox (FixedSlot 128) slotEncAlias)) :
+    ComputableInPolyTime
+      (fun p : List Bool × Bool =>
+        let b := mkBox p.1
+        ⟨b.val, b.ok && p.2⟩)
+      (encProd encBits encBool) (encParametricBox (FixedSlot 128) (encFixedSlot 128)) := by
+  realize_ppt
+
+/-- (iii) `encSigma` unifies across a semireducible alias inside its dependent fiber-encoding
+lambda without exposing loose bound variables to `whnfR`. -/
+private def fiberKeyLen (b : Bool) : ℕ :=
+  if b then keyLen else 128
+
+example (packSigma : List Bool → Σ b : Bool, BitString (if b then 128 else 128))
+    (hpack : ComputableInPolyTime packSigma encBits
+      (encSigma encBool (fun b => encBitString (if b then 128 else 128)))) :
+    ComputableInPolyTime (fun p : List Bool × Bool => packSigma p.1)
+      (encProd encBits encBool)
+      (encSigma encBool (fun b => encBitString (fiberKeyLen b))) := by
   realize_ppt
 
 end CslibFrontierTests.Tactic.RealizePPT
