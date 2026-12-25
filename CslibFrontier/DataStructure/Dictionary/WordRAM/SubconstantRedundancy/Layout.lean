@@ -71,8 +71,9 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
 * `seedBaseOffOf_add_levelSeedSliceBits_le`, `seedBaseOffOf_add_nodeHashSeedBits_le`: primary and
   alternate level and per-node hash-seed slice containment within `altSeedRegionOffOf` and
   `waitRegionOffOf`.
-* `canonical_streamBase_add_eq`: identity relating `(canonicalTreeLayout h w base).mm.streamBase`
-  plus `packedWords (layoutTotalBits h) 1 w` to `base + totalSpaceWords h w`.
+* `canonical_streamBase_add_eq`, `canonical_forest_frontier`: identity relating
+  `(canonicalTreeLayout h w base).mm.streamBase` plus `packedWords (layoutTotalBits h) 1 w` to
+  `base + totalSpaceWords h w`, and the induced pre-forest bitstream frontier bound.
 
 ## Implementation notes
 
@@ -1202,6 +1203,16 @@ theorem canonical_streamBase_add_eq {U V n R p_min q_min p_max q_max w base : �
       base + totalSpaceWords h w := by
   dsimp only [canonicalTreeLayout, canonicalMinimapEnv, totalSpaceWords]
   omega
+
+/-- A frontier covering the full canonical layout `base + totalSpaceWords h w` also covers the
+pre-forest bitstream prefix `streamBase + packedWords (forestBitOffOf P) 1 w`. -/
+theorem canonical_forest_frontier {U V n R p_min q_min p_max q_max w base : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
+    (hfr : base + totalSpaceWords h w ≤ s.frontier) :
+    (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier :=
+  (Nat.add_le_add_left (packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl) _).trans
+    ((canonical_streamBase_add_eq h).trans_le hfr)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 

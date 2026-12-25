@@ -343,14 +343,6 @@ theorem realizes_collWalkGen :
 
 /-! ## Section 3: Staged-Path Invariant and `insWritePathPair_spec` -/
 
-private theorem canonical_forest_frontier {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
-    (hfr : base + totalSpaceWords h w ≤ s.frontier) :
-    (canonicalTreeLayout h w base).mm.streamBase +
-      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier :=
-  (Nat.add_le_add_left (packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl) _).trans
-    ((canonical_streamBase_add_eq h).trans_le hfr)
-
 /-- Staged `(nodeAt j x, idAt j x)` invariant in `workPathOffOf P` across levels `1 ≤ j ≤ m`:
 each level `j` stores `nodeAt j x` in `workPathBitOff` field `0` and `idAt j x` in field `1`. -/
 @[expose] def InsPathOk {U V n R p_min q_min p_max q_max : ℕ}
