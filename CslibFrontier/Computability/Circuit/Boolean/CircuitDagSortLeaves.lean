@@ -181,6 +181,24 @@ private theorem countSortLeaves_zero (children : ℕ → Option (ℕ × ℕ)) (w
     | some p =>
       simpa only [Nat.zero_le, ↓reduceIte] using countSortLeaves_zero children w (d + 1) p.1
 
+/-- A leaf count of depth `d` is at most `2 ^ (d - 1)` at every cut. -/
+theorem countSortLeaves_le (children : ℕ → Option (ℕ × ℕ)) (weight : ℕ → ℕ) :
+    ∀ d node cut, countSortLeaves children weight d node cut ≤ 2 ^ (d - 1)
+  | 0, _, _ => Nat.zero_le _
+  | 1, _, _ => by unfold countSortLeaves; split_ifs <;> simp
+  | d + 2, node, cut => by
+    have hl := countSortLeaves_le children weight (d + 1)
+    have hpow : 2 ^ (d + 2 - 1) = 2 ^ d + 2 ^ d := by
+      rw [show d + 2 - 1 = d + 1 by omega, pow_succ, mul_two]
+    rw [hpow]
+    unfold countSortLeaves
+    rcases children node with _ | ⟨l, r⟩
+    · exact Nat.zero_le _
+    have := hl l cut
+    have := hl r (cut - weight l)
+    simp only [Nat.add_sub_cancel] at *
+    split_ifs <;> omega
+
 private theorem LeafCountSpec.one {children : ℕ → Option (ℕ × ℕ)} {w : ℕ → ℕ} {node : ℕ}
     (h : 1 ≤ w node) : LeafCountSpec 1 (w node) (countSortLeaves children w 1 node) :=
   ⟨h, fun _ _ => by unfold countSortLeaves; split_ifs <;> omega,

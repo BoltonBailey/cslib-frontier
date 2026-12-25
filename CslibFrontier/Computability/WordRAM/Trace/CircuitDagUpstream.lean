@@ -45,6 +45,8 @@ describes. They identify those wires with `circuitWire` through `Dag.consumerWir
   code is that of `C` and with the search run on `D.allGates`, a `some` answer agrees with
   `PairSweep.upstream` or `PairSweep.pairWords` on `circuitConsumerMemory C`; for
   `Dag.upstreamWith_eq` the cutoff `k` must be at most `L.count`.
+* `Dag.upstreamWith_fst_eq`: on such a `Dag`, when the search does not answer `unknown`,
+  `Dag.upstreamWith` is the port that `listPrevIdx?` picks among the consumer wires of node `i`.
 * `Dag.pairWordsWith_isSome`: on a `Dag` whose children precede their parents, with a valid cache,
   `Dag.pairWordsWith` answers `some` at every consumer `k < D.consumerCount i` whose wire gets an
   upstream port. By `Dag.upstreamWith_isSome_iff`, that port exists when `Dag.prevConsumerWith`
@@ -135,6 +137,28 @@ theorem upstreamWith_isSome_iff {D : Dag WireExpr SubstExpr F} {K : DagCache} {A
   dsimp only
   cases (D.prevConsumerWith K AG budget rem i w k).1 <;> simp
 
+/-- On a `Dag` whose children precede their parents and whose wires are bounded, with a valid cache,
+`Dag.upstreamWith` answers, when the search does not return `unknown`, with the junction port of the
+last consumer of `w` before `k` among the argument wires and outputs of node `i`, or with the wire's
+own port if there is none. -/
+theorem upstreamWith_fst_eq {D : Dag WireExpr SubstExpr F}
+    (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
+    {budget rem i wireCount w k : ℕ}
+    (h : (D.prevConsumerWith K D.allGates budget rem i w k).1 ≠ .unknown) :
+    (D.upstreamWith K D.allGates budget rem i wireCount w k).1 =
+      some (match listPrevIdx? (argWires (D.code i) ++ (D.code i).2) (· == w) k with
+        | some j => 3 * (wireCount + j) + 2
+        | none => 3 * w + 2) := by
+  have hsound := prevConsumerWith_sound hD hB hK budget rem i w k
+  unfold upstreamWith
+  dsimp only
+  cases hr : (D.prevConsumerWith K D.allGates budget rem i w k).1 with
+  | unknown => exact absurd hr h
+  | hit _ | miss =>
+    rw [hr] at hsound
+    simp only [PrevResult.Sound] at hsound
+    rw [hsound]
+
 /-- Soundness of `Dag.upstreamWith`: for consumers `k ≤ L.count` of a node whose code is that of
 `C`, an answer `some u` equals `PairSweep.upstream` on `circuitConsumerMemory C`. -/
 theorem upstreamWith_eq {D : Dag WireExpr SubstExpr F}
@@ -152,17 +176,9 @@ theorem upstreamWith_eq {D : Dag WireExpr SubstExpr F}
       (consumerWire_eq_circuitWire hD hC ⟨j, hcount ▸ hj⟩ : D.consumerWire i j = _),
       circuitConsumerMemory_wire C L _ rest ⟨j, hj⟩]
     rfl
-  have hsound := prevConsumerWith_sound hD hB hK budget rem i w k
   rw [upstream_eq_listPrevIdx? hl w k hk]
-  unfold upstreamWith at hu
-  dsimp only at hu
-  cases hr : (D.prevConsumerWith K D.allGates budget rem i w k).1 with
-  | unknown => rw [hr] at hu; cases hu
-  | hit _ | miss =>
-    rw [hr] at hu hsound
-    simp only [PrevResult.Sound] at hsound
-    rw [hsound]
-    exact (Option.some.inj hu).symm
+  rw [upstreamWith_fst_eq hD hB hK (upstreamWith_isSome_iff.1 (by rw [hu]; rfl))] at hu
+  exact (Option.some.inj hu).symm
 
 /-- Soundness of `Dag.terminalPortWith`: at a node whose code is that of `C`, an answer `some u`
 equals `PairSweep.upstream` on `circuitConsumerMemory C` after all `L.count` consumers. -/
