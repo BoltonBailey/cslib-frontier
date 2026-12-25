@@ -382,17 +382,17 @@ example : deadWiring.program.depth = 2 ∧ deadWiring.depth = 0 := by decide +ke
 example (ciphertext : List Bool) : FixedKey.evaluate decryptionCircuits 0 artifact.1
     ⟨1, deadWiring⟩ [ciphertext] = pure ciphertext := by
   have hcompile : compile 1 deadWiring.code = ([], [0]) := by decide +kernel
-  simp [FixedKey.evaluate, FixedKey.evaluateCircuit, Scheme.evaluateCircuit,
+  simp [FixedKey.evaluate, FixedKey.evaluateCircuit, artifact, Scheme.evaluateCircuit,
     hcompile, Scheme.evaluateLayers]
 
 -- Every finite circuit is permitted; there is no hidden depth bound in this client.
 example :
     (FixedKey.scheme decryptionCircuits).permitted 0 ⟨2, disjunction⟩ := trivial
 
--- Decryption uses the same circuit and representation, even for its total malformed-input path.
+-- Decryption reuses the same circuit on well-sized words and rejects malformed widths.
 example : (FixedKey.decryptionCircuits decryptionCircuits).circuit 0 = xorCircuit := rfl
 example : FixedKey.decrypt decryptionCircuits 0 [] [] = false := by decide +kernel
-example : FixedKey.decrypt decryptionCircuits 0 [true] [] = true := by decide +kernel
+example : FixedKey.decrypt decryptionCircuits 0 [true] [] = false := by decide +kernel
 
 end CslibFrontierTests.HomomorphicFixedKey
 

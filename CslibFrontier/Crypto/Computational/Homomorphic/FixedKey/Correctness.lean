@@ -54,11 +54,13 @@ open Circuits Circuits.Boolean
 variable {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
   (D : DecryptionCircuits E secretWidth ciphertextWidth)
 
-/-- Executing the decryption circuit agrees with base decryption on every well-sized word. -/
+/-- Executing the width-checked decryption algorithm agrees with base decryption on every
+well-sized word. -/
 theorem decrypt_eq (n : ℕ) (sk ciphertext : List Bool)
     (hsk : sk.length = secretWidth n) (hc : ciphertext.length = ciphertextWidth n) :
-    decrypt D n sk ciphertext = E.decrypt n sk ciphertext :=
-  D.correct n sk ciphertext hsk hc
+    decrypt D n sk ciphertext = E.decrypt n sk ciphertext := by
+  simp only [decrypt, hsk, hc, beq_self_eq_true, Bool.true_and]
+  exact D.correct n sk ciphertext hsk hc
 
 /-- On the unchanged secret and ciphertext representation, both schemes have the same
 well-sized encrypted-wire relation. No freshness hypothesis is needed. -/
@@ -108,7 +110,7 @@ theorem encrypt_spec (hE : E.Correct) (hwidth : E.FixedWidth secretWidth ciphert
     ciphertext.length = ciphertextWidth n ∧ (scheme D).decrypt n keys.2 ciphertext = bit := by
   obtain ⟨base, encryptedKey, hbase, _, rfl⟩ := (mem_support_keyGen_iff E n keys).1 hkeys
   change ciphertext ∈ (ProbComp.eval (encrypt E n (encPublicKey _) bit)).support at hc
-  simp only [encrypt, publicKeyDecoder_decode_enc] at hc
+  simp only [encrypt_encPublicKey] at hc
   have hlength := hwidth.encrypt_length n base hbase bit ciphertext hc
   refine ⟨hlength, ?_⟩
   change decrypt D n base.2 ciphertext = bit
@@ -140,10 +142,11 @@ theorem evaluate_spec (hE : E.Correct) (hwidth : E.FixedWidth secretWidth cipher
         c.2.eval interpretation (BitString.ofList c.1 bits) 0 := by
   obtain ⟨base, encryptedKey, hbase, hlink, rfl⟩ := (mem_support_keyGen_iff E n keys).1 hkeys
   have hsk := hwidth.secret_length n base hbase
+  have hin_len : inputs.length = c.1 := hinputs.length_eq.symm.trans hbits
   change ciphertext ∈ (ProbComp.eval (evaluate D n (encPublicKey _) c inputs)).support at hc
-  rw [evaluate, ProbComp.eval_map, PMF.mem_support_map_iff] at hc
+  rw [evaluate_encPublicKey_of_length_eq D n base.1 encryptedKey c hin_len,
+    ProbComp.eval_map, PMF.mem_support_map_iff] at hc
   obtain ⟨row, hrow, rfl⟩ := hc
-  simp only [publicKeyDecoder_decode_enc] at hrow
   have hout := (encryptedWires_evaluateCircuit D hE hwidth hD n base hbase encryptedKey hlink c.2
     (BitString.ofList c.1 bits) inputs
     (by simpa only [BitString.ofFn_ofList hbits] using
@@ -221,9 +224,9 @@ theorem fixedWidth (hE : E.Correct) (hwidth : E.FixedWidth secretWidth ciphertex
     (evaluate_spec D hE hwidth hD n keys hkeys c bits inputs hbits
       (freshInputs_encryptedWires D hE hwidth hkeys hinputs) ciphertext hc).1
 
-/-- The constructed scheme executes the same decryption circuit, including on malformed data. -/
+/-- The constructed scheme reuses the same decryption circuit on words of the declared widths. -/
 def decryptionCircuits : DecryptionCircuits (scheme D) secretWidth ciphertextWidth where
   circuit := D.circuit
-  correct _ _ _ _ _ := rfl
+  correct n sk c hsk hc := by simp [scheme, decrypt, hsk, hc]
 
 end Cslib.Crypto.Homomorphic.FixedKey

@@ -62,8 +62,8 @@ theorem eval_game_keyGen (E : Scheme) (adversary : Encryption.Adversary) (bit : 
     ProbComp.eval (Encryption.game (keyGen E) (encrypt E) adversary bit n) =
       ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
         publicKeyGame E adversary bit n) := by
-  simp only [pmf_norm, Encryption.game, Encryption.gameOn, keyGen, encrypt, publicKeyGame,
-    Encryption.circularPublicKey, Scheme.encryptBits, ↓reduceIte, publicKeyDecoder_decode_enc]
+  simp only [pmf_norm, Encryption.game, Encryption.gameOn, keyGen, encrypt_encPublicKey,
+    publicKeyGame, Encryption.circularPublicKey, Scheme.encryptBits, ↓reduceIte]
 
 /-- The circular premise applies to the exact serialized public artifact of the construction. -/
 theorem publicKey_indistinguishable_zero {E : Scheme}

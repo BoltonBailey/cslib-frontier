@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.Evaluation.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Computability.Circuit.Boolean.DepthTime.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -20,18 +21,26 @@ import CslibFrontier.Tactic.RealizePPT
 The actual sampler encrypts one secret key under its own public key. Evaluation repeats that
 public artifact across the compiled circuit layers; the key sampler takes no circuit or depth
 parameter. The certificates charge the complete keys, encrypted secret, circuit code, ciphertext
-inputs and outputs. Total decoding and evaluation also cover malformed artifacts and raw codes.
+inputs and outputs, including canonical public-key framing checks in `encrypt` and `evaluate` and
+exact width checks in `decrypt`.
 
-The only runtime premises concern the base algorithms and a uniform generator for the actual
-decryption circuits. Correctness, bootstrappability, circular security and valid input widths
-are not used to supply a runtime bound. Both unchanged widths and the decryption-circuit size
-are polynomially bounded as a consequence of the generator certificate.
+Both unchanged widths and the decryption-circuit size are polynomially bounded as a consequence of
+the circuit-generator certificate. Width-checked decryption uses a unary polynomial-time
+certificate for `secretWidth` (driving `ciphertextWidth` by subtracting from the emitted circuit
+arity), which `computableInPolyTime_secretWidth` derives automatically whenever `E.keyGen` is
+uniform strict PPT with fixed supported secret length.
 
 ## Main results
 
+* `Cslib.Crypto.Homomorphic.FixedKey.computableInPolyTime_validPublicKey`: validate canonical
+  public-artifact framing in polynomial time.
 * `Cslib.Crypto.Homomorphic.FixedKey.isPPTOn_keyGen`: generate the fixed public artifact.
-* `Cslib.Crypto.Homomorphic.FixedKey.isPPTOn_encrypt`: encrypt after total artifact decoding.
-* `Cslib.Crypto.Homomorphic.FixedKey.computableInPolyTime_decrypt`: execute decryption.
+* `Cslib.Crypto.Homomorphic.FixedKey.isPPTOn_encrypt`: encrypt after canonical framing check.
+* `Cslib.Crypto.Homomorphic.FixedKey.computableInPolyTime_secretWidth`,
+  `Cslib.Crypto.Homomorphic.FixedKey.computableInPolyTime_ciphertextWidth`: unary polynomial-time
+  computability of both unchanged widths.
+* `Cslib.Crypto.Homomorphic.FixedKey.computableInPolyTime_decrypt`: execute width-checked
+  decryption in polynomial time.
 * `Cslib.Crypto.Homomorphic.FixedKey.isPPTOn_evaluate`: evaluate the complete circuit uniformly.
 * `Cslib.Crypto.Homomorphic.FixedKey.polynomiallyBounded_widths`: bound both unchanged widths.
 * `Cslib.Crypto.Homomorphic.FixedKey.polynomiallyBounded_decryptionSize`: bound circuit size.
@@ -54,6 +63,15 @@ variable {α : Type} {input : α ↪ List Bool} {E : Scheme}
     (fun p => E.encrypt p.1 p.2.1 p.2.2))
   {n : α → ℕ} {pk sk ciphertext : α → List Bool}
 
+/-- Canonical public-artifact framing validation is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_validPublicKey
+    (hpk : ComputableInPolyTime pk input encBits) :
+    ComputableInPolyTime (fun a => validPublicKey (pk a)) input encBool := by
+  have hreenc : ComputableInPolyTime (fun w : List Bool => encPublicKey (publicKeyDecoder.decode w))
+      encBits encBits := publicKeyDecoder.computableInPolyTime.encoding_comp
+  realize_ppt [validPublicKey]
+
 include hkeyGen hencrypt in
 /-- Generate one base key, encrypt its entire secret under that key, and serialize the artifact.
 The key generator has no circuit-size or depth parameter. -/
@@ -64,7 +82,7 @@ theorem isPPTOn_keyGen
   realize_ppt [keyGen, encPublicKey, Encryption.encCircularPublicKey]
 
 include hencrypt in
-/-- Decode any public word and encrypt under the decoded base public key. -/
+/-- Check canonical public-key framing and encrypt under the decoded base public key. -/
 @[fun_prop]
 theorem isPPTOn_encrypt {bit : α → Bool}
     (hn : ComputableInPolyTime n input encUnary)
@@ -79,17 +97,51 @@ variable {secretWidth ciphertextWidth : ℕ → ℕ}
     (fun n => (⟨_, D.circuit n⟩ : Σ m, Circuit Boolean.signature m 1))
     encUnary (Boolean.encCircuit 1))
 
+include hkeyGen in
+/-- When `E.keyGen` is uniform strict PPT and every supported secret key at parameter `n` has
+length `secretWidth n`, `secretWidth` is computable in polynomial time in unary by evaluating the
+total seeded key generator on the empty coin tape. -/
+theorem computableInPolyTime_secretWidth
+    (hsecret_len : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support →
+      keys.2.length = secretWidth n) :
+    ComputableInPolyTime secretWidth encUnary encUnary := by
+  obtain ⟨_, _, evalKey, heval, hmem, _⟩ := hkeyGen.exists_total_seeded_evaluator
+  have hsample : ComputableInPolyTime (fun m : ℕ => (evalKey m []).2.length)
+      encUnary encUnary := by
+    have hzero : ComputableInPolyTime (fun m : ℕ => evalKey m [])
+        encUnary (encProd encBits encBits) :=
+      heval.comp (ComputableInPolyTime.id'.prod (ComputableInPolyTime.const []))
+    realize_ppt
+  exact (funext fun m => hsecret_len m (evalKey m []) (hmem m [])) ▸ hsample
+
 include hD in
-/-- Execute the generated decryption circuit on every encoded secret and ciphertext, with
-the circuit evaluator's total padding and truncation conventions. -/
+/-- Given a uniform decryption-circuit generator and a polynomial-time unary secret width, the
+ciphertext width is computable in polynomial time in unary. -/
+@[fun_prop]
+theorem computableInPolyTime_ciphertextWidth
+    (hsecret : ComputableInPolyTime secretWidth encUnary encUnary) :
+    ComputableInPolyTime ciphertextWidth encUnary encUnary := by
+  have hsum : ComputableInPolyTime (fun m => secretWidth m + ciphertextWidth m)
+      encUnary encUnary := (Boolean.computableInPolyTime_arity_code 1).fst'.comp hD
+  have hsub : ComputableInPolyTime
+      (fun m => (secretWidth m + ciphertextWidth m) - secretWidth m)
+      encUnary encUnary := by realize_ppt
+  simpa only [Nat.add_sub_cancel_left] using hsub
+
+include hD in
+/-- Validate exact secret and ciphertext widths and execute the generated decryption circuit in
+polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_decrypt
+    (hsecret : ComputableInPolyTime secretWidth encUnary encUnary)
     (hn : ComputableInPolyTime n input encUnary)
     (hsk : ComputableInPolyTime sk input encBits)
     (hc : ComputableInPolyTime ciphertext input encBits) :
     ComputableInPolyTime (fun a => decrypt D (n a) (sk a) (ciphertext a))
-      input encBool :=
-  Boolean.computableInPolyTime_evalCircuit (hD.comp hn) (hsk.bitsAppend hc)
+      input encBool := by
+  have hciph := computableInPolyTime_ciphertextWidth D hD hsecret
+  have heval := Boolean.computableInPolyTime_evalCircuit (hD.comp hn) (hsk.bitsAppend hc)
+  realize_ppt [decrypt]
 
 variable (hevaluate : IsPPTOn
     (encProd encUnary (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))
@@ -115,7 +167,8 @@ theorem isPPTOn_evaluateCircuit {inputCount : α → ℕ}
 
 include hencrypt hevaluate hD in
 /-- One uniform native certificate evaluates all finite circuits under the same public artifact.
-It charges the complete encoded circuit and inputs without any correctness or width premise. -/
+It charges canonical public-key framing validation, the complete encoded circuit, and inputs
+without any correctness or width premise. -/
 @[fun_prop]
 theorem isPPTOn_evaluate {c : α → Σ m, Circuit Boolean.signature m 1}
     {inputs : α → List (List Bool)}
@@ -167,11 +220,12 @@ theorem isPPTOn_scheme_encrypt :
 include hD in
 /-- The constructed scheme's actual decryption algorithm is total polynomial time. -/
 @[fun_prop]
-theorem computableInPolyTime_scheme_decrypt :
+theorem computableInPolyTime_scheme_decrypt
+    (hsecret : ComputableInPolyTime secretWidth encUnary encUnary) :
     ComputableInPolyTime
       (fun ((n, sk, c) : ℕ × List Bool × List Bool) => (scheme D).decrypt n sk c)
       (encProd encUnary (encProd encBits encBits)) encBool := by
-  apply computableInPolyTime_decrypt D hD <;> fun_prop
+  apply computableInPolyTime_decrypt D hD hsecret <;> fun_prop
 
 include hencrypt hevaluate hD in
 /-- The constructed scheme's actual evaluator is strict PPT uniformly in the full circuit. -/
