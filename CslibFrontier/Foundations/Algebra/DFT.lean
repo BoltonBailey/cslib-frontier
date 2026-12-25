@@ -37,6 +37,8 @@ fast integer multiplication.
 * `Cslib.dft_dft_neg`, `Cslib.dft_dft_comp_neg`: the left and right inversion formulas
   `dft ω (dft ω a) (-j) = n * a j` and `dft ω (fun i => dft ω a (-i)) j = n * a j` for a principal
   `n`-th root of unity `ω`.
+* `Cslib.sum_even_add_sum_odd`: splitting a sum over `Fin (2 * m)` into its even- and odd-indexed
+  halves.
 * `Cslib.dft_eq_add_of_lt`, `Cslib.dft_eq_sub_of_le`: the Cooley–Tukey splitting of a transform
   of even length `2 m` into two transforms of length `m` with respect to `ω ^ 2`, under
   `ω ^ m = -1` for the upper half ([CooleyTukey1965]; [CLRS2009], Section 30.2).
@@ -138,7 +140,7 @@ theorem dft_dft_comp_neg {n : ℕ} [NeZero n] {ω : R} (hω : IsPrincipalRoot ω
   rw [hsum, dft_dft_neg hω]
 
 /-- Splitting a sum over `Fin (2 * m)` into its even- and odd-indexed halves. -/
-private theorem sum_even_add_sum_odd {M : Type*} [AddCommMonoid M] {n m : ℕ} (hn : n = 2 * m)
+theorem sum_even_add_sum_odd {M : Type*} [AddCommMonoid M] {n m : ℕ} (hn : n = 2 * m)
     (f : Fin n → M) :
     ∑ i, f i = ∑ i : Fin m, f ⟨2 * i, by omega⟩ + ∑ i : Fin m, f ⟨2 * i + 1, by omega⟩ := by
   subst hn
