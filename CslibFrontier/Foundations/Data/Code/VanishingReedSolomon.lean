@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.ReedSolomon
+public import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonCode
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
@@ -49,24 +49,17 @@ open Polynomial
 variable {F ι : Type*} [Field F]
 
 /-- The image of the Reed–Solomon code under coordinatewise multiplication by the
-nodal polynomial evaluated at `α`. The degree bound `k` is exclusive. -/
+nodal polynomial evaluated at `α`: the generalized Reed–Solomon code with these column
+multipliers. The degree bound `k` is exclusive. -/
 noncomputable def vanishingReedSolomon (α : ι → F) (H : Finset F) (k : ℕ) :
     Submodule F (ι → F) :=
-  (reedSolomon α (k - H.card)).map
-    (LinearMap.pi fun i => (Lagrange.nodal H id).eval (α i) • LinearMap.proj i)
+  generalizedReedSolomon α (fun i => (Lagrange.nodal H id).eval (α i)) (k - H.card)
 
 /-- A vanishing codeword is the coordinatewise nodal product of a Reed–Solomon quotient word. -/
 theorem mem_vanishingReedSolomon_iff_quotient {α : ι → F} {H : Finset F} {k : ℕ} {w : ι → F} :
     w ∈ vanishingReedSolomon α H k ↔
       ∃ v ∈ reedSolomon α (k - H.card), (fun i => (Lagrange.nodal H id).eval (α i) * v i) = w := by
-  rw [vanishingReedSolomon, Submodule.mem_map]
-  refine exists_congr fun v => and_congr_right fun _ => ?_
-  have hv : (LinearMap.pi fun i => (Lagrange.nodal H id).eval (α i) •
-      (LinearMap.proj i : (ι → F) →ₗ[F] F)) v =
-      fun i => (Lagrange.nodal H id).eval (α i) * v i := by
-    funext i
-    simp [LinearMap.pi_apply, smul_eq_mul]
-  rw [hv]
+  exact mem_generalizedReedSolomon
 
 /-- A word is in the vanishing code exactly when it evaluates a polynomial of
 degree less than `k` that vanishes at every point of `H`, as in [BenSassonSudan2008],
