@@ -8,41 +8,43 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Tests for computational passive security of Burmester–Desmedt
+# Tests for computational passive security of Burmester-Desmedt
 
 Exercises `Cslib.Crypto.Protocols.BurmesterDesmedt.Scheme` and
 `Cslib.Crypto.Protocols.BurmesterDesmedt.Security`:
 
 1. **Concrete word-level execution over `ZMod 7` (`primeFields`, `m = 3, 4`):** checks
-   `bdWordRound1`, `bdWordRound2`, and `bdWordGroupKey` against `bdWordRound1_encode`,
-   `bdWordRound2_encode`, and `bdWordGroupKey_encode`.
-2. **Decodable per-party derivation and rejection over `d23` (`schnorrDecodableGroups`, `m = 3`):**
-   verifies `bdWordDeriveKey` returns `some kExp` (with `isElem = true`) across all `3` parties
-   against `bdWordGroupKey`, verifies exact decoding on valid non-honest shares via
-   `bdWordDeriveKey_encode`, checks canonical element-validation rejection on `[]`, non-subgroup
-   residue `5`, unreduced `24`, and non-canonical `(2 : ℕ).bits ++ [false]`, and verifies
-   `bdWordDeriveKey` rejects with `none` on zero-residue neighbors, order-2 twist neighbors
-   `(p - 1).bits` (for both odd and even secrets), corrupted/dropped Round-2 shares, empty sessions,
-   length mismatches, and out-of-range party indices.
+   `bdWordRound1`, `bdWordRound2OfExps`, and `bdWordGroupKey` against `bdWordRound1_encode`,
+   `bdWordRound2OfExps_encode`, and `bdWordGroupKey_encode`.
+2. **Decodable round-2 validation, per-party derivation, and rejection over `d23`
+   (`schnorrDecodableGroups`, `m = 2, 3`) and arbitrary `DecodablePrimeOrderGroupFamily`:**
+   verifies `bdWordRound2` and `bdWordDeriveKey` across `m = 2` and `m = 3` plus full-support
+   honest completeness (`of_mem_support_bdWordSampleExps`,
+   `bdWordDeriveKey_mem_support_bdWordSampleExps`, `of_mem_support_bdWordRealRun`), checks exact
+   decoding on valid non-honest shares via `bdWordRound2_encode` and `bdWordDeriveKey_encode`,
+   checks universal rejection of Round-1 identity takeover, all-zero collapse, singleton `m = 1`
+   sessions, order-divisible party counts `m = F.order d`, zero local secret exponents, and
+   `bdWordRound2` truncation or malformed/identity Round-1 shares, and retains all subgroup,
+   zero-residue, order-2 twist, corrupted Round-2, length-mismatch, and index-bound regressions.
 3. **Growing party count.** Checks both reductions on a generic family, then distinguishes
    DDH for additive groups of Bertrand prime order `n + 3 < p ≤ 2 * (n + 3)`.
 4. **Admitted-class witness:** constructs a non-trivial input-reading witness
    `bdTypedZeroKeyDistinguisher` of `BDPassiveDistinguisher.IsPPT` for any `PrimeOrderGroupFamily`
    and checks that it distinguishes `0` from `generator d7`.
 5. **Non-vacuity:** checks `¬ primeFields.DDH (fun _ => PMF.pure d7)` and independently proves
-   `¬ BDWordPassiveSecure primeFields (fun _ => PMF.pure d7) (fun _ => 3)`.
+   `¬ BDWordPassiveSecure primeFields (fun _ => PMF.pure d7) (fun _ => 3)` using nonzero shares.
 -/
 
 set_option linter.privateModule false
@@ -63,6 +65,7 @@ private def d23 : schnorrDecodableGroups.Desc :=
 
 private def r3Ex : List ℕ := [1, 4, 6]
 private def r4Ex : List ℕ := [2, 5, 1, 3]
+private def r23TwoEx : List ℕ := [2, 5]
 private def r23Ex : List ℕ := [2, 5, 7]
 
 private theorem primeFields_order_d7 : primeFields.order d7 = 7 := rfl
@@ -80,7 +83,7 @@ private theorem schnorr_order_d23 : schnorrDecodableGroups.order d23 = 11 := rfl
 example :
     bdWordRound1 primeFields d7 r3Ex = [(1 : ℕ).bits, (4 : ℕ).bits, (6 : ℕ).bits] ∧
     bdWordGroupKey primeFields d7 r3Ex = ((1 * 4 + 4 * 6 + 6 * 1) % 7).bits ∧
-    bdWordRound2 primeFields d7 r3Ex (bdWordRound1 primeFields d7 r3Ex) =
+    bdWordRound2OfExps primeFields d7 r3Ex =
       [(1 * (4 + 7 - 6) % 7).bits, (4 * (6 + 7 - 1) % 7).bits, (6 * (1 + 7 - 4) % 7).bits] ∧
     bdWordRound1 primeFields d7 r4Ex =
       [(2 : ℕ).bits, (5 : ℕ).bits, (1 : ℕ).bits, (3 : ℕ).bits] ∧
@@ -93,7 +96,7 @@ example :
     dsimp only [r4, r4Ex, primeFields_order_d7]; decide
   have hz3 := bdWordRound1_encode primeFields d7 r3
   have hk3 := bdWordGroupKey_encode primeFields d7 r3
-  have hx3 := bdWordRound2_encode primeFields d7 r3
+  have hx3 := bdWordRound2OfExps_encode primeFields d7 r3
   have hz4 := bdWordRound1_encode primeFields d7 r4
   have hk4 := bdWordGroupKey_encode primeFields d7 r4
   rw [hr3] at hz3 hk3 hx3
@@ -110,8 +113,10 @@ example :
 
 example :
     let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
-    let xs := bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex zs
+    let xs := bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
     let kExp := bdWordGroupKey schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
+    bdWordRound2 schnorrDecodableGroups d23 r23Ex zs = some xs ∧
+    (∀ x ∈ xs, schnorrDecodableGroups.isElem (d23, x) = true) ∧
     bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs xs = some kExp ∧
     bdWordDeriveKey schnorrDecodableGroups d23 5 1 zs xs = some kExp ∧
     bdWordDeriveKey schnorrDecodableGroups d23 7 2 zs xs = some kExp ∧
@@ -120,42 +125,120 @@ example :
   have hr23 : (List.ofFn fun j : Fin 3 => (r23 ((j : ℕ) : ZMod 3)).val) = r23Ex := by
     dsimp only [r23, r23Ex, schnorr_order_d23]
     decide
+  have hr23Ne : ∀ j : ZMod 3, r23 j ≠ 0 := by
+    intro j
+    fin_cases j
+    · exact (by decide : (2 : ZMod 11) ≠ 0)
+    · exact (by decide : (5 : ZMod 11) ≠ 0)
+    · exact (by decide : (7 : ZMod 11) ≠ 0)
+  have hr23Mod : ∀ r ∈ r23Ex, r % schnorrDecodableGroups.order d23 ≠ 0 := by
+    dsimp only [r23Ex, schnorr_order_d23]
+    decide
+  have hr2 : bdWordRound2 schnorrDecodableGroups d23 r23Ex
+      (bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex) =
+      some (bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex) :=
+    bdWordRound2_honest_eq_some schnorrDecodableGroups d23 (by decide) (by decide) hr23Mod
   have h0 : bdWordDeriveKey schnorrDecodableGroups d23 2 0
       (bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex)
-      (bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
-        (bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex)) =
+      (bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex) =
       some (bdWordGroupKey schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex) := by
-    have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23 r23 0
+    have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23
+      (by decide) (by decide) r23 hr23Ne 0
     rw [hr23] at h
     convert h <;> first | (dsimp only [r23, r23Ex, schnorr_order_d23]; decide) | simp
-  refine ⟨h0, ?_, ?_, bdWordDeriveKey_isElem_of_eq_some schnorrDecodableGroups h0⟩
-  · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23 r23 1
+  refine ⟨hr2, (bdWordRound2_isElem_of_eq_some schnorrDecodableGroups hr2).2, h0, ?_, ?_,
+    bdWordDeriveKey_isElem_of_eq_some schnorrDecodableGroups h0⟩
+  · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23
+      (by decide) (by decide) r23 hr23Ne 1
     rw [hr23] at h
     convert h <;> first | (dsimp only [r23, r23Ex, schnorr_order_d23]; decide) | simp
-  · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23 r23 2
+  · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23
+      (by decide) (by decide) r23 hr23Ne 2
     rw [hr23] at h
     convert h <;> first | (dsimp only [r23, r23Ex, schnorr_order_d23]; decide) | simp
 
+/-- Boundary positive check (`m = 2` over `d23`): honest two-party execution produces canonical
+identity round-2 shares `z_{i+1} - z_{i-1} = 0`, yet both `bdWordRound2` and `bdWordDeriveKey`
+accept and agree on `bdWordGroupKey`. -/
+example :
+    let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23TwoEx
+    let xs := bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23TwoEx
+    let kExp := bdWordGroupKey schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23TwoEx
+    bdWordRound2 schnorrDecodableGroups d23 r23TwoEx zs = some xs ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs xs = some kExp ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 5 1 zs xs = some kExp := by
+  let r2 : ZMod 2 → ZMod (schnorrDecodableGroups.order d23) := fun i => r23TwoEx.getD i.val 0
+  have hr2 : (List.ofFn fun j : Fin 2 => (r2 ((j : ℕ) : ZMod 2)).val) = r23TwoEx := by
+    dsimp only [r2, r23TwoEx, schnorr_order_d23]
+    decide
+  have hr2Ne : ∀ j : ZMod 2, r2 j ≠ 0 := by
+    intro j
+    fin_cases j
+    · exact (by decide : (2 : ZMod 11) ≠ 0)
+    · exact (by decide : (5 : ZMod 11) ≠ 0)
+  have hr2Mod : ∀ r ∈ r23TwoEx, r % schnorrDecodableGroups.order d23 ≠ 0 := by
+    dsimp only [r23TwoEx, schnorr_order_d23]
+    decide
+  refine ⟨bdWordRound2_honest_eq_some schnorrDecodableGroups d23 (by decide) (by decide) hr2Mod,
+    ?_, ?_⟩
+  · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23
+      (by decide) (by decide) r2 hr2Ne 0
+    rw [hr2] at h
+    convert h <;> first | (dsimp only [r2, r23TwoEx, schnorr_order_d23]; decide) | simp
+  · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23
+      (by decide) (by decide) r2 hr2Ne 1
+    rw [hr2] at h
+    convert h <;> first | (dsimp only [r2, r23TwoEx, schnorr_order_d23]; decide) | simp
+
+/-- Universal full-support completeness: every sampled transcript in `bdWordRealRun` has canonical
+non-identity round-1 shares, passes `bdWordRound2`, and derives `some kW` for every party. -/
+example (F : DecodablePrimeOrderGroupFamily) {m n : ℕ} (d : F.Desc)
+    (hm : 2 ≤ m) (hmq : m % F.order d ≠ 0)
+    {zs xs : List (List Bool)} {kW : List Bool}
+    (ht : (zs, xs, kW) ∈ (ProbComp.eval (bdWordRealRun F.toPrimeOrderGroupFamily m n d)).support) :
+    ∃ rs, rs.length = m ∧ (∀ r ∈ rs, 1 ≤ r ∧ r < F.order d) ∧
+      bdWordRound2 F d rs zs = some xs ∧
+      ∀ i : Fin m, bdWordDeriveKey F d (rs.getD i.val 0) i.val zs xs = some kW := by
+  obtain ⟨rs, hrs, _, hr2, _, _, _, _, hder⟩ := of_mem_support_bdWordRealRun F d hm hmq ht
+  obtain ⟨hlen, hall⟩ := of_mem_support_bdWordSampleExps F.toPrimeOrderGroupFamily m n d hrs
+  exact ⟨rs, hlen, hall, hr2, hder⟩
+
 /-- Valid non-honest share check over `d23`: shifting `xs[1]` by the generator `g` keeps every
-share in the Schnorr subgroup, so `bdWordDeriveKey` accepts (`some`) for both party `0` and party
-`1`, yielding distinct canonical group elements matching `deriveKey_update_succ_ne`. -/
+share in the Schnorr subgroup, so `bdWordRound2` and `bdWordDeriveKey` accept (`some`) for both
+party `0` and party `1`, yielding distinct canonical group elements matching
+`deriveKey_update_succ_ne`. -/
 example :
     let r23 : ZMod 3 → ZMod (schnorrDecodableGroups.order d23) := fun i => r23Ex.getD i.val 0
     let z := round1Pub (schnorrDecodableGroups.generator d23) r23
     let X := round2OfPub r23 z
     let X' := Function.update X 1 (X 1 + schnorrDecodableGroups.generator d23)
+    let rs := List.ofFn fun j : Fin 3 => (r23 (j : ZMod 3)).val
     let zs := List.ofFn fun j : Fin 3 => schnorrDecodableGroups.encode d23 (z (j : ZMod 3))
+    let xs := List.ofFn fun j : Fin 3 => schnorrDecodableGroups.encode d23 (X (j : ZMod 3))
     let xs' := List.ofFn fun j : Fin 3 => schnorrDecodableGroups.encode d23 (X' (j : ZMod 3))
+    bdWordRound2 schnorrDecodableGroups d23 rs zs = some xs ∧
     ∃ k0 k1,
       bdWordDeriveKey schnorrDecodableGroups d23 (r23 0).val 0 zs xs' = some k0 ∧
       bdWordDeriveKey schnorrDecodableGroups d23 (r23 1).val 1 zs xs' = some k1 ∧
       schnorrDecodableGroups.isElem (d23, k0) = true ∧
       schnorrDecodableGroups.isElem (d23, k1) = true ∧
       k0 ≠ k1 := by
-  intro r23 z X X' zs xs'
-  have h0 := bdWordDeriveKey_encode schnorrDecodableGroups d23 r23 z X' 0
-  have h1 := bdWordDeriveKey_encode schnorrDecodableGroups d23 r23 z X' 1
-  refine ⟨_, _, h0, h1, schnorrDecodableGroups.isElem_encode d23 _,
+  intro r23 z X X' rs zs xs xs'
+  have hr23Ne : ∀ j : ZMod 3, r23 j ≠ 0 := by
+    intro j
+    fin_cases j
+    · exact (by decide : (2 : ZMod 11) ≠ 0)
+    · exact (by decide : (5 : ZMod 11) ≠ 0)
+    · exact (by decide : (7 : ZMod 11) ≠ 0)
+  have hzNe : ∀ j : ZMod 3, z j ≠ 0 := fun j =>
+    smul_ne_zero (hr23Ne j) (schnorrDecodableGroups.generator_ne_zero d23)
+  have hr2 := bdWordRound2_encode schnorrDecodableGroups d23 (by decide) (by decide) r23 z
+    hr23Ne hzNe
+  have h0 := bdWordDeriveKey_encode schnorrDecodableGroups d23 (by decide) (by decide) r23 z X' 0
+    (hr23Ne 0) hzNe
+  have h1 := bdWordDeriveKey_encode schnorrDecodableGroups d23 (by decide) (by decide) r23 z X' 1
+    (hr23Ne 1) hzNe
+  refine ⟨hr2, _, _, h0, h1, schnorrDecodableGroups.isElem_encode d23 _,
     schnorrDecodableGroups.isElem_encode d23 _, ?_⟩
   intro heq
   have hgen := schnorrDecodableGroups.generator_ne_zero d23
@@ -191,11 +274,11 @@ example (d : schnorrDecodableGroups.Desc) (rVal i : ℕ) (zs xs : List (List Boo
     (hm : 0 < zs.length) (hnext : zs.getD ((i + 1) % zs.length) [] = []) :
     bdWordDeriveKey schnorrDecodableGroups d rVal i zs xs = none := by
   rw [bdWordDeriveKey_eq_none_iff]
-  rintro ⟨_, _, _, hzs, _⟩
+  rintro ⟨_, _, _, _, _, hzs, _⟩
   have hidx : (i + 1) % zs.length < zs.length := Nat.mod_lt _ hm
   have hget : zs[(i + 1) % zs.length]'hidx = [] := by
     simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx] using hnext
-  have htrue := hzs [] (hget ▸ List.getElem_mem hidx)
+  have htrue := (hzs [] (hget ▸ List.getElem_mem hidx)).1
   rw [schnorr_isElem_nil d] at htrue
   cases htrue
 
@@ -208,11 +291,11 @@ example (d : schnorrDecodableGroups.Desc) (hq : 2 < d.order) (rVal i : ℕ) (zs 
     (hnext : zs.getD ((i + 1) % zs.length) [] = (d.modulus - 1).bits) :
     bdWordDeriveKey schnorrDecodableGroups d rVal i zs xs = none := by
   rw [bdWordDeriveKey_eq_none_iff]
-  rintro ⟨_, _, _, hzs, _⟩
+  rintro ⟨_, _, _, _, _, hzs, _⟩
   have hidx : (i + 1) % zs.length < zs.length := Nat.mod_lt _ hm
   have hget : zs[(i + 1) % zs.length]'hidx = (d.modulus - 1).bits := by
     simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx] using hnext
-  have htrue := hzs _ (hget ▸ List.getElem_mem hidx)
+  have htrue := (hzs _ (hget ▸ List.getElem_mem hidx)).1
   simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits_bits, Bool.and_eq_true,
     decide_eq_true_eq] at htrue
   have hp2 : 2 < d.modulus := by
@@ -242,14 +325,15 @@ example (d : schnorrDecodableGroups.Desc)
     let rs := List.ofFn fun j : Fin 3 => (r (j : ZMod 3)).val
     let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs
     let xsCorrupt :=
-      (bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs zs).set 2 []
+      (bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d rs).set 2 []
     bdWordDeriveKey schnorrDecodableGroups d (r 0).val 0 zs xsCorrupt = none ∧
     bdWordDeriveKey schnorrDecodableGroups d (r 1).val 1 zs xsCorrupt = none ∧
     bdWordDeriveKey schnorrDecodableGroups d (r 2).val 2 zs xsCorrupt = none := by
   intro rs zs xsCorrupt
-  have hlen : (bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs zs).length = 3 := by
-    have h := bdWordRound2_encode schnorrDecodableGroups.toPrimeOrderGroupFamily (m := 3) d r
-    change bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs zs = _ at h
+  have hlen : (bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d rs).length =
+      3 := by
+    have h := bdWordRound2OfExps_encode schnorrDecodableGroups.toPrimeOrderGroupFamily (m := 3) d r
+    change bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d rs = _ at h
     simpa only [List.length_ofFn] using congrArg List.length h
   have hmem : [] ∈ xsCorrupt := by
     have hget : xsCorrupt[2]'(by simp [xsCorrupt, hlen]) = [] := by
@@ -259,22 +343,89 @@ example (d : schnorrDecodableGroups.Desc)
       bdWordDeriveKey schnorrDecodableGroups d rVal i zs xsCorrupt = none := by
     intro rVal i
     rw [bdWordDeriveKey_eq_none_iff]
-    rintro ⟨_, _, _, _, hxsAll⟩
+    rintro ⟨_, _, _, _, _, _, hxsAll⟩
     have htrue := hxsAll [] hmem
     rw [schnorr_isElem_nil d] at htrue
     cases htrue
   exact ⟨hrej _ 0, hrej _ 1, hrej _ 2⟩
 
-/-- Concrete rejection checks over `d23` for empty sessions, dropped/extra Round-2 shares,
-out-of-range party indices, order-2 twist shares (odd and even secrets), non-neighbor malformed
-Round-1 shares, unreduced residues, and non-canonical trailing-zero encodings. -/
+/-- Universal negative regressions closing identity Round-1 takeover, all-zero collapse, singleton
+sessions, order-divisible sessions, zero local secrets, and `bdWordRound2` truncation or
+malformed/identity inputs across every `DecodablePrimeOrderGroupFamily`. -/
+example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) {m i : ℕ} (hm : 2 ≤ m)
+    (rVal r₀ r₁ : ℕ) (z x K : F.Carrier d) (rs : List ℕ) (z₀ : List Bool)
+    (zs xs : List (List Bool)) :
+    let targetIdx := (i + m - 1) % m
+    let zsZero := List.replicate m (F.encode d 0)
+    let xsTarget :=
+      List.ofFn fun j : Fin m => if j.val = targetIdx then F.encode d K else F.encode d 0
+    bdWordDeriveKey F d rVal i zsZero xsTarget = none ∧
+    bdWordDeriveKey F d rVal i zsZero zsZero = none ∧
+    bdWordDeriveKey F d rVal 0 [F.encode d z] [F.encode d x] = none ∧
+    bdWordDeriveKey F d 0 i zs xs = none ∧
+    bdWordDeriveKey F d rVal i
+      (List.replicate (F.order d) (F.encode d (F.generator d))) xs = none ∧
+    bdWordRound2 F d rs [] = none ∧
+    bdWordRound2 F d [r₀, r₁] [z₀] = none ∧
+    bdWordRound2 F d [rVal] [F.encode d z] = none ∧
+    bdWordRound2 F d [1, 2] [F.encode d 0, F.encode d (F.generator d)] = none ∧
+    bdWordRound2 F d [0, 1] [F.encode d (F.generator d), F.encode d (F.generator d)] = none ∧
+    bdWordRound2 F d (List.replicate (F.order d) 1)
+      (List.replicate (F.order d) (F.encode d (F.generator d))) = none := by
+  intro targetIdx zsZero xsTarget
+  have hmemZero : F.encode d 0 ∈ zsZero := List.mem_replicate.mpr ⟨by omega, rfl⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [bdWordDeriveKey_eq_none_iff]
+    rintro ⟨_, _, _, _, _, hzs, _⟩
+    exact (hzs _ hmemZero).2 rfl
+  · rw [bdWordDeriveKey_eq_none_iff]
+    rintro ⟨_, _, _, _, _, hzs, _⟩
+    exact (hzs _ hmemZero).2 rfl
+  · rw [bdWordDeriveKey_eq_none_iff]
+    simp
+  · rw [bdWordDeriveKey_eq_none_iff]
+    simp
+  · rw [bdWordDeriveKey_eq_none_iff]
+    simp
+  · rw [bdWordRound2_eq_none_iff]
+    simp
+  · rw [bdWordRound2_eq_none_iff]
+    simp
+  · rw [bdWordRound2_eq_none_iff]
+    simp
+  · rw [bdWordRound2_eq_none_iff]
+    rintro ⟨_, _, _, _, hzs⟩
+    exact (hzs (F.encode d 0) (by simp)).2 rfl
+  · rw [bdWordRound2_eq_none_iff]
+    rintro ⟨_, _, _, hrs, _⟩
+    exact hrs 0 (by simp) (Nat.zero_mod _)
+  · rw [bdWordRound2_eq_none_iff]
+    simp
+
+private theorem schnorr_d23_invalid_words :
+    schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false ∧
+    schnorrDecodableGroups.isElem (d23, (22 : ℕ).bits) = false ∧
+    schnorrDecodableGroups.isElem (d23, (24 : ℕ).bits) = false ∧
+    schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits ++ [false]) = false := by
+  simp only [schnorrDecodableGroups_isElem]
+  decide
+
+private theorem mem_set_of_lt {l : List (List Bool)} {k : ℕ} {w : List Bool}
+    (hk : k < l.length) : w ∈ l.set k w :=
+  List.mem_iff_getElem.mpr ⟨k, by simpa using hk, by simp⟩
+
+/-- Concrete `bdWordDeriveKey` rejection checks over `d23` for empty sessions, dropped/extra
+Round-2 shares, out-of-range party indices, identity Round-1 shares, order-2 twist shares (odd and
+even secrets), non-neighbor malformed Round-1 shares, unreduced residues, and non-canonical
+trailing-zero encodings. -/
 example :
     let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
-    let xs := bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex zs
+    let xs := bdWordRound2OfExps schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
     bdWordDeriveKey schnorrDecodableGroups d23 2 0 [] [] = none ∧
     bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs (xs.take 2) = none ∧
     bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs (xs ++ [[true]]) = none ∧
     bdWordDeriveKey schnorrDecodableGroups d23 2 3 zs xs = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 (zs.set 1 (1 : ℕ).bits) xs = none ∧
     bdWordDeriveKey schnorrDecodableGroups d23 2 0 (zs.set 1 (22 : ℕ).bits) xs = none ∧
     bdWordDeriveKey schnorrDecodableGroups d23 3 0 (zs.set 1 (22 : ℕ).bits) xs = none ∧
     bdWordDeriveKey schnorrDecodableGroups d23 2 0 (zs.set 2 (5 : ℕ).bits) xs = none ∧
@@ -288,41 +439,28 @@ example :
     decide
   have hzsLen : zs.length = 3 := rfl
   have hxsLen : xs.length = 3 := by
-    have h := bdWordRound2_encode schnorrDecodableGroups.toPrimeOrderGroupFamily (m := 3) d23 r23
+    have h := bdWordRound2OfExps_encode schnorrDecodableGroups.toPrimeOrderGroupFamily
+      (m := 3) d23 r23
     dsimp only at h
     rw [hr23] at h
     simpa [zs, xs] using congrArg List.length h
-  have hbad5 : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false := by
-    simp only [schnorrDecodableGroups_isElem]
-    decide
-  have hbad22 : schnorrDecodableGroups.isElem (d23, (22 : ℕ).bits) = false := by
-    simp only [schnorrDecodableGroups_isElem]
-    decide
-  have hbad24 : schnorrDecodableGroups.isElem (d23, (24 : ℕ).bits) = false := by
-    simp only [schnorrDecodableGroups_isElem]
-    decide
-  have hbadNC : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits ++ [false]) = false := by
-    simp only [schnorrDecodableGroups_isElem]
-    decide
-  have hmemSet : ∀ {l : List (List Bool)} {k : ℕ} {w : List Bool},
-      k < l.length → w ∈ l.set k w := fun {l k w} hk =>
-    List.mem_iff_getElem.mpr ⟨k, by simpa using hk, by simp⟩
+  obtain ⟨hbad5, hbad22, hbad24, hbadNC⟩ := schnorr_d23_invalid_words
   have hbadEither : ∀ (rVal i : ℕ) (zs' xs' : List (List Bool)) (w : List Bool),
       (w ∈ zs' ∨ w ∈ xs') → schnorrDecodableGroups.isElem (d23, w) = false →
       bdWordDeriveKey schnorrDecodableGroups d23 rVal i zs' xs' = none := by
     intro rVal i zs' xs' w hmem hw
     rw [bdWordDeriveKey_eq_none_iff]
-    rintro ⟨_, _, _, hzsAll, hxsAll⟩
+    rintro ⟨_, _, _, _, _, hzsAll, hxsAll⟩
     have htrue : schnorrDecodableGroups.isElem (d23, w) = true :=
-      hmem.elim (hzsAll w) (hxsAll w)
+      hmem.elim (fun h => (hzsAll w h).1) (hxsAll w)
     rw [hw] at htrue
     cases htrue
-  refine ⟨?_, ?_, ?_, ?_,
-    hbadEither 2 0 _ xs _ (.inl (hmemSet (by omega))) hbad22,
-    hbadEither 3 0 _ xs _ (.inl (hmemSet (by omega))) hbad22,
-    hbadEither 2 0 _ xs _ (.inl (hmemSet (by omega))) hbad5,
-    hbadEither 2 0 zs _ _ (.inr (hmemSet (by omega))) hbad24,
-    hbadEither 2 0 zs _ _ (.inr (hmemSet (by omega))) hbadNC⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_,
+    hbadEither 2 0 _ xs _ (.inl (mem_set_of_lt (by omega))) hbad22,
+    hbadEither 3 0 _ xs _ (.inl (mem_set_of_lt (by omega))) hbad22,
+    hbadEither 2 0 _ xs _ (.inl (mem_set_of_lt (by omega))) hbad5,
+    hbadEither 2 0 zs _ _ (.inr (mem_set_of_lt (by omega))) hbad24,
+    hbadEither 2 0 zs _ _ (.inr (mem_set_of_lt (by omega))) hbadNC⟩
   · rw [bdWordDeriveKey_eq_none_iff]
     simp
   · rw [bdWordDeriveKey_eq_none_iff]
@@ -331,6 +469,39 @@ example :
     simp [hzsLen, hxsLen]
   · rw [bdWordDeriveKey_eq_none_iff]
     simp [hzsLen]
+  · rw [bdWordDeriveKey_eq_none_iff]
+    rintro ⟨_, _, _, _, _, hzsAll, _⟩
+    exact (hzsAll _ (mem_set_of_lt (by omega))).2 rfl
+
+/-- Concrete `bdWordRound2` rejection checks over `d23` for identity, order-2 twist, non-subgroup,
+unreduced, and non-canonical Round-1 shares. -/
+example :
+    let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
+    bdWordRound2 schnorrDecodableGroups d23 r23Ex (zs.set 1 (1 : ℕ).bits) = none ∧
+    bdWordRound2 schnorrDecodableGroups d23 r23Ex (zs.set 1 (22 : ℕ).bits) = none ∧
+    bdWordRound2 schnorrDecodableGroups d23 r23Ex (zs.set 2 (5 : ℕ).bits) = none ∧
+    bdWordRound2 schnorrDecodableGroups d23 r23Ex (zs.set 0 (24 : ℕ).bits) = none ∧
+    bdWordRound2 schnorrDecodableGroups d23 r23Ex (zs.set 1 ((2 : ℕ).bits ++ [false])) = none := by
+  intro zs
+  have hzsLen : zs.length = 3 := rfl
+  obtain ⟨hbad5, hbad22, hbad24, hbadNC⟩ := schnorr_d23_invalid_words
+  have hbadR2 : ∀ (zs' : List (List Bool)) (w : List Bool),
+      w ∈ zs' → schnorrDecodableGroups.isElem (d23, w) = false →
+      bdWordRound2 schnorrDecodableGroups d23 r23Ex zs' = none := by
+    intro zs' w hmem hw
+    rw [bdWordRound2_eq_none_iff]
+    rintro ⟨_, _, _, _, hzsAll⟩
+    have htrue := (hzsAll w hmem).1
+    rw [hw] at htrue
+    cases htrue
+  refine ⟨?_,
+    hbadR2 _ _ (mem_set_of_lt (by omega)) hbad22,
+    hbadR2 _ _ (mem_set_of_lt (by omega)) hbad5,
+    hbadR2 _ _ (mem_set_of_lt (by omega)) hbad24,
+    hbadR2 _ _ (mem_set_of_lt (by omega)) hbadNC⟩
+  rw [bdWordRound2_eq_none_iff]
+  rintro ⟨_, _, _, _, hzsAll⟩
+  exact (hzsAll _ (mem_set_of_lt (by omega))).2 rfl
 
 /-! ### Bertrand-prime growing `m n := n + 3` asymptotic instantiations -/
 
@@ -424,247 +595,242 @@ example :
 example : ¬ primeFields.DDH (fun _ => PMF.pure d7) :=
   not_ddh_const primeFields d7
 
-/-- Word-level distinguisher accepting iff `zs = [[], [], []]` and `kW = []` (the encodings of `0`
-in `primeFields` at `d7`). -/
-private noncomputable def bdAllZeroDistinguisher : BDWordDistinguisher primeFields :=
-  fun _ _ zs _ kW => pure (decide (zs = [[], [], []]) && decide (kW = []))
+/-- Word-level distinguisher accepting iff `zs = [[true], [true], [true]]` (`r = (1, 1, 1)`) and
+`kW = [true, true]` (`groupKey = 3`) in `primeFields` at `d7`. -/
+private noncomputable def bdAllOneDistinguisher : BDWordDistinguisher primeFields :=
+  fun _ _ zs _ kW =>
+    pure (decide (zs = [[true], [true], [true]]) && decide (kW = [true, true]))
 
-private theorem bdAllZeroDistinguisher_isPPT : bdAllZeroDistinguisher.IsPPT := by
+private theorem bdAllOneDistinguisher_isPPT : bdAllOneDistinguisher.IsPPT := by
   have hz : ComputableInPolyTime (fun x : BDWordInput primeFields => x.round1Words)
       (encBDWordInput primeFields) (encList encBits) := by fun_prop
   have hk : ComputableInPolyTime (fun x : BDWordInput primeFields => x.candidateKeyWord)
       (encBDWordInput primeFields) encBits := by fun_prop
-  have h1 := hz.decide_eq' (ComputableInPolyTime.const ([[], [], []] : List (List Bool)))
-  have h2 := hk.decide_eq' (ComputableInPolyTime.const ([] : List Bool))
+  have h1 := hz.decide_eq'
+    (ComputableInPolyTime.const ([[true], [true], [true]] : List (List Bool)))
+  have h2 := hk.decide_eq' (ComputableInPolyTime.const ([true, true] : List Bool))
   exact (h1.bool_and' h2).isPPTOn.congr fun x => rfl
 
-private theorem primeFields_encode_d7_zero_eq_nil :
-    primeFields.encode d7 0 = [] :=
+private theorem primeFields_encode_d7_one :
+    primeFields.encode d7 (1 : ZMod (primeFields.order d7)) = [true] :=
   rfl
 
-private theorem primeFields_smul_d7_eq_zero_iff (a : ZMod (primeFields.order d7)) :
-    a • primeFields.generator d7 = 0 ↔ a = 0 := by
-  rw [smul_eq_zero]
-  simp [primeFields.generator_ne_zero d7]
+private theorem primeFields_encode_d7_three :
+    primeFields.encode d7 (3 : ZMod (primeFields.order d7)) = [true, true] :=
+  rfl
 
-private theorem round1Pub_d7_allZero_iff (r : ZMod 3 → ZMod (primeFields.order d7)) :
-    (List.map (primeFields.encode d7)
-      (List.ofFn fun i : Fin 3 => round1Pub (primeFields.generator d7) r (i : ZMod 3)) =
-      [primeFields.encode d7 0, primeFields.encode d7 0, primeFields.encode d7 0]) ↔ r = 0 := by
+private theorem round1Pub_d7_allOne_iff (u : ZMod 3 → (ZMod (primeFields.order d7))ˣ) :
+    (List.ofFn fun i : Fin 3 =>
+      primeFields.encode d7 (round1Pub (primeFields.generator d7) (fun j => (u j).val)
+        (i : ZMod 3))) = [[true], [true], [true]] ↔ u = 1 := by
   have hinj := primeFields.encode_injective d7
-  rw [List.map_ofFn]
   constructor
   · intro h
     rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero] at h
     rcases List.cons.inj h with ⟨h0, h⟩
     rcases List.cons.inj h with ⟨h1, h⟩
     rcases List.cons.inj h with ⟨h2, _⟩
-    have h0' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h0)
-    have h1' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h1)
-    have h2' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h2)
-    ext i
+    have h0' := hinj (h0.trans primeFields_encode_d7_one.symm)
+    have h1' := hinj (h1.trans primeFields_encode_d7_one.symm)
+    have h2' := hinj (h2.trans primeFields_encode_d7_one.symm)
+    funext i
+    rw [Pi.one_apply]
     fin_cases i
-    · exact h0'
-    · exact h1'
-    · exact h2'
+    · simpa [round1Pub] using h0'
+    · simpa [round1Pub] using h1'
+    · simpa [round1Pub] using h2'
   · rintro rfl
     rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero]
-    simp only [round1Pub, Fin.isValue, Function.comp_apply, Fin.succ_zero_eq_one,
-      Fin.succ_one_eq_two, ZMod.val_zero, Nat.zero_bits, List.cons.injEq, Nat.bits_eq_nil,
-      ZMod.val_eq_zero, and_true]
-    exact ⟨rfl, rfl, rfl⟩
+    rfl
 
-private theorem eval_bdTypedRealDist_allZero :
+private theorem eval_bdUnitRealDist_allOne :
     Game.succProbability
-      ((bdTypedRealDist primeFields 3 d7).bind fun t =>
-        (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-          (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) =
-      (7 ^ 3 : ℝ≥0)⁻¹ := by
-  have hcard : Fintype.card (ZMod 3 → ZMod (primeFields.order d7)) = 7 ^ 3 := by
-    rw [Fintype.card_fun, ZMod.card, ZMod.card, primeFields_order_d7]
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        let r : ZMod 3 → ZMod (primeFields.order d7) := fun i => (u i).val
+        PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
+          primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
+            [[true], [true], [true]] ∧
+          primeFields.encode d7 (groupKey (primeFields.generator d7) r) = [true, true]))) =
+      (6 ^ 3 : ℝ≥0)⁻¹ := by
+  have hcard : Fintype.card (ZMod 3 → (ZMod (primeFields.order d7))ˣ) = 6 ^ 3 := by
+    rw [Fintype.card_fun, ZMod.card, ZMod.card_units_eq_totient, primeFields_order_d7,
+      Nat.totient_prime (by norm_num)]
   have hrun :
-      ((bdTypedRealDist primeFields 3 d7).bind fun t =>
-        (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-          (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) =
-        (PMF.uniformOfFintype (ZMod 3 → ZMod (primeFields.order d7))).bind fun r =>
-          PMF.pure (decide (r = 0)) := by
-    simp only [bdTypedRealDist, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
-      bdAllZeroDistinguisher, ProbComp.eval_pure, ← primeFields_encode_d7_zero_eq_nil]
-    refine congrArg (PMF.bind _) (funext fun r => congrArg PMF.pure ?_)
-    have hz := round1Pub_d7_allZero_iff r
-    have hk : r = 0 → primeFields.encode d7 (groupKey (primeFields.generator d7) r) =
-        primeFields.encode d7 0 := by
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        let r : ZMod 3 → ZMod (primeFields.order d7) := fun i => (u i).val
+        PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
+          primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
+            [[true], [true], [true]] ∧
+          primeFields.encode d7 (groupKey (primeFields.generator d7) r) = [true, true]))) =
+        (PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+          PMF.pure (decide (u = 1)) := by
+    refine congrArg (PMF.bind _) (funext fun u => congrArg PMF.pure ?_)
+    have hz := round1Pub_d7_allOne_iff u
+    have hk : u = 1 →
+        primeFields.encode d7
+          (groupKey (primeFields.generator d7) (fun i => (u i).val)) = [true, true] := by
       rintro rfl
-      simp [groupKey]
-    have hiff : (List.map (primeFields.encode d7)
-        (List.ofFn fun i : Fin 3 => round1Pub (primeFields.generator d7) r (i : ZMod 3)) =
-        [primeFields.encode d7 0, primeFields.encode d7 0, primeFields.encode d7 0] ∧
-        primeFields.encode d7 (groupKey (primeFields.generator d7) r) = primeFields.encode d7 0) ↔
-        r = 0 :=
-      ⟨fun h => hz.mp h.1, fun hr => ⟨hz.mpr hr, hk hr⟩⟩
-    exact decide_eq_decide.mpr hiff
+      rfl
+    exact decide_eq_decide.mpr ⟨fun h => hz.mp h.1, fun hu => ⟨hz.mpr hu, hk hu⟩⟩
   rw [hrun, Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true',
     PMF.uniformOfFintype_apply, hcard, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
   norm_num
 
-private theorem eval_bdTypedIdealDist_allZero :
+private theorem eval_bdUnitIdealDist_allOne :
     Game.succProbability
-      ((bdTypedIdealDist primeFields 3 d7).bind fun t =>
-        (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-          (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) =
-      (7 ^ 4 : ℝ≥0)⁻¹ := by
-  have hcard : Fintype.card ((ZMod 3 → ZMod (primeFields.order d7)) ×
-      ZMod (primeFields.order d7)) = 7 ^ 4 := by
-    rw [Fintype.card_prod, Fintype.card_fun, ZMod.card, ZMod.card, primeFields_order_d7]
-    norm_num
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        (PMF.uniformOfFintype (ZMod (primeFields.order d7))).bind fun kExp =>
+          let r : ZMod 3 → ZMod (primeFields.order d7) := fun i => (u i).val
+          PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
+            primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
+              [[true], [true], [true]] ∧
+            primeFields.encode d7 (kExp • primeFields.generator d7) = [true, true]))) =
+      (6 ^ 3 * 7 : ℝ≥0)⁻¹ := by
+  have hcard : Fintype.card ((ZMod 3 → (ZMod (primeFields.order d7))ˣ) ×
+      ZMod (primeFields.order d7)) = 6 ^ 3 * 7 := by
+    rw [Fintype.card_prod, Fintype.card_fun, ZMod.card, ZMod.card_units_eq_totient,
+      ZMod.card, primeFields_order_d7, Nat.totient_prime (by norm_num)]
   have hinj := primeFields.encode_injective d7
   have hrun :
-      ((bdTypedIdealDist primeFields 3 d7).bind fun t =>
-        (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-          (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) =
-        (PMF.uniformOfFintype ((ZMod 3 → ZMod (primeFields.order d7)) ×
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        (PMF.uniformOfFintype (ZMod (primeFields.order d7))).bind fun kExp =>
+          let r : ZMod 3 → ZMod (primeFields.order d7) := fun i => (u i).val
+          PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
+            primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
+              [[true], [true], [true]] ∧
+            primeFields.encode d7 (kExp • primeFields.generator d7) = [true, true]))) =
+        (PMF.uniformOfFintype ((ZMod 3 → (ZMod (primeFields.order d7))ˣ) ×
           ZMod (primeFields.order d7))).bind fun p =>
-          PMF.pure (decide (p = (0, 0))) := by
-    rw [← PMF.uniformOfFintype_prod]
-    simp only [bdTypedIdealDist, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
-      bdAllZeroDistinguisher, ProbComp.eval_pure, ← primeFields_encode_d7_zero_eq_nil,
-      PMF.bind_map, Function.comp_def]
-    refine congrArg (PMF.bind _) (funext fun r =>
+          PMF.pure (decide (p = (1, 3))) := by
+    rw [← PMF.uniformOfFintype_prod, PMF.bind_bind]
+    simp only [PMF.bind_map, Function.comp_def]
+    refine congrArg (PMF.bind _) (funext fun u =>
       congrArg (PMF.bind _) (funext fun kExp => congrArg PMF.pure ?_))
-    have hz := round1Pub_d7_allZero_iff r
-    have hk : (primeFields.encode d7 (kExp • primeFields.generator d7) =
-        primeFields.encode d7 0) ↔ kExp = 0 := by
-      rw [hinj.eq_iff, primeFields_smul_d7_eq_zero_iff]
-    have hiff : (List.map (primeFields.encode d7)
-        (List.ofFn fun i : Fin 3 => round1Pub (primeFields.generator d7) r (i : ZMod 3)) =
-        [primeFields.encode d7 0, primeFields.encode d7 0, primeFields.encode d7 0] ∧
-        primeFields.encode d7 (kExp • primeFields.generator d7) = primeFields.encode d7 0) ↔
-        (r, kExp) = (0, 0) := by
-      rw [hz, hk, Prod.ext_iff]
-    exact decide_eq_decide.mpr hiff
+    have hz := round1Pub_d7_allOne_iff u
+    have hk : (primeFields.encode d7 (kExp • primeFields.generator d7) = [true, true]) ↔
+        kExp = 3 := by
+      rw [← primeFields_encode_d7_three, hinj.eq_iff]
+      change kExp * 1 = 3 ↔ kExp = 3
+      simp
+    exact decide_eq_decide.mpr (by rw [hz, hk, Prod.ext_iff])
   rw [hrun, Game.succProbability, Probability.PMF.bind_pure_decide_eq_apply_true',
     PMF.uniformOfFintype_apply, hcard, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
   norm_num
 
-private def fin3Equiv :
-    (Fin 3 → ZMod (primeFields.order d7)) ≃ (ZMod 3 → ZMod (primeFields.order d7)) where
+private def fin3UnitEquiv :
+    (Fin 3 → (ZMod (primeFields.order d7))ˣ) ≃ (ZMod 3 → (ZMod (primeFields.order d7))ˣ) where
   toFun f i := f ⟨i.val, ZMod.val_lt i⟩
   invFun g i := g (i : ZMod 3)
   left_inv f := funext fun i => by fin_cases i <;> rfl
   right_inv g := funext fun i => by fin_cases i <;> rfl
 
-private theorem pmf_map_fin3_iid :
-    PMF.map fin3Equiv (PMF.iid (PMF.uniformOfFintype (ZMod (primeFields.order d7))) 3) =
-      PMF.uniformOfFintype (ZMod 3 → ZMod (primeFields.order d7)) := by
-  rw [PMF.iid_uniformOfFintype, Probability.PMF.uniformOfFintype_map_equiv]
+private theorem advantage_bind_iid_sampleNonzeroExp_d7_le (n : ℕ)
+    (k : (ZMod 3 → ZMod (primeFields.order d7)) → Game) :
+    Game.advantage
+      ((PMF.iid (primeFields.sampleNonzeroExp n d7).eval 3).bind fun a =>
+        k fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (primeFields.order d7)))
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        k fun i => (u i).val) ≤
+      (3 : ℝ≥0) / 2 ^ n := by
+  have hpi := CloseTo.piFin (k := 3) fun _ : Fin 3 =>
+    primeFields.closeTo_sampleNonzeroExp_units n d7
+  have h := Game.coe_advantage_bind_le_of_closeTo hpi
+    (fun f : Fin 3 → ZMod (primeFields.order d7) => k fun i => f ⟨i.val, ZMod.val_lt i⟩)
+  rw [PMF.piFin_const, PMF.piFin_const, PMF.iid_map, PMF.iid_map, PMF.bind_map, PMF.bind_map,
+    ← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_one_div] at h
+  have hrhs :
+      ((PMF.iid (PMF.uniformOfFintype (ZMod (primeFields.order d7))ˣ) 3).bind fun u =>
+        k fun i => (u ⟨i.val, ZMod.val_lt i⟩).val) =
+      (PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        k fun i => (u i).val := by
+    rw [PMF.iid_uniformOfFintype, ← Probability.PMF.uniformOfFintype_map_equiv fin3UnitEquiv,
+      PMF.bind_map]
+    rfl
+  rw [← hrhs]
+  exact ENNReal.coe_le_coe.1 (by simpa only [Function.comp_def, Nat.cast_ofNat] using h)
 
-private theorem bdWordRealGame_d7_close_typed (n : ℕ) :
+private theorem bdWordRealGame_d7_close_units (n : ℕ) :
     (bdWordPassiveRealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
-        bdAllZeroDistinguisher n).advantage
-      ((bdTypedRealDist primeFields 3 d7).bind fun t =>
-        (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-          (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) ≤
+        bdAllOneDistinguisher n).advantage
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        let r : ZMod 3 → ZMod (primeFields.order d7) := fun i => (u i).val
+        PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
+          primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
+            [[true], [true], [true]] ∧
+          primeFields.encode d7 (groupKey (primeFields.generator d7) r) = [true, true]))) ≤
       (3 : ℝ≥0) / 2 ^ n := by
   let test : (ZMod 3 → ZMod (primeFields.order d7)) → Game := fun r =>
     PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
-      primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) = [[], [], []] ∧
-      primeFields.encode d7 (groupKey (primeFields.generator d7) r) = []))
+      primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
+        [[true], [true], [true]] ∧
+      primeFields.encode d7 (groupKey (primeFields.generator d7) r) = [true, true]))
   have h1 : bdWordPassiveRealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
-      bdAllZeroDistinguisher n =
-      (PMF.iid (primeFields.sampleExp n d7).eval 3).bind
-        fun a => test (fin3Equiv fun i => (a i : ZMod (primeFields.order d7))) := by
+      bdAllOneDistinguisher n =
+      (PMF.iid (primeFields.sampleNonzeroExp n d7).eval 3).bind
+        fun a => test fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (primeFields.order d7)) := by
     simp only [bdWordPassiveRealGame, PMF.pure_bind, bdWordRealRun, bdWordSampleExps,
       ProbComp.eval_bind, ProbComp.eval_replicate_iid, ProbComp.eval_pure, PMF.bind_map,
-      PMF.bind_bind, PMF.pure_bind, bdAllZeroDistinguisher, Function.comp_def]
+      PMF.bind_bind, PMF.pure_bind, bdAllOneDistinguisher, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun a => congrArg PMF.pure ?_)
     rw [bdWordRound1_ofFn, bdWordGroupKey_ofFn]
     rfl
-  have h2 : ((bdTypedRealDist primeFields 3 d7).bind fun t =>
-      (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-        (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (primeFields.order d7))) 3).bind
-        fun u => test (fin3Equiv u) := by
-    rw [bdTypedRealDist, ← pmf_map_fin3_iid]
-    simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def, bdAllZeroDistinguisher,
-      ProbComp.eval_pure]
-    refine congrArg (PMF.bind _) (funext fun u => congrArg PMF.pure ?_)
-    dsimp only [test]
-    rw [← Bool.decide_and]
-    congr 1
-  rw [h1, h2]
-  exact primeFields.advantage_bind_iid_sampleExp_le n d7 3 fun u => test (fin3Equiv u)
+  rw [h1]
+  exact advantage_bind_iid_sampleNonzeroExp_d7_le n test
 
-private theorem bdWordIdealGame_d7_close_typed (n : ℕ) :
+private theorem bdWordIdealGame_d7_close_units (n : ℕ) :
     (bdWordPassiveIdealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
-        bdAllZeroDistinguisher n).advantage
-      ((bdTypedIdealDist primeFields 3 d7).bind fun t =>
-        (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-          (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) ≤
+        bdAllOneDistinguisher n).advantage
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        (PMF.uniformOfFintype (ZMod (primeFields.order d7))).bind fun kExp =>
+          let r : ZMod 3 → ZMod (primeFields.order d7) := fun i => (u i).val
+          PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
+            primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
+              [[true], [true], [true]] ∧
+            primeFields.encode d7 (kExp • primeFields.generator d7) = [true, true]))) ≤
       (3 : ℝ≥0) / 2 ^ n + (1 : ℝ≥0) / 2 ^ n := by
   let test : (ZMod 3 → ZMod (primeFields.order d7)) → ZMod (primeFields.order d7) → Game :=
     fun r kExp =>
       PMF.pure (decide (List.ofFn (fun i : Fin 3 =>
         primeFields.encode d7 (round1Pub (primeFields.generator d7) r (i : ZMod 3))) =
-          [[], [], []] ∧
-        primeFields.encode d7 (kExp • primeFields.generator d7) = []))
+          [[true], [true], [true]] ∧
+        primeFields.encode d7 (kExp • primeFields.generator d7) = [true, true]))
   have h1 : bdWordPassiveIdealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
-      bdAllZeroDistinguisher n =
-      (PMF.iid (primeFields.sampleExp n d7).eval 3).bind fun a =>
+      bdAllOneDistinguisher n =
+      (PMF.iid (primeFields.sampleNonzeroExp n d7).eval 3).bind fun a =>
         (primeFields.sampleExp n d7).eval.bind fun kExp =>
-          test (fin3Equiv fun i => (a i : ZMod (primeFields.order d7)))
+          test (fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (primeFields.order d7)))
             (kExp : ZMod (primeFields.order d7)) := by
     simp only [bdWordPassiveIdealGame, PMF.pure_bind, bdWordIdealRun, bdWordSampleExps,
       ProbComp.eval_bind, ProbComp.eval_replicate_iid, ProbComp.eval_pure, PMF.bind_map,
-      PMF.bind_bind, PMF.pure_bind, bdAllZeroDistinguisher, Function.comp_def]
+      PMF.bind_bind, PMF.pure_bind, bdAllOneDistinguisher, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun kExp =>
       congrArg PMF.pure ?_))
     rw [bdWordRound1_ofFn, bdWordRound1Share, primeFields.smul_encode]
     rfl
-  have h2 : ((bdTypedIdealDist primeFields 3 d7).bind fun t =>
-      (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-        (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) =
-      (PMF.iid (PMF.uniformOfFintype (ZMod (primeFields.order d7))) 3).bind fun u =>
-        (PMF.uniformOfFintype (ZMod (primeFields.order d7))).bind
-          fun γ => test (fin3Equiv u) γ := by
-    rw [bdTypedIdealDist, ← pmf_map_fin3_iid]
-    simp only [Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def, bdAllZeroDistinguisher,
-      ProbComp.eval_pure]
-    refine congrArg (PMF.bind _) (funext fun u => congrArg (PMF.bind _) (funext fun γ =>
-      congrArg PMF.pure ?_))
-    dsimp only [test]
-    rw [← Bool.decide_and]
-    congr 1
   let mid : Game :=
-    (PMF.iid (PMF.uniformOfFintype (ZMod (primeFields.order d7))) 3).bind fun u =>
+    (PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
       (primeFields.sampleExp n d7).eval.bind fun kExp =>
-        test (fin3Equiv u) (kExp : ZMod (primeFields.order d7))
+        test (fun i => (u i).val) (kExp : ZMod (primeFields.order d7))
   have hm1 : (bdWordPassiveIdealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
-      bdAllZeroDistinguisher n).advantage mid ≤ (3 : ℝ≥0) / 2 ^ n := by
+      bdAllOneDistinguisher n).advantage mid ≤ (3 : ℝ≥0) / 2 ^ n := by
     rw [h1]
-    exact primeFields.advantage_bind_iid_sampleExp_le n d7 3 fun u =>
+    exact advantage_bind_iid_sampleNonzeroExp_d7_le n fun r =>
       (primeFields.sampleExp n d7).eval.bind fun kExp =>
-        test (fin3Equiv u) (kExp : ZMod (primeFields.order d7))
-  have hm2 : mid.advantage ((bdTypedIdealDist primeFields 3 d7).bind fun t =>
-      (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
-        (t.2.1.map (primeFields.encode d7)) (primeFields.encode d7 t.2.2)).eval) ≤
-      (1 : ℝ≥0) / 2 ^ n := by
-    rw [h2]
+        test r (kExp : ZMod (primeFields.order d7))
+  have hm2 : mid.advantage
+      ((PMF.uniformOfFintype (ZMod 3 → (ZMod (primeFields.order d7))ˣ)).bind fun u =>
+        (PMF.uniformOfFintype (ZMod (primeFields.order d7))).bind fun kExp =>
+          test (fun i => (u i).val) kExp) ≤ (1 : ℝ≥0) / 2 ^ n := by
     refine Game.advantage_bind_le_of_support _ _ _ fun u _ => ?_
-    have hc := Game.advantage_bind_le_of_closeTo (primeFields.closeTo_uniform_sampleExp n d7)
-      (fun γ => test (fin3Equiv u) γ)
-    rw [PMF.bind_map, Game.advantage_comm] at hc
-    exact hc
+    exact primeFields.advantage_bind_sampleExp_le n d7
+      (fun γ => test (fun i => (u i).val) γ)
   exact (Game.advantage_triangle _ mid _).trans (add_le_add hm1 hm2)
 
 private theorem not_bdWord_const_bound_helper {gReal gIdeal gR gI : Game} {eR eI : ℝ≥0}
     (hR : gReal.advantage gR ≤ eR) (hI : gIdeal.advantage gI ≤ eI)
-    (hvalR : gR.succProbability = (7 ^ 3 : ℝ≥0)⁻¹)
-    (hvalI : gI.succProbability = (7 ^ 4 : ℝ≥0)⁻¹) :
-    (7 ^ 3 : ℝ≥0)⁻¹ - (7 ^ 4 : ℝ≥0)⁻¹ ≤ gReal.advantage gIdeal + (eR + eI) := by
+    (hvalR : gR.succProbability = (6 ^ 3 : ℝ≥0)⁻¹)
+    (hvalI : gI.succProbability = (6 ^ 3 * 7 : ℝ≥0)⁻¹) :
+    (6 ^ 3 : ℝ≥0)⁻¹ - (6 ^ 3 * 7 : ℝ≥0)⁻¹ ≤ gReal.advantage gIdeal + (eR + eI) := by
   have hR' : gR.advantage gReal ≤ eR := (Game.advantage_comm gReal gR).symm ▸ hR
   have htri : gR.advantage gI ≤ gReal.advantage gIdeal + (eR + eI) := by
     calc gR.advantage gI
@@ -673,7 +839,7 @@ private theorem not_bdWord_const_bound_helper {gReal gIdeal gR gI : Game} {eR eI
             add_le_add le_rfl (Game.advantage_triangle gReal gIdeal gI)
       _ ≤ eR + (gReal.advantage gIdeal + eI) := add_le_add hR' (add_le_add le_rfl hI)
       _ = gReal.advantage gIdeal + (eR + eI) := by abel
-  have hsub : (7 ^ 3 : ℝ≥0)⁻¹ - (7 ^ 4 : ℝ≥0)⁻¹ ≤ gR.advantage gI := by
+  have hsub : (6 ^ 3 : ℝ≥0)⁻¹ - (6 ^ 3 * 7 : ℝ≥0)⁻¹ ≤ gR.advantage gI := by
     have hle := Game.succProbability_le_add_of_advantage_le (g₀ := gR) (g₁ := gI) le_rfl
     rw [hvalR, hvalI] at hle
     exact tsub_le_iff_right.mpr (by rw [add_comm]; exact hle)
@@ -683,16 +849,16 @@ private theorem not_bdWord_const_bound_helper {gReal gIdeal gR gI : Game} {eR eI
 private theorem not_bdWordPassiveSecure_const_d7 :
     ¬ BDWordPassiveSecure primeFields (fun _ => PMF.pure d7) (fun _ => 3) := by
   intro hsec
-  have hneg := hsec bdAllZeroDistinguisher bdAllZeroDistinguisher_isPPT
+  have hneg := hsec bdAllOneDistinguisher bdAllOneDistinguisher_isPPT
   have hconst_le : ∀ n,
-      (7 ^ 3 : ℝ≥0)⁻¹ - (7 ^ 4 : ℝ≥0)⁻¹ ≤
+      (6 ^ 3 : ℝ≥0)⁻¹ - (6 ^ 3 * 7 : ℝ≥0)⁻¹ ≤
         (bdWordPassiveRealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
-            bdAllZeroDistinguisher n).advantage
+            bdAllOneDistinguisher n).advantage
           (bdWordPassiveIdealGame primeFields (fun _ => PMF.pure d7) (fun _ => 3)
-            bdAllZeroDistinguisher n) +
+            bdAllOneDistinguisher n) +
           ((3 : ℝ≥0) / 2 ^ n + ((3 : ℝ≥0) / 2 ^ n + (1 : ℝ≥0) / 2 ^ n)) := fun n =>
-    not_bdWord_const_bound_helper (bdWordRealGame_d7_close_typed n)
-      (bdWordIdealGame_d7_close_typed n) eval_bdTypedRealDist_allZero eval_bdTypedIdealDist_allZero
+    not_bdWord_const_bound_helper (bdWordRealGame_d7_close_units n)
+      (bdWordIdealGame_d7_close_units n) eval_bdUnitRealDist_allOne eval_bdUnitIdealDist_allOne
   have herr : Negligible fun n =>
       ((3 : ℝ≥0) / 2 ^ n + ((3 : ℝ≥0) / 2 ^ n + (1 : ℝ≥0) / 2 ^ n)) :=
     (negligible_const_div_two_pow 3).add

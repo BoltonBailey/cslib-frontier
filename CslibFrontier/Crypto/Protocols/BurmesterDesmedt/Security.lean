@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
@@ -20,6 +21,7 @@ import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.Data.ZMod.Neighbors
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -61,11 +63,14 @@ for any polynomial-time unary party count `m : ℕ → ℕ` satisfying `3 ≤ m 
 * **Domain hypotheses:** `3 ≤ m n` ensures distinct cyclic neighbors `k + 1 ≠ k - 1`;
   `m n < F.order d` ensures `(m n : ZMod (F.order d)) ≠ 0` so the midpoint constant-shift argument
   uniformizes the group key.
-* **Approximate exponent sampling:** `bdWordRealRun` and `bdWordIdealRun` sample exponents with
-  `F.sampleExp n d` (statistically `2⁻ⁿ`-close to uniform on `ZMod (F.order d)`), incurring the
-  explicit `(2 * m n + 1) / 2 ^ n` and `(8 * m n + 2) / 2 ^ n` statistical loss terms.
-* **Key derivation:** `bdWordDeriveKey_honest_eq_bdWordGroupKey` in `Scheme.lean` bridges honest
-  per-party derivation (`deriveKey`) to the cyclic group key (`groupKey` / `K_BD`).
+* **Approximate nonzero exponent sampling:** `bdWordRealRun` and `bdWordIdealRun` sample party
+  exponents with `F.sampleNonzeroExp n d` (statistically `2⁻ⁿ`-close to uniform units
+  `(ZMod (F.order d))ˣ` and `(F.order d)⁻¹ + 2⁻ⁿ`-close to uniform on `ZMod (F.order d)`),
+  incurring the explicit `(2 * m n + 1) / 2 ^ n`, `(8 * m n + 2) / 2 ^ n`, and expected
+  inverse-order `2 * m n * E[(F.order d)⁻¹]` statistical loss terms.
+* **Key derivation:** `bdWordDeriveKey_honest_eq_bdWordGroupKey` and
+  `of_mem_support_bdWordRealRun` in `Scheme.lean` bridge honest per-party derivation (`deriveKey`)
+  to the cyclic group key (`groupKey` / `K_BD`) across the full honest support.
 
 ## Main definitions
 
@@ -103,7 +108,7 @@ open Cslib.Crypto
 open Cslib.Probability
 open Turing.MultiTapeTM
 open Cslib.ForMathlib.ZMod (add_one_ne_self sub_one_ne_self add_one_ne_sub_one)
-open scoped NNReal
+open scoped ENNReal NNReal
 
 section AlgebraicAndPMFHelpers
 
@@ -114,6 +119,46 @@ private def finToZModFunEquiv (m : ℕ) [NeZero m] (α : Type*) :
   left_inv f := funext fun i => by simp [ZMod.val_natCast, Nat.mod_eq_of_lt i.isLt]
   right_inv g := funext fun i => congrArg g (ZMod.natCast_zmod_val i)
 
+private noncomputable def bdEmbedSampleExps (F : PrimeOrderGroupFamily) (m n : ℕ)
+    (d : F.Desc) : ProbComp (List ℕ) :=
+  OracleComp.replicate m (F.sampleExp n d)
+
+private theorem advantage_bind_replicate_of_closeTo (F : PrimeOrderGroupFamily)
+    (m : ℕ) [NeZero m] (d : F.Desc) {p : ProbComp ℕ} {ε : ℝ≥0}
+    (hp : CloseTo ((ProbComp.eval p).map (Nat.cast : ℕ → ZMod (F.order d)))
+      (PMF.uniformOfFintype (ZMod (F.order d))) (ε : ℝ≥0∞))
+    (f : List ℕ → Game) (g : (ZMod m → ZMod (F.order d)) → Game)
+    (hfg : ∀ a : Fin m → ℕ, f (List.ofFn a) =
+      g fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (F.order d))) :
+    Game.advantage ((ProbComp.eval (OracleComp.replicate m p)).bind f)
+      ((PMF.uniformOfFintype (ZMod m → ZMod (F.order d))).bind g) ≤
+      (m : ℝ≥0) * ε := by
+  have hunif : (PMF.uniformOfFintype (ZMod m → ZMod (F.order d))).bind g =
+      (PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) m).bind
+        (g ∘ finToZModFunEquiv m (ZMod (F.order d))) := by
+    rw [PMF.iid_uniformOfFintype]
+    relabel_uniform (finToZModFunEquiv m (ZMod (F.order d))).symm with x
+    simp
+  rw [ProbComp.eval_replicate_iid, PMF.bind_map, hunif]
+  have h := Game.coe_advantage_bind_le_of_closeTo (CloseTo.piFin (k := m) fun _ => hp)
+    (g ∘ finToZModFunEquiv m (ZMod (F.order d)))
+  rw [PMF.piFin_const, PMF.piFin_const, PMF.iid_map, PMF.bind_map, ← ENNReal.coe_natCast,
+    ← ENNReal.coe_mul] at h
+  exact ENNReal.coe_le_coe.1 (by simpa only [Function.comp_def, hfg, finToZModFunEquiv,
+    Equiv.coe_fn_mk] using h)
+
+private theorem advantage_bind_replicate_sampleExp_ofFn_le (F : PrimeOrderGroupFamily)
+    (m n : ℕ) [NeZero m] (d : F.Desc)
+    (f : List ℕ → Game) (g : (ZMod m → ZMod (F.order d)) → Game)
+    (hfg : ∀ a : Fin m → ℕ, f (List.ofFn a) =
+      g fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (F.order d))) :
+    Game.advantage ((bdEmbedSampleExps F m n d).eval.bind f)
+      ((PMF.uniformOfFintype (ZMod m → ZMod (F.order d))).bind g) ≤
+      (m : ℝ≥0) / 2 ^ n := by
+  have h := advantage_bind_replicate_of_closeTo F m d
+    (F.closeTo_uniform_sampleExp n d).symm f g hfg
+  simpa only [bdEmbedSampleExps, mul_one_div] using h
+
 private theorem advantage_bind_bdWordSampleExps_ofFn_le (F : PrimeOrderGroupFamily)
     (m n : ℕ) [NeZero m] (d : F.Desc)
     (f : List ℕ → Game) (g : (ZMod m → ZMod (F.order d)) → Game)
@@ -121,12 +166,15 @@ private theorem advantage_bind_bdWordSampleExps_ofFn_le (F : PrimeOrderGroupFami
       g fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (F.order d))) :
     Game.advantage ((bdWordSampleExps F m n d).eval.bind f)
       ((PMF.uniformOfFintype (ZMod m → ZMod (F.order d))).bind g) ≤
-      (m : ℝ≥0) / 2 ^ n := by
-  rw [bdWordSampleExps, ProbComp.eval_replicate_iid, PMF.bind_map,
-    ← Probability.PMF.uniformOfFintype_map_equiv (finToZModFunEquiv m (ZMod (F.order d))),
-    ← PMF.iid_uniformOfFintype, PMF.bind_map]
-  simpa only [Function.comp_def, hfg, finToZModFunEquiv, Equiv.coe_fn_mk] using
-    F.advantage_bind_iid_sampleExp_le n d m (g ∘ finToZModFunEquiv m (ZMod (F.order d)))
+      (m : ℝ≥0) / 2 ^ n + (m : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ := by
+  have hone : CloseTo
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
+      (PMF.uniformOfFintype (ZMod (F.order d)))
+      (((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) :=
+    Game.closeTo_iff_forall_advantage_bind_le.2 fun test => by
+      rw [PMF.bind_map]
+      exact F.advantage_bind_sampleNonzeroExp_le n d test
+  exact (advantage_bind_replicate_of_closeTo F m d hone f g hfg).trans_eq (by ring)
 
 end AlgebraicAndPMFHelpers
 
@@ -225,10 +273,10 @@ private theorem advantage_bdWordRealRun_typed_le (F : PrimeOrderGroupFamily)
     Game.advantage
       ((bdWordRealRun F m n d).eval.bind test)
       ((bdTypedRealDist F m d).bind fun t => test (encodeTranscript F d t)) ≤
-      (m : ℝ≥0) / 2 ^ n := by
+      (m : ℝ≥0) / 2 ^ n + (m : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ := by
   simp only [bdWordRealRun, bdTypedRealDist, pmf_norm, encodeTranscript, List.map_ofFn]
   refine advantage_bind_bdWordSampleExps_ofFn_le F m n d _ _ fun a => ?_
-  rw [bdWordRound2_ofFn, bdWordRound1_ofFn, bdWordGroupKey_ofFn]
+  rw [bdWordRound2OfExps_ofFn, bdWordRound1_ofFn, bdWordGroupKey_ofFn]
 
 private theorem advantage_bdWordIdealRun_typed_le (F : PrimeOrderGroupFamily)
     (m n : ℕ) [NeZero m] (d : F.Desc)
@@ -236,16 +284,17 @@ private theorem advantage_bdWordIdealRun_typed_le (F : PrimeOrderGroupFamily)
     Game.advantage
       ((bdWordIdealRun F m n d).eval.bind test)
       ((bdTypedIdealDist F m d).bind fun t => test (encodeTranscript F d t)) ≤
-      ((m : ℝ≥0) + 1) / 2 ^ n := by
+      ((m : ℝ≥0) + 1) / 2 ^ n + (m : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ := by
   simp only [bdWordIdealRun, bdTypedIdealDist, pmf_norm, encodeTranscript, List.map_ofFn]
-  rw [add_div]
+  rw [show ((m : ℝ≥0) + 1) / 2 ^ n + (m : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ =
+      ((m : ℝ≥0) / 2 ^ n + (m : ℝ≥0) * (F.order d : ℝ≥0)⁻¹) + 1 / 2 ^ n by ring]
   let mid : Game := (PMF.uniformOfFintype (ZMod m → ZMod (F.order d))).bind fun r =>
     (F.sampleExp n d).eval.bind fun kExp =>
       test (encodeHonestTranscript F m d r ((kExp : ZMod (F.order d)) • F.generator d))
   game_trans [mid] using [
     advantage_bind_bdWordSampleExps_ofFn_le F m n d _ _ fun a =>
       congrArg (PMF.bind _) (funext fun kExp => by
-        rw [bdWordRound2_ofFn, bdWordRound1_ofFn, bdWordRound1Share, F.smul_encode]
+        rw [bdWordRound2OfExps_ofFn, bdWordRound1_ofFn, bdWordRound1Share, F.smul_encode]
         rfl),
     Game.advantage_bind_le_of_support _ _ _ fun r _ =>
       F.advantage_bind_sampleExp_le n d fun kExp =>
@@ -536,8 +585,8 @@ noncomputable def bdWordEmbedDDH (F : PrimeOrderGroupFamily) (m : ℕ → ℕ)
   fun n challenge => do
     let (d, uW, vW, wW) := challenge
     let j ← ProbComp.sampleModNat n (2 * m n)
-    let rs ← bdWordSampleExps F (m n) n d
-    let ss ← bdWordSampleExps F (m n) n d
+    let rs ← bdEmbedSampleExps F (m n) n d
+    let ss ← bdEmbedSampleExps F (m n) n d
     let kExp ← F.sampleExp n d
     let rev := m n ≤ j
     let idx := if j < m n then j else 2 * m n - 1 - j
@@ -794,9 +843,11 @@ theorem isPPT_bdWordEmbedDDH (F : PrimeOrderGroupFamily)
   unfold bdWordEmbedDDH
   refine IsPPTOn.bind_with (isPPTOn_sampleModNat (by realize_ppt) (by realize_ppt)) ?_
   refine IsPPTOn.bind_with
-    (isPPTOn_bdWordSampleExps F (hm.comp (by realize_ppt)) (by realize_ppt) (by realize_ppt)) ?_
+    (IsPPTOn.replicate (F.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt))
+      (hm.comp (by realize_ppt))) ?_
   refine IsPPTOn.bind_with
-    (isPPTOn_bdWordSampleExps F (hm.comp (by realize_ppt)) (by realize_ppt) (by realize_ppt)) ?_
+    (IsPPTOn.replicate (F.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt))
+      (hm.comp (by realize_ppt))) ?_
   refine IsPPTOn.bind_with (F.isPPTOn_sampleExp (by realize_ppt) (by realize_ppt)) ?_
   let E4 := encProd (encProd (encProd (encProd E0 encNat) (encList encNat)) (encList encNat)) encNat
   have hctx : ComputableInPolyTime (bdEmbedCtxOf F m) E4 (encBDEmbedCtx F) := by
@@ -834,8 +885,8 @@ private noncomputable def bdEmbedWordBody (F : PrimeOrderGroupFamily) (setup : �
     let rev := m n ≤ j
     let idx := if j < m n then j else 2 * m n - 1 - j
     (tupleLaw d).bind fun t =>
-      (bdWordSampleExps F (m n) n d).eval.bind fun rs =>
-        (bdWordSampleExps F (m n) n d).eval.bind fun ss =>
+      (bdEmbedSampleExps F (m n) n d).eval.bind fun rs =>
+        (bdEmbedSampleExps F (m n) n d).eval.bind fun ss =>
           (F.sampleExp n d).eval.bind fun kExp =>
             let tr := bdWordEmbedTranscript F (m n) d (F.encode d t.1)
               (F.encode d t.2.1) (F.encode d t.2.2) rs ss kExp idx rev
@@ -848,8 +899,8 @@ private noncomputable def bdEmbedWordWithTupleLaw (F : PrimeOrderGroupFamily)
   (setup n).bind fun d =>
     (tupleLaw d).bind fun t =>
       (ProbComp.sampleModNat n (2 * m n)).eval.bind fun j =>
-        (bdWordSampleExps F (m n) n d).eval.bind fun rs =>
-          (bdWordSampleExps F (m n) n d).eval.bind fun ss =>
+        (bdEmbedSampleExps F (m n) n d).eval.bind fun rs =>
+          (bdEmbedSampleExps F (m n) n d).eval.bind fun ss =>
             (F.sampleExp n d).eval.bind fun kExp =>
               let rev := m n ≤ j
               let idx := if j < m n then j else 2 * m n - 1 - j
@@ -905,8 +956,8 @@ private theorem advantage_bdEmbedInner_close_le (F : PrimeOrderGroupFamily) (mVa
     (u v w : F.Carrier d) (idx : ℕ) (hidx : idx < mVal) (rev : Bool)
     (A : BDWordDistinguisher F) :
     let wordRun : Game :=
-      (bdWordSampleExps F mVal n d).eval.bind fun rs =>
-        (bdWordSampleExps F mVal n d).eval.bind fun ss =>
+      (bdEmbedSampleExps F mVal n d).eval.bind fun rs =>
+        (bdEmbedSampleExps F mVal n d).eval.bind fun ss =>
           (F.sampleExp n d).eval.bind fun kExp =>
             let tr := bdWordEmbedTranscript F mVal d (F.encode d u) (F.encode d v)
               (F.encode d w) rs ss kExp idx rev
@@ -928,20 +979,20 @@ private theorem advantage_bdEmbedInner_close_le (F : PrimeOrderGroupFamily) (mVa
         bdEmbedEvalF]
       rfl]
   let mid1 : Game := (PMF.uniformOfFintype (ZMod mVal → ZMod q)).bind fun r =>
-    (bdWordSampleExps F mVal n d).eval.bind fun ss =>
+    (bdEmbedSampleExps F mVal n d).eval.bind fun ss =>
       (F.sampleExp n d).eval.bind fun kExp =>
         eval r (fun i => (ss.getD i.val 0 : ZMod q)) ((kExp : ZMod q) • F.generator d)
   let mid2 : Game := (PMF.uniformOfFintype (ZMod mVal → ZMod q)).bind fun r =>
     (PMF.uniformOfFintype (ZMod mVal → ZMod q)).bind fun s =>
       (F.sampleExp n d).eval.bind fun kExp => eval r s ((kExp : ZMod q) • F.generator d)
   game_trans [mid1, mid2] using [
-    advantage_bind_bdWordSampleExps_ofFn_le F mVal n d _ _ fun a => by
-      simp only [bdWordSampleExps, ProbComp.eval_replicate_iid, PMF.bind_map]
+    advantage_bind_replicate_sampleExp_ofFn_le F mVal n d _ _ fun a => by
+      simp only [bdEmbedSampleExps, ProbComp.eval_replicate_iid, PMF.bind_map]
       refine congrArg (PMF.bind _) (funext fun b => congrArg (PMF.bind _) (funext fun kExp => ?_))
       simp [bdWordEmbedTranscript_encode F hm3 d u v w a b kExp idx hidx rev, eval, bdEmbedEvalF,
         List.getD_eq_getElem?_getD, ZMod.val_lt],
     Game.advantage_bind_le_of_support _ _ _ fun r _ =>
-      advantage_bind_bdWordSampleExps_ofFn_le F mVal n d _ _ fun b => by
+      advantage_bind_replicate_sampleExp_ofFn_le F mVal n d _ _ fun b => by
         simp [List.getD_eq_getElem?_getD, ZMod.val_lt],
     Game.advantage_bind_le_of_support _ _ _ fun r _ =>
       Game.advantage_bind_le_of_support _ _ _ fun s _ =>
@@ -1082,8 +1133,9 @@ private theorem advantage_bdEmbedExact_ddh_le (F : PrimeOrderGroupFamily) (setup
     (4 * (m n : ℝ≥0) + 1) / 2 ^ n + realG.advantage randG + (4 * (m n : ℝ≥0) + 1) / 2 ^ n by ring]
   game_trans [realG, randG] using [he1, le_rfl, he2]
 
-/-- Concrete word-level reduction of single-session passive Burmester–Desmedt security to
+/-- Concrete word-level reduction of single-session passive Burmester-Desmedt security to
 single-instance DDH. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_bdWordPassive_le_ddh (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (m : ℕ → ℕ) (A : BDWordDistinguisher F) (n : ℕ) (hm3 : 3 ≤ m n)
     (hm_lt : ∀ d ∈ (setup n).support, m n < F.order d) :
@@ -1095,13 +1147,15 @@ theorem advantage_bdWordPassive_le_ddh (F : PrimeOrderGroupFamily) (setup : ℕ 
             (F.ddhRandomGame setup
               (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n) +
         (2 * m n : ℝ≥0) * ((8 * (m n : ℝ≥0) + 2) / 2 ^ n) +
-        (2 * (m n : ℝ≥0) + 1) / 2 ^ n := by
+        (2 * (m n : ℝ≥0) + 1) / 2 ^ n +
+        (2 * m n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   let : NeZero (m n) := ⟨by omega⟩
   intro W
   let ddhAdv := (F.ddhRealGame setup
       (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n).advantage
     (F.ddhRandomGame setup
       (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n)
+  let invOrd : ℝ≥0 := (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
   have hmid :
       (bdAvgHybrid F setup (m n) A n 0).advantage (bdAvgHybrid F setup (m n) A n (2 * m n)) ≤
       (2 * m n : ℝ≥0) * (ddhAdv + (8 * (m n : ℝ≥0) + 2) / 2 ^ n) := by
@@ -1109,21 +1163,22 @@ theorem advantage_bdWordPassive_le_ddh (F : PrimeOrderGroupFamily) (setup : ℕ 
     exact mul_le_mul_of_nonneg_left
       (by simpa only [] using advantage_bdEmbedExact_ddh_le F setup m A n hm3) (by positivity)
   rw [show (2 * m n : ℝ≥0) * ddhAdv + (2 * m n : ℝ≥0) * ((8 * (m n : ℝ≥0) + 2) / 2 ^ n) +
-        (2 * (m n : ℝ≥0) + 1) / 2 ^ n =
-      (m n : ℝ≥0) / 2 ^ n + (2 * m n : ℝ≥0) * (ddhAdv + (8 * (m n : ℝ≥0) + 2) / 2 ^ n) +
-        ((m n : ℝ≥0) + 1) / 2 ^ n by ring]
+        (2 * (m n : ℝ≥0) + 1) / 2 ^ n + (2 * m n : ℝ≥0) * invOrd =
+      ((m n : ℝ≥0) / 2 ^ n + (m n : ℝ≥0) * invOrd) +
+        (2 * m n : ℝ≥0) * (ddhAdv + (8 * (m n : ℝ≥0) + 2) / 2 ^ n) +
+        (((m n : ℝ≥0) + 1) / 2 ^ n + (m n : ℝ≥0) * invOrd) by ring]
   game_trans [bdAvgHybrid F setup (m n) A n 0, bdAvgHybrid F setup (m n) A n (2 * m n)] using [
-    Game.advantage_bind_le_of_support _ _ _ fun d _ => by
+    F.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d _ => by
       simp only [bdPerDHybrid, Nat.pos_of_ne_zero (NeZero.ne (m n)), ↓reduceIte,
         bdHybridTyped_zero_false]
       exact advantage_bdWordRealRun_typed_le F (m n) n d fun t => (A n d t.1 t.2.1 t.2.2).eval,
     hmid,
-    Game.advantage_bind_le_of_support _ _ _ fun d _ => by
+    F.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d _ => by
       simp only [bdPerDHybrid, show ¬ (2 * m n < m n) by omega, ↓reduceIte, Nat.sub_self,
         bdHybridTyped_zero_true]
       exact advantage_bdWordIdealRun_typed_le F (m n) n d fun t => (A n d t.1 t.2.1 t.2.2).eval]
 
-/-- Under `F.DDH setup`, Burmester–Desmedt achieves word-level single-session passive key
+/-- Under `F.DDH setup`, Burmester-Desmedt achieves word-level single-session passive key
 indistinguishability for any polynomial-time unary party count `m : ℕ → ℕ` with `3 ≤ m n` and
 `m n < F.order d` on the setup support (no `Execute`, `Reveal`, or `Corrupt` oracles). -/
 theorem PrimeOrderGroupFamily.DDH.bdWordPassiveSecure {F : PrimeOrderGroupFamily}
@@ -1134,6 +1189,7 @@ theorem PrimeOrderGroupFamily.DDH.bdWordPassiveSecure {F : PrimeOrderGroupFamily
   intro A hA
   have hDDH_w := (F.ddh_iff_encoded setup).mp hDDH (bdWordEmbedDDH F m A)
     (isPPT_bdWordEmbedDDH F hm hA)
+  have hord := hDDH.negligible_expected_inv_order
   negligible using fun n => advantage_bdWordPassive_le_ddh F setup m A n (hm3 n) (hm_lt n)
 
 end WordReduction
@@ -1142,7 +1198,7 @@ end WordReduction
 
 section TypedBridge
 
-/-- Under `F.DDH setup`, Burmester–Desmedt achieves typed single-session passive key
+/-- Under `F.DDH setup`, Burmester-Desmedt achieves typed single-session passive key
 indistinguishability over `F.Carrier d` for any `PrimeOrderGroupFamily` and any polynomial-time
 unary party count `m : ℕ → ℕ` with `3 ≤ m n` and `m n < F.order d` on the setup support
 (no `Execute`, `Reveal`, or `Corrupt` oracles). -/
@@ -1165,23 +1221,33 @@ theorem PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure {F : PrimeOrderGroupFamil
       rfl) hA
   let W : BDWordDistinguisher F := fun n d zs xs kW => W' ⟨n, d, zs, xs, kW⟩
   have hword := PrimeOrderGroupFamily.DDH.bdWordPassiveSecure hDDH hm hm3 hm_lt W hW'
+  have hord := hDDH.negligible_expected_inv_order
   have hmatch (n : ℕ) (d : F.Desc) (t : List (F.Carrier d) × List (F.Carrier d) × F.Carrier d) :
       (W n d (encodeTranscript F d t).1 (encodeTranscript F d t).2.1
         (encodeTranscript F d t).2.2).eval = (A n d t.1 t.2.1 t.2.2).eval :=
     congrArg ProbComp.eval (hWA ⟨n, d, t.1, t.2.1, t.2.2⟩).symm
   negligible using fun n => (by
     game_trans [bdWordPassiveRealGame F setup m W n, bdWordPassiveIdealGame F setup m W n] using [
-      Game.advantage_bind_le_of_support _ _ _ fun d _ => by
-        simpa only [bdTypedPassiveRealGame, hmatch] using
-          advantage_bdWordRealRun_typed_le F (m n) n d fun tw => (W n d tw.1 tw.2.1 tw.2.2).eval,
+      (by
+        simpa only [bdWordPassiveRealGame, bdTypedPassiveRealGame, hmatch] using
+          F.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d _ =>
+            advantage_bdWordRealRun_typed_le F (m n) n d fun tw =>
+              (W n d tw.1 tw.2.1 tw.2.2).eval :
+        (bdWordPassiveRealGame F setup m W n).advantage
+            (bdTypedPassiveRealGame F setup m A n) ≤ _),
       le_rfl,
-      Game.advantage_bind_le_of_support _ _ _ fun d _ => by
-        simpa only [bdTypedPassiveIdealGame, hmatch] using
-          advantage_bdWordIdealRun_typed_le F (m n) n d fun tw => (W n d tw.1 tw.2.1 tw.2.2).eval] :
+      (by
+        simpa only [bdWordPassiveIdealGame, bdTypedPassiveIdealGame, hmatch] using
+          F.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d _ =>
+            advantage_bdWordIdealRun_typed_le F (m n) n d fun tw =>
+              (W n d tw.1 tw.2.1 tw.2.2).eval :
+        (bdWordPassiveIdealGame F setup m W n).advantage
+            (bdTypedPassiveIdealGame F setup m A n) ≤ _)] :
     (bdTypedPassiveRealGame F setup m A n).advantage (bdTypedPassiveIdealGame F setup m A n) ≤
-      (m n : ℝ≥0) / 2 ^ n +
+      ((m n : ℝ≥0) / 2 ^ n + (m n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) +
       (bdWordPassiveRealGame F setup m W n).advantage (bdWordPassiveIdealGame F setup m W n) +
-      ((m n : ℝ≥0) + 1) / 2 ^ n)
+      (((m n : ℝ≥0) + 1) / 2 ^ n +
+        (m n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal))
 
 end TypedBridge
 
