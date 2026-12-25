@@ -55,8 +55,6 @@ hits and searches that must hit.
 * `Dag.buildSortTraceAux_one_predSearchHits`: at both sort roots of the traced sorter of depth one,
   built from two leaf comparators that read every input wire and are marked in `Dag.allGates`,
   the search over every interval meets `Dag.PredSearchHits` for the input wires below `r + r`.
-* `Dag.buildHalves_id_code`: pairing two identity wirings with the trivial collection gives the
-  identity code on `2 * r` wires.
 * `Dag.leafOverlapCount_le_of_subset`: the leaves meeting an interval number at most the length
   of any interval of leaf indices that contains them; `Dag.leafOverlapCount_self`: an empty range
   of leaves meets nothing.
@@ -77,42 +75,6 @@ open Circuit WireExpr
 open scoped DagState
 
 variable {F : Type*} [DagCodeFamily F]
-
-/-! ### Identity wirings -/
-
-/-- Pairing two copies of the identity wiring `id0` of width `r` with the trivial collection
-`DagSort.collectExpr 0 0 1 r` gives the identity code of width `2 * r`. -/
-theorem buildHalves_id_code {S : Type*} [DagSubstMap S] {D : Dag WireExpr S F}
-    (hD : D.ChildrenEarlier) {r id0 : ℕ} (hid0x : D.nodes[id0]? = some (.wire r r idE))
-    {st s : DagState WireExpr S F} {hs : ℕ} (h : st.buildHalves 0 0 1 r id0 id0 = (s, hs))
-    (hIn : s.InDag D) :
-    D.code hs = ([], List.range (2 * r)) := by
-  have hidWire : (DagWireMap.wire idE : ℕ → ℕ) = _root_.id :=
-    funext fun x => by simp [idE, WireExpr.eval_affine]
-  have hIdCode : D.code id0 = ([], List.range r) := by
-    rw [hD.code_eq hid0x]
-    simp [DagNode.eval, hidWire]
-  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.1 h
-  dsimp only [DagState.buildHalves] at hIn ⊢
-  peel_pushes hIn => [h1x, h2x, h3x]
-  have hpar : D.code (st.push (.parallel (1 * r) (1 * r) id0 id0)).2 =
-      ([], List.range (2 * r)) := by
-    rw [hD.code_eq h1x]
-    simp only [DagNode.eval, hIdCode, Nat.one_mul, parallelCode_eq_shift, appendCode,
-      Circuit.appendCode, shiftCode, List.map_nil, List.nil_append, List.length_nil,
-      shiftCodeWire_zero, List.map_id, Prod.mk.injEq, true_and]
-    rw [show 2 * r = r + r by omega, List.range_add]
-    congr 1
-    · conv_rhs => rw [← List.map_id (List.range r)]
-      exact List.map_congr_left fun j hj => by simp [shiftCodeWire, List.mem_range.mp hj]
-    · exact List.map_congr_left fun j _ => by simp [shiftCodeWire, Nat.add_comm]
-  have collectWire : (DagWireMap.wire (DagSort.collectExpr 0 0 1 r) : ℕ → ℕ) = _root_.id :=
-    funext fun j => by
-      simp only [WireExpr.wire_eq_eval, DagSort.collectExpr, WireExpr.eval, Nat.mod_zero, id_eq]
-      split_ifs <;> omega
-  rw [hD.code_eq h3x, DagNode.eval, hD.code_eq h2x, hpar]
-  simp only [DagNode.eval, collectWire, List.map_id]
-  exact compCode_range_left _ _ _ (by simp)
 
 /-! ### One search step at a composition -/
 
@@ -442,25 +404,16 @@ theorem buildSortTraceAux_one_predSearchHits (hD : D.ChildrenEarlier) (hK : K.Va
     (h : DagState.buildSortTraceAux r cmpT cmpF 1 st = (next, mergeT, mergeF, sortT, sortF))
     (hIn : next.InDag D) {i : ℕ} (hroot : i = sortT ∨ i = sortF) :
     0 < K.arity i ∧ ∀ lo hi, D.PredSearchHits K (r + r) i lo hi := by
-  have hIn' : (DagState.buildSortTraceAux r cmpT cmpF (0 + 1) st).1.InDag D := by
-    rw [show 0 + 1 = 1 from rfl, h]
-    exact hIn
-  refine DagState.buildSortTraceAux_succ_cases hIn' ?_
-  intro n mt stz s0 mT mF sT sF hr0 hIn0 s1 lT hr1 hIn1 s2 lF hr2 hIn2
-    s3 hmT hr3 hIn3 s4 hmF hr4 hIn4 s5 mT' hr5 hIn5 s6 mF' hr6 hIn6
-    s7 hs hr7 hIn7 s8 sT' hr8 hIn8 s9 sF' hr9 hIn9 hres
-  have hroots := h.symm.trans hres
-  simp only [Prod.mk.injEq] at hroots
-  obtain ⟨-, -, -, rfl, rfl⟩ := hroots
-  rcases hp : st.push (.wire r r idE) with ⟨s, id0⟩
-  simp only [DagState.buildSortTraceAux, hp, Prod.mk.injEq] at hr0
-  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hr0
-  obtain ⟨-, hid0x⟩ := hIn0.of_push hp
+  have hone := DagState.buildSortTraceAux_one_cases h hIn (P := fun cmp x =>
+      ∀ {cd}, D.nodes[cmp]? = some (.leaf (r + r) cd) → D.allGates.getD cmp false = true →
+        (∀ u < r + r, u ∈ argWires cd) →
+          0 < K.arity x ∧ ∀ lo hi, D.PredSearchHits K (r + r) x lo hi)
+    fun hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn hS hSIn _ hcmp hAGc hread =>
+      sortRoot_one_predSearchHits hD hK hr hcmp hAGc hread hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn
+        hS hSIn
   rcases hroot with rfl | rfl
-  · exact sortRoot_one_predSearchHits hD hK hr hcmpT hAGcT hreadT hid0x hr1 hIn1 hr3 hIn3 hr5 hIn5
-      hr7 hIn7 hr8 hIn8
-  · exact sortRoot_one_predSearchHits hD hK hr hcmpF hAGcF hreadF hid0x hr2 hIn2 hr4 hIn4 hr6 hIn6
-      hr7 hIn7 hr9 hIn9
+  · exact hone.1 hcmpT hAGcT hreadT
+  · exact hone.2 hcmpF hAGcF hreadF
 
 /-! ### Comparator leaves meeting an interval -/
 
@@ -870,14 +823,8 @@ private theorem peel_sort_chain (hD : D.ChildrenEarlier) (hK : K.Valid D)
     (chain : before.buildChain ((n + n) * r) (stz + stz) mt' (n + n) (n + n) r hs m' =
       (finish, sN))
     (hIn : finish.InDag D) : SortPeel D K n r sT sF sN := by
-  obtain ⟨rfl, hhs⟩ := Prod.ext_iff.mp halves
-  obtain ⟨rfl, hsN⟩ := Prod.ext_iff.mp chain
-  dsimp only [DagState.buildHalves] at halvesIn hhs
-  peel_pushes halvesIn => [hparx, hwHx, hhsx]
-  rw [hhs] at hhsx
-  dsimp only [DagState.buildChain] at hIn hsN
-  peel_pushes hIn => [_h1x, _h2x, hinx, _h4x, hNx]
-  rw [hsN] at hNx
+  obtain ⟨_, _, hparx, hwHx, hhsx⟩ := DagState.buildHalves_nodes halves halvesIn
+  obtain ⟨_, _, _, _, -, -, hinx, -, hNx⟩ := DagState.buildChain_nodes chain hIn
   have hAGpar := allGates_parallel hD hparx hAGsT hAGsF
   have hAGhs := allGates_comp_right hD hhsx hAGpar
   have hApar : K.arity _ = K.arity sT + K.arity sF := hK.arity_of_getElem? hD hparx
