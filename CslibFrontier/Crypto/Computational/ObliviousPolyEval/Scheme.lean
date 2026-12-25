@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.ObliviousPolyEval
@@ -45,13 +46,15 @@ width `t` (`1`-out-of-`t` batch OT), in two complementary layers:
    * Keyless strict-PPT OT-hybrid sender-privacy simulator (`opeSimEvalView`).
    * Exact completeness (`ope_complete`, `ope_otHybrid_complete`) recovering `P.eval α`.
 
-2. **Plain-model exponent-domain Naor–Pinkas OPE (`P(α) • g ∈ F.Carrier d` via parallel 1-out-of-`t`
-   DDH-OT):**
-   * Parallel 1-out-of-`t` ElGamal/DDH-OT over a shared sender base `u = a • g` using additive
-     shifts `pk_{i,0} = rᵢ • g - cᵢ • u` and `pk_{i,j} = pk_{i,0} + j • u`
+2. **Plain-model exponent-domain Naor-Pinkas OPE (`P(α) • g ∈ F.Carrier d` via parallel 1-out-of-`t`
+   DDH-OT over a `DecodablePrimeOrderGroupFamily`):**
+   * Parallel 1-out-of-`t` ElGamal/DDH-OT over a shared non-identity sender base `u = a • g` using
+     additive shifts `pk_{i,0} = rᵢ • g - cᵢ • u` and `pk_{i,j} = pk_{i,0} + j • u`
      (`opeExpReceiverKeys`, `opeExpEncryptBranch`, `opeExpDecryptBranch`,
-     `opeExpSenderReply`, `opeExpDecryptSelected`, `opeExpReceiverReconstruct`), reconstructing
-     `P(α) • g` via `PrimeOrderGroupFamily.lagrangeCombine`.
+     `opeExpSenderReply`, `opeExpDecryptSelected`, `opeExpReceiverReconstruct`), validating
+     canonical group membership (`F.isElem`), non-identity of `uWord`, and slot bounds
+     (`c < ctRow.length`) and returning `Option`, then reconstructing `P(α) • g` via
+     `PrimeOrderGroupFamily.lagrangeCombine`.
    * Keyless strict-PPT plain-model sender-privacy simulator (`opeExpSimCiphertexts`), taking only
      the encoded target group element `F.encode d (P(α) • g)`.
    * Exact exponent-domain completeness (`opeExp_complete`).
@@ -112,9 +115,11 @@ unconditionally false in PPT for every nonlinear polynomial `dP ≥ 2` and `k �
   `Cslib.Crypto.ObliviousPolyEval.computableInPolyTime_opeExpDecryptSelected`,
   `Cslib.Crypto.ObliviousPolyEval.isPPTOn_opeExpSimCiphertexts`: uniform polynomial-time and
   strict-PPT witnesses.
-* `Cslib.Crypto.ObliviousPolyEval.ope_complete`,
+* `Cslib.Crypto.ObliviousPolyEval.opeExpSenderReplyWithCoins_eq_ite`,
+  `Cslib.Crypto.ObliviousPolyEval.ope_complete`,
   `Cslib.Crypto.ObliviousPolyEval.ope_otHybrid_complete`,
-  `Cslib.Crypto.ObliviousPolyEval.opeExp_complete`: scalar and exponent-domain OPE completeness.
+  `Cslib.Crypto.ObliviousPolyEval.opeExp_complete`: sender-reply characterization and scalar and
+  exponent-domain OPE completeness.
 -/
 
 public section
@@ -615,18 +620,22 @@ enc_structure encOPEExpOTCiphertext : OPEExpOTCiphertext where
 abbrev encOPEExpOTRows : List (List OPEExpOTCiphertext) ↪ List Bool :=
   encList (encList encOPEExpOTCiphertext)
 
-/-- Build the receiver's `m` Round-2 base public keys `pk_{i,0}` given sender base `u`, choice
-indices `choices`, and receiver exponents `recvCoins`: `pk_{i,0} = rᵢ • g - cᵢ • u`, so that
-sender-derived slot keys `pk_{i,j} = pk_{i,0} + j • u` satisfy `pk_{i, cᵢ} = rᵢ • g`. -/
-@[expose] def opeExpReceiverKeys (F : PrimeOrderGroupFamily) (d : F.Desc) (uWord : List Bool)
-    (choices : List ℕ) (recvCoins : List ℕ) : List (List Bool) :=
-  let gW := F.encode d (F.generator d)
-  (choices.zip recvCoins).map fun (c, r) =>
-    F.wordSub d (F.smul (d, r, gW)) (F.smul (d, c, uWord))
+/-- Build the receiver's `m` Round-2 base public keys `pk_{i,0}` given sender base `uWord`, choice
+indices `choices`, and receiver exponents `recvCoins`: returns `some` with
+`pk_{i,0} = rᵢ • g - cᵢ • uWord` when `uWord` is a canonical non-identity group element
+(`F.isElem (d, uWord) && (uWord != F.encode d 0)`), and `none` otherwise. -/
+@[expose] def opeExpReceiverKeys (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (uWord : List Bool) (choices : List ℕ) (recvCoins : List ℕ) : Option (List (List Bool)) :=
+  if F.isElem (d, uWord) && (uWord != F.encode d 0) then
+    let gW := F.encode d (F.generator d)
+    some <| (choices.zip recvCoins).map fun (c, r) =>
+      F.wordSub d (F.smul (d, r, gW)) (F.smul (d, c, uWord))
+  else
+    none
 
 /-- `opeExpReceiverKeys` is computable in polynomial time. -/
 @[fun_prop]
-theorem computableInPolyTime_opeExpReceiverKeys {F : PrimeOrderGroupFamily} {α : Type}
+theorem computableInPolyTime_opeExpReceiverKeys {F : DecodablePrimeOrderGroupFamily} {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {uWord : α → List Bool}
     {choices : α → List ℕ} {recvCoins : α → List ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -635,44 +644,95 @@ theorem computableInPolyTime_opeExpReceiverKeys {F : PrimeOrderGroupFamily} {α 
     (hcoins : ComputableInPolyTime recvCoins enc (encList encNat)) :
     ComputableInPolyTime
       (fun a => opeExpReceiverKeys F (d a) (uWord a) (choices a) (recvCoins a)) enc
-      (encList encBits) := by
+      (encSilentOption (encList encBits)) := by
   realize_ppt [opeExpReceiverKeys]
 
 /-- Word-level ElGamal encryption of scalar `val • g` under branch public key `pkWord` with
-randomness `t`. -/
-@[expose] def opeExpEncryptBranch (F : PrimeOrderGroupFamily) (d : F.Desc) (pkWord : List Bool)
-    (val t : ℕ) : OPEExpOTCiphertext :=
-  let gW := F.encode d (F.generator d)
-  ⟨F.smul (d, t, gW), F.add (d, F.smul (d, val, gW), F.smul (d, t, pkWord))⟩
+randomness `t`: returns `some` ciphertext when `F.isElem (d, pkWord)` holds, and `none`
+otherwise. -/
+@[expose] def opeExpEncryptBranch (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (pkWord : List Bool) (val t : ℕ) : Option OPEExpOTCiphertext :=
+  if F.isElem (d, pkWord) then
+    let gW := F.encode d (F.generator d)
+    some ⟨F.smul (d, t, gW), F.add (d, F.smul (d, val, gW), F.smul (d, t, pkWord))⟩
+  else
+    none
 
-/-- Word-level ElGamal decryption of `ct` using receiver secret exponent `r`: `body - r • ephem`. -/
-@[expose] def opeExpDecryptBranch (F : PrimeOrderGroupFamily) (d : F.Desc) (r : ℕ)
-    (ct : OPEExpOTCiphertext) : List Bool :=
-  F.wordSub d ct.body (F.smul (d, r, ct.ephem))
+/-- Word-level ElGamal decryption of `ct` using receiver secret exponent `r`: returns
+`some (body - r • ephem)` when both `ct.ephem` and `ct.body` satisfy `F.isElem`, and `none`
+otherwise. -/
+@[expose] def opeExpDecryptBranch (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (r : ℕ)
+    (ct : OPEExpOTCiphertext) : Option (List Bool) :=
+  if F.isElem (d, ct.ephem) && F.isElem (d, ct.body) then
+    some (F.wordSub d ct.body (F.smul (d, r, ct.ephem)))
+  else
+    none
 
 /-- Algebraic correctness of `opeExpDecryptBranch` on `opeExpEncryptBranch` under `pk = r • g`. -/
-theorem opeExpDecryptBranch_encrypt (F : PrimeOrderGroupFamily) (d : F.Desc) (r val t : ℕ) :
-    opeExpDecryptBranch F d r
-      (opeExpEncryptBranch F d (F.encode d ((r : ZMod (F.order d)) • F.generator d)) val t) =
-      F.encode d ((val : ZMod (F.order d)) • F.generator d) := by
-  simp only [opeExpDecryptBranch, opeExpEncryptBranch, F.smul_encode, F.add_encode,
-    F.wordSub_encode, smul_smul, mul_comm (t : ZMod (F.order d)), add_sub_cancel_right]
+theorem opeExpDecryptBranch_encrypt (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (r val t : ℕ) :
+    (opeExpEncryptBranch F d (F.encode d ((r : ZMod (F.order d)) • F.generator d)) val t).bind
+        (opeExpDecryptBranch F d r) =
+      some (F.encode d ((val : ZMod (F.order d)) • F.generator d)) := by
+  simp only [opeExpEncryptBranch, opeExpDecryptBranch, F.isElem_encode, ↓reduceIte,
+    Option.bind_some, F.smul_encode, F.add_encode, Bool.and_self, F.wordSub_encode,
+    smul_smul, mul_comm (t : ZMod (F.order d)), add_sub_cancel_right]
 
 /-- Pure assembly of the sender's `m` ciphertext rows from sampled `rTail` and per-slot randomness
-`randRows : List (List ℕ)`: slot `j` of row `i` is encrypted under `pk_{i,j} = pk0 + j • u`. -/
-@[expose] def opeExpSenderReplyWithCoins (F : PrimeOrderGroupFamily) (d : F.Desc)
+`randRows : List (List ℕ)`: rejects (`none`) unless `uWord` is a canonical non-identity group
+element and every base key in `pk0s` (and derived slot key `pk_{i,j} = pk0 + j • uWord`) satisfies
+`F.isElem`; otherwise encrypts slot `j` of row `i` under `pk_{i,j}`. -/
+@[expose] def opeExpSenderReplyWithCoins (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (pCoeffs rTail pts : List ℕ) (rows : List (List ℕ)) (uWord : List Bool)
-    (pk0s : List (List Bool)) (randRows : List (List ℕ)) : List (List OPEExpOTCiphertext) :=
-  let evalRows := opeSenderEvalRows (F.order d) pCoeffs rTail pts rows
-  (evalRows.zip (pk0s.zip randRows)).map fun (evalRow, pk0, randRow) =>
-    (evalRow.zip randRow).zipIdx.map fun ((qVal, tVal), j) =>
-      let pkj := F.add (d, pk0, F.smul (d, j, uWord))
-      opeExpEncryptBranch F d pkj qVal tVal
+    (pk0s : List (List Bool)) (randRows : List (List ℕ)) :
+    Option (List (List OPEExpOTCiphertext)) :=
+  if F.isElem (d, uWord) && (uWord != F.encode d 0) &&
+      pk0s.all (fun pk0 => F.isElem (d, pk0)) then
+    let evalRows := opeSenderEvalRows (F.order d) pCoeffs rTail pts rows
+    (evalRows.zip (pk0s.zip randRows)).mapM fun (evalRow, pk0, randRow) =>
+      (evalRow.zip randRow).zipIdx.mapM fun ((qVal, tVal), j) =>
+        let pkj := F.add (d, pk0, F.smul (d, j, uWord))
+        opeExpEncryptBranch F d pkj qVal tVal
+  else
+    none
+
+/-- Explicit `if`-characterization of `opeExpSenderReplyWithCoins`: whenever `uWord` is a canonical
+non-identity group element and every key in `pk0s` satisfies `F.isElem`, all derived slot keys
+`pk0 + j • uWord` are canonical group elements and `opeExpSenderReplyWithCoins` returns `some`
+ciphertext rows. -/
+theorem opeExpSenderReplyWithCoins_eq_ite (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (pCoeffs rTail pts : List ℕ) (rows : List (List ℕ)) (uWord : List Bool)
+    (pk0s : List (List Bool)) (randRows : List (List ℕ)) :
+    opeExpSenderReplyWithCoins F d pCoeffs rTail pts rows uWord pk0s randRows =
+      if F.isElem (d, uWord) && (uWord != F.encode d 0) &&
+          pk0s.all (fun pk0 => F.isElem (d, pk0)) then
+        let evalRows := opeSenderEvalRows (F.order d) pCoeffs rTail pts rows
+        let gW := F.encode d (F.generator d)
+        some <| (evalRows.zip (pk0s.zip randRows)).map fun (evalRow, pk0, randRow) =>
+          (evalRow.zip randRow).zipIdx.map fun ((qVal, tVal), j) =>
+            let pkj := F.add (d, pk0, F.smul (d, j, uWord))
+            ⟨F.smul (d, tVal, gW), F.add (d, F.smul (d, qVal, gW), F.smul (d, tVal, pkj))⟩
+      else
+        none := by
+  unfold opeExpSenderReplyWithCoins
+  split_ifs with hvalid
+  · simp only [Bool.and_eq_true, List.all_eq_true] at hvalid
+    obtain ⟨⟨hu, _⟩, hpk0s⟩ := hvalid
+    obtain ⟨u, _, huEnc⟩ := F.exists_decode_eq_some_of_isElem hu
+    refine List.mapM_eq_some_iff_forall₂.mpr (List.forall₂_iff_get.mpr ⟨by simp, fun i hi _ => ?_⟩)
+    obtain ⟨x, _, hxEnc⟩ := F.exists_decode_eq_some_of_isElem
+      (hpk0s (pk0s[i]'(by simp only [List.length_zip] at hi; omega)) (List.getElem_mem _))
+    simp only [List.get_eq_getElem, List.getElem_zip, List.getElem_map]
+    refine List.mapM_eq_some_iff_forall₂.mpr (List.forall₂_iff_get.mpr ⟨by simp, fun j hj _ => ?_⟩)
+    simp only [List.get_eq_getElem, List.getElem_zipIdx, List.getElem_zip, List.getElem_map,
+      opeExpEncryptBranch, ← hxEnc, ← huEnc, F.smul_encode, F.add_encode, F.isElem_encode,
+      ↓reduceIte]
+  · rfl
 
 /-- `opeExpSenderReplyWithCoins` is computable in polynomial time. -/
 @[fun_prop]
-theorem computableInPolyTime_opeExpSenderReplyWithCoins {F : PrimeOrderGroupFamily} {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {pCoeffs rTail pts : α → List ℕ}
+theorem computableInPolyTime_opeExpSenderReplyWithCoins {F : DecodablePrimeOrderGroupFamily}
+    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {pCoeffs rTail pts : α → List ℕ}
     {rows : α → List (List ℕ)} {uWord : α → List Bool} {pk0s : α → List (List Bool)}
     {randRows : α → List (List ℕ)}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -686,8 +746,25 @@ theorem computableInPolyTime_opeExpSenderReplyWithCoins {F : PrimeOrderGroupFami
     ComputableInPolyTime
       (fun a => opeExpSenderReplyWithCoins F (d a) (pCoeffs a) (rTail a) (pts a) (rows a)
         (uWord a) (pk0s a) (randRows a))
-      enc encOPEExpOTRows := by
-  realize_ppt [opeExpSenderReplyWithCoins, opeExpEncryptBranch]
+      enc (encSilentOption encOPEExpOTRows) := by
+  have hall : ComputableInPolyTime
+      (fun a => (pk0s a).all fun pk0 => F.isElem (d a, pk0)) enc encBool :=
+    ComputableInPolyTime.allWithInput hpk0s (by realize_ppt)
+  refine ComputableInPolyTime.of_enc_eq (f := fun a =>
+    if F.isElem (d a, uWord a) && (uWord a != F.encode (d a) 0) &&
+        (pk0s a).all (fun pk0 => F.isElem (d a, pk0)) then
+      let evalRows := opeSenderEvalRows (F.order (d a)) (pCoeffs a) (rTail a) (pts a) (rows a)
+      let gW := F.encode (d a) (F.generator (d a))
+      some <| (evalRows.zip ((pk0s a).zip (randRows a))).map fun (evalRow, pk0, randRow) =>
+        (evalRow.zip randRow).zipIdx.map fun ((qVal, tVal), j) =>
+          let pkj := F.add (d a, pk0, F.smul (d a, j, uWord a))
+          ⟨F.smul (d a, tVal, gW), F.add (d a, F.smul (d a, qVal, gW), F.smul (d a, tVal, pkj))⟩
+    else
+      none) ?_ fun a =>
+    congrArg (encSilentOption encOPEExpOTRows)
+      (opeExpSenderReplyWithCoins_eq_ite F (d a) (pCoeffs a) (rTail a) (pts a) (rows a)
+        (uWord a) (pk0s a) (randRows a))
+  realize_ppt
 
 /-- Input record for `opeExpSenderReply`. -/
 structure OPEExpSenderReplyIn (F : PrimeOrderGroupFamily) where
@@ -722,39 +799,81 @@ enc_structure encOPEExpSenderReplyIn (F : PrimeOrderGroupFamily) : OPEExpSenderR
   senderKey : encBits,
   recvKeys : (encList encBits)
 
-/-- Plain-model sender Round-3 reply: sample `rTail` and `t` ElGamal exponents per row, returning
-`m` ciphertext rows of width `t`. -/
-@[expose] noncomputable def opeExpSenderReply (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    (t dR : ℕ) (pCoeffs pts : List ℕ) (rows : List (List ℕ)) (uWord : List Bool)
-    (pk0s : List (List Bool)) : ProbComp (List (List OPEExpOTCiphertext)) := do
+/-- Plain-model sender Round-3 reply: validates `uWord` and `pk0s`, samples `rTail` and `t`
+ElGamal exponents per row, and returns `some` ciphertext rows of width `t` (or `none` on invalid
+group elements). -/
+@[expose] noncomputable def opeExpSenderReply (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) (t dR : ℕ) (pCoeffs pts : List ℕ) (rows : List (List ℕ)) (uWord : List Bool)
+    (pk0s : List (List Bool)) : ProbComp (Option (List (List OPEExpOTCiphertext))) := do
   let rTail ← OracleComp.replicate dR (F.sampleExp n d)
   let randRows ← OracleComp.replicate pts.length (OracleComp.replicate t (F.sampleExp n d))
   return opeExpSenderReplyWithCoins F d pCoeffs rTail pts rows uWord pk0s randRows
 
 /-- `opeExpSenderReply` is uniform strict PPT on `encOPEExpSenderReplyIn`. -/
 @[program_certificate]
-theorem isPPTOn_opeExpSenderReply (F : PrimeOrderGroupFamily) :
-    IsPPTOn (encOPEExpSenderReplyIn F) encOPEExpOTRows
+theorem isPPTOn_opeExpSenderReply (F : DecodablePrimeOrderGroupFamily) :
+    IsPPTOn (encOPEExpSenderReplyIn F.toPrimeOrderGroupFamily) (encSilentOption encOPEExpOTRows)
       (fun x => opeExpSenderReply F x.secParam x.desc x.rowWidth x.maskDeg x.pCoeffs x.pts x.rows
         x.senderKey x.recvKeys) := by
-  have hrow : IsPPTOn (encOPEExpSenderReplyIn F) (encList encNat)
+  have hrow : IsPPTOn (encOPEExpSenderReplyIn F.toPrimeOrderGroupFamily) (encList encNat)
       (fun x => OracleComp.replicate x.rowWidth (F.sampleExp x.secParam x.desc)) := by
     realize_ppt
-  have hrand : IsPPTOn (encOPEExpSenderReplyIn F) encOPENatRows
+  have hrand : IsPPTOn (encOPEExpSenderReplyIn F.toPrimeOrderGroupFamily) encOPENatRows
       (fun x => OracleComp.replicate x.pts.length
         (OracleComp.replicate x.rowWidth (F.sampleExp x.secParam x.desc))) :=
     hrow.replicate (by realize_ppt)
   realize_ppt [opeExpSenderReply]
 
-/-- Receiver decrypts its chosen slot `choices[i]` of each ciphertext row using `recvCoins[i]`. -/
-@[expose] def opeExpDecryptSelected (F : PrimeOrderGroupFamily) (d : F.Desc) (choices : List ℕ)
-    (recvCoins : List ℕ) (ctRows : List (List OPEExpOTCiphertext)) : List (List Bool) :=
-  ((choices.zip recvCoins).zip ctRows).map fun ((c, r), ctRow) =>
-    opeExpDecryptBranch F d r (ctRow.getD c ⟨[], []⟩)
+/-- Receiver decrypts its chosen slot `choices[i]` of each ciphertext row using `recvCoins[i]`,
+returning `none` if any choice index is out of bounds (`ctRow.length ≤ c`) or any selected
+ciphertext component fails `F.isElem`. -/
+@[expose] def opeExpDecryptSelected (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (choices : List ℕ) (recvCoins : List ℕ) (ctRows : List (List OPEExpOTCiphertext)) :
+    Option (List (List Bool)) :=
+  ((choices.zip recvCoins).zip ctRows).mapM fun ((c, r), ctRow) =>
+    (ctRow[c]?).bind (opeExpDecryptBranch F d r)
+
+private theorem opeExpDecryptSelected_eq_ite (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (choices recvCoins : List ℕ) (ctRows : List (List OPEExpOTCiphertext)) :
+    opeExpDecryptSelected F d choices recvCoins ctRows =
+      if ((choices.zip recvCoins).zip ctRows).all (fun ((c, _), ctRow) =>
+          decide (c < ctRow.length) &&
+            let ct := ctRow.getD c ⟨[], []⟩
+            F.isElem (d, ct.ephem) && F.isElem (d, ct.body)) then
+        some <| ((choices.zip recvCoins).zip ctRows).map fun ((c, r), ctRow) =>
+          let ct := ctRow.getD c ⟨[], []⟩
+          F.wordSub d ct.body (F.smul (d, r, ct.ephem))
+      else
+        none := by
+  have hstep : ∀ (c r : ℕ) (ctRow : List OPEExpOTCiphertext),
+      (ctRow[c]?).bind (opeExpDecryptBranch F d r) =
+        if decide (c < ctRow.length) &&
+            (let ct := ctRow.getD c ⟨[], []⟩
+             F.isElem (d, ct.ephem) && F.isElem (d, ct.body)) then
+          some (let ct := ctRow.getD c ⟨[], []⟩
+            F.wordSub d ct.body (F.smul (d, r, ct.ephem)))
+        else none := fun c r ctRow => by
+    by_cases hc : c < ctRow.length
+    · simp [opeExpDecryptBranch, List.getD_eq_getElem?_getD, hc]
+    · simp [hc]
+  unfold opeExpDecryptSelected
+  split_ifs with hall
+  · refine List.mapM_eq_some_iff_forall₂.mpr <| List.forall₂_map_right_iff.mpr <|
+      List.forall₂_same.mpr fun ⟨⟨c, r⟩, ctRow⟩ hx => ?_
+    have hrow := List.all_eq_true.mp hall (⟨⟨c, r⟩, ctRow⟩) hx
+    dsimp only at hrow ⊢
+    simp only [hstep, hrow, ↓reduceIte]
+  · refine Option.eq_none_iff_forall_ne_some.mpr fun ys hsome =>
+      hall (List.all_eq_true.mpr fun ⟨⟨c, r⟩, ctRow⟩ hx => ?_)
+    obtain ⟨_, hy⟩ := List.exists_mapM_eq_some_iff.mp ⟨ys, hsome⟩ (⟨⟨c, r⟩, ctRow⟩) hx
+    dsimp only at hy ⊢
+    rw [hstep] at hy
+    by_contra hnp
+    simp only [hnp, ↓reduceIte, reduceCtorEq] at hy
 
 /-- `opeExpDecryptSelected` is computable in polynomial time. -/
 @[fun_prop]
-theorem computableInPolyTime_opeExpDecryptSelected {F : PrimeOrderGroupFamily} {α : Type}
+theorem computableInPolyTime_opeExpDecryptSelected {F : DecodablePrimeOrderGroupFamily} {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {choices : α → List ℕ} {recvCoins : α → List ℕ}
     {ctRows : α → List (List OPEExpOTCiphertext)}
     (hd : ComputableInPolyTime d enc F.encDesc)
@@ -763,21 +882,40 @@ theorem computableInPolyTime_opeExpDecryptSelected {F : PrimeOrderGroupFamily} {
     (hcts : ComputableInPolyTime ctRows enc encOPEExpOTRows) :
     ComputableInPolyTime
       (fun a => opeExpDecryptSelected F (d a) (choices a) (recvCoins a) (ctRows a)) enc
-      (encList encBits) := by
-  realize_ppt [opeExpDecryptSelected, opeExpDecryptBranch]
+      (encSilentOption (encList encBits)) := by
+  have hall : ComputableInPolyTime
+      (fun a => (((choices a).zip (recvCoins a)).zip (ctRows a)).all fun ((c, _), ctRow) =>
+        decide (c < ctRow.length) &&
+          let ct := ctRow.getD c ⟨[], []⟩
+          F.isElem (d a, ct.ephem) && F.isElem (d a, ct.body)) enc encBool :=
+    ComputableInPolyTime.allWithInput (by realize_ppt) (by realize_ppt)
+  refine ComputableInPolyTime.of_enc_eq (f := fun a =>
+    if (((choices a).zip (recvCoins a)).zip (ctRows a)).all (fun ((c, _), ctRow) =>
+        decide (c < ctRow.length) &&
+          let ct := ctRow.getD c ⟨[], []⟩
+          F.isElem (d a, ct.ephem) && F.isElem (d a, ct.body)) then
+      some <| (((choices a).zip (recvCoins a)).zip (ctRows a)).map fun ((c, r), ctRow) =>
+        let ct := ctRow.getD c ⟨[], []⟩
+        F.wordSub (d a) ct.body (F.smul (d a, r, ct.ephem))
+    else
+      none) ?_ fun a =>
+    congrArg (encSilentOption (encList encBits))
+      (opeExpDecryptSelected_eq_ite F (d a) (choices a) (recvCoins a) (ctRows a))
+  realize_ppt
 
 /-- Receiver exponent-domain reconstruction via `F.lagrangeCombine d 0`. -/
 @[expose] def opeExpReceiverReconstruct (F : PrimeOrderGroupFamily) (d : F.Desc)
     (pts : List ℕ) (elems : List (F.Carrier d)) : F.Carrier d :=
   F.lagrangeCombine d 0 (pts.zip elems)
 
-/-- **Exact completeness of plain-model exponent-domain OPE:** decrypting the receiver's chosen
-slots from `opeExpSenderReplyWithCoins` recovers `F.encode d (Q(xᵢ, S(xᵢ)) • g)` at every row `i`,
-and `opeExpReceiverReconstruct` recovers `(opePolyOfList (F.order d) pCoeffs).eval α • g` via
+/-- **Exact completeness of plain-model exponent-domain OPE:** for any non-identity sender base
+`u ≠ 0`, chaining `opeExpReceiverKeys`, `opeExpSenderReplyWithCoins`, and `opeExpDecryptSelected`
+succeeds (`some`) and recovers `F.encode d (Q(xᵢ, S(xᵢ)) • g)` at every row `i`, and
+`opeExpReceiverReconstruct` recovers `(opePolyOfList (F.order d) pCoeffs).eval α • g` via
 `PrimeOrderGroupFamily.lagrangeCombine_eval_smul`. -/
-theorem opeExp_complete (F : PrimeOrderGroupFamily) (d : F.Desc) {dP k dR α : ℕ}
+theorem opeExp_complete (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) {dP k dR α : ℕ}
     {pCoeffs rTail sTail pts recvCoins : List ℕ} {chaffRows randRows : List (List ℕ)}
-    {choices : List ℕ} (u : F.Carrier d)
+    {choices : List ℕ} (u : F.Carrier d) (hu : u ≠ 0)
     (hP : pCoeffs.length ≤ dP + 1) (hS : sTail.length ≤ k) (hR : rTail.length ≤ dR)
     (hdeg : dP * k ≤ dR) (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
     (hcard : dR + 1 ≤ pts.length) (hchaff : pts.length ≤ chaffRows.length)
@@ -789,54 +927,53 @@ theorem opeExp_complete (F : PrimeOrderGroupFamily) (d : F.Desc) {dP k dR α : �
       choices[i]'(by omega) < (randRows[i]'(by omega)).length) :
     let q := F.order d
     let rows := opeBuildChaffRows q α sTail pts chaffRows choices
-    let pk0s := opeExpReceiverKeys F d (F.encode d u) choices recvCoins
-    let ctRows := opeExpSenderReplyWithCoins F d pCoeffs rTail pts rows (F.encode d u)
-      pk0s randRows
     let elems := pts.map fun x =>
       (opeEvalPointNat q pCoeffs rTail x (opePolyEvalNat q (α :: sTail) x) : ZMod q) •
         F.generator d
-    opeExpDecryptSelected F d choices recvCoins ctRows = elems.map (F.encode d) ∧
-      opeExpReceiverReconstruct F d pts elems =
+    ((opeExpReceiverKeys F d (F.encode d u) choices recvCoins).bind fun pk0s =>
+        (opeExpSenderReplyWithCoins F d pCoeffs rTail pts rows (F.encode d u) pk0s randRows).bind
+          (opeExpDecryptSelected F d choices recvCoins)) =
+      some (elems.map (F.encode d)) ∧
+      opeExpReceiverReconstruct F.toPrimeOrderGroupFamily d pts elems =
         (opePolyOfList q pCoeffs).eval (α : ZMod q) • F.generator d := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   obtain ⟨hMlt, hM0, hMeval⟩ :=
     maskedCurve_opePolyOfList_spec (q := F.order d) (α := α) hP hS hR hdeg hcard
-  refine ⟨List.ext_getElem (by
-      simp only [opeExpDecryptSelected, opeExpSenderReplyWithCoins, opeSenderEvalRows,
-        opeBuildChaffRows, opeExpReceiverKeys, List.length_map, List.length_zip]
-      omega) fun i _ hi => ?_, ?_⟩
-  · have hi' : i < pts.length := by simpa using hi
-    have hci := hchoice_le i hi'
-    have hri := hrand_row i hi'
-    have hci' : choices[i]'(by omega) ≤ ((chaffRows[i]'(by omega)).map (· % F.order d)).length := by
-      simpa using hci
-    have hlt_row : choices[i]'(by omega) <
-        (((((chaffRows[i]'(by omega)).map (· % F.order d)).take (choices[i]'(by omega)) ++
-          opePolyEvalNat (F.order d) (α :: sTail) pts[i] ::
-            ((chaffRows[i]'(by omega)).map (· % F.order d)).drop (choices[i]'(by omega))).map
-          (opeEvalPointNat (F.order d) pCoeffs rTail pts[i])).zip
-          (randRows[i]'(by omega))).zipIdx.length := by
-      rw [List.length_zipIdx, List.length_zip, List.length_map,
-        ← List.insertIdx_eq_take_append_cons_drop _ hci',
-        List.length_insertIdx_of_le_length hci', List.length_map]
+  have huNe : (F.encode d u != F.encode d 0) = true :=
+    bne_iff_ne.mpr fun h => hu (F.encode_injective d h)
+  have hpk0All : (((choices.zip recvCoins).map fun (c, r) =>
+      F.wordSub d (F.smul (d, r, F.encode d (F.generator d)))
+        (F.smul (d, c, F.encode d u))).all fun pk0 => F.isElem (d, pk0)) = true :=
+    List.all_eq_true.mpr fun _ hmem => by
+      obtain ⟨⟨c, r⟩, _, rfl⟩ := List.mem_map.mp hmem
+      simp only [F.smul_encode, F.wordSub_encode, F.isElem_encode]
+  refine ⟨?_, ?_⟩
+  · simp only [opeExpReceiverKeys, F.isElem_encode, huNe, Bool.and_self, ↓reduceIte,
+      Option.bind_some, opeExpSenderReplyWithCoins_eq_ite, hpk0All, opeExpDecryptSelected]
+    refine List.mapM_eq_some_iff_forall₂.mpr (List.forall₂_iff_get.mpr ⟨by
+      simp only [opeSenderEvalRows, opeBuildChaffRows, List.length_map, List.length_zip]
+      omega, fun i hi _ => ?_⟩)
+    rw [List.get_eq_getElem, List.get_eq_getElem]
+    have hi' : i < pts.length := by
+      simp only [opeSenderEvalRows, opeBuildChaffRows, List.length_map, List.length_zip] at hi
       omega
-    simp only [opeExpDecryptSelected, opeExpSenderReplyWithCoins, opeSenderEvalRows,
-      opeBuildChaffRows, opeExpReceiverKeys, List.getElem_map, List.getElem_zip]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simpa using hlt_row),
-      Option.getD_some]
-    simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_zip, Nat.zero_add,
-      F.smul_encode, F.wordSub_encode, F.add_encode, sub_add_cancel]
-    have hval : (((chaffRows[i]'(by omega)).map (· % F.order d)).take (choices[i]'(by omega)) ++
-        opePolyEvalNat (F.order d) (α :: sTail) pts[i] ::
-          ((chaffRows[i]'(by omega)).map (· % F.order d)).drop (choices[i]'(by omega)))[
-        choices[i]'(by omega)]'(by
-          rw [← List.insertIdx_eq_take_append_cons_drop _ hci',
-            List.length_insertIdx_of_le_length hci']
-          omega) =
-        opePolyEvalNat (F.order d) (α :: sTail) pts[i] := by
-      simp only [← List.insertIdx_eq_take_append_cons_drop _ hci', List.getElem_insertIdx_self]
-    rw [hval]
-    exact opeExpDecryptBranch_encrypt F d (recvCoins[i]'(by omega)) _ _
+    have hci' : choices[i]'(by omega) ≤
+        ((chaffRows[i]'(by omega)).map (· % F.order d)).length := by
+      simpa using hchoice_le i hi'
+    simp only [List.getElem_zip, List.getElem_map, opeSenderEvalRows, opeBuildChaffRows,
+      F.smul_encode, F.wordSub_encode, F.add_encode,
+      ← List.insertIdx_eq_take_append_cons_drop _ hci']
+    rw [List.getElem?_eq_getElem (by
+      simp only [List.length_map, List.length_zipIdx, List.length_zip,
+        List.length_insertIdx_of_le_length hci']
+      exact Nat.lt_min.mpr ⟨Nat.lt_succ_of_le (hchoice_le i hi'), hrand_row i hi'⟩)]
+    simp only [Option.bind_some, List.getElem_map, List.getElem_zipIdx, List.getElem_zip,
+      Nat.zero_add, List.getElem_insertIdx_self, sub_add_cancel]
+    simpa only [opeExpEncryptBranch, F.isElem_encode, ↓reduceIte, Option.bind_some, F.smul_encode,
+      F.add_encode] using opeExpDecryptBranch_encrypt F d (recvCoins[i]'(by omega))
+        (opeEvalPointNat (F.order d) pCoeffs rTail pts[i]
+          (opePolyEvalNat (F.order d) (α :: sTail) pts[i]))
+        ((randRows[i]'(by omega))[choices[i]'(by omega)]'(hrand_row i hi'))
   · rw [opeExpReceiverReconstruct, ← hM0, ← Nat.cast_zero (R := ZMod (F.order d)),
       ← F.lagrangeCombine_eval_smul d hpts hMlt 0 (F.generator d)]
     exact congrArg _ (List.ext_getElem (by simp) fun _ _ _ => by simp [hMeval])

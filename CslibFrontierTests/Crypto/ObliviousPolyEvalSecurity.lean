@@ -8,8 +8,9 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
-public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Concrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.Negligible
 import Mathlib.NumberTheory.LSeries.PrimesInAP
 import Mathlib.Tactic.NormNum.Prime
@@ -17,14 +18,15 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Tests for word-level Naor–Pinkas OPE and computational security
 
-Concrete execution, parameter-regime, and boundary checks over `schnorrGroups` (`d23` and
-growing-order prime subgroups) plus a generic fixed-group non-vacuity witness showing that
-`PrimeOrderGroupFamily.DDH` is load-bearing in `DDH.opeExpSenderPrivacy`:
+Concrete execution, parameter-regime, and boundary checks over `schnorrDecodableGroups` (`d23`,
+`d31`, odd-order Schnorr subgroups, and growing-order prime subgroups) plus a generic fixed-group
+non-vacuity witness showing that `PrimeOrderGroupFamily.DDH` is load-bearing in
+`DDH.opeExpSenderPrivacy`:
 
 1. **Width-`t` scalar OPE end-to-end execution (`t = 3, dP = 2, k = 2, dR = 4, m = 5`):**
    `opeBuildChaffRows`, `opeSenderEvalRows`, `opeSelectOT`, and `opeInterpolateZeroNat` recover
    `P(4) = 5 (mod 11)` for `P(y) = 3 + 2 y + y²` on `d23` with `m = 5 < t * k = 6` (below the
-   Guruswami–Sudan threshold), while altering a choice index changes the OT-selected view.
+   Guruswami-Sudan threshold), while altering a choice index changes the OT-selected view.
 2. **Width-`t` exponent-domain OPE end-to-end execution (`decide` + `opeExp_complete`):**
    `opeExpReceiverKeys`, `opeExpSenderReplyWithCoins`, and `opeExpDecryptSelected` recover the
    exact encoded group elements `Q(xᵢ, S(xᵢ)) • g` for `t = 3, dP = 2, k = 2, m = 5` on `d23`
@@ -41,6 +43,10 @@ growing-order prime subgroups) plus a generic fixed-group non-vacuity witness sh
 5. **Full-table non-hiding and fixed-group non-vacuity witnesses:**
    `opeChaffTable_d23_full_ne`, `not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ`,
    and `not_opeExpSenderPrivacy_const`.
+6. **Subgroup, non-identity, and bounds validation regressions:**
+   `opeExpDecrypt_d31_order3_twist_rejected`, `opeExpReceiverKeys_d31_order3_twist_rejected`,
+   `opeExpEncrypt_schnorr_oddOrder_twist_rejected`, `opeExp_zeroU_and_oob_choice_rejected`, and
+   `opeExp_d31_honest_and_noncanonical_boundary`.
 -/
 
 public section
@@ -111,37 +117,48 @@ theorem exp_ope_d23_complete_and_boundary :
     let choices := [0, 1, 2, 1, 0]
     let recvCoins := [2, 3, 4, 5, 6]
     let randRows := [[1, 2, 3], [4, 5, 6], [7, 8, 9], [2, 4, 6], [3, 5, 7]]
-    let gW := schnorrGroups.encode d23 (schnorrGroups.generator d23)
-    let uWord := schnorrGroups.smul (d23, 7, gW)
+    let gW := schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)
+    let uWord := schnorrDecodableGroups.smul (d23, 7, gW)
     let rows := opeBuildChaffRows q 4 [5, 2] pts chaffRows choices
     let evalRows := opeSenderEvalRows q pCoeffs [6, 7, 1, 3] pts rows
-    let pk0s := opeExpReceiverKeys schnorrGroups d23 uWord choices recvCoins
-    let ctRows := opeExpSenderReplyWithCoins schnorrGroups d23 pCoeffs [6, 7, 1, 3] pts rows uWord
-      pk0s randRows
-    let expectedWords := (opeSelectOT choices evalRows).map fun y => schnorrGroups.smul (d23, y, gW)
-    opeExpDecryptSelected schnorrGroups d23 choices recvCoins ctRows = expectedWords ∧
-      opeExpDecryptSelected schnorrGroups d23 [1, 1, 2, 1, 0] recvCoins ctRows ≠ expectedWords ∧
+    let pk0s? := opeExpReceiverKeys schnorrDecodableGroups d23 uWord choices recvCoins
+    let ctRows? := pk0s?.bind fun pk0s =>
+      opeExpSenderReplyWithCoins schnorrDecodableGroups d23 pCoeffs [6, 7, 1, 3] pts rows uWord
+        pk0s randRows
+    let expectedWords :=
+      (opeSelectOT choices evalRows).map fun y => schnorrDecodableGroups.smul (d23, y, gW)
+    ctRows?.bind (opeExpDecryptSelected schnorrDecodableGroups d23 choices recvCoins) =
+        some expectedWords ∧
+      ctRows?.bind (opeExpDecryptSelected schnorrDecodableGroups d23 [1, 1, 2, 1, 0] recvCoins) ≠
+        some expectedWords ∧
       opeExpReceiverReconstruct schnorrGroups d23 pts
         ((opeSelectOT choices evalRows).map fun (y : ℕ) =>
-          (y : ZMod q) • schnorrGroups.generator d23) =
-        (5 : ZMod q) • schnorrGroups.generator d23 := by
+          (y : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
+        (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 := by
   have hdec :
       let q := schnorrGroups.order d23
-      let gW := schnorrGroups.encode d23 (schnorrGroups.generator d23)
-      let uWord := schnorrGroups.smul (d23, 7, gW)
+      let gW := schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)
+      let uWord := schnorrDecodableGroups.smul (d23, 7, gW)
       let rows := opeBuildChaffRows q 4 [5, 2] [1, 2, 3, 4, 5]
         [[8, 9], [10, 1], [2, 3], [4, 5], [6, 7]] [0, 1, 2, 1, 0]
       let evalRows := opeSenderEvalRows q [3, 2, 1] [6, 7, 1, 3] [1, 2, 3, 4, 5] rows
-      let pk0s := opeExpReceiverKeys schnorrGroups d23 uWord [0, 1, 2, 1, 0] [2, 3, 4, 5, 6]
-      let ctRows := opeExpSenderReplyWithCoins schnorrGroups d23 [3, 2, 1] [6, 7, 1, 3]
-        [1, 2, 3, 4, 5] rows uWord pk0s
-        [[1, 2, 3], [4, 5, 6], [7, 8, 9], [2, 4, 6], [3, 5, 7]]
+      let pk0s? := opeExpReceiverKeys schnorrDecodableGroups d23 uWord [0, 1, 2, 1, 0]
+        [2, 3, 4, 5, 6]
+      let ctRows? := pk0s?.bind fun pk0s =>
+        opeExpSenderReplyWithCoins schnorrDecodableGroups d23 [3, 2, 1] [6, 7, 1, 3]
+          [1, 2, 3, 4, 5] rows uWord pk0s
+          [[1, 2, 3], [4, 5, 6], [7, 8, 9], [2, 4, 6], [3, 5, 7]]
       let expectedWords := (opeSelectOT [0, 1, 2, 1, 0] evalRows).map fun y =>
-        schnorrGroups.smul (d23, y, gW)
-      opeExpDecryptSelected schnorrGroups d23 [0, 1, 2, 1, 0] [2, 3, 4, 5, 6] ctRows =
-          expectedWords ∧
-        opeExpDecryptSelected schnorrGroups d23 [1, 1, 2, 1, 0] [2, 3, 4, 5, 6] ctRows ≠
-          expectedWords := by
+        schnorrDecodableGroups.smul (d23, y, gW)
+      ctRows?.bind (opeExpDecryptSelected schnorrDecodableGroups d23 [0, 1, 2, 1, 0]
+            [2, 3, 4, 5, 6]) =
+          some expectedWords ∧
+        ctRows?.bind (opeExpDecryptSelected schnorrDecodableGroups d23 [1, 1, 2, 1, 0]
+            [2, 3, 4, 5, 6]) ≠
+          some expectedWords := by
+    unfold opeExpReceiverKeys opeExpSenderReplyWithCoins opeExpEncryptBranch
+      opeExpDecryptSelected opeExpDecryptBranch
+    simp only [schnorrDecodableGroups_isElem]
     decide
   have hchoice_le : ∀ (i : ℕ) (hi : i < ([1, 2, 3, 4, 5] : List ℕ).length),
       ([0, 1, 2, 1, 0] : List ℕ)[i]'(by omega) ≤
@@ -152,12 +169,17 @@ theorem exp_ope_d23_complete_and_boundary :
         (([[1, 2, 3], [4, 5, 6], [7, 8, 9], [2, 4, 6], [3, 5, 7]] :
           List (List ℕ))[i]'(by omega)).length :=
     fun i hi => match i, hi with | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ => by simp
-  have hrec := (opeExp_complete schnorrGroups d23 (dP := 2) (k := 2) (dR := 4) (α := 4)
+  have huNe : ((7 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) ≠ 0 := by
+    intro h0
+    have h7 : (7 : ZMod (schnorrGroups.order d23)) = 0 :=
+      (smul_eq_zero.mp h0).resolve_right (schnorrGroups.generator_ne_zero d23)
+    exact (by decide : (7 : ZMod (schnorrGroups.order d23)) ≠ 0) h7
+  have hrec := (opeExp_complete schnorrDecodableGroups d23 (dP := 2) (k := 2) (dR := 4) (α := 4)
     (pCoeffs := [3, 2, 1]) (sTail := [5, 2]) (rTail := [6, 7, 1, 3]) (pts := [1, 2, 3, 4, 5])
     (chaffRows := [[8, 9], [10, 1], [2, 3], [4, 5], [6, 7]]) (choices := [0, 1, 2, 1, 0])
     (recvCoins := [2, 3, 4, 5, 6])
     (randRows := [[1, 2, 3], [4, 5, 6], [7, 8, 9], [2, 4, 6], [3, 5, 7]])
-    ((7 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
+    ((7 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) huNe
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) hchoice_le hrand_row).2
   have hsel := opeSelectOT_senderEvalRows_chaffRows (schnorrGroups.order d23) 4 [3, 2, 1]
@@ -165,13 +187,14 @@ theorem exp_ope_d23_complete_and_boundary :
     [0, 1, 2, 1, 0] le_rfl le_rfl hchoice_le
   have hev : opePolyEvalNat (schnorrGroups.order d23) [3, 2, 1] 4 = 5 := by decide
   have hevZ : (opePolyOfList (schnorrGroups.order d23) [3, 2, 1]).eval
-      (4 : ZMod (schnorrGroups.order d23)) = (5 : ZMod (schnorrGroups.order d23)) := by
+      ((4 : ℕ) : ZMod (schnorrGroups.order d23)) = (5 : ZMod (schnorrGroups.order d23)) := by
     have h4 := opePolyEvalNat_cast_eq (schnorrGroups.order d23) [3, 2, 1] 4
     rw [hev] at h4
-    simpa only [Nat.cast_ofNat] using h4.symm
+    exact h4.symm
   refine ⟨hdec.1, hdec.2, ?_⟩
   rw [hsel, List.map_map]
-  simpa only [Function.comp_def, Nat.cast_ofNat, hevZ] using hrec
+  exact hrec.trans (congrArg (fun c : ZMod (schnorrGroups.order d23) =>
+    c • schnorrGroups.generator d23) hevZ)
 
 /-- Negative `t = 2` recovery witness on `d23` (`q = 11`): for nonlinear degree `dP = 2` with
 `k = 1` and width `t = 2`, completeness requires `m ≥ dP * k + 1 = 3 > t * k = 2` evaluation
@@ -371,14 +394,16 @@ example (D : ∀ n d,
 
 /-! ### Generic fixed-group non-vacuity (`not_opeExpSenderPrivacy_const`) -/
 
-/-- **Fixed-group non-vacuity of `OPEExpSenderPrivacy`:** for every `PrimeOrderGroupFamily F` and
-every fixed descriptor `d : F.Desc`, `OPEExpSenderPrivacy` fails on `fun _ => PMF.pure d`, showing
-that the `PrimeOrderGroupFamily.DDH` premise of `DDH.opeExpSenderPrivacy` is load-bearing. -/
-theorem not_opeExpSenderPrivacy_const (F : PrimeOrderGroupFamily) (d : F.Desc) :
+/-- **Fixed-group non-vacuity of `OPEExpSenderPrivacy`:** for every
+`DecodablePrimeOrderGroupFamily F` and every fixed descriptor `d : F.Desc`, `OPEExpSenderPrivacy`
+fails on `fun _ => PMF.pure d`, showing that the `PrimeOrderGroupFamily.DDH` premise of
+`DDH.opeExpSenderPrivacy` is load-bearing. -/
+theorem not_opeExpSenderPrivacy_const (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     ¬ OPEExpSenderPrivacy F (fun _ => PMF.pure d) (fun _ => 1) (fun _ => 0) (fun _ => 0)
         (fun _ => 1) (fun _ => 2) := by
   intro hsec
-  have hneg := hsec (opeExpZeroBranchDistinguisher F) (isPPT_opeExpZeroBranchDistinguisher F)
+  have hneg := hsec (opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily)
+    (isPPT_opeExpZeroBranchDistinguisher F.toPrimeOrderGroupFamily)
   have hconst : Negligible fun _ : ℕ =>
       ((F.order d - 1 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0) ^ 2 := by
     negligible using fun n => tsub_le_iff_right.mp (advantage_opeExpSenderGame_zeroBranch_ge F d n)
@@ -458,25 +483,149 @@ example :
   norm_num
 
 example :
-    ((schnorrGroups.order d23 - 1 : ℕ) : ℝ≥0) / (schnorrGroups.order d23 : ℝ≥0) ^ 2 -
-        (3 : ℝ≥0) / 2 ^ 6 ≤
+    ((schnorrDecodableGroups.order d23 - 1 : ℕ) : ℝ≥0) /
+        (schnorrDecodableGroups.order d23 : ℝ≥0) ^ 2 - (3 : ℝ≥0) / 2 ^ 6 ≤
       Game.advantage
-        (opeExpSenderRealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
-          (fun _ => 0) (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher schnorrGroups) 6)
-        (opeExpSenderIdealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
-          (fun _ => 0) (fun _ => 1) (fun _ => 2) (opeExpZeroBranchDistinguisher schnorrGroups) 6) ∧
+        (opeExpSenderRealGame schnorrDecodableGroups (fun _ => PMF.pure d23) (fun _ => 1)
+          (fun _ => 0) (fun _ => 0) (fun _ => 1) (fun _ => 2)
+          (opeExpZeroBranchDistinguisher schnorrGroups) 6)
+        (opeExpSenderIdealGame schnorrDecodableGroups (fun _ => PMF.pure d23) (fun _ => 1)
+          (fun _ => 0) (fun _ => 0) (fun _ => 1) (fun _ => 2)
+          (opeExpZeroBranchDistinguisher schnorrGroups) 6) ∧
       ¬ Game.IndistinguishableWithin
-        (opeExpSenderRealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
-          (fun _ => 0) (fun _ => 1) (fun _ => 2))
-        (opeExpSenderIdealGame schnorrGroups (fun _ => PMF.pure d23) (fun _ => 1) (fun _ => 0)
-          (fun _ => 0) (fun _ => 1) (fun _ => 2))
+        (opeExpSenderRealGame schnorrDecodableGroups (fun _ => PMF.pure d23) (fun _ => 1)
+          (fun _ => 0) (fun _ => 0) (fun _ => 1) (fun _ => 2))
+        (opeExpSenderIdealGame schnorrDecodableGroups (fun _ => PMF.pure d23) (fun _ => 1)
+          (fun _ => 0) (fun _ => 0) (fun _ => 1) (fun _ => 2))
         WithinOPEExpControl (fun _ _ => (1 / 1000 : ℝ≥0)) := by
-  refine ⟨advantage_opeExpSenderGame_zeroBranch_ge schnorrGroups d23 6, ?_⟩
+  refine ⟨advantage_opeExpSenderGame_zeroBranch_ge schnorrDecodableGroups d23 6, ?_⟩
   obtain ⟨B, _, _, hw⟩ := exists_withinOPEExpControl_opeExpZeroBranchDistinguisher schnorrGroups
-  refine not_opeExpSender_indistinguishableWithin_const_at schnorrGroups d23
+  refine not_opeExpSender_indistinguishableWithin_const_at schnorrDecodableGroups d23
     ⟨B, 6, hw 6, ?_⟩
-  rw [lt_tsub_iff_right, show schnorrGroups.order d23 = 11 from rfl,
+  rw [lt_tsub_iff_right, show schnorrDecodableGroups.order d23 = 11 from rfl,
     show (11 - 1 : ℕ) = 10 from rfl]
   norm_num
+
+/-! ### Subgroup, non-identity, and bounds validation regressions (`d31`, odd Schnorr, generic) -/
+
+/-- Order-5 Schnorr subgroup modulo `31` with generator `2` (cofactor `6`, admitting order-3 twist
+`5` and order-2 twist `30`). -/
+@[expose] def d31 : schnorrDecodableGroups.Desc where
+  modulus := 31
+  order := 5
+  generatorResidue := 2
+  prime_modulus := by norm_num
+  prime_order := by norm_num
+  one_lt_generator := by norm_num
+  generator_lt := by norm_num
+  generator_pow := by norm_num
+
+/-- Order-3 non-subgroup twist ciphertext words on `d31` (`5.bits`, `isElem = false`) are rejected
+(`none`) by both `opeExpDecryptBranch` and `opeExpDecryptSelected` for every receiver coin `r`,
+whether placed in `ephem` or `body`. -/
+theorem opeExpDecrypt_d31_order3_twist_rejected (r : ℕ) :
+    let u3 := (5 : ℕ).bits
+    let zWord := schnorrDecodableGroups.encode d31 0
+    let ctEphem : OPEExpOTCiphertext := ⟨u3, zWord⟩
+    let ctBody : OPEExpOTCiphertext := ⟨zWord, u3⟩
+    schnorrDecodableGroups.isElem (d31, u3) = false ∧
+      opeExpDecryptBranch schnorrDecodableGroups d31 r ctEphem = none ∧
+      opeExpDecryptSelected schnorrDecodableGroups d31 [0] [r] [[ctEphem]] = none ∧
+      opeExpDecryptBranch schnorrDecodableGroups d31 r ctBody = none ∧
+      opeExpDecryptSelected schnorrDecodableGroups d31 [0] [r] [[ctBody]] = none := by
+  have hnot5 : schnorrDecodableGroups.isElem (d31, (5 : ℕ).bits) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    decide
+  have his0 : schnorrDecodableGroups.isElem (d31, schnorrDecodableGroups.encode d31 0) = true :=
+    schnorrDecodableGroups.isElem_encode d31 0
+  refine ⟨hnot5, ?_, ?_, ?_, ?_⟩ <;>
+    simp [opeExpDecryptSelected, opeExpDecryptBranch, hnot5, his0]
+
+/-- Non-subgroup sender base `uWord = 5.bits` on `d31` is rejected (`none`) by both
+`opeExpReceiverKeys` and `opeExpSenderReplyWithCoins` for all choice indices `c` and coins `r`. -/
+theorem opeExpReceiverKeys_d31_order3_twist_rejected (c r : ℕ) :
+    let u3 := (5 : ℕ).bits
+    let zWord := schnorrDecodableGroups.encode d31 0
+    schnorrDecodableGroups.isElem (d31, u3) = false ∧
+      opeExpReceiverKeys schnorrDecodableGroups d31 u3 [c] [r] = none ∧
+      opeExpSenderReplyWithCoins schnorrDecodableGroups d31 [0] [] [0] [[0]] u3 [zWord] [[r]] =
+        none := by
+  have hnot5 : schnorrDecodableGroups.isElem (d31, (5 : ℕ).bits) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    decide
+  refine ⟨hnot5, ?_, ?_⟩ <;>
+    simp [opeExpReceiverKeys, opeExpSenderReplyWithCoins, hnot5]
+
+/-- For every odd-order Schnorr group (`2 < d.order`), the order-2 non-subgroup twist
+`(d.modulus - 1).bits` has `isElem = false` and is rejected (`none`) by both `opeExpEncryptBranch`
+and `opeExpSenderReplyWithCoins` for every `uWord` and every sender coin `t`. -/
+theorem opeExpEncrypt_schnorr_oddOrder_twist_rejected (d : schnorrDecodableGroups.Desc)
+    (hq : 2 < d.order) (uWord : List Bool) (t : ℕ) :
+    let uTwist := (d.modulus - 1).bits
+    schnorrDecodableGroups.isElem (d, uTwist) = false ∧
+      opeExpEncryptBranch schnorrDecodableGroups d uTwist 0 t = none ∧
+      opeExpSenderReplyWithCoins schnorrDecodableGroups d [0] [] [0] [[0]] uWord [uTwist] [[t]] =
+        none := by
+  have hp2 : 2 < d.modulus := Nat.lt_of_le_of_lt d.one_lt_generator d.generator_lt
+  have hqOdd : d.order % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.prime_order).resolve_left (Nat.ne_of_gt hq)
+  have hpow : (d.modulus - 1) ^ d.order % d.modulus = d.modulus - 1 := by
+    have : NeZero d.modulus := ⟨by omega⟩
+    have hcast : (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
+        ((d.modulus - 1 : ℕ) : ZMod d.modulus) := by
+      simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus),
+        ZMod.natCast_self, zero_sub, Nat.cast_one]
+      have hodd : d.order = 2 * (d.order / 2) + 1 := by omega
+      rw [hodd, pow_succ, pow_mul, neg_sq]
+      simp
+    have hval := congrArg ZMod.val hcast
+    rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
+      ZMod.val_natCast_of_lt (by omega : d.modulus - 1 < d.modulus)] at hval
+  have hnotElem : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    simp only [SchnorrGroup.isElem, Turing.MultiTapeTM.ofBits_bits, hpow]
+    have hne1 : d.modulus - 1 ≠ 1 := by omega
+    simp [hne1]
+  refine ⟨hnotElem, ?_, ?_⟩ <;>
+    simp [opeExpEncryptBranch, opeExpSenderReplyWithCoins, -schnorrDecodableGroups_isElem, hnotElem]
+
+/-- Universally across every `DecodablePrimeOrderGroupFamily`:
+1. The identity base `uWord = F.encode d 0` is rejected (`none`) by both `opeExpReceiverKeys` and
+   `opeExpSenderReplyWithCoins`.
+2. Out-of-bounds choice indices (`ctRow.length ≤ c`) are rejected (`none`) by
+   `opeExpDecryptSelected`. -/
+theorem opeExp_zeroU_and_oob_choice_rejected (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (pCoeffs rTail pts choices recvCoins : List ℕ) (rows randRows : List (List ℕ))
+    (pk0s : List (List Bool)) (ctRow : List OPEExpOTCiphertext) (c r : ℕ)
+    (hc : ctRow.length ≤ c) :
+    opeExpReceiverKeys F d (F.encode d 0) choices recvCoins = none ∧
+      opeExpSenderReplyWithCoins F d pCoeffs rTail pts rows (F.encode d 0) pk0s randRows = none ∧
+      opeExpDecryptSelected F d [c] [r] [ctRow] = none := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp [opeExpReceiverKeys]
+  · simp [opeExpSenderReplyWithCoins]
+  · simp [opeExpDecryptSelected, List.getElem?_eq_none hc]
+
+/-- Positive round-trip and non-canonical encoding boundary on `d31`: an honest non-identity base
+`u = g` succeeds end-to-end even when `pk0 = encode d31 0` (which arises honestly at `r = c = 0`),
+while the non-canonical unreduced word `(33 : ℕ).bits` (`33 ≡ 2 mod 31`, `isElem = false`) is
+rejected (`none`) by both `opeExpEncryptBranch` and `opeExpSenderReplyWithCoins`. -/
+theorem opeExp_d31_honest_and_noncanonical_boundary :
+    let gW := schnorrDecodableGroups.encode d31 (schnorrDecodableGroups.generator d31)
+    let nonCanon := (33 : ℕ).bits
+    let pk0s? := opeExpReceiverKeys schnorrDecodableGroups d31 gW [0] [0]
+    let ctRows? := pk0s?.bind fun pk0s =>
+      opeExpSenderReplyWithCoins schnorrDecodableGroups d31 [3] [] [1] [[0]] gW pk0s [[4]]
+    pk0s? = some [schnorrDecodableGroups.encode d31 0] ∧
+      ctRows?.bind (opeExpDecryptSelected schnorrDecodableGroups d31 [0] [0]) =
+        some [schnorrDecodableGroups.smul (d31, 3, gW)] ∧
+      schnorrDecodableGroups.isElem (d31, nonCanon) = false ∧
+      opeExpEncryptBranch schnorrDecodableGroups d31 nonCanon 3 4 = none ∧
+      opeExpSenderReplyWithCoins schnorrDecodableGroups d31 [3] [] [1] [[0]] gW [nonCanon] [[4]] =
+        none := by
+  unfold opeExpReceiverKeys opeExpSenderReplyWithCoins opeExpEncryptBranch
+    opeExpDecryptSelected opeExpDecryptBranch
+  simp only [schnorrDecodableGroups_isElem]
+  decide
 
 end CslibFrontierTests.Crypto.ObliviousPolyEvalSecurity
