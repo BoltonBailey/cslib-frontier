@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.PolyTime
 The classical post-processing of Shor's algorithm for discrete logarithms ([Shor][Shor1997], §6),
 for Kitaev's circuit with two blocks of tests
 (`Cslib.Quantum.exists_kitaevRegDiscreteLog_phaseDecode`).
-Let `g` have order `r` modulo `N > 1` and `h ≡ g ^ ℓ (mod N)`. The first phase estimate `θ₁` is
+Let `g` have order `r > 0` modulo `N` and `h ≡ g ^ ℓ (mod N)`. The first phase estimate `θ₁` is
 close to `s / r` with `s` coprime to `r`, and the second `θ₂` is close to `(s ℓ mod r) / r`.
 
 The continued-fraction recovery of `Cslib.Quantum.exists_recoverDyadic_phaseCell` returns `s / r`

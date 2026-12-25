@@ -19,8 +19,7 @@ import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -247,10 +246,7 @@ private theorem inputState_dlogBlock {w N g h T W : ℕ} (hw : 0 < w) :
     inputState W (List.replicate T false ++ lowBits w N ++ lowBits w g ++ lowBits w h ++
       lowBits w 1) := by
   obtain ⟨v, rfl⟩ : ∃ v, w = v + 1 := ⟨w - 1, by omega⟩
-  have h1 : lowBits (v + 1) 1 = [true] ++ List.replicate v false := by
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    rcases i with _ | i <;> simp [lowBits, Nat.testBit_succ]
-  rw [h1, Nat.sub_self, List.replicate_zero, List.append_nil,
+  rw [lowBits_succ_one, Nat.sub_self, List.replicate_zero, List.append_nil,
     show ∀ l : List Bool, l ++ ([true] ++ List.replicate v false) = l ++ [true] ++
       List.replicate v false from fun l => (List.append_assoc ..).symm,
     inputState_append_replicate_false]

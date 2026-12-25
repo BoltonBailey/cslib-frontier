@@ -38,7 +38,9 @@ twice the number of numbers set aside plus the number of numbers still to be spl
 `n + 1` numbers ever appear. For `N = 0` the answer is whether `k ≥ 2`.
 
 **Scope.** Step 5 of the Shor plan (issue 20506): the `BQP` decision version of factoring, over
-the binary encoding of pairs `(N, k)`. Discrete logarithms are a follow-up.
+the binary encoding of pairs `(N, k)`. Discrete logarithms, as a search problem, are
+`Cslib.Quantum.exists_uniformCircuitFamily_discreteLog`
+(`CslibFrontier/Algorithms/Quantum/ShorDiscreteLog.lean`).
 
 ## Main definitions
 

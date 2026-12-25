@@ -21,6 +21,7 @@ number into a fixed-width field use these to encode and decode fields uniquely.
 
 * `Cslib.BitString.lowBits_injective_of_lt`: `lowBits w` is injective below `2 ^ w`.
 * `Cslib.BitString.getD_lowBits`: `(lowBits w v).getD i false = v.testBit i` for `i < w`.
+* `Cslib.BitString.lowBits_succ_one`: `lowBits (v + 1) 1 = [true] ++ List.replicate v false`.
 -/
 
 public section
@@ -42,5 +43,10 @@ theorem getD_lowBits {w v i : ℕ} (hi : i < w) :
     (lowBits w v).getD i false = v.testBit i := by
   simp only [lowBits, List.getD_eq_getElem?_getD, List.getElem?_map,
     List.getElem?_range hi, Option.map_some, Option.getD_some]
+
+/-- The `v + 1` low-order bits of `1`: a one followed by `v` zeros. -/
+theorem lowBits_succ_one (v : ℕ) : lowBits (v + 1) 1 = [true] ++ List.replicate v false := by
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  rcases i with _ | i <;> simp [lowBits, Nat.testBit_succ]
 
 end Cslib.BitString

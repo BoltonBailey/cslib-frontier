@@ -18,6 +18,7 @@ import CslibFrontier.Algorithms.Quantum.ShorSelect
 import CslibFrontier.Algorithms.Quantum.RepeatSelect
 import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -131,10 +132,7 @@ private theorem inputState_shorBlock {n t B : ℕ} (hn : 0 < n) {x : List Bool} 
   obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
   have h0 : lowBits (m + 1) 0 = List.replicate (m + 1) false :=
     List.ext_getElem (by simp) fun i _ _ => by simp [lowBits]
-  have h1 : lowBits (m + 1) 1 = [true] ++ List.replicate m false := by
-    refine List.ext_getElem (by simp) fun i hi _ => ?_
-    rcases i with _ | i <;> simp [lowBits, Nat.testBit_succ]
-  rw [← hx, lowBits_lsbValue, hx, h0, h1, show 2 * (m + 1) - (m + 1) = m + 1 by omega,
+  rw [← hx, lowBits_lsbValue, hx, h0, lowBits_succ_one, show 2 * (m + 1) - (m + 1) = m + 1 by omega,
     ← List.append_assoc, inputState_append_replicate_false]
 
 /-- **The success probability of one block**: from the start state, one block finds a factor of
