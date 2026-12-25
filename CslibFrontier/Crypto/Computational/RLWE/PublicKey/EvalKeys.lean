@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.RLWE.PublicKey
 public import CslibFrontier.Init
 
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Encoding
 import CslibFrontier.Crypto.Computational.StatisticalIndistinguishability
 import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
@@ -20,6 +21,7 @@ import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
+import Mathlib.RingTheory.Polynomial.Cyclotomic.Roots
 
 /-!
 # Word-Level BFV/BGV Evaluation-Key Generation and Conditional IND-CPA
@@ -754,49 +756,317 @@ theorem bgv_indCPAOf_withEvalKeys_of_circularSecure {F : Family} {b ℓ k : ℕ 
 /-! ### 3. Inline Witnesses -/
 
 private noncomputable def witParamFamily (ηVal : ℕ) : Family where
-  d κ := κ + 1
-  q κ := 6 * κ + 5
+  d κ := 2 ^ Nat.size (κ + 1)
+  q κ := 288 * (2 ^ Nat.size (κ + 1)) ^ 3 + 1
   η _ := ηVal
-  sampleS κ := OracleComp.replicate (κ + 1) (ProbComp.sampleModNat 1 2)
-  sampleEPk κ := OracleComp.replicate (κ + 1) (ProbComp.sampleModNat 1 2)
-  sampleU κ := OracleComp.replicate (κ + 1) (ProbComp.sampleModNat 1 2)
-  sampleE0 κ := OracleComp.replicate (κ + 1) (ProbComp.sampleModNat 1 2)
-  sampleE1 κ := OracleComp.replicate (κ + 1) (ProbComp.sampleModNat 1 2)
+  sampleS κ := OracleComp.replicate (2 ^ Nat.size (κ + 1)) (ProbComp.sampleModNat 1 2)
+  sampleEPk κ := OracleComp.replicate (2 ^ Nat.size (κ + 1)) (ProbComp.sampleModNat 1 2)
+  sampleU κ := OracleComp.replicate (2 ^ Nat.size (κ + 1)) (ProbComp.sampleModNat 1 2)
+  sampleE0 κ := OracleComp.replicate (2 ^ Nat.size (κ + 1)) (ProbComp.sampleModNat 1 2)
+  sampleE1 κ := OracleComp.replicate (2 ^ Nat.size (κ + 1)) (ProbComp.sampleModNat 1 2)
 
--- Witness (closed instantiation of all PPT entrypoints): concrete `PublicKey.Family` instances at
--- `d κ = κ + 1`, `q κ = 6 * κ + 5`, `b κ = 1`, `ℓ κ = κ + 2`, `k κ = 3` (an odd substitution,
--- invertible/Galois when `3 ∤ d κ`) for both BFV (`η = 1`) and BGV (`η = 3`), directly
--- discharging `isPPTOn_encryptWithEvalKey`, `isPPTOn_bfvKeyGenWithRelin`, and
--- `isPPTOn_bgvKeyGenWithEvalKeys`.
+private theorem witParam_deg_bounds (κ : ℕ) :
+    κ + 1 < 2 ^ Nat.size (κ + 1) ∧ 2 ^ Nat.size (κ + 1) ≤ 2 * (κ + 1) := by
+  have hpos : 1 ≤ Nat.size (κ + 1) := Nat.size_pos.mpr (Nat.succ_pos κ)
+  have hhalf : 2 ^ (Nat.size (κ + 1) - 1) ≤ κ + 1 :=
+    Nat.lt_size.mp (Nat.sub_lt hpos Nat.zero_lt_one)
+  refine ⟨Nat.lt_size_self (κ + 1), ?_⟩
+  calc 2 ^ Nat.size (κ + 1) = 2 * 2 ^ (Nat.size (κ + 1) - 1) := by
+        rw [← pow_succ', Nat.sub_add_cancel hpos]
+    _ ≤ 2 * (κ + 1) := Nat.mul_le_mul_left 2 hhalf
+
+private theorem witParam_size_le (d : ℕ) (hd : 2 ≤ d) : (288 * d ^ 3 + 1).size ≤ 6 * d := by
+  refine Nat.size_le.mpr ?_
+  induction d, hd using Nat.le_induction with
+  | base => decide
+  | succ m hm ih =>
+    have hpow : 2 ^ (6 * (m + 1)) = 64 * 2 ^ (6 * m) := by
+      rw [show 6 * (m + 1) = 6 * m + 6 by ring, pow_add, mul_comm]
+      rfl
+    have hcub : (m + 1) ^ 3 ≤ 8 * m ^ 3 := by
+      have h3 := Nat.pow_le_pow_left (show m + 1 ≤ 2 * m by omega) 3
+      linarith [show (2 * m) ^ 3 = 8 * m ^ 3 by ring]
+    omega
+
+-- Positive witness (closed instantiation of PPT entrypoints and cyclotomic parameter invariants):
+-- `d κ = 2 ^ Nat.size (κ + 1)` (`κ + 1 < d κ ≤ 2 * (κ + 1)`), `q κ = 288 * (d κ) ^ 3 + 1`,
+-- `b κ = 1`, `ℓ κ = (q κ).size`, `k κ = 3` (odd and coprime to `d κ` for all `κ`) for both
+-- BFV (`η = 1`) and BGV (`η = 3`), ensuring `X ^ (d κ) + 1` is irreducible over `ℚ`,
+-- `Nat.Coprime 3 (q κ)`, gadget coverage `q κ ≤ 2 ^ (ℓ κ * b κ)`, and all `IsPPTOn` entrypoints.
 private example :
     let Fbfv := witParamFamily 1
     let Fbgv := witParamFamily 3
     let b : ℕ → ℕ := fun _ => 1
-    let ℓ : ℕ → ℕ := fun κ => κ + 2
+    let ℓ : ℕ → ℕ := fun κ => (Fbfv.q κ).size
     let k : ℕ → ℕ := fun _ => 3
     IsPPTOn (encKeyedInput encBits) encBits (fun ⟨κ, epk, msg⟩ =>
       encryptWithEvalKey Fbgv κ epk msg) ∧
+    IsPPTOn (encKeyedInput encBits) encBits (fun ⟨κ, epk, msg⟩ =>
+      encryptWithEvalKey Fbfv κ epk msg) ∧
     IsPPTOn encUnary (encProd encBits encBits) (bfvKeyGenWithRelin Fbfv b ℓ) ∧
     IsPPTOn encUnary (encProd encBits encBits) (bgvKeyGenWithEvalKeys Fbgv b ℓ k) ∧
-    (∀ κ, Odd (k κ)) ∧ (∀ κ, Nat.Coprime (Fbgv.η κ) (Fbgv.q κ)) := by
+    (∀ κ, κ + 1 < Fbfv.d κ ∧ Fbfv.d κ ≤ 2 * (κ + 1)) ∧
+    (∀ κ, Irreducible ((Polynomial.X : Polynomial ℚ) ^ (Fbfv.d κ) + 1)) ∧
+    (∀ κ, Odd (k κ) ∧ Nat.Coprime (k κ) (Fbgv.d κ) ∧ Nat.Coprime (Fbgv.η κ) (Fbgv.q κ)) ∧
+    (∀ κ, Fbfv.q κ ≤ 2 ^ (ℓ κ * b κ)) := by
   intro Fbfv Fbgv b ℓ k
-  have hd : ComputableInPolyTime (fun κ => κ + 1) encUnary encUnary := by realize_ppt
-  have hq : ComputableInPolyTime (fun κ => 6 * κ + 5) encUnary encNat := by realize_ppt
+  have hsize : ComputableInPolyTime (fun κ : ℕ => Nat.size (κ + 1)) encUnary encUnary :=
+    ComputableInPolyTime.binary_size.comp
+      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt))
+  have hd_bin : ComputableInPolyTime Fbfv.d encUnary encNat :=
+    ComputableInPolyTime.binary_two_pow.comp hsize
+  have hd : ComputableInPolyTime Fbfv.d encUnary encUnary :=
+    (ComputableInPolyTime.binary_min_unary'
+      (by realize_ppt : ComputableInPolyTime (fun κ : ℕ => 2 * (κ + 1)) encUnary encUnary)
+      hd_bin).of_enc_eq fun κ => congrArg encUnary (Nat.min_eq_right (witParam_deg_bounds κ).2).symm
+  have hq : ComputableInPolyTime Fbfv.q encUnary encNat := by
+    have hd3 : ComputableInPolyTime (fun κ => Fbfv.d κ ^ 3) encUnary encNat :=
+      (ComputableInPolyTime.binary_mul' hd_bin
+        (ComputableInPolyTime.binary_mul' hd_bin hd_bin)).of_enc_eq
+        fun κ => congrArg encNat (by ring)
+    exact ComputableInPolyTime.binary_add'
+      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 288) hd3)
+      (ComputableInPolyTime.const 1)
   have h1 : ComputableInPolyTime b encUnary encNat := ComputableInPolyTime.const 1
   have h3 : ComputableInPolyTime (fun _ => 3) encUnary encNat := ComputableInPolyTime.const 3
-  have hℓ : ComputableInPolyTime ℓ encUnary encUnary := by realize_ppt
+  have hℓ : ComputableInPolyTime ℓ encUnary encUnary := ComputableInPolyTime.binary_size.comp hq
   have hk : ComputableInPolyTime k encUnary encUnary := by realize_ppt
   have hbit : IsPPTOn encUnary encNat (fun _ : ℕ => ProbComp.sampleModNat 1 2) :=
     isPPTOn_sampleModNat (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
-  have hs : IsPPTOn encUnary (encList encNat)
-      (fun κ => OracleComp.replicate (κ + 1) (ProbComp.sampleModNat 1 2)) := by realize_ppt
+  have hd_raw : ComputableInPolyTime (fun κ : ℕ => 2 ^ Nat.size (κ + 1)) encUnary encUnary := hd
+  have hs : IsPPTOn encUnary (encList encNat) Fbfv.sampleS := by realize_ppt [Fbfv, witParamFamily]
   refine ⟨isPPTOn_encryptWithEvalKey hd hq h3 hs hs hs,
+    isPPTOn_encryptWithEvalKey hd hq h1 hs hs hs,
     isPPTOn_bfvKeyGenWithRelin hd hq h1 hℓ hs hs,
     isPPTOn_bgvKeyGenWithEvalKeys hd hq h3 h1 hℓ hk hs hs,
-    fun _ => ⟨1, rfl⟩, fun κ => ?_⟩
-  dsimp only [Fbgv, witParamFamily]
-  rw [Nat.coprime_comm, Nat.coprime_iff_gcd_eq_one,
-    show 6 * κ + 5 = 3 * (2 * κ + 1) + 2 by omega, Nat.gcd_mul_left_add_left]
-  decide
+    witParam_deg_bounds, fun κ => ?_, fun κ => ⟨⟨1, rfl⟩,
+      (by decide : Nat.Coprime 3 2).pow_right _, ?_⟩,
+    fun κ => by simpa only [b, mul_one] using (Nat.lt_size_self (Fbfv.q κ)).le⟩
+  · have hcyc : Polynomial.cyclotomic (2 ^ (Nat.size (κ + 1) + 1)) ℚ =
+        (Polynomial.X : Polynomial ℚ) ^ (Fbfv.d κ) + 1 := by
+      rw [Polynomial.cyclotomic_prime_pow_eq_geom_sum Nat.prime_two, Finset.sum_range_succ,
+        Finset.sum_range_one, pow_one, add_comm]
+      rfl
+    exact hcyc ▸ Polynomial.cyclotomic.irreducible_rat (by positivity)
+  · dsimp only [Fbgv, witParamFamily]
+    rw [show 288 * (2 ^ Nat.size (κ + 1)) ^ 3 + 1 = 1 + 96 * (2 ^ Nat.size (κ + 1)) ^ 3 * 3 by
+      ring]
+    exact (Nat.coprime_add_mul_right_right 3 1 _).mpr (Nat.coprime_one_right 3)
+
+private theorem witParam_noiseBudgets (d : ℕ) (hd2 : 2 ≤ d) :
+    let q := 288 * d ^ 3 + 1
+    let b := 1
+    let ℓ := q.size
+    let B_pk := pkNoiseBound d 1 1 1 1
+    let B_bgv := 3 / 2 + 3 * B_pk
+    2 * (3 * B_pk + (q % 3) * (3 - 1)) < q ∧
+    2 * (3 / 2 + 3 * B_pk) < q ∧
+    2 * ((3 : ℚ) * (BFV.tensorNoiseBound d 3 q 1 B_pk B_pk +
+      ((ℓ * d * (2 ^ b - 1) * 1 : ℕ) : ℚ)) +
+      ((q % 3 : ℕ) : ℚ) * ((3 - 1 : ℕ) : ℚ)) < (q : ℚ) ∧
+    2 * (d * B_bgv * B_bgv + 3 * ℓ * d * (2 ^ b - 1) * 1) < q ∧
+    2 * (3 * (B_pk + ℓ * d * (2 ^ b - 1) * 1 + q % 3) + (q % 3) * (3 - 1)) < q ∧
+    2 * (B_bgv + 3 * ℓ * d * (2 ^ b - 1) * 1) < q := by
+  intro q b ℓ B_pk B_bgv
+  have hq_def : q = 288 * d ^ 3 + 1 := rfl
+  have hmod : q % 3 = 1 := by omega
+  have hℓ : ℓ ≤ 6 * d := witParam_size_le d hd2
+  have hBpk : B_pk = 2 * d + 1 := by dsimp only [B_pk, pkNoiseBound]; ring
+  have hBbgv : B_bgv = 6 * d + 4 := by dsimp only [B_bgv]; omega
+  have h2b : 2 ^ b - 1 = 1 := rfl
+  have hd3_eq : d ^ 3 = d * (d * d) := by ring
+  have hd2_sq : 4 ≤ d * d := by nlinarith
+  have hd3 : 2 * (d * d) ≤ d ^ 3 := by nlinarith
+  refine ⟨by rw [hmod, hq_def, hBpk]; nlinarith, by rw [hq_def, hBpk]; nlinarith, ?_,
+    by rw [h2b, hq_def, hBbgv]; nlinarith,
+    by rw [h2b, hmod, hq_def, hBpk]; nlinarith,
+    by rw [h2b, hq_def, hBbgv]; nlinarith⟩
+  have hd2q : (2 : ℚ) ≤ (d : ℚ) := by exact_mod_cast hd2
+  have hℓq : (ℓ : ℚ) ≤ 6 * (d : ℚ) := by exact_mod_cast hℓ
+  have hq_eq : (q : ℚ) = 288 * (d : ℚ) ^ 3 + 1 := by exact_mod_cast hq_def
+  have hd2_sqq : (4 : ℚ) ≤ (d : ℚ) ^ 2 := by nlinarith
+  have hd3q : 2 * (d : ℚ) ^ 2 ≤ (d : ℚ) ^ 3 := by
+    have : (d : ℚ) ^ 3 = (d : ℚ) * (d : ℚ) ^ 2 := by ring
+    nlinarith
+  have hBpkq : (B_pk : ℚ) = 2 * (d : ℚ) + 1 := by exact_mod_cast hBpk
+  have hBK : (((d * 1 + 3) / 2 : ℕ) : ℚ) ≤ ((d : ℚ) + 3) / 2 := by
+    have hdiv : 2 * ((d * 1 + 3) / 2) ≤ d + 3 := by omega
+    have hdivq : (2 : ℚ) * (((d * 1 + 3) / 2 : ℕ) : ℚ) ≤ (d : ℚ) + 3 := by exact_mod_cast hdiv
+    linarith
+  have hfrac : (3 : ℚ) / (q : ℚ) * ((d : ℚ) * (B_pk : ℚ) * (B_pk : ℚ)) ≤ 1 := by
+    have hq_pos : (0 : ℚ) < (q : ℚ) := by nlinarith
+    have hpoly : (d : ℚ) * (B_pk : ℚ) * (B_pk : ℚ) =
+        4 * (d : ℚ) ^ 3 + 4 * (d : ℚ) ^ 2 + (d : ℚ) := by rw [hBpkq]; ring
+    rw [div_mul_eq_mul_div, div_le_one hq_pos, hpoly]
+    nlinarith
+  have ht1 : (d : ℚ) * (3 * (((d * 1 + 3) / 2 : ℕ) : ℚ) + 2) * ((B_pk : ℚ) + (B_pk : ℚ)) ≤
+      6 * (d : ℚ) ^ 3 + 29 * (d : ℚ) ^ 2 + 13 * (d : ℚ) := by
+    have hlin : (d : ℚ) * (3 * (((d * 1 + 3) / 2 : ℕ) : ℚ) + 2) ≤
+        (d : ℚ) * ((3 * (d : ℚ) + 13) / 2) := by nlinarith
+    have hmul := mul_le_mul_of_nonneg_right hlin (show (0 : ℚ) ≤ (B_pk : ℚ) + (B_pk : ℚ) by
+      nlinarith)
+    refine hmul.trans_eq ?_
+    rw [hBpkq]
+    ring
+  dsimp only [BFV.tensorNoiseBound, BFV.scaledProdNoiseBound]
+  rw [h2b, hmod]
+  push_cast
+  nlinarith
+
+-- Positive witness (BFV and BGV fresh, relinearized-multiplication, and automorphism key-switch
+-- noise-budget inequalities across all `κ : ℕ`): for `{0, 1}` secrets/errors (`B = 1`),
+-- plaintext modulus `t = 3`, and `b = 1`, `ℓ = (q κ).size`, `witParamFamily` satisfies the exact
+-- decryption guards of `bfv_decrypt_encryptDet`, `bgv_decrypt_encryptDet`, `BFV.decrypt_mul`,
+-- `BGV.mul_correct`, `BFV.decrypt_automorphKeySwitch`, and `BGV.automorphKeySwitch_correct`.
+private example (κ : ℕ) :
+    let d := (witParamFamily 1).d κ
+    let q := (witParamFamily 1).q κ
+    let b := 1
+    let ℓ := q.size
+    let B_pk := pkNoiseBound d 1 1 1 1
+    let B_bgv := 3 / 2 + 3 * B_pk
+    2 * (3 * B_pk + (q % 3) * (3 - 1)) < q ∧
+    2 * (3 / 2 + 3 * B_pk) < q ∧
+    2 * ((3 : ℚ) * (BFV.tensorNoiseBound d 3 q 1 B_pk B_pk +
+      ((ℓ * d * (2 ^ b - 1) * 1 : ℕ) : ℚ)) +
+      ((q % 3 : ℕ) : ℚ) * ((3 - 1 : ℕ) : ℚ)) < (q : ℚ) ∧
+    2 * (d * B_bgv * B_bgv + 3 * ℓ * d * (2 ^ b - 1) * 1) < q ∧
+    2 * (3 * (B_pk + ℓ * d * (2 ^ b - 1) * 1 + q % 3) + (q % 3) * (3 - 1)) < q ∧
+    2 * (B_bgv + 3 * ℓ * d * (2 ^ b - 1) * 1) < q :=
+  witParam_noiseBudgets (2 ^ Nat.size (κ + 1)) (by have := (witParam_deg_bounds κ).1; omega)
+
+private noncomputable def badSmallParamFamily (ηVal : ℕ) : Family where
+  d _ := 1
+  q _ := 5
+  η _ := ηVal
+  sampleS _ := OracleComp.replicate 1 (ProbComp.sampleModNat 1 2)
+  sampleEPk _ := OracleComp.replicate 1 (ProbComp.sampleModNat 1 2)
+  sampleU _ := OracleComp.replicate 1 (ProbComp.sampleModNat 1 2)
+  sampleE0 _ := OracleComp.replicate 1 (ProbComp.sampleModNat 1 2)
+  sampleE1 _ := OracleComp.replicate 1 (ProbComp.sampleModNat 1 2)
+
+private def smallBinPred (ab : List (List ℕ) × List (List ℕ)) : Bool :=
+  let a := (ab.1.headD []).headD 0
+  let b := (ab.2.headD []).headD 0
+  decide (b = 0 ∨ b = 1 ∨ b = a ∨ b = (a + 1) % 5)
+
+private def smallBinDistinguisher (_ : ℕ) (w : List Bool) : ProbComp Bool :=
+  pure (smallBinPred (decodeRLWEBatchResidues 1 1 w))
+
+private abbrev SmallSample : Type :=
+  Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 5) × (Fin 1 → Fin 1 → ZMod 5)
+
+private theorem smallBinDistinguisher_encode (κ : ℕ) (p : SmallSample) :
+    smallBinDistinguisher κ (ModuleLWE.encodeSample p) =
+      pure (smallBinPred ([[(p.1 0 0 0).val]], [[(p.2 0 0).val]])) := by
+  have henc : ModuleLWE.encodeSample p =
+      encodeRLWEBatch (fun _ : Fin 1 => pairToCtEquiv 1 5 p) := rfl
+  simp only [smallBinDistinguisher, henc, decodeRLWEBatchResidues_encodeRLWEBatch,
+    List.ofFn_succ, List.ofFn_zero, polyResidues, pairToCtEquiv_apply, Fin.isValue]
+
+private def smallSampleEquiv : (ZMod 5 × ZMod 5) ≃ SmallSample where
+  toFun p := (Matrix.of fun _ _ _ => p.1, fun _ _ => p.2)
+  invFun p := (p.1 0 0 0, p.2 0 0)
+  left_inv _ := rfl
+  right_inv := fun ⟨A, b⟩ => Prod.ext (by ext i j k; fin_cases i; fin_cases j; fin_cases k; rfl)
+    (by ext i j; fin_cases i; fin_cases j; rfl)
+
+private theorem not_decisionModuleLWEWith_badSmall (ηVal : ℕ) :
+    ¬ DecisionModuleLWEWith (fun _ => 1) (fun _ => 1)
+      (badSmallParamFamily ηVal).d (badSmallParamFamily ηVal).q
+      (badSmallParamFamily ηVal).secretLaw (badSmallParamFamily ηVal).pkErrorLaw := by
+  intro hlwe
+  let F := badSmallParamFamily ηVal
+  have hppt : IsPPT encBool smallBinDistinguisher := by
+    realize_ppt [smallBinDistinguisher, smallBinPred]
+  have hrep : ProbComp.eval (OracleComp.replicate 1 (ProbComp.sampleModNat 1 2)) =
+      (PMF.uniformOfFintype (Fin (2 ^ 1))).map (fun k => [k.val % 2]) := by
+    simp only [OracleComp.replicate, List.replicate_one, List.mapM_cons, List.mapM_nil, pmf_norm,
+      ProbComp.eval_sampleModNat, Function.comp_def]
+    rfl
+  have hcheck (A : Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 5)) (k1 k2 : Fin (2 ^ 1)) :
+      smallBinPred ([[(A 0 0 0).val]], [[(ModuleLWE.sample A
+        (fun _ => (decodePolyResidues 1 5 [k1.val % 2]).coeffs)
+        (fun _ => (decodePolyResidues 1 5 [k2.val % 2]).coeffs) 0 0).val]]) = true := by
+    let v (k : Fin (2 ^ 1)) : Fin 1 → Fin 1 → ZMod 5 :=
+      fun _ => (decodePolyResidues 1 5 [k.val % 2]).coeffs
+    have hbody : ModuleLWE.sample A (v k1) (v k2) 0 0 =
+        A 0 0 0 * ((k1.val % 2 : ℕ) : ZMod 5) + ((k2.val % 2 : ℕ) : ZMod 5) := by
+      have h := congrArg (fun p => p.coeffs 0) (ofCoeffs_sample_one A (v k1) (v k2))
+      simpa only [v, Negacyclic.coeffs_ofCoeffs, Negacyclic.coeffs_add, Negacyclic.coeffs_mul,
+        Pi.add_apply, negacyclicMul, Matrix.mulVec, dotProduct, Fin.sum_univ_one, rotMatrix,
+        Matrix.of_apply, Fin.val_zero, le_refl, ↓reduceDIte, Nat.sub_zero, decodePolyResidues,
+        List.getD_cons_zero, Fin.mk_zero] using h
+    change smallBinPred ([[(A 0 0 0).val]], [[(ModuleLWE.sample A (v k1) (v k2) 0 0).val]]) = true
+    rw [hbody]
+    generalize A 0 0 0 = a0
+    fin_cases a0 <;> fin_cases k1 <;> fin_cases k2 <;> decide
+  have hreal (κ : ℕ) : distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1)
+      F.d F.q F.secretLaw F.pkErrorLaw κ) (smallBinDistinguisher κ) = PMF.pure true := by
+    simp only [distinguishingGame_eq_bind, ModuleLWE.realEnsemble, ModuleLWE.sampleLaw,
+      Family.secretLaw, Family.pkErrorLaw, Family.rankOneLaw, F, badSmallParamFamily, hrep,
+      pmf_norm, smallBinDistinguisher_encode, ProbComp.eval_pure, Function.comp_def, hcheck,
+      PMF.bind_const]
+  have hideal (κ : ℕ) : (distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1)
+      F.d F.q κ) (smallBinDistinguisher κ)) true = (16 : ENNReal) / 25 := by
+    have h1 : distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) F.d F.q κ)
+        (smallBinDistinguisher κ) = (PMF.uniformOfFintype SmallSample).bind fun x =>
+          ProbComp.eval (smallBinDistinguisher κ (ModuleLWE.encodeSample x)) := by
+      simp only [distinguishingGame_eq_bind, ModuleLWE.uniformEnsemble, F, badSmallParamFamily,
+        pmf_norm]
+      rfl
+    rw [h1, ← PMF.uniformOfFintype_map_equiv smallSampleEquiv, PMF.bind_map]
+    simp only [Function.comp_def, PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype,
+      smallBinDistinguisher_encode, ProbComp.eval_pure, PMF.pure_apply, Fintype.card_prod,
+      ZMod.card, mul_ite, mul_one, mul_zero, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul,
+      show (Finset.univ.filter fun x : ZMod 5 × ZMod 5 =>
+        true = smallBinPred ([[((smallSampleEquiv x).1 0 0 0).val]],
+          [[((smallSampleEquiv x).2 0 0).val]])).card = 16 by decide, div_eq_mul_inv]
+    norm_num
+  refine not_negligible_const (c := (9 / 25 : ℝ≥0)) (by norm_num)
+    ((hlwe.encoded smallBinDistinguisher hppt).congr fun κ => ?_)
+  dsimp only
+  rw [hreal κ, Game.advantage_comm, Game.advantage_pure_true, Game.failProbability_eq,
+    Game.succProbability, hideal κ, ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat,
+    ENNReal.toNNReal_ofNat]
+  apply NNReal.eq
+  rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+  norm_num
+
+-- Negative witness (refuting `BFV.CircularSecure` and `BGV.CircularSecure` on odd degree `d = 1`
+-- and small modulus `q = 5` with `{0, 1}` samplers, plus documenting the gadget-coverage,
+-- fresh decryption-budget, and coprimality failures of the naive `d = κ + 1`, `q = 6 * κ + 5`
+-- schedule).
+private example :
+    let Fbfv := badSmallParamFamily 1
+    let Fbgv := badSmallParamFamily 3
+    let b : ℕ → ℕ := fun _ => 1
+    let ℓ : ℕ → ℕ := fun _ => 2
+    let k : ℕ → ℕ := fun _ => 3
+    ¬ BFV.CircularSecure Fbfv.d Fbfv.q b ℓ Fbfv.secretLaw Fbfv.pkErrorLaw ∧
+    ¬ BGV.CircularSecure Fbgv.d Fbgv.q Fbgv.η b ℓ k (fun _ => ⟨1, rfl⟩)
+        Fbgv.secretLaw Fbgv.pkErrorLaw ∧
+    ¬ (5 ≤ 2 ^ (2 * 1)) ∧
+    ¬ (2 * (3 / 2 + 3 * pkNoiseBound 1 1 1 1 1) < 5) ∧
+    ¬ (2 * (3 * pkNoiseBound 1 1 1 1 1 + (5 % 3) * (3 - 1)) < 5) ∧
+    ¬ Nat.Coprime 3 (2 + 1) := by
+  intro Fbfv Fbgv b ℓ k
+  refine ⟨fun hcirc => not_decisionModuleLWEWith_badSmall 1 ?_,
+    fun hcirc => not_decisionModuleLWEWith_badSmall 3 hcirc.decisionModuleLWEWith,
+    by decide, by decide, by decide, by decide⟩
+  rw [decisionModuleLWEWith_iff_encoded]
+  let proj : List Bool → List Bool := fun w => ((Decoder.pair Decoder.bits Decoder.bits).decode w).2
+  have hproj : ComputableInPolyTime (fun p : ℕ × List Bool => proj p.2)
+      (encProd encUnary encBits) encBits := by realize_ppt [proj]
+  have hmap := hcirc.map (f := fun _ => proj) hproj
+  convert hmap using 1
+  · funext κ
+    unfold BFV.circularRealEnsemble ModuleLWE.realEnsemble ModuleLWE.sampleLaw
+    simp only [proj, BFV.encodeRelinAndSample, Decoder.decode_enc, pmf_norm, PMF.bind_const]
+    rfl
+  · funext κ
+    unfold BFV.circularIdealEnsemble ModuleLWE.uniformEnsemble
+    simp only [proj, BFV.encodeRelinAndSample, Decoder.decode_enc, pmf_norm, PMF.bind_const]
+    rfl
 
 end Cslib.Crypto.RLWE.PublicKey
