@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import Mathlib.Data.Set.Card
+public import Mathlib.GroupTheory.Perm.Cycle.Basic
 public import Mathlib.Order.Antisymmetrization
-import Mathlib.GroupTheory.Perm.Cycle.Basic
 
 /-!
 # The smallest graphs with given distances
@@ -29,12 +29,15 @@ between them is on a shortest path (`IsLink`).
   every other graph with these distances contains it (`isGreatest_linkMatrix`).
 * *The general case.* Points at a fixed distance from each other form classes. The fewest arcs are
   one for each point that is not alone in its class, which join each class to a cycle, and one for
-  each pair of linked classes (`isLeast_ncard_isShortestDistanceMatrix`). There can be several such
-  graphs.
+  each pair of linked classes (`isLeast_ncard_isShortestDistanceMatrix`). The graphs with the fewest
+  arcs are exactly the graphs of this form (`isShortestDistanceMatrix_and_ncard_le_iff`). There can
+  be several, since any cycle through a class will do, and any points of linked classes can be
+  joined.
 
 For reachability, the first result says that the covering pairs of a finite partial order are the
-smallest set that generates it (`isLeast_covBy_reflTransGen_iff_le`). The second one counts the
-fewest pairs that generate a finite preorder (`isLeast_ncard_reflTransGen_iff_le`).
+smallest set that generates it (`isLeast_covBy_reflTransGen_iff_le`). For a finite preorder,
+`isLeast_ncard_reflTransGen_iff_le` counts the fewest pairs that generate it, and
+`reflTransGen_iff_le_and_ncard_le_iff` describes the sets with the fewest pairs.
 
 ## Main definitions
 
@@ -42,18 +45,23 @@ fewest pairs that generate a finite preorder (`isLeast_ncard_reflTransGen_iff_le
 * `Cslib.Algorithms.ShortestPaths.linkMatrix`: the graph of all links.
 * `Cslib.Algorithms.ShortestPaths.fixedSetoid`: the classes of points at fixed distances.
 * `Cslib.Algorithms.ShortestPaths.classLinks`: the pairs of linked classes.
+* `Cslib.Algorithms.ShortestPaths.IsCyclicExpansion`: a cycle through each class, and one arc for
+  each pair of linked classes, with the distances as weights.
 
 ## Relation to the sources
 
 * [AhoGareyUllman1972] treats directed graphs without weights. Theorem 1 there is the case without
   cycles. Theorem 2 describes all smallest graphs in the general case, and the proof of Lemma 5
-  gives their number of arcs. Only this number is proved here. Paths there have at least one arc, so
+  gives their number of arcs. Paths there have at least one arc, so
   a loop at a point that is alone in its class has to be kept. Here each point reaches itself, and
   loops are never needed. The numbers differ by the number of these loops.
 * [Sou2017] treats weighted graphs, as systems of inequalities. Theorem 1 there finds the smallest
   part of a given graph without closed walks of weight `0`, and Theorem 4 describes all smallest
-  graphs in the general case. `isGreatest_linkMatrix` also covers graphs with new arcs. In the
-  general case only the number of arcs is proved here, and not the description of all solutions.
+  graphs in the general case. `isGreatest_linkMatrix` also covers graphs with new arcs. In Theorem 4
+  the arcs between classes are given by representatives and a reduced graph on the classes. Here
+  linked classes are defined by the distances alone. Systems are equivalent there if they have the
+  same solutions, which is the version in
+  `CslibFrontier.Algorithms.TemporalNetworks.SmallestNetwork`.
 * Nothing is said about running times. If arcs can only be removed, then the general case is a
   different problem.
 
@@ -178,11 +186,13 @@ private theorem IsLink.exists_arc (hd : IsDistanceMatrix d) (le : ∀ i j, d i j
 /-- A point that is not alone in its class has an arc within it. -/
 private theorem exists_arc_of_atFixedDistance (hd : IsDistanceMatrix d)
     (le : ∀ i j, d i j ≤ B i j) (h : AtFixedDistance d i j) (hij : i ≠ j) (ht : IsTight B d i j) :
-    ∃ m, AtFixedDistance d i m ∧ B i m = d i m := by
+    ∃ m ≠ i, AtFixedDistance d i m ∧ B i m = d i m := by
   refine ht.head_induction (P := fun x => x = i → _) hd le (fun hj => absurd hj.symm hij)
     (fun x m hB hm ih hxi => ?_) rfl
   subst hxi
-  exact ⟨m, h.of_between hd.tri hm, hB⟩
+  by_cases hmx : m = x
+  · exact ih hmx
+  · exact ⟨m, hmx, h.of_between hd.tri hm, hB⟩
 
 /-! ### Which arcs are enough -/
 
@@ -265,107 +275,182 @@ theorem isGreatest_linkMatrix [Finite V] (hd : IsDistanceMatrix d)
     Set (Quotient (fixedSetoid hd) × Quotient (fixedSetoid hd)) :=
   {e | ∃ i j, IsLink d i j ∧ e = (Quotient.mk _ i, Quotient.mk _ j)}
 
-private theorem le_ncard [Finite V] (hd : IsDistanceMatrix d) (h : IsShortestDistanceMatrix B d) :
-    {i | ∃ j ≠ i, AtFixedDistance d i j}.ncard + (classLinks hd).ncard ≤
-      {e : V × V | B e.1 e.2 ≠ ⊤}.ncard := by
+/-- The arcs that every graph with the distances `d` has: one from each point that is not alone in
+its class to another point `f i` of the class, and one for each pair of linked classes. If there are
+no more arcs than that, these are all. -/
+private theorem exists_arcs [Finite V] (hd : IsDistanceMatrix d)
+    (h : IsShortestDistanceMatrix B d) :
+    ∃ (f : {i | ∃ j ≠ i, AtFixedDistance d i j} → V) (a : classLinks hd → V × V),
+      (∀ i, f i ≠ i ∧ AtFixedDistance d i (f i) ∧ B i (f i) = d i (f i)) ∧
+      (∀ e, IsLink d (a e).1 (a e).2 ∧ (Quotient.mk _ (a e).1, Quotient.mk _ (a e).2) = e.val ∧
+        B (a e).1 (a e).2 = d (a e).1 (a e).2) ∧
+      {i | ∃ j ≠ i, AtFixedDistance d i j}.ncard + (classLinks hd).ncard ≤
+        {e : V × V | B e.1 e.2 ≠ ⊤}.ncard ∧
+      ({e : V × V | B e.1 e.2 ≠ ⊤}.ncard ≤
+          {i | ∃ j ≠ i, AtFixedDistance d i j}.ncard + (classLinks hd).ncard →
+        ∀ e : V × V, B e.1 e.2 ≠ ⊤ → (∃ i, e = (i.val, f i)) ∨ ∃ l, e = a l) := by
   obtain ⟨hle, ht⟩ := (isShortestDistanceMatrix_iff hd).mp h
   have h₁ : ∀ i : {i | ∃ j ≠ i, AtFixedDistance d i j},
-      ∃ m, AtFixedDistance d i m ∧ B i m = d i m := fun ⟨i, j, hj, hij⟩ =>
+      ∃ m : V, m ≠ i ∧ AtFixedDistance d i m ∧ B i m = d i m := fun ⟨i, j, hj, hij⟩ =>
     exists_arc_of_atFixedDistance hd hle hij hj.symm (ht i j hij.ne_top)
-  choose f hf hfB using h₁
-  have h₂ : ∀ e : classLinks hd, ∃ u v, IsLink d u v ∧
-      e.val = (Quotient.mk _ u, Quotient.mk _ v) ∧ B u v = d u v := by
+  choose f hf using h₁
+  have h₂ : ∀ e : classLinks hd, ∃ a : V × V, IsLink d a.1 a.2 ∧
+      (Quotient.mk _ a.1, Quotient.mk _ a.2) = e.val ∧ B a.1 a.2 = d a.1 a.2 := by
     rintro ⟨_, i, j, hl, rfl⟩
     obtain ⟨u, v, hu, hv, hB⟩ := hl.exists_arc hd hle (ht i j hl.ne_top)
-    exact ⟨u, v, hl.congr hd hu hv,
-      Prod.ext (Quotient.sound hu.symm) (Quotient.sound hv), hB⟩
-  choose a b hab he hB using h₂
-  rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq, ← Nat.card_sum]
+    exact ⟨(u, v), hl.congr hd hu hv,
+      Prod.ext (Quotient.sound hu) (Quotient.sound hv.symm), hB⟩
+  choose a ha using h₂
   let g : {i | ∃ j ≠ i, AtFixedDistance d i j} ⊕ classLinks hd →
       {e : V × V | B e.1 e.2 ≠ ⊤} := Sum.elim
-    (fun i => ⟨(i, f i), by simpa [hfB] using (hf i).ne_top⟩)
-    (fun e => ⟨(a e, b e), by simpa [hB] using (hab e).ne_top⟩)
-  refine (Nat.card_le_card_of_injective g ?_).trans_eq (Nat.card_coe_set_eq _)
-  rintro (i | e) (i' | e') hg <;> obtain ⟨h1, h2⟩ := Prod.mk.inj (congrArg Subtype.val hg)
-  all_goals dsimp only [g, Sum.elim_inl, Sum.elim_inr] at h1 h2
-  · exact congrArg Sum.inl (Subtype.ext h1)
-  · exact absurd (h1 ▸ h2 ▸ hf i) (hab e').not_atFixedDistance
-  · exact absurd (h1 ▸ h2 ▸ hf i') (hab e).not_atFixedDistance
-  · exact congrArg Sum.inr (Subtype.ext (by rw [he, he, h1, h2]))
+    (fun i => ⟨(i, f i), by simpa [(hf i).2.2] using (hf i).2.1.ne_top⟩)
+    (fun e => ⟨a e, by simpa [(ha e).2.2] using (ha e).1.ne_top⟩)
+  have hg : g.Injective := by
+    rintro (i | e) (i' | e') hg <;> have hg := congrArg Subtype.val hg <;>
+      dsimp only [g, Sum.elim_inl, Sum.elim_inr] at hg
+    · exact congrArg Sum.inl (Subtype.ext (congrArg Prod.fst hg))
+    · exact absurd (hg ▸ (hf i).2.1) (ha e').1.not_atFixedDistance
+    · exact absurd (hg ▸ (hf i').2.1) (ha e).1.not_atFixedDistance
+    · exact congrArg Sum.inr (Subtype.ext (by rw [← (ha e).2.1, ← (ha e').2.1, hg]))
+  have hc := Nat.card_sum (α := {i | ∃ j ≠ i, AtFixedDistance d i j}) (β := classLinks hd)
+  simp only [Nat.card_coe_set_eq] at hc
+  refine ⟨f, a, hf, ha, ?_, fun hn e he => ?_⟩
+  · rw [← hc]
+    exact (Nat.card_le_card_of_injective g hg).trans_eq (Nat.card_coe_set_eq _)
+  · have hb := (Nat.bijective_iff_injective_and_card g).mpr ⟨hg, le_antisymm
+      (Nat.card_le_card_of_injective g hg) (by rwa [hc, Nat.card_coe_set_eq])⟩
+    obtain ⟨i | l, h⟩ := hb.2 ⟨e, he⟩
+    exacts [.inl ⟨i, (congrArg Subtype.val h).symm⟩, .inr ⟨l, (congrArg Subtype.val h).symm⟩]
 
-/-- Each class can be joined to a cycle: `σ` moves within the classes, and passes through all points
-of a class. -/
-private theorem exists_succ [Finite V] (hd : IsDistanceMatrix d) : ∃ σ : V → V,
-    (∀ i, AtFixedDistance d i (σ i)) ∧ ∀ i j, AtFixedDistance d i j → ∃ n, σ^[n] i = j := by
-  classical
-  have := Fintype.ofFinite V
-  let c : Quotient (fixedSetoid hd) → Finset V := fun q => {i | Quotient.mk _ i = q}
-  have hc : ∀ i j, j ∈ c (Quotient.mk _ i) ↔ AtFixedDistance d i j := fun i j => by
-    simp only [c, Finset.mem_filter_univ]
-    exact Quotient.eq.trans ⟨AtFixedDistance.symm, AtFixedDistance.symm⟩
-  choose f hf _ using fun q => Finset.exists_cycleOn (c q)
-  have hs : ∀ i, i ∈ c (Quotient.mk _ i) := fun i => (hc i i).mpr (hd.atFixedDistance_self i)
-  have hσ : ∀ i, AtFixedDistance d i (f (Quotient.mk _ i) i) := fun i =>
-    (hc i _).mp ((hf _).apply_mem_iff.mpr (hs i))
-  refine ⟨fun i => f (Quotient.mk _ i) i, hσ, fun i j hij => ?_⟩
-  obtain ⟨n, -, hn⟩ := (hf _).exists_pow_eq (hs i) ((hc i j).mpr hij)
-  have : ∀ n, (fun i => f (Quotient.mk _ i) i)^[n] i = (f (Quotient.mk _ i) ^ n) i ∧
-      Quotient.mk (fixedSetoid hd) ((f (Quotient.mk _ i) ^ n) i) = Quotient.mk _ i := fun n => by
+/-- A graph for the distances `d` as described in [AhoGareyUllman1972] (there a *cyclic expansion*)
+and [Sou2017]:
+
+* each arc has the distance as its weight;
+* the arcs within a class form one cycle through all of its points, and there are none in a class
+  with one point;
+* there is exactly one arc for each pair of linked classes, and none between other classes.
+
+The cycles are given as a permutation, whose cycles are the classes. -/
+structure IsCyclicExpansion (hd : IsDistanceMatrix d) (B : V → V → WithTop G) : Prop where
+  eq_of_ne_top : ∀ i j, B i j ≠ ⊤ → B i j = d i j
+  exists_sameCycle_iff : ∃ σ : Equiv.Perm V, (∀ i j, σ.SameCycle i j ↔ AtFixedDistance d i j) ∧
+    ∀ i j, AtFixedDistance d i j → (B i j ≠ ⊤ ↔ i ≠ j ∧ σ i = j)
+  bijOn_classLinks : Set.BijOn
+    (fun e : V × V => (Quotient.mk (fixedSetoid hd) e.1, Quotient.mk _ e.2))
+    {e | B e.1 e.2 ≠ ⊤ ∧ ¬ AtFixedDistance d e.1 e.2} (classLinks hd)
+
+private theorem exists_perm [Finite V] (hd : IsDistanceMatrix d) {f : V → V}
+    (h₁ : ∀ i, AtFixedDistance d i (f i))
+    (h₂ : ∀ i j, AtFixedDistance d i j → ∃ n, f^[n] i = j) :
+    ∃ σ : Equiv.Perm V, ⇑σ = f ∧ ∀ i j, σ.SameCycle i j ↔ AtFixedDistance d i j := by
+  have hs : f.Surjective := fun i => by
+    obtain ⟨n, hn⟩ := h₂ _ _ (h₁ i).symm
+    exact ⟨f^[n] i, by rwa [← Function.iterate_succ_apply' f, Function.iterate_succ_apply]⟩
+  let σ := Equiv.ofBijective f ⟨Finite.injective_iff_surjective.mpr hs, hs⟩
+  have hσ : ∀ n i, (σ ^ n) i = f^[n] i := fun n i => by
+    rw [← Equiv.Perm.iterate_eq_pow]; rfl
+  refine ⟨σ, rfl, fun i j => ⟨fun h => ?_, fun h => ?_⟩⟩
+  · obtain ⟨n, rfl⟩ := h.exists_nat_pow_eq
+    rw [hσ]
     induction n with
-    | zero => simp
-    | succ n ih =>
-      have h := Quotient.sound (s := fixedSetoid hd) (hσ ((f (Quotient.mk _ i) ^ n) i))
-      rw [ih.2] at h
-      rw [Function.iterate_succ_apply', ih.1, pow_succ', Equiv.Perm.mul_apply, ih.2]
-      exact ⟨rfl, h.symm⟩
-  exact ⟨n, (this n).1.trans hn⟩
-
-open Classical in
-/-- An arc from each point to the next one in its class, and one for each pair of linked classes. -/
-private noncomputable def reduction (hd : IsDistanceMatrix d) (σ : V → V) (i j : V) : WithTop G :=
-  if (i ≠ j ∧ j = σ i) ∨
-      ((Quotient.mk (fixedSetoid hd) i, Quotient.mk (fixedSetoid hd) j) ∈ classLinks hd ∧
-        (Quotient.mk (fixedSetoid hd) i).out = i ∧ (Quotient.mk (fixedSetoid hd) j).out = j)
-  then d i j else ⊤
-
-private theorem exists_ncard_le [Finite V] (hd : IsDistanceMatrix d) :
-    ∃ B, IsShortestDistanceMatrix B d ∧ {e : V × V | B e.1 e.2 ≠ ⊤}.ncard ≤
-      {i | ∃ j ≠ i, AtFixedDistance d i j}.ncard + (classLinks hd).ncard := by
-  classical
-  obtain ⟨σ, hσ, hσ'⟩ := exists_succ hd
-  refine ⟨reduction hd σ, (isShortestDistanceMatrix_iff hd).mpr ⟨fun i j => ?_, fun i j =>
-    isTight_of_ne_top hd (fun i j hij => ?_) fun i j hl => ?_⟩, ?_⟩
-  · unfold reduction
-    split_ifs
-    exacts [le_rfl, le_top]
-  · obtain ⟨n, rfl⟩ := hσ' i j hij
-    clear hij
-    suffices AtFixedDistance d i (σ^[n] i) ∧ IsTight (reduction hd σ) d i (σ^[n] i) from this.2
-    induction n with
-    | zero => exact ⟨hd.atFixedDistance_self i, isTight_self hd i⟩
+    | zero => exact hd.atFixedDistance_self i
     | succ n ih =>
       rw [Function.iterate_succ_apply']
-      refine ⟨ih.1.trans hd.tri (hσ _), ih.2.trans ?_ (ih.1.add_eq hd.tri _)⟩
-      by_cases h : σ^[n] i = σ (σ^[n] i)
-      · rw [← h]
+      exact (ih ⟨n, rfl⟩).trans hd.tri (h₁ _)
+  · obtain ⟨n, rfl⟩ := h₂ i j h
+    exact ⟨n, by rw [zpow_natCast, hσ]⟩
+
+private theorem IsCyclicExpansion.isShortestDistanceMatrix [Finite V] {hd : IsDistanceMatrix d}
+    (h : IsCyclicExpansion hd B) : IsShortestDistanceMatrix B d := by
+  obtain ⟨σ, hσ, hB⟩ := h.exists_sameCycle_iff
+  refine (isShortestDistanceMatrix_iff hd).mpr ⟨fun i j => ?_, fun i j =>
+    isTight_of_ne_top hd (fun i j hij => ?_) fun i j hl => ?_⟩
+  · by_cases hij : B i j = ⊤
+    exacts [hij ▸ le_top, (h.eq_of_ne_top i j hij).ge]
+  · obtain ⟨n, rfl⟩ := ((hσ i j).mpr hij).exists_nat_pow_eq
+    clear hij
+    induction n with
+    | zero => exact isTight_self hd i
+    | succ n ih =>
+      have h₁ : AtFixedDistance d i ((σ ^ n) i) := (hσ _ _).mp ⟨n, by simp⟩
+      have h₂ : AtFixedDistance d ((σ ^ n) i) (σ ((σ ^ n) i)) := (hσ _ _).mp ⟨1, by simp⟩
+      rw [pow_succ', Equiv.Perm.mul_apply]
+      refine ih.trans ?_ (h₁.add_eq hd.tri _)
+      by_cases hn : (σ ^ n) i = σ ((σ ^ n) i)
+      · rw [← hn]
         exact isTight_self hd _
-      · exact .single (ite_eq_left (.inl ⟨h, rfl⟩)) (hσ _).ne_top
-  · refine ⟨(Quotient.mk (fixedSetoid hd) i).out, (Quotient.mk (fixedSetoid hd) j).out,
-      Quotient.exact (s := fixedSetoid hd) (Quotient.out_eq _),
-      AtFixedDistance.symm (Quotient.exact (s := fixedSetoid hd) (Quotient.out_eq _)),
-      ite_eq_left (.inr ?_)⟩
-    simp only [Quotient.out_eq, and_true]
-    exact ⟨i, j, hl, rfl⟩
-  · have hsub : {e : V × V | reduction hd σ e.1 e.2 ≠ ⊤} ⊆
-        (fun i => (i, σ i)) '' {i | ∃ j ≠ i, AtFixedDistance d i j} ∪
-          (fun e => (e.1.out, e.2.out)) '' classLinks hd := by
-      rintro ⟨i, j⟩ hij
-      rcases (ite_ne_right_iff.mp hij).1 with ⟨h, h'⟩ | ⟨h, h₁, h₂⟩
-      · obtain rfl : j = σ i := h'
-        exact .inl ⟨i, ⟨_, Ne.symm h, hσ i⟩, rfl⟩
-      · exact .inr ⟨_, h, Prod.ext h₁ h₂⟩
-    exact (Set.ncard_le_ncard hsub (Set.toFinite _)).trans ((Set.ncard_union_le _ _).trans
-      (add_le_add (Set.ncard_image_le (Set.toFinite _)) (Set.ncard_image_le (Set.toFinite _))))
+      · exact .single (h.eq_of_ne_top _ _ ((hB _ _ h₂).mpr ⟨hn, rfl⟩)) h₂.ne_top
+  · obtain ⟨⟨u, v⟩, ⟨hu, -⟩, he⟩ := h.bijOn_classLinks.surjOn ⟨i, j, hl, rfl⟩
+    obtain ⟨h₁, h₂⟩ := Prod.mk.inj he
+    exact ⟨u, v, Quotient.exact h₁, AtFixedDistance.symm (Quotient.exact h₂),
+      h.eq_of_ne_top _ _ hu⟩
+
+private theorem IsCyclicExpansion.ncard_le [Finite V] {hd : IsDistanceMatrix d}
+    (h : IsCyclicExpansion hd B) : {e : V × V | B e.1 e.2 ≠ ⊤}.ncard ≤
+      {i | ∃ j ≠ i, AtFixedDistance d i j}.ncard + (classLinks hd).ncard := by
+  obtain ⟨σ, -, hB⟩ := h.exists_sameCycle_iff
+  rw [← h.bijOn_classLinks.image_eq, h.bijOn_classLinks.injOn.ncard_image]
+  refine (Set.ncard_le_ncard (t := (fun i => (i, σ i)) '' {i | ∃ j ≠ i, AtFixedDistance d i j} ∪ _)
+    (fun e he => ?_) (Set.toFinite _)).trans ((Set.ncard_union_le _ _).trans
+      (add_le_add_left (Set.ncard_image_le (Set.toFinite _)) _))
+  by_cases hf : AtFixedDistance d e.1 e.2
+  · obtain ⟨hn, hs⟩ := (hB _ _ hf).mp he
+    exact .inl ⟨e.1, ⟨e.2, hn.symm, hf⟩, Prod.ext rfl hs⟩
+  · exact .inr ⟨he, hf⟩
+
+/-- Each class can be joined to a cycle. -/
+private theorem exists_sameCycle_iff [Finite V] (hd : IsDistanceMatrix d) : ∃ σ : Equiv.Perm V,
+    ∀ i j, σ.SameCycle i j ↔ AtFixedDistance d i j := by
+  classical
+  let q := Quotient.mk (fixedSetoid hd)
+  have hq : ∀ {i j}, q i = q j ↔ AtFixedDistance d i j := Quotient.eq
+  choose f hf using fun c => (Set.toFinite {i | q i = c}).countable.exists_cycleOn
+  have hm : ∀ i, q (f (q i) i) = q i := fun i => (hf (q i)).1.1.mapsTo (show q i = q i from rfl)
+  have hn : ∀ (n : ℕ) i, (fun i => f (q i) i)^[n] i = (f (q i) ^ n) i := fun n i => by
+    induction n generalizing i with
+    | zero => rfl
+    | succ n ih => rw [Function.iterate_succ_apply, ih, hm, pow_succ, Equiv.Perm.mul_apply]
+  obtain ⟨σ, -, hσ⟩ := exists_perm hd (f := fun i => f (q i) i) (fun i => hq.mp (hm i).symm)
+    fun i j hij => by
+      obtain ⟨n, h⟩ := ((hf (q i)).1.2 (show q i = q i from rfl)
+        (show q j = q i from (hq.mpr hij).symm)).exists_nat_pow_eq
+      exact ⟨n, (hn n i).trans h⟩
+  exact ⟨σ, hσ⟩
+
+open Classical in
+private theorem exists_isCyclicExpansion [Finite V] (hd : IsDistanceMatrix d) :
+    ∃ B, IsCyclicExpansion hd B := by
+  obtain ⟨σ, hσ⟩ := exists_sameCycle_iff hd
+  have hf : ∀ i, AtFixedDistance d i (σ i) := fun i => (hσ i _).mp ⟨1, rfl⟩
+  let q := Quotient.mk (fixedSetoid hd)
+  have hq : ∀ {i j}, q i = q j ↔ AtFixedDistance d i j := Quotient.eq
+  let P : V → V → Prop := fun i j =>
+    (i ≠ j ∧ σ i = j) ∨ ((q i, q j) ∈ classLinks hd ∧ (q i).out = i ∧ (q j).out = j)
+  have hl : ∀ {i j}, (q i, q j) ∈ classLinks hd → IsLink d i j := by
+    rintro i j ⟨u, v, h, he⟩
+    obtain ⟨h₁, h₂⟩ := Prod.mk.inj he
+    exact h.congr hd (hq.mp h₁) (hq.mp h₂.symm)
+  have hB : ∀ {i j}, (if P i j then d i j else ⊤) ≠ ⊤ ↔ P i j := fun {i j} => by
+    refine ite_ne_right_iff.trans (and_iff_left_of_imp ?_)
+    rintro (⟨-, rfl⟩ | ⟨h, -⟩)
+    exacts [(hf i).ne_top, (hl h).ne_top]
+  refine ⟨fun i j => if P i j then d i j else ⊤, fun i j h => ite_eq_left (hB.mp h),
+    ⟨σ, hσ, fun i j hij => hB.trans (or_iff_left fun h => (hl h.1).not_atFixedDistance hij)⟩,
+    fun e he => ?_, fun e he e' he' h => ?_, ?_⟩
+  · rcases hB.mp he.1 with h | h
+    exacts [absurd (h.2 ▸ hf _) he.2, h.1]
+  · obtain ⟨h₁, h₂⟩ := Prod.mk.inj h
+    rcases hB.mp he.1 with h | ⟨-, h₃, h₄⟩
+    · exact absurd (h.2 ▸ hf _) he.2
+    rcases hB.mp he'.1 with h | ⟨-, h₅, h₆⟩
+    · exact absurd (h.2 ▸ hf _) he'.2
+    exact Prod.ext (h₃.symm.trans ((congrArg Quotient.out h₁).trans h₅))
+      (h₄.symm.trans ((congrArg Quotient.out h₂).trans h₆))
+  · rintro ⟨p, p'⟩ hp
+    have h : (q p.out, q p'.out) = (p, p') := Prod.ext (Quotient.out_eq _) (Quotient.out_eq _)
+    have hp' : (q p.out, q p'.out) ∈ classLinks hd := h ▸ hp
+    exact ⟨(p.out, p'.out), ⟨hB.mpr (.inr ⟨hp', congrArg Quotient.out (Quotient.out_eq _),
+      congrArg Quotient.out (Quotient.out_eq _)⟩), (hl hp').not_atFixedDistance⟩, h⟩
 
 /-- **The fewest arcs with given distances** (compare [AhoGareyUllman1972], Lemma 5, and
 [Sou2017], Theorem 4): one for each point that is at a fixed distance from another one, and one for
@@ -374,8 +459,68 @@ theorem isLeast_ncard_isShortestDistanceMatrix [Finite V] (hd : IsDistanceMatrix
     IsLeast ((fun B : V → V → WithTop G => {e : V × V | B e.1 e.2 ≠ ⊤}.ncard) ''
         {B | IsShortestDistanceMatrix B d})
       ({i | ∃ j ≠ i, AtFixedDistance d i j}.ncard + (classLinks hd).ncard) := by
-  obtain ⟨B, hB, h⟩ := exists_ncard_le hd
-  exact ⟨⟨B, hB, h.antisymm (le_ncard hd hB)⟩, by rintro _ ⟨B, hB, rfl⟩; exact le_ncard hd hB⟩
+  have hle : ∀ B, IsShortestDistanceMatrix B d → _ ≤ {e : V × V | B e.1 e.2 ≠ ⊤}.ncard :=
+    fun B hB => let ⟨_, _, _, _, h, _⟩ := exists_arcs hd hB; h
+  obtain ⟨B, hB⟩ := exists_isCyclicExpansion hd
+  exact ⟨⟨B, hB.isShortestDistanceMatrix, hB.ncard_le.antisymm (hle B hB.isShortestDistanceMatrix)⟩,
+    by rintro _ ⟨B, hB, rfl⟩; exact hle B hB⟩
+
+/-- **All smallest graphs with given distances** (compare [AhoGareyUllman1972], Theorem 2, and
+[Sou2017], Theorem 4): a graph has the distances `d`, and the fewest arcs among all graphs that do,
+if and only if it is a cyclic expansion. -/
+theorem isShortestDistanceMatrix_and_ncard_le_iff [Finite V] (hd : IsDistanceMatrix d) :
+    (IsShortestDistanceMatrix B d ∧ ∀ B' : V → V → WithTop G, IsShortestDistanceMatrix B' d →
+      {e : V × V | B e.1 e.2 ≠ ⊤}.ncard ≤ {e : V × V | B' e.1 e.2 ≠ ⊤}.ncard) ↔
+      IsCyclicExpansion hd B := by
+  have hleast := isLeast_ncard_isShortestDistanceMatrix hd
+  refine ⟨fun ⟨h, hmin⟩ => ?_, fun h => ⟨h.isShortestDistanceMatrix, fun B' hB' =>
+    h.ncard_le.trans (hleast.2 ⟨B', hB', rfl⟩)⟩⟩
+  obtain ⟨B₀, hB₀, hn⟩ := hleast.1
+  obtain ⟨f, a, hf, ha, -, hall⟩ := exists_arcs hd h
+  replace hall := hall ((hmin B₀ hB₀).trans_eq hn)
+  classical
+  let g : V → V := fun i => if hi : ∃ j ≠ i, AtFixedDistance d i j then f ⟨i, hi⟩ else i
+  have hg : ∀ i, AtFixedDistance d i (g i) := fun i => by
+    unfold g
+    split_ifs with hi
+    exacts [(hf ⟨i, hi⟩).2.1, hd.atFixedDistance_self i]
+  have hBg : ∀ i j, AtFixedDistance d i j → (B i j ≠ ⊤ ↔ i ≠ j ∧ g i = j) := fun i j hij => by
+    constructor
+    · intro hB
+      rcases hall (i, j) hB with ⟨⟨k, hk⟩, he⟩ | ⟨l, he⟩
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+        exact ⟨(hf ⟨i, hk⟩).1.symm, dite_eq_left hk⟩
+      · exact absurd (he ▸ hij) (ha l).1.not_atFixedDistance
+    · rintro ⟨hn, rfl⟩
+      have hi : ∃ j ≠ i, AtFixedDistance d i j := ⟨_, hn.symm, hij⟩
+      rw [show g i = f ⟨i, hi⟩ from dite_eq_left hi, (hf ⟨i, hi⟩).2.2]
+      exact (hf ⟨i, hi⟩).2.1.ne_top
+  obtain ⟨hle, ht⟩ := (isShortestDistanceMatrix_iff hd).mp h
+  obtain ⟨σ, hσ, hσ'⟩ := exists_perm hd hg fun i j hij => by
+    refine (ht i j hij.ne_top).head_induction (P := fun x => AtFixedDistance d x j →
+      ∃ n, g^[n] x = j) hd hle (fun _ => ⟨0, rfl⟩) (fun x m hB hm ih hx => ?_) hij
+    have hxm := hx.of_between hd.tri hm
+    obtain ⟨n, hn⟩ := ih (hxm.symm.trans hd.tri hx)
+    by_cases hne : x = m
+    · exact ⟨n, hne ▸ hn⟩
+    · exact ⟨n + 1, by rwa [Function.iterate_succ_apply,
+        ((hBg x m hxm).mp (hB ▸ hxm.ne_top)).2]⟩
+  have hout : ∀ e : V × V, B e.1 e.2 ≠ ⊤ → ¬ AtFixedDistance d e.1 e.2 → ∃ l, e = a l :=
+    fun e he hn => (hall e he).resolve_left fun ⟨i, hi⟩ => hn (hi ▸ (hf i).2.1)
+  refine ⟨fun i j hB => ?_, ⟨σ, hσ', hσ ▸ hBg⟩, fun e he => ?_, fun e he e' he' hee => ?_,
+    fun l hl => ⟨a ⟨l, hl⟩, ⟨?_, (ha ⟨l, hl⟩).1.not_atFixedDistance⟩, (ha ⟨l, hl⟩).2.1⟩⟩
+  · rcases hall (i, j) hB with ⟨k, he⟩ | ⟨l, he⟩
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+      exact (hf k).2.2
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+      exact (ha l).2.2
+  · obtain ⟨l, rfl⟩ := hout e he.1 he.2
+    exact Set.mem_of_eq_of_mem (ha l).2.1 l.property
+  · obtain ⟨l, rfl⟩ := hout e he.1 he.2
+    obtain ⟨l', rfl⟩ := hout e' he'.1 he'.2
+    exact congrArg a (Subtype.ext ((ha l).2.1.symm.trans (hee.trans (ha l').2.1)))
+  · rw [(ha ⟨l, hl⟩).2.2]
+    exact (ha ⟨l, hl⟩).1.ne_top
 
 /-! ### Reachability -/
 
@@ -446,24 +591,69 @@ private theorem isLink_orderMatrix {i j : V} : IsLink (orderMatrix V) i j ↔
       (toAntisymmetrization_lt_toAntisymmetrization_iff.mpr
         (lt_of_le_not_ge h' fun hk => hn.2 ⟨h', hk⟩))
 
-private theorem ncard_classLinks_orderMatrix :
-    (classLinks (isDistanceMatrix_orderMatrix (V := V))).ncard =
-      {e : Antisymmetrization V (· ≤ ·) × Antisymmetrization V (· ≤ ·) | e.1 ⋖ e.2}.ncard := by
-  have hs : fixedSetoid (isDistanceMatrix_orderMatrix (V := V)) = AntisymmRel.setoid V (· ≤ ·) :=
-    Setoid.ext fun _ _ => atFixedDistance_orderMatrix
-  have hc : ∀ s t : Setoid V, s = t →
-      {e : Quotient s × Quotient s | ∃ i j, IsLink (orderMatrix V) i j ∧
-        e = (Quotient.mk _ i, Quotient.mk _ j)}.ncard =
-      {e : Quotient t × Quotient t | ∃ i j, IsLink (orderMatrix V) i j ∧
-        e = (Quotient.mk _ i, Quotient.mk _ j)}.ncard := by rintro s _ rfl; rfl
-  refine (hc _ _ hs).trans (congrArg Set.ncard (Set.ext fun ⟨p, q⟩ => ?_))
-  constructor
-  · rintro ⟨i, j, h, he⟩
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
-    exact isLink_orderMatrix.mp h
-  · induction p using Quotient.inductionOn with | _ i
-    induction q using Quotient.inductionOn with | _ j
-    exact fun h => ⟨i, j, isLink_orderMatrix.mpr h, rfl⟩
+private theorem mem_classLinks_orderMatrix {i j : V} :
+    (Quotient.mk _ i, Quotient.mk _ j) ∈ classLinks (isDistanceMatrix_orderMatrix (V := V)) ↔
+      toAntisymmetrization (· ≤ ·) i ⋖ toAntisymmetrization (· ≤ ·) j := by
+  rw [← isLink_orderMatrix]
+  refine ⟨fun ⟨u, v, h, he⟩ => ?_, fun h => ⟨i, j, h, rfl⟩⟩
+  obtain ⟨h₁, h₂⟩ := Prod.mk.inj he
+  exact h.congr isDistanceMatrix_orderMatrix (Quotient.exact h₁) (Quotient.exact h₂.symm)
+
+/-- The classes at fixed distances are those of the preorder. -/
+private noncomputable def classEquiv :
+    Quotient (fixedSetoid (isDistanceMatrix_orderMatrix (V := V))) ≃
+      Antisymmetrization V (· ≤ ·) :=
+  Quotient.congrRight fun _ _ => atFixedDistance_orderMatrix
+
+private theorem classLinks_orderMatrix :
+    Prod.map classEquiv classEquiv '' classLinks (isDistanceMatrix_orderMatrix (V := V)) =
+      {e : Antisymmetrization V (· ≤ ·) × Antisymmetrization V (· ≤ ·) | e.1 ⋖ e.2} := by
+  ext ⟨p, q⟩
+  induction p using Quotient.inductionOn with | _ i
+  induction q using Quotient.inductionOn with | _ j
+  refine ⟨?_, fun h => ⟨_, mem_classLinks_orderMatrix.mpr h, rfl⟩⟩
+  rintro ⟨_, ⟨u, v, h, rfl⟩, he⟩
+  exact he ▸ isLink_orderMatrix.mp h
+
+open Classical in
+/-- The matrix of a set of pairs: `0` for its members. -/
+private noncomputable def pairMatrix (E : Set (V × V)) (i j : V) : WithTop ℕ :=
+  if (i, j) ∈ E then 0 else ⊤
+
+omit [Preorder V] in
+private theorem pairMatrix_ne_top {E : Set (V × V)} {i j : V} :
+    pairMatrix E i j ≠ ⊤ ↔ (i, j) ∈ E := by
+  simp [pairMatrix]
+
+private theorem reflTransGen_iff_le_of_isShortestDistanceMatrix {B : V → V → WithTop ℕ}
+    (hB : IsShortestDistanceMatrix B (orderMatrix V)) (i j : V) :
+    ReflTransGen (fun i j => (i, j) ∈ {e : V × V | B e.1 e.2 ≠ ⊤}) i j ↔ i ≤ j := by
+  refine ⟨fun hij => ?_, fun hij => ?_⟩
+  · induction hij with
+    | refl => rfl
+    | tail _ h ih => exact ih.trans (orderMatrix_ne_top.mp (ne_top_of_le_ne_top h (hB.le _ _)))
+  · obtain ⟨p, hp, -⟩ := hB.walk i j 0 (orderMatrix_eq_zero.mpr hij)
+    exact reflTransGen_of_isWalk hp
+
+private theorem isShortestDistanceMatrix_pairMatrix {E : Set (V × V)} :
+    IsShortestDistanceMatrix (pairMatrix E) (orderMatrix V) ↔
+      ∀ i j, ReflTransGen (fun i j => (i, j) ∈ E) i j ↔ i ≤ j := by
+  refine ⟨fun h => ?_, fun hE => (isShortestDistanceMatrix_iff
+    isDistanceMatrix_orderMatrix).mpr ⟨fun i j => ?_, fun i j hij => ?_⟩⟩
+  · simpa only [Set.mem_ofPred_eq, pairMatrix_ne_top] using
+      reflTransGen_iff_le_of_isShortestDistanceMatrix h
+  · unfold pairMatrix
+    split_ifs with h
+    · exact (orderMatrix_eq_zero.mpr ((hE i j).mp (.single h))).le
+    · exact le_top
+  · rw [orderMatrix_ne_top, ← hE] at hij
+    induction hij with
+    | refl => exact isTight_self isDistanceMatrix_orderMatrix i
+    | tail h h' ih =>
+      have h₁ := orderMatrix_eq_zero.mpr ((hE _ _).mp h)
+      have h₂ := orderMatrix_eq_zero.mpr ((hE _ _).mp (.single h'))
+      have h₃ := orderMatrix_eq_zero.mpr ((hE _ _).mp (h.tail h'))
+      exact ih.trans (.single (by simp [pairMatrix, h', h₂]) (by simp [h₂])) (by simp [h₁, h₂, h₃])
 
 /-- **The transitive reduction of an acyclic graph** (compare [AhoGareyUllman1972], Theorem 1): the
 covering pairs generate a finite partial order, and are contained in every other set of pairs that
@@ -492,37 +682,65 @@ theorem isLeast_covBy_reflTransGen_iff_le {V : Type*} [PartialOrder V] [Finite V
 Lemma 5): the fewest pairs that generate a finite preorder are one for each point that is equivalent
 to another one, and one for each covering pair of classes. The preorder is the reachability of the
 graph, where each point reaches itself. In the source, loops at points that are alone in their class
-are counted as well. The description of all smallest graphs in Theorem 2 is not proved here. -/
+are counted as well. -/
 theorem isLeast_ncard_reflTransGen_iff_le [Finite V] :
     IsLeast (Set.ncard '' {E : Set (V × V) |
         ∀ i j, ReflTransGen (fun i j => (i, j) ∈ E) i j ↔ i ≤ j})
       ({i : V | ∃ j ≠ i, AntisymmRel (· ≤ ·) i j}.ncard +
         {e : Antisymmetrization V (· ≤ ·) × Antisymmetrization V (· ≤ ·) | e.1 ⋖ e.2}.ncard) := by
-  classical
   have h := isLeast_ncard_isShortestDistanceMatrix (isDistanceMatrix_orderMatrix (V := V))
-  simp only [ncard_classLinks_orderMatrix, atFixedDistance_orderMatrix] at h
+  rw [← classLinks_orderMatrix, Set.ncard_image_of_injective _
+    (classEquiv.injective.prodMap classEquiv.injective)]
+  simp only [atFixedDistance_orderMatrix] at h
   constructor
-  · obtain ⟨B, hB : IsShortestDistanceMatrix B _, hn⟩ := h.1
-    refine ⟨_, fun i j => ⟨fun hij => ?_, fun hij => ?_⟩, hn⟩
-    · induction hij with
-      | refl => rfl
-      | tail _ h ih => exact ih.trans (orderMatrix_ne_top.mp (ne_top_of_le_ne_top h (hB.le _ _)))
-    · obtain ⟨p, hp, -⟩ := hB.walk i j 0 (orderMatrix_eq_zero.mpr hij)
-      exact reflTransGen_of_isWalk hp
+  · obtain ⟨B, hB, hn⟩ := h.1
+    exact ⟨_, reflTransGen_iff_le_of_isShortestDistanceMatrix hB, hn⟩
   · rintro _ ⟨E, hE, rfl⟩
-    refine h.2 ⟨fun i j => if (i, j) ∈ E then 0 else ⊤, (isShortestDistanceMatrix_iff
-      isDistanceMatrix_orderMatrix).mpr ⟨fun i j => ?_, fun i j hij => ?_⟩, by simp⟩
-    · split_ifs with h
-      · exact (orderMatrix_eq_zero.mpr ((hE i j).mp (.single h))).le
-      · exact le_top
-    · rw [orderMatrix_ne_top, ← hE] at hij
-      induction hij with
-      | refl => exact isTight_self isDistanceMatrix_orderMatrix i
-      | tail h h' ih =>
-        have h₁ := orderMatrix_eq_zero.mpr ((hE _ _).mp h)
-        have h₂ := orderMatrix_eq_zero.mpr ((hE _ _).mp (.single h'))
-        have h₃ := orderMatrix_eq_zero.mpr ((hE _ _).mp (h.tail h'))
-        exact ih.trans (.single (by simp [h', h₂]) (by simp [h₂])) (by simp [h₁, h₂, h₃])
+    exact h.2 ⟨_, isShortestDistanceMatrix_pairMatrix.mpr hE, by simp [pairMatrix_ne_top]⟩
+
+/-- **All transitive reductions** (compare [AhoGareyUllman1972], Theorem 2): a set of pairs
+generates a finite preorder, and has the fewest pairs among all sets that do, if and only if
+
+* its pairs within the classes of equivalent points form one cycle through each class with several
+  points, given as a permutation whose cycles are the classes, and
+* it has exactly one pair for each covering pair of classes, and no pairs between other classes.
+
+Each point reaches itself here. In the source, loops at points that are alone in their class are
+part of the graph if they are part of the given one. -/
+theorem reflTransGen_iff_le_and_ncard_le_iff [Finite V] {E : Set (V × V)} :
+    ((∀ i j, ReflTransGen (fun i j => (i, j) ∈ E) i j ↔ i ≤ j) ∧ ∀ E' : Set (V × V),
+        (∀ i j, ReflTransGen (fun i j => (i, j) ∈ E') i j ↔ i ≤ j) → E.ncard ≤ E'.ncard) ↔
+      (∃ σ : Equiv.Perm V, (∀ i j, σ.SameCycle i j ↔ AntisymmRel (· ≤ ·) i j) ∧
+        ∀ i j, AntisymmRel (· ≤ ·) i j → ((i, j) ∈ E ↔ i ≠ j ∧ σ i = j)) ∧
+      Set.BijOn (Prod.map (toAntisymmetrization (· ≤ ·)) (toAntisymmetrization (· ≤ ·)))
+        {e ∈ E | ¬ AntisymmRel (· ≤ ·) e.1 e.2} {e | e.1 ⋖ e.2} := by
+  have h := isShortestDistanceMatrix_and_ncard_le_iff (B := pairMatrix E)
+    (isDistanceMatrix_orderMatrix (V := V))
+  have hs : {e : V × V | pairMatrix E e.1 e.2 ≠ ⊤ ∧
+      ¬ AtFixedDistance (orderMatrix V) e.1 e.2} =
+      {e ∈ E | ¬ AntisymmRel (· ≤ ·) e.1 e.2} := by
+    simp only [pairMatrix_ne_top, atFixedDistance_orderMatrix]
+  have hinj := (classEquiv (V := V)).injective.prodMap (classEquiv (V := V)).injective
+  simp only [isShortestDistanceMatrix_pairMatrix, pairMatrix_ne_top] at h
+  refine Iff.trans (and_congr_right fun _ => ⟨fun hm B hB => ?_, fun hm E' hE' => ?_⟩)
+    (h.trans ⟨fun ⟨_, hσ, hb⟩ => ⟨?_, ?_⟩, fun ⟨hσ, hb⟩ => ⟨fun i j hij => ?_, ?_, ?_⟩⟩)
+  · exact hm _ (reflTransGen_iff_le_of_isShortestDistanceMatrix hB)
+  · simpa [pairMatrix_ne_top] using hm _ (isShortestDistanceMatrix_pairMatrix.mpr hE')
+  · simpa only [atFixedDistance_orderMatrix, pairMatrix_ne_top] using hσ
+  · rw [← hs, ← classLinks_orderMatrix]
+    exact (hinj.injOn.bijOn_image).comp hb
+  · have hE := pairMatrix_ne_top.mp hij
+    have hle : i ≤ j := by
+      by_cases hr : AntisymmRel (· ≤ ·) i j
+      · exact hr.1
+      · exact (toAntisymmetrization_lt_toAntisymmetrization_iff.mp
+          (hb.mapsTo (x := (i, j)) ⟨hE, hr⟩).lt).le
+    rw [orderMatrix_eq_zero.mpr hle, pairMatrix, ite_eq_left hE]
+  · simpa only [atFixedDistance_orderMatrix, pairMatrix_ne_top] using hσ
+  · rw [← hs, ← classLinks_orderMatrix] at hb
+    exact ((Equiv.prodCongr classEquiv classEquiv).bijOn_symm_image.comp hb).congr
+      fun e _ => (Equiv.prodCongr classEquiv classEquiv).symm_apply_apply
+        (Quotient.mk _ e.1, Quotient.mk _ e.2)
 
 end Preorder
 
