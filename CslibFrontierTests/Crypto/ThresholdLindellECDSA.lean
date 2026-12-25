@@ -7,11 +7,11 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA
 import CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA.Word
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Lindell '17 Two-Party ECDSA Building Blocks
@@ -37,9 +37,12 @@ Concrete executable and theorem-level non-vacuity witnesses and negative boundar
     pointwise 2-to-1 fiber condition fails, `ecdsaVerify` returns `true ≠ decide (3 < 2)`.
 * **Word-level Schnorr-group witness (`(p, q, g) = (23, 11, 2)`, `N = 59 * 61 = 3599`,
   `B_ρ = 300`, `n = 6`)**: exercises concrete executable word signing (`q = 5, N = 11 * 13 = 143`,
-  `lindellWordParty1Finish` on `lindellWordScaleAddC3`), `LindellWordSchedule schnorrGroups`,
-  `lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
-  `closeTo_lindellWordParty1RealView_simView`, and `isPPTOn_lindellWordParty1SimView`.
+  `lindellWordParty1Finish` on `lindellWordScaleAddC3`, and `s = 0` rejection),
+  `LindellWordSchedule schnorrGroups`, `lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
+  `closeTo_lindellWordParty1RealView_simView`, `isPPTOn_lindellWordParty1SimView`,
+  `computableInPolyTime_ecdsaWordSign`, and universal plus concrete negative boundary checks for
+  zero/out-of-range scalars, `B_ρ = 0`, `pk = []`, `encNat 1`, `cKey = encNat 0`,
+  `c₃ ∈ {encNat 0, encNat 1}`, `vTilde = 0`, and trailing-`false` framing separation.
 -/
 
 set_option linter.privateModule false
@@ -444,30 +447,49 @@ private def testWordSchedule : LindellWordSchedule schnorrGroups where
   computableInPolyTime_corruptNonceShare := by realize_ppt
 
 /-- Concrete executable check: at `q = 5, N = 11 * 13 = 143, ρ = 12` (`20 * 5 + 5 ^ 2 = 125 ≤ 143`),
-`lindellWordParty1Finish` on `lindellWordScaleAddC3` agrees with
-`(ecdsaWordSign 5 (2 * 3 % 5) (3 * 4 % 5) 4 1).2`. -/
+the validated `Option` word pipeline (`lindellWordMtilde`, `lindellWordVtilde`,
+`lindellWordScaleAddC3`, `lindellWordParty1Finish`) recovers the exact nonzero `s`-coordinate of
+`ecdsaWordSign 5 (2 * 3 % 5) (3 * 4 % 5) 4 2` (`some 3`), while rejecting the degenerate `s = 0`
+message `m' = 1` (`1 + 4 * 1 ≡ 0 [MOD 5]`) with `none` on both sides. -/
 theorem witness_lindell_word_exec_q5_N143 :
     let pk := encNat 143
     let sk := encProd encNat encNat (143, 10 * 12)
     let cKey := encNat (Paillier.ciphertext 143 2 1)
-    let ctShift := encNat (Paillier.ciphertext 143 (12 * 5 + lindellWordMtilde 5 4 1) 1)
-    let c3 := lindellWordScaleAddC3 pk cKey ctShift (lindellWordVtilde 5 4 3 4)
-    lindellWordParty1Finish sk 5 3 c3 =
-      (ecdsaWordSign 5 (2 * 3 % 5) (3 * 4 % 5) 4 1).2 := by
+    let run (m' : ℕ) :=
+      (lindellWordMtilde 5 4 m').bind fun mT =>
+        (lindellWordVtilde 5 4 3 4).bind fun vT =>
+          let ctShift := encNat (Paillier.ciphertext 143 (12 * 5 + mT) 1)
+          (lindellWordScaleAddC3 pk cKey ctShift vT).bind (lindellWordParty1Finish sk 5 3)
+    Paillier.validCiphertext 143 cKey = true ∧
+    run 2 = some 3 ∧
+    run 2 = (ecdsaWordSign 5 (2 * 3 % 5) (3 * 4 % 5) 4 2).map Prod.snd ∧
+    run 1 = none ∧
+    ecdsaWordSign 5 (2 * 3 % 5) (3 * 4 % 5) 4 1 = none := by
   decide
 
 /-- Concrete word-level non-vacuity witness on `schnorrGroups` `(23, 11, 2)` and `N = 59 * 61 =
 3599` (`B_ρ = 300`, `n = 6`): instantiates
-`lindellWordParty1Finish_mem_support_lindellWordParty2Msg`,
-`closeTo_lindellWordParty1RealView_simView`, and `isPPTOn_lindellWordParty1SimView` across the
-nonempty `Paillier.encrypt` support. -/
+`lindellWordParty1Finish_mem_support_lindellWordParty2Msg`, `closeTo_lindellWordParty2Msg_simC3`
+(including at `B_ρ = 0`), `closeTo_lindellWordParty1RealView_simView`,
+`isPPTOn_lindellWordParty1SimView`, and `computableInPolyTime_ecdsaWordSign` across the nonempty
+`Paillier.encrypt` support. -/
 theorem witness_lindell_word_schnorr23_N3599 :
     (ProbComp.eval (Paillier.encrypt 6 (encNat balMod3599.modulus) 3)).support.Nonempty ∧
     (∀ cKey ∈ (ProbComp.eval (Paillier.encrypt 6 (encNat balMod3599.modulus) 3)).support,
-      (∀ c₃ ∈ (ProbComp.eval (lindellWordParty2Msg 6 (encNat balMod3599.modulus) 11 300 cKey
+      (∀ c₃Opt ∈ (ProbComp.eval (lindellWordParty2Msg 6 (encNat balMod3599.modulus) 11 300 cKey
           5 8 7 2)).support,
-        lindellWordParty1Finish (encProd encNat encNat (balMod3599.modulus, balMod3599.totient))
-          11 4 c₃ = (ecdsaWordSign 11 (3 * 5 % 11) (4 * 8 % 11) 7 2).2) ∧
+        c₃Opt.isSome = true ∧
+        c₃Opt.bind (lindellWordParty1Finish
+          (encProd encNat encNat (balMod3599.modulus, balMod3599.totient)) 11 4) =
+          (ecdsaWordSign 11 (3 * 5 % 11) (4 * 8 % 11) 7 2).map Prod.snd) ∧
+      CloseTo
+        (ProbComp.eval (lindellWordParty2Msg 6 (encNat balMod3599.modulus) 11 0 cKey 5 8 7 2))
+        (ProbComp.eval (lindellWordParty1SimC3 6 (encNat balMod3599.modulus) 11 0 4
+          (((Units.mk0 (4 : ZMod 11) (by decide) * Units.mk0 8 (by decide) : (ZMod 11)ˣ) :
+              ZMod 11)⁻¹ *
+            (2 + 7 * ((Units.mk0 (3 : ZMod 11) (by decide) * Units.mk0 5 (by decide) :
+              (ZMod 11)ˣ) : ZMod 11))).val))
+        ((11 : ℝ≥0∞) / 0 + 12 / 2 ^ 6) ∧
       CloseTo
         (ProbComp.eval (lindellWordParty1RealView schnorrGroups testWordSchedule 6
           (encNat balMod3599.modulus)
@@ -478,34 +500,186 @@ theorem witness_lindell_word_schnorr23_N3599 :
         ((11 : ℝ≥0∞) / 300 + 16 / 2 ^ 6)) ∧
     IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encBits)))
       encLindellParty1WordView
-      (fun ⟨n, pk, sk, cK⟩ => lindellWordParty1SimView schnorrGroups testWordSchedule n pk sk cK) :=
-  by
+      (fun ⟨n, pk, sk, cK⟩ => lindellWordParty1SimView schnorrGroups testWordSchedule n pk sk cK) ∧
+    ComputableInPolyTime (fun n : ℕ =>
+      ecdsaWordSign (schnorrGroups.order (testWordSchedule.groupDesc n)) 4 10 7 2)
+      encUnary (encOption (encProd encNat encNat)) := by
   have hguard : 300 * 11 + 11 ^ 2 ≤ balMod3599.modulus := by decide
   have hsize : 6 ≤ balMod3599.p.size ∧ 6 ≤ balMod3599.q.size := by decide
-  refine ⟨PMF.support_nonempty _, fun cKey hcKey => ⟨?_, ?_⟩,
-    isPPTOn_lindellWordParty1SimView schnorrGroups testWordSchedule⟩
-  · intro c₃ hc₃
-    let x₁ : (ZMod 11)ˣ := Units.mk0 3 (by decide)
-    let k₁ : (ZMod 11)ˣ := Units.mk0 4 (by decide)
-    let x₂ : (ZMod 11)ˣ := Units.mk0 5 (by decide)
-    let k₂ : (ZMod 11)ˣ := Units.mk0 8 (by decide)
-    have hx₁ : (x₁ : ZMod 11).val = 3 := rfl
-    have hk₁ : (k₁ : ZMod 11).val = 4 := rfl
-    have hx₂ : (x₂ : ZMod 11).val = 5 := rfl
-    have hk₂ : (k₂ : ZMod 11).val = 8 := rfl
-    have hr : (7 : ZMod 11).val = 7 := rfl
-    have hm : (2 : ZMod 11).val = 2 := rfl
+  let x₁ : (ZMod 11)ˣ := Units.mk0 3 (by decide)
+  let k₁ : (ZMod 11)ˣ := Units.mk0 4 (by decide)
+  let x₂ : (ZMod 11)ˣ := Units.mk0 5 (by decide)
+  let k₂ : (ZMod 11)ˣ := Units.mk0 8 (by decide)
+  have hx₁ : (x₁ : ZMod 11).val = 3 := rfl
+  have hk₁ : (k₁ : ZMod 11).val = 4 := rfl
+  have hx₂ : (x₂ : ZMod 11).val = 5 := rfl
+  have hk₂ : (k₂ : ZMod 11).val = 8 := rfl
+  have hr : (7 : ZMod 11).val = 7 := rfl
+  have hm : (2 : ZMod 11).val = 2 := rfl
+  have hrne : (7 : ZMod 11) ≠ 0 := by decide
+  refine ⟨PMF.support_nonempty _, fun cKey hcKey => ⟨?_, ?_, ?_⟩,
+    isPPTOn_lindellWordParty1SimView schnorrGroups testWordSchedule,
+    computableInPolyTime_ecdsaWordSign testWordSchedule.computableInPolyTime_groupDesc
+      (.const 4) (.const 10) (.const 7) (.const 2)⟩
+  · intro c₃Opt hc₃
     rw [← hx₁] at hcKey
     rw [← hx₂, ← hk₂, ← hr, ← hm] at hc₃
     have hfin := lindellWordParty1Finish_mem_support_lindellWordParty2Msg balMod3599 6 300 hguard
       x₁ k₁ x₂ k₂ (7 : ZMod 11) (2 : ZMod 11) hcKey hc₃
     rw [hk₁] at hfin
-    exact hfin.trans (congrArg Prod.snd (ecdsaWordSign_eq (x₁ * x₂) (k₁ * k₂) 7 2)).symm
+    refine ⟨hfin.1.trans (decide_eq_true hrne), hfin.2.trans ?_⟩
+    have hecdsa := ecdsaWordSign_eq (x₁ * x₂) (k₁ * k₂) (7 : ZMod 11) (2 : ZMod 11)
+    have hmulx : ((x₁ * x₂ : (ZMod 11)ˣ) : ZMod 11).val = 3 * 5 % 11 := rfl
+    have hmulk : ((k₁ * k₂ : (ZMod 11)ˣ) : ZMod 11).val = 4 * 8 % 11 := rfl
+    rw [hmulx, hmulk, hr, hm] at hecdsa
+    rw [hecdsa]
+    split_ifs <;> rfl
+  · rw [← hx₁] at hcKey
+    have hc0 := closeTo_lindellWordParty2Msg_simC3 balMod3599 6 0 hsize x₁ k₁ x₂ k₂ (7 : ZMod 11)
+      (2 : ZMod 11) hrne hcKey
+    dsimp only at hc0
+    simpa only [hx₂, hk₂, hr, hm, hk₁, Nat.cast_zero, Nat.cast_ofNat] using hc0
   · have h3 : testWordSchedule.corruptKeyShare 6 %
         schnorrGroups.order (testWordSchedule.groupDesc 6) = 3 := rfl
     rw [← h3] at hcKey
     exact closeTo_lindellWordParty1RealView_simView schnorrGroups testWordSchedule 6 balMod3599
       hsize hguard hcKey
+
+/-- **Negative boundary (zero nonces/shares/r and degenerate `s = 0` rejected universally)**:
+`lindellWordMtilde`, `lindellWordVtilde`, `lindellWordParty2Msg`, `lindellWordParty1Finish`, and
+`ecdsaWordSign` universally reject zero nonces/shares/`r`, `B_ρ = 0`, and `s = 0` outcomes. -/
+theorem boundary_word_zero_nonces_and_zero_sig_rejected
+    (n q B_ρ x x₂ k k₂ r m' : ℕ) (pk sk cKey c₃ : List Bool) :
+    lindellWordMtilde q 0 m' = none ∧
+    lindellWordVtilde q 0 x₂ r = none ∧
+    lindellWordVtilde q k₂ 0 r = none ∧
+    lindellWordVtilde q k₂ x₂ 0 = none ∧
+    ProbComp.eval (lindellWordParty2Msg n pk q B_ρ cKey x₂ 0 r m') = PMF.pure none ∧
+    ProbComp.eval (lindellWordParty2Msg n pk q B_ρ cKey 0 k₂ r m') = PMF.pure none ∧
+    ProbComp.eval (lindellWordParty2Msg n pk q B_ρ cKey x₂ k₂ 0 m') = PMF.pure none ∧
+    ProbComp.eval (lindellWordParty2Msg n pk q 0 cKey x₂ k₂ r m') = PMF.pure none ∧
+    lindellWordParty1Finish sk q 0 c₃ = none ∧
+    ecdsaWordSign q x 0 r m' = none ∧
+    ecdsaWordSign q 0 k r m' = none ∧
+    ecdsaWordSign q x k 0 m' = none ∧
+    ecdsaWordSign 5 2 3 4 2 = none := by
+  refine ⟨by simp [lindellWordMtilde], by simp [lindellWordVtilde],
+    by simp [lindellWordVtilde], by simp [lindellWordVtilde],
+    by simp [lindellWordParty2Msg, lindellWordMtilde], ?_, ?_, ?_,
+    by simp [lindellWordParty1Finish],
+    by simp [ecdsaWordSign], by simp [ecdsaWordSign], by simp [ecdsaWordSign], by decide⟩
+  · unfold lindellWordParty2Msg lindellWordVtilde
+    cases lindellWordMtilde q k₂ r <;> simp
+  · unfold lindellWordParty2Msg lindellWordVtilde
+    cases lindellWordMtilde q k₂ m' <;> simp
+  · unfold lindellWordParty2Msg
+    cases lindellWordMtilde q k₂ m' <;> cases lindellWordVtilde q k₂ x₂ r <;> simp
+
+/-- **Negative boundary (degenerate `pk`/`sk`, zero/trivial ciphertexts, and trailing-`false`
+framing rejected universally)**: `lindellWordScaleAddC3`, `lindellWordParty2Msg`, and
+`lindellWordParty1Finish` reject `pk = []`, `pk = encNat 1`, `cKey = encNat 0`, `vTilde = 0`,
+`c₃ ∈ {encNat 0, encNat 1}`, and non-canonical trailing `false` bits. -/
+theorem boundary_word_paillier_framing_and_trivial_ct_rejected
+    (n q B_ρ x₂ k₂ r m' k₁ vTilde : ℕ) (pk sk cKey ctShift : List Bool) :
+    lindellWordScaleAddC3 [] cKey ctShift vTilde = none ∧
+    lindellWordScaleAddC3 (encNat 1) cKey ctShift vTilde = none ∧
+    lindellWordScaleAddC3 pk (encNat 0) ctShift vTilde = none ∧
+    lindellWordScaleAddC3 pk cKey ctShift 0 = none ∧
+    lindellWordParty1Finish sk q k₁ (encNat 0) = none ∧
+    lindellWordParty1Finish sk q k₁ (encNat 1) = none ∧
+    ProbComp.eval (lindellWordParty2Msg n (pk ++ [false]) q B_ρ cKey x₂ k₂ r m') =
+      PMF.pure none ∧
+    ProbComp.eval (lindellWordParty2Msg n pk q B_ρ (cKey ++ [false]) x₂ k₂ r m') =
+      PMF.pure none := by
+  have htrail : ∀ w : List Bool, (encNat (ofBits (w ++ [false])) == w ++ [false]) = false :=
+    fun w => beq_eq_false_iff_ne.mpr fun h => by
+      have hof : ofBits (w ++ [false]) = ofBits w := by
+        rw [ofBits, List.foldr_append]
+        rfl
+      have hlen := congrArg List.length h
+      have hle := length_encNat_ofBits_le w
+      rw [hof, List.length_append, List.length_singleton] at hlen
+      omega
+  have hv1 : ∀ ct, Paillier.validCiphertext 1 ct = false := fun ct => by
+    rw [Bool.eq_false_iff, ne_eq, Paillier.validCiphertext_eq_true_iff]
+    omega
+  refine ⟨by simp [lindellWordScaleAddC3, Paillier.validCiphertext, show ofBits [] = 0 from rfl],
+    ?_, ?_, by simp [lindellWordScaleAddC3], ?_, ?_, ?_, ?_⟩
+  · dsimp only [lindellWordScaleAddC3]
+    rw [ofBits_encNat, hv1]
+    rfl
+  · have hv0 : Paillier.validCiphertext (ofBits pk) (encNat 0) = false := rfl
+    dsimp only [lindellWordScaleAddC3]
+    rw [hv0]
+    simp
+  · have hdec0 : Paillier.decrypt sk (encNat 0) = none := by
+      rw [Paillier.decrypt_eq_none_iff, ofBits_encNat, Nat.coprime_zero_left]
+      omega
+    rw [lindellWordParty1Finish, hdec0]
+    split_ifs <;> rfl
+  · unfold lindellWordParty1Finish
+    split_ifs with hk
+    · dsimp only [Paillier.decrypt, Paillier.decryptNat]
+      rw [ofBits_encNat]
+      split_ifs with h1 h2
+      · have hN2 : ofBits (undelimit sk) ^ 2 ≠ 0 := by
+          have := h2.1
+          positivity
+        have h1lt : 1 < ofBits (undelimit sk) ^ 2 := one_lt_pow₀ h2.1 two_ne_zero
+        simp [powMod_of_ne_zero hN2, Nat.mod_eq_of_lt h1lt, show ofBits [] = 0 from rfl]
+      · rfl
+      · rfl
+    · rfl
+  · unfold lindellWordParty2Msg
+    cases lindellWordMtilde q k₂ m' <;> cases lindellWordVtilde q k₂ x₂ r <;>
+      simp only [htrail, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
+  · unfold lindellWordParty2Msg
+    cases lindellWordMtilde q k₂ m' <;> cases lindellWordVtilde q k₂ x₂ r <;>
+      simp only [Paillier.validCiphertext, htrail, Bool.false_and, Bool.and_false,
+        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
+
+/-- **Negative boundary (concrete canonical vs trailing-`false` separation)**: on `N = 143, q = 5`,
+appending trailing `false` bits to `pk` or `cKey` changes `lindellWordParty2Msg` from a valid
+ciphertext distribution (supported on `some _`) to deterministic `PMF.pure none`. -/
+theorem boundary_word_trailing_false_separation_q5_N143 :
+    let pk := encNat 143
+    let cKey := encNat (Paillier.ciphertext 143 2 1)
+    ProbComp.eval (lindellWordParty2Msg 4 (pk ++ [false]) 5 20 cKey 3 4 4 1) ≠
+      ProbComp.eval (lindellWordParty2Msg 4 pk 5 20 cKey 3 4 4 1) ∧
+    ProbComp.eval (lindellWordParty2Msg 4 pk 5 20 (cKey ++ [false]) 3 4 4 1) ≠
+      ProbComp.eval (lindellWordParty2Msg 4 pk 5 20 cKey 3 4 4 1) := by
+  intro pk cKey
+  have hvalid : ProbComp.eval (lindellWordParty2Msg 4 pk 5 20 cKey 3 4 4 1) ≠ PMF.pure none := by
+    intro heq
+    have hm : lindellWordMtilde 5 4 1 = some 4 := by decide
+    have hv : lindellWordVtilde 5 4 3 4 = some 3 := by decide
+    have hok : ((encNat (ofBits pk) == pk) && Paillier.validCiphertext (ofBits pk) cKey &&
+        decide (0 < 20)) = true := by decide
+    have hmem : none ∈ (ProbComp.eval (lindellWordParty2Msg 4 pk 5 20 cKey 3 4 4 1)).support := by
+      rw [heq]
+      simp
+    dsimp only [lindellWordParty2Msg] at hmem
+    rw [hm, hv, hok] at hmem
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hmem
+    obtain ⟨ρ, _, ctShift, hct, hnone⟩ := hmem
+    obtain ⟨r₃, hr₃, rfl⟩ := Paillier.exists_of_mem_support_encrypt
+      (by simpa only [pk] using hct)
+    have hct_valid : Paillier.validCiphertext 143 (encNat (Paillier.ciphertext 143 (ρ * 5 + 4) r₃))
+        = true :=
+      Paillier.validCiphertext_encNat (by decide) (Paillier.ciphertext_lt (by decide) _ _)
+        (Paillier.coprime_ciphertext hr₃)
+    have hpk1 : (encNat (ofBits pk) == pk) = true := by decide
+    have hcK1 : Paillier.validCiphertext (ofBits pk) cKey = true := by decide
+    have hct1 : Paillier.validCiphertext (ofBits pk)
+        (encNat (Paillier.ciphertext 143 (ρ * 5 + 4) r₃)) = true := by
+      simpa only [show ofBits pk = 143 from by decide] using hct_valid
+    dsimp only [lindellWordScaleAddC3] at hnone
+    rw [hpk1, hcK1, hct1] at hnone
+    simp at hnone
+  have hrej := boundary_word_paillier_framing_and_trivial_ct_rejected 4 5 20 3 4 4 1 3 1 pk []
+    cKey []
+  exact ⟨hrej.2.2.2.2.2.2.1.symm ▸ hvalid.symm, hrej.2.2.2.2.2.2.2.symm ▸ hvalid.symm⟩
 
 end WordConcrete
 
