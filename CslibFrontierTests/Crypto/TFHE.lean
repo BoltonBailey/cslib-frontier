@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
 meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.Automorphic
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
+meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.SignedPBS
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -56,6 +57,11 @@ External-module tests and multi-premise non-vacuity witnesses for
    encrypted-accumulator `phase_blindRotateAcc` with nonzero initial mask and noise, wrong-key and
    half-step initial-noise boundary refutations at `n = 16`, and linear-time compiled evaluation of
    `blindRotateAcc`, `blindRotate`, and `pbs` across `n = 4, 8, 16`.
+8. **Materialized approximate-signed blind-rotation and PBS compiled `#eval` regression checks
+   (`section SignedPBS`)**: verifies polynomial-time compiled evaluation of
+   `approxSignedBlindRotate` (`n = 4, 8, 16`) and `approxSignedPBS` (`n = 8, 16`) under both
+   approximate (`shift = 2, ℓ = 3`) and exact (`shift = 0, ℓ = 4`) signed gadgets at `q = 16384`,
+   plus a wrong-key negative check at `n = 16`.
 -/
 
 set_option linter.privateModule false
@@ -1083,3 +1089,59 @@ private meta def runMaterializedPBS2048 (n : ℕ) (eIn : ℤ) : ℕ :=
   runMaterializedBlindRotate16 16 false (-2),
   runMaterializedPBS2048 8 10,
   runMaterializedPBS2048 8 1024)
+
+section SignedPBS
+
+private meta def runMaterializedSignedBR (n ℓ shift : ℕ) (useWrongKey : Bool) : ℕ :=
+  let q := 16384
+  let S : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 0, 1]
+  let s_in : Fin n → Bool := fun i => if useWrongKey then false else decide (i.val = 0)
+  let e : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 1, 0]
+  let a₀ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((3 * i.val + 5 * j.val + 7 * r.val + 3 : ℕ) : ZMod q)
+  let a₁ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((5 * i.val + 3 * j.val + 11 * r.val + 2 : ℕ) : ZMod q)
+  let bk : Fin n → RGSWCiphertext 4 q ℓ := fun i =>
+    rgswEncrypt 4 (castPoly S) ((2 ^ shift : ZMod q) • (if s_in i then 1 else 0))
+      (a₀ i) (a₁ i) (fun _ => e) (fun _ => e)
+  let f : ZMod 8 → ZMod q := fun x =>
+    if x.val < 4 then -((2 * (q / 3) : ℕ) : ZMod q) else ((2 * (q / 3) : ℕ) : ZMod q)
+  let a_br : Fin n → ZMod 8 := fun i => if i.val = 0 then 4 else 0
+  let ct := approxSignedBlindRotate 4 shift bk a_br 3 (testPoly f)
+  (ZMod.modulusSwitch 3 ((ct.phase (castPoly S)).coeffs 0)).val
+
+private meta def runMaterializedSignedPBS (n ℓ shift : ℕ) : ℕ :=
+  let q := 16384
+  let S : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 0, 1]
+  let s_in : Fin n → Bool := fun i => decide (i.val = 0)
+  let e : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 1, 0]
+  let a₀ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((3 * i.val + 5 * j.val + 7 * r.val + 3 : ℕ) : ZMod q)
+  let a₁ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((5 * i.val + 3 * j.val + 11 * r.val + 2 : ℕ) : ZMod q)
+  let bk : Fin n → RGSWCiphertext 4 q ℓ := fun i =>
+    rgswEncrypt 4 (castPoly S) ((2 ^ shift : ZMod q) • (if s_in i then 1 else 0))
+      (a₀ i) (a₁ i) (fun _ => e) (fun _ => e)
+  let ksk : LWEKeySwitchKey 4 n q 4 := ⟨fun j r =>
+    let mask : Fin n → ZMod q :=
+      fun i => ((7 * j.val + 3 * r.val + 5 * i.val + 7 : ℕ) : ZMod q)
+    ⟨mask, mask ⬝ᵥ binarySecret q s_in +
+      ((2 ^ (r.val * 4) : ZMod q) * (castPoly (q := q) S).coeffs j + 1)⟩⟩
+  let f : ZMod 8 → ZMod q := fun x =>
+    if x.val < 4 then -((2 * (q / 3) : ℕ) : ZMod q) else ((2 * (q / 3) : ℕ) : ZMod q)
+  let a_in : Fin n → ZMod q := fun i => if i.val = 0 then (2048 : ZMod q) else 0
+  let ct_in : LWECiphertext n q := ⟨a_in, ((-2047 : ℤ) : ZMod q)⟩
+  let ct_out := approxSignedPBS 4 shift 4 bk ksk f ct_in
+  (ZMod.modulusSwitch 3 (ct_out.phase (binarySecret q s_in))).val
+
+/-- info: (2, 2, 2, 1, 2, 2, 2) -/
+#guard_msgs in
+#eval (runMaterializedSignedBR 4 3 2 false,
+  runMaterializedSignedBR 8 3 2 false,
+  runMaterializedSignedBR 16 3 2 false,
+  runMaterializedSignedBR 16 3 2 true,
+  runMaterializedSignedPBS 8 3 2,
+  runMaterializedSignedPBS 16 3 2,
+  runMaterializedSignedPBS 8 4 0)
+
+end SignedPBS
