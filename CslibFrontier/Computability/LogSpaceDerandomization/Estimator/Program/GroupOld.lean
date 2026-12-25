@@ -76,10 +76,6 @@ that is no representative reads zero. -/
 
 variable {Q : WithCalls} {w : List Bool} {W G : ℕ}
 
-private theorem code_dig_lt {s : ℕ} (hs : 16 ≤ 2 ^ s) (d : Dig) : code d.val < 2 ^ s := by
-  have := code_le (show IsSignedDigit d.val from abs_le.2 d.property)
-  omega
-
 /-- **A call at the previous group.** If `q` answers the digits `x` at the global registers `g`
 with `j - 1` in the group register, `prevGroupCall` stores the digit at the place `t` in local
 register `0` and keeps the global registers. -/
@@ -99,7 +95,7 @@ private theorem prevGroupCall_runs {ig q pl t j J D b n L s : ℕ} {Ok : List �
   have s1 : Small L s (write (write g ig (j - 1)) pl t) :=
     (hgs.write hL (by omega)).write hpl htJ
   have r1 : Small 7 s (write r 0 (code (x (write g ig (j - 1)) t).val)) :=
-    hrs.write (by omega) (code_dig_lt hs _)
+    hrs.write (by omega) (code_lt_two_pow (isSignedStream_val (x (write g ig (j - 1))) t) hs)
   have hF : ∀ g₁ r₁, Small L s g₁ → Small 7 s r₁ → Fits W G (g₁, r₁) :=
     fun _ _ h₁ h₂ => ⟨h₁.width_le.trans hG, h₂.width_le.trans hW⟩
   have hc : write (write g pl t) ig (j - 1) = write (write g ig (j - 1)) pl t :=

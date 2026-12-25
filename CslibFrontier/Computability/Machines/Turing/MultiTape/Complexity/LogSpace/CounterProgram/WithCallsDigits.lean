@@ -79,6 +79,12 @@ theorem code_le {d : ℤ} (hd : IsSignedDigit d) : code d ≤ 12 := by
   simp only [code]
   omega
 
+/-- A code fits a register of `s` bits for `16 ≤ 2 ^ s`. -/
+theorem code_lt_two_pow {d : ℤ} (hd : IsSignedDigit d) {s : ℕ} (hs : 16 ≤ 2 ^ s) :
+    code d < 2 ^ s := by
+  have := code_le hd
+  omega
+
 theorem code_cast {d : ℤ} (hd : IsSignedDigit d) : (code d : ℤ) = d + 6 := by
   have := isSignedDigit_iff_le.1 hd
   simp only [code]
