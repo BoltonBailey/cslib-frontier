@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMul
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.HybridEquiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.NetPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.Ports
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.WordState
 
@@ -363,5 +364,61 @@ private example (κ : ℕ) :
   · decide
   · decide
   · exact AuthGMWWordState.map_netHandleWord κ 2 {2} (.startOpen 2 0 1) st
+
+/- Concrete `PartyState.stepInput` transition, capability bounds, and `wireCmdAt` cap check. -/
+private example :
+    let p0 : AuthGMWWordState.PartyState 2 := {}
+    let r0 := p0.stepInput 3 0 (.commitInput 0 0 true)
+    let r1 := r0.2.stepInput 3 0 (.commitInput 1 1 false)
+    let r2 := r1.2.stepInput 3 0 (.gate 2 (.and 0 1))
+    r0.1 = none ∧ r0.2.wireCmdAt 3 0 = some (.input 0) ∧
+    r1.2.wire.inputVal = [(0, true)] ∧ r2.2.wireCmdAt 3 2 = some (.gate (.and 0 1)) ∧
+    r2.2.wireCmdAt 1 2 = none ∧
+    authGMWMultiCap 3 (fun _ => 2) 1 = 82 ∧ authGMWPairCap (fun _ => 2) 1 = 49 := by
+  decide
+
+/- External `module`-mode codec round-trip, `stepInput` computability, and `oppt_netHandleWord`
+witnesses (`n = 2` and `n = 3`). -/
+private example :
+    (∀ st : AuthGMWWordState.HybridState 2,
+      (AuthGMWWordState.hybridStateDecoder 2).decode
+        (AuthGMWWordState.encHybridState 2 st) = st) ∧
+    (∀ st : AuthGMWWordState.PartyState 3,
+      (AuthGMWWordState.partyStateDecoder 3).decode
+        (AuthGMWWordState.encPartyState 3 st) = st) ∧
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (authGMWMultiCap 3 (fun _ => 2)) Turing.MultiTapeTM.encUnary Cslib.Encoding.encNat ∧
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (authGMWPairCap (fun _ => 2)) Turing.MultiTapeTM.encUnary Cslib.Encoding.encNat ∧
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (fun p : (ℕ × AuthGMWWordState.PartyState 2) × (Fin 2 × AuthGMWInput 2) =>
+        AuthGMWWordState.PartyState.stepInput p.1.1 p.2.1 p.2.2 p.1.2)
+      (Cslib.Encoding.encProd (Cslib.Encoding.encProd Cslib.Encoding.encNat
+        (AuthGMWWordState.encPartyState 2)) (authGMWPartyPort 2).query)
+      (Cslib.Encoding.encProd (authGMWPartyPort 2).reply
+        (AuthGMWWordState.encPartyState 2)) ∧
+    (Cslib.Probability.IsOraclePPTOn
+      (Cslib.Encoding.encProd (Cslib.Encoding.encProd (encPPTParam 2)
+        (AuthGMWWordState.encHybridState 2)) (authGMWNetPort 2).query)
+      (Cslib.Encoding.encProd (authGMWNetPort 2).reply (AuthGMWWordState.encHybridState 2))
+      fun x : (PPTParam 2 × AuthGMWWordState.HybridState 2) × AuthGMWNetQ 2 =>
+        let (p, st) := x.1
+        Cslib.ProbOracleComp.lowerWith (AuthGMWWordState.subIface 2) p.replyBound
+          (AuthGMWWordState.netHandleWord p.secParam 4 p.corrupted x.2 st)) ∧
+    (Cslib.Probability.IsOraclePPTOn
+      (Cslib.Encoding.encProd (Cslib.Encoding.encProd (encPPTParam 3)
+        (AuthGMWWordState.encHybridState 3)) (authGMWNetPort 3).query)
+      (Cslib.Encoding.encProd (authGMWNetPort 3).reply (AuthGMWWordState.encHybridState 3))
+      fun x : (PPTParam 3 × AuthGMWWordState.HybridState 3) × AuthGMWNetQ 3 =>
+        let (p, st) := x.1
+        Cslib.ProbOracleComp.lowerWith (AuthGMWWordState.subIface 3) p.replyBound
+          (AuthGMWWordState.netHandleWord p.secParam 2 p.corrupted x.2 st)) :=
+  ⟨(AuthGMWWordState.hybridStateDecoder 2).decode_enc,
+    (AuthGMWWordState.partyStateDecoder 3).decode_enc,
+    AuthGMWWordState.computable_authGMWMultiCap 3 (.const 2),
+    AuthGMWWordState.computable_authGMWPairCap (.const 2),
+    AuthGMWWordState.computable_partyStepInput 2,
+    AuthGMWWordState.oppt_netHandleWord 2 (.const 4),
+    AuthGMWWordState.oppt_netHandleWord 3 (.const 2)⟩
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty

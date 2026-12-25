@@ -30,6 +30,10 @@ registration local.
   polynomial-time computable list of binary natural numbers is polynomial-time computable.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_min?_getD`: the minimum `l.min?.getD d` of a
   polynomial-time computable list of binary natural numbers is polynomial-time computable.
+* `Turing.MultiTapeTM.ComputableInPolyTime.unary_succ_binary`: convert unary `κ` to binary
+  `κ + 1`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.binary_lt_unary_succ`: compare binary `t` against
+  `κ + 1` for unary `κ`.
 -/
 
 public section
@@ -94,5 +98,18 @@ theorem binary_min?_getD {l : α → List ℕ} (d : ℕ)
     | nil => rfl
     | cons x xs => rw [List.min?_cons', Option.getD_some, List.headD_cons, List.tail_cons]
   exact hmin.comp hl
+
+/-- Convert a unary natural `κ` to binary `κ + 1` (`encNat`). -/
+theorem unary_succ_binary {κ : α → ℕ}
+    (hκ : ComputableInPolyTime κ input encUnary) :
+    ComputableInPolyTime (fun a => κ a + 1) input encNat :=
+  binary_add' (unary_to_binary.comp hκ) (const 1)
+
+/-- Compare a binary `encNat` value against `κ + 1` with `κ` encoded in unary. -/
+theorem binary_lt_unary_succ {t κ : α → ℕ}
+    (ht : ComputableInPolyTime t input encNat)
+    (hκ : ComputableInPolyTime κ input encUnary) :
+    ComputableInPolyTime (fun a => decide (t a < κ a + 1)) input encBool :=
+  binary_lt' ht (unary_succ_binary hκ)
 
 end Turing.MultiTapeTM.ComputableInPolyTime

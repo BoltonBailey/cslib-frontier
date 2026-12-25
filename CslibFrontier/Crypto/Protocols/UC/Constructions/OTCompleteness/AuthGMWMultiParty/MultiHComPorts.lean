@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHCom
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -59,9 +58,13 @@ These codecs live in this library's static-corruption, pull-based word-port UC m
 * `Cslib.Crypto.Protocols.UC.encMultiHComInput_elim_polyTime`,
   `Cslib.Crypto.Protocols.UC.encMultiHComBackdoor_elim_polyTime`: polynomial-time case analysis on
   requests.
-* `Cslib.Crypto.Protocols.UC.computable_multiHComOutput_committed`,
-  `Cslib.Crypto.Protocols.UC.computable_multiHComOutput_openedLin`: polynomial-time output
-  constructors.
+* `Cslib.Crypto.Protocols.UC.computable_multiHComInput_commit`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComInput_openLin`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComInput_queryCommit`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComInput_queryOpen`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComOutput_committed`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComOutput_openedLin`: polynomial-time input and
+  output constructors.
 * `Cslib.Crypto.Protocols.UC.length_reply_multiHComPartyPort_le`,
   `Cslib.Crypto.Protocols.UC.length_reply_multiHComBackPort_le`: every `fMultiHCom n cap` reply
   encodes in at most twice its request length plus `4` bits, in every state.
@@ -264,6 +267,55 @@ theorem encMultiHComBackdoor_elim_polyTime {n : ℕ} {γ δ : Type} {encP : γ �
     (g := fun t y => f t ((multiHComBackdoorEquiv n).symm (.inr y))) h1 h234
   exact polyTime_of_equiv (multiHComBackdoorEquiv n)
     (polyTime_of_sum (g := fun t y => f t ((multiHComBackdoorEquiv n).symm y)) h0 h1234)
+
+/-- `MultiHComInput.commit` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_multiHComInput_commit {n : ℕ} {γ : Type} {encP : γ ↪ List Bool}
+    {id : γ → ℕ} {b : γ → Bool}
+    (hid : ComputableInPolyTime id encP encNat) (hb : ComputableInPolyTime b encP encBool) :
+    ComputableInPolyTime (fun x => (MultiHComInput.commit (id x) (b x) : MultiHComInput n))
+      encP (encMultiHComInput n) :=
+  (by realize_ppt : ComputableInPolyTime
+    (fun x => (.inl (id x, b x) :
+      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
+    encP (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
+
+/-- `MultiHComInput.openLin` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_multiHComInput_openLin {n : ℕ} {γ : Type} {encP : γ ↪ List Bool}
+    {ids : γ → List ℕ} (hids : ComputableInPolyTime ids encP (encList encNat)) :
+    ComputableInPolyTime (fun x => (MultiHComInput.openLin (ids x) : MultiHComInput n))
+      encP (encMultiHComInput n) :=
+  (by realize_ppt : ComputableInPolyTime
+    (fun x => (.inr (.inl (ids x)) :
+      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
+    encP (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
+
+/-- `MultiHComInput.queryCommit` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_multiHComInput_queryCommit {n : ℕ} {γ : Type} {encP : γ ↪ List Bool}
+    {s : γ → Fin n} {id : γ → ℕ}
+    (hs : ComputableInPolyTime s encP (encFinEnum (Fin n)))
+    (hid : ComputableInPolyTime id encP encNat) :
+    ComputableInPolyTime (fun x => MultiHComInput.queryCommit (s x) (id x))
+      encP (encMultiHComInput n) :=
+  (by realize_ppt : ComputableInPolyTime
+    (fun x => (.inr (.inr (.inl (s x, id x))) :
+      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
+    encP (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
+
+/-- `MultiHComInput.queryOpen` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_multiHComInput_queryOpen {n : ℕ} {γ : Type} {encP : γ ↪ List Bool}
+    {s : γ → Fin n} {ids : γ → List ℕ}
+    (hs : ComputableInPolyTime s encP (encFinEnum (Fin n)))
+    (hids : ComputableInPolyTime ids encP (encList encNat)) :
+    ComputableInPolyTime (fun x => MultiHComInput.queryOpen (s x) (ids x))
+      encP (encMultiHComInput n) :=
+  (by realize_ppt : ComputableInPolyTime
+    (fun x => (.inr (.inr (.inr (s x, ids x))) :
+      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
+    encP (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
 
 /-- `MultiHComOutput.committed` is computable in polynomial time. -/
 @[fun_prop]

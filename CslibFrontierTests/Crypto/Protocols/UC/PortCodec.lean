@@ -382,6 +382,33 @@ example (d n : ℕ) (fq : WordFSQuery) (vp : WordVOLEITHProof)
 
 end MigratedPublic
 
+/-- `WordInterface.isOraclePPTOn_lowerWith_optionCases` and
+`WordInterface.isOraclePPTOn_lowerWith_optionCases2` accept empty payload types (`Empty`) without
+requiring a default inhabitant. -/
+example :
+    (IsOraclePPTOn encUnit encUnit fun _ : Unit =>
+      ProbOracleComp.lowerWith WordInterface.empty 0
+        ((none : Option Empty).elim (pure ()) fun e => e.elim)) ∧
+    (IsOraclePPTOn encUnit encUnit fun _ : Unit =>
+      ProbOracleComp.lowerWith WordInterface.empty 0
+        ((none : Option Empty).elim (pure ()) fun e =>
+          (none : Option Empty).elim (pure ()) fun _ => e.elim)) := by
+  have hnone : ComputableInPolyTime (fun _ : Unit => (none : Option Empty)) encUnit
+      (encSilentOption (encFinite Empty)) := .const none
+  have hpure : IsOraclePPTOn (Operation := WordInterface.empty.Channel) encUnit encUnit
+      fun _ : Unit => ProbOracleComp.lowerWith WordInterface.empty 0 (pure ()) :=
+    WordInterface.empty.isOraclePPTOn_lowerWith_pure (.const ())
+  refine ⟨WordInterface.empty.isOraclePPTOn_lowerWith_optionCases (encFinite Empty) hnone ?_ hpure,
+    WordInterface.empty.isOraclePPTOn_lowerWith_optionCases2 (encFinite Empty) (encFinite Empty)
+      hnone hnone ?_ hpure⟩
+  · exact (WordInterface.empty.isOraclePPTOn_lowerWith_pure (lim := fun _ => 0)
+      (ComputableInPolyTime.of_finite (encIn := encProd encUnit (encFinite Empty))
+        fun p : Unit × Empty => p.2.elim)).congr fun p _ _ _ => p.2.elim
+  · exact (WordInterface.empty.isOraclePPTOn_lowerWith_pure (lim := fun _ => 0)
+      (ComputableInPolyTime.of_finite
+        (encIn := encProd encUnit (encProd (encFinite Empty) (encFinite Empty)))
+        fun p : Unit × Empty × Empty => p.2.1.elim)).congr fun p _ _ _ => p.2.1.elim
+
 end CslibFrontierTests.Crypto.Protocols.UC.PortCodec
 
 end
