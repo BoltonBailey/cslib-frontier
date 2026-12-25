@@ -82,17 +82,6 @@ def isRepBody : Stmt :=
 
 end Body
 
-/-- The bounded search over a prefix `k ≤ m`, with the default `m`, returns at most `m`: the
-bound `List.find?_range_getD_le` for the default `k`, moved to the default `m`. -/
-private theorem find_range_getD_le_of_le (T : ℕ → Bool) {k m : ℕ} (hk : k ≤ m) :
-    ((List.range k).find? T).getD m ≤ m := by
-  have hle := List.find?_range_getD_le k T
-  cases h : (List.range k).find? T with
-  | none => exact le_rfl
-  | some j =>
-    rw [h, Option.getD_some] at hle
-    exact hle.trans hk
-
 variable {P : WithCalls} {w : List Bool} {W G n s : ℕ} {a : DescentIdx} {S : Spec}
   {reach same nR nS : ℕ} {ι : Type*} [DecidableEq ι] {pos : ℕ → Option ι} {g : List ℕ}
   {c N : ℕ}
@@ -239,7 +228,7 @@ private theorem repScan_triple (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < s)
     refine ((repStep_triple hW hs hpair hg hsz hC hpc hn hk hR.1 hR.2.2.1 hR.2.2.2
       h6).conseq (fun _ h => h) ?_) _ rfl
     rintro x ⟨t, ht, hsm, rfl⟩
-    have hacc := find_range_getD_le_of_le T (show k + 1 ≤ c by omega)
+    have hacc := Cslib.ForMathlib.List.find?_range_getD_le_of_le T (show k + 1 ≤ c by omega)
     have hR' : Small 16 s (write (write (write (write r 3 (candCode N k)) 7 t) 5
         (((List.range (k + 1)).find? T).getD c)) 6 (k + 1)) :=
       (hsm.write (by omega) (by omega)).write (by omega) (by omega)
