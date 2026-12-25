@@ -56,6 +56,8 @@ agrees with `p` on a domain `D`, and find the point in `D`.
 * `rePred_iff_exists_code`: r.e. predicates are the domains of codes.
 * `REPred.exists_computablePred`: an r.e. predicate is the projection of a computable relation.
 * `Partrec.rePred_mem`: the graph of a partial computable function is r.e.
+* `Cslib.ForMathlib.Nat.Partrec.Code.exists_computable_eval_eq`: programs for a uniformly partial
+  recursive family can be computed from the parameter.
 -/
 
 public section
@@ -318,3 +320,19 @@ theorem Partrec.rePred_mem {α σ : Type*} [Primcodable α] [Primcodable σ] {f 
       simp [hne] at hc
     exact of_decide_eq_true hdec ▸ Part.get_mem hd
   · simp [Part.get_eq_of_mem hq]
+
+namespace Cslib.ForMathlib.Nat.Partrec.Code
+
+/-- Programs for the members of a uniformly partial recursive family can be computed from the
+parameter. This is the s-m-n theorem for `Nat.Partrec.Code`. -/
+theorem exists_computable_eval_eq {α : Type*} [Primcodable α] {F : α → ℕ →. ℕ} (hF : Partrec₂ F) :
+    ∃ s : α → Nat.Partrec.Code, Computable s ∧ ∀ a n, (s a).eval n = F a n := by
+  obtain ⟨d, hd⟩ := Nat.Partrec.Code.exists_code.1 <| Partrec.nat_iff.1 <|
+    (Computable.ofOption (Primrec.decode₂.to_comp.comp
+      (Computable.fst.comp Computable.unpair))).bind
+      (hF.comp Computable.snd (Computable.snd.comp (Computable.unpair.comp Computable.fst))).to₂
+  exact ⟨fun a => d.curry (Encodable.encode a),
+    Nat.Partrec.Code.primrec₂_curry.to_comp.comp (Computable.const d) Computable.encode,
+    fun a n => by simp [Nat.Partrec.Code.eval_curry, hd, Encodable.decode₂_encode]⟩
+
+end Cslib.ForMathlib.Nat.Partrec.Code

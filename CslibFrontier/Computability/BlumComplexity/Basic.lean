@@ -46,6 +46,9 @@ exceed the bound.
 * `Cslib.BlumComplexity.BlumMeasure.partrec_cost`: every complexity measure is partial recursive.
 * `Cslib.BlumComplexity.BlumMeasure.computablePred_cost_le`: the predicate `Φ c n ≤ b` is
   decidable. In particular, whether `φ_c n` halts within cost `b` is decidable.
+* `Cslib.BlumComplexity.BlumMeasure.complexityClass_mono`,
+  `Cslib.BlumComplexity.BlumMeasure.notMem_complexityClass_of_forall_lt`: monotonicity and
+  lower-bound exclusion for `C_t`.
 * `Cslib.BlumComplexity.BlumMeasure.computable_of_mem_complexityClass`: complexity classes contain
   only computable functions.
 * `Cslib.BlumComplexity.BlumMeasure.exists_computable_mem_complexityClass`: every computable
@@ -140,6 +143,15 @@ theorem complexityClass_mono {t t' : ℕ → ℕ} (h : t ≤ᶠ[atTop] t') :
   refine ⟨c, hc, ?_⟩
   filter_upwards [hev, h] with n hn htn m hm
   exact (hn m hm).trans htn
+
+/-- A function all of whose programs cost more than `t` almost everywhere is not in `C_t`. -/
+theorem notMem_complexityClass_of_forall_lt {t f : ℕ → ℕ}
+    (hf : ∀ c : Code, (∀ n, f n ∈ c.eval n) → ∀ᶠ n in atTop, ∀ m ∈ Φ.cost c n, t n < m) :
+    f ∉ Φ.complexityClass t := fun hmem => by
+  obtain ⟨c, hc, hle⟩ := mem_complexityClass.1 hmem
+  obtain ⟨n, hn, hn'⟩ := ((hf c hc).and hle).exists
+  obtain ⟨m, hm⟩ := Part.dom_iff_mem.1 (Φ.dom_cost_of_total hc n)
+  exact (hn m hm).not_ge (hn' m hm)
 
 /-- Complexity classes contain only computable functions. -/
 theorem computable_of_mem_complexityClass {t f : ℕ → ℕ} (hf : f ∈ Φ.complexityClass t) :

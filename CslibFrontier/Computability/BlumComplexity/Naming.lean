@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.BlumComplexity.Basic
 import CslibFrontier.Computability.BlumComplexity.Cancellation
-import CslibFrontier.Foundations.Computability.ComputablePred
 import Mathlib.Data.List.GetD
 import Mathlib.Order.Filter.Finite
 
@@ -956,14 +955,9 @@ theorem naming_theorem :
       ∀ i : Code, ∀ t : ℕ → ℕ, (∀ n, t n ∈ i.eval n) →
         ∃ t' : ℕ → ℕ, (∀ n, t' n ∈ (h i).eval n) ∧
           Φ.complexityClass t' = Φ.complexityClass t := by
-  obtain ⟨c, hc⟩ := Code.exists_code.1 <| Partrec.nat_iff.1 <|
-    Φ.partrec_name.comp ((Computable.ofNat Code).comp (Computable.fst.comp Computable.unpair))
-      (Computable.snd.comp Computable.unpair)
-  have hh (i : Code) (x : ℕ) : (Code.curry c (encode i)).eval x = Φ.name i x := by
-    simp only [Code.eval_curry, hc, Nat.unpair_pair, ofNat_encode]
-  exact ⟨fun i => Code.curry c (encode i), Code.primrec₂_curry.to_comp.comp
-    (Computable.const c) Computable.encode, Φ.computablePred_mem_name.of_eq fun _ => by rw [hh],
+  obtain ⟨h, hh, hev⟩ := Cslib.ForMathlib.Nat.Partrec.Code.exists_computable_eval_eq Φ.partrec_name
+  exact ⟨h, hh, Φ.computablePred_mem_name.of_eq fun _ => by rw [hev],
     fun i t ht => (Φ.exists_name_total ht).imp fun _ ht' =>
-      ⟨fun n => (hh i n).symm ▸ ht' n, complexityClass_name ht ht'⟩⟩
+      ⟨fun n => (hev i n).symm ▸ ht' n, complexityClass_name ht ht'⟩⟩
 
 end Cslib.BlumComplexity.BlumMeasure

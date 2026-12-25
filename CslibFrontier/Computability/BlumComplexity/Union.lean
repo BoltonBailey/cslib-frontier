@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.BlumComplexity.Basic
 import CslibFrontier.Computability.BlumComplexity.Cancellation
+import CslibFrontier.Foundations.Computability.PartialSups
 import Mathlib.Algebra.Order.SuccPred.PartialSups
 import Mathlib.Order.SuccPred.Nat
 
@@ -172,22 +173,6 @@ private theorem exists_index (T : ℕ → ℕ → ℕ) (c : Code) (N : ℕ)
   rw [hup, ofNat_encode] at hE
   exact hE (hidx ▸ hN y hNy)
 
-/-- The partial suprema `max (T 0 n) … (T i n)` of a uniformly computable family are uniformly
-computable. -/
-private theorem computable_partialSups {T : ℕ → ℕ → ℕ} (hT : Computable₂ T) :
-    Computable₂ fun i n => partialSups (fun k => T k n) i := by
-  refine (Computable.nat_rec (f := fun p : ℕ × ℕ => p.1) (g := fun p => T 0 p.2)
-    (h := fun p q => max q.2 (T (q.1 + 1) p.2)) Computable.fst
-    (hT.comp (Computable.const 0) Computable.snd)
-    (Primrec.nat_max.to_comp.comp (Computable.snd.comp Computable.snd)
-      (hT.comp (Computable.succ.comp (Computable.fst.comp Computable.snd))
-        (Computable.snd.comp Computable.fst))).to₂).of_eq fun ⟨i, n⟩ => ?_
-  induction i with
-  | zero => exact (partialSups_zero _).symm
-  | succ i ih =>
-    dsimp only at ih ⊢
-    rw [partialSups_add_one (ι := ℕ), ← ih]
-
 /-- In a directed family, every partial supremum is dominated almost everywhere by a member. -/
 private theorem exists_partialSups_le {T : ℕ → ℕ → ℕ} (hdir : Directed (· ≤ᶠ[atTop] ·) T)
     (i : ℕ) : ∃ k, (fun n => partialSups (fun k => T k n) i) ≤ᶠ[atTop] T k := by
@@ -245,7 +230,9 @@ suprema of the family. -/
 theorem union_theorem_of_directed {T : ℕ → ℕ → ℕ} (hT : Computable₂ T)
     (hdir : Directed (· ≤ᶠ[atTop] ·) T) :
     ∃ t : ℕ → ℕ, Computable t ∧ Φ.complexityClass t = ⋃ i, Φ.complexityClass (T i) := by
-  obtain ⟨t, ht, -, heq⟩ := Φ.union_theorem (computable_partialSups hT)
+  obtain ⟨t, ht, -, heq⟩ := Φ.union_theorem
+    ((Cslib.ForMathlib.computable_partialSups (T := fun n k => T k n)
+      (hT.comp Computable.snd Computable.fst).to₂).comp Computable.snd Computable.fst).to₂
     fun i n => partialSups_monotone (fun k => T k n) (Nat.le_succ i)
   refine ⟨t, ht, heq.trans (Set.Subset.antisymm (Set.iUnion_subset fun i => ?_)
     (Set.iUnion_subset fun i => ?_))⟩

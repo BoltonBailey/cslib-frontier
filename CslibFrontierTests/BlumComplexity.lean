@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 -- module: exempt (unfolds non-exposed Nat.Partrec.Code.evaln)
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.BlumComplexity.Compression
 import CslibFrontier.Computability.BlumComplexity.Fuel
+import CslibFrontier.Computability.BlumComplexity.Gap
 import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
 
 /-!
@@ -17,7 +19,9 @@ Checks for `Cslib.BlumComplexity`:
 * `fuelMeasure.complexityClass id = ∅` while `(· + 1)` and an almost-everywhere bound admit
   `fun _ => 0`;
 * `fuelPlusInput : BlumMeasure` provides a second concrete `BlumMeasure` instance for recursive
-  relatedness.
+  relatedness;
+* the compression theorem at the running time `n + 1` of `fuelMeasure`, where both classes are
+  nonempty, and a computable bound that is not a running time.
 -/
 
 namespace CslibFrontierTests.BlumComplexity
@@ -79,5 +83,32 @@ example : ∃ r : ℕ → ℕ → ℕ, Computable₂ r ∧ ∀ c : Code, ∀ n, 
     ∀ m ∈ evalnFuel c n, m + n ≤ r n m ∧ m ≤ r n (m + n) := by
   obtain ⟨r, hr, hrel⟩ := recursively_related_of_encode_le fuelMeasure fuelPlusInput
   exact ⟨r, hr, fun c n hn m hm => hrel c n hn m hm (m + n) (Part.mem_map _ hm)⟩
+
+-- One `h` compresses the running time of every total program. The constant-zero program has running
+-- time `n + 1`, and the smaller of its two classes is nonempty.
+example : ∃ h : ℕ → ℕ → ℕ, Computable₂ h ∧
+    (∀ i : Code, (∀ n, (i.eval n).Dom) → ∃ t : ℕ → ℕ, (∀ n, t n ∈ evalnFuel i n) ∧
+      fuelMeasure.complexityClass t ⊂ fuelMeasure.complexityClass fun n => h n (t n)) ∧
+    (fuelMeasure.complexityClass (· + 1)).Nonempty ∧
+    fuelMeasure.complexityClass (· + 1) ⊂ fuelMeasure.complexityClass fun n => h n (n + 1) := by
+  obtain ⟨h, hh, H⟩ := fuelMeasure.compression_theorem
+  refine ⟨h, hh, fun i hi => ?_, ⟨fun _ => 0, mem_complexityClass.2 ⟨Code.zero, mem_eval_zero,
+    Eventually.of_forall fun n m hm => ?_⟩⟩, H Code.zero _ fun n => ?_⟩
+  · choose t ht using fun n => Part.dom_iff_mem.1 ((dom_evalnFuel_iff i n).2 (hi n))
+    exact ⟨t, ht, H i t ht⟩
+  · rw [fuelMeasure_cost, evalnFuel_zero, Part.mem_some_iff] at hm
+    exact hm.le
+  · rw [fuelMeasure_cost, evalnFuel_zero]
+    exact Part.mem_some _
+
+-- The hypothesis on `t` in the compression theorem restricts it: a bound with a gap for the `h` of
+-- that theorem is computable, but it is not the running time of any program.
+example : ∃ t : ℕ → ℕ, Computable t ∧ ∀ i : Code, ¬∀ n, t n ∈ evalnFuel i n := by
+  obtain ⟨h, hh, H⟩ := fuelMeasure.compression_theorem
+  obtain ⟨t, ht, -, -, heq⟩ := fuelMeasure.gap_theorem₂ (g := fun n y => max y (h n y))
+    (Primrec.nat_max.to_comp.comp Computable.snd hh).to₂ (fun n y => le_max_left _ _)
+    (Computable.const 0)
+  exact ⟨t, ht, fun i hi => (H i t hi).not_subset (heq ▸ complexityClass_mono
+    (Eventually.of_forall fun n => le_max_right _ _))⟩
 
 end CslibFrontierTests.BlumComplexity
