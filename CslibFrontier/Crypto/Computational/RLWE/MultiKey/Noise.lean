@@ -24,9 +24,9 @@ games over `Negacyclic (ZMod q) d`, independent of the plaintext encoding (BFV, 
 [BonehGennaroGoldfederJainKimRasmussenSahai2018]):
 
 1. **Relinearization-key sampling law and certification** (`mkRelinKeysLaw`,
-   `isMKRelinKey_of_kskEncrypt`): samples `n`-party `η = 1` CRS relinearization keys via
-   `kskEncrypt` from caller-supplied error laws `(ebLaw, edLaw, efLaw)` and certifies
-   `IsMKRelinKey 1`.
+   `isMKRelinKey_of_kskEncrypt`): samples `n`-party CRS relinearization keys at arbitrary noise
+   scale `η` via `kskEncrypt` from caller-supplied error laws `(ebLaw, edLaw, efLaw)` (scaling
+   each error polynomial by `(η : ℤ) • _`) and certifies `IsMKRelinKey η`.
 2. **Scheme-agnostic outer-measure bind bounds** (`toOuterMeasure_mkAdd_bind_le`,
    `toOuterMeasure_mkMul_bind_le`): peels the uniform masks, uniform CRS vectors, `PMF.iid`
    smudging polynomials from `ThresholdFHE.polyUniformPMF d B_sm`, and two or seven error/secret
@@ -45,13 +45,13 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.MultiKey.mkRelinKeysLaw`: sampling law for `n`-party `η = 1` multi-key RLWE
-  relinearization keys over shared CRS vectors `(a, a')`.
+* `Cslib.Crypto.RLWE.MultiKey.mkRelinKeysLaw`: sampling law for `n`-party multi-key RLWE
+  relinearization keys at noise scale `η` over shared CRS vectors `(a, a')`.
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.MultiKey.isMKRelinKey_of_kskEncrypt`: certifies `IsMKRelinKey` at `η = 1` for
-  a party's relinearization key constructed via `kskEncrypt`.
+* `Cslib.Crypto.RLWE.MultiKey.isMKRelinKey_of_kskEncrypt`: certifies `IsMKRelinKey η` for
+  a party's relinearization key constructed via `kskEncrypt` with `(η : ℤ)`-scaled errors.
 * `Cslib.Crypto.RLWE.MultiKey.mem_support_iid_polyUniform`: extracts entrywise `ℓ_∞` bounds
   `≤ B_sm` for every tuple in the support of `PMF.iid (ThresholdFHE.polyUniformPMF d B_sm) n`.
 * `Cslib.Crypto.RLWE.MultiKey.toOuterMeasure_mkAdd_bind_le`: two-tail outer-measure bind bound
@@ -81,10 +81,10 @@ namespace Cslib.Crypto.RLWE.MultiKey
 open Cslib Cslib.Crypto.RLWE Cslib.Probability
 open scoped ENNReal NNReal
 
-/-- Sampling law for `n`-party `η = 1` multi-key RLWE relinearization keys over shared CRS vectors
-`(a, a')`: draws error tuples `eb ← ebLaw`, `ed ← edLaw`, `ef ← efLaw` and forms each party's
-`MKRelinKey` via `kskEncrypt`. -/
-@[expose] noncomputable def mkRelinKeysLaw {n d q ℓ : ℕ} (b : ℕ)
+/-- Sampling law for `n`-party multi-key RLWE relinearization keys at noise scale `η` over shared
+CRS vectors `(a, a')`: draws error tuples `eb ← ebLaw`, `ed ← edLaw`, `ef ← efLaw`, scales each
+error polynomial by `(η : ℤ)`, and forms each party's `MKRelinKey` via `kskEncrypt`. -/
+@[expose] noncomputable def mkRelinKeysLaw {n d q ℓ : ℕ} (η b : ℕ)
     (a a' : Fin ℓ → Negacyclic (ZMod q) d) (s r : Fin n → Negacyclic ℤ d)
     (ebLaw edLaw efLaw : PMF (Fin n → Fin ℓ → Negacyclic ℤ d)) :
     PMF (Fin n → MKRelinKey d q ℓ) :=
@@ -92,25 +92,26 @@ open scoped ENNReal NNReal
     edLaw.bind fun ed =>
       efLaw.bind fun ef =>
         _root_.PMF.pure fun i =>
-          { bVec := fun k => ((kskEncrypt b (castPoly (s i)) 0 a (eb i)).entries k).body
+          { bVec := fun k =>
+              ((kskEncrypt b (castPoly (s i)) 0 a fun j => (η : ℤ) • eb i j).entries k).body
             dVec := fun k =>
-              ((kskEncrypt b (castPoly (r i)) (castPoly (s i)) a (ed i)).entries k).body
+              ((kskEncrypt b (castPoly (r i)) (castPoly (s i)) a
+                fun j => (η : ℤ) • ed i j).entries k).body
             fVec := fun k =>
-              ((kskEncrypt b (castPoly (s i)) (castPoly (r i)) a' (ef i)).entries k).body }
+              ((kskEncrypt b (castPoly (s i)) (castPoly (r i)) a'
+                fun j => (η : ℤ) • ef i j).entries k).body }
 
-/-- Certifies `IsMKRelinKey` at `η = 1` for a party's relinearization key constructed from
-`kskEncrypt` over shared CRS vectors `(a, a')`. -/
-theorem isMKRelinKey_of_kskEncrypt {d q ℓ : ℕ} (b : ℕ)
+/-- Certifies `IsMKRelinKey η` for a party's relinearization key constructed from `kskEncrypt` over
+shared CRS vectors `(a, a')` with `(η : ℤ)`-scaled error polynomials. -/
+theorem isMKRelinKey_of_kskEncrypt {d q ℓ : ℕ} (η b : ℕ)
     (a a' : Fin ℓ → Negacyclic (ZMod q) d) (s r : Negacyclic (ZMod q) d)
     (eb ed ef : Fin ℓ → Negacyclic ℤ d) :
-    IsMKRelinKey 1 b a a' s r
-      { bVec := fun k => ((kskEncrypt b s 0 a eb).entries k).body
-        dVec := fun k => ((kskEncrypt b r s a ed).entries k).body
-        fVec := fun k => ((kskEncrypt b s r a' ef).entries k).body } eb ed ef :=
-  ⟨fun k => by simpa only [kskEncrypt, Nat.cast_one, one_smul] using isKSK_kskEncrypt b s 0 a eb k,
-   fun k => by simpa only [kskEncrypt, Nat.cast_one, one_smul] using isKSK_kskEncrypt b r s a ed k,
-   fun k => by
-     simpa only [kskEncrypt, Nat.cast_one, one_smul] using isKSK_kskEncrypt b s r a' ef k⟩
+    IsMKRelinKey η b a a' s r
+      { bVec := fun k => ((kskEncrypt b s 0 a fun j => (η : ℤ) • eb j).entries k).body
+        dVec := fun k => ((kskEncrypt b r s a fun j => (η : ℤ) • ed j).entries k).body
+        fVec := fun k => ((kskEncrypt b s r a' fun j => (η : ℤ) • ef j).entries k).body }
+      eb ed ef :=
+  ⟨isKSK_kskEncrypt b s 0 a _, isKSK_kskEncrypt b r s a _, isKSK_kskEncrypt b s r a' _⟩
 
 /-- Every tuple in the support of `PMF.iid (ThresholdFHE.polyUniformPMF d B_sm) n` has all
 coefficients bounded in absolute value by `B_sm`. -/

@@ -85,6 +85,8 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.MultiKey.mkBGVModSwitch_phase_and_noise_le`,
   `Cslib.Crypto.RLWE.MultiKey.mkBGVDecrypt_modSwitch`: integer and real phase-noise shrinkage and
   1-round smudged decryption correctness after `mkBGVModSwitch`.
+* `Cslib.Crypto.RLWE.MultiKey.exists_bgv_quot_real`: extracts a bounded `t`-scaled integer error
+  quotient from an integer phase lifting `m` modulo `t` (including `t = 0`).
 * `Cslib.Crypto.RLWE.MultiKey.mkBGVModSwitch_partial_closeTo_singleHonest`: unconditional
   single-honest-party smudging simulation after `mkBGVModSwitch`.
 * `Cslib.Crypto.RLWE.MultiKey.mkBGVEval_phase_and_noise_le`,
@@ -194,8 +196,49 @@ private theorem bgvDecrypt_of_real_bound {n d t q B_sm : ℕ} {B_v : ℝ}
     linarith [hv p]
   exact_mod_cast hlt
 
+/-- Extracts a bounded `t`-scaled integer error quotient `e_v` from an integer phase `v` lifting
+`m` modulo `t`: `v = BFV.plainLift m + (t : ℤ) • e_v` and `|e_v.coeffs p| ≤ B_e`, assuming
+`|v.coeffs p| ≤ B_v` and `B_v + (t - 1) ≤ t * B_e` (including `t = 0`, where `B_v ≤ 0` forces
+`v = 0`, `m = 0`, and `e_v = 0`). -/
+theorem exists_bgv_quot_real {d t B_e : ℕ} {B_v : ℝ}
+    (v : Negacyclic ℤ d) (m : Negacyclic (ZMod t) d) (hmod : castPoly (q := t) v = m)
+    (hv : ∀ p : Fin d, |(v.coeffs p : ℝ)| ≤ B_v)
+    (hBe : B_v + ((t - 1 : ℕ) : ℝ) ≤ (t : ℝ) * (B_e : ℝ)) :
+    ∃ e_v : Negacyclic ℤ d,
+      v = BFV.plainLift m + (t : ℤ) • e_v ∧ ∀ p : Fin d, |e_v.coeffs p| ≤ (B_e : ℤ) := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · have hv0 : v = 0 := by
+      ext p
+      simp only [Nat.cast_zero, zero_mul, Nat.zero_sub, add_zero] at hBe
+      exact Int.cast_eq_zero.mp (abs_eq_zero.mp (le_antisymm ((hv p).trans hBe) (abs_nonneg _)))
+    subst hv0
+    subst hmod
+    refine ⟨0, ?_, fun _ => by simp⟩
+    ext p
+    simp [BFV.plainLift, map_zero]
+  · have : NeZero t := ⟨ht.ne'⟩
+    obtain ⟨e_v, he_v⟩ := exists_quot_of_castPoly_eq t v (BFV.plainLift m)
+      (hmod.trans (BFV.castPoly_plainLift m).symm)
+    refine ⟨e_v, he_v, fun p => ?_⟩
+    have hc : (t : ℝ) * (e_v.coeffs p : ℝ) = (v.coeffs p : ℝ) - ((BFV.plainLift m).coeffs p : ℝ) :=
+      by
+        have hp := congrArg (fun x : Negacyclic ℤ d => (x.coeffs p : ℝ)) he_v
+        simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
+          smul_eq_mul, Int.cast_add, Int.cast_mul, Int.cast_natCast] at hp
+        linarith
+    have hml : |((BFV.plainLift m).coeffs p : ℝ)| ≤ ((t - 1 : ℕ) : ℝ) := by
+      exact_mod_cast BFV.abs_plainLift_le m p
+    have htR : (0 : ℝ) < (t : ℝ) := Nat.cast_pos.mpr ht
+    have hmul : (t : ℝ) * |(e_v.coeffs p : ℝ)| ≤ (t : ℝ) * (B_e : ℝ) := by
+      calc (t : ℝ) * |(e_v.coeffs p : ℝ)|
+          = |(t : ℝ) * (e_v.coeffs p : ℝ)| := by rw [abs_mul, abs_of_pos htR]
+        _ = |(v.coeffs p : ℝ) - ((BFV.plainLift m).coeffs p : ℝ)| := by rw [hc]
+        _ ≤ |(v.coeffs p : ℝ)| + |((BFV.plainLift m).coeffs p : ℝ)| := abs_sub _ _
+        _ ≤ (t : ℝ) * (B_e : ℝ) := by linarith [hv p]
+    exact_mod_cast le_of_mul_le_mul_left hmul htR
+
 private theorem mkBGV_partial_closeTo_of_phase {n d t q B_sm B_e : ℕ} {B_v : ℝ}
-    (ht : 0 < t) (ct : MKCiphertext n d q) (s : Fin n → Negacyclic (ZMod q) d)
+    (ct : MKCiphertext n d q) (s : Fin n → Negacyclic (ZMod q) d)
     (v : Negacyclic ℤ d) (m : Negacyclic (ZMod t) d) (h : Fin n)
     (hphase : ct.phase s = castPoly v) (hmod : castPoly (q := t) v = m)
     (hv : ∀ p, |(v.coeffs p : ℝ)| ≤ B_v)
@@ -203,28 +246,9 @@ private theorem mkBGV_partial_closeTo_of_phase {n d t q B_sm B_e : ℕ} {B_v : �
     CloseTo (mkPartialReal t B_sm ct h (s h))
       (mkPartialSim t B_sm ct (castPoly (BFV.plainLift m)) h fun i _ => s i)
       ((((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
-  have : NeZero t := ⟨ht.ne'⟩
-  obtain ⟨e_v, he_v⟩ := exists_quot_of_castPoly_eq t v (BFV.plainLift m)
-    (hmod.trans (BFV.castPoly_plainLift m).symm)
-  have hph' : ct.phase s = castPoly (BFV.plainLift m) + castPoly ((t : ℤ) • e_v) := by
-    rw [hphase, he_v, map_add]
-  have he_bd (p : Fin d) : |e_v.coeffs p| ≤ (B_e : ℤ) := by
-    have hsub : (t : ℤ) * e_v.coeffs p = v.coeffs p - (BFV.plainLift m).coeffs p := by
-      have hp := congrArg (fun x : Negacyclic ℤ d => x.coeffs p) he_v
-      simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
-        smul_eq_mul] at hp
-      linarith
-    have hml : |((BFV.plainLift m).coeffs p : ℝ)| ≤ ((t - 1 : ℕ) : ℝ) := by
-      exact_mod_cast BFV.abs_plainLift_le m p
-    have hmul : (t : ℝ) * |(e_v.coeffs p : ℝ)| ≤ (t : ℝ) * (B_e : ℝ) := by
-      have h1 : (t : ℝ) * |(e_v.coeffs p : ℝ)| =
-          |(v.coeffs p : ℝ) - ((BFV.plainLift m).coeffs p : ℝ)| := by
-        rw [← abs_of_pos (Nat.cast_pos.mpr ht : (0 : ℝ) < t), ← abs_mul]
-        exact_mod_cast congrArg abs hsub
-      linarith [abs_sub (v.coeffs p : ℝ) ((BFV.plainLift m).coeffs p : ℝ), hv p, hml, hBe]
-    exact_mod_cast le_of_mul_le_mul_left hmul (Nat.cast_pos.mpr ht : (0 : ℝ) < t)
-  exact (mkPartial_closeTo_singleHonest t B_sm ct s (castPoly (BFV.plainLift m)) e_v h hph'
-    he_bd).mono (le_of_eq (by
+  obtain ⟨e_v, he_v, he_bd⟩ := exists_bgv_quot_real v m hmod hv hBe
+  exact (mkPartial_closeTo_singleHonest t B_sm ct s (castPoly (BFV.plainLift m)) e_v h
+    (by rw [hphase, he_v, map_add]) he_bd).mono (le_of_eq (by
       push_cast
       rfl))
 
@@ -269,7 +293,7 @@ theorem mkBGVModSwitch_partial_closeTo_singleHonest {n d t q q' B_s B_sm B_e : �
         fun i _ => castPoly (q := q') (s i))
       ((((d * B_e : ℕ) : ℝ≥0) / (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
   obtain ⟨v', hph', hcast', hbd'⟩ := mkBGVModSwitch_phase_and_noise_le ht hq hmod s hs ct v hphase
-  refine mkBGV_partial_closeTo_of_phase ht (mkBGVModSwitch t q q' ct)
+  refine mkBGV_partial_closeTo_of_phase (mkBGVModSwitch t q q' ct)
     (fun i => castPoly (q := q') (s i)) v' m h hph' (hcast'.trans hm) (fun p => ?_) hBe
   have h1 := hbd' p
   have h2 := mul_le_mul_of_nonneg_left (hv p) (show (0 : ℝ) ≤ (q' : ℝ) / (q : ℝ) by positivity)
@@ -473,7 +497,7 @@ theorem mkBGVEval_partial_closeTo_singleHonest {n d t L ℓ B_r B_b B_d B_f B_sm
   have ht_pos : 0 < t := Nat.lt_of_lt_of_le (by decide) P.ht
   obtain ⟨v, hph, hmod, hv⟩ := mkBGVEval_phase_and_noise_le P a a' s r hs rks eb ed ef hrk
     inputs cts hfresh c
-  exact mkBGV_partial_closeTo_of_phase ht_pos (mkBGVEvalCt P a' rks cts c)
+  exact mkBGV_partial_closeTo_of_phase (mkBGVEvalCt P a' rks cts c)
     (fun i => castPoly (q := P.q ℓ) (s i)) v (c.evalPlain inputs) h hph hmod hv hBe
 
 /-! ### 3. Concrete Non-Vacuity Witnesses -/

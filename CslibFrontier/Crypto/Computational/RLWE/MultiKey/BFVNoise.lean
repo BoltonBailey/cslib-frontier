@@ -182,7 +182,7 @@ secrets `s ← secretLaw`, uniform masks `a₁, a₂`, input errors `e₁ ← er
 
 /-- Probabilistic 1-round smudged decoding-error game for multi-key BFV multiplication: draws
 integer secrets `s ← secretLaw`, auxiliary randomness `r ← randLaw`, uniform CRS vectors `(a, a')`,
-relinearization keys `rks ← mkRelinKeysLaw b a a' s r ebLaw edLaw efLaw`, fresh uniform masks
+relinearization keys `rks ← mkRelinKeysLaw 1 b a a' s r ebLaw edLaw efLaw`, fresh uniform masks
 `(a₁, a₂)`, ciphertext errors `(e₁, e₂)`, and `n` independent smudging polynomials, runs `mkBFVMul`,
 and tests whether `bfvDecrypt` fails to recover `m₁ * m₂`. -/
 @[expose] noncomputable def mkBFVMulDecodeErrorGame {n d t ℓ : ℕ} (q : ℕ) [NeZero q] (b B_sm : ℕ)
@@ -194,7 +194,7 @@ and tests whether `bfvDecrypt` fails to recover `m₁ * m₂`. -/
     randLaw.bind fun r =>
       (Probability.PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) d)).bind fun a =>
         (Probability.PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) d)).bind fun a' =>
-          (mkRelinKeysLaw b a a' s r ebLaw edLaw efLaw).bind fun rks =>
+          (mkRelinKeysLaw 1 b a a' s r ebLaw edLaw efLaw).bind fun rks =>
             (Probability.PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind fun a₁ =>
               (Probability.PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind fun a₂ =>
                 errLaw₁.bind fun e₁ =>
@@ -399,12 +399,13 @@ theorem succProbability_mkBFVMulDecodeErrorGame_le
     edLaw efLaw {true} δ_s δ_r δ₁ δ₂ δ_b δ_d δ_f hδs hδr hδ₁ hδ₂ hδb hδd hδf _
     fun s r a a' eb ed ef a₁ a₂ e₁ e₂ e_sm hs hr heb hed hef he₁ he₂ hsm => ?_
   have hdec := mkBFVDecrypt_mul hq a a' s r _ eb ed ef
-    (fun i => isMKRelinKey_of_kskEncrypt b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i)
+    (fun i => isMKRelinKey_of_kskEncrypt 1 b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i)
       (ef i)) hs hr heb hed hef
     (MKCiphertext.ofSingle p₁ (BFV.encrypt t (castPoly (s p₁)) a₁ e₁ m₁))
     (MKCiphertext.ofSingle p₂ (BFV.encrypt t (castPoly (s p₂)) a₂ e₂ m₂)) m₁ m₂ e₁ e₂
     (by simp [MKCiphertext.phase_ofSingle, BFV.phase_encrypt])
     (by simp [MKCiphertext.phase_ofSingle, BFV.phase_encrypt]) he₁ he₂ e_sm hsm hbudget
+  simp only [Nat.cast_one, one_smul] at hdec
   simp [hdec]
 
 /-- Sub-Gaussian decoding-failure upper bound for `mkBFVMulDecodeErrorGame` under independent
@@ -513,7 +514,7 @@ theorem succProbability_mkBFVMulDecodeErrorGame_shift_eq_one
     fun s r a a' eb ed ef a₁ a₂ e₁ e₂ e_sm hs hr heb hed hef he₁ he₂ hsm => ?_).trans (by simp)
   obtain ⟨hv₁_ph, hv₁_bd⟩ := BFV.phase_encrypt_add_shift (castPoly (s p₁)) a₁ e₁ he₁ m₁ δm
   have hdec := mkBFVDecrypt_mul hq a a' s r _ eb ed ef
-    (fun i => isMKRelinKey_of_kskEncrypt b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i)
+    (fun i => isMKRelinKey_of_kskEncrypt 1 b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i)
       (ef i)) hs hr heb hed hef
     (MKCiphertext.ofSingle p₁ (BFV.encrypt t (castPoly (s p₁)) a₁ (e₁ + e_shift) m₁))
     (MKCiphertext.ofSingle p₂ (BFV.encrypt t (castPoly (s p₂)) a₂ e₂ m₂)) (m₁ + δm) m₂ _ e₂
@@ -521,6 +522,7 @@ theorem succProbability_mkBFVMulDecodeErrorGame_shift_eq_one
     (by simp [MKCiphertext.phase_ofSingle, BFV.phase_encrypt]) hv₁_bd he₂ e_sm hsm hbudget
   have hne : (m₁ + δm) * m₂ ≠ m₁ * m₂ := fun h =>
     hδm (add_eq_left.mp (by rwa [add_mul] at h))
+  simp only [Nat.cast_one, one_smul] at hdec
   simp [hdec, hne]
 
 /-! ### 5. Multi-Query Smudging Simulation for Multi-Key BFV Outputs -/
@@ -856,8 +858,10 @@ private example :
     fun i l => by fin_cases i <;> fin_cases l <;> decide
   have he : ∀ l, |e.coeffs l| ≤ (1 : ℕ) := fun l => by fin_cases l <;> decide
   have hrk : ∀ i, IsMKRelinKey 1 4 a a' (castPoly (s i)) (castPoly (r i)) (rks i)
-      (fun _ => e) (fun _ => e) (fun _ => e) := fun i =>
-    isMKRelinKey_of_kskEncrypt 4 a a' (castPoly (s i)) (castPoly (r i)) _ _ _
+      (fun _ => e) (fun _ => e) (fun _ => e) := fun i => by
+    simpa only [Nat.cast_one, one_smul] using
+      isMKRelinKey_of_kskEncrypt 1 4 a a' (castPoly (s i)) (castPoly (r i))
+        (fun _ => e) (fun _ => e) (fun _ => e)
   have hph₁ : ∀ k, (cts₁ k).phase (fun i => castPoly (s i)) =
       castPoly ((BFV.delta q 3 : ℤ) • BFV.plainLift (m₁ k) + e) :=
     fun _ => by simp [cts₁, MKCiphertext.phase_ofSingle, BFV.phase_encrypt]

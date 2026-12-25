@@ -169,7 +169,7 @@ deviates from `z₁ j + z₂ j` by strictly more than `ε_target`. -/
 open Classical in
 /-- Probabilistic 1-round smudged approximate decoding-error game for `mkCKKSMulRescale`:
 draws integer secrets `s ← secretLaw`, auxiliary randomness `r ← randLaw`, uniform CRS vectors
-`(a, a')`, `η = 1` relinearization keys `rks ← mkRelinKeysLaw b a a' s r ebLaw edLaw efLaw`,
+`(a, a')`, `η = 1` relinearization keys `rks ← mkRelinKeysLaw 1 b a a' s r ebLaw edLaw efLaw`,
 fresh uniform masks `(a₁, a₂)`, integer errors `(e₁, e₂)`, and `n` independent smudging
 polynomials, runs `mkCKKSMulRescale q q' b a' rks`, decodes at scale
 `Δ' = (q' / q) * (Δ₁ * Δ₂)`, and returns `true` iff some slot deviates from `z₁ j * z₂ j` by
@@ -186,7 +186,7 @@ strictly more than `ε_target`. -/
     randLaw.bind fun r =>
       (Probability.PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) (2 ^ m))).bind fun a =>
         (Probability.PMF.uniformOfFintype (Fin ℓ → Negacyclic (ZMod q) (2 ^ m))).bind fun a' =>
-          (mkRelinKeysLaw b a a' s r ebLaw edLaw efLaw).bind fun rks =>
+          (mkRelinKeysLaw 1 b a a' s r ebLaw edLaw efLaw).bind fun rks =>
             (Probability.PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m))).bind fun a₁ =>
               (Probability.PMF.uniformOfFintype (Negacyclic (ZMod q) (2 ^ m))).bind fun a₂ =>
                 errLaw₁.bind fun e₁ =>
@@ -306,8 +306,9 @@ private theorem mkCKKSMulRescale_approx_le
   intro rks ct₁ ct₂ ct Δ' E'
   have hd : 2 ^ m ≠ 0 := pow_ne_zero m two_ne_zero
   have hrk : ∀ i, IsMKRelinKey 1 b a a' (castPoly (s i)) (castPoly (r i)) (rks i)
-      (eb i) (ed i) (ef i) := fun i =>
-    isMKRelinKey_of_kskEncrypt b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i) (ef i)
+      (eb i) (ed i) (ef i) := fun i => by
+    simpa only [Nat.cast_one, one_smul] using
+      isMKRelinKey_of_kskEncrypt 1 b a a' (castPoly (s i)) (castPoly (r i)) (eb i) (ed i) (ef i)
   have hph₁ : ct₁.phase (fun i => castPoly (s i)) = castPoly (m₁ + e₁) := by
     simp only [ct₁, MKCiphertext.phase_ofSingle, Ciphertext.phase]
     ring
@@ -503,7 +504,7 @@ theorem succProbability_mkCKKSMulRescaleDecodeErrorGame_le
     exact bot_le
   refine Game.succProbability_le_of_toOuterMeasure_true_le ?_
   unfold mkCKKSMulRescaleDecodeErrorGame mkRelinKeysLaw
-  simp only [_root_.PMF.bind_bind, _root_.PMF.pure_bind]
+  simp only [_root_.PMF.bind_bind, _root_.PMF.pure_bind, Nat.cast_one, one_smul]
   refine toOuterMeasure_mkMul_bind_le (B_s := B_s) (B_r := B_r) (B_b := B_b) (B_d := B_d)
     (B_f := B_f) (B₁ := B₁) (B₂ := B₂) (B_sm := B_sm) secretLaw randLaw errLaw₁ errLaw₂ ebLaw
     edLaw efLaw {true} δ_s δ_r δ₁ δ₂ δ_b δ_d δ_f hδs hδr hδ₁ hδ₂ hδb hδd hδf _
@@ -638,7 +639,7 @@ theorem succProbability_mkCKKSMulRescaleDecodeErrorGame_eq_one
     Fin.elim0 (cast (congrArg (fun t => Fin (2 ^ t / 2)) h0) j₀)
   refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
   unfold mkCKKSMulRescaleDecodeErrorGame mkRelinKeysLaw
-  simp only [_root_.PMF.bind_bind, _root_.PMF.pure_bind]
+  simp only [_root_.PMF.bind_bind, _root_.PMF.pure_bind, Nat.cast_one, one_smul]
   refine (toOuterMeasure_mkMul_bind_le (B_s := B_s) (B_r := B_r) (B_b := B_b) (B_d := B_d)
     (B_f := B_f) (B₁ := B₁) (B₂ := B₂) (B_sm := B_sm) secretLaw randLaw errLaw₁ errLaw₂ ebLaw
     edLaw efLaw {false} 0 0 0 0 0 0 0 hδs hδr hδ₁ hδ₂ hδb hδd hδf _
@@ -1087,8 +1088,10 @@ private example :
     fun i p => by fin_cases i <;> fin_cases p <;> decide
   have he : ∀ p, |e.coeffs p| ≤ (1 : ℤ) := fun p => by fin_cases p <;> decide
   have hrk : ∀ i, IsMKRelinKey 1 1 a a' (castPoly (s i)) (castPoly (r i)) (rks i)
-      (fun _ => e) (fun _ => e) (fun _ => e) := fun i =>
-    isMKRelinKey_of_kskEncrypt 1 a a' (castPoly (s i)) (castPoly (r i)) _ _ _
+      (fun _ => e) (fun _ => e) (fun _ => e) := fun i => by
+    simpa only [Nat.cast_one, one_smul] using
+      isMKRelinKey_of_kskEncrypt 1 1 a a' (castPoly (s i)) (castPoly (r i))
+        (fun _ => e) (fun _ => e) (fun _ => e)
   have hph₁ : ∀ k, (cts₁ k).phase (fun i => castPoly (s i)) = castPoly (v₁ k) := fun _ => by
     simp only [cts₁, MKCiphertext.phase_ofSingle, Ciphertext.phase]
     ring
