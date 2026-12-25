@@ -382,7 +382,8 @@ private theorem run_nrSimOnline_eq_nrForkProgram (d : F.Desc) (msgWidth : ℕ)
         (fun ((msg, rs), table, log) =>
           ((oracle (BitString width) (F.nrRecoverCommitBits (d, pk, rs.1, rs.2))).run table).map
             fun (c, _) =>
-              F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg) =
+              F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
+                F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg) =
       ((PMF.iid source qTotal).map List.ofFn).bind fun trs =>
         (interpret (fun _ => PMF.uniformOfFintype (BitString width))
           ((interpret (F.nrForkHandler d msgWidth pk fallback) prog).run ⟨[], [], 0, trs⟩ >>=
@@ -416,7 +417,9 @@ private theorem run_nrSimOnline_eq_nrForkProgram (d : F.Desc) (msgWidth : ℕ)
       List (List Bool) → Game := fun x =>
     ((oracle (BitString width) (F.nrRecoverCommitBits (d, pk, x.1.2.1, x.1.2.2))).run x.2.1).map
       fun y =>
-        F.nrSigVerifyBits (d, msgWidth, x.1.1, x.1.2.1, List.ofFn y.1) && !x.2.2.contains x.1.1
+        F.isScalarWord d x.1.2.1 && F.isScalarWord d x.1.2.2 &&
+          F.nrSigVerifyBits (d, msgWidth, x.1.1, x.1.2.1, List.ofFn y.1) &&
+          !x.2.2.contains x.1.1
   have hsub := congrArg (PMF.map fun x : (List Bool × List Bool × List Bool) × NRTypedState width =>
       (x.1, nrEraseTable x.2.table, x.2.log))
     (run_nrForkHandler_eq_withSampleList F d msgWidth pk fallback prog (([], [], 0), List.ofFn trs))
@@ -570,7 +573,8 @@ private theorem nrValidIndex_of_pos (d : F.Desc) (msgWidth : ℕ) {width Qro : �
     (hqidx : queries[idx]? =
       some (F.nrRecoverCommitBits (d, F.encode d (α • F.generator d), rs.1, rs.2)))
     (hc : c = answers ⟨idx, hidxQ⟩) :
-    let won := F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg
+    let won := F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
+      F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg
     (won = true → false = true ∨ (validIndex (Qro + 1) queries.length
         (if won = true then some idx else none)).isSome = true) ∧
     (false = true → (extractNat (F.order d) (ofBits rs.1) (ofBits []) (ofBits []) (ofBits rs.2) :
@@ -588,7 +592,8 @@ private theorem nrValidIndex_of_pos (d : F.Desc) (msgWidth : ℕ) {width Qro : �
   split_ifs at hp with hwon
   have hjval : j.val = idx := (Option.some.inj hp).symm
   have hchall : c = answers j := hc.trans (congrArg answers (Fin.ext hjval.symm))
-  exact ⟨hwon, hchall ▸ ((Bool.and_eq_true _ _).mp hwon).1, trivial, hchall, by rwa [hjval]⟩
+  exact ⟨hwon, hchall ▸ ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp hwon).1).2,
+    trivial, hchall, by rwa [hjval]⟩
 
 private theorem nrRun_case1_or_validIndex (d : F.Desc) (msgWidth : ℕ) {width Qs Qro : ℕ}
     (hwq : 2 ^ width ≤ F.order d) (hmw : msgWidth ≤ width)
@@ -656,7 +661,9 @@ private theorem nrRun_case1_or_validIndex (d : F.Desc) (msgWidth : ℕ) {width Q
       simp only [hc1, ite_true]
       obtain ⟨msg₀, hmem₀, hlen₀, hr₀, hpt₀⟩ := hent
       have hwon : F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn entry.challenge) = true ∧
-          msg ∉ st.log := by simpa [Bool.and_eq_true, Bool.not_eq_true'] using hc1
+          msg ∉ st.log :=
+        let h := (Bool.and_eq_true _ _).mp hc1
+        ⟨((Bool.and_eq_true _ _).mp h.1).2, by simpa [Bool.not_eq_true'] using h.2⟩
       obtain ⟨hlen₁', hr₁⟩ := F.eq_of_nrSigVerifyBits_eq_true d msgWidth hwon.1
       have hm_lt : 2 ^ msgWidth ≤ F.order d := (Nat.pow_le_pow_right (by omega) hmw).trans hwq
       refine nrExtractNat_eq_of_commit_eq F d α rs.1 rs.2 entry.rWord entry.sWord
@@ -822,13 +829,33 @@ private noncomputable def nrSimOnlineGame (d : F.Desc) {width : ℕ} (msgWidth :
       (A.forge (α • F.generator d) coins)).run ([], [])).bind fun ((msg, rs), table, log) =>
         ((oracle (BitString width) (F.nrRecoverCommitBits
           (d, F.encode d (α • F.generator d), rs.1, rs.2))).run table).map fun (c, _) =>
-            F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg
+            F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
+              F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg
 
 private def nrForkGood (q : ℕ) {width Q : ℕ}
     (r : Option (Fin Q × ((Option ℕ × NRTypedOutcome width) × List (List Bool)) ×
       ((Option ℕ × NRTypedOutcome width) × List (List Bool)))) : Bool :=
   r.any fun (_, a, b) => a.1.2.case1 == false &&
     decide ((ofBits a.1.2.rWord : ZMod q) ≠ ofBits b.1.2.rWord)
+
+private theorem nrWordROMScheme_verify_post_eq (d : F.Desc) {width : ℕ} (msgWidth : ℕ)
+    (u : F.Carrier d) (msg : List Bool) (rs : List Bool × List Bool)
+    (table : List (List Bool × BitString width)) (log : List (List Bool)) :
+    ((interpret (oracle (BitString width))
+        ((F.nrWordROMScheme d width msgWidth).verify u msg rs)).run table).bind
+        (fun verified =>
+          PMF.pure (verified.1 && !(@List.contains (List Bool) instBEqOfDecidableEq log msg))) =
+      ((oracle (BitString width) (F.nrRecoverCommitBits (d, F.encode d u, rs.1, rs.2))).run
+        table).map fun c =>
+        F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
+          F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c.1) && !log.contains msg := by
+  simp only [nrWordROMScheme, List.contains_beq_congr instBEqOfDecidableEq List.instBEq]
+  split_ifs with hsc
+  · simp only [hsc, Bool.true_and, interpret_map, interpret_query, StateT.run_map, pmf_norm,
+      Function.comp_def, ← PMF.bind_pure_comp]
+  · simp only [Bool.eq_false_iff.mpr hsc, Bool.false_and, interpret_pure, StateT.run_pure,
+      PMF.monad_pure_eq_pure, pmf_norm]
+    exact (PMF.map_const _ false).symm
 
 private theorem eufCmaGame_nrWordROMScheme_to_nrStageFirst (n : ℕ) (d : F.Desc)
     {width msgWidth Qs Qro : ℕ} (fallback : BitString width × List Bool)
@@ -866,8 +893,7 @@ private theorem eufCmaGame_nrWordROMScheme_to_nrStageFirst (n : ℕ) (d : F.Desc
       peel_binds x
       rw [nrHandler_eq_lazyHandler F d width msgWidth x]
       peel_binds coins
-      simp only [nrWordROMScheme, interpret_map, interpret_query, StateT.run_map, pmf_norm,
-        ← PMF.bind_pure_comp, List.contains_beq_congr instBEqOfDecidableEq List.instBEq]
+      simp only [nrWordROMScheme_verify_post_eq]
       refine CloseTo.bind_left ?_ _
       rw [← nrOverwrite_eq_nrSimOnline_uniform]
       simp only [nrLazyHandler, nrOverwriteHandler, ENNReal.coe_mul, ENNReal.coe_natCast,
@@ -967,7 +993,7 @@ private theorem discreteLogGame_nrForkingAdversary_eq {k : ℕ} {Control : Type}
     (width msgWidth : ℕ → ℕ) (description : ℕ → F.Desc) (n : ℕ) :
     let d := description n
     let B := savedCoinBudget c e keyC keyD n
-    let A := F.schnorrDecodedForger d
+    let A := F.nrDecodedForger d
       (savedCoinForger machine (encBitString (width n)) c e keyC keyD n)
     F.discreteLogGame (fun n => PMF.pure (description n))
       (F.nrForkingAdversary machine c e keyC keyD width msgWidth) n =
@@ -976,7 +1002,7 @@ private theorem discreteLogGame_nrForkingAdversary_eq {k : ℕ} {Control : Type}
   let fallback : BitString (width n) × List Bool := (Classical.arbitrary _, [])
   let default : BitString (width n) := Classical.arbitrary _
   dsimp only [nrTwoPassExtractGame]
-  simp only [discreteLogGame, nrForkingAdversary, nrStageFirst, A, B, schnorrDecodedForger,
+  simp only [discreteLogGame, nrForkingAdversary, nrStageFirst, A, B, nrDecodedForger,
     savedCoinForger, ProbComp.eval_replicate_iid, BitString.eval_sampleList,
     eval_nrSimulatedSample_eq, BitString.uniformList, PMF.iid_map,
     Probability.PMF.iid_uniformOfFintype, pmf_norm]
@@ -988,7 +1014,7 @@ private theorem discreteLogGame_nrForkingAdversary_eq {k : ℕ} {Control : Type}
   have hev1 := hev answers default fallback
   have hev2 := hev (Probability.Forking.splice (r₁.1.getD 0) answers answers') default fallback
   have hspl := nrTake_append_drop_splice r₁ answers answers'
-  simp only [r₁, A, schnorrDecodedForger, savedCoinForger, BitString.uniformList, List.map_ofFn,
+  simp only [r₁, A, nrDecodedForger, savedCoinForger, BitString.uniformList, List.map_ofFn,
     Function.comp_def] at hev1 hev2 hspl ⊢
   rw [hev1, PMF.pure_bind, hspl, hev2, PMF.pure_bind]
   rfl
@@ -1141,7 +1167,8 @@ description length, together with polynomial-time computable challenge width `wi
 width `msgWidth` satisfying `2 ^ width n ≤ F.order (description n)` and negligible redundancy
 ratio `2 ^ msgWidth n / 2 ^ width n`. Under `F.DiscreteLog`, every uniform oracle-PPT word forger
 wins `ROMSignature.wordEufCmaGame` with negligible probability. -/
-theorem DiscreteLog.eufCma_nrNativeROMScheme {description : ℕ → F.Desc}
+theorem DiscreteLog.eufCma_nrNativeROMScheme (cm : CanonicalElemMembership F)
+    {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length)
     {width msgWidth : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary)
@@ -1149,10 +1176,10 @@ theorem DiscreteLog.eufCma_nrNativeROMScheme {description : ℕ → F.Desc}
     (hwq : ∀ n, 2 ^ width n ≤ F.order (description n))
     (hredundancy : Negligible fun n => (2 ^ msgWidth n : ℝ≥0) / 2 ^ width n) :
     ROMSignature.EUFCMA (fun n => encBitString (width n))
-      (fun n => F.nrNativeROMScheme n (description n) (width n) (msgWidth n)) := by
+      (fun n => F.nrNativeROMScheme cm n (description n) (width n) (msgWidth n)) := by
   refine ROMSignature.EUFCMA.of_negligible fun program hprogram => ?_
   obtain ⟨k, Control, _, machine, c, e, keyC, keyD, -, hgame⟩ :=
-    F.exists_closeTo_wordEufCmaGame_nrNativeROMScheme description hdescription width msgWidth
+    F.exists_closeTo_wordEufCmaGame_nrNativeROMScheme cm description hdescription width msgWidth
       hprogram
   let B := savedCoinBudget c e keyC keyD
   let adv := F.discreteLogGame (fun n => PMF.pure (description n))
@@ -1160,7 +1187,7 @@ theorem DiscreteLog.eufCma_nrNativeROMScheme {description : ℕ → F.Desc}
   have hbreak := hDL _ (F.isPPTOn_nrForkingAdversary machine c e keyC keyD hwidth hmsgWidth)
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
   have hle : ∀ n, ((ROMSignature.wordEufCmaGame (encBitString (width n))
-      (F.nrNativeROMScheme n (description n) (width n) (msgWidth n))
+      (F.nrNativeROMScheme cm n (description n) (width n) (msgWidth n))
       (program n)).succProbability : ℝ) ≤
       B n * (B n + B n) * ((2 ^ msgWidth n : ℝ≥0) / 2 ^ width n : ℝ) + B n * (1 / 2 ^ n : ℝ) +
         (B n + 1) * ((2 ^ msgWidth n : ℝ≥0) / 2 ^ width n : ℝ) +
@@ -1171,9 +1198,9 @@ theorem DiscreteLog.eufCma_nrNativeROMScheme {description : ℕ → F.Desc}
     have hworld := Game.coe_succProbability_le_add_of_advantage_le
       (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
     have hmain := eufCmaGame_nrWordROMScheme_le_nrTwoPassExtractGame F n (description n) (width n)
-      (msgWidth n) (B n) (hwq n) (F.schnorrDecodedForger (description n)
+      (msgWidth n) (B n) (hwq n) (F.nrDecodedForger (description n)
         (savedCoinForger machine (encBitString (width n)) c e keyC keyD n))
-      (F.callBounded_schnorrDecodedForger (description n) hcall)
+      (F.callBounded_nrDecodedForger (description n) hcall)
     rw [show ((F.nrTwoPassExtractGame n (description n) (width n) (msgWidth n)
           (B n) _) true).toReal = (adv n).succProbability by
       simp only [adv, B, Game.succProbability, discreteLogGame_nrForkingAdversary_eq,

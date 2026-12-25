@@ -76,8 +76,8 @@ private def sampleSig1C : WordLSAGSig :=
 private theorem d23_canonical_checks_decide :
     schnorrDecodableGroups.isElem (d23, Nat.bits 2) = true ∧
     schnorrDecodableGroups.isElem (d23, Nat.bits 25) = false ∧
-    schnorrDecodableGroups.lsagIsScalarWord d23 (Nat.bits 10) = true ∧
-    schnorrDecodableGroups.lsagIsScalarWord d23 (Nat.bits 11) = false ∧
+    schnorrDecodableGroups.toPrimeOrderGroupFamily.isScalarWord d23 (Nat.bits 10) = true ∧
+    schnorrDecodableGroups.toPrimeOrderGroupFamily.isScalarWord d23 (Nat.bits 11) = false ∧
     schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 ring23 1 = true ∧
     schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 ring23 3 = false ∧
     schnorrDecodableGroups.lsagSignPrecheck d23 tagBase23 [] 0 = false ∧

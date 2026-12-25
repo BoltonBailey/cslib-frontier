@@ -8,6 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Encodings
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
 # Canonical encoding membership predicates for prime-order group families
@@ -20,17 +24,27 @@ Any `DecodablePrimeOrderGroupFamily` (`CslibFrontier.Crypto.Computational.Discre
 induces a `CanonicalElemMembership` via `(F.decode d w).isSome`
 (`DecodablePrimeOrderGroupFamily.toCanonicalElemMembership`).
 
+For scalar words, `PrimeOrderGroupFamily.isScalarWord d w` tests membership in
+`Set.range (F.encScalar d)` by checking `(ofBits w % F.order d).bits == w`.
+
 ## Main definitions
 
 * `Cslib.Crypto.CanonicalElemMembership`: polynomial-time canonical encoding membership predicate
   for a `PrimeOrderGroupFamily`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.toCanonicalElemMembership`: canonical membership
   witness induced by a `DecodablePrimeOrderGroupFamily`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isScalarWord`: polynomial-time canonical reduced scalar word
+  membership predicate.
 
 ## Main results
 
 * `Cslib.Crypto.CanonicalElemMembership.computableInPolyTime_isElem_app`: `fun_prop` certificate
   for applying `isElem` to polynomial-time group parameters and candidate words.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isScalarWord_eq_true_iff`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isScalarWord_eq_true_iff_ofBits`: exact characterizations of
+  canonical reduced scalar words via `F.encScalar d` and `ofBits`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_isScalarWord`: `fun_prop` certificate
+  for `isScalarWord`.
 -/
 
 @[expose] public section
@@ -81,5 +95,97 @@ def DecodablePrimeOrderGroupFamily.toCanonicalElemMembership
     rw [F.isElem_eq_true_iff, Set.mem_range]
     exact ⟨fun ⟨x, hx⟩ => ⟨x, hx.symm⟩, fun ⟨x, hx⟩ => ⟨x, hx.symm⟩⟩
   computableInPolyTime_isElem := F.computableInPolyTime_isElem
+
+namespace PrimeOrderGroupFamily
+
+variable (F : PrimeOrderGroupFamily)
+
+/-- Canonical reduced scalar word check: `scalarWord` equals the canonical binary encoding
+`(ofBits scalarWord % F.order d).bits`, equivalently `ofBits scalarWord < F.order d` and
+`(ofBits scalarWord).bits = scalarWord` (that is, `scalarWord ∈ Set.range (F.encScalar d)`). -/
+def isScalarWord (d : F.Desc) (scalarWord : List Bool) : Bool :=
+  (ofBits scalarWord % F.order d).bits == scalarWord
+
+/-- Canonical reduced scalar words are exactly the images of `F.encScalar d`. -/
+theorem isScalarWord_eq_true_iff (d : F.Desc) (w : List Bool) :
+    F.isScalarWord d w = true ↔ ∃ a : ZMod (F.order d), w = F.encScalar d a := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  simp only [isScalarWord, beq_iff_eq]
+  constructor
+  · intro h
+    refine ⟨(ofBits w : ZMod (F.order d)), ?_⟩
+    simpa only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast]
+      using h.symm
+  · rintro ⟨a, rfl⟩
+    simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
+      Nat.mod_eq_of_lt a.val_lt]
+
+/-- Every canonically encoded scalar `F.encScalar d a` passes `isScalarWord`. -/
+@[simp]
+theorem isScalarWord_encScalar (d : F.Desc) (a : ZMod (F.order d)) :
+    F.isScalarWord d (F.encScalar d a) = true :=
+  (F.isScalarWord_eq_true_iff d _).mpr ⟨a, rfl⟩
+
+/-- The empty word `[]` (`0`) is a canonical scalar word. -/
+@[simp]
+theorem isScalarWord_nil (d : F.Desc) : F.isScalarWord d [] = true := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  simpa only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_zero,
+    show (0 : ℕ).bits = [] from rfl] using F.isScalarWord_encScalar d 0
+
+/-- A trailing-zero word `[false]` is never a canonical scalar word. -/
+@[simp]
+theorem isScalarWord_false_singleton (d : F.Desc) :
+    F.isScalarWord d [false] = false := by
+  simp [isScalarWord, ofBits]
+
+/-- Canonical scalar words are precisely those decoding strictly below `F.order d` with canonical
+`Nat.bits` digits. -/
+theorem isScalarWord_eq_true_iff_ofBits (d : F.Desc) (w : List Bool) :
+    F.isScalarWord d w = true ↔ ofBits w < F.order d ∧ (ofBits w).bits = w := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  constructor
+  · intro h
+    obtain ⟨a, rfl⟩ := (F.isScalarWord_eq_true_iff d w).mp h
+    simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, a.val_lt,
+      and_self]
+  · rintro ⟨hlt, hbits⟩
+    simp only [isScalarWord, Nat.mod_eq_of_lt hlt, hbits, beq_self_eq_true]
+
+/-- Appending a trailing `false` bit always fails `isScalarWord`. -/
+theorem isScalarWord_append_false (d : F.Desc) (w : List Bool) :
+    F.isScalarWord d (w ++ [false]) = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  obtain ⟨_, hbits⟩ := (F.isScalarWord_eq_true_iff_ofBits d _).mp h
+  have hof : ofBits (w ++ [false]) = ofBits w := by simp [ofBits]
+  have hlen : (ofBits (w ++ [false])).bits.length ≤ w.length := by
+    rw [hof, Nat.size_eq_bits_len]
+    exact Nat.size_le.mpr (ofBits_lt_two_pow w)
+  have heq := congrArg List.length hbits
+  simp only [List.length_append, List.length_singleton] at heq
+  omega
+
+/-- Any scalar word decoding to at least `F.order d` fails `isScalarWord`. -/
+theorem isScalarWord_of_le_ofBits (d : F.Desc) {w : List Bool} (hge : F.order d ≤ ofBits w) :
+    F.isScalarWord d w = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  exact Nat.not_lt.mpr hge ((F.isScalarWord_eq_true_iff_ofBits d w).mp h).1
+
+variable {F} in
+/-- `isScalarWord` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_isScalarWord {α : Type} {encIn : α ↪ List Bool}
+    {d : α → F.Desc} {w : α → List Bool}
+    (hd : ComputableInPolyTime d encIn F.encDesc)
+    (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime (fun a => F.isScalarWord (d a) (w a)) encIn encBool := by
+  have hmod : ComputableInPolyTime (fun a => (ofBits (w a) % F.order (d a)).bits) encIn encBits :=
+    (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.bitsToNat.comp hw)
+      (F.computableInPolyTime_order.comp hd)).encoding_comp
+  exact (hmod.decide_eq' hw).of_enc_eq fun a => by simp [isScalarWord, beq_eq_decide]
+
+end PrimeOrderGroupFamily
 
 end Cslib.Crypto

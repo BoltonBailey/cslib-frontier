@@ -185,7 +185,7 @@ intermediate step toward Liu–Wei–Wong, ACISP 2004, `#5293`, `#640`). -/
 @[expose] def lsagValidCorruptPairs (d : F.Desc)
     (corruptKeys : List (List Bool × List Bool)) : Bool :=
   corruptKeys.all fun (pk, skWord) =>
-    F.lsagIsScalarWord d skWord &&
+    F.toPrimeOrderGroupFamily.isScalarWord d skWord &&
       (pk == F.smul (d, ofBits skWord, F.encode d (F.generator d)))
 
 /-- Linkability acceptance check: valid corruptions, all signatures verify with rings drawn from

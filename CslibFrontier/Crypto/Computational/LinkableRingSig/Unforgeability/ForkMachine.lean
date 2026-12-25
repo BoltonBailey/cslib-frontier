@@ -161,15 +161,6 @@ namespace DecodablePrimeOrderGroupFamily
 
 /-! ### Compositional `@[scoped fun_prop]` bridges for `Scheme.lean` primitives -/
 
-/-- Compositional polynomial-time bridge for `lsagIsScalarWord`. -/
-@[scoped fun_prop]
-theorem computableInPolyTime_lsagIsScalarWord_comp {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {w : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun x => F.lsagIsScalarWord (d x) (w x)) enc encBool := by
-  have h := F.computableInPolyTime_lsagIsScalarWord.comp (hd.prod hw)
-  exact h
-
 /-- Compositional polynomial-time bridge for `lsagStepCommitWord`. -/
 @[scoped fun_prop]
 theorem computableInPolyTime_lsagStepCommitWord_comp {F : DecodablePrimeOrderGroupFamily}

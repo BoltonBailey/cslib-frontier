@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.LinkableRingSig
+public import CslibFrontier.Crypto.Computational.DiscreteLog.CanonicalMembership
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
@@ -59,7 +60,7 @@ bridging directly to the algebraic cyclic challenge chain and linking predicates
 ## Main results
 
 * `isPPTOn_lsagTagBaseGen`, `isPPTOn_lsagKeysGen`, `computableInPolyTime_lsagKeyImage`,
-  `computableInPolyTime_lsagLinkWord`, `computableInPolyTime_lsagIsScalarWord`,
+  `computableInPolyTime_lsagLinkWord`,
   `computableInPolyTime_lsagStepCommitWord`, `computableInPolyTime_lsagHashPointWord`,
   `computableInPolyTime_lsagVerifyFormat`, `isOraclePPTOn_lsagVerifyWord`,
   `computableInPolyTime_lsagSignPrecheck`, `isOraclePPTOn_lsagSignWord`: strict PPT and
@@ -308,11 +309,6 @@ variable (F : DecodablePrimeOrderGroupFamily)
 @[expose] def lsagLinkWord (σ₁ σ₂ : WordLSAGSig) : Bool :=
   σ₁.keyImage == σ₂.keyImage
 
-/-- Canonical reduced scalar word check: `w` equals the canonical binary encoding of
-`ofBits w % F.order d`. -/
-@[expose] def lsagIsScalarWord (d : F.Desc) (w : List Bool) : Bool :=
-  (ofBits w % F.order d).bits == w
-
 /-- Deterministic challenge-step group commitments `(s • g + c • pk, s • h + c • I)`. -/
 @[expose] def lsagStepCommitWord (d : F.Desc) (hWord keyImage pkWord sWord cWord : List Bool) :
     List Bool × List Bool :=
@@ -335,7 +331,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
     F.isElem (d, sig.keyImage) &&
     (sig.c0.length == m) &&
     ring.all (fun pk => F.isElem (d, pk)) &&
-    sig.resp.all (fun s => F.lsagIsScalarWord d s)
+    sig.resp.all (fun s => F.toPrimeOrderGroupFamily.isScalarWord d s)
 
 /-- Single step of the cyclic verification loop. -/
 @[expose] noncomputable def lsagVerifyStep (d : F.Desc) (m : ℕ) (hWord : List Bool)
@@ -452,18 +448,6 @@ theorem computableInPolyTime_lsagLinkWord :
   unfold lsagLinkWord
   fun_prop
 
-/-- `lsagIsScalarWord` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_lsagIsScalarWord :
-    ComputableInPolyTime (fun x : F.Desc × List Bool => F.lsagIsScalarWord x.1 x.2)
-      (encProd F.encDesc encBits) encBool := by
-  unfold lsagIsScalarWord
-  have hmod : ComputableInPolyTime (fun x : F.Desc × List Bool => ofBits x.2 % F.order x.1)
-      (encProd F.encDesc encBits) encNat :=
-    ComputableInPolyTime.binary_mod' (by fun_prop)
-      (F.computableInPolyTime_order.comp (by fun_prop))
-  fun_prop
-
 /-- `lsagStepCommitWord` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_lsagStepCommitWord :
@@ -497,7 +481,8 @@ theorem computableInPolyTime_lsagVerifyFormat :
       (encWordLSAGVerifyInput F) encBool :=
     ComputableInPolyTime.allWithInput (by fun_prop) (by fun_prop)
   have h2 : ComputableInPolyTime
-      (fun x : WordLSAGVerifyInput F => x.sig.resp.all (fun s => F.lsagIsScalarWord x.desc s))
+      (fun x : WordLSAGVerifyInput F =>
+        x.sig.resp.all (fun s => F.toPrimeOrderGroupFamily.isScalarWord x.desc s))
       (encWordLSAGVerifyInput F) encBool :=
     ComputableInPolyTime.allWithInput (by fun_prop) (by fun_prop)
   fun_prop
@@ -784,21 +769,6 @@ theorem lsagKeyImage_encode (d : F.Desc) (h : F.Carrier d) (sk : ZMod (F.order d
   simp only [lsagKeyImage, PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk,
     encNat_apply, ofBits_bits, F.smul_encode, ZMod.natCast_zmod_val]
 
-/-- `lsagIsScalarWord d w = true` iff `w` encodes `encScalar d s` for some scalar `s`. -/
-theorem lsagIsScalarWord_eq_true_iff (d : F.Desc) (w : List Bool) :
-    F.lsagIsScalarWord d w = true ↔
-      ∃ s : ZMod (F.order d), w = F.toPrimeOrderGroupFamily.encScalar d s := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  constructor
-  · intro hw
-    simp only [lsagIsScalarWord, beq_iff_eq] at hw
-    refine ⟨(ofBits w : ZMod (F.order d)), ?_⟩
-    simpa only [PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, encNat_apply,
-      ZMod.val_natCast] using hw.symm
-  · rintro ⟨s, rfl⟩
-    simp only [lsagIsScalarWord, beq_iff_eq, PrimeOrderGroupFamily.encScalar,
-      Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, Nat.mod_eq_of_lt s.val_lt]
-
 /-- Encode a typed `LinkableRingSig.Signature` whose `c0` is an `m`-bit string into a word-level
 `WordLSAGSig`. -/
 @[expose] def encodeWordLSAGSig (d : F.Desc) {k m : ℕ}
@@ -906,7 +876,7 @@ theorem runWith_lsagVerifyWord_det {d : F.Desc} {k m : ℕ} [NeZero k] (hm : 2 ^
       (F.encodeWordLSAGSig d I c0 s) = true := by
     suffices ∀ i : Fin k, ∃ s_1, (s i).val.bits = (F.encScalar d) s_1 by
       simpa [lsagVerifyFormat, encodeWordLSAGSig, F.isElem_encode, NeZero.ne k,
-        F.lsagIsScalarWord_eq_true_iff]
+        F.toPrimeOrderGroupFamily.isScalarWord_eq_true_iff]
     exact fun i => ⟨s i, rfl⟩
   rw [lsagVerifyWord, ite_eq_left hfmt, ProbOracleComp.runWith_map]
   obtain ⟨⟨⟨idx, cW⟩, st'⟩, hrun, hst', _, cb, hcbW, hcbZ⟩ :=
@@ -1340,7 +1310,7 @@ theorem lsagVerifyWord_lsagSignWord_det {n : ℕ} {d : F.Desc} {k m : ℕ}
       true := by
     suffices ∀ i : Fin k, ∃ s_1, (sResp i).val.bits = (F.encScalar d) s_1 by
       simpa [sig, lsagVerifyFormat, encodeWordLSAGSig, F.isElem_encode, NeZero.ne k,
-        F.lsagIsScalarWord_eq_true_iff]
+        F.toPrimeOrderGroupFamily.isScalarWord_eq_true_iff]
     exact fun i => ⟨sResp i, rfl⟩
   rw [lsagVerifyWord, ite_eq_left hfmt, ProbOracleComp.runWith_map, List.length_ofFn,
     lsagVerifyLoop_bitWalk F h ring sk u π hsk msg sOthers H hashWord hHash st' k le_rfl,

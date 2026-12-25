@@ -796,7 +796,8 @@ private theorem lsagSmallOrderForge_run_accept {M n m : ℕ} {d : F.Desc} (hd : 
     dsimp only [I, skWord, pk₀]
     rw [hI, F.isElem_encode]
   have hfmt : F.lsagVerifyFormat d m (F.encode d h) [pk₀] ⟨I, List.ofFn c, [s₀]⟩ = true := by
-    have hsc : F.lsagIsScalarWord d s₀ = true := by simp [s₀, lsagIsScalarWord]
+    have hsc : F.toPrimeOrderGroupFamily.isScalarWord d s₀ = true := by
+      simp [s₀, PrimeOrderGroupFamily.isScalarWord]
     simp [lsagVerifyFormat, pk₀, F.isElem_encode, hIelem, hsc]
   have hpt : lsagHashPointWord [pk₀] I []
       (F.lsagStepCommitWord d (F.encode d h) I pk₀ s₀ (List.ofFn c)).1
@@ -999,8 +1000,8 @@ private theorem lsagZeroQueryChallenge_verify_prob {m : ℕ} {d : F.Desc}
       (F.lsagVerifyWord d m hWord [pk₀] []
         ⟨pk₀, List.replicate m false, [[]]⟩) []).map Prod.fst) true =
       ((2 ^ m : ℕ) : ℝ≥0∞)⁻¹ := by
-  have hsc : F.lsagIsScalarWord d [] = true := by
-    simp [lsagIsScalarWord, ofBits]
+  have hsc : F.toPrimeOrderGroupFamily.isScalarWord d [] = true :=
+    F.toPrimeOrderGroupFamily.isScalarWord_nil d
   have hfmt : F.lsagVerifyFormat d m hWord [pk₀] ⟨pk₀, List.replicate m false, [[]]⟩ = true := by
     simp [lsagVerifyFormat, hh, hpk, hsc]
   have heq : ∀ c : BitString m,

@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.NybergRueppelSig.Concrete
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -49,6 +49,15 @@ open scoped NNReal
 
 private def d23 : schnorrGroups.Desc :=
   ⟨23, 11, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+
+private def schnorrCM : CanonicalElemMembership schnorrGroups :=
+  schnorrDecodableGroups.toCanonicalElemMembership
+
+private def primeFieldsCM : CanonicalElemMembership primeFields where
+  isElem d w := primeFields.isScalarWord d w
+  isElem_iff d w := primeFields.isScalarWord_eq_true_iff d w
+  computableInPolyTime_isElem :=
+    primeFields.computableInPolyTime_isScalarWord (by fun_prop) (by fun_prop)
 
 example : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
 
@@ -100,6 +109,92 @@ example :
 example :
     schnorrGroups.nrRecoverMsg (d23, 2, Nat.bits 1, Nat.bits 6) = none := by
   decide
+
+-- Subgroup-membership, reduced-exponent, and canonical-signature regression witnesses on `d23`.
+-- Order-2 twist `pk = 22 = p - 1` (`isElem = false`), zero residue `pk = []` (`isElem = false`),
+-- parity-lifted `r' = 6 + 11 = 17` reduced in `nrRecoverCommitBits`, shifted `r + q` / `s + q`,
+-- trailing-`false` padded scalars, and malformed pair framing `[]` are all rejected.
+example (msg sig : List Bool) :
+    schnorrCM.isElem d23 (Nat.bits 8) = true ∧
+      schnorrCM.isElem d23 (Nat.bits 22) = false ∧
+      schnorrCM.isElem d23 [] = false ∧
+      schnorrGroups.nrRecoverCommitBits (d23, Nat.bits 22, Nat.bits 17, Nat.bits 9) =
+        schnorrGroups.nrRecoverCommitBits (d23, Nat.bits 22, Nat.bits 6, Nat.bits 9) ∧
+      schnorrGroups.nrROMRecover schnorrCM d23 3 2 (Nat.bits 22) sig = pure none ∧
+      schnorrGroups.nrROMVerify schnorrCM d23 3 2 (Nat.bits 22) msg sig = pure false ∧
+      schnorrGroups.nrROMRecover schnorrCM d23 3 2 [] sig = pure none ∧
+      schnorrGroups.nrROMVerify schnorrCM d23 3 2 [] msg sig = pure false := by
+  have h8 : schnorrCM.isElem d23 (Nat.bits 8) = true := by
+    simp only [schnorrCM, DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+      schnorrDecodableGroups_isElem]
+    decide
+  have h22 : schnorrCM.isElem d23 (Nat.bits 22) = false := by
+    simp only [schnorrCM, DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+      schnorrDecodableGroups_isElem]
+    decide
+  have h0 : schnorrCM.isElem d23 [] = false := by
+    simp only [schnorrCM, DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+      schnorrDecodableGroups_isElem]
+    decide
+  exact ⟨h8, h22, h0, by decide,
+    schnorrGroups.nrROMRecover_of_isElem_eq_false schnorrCM d23 3 2 h22 sig,
+    schnorrGroups.nrROMVerify_of_isElem_eq_false schnorrCM d23 3 2 h22 msg sig,
+    schnorrGroups.nrROMRecover_of_isElem_eq_false schnorrCM d23 3 2 h0 sig,
+    schnorrGroups.nrROMVerify_of_isElem_eq_false schnorrCM d23 3 2 h0 msg sig⟩
+
+-- Positive end-to-end witness: on canonical `pk = Nat.bits 8` and canonical signature `(6, 9)`,
+-- `nrROMRecover` recovers `some [true, false]` and `nrROMVerify` accepts with probability `1`
+-- under a stateless oracle replying `[true, false, true]` (`5`) at commitment `Nat.bits 9`.
+example :
+    let validSig := encProd encBits encBits (Nat.bits 6, Nat.bits 9)
+    let reply : Unit × List Bool → StateT Unit PMF (List Bool) :=
+      fun _ st => PMF.pure ([true, false, true], st)
+    ProbOracleComp.runWith reply
+        (schnorrGroups.nrROMRecover schnorrCM d23 3 2 (Nat.bits 8) validSig) () =
+      PMF.pure (some [true, false], ()) ∧
+    ProbOracleComp.runWith reply
+        (schnorrGroups.nrROMVerify schnorrCM d23 3 2 (Nat.bits 8) [true, false] validSig) () =
+      PMF.pure (true, ()) := by
+  have h8 : schnorrCM.isElem d23 (Nat.bits 8) = true := by
+    simp only [schnorrCM, DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+      schnorrDecodableGroups_isElem]
+    decide
+  have hvalid : schnorrGroups.nrIsValidSigWord d23
+      (encProd encBits encBits (Nat.bits 6, Nat.bits 9)) = true := by decide
+  have hdec : (Decoder.bits.pair Decoder.bits).decode
+      (encProd encBits encBits (Nat.bits 6, Nat.bits 9)) = (Nat.bits 6, Nat.bits 9) := by decide
+  have hrec : schnorrGroups.nrRecoverMsg (d23, 2, Nat.bits 6, [true, false, true]) =
+      some [true, false] := by decide
+  refine ⟨?_, ?_⟩
+  · simp only [PrimeOrderGroupFamily.nrROMRecover, h8, hvalid, Bool.and_self, ↓reduceIte, hdec,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq, List.take, hrec]
+  · simp only [PrimeOrderGroupFamily.nrROMVerify, PrimeOrderGroupFamily.nrROMRecover, h8, hvalid,
+      Bool.and_self, ↓reduceIte, hdec, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind,
+      Prod.map, id_eq, List.take, hrec, beq_self_eq_true]
+
+example (msg : List Bool) :
+    let validSig := encProd encBits encBits (Nat.bits 6, Nat.bits 9)
+    let shiftR := encProd encBits encBits (Nat.bits 17, Nat.bits 9)
+    let shiftS := encProd encBits encBits (Nat.bits 6, Nat.bits 20)
+    let padR := encProd encBits encBits (Nat.bits 6 ++ [false], Nat.bits 9)
+    let padS := encProd encBits encBits (Nat.bits 6, Nat.bits 9 ++ [false])
+    schnorrGroups.nrIsValidSigWord d23 validSig = true ∧
+      shiftR ≠ validSig ∧ padR ≠ validSig ∧
+      schnorrGroups.nrRecoverMsg (d23, 2, Nat.bits 17, [true, false, true]) = none ∧
+      schnorrGroups.nrRecoverMsg (d23, 2, Nat.bits 6 ++ [false], [true, false, true]) = none ∧
+      schnorrGroups.nrROMVerify schnorrCM d23 3 2 (Nat.bits 8) msg shiftR = pure false ∧
+      schnorrGroups.nrROMVerify schnorrCM d23 3 2 (Nat.bits 8) msg shiftS = pure false ∧
+      schnorrGroups.nrROMVerify schnorrCM d23 3 2 (Nat.bits 8) msg padR = pure false ∧
+      schnorrGroups.nrROMVerify schnorrCM d23 3 2 (Nat.bits 8) msg padS = pure false ∧
+      schnorrGroups.nrROMVerify schnorrCM d23 3 2 (Nat.bits 8) msg [] = pure false := by
+  refine ⟨by decide, by decide, by decide, by decide, by decide,
+    schnorrGroups.nrROMVerify_of_isValidSigWord_eq_false schnorrCM d23 3 2 _ msg (by decide),
+    schnorrGroups.nrROMVerify_of_isValidSigWord_eq_false schnorrCM d23 3 2 _ msg (by decide),
+    schnorrGroups.nrROMVerify_of_isValidSigWord_eq_false schnorrCM d23 3 2 _ msg (by decide),
+    schnorrGroups.nrROMVerify_of_isValidSigWord_eq_false schnorrCM d23 3 2 _ msg (by decide),
+    schnorrGroups.nrROMVerify_of_isValidSigWord_eq_false schnorrCM d23 3 2 _ msg (by decide)⟩
 
 -- Case 2 fork extraction: `(6 - 2)⁻¹ * (10 - 9) ≡ 4⁻¹ * 1 ≡ 3 (mod 11)`.
 private def answers₁ : List (List Bool) := [[true, false, true], [false]]
@@ -156,20 +251,22 @@ example (n : ℕ) (sk msg : List Bool) {Store : Type}
     ProbOracleComp.runWith
       (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
       (schnorrGroups.nrROMSign n d23 3 2 sk msg) state =
-      ((schnorrGroups.nrNativeROMScheme n d23 3 2).signCoins sk msg).bind fun k =>
-        OracleComp.runWith reply ((schnorrGroups.nrNativeROMScheme n d23 3 2).sign sk msg k)
+      ((schnorrGroups.nrNativeROMScheme schnorrCM n d23 3 2).signCoins sk msg).bind fun k =>
+        OracleComp.runWith reply
+          ((schnorrGroups.nrNativeROMScheme schnorrCM n d23 3 2).sign sk msg k)
           state :=
-  schnorrGroups.runWith_nrROMSign_encoded d23 2
+  schnorrGroups.runWith_nrROMSign_encoded schnorrCM d23 2
     (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d23)) n sk msg reply state
 
 example (n : ℕ) (pk msg sig : List Bool) {Store : Type}
     (reply : List Bool → StateT Store PMF (BitString 3)) (state : Store) :
     ProbOracleComp.runWith
       (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map List.ofFn id))
-      (schnorrGroups.nrROMVerify d23 3 2 pk msg sig) state =
-      OracleComp.runWith reply ((schnorrGroups.nrNativeROMScheme n d23 3 2).verify pk msg sig)
+      (schnorrGroups.nrROMVerify schnorrCM d23 3 2 pk msg sig) state =
+      OracleComp.runWith reply
+        ((schnorrGroups.nrNativeROMScheme schnorrCM n d23 3 2).verify pk msg sig)
         state :=
-  schnorrGroups.runWith_nrROMVerify_encoded d23 2
+  schnorrGroups.runWith_nrROMVerify_encoded schnorrCM d23 2
     (ProbComp.eval (schnorrGroups.schnorrSigKeyGen n d23))
     ((ProbComp.eval (schnorrGroups.sampleExp n d23)).map Nat.cast) pk msg sig reply state
 
@@ -206,10 +303,10 @@ private theorem eufCma_schnorrGroups_nr (description : ℕ → schnorrGroups.Des
     (hwq : ∀ n, 2 ^ (2 * n + 2) ≤ schnorrGroups.order (description n))
     (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n)) :
     ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
-      (fun n => schnorrGroups.nrNativeROMScheme n (description n) (2 * n + 2) n) := by
+      (fun n => schnorrGroups.nrNativeROMScheme schnorrCM n (description n) (2 * n + 2) n) := by
   have hwidth : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary := by fun_prop
   have hmsgWidth : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary := by fun_prop
-  exact hDL.eufCma_nrNativeROMScheme hdescription hwidth hmsgWidth hwq
+  exact hDL.eufCma_nrNativeROMScheme schnorrCM hdescription hwidth hmsgWidth hwq
     negligible_two_pow_div
 
 example (description : ℕ → schnorrGroups.Desc)
@@ -217,7 +314,8 @@ example (description : ℕ → schnorrGroups.Desc)
     (hwq : ∀ n, 2 ^ (2 * n + 2) ≤ schnorrGroups.order (description n))
     (hDL : schnorrGroups.DiscreteLog fun n => PMF.pure (description n)) :
     Negligible fun n => Game.succProbability (wordEufCmaGame (encBitString (2 * n + 2))
-      (schnorrGroups.nrNativeROMScheme n (description n) (2 * n + 2) n) (nativeForger n)) :=
+      (schnorrGroups.nrNativeROMScheme schnorrCM n (description n) (2 * n + 2) n)
+      (nativeForger n)) :=
   (eufCma_schnorrGroups_nr description hdescription hwq hDL).negligible nativeForger
     nativeForger_ppt
 
@@ -258,13 +356,13 @@ example :
     PrimeFieldGroups.not_discreteLog _⟩
 
 /-- Reduction over an abstract family, independent of the insecure additive fixture. -/
-example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+example (G : PrimeOrderGroupFamily) (cm : CanonicalElemMembership G) (desc : ℕ → G.Desc)
     (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
     (horder : ∀ n, 2 ^ (2 * n + 2) ≤ G.order (desc n))
     (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
-      (fun n => G.nrNativeROMScheme n (desc n) (2 * n + 2) n) :=
-  hDL.eufCma_nrNativeROMScheme hsize
+      (fun n => G.nrNativeROMScheme cm n (desc n) (2 * n + 2) n) :=
+  hDL.eufCma_nrNativeROMScheme cm hsize
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
     horder negligible_two_pow_div
@@ -278,7 +376,7 @@ example : nrConcreteError 2 10 12 4 (1 / 256) < 1 := by
   refine nrConcreteError_lt_one 2 10 12 4 (1 / 256) ?_ ?_ ?_ <;> norm_num
 
 -- Finite-control EUF-CMA transfer via `ControlProfile` bounds on an abstract family.
-example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+example (G : PrimeOrderGroupFamily) (cm : CanonicalElemMembership G) (desc : ℕ → G.Desc)
     (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
     (horder : ∀ n, 2 ^ (2 * n + 2) ≤ G.order (desc n))
     {ε_DL : ℕ → ControlTime.ControlProfile → ℝ≥0}
@@ -287,8 +385,8 @@ example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
     (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => ε_DL n b) :
     ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
-      (fun n => G.nrNativeROMScheme n (desc n) (2 * n + 2) n) :=
-  G.eufCma_nrNativeROMScheme_of_controlWithin hdlog hneg
+      (fun n => G.nrNativeROMScheme cm n (desc n) (2 * n + 2) n) :=
+  G.eufCma_nrNativeROMScheme_of_controlWithin cm hdlog hneg
     hsize
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
@@ -300,11 +398,11 @@ example (n : ℕ) (pk : List Bool) :
       IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
         (fun p : ℕ × List Bool => nrZeroQueryForger 2 p.2) ∧
       Game.succProbability (wordEufCmaGame (encBitString 3)
-        (schnorrGroups.nrNativeROMScheme n d23 3 2) (nrZeroQueryForger 2)) =
+        (schnorrGroups.nrNativeROMScheme schnorrCM n d23 3 2) (nrZeroQueryForger 2)) =
       (1 : ℝ≥0) / 8 := by
   refine ⟨isQueryBounded_nrZeroQueryForger 2 pk,
     isOraclePPTOn_nrZeroQueryForger (msgWidth := fun _ => 2) (ComputableInPolyTime.const 2), ?_⟩
-  rw [schnorrGroups.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger
+  rw [schnorrGroups.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroQueryForger schnorrCM
     n 3 2 d23 (by decide)]
   norm_num
 
@@ -314,10 +412,11 @@ example (n : ℕ) (pk : List Bool) :
       IsOraclePPTOn (encProd encUnary encBits) (encProd encBits encBits)
         (fun p : ℕ × List Bool => primeFields.nrZeroPointRecoveryForger 2 2 d5 p.2) ∧
       Game.succProbability (wordEufCmaGame (encBitString 2)
-        (primeFields.nrNativeROMScheme n d5 2 2) (primeFields.nrZeroPointRecoveryForger 2 2 d5)) =
+        (primeFields.nrNativeROMScheme primeFieldsCM n d5 2 2)
+        (primeFields.nrZeroPointRecoveryForger 2 2 d5)) =
         (3 : ℝ≥0) / 4 ∧
       (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 2)
-        (primeFields.nrNativeROMScheme n d5 2 2)
+        (primeFields.nrNativeROMScheme primeFieldsCM n d5 2 2)
         (primeFields.nrZeroPointRecoveryForger 2 2 d5)) := by
   refine ⟨primeFields.isQueryBounded_nrZeroPointRecoveryForger 2 2 d5 pk,
     primeFields.isOraclePPTOn_nrZeroPointRecoveryForger
@@ -325,17 +424,18 @@ example (n : ℕ) (pk : List Bool) :
       (ComputableInPolyTime.const d5) (ComputableInPolyTime.const 2)
       (ComputableInPolyTime.const 2), ?_, ?_⟩
   · rw [primeFields.succProbability_wordEufCmaGame_nrNativeROMScheme_nrZeroPointRecoveryForger
-      n 2 2 d5 (by decide) (by decide) (by decide)]
+      primeFieldsCM n 2 2 d5 (by decide) (by decide) (by decide)]
     norm_num [d5, primeFields]
   · exact primeFields.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
-      n 2 d5 (by decide) (by decide)
+      primeFieldsCM n 2 d5 (by decide) (by decide)
 
 -- Also holds when `F.order d5 < 2 ^ 3` (no `2 ^ width ≤ F.order d` required).
 example (n : ℕ) :
     (1 / 2 : ℝ≥0) ≤ Game.succProbability (wordEufCmaGame (encBitString 3)
-      (primeFields.nrNativeROMScheme n d5 3 3) (primeFields.nrZeroPointRecoveryForger 3 3 d5)) :=
+      (primeFields.nrNativeROMScheme primeFieldsCM n d5 3 3)
+      (primeFields.nrZeroPointRecoveryForger 3 3 d5)) :=
   primeFields.half_le_succProbability_wordEufCmaGame_nrNativeROMScheme_of_zeroRedundancy
-    n 3 d5 (by decide) (by decide)
+    primeFieldsCM n 3 d5 (by decide) (by decide)
 
 -- Concrete bounded-order discrete-logarithm lower bound on `d23` (`1 / 11`).
 example (n : ℕ) :

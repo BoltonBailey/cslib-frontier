@@ -418,11 +418,12 @@ theorem isPPTOn_nrForkRun {k : ℕ} {Control : Type} [Finite Control]
 @[expose] def nrForkFinish (d : F.Desc) (msgWidth : ℕ) (pk : List Bool)
     (answers : List (List Bool)) (out : (List Bool × List Bool) × NRForkState) : NRForkOut :=
   let ((msg, sig), state) := out
-  let rs := (Decoder.bits.pair Decoder.bits).decode sig
+  let rs := nrDecodeSigPair sig
+  let okSig := F.isScalarWord d rs.1 && F.isScalarWord d rs.2
   let point := F.nrRecoverCommitBits (d, pk, rs.1, rs.2)
   match state.table.find? (fun entry => entry.point == point) with
   | some entry =>
-    let won := F.nrSigVerifyBits (d, msgWidth, msg, rs.1, entry.challenge) &&
+    let won := okSig && F.nrSigVerifyBits (d, msgWidth, msg, rs.1, entry.challenge) &&
       !state.log.contains msg
     if entry.tag == 0 then
       ⟨0, entry.challenge, rs.1, rs.2, won,
@@ -434,7 +435,8 @@ theorem isPPTOn_nrForkRun {k : ℕ} {Control : Type} [Finite Control]
   | none =>
     let challenge := answers.getD state.count []
     let tag := state.count + 1
-    let won := F.nrSigVerifyBits (d, msgWidth, msg, rs.1, challenge) && !state.log.contains msg
+    let won := okSig && F.nrSigVerifyBits (d, msgWidth, msg, rs.1, challenge) &&
+      !state.log.contains msg
     let idx := if won && tag ≤ answers.length then tag else 0
     ⟨idx, challenge, rs.1, rs.2, false, [], []⟩
 
@@ -549,10 +551,11 @@ programmed signing entry. -/
     (cand : (List Bool × (List Bool × List Bool)) × NRTypedState width) :
     OracleComp (fun _ : List Bool => BitString width) (Option ℕ × NRTypedOutcome width) :=
   let ((msg, rs), st) := cand
+  let okSig := F.isScalarWord d rs.1 && F.isScalarWord d rs.2
   let point := F.nrRecoverCommitBits (d, pk, rs.1, rs.2)
   match st.table.find? (fun entry => entry.point == point) with
   | some entry =>
-    let won := F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn entry.challenge) &&
+    let won := okSig && F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn entry.challenge) &&
       !st.log.contains msg
     match entry.pos with
     | none => pure (none, ⟨won, msg, rs.1, rs.2, entry.challenge, won,
@@ -561,7 +564,7 @@ programmed signing entry. -/
         ⟨won, msg, rs.1, rs.2, entry.challenge, false, [], []⟩)
   | none =>
     (fun c =>
-      let won := F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) &&
+      let won := okSig && F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) &&
         !st.log.contains msg
       (if won then some st.count else none, ⟨won, msg, rs.1, rs.2, c, false, [], []⟩)) <$>
       OracleComp.query point
@@ -708,7 +711,7 @@ private theorem nrForkFinish_nativeState (d : F.Desc) (msgWidth : ℕ) {width : 
     (hcount : st.count = queries.length) (hlt : st.count < answers.length) :
     let fin := OracleComp.runWithAnswers default
       (F.nrForkFinishTyped d msgWidth (F.encode d y)
-        ((msg, (Decoder.bits.pair Decoder.bits).decode sig), st))
+        ((msg, nrDecodeSigPair sig), st))
       (answers.drop queries.length)
     F.nrForkFinish d msgWidth (F.encode d y) (answers.map List.ofFn)
         ((msg, sig), nrNativeState st used) =
@@ -720,7 +723,7 @@ private theorem nrForkFinish_nativeState (d : F.Desc) (msgWidth : ℕ) {width : 
     have h := forkIndexCode_validIndex q count j won
     cases hvi : OracleComp.validIndex q count (if won = true then some j else none) <;>
       simpa only [hvi, forkIndexCode, Option.elim_none, Option.elim_some] using h
-  generalize hrs : (Decoder.bits.pair Decoder.bits).decode sig = rs
+  generalize hrs : nrDecodeSigPair sig = rs
   have hfind := nrFind?_nativeTable st.table (F.nrRecoverCommitBits (d, F.encode d y, rs.1, rs.2))
   simp only [nrForkFinish, hrs, nrNativeState]
   cases hlookup : st.table.find? (fun entry =>
@@ -758,7 +761,7 @@ theorem eval_nrForkPass_of_raw (d : F.Desc) (msgWidth : ℕ) {width Q : ℕ}
     (hR : rawProg.IsQueryBounded Q)
     (hforge : ∀ st,
       (interpret (F.nrForkHandler d msgWidth (F.encode d y) fallback) (A.forge y coins)).run st =
-        Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id <$>
+        Prod.map (Prod.map id nrDecodeSigPair) id <$>
           (interpret (nrTypedRawStep F d msgWidth (F.encode d y) fallback) rawProg).run st) :
     ProbComp.eval (F.nrForkFinish d msgWidth (F.encode d y) ((List.ofFn answers).map List.ofFn) <$>
         (OracleComp.interpret
@@ -774,7 +777,7 @@ theorem eval_nrForkPass_of_raw (d : F.Desc) (msgWidth : ℕ) {width Q : ℕ}
       ((interpret (F.nrForkHandler d msgWidth (F.encode d y) fallback) (A.forge y coins)).run
         ⟨[], [], 0, trs⟩)
       (F.nrForkFinishTyped d msgWidth (F.encode d y))
-      (Prod.map id (Decoder.bits.pair Decoder.bits).decode)
+      (Prod.map id nrDecodeSigPair)
       (F.nrForkStep d msgWidth (F.encode d y)
         ⟨trs.map nrTypedSampleWords, (List.ofFn answers).map List.ofFn⟩)
       (nrTypedRawStep F d msgWidth (F.encode d y) fallback)
@@ -803,7 +806,7 @@ theorem eval_nrForkPass {width k : ℕ} {Control : Type}
       PMF.pure (nrForkRunWords (OracleComp.forkingAlgorithm default
         (savedCoinBudget c e keyC keyD n + 1)
         (F.nrForkProgram d msgWidth fallback
-          (F.schnorrDecodedForger d
+          (F.nrDecodedForger d
             (savedCoinForger machine (encBitString width) c e keyC keyD n)))
         (y, coins, trs) answers)) := by
   have hR := isQueryBounded_savedWordReplay machine
@@ -811,12 +814,12 @@ theorem eval_nrForkPass {width k : ℕ} {Control : Type}
     (fun _ _ => OracleComp.IsCostBounded.query _) c e keyC keyD n (F.encode d y) coins
   simpa only [nrForkPass, nrForkRun, interpret_sumHandler_savedWordReplay] using
     eval_nrForkPass_of_raw F d msgWidth
-      (F.schnorrDecodedForger d (savedCoinForger machine (encBitString width) c e keyC keyD n))
+      (F.nrDecodedForger d (savedCoinForger machine (encBitString width) c e keyC keyD n))
       y coins trs htrs answers default fallback
       (savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
         c e keyC keyD (n, F.encode d y, coins))
       hR (run_interpret_wordTypedRawStep_savedWordReplay
         (F.nrForkHandler d msgWidth (F.encode d y) fallback) (encProd encBits encBits)
-        (Decoder.bits.pair Decoder.bits).decode machine c e keyC keyD n (F.encode d y) coins)
+        nrDecodeSigPair machine c e keyC keyD n (F.encode d y) coins)
 
 end Cslib.Crypto.PrimeOrderGroupFamily
