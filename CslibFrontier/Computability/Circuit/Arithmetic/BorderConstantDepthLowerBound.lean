@@ -42,9 +42,10 @@ including `𝔽₂`), with the **exact same explicit constants and field-indepen
 
 ## Consistency with Kumar (2020)
 
-Kumar (`arXiv:2002.10474`) places every degree-`d` polynomial in border `ΣΠΣ` of top fan-in `2`,
-not polynomial size (its bottom fan-in / `wireCount` for `IMM_{n, d}` is superpolynomial). The
-sharp `√d` theorems here (`SPFormula.two_rpow_sqrt_le_of_approximates_imm`,
+Kumar (*On the Power of Border of Depth-3 Arithmetic Circuits*, ACM TOCT 12(1), Article 5,
+pp. 5:1-5:8, Feb 2020, `doi:10.1145/3371506`) places every degree-`d` polynomial in border `ΣΠΣ`
+of top fan-in `2`, not polynomial size (its bottom fan-in / `wireCount` for `IMM_{n, d}` is
+superpolynomial). The sharp `√d` theorems here (`SPFormula.two_rpow_sqrt_le_of_approximates_imm`,
 `SPCircuit.two_rpow_sqrt_le_of_approximates_imm_wireCount`) show that *every*
 unrestricted-pole-order border `ΣΠΣ` approximation of `IMM_{n, d}` — even of top fan-in `2` — still
 obeys `2 ^ (k * (√d / 24 - 1 / 2)) ≤ smCost d * (C.wireCount + C.size + N + 1) ^ 3`.

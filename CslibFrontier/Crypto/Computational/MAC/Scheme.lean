@@ -494,11 +494,11 @@ noncomputable def oneTimeSigningPairOracle (M : MACScheme) (n : ℕ) (sk : List 
     (fun msg queriedPairs => msg.length == M.msgLen n && queriedPairs.isEmpty) sk request
 
 /-- The strong (fresh-pair) one-time MAC experiment
-([Boneh and Shoup, Attack Game 6.1 and Section 7.6, printed p. 275][BonehShoup2023]): sample
-`sk ← M.keyGen n`, run the adaptive forger on `(n, [])` with oracle access to
-`M.oneTimeSigningPairOracle n sk` (which answers at most one signing query, on a `M.msgLen n`-bit
-message), and accept when the forger outputs a valid `(msg, tag)` pair on a `M.msgLen n`-bit message
-`msg` distinct from the queried `(msg, tag)` pair (if any). -/
+([Boneh and Shoup, Attack Game 6.1 (printed pp. 218-219) and Section 7.6 (printed
+p. 275)][BonehShoup2023]): sample `sk ← M.keyGen n`, run the adaptive forger on `(n, [])` with
+oracle access to `M.oneTimeSigningPairOracle n sk` (which answers at most one signing query, on
+a `M.msgLen n`-bit message), and accept when the forger outputs a valid `(msg, tag)` pair on a
+`M.msgLen n`-bit message `msg` distinct from the queried `(msg, tag)` pair (if any). -/
 noncomputable def sufOneTimeGame (M : MACScheme) (adversary : Forger) (n : ℕ) :
     ProbComp Bool := do
   let sk ← M.keyGen n

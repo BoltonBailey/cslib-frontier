@@ -19,7 +19,8 @@ public import Mathlib.LinearAlgebra.Matrix.DotProduct
 # Massey Linear-Code Secret Sharing Step and Span Program Composition Bridges
 
 This module develops an intermediate algebraic step after Massey (1993), Karchmer and Wigderson
-(1993), and [BonehShoup2023] (Section 22.5.2, pp. 978–982) toward #5684, pending primary-source
+(1993), and [BonehShoup2023] (Section 22.5.2, pp. 977-984; Construction 22.2 on pp. 979-980,
+monotone formulas in Section 22.5.2.4 on pp. 982-984) toward #5684, pending primary-source
 verification and `CslibFrontierResults/` registration rather than claiming finished cited
 endpoints. Pure monotone span program combinators (`singleton`, `or`, `and`) live in
 `CslibFrontier.Computability.Circuit.SpanProgram.Composition`; this module connects linear-code
@@ -141,7 +142,8 @@ formulas to `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter`:
 * M. Karchmer and A. Wigderson, *On Span Programs*, Proceedings of Structure in Complexity Theory,
   pp. 102–111, 1993.
 * [BonehShoup2023] Dan Boneh and Victor Shoup, *A Graduate Course in Applied Cryptography*, v0.6,
-  Section 22.5.2, Construction 22.2, pp. 978–982.
+  Section 22.5.2 (pp. 977-984; Construction 22.2 on pp. 979-980, monotone formulas in
+  Section 22.5.2.4 on pp. 982-984).
 -/
 
 public section
