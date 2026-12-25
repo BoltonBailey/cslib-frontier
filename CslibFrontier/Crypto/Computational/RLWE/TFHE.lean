@@ -66,8 +66,10 @@ primary-source internal PDF section/theorem locators, or `register_result` entri
   rotation (generic step fold, encrypted accumulator with a materialized `Vector`-backed compiler
   implementation, or trivial test polynomial).
 * `Cslib.Crypto.RLWE.TFHE.LWECiphertext`, `Cslib.Crypto.RLWE.TFHE.LWECiphertext.phase`,
-  `Cslib.Crypto.RLWE.TFHE.sampleExtract`: structured scalar LWE ciphertext, phase, and RLWE-to-LWE
-  sample extraction.
+  `Cslib.Crypto.RLWE.TFHE.materializeLWECt`, `Cslib.Crypto.RLWE.TFHE.lweLinComb`,
+  `Cslib.Crypto.RLWE.TFHE.sampleExtract`: structured scalar LWE ciphertext, phase, componentwise
+  addition/subtraction, mask materialization, linear combination, and RLWE-to-LWE sample
+  extraction.
 * `Cslib.Crypto.RLWE.TFHE.LWEKeySwitchKey`, `Cslib.Crypto.RLWE.TFHE.IsLWEKeySwitchKey`,
   `Cslib.Crypto.RLWE.TFHE.lweKeySwitch`, `Cslib.Crypto.RLWE.TFHE.lweKSNoise`: base-`2^b` LWE
   key-switching key, switching operation, and integer noise term.
@@ -88,18 +90,25 @@ primary-source internal PDF section/theorem locators, or `register_result` entri
   equations, `@[csimp]` materialized accumulator equivalence, modular monomial-exponent addition,
   generic-step and encrypted-accumulator phase/noise bounds, and trivial-accumulator phase/noise
   bound `≤ n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)`.
-* `Cslib.Crypto.RLWE.TFHE.phase_sampleExtract`: exact RLWE-to-LWE sample-extraction phase identity.
+* `Cslib.Crypto.RLWE.TFHE.LWECiphertext.phase_add`,
+  `Cslib.Crypto.RLWE.TFHE.LWECiphertext.phase_sub`,
+  `Cslib.Crypto.RLWE.TFHE.materializeLWECt_eq`,
+  `Cslib.Crypto.RLWE.TFHE.phase_lweLinComb`,
+  `Cslib.Crypto.RLWE.TFHE.phase_sampleExtract`: LWE addition/subtraction/linear-combination phase
+  linearity, mask materialization equivalence, and exact RLWE-to-LWE sample-extraction phase
+  identity.
 * `Cslib.Crypto.RLWE.TFHE.radix_recompose_zmod`, `Cslib.Crypto.RLWE.TFHE.phase_lweKeySwitch`,
   `Cslib.Crypto.RLWE.TFHE.abs_lweKSNoise_le`: base-`2^b` `ZMod q` radix recomposition, exact
   LWE key-switching phase identity, and sharp noise bound `≤ d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks`.
 * `Cslib.Crypto.RLWE.TFHE.phase_lweModSwitch_error_le`: scalar LWE modulus-switching rounding bound
   `≤ (1 + BitString.weight s_in) / 2`.
 * `Cslib.Crypto.RLWE.TFHE.exists_offset_mod_eq`,
+  `Cslib.Crypto.RLWE.TFHE.exists_abs_scaled_div_sub_le_of_dvd`,
   `Cslib.Crypto.RLWE.TFHE.phase_pbs`, `Cslib.Crypto.RLWE.TFHE.pbs_correct`,
   `Cslib.Crypto.RLWE.TFHE.pbs_correct_of_scaled`, `Cslib.Crypto.RLWE.TFHE.pbs_decode_correct`:
-  wrapped mod-`M` rational-to-integer offset lemma, end-to-end programmable bootstrapping
-  correctness, input-independent output noise bound, and rounded `ZMod.modulusSwitch p` decoding
-  correctness.
+  wrapped mod-`M` rational-to-integer offset lemma, `B ∣ d` rescaling tolerance lemma, end-to-end
+  programmable bootstrapping correctness, input-independent output noise bound, and rounded
+  `ZMod.modulusSwitch p` decoding correctness.
 
 ## References
 
@@ -438,6 +447,64 @@ structure LWECiphertext (n q : ℕ) where
     ZMod q :=
   ct.body - ct.mask ⬝ᵥ s
 
+instance {n q : ℕ} : Add (LWECiphertext n q) :=
+  ⟨fun c₁ c₂ => ⟨c₁.mask + c₂.mask, c₁.body + c₂.body⟩⟩
+instance {n q : ℕ} : Sub (LWECiphertext n q) :=
+  ⟨fun c₁ c₂ => ⟨c₁.mask - c₂.mask, c₁.body - c₂.body⟩⟩
+
+/-- Mask component of `LWECiphertext` addition. -/
+@[simp] theorem LWECiphertext.mask_add {n q : ℕ} (c₁ c₂ : LWECiphertext n q) :
+    (c₁ + c₂).mask = c₁.mask + c₂.mask := rfl
+/-- Body component of `LWECiphertext` addition. -/
+@[simp] theorem LWECiphertext.body_add {n q : ℕ} (c₁ c₂ : LWECiphertext n q) :
+    (c₁ + c₂).body = c₁.body + c₂.body := rfl
+/-- Mask component of `LWECiphertext` subtraction. -/
+@[simp] theorem LWECiphertext.mask_sub {n q : ℕ} (c₁ c₂ : LWECiphertext n q) :
+    (c₁ - c₂).mask = c₁.mask - c₂.mask := rfl
+/-- Body component of `LWECiphertext` subtraction. -/
+@[simp] theorem LWECiphertext.body_sub {n q : ℕ} (c₁ c₂ : LWECiphertext n q) :
+    (c₁ - c₂).body = c₁.body - c₂.body := rfl
+
+/-- Phase additivity of `LWECiphertext` addition. -/
+@[simp] theorem LWECiphertext.phase_add {n q : ℕ} (s : Fin n → ZMod q)
+    (ct₁ ct₂ : LWECiphertext n q) :
+    (ct₁ + ct₂).phase s = ct₁.phase s + ct₂.phase s := by
+  simp only [LWECiphertext.phase, LWECiphertext.mask_add, LWECiphertext.body_add, add_dotProduct]
+  ring
+
+/-- Phase subtractivity of `LWECiphertext` subtraction. -/
+@[simp] theorem LWECiphertext.phase_sub {n q : ℕ} (s : Fin n → ZMod q)
+    (ct₁ ct₂ : LWECiphertext n q) :
+    (ct₁ - ct₂).phase s = ct₁.phase s - ct₂.phase s := by
+  simp only [LWECiphertext.phase, LWECiphertext.mask_sub, LWECiphertext.body_sub, sub_dotProduct]
+  ring
+
+/-- Materialize the mask function of an `LWECiphertext` into a `Vector` buffer to avoid stacking
+unmemoized closures during direct evaluation. -/
+@[expose] def materializeLWECt {n q : ℕ} (ct : LWECiphertext n q) : LWECiphertext n q :=
+  ⟨(Vector.ofFn ct.mask).get, ct.body⟩
+
+/-- `materializeLWECt` is extensionally equal to the identity on `LWECiphertext n q`. -/
+theorem materializeLWECt_eq {n q : ℕ} (ct : LWECiphertext n q) :
+    materializeLWECt ct = ct := by
+  cases ct
+  exact LWECiphertext.ext (funext fun j => Vector.getElem_ofFn j.isLt) rfl
+
+/-- Integer-weighted linear combination `∑ r, w r • cts r` of `k` scalar LWE ciphertexts. Under
+direct call-by-value evaluation, callers should bind each `cts r` before calling `lweLinComb` to
+avoid evaluating `cts r` separately in the `.mask` and `.body` sums. -/
+@[expose] def lweLinComb {n q k : ℕ} (w : Fin k → ℤ) (cts : Fin k → LWECiphertext n q) :
+    LWECiphertext n q where
+  mask := ∑ r : Fin k, (w r : ZMod q) • (cts r).mask
+  body := ∑ r : Fin k, (w r : ZMod q) * (cts r).body
+
+/-- Exact phase linearity of `lweLinComb`. -/
+theorem phase_lweLinComb {n q k : ℕ} (w : Fin k → ℤ) (cts : Fin k → LWECiphertext n q)
+    (s : Fin n → ZMod q) :
+    (lweLinComb w cts).phase s = ∑ r : Fin k, (w r : ZMod q) * (cts r).phase s := by
+  simp only [LWECiphertext.phase, lweLinComb, sum_dotProduct, smul_dotProduct, smul_eq_mul,
+    mul_sub, Finset.sum_sub_distrib]
+
 /-- **Sample extraction (`sampleExtract`)**: extracts coefficient `0` of an RLWE ciphertext `ct`
 over `Negacyclic (ZMod q) d` into a dimension-`d` LWE ciphertext under `S.coeffs`, with
 `mask 0 = ct.mask.coeffs 0` and `mask j = -ct.mask.coeffs (d - j)` for `j > 0`. -/
@@ -736,6 +803,60 @@ theorem abs_scaled_div_sub_le {q p : ℕ} [NeZero q] (m : ℕ) (e : ℤ) :
     linear_combination (m : ℚ) * hdiv
   rw [hdiff]
   simpa [abs_mul, abs_div] using abs_sub ((p : ℚ) / q * e) ((m : ℚ) * ((q % p : ℕ) : ℚ) / q)
+
+/-- Existential corollary of `abs_scaled_div_sub_le` for any message space `2 * B` with `B ∣ d`:
+for arbitrary `v : ℕ` (with `k_wrap = ⌊v * (d / B) / (2 * d)⌋`, or `0` at `d = 0`), when
+`d ≠ 0 → |(e_in : ℚ)| ≤ B_in`, the scaled phase `(2 * d / q) * (v * (q / (2 * B)) + e_in)` lies
+within `(2 * d / q) * B_in + (v * (d / B) * (q % (2 * B))) / q` of
+`((v * (d / B) : ℕ) : ZMod (2 * d))` modulo `2 * d`. -/
+theorem exists_abs_scaled_div_sub_le_of_dvd {B d q v : ℕ} [NeZero q] {e_in : ℤ} {B_in : ℚ}
+    (hBd : B ∣ d) (hE : d ≠ 0 → |(e_in : ℚ)| ≤ B_in) :
+    let w := d / B
+    let mSlot : ZMod (2 * d) := ((v * w : ℕ) : ZMod (2 * d))
+    ∃ k_wrap : ℤ,
+      |(2 * d : ℚ) / q * (((v * (q / (2 * B)) : ℕ) : ℤ) + e_in : ℤ) -
+        ((mSlot.val : ℚ) + (k_wrap : ℚ) * (2 * d : ℚ))| ≤
+      (2 * d : ℚ) / q * B_in + ((v * w * (q % (2 * B)) : ℕ) : ℚ) / q := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact ⟨0, by simp⟩
+  · set w := d / B
+    refine ⟨((v * w / (2 * d) : ℕ) : ℤ), ?_⟩
+    have h2Bd : 2 * B ∣ 2 * d := Nat.mul_dvd_mul_left 2 hBd
+    have hw_eq : (2 * d) / (2 * B) = w := Nat.mul_div_mul_left d B two_pos
+    have h2Mw : 2 * B * w = 2 * d := by
+      rw [← hw_eq]
+      exact Nat.mul_div_cancel' h2Bd
+    have hm_val : ((((v * w : ℕ) : ZMod (2 * d))).val : ℚ) +
+        (((v * w / (2 * d) : ℕ) : ℤ) : ℚ) * (2 * d : ℚ) = (v : ℚ) * w := by
+      rw [ZMod.val_natCast, Int.cast_natCast]
+      have hmd := congrArg (Nat.cast (R := ℚ)) (Nat.mod_add_div' (v * w) (2 * d))
+      push_cast at hmd
+      exact hmd
+    have h := abs_scaled_div_sub_le (q := q) (p := 2 * B) v e_in
+    have hw_mul : (w : ℚ) * (2 * B : ℚ) = 2 * d := by
+      exact_mod_cast (by linarith [h2Mw] : w * (2 * B) = 2 * d)
+    have hq0 : (q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
+    have hscale :
+        (2 * d : ℚ) / q * (((v * (q / (2 * B)) : ℕ) : ℤ) + e_in : ℤ) - (v * w : ℚ) =
+        (w : ℚ) * ((2 * B : ℚ) / q * ((v : ℤ) * (q / (2 * B) : ℕ) + e_in : ℤ) - (v : ℚ)) := by
+      push_cast
+      rw [← hw_mul]
+      field_simp
+    have h1 : (w : ℚ) * (2 * B : ℚ) / q * |(e_in : ℚ)| ≤ (2 * d : ℚ) / q * B_in := by
+      rw [hw_mul]
+      exact mul_le_mul_of_nonneg_left (hE hd.ne') (by positivity)
+    have h2 : (w : ℚ) * ((v : ℚ) * ((q % (2 * B) : ℕ) : ℚ) / q) =
+        ((v * w * (q % (2 * B)) : ℕ) : ℚ) / q := by
+      push_cast
+      ring
+    rw [hm_val, hscale, abs_mul, abs_of_nonneg (Nat.cast_nonneg w)]
+    have h' := mul_le_mul_of_nonneg_left (by
+      push_cast at h ⊢
+      exact h) (Nat.cast_nonneg w)
+    have hmul : (w : ℚ) * ((2 * B : ℚ) / q * |(e_in : ℚ)|) =
+        (w : ℚ) * (2 * B : ℚ) / q * |(e_in : ℚ)| := by ring
+    rw [Int.cast_add, Int.cast_mul, Int.cast_natCast, Int.cast_natCast]
+    linarith [h', h1, h2, hmul]
 
 /-- Specialization of `pbs_correct` for a `⌊q / (2 * d)⌋`-scaled input LWE ciphertext `ct_in` with
 phase `m.val * ⌊q / (2 * d)⌋ + e_in`, giving the explicit input rounding-plus-noise tolerance

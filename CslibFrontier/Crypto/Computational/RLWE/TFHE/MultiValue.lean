@@ -37,9 +37,9 @@ factoring through a single shared `n`-step `blindRotate` accumulator (background
    proving `mvBlindRotate_phase`, `mvExtract_mvFactorPoly_phase` (reusing
    `Cslib.abs_negacyclicMul_le_sum_abs_mul`), `mvPBS_phase`, `mvPBS_correct`, and
    `mvPBS_decode_correct`.
-3. **Integer linear combination** (`lweLinComb`): proves `phase_lweLinComb` and
-   `mvPBS_linComb_correct` for recombining `k` extracted MV-PBS outputs with weights
-   `w : Fin k → ℤ`.
+3. **Integer linear combination** (`mvPBS_linComb_correct`): reuses `TFHE.lweLinComb` and
+   `TFHE.phase_lweLinComb` from `CslibFrontier.Crypto.Computational.RLWE.TFHE` to recombine `k`
+   extracted MV-PBS outputs with weights `w : Fin k → ℤ`.
 
 ## Scope
 
@@ -75,8 +75,6 @@ No `CslibFrontierResults/` entry is claimed.
   call-by-value sharing should bind `let acc := mvBlindRotate ...` externally).
 * `Cslib.Crypto.RLWE.TFHE.mvPBSNoiseBound`: computable worst-case `ℓ_∞` noise bound
   `l1 * (n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)) + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks`.
-* `Cslib.Crypto.RLWE.TFHE.lweLinComb`: integer-weighted linear combination of `k` scalar LWE
-  ciphertexts.
 
 ## Main results
 
@@ -103,7 +101,6 @@ No `CslibFrontierResults/` entry is claimed.
   `{m + δ | |δ| ≤ tol + (1 + BitString.weight s_in) / 2}`.
 * `Cslib.Crypto.RLWE.TFHE.mvPBS_decode_correct`: `ZMod.modulusSwitch p` decoding correctness for all
   `k` outputs at `scale = ((q / p : ℕ) : ZMod q)` under the strict `< q` noise budget.
-* `Cslib.Crypto.RLWE.TFHE.phase_lweLinComb`: exact phase linearity of `lweLinComb`.
 * `Cslib.Crypto.RLWE.TFHE.mvPBS_linComb_correct`: phase and weighted noise bound for
   `lweLinComb w (mvPBS ...)`.
 
@@ -432,21 +429,6 @@ theorem mvPBS_decode_correct {d q ℓ ℓ_ks n k p : ℕ} [NeZero d] (hq_odd : O
     hmod]
 
 /-! ### Integer Linear Combination of LWE Outputs -/
-
-/-- Integer-weighted linear combination `∑ r, w r • cts r` of `k` scalar LWE ciphertexts. Under
-direct call-by-value evaluation, callers should bind each `cts r` before calling `lweLinComb` to
-avoid evaluating `cts r` separately in the `.mask` and `.body` sums. -/
-@[expose] def lweLinComb {n q k : ℕ} (w : Fin k → ℤ) (cts : Fin k → LWECiphertext n q) :
-    LWECiphertext n q where
-  mask := ∑ r : Fin k, (w r : ZMod q) • (cts r).mask
-  body := ∑ r : Fin k, (w r : ZMod q) * (cts r).body
-
-/-- Exact phase linearity of `lweLinComb`. -/
-theorem phase_lweLinComb {n q k : ℕ} (w : Fin k → ℤ) (cts : Fin k → LWECiphertext n q)
-    (s : Fin n → ZMod q) :
-    (lweLinComb w cts).phase s = ∑ r : Fin k, (w r : ZMod q) * (cts r).phase s := by
-  simp only [LWECiphertext.phase, lweLinComb, sum_dotProduct, smul_dotProduct, smul_eq_mul,
-    mul_sub, Finset.sum_sub_distrib]
 
 /-- Linear-combination recomposition for `mvPBS`: if `g m = ∑ r, w r * gs r m`, then
 `lweLinComb w (mvPBS ...)` encrypts `(g m : ZMod q) * scale` with noise bounded by the

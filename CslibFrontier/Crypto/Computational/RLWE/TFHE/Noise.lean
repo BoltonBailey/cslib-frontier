@@ -460,12 +460,13 @@ theorem exists_abs_scaled_div_sub_le {d q : ℕ} [NeZero q] (m : ZMod (2 * d)) {
       |(2 * d : ℚ) / q * (((m.val : ℤ) * (q / (2 * d) : ℕ) + e_in : ℤ) : ℚ) -
         ((m.val : ℚ) + (k_wrap : ℚ) * (2 * d : ℚ))| ≤
       2 * (d : ℚ) / q * B_in + (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ) / q := by
-  refine ⟨0, ?_⟩
-  have h := abs_scaled_div_sub_le (q := q) (p := 2 * d) m.val e_in
-  push_cast at h ⊢
-  rw [zero_mul, add_zero]
-  refine h.trans ?_
-  gcongr
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact ⟨0, by simp⟩
+  · have : NeZero (2 * d) := ⟨by omega⟩
+    have h := exists_abs_scaled_div_sub_le_of_dvd (B := d) (d := d) (q := q) (v := m.val)
+      dvd_rfl (fun _ => hE)
+    simpa only [Nat.div_self hd, mul_one, ZMod.val_natCast_of_lt (ZMod.val_lt m), Nat.cast_mul,
+      mul_div_assoc', Nat.cast_one] using h
 
 private theorem neg_mul_div_zmod {d q p : ℕ} [NeZero p] (hpq : p ∣ q)
     (f : ZMod (2 * d) → ZMod q) (hf : IsNegacyclicLUT d q f) (m : ZMod (2 * d))
