@@ -31,13 +31,23 @@ import Mathlib.Tactic.Ring
 
 This module applies the signed Boolean Ax–Katz and unsigned `ZMod (2 ^ e)` zero-count divisibility
 theorems to deduce sharp degree lower and upper bounds for Boolean functions weakly represented by
-polynomials over prime-power rings `ZMod (p ^ e)`, strictly without `Real` or analytic imports:
+polynomials over prime-power rings `ZMod (p ^ e)`, strictly without `Real` or analytic imports.
 
-* General graded valuation degree laws (`le_mul_totalDegree_of_bool_zero_iff` and its unsigned
-  `ZMod (2 ^ e)` companion `le_mul_totalDegree_of_bool_zero_iff_two_pow`).
-* Unit-exact weak `OR_n` degree characterization over `ZMod (p ^ e)`
-  (`exists_weak_bool_or_prime_pow_iff`).
-* Explicit degree lower bounds over `ZMod (p ^ e)` for threshold `THR_k`
+Here a polynomial `P : MvPolynomial (Fin n) (ZMod (p ^ e))` **weakly represents** a Boolean
+function `f : (Fin n → Bool) → Bool` in the two-sided disjoint-image sense of Barrington, Beigel,
+and Rudich (1994) and Tsai (1996) when
+`∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y`, i.e., `evalOnBool P` maps
+`f⁻¹(false)` and `f⁻¹(true)` to disjoint subsets of `ZMod (p ^ e)`. This strictly generalizes the
+one-sided zero-set representation `∀ x, evalOnBool P x = 0 ↔ f x = false` used in Green (2000),
+where `f⁻¹(false)` is required to map exclusively to `0`.
+
+* General graded valuation degree laws for two-sided weak representations
+  (`le_mul_totalDegree_of_bool_zero_iff` and its unsigned `ZMod (2 ^ e)` companion
+  `le_mul_totalDegree_of_bool_zero_iff_two_pow`).
+* Unit-exact `OR_n` degree characterization over `ZMod (p ^ e)`
+  (`exists_weak_bool_or_prime_pow_iff`; for `OR_n`, two-sided weak representation reduces to
+  vanishing exclusively at `falseⁿ` by subtracting `C (evalOnBool P (fun _ => false))`).
+* Explicit weak-representation degree lower bounds over `ZMod (p ^ e)` for threshold `THR_k`
   (`le_mul_totalDegree_of_threshold`), general majority `MAJ_{2m+1}`
   (`le_mul_totalDegree_of_majority`), zero-log-loss linear majority bounds at odd prime powers
   `n = p ^ a` (`prime_pow_le_mul_totalDegree_of_majority_odd_prime`) and `n = 2 ^ a + 1`
@@ -106,13 +116,40 @@ private theorem le_mul_of_ceil_div_le {A B v : ℕ} (hB : 1 ≤ B) (h : (A + B -
   have hdiv : v + 1 ≤ (A + B - 1) / B := (Nat.le_div_iff_mul_le hB).mpr hge
   omega
 
+private theorem mem_image_evalOnBool_false_iff {R : Type*} [CommSemiring R] [DecidableEq R]
+    {n : ℕ} {f : (Fin n → Bool) → Bool} {P : MvPolynomial (Fin n) R}
+    (hrep : ∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y)
+    (x : Fin n → Bool) :
+    evalOnBool P x ∈ (univ.filter fun y : Fin n → Bool => f y = false).image (evalOnBool P) ↔
+      f x = false := by
+  constructor
+  · intro hx
+    obtain ⟨y, hy, hyx⟩ := mem_image.mp hx
+    by_contra hfx
+    exact hrep y x (by rw [(mem_filter.mp hy).2]; exact Ne.symm hfx) hyx
+  · intro hfx
+    exact mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ x, hfx⟩)
+
+private theorem weakRep_decide_of_sep {R : Type*} [CommSemiring R] {n : ℕ}
+    (q : (Fin n → Bool) → Prop) [DecidablePred q] (P : MvPolynomial (Fin n) R)
+    (hsep : ∀ x y : Fin n → Bool, ¬ q x → q y → evalOnBool P x ≠ evalOnBool P y) :
+    ∀ x y : Fin n → Bool, decide (q x) ≠ decide (q y) → evalOnBool P x ≠ evalOnBool P y := by
+  intro x y hne
+  by_cases hx : q x <;> by_cases hy : q y
+  · exact absurd (by simp [hx, hy]) hne
+  · exact (hsep y x hy hx).symm
+  · exact hsep x y hx hy
+  · exact absurd (by simp [hx, hy]) hne
+
 /-- **Graded `p`-adic valuation degree lower bound over `ZMod (p ^ e)`:** for any Boolean function
 `f : (Fin n → Bool) → Bool` whose alternating false-set sum `Δ` is nonzero, every polynomial `P`
-over `ZMod (p ^ e)` (`1 ≤ e`) satisfying `evalOnBool P x = 0 ↔ f x = false` obeys
+over `ZMod (p ^ e)` (`1 ≤ e`) weakly representing `f` in the two-sided disjoint-image sense
+(`∀ x y, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y`, strictly generalizing Green 2000's
+one-sided zero-set notion `evalOnBool P x = 0 ↔ f x = false`) obeys
 `n ≤ (p ^ e - 1 + (p - 1) * p ^ (e - 1) * padicValNat p Δ.natAbs) * P.totalDegree`. -/
 theorem le_mul_totalDegree_of_bool_zero_iff {p e n : ℕ} [hp : Fact p.Prime] (he : 1 ≤ e)
     (f : (Fin n → Bool) → Bool) (P : MvPolynomial (Fin n) (ZMod (p ^ e)))
-    (hrep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ f x = false)
+    (hrep : ∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y)
     (hΔ : (∑ x : Fin n → Bool,
       (if boolCubeWeight x % 2 = 0 then (1 : ℤ) else -1) * (if f x = false then 1 else 0)) ≠ 0) :
     n ≤ (p ^ e - 1 + (p - 1) * p ^ (e - 1) *
@@ -125,73 +162,69 @@ theorem le_mul_totalDegree_of_bool_zero_iff {p e n : ℕ} [hp : Fact p.Prime] (h
   by_cases hn0 : n = 0
   · subst hn0
     exact Nat.zero_le _
-  · have hn1 : 1 ≤ n := by omega
-    -- Nonvanishing `Δ` rules out constant polynomials `P.totalDegree = 0`
-    have hd1 : 1 ≤ P.totalDegree := by
+  · have hd1 : 1 ≤ P.totalDegree := by
       by_contra h0
-      have hd0 : P.totalDegree = 0 := by omega
-      have hconst : ∀ x : Fin n → Bool, f x = false ↔ f (fun _ => false) = false := fun x => by
-        rw [← hrep x, ← hrep (fun _ => false),
-          evalOnBool_eq_const_of_totalDegree_eq_zero P hd0 x (fun _ => false)]
+      have hconst : ∀ x : Fin n → Bool, f x = f (fun _ => false) := fun x => by
+        by_contra hne
+        exact hrep x (fun _ => false) hne
+          (evalOnBool_eq_const_of_totalDegree_eq_zero P (by omega) x (fun _ => false))
+      apply hΔ
       by_cases hf0 : f (fun _ => false) = false
-      · have hΔ0 : Δ = 0 := by
-          have hall : ∀ x : Fin n → Bool, f x = false := fun x => (hconst x).mpr hf0
-          simp only [Δ]
-          have h1 : ∀ x : Fin n → Bool,
-              (if boolCubeWeight x % 2 = 0 then (1 : ℤ) else -1) *
-                (if f x = false then 1 else 0) =
-              if boolCubeWeight x % 2 = 0 then (1 : ℤ) else -1 := fun x => by
-            rw [ite_eq_left (hall x), mul_one]
-          rw [sum_congr rfl fun x _ => h1 x]
-          exact sum_sign_boolCubeWeight_eq_zero hn1
-        exact hΔ hΔ0
-      · have hΔ0 : Δ = 0 := by
-          simp only [Δ]
-          refine sum_eq_zero fun x _ => ?_
-          rw [ite_eq_right (mt (hconst x).mp hf0), mul_zero]
-        exact hΔ hΔ0
+      · have h1 : ∀ x : Fin n → Bool,
+            (if boolCubeWeight x % 2 = 0 then (1 : ℤ) else -1) * (if f x = false then 1 else 0) =
+            if boolCubeWeight x % 2 = 0 then (1 : ℤ) else -1 := fun x => by
+          rw [ite_eq_left ((hconst x).trans hf0), mul_one]
+        rw [sum_congr rfl fun x _ => h1 x]
+        exact sum_sign_boolCubeWeight_eq_zero (by omega)
+      · refine sum_eq_zero fun x _ => ?_
+        rw [ite_eq_right (fun hx => hf0 ((hconst x).symm.trans hx)), mul_zero]
     let d := P.totalDegree
     let φ := (p - 1) * p ^ (e - 1)
     have hφ_pos : 1 ≤ φ :=
       Nat.mul_pos (Nat.sub_pos_of_lt hp.out.one_lt) (pow_pos hp.out.pos (e - 1))
     have hM_pos : 1 ≤ p ^ (e - 1) * d := Nat.mul_pos (pow_pos hp.out.pos (e - 1)) hd1
-    have hmain := prime_pow_dvd_signedBoolZeroSum (p := p) (n := n) (r := 1)
-      (M := p ^ (e - 1) * d) hM_pos (fun _ => e) (fun _ => d) (fun _ => he) (fun _ => P)
-      (fun _ => le_rfl) (fun _ => le_rfl)
-    have hsum_eq : signedBoolZeroSum (m := fun _ : Fin 1 => p ^ e) (fun _ => P) = Δ := by
-      simp only [signedBoolZeroSum, Δ]
+    let S : Finset (ZMod (p ^ e)) :=
+      (univ.filter fun x : Fin n → Bool => f x = false).image (evalOnBool P)
+    have hdvd_a : ∀ a ∈ S,
+        (p : ℤ) ^ ((n - (p ^ e - 1) * d + (p - 1) * (p ^ (e - 1) * d) - 1) /
+          ((p - 1) * (p ^ (e - 1) * d))) ∣
+          signedBoolZeroSum (m := fun _ : Fin 1 => p ^ e) (fun _ => P - C a) := fun a _ => by
+      have h := prime_pow_dvd_signedBoolZeroSum (p := p) (n := n) (r := 1)
+        (M := p ^ (e - 1) * d) hM_pos (fun _ => e) (fun _ => d) (fun _ => he)
+        (fun _ => P - C a) (fun _ => totalDegree_sub_C_le P a) (fun _ => le_rfl)
+      simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, one_mul]
+        using h
+    have hev : ∀ (a : ZMod (p ^ e)) (x : Fin n → Bool),
+        evalOnBool (P - C a) x = 0 ↔ evalOnBool P x = a := fun a x => by
+      simp [evalOnBool, sub_eq_zero]
+    have hsum_eq : ∑ a ∈ S, signedBoolZeroSum (m := fun _ : Fin 1 => p ^ e) (fun _ => P - C a) =
+        Δ := by
+      simp only [signedBoolZeroSum, Δ, forall_const, hev]
+      rw [sum_comm]
       refine sum_congr rfl fun x _ => ?_
-      congr 1
-      have hiff : (∀ _ : Fin 1, evalOnBool P x = 0) ↔ f x = false := by simp [hrep x]
-      exact if_congr hiff rfl rfl
-    rw [hsum_eq] at hmain
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, one_mul] at hmain
-    have hdvd_nat :
-        p ^ ((n - (p ^ e - 1) * d + (p - 1) * (p ^ (e - 1) * d) - 1) /
-          ((p - 1) * (p ^ (e - 1) * d))) ∣ Δ.natAbs := by
-      have h1 := Int.natAbs_dvd_natAbs.mpr hmain
-      simpa only [Int.natAbs_pow, Int.natAbs_natCast] using h1
-    have hle_val :
-        (n - (p ^ e - 1) * d + φ * d - 1) / (φ * d) ≤ padicValNat p Δ.natAbs := by
+      rw [← mul_sum, sum_ite_eq]
+      exact congrArg _ (if_congr (mem_image_evalOnBool_false_iff hrep x) rfl rfl)
+    have hmain := hsum_eq ▸ Finset.dvd_sum hdvd_a
+    have hdvd_nat : p ^ ((n - (p ^ e - 1) * d + φ * d - 1) / (φ * d)) ∣ Δ.natAbs := by
+      have hmul_assoc : (p - 1) * (p ^ (e - 1) * d) = φ * d := by simp only [φ]; ring
+      rw [hmul_assoc] at hmain
+      simpa only [Int.natAbs_pow, Int.natAbs_natCast] using Int.natAbs_dvd_natAbs.mpr hmain
+    have hle_val : (n - (p ^ e - 1) * d + φ * d - 1) / (φ * d) ≤ padicValNat p Δ.natAbs := by
       rw [Nat.padicValNat_def]
-      have hmul_assoc : (p - 1) * (p ^ (e - 1) * d) = φ * d := by
-        simp only [φ]
-        ring
-      rw [hmul_assoc] at hdvd_nat
       exact (Nat.pow_dvd_iff_le_multiplicity hp.out.ne_one (Int.natAbs_ne_zero.mpr hΔ)).mp hdvd_nat
-    have hsub_le := le_mul_of_ceil_div_le (Nat.mul_pos hφ_pos hd1) hle_val
     have hfinal : n ≤ (p ^ e - 1) * d + padicValNat p Δ.natAbs * (φ * d) :=
-      Nat.sub_le_iff_le_add'.mp hsub_le
+      Nat.sub_le_iff_le_add'.mp (le_mul_of_ceil_div_le (Nat.mul_pos hφ_pos hd1) hle_val)
     calc n ≤ (p ^ e - 1) * d + padicValNat p Δ.natAbs * (φ * d) := hfinal
       _ = (p ^ e - 1 + φ * padicValNat p Δ.natAbs) * d := by ring
 
 /-- **Unsigned `2`-adic valuation degree lower bound over `ZMod (2 ^ e)`:** for any nonconstant
-Boolean function `f`, every `P : MvPolynomial (Fin n) (ZMod (2 ^ e))` (`1 ≤ e`) satisfying
-`evalOnBool P x = 0 ↔ f x = false` obeys
+Boolean function `f`, every `P : MvPolynomial (Fin n) (ZMod (2 ^ e))` (`1 ≤ e`) weakly representing
+`f` in the two-sided disjoint-image sense (`∀ x y, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y`,
+strictly generalizing the one-sided zero-set notion `evalOnBool P x = 0 ↔ f x = false`) obeys
 `n ≤ (2 ^ e - 1 + 2 ^ (e - 1) * padicValNat 2 #{x | f x = false}) * P.totalDegree`. -/
 theorem le_mul_totalDegree_of_bool_zero_iff_two_pow {e n : ℕ} (he : 1 ≤ e)
     (f : (Fin n → Bool) → Bool) (P : MvPolynomial (Fin n) (ZMod (2 ^ e)))
-    (hrep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ f x = false)
+    (hrep : ∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y)
     (hfalse : ∃ x : Fin n → Bool, f x = false) (htrue : ∃ x : Fin n → Bool, f x = true) :
     n ≤ (2 ^ e - 1 + 2 ^ (e - 1) *
       padicValNat 2 (univ.filter fun x : Fin n → Bool => f x = false).card) * P.totalDegree := by
@@ -199,21 +232,30 @@ theorem le_mul_totalDegree_of_bool_zero_iff_two_pow {e n : ℕ} (he : 1 ≤ e)
   obtain ⟨x1, hx1⟩ := htrue
   have hd1 : 1 ≤ P.totalDegree := by
     by_contra h0
-    have hd0 : P.totalDegree = 0 := by omega
-    have heq := evalOnBool_eq_const_of_totalDegree_eq_zero P hd0 x0 x1
-    have h1 : f x1 = false := (hrep x1).mp (heq.symm.trans ((hrep x0).mpr hx0))
-    simp [hx1] at h1
+    exact hrep x0 x1 (by simp [hx0, hx1])
+      (evalOnBool_eq_const_of_totalDegree_eq_zero P (by omega) x0 x1)
   let d := P.totalDegree
   have hM_pos : 1 ≤ 2 ^ (e - 1) * d := Nat.mul_pos (pow_pos (by norm_num) (e - 1)) hd1
-  have hmain := two_pow_dvd_card_bool_common_zeros (n := n) (r := 1) (M := 2 ^ (e - 1) * d)
-    hM_pos (fun _ => e) (fun _ => d) (fun _ => he) (fun _ => P) (fun _ => le_rfl) (fun _ => le_rfl)
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, one_mul,
-    forall_const] at hmain
-  have hfilt_eq : (univ.filter fun x : Fin n → Bool => evalOnBool P x = 0) =
-      univ.filter (fun x : Fin n → Bool => f x = false) := by
-    ext x
-    simp [hrep x]
-  rw [hfilt_eq] at hmain
+  let S : Finset (ZMod (2 ^ e)) :=
+    (univ.filter fun x : Fin n → Bool => f x = false).image (evalOnBool P)
+  have hdvd_a : ∀ a ∈ S,
+      2 ^ ((n - (2 ^ e - 1) * d + 2 ^ (e - 1) * d - 1) / (2 ^ (e - 1) * d)) ∣
+        (univ.filter fun x : Fin n → Bool => evalOnBool P x = a).card := fun a _ => by
+    have h := two_pow_dvd_card_bool_common_zeros (n := n) (r := 1) (M := 2 ^ (e - 1) * d)
+      hM_pos (fun _ => e) (fun _ => d) (fun _ => he) (fun _ => P - C a)
+      (fun _ => totalDegree_sub_C_le P a) (fun _ => le_rfl)
+    have hev : ∀ x : Fin n → Bool, evalOnBool (P - C a) x = 0 ↔ evalOnBool P x = a := fun x => by
+      simp [evalOnBool, sub_eq_zero]
+    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, one_mul,
+      forall_const, hev] using h
+  have hsum_eq : ∑ a ∈ S, (univ.filter fun x : Fin n → Bool => evalOnBool P x = a).card =
+      (univ.filter fun x : Fin n → Bool => f x = false).card := by
+    simp only [card_filter]
+    rw [sum_comm]
+    refine sum_congr rfl fun x _ => ?_
+    rw [sum_ite_eq]
+    exact if_congr (mem_image_evalOnBool_false_iff hrep x) rfl rfl
+  have hmain := hsum_eq ▸ Finset.dvd_sum hdvd_a
   have hcard_ne : (univ.filter fun x : Fin n → Bool => f x = false).card ≠ 0 :=
     card_ne_zero.mpr ⟨x0, mem_filter.mpr ⟨mem_univ x0, hx0⟩⟩
   have hle_val : (n - (2 ^ e - 1) * d + 2 ^ (e - 1) * d - 1) / (2 ^ (e - 1) * d) ≤
@@ -244,24 +286,23 @@ theorem exists_weak_bool_or_prime_pow_iff {p e n d : ℕ} [hp : Fact p.Prime] (h
   · -- Lower bound: `Δ = 1` has `padicValNat p 1 = 0`
     rintro ⟨P, hPdeg, hrep⟩
     let f : (Fin n → Bool) → Bool := fun x => decide (∃ v : Fin n, x v = true)
-    have hf_rep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ f x = false := by
+    have hf_zero : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ f x = false := by
       intro x
       rw [hrep x]
       simp only [f, decide_eq_false_iff_not, not_exists]
       exact ⟨fun h v => by simp [h v], fun h v => by cases hxv : x v <;> simp_all⟩
+    have hf_rep : ∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y :=
+      fun x y hne heq => hne (by
+        have hiff : f x = false ↔ f y = false := by rw [← hf_zero x, ← hf_zero y, heq]
+        cases hfx : f x <;> cases hfy : f y <;> simp_all)
     have hΔ : (∑ x : Fin n → Bool,
         (if boolCubeWeight x % 2 = 0 then (1 : ℤ) else -1) *
           (if f x = false then 1 else 0)) = 1 := by
       rw [sum_eq_single (fun _ => false)]
-      · have hw0 : boolCubeWeight (fun _ : Fin n => false) = 0 := by simp [boolCubeWeight]
-        have hf0 : f (fun _ => false) = false := by simp [f]
-        simp [hw0, hf0]
+      · simp [boolCubeWeight, f]
       · intro x _ hne
-        have hfx : f x ≠ false := by
-          intro hf0
-          apply hne
-          funext v
-          exact (hrep x).mp ((hf_rep x).mpr hf0) v
+        have hfx : f x ≠ false := fun hf0 => hne (funext fun v =>
+          (hrep x).mp ((hf_zero x).mpr hf0) v)
         rw [ite_eq_right hfx, mul_zero]
       · intro hnot
         exact absurd (mem_univ _) hnot
@@ -337,20 +378,21 @@ theorem exists_weak_bool_or_prime_pow_iff {p e n d : ℕ} [hp : Fact p.Prime] (h
         rw [hK0]
         exact dvd_zero _
 
-/-- **Threshold `THR_k` weak degree bound over `ZMod (p ^ e)`** (`1 ≤ k ≤ n`): every `P` vanishing
-precisely on inputs of Hamming weight `< k` satisfies
+/-- **Threshold `THR_k` weak degree bound over `ZMod (p ^ e)`** (`1 ≤ k ≤ n`): every `P` weakly
+representing `THR_k` in the two-sided disjoint-image sense (`boolCubeWeight x < k →
+k ≤ boolCubeWeight y → evalOnBool P x ≠ evalOnBool P y`) satisfies
 `n ≤ (p ^ e - 1 + (p - 1) * p ^ (e - 1) * padicValNat p ((n - 1).choose (k - 1))) * P.totalDegree`.
 -/
 theorem le_mul_totalDegree_of_threshold {p e n k : ℕ} [Fact p.Prime] (he : 1 ≤ e)
     (hk1 : 1 ≤ k) (hkn : k ≤ n) (P : MvPolynomial (Fin n) (ZMod (p ^ e)))
-    (hrep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ boolCubeWeight x < k) :
+    (hrep : ∀ x y : Fin n → Bool, boolCubeWeight x < k → k ≤ boolCubeWeight y →
+      evalOnBool P x ≠ evalOnBool P y) :
     n ≤ (p ^ e - 1 + (p - 1) * p ^ (e - 1) * padicValNat p ((n - 1).choose (k - 1))) *
       P.totalDegree := by
   let f : (Fin n → Bool) → Bool := fun x => decide (k ≤ boolCubeWeight x)
-  have hf_rep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ f x = false := by
-    intro x
-    rw [hrep x]
-    simp [f]
+  have hf_rep : ∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y :=
+    weakRep_decide_of_sep (fun x => k ≤ boolCubeWeight x) P fun x y hx hy =>
+      hrep x y (by omega) hy
   have hΔ : (∑ x : Fin n → Bool,
       (if boolCubeWeight x % 2 = 0 then (1 : ℤ) else -1) *
         (if f x = false then 1 else 0)) =
@@ -410,16 +452,17 @@ theorem le_mul_totalDegree_of_threshold {p e n k : ℕ} [Fact p.Prime] (he : 1 �
   simpa only [hΔ, habs] using hlb
 
 /-- **Majority `MAJ_{2m+1}` weak degree bound over `ZMod (p ^ e)`** (after Tsai 1996, Green 2000):
-for every prime `p`, `1 ≤ e`, and `1 ≤ m`,
+for every prime `p`, `1 ≤ e`, and `1 ≤ m`, every `P` weakly representing `MAJ_{2m+1}` in the
+two-sided disjoint-image sense (`boolCubeWeight x ≤ m → m < boolCubeWeight y →
+evalOnBool P x ≠ evalOnBool P y`) satisfies
 `2 * m + 1 ≤ (p ^ e - 1 + (p - 1) * p ^ (e - 1) * Nat.log p (2 * m)) * P.totalDegree`. -/
 theorem le_mul_totalDegree_of_majority {p e m : ℕ} [Fact p.Prime] (he : 1 ≤ e) (hm : 1 ≤ m)
     (P : MvPolynomial (Fin (2 * m + 1)) (ZMod (p ^ e)))
-    (hrep : ∀ x : Fin (2 * m + 1) → Bool, evalOnBool P x = 0 ↔ boolCubeWeight x ≤ m) :
+    (hrep : ∀ x y : Fin (2 * m + 1) → Bool, boolCubeWeight x ≤ m → m < boolCubeWeight y →
+      evalOnBool P x ≠ evalOnBool P y) :
     2 * m + 1 ≤ (p ^ e - 1 + (p - 1) * p ^ (e - 1) * Nat.log p (2 * m)) * P.totalDegree := by
   have hthr := le_mul_totalDegree_of_threshold (p := p) (e := e) (n := 2 * m + 1) (k := m + 1)
-    he (by omega) (by omega) P fun x => by
-      rw [hrep x]
-      omega
+    he (by omega) (by omega) P fun x y hx hy => hrep x y (by omega) (by omega)
   simp only [Nat.add_sub_cancel] at hthr
   have hval_le : padicValNat p ((2 * m).choose m) ≤ Nat.log p (2 * m) := by
     rw [Nat.padicValNat_def,
@@ -431,11 +474,13 @@ theorem le_mul_totalDegree_of_majority {p e m : ℕ} [Fact p.Prime] (he : 1 ≤ 
     (Nat.add_le_add_left (Nat.mul_le_mul_left _ hval_le) _))
 
 /-- **Zero-log-loss linear majority bound at odd prime-power lengths `n = p ^ a`:** for every odd
-prime `p` and `1 ≤ e`, every `P` weakly computing majority on `p ^ a` bits over `ZMod (p ^ e)`
-satisfies `p ^ a ≤ (p ^ e - 1) * P.totalDegree`. -/
+prime `p` and `1 ≤ e`, every `P` weakly representing majority on `p ^ a` bits over `ZMod (p ^ e)` in
+the two-sided disjoint-image sense (`2 * boolCubeWeight x < p ^ a → p ^ a ≤ 2 * boolCubeWeight y →
+evalOnBool P x ≠ evalOnBool P y`) satisfies `p ^ a ≤ (p ^ e - 1) * P.totalDegree`. -/
 theorem prime_pow_le_mul_totalDegree_of_majority_odd_prime {p e a : ℕ} [hpP : Fact p.Prime]
     (hp : p ≠ 2) (he : 1 ≤ e) (P : MvPolynomial (Fin (p ^ a)) (ZMod (p ^ e)))
-    (hrep : ∀ x : Fin (p ^ a) → Bool, evalOnBool P x = 0 ↔ 2 * boolCubeWeight x < p ^ a) :
+    (hrep : ∀ x y : Fin (p ^ a) → Bool, 2 * boolCubeWeight x < p ^ a →
+      p ^ a ≤ 2 * boolCubeWeight y → evalOnBool P x ≠ evalOnBool P y) :
     p ^ a ≤ (p ^ e - 1) * P.totalDegree := by
   have hpow_odd : ∀ k : ℕ, p ^ k % 2 = 1 := fun k =>
     Nat.odd_iff.mp (hpP.out.odd_of_ne_two hp).pow
@@ -443,9 +488,7 @@ theorem prime_pow_le_mul_totalDegree_of_majority_odd_prime {p e a : ℕ} [hpP : 
   have hpa_pos : 1 ≤ p ^ a := pow_pos hpP.out.pos a
   let m := (p ^ a - 1) / 2
   have hthr := le_mul_totalDegree_of_threshold (p := p) (e := e) (n := p ^ a) (k := m + 1)
-    he (by omega) (by omega) P fun x => by
-      rw [hrep x]
-      omega
+    he (by omega) (by omega) P fun x y hx hy => hrep x y (by omega) (by omega)
   simp only [Nat.add_sub_cancel] at hthr
   have hval0 : padicValNat p ((p ^ a - 1).choose m) = 0 := by
     rw [Nat.padicValNat_def]
@@ -492,18 +535,20 @@ theorem prime_pow_le_mul_totalDegree_of_majority_odd_prime {p e a : ℕ} [hpP : 
   simpa only [m, hval0, mul_zero, add_zero] using hthr
 
 /-- **Zero-log-loss linear majority bound at `n = 2 ^ a + 1` over `ZMod (2 ^ e)`:** for every
-`1 ≤ e` and `1 ≤ a`, every `P` weakly computing majority on `2 ^ a + 1` bits over `ZMod (2 ^ e)`
-satisfies `2 ^ a + 1 ≤ (3 * 2 ^ (e - 1) - 1) * P.totalDegree`. -/
+`1 ≤ e` and `1 ≤ a`, every `P` weakly representing majority on `2 ^ a + 1` bits over `ZMod (2 ^ e)`
+in the two-sided disjoint-image sense (`boolCubeWeight x ≤ 2 ^ (a - 1) →
+2 ^ (a - 1) < boolCubeWeight y → evalOnBool P x ≠ evalOnBool P y`) satisfies
+`2 ^ a + 1 ≤ (3 * 2 ^ (e - 1) - 1) * P.totalDegree`. -/
 theorem two_pow_add_one_le_mul_totalDegree_of_majority {e a : ℕ} (he : 1 ≤ e) (ha : 1 ≤ a)
     (P : MvPolynomial (Fin (2 ^ a + 1)) (ZMod (2 ^ e)))
-    (hrep : ∀ x : Fin (2 ^ a + 1) → Bool, evalOnBool P x = 0 ↔ boolCubeWeight x ≤ 2 ^ (a - 1)) :
+    (hrep : ∀ x y : Fin (2 ^ a + 1) → Bool, boolCubeWeight x ≤ 2 ^ (a - 1) →
+      2 ^ (a - 1) < boolCubeWeight y → evalOnBool P x ≠ evalOnBool P y) :
     2 ^ a + 1 ≤ (3 * 2 ^ (e - 1) - 1) * P.totalDegree := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have h2a : 2 * 2 ^ (a - 1) = 2 ^ a := mul_pow_sub_one (by omega) 2
   have hthr := le_mul_totalDegree_of_threshold (p := 2) (e := e) (n := 2 ^ a + 1)
-    (k := 2 ^ (a - 1) + 1) he (by omega) (by omega) P fun x => by
-      rw [hrep x]
-      omega
+    (k := 2 ^ (a - 1) + 1) he (by omega) (by omega) P fun x y hx hy =>
+      hrep x y (by omega) (by omega)
   simp only [Nat.add_sub_cancel] at hthr
   have hval1 : padicValNat 2 ((2 ^ a).choose (2 ^ (a - 1))) = 1 := by
     rw [Nat.padicValNat_def]
@@ -537,22 +582,23 @@ theorem two_pow_add_one_le_mul_totalDegree_of_majority {e a : ℕ} (he : 1 ≤ e
     omega
   simpa only [hval1, hcoef] using hthr
 
-/-- **Parity weak degree bound over odd prime powers `ZMod (p ^ e)`** (`p ≠ 2`):
+/-- **Parity weak degree bound over odd prime powers `ZMod (p ^ e)`** (`p ≠ 2`): every `P` weakly
+representing parity in the two-sided disjoint-image sense (`Even (boolCubeWeight x) →
+Odd (boolCubeWeight y) → evalOnBool P x ≠ evalOnBool P y`) satisfies
 `n ≤ (p ^ e - 1) * P.totalDegree` for every `n : ℕ`. -/
 theorem le_mul_totalDegree_of_parity_odd_prime {p e n : ℕ} [hpP : Fact p.Prime]
     (hp : p ≠ 2) (he : 1 ≤ e) (P : MvPolynomial (Fin n) (ZMod (p ^ e)))
-    (hrep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ Even (boolCubeWeight x)) :
+    (hrep : ∀ x y : Fin n → Bool, Even (boolCubeWeight x) → Odd (boolCubeWeight y) →
+      evalOnBool P x ≠ evalOnBool P y) :
     n ≤ (p ^ e - 1) * P.totalDegree := by
   by_cases hn0 : n = 0
   · subst hn0
     exact Nat.zero_le _
   · have hn1 : 1 ≤ n := by omega
     let f : (Fin n → Bool) → Bool := fun x => decide (boolCubeWeight x % 2 = 1)
-    have hf_rep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ f x = false := by
-      intro x
-      rw [hrep x]
-      simp only [f, decide_eq_false_iff_not, Nat.even_iff]
-      omega
+    have hf_rep : ∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y :=
+      weakRep_decide_of_sep (fun x => boolCubeWeight x % 2 = 1) P fun x y hx hy =>
+        hrep x y (Nat.even_iff.mpr (by omega)) (Nat.odd_iff.mpr hy)
     have heven_card : (univ.filter fun x : Fin n → Bool => boolCubeWeight x % 2 = 0).card =
         2 ^ (n - 1) := by
       let v₀ : Fin n := ⟨0, hn1⟩
@@ -666,21 +712,23 @@ private theorem mod3Choose_mod_four (n : ℕ) (hn : 2 ≤ n) :
       simp only [mod3ChooseMod4Table, Prod.mk.injEq] at ih ⊢ <;>
       omega
 
-/-- **`MOD_3` weak degree bound over `ZMod (2 ^ e)`:** `n ≤ (2 ^ e - 1) * P.totalDegree` when
-`¬ 3 ∣ n` and `n ≤ (3 * 2 ^ (e - 1) - 1) * P.totalDegree` when `3 ∣ n`. -/
+/-- **`MOD_3` weak degree bound over `ZMod (2 ^ e)`:** every `P` weakly representing `MOD_3` in the
+two-sided disjoint-image sense (`3 ∣ boolCubeWeight x → ¬ 3 ∣ boolCubeWeight y →
+evalOnBool P x ≠ evalOnBool P y`) satisfies `n ≤ (2 ^ e - 1) * P.totalDegree` when `¬ 3 ∣ n` and
+`n ≤ (3 * 2 ^ (e - 1) - 1) * P.totalDegree` when `3 ∣ n`. -/
 theorem le_mul_totalDegree_of_mod_three_two_pow {e n : ℕ} (he : 1 ≤ e)
     (P : MvPolynomial (Fin n) (ZMod (2 ^ e)))
-    (hrep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ 3 ∣ boolCubeWeight x) :
+    (hrep : ∀ x y : Fin n → Bool, 3 ∣ boolCubeWeight x → ¬ 3 ∣ boolCubeWeight y →
+      evalOnBool P x ≠ evalOnBool P y) :
     n ≤ (if 3 ∣ n then 3 * 2 ^ (e - 1) - 1 else 2 ^ e - 1) * P.totalDegree := by
   by_cases hn0 : n = 0
   · subst hn0
     exact Nat.zero_le _
   · have hn1 : 1 ≤ n := by omega
     let f : (Fin n → Bool) → Bool := fun x => decide (¬ 3 ∣ boolCubeWeight x)
-    have hf_rep : ∀ x : Fin n → Bool, evalOnBool P x = 0 ↔ f x = false := by
-      intro x
-      rw [hrep x]
-      simp [f]
+    have hf_rep : ∀ x y : Fin n → Bool, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y :=
+      weakRep_decide_of_sep (fun x => ¬ 3 ∣ boolCubeWeight x) P fun x y hx hy =>
+        hrep x y (not_not.mp hx) hy
     have hfalse : ∃ x : Fin n → Bool, f x = false :=
       ⟨fun _ => false, by simp [f, boolCubeWeight]⟩
     have htrue : ∃ x : Fin n → Bool, f x = true := by

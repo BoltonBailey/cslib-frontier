@@ -21,7 +21,8 @@ Strict `module` client checks verifying:
   signed Boolean Ax–Katz, mixed `ZMod (2 ^ e i)` character & unsigned zero counts, McEliece binary
   Reed–Muller weight and Walsh divisibility, and every branch of the sharp `MOD_{p^e}` degree
   pincer (`OR_n`, `THR_k`, `MAJ_{2m+1}`, odd-prime `MAJ_{p^a}`, Fermat `MAJ_{2^a+1}`, `PARITY_n`,
-  and `MOD_3`).
+  and `MOD_3`), including two-sided disjoint-image weak representations (such as `X 0 + X 1 + X 2`
+  for `MAJ_3` over `ZMod 4` and `ZMod 9`) and negative checks.
 -/
 
 assert_not_exists Real
@@ -163,6 +164,18 @@ theorem weak_or_sharp_boundary_checks :
     exists_weak_bool_or_prime_pow_iff (p := 3) (e := 2) (by decide)]
   decide
 
+private theorem sep_of_zero_iff {R : Type*} [CommSemiring R] {n : ℕ} {P : MvPolynomial (Fin n) R}
+    {q : (Fin n → Bool) → Prop} (hrep : ∀ x, evalOnBool P x = 0 ↔ q x) :
+    ∀ x y, q x → ¬ q y → evalOnBool P x ≠ evalOnBool P y :=
+  fun x y hx hy heq => hy ((hrep y).mp (heq.symm.trans ((hrep x).mpr hx)))
+
+private theorem weakRep_of_zero_iff {R : Type*} [CommSemiring R] {n : ℕ}
+    {P : MvPolynomial (Fin n) R}
+    {f : (Fin n → Bool) → Bool} (hrep : ∀ x, evalOnBool P x = 0 ↔ f x = false) :
+    ∀ x y, f x ≠ f y → evalOnBool P x ≠ evalOnBool P y := fun x y hne heq => hne (by
+  have hiff : f x = false ↔ f y = false := by rw [← hrep x, ← hrep y, heq]
+  cases hfx : f x <;> cases hfy : f y <;> simp_all)
+
 private theorem boolCubeWeight_le {n : ℕ} (x : Fin n → Bool) : boolCubeWeight x ≤ n := by
   simpa only [boolCubeWeight, card_univ, Fintype.card_fin] using
     card_filter_le (univ : Finset (Fin n)) (fun v => x v = true)
@@ -234,7 +247,7 @@ theorem majority_parity_mod3_degree_checks :
         decide
       exact htab (boolCubeWeight x) (boolCubeWeight_le x)
     have h := prime_pow_le_mul_totalDegree_of_majority_odd_prime (p := 3) (e := 1) (a := 2)
-      (by decide) le_rfl P hrep
+      (by decide) le_rfl P fun x y hx hy => sep_of_zero_iff hrep x y hx (by omega)
     exact ⟨hrep, by omega⟩
   · intro P
     have hrep : ∀ x : Fin 3 → Bool, evalOnBool P x = 0 ↔ boolCubeWeight x ≤ 1 := by
@@ -243,7 +256,8 @@ theorem majority_parity_mod3_degree_checks :
         evalOnBool_esymm 3 2 x]
       have htab : ∀ w ≤ 3, ((w.choose 2 : ZMod (2 ^ 1)) = 0 ↔ w ≤ 1) := by decide
       exact htab (boolCubeWeight x) (boolCubeWeight_le x)
-    have h := two_pow_add_one_le_mul_totalDegree_of_majority (e := 1) (a := 1) le_rfl le_rfl P hrep
+    have h := two_pow_add_one_le_mul_totalDegree_of_majority (e := 1) (a := 1) le_rfl le_rfl P
+      fun x y hx hy => sep_of_zero_iff hrep x y hx (by omega)
     exact ⟨hrep, by omega⟩
   · intro P
     have hrep : ∀ x : Fin 3 → Bool, evalOnBool P x = 0 ↔ Even (boolCubeWeight x) := by
@@ -259,7 +273,8 @@ theorem majority_parity_mod3_degree_checks :
         decide
       exact htab (boolCubeWeight x) (boolCubeWeight_le x)
     have h := le_mul_totalDegree_of_parity_odd_prime (p := 3) (e := 1) (n := 3)
-      (by decide) le_rfl P hrep
+      (by decide) le_rfl P fun x y hx hy =>
+        sep_of_zero_iff hrep x y hx (Nat.not_even_iff_odd.mpr hy)
     exact ⟨hrep, by omega⟩
   · intro P
     have hrep : ∀ x : Fin 4 → Bool, evalOnBool P x = 0 ↔ 3 ∣ boolCubeWeight x := by
@@ -274,7 +289,8 @@ theorem majority_parity_mod3_degree_checks :
             (w.choose 4 : ZMod (2 ^ 1)) = 0 ↔ 3 ∣ w) := by
         decide
       exact htab (boolCubeWeight x) (boolCubeWeight_le x)
-    have h := le_mul_totalDegree_of_mod_three_two_pow (e := 1) (n := 4) le_rfl P hrep
+    have h := le_mul_totalDegree_of_mod_three_two_pow (e := 1) (n := 4) le_rfl P
+      (sep_of_zero_iff hrep)
     have hndvd : ¬ 3 ∣ 4 := by decide
     rw [ite_eq_right hndvd] at h
     exact ⟨hrep, by omega⟩
@@ -289,7 +305,8 @@ theorem majority_parity_mod3_degree_checks :
           ((w.choose 1 : ZMod (2 ^ 1)) + (w.choose 2 : ZMod (2 ^ 1)) = 0 ↔ 3 ∣ w) := by
         decide
       exact htab (boolCubeWeight x) (boolCubeWeight_le x)
-    have h := le_mul_totalDegree_of_mod_three_two_pow (e := 1) (n := 3) le_rfl P hrep
+    have h := le_mul_totalDegree_of_mod_three_two_pow (e := 1) (n := 3) le_rfl P
+      (sep_of_zero_iff hrep)
     have hdvd : 3 ∣ 3 := by decide
     rw [ite_eq_left hdvd] at h
     exact ⟨hrep, by omega⟩
@@ -323,7 +340,8 @@ theorem threshold_and_general_majority_witnesses :
         evalOnBool_esymm 5 3 x]
       have htab : ∀ w ≤ 5, ((w.choose 3 : ZMod (3 ^ 1)) = 0 ↔ w ≤ 2) := by decide
       exact htab (boolCubeWeight x) (boolCubeWeight_le x)
-    have h := le_mul_totalDegree_of_majority (p := 3) (e := 1) (m := 2) le_rfl (by decide) P hrep
+    have h := le_mul_totalDegree_of_majority (p := 3) (e := 1) (m := 2) le_rfl (by decide) P
+      fun x y hx hy => sep_of_zero_iff hrep x y hx (by omega)
     have hlog : Nat.log 3 4 = 1 := by decide
     rw [hlog] at h
     exact ⟨hrep, by omega⟩
@@ -339,7 +357,7 @@ theorem threshold_and_general_majority_witnesses :
         decide
       exact htab (boolCubeWeight x) (boolCubeWeight_le x)
     have h := le_mul_totalDegree_of_threshold (p := 2) (e := 1) (n := 4) (k := 3)
-      le_rfl (by decide) (by decide) P hrep
+      le_rfl (by decide) (by decide) P fun x y hx hy => sep_of_zero_iff hrep x y hx (by omega)
     have hval : padicValNat 2 (Nat.choose 3 2) = 0 := by
       rw [show Nat.choose 3 2 = 3 by decide, Nat.padicValNat_def]
       exact multiplicity_eq_of_dvd_of_not_dvd (by decide) (by decide)
@@ -354,8 +372,8 @@ theorem threshold_and_general_majority_witnesses :
       ⟨fun _ => false, by decide⟩
     have htrue : ∃ x : Fin 3 → Bool, f x = true :=
       ⟨fun i => decide (i = 0 ∨ i = 1), by decide⟩
-    have h := le_mul_totalDegree_of_bool_zero_iff_two_pow (e := 1) (n := 3) le_rfl f P hrep
-      hfalse htrue
+    have h := le_mul_totalDegree_of_bool_zero_iff_two_pow (e := 1) (n := 3) le_rfl f P
+      (weakRep_of_zero_iff hrep) hfalse htrue
     have hcard : (univ.filter fun x : Fin 3 → Bool => f x = false).card = 6 := by decide
     have hval : padicValNat 2 6 = 1 := by
       rw [Nat.padicValNat_def]
@@ -373,7 +391,8 @@ theorem threshold_and_general_majority_witnesses :
       cases x 0 <;> cases x 1 <;> cases x 2 <;> decide
     have hΔeq : Δ = 1 := by decide
     have hΔ : Δ ≠ 0 := by rw [hΔeq]; decide
-    have h := le_mul_totalDegree_of_bool_zero_iff (p := 3) (e := 1) (n := 3) le_rfl f P hrep hΔ
+    have h := le_mul_totalDegree_of_bool_zero_iff (p := 3) (e := 1) (n := 3) le_rfl f P
+      (weakRep_of_zero_iff hrep) hΔ
     have hval : padicValNat 3 Δ.natAbs = 0 := by
       rw [hΔeq, Int.natAbs_one, Nat.padicValNat_def]
       exact multiplicity_eq_of_dvd_of_not_dvd (by decide) (by decide)
@@ -382,5 +401,65 @@ theorem threshold_and_general_majority_witnesses :
       rw [hval] at h'
       omega
     exact ⟨hrep, h, hdeg⟩
+
+/-- Positive BBR weak-representation witnesses (`P = X 0 + X 1 + X 2` for `MAJ_3` over `ZMod 4`
+and `ZMod 9`) and negative checks (failing the stricter zero-set predicate, and non-separating
+`X 0` failing weak representation). -/
+theorem bbr_weak_rep_majority_witnesses :
+    (let P4 : MvPolynomial (Fin 3) (ZMod (2 ^ 2)) := X 0 + X 1 + X 2;
+      (∀ x y : Fin 3 → Bool, boolCubeWeight x ≤ 1 → 1 < boolCubeWeight y →
+        evalOnBool P4 x ≠ evalOnBool P4 y) ∧
+      3 ≤ (3 * 2 ^ (2 - 1) - 1) * P4.totalDegree ∧
+      ¬ (∀ x : Fin 3 → Bool, evalOnBool P4 x = 0 ↔ boolCubeWeight x ≤ 1)) ∧
+    (let P9 : MvPolynomial (Fin 3) (ZMod (3 ^ 2)) := X 0 + X 1 + X 2;
+      (∀ x y : Fin 3 → Bool, 2 * boolCubeWeight x < 3 ^ 1 → 3 ^ 1 ≤ 2 * boolCubeWeight y →
+        evalOnBool P9 x ≠ evalOnBool P9 y) ∧
+      3 ^ 1 ≤ (3 ^ 2 - 1) * P9.totalDegree ∧
+      ¬ (∀ x : Fin 3 → Bool, evalOnBool P9 x = 0 ↔ 2 * boolCubeWeight x < 3 ^ 1)) ∧
+    ¬ (∀ x y : Fin 3 → Bool, boolCubeWeight x ≤ 1 → 1 < boolCubeWeight y →
+      evalOnBool (X 0 : MvPolynomial (Fin 3) (ZMod (2 ^ 2))) x ≠
+        evalOnBool (X 0 : MvPolynomial (Fin 3) (ZMod (2 ^ 2))) y) := by
+  have heval_sum : ∀ (m : ℕ) (x : Fin 3 → Bool),
+      evalOnBool (X 0 + X 1 + X 2 : MvPolynomial (Fin 3) (ZMod m)) x =
+        (boolCubeWeight x : ZMod m) := fun m x => by
+    simp only [evalOnBool, map_add, eval_X, boolPoint, boolCubeWeight, card_filter,
+      Fin.sum_univ_three, Nat.cast_add]
+    cases x 0 <;> cases x 1 <;> cases x 2 <;> simp
+  refine ⟨?_, ?_, ?_⟩
+  · intro P4
+    have hrep : ∀ x y : Fin 3 → Bool, boolCubeWeight x ≤ 1 → 1 < boolCubeWeight y →
+        evalOnBool P4 x ≠ evalOnBool P4 y := fun x y hx hy => by
+      rw [heval_sum 4 x, heval_sum 4 y]
+      have htab : ∀ w₁ : ℕ, w₁ ≤ 3 → ∀ w₂ : ℕ, w₂ ≤ 3 → w₁ ≤ 1 → 1 < w₂ →
+          (w₁ : ZMod 4) ≠ (w₂ : ZMod 4) := by decide
+      exact htab _ (boolCubeWeight_le x) _ (boolCubeWeight_le y) hx hy
+    have hbound := two_pow_add_one_le_mul_totalDegree_of_majority (e := 2) (a := 1)
+      (by decide) le_rfl P4 hrep
+    have hneg : ¬ (∀ x : Fin 3 → Bool, evalOnBool P4 x = 0 ↔ boolCubeWeight x ≤ 1) := by
+      intro h0
+      have hw : evalOnBool P4 (fun i : Fin 3 => decide (i = 0)) = 0 :=
+        (h0 _).mpr (by decide)
+      rw [heval_sum 4] at hw
+      exact absurd hw (by decide)
+    exact ⟨hrep, hbound, hneg⟩
+  · intro P9
+    have hrep : ∀ x y : Fin 3 → Bool, 2 * boolCubeWeight x < 3 ^ 1 →
+        3 ^ 1 ≤ 2 * boolCubeWeight y → evalOnBool P9 x ≠ evalOnBool P9 y := fun x y hx hy => by
+      rw [heval_sum 9 x, heval_sum 9 y]
+      have htab : ∀ w₁ : ℕ, w₁ ≤ 3 → ∀ w₂ : ℕ, w₂ ≤ 3 → 2 * w₁ < 3 → 3 ≤ 2 * w₂ →
+          (w₁ : ZMod 9) ≠ (w₂ : ZMod 9) := by decide
+      exact htab _ (boolCubeWeight_le x) _ (boolCubeWeight_le y) hx hy
+    have hbound := prime_pow_le_mul_totalDegree_of_majority_odd_prime (p := 3) (e := 2) (a := 1)
+      (by decide) (by decide) P9 hrep
+    have hneg : ¬ (∀ x : Fin 3 → Bool, evalOnBool P9 x = 0 ↔ 2 * boolCubeWeight x < 3 ^ 1) := by
+      intro h0
+      have hw : evalOnBool P9 (fun i : Fin 3 => decide (i = 0)) = 0 :=
+        (h0 _).mpr (by decide)
+      rw [heval_sum 9] at hw
+      exact absurd hw (by decide)
+    exact ⟨hrep, hbound, hneg⟩
+  · intro hrep
+    exact hrep (fun i : Fin 3 => decide (i = 0)) (fun _ => true) (by decide) (by decide)
+      (by simp [evalOnBool, boolPoint])
 
 end CslibFrontierTests.Foundations.NumberTheory.PrimePowerBooleanAxKatz
