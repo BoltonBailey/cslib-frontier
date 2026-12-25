@@ -509,7 +509,8 @@ private theorem ArgPrevReturns.search {members : F → ℕ → ℕ → ℕ → L
 
 /-! ### Calls on an interval of a balanced node -/
 
-private theorem balOutPreList_length_le {W S F : Type*} [DagWireMap W] [DagSubstMap S]
+/-- `balOutPreList` lists at most `cap` outputs. -/
+theorem balOutPreList_length_le {W S F : Type*} [DagWireMap W] [DagSubstMap S]
     [DagCodeFamily F] [DagCodeFamilySums F] (D : Dag W S F) (K : DagCache)
     (outSteps cap f balNode bf lo len target oLen : ℕ) :
     (balOutPreList D K outSteps cap f balNode bf lo len target oLen).length ≤ cap :=

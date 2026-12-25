@@ -21,7 +21,8 @@ searches for multiple keys.
 
 * `listPrevIdx?_eq_some_iff` characterizes a hit by maximality.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
-* `listPrevIdx?_any_mem` combines searches for individual keys.
+* `listPrevIdx?_any_mem` combines searches for individual keys, and
+  `exists_mem_foldr_max_map_iff` finds the key whose answer reaches a bound on their maximum.
 * `listPrevIdx?_eq_of_forall_hit_le`: two searches before the same cutoff agree if each match
   before the cutoff in one list is followed, before the cutoff, by a match in the other.
 * `listPrevIdx?_eq_of_forall_ne_hit`: the same for two lists with the same predicate, when after
@@ -242,7 +243,9 @@ theorem exists_mem_listPrevIdx?_flatMap_range_iff {B : ℕ → List α} {P : α 
       exists_mem_listPrevIdx?_append_iff, ih]
     simp only [Nat.lt_succ_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left]
 
-private theorem exists_mem_foldr_max_map_iff {ts : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
+/-- The maximum of the answers `f t` over a list of keys `ts` reaches a lower bound `a` precisely
+when some key's answer does. -/
+theorem exists_mem_foldr_max_map_iff {ts : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
     (∃ i ∈ (ts.map f).foldr max none, a ≤ i) ↔ ∃ t ∈ ts, ∃ i ∈ f t, a ≤ i := by
   induction ts with
   | nil => simp

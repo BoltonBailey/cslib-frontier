@@ -55,7 +55,7 @@ cache (`dagCache_size_polyTime`, `dagCache_outputCount_polyTime`, `dagCache_arit
 the fuel and counts of an interval of members of a balanced node (`dagBalFuel_polyTime`,
 `dagBalSize_polyTime`, `dagBalOutputs_polyTime`, `dagBalArity_polyTime`), with the width bounds
 `size_dagCache_size_le`, `size_dagCache_outputCount_le`, `size_dagCache_arity_le`,
-`size_dagBalSize_le` and `dagBalFuel_le_size_add_two`.
+`size_dagBalSize_le`, `size_dagBalArity_le` and `dagBalFuel_le_size_add_two`.
 -/
 
 public section
@@ -488,18 +488,32 @@ theorem size_dagCache_arity_le (K : DagCache) (j : ℕ) :
     (K.arity j).size ≤ (eDagCache K).length :=
   (size_getD_le_length_encList K.arities j).trans (by enc_len [eDagCache_apply])
 
+-- A difference of prefix sums over an interval, plus `len - 1` join counts `op`, is at most one
+-- bit wider than the end of the interval, `op` and the width slack `C + 10` of the prefix sums.
+private theorem size_sub_add_mul_le {g : ℕ → ℕ} {C : ℕ} (hg : ∀ m, (g m).size ≤ m.size + C + 10)
+    (op lo len : ℕ) :
+    (g (lo + len) - g lo + (len - 1) * op).size ≤ (lo + len).size + op.size + C + 11 := by
+  have := hg (lo + len)
+  have := Nat.size_le_size (Nat.sub_le (g (lo + len)) (g lo))
+  have := Nat.size_le_size ((Nat.sub_le len 1).trans (Nat.le_add_left len lo))
+  have := Nat.size_mul_le (len - 1) op
+  have := Nat.size_add_le_max (g (lo + len) - g lo) ((len - 1) * op)
+  omega
+
 /-- The gate count of an interval of members of a family, with `sop` gates for each join node, is
 at most `|eAugFamily fam| + 11` bits wider than the end of the interval and `sop` together. -/
 theorem size_dagBalSize_le (sop : ℕ) (fam : AugFamily) (lo len : ℕ) :
     (dagBalSize sop fam lo len).size ≤
-      (lo + len).size + sop.size + (eAugFamily fam).length + 11 := by
-  simp only [dagBalSize, DagCodeFamilySums.memberSizeSum]
-  have := AugFamily.size_sizeSum_le fam (lo + len)
-  have := Nat.size_le_size (Nat.sub_le (fam.sizeSum (lo + len)) (fam.sizeSum lo))
-  have := Nat.size_le_size ((Nat.sub_le len 1).trans (Nat.le_add_left len lo))
-  have := Nat.size_mul_le (len - 1) sop
-  have := Nat.size_add_le_max (fam.sizeSum (lo + len) - fam.sizeSum lo) ((len - 1) * sop)
-  omega
+      (lo + len).size + sop.size + (eAugFamily fam).length + 11 :=
+  size_sub_add_mul_le (AugFamily.size_sizeSum_le fam) sop lo len
+
+/-- The argument count of an interval of members of a family, with `aop` arguments for each join
+node, is at most `|eAugFamily fam| + 11` bits wider than the end of the interval and `aop`
+together. -/
+theorem size_dagBalArity_le (aop : ℕ) (fam : AugFamily) (lo len : ℕ) :
+    (dagBalArity aop fam lo len).size ≤
+      (lo + len).size + aop.size + (eAugFamily fam).length + 11 :=
+  size_sub_add_mul_le (AugFamily.size_aritySum_le fam) aop lo len
 
 /-- The interval fuel of a balanced node exceeds the binary width of its member count by at most
 two. -/
