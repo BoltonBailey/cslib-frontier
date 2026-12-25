@@ -198,10 +198,30 @@ example :
     (by norm_num) 0 0 (fun _ => 1) 0 hbd (errBound := 0) (fun _ => by norm_num)
     (by norm_num) ⟨0, by decide⟩
 
-/-- Concrete rational `EvalMod` regime check at `q = 20`, `ε = 1 / 10`, `r = 2`, `δ₀ = 1 / 1000`,
-`ε_c2s = 1 / 100`, and `ε_eval = 1 / 100` (`bootstrapModUpperApprox < 1`). -/
-example : bootstrapModUpperApprox 20 (1 / 10) 2 (1 / 1000) (1 / 100) (1 / 100) < 1 := by
-  unfold bootstrapModUpperApprox
+/-- Concrete rational real-input scalar `EvalMod` regime check at `q = 20`, `ε = 1 / 10`, `r = 2`,
+`δ₀ = 1 / 1000`, `ε_c2s = 1 / 100`, and `ε_eval = 1 / 100` (`evalModRealScalarUpperApprox < 1`),
+paired with an explicit `evalMod_realScalar_error_lt` instantiation. -/
+example : evalModRealScalarUpperApprox 20 (1 / 10) 2 (1 / 1000) (1 / 100) (1 / 100) < 1 := by
+  unfold evalModRealScalarUpperApprox
+  norm_num
+
+/-- Concrete positive witness exercising `evalMod_realScalar_error_lt` in the `q = 20` regime. -/
+example :
+    let x : ℝ := 1 / 10 + (1 : ℤ) * 20
+    let x_c2s : ℝ := x + 1 / 100
+    let y₀ : ℝ := Real.cos ((2 * Real.pi * x_c2s / 20 - Real.pi / 2) / 2 ^ 2) + 1 / 1000
+    let out_eval : ℂ := ((20 / (2 * Real.pi) * doubleAngleStep^[2] y₀ : ℝ) : ℂ) +
+      ((1 / 100 : ℝ) : ℂ) * Complex.I
+    ‖out_eval - ((1 / 10 : ℝ) : ℂ)‖ < 1 := by
+  intro x x_c2s y₀ out_eval
+  refine evalMod_realScalar_error_lt (q := 20) (m := 1 / 10) (ε := 1 / 10) (x := x)
+    (x_c2s := x_c2s) (ε_c2s := 1 / 100) (y₀ := y₀) (δ₀ := 1 / 1000) (ε_eval := 1 / 100) (τ := 1)
+    (k := 1) (r := 2) (out_eval := out_eval) (by norm_num) rfl (by norm_num)
+    (by simp only [x_c2s, add_sub_cancel_left]; norm_num)
+    (by simp only [y₀, add_sub_cancel_left]; norm_num) (fun _ => by norm_num) ?_
+    (by unfold evalModRealScalarUpperApprox; norm_num)
+  simp only [out_eval, add_sub_cancel_left, norm_mul, Complex.norm_real, Real.norm_eq_abs,
+    Complex.norm_I, mul_one]
   norm_num
 
 /-- Concrete `evalMod2` parity-at-one attack on `d = 2`, `q = 6` achieves exact two-message

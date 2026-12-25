@@ -24,7 +24,7 @@ Defines and analyzes recursive baby-step / giant-step evaluation of Chebyshev-ba
 `∑ i : Fin (2 ^ (b + s)), c i * T_i(x)` in leveled homomorphic CKKS, reusing the commutative-ring
 splitting lemmas `chebQuot`, `chebRem`, `chebSum`, and `chebSum_split` from
 `CslibFrontier/Foundations/Data/Polynomial/Chebyshev.lean`, together with a cosine-approximation
-bridge to `CKKS.bootstrap_modReduce_error_le` (background:
+bridge to `CKKS.evalMod_realScalar_error_le` (background:
 [CheonKimKimSong2017, CheonHanKimKimSong2018]):
 
 1. **Leveled homomorphic CKKS evaluation** (`ckksChebBSGS`, `ckksChebBSGSErr`,
@@ -34,10 +34,11 @@ bridge to `CKKS.bootstrap_modReduce_error_le` (background:
    slot inputs in `[-1, 1]`, `Polynomial.Chebyshev.abs_eval_T_real_le_one` keeps every intermediate
    basis polynomial bounded in magnitude by `1`, and every recursive linear combination bounded by
    the `ℓ₁` norm of its coefficient vector.
-2. **Homomorphic modular-reduction bridge** (`bootstrap_modReduce_of_chebyshev`): combines
-   `decrypt_ckksChebBSGS_error_le` with `CKKS.bootstrap_modReduce_error_le` to bound the final
+2. **Scalar `EvalMod` bridge** (`bootstrap_modReduce_of_chebyshev`): combines
+   `decrypt_ckksChebBSGS_error_le` with `CKKS.evalMod_realScalar_error_le` to bound the final
    slot error when `chebSum c (u j)` approximates
-   `cos ((2 * π * x_c2s / q_boot - π / 2) / 2 ^ r)` at slot `j`.
+   `cos ((2 * π * x_c2s / q_boot - π / 2) / 2 ^ r)` at slot `j` (taking `.re` for `y₀ : ℝ` and
+   keeping `x_c2s : ℝ` real).
 
 ## Scope
 
@@ -51,9 +52,9 @@ This module complements three existing components of the library:
 * `Cslib.Crypto.RLWE.CKKS.Circuit` (`CslibFrontier/Crypto/Computational/RLWE/CKKS.lean`) provides
   level-indexed `input`, `add`, `mulRescale`, and `rotate` without plaintext-constant addition or
   real-scalar multiplication.
-* `Cslib.Crypto.RLWE.CKKS.bootstrap_modReduce_error_le` takes an abstract real scalar `y₀`
-  approximating the scaled cosine within `δ₀`; `bootstrap_modReduce_of_chebyshev` discharges `y₀`
-  from the real part of a decrypted `ckksChebBSGS` output slot.
+* `Cslib.Crypto.RLWE.CKKS.evalMod_realScalar_error_le` takes abstract real scalars `x_c2s, y₀ : ℝ`
+  (with `y₀` approximating the scaled cosine within `δ₀`); `bootstrap_modReduce_of_chebyshev`
+  discharges `y₀` from the real part of a decrypted `ckksChebBSGS` output slot.
 * `Cslib.ForMathlib.Polynomial.Chebyshev.one_add_sq_mul_le_eval_T` proves the growth lower bound
   `T_n(1 + μ) ≥ 1 + n ^ 2 * μ` for `μ ≥ 0`, whereas here inputs lie in `[-1, 1]`.
 
@@ -85,8 +86,8 @@ rescale are out of scope. No `CslibFrontierResults/` entry is claimed.
   error bound (at most `ckksChebBSGSErr`) for `ckksChebBSGS` on real inputs in `[-1, 1]`.
 * `Cslib.Crypto.RLWE.CKKS.decrypt_ckksChebBSGS_error_le`: slotwise decryption error bound (at most
   `ckksChebBSGSErr / P.Δ ℓ`) under a no-wrap-around budget.
-* `Cslib.Crypto.RLWE.CKKS.bootstrap_modReduce_of_chebyshev`: combined modular-reduction error bound
-  discharging `y₀` in `CKKS.bootstrap_modReduce_error_le` from `ckksChebBSGS`.
+* `Cslib.Crypto.RLWE.CKKS.bootstrap_modReduce_of_chebyshev`: combined real-input scalar `EvalMod`
+  error bound discharging `y₀` in `CKKS.evalMod_realScalar_error_le` from `ckksChebBSGS`.
 
 ## References
 
@@ -660,11 +661,13 @@ theorem decrypt_ckksChebBSGS_error_le {m b s ℓ : ℕ} (P : LeveledParams m)
 
 /-! ### Bridge to Homomorphic-Sine Modular Reduction -/
 
-/-- Combined modular-reduction error bound discharging `y₀` in `CKKS.bootstrap_modReduce_error_le`
-from `ckksChebBSGS` on real slot inputs `u` with `|u i| ≤ 1` (for `0 < q_boot`, pointwise
-polynomial approximation error at most `ε_approx` at `u j`, the no-wrap-around budget `hnowrap`,
-and the double-angle budget `hδ`). A uniform approximation bound on `[-1, 1]` for a scaled input
-`u j = x_c2s / B` instantiates `happrox` directly. -/
+/-- Combined real-input scalar `EvalMod` error-budget step discharging `y₀` in
+`CKKS.evalMod_realScalar_error_le` from `(decrypt ...).re` of `ckksChebBSGS` on real slot inputs
+`u` with `|u i| ≤ 1` (for `0 < q_boot`, pointwise polynomial approximation error at most `ε_approx`
+at `u j`, the no-wrap-around budget `hnowrap`, and the double-angle budget `hδ`; `x_c2s : ℝ` is
+real-only and any post-Chebyshev or imaginary-part error is absorbed into `ε_eval`). A uniform
+approximation bound on `[-1, 1]` for a scaled input `u j = x_c2s / B` instantiates `happrox`
+directly. -/
 theorem bootstrap_modReduce_of_chebyshev {m b s ℓ : ℕ} (P : LeveledParams m)
     (s_key : Negacyclic ℤ (2 ^ m))
     (rlk : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k))
@@ -705,7 +708,7 @@ theorem bootstrap_modReduce_of_chebyshev {m b s ℓ : ℕ} (P : LeveledParams m)
     simpa only [Complex.sub_re, Complex.ofReal_re, y_dec] using h1.trans hdec
   have htri := abs_sub_le y_dec (chebSum c (u j))
     (Real.cos ((2 * Real.pi * x_c2s / q_boot - Real.pi / 2) / 2 ^ r))
-  exact bootstrap_modReduce_error_le hq hx hmsg hc2s (by linarith) hδ heval
+  exact evalMod_realScalar_error_le hq hx hmsg hc2s (by linarith) hδ heval
 
 /-! ### Independent Boundary Witnesses -/
 

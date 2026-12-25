@@ -22,9 +22,14 @@ without `import all`:
    decryption regime (`q = 4096`, `b = 1`, `ℓ = 12`, `B_ksk = 1`, total slot error `≤ 588 < q / 2`),
    verifying `diagLinear_phase_and_error_le` and `diagMatVec_eq_mulVec`.
 2. Concrete numeric bounds for `scaledSin` (`q = 1000, k = 3, |m| ≤ 1`: error `≤ 7 * 10⁻⁶`),
-   `bootstrap_modReduce_error_le` (`r = 2, δ₀ = 10⁻⁶, ε_c2s = ε_eval = 10⁻⁴`: total `EvalMod`
-   error `≤ 5 * 10⁻³`), and an asymmetric `3 × 3` `diagMatVec` witness checking the cyclic
-   `M j (j + k)` indexing convention.
+   `evalMod_realScalar_error_le` (`r = 2, δ₀ = 10⁻⁶, ε_c2s = ε_eval = 10⁻⁴`: total real-input
+   scalar `EvalMod` error `≤ 5 * 10⁻³`), and an asymmetric `3 × 3` `diagMatVec` witness checking
+   the cyclic `M j (j + k)` indexing convention.
+3. Positive and negative witnesses for the real-only `x_c2s : ℝ` restriction of
+   `evalMod_realScalar_error_le`: an explicit real-input instantiation (`q = 1000`, `m = 1 / 2`)
+   and a negative witness showing `‖(1000 / (2 * π)) * Complex.sin (2 * π * I / 1000)‖ > 1`
+   together with a `d = 4` integer noise polynomial (`e = X`) whose canonical embedding has
+   nonzero imaginary part.
 -/
 
 namespace CslibFrontierTests.Crypto.CKKSBootstrapping
@@ -130,7 +135,7 @@ theorem witness_ckks_bootstrap_numeric :
       _ ≤ (2 * Real.pi ^ 2 / (3 * (1000 : ℝ) ^ 2)) * 1 :=
           mul_le_mul_of_nonneg_left hpow (by positivity)
       _ ≤ 7 / 10 ^ 6 := by linarith
-  · have hcomb := bootstrap_modReduce_error_le (q := 1000) (m := m) (ε := 1)
+  · have hcomb := evalMod_realScalar_error_le (q := 1000) (m := m) (ε := 1)
       (x := m + (3 : ℤ) * 1000) (x_c2s := x_c2s) (ε_c2s := 1 / 10 ^ 4)
       (y₀ := y₀) (δ₀ := 1 / 10 ^ 6) (ε_eval := 1 / 10 ^ 4)
       (k := 3) (r := 2) (out_eval := out_eval)
@@ -143,5 +148,88 @@ theorem witness_ckks_bootstrap_numeric :
     rw [← diagMatVec_eq_mulVec]
     ext i
     fin_cases i <;> simp [Matrix.mulVec, dotProduct, Fin.sum_univ_three] <;> norm_num
+
+/-- Positive concrete witness instantiating `evalMod_realScalar_error_le` with explicit nonzero
+real scalars (`q = 1000`, `m = 1 / 2`, `k = 3`, `r = 2`) and a complex output carrying nonzero
+imaginary evaluation error. -/
+example :
+    let x : ℝ := 1 / 2 + (3 : ℤ) * 1000
+    let x_c2s : ℝ := x + 1 / 10 ^ 4
+    let y₀ : ℝ := Real.cos ((2 * Real.pi * x_c2s / 1000 - Real.pi / 2) / 2 ^ 2) + 1 / 10 ^ 6
+    let out_eval : ℂ := (((1000 / (2 * Real.pi)) * doubleAngleStep^[2] y₀ : ℝ) : ℂ) +
+      ((1 / 10 ^ 4 : ℝ) : ℂ) * Complex.I
+    ‖out_eval - ((1 / 2 : ℝ) : ℂ)‖ ≤ 5 / 10 ^ 3 := by
+  intro x x_c2s y₀ out_eval
+  refine witness_ckks_bootstrap_numeric.2.1 (1 / 2) x_c2s y₀ out_eval (by norm_num)
+    (by simp only [x_c2s, x, add_sub_cancel_left]; norm_num)
+    (by simp only [y₀, add_sub_cancel_left]; norm_num) ?_
+  simp only [out_eval, add_sub_cancel_left, norm_mul, Complex.norm_real, Real.norm_eq_abs,
+    Complex.norm_I, mul_one]
+  norm_num
+
+/-- Negative boundary witness for the real-only `x_c2s : ℝ` restriction of
+`evalMod_realScalar_error_le`: at `q = 1000`, `m = 0`, `k = 0`, and purely imaginary slot
+perturbation `z_c2s = I` (`‖z_c2s - 0‖ = 1`), exact complex scaled sine has norm
+`(1000 / (2 * π)) * Real.sinh (2 * π / 1000) > 1`, strictly violating the real `1`-Lipschitz
+error term `1`. -/
+example :
+    1 < ‖((1000 : ℂ) / (2 * (Real.pi : ℂ))) *
+      Complex.sin (2 * (Real.pi : ℂ) * Complex.I / 1000)‖ := by
+  set u : ℝ := 2 * Real.pi / 1000
+  have hu : 0 < u := by positivity
+  have harg : (2 * (Real.pi : ℂ) * Complex.I / 1000) = (u : ℂ) * Complex.I := by
+    simp only [u, Complex.ofReal_div, Complex.ofReal_mul, Complex.ofReal_ofNat]
+    ring
+  have hcoeff : ((1000 : ℂ) / (2 * (Real.pi : ℂ))) = ((u⁻¹ : ℝ) : ℂ) := by
+    simp only [u, inv_div, Complex.ofReal_div, Complex.ofReal_mul, Complex.ofReal_ofNat]
+  have hsinh_gt : u < Real.sinh u := by
+    set y : ℝ := 1 + u + u ^ 2 / 2
+    have hy_pos : 0 < y := by positivity
+    have hy_le : y ≤ Real.exp u := by
+      have hsum := Real.sum_le_exp_of_nonneg hu.le 3
+      simp only [Finset.sum_range_succ, Finset.sum_range_zero, pow_zero, Nat.factorial_zero,
+        Nat.cast_one, div_one, zero_add, pow_one, Nat.factorial_one, Nat.factorial_two,
+        Nat.cast_ofNat] at hsum
+      exact hsum
+    have hinv : Real.exp (-u) ≤ y⁻¹ := by
+      rw [Real.exp_neg]
+      exact inv_anti₀ hy_pos hy_le
+    have hy_gap : 2 * u < y - y⁻¹ := by
+      have hmul : 2 * u * y < y * y - 1 := by
+        have : y * y - 1 - 2 * u * y = u ^ 4 / 4 := by dsimp only [y]; ring
+        nlinarith [pow_pos hu 4]
+      have hdiv := (lt_div_iff₀ hy_pos).mpr hmul
+      have heq : (y * y - 1) / y = y - y⁻¹ := by field_simp [hy_pos.ne']
+      linarith
+    rw [Real.sinh_eq]
+    linarith
+  rw [harg, hcoeff, Complex.sin_mul_I, ← Complex.ofReal_sinh, norm_mul, norm_mul,
+    Complex.norm_real, Complex.norm_real, Complex.norm_I, mul_one, Real.norm_eq_abs,
+    Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hu), abs_of_pos (hu.trans hsinh_gt)]
+  rwa [inv_mul_eq_div, one_lt_div hu]
+
+/-- Complex-slot witness at `d = 4` (`m = 2`): the integer noise polynomial `e = X` embeds via
+`embedInt` to `root 4 0`, whose `4`-th power is `-1`, so its imaginary part is nonzero and CKKS
+slots cannot in general be passed directly as `x_c2s : ℝ`. -/
+example :
+    (embedInt (pow_ne_zero 2 two_ne_zero)
+      (Negacyclic.ofCoeffs ![0, 1, 0, 0]) ⟨0, by decide⟩).im ≠ 0 := by
+  have hemb : embedInt (pow_ne_zero 2 two_ne_zero)
+      (Negacyclic.ofCoeffs ![0, 1, 0, 0]) ⟨0, by decide⟩ = root (2 ^ 2) ⟨0, by decide⟩ := by
+    rw [embedInt_apply, canonicalEmbed_apply]
+    change ∑ k : Fin 4, _ = _
+    rw [Fin.sum_univ_four]
+    simp only [Negacyclic.coeffs_mapPoly, Int.coe_castRingHom, Matrix.cons_val_zero,
+      Matrix.cons_val_one, Matrix.cons_val, Int.cast_zero, Int.cast_one, zero_mul, one_mul,
+      zero_add, add_zero, Fin.val_one, pow_one]
+  rw [hemb]
+  intro him
+  set ζ : ℂ := root (2 ^ 2) ⟨0, by decide⟩
+  have hreal : ζ = (ζ.re : ℂ) := Complex.ext rfl (by simp only [Complex.ofReal_im, him])
+  have hpow : (ζ.re : ℝ) ^ 4 = -1 := by
+    have h4 : ζ ^ 4 = -1 := root_pow_d (pow_ne_zero 2 two_ne_zero) ⟨0, by decide⟩
+    rw [hreal, ← Complex.ofReal_pow] at h4
+    exact_mod_cast h4
+  nlinarith [sq_nonneg (ζ.re ^ 2)]
 
 end CslibFrontierTests.Crypto.CKKSBootstrapping

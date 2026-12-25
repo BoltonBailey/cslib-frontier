@@ -21,7 +21,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 # CKKS Approximate Arithmetic Homomorphic Encryption
 
 Formalizes symmetric encryption, approximate decryption, leveled homomorphic evaluation, diagonal
-linear transforms and homomorphic-sine bootstrapping modular-reduction bounds, and single-ciphertext
+linear transforms, real-input scalar analytic `EvalMod` error-budget steps, and single-ciphertext
 indistinguishability for a Cheon–Kim–Kim–Song (CKKS)–style approximate Ring-LWE homomorphic
 encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 ≤ m`), stacked on
 `CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding`:
@@ -34,13 +34,15 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
    multiplication-relinearization-rescaling (`mulRescale_phase_and_error_le`), and end-to-end
    leveled circuit approximate evaluation (`LeveledParams`, `Circuit`,
    `circuit_eval_phase_and_error_le`, `approx_eval_error_le`).
-2. **Diagonal homomorphic linear transforms and homomorphic-sine modular reduction**
+2. **Diagonal homomorphic linear transforms and real-input scalar analytic `EvalMod` steps**
    (`diagMatVec`, `diagLinear`, `diagMatVec_eq_mulVec`,
    `canonicalEmbed_diagTransform_eq_mulVec`, `diagLinear_phase_and_error_le`, `scaledSin`,
    `doubleAngleStep`, `scaled_sine_mod_approx_le`, `abs_scaledSin_sub_le`,
    `doubleAngleStep_iter_cos_shift_eq_sin`, `doubleAngleStep_iter_error_le`,
-   `bootstrap_modReduce_error_le`): `CoeffToSlot` / `SlotToCoeff` diagonal linear-transform algebra
-   and real/complex analytic `EvalMod` bootstrapping modular-reduction error bounds.
+   `evalMod_realScalar_error_le`): `CoeffToSlot` / `SlotToCoeff` diagonal linear-transform algebra
+   and real-input (`x_c2s, y₀ : ℝ`) scalar analytic `EvalMod` modular-reduction error-budget steps
+   (only the compared output `out_eval : ℂ` is complex, and no `Ciphertext`/`diagLinear`/
+   `SlotToCoeff` bridge is proved in this module).
 3. **Single-ciphertext indistinguishability from rank-1 Module-LWE** (`ciphertextLaw`,
    `ciphertextLaw_eq_encrypt`, `oneTime_advantage_le`, `encodedEnsemble`,
    `oneTime_indistinguishable_of_moduleLWEWith`, `oneTime_indistinguishable_of_moduleLWE`): concrete
@@ -76,7 +78,7 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
 * `Cslib.Crypto.RLWE.CKKS.scaled_sine_mod_approx_le`, `Cslib.Crypto.RLWE.CKKS.abs_scaledSin_sub_le`,
   `Cslib.Crypto.RLWE.CKKS.doubleAngleStep_iter_cos_shift_eq_sin`,
   `Cslib.Crypto.RLWE.CKKS.doubleAngleStep_iter_error_le`,
-  `Cslib.Crypto.RLWE.CKKS.bootstrap_modReduce_error_le`.
+  `Cslib.Crypto.RLWE.CKKS.evalMod_realScalar_error_le`.
 * `Cslib.Crypto.RLWE.CKKS.ciphertextLaw_eq_encrypt`, `Cslib.Crypto.RLWE.CKKS.oneTime_advantage_le`,
   `Cslib.Crypto.RLWE.CKKS.oneTime_indistinguishable_of_moduleLWEWith`,
   `Cslib.Crypto.RLWE.CKKS.oneTime_indistinguishable_of_moduleLWE`.
@@ -85,20 +87,31 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
 
 * `[CheonKimKimSong2017]`, `[CheonHanKimKimSong2018]`, `[LeeLeeLeeKimNo2021]`, and
   `[LeeLeeKimKimNoKang2022]` are cited as background context; no internal section or theorem
-  locators have been independently verified against the published PDFs, and no `register_result`
-  claim is made.
+  locators have been independently verified against the published PDFs. Only the leveled evaluation
+  and one-time confidentiality theorems (`approx_eval_error_le`, `oneTime_advantage_le`,
+  `oneTime_indistinguishable_of_moduleLWEWith`) have a `.recorded` entry in
+  `CslibFrontierResults.Entries.CryptoAtlasLattices`; no `register_result` claim is made for
+  the diagonal-transform or scalar `EvalMod` steps.
 * Material differences from `[CheonKimKimSong2017]`: (1) `encrypt` is symmetric rather than
   public-key encryption; (2) `relin`, `mulRelin`, `rotate`, and `diagLinear` use base-`2^b` gadget
   key-switching (`polyDecomp` from `KeySwitch`) rather than special-modulus (`P * q_L`)
   modulus-raising key-switching; (3) input encoding (`encode`) uses deterministic coefficientwise
-  rounding; (4) all evaluation and bootstrapping error bounds are deterministic worst-case bounds.
-* In this module, bootstrapping results cover the diagonal linear transform
-  (`CoeffToSlot`/`SlotToCoeff` algebraic layer) and real/complex analytic modular-reduction
-  approximation bounds (`EvalMod` error budget), not bootstrapping circular security; homomorphic
-  baby-step / giant-step Chebyshev polynomial evaluation lives in
-  `CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev`, and modulus raising and the concrete
+  rounding; (4) all evaluation and analytic `EvalMod` error bounds are deterministic worst-case
+  bounds.
+* In this module, bootstrapping-related components cover only the diagonal linear transform
+  (`diagLinear`, `CoeffToSlot`/`SlotToCoeff` algebraic layer) and real-input scalar analytic
+  `EvalMod` modular-reduction error-budget steps (`scaledSin`, `doubleAngleStep`,
+  `evalMod_realScalar_error_le`), not ciphertext-level bootstrapping or bootstrapping circular
+  security. In particular, `scaledSin`, `doubleAngleStep`, `x_c2s`, and `y₀` are restricted to `ℝ`
+  (only the compared output `out_eval : ℂ` is complex), no `Ciphertext`, `diagLinear`,
+  `Circuit.evalCt`, `decrypt`, or `SlotToCoeff` bridge is proved here, and on complex CKKS slots
+  with nonzero imaginary error any imaginary-part amplification of complex `sin` (which fails
+  `1`-Lipschitzness off `ℝ`) must be absorbed into the caller-supplied `ε_eval` premise.
+  Homomorphic baby-step / giant-step Chebyshev polynomial evaluation lives in
+  `CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev`, modulus raising and the concrete
   Vandermonde `CoeffToSlot` / `SlotToCoeff` transforms live in
-  `CslibFrontier.Crypto.Computational.RLWE.CKKS.ModRaise`.
+  `CslibFrontier.Crypto.Computational.RLWE.CKKS.ModRaise`, and the four-stage ciphertext-level
+  bootstrapping pipeline lives in `CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrap`.
 * Security results prove **single-ciphertext, fixed-two-message symmetric eavesdropping
   indistinguishability** against uniform strict-PPT word distinguishers, with no public key, no
   evaluation keys in the adversary view, no chosen-plaintext oracle, and no adversary message
@@ -578,7 +591,7 @@ theorem approx_eval_error_le {m ℓ : ℕ} (hm : 1 ≤ m) (P : LeveledParams m)
 
 end
 
-/-! ## Diagonal Linear Transforms and Homomorphic-Sine Modular Reduction -/
+/-! ## Diagonal Linear Transforms and Real-Input Scalar `EvalMod` Steps -/
 
 section
 
@@ -804,16 +817,25 @@ theorem doubleAngleStep_iter_error_le :
         (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (Nat.sub_le r 1))
           ((abs_nonneg _).trans hy)).trans htop) htop
 
-/-! ### Combined CKKS Homomorphic-Sine Modular-Reduction Error Bound -/
+/-! ### Real-Input Scalar Analytic `EvalMod` Error-Budget Step -/
 
-/-- Combined CKKS homomorphic-sine modular-reduction error bound: for any `x = m + k * q` with
-`|m| ≤ ε` (`0 < q`), `CoeffToSlot` slot value `x_c2s` with `|x_c2s - x| ≤ ε_c2s`, depth-`r`
-double-angle approximation `y₀` of `cos ((2 * π * x_c2s / q - π / 2) / 2 ^ r)` within `δ₀`
-(`r ≠ 0 → 5 ^ (r - 1) * δ₀ ≤ 1 / 2`), and `EvalMod` evaluation error `ε_eval` around the
-scaled double-angle output, the `EvalMod` slot output satisfies:
-`‖out_eval - m‖ ≤ (2 * π^2 / (3 * q^2)) * ε^3 + (q / (2 * π)) * (5^r * δ₀) + ε_c2s + ε_eval`.
--/
-theorem bootstrap_modReduce_error_le
+/-- Intermediate real-input scalar analytic `EvalMod` error-budget step (not a ciphertext-level
+bootstrapping theorem; no `Ciphertext`, `diagLinear`, `Circuit.evalCt`, `decrypt`, or `SlotToCoeff`
+bridge is proved here).
+
+For real scalars `x = m + k * q` with `|m| ≤ ε` (`0 < q`), a real-only perturbed input
+`x_c2s : ℝ` with `|x_c2s - x| ≤ ε_c2s`, a real-only depth-`r` double-angle initial value `y₀ : ℝ`
+approximating `Real.cos ((2 * π * x_c2s / q - π / 2) / 2 ^ r)` within `δ₀`
+(`r ≠ 0 → 5 ^ (r - 1) * δ₀ ≤ 1 / 2`), and a complex output `out_eval : ℂ` within `ε_eval` of the
+real scaled double-angle iterate `(q / (2 * π)) * doubleAngleStep^[r] y₀`, the scalar triangle
+inequality gives:
+`‖out_eval - (m : ℂ)‖ ≤ (2 * π^2 / (3 * q^2)) * ε^3 + (q / (2 * π)) * (5^r * δ₀) + ε_c2s + ε_eval`.
+
+Both `x_c2s` and `y₀` are strictly real (`ℝ`): on complex CKKS slots (`ℂ`) with nonzero imaginary
+part, `z ↦ (q / (2 * π)) * Complex.sin (2 * π * z / q)` is not `1`-Lipschitz (for `z = I`,
+`‖(q / (2 * π)) * Complex.sin (2 * π * I / q)‖ = (q / (2 * π)) * Real.sinh (2 * π / q) > 1`), so
+any imaginary-part amplification must be absorbed into `ε_eval` by the caller. -/
+theorem evalMod_realScalar_error_le
     {q m ε x x_c2s ε_c2s y₀ δ₀ ε_eval : ℝ} {k : ℤ} {r : ℕ}
     {out_eval : ℂ}
     (hq : 0 < q) (hx : x = m + (k : ℝ) * q) (hm : |m| ≤ ε)
