@@ -21,7 +21,8 @@ lets an input search skip the outputs of the certified subcircuit. A false entry
 For raw codes it proves only the lower bound on output indices. A separate upper bound is
 needed to conclude that each output names an existing gate. The lemmas `Dag.allGates_leaf`,
 `Dag.allGates_comp_left`, `Dag.allGates_balanced` and their siblings give a `true` entry at a node
-from entries at its children.
+from entries at its children. `Dag.le_compCodeWire_of_allGates` reads `Dag.allGates_spec` as a
+lower bound on the wires that a composition with a marked node passes on.
 
 Neither `Dag.allGates` nor the counts of `Dag.cache` read the map or the input count of a
 substitution node: `Dag.cache_allGates_eq_of_subst_diff` compares two DAGs whose nodes agree except
@@ -294,6 +295,25 @@ theorem allGates_spec {D : Dag W S F}
           exact ih' op (by simp [DagNode.children]) h
       | propagate count =>
         simp [DagNode.eval, dagPropagateCode, DagNode.inputs, two_mul]
+
+omit [DagCodeFamilyGates F] in
+/-- A composition whose later part is a wiring has the gates of its earlier part. -/
+theorem code_comp_wire_fst {D : Dag W S F} (hD : D.ChildrenEarlier) {i n w inner a b : ℕ}
+    {e : W} (hi : D.nodes[i]? = some (.comp n w inner))
+    (hw : D.nodes[w]? = some (.wire a b e)) : (D.code i).1 = (D.code inner).1 := by
+  rw [hD.code_eq hi, DagNode.eval, hD.code_eq hw]
+  simp [DagNode.eval, Circuit.compCode]
+
+/-- At a node marked in `Dag.allGates`, composing with the code of the node sends every wire to a
+wire at or above the input count. -/
+theorem le_compCodeWire_of_allGates {D : Dag W S F} (hD : D.ChildrenEarlier)
+    (hA : D.GateOutputArities) {i : ℕ} (hAG : D.allGates.getD i false = true) (w : ℕ) :
+    D.inputs i ≤ Circuit.compCodeWire (D.inputs i) (D.code i) w := by
+  simp only [Circuit.compCodeWire]
+  split_ifs with hlt
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
+    exact allGates_spec hD hA i hAG _ (List.getElem_mem hlt)
+  · omega
 
 /-! ### Tables that ignore substitution maps -/
 
