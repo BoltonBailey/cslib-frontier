@@ -103,8 +103,9 @@ Given a stash-0 Cuckoo scheme `S : CuckooScheme ID CSeed p`, a domain-separated 
   `recvIn.length ≤ p.numBins`, `idealBinTable` assigns each receiver item a unique bin.
 * `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIHybrid_sender_closeTo_sim`: semi-honest sender
   (party 0) statistical simulation within `circuitPSIHybridBound`.
-* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIHybrid_correct_closeTo`: statistical output
-  correctness within `circuitPSIHybridBound`.
+* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIHybrid_correct_closeTo`: statistical joint outcome
+  correctness (`⟨out₀, out₁, senderView.seed, receiverView.seed⟩` against `circuitPSIFunctionality`)
+  within `circuitPSIHybridBound`.
 * `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIHybrid_receiver_closeTo_sim`: semi-honest receiver
   (party 1) statistical simulation within `circuitPSIHybridBound`.
 
@@ -670,9 +671,9 @@ theorem circuitPSIHybrid_sender_closeTo_sim {ID F CSeed Tag Payload : Type} [Dec
   rw [add_zero] at hcb
   simpa only [PMF.map, Function.comp_def] using hcb.mono (prob_tag_hit_le p fun b => (fresh b).1)
 
-/-- **Statistical correctness** of `(F_OPPRF, F_EQ)`-hybrid Circuit-PSI: the joint output share
-distribution `(out₀, out₁)` of `circuitPSIHybridExec` is within `circuitPSIHybridBound` of
-`circuitPSIFunctionality`. -/
+/-- **Statistical joint outcome correctness** of `(F_OPPRF, F_EQ)`-hybrid Circuit-PSI: the joint
+outcome `⟨out₀, out₁, senderView.seed, receiverView.seed⟩` of `circuitPSIHybridExec` is within
+`circuitPSIHybridBound` of `circuitPSIFunctionality`. -/
 theorem circuitPSIHybrid_correct_closeTo {ID F CSeed Tag Payload : Type} [DecidableEq ID]
     [DecidableEq F] [Fintype F] [Nonempty F] [DecidableEq Tag] [Fintype Tag] [Nonempty Tag]
     [AddCommGroup Payload] [Fintype Payload] [Nonempty Payload] {p : CuckooParams}
@@ -685,17 +686,28 @@ theorem circuitPSIHybrid_correct_closeTo {ID F CSeed Tag Payload : Type} [Decida
         (Set.univ ×ˢ {x | x ∈ senderIn.map Prod.fst ∨ x ∈ recvIn})} ≤ keyCollErr) :
     CloseTo
       ((circuitPSIHybridExec (Tag := Tag) (Payload := Payload) S deriveQueryKey senderIn recvIn).map
-        fun e => (e.out₀, e.out₁))
-      ((circuitPSIFunctionality Payload S senderIn recvIn).map fun o => (o.out₀, o.out₁))
+        fun e => MPC.TwoPartyOutcome.mk e.out₀ e.out₁ e.senderView.seed e.receiverView.seed)
+      (circuitPSIFunctionality Payload S senderIn recvIn)
       (circuitPSIHybridBound F Tag S keyCollErr senderIn.length) := by
   have hc := (circuitPSIHybrid_sender_closeTo_sim (Tag := Tag) (Payload := Payload) S
-    deriveQueryKey senderIn recvIn hsNodup hsLen hColl).map Prod.snd
-  have hideal : ((circuitPSIFunctionality Payload S senderIn recvIn).bind fun o =>
-      (circuitPSISenderSim (Tag := Tag) p senderIn o.out₀ o.leak₀).map fun v =>
-        (v, (o.out₀, o.out₁))).map Prod.snd =
-      (circuitPSIFunctionality Payload S senderIn recvIn).map fun o => (o.out₀, o.out₁) := by
-    simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, PMF.bind_const]
-  simpa only [PMF.map_comp, Function.comp_def, hideal] using hc
+    deriveQueryKey senderIn recvIn hsNodup hsLen hColl).map
+    fun x => MPC.TwoPartyOutcome.mk x.2.1 x.2.2 x.1.seed x.1.seed
+  have hreal :
+      ((circuitPSIHybridExec (Tag := Tag) (Payload := Payload) S deriveQueryKey senderIn recvIn).map
+        fun e => (e.senderView, (e.out₀, e.out₁))).map
+        (fun x => MPC.TwoPartyOutcome.mk x.2.1 x.2.2 x.1.seed x.1.seed) =
+      (circuitPSIHybridExec (Tag := Tag) (Payload := Payload) S deriveQueryKey senderIn recvIn).map
+        fun e => MPC.TwoPartyOutcome.mk e.out₀ e.out₁ e.senderView.seed e.receiverView.seed := by
+    simp only [circuitPSIHybridExec, PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
+  have hideal :
+      ((circuitPSIFunctionality Payload S senderIn recvIn).bind fun o =>
+        (circuitPSISenderSim (Tag := Tag) p senderIn o.out₀ o.leak₀).map fun v =>
+          (v, (o.out₀, o.out₁))).map
+        (fun x => MPC.TwoPartyOutcome.mk x.2.1 x.2.2 x.1.seed x.1.seed) =
+      circuitPSIFunctionality Payload S senderIn recvIn := by
+    simp only [circuitPSIFunctionality, circuitPSISenderSim, PMF.map, Function.comp_def,
+      PMF.bind_bind, PMF.pure_bind, PMF.bind_const]
+  simpa only [hreal, hideal] using hc
 
 /-- Pointwise receiver-view simulation step on fixed good `(seed, dummies)`: within
 `p.numBins / |Tag|`, the `(F_OPPRF, F_EQ)`-hybrid receiver view and joint outputs match uniform
@@ -845,8 +857,8 @@ private example :
             (v, (o.out₀, o.out₁))) ε ∧
       CloseTo
         ((circuitPSIHybridExec (Tag := ZMod 101) (Payload := ZMod 17) S derive senderIn recvIn).map
-          fun e => (e.out₀, e.out₁))
-        ((circuitPSIFunctionality (ZMod 17) S senderIn recvIn).map fun o => (o.out₀, o.out₁)) ε ∧
+          fun e => MPC.TwoPartyOutcome.mk e.out₀ e.out₁ e.senderView.seed e.receiverView.seed)
+        (circuitPSIFunctionality (ZMod 17) S senderIn recvIn) ε ∧
       CloseTo
         ((circuitPSIHybridExec (Tag := ZMod 101) (Payload := ZMod 17) S derive senderIn recvIn).map
           fun e => (e.receiverView, (e.out₀, e.out₁)))

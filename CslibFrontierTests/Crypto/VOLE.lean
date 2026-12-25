@@ -10,9 +10,6 @@ module
 import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
 import CslibFrontier.Crypto.Protocols.CircuitPSI.SilentVOLE
 import CslibFrontier.Crypto.Protocols.UOV.Attacks
-import CslibFrontier.Crypto.Protocols.UOV.Games
-import CslibFrontier.Crypto.Protocols.VOLE.Basic
-import CslibFrontier.Crypto.Protocols.VOLE.PSI
 import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
 import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 import Mathlib.Tactic.NormNum.Prime
@@ -603,8 +600,7 @@ example :
     let opS : OPPRF.RsOpprfSenderInput (ZMod 2) (ZMod 2) 2 1 := ⟨![0], fun _ _ => 1⟩
     let idOp := (ProbComp.eval (OPPRF.rsOpprfFunctionality 2 1 1 opS ![0])).map
       fun r => (r.out₀, r.out₁)
-    let idCp := (circuitPSIFunctionality (Fin 1 → ZMod 2) oneBinCuckoo [] [0]).map
-      fun o => (o.out₀, o.out₁)
+    let idCp := circuitPSIFunctionality (Fin 1 → ZMod 2) oneBinCuckoo [] [0]
     0 < (failModBaseOT 4).failProb ∧
     CloseTo (OPPRF.rsOpprfRealOutputsOfVole 2 (V (idealBaseOTScheme 1 () ())) o1 o1 opS ![0])
       idOp ((1 / 2 : ℝ≥0) : ℝ≥0∞) ∧
@@ -652,8 +648,7 @@ example :
     let idOp := (ProbComp.eval (OPPRF.rsOpprfFunctionality 2 1 1 opS ![0])).map
       fun r => (r.out₀, r.out₁)
     let cS : List (Fin 1 × (Fin 1 → ZMod 7)) := [(0, fun _ => 3)]
-    let idCp := (circuitPSIFunctionality (Fin 1 → ZMod 7) oneBinCuckoo cS [0]).map
-      fun o => (o.out₀, o.out₁)
+    let idCp := circuitPSIFunctionality (Fin 1 → ZMod 7) oneBinCuckoo cS [0]
     let ro := Cslib.memoize fun _ : OPPRF.RsOpprfQuery (ZMod 7) (ZMod 7) =>
       PMF.uniformOfFintype (ZMod 7)
     ((2 : ZMod 7) ≠ 0) ∧
@@ -706,8 +701,8 @@ example :
       (le_of_eq (coe_add_eq hOp (by norm_num [idealBaseOTScheme, failModBaseOT]))),
     by simpa only [o1, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound, mul_zero,
         add_zero, min_eq_left zero_le_one, ENNReal.toNNReal_zero] using
-      rsOpprf_revSilentVole_sender_marginal_privacy_nprom_bound bd7 _ (fun _ => pure ()) testG2 _ _
-        (fun _ => pure ()) Hmat uD idealOT_closeTo_zero idealOT_closeTo_zero
+      rsOpprf_revSilentVole_sender_marginal_privacy_nprom_bound_of_closeTo bd7 _ (fun _ => pure ())
+        testG2 _ _ (fun _ => pure ()) Hmat uD idealOT_closeTo_zero idealOT_closeTo_zero
         (blockSumMatrix_lpn_closeTo_zero (ZMod 7) 1 1) o1 o1 (pure ()) (pure ()) hSD hSD opS ![0]
         (by decide),
     (circuitPSIVole_revSilentVole_correct_closeTo (nS := 1) (keyCollErr := 0) oneBinCuckoo
@@ -718,14 +713,72 @@ example :
       (oneBinCuckoo_valid cS rfl (by decide)) (by simp [Set.InjOn])).mono
       (le_of_eq (coe_add_eq hCp (by norm_num [idealBaseOTScheme, failModBaseOT]))), by norm_num,
     by simpa only [mul_zero, add_zero] using
-      circuitPSIVole_revSilentVole_sender_nprom_bound (nS := 1) oneBinCuckoo (testDerive 7) o1 o1
-        bd7 _ (fun _ => pure ()) testG2 _ _ (fun _ => pure ()) Hmat uD idealOT_closeTo_zero
-        idealOT_closeTo_zero (blockSumMatrix_lpn_closeTo_zero (ZMod 7) 1 1) (pure ()) (pure ())
-        (pure ()) (by simp [oneBinCuckoo]) hSD hSD (fun _ _ => 0) hC,
+      circuitPSIVole_revSilentVole_sender_nprom_bound_of_closeTo (nS := 1) oneBinCuckoo
+        (testDerive 7) o1 o1 bd7 _ (fun _ => pure ()) testG2 _ _ (fun _ => pure ()) Hmat uD
+        idealOT_closeTo_zero idealOT_closeTo_zero (blockSumMatrix_lpn_closeTo_zero (ZMod 7) 1 1)
+        (pure ()) (pure ()) (pure ()) (by simp [oneBinCuckoo]) hSD hSD (fun _ _ => 0) hC,
     by
       have hfb : o1.failBound = 0 := by
         simp [o1, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound]
       rw [zero_add, circuitPSIVoleSenderBound, hfb, add_zero, min_eq_left hCpLt.le]
       exact (ENNReal.toNNReal_lt_toNNReal (ne_top_of_lt hCpLt) ENNReal.one_ne_top).mpr hCpLt⟩
+
+/-- Negative witness for compressive statistical dual-LPN (`hLPN`): for `F = ZMod 7`, `t = 1`,
+`dPprf = 1`, and `mBase = 4`, the image of `Hmat *ᵥ regularSparseVec α uBase` has at most
+`2^1 * 7 = 14` vectors out of `7^4 = 2401`, forcing `εLPN ≥ 2387 / 2401` for every `Hmat` and
+`uDist` (`¬ CloseTo ... εLPN` for every `εLPN < 2387 / 2401`). -/
+example (Hmat : Matrix (Fin 4) (Fin (1 * 2 ^ 1)) (ZMod 7)) (uDist : ProbComp (Fin 1 → ZMod 7))
+    {εLPN : ℝ≥0} (hε : εLPN < 2387 / 2401) :
+    ¬ CloseTo
+      ((PMF.uniformOfFintype (Fin 1 → BitString 1)).bind fun α =>
+        (ProbComp.eval uDist).map fun uBase => Hmat *ᵥ regularSparseVec α uBase)
+      (PMF.uniformOfFintype (Fin 4 → ZMod 7)) εLPN := by
+  classical
+  intro hClose
+  let f : (Fin 1 → BitString 1) × (Fin 1 → ZMod 7) → (Fin 4 → ZMod 7) :=
+    fun p => Hmat *ᵥ regularSparseVec p.1 p.2
+  have h1 : ((PMF.uniformOfFintype (Fin 1 → BitString 1)).bind fun α =>
+      (ProbComp.eval uDist).map fun uBase => Hmat *ᵥ regularSparseVec α uBase).toOuterMeasure
+        (Set.range f) = 1 := by
+    rw [PMF.toOuterMeasure_bind_apply]
+    simp_rw [PMF.toOuterMeasure_map_apply,
+      show ∀ α, (fun uBase => Hmat *ᵥ regularSparseVec α uBase) ⁻¹' Set.range f = Set.univ from
+        fun α => Set.eq_univ_of_forall fun uBase => ⟨(α, uBase), rfl⟩,
+      (PMF.toOuterMeasure_apply_eq_one_iff _ Set.univ).mpr (Set.subset_univ _), mul_one]
+    exact (PMF.uniformOfFintype (Fin 1 → BitString 1)).tsum_coe
+  have hcard : (Finset.univ.filter (· ∈ Set.range f)).card ≤ 14 := by
+    refine (Finset.card_le_card (t := Finset.univ.image f) fun y hy => ?_).trans
+      (Finset.card_image_le.trans_eq ?_)
+    · rcases (Finset.mem_filter.mp hy).2 with ⟨p, rfl⟩
+      exact Finset.mem_image_of_mem f (Finset.mem_univ p)
+    · simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_pi, BitString, Fintype.card_bool,
+        ZMod.card, Finset.prod_const, Fintype.card_fin]
+      decide
+  have h2 : (PMF.uniformOfFintype (Fin 4 → ZMod 7)).toOuterMeasure (Set.range f) ≤
+      ((14 / 2401 : ℝ≥0) : ℝ≥0∞) := by
+    rw [PMF.toOuterMeasure_apply, tsum_fintype,
+      show ∑ x : Fin 4 → ZMod 7,
+          (Set.range f).indicator (PMF.uniformOfFintype (Fin 4 → ZMod 7)) x =
+        ∑ _x ∈ Finset.univ.filter (· ∈ Set.range f),
+          (Fintype.card (Fin 4 → ZMod 7) : ℝ≥0∞)⁻¹ by
+        rw [Finset.sum_filter]
+        refine Finset.sum_congr rfl fun x _ => ?_
+        by_cases hx : x ∈ Set.range f <;> simp [hx, PMF.uniformOfFintype_apply],
+      Finset.sum_const, nsmul_eq_mul,
+      show Fintype.card (Fin 4 → ZMod 7) = 2401 by
+        simp only [Fintype.card_pi, ZMod.card, Finset.prod_const, Finset.card_univ,
+          Fintype.card_fin]
+        decide,
+      ENNReal.coe_div (by norm_num : (2401 : ℝ≥0) ≠ 0), div_eq_mul_inv, ENNReal.coe_ofNat,
+      ENNReal.coe_ofNat]
+    simpa only [Nat.cast_ofNat] using mul_le_mul_left ((Nat.cast_le (α := ℝ≥0∞)).mpr hcard) _
+  have hbound : (1 : ℝ≥0∞) ≤ ((14 / 2401 + εLPN : ℝ≥0) : ℝ≥0∞) := by
+    rw [← h1, ENNReal.coe_add]
+    exact (hClose (Set.range f)).trans (add_le_add h2 le_rfl)
+  rw [← ENNReal.coe_one, ENNReal.coe_le_coe] at hbound
+  have hsum : (14 / 2401 : ℝ≥0) + εLPN < 1 :=
+    (add_lt_add_of_le_of_lt (le_refl (14 / 2401 : ℝ≥0)) hε).trans_eq
+      (by norm_num : (14 / 2401 : ℝ≥0) + 2387 / 2401 = 1)
+  exact not_lt_of_ge hbound hsum
 
 end CslibFrontierTests.Crypto.SilentVOLEIntegration

@@ -76,8 +76,9 @@ For any `V` with validity failure probability `badProb`, TV output correctness h
 ## Main results
 
 * `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVoleOfVoleCore_correct_closeTo`,
-  `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_correct_closeTo_of_vole`: statistical TV output
-  correctness over `[CommRing F]`.
+  `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_correct_closeTo_of_vole`: statistical TV joint
+  outcome correctness (`⟨out₀, out₁, senderView.seed, receiverView.seed⟩` against
+  `circuitPSIFunctionality`) over `[CommRing F]`.
 * `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_fsVoleReceiver_sender_nprom_bound`,
   `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_fsVoleSender_receiver_prom_bound`,
   `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_of_vole_sender_nprom_bound`,
@@ -182,11 +183,14 @@ variable {TrS TrR : Type} (V : VOLERealization F mBase TrS TrR)
       out.corr).map fun ⟨exec, cache⟩ =>
       (⟨exec, out.senderTranscript, out.receiverTranscript⟩, cache)
 
-/-- Real joint output share distribution `(out₀, out₁)` over a concrete `VOLERealization V`. -/
+/-- Real joint outcome distribution `⟨out₀, out₁, senderView.seed, receiverView.seed⟩` over a
+concrete `VOLERealization V`, retaining both parties' observed Cuckoo seeds alongside their output
+shares. -/
 @[expose] noncomputable def circuitPSIVoleRealOutputsOfVole :
-    PMF ((Fin p.numBins → Bool × (Fin C' → F)) × (Fin p.numBins → Bool × (Fin C' → F))) :=
+    PMF (MPC.TwoPartyOutcome (Fin p.numBins → Bool × (Fin C' → F))
+      (Fin p.numBins → Bool × (Fin C' → F)) CSeed CSeed) :=
   (circuitPSIVoleRealJointOfVole S deriveQueryKey nS C' baseOkvs progOkvs V senderIn recvIn).map
-    fun ⟨r, _⟩ => (r.base.out₀, r.base.out₁)
+    fun ⟨r, _⟩ => ⟨r.base.out₀, r.base.out₁, r.base.senderView.seed, r.base.receiverView.seed⟩
 
 /-- Real joint corrupt-sender (party 0) distribution over `V`, preserving `TrR`. -/
 @[expose] noncomputable def circuitPSIVoleRealSenderOfVole :
@@ -323,9 +327,10 @@ private theorem rsOpprfOfVoleCore_outR_closeTo
       (circuitPSIVoleSenderIn_keys_injective S deriveQueryKey seed senderIn recvIn hSNd hSLen
         hInj rTag rPay) (by simpa only [opprfReceiverQueries, hPlace]) hc).map Prod.snd
 
-/-- **Core statistical TV correctness for any valid VOLE correlation:** whenever `c.Valid` holds,
-`circuitPSIVoleOfVoleCore` produces output shares within `circuitPSIVoleCorrectBound` of
-`circuitPSIFunctionality` over any finite commutative ring `F`. -/
+/-- **Core statistical TV joint outcome correctness for any valid VOLE correlation:** whenever
+`c.Valid` holds, `circuitPSIVoleOfVoleCore` produces `⟨out₀, out₁, senderView.seed,
+receiverView.seed⟩` within `circuitPSIVoleCorrectBound` of `circuitPSIFunctionality` over any
+finite commutative ring `F`. -/
 theorem circuitPSIVoleOfVoleCore_correct_closeTo
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
     (hValid : CircuitPSIVoleValid S nS senderIn recvIn) {keyCollErr : ℝ≥0∞}
@@ -335,8 +340,9 @@ theorem circuitPSIVoleOfVoleCore_correct_closeTo
     {c : VOLECorrelation F mBase} (hc : c.Valid) :
     CloseTo
       ((circuitPSIVoleOfVoleCore S deriveQueryKey nS C' baseOkvs progOkvs senderIn recvIn c).map
-        fun ⟨exec, _⟩ => (exec.out₀, exec.out₁))
-      ((circuitPSIFunctionality (Fin C' → F) S senderIn recvIn).map fun o => (o.out₀, o.out₁))
+        fun ⟨exec, _⟩ =>
+          MPC.TwoPartyOutcome.mk exec.out₀ exec.out₁ exec.senderView.seed exec.receiverView.seed)
+      (circuitPSIFunctionality (Fin C' → F) S senderIn recvIn)
       (circuitPSIVoleCorrectBound F S keyCollErr nS C' baseOkvs progOkvs) := by
   have ⟨hSNd, hSLen, hRNd, hRLen⟩ := hValid
   have hpeel := peel_good_cuckoo_closeTo S deriveQueryKey senderIn recvIn hRNd hRLen hColl
@@ -345,13 +351,15 @@ theorem circuitPSIVoleOfVoleCore_correct_closeTo
         (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
         (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).bind fun ⟨exec, _⟩ =>
         (PMF.uniformOfFintype _).bind fun out₀ =>
-          PMF.pure (out₀, eqMuxOut1Fn p rTag rPay (unpackOpprfBinAns exec.outR) out₀))
+          PMF.pure (MPC.TwoPartyOutcome.mk out₀
+            (eqMuxOut1Fn p rTag rPay (unpackOpprfBinAns exec.outR) out₀) seed seed))
     (fun seed dummies => (PMF.uniformOfFintype _).bind fun rTag => (PMF.uniformOfFintype _).bind
       fun rPay => (OPPRF.rsOpprfOfVoleCore (C' + 1) baseOkvs progOkvs
         (circuitPSIVoleSenderIn S deriveQueryKey nS C' seed senderIn rTag rPay)
         (opprfReceiverQueries S deriveQueryKey seed recvIn dummies) c).bind fun ⟨_, _⟩ =>
         (PMF.uniformOfFintype _).bind fun out₀ =>
-          PMF.pure (out₀, idealOut1Fn S seed senderIn recvIn out₀))
+          PMF.pure (MPC.TwoPartyOutcome.mk out₀
+            (idealOut1Fn S seed senderIn recvIn out₀) seed seed))
     fun seed table hPlace hInj dummies hDum hrBinInj =>
       circuitPSIVole_eqMux_closeTo_idealOut1_of_opprf S deriveQueryKey senderIn recvIn hRNd hSLen
         seed table hPlace hInj dummies hDum
@@ -361,7 +369,7 @@ theorem circuitPSIVoleOfVoleCore_correct_closeTo
         (fun ⟨exec, _⟩ => exec.outR)
         (fun rTag rPay => rsOpprfOfVoleCore_outR_closeTo S deriveQueryKey baseOkvs progOkvs senderIn
           recvIn hSNd hSLen seed table hPlace hInj dummies hrBinInj rTag rPay hc)
-        fun _ _ _ out₀ out₁ => PMF.pure (out₀, out₁)
+        fun _ _ _ out₀ out₁ => PMF.pure (MPC.TwoPartyOutcome.mk out₀ out₁ seed seed)
   convert hpeel using 1
   · simp only [circuitPSIVoleOfVoleCore, idealEqMuxDist, pmf_norm]
     rfl
@@ -370,10 +378,11 @@ theorem circuitPSIVoleOfVoleCore_correct_closeTo
   · simp only [circuitPSIVoleCorrectBound, circuitPSIHybridBound, hSLen]
     ac_rfl
 
-/-- **Statistical TV output correctness for an arbitrary VOLE realization:** for any
+/-- **Statistical TV joint outcome correctness for an arbitrary VOLE realization:** for any
 `V : VOLERealization F mBase TrS TrR` with correlation-validity failure probability `badProb`,
-`circuitPSIVoleRealOutputsOfVole` is `(badProb + circuitPSIVoleCorrectBound ...)`-close in total
-variation to `circuitPSIFunctionality` over any finite commutative ring `F`. -/
+`circuitPSIVoleRealOutputsOfVole` (`⟨out₀, out₁, senderView.seed, receiverView.seed⟩`) is
+`(badProb + circuitPSIVoleCorrectBound ...)`-close in total variation to `circuitPSIFunctionality`
+over any finite commutative ring `F`. -/
 theorem circuitPSIVole_correct_closeTo_of_vole {TrS TrR : Type}
     (V : VOLERealization F mBase TrS TrR)
     (senderIn : List (ID × (Fin C' → F))) (recvIn : List ID)
@@ -384,7 +393,7 @@ theorem circuitPSIVole_correct_closeTo_of_vole {TrS TrR : Type}
     let badProb := (ProbComp.eval V.exec).toOuterMeasure {out | ¬ out.corr.Valid}
     CloseTo
       (circuitPSIVoleRealOutputsOfVole S deriveQueryKey nS C' baseOkvs progOkvs V senderIn recvIn)
-      ((circuitPSIFunctionality (Fin C' → F) S senderIn recvIn).map fun o => (o.out₀, o.out₁))
+      (circuitPSIFunctionality (Fin C' → F) S senderIn recvIn)
       (badProb + circuitPSIVoleCorrectBound F S keyCollErr nS C' baseOkvs progOkvs) := by
   intro badProb
   convert CloseTo.bind_of_bad (ProbComp.eval V.exec) {out | ¬ out.corr.Valid} fun out _ hgood =>
@@ -981,8 +990,8 @@ private example :
         witness199ProgOkvs 1 < 1 ∧
       CloseTo (circuitPSIVoleRealOutputsOfVole witness199Scheme witness199Derive 1 1
           witness199BaseOkvs witness199ProgOkvs V witness199SenderIn witness199RecvIn)
-        ((circuitPSIFunctionality (Fin 1 → ZMod 199) witness199Scheme witness199SenderIn
-          witness199RecvIn).map fun o => (o.out₀, o.out₁)) εC ∧
+        (circuitPSIFunctionality (Fin 1 → ZMod 199) witness199Scheme witness199SenderIn
+          witness199RecvIn) εC ∧
       MPC.TwoPartyNPROMAdvBound (circuitPSIVoleRealSenderOfVole witness199Scheme witness199Derive 1
           1 witness199BaseOkvs witness199ProgOkvs V)
         (circuitPSIFunctionalityComp (F := ZMod 199) witness199Scheme 1
@@ -1060,8 +1069,8 @@ private example :
     0 < badProb ∧ badProb ≤ 1 / 16 ∧
       CloseTo (circuitPSIVoleRealOutputsOfVole witness199Scheme witness199Derive 1 1
           witness199BaseOkvs witness199ProgOkvs V witness199SenderIn witness199RecvIn)
-        ((circuitPSIFunctionality (Fin 1 → ZMod 199) witness199Scheme witness199SenderIn
-          witness199RecvIn).map fun o => (o.out₀, o.out₁)) (2559 / 3184 : ℝ≥0∞) ∧
+        (circuitPSIFunctionality (Fin 1 → ZMod 199) witness199Scheme witness199SenderIn
+          witness199RecvIn) (2559 / 3184 : ℝ≥0∞) ∧
       (2559 / 3184 : ℝ≥0∞) < 1 := by
   intro corruptCorr V badProb
   have hBad : badProb = (1 : ℝ≥0∞) / 16 := by

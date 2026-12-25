@@ -34,11 +34,14 @@ constructions (`CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE` and
   `circuitPSIVole_correct_closeTo_of_vole` with no `CharP F 2` restriction, bounding output
   total-variation error by `t * ot1.failProb + t * ot2.failProb` plus the ideal-VOLE protocol
   error (`rsOpprf_revSilentVole_correct_closeTo`, `circuitPSIVole_revSilentVole_correct_closeTo`).
-* **Reverse-Gilboa Silent-VOLE corrupt-sender NPROM security (arbitrary finite `[CommRing F]`):**
-  composes `revSilentVoleRealization` and `revSilentVoleFsReceiverSim` with the RS-OPPRF and
-  Circuit-PSI realization lifts, discharging `fsVoleCorruptReceiverAdvantage` via
+* **Non-compressive statistical (`CloseTo`) corrupt-sender NPROM step lemmas (arbitrary finite
+  `[CommRing F]`):** composes `revSilentVoleRealization` and `revSilentVoleFsReceiverSim` with
+  the RS-OPPRF and Circuit-PSI realization lifts, discharging `fsVoleCorruptReceiverAdvantage` via
   `revSilentVole_fsVoleCorruptReceiverAdvantage_le_of_closeTo` under caller-supplied `CloseTo`
-  (total-variation) bounds `εOT1`, `εOT2`, `εLPN`.
+  (total-variation) bounds `εOT1`, `εOT2`, `εLPN`. These `_of_closeTo` step lemmas fall short of
+  compressive Silent-VOLE security (`t ≪ mBase`), which requires `IsOraclePPT` composition against
+  `VOLE.SilentVOLE.UniformReverse` and registered `RingDualLPN`/`SampledOTSenderInd` (#5293,
+  #13167).
 
 This is an original instantiation composing the library's existing RS-OPPRF, Circuit-PSI, and
 3-layer Silent-VOLE modules; no correspondence to a numbered theorem of the cited papers is
@@ -77,18 +80,22 @@ claimed.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.CircuitPSI.rsOpprf_forwardSilentVole_correct_closeTo`,
-  `Cslib.Crypto.Protocols.CircuitPSI.rsOpprf_revSilentVole_correct_closeTo`: statistical TV
-  output correctness for Forward and Reverse-Gilboa Silent-VOLE RS-OPPRF.
-* `Cslib.Crypto.Protocols.CircuitPSI.rsOpprf_revSilentVole_sender_marginal_privacy_nprom_bound`:
-  composed statistical corrupt-sender marginal NPROM privacy bound for Reverse-Gilboa Silent-VOLE
-  RS-OPPRF over arbitrary finite `[CommRing F]`.
-* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_forwardSilentVole_correct_closeTo`,
-  `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_revSilentVole_correct_closeTo`: statistical TV
-  output correctness for Forward and Reverse-Gilboa Silent-VOLE Circuit-PSI.
-* `Cslib.Crypto.Protocols.CircuitPSI.circuitPSIVole_revSilentVole_sender_nprom_bound`: composed
-  statistical corrupt-sender joint NPROM security bound for Reverse-Gilboa Silent-VOLE Circuit-PSI
-  over arbitrary finite `[CommRing F]`.
+All declarations live in namespace `Cslib.Crypto.Protocols.CircuitPSI`.
+
+* `rsOpprf_forwardSilentVole_correct_closeTo`, `rsOpprf_revSilentVole_correct_closeTo`:
+  statistical TV output correctness for Forward and Reverse-Gilboa Silent-VOLE RS-OPPRF.
+* `rsOpprf_revSilentVole_sender_marginal_privacy_nprom_bound_of_closeTo`:
+  non-compressive statistical (`CloseTo`) step lemma for Reverse-Gilboa Silent-VOLE RS-OPPRF
+  corrupt-sender marginal NPROM privacy over arbitrary finite `[CommRing F]` (falls short of
+  compressive Silent-VOLE security; #5293, #13167).
+* `circuitPSIVole_forwardSilentVole_correct_closeTo`,
+  `circuitPSIVole_revSilentVole_correct_closeTo`: statistical TV joint outcome correctness
+  (`⟨out₀, out₁, senderView.seed, receiverView.seed⟩` against `circuitPSIFunctionality`) for
+  Forward and Reverse-Gilboa Silent-VOLE Circuit-PSI.
+* `circuitPSIVole_revSilentVole_sender_nprom_bound_of_closeTo`:
+  non-compressive statistical (`CloseTo`) step lemma for Reverse-Gilboa Silent-VOLE Circuit-PSI
+  corrupt-sender joint NPROM security over arbitrary finite `[CommRing F]` (falls short of
+  compressive Silent-VOLE security; #5293, #13167).
 
 ## References
 
@@ -164,11 +171,14 @@ theorem rsOpprf_revSilentVole_correct_closeTo {TrS1 TrR1 TrS2 TrR2 : Type}
     baseOkvs progOkvs sIn rIn hsInj hrInj).mono
     (add_le_add (revSilentVoleRealization_valid_fail_le bd ot1 G2 leaf ot2 Hmat uDist) le_rfl)
 
-/-- **Reverse-Gilboa Silent-VOLE RS-OPPRF Corrupt-Sender Marginal NPROM Privacy** over any finite
+/-- Non-compressive statistical (`CloseTo`) step lemma for Reverse-Gilboa Silent-VOLE RS-OPPRF
+corrupt-sender marginal NPROM privacy; falls short of compressive Silent-VOLE security (which
+requires `IsOraclePPT` composition against `VOLE.SilentVOLE.UniformReverse` and registered
+`RingDualLPN`/`SampledOTSenderInd`, tracked under #5293 and #13167). Holds over any finite
 commutative ring `F` (`[NeZero dDelta]`), under declared-transcript / declared-state Base-OT
-semantics and statistical (`CloseTo`) bounds `εOT1`, `εOT2`, `εLPN` (where statistical `hLPN` holds
-in the non-compressive / high-entropy regime, e.g., `t ≥ mBase`). -/
-theorem rsOpprf_revSilentVole_sender_marginal_privacy_nprom_bound
+semantics and statistical (`CloseTo`) bounds `εOT1`, `εOT2`, `εLPN` (non-vacuous in the
+non-compressive / high-entropy regime, e.g., `t ≥ mBase`). -/
+theorem rsOpprf_revSilentVole_sender_marginal_privacy_nprom_bound_of_closeTo
     {TrS1 TrR1 TrS2 TrR2 : Type} [NeZero dDelta]
     (bd : RingBitDecomp F dDelta) (ot1 : BaseOTScheme dDelta F TrS1 TrR1)
     (simOT1S : (Fin dDelta → Bool → F) → ProbComp TrS1)
@@ -224,8 +234,9 @@ variable {ID F CSeed SeedBase SeedProg : Type} [DecidableEq ID] [CommRing F] [Fi
   (progOkvs : SeededLinearOKVS F F SeedProg (nS * p.numHashes) mProg)
 
 -- game-spelling: exempt[ennreal-in-signature] (matches CircuitPSI.Realization keyCollErr)
-/-- **Forward Silent-VOLE Circuit-PSI Correctness (`[CharP F 2]`):** statistical TV output share
-closeness within `ot1.failProb + t * ot2.failProb + circuitPSIVoleCorrectBound`. -/
+/-- **Forward Silent-VOLE Circuit-PSI Joint Outcome Correctness (`[CharP F 2]`):** statistical TV
+closeness of `⟨out₀, out₁, senderView.seed, receiverView.seed⟩` to `circuitPSIFunctionality` within
+`ot1.failProb + t * ot2.failProb + circuitPSIVoleCorrectBound`. -/
 theorem circuitPSIVole_forwardSilentVole_correct_closeTo [CharP F 2]
     {Seed1 TrS1 TrR1 TrS2 TrR2 : Type} [Fintype Seed1] [Nonempty Seed1]
     (bd : RingBitDecomp F dDelta) (G1 : PRG.Generator Seed1 (Fin t → F))
@@ -241,7 +252,7 @@ theorem circuitPSIVole_forwardSilentVole_correct_closeTo [CharP F 2]
     CloseTo
       (circuitPSIVoleRealOutputsOfVole S deriveQueryKey nS C' baseOkvs progOkvs
         (silentVoleRealization bd G1 ot1 G2 leaf ot2 Hmat uDist) senderIn recvIn)
-      ((circuitPSIFunctionality (Fin C' → F) S senderIn recvIn).map fun o => (o.out₀, o.out₁))
+      (circuitPSIFunctionality (Fin C' → F) S senderIn recvIn)
       ((ot1.failProb + (t : ℝ≥0) * ot2.failProb : ℝ≥0) +
         circuitPSIVoleCorrectBound F S keyCollErr nS C' baseOkvs progOkvs) :=
   (circuitPSIVole_correct_closeTo_of_vole S deriveQueryKey baseOkvs progOkvs
@@ -250,8 +261,9 @@ theorem circuitPSIVole_forwardSilentVole_correct_closeTo [CharP F 2]
       le_rfl)
 
 -- game-spelling: exempt[ennreal-in-signature] (matches CircuitPSI.Realization keyCollErr)
-/-- **Reverse-Gilboa Silent-VOLE Circuit-PSI Correctness (arbitrary finite `[CommRing F]`):**
-statistical TV output share closeness within
+/-- **Reverse-Gilboa Silent-VOLE Circuit-PSI Joint Outcome Correctness (arbitrary finite
+`[CommRing F]`):** statistical TV closeness of `⟨out₀, out₁, senderView.seed, receiverView.seed⟩`
+to `circuitPSIFunctionality` within
 `t * ot1.failProb + t * ot2.failProb + circuitPSIVoleCorrectBound`. -/
 theorem circuitPSIVole_revSilentVole_correct_closeTo {TrS1 TrR1 TrS2 TrR2 : Type}
     (bd : RingBitDecomp F dDelta) (ot1 : BaseOTScheme dDelta F TrS1 TrR1)
@@ -266,7 +278,7 @@ theorem circuitPSIVole_revSilentVole_correct_closeTo {TrS1 TrR1 TrS2 TrR2 : Type
     CloseTo
       (circuitPSIVoleRealOutputsOfVole S deriveQueryKey nS C' baseOkvs progOkvs
         (revSilentVoleRealization bd ot1 G2 leaf ot2 Hmat uDist) senderIn recvIn)
-      ((circuitPSIFunctionality (Fin C' → F) S senderIn recvIn).map fun o => (o.out₀, o.out₁))
+      (circuitPSIFunctionality (Fin C' → F) S senderIn recvIn)
       (((t : ℝ≥0) * ot1.failProb + (t : ℝ≥0) * ot2.failProb : ℝ≥0) +
         circuitPSIVoleCorrectBound F S keyCollErr nS C' baseOkvs progOkvs) :=
   (circuitPSIVole_correct_closeTo_of_vole S deriveQueryKey baseOkvs progOkvs
@@ -274,11 +286,14 @@ theorem circuitPSIVole_revSilentVole_correct_closeTo {TrS1 TrR1 TrS2 TrR2 : Type
     (add_le_add (revSilentVoleRealization_valid_fail_le bd ot1 G2 leaf ot2 Hmat uDist) le_rfl)
 
 -- game-spelling: exempt[ennreal-in-signature] (matches CircuitPSI.Realization keyCollErr)
-/-- **Reverse-Gilboa Silent-VOLE Circuit-PSI Corrupt-Sender Joint NPROM Security** over any finite
+/-- Non-compressive statistical (`CloseTo`) step lemma for Reverse-Gilboa Silent-VOLE Circuit-PSI
+corrupt-sender joint NPROM security; falls short of compressive Silent-VOLE security (which
+requires `IsOraclePPT` composition against `VOLE.SilentVOLE.UniformReverse` and registered
+`RingDualLPN`/`SampledOTSenderInd`, tracked under #5293 and #13167). Holds over any finite
 commutative ring `F` (`[NeZero dDelta]`), under declared-transcript / declared-state Base-OT
-semantics and statistical (`CloseTo`) bounds `εOT1`, `εOT2`, `εLPN` (where statistical `hLPN` holds
-in the non-compressive / high-entropy regime, e.g., `t ≥ mBase`). -/
-theorem circuitPSIVole_revSilentVole_sender_nprom_bound {TrS1 TrR1 TrS2 TrR2 : Type}
+semantics and statistical (`CloseTo`) bounds `εOT1`, `εOT2`, `εLPN` (non-vacuous in the
+non-compressive / high-entropy regime, e.g., `t ≥ mBase`). -/
+theorem circuitPSIVole_revSilentVole_sender_nprom_bound_of_closeTo {TrS1 TrR1 TrS2 TrR2 : Type}
     [NeZero dDelta]
     (bd : RingBitDecomp F dDelta) (ot1 : BaseOTScheme dDelta F TrS1 TrR1)
     (simOT1S : (Fin dDelta → Bool → F) → ProbComp TrS1)
