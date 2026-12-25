@@ -6,6 +6,7 @@ Authors: Evelyn Mitchell
 import VersoManual
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Computability.LocallyDecodable.TwoQueryExponential
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Compute
 import CslibFrontier.Foundations.Data.Code.ExpanderCode
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
@@ -33,12 +34,14 @@ damaged. An error-correcting code is a way of doing this. QR codes, storage devi
 in complexity theory rely on them.
 
 This chapter starts with the simplest code, asks how good a code can be, and then follows one small
-message through a Reed–Solomon code: encoding it, damaging it and recovering it.
+message through a Reed–Solomon code: encoding it, damaging it and recovering it. It ends with a code
+from which any one bit of the message can be recovered by reading only two positions.
 
 ```
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Compute
+import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.Singleton
 
@@ -94,7 +97,7 @@ example {n e : ℕ} {A : Type} [DecidableEq A] {C : Set (Fin n → A)}
 ```
 
 For the repetition code, `e = 1` is allowed. This theorem says that the answer is unique. It does
-not say how to find it, which is the subject of the last part of the chapter.
+not say how to find it, which is the subject of _Fixing Errors_ below.
 
 # Limits on Codes
 %%%
@@ -219,8 +222,7 @@ example : hammingDist sent received = 1 := by decide
 
 Trying every codeword would work here, but not for a long message. The _Berlekamp–Welch decoder_
 solves linear equations instead. Let `p` be the polynomial that was sent, let `w` be the received
-word, and
-let `E` be a nonzero polynomial that is `0` at the points where errors occurred. Then
+word, and let `E` be a nonzero polynomial that is `0` at the points where errors occurred. Then
 
 ```
 p (α i) * E (α i) = w i * E (α i)
@@ -259,12 +261,99 @@ example {F : Type} [Field F] [DecidableEq F] {n e k : ℕ}
 ```
 
 So if at most `e` errors occurred, the decoder returns the polynomial that was sent. If there were
-more, it may return `none` or a different polynomial. For `k ≥ 1`, the condition `2 * e + k ≤ n` says
-exactly that `2 * e` is less than the minimum distance, as in the theorem on unique decoding above.
+more, it may return `none` or a different polynomial. For `k ≥ 1`, the condition `2 * e + k ≤ n`
+says exactly that `2 * e` is less than the minimum distance, as in the theorem on unique decoding
+above.
 
 Under the same conditions, `berlekampWelchCoeffs` computes the coefficients of the same polynomial
 ({name}`Cslib.Code.map_ofCoeffList_berlekampWelchCoeffs`). The library proves that its answer is
 correct, but does not state a bound on its running time.
+
+# Reading One Bit
+%%%
+tag := "ecc-local"
+%%%
+
+The decoder above reads the whole received word, even if we want only one symbol of the message.
+Some codes allow much less. In the _Hadamard code_, two positions are enough to recover any one
+bit, with good probability.
+
+The code encodes `n` bits as `2 ^ n` bits, one for every string `a` of `n` bits. The bit at
+position `a` is the inner product of the message with `a`, modulo two. In other words, it is the
+parity of the message bits selected by `a`:
+
+```lean
+open BitString
+
+def bits : Fin 3 → Bool := ![true, false, true]
+
+example : hadamardCode bits ![true, true, false] = true := by decide
+
+example : hadamardCode bits ![true, false, true] = false := by decide
+```
+
+The first position selects the bits `true` and `false`, and the second selects `true` and `true`.
+The encodings of two different messages differ in exactly half of the positions, so for `n ≥ 1` the
+minimum distance is `2 ^ (n - 1)`:
+
+```lean
+example {n : ℕ} [NeZero n] :
+    Code.minDist (Set.range (hadamardCode (ι := Fin n))) =
+      (2 ^ (n - 1) : ℕ) := by
+  simpa using minDist_range_hadamardCode (ι := Fin n)
+```
+
+Bit `i` of the message is stored in the codeword, at the position that selects only bit `i`,
+written `Pi.single i true`. But reading it there is risky, because that very position may be
+damaged. Instead, use the fact that the code is linear: for any string `y`, the bit at position `a`
+is the exclusive or of the bits at positions `y` and `a + y`, where `+` is the bitwise exclusive
+or. The function {name}`Cslib.BitString.selfCorrect` `f a y` reads those two positions of `f`:
+
+```lean
+example {n : ℕ} (x a y : Fin n → Bool) :
+    selfCorrect (hadamardCode x) a y = hadamardCode x a :=
+  selfCorrect_hadamardCode x a y
+```
+
+If `y` is chosen uniformly at random, then each of the two positions is uniformly random, so each
+is damaged only with small probability. Let `ε` be a bound on the fraction of damaged positions.
+Then the answer is right with probability at least `1 - 2 * ε`, whichever positions are damaged.
+Below, `𝔼 y` is the average over all strings `y`, so the average of a function that is `1` or `0`
+is a probability:
+
+```lean
+open scoped BigOperators in
+example {n : ℕ} {f : (Fin n → Bool) → Bool}
+    {x : Fin n → Bool} {ε : ℝ}
+    (h : (hammingDist f (hadamardCode x) : ℝ) / 2 ^ n ≤ ε)
+    (i : Fin n) :
+    1 - 2 * ε ≤
+      𝔼 y, if selfCorrect f (Pi.single i true) y = x i
+        then 1 else 0 :=
+  one_sub_two_mul_le_expect_selfCorrect_eq_apply
+    (by simpa using h) i
+```
+
+For example, damage one of the eight positions of our codeword. The theorem promises the right
+answer with probability at least `1 - 2 / 8`, which is six choices of `y` out of eight. Here that
+is exactly what happens, for each of the three bits:
+
+```lean
+def damaged (a : Fin 3 → Bool) : Bool :=
+  hadamardCode bits a ^^ (a 0 && a 1 && !a 2)
+
+example : hammingDist damaged (hadamardCode bits) = 1 := by decide
+
+example : ∀ i, (Finset.univ.filter fun y =>
+    selfCorrect damaged (Pi.single i true) y = bits i).card = 6 := by
+  decide
+```
+
+The bound is useful when fewer than a quarter of the positions are damaged, since otherwise it is
+no better than guessing. The price is length: the codeword has `2 ^ n` bits. The library also
+proves that some exponential growth is unavoidable for two queries. For fixed positive error
+fraction and advantage over guessing, and long enough messages, the length of such a binary code is
+at least exponential in `n` ({name}`Cslib.Code.IsLocallyDecodable.exp_le_card`).
 
 # Where to Go Next
 %%%
@@ -277,9 +366,6 @@ tag := "ecc-next"
 * *List decoding.* With more errors, several codewords may be equally plausible. The Johnson bound
   says when there are only a few ({name}`Cslib.Code.card_filter_hammingDist_le_le`), and
   {name}`Cslib.Code.guruswamiSudan` is a list decoder for Reed–Solomon codes.
-* *Reading one bit.* From a slightly damaged word of the Hadamard code, two queries recover any one
-  bit of the message with good probability
-  ({name}`Cslib.BitString.one_sub_two_mul_le_expect_selfCorrect_eq_apply`).
 * *Codes from graphs.* A bipartite graph in which small sets of vertices have enough neighbors
   gives a code with large distance ({name}`Cslib.BitString.ExpanderCode.lt_minDist`).
 * *Noisy channels.* When errors are random, there are linear codes of any rate below the capacity
