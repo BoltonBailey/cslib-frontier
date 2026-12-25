@@ -160,19 +160,6 @@ variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
   (tm : MultiTapeTM k Bool State)
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
-omit [DecidableEq State] in
-private theorem globWidth_pos : 0 < globWidth k State := by
-  have : 0 < Fintype.card (Attr k State) := Fintype.card_pos_iff.2 ⟨.inMove 0⟩
-  simp only [globWidth]
-  have := Nat.mul_le_mul_right (numSit k State + 1) (Nat.one_le_iff_ne_zero.2 this.ne')
-  omega
-
-omit [DecidableEq State] in
-private theorem gfWidth_pos : 0 < gfWidth State := by simp only [gfWidth]; omega
-
-omit [DecidableEq State] in
-private theorem colWidth_pos : 0 < colWidth k := by simp only [colWidth]; omega
-
 section Layout
 
 variable {T : α → ℕ} (hT : ComputableInSpaceWithOutput T encIn encNat Bs)
@@ -312,24 +299,23 @@ theorem gateCode_inSpace {g : α → ℕ} (hg : ComputableInSpaceWithOutput g en
   have hr₁ := budget_natLt hr hgs
   have hr₂ := budget_natLt hr hgf
   have hr₃ := budget_natLt hr hcs
-  have hcol : ComputableInSpaceWithOutput (fun x =>
-      if r x < globStart k (T x) then r x / scanWidth k
-      else if r x < colStart k State (T x) then 0
-      else (r x - colStart k State (T x)) / colWidth k) encIn encNat Bs := by space
+  have hcol : ComputableInSpaceWithOutput
+      (fun x => (posOf (k := k) (State := State) (T x) (r x)).1) encIn encNat Bs := by
+    simp only [posOf_fst]
+    space
   have hlS := budget_finite (encC := encFinite (Loc k State))
-    (fun i : Fin (scanWidth k) => Loc.scan (ScanLoc.ofIdx i.val)) (budget_finMod scanWidth_pos hr)
+    (Loc.scanOfFin (k := k) (State := State)) (budget_finMod scanWidth_pos hr)
   have hlG := budget_finite (encC := encFinite (Loc k State))
-    (fun i : Fin (globWidth k State) => Loc.glob (GlobLoc.ofIdx i.val))
-    (budget_finMod globWidth_pos (budget_natSub hr hgs))
+    (Loc.globOfFin (k := k) (State := State)) (budget_finMod globWidth_pos (budget_natSub hr hgs))
   have hlF := budget_finite (encC := encFinite (Loc k State))
-    (fun i : Fin (gfWidth State) =>
-      (Loc.gf (GFeat.ofIdx (i.val / 16)) (gadgetB i.val) (gadgetJ i.val) : Loc k State))
-    (budget_finMod gfWidth_pos (budget_natSub hr hgf))
+    (Loc.gfOfFin (k := k) (State := State)) (budget_finMod gfWidth_pos (budget_natSub hr hgf))
   have hlC := budget_finite (encC := encFinite (Loc k State))
-    (fun i : Fin (colWidth k) =>
-      (Loc.col (ColFeat.ofIdx (i.val / 16)) (gadgetB i.val) (gadgetJ i.val) : Loc k State))
-    (budget_finMod colWidth_pos (budget_natSub hr hcs))
-  have hloc := budget_ite hr₁ hlS (budget_ite hr₂ hlG (budget_ite hr₃ hlF hlC))
+    (Loc.colOfFin (k := k) (State := State)) (budget_finMod colWidth_pos (budget_natSub hr hcs))
+  have hloc : ComputableInSpaceWithOutput
+      (fun x => (posOf (k := k) (State := State) (T x) (r x)).2)
+      encIn (encFinite (Loc k State)) Bs :=
+    (budget_ite hr₁ hlS (budget_ite hr₂ hlG (budget_ite hr₃ hlF hlC))).of_enc_eq fun x =>
+      congrArg (encFinite (Loc k State)) (by simp only [posOf_snd, decide_eq_true_eq])
   have hgate := gateAt_inSpace tm hn hT (by space : ComputableInSpaceWithOutput
     (fun x => (g x - 2) / blockSize k State (T x)) encIn encNat Bs) hcol hloc
   have hone := budget_finite (encC := encOp) (fun b : Bool => Op.const b)
@@ -337,17 +323,7 @@ theorem gateCode_inSpace {g : α → ℕ} (hg : ComputableInSpaceWithOutput g en
   refine (budget_ite (c := fun x => decide (g x < 2)) (by space)
     (budget_prod hone (budget_const (encB := encList encNat) [])) hgate).of_enc_eq fun x => ?_
   congr 1
-  simp only [r, gateCode, posOf, decide_eq_true_eq]
-  have hgw : gfStart k State (T x) = globStart k (T x) + globWidth k State := rfl
-  have hcw : colStart k State (T x) = gfStart k State (T x) + gfWidth State := rfl
-  split_ifs with h₀ h₁ h₂ h₃ h₄
-  all_goals first
-    | rfl
-    | (exfalso; omega)
-    | rw [Nat.mod_eq_of_lt (a := (g x - 2) % blockSize k State (T x) - globStart k (T x))
-        (by omega)]
-    | rw [Nat.mod_eq_of_lt (a := (g x - 2) % blockSize k State (T x) - gfStart k State (T x))
-        (by omega)]
+  by_cases hlt : g x < 2 <;> simp [r, gateCode, hlt]
 
 end Gate
 

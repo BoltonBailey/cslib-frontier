@@ -51,7 +51,7 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Selectivity and downward self-reducibility:** downward self-reducible sets lie in PSPACE, self-reducible P-selective sets lie in P, and P-selective sets are not `≤ₜₜᵖ`-hard for NP unless P = NP.
 - **Immunity**: complexity cores for `PSPACE`, core density (Orponen–Schöning) and core sizes (Juedes–Lutz).
   Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
-- **Exponential-time complete problems**: succinct circuit value for `EXP` and succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets.
+- **Exponential-time complete problems**: succinct circuit value for `EXP` (proved in the library's tag-and-predecessors formulation via [`SuccinctCVP.polyTimeComplete_EXP`](../CslibFrontier/Computability/Complexity/Problems/SuccinctCircuitValue/Completeness.lean); succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets remain open).
 
 ### Average-case complexity
 

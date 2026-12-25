@@ -10,6 +10,7 @@ module
 import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
 import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.NPComplete
 import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs
+import CslibFrontier.Computability.Complexity.Problems.SuccinctCircuitValue
 import CslibFrontier.Computability.Complexity.Problems.SuccinctGraph
 import CslibFrontier.Computability.Complexity.Problems.ThreeDimensionalMatching
 import CslibFrontier.Computability.Complexity.Problems.ThreePartition
@@ -18,10 +19,10 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.DominatingSet
 import CslibFrontier.Init
 
 /-!
-# Graph, CSP, 3DM, 3-Partition, Succinct Graph, and USTCON Concrete Witnesses
+# Graph, CSP, 3DM, 3-Partition, Succinct Circuit/Graph, and USTCON Concrete Witnesses
 
 Consolidated concrete witnesses for Unique CSP, Circle 1-2 Domination, 3DM, 3-Partition,
-Succinct Graph Connectivity / `st`-Connectivity, and USTCON UTS.
+Succinct Circuit Value, Succinct Graph Connectivity / `st`-Connectivity, and USTCON UTS.
 -/
 
 set_option linter.privateModule false
@@ -563,3 +564,67 @@ example :
   rw [huv]
 
 end CslibFrontierTests.Computability.Complexity.Problems.SuccinctGraph
+
+namespace CslibFrontierTests.Computability.Complexity.Problems.SuccinctCVP
+
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
+
+private def inst0True : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, []), (.const true, [])], [1, 0, 0])⟩
+
+private def inst0False : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, [])], [0, 0, 0])⟩
+
+private def inst0NotCycle : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, []), (.const true, [])], [0, 1, 0])⟩
+
+private def inst0BadTag : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, []), (.const true, [])], [1, 0, 1])⟩
+
+private def inst1Not : SuccinctCVPInstance :=
+  ⟨1, ([(.const false, [])], [1, 0, 1, 1, 1])⟩
+
+private def inst1SelfLoop : SuccinctCVPInstance :=
+  ⟨1, ([(.const false, [])], [1, 0, 1, 0, 1])⟩
+
+private def inst2Accept : SuccinctCVPInstance :=
+  ⟨2, ([(.const false, []), (.not, [0]), (.and, [0, 1]), (.and, [3, 1])],
+    [0, 4, 5, 4, 2, 5, 4])⟩
+
+private def inst2Reject : SuccinctCVPInstance :=
+  ⟨2, ([(.const false, []), (.not, [0]), (.and, [0, 1]), (.and, [3, 1])],
+    [0, 4, 5, 2, 2, 5, 4])⟩
+
+private def instBadOutLen : SuccinctCVPInstance :=
+  ⟨0, ([(.const true, [])], [0, 0])⟩
+
+private def instBadOutWire : SuccinctCVPInstance :=
+  ⟨0, ([(.const true, [])], [0, 0, 2])⟩
+
+/-- Executable accept witnesses for `SuccinctCVP` (`numBits = 0`, `numBits = 1`, and
+`numBits = 2`). -/
+example : inst0True ∈ SuccinctCVP ∧ inst1Not ∈ SuccinctCVP ∧ inst2Accept ∈ SuccinctCVP := by
+  decide
+
+/-- Executable reject witnesses for `SuccinctCVP` (`numBits = 0` and `numBits = 2`). -/
+example : inst0False ∉ SuccinctCVP ∧ inst2Reject ∉ SuccinctCVP := by
+  decide
+
+/-- Malformed-input rejection examples (acyclic self-loops, bad operation tags, invalid code
+arity/wire indices). -/
+example :
+    inst0NotCycle ∉ SuccinctCVP ∧
+    inst0BadTag ∉ SuccinctCVP ∧
+    inst1SelfLoop ∉ SuccinctCVP ∧
+    instBadOutLen ∉ SuccinctCVP ∧
+    instBadOutWire ∉ SuccinctCVP := by
+  decide
+
+/-- Expanded typed-circuit agreement for `inst2Accept` via `SuccinctCVPInstance.toCircuit_eval`. -/
+example : ∃ h : inst2Accept.WellFormed,
+    (inst2Accept.toCircuit h).eval Boolean.interpretation Fin.elim0 0 = true := by
+  refine ⟨by decide, ?_⟩
+  rw [SuccinctCVPInstance.toCircuit_eval]
+  decide
+
+end CslibFrontierTests.Computability.Complexity.Problems.SuccinctCVP

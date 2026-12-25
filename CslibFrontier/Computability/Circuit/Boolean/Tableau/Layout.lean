@@ -62,15 +62,18 @@ block position (`div_mod_wire`, `exists_wire_eq`).
 * `Cslib.Circuits.Boolean.Tableau.symOf`, `Cslib.Circuits.Boolean.Tableau.ScanQ.ofIdx`,
   `Cslib.Circuits.Boolean.Tableau.ScanLoc.ofIdx`, `Cslib.Circuits.Boolean.Tableau.GlobLoc.ofIdx`,
   `Cslib.Circuits.Boolean.Tableau.GFeat.ofIdx`, `Cslib.Circuits.Boolean.Tableau.ColFeat.ofIdx`,
-  `Cslib.Circuits.Boolean.Tableau.posOf`: arithmetic decoders for block offsets.
+  `Cslib.Circuits.Boolean.Tableau.Loc.scanOfFin`, `Cslib.Circuits.Boolean.Tableau.Loc.globOfFin`,
+  `Cslib.Circuits.Boolean.Tableau.Loc.gfOfFin`, `Cslib.Circuits.Boolean.Tableau.Loc.colOfFin`,
+  `Cslib.Circuits.Boolean.Tableau.posOf`: arithmetic and finite region decoders for block offsets.
 
 ## Main results
 
 * `Cslib.Circuits.Boolean.Tableau.Loc.offset_lt`: every admissible position lies within its block.
 * `Cslib.Circuits.Boolean.Tableau.div_mod_wire`: dividing and reducing a wire index modulo
   `blockSize` recovers its time block and intra-block offset.
-* `Cslib.Circuits.Boolean.Tableau.posOf_offset`: decoding the offset of a position recovers its
-  column and the position.
+* `Cslib.Circuits.Boolean.Tableau.posOf_offset`, `Cslib.Circuits.Boolean.Tableau.posOf_fst`,
+  `Cslib.Circuits.Boolean.Tableau.posOf_snd`: decoding a block offset recovers its column, finite
+  region position, and normal-form coordinates.
 * `Cslib.Circuits.Boolean.Tableau.exists_wire_eq`: every gate index after the two constants is the
   wire of an admissible block position.
 
@@ -632,6 +635,19 @@ theorem Loc.ColOK.lt {l : Loc k State} {c : ℕ} (hl : l.ColOK T c) : c < numCol
 /-- The scan region has positive width, including for a machine with no work tapes. -/
 theorem scanWidth_pos : 0 < scanWidth k := by simp only [scanWidth]; omega
 
+/-- The global-gate region has positive width. -/
+theorem globWidth_pos : 0 < globWidth k State := by
+  have hcard : 0 < Fintype.card (Attr k State) := Fintype.card_pos_iff.2 ⟨.inMove 0⟩
+  have hmul := Nat.mul_le_mul_right (numSit k State + 1) (Nat.one_le_iff_ne_zero.2 hcard.ne')
+  simp only [globWidth]
+  omega
+
+/-- The global-feature region has positive width. -/
+theorem gfWidth_pos : 0 < gfWidth State := by simp only [gfWidth]; omega
+
+/-- The column-feature region has positive width, including for a machine with no work tapes. -/
+theorem colWidth_pos : 0 < colWidth k := by simp only [colWidth]; omega
+
 /-- Subtracting the input offset gives the index of a tableau gate. -/
 theorem wire_sub (n T t : ℕ) (l : Loc k State) (c : ℕ) :
     wire n T t l c - n = 2 + t * blockSize k State T + l.offset T c := by
@@ -673,6 +689,50 @@ theorem posOf_offset {c : ℕ} {l : Loc k State} (hl : l.ColOK T c) :
     simp (disch := omega) only [ite_eq_right, h₃, Nat.add_mul_div_of_lt c hw,
       Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hw, gadgetIdx_div, ColFeat.ofIdx_idx,
       gadgetB_gadgetIdx, gadgetJ_gadgetIdx]
+
+/-- Decode a bounded scan-region offset into its block position. -/
+def Loc.scanOfFin (i : Fin (scanWidth k)) : Loc k State := .scan (ScanLoc.ofIdx i.val)
+
+/-- Decode a bounded global-region offset into its block position. -/
+noncomputable def Loc.globOfFin (i : Fin (globWidth k State)) : Loc k State :=
+  .glob (GlobLoc.ofIdx i.val)
+
+/-- Decode a bounded global-feature-region offset into its block position. -/
+noncomputable def Loc.gfOfFin (i : Fin (gfWidth State)) : Loc k State :=
+  .gf (GFeat.ofIdx (i.val / 16)) (gadgetB i.val) (gadgetJ i.val)
+
+/-- Decode a bounded column-feature-region offset into its block position. -/
+def Loc.colOfFin (i : Fin (colWidth k)) : Loc k State :=
+  .col (ColFeat.ofIdx (i.val / 16)) (gadgetB i.val) (gadgetJ i.val)
+
+/-- The column decoded by `posOf`, expressed via the four-region split. -/
+theorem posOf_fst (T r : ℕ) :
+    (posOf (k := k) (State := State) T r).1 =
+      if r < globStart k T then r / scanWidth k
+      else if r < colStart k State T then 0
+      else (r - colStart k State T) / colWidth k := by
+  have hgf : gfStart k State T ≤ colStart k State T := Nat.le_add_right _ _
+  simp only [posOf]
+  split_ifs <;> first | rfl | omega
+
+/-- The intra-block position decoded by `posOf`, factored through the four finite modular region
+decoders. -/
+theorem posOf_snd (T r : ℕ) :
+    (posOf (k := k) (State := State) T r).2 =
+      if r < globStart k T then
+        Loc.scanOfFin ⟨r % scanWidth k, Nat.mod_lt _ scanWidth_pos⟩
+      else if r < gfStart k State T then
+        Loc.globOfFin ⟨(r - globStart k T) % globWidth k State, Nat.mod_lt _ globWidth_pos⟩
+      else if r < colStart k State T then
+        Loc.gfOfFin ⟨(r - gfStart k State T) % gfWidth State, Nat.mod_lt _ gfWidth_pos⟩
+      else
+        Loc.colOfFin ⟨(r - colStart k State T) % colWidth k, Nat.mod_lt _ colWidth_pos⟩ := by
+  have hgf : gfStart k State T = globStart k T + globWidth k State := rfl
+  have hcs : colStart k State T = gfStart k State T + gfWidth State := rfl
+  simp only [posOf, Loc.scanOfFin, Loc.globOfFin, Loc.gfOfFin, Loc.colOfFin]
+  split_ifs <;> try rfl
+  · rw [Nat.mod_eq_of_lt (by omega)]
+  · rw [Nat.mod_eq_of_lt (by omega)]
 
 /-! ### Every gate sits at a position -/
 
