@@ -30,4 +30,5 @@ register_result "qary-symmetric-inner-code" where
   scope := "One injective linear encoder works for all messages and every nearest decoder. \
     For positive crossover below 1−1/q and r < 1−Hq(p), the error is at most \
     q^(−n E_q(p,r)) for any k ≤ rn, including n = k = 0. At p = 0 we use \
-    exponent 1−r. The ensemble average, fraction of good codes and search cost are separate."
+    exponent 1−r. The ensemble average and fraction of good codes are the entry \
+    shannon-linear-codes-average; the search cost is separate."

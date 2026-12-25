@@ -298,12 +298,10 @@ theorem card_filter_linearCodes_minDist_lt_le {F : Type*} [Field F] [Fintype F] 
       · exact le_rfl)
     (fun G _ => by split_ifs <;> norm_num)
     (fun G hG => by
-      obtain ⟨u, hu, i, hi⟩ := Fintype.not_linearIndependent_iff.1 hG
+      obtain ⟨u, hu, h0⟩ := exists_ne_zero_vecMul_eq_zero hG
       refine le_of_eq (Eq.symm ?_)
       simp only [ite_eq_left_iff, zero_ne_one, imp_false, not_not]
-      have h0 : u ᵥ* G = 0 := by rw [vecMul_eq_sum]; exact hu
-      exact mem_filter.2 ⟨mem_univ _, u, fun h => hi (congrFun h i), by
-        rw [h0, hammingNorm_zero]; exact_mod_cast hd⟩)
+      exact mem_filter.2 ⟨mem_univ _, u, hu, by rw [h0, hammingNorm_zero]; exact_mod_cast hd⟩)
   simp only [sum_boole, filter_mem_eq_inter, univ_inter] at havg
   have hcount := card_filter_exists_hammingNorm_vecMul_lt_le (F := F) (k := k) (n := n) (d := d)
   have hq1 : 1 ≤ q := Fintype.card_pos

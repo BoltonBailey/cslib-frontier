@@ -89,6 +89,23 @@ theorem mem_linearCodes {C : Submodule F (Fin n → F)} :
       ⟨fun i => (b i).property, b.linearIndependent.map' C.subtype C.ker_subtype⟩
     exact ⟨G, ((range_vecMulLinear_eq_iff hC G).1 hG).2, hG⟩
 
+omit [Fintype F] [DecidableEq F] in
+/-- A `k × n` matrix with linearly dependent rows maps some nonzero message to zero. -/
+theorem exists_ne_zero_vecMul_eq_zero {G : Matrix (Fin k) (Fin n) F}
+    (hG : ¬LinearIndependent F G.row) : ∃ u ≠ 0, u ᵥ* G = 0 := by
+  obtain ⟨u, hu, i, hi⟩ := Fintype.not_linearIndependent_iff.1 hG
+  exact ⟨u, fun h => hi (congrFun h i), by rw [vecMul_eq_sum]; exact hu⟩
+
+omit [DecidableEq F] in
+/-- There are linear `[n, k]` codes for every `k ≤ n`. -/
+theorem linearCodes_nonempty (hk : k ≤ n) : (linearCodes F n k).Nonempty := by
+  classical
+  refine ⟨_, mem_image.2 ⟨fun i => Pi.single (Fin.castLE hk i) 1, mem_filter.2 ⟨mem_univ _, ?_⟩,
+    rfl⟩⟩
+  convert (Pi.basisFun F (Fin n)).linearIndependent.comp _ (Fin.castLE_injective hk) using 1
+  funext i
+  simp [Matrix.row]
+
 omit [DecidableEq F] in
 open Classical in
 /-- **Every linear `[n, k]` code has the same number of generator matrices** [Roth2006],

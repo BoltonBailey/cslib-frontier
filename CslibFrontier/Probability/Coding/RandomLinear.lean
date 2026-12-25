@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 public import CslibFrontier.Probability.PMF
+public import CslibFrontier.Foundations.Data.Code.LinearCodeEnsemble
 public import Mathlib.Algebra.Module.LinearMap.Defs
 import CslibFrontier.Foundations.Data.Code.RandomLinear
 import CslibFrontier.Probability.PMF.Event
@@ -24,6 +25,23 @@ can lead to an error only if some nonzero message has image in a translate of th
 ball. Averaging that event over matrices gives one encoder for every message and
 every resolution of nearest-word ties. No independence assumptions on noise are
 needed. The bound is the tail probability plus the ball volume times `qᵏ/qⁿ`.
+
+The same count, averaged over all linear codes of a given dimension instead of all matrices,
+is [Roth2006], Lemmas 4.15 and 4.16. All linear `[n, k]` codes have equally many generator
+matrices, and matrices of lower rank only add bad cases, so the average over codes is at most
+the average over matrices.
+
+## Main results
+
+* `Cslib.Code.exists_linear_nearest_error_le`: one linear encoder with a common error bound.
+* `Cslib.Code.card_filter_linearCodes_div_le`: a light error word misleads few linear codes,
+  [Roth2006], Lemma 4.15.
+* `Cslib.Code.sum_linearCodes_toOuterMeasure_div_le`: the average decoding error of linear
+  codes on a Hamming ball, [Roth2006], Lemma 4.16.
+
+## References
+
+* [R. M. Roth, *Introduction to Coding Theory*, §4.7][Roth2006]
 -/
 
 public section
@@ -129,5 +147,131 @@ theorem exists_linear_nearest_error_le (μ : PMF (Fin n → F)) (k t : ℕ) :
     rw [← vecMulLinear_apply, map_sub, sub_eq_add_neg, neg_sub, add_comm e,
       sub_eq_neg_add, add_assoc]
     exact h.trans he'
+
+/-- Few `k × n` matrices are bad for an error `e` of weight at most `t`: some nonzero message `u`
+has `u G` at least as close to `e` as zero is. Each such `u G` lies in the radius-`t` ball around
+`e`, so at most `(q ^ k - 1) V_q(n, t) q ^ (k n) / q ^ n` matrices are bad. -/
+private theorem card_filter_vecMul_le {k t : ℕ} (e : Fin n → F) (he : hammingNorm e ≤ t) :
+    (#{G : Matrix (Fin k) (Fin n) F | ∃ u ≠ 0, hammingNorm (e - u ᵥ* G) ≤ hammingNorm e} : ℝ) ≤
+      (Fintype.card F : ℝ) ^ (k * n) * (((Fintype.card F : ℝ) ^ k - 1) *
+        #{z : Fin n → F | hammingNorm z ≤ t} / (Fintype.card F : ℝ) ^ n) := by
+  classical
+  set q := Fintype.card F
+  set V := #{z : Fin n → F | hammingNorm z ≤ t}
+  have hqn : (0 : ℝ) < (q : ℝ) ^ n := by positivity
+  let X : Finset (Fin k → F) := {x | x ≠ 0}
+  let Y := (univ.filter fun z : Fin n → F => hammingNorm z ≤ t).image (e - ·)
+  have hsub : (univ.filter fun G : Matrix (Fin k) (Fin n) F =>
+      ∃ u ≠ 0, hammingNorm (e - u ᵥ* G) ≤ hammingNorm e) ⊆
+      X.biUnion fun x => Y.biUnion fun y => {G : Matrix (Fin k) (Fin n) F | x ᵥ* G = y} := by
+    intro G hG
+    obtain ⟨u, hu, hle⟩ := (mem_filter.1 hG).2
+    simp only [mem_biUnion, mem_filter, mem_univ, true_and, X, Y, mem_image]
+    exact ⟨u, hu, _, ⟨_, hle.trans he, sub_sub_cancel _ _⟩, rfl⟩
+  have hX : #X = q ^ k - 1 := by
+    rw [show X = univ.erase 0 from filter_ne' _ _, card_erase_of_mem (mem_univ _), card_univ,
+      Fintype.card_fun, Fintype.card_fin]
+  have h : #(univ.filter fun G : Matrix (Fin k) (Fin n) F =>
+      ∃ u ≠ 0, hammingNorm (e - u ᵥ* G) ≤ hammingNorm e) * q ^ n ≤
+      (q ^ k - 1) * V * q ^ (k * n) := (Nat.mul_le_mul_right (q ^ n) (card_le_card hsub)).trans
+    ((card_biUnion_vecMul_le (X := X) (fun _ hx => (mem_filter.1 hx).2) Y).trans
+      (by rw [hX]; gcongr; exact card_image_le))
+  have hq1 : 1 ≤ q ^ k := Nat.one_le_pow _ _ Fintype.card_pos
+  have h' := (Nat.cast_le (α := ℝ)).2 h
+  push_cast [Nat.cast_sub hq1] at h'
+  rw [← le_div_iff₀ hqn] at h'
+  refine h'.trans_eq ?_
+  ring
+
+/-- **The average decoding error of linear codes on a Hamming ball** [Roth2006], Lemma 4.16
+(p. 116). Fix any noise law `μ` on `F ^ n` and a radius `t`. A nearest-codeword decoder for a
+linear code `C`, with any tie-breaking, can fail on an error `e` only if some nonzero codeword
+`u` lies at least as close to `e` as zero does: `wt (e - u) ≤ wt e`. Averaged over all linear
+`[n, k]` codes, the probability of such an error of weight at most `t` is at most
+`μ (wt ≤ t) · (q ^ k - 1) · V_q(n, t) / q ^ n`.
+
+Roth bounds the probability conditioned on `wt e ≤ t` by `q ^ (k - n) V_q(n, t)`; dividing by
+`μ (wt ≤ t)` gives his statement. Taking `μ = PMF.pure e` gives Lemma 4.15
+(`card_filter_linearCodes_div_le`). For `k > n` there are no codes and the average reads as `0`. -/
+theorem sum_linearCodes_toOuterMeasure_div_le (μ : PMF (Fin n → F)) (k t : ℕ) :
+    (∑ C ∈ linearCodes F n k, (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
+        ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal) /
+        #(linearCodes F n k) ≤
+      (μ.toOuterMeasure {e | hammingNorm e ≤ t}).toReal *
+        (((Fintype.card F : ℝ) ^ k - 1) * #{z : Fin n → F | hammingNorm z ≤ t} /
+          (Fintype.card F : ℝ) ^ n) := by
+  classical
+  set q := Fintype.card F
+  set V := #{z : Fin n → F | hammingNorm z ≤ t}
+  set s := (μ.toOuterMeasure {e | hammingNorm e ≤ t}).toReal with hs_def
+  set K : ℝ := ((q : ℝ) ^ k - 1) * V / (q : ℝ) ^ n
+  have hqn : (0 : ℝ) < (q : ℝ) ^ n := by positivity
+  have hqk : (1 : ℝ) ≤ (q : ℝ) ^ k := one_le_pow₀ (by exact_mod_cast Fintype.card_pos)
+  have hK : 0 ≤ K := by positivity
+  have hs : 0 ≤ s := ENNReal.toReal_nonneg
+  let bad (e : Fin n → F) : Finset (Matrix (Fin k) (Fin n) F) :=
+    {G | ∃ u ≠ 0, hammingNorm (e - u ᵥ* G) ≤ hammingNorm e}
+  let f (G : Matrix (Fin k) (Fin n) F) : ℝ :=
+    (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧ G ∈ bad e}).toReal
+  have hcount (e : Fin n → F) (he : hammingNorm e ≤ t) :
+      (#(bad e) : ℝ) ≤ (q : ℝ) ^ (k * n) * K := card_filter_vecMul_le e he
+  -- Matrices with dependent rows are bad for every error.
+  have hdep (G : Matrix (Fin k) (Fin n) F) (hG : ¬LinearIndependent F G.row) : f G = s := by
+    obtain ⟨u, hu, h0⟩ := exists_ne_zero_vecMul_eq_zero hG
+    have hset : {e | hammingNorm e ≤ t ∧ G ∈ bad e} = {e | hammingNorm e ≤ t} := by
+      ext e
+      simp only [Set.mem_ofPred_eq, and_iff_left_iff_imp]
+      exact fun _ => mem_filter.2 ⟨mem_univ _, u, hu, by rw [h0, sub_zero]⟩
+    simp only [f, hset, s]
+  have hfs (G : Matrix (Fin k) (Fin n) F) : f G ≤ s :=
+    Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun _ h => h.1
+  -- Summing over all matrices.
+  have htotal : ∑ G, f G ≤ (q : ℝ) ^ (k * n) * K * s := by
+    simp only [f, PMF.toOuterMeasure_apply_toReal, Set.mem_ofPred_eq]
+    rw [sum_comm, hs_def, PMF.toOuterMeasure_apply_toReal, mul_sum]
+    refine sum_le_sum fun e _ => ?_
+    by_cases he : hammingNorm e ≤ t
+    · simp only [he, true_and, Set.mem_ofPred_eq, ite_true]
+      rw [sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul]
+      exact mul_le_mul_of_nonneg_right (hcount e he) ENNReal.toReal_nonneg
+    · simp [he]
+  -- Pass from matrices to codes.
+  set P : Submodule F (Fin n → F) → ℝ := fun C => (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
+    ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal
+  have hPf (G : Matrix (Fin k) (Fin n) F) (_ : LinearIndependent F G.row) :
+      P (LinearMap.range G.vecMulLinear) ≤ f G := by
+    refine Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun e ⟨he, u, hu, hu0, hle⟩ =>
+      ⟨he, mem_filter.2 ⟨mem_univ _, ?_⟩⟩
+    obtain ⟨x, rfl⟩ := LinearMap.mem_range.1 hu
+    exact ⟨x, fun h => hu0 (by simp [h]), hle⟩
+  have havg := sum_linearCodes_mul_le_sum_mul hPf (fun G _ => hfs G)
+    fun G hG => (hdep G hG).ge
+  rcases (linearCodes F n k).eq_empty_or_nonempty with h0 | hne
+  · rw [h0, card_empty, Nat.cast_zero, div_zero]
+    positivity
+  have hcodes : (0 : ℝ) < #(linearCodes F n k) := by exact_mod_cast hne.card_pos
+  have hpos : (0 : ℝ) < (q : ℝ) ^ (k * n) := by positivity
+  rw [div_le_iff₀ hcodes]
+  refine le_of_mul_le_mul_right ?_ hpos
+  calc (∑ C ∈ linearCodes F n k, P C) * (q : ℝ) ^ (k * n)
+      ≤ (∑ G, f G) * #(linearCodes F n k) := havg
+    _ ≤ (q : ℝ) ^ (k * n) * K * s * #(linearCodes F n k) := by gcongr
+    _ = s * K * #(linearCodes F n k) * (q : ℝ) ^ (k * n) := by ring
+
+open Classical in
+/-- **A light error word misleads few linear codes** [Roth2006], Lemma 4.15 (p. 115). For an error
+word `e` of weight at most `t`, the fraction of linear `[n, k]` codes containing a nonzero codeword
+`u` at least as close to `e` as zero (`wt (e - u) ≤ wt e`) is at most
+`(q ^ k - 1) V_q(n, t) / q ^ n`, which is below Roth's `q ^ (k - n) V_q(n, t)`. A nearest-codeword
+decoder for any other code decodes `c + e` correctly for every codeword `c`. -/
+theorem card_filter_linearCodes_div_le {k t : ℕ} (e : Fin n → F) (he : hammingNorm e ≤ t) :
+    (#{C ∈ linearCodes F n k | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e} : ℝ) /
+        #(linearCodes F n k) ≤
+      ((Fintype.card F : ℝ) ^ k - 1) * #{z : Fin n → F | hammingNorm z ≤ t} /
+        (Fintype.card F : ℝ) ^ n := by
+  classical
+  have h := sum_linearCodes_toOuterMeasure_div_le (PMF.pure e) k t
+  simp only [PMF.toOuterMeasure_pure_apply] at h
+  simpa [he, Finset.sum_ite, apply_ite ENNReal.toReal] using h
 
 end Cslib.Code
