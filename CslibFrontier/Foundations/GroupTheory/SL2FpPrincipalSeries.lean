@@ -23,9 +23,12 @@ import Mathlib.Tactic.Ring
 # Quadratic Principal Series Splitting for `SL₂(𝔽_p)` (`p ≡ 3 (mod 4)`)
 
 Constructs the `(p + 1)`-dimensional quadratic principal series representation `Ind_B^G(χ)` of
-`SL₂(𝔽_p)` for primes `p ≡ 3 (mod 4)` and splits it via the equivariant symplectic intertwiner
-`(T f)(x) = ∑ y, χ (x₀ y₁ - x₁ y₀) f(y)` into two disjoint nonzero invariant eigenspaces
-`Wp, Wm`, proving that the action on `Wp` is faithful.
+`SL₂(𝔽_p)` for primes `p ≡ 3 (mod 4)` (`quadPrincipalSpace`, `quadPrincipalRep`), proves its
+dimension is `p + 1` (`finrank_quadPrincipalSpace`) and that the equivariant symplectic
+intertwiner `(sympIntertwiner p f)(x) = ∑ y, χ (x₀ y₁ - x₁ y₀) f(y)` satisfies
+`T² = (-p (p - 1)²) • id` (`sympIntertwiner_sq`), and splits `quadPrincipalRep p` into two
+complementary nonzero invariant eigenspaces `Wp, Wm` (`IsCompl Wp.toSubmodule Wm.toSubmodule`),
+proving that the action on both `Wp` and `Wm` is faithful.
 -/
 
 public section
@@ -112,16 +115,19 @@ private lemma quadCharComplex_sum_sq {p : ℕ} [hp : Fact p.Prime] :
     Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card,
     nsmul_eq_mul, mul_one, Nat.cast_sub hp.out.pos, Nat.cast_one]
 
-private def sympForm {p : ℕ} (x y : Fin 2 → ZMod p) : ZMod p := x 0 * y 1 - x 1 * y 0
-
-private noncomputable def quadPrincipalSpace (p : ℕ) [Fact p.Prime] :
+/-- The `(p + 1)`-dimensional carrier space of the quadratic principal series representation of
+`SL₂(𝔽_p)`, consisting of functions `f : (Fin 2 → ZMod p) → ℂ` satisfying
+`f (c • x) = quadCharComplex p c * f x`. -/
+@[expose] noncomputable def quadPrincipalSpace (p : ℕ) [Fact p.Prime] :
     Submodule ℂ ((Fin 2 → ZMod p) → ℂ) where
   carrier := {f | ∀ c x, f (c • x) = quadCharComplex p c * f x}
   add_mem' {_ _} hf hg c x := by simp [hf c x, hg c x, mul_add]
   zero_mem' _ _ := by simp
   smul_mem' _ {_} hf c x := by simp [hf c x, mul_left_comm]
 
-private noncomputable def quadPrincipalRep (p : ℕ) [Fact p.Prime] :
+/-- The quadratic principal series representation of `SL₂(𝔽_p)` on `quadPrincipalSpace p`,
+acting by `(quadPrincipalRep p g f)(x) = f(g⁻¹ x)`. -/
+@[expose] noncomputable def quadPrincipalRep (p : ℕ) [Fact p.Prime] :
     Representation ℂ (SL2ZMod p) (quadPrincipalSpace p) where
   toFun g :=
     { toFun f := ⟨fun x => f.val (g⁻¹.val.mulVec x), fun c x => by
@@ -133,7 +139,8 @@ private noncomputable def quadPrincipalRep (p : ℕ) [Fact p.Prime] :
   map_mul' _ _ := LinearMap.ext fun _ => Subtype.ext <| funext fun _ => by
     simp [Matrix.mulVec_mulVec]
 
-private lemma quadPrincipalRep_neg_one {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3)
+/-- For every prime `p ≡ 3 (mod 4)`, `-I ∈ SL₂(𝔽_p)` acts as `-id` on `quadPrincipalSpace p`. -/
+theorem quadPrincipalRep_neg_one {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3)
     (f : quadPrincipalSpace p) : quadPrincipalRep p (-1) f = -f :=
   Subtype.ext <| funext fun x => by
     have hmv : ((-1 : SL2ZMod p)⁻¹.val).mulVec x = (-1 : ZMod p) • x :=
@@ -141,19 +148,23 @@ private lemma quadPrincipalRep_neg_one {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3
     change f.val _ = -f.val x
     rw [hmv, f.prop, quadCharComplex_neg_one_three_mod_four hp4, neg_one_mul]
 
-private noncomputable def sympIntertwiner (p : ℕ) [Fact p.Prime] :
+/-- The `SL₂(𝔽_p)`-equivariant symplectic intertwiner
+`(sympIntertwiner p f)(x) = ∑ y, quadCharComplex p (x 0 * y 1 - x 1 * y 0) * f y`
+on `quadPrincipalSpace p`. -/
+@[expose] noncomputable def sympIntertwiner (p : ℕ) [Fact p.Prime] :
     quadPrincipalSpace p →ₗ[ℂ] quadPrincipalSpace p where
-  toFun f := ⟨fun x => ∑ y, quadCharComplex p (sympForm x y) * f.val y, fun c x => by
+  toFun f := ⟨fun x => ∑ y, quadCharComplex p (x 0 * y 1 - x 1 * y 0) * f.val y, fun c x => by
     rw [Finset.mul_sum]
     refine Finset.sum_congr rfl fun y _ => ?_
-    rw [show sympForm (c • x) y = c * sympForm x y by
-      simp only [sympForm, Pi.smul_apply, smul_eq_mul]
+    rw [show (c • x) 0 * y 1 - (c • x) 1 * y 0 = c * (x 0 * y 1 - x 1 * y 0) by
+      simp only [Pi.smul_apply, smul_eq_mul]
       ring, map_mul, mul_assoc]⟩
   map_add' _ _ := Subtype.ext <| funext fun _ => by simp [mul_add, Finset.sum_add_distrib]
   map_smul' _ _ := Subtype.ext <| funext fun _ => by
     sum_ring [Submodule.coe_smul, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
-private lemma sympIntertwiner_comm {p : ℕ} [Fact p.Prime] (g : SL2ZMod p)
+/-- The symplectic intertwiner commutes with the action of `quadPrincipalRep p`. -/
+theorem sympIntertwiner_comm {p : ℕ} [Fact p.Prime] (g : SL2ZMod p)
     (f : quadPrincipalSpace p) :
     sympIntertwiner p (quadPrincipalRep p g f) = quadPrincipalRep p g (sympIntertwiner p f) :=
   Subtype.ext <| funext fun x => by
@@ -162,8 +173,9 @@ private lemma sympIntertwiner_comm {p : ℕ} [Fact p.Prime] (g : SL2ZMod p)
         Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec]
     refine (Fintype.sum_equiv ⟨g.val.mulVec, g⁻¹.val.mulVec, hmul g,
       fun v => by simpa only [inv_inv] using hmul g⁻¹ v⟩ _ _ fun y => ?_).symm
-    have hω : sympForm (g⁻¹.val.mulVec x) y = sympForm x (g.val.mulVec y) := by
-      simp only [sympForm, Matrix.mulVec, dotProduct, Fin.sum_univ_two,
+    have hω : (g⁻¹.val.mulVec x) 0 * y 1 - (g⁻¹.val.mulVec x) 1 * y 0 =
+        x 0 * (g.val.mulVec y) 1 - x 1 * (g.val.mulVec y) 0 := by
+      simp only [Matrix.mulVec, dotProduct, Fin.sum_univ_two,
         Matrix.SpecialLinearGroup.coe_inv, Matrix.adjugate_fin_two, Matrix.of_apply,
         Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one]
       ring
@@ -176,6 +188,69 @@ private noncomputable def e0Vec (p : ℕ) [Fact p.Prime] : quadPrincipalSpace p 
       simp [MulChar.map_zero]
     · by_cases hy : y 0 = 0 <;> simp [hc, hy, map_mul]⟩
 
+private def lineMat (p : ℕ) (y : ZMod p) : SL2ZMod p :=
+  ⟨!![0, 1; -1, y], by simp [Matrix.det_fin_two]⟩
+
+private noncomputable def lineVec (p : ℕ) [Fact p.Prime] (y : ZMod p) : quadPrincipalSpace p :=
+  quadPrincipalRep p (lineMat p y) (e0Vec p)
+
+private lemma e0Vec_apply_zero (p : ℕ) [Fact p.Prime] : (e0Vec p).val ![0, 1] = 1 := by
+  simp [e0Vec]
+
+private lemma e0Vec_apply_one (p : ℕ) [Fact p.Prime] (z : ZMod p) : (e0Vec p).val ![1, z] = 0 := by
+  simp [e0Vec]
+
+private lemma lineVec_apply_zero (p : ℕ) [Fact p.Prime] (y : ZMod p) :
+    (lineVec p y).val ![0, 1] = 0 := by
+  change (e0Vec p).val ((lineMat p y)⁻¹.val.mulVec ![0, 1]) = 0
+  have hmv : (lineMat p y)⁻¹.val.mulVec ![0, 1] = ![-1, 0] := funext fun i => by
+    rw [Matrix.SpecialLinearGroup.coe_inv]
+    fin_cases i <;> simp [lineMat, Matrix.mulVec, dotProduct, Matrix.adjugate_fin_two]
+  rw [hmv]
+  simp [e0Vec]
+
+private lemma lineVec_apply_one (p : ℕ) [Fact p.Prime] (y z : ZMod p) :
+    (lineVec p y).val ![1, z] = if y = z then 1 else 0 := by
+  change (e0Vec p).val ((lineMat p y)⁻¹.val.mulVec ![1, z]) = _
+  have hmv : (lineMat p y)⁻¹.val.mulVec ![1, z] = ![y - z, 1] := funext fun i => by
+    rw [Matrix.SpecialLinearGroup.coe_inv]
+    fin_cases i <;> simp [lineMat, Matrix.mulVec, dotProduct, Matrix.adjugate_fin_two,
+      sub_eq_add_neg]
+  rw [hmv]
+  simp [e0Vec, sub_eq_zero]
+
+private noncomputable def lineEval (p : ℕ) [Fact p.Prime] :
+    quadPrincipalSpace p →ₗ[ℂ] (Option (ZMod p) → ℂ) where
+  toFun f := Option.elim' (f.val ![0, 1]) (fun y => f.val ![1, y])
+  map_add' _ _ := funext fun o => by cases o <;> rfl
+  map_smul' _ _ := funext fun o => by cases o <;> rfl
+
+private lemma lineEval_injective (p : ℕ) [Fact p.Prime] : Function.Injective (lineEval p) :=
+  fun f g h => Subtype.ext <| funext fun x => by
+    have h0 : f.val ![0, 1] = g.val ![0, 1] := congrFun h none
+    have h1 (y : ZMod p) : f.val ![1, y] = g.val ![1, y] := congrFun h (some y)
+    by_cases hx : x 0 = 0
+    · rw [show x = x 1 • ![0, 1] from funext fun i => by fin_cases i <;> simp [hx],
+        f.prop, g.prop, h0]
+    · rw [show x = x 0 • ![1, (x 0)⁻¹ * x 1] from funext fun i => by fin_cases i <;> simp [hx],
+        f.prop, g.prop, h1]
+
+private lemma lineEval_basisSum (p : ℕ) [Fact p.Prime] (u : Option (ZMod p) → ℂ) :
+    lineEval p (u none • e0Vec p + ∑ y : ZMod p, u (some y) • lineVec p y) = u := by
+  funext o
+  cases o with
+  | none =>
+    simp [lineEval, e0Vec_apply_zero, lineVec_apply_zero]
+  | some z =>
+    simp [lineEval, e0Vec_apply_one, lineVec_apply_one]
+
+/-- The quadratic principal series space `quadPrincipalSpace p` has complex dimension `p + 1`. -/
+theorem finrank_quadPrincipalSpace (p : ℕ) [Fact p.Prime] :
+    Module.finrank ℂ (quadPrincipalSpace p) = p + 1 := by
+  have hbi : Function.Bijective (lineEval p) :=
+    ⟨lineEval_injective p, fun u => ⟨_, lineEval_basisSum p u⟩⟩
+  simpa [ZMod.card] using (LinearEquiv.ofBijective (lineEval p) hbi).finrank_eq
+
 private lemma sympIntertwiner_e0 {p : ℕ} [Fact p.Prime] (x : Fin 2 → ZMod p) :
     (sympIntertwiner p (e0Vec p)).val x = ((p : ℂ) - 1) * quadCharComplex p (x 0) := by
   rw [show (sympIntertwiner p (e0Vec p)).val x =
@@ -186,66 +261,67 @@ private lemma sympIntertwiner_e0 {p : ℕ} [Fact p.Prime] (x : Fin 2 → ZMod p)
     ← quadCharComplex_sum_sq]
   sum_ring [mul_zero, sub_zero, ↓reduceIte, map_mul]
 
-private noncomputable def eigenspaceSubrep {p : ℕ} [Fact p.Prime] (c : ℂ) :
+private lemma sympIntertwiner_sq_e0 {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3) :
+    sympIntertwiner p (sympIntertwiner p (e0Vec p)) =
+      (-(p : ℂ) * ((p : ℂ) - 1) ^ 2) • e0Vec p := Subtype.ext <| funext fun x => by
+  rw [show (sympIntertwiner p (sympIntertwiner p (e0Vec p))).val x =
+      ∑ q : ZMod p × ZMod p, quadCharComplex p (x 0 * q.2 - x 1 * q.1) *
+        (((p : ℂ) - 1) * quadCharComplex p q.1) from
+    Fintype.sum_equiv (finTwoArrowEquiv _) _ _ fun y => congrArg _ (sympIntertwiner_e0 y),
+    Fintype.sum_prod_type]
+  by_cases hx0 : x 0 = 0
+  · simp only [hx0, zero_mul, zero_sub, Finset.sum_const, Finset.card_univ, ZMod.card,
+      nsmul_eq_mul, Submodule.coe_smul, Pi.smul_apply, smul_eq_mul, e0Vec, ↓reduceIte]
+    rw [show ∑ y₀ : ZMod p, (p : ℂ) *
+          (quadCharComplex p (-(x 1 * y₀)) * (((p : ℂ) - 1) * quadCharComplex p y₀)) =
+        (∑ y₀ : ZMod p, quadCharComplex p y₀ * quadCharComplex p y₀) *
+          ((p : ℂ) * ((p : ℂ) - 1) * quadCharComplex p (-1) * quadCharComplex p (x 1)) by
+        sum_ring [fun y₀ => show -(x 1 * y₀) = (-1) * x 1 * y₀ by ring, map_mul],
+      quadCharComplex_sum_sq, quadCharComplex_neg_one_three_mod_four hp4]
+    ring
+  · have hsum0 : ∑ a : ZMod p, quadCharComplex p a = 0 := by
+      simpa [quadCharComplex, ← Int.cast_sum] using congrArg (Int.cast (R := ℂ))
+        (quadraticChar_sum_zero ((ZMod.ringChar_zmod_n p).trans_ne (by omega)))
+    have h0 (y₀ : ZMod p) : ∑ y₁, quadCharComplex p (x 0 * y₁ - x 1 * y₀) = 0 :=
+      (Fintype.sum_equiv ((Equiv.mulLeft₀ (x 0) hx0).trans (Equiv.subRight (x 1 * y₀))) _ _
+        (fun _ => rfl)).trans hsum0
+    simp [← Finset.sum_mul, h0, e0Vec, hx0]
+
+/-- For every prime `p ≡ 3 (mod 4)`, the symplectic intertwiner satisfies
+`T² = (-p (p - 1)²) • id` on `quadPrincipalSpace p`. -/
+theorem sympIntertwiner_sq {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3)
+    (f : quadPrincipalSpace p) :
+    sympIntertwiner p (sympIntertwiner p f) = (-(p : ℂ) * ((p : ℂ) - 1) ^ 2) • f := by
+  have hf : f = f.val ![0, 1] • e0Vec p + ∑ y : ZMod p, f.val ![1, y] • lineVec p y :=
+    lineEval_injective p (lineEval_basisSum p (lineEval p f)).symm
+  have hline (y : ZMod p) : sympIntertwiner p (sympIntertwiner p (lineVec p y)) =
+      (-(p : ℂ) * ((p : ℂ) - 1) ^ 2) • lineVec p y := by
+    rw [lineVec, sympIntertwiner_comm, sympIntertwiner_comm, sympIntertwiner_sq_e0 hp4, map_smul]
+  conv_lhs => rw [hf]
+  conv_rhs => rw [hf]
+  simp only [map_add, map_sum, map_smul, sympIntertwiner_sq_e0 hp4, hline, smul_add,
+    Finset.smul_sum, smul_comm (-(p : ℂ) * ((p : ℂ) - 1) ^ 2)]
+
+private noncomputable def eigenspaceSubrep {p : ℕ} [Fact p.Prime] (μ : ℂ) :
     Subrepresentation (quadPrincipalRep p) where
-  toSubmodule := LinearMap.ker (sympIntertwiner p + c • LinearMap.id)
+  toSubmodule := LinearMap.ker (sympIntertwiner p - μ • LinearMap.id)
   apply_mem_toSubmodule g _ hf := by
-    simp only [LinearMap.mem_ker, LinearMap.add_apply, LinearMap.smul_apply,
+    simp only [LinearMap.mem_ker, LinearMap.sub_apply, LinearMap.smul_apply,
       LinearMap.id_apply] at hf ⊢
-    rw [sympIntertwiner_comm, ← map_smul, ← map_add, hf, map_zero]
+    rw [sympIntertwiner_comm, ← map_smul, ← map_sub, hf, map_zero]
 
 private lemma add_smul_e0_mem_eigenspace {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3)
     {α : ℂ} (hαsq : α ^ 2 = -(p : ℂ) * ((p : ℂ) - 1) ^ 2) :
-    sympIntertwiner p (e0Vec p) + α • e0Vec p ∈ (eigenspaceSubrep (p := p) (-α)).toSubmodule := by
-  have hsq : sympIntertwiner p (sympIntertwiner p (e0Vec p)) =
-      (-(p : ℂ) * ((p : ℂ) - 1) ^ 2) • e0Vec p := Subtype.ext <| funext fun x => by
-    rw [show (sympIntertwiner p (sympIntertwiner p (e0Vec p))).val x =
-        ∑ q : ZMod p × ZMod p, quadCharComplex p (x 0 * q.2 - x 1 * q.1) *
-          (((p : ℂ) - 1) * quadCharComplex p q.1) from
-      Fintype.sum_equiv (finTwoArrowEquiv _) _ _ fun y => congrArg _ (sympIntertwiner_e0 y),
-      Fintype.sum_prod_type]
-    by_cases hx0 : x 0 = 0
-    · simp only [hx0, zero_mul, zero_sub, Finset.sum_const, Finset.card_univ, ZMod.card,
-        nsmul_eq_mul, Submodule.coe_smul, Pi.smul_apply, smul_eq_mul, e0Vec, ↓reduceIte]
-      rw [show ∑ y₀ : ZMod p, (p : ℂ) *
-            (quadCharComplex p (-(x 1 * y₀)) * (((p : ℂ) - 1) * quadCharComplex p y₀)) =
-          (∑ y₀ : ZMod p, quadCharComplex p y₀ * quadCharComplex p y₀) *
-            ((p : ℂ) * ((p : ℂ) - 1) * quadCharComplex p (-1) * quadCharComplex p (x 1)) by
-          sum_ring [fun y₀ => show -(x 1 * y₀) = (-1) * x 1 * y₀ by ring, map_mul],
-        quadCharComplex_sum_sq, quadCharComplex_neg_one_three_mod_four hp4]
-      ring
-    · have hsum0 : ∑ a : ZMod p, quadCharComplex p a = 0 := by
-        simpa [quadCharComplex, ← Int.cast_sum] using congrArg (Int.cast (R := ℂ))
-          (quadraticChar_sum_zero ((ZMod.ringChar_zmod_n p).trans_ne (by omega)))
-      have h0 (y₀ : ZMod p) : ∑ y₁, quadCharComplex p (x 0 * y₁ - x 1 * y₀) = 0 :=
-        (Fintype.sum_equiv ((Equiv.mulLeft₀ (x 0) hx0).trans (Equiv.subRight (x 1 * y₀))) _ _
-          (fun _ => rfl)).trans hsum0
-      simp [← Finset.sum_mul, h0, e0Vec, hx0]
-  change sympIntertwiner p (sympIntertwiner p (e0Vec p) + α • e0Vec p) +
-    (-α) • (sympIntertwiner p (e0Vec p) + α • e0Vec p) = 0
-  rw [map_add, map_smul, hsq, ← hαsq, sq, mul_smul, smul_add, neg_smul, neg_smul]
+    sympIntertwiner p (e0Vec p) + α • e0Vec p ∈ (eigenspaceSubrep (p := p) α).toSubmodule := by
+  change sympIntertwiner p (sympIntertwiner p (e0Vec p) + α • e0Vec p) -
+    α • (sympIntertwiner p (e0Vec p) + α • e0Vec p) = 0
+  rw [map_add, map_smul, sympIntertwiner_sq_e0 hp4, ← hαsq, sq, mul_smul, smul_add]
   abel
-
-private lemma finrank_quadPrincipalSpace_le (p : ℕ) [Fact p.Prime] :
-    Module.finrank ℂ (quadPrincipalSpace p) ≤ p + 1 := by
-  let ev : quadPrincipalSpace p →ₗ[ℂ] (Option (ZMod p) → ℂ) :=
-    { toFun f := Option.elim' (f.val ![0, 1]) (fun y => f.val ![1, y])
-      map_add' _ _ := funext fun o => by cases o <;> rfl
-      map_smul' _ _ := funext fun o => by cases o <;> rfl }
-  have hev : Function.Injective ev := fun f g h => Subtype.ext <| funext fun x => by
-    have h0 : f.val ![0, 1] = g.val ![0, 1] := congrFun h none
-    have h1 (y : ZMod p) : f.val ![1, y] = g.val ![1, y] := congrFun h (some y)
-    by_cases hx : x 0 = 0
-    · rw [show x = x 1 • ![0, 1] from funext fun i => by fin_cases i <;> simp [hx],
-        f.prop, g.prop, h0]
-    · rw [show x = x 0 • ![1, (x 0)⁻¹ * x 1] from funext fun i => by fin_cases i <;> simp [hx],
-        f.prop, g.prop, h1]
-  simpa [ZMod.card] using LinearMap.finrank_le_finrank_of_injective hev
 
 private lemma eigenspace_injective {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3)
     {α : ℂ} (hαsq : α ^ 2 = -(p : ℂ) * ((p : ℂ) - 1) ^ 2) (hαne : α ≠ 0) :
-    Function.Injective (eigenspaceSubrep (p := p) (-α)).toRepresentation := by
-  let Wp := eigenspaceSubrep (p := p) (-α)
+    Function.Injective (eigenspaceSubrep (p := p) α).toRepresentation := by
+  let Wp := eigenspaceSubrep (p := p) α
   let vp : quadPrincipalSpace p := sympIntertwiner p (e0Vec p) + α • e0Vec p
   have hvp_mem : vp ∈ Wp.toSubmodule := add_smul_e0_mem_eigenspace hp4 hαsq
   have hvp01 : vp.val ![0, 1] = α := by
@@ -303,42 +379,93 @@ private lemma eigenspace_injective {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 3)
   exact Subtype.ext <| Matrix.ext fun i j => by
     fin_cases i <;> fin_cases j <;> simp [h01, h10, hdiag, hd1]
 
-/-- For every prime `p ≡ 3 (mod 4)`, the quadratic principal series representation of `SL₂(𝔽_p)`
-has dimension at most `p + 1`, satisfies `ρ (-1) = -id`, and splits into two disjoint nonzero
-subrepresentations `Wp, Wm` such that `Wp` is faithful. -/
+/-- For every prime `p ≡ 3 (mod 4)`, the `(p + 1)`-dimensional quadratic principal series
+representation `quadPrincipalRep p` of `SL₂(𝔽_p)` satisfies `ρ (-1) = -id` and splits as a direct
+sum (`IsCompl`) of the two nonzero `±α`-eigenspaces `Wp, Wm` of `sympIntertwiner p`
+(where `α² = -p (p - 1)²`), both of which are faithful subrepresentations. -/
 theorem exists_quadPrincipal_eigenspace_split (p : ℕ) [Fact p.Prime] (hp4 : p % 4 = 3) :
-    ∃ (V : Type) (_ : AddCommGroup V) (_ : Module ℂ V) (_ : Module.Finite ℂ V)
-      (ρ : Representation ℂ (SL2ZMod p) V) (Wp Wm : Subrepresentation ρ),
-      Module.finrank ℂ V ≤ p + 1 ∧
-      (∀ v, ρ (-1) v = -v) ∧
+    ∃ (α : ℂ) (Wp Wm : Subrepresentation (quadPrincipalRep p)),
+      α ^ 2 = -(p : ℂ) * ((p : ℂ) - 1) ^ 2 ∧
+      Module.finrank ℂ (quadPrincipalSpace p) = p + 1 ∧
+      (∀ f, quadPrincipalRep p (-1) f = -f) ∧
+      Wp.toSubmodule = LinearMap.ker (sympIntertwiner p - α • LinearMap.id) ∧
+      Wm.toSubmodule = LinearMap.ker (sympIntertwiner p + α • LinearMap.id) ∧
       Wp.toSubmodule ≠ ⊥ ∧ Wm.toSubmodule ≠ ⊥ ∧
-      Wp.toSubmodule ⊓ Wm.toSubmodule = ⊥ ∧
-      Function.Injective Wp.toRepresentation := by
+      IsCompl Wp.toSubmodule Wm.toSubmodule ∧
+      Function.Injective Wp.toRepresentation ∧
+      Function.Injective Wm.toRepresentation := by
   obtain ⟨α, hαsq⟩ := IsAlgClosed.isSquare (-(p : ℂ) * ((p : ℂ) - 1) ^ 2)
   rw [← sq] at hαsq
+  have hαsq' : α ^ 2 = -(p : ℂ) * ((p : ℂ) - 1) ^ 2 := hαsq.symm
   have hαne : α ≠ 0 := fun h => by
-    rw [h, zero_pow two_ne_zero] at hαsq
+    rw [h, zero_pow two_ne_zero] at hαsq'
     exact mul_ne_zero (neg_ne_zero.mpr (Nat.cast_ne_zero.mpr (Fact.out : p.Prime).ne_zero))
-      (pow_ne_zero 2 (sub_ne_zero.mpr (by exact_mod_cast (by omega : p ≠ 1) : (p : ℂ) ≠ 1))) hαsq
+      (pow_ne_zero 2 (sub_ne_zero.mpr (by exact_mod_cast (by omega : p ≠ 1) : (p : ℂ) ≠ 1)))
+      hαsq'.symm
   have hne_bot (β : ℂ) (hβsq : β ^ 2 = -(p : ℂ) * ((p : ℂ) - 1) ^ 2) (hβne : β ≠ 0) :
-      (eigenspaceSubrep (p := p) (-β)).toSubmodule ≠ ⊥ := fun hbot => hβne <| by
+      (eigenspaceSubrep (p := p) β).toSubmodule ≠ ⊥ := fun hbot => hβne <| by
     have h0 : sympIntertwiner p (e0Vec p) + β • e0Vec p = 0 := by
       simpa [hbot] using add_smul_e0_mem_eigenspace hp4 hβsq
     have hval := congrFun (congrArg Subtype.val h0) ![0, 1]
     simp only [Submodule.coe_add, Submodule.coe_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
       sympIntertwiner_e0, Submodule.coe_zero, Pi.zero_apply] at hval
     simpa [e0Vec, MulChar.map_zero] using hval
-  refine ⟨quadPrincipalSpace p, inferInstance, inferInstance, inferInstance,
-    quadPrincipalRep p, eigenspaceSubrep (-α), eigenspaceSubrep α,
-    finrank_quadPrincipalSpace_le p, quadPrincipalRep_neg_one hp4,
-    hne_bot α hαsq.symm hαne,
-    by simpa only [neg_neg] using hne_bot (-α) (by rw [neg_sq, ← hαsq]) (neg_ne_zero.mpr hαne),
-    ?_, eigenspace_injective hp4 hαsq.symm hαne⟩
-  refine eq_bot_iff.mpr fun f ⟨hp', hm'⟩ => (smul_eq_zero.mp ?_).resolve_left
-    (mul_ne_zero two_ne_zero hαne)
-  have h1 : sympIntertwiner p f + -(α • f) = 0 := by simpa [eigenspaceSubrep, neg_smul] using hp'
-  have h2 : sympIntertwiner p f + α • f = 0 := hm'
-  rw [mul_smul, two_smul, show α • f + α • f =
-      (sympIntertwiner p f + α • f) - (sympIntertwiner p f + -(α • f)) by abel, h1, h2, sub_self]
+  have hneg_sq : (-α) ^ 2 = -(p : ℂ) * ((p : ℂ) - 1) ^ 2 := by rw [neg_sq, hαsq']
+  refine ⟨α, eigenspaceSubrep α, eigenspaceSubrep (-α), hαsq', finrank_quadPrincipalSpace p,
+    quadPrincipalRep_neg_one hp4, rfl,
+    by exact congrArg LinearMap.ker (LinearMap.ext fun f => by
+      simp only [LinearMap.sub_apply, LinearMap.add_apply, LinearMap.smul_apply, LinearMap.id_apply,
+        neg_smul α f, sub_neg_eq_add]),
+    hne_bot α hαsq' hαne, hne_bot (-α) hneg_sq (neg_ne_zero.mpr hαne), ⟨?_, ?_⟩,
+    eigenspace_injective hp4 hαsq' hαne, eigenspace_injective hp4 hneg_sq (neg_ne_zero.mpr hαne)⟩
+  · refine disjoint_iff.mpr <| eq_bot_iff.mpr fun f ⟨hp', hm'⟩ => (smul_eq_zero.mp ?_).resolve_left
+      (mul_ne_zero two_ne_zero hαne)
+    have h1 : sympIntertwiner p f - α • f = 0 := hp'
+    have h2 : sympIntertwiner p f + α • f = 0 := by
+      change sympIntertwiner p f - (-α) • f = 0 at hm'
+      rwa [neg_smul α f, sub_neg_eq_add] at hm'
+    rw [mul_smul, two_smul, show α • f + α • f =
+        (sympIntertwiner p f + α • f) - (sympIntertwiner p f - α • f) by abel, h1, h2, sub_self]
+  · refine codisjoint_iff.mpr <| eq_top_iff.mpr fun f _ => ?_
+    have h2α : (2 * α : ℂ) ≠ 0 := mul_ne_zero two_ne_zero hαne
+    have hfp : (2 * α)⁻¹ • (sympIntertwiner p f + α • f) ∈
+        (eigenspaceSubrep (p := p) α).toSubmodule := by
+      refine Submodule.smul_mem _ _ ?_
+      change sympIntertwiner p (sympIntertwiner p f + α • f) -
+        α • (sympIntertwiner p f + α • f) = 0
+      rw [map_add, map_smul, sympIntertwiner_sq hp4, ← hαsq', sq, mul_smul, smul_add]
+      abel
+    have hfm : (2 * α)⁻¹ • (α • f - sympIntertwiner p f) ∈
+        (eigenspaceSubrep (p := p) (-α)).toSubmodule := by
+      refine Submodule.smul_mem _ _ ?_
+      change sympIntertwiner p (α • f - sympIntertwiner p f) -
+        (-α) • (α • f - sympIntertwiner p f) = 0
+      rw [map_sub, map_smul, sympIntertwiner_sq hp4, ← hαsq', sq, mul_smul]
+      simp only [neg_smul, sub_neg_eq_add, smul_sub]
+      abel
+    have hsum : (2 * α)⁻¹ • (sympIntertwiner p f + α • f) +
+        (2 * α)⁻¹ • (α • f - sympIntertwiner p f) = f := by
+      have hadd : (sympIntertwiner p f + α • f) + (α • f - sympIntertwiner p f) = (2 * α) • f := by
+        rw [mul_smul, two_smul]
+        abel
+      rw [← smul_add, hadd, inv_smul_smul₀ h2α]
+    exact hsum ▸ Submodule.add_mem_sup hfp hfm
+
+private example :
+    have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+    ∃ (α : ℂ) (Wp Wm : Subrepresentation (quadPrincipalRep 3)),
+      α ^ 2 = -12 ∧
+      Module.finrank ℂ (quadPrincipalSpace 3) = 4 ∧
+      IsCompl Wp.toSubmodule Wm.toSubmodule ∧
+      Wp.toSubmodule ≠ ⊥ ∧ Wm.toSubmodule ≠ ⊥ ∧
+      Function.Injective Wp.toRepresentation ∧
+      Function.Injective Wm.toRepresentation := by
+  have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+  obtain ⟨α, Wp, Wm, hα, hdim, -, -, -, hWp, hWm, hcompl, hinj_p, hinj_m⟩ :=
+    exists_quadPrincipal_eigenspace_split 3 (by decide)
+  have hα3 : α ^ 2 = -12 := by
+    norm_num at hα
+    exact hα
+  exact ⟨α, Wp, Wm, hα3, hdim, hcompl, hWp, hWm, hinj_p, hinj_m⟩
 
 end Cslib.GroupTheory
