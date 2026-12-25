@@ -49,11 +49,14 @@ $I$-measure (Möbius-inversion) coordinates `IMeas4` (15 nonempty atoms: 4 singl
 4 triples, and the quadruple atom `q`):
 1. Every vector with all 15 atoms nonnegative is a nonnegative combination of the 15 rank-1
    subspace-rank rays over $\mathbb{F}_2$.
-2. We construct 8 canonical non-rank-1 extreme rays of $\mathrm{Ingleton}_4$ over $\mathbb{F}_2$
-   and $\mathbb{F}_3$ ($U_{3,4}$, $U_{2,4}$, $U_{2,3}$, spanned $U_{2,3}$, the 4-dimensional star,
-   the 3-dimensional plane, the duplicated-element ray, and the 5-dimensional pairwise-4 ray) and
-   close them under `Equiv.Perm (Fin 4)` via `subspaceRankCone_pullback_map` to obtain the explicit
-   non-rank-1 rays in `SubspaceRankCone 4` used in Stages 1 and 2.
+2. We realize the 6 canonical non-rank-1 extreme-ray orbits of $\mathrm{Ingleton}_4$ over
+   $\mathbb{F}_2$ and $\mathbb{F}_3$ ($U_{3,4}$, $U_{2,4}$, $U_{2,3}$, spanned $U_{2,3}$, the
+   3-dimensional plane, and the duplicated-element ray; 20 rays under $S_4$, plus 15 rank-1 = 35
+   total extreme rays), obtain the 2 composite `Stage2Valid` subcone generator orbits (the
+   4-dimensional star `rayU23B + rayU24B` and the 5-dimensional pairwise-4 ray
+   `rayU34B + rayU24B`) via cone addition, and close them under `Equiv.Perm (Fin 4)` via
+   `subspaceRankCone_pullback_map` to certify `SubspaceRankCone 4` membership (not extremality) for
+   the explicit non-rank-1 rays used in Stages 1 and 2.
 3. **Stage 1** permutes a minimum pair atom to `{0, 1}` via `subspaceRankCone_pullback_map`, then
    peels $U_{3,4}$ and at most two $U_{2,3}$ rays to reduce any Ingleton polymatroid to one with all
    four triple atoms nonnegative (`Stage1Reduced` → `Stage2Valid`).
@@ -68,7 +71,9 @@ The proof infrastructure is split across three focused sub-modules under
 `CslibFrontier/Probability/IngletonConeFour/`, imported privately here so this entry module keeps
 its minimal six-theorem public surface:
 - `CslibFrontier.Probability.IngletonConeFour.ExtremeRays`: explicit $\mathbb{F}_2$/$\mathbb{F}_3$
-  subspace realizations of the rank-1 rays and 8 canonical non-rank-1 extreme rays.
+  subspace realizations of the rank-1 rays and 6 canonical non-rank-1 extreme-ray orbits of
+  `IngletonCone 4`, plus cone-sum membership for the 2 composite `Stage2Valid` subcone generators
+  (`SubspaceRankCone 4` membership only; extremality is not proved).
 - `CslibFrontier.Probability.IngletonConeFour.IMeasure`: four-variable $I$-measure coordinates
   `IMeas4`, the `Quad4` distinctness structure, translation of polymatroid/Ingleton axioms to
   `IMeas4.IsIng4`, and certification of all 23 integer Stage 1/2 rays.

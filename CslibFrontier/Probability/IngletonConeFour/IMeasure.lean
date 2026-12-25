@@ -14,13 +14,14 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Four-Variable $I$-Measure Coordinates and Extreme Rays
+# Four-Variable $I$-Measure Coordinates and Peeling Rays
 
 This module defines four-variable $I$-measure (Möbius-inversion) coordinates `IMeas4` for vectors
 `h : Finset (Fin 4) → ℝ`, translates the Shannon polymatroid and singleton Ingleton inequalities
 into linear inequalities on those 15 coordinates (`IMeas4.IsIng4`), and certifies the 23 non-rank-1
-integer extreme rays used in Stages 1 and 2 (`iuU34`, `iuU23Omit0`, `iuU23Omit1`, `stage2Rays`)
-inside `SubspaceRankCone 4`.
+integer rays used in Stages 1 and 2 (`iuU34`, `iuU23Omit0`, `iuU23Omit1`, `stage2Rays`; 18 from the
+6 extreme-ray orbits of `IngletonCone 4` plus 5 composite `Stage2Valid` subcone generators) inside
+`SubspaceRankCone 4`.
 
 ## Main definitions
 
@@ -46,7 +47,8 @@ inside `SubspaceRankCone 4`.
 - `Cslib.Probability.PMF.IngletonConeFour.ofVec_isIng4`: every Shannon polymatroid satisfying all
   six singleton Ingleton inequalities satisfies `IMeas4.IsIng4`.
 - `Cslib.Probability.PMF.IngletonConeFour.iuU34_mem`, `iuU23Omit0_mem`, `iuU23Omit1_mem`,
-  `stage2Rays_mem`: all 23 Stage 1/2 integer extreme rays lie in `SubspaceRankCone 4`.
+  `stage2Rays_mem`: all 23 Stage 1/2 integer rays lie in `SubspaceRankCone 4` (membership only;
+  extremality is not proved).
 - `Cslib.Probability.PMF.IngletonConeFour.peelStep_mem`: backward closure of `SubspaceRankCone 4`
   under peeling a ray with a nonnegative coefficient.
 
@@ -660,10 +662,11 @@ theorem ofVec_isIng4 {h : Finset (Fin 4) → ℝ} (hpm : IsPolymatroid h)
         linarith [ing4_r hing 1 2 0 3 e.v01 e.v02 e.v0 e.v012 e.v13 e.v23 e.v3 e.v123
           e.v03 e.v1 e.v2 e.v12] }
 
-/-! ### Integer $I$-Measure Extreme Rays and Peeling Steps -/
+/-! ### Integer $I$-Measure Rays and Peeling Steps -/
 
-/-- Integer-valued $I$-measure coordinates used to specify and certify the 23 non-rank-1 extreme
-rays of `IngletonCone 4`. -/
+/-- Integer-valued $I$-measure coordinates used to specify and certify the 23 non-rank-1 peeling
+rays used in Stages 1 and 2 (18 from the 6 extreme-ray orbits of `IngletonCone 4` and 5 composite
+`Stage2Valid` subcone generators). -/
 structure IMeas4Int where
   /-- Singleton atom `{0}`. -/
   s0 : ℤ
@@ -814,7 +817,9 @@ private lemma rayIMeas_perm_bool (a : IMeas4Int) (σ : Equiv.Perm (Fin 4)) (i0 i
 /-- Integer $I$-measure coordinates of the duplicated-element ray duplicating `(2, 3)`. -/
 @[expose] def iuDup23 : IMeas4Int := ⟨0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, -1⟩
 
-/-- The 20 integer extreme rays greedily peeled during Stage 2. -/
+/-- The 20 integer rays greedily peeled during Stage 2 (15 from the extreme-ray orbits of
+`IngletonCone 4` and 5 composite `Stage2Valid` subcone generators: `iuStar0`..`iuStar3` and
+`iuQuad5`). -/
 @[expose] def stage2Rays : List IMeas4Int :=
   [iuU24, iuStar0, iuStar1, iuStar2, iuStar3,
    iuPlane0, iuPlane1, iuPlane2, iuPlane3, iuQuad5,

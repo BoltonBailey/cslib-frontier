@@ -9,22 +9,30 @@ module
 public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
-# Explicit Finite-Field Extreme Rays of `IngletonCone 4`
+# Explicit Finite-Field Rays for `IngletonCone 4` and `Stage2Valid`
 
 This module constructs explicit subspace arrangements over $\mathbb{F}_2$ and $\mathbb{F}_3$
-realizing the rank-1 rays and the 8 canonical non-rank-1 extreme rays of `IngletonCone 4` inside
-`SubspaceRankCone 4`:
+realizing the 15 rank-1 rays and the 6 canonical non-rank-1 extreme-ray orbits of `IngletonCone 4`
+(20 non-rank-1 rays under $S_4$, plus 15 rank-1 = 35 total extreme rays) inside
+`SubspaceRankCone 4`, together with cone-sum membership for the 2 composite `Stage2Valid` subcone
+generator orbits used in Stage 2:
 - rank-1 rays (`muToVec_mem_of_nonneg`): every nonnegative atom assignment yields a vector in
   `SubspaceRankCone 4` over $\mathbb{F}_2$;
-- six small-ambient rays (`rayU34B`, `rayU24B`, `rayU23B`, `rayU23SpanB`, `rayPlaneB`, `rayDupB`),
-  certified over $\mathbb{F}_2$ or $\mathbb{F}_3$ by explicit span enumeration (`spanList`);
-- two higher-dimensional rays (`rayStar4B` in $\mathbb{F}_2^4$ and `rayQuad5B` in $\mathbb{F}_2^5$),
-  certified via pivot bases (`IsPivotBasis`, `IsFullPivotBasis`).
+- six canonical non-rank-1 extreme-ray orbits of `IngletonCone 4` (`rayU34B`, `rayU24B`, `rayU23B`,
+  `rayU23SpanB`, `rayPlaneB`, `rayDupB`), certified over $\mathbb{F}_2$ or $\mathbb{F}_3$ by
+  explicit span enumeration (`spanList`);
+- two composite `Stage2Valid` subcone generator orbits (`rayStar4B = rayU23B + rayU24B` and
+  `rayQuad5B = rayU34B + rayU24B`), which are extreme only in the restricted `Stage2Valid` subcone
+  (`t_i ≥ 0`, `q ≤ 0`) and not in `IngletonCone 4`, certified via `IsSubspaceRankCone.add`.
+
+## Scope
+
+All membership theorems in this module prove only membership in `SubspaceRankCone 4` (never
+extremality in `IngletonCone 4` or `Stage2Valid`). A checked `private example` verifies the
+nontrivial conic decompositions `rayStar4B = rayU23B + rayU24B` and
+`rayQuad5B = rayU34B + rayU24B` with non-proportional summands.
 
 ## Main definitions
 
@@ -33,24 +41,27 @@ realizing the rank-1 rays and the 8 canonical non-rank-1 extreme rays of `Inglet
 - `Cslib.Probability.PMF.IngletonConeFour.muToVec`: sums an atom measure `μ : Finset (Fin 4) → ℝ`
   over all atoms meeting `S`.
 - `Cslib.Probability.PMF.IngletonConeFour.rayU34B`, `rayU24B`, `rayU23B`, `rayU23SpanB`,
-  `rayStar4B`, `rayPlaneB`, `rayDupB`, `rayQuad5B`: Boolean rank tables for the 8 canonical
-  non-rank-1 extreme rays of `IngletonCone 4`.
+  `rayPlaneB`, `rayDupB`: Boolean rank tables for the 6 canonical non-rank-1 extreme-ray orbits of
+  `IngletonCone 4` (20 rays under $S_4$).
+- `Cslib.Probability.PMF.IngletonConeFour.rayStar4B`, `rayQuad5B`: Boolean rank tables for the 2
+  composite `Stage2Valid` subcone generator orbits (`rayU23B + rayU24B` and `rayU34B + rayU24B`).
 
 ## Main results
 
 - `Cslib.Probability.PMF.IngletonConeFour.muToVec_mem_of_nonneg`: nonnegative atom measures belong
   to `SubspaceRankCone 4`.
 - `Cslib.Probability.PMF.IngletonConeFour.rayU34_mem`, `rayU24_mem`, `rayU23_mem`,
-  `rayU23Span_mem`, `rayStar4_mem`, `rayPlane_mem`, `rayDup_mem`, `rayQuad5_mem`: membership of
-  each canonical extreme ray in `SubspaceRankCone 4`.
+  `rayU23Span_mem`, `rayPlane_mem`, `rayDup_mem`, `rayStar4_mem`, `rayQuad5_mem`: membership of
+  each of the 6 extreme-ray orbit representatives and 2 composite `Stage2Valid` generators in
+  `SubspaceRankCone 4` (membership only; extremality is not proved).
 
 ## Implementation notes
 
-The six rays in ambient dimension $\le 3$ are verified in one kernel `decide` call each by
-comparing `spanList` cardinality against $p^{f(b_0,b_1,b_2,b_3)}$ via `selectGens`. For the
-4- and 5-dimensional rays (`rayStar4B`, `rayQuad5B`), enumerating full spans over $\mathbb{F}_2$
-is avoided by supplying explicit triangular pivot witnesses packaged in the `Prop`-valued
-structures `IsPivotBasis` and `IsFullPivotBasis`.
+The six extreme-ray orbit representatives in ambient dimension $\le 3$ are verified in one kernel
+`decide` call each by comparing `spanList` cardinality against $p^{f(b_0,b_1,b_2,b_3)}$ via
+`selectGens`. The two composite `Stage2Valid` generators (`rayStar4B`, `rayQuad5B`) are proved to
+lie in `SubspaceRankCone 4` directly by cone addition (`IsSubspaceRankCone.add`) from `rayU23_mem`,
+`rayU34_mem`, and `rayU24_mem`.
 
 ## References
 
@@ -187,7 +198,7 @@ theorem finset_fin4_cases (A : Finset (Fin 4)) :
     hall ▸ Finset.mem_univ A
   simpa only [Finset.mem_insert, Finset.mem_singleton] using hmem
 
-/-! ### Boolean Rank Tables of the 8 Canonical Non-Rank-1 Extreme Rays -/
+/-! ### Boolean Rank Tables of the 6 Extreme-Ray Orbits and 2 Composite Stage-2 Generators -/
 
 /-- Number of `true` flags among four Booleans. -/
 @[expose] def bcount (b0 b1 b2 b3 : Bool) : ℕ :=
@@ -207,7 +218,8 @@ space. -/
 @[expose] def rayU23SpanB (b0 b1 b2 b3 : Bool) : ℕ :=
   if b0 then 2 else min 2 (bcount false b1 b2 b3)
 
-/-- Rank table of the 4-dimensional star ray with 1-dimensional center at coordinate `0`. -/
+/-- Rank table of the 4-dimensional star ray with 1-dimensional center at coordinate `0`
+(composite `Stage2Valid` generator `rayU23B + rayU24B`, not an extreme ray of `IngletonCone 4`). -/
 @[expose] def rayStar4B (b0 b1 b2 b3 : Bool) : ℕ :=
   let c := bcount b0 b1 b2 b3
   if c = 0 then 0 else if b0 ∧ c = 1 then 1 else if c = 1 then 2 else if b0 ∧ c = 2 then 3 else 4
@@ -223,8 +235,8 @@ coinciding. -/
   if !(b0 || b1 || b2 || b3) then 0
   else if (!b2 && !b3) || (!b0 && !b1 && (b2 != b3)) then 1 else 2
 
-/-- Rank table of the 5-dimensional pairwise-4 ray (four 2-dimensional subspaces in $\mathbb{F}_2^5$
-whose pairwise sums have dimension 4 and whose triple sums span the whole space). -/
+/-- Rank table of the 5-dimensional pairwise-4 ray (composite `Stage2Valid` generator
+`rayU34B + rayU24B`, not an extreme ray of `IngletonCone 4`). -/
 @[expose] def rayQuad5B (b0 b1 b2 b3 : Bool) : ℕ :=
   let c := bcount b0 b1 b2 b3
   if c = 0 then 0 else if c = 1 then 2 else if c = 2 then 4 else 5
@@ -261,167 +273,67 @@ theorem rayDup_mem : evalBool4 rayDupB ∈ SubspaceRankCone 4 :=
   evalBool4_mem_of_spanList (p := 2) (m := 2)
     ![[![1, 0]], [![1, 0]], [![0, 1]], [![1, 1]]] rayDupB (by decide)
 
-/-! ### Pivot-Basis Realizations of the 4- and 5-Dimensional Rays -/
+/-! ### Composite Stage-2 Generators via Cone Addition -/
 
-section PivotRealizations
-
-variable {m : ℕ} (G : Fin 4 → Fin 2 → Fin m → ZMod 2)
-
-/-- Certificate that `π` selects a `d`-element triangular pivot basis spanning all generators of
-`G` indexed by `S`. -/
-private structure IsPivotBasis {d : ℕ} (S : Finset (Fin 4))
-    (π : Fin d → Fin 4 × Fin 2) (j : Fin d → Fin m) : Prop where
-  mem_set : ∀ r, (π r).1 ∈ S
-  covers : ∀ k : Fin 4, k ∈ S → ∀ t : Fin 2, ∃ r, G (π r).1 (π r).2 = G k t
-  diag_ne_zero : ∀ r, G (π r).1 (π r).2 (j r) ≠ 0
-  lower_eq_zero : ∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0
-
-private instance instDecidableIsPivotBasis {d : ℕ} (S : Finset (Fin 4))
-    (π : Fin d → Fin 4 × Fin 2) (j : Fin d → Fin m) :
-    Decidable (IsPivotBasis G S π j) :=
-  decidable_of_iff
-    ((∀ r, (π r).1 ∈ S) ∧
-      (∀ k : Fin 4, k ∈ S → ∀ t : Fin 2, ∃ r, G (π r).1 (π r).2 = G k t) ∧
-      (∀ r, G (π r).1 (π r).2 (j r) ≠ 0) ∧
-      (∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0))
-    ⟨fun ⟨hS, hcov, hd, ht⟩ => ⟨hS, hcov, hd, ht⟩,
-     fun h => ⟨h.mem_set, h.covers, h.diag_ne_zero, h.lower_eq_zero⟩⟩
-
-/-- Certificate that `π` selects `m` linearly independent triangular-pivot generators from `S`,
-forcing the spanned subspace to have full dimension `m`. -/
-private structure IsFullPivotBasis (S : Finset (Fin 4))
-    (π : Fin m → Fin 4 × Fin 2) (j : Fin m → Fin m) : Prop where
-  mem_set : ∀ r, (π r).1 ∈ S
-  diag_ne_zero : ∀ r, G (π r).1 (π r).2 (j r) ≠ 0
-  lower_eq_zero : ∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0
-
-private instance instDecidableIsFullPivotBasis (S : Finset (Fin 4))
-    (π : Fin m → Fin 4 × Fin 2) (j : Fin m → Fin m) :
-    Decidable (IsFullPivotBasis G S π j) :=
-  decidable_of_iff
-    ((∀ r, (π r).1 ∈ S) ∧
-      (∀ r, G (π r).1 (π r).2 (j r) ≠ 0) ∧
-      (∀ r s, r < s → G (π s).1 (π s).2 (j r) = 0))
-    ⟨fun ⟨hS, hd, ht⟩ => ⟨hS, hd, ht⟩,
-     fun h => ⟨h.mem_set, h.diag_ne_zero, h.lower_eq_zero⟩⟩
-
-private lemma evalBool4_mem_of_gens (f : Bool → Bool → Bool → Bool → ℕ)
-    (h : ∀ S : Finset (Fin 4),
-      Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) =
-        f (decide ((0 : Fin 4) ∈ S)) (decide ((1 : Fin 4) ∈ S))
-          (decide ((2 : Fin 4) ∈ S)) (decide ((3 : Fin 4) ∈ S))) :
-    evalBool4 f ∈ SubspaceRankCone 4 := by
-  refine IsSubspaceRankCone.of_subspace
-    ⟨ZMod 2, inferInstance, inferInstance, m,
-      fun i => Submodule.span (ZMod 2) (Set.range (G i)), ?_⟩
-  funext S
-  simp only [subspaceRankVec, evalBool4, h S]
-
-private lemma finrank_iSup_eq_of_pivot {d k : ℕ} (S : Finset (Fin 4))
-    (π : Fin d → Fin 4 × Fin 2) (j : Fin d → Fin m) (hchk : IsPivotBasis G S π j)
-    (hdk : d = k := by decide) :
-    Module.finrank (ZMod 2) ↥(⨆ i ∈ S, Submodule.span (ZMod 2) (Set.range (G i))) = k :=
-  hdk ▸ finrank_eq_of_pivot (b := fun r => G (π r).1 (π r).2)
-    (fun r => le_biSup (fun i => Submodule.span (ZMod 2) (Set.range (G i))) (hchk.mem_set r)
-      (Submodule.subset_span ⟨(π r).2, rfl⟩))
-    (iSup₂_le fun i hi => Submodule.span_le.mpr (Set.range_subset_iff.mpr fun t => by
-      obtain ⟨r, hr⟩ := hchk.covers i hi t
-      exact Submodule.subset_span ⟨r, hr⟩))
-    j hchk.diag_ne_zero hchk.lower_eq_zero
-
-private lemma finrank_iSup_full_of_pivot (S : Finset (Fin 4))
-    (π : Fin m → Fin 4 × Fin 2) (j : Fin m → Fin m) (hchk : IsFullPivotBasis G S π j) :
-    Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) = m := by
-  let v : Fin m → Fin m → ZMod 2 := fun r => G (π r).1 (π r).2
-  refine le_antisymm
-    (by simpa using Submodule.finrank_le (⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k)))) ?_
-  calc m = Module.finrank (ZMod 2) ↥(Submodule.span (ZMod 2) (Set.range v)) := by
-        simpa using
-          (finrank_span_eq_card
-            (linearIndependent_of_pivot v j hchk.diag_ne_zero hchk.lower_eq_zero)).symm
-    _ ≤ Module.finrank (ZMod 2) ↥(⨆ k ∈ S, Submodule.span (ZMod 2) (Set.range (G k))) :=
-        Submodule.finrank_mono (Submodule.span_le.mpr (Set.range_subset_iff.mpr fun r =>
-          le_biSup (fun k => Submodule.span (ZMod 2) (Set.range (G k))) (hchk.mem_set r)
-            (Submodule.subset_span ⟨(π r).2, rfl⟩)))
-
-end PivotRealizations
-
-private def star4G : Fin 4 → Fin 2 → Fin 4 → ZMod 2
-  | 0 => ![![1, 0, 1, 1], ![1, 0, 1, 1]]
-  | 1 => ![![1, 0, 0, 0], ![0, 1, 0, 0]]
-  | 2 => ![![0, 0, 1, 0], ![0, 0, 0, 1]]
-  | 3 => ![![1, 0, 1, 0], ![0, 1, 0, 1]]
-
-/-- The 4-dimensional star ray lies in `SubspaceRankCone 4` (realized over $\mathbb{F}_2^4$). -/
+/-- The 4-dimensional star ray (`rayU23B + rayU24B`) lies in `SubspaceRankCone 4` by cone addition
+from `rayU23_mem` and `rayU24_mem`. -/
 theorem rayStar4_mem : evalBool4 rayStar4B ∈ SubspaceRankCone 4 := by
-  refine evalBool4_mem_of_gens star4G rayStar4B fun S => ?_
-  -- Verify each of the 16 subsets via an explicit triangular pivot witness.
-  rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · simp [rayStar4B, bcount]
-  · exact finrank_iSup_eq_of_pivot star4G {0} ![(0, 0)] ![0] (by decide)
-  · exact finrank_iSup_eq_of_pivot star4G {1} ![(1, 0), (1, 1)] ![0, 1] (by decide)
-  · exact finrank_iSup_eq_of_pivot star4G {2} ![(2, 0), (2, 1)] ![2, 3] (by decide)
-  · exact finrank_iSup_eq_of_pivot star4G {3} ![(3, 0), (3, 1)] ![0, 1] (by decide)
-  · exact finrank_iSup_eq_of_pivot star4G {0, 1} ![(0, 0), (1, 0), (1, 1)] ![2, 0, 1] (by decide)
-  · exact finrank_iSup_eq_of_pivot star4G {0, 2} ![(0, 0), (2, 0), (2, 1)] ![0, 2, 3] (by decide)
-  · exact finrank_iSup_eq_of_pivot star4G {0, 3} ![(3, 1), (0, 0), (3, 0)] ![1, 3, 0] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G {1, 2}
-      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G {1, 3}
-      ![(3, 0), (3, 1), (1, 0), (1, 1)] ![2, 3, 0, 1] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G {2, 3}
-      ![(3, 0), (3, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G {1, 2, 3}
-      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G {0, 2, 3}
-      ![(3, 0), (3, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G {0, 1, 3}
-      ![(3, 0), (3, 1), (1, 0), (1, 1)] ![2, 3, 0, 1] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G {0, 1, 2}
-      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
-  · exact finrank_iSup_full_of_pivot star4G Finset.univ
-      ![(1, 0), (1, 1), (2, 0), (2, 1)] ![0, 1, 2, 3] (by decide)
+  have heq : evalBool4 rayStar4B = evalBool4 rayU23B + evalBool4 rayU24B := by
+    funext S
+    have hpt : ∀ b0 b1 b2 b3 : Bool,
+        rayStar4B b0 b1 b2 b3 = rayU23B b0 b1 b2 b3 + rayU24B b0 b1 b2 b3 := by decide
+    simp only [evalBool4, Pi.add_apply, hpt, Nat.cast_add]
+  rw [heq]
+  exact IsSubspaceRankCone.add rayU23_mem rayU24_mem
 
-private def quad5G : Fin 4 → Fin 2 → Fin 5 → ZMod 2
-  | 0 => ![![1, 0, 0, 0, 0], ![0, 1, 0, 0, 0]]
-  | 1 => ![![0, 0, 1, 0, 0], ![0, 0, 0, 1, 0]]
-  | 2 => ![![0, 0, 0, 0, 1], ![1, 0, 1, 0, 0]]
-  | 3 => ![![0, 1, 1, 0, 0], ![0, 0, 0, 1, 1]]
-
-/-- The 5-dimensional pairwise-4 ray lies in `SubspaceRankCone 4` (realized over
-$\mathbb{F}_2^5$). -/
+/-- The 5-dimensional pairwise-4 ray (`rayU34B + rayU24B`) lies in `SubspaceRankCone 4` by cone
+addition from `rayU34_mem` and `rayU24_mem`. -/
 theorem rayQuad5_mem : evalBool4 rayQuad5B ∈ SubspaceRankCone 4 := by
-  refine evalBool4_mem_of_gens quad5G rayQuad5B fun S => ?_
-  -- Verify each of the 16 subsets via an explicit triangular pivot witness.
-  rcases finset_fin4_cases S with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · simp [rayQuad5B, bcount]
-  · exact finrank_iSup_eq_of_pivot quad5G {0} ![(0, 0), (0, 1)] ![0, 1] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {1} ![(1, 0), (1, 1)] ![2, 3] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {2} ![(2, 0), (2, 1)] ![4, 0] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {3} ![(3, 0), (3, 1)] ![1, 3] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {0, 1}
-      ![(0, 0), (0, 1), (1, 0), (1, 1)] ![0, 1, 2, 3] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {0, 2}
-      ![(0, 1), (2, 0), (2, 1), (0, 0)] ![1, 4, 2, 0] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {0, 3}
-      ![(0, 0), (3, 1), (3, 0), (0, 1)] ![0, 3, 2, 1] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {1, 2}
-      ![(1, 1), (2, 0), (2, 1), (1, 0)] ![3, 4, 0, 2] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {1, 3}
-      ![(3, 0), (1, 0), (3, 1), (1, 1)] ![1, 2, 4, 3] (by decide)
-  · exact finrank_iSup_eq_of_pivot quad5G {2, 3}
-      ![(2, 1), (3, 0), (3, 1), (2, 0)] ![0, 1, 3, 4] (by decide)
-  · exact finrank_iSup_full_of_pivot quad5G {1, 2, 3}
-      ![(2, 1), (3, 0), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
-  · exact finrank_iSup_full_of_pivot quad5G {0, 2, 3}
-      ![(0, 1), (2, 1), (0, 0), (3, 1), (2, 0)] ![1, 2, 0, 3, 4] (by decide)
-  · exact finrank_iSup_full_of_pivot quad5G {0, 1, 3}
-      ![(0, 0), (0, 1), (1, 0), (3, 1), (1, 1)] ![0, 1, 2, 4, 3] (by decide)
-  · exact finrank_iSup_full_of_pivot quad5G {0, 1, 2}
-      ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
-  · exact finrank_iSup_full_of_pivot quad5G Finset.univ
-      ![(0, 0), (0, 1), (1, 0), (1, 1), (2, 0)] ![0, 1, 2, 3, 4] (by decide)
+  have heq : evalBool4 rayQuad5B = evalBool4 rayU34B + evalBool4 rayU24B := by
+    funext S
+    have hpt : ∀ b0 b1 b2 b3 : Bool,
+        rayQuad5B b0 b1 b2 b3 = rayU34B b0 b1 b2 b3 + rayU24B b0 b1 b2 b3 := by decide
+    simp only [evalBool4, Pi.add_apply, hpt, Nat.cast_add]
+  rw [heq]
+  exact IsSubspaceRankCone.add rayU34_mem rayU24_mem
+
+-- Witness that `rayStar4B` and `rayQuad5B` are composite sums of non-proportional rays in
+-- `SubspaceRankCone 4 = IngletonCone 4` (checked on `{0}`, `{1}`, and `{0, 1, 2}`).
+private example :
+    evalBool4 rayStar4B = evalBool4 rayU23B + evalBool4 rayU24B ∧
+      evalBool4 rayQuad5B = evalBool4 rayU34B + evalBool4 rayU24B ∧
+      (∀ c : ℝ, evalBool4 rayU23B ≠ c • evalBool4 rayU24B) ∧
+      (∀ c : ℝ, evalBool4 rayU24B ≠ c • evalBool4 rayU23B) ∧
+      (∀ c : ℝ, evalBool4 rayU34B ≠ c • evalBool4 rayU24B) ∧
+      (∀ c : ℝ, evalBool4 rayU24B ≠ c • evalBool4 rayU34B) := by
+  have hstar : evalBool4 rayStar4B = evalBool4 rayU23B + evalBool4 rayU24B := by
+    funext S
+    have hpt : ∀ b0 b1 b2 b3 : Bool,
+        rayStar4B b0 b1 b2 b3 = rayU23B b0 b1 b2 b3 + rayU24B b0 b1 b2 b3 := by decide
+    simp only [evalBool4, Pi.add_apply, hpt, Nat.cast_add]
+  have hquad : evalBool4 rayQuad5B = evalBool4 rayU34B + evalBool4 rayU24B := by
+    funext S
+    have hpt : ∀ b0 b1 b2 b3 : Bool,
+        rayQuad5B b0 b1 b2 b3 = rayU34B b0 b1 b2 b3 + rayU24B b0 b1 b2 b3 := by decide
+    simp only [evalBool4, Pi.add_apply, hpt, Nat.cast_add]
+  refine ⟨hstar, hquad, ?_, ?_, ?_, ?_⟩
+  · intro c h
+    have h0 := congrFun h ({0} : Finset (Fin 4))
+    have h1 := congrFun h ({1} : Finset (Fin 4))
+    norm_num [evalBool4, rayU23B, rayU24B, bcount] at h0 h1
+    norm_num [← h0] at h1
+  · intro c h
+    have h0 := congrFun h ({0} : Finset (Fin 4))
+    norm_num [evalBool4, rayU23B, rayU24B, bcount] at h0
+  · intro c h
+    have h0 := congrFun h ({0} : Finset (Fin 4))
+    have h012 := congrFun h ({0, 1, 2} : Finset (Fin 4))
+    norm_num [evalBool4, rayU34B, rayU24B, bcount] at h0 h012
+    norm_num [← h0] at h012
+  · intro c h
+    have h0 := congrFun h ({0} : Finset (Fin 4))
+    have h012 := congrFun h ({0, 1, 2} : Finset (Fin 4))
+    norm_num [evalBool4, rayU34B, rayU24B, bcount] at h0 h012
+    norm_num [← h0] at h012
 
 end Cslib.Probability.PMF.IngletonConeFour

@@ -37,13 +37,16 @@ register_result "ingleton-cone-four-eq-subspace-rank" where
     historical credit in scope."
   scope := "Four-variable finite-field subspace-rank cone SubspaceRankCone 4 (L₄) and Ingleton \
     cone IngletonCone 4 over Cslib.Probability.PMF. Proves constructively via Möbius-inversion \
-    I-measure coordinates and explicit F₂/F₃ realizations of all 25 non-rank-1 extreme rays (plus \
-    the 15 rank-1 rays) that a four-variable vector lies in SubspaceRankCone 4 if and only if it \
-    is a Shannon polymatroid satisfying all six singleton Ingleton inequalities, yielding \
-    SubspaceRankCone 4 = IngletonCone 4 (contrasting with strict containment \
-    SubspaceRankCone n ⊂ IngletonCone n for all n ≥ 5 in KinserSubspaceInequality.lean). The \
-    paywalled HammerRomashchenkoShenVereshchagin2000 JCSS PDF was not inspected locally; the \
-    four-variable characterization statement was consulted via Kinser2011 (§1.2, p. 2)."
+    I-measure coordinates, explicit F₂/F₃ realizations of the 6 canonical non-rank-1 extreme-ray \
+    orbits of IngletonCone 4 (20 rays under S₄, plus 15 rank-1 rays = 35 total), and cone-sum \
+    membership for the 2 composite Stage2Valid subcone generator orbits (4 stars and 1 quad-5 \
+    ray; only SubspaceRankCone 4 membership, not extremality, is proved in Lean) that a \
+    four-variable vector lies in SubspaceRankCone 4 if and only if it is a Shannon polymatroid \
+    satisfying all six singleton Ingleton inequalities, yielding SubspaceRankCone 4 = \
+    IngletonCone 4 (contrasting with strict containment SubspaceRankCone n ⊂ IngletonCone n for \
+    all n ≥ 5 in KinserSubspaceInequality.lean). The paywalled \
+    HammerRomashchenkoShenVereshchagin2000 JCSS PDF was not inspected locally; the four-variable \
+    characterization statement was consulted via Kinser2011 (§1.2, p. 2)."
 
 open Cslib.Probability.PMF in
 register_result "entropic-cone-strict-hierarchy" where
