@@ -12,8 +12,10 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComChallengeSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComDeliverySteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComNetSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocolWord
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSecurity
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
@@ -1841,5 +1843,151 @@ private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
     wC.bound 4 (budget 4) C Z draw ⟨trivial, Nat.zero_le _, hrun 4⟩⟩
 
 end ComAndEmulatesTests
+
+/-! ### Computational strict-PPT UC emulation of `multiHComWordProtocol` -/
+
+section MultiHComWordRealizeTests
+
+open Cslib.Probability Turing.MultiTapeTM
+
+/-- Scaling non-vacuity witness for `MultiHComWordRealize` at `n = 3`, `cap κ = κ`, every static
+corruption set `C : Finset (Fin 3)`, an auxiliary-input-reading strict-PPT environment `Z`, and a
+scaling strict-PPT sampler `draw κ = pure (encUnary κ)`. -/
+private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 3)) :
+    let cap : ℕ → ℕ := fun κ => κ
+    let D := dummyAdversary 3 (MultiHComRealQ 3) (MultiHComRealR 3)
+    let Z : Environment 3 (MultiHComInput 3) (MultiHComOutput 3)
+        (MultiHComRealQ 3) (MultiHComRealR 3) := fun _ z => pure (z.headD false)
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    let rPort := multiHComRealNetPort 3
+    let pPort := multiHComPartyPort 3
+    (multiHComWordProtocol 3 cap).IsPPT pPort (multiHComCompNetPort 3) ∧
+      (fMultiHComWord 3 cap).IsPPT pPort (multiHComBackPort 3) ∧
+      Machine.IsPPTFamily (execMachine (fMultiHComWord 3 cap).toProtocol (multiHComSimWord 3 cap))
+        WordInterface.empty (WordInterface.exec pPort rPort) ∧
+      Computational.EmulatesOn pPort control (multiHComSource 3 control) (multiHComTarget 3 Q R)
+        (multiHComWordProtocol 3 cap) (fMultiHComWord 3 cap).toProtocol ∧
+      Computational.EmulatesOn pPort control (multiHComSource 3 control) (multiHComTarget 3 Q R)
+        (multiHComWordProtocol 3 cap) (fMultiHCom 3 cap).toProtocol ∧
+      Computational.ConcreteEmulates (multiHComRuntimeSource 3 control)
+        (multiHComRuntimeTarget 3 control) (multiHComWordProtocol 3 cap)
+        (fMultiHComWord 3 cap).toProtocol (fun _ b => b)
+        (fun κ _ => ((3 * cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
+      Computational.Close (exec (multiHComWordProtocol 3 cap) D C Z)
+        (exec (fMultiHComWord 3 cap).toProtocol (multiHComSimWord 3 cap) C Z) ∧
+      Computational.Close (exec (multiHComWordProtocol 3 cap) D C Z)
+        (exec (fMultiHComWord 3 cap).toProtocol (compSim (multiHComSimWord 3 cap) D) C Z) ∧
+      CloseTo (exec (multiHComWordProtocol 3 cap) D C Z 4 [true, false]).eval
+        (exec (fMultiHComWord 3 cap).toProtocol (multiHComSimWord 3 cap) C Z 4 [true, false]).eval
+        (multiHComErr 3 cap C 4) ∧
+      advantage (multiHComWordProtocol 3 cap) (fMultiHComWord 3 cap).toProtocol D
+        (compSim (multiHComSimWord 3 cap) D) C Z 4 [true, false] ≤ multiHComErr 3 cap C 4 ∧
+      (∃ budget : ℕ → Computational.RuntimeBudget,
+        Computational.RuntimeBudget.IsPolynomial budget ∧
+        ∀ κ, (multiHComRuntimeSource 3 rPort).tester κ (budget κ) D C Z draw ∧
+          Game.advantage (Computational.sampled (exec (multiHComWordProtocol 3 cap) D C Z) draw κ)
+            (Computational.sampled (exec (fMultiHComWord 3 cap).toProtocol
+              (compSim (multiHComSimWord 3 cap) D) C Z) draw κ) ≤
+            ((3 * cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
+  intro cap D Z draw rPort pPort
+  have hcap : ComputableInPolyTime cap encUnary encNat := .unary_to_binary
+  have hZ : Z.IsPPT pPort rPort :=
+    (show ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool by
+      realize_ppt).isOraclePPTOn.congr fun _ _ _ _ => rfl
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
+  obtain ⟨budget, hpoly, _, hrun⟩ :=
+    Computational.exists_polyRuntimeSchedule hZ hdraw (fun _ => 0) (.const 0)
+  have hElig := multiHComSource_eligible_dummy 3
+  have wC := multiHCom_concreteWitness 3 hcap rPort hElig
+  exact ⟨multiHComWordProtocol_isPPT 3 hcap, fMultiHComWord_isPPT 3 hcap,
+    isPPTFamily_execMachine_multiHComSimWord 3 hcap,
+    multiHCom_emulatesOn_fMultiHComWord_admissible 3 hcap .id control,
+    multiHCom_emulatesOn_admissible 3 hcap .id control, multiHCom_concreteEmulates 3 hcap control,
+    (multiHComDummyWitness 3 hcap .id).close C Z ⟨hZ, trivial⟩,
+    (multiHComWitness 3 hcap .id rPort hElig).close C Z ⟨hZ, trivial⟩,
+    closeTo_exec_multiHComWord_dummy cap C Z 4 [true, false],
+    advantage_multiHComWord_compSim_le cap D C Z 4 [true, false],
+    ⟨budget, hpoly, fun κ => ⟨⟨trivial, Nat.zero_le _, hrun κ⟩,
+      wC.bound κ (budget κ) C Z draw ⟨trivial, Nat.zero_le _, hrun κ⟩⟩⟩⟩
+
+/-- Concrete `< 1` global error evaluation at `n = 3`, `cap κ = κ` (`12 / 32 < 1` at `κ = 4`,
+`30 / 2048 < 64⁻¹` at `κ = 10`), and super-polynomial binary-encoded `cap κ = 2 ^ κ` boundary:
+`multiHCom_concreteEmulates` and both endpoint `IsPPT` certificates still apply without
+`PolynomiallyBounded`, while the statistical error bound stays `2⁻¹` at `C = {0}` (and `3 * 2⁻¹`
+globally) for every `κ`. -/
+private example (κ : ℕ) :
+    let cap : ℕ → ℕ := fun k => 2 ^ k
+    ((3 * 4 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 5 < 1 ∧
+      ((3 * 10 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 11 < (64 : ℝ≥0)⁻¹ ∧
+      (multiHComWordProtocol 3 cap).IsPPT (multiHComPartyPort 3) (multiHComCompNetPort 3) ∧
+      (fMultiHComWord 3 cap).IsPPT (multiHComPartyPort 3) (multiHComBackPort 3) ∧
+      Computational.ConcreteEmulates (multiHComRuntimeSource 3 (multiHComRealNetPort 3))
+        (multiHComRuntimeTarget 3 (multiHComRealNetPort 3)) (multiHComWordProtocol 3 cap)
+        (fMultiHComWord 3 cap).toProtocol (fun _ b => b)
+        (fun k _ => ((3 * cap k : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (k + 1)) ∧
+      multiHComErr 3 cap ({0} : Finset (Fin 3)) κ = (2 : ℝ≥0)⁻¹ ∧
+      ((3 * cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) = 3 * (2 : ℝ≥0)⁻¹ := by
+  have hcap := ComputableInPolyTime.binary_two_pow
+  have hpow : ((2 : ℝ≥0) ^ κ) * (2 : ℝ≥0)⁻¹ ^ κ = 1 := by
+    rw [← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow]
+  have hhon : ¬ (Finset.univ \ ({0} : Finset (Fin 3))).card ≤ 1 := by decide
+  refine ⟨by norm_num, by norm_num, multiHComWordProtocol_isPPT 3 hcap,
+    fMultiHComWord_isPPT 3 hcap, multiHCom_concreteEmulates 3 hcap (multiHComRealNetPort 3),
+    ?_, ?_⟩
+  · simp only [multiHComErr, hhon, ↓reduceIte, Finset.card_singleton, one_mul, Nat.cast_pow,
+      Nat.cast_ofNat, pow_succ, ← mul_assoc, hpow]
+  · simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, pow_succ, mul_assoc]
+    rw [← mul_assoc ((2 : ℝ≥0) ^ κ), hpow, one_mul]
+
+/-- Boundary regimes for `MultiHComWordRealize`: `n = 0` (no `[NeZero 0]`), `n = 1`
+(`pairCount 1 = 0`, `cap = 0`) with zero-state `RuntimeBudget` rejection, exact zero-error
+simulation at `n = 2` (`C = {0}`) and `n = 3` (`C = ∅`, `{0, 1}`, `Finset.univ`), and honest-run
+completeness of `multiHComWordProtocol 3 (fun _ => 4)`. -/
+private example
+    (Z0 : Environment 0 (MultiHComInput 0) (MultiHComOutput 0)
+      (MultiHComRealQ 0) (MultiHComRealR 0))
+    (Z2 : Environment 2 (MultiHComInput 2) (MultiHComOutput 2)
+      (MultiHComRealQ 2) (MultiHComRealR 2))
+    (Z3 : Environment 3 (MultiHComInput 3) (MultiHComOutput 3)
+      (MultiHComRealQ 3) (MultiHComRealR 3)) :
+    let cap0 : ℕ → ℕ := fun _ => 0
+    let cap4 : ℕ → ℕ := fun _ => 4
+    let D1 := dummyAdversary 1 (MultiHComRealQ 1) (MultiHComRealR 1)
+    let Z1 : Environment 1 (MultiHComInput 1) (MultiHComOutput 1)
+        (MultiHComRealQ 1) (MultiHComRealR 1) := fun _ z => pure (z.headD false)
+    let r1 := multiHComRealNetPort 1
+    let eqW (n : ℕ) (cap : ℕ → ℕ) (C : Finset (Fin n)) (Z : Environment n _ _ _ _) (κ : ℕ) :=
+      (exec (multiHComWordProtocol n cap) (dummyAdversary n _ _) C Z κ []).eval =
+        (exec (fMultiHComWord n cap).toProtocol (multiHComSimWord n cap) C Z κ []).eval
+    eqW 0 cap0 ∅ Z0 0 ∧
+      Computational.Witness (multiHComPartyPort 1) r1 (multiHComSource 1 r1)
+        (multiHComTarget 1 (MultiHComRealQ 1) (MultiHComRealR 1))
+        (multiHComWordProtocol 1 cap0) (fMultiHComWord 1 cap0).toProtocol D1
+        (multiHComSimWord 1 cap0) ∧
+      Computational.EmulatesOn (multiHComPartyPort 1) r1 (multiHComSource 1 r1)
+        (multiHComTarget 1 (MultiHComRealQ 1) (MultiHComRealR 1))
+        (multiHComWordProtocol 1 cap0) (fMultiHComWord 1 cap0).toProtocol ∧
+      ¬ (multiHComRuntimeSource 1 r1).tester 0
+        ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩, 0, 0⟩ D1 ∅ Z1 (fun _ => pure []) ∧
+      eqW 2 cap4 {0} Z2 1 ∧ eqW 3 cap4 ∅ Z3 1 ∧ eqW 3 cap4 {0, 1} Z3 1 ∧
+      eqW 3 cap4 Finset.univ Z3 1 ∧
+      (exec (multiHComWordProtocol 3 cap4) (dummyAdversary 3 _ _) ∅
+        (honestMultiHComEnv 3 0 2 0 2 true false) 1 []).eval = PMF.pure true :=
+  ⟨eval_exec_multiHComWord_dummy_eq_of_err_zero _ (multiHComErr_empty 0 _ 0) Z0 [],
+    multiHComDummyWitness 1 (.const 0) (.const 0),
+    multiHCom_emulatesOn_fMultiHComWord_admissible 1 (.const 0) (.const 0) (multiHComRealNetPort 1),
+    fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun,
+    eval_exec_multiHComWord_dummy_eq_of_err_zero _ (multiHComErr_of_le_two le_rfl _ {0} 1) Z2 [],
+    eval_exec_multiHComWord_dummy_eq_of_err_zero _ (multiHComErr_empty 3 _ 1) Z3 [],
+    eval_exec_multiHComWord_dummy_eq_of_err_zero _
+      (multiHComErr_of_honest_card_le_one _ (by decide) 1) Z3 [],
+    eval_exec_multiHComWord_dummy_eq_of_err_zero _ (multiHComErr_univ 3 _ 1) Z3 [],
+    (eval_exec_multiHComWordProtocol_eq 3 _ _ ∅ _ 1 []).trans
+      (eval_exec_multiHCom_honest_complete _ 0 2 true false 1 []
+        (by decide) (by omega) (by omega) (by omega))⟩
+
+end MultiHComWordRealizeTests
 
 end CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment
