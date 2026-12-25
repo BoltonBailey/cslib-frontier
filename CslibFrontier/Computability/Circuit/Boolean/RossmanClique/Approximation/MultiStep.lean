@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approxim
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.State
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.ShrinkBatch
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Unified one-layer DNF bounds and `d`-layer inductive error accumulation
@@ -80,13 +78,8 @@ section GateDNFBounds
 variable {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
 
 /-- Raw width `rRaw s r` dominates `(s + 1) * r` whenever `1 ≤ s`. -/
-private theorem succ_mul_le_rRaw {s r : ℕ} (hs : 1 ≤ s) : (s + 1) * r ≤ rRaw s r := by
-  unfold rRaw
-  have h1 : (s + 1) * r ≤ s * ((s + 1) * r + r) := by
-    calc (s + 1) * r ≤ (s + 1) * r + r := Nat.le_add_right _ _
-      _ = 1 * ((s + 1) * r + r) := (one_mul _).symm
-      _ ≤ s * ((s + 1) * r + r) := Nat.mul_le_mul_right _ hs
-  omega
+private theorem succ_mul_le_rRaw {s r : ℕ} (hs : 1 ≤ s) : (s + 1) * r ≤ rRaw s r :=
+  ((Nat.le_add_right _ r).trans (Nat.le_mul_of_pos_left _ hs)).trans (Nat.le_add_left _ _)
 
 /-- Shared node-size, support, truncation-inclusion, and weight bounds for `diffExpand` of a gate
 at depth `≤ st.level`. -/
@@ -101,46 +94,26 @@ private theorem diffGate_bounds {P : ApproxParams} (hP : ParamsStepOK n P)
       (diffExpand P.s (st.wireApprox (.gate j)).body.dom
         (st.wireApprox (.gate j)).body ∅).nodes := by
   set r := widthAt P.s st.level
-  set rOut := P.rRawAt st.level
   set F := (st.wireApprox (.gate j)).body
-  have hp0 := hP.hp0
-  have hγ0 := hP.hγ0
   obtain ⟨hdom_wf, hdom_sp, hneg_wf⟩ := hval.wellFormed hgood (.gate j) hjd
-  have hrle1 : (P.s + 1) * r ≤ rOut := succ_mul_le_rRaw hP.hs
-  have hdom_card : ∀ A ∈ F.dom, A.card ≤ r := fun A hA => by
-    obtain ⟨_, hcard, _⟩ := hdom_wf A hA
-    exact hcard
-  have hdom_sub : ∀ A ∈ F.dom, A ⊆ cliqueEdges U := fun A hA => by
-    obtain ⟨_, _, hsub⟩ := hdom_wf A hA
-    exact hsub
-  have hF_sp : IsSpread P.p P.γ F.dom ∧ (∀ A ∈ F.dom, A.card ≤ r) ∧
-      ∀ A ∈ F.dom, IsSpread P.p P.γ (F.neg A) ∧ ∀ C ∈ F.neg A, C.card ≤ r := by
-    refine ⟨hdom_sp, hdom_card, fun A hA => ?_⟩
-    obtain ⟨hneg_terms, hneg_sp, _⟩ := hneg_wf A hA
-    refine ⟨hneg_sp, fun C hC => ?_⟩
-    obtain ⟨_, hcardC, _⟩ := hneg_terms C hC
-    exact hcardC
+  have hF_sp := And.intro hdom_sp (And.intro (fun A hA => (hdom_wf A hA).2.1)
+    fun A hA => And.intro (hneg_wf A hA).2.1 fun C hC => ((hneg_wf A hA).1 C hC).2.1)
   have hadd : r + P.s * r = (P.s + 1) * r := by ring
-  have hdom : weightSum P.p F.dom ≤ P.γ :=
-    weightSum_le_of_isSpread (fun A hA => (hdom_wf A hA).1) hdom_sp
-  have hnodes : ∀ x ∈ (diffExpand P.s F.dom F ∅).nodes, x.card ≤ rOut ∧ x ⊆ cliqueEdges U := by
-    intro x hx
-    obtain ⟨_, hcard, hsub⟩ := diffExpand_nodes_props (V := cliqueEdges U) (r₀ := r) (r := r)
-      (fun B hB => ⟨hdom_card B hB, hdom_sub B hB⟩)
-      ⟨fun A hA => ⟨hdom_card A hA, hdom_sub A hA⟩,
-       fun A hA C hC => by
-         obtain ⟨hneg_terms, _, _⟩ := hneg_wf A hA
-         obtain ⟨_, hcC, hsC⟩ := hneg_terms C hC
-         exact ⟨hcC, hsC⟩⟩ x hx
-    exact ⟨by omega, hsub⟩
-  refine
-    { card_le := fun x hx => (hnodes x hx).1
-      subset := fun x hx => (hnodes x hx).2
-      trunc_subset_nodes := fun x hx => diffExpand_trunc_subset_nodes P.s _ _ ∅ hx
-      trunc_weight_le := (hadd ▸ diffExpand_trunc_weight_le (s := P.s) (r₀ := r) (r := r) hp0 hγ0
-        hdom_card hF_sp).trans (mul_le_mul_of_nonneg_right hdom (by positivity))
-      nodes_weight_le := (hadd ▸ diffExpand_nodes_weight_le (s := P.s) (r₀ := r) (r := r) hp0 hγ0
-        hdom_card hF_sp).trans (mul_le_mul_of_nonneg_right hdom (by positivity)) }
+  have hdom := weightSum_le_of_isSpread (fun A hA => (hdom_wf A hA).1) hdom_sp
+  have hnodes : ∀ x ∈ (diffExpand P.s F.dom F ∅).nodes,
+      x.card ≤ P.rRawAt st.level ∧ x ⊆ cliqueEdges U := fun x hx =>
+    let ⟨_, hc, hs⟩ := diffExpand_nodes_props (V := cliqueEdges U) (r₀ := r) (r := r)
+      (fun B hB => ⟨(hdom_wf B hB).2.1, (hdom_wf B hB).2.2⟩)
+      ⟨fun A hA => ⟨(hdom_wf A hA).2.1, (hdom_wf A hA).2.2⟩,
+       fun A hA C hC => ⟨((hneg_wf A hA).1 C hC).2.1, ((hneg_wf A hA).1 C hC).2.2⟩⟩ x hx
+    ⟨hc.trans (hadd.trans_le (succ_mul_le_rRaw hP.hs)), hs⟩
+  have := hP.hγ0
+  exact ⟨fun x hx => (hnodes x hx).1, fun x hx => (hnodes x hx).2,
+    fun _ hx => diffExpand_trunc_subset_nodes P.s _ _ ∅ hx,
+    (hadd ▸ diffExpand_trunc_weight_le (s := P.s) (r₀ := r) (r := r) hP.hp0 hP.hγ0 hF_sp.2.1
+      hF_sp).trans (mul_le_mul_of_nonneg_right hdom (by positivity)),
+    (hadd ▸ diffExpand_nodes_weight_le (s := P.s) (r₀ := r) (r := r) hP.hp0 hP.hγ0 hF_sp.2.1
+      hF_sp).trans (mul_le_mul_of_nonneg_right hdom (by positivity))⟩
 
 /-- Width and support bounds for the three restriction DNFs of a non-`.not` gate. -/
 private structure RestrGateNodeBounds (U' : Finset (Fin n)) (G_step : Finset (Edge n))
@@ -166,69 +139,50 @@ private theorem restrGate_nodes_bounds {P : ApproxParams} (hP : ParamsStepOK n P
   set rNext := widthAt P.s (st.level + 1)
   set F := (rawGateAt prog P U st k).body
   obtain ⟨hdom_raw, _, hneg_raw⟩ := rawGateAt_wellFormed prog hP hval hlt hgood k hkd hne
-  have h1r : (P.s + 1) * rOut ≤ rNext :=
-    Nat.mul_le_mul_left (P.s + 1) (Nat.le_mul_of_pos_left rOut hP.hs)
-  have h2r : P.s * rOut ≤ rNext :=
-    Nat.le_mul_of_pos_left _ (Nat.succ_pos P.s)
-  have h3r : P.s * rOut + P.s * (P.s * rOut) = rNext := by
-    change P.s * rOut + P.s * (P.s * rOut) = (P.s + 1) * (P.s * rOut)
-    ring
-  -- Common width/support bound for any list of restricted negative clause families.
-  have hlist_props : ∀ {S : Finset (Finset (Edge n))},
-      (∀ A₀ ∈ S, A₀ ∈ F.dom) →
+  have hlist_props : ∀ {S : Finset (Finset (Edge n))}, (∀ A₀ ∈ S, A₀ ∈ F.dom) →
       ∀ D ∈ S.toList.map (fun A₀ => restrictPosDNF U' G_step (F.neg A₀)),
-        ∀ C ∈ D, C.card ≤ rOut ∧ C ⊆ cliqueEdges U' := by
-    intro S hS D hD C hC
-    obtain ⟨A₀, hA₀, rfl⟩ := List.mem_map.mp hD
-    obtain ⟨B₀, hB₀, rfl⟩ := mem_image.mp hC
-    obtain ⟨hneg_terms, _, _⟩ := hneg_raw A₀ (hS A₀ (mem_toList.mp hA₀))
-    obtain ⟨_, hcardB, _⟩ := hneg_terms B₀ (mem_filter.mp hB₀).1
-    exact ⟨(card_le_card inter_subset_left).trans hcardB, inter_subset_right⟩
-  have hfib_props : ∀ A', ∀ D ∈ restrictFiber U' G_step F A',
-      ∀ C ∈ D, C.card ≤ rOut ∧ C ⊆ cliqueEdges U' := fun A' =>
-    hlist_props fun _ hA => (mem_filter.mp (mem_filter.mp hA).1).1
-  have hzero_props : ∀ D ∈ restrictZeroList U' G_step F,
-      ∀ C ∈ D, C.card ≤ rOut ∧ C ⊆ cliqueEdges U' :=
-    hlist_props fun _ hA => (mem_filter.mp (mem_filter.mp hA).1).1
-  have hdom_card : ∀ A' ∈ restrictPosDom U' G_step F, A'.card ≤ rOut ∧ A' ⊆ cliqueEdges U' := by
-    intro A' hA'
-    obtain ⟨A, hA, rfl⟩ := mem_image.mp hA'
-    exact ⟨(card_le_card inter_subset_left).trans
-      (hdom_raw A (mem_filter.mp (mem_filter.mp hA).1).1).1, inter_subset_right⟩
-  -- Deduce width and support bounds for the fiber, zero-list, and diffExpand restriction DNFs.
-  have hfib : ∀ y ∈ restrictFiberNodes U' G_step P.s F, y.card ≤ rNext ∧ y ⊆ cliqueEdges U' := by
-    intro y hy
-    obtain ⟨A', hA', hyA⟩ := mem_biUnion.mp hy
-    obtain ⟨B, hB0, rfl⟩ := mem_image.mp hyA
-    have hA'p := hdom_card A' hA'
-    have hp := posBranch_nodes_props (V := cliqueEdges U') (r := rOut) (hfib_props A') B hB0
-    have hcu := card_union_le A' B
-    have hsum : (P.s + 1) * rOut = rOut + P.s * rOut := by ring
-    exact ⟨by omega, union_subset hA'p.2 hp.2⟩
-  have hzero : ∀ y ∈ (posBranch P.s (restrictZeroList U' G_step F)).nodes,
-      y.card ≤ rNext ∧ y ⊆ cliqueEdges U' := fun y hy =>
-    let hp := posBranch_nodes_props (V := cliqueEdges U') (r := rOut) hzero_props y hy
-    ⟨hp.1.trans h2r, hp.2⟩
-  have hdiff : ∀ y ∈ (diffExpand P.s (restrictDZero U' G_step P.s F)
-      (restrictPosPair U' G_step P.s F) ∅).nodes, y.card ≤ rNext ∧ y ⊆ cliqueEdges U' := by
-    intro y hy
-    obtain ⟨_, hcard, hsub⟩ := diffExpand_nodes_props (V := cliqueEdges U')
-      (r₀ := P.s * rOut) (r := P.s * rOut)
-      (D₀ := restrictDZero U' G_step P.s F) (F := restrictPosPair U' G_step P.s F)
+        ∀ C ∈ D, C.card ≤ rOut ∧ C ⊆ cliqueEdges U' := fun hS _ hD _ hC =>
+    let ⟨A₀, hA₀, hDeq⟩ := List.mem_map.mp hD
+    let ⟨B₀, hB₀, hCeq⟩ := mem_image.mp (hDeq ▸ hC)
+    hCeq ▸ ⟨(card_le_card inter_subset_left).trans
+      (((hneg_raw A₀ (hS A₀ (mem_toList.mp hA₀))).1 B₀ (mem_filter.mp hB₀).1).2.1),
+      inter_subset_right⟩
+  have hfib_props := fun A' => hlist_props (S := (restrictSurv U' G_step F).filter
+    (· ∩ cliqueEdges U' = A')) fun _ hA => (mem_filter.mp (mem_filter.mp hA).1).1
+  have hzero_props := hlist_props (S := restrictZeroA U' G_step F)
+    fun _ hA => (mem_filter.mp (mem_filter.mp hA).1).1
+  have hdom_card : ∀ A' ∈ restrictPosDom U' G_step F, A'.card ≤ rOut ∧ A' ⊆ cliqueEdges U' :=
+    fun _ hA' => let ⟨A, hA, h⟩ := mem_image.mp hA'
+      h ▸ ⟨(card_le_card inter_subset_left).trans
+        (hdom_raw A (mem_filter.mp (mem_filter.mp hA).1).1).1, inter_subset_right⟩
+  have hfib : ∀ y ∈ restrictFiberNodes U' G_step P.s F, y.card ≤ rNext ∧ y ⊆ cliqueEdges U' :=
+    fun _ hy =>
+      let ⟨A', hA', hyA⟩ := mem_biUnion.mp hy
+      let ⟨B, hB0, h⟩ := mem_image.mp hyA
+      let hp := posBranch_nodes_props (V := cliqueEdges U') (r := rOut) (hfib_props A') B hB0
+      h ▸ ⟨(card_union_le A' B).trans ((Nat.add_le_add (hdom_card A' hA').1 hp.1).trans
+        ((Nat.add_le_add_right (Nat.le_mul_of_pos_left rOut hP.hs) _).trans
+          (by
+            dsimp only [rNext, widthAt, rOut, ApproxParams.rRawAt]
+            nlinarith [hP.hs]))), union_subset (hdom_card A' hA').2 hp.2⟩
+  have hzero (y) (hy : y ∈ (posBranch P.s (restrictZeroList U' G_step F)).nodes) :=
+    posBranch_nodes_props (V := cliqueEdges U') (r := rOut) hzero_props y hy
+  have hdiff (y) (hy : y ∈ (diffExpand P.s (restrictDZero U' G_step P.s F)
+      (restrictPosPair U' G_step P.s F) ∅).nodes) :=
+    diffExpand_nodes_props (V := cliqueEdges U') (r₀ := P.s * rOut) (r := P.s * rOut)
       (fun B hB0 => posBranch_nodes_props (V := cliqueEdges U') (r := rOut) hzero_props B
         (posBranch_accept_subset_nodes P.s _ hB0))
       ⟨fun A' hA' => ⟨(hdom_card A' hA').1.trans (Nat.le_mul_of_pos_left rOut hP.hs),
           (hdom_card A' hA').2⟩,
        fun A' _ C hC => posBranch_nodes_props (V := cliqueEdges U') (r := rOut) (hfib_props A') C
           (posBranch_accept_subset_nodes P.s _ hC)⟩ y hy
-    exact ⟨by omega, hsub⟩
-  exact
-    { fiber_card_le := fun y hy => (hfib y hy).1
-      fiber_subset := fun y hy => (hfib y hy).2
-      zero_card_le := fun y hy => (hzero y hy).1
-      zero_subset := fun y hy => (hzero y hy).2
-      diff_card_le := fun y hy => (hdiff y hy).1
-      diff_subset := fun y hy => (hdiff y hy).2 }
+  exact ⟨fun y hy => (hfib y hy).1, fun y hy => (hfib y hy).2,
+    fun y hy => (hzero y hy).1.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos P.s)),
+    fun y hy => (hzero y hy).2,
+    fun y hy => (hdiff y hy).2.1.trans_eq (by
+      dsimp only [rNext, widthAt]
+      ring),
+    fun y hy => (hdiff y hy).2.2⟩
 
 end GateDNFBounds
 
@@ -248,10 +202,9 @@ private structure EventMeasure (n : ℕ) where
 
 private theorem EventMeasure.or3_le (μ : EventMeasure n)
     (P Q R : Finset (Edge n) → Finset (Edge n) → Prop) :
-    μ.eval (fun G E_X => P G E_X ∨ Q G E_X ∨ R G E_X) ≤ μ.eval P + μ.eval Q + μ.eval R := by
-  have h1 := μ.or_le P (fun G E_X => Q G E_X ∨ R G E_X)
-  have h2 := μ.or_le Q R
-  linarith
+    μ.eval (fun G E_X => P G E_X ∨ Q G E_X ∨ R G E_X) ≤ μ.eval P + μ.eval Q + μ.eval R :=
+  ((μ.or_le P fun G E_X => Q G E_X ∨ R G E_X).trans (add_le_add le_rfl (μ.or_le Q R))).trans_eq
+    (add_assoc ..).symm
 
 private theorem EventMeasure.or_guard_left_le (μ : EventMeasure n) (c : Prop)
     (P Q : Finset (Edge n) → Finset (Edge n) → Prop) :
@@ -271,20 +224,13 @@ private theorem EventMeasure.exists_andOr_guarded_le {g : ℕ}
       (prog.cost Unbounded.andOrCost : ℝ) * B := by
   classical
   let I : Finset (Fin g) := univ.filter fun k => (prog.lines k).op ≠ .not
-  have hcard : I.card = prog.cost Unbounded.andOrCost :=
-    (Unbounded.cost_andOrCost_eq_card prog).symm
-  have h1 : μ.eval (fun G E_X => ∃ k : Fin g, c k ∧ (prog.lines k).op ≠ .not ∧ Q k G E_X) ≤
-      μ.eval (fun G E_X => ∃ k ∈ I, c k ∧ Q k G E_X) :=
-    μ.mono fun _ _ ⟨k, hc, hne, hq⟩ => ⟨k, mem_filter.mpr ⟨mem_univ k, hne⟩, hc, hq⟩
-  refine h1.trans ((μ.exists_le I _).trans ?_)
-  calc ∑ k ∈ I, μ.eval (fun G E_X => c k ∧ Q k G E_X)
-      ≤ ∑ _k ∈ I, B := by
-        refine sum_le_sum fun k hk => ?_
-        by_cases hc : c k
-        · exact (μ.mono fun _ _ h => h.2).trans (hbound k hc (mem_filter.mp hk).2)
-        · rw [μ.eq_zero fun _ _ h => hc h.1]
-          exact hB0
-    _ = (prog.cost Unbounded.andOrCost : ℝ) * B := by rw [sum_const, nsmul_eq_mul, hcard]
+  refine ((μ.mono (Q := fun G E_X => ∃ k ∈ I, c k ∧ Q k G E_X) fun _ _ ⟨k, hc, hne, hq⟩ =>
+      ⟨k, mem_filter.mpr ⟨mem_univ k, hne⟩, hc, hq⟩).trans
+    (μ.exists_le I fun k G E_X => c k ∧ Q k G E_X)).trans
+    ((sum_le_sum fun k hk => if hc : c k then
+      (μ.mono fun _ _ h => h.2).trans (hbound k hc (mem_filter.mp hk).2)
+    else (μ.eq_zero fun _ _ h => hc h.1).trans_le hB0).trans_eq <| by
+      rw [sum_const, nsmul_eq_mul, Unbounded.cost_andOrCost_eq_card])
 
 private noncomputable def unpMeas (U : Finset (Fin n)) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     EventMeasure n where
@@ -306,19 +252,16 @@ private theorem cUProb_eq_sliceProb (U : Finset (Fin n)) (k : ℕ)
   unfold cUProb sliceProb
   congr 3
   ext X
-  simp only [mem_filter]
+  simp
 
-open scoped Classical in
-private theorem cUProb_mul_choose_eq (U : Finset (Fin n)) (k : ℕ) (P : Finset (Fin n) → Prop) :
+private theorem cUProb_mul_choose_eq (U : Finset (Fin n)) (k : ℕ) (P : Finset (Fin n) → Prop)
+    [DecidablePred P] :
     (U.card.choose k : ℝ) * cUProb U k P =
       ∑ X ∈ U.powersetCard k, if P X then (1 : ℝ) else 0 := by
   by_cases hch : U.card.choose k = 0
-  · have hemp : U.powersetCard k = ∅ := by
-      rw [← card_eq_zero, card_powersetCard]
-      exact hch
-    simp [hch, hemp]
-  · have hpos : (U.card.choose k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hch
-    rw [cUProb_eq_sliceProb, sliceProb, mul_div_cancel₀ _ hpos, card_filter, Nat.cast_sum]
+  · simp [hch, card_eq_zero.mp (card_powersetCard k U ▸ hch)]
+  · rw [cUProb_eq_sliceProb, sliceProb, mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr hch),
+      card_filter, Nat.cast_sum]
     exact sum_congr rfl fun _ _ => by split_ifs <;> simp
 
 open scoped Classical in
@@ -336,7 +279,7 @@ private noncomputable def plMeas (U : Finset (Fin n)) (k : ℕ) {p : ℝ}
   exists_le I Q := by
     rw [← bernExpect_sum]
     refine bernExpect_le_bernExpect hp0 hp1 fun G _ => ?_
-    rw [cUProb_eq_sliceProb, sum_congr rfl fun i _ => cUProb_eq_sliceProb U k _]
+    rw [cUProb_eq_sliceProb, sum_congr rfl fun _ _ => cUProb_eq_sliceProb U k _]
     exact sliceProb_exists_le I U k _
   eq_zero h := by
     rw [bernExpect_congr (g := fun _ => 0) fun G _ => by
@@ -352,14 +295,11 @@ private def dnfHighPotEv (k : ℕ) (D : PosDNF n) (G E_X : Finset (Edge n)) : Pr
 /-- Helper: `1 ≤ 2 ^ R * (2 * k) ^ k * n ^ (β * k)` for `n ≥ 1` and `β ≥ 0`. -/
 private theorem one_le_plantFactor {n k R : ℕ} {β : ℝ} (hn : 1 ≤ n) (hβ : 0 ≤ β) :
     (1 : ℝ) ≤ (2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β * (k : ℝ)) := by
-  have hn1 : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ R := one_le_pow₀ (by norm_num)
+  refine one_le_mul_of_one_le_of_one_le (one_le_mul_of_one_le_of_one_le (one_le_pow₀ (by norm_num))
+    ?_) (Real.one_le_rpow (Nat.one_le_cast.mpr hn) (mul_nonneg hβ (Nat.cast_nonneg k)))
   rcases Nat.eq_zero_or_pos k with rfl | hk
-  · simpa using h1
-  have h2 : (1 : ℝ) ≤ (2 * (k : ℝ)) ^ k :=
-    one_le_pow₀ (by exact_mod_cast (by omega : 1 ≤ 2 * k))
-  have h3 : (1 : ℝ) ≤ (n : ℝ) ^ (β * (k : ℝ)) := Real.one_le_rpow hn1 (by positivity)
-  exact one_le_mul_of_one_le_of_one_le (one_le_mul_of_one_le_of_one_le h1 h2) h3
+  · simp
+  · exact one_le_pow₀ (by exact_mod_cast (by omega : 1 ≤ 2 * k))
 
 open scoped Classical in
 private theorem unpMeas_eval_le {P : ApproxParams} (hP : ParamsStepOK n P)
@@ -367,14 +307,11 @@ private theorem unpMeas_eval_le {P : ApproxParams} (hP : ParamsStepOK n P)
     (hsub : ∀ F ∈ D, F ⊆ cliqueEdges U) :
     (unpMeas U hP.hp0 hP.hp1).eval (dnfEvalEv D) ≤
       ((2 : ℝ) ^ R * (2 * (P.k : ℝ)) ^ P.k *
-        (n : ℝ) ^ (((P.d + 1 : ℕ) : ℝ) * P.βStep * (P.k : ℝ))) * weightSum P.p D := by
-  dsimp only [unpMeas, dnfEvalEv]
-  have h1 : bernProb (cliqueEdges U) P.p (fun G => D.eval (G ∪ ∅)) ≤ weightSum P.p D := by
-    simpa only [union_empty] using bernProb_posDNF_eval_le hP.hp0 hP.hp1 hsub
-  have hpf := one_le_plantFactor (n := n) (k := P.k) (R := R)
-    (β := ((P.d + 1 : ℕ) : ℝ) * P.βStep) hP.one_le_n
-    (mul_nonneg (Nat.cast_nonneg _) hP.hβ0)
-  exact h1.trans (le_mul_of_one_le_left (sum_nonneg fun _ _ => pow_nonneg hP.hp0 _) hpf)
+        (n : ℝ) ^ (((P.d + 1 : ℕ) : ℝ) * P.βStep * (P.k : ℝ))) * weightSum P.p D :=
+  ((by simpa only [unpMeas, dnfEvalEv, union_empty] using
+      bernProb_posDNF_eval_le hP.hp0 hP.hp1 hsub : _ ≤ weightSum P.p D)).trans
+    (le_mul_of_one_le_left (sum_nonneg fun _ _ => pow_nonneg hP.hp0 _)
+      (one_le_plantFactor hP.one_le_n (mul_nonneg (Nat.cast_nonneg _) hP.hβ0)))
 
 private theorem plMeas_dnf_le {g : ℕ} {P : ApproxParams} {δ_layer : ℝ}
     (hB : ParamsLayerBudget n g P δ_layer) {U : Finset (Fin n)} {ℓ R : ℕ}
@@ -385,15 +322,14 @@ private theorem plMeas_dnf_le {g : ℕ} {P : ApproxParams} {δ_layer : ℝ}
       ((2 : ℝ) ^ R * (2 * (P.k : ℝ)) ^ P.k *
         (n : ℝ) ^ (cond useHP (((P.d + 1 : ℕ) : ℝ) * P.βStep * (P.k : ℝ) - ((P.k : ℝ) + 1) / 4)
           (((P.d + 1 : ℕ) : ℝ) * P.βStep * (P.k : ℝ)))) * weightSum P.p D := by
-  have hn1 := hB.one_le_n
-  have hk2 := hB.two_le_k
   have hβ0 : 0 ≤ ((P.d + 1 : ℕ) : ℝ) * P.βStep := mul_nonneg (Nat.cast_nonneg _) hB.hβ0
-  have hU_ge := (half_rpow_le_sizeThresh hn1 hB.hβ0 hℓ hB.hsize_beta).trans hsz
-  have hD : ∀ F ∈ D, F.card ≤ R ∧ F ⊆ cliqueEdges U := fun F hF => ⟨hcard F hF, hsub F hF⟩
+  have hU_ge := (half_rpow_le_sizeThresh hB.one_le_n hB.hβ0 hℓ hB.hsize_beta).trans hsz
   cases useHP <;> dsimp only [plMeas, cond, dnfEvalEv, dnfHighPotEv] <;>
-    rw [bernExpect_congr fun G _ => cUProb_eq_sliceProb _ _ _, hB.hp_eq]
-  · exact bernExpect_plant_posDNF_eval_le hn1 hk2 hβ0 hkU hU_ge hD
-  · exact bernExpect_plant_highPotential_le hn1 hk2 hβ0 hkU hU_ge hD
+    rw [bernExpect_congr fun _ _ => cUProb_eq_sliceProb .., hB.hp_eq]
+  · exact bernExpect_plant_posDNF_eval_le hB.one_le_n hB.two_le_k hβ0 hkU hU_ge
+      fun F hF => ⟨hcard F hF, hsub F hF⟩
+  · exact bernExpect_plant_highPotential_le hB.one_le_n hB.two_le_k hβ0 hkU hU_ge
+      fun F hF => ⟨hcard F hF, hsub F hF⟩
 
 end EventMeasures
 
@@ -439,75 +375,37 @@ private theorem oneStep_rawDNF_le {P : ApproxParams} (hP : ParamsStepOK n P)
   set M := P.cleanBound st.level
   set D0W := P.d0Weight st.level
   set W := P.cleanStepWeight st.level
-  have hp0 := hP.hp0
-  have hγ0 := hP.hγ0
-  have hτ0 := hP.hτ0
-  have hrle2 : P.s * r ≤ P.rRawAt st.level := Nat.le_add_right _ _
-  have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [P.thresh_nonneg hP.hL1 0])
-  have hdiffW0 : 0 ≤ C * cond useNodes (P.γ * (1 + (2 : ℝ) ^ rPos * P.γ) ^ P.s)
-      (P.γ * ((2 : ℝ) ^ rPos * P.γ) ^ P.s) := by
-    cases useNodes <;> exact mul_nonneg hC0 (by dsimp only [cond]; positivity)
-  have hgateW0 : 0 ≤ C * cond useNodes
-      ((1 + (2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * ((1 + M) * (1 + W) ^ P.s))
-      (((2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * W ^ P.s) := by
-    cases useNodes <;> dsimp only [cond, D0W, W] <;> positivity
-  -- Part A: `diffExpand` terms for previously approximated non-`.not` gates at depth `≤ st.level`.
-  have hA : μ.eval (fun G E_X => ∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
-      (prog.lines j).op ≠ .not ∧
-      (st.wireApprox (.gate j)).body.hasNeg = true ∧
-      ev (cond useNodes
-        (diffExpand P.s (st.wireApprox (.gate j)).body.dom (st.wireApprox (.gate j)).body ∅).nodes
-        (diffExpand P.s (st.wireApprox (.gate j)).body.dom
-          (st.wireApprox (.gate j)).body ∅).trunc) G E_X) ≤
-      (prog.cost Unbounded.andOrCost : ℝ) * (C * cond useNodes
-        (P.γ * (1 + (2 : ℝ) ^ rPos * P.γ) ^ P.s)
-        (P.γ * ((2 : ℝ) ^ rPos * P.γ) ^ P.s)) := by
-    refine μ.exists_andOr_guarded_le prog hdiffW0 fun j hjd _ => ?_
-    refine (μ.mono fun _ _ h => h.2).trans ?_
-    have hd := diffGate_bounds prog hP hval hgood j hjd
+  have := hP.hγ0
+  have := hP.hτ0
+  have : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [P.thresh_nonneg hP.hL1 0])
+  have hbd : ∀ {R' wT wN tr nd}, R' ≤ P.rRawAt st.level →
+      BranchDNFBounds (cliqueEdges U) P.p R' wT wN tr nd →
+      μ.eval (ev (cond useNodes nd tr)) ≤ C * cond useNodes wN wT := fun hR' hb => by
     cases useNodes
-    · exact (hC (fun x hx => hd.card_le x (hd.trunc_subset_nodes x hx))
-        (fun x hx => hd.subset x (hd.trunc_subset_nodes x hx))).trans
-        (mul_le_mul_of_nonneg_left hd.trunc_weight_le hC0)
-    · exact (hC hd.card_le hd.subset).trans (mul_le_mul_of_nonneg_left hd.nodes_weight_le hC0)
-  -- Part B: `posBranch` and `approxAndRawOut` terms for gates `k` at depth `st.level + 1`.
-  have hB : μ.eval (fun G E_X => ∃ k : Fin g, prog.depthsWith Unbounded.andOrCost k = st.level + 1 ∧
-      (prog.lines k).op ≠ .not ∧
-      ((andRawPosList (gateChildren prog st.wireApprox k) ≠ [] ∧
-        ev (cond useNodes (posBranch P.s (andRawPosList (gateChildren prog st.wireApprox k))).nodes
-          (posBranch P.s (andRawPosList (gateChildren prog st.wireApprox k))).trunc) G E_X) ∨
-      ev (cond useNodes
-        (approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh
-          (gateChildren prog st.wireApprox k)).nodes
-        (approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh
-          (gateChildren prog st.wireApprox k)).trunc) G E_X)) ≤
-      (prog.cost Unbounded.andOrCost : ℝ) * (C * cond useNodes
+    · exact (hC (fun x hx => (hb.card_le x (hb.trunc_subset_nodes x hx)).trans hR')
+        (fun x hx => hb.subset x (hb.trunc_subset_nodes x hx))).trans
+        (mul_le_mul_of_nonneg_left hb.trunc_weight_le hC0)
+    · exact (hC (fun x hx => (hb.card_le x hx).trans hR') hb.subset).trans
+        (mul_le_mul_of_nonneg_left hb.nodes_weight_le hC0)
+  refine (μ.or_le _ _).trans <| (add_le_add
+    (μ.exists_andOr_guarded_le prog
+      (B := C * cond useNodes (P.γ * (1 + (2 : ℝ) ^ rPos * P.γ) ^ P.s)
+        (P.γ * ((2 : ℝ) ^ rPos * P.γ) ^ P.s))
+      (by cases useNodes <;> dsimp only [cond] <;> positivity) fun j hjd _ =>
+        (μ.mono fun _ _ h => h.2).trans (hbd le_rfl (diffGate_bounds prog hP hval hgood j hjd)))
+    (μ.exists_andOr_guarded_le prog
+      (B := C * cond useNodes
         ((1 + (2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * ((1 + M) * (1 + W) ^ P.s))
-        (((2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * W ^ P.s)) := by
-    refine μ.exists_andOr_guarded_le prog hgateW0 fun k hke hne => ?_
-    set ch := gateChildren prog st.wireApprox k
-    have hch_wf := gateChildren_wellFormed prog hval hgood hke hne
-    have hpb := posBranch_andRawPosList_bounds hp0 hγ0 hch_wf
-    have hcd := approxAndRawOut_bounds hP hch_wf
-    refine (μ.or_guard_left_le (andRawPosList ch ≠ []) _ _).trans ?_
-    cases useNodes
-    · have h1 := (hC (fun F hF => (hpb.card_le F (hpb.trunc_subset_nodes F hF)).trans hrle2)
-        (fun F hF => hpb.subset F (hpb.trunc_subset_nodes F hF))).trans
-        (mul_le_mul_of_nonneg_left hpb.trunc_weight_le hC0)
-      have h2 := (hC (fun x hx => hcd.card_le x (hcd.trunc_subset_nodes x hx))
-        (fun x hx => hcd.subset x (hcd.trunc_subset_nodes x hx))).trans
-        (mul_le_mul_of_nonneg_left hcd.trunc_weight_le hC0)
-      dsimp only [cond] at *
-      linarith
-    · have h1 := (hC (fun F hF => (hpb.card_le F hF).trans hrle2) hpb.subset).trans
-        (mul_le_mul_of_nonneg_left hpb.nodes_weight_le hC0)
-      have h2 := (hC hcd.card_le hcd.subset).trans
-        (mul_le_mul_of_nonneg_left hcd.nodes_weight_le hC0)
-      dsimp only [cond] at *
-      linarith
-  refine (μ.or_le _ _).trans ((add_le_add hA hB).trans_eq ?_)
-  cases useNodes <;> dsimp only [ApproxParams.rawNodesWeight, ApproxParams.rawTruncWeight, cond,
-    r, rPos, M, D0W, W] <;> ring
+        (((2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * W ^ P.s))
+      (by cases useNodes <;> dsimp only [cond, D0W, W] <;> positivity) fun k hke hne =>
+        let hch := gateChildren_wellFormed prog hval hgood hke hne
+        (μ.or_guard_left_le (andRawPosList (gateChildren prog st.wireApprox k) ≠ []) _ _).trans
+          ((add_le_add
+              (hbd (Nat.le_add_right _ _) (posBranch_andRawPosList_bounds hP.hp0 hP.hγ0 hch))
+              (hbd le_rfl (approxAndRawOut_bounds hP hch))).trans_eq
+            (by cases useNodes <;> dsimp only [cond] <;> ring)))).trans_eq <| by
+    cases useNodes <;> dsimp only [ApproxParams.rawNodesWeight, ApproxParams.rawTruncWeight, cond,
+      r, rPos, M, D0W, W] <;> ring
 
 /-- Unified one-layer bound for `RawBadEval` combining `oneStep_rawDNF_le` with a per-gate batch
 failure bound under any subadditive event measure `μ`. -/
@@ -528,39 +426,14 @@ private theorem oneStep_rawBadEval_le {P : ApproxParams} (hP : ParamsStepOK n P)
             ¬b.GoodOn G E_X) ≤ B_batch) :
     μ.eval (RawBadEval prog P U st) ≤
       (prog.cost Unbounded.andOrCost : ℝ) * (C * P.rawTruncWeight st.level) +
-        (prog.cost Unbounded.andOrCost : ℝ) * B_batch := by
-  let DNFPart : Finset (Edge n) → Finset (Edge n) → Prop := fun G E_X =>
-    (∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
-      (prog.lines j).op ≠ .not ∧
-      (st.wireApprox (.gate j)).body.hasNeg = true ∧
-      dnfEvalEv (diffExpand P.s (st.wireApprox (.gate j)).body.dom
-        (st.wireApprox (.gate j)).body ∅).trunc G E_X) ∨
-    (∃ k : Fin g, prog.depthsWith Unbounded.andOrCost k = st.level + 1 ∧ (prog.lines k).op ≠ .not ∧
-      ((andRawPosList (gateChildren prog st.wireApprox k) ≠ [] ∧
-          dnfEvalEv (posBranch P.s (andRawPosList (gateChildren prog st.wireApprox k))).trunc
-            G E_X) ∨
-        dnfEvalEv (approxAndRawOut (cliqueEdges U) P.p P.τ P.s (widthAt P.s st.level) P.thresh
-          (gateChildren prog st.wireApprox k)).trunc G E_X))
-  let BatPart : Finset (Edge n) → Finset (Edge n) → Prop := fun G E_X =>
-    ∃ k : Fin g, prog.depthsWith Unbounded.andOrCost k = st.level + 1 ∧ (prog.lines k).op ≠ .not ∧
-      ∃ x ∈ (approxAndRawOut (cliqueEdges U) P.p P.τ P.s (widthAt P.s st.level) P.thresh
-          (gateChildren prog st.wireApprox k)).nodes,
-        ∃ b ∈ (cleanAt (cliqueEdges U) P.p P.τ (P.rPosAt st.level) P.thresh
-            (andRawItems P.s (gateChildren prog st.wireApprox k)) x).batches,
-          ¬b.GoodOn G E_X
-  have hsplit : μ.eval (RawBadEval prog P U st) ≤ μ.eval DNFPart + μ.eval BatPart :=
-    (μ.mono (Q := fun G E_X => DNFPart G E_X ∨ BatPart G E_X) fun _ _ h => by
-      rcases h with h1 | ⟨k, hke, hne, h2 | h3 | h4⟩
-      · exact Or.inl (Or.inl h1)
-      · exact Or.inl (Or.inr ⟨k, hke, hne, Or.inl h2⟩)
-      · exact Or.inl (Or.inr ⟨k, hke, hne, Or.inr h3⟩)
-      · exact Or.inr ⟨k, hke, hne, h4⟩).trans (μ.or_le DNFPart BatPart)
-  have hdnf : μ.eval DNFPart ≤
-      (prog.cost Unbounded.andOrCost : ℝ) * (C * P.rawTruncWeight st.level) :=
-    oneStep_rawDNF_le prog hP hval hgood μ dnfEvalEv hC0 hC false
-  have hbat : μ.eval BatPart ≤ (prog.cost Unbounded.andOrCost : ℝ) * B_batch :=
-    μ.exists_andOr_guarded_le prog hB0 hbatch
-  exact hsplit.trans (add_le_add hdnf hbat)
+        (prog.cost Unbounded.andOrCost : ℝ) * B_batch :=
+  ((μ.mono fun _ _ h => match h with
+      | Or.inl h1 => Or.inl (Or.inl h1)
+      | Or.inr ⟨k, hke, hne, Or.inl h2⟩ => Or.inl (Or.inr ⟨k, hke, hne, Or.inl h2⟩)
+      | Or.inr ⟨k, hke, hne, Or.inr (Or.inl h3)⟩ => Or.inl (Or.inr ⟨k, hke, hne, Or.inr h3⟩)
+      | Or.inr ⟨k, hke, hne, Or.inr (Or.inr h4)⟩ => Or.inr ⟨k, hke, hne, h4⟩).trans
+    (μ.or_le _ _)).trans (add_le_add (oneStep_rawDNF_le prog hP hval hgood μ dnfEvalEv hC0 hC false)
+      (μ.exists_andOr_guarded_le prog hB0 hbatch))
 
 /-- Unified one-layer bound for `RestrBadEval` (`useNodes = false`) and `RestrBadSmall`
 (`useNodes = true`) under any subadditive event measure `μ` with linear weight factor `C`. -/
@@ -592,62 +465,47 @@ private theorem oneStep_restrBad_le {P : ApproxParams} (hP : ParamsStepOK n P)
             G_in E_X))) ≤
       (prog.cost Unbounded.andOrCost : ℝ) * (C * cond useNodes
         (P.restrNodesWeight st.level) (P.restrTruncWeight st.level)) := by
-  set rOut := P.rRawAt st.level
-  set rNext := widthAt P.s (st.level + 1)
-  set γ₁ := P.shrunkStepSpread st.level
-  have hp0 := hP.hp0
   have hγsh0 := hP.hγsh0
-  have hW0 : 0 ≤ C * cond useNodes (P.restrNodesWeight st.level) (P.restrTruncWeight st.level) := by
-    cases useNodes <;> dsimp only [ApproxParams.restrNodesWeight, ApproxParams.restrTruncWeight,
-      cond] <;> positivity
-  refine μ.exists_andOr_guarded_le prog hW0 fun k hkd hne => ?_
+  refine μ.exists_andOr_guarded_le prog
+    (by cases useNodes <;> dsimp only [ApproxParams.restrNodesWeight, ApproxParams.restrTruncWeight,
+      cond] <;> positivity) fun k hkd hne => ?_
   set F := (rawGateAt prog P U st k).body
-  have hraw := rawGateAt_wellFormed prog hP hval hlt hgood k hkd hne
-  obtain ⟨⟨hfib_t, hfib_n, hzero_t, hzero_n⟩, hdiff_w⟩ := restrictRawPairDNF_weights_le hp0 hγsh0.le
-    hP.hs (hP.hγ_sh_sm st.level hlt) hraw (hstep.shrinkGood k hkd hne)
+  obtain ⟨⟨hfib_t, hfib_n, hzero_t, hzero_n⟩, hdiff_w⟩ := restrictRawPairDNF_weights_le hP.hp0
+    hγsh0.le hP.hs (hP.hγ_sh_sm st.level hlt)
+    (rawGateAt_wellFormed prog hP hval hlt hgood k hkd hne) (hstep.shrinkGood k hkd hne)
   have hgp := restrGate_nodes_bounds (U' := U') (G_step := G_step) prog hP hval hlt hgood k hkd hne
+  have hbd : ∀ {wT wN tr nd}, (∀ y ∈ nd, y.card ≤ widthAt P.s (st.level + 1)) →
+      (∀ y ∈ nd, y ⊆ cliqueEdges U') → (∀ y ∈ tr, y ∈ nd) →
+      weightSum P.p tr ≤ wT → weightSum P.p nd ≤ wN →
+      μ.eval (ev (cond useNodes nd tr)) ≤ C * cond useNodes wN wT := fun hc hs hsub ht hn => by
+    cases useNodes
+    · exact (hC (fun y hy => hc y (hsub y hy)) (fun y hy => hs y (hsub y hy))).trans
+        (mul_le_mul_of_nonneg_left ht hC0)
+    · exact (hC hc hs).trans (mul_le_mul_of_nonneg_left hn hC0)
+  have h1 := hbd hgp.fiber_card_le hgp.fiber_subset (fun _ hy =>
+    let ⟨A', hA', hyA⟩ := mem_biUnion.mp hy
+    let ⟨B, hB0, h⟩ := mem_image.mp hyA
+    h ▸ mem_biUnion.mpr ⟨A', hA', mem_image.mpr ⟨B, posBranch_trunc_subset_nodes P.s _ hB0, rfl⟩⟩)
+    hfib_t hfib_n
+  have h2 := hbd hgp.zero_card_le hgp.zero_subset
+    (fun _ hy => posBranch_trunc_subset_nodes P.s _ hy) hzero_t hzero_n
+  let D3 := diffExpand P.s (restrictDZero U' G_step P.s F) (restrictPosPair U' G_step P.s F) ∅
+  have h3 := if hz : restrictZeroA U' G_step F ≠ ∅ then
+      (μ.mono fun _ _ h => h.2).trans (hbd hgp.diff_card_le hgp.diff_subset
+        (fun _ hy => diffExpand_trunc_subset_nodes P.s _ _ ∅ hy) (hdiff_w hz).1 (hdiff_w hz).2)
+    else (μ.eq_zero (P := fun G_in E_X =>
+        restrictZeroA U' G_step F ≠ ∅ ∧ ev (cond useNodes D3.nodes D3.trunc) G_in E_X)
+        fun _ _ h => hz h.1).trans_le
+      (by cases useNodes <;> dsimp only [cond] <;> positivity : (0 : ℝ) ≤ C * cond useNodes
+        (P.shrunkStepSpread st.level *
+          (1 + (2 : ℝ) ^ widthAt P.s (st.level + 1) * P.shrunkStepSpread st.level) ^ P.s)
+        (P.shrunkStepSpread st.level *
+          ((2 : ℝ) ^ widthAt P.s (st.level + 1) * P.shrunkStepSpread st.level) ^ P.s))
   refine (μ.or3_guard_mid_le (restrictZeroA U' G_step F ≠ ∅) _ _ _).trans ?_
-  -- Guarded third branch (`diffExpand` on `restrictDZero`) vanishes when `restrictZeroA = ∅`.
-  have h3_le : μ.eval (fun G_in E_X => restrictZeroA U' G_step F ≠ ∅ ∧
-      ev (cond useNodes
-        (diffExpand P.s (restrictDZero U' G_step P.s F) (restrictPosPair U' G_step P.s F) ∅).nodes
-        (diffExpand P.s (restrictDZero U' G_step P.s F)
-          (restrictPosPair U' G_step P.s F) ∅).trunc) G_in E_X) ≤
-      C * cond useNodes (γ₁ * (1 + (2 : ℝ) ^ rNext * γ₁) ^ P.s)
-        (γ₁ * ((2 : ℝ) ^ rNext * γ₁) ^ P.s) := by
-    by_cases hz : restrictZeroA U' G_step F ≠ ∅
-    · refine (μ.mono fun _ _ h => h.2).trans ?_
-      obtain ⟨hdt, hdn⟩ := hdiff_w hz
-      cases useNodes
-      · exact (hC (fun y hy => hgp.diff_card_le y (diffExpand_trunc_subset_nodes P.s _ _ ∅ hy))
-          (fun y hy => hgp.diff_subset y (diffExpand_trunc_subset_nodes P.s _ _ ∅ hy))).trans
-          (mul_le_mul_of_nonneg_left hdt hC0)
-      · exact (hC hgp.diff_card_le hgp.diff_subset).trans (mul_le_mul_of_nonneg_left hdn hC0)
-    · rw [μ.eq_zero fun _ _ h => hz h.1]
-      cases useNodes <;> dsimp only [cond, γ₁] <;> positivity
-  -- Combine the fiber, zero-list, and diffExpand bounds for `useNodes = false / true`.
-  cases useNodes
-  · have hfib_trunc_sub : ∀ y ∈ restrictFiberTrunc U' G_step P.s F,
-        y ∈ restrictFiberNodes U' G_step P.s F := by
-      intro y hy
-      obtain ⟨A', hA', hyA⟩ := mem_biUnion.mp hy
-      obtain ⟨B, hB0, rfl⟩ := mem_image.mp hyA
-      exact mem_biUnion.mpr ⟨A', hA', mem_image.mpr
-        ⟨B, posBranch_trunc_subset_nodes P.s _ hB0, rfl⟩⟩
-    have h1 := (hC (fun y hy => hgp.fiber_card_le y (hfib_trunc_sub y hy))
-      (fun y hy => hgp.fiber_subset y (hfib_trunc_sub y hy))).trans
-      (mul_le_mul_of_nonneg_left hfib_t hC0)
-    have h2 := (hC (fun y hy => hgp.zero_card_le y (posBranch_trunc_subset_nodes P.s _ hy))
-      (fun y hy => hgp.zero_subset y (posBranch_trunc_subset_nodes P.s _ hy))).trans
-      (mul_le_mul_of_nonneg_left hzero_t hC0)
-    dsimp only [ApproxParams.restrTruncWeight, cond] at *
-    linarith
-  · have h1 := (hC hgp.fiber_card_le hgp.fiber_subset).trans
-      (mul_le_mul_of_nonneg_left hfib_n hC0)
-    have h2 := (hC hgp.zero_card_le hgp.zero_subset).trans
-      (mul_le_mul_of_nonneg_left hzero_n hC0)
-    dsimp only [ApproxParams.restrNodesWeight, cond] at *
-    linarith
+  cases useNodes <;>
+    dsimp only [ApproxParams.restrNodesWeight, ApproxParams.restrTruncWeight,
+      ApproxParams.shrunkStepSpread, widthAt, ApproxParams.rRawAt, cond, F, D3] at h1 h2 h3 ⊢ <;>
+    exact (add_le_add (add_le_add h1 h2) h3).trans_eq (by ring)
 
 /-- `bernProb` bound for `RawBadEval` in the unplanted case (`E_X = ∅`). -/
 private theorem oneStep_rawBadEval_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
@@ -662,8 +520,7 @@ private theorem oneStep_rawBadEval_unplanted_le {P : ApproxParams} {δ_layer : �
     (fun k hke hne => oneGate_batches_bad_prob_le prog hB hval hlt hgood k hke hne
       (by simp : (∅ : Finset (Edge n)).card ≤ P.k.choose 2))
   have hbud := hB.hraw_eval_err st.level hlt
-  dsimp only [unpMeas] at hE
-  simp only [mul_assoc] at hE hbud
+  simp only [unpMeas, mul_assoc] at hE hbud
   exact hE.trans hbud
 
 /-- Unplanted bound for `RestrBadEval` at one layer `ℓ < P.d` when `StepGood` holds. -/
@@ -678,8 +535,7 @@ private theorem oneStep_restrBadEval_unplanted_le {P : ApproxParams} {δ_layer :
     (unpMeas U' hB.hp0 hB.hp1) dnfEvalEv (by positivity)
     (fun _ hsub => unpMeas_eval_le hB.toParamsStepOK (widthAt P.s (st.level + 1)) hsub) false
   have hbud := hB.hrestr_eval_err st.level hlt
-  dsimp only [unpMeas, dnfEvalEv, cond] at hE
-  simp only [mul_assoc] at hE hbud
+  simp only [unpMeas, dnfEvalEv, cond, mul_assoc] at hE hbud
   exact hE.trans hbud
 
 /-- Planted average of `oneGate_batches_bad_prob_le` over uniform `X ∈ U.powersetCard P.k`. -/
@@ -695,30 +551,15 @@ private theorem oneGate_batches_bad_planted_le {P : ApproxParams} {δ_layer : �
         ∃ b ∈ (cleanAt (cliqueEdges U) P.p P.τ (P.rPosAt st.level) P.thresh
           (andRawItems P.s (gateChildren prog st.wireApprox k)) x).batches,
           ¬b.GoodOn G (cliqueEdges X)) ≤ P.batchCount n st.level * P.batchErr n st.level := by
-  have hkU : P.k ≤ U.card := hval.k_le_card hgood
-  have hch_pos : (0 : ℝ) < (U.card.choose P.k : ℝ) := Nat.cast_pos.mpr (Nat.choose_pos hkU)
-  rw [← mul_le_mul_iff_right₀ hch_pos, ← bernExpect_mul_const]
-  rw [bernExpect_congr fun G _ => cUProb_mul_choose_eq U P.k _, bernExpect_sum]
-  calc ∑ X ∈ U.powersetCard P.k, bernExpect (cliqueEdges U) P.p (fun G =>
-          @ite ℝ (∃ x ∈ (approxAndRawOut (cliqueEdges U) P.p P.τ P.s (widthAt P.s st.level)
-              P.thresh (gateChildren prog st.wireApprox k)).nodes,
-            ∃ b ∈ (cleanAt (cliqueEdges U) P.p P.τ (P.rPosAt st.level) P.thresh
-              (andRawItems P.s (gateChildren prog st.wireApprox k)) x).batches,
-              ¬b.GoodOn G (cliqueEdges X))
-            (Classical.propDecidable _) 1 0)
-      ≤ ∑ _X ∈ U.powersetCard P.k, (P.batchCount n st.level * P.batchErr n st.level) := by
-          refine sum_le_sum fun X hX => ?_
-          have hEXc : (cliqueEdges X).card ≤ P.k.choose 2 :=
-            (card_cliqueEdges X).trans_le (by rw [(mem_powersetCard.mp hX).2])
-          refine (bernExpect_congr fun G _ => ?_).trans_le
-            (oneGate_batches_bad_prob_le prog hB hval hlt hgood k heq hne hEXc)
-          by_cases h : ∃ x ∈ (approxAndRawOut (cliqueEdges U) P.p P.τ P.s (widthAt P.s st.level)
-              P.thresh (gateChildren prog st.wireApprox k)).nodes,
-            ∃ b ∈ (cleanAt (cliqueEdges U) P.p P.τ (P.rPosAt st.level) P.thresh
-              (andRawItems P.s (gateChildren prog st.wireApprox k)) x).batches,
-              ¬b.GoodOn G (cliqueEdges X) <;> simp [h]
-    _ = (U.card.choose P.k : ℝ) * (P.batchCount n st.level * P.batchErr n st.level) := by
-          rw [sum_const, card_powersetCard, nsmul_eq_mul]
+  classical
+  rw [← mul_le_mul_iff_right₀ (Nat.cast_pos (α := ℝ).mpr (Nat.choose_pos (hval.k_le_card hgood))),
+    ← bernExpect_mul_const, bernExpect_congr fun _ _ => cUProb_mul_choose_eq U P.k _,
+    bernExpect_sum]
+  refine (sum_le_sum fun X hX => (bernExpect_congr fun _ _ => by split_ifs <;> rfl).trans_le
+    ((bernExpect_ite_eq_bernProb _).trans_le
+      (oneGate_batches_bad_prob_le prog hB hval hlt hgood k heq hne
+        ((card_cliqueEdges X).trans_le (by rw [(mem_powersetCard.mp hX).2]))))).trans_eq <| by
+    rw [sum_const, card_powersetCard, nsmul_eq_mul]
 
 /-- Combined planted bound for `RawBadEval ∨ RawBadSmall` on `U` at one layer `ℓ < P.d`. -/
 private theorem oneStep_rawBad_planted_le {P : ApproxParams} {δ_layer : ℝ}
@@ -743,7 +584,6 @@ private theorem oneStep_rawBad_planted_le {P : ApproxParams} {δ_layer : ℝ}
   have hsplit := (plMeas U P.k hB.hp0 hB.hp1).or_le
     (RawBadEval prog P U st) (RawBadSmall prog P U st)
   dsimp only [plMeas, cond, dnfHighPotEv] at hE hS hsplit
-  change _ ≤ _ at hE
   have hS' : bernExpect (cliqueEdges U) P.p (fun G => cUProb U P.k (fun X =>
       RawBadSmall prog P U st G (cliqueEdges X))) ≤ _ := hS
   simp only [mul_assoc] at hE hS' hbudE hbudS
@@ -780,17 +620,15 @@ end OneStepBounds
 
 /-! ### Section 3: `BadUnplanted`, `BadPlanted`, and `d`-layer inductive accumulation -/
 
-open scoped Classical in
-/-- Trivial upper bound on a `0`/`1` indicator sum over `U'.powersetCard k`. -/
 private theorem bernExpect_sum_ind_powersetCard_le_choose (U' : Finset (Fin n)) (k : ℕ) {p : ℝ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (Q : Finset (Edge n) → Finset (Fin n) → Prop) :
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (Q : Finset (Edge n) → Finset (Fin n) → Prop)
+    [∀ G X, Decidable (Q G X)] :
     bernExpect (cliqueEdges U') p (fun G_in =>
-      ∑ X ∈ U'.powersetCard k, if Q G_in X then (1 : ℝ) else 0) ≤ (U'.card.choose k : ℝ) := by
-  calc _ ≤ bernExpect (cliqueEdges U') p (fun _ => (U'.card.choose k : ℝ)) :=
-        bernExpect_le_bernExpect hp0 hp1 fun G_in _ =>
-          (sum_le_sum (g := fun _ => (1 : ℝ)) fun _ _ => by split_ifs <;> norm_num).trans_eq
-            (by rw [sum_const, card_powersetCard, nsmul_eq_mul, mul_one])
-    _ = (U'.card.choose k : ℝ) := bernExpect_const _ _ _
+      ∑ X ∈ U'.powersetCard k, if Q G_in X then (1 : ℝ) else 0) ≤ (U'.card.choose k : ℝ) :=
+  (bernExpect_le_bernExpect hp0 hp1 fun _ _ =>
+    (sum_le_sum (g := fun _ => (1 : ℝ)) fun _ _ => by split_ifs <;> norm_num).trans_eq
+      (by rw [sum_const, card_powersetCard, nsmul_eq_mul, mul_one])).trans_eq
+    (bernExpect_const _ _ _)
 
 section MultiStep
 
@@ -843,57 +681,36 @@ private theorem oneStep_layerErr_le {P : ApproxParams} {δ_layer : ℝ}
       bad U' (G_ext ∪ G_step) (stepApproxState prog P U U' G_ext G_step st))) ≤
       scale * bad U G_ext st + err := by
   by_cases hgood : st.allGood = true
-  · -- Good state: split each `(U', G_step)` by `StepGood` and sum the four error expectations.
-    have hm1 : bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p
-        (fun G_step => bad U' (G_ext ∪ G_step) (stepApproxState prog P U U' G_ext G_step st))) ≤
-        bernExpect U P.q (fun U' => W U' * bernProb (cliqueEdges U \ cliqueEdges U') P.p
-          (fun G_step => ¬StepGood prog P U U' G_step st)) +
-        bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p (prevStep U')) +
-        bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p (rawStep U')) +
-        bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p (fun G_step =>
-          if StepGood prog P U U' G_step st then W U' * restrRate U' G_step else 0)) := by
-      have hcov : ∀ U' ⊆ U, ∀ G_step ⊆ cliqueEdges U \ cliqueEdges U',
+  · have hm1 := bernExpect_le_bernExpect hB.hq0 hB.hq1 fun U' hU' =>
+      bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_step hGstep =>
+        (by
+          by_cases hsg : StepGood prog P U U' G_step st
+          · simp only [hsg, not_true_eq_false, ↓reduceIte, mul_zero, zero_add]
+            exact hcov_sg hgood U' hU' G_step hGstep hsg
+          · simp only [hsg, not_false_eq_true, ↓reduceIte, mul_one, add_zero]
+            linarith only [hbad_le U' G_step, hprev0 U' G_step, hraw0 U' G_step] :
           bad U' (G_ext ∪ G_step) (stepApproxState prog P U U' G_ext G_step st) ≤
-          W U' * (if ¬StepGood prog P U U' G_step st then (1 : ℝ) else 0) +
-          prevStep U' G_step + rawStep U' G_step +
-          (if StepGood prog P U U' G_step st then W U' * restrRate U' G_step else 0) := by
-        intro U' hU' G_step hGstep
-        by_cases hsg : StepGood prog P U U' G_step st
-        · simp only [hsg, not_true_eq_false, ↓reduceIte, mul_zero, zero_add]
-          exact hcov_sg hgood U' hU' G_step hGstep hsg
-        · simp only [hsg, not_false_eq_true, ↓reduceIte, mul_one, add_zero]
-          linarith only [hbad_le U' G_step, hprev0 U' G_step, hraw0 U' G_step]
-      have h := bernExpect_le_bernExpect hB.hq0 hB.hq1 fun U' hU' =>
-        bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_step hGstep => hcov U' hU' G_step hGstep
-      simp_rw [bernExpect_add, bernExpect_mul_const] at h
-      exact h.trans_eq (by
-        congr 3
-        refine bernExpect_congr fun U' _ => congrArg (W U' * ·) ?_
-        unfold bernProb
-        exact bernExpect_congr fun G_step _ => by
-          by_cases hsg : StepGood prog P U U' G_step st <;> simp [hsg])
-    -- Bound the guarded restriction term pointwise by `cRestr * W U'`.
-    have hrestr_exp : bernExpect U P.q (fun U' =>
-        bernExpect (cliqueEdges U \ cliqueEdges U') P.p (fun G_step =>
-          if StepGood prog P U U' G_step st then W U' * restrRate U' G_step else 0)) ≤
+            W U' * (if ¬StepGood prog P U U' G_step st then (1 : ℝ) else 0) +
+            prevStep U' G_step + rawStep U' G_step +
+            (if StepGood prog P U U' G_step st then W U' * restrRate U' G_step else 0))
+    simp_rw [bernExpect_add, bernExpect_mul_const, bernExpect_ite_eq_bernProb] at hm1
+    have hrestr_exp : (bernExpect U P.q fun R =>
+        bernExpect (cliqueEdges U \ cliqueEdges R) P.p fun R_1 =>
+          if StepGood prog P U R R_1 st then W R * restrRate R R_1 else 0) ≤
         cRestr * (scale * W U) :=
-      (bernExpect_le_bernExpect hB.hq0 hB.hq1 (g := fun U' => cRestr * W U') fun U' _ =>
-        (bernExpect_le_bernExpect hB.hp0 hB.hp1 (g := fun _ => cRestr * W U') fun G_step _ => by
-          split_ifs with hsg
-          · rw [mul_comm (W U')]
-            exact mul_le_mul_of_nonneg_right (hrestr_b hgood U' G_step hsg) (hW0 U')
-          · exact mul_nonneg hcRestr0 (hW0 U')).trans_eq (bernExpect_const _ _ _)).trans_eq
+      (bernExpect_le_bernExpect hB.hq0 hB.hq1 (g := fun U' => cRestr * W U')
+        fun U' _ => (bernExpect_le_bernExpect hB.hp0 hB.hp1 (g := fun _ => cRestr * W U')
+          fun G_step _ => by
+            split_ifs with hsg
+            · exact (mul_le_mul_of_nonneg_left
+                (hrestr_b hgood U' G_step hsg) (hW0 U')).trans_eq (mul_comm _ _)
+            · exact mul_nonneg hcRestr0 (hW0 U')).trans_eq (bernExpect_const ..)).trans_eq
         (by rw [bernExpect_mul_const, hW_exp])
     linarith only [hm1, hprev_col, hsg_b hgood, hraw_b hgood, hrestr_exp, herr_ge]
-  · -- Already-failed state (`allGood = false`): trivial cap `bad ≤ W U'` averages to `scale * W U`.
-    rw [hbad_false (Bool.eq_false_iff.mpr hgood)]
-    have hle : bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p
-        (fun G_step => bad U' (G_ext ∪ G_step) (stepApproxState prog P U U' G_ext G_step st))) ≤
-        scale * W U :=
-      (bernExpect_le_bernExpect hB.hq0 hB.hq1 fun U' _ =>
-        (bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_step _ =>
-          hbad_le U' G_step).trans_eq (bernExpect_const _ _ _)).trans_eq hW_exp
-    linarith only [hle, herr_nn]
+  · rw [hbad_false (Bool.eq_false_iff.mpr hgood)]
+    linarith only [(bernExpect_le_bernExpect (s := U) hB.hq0 hB.hq1 fun U' _ =>
+      (bernExpect_le_bernExpect (s := cliqueEdges U \ cliqueEdges U') hB.hp0 hB.hp1 fun G_step _ =>
+        hbad_le U' G_step).trans_eq (bernExpect_const ..)).trans_eq hW_exp, herr_nn]
 
 /-- Unified `m`-layer induction for `layerExpect` given a one-step bound with vertex-weight
 scaling `scale ∈ [0, 1]` and per-layer budgets `c₁`, `c₂`. -/
@@ -915,34 +732,29 @@ private theorem multiStep_layerErr_le {P : ApproxParams} {δ_layer : ℝ}
   | succ m ih =>
     have hlt : st.level < P.d := by omega
     simp only [layerExpect]
-    -- Apply the inductive hypothesis inside the first layer, then simplify the outer expectation.
-    have h1 : bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p
-        (fun G_step => layerExpect (stepApproxState prog P) m P.p P.q U' (G_ext ∪ G_step)
-          (stepApproxState prog P U U' G_ext G_step st) bad)) ≤
-        scale ^ m * bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p
-          (fun G_step => bad U' (G_ext ∪ G_step) (stepApproxState prog P U U' G_ext G_step st))) +
-        (m : ℝ) * (c₁ * (scale ^ (m + 1) * W U) + c₂) := by
-      refine (bernExpect_le_bernExpect hB.hq0 hB.hq1 fun U' hU' =>
-        bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_step hGstep =>
-          ih (stepApproxState_valid prog hB.toParamsStepOK hU' hGstep hval hlt)
-            (by
-              rw [stepApproxState_level]
-              omega)).trans (le_of_eq ?_)
-      simp_rw [bernExpect_add, bernExpect_mul_const, bernExpect_const]
-      rw [bernExpect_add, bernExpect_mul_const, bernExpect_mul_const, bernExpect_const,
-        hW_exp U, pow_succ']
-      ring
-    -- Apply the one-step bound `hstep` scaled by `scale ^ m ≤ 1`.
-    have hmul := mul_le_mul_of_nonneg_left (hstep hval hlt) (pow_nonneg hscale0 m)
-    have hsc_c₂ : scale ^ m * c₂ ≤ c₂ :=
-      mul_le_of_le_one_left hc₂0 (pow_le_one₀ hscale0 hscale1)
-    have hpow : scale ^ m * scale = scale ^ (m + 1) := (pow_succ _ _).symm
-    have hrew : scale ^ m * (scale * bad U G_ext st + c₁ * (scale * W U) + c₂) =
-        scale ^ (m + 1) * bad U G_ext st + c₁ * (scale ^ (m + 1) * W U) + scale ^ m * c₂ := by
-      rw [← hpow]
-      ring
-    rw [hrew] at hmul
-    cast_linarith only [h1, hmul, hsc_c₂]
+    have h1 : (bernExpect U P.q fun U' =>
+          bernExpect (cliqueEdges U \ cliqueEdges U') P.p fun G_step =>
+            layerExpect (stepApproxState prog P) m P.p P.q U' (G_ext ∪ G_step)
+              (stepApproxState prog P U U' G_ext G_step st) bad) ≤
+        scale ^ m * (bernExpect U P.q fun U' =>
+          bernExpect (cliqueEdges U \ cliqueEdges U') P.p fun G_step =>
+            bad U' (G_ext ∪ G_step) (stepApproxState prog P U U' G_ext G_step st)) +
+          (m : ℝ) * (c₁ * (scale ^ (m + 1) * W U) + c₂) :=
+      (bernExpect_le_bernExpect hB.hq0 hB.hq1 fun U' hU' =>
+          bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_step hGstep =>
+            ih (stepApproxState_valid prog hB.toParamsStepOK hU' hGstep hval hlt)
+              (stepApproxState_level .. ▸ by omega)).trans_eq <| by
+        simp_rw [bernExpect_add, bernExpect_mul_const, bernExpect_const]
+        rw [bernExpect_add, bernExpect_mul_const, bernExpect_mul_const, bernExpect_const,
+          hW_exp U, pow_succ']
+        ring
+    cast_linarith only [h1,
+      (mul_le_mul_of_nonneg_left (hstep hval hlt) (pow_nonneg hscale0 m)).trans_eq
+        (show _ = scale ^ (m + 1) * bad U G_ext st + c₁ * (scale ^ (m + 1) * W U) +
+          scale ^ m * c₂ by
+          rw [pow_succ']
+          ring),
+      mul_le_of_le_one_left hc₂0 (pow_le_one₀ (n := m) hscale0 hscale1)]
 
 open scoped Classical in
 /-- Single-layer unplanted error bound for `multiStep_unplanted_le`. -/
@@ -959,13 +771,12 @@ private theorem oneStep_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
   have hcollapse : ∀ Q : Finset (Edge n) → Prop,
       bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p (fun G_step =>
         bernProb (cliqueEdges U') P.p (fun G_in => Q (G_step ∪ G_in)))) =
-      bernProb (cliqueEdges U) P.p Q := fun Q => by
-    unfold bernProb
-    exact (bernExpect_congr fun U' hU' =>
+      bernProb (cliqueEdges U) P.p Q := fun Q =>
+    (bernExpect_congr fun _ hU' =>
       bernExpect_cliqueEdges_sdiff_union hU' P.p fun G => if Q G then 1 else 0).trans
       (bernExpect_const _ _ _)
-  have h := oneStep_layerErr_le prog hB (scale := 1) (sgB := δ_layer / 6) (rawB := δ_layer / 12)
-    (cRestr := δ_layer / 12) (err := δ_layer / 3) (W := fun _ => 1)
+  simpa only [one_mul] using oneStep_layerErr_le prog hB (scale := 1) (sgB := δ_layer / 6)
+    (rawB := δ_layer / 12) (cRestr := δ_layer / 12) (err := δ_layer / 3) (W := fun _ => 1)
     (bad := fun U' G' st' =>
       bernProb (cliqueEdges U') P.p (fun G_in => BadUnplanted prog G' G_in st'))
     (prevStep := fun U' G_step =>
@@ -976,38 +787,25 @@ private theorem oneStep_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
       bernProb (cliqueEdges U') P.p (fun G_in => RestrBadEval prog P U U' G_step st G_in ∅))
     (fun _ => zero_le_one) (by simp [bernExpect_const]) (by linarith only [hB.hδ_pos])
     (by linarith only [hB.hδ_pos]) (by linarith only)
-    (fun U' _ => bernProb_le_one _ hB.hp0 hB.hp1 _)
+    (fun _ _ => bernProb_le_one _ hB.hp0 hB.hp1 _)
     (fun hf => (bernProb_congr fun _ _ => by simp [BadUnplanted, hf]).trans (bernProb_true _ _))
-    (fun U' _ => bernProb_nonneg _ hB.hp0 hB.hp1 _)
-    (fun U' _ => bernProb_nonneg _ hB.hp0 hB.hp1 _)
+    (fun _ _ => bernProb_nonneg _ hB.hp0 hB.hp1 _) (fun _ _ => bernProb_nonneg _ hB.hp0 hB.hp1 _)
     (fun hgood U' hU' G_step hGstep hsg => by
       rw [one_mul]
-      have h1 := bernProb_or_le (cliqueEdges U') hB.hp0 hB.hp1
-        (fun G_in => BadUnplanted prog G_ext (G_step ∪ G_in) st)
-        (fun G_in => RawBadEval prog P U st (G_step ∪ G_in) ∅ ∨
-          RestrBadEval prog P U U' G_step st G_in ∅)
-      have h2 := bernProb_or_le (cliqueEdges U') hB.hp0 hB.hp1
-        (fun G_in => RawBadEval prog P U st (G_step ∪ G_in) ∅)
-        (fun G_in => RestrBadEval prog P U U' G_step st G_in ∅)
-      refine (bernProb_mono hB.hp0 hB.hp1 fun G_in hGin hbad => ?_).trans
-        (h1.trans (by linarith only [h2]))
-      rcases hbad with hf | hna
-      · have htrue :=
-          (stepApproxState_allGood_eq_true_iff prog P U U' G_ext G_step st).mpr ⟨hgood, hsg⟩
-        rw [htrue] at hf
-        cases hf
-      · exact (em _).elim (fun ha => (em _).elim (fun hr => Or.inr (Or.inl hr)) fun hr =>
-          (em _).elim (fun hre => Or.inr (Or.inr hre)) fun hre =>
-            absurd (step_allAgree_of_not_bad prog hB.toParamsStepOK hU' hGstep hGin
-              (empty_subset _) hval hgood ha hr hre) hna) (fun ha => Or.inl (Or.inr ha)))
-    (by
-      rw [one_mul]
-      exact hcollapse (fun G => BadUnplanted prog G_ext G st))
+      exact ((bernProb_mono hB.hp0 hB.hp1 fun G_in hGin hbad => by_contra fun h => by
+          push Not at h
+          rcases hbad with hf | hna
+          · exact Bool.false_ne_true (hf.symm.trans
+              ((stepApproxState_allGood_eq_true_iff ..).mpr ⟨hgood, hsg⟩))
+          · exact hna (step_allAgree_of_not_bad prog hB.toParamsStepOK hU' hGstep hGin
+              (empty_subset _) hval hgood (not_not.mp fun ha => h.1 (Or.inr ha)) h.2.1 h.2.2)).trans
+        ((bernProb_or_le _ hB.hp0 hB.hp1 _ _).trans (add_le_add le_rfl
+          (bernProb_or_le _ hB.hp0 hB.hp1 _ _)))).trans_eq (add_assoc ..).symm)
+    ((hcollapse (fun G => BadUnplanted prog G_ext G st)).trans (one_mul _).symm)
     (fun hgood => by simpa only [one_mul] using oneStep_not_stepGood_prob_le prog hB hval hlt hgood)
     (fun hgood => (hcollapse (fun G => RawBadEval prog P U st G ∅)).trans_le
       (oneStep_rawBadEval_unplanted_le prog hB hval hlt hgood))
     (fun hgood _ _ hsg => oneStep_restrBadEval_unplanted_le prog hB hval hlt hgood hsg)
-  simpa only [one_mul] using h
 
 open scoped Classical in
 /-- Multi-layer unplanted error accumulation over `m` steps starting from `(U, G_ext, st)`. -/
@@ -1045,105 +843,64 @@ private theorem oneStep_planted_le {P : ApproxParams} {δ_layer : ℝ}
             if BadPlanted prog P.k G_ext G_in X st then (1 : ℝ) else 0) +
         (5 / 12 * δ_layer) * (P.q ^ P.k * (U.card.choose P.k : ℝ)) +
         (δ_layer / 12) * ((P.q ^ P.k) ^ P.d * (n.choose P.k : ℝ)) := by
-  have hcol : ∀ f : Finset (Edge n) → Finset (Fin n) → ℝ,
-      bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p (fun G_step =>
-        bernExpect (cliqueEdges U') P.p (fun G_in =>
-          ∑ X ∈ U'.powersetCard P.k, f (G_step ∪ G_in) X))) =
-      P.q ^ P.k * bernExpect (cliqueEdges U) P.p (fun G_in =>
-        ∑ X ∈ U.powersetCard P.k, f G_in X) := fun f => by
-    simpa only [layerExpect, empty_union, pow_one] using
-      layerExpect_planted (stepApproxState prog P) 1 P.k P.p P.q U ∅ st f
-  have hδ0 := hB.hδ_pos
-  have hq0 := hB.hq0
+  have hcol (f) := by simpa only [layerExpect, empty_union, pow_one] using
+    layerExpect_planted (stepApproxState prog P) 1 P.k P.p P.q U ∅ st f
   let RawBad : Finset (Edge n) → Finset (Fin n) → Prop := fun G X =>
     RawBadEval prog P U st G (cliqueEdges X) ∨ RawBadSmall prog P U st G (cliqueEdges X)
-  let RestrBad : Finset (Fin n) → Finset (Edge n) → Finset (Edge n) → Finset (Fin n) → Prop :=
-    fun U' G_step G_in X => RestrBadEval prog P U U' G_step st G_in (cliqueEdges X) ∨
-      RestrBadSmall prog P U U' G_step st G_in (cliqueEdges X)
+  let EInd (U' : Finset (Fin n)) (Q : _ → _ → Prop) [∀ G X, Decidable (Q G X)] : ℝ :=
+    bernExpect (cliqueEdges U') P.p fun G => ∑ X ∈ U'.powersetCard P.k, if Q G X then 1 else 0
+  set cU : ℝ := P.q ^ P.k * (U.card.choose P.k : ℝ)
+  set cN : ℝ := (P.q ^ P.k) ^ P.d * (n.choose P.k : ℝ)
+  have hδ0 := hB.hδ_pos
+  have hq0 := hB.hq0
+  have hE0 : ∀ U' Q [∀ G X, Decidable (Q G X)], 0 ≤ EInd U' Q := fun _ _ _ =>
+    bernExpect_nonneg hB.hp0 hB.hp1 fun _ _ => sum_nonneg fun _ _ => ite_nonneg zero_le_one le_rfl
+  have hite {p q r s : Prop} [Decidable p] [Decidable q] [Decidable r] [Decidable s]
+      (h : p → q ∨ r ∨ s) : (if p then (1 : ℝ) else 0) ≤
+      (if q then 1 else 0) + (if r then 1 else 0) + (if s then 1 else 0) := by split_ifs <;> grind
   have h := oneStep_layerErr_le prog hB (scale := P.q ^ P.k)
-    (sgB := (δ_layer / 12) * (P.q ^ P.k * (U.card.choose P.k : ℝ)) +
-      (δ_layer / 12) * ((P.q ^ P.k) ^ P.d * (n.choose P.k : ℝ)))
-    (rawB := (δ_layer / 6) * (P.q ^ P.k * (U.card.choose P.k : ℝ)))
-    (cRestr := δ_layer / 6)
-    (err := (5 / 12 * δ_layer) * (P.q ^ P.k * (U.card.choose P.k : ℝ)) +
-      (δ_layer / 12) * ((P.q ^ P.k) ^ P.d * (n.choose P.k : ℝ)))
+    (sgB := (δ_layer / 12) * cU + (δ_layer / 12) * cN) (rawB := (δ_layer / 6) * cU)
+    (cRestr := δ_layer / 6) (err := (5 / 12 * δ_layer) * cU + (δ_layer / 12) * cN)
     (W := fun U' => (U'.card.choose P.k : ℝ))
-    (bad := fun U' G' st' => bernExpect (cliqueEdges U') P.p (fun G_in =>
-      ∑ X ∈ U'.powersetCard P.k, if BadPlanted prog P.k G' G_in X st' then (1 : ℝ) else 0))
-    (prevStep := fun U' G_step => bernExpect (cliqueEdges U') P.p (fun G_in =>
-      ∑ X ∈ U'.powersetCard P.k,
-        if BadPlanted prog P.k G_ext (G_step ∪ G_in) X st then (1 : ℝ) else 0))
-    (rawStep := fun U' G_step => bernExpect (cliqueEdges U') P.p (fun G_in =>
-      ∑ X ∈ U'.powersetCard P.k, if RawBad (G_step ∪ G_in) X then (1 : ℝ) else 0))
-    (restrRate := fun U' G_step => bernExpect (cliqueEdges U') P.p (fun G_in =>
-      cUProb U' P.k fun X => RestrBad U' G_step G_in X))
+    (bad := fun U' G' st' => EInd U' fun G X => BadPlanted prog P.k G' G X st')
+    (prevStep := fun U' Gs => EInd U' fun G X => BadPlanted prog P.k G_ext (Gs ∪ G) X st)
+    (rawStep := fun U' Gs => EInd U' fun G X => RawBad (Gs ∪ G) X)
+    (restrRate := fun U' Gs => bernExpect (cliqueEdges U') P.p fun G_in =>
+      cUProb U' P.k fun X => RestrBadEval prog P U U' Gs st G_in (cliqueEdges X) ∨
+        RestrBadSmall prog P U U' Gs st G_in (cliqueEdges X))
     (fun _ => Nat.cast_nonneg _) (bernExpect_choose U P.k P.q) (by positivity) (by positivity)
     (by linarith only)
     (fun U' _ => bernExpect_sum_ind_powersetCard_le_choose U' P.k hB.hp0 hB.hp1 _)
     (fun hf => (bernExpect_congr (g := fun _ => (U.card.choose P.k : ℝ)) fun _ _ => by
       simp [BadPlanted, hf]).trans (bernExpect_const _ _ _))
-    (fun _ _ => bernExpect_nonneg hB.hp0 hB.hp1 fun _ _ =>
-      sum_nonneg fun _ _ => ite_nonneg zero_le_one le_rfl)
-    (fun _ _ => bernExpect_nonneg hB.hp0 hB.hp1 fun _ _ =>
-      sum_nonneg fun _ _ => ite_nonneg zero_le_one le_rfl)
+    (fun _ _ => hE0 _ _) (fun _ _ => hE0 _ _)
     (fun hgood U' hU' G_step hGstep hsg => by
-      -- On good steps, `BadPlanted` at `ℓ + 1` implies prior bad, `RawBad`, or `RestrBad`.
-      rw [← bernExpect_mul_const, bernExpect_congr fun G_in _ => cUProb_mul_choose_eq U' P.k _,
+      dsimp only [EInd]
+      rw [← bernExpect_mul_const, bernExpect_congr fun _ _ => cUProb_mul_choose_eq U' P.k _,
         ← bernExpect_add, ← bernExpect_add]
       refine bernExpect_le_bernExpect hB.hp0 hB.hp1 fun G_in hGin => ?_
       rw [← sum_add_distrib, ← sum_add_distrib]
-      refine sum_le_sum fun X hX => ?_
-      have hEX : cliqueEdges X ⊆ cliqueEdges U' := cliqueEdges_mono (mem_powersetCard.mp hX).1
-      by_cases h1 : BadPlanted prog P.k (G_ext ∪ G_step) G_in X
-          (stepApproxState prog P U U' G_ext G_step st)
-      · have h234 : BadPlanted prog P.k G_ext (G_step ∪ G_in) X st ∨
-            RawBad (G_step ∪ G_in) X ∨ RestrBad U' G_step G_in X := by
-          by_contra h
-          dsimp only [RawBad, RestrBad] at h
-          push Not at h
-          rcases h with ⟨h2, ⟨h3e, h3s⟩, ⟨h4e, h4s⟩⟩
-          rcases h1 with hf | hna | hns
-          · have htrue :=
-              (stepApproxState_allGood_eq_true_iff prog P U U' G_ext G_step st).mpr ⟨hgood, hsg⟩
-            rw [htrue] at hf
-            cases hf
-          · exact hna (step_allAgree_of_not_bad prog hB.toParamsStepOK hU' hGstep hGin
-              hEX hval hgood (not_not.mp fun ha => h2 (Or.inr (Or.inl ha))) h3e h4e)
-          · exact hns (step_allSmall_of_not_bad prog hB.toParamsStepOK hEX hval hgood
-              (not_not.mp fun hs => h2 (Or.inr (Or.inr hs))) h3e h3s h4s)
-        rcases h234 with h2 | h3 | h4
-        · simp only [h1, h2, ↓reduceIte]
-          refine le_add_of_le_of_nonneg (le_add_of_nonneg_right ?_) ?_ <;> (split_ifs <;> norm_num)
-        · simp only [h1, h3, ↓reduceIte]
-          refine le_add_of_le_of_nonneg (le_add_of_nonneg_left ?_) ?_ <;> (split_ifs <;> norm_num)
-        · simp only [h1, h4, ↓reduceIte]
-          exact le_add_of_nonneg_left
-            (add_nonneg (by split_ifs <;> norm_num) (by split_ifs <;> norm_num))
-      · simp only [h1, ↓reduceIte]
-        exact add_nonneg (add_nonneg (by split_ifs <;> norm_num) (by split_ifs <;> norm_num))
-          (by split_ifs <;> norm_num))
+      refine sum_le_sum fun X hX => hite fun h1 => by_contra fun hc => ?_
+      push Not at hc
+      rcases h1 with hf | hna | hns
+      · exact Bool.false_ne_true
+          (hf.symm.trans ((stepApproxState_allGood_eq_true_iff ..).mpr ⟨hgood, hsg⟩))
+      · exact hna (step_allAgree_of_not_bad prog hB.toParamsStepOK hU' hGstep hGin
+          (cliqueEdges_mono (mem_powersetCard.mp hX).1) hval hgood
+          (not_not.mp fun ha => hc.1 (Or.inr (Or.inl ha))) (fun h => hc.2.1 (Or.inl h)) hc.2.2.1)
+      · exact hns (step_allSmall_of_not_bad prog hB.toParamsStepOK
+          (cliqueEdges_mono (mem_powersetCard.mp hX).1) hval hgood
+          (not_not.mp fun hs => hc.1 (Or.inr (Or.inr hs))) (fun h => hc.2.1 (Or.inl h))
+          (fun h => hc.2.1 (Or.inr h)) hc.2.2.2))
     (hcol fun G X => if BadPlanted prog P.k G_ext G X st then (1 : ℝ) else 0)
-    (fun hgood => oneStep_not_stepGood_plant_le prog hB hval hlt hgood)
-    (fun hgood => by
-      calc bernExpect U P.q (fun U' =>
-              bernExpect (cliqueEdges U \ cliqueEdges U') P.p (fun G_step =>
-              bernExpect (cliqueEdges U') P.p (fun G_in =>
-                ∑ X ∈ U'.powersetCard P.k, if RawBad (G_step ∪ G_in) X then (1 : ℝ) else 0)))
-          = P.q ^ P.k * bernExpect (cliqueEdges U) P.p (fun G =>
-              ∑ X ∈ U.powersetCard P.k, if RawBad G X then (1 : ℝ) else 0) :=
-            hcol fun G X => if RawBad G X then (1 : ℝ) else 0
-        _ = P.q ^ P.k * ((U.card.choose P.k : ℝ) *
-              bernExpect (cliqueEdges U) P.p (fun G => cUProb U P.k fun X => RawBad G X)) := by
-            rw [bernExpect_congr fun G _ => (sum_congr rfl fun _ _ => by split_ifs <;> rfl).trans
-                (cUProb_mul_choose_eq U P.k fun X => RawBad G X).symm,
-              bernExpect_mul_const]
-        _ ≤ P.q ^ P.k * ((U.card.choose P.k : ℝ) * (δ_layer / 6)) :=
-            mul_le_mul_of_nonneg_left
-              (mul_le_mul_of_nonneg_left (oneStep_rawBad_planted_le prog hB hval hlt hgood)
-                (Nat.cast_nonneg _))
-              (pow_nonneg hB.hq0 _)
-        _ = (δ_layer / 6) * (P.q ^ P.k * (U.card.choose P.k : ℝ)) := by ring)
-    (fun hgood _ _ hsg => oneStep_restrBad_planted_le prog hB hval hlt hgood hsg)
+    (oneStep_not_stepGood_plant_le prog hB hval hlt)
+    (fun hgood => (hcol fun G X => if RawBad G X then (1 : ℝ) else 0).trans_le <|
+      (mul_le_mul_of_nonneg_left (((bernExpect_congr fun G _ =>
+          (cUProb_mul_choose_eq U P.k (fun X => RawBad G X)).symm).trans
+        (bernExpect_mul_const ..)).trans_le (mul_le_mul_of_nonneg_left
+          (oneStep_rawBad_planted_le prog hB hval hlt hgood) (Nat.cast_nonneg _)))
+        (pow_nonneg hq0 _)).trans_eq ((mul_assoc ..).symm.trans (mul_comm _ _)))
+    (fun hgood _ _ => oneStep_restrBad_planted_le prog hB hval hlt hgood)
   linarith only [h]
 
 open scoped Classical in

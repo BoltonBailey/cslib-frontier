@@ -15,11 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Data.Nat.Choose.Bounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Erdős–Rényi random graphs, bitstring encodings, and planted-clique bounds
@@ -113,11 +108,7 @@ theorem clique_toBitString_iff {k : ℕ} (G : Finset (Edge n)) :
       ∃ X ∈ (univ : Finset (Fin n)).powersetCard k, cliqueEdges X ⊆ G := by
   simp only [clique, decide_eq_true_iff, Clique.Contains, toBitString_edgeEquiv,
     mem_powersetCard, subset_univ, true_and]
-  constructor
-  · rintro ⟨X, hX, h⟩
-    exact ⟨X, hX, fun e he => h e (mem_cliqueEdges.mp he)⟩
-  · rintro ⟨X, hX, h⟩
-    exact ⟨X, hX, fun e he => h (mem_cliqueEdges.mpr he)⟩
+  exact exists_congr fun _ => and_congr_right fun _ => by simp only [subset_iff, mem_cliqueEdges]
 
 /-- At the critical threshold `p = n ^ (-cliqueAlpha k)`, the probability that `G(n, p)` contains
 a `k`-clique is at most `1 / k!`. -/
@@ -126,35 +117,21 @@ theorem fullBernProb_clique_le {k : ℕ} (hk : 2 ≤ k) (hn : 1 ≤ n) :
       (fun G => clique n k (toBitString G) = true) ≤ 1 / (k.factorial : ℝ) := by
   set p : ℝ := (n : ℝ) ^ (-cliqueAlpha k)
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
   have hp0 : 0 ≤ p := Real.rpow_nonneg hn_pos.le _
-  have hp1 : p ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos hn_one
+  have hp1 : p ≤ 1 := Real.rpow_le_one_of_one_le_of_nonpos (by exact_mod_cast hn)
     (neg_nonpos.mpr (cliqueAlpha_pos hk).le)
-  have h1 : bernProb (univ : Finset (Edge n)) p (fun G => clique n k (toBitString G) = true) ≤
-      ∑ X ∈ (univ : Finset (Fin n)).powersetCard k,
-        bernProb (univ : Finset (Edge n)) p (fun G => cliqueEdges X ⊆ G) := by
-    calc bernProb (univ : Finset (Edge n)) p (fun G => clique n k (toBitString G) = true)
-        ≤ bernProb (univ : Finset (Edge n)) p
-            (fun G => ∃ X ∈ (univ : Finset (Fin n)).powersetCard k, cliqueEdges X ⊆ G) :=
-          bernProb_mono hp0 hp1 fun G _ hG => (clique_toBitString_iff G).mp hG
-      _ ≤ _ := bernProb_exists_le _ univ hp0 hp1 _
-  refine h1.trans ?_
+  refine ((bernProb_mono hp0 hp1 fun G _ hG => (clique_toBitString_iff G).mp hG).trans
+    (bernProb_exists_le _ univ hp0 hp1 _)).trans ?_
   have hterm : ∀ X ∈ (univ : Finset (Fin n)).powersetCard k,
       bernProb (univ : Finset (Edge n)) p (fun G => cliqueEdges X ⊆ G) = ((n : ℝ) ^ k)⁻¹ := by
     intro X hX
-    have hcard : X.card = k := (mem_powersetCard.mp hX).2
-    rw [bernProb_subset (subset_univ _), card_cliqueEdges, hcard]
+    rw [bernProb_subset (subset_univ _), card_cliqueEdges, (mem_powersetCard.mp hX).2]
     simp only [p]
-    rw [← Real.rpow_natCast ((n : ℝ) ^ (-cliqueAlpha k)), ← Real.rpow_mul hn_pos.le,
-      neg_mul, cliqueAlpha_mul_choose_two k hk, Real.rpow_neg hn_pos.le, Real.rpow_natCast]
-  rw [sum_congr rfl hterm, sum_const, card_powersetCard, card_univ, Fintype.card_fin,
-    nsmul_eq_mul]
-  calc (n.choose k : ℝ) * ((n : ℝ) ^ k)⁻¹
-      ≤ ((n : ℝ) ^ k / (k.factorial : ℝ)) * ((n : ℝ) ^ k)⁻¹ :=
-        mul_le_mul_of_nonneg_right (Nat.choose_le_pow_div (α := ℝ) k n) (by positivity)
-    _ = 1 / (k.factorial : ℝ) := by
-        have hnk : (n : ℝ) ^ k ≠ 0 := by positivity
-        field_simp [hnk]
+    rw [← Real.rpow_natCast, ← Real.rpow_mul hn_pos.le, neg_mul, cliqueAlpha_mul_choose_two k hk,
+      Real.rpow_neg hn_pos.le, Real.rpow_natCast]
+  rw [sum_congr rfl hterm, sum_const, card_powersetCard, card_univ, Fintype.card_fin, nsmul_eq_mul]
+  exact (mul_le_mul_of_nonneg_right (Nat.choose_le_pow_div (α := ℝ) k n) (by positivity)).trans_eq
+    (by field_simp [show (n : ℝ) ^ k ≠ 0 by positivity])
 
 /-! ### Planted-clique containment bounds -/
 
@@ -172,64 +149,40 @@ theorem bernExpect_sliceProb_subset_plant_le
   have hpt : ∀ G : Finset (Edge n),
       sliceProb U k (fun X => F ⊆ G ∪ cliqueEdges X ∧ cond (F ∩ cliqueEdges X)) ≤
         ∑ B ∈ F.powerset.filter (fun B => (verts B).card ≤ k ∧ cond B),
-          (if F \ B ⊆ G then (1 : ℝ) else 0) *
-            sliceProb U k (fun X => verts B ⊆ X) := by
+          (if F \ B ⊆ G then (1 : ℝ) else 0) * sliceProb U k (fun X => verts B ⊆ X) := by
     intro G
-    unfold sliceProb
-    have hmul : ∀ B, (if F \ B ⊆ G then (1 : ℝ) else 0) *
-        ((((U.powersetCard k).filter (verts B ⊆ ·)).card : ℝ) / (U.card.choose k : ℝ)) =
-        (if F \ B ⊆ G then (((U.powersetCard k).filter (verts B ⊆ ·)).card : ℝ) else 0) /
-          (U.card.choose k : ℝ) := by
-      intro B; split_ifs <;> ring
-    simp_rw [hmul, div_eq_mul_inv]
-    rw [← Finset.sum_mul]
+    simp only [sliceProb, div_eq_mul_inv, ← mul_assoc, ← sum_mul]
     gcongr
     have hcov : (U.powersetCard k).filter
         (fun X => F ⊆ G ∪ cliqueEdges X ∧ cond (F ∩ cliqueEdges X)) ⊆
         (F.powerset.filter (fun B => (verts B).card ≤ k ∧ cond B)).biUnion fun B =>
-          if F \ B ⊆ G then (U.powersetCard k).filter (verts B ⊆ ·) else ∅ := by
-      intro X hX
-      simp only [mem_filter, mem_powersetCard] at hX
-      set B := F ∩ cliqueEdges X
-      refine mem_biUnion.mpr ⟨B, ?_, ?_⟩
-      · simp only [mem_filter, mem_powerset]
-        have hBX : verts B ⊆ X := subset_cliqueEdges_iff.mp inter_subset_right
-        exact ⟨inter_subset_left, (card_le_card hBX).trans_eq hX.1.2, hX.2.2⟩
-      · have hFB : F \ B ⊆ G := by
-          intro e he
-          simp only [mem_sdiff, B, mem_inter] at he
-          rcases mem_union.mp (hX.2.1 he.1) with hG | hCX
-          · exact hG
-          · exact absurd ⟨he.1, hCX⟩ he.2
-        simp only [hFB, ↓reduceIte, mem_filter, mem_powersetCard]
-        exact ⟨hX.1, subset_cliqueEdges_iff.mp inter_subset_right⟩
-    have hcard := (card_le_card hcov).trans card_biUnion_le
-    refine (Nat.cast_le.mpr hcard).trans_eq ?_
-    rw [Nat.cast_sum]
-    exact sum_congr rfl fun B _ => by split_ifs <;> simp
-  calc bernExpect (cliqueEdges V) p (fun G =>
-        sliceProb U k fun X => F ⊆ G ∪ cliqueEdges X ∧ cond (F ∩ cliqueEdges X))
-      ≤ bernExpect (cliqueEdges V) p (fun G =>
-          ∑ B ∈ F.powerset.filter (fun B => (verts B).card ≤ k ∧ cond B),
-            (if F \ B ⊆ G then (1 : ℝ) else 0) *
-              sliceProb U k (fun X => verts B ⊆ X)) :=
-        bernExpect_le_bernExpect hp0.le hp1 fun G _ => hpt G
-    _ = ∑ B ∈ F.powerset.filter (fun B => (verts B).card ≤ k ∧ cond B),
-          sliceProb U k (fun X => verts B ⊆ X) * p ^ (F \ B).card := by
-        rw [bernExpect_sum]
-        refine sum_congr rfl fun B _ => ?_
-        have hcongr : bernExpect (cliqueEdges V) p (fun G =>
-            (if F \ B ⊆ G then (1 : ℝ) else 0) * sliceProb U k (fun X => verts B ⊆ X)) =
-            sliceProb U k (fun X => verts B ⊆ X) *
-              bernProb (cliqueEdges V) p (fun G => F \ B ⊆ G) := by
-          rw [bernProb, ← bernExpect_mul_const]
-          exact bernExpect_congr fun R _ => by by_cases h : F \ B ⊆ R <;> simp [h]
-        rw [hcongr, bernProb_subset (sdiff_subset.trans hFV)]
-    _ ≤ _ := by
-        refine sum_le_sum fun B hB => ?_
-        have hBk : (verts B).card ≤ k := (mem_filter.mp hB).2.1
-        refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hp0.le _)
-        simpa [hBk] using sliceProb_subset_le U (verts B) hk
+          if F \ B ⊆ G then (U.powersetCard k).filter (verts B ⊆ ·) else ∅ := fun X hX => by
+      obtain ⟨hXU, hFX, hcond⟩ := mem_filter.mp hX
+      have hBX : verts (F ∩ cliqueEdges X) ⊆ X := subset_cliqueEdges_iff.mp inter_subset_right
+      have hFB : F \ (F ∩ cliqueEdges X) ⊆ G := fun e he =>
+        (mem_union.mp (hFX (mem_sdiff.mp he).1)).resolve_right fun hCX =>
+          (mem_sdiff.mp he).2 (mem_inter.mpr ⟨(mem_sdiff.mp he).1, hCX⟩)
+      exact mem_biUnion.mpr ⟨F ∩ cliqueEdges X,
+        mem_filter.mpr ⟨mem_powerset.mpr inter_subset_left,
+          (card_le_card hBX).trans_eq (mem_powersetCard.mp hXU).2, hcond⟩,
+        by
+          simp only [hFB, ↓reduceIte]
+          exact mem_filter.mpr ⟨hXU, hBX⟩⟩
+    exact (Nat.cast_le.mpr ((card_le_card hcov).trans card_biUnion_le)).trans_eq (by
+      rw [Nat.cast_sum]
+      exact sum_congr rfl fun _ _ => by split_ifs <;> simp)
+  refine (bernExpect_le_bernExpect hp0.le hp1 fun G _ => hpt G).trans ?_
+  rw [bernExpect_sum]
+  refine sum_le_sum fun B hB => ?_
+  have hcongr : bernExpect (cliqueEdges V) p (fun G =>
+      (if F \ B ⊆ G then (1 : ℝ) else 0) * sliceProb U k (fun X => verts B ⊆ X)) =
+      sliceProb U k (fun X => verts B ⊆ X) * p ^ (F \ B).card := by
+    rw [← bernProb_subset (sdiff_subset.trans hFV), bernProb, ← bernExpect_mul_const]
+    exact bernExpect_congr fun G _ => by by_cases h : F \ B ⊆ G <;> simp [h]
+  rw [hcongr]
+  exact mul_le_mul_of_nonneg_right
+    (by simpa [(mem_filter.mp hB).2.1] using sliceProb_subset_le U (verts B) hk)
+    (pow_nonneg hp0.le _)
 
 /-- Termwise potential bound used inside `prob_subset_plant_le_of_potential`. -/
 private theorem planted_term_le_of_potential {k : ℕ} {β Φ₀ : ℝ} {U : Finset (Fin n)}
@@ -244,25 +197,20 @@ private theorem planted_term_le_of_potential {k : ℕ} {β Φ₀ : ℝ} {U : Fin
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
   have hn_one : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
   have hU_pos : (0 : ℝ) < (U.card : ℝ) := lt_of_lt_of_le (by positivity) hU
+  have hk_pos : (0 : ℝ) < k := by exact_mod_cast (by omega : 0 < k)
   set v : ℕ := (verts B).card
   set p : ℝ := (n : ℝ) ^ (-cliqueAlpha k)
-  have hk_pos : (0 : ℝ) < k := by exact_mod_cast (by omega : 0 < k)
-  have hrat : (k : ℝ) / (U.card : ℝ) ≤ (2 * (k : ℝ)) * (n : ℝ) ^ (-(1 - β)) := by real_log [hU]
   have hpow1 : ((k : ℝ) / (U.card : ℝ)) ^ v ≤
       (2 * (k : ℝ)) ^ v * (n : ℝ) ^ (-(v : ℝ) + β * (v : ℝ)) := by
+    have hrat : (k : ℝ) / (U.card : ℝ) ≤ (2 * (k : ℝ)) * (n : ℝ) ^ (-(1 - β)) := by real_log [hU]
     real_log [hrat, Nat.cast_nonneg (α := ℝ) v]
-  have h2k : (2 * (k : ℝ)) ^ v ≤ (2 * (k : ℝ)) ^ k := by
-    refine pow_le_pow_right₀ ?_ hBk
-    cast_linarith [hk]
+  have h2k : (2 * (k : ℝ)) ^ v ≤ (2 * (k : ℝ)) ^ k := pow_le_pow_right₀ (by cast_linarith) hBk
   have hexp : -(v : ℝ) + β * (v : ℝ) + cliqueAlpha k * (B.card : ℝ) ≤ β * (k : ℝ) - Φ₀ := by
-    have hvr : (v : ℝ) ≤ (k : ℝ) := by exact_mod_cast hBk
     rw [potential] at hΦ
-    have : β * (v : ℝ) ≤ β * (k : ℝ) := mul_le_mul_of_nonneg_left hvr hβ
-    linarith
-  have hpF : p ^ (F \ B).card = (n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) * p ^ F.card := by
+    linarith [mul_le_mul_of_nonneg_left (Nat.cast_le (α := ℝ).mpr hBk) hβ]
+  rw [show p ^ (F \ B).card = (n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) * p ^ F.card by
     rw [← card_sdiff_add_card_eq_card hBF]
-    real_log [p]
-  rw [hpF]
+    real_log [p]]
   real_log [hpow1, h2k]
 
 /-- Concise planted containment bound when every matching `B` satisfies `Φ₀ ≤ potential k B`. -/
@@ -277,28 +225,21 @@ theorem prob_subset_plant_le_of_potential {V U : Finset (Fin n)} {k : ℕ} {β �
       (2 : ℝ) ^ F.card * (2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β * (k : ℝ) - Φ₀) *
         ((n : ℝ) ^ (-cliqueAlpha k)) ^ F.card := by
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hn_one : (1 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have hp0 : 0 < (n : ℝ) ^ (-cliqueAlpha k) := Real.rpow_pos_of_pos hn_pos _
-  have hp1 : (n : ℝ) ^ (-cliqueAlpha k) ≤ 1 :=
-    Real.rpow_le_one_of_one_le_of_nonpos hn_one (neg_nonpos.mpr (cliqueAlpha_pos hk).le)
-  refine (bernExpect_sliceProb_subset_plant_le hp0 hp1 hkU hFV cond).trans ?_
-  calc ∑ B ∈ F.powerset.filter (fun B => (verts B).card ≤ k ∧ cond B),
-        ((k : ℝ) / (U.card : ℝ)) ^ (verts B).card *
-          ((n : ℝ) ^ (-cliqueAlpha k)) ^ (F \ B).card
-      ≤ ∑ _B ∈ F.powerset.filter (fun B => (verts B).card ≤ k ∧ cond B),
-          ((2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β * (k : ℝ) - Φ₀) *
-            ((n : ℝ) ^ (-cliqueAlpha k)) ^ F.card) := by
-          refine sum_le_sum fun B hB => ?_
+  refine (bernExpect_sliceProb_subset_plant_le (Real.rpow_pos_of_pos hn_pos _)
+    (Real.rpow_le_one_of_one_le_of_nonpos (by exact_mod_cast hn)
+      (neg_nonpos.mpr (cliqueAlpha_pos hk).le)) hkU hFV cond).trans ?_
+  calc _ ≤ ((F.powerset.filter fun B => (verts B).card ≤ k ∧ cond B).card : ℝ) *
+        ((2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β * (k : ℝ) - Φ₀) *
+          ((n : ℝ) ^ (-cliqueAlpha k)) ^ F.card) := by
+        rw [← nsmul_eq_mul]
+        exact sum_le_card_nsmul _ _ _ fun B hB => by
           simp only [mem_filter, mem_powerset] at hB
           exact planted_term_le_of_potential hn hk hβ hU hB.1 hB.2.1
             (hcond B hB.1 hB.2.1 hB.2.2)
     _ ≤ (2 : ℝ) ^ F.card * ((2 * (k : ℝ)) ^ k * (n : ℝ) ^ (β * (k : ℝ) - Φ₀) *
           ((n : ℝ) ^ (-cliqueAlpha k)) ^ F.card) := by
-          rw [sum_const, nsmul_eq_mul]
-          refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-          have : (F.powerset.filter (fun B => (verts B).card ≤ k ∧ cond B)).card ≤ 2 ^ F.card :=
-            (card_filter_le _ _).trans_eq (card_powerset F)
-          exact_mod_cast this
+        gcongr
+        exact_mod_cast (card_filter_le _ _).trans_eq (card_powerset F)
     _ = _ := by ring
 
 end Cslib.Circuits.Boolean.RossmanClique

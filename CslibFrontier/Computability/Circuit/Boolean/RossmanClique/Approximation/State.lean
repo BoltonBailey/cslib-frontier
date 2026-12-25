@@ -78,9 +78,9 @@ variable {n : ℕ}
   s * r + s * ((s + 1) * r + r)
 
 /-- `rRaw s r` is monotone in the input width `r`. -/
-theorem rRaw_mono {s r₁ r₂ : ℕ} (h : r₁ ≤ r₂) : rRaw s r₁ ≤ rRaw s r₂ := by
-  unfold rRaw
-  gcongr
+theorem rRaw_mono {s r₁ r₂ : ℕ} (h : r₁ ≤ r₂) : rRaw s r₁ ≤ rRaw s r₂ :=
+  Nat.add_le_add (Nat.mul_le_mul_left s h)
+    (Nat.mul_le_mul_left s (Nat.add_le_add (Nat.mul_le_mul_left (s + 1) h) h))
 
 /-- Width schedule across depth layers `ℓ = 0, 1, ..., d`. -/
 @[expose] def widthAt (s : ℕ) : ℕ → ℕ
@@ -91,17 +91,14 @@ theorem rRaw_mono {s r₁ r₂ : ℕ} (h : r₁ ≤ r₂) : rRaw s r₁ ≤ rRaw
 private theorem r_le_rRaw {s r : ℕ} (hs : 1 ≤ s) : r ≤ rRaw s r :=
   (Nat.le_mul_of_pos_left r hs).trans (Nat.le_add_right _ _)
 
-theorem widthAt_pos {s : ℕ} (hs : 1 ≤ s) (ℓ : ℕ) : 1 ≤ widthAt s ℓ := by
-  induction ℓ with
-  | zero => exact le_rfl
-  | succ ℓ ih => exact Nat.mul_pos (Nat.succ_pos s) (Nat.mul_pos hs (ih.trans (r_le_rRaw hs)))
+theorem widthAt_pos {s : ℕ} (hs : 1 ≤ s) : ∀ ℓ : ℕ, 1 ≤ widthAt s ℓ
+  | 0 => le_rfl
+  | ℓ + 1 => Nat.mul_pos (Nat.succ_pos s) (Nat.mul_pos hs ((widthAt_pos hs ℓ).trans (r_le_rRaw hs)))
 
 theorem widthAt_mono {s : ℕ} (hs : 1 ≤ s) {a b : ℕ} (h : a ≤ b) :
-    widthAt s a ≤ widthAt s b := by
-  induction h with
-  | refl => exact le_rfl
-  | step _ ih =>
-    exact ih.trans (((r_le_rRaw hs).trans (Nat.le_mul_of_pos_left _ hs)).trans
+    widthAt s a ≤ widthAt s b :=
+  h.rec le_rfl fun _ ih =>
+    ih.trans (((r_le_rRaw hs).trans (Nat.le_mul_of_pos_left _ hs)).trans
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos s)))
 
 /-- Maximum `rPos` across all layers `0 .. d`. -/
@@ -249,13 +246,11 @@ noncomputable def baseApproxState : ApproxState n g where
 theorem baseApproxState_wireApprox_gate_not (k : Fin g) (hop : (prog.lines k).op = .not) :
     (baseApproxState prog).wireApprox (.gate k) =
       ((baseApproxState prog).wireApprox ((prog.lines k).wires ⟨0, by simp [hop]⟩)).not := by
-  dsimp only [baseApproxState]
-  exact extendNot_gate_not prog _ _ k hop
+  simpa only [baseApproxState] using extendNot_gate_not prog _ _ k hop
 
 theorem baseApproxState_wireApprox_gate_ne_not (k : Fin g) (hop : (prog.lines k).op ≠ .not) :
     (baseApproxState prog).wireApprox (.gate k) = SignedPairDNF.const false := by
-  dsimp only [baseApproxState]
-  exact extendNot_gate_ne_not prog _ _ k hop
+  simpa only [baseApproxState] using extendNot_gate_ne_not prog _ _ k hop
 
 /-- Normalized child list for an `.and` or `.or` gate (negating children for `.or`). -/
 @[expose] def gateChildren (prev : Wire (edgeCount n) g → SignedPairDNF n) (k : Fin g) :
@@ -271,11 +266,10 @@ private theorem mem_gateChildren_exists (prev : Wire (edgeCount n) g → SignedP
       S = prev ((prog.lines k).wires a) ∨ S = (prev ((prog.lines k).wires a)).not := by
   unfold gateChildren at hS
   generalize prog.lines k = l at hS ⊢
-  rcases l with ⟨op, wires⟩
-  cases op with
-  | not => cases hS
-  | and _ => exact (List.mem_ofFn.mp hS).imp fun _ h => Or.inl h.symm
-  | or _ => exact (List.mem_ofFn.mp hS).imp fun _ h => Or.inr h.symm
+  rcases l with ⟨_ | _ | _, _⟩
+  · cases hS
+  · exact (List.mem_ofFn.mp hS).imp fun _ h => Or.inl h.symm
+  · exact (List.mem_ofFn.mp hS).imp fun _ h => Or.inr h.symm
 
 /-- Unshrunk raw `SignedPairDNF` for a non-`.not` gate `k` at layer `ℓ → ℓ + 1`. -/
 @[expose] noncomputable def rawGateAt (P : ApproxParams) (U : Finset (Fin n)) (st : ApproxState n g)
@@ -305,11 +299,8 @@ theorem rawGateAt_of_eq_succ_and (P : ApproxParams) (U : Finset (Fin n)) (st : A
     rawGateAt prog P U st k =
       ⟨false, approxAndRaw (cliqueEdges U) P.p P.τ P.s (widthAt P.s st.level) P.thresh
         (List.ofFn fun a => st.wireApprox ((prog.lines k).wires a))⟩ := by
-  simp only [rawGateAt, gateChildren, hk, Nat.not_succ_le_self, ↓reduceIte]
-  generalize prog.lines k = l at hop ⊢
-  rcases l with ⟨_, _⟩
-  cases hop
-  rfl
+  rcases h : prog.lines k with ⟨_ | _ | _, _⟩ <;>
+    simp_all [rawGateAt, gateChildren]
 
 theorem rawGateAt_of_eq_succ_or (P : ApproxParams) (U : Finset (Fin n)) (st : ApproxState n g)
     (k : Fin g) {m : ℕ} (hk : prog.depthsWith Unbounded.andOrCost k = st.level + 1)
@@ -317,11 +308,8 @@ theorem rawGateAt_of_eq_succ_or (P : ApproxParams) (U : Finset (Fin n)) (st : Ap
     rawGateAt prog P U st k =
       ⟨true, approxAndRaw (cliqueEdges U) P.p P.τ P.s (widthAt P.s st.level) P.thresh
         (List.ofFn fun a => (st.wireApprox ((prog.lines k).wires a)).not)⟩ := by
-  simp only [rawGateAt, gateChildren, hk, Nat.not_succ_le_self, ↓reduceIte]
-  generalize prog.lines k = l at hop ⊢
-  rcases l with ⟨_, _⟩
-  cases hop
-  rfl
+  rcases h : prog.lines k with ⟨_ | _ | _, _⟩ <;>
+    simp_all [rawGateAt, gateChildren]
 
 @[simp] theorem rawGateAt_of_eq_succ_not (P : ApproxParams) (U : Finset (Fin n))
     (st : ApproxState n g) (k : Fin g)
@@ -392,8 +380,8 @@ theorem stepApproxState_wireApprox_gate_not (P : ApproxParams) (U U' : Finset (F
     (stepApproxState prog P U U' G_ext G_step st).wireApprox (.gate k) =
       ((stepApproxState prog P U U' G_ext G_step st).wireApprox
         ((prog.lines k).wires ⟨0, by simp [hop]⟩)).not := by
-  dsimp only [stepApproxState]
-  exact extendNot_gate_not prog _ _ k hop
+  open scoped Classical in
+  simpa only [stepApproxState] using extendNot_gate_not prog _ _ k hop
 
 theorem stepApproxState_wireApprox_gate_ne_not (P : ApproxParams) (U U' : Finset (Fin n))
     (G_ext G_step : Finset (Edge n)) (st : ApproxState n g) (k : Fin g)
@@ -402,8 +390,8 @@ theorem stepApproxState_wireApprox_gate_ne_not (P : ApproxParams) (U U' : Finset
       if prog.depthsWith Unbounded.andOrCost k ≤ st.level + 1 then
         restrictRawSigned U' G_step P.s (rawGateAt prog P U st k)
       else SignedPairDNF.const false := by
-  dsimp only [stepApproxState]
-  exact extendNot_gate_ne_not prog _ _ k hop
+  open scoped Classical in
+  simpa only [stepApproxState] using extendNot_gate_ne_not prog _ _ k hop
 
 /-! ### Section 3: Structural and semantic invariants (`StateValid`, `AllAgree`, `AllSmall`) -/
 
@@ -504,10 +492,9 @@ private theorem not_gate_depth_eq (k : Fin g) (hop : (prog.lines k).op = .not) :
 private theorem gate_child_depth_le {k : Fin g} {ℓ : ℕ}
     (heq : prog.depthsWith Unbounded.andOrCost k = ℓ + 1)
     (hne : (prog.lines k).op ≠ .not) (a : Fin (Unbounded.signature.Arity (prog.lines k).op)) :
-    prog.wireDepthsWith Unbounded.andOrCost ((prog.lines k).wires a) ≤ ℓ := by
-  have hc := prog.wireDepthsWith_lines_add_le Unbounded.andOrCost k a
-  rw [Unbounded.andOrCost_eq_one_of_ne_not hne] at hc
-  omega
+    prog.wireDepthsWith Unbounded.andOrCost ((prog.lines k).wires a) ≤ ℓ :=
+  let h := prog.wireDepthsWith_lines_add_le Unbounded.andOrCost k a
+  Nat.le_of_add_le_add_right ((Unbounded.andOrCost_eq_one_of_ne_not hne ▸ h).trans_eq heq)
 
 @[elab_as_elim]
 private theorem wire_induction_depth {ℓ : ℕ} {Q : Wire (edgeCount n) g → Prop}
@@ -520,11 +507,10 @@ private theorem wire_induction_depth {ℓ : ℕ} {Q : Wire (edgeCount n) g → P
       prog.depthsWith Unbounded.andOrCost k ≤ ℓ → Q (.gate k))
     {w : Wire (edgeCount n) g} (hw : prog.wireDepthsWith Unbounded.andOrCost w ≤ ℓ) : Q w := by
   refine prog.wire_induction (P := fun w => prog.wireDepthsWith Unbounded.andOrCost w ≤ ℓ → Q w)
-    (fun i _ => hin i) (fun k ih hkd => ?_) w hw
-  by_cases hop : (prog.lines k).op = .not
-  · exact hnot k hop hkd (ih ⟨0, by simp [hop]⟩ ((not_gate_depth_eq prog k hop).symm.le.trans hkd))
-  · exact hgate k hop
-      (Unbounded.andOrCost_eq_one_of_ne_not hop ▸ prog.cost_le_depthsWith Unbounded.andOrCost k) hkd
+    (fun i _ => hin i) (fun k ih hkd => if hop : (prog.lines k).op = .not then
+      hnot k hop hkd (ih ⟨0, by simp [hop]⟩ ((not_gate_depth_eq prog k hop).symm.le.trans hkd))
+    else hgate k hop (Unbounded.andOrCost_eq_one_of_ne_not hop ▸
+      prog.cost_le_depthsWith Unbounded.andOrCost k) hkd) w hw
 
 /-- Lift a negation-invariant property of wires at depth `≤ ℓ` to every child in `gateChildren`. -/
 private theorem gateChildren_forall {prev : Wire (edgeCount n) g → SignedPairDNF n} {ℓ : ℕ}
@@ -532,10 +518,10 @@ private theorem gateChildren_forall {prev : Wire (edgeCount n) g → SignedPairD
     (hQ_prev : ∀ w, prog.wireDepthsWith Unbounded.andOrCost w ≤ ℓ → Q (prev w))
     {k : Fin g} (heq : prog.depthsWith Unbounded.andOrCost k = ℓ + 1)
     (hne : (prog.lines k).op ≠ .not) :
-    ∀ S ∈ gateChildren prog prev k, Q S := fun _ hS => by
-  obtain ⟨a, rfl | rfl⟩ := mem_gateChildren_exists prog prev k hS
-  · exact hQ_prev _ (gate_child_depth_le prog heq hne a)
-  · exact hQ_not (hQ_prev _ (gate_child_depth_le prog heq hne a))
+    ∀ S ∈ gateChildren prog prev k, Q S := fun _ hS =>
+  (mem_gateChildren_exists prog prev k hS).elim fun a h =>
+    h.elim (fun h => h ▸ hQ_prev _ (gate_child_depth_le prog heq hne a))
+      fun h => h ▸ hQ_not (hQ_prev _ (gate_child_depth_le prog heq hne a))
 
 /-- Every child of a depth-`(ℓ + 1)` non-`.not` gate is well-formed on `cliqueEdges U`. -/
 theorem gateChildren_wellFormed {P : ApproxParams} {U : Finset (Fin n)} {G_ext : Finset (Edge n)}
@@ -564,16 +550,16 @@ theorem baseApproxState_valid {P : ApproxParams} (hP : ParamsStepOK n P) :
     (congrArg SignedPairDNF.body (baseApproxState_wireApprox_gate_not prog k hop)).trans rfl
   size_ge := fun _ => by simp [sizeThresh, baseApproxState]
   k_le_card := fun _ => by simpa using hP.hn
-  wellFormed := fun _ _ hw => by
+  wellFormed := fun _ w hw => by
     rw [baseApproxState_level] at hw ⊢
     exact wire_induction_depth prog
       (fun _ => edgeLit_wellFormed hP le_rfl (by simp))
-      (fun k hop _ ih => by rwa [baseApproxState_wireApprox_gate_not prog k hop])
+      (fun k hop _ ih => baseApproxState_wireApprox_gate_not prog k hop ▸ ih)
       (fun _ _ h1 h0 => by omega) hw
 
 /-- Base layer `0` satisfies `AllAgree` on every interior edge set `G_in` and planted set `E_X`. -/
 theorem baseApproxState_allAgree (G_in E_X : Finset (Edge n)) :
-    AllAgree prog ∅ G_in E_X (baseApproxState prog) := fun _ hw => by
+    AllAgree prog ∅ G_in E_X (baseApproxState prog) := fun w hw => by
   rw [baseApproxState_level] at hw
   exact wire_induction_depth prog
     (fun i => by
@@ -588,15 +574,14 @@ theorem baseApproxState_allAgree (G_in E_X : Finset (Edge n)) :
 /-- Base layer `0` satisfies `AllSmall` on every interior edge set `G_in` and planted set `E_X`. -/
 theorem baseApproxState_allSmall (k : ℕ) (G_in E_X : Finset (Edge n)) :
     AllSmall prog k G_in E_X (baseApproxState prog) where
-  childSmallOrLit := fun _ hw => by
+  childSmallOrLit := fun w hw => by
     rw [baseApproxState_level] at hw
     exact wire_induction_depth prog
       (fun i => Or.inr fun _ hA => ⟨⟨(edgeEquiv n).symm i, mem_singleton.mp hA⟩, rfl⟩)
-      (fun j hop _ ih => by rwa [baseApproxState_wireApprox_gate_not prog j hop])
+      (fun j hop _ ih => baseApproxState_wireApprox_gate_not prog j hop ▸ ih)
       (fun _ _ h1 h0 => by omega) hw
-  bodySmallOn := fun _ hw hge => by
-    rw [baseApproxState_level] at hw
-    omega
+  bodySmallOn := fun _ hw hge =>
+    absurd (hge.trans (baseApproxState_level prog ▸ hw)) (Nat.not_succ_le_zero 0)
 
 /-- Raw well-formedness of `rawGateAt` for every non-`.not` gate of depth `≤ st.level + 1`. -/
 theorem rawGateAt_wellFormed {P : ApproxParams} (hP : ParamsStepOK n P)
@@ -631,31 +616,32 @@ theorem stepApproxState_valid {P : ApproxParams} (hP : ParamsStepOK n P)
   refine ⟨Nat.succ_le_of_lt hlt,
     disjoint_union_left.mpr ⟨disjoint_of_subset_right (cliqueEdges_mono hU') hval.disjoint_ext,
       disjoint_of_subset_left hGstep disjoint_sdiff_self_left⟩,
-    fun i => by
+    fun _ => by
       rw [stepApproxState_wireApprox_input]
       split_ifs <;> exact PairDNF.hasNeg_eq_false_iff.mpr fun _ _ => rfl,
-    fun k hop => (congrArg SignedPairDNF.body
-      (stepApproxState_wireApprox_gate_not _ _ _ _ _ _ _ _ hop)).trans rfl,
+    fun k hop =>
+      (congrArg SignedPairDNF.body
+        (stepApproxState_wireApprox_gate_not prog P U U' G_ext G_step st k hop)).trans rfl,
     fun h => ((stepApproxState_allGood_eq_true_iff ..).mp h).2.size_ge,
     fun h => ((stepApproxState_allGood_eq_true_iff ..).mp h).2.k_le_card,
-    fun hgood' _ hw => ?_⟩
-  obtain ⟨hgood, hstep⟩ := (stepApproxState_allGood_eq_true_iff ..).mp hgood'
-  rw [stepApproxState_level] at hw ⊢
-  refine wire_induction_depth prog (fun i => by
-    rw [stepApproxState_wireApprox_input]
-    split_ifs with he
-    · exact edgeLit_wellFormed hP (widthAt_pos hP.hs (st.level + 1)) he
-    · exact PairDNF.wellFormed_empty _ hP.hγ0 _)
-    (fun k hop _ ih => by rwa [stepApproxState_wireApprox_gate_not (hop := hop)])
-    (fun k hop _ hkd => by
-      rw [stepApproxState_wireApprox_gate_ne_not (hop := hop)]
-      simp only [hkd, ↓reduceIte, restrictRawSigned]
-      obtain ⟨hd, hsp, hn⟩ := restrictRawPairDNF_wellFormed hP.hp0 hP.hγsh0.le hP.hs
-        (hP.hγ_sh_sm st.level hlt) (rawGateAt_wellFormed prog hP hval hlt hgood k hkd hop)
-        (hstep.shrinkGood k hkd hop)
-      exact ⟨hd, hsp.mono_gamma (hP.hγ_sh_out st.level hlt),
-        fun A hA => ⟨(hn A hA).1, (hn A hA).2.1.mono_gamma (hP.hγ_sh_out st.level hlt),
-          (hn A hA).2.2⟩⟩) hw
+    fun hgood' w hw =>
+      let ⟨hgood, hstep⟩ := (stepApproxState_allGood_eq_true_iff ..).mp hgood'
+      wire_induction_depth prog (fun _ => by
+          rw [stepApproxState_wireApprox_input]
+          split_ifs with he
+          · exact edgeLit_wellFormed hP (widthAt_pos hP.hs (st.level + 1)) he
+          · exact PairDNF.wellFormed_empty _ hP.hγ0 _)
+        (fun k hop _ ih => stepApproxState_wireApprox_gate_not prog P U U' G_ext G_step st k hop ▸
+          ih)
+        (fun k hop _ hkd => by
+          rw [stepApproxState_level] at hkd ⊢
+          simp only [stepApproxState_wireApprox_gate_ne_not (hop := hop), hkd, ↓reduceIte]
+          obtain ⟨hd, hsp, hn⟩ := restrictRawPairDNF_wellFormed hP.hp0 hP.hγsh0.le hP.hs
+            (hP.hγ_sh_sm st.level hlt) (rawGateAt_wellFormed prog hP hval hlt hgood k hkd hop)
+            (hstep.shrinkGood k hkd hop)
+          exact ⟨hd, hsp.mono_gamma (hP.hγ_sh_out st.level hlt),
+            fun A hA => ⟨(hn A hA).1, (hn A hA).2.1.mono_gamma (hP.hγ_sh_out st.level hlt),
+              (hn A hA).2.2⟩⟩) hw⟩
 
 /-! ### Section 4: Single-layer bad events and deterministic step reduction -/
 
@@ -738,19 +724,16 @@ private theorem exists_gate_of_mem_gateChildren_hasNeg
     (hS : S ∈ gateChildren prog st.wireApprox k) (hneg : S.body.hasNeg = true) :
     ∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
       (prog.lines j).op ≠ .not ∧
-      S.body = (st.wireApprox (.gate j)).body := by
-  obtain ⟨a, hSa⟩ := mem_gateChildren_exists prog st.wireApprox k hS
-  have hbody : S.body = (st.wireApprox ((prog.lines k).wires a)).body := by
-    rcases hSa with rfl | rfl <;> rfl
-  rw [hbody] at hneg ⊢
-  revert hneg
-  exact wire_induction_depth prog
-    (fun i hni => by simp [hval.input_hasNeg_false i] at hni)
-    (fun j hop _ ih hnj => by
-      rw [hval.not_body_eq j hop] at hnj ⊢
-      exact ih hnj)
-    (fun j hop _ hjd _ => ⟨j, hjd, hop, rfl⟩)
-    (gate_child_depth_le prog heq hne a)
+      S.body = (st.wireApprox (.gate j)).body :=
+  let ⟨a, hSa⟩ := mem_gateChildren_exists prog st.wireApprox k hS
+  have hbody : S.body = (st.wireApprox ((prog.lines k).wires a)).body :=
+    hSa.elim (fun h => h ▸ rfl) fun h => h ▸ rfl
+  hbody ▸ wire_induction_depth prog (Q := fun w => (st.wireApprox w).body.hasNeg = true →
+      ∃ j, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧ (prog.lines j).op ≠ .not ∧
+        (st.wireApprox w).body = (st.wireApprox (.gate j)).body)
+    (fun i hni => (Bool.false_ne_true ((hval.input_hasNeg_false i).symm.trans hni)).elim)
+    (fun j hop _ ih hnj => hval.not_body_eq j hop ▸ ih (hval.not_body_eq j hop ▸ hnj))
+    (fun j hop _ hjd _ => ⟨j, hjd, hop, rfl⟩) (gate_child_depth_le prog heq hne a) (hbody ▸ hneg)
 
 /-- Deterministic one-step preservation of `AllAgree` outside `RawBadEval` and `RestrBadEval`. -/
 theorem step_allAgree_of_not_bad {P : ApproxParams} (hP : ParamsStepOK n P)
@@ -762,57 +745,52 @@ theorem step_allAgree_of_not_bad {P : ApproxParams} (hP : ParamsStepOK n P)
     (hnRaw : ¬RawBadEval prog P U st (G_step ∪ G_in) E_X)
     (hnRestr : ¬RestrBadEval prog P U U' G_step st G_in E_X) :
     AllAgree prog (G_ext ∪ G_step) G_in E_X (stepApproxState prog P U U' G_ext G_step st) := by
-  have hdisj_step : Disjoint G_step (cliqueEdges U') :=
-    disjoint_of_subset_left hGstep disjoint_sdiff_self_left
-  have hdisj_ext : Disjoint (G_ext ∪ G_step) (cliqueEdges U') :=
-    disjoint_union_left.mpr
-      ⟨disjoint_of_subset_right (cliqueEdges_mono hU') hval.disjoint_ext, hdisj_step⟩
+  have hdisj_step := disjoint_of_subset_left hGstep disjoint_sdiff_self_left
+  have hdisj_ext := disjoint_union_left.mpr
+    ⟨disjoint_of_subset_right (cliqueEdges_mono hU') hval.disjoint_ext, hdisj_step⟩
   intro w hw
   rw [stepApproxState_level] at hw
-  refine wire_induction_depth prog (fun i => ?_)
+  refine wire_induction_depth prog (fun i => by
+      rw [stepApproxState_wireApprox_input, Program.trace_input, Bool.eq_iff_iff]
+      conv_rhs => rw [← (edgeEquiv n).apply_symm_apply i, toBitString_edgeEquiv]
+      split_ifs with he <;>
+        grind [SignedPairDNF.eval_edgeLit, SignedPairDNF.eval_const, Finset.disjoint_right,
+          Finset.subset_def])
     (fun k hop _ ih => by
       rw [stepApproxState_wireApprox_gate_not (hop := hop), SignedPairDNF.eval_not,
         prog.trace_gate, Unbounded.interpretation_of_op_eq_not hop, ih])
     (fun k hne _ hkd => ?_) hw
-  · rw [stepApproxState_wireApprox_input, Program.trace_input, Bool.eq_iff_iff]
-    conv_rhs => rw [← (edgeEquiv n).apply_symm_apply i, toBitString_edgeEquiv]
-    split_ifs with he <;>
-      grind [SignedPairDNF.eval_edgeLit, SignedPairDNF.eval_const, Finset.disjoint_right,
-        Finset.subset_def]
-  · rw [stepApproxState_wireApprox_gate_ne_not (hop := hne)]
-    simp only [hkd, ↓reduceIte]
-    rw [restrictRawSigned_eval_eq (union_subset hGin hEX) hdisj_step
+  simp only [stepApproxState_wireApprox_gate_ne_not (hop := hne), hkd, ↓reduceIte]
+  rw [restrictRawSigned_eval_eq (union_subset hGin hEX) hdisj_step
       (fun A' hA' hA'G ⟨B, hB, hBG⟩ => hnRestr ⟨k, hkd, hne, Or.inl ⟨A' ∪ B,
         mem_biUnion.mpr ⟨A', hA', mem_image.mpr ⟨B, hB, rfl⟩⟩, union_subset hA'G hBG⟩⟩)
       (fun hz htr => hnRestr ⟨k, hkd, hne, Or.inr (Or.inl ⟨hz, htr⟩)⟩)
       (fun hz htr => hnRestr ⟨k, hkd, hne, Or.inr (Or.inr ⟨hz, htr⟩)⟩),
-      ← union_assoc G_step G_in E_X, union_assoc G_ext G_step G_in]
-    by_cases hle : prog.depthsWith Unbounded.andOrCost k ≤ st.level
-    · rw [rawGateAt_of_le prog P U st k hle]
-      exact hagree (.gate k) hle
-    · have heq : prog.depthsWith Unbounded.andOrCost k = st.level + 1 := by omega
-      have hev := approxAndRaw_eval_iff hP.hp0 hP.hp1 hP.hγ0 hP.hτ0 hP.hτ1
-        (widthAt_pos hP.hs st.level) (P.thresh_antitone hP.hL1)
-        (fun t _ => P.thresh_one_le hP.hL1 t) (P.thresh_nonneg hP.hL1)
-        (gateChildren_wellFormed prog hval hgood heq hne)
-        (fun S hS _ hneg htr =>
-          (exists_gate_of_mem_gateChildren_hasNeg prog hval heq hne hS hneg).elim fun j
-            ⟨hjd, hjne, hbe⟩ => hnRaw (Or.inl ⟨j, hjd, hjne, hbe ▸ hneg, hbe ▸ htr⟩))
-        (fun hne' htr => hnRaw (Or.inr ⟨k, heq, hne, Or.inl ⟨hne', htr⟩⟩))
-        (fun htr => hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inl htr)⟩))
-        (fun x hx b hb => not_not.mp fun hnb =>
-          hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inr ⟨x, hx, b, hb, hnb⟩)⟩))
-      have hch_agree := fun a => hagree _ (gate_child_depth_le prog heq hne a)
-      rw [prog.trace_gate]
-      simp only [rawGateAt, gateChildren, heq, Nat.not_succ_le_self, ↓reduceIte] at hev ⊢
-      generalize prog.lines k = l at hne hev hch_agree ⊢
-      rcases l with ⟨op, wires⟩
-      cases op with
-      | not => exact absurd rfl hne
-      | and _ | or _ =>
-        simp only [union_assoc] at hev hch_agree
-        rw [SignedPairDNF.eval, Bool.eq_iff_iff]
-        simp [hev, hch_agree, SignedPairDNF.eval_not]
+    ← union_assoc G_step G_in E_X, union_assoc G_ext G_step G_in]
+  by_cases hle : prog.depthsWith Unbounded.andOrCost k ≤ st.level
+  · exact (rawGateAt_of_le prog P U st k hle) ▸ hagree (.gate k) hle
+  · have heq : prog.depthsWith Unbounded.andOrCost k = st.level + 1 := by omega
+    have hev := approxAndRaw_eval_iff hP.hp0 hP.hp1 hP.hγ0 hP.hτ0 hP.hτ1
+      (widthAt_pos hP.hs st.level) (P.thresh_antitone hP.hL1)
+      (fun t _ => P.thresh_one_le hP.hL1 t) (P.thresh_nonneg hP.hL1)
+      (gateChildren_wellFormed prog hval hgood heq hne)
+      (fun S hS _ hneg htr =>
+        (exists_gate_of_mem_gateChildren_hasNeg prog hval heq hne hS hneg).elim fun j
+          ⟨hjd, hjne, hbe⟩ => hnRaw (Or.inl ⟨j, hjd, hjne, hbe ▸ hneg, hbe ▸ htr⟩))
+      (fun hne' htr => hnRaw (Or.inr ⟨k, heq, hne, Or.inl ⟨hne', htr⟩⟩))
+      (fun htr => hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inl htr)⟩))
+      (fun x hx b hb => not_not.mp fun hnb =>
+        hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inr ⟨x, hx, b, hb, hnb⟩)⟩))
+    have hch_agree := fun a => hagree _ (gate_child_depth_le prog heq hne a)
+    rw [prog.trace_gate]
+    simp only [rawGateAt, gateChildren, heq, Nat.not_succ_le_self, ↓reduceIte] at hev ⊢
+    generalize prog.lines k = l at hne hev hch_agree ⊢
+    rcases l with ⟨_ | _ | _, wires⟩
+    · exact absurd rfl hne
+    all_goals
+      simp only [union_assoc] at hev hch_agree
+      rw [SignedPairDNF.eval, Bool.eq_iff_iff]
+      simp [hev, hch_agree, SignedPairDNF.eval_not]
 
 /-- Deterministic one-step preservation of `AllSmall` outside `RawBadEval`, `RawBadSmall`, and
 `RestrBadSmall`. -/
@@ -825,54 +803,52 @@ theorem step_allSmall_of_not_bad {P : ApproxParams} (hP : ParamsStepOK n P)
     (hnRawSm : ¬RawBadSmall prog P U st (G_step ∪ G_in) E_X)
     (hnRestrSm : ¬RestrBadSmall prog P U U' G_step st G_in E_X) :
     AllSmall prog P.k G_in E_X (stepApproxState prog P U U' G_ext G_step st) := by
-  let st' := stepApproxState prog P U U' G_ext G_step st
-  suffices hmain : ∀ w, prog.wireDepthsWith Unbounded.andOrCost w ≤ st.level + 1 →
-      ChildSmallOrLit P.k G_in E_X (st'.wireApprox w) ∧
-      (1 ≤ prog.wireDepthsWith Unbounded.andOrCost w → (st'.wireApprox w).body.SmallOn P.k G_in E_X)
-    from ⟨fun w hw => (hmain w hw).1, fun w hw => (hmain w hw).2⟩
-  intro w hw
-  refine wire_induction_depth prog (fun i => ⟨?_, fun h => by simp at h⟩)
-    (fun k hop _ ih => by
-      rw [show st'.wireApprox (.gate k) = _ from
-        stepApproxState_wireApprox_gate_not _ _ _ _ _ _ _ _ hop]
-      exact ⟨ih.1, fun hge => ih.2 (not_gate_depth_eq prog k hop ▸ hge)⟩)
-    (fun k hne hge1 hkd => ?_) hw
-  · rw [show st'.wireApprox (.input i) = _ from stepApproxState_wireApprox_input ..]
-    split_ifs with he
-    · exact Or.inr fun _ hA => ⟨⟨(edgeEquiv n).symm i, mem_singleton.mp hA⟩, rfl⟩
-    · exact Or.inl ⟨fun _ h => absurd h (notMem_empty _), fun _ h => absurd h (notMem_empty _)⟩
-  · suffices hsm : (st'.wireApprox (.gate k)).body.SmallOn P.k G_in E_X from
-      ⟨Or.inl hsm, fun _ => hsm⟩
-    rw [show st'.wireApprox (.gate k) = _ from
-      stepApproxState_wireApprox_gate_ne_not _ _ _ _ _ _ _ _ hne]
-    simp only [hkd, ↓reduceIte, restrictRawSigned]
-    have hRsm : (rawGateAt prog P U st k).body.SmallOn P.k (G_step ∪ G_in) E_X := by
-      by_cases hle : prog.depthsWith Unbounded.andOrCost k ≤ st.level
-      · rw [rawGateAt_of_le prog P U st k hle]
-        exact hsmall.bodySmallOn (.gate k) hle hge1
-      · have heq : prog.depthsWith Unbounded.andOrCost k = st.level + 1 := by omega
-        rw [rawGateAt_body_eq_approxAndRaw prog P U st heq hne]
-        exact approxAndRaw_smallOn hP.hk hP.hp0 hP.hp1 hP.hγ0 hP.hτ0 hP.hτ1
-          (widthAt_pos hP.hs st.level) (P.thresh_antitone hP.hL1)
-          (fun t _ => P.thresh_one_le hP.hL1 t) (P.thresh_nonneg hP.hL1)
-          (gateChildren_wellFormed prog hval hgood heq hne)
-          (gateChildren_forall prog id hsmall.childSmallOrLit heq hne)
-          (fun x hx b hb => not_not.mp fun hnb =>
-            hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inr ⟨x, hx, b, hb, hnb⟩)⟩))
-          (fun S hS _ hneg y hy hyG => lt_of_not_ge fun hge =>
-            (exists_gate_of_mem_gateChildren_hasNeg prog hval heq hne hS hneg).elim fun j
-              ⟨hjd, hjne, hbe⟩ =>
-                hnRawSm (Or.inl ⟨j, hjd, hjne, hbe ▸ hneg, y, hbe ▸ hy, hyG, hge⟩))
-          (fun hne' y hy hyG => lt_of_not_ge fun hge =>
-            hnRawSm (Or.inr ⟨k, heq, hne, Or.inl ⟨hne', y, hy, hyG, hge⟩⟩))
-          (fun y hy hyG => lt_of_not_ge fun hge =>
-            hnRawSm (Or.inr ⟨k, heq, hne, Or.inr ⟨y, hy, hyG, hge⟩⟩))
-    exact restrictRawPairDNF_smallOn hP.hk hEX hRsm
-      (fun y hy hyG => lt_of_not_ge fun hge => hnRestrSm ⟨k, hkd, hne, Or.inl ⟨y, hy, hyG, hge⟩⟩)
-      (fun hz y hy hyG => lt_of_not_ge fun hge =>
-        hnRestrSm ⟨k, hkd, hne, Or.inr (Or.inl ⟨hz, y, hy, hyG, hge⟩)⟩)
-      (fun hz y hy hyG => lt_of_not_ge fun hge =>
-        hnRestrSm ⟨k, hkd, hne, Or.inr (Or.inr ⟨hz, y, hy, hyG, hge⟩)⟩)
+  have hmain : ∀ w, prog.wireDepthsWith Unbounded.andOrCost w ≤ st.level + 1 →
+      ChildSmallOrLit P.k G_in E_X
+        ((stepApproxState prog P U U' G_ext G_step st).wireApprox w) ∧
+      (1 ≤ prog.wireDepthsWith Unbounded.andOrCost w →
+        ((stepApproxState prog P U U' G_ext G_step st).wireApprox w).body.SmallOn P.k G_in E_X) :=
+    fun w hw => wire_induction_depth prog
+      (fun i => ⟨by
+          rw [stepApproxState_wireApprox_input]
+          split_ifs
+          · exact Or.inr fun _ hA => ⟨⟨(edgeEquiv n).symm i, mem_singleton.mp hA⟩, rfl⟩
+          · exact Or.inl ⟨fun _ h => absurd h (notMem_empty _),
+              fun _ h => absurd h (notMem_empty _)⟩,
+        fun h => by simp at h⟩)
+      (fun k hop _ ih => stepApproxState_wireApprox_gate_not prog P U U' G_ext G_step st k hop ▸
+        ⟨ih.1, fun hge => ih.2 (not_gate_depth_eq prog k hop ▸ hge)⟩)
+      (fun k hne hge1 hkd =>
+        have hsm : ((stepApproxState prog P U U' G_ext G_step st).wireApprox (.gate k)).body.SmallOn
+            P.k G_in E_X := by
+          simp only [stepApproxState_wireApprox_gate_ne_not (hop := hne), hkd, ↓reduceIte]
+          refine restrictRawPairDNF_smallOn hP.hk hEX ?_
+            (fun y hy hG => lt_of_not_ge fun h => hnRestrSm ⟨k, hkd, hne, Or.inl ⟨y, hy, hG, h⟩⟩)
+            (fun hz y hy hG => lt_of_not_ge fun h =>
+              hnRestrSm ⟨k, hkd, hne, Or.inr (Or.inl ⟨hz, y, hy, hG, h⟩)⟩)
+            (fun hz y hy hG => lt_of_not_ge fun h =>
+              hnRestrSm ⟨k, hkd, hne, Or.inr (Or.inr ⟨hz, y, hy, hG, h⟩)⟩)
+          by_cases hle : prog.depthsWith Unbounded.andOrCost k ≤ st.level
+          · exact (rawGateAt_of_le prog P U st k hle) ▸ hsmall.bodySmallOn (.gate k) hle hge1
+          · have heq : prog.depthsWith Unbounded.andOrCost k = st.level + 1 := by omega
+            rw [rawGateAt_body_eq_approxAndRaw prog P U st heq hne]
+            exact approxAndRaw_smallOn hP.hk hP.hp0 hP.hp1 hP.hγ0 hP.hτ0 hP.hτ1
+              (widthAt_pos hP.hs st.level) (P.thresh_antitone hP.hL1)
+              (fun t _ => P.thresh_one_le hP.hL1 t) (P.thresh_nonneg hP.hL1)
+              (gateChildren_wellFormed prog hval hgood heq hne)
+              (gateChildren_forall prog id hsmall.childSmallOrLit heq hne)
+              (fun x hx b hb => not_not.mp fun hnb =>
+                hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inr ⟨x, hx, b, hb, hnb⟩)⟩))
+              (fun S hS _ hneg y hy hG => lt_of_not_ge fun h =>
+                (exists_gate_of_mem_gateChildren_hasNeg prog hval heq hne hS hneg).elim fun j
+                  ⟨hjd, hjne, hbe⟩ =>
+                    hnRawSm (Or.inl ⟨j, hjd, hjne, hbe ▸ hneg, y, hbe ▸ hy, hG, h⟩))
+              (fun hne' y hy hG => lt_of_not_ge fun h =>
+                hnRawSm (Or.inr ⟨k, heq, hne, Or.inl ⟨hne', y, hy, hG, h⟩⟩))
+              (fun y hy hG => lt_of_not_ge fun h =>
+                hnRawSm (Or.inr ⟨k, heq, hne, Or.inr ⟨y, hy, hG, h⟩⟩))
+        ⟨Or.inl hsm, fun _ => hsm⟩) hw
+  exact ⟨fun w hw => (hmain w hw).1, fun w hw => (hmain w hw).2⟩
 
 end StateInvariants
 

@@ -129,53 +129,42 @@ private theorem freeVars_liftFormula {L : FirstOrder.Language.{0, 0}} {v w : ℕ
     (φ : Cslib.Logic.FO.FiniteVariable.Formula L v) :
     (liftFormula hvw φ).freeVars = φ.freeVars.image (Fin.castLE hvw) := by
   induction φ with
-  | falsum => simp [liftFormula]
-  | equal i j => simp [liftFormula]
-  | rel R f =>
+  | falsum | equal _ _ => simp [liftFormula]
+  | rel _ _ =>
     simp only [liftFormula, Cslib.Logic.FO.FiniteVariable.GenFormula.freeVars_rel,
       Finset.image_image]
     rfl
-  | imp φ ψ ihφ ihψ =>
-    simp [liftFormula, ihφ, ihψ, Finset.image_union]
-  | quant q i φ ih =>
-    simp [liftFormula, ih, Finset.image_erase (Fin.castLE_injective hvw)]
+  | imp _ _ ihφ ihψ => simp [liftFormula, ihφ, ihψ, Finset.image_union]
+  | quant _ _ _ ih => simp [liftFormula, ih, Finset.image_erase (Fin.castLE_injective hvw)]
 
 private theorem realize_liftFormula {L : FirstOrder.Language.{0, 0}} {v w : ℕ} (hvw : v ≤ w)
     {M : Type*} [L.Structure M] (φ : Cslib.Logic.FO.FiniteVariable.Formula L v)
     (a : Fin w → M) :
     (liftFormula hvw φ).Realize a ↔ φ.Realize (a ∘ Fin.castLE hvw) := by
   induction φ generalizing a with
-  | falsum => simp [liftFormula]
-  | equal i j => simp [liftFormula]
-  | rel R f =>
+  | falsum | equal _ _ => simp [liftFormula]
+  | rel _ _ =>
     simp only [liftFormula, Cslib.Logic.FO.FiniteVariable.GenFormula.realize_rel]
     rfl
-  | imp φ ψ ihφ ihψ =>
+  | imp _ _ ihφ ihψ =>
     simp only [liftFormula, Cslib.Logic.FO.FiniteVariable.GenFormula.realize_imp, ihφ, ihψ]
-  | quant q i φ ih =>
+  | quant q i _ ih =>
     cases q
     simp only [liftFormula, Cslib.Logic.FO.FiniteVariable.GenFormula.realize_quant,
       Cslib.Logic.FO.FiniteVariable.ExistentialQuant.eval_ex]
-    refine exists_congr fun c => (ih _).trans ?_
-    have hupd : Function.update a (Fin.castLE hvw i) c ∘ Fin.castLE hvw =
-        Function.update (a ∘ Fin.castLE hvw) i c := by
-      funext j
-      by_cases hj : j = i
-      · subst hj
-        simp
-      · have hne : Fin.castLE hvw j ≠ Fin.castLE hvw i := fun h => hj (Fin.castLE_injective hvw h)
-        simp [hj, hne]
-    rw [hupd]
+    refine exists_congr fun c => (ih _).trans (Eq.to_iff <| congrArg _ <| funext fun j => ?_)
+    by_cases hj : j = i
+    · simp [hj]
+    · simp [hj, (Fin.castLE_injective hvw).ne hj]
 
 /-- Increasing the variable budget preserves `FO^v[arb]` definability. -/
 theorem foVarDefinableArb_mono {v w : ℕ} (hvw : v ≤ w)
-    {P : ∀ n, SimpleGraph (Fin n) → Prop} (hP : FOVarDefinableArb v P) :
-    FOVarDefinableArb w P := by
-  obtain ⟨L, E, φ, numStruct, hfree, hdef⟩ := hP
-  refine ⟨L, E, liftFormula hvw φ, numStruct, ?_, fun n hn G a => ?_⟩
-  · rw [freeVars_liftFormula, hfree, Finset.image_empty]
-  · exact (realize_liftFormula (M := GraphExpansion E (numStruct n) G) hvw φ a).trans
-      (hdef n hn G (a ∘ Fin.castLE hvw))
+    {P : ∀ n, SimpleGraph (Fin n) → Prop} :
+    FOVarDefinableArb v P → FOVarDefinableArb w P
+  | ⟨L, E, φ, numStruct, hfree, hdef⟩ =>
+    ⟨L, E, liftFormula hvw φ, numStruct, by rw [freeVars_liftFormula, hfree, Finset.image_empty],
+      fun n hn G a => (realize_liftFormula (M := GraphExpansion E (numStruct n) G) hvw φ a).trans
+        (hdef n hn G (a ∘ Fin.castLE hvw))⟩
 
 /-! ### `k`-Clique lies in `FO^k[arb]` -/
 
@@ -183,35 +172,25 @@ private theorem freeVars_finFoldr_ex {L : FirstOrder.Language.{0, 0}} {v : ℕ} 
     ∀ (m : ℕ) (f : Fin m → Fin v) (φ : Cslib.Logic.FO.FiniteVariable.Formula L v) (j : Fin v),
       j ∈ (Fin.foldr m (fun i acc => .quant .ex (f i) acc) φ).freeVars ↔
         j ∈ φ.freeVars ∧ j ∉ Set.range f
-  | 0, _, φ, j => by
-    simp
+  | 0, _, _, _ => by simp
   | m + 1, f, φ, j => by
     rw [Fin.foldr_succ, Cslib.Logic.FO.FiniteVariable.GenFormula.freeVars_quant,
       Finset.mem_erase, freeVars_finFoldr_ex m (fun i => f i.succ) φ j]
-    constructor
-    · rintro ⟨hne, hjφ, hnot⟩
-      refine ⟨hjφ, ?_⟩
-      rintro ⟨i, hi⟩
-      cases i using Fin.cases with
-      | zero => exact hne hi.symm
-      | succ i' => exact hnot ⟨i', hi⟩
-    · rintro ⟨hjφ, hnot⟩
-      exact ⟨fun h => hnot ⟨0, h.symm⟩, hjφ, fun ⟨i', hi'⟩ => hnot ⟨i'.succ, hi'⟩⟩
+    exact ⟨fun ⟨hne, hjφ, hnot⟩ => ⟨hjφ, fun ⟨i, hi⟩ =>
+        Fin.cases (fun h => hne h.symm) (fun i' h => hnot ⟨i', h⟩) i hi⟩,
+      fun ⟨hjφ, hnot⟩ => ⟨fun h => hnot ⟨0, h.symm⟩, hjφ, fun ⟨i', hi'⟩ => hnot ⟨i'.succ, hi'⟩⟩⟩
 
-private theorem freeVars_cliqueFormula (k : ℕ) : (cliqueFormula k).freeVars = ∅ := by
-  ext j
-  simp only [Finset.notMem_empty, iff_false]
-  rw [cliqueFormula, freeVars_finFoldr_ex k (fun i => i)]
-  intro h
-  exact h.2 ⟨j, rfl⟩
+private theorem freeVars_cliqueFormula (k : ℕ) : (cliqueFormula k).freeVars = ∅ :=
+  Finset.ext fun j => by
+    rw [cliqueFormula, freeVars_finFoldr_ex k (fun i => i)]
+    exact ⟨fun h => absurd ⟨j, rfl⟩ h.2, fun h => absurd h (Finset.notMem_empty _)⟩
 
 /-- `HasClique k` is definable in `FO^k[arb]` (in fact, in pure `FO^k` via `cliqueFormula k`). -/
-theorem hasClique_foVarDefinableArb (k : ℕ) : FOVarDefinableArb k (HasClique k) := by
-  refine ⟨Language.graph, Language.adj, cliqueFormula k,
-    fun n => (⊥ : SimpleGraph (Fin n)).structure, freeVars_cliqueFormula k,
-    fun n _ G a => ?_⟩
-  exact (realize_graphExpansion_graph_iff _ G (cliqueFormula k) a).trans
-    (realize_cliqueFormula_iff G k a)
+theorem hasClique_foVarDefinableArb (k : ℕ) : FOVarDefinableArb k (HasClique k) :=
+  ⟨Language.graph, Language.adj, cliqueFormula k, fun n => (⊥ : SimpleGraph (Fin n)).structure,
+    freeVars_cliqueFormula k, fun _ _ G a =>
+      (realize_graphExpansion_graph_iff _ G (cliqueFormula k) a).trans
+        (realize_cliqueFormula_iff G k a)⟩
 
 /-! ### Non-definability of `k`-clique in `FO^v[arb]` and strict variable hierarchy -/
 
@@ -226,65 +205,46 @@ theorem not_realize_hasClique_of_four_mul_lt {k v : ℕ} (hk : 3 ≤ k) (hv : 4 
       φ.Realize (M := GraphExpansion E (numStruct n) G) (a n hn) ↔ HasClique k n G := by
   intro hreal
   set η : ℝ := (((k : ℝ) + 1) / 4 - (v : ℝ)) / 2
-  have hη : 0 < η := by dsimp only [η]; cast_linarith
-  have hexp_eq : ((k : ℝ) + 1) / 4 - η = (v : ℝ) + η := by dsimp only [η]; ring
-  have hlb := clique_size_lower_bound (k := k) (d := andOrDepth φ) (η := η) hk hη
-  have hgrow : ∀ᶠ n : ℕ in atTop, (formulaSize φ : ℝ) ≤ (n : ℝ) ^ η := by
-    have ht : Tendsto (fun n : ℕ => (n : ℝ) ^ η) atTop atTop :=
-      (tendsto_rpow_atTop hη).comp tendsto_natCast_atTop_atTop
-    exact ht.eventually_ge_atTop (formulaSize φ : ℝ)
-  have hcomb : ∀ᶠ n : ℕ in atTop,
-      1 ≤ n ∧ (formulaSize φ : ℝ) ≤ (n : ℝ) ^ η ∧
-        ∀ C : Circuit Unbounded.signature (edgeCount n) 1,
-          C.Computes Unbounded.interpretation (single (clique n k)) →
-          C.depthWith Unbounded.andOrCost ≤ andOrDepth φ →
-          (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) < (C.program.cost Unbounded.andOrCost : ℝ) :=
-    (eventually_ge_atTop 1).and (hgrow.and hlb)
-  obtain ⟨n, hn1, hdom, hlower⟩ := hcomb.exists
-  have hn_pos : 0 < n := by omega
-  have hn_rpos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn_pos
-  have hf : ∀ x : Fin (edgeCount n) → Bool,
-      φ.Realize (M := GraphExpansion E (numStruct n) (graph x)) (a n hn_pos) ↔
-        clique n k x = true := fun x =>
-    (hreal n hn_pos (graph x)).trans clique_eq_true_iff.symm
-  obtain ⟨C, hComp, -, hDepth, -, hCost⟩ :=
-    exists_circuit_graphExpansion_computes E (numStruct n) φ (a n hn_pos) hf
-  have hlt := hlower C hComp hDepth
+  have hη : 0 < η := by
+    dsimp only [η]
+    cast_linarith
+  obtain ⟨n, hn1, hdom, hlower⟩ := ((eventually_ge_atTop 1).and
+    ((((tendsto_rpow_atTop hη).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop
+      (formulaSize φ : ℝ)).and
+      (clique_size_lower_bound (k := k) (d := andOrDepth φ) (η := η) hk hη))).exists
+  obtain ⟨C, hComp, -, hDepth, -, hCost⟩ := exists_circuit_graphExpansion_computes E (numStruct n)
+    φ (a n hn1) fun x => (hreal n hn1 (graph x)).trans clique_eq_true_iff.symm
+  have hpow : (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) = (n : ℝ) ^ η * (n : ℝ) ^ v := by
+    rw [show ((k : ℝ) + 1) / 4 - η = (v : ℝ) + η by
+        dsimp only [η]
+        ring,
+      Real.rpow_add (Nat.cast_pos.mpr hn1), Real.rpow_natCast, mul_comm]
   have hCostR : (C.program.cost Unbounded.andOrCost : ℝ) ≤ (formulaSize φ : ℝ) * (n : ℝ) ^ v := by
     exact_mod_cast hCost
-  have hpow : (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) = (n : ℝ) ^ η * (n : ℝ) ^ v := by
-    rw [hexp_eq, Real.rpow_add hn_rpos, Real.rpow_natCast, mul_comm]
-  have hupper : (C.program.cost Unbounded.andOrCost : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) := by
-    rw [hpow]
-    exact hCostR.trans (mul_le_mul_of_nonneg_right hdom (by positivity))
-  linarith
+  linarith [hlower C hComp hDepth,
+    hCostR.trans ((mul_le_mul_of_nonneg_right hdom (by positivity)).trans_eq hpow.symm)]
 
 /-- `HasClique k` is not definable in `FO^v[arb]` whenever `3 ≤ k` and `4 * v < k + 1`
 (after [Rossman2008]). -/
 theorem clique_not_foVarDefinable_arb {k v : ℕ} (hk : 3 ≤ k) (hv : 4 * v < k + 1) :
-    ¬FOVarDefinableArb v (HasClique k) := by
-  rintro ⟨L, E, φ, numStruct, -, hdef⟩
-  exact not_realize_hasClique_of_four_mul_lt hk hv E φ numStruct
-    (fun n hn _ => ⟨0, hn⟩) fun n hn G => hdef n hn G (fun _ => ⟨0, hn⟩)
+    ¬FOVarDefinableArb v (HasClique k) :=
+  fun ⟨_, E, φ, numStruct, _, hdef⟩ => not_realize_hasClique_of_four_mul_lt hk hv E φ numStruct
+    (fun _ hn _ => ⟨0, hn⟩) fun n hn G => hdef n hn G (fun _ => ⟨0, hn⟩)
 
 /-- Strict variable hierarchy for `FO^v[arb]` (after [Rossman2008]): for every `v : ℕ`, the class of
 graph properties definable in `FO^v[arb]` is strictly contained in `FO^{max 3 (4 * v)}[arb]`,
 separated by `HasClique (max 3 (4 * v))`. -/
 theorem foVar_arb_ssubset (v : ℕ) :
-    {P | FOVarDefinableArb v P} ⊂ {P | FOVarDefinableArb (max 3 (4 * v)) P} := by
-  refine Set.ssubset_iff_subset_ne.mpr ⟨fun _ hP => foVarDefinableArb_mono (by omega) hP, ?_⟩
-  intro heq
-  have hmem : HasClique (max 3 (4 * v)) ∈ {P | FOVarDefinableArb (max 3 (4 * v)) P} :=
-    hasClique_foVarDefinableArb (max 3 (4 * v))
-  rw [← heq] at hmem
-  exact clique_not_foVarDefinable_arb (by omega) (by omega) hmem
+    {P | FOVarDefinableArb v P} ⊂ {P | FOVarDefinableArb (max 3 (4 * v)) P} :=
+  Set.ssubset_iff_subset_ne.mpr ⟨fun _ => foVarDefinableArb_mono (by omega), fun heq =>
+    clique_not_foVarDefinable_arb (k := max 3 (4 * v)) (v := v) (by omega) (by omega)
+      ((Set.ext_iff.mp heq (HasClique (max 3 (4 * v)))).mpr (hasClique_foVarDefinableArb _))⟩
 
 /-- For every `v ≥ 1`, `FO^v[arb] ⊂ FO^{4 * v}[arb]`, separated by `HasClique (4 * v)`
 (after [Rossman2008]). -/
 theorem foVar_arb_ssubset_four_mul {v : ℕ} (hv : 1 ≤ v) :
     {P | FOVarDefinableArb v P} ⊂ {P | FOVarDefinableArb (4 * v) P} := by
-  have hmax : max 3 (4 * v) = 4 * v := by omega
-  simpa only [hmax] using foVar_arb_ssubset v
+  simpa only [show max 3 (4 * v) = 4 * v by omega] using foVar_arb_ssubset v
 
 /-- The finite-variable first-order hierarchy with arbitrary numerical relations is infinite and
 strict: for every variable bound `v : ℕ`, some strictly larger `w > v` defines strictly more graph

@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.GreedyClean
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Foundations.Data.Finset.SumSubadd
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Residual branching tree over greedy paired-DNF cleanup (`cleanDiff`)
@@ -70,9 +69,7 @@ def zeroNegs (E : Finset (Edge n)) (items : List (PairTerm n)) :
 private theorem mem_zeroNegs {E : Finset (Edge n)} {items : List (PairTerm n)} {D : PosDNF n} :
     D ∈ zeroNegs E items ↔
       ∃ it ∈ items, it.pos ⊆ E ∧ ¬it.neg.eval E ∧ reduceDNF E it.neg = D := by
-  simp only [zeroNegs, List.mem_map, List.mem_filter, decide_eq_true_eq]
-  exact ⟨fun ⟨it, ⟨h1, h2, h3⟩, h4⟩ => ⟨it, h1, h2, h3, h4⟩,
-    fun ⟨it, h1, h2, h3, h4⟩ => ⟨it, ⟨h1, h2, h3⟩, h4⟩⟩
+  simp only [zeroNegs, List.mem_map, List.mem_filter, decide_eq_true_eq, and_assoc]
 
 /-- Surviving items not yet satisfied positively by `E` and not killed negatively by `E`, reduced
 modulo `E`. -/
@@ -201,13 +198,15 @@ private theorem cleanDiffAux_accept_and_trunc_subset_nodes (V : Finset (Edge n))
   induction s generalizing E with
   | zero => simp [cleanDiffAux]
   | succ s ih =>
-    have hbi : ∀ (D : PosDNF n),
+    have hbi : ∀ D : PosDNF n,
         D.biUnion (fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).accept) ⊆
           D.biUnion (fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes) ∧
         D.biUnion (fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).trunc) ⊆
           D.biUnion (fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes) := fun D =>
-      ⟨biUnion_subset.mpr fun C hC _ hx => mem_biUnion.mpr ⟨C, hC, (ih (E ∪ C)).1 hx⟩,
-       biUnion_subset.mpr fun C hC _ hx => mem_biUnion.mpr ⟨C, hC, (ih (E ∪ C)).2 hx⟩⟩
+      ⟨biUnion_subset.mpr fun C hC => (ih (E ∪ C)).1.trans
+          (fun _ hx => mem_biUnion.mpr ⟨C, hC, hx⟩),
+       biUnion_subset.mpr fun C hC => (ih (E ∪ C)).2.trans
+          (fun _ hx => mem_biUnion.mpr ⟨C, hC, hx⟩)⟩
     unfold cleanDiffAux
     cases zeroNegs E items with
     | cons D₀ _ =>
@@ -294,8 +293,7 @@ theorem cleanDiffAux_complete {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg :
   | zero => exact Or.inr ⟨E, by simp [cleanDiffAux], hEG⟩
   | succ s ih =>
     unfold cleanDiffAux at hgood ⊢
-    have hlift : ∀ {C : Finset (Edge n)} {A Tr N : PosDNF n},
-        C ⊆ G ∪ E_X →
+    have hlift : ∀ {C : Finset (Edge n)} {A Tr N : PosDNF n}, C ⊆ G ∪ E_X →
         (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).accept ⊆ A →
         (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).trunc ⊆ Tr →
         (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes ⊆ N →
@@ -310,9 +308,9 @@ theorem cleanDiffAux_complete {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg :
       obtain ⟨it, hit, hsub, hnotE, rfl⟩ := mem_zeroNegs.mp (hzn ▸ List.mem_cons_self)
       obtain ⟨B, hB, hBG⟩ := (reduceDNF_eval_iff hEG fun B hB hBE => hnotE ⟨B, hB, hBE⟩).mpr
         (by_contra fun hc => hnot ⟨it, hit, hsub.trans hEG, hc⟩)
-      exact hlift hBG (fun _ hx => mem_biUnion.mpr ⟨B, hB, hx⟩)
-        (fun _ hx => mem_biUnion.mpr ⟨B, hB, hx⟩)
-        (fun _ hx => mem_insert_of_mem (mem_biUnion.mpr ⟨B, hB, hx⟩)) hgood
+      exact hlift hBG (fun _ hx => mem_biUnion.mpr ⟨_, hB, hx⟩)
+        (fun _ hx => mem_biUnion.mpr ⟨_, hB, hx⟩)
+        (fun _ hx => mem_insert_of_mem (mem_biUnion.mpr ⟨_, hB, hx⟩)) hgood
     | nil =>
       simp only [hzn] at hgood ⊢
       set st := cleanAt V p τ rPos thresh items E
@@ -323,14 +321,12 @@ theorem cleanDiffAux_complete {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg :
           let ⟨t, ht, htev⟩ := greedyClean_eval_sound hinv hgE ⟨T, hT, hTG, hc⟩
           hnot (listPairEval_posItems_imp hEG ⟨t, ht, (PairDNF.eval_singleton _ _ _).mp htev⟩)
       split_ifs at hgood ⊢ with hh
-      · dsimp only at hgood ⊢
-        obtain ⟨B, hB, hBG⟩ := hneg_ev (hinv.halted_iff.mp hh) (empty_subset _)
+      · obtain ⟨B, hB, hBG⟩ := hneg_ev (hinv.halted_iff.mp hh) (empty_subset _)
           (hgood E (mem_insert_self _ _))
-        exact hlift hBG (fun _ hx => mem_biUnion.mpr ⟨B, hB, hx⟩)
-          (fun _ hx => mem_biUnion.mpr ⟨B, hB, hx⟩)
-          (fun _ hx => mem_insert_of_mem (mem_biUnion.mpr ⟨B, hB, hx⟩)) hgood
-      · dsimp only at hgood ⊢
-        by_cases hblk : st.blocked.eval (G ∪ E_X)
+        exact hlift hBG (fun _ hx => mem_biUnion.mpr ⟨_, hB, hx⟩)
+          (fun _ hx => mem_biUnion.mpr ⟨_, hB, hx⟩)
+          (fun _ hx => mem_insert_of_mem (mem_biUnion.mpr ⟨_, hB, hx⟩)) hgood
+      · by_cases hblk : st.blocked.eval (G ∪ E_X)
         · obtain ⟨T, hT, hTG⟩ := hblk
           obtain ⟨B₀, hB₀, hB₀G⟩ := hneg_ev hT hTG (hgood E (mem_insert_self _ _))
           have hC : T ∪ B₀ ∈ st.blocked.biUnion fun T' => (st.neg T').image (T' ∪ ·) :=
@@ -369,64 +365,78 @@ private theorem cleanDiffAux_step_props {V : Finset (Edge n)} {p γ τ : ℝ} {r
         IsSpread p ((2 : ℝ) ^ E.card * γ * τ⁻¹ ^ rPos) (negF T) := by
   set M := cleanSpreadBound rPos (thresh 0 + 1)
   have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [hth_nn 0])
-  have hτinv1 : 1 ≤ τ⁻¹ := (one_le_inv₀ hτ0).mpr hτ1
-  have hsingle : ∀ D : PosDNF n, ({∅} : PosDNF n).biUnion (fun T => D.image (T ∪ ·)) = D :=
-    fun D => by simp only [singleton_biUnion, empty_union, image_id']
-  have hnod0 : insert E (({∅} : PosDNF n).image (E ∪ ·)) = {E} := by simp
-  have hT0 : IsSpread p M ({∅} : PosDNF n) ∧ weightSum p ({∅} : PosDNF n) ≤ 1 + M ∧
-      ∑ x ∈ insert E (({∅} : PosDNF n).image (E ∪ ·)), p ^ (x \ E).card ≤ 1 + M ∧
-      ∀ T ∈ ({∅} : PosDNF n), Disjoint T E ∧ T.card ≤ rPos ∧ T ⊆ V :=
-    ⟨fun S => (extSum_eq_zero_of_width (D := {∅}) (r := 0)
-        (fun _ hA => by rw [mem_singleton.mp hA, card_empty]) (Nat.zero_le _)).symm ▸ hM0,
-      by simpa [weightSum] using hM0,
-      hnod0.symm ▸ by simpa only [sum_singleton, Finset.sdiff_self, card_empty, pow_zero] using
-        le_add_of_nonneg_right hM0,
-      fun _ h => (mem_singleton.mp h).symm ▸ ⟨disjoint_empty_left E, Nat.zero_le _, empty_subset _⟩⟩
-  rw [cleanDiffAux]
+  let res := cleanDiffAux V p τ rPos thresh items (s + 1) E
+  let sub := fun C => cleanDiffAux V p τ rPos thresh items s (E ∪ C)
+  suffices (∃ D₀ : PosDNF n, (res.accept = D₀.biUnion (fun C => (sub C).accept) ∧
+      res.trunc = D₀.biUnion (fun C => (sub C).trunc) ∧
+      res.nodes = insert E (D₀.biUnion (fun C => (sub C).nodes))) ∧
+      (∀ B ∈ D₀, B.Nonempty ∧ Disjoint B E ∧ B.card ≤ rNeg ∧ B ⊆ V) ∧
+      IsSpread p ((2 : ℝ) ^ E.card * γ * τ⁻¹ ^ rPos) D₀) ∨
+      (zeroNegs E items = [] ∧ (cleanAt V p τ rPos thresh items E).halted = false) by
+    rcases this with ⟨D₀, ⟨ha, ht, hn⟩, hD₀, hD₀sp⟩ | ⟨hzn, hh⟩
+    · exact ⟨{∅}, fun _ => D₀, ∅, by simpa using ha, by simpa using ht, by simpa using hn,
+        Or.inl rfl, fun _ => (extSum_eq_zero_of_width (D := {∅}) (r := 0)
+          (fun _ hA => by rw [mem_singleton.mp hA, card_empty]) (Nat.zero_le _)).symm ▸ hM0,
+        by simpa [weightSum] using hM0, by simpa using hM0,
+        fun _ h => mem_singleton.mp h ▸ by simp, fun _ h => mem_singleton.mp h ▸
+          ⟨fun B hB => ⟨(hD₀ B hB).1, disjoint_empty_right _, (hD₀ B hB).2⟩, hD₀sp⟩⟩
+    · set st := cleanAt V p τ rPos thresh items E
+      have hinv := cleanAt_inv hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems E
+      have h0 : ∅ ∉ st.blocked := fun h => Bool.noConfusion ((hinv.halted_iff.mpr h).symm.trans hh)
+      have hbsp : IsSpread p M st.blocked :=
+        erase_eq_of_notMem h0 ▸ greedyClean_isSpread hp0 hrPos hth_anti hth_one hinv
+      have hbp : ∀ T ∈ st.blocked, Disjoint T E ∧ T.card ≤ rPos ∧ T ⊆ V := fun T hT =>
+        ⟨disjoint_of_subset_left (hinv.blocked_sub T hT).2 disjoint_sdiff_self_left,
+          (hinv.blocked_sub T hT).1, (hinv.blocked_sub T hT).2.trans sdiff_subset⟩
+      have hbw := weightSum_le_of_isSpread (fun _ h => ne_empty_iff_nonempty.mp (h0 <| · ▸ h)) hbsp
+      exact ⟨st.blocked, st.neg, {E},
+        by simp only [cleanDiffAux, hzn, st, hh, Bool.false_eq_true, ↓reduceIte, singleton_union],
+        by simp only [cleanDiffAux, hzn, st, hh, Bool.false_eq_true, ↓reduceIte],
+        by simp only [cleanDiffAux, hzn, st, hh, Bool.false_eq_true, ↓reduceIte, insert_union],
+        Or.inr rfl, hbsp, by linarith, (sum_pow_sdiff_insert_le hp0 E E _).trans
+          (add_le_add (by simp) ((sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans
+            ((sum_congr rfl fun T h => by rw [union_sdiff_cancel_left (hbp T h).1.symm]).trans_le
+              hbw))), hbp,
+        fun T hT => let ⟨h1, h2, h3⟩ := hinv.neg_props T hT
+          ⟨fun B hB => ⟨(h1 B hB).1, h3 B hB,
+              disjoint_of_subset_left (h1 B hB).2.2 disjoint_sdiff_self_left,
+              (h1 B hB).2.1, (h1 B hB).2.2.trans sdiff_subset⟩,
+            h2.mono_gamma (mul_le_mul_of_nonneg_left
+              (pow_le_pow_right₀ ((one_le_inv₀ hτ0).mpr hτ1) (Nat.sub_le rPos T.card))
+              (by positivity))⟩⟩
   cases hzn : zeroNegs E items with
   | cons D₀ _ =>
     obtain ⟨it, hit, _, _, rfl⟩ := mem_zeroNegs.mp (hzn ▸ List.mem_cons_self)
-    refine ⟨{∅}, fun _ => reduceDNF E it.neg, ∅, by rw [empty_union, hsingle], by rw [hsingle],
-      by rw [hnod0, singleton_union, hsingle], Or.inl rfl, hT0.1, hT0.2.1, hT0.2.2.1, hT0.2.2.2,
-      fun _ hT => (mem_singleton.mp hT).symm ▸ ⟨fun B hB => by
-          obtain ⟨hne, hdisj, B_orig, hBo, _, rfl⟩ := mem_reduceDNF_props hB
-          exact ⟨hne, disjoint_empty_right _, hdisj,
-            (card_le_card sdiff_subset).trans ((hitems it hit).2.2.2.1 B_orig hBo).2.1,
-            sdiff_subset.trans ((hitems it hit).2.2.2.1 B_orig hBo).2.2⟩,
-        (isSpread_reduceDNF hp0 hγ0 (hitems it hit).2.2.2.2.1 E).mono_gamma
-          (le_mul_of_one_le_right (by positivity) (one_le_pow₀ hτinv1))⟩⟩
+    exact Or.inl ⟨_, by simp only [res, sub, cleanDiffAux, hzn, and_self], fun B hB =>
+        let ⟨hne, hdisj, Bo, hBo, _, heq⟩ := mem_reduceDNF_props hB
+        ⟨hne, hdisj, heq ▸ (card_le_card sdiff_subset).trans ((hitems it hit).2.2.2.1 Bo hBo).2.1,
+          heq ▸ sdiff_subset.trans ((hitems it hit).2.2.2.1 Bo hBo).2.2⟩,
+      (isSpread_reduceDNF hp0 hγ0 (hitems it hit).2.2.2.2.1 E).mono_gamma
+        (le_mul_of_one_le_right (by positivity) (one_le_pow₀ ((one_le_inv₀ hτ0).mpr hτ1)))⟩
   | nil =>
-    dsimp only
-    set st := cleanAt V p τ rPos thresh items E
-    have hinv := cleanAt_inv hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems E
-    split_ifs with hh
-    · have hnp := hinv.neg_props ∅ (hinv.halted_iff.mp hh)
-      set D₀ := st.neg ∅
-      refine ⟨{∅}, fun _ => D₀, ∅, by rw [empty_union, hsingle], by rw [hsingle],
-        by rw [hnod0, singleton_union, hsingle], Or.inl rfl, hT0.1, hT0.2.1, hT0.2.2.1, hT0.2.2.2,
-        fun _ h => (mem_singleton.mp h).symm ▸ ⟨fun B hB => ⟨(hnp.1 B hB).1, disjoint_empty_right _,
-            disjoint_of_subset_left (hnp.1 B hB).2.2 disjoint_sdiff_self_left,
-            (hnp.1 B hB).2.1, (hnp.1 B hB).2.2.trans sdiff_subset⟩, by
-          simpa only [card_empty, Nat.sub_zero] using hnp.2.1⟩⟩
-    · have h0not : (∅ : Finset (Edge n)) ∉ st.blocked := mt hinv.halted_iff.mpr hh
-      have hblk_sp : IsSpread p M st.blocked :=
-        erase_eq_of_notMem h0not ▸ greedyClean_isSpread hp0 hrPos hth_anti hth_one hinv
-      have hblk_w : weightSum p st.blocked ≤ M := weightSum_le_of_isSpread
-        (fun T hT => ne_empty_iff_nonempty.mp fun h => h0not (h ▸ hT)) hblk_sp
-      have hblk_p : ∀ T ∈ st.blocked, Disjoint T E ∧ T.card ≤ rPos ∧ T ⊆ V := fun T hT =>
-        ⟨disjoint_of_subset_left (hinv.blocked_sub T hT).2 disjoint_sdiff_self_left,
-          (hinv.blocked_sub T hT).1, (hinv.blocked_sub T hT).2.trans sdiff_subset⟩
-      refine ⟨st.blocked, st.neg, {E}, (singleton_union _ _).symm, rfl, (insert_union _ _ _).symm,
-        Or.inr rfl, hblk_sp, by linarith, (sum_pow_sdiff_insert_le hp0 E E _).trans
-          (add_le_add (by simp) ((sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans
-            ((sum_congr rfl fun T h => by rw [union_sdiff_cancel_left (hblk_p T h).1.symm]).trans_le
-              hblk_w))), hblk_p,
-        fun T hT => let hnp := hinv.neg_props T hT
-          ⟨fun B hB => ⟨(hnp.1 B hB).1, hnp.2.2 B hB,
-              disjoint_of_subset_left (hnp.1 B hB).2.2 disjoint_sdiff_self_left,
-              (hnp.1 B hB).2.1, (hnp.1 B hB).2.2.trans sdiff_subset⟩,
-            hnp.2.1.mono_gamma (mul_le_mul_of_nonneg_left
-              (pow_le_pow_right₀ hτinv1 (Nat.sub_le rPos T.card)) (by positivity))⟩⟩
+    exact if hh : (cleanAt V p τ rPos thresh items E).halted = true then
+      let hinv := cleanAt_inv hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems E
+      let hnp := hinv.neg_props ∅ (hinv.halted_iff.mp hh)
+      Or.inl ⟨_, by simp only [res, sub, cleanDiffAux, hzn, hh, ↓reduceIte, and_self], fun B hB =>
+          ⟨(hnp.1 B hB).1, disjoint_of_subset_left (hnp.1 B hB).2.2 disjoint_sdiff_self_left,
+            (hnp.1 B hB).2.1, (hnp.1 B hB).2.2.trans sdiff_subset⟩,
+        by simpa only [card_empty, Nat.sub_zero] using hnp.2.1⟩
+    else Or.inr ⟨rfl, Bool.eq_false_iff.mpr hh⟩
+
+/-- Shared membership properties of a branching step
+`C ∈ T_set.biUnion (fun T => (negF T).image (T ∪ ·))`. -/
+private theorem mem_step_branch_props {V E C : Finset (Edge n)} {rPos rNeg : ℕ}
+    {T_set : PosDNF n} {negF : Finset (Edge n) → PosDNF n}
+    (hTp : ∀ T ∈ T_set, Disjoint T E ∧ T.card ≤ rPos ∧ T ⊆ V)
+    (hneg : ∀ T ∈ T_set, ∀ B ∈ negF T,
+      B.Nonempty ∧ Disjoint B T ∧ Disjoint B E ∧ B.card ≤ rNeg ∧ B ⊆ V)
+    (hC : C ∈ T_set.biUnion fun T => (negF T).image (T ∪ ·)) :
+    Disjoint C E ∧ C.card ≤ rPos + rNeg ∧ C ⊆ V := by
+  obtain ⟨T, hT, hCT⟩ := mem_biUnion.mp hC
+  obtain ⟨B, hB, rfl⟩ := mem_image.mp hCT
+  exact ⟨disjoint_union_left.mpr ⟨(hTp T hT).1, (hneg T hT B hB).2.2.1⟩,
+    (card_union_le T B).trans (Nat.add_le_add (hTp T hT).2.1 (hneg T hT B hB).2.2.2.1),
+    union_subset (hTp T hT).2.2 (hneg T hT B hB).2.2.2.2⟩
 
 /-- Width and containment of every node in `cleanDiffAux`. -/
 theorem cleanDiffAux_nodes_props {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
@@ -450,112 +460,104 @@ theorem cleanDiffAux_nodes_props {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNe
     · rcases mem_insert.mp hx0 with rfl | hxT
       · exact ⟨Subset.rfl, Nat.le_add_right _ _, hEV⟩
       · obtain ⟨T, hT, rfl⟩ := mem_image.mp hxT
-        exact ⟨subset_union_left, (card_union_le E T).trans (Nat.add_le_add_left
-            (((hTp T hT).2.1.trans (Nat.le_add_right _ _)).trans
-              (Nat.le_mul_of_pos_left _ (Nat.succ_pos s))) _),
-          union_subset hEV (hTp T hT).2.2⟩
+        have := card_union_le E T
+        have := (hTp T hT).2.1
+        exact ⟨subset_union_left, by nlinarith, union_subset hEV (hTp T hT).2.2⟩
     · obtain ⟨C, hC, hxC⟩ := mem_biUnion.mp hxD
-      obtain ⟨T, hT, hCT⟩ := mem_biUnion.mp hC
-      obtain ⟨B, hB, rfl⟩ := mem_image.mp hCT
-      obtain ⟨h1, h2, h3⟩ :=
-        ih (union_subset hEV (union_subset (hTp T hT).2.2 ((hneg T hT).1 B hB).2.2.2.2)) x hxC
-      exact ⟨subset_union_left.trans h1, (h2.trans (Nat.add_le_add_right
-        ((card_union_le E (T ∪ B)).trans (Nat.add_le_add_left
-          ((card_union_le T B).trans (Nat.add_le_add (hTp T hT).2.1
-            ((hneg T hT).1 B hB).2.2.2.1)) _)) _)).trans_eq (by ring), h3⟩
+      have hCp := mem_step_branch_props hTp (fun T hT => (hneg T hT).1) hC
+      obtain ⟨h1, h2, h3⟩ := ih (union_subset hEV hCp.2.2) x hxC
+      have := card_union_le E C
+      exact ⟨subset_union_left.trans h1, by nlinarith [hCp.2.1], h3⟩
+
+/-- Shared `sdiff`-weight bound across a branching step
+`T_set.biUnion (fun T => (negF T).image (T ∪ ·))`. -/
+private theorem sum_pow_sdiff_branch_le {p R : ℝ} (hp0 : 0 ≤ p)
+    {T_set : PosDNF n} {negF : Finset (Edge n) → PosDNF n} {S : Finset (Edge n)}
+    (hdisj : ∀ T ∈ T_set, ∀ B ∈ negF T, Disjoint B T)
+    (hneg : ∀ T ∈ T_set, ∑ B ∈ negF T, p ^ (B \ S).card ≤ R) :
+    ∑ C ∈ T_set.biUnion (fun T => (negF T).image (T ∪ ·)), p ^ (C \ S).card ≤
+      (∑ T ∈ T_set, p ^ (T \ S).card) * R := by
+  refine (sum_pow_sdiff_biUnion_le hp0 T_set _ S).trans ?_
+  rw [sum_mul]
+  refine sum_le_sum fun T hT => (sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans ?_
+  rw [sum_congr (g := fun B => p ^ (T \ S).card * p ^ (B \ S).card) rfl fun B hB => by
+      rw [union_sdiff_distrib,
+        card_union_of_disjoint ((hdisj T hT B hB).symm.mono sdiff_subset sdiff_subset), pow_add],
+    ← mul_sum]
+  exact mul_le_mul_of_nonneg_left (hneg T hT) (pow_nonneg hp0 _)
 
 /-- Simultaneous truncation-weight and total-node-weight bounds for `cleanDiffAux`. -/
 private theorem cleanDiffAux_weights_le {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
     {thresh : ℕ → ℝ} {items : List (PairTerm n)}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hγ0 : 0 ≤ γ) (hτ0 : 0 < τ) (hτ1 : τ ≤ 1) (hrPos : 1 ≤ rPos)
     (hth_anti : Antitone thresh) (hth_one : ∀ t, t < rPos → 1 ≤ thresh t)
-    (hth_nn : ∀ t, 0 ≤ thresh t) (hitems : ItemsValid V p γ rPos rNeg items) :
-    ∀ {s : ℕ} {E : Finset (Edge n)}, E ⊆ V →
-      ∑ x ∈ (cleanDiffAux V p τ rPos thresh items s E).trunc, p ^ (x \ E).card ≤
-          ((1 + cleanSpreadBound rPos (thresh 0 + 1)) *
-            (2 : ℝ) ^ (E.card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos) ^ s ∧
-        ∑ x ∈ (cleanDiffAux V p τ rPos thresh items s E).nodes, p ^ (x \ E).card ≤
-          (1 + cleanSpreadBound rPos (thresh 0 + 1)) *
-            (1 + (1 + cleanSpreadBound rPos (thresh 0 + 1)) *
-              (2 : ℝ) ^ (E.card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos) ^ s := by
+    (hth_nn : ∀ t, 0 ≤ thresh t) (hitems : ItemsValid V p γ rPos rNeg items)
+    {s : ℕ} {E : Finset (Edge n)} (hEV : E ⊆ V) :
+    ∑ x ∈ (cleanDiffAux V p τ rPos thresh items s E).trunc, p ^ (x \ E).card ≤
+        ((1 + cleanSpreadBound rPos (thresh 0 + 1)) *
+          (2 : ℝ) ^ (E.card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos) ^ s ∧
+      ∑ x ∈ (cleanDiffAux V p τ rPos thresh items s E).nodes, p ^ (x \ E).card ≤
+        (1 + cleanSpreadBound rPos (thresh 0 + 1)) *
+          (1 + (1 + cleanSpreadBound rPos (thresh 0 + 1)) *
+            (2 : ℝ) ^ (E.card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos) ^ s := by
   set M := cleanSpreadBound rPos (thresh 0 + 1)
   have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [hth_nn 0])
-  intro s
-  induction s with
-  | zero =>
-    intro E _
-    simp only [cleanDiffAux, pow_zero, sum_singleton, Finset.sdiff_self, card_empty, mul_one]
-    exact ⟨by norm_num, by linarith⟩
+  induction s generalizing E with
+  | zero => exact ⟨by simp [cleanDiffAux], by simpa [cleanDiffAux] using hM0⟩
   | succ s ih =>
-    intro E hEV
     set W := (1 + M) * (2 : ℝ) ^ (E.card + (s + 1) * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos
     obtain ⟨T_set, negF, _, _, htr, hnod, _, _, hTw, hnod_w, hTp, hneg⟩ :=
       cleanDiffAux_step_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems s (E := E)
     set D_br := T_set.biUnion fun T => (negF T).image (T ∪ ·)
-    have hD_p : ∀ C ∈ D_br, Disjoint C E ∧ C.card ≤ rPos + rNeg ∧ C ⊆ V := fun _ hC => by
-      obtain ⟨T, hT, hCT⟩ := mem_biUnion.mp hC
-      obtain ⟨B, hB, rfl⟩ := mem_image.mp hCT
-      exact ⟨disjoint_union_left.mpr ⟨(hTp T hT).1, ((hneg T hT).1 B hB).2.2.1⟩,
-        (card_union_le T B).trans (Nat.add_le_add (hTp T hT).2.1 ((hneg T hT).1 B hB).2.2.2.1),
-        union_subset (hTp T hT).2.2 ((hneg T hT).1 B hB).2.2.2.2⟩
-    have hW_ge : (1 + M) * ((2 : ℝ) ^ E.card * γ * τ⁻¹ ^ rPos) ≤ W := by
-      rw [show W = (1 + M) * ((2 : ℝ) ^ (E.card + (s + 1) * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos) by
-        simp only [W]
-        ring]
-      exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
-        (pow_le_pow_right₀ (by norm_num) (Nat.le_add_right _ _)) hγ0) (by positivity)) (by linarith)
+    have hD_p : ∀ C ∈ D_br, Disjoint C E ∧ C.card ≤ rPos + rNeg ∧ C ⊆ V :=
+      fun _ hC => mem_step_branch_props hTp (fun T hT => (hneg T hT).1) hC
     have hDw : weightSum p D_br ≤ W := by
-      refine ((weightSum_biUnion_le_sum hp0 _ _).trans ?_).trans hW_ge
-      refine (sum_le_sum fun T hT =>
-          (sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans ?_).trans
-        ((sum_mul _ _ _).symm.trans_le (mul_le_mul_of_nonneg_right hTw (by positivity)))
-      rw [sum_congr (g := fun B => p ^ T.card * p ^ B.card) rfl fun B hB => by
-          rw [card_union_of_disjoint ((hneg T hT).1 B hB).2.1.symm, pow_add], ← mul_sum]
-      exact mul_le_mul_of_nonneg_left
-        (weightSum_le_of_isSpread (fun B h => ((hneg T hT).1 B h).1) (hneg T hT).2)
-        (pow_nonneg hp0 _)
-    have hWm : ∀ C ∈ D_br, (1 + M) * (2 : ℝ) ^ ((E ∪ C).card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos ≤
-        W := fun C hC =>
-      mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
-        (pow_le_pow_right₀ (by norm_num) ((Nat.add_le_add_right ((card_union_le E C).trans
-          (Nat.add_le_add_left (hD_p C hC).2.1 _)) _).trans_eq (by ring)))
-        (by linarith)) hγ0) (by positivity)
+      have h1 : weightSum p D_br ≤ weightSum p T_set * ((2 : ℝ) ^ E.card * γ * τ⁻¹ ^ rPos) := by
+        simpa only [weightSum, sdiff_empty] using
+          sum_pow_sdiff_branch_le hp0 (S := ∅) (fun T hT B hB => ((hneg T hT).1 B hB).2.1)
+            fun T hT => by simpa only [weightSum, sdiff_empty] using
+              weightSum_le_of_isSpread (fun B h => ((hneg T hT).1 B h).1) (hneg T hT).2
+      refine h1.trans ?_
+      rw [← mul_assoc, ← mul_assoc]
+      dsimp only [W]
+      gcongr
+      · norm_num
+      · exact Nat.le_add_right _ _
+    have hWm : ∀ C ∈ D_br,
+        (1 + M) * (2 : ℝ) ^ ((E ∪ C).card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos ≤ W :=
+      fun C hC => by
+        have hpow : (2 : ℝ) ^ ((E ∪ C).card + s * (rPos + rNeg)) ≤
+            (2 : ℝ) ^ (E.card + (s + 1) * (rPos + rNeg)) :=
+          pow_le_pow_right₀ (by norm_num) (by nlinarith [card_union_le E C, (hD_p C hC).2.1])
+        dsimp only [W]
+        gcongr
     have hbi : ∀ (f : Finset (Edge n) → PosDNF n) (R : ℝ),
-        (∀ C ∈ D_br, f C ⊆ (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes) →
-        (∀ C ∈ D_br, ∑ x ∈ f C, p ^ (x \ (E ∪ C)).card ≤ R) →
-        ∑ x ∈ D_br.biUnion f, p ^ (x \ E).card ≤ weightSum p D_br * R := fun f R hf_sub hf_w => by
-      refine (sum_pow_sdiff_biUnion_le hp0 D_br f E).trans ?_
-      rw [weightSum, sum_mul]
-      refine sum_le_sum fun C hC => ?_
-      rw [sum_congr (g := fun x => p ^ C.card * p ^ (x \ (E ∪ C)).card) rfl fun x hx => by
-          have hECx := (cleanDiffAux_nodes_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one
-            hth_nn hitems (union_subset hEV (hD_p C hC).2.2) x (hf_sub C hC hx)).1
-          rw [← pow_add, show (x \ E).card = C.card + (x \ (E ∪ C)).card by
-            have h1 := card_sdiff_add_card_eq_card (subset_union_left.trans hECx)
-            have h2 := card_sdiff_add_card_eq_card hECx
-            rw [card_union_of_disjoint (hD_p C hC).1.symm] at h2
-            omega], ← mul_sum]
-      exact mul_le_mul_of_nonneg_left (hf_w C hC) (pow_nonneg hp0 _)
+        (∀ C ∈ D_br, f C ⊆ (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes ∧
+          ∑ x ∈ f C, p ^ (x \ (E ∪ C)).card ≤ R) →
+        ∑ x ∈ D_br.biUnion f, p ^ (x \ E).card ≤ weightSum p D_br * R := fun f R hf =>
+      (sum_pow_sdiff_biUnion_le hp0 D_br f E).trans <|
+        (sum_le_sum (g := fun C => p ^ C.card * R) fun C hC => by
+          rw [sum_congr (g := fun x => p ^ C.card * p ^ (x \ (E ∪ C)).card) rfl fun x hx => by
+              have := (cleanDiffAux_nodes_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one
+                hth_nn hitems (union_subset hEV (hD_p C hC).2.2) x ((hf C hC).1 hx)).1
+              have := (hD_p C hC).1
+              rw [← pow_add, show (x \ E).card = C.card + (x \ (E ∪ C)).card by finset_card],
+            ← mul_sum]
+          exact mul_le_mul_of_nonneg_left (hf C hC).2 (pow_nonneg hp0 _)).trans_eq
+          (by rw [weightSum, sum_mul])
     rw [htr, hnod]
-    refine ⟨(hbi _ (W ^ s) (fun _ _ => cleanDiffAux_trunc_subset_nodes _ _ _ _ _ _ _ _) fun C hC =>
-        (ih (union_subset hEV (hD_p C hC).2.2)).1.trans (pow_le_pow_left₀ (by positivity)
-          (hWm C hC) s)).trans ((mul_le_mul_of_nonneg_right hDw (by positivity)).trans_eq
-            (pow_succ' W s).symm), ?_⟩
-    have hsub_n : ∑ x ∈ D_br.biUnion
-        (fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes),
-        p ^ (x \ E).card ≤ (1 + M) * (W * (1 + W) ^ s) :=
-      (hbi _ ((1 + M) * (1 + W) ^ s) (fun _ _ => Subset.rfl) fun C hC =>
-        (ih (union_subset hEV (hD_p C hC).2.2)).2.trans (mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ (by positivity) (add_le_add le_rfl (hWm C hC)) s) (by linarith))).trans
-        ((mul_le_mul_of_nonneg_right hDw (by positivity)).trans_eq (by ring))
-    have h1W : (1 : ℝ) ≤ (1 + W) ^ s := one_le_pow₀ (le_add_of_nonneg_right (by positivity))
-    rw [pow_succ']
-    nlinarith only [hnod_w, hsub_n, h1W, hM0, sum_union_inter (s₁ := insert E (T_set.image (E ∪ ·)))
-      (s₂ := D_br.biUnion fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes)
-      (f := fun x => p ^ (x \ E).card),
-      sum_nonneg (s := insert E (T_set.image (E ∪ ·)) ∩ D_br.biUnion fun C =>
-        (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).nodes)
-        (f := fun x => p ^ (x \ E).card) fun _ _ => pow_nonneg hp0 _]
+    refine ⟨(hbi _ (W ^ s) fun C hC => ⟨cleanDiffAux_trunc_subset_nodes ..,
+        (ih (union_subset hEV (hD_p C hC).2.2)).1.trans
+          (pow_le_pow_left₀ (by positivity) (hWm C hC) s)⟩).trans
+        ((mul_le_mul_of_nonneg_right hDw (by positivity)).trans_eq (pow_succ' W s).symm),
+      (sum_union_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans <| by
+        have hsub_n := (hbi _ ((1 + M) * (1 + W) ^ s) fun C hC => ⟨Subset.rfl,
+            (ih (union_subset hEV (hD_p C hC).2.2)).2.trans (mul_le_mul_of_nonneg_left
+              (pow_le_pow_left₀ (by positivity) (add_le_add le_rfl (hWm C hC)) s)
+              (by linarith))⟩).trans (mul_le_mul_of_nonneg_right hDw (by positivity))
+        rw [pow_succ']
+        nlinarith only [hnod_w, hsub_n,
+          one_le_pow₀ (le_add_of_nonneg_right (by positivity : 0 ≤ W)) (n := s), hM0]⟩
 
 /-- Truncation weight bound for `cleanDiffAux`. -/
 theorem cleanDiffAux_trunc_weight_le {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
@@ -607,79 +609,53 @@ theorem cleanDiffAux_sum_sdiff_le {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rN
     obtain ⟨T_set, negF, acc₀, hacc, _, _, hacc₀, hTsp, _, _, hTp, hneg⟩ :=
       cleanDiffAux_step_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems s (E := E)
     set D_br := T_set.biUnion fun T => (negF T).image (T ∪ ·)
-    have hK_ge2 : 2 ≤ K :=
-      (by norm_num : (2 : ℝ) ≤ 2 ^ 1 * 1).trans (mul_le_mul
-        (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith) zero_le_one (by positivity))
-    have hγE1 : (2 : ℝ) ^ E.card * γ * τ⁻¹ ^ rPos ≤ 1 :=
-      (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
-        (pow_le_pow_right₀ (by norm_num) (Nat.le_add_right _ _)) hγ0)
-        (by positivity)).trans hγ_bound
+    set A_br := D_br.biUnion fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).accept
+    have hK_ge2 : 2 ≤ K := (by norm_num : (2 : ℝ) ≤ 2 ^ 1 * 1).trans (mul_le_mul
+      (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith) zero_le_one (by positivity))
+    have hγE1 : (2 : ℝ) ^ E.card * γ * τ⁻¹ ^ rPos ≤ 1 := hγ_bound.trans' (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (Nat.le_add_right _ _)) hγ0)
+      (by positivity))
     have hDs : ∑ C ∈ D_br, p ^ (C \ (E ∪ S)).card ≤ K / 2 := by
-      have hKhalf : (2 : ℝ) ^ (2 * (E ∪ S).card + 1) * (1 + M) ≤ K / 2 := by
-        rw [le_div_iff₀ (by norm_num), mul_right_comm, ← pow_succ]
-        exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by
-          have := card_union_le E S
-          omega)) (by linarith)
-      refine ((sum_pow_sdiff_biUnion_le hp0 T_set _ (E ∪ S)).trans ?_).trans hKhalf
-      refine (?_ : ∑ T ∈ T_set, ∑ C ∈ (negF T).image (T ∪ ·), p ^ (C \ (E ∪ S)).card ≤
-          (∑ T ∈ T_set, p ^ (T \ (E ∪ S)).card) * ((2 : ℝ) ^ (E ∪ S).card * 2)).trans
-        ((mul_le_mul_of_nonneg_right (sum_sdiff_all_le hp0 hTsp (E ∪ S)) (by positivity)).trans_eq
-          (by
+      refine ((sum_pow_sdiff_branch_le (R := (2 : ℝ) ^ (E ∪ S).card * 2) hp0
+          (fun T hT B hB => ((hneg T hT).1 B hB).2.1) fun T hT =>
+        (sum_sdiff_all_le hp0 (hneg T hT).2 (E ∪ S)).trans
+          (mul_le_mul_of_nonneg_left (by linarith) (by positivity))).trans <|
+        (mul_le_mul_of_nonneg_right (sum_sdiff_all_le hp0 hTsp (E ∪ S))
+          (by positivity : 0 ≤ (2 : ℝ) ^ (E ∪ S).card * 2)).trans_eq
+          (c := (2 : ℝ) ^ (2 * (E ∪ S).card + 1) * (1 + M)) (by
             rw [pow_succ, two_mul, pow_add]
-            ring))
-      rw [sum_mul]
-      refine sum_le_sum fun T hT => (sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _).trans ?_
-      rw [sum_congr (g := fun B => p ^ (T \ (E ∪ S)).card * p ^ (B \ (E ∪ S)).card) rfl
-          fun B hB => by
-            rw [union_sdiff_distrib,
-              card_union_of_disjoint (((hneg T hT).1 B hB).2.1.symm.mono sdiff_subset sdiff_subset),
-              pow_add], ← mul_sum]
-      exact mul_le_mul_of_nonneg_left ((sum_sdiff_all_le hp0 (hneg T hT).2 (E ∪ S)).trans
-        (mul_le_mul_of_nonneg_left (by linarith) (by positivity))) (pow_nonneg hp0 _)
-    have hbr : ∑ x ∈ D_br.biUnion
-        (fun C => (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).accept),
-        p ^ (x \ S).card ≤ (K / 2) * K ^ s * p ^ (E \ S).card := by
-      refine (sum_pow_sdiff_biUnion_le hp0 D_br _ S).trans ?_
-      refine (?_ : _ ≤ (∑ C ∈ D_br, p ^ (C \ (E ∪ S)).card) * K ^ s * p ^ (E \ S).card).trans
-        (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hDs (by positivity))
-          (pow_nonneg hp0 _))
+            ring)).trans ?_
+      rw [le_div_iff₀ (by norm_num), mul_right_comm, ← pow_succ]
+      have := card_union_le E S
+      exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith)
+    have hbr : ∑ x ∈ A_br, p ^ (x \ S).card ≤ (K / 2) * K ^ s * p ^ (E \ S).card := by
+      refine (sum_pow_sdiff_biUnion_le hp0 D_br _ S).trans <|
+        (?_ : _ ≤ (∑ C ∈ D_br, p ^ (C \ (E ∪ S)).card) * K ^ s * p ^ (E \ S).card).trans
+          (by gcongr)
       rw [sum_mul, sum_mul]
       refine sum_le_sum fun C hC => ?_
-      obtain ⟨T, hT, hCT⟩ := mem_biUnion.mp hC
-      obtain ⟨B, hB, rfl⟩ := mem_image.mp hCT
-      have hce : (E ∪ (T ∪ B)).card + s * (rPos + rNeg) ≤ E.card + (s + 1) * (rPos + rNeg) :=
-        (Nat.add_le_add_right ((card_union_le E (T ∪ B)).trans (Nat.add_le_add_left
-          ((card_union_le T B).trans (Nat.add_le_add (hTp T hT).2.1
-            ((hneg T hT).1 B hB).2.2.2.1)) _)) _).trans_eq (by ring)
-      have hγ_sub : (2 : ℝ) ^ ((E ∪ (T ∪ B)).card + s * (rPos + rNeg)) * γ * τ⁻¹ ^ rPos ≤ 1 :=
-        (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
-          (pow_le_pow_right₀ (by norm_num) hce) hγ0) (by positivity)).trans hγ_bound
-      refine (ih (union_subset hEV
-        (union_subset (hTp T hT).2.2 ((hneg T hT).1 B hB).2.2.2.2)) hγ_sub).trans ?_
-      have hcard : ((E ∪ (T ∪ B)) \ S).card = (E \ S).card + ((T ∪ B) \ (E ∪ S)).card := by
-        rw [show (E ∪ (T ∪ B)) \ S = (E \ S) ∪ ((T ∪ B) \ (E ∪ S)) by
-            ext e
-            simp only [mem_sdiff, mem_union]
-            tauto,
-          card_union_of_disjoint (disjoint_left.mpr fun e h1 h2 =>
-            (mem_sdiff.mp h2).2 (mem_union_left S (mem_sdiff.mp h1).1))]
-      rw [hcard, pow_add p, show p ^ ((T ∪ B) \ (E ∪ S)).card * K ^ s * p ^ (E \ S).card =
-        K ^ s * (p ^ (E \ S).card * p ^ ((T ∪ B) \ (E ∪ S)).card) by ring]
+      have hCp := mem_step_branch_props hTp (fun T hT => (hneg T hT).1) hC
+      have hce : (E ∪ C).card + s * (rPos + rNeg) ≤ E.card + (s + 1) * (rPos + rNeg) := by
+        have := card_union_le E C
+        nlinarith [hCp.2.1]
+      refine (ih (union_subset hEV hCp.2.2) (hγ_bound.trans' (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) hce) hγ0)
+        (by positivity)))).trans ?_
+      rw [show ((E ∪ C) \ S).card = (E \ S).card + (C \ (E ∪ S)).card by finset_card, pow_add p,
+        show p ^ (C \ (E ∪ S)).card * K ^ s * p ^ (E \ S).card =
+          K ^ s * (p ^ (E \ S).card * p ^ (C \ (E ∪ S)).card) by ring]
       exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity)
         (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith)) s)
         (by positivity)
     rw [hacc]
     have h1K : (1 : ℝ) ≤ (K / 2) * K ^ s := by
-      have hKs : (1 : ℝ) ≤ K ^ s := one_le_pow₀ (by linarith only [hK_ge2])
-      nlinarith only [hK_ge2, hKs]
+      nlinarith only [hK_ge2, one_le_pow₀ (by linarith only [hK_ge2] : (1 : ℝ) ≤ K) (n := s)]
     have hpE : (0 : ℝ) ≤ p ^ (E \ S).card := pow_nonneg hp0 _
     rcases hacc₀ with rfl | rfl
     · rw [empty_union, pow_succ']
       nlinarith only [hbr, h1K, hpE]
-    · rw [singleton_union]
-      refine (sum_pow_sdiff_insert_le hp0 E S _).trans ?_
-      rw [pow_succ']
-      nlinarith only [hbr, h1K, hpE]
+    · rw [singleton_union, pow_succ']
+      nlinarith only [sum_pow_sdiff_insert_le hp0 E S A_br, hbr, h1K, hpE]
 
 /-- Transfer of `Small k`-or-singleton witnesses from `items` to `posItems E items`. -/
 private theorem posItems_smallOn_or_singleton {k : ℕ} {items : List (PairTerm n)}
@@ -728,84 +704,63 @@ theorem cleanDiffAux_exists_high_potential {k : ℕ} (hk : 3 ≤ k)
         T ⊆ G ∪ E_X ∧ ¬RossmanClique.Small k (T ∩ E_X)) :
     ∃ y ∈ (cleanDiffAux V p τ rPos thresh items s E).nodes,
       y ⊆ G ∪ E_X ∧ ((k : ℝ) + 1) / 4 ≤ potential k (y ∩ E_X) := by
+  set cd := cleanDiffAux V p τ rPos thresh items
   induction s generalizing E with
-  | zero => simp [cleanDiffAux] at hx
+  | zero => simp [cd] at hx
   | succ s ih =>
-    have hEG : E ⊆ G ∪ E_X :=
-      (cleanDiffAux_nodes_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems hEV x
-        (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hx)).1.trans hxG
-    have hsubG : ∀ {C : Finset (Edge n)}, E ∪ C ⊆ V →
-        x ∈ (cleanDiffAux V p τ rPos thresh items s (E ∪ C)).accept → E ∪ C ⊆ G ∪ E_X :=
-      fun {C} hECV hxC => (cleanDiffAux_nodes_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one
-        hth_nn hitems hECV x (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hxC)).1.trans hxG
-    have hsplit : ∀ {E' C : Finset (Edge n)} {N : PosDNF n},
-        RossmanClique.Small k (E' ∩ E_X) → E' ∪ C ⊆ V →
-        (cleanDiffAux V p τ rPos thresh items s (E' ∪ C)).nodes ⊆ N →
+    have haccG : ∀ {m E'}, E' ⊆ V → x ∈ (cd m E').accept → E' ⊆ G ∪ E_X := fun hV hxa =>
+      (cleanDiffAux_nodes_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems hV x
+        (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hxa)).1.trans hxG
+    have hEG := haccG hEV hx
+    have hsplit : ∀ {N E' C}, RossmanClique.Small k (E' ∩ E_X) → E' ∪ C ⊆ V →
+        (cd s (E' ∪ C)).nodes ⊆ N →
         (∀ z ∈ N, ∀ b ∈ (cleanAt V p τ rPos thresh items z).batches, b.GoodOn G E_X) →
-        x ∈ (cleanDiffAux V p τ rPos thresh items s (E' ∪ C)).accept →
-        RossmanClique.Small k (C ∩ E_X) →
+        x ∈ (cd s (E' ∪ C)).accept → (C ⊆ G ∪ E_X → RossmanClique.Small k (C ∩ E_X)) →
         ∃ y ∈ N, y ⊆ G ∪ E_X ∧ ((k : ℝ) + 1) / 4 ≤ potential k (y ∩ E_X) :=
-      fun {E'} {C} {_} hE' hECV hsub hg hxC hCsm => by
-        by_cases hsm : RossmanClique.Small k ((E' ∪ C) ∩ E_X)
-        · obtain ⟨y, hy, hyG, hpot⟩ := ih hECV hsm (fun z hz => hg z (hsub hz)) hxC
-          exact ⟨y, hsub hy, hyG, hpot⟩
-        · exact ⟨E' ∪ C, hsub (cleanDiffAux_self_mem_nodes _ _ _ _ _ _ _ _),
-            (cleanDiffAux_nodes_props hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems
-              hECV x (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hxC)).1.trans hxG,
-            potential_ge_of_small_union_or_singleton hk hE' (Or.inl hCsm) hsm⟩
-    have hgoodE := hgood E (cleanDiffAux_self_mem_nodes _ _ _ _ _ _ _ _)
-    rw [cleanDiffAux] at hx hgood ⊢
+      fun hE' hV hsub hg hxC hCsm => if hsm : RossmanClique.Small k ((_ ∪ _) ∩ E_X) then
+        (ih hV hsm (fun z hz => hg z (hsub hz)) hxC).imp fun _ ⟨hy, h⟩ => ⟨hsub hy, h⟩
+      else ⟨_ ∪ _, hsub (cleanDiffAux_self_mem_nodes ..), haccG hV hxC,
+        potential_ge_of_small_union_or_singleton hk hE'
+          (Or.inl (hCsm (subset_union_right.trans (haccG hV hxC)))) hsm⟩
+    dsimp only [cd] at hgood hx ⊢
+    unfold cleanDiffAux at hgood hx ⊢
     cases hzn : zeroNegs E items with
     | cons D₀ _ =>
-      simp only [hzn] at hx hgood ⊢
+      simp only [hzn] at hgood hx ⊢
       obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
-      obtain ⟨it, hit, hsub_it, _, rfl⟩ := mem_zeroNegs.mp (hzn ▸ List.mem_cons_self)
-      obtain ⟨_, _, B_orig, hBo, _, rfl⟩ := mem_reduceDNF_props hB
-      have hEBV : E ∪ (B_orig \ E) ⊆ V :=
-        union_subset hEV (sdiff_subset.trans ((hitems it hit).2.2.2.1 B_orig hBo).2.2)
-      have hBoG : B_orig ⊆ G ∪ E_X := (sdiff_le_iff.mp
-        (subset_union_right.trans (hsubG hEBV hxB))).trans (union_subset hEG Subset.rfl)
-      exact hsplit hE hEBV (fun _ hz => mem_insert_of_mem (mem_biUnion.mpr ⟨_, hB, hz⟩)) hgood hxB
-        (((hitems_sm it hit (hsub_it.trans hEG)).2 B_orig hBo hBoG).mono
-          (inter_subset_inter sdiff_subset Subset.rfl))
+      obtain ⟨it, hit, hsi, _, rfl⟩ := mem_zeroNegs.mp (hzn ▸ List.mem_cons_self)
+      obtain ⟨_, _, Bo, hBo, _, rfl⟩ := mem_reduceDNF_props hB
+      exact hsplit hE (union_subset hEV (sdiff_subset.trans ((hitems it hit).2.2.2.1 Bo hBo).2.2))
+        (fun _ hz => mem_insert_of_mem (mem_biUnion.mpr ⟨_, hB, hz⟩)) hgood hxB fun hBG =>
+          ((hitems_sm it hit (hsi.trans hEG)).2 Bo hBo ((sdiff_le_iff.mp hBG).trans (union_subset
+            hEG Subset.rfl))).mono (inter_subset_inter sdiff_subset Subset.rfl)
     | nil =>
-      simp only [hzn] at hx hgood ⊢
-      set st := cleanAt V p τ rPos thresh items E
+      simp only [hzn] at hgood hx ⊢
       have hinv := cleanAt_inv hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems E
-      have hst_sm := greedyClean_smallOn_or_singleton (by omega : 1 ≤ k) hinv hgoodE
-        (posItems_smallOn_or_singleton hEG hitems_sm)
-      split_ifs at hx hgood ⊢ with hh
-      · dsimp only at hx hgood ⊢
-        obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
-        have h0 : (∅ : Finset (Edge n)) ∈ st.blocked := hinv.halted_iff.mp hh
-        have hEBV : E ∪ B ⊆ V :=
-          union_subset hEV (((hinv.neg_props ∅ h0).1 B hB).2.2.trans sdiff_subset)
-        exact hsplit hE hEBV (fun _ hz => mem_insert_of_mem (mem_biUnion.mpr ⟨B, hB, hz⟩)) hgood hxB
-          ((hst_sm ∅ h0 (empty_subset _)).2 B hB (subset_union_right.trans (hsubG hEBV hxB)))
-      · dsimp only at hx hgood ⊢
-        rcases mem_insert.mp hx with rfl | hx'
-        · rcases hfail with hnotE | ⟨T, hT, hTG, hnotT⟩
-          · exact absurd hE hnotE
-          · exact ⟨x ∪ T, mem_insert_of_mem (mem_union_left _ (mem_image.mpr ⟨T, hT, rfl⟩)),
-              union_subset hEG hTG, potential_ge_of_small_union_or_singleton hk hE
-                (hst_sm T hT hTG).1 fun hsm =>
-                  hnotT (hsm.mono (inter_subset_inter subset_union_right Subset.rfl))⟩
-        · obtain ⟨C, hC, hxC⟩ := mem_biUnion.mp hx'
-          obtain ⟨T, hT, hCT⟩ := mem_biUnion.mp hC
-          obtain ⟨B₀, hB₀, rfl⟩ := mem_image.mp hCT
-          have hECV : E ∪ (T ∪ B₀) ⊆ V := union_subset hEV (union_subset
-            ((hinv.blocked_sub T hT).2.trans sdiff_subset)
+      have hst_sm := greedyClean_smallOn_or_singleton (by omega : 1 ≤ k) hinv (hgood E (by
+        split_ifs <;> exact mem_insert_self _ _)) (posItems_smallOn_or_singleton hEG hitems_sm)
+      split_ifs at hgood hx ⊢ with hh
+      · obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
+        have h0 := hinv.halted_iff.mp hh
+        exact hsplit hE (union_subset hEV (((hinv.neg_props ∅ h0).1 B hB).2.2.trans sdiff_subset))
+          (fun _ hz => mem_insert_of_mem (mem_biUnion.mpr ⟨B, hB, hz⟩)) hgood hxB
+          ((hst_sm ∅ h0 (empty_subset _)).2 B hB)
+      · rcases mem_insert.mp hx with rfl | hx'
+        · exact hfail.elim (absurd hE) fun ⟨T, hT, hTG, h⟩ => ⟨x ∪ T,
+            mem_insert_of_mem (mem_union_left _ (mem_image.mpr ⟨T, hT, rfl⟩)), union_subset hEG hTG,
+            potential_ge_of_small_union_or_singleton hk hE (hst_sm T hT hTG).1 fun hsm =>
+              h (hsm.mono (inter_subset_inter subset_union_right Subset.rfl))⟩
+        · obtain ⟨_, hC, hxC⟩ := mem_biUnion.mp hx'
+          obtain ⟨T, hT, B₀, hB₀, rfl⟩ := by simpa only [mem_biUnion, mem_image] using hC
+          have hECV := union_subset hEV (union_subset ((hinv.blocked_sub T hT).2.trans sdiff_subset)
             (((hinv.neg_props T hT).1 B₀ hB₀).2.2.trans sdiff_subset))
-          have hECG := hsubG hECV hxC
-          have hTG : T ⊆ G ∪ E_X := (subset_union_left.trans subset_union_right).trans hECG
-          have hTpair := hst_sm T hT hTG
-          by_cases hETsm : RossmanClique.Small k ((E ∪ T) ∩ E_X)
-          · exact hsplit hETsm (union_assoc E T B₀ ▸ hECV)
-              (fun _ hz => mem_insert_of_mem (mem_union_right _
-                (mem_biUnion.mpr ⟨_, hC, union_assoc E T B₀ ▸ hz⟩)))
-              hgood (union_assoc E T B₀ ▸ hxC)
-              (hTpair.2 B₀ hB₀ ((subset_union_right.trans subset_union_right).trans hECG))
-          · exact ⟨E ∪ T, mem_insert_of_mem (mem_union_left _ (mem_image.mpr ⟨T, hT, rfl⟩)),
-              union_subset hEG hTG, potential_ge_of_small_union_or_singleton hk hE hTpair.1 hETsm⟩
+          have hTG := (subset_union_left.trans subset_union_right).trans (haccG hECV hxC)
+          exact if hETsm : RossmanClique.Small k ((E ∪ T) ∩ E_X) then
+            hsplit hETsm (union_assoc E T B₀ ▸ hECV) (fun _ hz => mem_insert_of_mem (mem_union_right
+              _ (mem_biUnion.mpr ⟨T ∪ B₀, hC, union_assoc E T B₀ ▸ hz⟩))) hgood
+              (union_assoc E T B₀ ▸ hxC) ((hst_sm T hT hTG).2 B₀ hB₀)
+          else ⟨E ∪ T, mem_insert_of_mem (mem_union_left _ (mem_image.mpr ⟨T, hT, rfl⟩)),
+            union_subset hEG hTG,
+            potential_ge_of_small_union_or_singleton hk hE (hst_sm T hT hTG).1 hETsm⟩
 
 end Cslib.Circuits.Boolean.RossmanClique

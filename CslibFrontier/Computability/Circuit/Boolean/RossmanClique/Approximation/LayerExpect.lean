@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Density
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
-import Mathlib.Tactic.Linarith
 
 /-!
 # Nested vertex-subsampling and exterior-edge layer expectation
@@ -109,26 +108,24 @@ theorem layerExpect_le (d : ℕ) {p q : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hq
   induction d generalizing U G_ext a with
   | zero => exact h U G_ext a
   | succ d ih =>
-    refine bernExpect_le_bernExpect hq0 hq1 fun U' _ => ?_
-    exact bernExpect_le_bernExpect hp0 hp1 fun G_step _ => ih
+    exact bernExpect_le_bernExpect hq0 hq1 fun _ _ => bernExpect_le_bernExpect hp0 hp1 fun _ _ => ih
 
 theorem layerExpect_abs_sub_le (d : ℕ) {p q : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hq0 : 0 ≤ q)
     (hq1 : q ≤ 1) (U : Finset (Fin n)) (G_ext : Finset (Edge n)) (a : α)
     (f g : Finset (Fin n) → Finset (Edge n) → α → ℝ) :
     |layerExpect step d p q U G_ext a f - layerExpect step d p q U G_ext a g| ≤
       layerExpect step d p q U G_ext a (fun U' G' a' => |f U' G' a' - g U' G' a'|) := by
-  rw [abs_le]
-  constructor
-  · have h1 := layerExpect_le step d (U := U) (G_ext := G_ext) (a := a) hp0 hp1 hq0 hq1
-      (f := g) (g := fun U' G' a' => f U' G' a' + |f U' G' a' - g U' G' a'|)
-      (fun U' G' a' => by linarith [neg_abs_le (f U' G' a' - g U' G' a')])
+  have hside : ∀ u v : Finset (Fin n) → Finset (Edge n) → α → ℝ,
+      (∀ U' G' a', u U' G' a' ≤ v U' G' a' + |f U' G' a' - g U' G' a'|) →
+      layerExpect step d p q U G_ext a u - layerExpect step d p q U G_ext a v ≤
+        layerExpect step d p q U G_ext a (fun U' G' a' => |f U' G' a' - g U' G' a'|) :=
+    fun u v h => by
+    have h1 := layerExpect_le step d hp0 hp1 hq0 hq1 (U := U) (G_ext := G_ext) (a := a) h
     rw [layerExpect_add] at h1
     linarith
-  · have h2 := layerExpect_le step d (U := U) (G_ext := G_ext) (a := a) hp0 hp1 hq0 hq1
-      (f := f) (g := fun U' G' a' => g U' G' a' + |f U' G' a' - g U' G' a'|)
-      (fun U' G' a' => by linarith [le_abs_self (f U' G' a' - g U' G' a')])
-    rw [layerExpect_add] at h2
-    linarith
+  exact abs_le.mpr
+    ⟨by linarith [hside g f fun U' G' a' => by linarith [neg_abs_le (f U' G' a' - g U' G' a')]],
+      hside f g fun U' G' a' => by linarith [le_abs_self (f U' G' a' - g U' G' a')]⟩
 
 /-- Factorizing `bernExpect` over the disjoint partition
 `(cliqueEdges U \ cliqueEdges U') ∪ cliqueEdges U'`. -/
@@ -137,9 +134,7 @@ theorem bernExpect_cliqueEdges_sdiff_union {U U' : Finset (Fin n)} (hU' : U' ⊆
     bernExpect (cliqueEdges U \ cliqueEdges U') p (fun G_step =>
       bernExpect (cliqueEdges U') p (fun G_in => f (G_step ∪ G_in))) =
       bernExpect (cliqueEdges U) p f := by
-  have hsplit : cliqueEdges U = (cliqueEdges U \ cliqueEdges U') ∪ cliqueEdges U' :=
-    (sdiff_union_of_subset (cliqueEdges_mono hU')).symm
-  conv_rhs => rw [hsplit]
+  conv_rhs => rw [← sdiff_union_of_subset (cliqueEdges_mono hU')]
   exact (bernExpect_union_of_disjoint disjoint_sdiff_self_left p f).symm
 
 /-- Exact unplanted marginal identity: integrating `G_in ⊆ cliqueEdges U_d` recovers
@@ -171,31 +166,25 @@ theorem layerExpect_planted (d k : ℕ) (p q : ℝ) (U : Finset (Fin n)) (G_ext 
   | succ d ih =>
     simp only [layerExpect, ih, bernExpect_mul_const]
     rw [pow_succ, mul_assoc]
-    -- Collapse exterior/interior edge sampling on `U'` into an indicator sum over `U`.
-    have hcongr : ∀ U', U' ⊆ U →
-        bernExpect (cliqueEdges U \ cliqueEdges U') p (fun G_step =>
-          bernExpect (cliqueEdges U') p (fun G_in =>
-            ∑ X ∈ U'.powersetCard k, h (G_ext ∪ G_step ∪ G_in) X)) =
-        ∑ X ∈ U.powersetCard k, if X ⊆ U' then
-          bernExpect (cliqueEdges U) p (fun G_in => h (G_ext ∪ G_in) X) else 0 := by
-      intro U' hU'
-      have h1 : bernExpect (cliqueEdges U \ cliqueEdges U') p (fun G_step =>
-          bernExpect (cliqueEdges U') p (fun G_in =>
-            ∑ X ∈ U'.powersetCard k, h (G_ext ∪ G_step ∪ G_in) X)) =
-          bernExpect (cliqueEdges U) p (fun G_in =>
-            ∑ X ∈ U.powersetCard k, if X ⊆ U' then h (G_ext ∪ G_in) X else 0) :=
-        (bernExpect_congr fun G_step _ => bernExpect_congr fun G_in _ => by
-          rw [← sum_filter, powersetCard_filter_subset_eq_powersetCard hU']
-          exact sum_congr rfl fun _ _ => by rw [union_assoc]).trans
-          (bernExpect_cliqueEdges_sdiff_union hU' p _)
-      rw [h1, bernExpect_sum]
-      exact sum_congr rfl fun X _ => by split_ifs <;> simp [bernExpect_const]
-    -- Pull `q ^ k` out of each `X ⊆ U'` indicator under `bernExpect U q`.
     refine congrArg ((q ^ k) ^ d * ·) ?_
-    rw [bernExpect_congr hcongr, bernExpect_sum, bernExpect_sum, mul_sum]
-    refine sum_congr rfl fun X hX => ?_
-    obtain ⟨hXU, hXk⟩ := mem_powersetCard.mp hX
-    rw [bernExpect_mul_ind_subset hXU, hXk, bernExpect_const]
+    have hstep : ∀ U' ⊆ U,
+        bernExpect (cliqueEdges U \ cliqueEdges U') p (fun G_step =>
+          bernExpect (cliqueEdges U') p fun G_in =>
+            ∑ X ∈ U'.powersetCard k, h (G_ext ∪ G_step ∪ G_in) X) =
+        ∑ X ∈ U.powersetCard k,
+          if X ⊆ U' then bernExpect (cliqueEdges U) p fun G_in => h (G_ext ∪ G_in) X else 0 := by
+      intro U' hU'
+      rw [bernExpect_congr (g := fun G_step => bernExpect (cliqueEdges U') p fun G_in =>
+            ∑ X ∈ U.powersetCard k, if X ⊆ U' then h (G_ext ∪ (G_step ∪ G_in)) X else 0)
+          fun _ _ => bernExpect_congr fun _ _ => by
+            simp only [← powersetCard_filter_subset_eq_powersetCard hU', sum_filter, union_assoc],
+        bernExpect_cliqueEdges_sdiff_union hU' p (fun G =>
+          ∑ X ∈ U.powersetCard k, if X ⊆ U' then h (G_ext ∪ G) X else 0), bernExpect_sum]
+      exact sum_congr rfl fun _ _ => by split_ifs <;> simp [bernExpect_const]
+    rw [bernExpect_congr hstep, bernExpect_sum, bernExpect_sum, mul_sum]
+    exact sum_congr rfl fun X hX => by
+      obtain ⟨hXU, hXk⟩ := mem_powersetCard.mp hX
+      rw [bernExpect_mul_ind_subset hXU, hXk, bernExpect_const]
 
 /-- Exact vertex-set-only marginal identity: functions depending solely on `U_d` average under
 `bernExpect U (q ^ d)`. -/
@@ -205,16 +194,11 @@ theorem layerExpect_vertexOnly (d : ℕ) (p q : ℝ) (U : Finset (Fin n)) (G_ext
   induction d generalizing U G_ext a with
   | zero =>
     simp only [layerExpect, pow_zero]
-    -- At `d = 0`, `q ^ 0 = 1`, so `bernExpect U 1 φ = φ U`.
     classical
     induction U using Finset.induction generalizing φ with
     | empty => simp
-    | insert u s hu ih =>
-      rw [bernExpect_insert hu]
-      simp only [sub_self, zero_mul, one_mul, zero_add]
-      exact ih (fun G => φ (insert u G))
-  | succ d ih =>
-    simp only [layerExpect, ih, bernExpect_const, bernExpect_comp, pow_succ']
+    | insert u s hu ih => simp [bernExpect_insert hu, ih (fun G => φ (insert u G))]
+  | succ d ih => simp only [layerExpect, ih, bernExpect_const, bernExpect_comp, pow_succ']
 
 end LayerExpect
 

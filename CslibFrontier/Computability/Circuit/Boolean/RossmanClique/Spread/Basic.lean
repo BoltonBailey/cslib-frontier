@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Density
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Foundations.Data.Finset.SumSubadd
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -100,11 +99,10 @@ theorem extSum_nonneg {p : ℝ} (hp0 : 0 ≤ p) (D : PosDNF n) (T : Finset (Edge
 
 /-- A `(p, γ)`-spread family of nonempty terms has total weight at most `γ`. -/
 theorem weightSum_le_of_isSpread {p γ : ℝ} {D : PosDNF n} (hD : ∀ A ∈ D, A.Nonempty)
-    (hs : IsSpread p γ D) : weightSum p D ≤ γ := by
-  have heq : extSum p D ∅ = weightSum p D := by
+    (hs : IsSpread p γ D) : weightSum p D ≤ γ :=
+  (by
     rw [extSum, weightSum, filter_eq_self.mpr fun A hA => empty_ssubset.mpr (hD A hA)]
-    exact sum_congr rfl fun _ _ => by simp
-  exact heq ▸ hs ∅
+    exact sum_congr rfl fun _ _ => by simp : extSum p D ∅ = weightSum p D) ▸ hs ∅
 
 /-- Subfamilies of a `(p, γ)`-spread family remain `(p, γ)`-spread. -/
 theorem IsSpread.mono_set {p γ : ℝ} (hp0 : 0 ≤ p) {D₁ D₂ : PosDNF n} (h : D₁ ⊆ D₂)
@@ -144,17 +142,12 @@ theorem sum_pow_sdiff_biUnion_le {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Fin
 theorem extSum_biUnion_le {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
     (child : α → PosDNF n) (S : Finset (Edge n)) :
     extSum p (s.biUnion child) S ≤ ∑ a ∈ s, extSum p (child a) S := by
-  unfold extSum
-  rw [show (s.biUnion child).filter (S ⊂ ·) = s.biUnion fun a => (child a).filter (S ⊂ ·) by
-    ext F
-    simp only [mem_filter, mem_biUnion]
-    tauto]
+  rw [extSum, filter_biUnion]
   exact sum_biUnion_le_of_nonneg s _ fun _ _ => pow_nonneg hp0 _
 
 /-- Any singleton DNF `{A}` is `(p, γ)`-spread whenever `0 ≤ p ≤ 1` and `p ≤ γ`. -/
 theorem isSpread_singleton {p γ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hpγ : p ≤ γ)
-    (A : Finset (Edge n)) : IsSpread p γ ({A} : PosDNF n) := by
-  intro T
+    (A : Finset (Edge n)) : IsSpread p γ ({A} : PosDNF n) := fun T => by
   unfold extSum
   by_cases hTA : T ⊂ A
   · simp only [filter_singleton, hTA, ↓reduceIte, sum_singleton]
@@ -172,13 +165,9 @@ theorem extSum_union_le {p : ℝ} (hp0 : 0 ≤ p) (D₁ D₂ : PosDNF n) (T : Fi
 /-- If every term of `D` has size at most `r`, then `extSum p D T = 0` for `#T ≥ r`. -/
 theorem extSum_eq_zero_of_width {p : ℝ} {r : ℕ} {D : PosDNF n}
     (hr : ∀ A ∈ D, A.card ≤ r) {T : Finset (Edge n)} (hT : r ≤ T.card) :
-    extSum p D T = 0 := by
-  unfold extSum
-  rw [filter_eq_empty_iff.mpr fun A hA hTA => by
-    have := card_lt_card hTA
-    have := hr A hA
-    omega]
-  simp
+    extSum p D T = 0 :=
+  sum_eq_zero fun A hA =>
+    absurd (card_lt_card (mem_filter.mp hA).2) (not_lt.mpr ((hr A (mem_filter.mp hA).1).trans hT))
 
 /-! ### Powerset-fiber peeling bounds -/
 
@@ -224,41 +213,34 @@ theorem mem_reduceDNF_props {E : Finset (Edge n)} {D : PosDNF n} {B : Finset (Ed
 /-- When `E ⊆ G` and no term of `D` is contained in `E`, `reduceDNF E D` matches `D` on `G`. -/
 theorem reduceDNF_eval_iff {E G : Finset (Edge n)} {D : PosDNF n}
     (hEG : E ⊆ G) (hno : ∀ A ∈ D, ¬A ⊆ E) :
-    (reduceDNF E D).eval G ↔ D.eval G := by
-  constructor
-  · rintro ⟨B, hB, hBG⟩
-    obtain ⟨_, _, A, hAD, _, rfl⟩ := mem_reduceDNF_props hB
-    exact ⟨A, hAD, (sdiff_le_iff.mp hBG).trans (union_subset hEG Subset.rfl)⟩
-  · rintro ⟨A, hAD, hAG⟩
-    exact ⟨A \ E, mem_image.mpr ⟨A, mem_filter.mpr ⟨hAD, hno A hAD⟩, rfl⟩,
-      sdiff_subset.trans hAG⟩
+    (reduceDNF E D).eval G ↔ D.eval G :=
+  ⟨fun ⟨_, hB, hBG⟩ => let ⟨_, _, A, hAD, _, heq⟩ := mem_reduceDNF_props hB
+      ⟨A, hAD, (sdiff_le_iff.mp (heq ▸ hBG)).trans (union_subset hEG Subset.rfl)⟩,
+    fun ⟨A, hAD, hAG⟩ => ⟨A \ E, mem_image.mpr ⟨A, mem_filter.mpr ⟨hAD, hno A hAD⟩, rfl⟩,
+      sdiff_subset.trans hAG⟩⟩
 
 /-- Reducing a `(p, γ)`-spread DNF modulo `E` yields a `(p, 2 ^ #E * γ)`-spread DNF. -/
 theorem isSpread_reduceDNF {p γ : ℝ} (hp0 : 0 ≤ p) (hγ : 0 ≤ γ)
     {D : PosDNF n} (hs : IsSpread p γ D) (E : Finset (Edge n)) :
-    IsSpread p ((2 : ℝ) ^ E.card * γ) (reduceDNF E D) := by
-  intro S
+    IsSpread p ((2 : ℝ) ^ E.card * γ) (reduceDNF E D) := fun S => by
   unfold extSum
   by_cases hSE : Disjoint S E
   · have himg : (reduceDNF E D).filter (S ⊂ ·) ⊆
         (D.filter (fun A => ¬A ⊆ E ∪ S ∧ S ⊆ A)).image (· \ E) := fun B hB => by
-      simp only [mem_filter] at hB
-      obtain ⟨_, _, A, hAD, _, rfl⟩ := mem_reduceDNF_props hB.1
+      obtain ⟨_, _, A, hAD, _, rfl⟩ := mem_reduceDNF_props (mem_filter.mp hB).1
+      have hSB := (mem_filter.mp hB).2
       exact mem_image.mpr ⟨A, mem_filter.mpr ⟨hAD,
-        fun hsub => hB.2.not_subset (sdiff_le_iff.mpr hsub), hB.2.subset.trans sdiff_subset⟩, rfl⟩
+        fun hsub => hSB.not_subset (sdiff_le_iff.mpr hsub), hSB.subset.trans sdiff_subset⟩, rfl⟩
     refine ((sum_le_sum_of_subset_of_nonneg himg fun _ _ _ => pow_nonneg hp0 _).trans
       (sum_image_le_of_nonneg fun _ _ => pow_nonneg hp0 _)).trans ?_
     rw [← sum_fiberwise_of_maps_to (g := fun A => A ∩ E) (t := E.powerset)
       (fun _ _ => mem_powerset.mpr inter_subset_right)]
-    refine (sum_le_sum fun T₀ _ => ?_).trans_eq
-      (by rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat])
+    refine (sum_le_card_nsmul _ _ γ fun T₀ _ => ?_).trans_eq (by simp [card_powerset])
     rw [sum_congr (g := fun A => p ^ (A \ (T₀ ∪ S)).card) rfl fun A hA => by
-      have hT : A ∩ E = T₀ := (mem_filter.mp hA).2
-      congr 2
-      ext e
-      simp only [mem_sdiff, mem_union, ← hT, mem_inter]
-      tauto]
-    refine (sum_le_sum_of_subset_of_nonneg (fun A hA => by
+      rw [← (mem_filter.mp hA).2, show (A \ E) \ S = A \ (A ∩ E ∪ S) from Finset.ext fun x => by
+        simp only [mem_sdiff, mem_union, mem_inter]
+        tauto]]
+    exact (sum_le_sum_of_subset_of_nonneg (fun A hA => by
       simp only [mem_filter] at hA ⊢
       exact ⟨hA.1.1, Finset.ssubset_iff_subset_ne.mpr
         ⟨union_subset (hA.2 ▸ inter_subset_left) hA.1.2.2, fun heq => hA.1.2.1
