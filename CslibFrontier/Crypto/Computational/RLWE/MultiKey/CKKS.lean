@@ -69,6 +69,8 @@ No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.MultiKey.mkCKKSMulRescale_phase_and_error_le`.
 * `Cslib.Crypto.RLWE.MultiKey.mkCKKSDecrypt_approx_error_le`,
   `Cslib.Crypto.RLWE.MultiKey.mkCKKSDecrypt_mulRescale`,
+  `Cslib.Crypto.RLWE.MultiKey.abs_coeffs_sub_encode_le`,
+  `Cslib.Crypto.RLWE.MultiKey.mkCKKSMulRescale_encode_phase_le`,
   `Cslib.Crypto.RLWE.MultiKey.mkCKKSMulRescale_partial_closeTo_singleHonest`.
 
 ## References
@@ -379,6 +381,77 @@ theorem mkCKKSDecrypt_mulRescale {n m q q' ℓ b B_s B_r B_b B_d B_f B_sm : ℕ}
 
 /-! ### 4. Single-Honest-Party Smudging Simulation -/
 
+/-- Coefficientwise bound on the encoding residual `v - encode hm Δ z`: if every canonical-embedding
+slot of `v` is within `E` of `Δ * z` and `2 ^ m / 2 + E ≤ B_v`, then every integer coefficient of
+`v - encode hm Δ z` has magnitude at most `B_v`. -/
+theorem abs_coeffs_sub_encode_le {m B_v : ℕ} (hm : 1 ≤ m) {Δ E : ℝ} (hΔ : 0 < Δ)
+    (v : Negacyclic ℤ (2 ^ m)) (z : Fin (2 ^ m / 2) → ℂ)
+    (hv : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (Δ : ℂ) * z j‖ ≤ E)
+    (hBv : ((2 ^ m : ℕ) : ℝ) / 2 + E ≤ (B_v : ℝ)) (p : Fin (2 ^ m)) :
+    |(v - encode hm Δ z).coeffs p| ≤ (B_v : ℤ) := by
+  have htri : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) (v - encode hm Δ z) j‖ ≤ (B_v : ℝ) :=
+    fun j => by
+      have hsplit : embedInt (pow_ne_zero m two_ne_zero) (v - encode hm Δ z) j =
+          (embedInt (pow_ne_zero m two_ne_zero) v j - (Δ : ℂ) * z j) -
+            (embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j) := by
+        simp only [map_sub, Pi.sub_apply]
+        ring
+      rw [hsplit]
+      exact (norm_sub_le _ _).trans
+        ((add_le_add (hv j) (norm_embedInt_encode_sub_le hm hΔ z j)).trans (by linarith))
+  exact_mod_cast abs_coeffs_int_le_of_embedInt hm (v - encode hm Δ z) htri p
+
+/-- Decomposes the phase of `mkCKKSMulRescale` into the encoded slotwise product
+`castPoly (encode hm Δ' (z₁ * z₂))` plus an integer residual `e_tot` bounded entrywise by `B_v`,
+handling both `q' = 0` and `0 < q'`. -/
+theorem mkCKKSMulRescale_encode_phase_le {n m q q' ℓ b B_s B_r B_b B_d B_f B_v : ℕ}
+    [NeZero q] (hm : 1 ≤ m) (hq : q ≤ 2 ^ (ℓ * b)) {Δ₁ Δ₂ Δ' M₁ M₂ E₁ E₂ : ℝ}
+    (hΔ₁ : 0 < Δ₁) (hΔ₂ : 0 < Δ₂) (hstep : Δ' = ((q' : ℝ) / (q : ℝ)) * (Δ₁ * Δ₂))
+    (a a' : Fin ℓ → Negacyclic (ZMod q) (2 ^ m)) (s r : Fin n → Negacyclic ℤ (2 ^ m))
+    (rks : Fin n → MKRelinKey (2 ^ m) q ℓ) (eb ed ef : Fin n → Fin ℓ → Negacyclic ℤ (2 ^ m))
+    (hrk : ∀ i, IsMKRelinKey 1 b a a' (castPoly (s i)) (castPoly (r i)) (rks i)
+      (eb i) (ed i) (ef i))
+    (hs : ∀ i p, |(s i).coeffs p| ≤ B_s) (hr : ∀ i p, |(r i).coeffs p| ≤ B_r)
+    (heb : ∀ i k p, |(eb i k).coeffs p| ≤ B_b) (hed : ∀ i k p, |(ed i k).coeffs p| ≤ B_d)
+    (hef : ∀ i k p, |(ef i k).coeffs p| ≤ B_f)
+    (ct₁ ct₂ : MKCiphertext n (2 ^ m) q) (v₁ v₂ : Negacyclic ℤ (2 ^ m))
+    (z₁ z₂ : Fin (2 ^ m / 2) → ℂ)
+    (hph₁ : ct₁.phase (fun i => castPoly (s i)) = castPoly v₁)
+    (hph₂ : ct₂.phase (fun i => castPoly (s i)) = castPoly v₂)
+    (hM₁ : ∀ j, ‖z₁ j‖ ≤ M₁) (hM₂ : ∀ j, ‖z₂ j‖ ≤ M₂)
+    (hE₁ : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v₁ j - (Δ₁ : ℂ) * z₁ j‖ ≤ E₁)
+    (hE₂ : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v₂ j - (Δ₂ : ℂ) * z₂ j‖ ≤ E₂)
+    (hBv : ((2 ^ m : ℕ) : ℝ) / 2 +
+      mkCKKSMulRescaleErr n (2 ^ m) q q' b ℓ B_s B_r B_b B_d B_f Δ₁ Δ₂ M₁ M₂ E₁ E₂ ≤ B_v) :
+    let ct' := mkCKKSMulRescale q q' b a' rks ct₁ ct₂
+    ∃ e_tot : Negacyclic ℤ (2 ^ m),
+      ct'.phase (fun i => castPoly (s i)) =
+        castPoly (encode hm Δ' fun j => z₁ j * z₂ j) + castPoly ((1 : ℤ) • e_tot) ∧
+      ∀ p, |e_tot.coeffs p| ≤ (B_v : ℤ) := by
+  intro ct'
+  rcases Nat.eq_zero_or_pos q' with rfl | hq'nat
+  · refine ⟨0, ?_, fun p => by simp⟩
+    have hm0 (i : Fin n) : ct'.masks i = 0 :=
+      Negacyclic.ext (funext fun l => by
+        simp [ct', mkCKKSMulRescale, mkRescale, ZMod.modulusSwitch])
+    have hb0 : ct'.body = 0 :=
+      Negacyclic.ext (funext fun l => by
+        simp [ct', mkCKKSMulRescale, mkRescale, ZMod.modulusSwitch])
+    have henc0 : encode hm Δ' (fun j => z₁ j * z₂ j) = 0 := by
+      ext l
+      simp [hstep]
+    rw [MKCiphertext.phase, hb0, henc0, map_zero, smul_zero, map_zero, add_zero]
+    simp [hm0]
+  · have hq'pos : (0 : ℝ) < q' := Nat.cast_pos.mpr hq'nat
+    have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
+    have hΔ' : 0 < Δ' := by rw [hstep]; positivity
+    obtain ⟨v', hph', herr'⟩ := mkCKKSMulRescale_phase_and_error_le (pow_ne_zero m two_ne_zero) hq
+      hΔ₁ hΔ₂ hstep a a' s r rks eb ed ef hrk hs hr heb hed hef ct₁ ct₂ v₁ v₂ z₁ z₂
+      hph₁ hph₂ hM₁ hM₂ hE₁ hE₂
+    refine ⟨v' - encode hm Δ' (fun j => z₁ j * z₂ j), ?_,
+      abs_coeffs_sub_encode_le hm hΔ' v' (fun j => z₁ j * z₂ j) herr' hBv⟩
+    rw [hph', one_smul, ← map_add, add_sub_cancel]
+
 /-- Single-honest-party smudging simulation after `mkCKKSMulRescale`: writing the exact scaled
 integer output phase as `encode hm Δ' (fun j => z₁ j * z₂ j) + e_tot`,
 `abs_coeffs_int_le_of_embedInt` bounds `‖e_tot‖_∞` by any `B_v : ℕ` dominating
@@ -410,41 +483,10 @@ theorem mkCKKSMulRescale_partial_closeTo_singleHonest
     CloseTo (mkPartialReal 1 B_sm ct' h (castPoly (s h)))
       (mkPartialSim 1 B_sm ct' msg h fun i _ => castPoly (s i))
       ((((2 ^ m * B_v : ℕ) : ℝ≥0) / ((2 * B_sm + 1 : ℕ) : ℝ≥0) : ℝ≥0)) := by
-  rcases Nat.eq_zero_or_pos q' with rfl | hq'nat
-  · refine mkPartial_closeTo_singleHonest 1 B_sm (mkCKKSMulRescale q 0 b a' rks ct₁ ct₂)
-      (fun i => castPoly (s i)) _ 0 h ?_ fun p => by simp
-    have hct0 : (mkCKKSMulRescale q 0 b a' rks ct₁ ct₂).phase (fun i => castPoly (s i)) = 0 := by
-      have hm0 (i : Fin n) : (mkCKKSMulRescale q 0 b a' rks ct₁ ct₂).masks i = 0 :=
-        Negacyclic.ext (funext fun l => by simp [mkCKKSMulRescale, mkRescale, ZMod.modulusSwitch])
-      have hb0 : (mkCKKSMulRescale q 0 b a' rks ct₁ ct₂).body = 0 :=
-        Negacyclic.ext (funext fun l => by simp [mkCKKSMulRescale, mkRescale, ZMod.modulusSwitch])
-      rw [MKCiphertext.phase, hb0]
-      simp [hm0]
-    have henc0 : encode hm Δ' (fun j => z₁ j * z₂ j) = 0 := by
-      ext l
-      simp [hstep]
-    rw [hct0, henc0, map_zero, smul_zero, map_zero, add_zero]
-  · have : NeZero q' := ⟨hq'nat.ne'⟩
-    have hq'pos : (0 : ℝ) < q' := Nat.cast_pos.mpr hq'nat
-    have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr (NeZero.pos q)
-    have hΔ' : 0 < Δ' := by rw [hstep]; positivity
-    obtain ⟨v', hph', herr'⟩ := mkCKKSMulRescale_phase_and_error_le (pow_ne_zero m two_ne_zero) hq
-      hΔ₁ hΔ₂ hstep a a' s r rks eb ed ef hrk hs hr heb hed hef ct₁ ct₂ v₁ v₂ z₁ z₂
-      hph₁ hph₂ hM₁ hM₂ hE₁ hE₂
-    let mEnc := encode hm Δ' (fun j => z₁ j * z₂ j)
-    let eTot := v' - mEnc
-    refine mkPartial_closeTo_singleHonest 1 B_sm (mkCKKSMulRescale q q' b a' rks ct₁ ct₂)
-      (fun i => castPoly (s i)) (castPoly mEnc) eTot h ?_ fun p => ?_
-    · rw [hph', Nat.cast_one, one_smul, ← map_add]
-      exact congrArg castPoly (add_sub_cancel mEnc v').symm
-    · have htri : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) eTot j‖ ≤ (B_v : ℝ) := fun j => by
-        rw [show embedInt (pow_ne_zero m two_ne_zero) eTot j =
-            (embedInt (pow_ne_zero m two_ne_zero) v' j - (Δ' : ℂ) * (z₁ j * z₂ j)) -
-              (embedInt (pow_ne_zero m two_ne_zero) mEnc j - (Δ' : ℂ) * (z₁ j * z₂ j)) by
-          simp only [eTot, map_sub, Pi.sub_apply]; ring]
-        exact (norm_sub_le _ _).trans
-          ((add_le_add (herr' j) (norm_embedInt_encode_sub_le hm hΔ' _ j)).trans (by linarith))
-      exact_mod_cast abs_coeffs_int_le_of_embedInt hm eTot htri p
+  obtain ⟨e_tot, he_ph, he_bd⟩ := mkCKKSMulRescale_encode_phase_le hm hq hΔ₁ hΔ₂ hstep a a' s r
+    rks eb ed ef hrk hs hr heb hed hef ct₁ ct₂ v₁ v₂ z₁ z₂ hph₁ hph₂ hM₁ hM₂ hE₁ hE₂ hBv
+  exact mkPartial_closeTo_singleHonest 1 B_sm (mkCKKSMulRescale q q' b a' rks ct₁ ct₂)
+    (fun i => castPoly (s i)) _ e_tot h (by simpa only [Nat.cast_one] using he_ph) he_bd
 
 /-! ### 5. Non-Vacuity and Boundary Witnesses -/
 

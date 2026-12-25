@@ -21,10 +21,10 @@ import CslibFrontier.Tactic.ENNRealToReal
 /-!
 # Entrywise Sub-Gaussian Tail Bounds for Negacyclic Polynomial Laws
 
-Reusable `ℓ_∞` union bounds for `Negacyclic ℤ d` polynomials and finite indexed families
-`ι → Negacyclic ℤ d` (full or restricted to a subset `S : Finset ι`) whose coefficients are
-sampled independently from sub-Gaussian laws via `Cslib.Probability.PMF.pi` (background:
-[Hoeffding1963], [Vershynin2018]).
+Reusable `ℓ_∞` union bounds for `Negacyclic ℤ d` polynomials, finite indexed families
+`ι → Negacyclic ℤ d` (full or restricted to a subset `S : Finset ι`), and doubly indexed finite
+families `ι → κ → Negacyclic ℤ d` whose coefficients are sampled independently from sub-Gaussian
+laws via `Cslib.Probability.PMF.pi` (background: [Hoeffding1963], [Vershynin2018]).
 
 ## Scope
 
@@ -34,8 +34,10 @@ sampled independently from sub-Gaussian laws via `Cslib.Probability.PMF.pi` (bac
 * `toOuterMeasure_polyFamilyOfCoeffLaw_subset_le` bounds the entrywise `ℓ_∞` tail over any
   active subset `S : Finset ι` of an indexed family `ι → Negacyclic ℤ d`, paying only `S.card * d`
   and requiring sub-Gaussianity only on `S ×ˢ Finset.univ`; `toOuterMeasure_polyFamilyOfCoeffLaw_le`
-  specializes it to `S = Finset.univ` (covering full vectors and multi-key key-switching error
-  tables `Fin n × Fin ℓ`).
+  specializes it to `S = Finset.univ`, and `toOuterMeasure_polyMatrixOfCoeffLaw_le` curries
+  `toOuterMeasure_polyFamilyOfCoeffLaw_le` over `ι × κ` for doubly indexed tables `ι → κ →
+  Negacyclic ℤ d` (such as multi-key relinearization-key error tables `Fin n → Fin ℓ →
+  Negacyclic ℤ d`).
 * `toOuterMeasure_pi_bind_err_bad_le` wraps `Cslib.Probability.PMF.toOuterMeasure_pi_exists_le`
   to union-bound `n` independent mask-plus-integer-error key/ciphertext draws.
 * No positivity assumption is required on `σ : ℝ≥0`; at `σ = 0`, Lean's division-by-zero
@@ -52,6 +54,8 @@ No `CslibFrontierResults/` entry is claimed.
   `ℓ_∞` tail bound over `i ∈ S` for a finite indexed family `ι → Negacyclic ℤ d`.
 * `Cslib.Crypto.RLWE.toOuterMeasure_polyFamilyOfCoeffLaw_le`: full-index entrywise `ℓ_∞` tail
   bound for a finite indexed family `ι → Negacyclic ℤ d` (`S = Finset.univ` specialization).
+* `Cslib.Crypto.RLWE.toOuterMeasure_polyMatrixOfCoeffLaw_le`: entrywise `ℓ_∞` tail bound for a
+  doubly indexed finite family `ι → κ → Negacyclic ℤ d`.
 * `Cslib.Crypto.RLWE.toOuterMeasure_pi_bind_err_bad_le`: product union bound over `n`
   independent draws pairing a value from `maskLaw j` with an `ℓ_∞`-bounded integer-error draw.
 
@@ -163,6 +167,24 @@ theorem toOuterMeasure_polyFamilyOfCoeffLaw_le {ι : Type*} [Fintype ι] {d : �
         (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
   simpa only [Finset.mem_univ, true_implies, Finset.card_univ] using
     toOuterMeasure_polyFamilyOfCoeffLaw_subset_le Finset.univ μ val σ B fun i _ r => hsub (i, r)
+
+/-- Entrywise `ℓ_∞` tail bound for a doubly indexed finite family `ι → κ → Negacyclic ℤ d` sampled
+from independent sub-Gaussian integer coefficients with variance proxy `σ ^ 2`: the probability
+that some coefficient of some entry exceeds `B` in absolute value is at most
+`(Fintype.card ι * Fintype.card κ * d) * (2 * exp (-(B + 1)² / (2 * σ²)))`. -/
+theorem toOuterMeasure_polyMatrixOfCoeffLaw_le {ι κ : Type*} [Fintype ι] [Fintype κ] {d : ℕ}
+    {Ω : Type*} [Finite Ω] [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
+    (μ : (ι × κ) × Fin d → PMF Ω) (val : Ω → ℤ) (σ : ℝ≥0) (B : ℕ)
+    (hsub : ∀ p : (ι × κ) × Fin d,
+      HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ p).toMeasure) :
+    ((Probability.PMF.pi μ).map fun ω i k =>
+        Negacyclic.ofCoeffs fun r => val (ω ((i, k), r))).toOuterMeasure
+        {e | ¬ ∀ i k r, |(e i k).coeffs r| ≤ (B : ℤ)} ≤
+      Real.toNNReal (((Fintype.card ι * Fintype.card κ * d : ℕ) : ℝ) *
+        (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
+  have h := toOuterMeasure_polyFamilyOfCoeffLaw_le (ι := ι × κ) μ val σ B hsub
+  rw [PMF.toOuterMeasure_map_apply] at h ⊢
+  simpa only [Fintype.card_prod, Set.preimage_ofPred_eq, Prod.forall] using h
 
 /-- Product union bound over `n` independent draws pairing a value from `maskLaw j` with an integer
 error polynomial from `errLaw` satisfying `P j (f j a e) e`: if `errLaw` exceeds `B` with
