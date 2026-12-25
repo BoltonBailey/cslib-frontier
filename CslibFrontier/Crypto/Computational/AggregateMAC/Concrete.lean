@@ -56,7 +56,8 @@ query-threshold separations:
   (trivial; pointwise multi-query reduction bounds live in `Security.lean`). Also, as in
   `Security.lean`, all games here are restricted to fixed-width words, list batches under
   `hasOddFreshEntry`, constant sender counts `t`, and signing-only access, distinct from
-  Definition 2 and Theorem 1 of [KatzLindell2008] (pp. 4-6 of the full version).
+  Definition 2 and Theorem 1 of [KatzLindell2008] (pp. 4-7 of the full version: Definition 2 on
+  pp. 4-5, Theorem 1 statement on p. 6, proof on pp. 6-7).
 * **Boundary collapses & exact `1 / 2 ^ n` floor:** `batchLength = 0` gives exact `0` forgery
   probability for every function family and signing budget, `t = 0` gives exact `0` forgery
   probability for every budget, and at every positive tag width `0 < n`, `zeroGuessForger`
@@ -109,7 +110,8 @@ query-threshold separations:
 ## References
 
 * [KatzLindell2008]: Jonathan Katz and Yehuda Lindell, *Aggregate Message Authentication Codes*,
-  CT-RSA 2008 (full version: Section 3, p. 5 PRF example and Construction 1, p. 6).
+  CT-RSA 2008 (full version: Definition 2, pp. 4-5, and Section 3, pp. 5-7: PRF example on p. 5,
+  Construction 1 on p. 6, Theorem 1 statement on p. 6, proof on pp. 6-7).
 -/
 
 public section

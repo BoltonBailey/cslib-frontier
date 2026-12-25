@@ -293,7 +293,8 @@ private noncomputable def blsBankReplay (P : PairingGroupFamily) {k : ℕ} {Cont
   (replayProg.runState (fun req st => pure (blsBankWordStep P caller req st))).run
     ⟨[], false, caller.bank⟩
 
-/-- Explicit Coron banked co-CDH reduction (`[BonehShoup2023]`, Theorem 15.1, pp. 628-629) built
+/-- Explicit Coron banked co-CDH reduction (`[BonehShoup2023]`, Section 15.5.1, Attack Game 15.1,
+p. 628, and Theorem 15.1, p. 629) built
 from the compiled saved-coin native machine `machine`, polynomial parameters `(c, e, keyC, keyD)`,
 signing-query and hash-query bound schedules `(Qs, Qro)` (defaulting to `savedCoinBudget c e keyC
 keyD`), and flag `withDesc` selecting whether the forger receives `(d, pk)` encoded via
@@ -447,8 +448,9 @@ attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_secParam_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_leftOne_polyTime
   PrimeOrderGroupFamily.encCoCDHInput_rightZero_polyTime
 
-/-- **The explicit banked co-CDH reduction is uniform strict PPT** (`[BonehShoup2023]`,
-Theorem 15.1, pp. 628-629) whenever `Qs` and `Qro` are unary polynomial-time computable. -/
+/-- **The explicit banked co-CDH reduction is uniform strict PPT** (`[BonehShoup2023]`, Section
+15.5.1, Attack Game 15.1, p. 628, and Theorem 15.1, p. 629) whenever `Qs` and `Qro` are unary
+polynomial-time computable. -/
 theorem isPPT_blsBankedCoCDHAdversary (P : DecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ)

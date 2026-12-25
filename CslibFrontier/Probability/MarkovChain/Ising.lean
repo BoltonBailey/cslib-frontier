@@ -47,7 +47,8 @@ cosh b)`, `2 cosh (a + b) cosh (a - b) = cosh (2a) + cosh (2b)`, `Real.one_le_co
 PDF pp. 231–233). Path coupling ([LevinPeres2017], Theorem 14.6, printed p. 203 / PDF p. 219;
 Corollary 14.8, printed p. 204 / PDF p. 220) on Hamming distance yields:
 
-* **General graphs** (Theorem 15.1(i), `(15.3)`–`(15.4)`, printed p. 215 / PDF p. 231): for
+* **General graphs** (Theorem 15.1(i), `(15.3)`-`(15.4)`, printed p. 216 / PDF p. 232; statement
+  opens on printed p. 215 / PDF p. 231, proof on printed pp. 216-217 / PDF pp. 232-233): for
   `0 ≤ β`, `d(t) ≤ (1 - (1 - Δ tanh β) / n) ^ t * n` (`distToStationary_glauberIsing_le`), and
   when `Δ tanh β < 1`, `t_mix(ε) ≤ ⌈(1 / (1 - Δ tanh β)) n (log n - log ε)⌉`
   (`mixingTime_glauberIsing_le`). The relaxation-time bound `(15.2)` (`t_rel ≤ n / c(β)`) of
@@ -486,8 +487,8 @@ theorem exists_coupling_glauberIsing_of_even_degree [Nonempty V]
   rwa [Finset.card_univ] at h
 
 /-- **Path coupling distance bound for Ising Glauber dynamics** ([LevinPeres2017], Theorem
-15.1(i), `(15.3)`, printed p. 215 / PDF p. 231): for `0 ≤ β`,
-`d(t) ≤ (1 - (1 - Δ tanh β) / n) ^ t * n`. -/
+15.1(i), `(15.3)`, printed p. 216 / PDF p. 232; proof printed pp. 216-217 / PDF pp. 232-233): for
+`0 ≤ β`, `d(t) ≤ (1 - (1 - Δ tanh β) / n) ^ t * n`. -/
 theorem distToStationary_glauberIsing_le [Nonempty V] {β : ℝ} (hβ : 0 ≤ β)
     (t : ℕ) :
     (glauberIsing G β).distToStationary (isingGibbs G β) t ≤
@@ -498,9 +499,10 @@ theorem distToStationary_glauberIsing_le [Nonempty V] {β : ℝ} (hβ : 0 ≤ β
     (fun _ _ hxy => exists_coupling_glauberIsing G hβ hxy) t
 
 /-- **High-temperature rapid mixing of Ising Glauber dynamics** ([LevinPeres2017], Theorem
-15.1(i), `(15.4)`, printed p. 215 / PDF p. 231; the relaxation-time bound `(15.2)` is not
-formalized here): for a finite graph with `n` vertices and maximum degree `Δ`, if `0 ≤ β` and
-`Δ tanh β < 1`, then `t_mix(ε) ≤ ⌈(1 / (1 - Δ tanh β)) n (log n - log ε)⌉`. -/
+15.1(i), `(15.4)`, printed p. 216 / PDF p. 232; the relaxation-time bound `(15.2)` on printed
+p. 215 / PDF p. 231 is not formalized here): for a finite graph with `n` vertices and maximum
+degree `Δ`, if `0 ≤ β` and `Δ tanh β < 1`, then
+`t_mix(ε) ≤ ⌈(1 / (1 - Δ tanh β)) n (log n - log ε)⌉`. -/
 theorem mixingTime_glauberIsing_le [Nonempty V] {β : ℝ} (hβ : 0 ≤ β)
     (hΔ : (G.maxDegree : ℝ) * Real.tanh β < 1) {ε : ℝ} (hε : 0 < ε) :
     (glauberIsing G β).mixingTime (isingGibbs G β) ε ≤

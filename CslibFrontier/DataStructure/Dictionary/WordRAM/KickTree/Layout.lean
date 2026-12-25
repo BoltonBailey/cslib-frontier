@@ -56,7 +56,7 @@ Farach-Colton, J. Kuszmaul, W. Kuszmaul, and Liu ([BenderFarachColtonKuszmaulKus
   - Section 3.1 (printed pp. 8–12 / PDF pp. 9–13) and Theorem 2 (printed p. 12 / PDF p. 13):
     0-indexed `k`-kick tree slot hierarchy (`k ≥ 0`), priority depths, and worst-case switching
     cost `k + 1`.
-  - Section 5.1–5.2 (printed pp. 27–32 / PDF pp. 28–33): free-slot bitmaps and sparse
+  - Sections 5.1-5.2 (printed pp. 27-33 / PDF pp. 28-34): free-slot bitmaps and sparse
     `O(n_max log^(k + 1) n_max)` bin/router/cubby metadata (`occAt`, `metaAt`).
   - Section 5.3 and Theorem 21 (printed pp. 33–35 / PDF pp. 34–36): quotiented payload bit
     accounting (`OPT(U, V, n_max) + O(n_max log^(k + 1) n_max)` bits; `quotAt`, `valAt`,

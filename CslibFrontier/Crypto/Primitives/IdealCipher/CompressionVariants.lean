@@ -17,7 +17,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 Building on `Cslib.IdealCipher` (`CslibFrontier.Crypto.Primitives.IdealCipher.Compression`), this
 module records explicit 2-query ideal-cipher collision finders for two insecure variants of
-Davies–Meyer from [BonehShoup2023], Section 8.5.2 (p. 301) and Exercise 8.11 (p. 349):
+Davies-Meyer from [BonehShoup2023], Section 8.5.2 (pp. 300-301; `h₄` and `h₅` on p. 301) and
+Exercise 8.11 (p. 349):
 
 * `keyMasked`, defined by `h(k, x) = F_k(x) + k` ([KatzLindell2020], Exercise 7.23(c), locator not
   verified), which is `h₄` with its two arguments swapped;
@@ -48,7 +49,7 @@ over an arbitrary finite additive group `Block`); no computational `BlockCipher`
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Section 8.5.2,
-  p. 301, and Exercise 8.11, p. 349.
+  pp. 300-301 (`h₄` and `h₅` on p. 301), and Exercise 8.11, p. 349.
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Section 7.3.1,
   Exercise 7.23(c) (locator not verified).
 -/
@@ -63,7 +64,8 @@ open Cslib.Crypto.BlockCipherCompression Cslib.OracleComp Cslib.Probability
 variable {Block : Type}
 
 /-- An explicit ideal-cipher collision finder for `keyMasked` (`h₄` with its two arguments swapped,
-[BonehShoup2023], Section 8.5.2, p. 301 and Exercise 8.11, p. 349; [KatzLindell2020],
+[BonehShoup2023], Section 8.5.2, pp. 300-301, `h₄` on p. 301, and Exercise 8.11, p. 349;
+[KatzLindell2020],
 Exercise 7.23(c), locator not verified) using two inverse queries with distinct keys `k1`, `k2` and
 target digest `y`. -/
 def keyMaskedAdversary [Sub Block] (k1 k2 y : Block) :
@@ -98,8 +100,8 @@ theorem exists_collisionFinder_keyMasked [DecidableEq Block] [Fintype Block] [Ad
     by simp [keyMaskedAdversary_wins hk 0]⟩
 
 /-- An explicit ideal-cipher collision finder for `keyMaskedInput` (`h₅`, [BonehShoup2023],
-Section 8.5.2, p. 301 and Exercise 8.11, p. 349) using two inverse queries with distinct keys
-`k1` and `k2` and target digest `y`. -/
+Section 8.5.2, pp. 300-301, `h₅` on p. 301, and Exercise 8.11, p. 349) using two inverse queries
+with distinct keys `k1` and `k2` and target digest `y`. -/
 def keyMaskedInputAdversary [AddGroup Block] (k1 k2 y : Block) :
     ProbOracleComp (Spec Block Block) ((Block × Block) × (Block × Block)) := do
   let x1 ← ProbOracleComp.query (spec := Spec Block Block) (k1, PermQuery.inverse (y - k1))

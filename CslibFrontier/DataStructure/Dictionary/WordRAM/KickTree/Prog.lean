@@ -58,7 +58,7 @@ and proves exact pure array-level specifications:
 * **Primary source** — [BenderFarachColtonKuszmaulKuszmaulLiu2022] (`arXiv:2111.00602v2`):
   - Section 3.1 (printed pp. 8–12 / PDF pp. 9–13) and Theorem 2 (printed p. 12 / PDF p. 13):
     `k`-kick tree priority displacement chains of length at most `k + 1` and kick-depth invariance.
-  - Section 5.1–5.2 (printed pp. 27–32 / PDF pp. 28–33): occupancy/free-slot bitmaps, sparse
+  - Sections 5.1-5.2 (printed pp. 27-33 / PDF pp. 28-34): occupancy/free-slot bitmaps, sparse
     `SlotMeta` (`O(n_max log^(k + 1) n_max)` bits), and full-cubby deletion refilled by popping an
     item from a tail cubby.
   - Section 5.3 and Theorem 21 (printed pp. 33–35 / PDF pp. 34–36): bit-packed quotiented slot

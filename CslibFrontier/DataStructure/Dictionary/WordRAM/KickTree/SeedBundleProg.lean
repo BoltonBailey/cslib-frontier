@@ -24,8 +24,9 @@ This module defines the `BitPackedDoubleTabulation` multi-seed bundle types (`Si
 `KickSeedPrefix`), the prefix memory representation invariant (`SeedPrefixRep`), the prefix
 extraction map (`extractSeedPrefix`), and a single constant-size `Code.loop` Word-RAM uniform
 seed-window initialization program (`resampleWindowCode`) for the large-capacity `k`-kick tree
-toward Section 5.1 (printed p. 27 / PDF p. 28) of Bender, Farach-Colton, J. Kuszmaul, W. Kuszmaul,
-and Liu ([BenderFarachColtonKuszmaulKuszmaulLiu2022], `arXiv:2111.00602v2`) and [Thorup2013].
+toward Section 5.1 (printed pp. 27-30 / PDF pp. 28-31) of Bender, Farach-Colton, J. Kuszmaul,
+W. Kuszmaul, and Liu ([BenderFarachColtonKuszmaulKuszmaulLiu2022], `arXiv:2111.00602v2`) and
+[Thorup2013].
 
 The contiguous multi-seed bundle layout and parametric `k`-seed prefix resampling in this file are
 **original** formalization adaptations for seeded Word-RAM execution: instantiating

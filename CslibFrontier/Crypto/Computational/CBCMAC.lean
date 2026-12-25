@@ -57,7 +57,7 @@ CBC-MAC through `GuardedGame` precomposition onto basic prefix-free CBC-MAC, com
    corresponding cascade proofs remain open in #5801.
 2. **Length-prepended CBC-MAC is a variable-length PRF and adaptive MAC** ([BonehShoup2023],
    Section 6.4.1 Theorem 6.3, pp. 226–229, Section 6.6.1 Method 1 via Section 6.6 Theorem 6.8,
-   pp. 235–236, and Section 6.3 Theorem 6.2, p. 224):
+   pp. 235-236, and Section 6.3 Theorem 6.2, statement p. 224, proof pp. 224-225):
    prepending the `n`-bit little-endian binary block count `BitString.lowBits n (msg.length / n)`
    makes whole-block messages of `0` to `L n` blocks (empty message included) prefix-free whenever
    `L n < 2 ^ n`, which holds eventually for every unary polynomial-time schedule `L`. Under
@@ -158,7 +158,8 @@ CBC-MAC through `GuardedGame` precomposition onto basic prefix-free CBC-MAC, com
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 4.4.1 (Attack Game 4.2 and Definition 4.2, pp. 132–133),
   Section 4.6.1 (Definition 4.5, p. 152), Section 6.1 (Attack Game 6.1 and Definition 6.2,
-  pp. 218–219), Section 6.3 (Theorem 6.2, p. 224), Section 6.4.1 (Figure 6.3a and Theorem 6.3,
+  pp. 218-219), Section 6.3 (pp. 223-225: construction p. 223, Theorem 6.2 statement p. 224,
+  proof pp. 224-225), Section 6.4.1 (Figure 6.3a and Theorem 6.3,
   pp. 226–229), Section 6.4.3 (pp. 230–231), and Sections 6.6–6.6.1 (Theorem 6.8 and Method 1,
   pp. 235–236).
 -/
@@ -1320,7 +1321,8 @@ theorem macSufCmaOn_iff_macEufCmaOn (valid : ℕ → List Bool → Bool)
   · rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
   · rw [← eval_macSufCmaGameOn_eq_macEufCmaGameOn]
 
-/-- Helper step after [BonehShoup2023], Section 6.3, proof of Theorem 6.2 (printed p. 224), not the
+/-- Helper step after [BonehShoup2023], Section 6.3, proof of Theorem 6.2 (printed pp. 224-225;
+statement p. 224), not the
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): for every
 adaptive MAC forger `adversary` on `valid`, the strong `SUFCMA` forgery probability against
 `tagFamily` is at most the `prfRealGameOn`/`prfIdealGameOn` advantage of
@@ -1339,7 +1341,8 @@ theorem succProbability_macSufCmaGameOn_le {valid : ℕ → List Bool → Bool}
   rw [eval_macSufCmaGameOn_eq_macEufCmaGameOn]
   exact succProbability_macEufCmaGameOn_le (outLen := id) hlen adversary n
 
-/-- Helper step after [BonehShoup2023], Section 6.3, Theorem 6.2 (printed p. 224), not the
+/-- Helper step after [BonehShoup2023], Section 6.3, Theorem 6.2 (statement printed p. 224, proof
+printed pp. 224-225), not the
 standalone Theorem 6.2 endpoint (see `Cslib.Crypto.PseudorandomFunction.sufCma_prfMAC`): any
 `PseudorandomFunctionOn valid id` with polynomial-time domain predicate `valid` satisfies
 `MACSUFCMAOn valid`. -/
@@ -1674,9 +1677,9 @@ private theorem eval_sufCmaGame_detBlockMAC (blocks : ℕ → ℕ)
     simp [detBlockMAC, prfMACOver, hskLen, hm]
 
 /-- Deterministic `MACScheme` authenticating `ℓ n * n`-bit (`ℓ n`-block) messages via basic zero-IV
-CBC-MAC `cbcMacFamily family` ([BonehShoup2023], Section 6.3, p. 223, and Section 6.4.1, Figure
-6.3a, printed p. 226). Both `sign` and `verify` enforce exact fixed-block message length
-`msg.length == ℓ sk.length * sk.length`. -/
+CBC-MAC `cbcMacFamily family` ([BonehShoup2023], Section 6.3, pp. 223-225, construction p. 223, and
+Section 6.4.1, Figure 6.3a, printed p. 226). Both `sign` and `verify` enforce exact fixed-block
+message length `msg.length == ℓ sk.length * sk.length`. -/
 noncomputable def cbcFixedBlockMAC (ℓ : ℕ → ℕ)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     (family : List Bool → List Bool → List Bool)

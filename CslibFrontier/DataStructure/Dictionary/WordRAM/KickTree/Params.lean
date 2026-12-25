@@ -24,7 +24,7 @@ configuration (`largeParams`), two-regime dispatch (`activeParams`), Thorup's `k
 threshold bound (`two_mul_doubleTabCodeBound_kick_le`), and unified word-space accounting
 (`mul_seedSpace_le`, `totalSpace_largeParams_le_kickTreeWords`,
 `totalSpace_activeParams_le_kickTreeWords`) for the Word-RAM `k`-kick tree dynamic dictionary
-toward Sections 2.4, 3.1, and 5.1 (printed pp. 7–12, 27 / PDF pp. 8–13, 28) of Bender,
+toward Sections 2.4, 3.1, and 5.1 (printed pp. 7-12, 27-30 / PDF pp. 8-13, 28-31) of Bender,
 Farach-Colton, J. Kuszmaul, W. Kuszmaul, and Liu ([BenderFarachColtonKuszmaulKuszmaulLiu2022],
 `arXiv:2111.00602v2`) and [Thorup2013].
 

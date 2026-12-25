@@ -24,7 +24,8 @@ Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionar
 per-facility `bktCapKick` bucket-overflow count bound (`facBktOverflowCount`,
 `toOuterMeasure_facBktOverflow_gt_le`) over uniformly sampled 32-seed prefixes
 `KickSeedPrefix c U n_max 32`, supporting the large-capacity quotiented `k`-kick tree for
-[BenderFarachColtonKuszmaulKuszmaulLiu2022] (Section 5.1, printed p. 27 / PDF p. 28) over Thorup's
+[BenderFarachColtonKuszmaulKuszmaulLiu2022] (Section 5.1, printed pp. 27-30 / PDF pp. 28-31) over
+Thorup's
 double tabulation ([Thorup2013]) and Naor–Reingold permutations ([NaorReingold1999]). The seeded
 `KickSeedPrefix` bucket-table and overflow concentration bounds are original formalization
 adaptations toward #5186 rather than verbatim transcriptions of standalone paper lemmas. Shared
@@ -49,7 +50,7 @@ mini-table sizing and two-seed coordinate helpers (`bktCapKick`, `bktTableExp`, 
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul, and M. Liu,
   *On the Optimal Time/Space Tradeoff for Hash Tables*][BenderFarachColtonKuszmaulKuszmaulLiu2022],
-  STOC 2022, pp. 1284–1297 (`arXiv:2111.00602v2`, Section 5.1, printed p. 27 / PDF p. 28).
+  STOC 2022, pp. 1284-1297 (`arXiv:2111.00602v2`, Section 5.1, printed pp. 27-30 / PDF pp. 28-31).
 * [M. Naor and O. Reingold, *On the Construction of Pseudorandom Permutations: Luby–Rackoff
   Revisited*][NaorReingold1999], *J. Cryptology* 12(1):29–66, 1999.
 * [M. Thorup, *Simple Tabulation, Fast Expanders, Double Tabulation,

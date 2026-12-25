@@ -87,9 +87,11 @@ Sections 13.3–13.4):
 
 ## References
 
-* [LevinPeres2017], Section 12.2 (Theorem 12.4, p. 163 / PDF p. 179) and Sections 13.3–13.4
-  (Lemma 13.18, Remark 13.19, Theorem 13.20, Corollary 13.21, and Corollary 13.23, pp. 187–190 /
-  PDF pp. 203–206).
+* [LevinPeres2017], Section 12.2 (pp. 163-165 / PDF pp. 179-181; Theorem 12.4 statement on p. 163 /
+  PDF p. 179, proof on pp. 163-164 / PDF pp. 179-180) and Sections 13.3-13.4 (pp. 185-192 / PDF
+  pp. 201-208; specifically Lemma 13.18 and Remark 13.19 on p. 187 / PDF p. 203, Theorem 13.20 and
+  Corollary 13.21 statements on p. 188 / PDF p. 204 and proofs on p. 189 / PDF p. 205, and
+  Corollary 13.23 on p. 190 / PDF p. 206).
 -/
 
 public section
@@ -477,7 +479,8 @@ theorem spectralGap_comparison_of_randomized_paths [DecidableEq S] {ι : Type*} 
     (dirichletForm_le_of_randomized_paths P P' π π' w α Γ hA hα_nn hα_sum hwalk hw hQ hcong) hpi
 
 /-- **Weighted-path Dirichlet comparison**, generalizing the unweighted (`w ≡ 1`) simple-path
-bound in the proof of [LevinPeres2017], Theorem 13.20 (p. 188 / PDF p. 204), to arbitrary positive
+bound in the proof of [LevinPeres2017], Theorem 13.20 (statement p. 188 / PDF p. 204, proof
+p. 189 / PDF p. 205), to arbitrary positive
 edge weights `w` and directed walks with edge multiplicities (after Diaconis and
 Saloff-Coste, 1993). -/
 theorem dirichletForm_le_of_weighted_paths [DecidableEq S]

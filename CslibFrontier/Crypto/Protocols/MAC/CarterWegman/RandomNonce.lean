@@ -68,7 +68,8 @@ concrete hash instantiations such as `linearHashRandomMAC` in
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceStrongGame_le_sum_add_max`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceStrongGame_le`,
   `Cslib.Crypto.Protocols.CarterWegman.randomNonceGame_le`: birthday collision and ideal
-  random-function bounds (after Boneh–Shoup Section 7.4, Theorem 7.9, p. 270).
+  random-function bounds (after Boneh-Shoup Section 7.4, Theorem 7.9, statement p. 270, proof
+  pp. 271-273).
 * `Cslib.Crypto.Protocols.CarterWegman.isOraclePPT_prfRandomNonceToPrfDistinguisher`,
   `Cslib.Crypto.Protocols.CarterWegman.sufCmaGame_carterWegmanRandomMAC_toReal_le`: `IsOraclePPT`
   admissibility and quantitative SUF-CMA reduction bound for `carterWegmanRandomMAC`.
@@ -85,7 +86,7 @@ concrete hash instantiations such as `linearHashRandomMAC` in
 * [M. N. Wegman, J. L. Carter, *New Hash Functions and Their Use in Authentication and Set
   Equality*][WegmanCarter1981]
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 7.4.
+  Version 0.6][BonehShoup2023], Section 7.4, pp. 266-273.
 -/
 
 public section
@@ -455,7 +456,8 @@ private theorem sum_range_div_add_max_le (Q cN cY : ℕ) (ε : ℝ≥0) :
       (add_comm _ _))
 
 /-- **Ideal randomized Carter–Wegman SUF-CMA security (`∑ i < Q` + `max` bound)**, a step of the
-proof of [BonehShoup2023], Theorem 7.9 (Section 7.4, p. 270), with a truly random function in place
+proof of [BonehShoup2023], Theorem 7.9 (Section 7.4, statement p. 270, formal proof pp. 271-273),
+with a truly random function in place
 of the PRF: under `IsDeltaUniversalHash seed hash ε`, any `Q`-query-bounded `RandomNonceForger`
 wins `randomNonceStrongGame` with probability at most
 `((∑ i ∈ Finset.range Q, i : ℕ) : ℝ) / Fintype.card N + max (ε : ℝ) (Fintype.card Y : ℝ)⁻¹`. -/
@@ -476,7 +478,8 @@ theorem randomNonceStrongGame_le_sum_add_max {seed : PMF K} {hash : K → M → 
       (OracleComp.IsCostBounded.liftRight (hforger s) fun _ => le_rfl) (fun x => x)
 
 /-- **Ideal randomized Carter–Wegman SUF-CMA security**, a step of the proof of [BonehShoup2023],
-Theorem 7.9 (Section 7.4, p. 270), with a truly random function in place of the PRF: under
+Theorem 7.9 (Section 7.4, statement p. 270, formal proof pp. 271-273), with a truly random function
+in place of the PRF: under
 `IsDeltaUniversalHash seed hash ε`, any `Q`-query-bounded `RandomNonceForger` wins
 `randomNonceStrongGame` with probability at most
 `(Q : ℝ) ^ 2 / (2 * Fintype.card N) + (Fintype.card Y : ℝ)⁻¹ + ε`. -/
@@ -488,8 +491,8 @@ theorem randomNonceStrongGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ
   (randomNonceStrongGame_le_sum_add_max hh hforger).trans (sum_range_div_add_max_le _ _ _ _)
 
 /-- **Ideal randomized Carter–Wegman EUF-CMA (message-freshness) security**, after the proof of
-[BonehShoup2023], Theorem 7.9 (Section 7.4, p. 270), with a truly random function in place of the
-PRF. -/
+[BonehShoup2023], Theorem 7.9 (Section 7.4, statement p. 270, formal proof pp. 271-273), with a
+truly random function in place of the PRF. -/
 theorem randomNonceGame_le {seed : PMF K} {hash : K → M → Y} {ε : ℝ≥0}
     (hh : IsDeltaUniversalHash seed hash ε) {forger : RandomNonceForger M N Y} {Q : ℕ}
     (hforger : ∀ s, (forger.forge s).IsQueryBounded Q) :
@@ -509,7 +512,8 @@ private theorem length_dropDelimited_of_mem_carterWegmanKeyGen
     BitString.length_of_mem_support_uniformList hprfKey
 
 /-- **Computational randomized Carter-Wegman MAC (`MACScheme`)**
-([BonehShoup2023], Section 7.4, Theorem 7.9, pp. 267-270), obtained by applying the generic
+([BonehShoup2023], Section 7.4, pp. 266-273: construction p. 267, Theorem 7.9 statement p. 270,
+proof pp. 271-273), obtained by applying the generic
 `NonceMACScheme.randomMAC` transform to `carterWegmanNonceMAC` with nonce-length extractor
 `fun sk => (dropDelimited sk).length`:
 * `keyGen n` samples `k ← seed n` and `prfKey ← BitString.sampleList n`, returning the framed pair
@@ -542,7 +546,8 @@ noncomputable def carterWegmanRandomMAC (msgLen : ℕ → ℕ)
     (fun _ _ hsk => length_dropDelimited_of_mem_carterWegmanKeyGen hsk)
 
 /-- Oracle reduction turning an adaptive word-level `Forger` into an `OracleDistinguisher`
-for the PRF security game ([BonehShoup2023], Section 7.4, Theorem 7.9, p. 270), obtained by
+for the PRF security game ([BonehShoup2023], Section 7.4, Theorem 7.9, statement p. 270, proof
+pp. 271-272), obtained by
 composing `prfNonceToPrfDistinguisher` with `NonceMACScheme.randomNonceForger`. -/
 noncomputable def prfRandomNonceToPrfDistinguisher (msgLen : ℕ → ℕ)
     (seed : ℕ → ProbComp (List Bool))
@@ -630,7 +635,8 @@ private theorem sufCmaGame_carterWegmanRandomMAC_toReal_le_nonce
     2 * Q.choose 2 ≤ Q ^ 2)
 
 /-- **Quantitative SUF-CMA bound for `carterWegmanRandomMAC`** (after [BonehShoup2023],
-Theorem 7.9, Section 7.4, p. 270, for a hash that is an `ε`-DUF at parameter `n`, with `ε` in place
+Theorem 7.9, Section 7.4, statement p. 270, proof pp. 271-273, for a hash that is an `ε`-DUF at
+parameter `n`, with `ε` in place
 of the theorem's DUF advantage): at security parameter `n`, the SUF-CMA forgery probability of any
 `Q`-query `Forger` against `carterWegmanRandomMAC` is at most
 `(Q : ℝ) ^ 2 / (2 * (2 : ℝ) ^ n) + ((2 : ℝ) ^ n)⁻¹ + ε` plus the PRF distinguishing
@@ -729,7 +735,8 @@ theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanRandomMAC_of
     hduf).randomMAC (by fun_prop)
     (fun _ _ hsk => length_dropDelimited_of_mem_carterWegmanKeyGen hsk) negligible_inv_two_pow
 
-/-- Statistical-DUF step toward [BonehShoup2023], Theorem 7.9 (Section 7.4, p. 270), not the cited
+/-- Statistical-DUF step toward [BonehShoup2023], Theorem 7.9 (Section 7.4, statement p. 270,
+proof pp. 271-273), not the cited
 result: if `family` is a `PseudorandomFunction` and `(seed n, hash n)` is an
 `(ε n)`-almost-Δ-universal hash family on `BitString (msgLen n)` into `BitString n` with
 `Negligible ε`, then `carterWegmanRandomMAC` satisfies `MACScheme.SUFCMA`.

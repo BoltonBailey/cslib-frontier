@@ -25,8 +25,9 @@ Håstad's noisy 3-bit linear test dichotomy (`Cslib.PCP.Hastad.gapLabelCover_dic
 the folded Long Code reduction (`Cslib.PCP.Hastad.Reduction.reduce`), and the four-clause XOR
 gadget (`Cslib.Logic.PL.CSP.toCNFBounded`) to establish:
 
-1. **MAX-E3LIN-2 (`GapExactThreeLin`, `[Hastad2001]` Theorem 5.4, author PDF pp. 27–28 / JACM
-   pp. 821–822)**: for every `0 < δ`, `0 < ε` with `1 / 2 + ε < 1 - δ`, distinguishing systems of
+1. **MAX-E3LIN-2 (`GapExactThreeLin`, `[Hastad2001]` Theorem 5.4, author PDF pp. 27-29: statement
+   p. 27, proof pp. 28-29 / JACM pp. 821-822)**: for every `0 < δ`, `0 < ε` with
+   `1 / 2 + ε < 1 - δ`, distinguishing systems of
    parity equations on three distinct variables (`e.scope.length = 3 ∧ e.scope.Nodup`, matching
    `[Hastad2001]` Definition 2.5, author PDF p. 7) of value at least `1 - δ` from those of value
    at most `1 / 2 + ε` is NP-hard (`GapExactThreeLin_npHard`). Consequently, any polynomial-time
@@ -39,7 +40,8 @@ gadget (`Cslib.Logic.PL.CSP.toCNFBounded`) to establish:
    (`GapLin_npHard_of_lt`), upgrading the fixed-constant Exercise 10.5 result
    `Cslib.Complexity.exists_GapLin_npHard`.
 3. **MAX-E3SAT with imperfect completeness (`GapMaxExactThreeSAT`, `[Hastad2001]` Theorem 6.1,
-   author PDF p. 38 / JACM p. 831)**: composing with `CSP.toCNFBounded 3 CSP.paritySem` transfers
+   author PDF pp. 38-39: statement p. 38, proof pp. 38-39 / JACM p. 831)**: composing with
+   `CSP.toCNFBounded 3 CSP.paritySem` transfers
    `CSP.unsatVal` by an exact factor of four (`CSP.unsatVal_toCNFBounded_parity`) and preserves
    distinctness (`CNF.IsExactThreeDistinct`), proving NP-hardness of
    `GapMaxExactThreeSAT (1 - δ) (7 / 8 + ε)` for every `0 < δ`, `0 < ε` with
@@ -88,8 +90,8 @@ completeness `1` and permits repeated literals in a clause). For Håstad's stron
 ## References
 
 * [J. Håstad, *Some optimal inapproximability results*][Hastad2001], Definition 2.5 (author PDF
-  p. 7), Theorem 5.4 (author PDF pp. 27–28 / JACM pp. 821–822), and Theorem 6.1 (author PDF p. 38
-  / JACM p. 831).
+  p. 7), Theorem 5.4 (author PDF pp. 27-29: statement p. 27, proof pp. 28-29 / JACM pp. 821-822),
+  and Theorem 6.1 (author PDF pp. 38-39: statement p. 38, proof pp. 38-39 / JACM p. 831).
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of April 2007,
   Theorem 10.9 (r5.pdf PDF p. 80 / printed p. 462)][Goldreich2007DraftR5].
 -/
@@ -229,7 +231,7 @@ theorem polyTimeReducible_GapExactThreeLin_GapLin {c s s' : ℝ} (hc1 : c ≤ 1)
       countSat_div_add_countUnsat_div (List.length_pos_of_ne_nil he) σ]
 
 /-- **The four-clause reduction from MAX-E3LIN-2 to MAX-E3SAT** (`[Hastad2001]`, proof of
-Theorem 6.1, author PDF p. 38 / JACM p. 831): `CSP.toCNFBounded 3 CSP.paritySem` maps
+Theorem 6.1, author PDF pp. 38-39 / JACM p. 831): `CSP.toCNFBounded 3 CSP.paritySem` maps
 `GapExactThreeLin c s` to `GapMaxExactThreeSAT ((3 + c) / 4) ((3 + s) / 4)` in polynomial time,
 preserving distinctness of the three variables in every clause. -/
 theorem polyTimeReducible_GapExactThreeLin_GapMaxExactThreeSAT {c s : ℝ} (hsc : s < c) :
@@ -246,8 +248,9 @@ theorem polyTimeReducible_GapExactThreeLin_GapMaxExactThreeSAT {c s : ℝ} (hsc 
 
 /-! ### NP-hardness of MAX-E3LIN-2, `GapLin`, and imperfect-completeness MAX-E3SAT -/
 
-/-- **Håstad's Theorem 5.4 (gap form, distinct variables)** `[Hastad2001]` (author PDF pp. 27–28 /
-JACM pp. 821–822): for every `0 < δ`, `0 < ε` with `1 / 2 + ε < 1 - δ`, distinguishing systems of
+/-- **Håstad's Theorem 5.4 (gap form, distinct variables)** `[Hastad2001]` (author PDF pp. 27-29:
+statement p. 27, proof pp. 28-29 / JACM pp. 821-822): for every `0 < δ`, `0 < ε` with
+`1 / 2 + ε < 1 - δ`, distinguishing systems of
 three-variable parity equations over distinct variables of value at least `1 - δ` from those of
 value at most `1 / 2 + ε` is NP-hard. -/
 theorem GapExactThreeLin_npHard {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε)
@@ -325,7 +328,8 @@ theorem GapLin_npHard_of_lt {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε) (h : 1 /
       (by linarith) (by linarith) (by linarith))
 
 /-- **Håstad's Theorem 6.1 (gap form, imperfect completeness, distinct variables)** `[Hastad2001]`
-(author PDF p. 38 / JACM p. 831): for every `0 < δ`, `0 < ε` with `7 / 8 + ε < 1 - δ`,
+(author PDF pp. 38-39: statement p. 38, proof pp. 38-39 / JACM p. 831): for every `0 < δ`,
+`0 < ε` with `7 / 8 + ε < 1 - δ`,
 distinguishing E3-CNF formulas with three distinct variables per clause of value at least `1 - δ`
 from those of value at most `7 / 8 + ε` is NP-hard.
 
@@ -408,7 +412,8 @@ theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Bo
       nlinarith [(hiff x).1 h]
 
 /-- **Håstad's Theorem 5.4: MAX-E3LIN-2 has no polynomial-time `(1 / 2 + ε)`-approximation
-algorithm (factor `2 - ε`) unless `P = NP`** `[Hastad2001]` (author PDF p. 27 / JACM p. 821).
+algorithm (factor `2 - ε`) unless `P = NP`** `[Hastad2001]` (author PDF pp. 27-29: statement
+p. 27, proof pp. 28-29 / JACM pp. 821-822).
 If a polynomial-time algorithm `A` outputs, on every system `F` of three-variable parity equations
 over distinct variables, a list of variables set to `true` satisfying at least
 `ρ · (1 - unsatVal F) · |F|` equations with `1 / 2 < ρ`, then `P = NP`. -/
@@ -431,7 +436,8 @@ theorem P_eq_NP_of_maxExactThreeLin_approx {A : CSP Bool ℕ → List ℕ} {ρ :
         happrox F hF)) enc
 
 /-- **Håstad's Theorem 6.1: MAX-E3SAT has no polynomial-time `(7 / 8 + ε)`-approximation
-algorithm (factor `8 / 7 - ε`) unless `P = NP`** `[Hastad2001]` (author PDF p. 38 / JACM p. 831).
+algorithm (factor `8 / 7 - ε`) unless `P = NP`** `[Hastad2001]` (author PDF pp. 38-39: statement
+p. 38, proof pp. 38-39 / JACM p. 831).
 If a polynomial-time algorithm `A` outputs, on every formula `φ` with three distinct variables per
 clause (`CNF.IsExactThreeDistinct`), a list of variables set to `true` satisfying at least
 `ρ · (1 - unsatVal φ) · |φ|` clauses with `7 / 8 < ρ`, then `P = NP`. This matches the

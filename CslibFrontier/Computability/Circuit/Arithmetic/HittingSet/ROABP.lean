@@ -65,7 +65,7 @@ The construction proceeds in three stages following [AgrawalGurjarKorwarSaxena20
 
 * [M. Agrawal, R. Gurjar, A. Korwar, N. Saxena, *Hitting-sets for ROABP and sum of
   set-multilinear circuits*][AgrawalGurjarKorwarSaxena2015], arXiv:1406.7535v1, Theorem 1
-  (p. 2), §2 (p. 5), and §3, Lemmas 6 and 8 (pp. 7–8)
+  (p. 2; restated p. 11), §2 (pp. 5-7), and §3 (pp. 7-11: Lemma 6 on pp. 7-8, Lemma 8 on pp. 9-11)
 -/
 
 /-! ## Segment monomials and coefficient matrices -/
