@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
+public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -19,6 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete finite-control, linking, and runtime security bounds for UC PPT
@@ -66,8 +68,11 @@ in `(Z, draw)`, while `ConcreteWitness.of_pptBudget_runtime` and
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.init_length_le`,
-  `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_handle_activation_bounds`: concrete
-  `PPTCertificate` initialization and per-activation bounds.
+  `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_handle_activation_bounds`,
+  `Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.replyCapOn_of_cost`,
+  `Cslib.Crypto.Protocols.UC.isCostBounded_absorbAdversary_of_inv`: concrete `PPTCertificate`
+  initialization and per-activation bounds, cost-bounded `ReplyCapOn` extraction, and
+  invariant-guided `absorbAdversary` request-cost transport.
 * `Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv.mono_bounds`,
   `Cslib.Crypto.Protocols.UC.Computational.withinPPTEnv_of_withinRuntime`,
   `Cslib.Crypto.Protocols.UC.Computational.WithinPPTEnv.link_of_bound`,
@@ -193,6 +198,140 @@ theorem PPTCertificate.exists_handle_activation_bounds {n : ℕ} {ιI ιE : Type
   refine ⟨hq, hsat, hlen, (hgle (p, req)).trans (gluePoly_mono_right cG dG ?_)⟩
   have hp := length_encPPTParam_le p
   enc_len
+
+/-- Any uniform strict-PPT UC machine family `M` satisfies `Computational.ReplyCapOn` against an
+environment `Z` whose total `WordInterface.requestCost` is bounded by a polynomial-time computable
+function of `(1^κ, z)`. -/
+theorem Machine.IsPPTFamily.replyCapOn_of_cost {n : ℕ} {ιI ιE : Type} {I : ιI → Type}
+    {E : ιE → Type} {M : ℕ → Finset (Fin n) → Machine I E}
+    {iI : WordInterface I} {iE : WordInterface E}
+    (hM : Machine.IsPPTFamily M iI iE) (C : Finset (Fin n))
+    (Z : ℕ → List Bool → ProbOracleComp E Bool)
+    (hCost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded iE.requestCost (Z κ z) (B (κ, z))) :
+    Computational.ReplyCapOn M iI iE C Z := by
+  obtain ⟨cert⟩ := hM
+  obtain ⟨cI, dI, _, _, hinit⟩ := cert.init_length_le
+  obtain ⟨cH, dH, cG, dG, _, _, _, _, hact⟩ := cert.exists_handle_activation_bounds
+  obtain ⟨B, hB, hZ⟩ := hCost
+  let S0 (e : EnvParam) := gluePoly cI dI (2 * e.secParam + Nat.card (Finset (Fin n)) + 2)
+  let G (e : EnvParam) := gluePoly cG dG
+    (4 * e.secParam + 4 * e.replyBound + 2 * Nat.card (Finset (Fin n)) + B (e.secParam, e.aux) + 6)
+  let Smax (e : EnvParam) := S0 e + B (e.secParam, e.aux) * G e
+  let cap (e : EnvParam) := gluePoly cH dH (4 * e.secParam + 4 * e.replyBound +
+    2 * Nat.card (Finset (Fin n)) + 4 * Nat.card iE.Channel + 2 * B (e.secParam, e.aux) +
+    Smax e + 8)
+  refine ⟨cap, by realize_ppt [cap, Smax, G, S0, gluePoly], fun e State oracle sO s0 hs0 => ?_⟩
+  have hrec : ∀ {α : Type} (prog : ProbOracleComp E α) (k : ℕ) (s : (M e.secParam C).State)
+      (sO : State), k ≤ B (e.secParam, e.aux) → OracleComp.IsCostBounded iE.requestCost prog k →
+      ((cert.codec e.secParam C).enc s).length + k * G e ≤ Smax e →
+      RepliesFitOn (M e.secParam C) iI iE e.replyBound (cap e) oracle prog s sO := by
+    intro α prog
+    induction prog with
+    | pure a => exact fun _ _ _ _ _ _ => .pure a _ _
+    | liftBind op cont ih =>
+      intro k s sO hkB hbk hsz
+      obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hbk
+      cases op with
+      | inl _ =>
+        exact .coin fun a => ih a k s sO hkB
+          (by simpa only [WordInterface.requestCost, Sum.elim_inl, Nat.sub_zero] using hcont a) hsz
+      | inr q =>
+        have hqB : (iE.request q).length + 1 ≤ k := hle
+        have hmemW : ∀ x ∈ (ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith iI
+            e.replyBound (((M e.secParam C).handle q).run s)) sO).support,
+            (iE.reply q x.1.1, (cert.codec e.secParam C).enc x.1.2) ∈ OracleComp.support
+              (wordHandle M iI iE cert.codec ⟨e.secParam, e.replyBound, C⟩
+                (iE.channel q, iE.request q) ((cert.codec e.secParam C).enc s)) := fun x hx => by
+          rw [wordHandle_canonical]
+          exact OracleComp.mem_supportWith_map_iff.mpr
+            ⟨x.1, ProbOracleComp.mem_support_of_mem oracle hx, rfl⟩
+        have hbd := hact ⟨e.secParam, e.replyBound, C⟩ (iE.channel q) (iE.request q)
+          ((cert.codec e.secParam C).enc s)
+        dsimp only at hbd
+        refine .query (fun x hx => (hbd.2.2.1 _ (hmemW x hx)).1.trans
+          (gluePoly_mono_right cH dH (by omega))) fun x hx => ?_
+        have hG : cert.growth ⟨e.secParam, e.replyBound, C⟩ (iE.request q) ≤ G e :=
+          hbd.2.2.2.trans (gluePoly_mono_right cG dG (by omega))
+        have hgr := (cert.preserve ⟨e.secParam, e.replyBound, C⟩ (iE.channel q, iE.request q) s _
+          (hmemW x hx)).trans (Nat.add_le_add_left hG _)
+        dsimp only at hgr
+        have hmul : (k - ((iE.request q).length + 1)) * G e + G e ≤ k * G e := by
+          rw [← Nat.succ_mul]
+          exact Nat.mul_le_mul_right (G e) (by omega)
+        refine ih x.1.1 (k - ((iE.request q).length + 1)) x.1.2 x.2
+          ((Nat.sub_le _ _).trans hkB) (hcont x.1.1) (by omega)
+  exact hrec (Z e.secParam e.aux) (B (e.secParam, e.aux)) s0 sO le_rfl (hZ e.secParam e.aux)
+    (Nat.add_le_add_right (hinit e.secParam C s0 hs0) _)
+
+/-- Transport an environment's `WordInterface.requestCost` bound `B` through `absorbAdversary C A`
+using a state invariant `inv` on `A` and a per-activation request-cost bound `MStep`. -/
+theorem isCostBounded_absorbAdversary_of_inv {n : ℕ} {In Out NQ NR Q R : Type}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NQ NR) (control : WordPort Q R)
+    (A : Adversary n Q R NQ NR) (C : Finset (Fin n)) (Z : Environment n In Out Q R)
+    (κ : ℕ) (z : List Bool) (B MStep : ℕ) (inv : (A κ C).State → Prop)
+    (hinit : ∀ s ∈ (A κ C).init.eval.support, inv s)
+    (hstep : ∀ q s, inv s → (control.query q).length + 1 ≤ B →
+      OracleComp.IsCostBounded (WordInterface.net net).requestCost
+        (((A κ C).handle q).run s) MStep ∧
+        ∀ y ∈ OracleComp.support (((A κ C).handle q).run s), inv y.2)
+    (hZ : OracleComp.IsCostBounded (WordInterface.exec party control).requestCost (Z κ z) B) :
+    OracleComp.IsCostBounded (WordInterface.exec party net).requestCost
+      (absorbAdversary C A Z κ z) (B * max 1 MStep) := by
+  let iI := WordInterface.exec party net
+  let iE := WordInterface.exec party control
+  let M := max 1 MStep
+  have hrun : ∀ {α : Type} (prog : ProbOracleComp (execSpec n In Out Q R) α) (k : ℕ),
+      k ≤ B → OracleComp.IsCostBounded iE.requestCost prog k →
+      ∀ s, inv s → OracleComp.IsCostBounded iI.requestCost
+        ((liftAdversary (Out := Out) (A κ C)).runFrom prog s) (k * M) := by
+    intro α prog
+    induction prog with
+    | pure a => exact fun _ _ _ _ _ => OracleComp.IsCostBounded.pure _ _
+    | liftBind op cont ih =>
+      intro k hkB hbk s hs
+      obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hbk
+      cases op with
+      | inl m' =>
+        uc_norm [show PFunctor.FreeM.liftBind (Sum.inl m' : ℕ ⊕ _) cont =
+          ProbOracleComp.sample (.unifFin m') >>= cont from rfl, bind_map_left]
+        exact ((ProbOracleComp.isCostBounded_sample (spec := protocolSpec n In Out NQ NR)
+            (fun q => (iI.request q).length + 1) _).bind fun u => ih u k hkB
+          (by simpa only [WordInterface.requestCost, Sum.elim_inl, Nat.sub_zero] using hcont u)
+          s hs).mono (Nat.zero_add _).le
+      | inr q =>
+        uc_norm [show PFunctor.FreeM.liftBind (.inr q : ℕ ⊕ _) cont =
+          ProbOracleComp.query q >>= cont from rfl]
+        rcases q with pq | qc
+        · have hcost : (party.query pq).length + 1 ≤ k := hle
+          have h1 : OracleComp.IsCostBounded iI.requestCost
+              (((liftAdversary (Out := Out) (A κ C)).handle (.inl pq)).run s)
+              ((party.query pq).length + 1) :=
+            (OracleComp.IsCostBounded.query (Sum.inr (Sum.inl pq)) |>.bind fun _ =>
+              OracleComp.IsCostBounded.pure _ 0).mono (Nat.add_zero _).le
+          refine (h1.bind_on_support fun y hy => ih y.1 (k - ((party.query pq).length + 1))
+            ((Nat.sub_le _ _).trans hkB) (hcont y.1) y.2 ?_).mono ?_
+          · supp_cases hy [liftAdversary, Machine.liftRight, StateT.run, StateT.lift]
+            exact hs
+          · exact (Nat.add_le_add_right
+              (Nat.le_mul_of_pos_right _ (Nat.succ_le_iff.mp (le_max_left 1 MStep))) _).trans_eq
+              (by rw [← Nat.add_mul, Nat.add_sub_of_le hcost])
+        · have hcost : (control.query qc).length + 1 ≤ k := hle
+          obtain ⟨hb, hi⟩ := hstep qc s hs (hcost.trans hkB)
+          have h1 := (isCostBounded_liftRightProgram (WordInterface.net party)
+            (WordInterface.net net) hb).mono (le_max_right 1 MStep)
+          refine (h1.bind_on_support fun y hy => ih y.1 (k - ((control.query qc).length + 1))
+            ((Nat.sub_le _ _).trans hkB) (hcont y.1) y.2 (hi y ?_)).mono ?_
+          · simp only [Machine.liftRightProgram, OracleComp.support,
+              OracleComp.supportWith_interpret] at hy
+            exact OracleComp.supportWith_mono (fun _ _ _ => Set.mem_univ _) _ hy
+          · rw [Nat.add_comm, ← Nat.succ_mul]
+            exact Nat.mul_le_mul_right M (by omega)
+  exact ((ProbOracleComp.isCostBounded_sample (spec := protocolSpec n In Out NQ NR)
+      (fun q => (iI.request q).length + 1) _).bind_on_support fun s hs =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (hrun (Z κ z) B le_rfl hZ s (hinit s (ProbOracleComp.support_sample _ ▸ hs)))).mono
+    (Nat.zero_add _).le
 
 /-! ### 2. Multi-activation truncated runs and concrete state/query bounds (`PPTCertificate`) -/
 

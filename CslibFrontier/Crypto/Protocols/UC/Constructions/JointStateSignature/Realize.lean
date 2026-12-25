@@ -13,8 +13,10 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
+import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Joint-state signatures emulate multi-session signatures computationally
@@ -54,11 +56,35 @@ The model is that of the library: a fixed number `m ≥ 1` of sessions, static c
 pulled messages (#8377), and polynomial time on word interfaces (#5293), not on the interactive
 Turing machines of [Canetti2020], Section 3.2.
 
+### Uncapped target profile caveat (#10521) and `Profile.execCut` hardening
+
+`jucSigTarget m Q R := Computational.Profile.all (jucIdealNetPort m)` enforces no
+`Computational.ExecCap` (`AdversaryCap` or `ProtocolCap`) on untruncated `exec` against the
+echoing functionality `fsig.multiSession (Fin m)`. Consequently, `jucSig_emulatesOn_admissible`
+does not exclude self-echoing simulators (for instance, a corrupt-verifier `verify`/`pollVerify`/
+`deliverVerify` doubling loop on `fsig.multiSession (Fin m)` that satisfies `Adversary.IsPPT`
+under `replyBound`-truncated replies) and does not supply `Witness.isPPT_ideal_exec` or
+`Computational.BoundedEmulation` (#10521; matching
+`CslibFrontier/Crypto/Protocols/UC/Constructions/JointStateSignature/Composed/Realize.lean`).
+
+To close that gap on the ideal target side, this module certifies `fsig_multiSession_isPPT` and
+adds the `Profile.execCut`-hardened target profile `jucSigExecCutTarget` together with the
+simulator-independent source profile `jucSigExecCutSource` (requiring `JucSigAdversaryAdmissible`
+and a polynomial-time bound on the environment's total `WordInterface.requestCost`). On
+`jucSigExecCutSource`, both `jucSigSim m` and `compSim (jucSigSim m) A` carry full ideal-side
+`ExecCap` into `jucSigExecCutTarget`, yielding `isPPT_ideal_exec_jucSig_execCut` (via
+`Witness.isPPT_ideal_exec`) and `isPPT_real_exec_jucSig_execCut`. Full
+`Computational.BoundedEmulation` without `JucSigAdversaryAdmissible` or the environment
+request-cost bound remains open under #5293 and #10521.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.JucSigAdversaryAdmissible`: the condition on adversaries.
-* `Cslib.Crypto.Protocols.UC.jucSigSource`, `Cslib.Crypto.Protocols.UC.jucSigTarget`: the classes
-  of adversaries and of simulators on the two sides.
+* `Cslib.Crypto.Protocols.UC.jucSigSource`, `Cslib.Crypto.Protocols.UC.jucSigTarget`: the
+  uncapped classes of adversaries and simulators on the two sides.
+* `Cslib.Crypto.Protocols.UC.jucSigExecCutSource`,
+  `Cslib.Crypto.Protocols.UC.jucSigExecCutTarget`: the `Profile.execCut`-hardened source and
+  ideal target profiles (#10521).
 
 ## Main results
 
@@ -69,9 +95,16 @@ Turing machines of [Canetti2020], Section 3.2.
   adversary is strict polynomial time.
 * `Cslib.Crypto.Protocols.UC.jucSig_admissible_witness`,
   `Cslib.Crypto.Protocols.UC.jucSig_emulatesOn_admissible`: the protocol emulates the
-  multi-session functionality on admissible adversaries.
+  multi-session functionality on admissible adversaries (uncapped target `jucSigTarget`, #10521).
 * `Cslib.Crypto.Protocols.UC.fsig_multiSession_isPPT`: uniform strict-PPT certificate for
   `fsig.multiSession (Fin m)`.
+* `Cslib.Crypto.Protocols.UC.jucSig_execCut_dummy_witness`,
+  `Cslib.Crypto.Protocols.UC.jucSig_execCut_admissible_witness`,
+  `Cslib.Crypto.Protocols.UC.jucSig_emulatesOn_execCut_admissible`: `Profile.execCut`-hardened
+  witnesses and emulation carrying full ideal-side `ExecCap` (#10521).
+* `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_jucSig_execCut`,
+  `Cslib.Crypto.Protocols.UC.isPPT_real_exec_jucSig_execCut`: uniform strict-PPT closed execution
+  laws for untruncated ideal and real executions via `Witness.isPPT_ideal_exec`.
 
 ## References
 
@@ -159,9 +192,13 @@ polynomial-time environment. -/
   adversary A := JucSigAdversaryAdmissible m control A
   tester _ _ _ := True
 
-/-- Library definition (no cited definition): the class of simulators on the side of the
-multi-session signature functionality. A simulator is strict polynomial time over the network
-port `jucIdealNetPort m`; nothing else is asked of it or of the environment. -/
+/-- Library definition (no cited definition): the uncapped class of simulators on the side of the
+multi-session signature functionality (`Computational.Profile.all (jucIdealNetPort m)`). A
+simulator is strict polynomial time over `jucIdealNetPort m`; nothing else is asked of it or of
+the environment. Because this profile enforces no `Computational.ExecCap` on untruncated `exec`
+against echoing `fsig.multiSession (Fin m)`, it does not exclude `#10521` self-echoing simulators
+and does not by itself supply `Computational.Witness.isPPT_ideal_exec` or
+`Computational.BoundedEmulation` (see `jucSigExecCutTarget`). -/
 @[expose] def jucSigTarget (m : ℕ) [NeZero m] (Q R : Type) :
     Computational.Profile 2 (SubSessionInput (Fin m) SigInput) SigOutput
       (SubSessionBackdoor (Fin m) SigBackQ) SigBackR Q R :=
@@ -173,7 +210,10 @@ emulates the multi-session signature functionality against the dummy adversary, 
 port `jucRealNetPort m`, for every strict polynomial-time environment. There is no assumption:
 the simulator is strict polynomial time (`isPPT_jucSigSim`) and the two executions have the same
 output law (`eval_exec_jucSig_eq`). After the joint-state theorem for signatures of
-[CanettiRabin2003], in the model of this library (#8377, #5293). -/
+[CanettiRabin2003], in the model of this library (#8377, #5293). Because `jucSigTarget` is
+uncapped `Profile.all` (#10521), this witness does not carry ideal-side `Computational.ExecCap`
+or yield `Witness.isPPT_ideal_exec`; see `jucSig_execCut_dummy_witness` for the `Profile.execCut`
+variant. -/
 theorem jucSig_dummy_witness (m : ℕ) [NeZero m] :
     Computational.Witness (jucPartyPort m) (jucRealNetPort m)
       (jucSigSource m (jucRealNetPort m)) (jucSigTarget m _ _)
@@ -188,7 +228,10 @@ adversary `A` that is strict polynomial time and admissible, the composed simula
 `compSim (jucSigSim m) A` is a witness that `jucSigProtocol m` emulates the multi-session
 signature functionality against `A`, for every strict polynomial-time environment. There is no
 hardness assumption: the composed simulator is strict polynomial time
-(`isPPT_compSim_jucSigSim`) and the two executions have the same output law (`jucSig_close`). -/
+(`isPPT_compSim_jucSigSim`) and the two executions have the same output law (`jucSig_close`).
+Because `jucSigTarget` is uncapped `Profile.all` (#10521), this witness does not carry ideal-side
+`Computational.ExecCap` or yield `Witness.isPPT_ideal_exec`; see
+`jucSig_execCut_admissible_witness`. -/
 theorem jucSig_admissible_witness (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R)
     (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
       (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R)
@@ -203,14 +246,21 @@ theorem jucSig_admissible_witness (m : ℕ) [NeZero m] {Q R : Type} (control : W
 /-- Library construction (not the cited theorem, which is stated in another model): the
 joint-state signature protocol `jucSigProtocol m` emulates the multi-session signature
 functionality `fsig.multiSession (Fin m)` computationally, from the class `jucSigSource m control`
-of strict polynomial-time admissible adversaries to the class `jucSigTarget m Q R` of strict
-polynomial-time simulators, for every number `m ≥ 1` of sessions and every control port. No
+of strict polynomial-time admissible adversaries to the uncapped class `jucSigTarget m Q R` of
+strict polynomial-time simulators, for every number `m ≥ 1` of sessions and every control port. No
 hardness assumption is used. This is the joint-state theorem for signatures of [CanettiRabin2003]
 in the model of this library: a fixed number of sessions, static corruption, pulled messages and
 polynomial time on word interfaces (#8377, #5293). The restriction to admissible adversaries is
 a limitation of this statement, not of the cited theorem. Removing it is tracked in #5293: the
 growth bound of a certificate is additive per activation, and the module docstring describes,
-informally, an adversary whose composed simulator does not keep such a bound. -/
+informally, an adversary whose composed simulator does not keep such a bound. Furthermore, because
+`jucSigTarget = Profile.all` enforces no `Computational.ExecCap` on untruncated `exec` against
+echoing `fsig.multiSession (Fin m)`, this theorem does not exclude `#10521` self-echoing
+simulators and does not yield `Witness.isPPT_ideal_exec` or `Computational.BoundedEmulation`
+(matching
+`CslibFrontier/Crypto/Protocols/UC/Constructions/JointStateSignature/Composed/Realize.lean`); see
+`jucSig_emulatesOn_execCut_admissible` and `isPPT_ideal_exec_jucSig_execCut` below for the
+`Profile.execCut`-hardened ideal target. -/
 theorem jucSig_emulatesOn_admissible (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (jucPartyPort m) control (jucSigSource m control)
       (jucSigTarget m Q R) (jucSigProtocol m) (fsig.multiSession (Fin m)).toProtocol :=
@@ -502,5 +552,303 @@ theorem fsig_multiSession_isPPT (m : ℕ) [NeZero m] :
           encBits encUnary).polyBounded_length
     preserve_onInput := multiSig_preserve_onInput m
     preserve_onBackdoor := multiSig_preserve_onBackdoor m }⟩
+
+/-! ### `ExecCap`-hardened profiles, cap-carry lemmas, and closed execution PPT (#10521) -/
+
+/-- Library definition (no cited definition): `ExecCap`-hardened source profile for
+`jucSigProtocol m` at control port `control` (#10521, #5293). Adversaries satisfy
+`JucSigAdversaryAdmissible`; admitted tests carry a uniform polynomial-time computable bound on
+the environment's total per-run `WordInterface.requestCost` (simulator-independent; excludes
+environments whose outgoing query lengths grow exponentially against an echoing adversary or
+arbitrary imported oracle). -/
+@[expose] def jucSigExecCutSource (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R) :
+    Computational.Profile 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR)
+      Q R where
+  network := jucRealNetPort m
+  adversary A := JucSigAdversaryAdmissible m control A
+  tester _ _ Z :=
+    ∃ B : ℕ × List Bool → ℕ,
+      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (jucPartyPort m) control).requestCost (Z κ z) (B (κ, z))
+
+/-- Library definition (no cited definition): `ExecCap`-hardened ideal target profile for
+`(fsig.multiSession (Fin m)).toProtocol` at control port `control`, built via
+`Computational.Profile.execCut` (#10521). Excludes self-echoing simulators that violate
+ideal-side `ProtocolCap` on `fsig.multiSession (Fin m)` and supplies the target-side `ExecCap`
+required by `Computational.Witness.isPPT_ideal_exec`. -/
+@[expose] def jucSigExecCutTarget (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R) :
+    Computational.Profile 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (SubSessionBackdoor (Fin m) SigBackQ) SigBackR Q R :=
+  Computational.Profile.execCut (jucPartyPort m) (jucBackPort m) control
+    (fsig.multiSession (Fin m)).toProtocol
+
+private theorem adversaryCap_jucSigSim_of_cost (m : ℕ) [NeZero m] (C : Finset (Fin 2))
+    (Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput (JucRoutedQ m) JucRoutedR)
+    (hCost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (jucPartyPort m) (jucRealNetPort m)).requestCost (Z κ z) (B (κ, z))) :
+    Computational.AdversaryCap (jucPartyPort m) (jucIdealNetPort m) (jucRealNetPort m)
+      (jucSigSim m) C Z :=
+  ((isPPT_jucSigSim m).liftAdversary (party := jucPartyPort m)).replyCapOn_of_cost C Z hCost
+
+private theorem adversaryCap_compSim_jucSigSim_of_cost (m : ℕ) [NeZero m] {Q R : Type}
+    (control : WordPort Q R)
+    (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R)
+    (hA : JucSigAdversaryAdmissible m control A) (C : Finset (Fin 2))
+    (Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput Q R)
+    (hCost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (jucPartyPort m) control).requestCost (Z κ z) (B (κ, z))) :
+    Computational.AdversaryCap (jucPartyPort m) (jucIdealNetPort m) control
+      (compSim (jucSigSim m) A) C Z :=
+  ((isPPT_compSim_jucSigSim m hA).liftAdversary (party := jucPartyPort m)).replyCapOn_of_cost
+    C Z hCost
+
+private theorem length_jucBack_query_le (m : ℕ) [NeZero m] (j : Fin m) (b : SigBackQ) :
+    ((jucIdealNetPort m).query (.inr ⟨j, b⟩)).length ≤
+      2 * m + (sigBackPort.query b).length + 3 := by
+  have hj := j.isLt
+  change (true :: encProd (encFinEnum (Fin m)) sigBackPort.query (j, b)).length ≤ _
+  enc_len [encFinEnum_fin_apply]
+
+private theorem jucForward_query_le (m : ℕ) [NeZero m] (C : Finset (Fin 2)) (e : SigState)
+    (nq : RoutedNetQ 2 SigInput SigBackQ) (d : SubSessionBackdoor (Fin m) SigBackQ)
+    (hd : jucForward C e nq = some d) :
+    ((jucIdealNetPort m).query (.inr d)).length ≤
+      2 * m + ((jucRealNetPort m).query (.inr (.inr nq))).length + 9 := by
+  have h1 := length_jucBack_query_le m d.ssid d.query
+  rcases nq with ⟨_, _⟩ | (_ | _ | _ | sig | _ | ok) <;>
+    simp only [jucForward, reduceCtorEq] at hd
+  · split_ifs at hd
+    cases hp : e.pendingSign <;> simp only [hp, reduceCtorEq] at hd
+    split_ifs at hd
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hd
+    dsimp only at h1
+    change _ ≤ 2 * m + ((sigBackPort.query (.deliverSign sig)).length + 3) + 9
+    omega
+  · split_ifs at hd
+    cases hp : e.pendingVerify <;> simp only [hp, reduceCtorEq] at hd
+    obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp hd
+    dsimp only at h1
+    have h2 : ∀ b : Bool, (sigBackPort.query (.deliverVerify b)).length ≤ 6 := by decide
+    exact h1.trans (Nat.le_trans (Nat.add_le_add_right (Nat.add_le_add_left (h2 _) _) _) (by omega))
+
+private theorem jucSigSim_handle_vk (m : ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (q : JucRoutedQ m) (e : SigState) (y : JucRoutedR × SigState)
+    (hy : y ∈ OracleComp.support (((jucSigSim m κ C).handle q).run e)) (pk : List Bool)
+    (hpk : y.2.vk = some pk) :
+    e.vk = some pk ∨ q = .inr (.inr (.inr (.deliverKeyGen pk))) := by
+  have hcall (i : Fin 2) (x : SigInput) : (sigRoutedCall C i x e).2.vk = e.vk := by
+    unfold sigRoutedCall
+    split_ifs <;> rfl
+  rcases q with p | (j | ⟨i, j⟩) | nq
+  · supp_cases hy [jucSigSim, StateT.run] with ⟨_, -, rfl⟩
+    exact Or.inl hpk
+  · supp_cases hy [jucSigSim, StateT.run] with ⟨r, -, ⟨-, _, -, rfl⟩ | ⟨-, rfl⟩⟩
+    · exact Or.inl (hcall 0 .keyGen ▸ hpk)
+    · exact Or.inl hpk
+  · dsimp only [jucSigSim, StateT.run] at hy
+    split_ifs at hy
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+      exact Or.inl hpk
+    · supp_cases hy with ⟨r, -, rfl⟩
+      cases hr : jucReported r <;> simp only [hr, Option.map_none, Option.map_some,
+        Option.elim_none, Option.elim_some, hcall] at hpk
+      all_goals exact Or.inl hpk
+  · have hye : y.2 = (sigRoutedNet C nq e).2 := by
+      cases hf : jucForward (m := m) C e nq <;>
+        simp only [jucSigSim, StateT.run, hf, pure_bind] at hy
+      · exact congrArg Prod.snd (OracleComp.eq_of_mem_supportWith_pure hy)
+      · supp_cases hy with ⟨_, -, rfl⟩
+        rfl
+    rw [hye] at hpk
+    rcases nq with ⟨i, x⟩ | (_ | pk' | _ | _ | _ | _)
+    · rw [sigRoutedNet_inl] at hpk
+      split_ifs at hpk <;> exact Or.inl hpk
+    all_goals simp only [sigRoutedNet_inr, fsigOnBackdoor] at hpk
+    all_goals grind
+
+private theorem jucSigSim_handle_cost (m : ℕ) [NeZero m] (κ B₀ : ℕ) (C : Finset (Fin 2))
+    (q : JucRoutedQ m) (e : SigState) (hvk : ∀ pk, e.vk = some pk → pk.length ≤ B₀)
+    (hq : ((jucRealNetPort m).query q).length + 1 ≤ B₀) :
+    OracleComp.IsCostBounded (WordInterface.net (jucIdealNetPort m)).requestCost
+      (((jucSigSim m κ C).handle q).run e) (2 * (2 * m + B₀ + 10)) := by
+  have hq1 {α : Type} (q' : JucIdealQ m) (f : RoutedNetR SigOutput SigBackR → α) {M : ℕ}
+      (hle : ((jucIdealNetPort m).query q').length + 1 ≤ M) :
+      OracleComp.IsCostBounded (WordInterface.net (jucIdealNetPort m)).requestCost
+        (queryNet (NetR := RoutedNetR SigOutput SigBackR) q' >>= fun r => pure (f r)) M :=
+    ((OracleComp.IsCostBounded.query (Sum.inr q')).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (Nat.add_zero _ ▸ hle)
+  rcases q with pq | (j | ⟨i, j⟩) | nq <;> dsimp only [jucSigSim, StateT.run]
+  · exact hq1 (.inl pq) _ (hq.trans (by omega))
+  · have hpoll : ((jucIdealNetPort m).query (.inr ⟨j, .pollKeyGen⟩)).length ≤ 2 * m + 4 :=
+      length_jucBack_query_le m j .pollKeyGen
+    refine ((OracleComp.IsCostBounded.query
+        (Sum.inr (.inr ⟨j, .pollKeyGen⟩ : JucIdealQ m))).bind
+      (m := 2 * m + B₀ + 6) fun r => ?_).mono
+      ((Nat.add_le_add_right (Nat.succ_le_succ hpoll) _).trans (by omega))
+    split_ifs
+    · cases hk : sigKeyOf (sigRoutedCall C 0 .pollKey (sigRoutedCall C 0 .keyGen e).2).1 with
+      | none => simpa only [pure_bind] using OracleComp.IsCostBounded.pure _ _
+      | some pk =>
+        have hpk : pk.length ≤ B₀ := hvk pk (by
+          by_cases h0 : (0 : Fin 2) ∈ C
+          · simp [sigRoutedCall, h0, sigKeyOf] at hk
+          · simpa only [sigRoutedCall, h0, ↓reduceIte, fsigOnInput_zero, SigSlots.onSigner,
+              sigKeyOf_map_key] using hk)
+        have hd : ((jucIdealNetPort m).query (.inr ⟨j, .deliverKeyGen pk⟩)).length ≤
+            2 * m + pk.length + 5 := length_jucBack_query_le m j (.deliverKeyGen pk)
+        simpa only [bind_assoc, pure_bind] using
+          hq1 (M := 2 * m + B₀ + 6) (.inr ⟨j, .deliverKeyGen pk⟩) _ (by omega)
+    · exact OracleComp.IsCostBounded.pure _ _
+  · split_ifs
+    · exact OracleComp.IsCostBounded.pure _ _
+    · have hp1 := length_jucBack_query_le m j (sigBackPoll i)
+      have hp2 : (sigBackPort.query (sigBackPoll i)).length ≤ 5 := by fin_cases i <;> decide
+      exact hq1 (.inr ⟨j, sigBackPoll i⟩) _ (by omega)
+  · cases hf : jucForward (m := m) C e nq with
+    | none => simpa only [pure_bind] using OracleComp.IsCostBounded.pure _ _
+    | some d =>
+      have hd := jucForward_query_le m C e nq d hf
+      simpa only [bind_assoc, pure_bind] using
+        hq1 (M := 2 * (2 * m + B₀ + 10)) (.inr d) _ (by omega)
+
+private theorem protocolCap_multiSig_jucSigSim_of_cost (m : ℕ) [NeZero m] (C : Finset (Fin 2))
+    (Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput (JucRoutedQ m) JucRoutedR)
+    (hCost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (jucPartyPort m) (jucRealNetPort m)).requestCost (Z κ z) (B (κ, z))) :
+    Computational.ProtocolCap (jucPartyPort m) (jucBackPort m)
+      (fsig.multiSession (Fin m)).toProtocol (jucSigSim m) C Z := by
+  obtain ⟨B, hB, hZ⟩ := hCost
+  refine ((fsig_multiSession_isPPT m).toProtocol.corruptRouter
+      (WordPort.computable_partyIndex (jucIOPort m))).replyCapOn_of_cost C
+    (absorbAdversary C (jucSigSim m) Z)
+    ⟨fun p => B p * max 1 (2 * (2 * m + B p + 10)), by realize_ppt, fun κ z =>
+      isCostBounded_absorbAdversary_of_inv (jucPartyPort m) (jucIdealNetPort m)
+        (jucRealNetPort m) (jucSigSim m) C Z κ z (B (κ, z)) (2 * (2 * m + B (κ, z) + 10))
+        (fun s => ∀ pk, s.vk = some pk → pk.length ≤ B (κ, z))
+        (fun _ hs _ h => nomatch ((PMF.mem_support_pure_iff _ _).mp hs ▸ h))
+        (fun q e hvk hq => ⟨jucSigSim_handle_cost m κ (B (κ, z)) C q e hvk hq, fun y hy pk hpk =>
+          (jucSigSim_handle_vk m κ C q e y hy pk hpk).elim (hvk pk) fun hqEq => by
+            subst hqEq
+            exact ((Nat.le_add_right _ 2).trans (Nat.le_add_right _ 3)).trans
+              (Nat.le_of_succ_le hq)⟩)
+        (hZ κ z)⟩
+
+private theorem protocolCap_multiSig_compSim_jucSigSim_of_cost (m : ℕ) [NeZero m] {Q R : Type}
+    (control : WordPort Q R)
+    (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R)
+    (hsends : ∃ c k : ℕ, ∀ (κ : ℕ) (C : Finset (Fin 2)) (q : Q) (s : (A κ C).State),
+      OracleComp.IsCostBounded (WordInterface.net (jucRealNetPort m)).requestCost
+        (((A κ C).handle q).run s) (c * (κ + (control.query q).length + 1) ^ k))
+    (C : Finset (Fin 2))
+    (Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput Q R)
+    (hCost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (jucPartyPort m) control).requestCost (Z κ z) (B (κ, z))) :
+    Computational.ProtocolCap (jucPartyPort m) (jucBackPort m)
+      (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z := by
+  obtain ⟨c, k, hsends⟩ := hsends
+  obtain ⟨B, hB, hZ⟩ := hCost
+  have hAbsEq : absorbAdversary C (compSim (jucSigSim m) A) Z =
+      absorbAdversary C (jucSigSim m) (absorbAdversary C A Z) := funext fun κ => funext fun z => by
+    dsimp only [absorbAdversary, compSim, liftAdversary]
+    rw [Machine.liftRight_comp, Machine.link_comp]
+  change Computational.ReplyCap _ _ _ _ _ (absorbAdversary C (compSim (jucSigSim m) A) Z)
+  rw [hAbsEq]
+  refine protocolCap_multiSig_jucSigSim_of_cost m C (absorbAdversary C A Z)
+    ⟨fun p => B p * max 1 (c * (p.1 + B p + 1) ^ k), by realize_ppt, fun κ z =>
+      isCostBounded_absorbAdversary_of_inv (jucPartyPort m) (jucRealNetPort m) control A C Z
+        κ z (B (κ, z)) (c * (κ + B (κ, z) + 1) ^ k) (fun _ => True)
+        (fun _ _ => trivial)
+        (fun q s _ hq => ⟨(hsends κ C q s).mono
+          (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) k)), fun _ _ => trivial⟩)
+        (hZ κ z)⟩
+
+/-- Library construction (not the cited theorem, which is stated in another model):
+`Profile.execCut`-hardened witness for `dummyAdversary` against `jucSigProtocol m` with simulator
+`jucSigSim m`, carrying full ideal-side `Computational.ExecCap` into `jucSigExecCutTarget` (#10521,
+#8377, #5293). -/
+theorem jucSig_execCut_dummy_witness (m : ℕ) [NeZero m] :
+    Computational.Witness (jucPartyPort m) (jucRealNetPort m)
+      (jucSigExecCutSource m (jucRealNetPort m)) (jucSigExecCutTarget m (jucRealNetPort m))
+      (jucSigProtocol m) (fsig.multiSession (Fin m)).toProtocol
+      (dummyAdversary 2 _ _) (jucSigSim m) where
+  eligible := ⟨isPPT_jucSigSim m, trivial⟩
+  carry C Z hZ :=
+    ⟨hZ.1, adversaryCap_jucSigSim_of_cost m C Z hZ.2,
+      protocolCap_multiSig_jucSigSim_of_cost m C Z hZ.2⟩
+  close C Z _ := Computational.Close.of_eval_eq fun κ z => eval_exec_jucSig_eq m C Z κ z
+
+/-- Library construction (not the cited theorem, which is stated in another model):
+`Profile.execCut`-hardened witness for any `jucSigExecCutSource`-eligible adversary `A` with
+composed simulator `compSim (jucSigSim m) A`, carrying both ideal-side `AdversaryCap` and
+ideal-side `ProtocolCap` into `jucSigExecCutTarget` (#10521, #8377, #5293). -/
+theorem jucSig_execCut_admissible_witness (m : ℕ) [NeZero m] {Q R : Type}
+    (control : WordPort Q R)
+    (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R)
+    (hA : (jucSigExecCutSource m control).Eligible control A) :
+    Computational.Witness (jucPartyPort m) control
+      (jucSigExecCutSource m control) (jucSigExecCutTarget m control)
+      (jucSigProtocol m) (fsig.multiSession (Fin m)).toProtocol A
+      (compSim (jucSigSim m) A) where
+  eligible := ⟨isPPT_compSim_jucSigSim m hA.2, trivial⟩
+  carry C Z hZ :=
+    ⟨hZ.1, adversaryCap_compSim_jucSigSim_of_cost m control A hA.2 C Z hZ.2,
+      protocolCap_multiSig_compSim_jucSigSim_of_cost m control A hA.2.sends C Z hZ.2⟩
+  close C Z _ := jucSig_close m A C Z
+
+/-- Library construction (not the cited theorem, which is stated in another model):
+`Profile.execCut`-hardened computational UC emulation of `(fsig.multiSession (Fin m)).toProtocol`
+by `jucSigProtocol m` from `jucSigExecCutSource m control` to `jucSigExecCutTarget m control`
+(#10521, #8377, #5293). Unlike `jucSig_emulatesOn_admissible`, the target profile enforces full
+ideal-side `Computational.ExecCap` (excluding self-echoing simulators against
+`fsig.multiSession (Fin m)`) and supplies `Witness.isPPT_ideal_exec` (see
+`isPPT_ideal_exec_jucSig_execCut`). -/
+theorem jucSig_emulatesOn_execCut_admissible (m : ℕ) [NeZero m] {Q R : Type}
+    (control : WordPort Q R) :
+    Computational.EmulatesOn (jucPartyPort m) control
+      (jucSigExecCutSource m control) (jucSigExecCutTarget m control)
+      (jucSigProtocol m) (fsig.multiSession (Fin m)).toProtocol :=
+  fun A hA => ⟨_, jucSig_execCut_admissible_witness m control A hA⟩
+
+/-- Under `jucSigExecCutSource`, the output law (`ProbComp.eval`) of the untruncated ideal
+execution of `(fsig.multiSession (Fin m)).toProtocol` with `compSim (jucSigSim m) A` is realized
+by one uniform closed strict-PPT machine in `(1^κ, z)` via `Witness.isPPT_ideal_exec` and
+`fsig_multiSession_isPPT` (#10521, #8377, #5293). -/
+theorem isPPT_ideal_exec_jucSig_execCut (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R)
+    {A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R}
+    (hA : (jucSigExecCutSource m control).Eligible control A)
+    (C : Finset (Fin 2))
+    {Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput Q R}
+    (hZ : (jucSigExecCutSource m control).Tests (jucPartyPort m) control A C Z) :
+    IsPPT encBool (fun κ z => exec (fsig.multiSession (Fin m)).toProtocol
+      (compSim (jucSigSim m) A) C Z κ z) :=
+  (jucSig_execCut_admissible_witness m control A hA).isPPT_ideal_exec rfl
+    (fun h => (Computational.Profile.tests_execCut_iff (jucPartyPort m) (jucBackPort m) control
+      (fsig.multiSession (Fin m)).toProtocol _ C Z).mp h |>.2)
+    (WordPort.computable_partyIndex (jucIOPort m))
+    (fsig_multiSession_isPPT m).toProtocol hZ
+
+/-- Under `jucSigExecCutSource`, the output law (`ProbComp.eval`) of the untruncated real
+execution of `jucSigProtocol m` with `A` is realized by one uniform closed strict-PPT machine in
+`(1^κ, z)` (#10521, #8377, #5293). -/
+theorem isPPT_real_exec_jucSig_execCut (m : ℕ) [NeZero m] {Q R : Type} (control : WordPort Q R)
+    {A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput
+      (JucNetQ m ⊕ RoutedNetQ 2 SigInput SigBackQ) (Unit ⊕ RoutedNetR SigOutput SigBackR) Q R}
+    (hA : (jucSigExecCutSource m control).Eligible control A)
+    (C : Finset (Fin 2))
+    {Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput Q R}
+    (hZ : (jucSigExecCutSource m control).Tests (jucPartyPort m) control A C Z) :
+    IsPPT encBool (fun κ z => exec (jucSigProtocol m) A C Z κ z) :=
+  (isPPT_ideal_exec_jucSig_execCut m control hA C hZ).congr fun κ z =>
+    (eval_exec_jucSig_compSim_eq m A C Z κ z).symm
 
 end Cslib.Crypto.Protocols.UC

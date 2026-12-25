@@ -57,6 +57,9 @@ This module has no definitions of its own. The protocol `jucSigProtocol` and the
   simulator give the same output law.
 * `Cslib.Crypto.Protocols.UC.jucSigProtocol_realizes`: the protocol realizes
   `fsig.multiSession (Fin m)`.
+* `Cslib.Crypto.Protocols.UC.eval_exec_jucSig_compSim_eq`: for every adversary `A`, the execution
+  of the protocol with `A` and the execution of the multi-session functionality with
+  `compSim (jucSigSim m) A` give the same output law at every security parameter and input.
 * `Cslib.Crypto.Protocols.UC.jucSig_close`: for every adversary `A`, the execution of the protocol
   with `A` and the execution of the multi-session functionality with `compSim (jucSigSim m) A` are
   close as runs.
@@ -214,6 +217,21 @@ theorem jucSigProtocol_realizes (m : ℕ) :
         (eval_exec_jucSig_eq m C Z κ z)).trans (Game.advantage_self _))⟩
   exact h.emulatesWithin.emulates fun _ _ => negligible_zero
 
+/-- **Pointwise output-law equality for every adversary.** For every adversary `A`, every set of
+corrupted parties, every environment, every security parameter, and every input, the execution of
+`jucSigProtocol m` with `A` and the execution of `fsig.multiSession (Fin m)` with the simulator
+`compSim (jucSigSim m) A` have the same output law. No polynomial bound is assumed. Library
+construction, in the model of `eval_exec_jucSig_eq` (#8377). -/
+theorem eval_exec_jucSig_compSim_eq (m : ℕ) {Q R : Type}
+    (A : ExecAdversary 2 (SubSessionInput (Fin m) SigInput) SigOutput _ _ Q R)
+    (C : Finset (Fin 2)) (Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput Q R)
+    (κ : ℕ) (z : List Bool) :
+    (exec (jucSigProtocol m) A C Z κ z).eval =
+      (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z κ z).eval :=
+  (congrArg ProbComp.eval (exec_eq_exec_dummy _ A C Z κ z)).trans
+    ((eval_exec_jucSig_eq m C (absorbAdversary C A Z) κ z).trans
+      (congrArg ProbComp.eval (exec_compSim _ (jucSigSim m) A C Z κ z)).symm)
+
 /-- **Closeness for every adversary.** For every adversary `A`, every set of corrupted parties
 and every environment, the execution of `jucSigProtocol m` with `A` and the execution of
 `fsig.multiSession (Fin m)` with the simulator `compSim (jucSigSim m) A` are close as runs: their
@@ -224,10 +242,7 @@ theorem jucSig_close (m : ℕ) {Q R : Type}
     (C : Finset (Fin 2)) (Z : Environment 2 (SubSessionInput (Fin m) SigInput) SigOutput Q R) :
     Computational.Close (exec (jucSigProtocol m) A C Z)
       (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigSim m) A) C Z) :=
-  Computational.Close.of_eval_eq fun κ z =>
-    (congrArg ProbComp.eval (exec_eq_exec_dummy _ A C Z κ z)).trans
-      ((eval_exec_jucSig_eq m C (absorbAdversary C A Z) κ z).trans
-        (congrArg ProbComp.eval (exec_compSim _ (jucSigSim m) A C Z κ z)).symm)
+  Computational.Close.of_eval_eq (eval_exec_jucSig_compSim_eq m A C Z)
 
 /-- **Sessions that sign with `fsig` can share one copy.** Let `ρ` be a protocol whose `m`
 sessions each call a copy of `fsig`, with a polynomial bound on its calls. The joint-state

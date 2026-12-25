@@ -687,30 +687,45 @@ register_result "uc-joint-state-signatures-computational-emulation" where
     isPPT_compSim_jucSigSim,
     jucSig_dummy_witness,
     jucSig_admissible_witness,
-    jucSig_emulatesOn_admissible
+    jucSig_emulatesOn_admissible,
+    fsig_multiSession_isPPT,
+    jucSig_execCut_dummy_witness,
+    jucSig_execCut_admissible_witness,
+    jucSig_emulatesOn_execCut_admissible,
+    isPPT_ideal_exec_jucSig_execCut,
+    isPPT_real_exec_jucSig_execCut
   ]
   scope := "Library-original construction in this library's static-corruption, pull-based, \
-    untagged-output, uniform strict-PPT word-port UC model (#8377, #5293; motivated by \
-    Canetti–Rabin 2003 and Canetti 2020, not the cited ITM UC theorem). For a fixed session count \
+    untagged-output, uniform strict-PPT word-port UC model (#8377, #5293, #10521; motivated by \
+    Canetti-Rabin 2003 and Canetti 2020, not the cited ITM UC theorem). For a fixed session count \
     `m ≥ 1` (`[NeZero m]`), certifies strict polynomial-time composition of `jucSigSim m` with \
     adversaries satisfying `JucSigAdversaryAdmissible` and proves zero-assumption, identical-\
     distribution `Computational.EmulatesOn` emulation of `fsig.multiSession (Fin m)` by \
-    `jucSigProtocol m` for every strict-PPT environment. `JucSigAdversaryAdmissible` (satisfied by \
-    `dummyAdversary`) restricts adversaries to those admitting a strict-PPT certificate whose \
-    state-growth bound does not depend on the reply bound and whose per-activation sent network \
-    request length is polynomially bounded in `(κ, req)` (excluding unbounded state-doubling \
-    adversaries against uncut simulator replies; removing this admissibility restriction is \
-    tracked in #5293)."
-  review := .agentReviewed
-  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
-    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
-    reviews, not human review; audit record on \
-    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
-    (original := true; no external source locators claimed) joint-state multi-session signature \
-    emulation theorems (isPPT_compSim_jucSigSim, jucSig_dummy_witness, \
-    jucSig_admissible_witness, jucSig_emulatesOn_admissible) in \
-    CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize. Title and scope \
-    explicitly state fixed session count m ≥ 1 and JucSigAdversaryAdmissible."
+    `jucSigProtocol m`. `JucSigAdversaryAdmissible` (satisfied by `dummyAdversary`) restricts \
+    adversaries to those admitting a strict-PPT certificate whose state-growth bound does not \
+    depend on the reply bound and whose per-activation sent network request length is polynomially \
+    bounded in `(κ, req)` (excluding unbounded state-doubling adversaries against uncut simulator \
+    replies; removing this admissibility restriction is tracked in #5293). Because the uncapped \
+    target profile `jucSigTarget := Computational.Profile.all (jucIdealNetPort m)` enforces no \
+    `Computational.ExecCap` on untruncated `exec` against echoing `fsig.multiSession (Fin m)`, \
+    `jucSig_dummy_witness`, `jucSig_admissible_witness`, and `jucSig_emulatesOn_admissible` do \
+    not exclude `#10521` self-echoing simulators and do not supply `Witness.isPPT_ideal_exec` or \
+    `Computational.BoundedEmulation` (matching \
+    `CslibFrontier/Crypto/Protocols/UC/Constructions/JointStateSignature/Composed/Realize.lean`). \
+    To harden the ideal target side, `fsig_multiSession_isPPT` certifies uniform strict PPT for \
+    `fsig.multiSession (Fin m)`, and `jucSig_execCut_dummy_witness`, \
+    `jucSig_execCut_admissible_witness`, and `jucSig_emulatesOn_execCut_admissible` target \
+    `jucSigExecCutTarget := Computational.Profile.execCut (jucPartyPort m) (jucBackPort m) \
+    control (fsig.multiSession (Fin m)).toProtocol` from the simulator-independent source profile \
+    `jucSigExecCutSource` (requiring `JucSigAdversaryAdmissible` and a polynomial-time bound on \
+    the environment's total `WordInterface.requestCost`), supplying \
+    uniform strict-PPT untruncated ideal and real execution laws `isPPT_ideal_exec_jucSig_execCut` \
+    (via `Witness.isPPT_ideal_exec`) and `isPPT_real_exec_jucSig_execCut` (witnessed with positive \
+    multi-session and `C = {0, 1}` self-echoing negative tests in \
+    `CslibFrontierTests/Crypto/UCJointStateComposed.lean`). Full `Computational.BoundedEmulation` \
+    without `JucSigAdversaryAdmissible` or the environment request-cost bound remains open under \
+    #5293 and #10521."
+  review := .recorded
 
 register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
   title := "Exact 0-error static-corruption call-bounded UC realization of broadcast by \
