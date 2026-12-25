@@ -248,9 +248,9 @@ private def dummyDEO :
       (ZMod 23 × ZMod 23 × Bool × Bool × (ZMod 23 × ZMod 23)) :=
   pure (1, 2, false, true, (0, 0))
 
-private def dummyNR (_ : ZMod 23) (_ : ZMod 23 × ZMod 23) :
-    ProbOracleComp (fun _ : ZMod 23 × ZMod 23 × Bool => ZMod 23)
-      (ZMod 23 × (ZMod 23 × ZMod 23)) :=
+private def dummyNR (_ : ZMod 23) (_ : ZMod 23 × ZMod 23) (_ : Unit) :
+    ProbOracleComp (ROMSignature.ForgerSpec Bool (ZMod 23 × ZMod 23 × Bool) (ZMod 23 × ZMod 23)
+      (ZMod 23)) (ZMod 23 × (ZMod 23 × ZMod 23)) :=
   pure (1, (0, 0))
 
 example :
@@ -261,15 +261,88 @@ example :
       (Game.succProbability (eddsaDEOGame (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
         dummyDEO) : ℝ) ≤ (Nat.choose 2 2 : ℝ) / Fintype.card (ZMod 23) ∧
       (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
-        (PMF.uniformOfFintype Bool) dummyNR) : ℝ) ≤
-        2 * (0 : ℝ) * ((2 : ℝ≥0)⁻¹ : ℝ) + 1 / Fintype.card (ZMod 23) := by
+        (fun _ => (PMF.uniformOfFintype Bool).map fun m => (m, ())) dummyNR) : ℝ) ≤
+        2 * (0 : ℝ) * ((2 : ℝ≥0)⁻¹ : ℝ) + ((0 + 0 * 0 + Nat.choose 0 2 : ℕ) : ℝ) / 23 +
+          1 / Fintype.card (ZMod 23) := by
   refine ⟨eddsa_mbs_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
     eddsa_ceo_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
     eddsa_deo_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0), ?_⟩
   simpa [dummyNR] using eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
-    (PMF.uniformOfFintype Bool) (δ := (2 : ℝ≥0)⁻¹) (fun m => by
-      simp [PMF.uniformOfFintype_apply, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat])
-    (A := dummyNR) (fun _ _ => OracleComp.IsCostBounded.pure (1, (0, 0)) 0)
+    (fun _ => (PMF.uniformOfFintype Bool).map fun m => (m, ())) (δ := (2 : ℝ≥0)⁻¹)
+    (fun _ _ m => by
+      have hmap : ((PMF.uniformOfFintype Bool).map fun b => (b, ())).map Prod.snd () = 1 := by
+        rw [PMF.map_comp]
+        simp only [Function.comp_def, PMF.map_apply, PMF.uniformOfFintype_apply, ↓reduceIte,
+          Fintype.card_bool, Nat.cast_ofNat, tsum_fintype, Finset.sum_const, Finset.card_univ,
+          nsmul_eq_mul]
+        exact ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+      have hpt : ((PMF.uniformOfFintype Bool).map fun b => (b, ())) (m, ()) = (2 : ℝ≥0∞)⁻¹ := by
+        rw [PMF.map_apply, tsum_eq_single m fun b hb => by simp [hb.symm]]
+        simp [PMF.uniformOfFintype_apply]
+      simp [hmap, hpt, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat])
+    (A := dummyNR)
+    (fun _ _ _ => OracleComp.IsCostBounded.pure (1, (0, 0)) 0)
+    (fun _ _ _ => OracleComp.IsCostBounded.pure (1, (0, 0)) 0)
+
+-- Non-trivial `< 1` CMA NR instantiation on `ZMod 23`: `pk₁`-dependent sampler `D pk₁` drawing
+-- `(u + pk₁, decide (pk₁ = 1))` with conditional min-entropy `δ = 1 / 23`, and an adaptive
+-- adversary making `Qs = 1` signing query and `Qro = 1` random-oracle query, yielding bound
+-- `5 / 23 < 1`.
+private def cmaNRAdversary (pk₁ : ZMod 23) (σ₁ : ZMod 23 × ZMod 23) (aux : Bool) :
+    ProbOracleComp (ROMSignature.ForgerSpec (ZMod 23) (ZMod 23 × ZMod 23 × ZMod 23)
+      (ZMod 23 × ZMod 23) (ZMod 23)) (ZMod 23 × (ZMod 23 × ZMod 23)) := do
+  let m' : ZMod 23 := if aux then 1 else 2
+  let _ ← ProbOracleComp.query (Sum.inl m')
+  let _ ← ProbOracleComp.query (Sum.inr (σ₁.1, pk₁, m'))
+  return (pk₁ + 1, σ₁)
+
+example :
+    let D : ZMod 23 → PMF (ZMod 23 × Bool) :=
+      fun pk₁ => (PMF.uniformOfFintype (ZMod 23)).map fun u => (u + pk₁, decide (pk₁ = 1))
+    (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
+        D cmaNRAdversary) : ℝ) ≤ 5 / 23 ∧
+      (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (0 : ZMod 23)
+        D cmaNRAdversary) : ℝ) ≤ 5 / 23 ∧
+      (5 / 23 : ℝ) < 1 := by
+  intro D
+  have hD : ∀ (pk₁ : ZMod 23) (aux : Bool) (m : ZMod 23),
+      ((D pk₁) (m, aux)).toNNReal ≤
+        ((23 : ℝ≥0)⁻¹) * (((D pk₁).map Prod.snd) aux).toNNReal := by
+    intro pk₁ aux m
+    by_cases haux : aux = decide (pk₁ = 1)
+    · subst haux
+      have hmap : ((D pk₁).map Prod.snd) (decide (pk₁ = 1)) = 1 := by
+        simp only [D, PMF.map_comp, Function.comp_def, PMF.map_apply, PMF.uniformOfFintype_apply,
+          ↓reduceIte, ZMod.card, Nat.cast_ofNat, tsum_fintype, Finset.sum_const, Finset.card_univ,
+          nsmul_eq_mul]
+        exact ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+      have hpt : (D pk₁) (m, decide (pk₁ = 1)) = (23 : ℝ≥0∞)⁻¹ := by
+        rw [show D pk₁ = (PMF.uniformOfFintype (ZMod 23)).map fun u => (u + pk₁, decide (pk₁ = 1))
+          from rfl, PMF.map_apply,
+          tsum_eq_single (m - pk₁) fun u hu => by
+            simp only [Prod.mk.injEq, and_true, ite_eq_right_iff]
+            intro heq; exact absurd (eq_sub_of_add_eq heq.symm) hu]
+        simp [PMF.uniformOfFintype_apply]
+      simp [hmap, hpt, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    · have hzero : (D pk₁) (m, aux) = 0 := by
+        simp [D, PMF.map_apply, haux]
+      simp [hzero]
+  have hQs : ∀ pk₁ σ₁ aux,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.signingCost)
+        (cmaNRAdversary pk₁ σ₁ aux) 1 := fun pk₁ σ₁ aux =>
+    (ProbOracleComp.isCostBounded_query ROMSignature.signingCost (Sum.inl _)).bind fun _ =>
+      (ProbOracleComp.isCostBounded_query ROMSignature.signingCost (Sum.inr _)).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
+  have hQro : ∀ pk₁ σ₁ aux,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) ROMSignature.hashCost)
+        (cmaNRAdversary pk₁ σ₁ aux) 1 := fun pk₁ σ₁ aux =>
+    (ProbOracleComp.isCostBounded_query ROMSignature.hashCost (Sum.inl _)).bind fun _ =>
+      (ProbOracleComp.isCostBounded_query ROMSignature.hashCost (Sum.inr _)).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
+  have hle₁ := eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23) D hD hQs hQro
+  have hle₀ := eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (0 : ZMod 23) D hD hQs hQro
+  exact ⟨hle₁.trans_eq (by norm_num [ZMod.card]), hle₀.trans_eq (by norm_num [ZMod.card]),
+    by norm_num⟩
 
 -- Unconditional parameter-hypothesis non-vacuity for `eufCma_eddsaNativeROMScheme` and
 -- `sufCma_eddsaStrictNativeROMScheme` via Bertrand primes over `primeFields`, plus concrete
