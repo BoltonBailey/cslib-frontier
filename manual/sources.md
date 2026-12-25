@@ -2644,7 +2644,7 @@ Its proof reaches total sparsity `σ^(log_{3/2} 2) - σ` and degree `3 d / 2`.
 [Decomposition.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Decomposition.lean) proves the lemma as `exists_isDecomp` (on tables) and `exists_dual_decomposition` (an identity in `MvPolynomial (Literal V) R`), with total sparsity `σ ^ 2 - σ`, degree at most `3 / 2` times that of `P`, and the coefficient bound in every additive seminorm (the multipliers do not depend on the seminorm).
 The exponent 2 is weaker than the exponent of the proof but is polynomial, as the statement says.
 The remark that the proof is algorithmic is not formalized.
-The lemma is not registered in the result registry yet: registration waits for an independent check of the cited passage.
+The entry `hitting-dual-decomposition` of the result registry records Lemma 3.1; its `reviewNote` records the independent check of the cited passage (an agent check, not human review).
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
