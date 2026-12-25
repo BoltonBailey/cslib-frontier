@@ -52,8 +52,8 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.fHComMulWord`: word-state ideal functionality counterpart of
-  `fHComMul`.
+* `Cslib.Crypto.Protocols.UC.fHComMulWord`, `HComMulWordState.canComputeMul`: word-state ideal
+  functionality counterpart of `fHComMul` and its `computeMul` eligibility guard.
 
 ## Main results
 
@@ -74,7 +74,12 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
    `hcomMulPartyPort` and `hcomMulBackPort`.
 
 These results hold in this library's static-corruption, two-party, pull-based word-port UC model;
-no equivalence with interactive Turing machine UC [Canetti2020] is claimed.
+no equivalence with interactive Turing machine UC [Canetti2020] is claimed. Matching `fHComMul`,
+`computeMul` fires only when both parties are corrupted (`C = Finset.univ`) or some honest party has
+not aborted `mId`, `commitMulOut mId i` requires `!isAbort i mId` (leaving `idU` or `idV` occupied
+if run before a later abort), and `abortMul mId i` requires `(reqLookup i mId).isSome` and
+`!isDeliv i mId` while remaining available at `C = ∅` and selectively per party under the library's
+pull-model network-drop convention.
 
 ## References
 
@@ -300,11 +305,17 @@ private def HComMulWordState.pickMulShares (s : HComMulWordState) (coin a b cs :
   else if s.corrupt0 then (cs, cs ^^ (a && b))
   else (cs ^^ (a && b), cs)
 
+/-- Whether multiplication session `mId` may compute shares in word state `s`: either both
+parties are corrupted, or some honest party has not aborted `mId`. -/
+@[expose] def HComMulWordState.canComputeMul (s : HComMulWordState) (mId : ℕ) : Bool :=
+  (s.corrupt0 && s.corrupt1) ||
+    (!s.corrupt0 && !s.flags.abort0.contains mId) ||
+    (!s.corrupt1 && !s.flags.abort1.contains mId)
+
 /-- Word-state `computeMul` transition with explicit coin `coin`. -/
 def HComMulWordState.stepComputeMul (s : HComMulWordState) (coin : Bool) (mId : ℕ)
     (cs : Bool) : HComMulWordState :=
-  if mId < s.cap && (s.flags.shares.lookup mId).isNone &&
-      !(s.flags.abort0.contains mId && s.flags.abort1.contains mId) then
+  if mId < s.cap && (s.flags.shares.lookup mId).isNone && s.canComputeMul mId then
     match s.req0.lookup mId, s.req1.lookup mId with
     | some sp0, some sp1 =>
       if sp0 == sp1 then
@@ -349,7 +360,7 @@ def HComMulWordState.stepDeliverMul (s : HComMulWordState) (mId : ℕ) (i : Fin 
 /-- Word-state `abortMul` transition. -/
 def HComMulWordState.stepAbortMul (s : HComMulWordState) (mId : ℕ) (i : Fin 2) :
     HComMulWordState :=
-  if mId < s.cap && !s.isDeliv i mId then s.addAbort i mId else s
+  if mId < s.cap && (s.reqLookup i mId).isSome && !s.isDeliv i mId then s.addAbort i mId else s
 
 /-- Word-state backdoor transition with explicit `computeMul` coin `coin`. -/
 @[expose] def HComMulWordState.stepBackdoorWith (s : HComMulWordState) (coin : Bool)
@@ -611,6 +622,22 @@ private theorem eval_stepBackdoor_eq (q : HComMulBackdoor) (s : HComMulWordState
     simp [HComMulWordState.stepBackdoor, HComMulWordState.stepBackdoorWith, ProbComp.eval_pure,
       PMF.bind_const]
 
+/-- `toHComMulState` maps `HComMulWordState.canComputeMul` to `HComMulState.canComputeMul`. -/
+theorem HComMulWordState.toHComMulState_canComputeMul (s : HComMulWordState) (mId : ℕ) :
+    s.toHComMulState.canComputeMul (s.toHComMulState.mulSlots mId) = s.canComputeMul mId := by
+  have hc0 : decide ((0 : Fin 2) ∈ s.toHComMulState.corrupt) = s.corrupt0 :=
+    Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans (HComMulWordState.mem_corruptSet_zero s))
+  have hc1 : decide ((1 : Fin 2) ∈ s.toHComMulState.corrupt) = s.corrupt1 :=
+    Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans (HComMulWordState.mem_corruptSet_one s))
+  have hnc0 : decide ((0 : Fin 2) ∉ s.toHComMulState.corrupt) = !s.corrupt0 := by
+    rw [decide_not, hc0]
+  have hnc1 : decide ((1 : Fin 2) ∉ s.toHComMulState.corrupt) = !s.corrupt1 := by
+    rw [decide_not, hc1]
+  have ha0 : (s.toHComMulState.mulSlots mId).aborted 0 = s.flags.abort0.contains mId := rfl
+  have ha1 : (s.toHComMulState.mulSlots mId).aborted 1 = s.flags.abort1.contains mId := rfl
+  simp only [HComMulState.canComputeMul, HComMulWordState.canComputeMul, hc0, hc1, hnc0, hnc1, ha0,
+    ha1]
+
 private theorem eval_stepComputeMul_toHComMulState (mId : ℕ) (cs : Bool) (s : HComMulWordState) :
     (s.stepBackdoor (.computeMul mId cs)).eval.map
         (Prod.map _root_.id HComMulWordState.toHComMulState) =
@@ -618,22 +645,19 @@ private theorem eval_stepComputeMul_toHComMulState (mId : ℕ) (cs : Bool) (s : 
   rw [eval_stepBackdoor_eq, PMF.map_bind]
   dsimp only [HComMulWordState.stepBackdoorWith, HComMulWordState.stepComputeMul,
     HComMulState.stepBackdoor]
-  rw [HComMulWordState.toHComMulState_cap]
+  rw [HComMulWordState.toHComMulState_cap, HComMulWordState.toHComMulState_canComputeMul]
   have hr0 : (s.toHComMulState.mulSlots mId).req 0 = s.req0.lookup mId := rfl
   have hr1 : (s.toHComMulState.mulSlots mId).req 1 = s.req1.lookup mId := rfl
   have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
-  have ha0 : (s.toHComMulState.mulSlots mId).aborted 0 = s.flags.abort0.contains mId := rfl
-  have ha1 : (s.toHComMulState.mulSlots mId).aborted 1 = s.flags.abort1.contains mId := rfl
   have hb0 : ∀ id, (s.toHComMulState.hcomAnd.hcom.bank 0).bits id =
       s.hcomAnd.hcom.bank0.bits.lookup id := HComMulWordState.toHComMulState_bank_bits s 0
   have hb1 : ∀ id, (s.toHComMulState.hcomAnd.hcom.bank 1).bits id =
       s.hcomAnd.hcom.bank1.bits.lookup id := HComMulWordState.toHComMulState_bank_bits s 1
-  simp only [hr0, hr1, hsh, ha0, ha1, hb0, hb1, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+  simp only [hr0, hr1, hsh, hb0, hb1, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
     and_assoc]
   by_cases hcap : mId < s.cap
   · simp only [hcap, true_and, ↓reduceIte]
-    by_cases hcond : (s.flags.shares.lookup mId).isNone = true ∧
-        (!(s.flags.abort0.contains mId && s.flags.abort1.contains mId)) = true
+    by_cases hcond : (s.flags.shares.lookup mId).isNone = true ∧ s.canComputeMul mId = true
     · simp only [hcond.1, hcond.2, and_self, ↓reduceIte]
       cases s.req0.lookup mId <;> cases s.req1.lookup mId <;>
         try solve | simp [ProbComp.eval_pure, PMF.pure_map, PMF.bind_const]
@@ -776,15 +800,20 @@ theorem HComMulWordState.eval_stepBackdoor_toHComMulState (q : HComMulBackdoor)
     rw [← stepDeliverMul_toHComMulState mId i s, ProbComp.eval_pure]
   | abortMul mId i =>
     simp only [HComMulWordState.stepBackdoor, HComMulWordState.stepBackdoorWith,
-      HComMulWordState.stepAbortMul, HComMulState.stepBackdoor, HComMulWordState.toHComMulState_cap,
-      ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+      HComMulWordState.stepAbortMul, HComMulState.stepBackdoor, HComMulState.abortMulSlot,
+      HComMulWordState.toHComMulState_cap, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+    have hreq : (s.toHComMulState.mulSlots mId).req i = s.reqLookup i mId := mkMulReq_apply _ _ i
     have hd : (s.toHComMulState.mulSlots mId).delivered i = s.isDeliv i mId := rfl
-    rw [hd]
-    by_cases hcap : mId < s.cap <;> by_cases hnd : (!s.isDeliv i mId) = true
-    · simp only [hcap, hnd, decide_true, Bool.and_self, ↓reduceIte, ProbComp.eval_pure,
-        toHComMulState_addAbort]
+    rw [hreq, hd]
+    by_cases hcap : mId < s.cap <;>
+      by_cases hok : ((s.reqLookup i mId).isSome && !s.isDeliv i mId) = true
+    · have hg :
+          (decide (mId < s.cap) && (s.reqLookup i mId).isSome && !s.isDeliv i mId) = true := by
+        rw [Bool.and_assoc, hok, decide_eq_true hcap, Bool.and_self]
+      rw [ite_eq_left hg, ite_eq_left hcap, ite_eq_left hok]
+      simp only [ProbComp.eval_pure, toHComMulState_addAbort]
       rfl
-    all_goals simp [hcap, hnd, ProbComp.eval_pure]
+    all_goals simp [hcap, hok, ProbComp.eval_pure]
 
 /-! ### Preservation of `WF` -/
 
@@ -1177,7 +1206,8 @@ private theorem computable_hcomMulWord_stepComputeMul :
         p.1.1.stepComputeMul p.1.2 p.2.1 p.2.2)
       (encProd (encProd encHComMulWordState encBool) (encProd encNat encBool))
       encHComMulWordState := by
-  realize_ppt [HComMulWordState.stepComputeMul, HComMulWordState.pickMulShares]
+  realize_ppt [HComMulWordState.stepComputeMul, HComMulWordState.canComputeMul,
+    HComMulWordState.pickMulShares]
 
 @[local fun_prop]
 private theorem computable_hcomMulWord_stepCommitMulOut :
@@ -1899,9 +1929,13 @@ private example :
     let s6 := (s5.stepBackdoorWith false (.commitMulOut 0 0)).2
     let s7 := (s6.stepBackdoorWith false (.commitMulOut 0 1)).2
     let s8 := (s7.stepBackdoorWith false (.deliverMul 0 1)).2
+    let s9 := (((HComMulWordState.init 4 {0}).setBankBit 0 0 true).stepInput 1 (.reqMul 0 sp)).2
+    let s10 := ((s9.stepAbortMul 0 1).setBankBit 1 1 true |>.stepInput 0 (.reqMul 0 sp)).2
     (s8.stepInput 1 (.queryMul 0)).1 = some (.mulShare 0 false) ∧
-      s8.outRes0 = [] ∧ s8.outRes1 = [] := by
-  decide
+      s8.outRes0 = [] ∧ s8.outRes1 = [] ∧
+      s0.stepAbortMul 0 0 = s0 ∧
+      (s10.stepComputeMul false 0 false).flags.shares = [] :=
+  ⟨by decide, by decide, by decide, rfl, by decide⟩
 
 end Cslib.Crypto.Protocols.UC
 

@@ -909,7 +909,7 @@ theorem c0_step_commitOT1 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h
         · refine (closeEval_sim_outer cap κ C (.commitOT1 mId j) sS sF rfl).trans ?_
           simp only [hComMulSimNetP1, h1, hg, hreqS, hch, c0_ot_query_fst, OTState.receiverOutput,
             hab, ↓reduceIte]
-          exact simEval_abortMul_markAbort (hm.trans_eq (hInv.hcom.capF 0).symm)
+          exact simEval_abortMul_markAbort (hm.trans_eq (hInv.hcom.capF 0).symm) (hreqF ▸ rfl)
             (hs.deliv_false_of_recv_none hj hrvN) _
         · rw [closeEval_real_outer]
           simp only [hComMulNetHandle, hComMulNetP1, mkRealState, h0, h1, ↓reduceIte, mkP1,

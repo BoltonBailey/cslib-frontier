@@ -122,7 +122,7 @@ private abbrev encAndSum : (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)))
     ComputableInPolyTime (fun p : HComMulWordState × ℕ × Bool =>
         agmwSimComputeMulWord p.1 p.2.1 p.2.2)
       (encProd encHComMulWordState (encProd encNat encBool)) encHComMulWordState := by
-  realize_ppt [agmwSimComputeMulWord]
+  realize_ppt [agmwSimComputeMulWord, HComMulWordState.canComputeMul]
 
 private def cmArgs (q : HComMulBackdoor) : Option (ℕ × Bool) :=
   match q with

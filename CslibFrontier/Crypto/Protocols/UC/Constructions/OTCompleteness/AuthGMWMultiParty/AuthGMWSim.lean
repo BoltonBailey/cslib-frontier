@@ -430,7 +430,7 @@ role `1`'s share `v` directly on both-honest `computeMul` (storing `(v ^^ (a && 
   | .computeMul mId corruptShare =>
     if mId < s.cap then
       let slot := s.mulSlots mId
-      if slot.shares.isNone && !(slot.aborted 0 && slot.aborted 1) then
+      if slot.shares.isNone && s.canComputeMul slot then
         match slot.req 0, slot.req 1 with
         | some sp0, some sp1 =>
           if sp0 = sp1 then

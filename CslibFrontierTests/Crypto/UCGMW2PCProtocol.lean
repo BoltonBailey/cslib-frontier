@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCompleteness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.HComMulSound
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Realize
@@ -1153,18 +1154,21 @@ private example :
     ite_eq_right hh, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
   simp [AuthGMWState.onInput]
 
-/-! ### Concrete non-vacuity and boundary checks for `HComMulRealize` -/
+/-! ### Concrete non-vacuity and boundary checks for `HComMulRealize` and `HComMulCompleteness` -/
 
--- External `module` usability client and boundary witness for `HComMulRealize`:
+-- External `module` usability client and boundary witness for `HComMulRealize` and
+-- `HComMulCompleteness`:
 -- 1. `advantage_hComMul_dummy_le` yields exact `0` advantage at boundary `cap = 0` across all
 --    four static corruption sets `∅`, `{0}`, `{1}`, `{0, 1}`, and a strictly sub-`1` concrete
 --    bound `(5 / 16 < 1)` at `cap = 1`, `κ = 3`.
--- 2. `realizesWithin_hComMul`, `realizes_hComMul`, `realizes_hComMul_of_fot`, and
---    `hComMulProtocolOfFot_polyBounded` instantiate at `cap κ = κ + 4`.
+-- 2. `realizesWithin_hComMul`, `realizes_hComMul`, `realizes_hComMul_of_fot`,
+--    `hComMulProtocolOfFot_polyBounded`, and honest-run completeness `eval_exec_hComMulHonestEnv`
+--    instantiate at `cap κ = κ + 4`.
 -- 3. `MulSpec.inBounds` accepts distinct in-range slots `⟨0, 1, 2, 3⟩` at `cap = 4` while
 --    rejecting aliased output slots (`idU = idA`, `idV = idB`) and out-of-range slots (`4`),
---    which `HComMulState.stepInput` ignores as no-ops; `stepBackdoor (.abortMul 0 0)` causes
---    `queryMul 0` to report `some .aborted`.
+--    which `HComMulState.stepInput` ignores as no-ops; pre-`reqMul` `stepBackdoor (.abortMul 0 0)`
+--    is rejected as a no-op, whereas post-`reqMul` `abortMul 0 0` marks party `0` aborted and
+--    blocks `computeMul 0 false` when sole honest party `0` has aborted (`C = {1}`).
 private example
     (Z : Environment 2 HComMulInput HComMulOutput
       (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
@@ -1180,27 +1184,32 @@ private example
     Realizes (hComMulProtocol fun κ => κ + 4) (fHComMul fun κ => κ + 4) ∧
     Realizes (hComMulProtocolOfFot fun κ => κ + 4) (fHComMul fun κ => κ + 4) ∧
     (∃ p, (hComMulProtocolOfFot fun κ => κ + 4).PolyBounded p) ∧
+    (∀ a b : Bool,
+      (exec (hComMulProtocol fun κ => κ + 4) (dummyAdversary 2 _ _) ∅
+        (hComMulHonestEnv (fun κ => κ + 4) a b) 0 []).eval = PMF.pure true) ∧
     (MulSpec.inBounds 4 ⟨0, 1, 2, 3⟩ = true ∧
       MulSpec.inBounds 4 ⟨0, 1, 0, 3⟩ = false ∧
       MulSpec.inBounds 4 ⟨0, 1, 2, 1⟩ = false ∧
       MulSpec.inBounds 4 ⟨0, 1, 2, 4⟩ = false) ∧
     (((HComMulState.init 4 ∅).stepInput 0 (.reqMul 0 ⟨0, 1, 0, 3⟩)).2 = HComMulState.init 4 ∅) ∧
-    let sAb := (HComMulState.init 4 ∅).setMul 0
-      { (HComMulState.init 4 ∅).mulSlots 0 with aborted := Function.update (fun _ => false) 0 true }
-    (HComMulState.stepBackdoor (.abortMul 0 0) (HComMulState.init 4 ∅) = pure (.ack, sAb) ∧
-      (sAb.stepInput 0 (.queryMul 0)).1 = some .aborted) := by
+    (HComMulState.stepBackdoor (.abortMul 0 0) (HComMulState.init 4 ∅) =
+      pure (.ack, HComMulState.init 4 ∅)) ∧
+    let sp : MulSpec := ⟨0, 1, 2, 3⟩
+    let sReq := (((((HComMulState.init 4 {1}).stepInput 0 (.commit 0 true)).2.stepInput
+      1 (.commit 1 true)).2.stepInput 0 (.reqMul 0 sp)).2.stepInput 1 (.reqMul 0 sp)).2
+    let sAb := sReq.setMul 0
+      { sReq.mulSlots 0 with aborted := Function.update (sReq.mulSlots 0).aborted 0 true }
+    (sReq.stepBackdoor (.abortMul 0 0) = pure (.ack, sAb) ∧
+      (sAb.stepInput 0 (.queryMul 0)).1 = some .aborted ∧
+      sAb.stepBackdoor (.computeMul 0 false) = pure (.ack, sAb)) := by
   have hpb : PolynomiallyBounded (fun κ => κ + 4) := by fun_prop
   refine ⟨fun C => le_antisymm ?_ zero_le, ?_, realizesWithin_hComMul _, realizes_hComMul hpb,
     realizes_hComMul_of_fot hpb, ⟨_, hComMulProtocolOfFot_polyBounded (pCap := Polynomial.X + 4)
-      fun κ => by simp⟩, by decide, ?_, ?_, ?_⟩
+      fun κ => by simp⟩,
+    fun a b => eval_exec_hComMulHonestEnv (fun κ => κ + 4) 0 (by decide) a b [],
+    by decide, rfl, rfl, ⟨rfl, rfl, rfl⟩⟩
   · simpa using advantage_hComMul_dummy_le (fun _ => 0) C Z 0 []
   · exact lt_of_le_of_lt (advantage_hComMul_dummy_le (fun _ => 1) {0} Z 3 []) (by norm_num)
-  · simp [HComMulState.stepInput, HComMulState.cap, HComMulState.init, HComAndState.init,
-      HCom2State.init, MulSpec.inBounds]
-  · simp [HComMulState.stepBackdoor, HComMulState.cap, HComMulState.init, HComAndState.init,
-      HCom2State.init]
-  · simp [HComMulState.stepInput, HComMulState.setMul, HComMulState.cap, HComMulState.init,
-      HComAndState.init, HCom2State.init]
 
 /-! ### Concrete non-vacuity and boundary checks for `AuthGMWFromHComMul.Realize` -/
 

@@ -1191,13 +1191,14 @@ private theorem BHSessInv.of_slot_ext {c κ m : ℕ} {sS sS' : HComMulSimState} 
 
 private theorem BHInv.of_abort {c κ : ℕ} {C : Finset (Fin 2)} {sS : HComMulSimState}
     {sF : HComMulState} (h : BHInv c κ C sS sF) (mId : ℕ) (i : Fin 2)
+    (hreqI : ((sF.mulSlots mId).req i).isSome = true)
     (ok' c1' c2' : ℕ → ℕ → Option Bool)
     (hok : ∀ m j, ok' m j = some true → sS.hyb.p0.sessOk m j = some true)
     (hc2 : ∀ m j, c2' m j = some true → sS.hyb.p1.check2Ok m j = some true) :
-    BHInv c κ C (bhAbortS sS mId i ok' c1' c2') (sF.abortMulF mId i) := by
-  have ⟨hcor, hhcom, hreq, hsh, hoc, hdel⟩ := abortMulF_fields sF mId i
+    BHInv c κ C (bhAbortS sS mId i ok' c1' c2') (sF.abortMulSlot mId i) := by
+  have ⟨hcor, hhcom, hreq, hsh, hoc, hdel⟩ := abortMulSlot_fields sF mId i
   have heff (ω : BHCoinSpace c κ) :
-      bhEff (bhAbortS sS mId i ok' c1' c2') (sF.abortMulF mId i) ω = bhEff sS sF ω :=
+      bhEff (bhAbortS sS mId i ok' c1' c2') (sF.abortMulSlot mId i) ω = bhEff sS sF ω :=
     bhEff_eq_of_same_fields rfl rfl rfl rfl rfl rfl (by rw [hhcom]) (by rw [hhcom]) hsh ω
   refine ⟨hcor.trans h.corrupt, hhcom ▸ h.hcom, h.ot.of_same rfl rfl rfl rfl rfl, fun m => ?_,
     h.openSound.mono (fun _ => rfl) (fun _ => hhcom ▸ OptExt.refl _)
@@ -1209,15 +1210,17 @@ private theorem BHInv.of_abort {c κ : ℕ} {C : Finset (Fin 2)} {sS : HComMulSi
     (fun j hj => (h.sess m).sessOkImp j (hok m j hj))
     (fun j hj => (h.sess m).check2OkImp j (hc2 m j hj)) (fun hm hnone => ?_) (fun hm hnone => ?_)
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · rw [abortMulF_aborted_eq fun _ _ => (h.sess m).out0.1 ▸
+    · rw [abortMulSlot_aborted_eq (fun _ hm' => hm' ▸ hreqI) fun _ _ => (h.sess m).out0.1 ▸
         Bool.eq_false_iff.mpr (by simpa [bhAbortS, Option.isNone_iff_eq_none] using hnone)]
       by_cases hme : m = mId <;> simp [bhAbortS, hme, (h.sess m).ab0 hm hnone]
-    · rw [abortMulF_aborted_eq fun h01 _ => absurd h01 (by decide)]
+    · rw [abortMulSlot_aborted_eq (fun h01 _ => absurd h01 (by decide))
+        fun h01 _ => absurd h01 (by decide)]
       simp [bhAbortS, (h.sess m).ab0 hm hnone]
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · rw [abortMulF_aborted_eq fun h10 _ => absurd h10 (by decide)]
+    · rw [abortMulSlot_aborted_eq (fun h10 _ => absurd h10 (by decide))
+        fun h10 _ => absurd h10 (by decide)]
       simp [bhAbortS, (h.sess m).ab1 hm hnone]
-    · rw [abortMulF_aborted_eq fun _ _ => (h.sess m).out1.1 ▸
+    · rw [abortMulSlot_aborted_eq (fun _ hm' => hm' ▸ hreqI) fun _ _ => (h.sess m).out1.1 ▸
         Bool.eq_false_iff.mpr (by simpa [bhAbortS, Option.isNone_iff_eq_none] using hnone)]
       by_cases hme : m = mId <;> simp [bhAbortS, hme, (h.sess m).ab1 hm hnone]
 
@@ -1262,27 +1265,28 @@ theorem bh_outer_pure_noop {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {
 /-- Shared party-`0`/`1` outer abort step wrapper (supporting optional check-flag updates). -/
 theorem bh_outer_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : MulNetQ}
     (i : Fin 2) {mId : ℕ} {sS : HComMulSimState} {sF : HComMulState}
-    (hInv : BHInv (cap κ) κ C sS sF) (ok' c1' c2' : ℕ → ℕ → Option Bool)
+    (hInv : BHInv (cap κ) κ C sS sF) (hreqI : ((sF.mulSlots mId).req i).isSome = true)
+    (ok' c1' c2' : ℕ → ℕ → Option Bool)
     (hok : ∀ m j, ok' m j = some true → sS.hyb.p0.sessOk m j = some true)
     (hc2 : ∀ m j, c2' m j = some true → sS.hyb.p1.check2Ok m j = some true)
     {net : ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)}
     (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS = simOutTag <$> net)
     (hsim : simEval cap κ C simOutTag net sF =
-      PMF.pure (.inr (.inl .ack), (bhAbortS sS mId i ok' c1' c2', sF.abortMulF mId i)))
+      PMF.pure (.inr (.inl .ack), (bhAbortS sS mId i ok' c1' c2', sF.abortMulSlot mId i)))
     (hreal : ∀ ω : BHCoinSpace (cap κ) κ, realOuterEval cap κ C (hComMulNetHandle (cap κ) κ C q
         (mkRealState (cap κ) κ C sS sF (bhEff sS sF ω)).1)
         (mkRealState (cap κ) κ C sS sF (bhEff sS sF ω)).2 = PMF.pure (.inr (.inl .ack),
           mkRealState (cap κ) κ C (bhAbortS sS mId i ok' c1' c2') sF (bhEff sS sF ω))) :
     BHStepOk cap κ C (.inr (.inr (.outer q))) sS sF :=
   bh_outer_det hq hsim (fun ω => by
-    have ⟨_, hhcom, hreq, hsh, _⟩ := abortMulF_fields sF mId i
+    have ⟨_, hhcom, hreq, hsh, _⟩ := abortMulSlot_fields sF mId i
     have heff := bhEff_eq_of_same_fields (sS := sS) (sS' := bhAbortS sS mId i ok' c1' c2')
-      (sF := sF) (sF' := sF.abortMulF mId i) rfl rfl rfl rfl rfl rfl
+      (sF := sF) (sF' := sF.abortMulSlot mId i) rfl rfl rfl rfl rfl rfl
       (by rw [hhcom]) (by rw [hhcom]) hsh ω
     rw [hreal ω, heff]
     by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
       simp only [bhAbortS, mkRealState, h0, h1, ↓reduceIte, mkP0, mkP1, hhcom, hreq, hsh])
-    (hInv.of_abort mId i ok' c1' c2' hok hc2)
+    (hInv.of_abort mId i hreqI ok' c1' c2' hok hc2)
 
 /-! ### Non-outer steps: `inl`, `inr.inl`, `sub 0`, and `sub 1` -/
 

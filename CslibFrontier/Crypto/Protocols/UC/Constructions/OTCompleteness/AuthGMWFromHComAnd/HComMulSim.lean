@@ -494,9 +494,14 @@ def hComMulSimNetP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMul
       else pure (.ack, s)
     | .abortParty mId _ =>
       if mId < c && (s.hyb.p0.outShare mId).isNone then do
-        let _ ← qIdealBack (.abortMul mId 0)
-        let p0' := { s.hyb.p0 with aborted := Function.update s.hyb.p0.aborted mId true }
-        return (.ack, { s with hyb := { s.hyb with p0 := p0' } })
+        match ← qIdealBack (.queryMul mId) with
+        | .mulStatus req _ _ _ =>
+          if (req 0).isSome then
+            let _ ← qIdealBack (.abortMul mId 0)
+            let p0' := { s.hyb.p0 with aborted := Function.update s.hyb.p0.aborted mId true }
+            return (.ack, { s with hyb := { s.hyb with p0 := p0' } })
+          else return (.ack, s)
+        | _ => return (.ack, s)
       else pure (.ack, s)
     | _ => pure (.ack, s)
 
@@ -731,9 +736,14 @@ def hComMulSimNetP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMul
       else pure (.ack, s)
     | .abortParty mId _ =>
       if mId < c && (s.hyb.p1.outShare mId).isNone then do
-        let _ ← qIdealBack (.abortMul mId 1)
-        let p1' := { s.hyb.p1 with aborted := Function.update s.hyb.p1.aborted mId true }
-        return (.ack, { s with hyb := { s.hyb with p1 := p1' } })
+        match ← qIdealBack (.queryMul mId) with
+        | .mulStatus req _ _ _ =>
+          if (req 1).isSome then
+            let _ ← qIdealBack (.abortMul mId 1)
+            let p1' := { s.hyb.p1 with aborted := Function.update s.hyb.p1.aborted mId true }
+            return (.ack, { s with hyb := { s.hyb with p1 := p1' } })
+          else return (.ack, s)
+        | _ => return (.ack, s)
       else pure (.ack, s)
     | _ => pure (.ack, s)
 

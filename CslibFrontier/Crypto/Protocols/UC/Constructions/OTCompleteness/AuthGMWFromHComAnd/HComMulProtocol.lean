@@ -398,8 +398,10 @@ def hComMulNetP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHyb
       else pure (.ack, s)
     | .abortParty mId _ =>
       if mId < c && (s.p0.outShare mId).isNone then
-        let p0' := { s.p0 with aborted := Function.update s.p0.aborted mId true }
-        pure (.ack, { s with p0 := p0' })
+        if (s.p0.req mId).isSome then
+          let p0' := { s.p0 with aborted := Function.update s.p0.aborted mId true }
+          pure (.ack, { s with p0 := p0' })
+        else pure (.ack, s)
       else pure (.ack, s)
     | _ => pure (.ack, s)
 
@@ -563,8 +565,10 @@ def hComMulNetP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHyb
       else pure (.ack, s)
     | .abortParty mId _ =>
       if mId < c && (s.p1.outShare mId).isNone then
-        let p1' := { s.p1 with aborted := Function.update s.p1.aborted mId true }
-        pure (.ack, { s with p1 := p1' })
+        if (s.p1.req mId).isSome then
+          let p1' := { s.p1 with aborted := Function.update s.p1.aborted mId true }
+          pure (.ack, { s with p1 := p1' })
+        else pure (.ack, s)
       else pure (.ack, s)
     | _ => pure (.ack, s)
 

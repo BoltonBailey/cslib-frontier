@@ -211,6 +211,7 @@ private theorem bh_mkReal_congr_parts {c κ : ℕ} {C : Finset (Fin 2)} (h0 : (0
 private theorem bh_p0_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : MulNetQ}
     {mId : ℕ} (hm : mId < cap κ)
     {sS : HComMulSimState} {sF : HComMulState} (hInv : BHInv (cap κ) κ C sS sF)
+    (hreq0 : ((sF.mulSlots mId).req 0).isSome = true)
     {net : ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)}
     (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS = simOutTag <$> net)
     (hsim : simEval cap κ C simOutTag net sF = simEval cap κ C simOutTag
@@ -224,7 +225,7 @@ private theorem bh_p0_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
           (bhAbortS sS mId 0 sS.hyb.p0.sessOk sS.hyb.p1.check1Ok sS.hyb.p1.check2Ok)
           sF (bhEff sS sF ω))) :
     BHStepOk cap κ C (.inr (.inr (.outer q))) sS sF :=
-  bh_outer_abort 0 hInv _ _ _ (fun _ _ h => h) (fun _ _ h => h) hq
+  bh_outer_abort 0 hInv hreq0 _ _ _ (fun _ _ h => h) (fun _ _ h => h) hq
     (hsim.trans (simEval_abortMul (hInv.capF_eq.symm ▸ hm) 0 _)) hreal
 
 private theorem bh_p0_eval_branch {α : Type} {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -253,6 +254,7 @@ private theorem bh_p0_eval_branch {α : Type} {cap : ℕ → ℕ} {κ : ℕ} {C 
 private theorem bh_p0_queryOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : MulNetQ}
     (h0 : (0 : Fin 2) ∉ C) {mId : ℕ} (hm : mId < cap κ)
     {sS : HComMulSimState} {sF : HComMulState} (hInv : BHInv (cap κ) κ C sS sF)
+    (hreq0 : ((sF.mulSlots mId).req 0).isSome = true)
     {ids : List ℕ} (hnu : ids.all (· < cap κ) = false)
     {net : ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)}
     (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS = simOutTag <$> net)
@@ -289,7 +291,7 @@ private theorem bh_p0_queryOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
       · exact bh_outer_noop hInv .ack hq (hwaitS ho) fun ω => by
           simp only [hrealEval ω, ho, hwaitR ω, realOuterEval_pure]
           rfl
-      · exact bh_p0_abort hm hInv hq (habS ho) fun ω => by
+      · exact bh_p0_abort hm hInv hreq0 hq (habS ho) fun ω => by
           simp only [hrealEval ω, ho, habR ω, realOuterEval_pure]
           rfl
       · exact hopen b ho fun ω => by
@@ -1060,7 +1062,10 @@ theorem bh_step_verifyChal2 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
               else (hInv.sess m).sessOkImp j'
                 (by simpa only [ok', update_update_apply_of_ne hp] using h) },
           hInv.openSound, hInv.openTag.of_same rfl rfl rfl rfl rfl rfl⟩
-    · exact bh_outer_abort (mId := mId) 0 hInv (ok' false) sS.hyb.p1.check1Ok sS.hyb.p1.check2Ok
+    · exact bh_outer_abort (mId := mId) 0 hInv
+        (by obtain ⟨_, _, sp, hq0, _⟩ := (hInv.sess mId).recvVImp j hrv
+            simp [(hInv.sess mId).p0ReqSub sp hq0])
+        (ok' false) sS.hyb.p1.check1Ok sS.hyb.p1.check2Ok
         (fun m j' h => if hp : m = mId ∧ j' = j then
             absurd (by simpa only [ok', hp.1, hp.2, Function.update_self] using h) (by decide)
           else by simpa only [ok', update_update_apply_of_ne hp] using h)
@@ -1260,7 +1265,7 @@ theorem bh_step_commitU {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (h1 
     have hqF0 := (hInv.sess mId).p0ReqSub sp hq0
     have ⟨_, hidB, hidU, _⟩ := mulSpec_bounds ((hInv.sess mId).reqInB 0 sp hqF0).2
     rcases hu : (sF.hcomAnd.hcom.bank 0).bits sp.idU with _ | _
-    · refine bh_p0_queryOpen (q := .commitU mId) h0 hm hInv
+    · refine bh_p0_queryOpen (q := .commitU mId) h0 hm hInv (hqF0 ▸ rfl)
         (linE_not_user (cap κ) κ mId sp.idB) rfl _
         (fun _ => by
           simp only [hComMulNetHandle, hComMulNetP0, mkRealState, mkP0, h0, ↓reduceIte,
@@ -1322,7 +1327,7 @@ theorem bh_step_finish0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId
     cases Option.some.inj (hq0'.symm.trans hq0)
     have hqF0 := (hInv.sess mId).p0ReqSub sp hq0
     have hidV := (mulSpec_bounds ((hInv.sess mId).reqInB 0 sp hqF0).2).2.2.2
-    refine bh_p0_queryOpen (q := .finish0 mId) h0 hm hInv
+    refine bh_p0_queryOpen (q := .finish0 mId) h0 hm hInv (hqF0 ▸ rfl)
       (linCheckV_not_user (cap κ) κ mId sp.idV d) rfl _
       (fun _ => by
         simp only [hComMulNetHandle, hComMulNetP0, mkRealState, mkP0, h0, ↓reduceIte,
@@ -1350,7 +1355,7 @@ theorem bh_step_finish0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId
       simp only [↓reduceIte, mkP0] at hp0 hp1
       simp only [hsh, Option.map_some, Option.getD_some, mkRealState, mkP0, bhDeliverS,
         Fin.reduceEq, h0, ↓reduceIte, (deliverF_fields sF mId 0).2.1, hp0, hp1]
-    · exact bh_p0_abort hm hInv rfl
+    · exact bh_p0_abort hm hInv (hqF0 ▸ rfl) rfl
         (by simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, hq0, hbd, hbu, hov, bhAbortS,
           Fin.reduceEq]) fun ω => (hrealO ω).trans
           (by simp only [realOuterEval_pure, mkRealState, mkP0, bhAbortS, h0, Fin.reduceEq,
@@ -1360,12 +1365,6 @@ theorem bh_step_finish0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId
 theorem bh_step_abort0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (mId : ℕ)
     {sS : HComMulSimState} {sF : HComMulState} (hInv : BHInv (cap κ) κ C sS sF) :
     BHStepOk cap κ C (.inr (.inr (.outer (.abortParty mId 0)))) sS sF :=
-  bh_p0_guard hInv rfl (fun _ => rfl) fun h0 hg => by
-  dsimp only [p0Guard] at hg
-  have hm : mId < cap κ := (by simpa [Bool.and_eq_true] using hg : mId < cap κ ∧ _).1
-  refine bh_p0_abort hm hInv rfl
-    (by simp only [hComMulSimNetP0, h0, ↓reduceIte, hg, bhAbortS, Fin.reduceEq])
-    fun _ => by simp only [hComMulNetHandle, hComMulNetP0, mkRealState, mkP0, bhAbortS, h0,
-      Fin.reduceEq, ↓reduceIte, Option.isNone_map, hg, realOuterEval_pure]
+  bhStepOk_abortParty 0 mId hInv
 
 end Cslib.Crypto.Protocols.UC

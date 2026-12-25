@@ -618,7 +618,7 @@ private theorem c0_verifyChal1_sound {c κ mId j : ℕ} {C : Finset (Fin 2)} (h0
 theorem c0_step_p1_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (mId : ℕ) (q : MulNetQ)
     {sS : HComMulSimState} {sF : HComMulState} (p1Mid : MulP1State)
-    (hm : mId < cap κ)
+    (hm : mId < cap κ) (hreq1 : ((sF.mulSlots mId).req 1).isSome = true)
     (hdF : (sF.mulSlots mId).delivered 1 = false)
     (hrd : p1Mid.ready0 = sS.hyb.p1.ready0) (hch1 : p1Mid.chal1 = sS.hyb.p1.chal1)
     (heff : ∀ ω, c0Eff (cap κ) κ { sS with hyb := { sS.hyb with p1 := { p1Mid with
@@ -650,7 +650,7 @@ theorem c0_step_p1_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     hInv' hbud
   · refine hsim.trans ?_
     exact simEval_abortMul_markAbort (sF := sF)
-      (by rw [show sF.cap = cap κ from hInv'.hcom.capF 0]; exact hm) hdF _
+      (by rw [show sF.cap = cap κ from hInv'.hcom.capF 0]; exact hm) hreq1 hdF _
   · rw [hrealMid ω, heff ω]
     have h := c0_mkReal_abort1 (c := cap κ) (κ := κ) h0 h1
       { sS with hyb := { sS.hyb with p1 := p1Mid } } sF mId (c0Eff (cap κ) κ sS sF ω)
@@ -762,8 +762,8 @@ private theorem c0_checkRecv_step {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
         check1Ok := Function.update sS.hyb.p1.check1Ok mId
           (Function.update (sS.hyb.p1.check1Ok mId) j (some false)) }
     rcases hq with ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ <;>
-    · refine c0_step_p1_abort h0 h1 mId _ p1Fail hm hdF rfl rfl (fun _ => rfl) ?_ (fun ω => ?_)
-        hInvFail
+    · refine c0_step_p1_abort h0 h1 mId _ p1Fail hm (((hInv.sess mId).reqSim sp hreqS) ▸ rfl)
+        hdF rfl rfl (fun _ => rfl) ?_ (fun ω => ?_) hInvFail
       · refine (closeEval_sim_outer cap κ C _ sS sF rfl).trans ?_
         simp only [hComMulSimNetP1, h1, h0, hg, hch, hrv]
         try rw [hc1]

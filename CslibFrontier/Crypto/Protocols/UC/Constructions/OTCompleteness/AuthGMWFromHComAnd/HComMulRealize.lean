@@ -48,9 +48,11 @@ instantiates both subroutines (`fHComAnd (mulExtCap cap)` and
   call-bounded adversaries and environments (`PolyBounded`) in this library's static-corruption,
   pull-only UC execution model (`Execution.lean`, `DummyAdversary.lean`, `HetMultiSession.lean`).
   The bit-OT-hybrid composition `hComMulProtocolOfFot` inherits authenticated-channel wire guards
-  on the outer network ports of `hComAndProtocolOfFot`. Strict-PPT `Computational.EmulatesOn`
-  (tracked under `#11047`) and full honest-run completeness of `hComMulProtocol` remain separate
-  under `#1212`; no equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
+  on the outer network ports of `hComAndProtocolOfFot`. Companion honest-run completeness of
+  `hComMulProtocol cap` at `C = ∅` is established in `HComMulCompleteness.lean`
+  (`eval_exec_hComMulHonestEnv`) whenever `4 ≤ cap κ`. Strict-PPT `Computational.EmulatesOn`
+  (tracked under `#11047`) remains separate; no equivalence with interactive Turing machine UC
+  ([Canetti2020]) is claimed.
 
 ## Main definitions
 

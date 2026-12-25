@@ -153,8 +153,8 @@ private theorem qb_simNet (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : H
   constructor <;> split <;> cases q <;> dsimp only <;>
     repeat' (first | exact .pure _ _ | exact qb_back_pure _ _ (by omega) | split)
   all_goals first
-    | exact ((qb_qIdealBack _).bind (m := 0) fun _ => by
-        repeat' (first | exact .pure _ _ | split)).mono (by omega)
+    | exact ((qb_qIdealBack _).bind (m := 1) fun _ => by
+        repeat' (first | exact .pure _ _ | exact qb_back_pure _ _ le_rfl | split)).mono (by omega)
     | exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind (m := 0)
         fun _ => .pure _ _).mono (by omega)
     | exact ((Machine.isQueryBounded_sample (uniformBits_isQueryBounded _)).bind fun _ =>

@@ -28,36 +28,55 @@ committed-AND operations of `fHComAnd cap`, plus cross-party multiplication sess
   input slots `idA` (in bank `0`, bit `a`) and `idB` (in bank `1`, bit `b`) and output share slots
   `idU` (bank `0`) and `idV` (bank `1`), all `< cap κ` with `idU ≠ idA` and `idV ≠ idB`.
 * Once both parties agree on `(idA, idB, idU, idV)`, both `idA` (bank `0`) and `idB` (bank `1`)
-  are committed, and not both parties have already aborted `mId`
-  (`!(slot.aborted 0 && slot.aborted 1)`), the backdoor action `computeMul mId corruptShare` fixes
-  additive shares `(u, v)` satisfying `u ^^ v = (a && b)`:
+  are committed, and `s.canComputeMul slot` holds (either both parties are corrupted,
+  `s.corrupt = Finset.univ`, or some honest party `i ∉ s.corrupt` has `!slot.aborted i`), the
+  backdoor action `computeMul mId corruptShare` fixes additive shares `(u, v)` satisfying
+  `u ^^ v = (a && b)`:
   - when both parties are honest (`C = ∅`), `u` is sampled uniformly via `unifBool` and
     `v := u ^^ (a && b)`;
   - when `0 ∈ C`, `u := corruptShare` and `v := u ^^ (a && b)`;
   - when `0 ∉ C` and `1 ∈ C`, `v := corruptShare` and `u := v ^^ (a && b)`.
+  Blocking `computeMul` once every honest party has aborted prevents computing shares from a
+  post-abort honest input commitment.
 * Per-party `commitMulOut mId i` commits non-aborted party `i`'s (`!slot.aborted i`) computed share
   (`u` for `i = 0`, `v` for `i = 1`) into bank `i`'s output slot (`idU` or `idV`) when unused and
   records `MulSlot.outCommitted i = true`, so subsequent `openLin`, `proveAnd`, or `reqMul` calls
   can immediately reference the committed share. Once `abortMul mId i` sets `slot.aborted i`,
-  `commitMulOut mId i` is a no-op and cannot mutate bank `i`.
+  `commitMulOut mId i` is a no-op and cannot mutate bank `i`; if `commitMulOut mId i` runs before
+  a later `abortMul mId i`, the write-once bank slot `idU` or `idV` remains occupied (with
+  `outCommitted i = true`).
 * Per-party `deliverMul mId i` marks `mId` delivered to undelivered, non-aborted party `i` once
   both `idU` (bank `0`) and `idV` (bank `1`) hold the computed shares `(u, v)` and every honest
   party's output slot was freshly written by this session's `commitMulOut` (preventing
   equality-test leaks on pre-committed or reused honest output slots, while still allowing a
   corrupt party to commit its own share via `commit`), so party `i` reads
   `some (.mulShare mId share)` on `queryMul mId`.
-* Per-party `abortMul mId i` sets a sticky abort flag for undelivered party `i` (persisting
-  already-delivered outputs). Backdoor `queryMul mId` exposes only request/computed/delivery/abort
-  metadata and never leaks share bits.
+* Per-party `abortMul mId i` sets a sticky abort flag for undelivered party `i` once party `i` has
+  requested `mId` (`(slot.req i).isSome && !slot.delivered i`), persisting already-delivered
+  outputs and rejecting pre-`reqMul` aborts on idle slots. Following this library's pull-model
+  network-drop convention (`fot`, `fHComAnd`, `fsfe`, `fAuthGMW`), `abortMul mId i` (and forwarded
+  `fHComAnd` aborts) may fire even when `C = ∅` and selectively per party (including after
+  `deliverMul mId (1 - i)` delivers to the peer); honest-run completeness of `hComMulProtocol` at
+  `C = ∅` is proved separately in `HComMulCompleteness.lean` (`eval_exec_hComMulHonestEnv`).
+  Backdoor `queryMul mId` exposes only request/computed/delivery/abort metadata and never leaks
+  share bits.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.MulSpec`, `HComMulInput`, `HComMulOutput`, `HComMulBackdoor`,
-  `HComMulBackR`, `MulSlot`, `HComMulState`: interface, backdoor, and state types for `fHComMul`.
+  `HComMulBackR`, `MulSlot`, `HComMulState`, `HComMulState.canComputeMul`,
+  `HComMulState.abortMulSlot`: interface, backdoor, state types, `computeMul` eligibility guard,
+  and in-range `abortMul` slot update for `fHComMul`.
 * `Cslib.Crypto.Protocols.UC.fHComMul`: the two-party ideal functionality.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.HComMulState.canComputeMul_iff`: characterization of
+  `HComMulState.canComputeMul` (`s.corrupt = Finset.univ` or some honest party has not aborted).
+* `Cslib.Crypto.Protocols.UC.HComMulState.stepBackdoor_computeMul_honest`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepBackdoor_computeMul_corrupt`: honest-branch and
+  corrupt-branch `computeMul` backdoor transition equations guarded by
+  `HComMulState.canComputeMul`.
 * `Cslib.Crypto.Protocols.UC.fHComMul_isBounded`,
   `Cslib.Crypto.Protocols.UC.fHComMul_polyBounded`: constant call-budget bound `1` (`unifBool` on
   honest `computeMul`, `0` calls everywhere else).
@@ -236,6 +255,49 @@ def HComMulState.corruptMulShares (s : HComMulState) (a b corruptShare : Bool) :
   if (0 : Fin 2) ∈ s.corrupt then (corruptShare, corruptShare ^^ (a && b))
   else (corruptShare ^^ (a && b), corruptShare)
 
+/-- Whether multiplication slot `slot` may compute shares in state `s`: either both parties are
+corrupted (`s.corrupt = Finset.univ`), or some honest party `i ∉ s.corrupt` has not aborted. -/
+def HComMulState.canComputeMul (s : HComMulState) (slot : MulSlot) : Bool :=
+  (decide ((0 : Fin 2) ∈ s.corrupt) && decide ((1 : Fin 2) ∈ s.corrupt)) ||
+    (decide ((0 : Fin 2) ∉ s.corrupt) && !slot.aborted 0) ||
+    (decide ((1 : Fin 2) ∉ s.corrupt) && !slot.aborted 1)
+
+/-- `s.canComputeMul slot = true` iff every party is corrupted or some honest party has not aborted
+`slot`. -/
+theorem HComMulState.canComputeMul_iff (s : HComMulState) (slot : MulSlot) :
+    s.canComputeMul slot = true ↔
+      s.corrupt = Finset.univ ∨ ∃ i ∉ s.corrupt, slot.aborted i = false := by
+  have huniv : s.corrupt = Finset.univ ↔
+      (0 : Fin 2) ∈ s.corrupt ∧ (1 : Fin 2) ∈ s.corrupt :=
+    ⟨fun h => ⟨h ▸ Finset.mem_univ 0, h ▸ Finset.mem_univ 1⟩,
+     fun ⟨h0, h1⟩ => Finset.eq_univ_iff_forall.mpr fun i => by fin_cases i <;> assumption⟩
+  simp only [HComMulState.canComputeMul, huniv, Fin.exists_fin_two, Bool.or_eq_true,
+    Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true']
+  tauto
+
+/-- When neither party has aborted `slot`, `canComputeMul` holds regardless of `s.corrupt`. -/
+@[simp]
+theorem HComMulState.canComputeMul_mk_aborted_false (s : HComMulState)
+    (req : Fin 2 → Option MulSpec) (shares : Option (Bool × Bool))
+    (outCommitted delivered : Fin 2 → Bool) :
+    s.canComputeMul { req, shares, outCommitted, delivered, aborted := fun _ => false } = true := by
+  by_cases h0 : (0 : Fin 2) ∈ s.corrupt <;> by_cases h1 : (1 : Fin 2) ∈ s.corrupt <;>
+    simp [HComMulState.canComputeMul, h0, h1]
+
+/-- `canComputeMul` depends only on `s.corrupt` and `slot.aborted`. -/
+theorem HComMulState.canComputeMul_congr {s₁ s₂ : HComMulState} {slot₁ slot₂ : MulSlot}
+    (hc : s₁.corrupt = s₂.corrupt) (ha : slot₁.aborted = slot₂.aborted) :
+    s₁.canComputeMul slot₁ = s₂.canComputeMul slot₂ := by
+  simp only [HComMulState.canComputeMul, hc, ha]
+
+/-- Pure in-range `abortMul mId i` update on `HComMulState`: sets `aborted i := true` on slot
+`mId` when `(slot.req i).isSome && !slot.delivered i`, leaving `s` unchanged otherwise. -/
+def HComMulState.abortMulSlot (s : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
+  let slot := s.mulSlots mId
+  if (slot.req i).isSome && !slot.delivered i then
+    s.setMul mId { slot with aborted := Function.update slot.aborted i true }
+  else s
+
 /-- Probabilistic backdoor step of `fHComMul` (`unifBool` only on honest `computeMul`, pure
 everywhere else). -/
 def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
@@ -253,7 +315,7 @@ def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
   | .computeMul mId corruptShare =>
     if mId < s.cap then
       let slot := s.mulSlots mId
-      if slot.shares.isNone && !(slot.aborted 0 && slot.aborted 1) then
+      if slot.shares.isNone && s.canComputeMul slot then
         match slot.req 0, slot.req 1 with
         | some sp0, some sp1 =>
           if sp0 = sp1 then
@@ -302,13 +364,7 @@ def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
       else pure (.ack, s)
     else pure (.ack, s)
   | .abortMul mId i =>
-    if mId < s.cap then
-      let slot := s.mulSlots mId
-      if !slot.delivered i then
-        let slot' := { slot with aborted := Function.update slot.aborted i true }
-        pure (.ack, s.setMul mId slot')
-      else pure (.ack, s)
-    else pure (.ack, s)
+    if mId < s.cap then pure (.ack, s.abortMulSlot mId i) else pure (.ack, s)
 
 /-- Ideal two-party XOR-homomorphic bit-commitment functionality extended with unilateral
 committed-AND proofs and cross-party committed multiplication (`fHComMul cap`). -/
@@ -434,6 +490,34 @@ theorem HComMulState.stepInput_reqMul_eq {s : HComMulState} {i : Fin 2} {mId : �
         { s.mulSlots mId with req := Function.update (s.mulSlots mId).req i (some sp) }) := by
   simp [HComMulState.stepInput, hlt, hsp, hnone]
 
+/-- `HComMulState.stepBackdoor` on `.computeMul` when `s.corrupt = ∅` and all guards hold samples
+`u ← unifBool` and stores additive shares `(u, u ^^ (a && b))`. -/
+theorem HComMulState.stepBackdoor_computeMul_honest {s : HComMulState} {mId : ℕ} {sp : MulSpec}
+    {a b corruptShare : Bool} (hm : mId < s.cap) (hsh : (s.mulSlots mId).shares = none)
+    (hcan : s.canComputeMul (s.mulSlots mId) = true)
+    (hq0 : (s.mulSlots mId).req 0 = some sp) (hq1 : (s.mulSlots mId).req 1 = some sp)
+    (ha : (s.hcomAnd.hcom.bank 0).bits sp.idA = some a)
+    (hb : (s.hcomAnd.hcom.bank 1).bits sp.idB = some b) (hcor : s.corrupt = ∅) :
+    s.stepBackdoor (.computeMul mId corruptShare) =
+      (unifBool >>= fun u => pure (.ack, s.setMul mId
+        { s.mulSlots mId with shares := some (u, u ^^ (a && b)) })) := by
+  simp only [HComMulState.stepBackdoor, hm, hsh, hcan, Option.isNone_none, Bool.and_self,
+    ↓reduceIte, hq0, hq1, ha, hb, hcor]
+
+/-- `HComMulState.stepBackdoor` on `.computeMul` when `s.corrupt ≠ ∅` and all guards hold
+deterministically stores `s.corruptMulShares a b corruptShare`. -/
+theorem HComMulState.stepBackdoor_computeMul_corrupt {s : HComMulState} {mId : ℕ} {sp : MulSpec}
+    {a b corruptShare : Bool} (hm : mId < s.cap) (hsh : (s.mulSlots mId).shares = none)
+    (hcan : s.canComputeMul (s.mulSlots mId) = true)
+    (hq0 : (s.mulSlots mId).req 0 = some sp) (hq1 : (s.mulSlots mId).req 1 = some sp)
+    (ha : (s.hcomAnd.hcom.bank 0).bits sp.idA = some a)
+    (hb : (s.hcomAnd.hcom.bank 1).bits sp.idB = some b) (hne : s.corrupt ≠ ∅) :
+    s.stepBackdoor (.computeMul mId corruptShare) =
+      pure (.ack, s.setMul mId
+        { s.mulSlots mId with shares := some (s.corruptMulShares a b corruptShare) }) := by
+  simp only [HComMulState.stepBackdoor, hm, hsh, hcan, Option.isNone_none, Bool.and_self,
+    ↓reduceIte, hq0, hq1, ha, hb, hne]
+
 /-- `HComMulState.setBankBit` is a write-once extension on `bits` when slot `id` in bank `party` is
 uncommitted. -/
 theorem HComMulState.setBankBit_bits_mono {s : HComMulState} {party : Fin 2} {id : ℕ} {b : Bool}
@@ -487,33 +571,105 @@ private example :
       s5.stepBackdoor (.deliverMul 0 0) = pure (.ack, s5) :=
   ⟨rfl, rfl, rfl⟩
 
-/-- Positive and negative abort-guard witnesses for `computeMul` and `commitMulOut`:
-when party `0` has aborted `mId = 0` while party `1` has not, `computeMul 0 false` still populates
-`shares` and `commitMulOut 0 1` still commits party `1`'s share into bank `1` at `idV = 3`,
-whereas `commitMulOut 0 0` is a no-op leaving bank `0` at `idU = 2` empty (`none`); when both
-parties have aborted `mId = 0`, `computeMul 0 false` is a no-op leaving `shares = none`. -/
+/-- Positive and negative abort-guard witnesses for `computeMul` and `commitMulOut` at `C = {0}`:
+1. When sole honest party `1` requests `mId = 0`, aborts (`abortMul 0 1`), and later commits secret
+   bit `true` at slot `1`, `canComputeMul` is `false` and `computeMul 0 false` is a no-op
+   (`shares = none`) even though corrupt party `0` has not aborted (`aborted 0 = false`).
+2. When `computeMul 0 false` fires before `abortMul 0 1`, post-abort `commitMulOut 0 1` is a no-op
+   leaving honest bank `1` at `idV = 3` empty (`none`) so honest party `1`'s subsequent
+   `commit 3 false` succeeds, whereas `commitMulOut 0 0` still writes `idU = 2` in bank `0`. -/
 private example :
-    let s0 := HComMulState.init 4 {1}
-    let s1 := (s0.stepInput 0 (.commit 0 true)).2
-    let s2 := (s1.stepInput 1 (.commit 1 true)).2
     let sp : MulSpec := ⟨0, 1, 2, 3⟩
-    let s3 := (s2.stepInput 0 (.reqMul 0 sp)).2
-    let s4 := (s3.stepInput 1 (.reqMul 0 sp)).2
-    let sAb0 := s4.setMul 0
-      { s4.mulSlots 0 with aborted := Function.update (s4.mulSlots 0).aborted 0 true }
-    let sComp := sAb0.setMul 0 { sAb0.mulSlots 0 with shares := some (true, false) }
-    let sOut1 := (sComp.setMul 0 { sComp.mulSlots 0 with
-        outCommitted := Function.update (sComp.mulSlots 0).outCommitted 1 true }).setBankBit
-      1 3 false
-    let sAb01 := sAb0.setMul 0 { sAb0.mulSlots 0 with
-        aborted := Function.update (sAb0.mulSlots 0).aborted 1 true }
-    sAb0.stepBackdoor (.computeMul 0 false) = pure (.ack, sComp) ∧
-      sComp.stepBackdoor (.commitMulOut 0 1) = pure (.ack, sOut1) ∧
-      (sOut1.hcomAnd.hcom.bank 1).bits 3 = some false ∧
-      sComp.stepBackdoor (.commitMulOut 0 0) = pure (.ack, sComp) ∧
-      (sComp.hcomAnd.hcom.bank 0).bits 2 = none ∧
+    let s0 := HComMulState.init 4 {0}
+    let sReq1 := (s0.stepInput 1 (.reqMul 0 sp)).2
+    let sAb1 := sReq1.setMul 0
+      { sReq1.mulSlots 0 with aborted := Function.update (sReq1.mulSlots 0).aborted 1 true }
+    let sPost := (((sAb1.stepInput 1 (.commit 1 true)).2.stepInput 0 (.commit 0 true)).2.stepInput
+      0 (.reqMul 0 sp)).2
+    let sReady := (((sReq1.stepInput 0 (.commit 0 true)).2.stepInput 1 (.commit 1 true)).2.stepInput
+      0 (.reqMul 0 sp)).2
+    let sComp := sReady.setMul 0 { sReady.mulSlots 0 with shares := some (false, true) }
+    let sCompAb1 := sComp.setMul 0
+      { sComp.mulSlots 0 with aborted := Function.update (sComp.mulSlots 0).aborted 1 true }
+    let sOut0 := (sCompAb1.setMul 0 { sCompAb1.mulSlots 0 with
+      outCommitted := Function.update (sCompAb1.mulSlots 0).outCommitted 0 true }).setBankBit
+      0 2 false
+    sReq1.stepBackdoor (.abortMul 0 1) = pure (.ack, sAb1) ∧
+      (sPost.mulSlots 0).aborted 0 = false ∧
+      sPost.canComputeMul (sPost.mulSlots 0) = false ∧
+      sPost.stepBackdoor (.computeMul 0 false) = pure (.ack, sPost) ∧
+      (sPost.mulSlots 0).shares = none ∧
+      sReady.canComputeMul (sReady.mulSlots 0) = true ∧
+      sReady.stepBackdoor (.computeMul 0 false) = pure (.ack, sComp) ∧
+      sCompAb1.stepBackdoor (.commitMulOut 0 1) = pure (.ack, sCompAb1) ∧
+      (sCompAb1.hcomAnd.hcom.bank 1).bits 3 = none ∧
+      ((sCompAb1.stepInput 1 (.commit 3 false)).2.hcomAnd.hcom.bank 1).bits 3 = some false ∧
+      sCompAb1.stepBackdoor (.commitMulOut 0 0) = pure (.ack, sOut0) ∧
+      (sOut0.hcomAnd.hcom.bank 0).bits 2 = some false :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `C = ∅` single-party-aborted and both-aborted `canComputeMul` / `computeMul` / `commitMulOut`
+boundary witnesses (plus `C = Finset.univ` both-corrupt `canComputeMul = true`):
+1. At `C = ∅` when only party `1` has aborted `mId = 0`, `canComputeMul` remains `true`,
+   `computeMul 0 false` still samples shares via `unifBool`, `commitMulOut 0 0` commits party `0`'s
+   share into bank `0` at `idU = 2`, and `commitMulOut 0 1` is a no-op leaving bank `1` at `idV = 3`
+   empty (`none`).
+2. When both parties have aborted `mId = 0` at `C = ∅`, `canComputeMul` is `false` and
+   `computeMul 0 false` is a no-op (`shares = none`). -/
+private example :
+    let sp : MulSpec := ⟨0, 1, 2, 3⟩
+    let s0 := HComMulState.init 4 ∅
+    let sReady := ((((s0.stepInput 0 (.commit 0 true)).2.stepInput 1 (.commit 1 true)).2.stepInput
+      0 (.reqMul 0 sp)).2.stepInput 1 (.reqMul 0 sp)).2
+    let sAb1 := sReady.setMul 0
+      { sReady.mulSlots 0 with aborted := Function.update (sReady.mulSlots 0).aborted 1 true }
+    let sComp := sAb1.setMul 0 { sAb1.mulSlots 0 with shares := some (false, true) }
+    let sOut0 := (sComp.setMul 0 { sComp.mulSlots 0 with
+      outCommitted := Function.update (sComp.mulSlots 0).outCommitted 0 true }).setBankBit
+      0 2 false
+    let sAb01 := sAb1.setMul 0
+      { sAb1.mulSlots 0 with aborted := Function.update (sAb1.mulSlots 0).aborted 0 true }
+    sAb1.canComputeMul (sAb1.mulSlots 0) = true ∧
+      sAb1.stepBackdoor (.computeMul 0 false) =
+        (do
+          let u ← unifBool
+          pure (.ack, sAb1.setMul 0 { sAb1.mulSlots 0 with shares := some (u, u ^^ true) })) ∧
+      sComp.stepBackdoor (.commitMulOut 0 0) = pure (.ack, sOut0) ∧
+      (sOut0.hcomAnd.hcom.bank 0).bits 2 = some false ∧
+      sComp.stepBackdoor (.commitMulOut 0 1) = pure (.ack, sComp) ∧
+      (sComp.hcomAnd.hcom.bank 1).bits 3 = none ∧
+      sAb01.canComputeMul (sAb01.mulSlots 0) = false ∧
       sAb01.stepBackdoor (.computeMul 0 false) = pure (.ack, sAb01) ∧
-      (sAb01.mulSlots 0).shares = none :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (sAb01.mulSlots 0).shares = none ∧
+      (HComMulState.init 4 Finset.univ).canComputeMul { aborted := fun _ => true } = true :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Pre-`reqMul` abort rejection and disclosed post-`reqMul` selective `C = ∅` abort boundary:
+`abortMul 0 0` is a no-op before party `0` submits `reqMul 0` (even if party `1` already submitted
+`reqMul 0`), whereas after both submit `reqMul 0` and party `1`'s share is delivered, `abortMul 0 0`
+selectively aborts party `0` (blocking subsequent `deliverMul 0 0` and causing `queryMul 0` to
+return `some .aborted`) while `abortMul 0 1` is a no-op and party `1` retains
+`some (.mulShare 0 false)`. -/
+private example :
+    let sp : MulSpec := ⟨0, 1, 2, 3⟩
+    let s0 := HComMulState.init 4 ∅
+    let sOnly1 := (s0.stepInput 1 (.reqMul 0 sp)).2
+    let sBoth := (sOnly1.stepInput 0 (.reqMul 0 sp)).2
+    let sDel1 := ((sBoth.setMul 0 { sBoth.mulSlots 0 with
+      shares := some (true, false)
+      outCommitted := fun _ => true
+      delivered := Function.update (fun _ => false) 1 true }).setBankBit 0 2 true).setBankBit
+      1 3 false
+    let sSelAb0 := sDel1.setMul 0
+      { sDel1.mulSlots 0 with aborted := Function.update (fun _ => false) 0 true }
+    s0.stepBackdoor (.abortMul 0 0) = pure (.ack, s0) ∧
+      (s0.stepInput 0 (.queryMul 0)).1 = none ∧
+      sOnly1.stepBackdoor (.abortMul 0 0) = pure (.ack, sOnly1) ∧
+      sDel1.stepBackdoor (.abortMul 0 0) = pure (.ack, sSelAb0) ∧
+      sSelAb0.stepBackdoor (.deliverMul 0 0) = pure (.ack, sSelAb0) ∧
+      sSelAb0.stepBackdoor (.abortMul 0 1) = pure (.ack, sSelAb0) ∧
+      (sSelAb0.stepInput 0 (.queryMul 0)).1 = some .aborted ∧
+      (sSelAb0.stepInput 1 (.queryMul 0)).1 = some (.mulShare 0 false) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Cslib.Crypto.Protocols.UC

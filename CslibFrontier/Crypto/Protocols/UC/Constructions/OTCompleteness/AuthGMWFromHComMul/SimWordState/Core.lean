@@ -111,7 +111,7 @@ parties are honest. -/
 @[expose] def agmwSimComputeMulWord (s : HComMulWordState) (mId : ℕ) (cs : Bool) :
     HComMulWordState :=
   if (decide (mId < s.cap) && (s.flags.shares.lookup mId).isNone &&
-      !(s.flags.abort0.contains mId && s.flags.abort1.contains mId)) = true then
+      s.canComputeMul mId) = true then
     match s.req0.lookup mId, s.req1.lookup mId with
     | some sp0, some sp1 =>
       if sp0 = sp1 then

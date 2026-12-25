@@ -854,7 +854,7 @@ private theorem simPairBackdoor_of_corrupt {n : ℕ} (κ : ℕ) (C : Finset (Fin
       repeat' (first | exact ⟨_, rfl, rfl⟩ | split)
   | _ =>
     refine ⟨rfl, ?_⟩
-    dsimp only [HComMulState.stepBackdoor]
+    dsimp only [HComMulState.stepBackdoor, HComMulState.abortMulSlot]
     repeat' (first | exact ⟨_, rfl, rfl⟩ | split)
 
 private theorem simPairRouted_of_corrupt {n : ℕ} (κ : ℕ) (C : Finset (Fin n))
