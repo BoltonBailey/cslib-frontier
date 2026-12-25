@@ -274,6 +274,38 @@ theorem emitMotifBatch_sound {K : Type*} (res power : ℕ) (N : A.Network K)
   exact ⟨fun i => (hr1 i).mono ((emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..)),
     fun i => (hr2 i).mono (emitFinRegs_prefix ..), hr3⟩
 
+/-- If `inReg` holds the widths of the AB and CD arcs of the motifs, each at most `Wmax`, and, when
+`0 < S.power`, `max (quarter (2 ^ j) * Wmax) (Wmax + 1) ≤ bound`, the width of supply `e` of motif
+`i` in a packed term on the grid is the copy register of `i` in the batch times `S.power` plus the
+selected payload word. -/
+theorem term_width_eq_batch {K : Type*} [CommSemiring K] (S : ShrinkGrid K) (N : A.Network K)
+    (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
+    (horder : term.order = relativeBundleOrder step.geometry)
+    (grid : S.SelectedGridTerm (step.inputNetwork N) term)
+    {c : ℕ} (motif : Fin c → step.geometry.Motif)
+    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
+    {bound Wmax : ℕ} {halo : List Bool} {prog : List CompactReg}
+    (hinAb : ∀ i k, RegHolds bound halo prog (inReg (step.motifAbArc (motif i) k))
+        (N.width (step.motifAbArc (motif i) k)) ∧
+      N.width (step.motifAbArc (motif i) k) ≤ Wmax)
+    (hinCd : ∀ i, RegHolds bound halo prog (inReg (step.motifArc (motif i)))
+        (N.width (step.motifArc (motif i))) ∧
+      N.width (step.motifArc (motif i)) ≤ Wmax)
+    (hbd : 0 < S.power → max (quarter (2 ^ j) * Wmax) (Wmax + 1) ≤ bound)
+    (i : Fin c) (e : Supply) :
+    term.width (motif i) e =
+      (runCompactRegs bound halo
+        (step.emitMotifBatch S.resolution S.power motif inReg prog).prog).getD
+        ((step.emitMotifBatch S.resolution S.power motif inReg prog).cop i) 0 * S.power +
+      ((grid.choice (motif i)).val e).val := by
+  rw [step.term_width_eq_grid S N term horder grid]
+  -- The copy register only matters when `S.power > 0`; it is multiplied by `0` otherwise.
+  rcases Nat.eq_zero_or_pos S.power with h0 | hpos
+  · simp [h0]
+  rw [((step.emitMotifBatch_sound S.resolution S.power N motif inReg hinAb hinCd
+    (hbd hpos)).2.2 i).2]
+
 /-! ### Registers of the fiber -/
 
 /-- The registers emitted for the fiber of `oc` owners with `d + d` half-wires each, and the
@@ -540,17 +572,11 @@ theorem emitShrinkPrivRegs_sound {K : Type} [CommSemiring K] (S : ShrinkGrid K) 
   extract_lets b r1 r2 r3 r4
   have hcop (i : Fin pc) : RegHolds bound halo b.prog (b.cop i)
       ((runCompactRegs bound halo b.prog).getD (b.cop i) 0) := ⟨emitFinRegs_lt _ _ i, rfl⟩
-  -- The copy register only matters when `S.power > 0`; it is multiplied by `0` otherwise.
   have hval (i : Fin pc) : (runCompactRegs bound halo b.prog).getD (b.cop i) 0 * S.power +
       ((grid.choice (privOrder.symm i).1.val.1).val (privOrder.symm i).2.val).val =
-      step.privWidth N term v privOrder i := by
-    rw [privWidth, step.term_width_eq_grid S N term horder grid]
-    rcases Nat.eq_zero_or_pos S.power with h0 | hpos
-    · simp [h0]
-    rw [((step.emitMotifBatch_sound S.resolution S.power N
-      (fun i : Fin pc => (privOrder.symm i).1.val.1) inReg hinAb hinCd
-      (max_le hab ((Nat.le_mul_of_pos_right _ hpos).trans
-        ((Nat.le_add_right ..).trans (hU_le i))))).2.2 i).2]
+      step.privWidth N term v privOrder i :=
+    (step.term_width_eq_batch S N term horder grid _ inReg hinAb hinCd (fun hpos => max_le hab
+      ((Nat.le_mul_of_pos_right _ hpos).trans ((Nat.le_add_right ..).trans (hU_le i)))) i _).symm
   have hr1 (i) : RegHolds bound halo r1.2 (r1.1 i) (step.privWidth N term v privOrder i) := by
     rw [← hval i]
     exact RegHolds.emitFinRegs_linear hcop
