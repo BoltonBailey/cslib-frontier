@@ -116,6 +116,8 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_circuitBoot_bind_le`: six-tail union bound for experiments
   sampling `(s_in, S, a_in, e_in, cbk)` via `circuitBootKeyLaw`, leaving a continuation tail
   `δ_rest`.
+* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_circuitBoot_lweKsk_bind_le`: seven-tail union bound for
+  experiments sampling `(s_in, S, a_in, e_in, cbk, ksk)` via `circuitBootKeyLaw` and `lweKskLaw`.
 * `Cslib.Crypto.RLWE.TFHE.pfksErrLaw_tail_subgaussian_le`: exponential `ℓ_∞` union bound for
   `pfksErrLawOfCoeff` under independent sub-Gaussian coefficient errors.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_circuitBootRGSWErrorGame_le`: six-tail union bound on
@@ -366,6 +368,82 @@ theorem toOuterMeasure_circuitBoot_bind_le {n d q ℓ_br ℓ_pf : ℕ} [NeZero q
     simp only [ENNReal.coe_add]
     ring
   ennreal_to_nnreal using houter
+
+/-- Seven-tail union bound for experiments sampling `(s_in, S, a_in, e_in)` together with a
+`CircuitBootKey` from `circuitBootKeyLaw` and an LWE key-switching key from `lweKskLaw`, and
+evaluating a deterministic output `out : ... → β` against an event `ev : Set β`. -/
+theorem toOuterMeasure_circuitBoot_lweKsk_bind_le {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero q]
+    {β : Type} (b_br b_ks b_pf B_S B_br B_pf B_ks : ℕ)
+    (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic ℤ d)) (inErrLaw : PMF ℤ)
+    (bkErrLaw : PMF ((Fin n → Fin ℓ_br → Negacyclic ℤ d) × (Fin n → Fin ℓ_br → Negacyclic ℤ d)))
+    (pfksMaskErrLaw pfksBodyErrLaw :
+      PMF ((Fin d → Fin ℓ_pf → Negacyclic ℤ d) × (Fin ℓ_pf → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ))
+    (badSIn : Set (Fin n → Bool)) (badIn : Set ℤ)
+    (δ_sIn δ_S δ_in δ_bk δ_pm δ_pb δ_ksk : ℝ≥0) (ev : Set β)
+    (out : (Fin n → Bool) → Negacyclic ℤ d → (Fin n → ZMod q) → ℤ →
+      CircuitBootKey n d q ℓ_br ℓ_pf → LWEKeySwitchKey d n q ℓ_ks → β)
+    (hsIn : sInLaw.toOuterMeasure badSIn ≤ δ_sIn)
+    (hS : sRLWELaw.toOuterMeasure {S | ¬ ∀ r, |S.coeffs r| ≤ (B_S : ℤ)} ≤ δ_S)
+    (hin : inErrLaw.toOuterMeasure badIn ≤ δ_in)
+    (hbk : bkErrLaw.toOuterMeasure
+      {err | ¬ ∀ i j r,
+        |(err.1 i j).coeffs r| ≤ B_br ∧ |(err.2 i j).coeffs r| ≤ B_br} ≤ δ_bk)
+    (hpm : pfksMaskErrLaw.toOuterMeasure
+      {err | ¬ ((∀ i j r, |(err.1 i j).coeffs r| ≤ B_pf) ∧
+        ∀ j r, |(err.2 j).coeffs r| ≤ B_pf)} ≤ δ_pm)
+    (hpb : pfksBodyErrLaw.toOuterMeasure
+      {err | ¬ ((∀ i j r, |(err.1 i j).coeffs r| ≤ B_pf) ∧
+        ∀ j r, |(err.2 j).coeffs r| ≤ B_pf)} ≤ δ_pb)
+    (hks : kskErrLaw.toOuterMeasure {err | ¬ ∀ j r, |err j r| ≤ (B_ks : ℤ)} ≤ δ_ksk)
+    (hgood : ∀ s_in S a_in e_in cbk ksk, s_in ∉ badSIn → (∀ r, |S.coeffs r| ≤ (B_S : ℤ)) →
+      e_in ∉ badIn →
+      (∃ (e_br0 e_br1 : Fin n → Fin ℓ_br → Negacyclic ℤ d)
+        (em0 em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d) (eb0 eb1 : Fin ℓ_pf → Negacyclic ℤ d),
+        IsCircuitBootKey b_br b_pf s_in (castPoly S) cbk e_br0 e_br1 em0 em1 eb0 eb1 ∧
+        (∀ i j r, |(e_br0 i j).coeffs r| ≤ B_br) ∧ (∀ i j r, |(e_br1 i j).coeffs r| ≤ B_br) ∧
+        (∀ i j r, |(em0 i j).coeffs r| ≤ B_pf) ∧ (∀ j r, |(eb0 j).coeffs r| ≤ B_pf) ∧
+        (∀ i j r, |(em1 i j).coeffs r| ≤ B_pf) ∧ (∀ j r, |(eb1 j).coeffs r| ≤ B_pf)) →
+      (∃ e_ksk : Fin d → Fin ℓ_ks → ℤ,
+        IsLWEKeySwitchKey b_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk ∧
+        ∀ j r, |e_ksk j r| ≤ B_ks) →
+      out s_in S a_in e_in cbk ksk ∉ ev) :
+    (sInLaw.bind fun s_in =>
+      sRLWELaw.bind fun S =>
+        (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun a_in =>
+          inErrLaw.bind fun e_in =>
+            (circuitBootKeyLaw b_br b_pf (castPoly S) s_in bkErrLaw pfksMaskErrLaw
+              pfksBodyErrLaw).bind fun cbk =>
+              (lweKskLaw b_ks (binarySecret q s_in) (castPoly S).coeffs kskErrLaw).map fun ksk =>
+                out s_in S a_in e_in cbk ksk).toOuterMeasure ev ≤
+      ↑(δ_sIn + δ_S + δ_in + δ_bk + δ_pm + δ_pb + δ_ksk) := by
+  classical
+  let μ := sInLaw.bind fun s_in =>
+    sRLWELaw.bind fun S =>
+      (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun a_in =>
+        inErrLaw.bind fun e_in =>
+          (circuitBootKeyLaw b_br b_pf (castPoly S) s_in bkErrLaw pfksMaskErrLaw
+            pfksBodyErrLaw).bind fun cbk =>
+            (lweKskLaw b_ks (binarySecret q s_in) (castPoly S).coeffs kskErrLaw).map fun ksk =>
+              out s_in S a_in e_in cbk ksk
+  have heq : μ.toOuterMeasure ev = (μ.map fun y => decide (y ∈ ev)).toOuterMeasure {true} := by
+    rw [PMF.toOuterMeasure_map_apply]
+    congr 1
+    ext y
+    simp
+  change μ.toOuterMeasure ev ≤ _
+  rw [heq, ← ENNReal.coe_toNNReal (Probability.PMF.toOuterMeasure_ne_top _ _)]
+  simp only [μ, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  refine ENNReal.coe_le_coe.mpr <|
+    toOuterMeasure_circuitBoot_bind_le b_br b_pf B_S B_br B_pf sInLaw sRLWELaw inErrLaw bkErrLaw
+      pfksMaskErrLaw pfksBodyErrLaw badSIn badIn δ_sIn δ_S δ_in δ_bk δ_pm δ_pb δ_ksk {true} _
+      hsIn hS hin hbk hpm hpb fun s_in S a_in e_in cbk hs_in hS' he_in hcbk => by
+        rw [← _root_.PMF.bind_pure_comp]
+        refine toOuterMeasure_lweKskLaw_bind_le b_ks B_ks (binarySecret q s_in) (castPoly S).coeffs
+          kskErrLaw δ_ksk {true} _ hks fun ksk hksk => ?_
+        have hnot := hgood s_in S a_in e_in cbk ksk hs_in hS' he_in hcbk hksk
+        simp only [Function.comp_def, PMF.toOuterMeasure_pure_apply, Set.mem_singleton_iff,
+          decide_eq_true_eq, hnot, ↓reduceIte, le_rfl]
 
 /-- Adding the half-modulus shift `q / 2` to a quarter-modulus encoding `±(q / 4) + e` flips `bit`
 to `!bit` modulo `q` with shifted integer error `|v'| ≤ |e| + 2`. -/
