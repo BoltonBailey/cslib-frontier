@@ -373,7 +373,7 @@ abbrev FComAndRoutedSpecW :=
   syncIfWord (sender ∈ C || !ids.all (· < c) || (b.opened.lookup ids).isSome)
     (.hcom ⟨sender, .queryOpen ids⟩) (fun
     | some (.openedLin _ v) =>
-      s.setBank sender { b with opened := (ids, v) :: b.opened }
+      { s with simHCom := s.simHCom.setBankOpened sender ids v }
     | _ => s) s
 
 /-- Word-state mirror of `simSyncProof` (auxiliary commitment bits resolved lazily via `auxBit?`).
@@ -392,7 +392,7 @@ abbrev FComAndRoutedSpecW :=
   else if id < c then
     let b := s.simHCom.bank sender
     syncIfWord (b.bits.lookup id).isSome (.hcom ⟨sender, .queryCommit id⟩) (fun
-      | some (.committed _) => s.setBank sender { b with bits := (id, false) :: b.bits }
+      | some (.committed _) => { s with simHCom := s.simHCom.setBankBit sender id false }
       | _ => s) s
   else if 0 < κ && id < c + 2 * κ * c then
     simSyncProofWord C c sender (((id - c) / 2) / κ) s

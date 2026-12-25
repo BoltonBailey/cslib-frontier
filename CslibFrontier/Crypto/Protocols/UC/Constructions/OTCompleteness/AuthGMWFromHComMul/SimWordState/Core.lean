@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Sim
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState.NetPPT
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.LookupUpdate
 
 /-!
 # Word-State Straight-Line Simulator `authGMW2SimWord`
@@ -84,10 +83,7 @@ dec_structure encAGMWSimWordState agmwSimWordStateDecoder : AGMWSimWordState whe
 /-- Word-state counterpart of `agmwSetBankOpened`. -/
 @[expose] def agmwSetBankOpenedWord (hm : HComMulWordState) (i : Fin 2) (ids : List ℕ)
     (val : Bool) : HComMulWordState :=
-  let bk := hm.hcomAnd.hcom.bank i
-  { hm with
-    hcomAnd := { hm.hcomAnd with
-      hcom := hm.hcomAnd.hcom.setBank i { bk with opened := (ids, val) :: bk.opened } } }
+  { hm with hcomAnd := hm.hcomAnd.setBankOpened i ids val }
 
 /-- Word-state counterpart of `agmwSimCommit`. -/
 @[expose] def agmwSimCommitWord (i : Fin 2) (id : ℕ) (hm : HComMulWordState) : HComMulWordState :=
@@ -366,14 +362,7 @@ theorem toHComMulState_agmwSetBankOpenedWord (hm : HComMulWordState) (i : Fin 2)
       agmwSetBankOpened hm.toHComMulState i ids val := by
   dsimp only [agmwSetBankOpenedWord, agmwSetBankOpened, HComMulWordState.toHComMulState, agmwBank]
   congr 1
-  rw [HComAndWordState.toHComAndState_setHCom]
-  refine hcomAndState_eq ?_ rfl
-  rw [HComAndWordState.toHComAndState_hcom]
-  refine congrArg HCom2State.mk (funext fun j => ?_)
-  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
-    rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;>
-    simp [HCom2WordState.toHCom2State, HCom2WordState.setBank, HCom2WordState.bank,
-      HComWordState.toHComState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate]
+  rw [HComAndWordState.toHComAndState_setBankOpened]
 
 /-- `agmwSimCommitWord` interprets to `agmwSimCommit`. -/
 theorem toHComMulState_agmwSimCommitWord (i : Fin 2) (id : ℕ) (hm : HComMulWordState) :

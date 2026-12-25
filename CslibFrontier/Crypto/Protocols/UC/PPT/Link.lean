@@ -72,7 +72,8 @@ the specified caller reaches only replies covered by an efficiently computable c
   a caller-specific cap on supported replies suffices for strict oracle-PPT linking.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.link_of_reachable`: the linked UC environment is
   strict PPT under the same caller-specific cap.
-* `Cslib.Crypto.Protocols.UC.WordInterface.exists_polyBounded_reply_take`,
+* `Cslib.Crypto.Protocols.UC.WordInterface.exists_word_of_mem_support_lowerWith_query`,
+  `Cslib.Crypto.Protocols.UC.WordInterface.exists_polyBounded_reply_take`,
   `Cslib.Crypto.Protocols.UC.Machine.isReplyBounded_id`: polynomial reply-length bound for
   truncated replies and for the forwarding machine `Machine.id`.
 * `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.routeCorrupt`,
@@ -161,6 +162,18 @@ theorem WordInterface.exists_polyBounded_reply_take {n : ℕ} {ι : Type} {E : �
   exact (hnorm (I.channel q, List.take p.replyBound w)).trans
     (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by enc_len [List.length_take]) d))
 
+/-- Every supported result of a single lowered `WordInterface` query decodes a reply word of
+length at most `limit`. -/
+theorem WordInterface.exists_word_of_mem_support_lowerWith_query
+    {ι : Type} {E : ι → Type}
+    (I : WordInterface E) (limit : ℕ) (q : ι) {r : E q}
+    (hr : r ∈ OracleComp.support
+      (ProbOracleComp.lowerWith I limit (ProbOracleComp.query q))) :
+    ∃ u : List Bool, u.length ≤ limit ∧ I.decodeReply q u = r := by
+  supp_cases hr [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
+    WordInterface.lowerQuery]
+  exact ⟨_, List.length_take_le limit _, rfl⟩
+
 /-- Every supported output of forwarding a single lowered query and keeping state `s` decodes a
 reply word truncated at `limit`. -/
 theorem exists_word_of_mem_support_lowerWith_query_bind_pure
@@ -169,10 +182,11 @@ theorem exists_word_of_mem_support_lowerWith_query_bind_pure
     (hx : x ∈ OracleComp.support
       (ProbOracleComp.lowerWith I limit (ProbOracleComp.query q >>= fun r => pure (r, s)))) :
     ∃ w : List Bool, x.1 = I.decodeReply q (List.take limit w) := by
-  supp_cases hx [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery] with
-    ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
-  exact ⟨w, rfl⟩
+  simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] at hx
+  obtain ⟨r, hr, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
+  rw [OracleComp.eq_of_mem_supportWith_pure hret]
+  obtain ⟨u, hu, hdec⟩ := I.exists_word_of_mem_support_lowerWith_query limit q hr
+  exact ⟨u, by rw [List.take_of_length_le hu, hdec]⟩
 
 /-- The forwarding machine `Machine.id` is `Machine.IsReplyBounded`: each exported reply is an
 imported reply truncated at `p.replyBound` and re-encoded. -/

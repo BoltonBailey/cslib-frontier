@@ -470,11 +470,12 @@ private theorem toComAndSimState_setBank_of_eq (C : Finset (Fin 2)) (c κ : ℕ)
 
 private theorem toComAndSimState_cons_userCommit (C : Finset (Fin 2)) (c κ : ℕ)
     (s : ComAndSimWordState) {sender : Fin 2} {id : ℕ} (hnotC : sender ∉ C) (hlt : id < c) :
-    (s.setBank sender { s.simHCom.bank sender with
-        bits := (id, false) :: (s.simHCom.bank sender).bits }).toComAndSimState C c κ =
+    ({ s with simHCom := s.simHCom.setBankBit sender id false } :
+        ComAndSimWordState).toComAndSimState C c κ =
       (s.toComAndSimState C c κ).setBank sender
         { s.toBank C c κ sender with
           bits := Function.update (s.toBank C c κ sender).bits id (some false) } := by
+  change (s.setBank sender _).toComAndSimState C c κ = _
   refine toComAndSimState_setBank_of_eq C c κ s sender _ _ ?_
   rw [toBank_setBank_same]
   refine HComState.ext rfl (funext fun k => ?_) rfl rfl rfl rfl
@@ -486,11 +487,12 @@ private theorem toComAndSimState_cons_userCommit (C : Finset (Fin 2)) (c κ : �
 private theorem toComAndSimState_cons_userOpen (C : Finset (Fin 2)) (c κ : ℕ)
     (s : ComAndSimWordState) {sender : Fin 2} {ids : List ℕ} (v : Bool) (hnotC : sender ∉ C)
     (hall : ids.all (· < c) = true) :
-    (s.setBank sender { s.simHCom.bank sender with
-        opened := (ids, v) :: (s.simHCom.bank sender).opened }).toComAndSimState C c κ =
+    ({ s with simHCom := s.simHCom.setBankOpened sender ids v } :
+        ComAndSimWordState).toComAndSimState C c κ =
       (s.toComAndSimState C c κ).setBank sender
         { s.toBank C c κ sender with
           opened := Function.update (s.toBank C c κ sender).opened ids (some v) } := by
+  change (s.setBank sender _).toComAndSimState C c κ = _
   refine toComAndSimState_setBank_of_eq C c κ s sender _ _ ?_
   rw [toBank_setBank_same]
   refine HComState.ext rfl rfl rfl (funext fun xs => ?_) rfl rfl
@@ -616,7 +618,7 @@ private def syncUserCommitWordPure (sender : Fin 2) (id : ℕ) (sW : ComAndSimWo
   let b := sW.simHCom.bank sender
   if (b.bits.lookup id).isSome then sW
   else if ((sF.hcom.bank sender).bits id).isSome then
-    sW.setBank sender { b with bits := (id, false) :: b.bits }
+    { sW with simHCom := sW.simHCom.setBankBit sender id false }
   else sW
 
 private def syncUserOpenWordPure (C : Finset (Fin 2)) (c : ℕ) (sender : Fin 2) (ids : List ℕ)
@@ -624,7 +626,7 @@ private def syncUserOpenWordPure (C : Finset (Fin 2)) (c : ℕ) (sender : Fin 2)
   let b := sW.simHCom.bank sender
   if sender ∈ C || !ids.all (· < c) || (b.opened.lookup ids).isSome then sW
   else match (sF.hcom.bank sender).opened ids with
-    | some v => sW.setBank sender { b with opened := (ids, v) :: b.opened }
+    | some v => { sW with simHCom := sW.simHCom.setBankOpened sender ids v }
     | none => sW
 
 private def syncProofWordPure (C : Finset (Fin 2)) (c : ℕ) (sender : Fin 2) (idD : ℕ)

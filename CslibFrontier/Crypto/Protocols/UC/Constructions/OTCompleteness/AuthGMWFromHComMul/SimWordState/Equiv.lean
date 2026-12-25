@@ -149,7 +149,8 @@ private theorem wf_agmwSetBankOpenedWord {hm : HComMulWordState} (hwf : hm.WF) (
   refine hwf mId sp j h1 ?_
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
     rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;>
-    simpa [agmwSetBankOpenedWord, HCom2WordState.setBank, HCom2WordState.bank] using h2
+    simpa [agmwSetBankOpenedWord, HComAndWordState.setBankOpened, HCom2WordState.setBankOpened,
+      HCom2WordState.setBank, HCom2WordState.bank] using h2
 
 private theorem wf_agmwSimProveAndWord {hm : HComMulWordState} (hwf : hm.WF) (i : Fin 2)
     (idA idB idD : ℕ) : (agmwSimProveAndWord i idA idB idD hm).WF := by

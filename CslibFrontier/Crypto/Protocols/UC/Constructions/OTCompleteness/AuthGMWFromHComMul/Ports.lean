@@ -101,9 +101,9 @@ abbrev encAGMWNetR : AGMWNetR ↪ List Bool :=
 
 /-- Total word port for the unrouted composed network `(AGMWCompNetQ, AGMWCompNetR)` of
 `authGMW2Protocol`, combining `agmwNetPort` with the routed `fHComMul` sub-network port
-`WordPort.sum hcomMulPartyPort hcomMulBackPort`. -/
+`hcomMulIdealNetPort`. -/
 @[reducible, expose] def agmwCompNetPort : WordPort AGMWCompNetQ AGMWCompNetR :=
-  WordPort.sum agmwNetPort (WordPort.sum hcomMulPartyPort hcomMulBackPort)
+  WordPort.sum agmwNetPort hcomMulIdealNetPort
 
 /-- Total word port for the statically routed real network `(AGMWRealQ, AGMWRealR)` of
 `authGMW2Protocol`, definitionally equal to

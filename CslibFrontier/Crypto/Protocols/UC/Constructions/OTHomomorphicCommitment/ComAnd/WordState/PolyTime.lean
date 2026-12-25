@@ -69,6 +69,7 @@ end
 
 attribute [local fun_prop] encSimCtx_param_polyTime encSimCtx_state_polyTime encSimCtx_mk_polyTime
 attribute [local fun_prop] WordPort.lowerWith_pure
+attribute [local fun_prop] computable_hcom2Word_setBankBit computable_hcom2Word_setBankOpened
 
 /-! ### Phase-codec eliminators and in-place association-list updates -/
 
@@ -870,16 +871,15 @@ private theorem oppt_syncUserOpenWord {cap : ℕ → ℕ}
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq
       fun o => congrArg _ (by cases o <;> rfl)
   have hf : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × List ℕ) × Option HComAndOutput =>
-      let b := p.1.1.state.simHCom.bank p.1.2.1
       match p.2 with
       | some (.openedLin _ v) =>
-        p.1.1.state.setBank p.1.2.1 { b with opened := (p.1.2.2, v) :: b.opened }
+        { p.1.1.state with simHCom := p.1.1.state.simHCom.setBankOpened p.1.2.1 p.1.2.2 v }
       | _ => p.1.1.state) (encProd encIn hcomAndBackPort.reply) encComAndSimWordState :=
     (by realize_ppt : ComputableInPolyTime
       (fun p : (SimCtx × Fin 2 × List ℕ) × Option HComAndOutput =>
-      let b := p.1.1.state.simHCom.bank p.1.2.1
       match p.2.bind (fun o => match o with | .openedLin _ v => some v | _ => none) with
-      | some v => p.1.1.state.setBank p.1.2.1 { b with opened := (p.1.2.2, v) :: b.opened }
+      | some v =>
+        { p.1.1.state with simHCom := p.1.1.state.simHCom.setBankOpened p.1.2.1 p.1.2.2 v }
       | none => p.1.1.state) (encProd encIn hcomAndBackPort.reply)
       encComAndSimWordState).of_enc_eq fun ⟨_, o⟩ =>
         congrArg encComAndSimWordState (by rcases o with _ | (_ | _ | _ | _) <;> rfl)
@@ -900,15 +900,13 @@ private theorem oppt_syncSlotWord {cap : ℕ → ℕ} (hcap : ComputableInPolyTi
       (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq
       fun o => congrArg _ (by cases o <;> rfl)
   have hfCom : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × ℕ) × Option HComAndOutput =>
-      let b := p.1.1.state.simHCom.bank p.1.2.1
       match p.2 with
       | some (.committed _) =>
-        p.1.1.state.setBank p.1.2.1 { b with bits := (p.1.2.2, false) :: b.bits }
+        { p.1.1.state with simHCom := p.1.1.state.simHCom.setBankBit p.1.2.1 p.1.2.2 false }
       | _ => p.1.1.state) (encProd encIn hcomAndBackPort.reply) encComAndSimWordState :=
     (by realize_ppt : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × ℕ) × Option HComAndOutput =>
-      let b := p.1.1.state.simHCom.bank p.1.2.1
       if (p.2.map fun o => match o with | .committed _ => true | _ => false).getD false then
-        p.1.1.state.setBank p.1.2.1 { b with bits := (p.1.2.2, false) :: b.bits }
+        { p.1.1.state with simHCom := p.1.1.state.simHCom.setBankBit p.1.2.1 p.1.2.2 false }
       else p.1.1.state) (encProd encIn hcomAndBackPort.reply)
       encComAndSimWordState).of_enc_eq fun ⟨_, o⟩ =>
         congrArg encComAndSimWordState (by rcases o with _ | (_ | _ | _ | _) <;> rfl)
@@ -1152,15 +1150,6 @@ private theorem oppt_finishVerify {cap : ℕ → ℕ} (hcap : ComputableInPolyTi
       hAck hAck hAck (oppt_finishVerify_challenged hcap C)).of_eq fun x => by
         cases x.1.state.verifier x.2.1 x.2.2 <;> rfl)
 
-private theorem oppt_preprocess_equiv {α β γ δ ρ : Type} {ea : α ↪ List Bool}
-    {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool} {er : ρ ↪ List Bool}
-    {f : α → β} {g : α → γ} (e : γ ≃ δ)
-    (hf : ComputableInPolyTime f ea eb) (hg : ComputableInPolyTime g ea ec)
-    (he : ∀ x, ed (e x) = ec x)
-    {k : β × δ → FunctionOracleComp Unit ρ} (hk : OPPT (encProd eb ed) er k) :
-    OPPT ea er fun x => k (f x, e (g x)) :=
-  hk.preprocess (hf.prod ((ComputableInPolyTime.of_eq he).comp hg))
-
 private theorem oppt_corruptHCom {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx hcomPartyPort.query) encOut fun x =>
@@ -1199,12 +1188,14 @@ private theorem oppt_corruptHCom {cap : ℕ → ℕ} (hcap : ComputableInPolyTim
   dsimp only [wStep, comAndSimWordHandle]
   exact comAndIdealNetPort.lowerWith_ite (by realize_ppt)
     (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
-    ((oppt_preprocess_equiv hcomInputEquiv
-        (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × Fin 2 × HComInput => (x.1, x.2.1))
-          _ encG)
-        (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × Fin 2 × HComInput => x.2.2)
-          _ encHComInput)
-        (fun x => by cases x <;> rfl) hAll).of_eq fun ⟨_, _, x⟩ => by cases x <;> rfl)
+    ((hAll.preprocess ((by realize_ppt :
+        ComputableInPolyTime (fun x : SimCtx × Fin 2 × HComInput => (x.1, x.2.1))
+          (encProd encSimCtx hcomPartyPort.query) encG).prod
+      ((ComputableInPolyTime.of_eq (f := hcomInputEquiv) fun x => by cases x <;> rfl).comp
+        (by realize_ppt :
+          ComputableInPolyTime (fun x : SimCtx × Fin 2 × HComInput => x.2.2)
+            (encProd encSimCtx hcomPartyPort.query) encHComInput)))).of_eq
+      fun ⟨_, _, x⟩ => by cases x <;> rfl)
 
 private theorem oppt_simBackdoorStepWord {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
@@ -1283,26 +1274,28 @@ private theorem oppt_hcomBackdoor {cap : ℕ → ℕ} (hcap : ComputableInPolyTi
       (encProd (encProd encSimCtx (encFinEnum (Fin 2))) encUnit) encBackIn)
   have hAll := IsOraclePPTOn.sumElimSnd hQC (IsOraclePPTOn.sumElimSnd hQO
     (IsOraclePPTOn.sumElimSnd hDC (IsOraclePPTOn.sumElimSnd hDO hAb)))
-  exact (oppt_preprocess_equiv hcomBackdoorEquiv
-      (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × HCom2Backdoor => (x.1, x.2.sender))
-        _ (encProd encSimCtx (encFinEnum (Fin 2))))
+  exact (hAll.preprocess ((by realize_ppt :
+      ComputableInPolyTime (fun x : SimCtx × HCom2Backdoor => (x.1, x.2.sender))
+        (encProd encSimCtx hcom2BackPort.query) (encProd encSimCtx (encFinEnum (Fin 2)))).prod
+    ((ComputableInPolyTime.of_eq (f := hcomBackdoorEquiv) fun c => by cases c <;> rfl).comp
       (by realize_ppt : ComputableInPolyTime (fun x : SimCtx × HCom2Backdoor => x.2.cmd)
-        _ encHComBackdoor)
-      (fun c => by cases c <;> rfl) hAll).of_eq fun ⟨_, bq⟩ => by
-    dsimp only [wStep, comAndSimWordHandle]
-    cases bq.cmd <;> rfl
+        (encProd encSimCtx hcom2BackPort.query) encHComBackdoor)))).of_eq
+    fun ⟨_, ⟨_, cmd⟩⟩ => by
+      dsimp only [Function.comp_def, wStep, comAndSimWordHandle]
+      cases cmd <;> rfl
 
 private theorem oppt_comAndSimWord_step {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx comAndRealNetPort.query) encOut fun z => wStep cap C z.1 z.2 := by
   have hNet : OPPT (encProd encSimCtx comAndNetPort.query) encOut fun z =>
       wStep cap C z.1 (.inr (.inl z.2)) :=
-    (oppt_preprocess_equiv comAndNetQEquiv (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.snd _ _) (fun q => by cases q <;> rfl)
-      (IsOraclePPTOn.sumElimSnd (oppt_readProof hcap C)
+    IsOraclePPTOn.transport_snd comAndNetQEquiv
+      (ComputableInPolyTime.of_eq fun q => by cases q <;> rfl)
+      ((IsOraclePPTOn.sumElimSnd (oppt_readProof hcap C)
         (IsOraclePPTOn.sumElimSnd (oppt_sendChallenge hcap C)
           (IsOraclePPTOn.sumElimSnd (oppt_deliverChallenge hcap C)
-            (oppt_finishVerify hcap C))))).of_eq fun ⟨_, q⟩ => by cases q <;> rfl
+            (oppt_finishVerify hcap C)))).of_eq fun ⟨_, q⟩ => by
+        rcases q with _ | _ | _ | _ <;> rfl)
   have hSub : OPPT (encProd encSimCtx (WordPort.sum hcomPartyPort hcom2BackPort).query) encOut
       fun z => wStep cap C z.1 (.inr (.inr z.2)) :=
     (IsOraclePPTOn.sumElimSnd (oppt_corruptHCom hcap C) (oppt_hcomBackdoor hcap C)).of_eq

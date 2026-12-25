@@ -109,18 +109,12 @@ private theorem length_encAGMWPartyWordState_stepInput_le (c : ℕ) (i : Fin 2)
     repeat' split_ifs
     all_goals enc_len
 
-private theorem pure_lowerWith_eq {α : Type} {lim : ℕ} {x y : α}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hcomMulPartyPort) lim
-      (pure x : ProbOracleComp AGMWSubSpec α))) : y = x := by
-  simpa only [ProbOracleComp.lowerWith_pure, OracleComp.supportWith_pure,
-    Set.mem_singleton_iff] using hy
-
 private theorem pure_state_length_le {r : AGMWNetR} {st : AGMW2HybridWordState}
     {lim a b : ℕ} {y : AGMWNetR × AGMW2HybridWordState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hcomMulPartyPort) lim
       (pure (r, st)))) :
     (encAGMW2HybridWordState y.2).length ≤ (encAGMW2HybridWordState st).length + a + b := by
-  rw [pure_lowerWith_eq hy]
+  rw [WordInterface.eq_of_mem_lowerWith_pure hy]
   exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
 
 private theorem length_encNat_le_netOpen (i : Fin 2) (w : ℕ) (r : Fin 2) :
@@ -156,7 +150,7 @@ private theorem length_netStartWireWord_le (c : ℕ) (C : Finset (Fin 2)) (i : F
     · simp only [ProbOracleComp.lowerWith_bind, OracleComp.mem_supportWith_bind_iff] at hy
       rcases hy with ⟨_, _, hy2⟩
       cases hgo : agmwGateOpen i w op <;> simp only [hgo] at hy2
-      · obtain rfl := pure_lowerWith_eq hy2
+      · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy2
         exact length_setParty_netStep_le st i _ hw (by
           enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
       · simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
@@ -256,7 +250,7 @@ private theorem length_netOpenWord_le (c : ℕ) (C : Finset (Fin 2)) (w : ℕ) (
       · exact pure_state_length_le hy2
       · exact pure_state_length_le hy2
       · exact pure_state_length_le hy2
-      · obtain rfl := pure_lowerWith_eq hy2
+      · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy2
         exact length_setParty_netStep_le st r _ hwF (by
           enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
     · exact pure_state_length_le hy
@@ -321,7 +315,7 @@ private theorem length_encAGMW2HybridWordState_netStep_le (c : ℕ) (C : Finset 
   | sendOpen w r => exact (length_netOpenWord_le c C w r st b y).1 hy
   | finalizeOpen w r => exact (length_netOpenWord_le c C w r st b y).2 hy
   | abort =>
-    obtain rfl := pure_lowerWith_eq hy
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
     dsimp only [agmwSetAbortWord]
     split_ifs <;> enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields,
       encAGMWPartyWordState_apply, encAGMWPartyWordStateFields]
@@ -802,8 +796,7 @@ private theorem authGMW2HybridWordCert_preserve (cap : ℕ → ℕ)
   rcases protocol_decodeQuery_sum (authGMWPartyPort 2) agmwNetPort ch w with ⟨hc, _⟩ | ⟨hc, _⟩
   · rw [wordHandle_authGMW2HybridWord_inl cap p ch w _ hc,
       agmw2HybridWordStateDecoder.decode_enc] at hres
-    rw [ProbOracleComp.lowerWith_pure] at hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hres
     dsimp only
     by_cases hcor : ((authGMWPartyPort 2).queryDecoder.decode w).1 ∈ p.corrupted
     · simp only [hcor, ↓reduceIte]
@@ -869,12 +862,12 @@ theorem authGMW2HybridWord_isPPT {cap : ℕ → ℕ}
 private noncomputable def agmwCompNetBudget (_ : PPTParam 2) (w : List Bool) : ℕ :=
   match agmwCompNetPort.queryDecoder.decode w with
   | .inl nq => 128 * (agmwNetPort.query nq).length + 512
-  | .inr sq => ((hcomMulPartyPort.sum hcomMulBackPort).query sq).length + 1
+  | .inr sq => (hcomMulIdealNetPort.query sq).length + 1
 
 private theorem computable_agmwCompNetBudget :
     ComputableInPolyTime (fun x : PPTParam 2 × List Bool => agmwCompNetBudget x.1 x.2)
       (encProd (encPPTParam 2) encBits) encUnary := by
-  let subQ := hcomMulPartyPort.sum hcomMulBackPort
+  let subQ := hcomMulIdealNetPort
   have hdec := agmwCompNetPort.queryDecoder.computableInPolyTime
   have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
     realize_ppt
@@ -909,7 +902,7 @@ theorem authGMW2WordProtocol_isPPT {cap : ℕ → ℕ}
     change ComputableInPolyTime (fun κ => 6 * cap κ + 1) encUnary encNat
     realize_ppt
   obtain ⟨d, hd⟩ := fHComMulWord_exists_linear_cert hmulCap
-  let a := (authGMW2HybridWordCert hcap).hybridWrap (nq := hcomMulPartyPort.sum hcomMulBackPort)
+  let a := (authGMW2HybridWordCert hcap).hybridWrap (nq := hcomMulIdealNetPort)
   refine a.isPPT_comp_of_steady d (fun _ _ _ => by
       dsimp only [a, PPTCertificate.hybridWrap, authGMW2HybridWordCert]
       exact le_rfl) agmwCompNetBudget

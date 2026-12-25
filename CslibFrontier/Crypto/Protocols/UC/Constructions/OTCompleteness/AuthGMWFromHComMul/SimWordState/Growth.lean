@@ -107,13 +107,7 @@ private theorem hlen_agmwSetBankOpenedWord_le (hm : HComMulWordState) (i : Fin 2
     (v : Bool) :
     (encHComMulWordState (agmwSetBankOpenedWord hm i ids v)).length ≤
       (encHComMulWordState hm).length + 32 * (encList encNat ids).length + 128 := by
-  have h := length_encHComAndWordState_setBank_le hm.hcomAnd i
-    { hm.hcomAnd.hcom.bank i with opened := (ids, v) :: (hm.hcomAnd.hcom.bank i).opened }
-    (d := 8 * (encList encNat ids).length + 32) (by
-      rw [encHComWordState_apply, encHComWordState_apply]
-      dsimp only
-      enc_len [encHComWordStateFields, encList_cons])
-  dsimp only at h
+  have h := length_encHComAndWordState_setBankOpened_le hm.hcomAnd i ids v
   rw [length_encHComMulWordState, length_encHComMulWordState]
   dsimp only [agmwSetBankOpenedWord]
   omega
@@ -403,7 +397,7 @@ private theorem length_realQuery_le (nq : AGMWNetQ) (i : Fin 2) (x : HComMulInpu
       (hcomMulBackPort.query bq).length ≤
         (agmwRealNetPort.query (.inr (.inr (.inr bq)))).length := by
   refine ⟨?_, ?_, ?_⟩ <;>
-    · dsimp only [agmwRealNetPort, agmwCompNetPort, WordPort.sum]
+    · dsimp only [agmwRealNetPort, agmwCompNetPort, hcomMulIdealNetPort, WordPort.sum]
       enc_len
 
 private theorem length_realReply_le (o : Option HComMulOutput) (br : HComMulBackR) :
@@ -414,7 +408,7 @@ private theorem length_realReply_le (o : Option HComMulOutput) (br : HComMulBack
       (agmwRealNetPort.reply (.inr (.inr (.inr br)))).length ≤
         (hcomMulBackPort.reply br).length + 4 := by
   refine ⟨by decide, by decide, ?_, ?_⟩ <;>
-    · dsimp only [agmwRealNetPort, agmwCompNetPort, WordPort.sum]
+    · dsimp only [agmwRealNetPort, agmwCompNetPort, hcomMulIdealNetPort, WordPort.sum]
       enc_len
 
 private theorem authGMW2SimWord_growth_sub_in (C : Finset (Fin 2)) (i : Fin 2)

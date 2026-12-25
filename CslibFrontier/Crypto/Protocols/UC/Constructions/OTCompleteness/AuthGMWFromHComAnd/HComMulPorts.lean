@@ -50,8 +50,9 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
   `hcomMulBackdoorDecoder`, `hcomMulBackdoorEquiv`, `encHComMulBackR`, `hcomMulBackRDecoder`,
   `hcomMulBackREquiv`: binary encodings, total decoders, and sum equivalences for the `fHComMul`
   wire types.
-* `Cslib.Crypto.Protocols.UC.hcomMulIn`, `hcomMulPartyPort`, `hcomMulBackPort`: per-party,
-  two-party, and backdoor word ports for `fHComMul`.
+* `Cslib.Crypto.Protocols.UC.hcomMulIn`, `hcomMulPartyPort`, `hcomMulBackPort`,
+  `hcomMulIdealNetPort`: per-party, two-party, backdoor, and statically routed ideal-network word
+  ports for `fHComMul`.
 
 ## Main results
 
@@ -139,6 +140,12 @@ abbrev hcomMulPartyPort : WordPort (Fin 2 × HComMulInput) (Option HComMulOutput
 /-- Backdoor word port for `fHComMul` (`HComMulBackdoor → HComMulBackR`). -/
 @[expose] def hcomMulBackPort : WordPort HComMulBackdoor HComMulBackR :=
   .ofDecoder hcomMulBackdoorDecoder hcomMulBackRDecoder
+
+/-- Total word port for the statically routed ideal network of `fHComMul` and `fHComMulWord`. -/
+@[reducible, expose] def hcomMulIdealNetPort :
+    WordPort (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+      (RoutedNetR HComMulOutput HComMulBackR) :=
+  WordPort.sum hcomMulPartyPort hcomMulBackPort
 
 /-! ### Polynomial-time output embedding -/
 

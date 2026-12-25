@@ -43,6 +43,8 @@ cutoff), together with `fHComWord` (#1212, #5293, #8377, #11047).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.HComWordState.toHComState_init`,
+  `Cslib.Crypto.Protocols.UC.toHComState_cons_bits`,
+  `Cslib.Crypto.Protocols.UC.toHComState_cons_opened`,
   `Cslib.Crypto.Protocols.UC.HComWordState.stepSender_toHComState`,
   `Cslib.Crypto.Protocols.UC.HComWordState.stepReceiver_toHComState`,
   `Cslib.Crypto.Protocols.UC.HComWordState.stepInput_toHComState`,
@@ -54,9 +56,14 @@ cutoff), together with `fHComWord` (#1212, #5293, #8377, #11047).
 * `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepSender`,
   `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepReceiver`,
   `Cslib.Crypto.Protocols.UC.computable_hcomWord_stepBackdoor`,
+  `Cslib.Crypto.Protocols.UC.length_encHComWordState_cons_bits_le`,
+  `Cslib.Crypto.Protocols.UC.length_encHComWordState_cons_opened_le`,
+  `Cslib.Crypto.Protocols.UC.length_encHComWordState_cons_comDelivered_le`,
+  `Cslib.Crypto.Protocols.UC.length_encHComWordState_cons_openDelivered_le`,
+  `Cslib.Crypto.Protocols.UC.length_encHComWordState_abort`,
   `Cslib.Crypto.Protocols.UC.length_encHComWordState_stepSender_le`,
   `Cslib.Crypto.Protocols.UC.length_encHComWordState_stepBackdoor_le`: step polytime and length
-  bounds shared with `HomomorphicCommitment.WordState2`.
+  bounds shared with `HomomorphicCommitment.WordState2` and downstream UC clients.
 
 ## Scope and guarantees
 
@@ -198,13 +205,15 @@ dec_structure encHComWordState hcomWordStateDecoder : HComWordState where
   onInput i x s := pure (s.stepInput sender i x)
   onBackdoor q s := pure (s.stepBackdoor q)
 
-private theorem toHComState_cons_bits (id : ℕ) (b : Bool) (s : HComWordState) :
+/-- Prepending `(id, b)` to `s.bits` updates `s.toHComState.bits` via `Function.update`. -/
+theorem toHComState_cons_bits (id : ℕ) (b : Bool) (s : HComWordState) :
     ({ s with bits := (id, b) :: s.bits } : HComWordState).toHComState =
       { s.toHComState with bits := Function.update s.toHComState.bits id (some b) } :=
   HComState.ext rfl (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate id b s.bits)
     rfl rfl rfl rfl
 
-private theorem toHComState_cons_opened (ids : List ℕ) (v : Bool) (s : HComWordState) :
+/-- Prepending `(ids, v)` to `s.opened` updates `s.toHComState.opened` via `Function.update`. -/
+theorem toHComState_cons_opened (ids : List ℕ) (v : Bool) (s : HComWordState) :
     ({ s with opened := (ids, v) :: s.opened } : HComWordState).toHComState =
       { s.toHComState with opened := Function.update s.toHComState.opened ids (some v) } :=
   HComState.ext rfl rfl rfl
@@ -420,6 +429,45 @@ private theorem length_encHComWordState (s : HComWordState) :
       2 * (encList (encList encNat) s.openDelivered).length + 6 := by
   enc_len [encHComWordState_apply, encHComWordStateFields]
 
+/-- Encoded-state growth bound when prepending `(id, b)` to `s.bits`. -/
+theorem length_encHComWordState_cons_bits_le (s : HComWordState) (id : ℕ) (b : Bool) :
+    (encHComWordState { s with bits := (id, b) :: s.bits }).length ≤
+      (encHComWordState s).length + (8 * (encNat id).length + 10) := by
+  have hb : (encBool b).length = 1 := by cases b <;> rfl
+  rw [length_encHComWordState, length_encHComWordState, encList_cons]
+  dsimp only
+  enc_len [hb]
+
+/-- Encoded-state growth bound when prepending `(ids, val)` to `s.opened`. -/
+theorem length_encHComWordState_cons_opened_le (s : HComWordState) (ids : List ℕ) (val : Bool) :
+    (encHComWordState { s with opened := (ids, val) :: s.opened }).length ≤
+      (encHComWordState s).length + (8 * (encList encNat ids).length + 10) := by
+  have hv : (encBool val).length = 1 := by cases val <;> rfl
+  rw [length_encHComWordState, length_encHComWordState, encList_cons]
+  dsimp only
+  enc_len [hv]
+
+/-- Encoded-state growth bound when prepending `id` to `s.comDelivered`. -/
+theorem length_encHComWordState_cons_comDelivered_le (s : HComWordState) (id : ℕ) :
+    (encHComWordState { s with comDelivered := id :: s.comDelivered }).length ≤
+      (encHComWordState s).length + (4 * (encNat id).length + 2) := by
+  rw [length_encHComWordState, length_encHComWordState, encList_cons]
+  dsimp only
+  enc_len
+
+/-- Encoded-state growth bound when prepending `ids` to `s.openDelivered`. -/
+theorem length_encHComWordState_cons_openDelivered_le (s : HComWordState) (ids : List ℕ) :
+    (encHComWordState { s with openDelivered := ids :: s.openDelivered }).length ≤
+      (encHComWordState s).length + (4 * (encList encNat ids).length + 2) := by
+  rw [length_encHComWordState, length_encHComWordState, encList_cons]
+  dsimp only
+  enc_len
+
+/-- Setting `aborted := true` leaves the encoded length of `HComWordState` unchanged. -/
+theorem length_encHComWordState_abort (s : HComWordState) :
+    (encHComWordState { s with aborted := true }).length = (encHComWordState s).length := by
+  rw [length_encHComWordState, length_encHComWordState]
+
 /-- Encoded-state growth bound for `HComWordState.stepSender`. -/
 theorem length_encHComWordState_stepSender_le (x : HComInput) (s : HComWordState) :
     (encHComWordState (s.stepSender x).2).length ≤
@@ -429,18 +477,18 @@ theorem length_encHComWordState_stepSender_le (x : HComInput) (s : HComWordState
     dsimp only [HComWordState.stepSender]
     split_ifs
     · have hid := length_encNat_commit_le_hcomPartyPort 0 id b
-      rw [length_encHComWordState, length_encHComWordState, encList_cons]
+      have hlen := length_encHComWordState_cons_bits_le s id b
       dsimp only
-      enc_len
+      omega
     · dsimp only
       omega
   | openLin ids =>
     dsimp only [HComWordState.stepSender]
     split_ifs
     · have hids := length_encList_openLin_le_hcomPartyPort 0 ids
-      rw [length_encHComWordState, length_encHComWordState, encList_cons]
+      have hlen := length_encHComWordState_cons_opened_le s ids (xorBitsWord s.bits ids)
       dsimp only
-      enc_len
+      omega
     · dsimp only
       omega
   | queryCommit _ | queryOpen _ =>
@@ -473,25 +521,24 @@ theorem length_encHComWordState_stepBackdoor_le (q : HComBackdoor) (s : HComWord
     omega
   | abort =>
     dsimp only [HComWordState.stepBackdoor]
-    rw [length_encHComWordState, length_encHComWordState]
-    dsimp only
+    rw [length_encHComWordState_abort]
     omega
   | deliverCommit id =>
     dsimp only [HComWordState.stepBackdoor]
     split_ifs
     · have hid := length_encNat_deliverCommit_le_hcomBackPort id
-      rw [length_encHComWordState, length_encHComWordState, encList_cons]
+      have hlen := length_encHComWordState_cons_comDelivered_le s id
       dsimp only
-      enc_len
+      omega
     · dsimp only
       omega
   | deliverOpen ids =>
     dsimp only [HComWordState.stepBackdoor]
     split_ifs
     · have hids := length_encList_deliverOpen_le_hcomBackPort ids
-      rw [length_encHComWordState, length_encHComWordState, encList_cons]
+      have hlen := length_encHComWordState_cons_openDelivered_le s ids
       dsimp only
-      enc_len
+      omega
     · dsimp only
       omega
 
