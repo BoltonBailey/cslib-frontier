@@ -341,7 +341,7 @@ theorem decrypt_fnpWordClientMsg {gen : ℕ → ProbComp BalancedModulus.Desc} {
     (xs : List ℕ) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (fnpWordClientMsg nX n keys.1 xs)).support) :
     ((Decoder.list Decoder.bits).decode ct).map (Paillier.decrypt keys.2) =
-      (fnpRootCoeffs (ofBits keys.1) (nX n) xs).map encNat := by
+      (fnpRootCoeffs (ofBits keys.1) (nX n) xs).map (fun m => some (encNat m)) := by
   obtain ⟨d, hd⟩ := Paillier.exists_of_mem_support_keyGen hkeys
   have hNpos : 0 < ofBits keys.1 := by
     rw [hd, ofBits_encNat]

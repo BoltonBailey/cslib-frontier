@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -27,9 +26,9 @@ outputs whether the reply is `2 mod N`. This is the generic argument of [BonehSh
 Section 12.2.1 (pp. 469–470), instantiated through `Encryption.not_indcca2On_of_maulAdversary`; it
 has 1CCA advantage exactly `1` at every security parameter and needs no assumption.
 
-The CCA games use `decryptOpt`, the never-rejecting decryption `some ∘ decrypt`, as the scheme's
-`Option`-valued decryptor, and the admissibility predicate `validMessages` of
-`DCR.indcpaOn_paillier`.
+The CCA games use `decryptOpt`, wrapping `decrypt` with the security-parameter argument expected by
+`INDCCA2On`, as the scheme's `Option`-valued decryptor, and the admissibility predicate
+`validMessages` of `DCR.indcpaOn_paillier`.
 
 ## Main definitions
 
@@ -64,10 +63,9 @@ namespace Cslib.Crypto.Paillier
 
 open Probability Turing.MultiTapeTM Encryption BalancedModulus
 
-/-- Paillier decryption as the `Option`-valued decryptor of the CCA games: it never rejects and
-returns `decrypt sk ct`. -/
+/-- Paillier decryption as the `Option`-valued decryptor of the CCA games. -/
 @[expose] def decryptOpt (_n : ℕ) (sk ct : List Bool) : Option (List Bool) :=
-  some (decrypt sk ct)
+  decrypt sk ct
 
 /-- Multiply a ciphertext by `1 + N` modulo `N ^ 2`, for the public key `pk = N`
 (`addCiphertexts pk ct (encNat (1 + N))`), which adds `1` to the plaintext. -/
@@ -85,23 +83,27 @@ theorem computableInPolyTime_incrementCiphertext :
 
 /-- **Incrementing adds one to the plaintext**: for a valid description `d`, every ciphertext in
 the support of `encrypt n (encNat N) m` increments to a ciphertext that decrypts to
-`(m + 1) mod N`. -/
+`some ((m + 1) mod N)`. -/
 theorem decrypt_incrementCiphertext (d : Desc) {n m : ℕ} {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m)).support) :
     decrypt (encProd encNat encNat (d.modulus, d.totient))
         (incrementCiphertext (encNat d.modulus) ct) =
-      encNat ((m + 1) % d.modulus) := by
+      some (encNat ((m + 1) % d.modulus)) := by
   obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt hct
   have hN : d.modulus ≠ 0 := NeZero.ne _
+  have hN1 : 1 < d.modulus := d.one_lt_modulus
+  have h1lt : 1 + d.modulus < d.modulus ^ 2 := by nlinarith
+  have h1cop : (1 + d.modulus).Coprime d.modulus := by simp
   have hc : ((ciphertext d.modulus m r * (1 + d.modulus) % d.modulus ^ 2 : ℕ) :
       ZMod (d.modulus ^ 2)) =
       (1 + d.modulus) ^ (m + 1) * (r : ZMod (d.modulus ^ 2)) ^ d.modulus := by
     rw [ZMod.natCast_mod, Nat.cast_mul, natCast_ciphertext hN]
     push_cast
     ring
-  rw [incrementCiphertext, addCiphertexts, ofBits_encNat, ofBits_encNat, ofBits_encNat, decrypt,
-    undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat, ofBits_encNat,
-    d.totient_eq, decryptNat_eq d.one_lt_modulus d.coprime_totient hr hc]
+  rw [incrementCiphertext, ofBits_encNat, addCiphertexts_encNat (ciphertext_lt hN m r)
+    (coprime_ciphertext hr) h1lt h1cop, decrypt_encNat, d.totient_eq,
+    decryptNat_eq hN1 d.coprime_totient (Nat.mod_lt _ (pow_pos (NeZero.pos d.modulus) 2)) hr hc,
+    Option.map_some]
 
 /-- **The 1CCA increment adversary against Paillier**: choose `(0, 1)`, query the decryption
 oracle on `incrementCiphertext pk ct`, and output whether the reply is `some (2 mod N)`, which

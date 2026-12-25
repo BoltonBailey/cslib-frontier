@@ -10,15 +10,11 @@ module
 import CslibFrontier.Crypto.Computational.BlumGoldwasser.Security
 import CslibFrontier.Crypto.Computational.CramerShoup.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
-import CslibFrontier.Crypto.Computational.GoldwasserMicali
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.Malleability
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
-import CslibFrontier.Crypto.Computational.Paillier
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Malleability
-import CslibFrontier.Crypto.Computational.Paillier.Security
 import CslibFrontier.Crypto.Computational.WatersIBE.Concrete
 import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Concrete
 import CslibFrontierTests.Crypto.IdentityBased
@@ -302,7 +298,7 @@ example (n : ℕ) :
 -- a ciphertext that decrypts to `6` under the secret key `⟨143, φ(143) = 120⟩`.
 example :
     decrypt (encProd encNat encNat (143, 120))
-      (incrementCiphertext (encNat 143) (encNat (ciphertext 143 5 2))) = encNat 6 := by
+      (incrementCiphertext (encNat 143) (encNat (ciphertext 143 5 2))) = some (encNat 6) := by
   decide
 
 end Paillier

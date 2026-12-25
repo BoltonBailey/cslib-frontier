@@ -150,7 +150,7 @@ private noncomputable def breakFNP35 : AdversaryOf (List ℕ) where
   choose _ _ := pure { msg₀ := [1], msg₁ := [2], state := [] }
   guess _ _ ct :=
     pure (decide (Paillier.decrypt sk35 (((Decoder.list Decoder.bits).decode ct).headD []) =
-      encNat 33))
+      some (encNat 33)))
 
 private theorem isPPT_breakFNP35 : breakFNP35.IsPPT (encList encNat) := by
   have harg : ComputableInPolyTime
@@ -161,7 +161,7 @@ private theorem isPPT_breakFNP35 : breakFNP35.IsPPT (encList encNat) := by
   have hdec : ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool =>
         Paillier.decrypt sk35 (((Decoder.list Decoder.bits).decode x.2.2).headD []))
-      encGuessInput encBits := by
+      encGuessInput (encSilentOption encBits) := by
     simpa only [Function.comp_def] using Paillier.computableInPolyTime_decrypt.comp harg
   constructor
   · realize_ppt [breakFNP35]
@@ -201,13 +201,13 @@ example :
     | cons c cs =>
       rw [hlist, hof35, List.map_cons] at hdec
       cases b
-      · have h34 : Paillier.decrypt sk35 c = encNat 34 := by
+      · have h34 : Paillier.decrypt sk35 c = some (encNat 34) := by
           simpa [show fnpRootCoeffs 35 2 [1] = [34, 1, 0] by decide] using
-            congrArg (·.headD []) hdec
+            congrArg (·.headD none) hdec
         simp [h34]
-      · have h33 : Paillier.decrypt sk35 c = encNat 33 := by
+      · have h33 : Paillier.decrypt sk35 c = some (encNat 33) := by
           simpa [show fnpRootCoeffs 35 2 [2] = [33, 1, 0] by decide] using
-            congrArg (·.headD []) hdec
+            congrArg (·.headD none) hdec
         simp [h33]
   have hadv : (fun n => Encryption.advantage (gameOn (fnpValidClientSets fun _ => 2)
       (Paillier.keyGen fun _ => pure desc35) (fnpWordClientMsg fun _ => 2) breakFNP35) n) =

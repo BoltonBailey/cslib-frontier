@@ -448,9 +448,9 @@ theorem closeTo_decrypt_encrypt_nativeKeyGen_of_lt {n m : ℕ} (hn : 3 ≤ n)
         let keys ← nativeKeyGen n
         let ct ← encrypt n keys.fst m
         return decrypt keys.snd ct)
-      (PMF.pure (encNat m)) (nativeModulusErr n : ℝ≥0∞) := by
+      (PMF.pure (some (encNat m))) (nativeModulusErr n : ℝ≥0∞) := by
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  refine closeTo_nativeKeyGen_bind_pure n _ (encNat m) fun d hp hq => ?_
+  refine closeTo_nativeKeyGen_bind_pure n _ (some (encNat m)) fun d hp hq => ?_
   exact PMF.bind_eq_pure_of_forall_mem_support fun ct hct =>
     congrArg PMF.pure (decrypt_encrypt (mem_support_keyGen_pure d n)
       (by rw [ofBits_encNat]; exact lt_of_lt_of_le hm (two_pow_le_modulus_of_size hn hp hq)) hct)
@@ -465,9 +465,9 @@ theorem closeTo_decrypt_addCiphertexts_nativeKeyGen_of_lt {n m₁ m₂ : ℕ} (h
         let ct₁ ← encrypt n keys.fst m₁
         let ct₂ ← encrypt n keys.fst m₂
         return decrypt keys.snd (addCiphertexts keys.fst ct₁ ct₂))
-      (PMF.pure (encNat (m₁ + m₂))) (nativeModulusErr n : ℝ≥0∞) := by
+      (PMF.pure (some (encNat (m₁ + m₂)))) (nativeModulusErr n : ℝ≥0∞) := by
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  refine closeTo_nativeKeyGen_bind_pure n _ (encNat (m₁ + m₂)) fun d hp hq => ?_
+  refine closeTo_nativeKeyGen_bind_pure n _ (some (encNat (m₁ + m₂))) fun d hp hq => ?_
   refine PMF.bind_eq_pure_of_forall_mem_support fun ct₁ hct₁ => ?_
   exact PMF.bind_eq_pure_of_forall_mem_support fun ct₂ hct₂ => congrArg PMF.pure (by
     rw [decrypt_addCiphertexts (mem_support_keyGen_pure d n) hct₁ hct₂, ofBits_encNat,

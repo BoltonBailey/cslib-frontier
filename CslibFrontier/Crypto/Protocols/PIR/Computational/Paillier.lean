@@ -336,7 +336,7 @@ theorem decryptNat_paillierInnerProdNat_oneHot (d : BalancedModulus.Desc) {c : �
           (1 + (d.modulus : ZMod (d.modulus ^ 2))) ^ (if j = jStar.val then 1 else 0) *
             (r : ZMod (d.modulus ^ 2)) ^ d.modulus) :
     Paillier.decryptNat d.modulus d.modulus.totient (paillierInnerProdNat d.modulus vals cts) =
-      vals[jStar.val]'(hvals.symm ▸ jStar.isLt) := by
+      some (vals[jStar.val]'(hvals.symm ▸ jStar.isLt)) := by
   let es : List ℕ := (oneHotBits c jStar).map fun b => if b then 1 else 0
   have hes_len : es.length = c := by simp [es]
   have hN : d.modulus ≠ 0 := by have := d.one_lt_modulus; omega
@@ -348,7 +348,8 @@ theorem decryptNat_paillierInnerProdNat_oneHot (d : BalancedModulus.Desc) {c : �
         have hesj : es[j]'(by simp [es, hcts ▸ hj]) = if j = jStar.val then 1 else 0 := by
           simp [es, getElem_oneHotBits]
         simpa [hesj] using hcr
-  have hdec := Paillier.decryptNat_eq d.one_lt_modulus d.coprime_totient hrF hcast
+  have hdec := Paillier.decryptNat_eq d.one_lt_modulus d.coprime_totient
+    (paillierInnerProdNat_lt hN vals cts) hrF hcast
   have hdot : natDot vals es = vals[jStar.val]'(hvals.symm ▸ jStar.isLt) :=
     natDot_indicator vals es (hvals.trans hes_len.symm) jStar.val (hvals.symm ▸ jStar.isLt)
       (by simp [es, getElem_oneHotBits])
@@ -374,7 +375,7 @@ row inner products modulo `N ^ 2`; the client decrypts row `i*`. -/
     encList encBits (List.ofFn fun a : Fin r =>
       encNat (paillierInnerProdNat N (List.ofFn fun j : Fin c => (x (a, j)).val) cts))
   reconstruct _ idx sk ans :=
-    let v := ofBits (Paillier.decrypt sk ((frames ans).getD idx.1.val []))
+    let v := ofBits ((Paillier.decrypt sk ((frames ans).getD idx.1.val [])).getD [])
     if hv : v < 2 ^ B then ⟨v, hv⟩ else ⟨0, Nat.two_pow_pos B⟩
 
 /-- Paillier 2D bit-matrix single-server cPIR: specialization of `paillierBlockMatrixCPIR` to
@@ -439,8 +440,8 @@ theorem isCorrect_paillierBlockMatrixCPIR {gen : ℕ → ProbComp BalancedModulu
   have hmapBits : ∀ xs : List (List Bool), xs.map encBits = xs := by
     intro xs; induction xs <;> simp [*]
   simp only [paillierBlockMatrixCPIR, undelimit_encProd, dropDelimited_encProd, encBits_apply,
-    ofBits_encNat, frames_encList, hmapBits, hgetD, Paillier.decrypt, d.totient_eq, hdec,
-    (x (i, jStar)).isLt, ↓reduceDIte, Fin.eta]
+    ofBits_encNat, frames_encList, hmapBits, hgetD, Paillier.decrypt_encNat, d.totient_eq, hdec,
+    Option.map_some, Option.getD_some, (x (i, jStar)).isLt, ↓reduceDIte, Fin.eta]
 
 /-- Perfect correctness of `paillierBitMatrixCPIR`: unconditional for every balanced-modulus
 generator `gen`, because `2 ^ 1 ≤ d.modulus` holds automatically from `1 < d.modulus`. -/

@@ -31,6 +31,9 @@ Consolidates concrete witnesses for `Paillier`, `Paillier.Finite`, `Paillier.Mod
    breaks on fixed `d143` and `nativeKeyGen` (`n = 0, 2`), `factorToDCR` `WithinDCRControl`
    break, and hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`) parameter-independent and capped-budget positive
    and negative witnesses.
+5. Canonical unit ciphertext and secret-key framing validation (`validCiphertext`, `decryptNat`,
+   `decrypt`, and `addCiphertexts` positive round-trip and negative non-unit, out-of-range,
+   non-canonical padding, and malformed-key rejection witnesses).
 -/
 
 namespace CslibFrontierTests.Crypto.Paillier
@@ -44,9 +47,9 @@ open scoped ENNReal NNReal
 example :
     ciphertext 187 175 83 = 23911 ∧
     unitOrOne 187 83 = 83 ∧
-    decryptNat 187 160 23911 = 175 ∧
-    decryptNat 143 120 (ciphertext 143 5 2 * ciphertext 143 7 3 % 143 ^ 2) = 12 ∧
-    decryptNat 143 120 (ciphertext 143 100 2 * ciphertext 143 50 3 % 143 ^ 2) = 7 ∧
+    decryptNat 187 160 23911 = some 175 ∧
+    decryptNat 143 120 (ciphertext 143 5 2 * ciphertext 143 7 3 % 143 ^ 2) = some 12 ∧
+    decryptNat 143 120 (ciphertext 143 100 2 * ciphertext 143 50 3 % 143 ^ 2) = some 7 ∧
     isBalancedModulusPair 5 7 = true ∧
     isBalancedModulusPair 5 5 = false ∧
     isBalancedModulusPair 2 3 = false ∧
@@ -485,5 +488,195 @@ example :
   have h2δ : 2 * δ ≤ 1 / 2 := (mul_le_mul_of_nonneg_left hδ (by norm_num)).trans_eq (by norm_num)
   exact ⟨hle, hle.trans_lt
     ((add_lt_add_of_le_of_lt h2δ (nativePaillier_err_lt_half hn)).trans_eq (by norm_num))⟩
+
+/-! ### 5. Canonical unit ciphertext and secret-key framing validation -/
+
+private theorem encNat_ofBits_append_false_ne (w : List Bool) :
+    encNat (ofBits (w ++ [false])) ≠ w ++ [false] := fun h => by
+  have hof : ofBits (w ++ [false]) = ofBits w := by simp [ofBits]
+  have hle := length_encNat_ofBits_le w
+  have hlen := congrArg List.length h
+  rw [hof, List.length_append, List.length_singleton] at hlen
+  omega
+
+-- Positive kernel-checked round-trip, canonical unit validation, and homomorphic addition checks
+-- on `N = 35` (`φ(35) = 24`) and `N = 143` (`φ(143) = 120`).
+example :
+    let pk35 := encNat 35
+    let sk35 := encProd encNat encNat (35, 24)
+    let sk143 := encProd encNat encNat (143, 120)
+    validCiphertext 35 (encNat (ciphertext 35 0 1)) = true ∧
+    validCiphertext 35 (encNat (ciphertext 35 19 3)) = true ∧
+    decrypt sk35 (encNat (ciphertext 35 0 1)) = some (encNat 0) ∧
+    decrypt sk35 (encNat (ciphertext 35 19 3)) = some (encNat 19) ∧
+    decrypt sk35 (addCiphertexts pk35
+      (encNat (ciphertext 35 19 3)) (encNat (ciphertext 35 22 4))) = some (encNat 6) ∧
+    decrypt sk143 (encNat (ciphertext 143 42 5)) = some (encNat 42) := by
+  decide
+
+-- Positive universal support canonicality and round-trip across every `BalancedModulus.Desc`.
+example (d : Desc) (n m : ℕ) (hm : m < d.modulus) {ct : List Bool}
+    (hct : ct ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m)).support) :
+    validCiphertext d.modulus ct = true ∧
+      decrypt (encProd encNat encNat (d.modulus, d.totient)) ct = some (encNat m) := by
+  have hkeys : (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient)) ∈
+      (ProbComp.eval (keyGen (fun _ => pure d) n)).support := by
+    simp [keyGen, ProbComp.eval_pure]
+  obtain ⟨r, hr, hct_eq⟩ := exists_of_mem_support_encrypt hct
+  refine ⟨?_, decrypt_encrypt hkeys (by simpa [ofBits_encNat] using hm) hct⟩
+  rw [hct_eq]
+  exact validCiphertext_encNat d.one_lt_modulus (ciphertext_lt (NeZero.ne _) m r)
+    (coprime_ciphertext hr)
+
+-- Degenerate-modulus boundary checks for `coprime_ciphertext` (`N = 0`) and
+-- `addCiphertexts_encNat` (`N = 1`).
+example (m : ℕ) : (ciphertext 0 m 1).Coprime 0 ∧
+    addCiphertexts (encNat 1) (encNat 0) (encNat 0) = encNat (0 * 0 % 1 ^ 2) :=
+  ⟨coprime_ciphertext (Nat.coprime_one_left 0),
+   addCiphertexts_encNat Nat.zero_lt_one (Nat.coprime_one_right 0)
+     Nat.zero_lt_one (Nat.coprime_one_right 0)⟩
+
+-- Concrete negative kernel-checked rejection of prime-factor non-units (`5`, `7`), `0`, `N = 35`,
+-- out-of-range modular shifts, trailing-`false` padded ciphertexts, malformed secret keys, and
+-- degenerate `(N, t)` / `pk` inputs on `d35` (`N = 35`, `φ(35) = 24`).
+example :
+    let pk35 := encNat 35
+    let sk35 := encProd encNat encNat (35, 24)
+    decryptNat 35 24 0 = none ∧
+    decryptNat 35 24 5 = none ∧
+    decryptNat 35 24 7 = none ∧
+    decryptNat 35 24 35 = none ∧
+    decryptNat 35 24 (18 + 35 ^ 2) = none ∧
+    decrypt sk35 [] = none ∧
+    decrypt sk35 (encNat 5) = none ∧
+    decrypt sk35 (encNat 7) = none ∧
+    decrypt sk35 (encNat 35) = none ∧
+    decrypt sk35 (encNat (18 + 35 ^ 2)) = none ∧
+    decrypt sk35 (encNat 18 ++ [false]) = none ∧
+    addCiphertexts pk35 (encNat 18) [] = [] ∧
+    addCiphertexts pk35 (encNat 18) (encNat 5) = [] ∧
+    addCiphertexts pk35 (encNat 7) (encNat 18) = [] ∧
+    addCiphertexts pk35 (encNat 18) (encNat 35) = [] ∧
+    addCiphertexts pk35 (encNat 18) (encNat (1 + 35 ^ 2)) = [] ∧
+    addCiphertexts pk35 (encNat 18) (encNat 1 ++ [false]) = [] ∧
+    decrypt sk35 (addCiphertexts pk35 (encNat 18) []) = none ∧
+    decrypt [] (encNat 18) = none ∧
+    decrypt [true] (encNat 18) = none ∧
+    decrypt [false] (encNat 18) = none ∧
+    decrypt (sk35 ++ [false]) (encNat 18) = none ∧
+    decrypt (delimit (encNat 35 ++ [false]) ++ encNat 24) (encNat 18) = none ∧
+    decrypt (encProd encNat encNat (0, 24)) (encNat 1) = none ∧
+    decrypt (encProd encNat encNat (1, 1)) (encNat 1) = none ∧
+    decrypt (encProd encNat encNat (35, 0)) (encNat 18) = none ∧
+    decrypt (encProd encNat encNat (35, 5)) (encNat 18) = none ∧
+    addCiphertexts [] (encNat 1) (encNat 1) = [] ∧
+    addCiphertexts (encNat 1) (encNat 1) (encNat 1) = [] ∧
+    addCiphertexts (pk35 ++ [false]) (encNat 18) (encNat 18) = [] := by
+  decide
+
+-- Universal rejection of non-unit ciphertexts (`[]`, `encNat N`, `encNat p`, `encNat q`, and any
+-- `ct` with `¬ (ofBits ct).Coprime N`) across every `BalancedModulus.Desc`, including under
+-- `addCiphertexts`.
+example (d : Desc) (ct₁ ct : List Bool) (hncop : ¬ (ofBits ct).Coprime d.modulus) :
+    let pk := encNat d.modulus
+    let sk := encProd encNat encNat (d.modulus, d.totient)
+    decrypt sk [] = none ∧
+      decrypt sk (encNat d.modulus) = none ∧
+      decrypt sk (encNat d.p) = none ∧
+      decrypt sk (encNat d.q) = none ∧
+      decrypt sk ct = none ∧
+      addCiphertexts pk ct₁ ct = [] ∧
+      decrypt sk (addCiphertexts pk ct₁ ct) = none := by
+  have hN1 : 1 < d.modulus := d.one_lt_modulus
+  have hnot0 : ¬ Nat.Coprime 0 d.modulus := by rw [Nat.coprime_zero_left]; omega
+  have hnotN : ¬ Nat.Coprime d.modulus d.modulus := by rw [Nat.coprime_self]; omega
+  have hnotp : ¬ Nat.Coprime d.p d.modulus := fun h => by
+    have hdvd : d.p ∣ 1 := h ▸ Nat.dvd_gcd (dvd_refl d.p) (dvd_mul_right d.p d.q)
+    have hp2 : 2 < d.p := d.property.two_lt_fst
+    have := Nat.le_of_dvd Nat.zero_lt_one hdvd
+    omega
+  have hnotq : ¬ Nat.Coprime d.q d.modulus := fun h => by
+    have hdvd : d.q ∣ 1 := h ▸ Nat.dvd_gcd (dvd_refl d.q) (dvd_mul_left d.q d.p)
+    have hq2 : 2 < d.q := d.property.two_lt_snd
+    have := Nat.le_of_dvd Nat.zero_lt_one hdvd
+    omega
+  have hdec0 : decrypt (encProd encNat encNat (d.modulus, d.totient)) [] = none := by
+    rw [show ([] : List Bool) = encNat 0 from rfl, decrypt_encNat, Option.map_eq_none_iff,
+      decryptNat_eq_none_iff]
+    exact fun h => hnot0 h.2.2.2
+  have hadd : addCiphertexts (encNat d.modulus) ct₁ ct = [] := by
+    rw [addCiphertexts_eq_nil_iff, ofBits_encNat]
+    rintro ⟨_, _, hv₂⟩
+    exact hncop (validCiphertext_eq_true_iff.mp hv₂).2.2.2
+  refine ⟨hdec0, ?_, ?_, ?_, ?_, hadd, hadd.symm ▸ hdec0⟩
+  · rw [decrypt_encNat, Option.map_eq_none_iff, decryptNat_eq_none_iff]
+    exact fun h => hnotN h.2.2.2
+  · rw [decrypt_encNat, Option.map_eq_none_iff, decryptNat_eq_none_iff]
+    exact fun h => hnotp h.2.2.2
+  · rw [decrypt_encNat, Option.map_eq_none_iff, decryptNat_eq_none_iff]
+    exact fun h => hnotq h.2.2.2
+  · rw [decrypt_eq_none_iff]
+    simp only [encProd_apply, undelimit_delimit_append, ofBits_encNat]
+    exact fun h => hncop h.2.2.2.2.2
+
+-- Universal rejection of out-of-range modular shifts `encNat (c + k * N ^ 2)` (`1 ≤ k`) and
+-- trailing-`false` padded ciphertexts `w ++ [false]` across every `BalancedModulus.Desc`.
+example (d : Desc) (ct₁ w : List Bool) (c k : ℕ) (hk : 1 ≤ k) :
+    let pk := encNat d.modulus
+    let sk := encProd encNat encNat (d.modulus, d.totient)
+    decrypt sk (encNat (c + k * d.modulus ^ 2)) = none ∧
+      decrypt sk (w ++ [false]) = none ∧
+      addCiphertexts pk ct₁ (encNat (c + k * d.modulus ^ 2)) = [] ∧
+      addCiphertexts pk ct₁ (w ++ [false]) = [] := by
+  have hge : d.modulus ^ 2 ≤ c + k * d.modulus ^ 2 := by
+    have : 1 * d.modulus ^ 2 ≤ k * d.modulus ^ 2 := Nat.mul_le_mul_right _ hk
+    omega
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [decrypt_encNat, Option.map_eq_none_iff, decryptNat_eq_none_iff]
+    exact fun h => absurd h.2.2.1 (not_lt.mpr hge)
+  · rw [decrypt_eq_none_iff]
+    exact fun h => encNat_ofBits_append_false_ne w h.2.1
+  · rw [addCiphertexts_eq_nil_iff, ofBits_encNat]
+    rintro ⟨_, _, hv₂⟩
+    have hlt := (validCiphertext_eq_true_iff.mp hv₂).2.2.1
+    rw [ofBits_encNat] at hlt
+    omega
+  · rw [addCiphertexts_eq_nil_iff]
+    rintro ⟨_, _, hv₂⟩
+    exact encNat_ofBits_append_false_ne w (validCiphertext_eq_true_iff.mp hv₂).1
+
+-- Universal rejection of malformed and non-canonically framed secret keys and public keys.
+example (d : Desc) (ct ct₁ ct₂ w : List Bool) :
+    let sk := encProd encNat encNat (d.modulus, d.totient)
+    decrypt [] ct = none ∧
+      decrypt [true] ct = none ∧
+      decrypt [false] ct = none ∧
+      decrypt (sk ++ [false]) ct = none ∧
+      addCiphertexts (w ++ [false]) ct₁ ct₂ = [] := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [decrypt_eq_none_iff]
+    have h0 : ofBits (undelimit []) = 0 := rfl
+    exact fun h => absurd (h0 ▸ h.2.2.1) (by decide)
+  · rw [decrypt_eq_none_iff]
+    have h0 : ofBits (undelimit [true]) = 0 := rfl
+    exact fun h => absurd (h0 ▸ h.2.2.1) (by decide)
+  · rw [decrypt_eq_none_iff]
+    have h0 : ofBits (undelimit [false]) = 0 := rfl
+    exact fun h => absurd (h0 ▸ h.2.2.1) (by decide)
+  · rw [decrypt_eq_none_iff]
+    intro h
+    have hdrop : dropDelimited (encProd encNat encNat (d.modulus, d.totient) ++ [false]) =
+        encNat d.totient ++ [false] := by
+      rw [encProd_apply, List.append_assoc, dropDelimited_delimit_append]
+    have hund : undelimit (encProd encNat encNat (d.modulus, d.totient) ++ [false]) =
+        encNat d.modulus := by
+      rw [encProd_apply, List.append_assoc, undelimit_delimit_append]
+    have hsk := h.1
+    rw [hund, hdrop, ofBits_encNat] at hsk
+    have hdrop2 := congrArg dropDelimited hsk
+    rw [encProd_apply, dropDelimited_delimit_append, hdrop] at hdrop2
+    exact encNat_ofBits_append_false_ne (encNat d.totient) hdrop2
+  · rw [addCiphertexts_eq_nil_iff]
+    exact fun h => encNat_ofBits_append_false_ne w h.1
 
 end CslibFrontierTests.Crypto.Paillier

@@ -117,8 +117,12 @@ theorem closeTo_addCiphertexts_encrypt (d : Desc) (n m₁ m₂ : ℕ)
         (fun c : (ZMod (d.modulus ^ 2))ˣ => encNat (c : ZMod (d.modulus ^ 2)).val) := by
     rw [Nat.cast_add, ← eval_mul_paillierEncrypt hc₁]
     exact (PMF.map_map_eq_map _ fun c₂ => by
-      simp only [addCiphertexts, ofBits_encNat, ciphertext_eq_val d.modulus m₁ r₁ hr₁, c₁,
-        Units.val_mul, ZMod.val_mul]).trans (PMF.map_map_eq_map _ fun _ => rfl).symm
+      have hc₂_cop : (c₂ : ZMod (d.modulus ^ 2)).val.Coprime d.modulus :=
+        (ZMod.val_coe_unit_coprime c₂).coprime_dvd_right (dvd_pow_self _ two_ne_zero)
+      rw [addCiphertexts_encNat (ciphertext_lt (NeZero.ne _) m₁ r₁)
+        (coprime_ciphertext hr₁) (ZMod.val_lt c₂) hc₂_cop]
+      simp only [ciphertext_eq_val d.modulus m₁ r₁ hr₁, c₁, Units.val_mul, ZMod.val_mul]).trans
+      (PMF.map_map_eq_map _ fun _ => rfl).symm
   have h := (closeTo_encrypt_paillierEncrypt d n m₂ hsize).map
     (addCiphertexts (encNat d.modulus) (encNat (ciphertext d.modulus m₁ r₁)))
   rw [hideal] at h

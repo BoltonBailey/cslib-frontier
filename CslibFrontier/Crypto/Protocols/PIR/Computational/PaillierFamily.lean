@@ -12,14 +12,10 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Family
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.Paillier
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.Nat.Size
 
 /-!
 # Growing Paillier Block-Matrix Single-Server cPIR Families
@@ -334,7 +330,7 @@ theorem computableInPolyTime_answer_paillierBlockFamily
   rfl
 
 private def blockDecrypt (s i : ℕ) (sk ans : List Bool) : ℕ :=
-  ofBits (Paillier.decrypt sk ((frames ans).getD (i / s) []))
+  ofBits ((Paillier.decrypt sk ((frames ans).getD (i / s) [])).getD [])
 
 private def clampBlock (B v : ℕ) : ℕ :=
   if decide (v < 2 ^ B) = true then v else 0
@@ -350,8 +346,10 @@ private theorem reconstruct_paillierBlockFamily_eq (gen : ℕ → ProbComp Balan
   simp only [paillierBlockFamily, SingleServerCPIRFamily.reconstruct_ofSeq,
     SingleServerCPIR.reconstruct_comap, paillierBlockMatrixCPIR, blockReconstructWord,
     encFinFn_apply]
-  have key : ofBits (Paillier.decrypt sk ((frames ans).getD (flatToMatrixIdx (s n) i).1.val [])) =
-      blockDecrypt (s n) i.val sk ans := by
+  have key :
+      ofBits ((Paillier.decrypt sk
+        ((frames ans).getD (flatToMatrixIdx (s n) i).1.val [])).getD []) =
+        blockDecrypt (s n) i.val sk ans := by
     rw [blockDecrypt, val_flatToMatrixIdx_fst]
   rw [key]
   generalize blockDecrypt (s n) i.val sk ans = v
