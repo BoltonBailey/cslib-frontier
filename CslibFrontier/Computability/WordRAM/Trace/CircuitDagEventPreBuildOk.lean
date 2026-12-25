@@ -27,17 +27,44 @@ Each builder lemma extends `AllPreNodesOk` over the nodes that the builder appen
 the instruction lookup plus a constant, so it is quadratic in the sorting depth of the lookup. Its
 output bound is `eventCircuitryOutPreBound`, the bound of `CircuitDagAugmentedSearch`, and its
 machine budget is a polynomial in the code lengths of the leaf circuits, the widths and the
-sorting depth. The instruction lookup appends `pi` nodes, so the budgets fix the query to
-`AugFamily.inputMembersBounded`.
+sorting depth, `eventCircuitryPreSteps`. The instruction lookup appends `pi` nodes, so the budgets
+fix the query to `AugFamily.inputMembersBounded`.
+
+## Main definitions
+
+* `eventCircuitryPreSteps`: the machine budget of the event circuitry of a clock.
 
 ## Main results
 
 * `buildEventCircuitryRaw_preNodeOk`: the event circuitry of a clock whose instruction lookup has
   sorting depth `d` has output-descent budget `37 * d * d + 78 * d + 109`, output bound
-  `eventCircuitryOutPreBound` and an explicit machine budget.
+  `eventCircuitryOutPreBound` and machine budget `eventCircuitryPreSteps`.
 -/
 
 public section
+
+namespace Cslib.WordRAM.RegisterTrace.Compiler
+
+open Circuits.Boolean
+
+/-- The machine budget of the event circuitry `DagState.buildEventCircuitryRaw r w k t L`: a
+polynomial in the code lengths of the leaves of `L`, in `r`, `w`, `k` and in the sorting depth `d`
+of the instruction lookup with `t` ticks. -/
+@[expose] def eventCircuitryPreSteps (L : ClockLeaves) (r w k t : ℕ) : ℕ :=
+  let d := batchLookupCircuit.depth t (pcBits L.progLen)
+  let Bad := max 1 L.addrCode.2.length
+  let Bpr := 1 + (w + 2) * (2 * (r * w + (w + 1)) + 2)
+  let Bmid := (Bad * 33 + 1) * (2 * (aluWidth w + (r * w + (w + 1))) + 2)
+  let Dw := OutputBuses.rowWidth r k
+  let Bns := 2 * (2 * (Dw + (w + 1)) + 2)
+  let Baux := (2 + Bns) * (2 * (Dw + (Dw + (w + 1))) + 2)
+  let Bjoin := (actionClockOutPreBound L r w + Baux) *
+    (2 * (OutputBuses.actionWidth r w + (Dw + (Dw + (w + 1)))) + 2)
+  4 * w + 2 * (Bpr * (Bad * ((103 * d * d + 225 * d) / 2 + 115) + 12 * Bmid + 20) +
+    Bns + actionClockOutPreBound L r w + Baux) +
+    Bjoin * (max 1 L.allInputsCode.2.length * (2 * max 1 L.selCode.2.length + 6) + 18) + 117
+
+end Cslib.WordRAM.RegisterTrace.Compiler
 
 namespace Cslib.Circuits.Boolean
 
@@ -501,8 +528,9 @@ wires, let `K` be a valid cache for it, and let every node of the state `st` mee
 and let the state after `DagState.buildEventCircuitryRaw` sit in `D`. If `cap` is at least
 `4 * (pcBits L.progLen + 1 + (5 + (w + (w + w))))`, the fanout bound of the sorter wirings of the
 instruction lookup, and `eventCircuitryOutPreBound L r w k`, and the global budgets are at least
-`37 * d * d + 78 * d + 109` and the machine budget `ps` below, every appended node meets them, and
-the event circuitry has these budgets and output bound `eventCircuitryOutPreBound L r w k`. -/
+`37 * d * d + 78 * d + 109` and the machine budget `eventCircuitryPreSteps L r w k t`, every
+appended node meets them, and the event circuitry has these budgets and output bound
+`eventCircuitryOutPreBound L r w k`. -/
 theorem buildEventCircuitryRaw_preNodeOk {r w k t : ℕ} {L : ClockLeaves}
     {st : DagState WireExpr SubstExpr AugFamily}
     (hcap : max (4 * (pcBits L.progLen + 1 + (5 + (w + (w + w)))))
@@ -511,23 +539,13 @@ theorem buildEventCircuitryRaw_preNodeOk {r w k t : ℕ} {L : ClockLeaves}
     (hAll : AllPreNodesOk AugFamily.inputMembersBounded D K st.nodes.length outSteps cap
       preSteps) :
     let d := batchLookupCircuit.depth t (pcBits L.progLen)
-    let Bad := max 1 L.addrCode.2.length
-    let Bpr := 1 + (w + 2) * (2 * (r * w + (w + 1)) + 2)
-    let Bmid := (Bad * 33 + 1) * (2 * (aluWidth w + (r * w + (w + 1))) + 2)
-    let Dw := OutputBuses.rowWidth r k
-    let Bns := 2 * (2 * (Dw + (w + 1)) + 2)
-    let Baux := (2 + Bns) * (2 * (Dw + (Dw + (w + 1))) + 2)
-    let Bjoin := (actionClockOutPreBound L r w + Baux) *
-      (2 * (OutputBuses.actionWidth r w + (Dw + (Dw + (w + 1)))) + 2)
-    let ps := 4 * w + 2 * (Bpr * (Bad * ((103 * d * d + 225 * d) / 2 + 115) + 12 * Bmid + 20) +
-      Bns + actionClockOutPreBound L r w + Baux) +
-      Bjoin * (max 1 L.allInputsCode.2.length * (2 * max 1 L.selCode.2.length + 6) + 18) + 117
     let res := st.buildEventCircuitryRaw r w k t L
-    37 * d * d + 78 * d + 109 ≤ outSteps → ps ≤ preSteps →
+    37 * d * d + 78 * d + 109 ≤ outSteps → eventCircuitryPreSteps L r w k t ≤ preSteps →
       AllPreNodesOk AugFamily.inputMembersBounded D K res.1.nodes.length outSteps cap preSteps ∧
         PreNodeOk AugFamily.inputMembersBounded D K outSteps cap res.2
-          (37 * d * d + 78 * d + 109) (eventCircuitryOutPreBound L r w k) ps := by
-  dsimp only [DagState.buildEventCircuitryRaw] at hIn ⊢
+          (37 * d * d + 78 * d + 109) (eventCircuitryOutPreBound L r w k)
+          (eventCircuitryPreSteps L r w k t) := by
+  dsimp only [DagState.buildEventCircuitryRaw, eventCircuitryPreSteps] at hIn ⊢
   intro hOS hPS
   set d := batchLookupCircuit.depth t (pcBits L.progLen)
   set P := (103 * d * d + 225 * d) / 2

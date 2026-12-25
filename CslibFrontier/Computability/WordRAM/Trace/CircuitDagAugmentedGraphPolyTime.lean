@@ -46,6 +46,9 @@ suffices.
   `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augRemBound_polyTime`: the output and search
   bounds of `CircuitDagAugmentedSearch` are polynomial-time in unary word width and register count
   and binary counts.
+* `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.actionClockOutPreBound_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.eventCircuitryOutPreBound_polyTime`: the output
+  bounds of the action clock and of the event circuitry are polynomial-time in unary widths.
 -/
 
 public section
@@ -208,8 +211,10 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 
 attribute [local fun_prop] pcBits_polyTime batchLookupDepth_polyTime
 
+/-- `actionClockOutPreBound` is polynomial-time, with the leaves encoded by `eClockLeaves`, `r` and
+`w` in unary, and the result in unary. -/
 @[local fun_prop]
-private theorem actionClockOutPreBound_polyTime {L : γ → ClockLeaves} {r w : γ → ℕ}
+theorem actionClockOutPreBound_polyTime {L : γ → ClockLeaves} {r w : γ → ℕ}
     (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun z => actionClockOutPreBound (L z) (r z) (w z)) encIn encUnary := by
@@ -225,8 +230,10 @@ private theorem actionClockArgPrevBound_polyTime {L : γ → ClockLeaves} {r w t
   dsimp only [actionClockArgPrevBound, aluWidth]
   fun_prop
 
+/-- `eventCircuitryOutPreBound` is polynomial-time, with the leaves encoded by `eClockLeaves`, `r`,
+`w` and `k` in unary, and the result in unary. -/
 @[local fun_prop]
-private theorem eventCircuitryOutPreBound_polyTime {L : γ → ClockLeaves} {r w k : γ → ℕ}
+theorem eventCircuitryOutPreBound_polyTime {L : γ → ClockLeaves} {r w k : γ → ℕ}
     (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary) (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun z => eventCircuitryOutPreBound (L z) (r z) (w z) (k z))
