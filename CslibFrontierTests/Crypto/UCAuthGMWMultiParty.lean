@@ -7,13 +7,12 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusion
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.HybridEquiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.NetPPT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.Ports
-import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.WordState
 
 /-!
 # External-`module` tests for general `n`-party `authGMWProtocol`
@@ -40,9 +39,12 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
   documented `#1212` `i ∈ C` boundary.
 * All-corrupt exact simulation (`eval_exec_authGMW_allCorrupt`) for `n = 0` (`C = ∅`) and
   `n = 3, C = Finset.univ`, against arbitrary environments.
-* Association-list word-state functionality and protocol equivalence (`fAuthGMWWord`,
-  `fAuthGMWWord_isPPT`, `eval_exec_fAuthGMWWord_eq`, `eval_exec_authGMWWordProtocol_eq`,
-  `authGMWRealNetPort`) plus concrete `C = ∅` `.abort` no-op and `openReady` latch checks.
+* Association-list word-state execution equivalence (`eval_exec_fAuthGMWWord_eq`,
+  `eval_exec_authGMWWordProtocol_eq`) across `n = 0, 1, 2, 3` and empty, partial, and full
+  corruption sets, plus concrete `C = ∅` `.abort` no-op and `openReady` latch checks.
+* Strict-PPT certificates at `n = 1, 2, 3` (total party word ports need `n ≥ 1`):
+  `fAuthGMWWord_isPPT`, `authGMWSubFamilyWord_isPPT`, `authGMWHybridWord_isPPT`,
+  `authGMWWordProtocol_isPPT`, and its `corruptRouter` lift onto `authGMWRealNetPort`.
 -/
 
 set_option linter.privateModule false
@@ -420,5 +422,86 @@ private example :
     AuthGMWWordState.computable_partyStepInput 2,
     AuthGMWWordState.oppt_netHandleWord 2 (.const 4),
     AuthGMWWordState.oppt_netHandleWord 3 (.const 2)⟩
+
+/-- External-`module` witness for `authGMWSubFamilyWord_isPPT`, `authGMWHybridWord_isPPT`,
+`authGMWWordProtocol_isPPT`, and its `corruptRouter` lift onto `authGMWRealNetPort` across
+`n = 1` (`pairCount 1 = 0`, `cap = 0`), `n = 2` (`pairCount 2 = 1`, `cap = 4`), and `n = 3`
+(`pairCount 3 = 3`, dynamic `cap = id`, testing every session `j : Fin 4`). -/
+private example :
+    (fAuthGMWWord 1 fun _ => 0).IsPPT (authGMWPartyPort 1) (authGMWBackPort 1) ∧
+    (authGMWSubFamilyWord 1 (fun _ => 0) 0).IsPPT
+      (authGMWSubPartyPort 1 0) (authGMWSubBackPort 1 0) ∧
+    (authGMWHybridWord 1 fun _ => 0).IsPPT
+      (authGMWPartyPort 1) (authGMWNetPort 1) (authGMWSubPartyPort 1) ∧
+    (authGMWWordProtocol 1 fun _ => 0).IsPPT (authGMWPartyPort 1) (authGMWCompNetPort 1) ∧
+    (∀ j : Fin (pairCount 2 + 1), (authGMWSubFamilyWord 2 (fun _ => 4) j).IsPPT
+      (authGMWSubPartyPort 2 j) (authGMWSubBackPort 2 j)) ∧
+    (authGMWHybridWord 2 fun _ => 4).IsPPT
+      (authGMWPartyPort 2) (authGMWNetPort 2) (authGMWSubPartyPort 2) ∧
+    (authGMWWordProtocol 2 fun _ => 4).IsPPT (authGMWPartyPort 2) (authGMWCompNetPort 2) ∧
+    (∀ j : Fin (pairCount 3 + 1), (authGMWSubFamilyWord 3 id j).IsPPT
+      (authGMWSubPartyPort 3 j) (authGMWSubBackPort 3 j)) ∧
+    (authGMWHybridWord 3 id).IsPPT
+      (authGMWPartyPort 3) (authGMWNetPort 3) (authGMWSubPartyPort 3) ∧
+    (authGMWWordProtocol 3 id).IsPPT (authGMWPartyPort 3) (authGMWCompNetPort 3) ∧
+    Protocol.IsPPT (fun κ C => corruptRouter C (authGMWWordProtocol 3 id κ C))
+      (authGMWPartyPort 3) (authGMWRealNetPort 3) :=
+  let hid := Turing.MultiTapeTM.ComputableInPolyTime.unary_to_binary
+  ⟨fAuthGMWWord_isPPT 1 (.const 0),
+    authGMWSubFamilyWord_isPPT 1 (.const 0) 0,
+    authGMWHybridWord_isPPT 1 (.const 0),
+    authGMWWordProtocol_isPPT 1 (.const 0),
+    authGMWSubFamilyWord_isPPT 2 (.const 4),
+    authGMWHybridWord_isPPT 2 (.const 4),
+    authGMWWordProtocol_isPPT 2 (.const 4),
+    authGMWSubFamilyWord_isPPT 3 hid,
+    authGMWHybridWord_isPPT 3 hid,
+    authGMWWordProtocol_isPPT 3 hid,
+    (authGMWWordProtocol_isPPT 3 hid).corruptRouter
+      (WordPort.computable_partyIndex (authGMWInputPort 3))⟩
+
+/-- Boundary `n = 0, 1, 2, 3` execution-equivalence witnesses for `fAuthGMWWord` and
+`authGMWWordProtocol` across empty (`∅`), partial (`{0}`, `{0, 2}`), and full (`Finset.univ`)
+corruption sets. -/
+private example {AdvQ AdvR : Type}
+    (AI₀ : ExecAdversary 0 (AuthGMWInput 0) AuthGMWOutput (AuthGMWBackQ 0) (AuthGMWBackR 0)
+      AdvQ AdvR)
+    (AR₀ : ExecAdversary 0 (AuthGMWInput 0) AuthGMWOutput (AuthGMWCompNetQ 0) (AuthGMWCompNetR 0)
+      AdvQ AdvR)
+    (Z₀ : Environment 0 (AuthGMWInput 0) AuthGMWOutput AdvQ AdvR)
+    (AR₁ : ExecAdversary 1 (AuthGMWInput 1) AuthGMWOutput (AuthGMWCompNetQ 1) (AuthGMWCompNetR 1)
+      AdvQ AdvR)
+    (Z₁ : Environment 1 (AuthGMWInput 1) AuthGMWOutput AdvQ AdvR)
+    (AR₂ : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput (AuthGMWCompNetQ 2) (AuthGMWCompNetR 2)
+      AdvQ AdvR)
+    (Z₂ : Environment 2 (AuthGMWInput 2) AuthGMWOutput AdvQ AdvR)
+    (AR₃ : ExecAdversary 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWCompNetQ 3) (AuthGMWCompNetR 3)
+      AdvQ AdvR)
+    (Z₃ : Environment 3 (AuthGMWInput 3) AuthGMWOutput AdvQ AdvR)
+    (κ : ℕ) (z : List Bool) :
+    (exec (fAuthGMWWord 0 fun _ => 0).toProtocol AI₀ ∅ Z₀ 0 []).eval =
+      (exec (fAuthGMW 0 fun _ => 0).toProtocol AI₀ ∅ Z₀ 0 []).eval ∧
+    (exec (authGMWWordProtocol 0 fun _ => 0) AR₀ ∅ Z₀ 0 []).eval =
+      (exec (authGMWProtocol 0 fun _ => 0) AR₀ ∅ Z₀ 0 []).eval ∧
+    (exec (authGMWWordProtocol 1 fun _ => 2) AR₁ ∅ Z₁ κ z).eval =
+      (exec (authGMWProtocol 1 fun _ => 2) AR₁ ∅ Z₁ κ z).eval ∧
+    (exec (authGMWWordProtocol 1 fun _ => 2) AR₁ Finset.univ Z₁ κ z).eval =
+      (exec (authGMWProtocol 1 fun _ => 2) AR₁ Finset.univ Z₁ κ z).eval ∧
+    (exec (authGMWWordProtocol 2 id) AR₂ {0} Z₂ κ z).eval =
+      (exec (authGMWProtocol 2 id) AR₂ {0} Z₂ κ z).eval ∧
+    (exec (authGMWWordProtocol 3 id) AR₃ ∅ Z₃ κ z).eval =
+      (exec (authGMWProtocol 3 id) AR₃ ∅ Z₃ κ z).eval ∧
+    (exec (authGMWWordProtocol 3 id) AR₃ {0, 2} Z₃ κ z).eval =
+      (exec (authGMWProtocol 3 id) AR₃ {0, 2} Z₃ κ z).eval ∧
+    (exec (authGMWWordProtocol 3 id) AR₃ Finset.univ Z₃ κ z).eval =
+      (exec (authGMWProtocol 3 id) AR₃ Finset.univ Z₃ κ z).eval :=
+  ⟨eval_exec_fAuthGMWWord_eq 0 _ AI₀ ∅ Z₀ 0 [],
+    eval_exec_authGMWWordProtocol_eq 0 _ AR₀ ∅ Z₀ 0 [],
+    eval_exec_authGMWWordProtocol_eq 1 _ AR₁ ∅ Z₁ κ z,
+    eval_exec_authGMWWordProtocol_eq 1 _ AR₁ Finset.univ Z₁ κ z,
+    eval_exec_authGMWWordProtocol_eq 2 _ AR₂ {0} Z₂ κ z,
+    eval_exec_authGMWWordProtocol_eq 3 _ AR₃ ∅ Z₃ κ z,
+    eval_exec_authGMWWordProtocol_eq 3 _ AR₃ {0, 2} Z₃ κ z,
+    eval_exec_authGMWWordProtocol_eq 3 _ AR₃ Finset.univ Z₃ κ z⟩
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty

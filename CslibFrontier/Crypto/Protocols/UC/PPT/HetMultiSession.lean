@@ -54,8 +54,10 @@ strict-PPT word-model predicates and the call-budget predicates (`PolyBounded`) 
 
 * `Cslib.Crypto.Protocols.UC.isCostBounded_liftHetMultiParty`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_liftMultiParty`,
+  `Cslib.Crypto.Protocols.UC.isCostBounded_pkgMultiHybridWrap_handle`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_multiHybridWrap_handle`: transport `requestCost`
-  bounds through `liftHetMultiParty`, `liftMultiParty`, and `multiHybridWrap`.
+  bounds through `liftHetMultiParty`, `liftMultiParty`, `pkgMultiHybridWrap`, and
+  `multiHybridWrap`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.hetSessionHopEnv`: direct strict-PPT witness for
   `hetSessionHopEnv` (requiring strict-PPT and reply-bound certificates only for simulated sessions
   `j ≠ j₀`).
@@ -796,9 +798,56 @@ theorem isCostBounded_liftMultiParty {m n : ℕ} {SubIn SubOut NQ NR : Type} {α
       (liftMultiParty (NQ := NQ) (NR := NR) prog) B :=
   isCostBounded_liftHetMultiParty (fun _ => subParty) (fun _ => subNet) hp
 
-/-- Transport interface-`requestCost` bounds on a homogeneous multi-session hybrid machine `M`
-through `multiHybridWrap` onto `SSP.depSessionInterface fun _ => WordInterface.exec subParty
-subNet` and `WordInterface.protocol party outerNet`. -/
+/-- Transport interface-`requestCost` bounds on a heterogeneous multi-session hybrid machine `M`
+through `pkgMultiHybridWrap inj` onto `SSP.depSessionInterface fun j => WordInterface.exec
+(subParty j) (subNet j)` and `WordInterface.protocol party outerNet`. -/
+theorem isCostBounded_pkgMultiHybridWrap_handle
+    {m n : ℕ} {In Out NetQ NetR OuterR : Type} {SubIn SubOut NQ NR : Fin m → Type}
+    (party : WordPort (Fin n × In) (Option Out))
+    (subParty : (j : Fin m) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (subNet : (j : Fin m) → WordPort (NQ j) (NR j))
+    (inj : (j : Fin m) → NR j → OuterR)
+    (outerNet : WordPort (HetMultiNetQ m NetQ NQ) (NetR ⊕ OuterR))
+    (M : Machine (hetMultiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
+    (budget : ℕ)
+    (req : (WordInterface.protocol party outerNet).Channel × List Bool)
+    (s : M.State)
+    (hinl : req.1 = .inl () → OracleComp.IsCostBounded
+      (hetMultiPartyInterface subParty).requestCost
+      ((M.handle (.inl (party.queryDecoder.decode req.2))).run s) budget)
+    (houter : ∀ nq, req.1 = .inr () → outerNet.queryDecoder.decode req.2 = .outer nq →
+      OracleComp.IsCostBounded (hetMultiPartyInterface subParty).requestCost
+        ((M.handle (.inr nq)).run s) budget)
+    (hsub : ∀ j sq, req.1 = .inr () → outerNet.queryDecoder.decode req.2 = .sub j sq →
+      ((subNet j).query sq).length + 1 ≤ budget) :
+    OracleComp.IsCostBounded
+      (SSP.depSessionInterface fun j => WordInterface.exec (subParty j) (subNet j)).requestCost
+      (((pkgMultiHybridWrap inj M).handle
+        ((WordInterface.protocol party outerNet).decodeQuery req.1 req.2)).run s)
+      budget := by
+  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
+  · exact isCostBounded_liftHetMultiParty subParty subNet (hinl rfl)
+  · change OracleComp.IsCostBounded _
+      (((pkgMultiHybridWrap inj M).handle (.inr (outerNet.queryDecoder.decode w))).run s) budget
+    cases hq : outerNet.queryDecoder.decode w with
+    | outer nq =>
+      change OracleComp.IsCostBounded _
+        (liftHetMultiParty ((Sum.inl <$> M.handle (.inr nq)).run s)) _
+      rw [StateT.run_map, liftHetMultiParty_map]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (isCostBounded_liftHetMultiParty subParty subNet (houter nq rfl hq))
+    | sub j sq =>
+      change OracleComp.IsCostBounded _ ((StateT.lift ((fun r => Sum.inr (inj j r)) <$>
+        ProbOracleComp.query (spec := hetSessionSpec n SubIn SubOut NQ NR) ⟨j, .inr sq⟩)).run s) _
+      simp only [StateT.run_lift, bind_pure_comp, Functor.map_map]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query
+          (cost := (SSP.depSessionInterface fun j =>
+            WordInterface.exec (subParty j) (subNet j)).requestCost)
+          (Sum.inr ⟨j, .inr sq⟩)).mono (hsub j sq rfl hq))
+
+/-- Homogeneous specialization of `isCostBounded_pkgMultiHybridWrap_handle` for
+`multiHybridWrap`. -/
 theorem isCostBounded_multiHybridWrap_handle
     {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (party : WordPort (Fin n × In) (Option Out))
@@ -822,26 +871,9 @@ theorem isCostBounded_multiHybridWrap_handle
       (SSP.depSessionInterface fun _ : Fin m => WordInterface.exec subParty subNet).requestCost
       (((multiHybridWrap (NR := NR) M).handle
         ((WordInterface.protocol party outerNet).decodeQuery req.1 req.2)).run s)
-      budget := by
-  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-  · exact (multiHybridWrap_handle_inl (NQ := NQ) (NR := NR) M
-      (party.queryDecoder.decode w) s).symm ▸
-      isCostBounded_liftMultiParty subParty subNet (hinl rfl)
-  · change OracleComp.IsCostBounded _
-      (((multiHybridWrap M).handle (.inr (outerNet.queryDecoder.decode w))).run s) budget
-    cases hq : outerNet.queryDecoder.decode w with
-    | outer nq =>
-      exact (multiHybridWrap_handle_inr_outer (NQ := NQ) (NR := NR) M nq s).symm ▸
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (isCostBounded_liftMultiParty subParty subNet (houter nq rfl hq))
-    | sub e sq =>
-      refine (multiHybridWrap_handle_inr_sub (NR := NR) M e sq s).symm ▸
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((OracleComp.IsCostBounded.query
-            (cost := (SSP.depSessionInterface fun _ : Fin m =>
-              WordInterface.exec subParty subNet).requestCost)
-            (Sum.inr ⟨e, .inr sq⟩)).mono ?_)
-      exact hsub e sq rfl hq
+      budget :=
+  isCostBounded_pkgMultiHybridWrap_handle party (fun _ => subParty) (fun _ => subNet) (fun _ r => r)
+    outerNet M budget req s hinl houter hsub
 
 section FinPiCert
 

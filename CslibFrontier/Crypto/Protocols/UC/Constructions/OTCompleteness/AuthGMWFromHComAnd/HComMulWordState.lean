@@ -60,9 +60,10 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComMulWord_eq`: exact UC execution equivalence with
   `fHComMul`.
 * `Cslib.Crypto.Protocols.UC.fHComMulWord_isPPT`,
+  `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_step_cert`,
   `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_cert`: uniform strict-PPT certificate
-  for `fHComMulWord` over `(hcomMulPartyPort, hcomMulBackPort)` and routed linear-in-request
-  reply/state growth certificate.
+  for `fHComMulWord` over `(hcomMulPartyPort, hcomMulBackPort)` and unrouted and routed
+  linear-in-request reply/state growth certificates.
 
 ## Scope and guarantees
 
@@ -1738,6 +1739,47 @@ theorem HComMulWordState.length_reply_stepBackdoorWith_le (u : Bool) (bq : HComM
   | computeMul _ _ | commitMulOut _ _ | deliverMul _ _ | abortMul _ _ =>
     exact hAck.trans (Nat.le_add_left 256 _)
 
+/-- Uniform strict-PPT certificate for `(fHComMulWord cap).toProtocol` with explicit
+linear-in-request reply and encoded-state growth bounds. -/
+theorem fHComMulWord_exists_linear_step_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate (fHComMulWord cap).toProtocol WordInterface.empty
+      (WordInterface.protocol hcomMulPartyPort hcomMulBackPort),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComMulInput HComMulOutput HComMulBackdoor HComMulBackR q ×
+          ((fHComMulWord cap).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          ((((fHComMulWord cap).toProtocol p.secParam p.corrupted).handle q).run s)) →
+        ((WordInterface.protocol hcomMulPartyPort hcomMulBackPort).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            (64 * ((WordInterface.protocol hcomMulPartyPort hcomMulBackPort).request q).length +
+              256) ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            (64 * ((WordInterface.protocol hcomMulPartyPort hcomMulBackPort).request q).length +
+              256) := by
+  refine ⟨(fHComMulWordCert hcap).toProtocol, fun p q s y hy => ?_⟩
+  rcases q with ⟨i, x⟩ | bq <;> dsimp only [IdealFunctionality.toProtocol, fHComMulWord] at hy
+  · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
+    have hr := HComMulWordState.length_reply_stepInput_le i x s
+    have hs := HComMulWordState.length_stepInput_le (i, x) s
+    change (hcomMulPartyPort.reply (s.stepInput i x).1).length ≤ (encHComMulWordState s).length +
+        (64 * (hcomMulPartyPort.query (i, x)).length + 256) ∧
+      (encHComMulWordState (s.stepInput i x).2).length ≤ (encHComMulWordState s).length +
+        (64 * (hcomMulPartyPort.query (i, x)).length + 256)
+    dsimp only at hs
+    omega
+  · dsimp only [StateT.run] at hy
+    rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at hy
+    obtain ⟨u, rfl⟩ := mem_support_stepBackdoor hy
+    have hr := HComMulWordState.length_reply_stepBackdoorWith_le u bq s
+    have hs := HComMulWordState.length_stepBackdoorWith_le u bq s
+    change (hcomMulBackPort.reply (s.stepBackdoorWith u bq).1).length ≤
+        (encHComMulWordState s).length + (64 * (hcomMulBackPort.query bq).length + 256) ∧
+      (encHComMulWordState (s.stepBackdoorWith u bq).2).length ≤
+        (encHComMulWordState s).length + (64 * (hcomMulBackPort.query bq).length + 256)
+    omega
+
 /-- Uniform strict-PPT certificate for `corruptRouter C ((fHComMulWord cap).toProtocol κ C)`
 with explicit linear-in-request reply and encoded-state growth bounds for downstream
 `PPTCertificate.isPPT_comp_of_steady` consumers. -/
@@ -1762,29 +1804,14 @@ theorem fHComMulWord_exists_linear_cert {cap : ℕ → ℕ}
           ((cert.codec p.secParam p.corrupted).enc s).length +
             64 * ((WordInterface.protocol hcomMulPartyPort
               hcomMulIdealNetPort).request q).length + 256 := by
-  have hparty : ComputableInPolyTime (fun w => (hcomMulPartyPort.queryDecoder.decode w).1)
-      encBits (encFinite (Fin 2)) :=
-    (ComputableInPolyTime.of_finite (fun i : Fin 2 => i)).comp
-      ((ComputableInPolyTime.fst _ _).comp hcomMulPartyPort.queryDecoder.computableInPolyTime)
-  let baseCert := (fHComMulWordCert hcap).toProtocol
-  refine ⟨baseCert.routeCorrupt hparty, fun p q s y hy => ?_⟩
+  obtain ⟨cert, h⟩ := fHComMulWord_exists_linear_step_cert hcap
+  refine ⟨cert.routeCorrupt (WordPort.computable_partyIndex _), fun p q s y hy => ?_⟩
   have hb := routeCorrupt_step_bounds ((fHComMulWord cap).toProtocol p.secParam p.corrupted)
     p.corrupted WordInterface.empty p.replyBound hcomMulPartyPort hcomMulBackPort
-    (fun s => (encHComMulWordState s).length) (fun L => 64 * L + 256)
+    (fun s => ((cert.codec p.secParam p.corrupted).enc s).length) (fun L => 64 * L + 256)
     (fun _ => by omega) (by decide) hy
-    (fun i x _ r s' hr => by
-      dsimp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
-      rw [ProbOracleComp.sample_pure] at hr
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
-      exact ⟨le_trans (HComMulWordState.length_reply_stepInput_le i x s) (by omega),
-        le_trans (HComMulWordState.length_stepInput_le (i, x) s) (by omega)⟩)
-    (fun bq _ r s' hr => by
-      dsimp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
-      rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at hr
-      obtain ⟨u, hu⟩ := mem_support_stepBackdoor hr
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hu
-      exact ⟨le_trans (HComMulWordState.length_reply_stepBackdoorWith_le u bq s) (by omega),
-        le_trans (HComMulWordState.length_stepBackdoorWith_le u bq s) (by omega)⟩)
+    (fun i x _ r s' hr => h p (.inl (i, x)) s (r, s') hr)
+    (fun bq _ r s' hr => h p (.inr bq) s (r, s') hr)
   exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
     hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
