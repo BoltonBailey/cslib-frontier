@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Problems.OptimalDecoupling
 import CslibFrontier.Computability.Complexity.Problems.SmallestTemporalNetwork.NPComplete
 import CslibFrontier.Computability.Complexity.Problems.TemporalConstraints
 
@@ -119,3 +120,36 @@ register_result "smallest-part-of-temporal-network-np-complete" where
     schedule, the condition on walks is that of Definition 3 and Lemma 4 of the source. For \
     dispatchable parts, all walks have their negative bounds first, and the lightest ones \
     are shortest walks. The promise problem of the other entry is not covered."
+
+register_result "optimal-temporal-decoupling-np-hard" where
+  title := "It is NP-hard to decide whether a temporal decoupling with a given score exists (after \
+    Planken, de Weerdt and Witteveen 2010), also for quadratic scores without negative coefficients"
+  topic := "NP-completeness"
+  sources := [
+    { paper := PlankenEtAl2010, theorem := "Theorem 2 (hasDecouplingWithScore_npHard)",
+      locator := "Section 6, p. 793; the problem is defined on the same page" }
+  ]
+  theorems := [
+    Cslib.Complexity.OptimalDecoupling.hasDecouplingWithScore_npHard,
+    Cslib.Complexity.OptimalDecoupling.hasDecouplingWithScore_nonneg_quadratic_npHard
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit 78a2ee5e6a3a01a4693a9c46a78fb7bd229091ca, \
+    recorded on #22226 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22226#issuecomment-8052885106). \
+    It compared the statements and definitions with the published paper and followed \
+    the proof, but did not build the library."
+  scope := "An instance is a simple temporal network with integers in binary as bounds, a \
+    reference point, the time-points of the first of two agents, a score and an integer to \
+    reach. The bounds of the decoupling lie in any linearly ordered commutative ring, such as \
+    the real numbers. The source has real numbers throughout. It allows any metric on a \
+    network and its decoupling and does not say how it is given. Here the score is a \
+    polynomial with integer coefficients, given by its monomials, in the shortest distances \
+    of the decoupling, which have to be finite where the score uses them. The metric in the \
+    source's proof is evaluated at the bounds of the decoupling. Hardness is by a native \
+    polynomial-time reduction from independent set. The source reduces from vertex cover, \
+    with a quadratic metric that has negative coefficients. \
+    The second theorem, for degree at most two and no negative coefficients, is not in the \
+    source. Membership in NP is not covered, and neither is the source's polynomial-time \
+    algorithm for linear metrics (Theorem 5)."

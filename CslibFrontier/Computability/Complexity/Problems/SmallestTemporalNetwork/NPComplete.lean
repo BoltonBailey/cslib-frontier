@@ -154,19 +154,17 @@ private structure Lists (F : List TemporalConstraint)
 private theorem lists_least [IsStrictOrderedRing K] : Lists N.least (N.matrix K) where
   entry c hc := by
     obtain ⟨h, hs, ht, hle⟩ := mem_least.mp hc
-    refine ⟨hs, ht, le_antisymm (List.minimum_le_of_mem' ?_) (List.le_minimum_of_forall_le ?_)⟩
-    · exact List.mem_map.mpr ⟨c, by simp [h], rfl⟩
-    · simp only [List.mem_map, List.mem_filter, decide_eq_true_eq, forall_exists_index, and_imp]
-      rintro _ c' hc' h₁ h₂ rfl
-      exact_mod_cast hle c' hc' h₁ h₂
+    refine ⟨hs, ht, le_antisymm (matrix_le h rfl rfl) (List.le_minimum_of_forall_le ?_)⟩
+    simp only [List.mem_map, List.mem_filter, decide_eq_true_eq, forall_exists_index, and_imp]
+    rintro _ c' hc' h₁ h₂ rfl
+    exact_mod_cast hle c' hc' h₁ h₂
   exists_mem i j w hw := by
     have := List.minimum_mem hw
     simp only [List.mem_map, List.mem_filter, decide_eq_true_eq] at this
     obtain ⟨c, ⟨hc, hs, ht⟩, rfl⟩ := this
     refine ⟨c, mem_least.mpr ⟨hc, hs ▸ i.property, ht ▸ j.property, fun c' hc' h₁ h₂ => ?_⟩, hs, ht,
       rfl⟩
-    have : N.matrix K i j ≤ (c'.bound : K) := List.minimum_le_of_mem'
-      (List.mem_map.mpr ⟨c', by simp [hc', h₁, h₂, hs, ht], rfl⟩)
+    have : N.matrix K i j ≤ (c'.bound : K) := matrix_le hc' (h₁.trans hs) (h₂.trans ht)
     rw [hw] at this
     exact_mod_cast this
 
