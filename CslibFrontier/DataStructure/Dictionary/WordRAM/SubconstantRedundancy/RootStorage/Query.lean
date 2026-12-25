@@ -38,11 +38,13 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 
 ## Main results
 
-* `RootStorage.rootMapPrefix_congr`, `RootStorage.rootMapPrefix_eq_some_iff`,
-  `RootStorage.rootCountsOf_congr`, `RootStorage.rootForestPot_eq_of_hdr_dir`,
-  `RootStorage.RootStorageRep.count_eq_card_dom`, `RootStorage.RootStorageRep.congr`: root-array
-  lookup characterization, header-count/potential/representation congruence, and active-count vs.
-  `StorageTable` domain-cardinality equality.
+* `RootStorage.rootHdr_read_congr`, `RootStorage.rootArr_read_congr`,
+  `RootStorage.rootPool_mem_congr`, `RootStorage.rootMapPrefix_congr`,
+  `RootStorage.rootMapPrefix_eq_some_iff`, `RootStorage.rootCountsOf_congr`,
+  `RootStorage.rootForestPot_eq_of_hdr_dir`, `RootStorage.RootStorageRep.count_eq_card_dom`,
+  `RootStorage.RootStorageRep.congr`: header/array/pool/count/potential/representation congruence,
+  root-array lookup characterization, and active-count vs. `StorageTable` domain-cardinality
+  equality.
 * `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizes_rootQueryGen`: exact
   read-only lookup certificates (`cost ≤ 270`, `∅` frame).
 * `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizes_rootOverwriteGen`:
@@ -108,7 +110,9 @@ theorem rootOff_le (fe : RootForestEnv) :
     rootHdrBits, rootForestBits, rootForestMetaBits, rootPoolDirFieldsOf, poolValBits, rootPoolEnv]
   omega
 
-private theorem rootHdr_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {hidx : ℕ}
+/-- A single header field `hidx < 2 * fe.numRoots` depends only on `readBitsAt` values inside
+`[fe.forestBitOff, rootSlicesOff fe)`. -/
+theorem rootHdr_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {hidx : ℕ}
     (hhidx : hidx < 2 * fe.numRoots)
     (hhdr : ∀ off width, fe.forestBitOff ≤ off → off + width ≤ rootSlicesOff fe →
       readBitsAt fe.streamBase off width fe.w mem' =
@@ -118,7 +122,9 @@ private theorem rootHdr_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
   hhdr _ fe.ptrBits (Nat.le_add_right _ _)
     (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hhidx) _)
 
-private theorem rootArr_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
+/-- A single `(u₁, idx)` slot in a flat `numRoots × tableCap1` array of `slotBits`-wide entries
+depends only on `readBitsAt` values inside `[arrOff, arrOff + numRoots * tableCap1 * slotBits)`. -/
+theorem rootArr_read_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
     {arrOff slotBits u₁ idx : ℕ} (hu : u₁ < fe.numRoots) (hidx : idx < fe.tableCap1)
     (hcongr : ∀ off width, arrOff ≤ off →
       off + width ≤ arrOff + fe.numRoots * fe.tableCap1 * slotBits →
@@ -136,7 +142,8 @@ private theorem lt_rootCountsOf {fe : RootForestEnv} {mem : ℕ → ℕ} {u idx 
     idx < rootCountsOf fe mem u := by
   simpa only [rootCountsOf, ite_eq_left hu] using hidx
 
-private theorem rootPool_mem_congr {V : ℕ} {fe : RootForestEnv} {counts : ℕ → ℕ}
+/-- Bitstream invariance at offsets `≥ rootPoolOff fe` preserves `RootPoolRep`. -/
+theorem rootPool_mem_congr {V : ℕ} {fe : RootForestEnv} {counts : ℕ → ℕ}
     {vals : ℕ → ℕ → ℕ} {mem mem' : ℕ → ℕ}
     (hpool : RootPoolRep V (rootPoolEnv fe) counts vals mem)
     (heq : ∀ off width, rootPoolOff fe ≤ off →
@@ -604,18 +611,9 @@ private theorem rootSlice_btree_ready {U V n R p_min q_min p_max q_max w totalBi
     (hu : u₁ < fe.numRoots) :
     BTreeEnvValid w totalBits fe.nSlice (rootSliceEnv fe u₁) s ∧
     BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice
-      (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem) (rootMapOf fe s.mem u₁) := by
-  have hse : rootSliceEnv fe u₁ =
-      rootBTreeEnv (canonicalSchedule h) fe.w fe.streamBase (rootSliceOff fe u₁) := by
-    dsimp only [rootSliceEnv]
-    rw [hcore.fe_eq]
-    rfl
-  obtain ⟨_, hbrep⟩ := (hcore.slice_valid u₁ hu).toBTreeSliceRep h <|
-    le_of_le_of_eq (hcore.insCount_le u₁ hu)
-      (congrArg (2 * ·) (congrArg RootForestEnv.tableCap1 hcore.fe_eq))
-  rw [← show fe.nSlice = rootBTreeNSlice (canonicalSchedule h) from
-    congrArg RootForestEnv.nSlice hcore.fe_eq, ← hse] at hbrep
-  exact ⟨hv.slice hu, hbrep⟩
+      (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem) (rootMapOf fe s.mem u₁) :=
+  ⟨hv.slice hu, validRootSlice_toBTreeSliceRep u₁ hcore.fe_eq (hcore.insCount_le u₁ hu)
+    (hcore.slice_valid u₁ hu)⟩
 
 /-! ## Section 3: `rootQueryGenProg` and `rootOverwriteGenProg` -/
 

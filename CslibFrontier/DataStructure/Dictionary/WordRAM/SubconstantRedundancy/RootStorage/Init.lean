@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Pop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
@@ -91,8 +90,7 @@ theorem rootPool_frame_of_ge {V : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → 
       RootPoolRep V (rootPoolEnv fe) counts vals mem') ∧
     (∀ counts, rootPoolPot (rootPoolEnv fe) counts mem' =
       rootPoolPot (rootPoolEnv fe) counts mem) :=
-  ⟨fun _ _ hp => hp.congr (fun _ _ => heq _ _ (Nat.le_add_right _ _))
-      (fun _ _ => heq _ _ ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))),
+  ⟨fun _ _ hp => rootPool_mem_congr hp heq,
     fun _ => Finset.sum_congr rfl fun _ _ =>
       congrArg (rootSlabPot _ _) (heq _ _ (Nat.le_add_right _ _))⟩
 
@@ -118,14 +116,11 @@ theorem rootKeyQuot_frame {w V : ℕ} {fe : RootForestEnv} {mem₁ mem₂ : ℕ 
   let l := Nat.le_add_right
   have hp := fun o k (h : o + k ≤ rootKeyArrOff fe) => hdisj o k (Or.inl h)
   have hpf := rootPool_frame_of_ge (V := V) fun o k h => hdisj o k (Or.inr h)
-  exact ⟨rootCountsOf_congr fun _ _ _ h => hp _ _ (h.trans (l _ _)),
-    fun u hu =>
-      ⟨hp _ _ ((Nat.add_assoc fe.forestBitOff _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.ptrBits)
-            (by omega : 2 * u < 2 * fe.numRoots)) fe.forestBitOff).trans (l _ _)),
-        hp _ _ ((Nat.add_assoc fe.forestBitOff _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fe.ptrBits)
-            (by omega : 2 * u + 1 < 2 * fe.numRoots)) fe.forestBitOff).trans (l _ _))⟩,
+  have hh := fun o k (_ : fe.forestBitOff ≤ o) (h : o + k ≤ rootSlicesOff fe) =>
+    hp o k (h.trans (l _ _))
+  exact ⟨rootCountsOf_congr hh,
+    fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) hh,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hh⟩,
     fun u hu => extractBTreeSlice_congr fun _ _ _ h => hp _ _ (h.trans
       (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
         (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
@@ -163,11 +158,9 @@ theorem slice_write_frame {w V u₁ : ℕ} {fe : RootForestEnv} {mem mem' : ℕ 
       (rootSlicesOff fe)).trans h))
   have hc := rootCountsOf_congr fun _ _ _ => hp _ _
   have hh : ∀ u < fe.numRoots, readRootCount fe mem' u = readRootCount fe mem u ∧
-      readRootInsCount fe mem' u = readRootInsCount fe mem u := fun _ hu' =>
-    ⟨hp _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ < 2 * fe.numRoots)) _),
-      hp _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ + 1 < 2 * fe.numRoots)) _)⟩
+      readRootInsCount fe mem' u = readRootInsCount fe mem u := fun u hu' =>
+    ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) fun _ _ _ => hp _ _,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) fun _ _ _ => hp _ _⟩
   have hf := rootPool_frame_of_ge (V := V) fun o k h => hq o k (((l _ _).trans (l _ _)).trans h)
   exact ⟨hc, hh, fun _ _ _ _ => ⟨hq _ _ (l _ _), hq _ _ ((l _ _).trans (l _ _))⟩,
     fun u hu' => (congrArg (rootMapPrefix fe mem' u) (hh u hu').1).trans
@@ -226,20 +219,13 @@ theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
   have hk := fun o k (h : o + k ≤ rootKeyArrOff fe) => hq o k (h.trans (l _ _))
   have hs := fun o k (h : o + k ≤ rootSlicesOff fe) => hk o k (h.trans (l _ _))
   exact ⟨rootCountsOf_congr fun _ _ _ => hs _ _,
-    fun _ hu =>
-      ⟨hs _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ < 2 * fe.numRoots)) _),
-        hs _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (by omega : 2 * _ + 1 < 2 * fe.numRoots)) _)⟩,
+    fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) fun _ _ _ => hs _ _,
+      rootHdr_read_congr (hidx := 2 * u + 1) (by omega) fun _ _ _ => hs _ _⟩,
     fun _ hu => extractBTreeSlice_congr fun _ _ _ h => hk _ _ (h.trans
       (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
         (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu) _)),
-    fun _ hu _ hi =>
-      have hl := (Nat.add_lt_add_left hi _).trans_le (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu)
-      ⟨hq _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hl) _),
-        heq _ _ (Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hl) _)⟩⟩
+    fun _ hu _ hi => ⟨rootArr_read_congr hu hi fun _ _ _ => hq _ _,
+      rootArr_read_congr hu hi fun _ _ _ => heq _ _⟩⟩
 
 /-! ## Section 2: Word-Bounds and Header Primitives -/
 

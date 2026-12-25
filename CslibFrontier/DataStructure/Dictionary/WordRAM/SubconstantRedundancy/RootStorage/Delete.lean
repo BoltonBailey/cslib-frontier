@@ -120,19 +120,6 @@ private theorem validRootSlice_delete_spec {q : ℕ}
         h8) hkey ha hrt hT hht (congrArg (2 ^ RootForestEnv.fpBits ·) hfe ▸ hq)
       ⟨T', ha_eq, hrt', hpot', hT'⟩
 
-private theorem validRootSlice_toBTreeSliceRep (u₁ : ℕ)
-    (hfe : fe = canonicalRootForestEnv h fe.w fe.streamBase fe.forestBitOff)
-    (hins : insCount ≤ 2 * fe.tableCap1)
-    (hsl : ValidRootSlice (canonicalSchedule h) insCount sl mapFn) :
-    BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice sl mapFn :=
-  have hse : rootSliceEnv fe u₁ =
-      rootBTreeEnv (canonicalSchedule h) fe.w fe.streamBase (rootSliceOff fe u₁) :=
-    congrArg (fun e : RootForestEnv => BTreeSliceEnv.mk fe.w fe.streamBase
-      (rootSliceOff fe u₁) e.fpBits e.valLaneBits (e.fpBits + 8) e.tMin) hfe
-  hse.symm ▸ (congrArg RootForestEnv.nSlice hfe).symm ▸ (hsl.toBTreeSliceRep h (w := fe.w)
-    (streamBase := fe.streamBase) (sliceBitOff := rootSliceOff fe u₁)
-    (congrArg (2 * ·) (congrArg RootForestEnv.tableCap1 hfe) ▸ hins)).2
-
 end SliceVars
 
 /-! ## Section 2: Slot Access, Middle Slot Swap, and Hit-Branch Subroutines -/

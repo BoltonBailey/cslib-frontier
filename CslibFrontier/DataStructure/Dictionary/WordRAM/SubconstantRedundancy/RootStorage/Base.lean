@@ -63,10 +63,13 @@ downstream `RootStorage` modules under `#5349`:
 ## Main results
 
 * `RootStorage.canonical_rootBTree_bounds`, `RootStorage.ValidRootSlice.alloc_and_height_lt`,
-  `RootStorage.ValidRootSlice.toBTreeSliceRep`: level-1 root B+-tree bounds and slice conversion.
+  `RootStorage.ValidRootSlice.toBTreeSliceRep`, `RootStorage.validRootSlice_toBTreeSliceRep`:
+  level-1 root B+-tree bounds and slice conversion (including transport to a canonical
+  `RootForestEnv`).
 * `RootStorage.RootForestEnvValid.slice`, `RootStorage.RootForestEnvValid.pool`,
-  `RootStorage.canonicalRootForestEnv_valid`, `RootStorage.rootForestBits_le_allRootTablesBits_add`:
-  child validity, `ValidRegime` instantiation, and `O(R)` bit-budget theorem.
+  `RootStorage.canonicalRootForestEnv_valid`, `RootStorage.rootForestBits_le_allRootTablesBits_add`,
+  `RootStorage.canonical_root_caps_pos`: child validity, `ValidRegime` instantiation, `O(R)`
+  bit-budget theorem, and positivity of level-1 table and value-pool capacities.
 
 ## Implementation notes
 
@@ -1208,7 +1211,42 @@ structure RootForestCoreRep {U V n R p_min q_min p_max q_max : ℕ}
         (rootMapOf fe mem u₁.val k.val).map fun idx =>
           (readRootQuot fe mem u₁.val idx, vals u₁.val idx)
 
-/-! ## Section 4: Closed Non-Vacuity Witnesses -/
+/-! ## Section 4: Shared Canonical Helpers -/
+
+/-- Transport `ValidRootSlice.toBTreeSliceRep` to slice `u₁` of a canonical `RootForestEnv`. -/
+theorem validRootSlice_toBTreeSliceRep {U V n R p_min q_min p_max q_max insCount : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
+    {sl : BTreeSlice} {mapFn : ℕ → Option ℕ} (u₁ : ℕ)
+    (hfe : fe = canonicalRootForestEnv h fe.w fe.streamBase fe.forestBitOff)
+    (hins : insCount ≤ 2 * fe.tableCap1)
+    (hsl : ValidRootSlice (canonicalSchedule h) insCount sl mapFn) :
+    BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice sl mapFn :=
+  have hse : rootSliceEnv fe u₁ =
+      rootBTreeEnv (canonicalSchedule h) fe.w fe.streamBase (rootSliceOff fe u₁) :=
+    congrArg (fun e : RootForestEnv => BTreeSliceEnv.mk fe.w fe.streamBase
+      (rootSliceOff fe u₁) e.fpBits e.valLaneBits (e.fpBits + 8) e.tMin) hfe
+  hse.symm ▸ (congrArg RootForestEnv.nSlice hfe).symm ▸ (hsl.toBTreeSliceRep h (w := fe.w)
+    (streamBase := fe.streamBase) (sliceBitOff := rootSliceOff fe u₁)
+    (congrArg (2 * ·) (congrArg RootForestEnv.tableCap1 hfe) ▸ hins)).2
+
+/-- Both the level-1 root table capacity and the shared root value-pool capacity are positive in
+every `ValidRegime`. -/
+theorem canonical_root_caps_pos {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    1 ≤ (canonicalSchedule h).tableCap 1 ∧ 1 ≤ (canonicalSchedule h).rootValPoolCap := by
+  let P := canonicalSchedule h
+  have h2d := P.two_le_depth
+  have h1d : 1 < P.depth := Nat.lt_of_lt_of_le Nat.one_lt_two h2d
+  have hd2 : 1 ≤ P.delta 2 := delta_pos_of_le_depth h h2d
+  have hlow2 : P.nLow 2 < P.nFloor 2 :=
+    Nat.sub_lt (Nat.zero_lt_of_lt (P.delta_lt_nFloor 2 (by decide) h2d)) hd2
+  exact ⟨Nat.sub_pos_of_lt ((Nat.mul_le_mul_left (P.branchFactor 1) hlow2.le).trans_lt
+      ((P.nFloor_step_le 1 h1d).trans_lt
+        (Nat.lt_add_of_pos_right (delta_pos_of_le_depth h h1d.le)))),
+    Nat.sub_pos_of_lt ((Nat.mul_lt_mul_of_pos_left hlow2 (P.numNodes_pos 2)).trans_le
+      (P.numNodes_mul_nFloor_le_cap h2d))⟩
+
+/-! ## Section 5: Closed Non-Vacuity Witnesses -/
 
 private theorem witnessRegime :
     ValidRegime (thresholdN 1 1 ^ 2) 1 (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2))

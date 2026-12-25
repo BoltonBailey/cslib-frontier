@@ -135,25 +135,6 @@ def rootInsertGenProg : RootForestEnv × RootInsertArgs → Memory.Prog Unit
         readRootCount fe s.mem a.rootIdx < fe.tableCap1 ∧
         (∑ u ∈ range fe.numRoots, rootCountsOf fe s.mem u) + 1 ≤ fe.poolCap
 
-private theorem rootMapOf_insert_eq {fe : RootForestEnv} {mem1 mem6 : ℕ → ℕ} {u₁ k : ℕ}
-    (hrc6 : readRootCount fe mem6 u₁ = readRootCount fe mem1 u₁ + 1)
-    (hkey_old : ∀ i < readRootCount fe mem1 u₁,
-      readRootKey fe mem6 u₁ i = readRootKey fe mem1 u₁ i)
-    (hkey_new : readRootKey fe mem6 u₁ (readRootCount fe mem1 u₁) = k)
-    (hnone : rootMapOf fe mem1 u₁ k = none) :
-    rootMapOf fe mem6 u₁ =
-      Function.update (rootMapOf fe mem1 u₁) k (some (readRootCount fe mem1 u₁)) :=
-  funext fun k' => by
-    dsimp only [rootMapOf, rootMapPrefix]
-    rw [hrc6, List.range_succ, List.find?_append, List.find?_cons, List.find?_nil,
-      show (List.range _).find? (fun i => readRootKey fe mem6 u₁ i == k') =
-        (List.range _).find? (fun i => readRootKey fe mem1 u₁ i == k') from
-        congrFun (rootMapPrefix_congr hkey_old) k', hkey_new]
-    rcases eq_or_ne k' k with rfl | hne
-    · rw [Function.update_self, show (List.range _).find? _ = none from hnone,
-        Option.none_or, beq_self_eq_true]
-    · simp only [Function.update_of_ne hne, beq_false_of_ne hne.symm, Option.or_none, rootMapPrefix]
-
 private theorem rootCompact_counts_eq {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
     {vals : ℕ → ℕ → ℕ} {mem mem1 : ℕ → ℕ}
@@ -169,42 +150,6 @@ private theorem rootCompact_counts_eq {U V n R p_min q_min p_max q_max : ℕ}
   funext fun u => by
     by_cases hu : u < fe.numRoots <;> simp only [rootCountsOf, hu, ↓reduceIte]
     exact le_antisymm (hle hcore1 hcore u hu (hmap1 u hu)) (hle hcore hcore1 u hu (hmap1 u hu).symm)
-
-private theorem rootSlice_insert_ready {U V n R p_min q_min p_max q_max w totalBits u₁ k v : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
-    {vals : ℕ → ℕ → ℕ} {s s1 : Memory.State} {sl : BTreeSlice}
-    (hv : RootForestEnvValid w totalBits V fe s) (hcore1 : RootForestCoreRep h fe vals s1.mem)
-    (hu : u₁ < fe.numRoots) (hk : k < 2 ^ fe.fpBits) (hv_lt : v < fe.tableCap1)
-    (hsl : sl = extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s1.mem) :
-    max sl.alloc 1 + hMaxBTree + 2 ≤ fe.nSlice ∧
-    fe.nSlice < 2 * (rootSliceEnv fe u₁).tMin ^ (hMaxBTree - 1) ∧
-    BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice sl (rootMapOf fe s1.mem u₁) ∧
-    ValidRootSlice (canonicalSchedule h) (readRootInsCount fe s1.mem u₁ + 1)
-      (btreeInsert (rootSliceEnv fe u₁).fpBits (rootSliceEnv fe u₁).valLaneBits
-        (rootSliceEnv fe u₁).tMin sl k v)
-      (Function.update (rootMapOf fe s1.mem u₁) k (some v)) := by
-  have hfe := hcore1.fe_eq
-  have hfp : fe.fpBits = rootBTreeFpBits (canonicalSchedule h) := congrArg RootForestEnv.fpBits hfe
-  have hvl : fe.valLaneBits = rootBTreeValLaneBits (canonicalSchedule h) :=
-    congrArg RootForestEnv.valLaneBits hfe
-  have htm : fe.tMin = rootBTreeTMin (canonicalSchedule h) := congrArg RootForestEnv.tMin hfe
-  have hns : fe.nSlice = rootBTreeNSlice (canonicalSchedule h) := congrArg RootForestEnv.nSlice hfe
-  have hins := congrArg RootForestEnv.tableCap1 hfe ▸ hcore1.insCount_le u₁ hu
-  have hsv := hcore1.slice_valid u₁ hu
-  have _ := hns.symm ▸ (hsv.alloc_and_height_lt h hins).1
-  have _ := hv.nSlice_ge
-  have hse : rootSliceEnv fe u₁ =
-      rootBTreeEnv (canonicalSchedule h) fe.w fe.streamBase (rootSliceOff fe u₁) := by
-    simp only [rootSliceEnv, rootBTreeEnv, rootBTreeNodeMetaBits, rootBTreeFpBits, hfp, hvl, htm]
-  have hbrep := (hsv.toBTreeSliceRep (w := fe.w) (streamBase := fe.streamBase)
-    (sliceBitOff := rootSliceOff fe u₁) h hins).2
-  rw [← hse, ← hns] at hbrep
-  obtain ⟨-, -, -, -, -, _, -, -, hns_lt, hvl_pow, -, -, -⟩ :=
-    canonical_rootBTree_bounds (w := U) h Nat.lt_two_pow_self.le
-  have hvalid := (hsv.insert_spec h hins (hfp ▸ hk)
-    (hvl ▸ hv_lt.trans (Nat.lt_of_succ_lt hv.tableCap1_add_one_lt_pow))).2
-  rw [← hfp, ← hvl, ← htm] at hvalid
-  exact ⟨hsl ▸ by omega, hfe ▸ hMaxBTree_eq ▸ hns_lt.trans hvl_pow, hsl ▸ hbrep, hsl ▸ hvalid⟩
 
 private theorem rootInsert_s2_facts {U V n R p_min q_min p_max q_max w totalBits : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv} {a : RootInsertArgs}
@@ -346,7 +291,9 @@ private theorem rootInsertPrep_framedTriple {U V n R p_min q_min p_max q_max w t
   obtain ⟨hpf_cnt, hpf_hdr, hpf_sl, hpf_kq⟩ := pool_write_frame rfl fun _ _ h => hd3 _ _ (.inl h)
   have hpf_ins u hu' := (hpf_hdr u hu').2.trans (hins2 u hu')
   obtain ⟨hbi_hal, hns_cap, hbrep3, hvalid4⟩ :=
-    rootSlice_insert_ready hv hcore1 hu hk hc_lt ((hpf_sl a.rootIdx hu).trans (hsl2 a.rootIdx hu))
+    rootSlice_insert_ready (u₁ := a.rootIdx) hcore1.fe_eq (hcore1.insCount_le a.rootIdx hu)
+      (((hpf_sl a.rootIdx hu).trans (hsl2 a.rootIdx hu)).symm ▸ hcore1.slice_valid a.rootIdx hu)
+      hk (hc_lt.trans (Nat.lt_of_succ_lt hv1.tableCap1_add_one_lt_pow))
   obtain ⟨hfs, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
   refine Memory.FramedTriple.pure (c := 0) ⟨rfl, hwf3, hfr3.trans hfr1, hins1_lt, ?_,
     hpf_cnt.trans hcnt2, (hpf_ins a.rootIdx hu).trans hins1_eq,
@@ -590,7 +537,11 @@ private theorem rootInsert_post_rep {U V n R p_min q_min p_max q_max : ℕ}
   have hkq_i := fun i (hi : i < count) => hkq6_oth u₁.val hu i (hi.trans hc_lt) (Or.inr hi.ne)
   have hkq_o := fun u hu' hne i (hi : i < readRootCount fe mem u) =>
     hkq6_oth u hu' i (hi.trans_le (rootCount_le_tc hcore hu')) (Or.inl hne)
-  have hmap6_u := rootMapOf_insert_eq hrc6_u (fun i hi => (hkq_i i hi).1) hkey6_u hmap_none
+  have hpre := rootMapPrefix_congr (fe := fe) (u₁ := u₁.val) fun i hi => (hkq_i i hi).1
+  have hmap6_u : rootMapOf fe mem6 u₁.val =
+      Function.update (rootMapOf fe mem u₁.val) k.val (some (readRootCount fe mem u₁.val)) := by
+    rw [rootMapOf, hrc6_u, rootMapPrefix_succ_of_none
+      ((congrFun hpre _).trans (hkey6_u.symm ▸ hmap_none)), hpre, hkey6_u, rootMapOf]
   have hmap6_oth : ∀ u < fe.numRoots, u ≠ u₁.val → rootMapOf fe mem6 u = rootMapOf fe mem u :=
     fun u hu' hne => (congrArg (rootMapPrefix fe mem6 u) (hrc6_oth u hu' hne)).trans
       (rootMapPrefix_congr fun i hi => (hkq_o u hu' hne i hi).1)
@@ -736,12 +687,8 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
       · by_cases hu' : u < fe.numRoots <;>
           simp only [Function.update_of_ne hne, rootCountsOf, hu', ↓reduceIte]
         exact hrc6_oth' u hu' hne
-  have hsum6 : (∑ u ∈ range fe.numRoots, readRootInsCount fe s6.mem u) =
-      (∑ u ∈ range fe.numRoots, readRootInsCount fe s3.mem u) + 1 := by
-    rw [← add_sum_erase _ _ (mem_range.mpr hu), ← add_sum_erase _ _ (mem_range.mpr hu), hins6_u,
-      hins3_u, Finset.sum_congr rfl fun u hu' =>
-        hins6_oth u (mem_range.mp (mem_of_mem_erase hu')) (ne_of_mem_erase hu')]
-    exact Nat.add_right_comm insCnt1 1 _
+  have hsum6 := sum_insCount_update hu hins6_oth
+  rw [hins3_u, hins6_u] at hsum6
   refine ⟨hwf6, hfr6.trans hfr3, ?_, rootInsert_post_rep hcore hq_tbl hu hc_lt hins1_lt
       (Option.map_eq_none_iff.mp <| (hq_tbl u₁ k).symm.trans <| Option.map_eq_none_iff.mpr <|
         Option.not_isSome_iff_eq_none.mp <| mt ((rootsTbl u₁).isSome_query_iff k).mp hk_fresh)
@@ -752,37 +699,11 @@ theorem rootInsertGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
       (hcnt6 ▸ hpool6_tr _ _ hpool3) (hsl6_u.symm ▸ hvalid4)
       (fun u hu' hne => (hsl6_oth u hu' hne).symm ▸ hsl3_oth u hu' hne),
     fun _ _ hd => (hdis6 _ _ hd).trans (hdis3 _ _ hd)⟩
-  simp only [rootForestPot, memoryCost_bind', ← hp_s, ← hp_r, hcnt6, hpot6_tr, hsum6]
+  simp only [rootForestPot, memoryCost_bind', ← hp_s, ← hp_r, hcnt6, hpot6_tr]
     at hc_prep hmc_suf ⊢
   omega
 
 /-! ## Section 3: Closed Non-Vacuity Witness -/
-
-private theorem canonical_caps_pos {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    1 ≤ (canonicalSchedule h).tableCap 1 ∧ 1 ≤ (canonicalSchedule h).rootValPoolCap := by
-  set P := canonicalSchedule h
-  have h2d := P.two_le_depth
-  have hnf : ∀ ℓ ≤ P.depth, 1 ≤ P.nFloor ℓ := fun ℓ hℓ =>
-    (Nat.one_le_pow 9 256 (by decide)).trans <| (canonicalSchedule_nFloor_eq h ℓ).symm ▸
-      canonical_nFloor_ge_pow_256 h ((canonicalSchedule_depth h).symm ▸ hℓ)
-  have hdel : ∀ ℓ ≤ P.depth, 1 ≤ P.delta ℓ := fun ℓ hℓ => by
-    rw [canonicalSchedule_delta_eq, delta, ← canonicalSchedule_nFloor_eq h ℓ,
-      Nat.le_nthRoot_iff (by decide : 3 ≠ 0), one_pow]
-    exact Nat.one_le_pow 2 _ (hnf ℓ hℓ)
-  have hstep1 : P.branchFactor 1 * P.nFloor 2 ≤ P.nFloor 1 := P.nFloor_step_le 1 (by omega)
-  have hlow2 : P.nLow 2 < P.nFloor 2 := by
-    rw [TreeSchedule.nLow, ite_eq_right (by decide : 2 ≠ 0)]
-    exact Nat.sub_lt (hnf 2 h2d) (hdel 2 h2d)
-  have _ := Nat.mul_le_mul_left (P.branchFactor 1) hlow2.le
-  have _ : P.numNodes 2 * P.nLow 2 < P.cap :=
-    (Nat.mul_lt_mul_of_pos_left hlow2 (P.numNodes_pos 2)).trans_le
-      (P.numNodes_mul_nFloor_le_cap h2d)
-  have _ := hdel 1 (by omega)
-  change 1 ≤ P.tableCap 1 ∧ 1 ≤ P.rootValPoolCap
-  simp only [TreeSchedule.tableCap, TreeSchedule.nHigh, TreeSchedule.rootValPoolCap,
-    Nat.one_ne_zero, ↓reduceIte]
-  exact ⟨by omega, by omega⟩
 
 private example :
     ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ)
@@ -847,7 +768,7 @@ private example :
             (Nat.le_mul_of_pos_left 3 (Nat.two_pow_pos _)))).trans_le <|
         (Nat.mul_one _ ▸ (Nat.mul_add (2 ^ Nat.clog 2 totalBits) 1 3).symm) ▸ h4,
       fun _ => Nat.two_pow_pos _⟩
-  obtain ⟨htc_pos, hpool_pos⟩ := canonical_caps_pos witnessRegime3
+  obtain ⟨htc_pos, hpool_pos⟩ := canonical_root_caps_pos witnessRegime3
   exact ⟨_, _, _, _, _, _, _, _, w, totalBits, witnessRegime3, s, by decide,
     hv.numRoots_pos, htc_pos, hpool_pos, (rootInitAllGenProg_framedTriple hv hwf rfl).mono le_rfl
       fun _ t₁ ⟨hwf1, hfr1, hpot1, hrep1, _⟩ =>
