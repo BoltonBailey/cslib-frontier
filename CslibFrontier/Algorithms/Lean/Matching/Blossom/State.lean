@@ -642,16 +642,12 @@ theorem Valid.sum_verts_card_eq {st : PhaseState n} {δ : Fin n → Fin n → �
 /-- Every valid phase state has at most `n` top-level entries. -/
 theorem Valid.length_entries_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv : st.Valid δ) :
     st.entries.length ≤ n := by
-  have h1 : ∀ l : List (ForestEntry n), l.length ≤ (l.map fun fe => fe.blossom.verts.card).sum := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons fe l ih =>
-      have hpos : 0 < fe.blossom.verts.card :=
-        Finset.card_pos.mpr ⟨fe.blossom.base, Blossom.base_mem_verts _⟩
-      simp only [List.length_cons, List.map_cons, List.sum_cons]
-      omega
-  exact (h1 st.entries).trans hv.sum_verts_card_eq.le
+  have h1 := List.length_le_sum_of_one_le (st.entries.map fun fe => fe.blossom.verts.card)
+    fun c hc => by
+      obtain ⟨fe, _, rfl⟩ := List.mem_map.mp hc
+      exact Finset.card_pos.mpr ⟨fe.blossom.base, Blossom.base_mem_verts _⟩
+  rw [List.length_map, hv.sum_verts_card_eq] at h1
+  exact h1
 
 theorem Valid.sum_nonTrivialCount_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv : st.Valid δ) :
     (st.entries.map fun fe => fe.blossom.nonTrivialCount).sum ≤ n := by
