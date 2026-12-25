@@ -35,8 +35,11 @@ soundness theorems for Constrained Reed–Solomon (`CRS`) codes in WHIR
      `Cslib.Code.exists_correlatedAgreement_unique`
      (`CslibFrontier/Foundations/Data/Code/ProximityGap/Unique.lean`).
    * **Beyond-unique-decoding regime** (`hasRSLineMCA_beyond_unique`): unconditional list-decoding
-     MCA up to `(1 - (|ι| - a) / |ι|) ^ 3 > (k - 1) / |ι|` (strictly exceeding `(1 - ρ) / 2` for
-     every rate `ρ < (√5 - 1) / 2`), proved directly from
+     MCA up to `(1 - (|ι| - a) / |ι|) ^ 3 > (k - 1) / |ι|` (strictly exceeding the
+     unique-decoding radius `(1 - ρ_eff) / 2` when `ρ_eff := (k - 1) / |ι| < √5 - 2 ≈ 0.2361`,
+     equivalently relative distance `δ = (|ι| - k + 1) / |ι| > 3 - √5`, matching
+     `WeightedCurveMCA`; asymptotically `ρ < √5 - 2`, e.g., power-of-two rates `ρ ≤ 1 / 8`,
+     subject to the discrete integer-`a` condition `hgap`), proved directly from
      `Cslib.Code.LinearCodeIOPP.unweighted_mca_line_beyond_unique` and
      `Cslib.Code.LinearCodeIOPP.interleaved_johnson_list_bound`.
 2. **Degree-2 sumcheck-folding bad-set bound (`sumcheckFoldBadSet`, `card_sumcheckFoldBadSet_le`)**
@@ -319,9 +322,12 @@ theorem isCorrAgree_iff_rsCorrAgree (α : ι → F) {k a : ℕ} (ha : a ≤ Fint
 
 /-- **Unconditional beyond-unique-decoding affine-line MCA for `Cslib.Code.reedSolomon`:**
 whenever `1 ≤ k ≤ |ι|`, `a ≤ |ι|`, and `(1 - (|ι| - a) / |ι|) ^ 3 > (k - 1) / |ι|` (which
-strictly beats the unique-decoding radius `(1 - ρ) / 2` for every rate `ρ < (√5 - 1) / 2`, in
-particular every rate `ρ ≤ 1 / 2`), `HasRSLineMCA` holds unconditionally with explicit
-`curveMcaBound` bad-challenge budget and `johnsonListBound` canonical list size, via
+strictly beats the unique-decoding radius `(1 - ρ_eff) / 2` whenever
+`ρ_eff := (k - 1) / |ι| < √5 - 2 ≈ 0.2361`, equivalently relative distance
+`δ = (|ι| - k + 1) / |ι| > 3 - √5`, matching `WeightedCurveMCA`; asymptotically
+`ρ < √5 - 2`, e.g., power-of-two rates `ρ ≤ 1 / 8`, subject to the discrete integer-`a`
+condition `hgap`), `HasRSLineMCA` holds unconditionally with explicit `curveMcaBound`
+bad-challenge budget and `johnsonListBound` canonical list size, via
 `LinearCodeIOPP.unweighted_mca_line_beyond_unique` and `interleaved_johnson_list_bound`. -/
 theorem hasRSLineMCA_beyond_unique [Finite F] {α : ι → F} (hα : Function.Injective α)
     {k a : ℕ} (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (ha : a ≤ Fintype.card ι)
@@ -704,5 +710,13 @@ private example :
       (by decide) (by simpa only [pow_one] using hgap) w σ f hfar h hh_deg hh_sum
     simpa only [pow_one, Nat.reduceSub, Nat.reduceMul, Nat.reduceAdd, hmca_val, hlist_val, hcard,
       Nat.cast_ofNat] using hres
+
+-- Negative boundary checks: at `N = 16, k = 8` (`ρ = 1 / 2`, `d = 9`, `a = 12`, `e = 4`), `hgap`
+-- fails even at the unique-decoding boundary; at `N = 256, k = 64` (`ρ = 1 / 4`),
+-- `((1 + 1 / 4) / 2) ^ 3 = 125 / 512 < 63 / 256 = (k - 1) / N`.
+private example :
+    ¬ (0 < (1 - 4 / 16 : ℝ) ^ 3 - (1 - 9 / 16)) ∧
+    (125 : ℝ) / 512 < 63 / 256 := by
+  norm_num
 
 end Cslib.Crypto.Protocols.WHIR

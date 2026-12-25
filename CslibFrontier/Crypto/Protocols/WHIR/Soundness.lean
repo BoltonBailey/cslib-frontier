@@ -61,8 +61,8 @@ ePrint 2024/1586, locator not verified; [BenSassonChiesaSpooner2016]).
   unique-decoding interactive and BCS-ROM soundness (OOD collision error vanishes identically).
 * `Cslib.Crypto.Protocols.WHIR.whirIOP_interactiveGame_le_beyond_unique`,
   `Cslib.Crypto.Protocols.WHIR.whirBCS_romSoundness_bound_beyond_unique`: **unconditional**
-  beyond-unique-decoding interactive and BCS-ROM soundness up to `(1 - δ) ^ 3 > ρ` paired with
-  Johnson list decoding.
+  beyond-unique-decoding interactive and BCS-ROM soundness under `(1 - δ_fold) ^ 3 > ρ_fold`
+  (strictly past unique decoding when `ρ_fold < √5 - 2`) paired with Johnson list decoding.
 
 ## References
 
@@ -1208,10 +1208,11 @@ private theorem whir_beyond_unique_list_inst [Fintype F] (params : WHIRParams F)
     card_agreePolyList_le_of_johnson (params.evalPt_injective i.succ) Nat.one_le_two_pow
       (by simpa only [Fintype.card_fin] using hjohnson i) w
 
-/-- **Unconditional beyond-unique-decoding interactive WHIR soundness:** holds strictly past the
-unique-decoding radius `(1 - ρ) / 2` whenever `(1 - δ_fold) ^ 3 > ρ_fold` on every squared domain
-`L_i^{(2)}` and the Johnson condition `|L_{i+1}| * (dim_{i+1} - 1) < a_{i+1} ^ 2` holds on every
-next domain `L_{i+1}`. -/
+/-- **Unconditional beyond-unique-decoding interactive WHIR soundness:** holds under
+`(1 - δ_fold) ^ 3 > ρ_fold` on every squared domain `L_i^{(2)}` (where
+`ρ_fold = (dim_{i+1} - 1) / |L_i^{(2)}|`; this cubic threshold reaches strictly past the
+unique-decoding radius `(1 - ρ_fold) / 2` only when `ρ_fold < √5 - 2 ≈ 0.2361`) together with the
+Johnson condition `|L_{i+1}| * (dim_{i+1} - 1) < a_{i+1} ^ 2` on every next domain `L_{i+1}`. -/
 theorem whirIOP_interactiveGame_le_beyond_unique [Fintype F] (params : WHIRParams F)
     (a : Fin (params.M + 1) → ℕ) (aFold : Fin params.M → ℕ)
     (ha_fold : ∀ i : Fin params.M, a i.castSucc ≤ 2 * aFold i)
