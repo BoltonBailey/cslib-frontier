@@ -11,7 +11,6 @@ public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.Combinatorics.Janson
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.SumRing
 
@@ -79,7 +78,9 @@ theorem sum_pi_mul_prod (p : ∀ i, PMF (α i)) (f : ∀ i, α i → ℝ) :
   refine Finset.sum_congr rfl fun x _ => ?_
   rw [pi_apply, ENNReal.toReal_prod, ← Finset.prod_mul_distrib]
 
-private lemma sum_pi_mul_pair (p : ∀ i, PMF (α i)) (f : ∀ i, α i → ℝ) {i j : ι} (hij : i ≠ j) :
+/-- The mean of a product of functions of two distinct coordinates under the independent product
+`pi p` is the product of their means. -/
+theorem sum_pi_mul_pair (p : ∀ i, PMF (α i)) (f : ∀ i, α i → ℝ) {i j : ι} (hij : i ≠ j) :
     ∑ x : ∀ k, α k, (pi p x).toReal * (f i (x i) * f j (x j)) =
       (∑ a, (p i a).toReal * f i a) * (∑ a, (p j a).toReal * f j a) := by
   let g : ∀ k, α k → ℝ := fun k a => if k = i then f k a else if k = j then f k a else 1
