@@ -54,13 +54,45 @@ This module formalizes four improvements on `Cslib.TreeEval.Ary.Tree` ([CookMert
      keeping `stack.length ≤ H` at every intermediate clock (`stack_length_runInc_le`).
    * `incSteps_closed_form` and `compressedSteps_eq_incSteps_scale` certify the exact branching
      reduction from `2 * d * m` to `d * m` (`2 ^ (H + 1)`-scaled closed form).
-4. **Full-bank binary-catalytic extraction (`GaloisField 2 k`) and `MultiTapeTM` space savings**:
-   * `galoisFieldIncNodes` constructs `m` distinct nodes in `(GaloisField 2 k) \ {1}` with
-     `z 0 = 0` for every `0 < m ≤ 2 ^ k - 1`, and `runBinaryCatalyticIncCoord_eq` restores raw
-     binary catalytic tapes bit-for-bit.
-   * `encCleanIncState` strictly beats `cleanSignSpaceBound` for every `(d, m, k, H)`
-     (`cleanIncSpaceBound_lt_cleanSignSpaceBound`) and certifies clean-vs-catalytic compression
-     (`cleanIncSpaceBound_lt_catalyticBankBits`).
+4. **Full-bank binary-catalytic extraction (`GaloisField 2 k`) and `CleanIncState` encoding
+   bounds**:
+   * `galoisFieldIncNodes` (noncomputable, via classical finiteness choices) produces `m` distinct
+     nodes in `(GaloisField 2 k) \ {1}` with `z 0 = 0` for every `0 < m ≤ 2 ^ k - 1`, and
+     `runBinaryCatalyticIncCoord_eq` restores raw binary catalytic tapes bit-for-bit.
+   * `cleanIncSpaceBound` gives an explicit `enc_structure` bit-length upper bound on the abstract
+     controller record `CleanIncState` at stack depth `≤ H` (`length_encCleanIncState_runInc_le`),
+     strictly below the `cleanSignSpaceBound` upper-bound formula for every `(d, m, k, H)`
+     (`cleanIncSpaceBound_lt_cleanSignSpaceBound`) and below `(d + 1) * r * k` catalytic bank bits
+     at explicit parameter thresholds (`cleanIncSpaceBound_lt_catalyticBankBits`).
+
+## Scope
+
+These theorems establish characteristic-free algebraic Lagrange unmasking, deterministic clocked
+execution of the abstract stack controller `incStep`, exact bit-for-bit restoration of
+`BinaryCatalyticBuf` under `runBinaryCatalyticIncCoord`, and `Turing.MultiTapeTM` `enc_structure`
+bit-length upper bounds (`encCleanIncState`, `cleanIncSpaceBound`) on the abstract controller
+record `CleanIncState`.
+
+This module proves no `Turing.MultiTapeTM` machine construction, transition-table lowering, or
+Turing-machine space-complexity certificate (`CSPACE` / `CL`), and `cleanIncSpaceBound` is not a
+total clean-workspace bound for executing `incStep` on a `MultiTapeTM`. In particular:
+
+* `CleanIncState` records only `(stack, returning, cleanAcc)`. It omits the ambient root parameters
+  `c₀ : K` and `t₀ : Fin (d + 1)` of `incStep` (used by `curTarget` and `curCoeff`), the readout
+  coordinate `coord : Fin r`, and the 2-pass phase bit of `runBinaryCatalyticIncCoord`. Accordingly,
+  `cleanIncSpaceBound_lt_cleanSignSpaceBound` compares only the two `enc_structure` upper-bound
+  formulas and is asymmetric in modeled state: `CatalyticRegisterStep.CleanSignState` stores
+  `mode : SignMode d` (`neg : Bool` and `target : Fin (d + 1)` for `c₀ ∈ {±1}`), whereas
+  `CleanIncState` omits `(c₀, t₀)` (while `length_encCleanIncState_runInc_le` quantifies over
+  arbitrary `c₀ : K`).
+* Atomic `incStep` and `CleanIncState` omit all transient per-step scratch required to implement a
+  step on a `MultiTapeTM`: evaluating `Ary.Packed.gateExtension` over `Fin (d * r) → H_alph` (a
+  naive grid counter takes `d * r * log₂ |H_alph|` bits), `GaloisField 2 k` field arithmetic,
+  `lagrangeOneWeight`, `curTarget`, `curCoeff`, `stepScale`, and oracle reads `T.nodeAt`.
+* `galoisFieldIncNodes` is `noncomputable` (using `Classical.decEq`, `Fintype.ofFinite`, and
+  `Fintype.equivFin`), and `runBinaryCatalyticIncCoord` is `noncomputable` (via
+  `Ary.Packed.gateExtension`). Constructive finite-field representations and machine lowering remain
+  separate steps.
 
 ## Main definitions
 
@@ -70,8 +102,9 @@ This module formalizes four improvements on `Cslib.TreeEval.Ary.Tree` ([CookMert
 * `Cslib.TreeEval.Ary.Incremental.MinFrame`, `MinCfg`, `incStep`, `incSteps`: minimal 2-field
   stack + 1-returning-bit clocked controller and exact step count.
 * `Cslib.TreeEval.Ary.Incremental.galoisFieldIncNodes`, `runBinaryCatalyticIncCoord`,
-  `CleanIncState`, `encCleanIncState`, `cleanIncSpaceBound`: binary-catalytic realization and
-  `MultiTapeTM` clean-workspace encoding.
+  `CleanIncState`, `encCleanIncState`, `cleanIncSpaceBound`: noncomputable binary-catalytic
+  realization and `enc_structure` bit-length encoding of the abstract controller record
+  `CleanIncState`.
 
 ## Main results
 
@@ -85,8 +118,8 @@ This module formalizes four improvements on `Cslib.TreeEval.Ary.Tree` ([CookMert
   stack-height invariant, and power-of-2 bit-width overflow characterization.
 * `Cslib.TreeEval.Ary.Incremental.runBinaryCatalyticIncCoord_eq`,
   `length_encCleanIncState_runInc_le`, `cleanIncSpaceBound_lt_cleanSignSpaceBound`,
-  `cleanIncSpaceBound_lt_catalyticBankBits`: bit-exact binary catalytic extraction and clean-space
-  bounds.
+  `cleanIncSpaceBound_lt_catalyticBankBits`: bit-exact binary catalytic extraction and
+  `encCleanIncState` bit-length upper bounds on `CleanIncState`.
 -/
 
 public section
@@ -936,14 +969,15 @@ theorem stack_length_runInc_le {K : Type*} [Field K] {d b r m H : ℕ}
 
 end Controller
 
-/-! ### Section 4: Binary-catalytic bank (`GaloisField 2 k`) & `MultiTapeTM` clean-state bounds -/
+/-! ### Section 4: Binary-catalytic bank (`GaloisField 2 k`) & `CleanIncState` encoding bounds -/
 
 section BinaryCatalyticInc
 
 open Turing.MultiTapeTM
 
-/-- Construction of `m` distinct nodes in `(GaloisField 2 k) \ {1}` with `z 0 = 0`, for any
-positive `k` and `0 < m ≤ 2 ^ k - 1`. -/
+/-- Noncomputable selection of `m` distinct nodes in `(GaloisField 2 k) \ {1}` with `z 0 = 0`, for
+any positive `k` and `0 < m ≤ 2 ^ k - 1` (constructed via `Classical.decEq`, `Fintype.ofFinite`,
+and `Fintype.equivFin`). -/
 @[expose] noncomputable def galoisFieldIncNodes {k m : ℕ} (hk : 0 < k) (hm : 0 < m)
     (hle : m ≤ 2 ^ k - 1) : Fin m ↪ GaloisField 2 k := by
   letI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
@@ -991,8 +1025,9 @@ theorem galoisFieldIncNodes_ne_one {k m : ℕ} (hk : 0 < k) (hm : 0 < m) (hle : 
   · exact zero_ne_one
   · exact (mem_erase.mp (mem_erase.mp (Subtype.property _)).2).1
 
-/-- Clocked two-pass binary-catalytic evaluator using `incStep`: runs `incSteps d m H` steps with
-`c₀ = 1` and `incSteps d m H` steps with `c₀ = -1`, restoring `catTape` bit-for-bit. -/
+/-- Noncomputable clocked two-pass binary-catalytic evaluator using `incStep` and
+`Ary.Packed.gateExtension`: runs `incSteps d m H` steps with `c₀ = 1` and `incSteps d m H` steps
+with `c₀ = -1` (passing `t` and `coord` as ambient parameters), restoring `catTape` bit-for-bit. -/
 @[expose] noncomputable def runBinaryCatalyticIncCoord {K H_alph : Type*} [Field K]
     [Fintype H_alph] [DecidableEq H_alph] {d b r m k H : ℕ}
     (hd : 0 < d) (hm : 0 < m) (bitEquiv : K ≃ (Fin k → Bool)) (z : Fin m ↪ K)
@@ -1052,8 +1087,10 @@ enc_structure encMinFrame : MinFrame m d where
   step : (Ary.Iter.encIndex m),
   slot : (Ary.Iter.encIndex d)
 
-/-- Clean workspace record alongside the borrowed binary catalytic bank: the minimal 2-field
-stack, the single global `returning` bit, and the `k`-bit clean accumulator. -/
+/-- Abstract controller state record held alongside the borrowed binary catalytic bank: the
+minimal 2-field stack, the single global `returning` bit, and the `k`-bit clean accumulator.
+Omits the ambient root parameters `(c₀, t₀)` of `incStep`, `coord : Fin r`, the 2-pass phase bit
+of `runBinaryCatalyticIncCoord`, and all transient per-step scratch inside atomic `incStep`. -/
 structure CleanIncState (d m k : ℕ) where
   /-- Suspended minimal 2-field control frames (`length ≤ H`). -/
   stack : List (MinFrame m d)
@@ -1062,7 +1099,7 @@ structure CleanIncState (d m k : ℕ) where
   /-- Single `k`-bit clean scalar buffer. -/
   cleanAcc : Fin k → Bool
 
-/-- Multi-tape binary encoding of `CleanIncState d m k`. -/
+/-- Binary `enc_structure` encoding of the abstract controller record `CleanIncState d m k`. -/
 enc_structure encCleanIncState : CleanIncState d m k where
   stack : (encList (encMinFrame (m := m) (d := d))),
   returning : encBool,
@@ -1072,8 +1109,10 @@ enc_structure encCleanIncState : CleanIncState d m k where
 @[expose] def minFrameBits (d m : ℕ) : ℕ :=
   2 * m.size + d.size + 1
 
-/-- Explicit `MultiTapeTM` binary-encoding upper bound on `CleanIncState d m k` at stack depth
-`≤ H`. -/
+/-- Explicit `enc_structure` bit-length upper bound on the abstract controller record
+`CleanIncState d m k` at stack depth `≤ H` (not a `MultiTapeTM` space certificate or total
+clean-workspace bound; omits `(c₀, t₀)`, `coord`, the 2-pass phase bit, and transient per-step
+scratch). -/
 @[expose] def cleanIncSpaceBound (d m k H : ℕ) : ℕ :=
   2 * (H * (2 * minFrameBits d m + 1)) + k + 4
 
@@ -1102,7 +1141,13 @@ theorem length_encCleanIncState_le {H : ℕ} (st : CleanIncState d m k)
   unfold cleanIncSpaceBound
   omega
 
-/-- **Clean-workspace bound at every clock tick of `incStep`.** -/
+/-- **Abstract controller-record encoding bound at every clock tick of `incStep`:** bounds
+`(encCleanIncState ⟨q.stack, q.returning, acc⟩).length` by `cleanIncSpaceBound d m k H`. This is an
+`enc_structure` bit-length bound on `(stack, returning, acc)` only, not a `MultiTapeTM` total
+clean-workspace bound: ambient `(c₀, t₀)` (with arbitrary `c₀ : K`), `coord`, the 2-pass phase bit,
+and transient per-step scratch (`gateExtension` grid evaluation of `d * r * log₂ |H_alph|` bits,
+field arithmetic, `lagrangeOneWeight`, `curTarget`/`curCoeff`/`stepScale`, and `T.nodeAt`) are
+omitted. -/
 theorem length_encCleanIncState_runInc_le {K : Type*} [Field K] {b r H : ℕ}
     (hd : 0 < d) (hm : 0 < m) (z : Fin m ↪ K)
     (e : (Fin b → Bool) → Fin r → K)
@@ -1120,9 +1165,13 @@ theorem minFrameBits_lt_signFrameBits (d m : ℕ) :
   unfold minFrameBits signFrameBits
   omega
 
-/-- **Strict clean-workspace reduction vs. `CatalyticRegisterStep.cleanSignSpaceBound`:**
-removing `undo`, `neg`, and `target` from frames and `SignMode` strictly lowers the encoded clean
-space bound for every `(d, m, k, H)`. -/
+/-- **Upper-bound formula comparison vs. `CatalyticRegisterStep.cleanSignSpaceBound`:**
+`cleanIncSpaceBound d m k H < cleanSignSpaceBound d m k H` for every `(d, m, k, H)`. This compares
+only the two `enc_structure` upper-bound formulas and is asymmetric in modeled state:
+`CleanSignState` stores `mode : SignMode d` (`neg : Bool` and `target : Fin (d + 1)` for
+`c₀ ∈ {±1}`), whereas `CleanIncState` omits the ambient root parameters `(c₀, t₀)` of `incStep`
+(which allows arbitrary `c₀ : K`), as well as `coord`, the 2-pass phase bit, and transient
+per-step scratch. -/
 theorem cleanIncSpaceBound_lt_cleanSignSpaceBound (d m k H : ℕ) :
     cleanIncSpaceBound d m k H < cleanSignSpaceBound d m k H := by
   have hfr := minFrameBits_lt_signFrameBits d m
@@ -1131,10 +1180,13 @@ theorem cleanIncSpaceBound_lt_cleanSignSpaceBound (d m k H : ℕ) :
   unfold cleanIncSpaceBound cleanSignSpaceBound
   omega
 
-/-- **Coupled clean-vs-catalytic space compression for `incStep`:** setting
+/-- **Coupled `encCleanIncState` bound vs. catalytic-bank-bits comparison:** setting
 `m = d * r * (s - 1) + 1` and `k = Nat.clog 2 (m + 1)` simultaneously satisfies `0 < k`,
 `d * r * (s - 1) < m`, `m ≤ 2 ^ k - 1`, and `cleanIncSpaceBound d m k H < (d + 1) * r * k`
-whenever `(d + 1) * r` exceeds an explicit `O(H · log d)` threshold. -/
+whenever `(d + 1) * r` exceeds an explicit `O(H · log d)` threshold. This compares the
+`enc_structure` bit-length upper bound on the abstract record `CleanIncState` against the
+`(d + 1) * r * k` catalytic bank bits; it is not a `MultiTapeTM` total clean-workspace certificate
+and omits ambient `(c₀, t₀)`, `coord`, the 2-pass phase bit, and transient per-step scratch. -/
 theorem cleanIncSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
     (hd : 0 < d) (hs : 2 ≤ s)
     (hr : H * (2 * d.size + 11) + 4 ≤ (d + 1) * r) :
@@ -1149,6 +1201,39 @@ theorem cleanIncSpaceBound_lt_catalyticBankBits {d s r H : ℕ}
       unfold cleanIncSpaceBound minFrameBits; nlinarith
 
 end CleanEncoding
+
+-- Boundary witnesses comparing `cleanIncSpaceBound` with and without ambient `(t₀, c₀)`:
+-- 1. At `H = 0, d = 1024, m = 2, k = 2`, `cleanIncSpaceBound` is `6` (independent of `d`),
+--    strictly below encoding `t₀ = 1024` alone (`11` bits), and pairing `(st₀, (t₀, c₀))` via
+--    `encProd` takes `38 > 36 = cleanSignSpaceBound 1024 2 2 0` bits.
+-- 2. At the `H = 2` packed instance `(d = 2, s = 2, r = 20, m = 41, k = 6)`, `cleanIncSpaceBound`
+--    is `134`, and adding the `11`-bit `encProd` encoding of `(t₀, c₀)` gives `145`, still below
+--    `cleanSignSpaceBound 2 41 6 2 = 234` and catalytic bank size `(2 + 1) * 20 * 6 = 360`.
+private example :
+    let st₀ : CleanIncState 1024 2 2 := ⟨[], false, fun _ => false⟩
+    let t₀ : Fin 1025 := ⟨1024, by omega⟩
+    let c₀ : Fin 2 → Bool := fun _ => false
+    let t₁ : Fin 3 := ⟨2, by omega⟩
+    let c₁ : Fin 6 → Bool := fun _ => false
+    cleanIncSpaceBound 1024 2 2 0 = 6 ∧
+      cleanSignSpaceBound 1024 2 2 0 = 36 ∧
+      (Ary.Iter.encIndex 1025 t₀).length = 11 ∧
+      (encProd encCleanIncState (encProd (Ary.Iter.encIndex 1025) (encBitString 2))
+        (st₀, t₀, c₀)).length = 38 ∧
+      cleanIncSpaceBound 2 41 6 2 = 134 ∧
+      cleanIncSpaceBound 2 41 6 2 +
+        (encProd (Ary.Iter.encIndex 3) (encBitString 6) (t₁, c₁)).length = 145 ∧
+      cleanSignSpaceBound 2 41 6 2 = 234 ∧
+      cleanIncSpaceBound 2 41 6 2 < (2 + 1) * 20 * 6 := by
+  have hpacked := cleanIncSpaceBound_lt_catalyticBankBits (d := 2) (s := 2) (r := 20) (H := 2)
+    (by decide) (by decide) (by decide)
+  refine ⟨by decide, by decide, by decide, ?_, by decide, ?_, by decide, hpacked.2.2.2⟩
+  · simp only [encCleanIncState_apply, length_encProd, encList, encBool_apply,
+      List.length_singleton, encBitString_apply, List.length_ofFn, Ary.Iter.length_encIndex]
+    decide
+  · simp only [cleanIncSpaceBound, minFrameBits, length_encProd, encBitString_apply,
+      List.length_ofFn, Ary.Iter.length_encIndex]
+    decide
 
 end BinaryCatalyticInc
 
