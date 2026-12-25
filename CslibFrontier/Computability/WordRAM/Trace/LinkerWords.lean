@@ -35,6 +35,8 @@ assignments leave distinct memories.
   endpoints into the processor slots, and the literal of every slot.
 * `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.word`: the processor words under a link
   assignment.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.diagramWords`: the words of a family of
+  diagrams, indexed by the family index and the link bits.
 * `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.address`: the row-major address of a
   processor bit.
 * `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.EndpointTape`,
@@ -113,6 +115,12 @@ theorem word_endpoint {p n links : ℕ} (D : Diagram p n links) (bits : BitStrin
 theorem word_of_notMem {p n links : ℕ} (D : Diagram p n links) (bits : BitString links)
     (s : Slot p n) (hs : s ∉ Set.range D.endpoint) : word D bits s.1 s.2 = D.literal s :=
   Function.extend_apply' _ _ _ hs
+
+/-- The words of a family of diagrams indexed by `BitString K`: the summand `⟨τ, bits⟩` is the
+word of the diagram `Dg τ` under the link bits `bits`. -/
+@[expose] noncomputable def diagramWords {K p n links : ℕ} (Dg : BitString K → Diagram p n links)
+    (a : Σ _ : BitString K, BitString links) : Fin p → Fin n → Bool :=
+  word (Dg a.1) a.2
 
 /-- The endpoint tape at `src`: four words per link, the processor and the bit offset of each of
 its two endpoints. -/
