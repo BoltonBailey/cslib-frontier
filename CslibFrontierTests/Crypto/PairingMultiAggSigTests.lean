@@ -1476,22 +1476,464 @@ example :
   · simp [decWordKoskForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
   · simp [decWordForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
 
-/-- `wordAggregateVerify` accepts an honest encoded 2-signer aggregate signature and rejects
-mismatched key/hash lengths across the `module` boundary. -/
-example (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (α β : ZMod (P.G₀.order d)) (h₁ h₂ : P.G₀.Carrier d) :
+/-- `wordAggregateVerify` accepts an honest encoded 2-signer aggregate signature (for nonzero
+secret scalars) and rejects mismatched key/hash lengths, empty key lists, identity keys,
+non-subgroup keys, and non-canonical signatures across the `module` boundary. -/
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (α β : ZMod (P.G₀.order d)) (hα : α ≠ 0) (hβ : β ≠ 0) (h₁ h₂ : P.G₀.Carrier d) :
     wordAggregateVerify P d
         [P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (β • P.G₁.generator d)]
         [h₁, h₂] (P.G₀.encode d (α • h₁ + β • h₂)) = true ∧
       wordAggregateVerify P d [P.G₁.encode d (α • P.G₁.generator d)] [h₁, h₂]
-        (P.G₀.encode d (α • h₁)) = false := by
-  refine ⟨?_, by simp [wordAggregateVerify]⟩
-  have he : P.isElem₀ (d, P.G₀.encode d (α • h₁ + β • h₂)) = true :=
-    P.toDecodableG₀.isElem_encode d _
-  simp only [wordAggregateVerify, he, P.pairEncoded_encode, P.GT.add_encode, List.length_cons,
-    List.length_nil, List.zipWith_cons_cons, List.zipWith_nil_right, List.foldl_cons,
-    List.foldl_nil, zero_add, decide_true, Bool.true_and, map_add, map_smul, LinearMap.add_apply,
-    LinearMap.smul_apply, beq_self_eq_true]
+        (P.G₀.encode d (α • h₁)) = false ∧
+      wordAggregateVerify P d [] [] (P.G₀.encode d 0) = false := by
+  have hhon := wordAggregateVerify_honest P d [α, β] [h₁, h₂] (by simp) rfl
+    (fun s hs => by
+      rcases List.mem_cons.mp hs with rfl | h2
+      · exact hα
+      · exact (List.mem_singleton.mp h2) ▸ hβ)
+  refine ⟨by simpa only [List.map_cons, List.map_nil, List.zipWith_cons_cons,
+      List.zipWith_nil_left, List.sum_cons, List.sum_nil, add_zero] using hhon,
+    by simp [wordAggregateVerify], wordAggregateVerify_nil P d [] _⟩
+
+/-- Universal rejection of identity-key injection and universal zero-key forgery on any
+`BiDecodablePairingGroupFamily`: appending `P.G₁.encode d 0` onto any honest signature fails,
+replicating `P.G₁.encode d 0` fails on every digest list `hs` (including `[]`), any non-canonical
+`G₁` key fails, and any non-canonical `G₀` signature fails. -/
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk₀ badPk sig₀ badSig : List Bool) (h₀ : P.G₀.Carrier d)
+    (hs hsExtra : List (P.G₀.Carrier d)) (hne : hsExtra ≠ [])
+    (hbadPk : P.isElem₁ (d, badPk) = false) (hbadSig : P.isElem₀ (d, badSig) = false) :
+    wordAggregateVerify P d
+        (pk₀ :: List.replicate hsExtra.length (P.G₁.encode d 0)) (h₀ :: hsExtra) sig₀ = false ∧
+      wordAggregateVerify P d (List.replicate hs.length (P.G₁.encode d 0)) hs
+        (P.G₀.encode d 0) = false ∧
+      wordAggregateVerify P d (pk₀ :: List.replicate hsExtra.length badPk) (h₀ :: hsExtra) sig₀ =
+        false ∧
+      wordAggregateVerify P d [pk₀] [h₀] badSig = false := by
+  have hpos : 0 < hsExtra.length := List.length_pos_iff.mpr hne
+  have hmem0 : P.G₁.encode d 0 ∈ pk₀ :: List.replicate hsExtra.length (P.G₁.encode d 0) :=
+    List.mem_cons_of_mem pk₀ (List.mem_replicate.mpr ⟨Nat.ne_of_gt hpos, rfl⟩)
+  have hmemBad : badPk ∈ pk₀ :: List.replicate hsExtra.length badPk :=
+    List.mem_cons_of_mem pk₀ (List.mem_replicate.mpr ⟨Nat.ne_of_gt hpos, rfl⟩)
+  refine ⟨wordAggregateVerify_eq_false_of_mem_zero P d hmem0 _ _, ?_,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d hmemBad hbadPk _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₀ P d [pk₀] [h₀] hbadSig⟩
+  cases hs with
+  | nil => exact wordAggregateVerify_nil P d [] _
+  | cons h rest =>
+    exact wordAggregateVerify_eq_false_of_mem_zero P d
+      (List.mem_replicate.mpr ⟨Nat.succ_ne_zero _, rfl⟩) _ _
+
+/-- Concrete `biDecodablePrimePairing` (`d7`) positive and negative regression checks for
+`wordAggregateVerify`: accepts an honest 2-signer aggregate, and rejects a tampered canonical
+signature, unreduced zero-pairing key injection (`Nat.bits 7`), universal zero-key forgery,
+shifted non-subgroup key substitution (`Nat.bits 9` for `2 : ZMod 7`), identity key injection
+(`encode d7 0`), non-canonical signature (`Nat.bits 8`), and empty key/hash lists. -/
+example :
+    let P := biDecodablePrimePairing
+    let pk2 := P.G₁.encode d7 (2 : ZMod 7)
+    let pk3 := P.G₁.encode d7 (3 : ZMod 7)
+    let pk0 := P.G₁.encode d7 (0 : ZMod 7)
+    let h1 : P.G₀.Carrier d7 := (4 : ZMod 7)
+    let h2 : P.G₀.Carrier d7 := (5 : ZMod 7)
+    let sig1 := P.G₀.encode d7 ((2 : ZMod 7) • h1)
+    let sig12 := P.G₀.encode d7 ((2 : ZMod 7) • h1 + (3 : ZMod 7) • h2)
+    let sigBad := P.G₀.encode d7 ((2 : ZMod 7) • h1 + 1)
+    wordAggregateVerify P d7 [pk2, pk3] [h1, h2] sig12 = true ∧
+      wordAggregateVerify P d7 [pk2] [h1] sig1 = true ∧
+      wordAggregateVerify P d7 [pk2] [h1] sigBad = false ∧
+      wordAggregateVerify P d7 [pk2, Nat.bits 7] [h1, h2] sig1 = false ∧
+      wordAggregateVerify P d7 [Nat.bits 7, Nat.bits 7] [h1, h2] (P.G₀.encode d7 0) = false ∧
+      wordAggregateVerify P d7 [Nat.bits 9, pk3] [h1, h2] sig12 = false ∧
+      wordAggregateVerify P d7 [pk2, pk0] [h1, h2] sig1 = false ∧
+      wordAggregateVerify P d7 [pk2] [h1] (Nat.bits 8) = false ∧
+      wordAggregateVerify P d7 [] [] (P.G₀.encode d7 0) = false := by
+  let P := biDecodablePrimePairing
+  have h12 : wordAggregateVerify P d7 [P.G₁.encode d7 (2 : ZMod 7), P.G₁.encode d7 (3 : ZMod 7)]
+      [(4 : ZMod 7), (5 : ZMod 7)]
+      (P.G₀.encode d7 ((2 : ZMod 7) • (4 : ZMod 7) + (3 : ZMod 7) • (5 : ZMod 7))) = true := by
+    have h := wordAggregateVerify_honest P d7 [(2 : ZMod 7), (3 : ZMod 7)]
+      [(4 : ZMod 7), (5 : ZMod 7)] (by decide) rfl (by decide)
+    simpa [P, biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields,
+      primeFields, PrimeOrderGroupFamily.self] using h
+  have h1 : wordAggregateVerify P d7 [P.G₁.encode d7 (2 : ZMod 7)] [(4 : ZMod 7)]
+      (P.G₀.encode d7 ((2 : ZMod 7) • (4 : ZMod 7))) = true := by
+    have h := wordAggregateVerify_honest P d7 [(2 : ZMod 7)] [(4 : ZMod 7)]
+      (by decide) rfl (by decide)
+    simpa [P, biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields,
+      primeFields, PrimeOrderGroupFamily.self] using h
+  have hbadSigEq : wordAggregateVerify P d7 [P.G₁.encode d7 (2 : ZMod 7)] [(4 : ZMod 7)]
+      (P.G₀.encode d7 ((2 : ZMod 7) • (4 : ZMod 7) + 1)) = false := by
+    rw [Bool.eq_false_iff]
+    intro ht
+    obtain ⟨typedPks, σ, _, _, hpks, hdec, _, hpair⟩ :=
+      (wordAggregateVerify_eq_true_iff P d7 _ _ _).mp ht
+    have hσ : σ = (2 : ZMod 7) • (4 : ZMod 7) + 1 := by
+      have := hdec.symm.trans (P.decode₀_encode d7 ((2 : ZMod 7) • (4 : ZMod 7) + 1))
+      exact Option.some.inj this
+    have htp : typedPks = [(2 : ZMod 7)] := by
+      have hmap : typedPks.map (P.G₁.encode d7) = ([(2 : ZMod 7)] : List (ZMod 7)).map
+          (P.G₁.encode d7) := hpks.symm
+      exact List.map_injective_iff.mpr (P.G₁.encode_injective d7) hmap
+    subst hσ htp
+    revert hpair
+    decide
+  have hb7 : P.isElem₁ (d7, Nat.bits 7) = false := by decide
+  have hb9 : P.isElem₁ (d7, Nat.bits 9) = false := by decide
+  have hb8 : P.isElem₀ (d7, Nat.bits 8) = false := by decide
+  exact ⟨h12, h1, hbadSigEq,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d7 (by simp) hb7 _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d7 (by simp) hb7 _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d7 (by simp) hb9 _ _,
+    wordAggregateVerify_eq_false_of_mem_zero P d7 (List.mem_cons_of_mem _ List.mem_cons_self) _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₀ P d7 _ _ hb8,
+    wordAggregateVerify_nil P d7 [] _⟩
+
+private abbrev Cofactor2OddPrime := { q : ℕ // q.Prime ∧ 2 < q }
+
+private def encCofactor2OddPrime : Cofactor2OddPrime ↪ List Bool :=
+  ⟨fun d => encNat d.val, fun _ _ h => Subtype.ext (encNat.injective h)⟩
+
+private theorem computableInPolyTime_cofactor2Val :
+    ComputableInPolyTime (fun d : Cofactor2OddPrime => d.val) encCofactor2OddPrime encNat :=
+  ComputableInPolyTime.of_eq fun _ => rfl
+
+private theorem cofactor2OddPrime_odd (d : Cofactor2OddPrime) : d.val % 2 = 1 :=
+  (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
+
+private def cofactor2Decode (d : Cofactor2OddPrime) (w : List Bool) : Option (ZMod d.val) :=
+  let v := ofBits w
+  if v < 2 * d.val ∧ v % 2 = 0 ∧ v.bits = w then some ((v / 2 : ℕ) : ZMod d.val) else none
+
+private theorem cofactor2_card_carrier (d : Cofactor2OddPrime) :
+    Nat.card (ZMod d.val) = d.val := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp [Nat.card_eq_fintype_card, ZMod.card]
+
+private theorem cofactor2_one_ne_zero (d : Cofactor2OddPrime) : (1 : ZMod d.val) ≠ 0 := by
+  have : Fact d.val.Prime := ⟨d.property.1⟩
+  exact one_ne_zero
+
+private theorem cofactor2_encode_inj (d : Cofactor2OddPrime) :
+    Function.Injective (fun x : ZMod d.val => (2 * x.val).bits) := by
+  intro x y h
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hnat : 2 * x.val = 2 * y.val := encNat.injective h
+  exact ZMod.val_injective d.val (by omega)
+
+private theorem cofactor2_add_encode (d : Cofactor2OddPrime) (x y : ZMod d.val) :
+    ((ofBits (2 * x.val).bits + ofBits (2 * y.val).bits) % (2 * d.val)).bits =
+      (2 * (x + y).val).bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp only [ofBits_bits]
+  congr 1
+  rw [ZMod.val_add, ← Nat.mul_add, Nat.mul_mod_mul_left]
+
+private theorem cofactor2_smul_encode (d : Cofactor2OddPrime) (a : ℕ) (x : ZMod d.val) :
+    ((a * ofBits (2 * x.val).bits) % (2 * d.val)).bits = (2 * ((a : ZMod d.val) • x).val).bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+  congr 1
+  rw [show a * (2 * x.val) = 2 * (a * x.val) by ring, Nat.mul_mod_mul_left,
+    Nat.mul_mod a x.val d.val, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+
+private theorem cofactor2_cpt_gen :
+    ComputableInPolyTime (fun d : Cofactor2OddPrime => (2 * (1 : ZMod d.val).val).bits)
+      encCofactor2OddPrime encBits := by
+  have hgen :
+      (fun d : Cofactor2OddPrime => (2 * (1 : ZMod d.val).val).bits) = fun _ => (2 : ℕ).bits := by
+    funext d
+    have : Fact d.val.Prime := ⟨d.property.1⟩
+    rw [ZMod.val_one, mul_one]
+  rw [hgen]
+  exact ComputableInPolyTime.const _
+
+private theorem cofactor2_cpt_add :
+    ComputableInPolyTime
+      (fun p : Cofactor2OddPrime × List Bool × List Bool =>
+        ((ofBits p.2.1 + ofBits p.2.2) % (2 * p.1.val)).bits)
+      (encProd encCofactor2OddPrime (encProd encBits encBits)) encBits := by
+  have _ := computableInPolyTime_cofactor2Val
+  realize_ppt
+
+private theorem cofactor2_cpt_smul :
+    ComputableInPolyTime
+      (fun p : Cofactor2OddPrime × ℕ × List Bool =>
+        ((p.2.1 * ofBits p.2.2) % (2 * p.1.val)).bits)
+      (encProd encCofactor2OddPrime (encProd encNat encBits)) encBits := by
+  have _ := computableInPolyTime_cofactor2Val
+  realize_ppt
+
+private theorem cofactor2_decode_encode (d : Cofactor2OddPrime) (x : ZMod d.val) :
+    cofactor2Decode d (2 * x.val).bits = some x := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hlt : 2 * x.val < 2 * d.val := by have := ZMod.val_lt x; omega
+  simp only [cofactor2Decode, ofBits_bits, hlt, Nat.mul_mod_right, true_and, ↓reduceIte,
+    Nat.mul_div_cancel_left _ (by decide : 0 < 2), ZMod.natCast_zmod_val]
+
+private theorem cofactor2_encode_of_decode {d : Cofactor2OddPrime} {w : List Bool} {x : ZMod d.val}
+    (h : cofactor2Decode d w = some x) : w = (2 * x.val).bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  dsimp only [cofactor2Decode] at h
+  split_ifs at h with hc
+  · obtain ⟨hlt, heven, hbits⟩ := hc
+    obtain rfl := Option.some.inj h
+    rw [ZMod.val_natCast_of_lt (by omega : ofBits w / 2 < d.val),
+      show 2 * (ofBits w / 2) = ofBits w by omega, hbits]
+
+private theorem cofactor2_cpt_isElem :
+    ComputableInPolyTime (fun p : Cofactor2OddPrime × List Bool => (cofactor2Decode p.1 p.2).isSome)
+      (encProd encCofactor2OddPrime encBits) encBool := by
+  have hfn :
+      (fun p : Cofactor2OddPrime × List Bool => (cofactor2Decode p.1 p.2).isSome) =
+      (fun p : Cofactor2OddPrime × List Bool =>
+        decide (ofBits p.2 < 2 * p.1.val) && decide (ofBits p.2 % 2 = 0) &&
+          (encNat (ofBits p.2) == p.2)) := by
+    funext ⟨d, w⟩
+    dsimp only [cofactor2Decode]
+    by_cases h : ofBits w < 2 * d.val ∧ ofBits w % 2 = 0 ∧ (ofBits w).bits = w
+    · simp [h.1, h.2.1, h.2.2, encNat_apply]
+    · simp only [h, ↓reduceIte, Option.isSome_none]
+      symm
+      rw [Bool.eq_false_iff]
+      intro ht
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, encNat_apply] at ht
+      exact h ⟨ht.1.1, ht.1.2, ht.2⟩
+  rw [hfn]
+  have hq := computableInPolyTime_cofactor2Val.comp
+    (ComputableInPolyTime.fst encCofactor2OddPrime encBits)
+  have hw := ComputableInPolyTime.snd encCofactor2OddPrime encBits
+  have hv := ComputableInPolyTime.bitsToNat.comp hw
+  have hc1 := ComputableInPolyTime.binary_lt' hv
+    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hq)
+  have hc2 := ComputableInPolyTime.decide_eq'
+    (ComputableInPolyTime.binary_mod' hv (ComputableInPolyTime.const 2))
+    (ComputableInPolyTime.const 0)
+  exact (hc1.bool_and' hc2).bool_and' (ComputableInPolyTime.beq hv.encoding_comp hw)
+
+private def cofactor2Subgroup : DecodablePrimeOrderGroupFamily where
+  Desc := Cofactor2OddPrime
+  encDesc := encCofactor2OddPrime
+  order d := d.val
+  prime_order d := d.property.1
+  Carrier d := ZMod d.val
+  addCommGroup _ := inferInstance
+  module _ := inferInstance
+  generator _ := (1 : ZMod _)
+  card_carrier := cofactor2_card_carrier
+  generator_ne_zero := cofactor2_one_ne_zero
+  encode _ x := (2 * x.val).bits
+  encode_injective := cofactor2_encode_inj
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % (2 * p.1.val)).bits
+  add_encode := cofactor2_add_encode
+  smul p := ((p.2.1 * ofBits p.2.2) % (2 * p.1.val)).bits
+  smul_encode := cofactor2_smul_encode
+  computableInPolyTime_order := computableInPolyTime_cofactor2Val
+  computableInPolyTime_generator := cofactor2_cpt_gen
+  computableInPolyTime_add := cofactor2_cpt_add
+  computableInPolyTime_smul := cofactor2_cpt_smul
+  decode := cofactor2Decode
+  decode_encode := cofactor2_decode_encode
+  encode_eq_of_decode_eq_some := cofactor2_encode_of_decode
+  computableInPolyTime_isElem := cofactor2_cpt_isElem
+
+private theorem cofactor2GT_gen_ne_zero (d : Cofactor2OddPrime) : (4 : ZMod d.val) ≠ 0 := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  intro h
+  have h4 : ((4 : ℕ) : ZMod d.val).val = 0 := by simpa using congrArg ZMod.val h
+  rw [ZMod.val_natCast] at h4
+  have hq := d.property.2
+  have hodd := cofactor2OddPrime_odd d
+  by_cases h3 : d.val = 3
+  · rw [h3] at h4; exact (by decide : 4 % 3 ≠ 0) h4
+  · rw [Nat.mod_eq_of_lt (by omega : 4 < d.val)] at h4; omega
+
+private theorem cofactor2GT_encode_inj (d : Cofactor2OddPrime) :
+    Function.Injective (fun z : ZMod d.val => z.val.bits) := by
+  intro _ _ h
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  exact ZMod.val_injective _ (encNat.injective h)
+
+private theorem cofactor2GT_add_encode (d : Cofactor2OddPrime) (x y : ZMod d.val) :
+    ((ofBits x.val.bits + ofBits y.val.bits) % d.val).bits = (x + y).val.bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp [ofBits_bits, ZMod.val_add]
+
+private theorem cofactor2GT_smul_encode (d : Cofactor2OddPrime) (a : ℕ) (x : ZMod d.val) :
+    ((a * ofBits x.val.bits) % d.val).bits = ((a : ZMod d.val) • x).val.bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+  congr 1
+  rw [Nat.mul_mod a x.val _, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+
+private theorem cofactor2GT_cpt_gen :
+    ComputableInPolyTime
+      (fun d : cofactor2Subgroup.Desc => ((4 : ZMod (cofactor2Subgroup.order d)).val).bits)
+      cofactor2Subgroup.encDesc encBits := by
+  have hgen :
+      (fun d : cofactor2Subgroup.Desc => ((4 : ZMod (cofactor2Subgroup.order d)).val).bits) =
+        fun d => encNat (4 % cofactor2Subgroup.order d) := by
+    funext d
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    change (((4 : ℕ) : ZMod (cofactor2Subgroup.order d)).val).bits =
+      (4 % cofactor2Subgroup.order d).bits
+    rw [ZMod.val_natCast]
+  rw [hgen]
+  have _ := cofactor2Subgroup.computableInPolyTime_order
+  realize_ppt
+
+private theorem cofactor2GT_cpt_add :
+    ComputableInPolyTime
+      (fun p : cofactor2Subgroup.Desc × List Bool × List Bool =>
+        ((ofBits p.2.1 + ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
+      (encProd cofactor2Subgroup.encDesc (encProd encBits encBits)) encBits := by
+  have _ := cofactor2Subgroup.computableInPolyTime_order
+  realize_ppt
+
+private theorem cofactor2GT_cpt_smul :
+    ComputableInPolyTime
+      (fun p : cofactor2Subgroup.Desc × ℕ × List Bool =>
+        ((p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
+      (encProd cofactor2Subgroup.encDesc (encProd encNat encBits)) encBits := by
+  have _ := cofactor2Subgroup.computableInPolyTime_order
+  realize_ppt
+
+private def cofactor2GT : cofactor2Subgroup.toPrimeOrderGroupFamily.Companion where
+  Carrier d := ZMod (cofactor2Subgroup.order d)
+  addCommGroup _ := inferInstance
+  module _ := inferInstance
+  generator _ := (4 : ZMod _)
+  card_carrier := cofactor2_card_carrier
+  generator_ne_zero := cofactor2GT_gen_ne_zero
+  encode _ z := z.val.bits
+  encode_injective := cofactor2GT_encode_inj
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % cofactor2Subgroup.order p.1).bits
+  add_encode := cofactor2GT_add_encode
+  smul p := ((p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits
+  smul_encode := cofactor2GT_smul_encode
+  computableInPolyTime_generator := cofactor2GT_cpt_gen
+  computableInPolyTime_add := cofactor2GT_cpt_add
+  computableInPolyTime_smul := cofactor2GT_cpt_smul
+
+private theorem cofactor2Pair_smul (d : Cofactor2OddPrime)
+    (α β : ZMod (cofactor2Subgroup.order d)) :
+    (((α • (1 : ZMod (cofactor2Subgroup.order d))) *
+      (β • (1 : ZMod (cofactor2Subgroup.order d)))) •
+      (4 : ZMod (cofactor2Subgroup.order d)) : cofactor2GT.Carrier d) =
+      (α * β) • (4 : ZMod (cofactor2Subgroup.order d)) := by
+  simp
+
+private theorem cofactor2Pair_encode (d : Cofactor2OddPrime) (u v : ZMod d.val) :
+    ((ofBits (2 * u.val).bits * ofBits (2 * v.val).bits) % d.val).bits =
+      (((u * v) • (4 : ZMod d.val)).val).bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp only [ofBits_bits, smul_eq_mul]
+  congr 1
+  have hcast : ((2 * u.val * (2 * v.val) : ℕ) : ZMod d.val) = u * v * (4 : ZMod d.val) := by
+    push_cast
+    simp only [ZMod.natCast_zmod_val]
+    ring
+  rw [← ZMod.val_natCast, hcast]
+
+private theorem cofactor2Pair_cpt :
+    ComputableInPolyTime
+      (fun p : cofactor2Subgroup.Desc × List Bool × List Bool =>
+        ((ofBits p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
+      (encProd cofactor2Subgroup.encDesc (encProd encBits encBits)) encBits := by
+  have _ := cofactor2Subgroup.computableInPolyTime_order
+  realize_ppt
+
+private def cofactor2PairingFamily : BiDecodablePairingGroupFamily :=
+  let P0 : PairingGroupFamily :=
+    PairingGroupFamily.ofSmulGenerator cofactor2Subgroup.toPrimeOrderGroupFamily
+      cofactor2Subgroup.toPrimeOrderGroupFamily.self cofactor2GT
+      (fun d x y =>
+        let x' : ZMod (cofactor2Subgroup.order d) := x
+        let y' : ZMod (cofactor2Subgroup.order d) := y
+        ((x' * y') • (4 : ZMod (cofactor2Subgroup.order d)) : cofactor2GT.Carrier d))
+      cofactor2Pair_smul
+      (fun p => ((ofBits p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
+      cofactor2Pair_encode
+      cofactor2Pair_cpt
+  let Pdec : DecodablePairingGroupFamily :=
+    { toPairingGroupFamily := P0
+      decode₀ := cofactor2Subgroup.decode
+      decode₀_encode := cofactor2Subgroup.decode_encode
+      encode_eq_of_decode₀_eq_some := cofactor2Subgroup.encode_eq_of_decode_eq_some
+      computableInPolyTime_isElem₀ := cofactor2Subgroup.computableInPolyTime_isElem }
+  BiDecodablePairingGroupFamily.ofDecodable Pdec
+    cofactor2Subgroup.decode
+    cofactor2Subgroup.decode_encode
+    cofactor2Subgroup.encode_eq_of_decode_eq_some
+    cofactor2Subgroup.computableInPolyTime_isElem
+
+private def cofactor2TorsionWord (d : Cofactor2OddPrime) : List Bool := d.val.bits
+
+private def cofactor2ShiftedWord (d : Cofactor2OddPrime) (u : ZMod d.val) : List Bool :=
+  ((2 * u.val + d.val) % (2 * d.val)).bits
+
+/-- Regression check on the polytime-certified cofactor-2 `BiDecodablePairingGroupFamily` over
+every odd prime `q > 2`: honest non-empty nonzero aggregate signatures verify, while all three
+cofactor-2 attack vectors (rogue-cosigner torsion injection onto any honest signature, universal
+zero-key forgery under `cofactor2TorsionWord`, and non-subgroup `cofactor2ShiftedWord` key
+substitution) are universally rejected by `wordAggregateVerify`. -/
+example (d : Cofactor2OddPrime) (u : ZMod d.val) (hu : u ≠ 0)
+    (h₀ : ZMod d.val) (sig₀ : List Bool)
+    (hs hsExtra : List (cofactor2PairingFamily.G₀.Carrier d)) (hne : hsExtra ≠ [])
+    (us : List (ZMod d.val)) :
+    let P := cofactor2PairingFamily
+    let pk₀ := P.G₁.encode d u
+    let pkTwist := cofactor2TorsionWord d
+    wordAggregateVerify P d [pk₀] [h₀] (P.G₀.encode d (u * h₀)) = true ∧
+      wordAggregateVerify P d (pk₀ :: List.replicate hsExtra.length pkTwist)
+        (h₀ :: hsExtra) sig₀ = false ∧
+      wordAggregateVerify P d (List.replicate hs.length pkTwist) hs
+        (P.G₀.encode d (0 : ZMod d.val)) = false ∧
+      wordAggregateVerify P d (us.map (cofactor2ShiftedWord d)) hs sig₀ = false := by
+  have hodd := cofactor2OddPrime_odd d
+  have hnotTwist : cofactor2PairingFamily.isElem₁ (d, cofactor2TorsionWord d) = false := by
+    change (if ofBits d.val.bits < 2 * d.val ∧ ofBits d.val.bits % 2 = 0 ∧
+        (ofBits d.val.bits).bits = d.val.bits then
+      some ((ofBits d.val.bits / 2 : ℕ) : ZMod d.val) else none).isSome = false
+    simp [ofBits_bits, hodd]
+  have hnotShift (x : ZMod d.val) :
+      cofactor2PairingFamily.isElem₁ (d, cofactor2ShiftedWord d x) = false := by
+    have hmod_odd : (2 * x.val + d.val) % (2 * d.val) % 2 = 1 := by
+      rw [Nat.mod_mod_of_dvd _ ⟨d.val, rfl⟩]; omega
+    change (if ofBits (cofactor2ShiftedWord d x) < 2 * d.val ∧
+        ofBits (cofactor2ShiftedWord d x) % 2 = 0 ∧
+        (ofBits (cofactor2ShiftedWord d x)).bits = cofactor2ShiftedWord d x then
+      some ((ofBits (cofactor2ShiftedWord d x) / 2 : ℕ) : ZMod d.val) else none).isSome = false
+    simp [cofactor2ShiftedWord, ofBits_bits, hmod_odd]
+  have hhon := wordAggregateVerify_honest cofactor2PairingFamily d [u] [h₀] (by simp) rfl
+    (fun s hs => (List.mem_singleton.mp hs) ▸ hu)
+  have hmemTwist :
+      cofactor2TorsionWord d ∈
+        cofactor2PairingFamily.G₁.encode d u ::
+          List.replicate hsExtra.length (cofactor2TorsionWord d) :=
+    List.mem_cons_of_mem _
+      (List.mem_replicate.mpr ⟨Nat.ne_of_gt (List.length_pos_iff.mpr hne), rfl⟩)
+  have hhon' : wordAggregateVerify cofactor2PairingFamily d
+      [cofactor2PairingFamily.G₁.encode d u] [h₀]
+      (cofactor2PairingFamily.G₀.encode d (u * h₀)) = true := by
+    change wordAggregateVerify cofactor2PairingFamily d
+      [cofactor2PairingFamily.G₁.encode d (u * (1 : ZMod d.val))] [h₀]
+      (cofactor2PairingFamily.G₀.encode d (u * h₀ + (0 : ZMod d.val))) = true at hhon
+    simpa only [mul_one, add_zero] using hhon
+  refine ⟨hhon',
+    wordAggregateVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d hmemTwist hnotTwist _ _,
+    ?_, ?_⟩
+  · cases hs with
+    | nil => exact wordAggregateVerify_nil cofactor2PairingFamily d [] _
+    | cons h rest =>
+      exact wordAggregateVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d
+        (List.mem_replicate.mpr ⟨Nat.succ_ne_zero _, rfl⟩) hnotTwist _ _
+  · cases us with
+    | nil => exact wordAggregateVerify_nil cofactor2PairingFamily d hs sig₀
+    | cons x xs =>
+      exact wordAggregateVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d
+        List.mem_cons_self (hnotShift x) hs sig₀
 
 /-- `wordKoskCertified` and `wordKoskAdmissible` check challenge-key freshness and co-signer
 secret-key certification across the `module` boundary. -/

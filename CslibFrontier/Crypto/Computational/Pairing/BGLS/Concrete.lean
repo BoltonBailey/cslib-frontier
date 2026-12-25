@@ -289,7 +289,8 @@ section Refutations
 
 /-- Native word-level unrestricted BGLS aggregate EUF-CMA game (without `ms.Nodup` or KOSK key
 certification): accepts iff `AggregateSignature.asigFresh` holds, all public keys are canonical
-`G₁` encodings, and `wordAggregateVerify` accepts on the shared lazy random oracle. -/
+`G₁` encodings, the signature is a canonical `G₀` encoding, and the aggregate pairing equation
+holds on the shared lazy random oracle. -/
 @[expose] noncomputable def wordUnrestrictedGame (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : List Bool → FunctionOracleComp Bool WordForgery) : Game := do
@@ -302,7 +303,10 @@ certification): accepts iff `AggregateSignature.asigFresh` holds, all public key
     (hashAll P.toPairingGroupFamily d forged.ms)).run cache
   return AggregateSignature.asigFresh pk forged.pks forged.ms signed &&
     forged.pks.all (fun pk' => P.isElem₁ (d, pk')) &&
-    wordAggregateVerify P.toDecodablePairingGroupFamily d forged.pks hs.1 forged.sig
+    (decide (forged.pks.length = hs.1.length) && P.isElem₀ (d, forged.sig) &&
+      (P.pairEncoded (d, forged.sig, P.G₁.encode d (P.G₁.generator d)) ==
+        (List.zipWith (fun h pk' => P.pairEncoded (d, P.G₀.encode d h, pk')) hs.1 forged.pks).foldl
+          (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0)))
 
 /-- Explicit `0`-query word-level rogue-key forger: given challenge key word `pk`, outputs
 `pks = [pk, -pk]`, duplicate message `ms = [[], []]`, and zero signature `0 : G₀`. -/
@@ -370,7 +374,7 @@ theorem wordUnrestrictedGame_rogueKeyForger_eq_pure_true (P : BiDecodablePairing
   simp only [wordRogueKeyForger, ROMSignature.routeWordProgram, OracleComp.interpret_pure,
     ProbOracleComp.runWith_pure, hashAll, interp_norm]
   rw [hneg]
-  simp [h₁, h₂, he₁_pk, he₁_neg, he₀_zero, AggregateSignature.asigFresh, wordAggregateVerify,
+  simp [h₁, h₂, he₁_pk, he₁_neg, he₀_zero, AggregateSignature.asigFresh,
     P.pairEncoded_encode, P.GT.add_encode, PMF.bind_const]
 
 /-- **`ms.Nodup` rogue-key separation:** the exact same `0`-query `wordRogueKeyForger` succeeds
@@ -510,10 +514,12 @@ theorem inv_le_succProbability_wordKoskGame_zeroSig (P : DecodablePairingGroupFa
     interp_norm, pmf_norm] using
     inv_le_succProbability_wordZeroSig_aux P.toPairingGroupFamily n d
       (fun pk hs => wordKoskAdmissible P.toPairingGroupFamily d pk [pk] [[]] [none] [] &&
-        wordAggregateVerify P d [pk] hs (P.G₀.encode d 0))
+        (decide ([pk].length = hs.length) && P.isElem₀ (d, P.G₀.encode d 0) &&
+          (P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d (P.G₁.generator d)) ==
+            (List.zipWith (fun h pk' => P.pairEncoded (d, P.G₀.encode d h, pk')) hs [pk]).foldl
+              (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0))))
       fun u => by
-        simp [wordKoskAdmissible, wordKoskCertified, wordAggregateVerify, he, P.pairEncoded_encode,
-          P.GT.add_encode]
+        simp [wordKoskAdmissible, wordKoskCertified, he, P.pairEncoded_encode, P.GT.add_encode]
 
 /-- `wordDistinctZeroSigForger` succeeds in `wordDistinctGame` with probability at least
 `(order d)⁻¹`. -/
@@ -531,12 +537,13 @@ theorem inv_le_succProbability_wordDistinctGame_zeroSig (P : BiDecodablePairingG
       (fun pk hs => decide ([[]] : List (List Bool)).Nodup &&
         AggregateSignature.asigFresh pk [pk] [[]] [] &&
         [pk].all (fun pk' => P.isElem₁ (d, pk')) &&
-        wordAggregateVerify P.toDecodablePairingGroupFamily d [pk] hs
-          (P.G₀.encode d 0))
+        (decide ([pk].length = hs.length) && P.isElem₀ (d, P.G₀.encode d 0) &&
+          (P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d (P.G₁.generator d)) ==
+            (List.zipWith (fun h pk' => P.pairEncoded (d, P.G₀.encode d h, pk')) hs [pk]).foldl
+              (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0))))
       fun u => by
         have he₁ : P.isElem₁ (d, P.G₁.encode d u) = true := P.G₁Dec.isElem_encode d u
-        simp [AggregateSignature.asigFresh, he₁, wordAggregateVerify, he₀, P.pairEncoded_encode,
-          P.GT.add_encode]
+        simp [AggregateSignature.asigFresh, he₁, he₀, P.pairEncoded_encode, P.GT.add_encode]
 
 /-- Concrete small-order refutation for `wordKoskGame`: any `Within` predicate admitting
 `wordKoskZeroSigForger` at `(n, r)` fails `Game.SuccWithin` below `(order (description n))⁻¹`. -/

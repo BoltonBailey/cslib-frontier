@@ -81,7 +81,10 @@ Neither theorem is registered as a cited endpoint result:
 
 ## Main definitions
 
-* `Cslib.Crypto.BGLS.wordAggregateVerify`: word-level BGLS aggregate pairing check.
+* `Cslib.Crypto.BGLS.wordAggregateVerify`: word-level BGLS aggregate verifier over a
+  `BiDecodablePairingGroupFamily`, enforcing non-empty key lists, canonical non-identity `G₁`
+  subgroup membership (`P.isElem₁ (d, pk) && pk != P.G₁.encode d 0`), canonical `G₀` signature
+  membership (`P.isElem₀ (d, sig)`), and the pairing equation.
 * `Cslib.Crypto.BGLS.WordKoskForgery`, `Cslib.Crypto.BGLS.encWordKoskForgery`,
   `Cslib.Crypto.BGLS.decWordKoskForgery`, `Cslib.Crypto.BGLS.wordKoskCertified`,
   `Cslib.Crypto.BGLS.wordKoskAdmissible`, `Cslib.Crypto.BGLS.wordKoskGame`,
@@ -96,6 +99,14 @@ Neither theorem is registered as a cited endpoint result:
 
 ## Main results
 
+* `Cslib.Crypto.BGLS.wordAggregateVerify_eq_true_iff`,
+  `Cslib.Crypto.BGLS.wordAggregateVerify_honest`,
+  `Cslib.Crypto.BGLS.wordAggregateVerify_nil`,
+  `Cslib.Crypto.BGLS.wordAggregateVerify_eq_false_of_not_isElem₁`,
+  `Cslib.Crypto.BGLS.wordAggregateVerify_eq_false_of_mem_zero`,
+  `Cslib.Crypto.BGLS.wordAggregateVerify_eq_false_of_not_isElem₀`: exact characterization, honest
+  completeness, and subgroup/non-identity/empty-list rejection guarantees for
+  `wordAggregateVerify`.
 * `Cslib.Crypto.BGLS.isOraclePPT_wordKoskToSingleForger`: efficiency certificate for
   `wordKoskToSingleForger`.
 * `Cslib.Crypto.BGLS.CoCDH.wordKoskEufCma_bgls`: intermediate asymptotic generalized KOSK BGLS
@@ -126,12 +137,21 @@ open scoped ENNReal NNReal
 
 /-! ### Shared word-level verification and saved-coin replay helpers -/
 
-/-- Word-level BGLS aggregate verification against decoded hash points `hs : List (P.G₀.Carrier d)`:
-checks `pks.length = hs.length`, canonical signature membership `P.isElem₀ (d, sig)`, and
-`e(sig, g₁) = ∑ᵢ e(hᵢ, pkᵢ)` in `P.GT`. -/
-@[expose] def wordAggregateVerify (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+/-- Word-level BGLS aggregate verification against decoded hash points
+`hs : List (P.G₀.Carrier d)` over a `BiDecodablePairingGroupFamily`: requires a non-empty
+public-key list (`!pks.isEmpty`), matching lengths (`pks.length = hs.length`), canonical
+non-identity `G₁` subgroup membership on every public key
+(`P.isElem₁ (d, pk) && pk != P.G₁.encode d 0`), canonical `G₀` subgroup membership on the
+signature (`P.isElem₀ (d, sig)`), and `e(sig, g₁) = ∑ᵢ e(hᵢ, pkᵢ)` in `P.GT`.
+
+For distinct-message BGLS aggregate unforgeability without KOSK, callers must additionally enforce
+pairwise distinct messages (`ms.Nodup`, as in `wordDistinctGame`) to prevent the duplicate-message
+rogue-key attack `[pk, -pk]`. -/
+@[expose] def wordAggregateVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (pks : List (List Bool)) (hs : List (P.G₀.Carrier d)) (sig : List Bool) : Bool :=
-  decide (pks.length = hs.length) && P.isElem₀ (d, sig) &&
+  !pks.isEmpty && decide (pks.length = hs.length) &&
+    pks.all (fun pk => P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0)) &&
+    P.isElem₀ (d, sig) &&
     (P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d)) ==
       (List.zipWith (fun h pk => P.pairEncoded (d, P.G₀.encode d h, pk)) hs pks).foldl
         (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0))
@@ -157,9 +177,13 @@ private theorem isElem₀_encode (P : DecodablePairingGroupFamily) (d : P.G₀.D
     (x : P.G₀.Carrier d) : P.isElem₀ (d, P.G₀.encode d x) = true :=
   P.toDecodableG₀.isElem_encode d x
 
-private theorem wordAggregateVerify_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+private theorem pairingEq_encode_iff (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (typedPks : List (P.G₁.Carrier d)) (hs : List (P.G₀.Carrier d)) (sig : List Bool) :
-    wordAggregateVerify P d (typedPks.map (P.G₁.encode d)) hs sig = true ↔
+    (decide ((typedPks.map (P.G₁.encode d)).length = hs.length) && P.isElem₀ (d, sig) &&
+      (P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d)) ==
+        (List.zipWith (fun h pk => P.pairEncoded (d, P.G₀.encode d h, pk)) hs
+            (typedPks.map (P.G₁.encode d))).foldl
+          (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0))) = true ↔
       P.isElem₀ (d, sig) = true ∧
         verify (P.pair d) (P.G₁.generator d) typedPks hs ((P.decode₀ d sig).getD 0) := by
   have hzip :
@@ -167,9 +191,8 @@ private theorem wordAggregateVerify_encode_iff (P : DecodablePairingGroupFamily)
           (typedPks.map (P.G₁.encode d)) =
         (List.zipWith (fun h pk => P.pair d h pk) hs typedPks).map (P.GT.encode d) :=
     List.ext_getElem (by simp) fun i _ _ => by simp [P.pairEncoded_encode]
-  simp only [wordAggregateVerify, List.length_map, hzip,
-    foldl_gt_add_encode P.toPairingGroupFamily d, zero_add, Bool.and_eq_true, decide_eq_true_eq,
-    beq_iff_eq, verify]
+  simp only [List.length_map, hzip, foldl_gt_add_encode P.toPairingGroupFamily d, zero_add,
+    Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, verify]
   by_cases his : P.isElem₀ (d, sig) = true
   · have hsig : sig = P.G₀.encode d ((P.decode₀ d sig).getD 0) := by
       simpa only [his, ↓reduceIte] using clean_encode₀ P d sig
@@ -177,6 +200,109 @@ private theorem wordAggregateVerify_encode_iff (P : DecodablePairingGroupFamily)
     rw [hsig, P.decode₀_encode, Option.getD_some, P.pairEncoded_encode,
       (P.GT.encode_injective d).eq_iff]
   · simp [his]
+
+/-- `wordAggregateVerify` rejects the empty public-key list `[]`. -/
+@[simp] theorem wordAggregateVerify_nil (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (hs : List (P.G₀.Carrier d)) (sig : List Bool) :
+    wordAggregateVerify P d [] hs sig = false := rfl
+
+/-- `wordAggregateVerify` rejects any public-key list containing a non-canonical or out-of-subgroup
+`G₁` word (`P.isElem₁ (d, pk) = false`). -/
+theorem wordAggregateVerify_eq_false_of_not_isElem₁ (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) {pks : List (List Bool)} {pk : List Bool}
+    (hmem : pk ∈ pks) (hnot : P.isElem₁ (d, pk) = false)
+    (hs : List (P.G₀.Carrier d)) (sig : List Bool) :
+    wordAggregateVerify P d pks hs sig = false := by
+  have hall : pks.all (fun pk' => P.isElem₁ (d, pk') && (pk' != P.G₁.encode d 0)) = false :=
+    List.all_eq_false.mpr ⟨pk, hmem, by simp [hnot]⟩
+  simp [wordAggregateVerify, hall]
+
+/-- `wordAggregateVerify` rejects any public-key list containing the encoded `G₁` identity
+element `P.G₁.encode d 0`. -/
+theorem wordAggregateVerify_eq_false_of_mem_zero (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) {pks : List (List Bool)} (hmem : P.G₁.encode d 0 ∈ pks)
+    (hs : List (P.G₀.Carrier d)) (sig : List Bool) :
+    wordAggregateVerify P d pks hs sig = false := by
+  have hall : pks.all (fun pk' => P.isElem₁ (d, pk') && (pk' != P.G₁.encode d 0)) = false :=
+    List.all_eq_false.mpr ⟨P.G₁.encode d 0, hmem, by simp⟩
+  simp [wordAggregateVerify, hall]
+
+/-- `wordAggregateVerify` rejects any non-canonical or out-of-subgroup `G₀` signature word
+(`P.isElem₀ (d, sig) = false`). -/
+theorem wordAggregateVerify_eq_false_of_not_isElem₀ (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (pks : List (List Bool)) (hs : List (P.G₀.Carrier d))
+    {sig : List Bool} (hnot : P.isElem₀ (d, sig) = false) :
+    wordAggregateVerify P d pks hs sig = false := by
+  simp [wordAggregateVerify, hnot]
+
+/-- Exact characterization of `wordAggregateVerify`: it accepts `(pks, hs, sig)` if and only if
+`pks` is the canonical `G₁` encoding of a non-empty list `typedPks` of non-identity group elements,
+`sig` decodes canonically to some `σ : P.G₀.Carrier d`, and algebraic `BGLS.verify` holds. -/
+theorem wordAggregateVerify_eq_true_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pks : List (List Bool)) (hs : List (P.G₀.Carrier d)) (sig : List Bool) :
+    wordAggregateVerify P d pks hs sig = true ↔
+      ∃ (typedPks : List (P.G₁.Carrier d)) (σ : P.G₀.Carrier d),
+        typedPks ≠ [] ∧ (∀ pk ∈ typedPks, pk ≠ 0) ∧
+          pks = typedPks.map (P.G₁.encode d) ∧ P.decode₀ d sig = some σ ∧
+          verify (P.pair d) (P.G₁.generator d) typedPks hs σ := by
+  constructor
+  · intro h
+    simp only [wordAggregateVerify, Bool.and_eq_true, Bool.not_eq_true',
+      List.isEmpty_eq_false_iff, decide_eq_true_eq, List.all_eq_true, bne_iff_ne] at h
+    obtain ⟨⟨⟨⟨hne, hlen⟩, hall⟩, his₀⟩, hpair⟩ := h
+    set typedPks := pks.map fun w => (P.decode₁ d w).getD 0
+    have hmapEnc : typedPks.map (P.G₁.encode d) = pks := by
+      rw [List.map_map]
+      exact (List.map_congr_left fun w hw => by
+        simpa only [Function.comp_def, id_eq, (hall w hw).1, ↓reduceIte] using
+          (clean_encode₁ P d w).symm).trans (List.map_id pks)
+    obtain ⟨σ, hdec, -⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem his₀
+    change P.G₀.Carrier d at σ
+    change P.decode₀ d sig = some σ at hdec
+    have hpeq :
+        (decide ((typedPks.map (P.G₁.encode d)).length = hs.length) && P.isElem₀ (d, sig) &&
+          (P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d)) ==
+            (List.zipWith (fun h pk => P.pairEncoded (d, P.G₀.encode d h, pk)) hs
+                (typedPks.map (P.G₁.encode d))).foldl
+              (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0))) = true := by
+      simp only [hmapEnc, hlen, decide_true, his₀, Bool.true_and, hpair]
+    have hver := ((pairingEq_encode_iff P.toDecodablePairingGroupFamily d typedPks hs sig).mp
+      hpeq).2
+    refine ⟨typedPks, σ, by simpa [typedPks] using hne, fun u hu hzero => ?_, hmapEnc.symm, hdec,
+      by simpa [hdec] using hver⟩
+    have hmem : P.G₁.encode d 0 ∈ pks := by
+      rw [← hmapEnc, ← hzero]
+      exact List.mem_map_of_mem hu
+    exact (hall _ hmem).2 rfl
+  · rintro ⟨typedPks, σ, hne, hnz, rfl, hdec, hver⟩
+    have henc : sig = P.G₀.encode d σ := P.encode_eq_of_decode₀_eq_some hdec
+    have his₀ : P.isElem₀ (d, sig) = true :=
+      henc ▸ isElem₀_encode P.toDecodablePairingGroupFamily d σ
+    have hpeq := (pairingEq_encode_iff P.toDecodablePairingGroupFamily d typedPks hs sig).mpr
+      ⟨his₀, by simpa [hdec] using hver⟩
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hpeq
+    simp only [wordAggregateVerify, Bool.and_eq_true, Bool.not_eq_true',
+      List.isEmpty_eq_false_iff, decide_eq_true_eq, List.all_eq_true, bne_iff_ne]
+    refine ⟨⟨⟨⟨by simp [hne], hpeq.1.1⟩, fun w hw => ?_⟩, his₀⟩, hpeq.2⟩
+    rcases List.mem_map.mp hw with ⟨u, hu, rfl⟩
+    exact ⟨P.G₁Dec.isElem_encode d u, fun heq => hnz u hu (P.G₁.encode_injective d heq)⟩
+
+/-- Honest completeness of `wordAggregateVerify`: for any non-empty list of nonzero secret scalars
+`sks` aligned with hash points `hs`, the encoded honest aggregate signature verifies. -/
+theorem wordAggregateVerify_honest (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (sks : List (ZMod (P.G₀.order d))) (hs : List (P.G₀.Carrier d))
+    (hne : sks ≠ []) (hlen : sks.length = hs.length) (hsk : ∀ sk ∈ sks, sk ≠ 0) :
+    wordAggregateVerify P d (sks.map fun sk => P.G₁.encode d (sk • P.G₁.generator d)) hs
+      (P.G₀.encode d (List.zipWith (· • ·) sks hs).sum) = true := by
+  rw [wordAggregateVerify_eq_true_iff]
+  refine ⟨sks.map (· • P.G₁.generator d), (List.zipWith (· • ·) sks hs).sum, by simp [hne],
+    fun pk hpk => ?_, by simp [List.map_map, Function.comp_def], P.decode₀_encode d _,
+    verify_sum_honest (P.pair d) (P.G₁.generator d) hlen⟩
+  rcases List.mem_map.mp hpk with ⟨sk, hmem, rfl⟩
+  intro hzero
+  have h0 : sk • P.G₁.generator d = (0 : ZMod (P.G₀.order d)) • P.G₁.generator d := by
+    simpa only [zero_smul] using hzero
+  exact hsk sk hmem (P.G₁.toFamily.smul_generator_injective d h0)
 
 private theorem add_cleanSig_neg_encode (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (sig : List Bool) (corr : P.G₀.Carrier d) :
@@ -336,8 +462,9 @@ non-challenge key is certified by `wordKoskCertified`; and there is a unique ind
 /-- Native word-level generalized KOSK BGLS aggregate EUF-CMA game in the random-oracle model:
 samples `(pk, sk)` via `P.G₁.toFamily.schnorrSigKeyGen n d`, runs `forger pk` with signing on
 channel `false` and random oracle `H : List Bool → G₀` on channel `true` (shared lazily with
-verification), and accepts iff `wordKoskAdmissible` and `wordAggregateVerify` hold. No artificial
-length cap `N` restricts the forger's output lists. -/
+verification), and accepts iff `wordKoskAdmissible` (which certifies every key in `forged.pks` as
+either the challenge key `pk` or `skᵢ • g₁`), canonical signature membership `P.isElem₀`, and the
+aggregate pairing equation hold. No artificial length cap `N` restricts output list lengths. -/
 @[expose] noncomputable def wordKoskGame (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : List Bool → FunctionOracleComp Bool WordKoskForgery) : Game := do
@@ -349,7 +476,10 @@ length cap `N` restricts the forger's output lists. -/
   let hs ← (OracleComp.interpret (ROMSignature.oracle (P.G₀.Carrier d))
     (hashAll P.toPairingGroupFamily d forged.ms)).run cache
   return wordKoskAdmissible P.toPairingGroupFamily d pk forged.pks forged.ms forged.sks signed &&
-    wordAggregateVerify P d forged.pks hs.1 forged.sig
+    (decide (forged.pks.length = hs.1.length) && P.isElem₀ (d, forged.sig) &&
+      (P.pairEncoded (d, forged.sig, P.G₁.encode d (P.G₁.generator d)) ==
+        (List.zipWith (fun h pk' => P.pairEncoded (d, P.G₀.encode d h, pk')) hs.1 forged.pks).foldl
+          (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0)))
 
 /-- **Asymptotic generalized KOSK unforgeability of word-level BGLS aggregate signatures** in the
 random-oracle model against uniform strict oracle-PPT forgers (`IsOraclePPT encWordKoskForgery`):
@@ -1111,24 +1241,27 @@ private theorem succProbability_wordKoskGame_le_koskGame
       hkey hreplay (decodeWordKoskForgery P d) WordKoskForgery.ms KoskForgery.ms (fun _ _ => rfl)
       (fun pk f hs signed =>
         wordKoskAdmissible P.toPairingGroupFamily d pk f.pks f.ms f.sks signed &&
-          wordAggregateVerify P d f.pks hs f.sig)
+          (decide (f.pks.length = hs.length) && P.isElem₀ (d, f.sig) &&
+            (P.pairEncoded (d, f.sig, P.G₁.encode d (P.G₁.generator d)) ==
+              (List.zipWith (fun h pk' => P.pairEncoded (d, P.G₀.encode d h, pk')) hs f.pks).foldl
+                (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0))))
       (fun pk f hs signed =>
         decide (f.pks.length ≤ savedCoinBudget c e keyC keyD n) &&
           koskAdmissible P.toPairingGroupFamily d pk f.pks f.ms f.sks signed &&
           decide (verify (P.pair d) (P.G₁.generator d) f.pks hs f.sig))
       fun pk w hs signed hwLen hwin => by
         set forged := decWordKoskForgery.decode w
-        simp only [Bool.and_eq_true] at hwin ⊢
+        have ⟨hadm, hv⟩ := Bool.and_eq_true _ _ |>.mp hwin
         obtain ⟨⟨⟨hlen1, hlen2⟩, _⟩, hcert⟩ := by
-          simpa only [wordKoskAdmissible, Bool.and_eq_true, decide_eq_true_eq] using hwin.1
+          simpa only [wordKoskAdmissible, Bool.and_eq_true, decide_eq_true_eq] using hadm
         obtain ⟨hl1, _, _, hcertSpec⟩ := decodeKoskEntries_spec P.toPairingGroupFamily d pk
           forged.pks forged.sks
-        have hv := hwin.2
-        rw [← (hcertSpec hlen2).2 hcert, wordAggregateVerify_encode_iff] at hv
+        rw [← (hcertSpec hlen2).2 hcert, pairingEq_encode_iff] at hv
+        simp only [Bool.and_eq_true]
         exact ⟨⟨decide_eq_true (by
           simpa only [decodeWordKoskForgery, hl1, hlen1] using
             (decWordKoskForgery_ms_length_le w).trans hwLen),
-          by simpa only [decodeWordKoskForgery, wordKoskAdmissible_iff] using hwin.1⟩,
+          by simpa only [decodeWordKoskForgery, wordKoskAdmissible_iff] using hadm⟩,
           decide_eq_true hv.2⟩
 
 /-- Concrete zero-multiplicative-loss KOSK-to-single-BLS reduction for a fixed replay machine
@@ -1262,8 +1395,11 @@ dec_structure encWordForgery decWordForgery : WordForgery where
 KOSK): samples `(pk, sk)` via `P.G₁.toFamily.schnorrSigKeyGen n d`, runs `forger pk` with signing on
 channel `false` and random oracle `H : List Bool → G₀` on channel `true`, and accepts iff
 `forged.ms.Nodup`, `AggregateSignature.asigFresh pk forged.pks forged.ms signed`, every key in
-`forged.pks` is a canonical `G₁` encoding (`P.isElem₁`), and `wordAggregateVerify` holds. No
-artificial length cap `N` restricts the forger's output lists. -/
+`forged.pks` is a canonical `G₁` encoding (`P.isElem₁`), `forged.sig` is a canonical `G₀` encoding
+(`P.isElem₀`), and the aggregate pairing equation holds. Because `wordAggregateVerify` additionally
+forbids empty key lists and the identity key `P.G₁.encode d 0`, unforgeability for
+`wordDistinctGame` is strictly stronger than for a game using `wordAggregateVerify`. No artificial
+length cap `N` restricts the forger's output lists. -/
 @[expose] noncomputable def wordDistinctGame (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (forger : List Bool → FunctionOracleComp Bool WordForgery) : Game := do
@@ -1278,7 +1414,10 @@ artificial length cap `N` restricts the forger's output lists. -/
   return decide forged.ms.Nodup &&
     AggregateSignature.asigFresh pk forged.pks forged.ms signed &&
     forged.pks.all (fun pk' => P.isElem₁ (d, pk')) &&
-    wordAggregateVerify P.toDecodablePairingGroupFamily d forged.pks hs.1 forged.sig
+    (decide (forged.pks.length = hs.1.length) && P.isElem₀ (d, forged.sig) &&
+      (P.pairEncoded (d, forged.sig, P.G₁.encode d (P.G₁.generator d)) ==
+        (List.zipWith (fun h pk' => P.pairEncoded (d, P.G₀.encode d h, pk')) hs.1 forged.pks).foldl
+          (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0)))
 
 /-- **Asymptotic distinct-message unforgeability of word-level BGLS aggregate signatures** (no KOSK)
 in the random-oracle model against uniform strict oracle-PPT forgers (`IsOraclePPT encWordForgery`),
@@ -1763,15 +1902,19 @@ private theorem succProbability_wordDistinctGame_le_distinctGame
       (fun pk f hs signed =>
         decide f.ms.Nodup && AggregateSignature.asigFresh pk f.pks f.ms signed &&
           f.pks.all (fun pk' => P.isElem₁ (d, pk')) &&
-          wordAggregateVerify P.toDecodablePairingGroupFamily d f.pks hs f.sig)
+          (decide (f.pks.length = hs.length) && P.isElem₀ (d, f.sig) &&
+            (P.pairEncoded (d, f.sig, P.G₁.encode d (P.G₁.generator d)) ==
+              (List.zipWith (fun h pk' => P.pairEncoded (d, P.G₀.encode d h, pk')) hs f.pks).foldl
+                (fun acc x => P.GT.add (d, acc, x)) (P.GT.encode d 0))))
       (fun pk f hs signed =>
         decide (f.pks.length ≤ savedCoinBudget c e keyC keyD n) && decide f.ms.Nodup &&
           AggregateSignature.asigFresh pk f.pks f.ms signed &&
           decide (verify (P.pair d) (P.G₁.generator d) f.pks hs f.sig))
       fun pk w hs signed hwLen hwin => by
         set forged := decWordForgery.decode w
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hwin ⊢
-        obtain ⟨⟨⟨hnd, hfresh⟩, hall⟩, hver⟩ := hwin
+        have ⟨hpre, hver⟩ := Bool.and_eq_true _ _ |>.mp hwin
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hpre ⊢
+        obtain ⟨⟨hnd, hfresh⟩, hall⟩ := hpre
         have hmapEnc : (decodeWordForgery P d forged).pks.map (P.G₁.encode d) = forged.pks := by
           simp only [decodeWordForgery, List.map_map]
           exact (List.map_congr_left fun pk' hmem => by
@@ -1786,7 +1929,7 @@ private theorem succProbability_wordDistinctGame_le_distinctGame
           rw [← List.getElem_map (f := P.G₁.encode d), ← hpk_i]
           · simp only [hmapEnc]
           · simpa only [hmapEnc] using hi1
-        rw [← hmapEnc, wordAggregateVerify_encode_iff] at hver
+        rw [← hmapEnc, pairingEq_encode_iff] at hver
         exact ⟨⟨⟨by simpa [decodeWordForgery] using (decWordForgery_pks_length_le w).trans hwLen,
           hnd⟩, hfreshT⟩, hver.2⟩
 
