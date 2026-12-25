@@ -32,8 +32,9 @@ transfers to two words of `L`.
 * `isAntichain_oShuffle_preimage_homSyntacticMonoid_of_succ` (Theorem 8.2(2)): if `L` is a
   `pₙ₊₁`- or an `sₙ₊₁`-code, then `L'` is an `oₙ`-code.
 * `isHypercode_preimage_homSyntacticMonoid` (Theorem 8.2(3)): if `L` is a hypercode, so is `L'`.
-* `isZeroElem_homSyntacticMonoid_of_forall_not_mem`: the class of a word in the residue of `L`
-  is the zero of the syntactic monoid (p. 568); with it,
+* `isZeroElem_homSyntacticMonoid_of_forall_not_mem`,
+  `homSyntacticMonoid_eq_iff_forall_not_mem`: a nonempty residue of `L` is a syntactic class,
+  the zero of the syntactic monoid (p. 568); with it,
   `preimage_homSyntacticMonoid_zero_counterexample` shows that `m ≠ 0` cannot be dropped.
 
 The hypotheses `L ⊆ X⁺`, a finite alphabet and `|X| > 1` (p. 522) are not needed; `m ≠ 1` is used
@@ -64,6 +65,16 @@ theorem isZeroElem_homSyntacticMonoid_of_forall_not_mem {u : List X}
     _root_.Language.homSyntacticMonoid_iff_myhillCongruence.mpr fun a b => ?_⟩
   · exact iff_of_false (by simpa only [List.append_assoc] using hu a (w.toList ++ b)) (hu a b)
   · exact iff_of_false (by simpa only [List.append_assoc] using hu (a ++ w.toList) b) (hu a b)
+
+/-- If the residue `W_L` [JurgensenKonstantinidis1997, p. 567] contains `u`, it is the syntactic
+class of `u` (p. 568): a word lies in `W_L` iff its class is that of `u`. -/
+theorem homSyntacticMonoid_eq_iff_forall_not_mem {u : List X} (hu : ∀ a b, a ++ u ++ b ∉ L)
+    (w : List X) :
+    L.homSyntacticMonoid (ofList w) = L.homSyntacticMonoid (ofList u) ↔
+      ∀ a b, a ++ w ++ b ∉ L := by
+  rw [_root_.Language.homSyntacticMonoid_iff_myhillCongruence]
+  exact ⟨fun h a b hw => hu a b ((h a b).mp hw),
+    fun hw a b => iff_of_false (hw a b) (hu a b)⟩
 
 /-- A word whose syntactic class is not a zero has a context in `L`. -/
 theorem exists_append_append_mem_of_forall_ne_zero {m : L.SyntacticMonoid}

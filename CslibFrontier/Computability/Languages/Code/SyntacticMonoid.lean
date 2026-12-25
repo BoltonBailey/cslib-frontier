@@ -47,6 +47,8 @@ reflected by surjective non-erasing ones.
   regular codes satisfying `P` are, up to isomorphism, the finite subdirectly irreducible monoids
   with `M \ {1}` a nilpotent subsemigroup and an annihilator `c ≠ 1, 0` in the core satisfying
   `P`.
+* `IsInfixFree.syntacticMonoid_conditions` (the argument of Example 8.1, for every infix code of
+  nonempty words): the syntactic classes `{λ}` and `L`, and the properties of `c = σ_L(u)`.
 * `syntacticMonoid_singleton_mulEquiv_not_isInfixFree` (Example 8.2): `{a}` and the non-infix
   code `b*ab*` have isomorphic syntactic monoids.
 
@@ -143,12 +145,12 @@ private theorem hom_eq_iff_mem {L : Language X} {ψ : FreeMonoid X →* M}
   rw [mem_ctx_iff hL hw, mem_ctx_iff hL hu]
 
 /-- The syntactic monoid of a nonempty infix code of nonempty words, presented by a surjective
-morphism with the syntactic congruence as kernel, satisfies (M₀)–(M₃). -/
-private theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : FreeMonoid X →* M}
+morphism with the syntactic congruence as kernel, satisfies (M₁)–(M₃). -/
+private theorem syntacticConditions_of_hom {L : Language X} {ψ : FreeMonoid X →* M}
     (hs : Function.Surjective ψ)
     (hψ : ∀ x y : List X, ψ (ofList x) = ψ (ofList y) ↔ ∀ w z, w ++ x ++ z ∈ L ↔ w ++ y ++ z ∈ L)
     (hL : IsInfixFree L) (hnil : [] ∉ L) {u : List X} (hu : u ∈ L) :
-    IsMulFG M ∧ (∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) ∧ IsZeroElem (ψ (ofList (u ++ u))) ∧
+    (∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) ∧ IsZeroElem (ψ (ofList (u ++ u))) ∧
       IsDisjunctiveElem (ψ (ofList u)) ∧ ψ (ofList u) ≠ 1 ∧
       (∀ z, IsZeroElem z → ψ (ofList u) ≠ z) ∧
       ∀ x y, ψ (ofList u) = x * ψ (ofList u) * y → x = 1 ∧ y = 1 := by
@@ -172,7 +174,7 @@ private theorem syntacticConditions_of_hom [Finite X] {L : Language X} {ψ : Fre
       exact hu0 (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp this.2).1).1
     refine (hψ _ _).mpr fun p q => ⟨fun h => (hno a b p q h).elim, fun h => ?_⟩
     exact (hno [] [] p q (by simpa using h)).elim
-  refine ⟨IsMulFG.of_surjective ψ hs, fun x y hxy => ?_, fun m => ?_, fun m m' h => ?_,
+  refine ⟨fun x y hxy => ?_, fun m => ?_, fun m m' h => ?_,
     fun h => hu0 ((hone u).mp h), fun z hz hcz => ?_, fun x y h => ?_⟩
   · obtain ⟨a, rfl⟩ := hsurj x
     obtain ⟨b, rfl⟩ := hsurj y
@@ -268,9 +270,9 @@ theorem exists_mulEquiv_syntacticMonoid_iff {P : PointedPredicate} (hP : P.IsInv
   constructor
   · rintro ⟨X, hX, L, ⟨u, hu⟩, hnil, hPL, ⟨e⟩⟩
     obtain ⟨hs, hψ⟩ := hom_of_mulEquiv e
-    obtain ⟨hfg, h1, hz, hd, hc1, hcz, hcxy⟩ :=
+    obtain ⟨h1, hz, hd, hc1, hcz, hcxy⟩ :=
       syntacticConditions_of_hom hs hψ (hPi X L hnil hPL) hnil hu
-    refine ⟨hfg, h1, ⟨_, hz⟩, _, hd, hc1, hcz, hcxy, hP.1 _ _ _ hs _ ?_⟩
+    refine ⟨IsMulFG.of_surjective _ hs, h1, ⟨_, hz⟩, _, hd, hc1, hcz, hcxy, hP.1 _ _ _ hs _ ?_⟩
     convert hPL using 1
     ext a
     simp only [Set.mem_preimage, Set.mem_singleton_iff]
@@ -524,6 +526,36 @@ theorem exists_mulEquiv_syntacticMonoid_iff_mem_core {P : PointedPredicate}
           c ∈ monoidCore z ∧ P M {c} := by
   rw [exists_mulEquiv_syntacticMonoid_iff hP hPi M]
   exact and_congr_right fun _ => and_congr_right fun h1 => zero_disjunctive_iff_mem_core h1 _
+
+/-- **[JurgensenKonstantinidis1997, Example 8.1]**, the argument for an arbitrary infix code
+`L` of nonempty words with `u ∈ L` (the source carries it out for `{0ⁿ1ⁿ2ⁿ | n ≥ 1}`, p. 568). In
+the syntactic monoid of `L`, the class of the empty word is `{λ}`, so `syn L \ {1}` is a
+subsemigroup; `L` is the class of `u`; and `c = σ_L(u)` is a disjunctive element distinct from
+`1` and from the zero `z` with `c = x c y → x = y = 1`, an annihilator, and `core(syn L) = {c, z}`.
+The source states only that `c` lies in the core. -/
+theorem IsInfixFree.syntacticMonoid_conditions {X : Type} {L : Language X} (hL : IsInfixFree L)
+    (hnil : [] ∉ L) {u : List X} (hu : u ∈ L) :
+    (∀ w, L.homSyntacticMonoid (ofList w) = 1 ↔ w = []) ∧
+      (∀ x y : L.SyntacticMonoid, x * y = 1 → x = 1 ∧ y = 1) ∧
+      (∀ w, L.homSyntacticMonoid (ofList w) = L.homSyntacticMonoid (ofList u) ↔ w ∈ L) ∧
+      ∃ z, IsZeroElem z ∧ IsDisjunctiveElem (L.homSyntacticMonoid (ofList u)) ∧
+        L.homSyntacticMonoid (ofList u) ≠ 1 ∧ L.homSyntacticMonoid (ofList u) ≠ z ∧
+        (∀ x y, L.homSyntacticMonoid (ofList u) = x * L.homSyntacticMonoid (ofList u) * y →
+          x = 1 ∧ y = 1) ∧
+        IsAnnihilator z (L.homSyntacticMonoid (ofList u)) ∧
+        monoidCore z = {L.homSyntacticMonoid (ofList u), z} := by
+  have hψ : ∀ x y : List X, L.homSyntacticMonoid (ofList x) = L.homSyntacticMonoid (ofList y) ↔
+      ∀ w z, w ++ x ++ z ∈ L ↔ w ++ y ++ z ∈ L := fun _ _ =>
+    _root_.Language.homSyntacticMonoid_iff_myhillCongruence
+  obtain ⟨h1, hz, hd, hc1, hcz, hcxy⟩ :=
+    syntacticConditions_of_hom (ψ := L.homSyntacticMonoid) (fun m => Con.mk'_surjective m) hψ hL
+      hnil hu
+  obtain ⟨-, c, -, hcz', hann, hcore, rfl⟩ := core_of_disjunctive hz
+    (· = L.homSyntacticMonoid (ofList u)) h1 ⟨_, hd, hc1, hcz _ hz, hcxy, rfl⟩
+  refine ⟨fun w => ⟨fun h => ?_, by rintro rfl; rfl⟩, h1, hom_eq_iff_mem hψ hL hu, _, hz, hd,
+    hc1, hcz', hcxy, hann, hcore⟩
+  have := ((hψ w []).mp (by simpa using h) [] u).mpr (by simpa using hu)
+  exact ((mem_ctx_iff hL hu w []).mp (by simpa using this)).1
 
 /-! ### Subdirect irreducibility and nilpotency -/
 
