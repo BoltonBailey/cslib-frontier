@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 import CslibFrontier.Computability.Complexity.Problems.STCON.Search
 import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceLoop.Scheduler
+import CslibFrontier.Computability.Complexity.Problems.UGAP
 import CslibFrontier.Computability.Complexity.Problems.USTCON.RandomWalk
 import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
 meta import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler
@@ -23,8 +24,9 @@ meta import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler.
 # Directed/undirected connectivity, Reingold walk, and seed-scheduler regression tests
 
 Concrete bit-by-bit encodings and reachability/non-reachability witnesses for `STCON`, `USTCON`,
-and Reingold's transformation, `#guard` execution traces for the binary seed/source scheduler and
-its query-machine wrapper, and the `encJustesenSeedSchedulerState` compatibility guard.
+`UGAP`, and Reingold's transformation, `#guard` execution traces for the binary seed/source
+scheduler and its query-machine wrapper, and the `encJustesenSeedSchedulerState` compatibility
+guard.
 -/
 
 set_option linter.privateModule false
@@ -133,6 +135,78 @@ example : USTCON ∈ BPLWithError encUSTCON
 example : USTCON ∈ BPLWithError encUSTCON fun _ => 49 / 100 := by
   rw [BPLWithError_const_eq_BPL (by norm_num) (by norm_num)]
   exact RL_subset_BPL USTCON_mem_RL_via_randomWalk
+
+namespace UGAP
+
+open Turing.MultiTapeTM
+
+private def singletonUSTCON : USTCONInstance where
+  n := 1
+  adj _ _ := false
+  symm _ _ := rfl
+  loopless _ := rfl
+  s := 0
+  t := 0
+
+private def emptyEq : UGAPInstance := ⟨[], 0, 0⟩
+private def emptyNe : UGAPInstance := ⟨[], 0, 1⟩
+private def reversedEdge : UGAPInstance := ⟨[(1, 0)], 0, 1⟩
+private def selfLoopMulti : UGAPInstance := ⟨[(0, 0), (1, 2), (2, 1), (1, 2)], 0, 2⟩
+private def selfLoopMultiConnected : UGAPInstance := ⟨[(0, 0), (1, 2), (2, 1), (1, 2)], 1, 2⟩
+private def largeLabel : UGAPInstance := ⟨[(0, 1000000), (1000000, 2000000)], 0, 2000000⟩
+
+-- Concrete `module`-mode boundary witnesses: empty edge list (`s = t` and `s ≠ t`), `n = 1`,
+-- reversed edge, self-loops/multi-edges, disconnected component, large binary vertex IDs,
+-- `encUGAP` layout, and vertex-count compression `toUSTCON.n = 2 * |E| + 2`.
+example (I : UGAPInstance) :
+    encUGAP I = encProd encEdgeList (encProd encNat encNat) (I.edges, I.s, I.t) ∧
+    I.graph = Graph.toSimpleGraph ⟨[], I.edges⟩ ∧
+    UGAPInstance.ofUSTCON USTCONInstance.edgeTwo = ⟨[(0, 1)], 0, 1⟩ ∧
+    UGAPInstance.ofUSTCON USTCONInstance.emptyTwo = ⟨[], 0, 1⟩ ∧
+    UGAPInstance.ofUSTCON singletonUSTCON = emptyEq ∧
+    emptyEq.toUSTCON.n = 2 ∧
+    largeLabel.toUSTCON.n = 6 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, emptyEq.toUSTCON_n, largeLabel.toUSTCON_n⟩
+
+example :
+    emptyEq ∈ UGAP ∧ emptyNe ∉ UGAP ∧ reversedEdge ∈ UGAP ∧
+    selfLoopMulti ∉ UGAP ∧ selfLoopMultiConnected ∈ UGAP ∧ largeLabel ∈ UGAP ∧
+    emptyEq.toUSTCON ∈ USTCON ∧ emptyNe.toUSTCON ∉ USTCON ∧
+    largeLabel.toUSTCON ∈ USTCON ∧
+    UGAPInstance.ofUSTCON singletonUSTCON ∈ UGAP := by
+  have hEmptyEq : emptyEq ∈ UGAP := SimpleGraph.Reachable.rfl
+  have hEmptyNe : emptyNe ∉ UGAP := by
+    rintro ⟨p⟩
+    cases p with
+    | cons hadj _ =>
+      have h := UGAPInstance.graph_adj.1 hadj
+      simp [emptyNe] at h
+  have hRev : reversedEdge ∈ UGAP :=
+    SimpleGraph.Adj.reachable
+      (UGAPInstance.graph_adj.2 ⟨by decide, Or.inr (by simp [reversedEdge])⟩)
+  have hDisconn : selfLoopMulti ∉ UGAP := by
+    rintro ⟨p⟩
+    cases p with
+    | cons hadj _ =>
+      obtain ⟨hne, hmem⟩ := UGAPInstance.graph_adj.1 hadj
+      simp only [selfLoopMulti, List.mem_cons, List.not_mem_nil, or_false,
+        Prod.mk.injEq] at hne hmem
+      omega
+  have hConn : selfLoopMultiConnected ∈ UGAP :=
+    SimpleGraph.Adj.reachable
+      (UGAPInstance.graph_adj.2 ⟨by decide, Or.inl (by simp [selfLoopMultiConnected])⟩)
+  have hLarge : largeLabel ∈ UGAP :=
+    (SimpleGraph.Adj.reachable (u := 0) (v := 1000000)
+      (UGAPInstance.graph_adj.2 ⟨by decide, Or.inl (by simp [largeLabel])⟩)).trans
+      (SimpleGraph.Adj.reachable (u := 1000000) (v := 2000000)
+        (UGAPInstance.graph_adj.2 ⟨by decide, Or.inl (by simp [largeLabel])⟩))
+  exact ⟨hEmptyEq, hEmptyNe, hRev, hDisconn, hConn, hLarge,
+    emptyEq.toUSTCON_mem_iff.2 hEmptyEq,
+    fun h => hEmptyNe (emptyNe.toUSTCON_mem_iff.1 h),
+    largeLabel.toUSTCON_mem_iff.2 hLarge,
+    (UGAPInstance.ofUSTCON_mem_iff singletonUSTCON).2 SimpleGraph.Reachable.rfl⟩
+
+end UGAP
 
 namespace Reingold
 
