@@ -68,7 +68,15 @@ requiring key-switching validity only on the `(n₁ - 1) + (n₂ - 1)` nonzero s
 
 No `CslibFrontierResults/` entry is claimed.
 
+## Main definitions
+
+* `Cslib.Crypto.RLWE.CKKS.bsgsDiagApproxErrBound`: rotation-aware slotwise canonical-embedding
+  error bound for approximate `RLWE.bsgsDiag`.
+
 ## Main results
+
+* `Cslib.Crypto.RLWE.CKKS.bsgsDiagApproxErrBound_nonneg`: nonnegativity of
+  `bsgsDiagApproxErrBound` under minimal nonnegativity guards on `ε_diag`, `B_msg`, and `B_err`.
 
 * `Cslib.Crypto.RLWE.CKKS.canonicalEmbed_bsgsPoly_eq_mulVec`: exact plaintext BSGS
   canonical-embedding identity recovering `M *ᵥ canonicalEmbed p`.
@@ -311,6 +319,46 @@ theorem bsgsDiag_phase_and_error_le {m q n₁ n₂ : ℕ} (hn : n₂ * n₁ = 2 
       [embedInt_apply, mapPoly_galoisAutomorph, canonicalEmbed_automorph_five_pow hm] using hBerr _)
       (by simpa only [← embedInt_apply] using hbaby_bd j _))) (norm_nonneg _)
 
+/-- Rotation-aware slotwise canonical-embedding error bound matching
+`bsgsDiag_approx_phase_and_error_le` for approximate pre-rotated diagonals with error `ε_diag`,
+message embedding bound `B_msg`, input error embedding bound `B_err`, and key-switching error bound
+`B_ksk`. -/
+@[expose] noncomputable def bsgsDiagApproxErrBound {m n₁ n₂ : ℕ} (hn : n₂ * n₁ = 2 ^ m / 2)
+    (b ℓ B_ksk : ℕ) (M_target : Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) ℂ)
+    (ε_diag B_msg B_err : ℝ) (r : Fin (2 ^ m / 2)) : ℝ :=
+  let h := ((2 ^ m / 2 : ℕ) : ℝ)
+  let B_ks := ((2 ^ m : ℕ) : ℝ) * (ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
+    ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ)
+  h * ε_diag * B_msg +
+    ((∑ c : Fin (2 ^ m / 2), ‖M_target r c‖) + h * ε_diag) * B_err +
+    ((∑ i : Fin n₂, ∑ j : Fin n₁,
+      if j.val = 0 then 0
+      else ‖M_target r (r + finCongr hn (finProdFinEquiv (i, j)))‖) +
+      ((n₂ * (n₁ - 1) : ℕ) : ℝ) * ε_diag + ((n₂ - 1 : ℕ) : ℝ)) * B_ks
+
+/-- Nonnegativity of `bsgsDiagApproxErrBound` whenever `0 ≤ ε_diag`, `0 ≤ B_msg` when `ε_diag ≠ 0`,
+and `0 ≤ B_err` when `ε_diag ≠ 0` or row `r` of `M_target` is nonzero. -/
+theorem bsgsDiagApproxErrBound_nonneg {m n₁ n₂ : ℕ} (hn : n₂ * n₁ = 2 ^ m / 2)
+    (b ℓ B_ksk : ℕ) (M_target : Matrix (Fin (2 ^ m / 2)) (Fin (2 ^ m / 2)) ℂ)
+    {ε_diag B_msg B_err : ℝ} {r : Fin (2 ^ m / 2)} (hε : 0 ≤ ε_diag)
+    (hM : ε_diag ≠ 0 → 0 ≤ B_msg) (hE : (ε_diag ≠ 0 ∨ ∃ c, M_target r c ≠ 0) → 0 ≤ B_err) :
+    0 ≤ bsgsDiagApproxErrBound hn b ℓ B_ksk M_target ε_diag B_msg B_err r := by
+  unfold bsgsDiagApproxErrBound
+  have ht1 : 0 ≤ ((2 ^ m / 2 : ℕ) : ℝ) * ε_diag * B_msg := by
+    rcases eq_or_ne ε_diag 0 with rfl | hε0
+    · simp
+    · exact mul_nonneg (by positivity) (hM hε0)
+  have ht2 : 0 ≤ ((∑ c : Fin (2 ^ m / 2), ‖M_target r c‖) +
+      ((2 ^ m / 2 : ℕ) : ℝ) * ε_diag) * B_err := by
+    by_cases h : ε_diag ≠ 0 ∨ ∃ c, M_target r c ≠ 0
+    · exact mul_nonneg (add_nonneg (Finset.sum_nonneg fun _ _ => norm_nonneg _)
+        (by positivity)) (hE h)
+    · push Not at h
+      simp [h.1, h.2]
+  exact add_nonneg (add_nonneg ht1 ht2) (mul_nonneg (add_nonneg (add_nonneg
+    (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => by split_ifs <;> positivity)
+    (by positivity)) (by positivity)) (by positivity))
+
 /-- Homomorphic `RLWE.bsgsDiag` phase and canonical-embedding error bound when `preDiag i j`
 approximates diagonal `i * n₁ + j` of `M_target` (pre-rotated by `-i * n₁`) within `ε_diag`,
 directly applicable to rounded `CKKS.encode` diagonals. -/
@@ -341,19 +389,11 @@ theorem bsgsDiag_approx_phase_and_error_le {m q n₁ n₂ : ℕ} (hn : n₂ * n�
     (hmsg : ∀ r : Fin (2 ^ m / 2), ‖embedInt (pow_ne_zero m two_ne_zero) msg r‖ ≤ B_msg)
     (hBerr : ∀ r : Fin (2 ^ m / 2), ‖embedInt (pow_ne_zero m two_ne_zero) err r‖ ≤ B_err) :
     let hd := pow_ne_zero m two_ne_zero
-    let h := ((2 ^ m / 2 : ℕ) : ℝ)
-    let B_ks := ((2 ^ m : ℕ) : ℝ) * (ℓ : ℝ) * ((2 ^ m : ℕ) : ℝ) *
-      ((2 ^ b - 1 : ℕ) : ℝ) * (B_ksk : ℝ)
     ∃ v_out : Negacyclic ℤ (2 ^ m),
       (bsgsDiag b ℓ n₁ n₂ babyKeys giantKeys preDiag ct).phase s = castPoly v_out ∧
       ∀ r : Fin (2 ^ m / 2),
         ‖embedInt hd v_out r - M_target.mulVec (embedInt hd msg) r‖ ≤
-          h * ε_diag * B_msg +
-            ((∑ c : Fin (2 ^ m / 2), ‖M_target r c‖) + h * ε_diag) * B_err +
-            ((∑ i : Fin n₂, ∑ j : Fin n₁,
-              if j.val = 0 then 0
-              else ‖M_target r (r + finCongr hn (finProdFinEquiv (i, j)))‖) +
-              ((n₂ * (n₁ - 1) : ℕ) : ℝ) * ε_diag + ((n₂ - 1 : ℕ) : ℝ)) * B_ks := by
+          bsgsDiagApproxErrBound hn b ℓ B_ksk M_target ε_diag B_msg B_err r := by
   let hd := pow_ne_zero m two_ne_zero
   let e : Fin n₂ × Fin n₁ ≃ Fin (2 ^ m / 2) := finProdFinEquiv.trans (finCongr hn)
   let iOff (p : Fin n₂ × Fin n₁) : Fin (2 ^ m / 2) :=
@@ -400,7 +440,7 @@ theorem bsgsDiag_approx_phase_and_error_le {m q n₁ n₂ : ℕ} (hn : n₂ * n�
     (mul_le_mul_of_nonneg_right hrow ((norm_nonneg _).trans (hBerr r)))
     (mul_le_mul_of_nonneg_right hbaby_row (by positivity))) le_rfl)
   simp only [add_assoc, ← add_mul, e, Equiv.trans_apply] at herr_r
-  simp only [map_add, Pi.add_apply, hmsg_eq, ← sub_add_eq_add_sub]
+  simp only [map_add, Pi.add_apply, hmsg_eq, ← sub_add_eq_add_sub, bsgsDiagApproxErrBound]
   exact (norm_add_le _ _).trans (by linarith [hmv, herr_r])
 
 /-! ### 3. Concrete Non-Circulant Witness (`m = 3`, `N = 4` Slots, `n₁ = n₂ = 2`) -/
@@ -463,7 +503,7 @@ private example :
       ‖embedInt hd v_out r - M_target.mulVec (embedInt hd msg) r‖ ≤ 20000 :=
     (herr_bd r).trans (by
       have h01 := add_le_add (hbd r (r + 1)) (hbd r (r + 3))
-      norm_num [add_sub_cancel_left, finProdFinEquiv, dVal] at h01 ⊢
+      norm_num [bsgsDiagApproxErrBound, add_sub_cancel_left, finProdFinEquiv, dVal] at h01 ⊢
       linarith [show ∑ c : Fin (2 ^ 3 / 2), ‖M_target r c‖ ≤ 17 from hrow r])
   have hnowrap (i : Fin 8) : |(v_out.coeffs i : ℝ)| < (16777216 : ℝ) / 2 :=
     (abs_coeffs_int_le_of_approx (m := 3) (by decide) (Δ := 1) (M := 1870000) (E := 20000)
