@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AKE.ECK.Defs
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.AKE.ECK.Lazy
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -59,20 +58,37 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 /-! ### 4-slot DDH reduction (`splitDHToDDH`) and PPT certificate -/
 
 /-- **4-slot DDH distinguisher for `splitDH`**: samples the 6 non-embedded exponents via
-`F.sampleExp`, runs `adversary` against the internal 4-slot simulator, and accepts when the
-adversary outputs `true` on a non-aborted, tested, `eckFreshBool` execution landing in `slot`. -/
+`F.sampleNonzeroExp`, falls back to fresh nonzero draws if the DDH challenge hits the identity
+element, runs `adversary` against the internal 4-slot simulator, and accepts when the adversary
+outputs `true` on a non-aborted, tested, `eckFreshBool` execution landing in `slot`. -/
 noncomputable def splitDHToDDH (F : DecodablePrimeOrderGroupFamily) (slot : Fin 4)
     (adversary : ECKAdversary) : F.toPrimeOrderGroupFamily.DDHDistinguisher :=
   fun n d u v w => do
     let Fp := F.toPrimeOrderGroupFamily
-    let e0 ← Fp.sampleExp n d
-    let e1 ← Fp.sampleExp n d
-    let e2 ← Fp.sampleExp n d
-    let e3 ← Fp.sampleExp n d
-    let e4 ← Fp.sampleExp n d
-    let e5 ← Fp.sampleExp n d
-    let ctx : ECKSimCtx Fp := ⟨n, d, slot, F.encode d u, F.encode d v, F.encode d w,
-      e0, e1, e2, e3, e4, e5⟩
+    let e0 ← Fp.sampleNonzeroExp n d
+    let e1 ← Fp.sampleNonzeroExp n d
+    let e2 ← Fp.sampleNonzeroExp n d
+    let e3 ← Fp.sampleNonzeroExp n d
+    let e4 ← Fp.sampleNonzeroExp n d
+    let e5 ← Fp.sampleNonzeroExp n d
+    let u' ← Fp.sampleNonzeroExp n d
+    let v' ← Fp.sampleNonzeroExp n d
+    let δ ← Fp.sampleNonzeroExp n d
+    let zWord := F.encode d 0
+    let g := F.encode d (F.generator d)
+    let uWord0 := F.encode d u
+    let vWord0 := F.encode d v
+    let wWord0 := F.encode d w
+    let isZero := (uWord0 == zWord) || (vWord0 == zWord)
+    let uWord := if isZero then F.smul (d, u', g) else uWord0
+    let vWord := if isZero then F.smul (d, v', g) else vWord0
+    let uvWord := F.smul (d, u', F.smul (d, v', g))
+    let wWord :=
+      if isZero then
+        if wWord0 == zWord then uvWord
+        else F.add (d, uvWord, F.smul (d, δ, g))
+      else wWord0
+    let ctx : ECKSimCtx Fp := ⟨n, d, slot, uWord, vWord, wWord, e0, e1, e2, e3, e4, e5⟩
     let out ← eckSimRun F adversary ctx
     pure (out.1 && !out.2.aborted && out.2.st.tested && eckFreshBool out.2.st &&
       (eckSlot out.2.st == slot))
@@ -82,8 +98,8 @@ theorem isPPT_splitDHToDDH (F : DecodablePrimeOrderGroupFamily) (slot : Fin 4)
     (adversary : ECKAdversary) (hadv : IsOraclePPT encBool adversary) :
     (splitDHToDDH F slot adversary).IsPPT := by
   let Fp := F.toPrimeOrderGroupFamily
-  have _ : IsPPTOn (encProd encUnary Fp.encDesc) encNat fun p => Fp.sampleExp p.1 p.2 :=
-    Fp.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary Fp.encDesc)
+  have _ : IsPPTOn (encProd encUnary Fp.encDesc) encNat fun p => Fp.sampleNonzeroExp p.1 p.2 :=
+    Fp.isPPTOn_sampleNonzeroExp (ComputableInPolyTime.fst encUnary Fp.encDesc)
       (ComputableInPolyTime.snd encUnary Fp.encDesc)
   have _ := isPPTOn_eckSimRun F adversary hadv
   have _ : ComputableInPolyTime eckFreshBool encECKState encBool := by
@@ -130,74 +146,76 @@ theorem advantage_eckRealGame_splitDH_le (F : DecodablePrimeOrderGroupFamily)
         ∑ slot : Fin 4, (Game.succProbability (slotGame ideal slot) : ℝ) := by
     have hENN : eckGame Fp (splitDH F) setup ideal adversary n true =
         ∑ slot : Fin 4, slotGame ideal slot true := by
-      have hG : eckGame Fp (splitDH F) setup ideal adversary n =
-          (runAll ideal).map fun o => o.1 && o.2.tested && eckFreshBool o.2 := by
-        simp only [eckGame, runAll, PMF.map_bind]
-        rfl
-      rw [hG]
+      rw [show eckGame Fp (splitDH F) setup ideal adversary n =
+            (runAll ideal).map fun o => o.1 && o.2.tested && eckFreshBool o.2 by
+          simp only [eckGame, runAll, PMF.map_bind]
+          rfl]
       simp only [slotGame, PMF.map_apply]
       rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
       refine tsum_congr fun ⟨b, s⟩ => ?_
       cases hb : b && s.tested && eckFreshBool s
       · simp
-      · rw [Finset.sum_eq_single (eckSlot s) (fun _ _ h => by simp [beq_false_of_ne h.symm])
-          (fun h => (h (Finset.mem_univ _)).elim)]
+      · rw [Finset.sum_eq_single_of_mem (eckSlot s) (Finset.mem_univ _) fun _ _ h => by
+          simp [beq_false_of_ne h.symm]]
         simp
     simpa only [Game.coe_succProbability, ENNReal.toReal_sum (fun _ _ => PMF.apply_ne_top _ _)]
       using congrArg ENNReal.toReal hENN
   have hHalf (slot : Fin 4) (ideal : Bool) :
       Game.advantage (slotGame ideal slot) (ddhG ideal slot) ≤ 2 / (2 : ℝ≥0) ^ n := by
-    let dS (d : F.Desc) := ProbComp.eval (Fp.sampleExp n d)
-    let wrap6 (f : F.Desc → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Game) : Game := (setup n).bind fun d =>
+    let dS (d : F.Desc) := ProbComp.eval (Fp.sampleNonzeroExp n d)
+    let dZ (d : F.Desc) := PMF.uniformOfFintype (ZMod (F.order d))
+    let wrap6 (f : (d : F.Desc) → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Game) : Game := (setup n).bind fun d =>
       (dS d).bind fun e0 => (dS d).bind fun e1 => (dS d).bind fun e2 =>
         (dS d).bind fun e3 => (dS d).bind fun e4 => (dS d).bind fun e5 => f d e0 e1 e2 e3 e4 e5
-    let preRun (d : F.Desc) (e0 e1 e2 e3 e4 e5 u v : ℕ) : Game :=
-      let ex := eckSlotExps slot u v e0 e1 e2 e3 e4 e5
-      (ProbOracleComp.runWith (eckPreChallenger F d ex.a₁ ex.a₂ ex.b₁ ex.b₂
-        (PMF.pure (ex.x₁, ex.x₂)) (PMF.pure (ex.y₁, ex.y₂))
-        (PMF.uniformOfFintype (ZMod (F.order d))) ideal) (adversary n []) {}).map fun out =>
-          out.1 && out.2.tested && eckFreshBool out.2 && (eckSlot out.2 == slot)
-    have hL : slotGame ideal slot = wrap6 fun d e0 e1 e2 e3 e4 e5 =>
-        (dS d).bind fun u => (dS d).bind fun v => preRun d e0 e1 e2 e3 e4 e5 u v := by
-      dsimp only [slotGame, runAll, wrap6]
-      rw [PMF.map_bind]
-      refine congrArg (PMF.bind (setup n)) (funext fun d => ?_)
+    let simG (d : F.Desc) (e0 e1 e2 e3 e4 e5 : ℕ) (α β wExp : ZMod (F.order d)) : Game :=
+      (ProbOracleComp.runWith (eckSimLazyHandler F n d slot (F.encode d (α • F.generator d))
+          (F.encode d (β • F.generator d)) e0 e1 e2 e3 e4 e5 (PMF.pure wExp))
+        (adversary n []) {}).map fun out =>
+        out.1 && !out.2.aborted && out.2.st.tested && eckFreshBool out.2.st &&
+          (eckSlot out.2.st == slot)
+    have hEq0 (d : F.Desc) (x : ZMod (F.order d)) :
+        (F.encode d (x • F.generator d) == F.encode d 0) = decide (x = 0) := Bool.eq_iff_iff.mpr <|
+      by rw [beq_iff_eq, (F.encode_injective d).eq_iff, decide_eq_true_eq,
+        ← zero_smul (ZMod (F.order d)) (F.generator d), (F.smul_generator_injective d).eq_iff]
+    have hL : slotGame ideal slot = wrap6 fun d e0 e1 e2 e3 e4 e5 => (dS d).bind fun u =>
+        (dS d).bind fun v => (if ideal then dZ d else PMF.pure ((u : ZMod (F.order d)) * v)).bind
+          (simG d e0 e1 e2 e3 e4 e5 u v) := by
+      refine (PMF.map_bind _ _ _).trans <| congrArg (PMF.bind (setup n)) (funext fun d => ?_)
       rw [eckChallenger_eq_presample_slot F n d slot ideal (adversary n [])]
-      simp only [PMF.map_bind, preRun, dS, Fp]
-    have hR : ddhG ideal slot =
-        wrap6 fun d e0 e1 e2 e3 e4 e5 =>
-          let dU := PMF.uniformOfFintype (ZMod (F.order d))
-          dU.bind fun α => dU.bind fun β => preRun d e0 e1 e2 e3 e4 e5 α.val β.val := by
+      simp only [PMF.map_bind, dS, dZ, Fp]
+      peel_binds e0 e1 e2 e3 e4 e5 u v
+      conv_lhs => rw [← ZMod.val_natCast_of_lt (Fp.mem_support_sampleNonzeroExp n d u_mem).2,
+        ← ZMod.val_natCast_of_lt (Fp.mem_support_sampleNonzeroExp n d v_mem).2]
+      rw [eckPreChallenger_couple_lazy, eckSimLazy_presample_w, PMF.map_bind]
+    have hR : ddhG ideal slot = wrap6 fun d e0 e1 e2 e3 e4 e5 =>
+        (dZ d).bind fun α => (dZ d).bind fun β => (if ideal then dZ d else PMF.pure (α * β)).bind
+          fun wExp => if α = 0 ∨ β = 0 then (dS d).bind fun u' => (dS d).bind fun v' =>
+            (dS d).bind fun δ => simG d e0 e1 e2 e3 e4 e5 u' v'
+              (if wExp = 0 then (u' : ZMod (F.order d)) * v' else (u' : ZMod (F.order d)) * v' + δ)
+          else simG d e0 e1 e2 e3 e4 e5 α β wExp := by
       cases ideal <;>
-        (simp only [ddhG, wrap6, dS, Bool.false_eq_true, ↓reduceIte,
+        (simp only [ddhG, wrap6, dS, dZ, Bool.false_eq_true, ↓reduceIte,
            PrimeOrderGroupFamily.ddhRealGame_eq, PrimeOrderGroupFamily.ddhRandomGame_eq,
            Game.withSetup, eval_ddhRealExperiment, eval_ddhRandomExperiment, splitDHToDDH,
-           ProbComp.eval_bind, ProbComp.eval_pure, eval_eckSimRun]
+           ProbComp.eval_bind, ProbComp.eval_pure, eval_eckSimRun, PMF.pure_bind]
          refine congrArg (PMF.bind (setup n)) (funext fun d => ?_)
-         pmf_hoist (ProbComp.eval (Fp.sampleExp n d))
+         iterate 6 pmf_hoist (occ := 6) (ProbComp.eval (Fp.sampleNonzeroExp n d))
          peel_binds e0 e1 e2 e3 e4 e5 α β
-         dsimp only [preRun]
-         rw [eckPreChallenger_couple_lazy F n d slot e0 e1 e2 e3 e4 e5 α β _ (adversary n [])]
-         simp only [Bool.false_eq_true, ↓reduceIte])
-      · simpa only [PMF.map, Function.comp_def] using
-          eckSimStep_eq_lazy F n d slot _ _ e0 e1 e2 e3 e4 e5 (α * β) _
-      · simpa only [PMF.map, Function.comp_def] using
-          (congrArg (PMF.bind _) (funext fun wExp =>
-            eckSimStep_eq_lazy F n d slot _ _ e0 e1 e2 e3 e4 e5 wExp _)).trans
-            ((PMF.map_bind _ _ _).symm.trans (congrArg (PMF.map _)
-              (eckSimLazy_presample_w F n d slot _ _ e0 e1 e2 e3 e4 e5 _ _)).symm)
-    rw [hL, hR]
-    dsimp only [wrap6]
+         try peel_binds wExp
+         simp only [Fp, hEq0, Bool.or_eq_true, decide_eq_true_eq]
+         by_cases h0 : α = 0 ∨ β = 0
+         all_goals simp only [h0, ↓reduceIte, PMF.bind_const]
+         all_goals try peel_binds u' v' δ
+         all_goals try split_ifs
+         all_goals simpa only [F.smul_encode, F.add_encode, smul_smul, ← add_smul, PMF.map,
+           Function.comp_def, simG] using
+           eckSimStep_eq_lazy F n d slot _ _ e0 e1 e2 e3 e4 e5 _ (adversary n []))
+    simp only [hL, hR, wrap6]
     peel_binds d e0 e1 e2 e3 e4 e5
-    rw [show ((dS d).bind fun u => (dS d).bind fun v => preRun d e0 e1 e2 e3 e4 e5 u v) =
-        ((dS d).bind fun u => (dS d).bind fun v =>
-          preRun d e0 e1 e2 e3 e4 e5 (u : ZMod (F.order d)).val (v : ZMod (F.order d)).val) from
-      PMF.bind_congr_on_support _ _ _ fun u hu => PMF.bind_congr_on_support _ _ _ fun v hv => by
-        rw [ZMod.val_natCast, Nat.mod_eq_of_lt (Fp.lt_order_of_mem_support_sampleExp hu),
-          ZMod.val_natCast, Nat.mod_eq_of_lt (Fp.lt_order_of_mem_support_sampleExp hv)]]
-    exact Fp.advantage_bind_sampleExp_pair_le n d fun α β => preRun d e0 e1 e2 e3 e4 e5 α.val β.val
-  rw [eckRealGame, eckIdealGame, ← NNReal.coe_le_coe, Game.coe_advantage,
-    hPart false, hPart true, ← Finset.sum_sub_distrib, NNReal.coe_add, NNReal.coe_sum]
+    exact advantage_bind_sampleNonzeroExp_ddhFallback_le Fp n d ideal (simG d e0 e1 e2 e3 e4 e5)
+  rw [eckRealGame, eckIdealGame, ← NNReal.coe_le_coe, Game.coe_advantage, hPart false, hPart true,
+    ← Finset.sum_sub_distrib, NNReal.coe_add, NNReal.coe_sum, NNReal.coe_div, NNReal.coe_pow,
+    NNReal.coe_ofNat]
   calc |∑ slot : Fin 4, _|
     _ ≤ ∑ slot : Fin 4, |_| := Finset.abs_sum_le_sum_abs _ _
     _ ≤ ∑ slot : Fin 4, ((Game.advantage (ddhG false slot) (ddhG true slot) : ℝ) + 4 / 2 ^ n) :=
@@ -208,10 +226,9 @@ theorem advantage_eckRealGame_splitDH_le (F : DecodablePrimeOrderGroupFamily)
                 [hHalf slot false, le_rfl, hHalf slot true] :
               Game.advantage (slotGame false slot) (slotGame true slot) ≤
                 Game.advantage (ddhG false slot) (ddhG true slot) + 4 / (2 : ℝ≥0) ^ n)
-    _ = (∑ slot : Fin 4, (Game.advantage (ddhG false slot) (ddhG true slot) : ℝ)) +
-          ((16 / (2 : ℝ≥0) ^ n : ℝ≥0) : ℝ) := by
+    _ = (∑ slot, (Game.advantage (ddhG false slot) (ddhG true slot) : ℝ)) + 16 / 2 ^ n := by
         simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-          nsmul_eq_mul, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat]
+          nsmul_eq_mul]
         ring
 
 /-- **Asymptotic active single-session-pair eCK security of `splitDH`** (without

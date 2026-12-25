@@ -14,18 +14,21 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Languages.Probabilistic.Presample
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Module
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Internal simulator, PPT certificate, and lazy DDH hybrid for `splitDH`
 
 Provides the internal 4-slot DDH simulator (`ECKSimCtx`, `ECKSimState`, `eckSimStep`, `eckSimRun`),
 its bounded-growth PPT execution lemma (`isPPTOn_eckSimRun`), the presampled `splitDH` eCK
-challenger (`eckPreChallenger`), the lazy DDH simulator handler (`eckSimLazyHandler`), and their
-equivalence and coupling lemmas consumed privately by `CslibFrontier.Crypto.Protocols.AKE.ECK`.
+challenger (`eckPreChallenger`), the lazy DDH simulator handler (`eckSimLazyHandler`), the
+nonzero-exponent DDH fallback coupling (`advantage_bind_sampleNonzeroExp_ddhFallback_le`), and
+their equivalence and coupling lemmas consumed privately by
+`CslibFrontier.Crypto.Protocols.AKE.ECK`.
 -/
 
 public section
@@ -50,12 +53,6 @@ private def eckAllowsCorrupt (slot : Fin 4) (r : Role) : Bool :=
   match r with
   | .left => slot == 1 || slot == 3
   | .right => slot == 2 || slot == 3
-
-/-- Canonical encoding and group-membership check for an incoming `splitDH` share pair. -/
-private def eckValidShare (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (req : List Bool) : Bool :=
-  let sh := decECKSharePair.decode req
-  encECKSharePair sh == req && F.isElem (d, sh.fst) && F.isElem (d, sh.snd)
 
 /-- Role-indexed readiness check (`aliceFinished` for `.left`, `bobResponded` for `.right`). -/
 private def eckRoleReady (s : ECKState) (r : Role) : Bool :=
@@ -250,7 +247,7 @@ def eckSimStep (F : DecodablePrimeOrderGroupFamily)
             { ds.st with aliceInit := true, aliceEph := eckCtxEphA c, aliceShare := shA } })
     else if op == .sendRespond then
       if ds.st.bobResponded then (encRespondReply ⟨[], false⟩, ds)
-      else if eckValidShare F c.d req then
+      else if eckValidSharePair F c.d req then
         let shA := decECKSharePair.decode req
         let shB := eckCtxShareB Fp c
         (encRespondReply ⟨shB, true⟩,
@@ -265,7 +262,7 @@ def eckSimStep (F : DecodablePrimeOrderGroupFamily)
       else (encRespondReply ⟨[], false⟩, ds)
     else if op == .sendFinish then
       if !ds.st.aliceInit || ds.st.aliceFinished then (encBool false, ds)
-      else if eckValidShare F c.d req then
+      else if eckValidSharePair F c.d req then
         let shB := decECKSharePair.decode req
         (encBool true,
           { ds with
@@ -361,9 +358,9 @@ theorem isPPTOn_eckSimRun (F : DecodablePrimeOrderGroupFamily)
     realize_ppt [eckCtxSkB]
   have _ : ComputableInPolyTime (fun r : ECKSharePair => encECKSharePair r)
       encECKSharePair encBits := ComputableInPolyTime.encoding_comp ComputableInPolyTime.id'
-  have _ : ComputableInPolyTime (fun p : Fp.Desc × List Bool => eckValidShare F p.1 p.2)
+  have _ : ComputableInPolyTime (fun p : Fp.Desc × List Bool => eckValidSharePair F p.1 p.2)
       (encProd Fp.encDesc encBits) encBool := by
-    realize_ppt [eckValidShare]
+    realize_ppt [eckValidSharePair]
   have _ : ComputableInPolyTime (fun s : Fin 4 => eckAllowsCorrupt s .left)
       (encFinEnum (Fin 4)) encBool := ComputableInPolyTime.of_finite _
   have _ : ComputableInPolyTime (fun s : Fin 4 => eckAllowsCorrupt s .right)
@@ -465,7 +462,7 @@ noncomputable def eckPreChallenger (F : DecodablePrimeOrderGroupFamily) (d : F.D
           (shA, { s with aliceInit := true, aliceEph := encECKExpPair ⟨x₁, x₂⟩, aliceShare := shA })
     | .sendRespond =>
       if s.bobResponded then PMF.pure (encRespondReply ⟨[], false⟩, s)
-      else if eckValidShare F d req then
+      else if eckValidSharePair F d req then
         let shA := decECKSharePair.decode req
         dy.map fun (y₁, y₂) =>
           let shB := encECKSharePair ⟨F.smul (d, y₁, g), F.smul (d, y₂, g)⟩
@@ -482,7 +479,7 @@ noncomputable def eckPreChallenger (F : DecodablePrimeOrderGroupFamily) (d : F.D
       else PMF.pure (encRespondReply ⟨[], false⟩, s)
     | .sendFinish =>
       if !s.aliceInit || s.aliceFinished then PMF.pure (encBool false, s)
-      else if eckValidShare F d req then
+      else if eckValidSharePair F d req then
         let shB := decECKSharePair.decode req
         let ephAp := decECKExpPair.decode s.aliceEph
         let keyA := combineFour Fp d
@@ -545,9 +542,12 @@ noncomputable def eckSimLazyHandler (F : DecodablePrimeOrderGroupFamily) (n : �
         let res := eckSimStep F c0 (op, req) ds
         PMF.pure (res.1, eckStripKeys res.2)
 
-/-- `eckChallenger` for `splitDH F` equals `eckPreChallenger` with on-the-fly `sampleExp` pairs. -/
+/-- `eckChallenger` for `splitDH F` equals `eckPreChallenger` with on-the-fly `sampleNonzeroExp`
+pairs whenever the static exponents are nonzero modulo `F.order d`. -/
 private theorem eckPreChallenger_eq_eckChallenger (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
-    (d : F.Desc) (a₁ a₂ b₁ b₂ : ℕ) (ideal : Bool) :
+    (d : F.Desc) (a₁ a₂ b₁ b₂ : ℕ) (ideal : Bool)
+    (ha₁ : (a₁ : ZMod (F.order d)) ≠ 0) (ha₂ : (a₂ : ZMod (F.order d)) ≠ 0)
+    (hb₁ : (b₁ : ZMod (F.order d)) ≠ 0) (hb₂ : (b₂ : ZMod (F.order d)) ≠ 0) :
     let Fp := F.toPrimeOrderGroupFamily
     let g := F.encode d (F.generator d)
     let pkA := encECKSharePair ⟨F.smul (d, a₁, g), F.smul (d, a₂, g)⟩
@@ -555,12 +555,14 @@ private theorem eckPreChallenger_eq_eckChallenger (F : DecodablePrimeOrderGroupF
     let pkB := encECKSharePair ⟨F.smul (d, b₁, g), F.smul (d, b₂, g)⟩
     let skB := encECKExpPair ⟨b₁, b₂⟩
     let dPair : PMF (ℕ × ℕ) :=
-      (ProbComp.eval (Fp.sampleExp n d)).bind fun e1 =>
-        (ProbComp.eval (Fp.sampleExp n d)).map fun e2 => (e1, e2)
+      (ProbComp.eval (Fp.sampleNonzeroExp n d)).bind fun e1 =>
+        (ProbComp.eval (Fp.sampleNonzeroExp n d)).map fun e2 => (e1, e2)
     eckChallenger Fp (splitDH F) n d pkA skA pkB skB ideal =
       eckPreChallenger F d a₁ a₂ b₁ b₂ dPair dPair
         (PMF.uniformOfFintype (ZMod (F.order d))) ideal := by
   intro Fp g pkA skA pkB skB dPair
+  have hPkA : eckValidSharePair F d pkA = true := eckValidSharePair_enc_smul_generator F d ha₁ ha₂
+  have hPkB : eckValidSharePair F d pkB = true := eckValidSharePair_enc_smul_generator F d hb₁ hb₂
   funext ⟨op, req⟩ s
   cases op with
   | getParams | corrupt | ephemeralReveal => rfl
@@ -571,21 +573,17 @@ private theorem eckPreChallenger_eq_eckChallenger (F : DecodablePrimeOrderGroupF
     · rfl
     · simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def, decECKExpPair.decode_enc]
   | sendRespond =>
-    simp only [eckChallenger, eckPreChallenger, eckValidShare, splitDH, dPair, Fp]
+    simp only [eckChallenger, eckPreChallenger, splitDH, dPair, Fp, hPkA, Bool.true_and]
     cases s.bobResponded <;> try rfl
-    by_cases hv : (encECKSharePair (decECKSharePair.decode req) == req &&
-        F.isElem (d, (decECKSharePair.decode req).fst) &&
-        F.isElem (d, (decECKSharePair.decode req).snd)) = true
+    by_cases hv : eckValidSharePair F d req = true
     · simp only [hv, pkA, skB, g, Bool.false_eq_true, ↓reduceIte, decECKSharePair.decode_enc,
         decECKExpPair.decode_enc, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
         PMF.pure_bind, Function.comp_def]
     · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.map, Function.comp_def, PMF.bind_const]
   | sendFinish =>
-    simp only [eckChallenger, eckPreChallenger, eckValidShare, splitDH]
+    simp only [eckChallenger, eckPreChallenger, splitDH, hPkB, Bool.true_and]
     cases (!s.aliceInit || s.aliceFinished) <;> try rfl
-    by_cases hv : (encECKSharePair (decECKSharePair.decode req) == req &&
-        F.isElem (d, (decECKSharePair.decode req).fst) &&
-        F.isElem (d, (decECKSharePair.decode req).snd)) = true
+    by_cases hv : eckValidSharePair F d req = true
     · simp only [hv, pkB, skA, g, Bool.false_eq_true, ↓reduceIte, decECKSharePair.decode_enc,
         decECKExpPair.decode_enc]
     · simp only [hv, Bool.false_eq_true, ↓reduceIte]
@@ -659,11 +657,11 @@ private theorem eckPreChallenger_inv (F : DecodablePrimeOrderGroupFamily) (d : F
   all_goals
     exact ⟨by simp_all [hinv.aliceShare_eq], by simp_all [hinv.aliceEph_eq],
       by simp_all [hinv.bobShare_eq], by simp_all [hinv.bobEph_eq],
-      by simp_all [eckValidShare, hinv.bobPeer_fst],
-      by simp_all [eckValidShare, hinv.bobPeer_snd],
+      by simp_all [eckValidSharePair, hinv.bobPeer_fst],
+      by simp_all [eckValidSharePair, hinv.bobPeer_snd],
       by simp_all [hinv.bobKey_eq],
-      by simp_all [eckValidShare, hinv.alicePeer_fst],
-      by simp_all [eckValidShare, hinv.alicePeer_snd],
+      by simp_all [eckValidSharePair, hinv.alicePeer_fst],
+      by simp_all [eckValidSharePair, hinv.alicePeer_snd],
       by
         first
         | exact hinv.aliceKey_eq
@@ -739,7 +737,7 @@ private theorem eckPreChallenger_presample_xy (F : DecodablePrimeOrderGroupFamil
     (fun ⟨op, req⟩ s hnd => by
       by_cases hop : op = .sendRespond
       · subst hop
-        by_cases hv : eckValidShare F d req = true
+        by_cases hv : eckValidSharePair F d req = true
         · exact Or.inr ⟨by simp [eckPreChallenger, ite_eq_right hnd, hv, PMF.map,
             Function.comp_def], fun _ _ _ hm => by simp_all [eckPreChallenger]⟩
         · exact Or.inl ⟨fun _ _ => by simp [eckPreChallenger, ite_eq_right hv],
@@ -992,7 +990,7 @@ theorem eckChallenger_eq_presample_slot (F : DecodablePrimeOrderGroupFamily) (n 
     (slot : Fin 4) (ideal : Bool)
     (prog : ProbOracleComp (fun _ : ECKOp × List Bool => List Bool) Bool) :
     let Fp := F.toPrimeOrderGroupFamily
-    let dS := ProbComp.eval (Fp.sampleExp n d)
+    let dS := ProbComp.eval (Fp.sampleNonzeroExp n d)
     ((ProbComp.eval ((splitDH F).staticKeyGen n d)).bind fun (pkA, skA) =>
       (ProbComp.eval ((splitDH F).staticKeyGen n d)).bind fun (pkB, skB) =>
         ProbOracleComp.runWith (eckChallenger Fp (splitDH F) n d pkA skA pkB skB ideal) prog {}) =
@@ -1011,26 +1009,42 @@ theorem eckChallenger_eq_presample_slot (F : DecodablePrimeOrderGroupFamily) (n 
     simp only [splitDH, dS, Fp, ProbComp.eval_bind, ProbComp.eval_pure]
   have hP (a₁ a₂ b₁ b₂ : ℕ) :=
     eckPreChallenger_presample_xy F d a₁ a₂ b₁ b₂
-      ((ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d)).bind fun e₁ =>
-        (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d)).map fun e₂ => (e₁, e₂))
-      ((ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d)).bind fun e₁ =>
-        (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d)).map fun e₂ => (e₁, e₂))
+      (dS.bind fun e₁ => dS.map fun e₂ => (e₁, e₂))
+      (dS.bind fun e₁ => dS.map fun e₂ => (e₁, e₂))
       (PMF.uniformOfFintype (ZMod (F.order d))) ideal prog
-  simp only [hKG, dS, Fp, PMF.bind_bind, PMF.pure_bind]
-  simp_rw [eckPreChallenger_eq_eckChallenger F n d _ _ _ _ ideal, hP, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def]
-  fin_cases slot <;> dsimp only [eckSlotExps]
-  · pmf_hoist (occ := 15) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d))
+  simp only [hKG, PMF.bind_bind, PMF.pure_bind]
+  rw [show (dS.bind fun a₁ => dS.bind fun a₂ => dS.bind fun b₁ => dS.bind fun b₂ =>
+        ProbOracleComp.runWith (eckChallenger Fp (splitDH F) n d
+          (encECKSharePair ⟨F.smul (d, a₁, F.encode d (F.generator d)),
+            F.smul (d, a₂, F.encode d (F.generator d))⟩) (encECKExpPair ⟨a₁, a₂⟩)
+          (encECKSharePair ⟨F.smul (d, b₁, F.encode d (F.generator d)),
+            F.smul (d, b₂, F.encode d (F.generator d))⟩) (encECKExpPair ⟨b₁, b₂⟩)
+          ideal) prog {}) =
+      (dS.bind fun a₁ => dS.bind fun a₂ => dS.bind fun b₁ => dS.bind fun b₂ =>
+        dS.bind fun x₁ => dS.bind fun x₂ => dS.bind fun y₁ => dS.bind fun y₂ =>
+          ProbOracleComp.runWith (eckPreChallenger F d a₁ a₂ b₁ b₂
+            (PMF.pure (x₁, x₂)) (PMF.pure (y₁, y₂))
+            (PMF.uniformOfFintype (ZMod (F.order d))) ideal) prog {}) from
+    PMF.bind_congr_on_support _ _ _ fun a₁ ha₁ => PMF.bind_congr_on_support _ _ _ fun a₂ ha₂ =>
+      PMF.bind_congr_on_support _ _ _ fun b₁ hb₁ => PMF.bind_congr_on_support _ _ _ fun b₂ hb₂ => by
+        rw [eckPreChallenger_eq_eckChallenger F n d a₁ a₂ b₁ b₂ ideal
+          (Fp.natCast_ne_zero_of_mem_sampleNonzeroExp n d ha₁)
+          (Fp.natCast_ne_zero_of_mem_sampleNonzeroExp n d ha₂)
+          (Fp.natCast_ne_zero_of_mem_sampleNonzeroExp n d hb₁)
+          (Fp.natCast_ne_zero_of_mem_sampleNonzeroExp n d hb₂), hP]
+        simp only [pmf_norm, Function.comp_def]]
+  fin_cases slot <;> dsimp only [eckSlotExps, dS, Fp]
+  · pmf_hoist (occ := 15) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d))
     pmf_swap with u e0
-    pmf_hoist (occ := 12) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d))
+    pmf_hoist (occ := 12) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d))
   · pmf_swap with e0 e1 e2
-    pmf_hoist (occ := 3) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d))
+    pmf_hoist (occ := 3) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d))
     pmf_swap with e3
-    pmf_hoist (occ := 3) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d))
+    pmf_hoist (occ := 3) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d))
     pmf_swap with e4
     pmf_swap
   · pmf_swap with e0
-    pmf_hoist (occ := 13) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleExp n d))
+    pmf_hoist (occ := 13) (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d))
     pmf_swap with u e1 e2 e3 e4
     pmf_swap
   · pmf_swap with e0 e1 e2 e3 e4
@@ -1206,5 +1220,115 @@ theorem eckPreChallenger_couple_lazy (F : DecodablePrimeOrderGroupFamily) (n : �
           | refine Or.inl ⟨?_, ?_, hinvS ((PMF.support_pure _).symm ▸ Set.mem_singleton _)⟩
             all_goals simp_all [eckMaskState, eckStripKeys, c0, ex])
     prog {} {} ⟨by simp [eckMaskState], by constructor <;> simp⟩
+
+/-- For prime `q`, `PMF.uniformOfFintype (ZMod q)` splits into `0` (when `decide (· = 0)` is
+`true`) and uniform units `(ZMod q)ˣ` (when `false`). -/
+private theorem uniformOfFintype_zmod_eq_zero_or_units (q : ℕ) [Fact q.Prime] :
+    ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x = 0)).bind (fun isZ =>
+      if isZ then PMF.pure (0 : ZMod q)
+      else (PMF.uniformOfFintype (ZMod q)ˣ).map Units.val) =
+      PMF.uniformOfFintype (ZMod q) := by
+  have hbF : ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x = 0)) false =
+      ((q - 1 : ℕ) : ENNReal) * (q : ENNReal)⁻¹ := by
+    rw [PMF.map_apply, tsum_fintype, ← Finset.sum_erase_add _ _ (Finset.mem_univ (0 : ZMod q)),
+      Finset.sum_congr rfl (g := fun _ => (q : ENNReal)⁻¹) fun x hx => by
+        simp [PMF.uniformOfFintype_apply, ZMod.card, (Finset.mem_erase.mp hx).1]]
+    simp [Finset.card_erase_of_mem, ZMod.card]
+  ext y
+  rw [PMF.bind_apply, tsum_bool, ite_eq_left rfl, ite_eq_right Bool.false_ne_true, hbF,
+    show ((PMF.uniformOfFintype (ZMod q)).map fun x => decide (x = 0)) true = (q : ENNReal)⁻¹ by
+      simp [PMF.map_apply, ZMod.card]]
+  by_cases hy : y = 0
+  · simp [hy, PMF.map_apply, ZMod.card, eq_comm (a := (0 : ZMod q)), Units.ne_zero]
+  · rw [show ((PMF.uniformOfFintype (ZMod q)ˣ).map Units.val) y = ((q - 1 : ℕ) : ENNReal)⁻¹ by
+        rw [PMF.map_apply, tsum_eq_single (Units.mk0 y hy) fun u hu => by
+          simp [show y ≠ u from fun h => hu (Units.ext (by simp [h]))]]
+        simp [ZMod.card_units_eq_totient, Nat.totient_prime Fact.out],
+      PMF.pure_apply, ite_eq_right hy, mul_zero, add_zero, mul_comm _ (q : ENNReal)⁻¹, mul_assoc,
+      ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (by have := (Fact.out : q.Prime).two_le; omega))
+        (ENNReal.natCast_ne_top _), mul_one]
+    simp [ZMod.card]
+
+/-- Replacing two `sampleNonzeroExp` draws (with `w = u * v` when `ideal = false`, or uniform
+`w : ZMod (F.order d)` when `ideal = true`) by a DDH challenge pair `(α, β)` that falls back to
+fresh `sampleNonzeroExp` draws `(u', v', δ)` whenever `α = 0 ∨ β = 0` changes `Game.advantage`
+by at most `2 / 2 ^ n`. -/
+theorem advantage_bind_sampleNonzeroExp_ddhFallback_le (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) (ideal : Bool)
+    (G : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game) :
+    let dS := ProbComp.eval (F.sampleNonzeroExp n d)
+    let dZ := PMF.uniformOfFintype (ZMod (F.order d))
+    let realDist := dS.bind fun u => dS.bind fun v =>
+      (if ideal then dZ else PMF.pure ((u : ZMod (F.order d)) * v)).bind fun w =>
+        G (u : ZMod (F.order d)) (v : ZMod (F.order d)) w
+    let ddhDist := dZ.bind fun α => dZ.bind fun β =>
+      (if ideal then dZ else PMF.pure (α * β)).bind fun w =>
+        if α = 0 ∨ β = 0 then
+          dS.bind fun u' => dS.bind fun v' => dS.bind fun δ =>
+            G (u' : ZMod (F.order d)) (v' : ZMod (F.order d))
+              (if w = 0 then (u' : ZMod (F.order d)) * v'
+                else (u' : ZMod (F.order d)) * v' + (δ : ZMod (F.order d)))
+        else G α β w
+    Game.advantage realDist ddhDist ≤ 2 / (2 : ℝ≥0) ^ n := by
+  intro dS dZ realDist ddhDist
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let dU := PMF.uniformOfFintype (ZMod (F.order d))ˣ
+  let base (a b : ZMod (F.order d)) : Game := (if ideal then dZ else PMF.pure (a * b)).bind (G a b)
+  let fbBody (u' v' : ℕ) (w : ZMod (F.order d)) : Game := dS.bind fun δ =>
+    G u' v' (if w = 0 then (u' : ZMod (F.order d)) * v' else (u' : ZMod (F.order d)) * v' + δ)
+  let fallback : Game := (if ideal then dZ else PMF.pure (0 : ZMod (F.order d))).bind fun w =>
+    dS.bind fun u' => dS.bind fun v' => fbBody u' v' w
+  have hFall : Game.advantage realDist fallback ≤ 2 / (2 : ℝ≥0) ^ n := by
+    rw [show fallback = dS.bind fun u' => dS.bind fun v' =>
+          (if ideal then dZ else PMF.pure (0 : ZMod (F.order d))).bind (fbBody u' v') by
+        dsimp only [fallback]
+        pmf_swap]
+    peel_binds u' v'
+    cases ideal with
+    | false => simp [fbBody, PMF.bind_const]
+    | true =>
+      let a : ZMod (F.order d) := (u' : ZMod (F.order d)) * v'
+      simp only [↓reduceIte, fbBody]
+      rw [show dZ.bind (G u' v') = dZ.bind fun w => dU.bind fun δ =>
+            G u' v' (if w = 0 then a else a + (δ : ZMod (F.order d))) by
+          rw [show dZ.bind (G u' v') = dZ.bind fun x => G u' v' (a + x) by
+                dsimp only [dZ]
+                relabel_uniform ← (Equiv.addLeft a),
+            show dZ = _ from (uniformOfFintype_zmod_eq_zero_or_units (F.order d)).symm]
+          simp only [pmf_norm, Function.comp_def]
+          exact congrArg (PMF.bind dZ) (funext fun w => by
+            by_cases hw : w = 0 <;> simp [hw, dU, pmf_norm, Function.comp_def, PMF.bind_const])]
+      refine (Game.advantage_bind_le_nnreal dZ _ _ fun w => ?_).trans
+        (div_le_div_of_nonneg_right (by norm_num : (1 : ℝ≥0) ≤ 2) (by positivity))
+      by_cases hw : w = 0
+      · simp [hw, a, PMF.bind_const]
+      · simpa [hw, a] using (Game.advantage_comm _ _).trans_le
+          (F.advantage_bind_sampleNonzeroExp_units_le n d (G u' v' <| a + ·))
+  rw [show ddhDist = dZ.bind fun za => dZ.bind fun zb =>
+        if za = 0 ∨ zb = 0 then fallback else dU.bind fun a => dU.bind fun b => base a b by
+      let K (α β : ZMod (F.order d)) := (if ideal then dZ else PMF.pure (α * β)).bind fun w =>
+        if α = 0 ∨ β = 0 then dS.bind fun u' => dS.bind fun v' => fbBody u' v' w else G α β w
+      change dZ.bind (fun α => dZ.bind (K α)) = _
+      conv_lhs => rw [show dZ = _ from (uniformOfFintype_zmod_eq_zero_or_units (F.order d)).symm]
+      simp only [pmf_norm, Function.comp_def]
+      refine congrArg (PMF.bind dZ) (funext fun za => ?_)
+      by_cases hza : za = 0
+      · simp only [hza, decide_true, ↓reduceIte, true_or, pmf_norm]
+        exact congrArg (PMF.bind dZ) (funext fun zb => by
+          by_cases hzb : zb = 0 <;> simp [hzb, K, fallback, PMF.bind_const])
+      · simp only [hza, decide_false, Bool.false_eq_true, ↓reduceIte, false_or, pmf_norm]
+        pmf_swap
+        rename_i zb
+        by_cases hzb : zb = 0 <;>
+          simp [hzb, dU, K, base, fallback, Units.ne_zero, PMF.bind_const, Function.comp_def],
+    show realDist = dZ.bind fun _ => dZ.bind fun _ => realDist by simp [PMF.bind_const]]
+  peel_binds za zb
+  by_cases h0 : za = 0 ∨ zb = 0
+  · simpa only [h0, ↓reduceIte] using hFall
+  · simp only [h0, ↓reduceIte]
+    game_trans dU.bind fun a => dS.bind fun v => base a v using
+      [F.advantage_bind_sampleNonzeroExp_units_le n d (fun a => dS.bind fun v => base a v),
+       Game.advantage_bind_le_nnreal dU _ _
+         (F.advantage_bind_sampleNonzeroExp_units_le n d <| base ·)]
 
 end Cslib.Crypto.Protocols.AKE

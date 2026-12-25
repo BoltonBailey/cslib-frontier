@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AKE.Session
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
@@ -17,7 +18,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Single-session-pair extended Canetti–Krawczyk (eCK) authenticated key exchange
@@ -60,11 +60,16 @@ the adversary strictly more power) than full two-sided transcript matching in th
   `Cslib.Crypto.Protocols.AKE.eckRealGame`, `Cslib.Crypto.Protocols.AKE.eckIdealGame`,
   `Cslib.Crypto.Protocols.AKE.SingleSessionECKSecure`:
   active single-session-pair eCK security game (without `SessionKeyReveal`) and security predicate.
-* `Cslib.Crypto.Protocols.AKE.splitDH`: 4-term split static+ephemeral Diffie–Hellman AKE over a
-  `DecodablePrimeOrderGroupFamily` (validating incoming shares with `F.isElem`).
+* `Cslib.Crypto.Protocols.AKE.eckValidSharePair`: canonical framing, group-membership, and
+  non-identity validation for encoded `ECKSharePair` words.
+* `Cslib.Crypto.Protocols.AKE.splitDH`: 4-term split static+ephemeral Diffie-Hellman AKE over a
+  `DecodablePrimeOrderGroupFamily` (sampling nonzero exponents and validating peer static keys and
+  incoming ephemeral shares with `eckValidSharePair`).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.AKE.eckValidSharePair_enc_smul_generator`: nonzero multiples of
+  `F.generator d` pass `eckValidSharePair`.
 * `Cslib.Crypto.Protocols.AKE.splitDH_correct`: honest execution key agreement for `splitDH F`.
 
 ## References
@@ -327,28 +332,53 @@ dec_structure encECKExpPair decECKExpPair : ECKExpPair where
     (t₁ t₂ t₃ t₄ : List Bool) : List Bool :=
   F.add (d, F.add (d, t₁, t₂), F.add (d, t₃, t₄))
 
-/-- **Split static+ephemeral Diffie–Hellman (`splitDH`)**: each party holds two static exponents
-`(a₁, a₂)` / `(b₁, b₂)` and two ephemeral exponents `(x₁, x₂)` / `(y₁, y₂)`, validates incoming
-peer shares with `F.isElem`, and derives the 4-term shared group element
-`a₁•B₁ + x₁•B₂ + a₂•Y₁ + x₂•Y₂ = b₁•A₁ + b₂•X₁ + y₁•A₂ + y₂•X₂`. -/
+/-- Check that `w` is a canonically encoded `ECKSharePair` whose two components are valid
+non-identity group elements in `F` for parameters `d`. -/
+@[expose] def eckValidSharePair (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (w : List Bool) : Bool :=
+  let sh := decECKSharePair.decode w
+  let idWord := F.encode d 0
+  encECKSharePair sh == w &&
+    F.isElem (d, sh.fst) && F.isElem (d, sh.snd) &&
+    (sh.fst != idWord) && (sh.snd != idWord)
+
+/-- An `ECKSharePair` formed from two nonzero scalar multiples of `F.generator d` passes
+`eckValidSharePair`. -/
+theorem eckValidSharePair_enc_smul_generator (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    {e₁ e₂ : ℕ} (he₁ : (e₁ : ZMod (F.order d)) ≠ 0) (he₂ : (e₂ : ZMod (F.order d)) ≠ 0) :
+    let g := F.encode d (F.generator d)
+    eckValidSharePair F d (encECKSharePair ⟨F.smul (d, e₁, g), F.smul (d, e₂, g)⟩) = true := by
+  have hne (e : ℕ) (he : (e : ZMod (F.order d)) ≠ 0) :
+      (F.encode d ((e : ZMod (F.order d)) • F.generator d) != F.encode d 0) = true := by
+    rw [bne_iff_ne]
+    intro h
+    exact he (F.smul_generator_injective d (by simpa [zero_smul] using F.encode_injective d h))
+  simp only [eckValidSharePair, decECKSharePair.decode_enc, F.smul_encode, F.isElem_encode,
+    beq_self_eq_true, hne e₁ he₁, hne e₂ he₂, Bool.and_self]
+
+/-- **Split static+ephemeral Diffie-Hellman (`splitDH`)**: each party samples nonzero static
+exponents `(a₁, a₂)` / `(b₁, b₂)` and nonzero ephemeral exponents `(x₁, x₂)` / `(y₁, y₂)` via
+`sampleNonzeroExp`, validates both the peer static public key and the incoming ephemeral share with
+`eckValidSharePair` (canonical framing, `F.isElem`, and non-identity), and derives the 4-term
+shared group element `a₁•B₁ + x₁•B₂ + a₂•Y₁ + x₂•Y₂ = b₁•A₁ + b₂•X₁ + y₁•A₂ + y₂•X₂`. -/
 @[expose] noncomputable def splitDH (F : DecodablePrimeOrderGroupFamily) : ECKProtocol F.Desc where
   staticKeyGen n d := do
-    let e1 ← F.toPrimeOrderGroupFamily.sampleExp n d
-    let e2 ← F.toPrimeOrderGroupFamily.sampleExp n d
+    let e1 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
+    let e2 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
     let g := F.encode d (F.generator d)
     pure (encECKSharePair ⟨F.smul (d, e1, g), F.smul (d, e2, g)⟩, encECKExpPair ⟨e1, e2⟩)
   sampleEph n d := do
-    let e1 ← F.toPrimeOrderGroupFamily.sampleExp n d
-    let e2 ← F.toPrimeOrderGroupFamily.sampleExp n d
+    let e1 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
+    let e2 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
     pure (encECKExpPair ⟨e1, e2⟩)
   init _ d _ _ eskA :=
     let ephAp := decECKExpPair.decode eskA
     let g := F.encode d (F.generator d)
     encECKSharePair ⟨F.smul (d, ephAp.exp1, g), F.smul (d, ephAp.exp2, g)⟩
   respond _ d pkA _ skB eskB inShareA :=
-    let shA := decECKSharePair.decode inShareA
-    if encECKSharePair shA == inShareA && F.isElem (d, shA.fst) && F.isElem (d, shA.snd) then
+    if eckValidSharePair F d pkA && eckValidSharePair F d inShareA then
       let pkAp := decECKSharePair.decode pkA
+      let shA := decECKSharePair.decode inShareA
       let skBp := decECKExpPair.decode skB
       let ephBp := decECKExpPair.decode eskB
       let g := F.encode d (F.generator d)
@@ -360,9 +390,9 @@ peer shares with `F.isElem`, and derives the 4-term shared group element
     else
       ([], [], false)
   finish _ d _ pkB skA eskA inShareB :=
-    let shB := decECKSharePair.decode inShareB
-    if encECKSharePair shB == inShareB && F.isElem (d, shB.fst) && F.isElem (d, shB.snd) then
+    if eckValidSharePair F d pkB && eckValidSharePair F d inShareB then
       let pkBp := decECKSharePair.decode pkB
+      let shB := decECKSharePair.decode inShareB
       let skAp := decECKExpPair.decode skA
       let ephAp := decECKExpPair.decode eskA
       let keyA := combineFour F.toPrimeOrderGroupFamily d
@@ -387,22 +417,29 @@ theorem splitDH_correct (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.De
     (hR : (splitDH F).respond n d pkA pkB skB eskB shareA = (shareB, keyB, okB))
     (hF : (splitDH F).finish n d pkA pkB skA eskA shareB = (keyA, okA)) :
     okB = true ∧ okA = true ∧ keyA = keyB := by
-  simp only [splitDH] at hKA hKB hEA hEB
-  supp_cases hKA
-  supp_cases hKB
-  supp_cases hEA
-  supp_cases hEB
+  simp only [splitDH, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.support_pure, Set.mem_singleton_iff] at hKA hKB hEA hEB
+  rcases hKA with ⟨a₁, ha₁, a₂, ha₂, hKA⟩
+  rcases hKB with ⟨b₁, hb₁, b₂, hb₂, hKB⟩
+  rcases hEA with ⟨x₁, hx₁, x₂, hx₂, rfl⟩
+  rcases hEB with ⟨y₁, hy₁, y₂, hy₂, rfl⟩
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hKA
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hKB
+  have hv {e₁ e₂ : ℕ}
+      (h1 : e₁ ∈ (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d)).support)
+      (h2 : e₂ ∈ (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d)).support) :=
+    eckValidSharePair_enc_smul_generator F d
+      (F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d h1)
+      (F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d h2)
   simp only [splitDH, decECKExpPair.decode_enc] at hI
   subst hI
-  simp only [splitDH, decECKSharePair.decode_enc, decECKExpPair.decode_enc,
-    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte,
-    Prod.mk.injEq] at hR
+  simp only [splitDH, hv ha₁ ha₂, hv hx₁ hx₂, Bool.and_self, ↓reduceIte,
+    decECKSharePair.decode_enc, decECKExpPair.decode_enc, Prod.mk.injEq] at hR
   obtain ⟨rfl, rfl, rfl⟩ := hR
-  simp only [splitDH, decECKSharePair.decode_enc, decECKExpPair.decode_enc,
-    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte,
-    Prod.mk.injEq] at hF
+  simp only [splitDH, hv hb₁ hb₂, hv hy₁ hy₂, Bool.and_self, ↓reduceIte,
+    decECKSharePair.decode_enc, decECKExpPair.decode_enc, Prod.mk.injEq] at hF
   obtain ⟨rfl, rfl⟩ := hF
   refine ⟨rfl, rfl, ?_⟩
-  simp only [combineFour, F.add_encode, smul_smul, mul_comm]
+  simp only [combineFour, F.smul_encode, F.add_encode, smul_smul, mul_comm]
 
 end Cslib.Crypto.Protocols.AKE
