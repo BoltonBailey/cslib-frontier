@@ -61,8 +61,9 @@ Section 5.6 and workspace scratch reuse toward Section 5.5, Algorithm 4). Provid
 
 ## Main results
 
-* `clientState_readWorkPathFieldGenProg`, `clientState_writeWorkPathFieldGenProg`: exact
-  post-state equations for the `workPathOff` reader and writer.
+* `clientState_readWorkPathFieldGenProg`, `memoryCost_readWorkPathFieldGenProg`,
+  `clientState_writeWorkPathFieldGenProg`: exact post-state equations for the `workPathOff` reader
+  and writer, and the exact `2`-call memory cost of `readWorkPathFieldGenProg`.
 * `realizes_readWorkPathFieldGen`, `realizes_writeWorkPathFieldGen`: exact Word-RAM realization
   certificates under `WorkPathFieldPre`.
 * `workPathBitOff_bounds`, `workPathBitOff_disjoint`: canonical containment inside
@@ -175,6 +176,11 @@ def writeWorkPathFieldGenProg : WorkPathFieldArgs × ℕ → Memory.Prog Unit
 theorem clientState_readWorkPathFieldGenProg (a : WorkPathFieldArgs) (s : Memory.State) :
     (Memory.spec 0).clientState s (readWorkPathFieldGenProg a) = s :=
   clientState_readBitsAtGenProg _ s
+
+/-- `readWorkPathFieldGenProg` issues exactly `2` memory operations. -/
+theorem memoryCost_readWorkPathFieldGenProg (a : WorkPathFieldArgs) (s : Memory.State) :
+    memoryCost (readWorkPathFieldGenProg a) s = 2 :=
+  memoryCost_readBitsAtGenProg _ s
 
 /-- `writeWorkPathFieldGenProg` updates memory via `writeBitsAt` at `workPathBitOff` and preserves
 `s.frontier`. -/

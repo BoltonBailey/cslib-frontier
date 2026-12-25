@@ -29,7 +29,9 @@ rehashing (Section 5.5, Algorithm 4):
    with `idx < n` for `tag = 1`) to its level-1 coordinate, reads the level-1 root active count
    (`2` memory calls) to test `count + branchFactor 1 * nLow 2 = nLow 1`, and runs a bounded
    `depth - 1` loop stepping across levels `2` through `depth` and reading each visited node's
-   waiting-list count (`146` memory calls per level, `0` `rand` calls). Because deleting a single
+   waiting-list count (`146 = 144 + 2` memory calls for the waiting-list environment build and count
+   read, so `242 = 96 + 144 + 2` fixed calls per level plus forward routing; `0` `rand` calls).
+   Because deleting a single
    key cannot create an ID collision or bucket overflow, the checker returns `depth + 1` when every
    level stays good, or the exact minimum failing level `ℓ₀ < depth`.
 2. **Realizability and canonical specification (`realizes_checkDeletePathGoodGen`,
@@ -51,15 +53,23 @@ rehashing (Section 5.5, Algorithm 4):
   `(env, tag, idx)` and its faithful register encoding.
 * `PathCheck.checkDeletePathGoodCost`: worst-case memory-cost bound for
   `checkDeletePathGoodGenProg`.
+* `PathCheck.PathScanState`, `PathCheck.encPathScanState`, `PathCheck.coordWordAt`: shared
+  `5`-word downward scan loop state `(level, coord, best)` with its faithful encoding, and
+  `LevelCoordWord` projection along `levelCoordEquiv`.
 * `PathCheck.checkDeletePathGoodGenProg`, `PathCheck.CheckDeletePathGoodPre`,
-  `PathCheck.CheckDeletePathGoodPost`: deletion path-goodness checker, its safety domain, and its
-  canonical postcondition wrapping `CanonicalCoordPost` with the exact sentinel or minimum
-  failing-level specification.
+  `PathCheck.PathCheckPost`, `PathCheck.CheckDeletePathGoodPost`: deletion path-goodness checker,
+  its safety domain, the shared path-check postcondition wrapping `CanonicalCoordPost` with the
+  exact sentinel or minimum failing-level specification, and its deletion specialization adding
+  `res < depth` on failure.
 
 ## Main results
 
 * `PathCheck.realizes_checkDeletePathGoodGen`: uniform parameter-free `Realizes .exact`
   (`work = 0`) certificate for `checkDeletePathGoodGenProg`.
+* `PathCheck.rootCount_route_arith`, `PathCheck.canonical_bit_read`,
+  `PathCheck.canonical_rootCount_bounds`, `PathCheck.PathCheckPost.of_min_bad`: shared level-1
+  root-count offset arithmetic, canonical bitstream-read bundle, root-count header and
+  `Fits w (depth + 1)` bounds, and `PathCheckPost` constructor from a minimum failing level.
 * `PathCheck.checkDeletePathGood_spec`: canonical `CheckDeletePathGoodPre` and
   `Memory.FramedTriple` specification for `checkDeletePathGoodGenProg`.
 
@@ -135,19 +145,25 @@ combining forward coordinate routing, a waiting-list environment build, and a co
     ∑ k ∈ Finset.range (P.depth - 1),
       (242 + (routerRoundCostBound P (k + 1) P.cap + idCompressorCostBound P (k + 2) P.cap))
 
-private structure DelCheckState where
+/-- `5`-word downward path-check loop state carrying the current level, routed coordinate, and
+smallest failing level recorded so far. -/
+structure PathScanState where
+  /-- Current tree level `ℓ` (`1 ≤ ℓ ≤ depth`). -/
   level : ℕ
+  /-- Routed `LevelCoordWord` at `level`. -/
   coord : LevelCoordWord
+  /-- Running minimum failing level (or `depth + 1` if none recorded yet). -/
   best : ℕ
   deriving DecidableEq
 
-private word_enc_structure encDelCheckState : DelCheckState where
+/-- Faithful `5`-word register encoding of `PathScanState`. -/
+word_enc_structure encPathScanState : PathScanState where
   level : wordWords, coord : encLevelCoordWord, best : wordWords
 
-private instance : WordEncoding DelCheckState := ⟨5, encDelCheckState⟩
+instance : WordEncoding PathScanState := ⟨5, encPathScanState⟩
 
 private def delCheckStepGenProg :
-    SubQueryEnv × DelCheckState → Memory.Prog DelCheckState
+    SubQueryEnv × PathScanState → Memory.Prog PathScanState
   | (env, st) => do
     let cNext ← stepGlobalCoordFwdGenProg ⟨env.descEnv, st.level, st.coord⟩
     let we ← buildNodeWaitEnvGenProg ((waitParamsOfSub env.ns, st.level + 1), cNext.node)
@@ -155,7 +171,7 @@ private def delCheckStepGenProg :
     pure ⟨st.level + 1, cNext,
       if wlen = 0 then (if st.level < st.best then st.level else st.best) else st.best⟩
 
-private structure DelCheckStepPre (w : ℕ) (p : SubQueryEnv × DelCheckState)
+private structure DelCheckStepPre (w : ℕ) (p : SubQueryEnv × PathScanState)
     (s : Memory.State) : Prop where
   step_pre : StepGlobalCoordFwdPre w ⟨p.1.descEnv, p.2.level, p.2.coord⟩ s
   wait_env_pre :
@@ -173,8 +189,8 @@ private structure DelCheckStepPre (w : ℕ) (p : SubQueryEnv × DelCheckState)
 
 private theorem realizes_delCheckStepGen :
     Realizes .exact delCheckStepGenProg
-      (WordEncoding.encode (α := SubQueryEnv × DelCheckState))
-      (WordEncoding.encode (α := DelCheckState))
+      (WordEncoding.encode (α := SubQueryEnv × PathScanState))
+      (WordEncoding.encode (α := PathScanState))
       DelCheckStepPre (fun _ _ => 0) := by
   realize [realizes_stepGlobalCoordFwdGen, realizes_buildNodeWaitEnvGen, realizes_readBitsAtGen]
   all_goals
@@ -192,18 +208,18 @@ private theorem realizes_delCheckStepGen :
     | omega
 
 private def delCheckLoopGenProg :
-    (SubQueryEnv × DelCheckState) × ℕ → Memory.Prog DelCheckState :=
+    (SubQueryEnv × PathScanState) × ℕ → Memory.Prog PathScanState :=
   fun ((env, st₀), fuel) => iterate delCheckStepGenProg env fuel st₀
 
 private theorem realizes_delCheckLoopGen :
     Realizes .exact delCheckLoopGenProg
-      (WordEncoding.encode (α := (SubQueryEnv × DelCheckState) × ℕ))
-      (WordEncoding.encode (α := DelCheckState))
+      (WordEncoding.encode (α := (SubQueryEnv × PathScanState) × ℕ))
+      (WordEncoding.encode (α := PathScanState))
       (fun w ((env, st₀), fuel) s =>
         iterationSafe delCheckStepGenProg DelCheckStepPre w env fuel st₀ s)
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := SubQueryEnv))
-    (WordEncoding.encode (α := DelCheckState)) realizes_delCheckStepGen
+    (WordEncoding.encode (α := PathScanState)) realizes_delCheckStepGen
     fun ⟨env, st⟩ s => by
       dsimp only [delCheckStepGenProg]
       prog_cost [memoryCost_readBitsAtGenProg]
@@ -267,6 +283,16 @@ sum, and iteration safety for the `depth - 1` waiting-list count checks. -/
 def CheckDeletePathGoodPre (w : ℕ) (a : DelCheckArgs) (s : Memory.State) : Prop :=
   CheckDeletePathGoodPreBody w a s
 
+/-- Extract `2 < 2 ^ w` and the level-1 root-count offset bounds from `RouteKeyToCoordOnePre`,
+positive pointer width, and `Fits w (off + 2 * u * ptrBits)`. -/
+theorem rootCount_route_arith {w tag idx off u ptrBits : ℕ} {rz : RouteZeroEnv}
+    {s : Memory.State} (hr : RouteKeyToCoordOnePre w (rz, (tag, idx)) s)
+    (hptr1 : 1 ≤ ptrBits) (hfit : Fits w (off + 2 * u * ptrBits)) :
+    2 < 2 ^ w ∧ 2 * u < 2 ^ w ∧ off + 2 * u * ptrBits < 2 ^ w :=
+  let ⟨_, ⟨_, _, hw1, _⟩, _⟩ := hr
+  ⟨Nat.lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right Nat.two_pos hw1),
+    ((Nat.le_mul_of_pos_right (2 * u) hptr1).trans (Nat.le_add_left _ off)).trans_lt hfit, hfit⟩
+
 /-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
 `checkDeletePathGoodGenProg`. -/
 theorem realizes_checkDeletePathGoodGen :
@@ -275,12 +301,7 @@ theorem realizes_checkDeletePathGoodGen :
   realize [realizes_routeKeyToCoordOneGen, realizes_readBitsAtGen, realizes_delCheckLoopGen]
   all_goals
     obtain ⟨hd1, hptr1, hfit_d1, hr, hfit_off, hrb, hfit_sum, hl⟩ := h
-    have ⟨_, ⟨_, _, hw1, _⟩, _⟩ := hr
-    have h2w : 2 < 2 ^ w :=
-      Nat.lt_of_lt_of_le (by decide : 2 < 2 ^ 2) (Nat.pow_le_pow_right Nat.two_pos hw1)
-    have h2u := Nat.le_mul_of_pos_right
-      (2 * ((Memory.spec 0).clientResult s
-        (routeKeyToCoordOneGenProg (d.env.qe.routeZeroEnv, (d.tag, d.idx)))).node) hptr1
+    obtain ⟨h2w, h2u, hoff⟩ := rootCount_route_arith hr hptr1 hfit_off
     dsimp only [Fits] at *
     try rw [clientState_readBitsAtGenProg]
     try rw [clientResult_readBitsAtGenProg]
@@ -342,7 +363,9 @@ private theorem canonical_cap_log_bounds {U V n R p_min q_min p_max q_max w : �
   have hcap := canonicalSchedule_cap h
   exact ⟨(Nat.log_lt_iff_lt_pow Nat.one_lt_two (by omega)).mpr (by omega), by omega⟩
 
-private theorem canonical_bit_read {U V n R p_min q_min p_max q_max w base off wd : ℕ}
+/-- Canonical `BitAccessPre` and cost-`2` `readBitsAtGenProg` bind rule for any `wd ≤ w` slice
+starting at `off < layoutTotalBits h` under `U ≤ 2 ^ w` (no upper bound on `V`). -/
+theorem canonical_bit_read {U V n R p_min q_min p_max q_max w base off wd : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) {s : Memory.State}
     (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
     (hwd : wd ≤ w) (hoff : off < layoutTotalBits h) :
@@ -358,7 +381,9 @@ private theorem canonical_bit_read {U V n R p_min q_min p_max q_max w base off w
   ⟨⟨layoutTotalBits h, rfl, hw, hwd, hoff, hst⟩,
     fun hk => readBitsAtGenProg_framedTriple_bind hw _ _ _ hoff hst hk⟩
 
-private theorem canonical_rootCount_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
+/-- Canonical root-pointer width, `Fits w (depth + 1)`, and level-1 root-count header offset bounds
+for `u₁ : Fin (P.numNodes 1)` under `U ≤ 2 ^ w` (no upper bound on `V`). -/
+theorem canonical_rootCount_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     (u₁ : Fin ((canonicalSchedule h).numNodes 1)) :
     let P := canonicalSchedule h
@@ -397,7 +422,8 @@ private theorem canonical_rootCount_bounds {U V n R p_min q_min p_max q_max w ba
 private def delStepCost (P : TreeSchedule) (k : ℕ) : ℕ :=
   242 + (routerRoundCostBound P (k + 1) P.cap + idCompressorCostBound P (k + 2) P.cap)
 
-private noncomputable def coordWordAt {P : TreeSchedule} (st : P.TreeState)
+/-- Encode `z`'s level-`ℓ` `levelCoordEquiv` coordinate under `st.seeds` as a `LevelCoordWord`. -/
+@[expose] noncomputable def coordWordAt {P : TreeSchedule} (st : P.TreeState)
     (z : Fin P.paddedUniv) (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) : LevelCoordWord :=
   let c := st.seeds.levelCoordEquiv ℓ h1 hℓ z
   ⟨c.node.val, c.id.val, c.quot.val⟩
@@ -410,7 +436,7 @@ private structure DelCheckInv {U V n R p_min q_min p_max q_max : ℕ}
     (st : (canonicalSchedule h).TreeState)
     (S' : Finset (Fin (canonicalSchedule h).paddedUniv))
     (z : Fin (canonicalSchedule h).paddedUniv) (s₀ : Memory.State)
-    (k : ℕ) (a : DelCheckState) (t : Memory.State) : Prop where
+    (k : ℕ) (a : PathScanState) (t : Memory.State) : Prop where
   le_depth : k + 1 ≤ (canonicalSchedule h).depth
   level_eq : a.level = k + 1
   post :
@@ -470,11 +496,11 @@ private theorem delCheckStep_spec
       bestBadBelow_step (pred := (· = 0)) (Nat.lt_succ_of_lt hk_lt) hbest hcnt
         (hasBadSeedOn_delete_mid_iff hwfp hz_mem (Nat.succ_pos k) hk_lt)⟩
 
-/-- Postcondition of `checkDeletePathGood_spec`: preserves the canonical state invariant via
-`CanonicalCoordPost` (frontier, word well-formedness, `TreeMemRep`, and `rootForestPot`), and
+/-- Shared postcondition for exact path-goodness checkers: preserves the canonical state invariant
+via `CanonicalCoordPost` (frontier, word well-formedness, `TreeMemRep`, and `rootForestPot`), and
 returns `depth + 1` iff `st.seeds.AllGoodSeeds S'`, or else the exact minimum failing level
-strictly below `depth`. -/
-structure CheckDeletePathGoodPost {U V n R p_min q_min p_max q_max : ℕ}
+`res ≤ depth`. -/
+structure PathCheckPost {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w base padCard : ℕ)
     (scheme : DynamicMatching.Scheme
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
@@ -488,11 +514,46 @@ structure CheckDeletePathGoodPost {U V n R p_min q_min p_max q_max : ℕ}
   le_sentinel : res ≤ (canonicalSchedule h).depth + 1
   /-- Returns `depth + 1` iff all node seeds remain good on `S'`. -/
   eq_sentinel_iff : res = (canonicalSchedule h).depth + 1 ↔ st.seeds.AllGoodSeeds S'
-  /-- Any return value below `depth + 1` is the exact minimum failing level below `depth`. -/
+  /-- Any return value below `depth + 1` is the exact minimum failing level on `S'`. -/
   lt_sentinel_spec : res < (canonicalSchedule h).depth + 1 →
-    res < (canonicalSchedule h).depth ∧
     hasBadSeedOn st.seeds S' res ∧
     ∀ j < res, ¬ hasBadSeedOn st.seeds S' j
+
+/-- Build `PathCheckPost` from a preserved `CanonicalCoordPost`, root-cardinality bounds on `S'`,
+and a certified minimum failing level `res ≤ depth + 1` (with `depth + 1` when no level fails). -/
+theorem PathCheckPost.of_min_bad {U V n R p_min q_min p_max q_max w base padCard res : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
+    {st : (canonicalSchedule h).TreeState}
+    {S' : Finset (Fin (canonicalSchedule h).paddedUniv)} {s s' : Memory.State}
+    (hpost : CanonicalCoordPost h w base padCard scheme st s () () s')
+    (hvb : (canonicalSchedule h).nLow 0 ≤ S'.card ∧ S'.card ≤ (canonicalSchedule h).nHigh 0)
+    (hle : res ≤ (canonicalSchedule h).depth + 1)
+    (hbad : res < (canonicalSchedule h).depth + 1 → hasBadSeedOn st.seeds S' res)
+    (hmin : ∀ j < res, ¬ hasBadSeedOn st.seeds S' j) :
+    PathCheckPost h w base padCard scheme st S' s res s' :=
+  ⟨hpost, hle, ⟨fun hr => ⟨hvb, fun ℓ hℓ u => Classical.byContradiction fun hb =>
+      hmin ℓ ((Nat.lt_succ_of_le hℓ).trans_eq hr.symm) ⟨hℓ, u, hb⟩⟩,
+    fun hall => Classical.byContradiction fun hne =>
+      match hbad (Nat.lt_of_le_of_ne hle hne) with
+      | ⟨hℓ, u, hb⟩ => hb (hall.2 res hℓ u)⟩,
+    fun hlt => ⟨hbad hlt, hmin⟩⟩
+
+/-- Postcondition of `checkDeletePathGood_spec`: extends `PathCheckPost` with the deletion-specific
+fact that any failing level lies strictly below `depth`. -/
+structure CheckDeletePathGoodPost {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base padCard : ℕ)
+    (scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth))
+    (st : (canonicalSchedule h).TreeState)
+    (S' : Finset (Fin (canonicalSchedule h).paddedUniv))
+    (s : Memory.State) (res : ℕ) (s' : Memory.State) : Prop
+    extends PathCheckPost h w base padCard scheme st S' s res s' where
+  /-- Any failing level under deletion lies strictly below the leaf level `depth`. -/
+  lt_depth : res < (canonicalSchedule h).depth + 1 → res < (canonicalSchedule h).depth
 
 /-- Canonical `CheckDeletePathGoodPre` and `Memory.FramedTriple` specification for
 `checkDeletePathGoodGenProg` ([LiLiangYuZhou2024, Sections 5.3 and 5.5]): for an active internal key
@@ -562,13 +623,14 @@ theorem checkDeletePathGood_spec
     refine hlft.call (c₂ := 0) (k := fun r => pure r.best) Set.Subset.rfl fun res _ hi _ => ?_
     obtain ⟨_, _, ⟨_, hfr', hwf', hrep', hpot'⟩, hle, hlt', heq⟩ := hi
     rw [Nat.sub_add_cancel h1d] at hlt' heq
-    exact FramedTriple.pure ⟨⟨rfl, hfr', hwf', hrep', hpot'⟩, hle, ⟨fun hr =>
-      ⟨⟨hlo0, Finset.card_erase_le.trans hS_hi⟩, fun ℓ hℓ u => Classical.byContradiction fun hb =>
-        (Nat.lt_or_eq_of_le hℓ).elim (fun hltℓ => heq hr ℓ hltℓ ⟨hℓ, u, hb⟩)
-          (fun hℓd => not_hasBadSeedOn_delete_depth hwfp.goodSeeds z
-            (hℓd.subst (motive := hasBadSeedOn st.seeds ((P.paddedDom d).erase z)) ⟨hℓ, u, hb⟩))⟩,
-      fun hall => Classical.byContradiction fun hne => match hlt' (Nat.lt_of_le_of_ne hle hne) with
-        | ⟨_, ⟨hℓ, u, hb⟩, _⟩ => hb (hall.2 res.best hℓ u)⟩, hlt'⟩
+    exact FramedTriple.pure ⟨PathCheckPost.of_min_bad ⟨rfl, hfr', hwf', hrep', hpot'⟩
+      ⟨hlo0, Finset.card_erase_le.trans hS_hi⟩ hle
+      (fun hb => match hlt' hb with | ⟨_, hbad, _⟩ => hbad)
+      (fun j hj => (Nat.lt_or_eq_of_le hle).elim
+        (fun hb => match hlt' hb with | ⟨_, _, hmin⟩ => hmin j hj)
+        (fun hr => (Nat.lt_or_eq_of_le (Nat.le_of_lt_succ (hj.trans_eq hr))).elim (heq hr j)
+          (fun hjd => hjd ▸ not_hasBadSeedOn_delete_depth hwfp.goodSeeds z))),
+      fun hb => (hlt' hb).1⟩
 
 /-! ## Section 3: Non-Vacuity Witness -/
 

@@ -59,6 +59,9 @@ and leaf level (`ℓ = depth`) to `Layout.stageLeafHdrGenProg` and `minimapQuery
 * `nodeQuerySub_spec`: canonical `NodeQuerySubPre` and `Memory.FramedTriple` (`cost ≤ 54`,
   `CanonicalCoordPost`) refinement of `nodeQuerySubGenProg` against `TreeState.nodeQuery` over
   `TreeMemRep`.
+* `readBitsAt_nodeQuerySub_of_ge_workPath`: `nodeQuerySubGenProg` preserves every bitstream slice
+  starting at or above `workPathOffOf (canonicalSchedule h)` under the canonical hypotheses of
+  `nodeQuerySub_spec`.
 
 ## References
 
@@ -226,8 +229,12 @@ private theorem nodeQuerySub_inner_spec
     NodeQuerySubPre w arg s ∧
     Memory.FramedTriple w s (nodeQuerySubGenProg arg) 54
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-      (CanonicalCoordPost h w base padCard scheme st s
-        (nodeQueryResultOf (st.nodeQuery scheme ℓ (Nat.one_le_of_lt h2) hlt.le u k))) := by
+      (fun r t =>
+        CanonicalCoordPost h w base padCard scheme st s
+          (nodeQueryResultOf (st.nodeQuery scheme ℓ (Nat.one_le_of_lt h2) hlt.le u k)) r t ∧
+        ∀ off width, workPathOffOf P ≤ off →
+          readBitsAt tl.mm.streamBase off width w t.mem =
+            readBitsAt tl.mm.streamBase off width w s.mem) := by
   intro P tl arg
   have hrdy := canonical_seedEvalReady h hU hV.le hfr hrep.clmulRep
   obtain ⟨hbi_pre, hbi_st, hbi_vh, hbi_mc, hbi_res, hmbd, hpbd⟩ :=
@@ -252,7 +259,7 @@ private theorem nodeQuerySub_inner_spec
     (Set.empty_subset _) fun out t ⟨ht, hout⟩ _ => ?_
   subst ht
   rw [TreeSchedule.TreeState.nodeQuery_inner scheme st (Nat.one_le_of_lt h2) h2 hlt hlt.le u k]
-  exact unpackQueryResult_framedTriple hout ⟨rfl, rfl, hwf, hrep, rfl⟩
+  exact unpackQueryResult_framedTriple hout ⟨⟨rfl, rfl, hwf, hrep, rfl⟩, fun _ _ _ => rfl⟩
 
 /-- Canonical split-leaf staging bundle for leaf `u`: establishes `StageLeafHdrPre`, the cost-`10`
 `Memory.FramedTriple` pinning the staged post-state `s₁`, `CanonicalCoordPost` preserving
@@ -342,9 +349,13 @@ private theorem nodeQuerySub_leaf_spec
     NodeQuerySubPre w arg s ∧
     Memory.FramedTriple w s (nodeQuerySubGenProg arg) 54
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-      (CanonicalCoordPost h w base padCard scheme st s
-        (nodeQueryResultOf (st.nodeQuery scheme P.depth
-          (Nat.one_le_of_lt P.two_le_depth) le_rfl u k))) := by
+      (fun r t =>
+        CanonicalCoordPost h w base padCard scheme st s
+          (nodeQueryResultOf (st.nodeQuery scheme P.depth
+            (Nat.one_le_of_lt P.two_le_depth) le_rfl u k)) r t ∧
+        ∀ off width, workPathOffOf P ≤ off →
+          readBitsAt tl.mm.streamBase off width w t.mem =
+            readBitsAt tl.mm.streamBase off width w s.mem) := by
   intro P tl arg
   have hrdy := canonical_seedEvalReady h hU hV.le hfr hrep.clmulRep
   obtain ⟨hsl_pre, hst_ft, hpost₁, hc⟩ := canonical_stageLeaf_ctx hU hV hfr hwf hrep u
@@ -357,10 +368,15 @@ private theorem nodeQuerySub_leaf_spec
   rw [ite_eq_right (show ¬ P.depth < (nodeSubEnvOf tl).ls.depth from lt_irrefl _)]
   refine (hst_ft.call (c₂ := 12) subset_rfl fun _ t ht _ => ht ▸
     ((minimapQuery_framedTriple hc rfl rfl k).frame_mono (Set.empty_subset _)).mono le_rfl
-      fun out t' ⟨ht', hout⟩ => ht' ▸
-        (TreeSchedule.TreeState.nodeQuery_depth scheme st (Nat.one_le_of_lt P.two_le_depth)
-          le_rfl u k).symm ▸ ⟨match_eq_nodeQueryResultOf hout, hpost₁.frontier_eq, hpost₁.wf,
-            hpost₁.rep, hpost₁.pot_eq⟩).mono
+      fun out t' ⟨ht', hout⟩ => by
+        subst ht'
+        refine ⟨(TreeSchedule.TreeState.nodeQuery_depth scheme st
+          (Nat.one_le_of_lt P.two_le_depth) le_rfl u k).symm ▸
+            ⟨match_eq_nodeQueryResultOf hout, hpost₁.frontier_eq, hpost₁.wf,
+              hpost₁.rep, hpost₁.pot_eq⟩, fun _ _ hlo => ?_⟩
+        rw [clientState_stageLeafHdrGenProg]
+        exact readBitsAt_writeBitsAt_of_disjoint (Nat.zero_lt_of_lt hrdy.h2bTri_lt)
+          (Or.inl hlo) s.mem _).mono
     (by decide) fun _ _ hp => hp
 
 /-- Canonical `NodeQuerySubPre` and `Memory.FramedTriple` specification for `nodeQuerySubGenProg`
@@ -391,9 +407,43 @@ theorem nodeQuerySub_spec
       (CanonicalCoordPost h w base padCard scheme st s
         (nodeQueryResultOf (st.nodeQuery scheme ℓ (Nat.one_le_of_lt h2) hℓ u k))) := by
   by_cases hlt : ℓ < (canonicalSchedule h).depth
-  · exact nodeQuerySub_inner_spec hU hV hfr hwf hrep h2 hlt u k
+  · obtain ⟨hp, hft⟩ := nodeQuerySub_inner_spec hU hV hfr hwf hrep h2 hlt u k
+    exact ⟨hp, hft.mono le_rfl fun _ _ hq => hq.1⟩
   · obtain rfl : ℓ = (canonicalSchedule h).depth := by omega
-    exact nodeQuerySub_leaf_spec hU hV hfr hwf hrep u k
+    obtain ⟨hp, hft⟩ := nodeQuerySub_leaf_spec hU hV hfr hwf hrep u k
+    exact ⟨hp, hft.mono le_rfl fun _ _ hq => hq.1⟩
+
+/-- Under the canonical hypotheses of `nodeQuerySub_spec`, `nodeQuerySubGenProg` preserves every
+bitstream slice starting at or above `workPathOffOf (canonicalSchedule h)`: inner levels are
+read-only, and the leaf level stages only `[workTmpHdrOffOf P, workPathOffOf P)`. -/
+theorem readBitsAt_nodeQuerySub_of_ge_workPath
+    {U V n R p_min q_min p_max q_max w base padCard ℓ : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme
+      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+      ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
+    {st : (canonicalSchedule h).TreeState} {s : Memory.State}
+    (hU : U ≤ 2 ^ w) (hV : V < 2 ^ w)
+    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hwf : Memory.WellFormed w s)
+    (hrep : TreeMemRep h w base scheme st padCard s.mem)
+    (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ (canonicalSchedule h).depth)
+    (u : Fin ((canonicalSchedule h).numNodes ℓ))
+    (k : Fin (2 ^ (canonicalSchedule h).idBits ℓ))
+    {off width : ℕ} (hlo : workPathOffOf (canonicalSchedule h) ≤ off) :
+    let tl := canonicalTreeLayout h w base
+    readBitsAt tl.mm.streamBase off width w
+      ((Memory.spec 0).clientState s
+        (nodeQuerySubGenProg ⟨nodeSubEnvOf tl, ℓ, u.val, k.val⟩)).mem =
+    readBitsAt tl.mm.streamBase off width w s.mem := by
+  by_cases hlt : ℓ < (canonicalSchedule h).depth
+  · obtain ⟨_, _, _, _, hwp⟩ :=
+      framedTriple_iff_realization.mp (nodeQuerySub_inner_spec hU hV hfr hwf hrep h2 hlt u k).2
+    exact hwp off width hlo
+  · obtain rfl : ℓ = (canonicalSchedule h).depth := by omega
+    obtain ⟨_, _, _, _, hwp⟩ :=
+      framedTriple_iff_realization.mp (nodeQuerySub_leaf_spec hU hV hfr hwf hrep u k).2
+    exact hwp off width hlo
 
 /-! ## Section 4: Closed Non-Vacuity Witnesses -/
 
