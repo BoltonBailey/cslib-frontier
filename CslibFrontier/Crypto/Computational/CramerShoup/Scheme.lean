@@ -528,34 +528,47 @@ theorem cramerShoupEncrypt_cramerShoupPublicKey (H : F.Desc × List Bool → Lis
   simp only [cramerShoupEncrypt, cramerShoupPublicKey, ← hw, projHash_smul_generator,
     projHash2_smul_generator]
 
-/-- Algebraic Multiplicative Cramer–Shoup decryption $D(sk, (v, w, e, z'), ad)$
-([BonehShoup2023], Exercise 12.27, printed p. 522): check
-$f'_{\sigma_1,\tau_1,\sigma_2,\tau_2}(v, w, \rho) = z'$ where $\rho = H'(v, w, e, ad)$, and if so
-output `some (e - f_{σ,τ}(v, w))`. -/
+/-- Algebraic Multiplicative Cramer-Shoup decryption $D(sk, (v, w, e, z'), ad)$
+(after [BonehShoup2023], Exercise 12.27, printed p. 522, with non-identity ciphertext rejection):
+reject identity components `v = 0` or `w = 0`, check
+$f'_{\sigma_1,\tau_1,\sigma_2,\tau_2}(v, w, \rho) = z'$ where $\rho = H'(v, w, e, ad)$, and if
+all pass output `some (e - f_{σ,τ}(v, w))`. Rejecting `v = 0` or `w = 0` is a library-hardening
+deviation from Exercise 12.27, whose textbook decryption outputs $e / (v^\sigma w^\tau)$ whenever
+the tag equation holds without rejecting identity components (and therefore accepts honest
+$\beta = 0$ ciphertexts). -/
 def cramerShoupDecrypt
     (H : F.Desc × List Bool → List Bool) (d : F.Desc)
     (sk : CramerShoupSK (ZMod (F.order d)))
     (ct : CramerShoupCiphertext (F.Carrier d)) (ad : List Bool) :
     Option (F.Carrier d) :=
   let ρ := F.cramerShoupHashMod H d (F.encodeCramerShoupTuple d ct.v ct.w ct.e ad)
-  if projHash2 F d sk.s₁ sk.t₁ sk.s₂ sk.t₂ ρ ct.v ct.w = ct.z' then
+  if ct.v ≠ 0 ∧ ct.w ≠ 0 ∧ projHash2 F d sk.s₁ sk.t₁ sk.s₂ sk.t₂ ρ ct.v ct.w = ct.z' then
     some (ct.e - projHash F d sk.s sk.t ct.v ct.w)
   else
     none
 
-/-- **Algebraic Cramer–Shoup decryption correctness** ([BonehShoup2023], Section 12.5.3 &
-Exercise 12.27, printed pp. 489, 521–522): decrypting an honest encryption under
-`cramerShoupPublicKey d α σ τ σ₁ τ₁ σ₂ τ₂` with `⟨σ, τ, σ₁, τ₁, σ₂, τ₂⟩` and the same associated
-data `ad` recovers `some m`. -/
+/-- **Algebraic Cramer-Shoup decryption correctness** ([BonehShoup2023], Section 12.5.3 &
+Exercise 12.27, printed pp. 489, 521-522): decrypting an honest encryption under a nonzero base
+exponent `α ≠ 0` and nonzero encryption exponent `β ≠ 0` with `⟨σ, τ, σ₁, τ₁, σ₂, τ₂⟩` and the
+same associated data `ad` recovers `some m`. -/
 @[simp]
 theorem cramerShoupDecrypt_cramerShoupEncrypt
     (H : F.Desc × List Bool → List Bool) (d : F.Desc)
-    (α σ τ σ₁ τ₁ σ₂ τ₂ β : ZMod (F.order d)) (m : F.Carrier d) (ad : List Bool) :
+    (α σ τ σ₁ τ₁ σ₂ τ₂ β : ZMod (F.order d)) (hα : α ≠ 0) (hβ : β ≠ 0)
+    (m : F.Carrier d) (ad : List Bool) :
     F.cramerShoupDecrypt H d ⟨σ, τ, σ₁, τ₁, σ₂, τ₂⟩
       (F.cramerShoupEncrypt H d (F.cramerShoupPublicKey d α σ τ σ₁ τ₁ σ₂ τ₂) m ad β) ad =
       some m := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  have hβg : β • F.generator d ≠ 0 := by
+    intro h
+    exact hβ ((F.smul_generator_bijective d).1 (by simpa only [zero_smul] using h))
+  have hαβg : (α * β) • F.generator d ≠ 0 := by
+    intro h
+    exact mul_ne_zero hα hβ ((F.smul_generator_bijective d).1 (by simpa only [zero_smul] using h))
   rw [F.cramerShoupEncrypt_cramerShoupPublicKey]
-  simp only [cramerShoupDecrypt, ↓reduceIte, add_sub_cancel_left]
+  simp only [cramerShoupDecrypt, hβg, hαβg, ne_eq, not_false_eq_true, and_self, ↓reduceIte,
+    add_sub_cancel_left]
 
 /-! ### Word-level polynomial-time Cramer–Shoup operations -/
 
@@ -669,28 +682,35 @@ theorem encodeCramerShoupChallenge_encode (H : F.Desc × List Bool → List Bool
     encodeProjHash2_encode, encodeCramerShoupTuple, cramerShoupHashMod,
     encodeCramerShoupCiphertext, CramerShoupCiphertext.map]
 
-/-- Word-level Cramer–Shoup decryption ([BonehShoup2023], Section 12.5.3, Remark 12.3, and
-Exercise 12.27, printed pp. 489, 493, 522): given `(d, sk, ct, ad)`, unpack
-`parts := decodeCramerShoupCiphertextWords ct`, check canonical framing
+/-- Word-level Cramer-Shoup decryption (after [BonehShoup2023], Section 12.5.3, Remark 12.3, and
+Exercise 12.27, printed pp. 489, 493, 522, with non-identity ciphertext rejection): given
+`(d, sk, ct, ad)`, unpack `parts := decodeCramerShoupCiphertextWords ct`, check canonical framing
 `encCramerShoupCiphertextWords parts == ct`, check group membership
-`isElem (d, parts.v) && isElem (d, parts.w) && isElem (d, parts.e)`, and check
+`isElem (d, parts.v) && isElem (d, parts.w) && isElem (d, parts.e)`, reject identity ciphertext
+components `(parts.v != F.encode d 0) && (parts.w != F.encode d 0)`, and check
 `encodeProjHash2 d s₁ t₁ s₂ t₂ r parts.v parts.w == parts.z'` where
 `r = ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad)))`; if all pass, return
-`some (encode (e - f_{s,t}(v, w)))`, else `none`. -/
+`some (encode (e - f_{s,t}(v, w)))`, else `none`. As in `cramerShoupDecrypt`, rejecting
+`parts.v == F.encode d 0` or `parts.w == F.encode d 0` is a library-hardening deviation beyond
+Exercise 12.27 (and Remark 12.3, which specifies group-membership verification on `v` and `w`),
+whose textbook decryption outputs $e / (v^\sigma w^\tau)$ without rejecting identity
+components. -/
 def decodeCramerShoup (H : F.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool) (d : F.Desc)
     (sk : CramerShoupSK ℕ) (ct ad : List Bool) : Option (List Bool) :=
   let parts := decodeCramerShoupCiphertextWords ct
+  let zero := F.encode d 0
   let r := ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad)))
   if (encCramerShoupCiphertextWords parts == ct) &&
       isElem (d, parts.v) && isElem (d, parts.w) && isElem (d, parts.e) &&
+      (parts.v != zero) && (parts.w != zero) &&
       (F.encodeProjHash2 d sk.s₁ sk.t₁ sk.s₂ sk.t₂ r parts.v parts.w == parts.z') then
     some (F.add (d, parts.e,
       F.encodeGroupNeg d (F.encodeProjHash d sk.s sk.t parts.v parts.w)))
   else
     none
 
-/-- **Word-level Cramer–Shoup decryption matches algebraic `cramerShoupDecrypt` on encoded
+/-- **Word-level Cramer-Shoup decryption matches algebraic `cramerShoupDecrypt` on encoded
 ciphertexts**. -/
 theorem decodeCramerShoup_encode
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
@@ -704,7 +724,8 @@ theorem decodeCramerShoup_encode
     CramerShoupSK.map, decodeCramerShoupCiphertextWords_encCramerShoupCiphertextWords,
     beq_self_eq_true, hE, Bool.true_and, encodeProjHash2_encode, encodeProjHash_encode,
     encodeGroupNeg_encode, F.add_encode, cramerShoupDecrypt, encodeCramerShoupTuple,
-    cramerShoupHashMod, sub_eq_add_neg, beq_iff_eq, (F.encode_injective d).eq_iff]
+    cramerShoupHashMod, sub_eq_add_neg, Bool.and_eq_true, bne_iff_ne, beq_iff_eq,
+    (F.encode_injective d).eq_iff, (F.encode_injective d).ne_iff, and_assoc]
   split_ifs <;> rfl
 
 /-- Decryption rejects every ciphertext whose hashed tuple `extractCramerShoupTuple ct ad` is not a
@@ -718,15 +739,23 @@ theorem decodeCramerShoup_eq_none_of_isCramerShoupHashInput_eq_false (hasAD : Bo
     beq_self_eq_true, Bool.true_and,
     show (hasAD || ad == []) = true by rcases had with rfl | rfl <;> simp, Bool.and_true] at h
   simp only [decodeCramerShoup]
-  split_ifs <;> simp_all
+  split_ifs with hc
+  · simp only [Bool.and_eq_true] at hc
+    have htri : (isElem (d, (decodeCramerShoupCiphertextWords ct).v) &&
+        isElem (d, (decodeCramerShoupCiphertextWords ct).w) &&
+        isElem (d, (decodeCramerShoupCiphertextWords ct).e)) = true := by
+      simp only [Bool.and_eq_true]
+      exact ⟨⟨hc.1.1.1.1.1.2, hc.1.1.1.1.2⟩, hc.1.1.1.2⟩
+    exact Bool.noConfusion (htri.symm.trans h)
+  · rfl
 
-/-- **Word-level Cramer–Shoup decryption of an honest encryption recovers
-`some (F.encode d m)`**. -/
+/-- **Word-level Cramer-Shoup decryption of an honest encryption recovers
+`some (F.encode d m)`** whenever both base exponent `α` and randomness `β` are nonzero. -/
 @[simp]
 theorem decodeCramerShoup_cramerShoupEncrypt
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : F.Desc) (α β : ZMod (F.order d))
+    (d : F.Desc) (α β : ZMod (F.order d)) (hα : α ≠ 0) (hβ : β ≠ 0)
     (sk : CramerShoupSK ℕ) (m : F.Carrier d) (ad : List Bool) :
     F.decodeCramerShoup H isElem d sk
       (F.encodeCramerShoupCiphertext d
@@ -737,7 +766,8 @@ theorem decodeCramerShoup_cramerShoupEncrypt
             (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d)))
           m ad β)) ad = some (F.encode d m) := by
   rw [F.decodeCramerShoup_encode H isElem hmem]
-  simp [CramerShoupSK.map]
+  simp only [CramerShoupSK.map,
+    F.cramerShoupDecrypt_cramerShoupEncrypt H d α _ _ _ _ _ _ β hα hβ m ad, Option.map_some]
 
 /-! ### Polynomial-time certificates for word-level operations -/
 
@@ -903,18 +933,20 @@ def cramerShoupDHPhase2Reply
     encSilentOption encBits (F.decodeCramerShoupDH H isElem d α δ δ₁ δ₂ q.1 q.2)
 
 /-- Bad-event predicate for `cramerShoupGame3` $\to$ `cramerShoupGame4` (Games 4 $\to$ 5 of
-[BonehShoup2023], Section 12.5.3, equations (12.26)–(12.27), printed pp. 492–493):
+[BonehShoup2023], Section 12.5.3, equations (12.26)-(12.27), printed pp. 492-493):
 `ct_q = encCramerShoupCiphertextWords ⟨v', w', e', z'⟩` is a syntactically well-formed non-DH
-ciphertext (`w' != F.smul (d, α.val, v')`) whose tag `z'` matches `encodeProjHash2` on
-`(v', w', e', ad_q)`. -/
+ciphertext with non-identity `v', w'` (`w' != F.smul (d, α.val, v')`) whose tag `z'` matches
+`encodeProjHash2` on `(v', w', e', ad_q)`. -/
 def isCramerShoupBadDH
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
     (d : F.Desc) (α : ZMod (F.order d))
     (sk : CramerShoupSK ℕ) (ct_q ad_q : List Bool) : Bool :=
   let parts := decodeCramerShoupCiphertextWords ct_q
+  let zero := F.encode d 0
   let r := ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad_q)))
   (encCramerShoupCiphertextWords parts == ct_q) &&
     isElem (d, parts.v) && isElem (d, parts.w) && isElem (d, parts.e) &&
+    (parts.v != zero) && (parts.w != zero) &&
     (parts.w != F.smul (d, α.val, parts.v)) &&
     (F.encodeProjHash2 d sk.s₁ sk.t₁ sk.s₂ sk.t₂ r parts.v parts.w == parts.z')
 
@@ -966,7 +998,7 @@ private theorem decodeCramerShoup_fiber_eq_decodeCramerShoupDH_of_not_bad
       simp [projHash, smul_smul, mul_comm]
     · simp [parts, hv]
   · simp only [isCramerShoupBadDH, parts, bne, hdh, Bool.not_false, Bool.and_true] at hbad
-    simp only [parts, hdh, Bool.false_eq_true, ↓reduceIte, decodeCramerShoup, hbad]
+    simp only [parts, hdh, Bool.false_eq_true, ↓reduceIte, decodeCramerShoup, bne, hbad]
 
 private theorem tsum_and_isCramerShoupBadDH_le
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
@@ -988,11 +1020,13 @@ private theorem tsum_and_isCramerShoupBadDH_le
   let parts := decodeCramerShoupCiphertextWords ct_q
   rcases Bool.eq_false_or_eq_true
       ((encCramerShoupCiphertextWords parts == ct_q) && isElem (d, parts.v) &&
-        isElem (d, parts.w) && isElem (d, parts.e) && (parts.w != F.smul (d, α.val, parts.v))) with
+        isElem (d, parts.w) && isElem (d, parts.e) &&
+        (parts.v != F.encode d 0) && (parts.w != F.encode d 0) &&
+        (parts.w != F.smul (d, α.val, parts.v))) with
       hpre | hpre
   · have hpre' := hpre
     simp only [Bool.and_eq_true, hmem, Set.mem_range, bne_iff_ne] at hpre'
-    obtain ⟨⟨⟨⟨-, vElem, hvElem⟩, wElem, hwElem⟩, -⟩, hne⟩ := hpre'
+    obtain ⟨⟨⟨⟨⟨⟨-, vElem, hvElem⟩, wElem, hwElem⟩, -⟩, -⟩, -⟩, hne⟩ := hpre'
     obtain ⟨β', rfl⟩ := F.smul_generator_surjective d vElem
     obtain ⟨γ', rfl⟩ := F.smul_generator_surjective d wElem
     obtain ⟨e_equiv, he_equiv⟩ := hequiv β' γ' fun h => hne (by
@@ -1043,7 +1077,7 @@ private theorem tsum_isCramerShoupBadDH_phase2_le
       decodeCramerShoupCiphertextWords_encBits4, skNatOfZMod, Bool.and_eq_true, Bool.not_eq_true',
       Bool.or_eq_false_iff, Bool.and_eq_false_iff, beq_eq_false_iff_ne, bne_eq_false_iff_eq,
       beq_iff_eq] at h
-    obtain ⟨⟨hne_pair, hcoll⟩, ⟨⟨⟨⟨⟨hframe, -⟩, -⟩, -⟩, -⟩, htag⟩⟩ := h
+    obtain ⟨⟨hne_pair, hcoll⟩, ⟨⟨⟨⟨⟨⟨⟨hframe, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, htag⟩⟩ := h
     obtain ⟨hv_eq, hw_eq, he_eq, had_eq⟩ : parts.v = v ∧ parts.w = w ∧ parts.e = e ∧ ad_q = ad := by
       simpa only [Prod.mk.injEq] using encBits4.injective
         (hcoll.elim id fun hmod => absurd ((ZMod.natCast_eq_natCast_iff' _ _ _).mp hρ) hmod)

@@ -8218,8 +8218,9 @@ register_result "cramer-shoup-ddh-cca" where
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup
   ]
-  scope := "The scheme E_MCS of the exercise (v = β·g, w = β·u, e = β·h + m, \
-    ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a decodable prime-order \
+  scope := "A hardened variant of the scheme E_MCS of the exercise (v = β·g, w = β·u, \
+    e = β·h + m, ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a \
+    decodable prime-order \
     group family (efficiently recognizable groups, Definition 10.9(1), p. 413), at a \
     deterministic polynomial-time group schedule d in place of a sampled system parameter. \
     Assumptions: DDH (Definition 10.8, p. 411) for the point-mass setup at d, and collision \
@@ -8230,15 +8231,27 @@ register_result "cramer-shoup-ddh-cca" where
     isCramerShoupHashInput_iff). With associated data, D = {0,1}* (encAD = encBits), because \
     decryption hashes whatever associated-data word a query carries; without it, D = {[]}. A \
     general encoded associated-data space, with collision resistance only on G³ × D, needs \
-    decryption to reject associated data outside D and is open (#5293). One deviation concerns \
-    the hash: key generation draws the hash key and publishes it in the public key, where the \
-    exercise's H' is fixed with the group. The premises 0 < m n ≤ q(d n) with 1/m n negligible \
-    add no assumption: DDH implies that 1/q(d n) is negligible (DDH.cdh and \
-    CDH.negligible_inv_order), so m n = q(d n) meets them. The scheme's own fair-coin programs \
-    (cramerShoupKeyGenProb and the encryption programs) draw the seven key exponents and the \
-    encryption exponent with sampleExp, each within statistical distance 1/2^n of uniform on \
-    Z_q; decryption is deterministic polynomial time and checks the framing and the group \
-    membership of v, w and e. A challenge pair is admissible when both words encode group \
+    decryption to reject associated data outside D and is open (#5293). First deviation \
+    (keyed hash): key generation draws the hash key and publishes it in the public key, where \
+    the exercise's H' is fixed with the group. Second deviation (library-hardening nonzero \
+    sampling and non-identity checks): in Exercise 12.27 and Section 12.5.3, key generation \
+    and encryption draw all exponents uniformly from Z_q, encryption performs no public-key \
+    check, and decryption outputs e / (v^σ w^τ) whenever the tag equation holds without \
+    rejecting identity components v = 0 or w = 0 (so the exercise's decryption accepts honest \
+    β = 0 ciphertexts); here the scheme's fair-coin programs (cramerShoupKeyGenProb and the \
+    encryption programs) sample the base exponent a and encryption exponent b with \
+    sampleNonzeroExp (nonzero modulo q, each within statistical distance 1/q + 1/2^n of \
+    uniform on Z_q) and sample the three secret-key pairs with sampleCramerShoupNonzeroSK \
+    (each pair within 1/q + 2/2^n of uniform on Z_q^2, ensuring non-identity public-key \
+    elements u, h, h₁, h₂ for every prime order q ≥ 2), encryption validates canonical \
+    public-key framing and non-identity components via isWellFormedCramerShoupPublicKey \
+    (returning [] on malformed or degenerate public keys), and deterministic polynomial-time \
+    decryption checks canonical secret-key framing, canonical ranges and non-degeneracy \
+    (isValidCramerShoupSK), ciphertext framing, group membership of v, w and e, and \
+    non-identity v and w. The premises 0 < m n ≤ q(d n) with 1/m n negligible add no \
+    assumption: DDH implies that 1/q(d n) is negligible (DDH.cdh and \
+    CDH.negligible_inv_order), so m n = q(d n) meets them. A challenge \
+    pair is admissible when both words encode group \
     elements (cramerShoupValid); an inadmissible pair makes both experiments output false. \
     Notions, all against uniform strict oracle-PPT adversaries reading 1^n: \
     indcca2ADOn_cramerShoup_bitStringAD is 1CCA security with associated data in {0,1}* \

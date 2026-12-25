@@ -53,7 +53,10 @@ notion with respect to `cramerShoupValid isElem d`. Key generation draws a unifo
 `keyLen n`-bit hash key and publishes it in the public key, and the hash assumption is collision
 resistance of `(p, x) ↦ (ofBits (H (p, x)) : ZMod (F.order p.1))` under the keyed setup drawing a
 uniform `keyLen n`-bit key paired with `d n` on the words that `isCramerShoupHashInput false`
-accepts. -/
+accepts. As in `DDH.indcca2On_cramerShoup`, the scheme is the library's hardened variant (nonzero
+`a`, projected public keys, and `b`, `[]` on malformed or degenerate public keys, and non-identity
+`v`, `w` and `skBits` checks in decryption); see "Hardened non-degenerate sampling and
+non-identity validation" in `CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2InterleavedOn_cramerShoup
     {F : PrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}

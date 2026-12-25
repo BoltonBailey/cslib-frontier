@@ -7,13 +7,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Certified PPT Reductions and Probabilistic Operations for Cramer–Shoup
@@ -25,10 +27,11 @@ $\mathcal{D}$ as in Section 12.7, Definition 12.7, printed pp. 501–502) over a
 `PrimeOrderGroupFamily`, following the Games 0–4 reduction structure of [Boneh and Shoup,
 Section 12.5.3, Theorem 12.9, printed pp. 488–493][BonehShoup2023]:
 
-1. **Approximate exponent sampling via `sampleModNat`**: `sampleExp`,
-   `sampleCramerShoupPair`, `sampleCramerShoupTripleExponents`, and `sampleCramerShoupSK`, together
-   with their `IsPPTOn` certificates and `Game.advantage` bounds (`1 / 2 ^ n` per exponent draw)
-   relative to exact uniform sampling on `ZMod (F.order d)`.
+1. **Approximate exponent sampling via `sampleModNat` and `sampleNonzeroExp`**: `sampleExp`,
+   `sampleCramerShoupPair`, `sampleCramerShoupTripleExponents`, `sampleCramerShoupSK`,
+   `sampleCramerShoupNonzeroProjPair`, and `sampleCramerShoupNonzeroSK`, together with their
+   `IsPPTOn` certificates and `Game.advantage` bounds relative to exact uniform sampling on
+   `ZMod (F.order d)`.
 2. **Phase 1/2 and collision-tracking decryption oracle handlers**: `cramerShoupPhase1Oracle`,
    `cramerShoupPhase2Reply`, `cramerShoupPhase2Oracle`, and `cramerShoupCollisionPhase2Oracle`.
 3. **Certified strict-PPT DDH distinguishers (`Game 1 → Game 2`, eq. (12.22), printed p. 492)**:
@@ -42,13 +45,22 @@ Section 12.5.3, Theorem 12.9, printed pp. 488–493][BonehShoup2023]:
    `isPPTOn_cramerShoupMsgToCollisionFinder`, `isPPTOn_cramerShoupADToCollisionFinder`, and
    `isPPTOn_cramerShoupToCollisionFinder`.
 5. **Certified strict-PPT `Encryption.cca2ADGameOn` and `Encryption.cca2GameOn` operations with a
-   keyed hash**: `cramerShoupValid`, `cramerShoupKeyGenProb`, `cramerShoupADEncryptProb`,
-   `cramerShoupEncryptProb`, `cramerShoupADDecryptOpt`, and `cramerShoupDecryptOpt`, together with
-   their `ComputableInPolyTime` and `IsPPTOn` certificates. Key generation draws a uniform
-   `keyLen n`-bit hash key `hk` and publishes it in the public key ([CramerShoup2003], Section 6.1,
-   Figure 1); the algorithms run the word-level scheme over the parameters `(d n, hk)` of
-   `F.withKey`, and the hash `H` reads both the group and the key. `isElemWithKey` and
-   `cramerShoupPkHashKey` read the group and the key back.
+   keyed hash**: `cramerShoupValid`, `isValidCramerShoupSK`, `isWellFormedCramerShoupPublicKey`,
+   `cramerShoupKeyGenProb`, `cramerShoupADEncryptProb`, `cramerShoupEncryptProb`,
+   `cramerShoupADDecryptOpt`, and `cramerShoupDecryptOpt`, together with their
+   `ComputableInPolyTime` and `IsPPTOn` certificates. Following [CramerShoup2003], Section 6.1,
+   Figure 1, key generation draws a uniform `keyLen n`-bit hash key `hk`, publishes it in the
+   public key, and samples a nonzero base exponent `a` (approximating Figure 1's
+   $w \in \mathbb{Z}_q^*$ via `sampleNonzeroExp`, whereas [BonehShoup2023], Section 12.5.3, draws
+   uniformly from $\mathbb{Z}_q$). As library-hardening additions beyond Figure 1 (whose six secret
+   exponents and encryption exponent are uniform on $\mathbb{Z}_q$ and whose encryption performs no
+   public-key check), key generation conditions the three secret-key pairs so all four public-key
+   elements `(u, h, h₁, h₂)` are non-identity for every prime order `q ≥ 2`, encryption validates
+   public-key framing and non-identity components (returning `[]` on failure) and samples a nonzero
+   exponent `b`, and decryption validates canonical `skBits` framing, canonical ranges, and
+   non-degeneracy before delegating to `decodeCramerShoup`. The algorithms run the word-level
+   scheme over the parameters `(d n, hk)` of `F.withKey`, and the hash `H` reads both the group and
+   the key. `isElemWithKey` and `cramerShoupPkHashKey` read the group and the key back.
 -/
 
 @[expose] public section
@@ -145,6 +157,70 @@ theorem advantage_bind_sampleCramerShoupTripleExponents_le (n : ℕ) (d : F.Desc
       peel_binds α
       exact F.advantage_bind_sampleCramerShoupPair_le n d (k α)]
 
+private theorem advantage_bind_three_pairs_le (d : F.Desc)
+    (pair : ProbComp (ℕ × ℕ)) (ε : ℝ≥0)
+    (hpair : ∀ k : ZMod (F.order d) → ZMod (F.order d) → Game,
+      Game.advantage
+        ((ProbComp.eval pair).bind fun p =>
+          k (p.1 : ZMod (F.order d)) (p.2 : ZMod (F.order d)))
+        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ => k σ τ) ≤ ε)
+    (k : CramerShoupSK ℕ → Game)
+    (kZMod : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) →
+      ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game)
+    (hcast : ∀ s t s₁ t₁ s₂ t₂ : ℕ,
+      k ⟨s, t, s₁, t₁, s₂, t₂⟩ =
+        kZMod (s : ZMod (F.order d)) (t : ZMod (F.order d))
+          (s₁ : ZMod (F.order d)) (t₁ : ZMod (F.order d))
+          (s₂ : ZMod (F.order d)) (t₂ : ZMod (F.order d))) :
+    Game.advantage
+      ((ProbComp.eval (do
+          let p ← pair
+          let p₁ ← pair
+          let p₂ ← pair
+          return ⟨p.1, p.2, p₁.1, p₁.2, p₂.1, p₂.2⟩)).bind k)
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ₁ =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₁ =>
+              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ₂ =>
+                (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₂ =>
+                  kZMod σ τ σ₁ τ₁ σ₂ τ₂) ≤
+      ε + ε + ε := by
+  have hbind :
+      (ProbComp.eval (do
+          let p ← pair
+          let p₁ ← pair
+          let p₂ ← pair
+          return ⟨p.1, p.2, p₁.1, p₁.2, p₂.1, p₂.2⟩)).bind k =
+      (ProbComp.eval pair).bind fun p =>
+        (ProbComp.eval pair).bind fun p₁ =>
+          (ProbComp.eval pair).bind fun p₂ =>
+            kZMod (p.1 : ZMod (F.order d)) (p.2 : ZMod (F.order d))
+              (p₁.1 : ZMod (F.order d)) (p₁.2 : ZMod (F.order d))
+              (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d)) := by
+    simp only [pmf_norm]
+    peel_binds p p₁ p₂
+    exact hcast p.1 p.2 p₁.1 p₁.2 p₂.1 p₂.2
+  rw [hbind]
+  let u := PMF.uniformOfFintype (ZMod (F.order d))
+  let mid1Cont (σ τ : ZMod (F.order d)) : Game :=
+    (ProbComp.eval pair).bind fun p₁ => (ProbComp.eval pair).bind fun p₂ =>
+      kZMod σ τ (p₁.1 : ZMod (F.order d)) (p₁.2 : ZMod (F.order d))
+        (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
+  let mid2Cont (σ τ σ₁ τ₁ : ZMod (F.order d)) : Game :=
+    (ProbComp.eval pair).bind fun p₂ =>
+      kZMod σ τ σ₁ τ₁ (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
+  game_trans [_,
+      u.bind fun σ => u.bind fun τ => u.bind fun σ₁ => u.bind fun τ₁ => mid2Cont σ τ σ₁ τ₁]
+    using [hpair mid1Cont, by
+      dsimp only [u, mid1Cont, mid2Cont]
+      peel_binds σ τ
+      exact hpair (mid2Cont σ τ), by
+      dsimp only [u, mid2Cont]
+      peel_binds σ τ σ₁ τ₁
+      exact hpair (kZMod σ τ σ₁ τ₁)]
+
 /-- Replacing `sampleCramerShoupSK n d` by six independent uniform draws on `ZMod (F.order d)`
 changes `Game.advantage` by at most `6 / 2 ^ n`. -/
 theorem advantage_bind_sampleCramerShoupSK_le (n : ℕ) (d : F.Desc)
@@ -165,37 +241,99 @@ theorem advantage_bind_sampleCramerShoupSK_le (n : ℕ) (d : F.Desc)
               (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ₂ =>
                 (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₂ =>
                   kZMod σ τ σ₁ τ₁ σ₂ τ₂) ≤
-      6 / 2 ^ n := by
-  have hbind :
-      (ProbComp.eval (F.sampleCramerShoupSK n d)).bind k =
-      (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p =>
-        (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₁ =>
-          (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₂ =>
-            kZMod (p.1 : ZMod (F.order d)) (p.2 : ZMod (F.order d))
-              (p₁.1 : ZMod (F.order d)) (p₁.2 : ZMod (F.order d))
-              (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d)) := by
-    simp only [sampleCramerShoupSK, pmf_norm]
-    peel_binds p p₁ p₂
-    exact hcast p.1 p.2 p₁.1 p₁.2 p₂.1 p₂.2
-  rw [hbind]
-  let u := PMF.uniformOfFintype (ZMod (F.order d))
-  let mid1Cont (σ τ : ZMod (F.order d)) : Game :=
-    (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₁ =>
-      (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₂ =>
-        kZMod σ τ (p₁.1 : ZMod (F.order d)) (p₁.2 : ZMod (F.order d))
-          (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
-  let mid2Cont (σ τ σ₁ τ₁ : ZMod (F.order d)) : Game :=
-    (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₂ =>
-      kZMod σ τ σ₁ τ₁ (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
-  game_trans [_,
-      u.bind fun σ => u.bind fun τ => u.bind fun σ₁ => u.bind fun τ₁ => mid2Cont σ τ σ₁ τ₁]
-    using [F.advantage_bind_sampleCramerShoupPair_le n d mid1Cont, by
-      dsimp only [u, mid1Cont, mid2Cont]
-      peel_binds σ τ
-      exact F.advantage_bind_sampleCramerShoupPair_le n d (mid2Cont σ τ), by
-      dsimp only [u, mid2Cont]
-      peel_binds σ τ σ₁ τ₁
-      exact F.advantage_bind_sampleCramerShoupPair_le n d (kZMod σ τ σ₁ τ₁)]
+      6 / 2 ^ n :=
+  (F.advantage_bind_three_pairs_le d (F.sampleCramerShoupPair n d) (2 / 2 ^ n)
+    (F.advantage_bind_sampleCramerShoupPair_le n d) k kZMod hcast).trans_eq (by ring)
+
+/-- Sample a canonical exponent pair `(s, t) ∈ {0, ..., F.order d - 1}²` with
+`(s + a * t) % F.order d ∈ {1, ..., F.order d - 1}` so that the projected public-key element
+`s • g + t • (a • g)` is strictly non-identity for every prime order `q ≥ 2`, while remaining
+within statistical distance `q⁻¹ + 2 / 2 ^ n` of uniform on `ZMod q × ZMod q`. -/
+noncomputable def sampleCramerShoupNonzeroProjPair (n : ℕ) (d : F.Desc) (a : ℕ) :
+    ProbComp (ℕ × ℕ) := do
+  let δ ← F.sampleNonzeroExp n d
+  let t ← F.sampleExp n d
+  let q := F.order d
+  return ((δ + (q - a * t % q)) % q, t)
+
+/-- Sample a 6-exponent secret key `⟨s, t, s₁, t₁, s₂, t₂⟩` of canonical residues modulo
+`F.order d` such that all three projected public-key elements `(h, h₁, h₂)` under `u = a • g` are
+strictly non-identity for every prime order `q ≥ 2`. -/
+noncomputable def sampleCramerShoupNonzeroSK (n : ℕ) (d : F.Desc) (a : ℕ) :
+    ProbComp (CramerShoupSK ℕ) := do
+  let p ← F.sampleCramerShoupNonzeroProjPair n d a
+  let p₁ ← F.sampleCramerShoupNonzeroProjPair n d a
+  let p₂ ← F.sampleCramerShoupNonzeroProjPair n d a
+  return ⟨p.1, p.2, p₁.1, p₁.2, p₂.1, p₂.2⟩
+
+private theorem natCast_nonzeroProjFirst (d : F.Desc) (a δ t : ℕ) :
+    (((δ + (F.order d - a * t % F.order d)) % F.order d : ℕ) : ZMod (F.order d)) =
+      (δ : ZMod (F.order d)) - (a : ZMod (F.order d)) * (t : ZMod (F.order d)) := by
+  have hle : a * t % F.order d ≤ F.order d := (Nat.mod_lt _ (F.prime_order d).pos).le
+  rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hle, ZMod.natCast_self, zero_sub,
+    ZMod.natCast_mod, Nat.cast_mul, sub_eq_add_neg]
+
+private theorem mem_support_sampleCramerShoupNonzeroProjPair {n a : ℕ} {d : F.Desc} {p : ℕ × ℕ}
+    (hp : p ∈ (ProbComp.eval (F.sampleCramerShoupNonzeroProjPair n d a)).support) :
+    p.1 < F.order d ∧ p.2 < F.order d ∧
+      (p.1 : ZMod (F.order d)) + (a : ZMod (F.order d)) * (p.2 : ZMod (F.order d)) ≠ 0 ∧
+      (p.1 ≠ 0 ∨ p.2 ≠ 0) := by
+  supp_cases hp [sampleCramerShoupNonzeroProjPair] with ⟨δ, hδ, t, ht, rfl⟩
+  have hδ0 : (δ : ZMod (F.order d)) ≠ 0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hδ
+  have hproj : (((δ + (F.order d - a * t % F.order d)) % F.order d : ℕ) : ZMod (F.order d)) +
+      (a : ZMod (F.order d)) * (t : ZMod (F.order d)) ≠ 0 := by
+    rw [F.natCast_nonzeroProjFirst, sub_add_cancel]
+    exact hδ0
+  refine ⟨Nat.mod_lt _ (F.prime_order d).pos, F.lt_order_of_mem_support_sampleExp ht, hproj, ?_⟩
+  by_cases hs : (δ + (F.order d - a * t % F.order d)) % F.order d = 0
+  · refine .inr fun ht0 => hproj ?_
+    have ht0' : t = 0 := ht0
+    rw [hs, ht0']
+    simp only [Nat.cast_zero, mul_zero, add_zero]
+  · exact .inl hs
+
+private theorem advantage_bind_sampleCramerShoupNonzeroProjPair_le (n : ℕ) (d : F.Desc) (a : ℕ)
+    (k : ZMod (F.order d) → ZMod (F.order d) → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleCramerShoupNonzeroProjPair n d a)).bind fun p =>
+        k (p.1 : ZMod (F.order d)) (p.2 : ZMod (F.order d)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ => k σ τ) ≤
+      (F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n := by
+  rw [← PMF.uniformOfFintype_bind_bind_sub_right _ (fun τ => (a : ZMod (F.order d)) * τ)]
+  simp only [sampleCramerShoupNonzeroProjPair, pmf_norm, F.natCast_nonzeroProjFirst]
+  let midCont (δ : ZMod (F.order d)) : Game :=
+    (ProbComp.eval (F.sampleExp n d)).bind fun t =>
+      k (δ - (a : ZMod (F.order d)) * (t : ZMod (F.order d))) (t : ZMod (F.order d))
+  game_trans using [F.advantage_bind_sampleNonzeroExp_le n d midCont, by
+    dsimp only [midCont]
+    peel_binds δ
+    exact F.advantage_bind_sampleExp_le n d fun τ => k (δ - (a : ZMod (F.order d)) * τ) τ]
+
+/-- Replacing `sampleCramerShoupNonzeroSK n d a` by six independent uniform draws on
+`ZMod (F.order d)` changes `Game.advantage` by at most `3 * (F.order d)⁻¹ + 6 / 2 ^ n`. -/
+theorem advantage_bind_sampleCramerShoupNonzeroSK_le (n : ℕ) (d : F.Desc) (a : ℕ)
+    (k : CramerShoupSK ℕ → Game)
+    (kZMod : ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) →
+      ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) → Game)
+    (hcast : ∀ s t s₁ t₁ s₂ t₂ : ℕ,
+      k ⟨s, t, s₁, t₁, s₂, t₂⟩ =
+        kZMod (s : ZMod (F.order d)) (t : ZMod (F.order d))
+          (s₁ : ZMod (F.order d)) (t₁ : ZMod (F.order d))
+          (s₂ : ZMod (F.order d)) (t₂ : ZMod (F.order d))) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleCramerShoupNonzeroSK n d a)).bind k)
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ₁ =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₁ =>
+              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun σ₂ =>
+                (PMF.uniformOfFintype (ZMod (F.order d))).bind fun τ₂ =>
+                  kZMod σ τ σ₁ τ₁ σ₂ τ₂) ≤
+      3 * (F.order d : ℝ≥0)⁻¹ + 6 / 2 ^ n :=
+  (F.advantage_bind_three_pairs_le d (F.sampleCramerShoupNonzeroProjPair n d a)
+    ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n)
+    (F.advantage_bind_sampleCramerShoupNonzeroProjPair_le n d a) k kZMod hcast).trans_eq (by ring)
 
 /-- Phase 1 decryption oracle handler for Cramer–Shoup (`hasAD = true` for `cca2ADPhase1Oracle`,
 `hasAD = false` for `cca2Phase1Oracle`). -/
@@ -764,59 +902,190 @@ def cramerShoupValid (isElem : F.Desc × List Bool → Bool) (d : ℕ → F.Desc
     (n : ℕ) (_pk m₀ m₁ : List Bool) : Bool :=
   isElem (d n, m₀) && isElem (d n, m₁)
 
-/-- Probabilistic polynomial-time Cramer–Shoup key generation with a hash key, for a group family
-`d : ℕ → F.Desc` and key length `keyLen` ([CramerShoup2003], Section 6.1, Figure 1): draw a
-uniform `keyLen n`-bit hash key `hk`, then generate a key pair over the parameters `(d n, hk)` of
-`F.withKey`, sampling approximate uniform exponents via `sampleModNat`. The public key word
-encodes `(d n, hk)` and the four group elements; the secret key word is `hk` framed, followed by
-the six secret exponents. -/
+/-- Validate a Cramer-Shoup secret key `sk` for group `d`: every exponent is a canonical
+residue `< F.order d`, and none of the three key pairs `(s, t)`, `(s₁, t₁)`, `(s₂, t₂)` is
+all-zero. -/
+def isValidCramerShoupSK (d : F.Desc) (sk : CramerShoupSK ℕ) : Bool :=
+  let q := F.order d
+  decide (sk.s < q) && decide (sk.t < q) &&
+    decide (sk.s₁ < q) && decide (sk.t₁ < q) &&
+    decide (sk.s₂ < q) && decide (sk.t₂ < q) &&
+    ((sk.s != 0) || (sk.t != 0)) &&
+    ((sk.s₁ != 0) || (sk.t₁ != 0)) &&
+    ((sk.s₂ != 0) || (sk.t₂ != 0))
+
+/-- Validate a keyed Cramer-Shoup public-key word `pk` for group `d`: `pk` is canonically
+framed under `(d, cramerShoupPkHashKey pk)` and none of its four components `(u, h, h₁, h₂)` is
+the identity encoding `F.encode d 0`. This predicate checks canonical framing and non-identity
+components only; it does not check group membership of `(u, h, h₁, h₂)`. -/
+def isWellFormedCramerShoupPublicKey (d : F.Desc) (pk : List Bool) : Bool :=
+  let hk := cramerShoupPkHashKey pk
+  let pkWords := decodeCramerShoupPublicKeyWords (dropDelimited pk)
+  let zero := F.encode d 0
+  (encProd F.withKey.encDesc encCramerShoupPublicKeyWords ((d, hk), pkWords) == pk) &&
+    (pkWords.u != zero) && (pkWords.h != zero) && (pkWords.h₁ != zero) && (pkWords.h₂ != zero)
+
+/-- Every secret key sampled by `sampleCramerShoupNonzeroSK` satisfies `isValidCramerShoupSK`. -/
+theorem isValidCramerShoupSK_of_mem_support_sampleCramerShoupNonzeroSK
+    {n a : ℕ} {d : F.Desc} {sk : CramerShoupSK ℕ}
+    (hsk : sk ∈ (ProbComp.eval (F.sampleCramerShoupNonzeroSK n d a)).support) :
+    F.isValidCramerShoupSK d sk = true := by
+  supp_cases hsk [sampleCramerShoupNonzeroSK] with ⟨p, hp, p₁, hp₁, p₂, hp₂, rfl⟩
+  obtain ⟨h1, h2, -, hnz⟩ := F.mem_support_sampleCramerShoupNonzeroProjPair hp
+  obtain ⟨h3, h4, -, hnz₁⟩ := F.mem_support_sampleCramerShoupNonzeroProjPair hp₁
+  obtain ⟨h5, h6, -, hnz₂⟩ := F.mem_support_sampleCramerShoupNonzeroProjPair hp₂
+  simp only [isValidCramerShoupSK, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne]
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, hnz⟩, hnz₁⟩, hnz₂⟩
+
+/-- Extracting the 4-component public-key word record from `encodeCramerShoupPublicKey`. -/
+@[simp]
+theorem decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey
+    (d : F.Desc) (u : List Bool) (sk : CramerShoupSK ℕ) :
+    decodeCramerShoupPublicKeyWords (dropDelimited (F.encodeCramerShoupPublicKey d u sk)) =
+      ⟨u, F.encodeProjHashAux d sk.s sk.t u,
+        F.encodeProjHashAux d sk.s₁ sk.t₁ u,
+        F.encodeProjHashAux d sk.s₂ sk.t₂ u⟩ := by
+  simp only [encodeCramerShoupPublicKey, encProd_apply, dropDelimited_delimit_append,
+    decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords]
+
+/-- Every public key generated from `a ← sampleNonzeroExp` and `sk ← sampleCramerShoupNonzeroSK`
+satisfies `isWellFormedCramerShoupPublicKey`. -/
+theorem isWellFormedCramerShoupPublicKey_of_mem_support
+    {n a : ℕ} {d : F.Desc} {hk : List Bool} {sk : CramerShoupSK ℕ}
+    (ha : a ∈ (ProbComp.eval (F.withKey.sampleNonzeroExp n (d, hk))).support)
+    (hsk : sk ∈ (ProbComp.eval (F.withKey.sampleCramerShoupNonzeroSK n (d, hk) a)).support) :
+    F.isWellFormedCramerShoupPublicKey d
+      (F.withKey.encodeCramerShoupPublicKey (d, hk)
+        (F.withKey.smul ((d, hk), a,
+          F.withKey.encode (d, hk) (F.withKey.generator (d, hk)))) sk) = true := by
+  have ha0 : (a : ZMod (F.order d)) ≠ 0 := F.withKey.natCast_ne_zero_of_mem_sampleNonzeroExp n _ ha
+  supp_cases hsk [sampleCramerShoupNonzeroSK] with ⟨p, hp, p₁, hp₁, p₂, hp₂, rfl⟩
+  obtain ⟨-, -, hproj, -⟩ := F.withKey.mem_support_sampleCramerShoupNonzeroProjPair hp
+  obtain ⟨-, -, hproj₁, -⟩ := F.withKey.mem_support_sampleCramerShoupNonzeroProjPair hp₁
+  obtain ⟨-, -, hproj₂, -⟩ := F.withKey.mem_support_sampleCramerShoupNonzeroProjPair hp₂
+  have hsmul_ne {c : ZMod (F.order d)} (hc : c ≠ 0) :
+      F.encode d (c • F.generator d) ≠ F.encode d 0 := fun heq =>
+    hc ((F.smul_generator_bijective d).1 (by
+      simpa only [zero_smul] using F.encode_injective d heq))
+  have hproj_ne {x y : ℕ}
+      (hxy : (x : ZMod (F.order d)) + (a : ZMod (F.order d)) * (y : ZMod (F.order d)) ≠ 0) :
+      F.withKey.encodeProjHashAux (d, hk) x y
+        (F.encode d ((a : ZMod (F.order d)) • F.generator d)) ≠ F.encode d 0 := by
+    rw [show F.encode d ((a : ZMod (F.order d)) • F.generator d) =
+        F.withKey.encode (d, hk) ((a : ZMod (F.order d)) • F.withKey.generator (d, hk)) from rfl,
+      F.withKey.encodeProjHashAux_encode, ProjectiveHash.projHashAux_generator_smul]
+    exact hsmul_ne (by simpa only [mul_comm] using hxy)
+  have hu : F.withKey.smul ((d, hk), a, F.withKey.encode (d, hk) (F.withKey.generator (d, hk))) =
+      F.encode d ((a : ZMod (F.order d)) • F.generator d) :=
+    F.smul_encode d a (F.generator d)
+  rw [hu]
+  dsimp only [isWellFormedCramerShoupPublicKey]
+  rw [F.cramerShoupPkHashKey_encodeCramerShoupPublicKey,
+    F.withKey.decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey]
+  simp only [encodeCramerShoupPublicKey, beq_self_eq_true, Bool.true_and, Bool.and_eq_true,
+    bne_iff_ne]
+  exact ⟨⟨⟨hsmul_ne ha0, hproj_ne hproj⟩, hproj_ne hproj₁⟩, hproj_ne hproj₂⟩
+
+/-- Probabilistic polynomial-time Cramer-Shoup key generation with a hash key, for a group family
+`d : ℕ → F.Desc` and key length `keyLen` (after [CramerShoup2003], Section 6.1, Figure 1): draw a
+uniform `keyLen n`-bit hash key `hk`, sample a nonzero base exponent `a` via `sampleNonzeroExp`,
+and sample a non-degenerate 6-exponent secret key via `sampleCramerShoupNonzeroSK` so that all
+four public-key elements `(u, h, h₁, h₂)` are non-identity for every prime order `q ≥ 2`. The
+public key word encodes `(d n, hk)` and the four group elements; the secret key word is `hk`
+framed, followed by the six secret exponents. In [CramerShoup2003], Section 6.1, Figure 1, key
+generation samples a group description, draws `hk` and a nonzero base exponent
+$w \in \mathbb{Z}_q^*$ (whereas [BonehShoup2023], Section 12.5.3, p. 489, draws
+$\alpha \in \mathbb{Z}_q$ uniformly), draws the six secret exponents uniformly from
+$\mathbb{Z}_q$, and computes the public group elements by raw group operations; here the group is
+fixed to `d n` (omitted from `skBits`), `a` uses the fair-coin nonzero sampler
+`sampleNonzeroExp`, and conditioning the three secret-key pairs via `sampleCramerShoupNonzeroSK`
+so `(h, h₁, h₂)` are also non-identity is a library-hardening addition. -/
 noncomputable def cramerShoupKeyGenProb (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let hk ← BitString.sampleList (keyLen n)
-  let a ← F.withKey.sampleExp n (d n, hk)
-  let sk ← F.withKey.sampleCramerShoupSK n (d n, hk)
+  let a ← F.withKey.sampleNonzeroExp n (d n, hk)
+  let sk ← F.withKey.sampleCramerShoupNonzeroSK n (d n, hk) a
   let u := F.withKey.smul ((d n, hk), a, F.withKey.encode (d n, hk) (F.withKey.generator (d n, hk)))
   return (F.withKey.encodeCramerShoupPublicKey (d n, hk) u sk,
     encProd encBits encCramerShoupSK (hk, sk))
 
-/-- Probabilistic polynomial-time Cramer–Shoup encryption with associated data, for a group family
-`d : ℕ → F.Desc` and a keyed hash `H` ([CramerShoup2003], Section 6.1, Figure 1): read the hash
-key from the public key and encrypt over the parameters `(d n, hk)`, sampling the encryption
-exponent via `sampleModNat`. -/
+/-- Probabilistic polynomial-time Cramer-Shoup encryption with associated data, for a group family
+`d : ℕ → F.Desc` and a keyed hash `H` (after [CramerShoup2003], Section 6.1, Figure 1, and
+[BonehShoup2023], Exercise 12.27): validate canonical public-key framing and non-identity
+public-key elements via `isWellFormedCramerShoupPublicKey` (returning `[]` on malformed or
+degenerate public keys), read the hash key `hk` from the public key, and encrypt over `(d n, hk)`
+using a nonzero exponent `b` from `sampleNonzeroExp`. In [CramerShoup2003], Section 6.1, Figure 1
+(which has no associated data; hashing `encAD ad` follows [BonehShoup2023], Exercise 12.27),
+encryption assumes a valid public key, draws the encryption exponent uniformly from
+$\mathbb{Z}_q$, and performs the raw group and keyed-hash operations; validating `pk` with
+`isWellFormedCramerShoupPublicKey`, returning `[]` on malformed or degenerate public keys, and
+sampling nonzero `b` via `sampleNonzeroExp` are library-hardening additions. -/
 noncomputable def cramerShoupADEncryptProb
     {AD : Type} (encAD : AD ↪ List Bool)
     (H : F.withKey.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
     (n : ℕ) (pk m : List Bool) (ad : AD) : ProbComp (List Bool) := do
-  let b ← F.withKey.sampleExp n (d n, cramerShoupPkHashKey pk)
-  return F.withKey.encodeCramerShoupEncrypt H (d n, cramerShoupPkHashKey pk)
-    (decodeCramerShoupPublicKeyWords (dropDelimited pk)) m (encAD ad) b
+  let b ← F.withKey.sampleNonzeroExp n (d n, cramerShoupPkHashKey pk)
+  if F.isWellFormedCramerShoupPublicKey (d n) pk then
+    return F.withKey.encodeCramerShoupEncrypt H (d n, cramerShoupPkHashKey pk)
+      (decodeCramerShoupPublicKeyWords (dropDelimited pk)) m (encAD ad) b
+  else
+    return []
 
-/-- Probabilistic polynomial-time Cramer–Shoup encryption with a keyed hash (associated-data-free
-specialization `ad = []`). -/
+/-- Probabilistic polynomial-time Cramer-Shoup encryption with a keyed hash (associated-data-free
+specialization `ad = []` of `cramerShoupADEncryptProb`), with the same library-hardening additions
+beyond [CramerShoup2003], Section 6.1, Figure 1 (`isWellFormedCramerShoupPublicKey` with `[]` on
+malformed or degenerate public keys, and nonzero `b` via `sampleNonzeroExp`). -/
 noncomputable def cramerShoupEncryptProb
     (H : F.withKey.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
     (n : ℕ) (pk m : List Bool) : ProbComp (List Bool) := do
-  let b ← F.withKey.sampleExp n (d n, cramerShoupPkHashKey pk)
-  return F.withKey.encodeCramerShoupEncrypt H (d n, cramerShoupPkHashKey pk)
-    (decodeCramerShoupPublicKeyWords (dropDelimited pk)) m [] b
+  let b ← F.withKey.sampleNonzeroExp n (d n, cramerShoupPkHashKey pk)
+  if F.isWellFormedCramerShoupPublicKey (d n) pk then
+    return F.withKey.encodeCramerShoupEncrypt H (d n, cramerShoupPkHashKey pk)
+      (decodeCramerShoupPublicKeyWords (dropDelimited pk)) m [] b
+  else
+    return []
 
-/-- Deterministic polynomial-time Cramer–Shoup decryption with associated data and a keyed hash,
-for `Encryption.cca2ADGameOn`: read the hash key from the secret key and decrypt over the
-parameters `(d n, hk)`. -/
+/-- Deterministic polynomial-time Cramer-Shoup decryption with associated data and a keyed hash,
+for `Encryption.cca2ADGameOn`: validate canonical framing of `skBits` and secret-key canonical
+ranges and non-degeneracy (`isValidCramerShoupSK`), read the hash key from `skBits`, and decrypt
+over `(d n, hk)`. -/
 def cramerShoupADDecryptOpt
     (H : F.withKey.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool)
     (d : ℕ → F.Desc) (n : ℕ) (skBits ct ad : List Bool) : Option (List Bool) :=
-  F.withKey.decodeCramerShoup H (F.isElemWithKey isElem) (d n, undelimit skBits)
-    (decodeCramerShoupSK (dropDelimited skBits)) ct ad
+  let hk := undelimit skBits
+  let sk := decodeCramerShoupSK (dropDelimited skBits)
+  if (encProd encBits encCramerShoupSK (hk, sk) == skBits) &&
+      F.isValidCramerShoupSK (d n) sk then
+    F.withKey.decodeCramerShoup H (F.isElemWithKey isElem) (d n, hk) sk ct ad
+  else
+    none
 
-/-- Deterministic polynomial-time Cramer–Shoup decryption with a keyed hash, for
+/-- Deterministic polynomial-time Cramer-Shoup decryption with a keyed hash, for
 `Encryption.cca2GameOn` (associated-data-free specialization `ad = []`). -/
 def cramerShoupDecryptOpt
     (H : F.withKey.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool)
     (d : ℕ → F.Desc) (n : ℕ) (skBits ct : List Bool) : Option (List Bool) :=
   F.cramerShoupADDecryptOpt H isElem d n skBits ct []
+
+private theorem computableInPolyTime_isValidCramerShoupSK :
+    ComputableInPolyTime (fun p : F.Desc × CramerShoupSK ℕ => F.isValidCramerShoupSK p.1 p.2)
+      (encProd F.encDesc encCramerShoupSK) encBool := by
+  have _ := F.computableInPolyTime_order.comp
+    (ComputableInPolyTime.id' (encIn := encProd F.encDesc encCramerShoupSK)).fst'
+  realize_ppt [isValidCramerShoupSK]
+
+private theorem computableInPolyTime_isWellFormedCramerShoupPublicKey :
+    ComputableInPolyTime (fun p : F.Desc × List Bool => F.isWellFormedCramerShoupPublicKey p.1 p.2)
+      (encProd F.encDesc encBits) encBool := by
+  have _ : ComputableInPolyTime
+      (fun p : F.Desc × List Bool => encProd F.withKey.encDesc encCramerShoupPublicKeyWords
+        ((p.1, cramerShoupPkHashKey p.2),
+          decodeCramerShoupPublicKeyWords (dropDelimited p.2)))
+      (encProd F.encDesc encBits) encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt [cramerShoupPkHashKey])
+  realize_ppt [isWellFormedCramerShoupPublicKey, cramerShoupPkHashKey]
 
 /-- `cramerShoupValid` is computable in polynomial time whenever `isElem` and `d` are. -/
 theorem computableInPolyTime_cramerShoupValid
@@ -834,7 +1103,8 @@ theorem isPPTOn_cramerShoupKeyGenProb {d : ℕ → F.Desc} {keyLen : ℕ → ℕ
     (hd : ComputableInPolyTime d encUnary F.encDesc)
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsPPTOn encUnary (encProd encBits encBits) (F.cramerShoupKeyGenProb d keyLen) := by
-  realize_ppt [cramerShoupKeyGenProb, sampleCramerShoupSK, sampleCramerShoupPair]
+  realize_ppt [cramerShoupKeyGenProb, sampleCramerShoupNonzeroSK,
+    sampleCramerShoupNonzeroProjPair]
 
 /-- `cramerShoupADEncryptProb` is uniformly strict PPT whenever `H` and `d` are computable in
 polynomial time. -/
@@ -846,6 +1116,7 @@ theorem isPPTOn_cramerShoupADEncryptProb
     IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encAD))) encBits
       (fun ⟨n, pk, m, ad⟩ => F.cramerShoupADEncryptProb encAD H d n pk m ad) := by
   have := F.withKey.computableInPolyTime_encodeCramerShoupEncrypt hH
+  have _ := F.computableInPolyTime_isWellFormedCramerShoupPublicKey
   realize_ppt [cramerShoupADEncryptProb, cramerShoupPkHashKey]
 
 /-- `cramerShoupEncryptProb` is uniformly strict PPT whenever `H` and `d` are computable in
@@ -857,6 +1128,7 @@ theorem isPPTOn_cramerShoupEncryptProb
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ⟨n, pk, m⟩ => F.cramerShoupEncryptProb H d n pk m) := by
   have := F.withKey.computableInPolyTime_encodeCramerShoupEncrypt hH
+  have _ := F.computableInPolyTime_isWellFormedCramerShoupPublicKey
   realize_ppt [cramerShoupEncryptProb, cramerShoupPkHashKey]
 
 /-- `cramerShoupADDecryptOpt` is computable in polynomial time whenever `H`, `isElem`, and `d`
@@ -871,6 +1143,13 @@ theorem computableInPolyTime_cramerShoupADDecryptOpt
       (fun ⟨n, skBits, ct, ad⟩ => F.cramerShoupADDecryptOpt H isElem d n skBits ct ad)
       (encProd encUnary (encProd encBits (encProd encBits encBits))) (encSilentOption encBits) := by
   have := F.computableInPolyTime_isElemWithKey hisElem
+  have _ := F.computableInPolyTime_isValidCramerShoupSK
+  have _ : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool × List Bool =>
+        encProd encBits encCramerShoupSK
+          (undelimit p.2.1, decodeCramerShoupSK (dropDelimited p.2.1)))
+      (encProd encUnary (encProd encBits (encProd encBits encBits))) encBits :=
+    ComputableInPolyTime.encoding_comp (by realize_ppt [decodeCramerShoupSK])
   realize_ppt [cramerShoupADDecryptOpt, decodeCramerShoupSK]
 
 /-- `cramerShoupDecryptOpt` is computable in polynomial time whenever `H`, `isElem`, and `d`
@@ -892,78 +1171,68 @@ private theorem encProd_encCramerShoupSK (hk : List Bool) (sk : CramerShoupSK �
     encProd encBits encCramerShoupSK (hk, sk) = delimit hk ++ encCramerShoupSK sk :=
   rfl
 
-/-- `cca2ADPhase1Oracle` for `cramerShoupADDecryptOpt` on a generated secret key word agrees with
-`cramerShoupPhase1Oracle true` over the parameters `(d n, hk)`. -/
+/-- `cca2ADPhase1Oracle` for `cramerShoupADDecryptOpt` on a valid generated secret key word agrees
+with `cramerShoupPhase1Oracle true` over the parameters `(d n, hk)`. -/
 theorem cca2ADPhase1Oracle_cramerShoupADDecryptOpt
     (H : F.withKey.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
-    (d : ℕ → F.Desc) (n : ℕ) (hk : List Bool) (sk : CramerShoupSK ℕ) :
+    (d : ℕ → F.Desc) (n : ℕ) (hk : List Bool) (sk : CramerShoupSK ℕ)
+    (hsk : F.isValidCramerShoupSK (d n) sk = true) :
     cca2ADPhase1Oracle encBits (F.cramerShoupADDecryptOpt H isElem d) n
         (encProd encBits encCramerShoupSK (hk, sk)) =
       F.withKey.cramerShoupPhase1Oracle true H (F.isElemWithKey isElem) (d n, hk) sk := by
-  rw [encProd_encCramerShoupSK]
   funext req s
-  simp only [cca2ADPhase1Oracle, cramerShoupADDecryptOpt, undelimit_delimit_append,
-    dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase1Oracle,
-    cramerShoupPhase1Reply, splitCramerShoupQuery, ↓reduceIte]
+  simp only [cca2ADPhase1Oracle, cramerShoupADDecryptOpt, encProd_encCramerShoupSK,
+    undelimit_delimit_append, dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK,
+    beq_self_eq_true, hsk, Bool.and_self, ↓reduceIte, cramerShoupPhase1Oracle,
+    cramerShoupPhase1Reply, splitCramerShoupQuery]
 
-/-- `cca2ADPhase2Oracle` for `cramerShoupADDecryptOpt` on a generated secret key word agrees with
-`cramerShoupPhase2Oracle true` over the parameters `(d n, hk)`. -/
+/-- `cca2ADPhase2Oracle` for `cramerShoupADDecryptOpt` on a valid generated secret key word agrees
+with `cramerShoupPhase2Oracle true` over the parameters `(d n, hk)`. -/
 theorem cca2ADPhase2Oracle_cramerShoupADDecryptOpt
     (H : F.withKey.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
     (d : ℕ → F.Desc) (n : ℕ) (hk : List Bool) (sk : CramerShoupSK ℕ)
-    (ct ad : List Bool) :
+    (hsk : F.isValidCramerShoupSK (d n) sk = true) (ct ad : List Bool) :
     cca2ADPhase2Oracle encBits (F.cramerShoupADDecryptOpt H isElem d) n
         (encProd encBits encCramerShoupSK (hk, sk)) ct ad =
       F.withKey.cramerShoupPhase2Oracle true H (F.isElemWithKey isElem) (d n, hk) sk ct ad := by
-  rw [encProd_encCramerShoupSK]
   funext req s
-  simp only [cca2ADPhase2Oracle, cramerShoupADDecryptOpt, undelimit_delimit_append,
-    dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase2Oracle,
-    cramerShoupPhase2Reply, splitCramerShoupQuery, ↓reduceIte]
+  simp only [cca2ADPhase2Oracle, cramerShoupADDecryptOpt, encProd_encCramerShoupSK,
+    undelimit_delimit_append, dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK,
+    beq_self_eq_true, hsk, Bool.and_self, ↓reduceIte, cramerShoupPhase2Oracle,
+    cramerShoupPhase2Reply, splitCramerShoupQuery]
   split_ifs <;> rfl
 
-/-- `cca2Phase1Oracle` for `cramerShoupDecryptOpt` on a generated secret key word agrees with
-`cramerShoupPhase1Oracle false` over the parameters `(d n, hk)`. -/
+/-- `cca2Phase1Oracle` for `cramerShoupDecryptOpt` on a valid generated secret key word agrees
+with `cramerShoupPhase1Oracle false` over the parameters `(d n, hk)`. -/
 theorem cca2Phase1Oracle_cramerShoupDecryptOpt
     (H : F.withKey.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
-    (d : ℕ → F.Desc) (n : ℕ) (hk : List Bool) (sk : CramerShoupSK ℕ) :
+    (d : ℕ → F.Desc) (n : ℕ) (hk : List Bool) (sk : CramerShoupSK ℕ)
+    (hsk : F.isValidCramerShoupSK (d n) sk = true) :
     cca2Phase1Oracle encBits (F.cramerShoupDecryptOpt H isElem d) n
         (encProd encBits encCramerShoupSK (hk, sk)) =
       F.withKey.cramerShoupPhase1Oracle false H (F.isElemWithKey isElem) (d n, hk) sk := by
-  rw [encProd_encCramerShoupSK]
   funext req s
   simp only [cca2Phase1Oracle, cramerShoupDecryptOpt, cramerShoupADDecryptOpt,
-    undelimit_delimit_append, dropDelimited_delimit_append,
-    decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase1Oracle, cramerShoupPhase1Reply,
-    splitCramerShoupQuery, Bool.false_eq_true, ↓reduceIte]
+    encProd_encCramerShoupSK, undelimit_delimit_append, dropDelimited_delimit_append,
+    decodeCramerShoupSK_encCramerShoupSK, beq_self_eq_true, hsk, Bool.and_self, ↓reduceIte,
+    cramerShoupPhase1Oracle, cramerShoupPhase1Reply, splitCramerShoupQuery, Bool.false_eq_true]
 
-/-- `cca2Phase2Oracle` for `cramerShoupDecryptOpt` on a generated secret key word agrees with
-`cramerShoupPhase2Oracle false` over the parameters `(d n, hk)`. -/
+/-- `cca2Phase2Oracle` for `cramerShoupDecryptOpt` on a valid generated secret key word agrees
+with `cramerShoupPhase2Oracle false` over the parameters `(d n, hk)`. -/
 theorem cca2Phase2Oracle_cramerShoupDecryptOpt
     (H : F.withKey.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
     (d : ℕ → F.Desc) (n : ℕ) (hk : List Bool) (sk : CramerShoupSK ℕ)
-    (ct : List Bool) :
+    (hsk : F.isValidCramerShoupSK (d n) sk = true) (ct : List Bool) :
     cca2Phase2Oracle encBits (F.cramerShoupDecryptOpt H isElem d) n
         (encProd encBits encCramerShoupSK (hk, sk)) ct =
       F.withKey.cramerShoupPhase2Oracle false H (F.isElemWithKey isElem) (d n, hk) sk ct [] := by
-  rw [encProd_encCramerShoupSK]
   funext req s
   simp only [cca2Phase2Oracle, cramerShoupDecryptOpt, cramerShoupADDecryptOpt,
-    undelimit_delimit_append, dropDelimited_delimit_append,
-    decodeCramerShoupSK_encCramerShoupSK, cramerShoupPhase2Oracle, cramerShoupPhase2Reply,
-    splitCramerShoupQuery, Bool.false_eq_true, ↓reduceIte, BEq.rfl, Bool.and_true]
+    encProd_encCramerShoupSK, undelimit_delimit_append, dropDelimited_delimit_append,
+    decodeCramerShoupSK_encCramerShoupSK, beq_self_eq_true, hsk, Bool.and_self, ↓reduceIte,
+    cramerShoupPhase2Oracle, cramerShoupPhase2Reply, splitCramerShoupQuery, Bool.false_eq_true,
+    Bool.and_true]
   split_ifs <;> rfl
-
-/-- Extracting the 4-component public-key word record from `encodeCramerShoupPublicKey`. -/
-@[simp]
-theorem decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey
-    (d : F.Desc) (u : List Bool) (sk : CramerShoupSK ℕ) :
-    decodeCramerShoupPublicKeyWords (dropDelimited (F.encodeCramerShoupPublicKey d u sk)) =
-      ⟨u, F.encodeProjHashAux d sk.s sk.t u,
-        F.encodeProjHashAux d sk.s₁ sk.t₁ u,
-        F.encodeProjHashAux d sk.s₂ sk.t₂ u⟩ := by
-  simp only [encodeCramerShoupPublicKey, encProd_apply, dropDelimited_delimit_append,
-    decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords]
 
 /-- `encodeCramerShoupEncrypt` on the public-key words generated by `skNatOfZMod` agrees with
 `cramerShoupPublicKey`. -/

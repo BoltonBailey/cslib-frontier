@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.CramerShoup.Interleaved
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -44,9 +43,10 @@ wrappers, `1`-query colliding-hash breaks, and the pre-existing conditional fini
   [CramerShoup2003], Theorem 1 (Section 6.2) needs only target collision resistance (UOWHF/TCR).
 * **Unconditional concrete native inequalities**: `advantage_cca2GameOn_cramerShoup_le`,
   `advantage_cca2ADGameOn_cramerShoup_le`, and `advantage_interleavedCca2GameOn_cramerShoup_le`
-  combine the `16 / 2 ^ n` key-generation/encryption `sampleModNat` loss with the `42 / 2 ^ n`
-  reduction sampling loss (`58 / 2 ^ n` total) and `F.ddhSampleKey` lift to base-group `F`, with
-  `dyadicSize (Q n)` scaling for multi-challenge interleaved CCA ([BonehShoup2023], Theorem 12.1).
+  combine the `10 / q + 16 / 2 ^ n` key-generation/encryption `sampleNonzeroExp` / `sampleModNat`
+  loss with the `42 / 2 ^ n` reduction sampling loss (`(2 * q1 + 2 * q2 + 12) / m + 58 / 2 ^ n`
+  total) and `F.ddhSampleKey` lift to base-group `F`, with `dyadicSize (Q n)` scaling for
+  multi-challenge interleaved CCA ([BonehShoup2023], Theorem 12.1).
 * **Concrete-to-asymptotic recovery**: `indcca2On_cramerShoup_of_controlWithin`,
   `indcca2ADOn_cramerShoup_bitStringAD_of_controlWithin`, and
   `indcca2InterleavedOn_cramerShoup_of_controlWithin`.
@@ -130,12 +130,12 @@ finite-control resources `CramerShoupControlResources`. -/
   2 * εDDH n r.ddh + 2 * εCR n r.collision +
     ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 42 / 2 ^ n
 
-/-- Explicit concrete native-game 1CCA bound accounting for the `16 / 2 ^ n` key-generation and
-encryption sampling loss alongside `cramerShoupMsgConcreteBound`. -/
+/-- Explicit concrete native-game 1CCA bound accounting for the `10 / q + 16 / 2 ^ n`
+key-generation and encryption nonzero-sampling loss alongside `cramerShoupMsgConcreteBound`. -/
 @[expose] noncomputable def cramerShoupConcreteBound (εDDH εCR : ℕ → ControlProfile → ℝ≥0)
     (m : ℕ → ℕ) (n : ℕ) (r : CramerShoupControlResources) : ℝ≥0 :=
   2 * εDDH n r.ddh + 2 * εCR n r.collision +
-    ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 58 / 2 ^ n
+    ((2 * r.q1 + 2 * r.q2 + 12 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 58 / 2 ^ n
 
 /-- Conditional intermediate reduction step for the exact-uniform ideal PMF game
 `cramerShoupMsgCCA2Game` (not a standalone concrete 1CCA theorem or [BonehShoup2023],
@@ -232,10 +232,21 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
     (fun k => F.withKeySetup_pure_order_le d keyLen (hm k))
     n r adversary.toADUnit hA
   dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound] at hideal ⊢
+  have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / (m n : ℝ≥0) := by
+    simpa only [one_div] using inv_anti₀ (Nat.cast_pos.mpr (hm0 n)) (Nat.cast_le.mpr (hm n))
   game_trans using
     [F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary false n,
       hideal,
       F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary true n]
+  calc
+    _ ≤ (5 * (1 / (m n : ℝ≥0)) + 8 / 2 ^ n) +
+        (2 * εDDH n r.ddh + 2 * εCR n r.collision +
+          ((2 * r.q1 + 2 * r.q2 + 2 : ℕ) : ℝ≥0) / (m n : ℝ≥0) + 42 / 2 ^ n) +
+        (5 * (1 / (m n : ℝ≥0)) + 8 / 2 ^ n) := by
+      gcongr
+    _ = _ := by
+      push_cast
+      ring
 
 /-- Conditional intermediate reduction step for native Cramer–Shoup from base-group `DDH`:
 composes `indcca2ControlWithin_cramerShoup_of_reduction_le` with `ddhWithKey_controlWithin` when
@@ -282,10 +293,12 @@ private theorem cramerShoupCCA2Bound_withKey_eq
     (encodeAD : F.withKey.Desc × AD → List Bool)
     (d : ℕ → F.Desc) (keyLen : ℕ → ℕ)
     (H : F.withKey.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
-    (adversary : ADCCA2AdversaryOf Msg AD) (n q1 q2 m : ℕ) :
+    (adversary : ADCCA2AdversaryOf Msg AD) (n q1 q2 m : ℕ)
+    (hm0 : 0 < m) (hm : m ≤ F.order (d n)) :
     F.withKey.cramerShoupCCA2Bound hasAD encodeMsg encodeAD
         (F.withKeySetup (fun k => PMF.pure (d k)) keyLen) H (F.isElemWithKey isElem)
-        adversary n q1 q2 m + 8 / 2 ^ n + 8 / 2 ^ n =
+        adversary n q1 q2 m + (5 * (F.order (d n) : ℝ≥0)⁻¹ + 8 / 2 ^ n) +
+        (5 * (F.order (d n) : ℝ≥0)⁻¹ + 8 / 2 ^ n) ≤
       Game.advantage
         (F.ddhRealGame (fun k => PMF.pure (d k))
           (F.ddhSampleKey keyLen (F.withKey.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg
@@ -312,17 +325,24 @@ private theorem cramerShoupCCA2Bound_withKey_eq
           (fun _ => F.withKey.isCramerShoupHashInput hasAD (F.isElemWithKey isElem))
           (F.withKey.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H
             (F.isElemWithKey isElem) adversary true) n) +
-      ((2 * q1 + 2 * q2 + 2 : ℕ) : ℝ≥0) / (m : ℝ≥0) + 58 / 2 ^ n := by
+      ((2 * q1 + 2 * q2 + 12 : ℕ) : ℝ≥0) / (m : ℝ≥0) + 58 / 2 ^ n := by
   dsimp only [cramerShoupCCA2Bound]
   rw [← F.ddhRealGame_ddhSampleKey, ← F.ddhRandomGame_ddhSampleKey,
     ← F.ddhRealGame_ddhSampleKey, ← F.ddhRandomGame_ddhSampleKey]
-  ring
+  have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / (m : ℝ≥0) := by
+    simpa only [one_div] using inv_anti₀ (Nat.cast_pos.mpr hm0) (Nat.cast_le.mpr hm)
+  calc
+    _ ≤ _ + (5 * (1 / (m : ℝ≥0)) + 8 / 2 ^ n) + (5 * (1 / (m : ℝ≥0)) + 8 / 2 ^ n) := by
+      gcongr
+    _ = _ := by
+      push_cast
+      ring
 
-/-- **Unconditional concrete native 1CCA inequality** for Multiplicative Cramer–Shoup
+/-- **Unconditional concrete native 1CCA inequality** for Multiplicative Cramer-Shoup
 (`Encryption.cca2GameOn`): for any query-bounded `WordCCA2Adversary`, the distinguishing advantage
 is bounded by the two base-group `F` DDH advantages (via `F.ddhSampleKey`), the two keyed CRHF
 collision probabilities on `F.withKey.isCramerShoupHashInput false`, the statistical term
-`(2 * Q₁ n + 2 * Q₂ n + 2) / m`, and the total dyadic `sampleModNat` loss `58 / 2 ^ n`. -/
+`(2 * Q₁ n + 2 * Q₂ n + 12) / m`, and the total dyadic `sampleModNat` loss `58 / 2 ^ n`. -/
 theorem advantage_cca2GameOn_cramerShoup_le
     (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
@@ -361,23 +381,23 @@ theorem advantage_cca2GameOn_cramerShoup_le
           (F.withKey.cramerShoupHashMod H)
           (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
           (F.withKey.cramerShoupToCollisionFinder H (F.isElemWithKey isElem) adversary true) n) +
-      ((2 * Q₁ n + 2 * Q₂ n + 2 : ℕ) : ℝ≥0) / (m : ℝ≥0) + 58 / 2 ^ n := by
+      ((2 * Q₁ n + 2 * Q₂ n + 12 : ℕ) : ℝ≥0) / (m : ℝ≥0) + 58 / 2 ^ n := by
   have hideal := F.withKey.advantage_cramerShoupGroupCCA2Game_le_ideal
     (F.withKeySetup (fun k => PMF.pure (d k)) keyLen) H (F.isElemWithKey isElem)
     (F.isElemWithKey_iff hmem) adversary Q₁ Q₂ hQ n m hm0
     (F.withKeySetup_pure_order_le d keyLen hm)
-  rw [← F.cramerShoupCCA2Bound_withKey_eq false Prod.snd (fun _ => []) d keyLen H isElem
-    adversary.toADUnit n (Q₁ n) (Q₂ n) m]
+  refine le_trans ?_ (F.cramerShoupCCA2Bound_withKey_eq false Prod.snd (fun _ => []) d keyLen H
+    isElem adversary.toADUnit n (Q₁ n) (Q₂ n) m hm0 hm)
   game_trans using
     [F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary false n,
       hideal,
       F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary true n]
 
-/-- **Unconditional concrete native 1CCA-AD inequality** for Multiplicative Cramer–Shoup with
+/-- **Unconditional concrete native 1CCA-AD inequality** for Multiplicative Cramer-Shoup with
 associated data (`Encryption.cca2ADGameOn`): for any query-bounded `WordADCCA2Adversary AD`, the
 distinguishing advantage is bounded by the two base-group `F` DDH advantages (via
 `F.ddhSampleKey`), the two keyed CRHF collision probabilities on
-`F.withKey.isCramerShoupHashInput true`, `(2 * Q₁ n + 2 * Q₂ n + 2) / m`, and `58 / 2 ^ n`. -/
+`F.withKey.isCramerShoupHashInput true`, `(2 * Q₁ n + 2 * Q₂ n + 12) / m`, and `58 / 2 ^ n`. -/
 theorem advantage_cca2ADGameOn_cramerShoup_le
     {AD : Type} (encAD : AD ↪ List Bool)
     (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
@@ -419,13 +439,13 @@ theorem advantage_cca2ADGameOn_cramerShoup_le
           (fun _ => F.withKey.isCramerShoupHashInput true (F.isElemWithKey isElem))
           (F.withKey.cramerShoupADToCollisionFinder encAD H (F.isElemWithKey isElem)
             adversary true) n) +
-      ((2 * Q₁ n + 2 * Q₂ n + 2 : ℕ) : ℝ≥0) / (m : ℝ≥0) + 58 / 2 ^ n := by
+      ((2 * Q₁ n + 2 * Q₂ n + 12 : ℕ) : ℝ≥0) / (m : ℝ≥0) + 58 / 2 ^ n := by
   have hideal := F.withKey.advantage_cramerShoupADGroupCCA2Game_le_ideal encAD
     (F.withKeySetup (fun k => PMF.pure (d k)) keyLen) H (F.isElemWithKey isElem)
     (F.isElemWithKey_iff hmem) adversary Q₁ Q₂ hQ n m hm0
     (F.withKeySetup_pure_order_le d keyLen hm)
-  rw [← F.cramerShoupCCA2Bound_withKey_eq true Prod.snd (fun p => encAD p.2) d keyLen H isElem
-    adversary n (Q₁ n) (Q₂ n) m]
+  refine le_trans ?_ (F.cramerShoupCCA2Bound_withKey_eq true Prod.snd (fun p => encAD p.2) d keyLen
+    H isElem adversary n (Q₁ n) (Q₂ n) m hm0 hm)
   game_trans using
     [F.advantage_cca2ADGameOn_cramerShoupADGroupCCA2Game_le encAD H isElem hmem d keyLen adversary
         false n,
@@ -483,7 +503,7 @@ theorem advantage_interleavedCca2GameOn_cramerShoup_le
             (F.withKey.cramerShoupHashMod H)
             (fun _ => F.withKey.isCramerShoupHashInput false (F.isElemWithKey isElem))
             (F.withKey.cramerShoupToCollisionFinder H (F.isElemWithKey isElem) single true) n) +
-        ((2 * (Q n * (qStep n + 1)) + 2 * (Q n * (qStep n + 1) + qFinish n) + 2 : ℕ) : ℝ≥0) /
+        ((2 * (Q n * (qStep n + 1)) + 2 * (Q n * (qStep n + 1) + qFinish n) + 12 : ℕ) : ℝ≥0) /
           (m : ℝ≥0) +
         58 / 2 ^ n) := by
   intro single
@@ -605,18 +625,28 @@ private theorem exists_of_mem_support_cramerShoupKeyGenProb
     (hkeys : keys ∈ (ProbComp.eval (F.cramerShoupKeyGenProb d keyLen n)).support) :
     ∃ (hk : List Bool) (a : ℕ) (sk : CramerShoupSK ℕ),
       hk.length = keyLen n ∧
+      (a : ZMod (F.order (d n))) ≠ 0 ∧
+      F.isValidCramerShoupSK (d n) sk = true ∧
+      F.isWellFormedCramerShoupPublicKey (d n) keys.1 = true ∧
       keys.1 = F.withKey.encodeCramerShoupPublicKey (d n, hk)
         (F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n))) sk ∧
       keys.2 = encProd encBits encCramerShoupSK (hk, sk) := by
-  supp_cases hkeys [cramerShoupKeyGenProb] with ⟨hk, hhk, a, -, sk, -, hEq⟩
+  supp_cases hkeys [cramerShoupKeyGenProb] with ⟨hk, hhk, a, ha, sk, hskMem, hEq⟩
   have hhkLen : hk.length = keyLen n :=
     BitString.length_of_mem_support_uniformList (BitString.eval_sampleList (keyLen n) ▸ hhk)
-  refine ⟨hk, a, sk, hhkLen, ?_, ?_⟩
-  · have hsmul : F.withKey.smul ((d n, hk), a, F.withKey.encode (d n, hk)
-        (F.withKey.generator (d n, hk))) =
-        F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n)) :=
-      F.withKey.smul_encode (d n, hk) a (F.withKey.generator (d n, hk))
-    rw [hEq, hsmul]
+  have ha0 : (a : ZMod (F.order (d n))) ≠ 0 :=
+    F.withKey.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n, hk) ha
+  have hskValid : F.isValidCramerShoupSK (d n) sk = true :=
+    F.withKey.isValidCramerShoupSK_of_mem_support_sampleCramerShoupNonzeroSK hskMem
+  have hpkWF := F.isWellFormedCramerShoupPublicKey_of_mem_support ha hskMem
+  have hsmul : F.withKey.smul ((d n, hk), a, F.withKey.encode (d n, hk)
+      (F.withKey.generator (d n, hk))) =
+      F.encode (d n) ((a : ZMod (F.order (d n))) • F.generator (d n)) :=
+    F.withKey.smul_encode (d n, hk) a (F.withKey.generator (d n, hk))
+  refine ⟨hk, a, sk, hhkLen, ha0, hskValid, ?_, ?_, ?_⟩
+  · rw [hEq]
+    exact hpkWF
+  · rw [hEq, hsmul]
   · rw [hEq]
 
 private theorem exists_cramerShoupEncrypt_of_key
@@ -645,6 +675,8 @@ private theorem cramerShoupADDecryptOpt_of_hash_eq
     (H : F.withKey.Desc × List Bool → List Bool) {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
     (d : ℕ → F.Desc) {n : ℕ} {hk : List Bool} {a : ℕ} {sk : CramerShoupSK ℕ} {b : ℕ}
+    (ha : (a : ZMod (F.order (d n))) ≠ 0) (hb : (b : ZMod (F.order (d n))) ≠ 0)
+    (hskValid : F.isValidCramerShoupSK (d n) sk = true)
     {mVal shift : F.Carrier (d n)} {adOrig adQuery : List Bool}
     (hhash :
       let pkVal := F.withKey.cramerShoupPublicKey (d n, hk) (a : ZMod (F.order (d n)))
@@ -678,7 +710,7 @@ private theorem cramerShoupADDecryptOpt_of_hash_eq
       (a : ZMod (F.order (d n))) (sk.s : ZMod (F.order (d n))) (sk.t : ZMod (F.order (d n)))
       (sk.s₁ : ZMod (F.order (d n))) (sk.t₁ : ZMod (F.order (d n)))
       (sk.s₂ : ZMod (F.order (d n))) (sk.t₂ : ZMod (F.order (d n)))
-      (b : ZMod (F.order (d n))) mVal adOrig
+      (b : ZMod (F.order (d n))) ha hb mVal adOrig
     dsimp only [cramerShoupDecrypt] at hok
     split_ifs at hok with hz
     · have heq : ctAlg.e - ProjectiveHash.projHash F.withKey (d n, hk)
@@ -695,7 +727,8 @@ private theorem cramerShoupADDecryptOpt_of_hash_eq
           _ = mVal + shift := by rw [heq]
       · exact absurd (by simpa [ctAlg, pkVal, CramerShoupSK.map] using hz) hz'
   simp only [cramerShoupADDecryptOpt, encProd_apply, encBits_apply, undelimit_delimit_append,
-    dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK]
+    dropDelimited_delimit_append, decodeCramerShoupSK_encCramerShoupSK, beq_self_eq_true, hskValid,
+    Bool.and_self, ↓reduceIte]
   rw [F.withKey.decodeCramerShoup_encode H (F.isElemWithKey isElem)
     (F.isElemWithKey_iff hmem), hdecAlg]
   rfl
@@ -786,7 +819,7 @@ private theorem maulCond_cramerShoupCollidingEMaul
       (encSilentOption encBits (F.cramerShoupDecryptOpt H isElem d n keys.2 (maul n keys.1 ct)) =
         encSilentOption encBits (some (F.encode (d n) (F.generator (d n)))) ↔ bit = true) := by
   intro maul
-  obtain ⟨hk, a, sk, hhkLen, hpk, hsk⟩ :=
+  obtain ⟨hk, a, sk, hhkLen, ha0, hskValid, hpkWF, hpk, hsk⟩ :=
     F.exists_of_mem_support_cramerShoupKeyGenProb d keyLen hkeys
   have hm0 : F.smul (d n, 0, F.encode (d n) (F.generator (d n))) = F.encode (d n) 0 := by
     simpa using F.smul_encode (d n) 0 (F.generator (d n))
@@ -794,16 +827,14 @@ private theorem maulCond_cramerShoupCollidingEMaul
   have hmWord : (if bit then F.smul (d n, 0, F.encode (d n) (F.generator (d n)))
       else F.encode (d n) (F.generator (d n))) = F.encode (d n) mVal := by
     cases bit <;> simp [mVal, hm0]
-  supp_cases hct [cramerShoupEncryptProb, hmWord] with ⟨b, -, rfl⟩
+  supp_cases hct [cramerShoupEncryptProb, hpkWF, ↓reduceIte, hmWord] with ⟨b, hb, rfl⟩
   have hctEq := F.exists_cramerShoupEncrypt_of_key H d hpk rfl
     (mVal := mVal) (adWord := []) (b := b)
   set pkVal := F.withKey.cramerShoupPublicKey (d n, hk) (a : ZMod (F.order (d n)))
-    (sk.s : ZMod (F.order (d n))) (sk.t : ZMod (F.order (d n)))
-    (sk.s₁ : ZMod (F.order (d n))) (sk.t₁ : ZMod (F.order (d n)))
-    (sk.s₂ : ZMod (F.order (d n))) (sk.t₂ : ZMod (F.order (d n)))
+    (sk.s : ZMod _) (sk.t : ZMod _) (sk.s₁ : ZMod _) (sk.t₁ : ZMod _)
+    (sk.s₂ : ZMod _) (sk.t₂ : ZMod _)
   set ctAlg := F.withKey.cramerShoupEncrypt H (d n, hk) pkVal mVal [] (b : ZMod (F.order (d n)))
-  let ctAlg' : CramerShoupCiphertext (F.Carrier (d n)) :=
-    ⟨ctAlg.v, ctAlg.w, ctAlg.e + F.generator (d n), ctAlg.z'⟩
+  let ctAlg' : CramerShoupCiphertext _ := ⟨ctAlg.v, ctAlg.w, ctAlg.e + F.generator (d n), ctAlg.z'⟩
   have hmaulEq : maul n keys.1 (F.withKey.encodeCramerShoupCiphertext (d n, hk) ctAlg) =
       F.withKey.encodeCramerShoupCiphertext (d n, hk) ctAlg' := by
     dsimp only [maul, encodeCramerShoupCiphertext, CramerShoupCiphertext.map]
@@ -819,15 +850,10 @@ private theorem maulCond_cramerShoupCollidingEMaul
     simp only [encodeCramerShoupCiphertext,
       decodeCramerShoupCiphertextWords_encCramerShoupCiphertextWords,
       CramerShoupCiphertext.map, CramerShoupCiphertext.mk.injEq, ctAlg'] at hDec
-    have heEq := F.encode_injective (d n) hDec.2.2.1
-    change ctAlg.e + F.generator (d n) = ctAlg.e at heEq
-    exact F.generator_ne_zero (d n) (by simpa using heEq)
-  · have hdecOpt : F.cramerShoupDecryptOpt H isElem d n keys.2
-        (F.withKey.encodeCramerShoupCiphertext (d n, hk) ctAlg') =
-        some (F.encode (d n) (mVal + F.generator (d n))) := by
-      rw [hsk]
-      exact F.cramerShoupADDecryptOpt_of_hash_eq H hmem d (hcol hk hhkLen ctAlg.v ctAlg.w ctAlg.e)
-    rw [hdecOpt]
+    exact F.generator_ne_zero (d n) (by simpa [ctAlg] using F.encode_injective (d n) hDec.2.2.1)
+  · rw [hsk, cramerShoupDecryptOpt, F.cramerShoupADDecryptOpt_of_hash_eq H hmem d ha0
+      (F.withKey.natCast_ne_zero_of_mem_sampleNonzeroExp n _ hb) hskValid
+      (hcol hk hhkLen ctAlg.v ctAlg.w ctAlg.e)]
     constructor
     · intro hTarget
       have hVal := F.encode_injective (d n)
@@ -961,13 +987,15 @@ theorem advantage_cca2ADGameOn_cramerShoupCollidingAD_eq_one
     refine eval_cca2ADGameOn_adIgnoreAdversary (fun _ _ => by
         simp [cramerShoupValid, hm0, (hmem _ _).mpr ⟨_, rfl⟩])
       (fun _ _ => had) fun keys hkeys ct hct => ?_
-    obtain ⟨hk, a, sk, hhkLen, hpk, hsk⟩ :=
+    obtain ⟨hk, a, sk, hhkLen, ha0, hskValid, hpkWF, hpk, hsk⟩ :=
       F.exists_of_mem_support_cramerShoupKeyGenProb d keyLen hkeys
     let mVal : F.Carrier (d n) := if bit then F.generator (d n) else 0
     have hmWord : (if bit then F.encode (d n) (F.generator (d n))
         else F.smul (d n, 0, F.encode (d n) (F.generator (d n)))) = F.encode (d n) mVal := by
       cases bit <;> simp [mVal, hm0]
-    supp_cases hct [cramerShoupADEncryptProb, hmWord] with ⟨b, -, rfl⟩
+    supp_cases hct [cramerShoupADEncryptProb, hpkWF, ↓reduceIte, hmWord] with ⟨b, hb, rfl⟩
+    have hb0 : (b : ZMod (F.order (d n))) ≠ 0 :=
+      F.withKey.natCast_ne_zero_of_mem_sampleNonzeroExp n _ hb
     have hctEq := F.exists_cramerShoupEncrypt_of_key H d hpk rfl
       (mVal := mVal) (adWord := encAD ad₀) (b := b)
     have hdecOpt : F.cramerShoupADDecryptOpt H isElem d n keys.2
@@ -976,8 +1004,8 @@ theorem advantage_cca2ADGameOn_cramerShoupCollidingAD_eq_one
           (encAD ad₀) b) (encAD ad₁) =
         some (F.encode (d n) mVal) := by
       rw [hctEq, hsk]
-      simpa [add_zero] using F.cramerShoupADDecryptOpt_of_hash_eq H hmem d (shift := 0)
-        (by simpa [add_zero] using hcol hk hhkLen _ _ _)
+      simpa [add_zero] using F.cramerShoupADDecryptOpt_of_hash_eq H hmem d ha0 hb0 hskValid
+        (shift := 0) (by simpa [add_zero] using hcol hk hhkLen _ _ _)
     rw [hdecOpt]
     constructor
     · intro hEq

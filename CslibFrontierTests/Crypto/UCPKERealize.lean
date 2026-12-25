@@ -697,7 +697,8 @@ example (pk sk : List Bool) :
       Bool.false_and]
   · simp only [cramerShoupWordPKEScheme, DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt,
       PrimeOrderGroupFamily.cramerShoupDecryptOpt, PrimeOrderGroupFamily.cramerShoupADDecryptOpt,
-      PrimeOrderGroupFamily.decodeCramerShoup, hct, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      PrimeOrderGroupFamily.decodeCramerShoup, hct, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      ite_self]
 
 -- Neither security assumption holds for this fixture.
 example : ¬ schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (fun _ => PMF.pure d23) :=

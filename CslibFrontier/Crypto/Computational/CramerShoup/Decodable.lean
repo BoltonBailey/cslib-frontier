@@ -60,6 +60,12 @@ theorems without `isElem`, `hisElem`, or `hmem` parameters.
   $\mathcal{D}$ is open (#5293).
   [CramerShoup2003], Theorem 1 (Section 6.2), needs only target collision resistance, which is
   weaker, so these theorems use a stronger hash assumption than the original paper.
+* **Hardened variant (deviation from Exercise 12.27)**: as documented under "Hardened
+  non-degenerate sampling and non-identity validation" in
+  `CslibFrontier.Crypto.Computational.CramerShoup`, the scheme conditions `a`, the projected
+  public-key elements, and `b` to be nonzero/non-identity, returns `[]` on malformed or degenerate
+  public keys, and rejects `v = 0` or `w = 0` (and malformed or degenerate `skBits`) in
+  decryption.
 
 ## References
 
@@ -109,7 +115,11 @@ hashes whatever associated-data word it is given. A general space $\mathcal{D}$ 
 it needs decryption to reject associated data outside $\mathcal{D}$. This is
 `PrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD` over a
 `DecodablePrimeOrderGroupFamily`, whose `F.isElem` supplies the group-membership test (no external
-`isElem`, `hisElem`, or `hmem` parameters). -/
+`isElem`, `hisElem`, or `hmem` parameters). For the hardened-variant deviations from
+Exercise 12.27 (nonzero `a`, projected public keys, and `b`, `[]` on malformed or degenerate
+public keys, and non-identity `v`, `w` and `skBits` checks in decryption), see "Hardened
+non-degenerate sampling and non-identity validation" in
+`CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : DecodablePrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
@@ -137,7 +147,10 @@ under DDH and collision resistance of $H'$ on its well-formed inputs
 $\mathbb{G}^3 \times \mathcal{D}$, here with $\mathcal{D} = \{[]\}$:
 `PrimeOrderGroupFamily.DDH.indcca2On_cramerShoup` over a `DecodablePrimeOrderGroupFamily`, whose
 `F.isElem` supplies the group-membership test (no external `isElem`, `hisElem`, or `hmem`
-parameters). -/
+parameters). For the hardened-variant deviations from Exercise 12.27 (nonzero `a`, projected
+public keys, and `b`, `[]` on malformed or degenerate public keys, and non-identity `v`, `w` and
+`skBits` checks in decryption), see "Hardened non-degenerate sampling and non-identity validation"
+in `CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2On_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
@@ -164,7 +177,10 @@ pp. 521–522, in the fully adaptive multi-challenge Attack Game 12.1, printed p
 method of Theorem 12.9, printed pp. 489–493, and Theorem 12.1, printed p. 468) under DDH and
 collision resistance of $H'$ on its well-formed inputs $\mathbb{G}^3 \times \mathcal{D}$, here with
 $\mathcal{D} = \{[]\}$: `PrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup` over a
-`DecodablePrimeOrderGroupFamily`. -/
+`DecodablePrimeOrderGroupFamily`. For the hardened-variant deviations from Exercise 12.27
+(nonzero `a`, projected public keys, and `b`, `[]` on malformed or degenerate public keys, and
+non-identity `v`, `w` and `skBits` checks in decryption), see "Hardened non-degenerate sampling
+and non-identity validation" in `CslibFrontier.Crypto.Computational.CramerShoup`. -/
 theorem DDH.indcca2InterleavedOn_cramerShoup
     {F : DecodablePrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
