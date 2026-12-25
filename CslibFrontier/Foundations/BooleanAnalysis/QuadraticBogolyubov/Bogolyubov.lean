@@ -30,7 +30,7 @@ import Mathlib.Tactic.Ring
 
 This module proves two results over `𝔽₂ⁿ` modeled on Castro-Silva, Golovnev, Gur, and Wolf
 (*A Quadratic Bogolyubov Theorem and Quantum Worst-Case to Average-Case Reductions*,
-ECCC TR26-360 / arXiv:2612.09000):
+`arXiv:2612.09000v1` / ECCC TR26-360, [CastroSilvaGolovnevGurWolf2026]):
 
 ## Part 1 — Unconditional Exponential-Complexity Quadratic Bogolyubov over `𝔽₂ⁿ`
 
@@ -55,12 +55,12 @@ in `#18399`.
 * `RelativeU3InverseHypothesis`: explicit hypothesis formalizing the centered-indicator `𝔽₂ⁿ`
   special case of TR26-360 Theorem 4.3 (`thm:relative_U3`) without introducing any axiom (proving
   this hypothesis via Appendix E / Prendiville is tracked in `#18399`).
-* `quadratic_uniformity_of_relative_u3_inverse` (conditional §4 reduction for Theorem 4.7 /
+* `quadratic_uniformity_of_relative_u3_inverse` (conditional §4.1 reduction for Theorem 4.6 /
   `thm:regularisation`), `robust_quadratic_bogolyubov_of_relative_u3_inverse` (conditional §4
   reduction for Theorem 4.2 / `thm:robust_QBogo`), and
   `quadratic_bogolyubov_of_relative_u3_inverse` (conditional §4 reduction for Theorem 4.1 /
-  `thm:QBogo`), consuming the unconditional `relative_counting_lemma` (Proposition 4.3) and
-  `puncturedCubeExpect_indicator_sub_le` (Lemma 4.4).
+  `thm:QBogo`), consuming the unconditional `relative_counting_lemma` (Proposition 4.4) and
+  `puncturedCubeExpect_indicator_sub_le` (Lemma 4.5).
 -/
 
 set_option autoImplicit false
@@ -606,7 +606,8 @@ unconditionally (via Appendix E / Prendiville) is tracked in `#18399`. -/
       ε ^ k₀ ≤ ‖𝔼 x : W.carrier,
         (indicatorC A x.val - (relDensity W.carrier A : ℂ)) * zmod2SignC (q x.val)‖
 
-/-- **Conditional §4 reduction for TR26-360 Theorem 4.7 (`thm:regularisation`) over `𝔽₂ⁿ`**:
+/-- **Conditional §4.1 reduction for `arXiv:2612.09000v1` Theorem 4.6 (quadratic uniformity,
+`thm:regularisation`) over `𝔽₂ⁿ`**:
 assuming `RelativeU3InverseHypothesis C₀ k₀` (whose unconditional proof is tracked in `#18399`),
 for every `C ≥ C₀`, `0 < ε ≤ 1 / 2`, and `A ⊆ 𝔽₂ⁿ`, there exists a nonempty quadratic variety `W`
 with `δ_W(A) ≥ |A| / 2^n`, `β_W(A) ≤ ε`, `W.RankAtLeast (C * (W.quadCount + K))`,
@@ -668,7 +669,7 @@ theorem quadratic_uniformity_of_relative_u3_inverse {C₀ k₀ C n : ℕ}
           simpa [U₁, QuadraticVariety.carrier_addQuad] using hUb_dens
         let R := C * (U₁.quadCount + K)
         have hR_le : R ≤ Rmax := Nat.mul_le_mul_left C (by omega)
-        obtain ⟨U₂, hU₂_ne, hU₂_q, hU₂_l, hU₂_r, hU₂_d⟩ :=
+        obtain ⟨U₂, hU₂_ne, _, _, hU₂_q, hU₂_l, hU₂_r, hU₂_d⟩ :=
           regularisation_step (R := R) U₁ A hU₁_ne
         have hU₂_rank : U₂.RankAtLeast (C * (U₂.quadCount + K)) :=
           hU₂_r.mono (Nat.mul_le_mul_left C (Nat.add_le_add_right hU₂_q K))

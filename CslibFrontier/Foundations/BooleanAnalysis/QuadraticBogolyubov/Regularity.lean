@@ -27,12 +27,18 @@ import Mathlib.Tactic.Ring
 
 This module provides the regularity and density-increment infrastructure for the Quadratic
 Bogolyubov Theorem over `𝔽₂ⁿ` from Castro-Silva, Golovnev, Gur, and Wolf (*A Quadratic Bogolyubov
-Theorem and Quantum Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXiv:2612.09000):
+Theorem and Quantum Worst-Case to Average-Case Reductions*, `arXiv:2612.09000v1` / ECCC TR26-360,
+[CastroSilvaGolovnevGurWolf2026]):
 
-* Relative density `relDensity` (`δ_W(A)`) and quadratic bias `quadBias` (`β_W(A)`),
-* **Lemma 4.5 (`lem:density`)**: `density_increment_of_quad_corr` (quadratic correlation yields a
-  level-set density increment),
-* **Lemma 4.6 (`lem:regularisation`)**: `regularisation_step` for `QuadraticVariety`, and
+* Relative density `relDensity` (`δ_W(A)`) and quadratic bias `quadBias` (`β_W(A)`, §4.1),
+* **Lemma 4.7 (`lem:density`, §4.1)**: `density_increment_of_quad_corr` (quadratic correlation
+  yields a level-set density increment),
+* **Lemma 4.8 (`lem:regularisation`, §4.1, p. 13) library variant**: `regularisation_step` for
+  `QuadraticVariety`, used in the proof of quadratic uniformity (**Theorem 4.6**). Whereas
+  Lemma 4.8 of `arXiv:2612.09000v1` (§4.1, p. 13) states the rank threshold as `C(d₂ + K)`, this
+  library variant uses an absolute natural-number rank threshold `R`, requires
+  `W.carrier.Nonempty` explicitly, and exposes both carrier inclusion `W'.carrier ⊆ W.carrier`
+  and linear direction inclusion `W'.dir ≤ W.dir`, and
 * **Appendix F / Theorem F.2 (`thm:GT`) over `𝔽₂ⁿ` with exponential complexity**:
   `PureQuadraticFactor` and `PureQuadraticFactor.local_koopman_von_neumann_f2_exp`. Because the
   underlying `U³` inverse theorem (`u3_inverse_affineSubspace`) uses Ruzsa's torsion Freiman bound
@@ -84,7 +90,7 @@ theorem relDensity_univ {n : ℕ} (A : Finset (Fin n → ZMod 2)) :
   unfold relDensity
   simp [Fintype.card_fin, ZMod.card]
 
-/-- Quadratic bias `β_W(A) = ‖1_{A ∩ W} - δ_W(A) 1_W‖_{U³(W)}` of Section 4.1 of TR26-360. -/
+/-- Quadratic bias `β_W(A) = ‖1_{A ∩ W} - δ_W(A) 1_W‖_{U³(W)}` (`arXiv:2612.09000v1`, §4.1). -/
 noncomputable def quadBias {n : ℕ} (W : QuadraticVariety n)
     (A : Finset (Fin n → ZMod 2)) : ℝ :=
   localGowersU3 W (fun x => indicatorC A x - (relDensity W.carrier A : ℂ))
@@ -158,7 +164,7 @@ private theorem card_mul_relDensity_sq_le_sum_partition {n : ℕ} {ι : Type*} (
     ← card_mul_relDensity S A] at hexp
   linarith
 
-/-! ### Lemma 4.5 (`lem:density`): Density Increment from Quadratic Correlation -/
+/-! ### Lemma 4.7 (`lem:density`, `arXiv:2612.09000v1` §4.1): Density Increment -/
 
 /-- Adding a single quadratic constraint `q x = b` to a `QuadraticVariety`. -/
 @[expose] def QuadraticVariety.addQuad {n : ℕ} (W : QuadraticVariety n)
@@ -231,7 +237,7 @@ private theorem density_increment_level_sums {n : ℕ} (W A : Finset (Fin n → 
         split_ifs <;> simp
     rw [hreal, Complex.norm_real, Real.norm_eq_abs]
 
-/-- **Lemma 4.5 (`lem:density`) of TR26-360 — Density increment**:
+/-- **Lemma 4.7 (`lem:density`) of `arXiv:2612.09000v1` (§4.1): Density increment**:
 if `W ⊆ 𝔽₂ⁿ` is nonempty with `δ ≤ δ_W(A)` and `‖𝔼_{x ∈ W} (1_A(x) - δ) (-1)^{q(x)}‖ ≥ γ > 0`,
 then some level set `W_b = {x ∈ W : q(x) = b}` (`b ∈ 𝔽₂`) is nonempty and satisfies
 `δ_{W_b}(A) ≥ δ + (γ / 4) * (|W| / |W_b|)` (and in particular `≥ δ + γ / 4`). -/
@@ -268,7 +274,7 @@ theorem density_increment_of_quad_corr {n : ℕ} (W A : Finset (Fin n → ZMod 2
     (one_le_div hWb_pos).mpr (Nat.cast_le.mpr (card_le_card (filter_subset _ _)))
   exact ⟨b, hne, by nlinarith, by nlinarith⟩
 
-/-! ### Core Subspace Rank-Reduction Lemma & Lemma 4.6 (`lem:regularisation`) -/
+/-! ### Core Subspace Rank-Reduction Lemma & Lemma 4.8 (`lem:regularisation`, §4.1, p. 13) -/
 
 /-- Subtraction equals addition in `𝔽₂ⁿ`. -/
 private theorem vec_sub_eq_add {n : ℕ} (a b : Fin n → ZMod 2) : a - b = a + b :=
@@ -388,13 +394,17 @@ private theorem eq_dropped_coord_of_coset_const {n d : ℕ} {orig u x x₀ : Fin
   obtain ⟨i, rfl⟩ := Fin.exists_succAbove_eq (mem_erase.mp hj).1
   rw [hagree i]
 
-/-- Single regularisation step for `QuadraticVariety`: if `W.carrier.Nonempty` and
-`¬ W.RankAtLeast R`, then some sub-variety `W'` has `W'.quadCount + 1 = W.quadCount`,
-`W'.linCodim ≤ W.linCodim + R`, `W'.carrier.Nonempty`, and `δ_W(A) ≤ δ_{W'}(A)`. -/
+/-- Single rank-reduction step for `QuadraticVariety` (building block for the library's
+absolute-rank variant of Lemma 4.8, `arXiv:2612.09000v1`, §4.1, p. 13): if `W.carrier.Nonempty`
+and `¬ W.RankAtLeast R`, then some sub-variety `W'` has `W'.carrier.Nonempty`,
+`W'.carrier ⊆ W.carrier`, `W'.dir ≤ W.dir`, `W'.quadCount + 1 = W.quadCount`,
+`W'.linCodim ≤ W.linCodim + R`, and `δ_W(A) ≤ δ_{W'}(A)`. -/
 private theorem regularisation_single_step {n R : ℕ} (W : QuadraticVariety n)
     (A : Finset (Fin n → ZMod 2)) (hW : W.carrier.Nonempty) (hlow : ¬ W.RankAtLeast R) :
     ∃ W' : QuadraticVariety n,
       W'.carrier.Nonempty ∧
+      W'.carrier ⊆ W.carrier ∧
+      W'.dir ≤ W.dir ∧
       W'.quadCount + 1 = W.quadCount ∧
       W'.linCodim ≤ W.linCodim + R ∧
       relDensity W.carrier A ≤ relDensity W'.carrier A := by
@@ -437,33 +447,45 @@ private theorem regularisation_single_step {n R : ℕ} (W : QuadraticVariety n)
           (mem_filter.mp hx₀K).2 fun i => (hrest i).trans (hx₀W'.2 _).symm).trans (hx₀W'.2 j₀)
       · obtain ⟨i, rfl⟩ := Fin.exists_succAbove_eq hj
         exact hrest i
-    refine ⟨W', hcar_eq ▸ ⟨x₀, hx₀⟩, rfl, ?_, hcar_eq ▸ hdens⟩
+    refine ⟨W', hcar_eq ▸ ⟨x₀, hx₀⟩, hcar_eq ▸ inter_subset_left, hKV, rfl, ?_, hcar_eq ▸ hdens⟩
     have hcod1 := W0.linCodim_add_finrank
     have hcod2 := W'.linCodim_add_finrank
     dsimp only [W0, W'] at hcod1 hcod2 ⊢
     omega
 
-/-- **Lemma 4.6 (`lem:regularisation`) of TR26-360**:
+/-- Library variant of the regularisation lemma (**Lemma 4.8**, `lem:regularisation`,
+`arXiv:2612.09000v1`, §4.1, p. 13), used in the proof of quadratic uniformity (**Theorem 4.6**):
 for every nonempty `QuadraticVariety` `W` of complexity `(d₁, d₂)` and every target rank `R : ℕ`,
-there exists a nonempty sub-variety `W'` with `W'.quadCount ≤ d₂`,
-`W'.linCodim ≤ d₁ + (d₂ - W'.quadCount) * R`, `W'.RankAtLeast R`, and `δ_W(A) ≤ δ_{W'}(A)`. -/
+there exists a nonempty sub-variety `W'` with `W'.carrier ⊆ W.carrier`, `W'.dir ≤ W.dir`,
+`W'.quadCount ≤ d₂`, `W'.linCodim ≤ d₁ + (d₂ - W'.quadCount) * R`, `W'.RankAtLeast R`, and
+`δ_W(A) ≤ δ_{W'}(A)`.
+
+Whereas Lemma 4.8 of `arXiv:2612.09000v1` (§4.1, p. 13) states the rank threshold as `C(d₂ + K)`,
+this library variant uses an absolute natural-number rank threshold `R`, takes
+`W.carrier.Nonempty` explicitly, and additionally exposes the linear direction inclusion
+`W'.dir ≤ W.dir`. -/
 theorem regularisation_step {n R : ℕ} (W : QuadraticVariety n) (A : Finset (Fin n → ZMod 2))
     (hW : W.carrier.Nonempty) :
     ∃ W' : QuadraticVariety n,
       W'.carrier.Nonempty ∧
+      W'.carrier ⊆ W.carrier ∧
+      W'.dir ≤ W.dir ∧
       W'.quadCount ≤ W.quadCount ∧
       W'.linCodim ≤ W.linCodim + (W.quadCount - W'.quadCount) * R ∧
       W'.RankAtLeast R ∧
       relDensity W.carrier A ≤ relDensity W'.carrier A := by
   induction hm : W.quadCount generalizing W with
   | zero =>
-    exact ⟨W, hW, hm.le, by simp [hm], QuadraticVariety.rankAtLeast_of_quadCount_zero hm R, le_rfl⟩
+    exact ⟨W, hW, Subset.rfl, le_rfl, hm.le, by simp [hm],
+      QuadraticVariety.rankAtLeast_of_quadCount_zero hm R, le_rfl⟩
   | succ m ih =>
     by_cases hr : W.RankAtLeast R
-    · exact ⟨W, hW, hm.le, by simp [hm], hr, le_rfl⟩
-    · obtain ⟨U₁, hU₁_ne, hq1, hl1, hd1⟩ := regularisation_single_step W A hW hr
-      obtain ⟨W', hW'_ne, hq2, hl2, hr2, hd2⟩ := ih U₁ hU₁_ne (by omega)
-      refine ⟨W', hW'_ne, by omega, ?_, hr2, hd1.trans hd2⟩
+    · exact ⟨W, hW, Subset.rfl, le_rfl, hm.le, by simp [hm], hr, le_rfl⟩
+    · obtain ⟨U₁, hU₁_ne, hU₁_sub, hU₁_dir, hq1, hl1, hd1⟩ :=
+        regularisation_single_step W A hW hr
+      obtain ⟨W', hW'_ne, hW'_sub, hW'_dir, hq2, hl2, hr2, hd2⟩ := ih U₁ hU₁_ne (by omega)
+      refine ⟨W', hW'_ne, hW'_sub.trans hU₁_sub, hW'_dir.trans hU₁_dir, by omega, ?_, hr2,
+        hd1.trans hd2⟩
       have hmul : (m + 1 - W'.quadCount) * R = R + (m - W'.quadCount) * R := by
         rw [show m + 1 - W'.quadCount = 1 + (m - W'.quadCount) by omega, add_mul, one_mul]
       omega

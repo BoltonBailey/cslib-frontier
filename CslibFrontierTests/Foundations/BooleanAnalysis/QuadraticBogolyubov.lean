@@ -24,6 +24,7 @@ Strict `module` client checks verifying:
   7-point quadratic self-correction (`quad_seven_point_recovery`), and 3-vertex sumset recovery
   (`cube_three_vertices_sum`);
 * non-vacuous theorem instantiations on concrete dense sets `A ⊆ 𝔽₂ⁿ` for
+  `regularisation_step` (verifying sub-variety carrier and direction inclusion),
   `robust_linear_bogolyubov`, `u3_inverse_f2`,
   `PureQuadraticFactor.local_koopman_von_neumann_f2_exp`, and `quadratic_bogolyubov_f2_exp`.
 -/
@@ -199,5 +200,25 @@ theorem concrete_u3_inverse_instantiation :
   refine u3_inverse_f2 hf (by norm_num : (0 : ℝ) < 1 / 2) ?_
   rw [hu3]
   norm_num
+
+/-- Positive witness for `regularisation_step`: regularising `varAnd2` at rank `3` against the
+disjoint singleton `{![1, 1]}` yields a nonempty sub-variety `W'` with
+`W'.carrier ⊆ varAnd2.carrier`, `W'.dir ≤ varAnd2.dir`, `W'.RankAtLeast 3`, and
+`![1, 1] ∉ W'.carrier`. -/
+theorem regularisation_step_subset_witness :
+    ∃ W' : QuadraticVariety 2,
+      W'.carrier.Nonempty ∧
+      W'.carrier ⊆ varAnd2.carrier ∧
+      W'.dir ≤ varAnd2.dir ∧
+      W'.RankAtLeast 3 ∧
+      ![(1 : ZMod 2), 1] ∉ W'.carrier := by
+  have hne : varAnd2.carrier.Nonempty := ⟨0, concrete_variety_witnesses.1⟩
+  obtain ⟨W', hW'_ne, hsub, hdir, _, _, hrank, _⟩ :=
+    regularisation_step (R := 3) varAnd2 {![1, 1]} hne
+  have hnot : ![(1 : ZMod 2), 1] ∉ varAnd2.carrier := by
+    rw [QuadraticVariety.mem_carrier]
+    rintro ⟨_, hq⟩
+    exact (one_ne_zero : (1 : ZMod 2) ≠ 0) (by simpa [varAnd2, quadAnd2] using hq (0 : Fin 1))
+  exact ⟨W', hW'_ne, hsub, hdir, hrank, fun hmem => hnot (hsub hmem)⟩
 
 end CslibFrontierTests.Foundations.BooleanAnalysis.QuadraticBogolyubov
