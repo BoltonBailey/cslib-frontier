@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
 public import CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic
 
-import CslibFrontier.Crypto.Computational.RLWE.CKKS
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -222,20 +221,13 @@ theorem rnsMulRelin_phase_and_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasis 
     fun i => tensorMul (rct₁ i) (rct₂ i)
   refine ⟨p₁ * p₂ + e_ks, fun i => ?_, fun j => ?_⟩
   · rw [rnsMulRelin, hks_ph i, phase_tensorMul, hph₁ i, hph₂ i, map_add, map_mul]
-  · have hm {u v : ℂ} {U V : ℝ} (hu : ‖u‖ ≤ U) (hv : ‖v‖ ≤ V) : ‖u * v‖ ≤ U * V :=
-      (norm_mul u v).le.trans (mul_le_mul hu hv (norm_nonneg _) ((norm_nonneg _).trans hu))
-    have hks_emb := norm_embedInt_le hd e_ks
+  · have hks_emb := norm_embedInt_le hd e_ks
       (B := ((d * (∑ i : Fin k, B.q i / 2) * B_ksk : ℕ) : ℝ))
       (fun r => by
         rw [← Int.cast_abs]
         simpa only [Int.cast_natCast] using (Int.cast_le (R := ℝ)).mpr (hks_bd r)) j
-    rw [show embedInt hd (p₁ * p₂ + e_ks) j - w₁ j * w₂ j =
-        w₁ j * (embedInt hd p₂ j - w₂ j) + w₂ j * (embedInt hd p₁ j - w₁ j) +
-          (embedInt hd p₁ j - w₁ j) * (embedInt hd p₂ j - w₂ j) + embedInt hd e_ks j by
-      simp only [map_add, map_mul, Pi.add_apply, Pi.mul_apply]
-      ring]
-    refine (norm_add_le_of_le (norm_add_le_of_le (norm_add_le_of_le
-      (hm (hM₁ j) (hE₂ j)) (hm (hM₂ j) (hE₁ j))) (hm (hE₁ j) (hE₂ j))) hks_emb).trans ?_
+    simp only [map_add, map_mul, Pi.add_apply, Pi.mul_apply]
+    refine (norm_mul_approx_add_le (hM₁ j) (hM₂ j) (hE₁ j) (hE₂ j) hks_emb).trans ?_
     simp only [rnsMulRelinError, Nat.cast_mul]
     linarith [show (d : ℝ) * ((d : ℝ) * ((∑ i : Fin k, B.q i / 2 : ℕ) : ℝ) * (B_ksk : ℝ)) =
       (d : ℝ) ^ 2 * ((∑ i : Fin k, B.q i / 2 : ℕ) : ℝ) * (B_ksk : ℝ) by ring]
@@ -319,9 +311,9 @@ theorem rnsMulRescale_phase_and_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasi
     rlk e_rlk hrlk he_rlk rct₁ rct₂ p₁ p₂ w₁ w₂ hph₁ hph₂ hM₁ hM₂ hE₁ hE₂
   exact rnsRescale_phase_and_error_le hd B s _ p_mul (fun j => w₁ j * w₂ j) hp_mul he_mul
 
-/-- Approximate decryption error bound for `rnsDecrypt`, reusing `CKKS.decrypt_approx_error_le`:
-if every limb has phase `castPoly p` with `‖p‖_∞ < B.Q / 2` and `‖σ(p) j - Δ * z j‖ ≤ E` for
-`Δ > 0`, then `‖rnsDecrypt hd B Δ s rct j - z j‖ ≤ E / Δ`. -/
+/-- Approximate decryption error bound for `rnsDecrypt`: if every limb has phase `castPoly p`
+with `‖p‖_∞ < B.Q / 2` and `‖σ(p) j - Δ * z j‖ ≤ E` for `Δ > 0`, then
+`‖rnsDecrypt hd B Δ s rct j - z j‖ ≤ E / Δ`. -/
 theorem rnsDecrypt_approx_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasis k) {Δ E : ℝ} (hΔ : 0 < Δ)
     (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
     (rct : ∀ i : Fin k, Ciphertext d (B.q i)) (p : Negacyclic ℤ d) (z : Fin (d / 2) → ℂ)
@@ -330,14 +322,9 @@ theorem rnsDecrypt_approx_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasis k) {
     (herr : ∀ j : Fin (d / 2), ‖embedInt hd p j - (Δ : ℂ) * z j‖ ≤ E)
     (j : Fin (d / 2)) :
     ‖rnsDecrypt hd B Δ s rct j - z j‖ ≤ E / Δ := by
-  let ctQ : Ciphertext d B.Q := ⟨0, (rnsPolyEquiv B d).symm fun i => (rct i).phase (s i)⟩
-  have hphQ_eq : ctQ.phase 0 = (rnsPolyEquiv B d).symm fun i => (rct i).phase (s i) := by
-    simp [ctQ, Ciphertext.phase]
-  have hphQ : ctQ.phase 0 = castPoly p := by
-    rw [hphQ_eq]
-    exact rnsPolyEquiv_symm_eq_castPoly B _ p hph
-  simpa only [rnsDecrypt, decrypt_apply, hphQ_eq] using
-    decrypt_approx_error_le hd hΔ 0 ctQ p z hphQ hnowrap herr j
+  rw [rnsDecrypt, rnsPolyEquiv_symm_eq_castPoly B _ p hph,
+    centerLiftPoly_castPoly_eq_of_real hnowrap]
+  exact norm_decode_sub_le hd hΔ p z j (herr j)
 
 /-- End-to-end approximate decryption bound for `rnsMulRescale` at output scale
 `Δ_out = Δ₁ * Δ₂ / B.q (Fin.last k)` for power-of-two ring dimension `2 ^ m`. (Existence of a slot
@@ -380,15 +367,10 @@ theorem rnsDecrypt_rnsMulRescale {k m : ℕ} (B : RNSBasis (k + 1)) (s : Negacyc
       simp only [Δ_out]
       push_cast
       ring] using he' i
-  refine rnsDecrypt_approx_error_le (pow_ne_zero m two_ne_zero) B.init hΔ_out _ _ p'
-    (fun i => z₁ i * z₂ i) hp' (fun r => (abs_coeffs_int_le_of_embedInt hm p' (fun i => ?_) r
-      ).trans_lt hnowrap) herr j
-  have hM12 (l : Fin (2 ^ m / 2)) : ‖z₁ l * z₂ l‖ ≤ M₁ * M₂ :=
-    (norm_mul _ _).le.trans (mul_le_mul (hM₁ l) (hM₂ l) (norm_nonneg _)
-      ((norm_nonneg _).trans (hM₁ l)))
-  have hpl := hscale Δ_out hΔ_out (fun l => z₁ l * z₂ l) (M₁ * M₂) hM12 i
-  linarith [norm_sub_norm_le (embedInt (pow_ne_zero m two_ne_zero) p' i)
-    ((Δ_out : ℂ) * (z₁ i * z₂ i)), herr i]
+  exact rnsDecrypt_approx_error_le (pow_ne_zero m two_ne_zero) B.init hΔ_out _ _ p'
+    (fun i => z₁ i * z₂ i) hp'
+    (fun r => (abs_coeffs_int_le_of_approx hm hΔ_out.le p' (fun i => z₁ i * z₂ i)
+      (fun l => norm_mul_le_of_le (hM₁ l) (hM₂ l)) herr r).trans_lt hnowrap) herr j
 
 /-! ### Witnesses -/
 

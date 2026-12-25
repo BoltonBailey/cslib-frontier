@@ -26,14 +26,14 @@ indistinguishability for a Cheon–Kim–Kim–Song (CKKS)–style approximate R
 encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 ≤ m`), stacked on
 `CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding`:
 
-1. **Centered lift, encryption, decryption, and single-gate bounds**
-   (`centerLiftPoly_castPoly_eq_of_real`, `encrypt`, `decrypt`, `rescale`, `rotate`, with the shared
-   `Cslib.Crypto.RLWE.mulRelin`): additive phase and canonical-embedding error
-   (`add_phase_and_error_le`), relinearized multiplication error (`mulRelin_error_le`), modulus
-   rescaling via `ZMod.modulusSwitch` (`rescale_phase_error_le`), cyclic `+1` slot rotation
-   (`rotate_phase_and_error_le`), combined multiplication-relinearization-rescaling
-   (`mulRescale_phase_and_error_le`), and end-to-end leveled circuit approximate evaluation
-   (`LeveledParams`, `Circuit`, `circuit_eval_phase_and_error_le`, `approx_eval_error_le`).
+1. **Encryption, decryption, and single-gate bounds** (`encrypt`, `decrypt`, `rescale`, `rotate`,
+   with shared `Cslib.Crypto.RLWE.mulRelin` and `CKKS.centerLiftPoly_castPoly_eq_of_real`):
+   additive phase and canonical-embedding error (`add_phase_and_error_le`), relinearized
+   multiplication error (`mulRelin_error_le`), modulus rescaling via `ZMod.modulusSwitch`
+   (`rescale_phase_error_le`), cyclic `+1` slot rotation (`rotate_phase_and_error_le`), combined
+   multiplication-relinearization-rescaling (`mulRescale_phase_and_error_le`), and end-to-end
+   leveled circuit approximate evaluation (`LeveledParams`, `Circuit`,
+   `circuit_eval_phase_and_error_le`, `approx_eval_error_le`).
 2. **Diagonal homomorphic linear transforms and homomorphic-sine modular reduction**
    (`diagMatVec`, `diagLinear`, `diagMatVec_eq_mulVec`,
    `canonicalEmbed_diagTransform_eq_mulVec`, `diagLinear_phase_and_error_le`, `scaledSin`,
@@ -129,16 +129,6 @@ section
 
 open Cslib Cslib.Crypto Cslib.Crypto.RLWE
 
-/-! ### Centered Integer Lift -/
-
-/-- Real-guard form of `centerLiftPoly_castPoly_eq`: if `∀ i, |(v.coeffs i : ℝ)| < q / 2`,
-then `centerLiftPoly (castPoly v) = v`. -/
-theorem centerLiftPoly_castPoly_eq_of_real {d q : ℕ} {v : Negacyclic ℤ d}
-    (hv : ∀ i : Fin d, |(v.coeffs i : ℝ)| < (q : ℝ) / 2) :
-    centerLiftPoly (castPoly (q := q) v) = v :=
-  centerLiftPoly_castPoly_eq fun i => by
-    exact_mod_cast (show (2 : ℝ) * |(v.coeffs i : ℝ)| < q by linarith [hv i])
-
 /-! ### Encryption, Decryption, Addition, Multiplication, Rescaling, and Rotation -/
 
 /-- Symmetric CKKS RLWE encryption `⟨a, a * s + m + e⟩` mod `q`. -/
@@ -184,15 +174,6 @@ theorem norm_embedInt_ks_le {d b ℓ B_ksk : ℕ} (hd : d ≠ 0) (e_ks : Negacyc
   simpa only [Nat.cast_mul, mul_assoc] using norm_embedInt_le hd e_ks
     (B := ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℝ)) (fun i => by exact_mod_cast hbd i) j
 
-private theorem norm_mul_approx_add_le {a b x y k : ℂ} {M₁ M₂ E₁ E₂ K : ℝ}
-    (hM₁ : ‖a‖ ≤ M₁) (hM₂ : ‖b‖ ≤ M₂) (hE₁ : ‖x - a‖ ≤ E₁) (hE₂ : ‖y - b‖ ≤ E₂)
-    (hK : ‖k‖ ≤ K) : ‖x * y + k - a * b‖ ≤ M₁ * E₂ + M₂ * E₁ + E₁ * E₂ + K := by
-  have hm {u v : ℂ} {U V : ℝ} (hu : ‖u‖ ≤ U) (hv : ‖v‖ ≤ V) : ‖u * v‖ ≤ U * V :=
-    (norm_mul u v).le.trans (mul_le_mul hu hv (norm_nonneg _) ((norm_nonneg _).trans hu))
-  rw [show x * y + k - a * b = a * (y - b) + b * (x - a) + (x - a) * (y - b) + k by ring]
-  exact norm_add_le_of_le (norm_add_le_of_le (norm_add_le_of_le (hm hM₁ hE₂) (hm hM₂ hE₁))
-    (hm hE₁ hE₂)) hK
-
 /-- CKKS multiplication + relinearization error bound:
 `‖σ(e_mul) j‖ ≤ ‖σ(m₁) j‖ * B₂ + ‖σ(m₂) j‖ * B₁ + B₁ * B₂ + d * ℓ * d * (2^b - 1) * B_ksk`. -/
 theorem mulRelin_error_le {d q : ℕ} [NeZero q] (hd : d ≠ 0) (b ℓ B_ksk : ℕ)
@@ -237,8 +218,8 @@ def rescale {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) : Ciphertext d q' where
     (rescale q q' ct).body.coeffs i = ZMod.modulusSwitch q' (ct.body.coeffs i) := by rfl
 
 /-- CKKS rescaling phase and `ℓ₁`-sharp error bound, derived from
-`exists_moduleLWEModulusSwitch_phase_of_intCast`: rescaling `ct` from `q` to `q'` maps phase `v`
-to `v' = (q' / q) • v + e_rs` (exact over `ℝ`) with coefficient error
+`exists_moduleLWEModulusSwitch_phase_of_intCast`: rescaling `ct` from `q` to `q'` maps
+phase `v` to `v' = (q' / q) • v + e_rs` (exact over `ℝ`) with coefficient error
 `|e_rs.coeffs i| ≤ (1 + ∑ l, |s.coeffs l|) / 2` and canonical-embedding error
 `‖σ(e_rs) j‖ ≤ d * (1 + ∑ l, |s.coeffs l|) / 2`. -/
 theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
@@ -261,20 +242,17 @@ theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
       simpa only [Ciphertext.phase, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply,
         hc, innerPoly, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] using
         congrArg (fun p : Negacyclic (ZMod q) d => p.coeffs i) hph.symm)
-  let e_rs : Negacyclic ℝ d := mapPoly (Int.castRingHom ℝ) (Negacyclic.ofCoeffs e') -
-    ((q' : ℝ) / (q : ℝ)) • mapPoly (Int.castRingHom ℝ) v
-  have he_coeff (i : Fin d) : |e_rs.coeffs i| ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
-    have hq := he'_near i
-    simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] at hq
-    rw [show e_rs.coeffs i = (((e' i : ℚ) - (q' : ℚ) / (q : ℚ) * (v.coeffs i : ℚ) : ℚ) : ℝ)
-      by simp [e_rs], ← Rat.cast_abs]
-    exact_mod_cast hq
+  obtain ⟨e_rs, hrs, hco, hemb⟩ :=
+    exists_rescale_real_error_le hd q q' (Negacyclic.ofCoeffs e') v he'_near
+  have hB : (((1 + ∑ _j : Fin 1, ∑ l : Fin d, |(s.coeffs l : ℚ)|) / 2 : ℚ) : ℝ) =
+      (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
+    push_cast
+    simp
   refine ⟨Negacyclic.ofCoeffs e', e_rs, Negacyclic.ext (funext fun i => by
     simpa only [moduleLWEModulusSwitch, rescale, Ciphertext.phase, Negacyclic.coeffs_sub,
       Negacyclic.coeffs_mul, Pi.sub_apply, hc, innerPoly, Finset.univ_unique,
       Fin.default_eq_zero, Finset.sum_singleton] using congrFun he'_ph i),
-    by simp [e_rs], he_coeff,
-    fun j => norm_canonicalEmbed_le d hd _ (fun k => by simpa using he_coeff k) j⟩
+    hrs, fun i => (hco i).trans_eq hB, fun j => (hemb j).trans_eq (by rw [hB])⟩
 
 /-- CKKS cyclic 1-slot homomorphic rotation via `automorphKeySwitch` with `k = 5`. -/
 def rotate {d q : ℕ} (b ℓ : ℕ)
@@ -332,12 +310,8 @@ theorem decrypt_approx_error_le {d q : ℕ} (hd : d ≠ 0) {Δ : ℝ} (hΔ : 0 <
     (herr : ∀ j : Fin (d / 2), ‖embedInt hd v j - (Δ : ℂ) * target j‖ ≤ B)
     (j : Fin (d / 2)) :
     ‖decrypt hd Δ s ct j - target j‖ ≤ B / Δ := by
-  rw [decrypt, hph, centerLiftPoly_castPoly_eq_of_real hnowrap,
-    show decode hd Δ v j - target j = ((Δ : ℂ)⁻¹) * (embedInt hd v j - (Δ : ℂ) * target j) by
-      rw [decode_apply, ← embedInt_apply, mul_sub,
-        inv_mul_cancel_left₀ (Complex.ofReal_ne_zero.mpr hΔ.ne')],
-    norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ, inv_mul_eq_div]
-  exact div_le_div_of_nonneg_right (herr j) hΔ.le
+  rw [decrypt, hph, centerLiftPoly_castPoly_eq_of_real hnowrap]
+  exact norm_decode_sub_le hd hΔ v target j (herr j)
 
 /-- Parameters for a leveled CKKS circuit with modulus chain `q`, scale chain `Δ`, base-`2^b`
 key-switching gadget `(b, ksLen, kskBound)`, secret bound `secretBound`, and fresh noise bound
@@ -451,9 +425,7 @@ theorem Circuit.norm_evalPlain_le {m : ℕ} (hm : 1 ≤ m)
   induction c with
   | input ℓ idx => exact hin ℓ idx
   | add _ _ ih₁ ih₂ => exact fun j => (norm_add_le _ _).trans (add_le_add (ih₁ j) (ih₂ j))
-  | mulRescale _ _ ih₁ ih₂ =>
-    exact fun j => (norm_mul _ _).le.trans
-      (mul_le_mul (ih₁ j) (ih₂ j) (norm_nonneg _) ((norm_nonneg _).trans (ih₁ j)))
+  | mulRescale _ _ ih₁ ih₂ => exact fun j => norm_mul_le_of_le (ih₁ j) (ih₂ j)
   | rotate _ ih => exact fun _ => ih _
 
 /-- Minimal validity predicate for leveled CKKS evaluation using only secret-key coefficient
@@ -609,14 +581,10 @@ theorem approx_eval_error_le {m ℓ : ℕ} (hm : 1 ≤ m) (P : LeveledParams m)
   have : NeZero (P.q ℓ) := ⟨(P.q_pos ℓ).ne'⟩
   obtain ⟨v, hph, herr⟩ :=
     circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c
-  refine decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s) _ v
+  exact decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s) _ v
     (c.evalPlain hm inputs) hph
-    (fun i => (abs_coeffs_int_le_of_embedInt hm v (fun j' => ?_) i).trans_lt hnowrap) herr j
-  have hpl : ‖(P.Δ ℓ : ℂ) * c.evalPlain hm inputs j'‖ ≤ P.Δ ℓ * c.plainBound inMag := by
-    simpa [abs_of_pos (P.Δ_pos ℓ)] using
-      mul_le_mul_of_nonneg_left (c.norm_evalPlain_le hm inputs inMag hinMag j') (P.Δ_pos ℓ).le
-  linarith [norm_sub_norm_le (embedInt (pow_ne_zero m two_ne_zero) v j')
-    ((P.Δ ℓ : ℂ) * c.evalPlain hm inputs j'), herr j']
+    (fun i => (abs_coeffs_int_le_of_approx hm (P.Δ_pos ℓ).le v (c.evalPlain hm inputs)
+      (c.norm_evalPlain_le hm inputs inMag hinMag) herr i).trans_lt hnowrap) herr j
 
 end
 

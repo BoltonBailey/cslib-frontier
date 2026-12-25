@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.Automorphism
+public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Rat.Floor
 public import Mathlib.Data.ZMod.ValMinAbs
 
@@ -23,10 +24,11 @@ Coefficientwise facts about reduction `castPoly : Negacyclic ℤ d →+* Negacyc
 rational polynomial scaling shared by the RLWE schemes (BFV, CKKS, and their evaluators):
 
 1. **Centered lift** (`centerLiftPoly`, `castPoly_centerLiftPoly`, `abs_centerLiftPoly_le`,
-   `two_mul_abs_centerLiftPoly_le`, `centerLiftPoly_castPoly_eq`): the coefficientwise
-   `ZMod.valMinAbs` lift (mapping into `(-q/2, q/2]` when `q ≠ 0`, and equal to the identity when
-   `q = 0`), which reduces back to its argument, has coefficients of magnitude at most `q / 2`
-   (for `[NeZero q]`), and inverts `castPoly` on integer polynomials with `2 * |v_i| < q`.
+   `two_mul_abs_centerLiftPoly_le`, `centerLiftPoly_castPoly_eq`,
+   `CKKS.centerLiftPoly_castPoly_eq_of_real`): the coefficientwise `ZMod.valMinAbs` lift (mapping
+   into `(-q/2, q/2]` when `q ≠ 0`, and equal to the identity when `q = 0`), which reduces back to
+   its argument, has coefficients of magnitude at most `q / 2` (for `[NeZero q]`), and inverts
+   `castPoly` on integer polynomials with `2 * |v_i| < q` (or `|v_i| < q / 2` over `ℝ`).
 2. **Kernel of `castPoly`** (`exists_quot_of_castPoly_eq`): two integer polynomials with the same
    reduction modulo `m` differ by `m` times an integer polynomial.
 3. **Nearest-integer rational scaling** (`roundScalePoly`, `coeffs_roundScalePoly`,
@@ -48,8 +50,9 @@ theorem/section locators or `register_result` entries are claimed.
 
 * `Cslib.Crypto.RLWE.castPoly_centerLiftPoly`, `Cslib.Crypto.RLWE.abs_centerLiftPoly_le`,
   `Cslib.Crypto.RLWE.two_mul_abs_centerLiftPoly_le`,
-  `Cslib.Crypto.RLWE.centerLiftPoly_castPoly_eq`: round trip, coefficient bounds, and no-wrap
-  inverse of the centered lift.
+  `Cslib.Crypto.RLWE.centerLiftPoly_castPoly_eq`,
+  `Cslib.Crypto.RLWE.CKKS.centerLiftPoly_castPoly_eq_of_real`: round trip, coefficient bounds,
+  and no-wrap inverse of the centered lift.
 * `Cslib.Crypto.RLWE.exists_quot_of_castPoly_eq`: equal reductions differ by a multiple of the
   modulus.
 * `Cslib.Crypto.RLWE.coeffs_roundScalePoly`,
@@ -97,6 +100,14 @@ theorem centerLiftPoly_castPoly_eq {d q : ℕ} {v : Negacyclic ℤ d}
   ext i
   simp only [coeffs_centerLiftPoly, coeffs_mapPoly, eq_intCast]
   exact Cslib.ForMathlib.ZMod.valMinAbs_intCast_of_two_mul_abs_lt (hv i)
+
+/-- Real-guard form of `centerLiftPoly_castPoly_eq`: if `∀ i, |(v.coeffs i : ℝ)| < q / 2`,
+then `centerLiftPoly (castPoly v) = v`. -/
+theorem CKKS.centerLiftPoly_castPoly_eq_of_real {d q : ℕ} {v : Negacyclic ℤ d}
+    (hv : ∀ i : Fin d, |(v.coeffs i : ℝ)| < (q : ℝ) / 2) :
+    centerLiftPoly (castPoly (q := q) v) = v :=
+  centerLiftPoly_castPoly_eq fun i => by
+    exact_mod_cast (show (2 : ℝ) * |(v.coeffs i : ℝ)| < q by linarith [hv i])
 
 /-- Two integer polynomials with equal reductions modulo `m` differ by a multiple of `m`. -/
 theorem exists_quot_of_castPoly_eq {d : ℕ} (m : ℕ) (p₁ p₂ : Negacyclic ℤ d)
