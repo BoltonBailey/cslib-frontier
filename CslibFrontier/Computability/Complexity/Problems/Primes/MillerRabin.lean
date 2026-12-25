@@ -37,8 +37,9 @@ Numbers below `2` and even numbers other than `2` are accepted outright, and `2`
 The test `MillerRabin.passes m a` checks the strong-liar condition for the base `a` modulo `m + 1`
 without computing the decomposition `m = 2 ^ s * t`, `t` odd: it scans every `j < |m|` with
 `2 ^ j ∣ m` and accepts when `m / 2 ^ j` is odd and `a ^ (m / 2 ^ j) ≡ 1`, or when `j > 0` and
-`a ^ (m / 2 ^ j) ≡ -1`. The powers use polynomial-time square-and-multiply
-(`Turing.MultiTapeTM.ComputableInPolyTime.binary_powMod`).
+`a ^ (m / 2 ^ j) ≡ -1`. Each round shifts `e = m >>> j` (`m / 2 ^ j`), checks `e <<< j = m`
+(`2 ^ j ∣ m`), and evaluates `Nat.powMod a e (m + 1)` once by repeated squaring modulo `m + 1`
+(certified in polynomial time by `Turing.MultiTapeTM.ComputableInPolyTime.binary_powMod`).
 
 Membership of the primes in `coRP` already follows from the AKS theorem: `primes_mem_P` (PRIMES is
 in `P`) with `P_subset_coRP`. The point of this file is the explicit randomized verifier and its
@@ -81,9 +82,10 @@ modulo `m + 1`. For `m > 0` this holds exactly when `a` is a strong liar for `m 
 (`passes_eq_true_iff`). -/
 @[expose] def passes (m a : ℕ) : Bool :=
   (List.range m.size).any fun j =>
-    m % 2 ^ j == 0 &&
-      ((m / 2 ^ j % 2 == 1 && a ^ (m / 2 ^ j) % (m + 1) == 1) ||
-        (0 < j && a ^ (m / 2 ^ j) % (m + 1) == m))
+    let e := m >>> j
+    e <<< j == m &&
+      let r := Nat.powMod a e (m + 1)
+      (e % 2 == 1 && r == 1) || (0 < j && r == m)
 
 /-- The **Miller–Rabin verifier** for the non-primes. It accepts `n < 2` and even `n ≠ 2`,
 rejects `2`, and on an odd `n > 2` accepts exactly when the base `1 + (ofBits r mod (n - 1))` fails
@@ -98,7 +100,17 @@ attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 /-- A Miller–Rabin round is computable in polynomial time. -/
 theorem passes_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => passes p.1 p.2) (encProd encNat encNat) encBool := by
-  unfold passes
+  have hbeq (m j : ℕ) : (m / 2 ^ j * 2 ^ j == m) = (m % 2 ^ j == 0) :=
+    Bool.eq_iff_iff.mpr <| by
+      simp only [beq_iff_eq, ← Nat.dvd_iff_div_mul_eq, Nat.dvd_iff_mod_eq_zero]
+  have heq : (fun p : ℕ × ℕ => passes p.1 p.2) = fun p =>
+      (List.range p.1.size).any fun j =>
+        p.1 % 2 ^ j == 0 &&
+          ((p.1 / 2 ^ j % 2 == 1 && p.2 ^ (p.1 / 2 ^ j) % (p.1 + 1) == 1) ||
+            (0 < j && p.2 ^ (p.1 / 2 ^ j) % (p.1 + 1) == p.1)) := by
+    funext p
+    simp only [passes, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, hbeq, Nat.powMod_def]
+  rw [heq]
   refine ComputableInPolyTime.anyWithInput (encA := encUnary) (by polytime) ?_
   have _ : ComputableInPolyTime
       (fun q : (ℕ × ℕ) × ℕ => q.1.2 ^ (q.1.1 / 2 ^ q.2) % (q.1.1 + 1))
@@ -131,8 +143,8 @@ theorem passes_eq_true_iff {m a : ℕ} (hm : 0 < m) :
   set t := ordCompl[2] m with ht
   have hst : 2 ^ s * t = m := Nat.ordProj_mul_ordCompl_eq_self m 2
   have htodd : t % 2 = 1 := Nat.two_dvd_ne_zero.1 (Nat.not_dvd_ordCompl Nat.prime_two hm.ne')
-  have hdvd : ∀ j, m % 2 ^ j = 0 ↔ j ≤ s := fun j => by
-    rw [← Nat.dvd_iff_mod_eq_zero]
+  have hdvd : ∀ j, m / 2 ^ j * 2 ^ j = m ↔ j ≤ s := fun j => by
+    rw [← Nat.dvd_iff_div_mul_eq]
     exact Nat.prime_two.pow_dvd_iff_le_factorization hm.ne'
   have hdiv : ∀ j ≤ s, m / 2 ^ j = 2 ^ (s - j) * t := fun j hj => by
     rw [← hst, show s = (s - j) + j by omega, pow_add, Nat.add_sub_cancel,
@@ -148,8 +160,9 @@ theorem passes_eq_true_iff {m a : ℕ} (hm : 0 < m) :
   have hsize : s < m.size :=
     Nat.lt_size.2 ((Nat.le_mul_of_pos_right _ (Nat.ordCompl_pos 2 hm.ne')).trans_eq hst)
   have hdivs : m / 2 ^ s = t := by rw [hdiv s le_rfl, Nat.sub_self, pow_zero, one_mul]
-  simp only [passes, List.any_eq_true, List.mem_range, Bool.and_eq_true, Bool.or_eq_true,
-    beq_iff_eq, decide_eq_true_eq]
+  simp only [passes, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, Nat.powMod_def,
+    List.any_eq_true, List.mem_range, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
+    decide_eq_true_eq]
   constructor
   · rintro ⟨j, -, hj, (⟨hjodd, h⟩ | ⟨hj0, h⟩)⟩ <;> have hjs := (hdvd j).1 hj
     · obtain rfl := (hodd j hjs).1 hjodd

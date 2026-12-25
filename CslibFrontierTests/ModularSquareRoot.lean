@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 import Mathlib.Tactic.NormNum.Prime
+meta import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 
 /-! Checked instances of the square-root algorithm of Goldreich Exercise 6.16, items 1–3. -/
 
@@ -37,5 +38,13 @@ example : Odd (descentExponents 13 10 2).1 ∧ Even (descentExponents 13 10 2).2
       ((2 : ℕ) : ZMod 13) ^ (descentExponents 13 10 2).2 = 1 := by
   have : Fact (Nat.Prime 13) := ⟨by norm_num⟩
   exact descentExponents_spec (by norm_num) (by decide) ⟨6, by decide⟩ (Or.inr (by decide))
+
+-- Compiled repeated-squaring square roots modulo 30-bit primes (`1000000007 ≡ 3 (mod 4)` and
+-- `998244353 = 119 * 2 ^ 23 + 1`, exercising 23 descent halvings with primitive root `3`).
+set_option linter.hashCommand false in
+#guard
+  let r1 := sqrtMod 1000000007 2 0
+  let r2 := sqrtMod 998244353 2 3
+  r1 * r1 % 1000000007 == 2 && r2 * r2 % 998244353 == 2
 
 end Cslib.Complexity.ModularSquareRoot

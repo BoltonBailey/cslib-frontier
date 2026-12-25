@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
@@ -238,6 +239,17 @@ example : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => powMod p.2.2 p.1 p.
 example : powMod 0 7 5 = 1 := by decide +kernel
 example : powMod 1 7 0 = 0 := by decide +kernel
 example : powMod 13 7 5 = 11 := by decide +kernel
+
+-- Compiled `@[csimp]` repeated-squaring checks on boundary moduli/exponents and 28-bit powers.
+set_option linter.hashCommand false in
+#guard
+  powMod 0 3 (1 <<< 27) == 1 &&
+    powMod 1 3 0 == 0 &&
+    powMod 1 3 (1 <<< 27) == 0 &&
+    powMod 1000000007 0 0 == 1 &&
+    powMod 1000000007 0 (1 <<< 27) == 0 &&
+    powMod 1000000007 3 (1 <<< 27) == 691951706 &&
+    ([0, 1, 1000000006].map (powMod 1000000007 3)) == [1, 3, 1]
 
 end CslibFrontierTests.PowModPlain
 

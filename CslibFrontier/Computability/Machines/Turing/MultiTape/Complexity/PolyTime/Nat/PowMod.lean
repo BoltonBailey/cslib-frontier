@@ -34,9 +34,13 @@ compose (`Turing.MultiTapeTM.powMod_powMod`), and powers of a unit are units
 ## Main definitions
 
 * `Turing.MultiTapeTM.powMod`: modular exponentiation, returning `1` at the modulus `0`.
+* `Turing.MultiTapeTM.powModImpl`: repeated-squaring compiler implementation of `powMod` via
+  `Nat.powMod`.
 
 ## Main results
 
+* `Turing.MultiTapeTM.powMod_eq_powModImpl`: `@[csimp]` compiler equivalence replacing `powMod`
+  with `powModImpl`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.binary_powMod`: modular exponentiation of computed
   binary values with a positive modulus.
 * `Turing.MultiTapeTM.computableInPolyTime_powMod`: `powMod` of computed binary values, with no
@@ -125,6 +129,16 @@ theorem ComputableInPolyTime.binary_powMod {α : Type} {input : α ↪ List Bool
 /-- Modular exponentiation `x ^ e mod M`. For the degenerate modulus `M = 0` it returns `1`
 instead of the unreduced power, so that it is computable in polynomial time on every input. -/
 @[expose] def powMod (M x e : ℕ) : ℕ := if M = 0 then 1 else x ^ e % M
+
+/-- Repeated-squaring compiler implementation of `powMod`, returning `1` at `M = 0` and
+delegating to `Nat.powMod` otherwise. -/
+def powModImpl (M x e : ℕ) : ℕ :=
+  if M = 0 then 1 else Nat.powMod x e M
+
+/-- Proved compiler replacement of `powMod` by `powModImpl`. -/
+@[csimp] theorem powMod_eq_powModImpl : @powMod = @powModImpl := by
+  funext M x e
+  simp only [powMod, powModImpl, Nat.powMod_def]
 
 theorem powMod_of_ne_zero {M : ℕ} (hM : M ≠ 0) (x e : ℕ) : powMod M x e = x ^ e % M := by
   simp [powMod, hM]

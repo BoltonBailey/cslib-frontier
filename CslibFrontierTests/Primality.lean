@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Computability.Complexity.Problems.Primes.MillerRabin
 import CslibFrontier.Computability.Complexity.Problems.Primes.SolovayStrassen
+meta import CslibFrontier.Computability.Complexity.Problems.Primes.MillerRabin
+meta import CslibFrontier.Computability.Complexity.Problems.Primes.SolovayStrassen
 import CslibFrontier.Foundations.NumberTheory.Primality.Miller
 import CslibFrontier.Foundations.NumberTheory.Primality.RabinMonier
 import Mathlib.Tactic.NormNum.LegendreSymbol
@@ -39,8 +41,7 @@ example : MillerRabin.passes 8 8 = true := by decide
 -- For `15`, `14 = 2 * 7`: `2 ^ 7 ≡ 8 (mod 15)`, so `2` is a witness, and `14 ≡ -1` is a liar.
 example : MillerRabin.passes 14 2 = false ∧ MillerRabin.passes 14 14 = true := by decide
 
--- `561 = 3 * 11 * 17` is a Carmichael number, but `2` is a Miller–Rabin witness for it. The
--- unreduced powers are large, so these are checked by the kernel alone.
+-- `561 = 3 * 11 * 17` is a Carmichael number, and `2` is a Miller-Rabin witness for it.
 example : MillerRabin.passes 560 2 = false := by decide +kernel
 
 -- `2047 = 23 * 89` is a strong pseudoprime to base `2`, and `3` is a witness for it.
@@ -49,6 +50,18 @@ example : MillerRabin.passes 2046 2 = true ∧ MillerRabin.passes 2046 3 = false
 
 -- Every nonzero residue modulo the prime `13` passes.
 example : ∀ a : Fin 12, MillerRabin.passes 12 (a + 1) = true := by decide
+
+-- Degenerate moduli (`m = 0`, `m = 1`) and repeated-squaring rounds on 28-bit and 31-bit inputs.
+set_option linter.hashCommand false in
+#guard
+  MillerRabin.passes 0 0 == false &&
+    MillerRabin.passes 0 2 == false &&
+    MillerRabin.passes 1 1 == true &&
+    MillerRabin.passes 1 2 == false &&
+    MillerRabin.passes ((1 <<< 27) + 2) 3 == false &&
+    ([2, 3, 5, 7].map (MillerRabin.passes 2147483646)) == [true, true, true, true] &&
+    MillerRabin.verifier ((1 <<< 27) + 3, [false, true]) == true &&
+    MillerRabin.verifier (2147483647, [true]) == false
 
 /-! ### Strong liars -/
 
@@ -178,6 +191,12 @@ example : SolovayStrassen.passes 561 2 = true ∧ SolovayStrassen.passes 561 5 =
 
 -- Every nonzero residue modulo the odd prime `13` passes.
 example : ∀ a : Fin 12, SolovayStrassen.passes 13 (a + 1) = true := by decide
+
+-- Repeated-squaring Solovay-Strassen rounds on 28-bit composite and 31-bit Mersenne prime inputs.
+set_option linter.hashCommand false in
+#guard
+  SolovayStrassen.passes ((1 <<< 27) + 3) 3 == false &&
+    ([2, 3, 5, 7].map (SolovayStrassen.passes 2147483647)) == [true, true, true, true]
 
 -- `passes_eq_true_iff` connects concrete rounds back to `ZMod.eulerLiars`.
 example : ZMod.unitOfCoprime 8 (by norm_num : Nat.Coprime 8 9) ∈ ZMod.eulerLiars 9 := by
