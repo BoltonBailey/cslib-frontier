@@ -83,11 +83,6 @@ def IsOmegaCode (K : Set (List α)) : Prop :=
     ls.flatten = ls'.flatten → ls = ls'
 
 omit [Inhabited α] in
-private theorem take_const (v : List α) (m : ℕ) :
-    (ωSequence.const v).take m = List.replicate m v :=
-  List.ext_getElem (by simp) fun i _ _ => by simp [get_const]
-
-omit [Inhabited α] in
 private theorem mem_of_mem_take {K : Set (List α)} {ls : ωSequence (List α)}
     (hls : ∀ k, ls k ∈ K) (n : ℕ) : ∀ w ∈ ls.take n, w ∈ K := by
   intro w hw

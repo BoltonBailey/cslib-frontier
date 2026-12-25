@@ -112,5 +112,6 @@ register_result "deletion-channel-correcting-examples" where
     satisfy P0 when m < l (for m ≥ l it can delete a whole infinite tail). \
     P1 and P2 for δ(m, l) with m < l are in deletion-channel-p-channel. Not formalized: \
     insertion and substitution channels and their combinations, Theorems 4.1 [59] and 4.2 [70], \
-    the disjointness claim of Example 4.1(2), the positive claims of Example 4.1(3) (K is \
-    (γ, ω)- and (γ, ζ)-correcting) and Example 4.1(4)."
+    and the claim of Example 4.1(3) that K is (γ, ζ)-correcting. The disjointness claim of \
+    Example 4.1(2), the (γ, ω)-correctness claim of Example 4.1(3) and Example 4.1(4) are in \
+    deletion-channel-example-4-1-claims."

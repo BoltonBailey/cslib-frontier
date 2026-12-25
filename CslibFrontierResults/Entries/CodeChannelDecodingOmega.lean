@@ -32,7 +32,7 @@ register_result "channel-decodability-example43" where
     Cslib.Language.Channel.eq_of_mem_outputs_deletion_example43,
     Cslib.Language.Channel.IsRightDecodableLeOmega.isRightDecodable,
     Cslib.Language.IsDeletion.exists_eraseFrom_take_eq,
-    Cslib.Language.eraseFrom_eq_or_eraseIdx
+    Cslib.Language.exists_eraseFrom_eq_eraseIdxOpt
   ]
   review := .agentReviewed
   reviewNote := "Separate-context agent primary-source check by claude-source-21399 at commit \

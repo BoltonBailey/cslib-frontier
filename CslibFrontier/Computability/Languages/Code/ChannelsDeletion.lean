@@ -36,6 +36,10 @@ positions deleted, where any `l` consecutive positions contain at most `m` posit
 * `Channel.isOmegaCorrecting_deletion_zeros`, `Channel.not_isCorrecting_deletion_zeros`: the
   remark after Proposition 4.1: `{000000}` is `(δ(1, 6), ω)`-correcting but not
   `(δ(1, 6), *)`-correcting, so the hypothesis `|K| > 1` of Proposition 4.1 is needed.
+* `exists_eraseFrom_eq_eraseIdxOpt`: if at most one of any `l` consecutive positions is
+  deleted, a word of length at most `l` loses at most one letter (`eraseIdxOpt`).
+* `IsDeletion.exists_eraseFrom_take_eq`: deleting letters from a prefix of a right-infinite input
+  gives a prefix of the output.
 * `length_eraseFrom_add_ncard`, `IsWindowed.ncard_inter_Ico_le`: deleting the positions of `D`
   shortens a word by their number, and at most `m q` positions lie in `q l` consecutive ones.
 * `Channel.isStationary_deletion`, `Channel.preservesFiniteness_deletion`,
@@ -205,6 +209,68 @@ theorem IsWindowed.ncard_inter_Ico_le {m l : ℕ} {D : Set ℕ} (h : IsWindowed 
     exact (Set.ncard_union_le _ _).trans
       (Nat.add_le_add (IsWindowed.ncard_inter_Ico_le h a q) (h (a + l * q)))
 
+/-- If at most one of any `l` consecutive positions is deleted, a word of length at most `l`
+loses at most one letter. -/
+private theorem eraseFrom_eq_or_eraseIdx {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D) (k : ℕ)
+    {w : List α} (hw : w.length ≤ l) :
+    eraseFrom D k w = w ∨ ∃ i < w.length, k + i ∈ D ∧ eraseFrom D k w = w.eraseIdx i := by
+  by_cases hi : ∃ i < w.length, k + i ∈ D
+  · obtain ⟨i, hiw, hiD⟩ := hi
+    refine .inr ⟨i, hiw, hiD, ?_⟩
+    rw [← eraseFrom_singleton k i w]
+    refine eraseFrom_congr fun j _ hj => ⟨fun hjD => ?_, fun h => h ▸ hiD⟩
+    rcases lt_trichotomy (k + i) j with hij | hij | hij
+    · have := isWindowed_one_iff.mp hD _ hiD j hjD hij; omega
+    · exact hij.symm
+    · have := isWindowed_one_iff.mp hD j hjD _ hiD hij; omega
+  · refine .inl ?_
+    rw [eraseFrom_congr (D' := ∅) fun j hj hj' => ⟨fun h => hi ⟨j - k, by omega, by
+      rwa [Nat.add_sub_cancel' hj]⟩, fun h => h.elim⟩, eraseFrom_empty]
+
+/-- The word `w` with the letter at position `t` deleted, if any. -/
+def eraseIdxOpt {n : ℕ} (w : List α) : Option (Fin n) → List α
+  | none => w
+  | some i => w.eraseIdx i
+
+/-- If at most one of any `l` consecutive positions is deleted, a word of length at most `l`
+loses the letter at some position `t` inside it, if any. -/
+theorem exists_eraseFrom_eq_eraseIdxOpt {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D) (k : ℕ)
+    {w : List α} (hw : w.length ≤ l) :
+    ∃ t : Option (Fin l), (t.all fun i => i.val < w.length) ∧ eraseFrom D k w = eraseIdxOpt w t ∧
+      ∀ i : Fin l, t = some i → k + i ∈ D := by
+  rcases eraseFrom_eq_or_eraseIdx hD k hw with h | ⟨i, hi, hiD, h⟩
+  · exact ⟨none, rfl, h, by simp⟩
+  · exact ⟨some ⟨i, hi.trans_le hw⟩, by simpa using hi, h, by rintro _ ⟨⟩; exact hiD⟩
+
+/-- Deleting the letters at the positions of `D` from a prefix of an infinite input gives a
+prefix of the output. -/
+theorem IsDeletion.exists_eraseFrom_take_eq {D : Set ℕ} {s s' : ωSequence α}
+    (h : IsDeletion D (.inf s) (.inf s')) (N : ℕ) : ∃ k, eraseFrom D 0 (s.take N) = s'.take k := by
+  obtain ⟨g, hg, hrange, hs⟩ := h
+  suffices ∀ N, ∃ k, eraseFrom D 0 (s.take N) = s'.take k ∧ ∀ j, g j < N ↔ j < k from
+    (this N).imp fun _ => And.left
+  intro N
+  induction N with
+  | zero => exact ⟨0, by simp [take_zero], fun j => by simp⟩
+  | succ N ih =>
+    obtain ⟨k, hk, hgk⟩ := ih
+    rw [take_succ', eraseFrom_append, hk, length_take, zero_add]
+    by_cases hN : N ∈ D
+    · refine ⟨k, by rw [eraseFrom_cons_of_mem _ _ hN, eraseFrom_nil, List.append_nil],
+        fun j => ?_⟩
+      have hne : g j ≠ N := fun h => (hrange ▸ Set.mem_range_self j : g j ∈ Dᶜ) (h ▸ hN)
+      rw [← hgk j]
+      omega
+    · obtain ⟨m, hm⟩ : N ∈ Set.range g := hrange ▸ hN
+      have hmk : m = k := by
+        have h1 : ¬m < k := fun h => lt_irrefl N (hm ▸ (hgk m).mpr h)
+        have h2 : ¬k < m := fun h => lt_irrefl k ((hgk k).mp (hm ▸ hg h))
+        omega
+      subst hm hmk
+      refine ⟨m + 1, ?_, fun j => ?_⟩
+      · rw [eraseFrom_cons_of_notMem _ _ hN, eraseFrom_nil, ← hs m, concat_take_get]
+      · rw [Nat.lt_succ_iff, Nat.lt_succ_iff, hg.le_iff_le]
+
 namespace Channel
 
 /-- The SID channel `δ(m, l)` [JurgensenKonstantinidis1997, p. 534 and p. 597]: it deletes at
@@ -367,7 +433,7 @@ def example412 : Set (List Bool) :=
 /-- **[JurgensenKonstantinidis1997, Example 4.1(2)]** The language `example412` is not
 `(δ(1, 4), *)`-correcting: `0⁸110⁵101` is an output of both `(0⁷10011)(0⁵101)` and
 `(0⁸1101)(0⁵101)`. The claim of the example that different words of the language have disjoint
-output sets is not formalized. -/
+output sets is proved in module ChannelsDeletionExamples. -/
 theorem not_isCorrecting_deletion_example412 :
     ¬(deletion 1 4 : Channel Bool).IsCorrecting example412 := by
   intro h

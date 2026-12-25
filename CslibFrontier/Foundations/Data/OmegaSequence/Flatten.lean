@@ -12,9 +12,9 @@ public import Cslib.Foundations.Data.OmegaSequence.Flatten
 /-!
 # Flattening ω-sequences of lists
 
-Supplements to `Cslib.ωSequence.flatten`: flattening after prepending a list, regrouping
-(`flatten_flatten`), and the transfer of a letterwise relation through `take`, `extract` and
-`flatten`.
+Supplements to `Cslib.ωSequence.flatten`: prefixes of constant sequences (`take_const`),
+flattening after prepending a list, regrouping (`flatten_flatten`), and the transfer of a
+letterwise relation through `take`, `extract` and `flatten`.
 -/
 
 public section
@@ -43,6 +43,10 @@ theorem forall₂_take {R : α → β → Prop} {s : ωSequence α} {t : ωSeque
   induction n generalizing s t with
   | zero => exact .nil
   | succ n ih => exact .cons (h 0) (ih fun k => h (k + 1))
+
+/-- A prefix of a constant ω-sequence is a constant list. -/
+theorem take_const (x : α) (n : ℕ) : (const x).take n = List.replicate n x :=
+  List.ext_getElem (by simp) fun i _ _ => by simp [get_const]
 
 /-- A letterwise relation between two ω-sequences holds between their segments. -/
 theorem forall₂_extract {R : α → β → Prop} {s : ωSequence α} {t : ωSequence β}
