@@ -105,7 +105,7 @@ open scoped NNReal
 
 /-- Encrypt `msg` under a framed extended public key `epk = encProd encBits encBits (evk, pk)` by
 extracting `pk` and running `F.encrypt`. -/
-noncomputable def encryptWithEvalKey (F : Family) (κ : ℕ) (epk msg : List Bool) :
+@[expose] noncomputable def encryptWithEvalKey (F : Family) (κ : ℕ) (epk msg : List Bool) :
     ProbComp (List Bool) :=
   F.encrypt κ ((Decoder.pair Decoder.bits Decoder.bits).decode epk).2 msg
 

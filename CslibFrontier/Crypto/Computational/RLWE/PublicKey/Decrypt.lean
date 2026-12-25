@@ -55,6 +55,8 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main definitions
 
+* `Cslib.Crypto.RLWE.PublicKey.phaseWordResidues` (interface lemma `phaseWordResidues_eq`):
+  word-level modular phase residue extraction `b - a * s mod q`.
 * `Cslib.Crypto.RLWE.PublicKey.bfvDecryptWord` (interface lemma `bfvDecryptWord_eq`),
   `Cslib.Crypto.RLWE.PublicKey.bgvDecryptWord` (interface lemma `bgvDecryptWord_eq`): word-level
   BFV and BGV decryption on encoded secret-key and ciphertext words.
@@ -65,9 +67,14 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.PublicKey.decodePolyResidues_coeffResidues`,
+  `Cslib.Crypto.RLWE.PublicKey.phaseWordResidues_eq`: residue round-trip and word-level phase
+  correctness.
 * `Cslib.Crypto.RLWE.PublicKey.computableInPolyTime_bfvDecryptWord`,
   `Cslib.Crypto.RLWE.PublicKey.computableInPolyTime_bgvDecryptWord`: uniform polynomial-time
   realizability of `bfvDecryptWord` and `bgvDecryptWord`.
+* `Cslib.Crypto.RLWE.PublicKey.succProbability_pkEncrypt_bind_le`: five-tail union bound over
+  fresh public-key key generation and encryption.
 * `Cslib.Crypto.RLWE.PublicKey.succProbability_bfvDecryptErrorGame_le`,
   `Cslib.Crypto.RLWE.PublicKey.succProbability_bgvDecryptErrorGame_le`: five-tail
   decryption-failure probability bounds for fresh BFV and BGV public-key encryptions.
@@ -94,17 +101,22 @@ open scoped NNReal ENNReal
 
 /-! ### 1. Word-Level BFV and BGV Decryption -/
 
-private theorem decodePolyResidues_coeffResidues {d q : ℕ} [NeZero q] (p : Negacyclic (ZMod q) d) :
+/-- Decoding the residue list `coeffResidues p` recovers `p`. -/
+theorem decodePolyResidues_coeffResidues {d q : ℕ} [NeZero q] (p : Negacyclic (ZMod q) d) :
     decodePolyResidues d q (coeffResidues p) = p := by
   rw [coeffResidues_eq_polyResidues, decodePolyResidues_polyResidues]
 
-private def phaseWordResidues (d q : ℕ) (sk ct : List Bool) : List ℕ :=
+/-- Word-level phase residue extraction: computes `b - a * s mod q` as a length-`d` residue list
+from bit-encoded secret-key and ciphertext words. -/
+@[expose] def phaseWordResidues (d q : ℕ) (sk ct : List Bool) : List ℕ :=
   let s := padResidues d q ((Decoder.list Decoder.nat).decode sk)
   let c := decodeRLWEBatchResidues 1 d ct
   subResidues q (padResidues d q (c.2.headD []))
     (negacyclicMulResidues d q (padResidues d q (c.1.headD [])) s)
 
-private theorem phaseWordResidues_eq {d q : ℕ} [NeZero q] (sk : List ℕ) (ct : Ciphertext d q) :
+/-- `phaseWordResidues` computes `polyResidues (ct.phase (decodePolyResidues d q sk)).coeffs` on
+encoded secret-key residues and ciphertexts. -/
+theorem phaseWordResidues_eq {d q : ℕ} [NeZero q] (sk : List ℕ) (ct : Ciphertext d q) :
     phaseWordResidues d q (encList encNat sk) (encodeCiphertext ct) =
       polyResidues (ct.phase (decodePolyResidues d q sk)).coeffs := by
   unfold phaseWordResidues
@@ -201,6 +213,77 @@ private theorem abs_centerLift_le_of_exceedsBoundRes_false {d q B : ℕ} {l : Li
     let ct ← F.encrypt κ pk msg
     return decide (dec sk ct ≠ expected)
 
+/-- Five-tail union bound over fresh public-key generation and encryption: if every bounded tuple
+`(s, e, u, e₀, e₁)` (with centered lifts within `B_s, B_epk, B_u, B_e0, B_e1`) and every mask `a`
+satisfies `pred sk ct = false`, then sampling `(pk, sk) ← F.keyGen κ` and `ct ← F.encrypt κ pk msg`
+returns `true` with probability at most `δ_s + δ_epk + δ_u + δ_e0 + δ_e1`. -/
+theorem succProbability_pkEncrypt_bind_le (F : Family) (κ : ℕ) (msg : List Bool)
+    (B_s B_epk B_u B_e0 B_e1 : ℕ) (pred : List Bool → List Bool → Bool)
+    (δ_s δ_epk δ_u δ_e0 δ_e1 : ℝ≥0)
+    (hδs : Game.succProbability
+      ((ProbComp.eval (F.sampleS κ)).map (exceedsBoundRes (F.d κ) (F.q κ) B_s)) ≤ δ_s)
+    (hδepk : Game.succProbability
+      ((ProbComp.eval (F.sampleEPk κ)).map (exceedsBoundRes (F.d κ) (F.q κ) B_epk)) ≤ δ_epk)
+    (hδu : Game.succProbability
+      ((ProbComp.eval (F.sampleU κ)).map (exceedsBoundRes (F.d κ) (F.q κ) B_u)) ≤ δ_u)
+    (hδe0 : Game.succProbability
+      ((ProbComp.eval (F.sampleE0 κ)).map (exceedsBoundRes (F.d κ) (F.q κ) B_e0)) ≤ δ_e0)
+    (hδe1 : Game.succProbability
+      ((ProbComp.eval (F.sampleE1 κ)).map (exceedsBoundRes (F.d κ) (F.q κ) B_e1)) ≤ δ_e1)
+    (hgood : ∀ (s e u e₀ e₁ : Negacyclic ℤ (F.d κ)) (a : Negacyclic (ZMod (F.q κ)) (F.d κ))
+      (sL : List ℕ),
+      decodePolyResidues (F.d κ) (F.q κ) sL = castPoly s →
+      (∀ i, |s.coeffs i| ≤ (B_s : ℤ)) → (∀ i, |e.coeffs i| ≤ (B_epk : ℤ)) →
+      (∀ i, |u.coeffs i| ≤ (B_u : ℤ)) → (∀ i, |e₀.coeffs i| ≤ (B_e0 : ℤ)) →
+      (∀ i, |e₁.coeffs i| ≤ (B_e1 : ℤ)) →
+      pred (encList encNat sL) (encodeCiphertext (encryptDet (F.η κ)
+        (keyGenDet (F.η κ) (castPoly s) a (castPoly e)) (castPoly u) (castPoly e₀) (castPoly e₁)
+        (decodePolyResidues (F.d κ) (F.q κ)
+          ((Decoder.list Decoder.nat).decode msg)))) = false) :
+    Game.succProbability (ProbComp.eval do
+        let (pk, sk) ← F.keyGen κ
+        let ct ← F.encrypt κ pk msg
+        return pred sk ct) ≤ δ_s + δ_epk + δ_u + δ_e0 + δ_e1 := by
+  rw [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+    ← PMF.toOuterMeasure_apply_singleton]
+  simp only [pmf_norm, F.eval_keyGen, F.eval_encrypt, ENNReal.coe_add]
+  have hs := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδs
+  have he := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδepk
+  have hu := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδu
+  have he0 := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδe0
+  have he1 := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδe1
+  refine (PMF.toOuterMeasure_bind_le_add _ _ ∅ {true}
+    ((δ_s : ℝ≥0∞) + ((δ_epk : ℝ≥0∞) + ((δ_u : ℝ≥0∞) + ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞)))))
+    fun aL _ _ => ?_).trans (by simp [add_assoc])
+  refine (PMF.toOuterMeasure_bind_le_add _ _ {s | exceedsBoundRes (F.d κ) (F.q κ) B_s s = true}
+    {true} ((δ_epk : ℝ≥0∞) + ((δ_u : ℝ≥0∞) + ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞))))
+    fun s _ hsn => ?_).trans (add_le_add hs le_rfl)
+  refine (PMF.toOuterMeasure_bind_le_add _ _ {e | exceedsBoundRes (F.d κ) (F.q κ) B_epk e = true}
+    {true} ((δ_u : ℝ≥0∞) + ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞)))
+    fun e _ hen => ?_).trans (add_le_add he le_rfl)
+  refine (PMF.toOuterMeasure_bind_le_add _ _ {u | exceedsBoundRes (F.d κ) (F.q κ) B_u u = true}
+    {true} ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞))
+    fun u _ hun => ?_).trans (add_le_add hu le_rfl)
+  refine (PMF.toOuterMeasure_bind_le_add _ _ {e₀ | exceedsBoundRes (F.d κ) (F.q κ) B_e0 e₀ = true}
+    {true} (δ_e1 : ℝ≥0∞) fun e₀ _ he0n => ?_).trans (add_le_add he0 le_rfl)
+  refine (PMF.toOuterMeasure_bind_le_add _ _ {e₁ | exceedsBoundRes (F.d κ) (F.q κ) B_e1 e₁ = true}
+    {true} 0 fun e₁ _ he1n => ?_).trans (by simpa using he1)
+  have hfalse := hgood
+    (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) s))
+    (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) e))
+    (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) u))
+    (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) e₀))
+    (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) e₁))
+    (decodePolyResidues (F.d κ) (F.q κ) aL) s
+    (castPoly_centerLiftPoly _).symm
+    (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr hsn))
+    (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr hen))
+    (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr hun))
+    (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr he0n))
+    (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr he1n))
+  simp only [castPoly_centerLiftPoly] at hfalse
+  simp [hfalse]
+
 private theorem succProbability_decryptWord_le (F : Family) (κ t : ℕ)
     (dec : List Bool → List Bool → List Bool)
     (decPoly : Negacyclic (ZMod (F.q κ)) (F.d κ) → Ciphertext (F.d κ) (F.q κ) →
@@ -229,52 +312,17 @@ private theorem succProbability_decryptWord_le (F : Family) (κ t : ℕ)
     Game.succProbability (pkDecryptErrorGame F dec
       (encList encNat (coeffResidues msgPoly)) (encList encNat (coeffResidues m)) κ) ≤
       δ_s + δ_epk + δ_u + δ_e0 + δ_e1 := by
-  rw [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ← PMF.toOuterMeasure_apply_singleton]
-  simp only [pkDecryptErrorGame, pmf_norm, F.eval_keyGen, F.eval_encrypt]
-  have hs := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδs
-  have he := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδepk
-  have hu := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδu
-  have he0 := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδe0
-  have he1 := Game.succProbability_map_le_iff_toOuterMeasure_le.mp hδe1
-  refine (PMF.toOuterMeasure_bind_le_add _ _ ∅ {true}
-    ((δ_s : ℝ≥0∞) + ((δ_epk : ℝ≥0∞) + ((δ_u : ℝ≥0∞) + ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞)))))
-    fun aL _ _ => ?_).trans (by simp [add_assoc])
-  refine (PMF.toOuterMeasure_bind_le_add _ _ {s | exceedsBoundRes (F.d κ) (F.q κ) B_s s = true}
-    {true} ((δ_epk : ℝ≥0∞) + ((δ_u : ℝ≥0∞) + ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞))))
-    fun s _ hsn => ?_).trans (add_le_add hs le_rfl)
-  refine (PMF.toOuterMeasure_bind_le_add _ _ {e | exceedsBoundRes (F.d κ) (F.q κ) B_epk e = true}
-    {true} ((δ_u : ℝ≥0∞) + ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞)))
-    fun e _ hen => ?_).trans (add_le_add he le_rfl)
-  refine (PMF.toOuterMeasure_bind_le_add _ _ {u | exceedsBoundRes (F.d κ) (F.q κ) B_u u = true}
-    {true} ((δ_e0 : ℝ≥0∞) + (δ_e1 : ℝ≥0∞))
-    fun u _ hun => ?_).trans (add_le_add hu le_rfl)
-  refine (PMF.toOuterMeasure_bind_le_add _ _ {e₀ | exceedsBoundRes (F.d κ) (F.q κ) B_e' e₀ = true}
-    {true} (δ_e1 : ℝ≥0∞) fun e₀ _ he0n => ?_).trans (add_le_add he0 le_rfl)
-  refine (PMF.toOuterMeasure_bind_le_add _ _ {e₁ | exceedsBoundRes (F.d κ) (F.q κ) B_e' e₁ = true}
-    {true} 0 fun e₁ _ he1n => ?_).trans (by simpa using he1)
-  have hok : dec (encList encNat s) (encodeCiphertext (encryptDet (F.η κ)
-      (keyGenDet (F.η κ) (decodePolyResidues (F.d κ) (F.q κ) s)
-        (decodePolyResidues (F.d κ) (F.q κ) aL) (decodePolyResidues (F.d κ) (F.q κ) e))
-      (decodePolyResidues (F.d κ) (F.q κ) u) (decodePolyResidues (F.d κ) (F.q κ) e₀)
-      (decodePolyResidues (F.d κ) (F.q κ) e₁)
+  refine succProbability_pkEncrypt_bind_le F κ _ B_s B_epk B_u B_e' B_e'
+    (fun sk ct => decide (dec sk ct ≠ encList encNat (coeffResidues m)))
+    δ_s δ_epk δ_u δ_e0 δ_e1 hδs hδepk hδu hδe0 hδe1
+    fun s e u e₀ e₁ a sL hsL hs he hu he0 he1 => ?_
+  have hok : dec (encList encNat sL) (encodeCiphertext (encryptDet (F.η κ)
+      (keyGenDet (F.η κ) (castPoly s) a (castPoly e)) (castPoly u) (castPoly e₀) (castPoly e₁)
       (decodePolyResidues (F.d κ) (F.q κ)
         ((Decoder.list Decoder.nat).decode (encList encNat (coeffResidues msgPoly)))))) =
       encList encNat (coeffResidues m) := by
-    rw [hdec, hη, Decoder.decode_enc, decodePolyResidues_coeffResidues]
-    congr 2
-    simpa only [castPoly_centerLiftPoly] using hcor
-      (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) s))
-      (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) e))
-      (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) u))
-      (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) e₀))
-      (centerLiftPoly (decodePolyResidues (F.d κ) (F.q κ) e₁))
-      (decodePolyResidues (F.d κ) (F.q κ) aL)
-      (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr hsn))
-      (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr hen))
-      (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr hun))
-      (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr he0n))
-      (abs_centerLift_le_of_exceedsBoundRes_false (Bool.eq_false_iff.mpr he1n))
+    rw [hdec, hsL, hη, Decoder.decode_enc, decodePolyResidues_coeffResidues,
+      hcor s e u e₀ e₁ a hs he hu he0 he1]
   simp [hok]
 
 /-- **BFV public-key decryption-failure bound** (`F.η κ = 1`): under the BFV noise budget
