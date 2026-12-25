@@ -13,46 +13,62 @@ import CslibFrontier.Foundations.RingTheory.AlgebraicIndependent.PositiveCharJac
 # Collected results: positive-char Jacobian criterion, BMS faithful maps, and Mason–Stothers
 -/
 
-register_result "bms-positive-char-jacobian-and-faithful-reductions" where
-  title := "Beecken–Mittmann–Saxena positive-characteristic Jacobian criterion and faithful \
-    variable reductions"
+register_result "bms-positive-char-jacobian-criterion" where
+  title := "Beecken–Mittmann–Saxena positive-characteristic Jacobian criterion"
   topic := "algebraic complexity"
   sources := [
     { paper := BeeckenMittmannSaxena2013,
-      theorem := "Section 2.1 Theorem 4, Section 2.2 Theorem 6 and Lemma 7, Section 3 Theorem 12 \
-        and Corollary 13, Section 3.1 Lemma 14, and Section 3.2 Lemma 16",
-      locator := "arXiv:1102.2789v1, pp. 5–10 (proofs in Appendices A.2, B.1, B.2, \
-        pp. 21–22, 24, 26–28)" }
+      theorem := "Section 2.2 Theorem 6 and Lemma 7",
+      locator := "arXiv:1102.2789v1, pp. 5–6 (proof in Appendix A.2, pp. 20–22)" }
   ]
   theorems := [
     Cslib.ForMathlib.MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero,
-    Cslib.ForMathlib.MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP,
+    Cslib.ForMathlib.MvPolynomial.algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
+    reviewer-t1-1c-shard2 (not human review). Checked both Jacobian theorems and jacobianMatrix \
+    definitions for faithfulness and non-vacuity. Verified BeeckenMittmannSaxena2013 \
+    (arXiv:1102.2789v1, https://arxiv.org/pdf/1102.2789v1.pdf, SHA-256 6d119f1161aaae48) at \
+    §2.1 Thm. 4 (p. 5) and §2.2 Thm. 6 & Lemma 7 (pp. 5–6; App. A.2 pp. 20–22). Information and \
+    Computation 222 journal pagination and Perron1927 were not checked."
+  scope := "Over any field F (including imperfect fields of positive characteristic), proves \
+    universal separable Jacobi soundness (algebraicIndependent_of_exists_jacobian_minor_ne_zero, \
+    matching BMS §2.2 Lemma 7) and the sharp Perron–BMS large-characteristic Jacobian criterion \
+    (algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP: for p = 0 or \
+    ∏ i, max 1 (f i).totalDegree < p, AlgebraicIndependent F f iff jacobianMatrix f has a nonzero \
+    m × m minor, matching BMS §2.2 Theorem 6 with Perron's §2.1 Theorem 4 annihilator degree bound \
+    proved inline; Perron1927 uninspected locally)."
+
+register_result "bms-grid-faithful-variable-reductions" where
+  title := "Large-characteristic coordinate-freezing and affine-grid Vandermonde faithful \
+    variable reductions (after Beecken–Mittmann–Saxena)"
+  topic := "algebraic complexity"
+  original := true
+  sources := []
+  theorems := [
     Cslib.ForMathlib.MvPolynomial.exists_coordFreezeHom_aeval_eq_zero_iff,
     Cslib.ForMathlib.MvPolynomial.exists_bmsVandermondeHom_aeval_eq_zero_iff
   ]
   review := .agentReviewed
   reviewNote := "Independent non-author agent audit at 0d67ba64b39 on 2026-12-11 by \
-    reviewer-t1-1c-shard2 (not human review). Checked all 4 theorems and \
-    bmsVandermondeHom/Jacobian definitions for faithfulness and non-vacuity. Verified \
-    BeeckenMittmannSaxena2013 (arXiv:1102.2789v1, https://arxiv.org/pdf/1102.2789v1.pdf, \
-    SHA-256 6d119f1161aaae48) at §2.1 Thm. 4 (p. 5), §2.2 Thm. 6 & Lemma 7 (p. 6; App. A.2 \
-    pp. 21–22), §3 Thm. 12 (p. 7) & Cor. 13 (p. 8), §3.1 Lemma 14 (p. 8; App. B.1 p. 24), and \
-    §3.2 Lemma 16 (p. 10; App. B.2 pp. 26–28). Information and Computation 222 journal \
-    pagination and Perron1927 were not checked."
-  scope := "Over any field F (including imperfect fields of positive characteristic), proves \
-    universal separable Jacobi soundness (algebraicIndependent_of_exists_jacobian_minor_ne_zero, \
-    matching BMS Lemma 7), the sharp Perron–BMS large-characteristic Jacobian criterion \
-    (algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP: for p = 0 or \
-    ∏ i, max 1 (f i).totalDegree < p, AlgebraicIndependent F f iff jacobianMatrix f has a nonzero \
-    m × m minor, matching BMS Theorem 6 with Perron's 1927 annihilator degree bound proved inline; \
-    Perron1927 uninspected locally), and existential n → #B degree-nonincreasing faithful variable \
-    reductions over explicit Schwartz–Zippel grids Sc, Sv preserving all polynomial relations on f \
-    (exists_coordFreezeHom_aeval_eq_zero_iff, assuming p = 0 ∨ ∏ i ∈ B, max 1 (f i).totalDegree \
-    < p, unlike BMS §3.1 Lemma 14 which holds in arbitrary characteristic over infinite fields; \
-    and exists_bmsVandermondeHom_aeval_eq_zero_iff via bmsVandermondeHom sending \
-    X j ↦ c j + ∑ l, v j ^ (l + 1) * X l, an affine grid-parametrized counterpart of BMS §3.2 \
-    Lemma 16 rather than the univariate mod-(t^p - 1) blackbox hitting-set construction Ψ_{D,p,c} \
-    for PIT Theorems 1–3)."
+    reviewer-t1-1c-shard2 (not human review). Checked both reduction theorems and \
+    bmsVandermondeHom for soundness and non-vacuity; split out as an independent formulation \
+    (`original := true`) so full BeeckenMittmannSaxena2013 §3.1 Lemma 14 and §3.2 Lemma 16 remain \
+    open."
+  scope := "Existential n → #B degree-nonincreasing faithful variable reductions over explicit \
+    Schwartz–Zippel grids Sc, Sv preserving all polynomial relations on f (counterparts after \
+    BeeckenMittmannSaxena2013, arXiv:1102.2789v1, §3.1 Lemma 14 p. 8 and §3.2 Lemma 16 p. 10, \
+    without claiming either cited endpoint). Given a maximum-size algebraically independent subset \
+    B (hB, hBmax) under the large-characteristic bound p = 0 ∨ ∏ i ∈ B, max 1 (f i).totalDegree \
+    < p: (1) exists_coordFreezeHom_aeval_eq_zero_iff builds a coordinate-freezing homomorphism Φ \
+    over Sc with ∑ i ∈ B, ((f i).totalDegree - 1) < #Sc (unlike BMS §3.1 Lemma 14, which holds in \
+    arbitrary characteristic over infinite fields); (2) exists_bmsVandermondeHom_aeval_eq_zero_iff \
+    builds c ∈ Sc ^ n and v ∈ Sv ^ n (2n grid parameters, #B * (#B + 1) / 2 < #Sv) for \
+    bmsVandermondeHom sending X j ↦ c j + ∑ l, v j ^ (l + 1) * X l, an affine-grid counterpart \
+    rather than the univariate mod-(t^p - 1) blackbox hitting-set construction Ψ_{D,p,c} of BMS \
+    §3.2 Lemma 16 for PIT Theorems 1–3. Both full arbitrary-characteristic Lemma 14 and univariate \
+    Ψ_{D,p,c} Lemma 16 remain open."
 
 register_result "multivariate-mason-stothers-radical-degree-bound" where
   title := "Multivariate positive-characteristic Mason–Stothers radical-degree bound"

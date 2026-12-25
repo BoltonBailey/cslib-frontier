@@ -55,12 +55,20 @@ and multivariate Mason–Stothers radical-degree bound over arbitrary fields `F`
    only if `jacobianMatrix f` has a nonvanishing `m × m` minor, proved via Perron degree-bounded
    residue pigeonhole at `L = 2 * n * D ^ 2`.
 3. **Faithful variable reductions (`n → #B`) and multivariate Mason–Stothers:**
-   - Coordinate-freezing (`exists_coordFreezeHom_aeval_eq_zero_iff`, exporting the embedding `ι`,
-     grid point `c ∈ S ^ n`, and coordinate-freezing homomorphism `Φ`) and the shifted
-     Beecken–Mittmann–Saxena Vandermonde homomorphism `bmsVandermondeHom`
-     (`exists_bmsVandermondeHom_aeval_eq_zero_iff`, sending `X j ↦ c j + ∑ l, v j ^ (l + 1) * X l`
-     over any grid with `#B * (#B + 1) / 2 < #Sv`) preserve every polynomial relation on `f` while
-     reducing `n` variables to `#B` variables without increasing total degree.
+   - Large-characteristic coordinate-freezing (`exists_coordFreezeHom_aeval_eq_zero_iff`, exporting
+     the embedding `ι`, grid point `c ∈ S ^ n`, and coordinate-freezing homomorphism `Φ`) and the
+     shifted affine-grid Vandermonde homomorphism `bmsVandermondeHom`
+     (`exists_bmsVandermondeHom_aeval_eq_zero_iff`, sending
+     `X j ↦ c j + ∑ l, v j ^ (l + 1) * X l` over `2 * n` parameters `(c, v) ∈ Sc ^ n × Sv ^ n`
+     with `(∑ i ∈ B, ((f i).totalDegree - 1)) < #Sc` and `#B * (#B + 1) / 2 < #Sv`) take a
+     maximum-size algebraically independent subset `B` (`hB`, `hBmax`) under the
+     large-characteristic hypothesis `hp : p = 0 ∨ (∏ i ∈ B, max 1 (f i).totalDegree) < p` and
+     preserve every polynomial relation on `f` while reducing `n` variables to `#B` variables
+     without increasing total degree. Unlike [BeeckenMittmannSaxena2013, Section 3.1, Lemma 14]
+     (arbitrary characteristic over infinite fields) and [BeeckenMittmannSaxena2013, Section 3.2,
+     Lemma 16] (the univariate mod-`(t ^ p - 1)` blackbox hitting-set construction `Ψ_{D,p,c}` for
+     PIT Theorems 1–3), these are existential large-characteristic affine-grid counterparts,
+     leaving both full endpoints open.
    - Over any field of characteristic `p` with `p = 0` or `max deg(T_i) < p`, any nontrivial coprime
      three-term relation `T₁ + T₂ + T₃ = 0` satisfies the multivariate Mason–Stothers radical
      degree bound `max_i deg(T_i) + 1 ≤ ∑_{Q ∈ S} deg(Q)`
@@ -68,11 +76,19 @@ and multivariate Mason–Stothers radical-degree bound over arbitrary fields `F`
 
 ### Scope note
 
-The positive-characteristic Jacobian criterion and BMS faithful homomorphisms follow
-[Perron][Perron1927] and [Beecken, Mittmann, and Saxena][BeeckenMittmannSaxena2013], and the
-radical-degree bound follows the Wronskian radical-divisibility proof of
-[Stothers][Stothers1981] and [Mason][Mason1984]; exact theorem numbering in those works was not
-checked against original printings.
+In [BeeckenMittmannSaxena2013] (arXiv:1102.2789v1),
+`algebraicIndependent_of_exists_jacobian_minor_ne_zero` and
+`algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP` formalize Section 2.2,
+Lemma 7 and Theorem 6 (pp. 5–6; Appendix A.2, pp. 20–22; using Perron's Section 2.1, Theorem 4
+degree bound inline; [Perron1927] not inspected locally), and
+`aeval_map_eq_zero_iff_of_max_algebraicIndependent` formalizes Section 3, Theorem 12 (pp. 7–8).
+By contrast, `exists_coordFreezeHom_aeval_eq_zero_iff` and
+`exists_bmsVandermondeHom_aeval_eq_zero_iff` are existential large-characteristic affine-grid
+counterparts after Section 3.1, Lemma 14 (p. 8) and Section 3.2, Lemma 16 (p. 10), rather than the
+arbitrary-characteristic Lemma 14 or the univariate mod-`(t ^ p - 1)` map `Ψ_{D,p,c}` of Lemma 16.
+The radical-degree bound generalizes [Snyder2000, pp. 93–94] (historically crediting
+[Stothers][Stothers1981] and [Mason][Mason1984], whose original printings were not inspected
+locally).
 
 ## Main definitions and results
 
@@ -92,6 +108,7 @@ checked against original printings.
 * [R. C. Mason, *Diophantine Equations over Function Fields*][Mason1984]
 * [M. Beecken, J. Mittmann, and N. Saxena, *Algebraic independence and blackbox identity
   testing*][BeeckenMittmannSaxena2013]
+* [N. Snyder, *An alternate proof of Mason's theorem*][Snyder2000]
 -/
 
 public section
@@ -612,19 +629,19 @@ theorem algebraicIndependent_iff_exists_jacobian_minor_ne_zero_of_charP
 
 end PerronBMSJacobi
 
-/-! ### Section 2b: Faithfulness of Algebra Homomorphisms (BMS Theorem 11) -/
+/-! ### Section 2b: Faithfulness of Algebra Homomorphisms (BMS Section 3, Theorem 12) -/
 
 section BMSFaithfulness
 
 variable {F R A ι : Type*} [Field F] [CommRing R] [IsDomain R] [Algebra F R]
   [CommRing A] [Algebra F A]
 
-/-- **Faithfulness of algebra homomorphisms (exact form, Theorem 11 "Faithful is useful" in
-[BeeckenMittmannSaxena2013]):** Let `F` be any field, `R` a commutative `F`-algebra
-that is an integral domain, `A` any commutative `F`-algebra, `g : ι → R` a family, and
-`Φ : R →ₐ[F] A`. If `B : Finset ι` achieves the maximum cardinality among `F`-algebraically
-independent subfamilies of `g` and `Φ ∘ g|_B` remains algebraically independent over `F`, then for
-every `P : MvPolynomial ι F`, `Φ (aeval g P) = 0 ↔ aeval g P = 0`. -/
+/-- **Faithfulness of algebra homomorphisms (exact form, Section 3, Theorem 12 "Faithful is useful"
+in [BeeckenMittmannSaxena2013], arXiv:1102.2789v1, pp. 7–8):** Let `F` be any field, `R` a
+commutative `F`-algebra that is an integral domain, `A` any commutative `F`-algebra, `g : ι → R` a
+family, and `Φ : R →ₐ[F] A`. If `B : Finset ι` achieves the maximum cardinality among
+`F`-algebraically independent subfamilies of `g` and `Φ ∘ g|_B` remains algebraically independent
+over `F`, then for every `P : MvPolynomial ι F`, `Φ (aeval g P) = 0 ↔ aeval g P = 0`. -/
 theorem aeval_map_eq_zero_iff_of_max_algebraicIndependent
     (g : ι → R) (Φ : R →ₐ[F] A) (B : Finset ι)
     (hB_max : ∀ S : Finset ι, AlgebraicIndependent F (fun b : S => g b.val) → S.card ≤ B.card)
@@ -783,8 +800,11 @@ private theorem aeval_comp_eq_zero_iff_of_jacobian_det_ne_zero
 
 section CoordFreezeReduction
 
-/-- **Coordinate-freezing faithful `n → #B` variable reduction:** over any field `F` of
-characteristic `p` with `p = 0` or `∏ i ∈ B, max 1 (f i).totalDegree < p`, any grid `S` with
+/-- **Large-characteristic coordinate-freezing faithful `n → #B` variable reduction** (a
+large-characteristic grid counterpart after [BeeckenMittmannSaxena2013, arXiv:1102.2789v1,
+Section 3.1, Lemma 14, p. 8], which holds in arbitrary characteristic over infinite fields): given a
+maximum-size algebraically independent subset `B` (`hB`, `hBmax`) over a field `F` of characteristic
+`p` satisfying `hp : p = 0 ∨ (∏ i ∈ B, max 1 (f i).totalDegree) < p`, any grid `S` with
 `(∑ i ∈ B, ((f i).totalDegree - 1)) < #S` admits an embedding `ι : Fin #B ↪ Fin n`, a freezing
 point `c ∈ S ^ n`, and a coordinate-freezing homomorphism
 `Φ : MvPolynomial (Fin n) F →ₐ[F] MvPolynomial (Fin #B) F` (sending `X (ι l) ↦ X l` and
@@ -896,8 +916,10 @@ end CoordFreezeReduction
 
 section BMSVandermonde
 
-/-- Shifted Beecken–Mittmann–Saxena Vandermonde homomorphism
-`X j ↦ c j + ∑ l : Fin r, v j ^ (l.val + 1) * X l`. -/
+/-- Shifted affine-grid Vandermonde homomorphism
+`X j ↦ c j + ∑ l : Fin r, v j ^ (l.val + 1) * X l` (an affine-grid counterpart motivated by
+[BeeckenMittmannSaxena2013, Section 3.2, Lemma 16], rather than the univariate mod-`(t ^ p - 1)`
+hitting-set map `Ψ_{D,p,c}`). -/
 @[expose] noncomputable def bmsVandermondeHom {F : Type*} [CommSemiring F] {n r : ℕ}
     (c v : Fin n → F) : MvPolynomial (Fin n) F →ₐ[F] MvPolynomial (Fin r) F :=
   aeval fun j => C (c j) + ∑ l : Fin r, C (v j ^ (l.val + 1)) * X l
@@ -916,10 +938,15 @@ private theorem sum_fin_succ_eq_choose (r : ℕ) :
     rw [hq, hq2, Nat.mul_div_right _ (by decide), Nat.mul_div_right _ (by decide)]
     omega
 
-/-- **Faithful Beecken–Mittmann–Saxena `n → #B` Vandermonde reduction:** over any grids `Sc, Sv`
-satisfying `(∑ i ∈ B, ((f i).totalDegree - 1)) < #Sc` and `#B * (#B + 1) / 2 < #Sv`, there exist
-points `c ∈ Sc ^ n` and `v ∈ Sv ^ n` such that `bmsVandermondeHom c v` preserves all polynomial
-relations on `f` without increasing total degree. -/
+/-- **Existential affine-grid Vandermonde faithful `n → #B` reduction** (a `2 * n`-parameter
+large-characteristic affine-grid counterpart after [BeeckenMittmannSaxena2013, arXiv:1102.2789v1,
+Section 3.2, Lemma 16, p. 10], rather than the univariate mod-`(t ^ p - 1)` blackbox hitting-set
+construction `Ψ_{D,p,c}`): given a maximum-size algebraically independent subset `B` (`hB`, `hBmax`)
+over a field `F` of characteristic `p` satisfying
+`hp : p = 0 ∨ (∏ i ∈ B, max 1 (f i).totalDegree) < p` and finite grids `Sc, Sv` with
+`(∑ i ∈ B, ((f i).totalDegree - 1)) < #Sc` and `#B * (#B + 1) / 2 < #Sv`, there exist
+`c ∈ Sc ^ n` and `v ∈ Sv ^ n` such that `bmsVandermondeHom c v` preserves all polynomial relations
+on `f` without increasing total degree. -/
 theorem exists_bmsVandermondeHom_aeval_eq_zero_iff
     {F : Type*} [Field F] (p : ℕ) [CharP F p] {m n : ℕ}
     (f : Fin m → MvPolynomial (Fin n) F) {B : Finset (Fin m)}
