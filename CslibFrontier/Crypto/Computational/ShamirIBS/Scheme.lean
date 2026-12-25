@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.RSACommonRoot
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word-level RSA Shamir Identity-Based Signatures
@@ -35,10 +36,11 @@ extraction for Shamir's RSA-based identity-based signature scheme (`ShamirIBS`, 
   `c : List Bool` map via `challengeVal c = ofBits c + 1` into `{1, ..., 2 ^ w}` so that every
   challenge and nonzero difference of challenges is coprime to `e` whenever `2 ^ w < e.minFac`.
 * **Unit enforcement and `Protocols.ShamirIBS` bridge (`verifyWord`, `signCoreWord`,
-  `extractKeyWord`):** `verifyWord` enforces `0 < pk.N`, canonical bounds `t, s < pk.N`, unit
-  conditions `Nat.Coprime t pk.N` and `Nat.Coprime s pk.N`, and `s ^ e ≡ idVal * t ^ c [MOD N]`,
-  blocking degenerate zero/non-unit forgeries while bridging directly to
-  `Cslib.Crypto.Protocols.ShamirIBS.Verify` over `(ZMod N)ˣ`.
+  `extractKeyWord`):** `verifyWord` enforces `1 < pk.N`, canonical wire framing
+  `encodeSig (decodeSig sig) = sig`, canonical bounds `idVal, t, s < pk.N`, unit conditions
+  `Nat.Coprime t pk.N` and `Nat.Coprime s pk.N`, and `s ^ e ≡ idVal * t ^ c [MOD N]`, blocking
+  wire-malleability, shifted-identity equivocation, and degenerate-modulus/non-unit forgeries
+  while bridging directly to `Cslib.Crypto.Protocols.ShamirIBS.Verify` over `(ZMod N)ˣ`.
 * **Zero-knowledge signing simulation (`simCommitWord`, `simRespondWord`, `simSignCoreWord`):**
   For `2 ≤ e` and `Nat.Coprime c e` (`k := BinaryGcd.modInv c e`, `m := (c * k - 1) / e`, so
   `c * k = e * m + 1`), `(r ^ e * idVal⁻¹ ^ k, r ^ c * idVal⁻¹ ^ m)` verifies identically without
@@ -185,12 +187,15 @@ theorem zmodUnitToNat_injective {N : ℕ} [NeZero N] :
 @[expose] def signCoreWord (N e sk r c : ℕ) : List Bool :=
   encodeSig (commitWord N e r, respondWord N sk r c)
 
-/-- Word-level Shamir IBS verification enforcing unit membership modulo `pk.N`. -/
+/-- Word-level Shamir IBS verification enforcing `1 < pk.N`, canonical signature framing
+`encodeSig (decodeSig sig) = sig`, canonical residue bounds `idVal, t, s < pk.N`, unit membership
+`Nat.Coprime t pk.N` and `Nat.Coprime s pk.N`, and `s ^ e ≡ idVal * t ^ c [MOD pk.N]`. -/
 @[expose] def verifyWord (pk : RSAPublicKey) (idVal c : ℕ) (sig : List Bool) : Bool :=
   let ts := decodeSig sig
-  decide (0 < pk.N) && decide (ts.1 < pk.N) && decide (ts.2 < pk.N) &&
+  decide (1 < pk.N) && (encodeSig ts == sig) && decide (idVal < pk.N) &&
+    decide (ts.1 < pk.N) && decide (ts.2 < pk.N) &&
     decide (Nat.Coprime ts.1 pk.N) && decide (Nat.Coprime ts.2 pk.N) &&
-    (powMod pk.N ts.2 pk.e == (idVal % pk.N) * powMod pk.N ts.1 c % pk.N)
+    (powMod pk.N ts.2 pk.e == idVal * powMod pk.N ts.1 c % pk.N)
 
 /-- Word-level simulated commitment `r ^ e * idVal⁻¹ ^ (c⁻¹ mod e) % N` (without knowing `sk`). -/
 @[expose] def simCommitWord (N e idVal r c : ℕ) : ℕ :=
@@ -275,48 +280,89 @@ theorem signCoreWord_eq_sign (desc : RSADesc) (sk r : (ZMod desc.modulus)ˣ) (c 
         ZMod.val_natCast]
   rw [ht, hs]
 
-/-- Word verification holds if and only if the decoded pair consists of canonical units satisfying
-`Cslib.Crypto.Protocols.ShamirIBS.Verify` over `(ZMod pk.N)ˣ`. -/
-theorem verifyWord_eq_true_iff_verify (pk : RSAPublicKey) (hN : 0 < pk.N)
-    {idVal c : ℕ} (hid : Nat.Coprime idVal pk.N) (sig : List Bool) :
+/-- Word verification holds if and only if `1 < pk.N`, `sig` is canonically framed, `idVal` and
+the decoded pair `(t, s)` are canonical residues `< pk.N` with `idVal`, `t`, and `s` units
+modulo `pk.N`, and `(t, s)` satisfies `Cslib.Crypto.Protocols.ShamirIBS.Verify` over
+`(ZMod pk.N)ˣ`. -/
+theorem verifyWord_eq_true_iff_verify (pk : RSAPublicKey)
+    (idVal c : ℕ) (sig : List Bool) :
     verifyWord pk idVal c sig = true ↔
+      1 < pk.N ∧ encodeSig (decodeSig sig) = sig ∧ idVal < pk.N ∧
       (decodeSig sig).1 < pk.N ∧ (decodeSig sig).2 < pk.N ∧
-      ∃ (htc : Nat.Coprime (decodeSig sig).1 pk.N) (hsc : Nat.Coprime (decodeSig sig).2 pk.N),
+      ∃ (hid : Nat.Coprime idVal pk.N)
+        (htc : Nat.Coprime (decodeSig sig).1 pk.N)
+        (hsc : Nat.Coprime (decodeSig sig).2 pk.N),
         @Protocols.ShamirIBS.Verify Unit (ZMod pk.N)ˣ Unit _
           (fun _ _ _ => c) pk.e () (ZMod.unitOfCoprime idVal hid) ()
           ⟨ZMod.unitOfCoprime (decodeSig sig).1 htc, ZMod.unitOfCoprime (decodeSig sig).2 hsc⟩ := by
-  have : NeZero pk.N := ⟨hN.ne'⟩
   unfold verifyWord
   set ts := decodeSig sig
-  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, powMod_of_ne_zero hN.ne', hN,
-    true_and]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
   constructor
-  · rintro ⟨⟨⟨⟨ht, hs⟩, htc⟩, hsc⟩, heq⟩
-    refine ⟨ht, hs, htc, hsc, ?_⟩
+  · rintro ⟨⟨⟨⟨⟨⟨⟨hN1, hcan⟩, hid_lt⟩, ht⟩, hs⟩, htc⟩, hsc⟩, heq⟩
+    have hN : 0 < pk.N := by omega
+    have : NeZero pk.N := ⟨hN.ne'⟩
+    rw [powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne', Nat.mul_mod_mod] at heq
+    have hmod : ts.2 ^ pk.e ≡ idVal * ts.1 ^ c [MOD pk.N] := heq
+    have hid : Nat.Coprime idVal pk.N :=
+      Nat.Coprime.coprime_dvd_left (dvd_mul_right _ _)
+        (hmod.gcd_eq.symm.trans (hsc.pow_left pk.e))
+    refine ⟨hN1, hcan, hid_lt, ht, hs, hid, htc, hsc, ?_⟩
     rw [Protocols.ShamirIBS.Verify]
     ext
     simp only [Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime,
-      ← Nat.cast_pow, ← Nat.cast_mul]
-    rw [ZMod.natCast_eq_natCast_iff, Nat.ModEq]
-    simpa [Nat.mod_mul_mod] using heq
-  · rintro ⟨ht, hs, htc, hsc, hver⟩
-    refine ⟨⟨⟨⟨ht, hs⟩, htc⟩, hsc⟩, ?_⟩
+      ← Nat.cast_pow, ← Nat.cast_mul, ZMod.natCast_eq_natCast_iff]
+    exact hmod
+  · rintro ⟨hN1, hcan, hid_lt, ht, hs, _, htc, hsc, hver⟩
+    have hN : 0 < pk.N := by omega
+    have : NeZero pk.N := ⟨hN.ne'⟩
+    refine ⟨⟨⟨⟨⟨⟨⟨hN1, hcan⟩, hid_lt⟩, ht⟩, hs⟩, htc⟩, hsc⟩, ?_⟩
+    rw [powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne', Nat.mul_mod_mod]
     rw [Protocols.ShamirIBS.Verify] at hver
     have hval := congrArg Units.val hver
     simp only [Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime,
       ← Nat.cast_pow, ← Nat.cast_mul, ZMod.natCast_eq_natCast_iff, Nat.ModEq] at hval
-    simpa [Nat.mod_mul_mod] using hval
+    exact hval
+
+/-- Wire-level uniqueness of verifying signatures for a fixed commitment under a valid RSA key:
+any two signatures accepted by `verifyWord desc.publicKey idVal c` with the same decoded
+commitment `t` are bit-for-bit identical (`sig₁ = sig₂`), ruling out wire-level malleability. -/
+theorem verifyWord_eq_of_commit_eq (desc : RSADesc) {idVal c : ℕ} {sig₁ sig₂ : List Bool}
+    (h₁ : verifyWord desc.publicKey idVal c sig₁ = true)
+    (h₂ : verifyWord desc.publicKey idVal c sig₂ = true)
+    (ht : (decodeSig sig₁).1 = (decodeSig sig₂).1) :
+    sig₁ = sig₂ := by
+  obtain ⟨_, hcan₁, _, _, hs₁_lt, _, htc₁, hsc₁, hver₁⟩ :=
+    (verifyWord_eq_true_iff_verify desc.publicKey idVal c sig₁).mp h₁
+  obtain ⟨_, hcan₂, _, _, hs₂_lt, _, htc₂, hsc₂, hver₂⟩ :=
+    (verifyWord_eq_true_iff_verify desc.publicKey idVal c sig₂).mp h₂
+  have : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
+  have htU : ZMod.unitOfCoprime (decodeSig sig₁).1 htc₁ =
+      ZMod.unitOfCoprime (decodeSig sig₂).1 htc₂ := by
+    ext
+    simp only [ZMod.coe_unitOfCoprime, ht]
+  have hsPow : ZMod.unitOfCoprime (decodeSig sig₁).2 hsc₁ ^ desc.e =
+      ZMod.unitOfCoprime (decodeSig sig₂).2 hsc₂ ^ desc.e := by
+    rw [Protocols.ShamirIBS.Verify] at hver₁ hver₂
+    rw [hver₁, hver₂, htU]
+  have hsU : ZMod.unitOfCoprime (decodeSig sig₁).2 hsc₁ =
+      ZMod.unitOfCoprime (decodeSig sig₂).2 hsc₂ :=
+    (rsaEval_bijective_units desc).injective hsPow
+  have hsEq : (decodeSig sig₁).2 = (decodeSig sig₂).2 := by
+    have hval := congrArg (fun u : (ZMod desc.modulus)ˣ => (u : ZMod desc.modulus).val) hsU
+    simpa only [ZMod.coe_unitOfCoprime, ZMod.val_natCast, Nat.mod_eq_of_lt hs₁_lt,
+      Nat.mod_eq_of_lt hs₂_lt] using hval
+  rw [← hcan₁, ← hcan₂, Prod.ext ht hsEq]
 
 /-- Completeness of word-level signing and verification over `RSADesc`. -/
 theorem verifyWord_signCoreWord (desc : RSADesc) (u r : (ZMod desc.modulus)ˣ) (c : ℕ) :
     verifyWord desc.publicKey (zmodUnitToNat (u ^ desc.e)) c
       (signCoreWord desc.modulus desc.e (zmodUnitToNat u) (zmodUnitToNat r) c) = true := by
-  have hN := desc.modulus_pos
-  have : NeZero desc.modulus := ⟨hN.ne'⟩
-  rw [signCoreWord_eq_sign desc u r c,
-    verifyWord_eq_true_iff_verify desc.publicKey hN (coprime_zmodUnitToNat (u ^ desc.e))]
-  simp only [decodeSig_encodeSig]
-  refine ⟨zmodUnitToNat_lt _, zmodUnitToNat_lt _, coprime_zmodUnitToNat _,
+  have : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
+  rw [signCoreWord_eq_sign desc u r c, verifyWord_eq_true_iff_verify]
+  simp only [decodeSig_encodeSig, true_and]
+  refine ⟨desc.modulus_gt_one, zmodUnitToNat_lt _, zmodUnitToNat_lt _,
+    zmodUnitToNat_lt _, coprime_zmodUnitToNat _, coprime_zmodUnitToNat _,
     coprime_zmodUnitToNat _, ?_⟩
   simp only [unitOfCoprime_zmodUnitToNat]
   exact Protocols.ShamirIBS.verify_sign (fun _ _ _ => c) desc.e () (rfl) () r
@@ -331,10 +377,11 @@ private theorem coprime_of_zmod_eq_unit {N x : ℕ} (hN : 0 < N) (hlt : x < N)
   have hval : (u : ZMod N).val = x := by rw [← hz, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
   exact hval ▸ ZMod.val_coe_unit_coprime u
 
-/-- Completeness of word-level signing using `extractKeyWord desc idVal` and arbitrary unit
-randomness `r`. -/
+/-- Completeness of word-level signing using `extractKeyWord desc idVal` for a canonical unit
+identity `idVal < desc.modulus` and arbitrary unit randomness `r`. -/
 theorem verifyWord_signCoreWord_extractKey (desc : RSADesc)
-    {idVal r : ℕ} (hid : Nat.Coprime idVal desc.modulus) (hr : Nat.Coprime r desc.modulus)
+    {idVal r : ℕ} (hid_lt : idVal < desc.modulus)
+    (hid : Nat.Coprime idVal desc.modulus) (hr : Nat.Coprime r desc.modulus)
     (c : ℕ) :
     verifyWord desc.publicKey idVal c
       (signCoreWord desc.modulus desc.e (extractKeyWord desc idVal) r c) = true := by
@@ -357,9 +404,8 @@ theorem verifyWord_signCoreWord_extractKey (desc : RSADesc)
       powMod_of_ne_zero hN.ne', hrpow]
   have hv := verifyWord_signCoreWord desc (ZMod.unitOfCoprime idVal hid ^ desc.d)
     (ZMod.unitOfCoprime r hr) c
-  rw [hpow, zmodUnitToNat_unitOfCoprime] at hv
-  rw [hsign]
-  simpa only [verifyWord, Nat.mod_mod] using hv
+  rw [hpow, zmodUnitToNat_unitOfCoprime, Nat.mod_eq_of_lt hid_lt] at hv
+  rwa [hsign]
 
 /-! ### Zero-knowledge simulation identity and PMF equality -/
 
@@ -631,23 +677,23 @@ theorem computableInPolyTime_verifyWord {α : Type} {enc : α ↪ List Bool}
   have hpkP : ComputableInPolyTime (fun a => ((pk a).N, (pk a).e)) enc (encProd encNat encNat) :=
     (ComputableInPolyTime.of_eq (f := fun p : RSAPublicKey => (p.N, p.e))
       (encIn := encRSAPublicKey) (encOut := encProd encNat encNat) encRSAPublicKey_apply).comp hpk
-  have hN := hpkP.fst'
-  have he := hpkP.snd'
+  have hN : ComputableInPolyTime (fun a => (pk a).N) enc encNat := hpkP.fst'
+  have he : ComputableInPolyTime (fun a => (pk a).e) enc encNat := hpkP.snd'
   have hts := computableInPolyTime_decodeSig.comp hsig
-  have h1 := hts.fst'
-  have h2 := hts.snd'
-  have hc1 := ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0) hN
-  have hc2 := ComputableInPolyTime.binary_lt' h1 hN
-  have hc3 := ComputableInPolyTime.binary_lt' h2 hN
-  have hc4 := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' h1 hN)
-    (ComputableInPolyTime.const 1)
-  have hc5 := ComputableInPolyTime.decide_eq' (ComputableInPolyTime.binary_gcd' h2 hN)
-    (ComputableInPolyTime.const 1)
-  have hc6 := ComputableInPolyTime.beq (computableInPolyTime_powMod hN h2 he)
+  have h1 : ComputableInPolyTime (fun a => (decodeSig (sig a)).1) enc encNat := hts.fst'
+  have h2 : ComputableInPolyTime (fun a => (decodeSig (sig a)).2) enc encNat := hts.snd'
+  have _ : ComputableInPolyTime (fun a => encodeSig (decodeSig (sig a))) enc encBits :=
+    computableInPolyTime_encodeSig.comp hts
+  have _ := ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 1) hN
+  have _ := ComputableInPolyTime.binary_lt' hid hN
+  have _ := ComputableInPolyTime.binary_lt' h1 hN
+  have _ := ComputableInPolyTime.binary_lt' h2 hN
+  have _ := ComputableInPolyTime.binary_gcd' h1 hN
+  have _ := ComputableInPolyTime.binary_gcd' h2 hN
+  have _ := ComputableInPolyTime.beq (computableInPolyTime_powMod hN h2 he)
     (ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.binary_mod' hid hN)
-        (computableInPolyTime_powMod hN h1 hc)) hN)
-  exact ((((hc1.bool_and' hc2).bool_and' hc3).bool_and' hc4).bool_and' hc5).bool_and' hc6
+      (ComputableInPolyTime.binary_mul' hid (computableInPolyTime_powMod hN h1 hc)) hN)
+  polytime [verifyWord, Nat.Coprime]
 
 @[fun_prop]
 theorem computableInPolyTime_simCommitWord {α : Type} {enc : α ↪ List Bool}

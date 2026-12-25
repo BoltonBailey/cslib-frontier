@@ -587,13 +587,12 @@ end ForkTranscript
 
 /-! ### Algebraic two-fork RSA root extraction -/
 
-private theorem shamirFork_verify_modEq (desc : RSADesc) {idVal : ℕ}
-    (hid : Nat.Coprime idVal desc.modulus) (c : ℕ) (sig : List Bool)
+private theorem shamirFork_verify_modEq (desc : RSADesc) (idVal c : ℕ) (sig : List Bool)
     (hver : verifyWord desc.publicKey idVal c sig = true) :
     Nat.Coprime (decodeSig sig).1 desc.modulus ∧ Nat.Coprime (decodeSig sig).2 desc.modulus ∧
       (decodeSig sig).2 ^ desc.e ≡ idVal * (decodeSig sig).1 ^ c [MOD desc.modulus] := by
-  obtain ⟨_, _, htc, hsc, hvr⟩ :=
-    (verifyWord_eq_true_iff_verify desc.publicKey desc.modulus_pos hid sig).mp hver
+  obtain ⟨_, _, _, _, _, _, htc, hsc, hvr⟩ :=
+    (verifyWord_eq_true_iff_verify desc.publicKey idVal c sig).mp hver
   have hc := congrArg (fun a : (ZMod desc.modulus)ˣ => (a : ZMod desc.modulus)) hvr
   simp only [Units.val_pow_eq_pow_val, Units.val_mul, ZMod.coe_unitOfCoprime] at hc
   refine ⟨htc, hsc, (ZMod.natCast_eq_natCast_iff _ _ _).mp ?_⟩
@@ -680,8 +679,8 @@ private theorem shamirForkExtractOut_eq_of_runs {w B : ℕ} (desc : RSADesc)
       ((x : ZMod desc.modulus).val : ZMod desc.modulus) ^ desc.e
     rw [ZMod.natCast_zmod_val, ZMod.natCast_zmod_val, Units.val_pow_eq_pow_val]
   obtain ⟨hof_ne, hch_ne⟩ := shamirFork_challengeVal_ne hne hc1 hc2
-  obtain ⟨htc1, hsc1, hmod1⟩ := shamirFork_verify_modEq desc hid_cop _ _ hv1
-  obtain ⟨_, hsc2, hmod2⟩ := shamirFork_verify_modEq desc hid_cop _ _ hv2
+  obtain ⟨htc1, hsc1, hmod1⟩ := shamirFork_verify_modEq desc _ _ _ hv1
+  obtain ⟨_, hsc2, hmod2⟩ := shamirFork_verify_modEq desc _ _ _ hv2
   have hsk := forkExtractKeyWord_pow_modEq desc.modulus_pos hch_ne
     (coprime_sub_challengeVal (by rw [hc1, List.length_ofFn]) (by rw [hc2, List.length_ofFn])
       hof_ne hw) htc1 hsc1 hsc2 hid_cop hmod1 (ht_eq ▸ hmod2)

@@ -75,33 +75,146 @@ example :
     (forkExtractKeyWord 35 5 1 3 t s1 s2) ^ 5 ≡ 4 [MOD 35] := by
   intro sk t s1 s2
   have hv1 : verifyWord desc35.publicKey 4 1 (encodeSig (t, s1)) = true :=
-    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) 1
+    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) (by decide) 1
   have hv2 : verifyWord desc35.publicKey 4 3 (encodeSig (t, s2)) = true :=
-    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) 3
+    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) (by decide) 3
   have hmod : desc35.modulus = 35 := rfl
   have he : desc35.e = 5 := rfl
   simp only [verifyWord, hmod, he, decodeSig_encodeSig, Bool.and_eq_true,
     decide_eq_true_eq, beq_iff_eq, powMod_of_ne_zero (by decide : (35 : ℕ) ≠ 0)] at hv1 hv2
-  rcases hv1 with ⟨⟨⟨⟨_, _⟩, ht⟩, hs1⟩, heq1⟩
+  rcases hv1 with ⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, ht⟩, hs1⟩, heq1⟩
   rcases hv2 with ⟨⟨_, hs2⟩, heq2⟩
   have h1 : s1 ^ 5 ≡ 4 * t ^ 1 [MOD 35] := by
     rw [Nat.ModEq]
-    simpa [Nat.mul_mod] using heq1
+    simpa only [Nat.mul_mod_mod] using heq1
   have h2 : s2 ^ 5 ≡ 4 * t ^ 3 [MOD 35] := by
     rw [Nat.ModEq]
-    simpa [Nat.mul_mod] using heq2
+    simpa only [Nat.mul_mod_mod] using heq2
   exact (forkExtractKeyWord_pow_modEq (by decide) (by decide) (by decide) ht hs1 hs2
     (by decide) h1 h2).2
 
-/-- Negative boundary checks: wrong challenge, tampered signature, trailing `true` bit (changing the
-MSB of `s`), and wrong public key fail verification. -/
+/-- Negative boundary checks on `desc35`: wrong challenge, tampered signature, trailing `true` or
+`false` bits, internal non-canonical padding on `t`, empty wire, wrong public key, degenerate
+moduli `N = 0, 1`, shifted/zero/non-unit identities, and out-of-range or non-unit `(t, s)` all fail
+verification. -/
 example :
+    let t := commitWord 35 5 2
+    let s := respondWord 35 (extractKeyWord desc35 4) 2 3
     let sig := signCoreWord desc35.modulus desc35.e (extractKeyWord desc35 4) 2 3
-    verifyWord desc35.publicKey 4 2 sig = false ∧
-      verifyWord desc35.publicKey 4 3 (encodeSig (commitWord 35 5 2, 1)) = false ∧
+    verifyWord desc35.publicKey 4 3 sig = true ∧
+      verifyWord desc35.publicKey 4 2 sig = false ∧
+      verifyWord desc35.publicKey 4 3 (encodeSig (t, 1)) = false ∧
       verifyWord desc35.publicKey 4 3 (sig ++ [true]) = false ∧
-      verifyWord ⟨33, 5⟩ 4 3 sig = false := by
+      verifyWord desc35.publicKey 4 3 (sig ++ [false]) = false ∧
+      verifyWord desc35.publicKey 4 3
+        (encProd encBits encBits (encNat t ++ [false], encNat s)) = false ∧
+      verifyWord desc35.publicKey 4 3 [] = false ∧
+      verifyWord ⟨33, 5⟩ 4 3 sig = false ∧
+      verifyWord ⟨1, 5⟩ 4 3 [] = false ∧
+      verifyWord ⟨1, 5⟩ 4 3 (encodeSig (0, 0)) = false ∧
+      verifyWord ⟨0, 5⟩ 4 3 [] = false ∧
+      verifyWord desc35.publicKey (4 + 35) 3 sig = false ∧
+      verifyWord desc35.publicKey 0 3 sig = false ∧
+      verifyWord desc35.publicKey 5 3 sig = false ∧
+      verifyWord desc35.publicKey 4 3 (encodeSig (t + 35, s)) = false ∧
+      verifyWord desc35.publicKey 4 3 (encodeSig (t, s + 35)) = false ∧
+      verifyWord desc35.publicKey 4 3 (encodeSig (5, s)) = false ∧
+      verifyWord desc35.publicKey 4 3 (encodeSig (t, 7)) = false := by
   decide
+
+private theorem ofBits_append_false (w : List Bool) : ofBits (w ++ [false]) = ofBits w := by
+  induction w with
+  | nil => rfl
+  | cons b ws ih =>
+    change Nat.bit b (ofBits (ws ++ [false])) = Nat.bit b (ofBits ws)
+    rw [ih]
+
+private theorem decodeSig_encodeSig_append_false (t s : ℕ) :
+    decodeSig (encodeSig (t, s) ++ [false]) = (t, s) := by
+  change (Decoder.nat.decode (undelimit (encProd encBits encBits (encNat t, encNat s) ++ [false])),
+    Decoder.nat.decode (dropDelimited (encProd encBits encBits (encNat t, encNat s) ++ [false]))) =
+    (t, s)
+  rw [encProd_apply, List.append_assoc, undelimit_delimit_append, dropDelimited_delimit_append]
+  exact Prod.ext (Decoder.nat.decode_enc t)
+    ((ofBits_append_false (encNat s)).trans (Decoder.nat.decode_enc s))
+
+private theorem verifyWord_encodeSig_append_false (pk : RSAPublicKey) (idVal c t s : ℕ) :
+    verifyWord pk idVal c (encodeSig (t, s) ++ [false]) = false := by
+  rw [Bool.eq_false_iff]
+  intro h
+  have hcan := ((verifyWord_eq_true_iff_verify pk idVal c _).mp h).2.1
+  rw [decodeSig_encodeSig_append_false] at hcan
+  have hlen := congrArg List.length hcan
+  simp only [List.length_append, List.length_singleton] at hlen
+  omega
+
+/-- Universal non-canonical wire-framing rejection: any `sig` failing `encodeSig (decodeSig sig) =
+sig`, and in particular every trailing-`false` padded signature `encodeSig (t, s) ++ [false]`, is
+rejected by `verifyWord` for all `(pk, idVal, c)`. -/
+example (pk : RSAPublicKey) (idVal c t s : ℕ) (sig : List Bool)
+    (hnc : encodeSig (decodeSig sig) ≠ sig) :
+    verifyWord pk idVal c sig = false ∧
+      verifyWord pk idVal c (encodeSig (t, s) ++ [false]) = false := by
+  have h1 : verifyWord pk idVal c sig = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    exact hnc ((verifyWord_eq_true_iff_verify pk idVal c sig).mp h).2.1
+  exact ⟨h1, verifyWord_encodeSig_append_false pk idVal c t s⟩
+
+/-- Universal end-to-end positive completeness, trailing-`false` malleability rejection, and
+wire-level uniqueness (`verifyWord_eq_of_commit_eq`) across every valid `RSADesc`. -/
+example (desc : RSADesc) {idVal r : ℕ} (hid_lt : idVal < desc.modulus)
+    (hid : Nat.Coprime idVal desc.modulus) (hr : Nat.Coprime r desc.modulus) (c : ℕ)
+    (sig' : List Bool) (hver' : verifyWord desc.publicKey idVal c sig' = true)
+    (ht' : (decodeSig sig').1 = commitWord desc.modulus desc.e r) :
+    let sig := signCoreWord desc.modulus desc.e (extractKeyWord desc idVal) r c
+    verifyWord desc.publicKey idVal c sig = true ∧
+      verifyWord desc.publicKey idVal c (sig ++ [false]) = false ∧
+      sig' = sig := by
+  intro sig
+  have hhon : verifyWord desc.publicKey idVal c sig = true :=
+    verifyWord_signCoreWord_extractKey desc hid_lt hid hr c
+  have hpad : verifyWord desc.publicKey idVal c (sig ++ [false]) = false :=
+    verifyWord_encodeSig_append_false desc.publicKey idVal c _ _
+  have ht_eq : (decodeSig sig').1 = (decodeSig sig).1 := by
+    simpa only [sig, signCoreWord, decodeSig_encodeSig] using ht'
+  exact ⟨hhon, hpad, verifyWord_eq_of_commit_eq desc hver' hhon ht_eq⟩
+
+/-- Universal rejection of out-of-range and shifted identities (`idVal ≥ pk.N`, including
+`idVal + k * pk.N` for `k > 0`), non-unit identities, and degenerate moduli (`pk.N ≤ 1`, including
+`pk = ⟨1, e⟩` on `[]` and `encodeSig (0, 0)`). -/
+example (pk : RSAPublicKey) (e idVal k c : ℕ) (hk : 0 < k) (sig : List Bool) :
+    (pk.N ≤ idVal → verifyWord pk idVal c sig = false) ∧
+      verifyWord pk (idVal + k * pk.N) c sig = false ∧
+      (¬ Nat.Coprime idVal pk.N → verifyWord pk idVal c sig = false) ∧
+      (pk.N ≤ 1 → verifyWord pk idVal c sig = false) ∧
+      verifyWord ⟨1, e⟩ idVal c [] = false ∧
+      verifyWord ⟨1, e⟩ idVal c (encodeSig (0, 0)) = false := by
+  have hge : ∀ x, pk.N ≤ x → verifyWord pk x c sig = false := fun x hx => by
+    rw [Bool.eq_false_iff]
+    intro h
+    have hlt := ((verifyWord_eq_true_iff_verify pk x c sig).mp h).2.2.1
+    omega
+  have hshift : verifyWord pk (idVal + k * pk.N) c sig = false := by
+    by_cases hN : pk.N = 0
+    · rw [Bool.eq_false_iff]
+      intro h
+      have h1 := ((verifyWord_eq_true_iff_verify pk _ c sig).mp h).1
+      omega
+    · exact hge (idVal + k * pk.N) (by nlinarith)
+  have hcop : ¬ Nat.Coprime idVal pk.N → verifyWord pk idVal c sig = false := fun hnc => by
+    rw [Bool.eq_false_iff]
+    intro h
+    obtain ⟨_, _, _, _, _, hid, _, _, _⟩ := (verifyWord_eq_true_iff_verify pk idVal c sig).mp h
+    exact hnc hid
+  have hdeg : ∀ (pk' : RSAPublicKey) (s' : List Bool), pk'.N ≤ 1 →
+      verifyWord pk' idVal c s' = false := fun pk' s' hN1 => by
+    rw [Bool.eq_false_iff]
+    intro h
+    have h1 := ((verifyWord_eq_true_iff_verify pk' idVal c s').mp h).1
+    omega
+  exact ⟨hge idVal, hshift, hcop, hdeg pk sig,
+    hdeg ⟨1, e⟩ [] le_rfl, hdeg ⟨1, e⟩ (encodeSig (0, 0)) le_rfl⟩
 
 private def haltingPTM : _root_.Turing.MultiTapePTM 1 Bool Unit ShamirOracleOp where
   initial := ()
@@ -354,7 +467,7 @@ private theorem shamirIBSEufIdCmaGame_rsa35_constKeyForger (n : ℕ) :
       (encodeSig (1, respondWord 35 (powMod 35 (zmodUnitToNat u) 5) 1
         (challengeVal (List.ofFn ch)))) = true := by
     rw [← hcom]
-    exact verifyWord_signCoreWord_extractKey desc35
+    exact verifyWord_signCoreWord_extractKey desc35 (zmodUnitToNat_lt u)
       (coprime_zmodUnitToNat u) (Nat.coprime_one_left 35) _
   simp only [hcom, decodeSig_encodeSig, realH1Query, memoize, List.lookup_cons,
     beq_self_eq_true, PMF.monad_pure_eq_pure, PMF.pure_bind, hver,

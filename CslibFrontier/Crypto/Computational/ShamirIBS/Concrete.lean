@@ -428,9 +428,9 @@ private theorem verifyWord_encodeSig_one_one (desc : RSADesc) (u : (ZMod desc.mo
   have h1 : 1 < desc.modulus := desc.modulus_gt_one
   have : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
   have : Fact (1 < desc.modulus) := ⟨h1⟩
-  simp only [verifyWord, decodeSig_encodeSig, desc.modulus_pos, decide_true, h1, Bool.true_and,
-    powMod_of_ne_zero desc.modulus_pos.ne', one_pow, Nat.mod_eq_of_lt h1,
-    Nat.mod_eq_of_lt (zmodUnitToNat_lt u), mul_one]
+  simp only [verifyWord, decodeSig_encodeSig, h1, decide_true, beq_self_eq_true,
+    zmodUnitToNat_lt u, Bool.true_and, powMod_of_ne_zero desc.modulus_pos.ne', one_pow,
+    Nat.mod_eq_of_lt h1, Nat.mod_eq_of_lt (zmodUnitToNat_lt u), mul_one]
   apply Bool.eq_iff_iff.mpr
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
   refine ⟨fun h => Units.ext (ZMod.val_injective _ ?_),
@@ -551,8 +551,8 @@ private theorem shamirIBSEufIdCmaGame_signReplayForger_desc_ge (n : ℕ) (w : �
     simp only [sampleNonceWord, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
     rcases hr with ⟨m, _, rfl⟩
     exact coprime_unitOrOne desc.modulus m
-  have hver := verifyWord_signCoreWord_extractKey desc (coprime_zmodUnitToNat u) hr_cop
-    (challengeVal ch0)
+  have hver := verifyWord_signCoreWord_extractKey desc (zmodUnitToNat_lt u)
+    (coprime_zmodUnitToNat u) hr_cop (challengeVal ch0)
   simp only [signCoreWord] at hver
   simp only [signCoreWord, decodeSig_encodeSig, List.lookup_cons, beq_self_eq_true,
     beq_false_of_ne hpt_ne, List.lookup_nil, List.contains_nil, List.contains_cons,
@@ -641,8 +641,8 @@ theorem shamirIBSEufIdCmaGame_eOneForger_eq_pure_true
     Bool.not_false, Bool.and_true, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun ch _ => ?_).trans
     (PMF.bind_const _ (PMF.pure true))
-  simp only [verifyWord, decodeSig_encodeSig, desc.modulus_pos, desc.modulus_gt_one,
-    zmodUnitToNat_lt u, powMod_of_ne_zero desc.modulus_pos.ne', he1 desc hdesc, pow_one, one_pow,
+  simp only [verifyWord, decodeSig_encodeSig, desc.modulus_gt_one, zmodUnitToNat_lt u,
+    powMod_of_ne_zero desc.modulus_pos.ne', he1 desc hdesc, pow_one, one_pow,
     Nat.mod_eq_of_lt desc.modulus_gt_one, Nat.mod_eq_of_lt (zmodUnitToNat_lt u), mul_one,
     beq_self_eq_true, decide_true, Bool.and_true,
     decide_eq_true (Nat.coprime_one_left _), decide_eq_true (coprime_zmodUnitToNat u)]
