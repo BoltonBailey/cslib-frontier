@@ -774,34 +774,6 @@ private theorem pbsSigCanonical_malleatePad_eq_false (F : PrimeOrderGroupFamily)
   have hne := bits_ofBits_append_false_ne sig.omega
   simp [pbsSigCanonical, malleatePbsSigPad, hne]
 
-private theorem sub_one_pow_mod_odd (p c : ℕ) (hp : 2 < p) (hodd : c % 2 = 1) :
-    (p - 1) ^ c % p = p - 1 := by
-  have : NeZero p := ⟨by omega⟩
-  have hcast : (((p - 1) ^ c % p : ℕ) : ZMod p) = ((p - 1 : ℕ) : ZMod p) := by
-    simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ p), ZMod.natCast_self,
-      zero_sub, Nat.cast_one]
-    have hc : c = 2 * (c / 2) + 1 := by omega
-    rw [hc, pow_succ, pow_mul, neg_sq]
-    simp
-  have hlt1 : (p - 1) ^ c % p < p := Nat.mod_lt _ (by omega)
-  have hlt2 : p - 1 < p := by omega
-  have hval := congrArg ZMod.val hcast
-  rwa [ZMod.val_natCast_of_lt hlt1, ZMod.val_natCast_of_lt hlt2] at hval
-
-private theorem schnorrTwistTag_isElem_false (d : schnorrDecodableGroups.Desc) (hq : 2 < d.order) :
-    schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
-  have hp2 : 2 < d.modulus := by
-    have h1 := d.one_lt_generator
-    have h2 := d.generator_lt
-    omega
-  have hqOdd : d.order % 2 = 1 :=
-    (Nat.Prime.eq_two_or_odd d.prime_order).resolve_left (Nat.ne_of_gt hq)
-  rw [schnorrDecodableGroups_isElem]
-  simp only [SchnorrGroup.isElem, ofBits_bits]
-  have hpow := sub_one_pow_mod_odd d.modulus d.order hp2 hqOdd
-  have hne1 : (d.modulus - 1) ^ d.order % d.modulus ≠ 1 := by omega
-  simp [hne1]
-
 /-- Executable `d23` canonical scalar, subgroup, and wire-framing rejection checks. -/
 theorem d23_hardening_boundaries_decide :
     schnorrGroups.pbsSigCanonical d23 sig23 = true ∧
@@ -867,7 +839,7 @@ theorem pbsROMVerify_rejects_twist_and_zero_tags (d : schnorrDecodableGroups.Des
     (schnorrDecodableGroups.pbsStaticInfoNativeROMScheme n d m).verify
         (encPbsKeyPairWord (pk, [])) msg rawSig = pure false := by
   have htw : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false :=
-    schnorrTwistTag_isElem_false d hq
+    schnorrDecodableGroups_isElem_modulus_sub_one_false d hq
   have hzero : schnorrDecodableGroups.isElem (d, []) = false := by
     rw [schnorrDecodableGroups_isElem]
     have h0 : ofBits [] = 0 := rfl

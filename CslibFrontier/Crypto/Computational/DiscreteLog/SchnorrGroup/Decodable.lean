@@ -11,11 +11,9 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Decodable Schnorr groups
@@ -48,9 +46,11 @@ decoder `SchnorrGroup.decode`.
 * `Cslib.Crypto.SchnorrGroup.decode_encode`,
   `Cslib.Crypto.SchnorrGroup.encode_eq_of_decode_eq_some`: canonical round-trip laws for
   `SchnorrGroup.decode`.
-* `Cslib.Crypto.schnorrDecodableGroups_isElem`, `Cslib.Crypto.SchnorrGroup.isElem_eq_true_iff`:
-  membership in `schnorrDecodableGroups` is `SchnorrGroup.isElem`, which accepts exactly the
-  encodings of group elements.
+* `Cslib.Crypto.schnorrDecodableGroups_isElem`, `Cslib.Crypto.SchnorrGroup.isElem_eq_true_iff`,
+  `Cslib.Crypto.schnorrDecodableGroups_isElem_modulus_sub_one_false`: membership in
+  `schnorrDecodableGroups` is `SchnorrGroup.isElem`, which accepts exactly the encodings of group
+  elements and rejects the order-`2` twist residue `(d.modulus - 1).bits` on every odd-order
+  Schnorr group (`2 < d.order`).
 -/
 
 public section
@@ -213,5 +213,31 @@ produces, so that `rw` and `simp` find it in goals stated through that API. -/
 theorem SchnorrGroup.isElem_eq_true_iff (d : SchnorrGroup.Desc) (w : List Bool) :
     SchnorrGroup.isElem (d, w) = true ↔ w ∈ Set.range (SchnorrGroup.encode d) :=
   schnorrDecodableGroups_isElem (d, w) ▸ schnorrDecodableGroups.isElem_eq_true_iff d w
+
+/-- For every odd-order Schnorr group (`2 < d.order`), the canonical `< d.modulus` order-`2` twist
+residue `(d.modulus - 1).bits` (`-1 mod d.modulus`) is rejected by
+`schnorrDecodableGroups.isElem`. -/
+theorem schnorrDecodableGroups_isElem_modulus_sub_one_false (d : SchnorrGroup.Desc)
+    (hq : 2 < d.order) :
+    schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
+  have hp2 : 2 < d.modulus := by
+    have h1 := d.one_lt_generator
+    have h2 := d.generator_lt
+    omega
+  have hqOdd : Odd d.order := d.prime_order.odd_of_ne_two hq.ne'
+  rw [schnorrDecodableGroups_isElem]
+  simp only [SchnorrGroup.isElem, ofBits_bits, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+  refine Or.inr fun ⟨_, _, hpow⟩ => ?_
+  have hcast : (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
+      (-1 : ZMod d.modulus) := by
+    rw [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus), ZMod.natCast_self,
+      zero_sub, Nat.cast_one, hqOdd.neg_one_pow]
+  rw [hpow, Nat.cast_one] at hcast
+  have h20 : ((2 : ℕ) : ZMod d.modulus) = 0 := by
+    calc ((2 : ℕ) : ZMod d.modulus) = (1 : ZMod d.modulus) + 1 := by norm_cast
+      _ = 1 + (-1) := by rw [← hcast]
+      _ = 0 := add_neg_cancel 1
+  exact Nat.not_lt.mpr
+    (Nat.le_of_dvd (by omega) ((ZMod.natCast_eq_zero_iff 2 d.modulus).mp h20)) hp2
 
 end Cslib.Crypto

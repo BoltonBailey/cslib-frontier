@@ -1146,32 +1146,6 @@ example (d : schnorrGroups.Desc) (w : ℕ) (pkU : schnorrGroups.Carrier d)
     dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk1,
     dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk2⟩
 
-/-- Canonical `< d.modulus` order-2 twist `(d.modulus - 1).bits` fails `isElem` on every
-odd-order Schnorr group (`2 < d.order`). -/
-private theorem schnorr_twist_isElem_false (d : schnorrGroups.Desc) (hq : 2 < d.order) :
-    schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
-  have hp2 : 2 < d.modulus := by
-    have h1 := d.one_lt_generator
-    have h2 := d.generator_lt
-    omega
-  have hqOdd : d.order % 2 = 1 :=
-    (Nat.Prime.eq_two_or_odd d.prime_order).resolve_left (Nat.ne_of_gt hq)
-  rw [schnorrDecodableGroups_isElem]
-  simp only [SchnorrGroup.isElem, ofBits_bits]
-  have : NeZero d.modulus := ⟨by omega⟩
-  have hcast :
-      (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
-        ((d.modulus - 1 : ℕ) : ZMod d.modulus) := by
-    simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus),
-      ZMod.natCast_self, zero_sub, Nat.cast_one]
-    rw [show d.order = 2 * (d.order / 2) + 1 by omega, pow_succ, pow_mul, neg_sq]
-    simp
-  have hpow := congrArg ZMod.val hcast
-  rw [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
-    ZMod.val_natCast_of_lt (by omega)] at hpow
-  have hne1 : (d.modulus - 1) ^ d.order % d.modulus ≠ 1 := by omega
-  simp [hne1]
-
 /-- Negative regression (canonical `< p` order-2 twist `pkVWord = (d.modulus - 1).bits` and
 `pkSWord = (d.modulus - 1).bits` rejected on every odd-order Schnorr group `2 < d.order`):
 `pkTwist` is a canonical positive reduced residue `< d.modulus` failing `isElem`, and
@@ -1192,7 +1166,7 @@ example (d : schnorrGroups.Desc) (hq : 2 < d.order) (w : ℕ) (pkU : schnorrGrou
     have h1 := d.one_lt_generator
     have h2 := d.generator_lt
     omega
-  have hnot := schnorr_twist_isElem_false d hq
+  have hnot := schnorrDecodableGroups_isElem_modulus_sub_one_false d hq
   have hpk1 : schnorrDecodableGroups.dvsPublicKeyValid d
       (encDVSPublicKey
         ⟨schnorrGroups.encDesc d, schnorrGroups.encode d pkU, (d.modulus - 1).bits⟩) = false := by
@@ -2400,7 +2374,7 @@ example (tagNat : schnorrGroups.Desc × List Bool × List Bool → ℕ)
     have h1 := (d n).one_lt_generator
     have h2 := (d n).generator_lt
     omega
-  have hnot := DesignatedVerifierSig.schnorr_twist_isElem_false (d n) hq
+  have hnot := schnorrDecodableGroups_isElem_modulus_sub_one_false (d n) hq
   have h22 : schnorrDecodableGroups.isElem (DesignatedVerifierSig.schnorrDesc23, (22 : ℕ).bits) =
       false := by
     rw [schnorrDecodableGroups_isElem]
