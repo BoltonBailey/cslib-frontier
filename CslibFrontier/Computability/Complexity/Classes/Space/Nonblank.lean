@@ -59,6 +59,6 @@ theorem exists_notMem_E_fixed_support_decider :
   obtain ⟨A, hA, hAE⟩ := Set.exists_of_ssubset E_ssubset_EXP
   obtain ⟨d, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
   obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
-  exact ⟨A, hAE, _, State', hfin', tm', fun x => hcomp _ _ (htm x).1, hsupp⟩
+  exact ⟨A, hAE, _, State', hfin', tm', fun x => (hcomp _ _).mp (htm x).1, hsupp⟩
 
 end Cslib.Complexity

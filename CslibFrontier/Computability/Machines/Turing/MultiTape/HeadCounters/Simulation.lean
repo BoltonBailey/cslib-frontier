@@ -38,8 +38,8 @@ charges the head excursions and does not collapse in this way.
 ## Main results
 
 * `Turing.MultiTapeTM.HeadCounter.exists_fixed_support_computes`: every finite-state binary
-  machine has a finite-state simulator that computes every output the machine computes and whose
-  only ever-nonblank work cells are the origins of its tapes.
+  machine has a finite-state simulator that computes the exact same outputs (halting if and only if
+  the simulated machine halts) and whose only ever-nonblank work cells are the origins of its tapes.
 
 ## References
 
@@ -617,10 +617,10 @@ private lemma run_tapes (pos : Fin (input.length + 2)) (out : List Bool) (q : St
     have hp : phaseAt k j = .tape ⟨j, hj⟩ := dite_eq_left hj
     exact ⟨n₁ + n₂, cur₂, cs₂, by rw [hp, runFrom_add, h₁, h₂], hinv₂⟩
 
-/-- The simulator carries out each step of `tm`. -/
+/-- The simulator carries out each step of `tm` in at least one step. -/
 private lemma sim_step {c : Cfg k Bool State input}
     {C : Cfg (k + k + 1) Bool (Option (Control k State)) input} (h : Sim c C) {q : State}
-    (hq : c.state = some q) : ∃ n, Sim (tm.step c) ((simulator tm).runFrom C n) := by
+    (hq : c.state = some q) : ∃ n, 1 ≤ n ∧ Sim (tm.step c) ((simulator tm).runFrom C n) := by
   obtain ⟨cs, h0, henc, rfl⟩ := h
   obtain ⟨n, cur, cs', htapes, hinv⟩ := run_tapes tm c.inputPos c.output q c k 0
     c.workTapeSymbols cs (by omega) ⟨h0, fun i => ⟨fun h => absurd h (Nat.not_lt_zero _),
@@ -641,34 +641,39 @@ private lemma sim_step {c : Cfg k Bool State input}
         (c.output ++ (tm.tr q c.inputSymbol c.workTapeSymbols).output.toList) := by
     rw [runFrom_one, step_simulator]
     simp only [ctl, moveCounters_zero]
-  refine ⟨1 + n + 1, cs', hinv.1, fun i => step_of_state hq ▸ ((hinv.2 i).1 i.isLt).2, ?_⟩
+  refine ⟨1 + n + 1, by omega, cs', hinv.1, fun i => step_of_state hq ▸ ((hinv.2 i).1 i.isLt).2,
+    ?_⟩
   simp only [hq, Option.map_some]
   rw [runFrom_add, runFrom_add, hstart, htapes, hfinish, step_of_state hq, ← hcur]
   rfl
 
-/-- Started on `input`, the simulator carries out every run of `tm`. -/
+/-- Started on `input`, the simulator carries out every run of `tm` in at least as many steps. -/
 private lemma sim_runFrom (input : List Bool) (t : ℕ) :
-    ∃ n, Sim (tm.runFrom (tm.initCfg input) t)
+    ∃ n, t ≤ n ∧ Sim (tm.runFrom (tm.initCfg input) t)
       ((simulator tm).runFrom ((simulator tm).initCfg input) n) := by
   induction t with
   | zero =>
-    exact ⟨1, fun _ => 0, rfl, fun _ => encodes_blank,
+    exact ⟨1, Nat.zero_le 1, fun _ => 0, rfl, fun _ => encodes_blank,
       by rw [runFrom_one, simulator, step_init]; rfl⟩
   | succ t ih =>
-    obtain ⟨n, hn⟩ := ih
+    obtain ⟨n, htn, hn⟩ := ih
     rw [runFrom_succ]
     cases hs : (tm.runFrom (tm.initCfg input) t).state with
-    | none => exact ⟨n, (step_of_halt hs).symm ▸ hn⟩
+    | none =>
+      have hhalt : ((simulator tm).runFrom ((simulator tm).initCfg input) n).state = none := by
+        obtain ⟨_, _, _, hC⟩ := hn
+        simp only [hC, cfg, hs, Option.map_none]
+      exact ⟨n + 1, by omega, by rwa [step_of_halt hs, runFrom_succ, step_of_halt hhalt]⟩
     | some q =>
-      obtain ⟨n', hn'⟩ := sim_step tm hn hs
-      exact ⟨n + n', by rwa [runFrom_add]⟩
+      obtain ⟨n', hn'1, hn'⟩ := sim_step tm hn hs
+      exact ⟨n + n', by omega, by rwa [runFrom_add]⟩
 
 end Steps
 
 /-- **Head counters simulate every machine.** Every finite-state binary multitape machine with
-`k` work tapes has a finite-state simulator with `k + k + 1` work tapes that computes every output
-the machine computes, and whose only work cells that are ever nonblank, at every time and on every
-input, are the origins of its tapes.
+`k` work tapes has a finite-state simulator with `k + k + 1` work tapes that computes the exact
+same outputs as `tm`, halting if and only if `tm` halts, and whose only work cells that are ever
+nonblank, at every time and on every input, are the origins of its tapes.
 
 The simulator (`HeadCounter.machine` with a controller) keeps each simulated tape as two
 base-three numbers in head counters and runs much longer than the machine it simulates. Under a
@@ -678,11 +683,18 @@ constant space. The construction is the classical simulation of tapes by counter
 [Minsky1967]. -/
 theorem exists_fixed_support_computes [Finite State] (tm : MultiTapeTM k Bool State) :
     ∃ (State' : Type) (_ : Finite State') (tm' : MultiTapeTM (k + k + 1) Bool State'),
-      (∀ input output, tm.Computes input output → tm'.Computes input output) ∧
+      (∀ input output, tm.Computes input output ↔ tm'.Computes input output) ∧
       ∀ input t i z, (tm'.runFrom (tm'.initCfg input) t).workTapes i z ≠ none → z = 0 := by
-  refine ⟨Option (Control k State), inferInstance, simulator tm, ?_, run_support _ _⟩
-  rintro input output ⟨u, hu, hout⟩
-  obtain ⟨n, cs, -, -, h⟩ := sim_runFrom tm input u
-  exact ⟨n, by simp only [Cfg.Halted, h, cfg, (hu : _ = none), Option.map_none], h.symm ▸ hout⟩
+  refine ⟨Option (Control k State), inferInstance, simulator tm, fun input output => ⟨?_, ?_⟩,
+    run_support _ _⟩
+  · rintro ⟨u, hu, hout⟩
+    obtain ⟨n, -, ⟨_, -, -, h⟩⟩ := sim_runFrom tm input u
+    exact ⟨n, by simp only [Cfg.Halted, h, cfg, (hu : _ = none), Option.map_none], h.symm ▸ hout⟩
+  · rintro ⟨u, hu, hout⟩
+    obtain ⟨n, hun, ⟨_, -, -, h⟩⟩ := sim_runFrom tm input u
+    have hCfg := (runFrom_eq_of_halt (simulator tm) _ hun hu).symm.trans h
+    rw [Cfg.Halted, hCfg, cfg] at hu
+    exact ⟨u, Option.map_eq_none_iff.mp (Option.map_eq_none_iff.mp hu),
+      by simpa only [hCfg, cfg] using hout⟩
 
 end Turing.MultiTapeTM.HeadCounter

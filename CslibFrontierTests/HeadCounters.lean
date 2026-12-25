@@ -134,7 +134,7 @@ example {α : Type} {A : Set α} {enc : α ↪ List Bool} {t s : α → ℕ}
       ∀ input t i z, (tm.runFrom (tm.initCfg input) t).workTapes i z ≠ none → z = 0 := by
   obtain ⟨k, State, hfin, tm, htm⟩ := h
   obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
-  exact ⟨_, State', hfin', tm', fun a => hcomp _ _ (htm a).1, hsupp⟩
+  exact ⟨_, State', hfin', tm', fun a => (hcomp _ _).mp (htm a).1, hsupp⟩
 
 /-- A problem outside `PSPACE` has a fixed-support decider, so it lies in the draft's literal
 `PSPACE`. -/
@@ -146,7 +146,7 @@ private theorem exists_notMem_PSPACE_fixed_support_decider :
   obtain ⟨A, hA, hAP⟩ := Set.exists_of_ssubset PSPACE_ssubset_EXPSPACE
   obtain ⟨d, c₁, c₂, t, k, State, hfin, tm, htm⟩ := mem_EXPSPACE_iff.mp hA
   obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
-  exact ⟨A, hAP, _, State', hfin', tm', fun x => hcomp _ _ (htm x).1, hsupp⟩
+  exact ⟨A, hAP, _, State', hfin', tm', fun x => (hcomp _ _).mp (htm x).1, hsupp⟩
 
 /-- The draft's Theorem 4.11 (printed p. 81 / PDF p. 97) fails under Definition 4.1: a problem in
 the literal `PSPACE` does not reduce to TQBF in polynomial time, since native `PSPACE` contains
@@ -194,6 +194,29 @@ example : ∃ A : Set (List Bool), A ∉ EXP encBits ∧
   · obtain ⟨c₁, c₂, k, State, hfin, tm, htm⟩ :=
       setOf_timeDiagonal_mem_DTIME timeConstructible_two_pow_two_pow
     obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
-    exact ⟨_, State', hfin', tm', fun x => hcomp _ _ (htm x).1, hsupp⟩
+    exact ⟨_, State', hfin', tm', fun x => (hcomp _ _).mp (htm x).1, hsupp⟩
+
+/-- The simulator of an always-diverging machine preserves non-halting: it never satisfies
+`tm'.Computes input output` on any input or output. -/
+example :
+    let tm : MultiTapeTM 0 Bool Unit :=
+      MultiTapeTM.ofTr () fun _ _ _ =>
+        { inputTape := 0, workTapes := Fin.elim0, output := none, state := some () }
+    ∃ (State' : Type) (_ : Finite State') (tm' : MultiTapeTM 1 Bool State'),
+      (∀ input output, tm.Computes input output ↔ tm'.Computes input output) ∧
+      (∀ input output, ¬tm'.Computes input output) ∧
+      ∀ input t i z, (tm'.runFrom (tm'.initCfg input) t).workTapes i z ≠ none → z = 0 := by
+  intro tm
+  have hdiv : ∀ input t, (tm.runFrom (tm.initCfg input) t).state = some () :=
+    fun input t => by
+      induction t with
+      | zero => rfl
+      | succ t ih =>
+        rw [runFrom_succ, step_of_state ih]
+        simp [tm, Action.apply]
+  obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
+  refine ⟨State', hfin', tm', hcomp, fun input output h => ?_, hsupp⟩
+  obtain ⟨u, hu, -⟩ := (hcomp input output).mpr h
+  exact Option.some_ne_none () ((hdiv input u).symm.trans hu)
 
 end CslibFrontierTests.HeadCounterSimulation
