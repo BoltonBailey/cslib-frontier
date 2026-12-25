@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Tactic.PPT
@@ -18,9 +19,11 @@ import CslibFrontier.Tactic.PPT
 # Tests and non-vacuity checks for word-level `DH-PSI` security
 
 Covers:
-1. Concrete deterministic-RO round-trips, canonicalization, invalid-encoding rejection, and
-   collision-induced false-positive witnesses over the Schnorr subgroup of order `11` modulo `23`
-   (`d23`).
+1. Concrete deterministic-RO round-trips (including empty-peer sets), canonicalization,
+   non-subgroup/identity/zero-exponent `Option` rejection, and nonzero collision-induced
+   false-positive witnesses over the Schnorr subgroup of order `11` modulo `23` (`d23`), together
+   with universal rejection theorems across arbitrary `DecodablePrimeOrderGroupFamily` and odd-order
+   `schnorrDecodableGroups` instances.
 2. An unconditional non-vacuity witness `not_dhpsiServer2Secure_const_d23` proving that
    `DHPSIServer2Secure schnorrDecodableGroups (fun _ => PMF.pure d23)` fails unconditionally via
    an explicit adaptive ROM distinguisher `server2BrokenEnv`.
@@ -92,8 +95,22 @@ private theorem toyH_noCrossCollision :
   · rfl
   · exact absurd (congrArg ZMod.val (hinj hxy)) (by decide)
 
+private theorem toyH_no_zero_client : ¬ ∃ x ∈ toyClientInput, toyH x = 0 := by
+  rintro ⟨x, hx, h0⟩
+  simp only [toyClientInput, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | rfl <;>
+    exact absurd (by simpa only [toyH] using h0)
+      (smul_ne_zero (by decide) (show g23 ≠ 0 from schnorrDecodableGroups.generator_ne_zero d23))
+
+private theorem toyH_no_zero_server : ¬ ∃ y ∈ toyServerInput, toyH y = 0 := by
+  rintro ⟨y, hy, h0⟩
+  simp only [toyServerInput, List.mem_cons, List.not_mem_nil, or_false] at hy
+  rcases hy with rfl | rfl | rfl <;>
+    exact absurd (by simpa only [toyH] using h0)
+      (smul_ne_zero (by decide) (show g23 ≠ 0 from schnorrDecodableGroups.generator_ne_zero d23))
+
 /-- Deterministic RO execution of `dhpsiClientRound1Word` and 2-message `dhpsiClientFinalizeWord`
-recovers canonical `[[true, false]]`. -/
+recovers canonical `some [[true, false]]` (and `some []` against an empty server set). -/
 theorem concrete_roundtrip_client2 :
     let H : List Bool → schnorrDecodableGroups.Carrier d23 := toyH
     let α : ℕ := (toyAlpha : ZMod (schnorrDecodableGroups.order d23)).val
@@ -102,31 +119,45 @@ theorem concrete_roundtrip_client2 :
       (x, schnorrDecodableGroups.encode d23 (H x))
     let hB := (dhpsiCanonWords toyServerInput).map fun y =>
       (y, schnorrDecodableGroups.encode d23 (H y))
-    let msg₁ := dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
-    let resp : DHPSIServerResponseWord :=
-      ⟨dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁,
-        dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)⟩
     (ProbOracleComp.runWith
       (fun q : Unit × List Bool =>
         StateT.lift (PMF.pure (schnorrDecodableGroups.encode d23 (H q.2))))
       (dhpsiClientRound1Word schnorrDecodableGroups (dhpsiHashLen schnorrDecodableGroups d23)
-        d23 α toyClientInput) ()).map (fun r => (r.1.toFinset, r.2)) =
-      PMF.pure ((clientRound1 H toyAlpha toyClientInput.toFinset).image
-        (schnorrDecodableGroups.encode d23), ()) ∧
-    dhpsiClientFinalizeWord schnorrDecodableGroups d23 α hA resp = [[true, false]] := by
-  refine ⟨?_, ?_⟩
-  · exact runWith_dhpsiClientRound1Word_det schnorrDecodableGroups d23 toyH toyAlpha
-      toyClientInput (dhpsiHashLen schnorrDecodableGroups d23)
-      (fun x _ => length_encode_le_dhpsiHashLen schnorrDecodableGroups d23 (toyH x)) ()
+        d23 α toyClientInput) ()).map (fun r => (r.1.map List.toFinset, r.2)) =
+      PMF.pure (some ((clientRound1 H toyAlpha toyClientInput.toFinset).image
+        (schnorrDecodableGroups.encode d23)), ()) ∧
+    (do
+      let msg₁ ← dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
+      let echoed ← dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁
+      let srvB ← dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)
+      dhpsiClientFinalizeWord schnorrDecodableGroups d23 α hA ⟨echoed, srvB⟩) =
+      some [[true, false]] ∧
+    (do
+      let msg₁ ← dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
+      let echoed ← dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁
+      let srvB ← dhpsiBlindWords schnorrDecodableGroups d23 β []
+      dhpsiClientFinalizeWord schnorrDecodableGroups d23 α hA ⟨echoed, srvB⟩) =
+      some [] := by
+  refine ⟨?_, ?_, ?_⟩
+  · simpa only [toyH_no_zero_client, ↓reduceIte] using
+      runWith_dhpsiClientRound1Word_det schnorrDecodableGroups d23 toyH toyAlpha
+        toyClientInput (dhpsiHashLen schnorrDecodableGroups d23)
+        (fun x _ => length_encode_le_dhpsiHashLen schnorrDecodableGroups d23 (toyH x)) ()
   · have hfin := dhpsiClientFinalizeWord_eq_inter schnorrDecodableGroups d23 toyH toyAlpha toyBeta
       toyClientInput toyServerInput toyH_noCrossCollision
     have hcanon : dhpsiCanonInter toyClientInput toyServerInput = [[true, false]] := by decide
-    rw [hcanon] at hfin
-    simpa only [dhpsiDoubleBlindWords, dhpsiBlindWords, dhpsiCanonWords_idem, List.map_map,
-      Function.comp_def] using hfin
+    simp only [toyH_no_zero_client, toyH_no_zero_server, or_self, ↓reduceIte, hcanon] at hfin
+    simpa only [List.map_map, Function.comp_def] using hfin
+  · have hfin := dhpsiClientFinalizeWord_eq_inter schnorrDecodableGroups d23 toyH toyAlpha toyBeta
+      toyClientInput [] (fun _ _ _ hy => by cases hy)
+    have hcanon : dhpsiCanonInter toyClientInput [] = [] := by decide
+    have hnil : dhpsiCanonWords ([] : List (List Bool)) = [] := rfl
+    simp only [toyH_no_zero_client, List.not_mem_nil, false_and, exists_false, or_false, ↓reduceIte,
+      hcanon, hnil, List.map_nil] at hfin
+    simpa only [List.map_map, Function.comp_def] using hfin
 
 /-- Deterministic RO execution of `dhpsiServerRound2Word`, `dhpsiClientRound3Word`, and
-3-message `dhpsiServerFinalizeWord` recovers `[[true, false]]`. -/
+3-message `dhpsiServerFinalizeWord` recovers `some [[true, false]]`. -/
 theorem concrete_roundtrip_server3 :
     let H : List Bool → schnorrDecodableGroups.Carrier d23 := toyH
     let α : ℕ := (toyAlpha : ZMod (schnorrDecodableGroups.order d23)).val
@@ -135,18 +166,22 @@ theorem concrete_roundtrip_server3 :
       (x, schnorrDecodableGroups.encode d23 (H x))
     let hB := (dhpsiCanonWords toyServerInput).map fun y =>
       (y, schnorrDecodableGroups.encode d23 (H y))
-    let msg₁ := dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
-    let resp : DHPSIServerResponseWord :=
-      ⟨dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁,
-        dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)⟩
-    let echoed₂ := dhpsiClientRound3Word schnorrDecodableGroups d23 α resp
+    let msg₁ := (dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)).getD []
     (ProbOracleComp.runWith
       (fun q : Unit × List Bool =>
         StateT.lift (PMF.pure (schnorrDecodableGroups.encode d23 (H q.2))))
       (dhpsiServerRound2Word schnorrDecodableGroups (dhpsiHashLen schnorrDecodableGroups d23)
         d23 β msg₁ toyServerInput) () =
-      PMF.pure (resp, ())) ∧
-    dhpsiServerFinalizeWord schnorrDecodableGroups d23 β hB echoed₂ msg₁ = [[true, false]] := by
+      PMF.pure ((dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁).bind fun echoed =>
+        (dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)).map
+          (DHPSIServerResponseWord.mk echoed), ())) ∧
+    (do
+      let msg₁ ← dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
+      let echoed ← dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁
+      let srvB ← dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)
+      let echoed₂ ← dhpsiClientRound3Word schnorrDecodableGroups d23 α ⟨echoed, srvB⟩
+      dhpsiServerFinalizeWord schnorrDecodableGroups d23 β hB echoed₂ msg₁) =
+      some [[true, false]] := by
   refine ⟨?_, ?_⟩
   · simpa only [List.map_map, Function.comp_def] using
       runWith_dhpsiServerRound2Word_det schnorrDecodableGroups d23 toyH toyBeta _ toyServerInput
@@ -155,69 +190,221 @@ theorem concrete_roundtrip_server3 :
   · have hfin := dhpsiServerFinalizeWord_eq_inter schnorrDecodableGroups d23 toyH toyAlpha toyBeta
       toyClientInput toyServerInput toyH_noCrossCollision
     have hcanon : dhpsiCanonInter toyClientInput toyServerInput = [[true, false]] := by decide
-    rw [hcanon] at hfin
-    simpa only [dhpsiClientRound3Word, List.map_map, Function.comp_def] using hfin
+    simp only [toyH_no_zero_client, toyH_no_zero_server, or_self, ↓reduceIte, hcanon] at hfin
+    simpa only [List.map_map, Function.comp_def] using hfin
 
 /-- `dhpsiCanonWords` deduplicates and sorts bit strings canonically. -/
 theorem concrete_canon_dedup :
     dhpsiCanonWords toyClientInput = [[false], [true, false]] := by
   decide
 
-/-- Non-element and non-canonical encodings are rejected by `schnorrDecodableGroups.isElem` and
-`decode`, and `dhpsiBlindWord` maps all of them to `encode d23 0`. -/
-theorem negative_invalid_words_blind_to_zero (e : ℕ) :
+/-- Non-element, non-canonical, trailing-zero-padded, order-2 twist, and identity encodings on `d23`
+fail `isElem` and `decode` (where non-subgroup) and are rejected with `none` by `dhpsiBlindWord`,
+`dhpsiBlindWords`, and `dhpsiDoubleBlindWords`. -/
+theorem negative_invalid_words_return_none (e : ℕ) :
     let wBad := [true, false, true]
     let wZero := [false]
     let wNonCanon := [true, false]
+    let wId := schnorrDecodableGroups.encode d23 0
+    let wTwist := (22 : ℕ).bits
+    let wPad := (2 : ℕ).bits ++ [false]
     schnorrDecodableGroups.isElem (d23, wBad) = false ∧
     schnorrDecodableGroups.isElem (d23, wZero) = false ∧
     schnorrDecodableGroups.isElem (d23, wNonCanon) = false ∧
+    schnorrDecodableGroups.isElem (d23, wTwist) = false ∧
+    schnorrDecodableGroups.isElem (d23, wPad) = false ∧
     schnorrDecodableGroups.decode d23 wBad = none ∧
     schnorrDecodableGroups.decode d23 wZero = none ∧
     schnorrDecodableGroups.decode d23 wNonCanon = none ∧
-    dhpsiBlindWord schnorrDecodableGroups d23 e wBad = schnorrDecodableGroups.encode d23 0 ∧
-    dhpsiBlindWord schnorrDecodableGroups d23 e wZero = schnorrDecodableGroups.encode d23 0 ∧
-    dhpsiBlindWord schnorrDecodableGroups d23 e wNonCanon =
-      schnorrDecodableGroups.encode d23 0 := by
-  have hb : schnorrDecodableGroups.isElem (d23, [true, false, true]) = false := by
-    rw [schnorrDecodableGroups_isElem]; decide
-  have hz : schnorrDecodableGroups.isElem (d23, [false]) = false := by
-    rw [schnorrDecodableGroups_isElem]; decide
-  have hn : schnorrDecodableGroups.isElem (d23, [true, false]) = false := by
-    rw [schnorrDecodableGroups_isElem]; decide
-  refine ⟨hb, hz, hn,
+    dhpsiBlindWord schnorrDecodableGroups d23 e wBad = none ∧
+    dhpsiBlindWord schnorrDecodableGroups d23 e wZero = none ∧
+    dhpsiBlindWord schnorrDecodableGroups d23 e wNonCanon = none ∧
+    dhpsiBlindWord schnorrDecodableGroups d23 e wId = none ∧
+    dhpsiBlindWord schnorrDecodableGroups d23 e wTwist = none ∧
+    dhpsiBlindWord schnorrDecodableGroups d23 e wPad = none ∧
+    dhpsiBlindWords schnorrDecodableGroups d23 e [wId] = none ∧
+    dhpsiDoubleBlindWords schnorrDecodableGroups d23 e [wTwist] = none := by
+  have hb : schnorrDecodableGroups.isElem (d23, [true, false, true]) = false :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  have hz : schnorrDecodableGroups.isElem (d23, [false]) = false :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  have hn : schnorrDecodableGroups.isElem (d23, [true, false]) = false :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  have htw : schnorrDecodableGroups.isElem (d23, (22 : ℕ).bits) = false :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  have hp : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits ++ [false]) = false :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  refine ⟨hb, hz, hn, htw, hp,
     schnorrDecodableGroups.decode_eq_none_iff.mpr
       ((schnorrDecodableGroups.isElem_eq_false_iff d23 _).mp hb),
     schnorrDecodableGroups.decode_eq_none_iff.mpr
       ((schnorrDecodableGroups.isElem_eq_false_iff d23 _).mp hz),
     schnorrDecodableGroups.decode_eq_none_iff.mpr
       ((schnorrDecodableGroups.isElem_eq_false_iff d23 _).mp hn),
-    by simp [dhpsiBlindWord, hb], by simp [dhpsiBlindWord, hz],
-    by simp [dhpsiBlindWord, hn]⟩
+    by simp [dhpsiBlindWord, dhpsiIsValidElemWord, hb],
+    by simp [dhpsiBlindWord, dhpsiIsValidElemWord, hz],
+    by simp [dhpsiBlindWord, dhpsiIsValidElemWord, hn],
+    by simp [dhpsiBlindWord, dhpsiIsValidElemWord],
+    by simp [dhpsiBlindWord, dhpsiIsValidElemWord, htw],
+    by simp [dhpsiBlindWord, dhpsiIsValidElemWord, hp],
+    by simp [dhpsiBlindWords, dhpsiIsValidElemWord],
+    (dhpsiDoubleBlindWords_eq_none_iff schnorrDecodableGroups d23 e _).mpr
+      ⟨_, List.mem_singleton_self _,
+        (dhpsiBlindWord_eq_none_iff schnorrDecodableGroups d23 e _).mpr (Or.inl htw)⟩⟩
 
-/-- Cross-set hash collisions on disjoint sets `[[false]]` and `[[true]]` cause false-positive
-membership in both 2-message client and 3-message server finalization. -/
+/-- Universal rejection of malicious empty-set identity injection and non-subgroup words across
+every `DecodablePrimeOrderGroupFamily`, every group `d`, every exponent `e`, and every hash table.
+-/
+theorem universal_rejects_identity_and_non_subgroup_injection
+    (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e : ℕ)
+    (hSelf : List (List Bool × List Bool)) (echoed : List DHPSIDoubleBlindedWord)
+    (peerBlinded : List (List Bool)) (u wBad : List Bool)
+    (hbad : F.isElem (d, wBad) = false) :
+    dhpsiBlindWord F d e (F.encode d 0) = none ∧
+    dhpsiBlindWord F d e wBad = none ∧
+    dhpsiBlindWord F d 0 u = none ∧
+    dhpsiBlindWord F d (F.order d) u = none ∧
+    dhpsiBlindWords F d e [F.encode d 0] = none ∧
+    dhpsiBlindWords F d e [wBad] = none ∧
+    dhpsiDoubleBlindWords F d e [F.encode d 0] = none ∧
+    dhpsiDoubleBlindWords F d e [wBad] = none ∧
+    dhpsiClientFinalizeWord F d e hSelf ⟨echoed, [F.encode d 0]⟩ = none ∧
+    dhpsiClientFinalizeWord F d e hSelf ⟨echoed, [wBad]⟩ = none ∧
+    dhpsiClientFinalizeWord F d e hSelf ⟨[⟨u, F.encode d 0⟩], peerBlinded⟩ = none ∧
+    dhpsiClientFinalizeWord F d e hSelf ⟨[⟨u, wBad⟩], peerBlinded⟩ = none ∧
+    dhpsiClientFinalizeWord F d e hSelf ⟨[⟨F.encode d 0, u⟩], peerBlinded⟩ = none ∧
+    dhpsiServerFinalizeWord F d e hSelf echoed [F.encode d 0] = none ∧
+    dhpsiServerFinalizeWord F d e hSelf echoed [wBad] = none ∧
+    dhpsiServerFinalizeWord F d e hSelf [⟨u, F.encode d 0⟩] peerBlinded = none := by
+  have hz_bw : dhpsiBlindWord F d e (F.encode d 0) = none :=
+    (dhpsiBlindWord_eq_none_iff F d e _).mpr (Or.inr (Or.inl rfl))
+  have hb_bw : dhpsiBlindWord F d e wBad = none :=
+    (dhpsiBlindWord_eq_none_iff F d e wBad).mpr (Or.inl hbad)
+  have h0_exp : dhpsiBlindWord F d 0 u = none := by
+    by_cases hu : F.isElem (d, u)
+    · rcases (F.isElem_eq_true_iff d u).mp hu with ⟨x, rfl⟩
+      simp [dhpsiBlindWord_encode]
+    · exact (dhpsiBlindWord_eq_none_iff F d 0 u).mpr (Or.inl (Bool.eq_false_iff.mpr hu))
+  have hq_exp : dhpsiBlindWord F d (F.order d) u = none := by
+    rw [← dhpsiBlindWord_mod F d (F.order d) u, Nat.mod_self]
+    exact h0_exp
+  have hz_iv : dhpsiIsValidElemWord F d (F.encode d 0) = false := by simp [dhpsiIsValidElemWord]
+  have hb_iv : dhpsiIsValidElemWord F d wBad = false := by simp [dhpsiIsValidElemWord, hbad]
+  exact ⟨hz_bw, hb_bw, h0_exp, hq_exp,
+    (dhpsiBlindWords_eq_none_iff F d e _).mpr ⟨_, List.mem_singleton_self _, hz_bw⟩,
+    (dhpsiBlindWords_eq_none_iff F d e _).mpr ⟨_, List.mem_singleton_self _, hb_bw⟩,
+    (dhpsiDoubleBlindWords_eq_none_iff F d e _).mpr ⟨_, List.mem_singleton_self _, hz_bw⟩,
+    (dhpsiDoubleBlindWords_eq_none_iff F d e _).mpr ⟨_, List.mem_singleton_self _, hb_bw⟩,
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inl ⟨_, List.mem_singleton_self _, hz_bw⟩),
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inl ⟨_, List.mem_singleton_self _, hb_bw⟩),
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inr (Or.inr ⟨_, List.mem_singleton_self _, Or.inr hz_iv⟩)),
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inr (Or.inr ⟨_, List.mem_singleton_self _, Or.inr hb_iv⟩)),
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inr (Or.inr ⟨_, List.mem_singleton_self _, Or.inl hz_iv⟩)),
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inl ⟨_, List.mem_singleton_self _, hz_bw⟩),
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inl ⟨_, List.mem_singleton_self _, hb_bw⟩),
+    (dhpsiFinalizeWords_eq_none_iff F d e _ _ _).mpr
+      (Or.inr (Or.inr ⟨_, List.mem_singleton_self _, Or.inr hz_iv⟩))⟩
+
+/-- Universal rejection of empty bit-string `[]` and canonical order-2 twist `(d.modulus - 1).bits`
+across every odd-order Schnorr group (`2 < d.order`) and every exponent `α` (both odd and even). -/
+theorem schnorr_rejects_nil_and_order_two_twist
+    (d : schnorrGroups.Desc) (hq : 2 < d.order) (α : ℕ)
+    (hA : List (List Bool × List Bool)) (echoed : List DHPSIDoubleBlindedWord) :
+    schnorrDecodableGroups.isElem (d, []) = false ∧
+    schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false ∧
+    dhpsiBlindWord schnorrDecodableGroups d α [] = none ∧
+    dhpsiBlindWord schnorrDecodableGroups d α (d.modulus - 1).bits = none ∧
+    dhpsiClientFinalizeWord schnorrDecodableGroups d α hA ⟨echoed, [[]]⟩ = none ∧
+    dhpsiClientFinalizeWord schnorrDecodableGroups d α hA
+      ⟨echoed, [(d.modulus - 1).bits]⟩ = none ∧
+    dhpsiServerFinalizeWord schnorrDecodableGroups d α hA echoed [[]] = none ∧
+    dhpsiServerFinalizeWord schnorrDecodableGroups d α hA
+      echoed [(d.modulus - 1).bits] = none := by
+  have hnil : schnorrDecodableGroups.isElem (d, []) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    have h0 : ofBits [] = 0 := rfl
+    simp [SchnorrGroup.isElem, h0]
+  have htw : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
+    have hp2 : 2 < d.modulus := by
+      have h1 := d.one_lt_generator
+      have h2 := d.generator_lt
+      omega
+    have hqOdd : d.order % 2 = 1 :=
+      (Nat.Prime.eq_two_or_odd d.prime_order).resolve_left (Nat.ne_of_gt hq)
+    rw [schnorrDecodableGroups_isElem]
+    simp only [SchnorrGroup.isElem, ofBits_bits]
+    have : NeZero d.modulus := ⟨by omega⟩
+    have hcast : (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
+        ((d.modulus - 1 : ℕ) : ZMod d.modulus) := by
+      simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus),
+        ZMod.natCast_self, zero_sub, Nat.cast_one]
+      have hodd : d.order = 2 * (d.order / 2) + 1 := by omega
+      rw [hodd, pow_succ, pow_mul, neg_sq]
+      simp
+    have hval := congrArg ZMod.val hcast
+    rw [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
+      ZMod.val_natCast_of_lt (by omega : d.modulus - 1 < d.modulus)] at hval
+    have hne1 : (d.modulus - 1) ^ d.order % d.modulus ≠ 1 := by omega
+    simp [hne1]
+  obtain ⟨_, hbw1, _, _, _, _, _, _, _, hcf1, _, _, _, _, hsf1, _⟩ :=
+    universal_rejects_identity_and_non_subgroup_injection
+      schnorrDecodableGroups d α hA echoed [] [] [] hnil
+  obtain ⟨_, hbw2, _, _, _, _, _, _, _, hcf2, _, _, _, _, hsf2, _⟩ :=
+    universal_rejects_identity_and_non_subgroup_injection
+      schnorrDecodableGroups d α hA echoed [] [] (d.modulus - 1).bits htw
+  exact ⟨hnil, htw, hbw1, hbw2, hcf1, hcf2, hsf1, hsf2⟩
+
+/-- Nonzero cross-set hash collisions on disjoint sets `[[false]]` and `[[true]]` cause
+false-positive membership in both 2-message client and 3-message server finalization, whereas a
+zero-valued hash function `fun _ => 0` is rejected with `none`. -/
 theorem negative_collision_induces_false_positive :
-    let Hcol : List Bool → schnorrDecodableGroups.Carrier d23 := fun _ => 0
+    let Hcol : List Bool → schnorrDecodableGroups.Carrier d23 := fun _ => g23
+    let Hzero : List Bool → schnorrDecodableGroups.Carrier d23 := fun _ => 0
     let A := [[false]]
     let B := [[true]]
     let α : ℕ := (toyAlpha : ZMod (schnorrDecodableGroups.order d23)).val
     let β : ℕ := (toyBeta : ZMod (schnorrDecodableGroups.order d23)).val
     let hA := A.map fun x => (x, schnorrDecodableGroups.encode d23 (Hcol x))
     let hB := B.map fun y => (y, schnorrDecodableGroups.encode d23 (Hcol y))
-    let msg₁ := dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
-    let resp : DHPSIServerResponseWord :=
-      ⟨dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁,
-        dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)⟩
-    let echoed₂ := dhpsiClientRound3Word schnorrDecodableGroups d23 α resp
     dhpsiCanonInter A B = [] ∧
-    [false] ∈ dhpsiClientFinalizeWord schnorrDecodableGroups d23 α hA resp ∧
-    [true] ∈ dhpsiServerFinalizeWord schnorrDecodableGroups d23 β hB echoed₂ msg₁ := by
-  refine ⟨by decide, ?_, ?_⟩
-  · simp [dhpsiClientFinalizeWord, dhpsiFinalizeWords, dhpsiDoubleBlindWords, dhpsiBlindWords,
-      dhpsiBlindWord_encode, mem_dhpsiCanonWords]
-  · simp [dhpsiServerFinalizeWord, dhpsiClientRound3Word, dhpsiFinalizeWords,
-      dhpsiDoubleBlindWords, dhpsiBlindWords, dhpsiBlindWord_encode, mem_dhpsiCanonWords]
+    (do
+      let msg₁ ← dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
+      let echoed ← dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁
+      let srvB ← dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)
+      dhpsiClientFinalizeWord schnorrDecodableGroups d23 α hA ⟨echoed, srvB⟩) =
+      some [[false]] ∧
+    (do
+      let msg₁ ← dhpsiBlindWords schnorrDecodableGroups d23 α (hA.map Prod.snd)
+      let echoed ← dhpsiDoubleBlindWords schnorrDecodableGroups d23 β msg₁
+      let srvB ← dhpsiBlindWords schnorrDecodableGroups d23 β (hB.map Prod.snd)
+      let echoed₂ ← dhpsiClientRound3Word schnorrDecodableGroups d23 α ⟨echoed, srvB⟩
+      dhpsiServerFinalizeWord schnorrDecodableGroups d23 β hB echoed₂ msg₁) =
+      some [[true]] ∧
+    dhpsiBlindWords schnorrDecodableGroups d23 α
+      (A.map fun x => schnorrDecodableGroups.encode d23 (Hzero x)) = none := by
+  have hg0 : (g23 : schnorrDecodableGroups.Carrier d23) ≠ 0 :=
+    schnorrDecodableGroups.generator_ne_zero d23
+  have hcomm : (toyBeta : ZMod (schnorrDecodableGroups.order d23)) •
+      ((toyAlpha : ZMod (schnorrDecodableGroups.order d23)) • g23) =
+      (toyAlpha : ZMod (schnorrDecodableGroups.order d23)) •
+      ((toyBeta : ZMod (schnorrDecodableGroups.order d23)) • g23) :=
+    smul_comm _ _ _
+  refine ⟨by decide, ?_, ?_, by simp [dhpsiBlindWords, dhpsiIsValidElemWord]⟩
+  · simp [Option.bind_eq_bind, dhpsiClientFinalizeWord, dhpsiFinalizeWords, dhpsiDoubleBlindWords,
+      dhpsiBlindWords, schnorrDecodableGroups.smul_encode,
+      (schnorrDecodableGroups.encode_injective d23).eq_iff, hg0, List.filter_cons, hcomm,
+      dhpsiCanonWords]
+  · simp [Option.bind_eq_bind, dhpsiServerFinalizeWord, dhpsiClientRound3Word, dhpsiFinalizeWords,
+      dhpsiDoubleBlindWords, dhpsiBlindWords, schnorrDecodableGroups.smul_encode,
+      (schnorrDecodableGroups.encode_injective d23).eq_iff, hg0, List.filter_cons, hcomm,
+      dhpsiCanonWords]
 
 /-! ### 2. Unconditional non-vacuity witness for `DHPSIServer2Secure` on fixed `d23` -/
 
@@ -236,7 +423,7 @@ private noncomputable def server2BrokenGuess
   let h ← dhpsiQueryHashes (dhpsiHashLen schnorrDecodableGroups d23)
     [false :: inp.state, true :: inp.state]
   return (List.range 10).any fun k =>
-    decide (dhpsiBlindWords schnorrDecodableGroups d23 (k + 1) (h.map Prod.snd) =
+    decide ((dhpsiBlindWords schnorrDecodableGroups d23 (k + 1) (h.map Prod.snd)).getD [] =
       inp.view.clientMsg)
 
 /-- Complete PPT adaptive ROM environment refuting `DHPSIServer2Secure` on fixed `d23`. -/
@@ -263,14 +450,14 @@ private theorem server2BrokenEnv_isPPT :
           [false :: inp.state, true :: inp.state]) :=
       isOraclePPTOn_dhpsiQueryHashes (ComputableInPolyTime.const _) (by fun_prop)
     refine (hq.map_with (f := fun inp h => (List.range 10).any fun k =>
-        decide (dhpsiBlindWords schnorrDecodableGroups d23 (k + 1) (h.map Prod.snd) =
+        decide ((dhpsiBlindWords schnorrDecodableGroups d23 (k + 1) (h.map Prod.snd)).getD [] =
           inp.view.clientMsg)) ?_).congr fun inp State oracle s => ?_
     · refine ComputableInPolyTime.anyConst (List.range 10) fun k _ => ?_
       refine ComputableInPolyTime.decide_eq' ?_ (by fun_prop)
-      exact computableInPolyTime_dhpsiBlindWords schnorrDecodableGroups
+      exact (computableInPolyTime_dhpsiBlindWords schnorrDecodableGroups
         (ComputableInPolyTime.const d23) (ComputableInPolyTime.const (k + 1))
         ((ComputableInPolyTime.map (ComputableInPolyTime.snd encBits encBits)).comp
-          (ComputableInPolyTime.snd _ _))
+          (ComputableInPolyTime.snd _ _))).optionGetDWithInput (.const [])
     · simp [server2BrokenEnv, server2BrokenGuess, PMF.map]
 
 /-- Canonical sorting leaves `[false :: r, true :: r]` unchanged. -/
@@ -364,10 +551,11 @@ private theorem succProbability_real_server2Broken (n : ℕ) :
   set w₁ := schnorrDecodableGroups.encode d23 (t₁ • schnorrDecodableGroups.generator d23)
   set st' : List ((Unit × List Bool) × List Bool) :=
     (((), true :: r), w₁) :: (((), false :: r), w₀) :: []
-  have hsrv0 : ∃ resp0 : DHPSIServerResponseWord,
+  have hsrv0 : ∃ resp0 : Option DHPSIServerResponseWord,
       ProbOracleComp.runWith (dhpsiROOracle schnorrDecodableGroups d23)
         (dhpsiServerRound2Word schnorrDecodableGroups (dhpsiHashLen schnorrDecodableGroups d23)
-          d23 β (dhpsiBlindWords schnorrDecodableGroups d23 α [w₀, w₁]) (dhpsiCanonWords []))
+          d23 β ((dhpsiBlindWords schnorrDecodableGroups d23 α [w₀, w₁]).getD [])
+          (dhpsiCanonWords []))
         st' = PMF.pure (resp0, st') := by
     simp only [dhpsiServerRound2Word, dhpsiQueryHashes, dhpsiCanonWords, List.foldl_nil,
       List.mapM_nil, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.pure_bind]
@@ -388,14 +576,14 @@ private theorem succProbability_real_server2Broken (n : ℕ) :
           view := {
             serverSet := dhpsiCanonWords []
             keyExp := β
-            clientMsg := dhpsiBlindWords schnorrDecodableGroups d23 α [w₀, w₁]
+            clientMsg := (dhpsiBlindWords schnorrDecodableGroups d23 α [w₀, w₁]).getD []
           }
           clientOutput := cout
           serverOutput := []
         }) st' =
       PMF.pure ((List.range 10).any fun k =>
-        decide (dhpsiBlindWords schnorrDecodableGroups d23 (k + 1) [w₀, w₁] =
-          dhpsiBlindWords schnorrDecodableGroups d23 α [w₀, w₁]), st') := by
+        decide ((dhpsiBlindWords schnorrDecodableGroups d23 (k + 1) [w₀, w₁]).getD [] =
+          (dhpsiBlindWords schnorrDecodableGroups d23 α [w₀, w₁]).getD []), st') := by
     simp only [server2BrokenGuess, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
     rw [runWith_dhpsiROOracle_two_cached schnorrDecodableGroups d23 hlt hlx hly
       (length_encode_le_dhpsiHashLen schnorrDecodableGroups d23 _)
@@ -415,73 +603,81 @@ private theorem succProbability_real_server2Broken (n : ℕ) :
 private theorem card_pair_matching_le (L : List (List Bool)) :
     (Finset.univ.filter fun
       p : ZMod (schnorrDecodableGroups.order d23) × ZMod (schnorrDecodableGroups.order d23) =>
-        (List.range 10).any fun k => decide (dhpsiBlindWords schnorrDecodableGroups d23 (k + 1)
+        (List.range 10).any fun k => decide ((dhpsiBlindWords schnorrDecodableGroups d23 (k + 1)
           [schnorrDecodableGroups.encode d23 (p.1 • schnorrDecodableGroups.generator d23),
-           schnorrDecodableGroups.encode d23 (p.2 • schnorrDecodableGroups.generator d23)] =
-            L)).card ≤ 40 := by
-  let step (k : ℕ)
-      (p : ZMod (schnorrDecodableGroups.order d23) × ZMod (schnorrDecodableGroups.order d23)) :
-      Bool :=
-    decide (dhpsiBlindWords schnorrDecodableGroups d23 (k + 1)
-      [schnorrDecodableGroups.encode d23 (p.1 • schnorrDecodableGroups.generator d23),
-       schnorrDecodableGroups.encode d23 (p.2 • schnorrDecodableGroups.generator d23)] = L)
+           schnorrDecodableGroups.encode d23 (p.2 • schnorrDecodableGroups.generator d23)]).getD
+            [] = L)).card ≤ 40 := by
+  let G := schnorrDecodableGroups
+  let enc (c : ZMod (G.order d23)) := G.encode d23 (c • G.generator d23)
+  let step (k : ℕ) (p : ZMod (G.order d23) × ZMod (G.order d23)) : Bool :=
+    decide ((dhpsiBlindWords G d23 (k + 1) [enc p.1, enc p.2]).getD [] = L)
+  have hkpos (k : ℕ) (hk : k < 10) : ((k + 1 : ℕ) : ZMod (G.order d23)) ≠ 0 := fun h0 => by
+    have hdvd := (ZMod.natCast_eq_zero_iff (k + 1) _).mp h0
+    rw [order_d23] at hdvd
+    exact absurd (Nat.le_of_dvd (Nat.succ_pos k) hdvd) (by omega)
+  by_cases hLnil : L = []
+  · subst hLnil
+    refine (Finset.card_le_card (t := Finset.univ.filter
+      fun p : ZMod (G.order d23) × ZMod (G.order d23) => p.1 = 0 ∨ p.2 = 0) fun p hp => ?_).trans
+      (by decide)
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.any_eq_true,
+      List.mem_range] at hp ⊢
+    rcases hp with ⟨k, hk, hpk⟩
+    have hEq := of_decide_eq_true hpk
+    by_contra hnz
+    have hbw (c) (hc : c ≠ 0) : dhpsiBlindWord G d23 (k + 1) (enc c) ≠ none := by
+      rw [dhpsiBlindWord_encode]
+      simp only [smul_ne_zero hc (G.generator_ne_zero d23), hkpos k hk, or_self, ↓reduceIte, Ne,
+        reduceCtorEq, not_false_eq_true]
+    rcases hb : dhpsiBlindWords G d23 (k + 1) [enc p.1, enc p.2] with _ | ws
+    · rcases (dhpsiBlindWords_eq_none_iff G d23 (k + 1) _).mp hb with ⟨w, hw, hwn⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+      exact hw.elim (fun h => hbw p.1 (fun h0 => hnz (Or.inl h0)) (h ▸ hwn))
+        (fun h => hbw p.2 (fun h0 => hnz (Or.inr h0)) (h ▸ hwn))
+    · rw [hb, Option.getD_some] at hEq
+      dsimp only [dhpsiBlindWords] at hb
+      split_ifs at hb
+      exact List.not_mem_nil ((hEq ▸ Option.some.inj hb) ▸
+        mem_dhpsiCanonWords.mpr (List.mem_map_of_mem List.mem_cons_self))
   have hsub : (Finset.univ.filter fun p => (List.range 10).any fun k => step k p) ⊆
       (Finset.range 10).biUnion fun k => Finset.univ.filter (fun p => step k p = true) := by
     intro p hp
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.any_eq_true,
-      List.mem_range] at hp
-    rcases hp with ⟨k, hk, hpk⟩
-    exact Finset.mem_biUnion.mpr ⟨k, Finset.mem_range.mpr hk,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpk⟩⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.any_eq_true, List.mem_range,
+      Finset.mem_biUnion, Finset.mem_range] at hp ⊢
+    exact hp
   have hcard : ∀ k ∈ Finset.range 10, (Finset.univ.filter fun p => step k p = true).card ≤ 4 := by
     intro k hk
-    have hkpos : ((k + 1 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) ≠ 0 := by
-      intro h0
-      have hdvd : schnorrDecodableGroups.order d23 ∣ k + 1 :=
-        (ZMod.natCast_eq_zero_iff (k + 1) _).mp h0
-      rw [order_d23] at hdvd
-      have hk10 : k < 10 := Finset.mem_range.mp hk
-      exact absurd (Nat.le_of_dvd (Nat.succ_pos k) hdvd) (by omega)
-    let f
-        (p : ZMod (schnorrDecodableGroups.order d23) × ZMod (schnorrDecodableGroups.order d23)) :
-        List Bool × List Bool :=
-      (schnorrDecodableGroups.encode d23
-          ((((k + 1 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) * p.1) •
-            schnorrDecodableGroups.generator d23),
-       schnorrDecodableGroups.encode d23
-          ((((k + 1 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) * p.2) •
-            schnorrDecodableGroups.generator d23))
-    have hinj : Function.Injective f := fun p₁ p₂ h => by
-      have h1 := schnorrDecodableGroups.smul_generator_injective d23
-        (schnorrDecodableGroups.encode_injective d23 (Prod.ext_iff.mp h).1)
-      have h2 := schnorrDecodableGroups.smul_generator_injective d23
-        (schnorrDecodableGroups.encode_injective d23 (Prod.ext_iff.mp h).2)
-      exact Prod.ext (mul_left_cancel₀ hkpos (by simpa using h1))
-        (mul_left_cancel₀ hkpos (by simpa using h2))
-    have himg : (Finset.univ.filter (fun p => step k p = true)).image f ⊆
-        L.toFinset ×ˢ L.toFinset := by
-      intro u hu
-      rcases Finset.mem_image.mp hu with ⟨p, hp, rfl⟩
-      have hEq := of_decide_eq_true (Finset.mem_filter.mp hp).2
-      have hmem0 : (f p).1 ∈ L := by
-        rw [← hEq]
-        simp [dhpsiBlindWords, dhpsiBlindWord_encode, mem_dhpsiCanonWords, f, mul_smul]
-      have hmem1 : (f p).2 ∈ L := by
-        rw [← hEq]
-        simp [dhpsiBlindWords, dhpsiBlindWord_encode, mem_dhpsiCanonWords, f, mul_smul]
-      exact Finset.mem_product.mpr ⟨List.mem_toFinset.mpr hmem0, List.mem_toFinset.mpr hmem1⟩
-    by_cases hlen : L.length ≤ 2
-    · have hc : (L.toFinset ×ˢ L.toFinset).card ≤ 4 := by
-        have hl : L.toFinset.card ≤ 2 := (List.toFinset_card_le L).trans hlen
-        simpa [Finset.card_product] using Nat.mul_le_mul hl hl
+    have hk0 := hkpos k (Finset.mem_range.mp hk)
+    let f (p : ZMod (G.order d23) × ZMod (G.order d23)) : List Bool × List Bool :=
+      (enc (((k + 1 : ℕ) : ZMod (G.order d23)) * p.1),
+       enc (((k + 1 : ℕ) : ZMod (G.order d23)) * p.2))
+    have hinj : Function.Injective f := fun p₁ p₂ h =>
+      Prod.ext (mul_left_cancel₀ hk0 (G.smul_generator_injective d23
+          (G.encode_injective d23 (Prod.ext_iff.mp h).1)))
+        (mul_left_cancel₀ hk0 (G.smul_generator_injective d23
+          (G.encode_injective d23 (Prod.ext_iff.mp h).2)))
+    have hstep_some (p) (hsp : step k p = true) :
+        L = dhpsiCanonWords [G.smul (d23, k + 1, enc p.1), G.smul (d23, k + 1, enc p.2)] := by
+      have hEq := of_decide_eq_true hsp
+      dsimp only [dhpsiBlindWords] at hEq
+      split_ifs at hEq
+      · exact hEq.symm
+      · exact absurd hEq.symm hLnil
+    rcases (Finset.univ.filter fun p => step k p = true).eq_empty_or_nonempty with
+      hempty | ⟨p₀, hp₀⟩
+    · simp [hempty]
+    · have himg : (Finset.univ.filter (fun p => step k p = true)).image f ⊆
+          L.toFinset ×ˢ L.toFinset := by
+        intro u hu
+        rcases Finset.mem_image.mp hu with ⟨p, hp, rfl⟩
+        simp [Finset.mem_product, hstep_some p (Finset.mem_filter.mp hp).2, enc, G.smul_encode, f,
+          mul_smul]
+      have hl : L.toFinset.card ≤ 2 :=
+        (List.toFinset_card_le L).trans
+          (hstep_some p₀ (Finset.mem_filter.mp hp₀).2 ▸ length_dhpsiCanonWords_le _)
       rw [← Finset.card_image_of_injective _ hinj]
-      exact (Finset.card_le_card himg).trans hc
-    · have hempty : Finset.univ.filter (fun p => step k p = true) = ∅ := by
-        refine Finset.eq_empty_of_forall_notMem fun p hp => ?_
-        have hEq := of_decide_eq_true (Finset.mem_filter.mp hp).2
-        have hlen2 : L.length ≤ 2 := hEq ▸ (length_dhpsiCanonWords_le _)
-        omega
-      simp [hempty]
+      exact (Finset.card_le_card himg).trans
+        (by simpa [Finset.card_product] using Nat.mul_le_mul hl hl)
   exact (Finset.card_le_card hsub).trans
     ((Finset.card_biUnion_le).trans ((Finset.sum_le_sum hcard).trans (by simp)))
 
@@ -499,10 +695,10 @@ private theorem succProbability_guess_fresh_le (n : ℕ) (view : DHPSIServerView
       (PMF.uniformOfFintype
         (ZMod (schnorrDecodableGroups.order d23) × ZMod (schnorrDecodableGroups.order d23))).map
         fun p => (List.range 10).any fun k =>
-          decide (dhpsiBlindWords schnorrDecodableGroups d23 (k + 1)
+          decide ((dhpsiBlindWords schnorrDecodableGroups d23 (k + 1)
             [schnorrDecodableGroups.encode d23 (p.1 • schnorrDecodableGroups.generator d23),
-             schnorrDecodableGroups.encode d23 (p.2 • schnorrDecodableGroups.generator d23)] =
-              view.clientMsg) := by
+             schnorrDecodableGroups.encode d23 (p.2 • schnorrDecodableGroups.generator d23)]).getD
+             [] = view.clientMsg) := by
     simp only [server2BrokenGuess, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure]
     rw [runWith_dhpsiROOracle_two_fresh schnorrDecodableGroups d23 hlt hx hy]
     rw [← Probability.PMF.uniformOfFintype_prod
@@ -514,10 +710,11 @@ private theorem succProbability_guess_fresh_le (n : ℕ) (view : DHPSIServerView
   simp only [PMF.uniformOfFintype_apply, Fintype.card_prod, ZMod.card]
   rw [← Finset.sum_filter (p := fun
     b : ZMod (schnorrDecodableGroups.order d23) × ZMod (schnorrDecodableGroups.order d23) =>
-      true = (List.range 10).any fun k => decide (dhpsiBlindWords schnorrDecodableGroups d23 (k + 1)
-        [schnorrDecodableGroups.encode d23 (b.1 • schnorrDecodableGroups.generator d23),
-         schnorrDecodableGroups.encode d23 (b.2 • schnorrDecodableGroups.generator d23)] =
-          view.clientMsg))]
+      true = (List.range 10).any fun k =>
+        decide ((dhpsiBlindWords schnorrDecodableGroups d23 (k + 1)
+          [schnorrDecodableGroups.encode d23 (b.1 • schnorrDecodableGroups.generator d23),
+           schnorrDecodableGroups.encode d23 (b.2 • schnorrDecodableGroups.generator d23)]).getD
+           [] = view.clientMsg))]
   rw [Finset.sum_const, nsmul_eq_mul]
   have h121 : (↑(schnorrDecodableGroups.order d23 * schnorrDecodableGroups.order d23) : ENNReal) =
       121 := by

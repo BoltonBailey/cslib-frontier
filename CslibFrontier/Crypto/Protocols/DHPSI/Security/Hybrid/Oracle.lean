@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs
+public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
-import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -151,7 +151,7 @@ by `a`, and samples an independent uniform encoded group element otherwise. -/
     (st : List ((Unit × List Bool) × List Bool)) (limit : ℕ) (y : List Bool) :
     PMF (List Bool) :=
   if dhpsiQueryRank st y < limit then
-    PMF.pure (dhpsiBlindWord F d a.val ((st.lookup ((), y)).getD []))
+    PMF.pure (dhpsiSimBlindWord F d a.val ((st.lookup ((), y)).getD []))
   else
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun s => F.encode d (s • F.generator d)
 
@@ -174,7 +174,7 @@ precomputed keep entries. -/
     (a : ZMod (F.order d)) (localExp : ℕ) (hKeep : List (List Bool × List Bool)) :
     List (List Bool × List Bool × List Bool × List Bool) :=
   hKeep.map fun p =>
-    (p.1, p.2, dhpsiBlindWord F d a.val p.2, dhpsiBlindWord F d (localExp * a.val) p.2)
+    (p.1, p.2, dhpsiSimBlindWord F d a.val p.2, dhpsiSimBlindWord F d (localExp * a.val) p.2)
 
 /-- Chronological hybrid game at query-rank threshold `limit`. -/
 @[expose] noncomputable def dhpsiHybridGame (F : DecodablePrimeOrderGroupFamily)
@@ -324,7 +324,7 @@ abbrev dhpsiEntryD (st : List DHPSIROEntry) (q : List Bool) : DHPSIROEntry :=
   else do
     let r ← F.sampleExp caller.secParam caller.groupParameters
     let t := r % F.order caller.groupParameters
-    let w := dhpsiBlindWord F caller.groupParameters t
+    let w := dhpsiSimBlindWord F caller.groupParameters t
       (F.encode caller.groupParameters (F.generator caller.groupParameters))
     return (w, ⟨decide (st.length < caller.idx), false, request.2, w, t⟩ :: st)
 
@@ -415,10 +415,10 @@ private theorem dhpsiPPTOracle_preserve (F : DecodablePrimeOrderGroupFamily)
     · simp only [hat, decide_false, Bool.false_eq_true, ↓reduceIte] at hmem
       supp_cases hmem with ⟨r, _, hres⟩
       subst hres
-      have hw : (dhpsiBlindWord F caller.groupParameters (r % F.order caller.groupParameters)
+      have hw : (dhpsiSimBlindWord F caller.groupParameters (r % F.order caller.groupParameters)
           (F.encode caller.groupParameters (F.generator caller.groupParameters))).length ≤
           max caller.vWord.length (dhpsiHashLen F caller.groupParameters) := by
-        rw [dhpsiBlindWord_encode]
+        rw [dhpsiSimBlindWord_encode]
         exact (length_encode_le_dhpsiHashLen F caller.groupParameters _).trans (le_max_right _ _)
       exact dhpsiPPTOracle_preserve_cons F caller request st hinv hw
         (length_encNat_mono (Nat.mod_lt r (F.prime_order caller.groupParameters).pos).le)
@@ -803,14 +803,14 @@ theorem advantage_runState_dhpsiPPTOracle_le (F : DecodablePrimeOrderGroupFamily
               ((ProbComp.eval (F.sampleExp n d)).bind fun r₀ =>
                 (ProbOracleComp.runWith
                   (fun q s => ProbComp.eval (dhpsiPPTOracle F ⟨n, d, vWord, idx⟩ q s))
-                  (cont (dhpsiBlindWord F d (r₀ % F.order d) (F.encode d (F.generator d))))
+                  (cont (dhpsiSimBlindWord F d (r₀ % F.order d) (F.encode d (F.generator d))))
                   (⟨decide (st.length < idx), false, r.2,
-                    dhpsiBlindWord F d (r₀ % F.order d) (F.encode d (F.generator d)),
+                    dhpsiSimBlindWord F d (r₀ % F.order d) (F.encode d (F.generator d)),
                     r₀ % F.order d⟩ :: st)).bind k) mid ≤ (q : ℝ≥0) / 2 ^ n :=
             Game.advantage_bind_le_nnreal _ _ _ fun r₀ => by
-              have hblind : dhpsiBlindWord F d (r₀ % F.order d) (F.encode d (F.generator d)) =
+              have hblind : dhpsiSimBlindWord F d (r₀ % F.order d) (F.encode d (F.generator d)) =
                   F.encode d ((r₀ : ZMod (F.order d)) • F.generator d) := by
-                rw [dhpsiBlindWord_encode, ZMod.natCast_mod]
+                rw [dhpsiSimBlindWord_encode, ZMod.natCast_mod]
               simpa only [hblind, ZMod.val_natCast] using ih _ _
           exact ((Game.advantage_triangle _ mid _).trans (add_le_add hfirst hmid)).trans_eq
             (by rw [← add_div, ← Nat.cast_add_one])
@@ -823,8 +823,8 @@ theorem advantage_runState_dhpsiPPTOracle_le (F : DecodablePrimeOrderGroupFamily
     List (List Bool × List Bool × List Bool × List Bool) :=
   xs.map fun q =>
     let e := (dhpsiFindEntry st q).getD ⟨false, false, q, [], 0⟩
-    (q, e.elemWord, dhpsiBlindWord F d e.scalar uWord,
-      dhpsiBlindWord F d (localExp * e.scalar) uWord)
+    (q, e.elemWord, dhpsiSimBlindWord F d e.scalar uWord,
+      dhpsiSimBlindWord F d (localExp * e.scalar) uWord)
 
 @[fun_prop] private theorem computableInPolyTime_dhpsiBuildKeepEntries
     (F : DecodablePrimeOrderGroupFamily) {γ : Type} {encIn : γ ↪ List Bool}
@@ -854,10 +854,10 @@ rank. -/
     (y : List Bool) : ProbComp (List Bool) :=
   if (dhpsiFindEntry st y).isSome then
     let e := dhpsiEntryD st y
-    if e.isBefore then pure (dhpsiBlindWord F d e.scalar uWord)
+    if e.isBefore then pure (dhpsiSimBlindWord F d e.scalar uWord)
     else if e.isAt then pure wWord
-    else (fun r => dhpsiBlindWord F d r (F.encode d (F.generator d))) <$> F.sampleExp n d
-  else (fun r => dhpsiBlindWord F d r (F.encode d (F.generator d))) <$> F.sampleExp n d
+    else (fun r => dhpsiSimBlindWord F d r (F.encode d (F.generator d))) <$> F.sampleExp n d
+  else (fun r => dhpsiSimBlindWord F d r (F.encode d (F.generator d))) <$> F.sampleExp n d
 
 private theorem isPPTOn_dhpsiBuildRandWords (F : DecodablePrimeOrderGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -874,7 +874,7 @@ private theorem isPPTOn_dhpsiBuildRandWords (F : DecodablePrimeOrderGroupFamily)
   refine IsPPTOn.mapMWith (element := encBits) (output := encBits) ?_ hxs
   unfold dhpsiBuildRandWord
   have hsamp : IsPPTOn (encProd encIn encBits) encBits (fun p =>
-      (fun r => dhpsiBlindWord F (d p.1) r (F.encode (d p.1) (F.generator (d p.1)))) <$>
+      (fun r => dhpsiSimBlindWord F (d p.1) r (F.encode (d p.1) (F.generator (d p.1)))) <$>
         F.sampleExp (n p.1) (d p.1)) :=
     (F.isPPTOn_sampleExp (by polytime) (by polytime)).map_with (by polytime)
   exact IsPPTOn.cond (by polytime)

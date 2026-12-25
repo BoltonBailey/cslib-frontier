@@ -42,8 +42,14 @@ bridges (`CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge`):
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.DHPSI.dhpsiPrefixComp`: combined adaptive-choose and hash-query prefix.
-* `Cslib.Crypto.Protocols.DHPSI.dhpsiROInv`, `Cslib.Crypto.Protocols.DHPSI.dhpsiCacheFunc`:
-  cache invariant and recovered group-valued oracle function.
+* `Cslib.Crypto.Protocols.DHPSI.dhpsiROInv`,
+  `Cslib.Crypto.Protocols.DHPSI.dhpsiHasZeroOutput`,
+  `Cslib.Crypto.Protocols.DHPSI.dhpsiCacheFunc`: cache invariant, zero-output predicate, and
+  recovered group-valued oracle function.
+* `Cslib.Crypto.Protocols.DHPSI.dhpsiSimBlindWord`,
+  `Cslib.Crypto.Protocols.DHPSI.dhpsiSimBlindWords`,
+  `Cslib.Crypto.Protocols.DHPSI.dhpsiSimDoubleBlindWords`: total word/set blinding helpers on
+  internal random-oracle cache entries and DDH challenge group elements.
 * `Cslib.Crypto.Protocols.DHPSI.dhpsiReplayDoubleBlind`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiSampleRandElems`: replay table lookup and uniform element
   sampling.
@@ -167,23 +173,28 @@ private theorem hasOutputCollision_dhpsiEncodeCache_iff (F : DecodablePrimeOrder
     exact ⟨_, List.mem_map_of_mem hp₁, _, List.mem_map_of_mem hp₂, hne,
       congrArg (fun t => F.encode d (t • F.generator d)) heq⟩
 
+private theorem dhpsiLiftZMod_spec (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) {α : Type}
+    {program : FunctionOracleComp Unit α} {q : ℕ} (hq : program.IsQueryBounded q) :
+    (dhpsiLiftZMod F d program).IsQueryBounded q ∧
+      ProbOracleComp.runWith (dhpsiROOracle F d) program [] =
+        (ProbOracleComp.runWith (dhpsiZModOracle F d) (dhpsiLiftZMod F d program) []).map
+          (fun p => (p.1, dhpsiEncodeCache F d p.2)) := by
+  refine ⟨hq.interpret fun op => ?_, by
+    simpa [dhpsiEncodeCache] using (runWith_dhpsiZModOracle_eq F d program []).symm⟩
+  cases op with
+  | inl m => simpa using ProbOracleComp.isCostBounded_sample (fun _ => 1) (ProbComp.unifFin m)
+  | inr r => exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (by
+      simpa [ProbOracleComp.query] using
+        IsCostBounded.query (cost := Sum.elim (fun _ => 0) fun _ => 1) (Sum.inr r))
+
 private theorem toOuterMeasure_hasOutputCollision_dhpsiROOracle_le
     (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) {α : Type}
     {program : FunctionOracleComp Unit α} {q : ℕ} (hq : program.IsQueryBounded q) :
     (ProbOracleComp.runWith (dhpsiROOracle F d) program []).toOuterMeasure
         {x | HasOutputCollision x.2} ≤ (q.choose 2 : ℝ≥0∞) / F.order d := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hqb : (dhpsiLiftZMod F d program).IsQueryBounded q := hq.interpret fun op => by
-    cases op with
-    | inl m => simpa using ProbOracleComp.isCostBounded_sample (fun _ => 1) (ProbComp.unifFin m)
-    | inr r => exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (by
-        simpa [ProbOracleComp.query] using
-          IsCostBounded.query (cost := Sum.elim (fun _ => 0) fun _ => 1) (Sum.inr r))
-  rw [show ProbOracleComp.runWith (dhpsiROOracle F d) program [] =
-      (ProbOracleComp.runWith (dhpsiZModOracle F d) (dhpsiLiftZMod F d program) []).map
-        (fun p => (p.1, dhpsiEncodeCache F d p.2)) from by
-      simpa [dhpsiEncodeCache] using (runWith_dhpsiZModOracle_eq F d program []).symm,
-    PMF.toOuterMeasure_map_apply,
+  obtain ⟨hqb, hrun⟩ := dhpsiLiftZMod_spec F d hq
+  rw [hrun, PMF.toOuterMeasure_map_apply,
     show (fun p : α × List ((Unit × List Bool) × ZMod (F.order d)) =>
         (p.1, dhpsiEncodeCache F d p.2)) ⁻¹' {x | HasOutputCollision x.2} =
       {x | HasOutputCollision x.2} from Set.ext fun ⟨_, c⟩ =>
@@ -192,21 +203,93 @@ private theorem toOuterMeasure_hasOutputCollision_dhpsiROOracle_le
     toOuterMeasure_hasOutputCollision_runWith_memoize_uniform_le
       (Query := Unit × List Bool) (Digest := ZMod (F.order d)) hqb
 
-/-- Two continuations that agree on every collision-free `dhpsiROOracle` cache state have
-distinguishing advantage bounded by the birthday probability `q.choose 2 / F.order d`. -/
+/-- Predicate asserting that some cached random-oracle output equals `F.encode d 0`. -/
+@[expose] def dhpsiHasZeroOutput (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (s : List ((Unit × List Bool) × List Bool)) : Prop :=
+  ∃ e ∈ s, e.2 = F.encode d 0
+
+private theorem dhpsiHasZeroOutput_encodeCache_iff (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) (c : List ((Unit × List Bool) × ZMod (F.order d))) :
+    dhpsiHasZeroOutput F d (dhpsiEncodeCache F d c) ↔
+      (0 : ZMod (F.order d)) ∈ c.map Prod.snd := by
+  simp only [dhpsiHasZeroOutput, dhpsiEncodeCache, List.mem_map]
+  constructor
+  · rintro ⟨_, ⟨p, hp, rfl⟩, heq⟩
+    have h0 : p.2 • F.generator d = (0 : ZMod (F.order d)) • F.generator d := by
+      simpa using F.encode_injective d heq
+    exact ⟨p, hp, F.smul_generator_injective d h0⟩
+  · rintro ⟨p, hp, hp0⟩
+    exact ⟨(p.1, F.encode d (p.2 • F.generator d)), ⟨p, hp, rfl⟩, by simp [hp0]⟩
+
+private theorem toOuterMeasure_dhpsiHasZeroOutput_le (F : DecodablePrimeOrderGroupFamily)
+    (d : F.Desc) {α : Type} {program : FunctionOracleComp Unit α} {q : ℕ}
+    (hq : program.IsQueryBounded q) :
+    (ProbOracleComp.runWith (dhpsiROOracle F d) program []).toOuterMeasure
+        {x | dhpsiHasZeroOutput F d x.2} ≤ (q : ℝ≥0∞) / F.order d := by
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  obtain ⟨hqb, hrun⟩ := dhpsiLiftZMod_spec F d hq
+  rw [hrun, PMF.toOuterMeasure_map_apply,
+    show (fun p : α × List ((Unit × List Bool) × ZMod (F.order d)) =>
+        (p.1, dhpsiEncodeCache F d p.2)) ⁻¹' {x | dhpsiHasZeroOutput F d x.2} =
+      {x | (0 : ZMod (F.order d)) ∈ x.2.map Prod.snd} from Set.ext fun ⟨_, c⟩ =>
+        dhpsiHasZeroOutput_encodeCache_iff F d c]
+  have hstep : ∀ (key : Unit × List Bool) (c : List ((Unit × List Bool) × ZMod (F.order d))),
+      (0 : ZMod (F.order d)) ∉ c.map Prod.snd →
+      (dhpsiZModOracle F d key c).toOuterMeasure
+        {x | (0 : ZMod (F.order d)) ∈ x.2.map Prod.snd} ≤
+        (1 : ℕ) * (F.order d : ℝ≥0∞)⁻¹ := fun key c hgood => by
+    cases hlu : c.lookup key with
+    | some v =>
+      rw [dhpsiZModOracle, memoize_of_some _ _ _ _ hlu]
+      simp only [PMF.monad_pure_eq_pure, PMF.toOuterMeasure_pure_apply, Set.mem_ofPred_eq, hgood,
+        ↓reduceIte, zero_le]
+    | none =>
+      rw [dhpsiZModOracle, memoize_of_none _ _ _ hlu]
+      change ((PMF.uniformOfFintype (ZMod (F.order d))).map
+        fun t => (t, (key, t) :: c)).toOuterMeasure _ ≤ _
+      rw [PMF.toOuterMeasure_map_apply]
+      have hset : (fun t : ZMod (F.order d) => (t, (key, t) :: c)) ⁻¹'
+          {x | (0 : ZMod (F.order d)) ∈ x.2.map Prod.snd} = {(0 : ZMod (F.order d))} := by
+        ext t
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, List.map_cons, List.mem_cons, hgood,
+          or_false, Set.mem_singleton_iff, eq_comm]
+      rw [hset, PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, ZMod.card,
+        Nat.cast_one, one_mul]
+  simpa only [mul_zero, add_zero, div_eq_mul_inv] using
+    ProbOracleComp.toOuterMeasure_bad_le
+      (bad := fun c : List ((Unit × List Bool) × ZMod (F.order d)) =>
+        (0 : ZMod (F.order d)) ∈ c.map Prod.snd)
+      (fun _ => 1) (fun _ => (F.order d : ℝ≥0∞)⁻¹) 0 hstep
+      (fun _ _ _ _ _ _ => by simp) hqb hqb (s := []) (by simp)
+
+/-- Two continuations that agree on every collision-free and zero-free `dhpsiROOracle` cache state
+have distinguishing advantage bounded by `(q + 1).choose 2 / F.order d`. -/
 theorem advantage_bind_noCollision_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     {α : Type} (program : FunctionOracleComp Unit α) {q : ℕ} (hq : program.IsQueryBounded q)
     (k₁ k₂ : α → List ((Unit × List Bool) × List Bool) → Game)
     (heq : ∀ r st, (r, st) ∈ (ProbOracleComp.runWith (dhpsiROOracle F d) program []).support →
-      ¬ HasOutputCollision st → k₁ r st = k₂ r st) :
+      ¬ HasOutputCollision st → ¬ dhpsiHasZeroOutput F d st → k₁ r st = k₂ r st) :
     Game.advantage
       ((ProbOracleComp.runWith (dhpsiROOracle F d) program []).bind fun p => k₁ p.1 p.2)
       ((ProbOracleComp.runWith (dhpsiROOracle F d) program []).bind fun p => k₂ p.1 p.2) ≤
-      (q.choose 2 : ℝ≥0) / F.order d := by
+      ((q + 1).choose 2 : ℝ≥0) / F.order d := by
+  let μ := ProbOracleComp.runWith (dhpsiROOracle F d) program []
+  have hub : μ.toOuterMeasure {p | HasOutputCollision p.2 ∨ dhpsiHasZeroOutput F d p.2} ≤
+      ((q + 1).choose 2 : ℝ≥0∞) / F.order d :=
+    calc μ.toOuterMeasure ({p | HasOutputCollision p.2} ∪ {p | dhpsiHasZeroOutput F d p.2})
+        ≤ μ.toOuterMeasure {p | HasOutputCollision p.2} +
+            μ.toOuterMeasure {p | dhpsiHasZeroOutput F d p.2} :=
+          MeasureTheory.measure_union_le _ _
+      _ ≤ (q.choose 2 : ℝ≥0∞) / F.order d + (q : ℝ≥0∞) / F.order d :=
+          add_le_add (toOuterMeasure_hasOutputCollision_dhpsiROOracle_le F d hq)
+            (toOuterMeasure_dhpsiHasZeroOutput_le F d hq)
+      _ = ((q + 1).choose 2 : ℝ≥0∞) / F.order d := by
+          simp only [div_eq_mul_inv, ← add_mul, ← Nat.cast_add]
+          rw [Nat.choose_succ_succ' q 1, Nat.choose_one_right, add_comm]
   refine Game.closeTo_iff_advantage_le.mp <|
-    (CloseTo.bind_of_eq_on _ _ _ {p | HasOutputCollision p.2} fun ⟨r, st⟩ hm hnc =>
-      heq r st hm hnc).mono
-        ((toOuterMeasure_hasOutputCollision_dhpsiROOracle_le F d hq).trans_eq ?_)
+    (CloseTo.bind_of_eq_on μ _ _ {p | HasOutputCollision p.2 ∨ dhpsiHasZeroOutput F d p.2}
+      fun ⟨r, st⟩ hm hgood => heq r st hm (fun hc => hgood (Or.inl hc))
+        (fun hz => hgood (Or.inr hz))).mono (hub.trans_eq ?_)
   rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero),
     ENNReal.coe_natCast, ENNReal.coe_natCast]
 
@@ -368,53 +451,225 @@ theorem pairs_eq_map_lookup_of_nodup {α : Type}
   simp only [List.getElem_map, Function.comp_apply]
   rw [(List.lookup_eq_some_iff_mem hnod).mpr (hget _ (List.getElem_mem hi')), Option.getD_some]
 
+/-! ### Internal simulator/hybrid blinding helpers -/
+
+section SimBlinding
+
+variable (F : DecodablePrimeOrderGroupFamily)
+
+attribute [local fun_prop] PrimeOrderGroupFamily.computableInPolyTime_encode_zero
+
+/-- Total word blinding on internal random-oracle cache entries and DDH challenge group elements,
+defined as `(dhpsiBlindWord F d e w).getD (F.encode d 0)`. -/
+@[expose] def dhpsiSimBlindWord (d : F.Desc) (e : ℕ) (w : List Bool) : List Bool :=
+  (dhpsiBlindWord F d e w).getD (F.encode d 0)
+
+/-- `dhpsiSimBlindWord` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_dhpsiSimBlindWord {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → F.Desc} {e : γ → ℕ} {w : γ → List Bool}
+    (hd : ComputableInPolyTime d encIn F.encDesc) (he : ComputableInPolyTime e encIn encNat)
+    (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime (fun c => dhpsiSimBlindWord F (d c) (e c) (w c)) encIn encBits := by
+  polytime [dhpsiSimBlindWord]
+
+/-- On a canonical group encoding `F.encode d x`, `dhpsiSimBlindWord` computes
+`F.encode d ((e : ZMod (F.order d)) • x)`. -/
+@[simp] theorem dhpsiSimBlindWord_encode (d : F.Desc) (e : ℕ) (x : F.Carrier d) :
+    dhpsiSimBlindWord F d e (F.encode d x) = F.encode d ((e : ZMod (F.order d)) • x) := by
+  rw [dhpsiSimBlindWord, dhpsiBlindWord_encode]
+  by_cases hx : x = 0 <;> by_cases he : (e : ZMod (F.order d)) = 0 <;> simp [hx, he]
+
+/-- Repeated total simulator word blinding multiplies exponents. -/
+@[simp] theorem dhpsiSimBlindWord_mul (d : F.Desc) (e₁ e₂ : ℕ) (w : List Bool) :
+    dhpsiSimBlindWord F d e₁ (dhpsiSimBlindWord F d e₂ w) =
+      dhpsiSimBlindWord F d (e₁ * e₂) w := by
+  by_cases h : F.isElem (d, w)
+  · rcases (F.isElem_eq_true_iff d w).mp h with ⟨x, rfl⟩
+    simp only [dhpsiSimBlindWord_encode, smul_smul]
+    push_cast
+    rfl
+  · simp [dhpsiSimBlindWord, dhpsiBlindWord, dhpsiIsValidElemWord, h]
+
+/-- Total simulator word blinding depends on the exponent only modulo `F.order d`. -/
+@[simp] theorem dhpsiSimBlindWord_mod (d : F.Desc) (e : ℕ) (w : List Bool) :
+    dhpsiSimBlindWord F d (e % F.order d) w = dhpsiSimBlindWord F d e w := by
+  simp [dhpsiSimBlindWord]
+
+/-- Total canonicalized list blinding on internal random-oracle cache entries. -/
+@[expose] def dhpsiSimBlindWords (d : F.Desc) (e : ℕ) (ws : List (List Bool)) :
+    List (List Bool) :=
+  dhpsiCanonWords (ws.map (dhpsiSimBlindWord F d e))
+
+/-- `dhpsiSimBlindWords` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_dhpsiSimBlindWords {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → F.Desc} {e : γ → ℕ} {ws : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d encIn F.encDesc) (he : ComputableInPolyTime e encIn encNat)
+    (hws : ComputableInPolyTime ws encIn (encList encBits)) :
+    ComputableInPolyTime (fun c => dhpsiSimBlindWords F (d c) (e c) (ws c))
+      encIn (encList encBits) := by
+  polytime [dhpsiSimBlindWords]
+
+/-- Total simulator list blinding depends on the exponent only modulo `F.order d`. -/
+@[simp] theorem dhpsiSimBlindWords_mod (d : F.Desc) (e : ℕ) (ws : List (List Bool)) :
+    dhpsiSimBlindWords F d (e % F.order d) ws = dhpsiSimBlindWords F d e ws := by
+  unfold dhpsiSimBlindWords
+  congr 1
+  exact List.map_congr_left fun w _ => dhpsiSimBlindWord_mod F d e w
+
+/-- Total double-blinding on internal random-oracle cache entries. -/
+@[expose] def dhpsiSimDoubleBlindWords (d : F.Desc) (e : ℕ) (ws : List (List Bool)) :
+    List DHPSIDoubleBlindedWord :=
+  (dhpsiCanonWords ws).map fun u => ⟨u, dhpsiSimBlindWord F d e u⟩
+
+/-- `dhpsiSimDoubleBlindWords` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_dhpsiSimDoubleBlindWords
+    {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → F.Desc} {e : γ → ℕ} {ws : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d encIn F.encDesc) (he : ComputableInPolyTime e encIn encNat)
+    (hws : ComputableInPolyTime ws encIn (encList encBits)) :
+    ComputableInPolyTime (fun c => dhpsiSimDoubleBlindWords F (d c) (e c) (ws c))
+      encIn (encList encDHPSIDoubleBlindedWord) := by
+  polytime [dhpsiSimDoubleBlindWords]
+
+/-- Total simulator double-blinding depends on the exponent only modulo `F.order d`. -/
+@[simp] theorem dhpsiSimDoubleBlindWords_mod (d : F.Desc) (e : ℕ) (ws : List (List Bool)) :
+    dhpsiSimDoubleBlindWords F d (e % F.order d) ws = dhpsiSimDoubleBlindWords F d e ws :=
+  List.map_congr_left fun u _ => DHPSIDoubleBlindedWord.ext rfl (dhpsiSimBlindWord_mod F d e u)
+
+private theorem all_blindCond_of_nonzero (d : F.Desc) (u : (ZMod (F.order d))ˣ)
+    {ws : List (List Bool)}
+    (hws : ∀ w ∈ ws, ∃ x : F.Carrier d, x ≠ 0 ∧ w = F.encode d x) :
+    (ws.all fun w => dhpsiIsValidElemWord F d w &&
+      (F.smul (d, (u : ZMod (F.order d)).val, w) != F.encode d 0)) = true := by
+  rw [List.all_eq_true]
+  intro w hw
+  obtain ⟨x, hx0, rfl⟩ := hws w hw
+  have hbw : dhpsiBlindWord F d (u : ZMod (F.order d)).val (F.encode d x) =
+      some (F.encode d (((u : ZMod (F.order d)).val : ZMod (F.order d)) • x)) := by
+    rw [dhpsiBlindWord_encode]; simp [hx0]
+  dsimp only [dhpsiBlindWord] at hbw
+  split_ifs at hbw with hcond
+  exact hcond
+
+private theorem dhpsiBlindWords_eq_some_sim_of_nonzero (d : F.Desc)
+    (u : (ZMod (F.order d))ˣ) {ws : List (List Bool)}
+    (hws : ∀ w ∈ ws, ∃ x : F.Carrier d, x ≠ 0 ∧ w = F.encode d x) :
+    dhpsiBlindWords F d (u : ZMod (F.order d)).val ws =
+      some (dhpsiSimBlindWords F d (u : ZMod (F.order d)).val ws) := by
+  simp only [dhpsiBlindWords, all_blindCond_of_nonzero F d u hws, ↓reduceIte, dhpsiSimBlindWords,
+    Option.some.injEq]
+  refine congrArg dhpsiCanonWords (List.map_congr_left fun w hw => ?_)
+  obtain ⟨x, _, rfl⟩ := hws w hw
+  simp [F.smul_encode]
+
+private theorem dhpsiDoubleBlindWords_eq_some_sim_of_nonzero (d : F.Desc)
+    (u : (ZMod (F.order d))ˣ) {ws : List (List Bool)}
+    (hws : ∀ w ∈ ws, ∃ x : F.Carrier d, x ≠ 0 ∧ w = F.encode d x) :
+    dhpsiDoubleBlindWords F d (u : ZMod (F.order d)).val ws =
+      some (dhpsiSimDoubleBlindWords F d (u : ZMod (F.order d)).val ws) := by
+  simp only [dhpsiDoubleBlindWords, all_blindCond_of_nonzero F d u hws, ↓reduceIte,
+    dhpsiSimDoubleBlindWords, Option.some.injEq]
+  refine List.map_congr_left fun w hw => ?_
+  obtain ⟨x, _, rfl⟩ := hws w (mem_dhpsiCanonWords.mp hw)
+  simp [F.smul_encode]
+
+private theorem nonzero_encode_of_mem_simBlindWords (d : F.Desc) (u : (ZMod (F.order d))ˣ)
+    {ws : List (List Bool)}
+    (hws : ∀ w ∈ ws, ∃ x : F.Carrier d, x ≠ 0 ∧ w = F.encode d x) :
+    ∀ w ∈ dhpsiSimBlindWords F d (u : ZMod (F.order d)).val ws,
+      ∃ x : F.Carrier d, x ≠ 0 ∧ w = F.encode d x := fun w hw => by
+  rcases List.mem_map.mp (mem_dhpsiCanonWords.mp hw) with ⟨w₀, hw₀, rfl⟩
+  obtain ⟨x₀, hx₀, rfl⟩ := hws w₀ hw₀
+  exact ⟨u • x₀, fun h0 => hx₀ (by simpa using congrArg (u⁻¹ • ·) h0),
+    by simp [dhpsiSimBlindWord, dhpsiBlindWord_encode, hx₀, Units.smul_def]⟩
+
+end SimBlinding
+
+private theorem dhpsiCacheSet_blinding_spec (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (X : List (List Bool)) {s' : List ((Unit × List Bool) × List Bool)}
+    {hX : List (List Bool × List Bool)} (u₁ u₂ : (ZMod (F.order d))ˣ)
+    (hs : dhpsiROInv F d s') (hnz : ¬ dhpsiHasZeroOutput F d s')
+    (hfst : hX.map Prod.fst = dhpsiCanonWords X)
+    (hmem : ∀ p ∈ hX, (((), p.1), p.2) ∈ s') :
+    (∀ x ∈ X, ∃ w, (((), x), w) ∈ s' ∧ dhpsiCacheFunc F d s' x ≠ 0) ∧
+      hX = (dhpsiCanonWords X).map (fun x => (x, F.encode d (dhpsiCacheFunc F d s' x))) ∧
+      dhpsiBlindWords F d (u₁ : ZMod (F.order d)).val (hX.map Prod.snd) =
+        some (dhpsiSimBlindWords F d (u₁ : ZMod (F.order d)).val (hX.map Prod.snd)) ∧
+      dhpsiBlindWords F d (u₁ : ZMod (F.order d)).val
+        ((dhpsiCanonWords X).map fun x => F.encode d (dhpsiCacheFunc F d s' x)) =
+        some (dhpsiSimBlindWords F d (u₁ : ZMod (F.order d)).val (hX.map Prod.snd)) ∧
+      dhpsiDoubleBlindWords F d (u₂ : ZMod (F.order d)).val
+        (dhpsiSimBlindWords F d (u₁ : ZMod (F.order d)).val (hX.map Prod.snd)) =
+        some (dhpsiSimDoubleBlindWords F d (u₂ : ZMod (F.order d)).val
+          (dhpsiSimBlindWords F d (u₁ : ZMod (F.order d)).val (hX.map Prod.snd))) := by
+  have hX0 : ∀ x ∈ X, ∃ w, (((), x), w) ∈ s' ∧ dhpsiCacheFunc F d s' x ≠ 0 := fun x hx => by
+    rcases List.mem_map.mp (hfst ▸ mem_dhpsiCanonWords.mpr hx) with ⟨p, hp, rfl⟩
+    exact ⟨p.2, hmem p hp, fun h0 =>
+      hnz ⟨_, hmem p hp, by rw [← dhpsiCacheFunc_encode F d hs (hmem p hp), h0]⟩⟩
+  have hpair := dhpsiQueryHashes_pairs_eq F d X hs hfst hmem
+  have hwX : ∀ w ∈ hX.map Prod.snd, ∃ x : F.Carrier d, x ≠ 0 ∧ w = F.encode d x := by
+    rw [hpair, List.map_map]
+    intro w hw
+    rcases List.mem_map.mp hw with ⟨x, hx, rfl⟩
+    exact ⟨dhpsiCacheFunc F d s' x, (hX0 x (mem_dhpsiCanonWords.mp hx)).choose_spec.2, rfl⟩
+  have hbw := dhpsiBlindWords_eq_some_sim_of_nonzero F d u₁ hwX
+  refine ⟨hX0, hpair, hbw, by simpa only [hpair, List.map_map, Function.comp_def] using hbw,
+    dhpsiDoubleBlindWords_eq_some_sim_of_nonzero F d u₂
+      (nonzero_encode_of_mem_simBlindWords F d u₁ hwX)⟩
+
 private theorem dhpsiNoCollision_finalize_inter (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (A B : List (List Bool))
     {s' : List ((Unit × List Bool) × List Bool)} {hA hB : List (List Bool × List Bool)}
     {α β : (ZMod (F.order d))ˣ}
     (hs : dhpsiROInv F d s') (hnc : ¬ HasOutputCollision s')
+    (hnz : ¬ dhpsiHasZeroOutput F d s')
     (hAfst : hA.map Prod.fst = dhpsiCanonWords A)
     (hAmem : ∀ p ∈ hA, (((), p.1), p.2) ∈ s')
     (hBfst : hB.map Prod.fst = dhpsiCanonWords B)
     (hBmem : ∀ p ∈ hB, (((), p.1), p.2) ∈ s') :
-    let msg₁ := dhpsiBlindWords F d (α : ZMod (F.order d)).val (hA.map Prod.snd)
+    let eα := (α : ZMod (F.order d)).val
+    let eβ := (β : ZMod (F.order d)).val
+    let msg₁ := (dhpsiBlindWords F d eα (hA.map Prod.snd)).getD []
     let resp : DHPSIServerResponseWord :=
-      ⟨dhpsiDoubleBlindWords F d (β : ZMod (F.order d)).val msg₁,
-        dhpsiBlindWords F d (β : ZMod (F.order d)).val (hB.map Prod.snd)⟩
-    dhpsiClientFinalizeWord F d (α : ZMod (F.order d)).val hA resp = dhpsiCanonInter A B ∧
-      dhpsiServerFinalizeWord F d (β : ZMod (F.order d)).val hB
-        (dhpsiClientRound3Word F d (α : ZMod (F.order d)).val resp) msg₁ =
-        dhpsiCanonInter A B := by
-  have hmemSet : ∀ {X : List (List Bool)} {hX : List (List Bool × List Bool)},
-      hX.map Prod.fst = dhpsiCanonWords X → (∀ p ∈ hX, (((), p.1), p.2) ∈ s') →
-      ∀ x ∈ X, ∃ w, (((), x), w) ∈ s' := fun hfst hmem x hx => by
-    rcases List.mem_map.mp (hfst ▸ mem_dhpsiCanonWords.mpr hx) with ⟨p, hp, rfl⟩
-    exact ⟨p.2, hmem p hp⟩
+      ((dhpsiDoubleBlindWords F d eβ msg₁).bind fun echoed =>
+        (dhpsiBlindWords F d eβ (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)).getD
+        ⟨[], []⟩
+    let echoed₂ := (dhpsiClientRound3Word F d eα resp).getD []
+    msg₁ = dhpsiSimBlindWords F d eα (hA.map Prod.snd) ∧
+      resp = ⟨dhpsiSimDoubleBlindWords F d eβ (dhpsiSimBlindWords F d eα (hA.map Prod.snd)),
+        dhpsiSimBlindWords F d eβ (hB.map Prod.snd)⟩ ∧
+      echoed₂ = dhpsiSimDoubleBlindWords F d eα (dhpsiSimBlindWords F d eβ (hB.map Prod.snd)) ∧
+      (dhpsiClientFinalizeWord F d eα hA resp).getD [] = dhpsiCanonInter A B ∧
+      (dhpsiServerFinalizeWord F d eβ hB echoed₂ msg₁).getD [] = dhpsiCanonInter A B := by
+  obtain ⟨hA0, hpairA, hm1, hm1', hdb1⟩ :=
+    dhpsiCacheSet_blinding_spec F d A α β hs hnz hAfst hAmem
+  obtain ⟨hB0, hpairB, hsb, hsb', hdb2⟩ :=
+    dhpsiCacheSet_blinding_spec F d B β α hs hnz hBfst hBmem
   have hinj : ∀ x ∈ A, ∀ y ∈ B, dhpsiCacheFunc F d s' x = dhpsiCacheFunc F d s' y → x = y := by
     intro x hx y hy heq
-    rcases hmemSet hAfst hAmem x hx with ⟨wx, hwx⟩
-    rcases hmemSet hBfst hBmem y hy with ⟨wy, hwy⟩
+    rcases hA0 x hx with ⟨wx, hwx, _⟩
+    rcases hB0 y hy with ⟨wy, hwy, _⟩
     by_contra hxy
     exact hnc ⟨_, hwx, _, hwy, fun h => hxy (Prod.ext_iff.mp h).2,
       by rw [← dhpsiCacheFunc_encode F d hs hwx, ← dhpsiCacheFunc_encode F d hs hwy, heq]⟩
+  have hnotbad : ¬ ((∃ x ∈ A, dhpsiCacheFunc F d s' x = 0) ∨
+      (∃ y ∈ B, dhpsiCacheFunc F d s' y = 0)) := by
+    rintro (⟨x, hx, h0⟩ | ⟨y, hy, h0⟩)
+    · exact (hA0 x hx).choose_spec.2 h0
+    · exact (hB0 y hy).choose_spec.2 h0
   have h1 := dhpsiClientFinalizeWord_eq_inter F d (dhpsiCacheFunc F d s') α β A B hinj
   have h2 := dhpsiServerFinalizeWord_eq_inter F d (dhpsiCacheFunc F d s') α β A B hinj
-  have hdb : dhpsiDoubleBlindWords F d (β : ZMod (F.order d)).val
-      (dhpsiBlindWords F d (α : ZMod (F.order d)).val
-        ((dhpsiCanonWords A).map fun x => F.encode d (dhpsiCacheFunc F d s' x))) =
-      dhpsiDoubleBlindWords F d (β : ZMod (F.order d)).val
-        ((dhpsiCanonWords A).map fun x => dhpsiBlindWord F d (α : ZMod (F.order d)).val
-          (F.encode d (dhpsiCacheFunc F d s' x))) :=
-    congrArg (List.map _) (dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun _ => by
-      simp [dhpsiBlindWords, List.mem_map]))
+  rw [← hpairA] at h1
+  rw [← hpairB] at h2
+  simp only [hnotbad, ↓reduceIte, Option.bind_eq_bind, hm1', hsb', hdb1, dhpsiClientRound3Word,
+    hdb2, Option.bind_some] at h1 h2
   dsimp only
-  rw [dhpsiQueryHashes_pairs_eq F d A hs hAfst hAmem,
-    dhpsiQueryHashes_pairs_eq F d B hs hBfst hBmem]
-  simp only [List.map_map, Function.comp_def] at h1 h2 ⊢
-  exact ⟨by rwa [hdb], h2⟩
+  simp only [hm1, hsb, hdb1, dhpsiClientRound3Word, hdb2, Option.bind_some, Option.map_some,
+    Option.getD_some, h1, h2, and_self]
 
-/-- On any collision-free execution of `dhpsiPrefixComp` with nonzero exponents, both 2-message
-client finalization and 3-message server finalization equal `dhpsiCanonInter A₀ B₀`. -/
+/-- On any collision-free and zero-free execution of `dhpsiPrefixComp` with nonzero exponents,
+real protocol messages coincide with total simulator blinding and both 2-message client
+finalization and 3-message server finalization equal `dhpsiCanonInter A₀ B₀`. -/
 theorem dhpsiPrefixComp_noCol_finalize (F : DecodablePrimeOrderGroupFamily)
     (choose : ℕ → F.Desc → FunctionOracleComp Unit DHPSIChoice) (n : ℕ) (d : F.Desc)
     {ch : DHPSIChoice} {hA hB : List (List Bool × List Bool)}
@@ -422,13 +677,22 @@ theorem dhpsiPrefixComp_noCol_finalize (F : DecodablePrimeOrderGroupFamily)
     (hmem : ((ch, hA, hB), st₂) ∈
       (ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiPrefixComp F choose true n d) []).support)
     (hnc : ¬ HasOutputCollision st₂)
+    (hnz : ¬ dhpsiHasZeroOutput F d st₂)
     (hα : α ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support)
     (hβ : β ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support) :
-    let msg₁ := dhpsiBlindWords F d α (hA.map Prod.snd)
+    let msg₁ := (dhpsiBlindWords F d α (hA.map Prod.snd)).getD []
     let resp : DHPSIServerResponseWord :=
-      ⟨dhpsiDoubleBlindWords F d β msg₁, dhpsiBlindWords F d β (hB.map Prod.snd)⟩
-    dhpsiClientFinalizeWord F d α hA resp = dhpsiCanonInter ch.clientSet ch.serverSet ∧
-      dhpsiServerFinalizeWord F d β hB (dhpsiClientRound3Word F d α resp) msg₁ =
+      ((dhpsiDoubleBlindWords F d β msg₁).bind fun echoed =>
+        (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)).getD
+        ⟨[], []⟩
+    let echoed₂ := (dhpsiClientRound3Word F d α resp).getD []
+    msg₁ = dhpsiSimBlindWords F d α (hA.map Prod.snd) ∧
+      resp = ⟨dhpsiSimDoubleBlindWords F d β (dhpsiSimBlindWords F d α (hA.map Prod.snd)),
+        dhpsiSimBlindWords F d β (hB.map Prod.snd)⟩ ∧
+      echoed₂ = dhpsiSimDoubleBlindWords F d α (dhpsiSimBlindWords F d β (hB.map Prod.snd)) ∧
+      (dhpsiClientFinalizeWord F d α hA resp).getD [] =
+        dhpsiCanonInter ch.clientSet ch.serverSet ∧
+      (dhpsiServerFinalizeWord F d β hB echoed₂ msg₁).getD [] =
         dhpsiCanonInter ch.clientSet ch.serverSet := by
   simp only [dhpsiPrefixComp, ↓reduceIte, runWith_norm] at hmem
   supp_cases hmem with ⟨⟨ch, st₀⟩, hm₀, ⟨hA', st₁⟩, hm₁, ⟨hB', st₂'⟩, hm₂, ⟨rfl, rfl, rfl⟩, rfl⟩
@@ -443,9 +707,12 @@ theorem dhpsiPrefixComp_noCol_finalize (F : DecodablePrimeOrderGroupFamily)
     exact ⟨ZMod.unitOfCoprime e hcop, by simpa using ZMod.val_natCast_of_lt helt⟩
   obtain ⟨αu, hαeq⟩ := mkUnit α hα
   obtain ⟨βu, hβeq⟩ := mkUnit β hβ
-  simpa only [hαeq, hβeq] using @dhpsiNoCollision_finalize_inter F d ch.clientSet ch.serverSet st₂
-    hA hB αu βu hinv₂ hnc (by simpa using hAfst) (fun p hp => hsub₂ _ (hAmem p hp))
+  have H := @dhpsiNoCollision_finalize_inter F d ch.clientSet ch.serverSet st₂
+    hA hB αu βu hinv₂ hnc hnz (by simpa using hAfst) (fun p hp => hsub₂ _ (hAmem p hp))
     (by simpa using hBfst) hBmem
+  dsimp only at H ⊢
+  rw [hαeq, hβeq] at H
+  exact H
 
 /-! ### Random-oracle query commutation and deduplication -/
 
@@ -656,13 +923,13 @@ theorem runWith_dhpsiROOracle_queryHashes_filter_of_pairs (F : DecodablePrimeOrd
 /-- Blinding `B₀` splits into blinding `A₀ ∩ B₀` and blinding `B₀ \ A₀`. -/
 theorem dhpsiBlindWords_eq_inter_diff (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (e : ℕ) (H : List Bool → List Bool) (A B : List (List Bool)) :
-    dhpsiBlindWords F d e ((dhpsiCanonWords B).map H) =
+    dhpsiSimBlindWords F d e ((dhpsiCanonWords B).map H) =
       dhpsiCanonWords
-        (dhpsiBlindWords F d e
+        (dhpsiSimBlindWords F d e
             (((dhpsiCanonWords A).filter fun x => decide (x ∈ dhpsiCanonInter A B)).map H) ++
           (dhpsiCanonDiff (dhpsiCanonWords B) (dhpsiCanonWords A)).map fun y =>
-            dhpsiBlindWord F d e (H y)) := by
-  unfold dhpsiBlindWords
+            dhpsiSimBlindWord F d e (H y)) := by
+  unfold dhpsiSimBlindWords
   refine dhpsiCanonWords_eq_of_toFinset_eq (Finset.ext fun w => ?_)
   simp only [List.mem_toFinset, List.mem_append, List.mem_map, mem_dhpsiCanonWords,
     List.mem_filter, decide_eq_true_eq, mem_dhpsiCanonInter, mem_dhpsiCanonDiff]
@@ -689,42 +956,42 @@ theorem dhpsiBlindWords_eq_inter_diff (F : DecodablePrimeOrderGroupFamily) (d : 
       encIn encDHPSIDoubleBlindedWords := by
   polytime [dhpsiReplayDoubleBlind]
 
-/-- Replaying double-blinded words from keep entries recovers `dhpsiDoubleBlindWords`. -/
+/-- Replaying double-blinded words from keep entries recovers `dhpsiSimDoubleBlindWords`. -/
 theorem dhpsiReplayDoubleBlind_keepEntries_eq (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (e₁ e₂ : ℕ) (hPairs : List (List Bool × List Bool)) :
     let entries := hPairs.map fun p =>
-      (p.1, p.2, dhpsiBlindWord F d e₂ p.2, dhpsiBlindWord F d (e₁ * e₂) p.2)
-    let peerMsg := dhpsiBlindWords F d e₁ (hPairs.map Prod.snd)
+      (p.1, p.2, dhpsiSimBlindWord F d e₂ p.2, dhpsiSimBlindWord F d (e₁ * e₂) p.2)
+    let peerMsg := dhpsiSimBlindWords F d e₁ (hPairs.map Prod.snd)
     dhpsiReplayDoubleBlind (entries.map fun (_, h, _, db) =>
-        (⟨dhpsiBlindWord F d e₁ h, db⟩ : DHPSIDoubleBlindedWord))
+        (⟨dhpsiSimBlindWord F d e₁ h, db⟩ : DHPSIDoubleBlindedWord))
         (dhpsiCanonWords peerMsg) =
-      dhpsiDoubleBlindWords F d e₂ peerMsg := by
-  unfold dhpsiReplayDoubleBlind dhpsiDoubleBlindWords
+      dhpsiSimDoubleBlindWords F d e₂ peerMsg := by
+  unfold dhpsiReplayDoubleBlind dhpsiSimDoubleBlindWords
   refine List.map_congr_left fun u hu => ?_
-  simp only [dhpsiBlindWords, dhpsiCanonWords_idem, mem_dhpsiCanonWords, List.mem_map] at hu
+  simp only [dhpsiSimBlindWords, dhpsiCanonWords_idem, mem_dhpsiCanonWords, List.mem_map] at hu
   rcases hu with ⟨_, ⟨p₀, hp₀, rfl⟩, rfl⟩
   let pairs := (hPairs.map fun p =>
-    (p.1, p.2, dhpsiBlindWord F d e₂ p.2, dhpsiBlindWord F d (e₁ * e₂) p.2)).map
-      fun (_, h, _, db) => (⟨dhpsiBlindWord F d e₁ h, db⟩ : DHPSIDoubleBlindedWord)
-  have hne : (pairs.find? fun q => q.inputWord == dhpsiBlindWord F d e₁ p₀.2).isSome :=
-    List.find?_isSome.mpr ⟨⟨dhpsiBlindWord F d e₁ p₀.2, dhpsiBlindWord F d (e₁ * e₂) p₀.2⟩,
+    (p.1, p.2, dhpsiSimBlindWord F d e₂ p.2, dhpsiSimBlindWord F d (e₁ * e₂) p.2)).map
+      fun (_, h, _, db) => (⟨dhpsiSimBlindWord F d e₁ h, db⟩ : DHPSIDoubleBlindedWord)
+  have hne : (pairs.find? fun q => q.inputWord == dhpsiSimBlindWord F d e₁ p₀.2).isSome :=
+    List.find?_isSome.mpr ⟨⟨dhpsiSimBlindWord F d e₁ p₀.2, dhpsiSimBlindWord F d (e₁ * e₂) p₀.2⟩,
       List.mem_map.mpr ⟨_, List.mem_map.mpr ⟨p₀, hp₀, rfl⟩, rfl⟩, beq_self_eq_true _⟩
   rcases Option.isSome_iff_exists.mp hne with ⟨q, hq⟩
   rw [hq, Option.getD_some]
-  have hqin : q.inputWord = dhpsiBlindWord F d e₁ p₀.2 :=
+  have hqin : q.inputWord = dhpsiSimBlindWord F d e₁ p₀.2 :=
     beq_iff_eq.mp (List.find?_some (p := fun q : DHPSIDoubleBlindedWord =>
-      q.inputWord == dhpsiBlindWord F d e₁ p₀.2) hq)
+      q.inputWord == dhpsiSimBlindWord F d e₁ p₀.2) hq)
   rcases List.mem_map.mp (List.mem_of_find?_eq_some hq) with ⟨_, hmem, rfl⟩
   rcases List.mem_map.mp hmem with ⟨p, _, rfl⟩
   exact DHPSIDoubleBlindedWord.ext hqin (by
     dsimp only at hqin ⊢
-    rw [← hqin, dhpsiBlindWord_mul, Nat.mul_comm e₂ e₁])
+    rw [← hqin, dhpsiSimBlindWord_mul, Nat.mul_comm e₂ e₁])
 
 /-- Samples `count` nearly uniform encoded group elements using `F.sampleExp`. -/
 @[expose] noncomputable def dhpsiSampleRandElems (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (count : ℕ) : ProbComp (List (List Bool)) :=
   OracleComp.replicate count
-    ((fun t => dhpsiBlindWord F d t (F.encode d (F.generator d))) <$> F.sampleExp n d)
+    ((fun t => dhpsiSimBlindWord F d t (F.encode d (F.generator d))) <$> F.sampleExp n d)
 
 private theorem isPPTOn_dhpsiSampleRandElems (F : DecodablePrimeOrderGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
@@ -750,7 +1017,7 @@ theorem advantage_bind_dhpsiSampleRandElems_le (F : DecodablePrimeOrderGroupFami
         List.ofFn fun i => F.encode d ((f i : ZMod (F.order d)) • F.generator d) := by
     unfold dhpsiSampleRandElems
     rw [ProbComp.eval_replicate_iid, ProbComp.eval_map, PMF.iid_map, PMF.map_comp]
-    simp only [Function.comp_def, dhpsiBlindWord_encode]
+    simp only [Function.comp_def, dhpsiSimBlindWord_encode]
   rw [h1, PMF.iid_map, PMF.bind_map, PMF.bind_map]
   exact F.advantage_bind_iid_sampleExp_le n d count fun f =>
     k (List.ofFn fun i => F.encode d (f i • F.generator d))
@@ -773,13 +1040,13 @@ private abbrev encDHPSIPeerSimOut :
   let S₀ := dhpsiCanonWords x.clientSet
   let inter₀ := dhpsiCanonInter S₀ (dhpsiCanonWords x.intersection)
   let hS ← dhpsiQueryHashes (dhpsiHashLen F x.groupParameters) S₀
-  let selfMsg := dhpsiBlindWords F x.groupParameters e₁ (hS.map Prod.snd)
-  let echoed := dhpsiDoubleBlindWords F x.groupParameters e₂ selfMsg
+  let selfMsg := dhpsiSimBlindWords F x.groupParameters e₁ (hS.map Prod.snd)
+  let echoed := dhpsiSimDoubleBlindWords F x.groupParameters e₂ selfMsg
   let interHashes := (hS.filter fun p => decide (p.1 ∈ inter₀)).map Prod.snd
   let randElems ← ProbOracleComp.sample
     (dhpsiSampleRandElems F x.secParam x.groupParameters (x.peerCard - inter₀.length))
   let peerMsg := dhpsiCanonWords
-    (dhpsiBlindWords F x.groupParameters e₂ interHashes ++ randElems)
+    (dhpsiSimBlindWords F x.groupParameters e₂ interHashes ++ randElems)
   return (S₀, e₁, e₂, echoed, peerMsg)
 
 private theorem isOraclePPTOn_dhpsiPeerSimCore :
@@ -813,7 +1080,7 @@ theorem isOraclePPTOn_dhpsiClient2Sim :
     FunctionOracleComp Unit DHPSIClientView3 := do
   let view₂ ← dhpsiClient2Sim F x
   return ⟨view₂.clientSet, view₂.keyExp, view₂.response,
-    dhpsiClientRound3Word F x.groupParameters view₂.keyExp view₂.response⟩
+    (dhpsiClientRound3Word F x.groupParameters view₂.keyExp view₂.response).getD []⟩
 
 /-- `dhpsiClient3Sim` is uniform strict oracle PPT. -/
 theorem isOraclePPTOn_dhpsiClient3Sim :

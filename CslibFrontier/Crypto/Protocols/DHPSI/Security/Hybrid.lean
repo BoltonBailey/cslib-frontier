@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid.Oracle
-import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Hybrid
@@ -371,7 +370,7 @@ private theorem dhpsiBuildKeepEntries_eq_hybridKeep (F : DecodablePrimeOrderGrou
   refine List.map_congr_left fun q hq => ?_
   obtain ⟨i, hi, hfind, _⟩ := dhpsiEntryIdxInv_find?_query_getElem (hmem q hq)
   have he := hs st[i] (List.getElem_mem hi)
-  simp [hfind, he, dhpsiBlindWord_encode, smul_smul, mul_comm, mul_assoc]
+  simp [hfind, he, dhpsiSimBlindWord_encode, smul_smul, mul_comm, mul_assoc]
 
 private theorem dhpsiUnifiedRandWord_eq_hybrid_of_not_isAt (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (isReal : Bool) (a cRand : ZMod (F.order d)) {idx : ℕ} {st : List DHPSIROEntry}
@@ -387,7 +386,7 @@ private theorem dhpsiUnifiedRandWord_eq_hybrid_of_not_isAt (F : DecodablePrimeOr
   simp only [hfind, lookup_dhpsiEraseEntries, Option.map_some, hrank, Option.getD_some,
     Option.isSome_some, ↓reduceIte]
   by_cases hlt : st.length - 1 - i < idx
-  · simp [(hi.2 i hi_lt).2, hlt, he, dhpsiBlindWord_encode, smul_smul, mul_comm]
+  · simp [(hi.2 i hi_lt).2, hlt, he, dhpsiSimBlindWord_encode, smul_smul, mul_comm]
   · simp [(hi.2 i hi_lt).2, hlt, hai]
 
 private theorem dhpsiUnifiedRandWord_true_eq_hybridRandWord (F : DecodablePrimeOrderGroupFamily)
@@ -409,7 +408,7 @@ private theorem dhpsiUnifiedRandWord_true_eq_hybridRandWord (F : DecodablePrimeO
   · have hai : st[i].isAt = true := by simpa [dhpsiEntryD, hfind] using hat
     have heq : st.length - 1 - i = idx := of_decide_eq_true ((hi.2 i hi_lt).1.symm.trans hai)
     simp [dhpsiUnifiedRandWord, dhpsiEntryRandWord, dhpsiEntryD, dhpsiHybridRandWord, hfind,
-      lookup_dhpsiEraseEntries, hrank, (hi.2 i hi_lt).2, hai, heq, he, dhpsiBlindWord_encode,
+      lookup_dhpsiEraseEntries, hrank, (hi.2 i hi_lt).2, hai, heq, he, dhpsiSimBlindWord_encode,
       mul_smul]
 
 private theorem dhpsiUnifiedRandWord_false_eq_hybridRandWord (F : DecodablePrimeOrderGroupFamily)
@@ -579,7 +578,7 @@ theorem dhpsiHybridGame_top_eq (F : DecodablePrimeOrderGroupFamily) {V : Type}
       let (_, st₂) ← ProbOracleComp.runWith (dhpsiROOracle F d)
         (dhpsiQueryHashes (dhpsiHashLen F d) (spec.randQueries choice)) st₁
       let randWords := (spec.randQueries choice).map fun y =>
-        dhpsiBlindWord F d a.val ((st₂.lookup ((), y)).getD [])
+        dhpsiSimBlindWord F d a.val ((st₂.lookup ((), y)).getD [])
       let keepEntries := dhpsiHybridKeepEntries F d a localExp hKeep
       let gIn := spec.buildGuessInput ⟨n, d, choice, localExp, keepEntries, randWords⟩
       PMF.map Prod.fst (ProbOracleComp.runWith (dhpsiROOracle F d) (spec.env.guess gIn) st₂)) := by
@@ -594,7 +593,7 @@ theorem dhpsiHybridGame_top_eq (F : DecodablePrimeOrderGroupFamily) {V : Type}
   have hlen := hL choice hKeep st₁ st1_mem ps st₂ st2_mem
   have hmap : (spec.randQueries choice).mapM (dhpsiHybridRandWord F d a st₂ L) =
       PMF.pure ((spec.randQueries choice).map fun y =>
-        dhpsiBlindWord F d a.val ((st₂.lookup ((), y)).getD [])) := by
+        dhpsiSimBlindWord F d a.val ((st₂.lookup ((), y)).getD [])) := by
     refine (List.mapM_congr_left fun y hy => ?_).trans List.mapM_pure
     rcases List.mem_map.mp (hfst ▸ hy) with ⟨p, hp, rfl⟩
     have hlt : dhpsiQueryRank st₂ p.1 < L := by
@@ -652,13 +651,13 @@ private theorem advantage_bind_dhpsiExactRandWord_le (F : DecodablePrimeOrderGro
       ((dhpsiExactRandWord F d u w st y).bind k) ≤ 1 / 2 ^ n := by
   dsimp only [dhpsiBuildRandWord, dhpsiExactRandWord, dhpsiEntryRandWord]
   have hrand : Game.advantage
-      ((ProbComp.eval ((fun r => dhpsiBlindWord F d r (F.encode d (F.generator d))) <$>
+      ((ProbComp.eval ((fun r => dhpsiSimBlindWord F d r (F.encode d (F.generator d))) <$>
         F.sampleExp n d)).bind k) ((dhpsiUniformElem F d).bind k) ≤ 1 / 2 ^ n := by
-    simpa only [ProbComp.eval_map, PMF.bind_map, Function.comp_def, dhpsiBlindWord_encode,
+    simpa only [ProbComp.eval_map, PMF.bind_map, Function.comp_def, dhpsiSimBlindWord_encode,
       ZMod.natCast_mod] using F.advantage_bind_sampleExp_le n d fun t =>
       k (F.encode d (t • F.generator d))
   split_ifs
-  · simp [ProbComp.eval_pure, PMF.pure_bind, dhpsiBlindWord_encode]
+  · simp [ProbComp.eval_pure, PMF.pure_bind, dhpsiSimBlindWord_encode]
   · simp [ProbComp.eval_pure, PMF.pure_bind]
   · exact hrand
   · exact hrand
@@ -860,7 +859,7 @@ private theorem length_dhpsiBuildKeepEntries_le (F : DecodablePrimeOrderGroupFam
         (max_le hv le_rfl)
   have hb1 := length_dhpsiBlindWord_le F caller.groupParameters e.scalar uWord
   have hb2 := length_dhpsiBlindWord_le F caller.groupParameters (localExp * e.scalar) uWord
-  dsimp only [E, e] at hew hb1 hb2 ⊢
+  dsimp only [E, e, dhpsiSimBlindWord] at hew hb1 hb2 ⊢
   enc_len
 
 private theorem length_mem_dhpsiExactRandWords_le (F : DecodablePrimeOrderGroupFamily)

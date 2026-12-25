@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs
 import CslibFrontier.Crypto.Protocols.DHPSI.Security.Hybrid
-import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -65,10 +64,20 @@ private noncomputable abbrev dhpsiCanonQuery (d : F.Desc) (X : List (List Bool))
 private noncomputable abbrev dhpsiExpectedInvOrder (setup : ℕ → PMF F.Desc) (n : ℕ) : ℝ≥0 :=
   (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
 
+private noncomputable abbrev dhpsiRealMsg1 (d : F.Desc) (α : ℕ)
+    (hA : List (List Bool × List Bool)) : List (List Bool) :=
+  (dhpsiBlindWords F d α (hA.map Prod.snd)).getD []
+
 private noncomputable abbrev dhpsiRealResp (d : F.Desc) (α β : ℕ)
     (hA hB : List (List Bool × List Bool)) : DHPSIServerResponseWord :=
-  ⟨dhpsiDoubleBlindWords F d β (dhpsiBlindWords F d α (hA.map Prod.snd)),
-    dhpsiBlindWords F d β (hB.map Prod.snd)⟩
+  ((dhpsiDoubleBlindWords F d β (dhpsiRealMsg1 F d α hA)).bind fun echoed =>
+    (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)).getD
+    ⟨[], []⟩
+
+private noncomputable abbrev dhpsiSimResp (d : F.Desc) (α β : ℕ)
+    (hA hB : List (List Bool × List Bool)) : DHPSIServerResponseWord :=
+  ⟨dhpsiSimDoubleBlindWords F d β (dhpsiSimBlindWords F d α (hA.map Prod.snd)),
+    dhpsiSimBlindWords F d β (hB.map Prod.snd)⟩
 
 private theorem runWith_freeMPure {Query : Type} {spec : Query → Type} {State : Type}
     {α : Type} (oracle : (q : Query) → State → PMF (spec q × State)) (a : α) (s : State) :
@@ -99,9 +108,10 @@ private noncomputable def dhpsiBuildInter (Desc : Type) (in' : DHPSIBuildInput D
 
 private noncomputable def dhpsiBuildReplayDouble (in' : DHPSIBuildInput F.Desc) :
     List DHPSIDoubleBlindedWord :=
-  let msg := dhpsiBlindWords F in'.groupParameters in'.localExp (in'.keepEntries.map fun e => e.2.1)
+  let msg :=
+    dhpsiSimBlindWords F in'.groupParameters in'.localExp (in'.keepEntries.map fun e => e.2.1)
   let pairs := in'.keepEntries.map fun e =>
-    (⟨dhpsiBlindWord F in'.groupParameters in'.localExp e.2.1, e.2.2.2⟩ : DHPSIDoubleBlindedWord)
+    (⟨dhpsiSimBlindWord F in'.groupParameters in'.localExp e.2.1, e.2.2.2⟩ : DHPSIDoubleBlindedWord)
   dhpsiReplayDoubleBlind pairs (dhpsiCanonWords msg)
 
 @[fun_prop] private theorem computableInPolyTime_dhpsiBuildReplayDouble :
@@ -125,14 +135,14 @@ private theorem dhpsiBuildReplayDouble_eq (n : ℕ) (d : F.Desc) (a : ZMod (F.or
     (ch : DHPSIChoice) (exp : ℕ) (hX : List (List Bool × List Bool))
     (randWords : List (List Bool)) :
     dhpsiBuildReplayDouble F ⟨n, d, ch, exp, dhpsiHybridKeepEntries F d a exp hX, randWords⟩ =
-      dhpsiDoubleBlindWords F d a.val (dhpsiBlindWords F d exp (hX.map Prod.snd)) := by
+      dhpsiSimDoubleBlindWords F d a.val (dhpsiSimBlindWords F d exp (hX.map Prod.snd)) := by
   dsimp only [dhpsiBuildReplayDouble, dhpsiHybridKeepEntries]
-  have hks : (hX.map fun p => (p.1, p.2, dhpsiBlindWord F d a.val p.2,
-      dhpsiBlindWord F d (exp * a.val) p.2)).map (fun e => e.2.1) = hX.map Prod.snd := by
+  have hks : (hX.map fun p => (p.1, p.2, dhpsiSimBlindWord F d a.val p.2,
+      dhpsiSimBlindWord F d (exp * a.val) p.2)).map (fun e => e.2.1) = hX.map Prod.snd := by
     simp [List.map_map, Function.comp_def]
   have hfn : (fun e : List Bool × List Bool × List Bool × List Bool =>
-      (⟨dhpsiBlindWord F d exp e.2.1, e.2.2.2⟩ : DHPSIDoubleBlindedWord)) =
-      fun (_, h, _, db) => ⟨dhpsiBlindWord F d exp h, db⟩ := funext fun ⟨_, _, _, _⟩ => rfl
+      (⟨dhpsiSimBlindWord F d exp e.2.1, e.2.2.2⟩ : DHPSIDoubleBlindedWord)) =
+      fun (_, h, _, db) => ⟨dhpsiSimBlindWord F d exp h, db⟩ := funext fun ⟨_, _, _, _⟩ => rfl
   rw [hks, hfn]
   exact dhpsiReplayDoubleBlind_keepEntries_eq F d exp a.val hX
 
@@ -140,9 +150,9 @@ private theorem dhpsiBuildMixedWords_eq (n : ℕ) (d : F.Desc) (a : ZMod (F.orde
     (ch : DHPSIChoice) (exp : ℕ) (hX : List (List Bool × List Bool))
     (randWords : List (List Bool)) :
     dhpsiBuildMixedWords F.Desc ⟨n, d, ch, exp, dhpsiHybridKeepEntries F d a exp hX, randWords⟩ =
-      dhpsiCanonWords (dhpsiBlindWords F d a.val ((hX.filter fun p =>
+      dhpsiCanonWords (dhpsiSimBlindWords F d a.val ((hX.filter fun p =>
         decide (p.1 ∈ dhpsiCanonInter ch.clientSet ch.serverSet)).map Prod.snd) ++ randWords) := by
-  dsimp only [dhpsiBuildMixedWords, dhpsiHybridKeepEntries, dhpsiBuildInter, dhpsiBlindWords]
+  dsimp only [dhpsiBuildMixedWords, dhpsiHybridKeepEntries, dhpsiBuildInter, dhpsiSimBlindWords]
   simp only [dhpsiCanonInter_canon_left, dhpsiCanonInter_canon_right]
   rw [List.filter_map, List.map_map, List.map_map]
   exact (dhpsiCanonWords_append_left _ randWords).symm
@@ -157,18 +167,18 @@ private theorem dhpsiBuildMixedWords_eq_blindWords_map_lookup (n : ℕ) (d : F.D
     (hinter : dhpsiCanonInter ch.clientSet ch.serverSet = dhpsiCanonInter keepSet peerSet) :
     dhpsiBuildMixedWords F.Desc ⟨n, d, ch, exp, dhpsiHybridKeepEntries F d a exp hPairs,
       (dhpsiCanonDiff (dhpsiCanonWords peerSet) (dhpsiCanonWords keepSet)).map fun y =>
-        dhpsiBlindWord F d a.val ((st₂.lookup ((), y)).getD [])⟩ =
-      dhpsiBlindWords F d a.val
+        dhpsiSimBlindWord F d a.val ((st₂.lookup ((), y)).getD [])⟩ =
+      dhpsiSimBlindWords F d a.val
         ((dhpsiCanonWords peerSet).map fun y => (st₂.lookup ((), y)).getD []) := by
   rw [dhpsiBuildMixedWords_eq F n d a ch exp hPairs _,
     dhpsiBlindWords_eq_inter_diff F d a.val (fun y => (st₂.lookup ((), y)).getD []) keepSet peerSet]
-  dsimp only [dhpsiBlindWords]
+  dsimp only [dhpsiSimBlindWords]
   rw [dhpsiCanonWords_append_left, dhpsiCanonWords_append_left, hinter]
   have hfilt : ((hPairs.filter fun p => decide (p.1 ∈ dhpsiCanonInter keepSet peerSet)).map
-        Prod.snd).map (dhpsiBlindWord F d a.val) =
+        Prod.snd).map (dhpsiSimBlindWord F d a.val) =
       (((dhpsiCanonWords keepSet).filter fun x =>
         decide (x ∈ dhpsiCanonInter keepSet peerSet)).map fun y =>
-        (st₂.lookup ((), y)).getD []).map (dhpsiBlindWord F d a.val) := by
+        (st₂.lookup ((), y)).getD []).map (dhpsiSimBlindWord F d a.val) := by
     rw [← hAfst, List.filter_map, List.map_map, List.map_map, List.map_map]
     refine List.map_congr_left fun p hp => ?_
     simp only [Function.comp_apply]
@@ -211,11 +221,12 @@ private theorem dhpsiPrefixGameD_advantage_noCol_le {V : Type}
       ((ch, hA, hB), st₂) ∈ (ProbOracleComp.runWith (dhpsiROOracle F d)
         (dhpsiPrefixComp F Z.choose true n d) []).support →
       ¬ HasOutputCollision st₂ →
+      ¬ dhpsiHasZeroOutput F d st₂ →
       α ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support →
       β ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support →
       mkIn₁ ch hA hB α β = mkIn₂ ch hA hB α β) :
     Game.advantage (dhpsiPrefixGameD F Z mkIn₁ n d) (dhpsiPrefixGameD F Z mkIn₂ n d) ≤
-      (q_pre.choose 2 : ℝ≥0) / F.order d := by
+      ((q_pre + 1).choose 2 : ℝ≥0) / F.order d := by
   unfold dhpsiPrefixGameD
   refine advantage_bind_noCollision_le F d (dhpsiPrefixComp F Z.choose true n d) hq
     (fun r st => (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun α =>
@@ -226,9 +237,9 @@ private theorem dhpsiPrefixGameD_advantage_noCol_le {V : Type}
       (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun β =>
         (ProbOracleComp.runWith (dhpsiROOracle F d) (Z.guess (mkIn₂ r.1 r.2.1 r.2.2 α β)) st).map
           Prod.fst)
-    fun ⟨ch, hA, hB⟩ st₂ hmem hnc =>
+    fun ⟨ch, hA, hB⟩ st₂ hmem hnc hnz =>
       Probability.PMF.bind_congr_on_support _ _ _ fun α hα =>
-        Probability.PMF.bind_congr_on_support _ _ _ fun β hβ => by rw [heq hmem hnc hα hβ]
+        Probability.PMF.bind_congr_on_support _ _ _ fun β hβ => by rw [heq hmem hnc hnz hα hβ]
 
 private theorem advantage_choose_bind_unitExp_uniform_le_of_eq (G₁ G₂ : Game)
     (n : ℕ) (d : F.Desc) (choose : ℕ → F.Desc → FunctionOracleComp Unit DHPSIChoice)
@@ -422,8 +433,8 @@ private noncomputable def dhpsiPeerRealUniformD {V : Type} (role : DHPSIPeerRole
   let e ← ProbComp.eval (F.sampleNonzeroExp n d)
   let (hP, st₂) ← ProbOracleComp.runWith (dhpsiROOracle F d)
     (dhpsiCanonQuery F d (role.peerSet ch)) st₁
-  let echoed := dhpsiDoubleBlindWords F d a.val (dhpsiBlindWords F d e (hK.map Prod.snd))
-  let peerMsg := dhpsiBlindWords F d a.val (hP.map Prod.snd)
+  let echoed := dhpsiSimDoubleBlindWords F d a.val (dhpsiSimBlindWords F d e (hK.map Prod.snd))
+  let peerMsg := dhpsiSimBlindWords F d a.val (hP.map Prod.snd)
   let inter := dhpsiCanonInter ch.clientSet ch.serverSet
   (ProbOracleComp.runWith (dhpsiROOracle F d)
     (Z.guess ⟨n, d, ch.state, role.wrapView (dhpsiCanonWords (role.keepSet ch), e, echoed, peerMsg),
@@ -452,9 +463,9 @@ private noncomputable def dhpsiPeerIdealUniformD {V : Type} (role : DHPSIPeerRol
     (dhpsiCanonQuery F d (role.keepSet choice)) st₀
   let randElems ← ProbComp.eval
     (dhpsiSampleRandElems F n d ((dhpsiCanonWords (role.peerSet choice)).length - inter.length))
-  let echoed := dhpsiDoubleBlindWords F d a.val (dhpsiBlindWords F d e (hK.map Prod.snd))
+  let echoed := dhpsiSimDoubleBlindWords F d a.val (dhpsiSimBlindWords F d e (hK.map Prod.snd))
   let interHashes := (hK.filter fun p => decide (p.1 ∈ inter)).map Prod.snd
-  let peerMsg := dhpsiCanonWords (dhpsiBlindWords F d a.val interHashes ++ randElems)
+  let peerMsg := dhpsiCanonWords (dhpsiSimBlindWords F d a.val interHashes ++ randElems)
   (ProbOracleComp.runWith (dhpsiROOracle F d)
     (Z.guess ⟨n, d, choice.state, role.wrapView (K₀, e, echoed, peerMsg), inter,
       role.serverOut inter⟩) st₁).map Prod.fst
@@ -512,8 +523,8 @@ private theorem dhpsiPeerRealUniform_eq_hybrid_top {V : Type} (role : DHPSIPeerR
   rw [dhpsiCanonWords_idem] at hKfst
   let k : List ((Unit × List Bool) × List Bool) → Game := fun st₂ =>
     let K₀ := dhpsiCanonWords (role.keepSet ch)
-    let echoed := dhpsiDoubleBlindWords F d a.val (dhpsiBlindWords F d e (hK.map Prod.snd))
-    let peerMsg := dhpsiBlindWords F d a.val
+    let echoed := dhpsiSimDoubleBlindWords F d a.val (dhpsiSimBlindWords F d e (hK.map Prod.snd))
+    let peerMsg := dhpsiSimBlindWords F d a.val
       ((dhpsiCanonWords (role.peerSet ch)).map fun y => (st₂.lookup ((), y)).getD [])
     let inter := dhpsiCanonInter ch.clientSet ch.serverSet
     (ProbOracleComp.runWith (dhpsiROOracle F d) (Z.guess ⟨n, d, ch.state,
@@ -564,7 +575,7 @@ private theorem dhpsiPeerRole_negligible {V : Type} (role : DHPSIPeerRole V)
     (hideal : ∀ n, GIdeal n = (setup n).bind (dhpsiPeerIdealCoreD F role Z n))
     (hnoCol : ∀ n, ∀ d ∈ (setup n).support, ∀ {q_pre : ℕ},
       (dhpsiPrefixComp F Z.choose true n d).IsQueryBounded q_pre →
-      Game.advantage (GRealD n d) (GNoColD n d) ≤ (q_pre.choose 2 : ℝ≥0) / F.order d)
+      Game.advantage (GRealD n d) (GNoColD n d) ≤ ((q_pre + 1).choose 2 : ℝ≥0) / F.order d)
     (htop : ∀ n, ∀ d ∈ (setup n).support,
       Game.advantage (GNoColD n d) (dhpsiPeerRealUniformD F role Z n d) ≤
         1 / 2 ^ n + 1 / F.order d) :
@@ -573,7 +584,8 @@ private theorem dhpsiPeerRole_negligible {V : Type} (role : DHPSIPeerRole V)
   obtain ⟨Q, q_c, -, -, hqc_poly, hL, hqc, hhyb⟩ :=
     negligible_advantage_dhpsiHybrid_of_DDH F setup hDDH hdesc spec
   obtain ⟨q_pre, hqpre_poly, hqpre⟩ := dhpsiPrefixComp_isQueryBounded F Z.choose hZ.1 true hdesc
-  refine negligible_dhpsi_four_step F hDDH spec Q hreal hqpre_poly
+  refine negligible_dhpsi_four_step F hDDH spec Q hreal (q_pre := fun n => q_pre n + 1)
+    (by fun_prop)
     (fun n d hd => hnoCol n d hd (hqpre n d hd))
     (fun n d hd => by
       rw [← dhpsiPeerRealUniform_eq_hybrid_top F role Z hZ (Q n) n d (hL n d hd)]
@@ -627,7 +639,7 @@ private theorem dhpsiClient2Real_eq_prefixGameD
     dhpsiClient2RealGame F (fun _ => PMF.pure d) Z n = dhpsiPrefixGameD F Z
       (fun ch hA hB α β => ⟨n, d, ch.state,
         ⟨dhpsiCanonWords ch.clientSet, α, dhpsiRealResp F d α β hA hB⟩,
-        dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB), []⟩) n d := by
+        (dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)).getD [], []⟩) n d := by
   rw [← dhpsiRound2_eq_prefixGameD]
   simp only [dhpsiClient2RealGame, dhpsiServerRound2Word, PMF.pure_bind,
     ProbOracleComp.runWith_freeMBind, ProbOracleComp.runWith_pure, PMF.bind_bind, Bind.bind]
@@ -642,7 +654,7 @@ private theorem dhpsiClient2Real_negligible (setup : ℕ → PMF F.Desc)
       Game.advantage (dhpsiClient2RealGame F setup Z n)
         (dhpsiClient2IdealGame F setup (dhpsiClient2Sim F) Z n) := by
   let mkNoCol n d (ch : DHPSIChoice) hA hB α β : DHPSIGuessInput F.Desc DHPSIClientView2 :=
-    ⟨n, d, ch.state, ⟨dhpsiCanonWords ch.clientSet, α, dhpsiRealResp F d α β hA hB⟩,
+    ⟨n, d, ch.state, ⟨dhpsiCanonWords ch.clientSet, α, dhpsiSimResp F d α β hA hB⟩,
       dhpsiCanonInter ch.clientSet ch.serverSet, []⟩
   refine dhpsiPeerRole_negligible F dhpsiClient2Role setup hDDH hdesc Z hZ
     (GRealD := fun n d => dhpsiClient2RealGame F (fun _ => PMF.pure d) Z n)
@@ -652,12 +664,15 @@ private theorem dhpsiClient2Real_negligible (setup : ℕ → PMF F.Desc)
       dhpsiPeerIdeal_map_eq_coreD F dhpsiClient2Role Z n d))
     (fun n d _ _ hq => by
       rw [dhpsiClient2Real_eq_prefixGameD]
-      exact dhpsiPrefixGameD_advantage_noCol_le F Z n d hq _ _ fun hmem hnc hα hβ => by
-        dsimp only [mkNoCol]
-        rw [(dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hα hβ).1])
+      exact dhpsiPrefixGameD_advantage_noCol_le F Z n d hq _ _
+        fun hmem hnc hnz hα hβ => by
+          obtain ⟨_, hresp, _, hcout, _⟩ :=
+            dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hnz hα hβ
+          dsimp only [mkNoCol, dhpsiRealResp, dhpsiRealMsg1, dhpsiSimResp] at hresp hcout ⊢
+          rw [hcout, hresp])
     (fun n d _ => advantage_choose_bind_unitExp_uniform_le_of_eq F _ _ n d Z.choose _ rfl (by
       rw [← dhpsiRound2_eq_prefixGameD]
-      dsimp only [mkNoCol, dhpsiRealResp, dhpsiClient2Role, Bind.bind]
+      dsimp only [mkNoCol, dhpsiSimResp, dhpsiClient2Role, Bind.bind]
       refine congrArg (PMF.bind _) (funext fun ⟨ch, st₀⟩ => ?_)
       rw [PMF.bind_comm]
       refine congrArg (PMF.bind _) (funext fun β => ?_)
@@ -670,7 +685,7 @@ private noncomputable def dhpsiClient2To3Env (Z : DHPSIEnvironment F.Desc DHPSIC
   choose := Z.choose
   guess := fun gIn => Z.guess ⟨gIn.secParam, gIn.groupParameters, gIn.state,
     ⟨gIn.view.clientSet, gIn.view.keyExp, gIn.view.response,
-      dhpsiClientRound3Word F gIn.groupParameters gIn.view.keyExp gIn.view.response⟩,
+      (dhpsiClientRound3Word F gIn.groupParameters gIn.view.keyExp gIn.view.response).getD []⟩,
     gIn.clientOutput, gIn.clientOutput⟩
 
 private theorem dhpsiClient3Real_advantage_client2_le
@@ -678,28 +693,30 @@ private theorem dhpsiClient3Real_advantage_client2_le
     (hq : (dhpsiPrefixComp F Z.choose true n d).IsQueryBounded q_pre) :
     Game.advantage (dhpsiClient3RealGame F (fun _ => PMF.pure d) Z n)
       (dhpsiClient2RealGame F (fun _ => PMF.pure d) (dhpsiClient2To3Env F Z) n) ≤
-      (q_pre.choose 2 : ℝ≥0) / F.order d := by
+      ((q_pre + 1).choose 2 : ℝ≥0) / F.order d := by
   rw [show dhpsiClient2RealGame F (fun _ => PMF.pure d) (dhpsiClient2To3Env F Z) n =
       dhpsiPrefixGameD F Z (fun ch hA hB α β => ⟨n, d, ch.state,
         ⟨dhpsiCanonWords ch.clientSet, α, dhpsiRealResp F d α β hA hB,
-          dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)⟩,
-        dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB),
-        dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)⟩) n d by
+          (dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)).getD []⟩,
+        (dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)).getD [],
+        (dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)).getD []⟩) n d by
       rw [dhpsiClient2Real_eq_prefixGameD]
       rfl,
     show dhpsiClient3RealGame F (fun _ => PMF.pure d) Z n = dhpsiPrefixGameD F Z
       (fun ch hA hB α β => ⟨n, d, ch.state,
         ⟨dhpsiCanonWords ch.clientSet, α, dhpsiRealResp F d α β hA hB,
-          dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)⟩,
-        dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB),
-        dhpsiServerFinalizeWord F d β hB
-          (dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB))
-          (dhpsiBlindWords F d α (hA.map Prod.snd))⟩) n d by
+          (dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)).getD []⟩,
+        (dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)).getD [],
+        (dhpsiServerFinalizeWord F d β hB
+          ((dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)).getD [])
+          (dhpsiRealMsg1 F d α hA)).getD []⟩) n d by
       rw [← dhpsiRound2_eq_prefixGameD]
       simp only [dhpsiClient3RealGame, PMF.pure_bind, Bind.bind]]
-  exact dhpsiPrefixGameD_advantage_noCol_le F Z n d hq _ _ fun hmem hnc hα hβ => by
-    obtain ⟨h1, h2⟩ := dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hα hβ
-    rw [h1, h2]
+  exact dhpsiPrefixGameD_advantage_noCol_le F Z n d hq _ _
+    fun hmem hnc hnz hα hβ => by
+      obtain ⟨_, _, _, h1, h2⟩ := dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hnz hα hβ
+      dsimp only [dhpsiRealResp, dhpsiRealMsg1] at h1 h2 ⊢
+      rw [h1, h2]
 
 end ClientSecurity
 
@@ -739,7 +756,7 @@ private theorem dhpsiServer2Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
     (hZ : Z.IsPPT F.encDesc encDHPSIServerView2) (L n : ℕ) (d : F.Desc)
     (hL : DHPSIStage2CacheBounded F (dhpsiServer2Spec F Z hZ) n d L) :
     Game.advantage (dhpsiPrefixGameD F Z (fun ch hA _ α β => ⟨n, d, ch.state,
-        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d α (hA.map Prod.snd)⟩,
+        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiSimBlindWords F d α (hA.map Prod.snd)⟩,
         dhpsiCanonInter ch.clientSet ch.serverSet, []⟩) n d)
       (dhpsiHybridGame F (dhpsiServer2Spec F Z hZ) L n d) ≤ 1 / 2 ^ n + 1 / F.order d := by
   have htop : (do
@@ -749,7 +766,7 @@ private theorem dhpsiServer2Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
         (dhpsiCanonQuery F d ch.clientSet) st₀
       let β ← ProbComp.eval (F.sampleNonzeroExp n d)
       (ProbOracleComp.runWith (dhpsiROOracle F d) (Z.guess ⟨n, d, ch.state,
-        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d α.val (hA.map Prod.snd)⟩,
+        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiSimBlindWords F d α.val (hA.map Prod.snd)⟩,
         dhpsiCanonInter ch.clientSet ch.serverSet, []⟩) st₁).map Prod.fst) =
       dhpsiHybridGame F (dhpsiServer2Spec F Z hZ) L n d := by
     rw [dhpsiHybridGame_top_eq F (dhpsiServer2Spec F Z hZ) L n d hL]
@@ -766,14 +783,14 @@ private theorem dhpsiServer2Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
     rw [dhpsiCanonWords_idem] at hAfst
     dsimp only [dhpsiServer2BuildGuessInput, dhpsiBuildInter]
     rw [pairs_eq_map_lookup_of_nodup hinv₁.1 hAfst Prod.snd hAmem]
-    simp [dhpsiBlindWords, List.map_map, Function.comp_def]
+    simp [dhpsiSimBlindWords, List.map_map, Function.comp_def]
   rw [← htop]
   refine advantage_choose_bind_unitExp_uniform_le_of_eq F _ _ n d Z.choose _ rfl ?_
   rw [← dhpsiRound2_eq_prefixGameD]
   refine congrArg (PMF.bind _) (funext fun ⟨ch, st₀⟩ => congrArg (PMF.bind _) (funext fun α => ?_))
   rw [PMF.bind_comm]
   refine congrArg (PMF.bind _) (funext fun ⟨hA, st₁⟩ => ?_)
-  simp only [ZMod.val_natCast, dhpsiBlindWords_mod]
+  simp only [ZMod.val_natCast, dhpsiSimBlindWords_mod]
   exact congrArg (PMF.bind _) (funext fun _ =>
     RandomOracle.runWith_memoize_discard_prog _ (dhpsiCanonQuery F d ch.serverSet) _ st₁)
 
@@ -797,8 +814,8 @@ private theorem dhpsiServer2Ideal_bot_le (Z : DHPSIEnvironment F.Desc DHPSIServe
 private theorem dhpsiServer3Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServerView3)
     (n : ℕ) (d : F.Desc) :
     Game.advantage (dhpsiPrefixGameD F Z (fun ch hA hB α β => ⟨n, d, ch.state,
-        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d α (hA.map Prod.snd),
-          dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)⟩,
+        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiSimBlindWords F d α (hA.map Prod.snd),
+          dhpsiSimDoubleBlindWords F d α (dhpsiSimBlindWords F d β (hB.map Prod.snd))⟩,
         dhpsiCanonInter ch.clientSet ch.serverSet, dhpsiCanonInter ch.clientSet ch.serverSet⟩) n d)
       (dhpsiPeerRealUniformD F dhpsiServer3Role Z n d) ≤ 1 / 2 ^ n + 1 / F.order d := by
   have hswap : (do
@@ -811,8 +828,8 @@ private theorem dhpsiServer3Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
       let β ← ProbComp.eval (F.sampleNonzeroExp n d)
       let inter := dhpsiCanonInter ch.clientSet ch.serverSet
       (ProbOracleComp.runWith (dhpsiROOracle F d) (Z.guess ⟨n, d, ch.state,
-        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d a.val (hA.map Prod.snd),
-          dhpsiDoubleBlindWords F d a.val (dhpsiBlindWords F d β (hB.map Prod.snd))⟩,
+        ⟨dhpsiCanonWords ch.serverSet, β, dhpsiSimBlindWords F d a.val (hA.map Prod.snd),
+          dhpsiSimDoubleBlindWords F d a.val (dhpsiSimBlindWords F d β (hB.map Prod.snd))⟩,
         inter, inter⟩) st₂).map Prod.fst) = dhpsiPeerRealUniformD F dhpsiServer3Role Z n d := by
     dsimp only [dhpsiPeerRealUniformD, dhpsiServer3Role, id_eq, Bind.bind]
     peel_binds a st0
@@ -822,8 +839,8 @@ private theorem dhpsiServer3Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
       (fun xs ys st₂ => (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun β =>
         let inter := dhpsiCanonInter ch.clientSet ch.serverSet
         (ProbOracleComp.runWith (dhpsiROOracle F d) (Z.guess ⟨n, d, ch.state,
-          ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d a.val xs,
-            dhpsiDoubleBlindWords F d a.val (dhpsiBlindWords F d β ys)⟩,
+          ⟨dhpsiCanonWords ch.serverSet, β, dhpsiSimBlindWords F d a.val xs,
+            dhpsiSimDoubleBlindWords F d a.val (dhpsiSimBlindWords F d β ys)⟩,
           inter, inter⟩) st₂).map Prod.fst)
       (fun _ _ _ _ hl => congrArg (PMF.bind _) (funext fun _ =>
         RandomOracle.runWith_memoize_lookup_congr _ _ hl))).trans
@@ -831,13 +848,13 @@ private theorem dhpsiServer3Real_top_le (Z : DHPSIEnvironment F.Desc DHPSIServer
   rw [← hswap]
   refine advantage_choose_bind_unitExp_uniform_le_of_eq F _ _ n d Z.choose _ rfl ?_
   rw [← dhpsiRound2_eq_prefixGameD]
-  dsimp only [dhpsiRealResp, Bind.bind]
+  dsimp only [Bind.bind]
   refine congrArg (PMF.bind _) (funext fun ⟨ch, st₀⟩ => congrArg (PMF.bind _) (funext fun α => ?_))
   rw [PMF.bind_comm]
   refine congrArg (PMF.bind _) (funext fun ⟨hA, st₁⟩ => ?_)
   rw [PMF.bind_comm]
   exact congrArg (PMF.bind _) (funext fun ⟨hB, st₂⟩ =>
-    congrArg (PMF.bind _) (funext fun β => by simp [dhpsiClientRound3Word]))
+    congrArg (PMF.bind _) (funext fun β => by simp))
 
 end ServerSecurity
 
@@ -874,17 +891,17 @@ theorem dhpsiClient3Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ →
   have h2 := dhpsiClient2Real_negligible F setup hDDH hdesc (dhpsiClient2To3Env F Z) hZ2
   obtain ⟨q_pre, hqpre_poly, hqpre⟩ := dhpsiPrefixComp_isQueryBounded F Z.choose hZ.1 true hdesc
   have hinv := negligible_expected_inv_order_mul F hDDH (by fun_prop :
-    PolynomiallyBounded fun n => q_pre n * q_pre n)
+    PolynomiallyBounded fun n => (q_pre n + 1) * (q_pre n + 1))
   have hle : ∀ n, Game.advantage (dhpsiClient3RealGame F setup Z n)
       (dhpsiClient3IdealGame F setup (dhpsiClient3Sim F) Z n) ≤
-      ((q_pre n * q_pre n : ℕ) : ℝ≥0) * dhpsiExpectedInvOrder F setup n +
+      (((q_pre n + 1) * (q_pre n + 1) : ℕ) : ℝ≥0) * dhpsiExpectedInvOrder F setup n +
       Game.advantage (dhpsiClient2RealGame F setup (dhpsiClient2To3Env F Z) n)
         (dhpsiClient2IdealGame F setup (dhpsiClient2Sim F) (dhpsiClient2To3Env F Z) n) := by
     intro n
     rw [hideal_eq n]
     have hpt : Game.advantage (dhpsiClient3RealGame F setup Z n)
         (dhpsiClient2RealGame F setup (dhpsiClient2To3Env F Z) n) ≤
-        ((q_pre n * q_pre n : ℕ) : ℝ≥0) * dhpsiExpectedInvOrder F setup n := by
+        (((q_pre n + 1) * (q_pre n + 1) : ℕ) : ℝ≥0) * dhpsiExpectedInvOrder F setup n := by
       rw [show dhpsiClient3RealGame F setup Z n = (setup n).bind fun d =>
             dhpsiClient3RealGame F (fun _ => PMF.pure d) Z n by simp [dhpsiClient3RealGame],
           show dhpsiClient2RealGame F setup (dhpsiClient2To3Env F Z) n = (setup n).bind fun d =>
@@ -893,7 +910,7 @@ theorem dhpsiClient3Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ →
       exact F.toPrimeOrderGroupFamily.advantage_bind_le_mul_expected_inv_order (setup n) _ _ _
         fun d hd => (dhpsiClient3Real_advantage_client2_le F Z n d (hqpre n d hd)).trans
           (div_le_div_of_nonneg_right
-            (by exact_mod_cast choose_two_le_sq (q_pre n)) (by positivity))
+            (by exact_mod_cast choose_two_le_sq (q_pre n + 1)) (by positivity))
     game_trans dhpsiClient2RealGame F setup (dhpsiClient2To3Env F Z) n using [hpt, _]
     · exact le_rfl
     · exact le_rfl
@@ -912,23 +929,26 @@ theorem dhpsiServer2Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ →
   obtain ⟨q_pre, hqpre_poly, hqpre⟩ := dhpsiPrefixComp_isQueryBounded F Z.choose hZ.1 true hdesc
   let mkNoCol n d (ch : DHPSIChoice) (hA _ : List (List Bool × List Bool)) α β :
       DHPSIGuessInput F.Desc DHPSIServerView2 :=
-    ⟨n, d, ch.state, ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d α (hA.map Prod.snd)⟩,
+    ⟨n, d, ch.state, ⟨dhpsiCanonWords ch.serverSet, β, dhpsiSimBlindWords F d α (hA.map Prod.snd)⟩,
       dhpsiCanonInter ch.clientSet ch.serverSet, []⟩
   refine negligible_dhpsi_four_step F hDDH spec Q
     (GRealD := fun n d => dhpsiServer2RealGame F (fun _ => PMF.pure d) Z n)
     (GNoColD := fun n d => dhpsiPrefixGameD F Z (mkNoCol n d) n d)
-    (fun n => by simp [dhpsiServer2RealGame]) hqpre_poly
+    (fun n => by simp [dhpsiServer2RealGame]) (q_pre := fun n => q_pre n + 1) (by fun_prop)
     (fun n d hd => by
       rw [show dhpsiServer2RealGame F (fun _ => PMF.pure d) Z n = dhpsiPrefixGameD F Z
           (fun ch hA hB α β => ⟨n, d, ch.state,
-            ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d α (hA.map Prod.snd)⟩,
-            dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB), []⟩) n d by
+            ⟨dhpsiCanonWords ch.serverSet, β, dhpsiRealMsg1 F d α hA⟩,
+            (dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)).getD [], []⟩) n d by
         rw [← dhpsiRound2_eq_prefixGameD]
         simp only [dhpsiServer2RealGame, dhpsiServerRound2Word, PMF.pure_bind,
           ProbOracleComp.runWith_freeMBind, ProbOracleComp.runWith_pure, PMF.bind_bind, Bind.bind]]
-      exact dhpsiPrefixGameD_advantage_noCol_le F Z n d (hqpre n d hd) _ _ fun hmem hnc hα hβ => by
-        dsimp only [mkNoCol]
-        rw [(dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hα hβ).1])
+      exact dhpsiPrefixGameD_advantage_noCol_le F Z n d (hqpre n d hd) _ _
+        fun hmem hnc hnz hα hβ => by
+          obtain ⟨hmsg, _, _, hcout, _⟩ :=
+            dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hnz hα hβ
+          dsimp only [mkNoCol, dhpsiRealResp, dhpsiRealMsg1] at hmsg hcout ⊢
+          rw [hcout, hmsg])
     (fun n d hd => dhpsiServer2Real_top_le F Z hZ (Q n) n d (hL n d hd)) hhyb ?_
   have hle : ∀ n, Game.advantage ((setup n).bind (dhpsiHybridGame F spec 0 n))
       (dhpsiServer2IdealGame F setup (dhpsiServer2Sim F) Z n) ≤ (q_c n : ℝ≥0) / 2 ^ n := fun n => by
@@ -946,10 +966,11 @@ theorem dhpsiServer3Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ →
     (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k) :
     DHPSIServer3Secure F setup := by
   refine ⟨dhpsiServer3Sim F, isOraclePPTOn_dhpsiServer3Sim F, fun Z hZ => ?_⟩
-  let mkNoCol n d (ch : DHPSIChoice) hA hB α β : DHPSIGuessInput F.Desc DHPSIServerView3 :=
+  let mkNoCol n d (ch : DHPSIChoice) (hA hB : List (List Bool × List Bool)) α β :
+      DHPSIGuessInput F.Desc DHPSIServerView3 :=
     ⟨n, d, ch.state,
-      ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d α (hA.map Prod.snd),
-        dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)⟩,
+      ⟨dhpsiCanonWords ch.serverSet, β, dhpsiSimBlindWords F d α (hA.map Prod.snd),
+        dhpsiSimDoubleBlindWords F d α (dhpsiSimBlindWords F d β (hB.map Prod.snd))⟩,
       dhpsiCanonInter ch.clientSet ch.serverSet, dhpsiCanonInter ch.clientSet ch.serverSet⟩
   refine dhpsiPeerRole_negligible F dhpsiServer3Role setup hDDH hdesc Z hZ
     (GRealD := fun n d => dhpsiServer3RealGame F (fun _ => PMF.pure d) Z n)
@@ -960,18 +981,20 @@ theorem dhpsiServer3Secure {F : DecodablePrimeOrderGroupFamily} {setup : ℕ →
     (fun n d _ _ hq => by
       rw [show dhpsiServer3RealGame F (fun _ => PMF.pure d) Z n = dhpsiPrefixGameD F Z
           (fun ch hA hB α β => ⟨n, d, ch.state,
-            ⟨dhpsiCanonWords ch.serverSet, β, dhpsiBlindWords F d α (hA.map Prod.snd),
-              dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)⟩,
-            dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB),
-            dhpsiServerFinalizeWord F d β hB
-              (dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB))
-              (dhpsiBlindWords F d α (hA.map Prod.snd))⟩) n d by
+            ⟨dhpsiCanonWords ch.serverSet, β, dhpsiRealMsg1 F d α hA,
+              (dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)).getD []⟩,
+            (dhpsiClientFinalizeWord F d α hA (dhpsiRealResp F d α β hA hB)).getD [],
+            (dhpsiServerFinalizeWord F d β hB
+              ((dhpsiClientRound3Word F d α (dhpsiRealResp F d α β hA hB)).getD [])
+              (dhpsiRealMsg1 F d α hA)).getD []⟩) n d by
         rw [← dhpsiRound2_eq_prefixGameD]
         simp only [dhpsiServer3RealGame, PMF.pure_bind, Bind.bind]]
-      exact dhpsiPrefixGameD_advantage_noCol_le F Z n d hq _ _ fun hmem hnc hα hβ => by
-        dsimp only [mkNoCol]
-        obtain ⟨h1, h2⟩ := dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hα hβ
-        rw [h1, h2])
+      exact dhpsiPrefixGameD_advantage_noCol_le F Z n d hq _ _
+        fun hmem hnc hnz hα hβ => by
+          obtain ⟨hmsg, _, he2, h1, h2⟩ :=
+            dhpsiPrefixComp_noCol_finalize F Z.choose n d hmem hnc hnz hα hβ
+          dsimp only [mkNoCol, dhpsiRealResp, dhpsiRealMsg1] at hmsg he2 h1 h2 ⊢
+          rw [h2, h1, he2, hmsg])
     (fun n d _ => dhpsiServer3Real_top_le F Z n d)
 
 end Cslib.Crypto.PrimeOrderGroupFamily.DDH
