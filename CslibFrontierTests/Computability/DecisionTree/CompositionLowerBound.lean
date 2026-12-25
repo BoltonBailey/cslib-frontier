@@ -20,8 +20,10 @@ Concrete non-vacuous and boundary witnesses exercising
 - iterated block composition power law (`complexity (iterBlockCompose and₂ 3) = 8`, plus `r = 0`
   and `r = 2` boundaries on a constant function);
 - heterogeneous weighted-depth simulation on non-identical inner complexities (`1` and `2`);
-- exact additive complexity of `searchComposeRel` on concrete relations and an unsolvable (`⊤`)
-  boundary.
+- exact additive complexity of `searchComposeRel` on concrete uniform relations, an unsolvable (`⊤`)
+  boundary, a heterogeneous witness with an unreachable trivial outer value `i = 2` (exercising the
+  reachability witness `∃ z, (T.eval z).1 = i`), and a heterogeneous `1 < 2` gap witness between
+  the existential `∃ i` bound and the true composed complexity.
 -/
 
 set_option linter.privateModule false
@@ -216,5 +218,115 @@ example :
       rw [eq_top_iff]
       exact le_relComplexity fun t ht => (ht (fun _ => false)).elim
     rw [htop, top_add]
+
+/-- Heterogeneous `searchComposeRel` witness with an unreachable trivial outer output `i = 2`:
+`R₁` maps `proj₁` into `{0, 1} ⊂ Fin 3`, `R₂ 0 = R₂ 1 = proj₁` have complexity `1`, while `R₂ 2`
+is trivial (complexity `0`). The reachability clause `∃ z, (T.eval z).1 = i` in
+`exists_relComplexity_add_le_depth_of_solves_searchComposeRel` rules out `i = 2` and forces
+`2 ≤ T.depth`. -/
+example :
+    let R₁ : (Fin 1 → Bool) → Fin 3 → Prop := fun x i => i = if proj₁ x then 1 else 0
+    let R₂ : Fin 3 → (Fin 1 → Bool) → Bool → Prop :=
+      fun i x y => if i = 2 then True else y = proj₁ x
+    relComplexity (R₂ 2) = 0 ∧
+      ∀ T : DecisionTree (Fin 1 ⊕ (Fin 3 × Fin 1)) (Fin 3 × Bool),
+        T.Solves (searchComposeRel R₁ R₂) → 2 ≤ T.depth := by
+  intro R₁ R₂
+  have hR₂_two : relComplexity (R₂ 2) = 0 :=
+    le_antisymm (relComplexity_le_of_solves (t := leaf false) fun _ => by simp [R₂]) zero_le
+  refine ⟨hR₂_two, fun T hT => ?_⟩
+  obtain ⟨i, ⟨z, hzi⟩, hle⟩ := exists_relComplexity_add_le_depth_of_solves_searchComposeRel hT
+  have hR₁_eq : relComplexity R₁ = 1 := by
+    let f : (Fin 1 → Bool) → Fin 3 := fun x => if proj₁ x then 1 else 0
+    have hcomp : complexity f = 1 := by
+      refine le_antisymm (complexity_le_depth (t := node 0 (leaf 0) (leaf 1)) fun x => by
+        cases h : x 0 <;> simp [f, proj₁, eval_node, eval_leaf, h]) ?_
+      by_contra hlt
+      have hconst : Function.IsConst f := complexity_eq_zero_iff.1 (by omega)
+      have hne := hconst (fun _ => false) (fun _ => true)
+      exact absurd hne (by decide)
+    rw [show R₁ = fun x i => i = f x from rfl, relComplexity_graph_eq_complexity, hcomp]
+    rfl
+  have hi_ne : i ≠ 2 := by
+    have h1 := (hT z).1
+    rw [hzi] at h1
+    cases h : proj₁ (fun u => z (Sum.inl u))
+    · simp only [R₁, h, Bool.false_eq_true, ↓reduceIte] at h1
+      subst h1
+      decide
+    · simp only [R₁, h, ↓reduceIte] at h1
+      subst h1
+      decide
+  have hR₂_eq : relComplexity (R₂ i) = 1 := by
+    rw [show R₂ i = fun x y => y = proj₁ x from by funext x y; simp only [R₂, hi_ne, ↓reduceIte],
+      relComplexity_graph_eq_complexity, complexity_proj₁]
+    rfl
+  rw [hR₁_eq, hR₂_eq] at hle
+  exact_mod_cast hle
+
+/-- Heterogeneous `1 < 2` gap witness for
+`exists_relComplexity_add_le_depth_of_solves_searchComposeRel`: when `R₁` is `proj₁`
+(complexity `1`), `R₂ false` is trivial (complexity `0`), and `R₂ true` is `proj₁`
+(complexity `1`), the true composed complexity is `2`, whereas the reachable outer output
+`i = false` witnesses `relComplexity R₁ + relComplexity (R₂ false) = 1 < 2`. -/
+example :
+    let R₁ : (Fin 1 → Bool) → Bool → Prop := fun x y => y = proj₁ x
+    let R₂ : Bool → (Fin 1 → Bool) → Bool → Prop :=
+      fun i x y => if i then y = proj₁ x else True
+    relComplexity (searchComposeRel R₁ R₂) = 2 ∧
+      ∃ T : DecisionTree (Fin 1 ⊕ (Bool × Fin 1)) (Bool × Bool),
+        T.Solves (searchComposeRel R₁ R₂) ∧ T.depth = 2 ∧
+          (∃ z, (T.eval z).1 = false) ∧
+          relComplexity R₁ + relComplexity (R₂ false) = 1 := by
+  intro R₁ R₂
+  let T₀ : DecisionTree (Fin 1 ⊕ (Bool × Fin 1)) (Bool × Bool) :=
+    node (Sum.inl 0) (leaf (false, false))
+      (node (Sum.inr (true, 0)) (leaf (true, false)) (leaf (true, true)))
+  have hT₀_sol : T₀.Solves (searchComposeRel R₁ R₂) := fun z => by
+    cases hz0 : z (Sum.inl 0)
+    · simp [T₀, searchComposeRel, R₁, R₂, proj₁, eval_node, eval_leaf, hz0]
+    · cases hz1 : z (Sum.inr (true, 0)) <;>
+        simp [T₀, searchComposeRel, R₁, R₂, proj₁, eval_node, eval_leaf, hz0, hz1]
+  have hT₀_depth : T₀.depth = 2 := by simp [T₀, depth_node, depth_leaf]
+  have hge2 : ∀ T : DecisionTree (Fin 1 ⊕ (Bool × Fin 1)) (Bool × Bool),
+      T.Solves (searchComposeRel R₁ R₂) → 2 ≤ T.depth := fun T hT => by
+    cases T with
+    | leaf ans =>
+        have h0 := (hT (fun _ => false)).1
+        have h1 := (hT (fun _ => true)).1
+        simp only [R₁, proj₁, eval_leaf] at h0 h1
+        exact absurd (h0.symm.trans h1) (by decide)
+    | node q l r =>
+        cases q with
+        | inl _ =>
+            cases r with
+            | leaf ans =>
+                have h0 := (hT (fun q => match q with | Sum.inl _ => true | Sum.inr _ => false)).2
+                have h1 := (hT (fun _ => true)).2
+                have hf := (hT (fun _ => true)).1
+                simp only [R₁, R₂, proj₁, eval_node, eval_leaf, Bool.cond_true] at h0 h1 hf
+                rw [hf] at h0 h1
+                simp only [↓reduceIte] at h0 h1
+                exact absurd (h0.symm.trans h1) (by decide)
+            | node _ _ _ => simp [depth_node]
+        | inr _ =>
+            cases l with
+            | leaf ans =>
+                have h0 := (hT (fun _ => false)).1
+                have h1 := (hT (fun q => match q with | Sum.inl _ => true | Sum.inr _ => false)).1
+                simp only [R₁, proj₁, eval_node, eval_leaf, Bool.cond_false] at h0 h1
+                exact absurd (h0.symm.trans h1) (by decide)
+            | node _ _ _ => simp [depth_node]
+  have hR₁_eq : relComplexity R₁ = 1 := by
+    rw [show R₁ = fun x y => y = proj₁ x from rfl, relComplexity_graph_eq_complexity,
+      complexity_proj₁]
+    rfl
+  have hR₂_false : relComplexity (R₂ false) = 0 :=
+    le_antisymm (relComplexity_le_of_solves (t := leaf false) fun _ => by simp [R₂]) zero_le
+  refine ⟨le_antisymm ((relComplexity_le_of_solves hT₀_sol).trans_eq (by rw [hT₀_depth]; rfl))
+    (le_relComplexity fun T hT => Nat.cast_le.2 (hge2 T hT)),
+    T₀, hT₀_sol, hT₀_depth,
+    ⟨fun _ => false, by simp [T₀, eval_node, eval_leaf]⟩,
+    by rw [hR₁_eq, hR₂_false, add_zero]⟩
 
 end CslibFrontierTests.Computability.DecisionTree.CompositionLowerBound

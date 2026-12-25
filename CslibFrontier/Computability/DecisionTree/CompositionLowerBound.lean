@@ -50,10 +50,11 @@ Boolean functions and general search relations [Montanaro2014], [Tal2013].
 
 2. **Sequential search-problem composition (additive)**:
    * `Cslib.DecisionTree.exists_relComplexity_add_le_depth_of_solves_searchComposeRel`: for any
-     search relations `R₁` and `R₂`, any decision tree `T` solving their sequential composition has
-     depth at least the sum of their query complexities along some outer output.
-   * `Cslib.DecisionTree.exists_solves_searchComposeRel_depth_le`: matching upper bound via
-     `DecisionTree.bind`.
+     search relations `R₁` and `R₂`, any decision tree `T` solving their sequential composition
+     produces some outer output `i` (`∃ z, (T.eval z).1 = i`) with
+     `relComplexity R₁ + relComplexity (R₂ i) ≤ T.depth`.
+   * `Cslib.DecisionTree.exists_solves_searchComposeRel_depth_le`: upper bound via
+     `DecisionTree.bind`, matching in the uniform case (`R₂` independent of `i`).
    * `Cslib.DecisionTree.relComplexity_searchComposeRel_eq_add`: exact additive composition
      identity for uniform sequential search-problem composition.
 
@@ -509,7 +510,7 @@ private theorem exists_update_relRestrComplexity_le_add_one {α O : Type*} [Deci
   · exact ⟨true, hmax.trans (by rw [max_eq_right hle, Nat.cast_add, Nat.cast_one, hd₁])⟩
   · exact ⟨false, hmax.trans (by rw [max_eq_left hge, Nat.cast_add, Nat.cast_one, hd₀])⟩
 
-/-- Inductive core of the exact additive adversary lower bound for `searchComposeRel`. -/
+/-- Inductive core of the additive adversary lower bound for `searchComposeRel`. -/
 private theorem exists_relRestrComplexity_add_le_depth_aux
     {ι₁ ι₂ O₁ O₂ : Type*}
     {R₁ : (ι₁ → Bool) → O₁ → Prop} {R₂ : O₁ → (ι₂ → Bool) → O₂ → Prop}
@@ -517,79 +518,85 @@ private theorem exists_relRestrComplexity_add_le_depth_aux
     ∀ ρ : PartialAssignment (ι₁ ⊕ (O₁ × ι₂)),
       (∀ z : ι₁ ⊕ (O₁ × ι₂) → Bool, ρ.Agrees z → searchComposeRel R₁ R₂ z (T.eval z)) →
       ∃ i : O₁,
+        (∃ z, ρ.Agrees z ∧ (T.eval z).1 = i) ∧
         relRestrComplexity R₁ (ρ ∘ Sum.inl) +
           relRestrComplexity (R₂ i) (ρ ∘ fun v => Sum.inr (i, v)) ≤ (T.depth : ℕ∞) := by
   classical
   induction T with
   | leaf ans =>
       intro ρ hT
-      rcases ans with ⟨i, j⟩
-      have h1 : relRestrComplexity R₁ (ρ ∘ Sum.inl) ≤ (0 : ℕ∞) :=
-        relComplexity_le_of_solves (t := leaf i) fun x₁ hx₁ =>
+      refine ⟨ans.1, ⟨ρ.fill fun _ => false, PartialAssignment.agrees_fill ρ _, rfl⟩,
+        (add_le_add (b := 0) (d := 0) ?_ ?_).trans_eq (by simp)⟩
+      · exact relComplexity_le_of_solves (t := leaf ans.1) fun x₁ hx₁ =>
           PartialAssignment.agrees_iff_fill_eq.1 hx₁ ▸
             (hT (ρ.fill (Sum.elim x₁ fun _ => false)) (PartialAssignment.agrees_fill ρ _)).1
-      have h2 : relRestrComplexity (R₂ i) (ρ ∘ fun v => Sum.inr (i, v)) ≤ (0 : ℕ∞) :=
-        relComplexity_le_of_solves (t := leaf j) fun x₂ hx₂ =>
+      · exact relComplexity_le_of_solves (t := leaf ans.2) fun x₂ hx₂ =>
           PartialAssignment.agrees_iff_fill_eq.1 hx₂ ▸
             (hT (ρ.fill (Sum.elim (fun _ => false) fun p => x₂ p.2))
               (PartialAssignment.agrees_fill ρ _)).2
-      exact ⟨i, by simpa using add_le_add h1 h2⟩
   | node q l r ihl ihr =>
       intro ρ hT
-      have hChild (b : Bool) (ρ' : PartialAssignment (ι₁ ⊕ (O₁ × ι₂)))
-          (h' : ∀ z, ρ'.Agrees z → searchComposeRel R₁ R₂ z ((cond b r l).eval z)) :
-          ∃ i, relRestrComplexity R₁ (ρ' ∘ Sum.inl) +
-            relRestrComplexity (R₂ i) (ρ' ∘ fun v => Sum.inr (i, v)) + 1 ≤
-              ((node q l r).depth : ℕ∞) := by
-        have hle : ((cond b r l).depth : ℕ∞) + 1 ≤ ((node q l r).depth : ℕ∞) := by
-          cases b <;> exact_mod_cast (by simp [depth_node] : _ ≤ (node q l r).depth)
-        cases b
-        · exact (ihl ρ' h').imp fun _ hi => (add_le_add hi le_rfl).trans hle
-        · exact (ihr ρ' h').imp fun _ hi => (add_le_add hi le_rfl).trans hle
+      let F ρ' i := relRestrComplexity R₁ (ρ' ∘ Sum.inl) +
+        relRestrComplexity (R₂ i) (ρ' ∘ fun v => Sum.inr (i, v))
+      have hChild (b : Bool) (ρ' : PartialAssignment _)
+          (hLift : ∀ z, ρ'.Agrees z → ρ.Agrees z ∧ z q = b) :
+          ∃ i, (∃ z, ρ.Agrees z ∧ ((node q l r).eval z).1 = i) ∧
+            F ρ' i + 1 ≤ ((node q l r).depth : ℕ∞) := by
+        have hrec : ∃ i, (∃ z, ρ'.Agrees z ∧ ((cond b r l).eval z).1 = i) ∧
+            F ρ' i ≤ ((cond b r l).depth : ℕ∞) := by
+          cases b
+          · exact ihl ρ' fun z hz => by simpa [eval_node, (hLift z hz).2] using hT z (hLift z hz).1
+          · exact ihr ρ' fun z hz => by simpa [eval_node, (hLift z hz).2] using hT z (hLift z hz).1
+        exact hrec.imp fun _ ⟨⟨z, hz, hze⟩, hi⟩ =>
+          ⟨⟨z, (hLift z hz).1, by cases b <;> simpa [eval_node, (hLift z hz).2] using hze⟩,
+            (add_le_add hi le_rfl).trans
+              (by cases b <;> exact_mod_cast (by simp [depth_node] : _ ≤ (node q l r).depth))⟩
       cases hρq : ρ q with
-      | some b =>
-          exact (hChild b ρ fun z hz => by
-            cases b <;> simpa [eval_node, hz q _ hρq] using hT z hz).imp
-            fun _ hi => le_self_add.trans hi
+      | some b => exact (hChild b ρ fun z hz => ⟨hz, hz q _ hρq⟩).imp fun _ ⟨hr, hi⟩ =>
+          ⟨hr, le_self_add.trans hi⟩
       | none =>
-          have hStep (b : Bool) := hChild b (assign ρ q b) fun z hz => by
-            obtain ⟨hOrig, hzq⟩ := (PartialAssignment.agrees_update_iff_of_eq_none hρq b z).1 hz
-            cases b <;> simpa [eval_node, hzq] using hT z hOrig
+          have hStep (b : Bool) := hChild b (assign ρ q b) fun z hz =>
+            (PartialAssignment.agrees_update_iff_of_eq_none hρq b z).1 hz
           cases q with
           | inl u =>
               obtain ⟨b, hb⟩ := exists_update_relRestrComplexity_le_add_one R₁ (ρ ∘ Sum.inl) u
-              obtain ⟨i, hi⟩ := hStep b
-              rw [Function.update_comp_eq_of_injective ρ Sum.inl_injective,
+              obtain ⟨i, hreach, hi⟩ := hStep b
+              simp only [F, Function.update_comp_eq_of_injective ρ Sum.inl_injective,
                   Function.update_comp_eq_of_forall_ne ρ _ fun _ => Sum.inr_ne_inl] at hi
-              exact ⟨i, ((add_le_add hb le_rfl).trans_eq (add_right_comm ..)).trans hi⟩
+              exact ⟨i, hreach, ((add_le_add hb le_rfl).trans_eq (add_right_comm ..)).trans hi⟩
           | inr pair =>
-              rcases pair with ⟨i₀, v⟩
-              obtain ⟨b, hb⟩ :=
-                exists_update_relRestrComplexity_le_add_one (R₂ i₀) (ρ ∘ fun v => Sum.inr (i₀, v)) v
-              obtain ⟨i, hi⟩ := hStep b
-              rw [Function.update_comp_eq_of_forall_ne ρ _ fun _ => Sum.inl_ne_inr] at hi
-              rcases eq_or_ne i i₀ with rfl | hne
+              obtain ⟨b, hb⟩ := exists_update_relRestrComplexity_le_add_one
+                (R₂ pair.1) (ρ ∘ fun v => Sum.inr (pair.1, v)) pair.2
+              obtain ⟨i, hreach, hi⟩ := hStep b
+              simp only [F, Function.update_comp_eq_of_forall_ne ρ _ fun _ => Sum.inl_ne_inr] at hi
+              rcases eq_or_ne i pair.1 with rfl | hne
               · rw [Function.update_comp_eq_of_injective ρ
                   (fun _ _ h => (Prod.mk.inj (Sum.inr.inj h)).2)] at hi
-                exact ⟨i, ((add_le_add le_rfl hb).trans_eq (add_assoc ..).symm).trans hi⟩
+                exact ⟨pair.1, hreach,
+                  ((add_le_add le_rfl hb).trans_eq (add_assoc ..).symm).trans hi⟩
               · rw [Function.update_comp_eq_of_forall_ne ρ _
                   fun _ h => hne (Prod.mk.inj (Sum.inr.inj h)).1] at hi
-                exact ⟨i, le_self_add.trans hi⟩
+                exact ⟨i, hreach, le_self_add.trans hi⟩
 
-/-- **Exact Additive Adversary Lower Bound for Sequential Search-Problem Composition**:
-every decision tree `T` solving `searchComposeRel R₁ R₂` has depth at least
-`relComplexity R₁ + relComplexity (R₂ i)` for some outer witness `i : O₁`. -/
+/-- **Additive Adversary Lower Bound for Sequential Search-Problem Composition**:
+every decision tree `T` solving `searchComposeRel R₁ R₂` produces some outer output `i : O₁`
+(`∃ z, (T.eval z).1 = i`, hence an `R₁`-valid witness) with
+`relComplexity R₁ + relComplexity (R₂ i) ≤ T.depth`. For heterogeneous `R₂`, this yields
+`D(R₁) + ⨅ i, D(R₂ i)` over outputs produced by `T` and need not match
+`exists_solves_searchComposeRel_depth_le`; exactness holds in the uniform case
+(`relComplexity_searchComposeRel_eq_add`). -/
 theorem exists_relComplexity_add_le_depth_of_solves_searchComposeRel
     {ι₁ ι₂ O₁ O₂ : Type*}
     {R₁ : (ι₁ → Bool) → O₁ → Prop} {R₂ : O₁ → (ι₂ → Bool) → O₂ → Prop}
     {T : DecisionTree (ι₁ ⊕ (O₁ × ι₂)) (O₁ × O₂)}
     (hT : T.Solves (searchComposeRel R₁ R₂)) :
-    ∃ i : O₁, relComplexity R₁ + relComplexity (R₂ i) ≤ (T.depth : ℕ∞) := by
+    ∃ i : O₁, (∃ z, (T.eval z).1 = i) ∧
+      relComplexity R₁ + relComplexity (R₂ i) ≤ (T.depth : ℕ∞) := by
   simpa [relRestrComplexity, relComplexity, Solves, PartialAssignment.Agrees] using
-    exists_relRestrComplexity_add_le_depth_aux (R₁ := R₁) (R₂ := R₂) T
-      PartialAssignment.empty (fun z _ => hT z)
+    exists_relRestrComplexity_add_le_depth_aux T PartialAssignment.empty fun z _ => hT z
 
-/-- Upper bound for sequential search-problem composition via `DecisionTree.bind`. -/
+/-- Upper bound for sequential search-problem composition via `DecisionTree.bind`, matching
+`exists_relComplexity_add_le_depth_of_solves_searchComposeRel` in the uniform case. -/
 theorem exists_solves_searchComposeRel_depth_le
     {ι₁ ι₂ O₁ O₂ : Type*}
     {R₁ : (ι₁ → Bool) → O₁ → Prop} {R₂ : O₁ → (ι₂ → Bool) → O₂ → Prop}
@@ -614,7 +621,7 @@ theorem relComplexity_searchComposeRel_eq_add
     relComplexity (searchComposeRel R (fun _ : O₁ => S)) =
       relComplexity R + relComplexity S := by
   refine le_antisymm ?_ (le_relComplexity fun T hT =>
-    (exists_relComplexity_add_le_depth_of_solves_searchComposeRel hT).choose_spec)
+    (exists_relComplexity_add_le_depth_of_solves_searchComposeRel hT).choose_spec.2)
   by_cases hR : relComplexity R = ⊤
   · simp [hR]
   by_cases hS : relComplexity S = ⊤
