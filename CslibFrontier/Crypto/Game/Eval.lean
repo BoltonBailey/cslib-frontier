@@ -42,8 +42,11 @@ repeated `ENNReal.toNNReal_coe` / `PMF.apply_ne_top` / `PMF.bind_eq_pure_of_fora
   `Cslib.Crypto.Game.succProbability_map_le_iff_toOuterMeasure_le`: `succProbability` of a Boolean
   predicate mapped along `μ` equals the `toOuterMeasure` probability of `{a | f a = true}`.
 * `Cslib.Crypto.Game.failProbability_le_iff_apply_false_le`,
-  `Cslib.Crypto.Game.one_sub_le_succProbability_of_failProbability_le`: `ℝ≥0∞` characterization of
-  `failProbability` upper bounds and complementary `1 - c` lower bounds on `succProbability`.
+  `Cslib.Crypto.Game.one_sub_le_succProbability_of_failProbability_le`,
+  `Cslib.Crypto.Game.succProbability_le_of_toOuterMeasure_true_le`,
+  `Cslib.Crypto.Game.succProbability_eq_one_of_toOuterMeasure_false_zero`: `ℝ≥0∞` characterization
+  of `failProbability` upper bounds, complementary `1 - c` lower bounds on `succProbability`, and
+  `toOuterMeasure` upper-bound / exact-`1` rules for `succProbability`.
 * `Cslib.Crypto.Game.advantage_pure_of_ne`: distinguishing distinct deterministic outcomes
   `PMF.pure b₁` and `PMF.pure b₂` (`b₁ ≠ b₂`) has exact advantage `1`.
 -/
@@ -122,6 +125,20 @@ theorem one_sub_le_succProbability_of_failProbability_le {g : Game} {c : ℝ≥0
     1 - c ≤ g.succProbability :=
   tsub_le_iff_right.mpr ((succProbability_add_failProbability g).symm.le.trans
     (add_le_add le_rfl h))
+
+/-- If `g.toOuterMeasure {true} ≤ c`, then `g.succProbability ≤ c`. -/
+theorem succProbability_le_of_toOuterMeasure_true_le {g : Game} {c : ℝ≥0}
+    (h : g.toOuterMeasure {true} ≤ (c : ℝ≥0∞)) : g.succProbability ≤ c := by
+  rw [← ENNReal.coe_le_coe, coe_succProbability_ennreal, ← PMF.toOuterMeasure_apply_singleton]
+  exact h
+
+/-- If `g.toOuterMeasure {false} ≤ 0`, then `g.succProbability = 1`. -/
+theorem succProbability_eq_one_of_toOuterMeasure_false_zero {g : Game}
+    (h : g.toOuterMeasure {false} ≤ 0) : g.succProbability = 1 := by
+  rw [PMF.toOuterMeasure_apply_singleton] at h
+  have hfail : g.failProbability ≤ 0 := failProbability_le_iff_apply_false_le.mpr h
+  exact le_antisymm (succProbability_le_one g)
+    (by simpa only [tsub_zero] using one_sub_le_succProbability_of_failProbability_le hfail)
 
 /-- Distinguishing distinct deterministic outcomes `PMF.pure b₁` and `PMF.pure b₂` (`b₁ ≠ b₂`)
 has exact advantage `1`. -/

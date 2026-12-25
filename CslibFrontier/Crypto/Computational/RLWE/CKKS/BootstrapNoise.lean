@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrap
 public import CslibFrontier.Init
 public import Mathlib.Probability.Moments.SubGaussian
 
+import CslibFrontier.Crypto.Computational.RLWE.SubGaussian
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
@@ -521,18 +522,6 @@ theorem succProbability_ckksBootstrapErrorGame_eq_one {m b s r ℓ_out q₀ B_v 
   exact le_antisymm (Game.succProbability_le_one g)
     (by simpa only [tsub_zero] using Game.one_sub_le_succProbability_of_failProbability_le hfail)
 
-private theorem toOuterMeasure_polyOfCoeffLaw_le {d B : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω] (val : Ω → ℤ) (μ : Fin d → PMF Ω) (σ : ℝ≥0)
-    (hsub : ∀ i, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ i).toMeasure) :
-    ((Probability.PMF.pi μ).map fun ω => Negacyclic.ofCoeffs fun i => val (ω i)).toOuterMeasure
-      {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)} ≤
-      ((d : ℝ≥0) * Real.toNNReal (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2))) :
-        ℝ≥0) := by
-  refine (Probability.PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B hsub
-    (fun ω => Negacyclic.ofCoeffs fun i => val (ω i)) {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)}
-    fun ω hω hall => hω fun i => by simpa using hall i).trans_eq ?_
-  rw [Fintype.card_fin, Real.toNNReal_mul (Nat.cast_nonneg d), Real.toNNReal_natCast]
-
 /-- Exponential decoding-failure bound for `ckksBootstrapErrorGame` under independent sub-Gaussian
 key-error coefficients: each polynomial error in the four key families has independent coordinates
 `val (ω i)` drawn from sub-Gaussian laws with variance proxies `σ_rlk ^ 2`, `σ_rotC2s ^ 2`,
@@ -596,13 +585,21 @@ theorem succProbability_ckksBootstrapErrorGame_le_of_subgaussian {m b s r ℓ_ou
         ((2 ^ m / 2) * ksS2c.ℓ * 2 ^ m : ℕ) *
           Real.toNNReal (2 * Real.exp
             (-((ksS2c.noiseBound + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ_rotS2c : ℝ) ^ 2))) := by
+  have hpoly {B : ℕ} (μ : Fin (2 ^ m) → PMF Ω) (σ : ℝ≥0)
+      (hsub : ∀ i, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ i).toMeasure) :
+      ((Probability.PMF.pi μ).map fun ω => Negacyclic.ofCoeffs fun i => val (ω i)).toOuterMeasure
+        {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)} ≤
+        (((2 ^ m : ℕ) : ℝ≥0) *
+          Real.toNNReal (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2))) : ℝ≥0) :=
+    (toOuterMeasure_polyOfCoeffLaw_le μ val σ B hsub).trans_eq (by
+      rw [Real.toNNReal_mul (Nat.cast_nonneg _), Real.toNNReal_natCast])
   refine (succProbability_ckksBootstrapErrorGame_le hBv P hq_c2s hq_s2c secretLaw _ _ _ _
     inPhaseLaw diags c hBr hΔ_out hΔ_msg hK hdiags happrox z hnowrap hbudget δ_s δ_in
     _ _ _ _ hs hin
-    (fun k => toOuterMeasure_polyOfCoeffLaw_le val (μ_rlk k) σ_rlk (hsub_rlk k))
-    (fun j => toOuterMeasure_polyOfCoeffLaw_le val (μ_rotC2s j) σ_rotC2s (hsub_rotC2s j))
-    (toOuterMeasure_polyOfCoeffLaw_le val μ_ck σ_ck hsub_ck)
-    (fun j => toOuterMeasure_polyOfCoeffLaw_le val (μ_rotS2c j) σ_rotS2c (hsub_rotS2c j))).trans_eq
+    (fun k => hpoly (μ_rlk k) σ_rlk (hsub_rlk k))
+    (fun j => hpoly (μ_rotC2s j) σ_rotC2s (hsub_rotC2s j))
+    (hpoly μ_ck σ_ck hsub_ck)
+    (fun j => hpoly (μ_rotS2c j) σ_rotS2c (hsub_rotS2c j))).trans_eq
     ?_
   simp only [← mul_assoc, ← Finset.sum_mul, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     nsmul_eq_mul, Nat.cast_mul, Nat.cast_sum]

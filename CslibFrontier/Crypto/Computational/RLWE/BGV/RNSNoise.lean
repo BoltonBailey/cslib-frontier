@@ -13,12 +13,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.Product
 public import Mathlib.Probability.Moments.SubGaussian
 
+import CslibFrontier.Crypto.Computational.RLWE.SubGaussian
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.Product.SubGaussian
-import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -187,47 +187,6 @@ private theorem neZero_of_last_modEq_one {k t : ℕ} (B : RNSBasis (k + 1))
     have hgt : 1 < B.q (Fin.last k) := B.hq (Fin.last k)
     omega⟩
 
-private theorem toOuterMeasure_polyOfCoeffLaw_le {d : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω] (μ : Fin d → PMF Ω) (val : Ω → ℤ)
-    (σ : ℝ≥0) (B : ℕ)
-    (hsub : ∀ r : Fin d, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ r).toMeasure) :
-    ((Probability.PMF.pi μ).map fun ω => Negacyclic.ofCoeffs fun r => val (ω r)).toOuterMeasure
-        {p | ¬ ∀ r : Fin d, |p.coeffs r| ≤ (B : ℤ)} ≤
-      Real.toNNReal ((d : ℝ) * (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
-  simpa only [Fintype.card_fin] using
-    Probability.PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B hsub
-      (fun ω => Negacyclic.ofCoeffs fun r => val (ω r))
-      {p | ¬ ∀ r : Fin d, |p.coeffs r| ≤ (B : ℤ)} (fun ω hω => by simpa using hω)
-
-private theorem toOuterMeasure_rlkErrOfCoeffLaw_le {k d : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω] (μ : Fin k × Fin d → PMF Ω) (val : Ω → ℤ)
-    (σ : ℝ≥0) (B : ℕ)
-    (hsub : ∀ p : Fin k × Fin d,
-      HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ p).toMeasure) :
-    (((Probability.PMF.pi μ).map fun ω i =>
-        Negacyclic.ofCoeffs fun r => val (ω (i, r))).toOuterMeasure
-        {e | ¬ ∀ i r, |(e i).coeffs r| ≤ (B : ℤ)}) ≤
-      Real.toNNReal (((k * d : ℕ) : ℝ) *
-        (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
-  simpa only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul] using
-    Probability.PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B hsub
-      (fun ω i => Negacyclic.ofCoeffs fun r => val (ω (i, r)))
-      {e | ¬ ∀ i r, |(e i).coeffs r| ≤ (B : ℤ)}
-      (fun ω hω hall => hω fun i r => by simpa using hall (i, r))
-
-private theorem succProbability_le_of_toOuterMeasure_true_le (g : Game) (δ : ℝ≥0)
-    (h : g.toOuterMeasure {true} ≤ (δ : ENNReal)) : g.succProbability ≤ δ := by
-  rw [PMF.toOuterMeasure_apply_singleton] at h
-  ennreal_to_nnreal [Game.succProbability] using h
-
-private theorem succProbability_eq_one_of_toOuterMeasure_false_zero (g : Game)
-    (h0 : g.toOuterMeasure {false} ≤ 0) : g.succProbability = 1 := by
-  have hfail : g.failProbability ≤ 0 := by
-    rw [PMF.toOuterMeasure_apply_singleton] at h0
-    ennreal_to_nnreal [Game.failProbability] using h0
-  exact le_antisymm (Game.succProbability_le_one g)
-    (by simpa only [tsub_zero] using Game.one_sub_le_succProbability_of_failProbability_le hfail)
-
 private theorem rnsEncrypt_phase_bound {d t B_e : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d)
     {e : Negacyclic ℤ d} (he : ∀ r : Fin d, |e.coeffs r| ≤ (B_e : ℤ)) (r : Fin d) :
     |(centerLiftPoly m + (t : ℤ) • e).coeffs r| ≤ ((t / 2 + t * B_e : ℕ) : ℤ) := by
@@ -356,7 +315,7 @@ theorem succProbability_rnsBGVEncryptErrorGame_le {k d t B_e : ℕ} [NeZero t] (
     (m : Negacyclic (ZMod t) d) (hQ : 2 * (t / 2 + t * B_e) < B.Q) (δ_e : ℝ≥0)
     (he : errLaw.toOuterMeasure {e | ¬ ∀ r : Fin d, |e.coeffs r| ≤ (B_e : ℤ)} ≤ δ_e) :
     (rnsBGVEncryptErrorGame t B s errLaw m).succProbability ≤ δ_e := by
-  refine succProbability_le_of_toOuterMeasure_true_le _ δ_e ?_
+  refine Game.succProbability_le_of_toOuterMeasure_true_le ?_
   unfold rnsBGVEncryptErrorGame
   refine PMF.toOuterMeasure_bind_le _ _ _ fun a => ?_
   rw [← PMF.bind_pure_comp]
@@ -395,7 +354,7 @@ theorem succProbability_rnsBGVEncryptErrorGame_shift_eq_one {k d t B_e : ℕ} [N
     subst ht
     simp only [Nat.zero_div, zero_mul, zero_add, Nat.mod_zero] at hQ
     omega⟩
-  refine succProbability_eq_one_of_toOuterMeasure_false_zero _ ?_
+  refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
   unfold rnsBGVEncryptErrorGame
   refine PMF.toOuterMeasure_bind_le _ _ _ fun a => ?_
   rw [PMF.map_comp, ← PMF.bind_pure_comp]
@@ -451,7 +410,7 @@ theorem succProbability_rnsBGVMulRelinErrorGame_le {k d t B_e1 B_e2 B_ksk : ℕ}
     (hek : rlkErrLaw.toOuterMeasure {e | ¬ ∀ i r, |(e i).coeffs r| ≤ (B_ksk : ℤ)} ≤ δ_k) :
     (rnsBGVMulRelinErrorGame t B s errLaw₁ errLaw₂ rlkErrLaw m₁ m₂).succProbability ≤
       δ₁ + δ₂ + δ_k := by
-  refine succProbability_le_of_toOuterMeasure_true_le _ (δ₁ + δ₂ + δ_k) ?_
+  refine Game.succProbability_le_of_toOuterMeasure_true_le ?_
   refine toOuterMeasure_rnsMul_bind_le B errLaw₁ errLaw₂ rlkErrLaw B_e1 B_e2 B_ksk {true}
     δ₁ δ₂ δ_k _ he₁ he₂ hek fun a₁ a₂ a_rlk e₁ e₂ e_k h1 h2 hk => ?_
   obtain ⟨v', hph', hm', hbd'⟩ := rnsMulRelin_phase_and_noise_le B s
@@ -497,7 +456,8 @@ theorem succProbability_rnsBGVMulRelinErrorGame_le_of_subgaussian {k d t B_e1 B_
   succProbability_rnsBGVMulRelinErrorGame_le B s _ _ _ m₁ m₂ hQ _ _ _
     (toOuterMeasure_polyOfCoeffLaw_le μ₁ val₁ σ₁ B_e1 hsub₁)
     (toOuterMeasure_polyOfCoeffLaw_le μ₂ val₂ σ₂ B_e2 hsub₂)
-    (toOuterMeasure_rlkErrOfCoeffLaw_le μ_k val_k σ_k B_ksk hsub_k)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ_k val_k σ_k B_ksk hsub_k)
 
 /-- Exact `= 1` modular wrap-around sharpness for `rnsBGVMulRelinErrorGame`: shifting `errLaw₁` by
 `((B.Q / t : ℕ) : ℤ) • 1` when `((B.Q % t : ℕ) : ZMod t) • m₂ ≠ 0` and all three error laws are
@@ -516,7 +476,7 @@ theorem succProbability_rnsBGVMulRelinErrorGame_shift_eq_one {k d t B_e1 B_e2 B_
     (rnsBGVMulRelinErrorGame t B s (errLaw₁.map (· + e_shift)) errLaw₂ rlkErrLaw
       m₁ m₂).succProbability = 1 := by
   intro e_shift
-  refine succProbability_eq_one_of_toOuterMeasure_false_zero _ ?_
+  refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
   have hshift : rnsBGVMulRelinErrorGame t B s (errLaw₁.map (· + e_shift)) errLaw₂ rlkErrLaw m₁ m₂ =
       (letI : ∀ i, NeZero (B.q i) := fun i => ⟨B.q_ne_zero i⟩
        (PMF.uniformOfFintype (∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)).bind fun a₁ =>
@@ -560,7 +520,7 @@ theorem succProbability_rnsBGVMulModSwitchErrorGame_le {k d t B_s B_e1 B_e2 B_ks
     (rnsBGVMulModSwitchErrorGame t B secretLaw errLaw₁ errLaw₂ rlkErrLaw m₁ m₂).succProbability ≤
       δ_s + δ₁ + δ₂ + δ_k := by
   have : NeZero t := neZero_of_last_modEq_one B h1
-  refine succProbability_le_of_toOuterMeasure_true_le _ (δ_s + δ₁ + δ₂ + δ_k) ?_
+  refine Game.succProbability_le_of_toOuterMeasure_true_le ?_
   unfold rnsBGVMulModSwitchErrorGame
   rw [ENNReal.coe_add, ENNReal.coe_add, ENNReal.coe_add, add_assoc, add_assoc]
   refine (PMF.toOuterMeasure_bind_le_add secretLaw _
@@ -626,7 +586,8 @@ theorem succProbability_rnsBGVMulModSwitchErrorGame_le_of_subgaussian
     (toOuterMeasure_polyOfCoeffLaw_le μ_s val_s σ_s B_s hsub_s)
     (toOuterMeasure_polyOfCoeffLaw_le μ₁ val₁ σ₁ B_e1 hsub₁)
     (toOuterMeasure_polyOfCoeffLaw_le μ₂ val₂ σ₂ B_e2 hsub₂)
-    (toOuterMeasure_rlkErrOfCoeffLaw_le μ_k val_k σ_k B_ksk hsub_k)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ_k val_k σ_k B_ksk hsub_k)
 
 /-- Exact `= 1` modular wrap-around sharpness for `rnsBGVMulModSwitchErrorGame`: shifting `errLaw₁`
 by `((B.Q / t : ℕ) : ℤ) • 1` when `B.q (Fin.last k) ≡ 1 [MOD t]` and
@@ -654,7 +615,7 @@ theorem succProbability_rnsBGVMulModSwitchErrorGame_shift_eq_one
     (Nat.coprime_of_mul_modEq_one 1 (by simpa using h1)).symm
   have hq1 : (B.q (Fin.last k) : ZMod t) = 1 := by
     simpa only [Nat.cast_one] using (ZMod.natCast_eq_natCast_iff _ _ t).mpr h1
-  refine succProbability_eq_one_of_toOuterMeasure_false_zero _ ?_
+  refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
   unfold rnsBGVMulModSwitchErrorGame
   refine (PMF.toOuterMeasure_bind_le_add secretLaw _
     {s | ¬ ∀ r : Fin d, |s.coeffs r| ≤ (B_s : ℤ)} {false} 0

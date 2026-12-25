@@ -13,6 +13,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.Product
 public import Mathlib.Probability.Moments.SubGaussian
 
+import CslibFrontier.Crypto.Computational.RLWE.SubGaussian
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Product.SubGaussian
@@ -212,35 +213,6 @@ private theorem succProbability_refresh3_eq_one_of_fail {α β γ U : Type*}
   rw [hpure]
   simp [Game.succProbability]
 
-private theorem poly_tail_subgaussian_le {d B : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
-    (μ : Fin d → PMF Ω) (val : Ω → ℤ) (σ : ℝ≥0)
-    (hsub : ∀ k, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ k).toMeasure) :
-    ((PMF.pi μ).map fun ω => Negacyclic.ofCoeffs fun k => val (ω k)).toOuterMeasure
-        {e | ¬ ∀ k : Fin d, |e.coeffs k| ≤ (B : ℤ)} ≤
-      Real.toNNReal ((d : ℝ) *
-        (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
-  simpa only [Fintype.card_fin] using
-    PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B hsub
-      (fun ω => Negacyclic.ofCoeffs fun k => val (ω k))
-      {e | ¬ ∀ k : Fin d, |e.coeffs k| ≤ (B : ℤ)}
-      (fun ω hω => by simpa only [Set.mem_ofPred_eq, Negacyclic.coeffs_ofCoeffs] using hω)
-
-private theorem polyVec_tail_subgaussian_le {n d B : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
-    (μ : Fin n × Fin d → PMF Ω) (val : Ω → ℤ) (σ : ℝ≥0)
-    (hsub : ∀ idx, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ idx).toMeasure) :
-    ((PMF.pi μ).map fun ω i => Negacyclic.ofCoeffs fun k => val (ω (i, k))).toOuterMeasure
-        {e | ¬ ∀ i : Fin n, ∀ k : Fin d, |(e i).coeffs k| ≤ (B : ℤ)} ≤
-      Real.toNNReal (((n * d : ℕ) : ℝ) *
-        (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
-  simpa only [Fintype.card_prod, Fintype.card_fin] using
-    PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B hsub
-      (fun ω i => Negacyclic.ofCoeffs fun k => val (ω (i, k)))
-      {e | ¬ ∀ i : Fin n, ∀ k : Fin d, |(e i).coeffs k| ≤ (B : ℤ)}
-      (fun ω hω hall => hω fun i k => by
-        simpa only [Negacyclic.coeffs_ofCoeffs] using hall (i, k))
-
 /-! ### Section 1: BFV Collective Refresh Decoding-Error Game -/
 
 /-- Failure-event distribution (`Game`) for 1-round collective BFV refresh decoding error: the
@@ -324,9 +296,11 @@ theorem succProbability_bfvRefreshDecodeErrorGame_le_of_subgaussian {d t q Q n B
       Real.toNNReal (((n * d : ℕ) : ℝ) *
         (2 * Real.exp (-((B₁ + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ₁ : ℝ) ^ 2)))) :=
   succProbability_bfvRefreshDecodeErrorGame_le s s_share hs s' s'_share hs' a a' _ _ _ m hq hQ
-    (poly_tail_subgaussian_le μ_e val_e σ_e hsub_e)
-    (polyVec_tail_subgaussian_le μ₀ val₀ σ₀ hsub₀)
-    (polyVec_tail_subgaussian_le μ₁ val₁ σ₁ hsub₁)
+    (toOuterMeasure_polyOfCoeffLaw_le μ_e val_e σ_e B_e hsub_e)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₀ val₀ σ₀ B₀ hsub₀)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₁ val₁ σ₁ B₁ hsub₁)
 
 /-- Exact `= 1` BFV collective refresh decoding failure under the all-ones plaintext overflow
 `e_shift = (BFV.delta q t : ℤ) • Negacyclic.ofCoeffs fun _ => (1 : ℤ)`: when `1 < t`, `t ∣ q`,
@@ -477,9 +451,11 @@ theorem succProbability_bgvRefreshDecodeErrorGame_le_of_subgaussian
       Real.toNNReal (((n * d : ℕ) : ℝ) *
         (2 * Real.exp (-((B₁ + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ₁ : ℝ) ^ 2)))) :=
   succProbability_bgvRefreshDecodeErrorGame_le s s_share hs s' s'_share hs' a a' _ _ _ m hq hQ
-    (poly_tail_subgaussian_le μ_e val_e σ_e hsub_e)
-    (polyVec_tail_subgaussian_le μ₀ val₀ σ₀ hsub₀)
-    (polyVec_tail_subgaussian_le μ₁ val₁ σ₁ hsub₁)
+    (toOuterMeasure_polyOfCoeffLaw_le μ_e val_e σ_e B_e hsub_e)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₀ val₀ σ₀ B₀ hsub₀)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₁ val₁ σ₁ B₁ hsub₁)
 
 /-- Exact `= 1` BGV collective refresh decoding failure under mod-`q` wrap-around shift
 `e_shift = Negacyclic.ofCoeffs fun _ => ((q / t : ℕ) : ℤ)`: when `¬ t ∣ q`, `0 < d`, and the
@@ -690,9 +666,11 @@ theorem succProbability_ckksRefreshErrorGame_le_of_subgaussian
         (2 * Real.exp (-((B₁ + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ₁ : ℝ) ^ 2)))) :=
   succProbability_ckksRefreshErrorGame_le hd s s_share hs s' s'_share hs' a a' v₀ _ _ _ j w B_err
     ε_target hv₀ herr hq hQ hε
-    (poly_tail_subgaussian_le μ_e val_e σ_e hsub_e)
-    (polyVec_tail_subgaussian_le μ₀ val₀ σ₀ hsub₀)
-    (polyVec_tail_subgaussian_le μ₁ val₁ σ₁ hsub₁)
+    (toOuterMeasure_polyOfCoeffLaw_le μ_e val_e σ_e B_e hsub_e)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₀ val₀ σ₀ B₀ hsub₀)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₁ val₁ σ₁ B₁ hsub₁)
 
 /-- Exact `= 1` CKKS collective refresh slot-error exceedance under the constant shift
 `e_shift = (K : ℤ) • (1 : Negacyclic ℤ d)`: when `ε_target + B_err + d * (n * (B₁ + B₀)) < K`
