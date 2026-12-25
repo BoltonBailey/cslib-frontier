@@ -538,15 +538,9 @@ theorem wopPBS_decode_correct {n d q ℓ_br ℓ_pf ℓ_ks p_out : ℕ} [NeZero d
     B_ks B_in hq_odd hq_br hq_pf hq_out hq_ks s_in S hS cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk
     he_br0 he_br1 hem0 heb0 hem1 heb1 ksk e_ksk hksk heksk hmargin_ex hmargin_cb table m ct e₀_in
     hph he₀_in
-  rw [hout_ph, htable]
-  have hcast : ((outMsg.val * (q / p_out) : ℕ) : ZMod q) + (e_out : ZMod q) =
-      ((((q / p_out : ℕ) : ℤ) * (outMsg.val : ℤ) + e_out : ℤ) : ZMod q) := by
-    simp only [Nat.cast_mul, Int.cast_add, Int.cast_mul, Int.cast_natCast]
-    ring
-  rw [hcast, ZMod.modulusSwitch_scale_add_eq (B_M := p_out - 1) (M := (outMsg.val : ℤ))
-    (by rw [abs_of_nonneg (Int.natCast_nonneg _)]; have := ZMod.val_lt outMsg; omega)
-    hout_bd (by linarith)]
-  simp only [Int.cast_natCast, ZMod.natCast_zmod_val]
+  rw [hout_ph, htable, Nat.cast_mul, ← Int.cast_natCast outMsg.val, ← Int.cast_natCast (q / p_out),
+    ← Int.cast_mul, ← Int.cast_add, mul_comm (outMsg.val : ℤ)]
+  exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq hout_bd hdec
 
 /-! ### 4. Joint-Satisfiability and Boundary Witnesses -/
 

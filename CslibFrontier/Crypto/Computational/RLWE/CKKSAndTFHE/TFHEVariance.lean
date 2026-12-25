@@ -1088,12 +1088,8 @@ theorem pbs_decode_correct_of_blindRotateNoise {d q ℓ ℓ_ks n p : ℕ}
   have hout_bd : |e_br0 - e_ks| ≤ ((B_br + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks : ℕ) : ℤ) := by
     have hsum := (abs_sub e_br0 e_ks).trans (add_le_add hbr hks_bd)
     exact_mod_cast hsum
-  have hM : |((outMsg.val : ℕ) : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) := by
-    rw [abs_of_nonneg (Int.natCast_nonneg _)]
-    exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt outMsg)
-  rw [hout_ph, hfout, ← Int.cast_add, mul_comm ((outMsg.val : ℕ) : ℤ),
-    ZMod.modulusSwitch_scale_add_eq hM hout_bd (by linarith), Int.cast_natCast,
-    ZMod.natCast_zmod_val]
+  rw [hout_ph, hfout, ← Int.cast_add, mul_comm (outMsg.val : ℤ)]
+  exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq hout_bd hmargin
 
 private theorem bkCoeffProductLaw_badBr_le {d q ℓ n : ℕ} [NeZero d] {Ω : Type*} [Fintype Ω]
     (b_g B_br : ℕ) (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)

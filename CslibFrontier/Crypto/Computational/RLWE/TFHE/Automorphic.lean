@@ -1335,12 +1335,8 @@ theorem autPBS_decode_correct {m q ℓ_g ℓ_ak ℓ_ks n p : ℕ} [NeZero p] (hm
   obtain ⟨e_out, hpbs_ph, hpbs_bd⟩ :=
     autPBS_correct hm b_g b_ak b_ks B_rgsw B_ak B_lweks hq_g hq_ak hq_ks S s_in abk e₀ e₁ e₅ e_neg
       habk he₀ he₁ he₅ he_neg ksk e_ksk hksk he_ksk f hf ct_in mSlot μ_q tol hct htol hflat
-  have hM : |((outMsg.val : ℕ) : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) :=
-    (abs_of_nonneg (Int.natCast_nonneg _)).symm ▸
-      Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (ZMod.val_lt outMsg))
-  rw [hpbs_ph, hfm, ← Int.cast_add, mul_comm ((outMsg.val : ℕ) : ℤ),
-    ZMod.modulusSwitch_scale_add_eq hM hpbs_bd (by linarith [mul_comm (q % p) (p - 1)]),
-    Int.cast_natCast, ZMod.natCast_zmod_val]
+  rw [hpbs_ph, hfm, ← Int.cast_add, mul_comm (outMsg.val : ℤ)]
+  exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq hpbs_bd hbudget
 
 /-! ### 6. Inline Non-Vacuity and Boundary Witnesses -/
 

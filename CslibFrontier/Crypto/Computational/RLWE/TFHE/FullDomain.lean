@@ -354,13 +354,9 @@ theorem fullDomainPBS_decode_correct {n d q ℓ_br ℓ_ks ℓ_pf p : ℕ} [NeZer
   obtain ⟨e_out, hph, hbd⟩ := fullDomainPBS_correct b_br b_ks b_pf b_out ℓ_out B_br B_S B_ks B_pf
     hq_odd hq_br hq_ks hq_pf hq_out s_in S hS cbk e_br0 e_br1 em0 em1 eb0 eb1 hcbk he_br0 he_br1
     hem0 heb0 hem1 heb1 ksk e_ksk hksk he_ksk f ct m μ_q tol hct htol hflat hmargin
-  have hM : |((outMsg.val : ℕ) : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) :=
-    (abs_of_nonneg (Int.natCast_nonneg _)).symm ▸
-      Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (ZMod.val_lt outMsg))
   rw [hph, hfm, Nat.cast_mul, ← Int.cast_natCast outMsg.val, ← Int.cast_natCast (q / p),
-    ← Int.cast_mul, ← Int.cast_add, mul_comm (outMsg.val : ℤ),
-    ZMod.modulusSwitch_scale_add_eq hM hbd (by linarith [mul_comm (q % p) (p - 1)]),
-    Int.cast_natCast, ZMod.natCast_zmod_val]
+    ← Int.cast_mul, ← Int.cast_add, mul_comm (outMsg.val : ℤ)]
+  exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq hbd hbudget
 
 /-! ### 3. Inline Witnesses -/
 

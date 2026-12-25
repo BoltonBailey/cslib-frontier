@@ -31,6 +31,9 @@ toward positive infinity, as in Mathlib's `round`.
 * `ZMod.modulusSwitch_scale_add_eq`: switching `⌊Q / q⌋ * M + e` from modulus `Q` to `q`
   recovers `M` modulo `q` whenever `2 * (q * B_e + (Q % q) * B_M) < Q`, for `|M| ≤ B_M` and
   `|e| ≤ B_e`.
+* `Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq`: specialization of
+  `ZMod.modulusSwitch_scale_add_eq` to a canonical residue `m : ZMod q` (`M = m.val`,
+  `B_M = q - 1`) under `2 * q * B_e + 2 * (q - 1) * (Q % q) < Q`.
 * `ZMod.modulusSwitch_halfStep_eq_one`, `ZMod.modulusSwitch_halfStep_ne_zero`: exact half-step
   `B ↦ 1 ≠ 0` rounding at the `Q = 2 * p * B` threshold (`1 < p`, `0 < B`).
 
@@ -142,3 +145,20 @@ theorem modulusSwitch_halfStep_ne_zero {p B : ℕ} (hp : 1 < p) (hB : 0 < B) :
   exact hp.ne'
 
 end ZMod
+
+namespace Cslib.ForMathlib.ZMod
+
+/-- Switching `⌊Q / q⌋ * m.val + e` from modulus `Q` to modulus `q` recovers `m : ZMod q`
+whenever `|e| ≤ B_e` and `2 * q * B_e + 2 * (q - 1) * (Q % q) < Q`. -/
+theorem modulusSwitch_scale_add_val_eq {Q q B_e : ℕ} [NeZero q] {m : ZMod q} {e : ℤ}
+    (he : |e| ≤ B_e) (hnoise : 2 * q * B_e + 2 * (q - 1) * (Q % q) < Q) :
+    _root_.ZMod.modulusSwitch q ((((Q / q : ℕ) : ℤ) * (m.val : ℤ) + e : ℤ) : ZMod Q) = m := by
+  have hM : |(m.val : ℤ)| ≤ (q - 1 : ℕ) :=
+    (abs_of_nonneg (Int.natCast_nonneg _)).symm ▸
+      Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (_root_.ZMod.val_lt m))
+  have hnoise' : 2 * (q * B_e + (Q % q) * (q - 1)) < Q := by
+    rwa [Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm (Q % q), ← Nat.mul_assoc]
+  rw [_root_.ZMod.modulusSwitch_scale_add_eq hM he hnoise', Int.cast_natCast,
+    _root_.ZMod.natCast_zmod_val]
+
+end Cslib.ForMathlib.ZMod

@@ -523,9 +523,6 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
       ((((Q / p : ℕ) : ℤ) * ((colStar.coeffs lStar).val : ℤ) : ℤ) : ZMod Q) := by
     simp only [μ, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, coeffs_mapPoly,
       Int.coe_castRingHom, BFV.coeffs_plainLift, BFV.delta, Int.cast_mul, Int.cast_natCast]
-  have hM : |((colStar.coeffs lStar).val : ℤ)| ≤ (p - 1 : ℕ) := by
-    rw [abs_of_nonneg (Int.natCast_nonneg _)]
-    exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt _)
   have he : |(negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in + e_cmux) +
         rgswExtNoise bDec ℓ (cmuxTree bDec ℓ v sel C) e0_m e1_m).coeffs zeroD +
       (asymModSwitchPhaseError qA qB z_int ct_fold).coeffs zeroD| ≤
@@ -542,9 +539,8 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
   change ZMod.modulusSwitch p (((asymModRescale Q (asymModSwitch qA qB ct_fold)).phase z).coeffs
     zeroD) = _
   rw [hms_0, hfold_ph zero1, hidx_eq, coeffs_mapPoly, Int.coe_castRingHom, hmu_lstar, add_assoc,
-    ← Int.cast_add, ← Int.cast_add,
-    ZMod.modulusSwitch_scale_add_eq hM he (lt_of_eq_of_lt (by ring) hnoise), Int.cast_natCast,
-    ZMod.natCast_zmod_val]
+    ← Int.cast_add, ← Int.cast_add]
+  exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq he hnoise
 
 /-- Concrete `RowSelector` instantiation (`cmuxRowSelector`) using `cmuxTree` (`B = 2^v`),
 `rgswExternalProduct` monomial folding, and `asymModSwitch` (`qA, qB`). -/
