@@ -655,8 +655,9 @@ theorem compChild?_of_isPrefix (h : D₀.nodes <+: D.nodes) {pick : ℕ × ℕ �
     simp [compChild?, List.getElem?_eq_none (not_lt.1 hge)] at hj
   rwa [compChild?_eq_of_isPrefix h hi]
 
--- In a `Dag` whose children precede their parents, the earlier part of a composition is earlier.
-private theorem compChild?_snd_lt (hD : D₀.ChildrenEarlier) {i j : ℕ}
+/-- In a `Dag` whose children precede their parents, the earlier part of a composition comes
+before the composition. -/
+theorem compChild?_snd_lt (hD : D₀.ChildrenEarlier) {i j : ℕ}
     (hj : compChild? D₀ Prod.snd i = some j) : j < i := by
   unfold compChild? at hj
   split at hj

@@ -84,6 +84,8 @@ through them to the sorter (`Dag.PredSearchComplete.comp_allGates`,
   `Dag.PredSearchUnrestricted`.
 * `Dag.buildTraceCheck_sortLeafSpec`: from depth one on, the sorter three compositions below the
   root of `buildTraceCheck` satisfies `Dag.SortLeafSpec`.
+* `Dag.buildTraceCheck_sortGates`: the gates of the root of `buildTraceCheck` start with the gates
+  of that sorter, and from depth one on the other gates and the outputs read only gate wires.
 * `PureBuilder.buildTraceCheck`, `PureBuilder.buildAdviceTraceCheck`,
   `PureBuilder.buildAugmentedWriterCheck`, `PureBuilder.buildAdviceTraceCheckSlice`,
   `PureBuilder.buildCheckMemorySlice`, `PureBuilder.buildBroadcast`,
@@ -571,5 +573,38 @@ theorem buildTraceCheck_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutput
   peel_pushes hIn => [_h1x, h2x, _h3x, h4x, _h5x, _h6x, _h7x, h8x]
   simp only [compChild?, h8x, h4x, h2x, Option.some.injEq, exists_and_left, exists_eq_left']
   exact buildSortTrace_sortLeafSpec hD hA hK hd hIn
+
+/-- **Gates of the memory checker.** Let `D` have its children before their parents and bounded
+wires. If the state after `DagState.buildTraceCheck` of depth `d` sits in `D`, then following the
+earlier parts of three compositions from its root reaches the root of its sorter, and the gates of
+the root are the gates of the sorter followed by further gates `rest`. From depth one on, the gates
+of `rest` and the outputs of the root read only gate wires, at or above the
+`arity d * ((a + d) + ((a + (w + w)) + 1))` inputs of the root. -/
+theorem buildTraceCheck_sortGates (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {d a w : ℕ}
+    {st : DagState WireExpr SubstExpr Compiler.AugFamily}
+    (hIn : (st.buildTraceCheck d a w).1.InDag D) :
+    let i := (st.buildTraceCheck d a w).2
+    ∃ mid srt sort rest, compChild? D Prod.snd i = some mid ∧ compChild? D Prod.snd mid = some srt ∧
+      compChild? D Prod.snd srt = some sort ∧ (D.code i).1 = (D.code sort).1 ++ rest ∧
+      (1 ≤ d → (∀ g ∈ rest, ∀ u ∈ g.2, arity d * ((a + d) + ((a + (w + w)) + 1)) ≤ u) ∧
+        ∀ u ∈ (D.code i).2, arity d * ((a + d) + ((a + (w + w)) + 1)) ≤ u) := by
+  dsimp only [DagState.buildTraceCheck, DagState.buildBitonicSort] at hIn ⊢
+  peel_pushes hIn => [h1x, h2x, h3x, h4x, _h5x, _h6x, _h7x, h8x]
+  refine ⟨_, _, _, ?rest, by rw [compChild?, h8x], by rw [compChild?, h4x],
+    by rw [compChild?, h2x], ?code, fun hd => ?bound⟩
+  case code =>
+    rw [hD.code_eq h8x, DagNode.eval, Boolean.compCode, Circuit.compCode,
+      code_comp_wire_fst hD h4x h3x, code_comp_wire_fst hD h2x h1x]
+  case bound =>
+    have hAG := (buildSortTrace_sortRootBudget hD hB D.cache_valid (budget := 0) hIn).allGates hd
+    have hAGmid := allGates_comp_right hD h4x (allGates_comp_right hD h2x hAG)
+    have hge := le_compCodeWire_of_allGates hD hB.toGateOutputArities hAGmid
+    have hout := allGates_spec hD hB.toGateOutputArities _ (allGates_comp_right hD h8x hAGmid)
+    rw [D.inputs_of_getElem? h4x, DagNode.inputs] at hge
+    rw [D.inputs_of_getElem? h8x, DagNode.inputs] at hout
+    refine ⟨fun g hg u hu => ?_, hout⟩
+    obtain ⟨g, -, rfl⟩ := List.mem_map.mp hg
+    obtain ⟨v, -, rfl⟩ := List.mem_map.mp hu
+    exact hge v
 
 end Cslib.Circuits.Boolean.Dag
