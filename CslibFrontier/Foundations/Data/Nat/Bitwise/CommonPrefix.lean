@@ -27,6 +27,8 @@ proof of [Bogdanov and Trevisan, Claim 20][BogdanovTrevisan2006].
   their exclusive or is below `2 ^ k`.
 * `Nat.lt_commonPrefix_mid_le`: the split of `A < B` at their highest differing bit.
 * `Nat.mod_two_pow_succ_testBit`: one LSB-first binary suffix step `v % 2 ^ (k + 1)`.
+* `Cslib.ForMathlib.Nat.two_mul_add_testBit_ne`: bit-index/bit properness when two naturals
+  differ at bit `i`.
 
 ## References
 
@@ -84,3 +86,18 @@ theorem mod_two_pow_succ_testBit (v k : ℕ) :
   rw [Nat.mod_pow_succ, Nat.toNat_testBit, Nat.mul_comm (2 ^ k), Nat.add_comm]
 
 end Nat
+
+namespace Cslib.ForMathlib.Nat
+
+/-- **Bit-index/bit properness**: if `a` and `b` differ at bit `i`, then
+`2 * i + (a.testBit i).toNat ≠ 2 * j + (b.testBit j).toNat` for every `j`. -/
+theorem two_mul_add_testBit_ne {a b i j : ℕ} (hbit : a.testBit i ≠ b.testBit i) :
+    2 * i + (a.testBit i).toNat ≠ 2 * j + (b.testBit j).toNat := by
+  intro h
+  have := Bool.toNat_le (a.testBit i)
+  have := Bool.toNat_le (b.testBit j)
+  have hi : i = j := by omega
+  subst hi
+  cases ha : a.testBit i <;> cases hb : b.testBit i <;> simp_all
+
+end Cslib.ForMathlib.Nat

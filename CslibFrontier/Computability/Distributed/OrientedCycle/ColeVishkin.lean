@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Basic
 public import CslibFrontier.Foundations.Data.Nat.LogStar
+import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 
 /-!
 # Cole–Vishkin colour reduction on oriented cycles
@@ -116,16 +117,8 @@ least differing bit position, plus the bit of `a` there [Cole and Vishkin][ColeV
 /-- **Cole–Vishkin properness.** If `a ≠ b`, then nodes coloured `a, b, c` in a row get different
 new colours: equal new colours would force the same bit position `i` and `a`, `b` to agree at
 `i`. -/
-theorem cvColor_ne {a b c : ℕ} (hab : a ≠ b) : cvColor a b ≠ cvColor b c := by
-  intro h
-  unfold cvColor at h
-  have := Bool.toNat_le (a.testBit (lowestDiffBit a b))
-  have := Bool.toNat_le (b.testBit (lowestDiffBit b c))
-  have hi : lowestDiffBit a b = lowestDiffBit b c := by omega
-  refine testBit_lowestDiffBit_ne hab ?_
-  rw [← hi] at h
-  cases ha : a.testBit (lowestDiffBit a b) <;> cases hb' : b.testBit (lowestDiffBit a b) <;>
-    simp_all
+theorem cvColor_ne {a b c : ℕ} (hab : a ≠ b) : cvColor a b ≠ cvColor b c :=
+  Cslib.ForMathlib.Nat.two_mul_add_testBit_ne (testBit_lowestDiffBit_ne hab)
 
 /-- Colours below `2 ^ L` give Cole–Vishkin colours below `2 L`. -/
 theorem cvColor_lt_of_lt_two_pow {a b L : ℕ} (hab : a ≠ b) (ha : a < 2 ^ L) (hb : b < 2 ^ L) :
