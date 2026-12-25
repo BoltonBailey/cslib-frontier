@@ -911,8 +911,11 @@ end ThresholdVSSBeacon
 
 Non-vacuity witnesses for `Cslib.Crypto.Protocols.ThresholdPRF`:
 
-1. **Chaum–Pedersen verified combination:** robust reconstruction against an arbitrary deviating
-   share via `combine_eq_eval_of_verified_forks` over `(2, 3)` `ZMod 7` Shamir parameters.
+1. **Chaum–Pedersen verified combination and hoisted completing-set simulation:** robust
+   reconstruction against an arbitrary deviating share via `combine_eq_eval_of_verified_forks` over
+   `(2, 3)` `ZMod 7` Shamir parameters, and a single completing subset `L` applied uniformly across
+   `PMF.bind` over uniform `k` and distinct keys `k₁ ≠ k₂` via
+   `eval_map_thresholdView_eq_sim_of_le`.
 2. **Asymptotic word-level threshold DDH-PRF external `module` usability & non-vacuity:**
    concrete Schnorr-group `(23, 11, 2)` combination correctness `thresholdPRF_combine_honest`,
    `decodePartialQuery` boundary checks (canonical, out-of-party, empty, and malformed inputs),
@@ -970,6 +973,53 @@ theorem zmod7_verified_forks :
       Function.Embedding.refl_apply, one_smul, zero_add, Function.update_of_ne hne, true_and]
   · simp only [SigmaProtocol.chaumPedersen_accepts_iff, Equiv.refl_toEmbedding,
       Function.Embedding.refl_apply, zero_add, Function.update_of_ne hne, mul_smul, true_and]
+
+/-- Positive witness for `eval_map_thresholdView_eq_sim_of_le`: for `(3, 4)` `ZMod 7` Shamir
+parameters and strict unauthorized coalition `U = {0}` (`1 < 2`), a single completing `2`-subset
+`L ⊇ {0}` works simultaneously across `PMF.bind` over uniform `k : ZMod 7` and across two distinct
+keys `1 ≠ 2`. -/
+example :
+    haveI : Fact (Nat.Prime 7) := ⟨by decide⟩
+    let params : Shamir.Params (ZMod 7) (Fin 4) :=
+      { threshold := 2
+        threshold_lt_card := by decide
+        point := fun i : Fin 4 => (i.val : ZMod 7) + 1
+        point_injective := by
+          intro a b hab
+          have hinj : ∀ x y : Fin 4,
+              ((x.val : ZMod 7) + 1) = ((y.val : ZMod 7) + 1) → x.val = y.val := by
+            decide +revert
+          exact Fin.ext (hinj a b hab)
+        point_nonzero := by decide +revert }
+    let U : Finset (Fin 4) := {0}
+    let g : ZMod 7 := 1
+    let hs : Fin 1 → ZMod 7 := fun _ => 3
+    ∃ (L : Finset (Fin 4)) (hUL : U ⊆ L) (_ : L.card = params.threshold),
+      (1 : ZMod 7) ≠ 2 ∧
+      (PMF.uniformOfFintype (ZMod 7)).bind (fun k =>
+          (PMF.uniformOfFintype (Shamir.Randomness params)).map
+            (fun r => thresholdView params U g hs k r)) =
+        (PMF.uniformOfFintype (ZMod 7)).bind (fun k =>
+          (PMF.uniformOfFintype (L → ZMod 7)).map (fun σ =>
+            let v := thresholdSim params L g hs σ (k • g) (fun x => k • hs x)
+            ⟨fun u => v.corruptShares ⟨u.val, hUL u.property⟩, v.vk, v.partials⟩)) ∧
+      (PMF.uniformOfFintype (Shamir.Randomness params)).map
+          (fun r => thresholdView params U g hs 1 r) =
+        (PMF.uniformOfFintype (L → ZMod 7)).map (fun σ =>
+          let v := thresholdSim params L g hs σ ((1 : ZMod 7) • g) (fun x => (1 : ZMod 7) • hs x)
+          ⟨fun u => v.corruptShares ⟨u.val, hUL u.property⟩, v.vk, v.partials⟩) ∧
+      (PMF.uniformOfFintype (Shamir.Randomness params)).map
+          (fun r => thresholdView params U g hs 2 r) =
+        (PMF.uniformOfFintype (L → ZMod 7)).map (fun σ =>
+          let v := thresholdSim params L g hs σ ((2 : ZMod 7) • g) (fun x => (2 : ZMod 7) • hs x)
+          ⟨fun u => v.corruptShares ⟨u.val, hUL u.property⟩, v.vk, v.partials⟩) := by
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  intro params U g hs
+  obtain ⟨L, hUL, hL, hsim⟩ :=
+    eval_map_thresholdView_eq_sim_of_le (M := ZMod 7) (Q := Fin 1) params U (by decide)
+  exact ⟨L, hUL, hL, by decide,
+    congrArg (PMF.bind (PMF.uniformOfFintype (ZMod 7))) (funext fun k => hsim g hs k),
+    hsim g hs 1, hsim g hs 2⟩
 
 /-- Module-client usability and non-vacuity check for `DDH.indistinguishable_thresholdPRFWord`
 with a `(2, 3)` static-corruption schedule (`parties = [1, 2, 3]`, `threshold = 1`,

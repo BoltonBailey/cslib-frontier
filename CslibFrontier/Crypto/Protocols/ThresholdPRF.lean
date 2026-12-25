@@ -29,7 +29,8 @@ Working additively in a module `M` over a field `F` with `Shamir.Params F Party`
   and Corollary 22.2, pp. 928-929) and Section 22.5.2 (pp. 977-978)), supporting subset
   consistency (`simShareInExp_apply_mem`), authorized-subset reconstruction
   (`combine_simShareInExp`), and exact `PMF` simulation of `ThresholdView`
-  (`eval_map_thresholdView_eq_sim`, `eval_map_thresholdView_eq_sim_of_le`).
+  (`eval_map_thresholdView_eq_sim`, `eval_map_thresholdView_eq_sim_restrict`,
+  `eval_map_thresholdView_eq_sim_of_le`).
 
 ## Main definitions
 
@@ -52,8 +53,11 @@ Working additively in a module `M` over a field `F` with `Shamir.Params F Party`
   `Shamir.share • h`, preserves coordinates in `L` for any `L`, and reconstructs `target` whenever
   `L.card < S.card`.
 * `Cslib.Crypto.Protocols.ThresholdPRF.eval_map_thresholdView_eq_sim`,
-  `Cslib.Crypto.Protocols.ThresholdPRF.eval_map_thresholdView_eq_sim_of_le`: pointwise-in-`k`
-  exact `PMF` simulation of `ThresholdView` from `(σ, k • g, fun x => k • hs x)`.
+  `Cslib.Crypto.Protocols.ThresholdPRF.eval_map_thresholdView_eq_sim_restrict`,
+  `Cslib.Crypto.Protocols.ThresholdPRF.eval_map_thresholdView_eq_sim_of_le`: exact `PMF`
+  simulation of `ThresholdView` from `(σ, k • g, fun x => k • hs x)`, universal-in-`L` restriction
+  for any completing `t`-subset `L ⊇ U`, and the pre-quantified `∃ L` corollary independent of `g`,
+  `hs`, and `k`.
 
 ## Scope
 
@@ -256,27 +260,42 @@ theorem eval_map_thresholdView_eq_sim {Q : Type*} [Fintype F]
         (fun r l => Shamir.share params r k l.val) from rfl,
     ← PMF.map_comp, Shamir.uniformOfFintype_map_restrict_share params L hL.le k]
 
-/-- Corollary for any unauthorized coalition `U` (`U.card ≤ params.threshold`) and fixed `k : F`:
-embedding `U` into some `t`-subset `L`, `thresholdView params U` matches restricting `thresholdSim`
-over `L` to `U`. -/
-theorem eval_map_thresholdView_eq_sim_of_le {Q : Type*} [Fintype F]
-    (params : Shamir.Params F Party) (U : Finset Party) (hU : U.card ≤ params.threshold)
-    (g : M) (hs : Q → M) (k : F) :
-    ∃ (L : Finset Party) (hUL : U ⊆ L) (_ : L.card = params.threshold),
-      (PMF.uniformOfFintype (Shamir.Randomness params)).map
-          (fun r => thresholdView params U g hs k r) =
-        (PMF.uniformOfFintype (L → F)).map
-          (fun σ =>
-            let v := thresholdSim params L g hs σ (k • g) (fun x => k • hs x)
-            ⟨fun u => v.corruptShares ⟨u.val, hUL u.property⟩, v.vk, v.partials⟩) := by
-  obtain ⟨L, hUL, hL⟩ := Finset.exists_superset_card_eq hU params.threshold_lt_card.le
-  refine ⟨L, hUL, hL, ?_⟩
+/-- Restriction theorem for any completing `t`-subset `L ⊇ U` (`L.card = params.threshold`):
+for every generator `g`, query hashes `hs`, and secret `k`, sampling Shamir randomness `r`
+produces the identical `PMF` on `ThresholdView F U Q M` as sampling uniform corrupt shares
+`σ : L → F` and restricting `thresholdSim params L` from `L` to `U`. -/
+theorem eval_map_thresholdView_eq_sim_restrict {Q : Type*} [Fintype F]
+    (params : Shamir.Params F Party) {U L : Finset Party} (hUL : U ⊆ L)
+    (hL : L.card = params.threshold) (g : M) (hs : Q → M) (k : F) :
+    (PMF.uniformOfFintype (Shamir.Randomness params)).map
+        (fun r => thresholdView params U g hs k r) =
+      (PMF.uniformOfFintype (L → F)).map
+        (fun σ =>
+          let v := thresholdSim params L g hs σ (k • g) (fun x => k • hs x)
+          ⟨fun u => v.corruptShares ⟨u.val, hUL u.property⟩, v.vk, v.partials⟩) := by
   have hmap := congrArg (PMF.map fun v : ThresholdView F L Q M =>
       ({ corruptShares := fun u : U => v.corruptShares ⟨u.val, hUL u.property⟩
          vk := v.vk
          partials := v.partials } : ThresholdView F U Q M))
     (eval_map_thresholdView_eq_sim params hL g hs k)
   simpa only [PMF.map_comp, Function.comp_def, thresholdView] using hmap
+
+/-- Corollary for any unauthorized coalition `U` (`U.card ≤ params.threshold`): there exists a
+completing `t`-subset `L ⊇ U` (depending only on `params` and `U`, independent of `g`, `hs`, and
+`k`) such that for every `g`, `hs`, and `k`, `thresholdView params U` matches restricting
+`thresholdSim params L` to `U`. -/
+theorem eval_map_thresholdView_eq_sim_of_le {Q : Type*} [Fintype F]
+    (params : Shamir.Params F Party) (U : Finset Party) (hU : U.card ≤ params.threshold) :
+    ∃ (L : Finset Party) (hUL : U ⊆ L) (_ : L.card = params.threshold),
+      ∀ (g : M) (hs : Q → M) (k : F),
+        (PMF.uniformOfFintype (Shamir.Randomness params)).map
+            (fun r => thresholdView params U g hs k r) =
+          (PMF.uniformOfFintype (L → F)).map
+            (fun σ =>
+              let v := thresholdSim params L g hs σ (k • g) (fun x => k • hs x)
+              ⟨fun u => v.corruptShares ⟨u.val, hUL u.property⟩, v.vk, v.partials⟩) :=
+  let ⟨L, hUL, hL⟩ := Finset.exists_superset_card_eq hU params.threshold_lt_card.le
+  ⟨L, hUL, hL, eval_map_thresholdView_eq_sim_restrict params hUL hL⟩
 
 end Simulation
 
