@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
@@ -49,6 +50,8 @@ private def d23 : SchnorrGroup.Desc :=
 private local instance : AddCommGroup (schnorrGroups.Carrier d23) := schnorrGroups.addCommGroup d23
 private local instance : Module (ZMod (schnorrGroups.order d23)) (schnorrGroups.Carrier d23) :=
   schnorrGroups.module d23
+private local instance : NeZero (schnorrGroups.order d23) :=
+  ⟨(schnorrGroups.prime_order d23).ne_zero⟩
 
 private noncomputable def u23 : schnorrGroups.Carrier d23 :=
   (7 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
@@ -67,9 +70,6 @@ private theorem schnorr_concrete_attacks :
     ¬ Game.SuccWithin (schnorrGroups.schnorrAcceptGame d23 u23)
         (fun _ (_ : Unit) A => A = schnorrGroups.schnorrZeroGuessProver)
         (fun _ _ => (22 : ℝ≥0)⁻¹) ∧
-    ¬ Game.SuccWithin (schnorrGroups.schnorrPoKGame (fun _ => PMF.pure d23))
-        (fun _ (_ : Unit) A => A = schnorrGroups.schnorrZeroGuessProver)
-        (fun _ _ => (22 : ℝ≥0)⁻¹) ∧
     ¬ Game.SuccWithin (schnorrGroups.discreteLogGame (fun _ => PMF.pure d23))
         (fun _ (_ : Unit) A => A = schnorrGroups.dlogZeroGuesser)
         (fun _ _ => (22 : ℝ≥0)⁻¹) ∧
@@ -77,17 +77,11 @@ private theorem schnorr_concrete_attacks :
         (fun _ (_ : Unit) A => A = schnorrGroups.schnorrWitnessProver (fun _ => 7))
         (fun _ _ => (2 : ℝ≥0)⁻¹) := by
   refine ⟨schnorrGroups.isPPT_schnorrZeroGuessProver,
-    schnorrGroups.isPPTOn_dlogZeroGuesser, ?_, ?_, ?_, ?_⟩
+    schnorrGroups.isPPTOn_dlogZeroGuesser, ?_, ?_, ?_⟩
   · intro hsucc
     have hle := hsucc 0 () schnorrGroups.schnorrZeroGuessProver rfl
     rw [schnorrGroups.succProbability_schnorrAcceptGame_zeroGuess d23 u23_ne_zero 0,
       show schnorrGroups.order d23 = 11 from rfl] at hle
-    exact (not_lt_of_ge hle (by norm_num)).elim
-  · intro hsucc
-    have hle := (schnorrGroups.inv_le_succProbability_schnorrPoKGame_zeroGuess
-      (fun _ => PMF.pure d23) (n := 0) (M := 11) fun d hd => by
-        rw [(PMF.mem_support_pure_iff _ _).mp hd]; exact le_rfl).trans
-      (hsucc 0 () schnorrGroups.schnorrZeroGuessProver rfl)
     exact (not_lt_of_ge hle (by norm_num)).elim
   · intro hsucc
     have hle := (schnorrGroups.inv_le_succProbability_discreteLogGame_zeroGuesser
@@ -99,6 +93,141 @@ private theorem schnorr_concrete_attacks :
     have hle := hsucc 0 () (schnorrGroups.schnorrWitnessProver (fun _ => 7)) rfl
     rw [u23, schnorrGroups.succProbability_schnorrAcceptGame_witness (fun _ => 7) d23 0] at hle
     exact (not_lt_of_ge hle (by norm_num)).elim
+
+/-- Witness-knowing prover emitting the non-canonical response `(z₀.val + q).bits` on `d23`. -/
+private def schnorrNonCanonicalWitnessProver : MaliciousProver (ℕ × schnorrGroups.Desc) where
+  commit i _ := pure (schnorrGroups.encode i.2 (0 : schnorrGroups.Carrier i.2), [])
+  respond i _ cWord :=
+    let z₀ : ZMod (schnorrGroups.order i.2) := (ofBits cWord : ZMod (schnorrGroups.order i.2)) * 7
+    pure (z₀.val + schnorrGroups.order i.2).bits
+
+/-- Concrete PPT certificates and non-vacuity / cheating bounds for `schnorrProbAcceptExperiment`,
+`schnorrProbImpersonationExperiment`, and `schnorrProbImpersonationGame` on `d23` (`q = 11`). -/
+example :
+    IsPPTOn (encProd (encProd encUnary schnorrGroups.encDesc) encBits) encBool
+      (fun p => schnorrGroups.schnorrProbAcceptExperiment schnorrGroups.schnorrZeroGuessProver
+        p.1.1 p.1.2 p.2) ∧
+    IsPPTOn (encProd encUnary schnorrGroups.encDesc) encBool
+      (fun p => schnorrGroups.schnorrProbImpersonationExperiment
+        schnorrGroups.schnorrZeroGuessProver p.1 p.2) ∧
+    0 < Game.succProbability (ProbComp.eval
+      (schnorrGroups.schnorrProbImpersonationExperiment
+        schnorrGroups.schnorrZeroGuessProver 0 d23)) ∧
+    ¬ Game.SuccWithin (schnorrGroups.schnorrProbImpersonationGame (fun _ => PMF.pure d23))
+        (fun _ (_ : Unit) A => A = schnorrGroups.schnorrZeroGuessProver)
+        (fun _ _ => (22 : ℝ≥0)⁻¹) ∧
+    Game.succProbability (ProbComp.eval
+      (schnorrGroups.schnorrProbAcceptExperiment (schnorrGroups.schnorrWitnessProver fun _ => 7)
+        0 d23 (schnorrGroups.encode d23 u23))) = 1 := by
+  refine ⟨schnorrGroups.isPPTOn_schnorrProbAcceptExperiment
+      schnorrGroups.isPPT_schnorrZeroGuessProver,
+    schnorrGroups.isPPTOn_schnorrProbImpersonationExperiment
+      schnorrGroups.isPPT_schnorrZeroGuessProver,
+    schnorrGroups.pos_succProbability_schnorrProbImpersonationExperiment_zeroGuess d23 0,
+    ?_, schnorrGroups.succProbability_schnorrProbAcceptExperiment_witness (fun _ => 7) d23 0⟩
+  intro hsucc
+  have hle := (schnorrGroups.inv_le_succProbability_schnorrProbImpersonationGame_zeroGuess
+    (fun _ => PMF.pure d23) (n := 0) (M := 11) fun d hd => by
+      rw [(PMF.mem_support_pure_iff _ _).mp hd]; exact le_rfl).trans
+    (hsucc 0 () schnorrGroups.schnorrZeroGuessProver rfl)
+  exact (not_lt_of_ge hle (by norm_num)).elim
+
+/-- Floor-free `DiscreteLog` security for `schnorrProbImpersonationGame` requires only `hDL` and
+`hA` (no group-order lower-bound floor). -/
+example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
+    {A : MaliciousProver (ℕ × F.Desc)} (hA : A.IsPPT (encProd encUnary F.encDesc)) :
+    Negligible fun n => Game.succProbability (F.schnorrProbImpersonationGame setup A n) :=
+  DiscreteLog.negligible_schnorrProbImpersonationGame hDL hA
+
+/-- Point-level canonical (`encScalar d23 7`) vs non-canonical (`(18 : ℕ).bits` and `[false]`)
+response separation between `encodeSchnorrVerify` and `AcceptsWord` on `d23`. -/
+example :
+    (schnorrGroups.encodeSchnorrVerify d23 (schnorrGroups.encode d23 u23)
+      (schnorrGroups.encode d23 0) (schnorrGroups.encScalar d23 1)
+      (schnorrGroups.encScalar d23 7) = true ∧
+      AcceptsWord schnorrGroups.schnorrFamily schnorrGroups.schnorrEncoding (0, d23) u23
+        (schnorrGroups.encode d23 0) 1 (schnorrGroups.encScalar d23 7)) ∧
+    (schnorrGroups.encodeSchnorrVerify d23 (schnorrGroups.encode d23 u23)
+      (schnorrGroups.encode d23 0) (schnorrGroups.encScalar d23 1) (18 : ℕ).bits = true ∧
+      ¬ AcceptsWord schnorrGroups.schnorrFamily schnorrGroups.schnorrEncoding (0, d23) u23
+        (schnorrGroups.encode d23 0) 1 (18 : ℕ).bits) ∧
+    (schnorrGroups.encodeSchnorrVerify d23 (schnorrGroups.encode d23 u23)
+      (schnorrGroups.encode d23 0) (schnorrGroups.encScalar d23 0) [false] = true ∧
+      ¬ AcceptsWord schnorrGroups.schnorrFamily schnorrGroups.schnorrEncoding (0, d23) u23
+        (schnorrGroups.encode d23 0) 0 [false]) := by
+  have hver7 : schnorrGroups.encodeSchnorrVerify d23 (schnorrGroups.encode d23 u23)
+      (schnorrGroups.encode d23 0) (schnorrGroups.encScalar d23 1)
+      (schnorrGroups.encScalar d23 7) = true :=
+    (schnorrGroups.encodeSchnorrVerify_eq_true_iff d23 u23 _ _ _).mpr <| by
+      simp [u23, encScalar, encNat_apply, ofBits_bits]
+  have hver18 : schnorrGroups.encodeSchnorrVerify d23 (schnorrGroups.encode d23 u23)
+      (schnorrGroups.encode d23 0) (schnorrGroups.encScalar d23 1) (18 : ℕ).bits = true :=
+    (schnorrGroups.encodeSchnorrVerify_eq_true_iff d23 u23 _ _ _).mpr <| by
+      have h18 : (18 : ZMod (schnorrGroups.order d23)) = 7 := by
+        change (18 : ZMod 11) = 7; decide
+      simp [u23, encScalar, encNat_apply, ofBits_bits, h18]
+  have hverFalse : schnorrGroups.encodeSchnorrVerify d23 (schnorrGroups.encode d23 u23)
+      (schnorrGroups.encode d23 0) (schnorrGroups.encScalar d23 0) [false] = true :=
+    (schnorrGroups.encodeSchnorrVerify_eq_true_iff d23 u23 _ _ _).mpr <| by
+      simp [encScalar, encNat_apply, show ofBits [false] = 0 from rfl,
+        show ofBits [] = 0 from rfl]
+  refine ⟨⟨hver7, (schnorrGroups.acceptsWord_schnorr_iff 0 d23 u23 _ 1 _).mpr ⟨hver7, by decide⟩⟩,
+    ⟨hver18, fun h => by
+      have hcan := ((schnorrGroups.acceptsWord_schnorr_iff 0 d23 u23 _ 1 _).mp h).2
+      revert hcan; decide⟩,
+    ⟨hverFalse, fun h => by
+      have hcan := ((schnorrGroups.acceptsWord_schnorr_iff 0 d23 u23 _ 0 _).mp h).2
+      revert hcan; decide⟩⟩
+
+/-- Prover-level `1` vs `0` separation between `schnorrProbAcceptExperiment` and
+`schnorrAcceptGame` on `d23` via `schnorrNonCanonicalWitnessProver`. -/
+example :
+    Game.succProbability (ProbComp.eval
+      (schnorrGroups.schnorrProbAcceptExperiment schnorrNonCanonicalWitnessProver 0 d23
+        (schnorrGroups.encode d23 u23))) = 1 ∧
+    Game.succProbability
+      (schnorrGroups.schnorrAcceptGame d23 u23 schnorrNonCanonicalWitnessProver 0) = 0 := by
+  classical
+  constructor
+  · have hgame : ProbComp.eval (schnorrGroups.schnorrProbAcceptExperiment
+        schnorrNonCanonicalWitnessProver 0 d23 (schnorrGroups.encode d23 u23)) =
+        PMF.pure true := by
+      simp only [schnorrProbAcceptExperiment, schnorrNonCanonicalWitnessProver,
+        ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map, PMF.bind_bind,
+        PMF.pure_bind, Function.comp_def]
+      have hconst : (fun c : ZMod (schnorrGroups.order d23) => PMF.pure
+          (schnorrGroups.encodeSchnorrVerify d23 (schnorrGroups.encode d23 u23)
+            (schnorrGroups.encode d23 0) (schnorrGroups.encScalar d23 c)
+            (((ofBits (schnorrGroups.encScalar d23 c) : ZMod (schnorrGroups.order d23)) *
+              7).val + schnorrGroups.order d23).bits)) = fun _ => PMF.pure true := by
+        funext c
+        exact congrArg PMF.pure <|
+          (schnorrGroups.encodeSchnorrVerify_eq_true_iff d23 u23 _ _ _).mpr <| by
+            simp [u23, encScalar, encNat_apply, ofBits_bits, mul_smul]
+      rw [hconst, PMF.bind_const]
+    rw [hgame, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  · have hgame : schnorrGroups.schnorrAcceptGame d23 u23 schnorrNonCanonicalWitnessProver 0 =
+        PMF.pure false := by
+      simp only [schnorrAcceptGame, acceptanceGame, schnorrNonCanonicalWitnessProver,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind]
+      have hconst : (fun c : ZMod (schnorrGroups.order d23) => PMF.pure (decide (AcceptsWord
+          schnorrGroups.schnorrFamily schnorrGroups.schnorrEncoding (0, d23) u23
+          (schnorrGroups.encode d23 0) c
+          (((ofBits (schnorrGroups.schnorrEncoding.challenge (0, d23) c) :
+            ZMod (schnorrGroups.order d23)) * 7).val + schnorrGroups.order d23).bits))) =
+          fun _ => PMF.pure false := by
+        funext c
+        refine congrArg PMF.pure (decide_eq_false_iff_not.mpr fun hacc => ?_)
+        have hcan := ((schnorrGroups.acceptsWord_schnorr_iff 0 d23 u23 _ c _).mp hacc).2
+        have hof := congrArg ofBits hcan
+        have hq : schnorrGroups.order d23 = 11 := rfl
+        have hlt := ZMod.val_lt
+          ((ofBits (schnorrGroups.schnorrEncoding.challenge (0, d23) c) :
+            ZMod (schnorrGroups.order d23)) * 7)
+        simp only [ofBits_bits, Nat.add_mod_right, Nat.mod_eq_of_lt hlt] at hof
+        omega
+      rw [hconst, PMF.bind_const]
+    simp [hgame, Game.succProbability]
 
 end SchnorrPoKTests
 
