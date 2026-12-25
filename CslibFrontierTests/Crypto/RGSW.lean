@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.RLWE.RGSW.Concrete
+meta import CslibFrontier.Crypto.Computational.RLWE.RGSW
 
 /-!
 # Concrete Witnesses for Core RGSW External Product and Homomorphic CMux
@@ -32,7 +33,10 @@ External-module tests and multi-premise non-vacuity witnesses for
    (`3 / 4` at `d = 2, q = 4, b = 2, ℓ = 1` with `4 ≤ 2 ^ (1 * 2)`),
    `not_rgsw_indistinguishable_of_noiseless`, and
    `advantage_rgswSecretSearch_ge` (`3 ^ 4 = 81 < 512 = 8 ^ 3` at `d = 1, q = 8, b = 2, ℓ = 2`,
-   `B_e = 1`).
+4. **Compiled `@[csimp]` materialization regressions**: `#guard` checks exercising chained
+   `rgswExternalProduct` (`L = 7` at `d = 2, ℓ = 2` and `L = 8` at `d = 4, b = 4, ℓ = 3, q = 2017`),
+   chained `rgswCMux` (`L = 10`), `rgswCMuxBatch`, multi-output reads (`List.ofFn`, `List.map`,
+   `decide`), and boundary cases (`ℓ = 0`, `b = 0`, `d = 0`).
 -/
 
 set_option linter.privateModule false
@@ -288,3 +292,84 @@ example :
     (fun _ => 1) (fun _ => PMF.uniformOfFintype _) eInt eInt (κ := 0) (by decide) he he⟩
 
 end Concrete
+
+/-! ### Compiled `@[csimp]` Materialization Regressions -/
+
+private meta def mkTestPoly (d q seed : ℕ) : Negacyclic (ZMod q) d :=
+  Negacyclic.ofCoeffs fun i => ((seed + 3 * i.val + 1) : ZMod q)
+
+private meta def iterExtProd {d q ℓ : ℕ} (b : ℕ) (C : RGSWCiphertext d q ℓ) :
+    ℕ → Ciphertext d q → Ciphertext d q
+  | 0, ct => ct
+  | n + 1, ct => iterExtProd b C n (rgswExternalProduct b ℓ C ct)
+
+private meta def iterCMux {d q ℓ : ℕ} (b : ℕ) (C : RGSWCiphertext d q ℓ) (ct₁ : Ciphertext d q) :
+    ℕ → Ciphertext d q → Ciphertext d q
+  | 0, ct => ct
+  | n + 1, ct => iterCMux b C ct₁ n (rgswCMux b ℓ C ct ct₁)
+
+-- Depth-7 chained `rgswExternalProduct` (d = 2, ell = 2, q = 17, b = 2): single and multi-output.
+set_option linter.hashCommand false in
+#guard
+  let C : RGSWCiphertext 2 17 2 :=
+    ⟨fun j => ⟨mkTestPoly 2 17 (j.val + 1), mkTestPoly 2 17 (j.val + 2)⟩,
+     fun j => ⟨mkTestPoly 2 17 (j.val + 3), mkTestPoly 2 17 (j.val + 4)⟩⟩
+  let out := iterExtProd 2 C 7 ⟨mkTestPoly 2 17 5, mkTestPoly 2 17 7⟩
+  let v1 := List.ofFn fun i : Fin 2 => (out.mask.coeffs i, out.body.coeffs i)
+  let v2 := (List.finRange 2).map fun i => (out.mask.coeffs i, out.body.coeffs i)
+  let ok := decide (∀ i : Fin 2, (out.mask.coeffs i).val < 17 ∧ (out.body.coeffs i).val < 17)
+  (out.body.coeffs ⟨0, by decide⟩).val == 14 && v1 == v2 && ok
+
+-- Depth-8 algebraic chain at d = 4, q = 2017, b = 4, ell = 3: multiplying by X eight times yields
+-- X^8 = 1 in `Negacyclic (ZMod 2017) 4`, recovering the original phase exactly when error is zero.
+set_option linter.hashCommand false in
+#guard
+  let s : Negacyclic (ZMod 2017) 4 := Negacyclic.ofCoeffs ![1, 0, -1, 1]
+  let a₀ : Fin 3 → Negacyclic (ZMod 2017) 4 := fun j => mkTestPoly 4 2017 (j.val + 3)
+  let a₁ : Fin 3 → Negacyclic (ZMod 2017) 4 := fun j => mkTestPoly 4 2017 (j.val + 9)
+  let zErr : Fin 3 → Negacyclic ℤ 4 := fun _ => 0
+  let C_x := rgswEncrypt 4 s (Negacyclic.negacyclicX (R := ZMod 2017) (d := 4)) a₀ a₁ zErr zErr
+  let msg : Negacyclic (ZMod 2017) 4 := Negacyclic.ofCoeffs ![13, 29, 47, 83]
+  let mask0 : Negacyclic (ZMod 2017) 4 := Negacyclic.ofCoeffs ![5, 11, 17, 23]
+  let ct0 : Ciphertext 4 2017 := ⟨mask0, mask0 * s + msg⟩
+  let out := iterExtProd 4 C_x 8 ct0
+  let ph := out.phase s
+  decide (∀ i : Fin 4, ph.coeffs i = msg.coeffs i)
+
+-- Depth-10 chained `rgswCMux` and `rgswCMuxBatch` agreement with exact phase preservation.
+set_option linter.hashCommand false in
+#guard
+  let s : Negacyclic (ZMod 2017) 4 := Negacyclic.ofCoeffs ![1, -1, 2, 0]
+  let a₀ : Fin 3 → Negacyclic (ZMod 2017) 4 := fun j => mkTestPoly 4 2017 (j.val + 2)
+  let a₁ : Fin 3 → Negacyclic (ZMod 2017) 4 := fun j => mkTestPoly 4 2017 (j.val + 6)
+  let zErr : Fin 3 → Negacyclic ℤ 4 := fun _ => 0
+  let C_zero := rgswEncrypt 4 s 0 a₀ a₁ zErr zErr
+  let C_one := rgswEncrypt 4 s 1 a₀ a₁ zErr zErr
+  let m0 : Negacyclic (ZMod 2017) 4 := Negacyclic.ofCoeffs ![10, 20, 30, 40]
+  let m1 : Negacyclic (ZMod 2017) 4 := Negacyclic.ofCoeffs ![55, 66, 77, 88]
+  let ct0 : Ciphertext 4 2017 := ⟨mkTestPoly 4 2017 1, mkTestPoly 4 2017 1 * s + m0⟩
+  let ct1 : Ciphertext 4 2017 := ⟨mkTestPoly 4 2017 4, mkTestPoly 4 2017 4 * s + m1⟩
+  let out0 := iterCMux 4 C_zero ct1 10 ct0
+  let out1 := iterCMux 4 C_one ct1 10 ct0
+  let batch := rgswCMuxBatch 4 C_one (n := 2) ![⟨ct0, ct1⟩, ⟨ct1, ct0⟩]
+  decide (∀ i : Fin 4,
+    (out0.phase s).coeffs i = m0.coeffs i ∧
+    (out1.phase s).coeffs i = m1.coeffs i ∧
+    (batch[0].phase s).coeffs i = m1.coeffs i ∧
+    (batch[1].phase s).coeffs i = m0.coeffs i)
+
+-- Boundary cases: `ℓ = 0`, `b = 0`, and `d = 0`.
+set_option linter.hashCommand false in
+#guard
+  let C0 : RGSWCiphertext 4 17 0 := ⟨fun j => Fin.elim0 j, fun j => Fin.elim0 j⟩
+  let ct : Ciphertext 4 17 := ⟨mkTestPoly 4 17 1, mkTestPoly 4 17 2⟩
+  let out0 := rgswExternalProduct 4 0 C0 ct
+  let C_b0 : RGSWCiphertext 4 17 2 :=
+    ⟨fun _ => ct, fun _ => ct⟩
+  let outB0 := rgswExternalProduct 0 2 C_b0 ct
+  let C_d0 : RGSWCiphertext 0 17 2 := ⟨fun _ => 0, fun _ => 0⟩
+  let outD0 := rgswCMux 2 2 C_d0 0 0
+  decide (∀ i : Fin 4,
+    out0.mask.coeffs i = 0 ∧ out0.body.coeffs i = 0 ∧
+    outB0.mask.coeffs i = 0 ∧ outB0.body.coeffs i = 0) &&
+    decide (∀ i : Fin 0, outD0.body.coeffs i = 0)

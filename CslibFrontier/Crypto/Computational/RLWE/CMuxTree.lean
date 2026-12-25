@@ -40,9 +40,13 @@ distinguishing reduction), primary-source internal PDF section/theorem locators,
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.cmuxTree`: depth-`k` binary CMux selection tree.
+* `Cslib.Crypto.RLWE.cmuxTree`, `Cslib.Crypto.RLWE.cmuxTreeImpl`: depth-`k` binary CMux selection
+  tree and its bottom-up materialized compiler backend.
 
 ## Main results
+
+* `Cslib.Crypto.RLWE.cmuxTree_eq_cmuxTreeImpl`: `@[csimp]` compiler-replacement equality for
+  `cmuxTree`.
 
 * `Cslib.Crypto.RLWE.phase_cmuxTree_bits`, `Cslib.Crypto.RLWE.cmuxTree_correct_and_noise_le`:
   depth-`k` CMux tree pure phase selection (via `Cslib.BitString.equivFin`) with linear-in-`k`
@@ -83,6 +87,41 @@ open Cslib Cslib.Negacyclic
       rgswCMux b ℓ (sel 0)
         (cts ⟨2 * j.val, by rw [pow_succ']; have := j.isLt; omega⟩)
         (cts ⟨2 * j.val + 1, by rw [pow_succ']; have := j.isLt; omega⟩)
+
+private def cmuxTreeLayer {d q ℓ : ℕ} (b : ℕ) :
+    ∀ k : ℕ, (Fin k → RGSWCiphertext d q ℓ) →
+      Vector (Ciphertext d q) (2 ^ k) → Ciphertext d q
+  | 0, _, layer => layer[0]
+  | k + 1, sel, layer =>
+    let next := rgswCMuxBatch b (sel 0) fun j : Fin (2 ^ k) =>
+      (layer[2 * j.val]'(by rw [pow_succ']; have := j.isLt; omega),
+       layer[2 * j.val + 1]'(by rw [pow_succ']; have := j.isLt; omega))
+    cmuxTreeLayer b k (fun lvl => sel lvl.succ) next
+
+private theorem cmuxTreeLayer_eq {d q ℓ : ℕ} (b : ℕ) :
+    ∀ (k : ℕ) (sel : Fin k → RGSWCiphertext d q ℓ)
+      (layer : Vector (Ciphertext d q) (2 ^ k)),
+      cmuxTreeLayer b k sel layer = cmuxTree b ℓ k sel (fun j => layer[j.val])
+  | 0, _, _ => rfl
+  | k + 1, sel, layer => by
+    rw [cmuxTreeLayer, cmuxTree, cmuxTreeLayer_eq]
+    congr 1
+    funext j
+    exact rgswCMuxBatch_getElem b (sel 0) _ j
+
+/-- Bottom-up materialized compiler implementation of `cmuxTree`, folding each tree level's `2 ^ j`
+RLWE ciphertexts eagerly into a `Vector (Ciphertext d q) (2 ^ j)` of `Vector`-backed polynomials
+while materializing each level's RGSW selector once via `rgswCMuxBatch`. -/
+def cmuxTreeImpl {d q : ℕ} (b ℓ : ℕ) (k : ℕ)
+    (sel : Fin k → RGSWCiphertext d q ℓ) (cts : Fin (2 ^ k) → Ciphertext d q) :
+    Ciphertext d q :=
+  cmuxTreeLayer b k sel (Vector.ofFn cts)
+
+/-- Compiled code replaces `cmuxTree` with `cmuxTreeImpl`, eliminating super-exponential subtree
+closure recomputation across the `k` tree levels. -/
+@[csimp] theorem cmuxTree_eq_cmuxTreeImpl : @cmuxTree = @cmuxTreeImpl := by
+  funext d q b ℓ k sel cts
+  simp only [cmuxTreeImpl, cmuxTreeLayer_eq, Vector.getElem_ofFn, Fin.eta]
 
 /-- Binary CMux tree phase selection and noise bound for arbitrary LSB-first selector bits `bits`:
 folding `2 ^ k` arbitrary RLWE ciphertexts preserves `(cts (BitString.equivFin k bits)).phase s`
