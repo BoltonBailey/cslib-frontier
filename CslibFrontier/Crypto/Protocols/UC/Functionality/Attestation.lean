@@ -51,12 +51,15 @@ in four material ways:
    adversary forge arbitrary quotes accepted by party `1` under `(pk, hk)`), while `(pk, hk)`
    remain honestly sampled at `init` (no rogue key choice or `keyGen`/`sign` coin exposure) and
    party `0`'s I/O port still runs `AttestSlots.onHost`.
-4. **Idealized plaintext, unbounded-memory storage ledger (`sealState`/`unsealState`):**
-   `SealedBlob` stores `payload : List Bool` in cleartext (no ciphertext or MAC), and
-   `AttestSlots.onHost` authenticates `unsealState` solely by membership in the unbounded
-   trusted-memory list `sealedBlobs : List SealedBlob`. Both `fplatQuote` and `piPlatQuote` reuse
-   this idealized storage ledger verbatim; `platQuote_close` realizes only measured quote-signing
-   and verification cryptographically, while cryptographic AEAD/MAC sealed storage remains open.
+4. **Plaintext, in-memory integrity- and epoch-bound storage registry (`sealState`/`unsealState`):**
+   `sealState`/`unsealState` model a plaintext, in-memory, integrity- and epoch-bound blob registry
+   with no blob confidentiality and no adversary-controlled external-storage port: `SealedBlob`
+   exposes `payload : List Bool` verbatim in cleartext (no ciphertext or MAC; sealed payloads are
+   hidden only from `AttestBackQ.listEnclaves`), and `AttestSlots.onHost` authenticates
+   `unsealState` solely by membership in the unbounded trusted-memory list
+   `sealedBlobs : List SealedBlob`. Both `fplatQuote` and `piPlatQuote` reuse this idealized
+   registry verbatim; `platQuote_close` realizes only measured quote-signing and verification
+   cryptographically, while cryptographic AEAD/MAC sealed storage remains open.
 
 The companion protocol `piPlatQuote`, simulator `attestSim`, quote-unforgeability reductions,
 concrete honest-platform (`0 ∉ C`) and corrupted-platform (`0 ∈ C`) UC comparison theorems, and
@@ -213,8 +216,10 @@ structure VerifyRequest : Type where
   quote : List Bool
   deriving DecidableEq, Repr
 
-/-- Idealized plaintext storage ledger entry binding `(eid, prog, epoch, payload)` in cleartext
-(no ciphertext or MAC; authenticated in `AttestSlots.onHost` solely by membership in the unbounded
+/-- Plaintext entry in the in-memory, integrity- and epoch-bound storage registry binding
+`(eid, prog, epoch, payload)` verbatim in cleartext (no ciphertext or MAC, no blob confidentiality
+beyond hiding `EnclaveRecord.sealed` from `AttestBackQ.listEnclaves`, and no adversary-controlled
+external-storage port; authenticated in `AttestSlots.onHost` solely by membership in the unbounded
 trusted-memory list `sealedBlobs`). Cryptographic AEAD/MAC sealed storage remains open. -/
 structure SealedBlob : Type where
   /-- Enclave identifier that created the ledger entry. -/
@@ -526,8 +531,10 @@ theorem AttestState.verdict_of_unquoted {s : AttestState} {req : VerifyRequest}
 /-! ### Transitions of `AttestSlots`, `fplatQuoteWith`, `fplatQuote`, and `fplatQuoteNoCounter` -/
 
 /-- Party `0` (platform) slot transition parameterized by `checkEpoch : Bool` and registered
-`params : Option (List Bool × List Bool)`. `sealState`/`unsealState` operate on the idealized
-plaintext `sealedBlobs` table (cryptographic sealing remains open). -/
+`params : Option (List Bool × List Bool)`. `sealState`/`unsealState` operate on the plaintext,
+in-memory, integrity- and epoch-bound `sealedBlobs` registry (no blob confidentiality beyond
+`AttestBackQ.listEnclaves` erasure and no adversary-controlled external-storage port; cryptographic
+sealing remains open). -/
 def AttestSlots.onHost (checkEpoch : Bool) (params : Option (List Bool × List Bool))
     (p : AttestSlots) : AttestInput → Option AttestOutput × AttestSlots
   | .keyGen =>
@@ -617,12 +624,14 @@ def fplatQuoteOnBackdoor (q : AttestBackQ) (s : AttestState) : AttestBackR × At
       | none => s)
 
 /-- Parametric local ideal platform quote-signing functionality with an idealized plaintext storage
-ledger (`checkEpoch = true` enforces monotonic epoch binding on `unsealState`; `false` omits it).
+registry (`checkEpoch = true` enforces monotonic epoch binding on `unsealState`; `false` omits it).
 Non-executing (`prog` is an uninterpreted tag and `out` is caller-supplied), local (not a
 `GlobalSetup`), requires explicit `keyGen`/`deliverKeyGen` provisioning and verifier-supplied
 `(pk, hk)` on `verify`, treats `0 ∈ C` as hardware signing-key compromise (skipping rule 2), and
-models `sealState`/`unsealState` as an unencrypted, unauthenticated, unbounded-memory table
-(cryptographic AEAD/MAC sealed storage remains open). -/
+models `sealState`/`unsealState` as a plaintext, in-memory, integrity- and epoch-bound blob
+registry (`sealedBlobs`) with no blob confidentiality (hiding payloads only from
+`AttestBackQ.listEnclaves`) and no adversary-controlled external-storage port (cryptographic
+AEAD/MAC sealed storage remains open). -/
 def fplatQuoteWith (checkEpoch : Bool) :
     IdealFunctionality 2 AttestInput AttestOutput AttestBackQ AttestBackR where
   State := AttestState
@@ -630,8 +639,10 @@ def fplatQuoteWith (checkEpoch : Bool) :
   onInput i x s := pure (fplatQuoteOnInputWith checkEpoch i x s)
   onBackdoor q s := pure (fplatQuoteOnBackdoor q s)
 
-/-- Local ideal platform quote-signing functionality `fplatQuote` with an idealized
-monotonic-counter plaintext storage ledger (cryptographic sealed storage remains open). -/
+/-- Local ideal platform quote-signing functionality `fplatQuote` with a plaintext, in-memory,
+integrity- and epoch-bound blob registry (no blob confidentiality beyond `AttestBackQ.listEnclaves`
+erasure and no adversary-controlled external-storage port; cryptographic sealed storage remains
+open). -/
 abbrev fplatQuote : IdealFunctionality 2 AttestInput AttestOutput AttestBackQ AttestBackR :=
   fplatQuoteWith true
 
@@ -1193,6 +1204,20 @@ private example :
     (fplatQuoteOnBackdoor .listEnclaves s2).1 =
       .enclaveList [([true], { prog := [false], epoch := 1 })] := by
   decide
+
+/-- Plaintext `SealedBlob` scope witness: while `AttestBackQ.listEnclaves` erases
+`EnclaveRecord.sealed`, `sealState` returns `secret` verbatim in `blob.payload` (no blob
+confidentiality). -/
+private example (secret : List Bool) :
+    let s1 := (fplatQuoteOnInput 0 (.install [true] [false]) { platformCorrupt := false }).2
+    let (out, s2) := fplatQuoteOnInput 0 (.sealState [true] secret) s1
+    (match out with
+      | some (.sealed (some blob)) => blob.payload = secret
+      | _ => False) ∧
+      (fplatQuoteOnBackdoor .listEnclaves s2).1 =
+        .enclaveList [([true], { prog := [false], epoch := 1 })] := by
+  simp [fplatQuoteOnInput, fplatQuoteOnInputWith, AttestSlots.onHost, AttestSlots.getEnclave,
+    AttestSlots.setEnclave, AttestSlots.enclaveViews, upsertAssoc, fplatQuoteOnBackdoor]
 
 /-- Four-rule ideal `verdict`: under registered `(pk, hk)`, logged quotes accept and unquoted
 claims reject when `platformCorrupt = false`. -/

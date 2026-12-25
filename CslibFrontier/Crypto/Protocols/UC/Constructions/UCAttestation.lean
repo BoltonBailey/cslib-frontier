@@ -24,8 +24,10 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Platform Quote-Signing Protocol (`piPlatQuote`), Simulator, UC Security, and Rollback Game
 
-This module defines the two-party UC platform quote-signing protocol `piPlatQuote S H` over an
-idealized local plaintext storage ledger (not a real cryptographic sealed-storage protocol) and
+This module defines the two-party UC platform quote-signing protocol `piPlatQuote S H` over a
+plaintext, in-memory, integrity- and epoch-bound blob registry (not a cryptographic sealed-storage
+protocol; no blob confidentiality beyond `listEnclaves` erasure and no adversary-controlled
+external-storage port) and
 its black-box simulator `attestSim S H` against the local, non-executing ideal functionality
 `fplatQuote` of `CslibFrontier/Crypto/Protocols/UC/Functionality/Attestation.lean`, proves
 concrete UC security steps for both corrupted-platform (`0 ∈ C`) and honest-platform (`0 ∉ C`)
@@ -58,12 +60,14 @@ enclave execution).
    adversary forge arbitrary quotes (including uninstalled enclaves or conflicting `prog` tags)
    accepted by verifier `1` under `(pk, hk)`, matching `fplatQuote`'s rule-2 bypass while keeping
    honest `(pk, hk)` sampling and `AttestSlots.onHost true` on party `0`'s I/O port.
-3. **Idealized plaintext, unbounded-memory storage ledger (`sealState`/`unsealState`):**
+3. **Plaintext, in-memory integrity- and epoch-bound blob registry (`sealState`/`unsealState`):**
    `attestHybrid.onInput` executes `AttestSlots.onInput true` verbatim with zero cryptographic
-   resource calls on `sealState`/`unsealState`. `SealedBlob` stores `payload` in cleartext and
-   `unsealState` authenticates solely via `p.sealedBlobs.contains blob`. `piPlatQuote` and
-   `platQuote_close` realize only measured quote signing and verification cryptographically;
-   cryptographic AEAD/MAC sealed storage remains open.
+   resource calls on `sealState`/`unsealState`, modeling a plaintext, in-memory, integrity- and
+   epoch-bound blob registry with no blob confidentiality (hiding sealed payloads only from
+   `listEnclaves`, while `SealedBlob` exposes `payload` verbatim in cleartext) and no
+   adversary-controlled external-storage port. `unsealState` authenticates solely via
+   `p.sealedBlobs.contains blob`. `piPlatQuote` and `platQuote_close` realize only measured quote
+   signing and verification cryptographically; cryptographic AEAD/MAC sealed storage remains open.
 4. **Word ports and tracked follow-up:** word ports
    (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Ports.lean`), the strict
    oracle-PPT cut forger `attestCutForger`
@@ -158,8 +162,9 @@ abbrev attestResSpec : AttestResQ → Type
 
 /-- Scheduling machine of `piPlatQuote`: realizes measured quote signing and verifier-supplied
 `(pk, hk)` verification via `attestResSpec` after explicit `keyGen`/`tickKeyGen` registration,
-while embedding `AttestSlots.onInput true` verbatim as an idealized, unencrypted, unauthenticated,
-unbounded trusted-memory storage ledger for `sealState`/`unsealState` (cryptographic AEAD/MAC
+while embedding `AttestSlots.onInput true` verbatim as a plaintext, in-memory, integrity- and
+epoch-bound blob registry for `sealState`/`unsealState` (no blob confidentiality beyond
+`listEnclaves` erasure and no adversary-controlled external-storage port; cryptographic AEAD/MAC
 sealed storage remains open). -/
 def attestHybrid :
     HybridFunctionality 2 AttestInput AttestOutput AttestNetQ AttestNetR attestResSpec where
@@ -219,12 +224,13 @@ noncomputable def attestResource (S : WordSignatureScheme)
     | .verify req => fun st =>
       pure (attestVerify S H req.hk req.pk req.stmt req.quote, st)
 
-/-- Two-party UC platform quote-signing protocol `piPlatQuote S H` over an idealized local
-plaintext storage ledger (not a cryptographic sealed-storage protocol): realizes measured quote
-signing and verification against verifier-supplied `(pk, hk)` after explicit `keyGen`/`tickKeyGen`
-registration, exposes `keys.sk` via `getSecretKey` iff `0 ∈ C`, and embeds `AttestSlots.onHost`
-verbatim as an unencrypted, unauthenticated, unbounded-memory table for `sealState`/`unsealState`
-(cryptographic AEAD/MAC sealed storage remains open). -/
+/-- Two-party UC platform quote-signing protocol `piPlatQuote S H` over a plaintext, in-memory,
+integrity- and epoch-bound blob registry (not a cryptographic sealed-storage protocol): realizes
+measured quote signing and verification against verifier-supplied `(pk, hk)` after explicit
+`keyGen`/`tickKeyGen` registration, exposes `keys.sk` via `getSecretKey` iff `0 ∈ C`, and embeds
+`AttestSlots.onHost` verbatim with no blob confidentiality (hiding sealed payloads only from
+`listEnclaves`) and no adversary-controlled external-storage port (cryptographic AEAD/MAC sealed
+storage remains open). -/
 noncomputable def piPlatQuote (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool) :
     Protocol 2 AttestInput AttestOutput AttestNetQ AttestNetR :=
   attestHybrid.close fun κ C => attestResource S H κ C
