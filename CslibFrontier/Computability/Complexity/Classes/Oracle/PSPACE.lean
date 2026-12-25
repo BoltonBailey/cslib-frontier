@@ -228,17 +228,6 @@ private theorem iterate_answerStep_of_halted {k : ℕ} {State : Type}
   rw [show m = (m - t) + t by omega, Function.iterate_add_apply]
   exact Function.iterate_fixed (by simp only [MultiTapePTM.answerStep, h]) (m - t)
 
-private theorem input_iterate_answerStep {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
-    (x : List Bool) (m : ℕ) :
-    (((machine.answerStep ans)^[m]
-      (MultiTapeMachine.FiniteConfig.init machine.initial x)).tapes.input) = x := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [Function.iterate_succ_apply', MultiTapePTM.answerStep]
-    split <;> first | exact ih | (split <;> exact ih)
-
 private theorem iterate_answerStep_halted_of_enc_le {k : ℕ} {State : Type} [Finite State]
     (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
     (init : MultiTapeMachine.FiniteConfig k Bool State Unit) {T B : ℕ}
@@ -303,7 +292,7 @@ theorem ComputableInPolySpaceWithOracle.computableInPolySpace {A : Set (List Boo
       · rw [iterate_answerStep_of_halted machine ans hT_halt hge, hT_out]
         exact hout_le
     obtain ⟨hw_m, hq_m, ha_m⟩ := hspace_m m
-    exact (hcf (input a).length (S a) 0 _ ⟨by rw [input_iterate_answerStep],
+    exact (hcf (input a).length (S a) 0 _ ⟨by rw [machine.input_iterate_answerStep],
       fun tape => (hw_m tape).trans (Nat.le_succ _), hout_m,
       fun ⟨⟩ => hq_m, fun ⟨⟩ => ha_m.trans (by omega)⟩).trans
         (Nat.mul_le_mul_left cf (by have := hS_le a; omega))

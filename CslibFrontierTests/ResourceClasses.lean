@@ -6,16 +6,20 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Complexity.Classes.Measure.DTIME
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
+import CslibFrontier.Computability.Complexity.Classes.Selective.Chain
+import CslibFrontier.Computability.Complexity.Classes.Selective.Downward
 import CslibFrontier.Computability.Complexity.Classes.Selective.LeftCut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Finset.Tournament
+import CslibFrontier.Logics.Propositional.Resolution
 
 /-!
 # Concrete boundary and counterexample tests for complexity classes
 
-Tests `truncateBlocks`, standard enumeration and the `allIn` p-martingale, and P-selectivity
-(`¬IsSelector`, `leftCut`, cyclic tournament).
+Tests `truncateBlocks`, standard enumeration and the `allIn` p-martingale, P-selectivity
+(`¬IsSelector`, `leftCut`, cyclic tournament, `selectorChain`), and downward self-reducibility
+(`CNF.restrict`, `SAT ∈ PSPACE`).
 -/
 
 namespace CslibFrontierTests.ResourceClasses
@@ -102,6 +106,25 @@ example : (∀ y : Fin 3, ∃ x, ¬cyclic x y) ∧
     ∃ S ⊆ (Finset.univ : Finset (Fin 3)), S.card ≤ 2 ∧ ∀ x ∈ Finset.univ, ∃ y ∈ S, cyclic x y :=
   ⟨by decide, Finset.exists_dominating_subset_of_card_lt_two_pow cyclic 2 _
     (fun x _ y _ => by revert x y; decide) (by decide)⟩
+
+private def cyclicSel (p : Fin 3 × Fin 3) : Bool := decide (p.1 = p.2 ∨ p.1 = p.2 + 1)
+
+example : selectorCovers cyclicSel 1 0 = true ∧ selectorCovers cyclicSel 2 1 = true ∧
+    selectorCovers cyclicSel 1 2 = false ∧
+    (selectorChain cyclicSel [0, 1, 2]).IsChain (fun x y => selectorCovers cyclicSel x y = true) ∧
+    (selectorChain cyclicSel [0, 1, 2]).length = 3 :=
+  ⟨by decide, by decide, by decide, isChain_selectorChain cyclicSel [0, 1, 2],
+    (perm_selectorChain cyclicSel [0, 1, 2]).length_eq⟩
+
+private def sampleCNF : Cslib.Logic.PL.CNF ℕ :=
+  [[(0, true), (1, false)], [(0, false), (1, true)]]
+
+example : Cslib.Logic.PL.CNF.restrict sampleCNF 0 true = [[(1, true)]] ∧
+    (encCNF (Cslib.Logic.PL.CNF.restrict sampleCNF 0 true)).length <
+      (encCNF sampleCNF).length :=
+  ⟨by decide, by decide⟩
+
+example : SAT ∈ PSPACE encCNF := SAT.downwardSelfReducible.mem_PSPACE
 
 end Selective
 

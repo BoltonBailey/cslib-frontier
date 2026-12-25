@@ -124,16 +124,22 @@ theorem P_subset_PSel {α : Type} {enc : α ↪ List Bool} : P enc ⊆ PSel enc 
   · exact (hA x).2 h
   · exact hxy.resolve_left fun hx => h ((hA x).1 hx)
 
+/-- Negating a Boolean selector for `A` yields a Boolean selector for `Aᶜ`. -/
+theorem boolSelector_compl {α : Type*} {A : Set α} {g : α × α → Bool}
+    (hsel : ∀ x y, x ∈ A ∨ y ∈ A → (if g (x, y) then x else y) ∈ A) :
+    ∀ x y, x ∈ Aᶜ ∨ y ∈ Aᶜ → (if !g (x, y) then x else y) ∈ Aᶜ := by
+  intro x y hxy
+  by_cases h : g (x, y) = true
+  · simpa [h] using fun hy : y ∈ A => hxy.elim (· (by simpa [h] using hsel x y (.inr hy))) (· hy)
+  · simpa [h] using fun hx : x ∈ A => hxy.elim (· hx) (· (by simpa [h] using hsel x y (.inl hx)))
+
 /-- **Complements.** The complement of a P-selective set is P-selective: pick the instance the
 selector rejects. -/
 theorem compl_mem_PSel {α : Type} {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ PSel enc) :
     Aᶜ ∈ PSel enc := by
   obtain ⟨g, hg, hsel⟩ := mem_PSel_iff_bool.1 hA
-  refine mem_PSel_iff_bool.2 ⟨fun p => !g p, ComputableInPolyTime.bool_not.comp hg,
-    fun x y hxy => ?_⟩
-  by_cases h : g (x, y) = true
-  · simpa [h] using fun hy : y ∈ A => hxy.elim (· (by simpa [h] using hsel x y (.inr hy))) (· hy)
-  · simpa [h] using fun hx : x ∈ A => hxy.elim (· hx) (· (by simpa [h] using hsel x y (.inl hx)))
+  exact mem_PSel_iff_bool.2
+    ⟨fun p => !g p, ComputableInPolyTime.bool_not.comp hg, boolSelector_compl hsel⟩
 
 /-- **Reductions.** A set that reduces to a P-selective set in polynomial time is P-selective:
 select between the images [Selman1979]. -/

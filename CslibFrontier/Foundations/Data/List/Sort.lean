@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.List.Sort
+import Mathlib.Data.List.Chain
 
 /-!
 # Insertion, erasure, and rank in sorted lists
@@ -32,6 +33,10 @@ into a strictly increasing list, skipping an equal entry.
 * `List.Pairwise.erase_eq_take_append_drop`: in a sorted list containing `a`, `l.erase a` splits
   `l` at `k = l.countP (· < a)` into `l.take k ++ l.drop (k + 1)`.
 * `List.Pairwise.getElem_lt_iff_lt_countP`: in a sorted list, `l[i] < a ↔ i < l.countP (· < a)`.
+* `Cslib.ForMathlib.List.isChain_insertionSort_of_total`: insertion sort produces a `List.IsChain`
+  for every total decidable relation, without requiring transitivity.
+* `Cslib.ForMathlib.List.exists_cut_of_isChain`: along a chain for a relation propagating `P`
+  backward, `P` holds on an initial prefix and fails thereafter.
 -/
 
 public section
@@ -152,3 +157,83 @@ theorem Pairwise.getElem_lt_iff_lt_countP {α : Type*} [LinearOrder α] {l : Lis
         not_lt.mpr (hall _ (getElem_mem hi))]
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Insertion into a chain preserves `List.IsChain` for every total decidable relation, without
+requiring transitivity. -/
+private theorem isChain_orderedInsert_of_total {α : Type*} (r : α → α → Prop) [DecidableRel r]
+    (htotal : ∀ x y, r x y ∨ r y x) (a : α) :
+    ∀ {l : List α}, l.IsChain r → (l.orderedInsert r a).IsChain r
+  | [], _ => by simp
+  | [b], _ => by
+    by_cases hab : r a b
+    · simp [hab]
+    · simp [hab, (htotal a b).resolve_left hab]
+  | b :: c :: xs, hl => by
+    have hbc : r b c := (List.isChain_cons_cons.mp hl).1
+    have hcxs : (c :: xs).IsChain r := (List.isChain_cons_cons.mp hl).2
+    by_cases hab : r a b
+    · rw [List.orderedInsert_cons, ite_eq_left hab]
+      exact List.isChain_cons_cons.mpr ⟨hab, hl⟩
+    · have hba : r b a := (htotal a b).resolve_left hab
+      rw [List.orderedInsert_cons, ite_eq_right hab]
+      have htail : ((c :: xs).orderedInsert r a).IsChain r :=
+        isChain_orderedInsert_of_total r htotal a hcxs
+      by_cases hac : r a c
+      · rw [List.orderedInsert_cons, ite_eq_left hac] at htail ⊢
+        exact List.isChain_cons_cons.mpr ⟨hba, htail⟩
+      · rw [List.orderedInsert_cons, ite_eq_right hac] at htail ⊢
+        exact List.isChain_cons_cons.mpr ⟨hbc, htail⟩
+
+/-- Insertion sort produces a `List.IsChain` for every total decidable relation, without
+requiring transitivity. -/
+theorem isChain_insertionSort_of_total {α : Type*} (r : α → α → Prop) [DecidableRel r]
+    (htotal : ∀ x y, r x y ∨ r y x) (l : List α) :
+    (l.insertionSort r).IsChain r := by
+  induction l with
+  | nil => simp
+  | cons a xs ih =>
+    rw [List.insertionSort_cons]
+    exact isChain_orderedInsert_of_total r htotal a ih
+
+/-- Along a chain for a relation that propagates a predicate `P` backward, a false head forces
+every tail element to be false. -/
+private theorem not_of_isChain_of_not_head {α : Type*} {r : α → α → Prop} {P : α → Prop}
+    (hstep : ∀ x y, r x y → P y → P x) :
+    ∀ {a : α} {xs : List α}, (a :: xs).IsChain r → ¬ P a → ∀ x ∈ xs, ¬ P x
+  | _, [], _, _, _, hx => nomatch hx
+  | a, b :: ys, hch, hna, x, hx => by
+    have hab : r a b := (List.isChain_cons_cons.mp hch).1
+    have hbys : (b :: ys).IsChain r := (List.isChain_cons_cons.mp hch).2
+    have hnb : ¬ P b := fun hb => hna (hstep a b hab hb)
+    rcases List.mem_cons.mp hx with rfl | hmem
+    · exact hnb
+    · exact not_of_isChain_of_not_head hstep hbys hnb x hmem
+
+/-- **Cut existence along a covering chain.** If `l` is a chain for a relation `r` that propagates
+`P` backward, then `P` holds on an initial prefix `0, ..., k - 1` of `l` and fails thereafter. -/
+theorem exists_cut_of_isChain {α : Type*} {r : α → α → Prop} {P : α → Prop}
+    (hstep : ∀ x y, r x y → P y → P x) :
+    ∀ l : List α, l.IsChain r →
+      ∃ k ≤ l.length, ∀ i (hi : i < l.length), P l[i] ↔ i < k
+  | [], _ => ⟨0, le_rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩
+  | a :: xs, hch => by
+    classical
+    by_cases ha : P a
+    · obtain ⟨k, hk, hcut⟩ := exists_cut_of_isChain hstep xs (List.isChain_cons.mp hch).2
+      refine ⟨k + 1, Nat.succ_le_succ hk, fun i hi => ?_⟩
+      cases i with
+      | zero => simp [ha]
+      | succ j =>
+        simpa using hcut j (Nat.lt_of_succ_lt_succ hi)
+    · refine ⟨0, Nat.zero_le _, fun i hi => ?_⟩
+      cases i with
+      | zero => simp [ha]
+      | succ j =>
+        have hj : j < xs.length := Nat.lt_of_succ_lt_succ hi
+        have hnj : ¬ P xs[j] :=
+          not_of_isChain_of_not_head hstep hch ha xs[j] (List.getElem_mem hj)
+        simp [hnj]
+
+end Cslib.ForMathlib.List

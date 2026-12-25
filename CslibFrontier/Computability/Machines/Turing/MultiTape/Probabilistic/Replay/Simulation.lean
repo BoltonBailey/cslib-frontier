@@ -308,6 +308,18 @@ theorem spaceBound_iterate_answerStep (g : List Bool → Bool) (input : List Boo
     rw [Function.iterate_succ_apply']
     exact machine.spaceBound_answerStep g ih
 
+omit [Finite Control] [Fintype Operation] in
+/-- Iterating `answerStep` leaves the input tape word unchanged. -/
+theorem input_iterate_answerStep (answer : Operation × List Bool → List Bool)
+    (input : List Bool) (i : ℕ) :
+    (((machine.answerStep answer)^[i] (FiniteConfig.init machine.initial input)).tapes.input) =
+      input := by
+  induction i with
+  | zero => rfl
+  | succ i ih =>
+    rw [Function.iterate_succ_apply', answerStep]
+    split <;> first | exact ih | (split <;> exact ih)
+
 omit [DecidableEq Operation] [Finite Control] [Fintype Operation] in
 /-- A pending request after `steps` instructions has at most `steps` symbols. -/
 theorem length_pendingRequest_le {inputSize steps answerSize : ℕ}

@@ -238,6 +238,38 @@ theorem interpret_queryWords (O : Set (List Bool)) (words : List (List Bool)) :
   rw [queryWords, OracleComp.interpret_map, key, List.nil_append]
   rfl
 
+/-- Every oracle query made by `queryWords words` asks for a word in `words`. -/
+theorem mem_queriesWith_queryWords
+    (answer : (q : Unit × List Bool) → List Bool) (words : List (List Bool))
+    {q : Unit × List Bool} (hq : q ∈ OracleComp.queriesWith answer (queryWords words)) :
+    q.2 ∈ words := by
+  have key : ∀ (ws : List (List Bool)) (acc : List Bool) {q : Unit × List Bool},
+      q ∈ OracleComp.queriesWith answer (OracleComp.iterate ws.length queryWordsStep (ws, acc)) →
+        q.2 ∈ ws := by
+    intro ws
+    induction ws with
+    | nil =>
+      intro acc q hq
+      simp only [List.length_nil, OracleComp.iterate, OracleComp.queriesWith_pure,
+        List.not_mem_nil] at hq
+    | cons w rest ih =>
+      intro acc q hq
+      rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.queriesWith_bind] at hq
+      rcases List.mem_append.mp hq with hq₁ | hq₂
+      · simp only [queryWordsStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+          List.headD_cons, OracleComp.queriesWith_map, OracleComp.queriesWith_query,
+          List.mem_singleton] at hq₁
+        subst hq₁
+        exact List.mem_cons_self
+      · obtain ⟨b, hb⟩ : ∃ b, OracleComp.interpret (m := Id) answer
+            (queryWordsStep (w :: rest, acc)) = (rest, acc ++ [b]) :=
+          ⟨List.take 1 (answer ((), w)) == [true], rfl⟩
+        rw [hb] at hq₂
+        exact List.mem_cons_of_mem w (ih (acc ++ [b]) hq₂)
+  unfold queryWords at hq
+  rw [OracleComp.queriesWith_map] at hq
+  exact key words [] hq
+
 open Classical in
 /-- Evaluating membership in `O` across a list of words is computable in polynomial time relative
 to `O`. -/
