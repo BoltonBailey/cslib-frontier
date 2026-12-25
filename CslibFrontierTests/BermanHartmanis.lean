@@ -5,6 +5,8 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
+import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.NatPadding
+import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.NumberSetProblems
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
@@ -17,6 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 * Concrete runs of the SAT padding: the padding clause, read-back, and the preservation of
   satisfiability on a satisfiable and an unsatisfiable formula.
 * Client use of the SAT-variant isomorphisms through transitivity.
+* Positive-number padding via `Paddable.of_nat` and client uses of the number and set
+  isomorphisms.
 -/
 
 open Turing.MultiTapeTM Cslib.Complexity Cslib.Logic.PL
@@ -155,5 +159,43 @@ example (h : BermanHartmanisConjecture) :
       (cnfDecoder.decode ⁻¹' ThreeSAT) :=
   h _ _ (CookLevin.SAT_npComplete.preimage_decode cnfDecoder)
     (ThreeSAT_npComplete.preimage_decode cnfDecoder)
+
+/-! ### Positive-number padding and clients of the number and set isomorphisms -/
+
+/-- Positive-number padding applies `Paddable.of_nat` to languages where a positive prepended
+element cannot collide with membership (here `0 ∈ l`), while prepending `0` would turn a
+non-member into a member. -/
+example : Paddable (encList encNat) {l : List ℕ | 0 ∈ l} :=
+  .of_nat (pad := fun l n => n :: l) (unpad := fun l => l.headD 0)
+    ((ComputableInPolyTime.cons encNat).comp (.pair (.snd _ _) (.fst _ _)))
+    (ComputableInPolyTime.listHeadDWithInput ComputableInPolyTime.id'
+      (ComputableInPolyTime.const 0))
+    (fun _ _ _ => rfl) fun l n hn => by
+      simp [Set.mem_ofPred_eq, Nat.ne_of_gt hn, eq_comm]
+
+/-- Prepending `0` turns `[1] ∉ {l | 0 ∈ l}` into a member, showing positivity in
+`Paddable.of_nat` is needed for this padding. -/
+example : (0 : ℕ) ∉ ([1] : List ℕ) ∧ (0 : ℕ) ∈ (0 :: [1] : List ℕ) := by
+  decide
+
+/-- `SubsetSum` is infinite by paddability, witnessed from a concrete member. -/
+example : SubsetSum.Infinite :=
+  SubsetSum_paddable.infinite ⟨⟨[0], 0⟩, mem_SubsetSum_iff_sublist.2 ⟨[], List.nil_sublist _, rfl⟩⟩
+
+/-- `SubsetSum` and `Partition` are polynomial-time isomorphic, through `SAT`. -/
+example : PolyTimeIsomorphic encSubsetSum (encList encNat) SubsetSum Partition :=
+  polyTimeIsomorphic_SAT_SubsetSum.symm.trans polyTimeIsomorphic_SAT_Partition
+
+/-- `Knapsack` and `MaxCut` are in `P` together, from the isomorphisms. -/
+example : Knapsack ∈ P encKnapsack ↔ MaxCut ∈ P encMaxCut :=
+  (polyTimeIsomorphic_SAT_Knapsack.symm.trans polyTimeIsomorphic_SAT_MaxCut).mem_P_iff
+
+/-- `HittingSet` and `ThreeExactCover` are polynomial-time isomorphic, through `SAT`. -/
+example : PolyTimeIsomorphic encHittingSet encNatSetList HittingSet ThreeExactCover :=
+  polyTimeIsomorphic_SAT_HittingSet.symm.trans polyTimeIsomorphic_SAT_ThreeExactCover
+
+/-- `HittingSet` and `ThreeExactCover` lie in `P` together. -/
+example : HittingSet ∈ P encHittingSet ↔ ThreeExactCover ∈ P encNatSetList :=
+  (polyTimeIsomorphic_SAT_HittingSet.symm.trans polyTimeIsomorphic_SAT_ThreeExactCover).mem_P_iff
 
 end CslibFrontierTests.BermanHartmanis
