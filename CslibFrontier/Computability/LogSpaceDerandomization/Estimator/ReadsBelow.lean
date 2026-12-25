@@ -349,7 +349,7 @@ theorem encodedRowDigits_congr {read read' : DescriptorRead concreteParams.m} {M
     (τ : RowTask P concreteParams) (σ : Environment P 3) (x : ZMod P) :
     encodedRowDigits read p N ζBits ηBits c margin τ M σ x =
       encodedRowDigits read' p N ζBits ηBits c margin τ M σ x := by
-  unfold encodedRowDigits
+  unfold encodedRowDigits encodedGroupDigits encodedIncrement
   rw [encodedCandidateRow_congr h, DescriptorRead.incrementDigits_congr h]
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

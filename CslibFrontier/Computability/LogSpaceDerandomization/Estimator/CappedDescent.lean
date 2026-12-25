@@ -139,8 +139,8 @@ variable (read : DescriptorRead concreteParams.m) (p : EstimatorParams)
 noncomputable def descentCandidates (r : DescentRow P) (x : ZMod P) :
     CandidateRow (univ : Finset (ZMod P)) fun _ _ _ => 0 :=
   ClampedRowDigits.candidateRow (encodedCandidateRow read p N r.task r.budget r.env x)
-    concreteParams.K (c + 4 + margin) ηBits r.budget (fun j y ν => read.incrementDigits p
-      (.ofTask r.task) concreteParams.k N r.budget P ζBits c margin (ofEnv r.env) x.val j y.val ν)
+    concreteParams.K (c + 4 + margin) ηBits r.budget
+      (encodedIncrement read p N ζBits c margin r.task r.budget r.env x)
 
 variable (base : Move ℕ) (low : RowCallData concreteParams.m → Move ℕ) (M₀ tokens : ℕ)
   (admits : ℕ → ℕ → Bool)
@@ -274,8 +274,8 @@ theorem descentCandidates_term (r : DescentRow P) (x : ZMod P) (ℓ e : ℕ) :
         (.ofTask r.task) concreteParams.k N r.budget (r.slack ℓ) P (ofEnv r.env)
         read.position x.val).map Nat.cast := by
   have h := ClampedRowDigits.candidateRow_eq (encodedCandidateRow read p N r.task r.budget r.env x)
-    concreteParams.K (c + 4 + margin) ηBits r.budget fun j y ν => read.incrementDigits p
-      (.ofTask r.task) concreteParams.k N r.budget P ζBits c margin (ofEnv r.env) x.val j y.val ν
+    concreteParams.K (c + 4 + margin) ηBits r.budget
+      (encodedIncrement read p N ζBits c margin r.task r.budget r.env x)
   exact congrArg (fun Y : CandidateRow _ _ => Y.term (r.group ℓ) e) h
 
 /-- **The shapes of the lines**: a line is at a row of budget at most `M₀`, and it is a leaf along
@@ -407,8 +407,8 @@ theorem descentCandidates_terms (r : DescentRow P) (x : ZMod P) (j : ℕ) :
     (descentCandidates read p N ζBits ηBits c margin r x).terms j =
       descCount concreteParams.m p.walk N (dyadicSlack (groups r.budget) j) := by
   have h := ClampedRowDigits.candidateRow_eq (encodedCandidateRow read p N r.task r.budget r.env x)
-    concreteParams.K (c + 4 + margin) ηBits r.budget fun j y ν => read.incrementDigits p
-      (.ofTask r.task) concreteParams.k N r.budget P ζBits c margin (ofEnv r.env) x.val j y.val ν
+    concreteParams.K (c + 4 + margin) ηBits r.budget
+      (encodedIncrement read p N ζBits c margin r.task r.budget r.env x)
   exact congrArg (fun Y : CandidateRow _ _ => Y.terms j) h
 
 /-- The line facts behind validity: a step of the line of a term is undone by the inverse move,

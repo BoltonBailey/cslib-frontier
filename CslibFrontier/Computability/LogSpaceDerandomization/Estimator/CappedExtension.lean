@@ -30,6 +30,8 @@ preserves coverage.
 ## Main definitions
 
 * `encodedCandidateRow`: the candidates of a row from the encoded endpoints.
+* `encodedIncrement`, `encodedGroupDigits`: the increments and the clamped row before a group,
+  computed from the reads.
 * `encodedRowDigits`: the digits of the final clamped row computed from the reads.
 * `encodedPos`, `encodedStreams`: its final positions and its coordinate and default streams.
 * `encodedEntry`, `encodedRank`: the stream-prefix approximations of the first signal and the
@@ -74,15 +76,30 @@ or increment invariant: only its enumeration is read, by `ClampedRowDigits.itera
   mem _ _ _ _ _ := Finset.mem_univ _
   cover _ _ _ := rfl
 
-/-- **The digits of the final clamped row of a task, computed from the reads**: the digits of
-`ClampedRowDigits.iterate` after the last group, on the candidates of `encodedCandidateRow` and
-the increment digits of `read`, with clamp exponent `c + 4 + margin`. -/
+/-- The increment digits of the groups of a task, computed from the reads: the digits
+`DescriptorRead.incrementDigits` at the values of the cursor and of the candidate. -/
+@[expose] noncomputable def encodedIncrement (read : DescriptorRead concreteParams.m)
+    (p : EstimatorParams) (N ζBits c margin : ℕ) (τ : RowTask P concreteParams) (M : ℕ)
+    (σ : Environment P 3) (x : ZMod P) : ℕ → ZMod P → Fin 2 → ℕ → Dig :=
+  fun j y ν => read.incrementDigits p (.ofTask τ) concreteParams.k N M P ζBits c margin (ofEnv σ)
+    x.val j y.val ν
+
+/-- **The digits of the clamped row of a task before the group `j`, computed from the reads**:
+the digits of `ClampedRowDigits.iterate` before `j`, on the candidates of `encodedCandidateRow`
+and the increments `encodedIncrement`, with clamp exponent `c + 4 + margin`. They describe the
+clamped row for `j ≤ groups M`. -/
+@[expose] noncomputable def encodedGroupDigits (read : DescriptorRead concreteParams.m)
+    (p : EstimatorParams) (N ζBits ηBits c margin : ℕ) (τ : RowTask P concreteParams) (M : ℕ)
+    (σ : Environment P 3) (x : ZMod P) (j : ℕ) : ClampedRowDigits (ZMod P) :=
+  ClampedRowDigits.iterate (encodedCandidateRow read p N τ M σ x) concreteParams.K
+    (c + 4 + margin) ηBits M (encodedIncrement read p N ζBits c margin τ M σ x) j
+
+/-- **The digits of the final clamped row of a task, computed from the reads**: those of
+`encodedGroupDigits` after the last group. -/
 @[expose] noncomputable def encodedRowDigits (read : DescriptorRead concreteParams.m)
     (p : EstimatorParams) (N ζBits ηBits c margin : ℕ) (τ : RowTask P concreteParams) (M : ℕ)
     (σ : Environment P 3) (x : ZMod P) : ClampedRowDigits (ZMod P) :=
-  ClampedRowDigits.iterate (encodedCandidateRow read p N τ M σ x) concreteParams.K
-    (c + 4 + margin) ηBits M (fun j y ν => read.incrementDigits p (.ofTask τ) concreteParams.k N
-      M P ζBits c margin (ofEnv σ) x.val j y.val ν) (groups M)
+  encodedGroupDigits read p N ζBits ηBits c margin τ M σ x (groups M)
 
 /-- The final positions of a row at budget `M`, computed from the reads. -/
 @[expose] noncomputable def encodedPos (read : DescriptorRead concreteParams.m)
@@ -167,10 +184,9 @@ private theorem encodedRowDigits_eq (Q : PortSystem P B N) (p : EstimatorParams)
     (hread : read.Agrees Q E c M 1) :
     encodedRowDigits read p N ζBits ηBits c margin τ M σ x =
       ClampedRowDigits.iterate (descriptorCandidateRow Q p τ M hcover σ x fun _ _ => false)
-        concreteParams.K (c + 4 + margin) ηBits M (fun j y ν => read.incrementDigits p
-          (.ofTask τ) concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j y.val ν)
-        (groups M) := by
-  unfold encodedRowDigits
+        concreteParams.K (c + 4 + margin) ηBits M
+        (encodedIncrement read p N ζBits c margin τ M σ x) (groups M) := by
+  unfold encodedRowDigits encodedGroupDigits
   rw [ClampedRowDigits.iterate_congr (encodedCandidateRow read p N τ M σ x)
     (descriptorCandidateRow Q p τ M hcover σ x fun _ _ => false) rfl
     (encodedCandidateRow_term Q p τ σ x hread)]
@@ -193,8 +209,7 @@ theorem encodedStreams_value (Q : PortSystem P B N) (p : EstimatorParams)
       U * streamVal (fun t => (s.oldDefault t).val) = state.defaultValue := by
   intro s state U
   let X := descriptorCandidateRow Q p τ M hcover σ x fun _ _ => false
-  let inc (j : ℕ) (y : ZMod P) (ν : Fin 2) := read.incrementDigits p (.ofTask τ)
-    concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j y.val ν
+  let inc := encodedIncrement read p N ζBits c margin τ M σ x
   have hs : s = ⟨(ClampedRowDigits.iterate X concreteParams.K (c + 4 + margin) ηBits M inc
       (groups M)).coordinate, (ClampedRowDigits.iterate X concreteParams.K (c + 4 + margin)
       ηBits M inc (groups M)).defaultDigit⟩ := by
@@ -234,8 +249,7 @@ private theorem encodedPos_eq (Q : PortSystem P B N) (p : EstimatorParams)
     (hE : ∀ m, (E m).Shaped) {read : DescriptorRead concreteParams.m}
     (hread : read.Agrees Q E c M 1) :
     let X := descriptorCandidateRow Q p τ M hcover σ x fun _ _ => false
-    let inc (j : ℕ) (y : ZMod P) (ν : Fin 2) := read.incrementDigits p (.ofTask τ)
-      concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j y.val ν
+    let inc := encodedIncrement read p N ζBits c margin τ M σ x
     let keep := (ClampedRowDigits.candidateRow X concreteParams.K (c + 4 + margin) ηBits M
       inc).keep
     (∀ j < groups M, (descriptorCandidateRow Q p τ M hcover σ x keep).Tests
@@ -402,8 +416,7 @@ theorem PortSystem.exists_capAt_coversRowsAt (p : EstimatorParams) (e₀ : ZMod 
     exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))
   let keep (τ : RowTask P concreteParams) (σ : Environment P 3) (x : ZMod P) :=
     (ClampedRowDigits.candidateRow (descriptorCandidateRow Q p τ M hcover σ x fun _ _ => false)
-      concreteParams.K b ηBits M fun j y ν => read.incrementDigits p (.ofTask τ)
-        concreteParams.k N M P ζBits c margin (ofEnv σ) x.val j y.val ν).keep
+      concreteParams.K b ηBits M (encodedIncrement read p N ζBits c margin τ M σ x)).keep
   have hpos τ σ x := encodedPos_eq Q p τ σ x hcover hline hb hζ hη hE hread
   obtain ⟨Q', hbase', hsame, hcov, hports⟩ := PortSystem.exists_at_of_retained p e₀ Q hcover
     hcapN b keep (fun τ σ x _ => htable τ σ x) fun τ σ x _ => (hpos τ σ x).1
