@@ -13,6 +13,7 @@ public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Order.WithBot
 
+import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Foundations.Data.List.ArgMin
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.LinarithCast
@@ -1595,5 +1596,199 @@ theorem threshold_le_karpMinCycleMean_iff_bellmanFordPotential {n : ℕ} (G : Me
   rw [threshold_le_karpMinCycleMean_iff_exists_potential G hn p q hq,
     ← karpMinCycleMean_nonneg_iff_exists_potential (thresholdGame G p q) hn,
     karpMinCycleMean_nonneg_iff_bellmanFordPotential (thresholdGame G p q) hn]
+
+/-! ### Materialized compiler implementations -/
+
+section FastImpl
+
+private def liftLoopVec {n : ℕ} (G : MeanPayoffGame n) :
+    ℕ → Vector (WithTop ℕ) n → Array (Fin n) → Vector (WithTop ℕ) n × List (Fin n)
+  | 0, g, acc => (g, acc.toList)
+  | fuel + 1, g, acc =>
+    match findInconsistent G g.get with
+    | none => (g, acc.toList)
+    | some u =>
+      let gu' := max (g.get u) (liftTarget G g.get u)
+      liftLoopVec G fuel (g.set u.val gu' u.isLt) (acc.push u)
+
+private theorem get_set_eq_liftVertex {n : ℕ} (G : MeanPayoffGame n)
+    (g : Vector (WithTop ℕ) n) (u : Fin n) :
+    (g.set u.val (max (g.get u) (liftTarget G g.get u)) u.isLt).get =
+      liftVertex G g.get u := by
+  funext v
+  simp only [Vector.get_eq_getElem, liftVertex]
+  by_cases hvu : v = u
+  · subst hvu
+    simp only [↓reduceIte, Vector.getElem_set_self]
+  · have hne : u.val ≠ v.val := fun h => hvu (Fin.ext h.symm)
+    simp only [hvu, ↓reduceIte, Vector.getElem_set_ne u.isLt v.isLt hne]
+
+private theorem liftLoopVec_spec {n : ℕ} (G : MeanPayoffGame n) :
+    ∀ (fuel : ℕ) (g : Vector (WithTop ℕ) n) (acc : Array (Fin n)),
+      (liftLoopVec G fuel g acc).1.get = (liftLoop G fuel g.get).measure ∧
+        (liftLoopVec G fuel g acc).2 = acc.toList ++ (liftLoop G fuel g.get).trace
+  | 0, _, _ => ⟨rfl, by simp only [liftLoopVec, liftLoop, List.append_nil]⟩
+  | fuel + 1, g, acc => by
+    simp only [liftLoopVec, liftLoop]
+    cases hfind : findInconsistent G g.get with
+    | none => exact ⟨rfl, by simp only [List.append_nil]⟩
+    | some u =>
+      obtain ⟨h1, h2⟩ := liftLoopVec_spec G fuel
+        (g.set u.val (max (g.get u) (liftTarget G g.get u)) u.isLt) (acc.push u)
+      rw [get_set_eq_liftVertex] at h1 h2
+      rw [Array.toList_push, List.append_assoc, List.singleton_append] at h2
+      exact ⟨h1, h2⟩
+
+/-- Materialized energy-lifting vector and single-vertex lift trace for `G`. -/
+def runEnergyLiftingVec {n : ℕ} (G : MeanPayoffGame n) :
+    Vector (WithTop ℕ) n × List (Fin n) :=
+  liftLoopVec G (n * (G.cap + 1)) (Vector.replicate n ((0 : ℕ) : WithTop ℕ)) #[]
+
+private theorem runEnergyLiftingVec_spec {n : ℕ} (G : MeanPayoffGame n) :
+    (runEnergyLiftingVec G).1.get = leastProgressMeasure G ∧
+      (runEnergyLiftingVec G).2 = liftTrace G := by
+  have hzero : (Vector.replicate n ((0 : ℕ) : WithTop ℕ)).get =
+      fun _ : Fin n => ((0 : ℕ) : WithTop ℕ) := by
+    funext u
+    exact Vector.getElem_replicate u.isLt
+  obtain ⟨h1, h2⟩ := liftLoopVec_spec G (n * (G.cap + 1))
+    (Vector.replicate n ((0 : ℕ) : WithTop ℕ)) #[]
+  rw [hzero] at h1 h2
+  exact ⟨h1, h2⟩
+
+/-- Compiler implementation of `leastProgressMeasure` that binds the materialized
+`runEnergyLiftingVec` state before projecting vertex coordinates. -/
+@[expose, macro_inline] def leastProgressMeasureImpl {n : ℕ} (G : MeanPayoffGame n) :
+    Fin n → WithTop ℕ :=
+  have st : Vector (WithTop ℕ) n := (runEnergyLiftingVec G).1
+  fun u => st[u.val]
+
+/-- Proved compiler replacement of `leastProgressMeasure` by `leastProgressMeasureImpl`. -/
+@[csimp] theorem leastProgressMeasure_eq_leastProgressMeasureImpl :
+    @leastProgressMeasure = @leastProgressMeasureImpl := by
+  funext n G u
+  exact (congrFun (runEnergyLiftingVec_spec G).1 u).symm
+
+/-- Compiler implementation of `liftTrace` backed by `runEnergyLiftingVec`. -/
+def liftTraceImpl {n : ℕ} (G : MeanPayoffGame n) : List (Fin n) :=
+  (runEnergyLiftingVec G).2
+
+/-- Proved compiler replacement of `liftTrace` by `liftTraceImpl`. -/
+@[csimp] theorem liftTrace_eq_liftTraceImpl : @liftTrace = @liftTraceImpl := by
+  funext n G
+  exact (runEnergyLiftingVec_spec G).2.symm
+
+/-- Compiler implementation of `liftedOutDegreeSum` backed by `liftTraceImpl`. -/
+def liftedOutDegreeSumImpl {n : ℕ} (G : MeanPayoffGame n) : ℕ :=
+  ((liftTraceImpl G).map fun u => (G.edges u).length).sum
+
+/-- Proved compiler replacement of `liftedOutDegreeSum` by `liftedOutDegreeSumImpl`. -/
+@[csimp] theorem liftedOutDegreeSum_eq_liftedOutDegreeSumImpl :
+    @liftedOutDegreeSum = @liftedOutDegreeSumImpl := by
+  funext n G
+  rw [liftedOutDegreeSum, liftedOutDegreeSumImpl, liftTrace_eq_liftTraceImpl]
+
+/-- Materialized `(n - 1)`-round Bellman-Ford distance vector on `G`. -/
+def bellmanFordVec {n : ℕ} (G : MeanPayoffGame n) : Vector ℤ n :=
+  (fun d : Vector ℤ n => Vector.ofFn fun u => bfStep G d.get u)^[n - 1]
+    (Vector.replicate n 0)
+
+private theorem get_bellmanFordIter {n : ℕ} (G : MeanPayoffGame n) :
+    ∀ k : ℕ,
+      ((fun d : Vector ℤ n => Vector.ofFn fun u => bfStep G d.get u)^[k]
+        (Vector.replicate n 0)).get = bfIter G k
+  | 0 => by
+    funext u
+    exact Vector.getElem_replicate u.isLt
+  | k + 1 => by
+    rw [Function.iterate_succ_apply', bfIter, ← get_bellmanFordIter G k]
+    funext u
+    exact Vector.getElem_ofFn u.isLt
+
+/-- Compiler implementation of `bellmanFordPotential` that binds the materialized
+`bellmanFordVec` vector before projecting vertex coordinates. -/
+@[expose, macro_inline] def bellmanFordPotentialImpl {n : ℕ} (G : MeanPayoffGame n) : Fin n → ℤ :=
+  have d : Vector ℤ n := bellmanFordVec G
+  fun u => -d[u.val]
+
+/-- Proved compiler replacement of `bellmanFordPotential` by `bellmanFordPotentialImpl`. -/
+@[csimp] theorem bellmanFordPotential_eq_bellmanFordPotentialImpl :
+    @bellmanFordPotential = @bellmanFordPotentialImpl := by
+  funext n G u
+  simp only [bellmanFordPotential, bellmanFordPotentialImpl, bellmanFordVec]
+  rw [← get_bellmanFordIter G (n - 1)]
+  rfl
+
+private def exactWalkTable {n : ℕ} (G : MeanPayoffGame n) :
+    (m : ℕ) → Vector (Vector ℤ n) (m + 1)
+  | 0 => #v[Vector.replicate n 0]
+  | m + 1 =>
+    let prev := exactWalkTable G m
+    let last := prev[m]
+    prev.push (Vector.ofFn fun u => exactWalkStep G last.get u)
+
+private theorem get_exactWalkTable {n : ℕ} (G : MeanPayoffGame n) :
+    ∀ (m k : ℕ) (hk : k < m + 1),
+      (exactWalkTable G m)[k].get = exactWalkMin G k
+  | 0, k, hk => by
+    obtain rfl : k = 0 := by omega
+    funext u
+    exact Vector.getElem_replicate u.isLt
+  | m + 1, k, hk => by
+    simp only [exactWalkTable, Vector.getElem_push]
+    split_ifs with hlt
+    · exact get_exactWalkTable G m k hlt
+    · obtain rfl : k = m + 1 := by omega
+      rw [exactWalkMin, ← get_exactWalkTable G m m (Nat.lt_succ_self m)]
+      funext u
+      exact Vector.getElem_ofFn u.isLt
+
+/-- Compiler implementation of `karpMinCycleMean` tabulating all `n + 1` minimum-walk layers in
+materialized `Vector` rows. -/
+def karpMinCycleMeanImpl {n : ℕ} (G : MeanPayoffGame n) (hn : 0 < n) : ℚ :=
+  let table := exactWalkTable G n
+  let dn := table[n]
+  let vertexRatios : Vector ℚ n := Vector.ofFn fun u =>
+    let dnu := dn[u.val]
+    let ratio : Fin n → ℚ := fun k =>
+      ((dnu - table[k.val][u.val] : ℤ) : ℚ) / ((n - k.val : ℕ) : ℚ)
+    ((List.finRange n).map ratio).foldl max (ratio ⟨0, hn⟩)
+  let best := ((List.finRange n).argmin vertexRatios.get).getD ⟨0, hn⟩
+  vertexRatios.get best
+
+/-- Proved compiler replacement of `karpMinCycleMean` by `karpMinCycleMeanImpl`. -/
+@[csimp] theorem karpMinCycleMean_eq_karpMinCycleMeanImpl :
+    @karpMinCycleMean = @karpMinCycleMeanImpl := by
+  funext n G hn
+  simp only [karpMinCycleMean, karpMinCycleMeanImpl]
+  have hvr : ∀ u : Fin n,
+      (((List.finRange n).map fun k : Fin n =>
+          (((exactWalkTable G n)[n][u.val] - (exactWalkTable G n)[k.val][u.val] : ℤ) : ℚ) /
+            ((n - k.val : ℕ) : ℚ)).foldl max
+        ((((exactWalkTable G n)[n][u.val] - (exactWalkTable G n)[0][u.val] : ℤ) : ℚ) /
+          ((n - 0 : ℕ) : ℚ))) =
+        karpVertexRatio G hn u := by
+    intro u
+    have hn_eq := congrFun (get_exactWalkTable G n n (Nat.lt_succ_self n)) u
+    have hk_eq : ∀ k : Fin n,
+        (exactWalkTable G n)[k.val][u.val] = exactWalkMin G k.val u := fun k =>
+      congrFun (get_exactWalkTable G n k.val (Nat.lt_succ_of_lt k.isLt)) u
+    have h0_eq : (exactWalkTable G n)[0][u.val] = exactWalkMin G 0 u :=
+      hk_eq ⟨0, hn⟩
+    simp only [karpVertexRatio, Vector.get_eq_getElem] at hn_eq h0_eq ⊢
+    simp only [hn_eq, hk_eq, h0_eq]
+  have hfn :
+      (Vector.ofFn fun v : Fin n =>
+        ((List.finRange n).map fun k : Fin n =>
+          (((exactWalkTable G n)[n][v.val] - (exactWalkTable G n)[k.val][v.val] : ℤ) : ℚ) /
+            ((n - k.val : ℕ) : ℚ)).foldl max
+          ((((exactWalkTable G n)[n][v.val] - (exactWalkTable G n)[0][v.val] : ℤ) : ℚ) /
+            ((n - 0 : ℕ) : ℚ))).get =
+      karpVertexRatio G hn := by
+    funext u
+    rw [Vector.get_eq_getElem, Vector.getElem_ofFn u.isLt, hvr u]
+  rw [hfn]
+
+end FastImpl
 
 end Cslib.Algorithms.Games.MeanPayoff

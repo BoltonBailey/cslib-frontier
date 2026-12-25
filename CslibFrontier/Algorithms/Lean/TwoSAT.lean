@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
 public import CslibFrontier.Computability.Complexity.Problems.TwoSAT
+public import CslibFrontier.Foundations.Data.KeyedVector
 import CslibFrontier.Foundations.Data.List.Fold
 
 /-!
@@ -382,43 +383,19 @@ section FastImpl
 
 variable {V : Type*} [DecidableEq V]
 
-/-- Look up a key in a materialized `Vector`, returning `dflt` when absent. -/
-private def lookupVec {α γ : Type*} [DecidableEq α] (keys : List α) (vec : Vector γ keys.length)
-    (dflt : γ) (x : α) : γ :=
-  if h : keys.idxOf x < keys.length then vec[keys.idxOf x] else dflt
-
-private theorem lookupVec_set {α γ : Type*} [DecidableEq α] (keys : List α)
-    (vec : Vector γ keys.length) (dflt : γ) {v : α} (hv : keys.idxOf v < keys.length) (val : γ) :
-    lookupVec keys (vec.set (keys.idxOf v) val) dflt =
-      Function.update (lookupVec keys vec dflt) v val := by
-  funext x
-  by_cases hxv : x = v
-  · subst hxv
-    simp only [lookupVec, hv, ↓reduceDIte, Vector.getElem_set_self, Function.update_self]
-  · simp only [lookupVec, Function.update_of_ne hxv]
-    split_ifs with hx
-    · exact Vector.getElem_set_ne hv hx fun heq =>
-        hxv ((List.idxOf_inj (List.idxOf_lt_length_iff.1 hx)).1 heq.symm)
-    · rfl
-
-private theorem lookupVec_replicate {α γ : Type*} [DecidableEq α] (keys : List α) (dflt : γ) :
-    lookupVec keys (Vector.replicate keys.length dflt) dflt = fun _ => dflt := by
-  funext x
-  simp only [lookupVec, Vector.getElem_replicate, dite_eq_ite, ite_self]
-
 /-- Cons `v` onto the bucket of `k` in a materialized adjacency vector. -/
 private def consBucket {α : Type*} [DecidableEq α] (keys : List α)
     (vec : Vector (List α) keys.length) (k v : α) : Vector (List α) keys.length :=
   if h : keys.idxOf k < keys.length then vec.set (keys.idxOf k) (v :: vec[keys.idxOf k]) else vec
 
-private theorem lookupVec_consBucket {α : Type*} [DecidableEq α] (keys : List α)
+private theorem lookupKeyVec_consBucket {α : Type*} [DecidableEq α] (keys : List α)
     (vec : Vector (List α) keys.length) {k : α} (hk : k ∈ keys) (v : α) :
-    lookupVec keys (consBucket keys vec k v) [] =
-      Function.update (lookupVec keys vec []) k (v :: lookupVec keys vec [] k) := by
+    lookupKeyVec keys (consBucket keys vec k v) (fun _ => []) =
+      Function.update (lookupKeyVec keys vec (fun _ => [])) k
+        (v :: lookupKeyVec keys vec (fun _ => []) k) := by
   have hlt : keys.idxOf k < keys.length := List.idxOf_lt_length_of_mem hk
-  simp only [consBucket, hlt, ↓reduceDIte, lookupVec_set keys vec [] hlt]
-  congr 2
-  simp only [lookupVec, hlt, ↓reduceDIte]
+  simp only [consBucket, hlt, ↓reduceDIte, lookupKeyVec_set keys vec (fun _ => []) hlt,
+    lookupKeyVec_of_lt keys vec (fun _ => []) hlt]
 
 /-- Add the implication arcs of one clause to a materialized adjacency vector. -/
 private def addClauseVec (keys : List (Literal V))
@@ -427,72 +404,74 @@ private def addClauseVec (keys : List (Literal V))
   | [a, b] => consBucket keys (consBucket keys vec a.negate b) b.negate a
   | _ => vec
 
-private theorem lookupVec_addClauseVec (keys : List (Literal V))
+private theorem lookupKeyVec_addClauseVec (keys : List (Literal V))
     (vec : Vector (List (Literal V)) keys.length) (c : Clause V)
     (hc : ∀ ℓ ∈ c, ℓ.negate ∈ keys) :
-    lookupVec keys (addClauseVec keys vec c) [] =
-      addClauseEdges (lookupVec keys vec []) c := by
+    lookupKeyVec keys (addClauseVec keys vec c) (fun _ => []) =
+      addClauseEdges (lookupKeyVec keys vec (fun _ => [])) c := by
   rcases c with _ | ⟨a, _ | ⟨b, _ | ⟨d, cs⟩⟩⟩
   · rfl
-  · exact lookupVec_consBucket keys vec (hc a List.mem_cons_self) a
+  · exact lookupKeyVec_consBucket keys vec (hc a List.mem_cons_self) a
   · rw [addClauseVec,
-      lookupVec_consBucket keys _ (hc b (List.mem_cons_of_mem a List.mem_cons_self)) a,
-      lookupVec_consBucket keys vec (hc a List.mem_cons_self) b]
+      lookupKeyVec_consBucket keys _ (hc b (List.mem_cons_of_mem a List.mem_cons_self)) a,
+      lookupKeyVec_consBucket keys vec (hc a List.mem_cons_self) b]
     rfl
   · rfl
 
-private theorem lookupVec_foldl_addClauseVec (keys : List (Literal V)) :
+private theorem lookupKeyVec_foldl_addClauseVec (keys : List (Literal V)) :
     ∀ (φ : CNF V) (vec : Vector (List (Literal V)) keys.length),
       (∀ c ∈ φ, ∀ ℓ ∈ c, ℓ.negate ∈ keys) →
-      lookupVec keys (φ.foldl (addClauseVec keys) vec) [] =
-        φ.foldl addClauseEdges (lookupVec keys vec [])
+      lookupKeyVec keys (φ.foldl (addClauseVec keys) vec) (fun _ => []) =
+        φ.foldl addClauseEdges (lookupKeyVec keys vec (fun _ => []))
   | [], _, _ => rfl
   | c :: φ, vec, hφ => by
     rw [List.foldl_cons, List.foldl_cons,
-      lookupVec_foldl_addClauseVec keys φ _ (fun x hx => hφ x (List.mem_cons_of_mem c hx)),
-      lookupVec_addClauseVec keys vec c (hφ c List.mem_cons_self)]
+      lookupKeyVec_foldl_addClauseVec keys φ _ (fun x hx => hφ x (List.mem_cons_of_mem c hx)),
+      lookupKeyVec_addClauseVec keys vec c (hφ c List.mem_cons_self)]
 
-private theorem lookupVec_transposeInner {α : Type*} [DecidableEq α] (keys : List α) (u : α) :
+private theorem lookupKeyVec_transposeInner {α : Type*} [DecidableEq α] (keys : List α) (u : α) :
     ∀ (l : List α) (vec : Vector (List α) keys.length),
       (∀ v ∈ l, v ∈ keys) →
-      lookupVec keys (l.foldl (fun vec v => consBucket keys vec v u) vec) [] =
-        l.foldl (fun rev v => Function.update rev v (u :: rev v)) (lookupVec keys vec [])
+      lookupKeyVec keys (l.foldl (fun vec v => consBucket keys vec v u) vec) (fun _ => []) =
+        l.foldl (fun rev v => Function.update rev v (u :: rev v))
+          (lookupKeyVec keys vec (fun _ => []))
   | [], _, _ => rfl
   | v :: l, vec, hl => by
     rw [List.foldl_cons, List.foldl_cons,
-      lookupVec_transposeInner keys u l _ (fun x hx => hl x (List.mem_cons_of_mem v hx)),
-      lookupVec_consBucket keys vec (hl v List.mem_cons_self) u]
+      lookupKeyVec_transposeInner keys u l _ (fun x hx => hl x (List.mem_cons_of_mem v hx)),
+      lookupKeyVec_consBucket keys vec (hl v List.mem_cons_self) u]
 
-private theorem lookupVec_transpose {α : Type*} [DecidableEq α] (keys : List α)
+private theorem lookupKeyVec_transpose {α : Type*} [DecidableEq α] (keys : List α)
     (adj : α → List α) :
     ∀ (vs : List α) (vec : Vector (List α) keys.length),
       (∀ u ∈ vs, ∀ v ∈ adj u, v ∈ keys) →
-      lookupVec keys
-        (vs.foldl (fun vec u => (adj u).foldl (fun vec v => consBucket keys vec v u) vec) vec) [] =
+      lookupKeyVec keys
+        (vs.foldl (fun vec u => (adj u).foldl (fun vec v => consBucket keys vec v u) vec) vec)
+        (fun _ => []) =
         vs.foldl (fun rev u => (adj u).foldl (fun rev v => Function.update rev v (u :: rev v)) rev)
-          (lookupVec keys vec [])
+          (lookupKeyVec keys vec (fun _ => []))
   | [], _, _ => rfl
   | u :: vs, vec, hvs => by
     rw [List.foldl_cons, List.foldl_cons,
-      lookupVec_transpose keys adj vs _ (fun x hx => hvs x (List.mem_cons_of_mem u hx)),
-      lookupVec_transposeInner keys u (adj u) vec (hvs u List.mem_cons_self)]
+      lookupKeyVec_transpose keys adj vs _ (fun x hx => hvs x (List.mem_cons_of_mem u hx)),
+      lookupKeyVec_transposeInner keys u (adj u) vec (hvs u List.mem_cons_self)]
 
 /-- Write a constant value `idx` at key `v` in a materialized `Vector ℕ`. -/
 private def setNatKey {α : Type*} [DecidableEq α] (keys : List α) (vec : Vector ℕ keys.length)
     (v : α) (idx : ℕ) : Vector ℕ keys.length :=
   if h : keys.idxOf v < keys.length then vec.set (keys.idxOf v) idx else vec
 
-private theorem lookupVec_foldl_setNatKey {α : Type*} [DecidableEq α] (keys : List α) (idx : ℕ) :
+private theorem lookupKeyVec_foldl_setNatKey {α : Type*} [DecidableEq α] (keys : List α) (idx : ℕ) :
     ∀ (c : List α) (vec : Vector ℕ keys.length),
       (∀ v ∈ c, v ∈ keys) →
-      lookupVec keys (c.foldl (fun vec v => setNatKey keys vec v idx) vec) 0 =
-        c.foldl (fun f v => Function.update f v idx) (lookupVec keys vec 0)
+      lookupKeyVec keys (c.foldl (fun vec v => setNatKey keys vec v idx) vec) (fun _ => 0) =
+        c.foldl (fun f v => Function.update f v idx) (lookupKeyVec keys vec (fun _ => 0))
   | [], _, _ => rfl
   | v :: c, vec, hc => by
     have hv : keys.idxOf v < keys.length := List.idxOf_lt_length_of_mem (hc v List.mem_cons_self)
     rw [List.foldl_cons, List.foldl_cons,
-      lookupVec_foldl_setNatKey keys idx c _ (fun x hx => hc x (List.mem_cons_of_mem v hx))]
-    simp only [setNatKey, hv, ↓reduceDIte, lookupVec_set keys vec 0 hv idx]
+      lookupKeyVec_foldl_setNatKey keys idx c _ (fun x hx => hc x (List.mem_cons_of_mem v hx))]
+    simp only [setNatKey, hv, ↓reduceDIte, lookupKeyVec_set keys vec (fun _ => 0) hv idx]
 
 private def indexComponentsVec {α : Type*} [DecidableEq α] (keys : List α) :
     ℕ → List (List α) → Vector ℕ keys.length → Vector ℕ keys.length
@@ -500,17 +479,17 @@ private def indexComponentsVec {α : Type*} [DecidableEq α] (keys : List α) :
   | idx, c :: cs, vec =>
     indexComponentsVec keys (idx + 1) cs (c.foldl (fun vec v => setNatKey keys vec v idx) vec)
 
-private theorem lookupVec_indexComponentsVec {α : Type*} [DecidableEq α] (keys : List α) :
+private theorem lookupKeyVec_indexComponentsVec {α : Type*} [DecidableEq α] (keys : List α) :
     ∀ (idx : ℕ) (cs : List (List α)) (vec : Vector ℕ keys.length),
       (∀ c ∈ cs, ∀ v ∈ c, v ∈ keys) →
-      lookupVec keys (indexComponentsVec keys idx cs vec) 0 =
-        indexComponentsAux idx cs (lookupVec keys vec 0)
+      lookupKeyVec keys (indexComponentsVec keys idx cs vec) (fun _ => 0) =
+        indexComponentsAux idx cs (lookupKeyVec keys vec (fun _ => 0))
   | _, [], _, _ => rfl
   | idx, c :: cs, vec, hcs => by
     rw [indexComponentsVec, indexComponentsAux,
-      lookupVec_indexComponentsVec keys (idx + 1) cs _
+      lookupKeyVec_indexComponentsVec keys (idx + 1) cs _
         (fun x hx => hcs x (List.mem_cons_of_mem c hx)),
-      lookupVec_foldl_setNatKey keys idx c vec (hcs c List.mem_cons_self)]
+      lookupKeyVec_foldl_setNatKey keys idx c vec (hcs c List.mem_cons_self)]
 
 /-- Compiler implementation of `addClauseEdges` evaluating `adj` at most once per query. -/
 def addClauseEdgesImpl (adj : Literal V → List (Literal V)) :
@@ -575,17 +554,17 @@ def solveVecImpl (vs : List V) (φ : CNF V) : Option (V → Bool) :=
     let lits := literalList vs
     let adjKeys := (lits ++ φ.flatMap fun c : Clause V => c.map fun ℓ => ℓ.negate).eraseDups
     let adjVec := φ.foldl (addClauseVec adjKeys) (Vector.replicate adjKeys.length [])
-    let adj := lookupVec adjKeys adjVec []
+    let adj := lookupKeyVec adjKeys adjVec (fun _ => [])
     let ord := topologicalSort adj lits
     let revKeys := (lits ++ lits.flatMap adj).eraseDups
     let revVec := lits.foldl
       (fun vec u => (adj u).foldl (fun vec v => consBucket revKeys vec v u) vec)
       (Vector.replicate revKeys.length [])
-    let revAdj := lookupVec revKeys revVec []
+    let revAdj := lookupKeyVec revKeys revVec (fun _ => [])
     let comps := peelSCCs revAdj lits.length ∅ ord
     let idxKeys := comps.flatten.eraseDups
     let idxVec := indexComponentsVec idxKeys 0 comps (Vector.replicate idxKeys.length 0)
-    let compIdx := lookupVec idxKeys idxVec 0
+    let compIdx := lookupKeyVec idxKeys idxVec (fun _ => 0)
     extractAssignment vs compIdx
   else
     none
@@ -600,30 +579,32 @@ def solveVecImpl (vs : List V) (φ : CNF V) : Option (V → Bool) :=
     have hadj_keys : ∀ c ∈ φ, ∀ ℓ ∈ c, ℓ.negate ∈ adjKeys := fun c hc ℓ hℓ =>
       List.mem_eraseDups.2 (List.mem_append_right _
         (List.mem_flatMap.2 ⟨c, hc, List.mem_map.2 ⟨ℓ, hℓ, rfl⟩⟩))
-    have hadj : lookupVec adjKeys (φ.foldl (addClauseVec adjKeys)
-        (Vector.replicate adjKeys.length [])) [] = implicationAdj φ := by
-      rw [lookupVec_foldl_addClauseVec adjKeys φ _ hadj_keys, lookupVec_replicate, implicationAdj]
-    set adj := lookupVec adjKeys (φ.foldl (addClauseVec adjKeys)
-      (Vector.replicate adjKeys.length [])) []
+    have hadj : lookupKeyVec adjKeys (φ.foldl (addClauseVec adjKeys)
+        (Vector.replicate adjKeys.length [])) (fun _ => []) = implicationAdj φ := by
+      rw [lookupKeyVec_foldl_addClauseVec adjKeys φ _ hadj_keys, lookupKeyVec_replicate,
+        implicationAdj]
+    set adj := lookupKeyVec adjKeys (φ.foldl (addClauseVec adjKeys)
+      (Vector.replicate adjKeys.length [])) (fun _ => [])
     set revKeys := (lits ++ lits.flatMap adj).eraseDups
     have hrev_keys : ∀ u ∈ lits, ∀ v ∈ adj u, v ∈ revKeys := fun u hu v hv =>
       List.mem_eraseDups.2 (List.mem_append_right _ (List.mem_flatMap.2 ⟨u, hu, hv⟩))
-    have hrev : lookupVec revKeys
+    have hrev : lookupKeyVec revKeys
         (lits.foldl (fun vec u => (adj u).foldl (fun vec v => consBucket revKeys vec v u) vec)
-          (Vector.replicate revKeys.length [])) [] = transposeAdj adj lits := by
-      rw [lookupVec_transpose revKeys adj lits _ hrev_keys, lookupVec_replicate, transposeAdj]
-    set comps := peelSCCs (lookupVec revKeys
+          (Vector.replicate revKeys.length [])) (fun _ => []) = transposeAdj adj lits := by
+      rw [lookupKeyVec_transpose revKeys adj lits _ hrev_keys, lookupKeyVec_replicate, transposeAdj]
+    set comps := peelSCCs (lookupKeyVec revKeys
       (lits.foldl (fun vec u => (adj u).foldl (fun vec v => consBucket revKeys vec v u) vec)
-        (Vector.replicate revKeys.length [])) []) lits.length ∅ (topologicalSort adj lits)
+        (Vector.replicate revKeys.length [])) (fun _ => [])) lits.length ∅
+      (topologicalSort adj lits)
     have hcomps : comps = sccs (implicationAdj φ) lits := by
       rw [sccs, ← hadj, ← hrev]
     set idxKeys := comps.flatten.eraseDups
     have hidx_keys : ∀ c ∈ comps, ∀ v ∈ c, v ∈ idxKeys := fun c hc v hv =>
       List.mem_eraseDups.2 (List.mem_flatten.2 ⟨c, hc, hv⟩)
-    have hidx : lookupVec idxKeys
-        (indexComponentsVec idxKeys 0 comps (Vector.replicate idxKeys.length 0)) 0 =
+    have hidx : lookupKeyVec idxKeys
+        (indexComponentsVec idxKeys 0 comps (Vector.replicate idxKeys.length 0)) (fun _ => 0) =
         indexComponents comps := by
-      rw [lookupVec_indexComponentsVec idxKeys 0 comps _ hidx_keys, lookupVec_replicate,
+      rw [lookupKeyVec_indexComponentsVec idxKeys 0 comps _ hidx_keys, lookupKeyVec_replicate,
         indexComponents]
     dsimp only
     rw [hidx, hcomps]

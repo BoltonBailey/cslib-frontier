@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.Cone
+import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -272,6 +273,151 @@ def faultyValue (F : List Fault) (us : ℕ → BitString N.inputs) (x : BitStrin
   rw [faultyRun_nil, faultySignals_id]
   rfl
 
+/-! ### Materialized compiler implementations for faulty runs -/
+
+private def evalFaultyGatesArr (m : ℕ → Bool → Bool) (init : Array Bool)
+    (gates : List (Op × List ℕ)) : Array Bool :=
+  gates.foldl (init := init) fun vals g =>
+    vals.push (m vals.size
+      (interpretation g.1 fun a => g.2[a.val]?.elim false (vals.getD · false)))
+
+private theorem toList_evalFaultyGatesArr (m : ℕ → Bool → Bool) (init : Array Bool)
+    (gates : List (Op × List ℕ)) :
+    (evalFaultyGatesArr m init gates).toList = gates.foldl (faultyGate m) init.toList := by
+  induction gates generalizing init with
+  | nil => rfl
+  | cons g gs ih =>
+    rcases g with ⟨op, args⟩
+    simp only [evalFaultyGatesArr, List.foldl_cons, faultyGate]
+    rw [← evalFaultyGatesArr, ih, Array.toList_push]
+    refine congrArg
+      (fun f => gs.foldl (faultyGate m) (init.toList ++ [m init.size (interpretation op f)]))
+      (funext fun a => ?_)
+    cases args[a.val]? with
+    | none => rfl
+    | some w =>
+      simp only [Option.elim_some, Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD,
+        Array.getElem?_toList]
+
+private def faultySignalsArr (N : Netlist) (m : ℕ → Bool → Bool)
+    (u : BitString N.inputs) (x : BitString N.regs) : Array Bool :=
+  evalFaultyGatesArr m
+    (Array.ofFn (fun i => m i (u i)) ++ Array.ofFn (fun i => m (N.inputs + i) (x i)))
+    N.gates
+
+private theorem toList_faultySignalsArr (m : ℕ → Bool → Bool)
+    (u : BitString N.inputs) (x : BitString N.regs) :
+    (faultySignalsArr N m u x).toList = N.faultySignals m u x := by
+  simp only [faultySignalsArr, faultySignals, toList_evalFaultyGatesArr, Array.toList_append,
+    Array.toList_ofFn]
+
+private theorem getD_faultySignalsArr (m : ℕ → Bool → Bool)
+    (u : BitString N.inputs) (x : BitString N.regs) (j : ℕ) :
+    (faultySignalsArr N m u x).getD j false = (N.faultySignals m u x).getD j false := by
+  rw [← toList_faultySignalsArr, Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD,
+    Array.getElem?_toList]
+
+/-- Compiler implementation of `Netlist.faultySignals` evaluating gates sequentially in an
+`Array Bool`. -/
+@[no_expose] def faultySignalsArrImpl (m : ℕ → Bool → Bool) (u : BitString N.inputs)
+    (x : BitString N.regs) : List Bool :=
+  (faultySignalsArr N m u x).toList
+
+/-- Proved compiler replacement of `Netlist.faultySignals` by `Netlist.faultySignalsArrImpl`. -/
+@[csimp] theorem faultySignals_eq_faultySignalsArrImpl :
+    @Netlist.faultySignals = @Netlist.faultySignalsArrImpl := by
+  funext N m u x
+  exact (N.toList_faultySignalsArr m u x).symm
+
+/-- Materialized next-state vector for one faulty clock cycle. -/
+@[no_expose] def faultyStepVec (m : ℕ → Bool → Bool) (u : BitString N.inputs)
+    (x : BitString N.regs) : Vector Bool N.regs :=
+  let sigs := faultySignalsArr N m u x
+  let nextVec : Vector ℕ N.regs := ⟨N.next.toArray, by simp only [List.size_toArray, regs]⟩
+  Vector.ofFn fun i : Fin N.regs => sigs.getD nextVec[i] false
+
+/-- Compiler implementation of `Netlist.faultyStep` that binds the materialized
+`Netlist.faultyStepVec` state before projecting flip-flop indices. -/
+@[macro_inline] def faultyStepArrImpl (m : ℕ → Bool → Bool) (u : BitString N.inputs)
+    (x : BitString N.regs) : BitString N.regs :=
+  have st : Vector Bool N.regs := N.faultyStepVec m u x
+  fun i => st[i.val]
+
+/-- Proved compiler replacement of `Netlist.faultyStep` by `Netlist.faultyStepArrImpl`. -/
+@[csimp] theorem faultyStep_eq_faultyStepArrImpl :
+    @Netlist.faultyStep = @Netlist.faultyStepArrImpl := by
+  funext N m u x i
+  simp only [faultyStep, faultyStepArrImpl, faultyStepVec, Vector.getElem_ofFn]
+  change (N.faultySignals m u x).getD (N.next.getD i 0) false =
+    (faultySignalsArr N m u x).getD N.next[i.val] false
+  rw [List.getD_eq_getElem _ _ i.isLt, getD_faultySignalsArr]
+
+private def faultyRunVecLoop (N : Netlist) (F : List Fault) (us : ℕ → BitString N.inputs)
+    (nextVec : Vector ℕ N.regs) : ℕ → ℕ → Vector Bool N.regs → Vector Bool N.regs
+  | 0, _, st => st
+  | rem + 1, k, st =>
+    let sigs := faultySignalsArr N (Fault.tamper F k) (us k) st.get
+    let st' : Vector Bool N.regs :=
+      Vector.ofFn fun i : Fin N.regs => sigs.getD nextVec[i] false
+    faultyRunVecLoop N F us nextVec rem (k + 1) st'
+
+private theorem get_faultyRunVecLoop (N : Netlist) (F : List Fault) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (hnext : N.next.toArray.size = N.regs) :
+    ∀ (rem k : ℕ) (st : Vector Bool N.regs),
+      st.get = N.faultyRun F us x k →
+      (faultyRunVecLoop N F us ⟨N.next.toArray, hnext⟩ rem k st).get =
+        N.faultyRun F us x (k + rem)
+  | 0, _, _, hst => by simpa only [faultyRunVecLoop, Nat.add_zero] using hst
+  | rem + 1, k, st, hst => by
+    simp only [faultyRunVecLoop]
+    rw [show k + (rem + 1) = (k + 1) + rem by omega]
+    refine get_faultyRunVecLoop N F us x hnext rem (k + 1) _ ?_
+    funext i
+    simp only [Vector.get, Vector.toArray_ofFn, Array.getElem_ofFn]
+    change (faultySignalsArr N (Fault.tamper F k) (us k) st.get).getD N.next[i.val] false =
+      (N.faultySignals (Fault.tamper F k) (us k) (N.faultyRun F us x k)).getD
+        (N.next.getD i 0) false
+    rw [List.getD_eq_getElem _ _ i.isLt, hst, getD_faultySignalsArr]
+
+/-- Materialized flip-flop state vector after `t` faulty clock cycles. -/
+@[no_expose] def faultyRunVec (F : List Fault) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (t : ℕ) : Vector Bool N.regs :=
+  faultyRunVecLoop N F us ⟨N.next.toArray, by simp only [List.size_toArray, regs]⟩
+    t 0 (Vector.ofFn x)
+
+private theorem get_faultyRunVec (F : List Fault) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (t : ℕ) :
+    (N.faultyRunVec F us x t).get = N.faultyRun F us x t := by
+  simpa only [faultyRunVec, Nat.zero_add] using
+    get_faultyRunVecLoop N F us x (by simp only [List.size_toArray, regs]) t 0 (Vector.ofFn x)
+      (funext (Vector.get_ofFn x))
+
+/-- Compiler implementation of `Netlist.faultyRun` that binds the materialized
+`Netlist.faultyRunVec` state before projecting flip-flop indices. -/
+@[macro_inline] def faultyRunVecImpl (F : List Fault) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (t : ℕ) : BitString N.regs :=
+  have st : Vector Bool N.regs := N.faultyRunVec F us x t
+  fun i => st[i.val]
+
+/-- Proved compiler replacement of `Netlist.faultyRun` by `Netlist.faultyRunVecImpl`. -/
+@[csimp] theorem faultyRun_eq_faultyRunVecImpl :
+    @Netlist.faultyRun = @Netlist.faultyRunVecImpl := by
+  funext N F us x t i
+  exact (congrFun (N.get_faultyRunVec F us x t) i).symm
+
+/-- Compiler implementation of `Netlist.faultyValue` backed by `Netlist.faultyRunVec` and
+`Array Bool` gate evaluation. -/
+@[no_expose] def faultyValueArrImpl (F : List Fault) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (t j : ℕ) : Bool :=
+  let st := N.faultyRunVec F us x t
+  (faultySignalsArr N (Fault.tamper F t) (us t) st.get).getD j false
+
+/-- Proved compiler replacement of `Netlist.faultyValue` by `Netlist.faultyValueArrImpl`. -/
+@[csimp] theorem faultyValue_eq_faultyValueArrImpl :
+    @Netlist.faultyValue = @Netlist.faultyValueArrImpl := by
+  funext N F us x t j
+  simp only [faultyValue, faultyValueArrImpl, get_faultyRunVec, getD_faultySignalsArr]
+
 variable {N} (P : FaultSpec) (us : ℕ → BitString N.inputs) (x : BitString N.regs)
 
 /-- The run with the faults `F` is corrupted at cycle `t`: an observed signal differs from its
@@ -349,6 +495,101 @@ def silent (F : List Fault) : Bool :=
 /-- The Boolean test of silence is silence. -/
 theorem silent_eq_true_iff (F : List Fault) : silent P us x F = true ↔ Silent P us x F := by
   simp [silent, Silent, Corrupted, Alerted]
+
+private def silentVecLoop (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs)
+    (F : List Fault) (nextVec : Vector ℕ N.regs) :
+    ℕ → ℕ → Vector Bool N.regs → Vector Bool N.regs → Bool
+  | 0, _, _, _ => false
+  | rem + 1, k, stF, stR =>
+    let sigsF := faultySignalsArr N (Fault.tamper F k) (us k) stF.get
+    let sigsR := faultySignalsArr N (fun _ v => v) (us k) stR.get
+    if sigsF.getD P.alert false then false
+    else if P.obs.any fun j => sigsF.getD j false != sigsR.getD j false then true
+    else
+      let stF' : Vector Bool N.regs :=
+        Vector.ofFn fun i : Fin N.regs => sigsF.getD nextVec[i] false
+      let stR' : Vector Bool N.regs :=
+        Vector.ofFn fun i : Fin N.regs => sigsR.getD nextVec[i] false
+      silentVecLoop N P us F nextVec rem (k + 1) stF' stR'
+
+private theorem silentVecLoop_eq (F : List Fault) (hnext : N.next.toArray.size = N.regs) :
+    ∀ (rem k : ℕ) (stF stR : Vector Bool N.regs),
+      stF.get = N.faultyRun F us x k →
+      stR.get = N.run us x k →
+      (∀ s < k, N.faultyValue F us x s P.alert = false) →
+      silentVecLoop N P us F ⟨N.next.toArray, hnext⟩ rem k stF stR =
+        (List.range rem).any fun d =>
+          (P.obs.any fun j =>
+            N.faultyValue F us x (k + d) j != N.value us x (k + d) j) &&
+          (List.range (k + d + 1)).all fun s => !N.faultyValue F us x s P.alert
+  | 0, _, _, _, _, _, _ => rfl
+  | rem + 1, k, stF, stR, hstF, hstR, hno => by
+    simp only [silentVecLoop]
+    have hF_get : ∀ j,
+        (faultySignalsArr N (Fault.tamper F k) (us k) stF.get).getD j false =
+          N.faultyValue F us x k j := fun j => by
+      rw [hstF, getD_faultySignalsArr, faultyValue]
+    have hR_get : ∀ j,
+        (faultySignalsArr N (fun _ v => v) (us k) stR.get).getD j false =
+          N.value us x k j := fun j => by
+      rw [hstR, getD_faultySignalsArr, faultySignals_id, value]
+    simp only [hF_get, hR_get]
+    cases halert : N.faultyValue F us x k P.alert
+    · have hno' : ∀ s < k + 1, N.faultyValue F us x s P.alert = false := fun s hs => by
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hs with hlt | rfl
+        · exact hno s hlt
+        · exact halert
+      have hall_k : ((List.range (k + 1)).all fun s => !N.faultyValue F us x s P.alert) = true :=
+        List.all_eq_true.mpr fun s hs => by
+          simp only [hno' s (List.mem_range.mp hs), Bool.not_false]
+      rw [List.range_succ_eq_map, List.any_cons, List.any_map]
+      simp only [Nat.add_zero, hall_k, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
+      cases hobs : P.obs.any fun j => N.faultyValue F us x k j != N.value us x k j
+      · simp only [Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+        have hni : ∀ i : Fin N.regs,
+            (⟨N.next.toArray, hnext⟩ : Vector ℕ N.regs)[i] = N.next.getD i 0 := fun i =>
+          (List.getD_eq_getElem N.next 0 i.isLt).symm
+        have hstF' :
+            (Vector.ofFn fun i : Fin N.regs =>
+              N.faultyValue F us x k (⟨N.next.toArray, hnext⟩ : Vector ℕ N.regs)[i]).get =
+              N.faultyRun F us x (k + 1) := by
+          funext i
+          change (Vector.ofFn _)[i.val] = N.faultyValue F us x k (N.next.getD i 0)
+          rw [Vector.getElem_ofFn i.isLt, hni i]
+        have hstR' :
+            (Vector.ofFn fun i : Fin N.regs =>
+              N.value us x k (⟨N.next.toArray, hnext⟩ : Vector ℕ N.regs)[i]).get =
+              N.run us x (k + 1) := by
+          funext i
+          change (Vector.ofFn _)[i.val] = N.value us x k (N.next.getD i 0)
+          rw [Vector.getElem_ofFn i.isLt, hni i]
+        rw [silentVecLoop_eq F hnext rem (k + 1) _ _ hstF' hstR' hno']
+        congr 1
+        funext d
+        simp only [Function.comp_apply, show k + 1 + d = k + (d + 1) by omega]
+      · simp only [Bool.true_or, ↓reduceIte]
+    · simp only [↓reduceIte]
+      symm
+      refine Bool.eq_false_iff.mpr fun hany => ?_
+      rcases List.any_eq_true.mp hany with ⟨d, _, hd⟩
+      have hall := (Bool.and_eq_true _ _).mp hd |>.2
+      have hk := List.all_eq_true.mp hall k (List.mem_range.mpr (by omega))
+      simp only [halert, Bool.not_true, Bool.false_eq_true] at hk
+
+/-- Single-pass compiler implementation of `Netlist.silent` stepping materialized faulty and
+reference register vectors in lockstep across cycles `0 .. P.horizon - 1`. -/
+@[no_expose] def silentArrImpl (F : List Fault) : Bool :=
+  let xVec := Vector.ofFn x
+  silentVecLoop N P us F ⟨N.next.toArray, by simp only [List.size_toArray, regs]⟩
+    P.horizon 0 xVec xVec
+
+/-- Proved compiler replacement of `Netlist.silent` by `Netlist.silentArrImpl`. -/
+@[csimp] theorem silent_eq_silentArrImpl : @Netlist.silent = @Netlist.silentArrImpl := by
+  funext N P us x F
+  have hx : (Vector.ofFn x).get = x := funext (Vector.get_ofFn x)
+  have hloop := silentVecLoop_eq P us x F (by simp only [List.size_toArray, regs])
+    P.horizon 0 (Vector.ofFn x) (Vector.ofFn x) hx hx (fun _ hs => absurd hs (Nat.not_lt_zero _))
+  simp only [silentArrImpl, hloop, silent, Nat.zero_add]
 
 /-- **The single-fault checker**: no allowed fault, alone, is silent. -/
 def checkSingle : Bool := P.allowed.all fun f => !silent P us x [f]

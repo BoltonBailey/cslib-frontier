@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
+public import CslibFrontier.Foundations.Data.KeyedVector
 
 /-!
 # Gusfield's algorithm for Gomory–Hu trees
@@ -898,5 +899,229 @@ theorem gusfieldWithWeights_weight_root [Fintype V] [DecidableEq V] [AddCommMono
     (hl : ∀ x, x ≠ r → x ∈ l) :
     (gusfieldWithWeights C val r w₀ l).2 r = w₀ :=
   (gusfieldWithWeights_spec hsym hsub hC hval r w₀ hnd hl).2.2.1
+
+/-! ### Materialized compiler implementations -/
+
+section FastImpl
+
+private def replayOutside [DecidableEq V] (p₀ : V → V) (z : V) :
+    List (V × V × Finset V) → V
+  | [] => p₀ z
+  | (s, t, X) :: rest =>
+    let pz := replayOutside p₀ z rest
+    if pz = t ∧ z ∈ X then s else pz
+
+private structure GusfieldTable (V β : Type*) where
+  keys : List V
+  parents : Vector V keys.length
+  weights : Vector β keys.length
+  history : List (V × V × Finset V)
+
+private def GusfieldTable.evalP [DecidableEq V] (T : GusfieldTable V β) (p₀ : V → V) : V → V :=
+  lookupKeyVec T.keys T.parents (fun z => replayOutside p₀ z T.history)
+
+private def GusfieldTable.evalW [DecidableEq V] (T : GusfieldTable V β) (w₀ : V → β) : V → β :=
+  lookupKeyVec T.keys T.weights w₀
+
+private def GusfieldTable.ensureKey [DecidableEq V] (p₀ : V → V) (w₀ : V → β)
+    (T : GusfieldTable V β) (x : V) : GusfieldTable V β :=
+  if T.keys.idxOf x < T.keys.length then T
+  else
+    { keys := x :: T.keys
+      parents := prependKeyVec T.keys T.parents x (replayOutside p₀ x T.history)
+      weights := prependKeyVec T.keys T.weights x (w₀ x)
+      history := T.history }
+
+private theorem GusfieldTable.mem_ensureKey_self [DecidableEq V] (p₀ : V → V) (w₀ : V → β)
+    (T : GusfieldTable V β) (x : V) : x ∈ (T.ensureKey p₀ w₀ x).keys := by
+  dsimp only [ensureKey]
+  split_ifs with h
+  · exact List.idxOf_lt_length_iff.mp h
+  · exact List.mem_cons_self
+
+private theorem GusfieldTable.mem_ensureKey_of_mem [DecidableEq V] (p₀ : V → V) (w₀ : V → β)
+    (T : GusfieldTable V β) (x : V) {y : V} (hy : y ∈ T.keys) :
+    y ∈ (T.ensureKey p₀ w₀ x).keys := by
+  dsimp only [ensureKey]
+  split_ifs
+  · exact hy
+  · exact List.mem_cons_of_mem x hy
+
+private theorem GusfieldTable.eval_ensureKey [DecidableEq V] (p₀ : V → V) (w₀ : V → β)
+    (T : GusfieldTable V β) (x : V) :
+    (T.ensureKey p₀ w₀ x).evalP p₀ = T.evalP p₀ ∧
+      (T.ensureKey p₀ w₀ x).evalW w₀ = T.evalW w₀ := by
+  by_cases h : T.keys.idxOf x < T.keys.length
+  · have hT : T.ensureKey p₀ w₀ x = T := ite_eq_left h
+    rw [hT]
+    exact ⟨rfl, rfl⟩
+  · have hT : T.ensureKey p₀ w₀ x =
+        { keys := x :: T.keys
+          parents := prependKeyVec T.keys T.parents x (replayOutside p₀ x T.history)
+          weights := prependKeyVec T.keys T.weights x (w₀ x)
+          history := T.history } := ite_eq_right h
+    rw [hT]
+    exact ⟨lookupKeyVec_prepend T.keys T.parents (fun z => replayOutside p₀ z T.history) h,
+      lookupKeyVec_prepend T.keys T.weights w₀ h⟩
+
+private def GusfieldTable.stepUpdate [DecidableEq V] (s t : V) (X : Finset V) (v : β)
+    (p₀ : V → V) (w₀ : V → β) (T2 : GusfieldTable V β) : GusfieldTable V β :=
+  let pt := T2.evalP p₀ t
+  let wt := T2.evalW w₀ t
+  let swap : Bool := decide (pt ∈ X)
+  let keysVec : Vector V T2.keys.length := ⟨T2.keys.toArray, by simp only [List.size_toArray]⟩
+  { keys := T2.keys
+    parents := Vector.ofFn fun i : Fin T2.keys.length =>
+      let z := keysVec[i]
+      let pz := T2.parents[i.val]
+      if z = s then (if swap then pt else t)
+      else if z = t then (if swap then s else pt)
+      else if pz = t ∧ z ∈ X then s else pz
+    weights := Vector.ofFn fun i : Fin T2.keys.length =>
+      let z := keysVec[i]
+      let wz := T2.weights[i.val]
+      if swap then
+        if z = s then wt else if z = t then v else wz
+      else
+        if z = s then v else wz
+    history := (s, t, X) :: T2.history }
+
+private def GusfieldTable.step [DecidableEq V] (C : V → V → Finset V) (val : V → V → β)
+    (r : V) (p₀ : V → V) (w₀ : V → β) (T : GusfieldTable V β) (s : V) : GusfieldTable V β :=
+  if s = r then T
+  else
+    let T1 := T.ensureKey p₀ w₀ s
+    let t := T1.evalP p₀ s
+    let T2 := T1.ensureKey p₀ w₀ t
+    T2.stepUpdate s t (C s t) (val s t) p₀ w₀
+
+private theorem GusfieldTable.eval_step [DecidableEq V] (C : V → V → Finset V) (val : V → V → β)
+    (r : V) (p₀ : V → V) (w₀ : V → β) (T : GusfieldTable V β) (s : V) (hsr : s ≠ r) :
+    let X := C s (T.evalP p₀ s)
+    (T.step C val r p₀ w₀ s).evalP p₀ = gusfieldStep (T.evalP p₀) s X ∧
+      (T.step C val r p₀ w₀ s).evalW w₀ =
+        gusfieldStepWeight (T.evalP p₀) (T.evalW w₀) s X (val s (T.evalP p₀ s)) := by
+  let T1 := T.ensureKey p₀ w₀ s
+  obtain ⟨hp1, hw1⟩ := T.eval_ensureKey p₀ w₀ s
+  let t := T1.evalP p₀ s
+  let T2 := T1.ensureKey p₀ w₀ t
+  obtain ⟨hp2, hw2⟩ := T1.eval_ensureKey p₀ w₀ t
+  rw [show T.step C val r p₀ w₀ s = T2.stepUpdate s t (C s t) (val s t) p₀ w₀ from
+    ite_eq_right hsr]
+  have hpT2 : T2.evalP p₀ = T.evalP p₀ := hp2.trans hp1
+  have hwT2 : T2.evalW w₀ = T.evalW w₀ := hw2.trans hw1
+  have ht_eq : t = T.evalP p₀ s := congrFun hp1 s
+  have hs_mem : s ∈ T2.keys :=
+    T1.mem_ensureKey_of_mem p₀ w₀ t (T.mem_ensureKey_self p₀ w₀ s)
+  have ht_mem : t ∈ T2.keys := T1.mem_ensureKey_self p₀ w₀ t
+  constructor
+  · rw [GusfieldTable.evalP]
+    dsimp only [GusfieldTable.stepUpdate]
+    rw [lookupKeyVec_ofFn_update T2.keys T2.parents (fun z => replayOutside p₀ z T2.history)
+      (fun z => replayOutside p₀ z ((s, t, C s t) :: T2.history))
+      (fun z pz =>
+        if z = s then if decide (T2.evalP p₀ t ∈ C s t) = true then T2.evalP p₀ t else t
+        else if z = t then if decide (T2.evalP p₀ t ∈ C s t) = true then s else T2.evalP p₀ t
+        else if pz = t ∧ z ∈ C s t then s else pz) fun z hz => by
+      have hzs : z ≠ s := fun h => hz (h ▸ hs_mem)
+      have hzt : z ≠ t := fun h => hz (h ▸ ht_mem)
+      simp only [replayOutside, hzs, hzt, ↓reduceIte]]
+    funext z
+    have hpz : lookupKeyVec T2.keys T2.parents (fun z => replayOutside p₀ z T2.history) z =
+        T.evalP p₀ z := congrFun hpT2 z
+    simp only [hpz, hpT2, ht_eq, gusfieldStep, decide_eq_true_eq]
+  · rw [GusfieldTable.evalW]
+    dsimp only [GusfieldTable.stepUpdate]
+    rw [lookupKeyVec_ofFn_update T2.keys T2.weights w₀ w₀
+      (fun z wz =>
+        if decide (T2.evalP p₀ t ∈ C s t) = true then
+          if z = s then T2.evalW w₀ t else if z = t then val s t else wz
+        else
+          if z = s then val s t else wz) fun z hz => by
+      have hzs : z ≠ s := fun h => hz (h ▸ hs_mem)
+      have hzt : z ≠ t := fun h => hz (h ▸ ht_mem)
+      simp only [hzs, hzt, ↓reduceIte, ite_self]]
+    funext z
+    have hwz : lookupKeyVec T2.keys T2.weights w₀ z = T.evalW w₀ z := congrFun hwT2 z
+    simp only [hwz, hpT2, hwT2, ht_eq, gusfieldStepWeight, decide_eq_true_eq]
+
+private theorem GusfieldTable.eval_foldl_step [DecidableEq V] (C : V → V → Finset V)
+    (val : V → V → β) (r : V) (p₀ : V → V) (w₀ : V → β) :
+    ∀ (l : List V) (T : GusfieldTable V β),
+      ((l.foldl (GusfieldTable.step C val r p₀ w₀) T).evalP p₀,
+       (l.foldl (GusfieldTable.step C val r p₀ w₀) T).evalW w₀) =
+        gusfieldWeightLoop C val r l (T.evalP p₀) (T.evalW w₀)
+  | [], _ => rfl
+  | s :: l, T => by
+    rw [List.foldl_cons, eval_foldl_step C val r p₀ w₀ l]
+    by_cases hsr : s = r
+    · simp only [GusfieldTable.step, gusfieldWeightLoop, hsr, ↓reduceIte]
+    · obtain ⟨hp, hw⟩ := T.eval_step C val r p₀ w₀ s hsr
+      simp only [gusfieldWeightLoop, hsr, ↓reduceIte, hp, hw]
+
+private def runGusfieldTable [DecidableEq V] (C : V → V → Finset V) (val : V → V → β) (r : V)
+    (l : List V) (p₀ : V → V) (w₀ : V → β) : GusfieldTable V β :=
+  let keys := (r :: l).eraseDups
+  let keysVec : Vector V keys.length := ⟨keys.toArray, by simp only [List.size_toArray]⟩
+  let init : GusfieldTable V β :=
+    { keys := keys
+      parents := Vector.ofFn fun i => p₀ keysVec[i]
+      weights := Vector.ofFn fun i => w₀ keysVec[i]
+      history := [] }
+  l.foldl (GusfieldTable.step C val r p₀ w₀) init
+
+/-- Compiler implementation of `gusfieldWeightLoop` tabulating parent and weight updates in
+materialized `Vector` arrays at every iteration. -/
+def gusfieldWeightLoopImpl [DecidableEq V] (C : V → V → Finset V) (val : V → V → β) (r : V)
+    (l : List V) (p : V → V) (w : V → β) : (V → V) × (V → β) :=
+  let T := runGusfieldTable C val r l p w
+  (T.evalP p, T.evalW w)
+
+/-- Proved compiler replacement of `gusfieldWeightLoop` by `gusfieldWeightLoopImpl`. -/
+@[csimp] theorem gusfieldWeightLoop_eq_gusfieldWeightLoopImpl :
+    @gusfieldWeightLoop = @gusfieldWeightLoopImpl := by
+  funext V β _ C val r l p w
+  simp only [gusfieldWeightLoopImpl, runGusfieldTable]
+  rw [GusfieldTable.eval_foldl_step C val r p w l]
+  have hinitP : (fun z => replayOutside p z []) = p := rfl
+  simp only [GusfieldTable.evalP, GusfieldTable.evalW, hinitP, lookupKeyVec_init]
+
+/-- Compiler implementation of `gusfieldLoop` delegating to `gusfieldWeightLoopImpl`. -/
+@[expose, macro_inline] def gusfieldLoopImpl [DecidableEq V] (C : V → V → Finset V) (r : V)
+    (l : List V) (p : V → V) : V → V :=
+  (gusfieldWeightLoopImpl C (fun _ _ => ()) r l p (fun _ => ())).1
+
+/-- Proved compiler replacement of `gusfieldLoop` by `gusfieldLoopImpl`. -/
+@[csimp] theorem gusfieldLoop_eq_gusfieldLoopImpl :
+    @gusfieldLoop = @gusfieldLoopImpl := by
+  funext V _ C r l p
+  rw [← fst_gusfieldWeightLoop C (fun _ _ => ()) r l p (fun _ => ()),
+    gusfieldWeightLoop_eq_gusfieldWeightLoopImpl]
+  rfl
+
+/-- Compiler implementation of `gusfieldParent` delegating to `gusfieldWeightLoopImpl`. -/
+@[expose, macro_inline] def gusfieldParentImpl [DecidableEq V] (C : V → V → Finset V) (r : V)
+    (l : List V) : V → V :=
+  (gusfieldWeightLoopImpl C (fun _ _ => ()) r l (fun _ => r) (fun _ => ())).1
+
+/-- Proved compiler replacement of `gusfieldParent` by `gusfieldParentImpl`. -/
+@[csimp] theorem gusfieldParent_eq_gusfieldParentImpl :
+    @gusfieldParent = @gusfieldParentImpl := by
+  funext V _ C r l
+  rw [gusfieldParent, gusfieldLoop_eq_gusfieldLoopImpl]
+  rfl
+
+/-- Compiler implementation of `gusfieldWithWeights` delegating to `gusfieldWeightLoopImpl`. -/
+def gusfieldWithWeightsImpl [DecidableEq V] (C : V → V → Finset V) (val : V → V → β) (r : V)
+    (w₀ : β) (l : List V) : (V → V) × (V → β) :=
+  gusfieldWeightLoopImpl C val r l (fun _ => r) (fun _ => w₀)
+
+/-- Proved compiler replacement of `gusfieldWithWeights` by `gusfieldWithWeightsImpl`. -/
+@[csimp] theorem gusfieldWithWeights_eq_gusfieldWithWeightsImpl :
+    @gusfieldWithWeights = @gusfieldWithWeightsImpl := by
+  funext V β _ C val r w₀ l
+  rw [gusfieldWithWeights, gusfieldWithWeightsImpl, gusfieldWeightLoop_eq_gusfieldWeightLoopImpl]
+
+end FastImpl
 
 end Cslib.Algorithms.Lean.GomoryHu
