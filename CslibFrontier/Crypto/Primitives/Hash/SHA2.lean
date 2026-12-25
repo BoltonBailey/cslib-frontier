@@ -10,22 +10,24 @@ module
 public import CslibFrontier.Crypto.Primitives.ByteString
 
 /-!
-# SHA-256 and SHA-512
+# SHA-256, SHA-384, and SHA-512
 
-This module implements the byte-aligned SHA-256 and SHA-512 hash functions from
+This module implements the byte-aligned SHA-256, SHA-384, and SHA-512 hash functions from
 [NIST FIPS 180-4][NISTFIPS1804]. Public word and state types use `BitVec 32` and `BitVec 64`,
 while internal round arithmetic operates on explicitly masked 32-bit and 64-bit natural numbers so
 that the canonical functions reduce directly in the Lean kernel (e.g. via `decide +kernel`) with
 the exact modular semantics required by Sections 4 and 6. Input bytes are parsed big-endian,
 padding uses the 64-bit or 128-bit big-endian message-length field from Section 5.1, and the output
-types record the 32-byte or 64-byte digest length.
+types record the 32-byte, 48-byte, or 64-byte digest length. SHA-384 reuses SHA-512 padding,
+compression, and the `ValidSHA512Input` (`ℓ < 2^128`) domain with the Section 5.3.4 initial hash
+value and truncates the final state to its first six 64-bit words (48 bytes).
 
 The public input predicates record the source domains `ℓ < 2^64` for SHA-256 and `ℓ < 2^128`
-for SHA-512, specialized to byte-aligned messages. The hash functions are total executable
-extensions; callers that specify standard-domain inputs can use those predicates separately.
-`sha256Bytes` and `sha512Bytes` are the same digests as byte lists. When executed they compute the
-hash state once, whereas enumerating the bytes of the function-valued `sha256` or `sha512` result
-computes it once for each byte.
+for SHA-384 and SHA-512, specialized to byte-aligned messages. The hash functions are total
+executable extensions; callers that specify standard-domain inputs can use those predicates
+separately. `sha256Bytes`, `sha384Bytes`, and `sha512Bytes` are the same digests as byte lists.
+When executed they compute the hash state once, whereas enumerating the bytes of the
+function-valued `sha256`, `sha384`, or `sha512` result computes it once for each byte.
 As a deliberate model boundary, this module is an executable specification of FIPS 180-4; it does
 not formalize an independent FIPS reference model, a constant-time or machine-costed
 implementation, a cryptographic security proof, or a claim of NIST validation.
@@ -33,23 +35,27 @@ implementation, a cryptographic security proof, or a claim of NIST validation.
 ## Main definitions
 
 * `Cslib.Crypto.SHA2.ValidSHA256Input`, `ValidSHA512Input`: FIPS 180-4 message-length domains.
+* `Cslib.Crypto.SHA2.sha256InitialState`, `sha384InitialState`, `sha512InitialState`:
+  FIPS 180-4 Section 5.3 initial chaining states.
 * `Cslib.Crypto.SHA2.sha256Pad`, `sha512Pad`: byte-aligned Section 5.1 padding.
 * `Cslib.Crypto.SHA2.sha256Compress`, `sha512Compress`: one-block compression functions.
-* `Cslib.Crypto.SHA2.sha256`, `sha512`: typed 32-byte and 64-byte digests.
-* `Cslib.Crypto.SHA2.sha256Bytes`, `sha512Bytes`: the same digests as byte lists.
+* `Cslib.Crypto.SHA2.sha256`, `sha384`, `sha512`: typed 32-byte, 48-byte, and 64-byte digests.
+* `Cslib.Crypto.SHA2.sha256Bytes`, `sha384Bytes`, `sha512Bytes`: the same digests as byte lists.
 
 ## Main results
 
 * `Cslib.Crypto.SHA2.sha256Pad_length_mod`, `sha512Pad_length_mod`: padding produces a whole
   number of compression blocks.
-* `Cslib.Crypto.SHA2.length_sha256Bytes`, `length_sha512Bytes`: byte-list digest lengths.
-* `Cslib.Crypto.SHA2.sha256Bytes_eq_toList`, `sha512Bytes_eq_toList`: `sha256Bytes`/`sha512Bytes`
-  agree with `(sha256 _).toList` and `(sha512 _).toList`.
+* `Cslib.Crypto.SHA2.length_sha256Bytes`, `length_sha384Bytes`, `length_sha512Bytes`: byte-list
+  digest lengths.
+* `Cslib.Crypto.SHA2.sha256Bytes_eq_toList`, `sha384Bytes_eq_toList`, `sha512Bytes_eq_toList`:
+  `sha256Bytes`/`sha384Bytes`/`sha512Bytes` agree with `(sha256 _).toList`, `(sha384 _).toList`,
+  and `(sha512 _).toList`.
 
 ## References
 
 * [National Institute of Standards and Technology, *Secure Hash Standard*, FIPS PUB 180-4,
-  August 2015][NISTFIPS1804], Sections 4.1.2--4.2.3, 5.1--5.3, 6.2 and 6.4.
+  August 2015][NISTFIPS1804], Sections 4.1.2--4.2.3, 5.1--5.3, 6.2, 6.4, and 6.5.
 -/
 
 @[expose] public section
@@ -145,6 +151,13 @@ def sha512KNat : List ℕ :=
 def sha256InitNat : List ℕ :=
   [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+
+/-- The SHA-384 initial hash words (FIPS 180-4, Section 5.3.4) as raw 64-bit naturals. -/
+def sha384InitNat : List ℕ :=
+  [0xcbbb9d5dc1059ed8, 0x629a292a367cd507,
+    0x9159015a3070dd17, 0x152fecd8f70e5939,
+    0x67332667ffc00b31, 0x8eb44a8768581511,
+    0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4]
 
 /-- The SHA-512 initial hash words (FIPS 180-4, Section 5.3.5) as raw 64-bit naturals. -/
 def sha512InitNat : List ℕ :=
@@ -345,6 +358,10 @@ def sha512Constants : List Word64 :=
 def sha256InitialState : SHA256State := Vector.ofFn fun i =>
   BitVec.ofNat 32 (Internal.sha256InitNat.getD i.val 0)
 
+/-- The SHA-384 initial hash value from FIPS 180-4, Section 5.3.4. -/
+def sha384InitialState : SHA512State := Vector.ofFn fun i =>
+  BitVec.ofNat 64 (Internal.sha384InitNat.getD i.val 0)
+
 /-- The SHA-512 initial hash value from FIPS 180-4, Section 5.3.5. -/
 def sha512InitialState : SHA512State := Vector.ofFn fun i =>
   BitVec.ofNat 64 (Internal.sha512InitNat.getD i.val 0)
@@ -407,6 +424,13 @@ def sha256Bytes (input : List Byte) : List Byte :=
   (Internal.sha256BlocksLoop (padded.length / 64) Internal.sha256InitNat padded).flatMap
     Internal.word32ToBytes
 
+/-- The 48 bytes of the SHA-384 digest as a list (FIPS 180-4, Section 6.5). Execution computes the
+hash state once. -/
+def sha384Bytes (input : List Byte) : List Byte :=
+  let padded := sha512Pad input
+  ((Internal.sha512BlocksLoop (padded.length / 128) Internal.sha384InitNat padded).take 6).flatMap
+    Internal.word64ToBytes
+
 /-- The 64 bytes of the SHA-512 digest as a list. Execution computes the hash state once. -/
 def sha512Bytes (input : List Byte) : List Byte :=
   let padded := sha512Pad input
@@ -421,6 +445,14 @@ def sha512Bytes (input : List Byte) : List Byte :=
     length_sha256BlocksLoop _ _ _ rfl
   simp [sha256Bytes, List.length_flatMap, Internal.word32ToBytes, hlen]
 
+/-- `sha384Bytes` always returns 48 bytes. -/
+@[simp, scoped grind =] theorem length_sha384Bytes (input : List Byte) :
+    (sha384Bytes input).length = 48 := by
+  have hlen : (Internal.sha512BlocksLoop ((sha512Pad input).length / 128) Internal.sha384InitNat
+      (sha512Pad input)).length = 8 :=
+    length_sha512BlocksLoop _ _ _ rfl
+  simp [sha384Bytes, List.length_flatMap, Internal.word64ToBytes, hlen]
+
 /-- `sha512Bytes` always returns 64 bytes. -/
 @[simp, scoped grind =] theorem length_sha512Bytes (input : List Byte) :
     (sha512Bytes input).length = 64 := by
@@ -433,6 +465,12 @@ def sha512Bytes (input : List Byte) : List Byte :=
 input domain separately. -/
 def sha256 (input : List Byte) : FixedBytes 32 :=
   let bytes := sha256Bytes input
+  fun i => bytes.getD i.val 0
+
+/-- SHA-384 digest computation on a byte-aligned message (FIPS 180-4, Section 6.5).
+`ValidSHA512Input` records the standard `ℓ < 2^128` input domain separately. -/
+def sha384 (input : List Byte) : FixedBytes 48 :=
+  let bytes := sha384Bytes input
   fun i => bytes.getD i.val 0
 
 /-- SHA-512 digest computation on a byte-aligned message. `ValidSHA512Input` records the standard
@@ -449,6 +487,10 @@ private theorem list_eq_toList_getD {n : ℕ} (xs : List Byte) (h : xs.length = 
 /-- `sha256Bytes` lists the bytes of `sha256`. -/
 theorem sha256Bytes_eq_toList (input : List Byte) : sha256Bytes input = (sha256 input).toList :=
   list_eq_toList_getD (sha256Bytes input) (length_sha256Bytes input)
+
+/-- `sha384Bytes` lists the bytes of `sha384`. -/
+theorem sha384Bytes_eq_toList (input : List Byte) : sha384Bytes input = (sha384 input).toList :=
+  list_eq_toList_getD (sha384Bytes input) (length_sha384Bytes input)
 
 /-- `sha512Bytes` lists the bytes of `sha512`. -/
 theorem sha512Bytes_eq_toList (input : List Byte) : sha512Bytes input = (sha512 input).toList :=

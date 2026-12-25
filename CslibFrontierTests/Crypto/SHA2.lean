@@ -15,11 +15,12 @@ meta import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 # SHA-2 and SHAKE128 boundary clients
 
 The empty-message, `abc`, and two-block digests are copied from NIST's official FIPS 180-4
-SHA-256 and SHA-512 example vectors. All SHA-256 and SHA-512 vectors are proved in the Lean
-kernel via `decide +kernel` against the canonical `Cslib.Crypto.SHA2.sha256` and
-`Cslib.Crypto.SHA2.sha512` definitions (using `sha256Bytes_eq_toList` / `sha512Bytes_eq_toList`
-so each hash state is evaluated once). The longer messages occupy two padded blocks, exercising
-state chaining as well as one-block padding and compression.
+SHA-256, SHA-384, and SHA-512 example vectors. All SHA-256, SHA-384, and SHA-512 vectors are
+proved in the Lean kernel via `decide +kernel` against the canonical `Cslib.Crypto.SHA2.sha256`,
+`Cslib.Crypto.SHA2.sha384`, and `Cslib.Crypto.SHA2.sha512` definitions (using
+`sha256Bytes_eq_toList` / `sha384Bytes_eq_toList` / `sha512Bytes_eq_toList` so each hash state is
+evaluated once). The longer messages occupy two padded blocks, exercising state chaining as well as
+one-block padding and compression.
 -/
 
 -- This module checks the exported SHA-2 API and exports no test fixtures.
@@ -36,6 +37,14 @@ private def sha256Empty : List Byte :=
     0x9a, 0xfb, 0xf4, 0xc8, 0x99, 0x6f, 0xb9, 0x24,
     0x27, 0xae, 0x41, 0xe4, 0x64, 0x9b, 0x93, 0x4c,
     0xa4, 0x95, 0x99, 0x1b, 0x78, 0x52, 0xb8, 0x55]
+
+private def sha384Empty : List Byte :=
+  [0x38, 0xb0, 0x60, 0xa7, 0x51, 0xac, 0x96, 0x38,
+    0x4c, 0xd9, 0x32, 0x7e, 0xb1, 0xb1, 0xe3, 0x6a,
+    0x21, 0xfd, 0xb7, 0x11, 0x14, 0xbe, 0x07, 0x43,
+    0x4c, 0x0c, 0xc7, 0xbf, 0x63, 0xf6, 0xe1, 0xda,
+    0x27, 0x4e, 0xde, 0xbf, 0xe7, 0x6f, 0x65, 0xfb,
+    0xd5, 0x1a, 0xd2, 0xf1, 0x48, 0x98, 0xb9, 0x5b]
 
 private def sha512Empty : List Byte :=
   [0xcf, 0x83, 0xe1, 0x35, 0x7e, 0xef, 0xb8, 0xbd,
@@ -54,6 +63,14 @@ private def sha256ABC : List Byte :=
     0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
     0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c,
     0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad]
+
+private def sha384ABC : List Byte :=
+  [0xcb, 0x00, 0x75, 0x3f, 0x45, 0xa3, 0x5e, 0x8b,
+    0xb5, 0xa0, 0x3d, 0x69, 0x9a, 0xc6, 0x50, 0x07,
+    0x27, 0x2c, 0x32, 0xab, 0x0e, 0xde, 0xd1, 0x63,
+    0x1a, 0x8b, 0x60, 0x5a, 0x43, 0xff, 0x5b, 0xed,
+    0x80, 0x86, 0x07, 0x2b, 0xa1, 0xe7, 0xcc, 0x23,
+    0x58, 0xba, 0xec, 0xa1, 0x34, 0xc8, 0x25, 0xa7]
 
 private def sha512ABC : List Byte :=
   [0xdd, 0xaf, 0x35, 0xa1, 0x93, 0x61, 0x7a, 0xba,
@@ -74,6 +91,10 @@ example : ValidSHA512Input abc := by simp [abc, ValidSHA512Input]
 theorem sha256_empty_vector : (sha256 []).toList = sha256Empty := by
   rw [← sha256Bytes_eq_toList]; decide +kernel
 
+/-- FIPS 180-4 SHA-384 empty-message digest, verified in the Lean kernel. -/
+theorem sha384_empty_vector : (sha384 []).toList = sha384Empty := by
+  rw [← sha384Bytes_eq_toList]; decide +kernel
+
 /-- FIPS 180-4 SHA-512 empty-message digest, verified in the Lean kernel. -/
 theorem sha512_empty_vector : (sha512 []).toList = sha512Empty := by
   rw [← sha512Bytes_eq_toList]; decide +kernel
@@ -81,6 +102,10 @@ theorem sha512_empty_vector : (sha512 []).toList = sha512Empty := by
 /-- FIPS 180-4 SHA-256 `"abc"` digest, verified in the Lean kernel. -/
 theorem sha256_abc_vector : (sha256 abc).toList = sha256ABC := by
   rw [← sha256Bytes_eq_toList]; decide +kernel
+
+/-- FIPS 180-4 SHA-384 `"abc"` digest, verified in the Lean kernel. -/
+theorem sha384_abc_vector : (sha384 abc).toList = sha384ABC := by
+  rw [← sha384Bytes_eq_toList]; decide +kernel
 
 /-- FIPS 180-4 SHA-512 `"abc"` digest, verified in the Lean kernel. -/
 theorem sha512_abc_vector : (sha512 abc).toList = sha512ABC := by
@@ -117,6 +142,14 @@ private def sha512TwoBlockMessage : List Byte :=
     0x6d, 0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74,
     0x6e, 0x6f, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75]
 
+private def sha384TwoBlockDigest : List Byte :=
+  [0x09, 0x33, 0x0c, 0x33, 0xf7, 0x11, 0x47, 0xe8,
+    0x3d, 0x19, 0x2f, 0xc7, 0x82, 0xcd, 0x1b, 0x47,
+    0x53, 0x11, 0x1b, 0x17, 0x3b, 0x3b, 0x05, 0xd2,
+    0x2f, 0xa0, 0x80, 0x86, 0xe3, 0xb0, 0xf7, 0x12,
+    0xfc, 0xc7, 0xc7, 0x1a, 0x55, 0x7e, 0x2d, 0xb9,
+    0x66, 0xc3, 0xe9, 0xfa, 0x91, 0x74, 0x60, 0x39]
+
 private def sha512TwoBlockDigest : List Byte :=
   [0x8e, 0x95, 0x9b, 0x75, 0xda, 0xe3, 0x13, 0xda,
     0x8c, 0xf4, 0xf7, 0x28, 0x14, 0xfc, 0x14, 0x3f,
@@ -136,6 +169,10 @@ example : ValidSHA512Input sha512TwoBlockMessage := by
 /-- FIPS 180-4 SHA-256 two-block message digest, verified in the Lean kernel. -/
 theorem sha256_twoBlock_vector : (sha256 sha256TwoBlockMessage).toList = sha256TwoBlockDigest := by
   rw [← sha256Bytes_eq_toList]; decide +kernel
+
+/-- FIPS 180-4 SHA-384 two-block message digest, verified in the Lean kernel. -/
+theorem sha384_twoBlock_vector : (sha384 sha512TwoBlockMessage).toList = sha384TwoBlockDigest := by
+  rw [← sha384Bytes_eq_toList]; decide +kernel
 
 /-- FIPS 180-4 SHA-512 two-block message digest, verified in the Lean kernel. -/
 theorem sha512_twoBlock_vector : (sha512 sha512TwoBlockMessage).toList = sha512TwoBlockDigest := by

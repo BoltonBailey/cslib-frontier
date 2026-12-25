@@ -4928,9 +4928,11 @@ As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFro
 
 National Institute of Standards and Technology.
 *Secure Hash Standard*, Federal Information Processing Standards Publication 180-4, 2015. https://doi.org/10.6028/NIST.FIPS.180-4 . Checked on 2026-11-14 against the official August 2015 PDF (SHA-256 `5b88d70308c95106e713221c7085cbb8e89dc2eb6214d75c885af2f07ffc6b8a`): Sections 4.1.2 and 4.1.3 define the SHA-256 and SHA-512 logical functions, Sections 4.2.2 and 4.2.3 give the round constants, Sections 5.1.1 and 5.1.2 give padding and length encoding, Sections 5.2 and 5.3 give parsing and initial states, and Sections 6.2 and 6.4 give the hash computations.
-`CslibFrontier.Crypto.Primitives.ByteString` supplies typed byte strings and big-endian conversion, and `CslibFrontier.Crypto.Primitives.Hash.SHA2` supplies byte-aligned SHA-256 and SHA-512 with the source input-length domains.
+SHA-384 (Section 5.3.4 initial hash value from the first 64 bits of the fractional parts of the square roots of the ninth through sixteenth primes, and Section 6.5 SHA-512 padding and compression truncated to six 64-bit words) was checked on 2026-12-25 against the Section 5.3.4 mathematical definition and cross-checked with Python `hashlib.sha384` (official NIST `SHA384.pdf` not locally inspected).
+`CslibFrontier.Crypto.Primitives.ByteString` supplies typed byte strings and big-endian conversion, and `CslibFrontier.Crypto.Primitives.Hash.SHA2` supplies byte-aligned SHA-256, SHA-384, and SHA-512 with the source input-length domains.
 The official [SHA-256 example PDF](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf) (SHA-256 `7006b6549dad2fc8c6f29417a921f2e48208157ef496a7e1e1d7d17c5cc1e7db`) supplies `abc` at input p. 1 and digest p. 3, and the two-block example at input p. 3 and digest p. 6.
 The official [SHA-512 example PDF](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA512.pdf) (SHA-256 `84ce867c99bad5a7b05abc74bb1dfc9de8486f49a160653cc8b15272cc532115`) supplies `abc` at input p. 1 and digest p. 4, and the two-block example at input p. 4 and digest p. 11.
+The SHA-384 empty-message, `abc`, and 112-byte two-block test vectors in `CslibFrontierTests.Crypto.SHA2` were cross-checked against Python `hashlib.sha384` on 2026-12-25.
 These executable specifications are not constant-time or machine-costed implementations, security proofs, or NIST validations.
 
 <a id="fips1981"></a>
