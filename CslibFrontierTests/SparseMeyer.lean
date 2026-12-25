@@ -56,6 +56,12 @@ example (K : Set ℕ) :
   mem_PPolyOn_iff_exists_mem_TALLY_polyTimeTruthTableReducible.mp
     (mem_PPolyOn_encBits_iff.mpr (lengthIn_mem_PPoly K))
 
+-- `P/poly` is closed downward under polynomial-time truth-table reductions: complementing a
+-- non-decidable `lengthIn K` language stays in `P/poly`.
+example (K : Set ℕ) : {w : List Bool | w.length ∉ K} ∈ PPolyOn encBits :=
+  ((PolyTimeReducible.refl encBits (lengthIn K)).polyTimeTruthTableReducible.compl_left).mem_PPolyOn
+    (mem_PPolyOn_encBits_iff.mpr (lengthIn_mem_PPoly K))
+
 -- A sparse oracle can be traded for a tally oracle, through `P/poly`.
 example {S A : Set (List Bool)} (hS : S ∈ SPARSE encBits) (hA : A ∈ PWithOracle S encBits) :
     ∃ T ∈ TALLY, A ∈ PWithOracle T encBits :=

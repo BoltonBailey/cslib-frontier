@@ -66,6 +66,8 @@ Arvind–Köbler–Mundhenk's bounded truth-table theorem
 * `Cslib.Complexity.WitnessTree.append_replicate_false_le_iff`: lexicographic padding law.
 * `Cslib.Complexity.WitnessTree.pad_mem_leftSet_iff_le`: left-set membership on a level is an
   initial segment ending at the largest valid prefix.
+* `Cslib.Complexity.WitnessTree.acceptsWith_iff_of_exists_mem_prune`: a pruning rule keeping a
+  valid prefix of every level decides `A`.
 * `Cslib.Complexity.WitnessTree.acceptsWith_iff_of_isLargest_mem_prune`: a pruning rule keeping the
   largest valid prefix of every level decides `A`.
 * `Cslib.Complexity.WitnessTree.computableInPolyTime_acceptsWith`: a pruned search with
@@ -275,6 +277,43 @@ private theorem length_of_mem_expand {k : ℕ} {nodes : List (List Bool)}
     u.length = k + 1 := by
   simp only [expand, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hu
   obtain ⟨a, ha, rfl | rfl⟩ := hu <;> simp [hlen a ha]
+
+/-- **Correctness of a pruned search that keeps a valid prefix.** If `prune` returns a subset of
+every level and keeps at least one valid prefix whenever a level of depth `k ≤ T.len x` has one,
+then `acceptsWith T.len T.verify prune x = true ↔ x ∈ A`. -/
+theorem acceptsWith_iff_of_exists_mem_prune (T : WitnessTree enc A)
+    {prune : List (List Bool) → List (List Bool)} {x : α}
+    (hsub : ∀ l, ∀ u ∈ prune l, u ∈ l)
+    (hkeep : ∀ {k : ℕ}, k ≤ T.len x → ∀ {l : List (List Bool)},
+      (∀ u ∈ l, u.length = k) →
+        (∃ u ∈ l, (x, u) ∈ T.prefixSet) → ∃ u ∈ prune l, (x, u) ∈ T.prefixSet) :
+    acceptsWith T.len T.verify prune x = true ↔ x ∈ A := by
+  have hinv : ∀ k ≤ T.len x,
+      (∀ u ∈ searchWith prune k, u.length = k) ∧
+      (x ∈ A → ∃ u ∈ searchWith prune k, (x, u) ∈ T.prefixSet) := by
+    intro k hk
+    induction k with
+    | zero =>
+      refine ⟨by simp [searchWith], fun hx => ?_⟩
+      obtain ⟨w, hw, hV⟩ := (T.mem_iff x).1 hx
+      exact ⟨[], by simp [searchWith], Nat.zero_le _, w, hw, hV, List.nil_prefix⟩
+    | succ k ih =>
+      obtain ⟨hlen, hex⟩ := ih (Nat.le_of_succ_le hk)
+      have hexp_len : ∀ u ∈ expand (searchWith prune k), u.length = k + 1 :=
+        fun _ hu => length_of_mem_expand hlen hu
+      simp only [searchWith, Function.iterate_succ_apply']
+      refine ⟨fun u hu => hexp_len u (hsub _ u hu), fun hx => ?_⟩
+      obtain ⟨u, hu, hupref⟩ := hex hx
+      obtain ⟨b, hb⟩ := T.exists_child_mem_prefixSet hupref (hlen u hu ▸ hk)
+      refine hkeep hk hexp_len ⟨u ++ [b], ?_, hb⟩
+      simp only [expand, List.mem_flatMap]
+      exact ⟨u, hu, by cases b <;> simp⟩
+  obtain ⟨hlen, hex⟩ := hinv (T.len x) le_rfl
+  rw [acceptsWith, List.any_eq_true]
+  refine ⟨fun ⟨w, hw, hV⟩ => (T.mem_iff x).2 ⟨w, hlen w hw, hV⟩, fun hx => ?_⟩
+  obtain ⟨u, hu, -, w, hw, hV, t, rfl⟩ := hex hx
+  have ht : t = [] := List.eq_nil_of_length_eq_zero (by have := hlen u hu; simp at hw; omega)
+  exact ⟨u, hu, by simpa [ht] using hV⟩
 
 /-- **Correctness of a pruned search that keeps the largest valid prefix.** If `prune` returns a
 sublist of every level and keeps the largest valid prefix of every decreasing level of depth

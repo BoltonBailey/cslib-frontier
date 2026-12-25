@@ -76,6 +76,8 @@ giving `NP/poly ⊆ NP^TALLY` (`Cslib.Complexity.exists_mem_TALLY_mem_NPWithOrac
   membership in `P^S` for a sparse, or tally, `S`.
 * `Cslib.Complexity.PPolyOn_eq_iUnion_PWithOracle_SPARSE`,
   `Cslib.Complexity.PPolyOn_eq_iUnion_PWithOracle_TALLY`: `P/poly = P^SPARSE = P^TALLY`.
+* `Cslib.Complexity.PolyTimeTruthTableReducible.mem_PPolyOn`: `P/poly` is closed downward under
+  polynomial-time truth-table reductions.
 * `Cslib.Complexity.NPWithOracle_subset_NPPoly`: `NP^S ⊆ NP/poly` for sparse `S`.
 * `Cslib.Complexity.exists_mem_TALLY_mem_NPWithOracle_of_mem_NPPoly`: `NP/poly ⊆ NP^TALLY`.
 * `Cslib.Complexity.mem_NPPoly_iff_exists_mem_TALLY_mem_NPWithOracle`,
@@ -192,6 +194,21 @@ theorem PPolyOn_eq_iUnion_PWithOracle_TALLY (enc : α ↪ List Bool) :
   ext A
   rw [Set.mem_iUnion₂, mem_PPolyOn_iff_exists_mem_TALLY_mem_PWithOracle]
   exact exists_congr fun _ => exists_prop.symm
+
+/-- **`P/poly` is closed downward under polynomial-time truth-table reductions**: if `A ≤ₜₜᵖ B`
+and `B ∈ P/poly`, then `A ∈ P/poly`. -/
+theorem PolyTimeTruthTableReducible.mem_PPolyOn {β : Type} {encB : β ↪ List Bool} {B : Set β}
+    (hred : PolyTimeTruthTableReducible enc encB A B) (hB : B ∈ PPolyOn encB) :
+    A ∈ PPolyOn enc := by
+  obtain ⟨L_B, hLB_pp, hLB_iff⟩ := hB
+  obtain ⟨r, q, d, ⟨hr, hq, hd⟩, hA⟩ := hred
+  have hA_tt : PolyTimeTruthTableReducible enc encBits A L_B :=
+    ⟨r, fun p => encB (q p), d, ⟨hr, hq.encoding_comp, hd⟩, fun a => by
+      rw [show (fun p => encB (q p)) ⁻¹' L_B = q ⁻¹' B from Set.ext fun p => (hLB_iff (q p)).symm]
+      exact hA a⟩
+  obtain ⟨S, hS, hLBS⟩ :=
+    mem_PPolyOn_iff_exists_mem_SPARSE_mem_PWithOracle.mp (mem_PPolyOn_encBits_iff.mpr hLB_pp)
+  exact PWithOracle_subset_PPolyOn hS enc (hA_tt.polyTimeTuringReducible.mem_PWithOracle hLBS)
 
 /-! ### `NP/poly = NP^SPARSE = NP^TALLY` -/
 

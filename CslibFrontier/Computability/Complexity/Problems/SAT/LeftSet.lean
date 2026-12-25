@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.NP.WitnessTree
 public import CslibFrontier.Computability.Complexity.Problems.SAT
+public import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Foundations.Data.List.Lex
 import CslibFrontier.Tactic.PolyTime
 
@@ -73,9 +73,11 @@ assignment, which is the search-to-decision property behind the left-set techniq
   `Cslib.Complexity.SAT_polyTimeReducible_LeftSAT`: the left set and `SAT` reduce to each other,
   and the left set is in `NP`.
 * `Cslib.Complexity.SAT.witnessTree`,
+  `Cslib.Complexity.SAT.units_zip_append_mem_SAT_iff`,
   `Cslib.Complexity.SAT.witnessTree_leftSet_polyTimeReducible_SAT`,
   `Cslib.Complexity.SAT.witnessTree_prefixSet_polyTimeReducible_SAT`: the binary witness tree of
-  `SAT`, whose left set and prefix set both reduce to `SAT`.
+  `SAT`, whose prefix satisfiability characterization yields reductions from both its left set and
+  prefix set to `SAT`.
 
 ## References
 
@@ -313,6 +315,32 @@ theorem witnessTree_leftSet_polyTimeReducible_SAT :
       fun ⟨_, _⟩ => mem_witnessTree_leftSet_iff⟩
     LeftSAT_polyTimeReducible_SAT
 
+/-- Fixing the first `u.length` occurrences of `φ` to the bits of `u` via unit clauses yields a
+satisfiable formula iff `(φ, u)` is a valid prefix in `SAT.witnessTree`. -/
+theorem units_zip_append_mem_SAT_iff {φ : CNF ℕ} {u : List Bool} (hu : u.length ≤ φ.vars.length) :
+    units (φ.vars.zip u) ++ φ ∈ SAT ↔ (φ, u) ∈ witnessTree.prefixSet := by
+  simp only [WitnessTree.prefixSet, witnessTree, Set.mem_ofPred_eq, strictVerifier_eq_true_iff,
+    and_iff_right hu, mem_SAT, CNF.Satisfiable, eval_units_append]
+  constructor
+  · rintro ⟨σ, hzip, hσ⟩
+    refine ⟨φ.vars.map σ, List.length_map .., ⟨σ, hσ, rfl⟩, (φ.vars.map σ).drop u.length, ?_⟩
+    have htake : (φ.vars.map σ).take u.length = u := by
+      refine List.ext_getElem (by simp [hu]) fun i hi _ => ?_
+      have hzi : i < (φ.vars.zip u).length := by simp; omega
+      simpa [List.getElem_zip] using hzip _ (List.getElem_mem hzi)
+    conv_lhs => arg 1; rw [← htake]
+    exact List.take_append_drop u.length (φ.vars.map σ)
+  · rintro ⟨_, -, ⟨σ, hσ, rfl⟩, t, ht⟩
+    refine ⟨σ, fun l hl => ?_, hσ⟩
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hl
+    have hi' : i < u.length := by simp at hi; omega
+    have htake : (φ.vars.map σ).take u.length = u := by rw [← ht, List.take_left]
+    have := congrArg (·[i]?) htake
+    simp only [List.getElem?_take_of_lt hi', List.getElem?_map,
+      List.getElem?_eq_getElem (hi'.trans_le hu), List.getElem?_eq_getElem hi',
+      Option.map_some, Option.some.injEq] at this
+    simpa [List.getElem_zip] using this
+
 /-- **The prefix set of `SAT.witnessTree` reduces to `SAT`:** fix the first `u.length` occurrences
 of `φ` to the bits of `u` via unit clauses. -/
 theorem witnessTree_prefixSet_polyTimeReducible_SAT :
@@ -322,35 +350,11 @@ theorem witnessTree_prefixSet_polyTimeReducible_SAT :
   · have : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.2) (encProd encCNF encBits)
         (encList encBool) := ComputableInPolyTime.bitsToList.comp (by fun_prop)
     fun_prop [units, encCNF]
-  · simp only [WitnessTree.prefixSet, witnessTree, Set.mem_ofPred_eq, strictVerifier_eq_true_iff]
+  · dsimp only
     split_ifs with hlen
-    · refine (and_iff_right hlen).trans ?_
-      rw [mem_SAT, CNF.Satisfiable]
-      simp only [eval_units_append]
-      constructor
-      · rintro ⟨_, -, ⟨σ, hσ, rfl⟩, hpref⟩
-        refine ⟨σ, fun l hl => ?_, hσ⟩
-        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hl
-        have hi' : i < u.length := by simp at hi; omega
-        have htake : (φ.vars.map σ).take u.length = u := by
-          obtain ⟨t, ht⟩ := hpref
-          rw [← ht, List.take_left]
-        have := congrArg (·[i]?) htake
-        simp only [List.getElem?_take_of_lt hi', List.getElem?_map,
-          List.getElem?_eq_getElem (hi'.trans_le hlen), List.getElem?_eq_getElem hi',
-          Option.map_some, Option.some.injEq] at this
-        simpa [List.getElem_zip] using this
-      · rintro ⟨σ, hzip, hσ⟩
-        refine ⟨φ.vars.map σ, List.length_map .., ⟨σ, hσ, rfl⟩, ?_⟩
-        refine ⟨(φ.vars.map σ).drop u.length, ?_⟩
-        have htake : (φ.vars.map σ).take u.length = u := by
-          refine List.ext_getElem (by simp [hlen]) fun i hi _ => ?_
-          have hzi : i < (φ.vars.zip u).length := by simp; omega
-          have hmem : (φ.vars.zip u)[i] ∈ φ.vars.zip u := List.getElem_mem hzi
-          simpa [List.getElem_zip] using hzip _ hmem
-        conv_rhs => rw [← List.take_append_drop u.length (φ.vars.map σ)]
-        rw [htake]
-    · exact iff_of_false (not_and_of_not_left _ hlen) fun ⟨_, hσ⟩ => by simp at hσ
+    · exact (units_zip_append_mem_SAT_iff hlen).symm
+    · simp only [WitnessTree.prefixSet, witnessTree, Set.mem_ofPred_eq, strictVerifier_eq_true_iff]
+      exact iff_of_false (not_and_of_not_left _ hlen) fun ⟨_, hσ⟩ => by simp at hσ
 
 end SAT
 
