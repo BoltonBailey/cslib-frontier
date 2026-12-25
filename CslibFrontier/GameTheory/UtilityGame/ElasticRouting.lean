@@ -10,10 +10,6 @@ module
 public import CslibFrontier.GameTheory.UtilityGame.Basic
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Elastic atomic selfish routing as a non-monotone valid utility game
@@ -37,8 +33,10 @@ We prove all three parts of Exercise 19.18:
    utility game (`isValid_toUtilityGame`).
 3. **Failure of monotonicity (Exercise 19.18(c), p. 516):** adding a player's routing choice
    increases congestion on shared edges and can strictly reduce total social welfare even when
-   every routed player retains nonnegative utility (`not_monotone_nonMonotoneWitness`,
-   `exists_isValid_not_monotone`).
+   every routed player retains nonnegative utility and every choice set has nonnegative social
+   welfare (`utility_nonneg_nonMonotoneWitness_allRouted`,
+   `socialValue_nonneg_nonMonotoneWitness`, `profileValue_lt_profileWithout_nonMonotoneWitness`,
+   `not_monotone_nonMonotoneWitness`, `exists_isValid_not_monotone`).
 
 ## Main definitions
 
@@ -57,7 +55,11 @@ We prove all three parts of Exercise 19.18:
   `ElasticRoutingGame.exists_isPureNash`, `ElasticRoutingGame.utility_nonneg_of_isPureNash`
   ([TardosWexler2007], Exercise 19.18(a), p. 515).
 * `ElasticRoutingGame.isValid_toUtilityGame` ([TardosWexler2007], Exercise 19.18(b), p. 516).
-* `ElasticRoutingGame.exists_isValid_not_monotone` ([TardosWexler2007], Exercise 19.18(c), p. 516).
+* `ElasticRoutingGame.exists_isValid_not_monotone`,
+  `ElasticRoutingGame.utility_nonneg_nonMonotoneWitness_allRouted`,
+  `ElasticRoutingGame.socialValue_nonneg_nonMonotoneWitness`,
+  `ElasticRoutingGame.profileValue_lt_profileWithout_nonMonotoneWitness`
+  ([TardosWexler2007], Exercise 19.18(c), p. 516).
 
 ## References
 
@@ -506,52 +508,113 @@ theorem nonMonotoneWitness_isValid : nonMonotoneWitness.toUtilityGame.IsValid :=
     (fun _ a _ b _ hab => Nat.cast_le.mpr hab)
     (fun _ k _ => by push_cast [nonMonotoneWitness]; linarith)
 
+/-- Every player retains nonnegative utility (`2 - 2 = 0`) in `nonMonotoneWitness` when both
+players route on the shared edge. -/
+theorem utility_nonneg_nonMonotoneWitness_allRouted (j : Fin 2) :
+    0 ≤ nonMonotoneWitness.utility j ![some (), some ()] := by
+  have hload : nonMonotoneWitness.profileLoad ![some (), some ()] () = 2 := by
+    rw [profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    rfl
+  have hj : (![some (), some ()] : Fin 2 → Option Unit) j = some () := by
+    fin_cases j <;> rfl
+  rw [nonMonotoneWitness.utility_of_eq_some hj,
+    show nonMonotoneWitness.resources j () = {()} from rfl, Finset.sum_singleton, hload]
+  norm_num [nonMonotoneWitness]
+
+/-- Every subset of player-tagged choices has nonnegative social welfare in `nonMonotoneWitness`
+(`V(T) = k * (2 - k) ≥ 0` since at most two choices route on the edge). -/
+theorem socialValue_nonneg_nonMonotoneWitness (T : Finset (Σ _ : Fin 2, Option Unit)) :
+    0 ≤ nonMonotoneWitness.socialValue T := by
+  have hsum :
+      (∑ x ∈ T, Option.elim x.2 (0 : ℝ) fun _ => nonMonotoneWitness.tolerance x.1) =
+        (nonMonotoneWitness.setLoad T () : ℝ) * 2 := by
+    rw [setLoad_def, Finset.card_filter, Nat.cast_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rcases x with ⟨i, a⟩
+    cases a with
+    | none => simp only [Option.elim_none, usesEdge_none, ↓reduceIte, Nat.cast_zero, zero_mul]
+    | some u =>
+      cases u
+      simp only [Option.elim_some, usesEdge_some, nonMonotoneWitness, Finset.mem_singleton,
+        ↓reduceIte, Nat.cast_one, one_mul]
+  have hle : nonMonotoneWitness.setLoad T () ≤ 2 := by
+    have hsub : T.filter (fun x => nonMonotoneWitness.usesEdge () x) ⊆
+        ({⟨0, some ()⟩, ⟨1, some ()⟩} : Finset (Σ _ : Fin 2, Option Unit)) := by
+      intro x hx
+      rcases x with ⟨i, a⟩
+      have hu := (Finset.mem_filter.mp hx).2
+      cases a with
+      | none => exact False.elim hu
+      | some u =>
+        cases u
+        fin_cases i <;> decide
+    exact (Finset.card_le_card hsub).trans (by decide)
+  have hleR : (nonMonotoneWitness.setLoad T () : ℝ) ≤ 2 := by exact_mod_cast hle
+  rw [socialValue_def, hsum, Fintype.sum_unique]
+  change 0 ≤ (nonMonotoneWitness.setLoad T () : ℝ) * 2 -
+    (nonMonotoneWitness.setLoad T () : ℝ) * (nonMonotoneWitness.setLoad T () : ℝ)
+  nlinarith [Nat.cast_nonneg (α := ℝ) (nonMonotoneWitness.setLoad T ())]
+
+/-- Routing the second player in `nonMonotoneWitness` strictly lowers total social welfare from `1`
+to `0` (`profileValue ![some (), some ()] < socialValue (profileWithout ![some (), some ()] 1)`). -/
+theorem profileValue_lt_profileWithout_nonMonotoneWitness :
+    nonMonotoneWitness.toUtilityGame.profileValue ![some (), some ()] <
+      nonMonotoneWitness.socialValue (profileWithout ![some (), some ()] 1) := by
+  have hload2 : nonMonotoneWitness.profileLoad ![some (), some ()] () = 2 := by
+    rw [profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+    rfl
+  have hprof : nonMonotoneWitness.toUtilityGame.profileValue ![some (), some ()] = 0 := by
+    rw [toUtilityGame_profileValue, socialValue_def, sum_profileSet, Fin.sum_univ_two,
+      Fintype.sum_unique, setLoad_profileSet]
+    change (2 : ℝ) + 2 - (nonMonotoneWitness.profileLoad ![some (), some ()] () : ℝ) *
+      (nonMonotoneWitness.profileLoad ![some (), some ()] () : ℝ) = 0
+    rw [hload2]
+    norm_num
+  have hwo : profileWithout (![some (), some ()] : Fin 2 → Option Unit) 1 = {⟨0, some ()⟩} := by
+    ext ⟨j, a⟩
+    fin_cases j <;> cases a <;> simp [mem_profileWithout]
+  have h1 : nonMonotoneWitness.socialValue (profileWithout ![some (), some ()] 1) = 1 := by
+    rw [hwo, socialValue_def, Finset.sum_singleton, Fintype.sum_unique, setLoad_singleton]
+    simp only [Option.elim_some, usesEdge_some, nonMonotoneWitness, Finset.mem_singleton,
+      ↓reduceIte, Nat.cast_one]
+    norm_num
+  linarith
+
 /-- **Exercise 19.18(c)** ([TardosWexler2007], p. 516): `nonMonotoneWitness` is not a monotone
-utility game — routing a second player on the shared edge reduces social welfare from `1` to `0`
+utility game: routing a second player on the shared edge reduces social welfare from `1` to `0`
 even though both players retain nonnegative utility (`2 - 2 = 0`). -/
 theorem not_monotone_nonMonotoneWitness :
     ¬ Monotone nonMonotoneWitness.toUtilityGame.socialValue := by
   intro hmono
-  let T₁ : Finset (Σ _ : Fin 2, Option Unit) := {⟨0, some ()⟩}
-  let T₂ : Finset (Σ _ : Fin 2, Option Unit) := {⟨0, some ()⟩, ⟨1, some ()⟩}
-  have hsub : T₁ ⊆ T₂ := by
-    intro x hx
-    simp only [T₁, T₂, mem_singleton, mem_insert] at hx ⊢
-    exact Or.inl hx
-  have hle := hmono hsub
-  have h1 : nonMonotoneWitness.toUtilityGame.socialValue T₁ = 1 := by
-    have hfilt1 : T₁.filter (fun x => nonMonotoneWitness.usesEdge () x) = T₁ :=
-      Finset.filter_true_of_mem fun x hx => by
-        rw [Finset.mem_singleton.mp hx]; simp [nonMonotoneWitness, usesEdge]
-    simp only [toUtilityGame_socialValue, socialValue, Fintype.sum_unique, setLoad, hfilt1]
-    simp only [T₁, Finset.sum_singleton, Finset.card_singleton, Option.elim_some,
-      nonMonotoneWitness, Nat.cast_one]
-    norm_num
-  have h2 : nonMonotoneWitness.toUtilityGame.socialValue T₂ = 0 := by
-    have hne : (⟨0, some ()⟩ : Σ _ : Fin 2, Option Unit) ≠ ⟨1, some ()⟩ := by decide
-    have hfilt : T₂.filter (fun x => nonMonotoneWitness.usesEdge () x) = T₂ :=
-      Finset.filter_true_of_mem fun x hx => by
-        simp only [T₂, mem_insert, mem_singleton] at hx
-        rcases hx with rfl | rfl <;> simp [nonMonotoneWitness, usesEdge]
-    simp only [toUtilityGame_socialValue, socialValue, Fintype.sum_unique, setLoad, hfilt]
-    rw [Finset.sum_pair hne, Finset.card_pair hne]
-    simp only [Option.elim_some, nonMonotoneWitness, Nat.cast_ofNat]
-    norm_num
-  linarith
+  have hlt := profileValue_lt_profileWithout_nonMonotoneWitness
+  rw [toUtilityGame_profileValue] at hlt
+  exact not_le_of_gt hlt (hmono (profileWithout_subset_profileSet ![some (), some ()] 1))
 
 /-- **Exercise 19.18(c) (existential form)** ([TardosWexler2007], p. 516): there exists a finite
-elastic routing game with nondecreasing discrete-convex delays that is a valid utility game yet
-fails monotonicity. -/
+elastic routing game with nonnegative, nondecreasing, discrete-convex delays and strictly positive
+tolerances that is a valid utility game with nonnegative social welfare on all choice sets, yet
+exhibits a strictly welfare-reducing routing addition at which every player retains nonnegative
+utility (and hence fails monotonicity). -/
 theorem exists_isValid_not_monotone :
     ∃ G : ElasticRoutingGame (Fin 2) (fun _ => Unit) Unit,
+      (∀ e k, 0 ≤ G.delay e k) ∧
+      (∀ i, 0 < G.tolerance i) ∧
       (∀ e, MonotoneOn (G.delay e) (Set.Ici 1)) ∧
       (∀ e, ∀ k ≥ 1, G.delay e (k + 1) - G.delay e k ≤ G.delay e (k + 2) - G.delay e (k + 1)) ∧
       G.toUtilityGame.IsValid ∧
+      (∀ T, 0 ≤ G.socialValue T) ∧
+      (∃ s i, (∀ j, 0 ≤ G.utility j s) ∧
+        G.toUtilityGame.profileValue s < G.socialValue (profileWithout s i)) ∧
       ¬ Monotone G.toUtilityGame.socialValue :=
   ⟨nonMonotoneWitness,
+    fun _ k => Nat.cast_nonneg k,
+    fun _ => by norm_num [nonMonotoneWitness],
     fun _ a _ b _ hab => Nat.cast_le.mpr hab,
     fun _ k _ => by push_cast [nonMonotoneWitness]; linarith,
     nonMonotoneWitness_isValid,
+    socialValue_nonneg_nonMonotoneWitness,
+    ⟨![some (), some ()], 1, utility_nonneg_nonMonotoneWitness_allRouted,
+      profileValue_lt_profileWithout_nonMonotoneWitness⟩,
     not_monotone_nonMonotoneWitness⟩
 
 end PartC

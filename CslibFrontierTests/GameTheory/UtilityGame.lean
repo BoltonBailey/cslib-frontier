@@ -546,4 +546,69 @@ example :
   rw [hupd] at hexact
   exact ⟨hvalid, hload0, hload0', hu0, hprof, hcost0, hpot, hexact⟩
 
+/-- Negative check showing that a constant-delay, zero-congestion game (`delay = 2`,
+`tolerance = 1`) is valid and non-monotone (via a single negative-utility trip), yet fails the
+nonnegative-utility welfare-drop and nonnegative-social-welfare conditions of
+`ElasticRoutingGame.exists_isValid_not_monotone`. -/
+example :
+    let G : ElasticRoutingGame (Fin 2) (fun _ => Unit) Unit :=
+      ⟨fun _ _ => {()}, fun _ _ => 2, fun _ => 1⟩
+    (∀ e k, 0 ≤ G.delay e k) ∧
+    (∀ i, 0 < G.tolerance i) ∧
+    G.toUtilityGame.IsValid ∧
+    ¬ Monotone G.toUtilityGame.socialValue ∧
+    ¬ (∀ T, 0 ≤ G.socialValue T) ∧
+    ¬ (∃ s i, (∀ j, 0 ≤ G.utility j s) ∧
+      G.toUtilityGame.profileValue s < G.socialValue (profileWithout s i)) := by
+  let G : ElasticRoutingGame (Fin 2) (fun _ => Unit) Unit :=
+    ⟨fun _ _ => {()}, fun _ _ => 2, fun _ => 1⟩
+  have hvalid : G.toUtilityGame.IsValid :=
+    G.isValid_toUtilityGame (fun _ _ _ _ _ _ => le_rfl) (fun _ _ _ => by norm_num [G])
+  have hneg : G.socialValue {⟨0, some ()⟩} = -1 := by
+    rw [G.socialValue_def, Finset.sum_singleton, Fintype.sum_unique, G.setLoad_singleton]
+    simp only [Option.elim_some, ElasticRoutingGame.usesEdge_some, G, Finset.mem_singleton,
+      ↓reduceIte, Nat.cast_one]
+    norm_num
+  have hnotmono : ¬ Monotone G.toUtilityGame.socialValue := by
+    intro hmono
+    have hle := hmono (Finset.empty_subset {⟨0, some ()⟩})
+    rw [G.toUtilityGame_socialValue, G.toUtilityGame_socialValue, G.socialValue_empty, hneg] at hle
+    linarith
+  have hnotnonneg : ¬ (∀ T, 0 ≤ G.socialValue T) := by
+    intro h
+    have h0 := h {⟨0, some ()⟩}
+    linarith
+  have hnotdrop : ¬ (∃ s i, (∀ j, 0 ≤ G.utility j s) ∧
+      G.toUtilityGame.profileValue s < G.socialValue (profileWithout s i)) := by
+    rintro ⟨s, i, hu, hlt⟩
+    have hnone : ∀ j, s j = none := by
+      intro j
+      cases hj : s j with
+      | none => rfl
+      | some u =>
+        have hval := hu j
+        rw [G.utility_of_eq_some hj] at hval
+        simp only [G, Finset.sum_singleton] at hval
+        linarith
+    have hload0 : G.profileLoad s () = 0 := by
+      rw [G.profileLoad_def, Finset.card_filter, Fin.sum_univ_two]
+      simp only [hnone, ElasticRoutingGame.usesEdge_none, ↓reduceIte, add_zero]
+    have hprof : G.toUtilityGame.profileValue s = 0 := by
+      rw [G.toUtilityGame_profileValue, G.socialValue_def, sum_profileSet, Fin.sum_univ_two,
+        Fintype.sum_unique, G.setLoad_profileSet, show (default : Unit) = () from rfl, hload0]
+      simp only [hnone, Option.elim_none, Nat.cast_zero, zero_mul, add_zero, sub_self]
+    have hwoLoad : G.setLoad (profileWithout s i) () = 0 := by
+      rw [G.setLoad_def, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+      intro ⟨j, a⟩ hx
+      have ha : s j = a := (mem_profileWithout.mp hx).2
+      rw [← ha, hnone j]
+      exact id
+    have hwoVal : G.socialValue (profileWithout s i) = 0 := by
+      rw [G.socialValue_def, Fintype.sum_unique, show (default : Unit) = () from rfl, hwoLoad,
+        sum_profileWithout]
+      simp only [hnone, Option.elim_none, Finset.sum_const_zero, Nat.cast_zero, zero_mul, sub_self]
+    linarith
+  exact ⟨fun _ _ => by norm_num [G], fun _ => by norm_num [G], hvalid, hnotmono, hnotnonneg,
+    hnotdrop⟩
+
 end CslibFrontierTests.GameTheory.UtilityGame
