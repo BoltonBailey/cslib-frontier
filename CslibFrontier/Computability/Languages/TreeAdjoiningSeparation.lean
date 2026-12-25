@@ -175,6 +175,11 @@ abbrev anbncndnTAG : TreeAdjoiningGrammar (Fin 4) where
     cases f with
     | symEps => rfl
     | _ => exact (hf () rfl).elim
+  rank_pos_of_internal f _ hf := by
+    cases f with
+    | sUnary => exact Nat.one_pos
+    | sBranch => exact by decide
+    | symEps => nomatch hf
   initTree := fun _ =>
     .node ⟨.inl .sUnary, .sa {()}⟩ fun _ => .node ⟨.inl .symEps, .na⟩ Fin.elim0
   initRoot := fun _ => ⟨.sUnary, (), rfl, rfl⟩
@@ -467,6 +472,7 @@ private abbrev weakStrongTAG
   start := ()
   opKind _ := .internal ()
   rank_eq_zero_of_not_internal _ h := (h () rfl).elim
+  rank_pos_of_internal _ _ _ := Nat.one_pos
   initTree _ := init
   initRoot _ := ⟨(), (), hroot, rfl⟩
   auxTree := Empty.elim
@@ -533,6 +539,11 @@ private abbrev boundaryTAG : TreeAdjoiningGrammar (Fin 2) where
     | ⟨0, _⟩ => exact (hf () rfl).elim
     | ⟨1, _⟩ => exact (hf () rfl).elim
     | ⟨2, _⟩ => rfl
+  rank_pos_of_internal f _ hf := by
+    match f with
+    | ⟨0, _⟩ => exact Nat.one_pos
+    | ⟨1, _⟩ => exact Nat.zero_lt_succ 1
+    | ⟨2, _⟩ => nomatch hf
   initTree
     | true => .node ⟨.inl 0, .na⟩ fun _ => .node ⟨.inr 0, .na⟩ Fin.elim0
     | false => .node ⟨.inl 0, .oa {()}⟩ fun _ => .node ⟨.inl 2, .na⟩ Fin.elim0
@@ -601,6 +612,53 @@ private example :
     (fun ⟨_, h, _⟩ => by cases h), hnoStepNA, (boundaryTAG.mem_stringLanguage_iff).mpr
       ⟨tDone.forgetConstraint, ⟨false, tDone, rfl, .head hstep1 (.single hstep2), hcompDone, rfl⟩,
         rfl⟩⟩
+
+/-- Boundary witness for internal positive rank and `ε`-rule CFG embedding:
+(1) every rank-`0` leaf of every derived tree in `G.treeLanguage` is terminal or `OpKind.epsilon`
+(so no nullary `.internal` leaf can appear);
+(2) `TreeAdjoiningGrammar.ofCFG` on the single `ε`-rule grammar `⟨Unit, (), {⟨(), []⟩}⟩` generates
+`[]` via a derived tree whose root has positive rank (and whose rank-`0` leaves are therefore
+terminals or `OpKind.epsilon` by (1)). -/
+private example :
+    (∀ (G : TreeAdjoiningGrammar Bool) (t : RTree G.alphabet), t ∈ G.treeLanguage →
+      ∀ (x : t.Pos), G.alphabet.rank (t.label x) = 0 →
+        (∃ a, t.label x = .inr a) ∨ ∃ f, t.label x = .inl f ∧ G.opKind f = .epsilon) ∧
+    (let g : ContextFreeGrammar Bool := ⟨Unit, (), {⟨(), []⟩}⟩
+     [] ∈ (TreeAdjoiningGrammar.ofCFG g).stringLanguage ∧
+     ∃ t ∈ (TreeAdjoiningGrammar.ofCFG g).treeLanguage,
+       t.yield.map (TreeAdjoiningGrammar.ofCFG g).termLabel = [] ∧
+       0 < (TreeAdjoiningGrammar.ofCFG g).alphabet.rank t.rootSym) := by
+  refine ⟨fun G _ ht x hr => G.leaf_is_terminal_or_epsilon ht x hr, ?_⟩
+  let g : ContextFreeGrammar Bool := ⟨Unit, (), {⟨(), []⟩}⟩
+  have hmem : [] ∈ g.language := by
+    change g.Derives [.nonterminal g.initial] []
+    exact ContextFreeGrammar.Produces.single
+      ⟨⟨(), []⟩, Finset.mem_singleton_self _, ContextFreeRule.Rewrites.input_output⟩
+  have hstr : [] ∈ (TreeAdjoiningGrammar.ofCFG g).stringLanguage :=
+    (TreeAdjoiningGrammar.stringLanguage_ofCFG g).symm ▸ hmem
+  rcases (TreeAdjoiningGrammar.ofCFG g).mem_stringLanguage_iff.mp hstr with ⟨t, ht, hyield⟩
+  refine ⟨hstr, t, ht, hyield, ?_⟩
+  rcases ht with ⟨i, t', _, hder, _, rfl⟩
+  have hroot_pres : ∀ {u v : RTree (TreeAdjoiningGrammar.ofCFG g).annotatedAlphabet},
+      (TreeAdjoiningGrammar.ofCFG g).Derives u v →
+      (∃ f X, u.rootSym.sym = .inl f ∧ (TreeAdjoiningGrammar.ofCFG g).opKind f = .internal X) →
+      ∃ f X, v.rootSym.sym = .inl f ∧ (TreeAdjoiningGrammar.ofCFG g).opKind f = .internal X := by
+    intro u v hd hu
+    induction hd with
+    | refl => exact hu
+    | tail _ hs ih =>
+      cases hs with
+      | adjoin _ _ _ b => exact (TreeAdjoiningGrammar.isEmpty_auxId_ofCFG g).elim b
+      | subst c _ _ _ _ j _ _ =>
+        cases c with
+        | hole => exact (TreeAdjoiningGrammar.ofCFG g).initRoot j
+        | node _ _ _ _ => exact ih
+  obtain ⟨f, X, hf, hkind⟩ := hroot_pres hder ((TreeAdjoiningGrammar.ofCFG g).initRoot i)
+  have hrf : t'.forgetConstraint.rootSym = .inl f := by
+    cases t' with
+    | node _ _ => exact hf
+  rw [hrf]
+  exact (TreeAdjoiningGrammar.ofCFG g).rank_pos_of_internal f X hkind
 
 end TreeAdjoiningGrammar
 
