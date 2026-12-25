@@ -703,36 +703,6 @@ private theorem startWire_gate_mulReq {i peer : Fin n} {rl : Fin 2}
     cases g <;> cases mid <;> simp [honMulReq, hsP, hwcP, hssP, hosP, hns, hss]
   · cases mid <;> simp [honMulReq, hsP, hwcP, hssP, hosP, hu]
 
-private theorem liftMH_commit_slot (hI : Inv κ c C hH s sF) {s' : AuthGMWSimState n}
-    {ω : Coins n κ c} (hS : PivotStable κ c C (pivot C hH) s s' sF sF ω ω) (i : Fin n)
-    (w : ℕ) (sl : AuthGMWMultiSlot n) (vS vR : Bool)
-    (h0 : i = pivot C hH → realMHBit0 κ c C (pivot C hH) s' sF ω (mpGMWMultiSlot n κ w sl) = vR)
-    (hne : i ≠ pivot C hH → vS = vR) :
-    liftMH κ c C (pivot C hH) s' sF ω (mhCommit s.mh i (mpGMWMultiSlot n κ w sl) vS) =
-      mhCommit (mkRealMH κ c C (pivot C hH) s sF ω) i (mpGMWMultiSlot n κ w sl) vR := by
-  rw [liftMH_commit _ _ _ _ _ _ _ _ _ _ vS vR
-    (fun hi0 _ _ => h0 hi0) (fun hi0 _ _ => hne hi0), hS.liftMH_base hI]
-
-private theorem liftEdge_commit_slot (hI : Inv κ c C hH s sF) {s' : AuthGMWSimState n}
-    {ω : Coins n κ c} (hS : PivotStable κ c C (pivot C hH) s s' sF sF ω ω) (i : Fin n)
-    (w : ℕ) (sl : AuthGMWPairSlot) (hsl : sl.inBounds κ) (hni : sl ≠ .inShare)
-    (hnp : sl ≠ .pad 1) (vS vR : Bool) (e : Fin (pairCount n)) (rl : Fin 2)
-    (hri : edgeParty e rl = i)
-    (h0 : i = pivot C hH →
-      realPairBit0 κ c C (pivot C hH) s' sF ω e rl (mpGMWPairSlot κ w sl) = vR)
-    (hne : i ≠ pivot C hH → vS = vR) :
-    liftEdge κ c C (pivot C hH) s' sF ω e
-        (hmStep rl (.commit (mpGMWPairSlot κ w sl) vS) (s.hm e)) =
-      hmStep rl (.commit (mpGMWPairSlot κ w sl) vR) (mkRealHMEdge κ c C (pivot C hH) s sF ω e) := by
-  rw [liftEdge_commit κ c C (pivot C hH) s' sF ω e (s.hm e) rl (mpGMWPairSlot κ w sl) vS vR
-    (fun h _ _ => h0 (hri ▸ h))
-    (fun h _ _ => by
-      rw [hne (hri ▸ h)]
-      split_ifs
-      · exact realPeerPairBit_of_ne κ c (pivot C hH) s' sF ω (edgeParty e rl) w hsl hni hnp vR
-      · rfl),
-    hS.liftEdge_base hI e]
-
 /-! ### `initZero` -/
 
 private theorem initZero_inv (hI : Inv κ c C hH s sF) {i : Fin n} (hi : i ∉ C)
@@ -1188,8 +1158,10 @@ private theorem startAnd_edge_lift (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
   rw [liftEdge_reqMul _ _ _ _ _ _ _ _ _ _ _ _
       (fun _ _ _ => (hE2.reqMul rl _ _).shares_none_of_req_none),
     liftEdge_reqMul _ _ _ _ _ _ _ _ _ _ _ _ (fun _ _ _ => hE2.shares_none_of_req_none),
-    liftEdge_simProveAnd, liftEdge_commit_slot hI hS i w .locAnd trivial (by simp) (by simp)
-    locS locR e rl hri h0 hne]
+    liftEdge_simProveAnd,
+    liftEdge_commit_slot κ c C (pivot C hH) s' sF ω e (s.hm e) rl w .locAnd trivial
+      (by simp) (by simp) locS locR (fun h => h0 (hri ▸ h)) (fun h => hne (hri ▸ h)),
+    hS.liftEdge_base hI e]
   obtain ⟨_, _, _, hbk, _⟩ := mkRealHMEdge_meta κ c C (pivot C hH) s sF ω e
   have hcomR := hmCommit_step_eq (hs := mkRealHMEdge κ c C (pivot C hH) s sF ω e) (role := rl)
     (id := mpGMWPairSlot κ w .locAnd) locR
@@ -1262,9 +1234,12 @@ private theorem startAnd_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
         hloc, hS.cross0_fun_eq hI (by simp [simStartWireBody, updParty_self])]
       simp [mkRealParty, pivot_notMem hH, p', p, pR, locR])
     (fun hi0 => by simp [mkRealParty, hi, hi0, p', p, locS]))
-    (liftMH_commit_slot hI hS i w .locAnd locS locR (fun h0 => by
-        simpa [s', realMHBit0, decodeMultiSlot_encode (sl := .locAnd) trivial] using hloc0 h0)
-      (fun hi0 => by simp [locS, locR, pR, p, mkRealParty, hi, hi0])).symm ?_
+    ((liftMH_commit κ c C (pivot C hH) s' sF ω s.mh i (mpGMWMultiSlot n κ w .locAnd) locS locR
+        (fun h0 _ _ => by
+          simpa [s', realMHBit0, decodeMultiSlot_encode (sl := .locAnd) trivial] using hloc0 h0)
+        (fun hi0 _ _ => by simp [locS, locR, pR, p, mkRealParty, hi, hi0])).trans
+      (congrArg (fun m => mhCommit m i (mpGMWMultiSlot n κ w .locAnd) locR)
+        (hS.liftMH_base hI))).symm ?_
   dsimp only
   exact (hS.mkRealHM_applyPairPeers hI
     (gS := fun role _ h => hmStep role (.reqMul (mpGMWMulId κ w .ba) (mpGMWSpecBA κ w w₁ w₂))
@@ -1408,8 +1383,7 @@ private theorem startLin_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
   intro p shS p' mh1S s' hsub
   let pR := mkRealParty κ c C (pivot C hH) s sF ω i
   let shR := mpGMWLocalShare i pR.share g
-  have hnsc := (hI.pwf i hi).not_sc_of_not_started hns
-  have hnr := (hI.pwf i hi).not_ready_of_not_sc hnsc
+  have hnr := (hI.pwf i hi).not_ready_of_not_sc ((hI.pwf i hi).not_sc_of_not_started hns)
   have hS := wireStart_pivotStable hI hsub (p' := p') rfl rfl rfl {}
     (fun _ _ _ h => update_option_mono (hI.ideal.wireCmdNotStarted i hi w hns) h)
     (fun _ u h => by by_cases hu : u = w <;> simp [p', p, hu, h])
@@ -1428,7 +1402,7 @@ private theorem startLin_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
     | xor w₁ w₂ => simp [realShare0, s', p', p, updParty_self, hnr, shR, mpGMWLocalShare,
         hd w₁ (by simp [AuthGMWWireOp.deps]), hd w₂ (by simp [AuthGMWWireOp.deps])]
   have hna : isAndCmd (some (AuthGMWWireOp.gate (n := n) g)) = false := by
-    cases g with | and u₁ u₂ => exact absurd rfl (hg u₁ u₂) | const _ | not _ | xor _ _ => rfl
+    cases g with | and u₁ u₂ => exact absurd rfl (hg u₁ u₂) | _ => rfl
   dsimp only [mkRealSnap]
   refine RealSnap.ext (startWire_snap_st hS hI hi (p' := p') rfl {} (fun hi0 => by
       subst hi0
@@ -1443,9 +1417,10 @@ private theorem startLin_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
         startLin_realCross0 hI ω hg hns hS (by simp [s', updParty_self, p', p, shS])]
       simp [mkRealParty, pivot_notMem hH, p', p, pR, shR])
     (fun hi0 => by simp [mkRealParty, hi, hi0, p', p, shS])) ?_ ?_
-  · have hlift1 := liftMH_commit_slot hI hS i w .share shS shR
-      (fun h0 => by simp [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial, hsh0 h0])
-      (fun hi0 => by simp [shS, shR, pR, p, mkRealParty, hi, hi0])
+  · have hlift1 := (liftMH_commit κ c C (pivot C hH) s' sF ω s.mh i _ shS shR
+        (fun h0 _ _ => by simp [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial, hsh0 h0])
+        (fun hi0 _ _ => by simp [shS, shR, pR, p, mkRealParty, hi, hi0])).trans
+      (congrArg (fun m => mhCommit m i (mpGMWMultiSlot n κ w .share) shR) (hS.liftMH_base hI))
     symm
     dsimp only [mkRealMH]
     change liftMH κ c C (pivot C hH) s' sF ω (match mpGMWGateOpen κ i w (.gate g) with
@@ -1456,12 +1431,15 @@ private theorem startLin_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
       rw [liftMH_setOpened, hlift1]
       exact (linGate_open_ok hI hi hw hns hdeps hgo).2 ω
   · dsimp only
-    exact (hS.mkRealHM_applyPairPeers hI
+    refine (hS.mkRealHM_applyPairPeers hI
       (gS := fun role _ => hmStep role (.commit (mpGMWPairSlot κ w .share) shS)) rfl
-      fun e rl hri => liftEdge_commit_slot hI hS i w .share trivial (by simp) (by simp) shS shR
-        e rl hri (fun h0 => by
-          simp [realPairBit0, decodePairSlot_encode (sl := .share) trivial, hsh0 h0])
-        (fun hi0 => by simp [shS, shR, pR, p, mkRealParty, hi, hi0])).symm
+      fun e rl hri => ?_).symm
+    rw [liftEdge_commit_slot κ c C (pivot C hH) s' sF ω e (s.hm e) rl w .share trivial
+        (by simp) (by simp) shS shR
+        (fun h0 => by
+          simp [realPairBit0, decodePairSlot_encode (sl := .share) trivial, hsh0 (hri ▸ h0)])
+        (fun hi0 => by simp [shS, shR, pR, p, mkRealParty, hi, hri ▸ hi0]),
+      hS.liftEdge_base hI e]
 
 private theorem startWire_hgR (hH : (Finset.univ \ C).Nonempty) {i : Fin n} (hi : i ∉ C) (w : ℕ)
     (op : AuthGMWWireOp n) (ω : Coins n κ (cap κ)) :
