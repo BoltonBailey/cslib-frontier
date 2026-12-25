@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayWriteBase
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -25,7 +24,7 @@ pipeline (`vbaLinkNewPageGenProg`, `vbaPrepareInsertSlotGenProg`, `vbaCommitSlab
 width-free `RealizesBounded .exact` (`¬ReadsWidth`) compilation certificates.
 
 For `vbaSubChunkClassGenProg`, this module also establishes the read-only (`∅`-frame)
-`Memory.FramedTriple` and `vbaSubChunkClassGenProg_spec` correctness specification. For the
+`Memory.FramedTriple` correctness specification (`framedTriple_vbaSubChunkClassGen`). For the
 page-allocator, insertion, and top-level write subroutines, this module supplies program
 definitions, unfolding equations, and `RealizesBounded .exact` compilation certificates only;
 `ValidHistory`, `Memory.FramedTriple`, `VarBitArrayRep` preservation, and constant `memoryCost`
@@ -48,9 +47,8 @@ bounds remain tracked under `#5186`.
 
 ## Main results
 
-* `framedTriple_vbaSubChunkClassGen`, `vbaSubChunkClassGenProg_spec`: `∅`-frame
-  `Memory.FramedTriple` (`cost ≤ 2`) and `VBAFwdSpec`-compatible size-class bounds corollary for
-  `vbaSubChunkClassGenProg`.
+* `framedTriple_vbaSubChunkClassGen`: `∅`-frame `Memory.FramedTriple` (`cost ≤ 2`) with
+  `VBAFwdSpec`-compatible size-class bounds for `vbaSubChunkClassGenProg`.
 * `realizesBounded_vbaWriteGen`: uniform width-free `RealizesBounded .exact` compilation
   certificate for `vbaWriteGenProg`.
 
@@ -130,12 +128,9 @@ private theorem realizesBounded_vbaSubChunkClassGen :
     clear hmem hwords
     obtain ⟨hEq, hv⟩ := h
     subst hEq
-    have hb_pos := hv.b_pos
     have h2b := hv.two_le_b
-    have hb_le_w := hv.b_le_w
     have h4b_w := hv.four_b_lt_w
     have hw_lt : d.frp.w < 2 ^ d.frp.w := Nat.lt_two_pow_self
-    have h8_w : 8 < 2 ^ d.frp.w := by omega
     have h2b_w := hv.two_pow_b_lt_two_pow_w
     have h1b : 1 ≤ 2 ^ d.frp.b := Nat.one_le_two_pow
     have hdw_lt : d.delimNew &&& (2 ^ d.frp.b - 1) < d.frp.powB := by
@@ -215,35 +210,9 @@ theorem framedTriple_vbaSubChunkClassGen {frp : FRTablesParams} {s : Memory.Stat
     unfold vbaCMax
     omega
 
-/-- Pure correctness corollary of `framedTriple_vbaSubChunkClassGen`. -/
-theorem vbaSubChunkClassGenProg_spec {frp : FRTablesParams} {s : Memory.State} {G : ℕ}
-    (hv : frp.Valid s.frontier) (hrep : FRTablesRep frp s.mem)
-    (hG2 : 2 ≤ G) (A : MiniArray ℕ G) (hfit : G + nibblePref A G ≤ frp.b / 2) :
-    let prog := vbaSubChunkClassGenProg ⟨frp, G, packDelim4 A, packData4 A⟩
-    let cNew := (Memory.spec 0).clientResult s prog
-    (Memory.spec frp.w).ValidHistory s ((Memory.spec frp.w).clientHistory s prog) ∧
-      memoryCost prog s ≤ 2 ∧
-      (Memory.spec 0).clientState s prog = s ∧
-      (cNew = 0 ↔ A = MiniArray.init 0) ∧
-      (cNew ≠ 0 →
-        1 ≤ cNew ∧ cNew ≤ vbaCMax frp.b ∧
-        8 * (cNew - 1) ≤ G + nibblePref A G ∧
-        packDelim4 A < 2 ^ (8 * cNew) ∧
-        packData4 A < 2 ^ (32 * cNew)) := by
-  have hft := framedTriple_vbaSubChunkClassGen hv hrep hG2 A hfit
-  have hst := (clientState_width frp.w _ _).symm.trans hft.post.1
-  have hres_eq := clientResult_width frp.w
-    (vbaSubChunkClassGenProg ⟨frp, G, packDelim4 A, packData4 A⟩) s
-  have hpost := hft.post
-  rw [hres_eq] at hpost
-  exact ⟨hft.validHistory, memoryCost_eq_totalCost frp.w _ s ▸ hft.cost_le, hst,
-    hpost.2.1, hpost.2.2⟩
-
 attribute [irreducible] vbaSubChunkClassGenProg
 
 /-! ## Section 2: Shared Bounds and Free-Page Allocators -/
-
-private theorem vbaCMax_of_le {c b : ℕ} (h : c ≤ b / 16 + 1) : c ≤ vbaCMax b := h
 
 private theorem vbaCommit_arith {w b ell c locSc targetLocP newSlot delimNew dataNew : ℕ}
     (hell65 : 65 ≤ ell) (h64e : 64 * ell < b) (h64b : 64 * b < w)
@@ -267,7 +236,7 @@ private theorem vbaCommit_arith {w b ell c locSc targetLocP newSlot delimNew dat
   have hs1 := shiftLeft_lt_two_pow_of_lt hlocP (by omega : 4 * ell + ell ≤ 8 * ell)
   have hs2 := shiftLeft_lt_two_pow_of_lt hns (by omega : 3 * ell + 5 * ell ≤ 8 * ell)
   have h8_sl := Nat.pow_le_pow_right two_pos (by omega : 8 * c ≤ 40 * c + 6 * ell)
-  refine ⟨vbaSlabBits_lt_two_pow_ell hell65 hb_pow (vbaCMax_of_le hcb), ?_, ?_,
+  refine ⟨vbaSlabBits_lt_two_pow_ell hell65 hb_pow hcb, ?_, ?_,
     by stride_omega, by stride_omega, by stride_omega, by omega⟩ <;> stride_omega
 
 /-- Input record for `vbaAllocGlobalPageGenProg`. -/
@@ -332,8 +301,7 @@ private theorem realizesBounded_vbaAllocGlobalPageGen :
     have hfPg_raw : d.instPageBase + d.maxPages < 2 ^ d.w := hfPg
     try unfold Fits)
   all_goals try omega
-  · obtain ⟨hfit, hfr⟩ := hfMeta (s.mem d.hdrFreeAddr - 1) (by omega)
-    exact ⟨rfl, hw2, hpw, hfit, hfr⟩
+  · exact ⟨rfl, hw2, hpw, hfMeta (s.mem d.hdrFreeAddr - 1) (by omega)⟩
 
 /-- Unfolding equation for `vbaAllocGlobalPageGenProg`. -/
 theorem vbaAllocGlobalPageGenProg_eq (d : VBAAllocGlobalInput) :
@@ -429,8 +397,6 @@ private theorem realizesBounded_vbaAllocLocalPageGen :
     have h4_5 : 2 ^ (4 * d.ell) < 2 ^ (5 * d.ell) := by stride_omega
     have hfit_raw : d.base + d.offA1 +
         packedWords (d.numCubbies * (2 * 2 ^ (4 * d.ell))) (10 * d.ell) d.w < 2 ^ d.w := hfit
-    have h_m4 : ∀ x, (x >>> (4 * d.ell)) &&& (2 ^ (5 * d.ell) - 1) < 2 ^ (5 * d.ell) :=
-      fun x => Nat.and_two_pow_sub_one_lt _ _
     try unfold Fits)
   all_goals try omega
   all_goals first
@@ -438,7 +404,7 @@ private theorem realizesBounded_vbaAllocLocalPageGen :
        omega)
     | (refine (shiftLeft_lt_two_pow_of_lt (a := 5 * d.ell) (w := 10 * d.ell) ?_ ?_).trans h10_w
        all_goals omega)
-    | exact Nat.lt_of_lt_of_le (Nat.add_lt_add (h_m4 _)
+    | exact Nat.lt_of_lt_of_le (Nat.add_lt_add (Nat.and_two_pow_sub_one_lt _ (5 * d.ell))
         (shiftLeft_lt_two_pow_of_lt (w := 10 * d.ell)
           (Nat.and_two_pow_sub_one_lt _ (5 * d.ell)) (by omega))) (by omega)
     | (have hfc2 := vbaFc2_lt (pLocal := 2 ^ (4 * d.ell)) (by omega : d.fc < d.numCubbies)
@@ -698,8 +664,7 @@ private theorem realizesBounded_vbaPrepareInsertSlotGen :
       ⟨Nat.one_le_two_pow, Nat.one_le_two_pow, Nat.one_le_two_pow, Nat.lt_two_pow_self, hf32⟩
     have hmeta_lt : d.base + d.offMeta < 2 ^ d.w :=
       ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 2)).trans_lt hfitM
-    have hinst_lt :=
-      ((Nat.le_add_right _ _).trans_eq (Nat.succ_mul d.instIdx d.maxPages).symm).trans_lt hm_lt
+    rw [Nat.succ_mul] at hm_lt
     have ⟨hfit_a1, hfit_a2⟩ := And.intro (vbaFit_a1 hr1 hfitA) (vbaFit_a2 hr2 hfitA)
     unfold vbaPLocal at *
     unfold vbaPageBits at hpg_w
@@ -714,9 +679,10 @@ private theorem realizesBounded_vbaPrepareInsertSlotGen :
        exact (Nat.mul_add_lt_mul_of_lt_of_lt (by omega : d.fc < d.numCubbies)
          (Nat.and_two_pow_sub_one_lt _ _)).trans (Nat.mul_comm d.numCubbies _ ▸ hn2))
     | exact (vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega)
-        (vbaCMax_of_le (by omega))).trans hn1
+        (show d.c ≤ d.b / 16 + 1 by omega)).trans hn1
     | exact ⟨d.numCubbies * (2 * 2 ^ (4 * d.ell)), trivial, by omega, by omega,
-        vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega) (vbaCMax_of_le (by omega)), hfit_a1⟩
+        vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega)
+          (show d.c ≤ d.b / 16 + 1 by omega), hfit_a1⟩
     | (refine ⟨d.numCubbies * 2 ^ (4 * d.ell), trivial, by omega, by omega, ?_, hfit_a2⟩
        rw [Nat.mul_comm d.fc]
        exact Nat.mul_add_lt_mul_of_lt_of_lt
@@ -727,7 +693,7 @@ private theorem realizesBounded_vbaPrepareInsertSlotGen :
     | exact ⟨rfl, hell65, h64e, h64b, hmP, hcub, hr1, hr2, hfitA⟩
     | (unfold VBAAllocGlobalPre
        dsimp only
-       refine ⟨rfl, hw2, h64b.le, by fits, Nat.succ_mul _ _ ▸ hm_lt, fun g hg => ?_⟩
+       refine ⟨rfl, hw2, h64b.le, by fits, hm_lt, fun g hg => ?_⟩
        obtain ⟨_, _, _, hf, hfr⟩ := vbaPageSlicePre_of_fitM hw2 (Nat.zero_le _) hg (Nat.zero_le _)
          hfitM (le_trans hfrM
            (le_trans (Memory.frontier_le_clientState _ _) (Memory.frontier_le_clientState _ _)))
@@ -877,8 +843,7 @@ private theorem realizesBounded_vbaCommitSlabGen :
     first
       | omega
       | (have hmul := vbaSlotInP_mul_le hell65 hb_pow h6ell_w (c := d.c) (slotInP := d.newSlot)
-           (vbaCMax_of_le (by omega))
-           (show d.newSlot < vbaPageBits d.ell from (by omega : d.newSlot < 2 ^ (3 * d.ell)))
+           (show d.c ≤ d.b / 16 + 1 by omega) (show d.newSlot < 2 ^ (3 * d.ell) by omega)
          omega)
       | (unfold PageSlicePre
          dsimp only
@@ -1007,11 +972,7 @@ private theorem realizesBounded_vbaInsertCoreGen :
     have h1_6 : 1 ≤ 2 ^ (6 * d.ell) := Nat.one_le_two_pow
     have hmeta_lt : d.base + d.offMeta < 2 ^ d.w :=
       ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 2)).trans_lt hfitM
-    have hfit_a0 : Fits d.w (d.base + d.offAux +
-        packedWords (d.numCubbies * (2 ^ (6 * d.ell) / d.G)) (8 * d.ell) d.w) := by fits
-    have hinst_lt : d.instIdx * d.maxPages < 2 ^ d.w := by
-      rw [Nat.succ_mul] at hm_lt
-      omega
+    rw [Nat.succ_mul] at hm_lt
     try unfold Fits)
   all_goals try omega
   all_goals first
@@ -1019,7 +980,7 @@ private theorem realizesBounded_vbaInsertCoreGen :
     | (unfold VBACommitPre
        dsimp only
        refine ⟨d.numCubbies * (2 ^ (6 * d.ell) / d.G), rfl, hell65, h64e, h64b, hb_pow,
-         by omega, hfit_a0, Nat.succ_mul _ _ ▸ hm_lt, fun g hg bOff hbOff => ?_⟩
+         by omega, by fits, hm_lt, fun g hg bOff hbOff => ?_⟩
        obtain ⟨_, _, _, hf, hfr⟩ := vbaPageSlicePre_of_fitM (by omega) (Nat.zero_le _) hg hbOff
          hfitM (le_trans hfrM (Memory.frontier_le_clientState _ _))
        exact ⟨hf, hfr⟩)
@@ -1102,8 +1063,7 @@ theorem realizesBounded_vbaWriteGen :
     realizesBounded_vbaInsertCoreGen]
   all_goals (
     have hidx_w : Fits w d.idx := hwords 16
-    obtain ⟨hpre, hfr32⟩ := h
-    obtain ⟨henv, hv, hfrA, hfrM⟩ := hpre
+    obtain ⟨⟨henv, hv, hfrA, hfrM⟩, hfr32⟩ := h
     have hEq := henv.w_eq
     have hg2 := henv.G_ge
     subst hEq
@@ -1122,11 +1082,9 @@ theorem realizesBounded_vbaWriteGen :
         ?_, ?_, ?_⟩
     | refine ⟨rfl, henv.ell_ge, henv.ell_mul_lt_b, henv.ptrBits_lt_w, henv.b_le_pow_div,
         henv.instIdx_lt, henv.maxPages_succ_lt, henv.cubby_mul_lt_w, hf32,
-        henv.dir_le_reg, henv.aux1_le_reg, henv.pgoff_le_reg, henv.fits_aux,
-        ?_⟩
+        henv.dir_le_reg, henv.aux1_le_reg, henv.pgoff_le_reg, henv.fits_aux, ?_⟩
   all_goals
-    iterate 4
-      try refine le_trans ?_ (Memory.frontier_le_clientState _ _)
+    repeat refine le_trans ?_ (Memory.frontier_le_clientState _ _)
     first | exact hfr32 | exact hfrA | exact hfrM
 
 /-- Unfolding equation for `vbaWriteGenProg`. -/

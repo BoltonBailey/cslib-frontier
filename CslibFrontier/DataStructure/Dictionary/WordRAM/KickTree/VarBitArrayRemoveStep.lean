@@ -49,7 +49,8 @@ toward `#5186`.
   `vba_readSlice_of_write_aux`, `vba_hdr_of_write_slice`, `vba_readPacked_of_write_slice`,
   `vba_readSlice_of_write_slice_disjoint`: disjoint-region read/write non-interference across
   header, `AuxRegion`s, and `SlotMeta`.
-* `scDir_pack_decode`: directory pack/decode lemma.
+* `scDir_pack_decode`, `vbaCls_pack_lt`, `vbaAux1_tail_lt`: directory and `Aux1` class-descriptor
+  pack/decode bounds.
 * `vbaFreeGlobalPageGenProg_framedTriple`, `vbaRecycleTailLocalGenProg_framedTriple`,
   `vbaReadTailInfoGenProg_framedTriple`, `vbaSwapAndClearScGenProg_framedTriple`:
   `Memory.FramedTriple` stage specifications over `vbaOwnedWords vp` (and `∅` for pure reads).
@@ -57,10 +58,11 @@ toward `#5186`.
 ## Implementation notes
 
 Auxiliary framing and `AuxRegion` access helpers kept public outside `## Main results` for reuse
-in sibling `KickTree` insertion stage proofs: `vba_hdr_mem_owned`, `vba_aux_subset_owned`,
-`VBAModifiesOnly.of_write_hdr`, `VBAModifiesOnly.of_writePacked_aux`, `vbaEnv_arith`,
-`vbaSlabBits_le_pageBits`, `vba_aux_frontier_le`, `ft_readAux`, `ft_readAux1`, `ft_writeAuxBundle`,
-`ft_writeScDir`, `ft_writeMetaSlice`, `vba_aux1_write_frame`, and `vba_meta_scDir_write_post`.
+in sibling `KickTree` removal and insertion stage proofs: `vba_hdr_mem_owned`,
+`vba_aux_subset_owned`, `VBAModifiesOnly.of_write_hdr`, `VBAModifiesOnly.of_writePacked_aux`,
+`vbaEnv_arith`, `vbaSlabBits_le_pageBits`, `vba_aux_frontier_le`, `ft_readAux`, `ft_readAux1`,
+`ft_writeAuxBundle`, `ft_writeAux1`, `ft_writeScDir`, `ft_writeMetaSlice`, `vba_aux1_write_frame`,
+and `vba_meta_scDir_write_post`.
 
 ## References
 
@@ -337,6 +339,19 @@ theorem scDir_pack_decode {ell c lp sl : ℕ}
   refine ⟨hh_lt, hmod_c, hdiv_e, ?_⟩
   rw [hdiv_5, Nat.mod_eq_of_lt hsl]
 
+/-- A packed `Aux1` class descriptor `cnt + tail * 2 ^ (6 * ell)` fits in `10 * ell` bits. -/
+theorem vbaCls_pack_lt {ell cnt tail : ℕ} (hcnt : cnt < 2 ^ (6 * ell))
+    (htail : tail < vbaPLocal ell) : cnt + tail * 2 ^ (6 * ell) < 2 ^ (10 * ell) := by
+  rw [Nat.mul_comm tail, show 10 * ell = 6 * ell + 4 * ell by omega]
+  exact Nat.add_two_pow_mul_lt hcnt htail
+
+/-- The high tail-page field of any `10 * ell`-bit `Aux1` entry lies below `vbaPLocal vp.ell`. -/
+theorem vbaAux1_tail_lt {vp : VBAParams} {mem : ℕ → ℕ} {idx : ℕ} :
+    vbaAux1 vp mem idx / 2 ^ (6 * vp.ell) < vbaPLocal vp.ell := by
+  rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
+  exact (readPacked_lt _ _ _ _ _).trans_eq
+    ((congrArg (2 ^ ·) (by omega)).trans (Nat.pow_add 2 (4 * vp.ell) (6 * vp.ell)))
+
 /-! ## Section 4: Stage Framed-Triple Contracts -/
 
 /-- Bundled preservation of the unmodified dynamic `VarBitArray` views across a transition from
@@ -477,29 +492,16 @@ private theorem VBAModifiesOnly.of_writePageSlice {vp : VBAParams} {s : Memory.S
     (vp.instIdx * vp.maxPages + gOff) bitOff).symm ▸ Nat.mod_lt _ hw
   have hmul := pageSliceWordOff_mul_add_bitOff vp.frp.w (vbaPageBits vp.ell)
     (vp.instIdx * vp.maxPages + gOff) bitOff
-  have hdiv_mod : (p / vp.frp.w) * vp.frp.w + p % vp.frp.w = p := by
-    rw [Nat.mul_comm]
-    exact Nat.div_add_mod p vp.frp.w
+  have hdiv_mod := Nat.div_add_mod' p vp.frp.w
   have hdisj : (wOff * vp.frp.w + bOff) + len ≤ (p / vp.frp.w) * vp.frp.w + p % vp.frp.w ∨
       ((p / vp.frp.w) * vp.frp.w + p % vp.frp.w) + 1 ≤ wOff * vp.frp.w + bOff := by
     rw [hmul, hdiv_mod]
     have hlo : vp.instIdx * vp.maxPages * vbaPageBits vp.ell ≤
         (vp.instIdx * vp.maxPages + gOff) * vbaPageBits vp.ell + bitOff :=
       (Nat.mul_le_mul_right _ (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+    have h1 : vp.instIdx * vp.maxPages + gOff < (vp.instIdx + 1) * vp.maxPages := by stride_omega
     have hhi : (vp.instIdx * vp.maxPages + gOff) * vbaPageBits vp.ell + bitOff + len ≤
-        (vp.instIdx + 1) * vp.maxPages * vbaPageBits vp.ell := by
-      have h1 : (vp.instIdx * vp.maxPages + gOff) * vbaPageBits vp.ell + (bitOff + len) ≤
-          (vp.instIdx * vp.maxPages + (gOff + 1)) * vbaPageBits vp.ell := by
-        calc (vp.instIdx * vp.maxPages + gOff) * vbaPageBits vp.ell + (bitOff + len)
-            ≤ (vp.instIdx * vp.maxPages + gOff) * vbaPageBits vp.ell + vbaPageBits vp.ell :=
-              Nat.add_le_add_left hbEnd _
-          _ = (vp.instIdx * vp.maxPages + (gOff + 1)) * vbaPageBits vp.ell := by
-              simp only [Nat.add_mul, Nat.one_mul, Nat.add_assoc]
-      have h2 := Nat.mul_le_mul_right (vbaPageBits vp.ell)
-        (by
-          rw [Nat.add_mul, Nat.one_mul]
-          omega : vp.instIdx * vp.maxPages + (gOff + 1) ≤ (vp.instIdx + 1) * vp.maxPages)
-      omega
+        (vp.instIdx + 1) * vp.maxPages * vbaPageBits vp.ell := by stride_omega
     omega
   have hrd := congrArg (·.testBit 0) (readBitSlice_writeBitSlice_of_disjoint
     (base := vp.frp.base + vp.offMeta) hbOff (Nat.mod_lt p hw) hdisj s.mem val)
@@ -649,10 +651,11 @@ theorem ft_writeAuxBundle {vp : VBAParams} {s : Memory.State} {r N k idx val : �
   obtain ⟨⟨_, hs'⟩, h⟩ := (hft.wellFormed hwf).post
   exact ⟨hmod, by rwa [hs'] at h, hft⟩
 
-private theorem ft_writeAux1 {vp : VBAParams} {s : Memory.State} {N idx val : ℕ}
+/-- Bundled `VBAModifiesOnly`, `Memory.WellFormed`, and `Memory.FramedTriple` for writing a
+`vbaAux1` entry. -/
+theorem ft_writeAux1 {vp : VBAParams} {s : Memory.State} {idx val : ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hwf : Memory.WellFormed vp.frp.w s)
-    (h10e : 10 * vp.ell ≤ vp.frp.w) (hidx : idx < N)
-    (hpw : packedWords N (10 * vp.ell) vp.frp.w ≤ vp.regWords) :
+    (hidx : idx < vp.numCubbies * (2 * vbaPLocal vp.ell)) :
     let m' := writePacked (vp.frp.base + vp.offAux + vp.regWords) (10 * vp.ell) vp.frp.w
       s.mem idx val
     VBAModifiesOnly vp s ⟨m', s.frontier⟩ ∧
@@ -661,8 +664,8 @@ private theorem ft_writeAux1 {vp : VBAParams} {s : Memory.State} {N idx val : �
         (writePackedGenProg ((((vp.frp.base, vp.offAux + vp.regWords),
           (10 * vp.ell, vp.frp.w)), idx), val))
         4 (vbaOwnedWords vp) fun res t => res = () ∧ t = ⟨m', s.frontier⟩ := by
-  simpa only [Nat.one_mul] using
-    ft_writeAuxBundle hctx hwf (r := 1) (val := val) (by decide) h10e hidx hpw
+  simpa only [Nat.one_mul] using ft_writeAuxBundle hctx hwf (r := 1) (val := val) (by decide)
+    (vbaEnv_arith hctx.env).1.le hidx hctx.env.aux1_le_reg
 
 /-- Bundled `VBAModifiesOnly`, `Memory.WellFormed`, and `Memory.FramedTriple` for writing a
 `vbaScDir` entry. -/
@@ -811,14 +814,7 @@ private theorem vbaRecycleTailLocalGenProg_bounds {vp : VBAParams} {mem : ℕ �
   have hpL_pos : 0 < pL := Nat.two_pow_pos _
   have hhdr_lt : vbaAux1 vp mem hdrIdx < 2 ^ (10 * vp.ell) := readPacked_lt _ _ _ _ _
   have hprev_lt : prevLoc < pL := Nat.mod_lt _ hpL_pos
-  have hc_pL : 1 + c < pL := by
-    have hb_le_e := hctx.env.sixtyFour_mul_b_le_two_pow_ell
-    have h4 : 4 ≤ 2 ^ vp.ell :=
-      (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right Nat.two_pos (by omega))
-    unfold pL vbaPLocal
-    unfold vbaCMax at hcM
-    exact (by omega : 1 + c ≤ 2 ^ vp.ell).trans_lt
-      (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
+  have hc_pL : 1 + c < pL := vbaOneAddC_lt_pL hctx.env hcM
   have htl5 : tailLoc + 1 < 2 ^ (5 * vp.ell) := by
     have : tailLoc < 2 ^ (4 * vp.ell) := htl_lt
     exact (by omega : tailLoc + 1 ≤ 2 ^ (4 * vp.ell)).trans_lt
@@ -826,7 +822,6 @@ private theorem vbaRecycleTailLocalGenProg_bounds {vp : VBAParams} {mem : ℕ �
   have hhi5 : vbaAux1 vp mem hdrIdx / 2 ^ (5 * vp.ell) < 2 ^ (5 * vp.ell) := by
     rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← Nat.pow_add]
     exact hhdr_lt.trans_eq (congrArg (2 ^ ·) (by omega))
-  have hfc_2pL : fc * (2 * pL) + 2 * pL ≤ vp.numCubbies * (2 * pL) := by stride_omega
   have hpL4 : prevLoc < 2 ^ (4 * vp.ell) := hprev_lt
   refine ⟨(by
       dsimp only [newMeta]
@@ -837,20 +832,13 @@ private theorem vbaRecycleTailLocalGenProg_bounds {vp : VBAParams} {mem : ℕ �
       dsimp only [newHdr]
       rw [Nat.mul_comm _ (2 ^ (5 * vp.ell)), show 10 * vp.ell = 5 * vp.ell + 5 * vp.ell by omega]
       exact Nat.add_two_pow_mul_lt htl5 hhi5),
-    ?_,
-    by
-      dsimp only [metaIdx, hdrIdx]
-      have : tailLoc < pL := htl_lt
-      omega,
-    Nat.mul_lt_mul_of_pos_right hfc (by omega), by
-      dsimp only [clsIdx, hdrIdx]
-      omega, hc_pL, htl5, hhi5⟩
+    ?_, vbaAux1_meta_idx_lt hfc htl_lt, Nat.mul_lt_mul_of_pos_right hfc (by omega),
+    vbaAux1_cls_idx_lt hell hctx.env.b_le_pow_div hfc hcM, hc_pL, htl5, hhi5⟩
   by_cases h0 : cntNew = 0
   · simp only [clsVal, h0, ↓reduceIte]
     exact Nat.two_pow_pos _
   · simp only [clsVal, h0, ↓reduceIte]
-    rw [Nat.mul_comm prevLoc, show 10 * vp.ell = 6 * vp.ell + 4 * vp.ell by omega]
-    exact Nat.add_two_pow_mul_lt hcntNew hpL4
+    exact vbaCls_pack_lt hcntNew hprev_lt
 
 /-- Updating one `Aux1` entry preserves all headers, `vbaScDir`, `vbaPageGOff`, `SlotMeta` slices,
 and every other `vbaAux1` entry (`VBAOtherViewsEq`). -/
@@ -1027,12 +1015,11 @@ theorem vbaRecycleTailLocalGenProg_framedTriple {vp : VBAParams} {s : Memory.Sta
       vbaAux1 vp s.mem hdrIdx % 2 ^ (5 * vp.ell) * 2 ^ (4 * vp.ell)
     let v₂ := tailLoc + 1 + vbaAux1 vp s.mem hdrIdx / 2 ^ (5 * vp.ell) * 2 ^ (5 * vp.ell)
     let v₃ := if cntNew = 0 then 0 else cntNew + vbaAux1 vp s.mem metaIdx % pL * 2 ^ (6 * vp.ell)
-    obtain ⟨hmod₁, hwf₁, hw₁⟩ := ft_writeAux1 hctx hwf h10e.le hmeta_lt hr1 (val := v₁)
-    obtain ⟨hmod₂, hwf₂, hw₂⟩ :=
-      ft_writeAux1 (hctx.of_mod hmod₁) hwf₁ h10e.le hhdr_lt hr1 (val := v₂)
+    obtain ⟨hmod₁, hwf₁, hw₁⟩ := ft_writeAux1 hctx hwf hmeta_lt (val := v₁)
+    obtain ⟨hmod₂, hwf₂, hw₂⟩ := ft_writeAux1 (hctx.of_mod hmod₁) hwf₁ hhdr_lt (val := v₂)
     obtain ⟨hmod₃, -, hw₃⟩ :=
-      ft_writeAux1 ((hctx.of_mod hmod₁).of_mod hmod₂) hwf₂ h10e.le (idx := hdrIdx + (1 + c))
-        (Nat.add_assoc hdrIdx 1 c ▸ hcls_lt) hr1 (val := v₃)
+      ft_writeAux1 ((hctx.of_mod hmod₁).of_mod hmod₂) hwf₂ (idx := hdrIdx + (1 + c))
+        (Nat.add_assoc hdrIdx 1 c ▸ hcls_lt) (val := v₃)
     have hmod := (hmod₁.trans hmod₂).trans hmod₃
     have hpost := vbaRecycleTailLocalGenProg_post hctx hfc hcM hcntNew htl_act hpoolL
     framed_triple_step
@@ -1077,20 +1064,11 @@ theorem vbaReadTailInfoGenProg_framedTriple {vp : VBAParams} {s : Memory.State} 
   have hr1 := hctx.env.aux1_le_reg
   have hr2 := hctx.env.pgoff_le_reg
   have hcls_lt := vbaAux1_cls_idx_lt hctx.env.ell_ge hctx.env.b_le_pow_div hfc hcM
-  have htl_lt : tailLoc < vbaPLocal vp.ell := by
-    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
-    exact (readPacked_lt _ _ _ _ _).trans_eq (by
-      unfold vbaPLocal
-      rw [← Nat.pow_add]
-      congr 1
-      omega)
+  have htl_lt : tailLoc < vbaPLocal vp.ell := vbaAux1_tail_lt
   have hg_lt : fc * vbaPLocal vp.ell + tailLoc < vp.numCubbies * vbaPLocal vp.ell := by
     stride_omega
-  have hbitEnd : ((cnt - 1) % cap) * slabW + slabW ≤ vbaPageBits vp.ell := by
-    calc ((cnt - 1) % cap) * slabW + slabW = ((cnt - 1) % cap + 1) * slabW := by
-          rw [Nat.add_mul, Nat.one_mul]
-      _ ≤ cap * slabW := Nat.mul_le_mul_right _ (Nat.mod_lt _ hcap_pos)
-      _ ≤ vbaPageBits vp.ell := Nat.div_mul_le_self _ _
+  have hbitEnd : ((cnt - 1) % cap) * slabW + slabW ≤ vbaPageBits vp.ell :=
+    vbaSlabBit_le_pageBits (Nat.mod_lt _ hcap_pos)
   have hdiv := pageSliceWordOff_page_le hw (instIdx := vp.instIdx) htg_lt
     (Nat.le_trans (Nat.le_add_right _ _) hbitEnd)
   have haM := hctx.haM
@@ -1124,12 +1102,6 @@ theorem vbaReadTailInfoGenProg_framedTriple {vp : VBAParams} {s : Memory.State} 
       and_self, ↓reduceIte]
     framed_triple
   · omega
-
-private theorem vba_tailSc_lt {vp : VBAParams} {sc tailOwn : ℕ}
-    (hsc : sc < vbaNumSc vp) (htailOwn_lt : tailOwn < vbaScPerCubby vp) :
-    (sc / vbaScPerCubby vp) * vbaScPerCubby vp + tailOwn < vbaNumSc vp := by
-  unfold vbaNumSc at hsc ⊢
-  stride_omega
 
 private theorem vba_scDir_write_frame {vp : VBAParams} {mem : ℕ → ℕ} {sc v : ℕ}
     (henv : VBAEnv vp.frp.w vp) (hdisj : VBADisjoint vp.frp.w vp) (hsc : sc < vbaNumSc vp) :
@@ -1195,44 +1167,6 @@ theorem vba_meta_scDir_write_post {vp : VBAParams} {mem : ℕ → ℕ}
     (f₂.weaken (fun _ => id) (fun _ h => h) (fun _ _ _ _ => trivial)).trans
       (f₁.weaken (fun _ => id) (fun _ _ => trivial) (fun _ _ _ h => h))⟩
 
-private theorem vbaSwapAndClearScGenProg_swap_post {vp : VBAParams} {s : Memory.State}
-    {sc hOld tailSlab : ℕ} (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hsc : sc < vbaNumSc vp)
-    (hhOld_lt : hOld < 2 ^ (8 * vp.ell))
-    (hgOff_lt : vbaPageGOff vp s.mem (sc / vbaScPerCubby vp)
-      ((hOld / 2 ^ vp.ell) % vbaPLocal vp.ell) < vp.maxPages)
-    (hbitEnd : ((hOld / 2 ^ (5 * vp.ell)) % vbaPageBits vp.ell) *
-      vbaSlabBits vp.ell (hOld % 2 ^ vp.ell) + vbaSlabBits vp.ell (hOld % 2 ^ vp.ell) ≤
-      vbaPageBits vp.ell)
-    (htailOwn_lt : tailSlab / 2 ^ (40 * (hOld % 2 ^ vp.ell)) < vbaScPerCubby vp) :
-    let scPerC := vbaScPerCubby vp
-    let fc := sc / scPerC
-    let c := hOld % 2 ^ vp.ell
-    let locP := (hOld / 2 ^ vp.ell) % vbaPLocal vp.ell
-    let sl := (hOld / 2 ^ (5 * vp.ell)) % vbaPageBits vp.ell
-    let slabW := vbaSlabBits vp.ell c
-    let gOff := vbaPageGOff vp s.mem fc locP
-    let tailSc := fc * scPerC + tailSlab / 2 ^ (40 * c)
-    let m₁ := writeBitSlice (vp.frp.base + vp.offMeta)
-      (pageSliceWordOff vp.frp.w (vbaPageBits vp.ell) (vp.instIdx * vp.maxPages + gOff)
-        (sl * slabW))
-      (pageSliceBitOff vp.frp.w (vbaPageBits vp.ell) (vp.instIdx * vp.maxPages + gOff)
-        (sl * slabW))
-      slabW vp.frp.w s.mem tailSlab
-    let m₂ := writePacked (vp.frp.base + vp.offAux) (8 * vp.ell) vp.frp.w m₁ tailSc hOld
-    vbaReadPageSlice vp m₂ (vp.instIdx * vp.maxPages + gOff) (sl * slabW) slabW = tailSlab ∧
-    vbaScDir vp m₂ tailSc = hOld ∧
-    VBAOtherViewsEq vp m₂ s.mem (fun _ => True) (· ≠ tailSc)
-      (fun g' bOff len => g' ≠ gOff ∨ bOff + len ≤ sl * slabW ∨ sl * slabW + slabW ≤ bOff) := by
-  intro scPerC fc c locP sl slabW gOff tailSc m₁ m₂
-  have htailSc_lt : tailSc < vbaNumSc vp := vba_tailSc_lt hsc htailOwn_lt
-  have htailSlab_lt : tailSlab < 2 ^ slabW := by
-    have hmul := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos (40 * c))).mp
-      (htailOwn_lt.trans_le (Nat.div_le_self _ _))
-    rw [← Nat.pow_add, Nat.add_comm (6 * vp.ell)] at hmul
-    exact hmul
-  exact vba_meta_scDir_write_post hctx.env hctx.disj hgOff_lt hbitEnd htailSlab_lt htailSc_lt
-    hhOld_lt
-
 private theorem vbaSwapAndClearScGenProg_swap_step {vp : VBAParams} {s : Memory.State}
     {sc hOld tailSlab : ℕ} (hctx : VBAWriteCtx vp.frp.w vp s.frontier)
     (hwf : Memory.WellFormed vp.frp.w s) (hsc : sc < vbaNumSc vp)
@@ -1293,12 +1227,17 @@ private theorem vbaSwapAndClearScGenProg_swap_step {vp : VBAParams} {s : Memory.
       simp only [show gOff < vp.maxPages from hgOff,
         show sl * slabW + slabW ≤ 2 ^ (3 * vp.ell) from hbit, and_self, ↓reduceIte]
       obtain ⟨hmod₁, hwf₁, hw₁⟩ := ft_writeMetaSlice hctx hwf (val := tailSlab) hgOff hsl_w hbit
-      obtain ⟨hmod₂, hwf₂, hw₂⟩ := ft_writeScDir (hctx.of_mod hmod₁) hwf₁
-        (vba_tailSc_lt hsc htail) (val := hOld)
-      have hp := vbaSwapAndClearScGenProg_swap_post hctx hsc hhOld_lt hgOff hbit htail
+      have htailSc_lt : tailSc < vbaNumSc vp := vbaSc_lt_numSc hfc htail
+      obtain ⟨hmod₂, hwf₂, hw₂⟩ := ft_writeScDir (hctx.of_mod hmod₁) hwf₁ htailSc_lt (val := hOld)
+      have htailSlab_lt : tailSlab < 2 ^ slabW := by
+        have hmul := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos (40 * c))).mp
+          (htail.trans_le (Nat.div_le_self _ _))
+        rwa [← Nat.pow_add, Nat.add_comm (6 * vp.ell)] at hmul
+      obtain ⟨hp_sl, hp_sc, hp_ov⟩ := vba_meta_scDir_write_post (mem := s.mem)
+        hctx.env hctx.disj hgOff hbit htailSlab_lt htailSc_lt hhOld_lt
       framed_triple
-      exact ⟨hmod₁.trans hmod₂, hwf₂, fun _ => ⟨hp.1, hp.2.1⟩,
-        hp.2.2.weaken (fun _ => id) (fun _ h => h hne) (fun _ _ _ h => h hne)⟩
+      exact ⟨hmod₁.trans hmod₂, hwf₂, fun _ => ⟨hp_sl, hp_sc⟩,
+        hp_ov.weaken (fun _ => id) (fun _ h => h hne) (fun _ _ _ h => h hne)⟩
     · omega
   · framed_triple
     exact ⟨VBAModifiesOnly.refl vp s, hwf, fun h => (hne h).elim, VBAOtherViewsEq.refl vp s.mem⟩
@@ -1392,9 +1331,9 @@ theorem vbaSwapAndClearScGenProg_framedTriple {vp : VBAParams} {s : Memory.State
     (f₃.weaken (fun _ => id) (fun _ h => h.1) (fun _ _ _ _ => trivial)).trans
       (hother.weaken (fun _ => id) (fun _ h => h.2) (fun _ _ _ h => h))⟩
   have hne_t : sc ≠ tailSc := fun heq => hne (Nat.add_left_cancel
-    (heq.symm.trans (Nat.mul_comm scPerC fc ▸ Nat.div_add_mod sc scPerC).symm))
+    (heq.symm.trans (Nat.div_add_mod' sc scPerC).symm))
   exact ⟨(f₃.pageSlice gOff (hgOff_lt hne) _ _ (hbitEnd hne) trivial).trans (hsw_post hne).1,
-    (f₃.scDir tailSc (vba_tailSc_lt hsc (htailOwn_lt hne)) hne_t.symm).trans (hsw_post hne).2⟩
+    (f₃.scDir tailSc (vbaSc_lt_numSc hfc (htailOwn_lt hne)) hne_t.symm).trans (hsw_post hne).2⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 end

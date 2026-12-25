@@ -44,10 +44,10 @@ the two remaining stage subroutines of swap-compacted `VarBitArray` insertion de
 ## Implementation notes
 
 * Reuses `VBADisjoint`, `vbaOwnedWords`, `VBAModifiesOnly`, `VBAWriteCtx`, `VBAOtherViewsEq`,
-  `vbaEnv_arith`, `vbaSlabBits_le_pageBits`, `scDir_pack_decode`, `ft_readAux`, `ft_readAux1`,
-  `ft_writeAuxBundle`, `ft_writeMetaSlice`, `ft_writeScDir`, `vba_aux1_write_frame`, and
-  `vba_meta_scDir_write_post` from `VarBitArrayRemoveStep`, `vbaFc2_lt` from
-  `VarBitArrayWriteBase`, and `vbaAllocLocalPageGenProg_framedTriple`,
+  `vbaEnv_arith`, `vbaSlabBits_le_pageBits`, `scDir_pack_decode`, `vbaCls_pack_lt`,
+  `vbaAux1_tail_lt`, `ft_readAux`, `ft_readAux1`, `ft_writeAux1`, `ft_writeMetaSlice`,
+  `ft_writeScDir`, `vba_aux1_write_frame`, and `vba_meta_scDir_write_post` from
+  `VarBitArrayRemoveStep`, and `vbaAllocLocalPageGenProg_framedTriple`,
   `vbaAllocGlobalPageGenProg_framedTriple`, `vbaLinkNewPageGenProg_framedTriple` from
   `VarBitArrayInsertStep`.
 * An inline checked `private example` instantiates both `vbaPrepareInsertSlotGenProg_framedTriple`
@@ -157,30 +157,6 @@ structure VBAPrepareInsertPost (vp : VBAParams) (s : Memory.State)
   /-- Zero-slot branch allocates and links a fresh local+global page pair. -/
   zero : prep.newSlot = 0 → VBAPrepareInsertZeroPost vp s fc c activeLoc activeGlob prep t
 
-private theorem vba_oldTail_lt {vp : VBAParams} {mem : ℕ → ℕ} {idx : ℕ} :
-    vbaAux1 vp mem idx / 2 ^ (6 * vp.ell) < vbaPLocal vp.ell := by
-  rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
-  exact (readPacked_lt _ _ _ _ _).trans_eq
-    ((congrArg (2 ^ ·) (by omega)).trans (Nat.pow_add 2 (4 * vp.ell) (6 * vp.ell)))
-
-private theorem vba_allocGlobal_preserve {vp : VBAParams} (henv : VBAEnv vp.frp.w vp)
-    (hdisj : VBADisjoint vp.frp.w vp) {m₁ m₂ : ℕ → ℕ}
-    (h2_mem : ∀ a, a ≠ vp.frp.base + 16 + 2 * vp.instIdx →
-      a ≠ vp.frp.base + 16 + 2 * vp.instIdx + 1 → m₂ a = m₁ a) :
-    (∀ idx, vbaAux1 vp m₂ idx = vbaAux1 vp m₁ idx) ∧
-      (∀ sc, vbaScDir vp m₂ sc = vbaScDir vp m₁ sc) ∧
-      (∀ fc lp, vbaPageGOff vp m₂ fc lp = vbaPageGOff vp m₁ fc lp) ∧
-      (∀ g bOff len, vbaReadPageSlice vp m₂ g bOff len =
-        vbaReadPageSlice vp m₁ g bOff len) := by
-  have hi := henv.instIdx_lt
-  obtain ⟨hA, hM, _⟩ := hdisj
-  have hge : ∀ a, vp.frp.base + 32 ≤ a → m₂ a = m₁ a :=
-    fun a ha => h2_mem a (by omega) (by omega)
-  exact ⟨fun _ => readBitSlice_congr (hge _ (by omega)) (hge _ (by omega)),
-    fun _ => readBitSlice_congr (hge _ (by omega)) (hge _ (by omega)),
-    fun _ _ => readBitSlice_congr (hge _ (by omega)) (hge _ (by omega)),
-    fun _ _ _ => readBitSlice_congr (hge _ (by omega)) (hge _ (by omega))⟩
-
 private theorem vbaPrepareInsertSlot_nz_step {vp : VBAParams} {s : Memory.State}
     {fc c : ℕ} {activeLoc activeGlob : Finset ℕ}
     (hctx : VBAWriteCtx vp.frp.w vp s.frontier) (hwf : Memory.WellFormed vp.frp.w s)
@@ -207,14 +183,11 @@ private theorem vbaPrepareInsertSlot_nz_step {vp : VBAParams} {s : Memory.State}
       6 (vbaOwnedWords vp) (VBAPrepareInsertPost vp s fc c activeLoc activeGlob) := by
   intro pL clsIdx raw cnt oldTail newSlot
   have hcls_lt := vbaAux1_cls_idx_lt hctx.env.ell_ge hctx.env.b_le_pow_div hfc hcM
-  have hold_lt : oldTail < pL := vba_oldTail_lt
-  have hval_lt : (cnt + 1) + oldTail <<< (6 * vp.ell) < 2 ^ (10 * vp.ell) := by
-    rw [Nat.shiftLeft_eq, Nat.mul_comm oldTail, show 10 * vp.ell = 6 * vp.ell + 4 * vp.ell by omega]
-    exact Nat.add_two_pow_mul_lt hcnt_lt hold_lt
-  obtain ⟨hmod, hwf₁, hft_w⟩ := ft_writeAuxBundle hctx hwf (r := 1) (k := 10 * vp.ell)
-    (val := (cnt + 1) + oldTail <<< (6 * vp.ell)) (by decide) (vbaEnv_arith hctx.env).1.le
-    hcls_lt hctx.env.aux1_le_reg
-  rw [Nat.one_mul] at hmod hwf₁ hft_w
+  have hold_lt : oldTail < pL := vbaAux1_tail_lt
+  have hval_lt : (cnt + 1) + oldTail <<< (6 * vp.ell) < 2 ^ (10 * vp.ell) :=
+    Nat.shiftLeft_eq oldTail (6 * vp.ell) ▸ vbaCls_pack_lt hcnt_lt hold_lt
+  obtain ⟨hmod, hwf₁, hft_w⟩ :=
+    ft_writeAux1 hctx hwf hcls_lt (val := (cnt + 1) + oldTail <<< (6 * vp.ell))
   have hov := vba_aux1_write_frame hctx (mem := s.mem)
     (v := (cnt + 1) + oldTail <<< (6 * vp.ell)) hcls_lt
   refine hft_w.call subset_rfl (c₂ := 2) fun _ s₁ ⟨_, ht₁⟩ _ => ?_
@@ -227,70 +200,6 @@ private theorem vbaPrepareInsertSlot_nz_step {vp : VBAParams} {s : Memory.State}
       (congrArg (cnt + 1 + ·) (Nat.shiftLeft_eq _ _)), hg_eq.symm,
     fun sc hsc => hov.scDir sc hsc trivial, fun g hg bOff len hbE =>
       hov.pageSlice g hg bOff len hbE trivial, fun _ => rfl, fun _ => hov, fun hz => (hne hz).elim⟩
-
-private theorem vbaPrepareInsertSlot_z_pools {vp : VBAParams} {s s₁ s₂ t : Memory.State}
-    {fc c newLocP : ℕ} {activeLoc activeGlob : Finset ℕ}
-    (henv : VBAEnv vp.frp.w vp) (hfc : fc < vp.numCubbies)
-    (hcM : c ≤ vbaCMax vp.frp.b) (hnewL_lt : newLocP < vbaPLocal vp.ell)
-    (hov₁ : VBAOtherViewsEq vp s₁.mem s.mem (fun idx => idx ≠ fc * (2 * vbaPLocal vp.ell))
-      (fun _ => True) (fun _ _ _ => True))
-    (hpoolL₁ : PoolInv (vbaPLocal vp.ell) (insert newLocP activeLoc)
-      (vbaAux1 vp s₁.mem (fc * (2 * vbaPLocal vp.ell)) % 2 ^ (5 * vp.ell))
-      (vbaAux1 vp s₁.mem (fc * (2 * vbaPLocal vp.ell)) / 2 ^ (5 * vp.ell))
-      (fun lp => vbaAux1 vp s₁.mem (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) /
-        vbaPLocal vp.ell))
-    (h2_aux1 : ∀ idx, vbaAux1 vp s₂.mem idx = vbaAux1 vp s₁.mem idx)
-    (hpoolG₂ : PoolInv vp.maxPages activeGlob
-      (s₂.mem (vp.frp.base + 16 + 2 * vp.instIdx))
-      (s₂.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx s₂.mem))
-    (ht_hdr : ∀ off < 2, t.mem (vp.frp.base + 16 + 2 * vp.instIdx + off) =
-      s₂.mem (vp.frp.base + 16 + 2 * vp.instIdx + off))
-    (ht_aux1 : ∀ idx < vp.numCubbies * (2 * vbaPLocal vp.ell),
-      idx ≠ fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + newLocP →
-      idx ≠ fc * (2 * vbaPLocal vp.ell) + 1 + c → vbaAux1 vp t.mem idx = vbaAux1 vp s₂.mem idx)
-    (ht_sl : ∀ g < vp.maxPages, ∀ bOff len, bOff + len ≤ vbaPageBits vp.ell →
-      vbaReadPageSlice vp t.mem (vp.instIdx * vp.maxPages + g) bOff len =
-        vbaReadPageSlice vp s₂.mem (vp.instIdx * vp.maxPages + g) bOff len) :
-    let pL := vbaPLocal vp.ell
-    let hdrIdx := fc * (2 * pL)
-    let clsIdx := hdrIdx + 1 + c
-    let metaIdx := hdrIdx + pL + newLocP
-    PoolInv pL (insert newLocP activeLoc)
-      (vbaAux1 vp t.mem hdrIdx % 2 ^ (5 * vp.ell))
-      (vbaAux1 vp t.mem hdrIdx / 2 ^ (5 * vp.ell))
-      (fun lp => vbaAux1 vp t.mem (hdrIdx + pL + lp) / pL) ∧
-    PoolInv vp.maxPages activeGlob
-      (t.mem (vp.frp.base + 16 + 2 * vp.instIdx))
-      (t.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx t.mem) ∧
-    (∀ idx < vp.numCubbies * (2 * pL), idx ≠ hdrIdx → idx ≠ metaIdx → idx ≠ clsIdx →
-      vbaAux1 vp t.mem idx = vbaAux1 vp s.mem idx) := by
-  intro pL hdrIdx clsIdx metaIdx
-  dsimp only [pL, hdrIdx, clsIdx, metaIdx] at *
-  have hell := henv.ell_ge
-  have hk_lt : 2 ^ vp.ell < vbaPLocal vp.ell := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hc_lt : 40 * c + 6 * vp.ell < 2 ^ vp.ell :=
-    vbaSlabBits_lt_two_pow_ell hell henv.b_le_pow_div hcM
-  have hfc2 := vbaFc2_lt (pLocal := vbaPLocal vp.ell) hfc
-  have h0pL : 0 < vbaPLocal vp.ell := Nat.two_pow_pos _
-  have hhdr_eq : vbaAux1 vp t.mem (fc * (2 * vbaPLocal vp.ell)) =
-      vbaAux1 vp s₁.mem (fc * (2 * vbaPLocal vp.ell)) :=
-    (ht_aux1 (fc * (2 * vbaPLocal vp.ell)) (by omega) (by omega) (by omega)).trans (h2_aux1 _)
-  refine ⟨?_,
-    (Nat.add_zero _ ▸ ht_hdr 0 (by decide)).symm ▸ (ht_hdr 1 (by decide)).symm ▸
-      hpoolG₂.congr_next fun g hbp _ =>
-        (ht_sl g (lt_of_lt_of_le hbp hpoolG₂.bp_le) 0 (vbaPtrBits vp)
-          ((Nat.zero_add _).symm ▸ (vbaEnv_arith henv).2.2)).symm,
-    fun idx hidx hnh hnm hnc =>
-      (ht_aux1 idx hidx hnm hnc).trans ((h2_aux1 idx).trans (hov₁.aux1 idx hidx hnh))⟩
-  rw [hhdr_eq]
-  refine hpoolL₁.congr_next fun lp hbp hnin => ?_
-  have hlp_lt : lp < vbaPLocal vp.ell := lt_of_lt_of_le hbp hpoolL₁.bp_le
-  have hne_m : fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp ≠
-      fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + newLocP :=
-    fun h => hnin (Finset.mem_insert.mpr (Or.inl (by omega)))
-  exact (congrArg (· / vbaPLocal vp.ell)
-    ((ht_aux1 (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp)
-      (by omega) hne_m (by omega)).trans (h2_aux1 _))).symm
 
 private theorem vbaPrepareInsertSlot_z_step {vp : VBAParams} {s : Memory.State}
     {fc c : ℕ} {activeLoc activeGlob : Finset ℕ}
@@ -330,31 +239,53 @@ private theorem vbaPrepareInsertSlot_z_step {vp : VBAParams} {s : Memory.State}
   intro pL raw cnt oldTail
   refine (vbaAllocLocalPageGenProg_framedTriple hctx hwf hfc hpoolL hcardL).call subset_rfl
     (c₂ := 16) fun newLocP s₁ ⟨_, hnewL_lt, hnewL_not, hm₁, hwf₁, hov₁, hpoolL₁⟩ _ => ?_
-  have hpoolG₁ : PoolInv vp.maxPages activeGlob
-      (s₁.mem (vp.frp.base + 16 + 2 * vp.instIdx))
-      (s₁.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx s₁.mem) :=
-    (Nat.add_zero _ ▸ hov₁.hdr 0 (by decide)).symm ▸ (hov₁.hdr 1 (by decide)).symm ▸
-      hpoolG.congr_next fun g hbp _ =>
-        (hov₁.pageSlice g (lt_of_lt_of_le hbp hpoolG.bp_le) 0 (vbaPtrBits vp)
-          ((Nat.zero_add _).symm ▸ (vbaEnv_arith hctx.env).2.2) trivial).symm
+  have hpoolG₁ := hov₁.poolG hctx.env hpoolG fun _ _ _ => trivial
   refine (vbaAllocGlobalPageGenProg_framedTriple (hctx.of_mod hm₁) hwf₁ hpoolG₁ hcardG).call
     subset_rfl (c₂ := 12) fun newGOff s₂ ⟨_, hnewG_lt, hnewG_not, hm₂, hwf₂,
       h2_mem, hpoolG₂⟩ _ => ?_
   refine (vbaLinkNewPageGenProg_framedTriple ((hctx.of_mod hm₁).of_mod hm₂) hwf₂
-    hfc hcM hcnt_lt vba_oldTail_lt hnewL_lt hnewG_lt).call subset_rfl (c₂ := 0) fun _ t
+    hfc hcM hcnt_lt vbaAux1_tail_lt hnewL_lt hnewG_lt).call subset_rfl (c₂ := 0) fun _ t
       ⟨hm₃, hwf₃, ht_meta, ht_cls, ht_pg, ht_hdr, ht_sc, ht_aux1, ht_pgoff, ht_sl⟩ _ => ?_
   framed_triple
-  obtain ⟨h2_aux1, h2_sc, h2_pg, h2_sl⟩ := vba_allocGlobal_preserve hctx.env hctx.disj h2_mem
-  obtain ⟨hpL_t, hpG_t, haux1_t⟩ := vbaPrepareInsertSlot_z_pools hctx.env hfc hcM
-    hnewL_lt hov₁ hpoolL₁ h2_aux1 hpoolG₂ ht_hdr ht_aux1 ht_sl
+  have hi := hctx.env.instIdx_lt
+  have ⟨hA, hM, _⟩ := hctx.disj
+  have h2_bs : ∀ {b wOff bOff k}, vp.frp.base + 32 ≤ b →
+      readBitSlice b wOff bOff k vp.frp.w s₂.mem =
+        readBitSlice b wOff bOff k vp.frp.w s₁.mem := fun hb =>
+    readBitSlice_congr (h2_mem _ (by omega) (by omega)) (h2_mem _ (by omega) (by omega))
+  have h2_aux1 : ∀ idx, vbaAux1 vp s₂.mem idx = vbaAux1 vp s₁.mem idx :=
+    fun _ => h2_bs (b := vp.frp.base + vp.offAux + vp.regWords) (by omega)
+  have h1c := vbaOneAddC_lt_pL hctx.env hcM
+  obtain ⟨_, _, hptr_pg⟩ := vbaEnv_arith hctx.env
+  have hhdr_eq : vbaAux1 vp t.mem (fc * (2 * vbaPLocal vp.ell)) =
+      vbaAux1 vp s₁.mem (fc * (2 * vbaPLocal vp.ell)) :=
+    (ht_aux1 (fc * (2 * vbaPLocal vp.ell)) (Nat.mul_lt_mul_of_pos_right hfc (by omega))
+      (by omega) (by omega)).trans (h2_aux1 _)
   refine ⟨hm₁.trans (hm₂.trans hm₃), hwf₃, hz.symm, hnewL_lt, ht_cls, ht_pg,
-    fun sc hsc => (ht_sc sc hsc).trans ((h2_sc sc).trans (hov₁.scDir sc hsc trivial)),
+    fun sc hsc => (ht_sc sc hsc).trans
+      ((h2_bs (b := vp.frp.base + vp.offAux) (by omega)).trans (hov₁.scDir sc hsc trivial)),
     fun g hg bOff len hb => (ht_sl g hg bOff len hb).trans
-      ((h2_sl _ _ _).trans (hov₁.pageSlice g hg bOff len hb trivial)),
+      ((h2_bs (b := vp.frp.base + vp.offMeta) (by omega)).trans
+        (hov₁.pageSlice g hg bOff len hb trivial)),
     fun hne => (hne rfl).elim, fun hne => (hne rfl).elim,
-    fun _ => ⟨hnewL_not, hnewG_lt, hnewG_not, ht_meta, hpL_t, hpG_t, haux1_t,
+    fun _ => ⟨hnewL_not, hnewG_lt, hnewG_not, ht_meta, ?_,
+      (Nat.add_zero _ ▸ ht_hdr 0 (by decide)).symm ▸ (ht_hdr 1 (by decide)).symm ▸
+        hpoolG₂.congr_next fun g hbp _ =>
+          (ht_sl g (lt_of_lt_of_le hbp hpoolG₂.bp_le) 0 (vbaPtrBits vp)
+            ((Nat.zero_add _).symm ▸ hptr_pg)).symm,
+      fun idx hidx hnh hnm hnc =>
+        (ht_aux1 idx hidx hnm hnc).trans ((h2_aux1 idx).trans (hov₁.aux1 idx hidx hnh)),
       fun fc' hfc' lp hlp hne => (ht_pgoff fc' hfc' lp hlp hne).trans
-        ((h2_pg fc' lp).trans (hov₁.pageGOff fc' hfc' lp hlp))⟩⟩
+        ((h2_bs (b := vp.frp.base + vp.offAux + 2 * vp.regWords) (by omega)).trans
+          (hov₁.pageGOff fc' hfc' lp hlp))⟩⟩
+  dsimp only
+  rw [hhdr_eq]
+  refine hpoolL₁.congr_next fun lp hbp hnin => ?_
+  have hlp_lt : lp < vbaPLocal vp.ell := lt_of_lt_of_le hbp hpoolL₁.bp_le
+  exact (congrArg (· / vbaPLocal vp.ell)
+    ((ht_aux1 _ (vbaAux1_meta_idx_lt hfc hlp_lt)
+      (fun h => hnin (Finset.mem_insert.mpr (Or.inl (by omega)))) (by omega)).trans
+      (h2_aux1 _))).symm
 
 /-- `Memory.FramedTriple` specification for `vbaPrepareInsertSlotGenProg` (`cost ≤ 26` over
 `vbaOwnedWords vp`). -/
@@ -392,7 +323,7 @@ theorem vbaPrepareInsertSlotGenProg_framedTriple {vp : VBAParams} {s : Memory.St
   subst s'
   rw [hraw_eq]
   have hold_lt : vbaAux1 vp s.mem (fc * (2 * vbaPLocal vp.ell) + 1 + c) / 2 ^ (6 * vp.ell) <
-      2 ^ (4 * vp.ell) := vba_oldTail_lt
+      2 ^ (4 * vp.ell) := vbaAux1_tail_lt
   simp only [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow,
     Nat.mod_eq_of_lt hold_lt, hcnt_lt, ite_true]
   by_cases hnz : (vbaAux1 vp s.mem (fc * (2 * vbaPLocal vp.ell) + 1 + c) % 2 ^ (6 * vp.ell)) %
@@ -457,10 +388,7 @@ private theorem vbaCommit_bounds {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp)
     have := Nat.le_mul_of_pos_right newSlot this
     exact (by omega : newSlot < newSlot * vbaSlabBits vp.ell c + vbaSlabBits vp.ell c).trans_le
       hbitEnd
-  have hc_lt : c < 2 ^ vp.ell := by
-    have := vbaSlabBits_lt_two_pow_ell henv.ell_ge henv.b_le_pow_div hcM
-    unfold vbaSlabBits at this
-    omega
+  have hc_lt := hcM.trans_lt (vbaCMax_lt_two_pow_ell henv.ell_ge henv.b_le_pow_div)
   have hhdr_lt : c + (targetLocP <<< vp.ell + newSlot <<< (5 * vp.ell)) < 2 ^ (8 * vp.ell) := by
     rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, ← Nat.add_assoc]
     exact (scDir_pack_decode hc_lt htlp hns).1
@@ -542,33 +470,6 @@ theorem vbaCommitSlabGenProg_framedTriple {vp : VBAParams} {s : Memory.State}
 
 /-! ## Section 3: Non-Vacuous Concrete Witness -/
 
-private theorem vba_slot_zero_ctx {w : ℕ} {vp : VBAParams} {s : Memory.State}
-    (hpre : VBAPre w vp s) (hwf : Memory.WellFormed w s)
-    (h32_aux : vp.frp.base + 32 ≤ vp.frp.base + vp.offAux)
-    (hmeta_eq : vp.offMeta = vp.offAux + 3 * vp.regWords) :
-    let sZ : Memory.State := ⟨fun _ => 0, s.frontier⟩
-    VBAWriteCtx vp.frp.w vp sZ.frontier ∧ Memory.WellFormed vp.frp.w sZ ∧
-      (∀ idx, vbaAux1 vp sZ.mem idx = 0) ∧
-      PoolInv (vbaPLocal vp.ell) ∅ (vbaAux1 vp sZ.mem 0 % 2 ^ (5 * vp.ell))
-        (vbaAux1 vp sZ.mem 0 / 2 ^ (5 * vp.ell))
-        (fun lp => vbaAux1 vp sZ.mem (vbaPLocal vp.ell + lp) / vbaPLocal vp.ell) ∧
-      PoolInv vp.maxPages ∅
-        (sZ.mem (vp.frp.base + 16 + 2 * vp.instIdx))
-        (sZ.mem (vp.frp.base + 16 + 2 * vp.instIdx + 1))
-        (vbaGlobNext vp.toQuotaCtx sZ.mem) := by
-  intro sZ
-  obtain ⟨henv, _, hfrA, hfrM⟩ := hpre
-  have hw_eq := henv.w_eq
-  subst hw_eq
-  have hdisj : VBADisjoint vp.frp.w vp := ⟨by omega, by omega, Or.inl (by omega)⟩
-  have hctx : VBAWriteCtx vp.frp.w vp sZ.frontier := ⟨henv, hdisj, hfrA, hfrM⟩
-  have hwfZ : Memory.WellFormed vp.frp.w sZ := ⟨hwf.frontier_fits, fun _ => Nat.two_pow_pos _⟩
-  have haux0 : ∀ idx, vbaAux1 vp sZ.mem idx = 0 := fun _ => readPacked_zero rfl rfl
-  refine ⟨hctx, hwfZ, haux0, ?_, ?_⟩
-  · simp only [haux0, Nat.zero_mod, Nat.zero_div]
-    exact PoolInv.empty _ _
-  · exact PoolInv.empty _ _
-
 private example : ∃ (vp : VBAParams) (s : Memory.State),
     let p : Memory.Prog Unit := do
       let prep ← vbaPrepareInsertSlotGenProg
@@ -581,10 +482,16 @@ private example : ∃ (vp : VBAParams) (s : Memory.State),
     Memory.FramedTriple 266369 s p 34 (vbaOwnedWords vp) fun _ t =>
       VBAModifiesOnly vp s t ∧ Memory.WellFormed 266369 t ∧
       vbaScDir vp t.mem 0 % 2 ^ vp.ell = 1 := by
-  obtain ⟨vp, s, hpre, hwf, h32_aux, hmeta_eq, hmp_pos, hcub_pos⟩ := VBAPre.exists_witness
-  obtain ⟨hctx, hwfZ, haux0, hpL, hpG⟩ := vba_slot_zero_ctx hpre hwf h32_aux hmeta_eq
-  have hw_eq : vp.frp.w = 266369 := hpre.1.w_eq
-  have hcnt : vbaAux1 vp (fun _ => 0) (0 * (2 * vbaPLocal vp.ell) + 1 + 1) % 2 ^ (6 * vp.ell) +
+  obtain ⟨vp, s, ⟨henv, _, hfrA, hfrM⟩, hwf, h32_aux, hmeta_eq, hmp_pos, hcub_pos⟩ :=
+    VBAPre.exists_witness
+  have hw_eq : vp.frp.w = 266369 := henv.w_eq
+  let sZ : Memory.State := ⟨fun _ => 0, s.frontier⟩
+  have hctx : VBAWriteCtx vp.frp.w vp sZ.frontier :=
+    ⟨hw_eq.symm ▸ henv, ⟨by omega, by omega, Or.inl hmeta_eq.ge⟩, hfrA, hw_eq.symm ▸ hfrM⟩
+  have hwfZ : Memory.WellFormed vp.frp.w sZ :=
+    ⟨hw_eq.symm ▸ hwf.frontier_fits, fun _ => Nat.two_pow_pos _⟩
+  have haux0 : ∀ idx, vbaAux1 vp sZ.mem idx = 0 := fun _ => readPacked_zero rfl rfl
+  have hcnt : vbaAux1 vp sZ.mem (0 * (2 * vbaPLocal vp.ell) + 1 + 1) % 2 ^ (6 * vp.ell) +
       1 < 2 ^ (6 * vp.ell) := by
     rw [haux0, Nat.zero_mod, Nat.zero_add]
     have := hctx.env.ell_ge
@@ -592,14 +499,13 @@ private example : ∃ (vp : VBAParams) (s : Memory.State),
   have hcM : 1 ≤ vbaCMax vp.frp.b := Nat.le_add_left 1 _
   have hprep := vbaPrepareInsertSlotGenProg_framedTriple hctx hwfZ hcub_pos le_rfl hcM hcnt
     (activeLoc := ∅) (activeGlob := ∅) (fun _ => by
-      simp only [Nat.zero_mul, Nat.zero_add, Finset.card_empty]
-      exact ⟨hpL, Nat.two_pow_pos _, hpG, hmp_pos⟩)
-  refine ⟨vp, ⟨fun _ => 0, s.frontier⟩, ?_⟩
+      simp only [haux0, Nat.zero_mod, Nat.zero_div, Finset.card_empty]
+      exact ⟨PoolInv.empty _ _, Nat.two_pow_pos _, PoolInv.empty _ _, hmp_pos⟩)
+  refine ⟨vp, sZ, ?_⟩
   rw [← hw_eq]
   refine hprep.call subset_rfl (c₂ := 8) fun prep s₁ hpost₁ _ => ?_
-  have hns0 : prep.newSlot = 0 := hpost₁.newSlot_eq.trans (by
-    dsimp only
-    rw [haux0, Nat.zero_mod, Nat.zero_mod])
+  have hns0 : prep.newSlot = 0 :=
+    hpost₁.newSlot_eq.trans (by rw [haux0, Nat.zero_mod, Nat.zero_mod])
   have hsc_pos : 0 < vbaNumSc vp := Nat.mul_pos hcub_pos hctx.env.scPerCubby_pos
   obtain ⟨hsl_pg, _, _⟩ := vbaSlabBits_le_pageBits hctx.env hcM
   have hbitEnd :

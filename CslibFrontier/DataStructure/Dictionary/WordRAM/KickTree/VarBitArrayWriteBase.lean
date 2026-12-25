@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.VarBitArrayRead
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -130,14 +129,6 @@ theorem vbaPageSlicePre_of_fitM {w base offMeta instIdx maxPages ell g bOff slab
   · dsimp only
     omega
 
-private theorem memFrontier_le_step {s : Memory.State} {α : Type} {p : Memory.Prog α}
-    {n : ℕ} (h : n ≤ s.frontier) : n ≤ ((Memory.spec 0).clientState s p).frontier :=
-  h.trans (Memory.frontier_le_clientState (w := 0) s p)
-
-private theorem memFrontier_lt_step {s : Memory.State} {α : Type} {p : Memory.Prog α}
-    {n : ℕ} (h : n < s.frontier) : n < ((Memory.spec 0).clientState s p).frontier :=
-  lt_of_lt_of_le h (Memory.frontier_le_clientState (w := 0) s p)
-
 private theorem vbaFit_a0 {w base offAux regWords numCubbies ell G : ℕ}
     (hr0 : packedWords (numCubbies * (2 ^ (6 * ell) / G)) (8 * ell) w ≤ regWords)
     (hfitA : Fits w (base + offAux + 3 * regWords)) :
@@ -165,11 +156,6 @@ theorem vbaFit_a2 {w base offAux regWords numCubbies ell b : ℕ}
 /-- Cubby index headroom `fc * (2 * pLocal) + 2 * pLocal ≤ numCubbies * (2 * pLocal)`. -/
 theorem vbaFc2_lt {fc numCubbies pLocal : ℕ} (hfc : fc < numCubbies) :
     fc * (2 * pLocal) + 2 * pLocal ≤ numCubbies * (2 * pLocal) := by
-  stride_omega
-
-private theorem vbaInstPage_add_lt {instIdx maxPages p w : ℕ}
-    (hp : p < maxPages) (hm : (instIdx + 1) * maxPages < 2 ^ w) :
-    instIdx * maxPages + p < 2 ^ w := by
   stride_omega
 
 /-! ## Section 2: Global and Per-Cubby Page-Pool Leaf Subroutines -/
@@ -201,7 +187,7 @@ private word_enc_structure vbaFreeGlobalWords : VBAFreeGlobalInput where
 
 private def VBAFreeGlobalPre (w : ℕ) (d : VBAFreeGlobalInput) (s : Memory.State) : Prop :=
   d.w = w ∧ 2 ≤ w ∧ d.ptrBits < w ∧
-    Fits w d.hdrFreeAddr ∧ d.hdrFreeAddr < s.frontier ∧ Fits w (d.instPageBase + d.maxPages) ∧
+    Fits w d.hdrFreeAddr ∧ Fits w (d.instPageBase + d.maxPages) ∧
     ∀ g < d.maxPages, Fits w (pageSliceWordOff w d.sPage (d.instPageBase + g) 0) ∧
       d.metaAddr + pageSliceWordOff w d.sPage (d.instPageBase + g) 0 + 1 < s.frontier
 
@@ -225,20 +211,17 @@ private theorem realizesBounded_vbaFreeGlobalPageGen :
   realize [realizesBounded_writePageSliceGen]
   all_goals (
     clear hmem hwords
-    obtain ⟨hEq, hw2, hpw, hfHdr, hfrHdr, hfPg, hfMeta⟩ := h
+    obtain ⟨hEq, hw2, hpw, hfHdr, hfPg, hfMeta⟩ := h
     subst hEq
     try simp only [Nat.one_shiftLeft] at *
     have h1_le : 1 ≤ 2 ^ d.ptrBits := Nat.one_le_two_pow
     have hpow : 2 ^ d.ptrBits < 2 ^ d.w := Nat.pow_lt_pow_right Nat.one_lt_two hpw
-    have hmask : ∀ x, x &&& (2 ^ d.ptrBits - 1) < 2 ^ d.w := fun x =>
-      (Nat.and_two_pow_sub_one_lt x d.ptrBits).trans hpow
-    have := hmask (s.mem d.hdrFreeAddr)
+    have := (Nat.and_two_pow_sub_one_lt (s.mem d.hdrFreeAddr) d.ptrBits).trans hpow
     have hfHdr_raw : d.hdrFreeAddr < 2 ^ d.w := hfHdr
     have hfPg_raw : d.instPageBase + d.maxPages < 2 ^ d.w := hfPg
     try unfold Fits)
   all_goals try omega
-  · obtain ⟨hfit, hfr⟩ := hfMeta d.tailGOff (by omega)
-    exact ⟨rfl, hw2, hpw.le, hfit, hfr⟩
+  · exact ⟨rfl, hw2, hpw.le, hfMeta d.tailGOff (by omega)⟩
 
 /-- Unfolding equation for `vbaFreeGlobalPageGenProg`. -/
 theorem vbaFreeGlobalPageGenProg_eq (d : VBAFreeGlobalInput) :
@@ -283,13 +266,11 @@ private word_enc_structure vbaRecycleTailWords : VBARecycleTailInput where
   base : wordWords, offA1 : wordWords, ell : wordWords, w : wordWords, numCubbies : wordWords,
   fc : wordWords, c : wordWords, cntNew : wordWords, tailLoc : wordWords
 
-private def VBARecycleTailPre (w : ℕ) (d : VBARecycleTailInput) (s : Memory.State) : Prop :=
+private def VBARecycleTailPre (w : ℕ) (d : VBARecycleTailInput) (_ : Memory.State) : Prop :=
   d.w = w ∧ 65 ≤ d.ell ∧ 64 * d.ell < w ∧
     (d.numCubbies + 1) * 2 ^ (6 * d.ell) < 2 ^ w ∧
     Fits w (d.base + d.offA1 +
-      packedWords (d.numCubbies * (2 * vbaPLocal d.ell)) (10 * d.ell) w) ∧
-    d.base + d.offA1 + packedWords (d.numCubbies * (2 * vbaPLocal d.ell)) (10 * d.ell) w ≤
-      s.frontier
+      packedWords (d.numCubbies * (2 * vbaPLocal d.ell)) (10 * d.ell) w)
 
 /-- Pop `d.tailLoc` from class `d.c`, push it onto cubby `d.fc`'s local free list, and update
 the class count/tail descriptor in `Aux1`. -/
@@ -326,7 +307,7 @@ private theorem realizesBounded_vbaRecycleTailLocalGen :
   realize [realizesBounded_readPackedGen, realizesBounded_writePackedGen]
   all_goals (
     clear hmem hwords
-    obtain ⟨hEq, hell65, h64e, hcub_lt, hfit, hfr⟩ := h
+    obtain ⟨hEq, hell65, h64e, hcub_lt, hfit⟩ := h
     subst hEq
     obtain ⟨he10_w, h4_10, h5_10, h6_10, h2_10, h10_w, h6_w, h2_4_6, hn1⟩ :=
       vbaLocalPool_bounds hell65 h64e hcub_lt
@@ -337,30 +318,24 @@ private theorem realizesBounded_vbaRecycleTailLocalGen :
     have h1_6 : 1 ≤ 2 ^ (6 * d.ell) := Nat.one_le_two_pow
     have hfit_raw : d.base + d.offA1 +
         packedWords (d.numCubbies * (2 * 2 ^ (4 * d.ell))) (10 * d.ell) d.w < 2 ^ d.w := hfit
-    have h_sh4 : ∀ x, (x &&& (2 ^ (5 * d.ell) - 1)) <<< (4 * d.ell) < 2 ^ (10 * d.ell) :=
-      fun x => shiftLeft_lt_two_pow_of_lt (Nat.and_two_pow_sub_one_lt _ _) (by omega)
-    have h_sh5 : ∀ x, ((x >>> (5 * d.ell)) &&& (2 ^ (5 * d.ell) - 1)) <<< (5 * d.ell) <
-        2 ^ (10 * d.ell) :=
-      fun x => shiftLeft_lt_two_pow_of_lt (Nat.and_two_pow_sub_one_lt _ _) (by omega)
-    have h_sh6 : ∀ x, (x &&& (2 ^ (4 * d.ell) - 1)) <<< (6 * d.ell) < 2 ^ (10 * d.ell) :=
-      fun x => shiftLeft_lt_two_pow_of_lt (Nat.and_two_pow_sub_one_lt _ _) (by omega)
+    have h_sh : ∀ a b x, a + b ≤ 10 * d.ell →
+        (x &&& (2 ^ a - 1)) <<< b < 2 ^ (10 * d.ell) :=
+      fun _ _ _ hab => shiftLeft_lt_two_pow_of_lt (Nat.and_two_pow_sub_one_lt _ _) hab
     have hw_lt : d.w < 2 ^ d.w := Nat.lt_two_pow_self
-    have h4_10_w : 2 ^ (4 * d.ell) + 2 ^ (10 * d.ell) ≤ 2 ^ d.w := by omega
-    have h6_10_w : 2 ^ (6 * d.ell) + 2 ^ (10 * d.ell) ≤ 2 ^ d.w := by omega
     try unfold Fits)
   all_goals try omega
   all_goals first
-    | (have hfc2 := vbaFc2_lt (fc := d.fc) (numCubbies := d.numCubbies) (pLocal := 2 ^ (4 * d.ell))
-         (by omega)
+    | (have hfc2 := vbaFc2_lt (pLocal := 2 ^ (4 * d.ell)) (by omega : d.fc < d.numCubbies)
        omega)
-    | (have hfc2 := vbaFc2_lt (fc := d.fc) (numCubbies := d.numCubbies) (pLocal := 2 ^ (4 * d.ell))
-         (by omega)
+    | (have hfc2 := vbaFc2_lt (pLocal := 2 ^ (4 * d.ell)) (by omega : d.fc < d.numCubbies)
        exact ⟨d.numCubbies * (2 * 2 ^ (4 * d.ell)), trivial, by omega, by omega, by omega, hfit⟩)
-    | exact Nat.lt_of_lt_of_le (Nat.add_lt_add (Nat.and_two_pow_sub_one_lt _ _) (h_sh4 _)) h4_10_w
+    | exact Nat.lt_of_lt_of_le (Nat.add_lt_add (Nat.and_two_pow_sub_one_lt _ (4 * d.ell))
+        (h_sh (5 * d.ell) (4 * d.ell) _ (by omega))) (by omega)
     | exact Nat.lt_of_lt_of_le (Nat.add_lt_add_of_le_of_lt
-        (by omega : d.tailLoc + 1 ≤ 2 ^ (4 * d.ell)) (h_sh5 _)) h4_10_w
-    | exact Nat.lt_of_lt_of_le (Nat.add_lt_add (by omega : d.cntNew < 2 ^ (6 * d.ell)) (h_sh6 _))
-        h6_10_w
+        (by omega : d.tailLoc + 1 ≤ 2 ^ (4 * d.ell))
+        (h_sh (5 * d.ell) (5 * d.ell) _ (by omega))) (by omega)
+    | exact Nat.lt_of_lt_of_le (Nat.add_lt_add (by omega : d.cntNew < 2 ^ (6 * d.ell))
+        (h_sh (4 * d.ell) (6 * d.ell) _ (by omega))) (by omega)
 
 /-- Unfolding equation for `vbaRecycleTailLocalGenProg`. -/
 theorem vbaRecycleTailLocalGenProg_eq (d : VBARecycleTailInput) :
@@ -439,7 +414,6 @@ private def VBACubbyClassPre (w : ℕ) (d : VBACubbyClassInput) (s : Memory.Stat
     Fits w (d.base + d.offAux + 3 * d.regWords) ∧
     Fits w (d.base + d.offMeta +
       (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / w + 2) ∧
-    d.base + d.offAux + 3 * d.regWords ≤ s.frontier ∧
     d.base + d.offMeta + (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / w + 2 ≤
       s.frontier
 
@@ -478,13 +452,14 @@ private theorem realizesBounded_vbaReadTailInfoGen :
   all_goals (
     clear hmem hwords
     obtain ⟨hEq, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub,
-      hr1, hr2, hfitA, hfitM, hfrA, hfrM⟩ := h
+      hr1, hr2, hfitA, hfitM, hfrM⟩ := h
     subst hEq
     obtain ⟨hw2, hpg_w, _, h6ell_w, _, hm_lt, hn1, hn2, _⟩ :=
       vbaPool_bounds hell65 h64e h64b hb_pow hiI hmP hcub hfitM
     simp only [Nat.one_shiftLeft] at *
     unfold vbaPageBits at hpg_w
     unfold vbaPLocal at hn1 hn2
+    rw [Nat.succ_mul] at hm_lt
     have h1_4 : 1 ≤ 2 ^ (4 * d.ell) := Nat.one_le_two_pow
     have h1_6 : 1 ≤ 2 ^ (6 * d.ell) := Nat.one_le_two_pow
     have hw_lt : d.w < 2 ^ d.w := Nat.lt_two_pow_self
@@ -494,36 +469,25 @@ private theorem realizesBounded_vbaReadTailInfoGen :
         (((d.instIdx + 1) * d.maxPages) * 2 ^ (3 * d.ell)) / d.w + 2 < 2 ^ d.w := hfitM
     try unfold Fits)
   all_goals try omega
-  all_goals try exact (vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega) (by
-    unfold vbaCMax
-    omega)).trans hn1
-  all_goals try
-    refine vbaInstPage_add_lt ?_ hm_lt
-    omega
+  all_goals try exact (vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega)
+    (show d.c ≤ d.b / 16 + 1 by omega)).trans hn1
   all_goals first
     | exact ⟨d.numCubbies * (2 * 2 ^ (4 * d.ell)), trivial, by omega, by omega,
-        vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega) (by
-          unfold vbaCMax
-          omega), hfit_a1⟩
+        vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega)
+          (show d.c ≤ d.b / 16 + 1 by omega), hfit_a1⟩
     | (refine ⟨d.numCubbies * 2 ^ (4 * d.ell), trivial, by omega, by omega, ?_,
          vbaFit_a2 hr2 hfitA⟩
        rw [Nat.mul_comm _ (2 ^ (4 * d.ell))]
        exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (Nat.and_two_pow_sub_one_lt _ _))
-    | (refine (Nat.le_add_right _ _).trans_lt (vbaSlotInP_mul_le hell65 hb_pow h6ell_w ?_ ?_)
-       · unfold vbaCMax
-         omega
-       · exact (Nat.mod_lt _ (by omega)).trans_le (Nat.div_le_self _ _))
-    | (refine vbaSlotInP_mul_le hell65 hb_pow h6ell_w ?_ ?_
-       · unfold vbaCMax
-         omega
-       · exact (Nat.mod_lt _ (by omega)).trans_le (Nat.div_le_self _ _))
-    | (refine vbaPageSlicePre_of_fitM hw2 ?_ ?_ ?_ hfitM ?_
-       · omega
-       · omega
+    | (refine (Nat.le_add_right _ _).trans_lt (vbaSlotInP_mul_le hell65 hb_pow h6ell_w
+         (show d.c ≤ d.b / 16 + 1 by omega) ?_)
+       exact (Nat.mod_lt _ (by omega)).trans_le (Nat.div_le_self _ _))
+    | (refine vbaSlotInP_mul_le hell65 hb_pow h6ell_w (show d.c ≤ d.b / 16 + 1 by omega) ?_
+       exact (Nat.mod_lt _ (by omega)).trans_le (Nat.div_le_self _ _))
+    | (refine vbaPageSlicePre_of_fitM hw2 (by omega) (by omega) ?_ hfitM ?_
        · unfold vbaPageBits
          omega
-       · iterate 6
-           try refine memFrontier_le_step ?_
+       · repeat refine le_trans ?_ (Memory.frontier_le_clientState _ _)
          exact hfrM)
     | fits
 
@@ -604,7 +568,6 @@ private def VBASwapClearPre (w : ℕ) (d : VBASwapClearInput) (s : Memory.State)
     Fits w (d.base + d.offAux + 3 * d.regWords) ∧
     Fits w (d.base + d.offMeta +
       (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / w + 2) ∧
-    d.base + d.offAux + 3 * d.regWords ≤ s.frontier ∧
     d.base + d.offMeta + (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / w + 2 ≤
       s.frontier
 
@@ -652,7 +615,7 @@ private theorem realizesBounded_vbaSwapAndClearScGen :
   all_goals (
     clear hmem hwords
     obtain ⟨hEq, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub,
-      hr0, hr2, hfitA, hfitM, hfrA, hfrM⟩ := h
+      hr0, hr2, hfitA, hfitM, hfrM⟩ := h
     subst hEq
     obtain ⟨hw2, hpg_w, _, h6ell_w, _, hm_lt, _, hn2, _⟩ :=
       vbaPool_bounds hell65 h64e h64b hb_pow hiI hmP hcub hfitM
@@ -669,31 +632,28 @@ private theorem realizesBounded_vbaSwapAndClearScGen :
     have hfitA_raw : d.base + d.offAux + 3 * d.regWords < 2 ^ d.w := hfitA
     unfold vbaPageBits at hpg_w
     unfold vbaPLocal at hn2
+    rw [Nat.succ_mul] at hm_lt
     try unfold Fits)
   all_goals try omega
   all_goals try
     refine Nat.lt_trans ?_ hnSc
     rw [Nat.mul_comm _ (2 ^ (6 * d.ell) / d.G)]
     exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega)
-  all_goals try exact vbaInstPage_add_lt (by omega) hm_lt
   all_goals first
     | (refine ⟨d.numCubbies * 2 ^ (4 * d.ell), trivial, by omega, by omega, ?_,
          vbaFit_a2 hr2 hfitA⟩
        rw [Nat.mul_comm _ (2 ^ (4 * d.ell))]
        exact Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (Nat.and_two_pow_sub_one_lt _ _))
-    | (refine (Nat.le_add_right _ _).trans_lt (vbaSlotInP_mul_le hell65 hb_pow h6ell_w ?_
-         (Nat.and_two_pow_sub_one_lt _ (3 * d.ell)))
-       unfold vbaCMax
-       omega)
-    | (refine vbaSlotInP_mul_le hell65 hb_pow h6ell_w ?_
-         (Nat.and_two_pow_sub_one_lt _ (3 * d.ell))
-       unfold vbaCMax
-       omega)
+    | exact (Nat.le_add_right _ _).trans_lt (vbaSlotInP_mul_le hell65 hb_pow h6ell_w
+        (show d.hOld &&& (2 ^ d.ell - 1) ≤ d.b / 16 + 1 by omega)
+        (Nat.and_two_pow_sub_one_lt _ (3 * d.ell)))
+    | exact vbaSlotInP_mul_le hell65 hb_pow h6ell_w
+        (show d.hOld &&& (2 ^ d.ell - 1) ≤ d.b / 16 + 1 by omega)
+        (Nat.and_two_pow_sub_one_lt _ (3 * d.ell))
     | (refine vbaPageSlicePre_of_fitM hw2 (by omega) (by omega) ?_ hfitM ?_
        · unfold vbaPageBits
          omega
-       · iterate 6
-           try refine memFrontier_le_step ?_
+       · repeat refine le_trans ?_ (Memory.frontier_le_clientState _ _)
          exact hfrM)
     | (refine ⟨d.numCubbies * (2 ^ (6 * d.ell) / d.G), trivial, by omega, by omega, ?_, hfit_a0⟩
        rw [Nat.mul_comm _ (2 ^ (6 * d.ell) / d.G)]
@@ -788,8 +748,6 @@ private def VBAFinishRemovePre (w : ℕ) (d : VBAFinishRemoveInput) (s : Memory.
     Fits w (d.base + d.offAux + 3 * d.regWords) ∧
     Fits w (d.base + d.offMeta +
       (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / w + 2) ∧
-    d.base + 32 ≤ s.frontier ∧
-    d.base + d.offAux + 3 * d.regWords ≤ s.frontier ∧
     d.base + d.offMeta + (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / w + 2 ≤
       s.frontier
 
@@ -830,7 +788,7 @@ private theorem realizesBounded_vbaFinishRemoveClassGen :
   all_goals (
     clear hmem hwords
     obtain ⟨hEq, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hf32,
-      hr1, hfitA, hfitM, hfr32, hfrA, hfrM⟩ := h
+      hr1, hfitA, hfitM, hfrM⟩ := h
     subst hEq
     obtain ⟨hw2, hpg_w, h2pl_w, h6ell_w, h6_10, hm_lt, hn1, _, h10w⟩ :=
       vbaPool_bounds hell65 h64e h64b hb_pow hiI hmP hcub hfitM
@@ -840,8 +798,7 @@ private theorem realizesBounded_vbaFinishRemoveClassGen :
     have h1_6 : 1 ≤ 2 ^ (6 * d.ell) := Nat.one_le_two_pow
     have hw_lt : d.w < 2 ^ d.w := Nat.lt_two_pow_self
     have hzM : 0 ≤ (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / d.w := Nat.zero_le _
-    have him : d.instIdx * d.maxPages + d.maxPages < 2 ^ d.w :=
-      (Nat.succ_mul d.instIdx d.maxPages) ▸ hm_lt
+    rw [Nat.succ_mul] at hm_lt
     have hfit_a1 := vbaFit_a1 hr1 hfitA
     have hf32_raw : d.base + 32 < 2 ^ d.w := hf32
     have hfitA_raw : d.base + d.offAux + 3 * d.regWords < 2 ^ d.w := hfitA
@@ -849,33 +806,25 @@ private theorem realizesBounded_vbaFinishRemoveClassGen :
         (((d.instIdx + 1) * d.maxPages) * vbaPageBits d.ell) / d.w + 2 < 2 ^ d.w := hfitM
     try unfold Fits)
   all_goals try omega
-  all_goals try exact (vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega) (by
-    unfold vbaCMax
-    omega)).trans hn1
+  all_goals try exact (vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega)
+    (show d.c ≤ d.b / 16 + 1 by omega)).trans hn1
   all_goals try
     have hsh6 := shiftLeft_lt_two_pow_of_lt (by omega : d.tailLoc < 2 ^ (4 * d.ell))
       (by omega : 4 * d.ell + 6 * d.ell ≤ 10 * d.ell)
     omega
   all_goals first
-    | (refine ⟨rfl, hell65, ?_, hcub, ?_, ?_⟩
-       · dsimp only
-         omega
-       · dsimp only
-         fits [hr1]
-       · dsimp only
-         unfold vbaPLocal at hr1 ⊢
-         omega)
-    | (refine ⟨rfl, hw2, h64b, ?_, memFrontier_lt_step (by
-         dsimp only
-         omega), him, fun g hg => ?_⟩
-       · dsimp only
-         fits [hiI]
-       · exact (vbaPageSlicePre_of_fitM hw2 h64b.le hg (Nat.zero_le _) hfitM
-           (memFrontier_le_step hfrM)).2.2.2)
+    | (unfold VBARecycleTailPre
+       dsimp only
+       exact ⟨rfl, hell65, by omega, hcub, hfit_a1⟩)
+    | (unfold VBAFreeGlobalPre
+       dsimp only
+       refine ⟨rfl, hw2, h64b, by fits [hiI], hm_lt, fun g hg => ?_⟩
+       obtain ⟨_, _, _, hf, hfr⟩ := vbaPageSlicePre_of_fitM hw2 h64b.le hg (Nat.zero_le _) hfitM
+         (hfrM.trans (Memory.frontier_le_clientState _ _))
+       exact ⟨hf, hfr⟩)
     | exact ⟨d.numCubbies * (2 * 2 ^ (4 * d.ell)), trivial, by omega, by omega,
-        vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega) (by
-          unfold vbaCMax
-          omega), hfit_a1⟩
+        vbaAux1_cls_idx_lt (c := d.c) hell65 hb_pow (by omega)
+          (show d.c ≤ d.b / 16 + 1 by omega), hfit_a1⟩
 
 /-- Unfolding equation for `vbaFinishRemoveClassGenProg`. -/
 theorem vbaFinishRemoveClassGenProg_eq (d : VBAFinishRemoveInput) :
@@ -1001,7 +950,7 @@ theorem realizesBounded_vbaRemoveCoreGen :
   all_goals (
     clear hmem hwords
     obtain ⟨hEq, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hf32,
-      hr0, hr1, hr2, hfitA, hfitM, hfr32, hfrA, hfrM⟩ := h
+      hr0, hr1, hr2, hfitA, hfitM, _, _, hfrM⟩ := h
     subst hEq
     obtain ⟨hw2, hpg_w, h2pl_w, h6ell_w, _, hm_lt, _, _, _⟩ :=
       vbaPool_bounds hell65 h64e h64b hb_pow hiI hmP hcub hfitM
@@ -1021,18 +970,16 @@ theorem realizesBounded_vbaRemoveCoreGen :
     try unfold Fits)
   all_goals try omega
   all_goals try
-    refine ⟨rfl, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hr1, hr2, hfitA, hfitM, ?_, ?_⟩
+    refine ⟨rfl, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hr1, hr2, hfitA, hfitM, ?_⟩
   all_goals try
-    refine ⟨rfl, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hr0, hr2, hfitA, hfitM, ?_, ?_⟩
+    refine ⟨rfl, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hr0, hr2, hfitA, hfitM, ?_⟩
   all_goals try
-    refine ⟨rfl, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hf32, hr1, hfitA, hfitM,
-      ?_, ?_, ?_⟩
+    refine ⟨rfl, hell65, h64e, h64b, hb_pow, hiI, hmP, hcub, hf32, hr1, hfitA, hfitM, ?_⟩
   all_goals try
     exact ⟨d.numCubbies * (2 ^ (6 * d.ell) / d.G), trivial, by omega, by omega, by omega, hfit_a0⟩
   all_goals
-    iterate 6
-      try refine memFrontier_le_step ?_
-    first | exact hfr32 | exact hfrA | exact hfrM
+    repeat refine le_trans ?_ (Memory.frontier_le_clientState _ _)
+    exact hfrM
 
 /-- Unfolding equation for `vbaRemoveCoreGenProg`. -/
 theorem vbaRemoveCoreGenProg_eq (d : VBARemoveInput) :
