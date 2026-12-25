@@ -51,7 +51,8 @@ and polynomial-time Christofides `3/2`-approximation for metric TSP.
   transfer under blossom permutation and odd-cycle wrapping.
 * `PhaseState.exposedCount_add_length_endpoints`: exposed and matched top-level blossoms partition
   `st.entries`.
-* `PhaseState.Valid.potential_le`: `st.potential ≤ 2 * n`.
+* `PhaseState.Valid.potential_le`, `PhaseState.Valid.length_entries_le`: `st.potential ≤ 2 * n`
+  and `st.entries.length ≤ n`.
 * `PhaseState.valid_initState`, `PhaseState.valid_startPhase_of_pre`,
   `PhaseState.valid_startPhase`: initialization and phase reset preserve `Valid`.
 * `PhaseState.valid_growStep`, `PhaseState.potential_growStep_lt`: tree growth preserves `Valid`
@@ -637,6 +638,20 @@ theorem Valid.sum_verts_card_eq {st : PhaseState n} {δ : Fin n → Fin n → �
     (List.pairwise_map.mpr hv.pairwise_disjoint)
   rw [hv.foldr_union_verts_eq_univ, Finset.card_univ, Fintype.card_fin] at h
   simpa only [List.map_map, Function.comp_def] using h.symm
+
+/-- Every valid phase state has at most `n` top-level entries. -/
+theorem Valid.length_entries_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv : st.Valid δ) :
+    st.entries.length ≤ n := by
+  have h1 : ∀ l : List (ForestEntry n), l.length ≤ (l.map fun fe => fe.blossom.verts.card).sum := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons fe l ih =>
+      have hpos : 0 < fe.blossom.verts.card :=
+        Finset.card_pos.mpr ⟨fe.blossom.base, Blossom.base_mem_verts _⟩
+      simp only [List.length_cons, List.map_cons, List.sum_cons]
+      omega
+  exact (h1 st.entries).trans hv.sum_verts_card_eq.le
 
 theorem Valid.sum_nonTrivialCount_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ} (hv : st.Valid δ) :
     (st.entries.map fun fe => fe.blossom.nonTrivialCount).sum ≤ n := by
