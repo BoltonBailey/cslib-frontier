@@ -164,19 +164,6 @@ private theorem toOuterMeasure_map_add_shift_bad_le {d B_v : ℕ}
     obtain ⟨e, he, rfl⟩ := hv
     exact not_not.mpr ⟨e, rfl, hv_supp e he⟩).le
 
-private theorem abs_plainLift_add_one_le {d t : ℕ} (ht : 1 < t)
-    (m : Negacyclic (ZMod t) d) (i : Fin d) :
-    |(BFV.plainLift m + BFV.plainLift (t := t) 1).coeffs i| ≤ (t : ℤ) := by
-  have : NeZero t := ⟨by omega⟩
-  rw [BFV.plainLift_one ht]
-  have h1 := BFV.abs_plainLift_le m i
-  have h2 := abs_add_le ((BFV.plainLift m).coeffs i) ((1 : Negacyclic ℤ d).coeffs i)
-  have h3 : |(1 : Negacyclic ℤ d).coeffs i| ≤ 1 := by
-    simp only [Negacyclic.coeffs_one]
-    split_ifs <;> norm_num
-  simp only [Negacyclic.coeffs_add, Pi.add_apply]
-  omega
-
 /-- BFV decoding-error game for exact signed balanced key-switching (`keySwitchSigned`): samples
 `s_in`, `s`, uniform masks `a_in` and `a_ksk`, fresh noise `v`, and key-switching error `e_ksk`,
 encrypts `m` under `s_in`, switches to `s` via `keySwitchSigned`, and outputs whether
@@ -337,7 +324,7 @@ theorem succProbability_keySwitchSignedBfvDecodeErrorGame_shift_eq_one {d t q : 
     (toOuterMeasure_signedGame_le b ℓ B_v B_ksk t sInLaw sLaw _ kskErrLaw m (m + 1)
       (BFV.plainLift m + BFV.plainLift (t := t) 1) hrec
       (by simp only [map_add, BFV.castPoly_plainLift])
-      (abs_plainLift_add_one_le ht m)
+      (BFV.abs_plainLift_add_one_le m)
       hbudget _ (fun v => v - (BFV.delta q t : ℤ) • BFV.plainLift (t := t) 1)
       0 0 {false} hbadV
       (fun hℓ hb => (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
@@ -564,7 +551,7 @@ theorem succProbability_keySwitchApproxSignedBfvDecodeErrorGame_shift_eq_one {d 
     (toOuterMeasure_approxSignedGame_le b ℓ shift B_v B_in B_ksk t hq sInLaw sLaw _
       kskErrLaw m (m + 1) (BFV.plainLift m + BFV.plainLift (t := t) 1)
       (by simp only [map_add, BFV.castPoly_plainLift])
-      (abs_plainLift_add_one_le ht m)
+      (BFV.abs_plainLift_add_one_le m)
       hbudget _ (fun v => v - (BFV.delta q t : ℤ) • BFV.plainLift (t := t) 1)
       0 0 0 {false} hbadV
       (fun hs => (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
