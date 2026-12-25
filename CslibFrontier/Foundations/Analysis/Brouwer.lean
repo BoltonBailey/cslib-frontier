@@ -49,7 +49,7 @@ continuity and a minimizer of `dist (f x) x` on the cube.
 * `Cslib.Brouwer.exists_isFixedPt_cube`: **Brouwer's fixed-point theorem** for the cube.
 
 The constant `(K + 1) / N` is our own bookkeeping of the standard argument; no novelty is claimed.
-Arbitrary compact convex sets (by a retraction) are not treated here.
+`Cslib.Brouwer.exists_isFixedPt_of_isCompact_convex` extends the theorem to compact convex sets.
 
 ## References
 
