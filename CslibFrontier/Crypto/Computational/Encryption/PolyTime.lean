@@ -31,6 +31,8 @@ ciphertext; no independent bound on those intermediate values is assumed.
 * `Cslib.Crypto.Encryption.INDCPAOf.indcpaOn`, `Cslib.Crypto.Encryption.INDCPAOf.wordINDCPA`:
   unrestricted IND-CPA implies IND-CPA under every polynomial-time admissibility predicate, in
   particular `WordINDCPA` for bit-word encryption.
+* `Cslib.Crypto.Encryption.INDCPAOf.preprocess_msg`: precomposing encryption with a uniform
+  polynomial-time message map preserves unrestricted `INDCPAOf`.
 * `Cslib.Crypto.Encryption.exists_keyLength_bound`: key generation supplies an executable unary
   polynomial bounding all supported public and secret keys.
 
@@ -117,6 +119,55 @@ theorem INDCPAOf.wordINDCPA
     (h : INDCPAOf encBits keyGen encrypt) :
     WordINDCPA keyGen encrypt :=
   h.indcpaOn (by realize_ppt)
+
+/-- Precomposing encryption with a uniform polynomial-time message transformation preserves
+unrestricted `INDCPAOf` across arbitrary message encodings. -/
+theorem INDCPAOf.preprocess_msg {Msg₁ Msg₂ : Type}
+    {encMsg₁ : Msg₁ ↪ List Bool} {encMsg₂ : Msg₂ ↪ List Bool}
+    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
+    {encrypt : ℕ → List Bool → Msg₁ → ProbComp (List Bool)}
+    (h : INDCPAOf encMsg₁ keyGen encrypt)
+    (pre : ℕ → Msg₂ → Msg₁)
+    (hpre : ComputableInPolyTime (fun p : ℕ × Msg₂ => pre p.1 p.2)
+      (encProd encUnary encMsg₂) encMsg₁) :
+    INDCPAOf encMsg₂ keyGen (fun κ pk m => encrypt κ pk (pre κ m)) := by
+  intro adv hadv
+  let adv' : AdversaryOf Msg₁ :=
+    { choose := fun κ pk => do
+        let c ← adv.choose κ pk
+        return ⟨⟨pre κ c.msg₀, pre κ c.msg₁⟩, c.state⟩
+      guess := adv.guess }
+  have hadv' : adv'.IsPPT encMsg₁ := by
+    refine ⟨?_, hadv.guess⟩
+    have hf : ComputableInPolyTime
+        (fun p : (ℕ × List Bool) × ChoiceOut Msg₂ =>
+          ChoiceOut.mk ⟨pre p.1.1 p.2.msg₀, pre p.1.1 p.2.msg₁⟩ p.2.state)
+        (encProd (encProd encUnary encBits) (encChoiceOut encMsg₂)) (encChoiceOut encMsg₁) := by
+      have hdecC : ComputableInPolyTime
+          (fun c : ChoiceOut Msg₂ => (c.toMessagePair, c.state))
+          (encChoiceOut encMsg₂) (encProd (encMessagePair encMsg₂) encBits) :=
+        .of_eq fun _ => rfl
+      have htoM : ComputableInPolyTime
+          (fun p : (ℕ × List Bool) × ChoiceOut Msg₂ => p.2.toMessagePair)
+          (encProd (encProd encUnary encBits) (encChoiceOut encMsg₂))
+          (encMessagePair encMsg₂) :=
+        (ComputableInPolyTime.fst' hdecC).comp (ComputableInPolyTime.snd' .id')
+      have hst : ComputableInPolyTime
+          (fun p : (ℕ × List Bool) × ChoiceOut Msg₂ => p.2.state)
+          (encProd (encProd encUnary encBits) (encChoiceOut encMsg₂)) encBits :=
+        (ComputableInPolyTime.snd' hdecC).comp (ComputableInPolyTime.snd' .id')
+      have hm0 := encMessagePair_msg₀_polyTime htoM
+      have hm1 := encMessagePair_msg₁_polyTime htoM
+      exact encChoiceOut_mk_polyTime encMsg₁ (by realize_ppt) hst
+    exact (hadv.choose.on.map_with
+      (f := fun p (c : ChoiceOut Msg₂) =>
+        ChoiceOut.mk ⟨pre p.1 c.msg₀, pre p.1 c.msg₁⟩ c.state) hf).congr fun _ => by
+      simp only [adv', bind_pure_comp]
+  have heq (bit : Bool) (κ : ℕ) :
+      ProbComp.eval (game keyGen (fun κ pk m => encrypt κ pk (pre κ m)) adv bit κ) =
+        ProbComp.eval (game keyGen encrypt adv' bit κ) := by
+    cases bit <;> simp [game, gameOn, adv', pmf_norm]
+  simpa only [heq] using h adv' hadv'
 
 /-- Strict PPT key generation supplies an executable unary polynomial bounding the total public
 and secret key material on every supported execution. No width function is assumed computable. -/
