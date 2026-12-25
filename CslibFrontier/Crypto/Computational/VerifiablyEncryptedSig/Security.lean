@@ -165,7 +165,7 @@ abbrev VESForger (P : PairingGroupFamily) : Type :=
 /-- Adjudication reply word for payload `payload` against digest word `hWord`: validates exact pair
 framing `(m, ves)` and `vesVerifyWord`, returning `encWordPair ([true], σ)` on valid VES and `[]`
 otherwise. -/
-@[expose] def vesAdjudicateReplyWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+@[expose] def vesAdjudicateReplyWord (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (pkS pkA₂ skA hWord payload : List Bool) : List Bool :=
   let p := vesPairDecoder.decode payload
   if encWordPair p = payload ∧ vesVerifyWord P d pkS pkA₂ hWord p.2 = true then
@@ -176,7 +176,7 @@ otherwise. -/
 /-- Stateful oracle for the adaptive VES unforgeability game, maintaining `(hashCache, created)`
 where `hashCache` is the shared lazy random-oracle cache and `created` logs messages queried to
 `createVES`. -/
-@[expose] noncomputable def vesUnforgeOracle (P : DecodablePairingGroupFamily) (n : ℕ)
+@[expose] noncomputable def vesUnforgeOracle (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (pkS skS pkA₁ pkA₂ skA : List Bool) :
     VESOracleOp × List Bool →
@@ -197,7 +197,7 @@ where `hashCache` is the shared lazy random-oracle cache and `created` logs mess
 and adjudicator keys, runs `A` with `hash`, `createVES`, and `adjudicate` oracles, and accepts when
 the output `(mStar, vesStar)` verifies under the shared random oracle and `mStar` was never queried
 to `createVES`. -/
-@[expose] noncomputable def vesUnforgeGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def vesUnforgeGame (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : VESForger P.toPairingGroupFamily) (n : ℕ) : Game := do
   let d := description n
@@ -218,7 +218,7 @@ p. 11), strengthened in its freshness condition (`vesUnforgeGame` forbids only a
 query at `mStar`, whereas Definition 4.1 forbids querying either `S` or `A` at `M`), and over an
 asymmetric Type-3 pairing family with a matched adjudicator public-key pair
 (`VerifiablyEncryptedSig`). -/
-@[expose] def VESUnforgeable (P : DecodablePairingGroupFamily)
+@[expose] def VESUnforgeable (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))] : Prop :=
   ∀ A : VESForger P.toPairingGroupFamily, A.IsOraclePPT →
     Negligible fun n => Game.succProbability (vesUnforgeGame P description A n)
@@ -248,7 +248,7 @@ private enc_structure encVESToBLSCaller (P : PairingGroupFamily) : VESToBLSCalle
 
 /-- Stateless open handler simulating `VESOracleOp` queries using native BLS channels (`false` =
 sign, `true` = hash) and the self-generated adjudicator key `caller.adjSK`. -/
-private noncomputable def vesToBlsHandler (P : DecodablePairingGroupFamily) (cL kL : ℕ)
+private noncomputable def vesToBlsHandler (P : BiDecodablePairingGroupFamily) (cL kL : ℕ)
     (caller : VESToBLSCaller P.toPairingGroupFamily) :
     VESOracleOp × List Bool → FunctionOracleComp Bool (List Bool)
   | (.hash, m) =>
@@ -272,7 +272,7 @@ private noncomputable def vesToBlsHandler (P : DecodablePairingGroupFamily) (cL 
 /-- Direct uniform oracle-PPT reduction from VES unforgeability to native BLS EUF-CMA: generates
 its own adjudicator key pair `(pkA₁, pkA₂, skA)`, simulates `hash`, `createVES`, and `adjudicate`
 via the BLS signing and random oracles, and adjudicates the final forged VES using `skA`. -/
-noncomputable def vesToBlsForger (P : DecodablePairingGroupFamily)
+noncomputable def vesToBlsForger (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) (cL kL : ℕ) (A : VESForger P.toPairingGroupFamily) :
     ℕ → List Bool → FunctionOracleComp Bool (List Bool × List Bool) :=
   fun n pkS => do
@@ -287,7 +287,7 @@ noncomputable def vesToBlsForger (P : DecodablePairingGroupFamily)
 
 /-- `vesToBlsForger` is uniform strict oracle-PPT whenever `description` is computable in
 polynomial time from unary `n` and `A` is uniform strict oracle-PPT. -/
-theorem isOraclePPT_vesToBlsForger (P : DecodablePairingGroupFamily)
+theorem isOraclePPT_vesToBlsForger (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
     (cL kL : ℕ) {A : VESForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
@@ -306,7 +306,7 @@ theorem isOraclePPT_vesToBlsForger (P : DecodablePairingGroupFamily)
     realize_oracle_ppt [vesToBlsHandler, vesAdjudicateReplyWord]
   realize_oracle_ppt [vesToBlsForger]
 
-private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+private theorem vesToBls_step_sim (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] {cL kL : ℕ}
     (hlen : ∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤
       vesReplyCap P.toPairingGroupFamily cL kL d)
@@ -333,7 +333,7 @@ private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d
 /-- **Concrete zero-loss reduction from VES unforgeability to native BLS EUF-CMA**: for any
 `cL, kL` bounding `(P.G₀.encode (description n) x).length`, `vesUnforgeGame` wins with probability
 at most `wordEufCmaGame` of `vesToBlsForger` against `P.blsNativeROMScheme`. -/
-theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
+theorem succProbability_vesUnforgeGame_le_bls (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (cL kL : ℕ) (A : VESForger P.toPairingGroupFamily) (n : ℕ)
     (hlen : ∀ x : P.G₀.Carrier (description n),
@@ -394,17 +394,18 @@ following deviations:
 2. **Deterministic description family:** composing with `CoCDH.eufCma_blsNativeROMScheme` fixes a
    deterministic polynomial-time sequence `description` (`PMF.pure (description n)`), whereas
    `CoCDH.vesOpaqueNoAdj` accepts an arbitrary polynomially bounded `setup : ℕ → PMF P.G₀.Desc`.
-3. **Type-3 pairing variant:** uses an asymmetric `DecodablePairingGroupFamily` with a matched
+3. **Type-3 pairing variant:** uses an asymmetric `BiDecodablePairingGroupFamily` with a matched
    adjudicator public-key pair `(pkA₁, pkA₂)` (`Params.AdjudicatorKeyValid`; see
    `CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`) instead of a Type-2 pairing with an
    isomorphism `ψ : G₂ → G₁`. -/
-theorem CoCDH.vesUnforgeable (P : DecodablePairingGroupFamily)
+theorem CoCDH.vesUnforgeable (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
     (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
     VESUnforgeable P description := by
-  have hEuf := PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme P hCoCDH
+  have hEuf := PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme
+    P.toDecodablePairingGroupFamily hCoCDH
     (polynomiallyBounded_iff_le.mpr (by
       simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le))
   obtain ⟨cL, kL, hlen⟩ := P.G₀.exists_length_encode_le

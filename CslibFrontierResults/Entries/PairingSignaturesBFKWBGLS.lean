@@ -78,8 +78,11 @@ register_result "bgls-verifiably-encrypted-sig-unforgeability" where
     aggreg.pdf Definition 4.1 / Theorem 4.4: (1) stronger freshness guard (vesUnforgeGame \
     forbids only a prior createVES query at mStar, whereas Definition 4.1 forbids querying \
     either S or A at M); (2) deterministic polynomial-time group-description schedule \
-    description : ℕ → P.G₀.Desc; (3) Type-3 asymmetric DecodablePairingGroupFamily with matched \
+    description : ℕ → P.G₀.Desc; (3) Type-3 asymmetric BiDecodablePairingGroupFamily with matched \
     adjudicator public-key pair (pkA₁, pkA₂) instead of a Type-2 pairing with isomorphism \
-    ψ : G₂ → G₁. Full-adjudication opacity (BGLS Definition 4.2 / Theorem 4.5, pp. 11–12, \
-    14–16) is out of scope (only a restricted no-adjudication step CoCDH.vesOpaqueNoAdj is \
+    ψ : G₂ → G₁; (4) vesVerifyWord requires nonzero keys (pkS ≠ 0, pkA₂ ≠ 0), whereas \
+    schnorrSigKeyGen and vesAdjKeyGenWord sample secret exponents over all of ZMod q via \
+    sampleExp (so zero-key draws reject in vesVerifyWord, matching vesVerifyWord_vesCreateWord). \
+    Full-adjudication opacity (BGLS Definition 4.2 / Theorem 4.5, pp. 11-12, \
+    14-16) is out of scope (only a restricted no-adjudication step CoCDH.vesOpaqueNoAdj is \
     present in the module)."
