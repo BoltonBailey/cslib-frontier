@@ -51,12 +51,20 @@ with `AugFamily.inputMembers` under `AugFamily.ValidBounds`.
 * `Cslib.WordRAM.RegisterTrace.Compiler.AugFamily.ValidBounds`,
   `Cslib.WordRAM.RegisterTrace.Compiler.AugFamily.inputMembersBounded`: the parameters for which
   `AugFamily.inputMembers` is short, and the input-member query without its fallback.
+* `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.AugNodeFamOk`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.AllNodesFamOk`: the family conditions on a
+  node, and on every node of a DAG, under a size cache and an output cap.
 
 ## Main results
 
 * `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augNode_cases_polyTime`: for a node computed
   under `eAugNode`, case analysis is polynomial-time when each branch is, as a function of the
   input and the constructor's fields under the encodings of `eAugNodeData`.
+* `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augNode_comp_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augNode_append_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augNode_parallel_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augNode_wire_polyTime`: computed `.comp`,
+  `.append`, `.parallel` and `.wire` nodes are polynomial-time under `eAugNode`.
 * `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augFamily_memberCode_polyTime`: for a family
   computed under `eAugFamily` and a member index in binary, the member code is polynomial-time
   under `encCode`.
@@ -241,6 +249,40 @@ theorem of_augNodeToData_polyTime {n : γ → DagNode WireExpr SubstExpr AugFami
     ComputableInPolyTime n encIn eAugNode :=
   hn.of_enc_eq fun _ => rfl
 
+/-- A computed `.comp` node is polynomial-time, with its input count in binary and its two
+child indices in unary. -/
+theorem augNode_comp_polyTime {n d c : γ → ℕ} (hn : ComputableInPolyTime n encIn encNat)
+    (hd : ComputableInPolyTime d encIn encUnary) (hc : ComputableInPolyTime c encIn encUnary) :
+    ComputableInPolyTime (fun x => (DagNode.comp (n x) (d x) (c x) :
+      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
+  of_augNodeToData_polyTime (eAugNodeData_comp_polyTime hn hd hc)
+
+/-- A computed `.append` node is polynomial-time, with its input count in binary and its two
+child indices in unary. -/
+theorem augNode_append_polyTime {n c d : γ → ℕ} (hn : ComputableInPolyTime n encIn encNat)
+    (hc : ComputableInPolyTime c encIn encUnary) (hd : ComputableInPolyTime d encIn encUnary) :
+    ComputableInPolyTime (fun x => (DagNode.append (n x) (c x) (d x) :
+      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
+  of_augNodeToData_polyTime (eAugNodeData_append_polyTime hn hc hd)
+
+/-- A computed `.parallel` node is polynomial-time, with its two input counts in binary and its
+two child indices in unary. -/
+theorem augNode_parallel_polyTime {n p a b : γ → ℕ}
+    (hn : ComputableInPolyTime n encIn encNat) (hp : ComputableInPolyTime p encIn encNat)
+    (ha : ComputableInPolyTime a encIn encUnary) (hb : ComputableInPolyTime b encIn encUnary) :
+    ComputableInPolyTime (fun x => (DagNode.parallel (n x) (p x) (a x) (b x) :
+      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
+  of_augNodeToData_polyTime (eAugNodeData_parallel_polyTime hn hp ha hb)
+
+/-- A computed `.wire` node is polynomial-time, with its input and output counts in binary and
+its wire expression under `eWireExpr`. -/
+theorem augNode_wire_polyTime {n m : γ → ℕ} {f : γ → WireExpr}
+    (hn : ComputableInPolyTime n encIn encNat) (hm : ComputableInPolyTime m encIn encNat)
+    (hf : ComputableInPolyTime f encIn eWireExpr) :
+    ComputableInPolyTime (fun x => (DagNode.wire (n x) (m x) (f x) :
+      DagNode WireExpr SubstExpr AugFamily)) encIn eAugNode :=
+  of_augNodeToData_polyTime (eAugNodeData_wire_polyTime hn hm hf)
+
 /-- For a node computed under `eAugNode`, case analysis is polynomial-time when each branch is, as
 a function of the input and the constructor's fields under the encodings of `eAugNodeData`. -/
 theorem augNode_cases_polyTime {β : Type} {encOut : β ↪ List Bool}
@@ -410,6 +452,37 @@ theorem augFamily_inputMembersBounded_polyTime {fam : γ → AugFamily} {n m w :
     repeat' (first | apply ite_decide | apply decide_or | apply binary_lt' | polytime)
 
 end Families
+
+/-! ### Family conditions of the nodes -/
+
+/-- The family conditions on a node `x` that the argument-predecessor search reads: if `x` is a
+`.pi` or `.balanced` node on `n` inputs with at least one of its `m` members, its family satisfies
+`AugFamily.ValidBounds fam n m`, and if `x` is a `.balanced` node with at least two members, its
+operator node `op` has at most `cap` outputs under the cache `K`. A node without members has no
+candidate member to look up, and a `.balanced` node with one member is searched without its
+operator. Other nodes satisfy the conditions trivially. -/
+@[expose] def AugNodeFamOk (K : DagCache) (cap : ℕ) : DagNode WireExpr SubstExpr AugFamily → Prop
+  | .pi n m fam => 0 < m → fam.ValidBounds n m
+  | .balanced n op _ m fam => (0 < m → fam.ValidBounds n m) ∧ (2 ≤ m → K.outputCount op ≤ cap)
+  | _ => True
+
+/-- Every node of `D` satisfies `AugNodeFamOk K cap`. -/
+@[expose] def AllNodesFamOk (D : Dag WireExpr SubstExpr AugFamily) (K : DagCache) (cap : ℕ) :
+    Prop :=
+  ∀ x ∈ D.nodes, AugNodeFamOk K cap x
+
+/-! The boundary cases of `AugNodeFamOk`: a `.pi` or `.balanced` node without members satisfies it
+even when its layout fails `AugFamily.ValidBounds`, and a `.balanced` node with one member
+satisfies it at cap `0` even when its operator has one output. -/
+
+example : ¬ AugFamily.ValidBounds (.adjacentRow 0 0 0) 1 0 ∧
+    AugNodeFamOk ⟨[], [], []⟩ 0 (.pi 1 0 (.adjacentRow 0 0 0)) ∧
+    AugNodeFamOk ⟨[], [], []⟩ 0 (.balanced 1 0 0 0 (.adjacentRow 0 0 0)) := by
+  simp [AugNodeFamOk, AugFamily.ValidBounds]
+
+example : ¬ DagCache.outputCount ⟨[1], [1], [2]⟩ 0 ≤ 0 ∧
+    AugNodeFamOk ⟨[1], [1], [2]⟩ 0 (.balanced 1 0 0 1 (.adjacentRow 1 0 0)) := by
+  simp [AugNodeFamOk, AugFamily.ValidBounds, DagCache.outputCount]
 
 end DagPolyTime
 
