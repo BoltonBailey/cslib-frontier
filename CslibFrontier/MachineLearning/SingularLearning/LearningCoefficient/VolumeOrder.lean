@@ -7,6 +7,7 @@ Authors: Richard Dodson
 module
 -- upstream: candidate
 
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.PowerLog
 import Mathlib.LinearAlgebra.Matrix.Diagonal
@@ -22,6 +23,8 @@ The power `l` is then the local learning coefficient, and the pair `(l, m)` is d
 
 ## Main results
 
+* `VolumeBounds.volumeExponent_eq` and `VolumeBounds.negPowerIntegral_eq_top` give the
+  exponent on one ball and divergence of its negative moment at a positive exponent.
 * `HasVolumeOrder.learningCoeff_eq`, `HasVolumeOrder.unique`.
 * `tendsto_absMonomial_volume`: for a monomial `∏ i, |x i| ^ a i` with all `a i > 0`, on the
   ball of radius `r` about the origin, the volume divided by `ε ^ l * (-log ε) ^ k` converges,
@@ -92,7 +95,8 @@ private theorem slope_bound {c : ℝ} (hc : 0 < c) (l : ℝ) (p : ℕ) :
   field_simp [hn.ne]
   ring
 
-private theorem exponent_of_bounds (h : VolumeBounds K w r l p) :
+/-- The power in a two-sided volume estimate is the volume exponent on that ball. -/
+theorem VolumeBounds.volumeExponent_eq (h : VolumeBounds K w r l p) :
     volumeExponent K w r = l := by
   obtain ⟨c, C, hc, hcC, hv⟩ := h
   have hC := hc.trans_le hcC
@@ -121,7 +125,7 @@ private theorem exponent_of_bounds (h : VolumeBounds K w r l p) :
     · filter_upwards [hs] with ε ⟨he, hn, hlo, _, _⟩
       have hp := neg_pos.mpr hn
       exact div_le_div_of_nonpos_of_le hn.le (Real.log_le_log (by positivity) hlo)
-  rw [volumeExponent_eq]
+  rw [Cslib.MachineLearning.volumeExponent_eq]
   apply Tendsto.liminf_eq
   apply (EReal.tendsto_coe.mpr ht).congr'
   filter_upwards [hs] with ε ⟨he, hn, hlo, _, hf⟩
@@ -129,11 +133,32 @@ private theorem exponent_of_bounds (h : VolumeBounds K w r l p) :
   have hv : 0 < (sublevelVolume K w r ε).toReal := lt_of_lt_of_le (by positivity) hlo
   rw [EReal.coe_div, ← ENNReal.log_ofReal_of_pos hv, ENNReal.ofReal_toReal hf]
 
+/-- At a positive power in a two-sided volume estimate, the negative moment diverges. -/
+theorem VolumeBounds.negPowerIntegral_eq_top (h : VolumeBounds K w r l p)
+    (hK : AEMeasurable K (volume.restrict (ball w r))) (hl : 0 < l) :
+    negPowerIntegral K w r l = ⊤ := by
+  by_contra hn
+  have ht := tendsto_rpow_neg_mul_sublevelVolume hK hl hn
+  obtain ⟨c, C, hc, -, hv⟩ := h
+  have hc' : 0 < ENNReal.ofReal c := ENNReal.ofReal_pos.mpr hc
+  obtain ⟨ε, ⟨hs, hlo, _⟩, (he : 0 < ε), (hg : 1 ≤ -Real.log ε)⟩ :=
+    (((ht.eventually_lt_const hc').and hv).and
+      ((show ∀ᶠ t : ℝ in 𝓝[>] (0 : ℝ), 0 < t from self_mem_nhdsWithin).and
+        (neglog_top.eventually (eventually_ge_atTop 1)))).exists
+  apply (not_le.mpr hs)
+  rw [ENNReal.rpow_neg, ENNReal.ofReal_rpow_of_pos he]
+  have hlower : ENNReal.ofReal (ε ^ l) * ENNReal.ofReal c ≤ sublevelVolume K w r ε := by
+    rw [← ENNReal.ofReal_mul (by positivity), mul_comm]
+    exact (ENNReal.ofReal_le_ofReal (le_mul_of_one_le_right
+      (by positivity : 0 ≤ c * ε ^ l) (one_le_pow₀ hg))).trans hlo
+  exact (ENNReal.inv_mul_cancel_left (by positivity : ENNReal.ofReal (ε ^ l) ≠ 0)
+    ENNReal.ofReal_ne_top).ge.trans (mul_le_mul_right hlower _)
+
 /-- The power of a local volume order is the learning coefficient. -/
 theorem HasVolumeOrder.learningCoeff_eq (h : HasVolumeOrder K w l m) :
     learningCoeff K w = l := by
   exact tendsto_nhds_unique (tendsto_volumeExponent K w)
-    (tendsto_const_nhds.congr' (h.2.2.mono fun _ h' => (exponent_of_bounds h').symm))
+    (tendsto_const_nhds.congr' (h.2.2.mono fun _ h' => (h'.volumeExponent_eq).symm))
 
 private theorem log_power_le {q : ℕ} (h : VolumeBounds K w r l p)
     (h' : VolumeBounds K w r l q) : p ≤ q := by

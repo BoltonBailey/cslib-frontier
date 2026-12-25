@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
+import Mathlib.MeasureTheory.Integral.Lebesgue.DominatedConvergence
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.MeasureTheory.Function.SpecialFunctions.Basic
@@ -38,6 +39,8 @@ continuation of the integral in `s` is considered, so nothing is said about pole
 
 ## Main results
 
+* `tendsto_rpow_neg_mul_sublevelVolume`: at a finite moment of positive order `s` the sublevel
+  volume is `o(ε ^ s)`.
 * `Cslib.MachineLearning.le_volumeExponent_of_negPowerIntegral_ne_top`: a finite integral at `s
   ≥ 0` gives `s ≤ volumeExponent`.
 * `Cslib.MachineLearning.negPowerIntegral_ne_top_of_lt_volumeExponent`: at `0 ≤ s` below the
@@ -69,6 +72,39 @@ noncomputable def negPowerIntegral (K : E → ℝ) (w : E) (r s : ℝ) : ℝ≥0
 theorem negPowerIntegral_eq (K : E → ℝ) (w : E) (r s : ℝ) :
     negPowerIntegral K w r s = ∫⁻ x in Metric.ball w r, ENNReal.ofReal (K x) ^ (-s) :=
   by rfl
+
+/-- A finite negative moment of positive order `s` makes the sublevel volume `o(ε ^ s)`. -/
+theorem tendsto_rpow_neg_mul_sublevelVolume {K : E → ℝ} {w : E} {r s : ℝ}
+    (hK : AEMeasurable K (volume.restrict (Metric.ball w r))) (hs : 0 < s)
+    (h : negPowerIntegral K w r s ≠ ⊤) :
+    Tendsto (fun ε : ℝ => ENNReal.ofReal ε ^ (-s) * sublevelVolume K w r ε) (𝓝[>] 0) (𝓝 0) := by
+  rw [negPowerIntegral_eq] at h
+  let μ := volume.restrict (Metric.ball w r)
+  let A (ε : ℝ) := {x | K x ≤ ε}
+  let f (ε : ℝ) := (A ε).indicator (fun _ => ENNReal.ofReal ε ^ (-s))
+  have hm (ε : ℝ) : NullMeasurableSet (A ε) μ :=
+    nullMeasurableSet_le hK aemeasurable_const
+  have ht : Tendsto (fun ε => ∫⁻ x, f ε x ∂μ) (𝓝[>] (0 : ℝ)) (𝓝 0) := by
+    rw [← lintegral_zero (μ := μ)]
+    refine tendsto_lintegral_filter_of_dominated_convergence' _ (Eventually.of_forall fun ε =>
+      aemeasurable_const.indicator₀ (hm ε)) ?_ h ?_
+    · refine Eventually.of_forall fun ε => Eventually.of_forall fun x => ?_
+      by_cases hx : x ∈ A ε
+      · rw [show f ε x = _ from Set.indicator_of_mem hx _, ENNReal.rpow_neg, ENNReal.rpow_neg]
+        exact ENNReal.inv_le_inv.mpr (ENNReal.rpow_le_rpow (ENNReal.ofReal_le_ofReal hx) hs.le)
+      · exact (Set.indicator_of_notMem hx _).le.trans bot_le
+    · filter_upwards [ae_lt_top' (hK.ennreal_ofReal.pow_const (-s)) h] with x hx
+      have hp : 0 < K x := by
+        by_contra! h0
+        simp [ENNReal.ofReal_eq_zero.mpr h0, ENNReal.zero_rpow_of_neg (neg_lt_zero.mpr hs)] at hx
+      apply tendsto_const_nhds.congr'
+      filter_upwards [mem_nhdsWithin_of_mem_nhds (gt_mem_nhds hp)] with ε he
+      exact (Set.indicator_of_notMem (show x ∉ A ε from not_le.mpr he) _).symm
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds ht (fun _ => bot_le) ?_
+  intro ε
+  dsimp only [f]
+  rw [lintegral_indicator₀ (hm ε), setLIntegral_const, sublevelVolume, Set.inter_comm]
+  exact mul_le_mul_right (Measure.le_restrict_apply _ _) _
 
 /-- A finite negative moment of order `s ≥ 0` bounds the exponent below by `s`. -/
 theorem le_volumeExponent_of_negPowerIntegral_ne_top {K : E → ℝ} {w : E} {r s : ℝ}

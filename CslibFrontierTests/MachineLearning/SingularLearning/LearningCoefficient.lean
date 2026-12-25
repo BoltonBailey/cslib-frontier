@@ -15,6 +15,7 @@ import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Rules
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.VolumeOrder
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Weighted
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Zeta
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 
@@ -26,6 +27,7 @@ Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
 `LearningCoefficient.MonomialZeta` and `LearningCoefficient.PartitionLimit`:
 * tied and distinct monomial exponents give different multiplicities, pole orders and
   partition constants;
+* the fixed-ball theorem locates the monomial pole from the endpoint moment;
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
@@ -284,6 +286,29 @@ example {ι : Type*} [Fintype ι] {a : ι → ℝ} {r l : ℝ}
   rw [(absMonomialZeta_rightmost ha hl hr).2.1]
   have hpos := hv.2.1
   exact_mod_cast neg_lt_zero.mpr (show (0 : ℤ) < ↑(#{i | (a i)⁻¹ = l}) by exact_mod_cast hpos)
+
+open Metric in
+-- The real integral and the monomial volume bounds locate the pole without its order formula.
+example {ι : Type} [Fintype ι] {a : ι → ℝ} {l r : ℝ} (ha : ∀ i, 0 < a i)
+    (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) (hr : 0 < r) :
+    meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) < 0 := by
+  have hv := volumeBounds_absMonomial ha hl hr
+  obtain ⟨i, hi⟩ := hl.1
+  have hl' := (inv_pos.mpr (ha i)).trans_eq hi
+  have hm : AEMeasurable (absMonomial a) (volume.restrict (ball (0 : ι → ℝ) r)) := by
+    rw [funext (absMonomial_eq a)]
+    exact (Finset.measurable_prod Finset.univ fun j _ =>
+      (continuous_abs.measurable.comp (measurable_pi_apply j)).pow_const (a j)).aemeasurable
+  have hb : ∀ᵐ x ∂volume.restrict (ball (0 : ι → ℝ) r), absMonomial a x ≤ ∏ j, r ^ a j := by
+    filter_upwards [ae_restrict_mem measurableSet_ball] with x hx
+    have h : ∀ j, |x j| < r := by simpa [ball_pi _ hr, Set.mem_pi] using hx
+    rw [absMonomial_eq]
+    exact Finset.prod_le_prod₀ (fun j _ => Real.rpow_nonneg (abs_nonneg _) _)
+      fun j _ => Real.rpow_le_rpow (abs_nonneg _) (h j).le (ha j).le
+  exact (zeta_rightmost_of_negPowerIntegral_eq_top measure_ball_lt_top.ne hm ⟨_, hb⟩ hl'
+    hv.volumeExponent_eq.ge (hv.negPowerIntegral_eq_top hm hl')
+    (meromorphic_absMonomialZeta a r _) (fun z hz =>
+      ((absMonomialZeta_rightmost ha hl hr).1 z hz).2.symm)).1
 
 open scoped Real
 
