@@ -131,11 +131,19 @@ private theorem eval_staticUnverifiedThreshRSAEufCmaGame_pure_trapdoor
   rw [List.take_of_length_le (length_encNat_le_of_lt_two_pow ((ZMod.val_lt _).trans hbits)),
     Decoder.nat.decode_enc]
   simp only [realHashLookup, List.find?_cons, beq_self_eq_true, List.contains_nil,
-    Bool.not_false, Bool.and_true, pmf_norm, thresholdVerifyWord, rsaEval,
-    powMod_of_ne_zero desc.modulus_pos.ne']
-  refine congrArg PMF.pure (decide_eq_true ⟨desc.modulus_pos, Nat.mod_lt _ desc.modulus_pos, ?_⟩)
-  rw [← Nat.pow_mod, ← pow_mul, mul_comm desc.d desc.e]
-  exact rsa_pow_mul_modEq desc (d : ZMod desc.modulus).val
+    Bool.not_false, Bool.and_true, pmf_norm]
+  have hpow_unit : powMod desc.modulus (d : ZMod desc.modulus).val desc.d =
+      ((d ^ desc.d : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val := by
+    rw [powMod_of_ne_zero desc.modulus_pos.ne', ← ZMod.val_natCast, Nat.cast_pow,
+      ZMod.natCast_zmod_val, Units.val_pow_eq_pow_val]
+  refine congrArg PMF.pure ((thresholdVerifyWord_eq_true_iff _ _ _).mpr ?_)
+  rw [hpow_unit]
+  refine ⟨desc.modulus_gt_one, desc.e_pos, ZMod.val_lt _, ZMod.val_lt _,
+    ZMod.val_coe_unit_coprime _, ?_⟩
+  rw [← hpow_unit, powMod_of_ne_zero desc.modulus_pos.ne', rsaEval, ← Nat.pow_mod, ← pow_mul,
+    mul_comm desc.d desc.e]
+  exact Eq.trans (rsa_pow_mul_modEq desc (d : ZMod desc.modulus).val)
+    (Nat.mod_eq_of_lt (ZMod.val_lt _))
 
 /-- **Concrete `1`-query trapdoor forgery lower bound:** whenever `gen n` puts mass on a key
 `desc` with `safePrimeM desc ≠ 0`, `0 < threshold`, and `desc.modulus < 2 ^ digestBits`,
@@ -181,22 +189,25 @@ private example :
     let xVal : ℕ := (x : ZMod 253).val
     let x7 : ℕ := ((x ^ 7 : (ZMod 253)ˣ) : ZMod 253).val
     let p (i : ℕ) (s : ℤ) := thresholdPartialSignWord pk253 ⟨i, s⟩ xVal
-    let sig := thresholdExtractSigWord pk253
-      (thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80, p 1 97, p 2 114]) xVal
-    let sigBad := thresholdExtractSigWord pk253
-      (thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80, ⟨2, (p 2 114).value + 1⟩]) xVal
+    let sig? := (thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80, p 1 97, p 2 114]).map fun w =>
+      thresholdExtractSigWord pk253 w xVal
+    let sigBad? := (thresholdCombineWord pk253 ⟨[0, 2]⟩
+      [p 0 80, ⟨2, (p 2 114).value + 1⟩]).map fun w => thresholdExtractSigWord pk253 w xVal
     let pkBadE : ThresholdRSAPublicKey := ⟨⟨253, 3⟩, 3, 2⟩
     let sigBadE := thresholdExtractSigWord pkBadE (powMod 253 xVal 144) xVal
     let sim := thresholdSimPartialWord pk253 [⟨0, 25⟩] x7 xVal 1
     let real := thresholdPartialSignWord pk253 ⟨1, 42⟩ x7
     safePrimeM desc253 = 55 ∧
-      thresholdVerifyWord pk253 xVal sig = true ∧
-      sig.value = ((x ^ 63 : (ZMod 253)ˣ) : ZMod 253).val ∧
-      thresholdVerifyWord pk253 xVal sigBad = false ∧
+      sig?.map (thresholdVerifyWord pk253 xVal) = some true ∧
+      sig?.map ThresholdRSASig.value = some ((x ^ 63 : (ZMod 253)ˣ) : ZMod 253).val ∧
+      sigBad?.map (thresholdVerifyWord pk253 xVal) = some false ∧
       thresholdVerifyWord pkBadE xVal sigBadE = false ∧
+      thresholdCombineWord pk253 ⟨[]⟩ [] = none ∧
+      thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80] = none ∧
+      thresholdCombineWord pk253 ⟨[0, 0]⟩ [p 0 80] = none ∧
       sim.index = real.index ∧ sim.value = real.value ∧
       extendCorruptList 3 1 [] = [0] ∧ extendCorruptList 3 1 [0] = [0] := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 -- Negative parameter boundaries on `SafePrimeRSAWitness`.
 private example :

@@ -761,38 +761,27 @@ theorem verify_unit_inversion {desc : RSADesc}
     (hver : thresholdVerifyWord ⟨desc.publicKey, par, thr⟩ dStar sig = true) :
     (⟨sig.value * BinaryGcd.modInv rStar desc.modulus % desc.modulus,
       Nat.mod_lt _ desc.modulus_pos⟩ : Fin desc.modulus) = desc.unitResidue u := by
-  unfold thresholdVerifyWord rsaEval at hver
-  rcases (decide_eq_true_eq.mp hver) with ⟨_, hsig_lt, hsig_pow⟩
+  rcases (thresholdVerifyWord_eq_true_iff _ _ _).mp hver with
+    ⟨_, _, _, hsig_lt, hsig_cop, hsig_pow⟩
   let u_r := ZMod.unitOfCoprime rStar hcop
+  let u_s := ZMod.unitOfCoprime sig.value hsig_cop
   have hur_val : (u_r : ZMod desc.modulus).val = rStar := by
     simpa [u_r, ZMod.val_natCast] using Nat.mod_eq_of_lt hr_lt
-  have hpow_zmod : (sig.value : ZMod desc.modulus) ^ desc.e =
-      (((u_r * u) ^ desc.e : (ZMod desc.modulus)ˣ) : ZMod desc.modulus) := by
-    have h1 := congrArg (Nat.cast (R := ZMod desc.modulus)) hsig_pow
-    rw [show dStar % desc.modulus = dStar from
-        Nat.mod_eq_of_lt (by rw [hd]; exact Nat.mod_lt _ desc.modulus_pos),
-      hd] at h1
-    simpa [ZMod.natCast_mod, Nat.cast_mul, natCast_powMod desc.modulus_pos.ne',
-      ← hur_val, ZMod.natCast_zmod_val, ← Units.val_pow_eq_pow_val, ← Units.val_mul,
-      mul_pow] using h1
-  have hu_sig : IsUnit (sig.value : ZMod desc.modulus) :=
-    isUnit_iff_exists_inv.mpr ⟨(sig.value : ZMod desc.modulus) ^ (desc.e - 1) *
-      (((u_r * u) ^ desc.e)⁻¹ : (ZMod desc.modulus)ˣ), by
-      rw [← mul_assoc, mul_pow_sub_one desc.e_pos.ne' _, hpow_zmod, ← Units.val_mul,
-        mul_inv_cancel, Units.val_one]⟩
-  have huSig_eq : hu_sig.unit = u_r * u := (rsaEval_bijective_units desc).injective (by
+  have hus_val : (u_s : ZMod desc.modulus).val = sig.value := by
+    simpa [u_s, ZMod.val_natCast] using Nat.mod_eq_of_lt hsig_lt
+  have huSig_eq : u_s = u_r * u := (rsaEval_bijective_units desc).injective <| by
     ext
-    simpa [Units.val_pow_eq_pow_val] using hpow_zmod)
+    have h1 := congrArg (Nat.cast (R := ZMod desc.modulus)) (hsig_pow.trans hd)
+    rw [Units.val_pow_eq_pow_val, Units.val_pow_eq_pow_val, Units.val_mul, mul_pow]
+    simpa [rsaEval, u_s, ZMod.coe_unitOfCoprime, ZMod.natCast_mod, Nat.cast_mul,
+      natCast_powMod desc.modulus_pos.ne', ← hur_val, ZMod.natCast_zmod_val,
+      Units.val_pow_eq_pow_val] using h1
   have hinv_r : BinaryGcd.modInv rStar desc.modulus =
       ((u_r⁻¹ : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val :=
     BinaryGcd.modInv_eq_zmod_inv_val desc.modulus_pos hcop
   apply Fin.ext
   dsimp only [RSADesc.unitResidue]
-  rw [hinv_r,
-    ← show (hu_sig.unit : ZMod desc.modulus).val = sig.value by
-      change (sig.value : ZMod desc.modulus).val = sig.value
-      rw [ZMod.val_natCast, Nat.mod_eq_of_lt hsig_lt],
-    ← ZMod.val_natCast desc.modulus, Nat.cast_mul, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val,
-    ← Units.val_mul, huSig_eq, mul_right_comm, mul_inv_cancel, one_mul]
+  rw [hinv_r, ← hus_val, ← ZMod.val_natCast desc.modulus, Nat.cast_mul, ZMod.natCast_zmod_val,
+    ZMod.natCast_zmod_val, ← Units.val_mul, huSig_eq, mul_right_comm, mul_inv_cancel, one_mul]
 
 end Cslib.Crypto.ThresholdRSA
