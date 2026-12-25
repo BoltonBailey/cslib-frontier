@@ -259,6 +259,19 @@ theorem Call.imp {p : ℕ} {g args : List ℕ} {n : ℕ} {Q Q' : List ℕ → �
     S.Call P w W G p g args n Q' :=
   ⟨h.1, h.2.1, h.2.2.1, fun g' v hq => hQ g' v (h.2.2.2 g' v hq)⟩
 
+/-- The specification that takes the specification of each procedure from the family `sel`, so
+that the procedures of one program can be specified separately. -/
+def pick (sel : ℕ → Spec) : Spec where
+  pre p := (sel p).pre p
+  post p := (sel p).post p
+  need p := (sel p).need p
+
+/-- A call under `Turing.CounterProgram.WithCalls.Spec.pick` is a call under the specification of
+the callee. -/
+theorem pick_call {sel : ℕ → Spec} {p : ℕ} {g args : List ℕ} {n : ℕ} {Q : List ℕ → ℕ → Prop} :
+    (pick sel).Call P w W G p g args n Q ↔ (sel p).Call P w W G p g args n Q :=
+  Iff.rfl
+
 end Spec
 
 end Turing.CounterProgram.WithCalls
