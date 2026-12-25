@@ -34,8 +34,9 @@ and both typed (`BDPassiveInput`, `BDPassiveDistinguisher`) and word-level (`BDW
 * `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordRound1`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordRound2`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordGroupKey`,
-  `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey`: word-level Burmester–Desmedt
-  protocol operations.
+  `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey`: word-level Burmester-Desmedt
+  protocol operations (with `bdWordDeriveKey` returning `Option (List Bool)` after upfront length,
+  index, and canonical subgroup-membership validation).
 * `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordRealRun`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordIdealRun`: uniform strict-PPT real and ideal
   single-session transcript-key generators using `sampleExp`.
@@ -52,7 +53,11 @@ and both typed (`BDPassiveInput`, `BDPassiveDistinguisher`) and word-level (`BDW
   `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdWordGroupKey`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdWordDeriveKey`:
   polynomial-time certificates for the word-level algorithms.
-* `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey_honest_eq_bdWordGroupKey`:
+* `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey_eq_none_iff`,
+  `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey_isElem_of_eq_some`,
+  `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey_encode`,
+  `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey_honest_eq_bdWordGroupKey`:
+  rejection, canonical output validity, exact algebraic decoding on valid shares, and honest
   completeness of `bdWordDeriveKey` bridged directly to `deriveKey_honest_eq_groupKey`.
 * `Cslib.Crypto.Protocols.BurmesterDesmedt.isPPTOn_bdWordRealRun`: uniform strict-PPT certificate
   for the real transcript-key sampler.
@@ -372,15 +377,23 @@ private theorem computableInPolyTime_bdWordGatedSum (F : DecodablePrimeOrderGrou
     fun x _ hacc => let ⟨g, _, hg⟩ := F.exists_decode_eq_some_of_isElem hacc; hg ▸ hbound x.1 g
 
 /-- Word-level per-party key derivation for party `i` from local secret scalar `rVal` and word
-lists `zs`, `xs`, computed in polynomial time and bridged directly to `deriveKey`. -/
+lists `zs`, `xs`, returning `some kW` only after validating `0 < zs.length`,
+`xs.length = zs.length`, `i < zs.length`, and canonical subgroup membership `F.isElem (d, ·)` on
+every round-1 share in `zs` and round-2 broadcast in `xs`. Returns `none` on any malformed share,
+length mismatch, or out-of-range party index; computed in polynomial time and bridged directly to
+`deriveKey`. -/
 def bdWordDeriveKey (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (rVal i : ℕ)
-    (zs xs : List (List Bool)) : List Bool :=
+    (zs xs : List (List Bool)) : Option (List Bool) :=
   let m := zs.length
-  let zNext := zs.getD ((i + 1) % m) []
-  let head := F.smul (d, m, F.smul (d, rVal, zNext))
-  let xsTail := (xs.drop (i + 1) ++ xs.take i).reverse.zipIdx.map fun p =>
-    F.smul (d, p.2 + 1, p.1)
-  bdWordGatedAdd F d head (bdWordGatedSum F d xsTail)
+  if decide (0 < m) && (xs.length == m) && decide (i < m) &&
+      zs.all (fun z => F.isElem (d, z)) && xs.all (fun x => F.isElem (d, x)) then
+    let zNext := zs.getD ((i + 1) % m) []
+    let head := F.smul (d, m, F.smul (d, rVal, zNext))
+    let xsTail := (xs.drop (i + 1) ++ xs.take i).reverse.zipIdx.map fun p =>
+      F.smul (d, p.2 + 1, p.1)
+    some (bdWordGatedAdd F d head (bdWordGatedSum F d xsTail))
+  else
+    none
 
 /-- `bdWordDeriveKey` is computable in polynomial time (`i` in unary, `rVal` in binary). -/
 @[fun_prop] theorem computableInPolyTime_bdWordDeriveKey (F : DecodablePrimeOrderGroupFamily)
@@ -392,30 +405,80 @@ def bdWordDeriveKey (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (rVal i : 
     (hzs : ComputableInPolyTime zs enc (encList encBits))
     (hxs : ComputableInPolyTime xs enc (encList encBits)) :
     ComputableInPolyTime (fun a => bdWordDeriveKey F (d a) (rVal a) (i a) (zs a) (xs a))
-      enc encBits := by
+      enc (encSilentOption encBits) := by
+  have hisElem : ComputableInPolyTime F.isElem (encProd F.encDesc encBits) encBool :=
+    F.computableInPolyTime_isElem
+  have hzsAll : ComputableInPolyTime (fun a => (zs a).all fun z => F.isElem (d a, z))
+      enc encBool :=
+    ComputableInPolyTime.allWith hisElem hd hzs
+  have hxsAll : ComputableInPolyTime (fun a => (xs a).all fun x => F.isElem (d a, x))
+      enc encBool :=
+    ComputableInPolyTime.allWith hisElem hd hxs
+  have hguard : ComputableInPolyTime
+      (fun a => decide (0 < (zs a).length) && ((xs a).length == (zs a).length) &&
+        decide (i a < (zs a).length) &&
+        (zs a).all (fun z => F.isElem (d a, z)) && (xs a).all (fun x => F.isElem (d a, x)))
+      enc encBool := by
+    realize_ppt
   have _ := (ComputableInPolyTime.zipIdx encBits).comp (by realize_ppt :
     ComputableInPolyTime (fun a => ((xs a).drop (i a + 1) ++ (xs a).take (i a)).reverse)
       enc (encList encBits))
-  exact computableInPolyTime_bdWordGatedAdd F hd (by realize_ppt)
-    (computableInPolyTime_bdWordGatedSum F hd (by realize_ppt))
+  have hbody : ComputableInPolyTime
+      (fun a => some (bdWordGatedAdd F (d a)
+        (F.smul (d a, (zs a).length, F.smul (d a, rVal a,
+          (zs a).getD ((i a + 1) % (zs a).length) [])))
+        (bdWordGatedSum F (d a)
+          (((xs a).drop (i a + 1) ++ (xs a).take (i a)).reverse.zipIdx.map fun p =>
+            F.smul (d a, p.2 + 1, p.1)))))
+      enc (encSilentOption encBits) :=
+    (ComputableInPolyTime.optionSome encBits).comp
+      (computableInPolyTime_bdWordGatedAdd F hd (by realize_ppt)
+        (computableInPolyTime_bdWordGatedSum F hd (by realize_ppt)))
+  exact hguard.ite hbody (ComputableInPolyTime.const none)
 
-/-- Completeness bridge: for any `m ≥ 1`, any `r : ZMod m → ZMod (F.order d)`, honest word lists
-`zs = bdWordRound1` and `xs = bdWordRound2`, and every party `i : Fin m`, `bdWordDeriveKey` outputs
-the exact encoding of `groupKey (F.generator d) r` (matching `bdWordGroupKey`). -/
-theorem bdWordDeriveKey_honest_eq_bdWordGroupKey (F : DecodablePrimeOrderGroupFamily)
-    {m : ℕ} [NeZero m] (d : F.Desc) (r : ZMod m → ZMod (F.order d)) (i : Fin m) :
-    let rs := List.ofFn fun j : Fin m => (r (j : ZMod m)).val
-    let zs := bdWordRound1 F.toPrimeOrderGroupFamily d rs
-    let xs := bdWordRound2 F.toPrimeOrderGroupFamily d rs zs
+/-- `bdWordDeriveKey` rejects with `none` iff the session is empty, `zs` and `xs` have different
+lengths, `i` is out of range, or any word in `zs` or `xs` fails `F.isElem`. -/
+theorem bdWordDeriveKey_eq_none_iff (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (rVal i : ℕ) (zs xs : List (List Bool)) :
+    bdWordDeriveKey F d rVal i zs xs = none ↔
+      ¬ (0 < zs.length ∧ xs.length = zs.length ∧ i < zs.length ∧
+        (∀ z ∈ zs, F.isElem (d, z) = true) ∧ (∀ x ∈ xs, F.isElem (d, x) = true)) := by
+  simp only [bdWordDeriveKey, ite_eq_right_iff, reduceCtorEq, imp_false, Bool.and_eq_true,
+    decide_eq_true_eq, beq_iff_eq, List.all_eq_true, and_assoc]
+
+/-- Whenever `bdWordDeriveKey` returns `some kW`, `kW` is a canonical group-element encoding. -/
+theorem bdWordDeriveKey_isElem_of_eq_some (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
+    {rVal i : ℕ} {zs xs : List (List Bool)} {kW : List Bool}
+    (h : bdWordDeriveKey F d rVal i zs xs = some kW) :
+    F.isElem (d, kW) = true := by
+  dsimp only [bdWordDeriveKey] at h
+  split_ifs at h with hcond
+  simp only [Option.some.injEq] at h
+  subst h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at hcond
+  rcases hcond with ⟨⟨⟨⟨hm, _⟩, _⟩, hzs⟩, _⟩
+  have hidx : (i + 1) % zs.length < zs.length := Nat.mod_lt _ hm
+  have hzNext : zs.getD ((i + 1) % zs.length) [] = zs[(i + 1) % zs.length]'hidx := by
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx]
+  obtain ⟨g, _, hg⟩ := F.exists_decode_eq_some_of_isElem (hzs _ (List.getElem_mem hidx))
+  refine bdWordGatedAdd_isElem F ?_
+  rw [hzNext, ← hg, F.smul_encode, F.smul_encode]
+  exact F.isElem_encode d _
+
+/-- Exact algebraic decoding on any valid canonical shares: when `zs` and `xs` encode group-element
+vectors `z, X : ZMod m → F.Carrier d`, `bdWordDeriveKey` accepts every party `i : Fin m` and
+returns `some (F.encode d (deriveKey r z X i))` without skipping any term. -/
+theorem bdWordDeriveKey_encode (F : DecodablePrimeOrderGroupFamily) {m : ℕ}
+    (d : F.Desc) (r : ZMod m → ZMod (F.order d)) (z X : ZMod m → F.Carrier d) (i : Fin m) :
+    let zs := List.ofFn fun j : Fin m => F.encode d (z (j : ZMod m))
+    let xs := List.ofFn fun j : Fin m => F.encode d (X (j : ZMod m))
     bdWordDeriveKey F d (r (i : ZMod m)).val i.val zs xs =
-      bdWordGroupKey F.toPrimeOrderGroupFamily d rs := by
-  intro rs zs xs
-  have hzs : zs = _ := bdWordRound1_encode F.toPrimeOrderGroupFamily d r
-  have hxs : xs = _ := bdWordRound2_encode F.toPrimeOrderGroupFamily d r
+      some (F.encode d (deriveKey r z X (i : ZMod m))) := by
+  intro zs xs
   let f : ℕ → F.Carrier d := fun k => ((k + 1 : ℕ) : ZMod (F.order d)) •
-    round2OfPub r (round1Pub (F.generator d) r) ((i : ZMod m) + ((m - 1 - k : ℕ) : ZMod m))
+    X ((i : ZMod m) + ((m - 1 - k : ℕ) : ZMod m))
   have hlen : (xs.drop (i.val + 1) ++ xs.take i.val).length = m - 1 := by
-    simp [hxs]
+    simp [xs]
     omega
   have hdrop : (xs.drop (i.val + 1) ++ xs.take i.val).reverse.zipIdx.map
       (fun p => F.smul (d, p.2 + 1, p.1)) =
@@ -426,25 +489,45 @@ theorem bdWordDeriveKey_honest_eq_bdWordGroupKey (F : DecodablePrimeOrderGroupFa
     have hkm : k < m - 1 := by simpa using hk
     simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_reverse, hlen,
       List.getElem_append, List.getElem_drop, List.getElem_take, List.length_drop, Nat.zero_add]
-    simp only [hxs, List.length_ofFn, List.getElem_ofFn, f]
+    simp only [xs, List.length_ofFn, List.getElem_ofFn, f]
     split_ifs with h <;> rw [F.smul_encode]
     · congr 3
       rw [← Nat.cast_add, show i.val + 1 + (m - 1 - 1 - k) = i.val + (m - 1 - k) by omega]
     · congr 3
       rw [← Nat.cast_add, ← ZMod.natCast_mod, ← Nat.add_mod_right _ m,
         show m - 1 - 1 - k - (m - (i.val + 1)) + m = i.val + (m - 1 - k) by omega, ZMod.natCast_mod]
-  dsimp only [bdWordDeriveKey]
-  rw [show zs.length = m by simp [hzs], hzs, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem (by simp [Nat.mod_lt _ i.pos]), Option.getD_some, List.getElem_ofFn,
-    ZMod.natCast_mod, Nat.cast_add, Nat.cast_one, bdWordGroupKey_encode, hdrop, F.smul_encode,
+  have hguard : (decide (0 < zs.length) && (xs.length == zs.length) && decide (i.val < zs.length) &&
+      zs.all (fun w => F.isElem (d, w)) && xs.all (fun w => F.isElem (d, w))) = true := by
+    simp [zs, xs, i.pos, i.isLt]
+  simp only [bdWordDeriveKey, hguard, ↓reduceIte]
+  rw [show zs.length = m by simp [zs], List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (by simp [zs, Nat.mod_lt _ i.pos]), Option.getD_some]
+  simp only [zs, List.getElem_ofFn, ZMod.natCast_mod, hdrop,
     F.smul_encode, ZMod.natCast_zmod_val, bdWordGatedSum_encode_ofFn, bdWordGatedAdd_encode,
-    ← deriveKey_honest_eq_groupKey (F.generator d) r (i : ZMod m), deriveKey]
-  congr 2
+    deriveKey]
+  rw [Nat.cast_add, Nat.cast_one]
+  congr 3
   rw [Fin.sum_univ_eq_sum_range f, ← Finset.sum_range_reflect]
   refine Finset.sum_congr rfl fun j hj => ?_
   have := Finset.mem_range.mp hj
   simp only [f, show m - 1 - 1 - j + 1 = m - 1 - j by omega,
     show m - 1 - (m - 1 - 1 - j) = j + 1 by omega]
+
+/-- Completeness bridge: for any `m ≥ 1`, any `r : ZMod m → ZMod (F.order d)`, honest word lists
+`zs = bdWordRound1` and `xs = bdWordRound2`, and every party `i : Fin m`, `bdWordDeriveKey`
+returns `some` of the exact encoding of `groupKey (F.generator d) r` (matching
+`bdWordGroupKey`). -/
+theorem bdWordDeriveKey_honest_eq_bdWordGroupKey (F : DecodablePrimeOrderGroupFamily)
+    {m : ℕ} [NeZero m] (d : F.Desc) (r : ZMod m → ZMod (F.order d)) (i : Fin m) :
+    let rs := List.ofFn fun j : Fin m => (r (j : ZMod m)).val
+    let zs := bdWordRound1 F.toPrimeOrderGroupFamily d rs
+    let xs := bdWordRound2 F.toPrimeOrderGroupFamily d rs zs
+    bdWordDeriveKey F d (r (i : ZMod m)).val i.val zs xs =
+      some (bdWordGroupKey F.toPrimeOrderGroupFamily d rs) := by
+  intro rs zs xs
+  rw [show zs = _ from bdWordRound1_encode F.toPrimeOrderGroupFamily d r,
+    show xs = _ from bdWordRound2_encode F.toPrimeOrderGroupFamily d r,
+    bdWordDeriveKey_encode, deriveKey_honest_eq_groupKey, bdWordGroupKey_encode]
 
 end DecodableBridge
 

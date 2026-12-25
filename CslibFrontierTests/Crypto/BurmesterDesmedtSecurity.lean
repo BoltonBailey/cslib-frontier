@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
@@ -28,9 +29,13 @@ Exercises `Cslib.Crypto.Protocols.BurmesterDesmedt.Scheme` and
    `bdWordRound1`, `bdWordRound2`, and `bdWordGroupKey` against `bdWordRound1_encode`,
    `bdWordRound2_encode`, and `bdWordGroupKey_encode`.
 2. **Decodable per-party derivation and rejection over `d23` (`schnorrDecodableGroups`, `m = 3`):**
-   verifies `bdWordDeriveKey` across all `3` parties against `bdWordGroupKey`, plus canonical
-   element-validation rejection on `[]`, non-subgroup residue `5`, unreduced `24`, and
-   non-canonical `(2 : ℕ).bits ++ [false]`.
+   verifies `bdWordDeriveKey` returns `some kExp` (with `isElem = true`) across all `3` parties
+   against `bdWordGroupKey`, verifies exact decoding on valid non-honest shares via
+   `bdWordDeriveKey_encode`, checks canonical element-validation rejection on `[]`, non-subgroup
+   residue `5`, unreduced `24`, and non-canonical `(2 : ℕ).bits ++ [false]`, and verifies
+   `bdWordDeriveKey` rejects with `none` on zero-residue neighbors, order-2 twist neighbors
+   `(p - 1).bits` (for both odd and even secrets), corrupted/dropped Round-2 shares, empty sessions,
+   length mismatches, and out-of-range party indices.
 3. **Growing party count.** Checks both reductions on a generic family, then distinguishes
    DDH for additive groups of Bertrand prime order `n + 3 < p ≤ 2 * (n + 3)`.
 4. **Admitted-class witness:** constructs a non-trivial input-reading witness
@@ -107,16 +112,23 @@ example :
     let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
     let xs := bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex zs
     let kExp := bdWordGroupKey schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
-    bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs xs = kExp ∧
-    bdWordDeriveKey schnorrDecodableGroups d23 5 1 zs xs = kExp ∧
-    bdWordDeriveKey schnorrDecodableGroups d23 7 2 zs xs = kExp := by
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs xs = some kExp ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 5 1 zs xs = some kExp ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 7 2 zs xs = some kExp ∧
+    schnorrDecodableGroups.isElem (d23, kExp) = true := by
   let r23 : ZMod 3 → ZMod (schnorrDecodableGroups.order d23) := fun i => r23Ex.getD i.val 0
   have hr23 : (List.ofFn fun j : Fin 3 => (r23 ((j : ℕ) : ZMod 3)).val) = r23Ex := by
-    dsimp only [r23, r23Ex, schnorr_order_d23]; decide
-  refine ⟨?_, ?_, ?_⟩
-  · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23 r23 0
+    dsimp only [r23, r23Ex, schnorr_order_d23]
+    decide
+  have h0 : bdWordDeriveKey schnorrDecodableGroups d23 2 0
+      (bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex)
+      (bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
+        (bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex)) =
+      some (bdWordGroupKey schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex) := by
+    have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23 r23 0
     rw [hr23] at h
     convert h <;> first | (dsimp only [r23, r23Ex, schnorr_order_d23]; decide) | simp
+  refine ⟨h0, ?_, ?_, bdWordDeriveKey_isElem_of_eq_some schnorrDecodableGroups h0⟩
   · have h := bdWordDeriveKey_honest_eq_bdWordGroupKey schnorrDecodableGroups d23 r23 1
     rw [hr23] at h
     convert h <;> first | (dsimp only [r23, r23Ex, schnorr_order_d23]; decide) | simp
@@ -124,13 +136,201 @@ example :
     rw [hr23] at h
     convert h <;> first | (dsimp only [r23, r23Ex, schnorr_order_d23]; decide) | simp
 
+/-- Valid non-honest share check over `d23`: shifting `xs[1]` by the generator `g` keeps every
+share in the Schnorr subgroup, so `bdWordDeriveKey` accepts (`some`) for both party `0` and party
+`1`, yielding distinct canonical group elements matching `deriveKey_update_succ_ne`. -/
+example :
+    let r23 : ZMod 3 → ZMod (schnorrDecodableGroups.order d23) := fun i => r23Ex.getD i.val 0
+    let z := round1Pub (schnorrDecodableGroups.generator d23) r23
+    let X := round2OfPub r23 z
+    let X' := Function.update X 1 (X 1 + schnorrDecodableGroups.generator d23)
+    let zs := List.ofFn fun j : Fin 3 => schnorrDecodableGroups.encode d23 (z (j : ZMod 3))
+    let xs' := List.ofFn fun j : Fin 3 => schnorrDecodableGroups.encode d23 (X' (j : ZMod 3))
+    ∃ k0 k1,
+      bdWordDeriveKey schnorrDecodableGroups d23 (r23 0).val 0 zs xs' = some k0 ∧
+      bdWordDeriveKey schnorrDecodableGroups d23 (r23 1).val 1 zs xs' = some k1 ∧
+      schnorrDecodableGroups.isElem (d23, k0) = true ∧
+      schnorrDecodableGroups.isElem (d23, k1) = true ∧
+      k0 ≠ k1 := by
+  intro r23 z X X' zs xs'
+  have h0 := bdWordDeriveKey_encode schnorrDecodableGroups d23 r23 z X' 0
+  have h1 := bdWordDeriveKey_encode schnorrDecodableGroups d23 r23 z X' 1
+  refine ⟨_, _, h0, h1, schnorrDecodableGroups.isElem_encode d23 _,
+    schnorrDecodableGroups.isElem_encode d23 _, ?_⟩
+  intro heq
+  have hgen := schnorrDecodableGroups.generator_ne_zero d23
+  have hδ : ((3 - 1 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) •
+      schnorrDecodableGroups.generator d23 ≠ 0 := by
+    intro hzero
+    have : Fact (schnorrDecodableGroups.order d23).Prime :=
+      ⟨schnorrDecodableGroups.prime_order d23⟩
+    have h2 : ((2 : ℕ) : ZMod (schnorrDecodableGroups.order d23)) = 0 :=
+      (smul_eq_zero.mp hzero).resolve_right hgen
+    exact (by decide : ((2 : ℕ) : ZMod 11) ≠ 0) h2
+  exact deriveKey_update_succ_ne (schnorrDecodableGroups.generator d23) r23 0 hδ
+    (schnorrDecodableGroups.encode_injective d23 heq)
+
 example :
     schnorrDecodableGroups.isElem (d23, []) = false ∧
     schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false ∧
+    schnorrDecodableGroups.isElem (d23, (22 : ℕ).bits) = false ∧
     schnorrDecodableGroups.isElem (d23, (24 : ℕ).bits) = false ∧
     schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits ++ [false]) = false := by
   simp only [schnorrDecodableGroups_isElem]
   decide
+
+private theorem schnorr_isElem_nil (d : schnorrDecodableGroups.Desc) :
+    schnorrDecodableGroups.isElem (d, []) = false := by
+  rw [schnorrDecodableGroups_isElem]
+  have h0 : ofBits [] = 0 := rfl
+  simp [SchnorrGroup.isElem, h0]
+
+/-- Regression (zero-residue neighbor): injecting `[]` as neighbor `(i + 1) % zs.length` causes
+`bdWordDeriveKey` to reject with `none` for every Schnorr group `d`, scalar `rVal`, and `xs`. -/
+example (d : schnorrDecodableGroups.Desc) (rVal i : ℕ) (zs xs : List (List Bool))
+    (hm : 0 < zs.length) (hnext : zs.getD ((i + 1) % zs.length) [] = []) :
+    bdWordDeriveKey schnorrDecodableGroups d rVal i zs xs = none := by
+  rw [bdWordDeriveKey_eq_none_iff]
+  rintro ⟨_, _, _, hzs, _⟩
+  have hidx : (i + 1) % zs.length < zs.length := Nat.mod_lt _ hm
+  have hget : zs[(i + 1) % zs.length]'hidx = [] := by
+    simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx] using hnext
+  have htrue := hzs [] (hget ▸ List.getElem_mem hidx)
+  rw [schnorr_isElem_nil d] at htrue
+  cases htrue
+
+/-- Regression (order-2 non-subgroup twist): for every odd-order Schnorr group (`2 < d.order`),
+injecting `(d.modulus - 1).bits` as neighbor `(i + 1) % zs.length` causes `bdWordDeriveKey` to
+reject with `none` for every scalar `rVal` (both odd and even), preventing the 1-bit secret-parity
+oracle. -/
+example (d : schnorrDecodableGroups.Desc) (hq : 2 < d.order) (rVal i : ℕ) (zs xs : List (List Bool))
+    (hm : 0 < zs.length)
+    (hnext : zs.getD ((i + 1) % zs.length) [] = (d.modulus - 1).bits) :
+    bdWordDeriveKey schnorrDecodableGroups d rVal i zs xs = none := by
+  rw [bdWordDeriveKey_eq_none_iff]
+  rintro ⟨_, _, _, hzs, _⟩
+  have hidx : (i + 1) % zs.length < zs.length := Nat.mod_lt _ hm
+  have hget : zs[(i + 1) % zs.length]'hidx = (d.modulus - 1).bits := by
+    simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx] using hnext
+  have htrue := hzs _ (hget ▸ List.getElem_mem hidx)
+  simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits_bits, Bool.and_eq_true,
+    decide_eq_true_eq] at htrue
+  have hp2 : 2 < d.modulus := by
+    have h1 := d.one_lt_generator
+    have h2 := d.generator_lt
+    omega
+  have : NeZero d.modulus := ⟨by omega⟩
+  have hqOdd : d.order % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.prime_order).resolve_left (Nat.ne_of_gt hq)
+  have hcast : (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
+      ((d.modulus - 1 : ℕ) : ZMod d.modulus) := by
+    simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus),
+      ZMod.natCast_self, zero_sub, Nat.cast_one]
+    rw [show d.order = 2 * (d.order / 2) + 1 by omega, pow_succ, pow_mul, neg_sq]
+    simp
+  rw [htrue.2.2.2] at hcast
+  have hval := congrArg ZMod.val hcast
+  rw [ZMod.val_natCast_of_lt (by omega : 1 < d.modulus),
+    ZMod.val_natCast_of_lt (by omega : d.modulus - 1 < d.modulus)] at hval
+  omega
+
+/-- Regression (corrupted Round-2 share): in an honest 3-party Schnorr session, corrupting `xs[2]`
+to `[]` causes `bdWordDeriveKey` to reject with `none` for every party (`0`, `1`, and `2`),
+preventing silent term dropping and honest key desynchronization. -/
+example (d : schnorrDecodableGroups.Desc)
+    (r : ZMod 3 → ZMod (schnorrDecodableGroups.order d)) :
+    let rs := List.ofFn fun j : Fin 3 => (r (j : ZMod 3)).val
+    let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs
+    let xsCorrupt :=
+      (bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs zs).set 2 []
+    bdWordDeriveKey schnorrDecodableGroups d (r 0).val 0 zs xsCorrupt = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d (r 1).val 1 zs xsCorrupt = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d (r 2).val 2 zs xsCorrupt = none := by
+  intro rs zs xsCorrupt
+  have hlen : (bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs zs).length = 3 := by
+    have h := bdWordRound2_encode schnorrDecodableGroups.toPrimeOrderGroupFamily (m := 3) d r
+    change bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d rs zs = _ at h
+    simpa only [List.length_ofFn] using congrArg List.length h
+  have hmem : [] ∈ xsCorrupt := by
+    have hget : xsCorrupt[2]'(by simp [xsCorrupt, hlen]) = [] := by
+      simp [xsCorrupt]
+    exact hget ▸ List.getElem_mem (by simp [xsCorrupt, hlen])
+  have hrej : ∀ (rVal i : ℕ),
+      bdWordDeriveKey schnorrDecodableGroups d rVal i zs xsCorrupt = none := by
+    intro rVal i
+    rw [bdWordDeriveKey_eq_none_iff]
+    rintro ⟨_, _, _, _, hxsAll⟩
+    have htrue := hxsAll [] hmem
+    rw [schnorr_isElem_nil d] at htrue
+    cases htrue
+  exact ⟨hrej _ 0, hrej _ 1, hrej _ 2⟩
+
+/-- Concrete rejection checks over `d23` for empty sessions, dropped/extra Round-2 shares,
+out-of-range party indices, order-2 twist shares (odd and even secrets), non-neighbor malformed
+Round-1 shares, unreduced residues, and non-canonical trailing-zero encodings. -/
+example :
+    let zs := bdWordRound1 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex
+    let xs := bdWordRound2 schnorrDecodableGroups.toPrimeOrderGroupFamily d23 r23Ex zs
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 [] [] = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs (xs.take 2) = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs (xs ++ [[true]]) = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 3 zs xs = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 (zs.set 1 (22 : ℕ).bits) xs = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 3 0 (zs.set 1 (22 : ℕ).bits) xs = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 (zs.set 2 (5 : ℕ).bits) xs = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs (xs.set 0 (24 : ℕ).bits) = none ∧
+    bdWordDeriveKey schnorrDecodableGroups d23 2 0 zs (xs.set 1 ((2 : ℕ).bits ++ [false])) =
+      none := by
+  intro zs xs
+  let r23 : ZMod 3 → ZMod (schnorrDecodableGroups.order d23) := fun i => r23Ex.getD i.val 0
+  have hr23 : (List.ofFn fun j : Fin 3 => (r23 ((j : ℕ) : ZMod 3)).val) = r23Ex := by
+    dsimp only [r23, r23Ex, schnorr_order_d23]
+    decide
+  have hzsLen : zs.length = 3 := rfl
+  have hxsLen : xs.length = 3 := by
+    have h := bdWordRound2_encode schnorrDecodableGroups.toPrimeOrderGroupFamily (m := 3) d23 r23
+    dsimp only at h
+    rw [hr23] at h
+    simpa [zs, xs] using congrArg List.length h
+  have hbad5 : schnorrDecodableGroups.isElem (d23, (5 : ℕ).bits) = false := by
+    simp only [schnorrDecodableGroups_isElem]
+    decide
+  have hbad22 : schnorrDecodableGroups.isElem (d23, (22 : ℕ).bits) = false := by
+    simp only [schnorrDecodableGroups_isElem]
+    decide
+  have hbad24 : schnorrDecodableGroups.isElem (d23, (24 : ℕ).bits) = false := by
+    simp only [schnorrDecodableGroups_isElem]
+    decide
+  have hbadNC : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits ++ [false]) = false := by
+    simp only [schnorrDecodableGroups_isElem]
+    decide
+  have hmemSet : ∀ {l : List (List Bool)} {k : ℕ} {w : List Bool},
+      k < l.length → w ∈ l.set k w := fun {l k w} hk =>
+    List.mem_iff_getElem.mpr ⟨k, by simpa using hk, by simp⟩
+  have hbadEither : ∀ (rVal i : ℕ) (zs' xs' : List (List Bool)) (w : List Bool),
+      (w ∈ zs' ∨ w ∈ xs') → schnorrDecodableGroups.isElem (d23, w) = false →
+      bdWordDeriveKey schnorrDecodableGroups d23 rVal i zs' xs' = none := by
+    intro rVal i zs' xs' w hmem hw
+    rw [bdWordDeriveKey_eq_none_iff]
+    rintro ⟨_, _, _, hzsAll, hxsAll⟩
+    have htrue : schnorrDecodableGroups.isElem (d23, w) = true :=
+      hmem.elim (hzsAll w) (hxsAll w)
+    rw [hw] at htrue
+    cases htrue
+  refine ⟨?_, ?_, ?_, ?_,
+    hbadEither 2 0 _ xs _ (.inl (hmemSet (by omega))) hbad22,
+    hbadEither 3 0 _ xs _ (.inl (hmemSet (by omega))) hbad22,
+    hbadEither 2 0 _ xs _ (.inl (hmemSet (by omega))) hbad5,
+    hbadEither 2 0 zs _ _ (.inr (hmemSet (by omega))) hbad24,
+    hbadEither 2 0 zs _ _ (.inr (hmemSet (by omega))) hbadNC⟩
+  · rw [bdWordDeriveKey_eq_none_iff]
+    simp
+  · rw [bdWordDeriveKey_eq_none_iff]
+    simp [hzsLen, hxsLen]
+  · rw [bdWordDeriveKey_eq_none_iff]
+    simp [hzsLen, hxsLen]
+  · rw [bdWordDeriveKey_eq_none_iff]
+    simp [hzsLen]
 
 /-! ### Bertrand-prime growing `m n := n + 3` asymptotic instantiations -/
 
