@@ -338,7 +338,7 @@ section Bounds
 /-- Size bounds on an output frame: its node indices and fuels are at most `U`, and its wires and
 counts have binary width at most `B`; for a balanced frame, the end `lo + len` of its member
 interval has binary width at most `B`. -/
-def outContOk (U B : ℕ) : OutCont → Prop
+@[expose] def outContOk (U B : ℕ) : OutCont → Prop
   | .shift n off => n.size ≤ B ∧ off.size ≤ B
   | .rep n sc k q => n.size ≤ B ∧ sc.size ≤ B ∧ k.size ≤ B ∧ q.size ≤ B
   | .parL n p => n.size ≤ B ∧ p.size ≤ B
