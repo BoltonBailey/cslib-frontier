@@ -205,13 +205,19 @@ theorem succProbability_koskWordGame_zeroSig_ge (P : DecodablePairingGroupFamily
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
   refine Probability.PMF.le_bind_apply_on_support _ fun keys hkeys => ?_
   supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
-  have hne1 : ((1 : ℕ) : ZMod (P.G₀.order d)) ≠ 0 := by
-    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    simp
-  have h0 : koskWordVerify P d (P.G₁.encode d (α • P.G₁.generator d))
-      (P.G₀.encode d (0 : P.G₀.Carrier d)) ⟨1, [], [], P.G₀.encode d (0 : P.G₀.Carrier d)⟩ =
-      true := by
-    simpa using koskWordVerify_honest P d α 1 [] [] (0 : P.G₀.Carrier d) hne1
+  have hq : 1 < P.G₀.order d := (P.G₀.prime_order d).one_lt
+  have helem : P.isElem₀ (d, P.G₀.encode d (0 : P.G₀.Carrier d)) = true :=
+    P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
+  have h0 : (P.isElem₀ (d, P.G₀.encode d (0 : P.G₀.Carrier d)) &&
+      decide (1 % P.G₀.order d ≠ 0) &&
+      decide (P.pairEncoded (d, P.G₀.encode d (0 : P.G₀.Carrier d),
+          koskAggKeyWord P.toPairingGroupFamily d
+            (P.G₁.encode d (α • P.G₁.generator d)) 1 []) =
+        P.pairEncoded (d, P.G₀.encode d (0 : P.G₀.Carrier d),
+          P.G₁.encode d (P.G₁.generator d)))) = true := by
+    simp only [helem, Nat.mod_eq_of_lt hq, ne_eq, one_ne_zero, not_false_eq_true, decide_true,
+      Bool.and_true, koskAggKeyWord, P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode,
+      map_zero, LinearMap.zero_apply]
   rw [show ROMSignature.oracle (P.G₀.Carrier d) [] [] =
       (ROMSignature.oracle (P.G₀.Carrier d) []).run [] from rfl,
     run_oracle_of_lookup_eq_none (by rfl)]
@@ -220,7 +226,15 @@ theorem succProbability_koskWordGame_zeroSig_ge (P : DecodablePairingGroupFamily
   refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
   have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
     simpa only [Nat.card_eq_fintype_card] using P.G₀.card_carrier d
-  simp [d, h0, PMF.uniformOfFintype_apply, hcard]
+  change _ ≤ _ * PMF.pure _ true
+  rw [show (P.isElem₀ (d, P.G₀.encode d (0 : P.G₀.Carrier d)) &&
+      decide (1 % P.G₀.order d ≠ 0) &&
+      decide (P.pairEncoded (d, P.G₀.encode d (0 : P.G₀.Carrier d),
+          koskAggKeyWord P.toPairingGroupFamily d
+            (P.G₁.encode d (α • P.G₁.generator d)) 1 []) =
+        P.pairEncoded (d, P.G₀.encode d (0 : P.G₀.Carrier d),
+          P.G₁.encode d (P.G₁.generator d)))) = true from h0]
+  simp [d, PMF.uniformOfFintype_apply, hcard]
 
 /-- Any concrete resource predicate `Within` admitting `koskZeroSigWordForger` at `(n, r)`
 cannot satisfy `Game.SuccWithin` below `(P.G₀.order (description n))⁻¹`. -/

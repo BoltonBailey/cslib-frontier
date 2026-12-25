@@ -64,8 +64,15 @@ forger and every key in the support of `schnorrSigKeyGen`.
 
 ## Main results
 
-* `Cslib.Crypto.BDN.koskWordVerify_eq_true_iff`, `Cslib.Crypto.BDN.koskWordVerify_honest`: exact
-  characterization and honest correctness of word-level KOSK verification.
+* `Cslib.Crypto.BDN.koskWordVerify_eq_true_iff`, `Cslib.Crypto.BDN.koskWordVerify_honest`,
+  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_not_isElem₁`,
+  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_pk_zero`,
+  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_not_isElem₀_digest`,
+  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_not_isElem₀_sig`,
+  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_mult_eq_zero`,
+  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_order_le_mult`,
+  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_coSignerSk_ge`: exact characterization, honest
+  correctness, and subgroup/scalar-bound rejection theorems for word-level KOSK verification.
 * `Cslib.Crypto.BDN.isOraclePPT_koskToBlsWord`: uniform strict oracle-PPT certificate for
   `koskToBlsWord`.
 * `Cslib.Crypto.BDN.succProbability_koskWordGame_le_bls`: concrete zero-loss reduction bound from
@@ -152,13 +159,17 @@ abbrev KoskWordForger (P : PairingGroupFamily) : Type :=
     P.G₁.smul (d, coSignerSks.sum, P.G₁.encode d (P.G₁.generator d)))
 
 /-- Word-level verification of a KOSK unweighted multi-signature output against challenge public
-key `pk` and encoded digest `hWord = encode (H₀(out.msg))`: checks canonical `G₀` membership of
-`out.sig`, nonzero challenge-key multiplicity modulo `P.G₀.order d`, and the pairing equation
-`e(h, aggKey) = e(sig, g₁)`. -/
-@[expose] def koskWordVerify (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+key `pk` and encoded digest `hWord = encode (H₀(out.msg))`: checks canonical non-identity `G₁`
+membership of `pk`, canonical `G₀` membership of `hWord` and `out.sig`, canonical scalar bounds
+`0 < out.mult < P.G₀.order d` and `out.coSignerSks.all (· < P.G₀.order d)`, and the pairing
+equation `e(h, aggKey) = e(sig, g₁)`. -/
+@[expose] def koskWordVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (pk hWord : List Bool) (out : KoskWordOutput) : Bool :=
-  P.isElem₀ (d, out.sig) &&
-    decide (out.mult % P.G₀.order d ≠ 0) &&
+  let q := P.G₀.order d
+  P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0) &&
+    P.isElem₀ (d, hWord) && P.isElem₀ (d, out.sig) &&
+    decide (0 < out.mult) && decide (out.mult < q) &&
+    out.coSignerSks.all (fun s => decide (s < q)) &&
     decide (P.pairEncoded (d, hWord,
         koskAggKeyWord P.toPairingGroupFamily d pk out.mult out.coSignerSks) =
       P.pairEncoded (d, out.sig, P.G₁.encode d (P.G₁.generator d)))
@@ -179,52 +190,151 @@ private theorem koskAggKeyWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
     List.map_id', List.sum_append, List.sum_replicate, Nat.cast_smul_eq_nsmul,
     sum_map_natCast_smul]
 
-/-- Exact characterization of `koskWordVerify` on canonical public-key and digest encodings: it
-accepts if and only if `out.sig` decodes canonically to some `σ ∈ G₀`, `out.mult ≠ 0` modulo the
-group order, and `multiVerify` holds for `koskKeys u out.mult (out.coSignerSks.map Nat.cast)`. -/
-theorem koskWordVerify_eq_true_iff (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (u : P.G₁.Carrier d) (h : P.G₀.Carrier d) (out : KoskWordOutput) :
-    koskWordVerify P d (P.G₁.encode d u) (P.G₀.encode d h) out = true ↔
-      ∃ σ : P.G₀.Carrier d, P.decode₀ d out.sig = some σ ∧
-        (out.mult : ZMod (P.G₀.order d)) ≠ 0 ∧
+/-- Exact characterization of `koskWordVerify`: it accepts `(pk, hWord, out)` if and only if `pk`
+decodes canonically to a nonzero `u ∈ G₁`, `hWord` and `out.sig` decode canonically to `h, σ ∈ G₀`,
+`0 < out.mult < P.G₀.order d`, every entry of `out.coSignerSks` is strictly less than
+`P.G₀.order d`, and `multiVerify` holds for
+`koskKeys u out.mult (out.coSignerSks.map Nat.cast)`. -/
+theorem koskWordVerify_eq_true_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk hWord : List Bool) (out : KoskWordOutput) :
+    koskWordVerify P d pk hWord out = true ↔
+      ∃ (u : P.G₁.Carrier d) (h σ : P.G₀.Carrier d),
+        P.decode₁ d pk = some u ∧ u ≠ 0 ∧
+        P.decode₀ d hWord = some h ∧ P.decode₀ d out.sig = some σ ∧
+        0 < out.mult ∧ out.mult < P.G₀.order d ∧
+        (∀ s ∈ out.coSignerSks, s < P.G₀.order d) ∧
         multiVerify (P.pair d) (P.G₁.generator d) (fun _ _ => 1)
           (koskKeys u out.mult (out.coSignerSks.map Nat.cast)) h σ := by
-  have hmult : out.mult % P.G₀.order d ≠ 0 ↔ (out.mult : ZMod (P.G₀.order d)) ≠ 0 := by
-    rw [ne_eq, ne_eq, ZMod.natCast_eq_zero_iff, Nat.dvd_iff_mod_eq_zero]
-  simp only [koskWordVerify, Bool.and_eq_true, decide_eq_true_eq, koskAggKeyWord_encode]
+  simp only [koskWordVerify, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, List.all_eq_true]
   constructor
-  · rintro ⟨⟨helem, hm⟩, hpair⟩
-    obtain ⟨σ, hdec, henc⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem helem
-    change P.G₀.Carrier d at σ
-    change P.decode₀ d out.sig = some σ at hdec
-    change P.G₀.encode d σ = out.sig at henc
-    rw [← henc, P.pairEncoded_encode, P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff]
-      at hpair
-    exact ⟨σ, hdec, hmult.mp hm, hpair.symm⟩
-  · rintro ⟨σ, hdec, hm, hver⟩
-    have henc : out.sig = P.G₀.encode d σ := P.encode_eq_of_decode₀_eq_some hdec
-    refine ⟨⟨?_, hmult.mpr hm⟩, ?_⟩
-    · rw [henc]
-      exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d σ
-    · rw [henc, P.pairEncoded_encode, P.pairEncoded_encode]
+  · rintro ⟨⟨⟨⟨⟨⟨⟨helemPk, hpkNe⟩, helemH⟩, helemSig⟩, hmPos⟩, hmLt⟩, hsks⟩, hpair⟩
+    obtain ⟨u, hdecPk, hencPk⟩ := P.G₁Dec.exists_decode_eq_some_of_isElem helemPk
+    obtain ⟨h, hdecH, hencH⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem helemH
+    obtain ⟨σ, hdecSig, hencSig⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem helemSig
+    change P.G₁.Carrier d at u
+    change P.decode₁ d pk = some u at hdecPk
+    change P.G₁.encode d u = pk at hencPk
+    change P.G₀.Carrier d at h σ
+    change P.decode₀ d hWord = some h at hdecH
+    change P.G₀.encode d h = hWord at hencH
+    change P.decode₀ d out.sig = some σ at hdecSig
+    change P.G₀.encode d σ = out.sig at hencSig
+    have huNe : u ≠ 0 := fun hu0 => hpkNe (by rw [← hencPk, hu0])
+    rw [← hencPk, ← hencH, ← hencSig, koskAggKeyWord_encode, P.pairEncoded_encode,
+      P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff] at hpair
+    exact ⟨u, h, σ, hdecPk, huNe, hdecH, hdecSig, hmPos, hmLt, hsks, hpair.symm⟩
+  · rintro ⟨u, h, σ, hdecPk, huNe, hdecH, hdecSig, hmPos, hmLt, hsks, hver⟩
+    have hencPk : pk = P.G₁.encode d u := P.encode₁_eq_of_decode₁_eq_some hdecPk
+    have hencH : hWord = P.G₀.encode d h := P.encode_eq_of_decode₀_eq_some hdecH
+    have hencSig : out.sig = P.G₀.encode d σ := P.encode_eq_of_decode₀_eq_some hdecSig
+    refine ⟨⟨⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, hmPos⟩, hmLt⟩, hsks⟩, ?_⟩
+    · rw [hencPk]
+      exact P.G₁Dec.isElem_encode d u
+    · rw [hencPk]
+      exact fun heq => huNe (P.G₁.encode_injective d heq)
+    · rw [hencH]
+      exact P.toDecodableG₀.isElem_encode d h
+    · rw [hencSig]
+      exact P.toDecodableG₀.isElem_encode d σ
+    · rw [hencPk, hencH, hencSig, koskAggKeyWord_encode, P.pairEncoded_encode,
+        P.pairEncoded_encode]
       exact congrArg (P.GT.encode d) hver.symm
 
 /-- **Correctness** of `koskWordVerify`: an honest unweighted aggregate of `mult` shares from
-secret key `α` and co-signer shares from `coSignerSks` verifies whenever `mult ≠ 0` modulo the
-group order. -/
-theorem koskWordVerify_honest (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (α : ZMod (P.G₀.order d)) (mult : ℕ) (coSignerSks : List ℕ) (msg : List Bool)
-    (h : P.G₀.Carrier d) (hmult : (mult : ZMod (P.G₀.order d)) ≠ 0) :
+nonzero secret key `α` and canonical co-signer shares from `coSignerSks` verifies whenever
+`0 < mult < P.G₀.order d` and every co-signer secret key is strictly less than `P.G₀.order d`. -/
+theorem koskWordVerify_honest (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (α : ZMod (P.G₀.order d)) (hα : α ≠ 0) (mult : ℕ) (coSignerSks : List ℕ) (msg : List Bool)
+    (h : P.G₀.Carrier d) (hmultPos : 0 < mult) (hmultLt : mult < P.G₀.order d)
+    (hsks : ∀ s ∈ coSignerSks, s < P.G₀.order d) :
     koskWordVerify P d (P.G₁.encode d (α • P.G₁.generator d)) (P.G₀.encode d h)
       ⟨mult, coSignerSks, msg,
         P.G₀.encode d
           (((mult : ZMod (P.G₀.order d)) * α + (coSignerSks.sum : ZMod (P.G₀.order d))) • h)⟩ =
       true := by
   rw [koskWordVerify_eq_true_iff]
-  refine ⟨_, P.decode₀_encode d _, hmult, ?_⟩
+  have hpkNe : α • P.G₁.generator d ≠ 0 := fun h0 =>
+    hα (P.G₁.toFamily.smul_generator_injective d (by simpa only [zero_smul] using h0))
+  refine ⟨α • P.G₁.generator d, h, _, P.decode₁_encode d _, hpkNe, P.decode₀_encode d _,
+    P.decode₀_encode d _, hmultPos, hmultLt, hsks, ?_⟩
   simp only [multiVerify, keyAgg, koskKeys, one_smul, List.map_id', List.sum_append,
     List.sum_replicate, ← Nat.cast_smul_eq_nsmul (ZMod (P.G₀.order d)), sum_map_natCast_smul,
     add_smul, mul_smul, map_add, map_smul, LinearMap.add_apply, LinearMap.smul_apply]
+
+/-- `koskWordVerify` rejects any public key word outside the canonical `G₁` prime-order subgroup
+(blocking torsion-key forgery and non-subgroup key substitution). -/
+theorem koskWordVerify_eq_false_of_not_isElem₁ (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk hWord : List Bool) (out : KoskWordOutput) (hpk : P.isElem₁ (d, pk) = false) :
+    koskWordVerify P d pk hWord out = false := by
+  simp only [koskWordVerify, hpk, Bool.false_and]
+
+/-- `koskWordVerify` rejects the encoded identity public key `P.G₁.encode d 0`. -/
+theorem koskWordVerify_eq_false_of_pk_zero (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (hWord : List Bool) (out : KoskWordOutput) :
+    koskWordVerify P d (P.G₁.encode d 0) hWord out = false := by
+  simp only [koskWordVerify, bne_self_eq_false, Bool.and_false, Bool.false_and]
+
+/-- `koskWordVerify` rejects any digest word `hWord` outside the canonical `G₀` subgroup. -/
+theorem koskWordVerify_eq_false_of_not_isElem₀_digest (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (pk hWord : List Bool) (out : KoskWordOutput)
+    (hh : P.isElem₀ (d, hWord) = false) :
+    koskWordVerify P d pk hWord out = false := by
+  simp only [koskWordVerify, hh, Bool.and_false, Bool.false_and]
+
+/-- `koskWordVerify` rejects any signature word `out.sig` outside the canonical `G₀` subgroup. -/
+theorem koskWordVerify_eq_false_of_not_isElem₀_sig (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (pk hWord : List Bool) (out : KoskWordOutput)
+    (hsig : P.isElem₀ (d, out.sig) = false) :
+    koskWordVerify P d pk hWord out = false := by
+  simp only [koskWordVerify, hsig, Bool.and_false, Bool.false_and]
+
+/-- `koskWordVerify` rejects zero challenge-key multiplicity (`out.mult = 0`). -/
+theorem koskWordVerify_eq_false_of_mult_eq_zero (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk hWord : List Bool) (out : KoskWordOutput) (hmult : out.mult = 0) :
+    koskWordVerify P d pk hWord out = false := by
+  simp only [koskWordVerify, hmult, Nat.lt_irrefl, decide_false, Bool.and_false, Bool.false_and]
+
+/-- `koskWordVerify` rejects any non-canonical challenge-key multiplicity `out.mult ≥ P.G₀.order d`
+(blocking both zero-modulo-order multiplicity and `+ P.G₀.order d` scalar-shift malleability). -/
+theorem koskWordVerify_eq_false_of_order_le_mult (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (pk hWord : List Bool) (out : KoskWordOutput)
+    (hmult : P.G₀.order d ≤ out.mult) :
+    koskWordVerify P d pk hWord out = false := by
+  have hlt : ¬ out.mult < P.G₀.order d := Nat.not_lt.mpr hmult
+  simp only [koskWordVerify, hlt, decide_false, Bool.and_false, Bool.false_and]
+
+/-- `koskWordVerify` rejects any output with a non-canonical co-signer secret key
+`s ≥ P.G₀.order d` in `out.coSignerSks` (blocking `+ P.G₀.order d` scalar-shift malleability). -/
+theorem koskWordVerify_eq_false_of_coSignerSk_ge (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) (pk hWord : List Bool) (out : KoskWordOutput)
+    (hsk : ∃ s ∈ out.coSignerSks, P.G₀.order d ≤ s) :
+    koskWordVerify P d pk hWord out = false := by
+  obtain ⟨s, hsMem, hsGe⟩ := hsk
+  have hall : out.coSignerSks.all (fun x => decide (x < P.G₀.order d)) = false :=
+    List.all_eq_false.mpr ⟨s, hsMem, by simpa only [decide_eq_true_eq] using Nat.not_lt.mpr hsGe⟩
+  simp only [koskWordVerify, hall, Bool.and_false, Bool.false_and]
+
+private theorem koskGameVerify_extract (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (u : P.G₁.Carrier d) (h : P.G₀.Carrier d) (out : KoskWordOutput)
+    (hv : (P.isElem₀ (d, out.sig) && decide (out.mult % P.G₀.order d ≠ 0) &&
+      decide (P.pairEncoded (d, P.G₀.encode d h,
+          koskAggKeyWord P.toPairingGroupFamily d (P.G₁.encode d u) out.mult out.coSignerSks) =
+        P.pairEncoded (d, out.sig, P.G₁.encode d (P.G₁.generator d)))) = true) :
+    ∃ σ : P.G₀.Carrier d, P.decode₀ d out.sig = some σ ∧
+      (out.mult : ZMod (P.G₀.order d)) ≠ 0 ∧
+      multiVerify (P.pair d) (P.G₁.generator d) (fun _ _ => 1)
+        (koskKeys u out.mult (out.coSignerSks.map Nat.cast)) h σ := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq, koskAggKeyWord_encode] at hv
+  obtain ⟨σ, hdec, henc⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hv.1.1
+  change P.G₀.Carrier d at σ
+  change P.decode₀ d out.sig = some σ at hdec
+  change P.G₀.encode d σ = out.sig at henc
+  have hm : (out.mult : ZMod (P.G₀.order d)) ≠ 0 := by
+    rw [ne_eq, ZMod.natCast_eq_zero_iff, Nat.dvd_iff_mod_eq_zero]
+    exact hv.1.2
+  have hpair := hv.2
+  rw [← henc, P.pairEncoded_encode, P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff] at hpair
+  exact ⟨σ, hdec, hm, hpair.symm⟩
 
 /-! ### Word-level KOSK ROM unforgeability game -/
 
@@ -246,7 +356,10 @@ theorem koskWordVerify_honest (P : DecodablePairingGroupFamily) (d : P.G₀.Desc
 [Boldyreva2003]; proof-of-possession registration/verification and plain-public-key forking from
 [BonehDrijversNeven2018] are not formalized here): samples native BLS keys at `description n`,
 runs `A` with `Sign` and `H₀` via `koskFunctionOracle`, evaluates `H₀(out.msg)`, and accepts when
-`koskWordVerify` holds and `out.msg` was never queried to `Sign`. -/
+`out.sig` is a canonical `G₀` encoding, `out.mult % P.G₀.order d ≠ 0`, the pairing equation holds
+against the honestly generated `pk` and `P.G₀.encode d hStar`, and `out.msg` was never queried to
+`Sign`. On any `BiDecodablePairingGroupFamily`, `koskWordVerify` implies this game check, so
+unforgeability in `koskWordGame` is strictly stronger than under `koskWordVerify`. -/
 @[expose] noncomputable def koskWordGame (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : KoskWordForger P.toPairingGroupFamily) (n : ℕ) : Game := do
@@ -255,7 +368,11 @@ runs `A` with `Sign` and `H₀` via `koskFunctionOracle`, evaluates `H₀(out.ms
   let (out, (cache, signed)) ←
     ProbOracleComp.runWith (koskFunctionOracle P n d sk) (A n d pk) ([], [])
   let (hStar, _) ← ROMSignature.oracle (P.G₀.Carrier d) out.msg cache
-  return koskWordVerify P d pk (P.G₀.encode d hStar) out && !signed.contains out.msg
+  return P.isElem₀ (d, out.sig) && decide (out.mult % P.G₀.order d ≠ 0) &&
+    decide (P.pairEncoded (d, P.G₀.encode d hStar,
+        koskAggKeyWord P.toPairingGroupFamily d pk out.mult out.coSignerSks) =
+      P.pairEncoded (d, out.sig, P.G₁.encode d (P.G₁.generator d))) &&
+    !signed.contains out.msg
 
 /-- Intermediate word-level KOSK unforgeability notion for unweighted BLS multi-signatures (after
 [Boldyreva2003]; not full plain-PK or PoP BDN security from [BonehDrijversNeven2018]): every
@@ -579,11 +696,17 @@ theorem succProbability_koskWordGame_le_bls (P : DecodablePairingGroupFamily)
   split_ifs with h1 h2 h2'
   · exact le_rfl
   · exfalso
-    have h1' : koskWordVerify P (description n)
-        (P.G₁.encode (description n) (α • P.G₁.generator (description n)))
-        (P.G₀.encode (description n) hh.1) out = true ∧ (!signed.contains out.msg) = true := by
+    have h1' : (P.isElem₀ (description n, out.sig) &&
+        decide (out.mult % P.G₀.order (description n) ≠ 0) &&
+        decide (P.pairEncoded (description n, P.G₀.encode (description n) hh.1,
+            koskAggKeyWord P.toPairingGroupFamily (description n)
+              (P.G₁.encode (description n) (α • P.G₁.generator (description n)))
+              out.mult out.coSignerSks) =
+          P.pairEncoded (description n, out.sig,
+            P.G₁.encode (description n) (P.G₁.generator (description n))))) = true ∧
+        (!signed.contains out.msg) = true := by
       simpa only [eq_comm (a := true), Bool.and_eq_true] using h1
-    obtain ⟨σ, hdec, hm, hver⟩ := (koskWordVerify_eq_true_iff P (description n) _ _ out).mp h1'.1
+    obtain ⟨σ, hdec, hm, hver⟩ := koskGameVerify_extract P (description n) _ _ out h1'.1
     have : Fact (P.G₀.order (description n)).Prime := ⟨P.G₀.prime_order (description n)⟩
     have hex := (koskExtract_verify (P.pair (description n)) (P.G₁.generator (description n))
       (List.Perm.refl _) hm hver).symm
