@@ -87,3 +87,54 @@ register_result "gaussian-detection-error-probability" where
     than the sent message, for the upper bound. They do not assume positive finite prior weights \
     or a measurable decoder; a message whose weight is zero or infinite then has the score term \
     log 0 = 0."
+
+register_result "white-noise-detection-error-bounds" where
+  title := "Error bounds for the correlation receiver in white Gaussian noise"
+  topic := "information theory"
+  sources := [
+    { paper := Lapidoth2017,
+      theorem := "(26.44) and (26.48): an upper and a lower bound on the conditional probability \
+        of error, for signals in white Gaussian noise",
+      locator := "Ch. 26, §26.6, (26.44), p. 633, and (26.48), p. 634, with the rule of §26.5, \
+        Theorem 26.5.3 (i), p. 631" }
+  ]
+  theorems := [
+    Cslib.IsWhiteNoise.le_correlationScore_error,
+    Cslib.IsWhiteNoise.correlationScore_error_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-reviewer-97 (Claude Fable 5.2, authoring \
+    fleet, not human review) checked the statement, then one theorem with both bounds, at \
+    f4c864a4e4644500112a4d53135eb049fe6a5596 on 2026-12-24 against the second edition (Cambridge \
+    University Press), pp. 620-621, 631-634 and 603-604 as page images, and pp. 88-89, 462-463 \
+    and 630 as extracted text. Accepted deviations: deterministic tie-breaking, a receiver that \
+    need not be measurable, prior weights that need not be positive, finite or sum to one, no \
+    separate assumption that the noise is stationary in law, and signals that only have to \
+    differ from the sent one. See \
+    https://github.com/cslib-community/cslib-frontier/pull/22085#issuecomment-8044788882. The \
+    same reviewer rechecked the two theorems into which it was split, le_correlationScore_error \
+    and correlationScore_error_le, at 2df15049345f1656aa93a066414d8a3156316954 on 2026-12-24, \
+    relying on its earlier reading: the terms, the score and the noise model are unchanged, the \
+    lower bound needs only the two compared signals to be bandlimited and different and holds \
+    for any set of messages, and the upper bound needs only the sent signal to differ from the \
+    others. After that the bounds were changed to ask only that the receiver never picks a \
+    message with a smaller score than one given message, and fable-reviewer-97 checked this at \
+    a3474991fa796ce923c873cc56662194f93752dc on 2026-12-24. See \
+    https://github.com/cslib-community/cslib-frontier/pull/22085#issuecomment-8046018013"
+  scope := "For finitely many integrable signals bandlimited to W, in white Gaussian noise whose \
+    density is N0/2 > 0 at the frequencies up to W. Stationarity in law is not assumed \
+    separately. The receiver picks any message with the largest score of Theorem 26.5.3 (i): the \
+    logarithm of the prior, plus 2/N0 times the correlation with the signal minus half its \
+    energy. If the signal of the sent message differs from the others, then the probability of a \
+    wrong guess is at most the sum in (26.44). It is at least the term of every message whose \
+    signal differs from that of the sent one, which gives the maximum in (26.48); this holds for \
+    any set of messages, and only the two signals compared have to be bandlimited. The bounds \
+    hold for every receiver that never picks a message with a smaller score than the compared \
+    message, for a lower bound, or than the sent message, for the upper bound. The terms are \
+    written with the normal distribution function Φ(-x) = Q(x). The source breaks ties uniformly \
+    at random; here the receiver is a deterministic function of the waveform that breaks ties by \
+    any choice, so the randomized rule of the source is not itself covered. The receiver need \
+    not be measurable. The prior weights need not be positive, finite or sum to one; a message \
+    whose weight is zero or infinite then has the score term log 0 = 0. That this receiver is \
+    optimal among all receivers of the waveform, which is the claim of Theorem 26.5.3, is not \
+    included, and neither are the bounds on the smallest error probability, (26.45) and (26.49)."

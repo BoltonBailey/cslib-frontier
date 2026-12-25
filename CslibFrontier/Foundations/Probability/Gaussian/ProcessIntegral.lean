@@ -33,6 +33,8 @@ Gaussian, because the Gaussian random variables form a closed subset of `L²`.
   the closed span of a Gaussian process in `L²` form a Gaussian process.
 * `Cslib.ForMathlib.ProbabilityTheory.IsGaussianProcess.sumElim_integral`: the values and the
   integrals of a Gaussian process form a Gaussian process.
+* `Cslib.ForMathlib.ProbabilityTheory.ae_integrable_mul_process`: the integrals exist almost
+  surely.
 * `Cslib.ForMathlib.ProbabilityTheory.integral_integral_process`: the mean of an integral.
 * `Cslib.ForMathlib.ProbabilityTheory.covariance_integral_process`: the covariance of two
   integrals.
@@ -145,6 +147,14 @@ private theorem integrable_mul_uncurry {α : Type*} [MeasurableSpace α] {ν : M
   exact mul_le_mul_of_nonneg_left (hC a) (abs_nonneg _)
 
 variable {C : ℝ} {s s₁ s₂ : T → ℝ}
+
+/-- The integral of a process with bounded first absolute moments against an integrable weight
+exists almost surely. -/
+theorem ae_integrable_mul_process [SFinite P] [SFinite μ]
+    (hm : AEStronglyMeasurable (uncurry X) (μ.prod P)) (hX : ∀ t, Integrable (X t) P)
+    (hC : ∀ t, ∫ ω, |X t ω| ∂P ≤ C) (hs : Integrable s μ) :
+    ∀ᵐ ω ∂P, Integrable (fun t => s t * X t ω) μ :=
+  (integrable_mul_uncurry hs hm hX hC).prod_left_ae
 
 private theorem integral_abs_mul_le {Y Z : Ω → ℝ} (hY : MemLp Y 2 P) (hZ : MemLp Z 2 P) {A B : ℝ}
     (hA : ∫ ω, Y ω ^ 2 ∂P ≤ A) (hB : ∫ ω, Z ω ^ 2 ∂P ≤ B) :
