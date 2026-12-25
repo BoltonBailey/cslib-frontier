@@ -7,7 +7,7 @@ Authors: Olivia Daniels
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Logics.Propositional.Algebraic.Hitting.ToNSR
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting
 
 /-! # Tests for weighted hitting refutations with a tautological term
 
@@ -15,7 +15,7 @@ The opposite unit clauses `x` and `¬x` refute the one-variable CNF `[x, ¬x]`. 
 tautological weakening `x ∨ ¬x` of `x` with any nonzero weight keeps a weighted hitting refutation:
 the tautology is falsified by no assignment, so it contributes `0` to `weightSum`, even at the
 assignment that agrees with its partial assignment `cubeOf`. The conversion to a Nullstellensatz
-refutation drops it. -/
+refutation drops it. The last example runs Theorem 3.3 both ways on the two unit clauses. -/
 
 set_option linter.privateModule false
 
@@ -73,5 +73,23 @@ example : ∃ P : Fin (units.toPCRPolys ℤ).length → MvPolynomial (Literal Un
     List.sum_nil, Int.norm_eq_abs] at h6
   norm_num at h6
   exact_mod_cast h6
+
+/-- Theorem 3.3 both ways on `x ∧ ¬x`: the two unit clauses give a positive unary Nullstellensatz
+refutation, and that certificate gives back a hitting refutation with at most as many clauses as its
+unary size and width at most its degree. -/
+example : ∃ P : Fin (units.toPCRPolys ℤ).length → MvPolynomial (Literal Unit) ℤ,
+    NS.IsProof (units.toPCRPolys ℤ) P 1 ∧ coeffCost Int.natAbs P ≤ 2 + 3 ^ 3 ∧
+      ∃ Ds : List (Clause Unit), IsRefutation units Ds ∧ Ds.length ≤ coeffCost Int.natAbs P ∧
+        ∀ D ∈ Ds, D.width ≤ NS.degree (units.toPCRPolys ℤ) P := by
+  have h : IsRefutation units units := by
+    refine ⟨fun D hD => ⟨D, hD, fun l hl => hl⟩, fun σ => ?_⟩
+    cases hσ : σ () <;> simp [units, Clause.eval, Literal.eval, hσ]
+  have hW : ∀ D ∈ units, D.width ≤ 1 := by
+    intro D hD
+    simp only [units, List.mem_cons, List.not_mem_nil, or_false] at hD
+    rcases hD with rfl | rfl <;> decide
+  obtain ⟨P, hP, -, hnn, hcost⟩ := exists_nsr_unary_nonneg_of_isRefutation h hW
+  obtain ⟨Ds, hDs, hlen, hwidth⟩ := exists_refutation_of_nsr_unary_nonneg hP hnn
+  exact ⟨P, hP, by simpa [units] using hcost, Ds, hDs, hlen, hwidth⟩
 
 end CslibFrontierTests.Logics.Propositional.Algebraic.Hitting

@@ -57,22 +57,6 @@ section
 
 variable {V : Type*} [DecidableEq V]
 
-/-- Dropping the terms whose clause is a tautology does not change the weighted number of
-falsified terms, since a tautology is never falsified. -/
-theorem weightSum_filter {R : Type*} [AddMonoid R] (L : List (WeightedClause R V)) (σ : V → Bool) :
-    weightSum (L.filter fun t => !Clause.isTautology t.clause) σ = weightSum L σ := by
-  induction L with
-  | nil => rfl
-  | cons t L ih =>
-    cases hD : Clause.isTautology t.clause
-    · simp only [weightSum, List.filter_cons, hD, Bool.not_false, ↓reduceIte, List.map_cons,
-        List.sum_cons] at ih ⊢
-      rw [ih]
-    · have := eval_eq_true_of_isTautology hD σ
-      simp only [weightSum, List.filter_cons, hD, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        List.map_cons, List.sum_cons, this, zero_add] at ih ⊢
-      exact ih
-
 /-- Dropping the terms whose clause is a tautology keeps a weighted hitting refutation. -/
 theorem IsWeightedRefutation.filter_isTautology {R : Type*} [AddMonoidWithOne R] {φ : CNF V}
     {L : List (WeightedClause R V)} (h : IsWeightedRefutation φ L) :
@@ -215,15 +199,10 @@ theorem exists_nsr_of_isRefutation {φ : CNF V} {Ds : List (Clause V)} (h : IsRe
       2 * NS.degree (φ.toPCRPolys ℤ) P ≤ 3 * W + 2 ∧
       (∀ i m, |(P i).coeff m| ≤ Ds.length + 1) ∧
       ∀ i, (∃ K ∈ φ, (φ.toPCRPolys ℤ).get i = K.toPCRPoly ℤ) → ∀ m, 0 ≤ (P i).coeff m := by
-  have hmem : ∀ t ∈ Ds.map (fun D => (⟨1, D⟩ : WeightedClause ℤ V)),
-      t.weight = 1 ∧ t.clause ∈ Ds := by
-    intro t ht
-    obtain ⟨D, hD, rfl⟩ := List.mem_map.1 ht
-    exact ⟨rfl, hD⟩
   obtain ⟨P, h1, h2, h3, h4, h5⟩ := exists_nsr_of_isWeightedRefutation
-    (h.isWeightedRefutation (R := ℤ)) (fun t ht => hW t.clause (hmem t ht).2)
+    (h.isWeightedRefutation (R := ℤ)) (fun t ht => hW t.clause (weight_eq_one_of_mem_map ht).2)
     (Subsemiring.nonneg ℤ) fun t ht => by
-      rw [(hmem t ht).1]
+      rw [(weight_eq_one_of_mem_map ht).1]
       exact Subsemiring.mem_nonneg.2 zero_le_one
   refine ⟨P, h1, by simpa using h2, h3, fun i m => ?_,
     fun i hi m => Subsemiring.mem_nonneg.1 (h4 i hi m)⟩

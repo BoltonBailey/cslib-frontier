@@ -45,6 +45,11 @@ ring. Proof sizes and degrees use the existing `PC.IsProof`, `PC.size` and `PC.d
 
 * `Cslib.Logic.PL.Clause.card_support_toPCRPoly_le`: a clause polynomial has at most one monomial.
 * `Cslib.Logic.PL.Clause.totalDegree_toPCRPoly_le`: its degree is bounded by clause width.
+* `Cslib.Logic.PL.Clause.toPCRPoly_eq_monomial`, `Cslib.Logic.PL.Clause.card_support_toPCRPoly`,
+  `Cslib.Logic.PL.Clause.totalDegree_toPCRPoly`: it is the monomial of the complementary variables
+  with coefficient `1`, so over a nontrivial semiring it has exactly one monomial, of degree the
+  clause width. The two bounds above hold over every semiring, the trivial one included; reach for
+  the exact forms when a lower bound is needed.
 * `Cslib.Logic.PL.Clause.eval_toPCRPoly`: its value is zero for a satisfied clause and one
   otherwise.
 * `Cslib.Logic.PL.CNF.eval_eq_true_iff_forall_eval_toPCRPolys_eq_zero`: exact assignment semantics.
@@ -116,6 +121,22 @@ theorem Clause.toPCRPoly_eq_monomial (c : Clause V) :
     c.toPCRPoly R = monomial (∑ l ∈ c.toFinset, Finsupp.single l.negate 1) 1 := by
   rw [Clause.toPCRPoly_eq_prod, monomial_sum_one]
   exact Finset.prod_congr rfl fun _ _ => rfl
+
+/-- Over a nontrivial semiring a squarefree clause polynomial has exactly one monomial. -/
+theorem Clause.card_support_toPCRPoly [Nontrivial R] (c : Clause V) :
+    (c.toPCRPoly R).support.card = 1 := by
+  classical
+  rw [Clause.toPCRPoly_eq_monomial, support_monomial]
+  simp
+
+/-- Over a nontrivial semiring the degree of the squarefree polynomial is the number of distinct
+literals. -/
+theorem Clause.totalDegree_toPCRPoly [Nontrivial R] (c : Clause V) :
+    (c.toPCRPoly R).totalDegree = c.width := by
+  rw [Clause.toPCRPoly_eq_monomial, totalDegree_monomial _ one_ne_zero]
+  change Finsupp.degree _ = _
+  rw [map_sum]
+  simp [Clause.width, Finsupp.degree_single]
 
 /-- A squarefree clause polynomial is zero at a satisfying Boolean assignment and one at a
 falsifying assignment. -/

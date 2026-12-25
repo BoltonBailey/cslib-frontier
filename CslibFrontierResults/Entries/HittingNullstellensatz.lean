@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Decomposition
 import CslibFrontier.Logics.Propositional.Algebraic.Hitting.ToNSR
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Variants
 
 /-!
 # Collected results: hitting refutations and Nullstellensatz refutations over twin variables
@@ -96,3 +97,80 @@ register_result "hitting-nullstellensatz-simulation" where
     weighted hitting refutations over any nontrivial commutative ring, which are not part of this \
     entry. The source is arXiv v1 only (22 Dec 2026), unrefereed; its AI Methodology section \
     reports AI assistance in proof development and writing."
+
+register_result "hitting-nullstellensatz-variants" where
+  title := "Braulov–Filmus–Smal: hitting refutations against positive unary, unary, binary and \
+    monomial-count Nullstellensatz refutations over twin variables"
+  topic := "proof complexity"
+  sources := [
+    { paper := BraulovFilmusSmal2026,
+      theorem := "Theorem 3.3 and Theorem 3.4, items 1–3",
+      locator := "arXiv:2612.37676v1, Section 3 (size measures of Section 2.2)" }
+  ]
+  theorems := [
+    Cslib.Logic.PL.Hitting.exists_nsr_unary_nonneg_of_isRefutation,
+    Cslib.Logic.PL.Hitting.exists_refutation_of_nsr_unary_nonneg,
+    Cslib.Logic.PL.Hitting.exists_nsr_monomials_of_isWeightedRefutation,
+    Cslib.Logic.PL.Hitting.exists_isWeightedRefutation_of_nsr_monomials,
+    Cslib.Logic.PL.Hitting.exists_nsr_unary_of_signed,
+    Cslib.Logic.PL.Hitting.exists_signed_refutation_of_nsr_unary,
+    Cslib.Logic.PL.Hitting.exists_nsr_binary_of_isWeightedRefutation,
+    Cslib.Logic.PL.Hitting.exists_isWeightedRefutation_of_nsr_binary
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by a fresh-context Claude Code agent \
+    (not an author; not human review) on 2026-12-24 at commit 8bc04d9eee, the head of pull request \
+    #22313, recorded in \
+    https://github.com/cslib-community/cslib-frontier/pull/22313#issuecomment-8058697744. Checked \
+    exists_nsr_unary_nonneg_of_isRefutation, exists_refutation_of_nsr_unary_nonneg, \
+    exists_nsr_monomials_of_isWeightedRefutation, exists_isWeightedRefutation_of_nsr_monomials, \
+    exists_nsr_unary_of_signed, exists_signed_refutation_of_nsr_unary, \
+    exists_nsr_binary_of_isWeightedRefutation and exists_isWeightedRefutation_of_nsr_binary with \
+    the definitions they use (WeightedClause, IsWeightedRefutation, IsRefutation, weightSum, \
+    CNF.toPCRPolys, Clause.toPCRPoly, PCR.complementAxiom, Algebraic.boolAxioms, NS.IsProof, \
+    NS.degree, coeffCost, polyCost, bitCost, unarySize, binarySize, Clause.width) against \
+    Braulov–Filmus–Smal arXiv:2612.37676v1 (22 Dec 2026, https://arxiv.org/abs/2612.37676v1): \
+    Definition 2.1, Definition 2.2 and the size measures of Section 2.2, and Section 3 (NSR, unary \
+    and bit size, puNSR, Theorem 3.3, the definition of strong polynomial equivalence, and Theorem \
+    3.4 items 1–5), read in the HTML rendering (https://arxiv.org/html/2612.37676v1, no page \
+    numbers) through an automated fetch tool; items 4 and 5 of Theorem 3.4 are outside the entry; \
+    the PDF and the Lean proofs were not inspected."
+  scope := "The size of a Nullstellensatz refutation over twin variables \
+    (Cslib.Logic.PL.NS.IsProof, an exact identity, from Cslib.Logic.PL.CNF.toPCRPolys: the clause \
+    polynomials ∏_{l ∈ C} X l.negate, the complementarity axioms x_v + x̄_v - 1 and the Boolean \
+    axioms X l ^ 2 - X l) is the cost of the coefficients of all its multipliers \
+    (Cslib.Logic.PL.Hitting.coeffCost). Over ℤ with the unary cost |a| (the unary size of the \
+    source): a signed hitting refutation (weights ±1) with s terms of width at most W gives a \
+    refutation of unary size at most s + (s + 1)^3 and degree at most (3 W + 2) / 2, and \
+    conversely a refutation over ℤ of unary size S and degree d gives a signed hitting refutation \
+    with at most S terms (a weight c is replaced by |c| copies of its sign) of width at most d \
+    (Theorem 3.4, item 2). A hitting refutation (Cslib.Logic.PL.Hitting.IsRefutation: every \
+    assignment falsifies exactly one of its s clauses) gives a refutation of unary size at most s \
+    + (s + 1)^3 and degree at most (3 W + 2) / 2 whose clause-polynomial multipliers have \
+    nonnegative coefficients (positive unary Nullstellensatz), and conversely such a refutation of \
+    unary size S and degree d gives a hitting refutation with at most S clauses of width at most d \
+    (Theorem 3.3). With the binary cost bitCost a = Nat.size |a| + 1 for a ≠ 0, which equals the \
+    source's bit(a/1) = ⌈log₂(1 + |a|)⌉ + ⌈log₂(1 + 1)⌉, a weighted hitting refutation over ℤ with \
+    s terms, width at most W and binary weight size B gives a refutation of binary size at most B \
+    + (B + 2)(s + 1)^2 and degree at most (3 W + 2) / 2, and conversely a refutation over ℤ gives \
+    a weighted hitting refutation whose binary weight size is at most the binary size of the \
+    multipliers and whose width is at most the degree (Theorem 3.4, item 3). Over any nontrivial \
+    commutative ring, in particular 𝔽_p, a weighted hitting refutation with s terms and width at \
+    most W gives a refutation with at most s + (s + 1)^2 monomials in all its multipliers and \
+    degree at most (3 W + 2) / 2, and a refutation with S monomials in its multipliers and degree \
+    d gives a weighted hitting refutation with at most S terms and width at most d; in both \
+    directions the coefficients of the clause-polynomial multipliers lie in a subsemiring A of the \
+    ring when the weights do, and conversely (Theorem 3.4, item 1, with the number of terms of mod \
+    p hitting). The bounds do not depend on the number of variables; hitting sizes count terms, \
+    while the source's Section 2 size of a signed or unweighted hitting refutation is twice that. \
+    Widths are numbers of distinct literals of the weakenings; a weakening may be a tautology, an \
+    extension of the source's definition, which the conversions drop. Items 4 and 5 of Theorem 3.4 \
+    (fractional and signed fractional hitting against Nullstellensatz refutations over ℚ in the \
+    bit size of fractions) are not part of this entry. Their direction from hitting to \
+    Nullstellensatz is not proved: over ℚ with the nonnegative rationals as subsemiring, the \
+    monomial-count theorems give only the number of monomials and the nonnegativity of the \
+    clause-polynomial multipliers, not a bound on bit size. Their direction from Nullstellensatz \
+    to hitting is Cslib.Logic.PL.Hitting.exists_isWeightedRefutation_of_nsr (outside this entry), \
+    which bounds the cost of the weights by that of the multipliers for every cost of coefficients \
+    and keeps the nonnegativity. The source is arXiv v1 only (22 Dec 2026), unrefereed; its AI \
+    Methodology section reports AI assistance in proof development and writing."
