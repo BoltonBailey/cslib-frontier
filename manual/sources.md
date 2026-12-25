@@ -4573,7 +4573,7 @@ Cited in [Edmonds.lean](../CslibFrontier/Algorithms/Matching/Edmonds.lean) (wher
 
 Jack Edmonds.
 "Maximum Matching and a Polyhedron with 0,1-Vertices."
-*Journal of Research of the National Bureau of Standards, Section B* 69B(1–2), 125–130, 1965. https://doi.org/10.6028/jres.069B.013 . Cited only as the origin of polynomial-time minimum-weight perfect matching, which the library does not formalize; the bibliographic details come from search summaries and the paper was not checked.
+*Journal of Research of the National Bureau of Standards, Section B* 69B(1–2), 125–130, 1965. https://doi.org/10.6028/jres.069B.013 . Cited as the origin of polynomial-time minimum-weight perfect matching (formalized in [Algorithm.lean](../CslibFrontier/Algorithms/Lean/Matching/Blossom/Algorithm.lean) and [Blossom.lean](../CslibFrontier/Computability/Complexity/Problems/Matching/Blossom.lean)); the bibliographic details come from search summaries and the paper was not checked.
 
 <a id="edmonds67b"></a>
 ## edmonds67b

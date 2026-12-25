@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.TSP.Christofides
 import CslibFrontier.Computability.Complexity.Problems.TSP.HeldKarp
 
 /-! Worked TSP tests: MST 2-approximation (metric and non-metric counterexample), Christofides
-exhaustive-matching prototype, and Bellman–Held–Karp (pure Lean, Word-RAM, and `TSP`/`HamCycle`).
+`3/2`-approximation, and Bellman–Held–Karp (pure Lean, Word-RAM, and `TSP`/`HamCycle`).
 -/
 
 set_option linter.privateModule false
@@ -96,7 +96,7 @@ end Approximation
 section Christofides
 
 open Cslib.Complexity Cslib.Complexity.TSP Cslib.Algorithms.Lean.TSP Cslib.Algorithms.Lean.Kruskal
-  Cslib.Algorithms.Lean.Euler Cslib.Algorithms.Lean.VertexCover
+  Cslib.Algorithms.Lean.Euler Cslib.Algorithms.Lean.Matching
 
 private def star : List (List ℕ) :=
   [[0, 2, 2, 2], [2, 0, 3, 4], [2, 3, 0, 4], [2, 4, 4, 0]]
@@ -115,43 +115,67 @@ private theorem kruskalEdges_star :
     kruskalEdges (completeEdges δStar) = [⟨0, 1, 2⟩, ⟨0, 2, 2⟩, ⟨0, 3, 2⟩] := by
   rw [kruskalEdges, sortEdges_star]; decide +kernel
 
-private theorem christofidesExhaustive_star : christofidesExhaustive δStar = [1, 2, 3, 0] := by
-  rw [christofidesExhaustive, kruskalEdges_star]; decide +kernel
+private theorem christofides_star_tourLength :
+    tourLength star (christofidesTour star) ≤ 11 := by
+  have hsym : ∀ x y, δStar x y = δStar y x := by decide
+  have htri : ∀ x y z, δStar x z ≤ δStar x y + δStar y z := by decide
+  have hmst := kruskalEdges_isMinSpanningTree
+    (numComponents_edgePartition_completeEdges δStar (by decide))
+  have hle : cycleCost δStar (christofides δStar) ≤
+      totalWeight (kruskalEdges (completeEdges δStar)) +
+        ((edmondsMinPerfectMatchingOn δStar (oddVertices (kruskalEdges (completeEdges δStar)))).map
+          fun e => δStar e.1 e.2).sum :=
+    cycleCost_shortcutTour_le hsym htri (by decide)
+      (fun _ he => mem_completeEdges.1 (hmst.1.1.subset he))
+      (eqvGen_kruskalEdges_completeEdges δStar)
+      (endpoints_edmondsMinPerfectMatchingOn_perm (even_length_oddVertices _))
+  have hm : ((edmondsMinPerfectMatchingOn δStar
+      (oddVertices (kruskalEdges (completeEdges δStar)))).map fun e => δStar e.1 e.2).sum ≤ 5 := by
+    rw [kruskalEdges_star]
+    exact (sum_edmondsMinPerfectMatchingOn_le hsym
+      (M' := [(0, 3), (1, 2)]) (by decide)).trans (by decide)
+  have ht : totalWeight (kruskalEdges (completeEdges δStar)) = 6 := by
+    rw [kruskalEdges_star]; decide
+  rw [christofidesTour, tourLength_map_val]
+  change cycleCost δStar (christofides δStar) ≤ 11
+  omega
 
 example : oddVertices [⟨0, 1, 2⟩, ⟨0, 2, 2⟩, ⟨0, 3, 2⟩] = ([0, 1, 2, 3] : List (Fin 4)) ∧
-    minPerfectMatching δStar 4 [0, 1, 2, 3] = [(0, 3), (1, 2)] ∧
     eulerCircuit ([(0, 1), (0, 2), (0, 3)] ++ [(0, 3), (1, 2)] : List (Fin 4 × Fin 4)) 0 =
       [0, 1, 2, 0, 3, 0] ∧
     [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3]].map (tourLength star) = [11, 12, 11] ∧
-    christofidesExhaustiveTour [] = [] := by decide +kernel
+    christofidesTour [] = [] := by decide +kernel
 
-example : christofidesExhaustiveTour star = [1, 2, 3, 0] ∧
-    tourLength star (christofidesExhaustiveTour star) = 11 := by
-  have h : christofidesExhaustiveTour star = [1, 2, 3, 0] := by
-    change (christofidesExhaustive δStar).map Fin.val = _
-    rw [christofidesExhaustive_star]; decide +kernel
+example : (christofidesTour star).Perm [0, 1, 2, 3] ∧
+    tourLength star (christofidesTour star) = 11 := by
+  have hperm : (christofidesTour star).Perm [0, 1, 2, 3] := christofidesTour_perm star
+  have hle := christofides_star_tourLength
+  have hge : 11 ≤ tourLength star (christofidesTour star) := by
+    obtain ⟨q, hq_map, hq_nd, _⟩ := exists_map_val_eq_of_perm_range (christofidesTour_perm star)
+    have hq_len : q.length = 4 := by
+      have := congrArg List.length hq_map
+      simpa [hperm.length_eq] using this
+    match q, hq_len, hq_map, hq_nd with
+    | [a, b, c, d], _, hq_map, hq_nd =>
+      rw [← hq_map, tourLength_map_val]
+      have hall : ∀ x y z w : Fin 4, ([x, y, z, w] : List (Fin 4)).Nodup →
+          11 ≤ cycleCost δStar [x, y, z, w] := by decide +kernel
+      exact hall a b c d hq_nd
+  exact ⟨hperm, by omega⟩
+
+example : 2 * cycleCost δStar (christofides δStar) ≤ 3 * cycleCost δStar [0, 1, 2, 3] :=
+  two_mul_cycleCost_christofides_le_three_mul (by decide) (by decide) (by decide) (by decide)
+
+example : christofidesTour [[5]] = [0] ∧
+    tourLength [[5]] (christofidesTour [[5]]) = 5 := by
+  have h : christofidesTour [[5]] = [0] := by
+    have hperm : (christofidesTour [[5]]).Perm [0] := christofidesTour_perm [[5]]
+    exact List.Perm.eq_singleton hperm
   rw [h]; exact ⟨rfl, by decide +kernel⟩
 
-example : 2 * cycleCost δStar (shortcutTour (kruskalEdges (completeEdges δStar))
-      (minPerfectMatching δStar 4 (oddVertices (kruskalEdges (completeEdges δStar))))) ≤
-    3 * cycleCost δStar [0, 1, 2, 3] := by
-  have hsymm : ∀ x y, δStar x y = δStar y x := by decide +kernel
-  have htri : ∀ x y z, δStar x z ≤ δStar x y + δStar y z := by decide +kernel
-  have hk : (oddVertices (kruskalEdges (completeEdges δStar))).length ≤ 2 * 4 := by
-    rw [kruskalEdges_star]; decide
-  exact two_mul_cycleCost_shortcutTour_le_three_mul hsymm htri
-    (kruskalEdges_isMinSpanningTree (numComponents_edgePartition_completeEdges δStar (by decide)))
-    (endpoints_minPerfectMatching_perm δStar hk (even_length_oddVertices _))
-    (fun M' hM' => sum_minPerfectMatching_le hsymm hk hM') (by decide) (by decide)
-
-example : christofidesExhaustiveTour [[5]] = [0] ∧
-    tourLength [[5]] (christofidesExhaustiveTour [[5]]) = 5 := by
-  have h : christofidesExhaustiveTour [[5]] = [0] := by
-    change (christofidesExhaustive (finDist [[5]])).map Fin.val = _
-    rw [christofidesExhaustive, kruskalEdges,
-      show completeEdges (finDist [[5]]) = [⟨0, 0, 5⟩] by decide +kernel, sortEdges_singleton]
-    decide +kernel
-  rw [h]; exact ⟨rfl, by decide +kernel⟩
+example : Turing.MultiTapeTM.ComputableInPolyTime christofidesTour
+    encDistMatrix (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
+  fun_prop
 
 end Christofides
 

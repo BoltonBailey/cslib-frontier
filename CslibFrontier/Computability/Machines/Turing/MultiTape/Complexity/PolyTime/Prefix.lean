@@ -75,6 +75,27 @@ private theorem eraseP_eq_take_drop_findIdx {β : Type*} (p : β → Bool) (l : 
   have h2 := listDropWithInput hx hk1
   exact (listAppend encB).comp (h1.prod h2)
 
+/-- Erase the first occurrence of a polynomial-time element from a polynomial-time list. -/
+@[fun_prop] theorem eraseWithInput [DecidableEq β] {y : α → β}
+    (hx : ComputableInPolyTime xs enc (encList encB))
+    (hy : ComputableInPolyTime y enc encB) :
+    ComputableInPolyTime (fun a => (xs a).erase (y a)) enc (encList encB) := by
+  have heq : (fun a => (xs a).erase (y a)) = fun a => (xs a).eraseP (y a == ·) :=
+    funext fun a => List.erase_eq_eraseP (a := y a) (l := xs a)
+  rw [heq]
+  exact erasePWithInput hx (by fun_prop)
+
+/-- Erasing a member `a ∈ l` splits the framed list encoding length into the framed element
+`delimit (encB a)` and the remaining encoded list. -/
+theorem length_encList_erase_of_mem [DecidableEq β] (encB : β ↪ List Bool) {l : List β} {a : β}
+    (ha : a ∈ l) :
+    (encList encB l).length =
+      (Cslib.Encoding.delimit (encB a)).length + (encList encB (l.erase a)).length := by
+  have hp := (List.Perm.flatMap_right (Cslib.Encoding.delimit ∘ encB)
+    (List.perm_cons_erase ha)).length_eq
+  change (encList encB l).length = (encList encB (a :: l.erase a)).length at hp
+  simpa only [encList_cons, List.length_append] using hp
+
 /-- Split two polynomial-time lists along their longest common prefix. -/
 @[fun_prop] theorem splitCommonPrefix [DecidableEq β] {ys : α → List β}
     (hx : ComputableInPolyTime xs enc (encList encB))

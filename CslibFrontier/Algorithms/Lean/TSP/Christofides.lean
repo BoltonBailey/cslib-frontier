@@ -7,31 +7,30 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Euler.Handshake
+import CslibFrontier.Algorithms.Lean.Euler.Handshake
+public import CslibFrontier.Algorithms.Lean.Matching.Blossom.Algorithm
 public import CslibFrontier.Algorithms.Lean.TSP.PerfectMatching
 
 /-!
-# Combinatorial 3/2-ratio step and exhaustive-matching Christofides prototype for metric TSP
+# Christofides' 3/2-approximation algorithm for metric TSP
 
-This module formalizes the combinatorial `3/2`-approximation ratio step after Christofides'
-construction ([Christofides1976]; [WilliamsonShmoys2011], Section 2.4, Theorem 2.13), together
-with an exponential-time prototype (`christofidesExhaustive`) that substitutes exhaustive search
-over all `(2k - 1)!!` perfect matchings (`minPerfectMatching`) for Edmonds' polynomial-time
-weighted matching algorithm. It does **not** formalize Christofides' polynomial-time algorithm
-([Christofides1976]; [WilliamsonShmoys2011], Theorem 2.13): formalizing Edmonds' weighted blossom
-algorithm ([Edmonds1965]) and certifying polynomial running time remain open in `#2869` and
-`#3337`.
+This module formalizes Christofides' `3/2`-approximation algorithm for metric TSP
+([Christofides1976]; [WilliamsonShmoys2011], Section 2.4, Theorem 2.13), using Edmonds'
+polynomial-time weighted blossom matching algorithm (`edmondsMinPerfectMatchingOn`; [Edmonds1965];
+[KorteVygen2018], Chapter 11) for the minimum-weight perfect matching step.
 
 Given a minimum spanning tree `T` and a minimum-weight perfect matching `M` on the odd-degree
 vertices of `T`, the construction builds a tour as follows:
 
 1. compute a minimum spanning tree `T` of the complete graph (Kruskal's algorithm, `kruskalEdges`);
-2. supply a minimum-weight perfect matching `M` on `oddVertices T` (instantiated in the prototype
-   `christofidesExhaustive` by super-exponential exhaustive search `minPerfectMatching`);
+2. compute a minimum-weight perfect matching `M` on `oddVertices T` via Edmonds' weighted blossom
+   algorithm (`edmondsMinPerfectMatchingOn`);
 3. compute an Euler circuit of the multigraph `T ⊎ M` (Hierholzer's algorithm, `eulerCircuit`);
 4. shortcut it to a tour visiting every vertex once (`List.dedup`).
 
-The resulting tour costs at most `c(T) + c(M) ≤ OPT + OPT / 2`.
+The resulting tour costs at most `c(T) + c(M) ≤ OPT + OPT / 2`. Polynomial-time computability on
+a multi-tape Turing machine (`ComputableInPolyTime`) is certified in
+`CslibFrontier.Computability.Complexity.Problems.TSP.Christofides`.
 
 ## Model
 
@@ -43,8 +42,7 @@ entries need not be zero. The multigraph `T ⊎ M` is the edge list
 
 ## Source mapping
 
-Combinatorial steps after [WilliamsonShmoys2011], Section 2.4 (not the polynomial-time algorithm
-of Theorem 2.13; see `#2869` and `#3337`):
+After [WilliamsonShmoys2011], Section 2.4, Theorem 2.13:
 
 * the handshake argument before Theorem 2.13 (`O` has even cardinality) is
   `even_length_oddVertices`, from `Cslib.Algorithms.Lean.Euler.even_length_filter_odd_degree`;
@@ -53,30 +51,19 @@ of Theorem 2.13; see `#2869` and `#3337`):
 * shortcutting (proof of Theorem 2.12) is `cycleCost_shortcutTour_le`;
 * Lemma 2.10 (the tree costs at most `OPT`) is `totalWeight_kruskalEdges_le_cycleCost`;
 * the matching costs at most `OPT / 2` (proof of Theorem 2.13) is `two_mul_sum_le_cycleCost`;
-* the combinatorial ratio step after Theorem 2.13 is
-  `two_mul_cycleCost_shortcutTour_le_three_mul` for any supplied minimum spanning tree and
-  minimum-weight perfect matching; `two_mul_cycleCost_christofidesExhaustive_le_three_mul`
-  instantiates it with `(2k - 1)!!` exhaustive matching (`minPerfectMatching`) and is a prototype
-  step rather than the cited polynomial-time theorem.
+* Theorem 2.13 is `two_mul_cycleCost_christofides_le_three_mul` (instantiating
+  `two_mul_cycleCost_shortcutTour_le_three_mul` with Kruskal's MST and Edmonds' weighted blossom
+  matching `edmondsMinPerfectMatchingOn`).
 
 The textbook shortcut keeps the first visit to each city; `List.dedup` keeps the last. Both are
 subsequences of the Euler circuit, which is all the bound uses.
-
-## Limitations
-
-The concrete tour `christofidesExhaustive` replaces Edmonds' polynomial-time weighted matching
-algorithm ([Edmonds1965]) with exhaustive search (`minPerfectMatching`), which examines
-`(2k - 1)!!` matchings on `2k` odd-degree vertices (super-exponential in `n`, e.g. on even-order
-star metrics where all `n = 2k` vertices have odd degree in the MST). Neither Edmonds' weighted
-blossom algorithm nor a machine-level polynomial-time certificate is formalized; both remain open
-in `#2869` and `#3337`.
 
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.TSP.oddVertices`: the odd-degree vertices of an edge list.
 * `Cslib.Algorithms.Lean.TSP.shortcutTour`: the shortcut Euler circuit of a tree and a matching.
-* `Cslib.Algorithms.Lean.TSP.christofidesExhaustive`: exhaustive-matching prototype tour (not the
-  polynomial-time Christofides algorithm; see `#2869` and `#3337`).
+* `Cslib.Algorithms.Lean.TSP.christofides`: Christofides' `3/2`-approximation tour using Kruskal's
+  MST, Edmonds' weighted blossom matching, and Hierholzer's Euler circuit.
 
 ## Main results
 
@@ -85,12 +72,11 @@ in `#2869` and `#3337`.
   vertices, `shortcutTour` visits every vertex exactly once.
 * `cycleCost_shortcutTour_le`: the shortcut tour costs at most the tree plus the matching.
 * `numComponents_edgePartition_completeEdges`: the complete graph is connected.
-* `two_mul_cycleCost_shortcutTour_le_three_mul`: combinatorial `3/2`-ratio step (after
-  [Christofides1976]; [WilliamsonShmoys2011], Theorem 2.13) for any supplied minimum spanning tree
-  and minimum-weight perfect matching on its odd-degree vertices.
-* `christofidesExhaustive_perm`, `two_mul_cycleCost_christofidesExhaustive_le_three_mul`:
-  feasibility and combinatorial `3/2`-ratio bound for the `(2k - 1)!!` exhaustive-matching
-  prototype (not the cited polynomial-time algorithm; `#2869`, `#3337`).
+* `two_mul_cycleCost_shortcutTour_le_three_mul`: `3/2`-approximation bound for any supplied minimum
+  spanning tree and minimum-weight perfect matching on its odd-degree vertices.
+* `christofides_perm`, `two_mul_cycleCost_christofides_le_three_mul`: feasibility and `3/2`
+  approximation ratio for Christofides' algorithm ([Christofides1976]; [WilliamsonShmoys2011],
+  Theorem 2.13).
 
 ## References
 
@@ -99,6 +85,8 @@ in `#2869` and `#3337`.
 * [D. P. Williamson and D. B. Shmoys, *The Design of Approximation
   Algorithms*][WilliamsonShmoys2011], Section 2.4.
 * [J. Edmonds, *Maximum matching and a polyhedron with 0,1-vertices*][Edmonds1965]
+* [B. Korte, J. Vygen, *Combinatorial Optimization: Theory and Algorithms*][KorteVygen2018],
+  Chapter 11.
 -/
 
 public section
@@ -106,7 +94,7 @@ public section
 namespace Cslib.Algorithms.Lean.TSP
 
 open Cslib.DataStructure Cslib.DataStructure.DisjointSet Cslib.Algorithms.Lean.Kruskal
-  Cslib.Algorithms.Lean.Euler Cslib.Algorithms.Lean.VertexCover
+  Cslib.Algorithms.Lean.Euler Cslib.Algorithms.Lean.Matching Cslib.Algorithms.Lean.VertexCover
 
 variable {n : ℕ}
 
@@ -133,7 +121,7 @@ theorem even_length_oddVertices {W : Type} (T : List (WeightedEdge n W)) :
   even_length_filter_odd_degree (List.nodup_finRange n) fun _ _ =>
     ⟨List.mem_finRange _, List.mem_finRange _⟩
 
-/-! ### The shortcut tour and exhaustive-matching prototype -/
+/-! ### The shortcut tour and Christofides' algorithm -/
 
 /-- **The shortcut Euler tour** of `T` and `M`: Hierholzer's Euler circuit of the multigraph with
 the edges of `T` and of `M`, from vertex `0`, keeping only the last visit to each vertex
@@ -142,16 +130,14 @@ the edges of `T` and of `M`, from vertex `0`, keeping only the last visit to eac
     List (Fin n) :=
   if h : 0 < n then (eulerCircuit (T.map WeightedEdge.endpoints ++ M) ⟨0, h⟩).dedup else []
 
-/-- Exhaustive-matching prototype after Christofides' construction ([Christofides1976];
-[WilliamsonShmoys2011], Section 2.4): **not** the cited polynomial-time algorithm. It computes
-Kruskal's minimum spanning tree `T` of the complete graph weighted by `δ`, finds a minimum-weight
-perfect matching `M` on `oddVertices T` via super-exponential `(2k - 1)!!` exhaustive search
-(`minPerfectMatching`), and shortcuts an Euler circuit of `T` together with `M`. Replacing
-exhaustive search with Edmonds' polynomial-time weighted matching ([Edmonds1965]) and certifying
-polynomial running time remain open in `#2869` and `#3337`. -/
-@[expose] def christofidesExhaustive (δ : Fin n → Fin n → ℕ) : List (Fin n) :=
+/-- **Christofides' algorithm** ([Christofides1976]; [WilliamsonShmoys2011], Theorem 2.13):
+computes Kruskal's minimum spanning tree `T` of the complete graph weighted by `δ`, finds a
+minimum-weight perfect matching `M` on `oddVertices T` via Edmonds' weighted blossom algorithm
+(`edmondsMinPerfectMatchingOn`), and shortcuts Hierholzer's Euler circuit of `T` together with
+`M`. -/
+@[expose] def christofides (δ : Fin n → Fin n → ℕ) : List (Fin n) :=
   let T := kruskalEdges (completeEdges δ)
-  shortcutTour T (minPerfectMatching δ n (oddVertices T))
+  shortcutTour T (edmondsMinPerfectMatchingOn δ (oddVertices T))
 
 /-! ### Feasibility and cost of the shortcut tour -/
 
@@ -214,7 +200,7 @@ theorem cycleCost_shortcutTour_le {δ : Fin n → Fin n → ℕ} (hsymm : ∀ x 
     List.map_congr_left fun e he => (hTw e he).symm
   simp only [List.map_append, List.sum_append, totalWeight, List.map_map, hTmap]
 
-/-! ### Combinatorial 3/2-ratio step and exhaustive-matching bound -/
+/-! ### Feasibility and `3/2`-approximation bound for Christofides' algorithm -/
 
 /-- With at most one vertex there is only one tour. -/
 private theorem eq_of_perm_finRange {l₁ q : List (Fin n)} (hn : n < 2)
@@ -242,23 +228,16 @@ theorem numComponents_edgePartition_completeEdges (δ : Fin n → Fin n → ℕ)
       (.rel _ _ ⟨⟨x, _, δ x _⟩, mem_completeEdges.2 rfl, rfl, rfl⟩)), fun h => ⟨_, h.symm⟩⟩
   rw [Partition.numComponents, hcomp, Finset.card_singleton]
 
-/-- Intermediate feasibility step for the `(2k - 1)!!` exhaustive-matching prototype
-`christofidesExhaustive` (not the polynomial-time algorithm of [Christofides1976];
-[WilliamsonShmoys2011], Theorem 2.13; see `#2869` and `#3337`): the prototype tour visits every
-vertex exactly once. -/
-theorem christofidesExhaustive_perm (δ : Fin n → Fin n → ℕ) :
-    (christofidesExhaustive δ).Perm (List.finRange n) :=
-  shortcutTour_perm (eqvGen_kruskalEdges_completeEdges δ) (endpoints_minPerfectMatching_perm δ
-    (by have := length_oddVertices_le (kruskalEdges (completeEdges δ)); omega)
-    (even_length_oddVertices _))
+/-- **Feasibility.** Christofides' algorithm visits every vertex exactly once. -/
+theorem christofides_perm (δ : Fin n → Fin n → ℕ) :
+    (christofides δ).Perm (List.finRange n) :=
+  shortcutTour_perm (eqvGen_kruskalEdges_completeEdges δ)
+    (endpoints_edmondsMinPerfectMatchingOn_perm (even_length_oddVertices _))
 
-/-- Combinatorial `3/2`-ratio step (after [Christofides1976]; [WilliamsonShmoys2011],
-Theorem 2.13) for any supplied minimum spanning tree `T` and any supplied minimum-weight perfect
-matching `M` on `oddVertices T`; this is **not** the cited polynomial-time algorithm (Edmonds'
-polynomial-time weighted matching [Edmonds1965] and machine-level polynomial-time certification
-remain open in `#2869` and `#3337`). For symmetric `δ` with the triangle inequality, the shortcut
-Euler tour of `T` and `M` costs at most `3/2` times any closed walk visiting every vertex exactly
-once, in particular an optimal tour. -/
+/-- `3/2`-approximation ratio ([Christofides1976]; [WilliamsonShmoys2011], Theorem 2.13) for any
+supplied minimum spanning tree `T` and minimum-weight perfect matching `M` on `oddVertices T`: for
+symmetric `δ` with the triangle inequality, the shortcut Euler tour of `T` and `M` costs at most
+`3/2` times any closed walk visiting every vertex exactly once, in particular an optimal tour. -/
 theorem two_mul_cycleCost_shortcutTour_le_three_mul {δ : Fin n → Fin n → ℕ}
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z)
     {T : List (WeightedEdge n ℕ)} (hT : IsMinSpanningTree (completeEdges δ) T)
@@ -280,24 +259,20 @@ theorem two_mul_cycleCost_shortcutTour_le_three_mul {δ : Fin n → Fin n → �
     have h3 := two_mul_sum_le_cycleCost htri (nodup_oddVertices T) hM hmin hq fun x _ => hcov x
     omega
 
-/-- Prototype combinatorial `3/2`-ratio step instantiating
-`two_mul_cycleCost_shortcutTour_le_three_mul` with `(2k - 1)!!` exhaustive matching
-(`minPerfectMatching`); this is **not** the polynomial-time algorithm of [Christofides1976] /
-[WilliamsonShmoys2011], Theorem 2.13 (Edmonds' polynomial-time weighted matching [Edmonds1965]
-and a polynomial-time certificate remain open in `#2869` and `#3337`). For symmetric `δ` with the
-triangle inequality, `christofidesExhaustive δ` costs at most `3/2` times any closed walk visiting
-every vertex exactly once, in particular an optimal tour. -/
-theorem two_mul_cycleCost_christofidesExhaustive_le_three_mul {δ : Fin n → Fin n → ℕ}
+/-- **Christofides' `3/2`-approximation theorem for metric TSP** ([Christofides1976];
+[WilliamsonShmoys2011], Theorem 2.13): for symmetric `δ` with the triangle inequality,
+`christofides δ` costs at most `3/2` times any closed walk visiting every vertex exactly once, in
+particular an optimal tour. -/
+theorem two_mul_cycleCost_christofides_le_three_mul {δ : Fin n → Fin n → ℕ}
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) {q : List (Fin n)}
     (hq : q.Nodup) (hcov : ∀ x, x ∈ q) :
-    2 * cycleCost δ (christofidesExhaustive δ) ≤ 3 * cycleCost δ q := by
+    2 * cycleCost δ (christofides δ) ≤ 3 * cycleCost δ q := by
   rcases Nat.eq_zero_or_pos n with rfl | h
-  · simp [christofidesExhaustive, shortcutTour, cycleCost]
-  · have hk : (oddVertices (kruskalEdges (completeEdges δ))).length ≤ 2 * n :=
-      (length_oddVertices_le _).trans (by omega)
-    exact two_mul_cycleCost_shortcutTour_le_three_mul hsymm htri
+  · simp [christofides, shortcutTour, cycleCost]
+  · exact two_mul_cycleCost_shortcutTour_le_three_mul hsymm htri
       (kruskalEdges_isMinSpanningTree (numComponents_edgePartition_completeEdges δ h))
-      (endpoints_minPerfectMatching_perm δ hk (even_length_oddVertices _))
-      (fun M' hM' => sum_minPerfectMatching_le hsymm hk hM') hq hcov
+      (endpoints_edmondsMinPerfectMatchingOn_perm (even_length_oddVertices _))
+      (fun _ hM' => sum_edmondsMinPerfectMatchingOn_le hsymm hM')
+      hq hcov
 
 end Cslib.Algorithms.Lean.TSP

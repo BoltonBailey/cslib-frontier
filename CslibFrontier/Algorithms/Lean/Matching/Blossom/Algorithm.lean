@@ -27,10 +27,11 @@ and the primal-dual invariant `PhaseState.Valid δ` certifies via weak duality a
 slackness (`PhaseState.Valid.sum_fullMatching_le`) that the resulting perfect matching has minimum
 total `δ`-weight over all perfect matchings.
 
-No Word-RAM or multi-tape Turing machine polynomial running-time bound is proved in this module yet;
-machine-level polynomial-time certification, `CslibFrontierResults` registration, and replacing
-`TSP.minPerfectMatching` in `CslibFrontier/Algorithms/Lean/TSP/Christofides.lean` are deferred to
-the next milestones of `#20970`.
+Machine-level polynomial-time certification (`computableInPolyTime_edmondsMatching` and
+`computableInPolyTime_edmondsMatchingOn_unary`) is proved in
+`CslibFrontier/Computability/Complexity/Problems/Matching/Blossom.lean`, and Christofides'
+polynomial-time `3/2`-approximation for metric TSP uses `edmondsMinPerfectMatchingOn` in
+`CslibFrontier/Algorithms/Lean/TSP/Christofides.lean`.
 
 ## Main definitions
 

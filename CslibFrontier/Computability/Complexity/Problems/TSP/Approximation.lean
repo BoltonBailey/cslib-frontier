@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
 public import CslibFrontier.Computability.Complexity.Problems.TSP
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -429,6 +430,24 @@ theorem computableInPolyTime_approxTour :
   have hflat : ComputableInPolyTime flatApproxTour (encList (encList encNat)) (encList encNat) :=
     ite (listIsEmpty' (encList encNat)) (const []) (hgrow.reencodeList unary_to_binary)
   exact funext flatApproxTour_eq ▸ hflat
+
+/-- The endpoint pairs of Kruskal's minimum spanning tree on `finDist D`. -/
+@[expose] def kruskalEndpoints (D : List (List ℕ)) : List (ℕ × ℕ) :=
+  (kruskalEdges (completeEdges (finDist D))).map fun e => (e.u.val, e.v.val)
+
+/-- Computing the endpoint pairs of Kruskal's minimum spanning tree on a binary distance matrix
+runs in polynomial time with unary vertex indices. -/
+@[fun_prop]
+theorem computableInPolyTime_kruskalEndpoints_unary :
+    ComputableInPolyTime kruskalEndpoints encDistMatrix
+      (encList (encProd encUnary encUnary)) := by
+  have heq : kruskalEndpoints = fun D => (flatKruskalEdges D).map fun e => (e.u, e.v) := by
+    funext D
+    rw [kruskalEndpoints, flatKruskalEdges_eq, List.map_map]
+    rfl
+  rw [heq]
+  have := computableInPolyTime_flatKruskalEdges
+  polytime
 
 end PolyTime
 
