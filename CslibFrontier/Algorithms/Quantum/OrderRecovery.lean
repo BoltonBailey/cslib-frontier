@@ -15,13 +15,12 @@ public import Mathlib.Analysis.Normed.Group.AddCircle
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
-import CslibFrontier.Algorithms.Lean.DyadicRecovery
+public import CslibFrontier.Algorithms.Lean.DyadicRecovery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Algorithms.Quantum.OrderToFactor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Tactic.PolyTime
 
@@ -46,9 +45,12 @@ output, only the divisor it yields.
 ## Main definitions
 
 * `Cslib.Quantum.orderFactor`: the divisor from a phase estimate.
+* `Cslib.Quantum.recoveryScale`, `Cslib.Quantum.phaseCell`: the cells of a phase estimate.
 
 ## Main results
 
+* `Cslib.Quantum.exists_recoverDyadic_phaseCell`: a close phase estimate recovers `s / r` on its
+  cell or a neighbour.
 * `Cslib.Quantum.orderFactor_proper`: the post-processing succeeds on a close phase estimate.
 * `Cslib.Quantum.orderFactor_polyTime`: the post-processing is polynomial-time.
 
@@ -68,7 +70,7 @@ open Turing.MultiTapeTM Cslib.ForMathlib.Rat
 local notation "‖" x "‖ₒ" => ‖((x : ℝ) : UnitAddCircle)‖
 
 /-- The number of cells of `recoverDyadic N`: `2 ^ (2 ⌈log₂ N⌉)`. -/
-private def recoveryScale (N : ℕ) : ℕ := 2 ^ (2 * Nat.clog 2 N)
+@[expose] def recoveryScale (N : ℕ) : ℕ := 2 ^ (2 * Nat.clog 2 N)
 
 /-- The divisor candidate from cell `c`: if a fraction `j / r'` of denominator at most `N` lies in
 the cell, `gcd (x ^ (r' / 2) mod N - 1, N)`, else `1`. -/
@@ -76,7 +78,7 @@ private def cellDivisor (N x c : ℕ) : ℕ :=
   ((recoverDyadic N c).map fun q => Nat.gcd (powMod N x (q.den / 2) - 1) N).getD 1
 
 /-- The cell of `recoverDyadic N` containing the fractional part of `φ`, shifted by `d`. -/
-private def phaseCell (N : ℕ) (φ : ℚ) (d : ℕ) : ℕ :=
+@[expose] def phaseCell (N : ℕ) (φ : ℚ) (d : ℕ) : ℕ :=
   ((⌊Int.fract φ * recoveryScale N⌋).toNat + d) % recoveryScale N
 
 /-- `g` is a proper divisor candidate of `N`: `1 < g < N`. -/
@@ -168,6 +170,32 @@ private theorem isProperGcd_orderFactor {N x d : ℕ} {φ : ℚ}
   · exact h2
   · rcases hd with rfl | rfl | rfl <;> simp_all
 
+/-- **The cell of a close phase estimate.** If `φ` is within `2 ^ -(2 ⌈log₂ N⌉)` of `s / r` on
+the circle, for `s < r ≤ N`, then `recoverDyadic N` returns `s / r` on the cell of `φ` or on one
+of its two neighbours. -/
+theorem exists_recoverDyadic_phaseCell {N r s : ℕ} (hrN : r ≤ N) (hs : s < r) {φ : ℚ}
+    (hφ : ‖(φ : ℝ) - s / r‖ₒ ≤ 1 / 2 ^ (2 * Nat.clog 2 N)) :
+    ∃ d, (d = 0 ∨ d = 1 ∨ d = recoveryScale N - 1) ∧
+      recoverDyadic N (phaseCell N φ d) = some ((s : ℚ) / r) := by
+  have hr0 : (0 : ℚ) < r := by exact_mod_cast (show 0 < r by omega)
+  have hMq : (0 : ℚ) < recoveryScale N := by exact_mod_cast Nat.two_pow_pos _
+  have hcast : ((φ - s / r : ℚ) : ℝ) = (φ : ℝ) - s / r := by push_cast; rfl
+  rw [← hcast, UnitAddCircle.norm_eq, Rat.round_cast] at hφ
+  obtain ⟨d, hd, hk⟩ := exists_phaseCell_eq_floor (N := N) (t := s / r) (φ := φ) (by positivity)
+    ((div_lt_one hr0).mpr (by exact_mod_cast hs)) (by
+      rw [← Rat.cast_le (K := ℝ), recoveryScale]
+      push_cast at hφ ⊢
+      exact hφ)
+  -- The denominator of `s / r` divides `r`.
+  have hden : ((s : ℚ) / r).den ≤ r := Nat.le_of_dvd (by omega) <| Int.ofNat_dvd.mp <| by
+    simpa [Rat.natCast_div_eq_divInt] using Rat.den_dvd s r
+  have hpow : (2 : ℚ) ^ (2 * Nat.clog 2 N) = recoveryScale N := by simp [recoveryScale]
+  refine ⟨d, hd, recoverDyadic_eq_some (hden.trans hrN) ?_ ?_⟩
+  · rw [hk, hpow, div_le_iff₀ hMq]
+    exact Int.floor_le _
+  · rw [hk, hpow, lt_div_iff₀ hMq]
+    exact Int.lt_floor_add_one _
+
 /-- **Shor's post-processing succeeds.** Let `x` have order `r` modulo `N > 1`, with `r` even and
 `x ^ (r / 2) ≠ -1`. If the phase estimate `φ` is within `2 ^ -(2 ⌈log₂ N⌉)` of `s / r` on the
 circle, for some `s < r` coprime to `r`, then `orderFactor N x φ` is a divisor of `N` strictly
@@ -182,24 +210,10 @@ theorem orderFactor_proper {N x r s : ℕ} (hN : 1 < N) (hr : orderOf (x : ZMod 
   have hu : (u : ZMod N) = x := hfin.isUnit.unit_spec
   have hur : orderOf u = r := by rw [← orderOf_units, hu, hr]
   have hrN : r ≤ N := hr ▸ orderOf_le_card_univ.trans (ZMod.card N).le
-  have hr0 : (0 : ℚ) < r := by exact_mod_cast (show 0 < r by omega)
-  have hMq : (0 : ℚ) < recoveryScale N := by exact_mod_cast Nat.two_pow_pos _
-  have hcast : ((φ - s / r : ℚ) : ℝ) = (φ : ℝ) - s / r := by push_cast; rfl
-  rw [← hcast, UnitAddCircle.norm_eq, Rat.round_cast] at hφ
-  obtain ⟨d, hd, hk⟩ := exists_phaseCell_eq_floor (N := N) (t := s / r) (φ := φ) (by positivity)
-    ((div_lt_one hr0).mpr (by exact_mod_cast hs)) (by
-      rw [← Rat.cast_le (K := ℝ), recoveryScale]
-      push_cast at hφ ⊢
-      exact hφ)
+  obtain ⟨d, hd, hrec⟩ := exists_recoverDyadic_phaseCell hrN hs hφ
   have hden : ((s : ℚ) / r).den = r := Int.ofNat.inj <| by
-    simpa using Rat.den_div_eq_of_coprime (a := s) (b := r) (by exact_mod_cast hr0) hcop
-  have hpow : (2 : ℚ) ^ (2 * Nat.clog 2 N) = recoveryScale N := by simp [recoveryScale]
-  have hrec : recoverDyadic N (phaseCell N φ d) = some ((s : ℚ) / r) := by
-    apply recoverDyadic_eq_some (hden.trans_le hrN)
-    · rw [hk, hpow, div_le_iff₀ hMq]
-      exact Int.floor_le _
-    · rw [hk, hpow, lt_div_iff₀ hMq]
-      exact Int.lt_floor_add_one _
+    simpa using Rat.den_div_eq_of_coprime (a := s) (b := r)
+      (by exact_mod_cast (show 0 < r by omega)) hcop
   have hval : powMod N x (r / 2) = ((u ^ (r / 2) : (ZMod N)ˣ) : ZMod N).val := by
     rw [Units.val_pow_eq_pow_val, hu, ← Nat.cast_pow, ZMod.val_natCast,
       powMod_of_ne_zero (NeZero.ne N)]
@@ -213,11 +227,13 @@ theorem orderFactor_proper {N x r s : ℕ} (hN : 1 < N) (hr : orderOf (x : ZMod 
 
 /-! ### Polynomial time -/
 
-private theorem recoveryScale_polyTime : ComputableInPolyTime recoveryScale encNat encNat := by
+/-- The number of cells is computed in polynomial time. -/
+theorem recoveryScale_polyTime : ComputableInPolyTime recoveryScale encNat encNat := by
   unfold recoveryScale
   polytime
 
-private theorem phaseCell_polyTime :
+/-- The cell of a phase estimate is computed in polynomial time. -/
+theorem phaseCell_polyTime :
     ComputableInPolyTime (fun p : (ℕ × ℚ) × ℕ => phaseCell p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encRat) encNat) encNat := by
   have hfl : ∀ q : ℚ, ⌊q⌋ = Rat.floor q := fun _ => rfl
