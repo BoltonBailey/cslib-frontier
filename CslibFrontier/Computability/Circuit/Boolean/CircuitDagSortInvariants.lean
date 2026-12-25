@@ -66,14 +66,10 @@ variable {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F] [DagCodeFamilyPrev 
 
 /-! ### Nodes with bound one -/
 
-private theorem outPreBound_idE {i n m : ℕ} (hx : D.nodes[i]? = some (.wire n m idE)) :
-    D.OutPreBound K i 1 :=
-  outPreBound_wire_inj hx fun _ _ _ _ h => by simpa using h
-
 private theorem outPreBound_comp_one (hD : D.ChildrenEarlier) {i n d c : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c))
-    (hc : D.OutPreBound K c 1) (hd : D.OutPreBound K d 1) : D.OutPreBound K i 1 := by
-  simpa using outPreBound_comp hD hx hc hd
+    (hc : D.OutPreBound K c 1) (hd : D.OutPreBound K d 1) : D.OutPreBound K i 1 :=
+  outPreBound_comp_mul hD hx le_rfl hc hd
 
 private theorem outPreBound_parallel_one (hD : D.ChildrenEarlier) {i n p a b : ℕ}
     (hx : D.nodes[i]? = some (.parallel n p a b))
@@ -85,7 +81,7 @@ private theorem argPrevOk_comp_one (hD : D.ChildrenEarlier) (hB : D.WiresBounded
     (hx : D.nodes[i]? = some (.comp n d c)) (hPc : D.OutPreBound K c 1)
     (hAc : D.ArgPrevOk K budget c Cc) (hAd : D.ArgPrevOk K budget d Cd) :
     D.ArgPrevOk K budget i (1 + Cc + Cd) :=
-  (argPrevOk_comp_outPre hD hB hK hx hPc hAc hAd hAd.toInput).mono (by omega)
+  (argPrevOk_comp_mul hD hB hK hx le_rfl hPc hAc hAd).mono (by omega)
 
 -- A bound on the output preimages of `c` says that `Dag.outPreimagesDesc` answers at `c`.
 private theorem exists_outPreimagesDesc {c n B : ℕ} (hPc : D.OutPreBound K c B) :
@@ -182,13 +178,13 @@ private theorem buildChain_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBoun
       allGates_comp_left hD h3x (allGates_parallel hD h2x
         ((hD.allGates_eq h1x).trans (by simp [DagNode.allGatesStep, ha])) hAGs)
   have hPreInner := outPreBound_comp_one hD h3x hPref
-    (outPreBound_parallel_one hD h2x (outPreBound_idE h1x) hPres)
+    (outPreBound_parallel_one hD h2x (outPreBound_shiftE h1x) hPres)
   have hArgId := argPrevOk_wire (K := K) (budget := budget) h1x
   have hArgInner := argPrevOk_comp_outPre hD hB hK h3x hPref hArgf
     (argPrevOk_parallel hD h2x hArgId hArgs)
     (inputArgPrevOk_parallel hD h2x hidIn hsndIn hArgId.toInput hIns)
   refine ⟨allGates_comp_right hD h5x hAGinner,
-    outPreBound_comp_one hD h5x hPreInner (outPreBound_idE h4x),
+    outPreBound_comp_one hD h5x hPreInner (outPreBound_shiftE h4x),
     (argPrevOk_comp_one hD hB hK h5x hPreInner hArgInner (argPrevOk_wire h4x)).mono (by omega),
     fun hAGf _ hInf => ?_⟩
   exact (inputArgPrevOk_comp_allGates hD hB hK h5x hAGinner (exists_outPreimagesDesc hPreInner)
@@ -263,7 +259,7 @@ private theorem buildSortTraceAux_invariants (hD : D.ChildrenEarlier) (hB : D.Wi
   | 0, st, hIn => by
     dsimp only [DagState.buildSortTraceAux] at hIn ⊢
     peel_pushes hIn => [h0x]
-    have hPre0 : D.OutPreBound K _ 1 := outPreBound_idE h0x
+    have hPre0 : D.OutPreBound K _ 1 := outPreBound_shiftE h0x
     have hArg0 : D.ArgPrevOk K budget _ 1 := argPrevOk_wire h0x
     exact ⟨hPre0, hPre0, hPre0, hPre0, hArg0, hArg0, hArg0, hArg0, .inl rfl⟩
   | d + 1, st, hIn => by
@@ -395,7 +391,7 @@ private theorem buildUnhalves_invariants (hD : D.ChildrenEarlier) (hB : D.WiresB
   have hArgApp := argPrevOk_append_wireComp_disj hD hK h5x h3x h4x h1x h2x
     (argPrevOk_comp_one hD hB hK h3x hPreSl (argPrevOk_wire h1x) hArgl)
     (argPrevOk_comp_one hD hB hK h4x hPreSr (argPrevOk_wire h2x) hArgr) hdisj
-  exact ⟨outPreBound_comp_one hD h7x hPreApp (outPreBound_idE h6x),
+  exact ⟨outPreBound_comp_one hD h7x hPreApp (outPreBound_shiftE h6x),
     (argPrevOk_comp_one hD hB hK h7x hPreApp hArgApp (argPrevOk_wire h6x)).mono (by omega)⟩
 
 private theorem buildUnchain_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -408,8 +404,10 @@ private theorem buildUnchain_invariants (hD : D.ChildrenEarlier) (hB : D.WiresBo
   dsimp only [DagState.buildUnchain] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hPreSel := outPreBound_selectExpr (K := K) h2x le_rfl
-  have hPreApp : D.OutPreBound K _ 1 := (outPreBound_append_disj hD hB hK h4x (outPreBound_idE h1x)
-    (outPreBound_comp_one hD h3x hPreSel hPres) (code_unchain_disj hD h1x h2x h3x)).mono (by omega)
+  have hPreApp : D.OutPreBound K _ 1 :=
+    (outPreBound_append_disj hD hB hK h4x (outPreBound_shiftE h1x)
+      (outPreBound_comp_one hD h3x hPreSel hPres) (code_unchain_disj hD h1x h2x h3x)).mono
+      (by omega)
   have hArgApp := argPrevOk_append hD h4x (argPrevOk_wire h1x)
     (argPrevOk_comp_one hD hB hK h3x hPreSel (argPrevOk_wire h2x) hArgs)
   exact ⟨outPreBound_comp_one hD h5x hPreApp hPref,
@@ -429,7 +427,7 @@ private theorem buildUnsortAux_invariants (hD : D.ChildrenEarlier) (hB : D.Wires
   | 0, st, hIn => by
     dsimp only [DagState.buildUnsortAux] at hIn ⊢
     peel_pushes hIn => [h0x]
-    have hPre0 : D.OutPreBound K _ 1 := outPreBound_idE h0x
+    have hPre0 : D.OutPreBound K _ 1 := outPreBound_shiftE h0x
     have hArg0 : D.ArgPrevOk K budget _ 1 := argPrevOk_wire h0x
     exact ⟨hPre0, hPre0, hArg0, hArg0⟩
   | d + 1, st, hIn => by

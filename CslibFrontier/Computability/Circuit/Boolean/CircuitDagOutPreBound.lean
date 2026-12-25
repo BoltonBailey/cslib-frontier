@@ -46,6 +46,7 @@ gates.
 
 ## Main results
 
+* `Dag.outPreBound_shiftE`: a wiring by a translation, such as the identity, has bound one.
 * `Dag.outPreBound_append`: two appended codes have the sum of the bounds of the children.
 * `Dag.outPreBound_append_disj`: two appended codes have the larger bound of the children when
   no input wire is output by both.
@@ -55,6 +56,8 @@ gates.
   bound of the children, and copies of a code have the bound of the code.
 * `Dag.outPreBound_comp`: a composition has bound `max Bd (Bc * Bd)` when its earlier code has
   bound `Bc` and its later code bound `Bd`.
+* `Dag.outPreBound_comp_mul`, `Dag.argPrevOk_comp_mul`: when `1 ≤ Bc`, a composition has bound
+  `Bc * Bd` and search cost `1 + Bc * Cd + Cc`.
 * `Dag.outPreBound_comp_allGates`: a composition has the bound of its later code when
   `Dag.allGates` marks the later code.
 * `Dag.outPreBound_pi_allGates_one`: an appended family has bound one when every member has one
@@ -116,6 +119,12 @@ theorem outPreBound_wire_inj {i n m : ℕ} {f : WireExpr} (hx : D.nodes[i]? = so
     (hinj : ∀ a < m, ∀ b < m, f.eval a = f.eval b → a = b) : D.OutPreBound K i 1 :=
   outPreBound_of_succ fun _ w _ _ =>
     ⟨f.preimages w m, by simp [outPreimagesDesc, hx], WireExpr.length_preimages_le_one hinj w⟩
+
+/-- A wiring by a translation `WireExpr.shiftE s`, such as the identity `WireExpr.idE`, lists at
+most one output for every wire. -/
+theorem outPreBound_shiftE {i n m s : ℕ} (hx : D.nodes[i]? = some (.wire n m (.shiftE s))) :
+    D.OutPreBound K i 1 :=
+  outPreBound_wire_inj hx fun _ _ _ _ h => by simpa using h
 
 /-- A propagation layer lists at most one output for every wire. -/
 theorem outPreBound_propagate {i count : ℕ} (hx : D.nodes[i]? = some (.propagate count)) :
@@ -228,6 +237,22 @@ theorem outPreBound_comp (hD : D.ChildrenEarlier) {i n d c Bc Bd : ℕ}
     rw [hys]; simp only [Option.map_some]
     exact ⟨ys.dedup, rfl, (List.dedup_sublist _).length_le.trans
       (hlY.trans ((Nat.mul_le_mul_right Bd hlC).trans (le_max_right _ _)))⟩
+
+/-- At a composition whose earlier code has a positive bound `Bc`, the bound is `Bc * Bd`. -/
+theorem outPreBound_comp_mul (hD : D.ChildrenEarlier) {i n d c Bc Bd : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
+    (hc : D.OutPreBound K c Bc) (hd : D.OutPreBound K d Bd) : D.OutPreBound K i (Bc * Bd) :=
+  (outPreBound_comp hD hx hc hd).mono (max_le (Nat.le_mul_of_pos_left _ hBc) le_rfl)
+
+/-- At a composition whose earlier code `c` has a positive bound `Bc`, the search costs at most
+`1 + Bc * Cd + Cc`, where `Cc` and `Cd` are the costs at `c` and at the later code `d`. -/
+theorem argPrevOk_comp_mul (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    {budget i n d c Bc Cc Cd : ℕ} (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
+    (hPre : D.OutPreBound K c Bc) (hc : D.ArgPrevOk K budget c Cc)
+    (hd : D.ArgPrevOk K budget d Cd) : D.ArgPrevOk K budget i (1 + Bc * Cd + Cc) :=
+  (argPrevOk_comp_outPre hD hB hK hx hPre hc hd hd.toInput).mono <| by
+    have : Cd ≤ Bc * Cd := Nat.le_mul_of_pos_left _ hBc
+    omega
 
 /-- **Composition into gates.** If `Dag.allGates` marks the later code `d`, the composition lists
 at most the bound of `d` for every wire, whatever the earlier code. -/

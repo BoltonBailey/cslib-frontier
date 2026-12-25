@@ -7,9 +7,11 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedGraph
+public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedSearch
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagEncoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.WordRAM.Trace.AugmentedFreeSitesPolyTime
 import CslibFrontier.Computability.WordRAM.Trace.CircuitDagSortBuilderPolyTime
 
@@ -40,6 +42,10 @@ suffices.
 * `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.buildAugmentedGraphRaw_allNodesFamOk`: every
   node of the DAG built by `DagState.buildAugmentedGraphRaw` satisfies `AugNodeFamOk K cap` for a
   valid cache `K` and `1 ≤ cap`.
+* `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augOutPreBound_polyTime`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.augRemBound_polyTime`: the output and search
+  bounds of `CircuitDagAugmentedSearch` are polynomial-time in unary word width and register count
+  and binary counts.
 -/
 
 public section
@@ -191,5 +197,114 @@ theorem buildAugmentedGraphRaw_allNodesFamOk {origL writL : ClockLeaves}
   exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨h7, trivial⟩, trivial⟩, trivial⟩
 
 end FamOk
+
+/-! ### The search budget bounds -/
+
+section Bounds
+
+open ComputableInPolyTime
+
+variable {γ : Type} {encIn : γ ↪ List Bool}
+
+attribute [local fun_prop] pcBits_polyTime batchLookupDepth_polyTime
+
+@[local fun_prop]
+private theorem actionClockOutPreBound_polyTime {L : γ → ClockLeaves} {r w : γ → ℕ}
+    (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encUnary) :
+    ComputableInPolyTime (fun z => actionClockOutPreBound (L z) (r z) (w z)) encIn encUnary := by
+  dsimp only [actionClockOutPreBound, aluWidth]
+  fun_prop
+
+@[local fun_prop]
+private theorem actionClockArgPrevBound_polyTime {L : γ → ClockLeaves} {r w t : γ → ℕ}
+    (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encUnary) (ht : ComputableInPolyTime t encIn encNat) :
+    ComputableInPolyTime (fun z => actionClockArgPrevBound (L z) (r z) (w z) (t z))
+      encIn encUnary := by
+  dsimp only [actionClockArgPrevBound, aluWidth]
+  fun_prop
+
+@[local fun_prop]
+private theorem eventCircuitryOutPreBound_polyTime {L : γ → ClockLeaves} {r w k : γ → ℕ}
+    (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encUnary) (hk : ComputableInPolyTime k encIn encUnary) :
+    ComputableInPolyTime (fun z => eventCircuitryOutPreBound (L z) (r z) (w z) (k z))
+      encIn encUnary := by
+  dsimp only [eventCircuitryOutPreBound, rowWidth, actionWidth, packetWidth]
+  fun_prop
+
+@[local fun_prop]
+private theorem eventCircuitryArgPrevBound_polyTime {L : γ → ClockLeaves} {r w k t : γ → ℕ}
+    (hL : ComputableInPolyTime L encIn eClockLeaves) (hr : ComputableInPolyTime r encIn encUnary)
+    (hw : ComputableInPolyTime w encIn encUnary) (hk : ComputableInPolyTime k encIn encUnary)
+    (ht : ComputableInPolyTime t encIn encNat) :
+    ComputableInPolyTime (fun z => eventCircuitryArgPrevBound (L z) (r z) (w z) (k z) (t z))
+      encIn encUnary := by
+  dsimp only [eventCircuitryArgPrevBound, rowWidth, actionWidth, packetWidth]
+  fun_prop
+
+/-- `augOutPreBound` is polynomial-time, with the leaves encoded by `eClockLeaves`, `r` and `w` in
+unary, `n`, `t` and `pc` in binary, and the result in unary. -/
+theorem augOutPreBound_polyTime {origL writL : γ → ClockLeaves} {r w n t pc : γ → ℕ}
+    (horig : ComputableInPolyTime origL encIn eClockLeaves)
+    (hwrit : ComputableInPolyTime writL encIn eClockLeaves)
+    (hr : ComputableInPolyTime r encIn encUnary) (hw : ComputableInPolyTime w encIn encUnary)
+    (hn : ComputableInPolyTime n encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
+    (hpc : ComputableInPolyTime pc encIn encNat) :
+    ComputableInPolyTime
+      (fun z => augOutPreBound (origL z) (writL z) (r z) (w z) (n z) (t z) (pc z))
+      encIn encUnary := by
+  dsimp only [augOutPreBound]
+  fun_prop
+
+/-- `augRemBound` is polynomial-time, with the leaves encoded by `eClockLeaves`, `r` and `w` in
+unary, `n`, `t`, `pc` and `adviceLen` in binary, and the result in unary. -/
+theorem augRemBound_polyTime {origL writL : γ → ClockLeaves} {r w n t pc adviceLen : γ → ℕ}
+    (horig : ComputableInPolyTime origL encIn eClockLeaves)
+    (hwrit : ComputableInPolyTime writL encIn eClockLeaves)
+    (hr : ComputableInPolyTime r encIn encUnary) (hw : ComputableInPolyTime w encIn encUnary)
+    (hn : ComputableInPolyTime n encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
+    (hpc : ComputableInPolyTime pc encIn encNat)
+    (hadv : ComputableInPolyTime adviceLen encIn encNat) :
+    ComputableInPolyTime
+      (fun z => augRemBound (origL z) (writL z) (r z) (w z) (n z) (t z) (pc z) (adviceLen z))
+      encIn encUnary := by
+  have hW := unary_add' hw (const 1)
+  have hu : ComputableInPolyTime (fun z => PublicCount.writerTicks (w z + 1) (n z) (t z))
+      encIn encNat := by fun_prop
+  have hkOrig : ComputableInPolyTime (fun z => RowAdjacency.busWidth (r z) (w z + 1) (pc z) (t z))
+      encIn encUnary := by fun_prop
+  have hkWriter : ComputableInPolyTime (fun z =>
+      RowAdjacency.busWidth 40 (w z + 1) 0 (PublicCount.writerTicks (w z + 1) (n z) (t z)))
+      encIn encUnary := by fun_prop
+  have hBorig := eventCircuitryOutPreBound_polyTime horig hr hW hkOrig
+  have hCorig := eventCircuitryArgPrevBound_polyTime horig hr hW hkOrig ht
+  have hBw := eventCircuitryOutPreBound_polyTime hwrit (const (encOut := encUnary) 40) hW hkWriter
+  have hCw := eventCircuitryArgPrevBound_polyTime hwrit (const (encOut := encUnary) 40) hW hkWriter
+    hu
+  have hdAdv := binary_clog_two.comp (binary_add' hadv ht)
+  have hdW := binary_clog_two.comp (by fun_prop : ComputableInPolyTime (fun z => (t z * 3 +
+    PublicCount.writerTicks (w z + 1) (n z) (t z)) +
+      Jobs.Writer.StreamPipeline.bitCount (w z + 1) (n z) (t z)) encIn encNat)
+  have hW1 := unary_add' hW (const 1)
+  have hpw := unary_add' (unary_add' hW1 hW) (const 1)
+  have hCatc {f : γ → ℕ} (hf : ComputableInPolyTime f encIn encUnary) :
+      ComputableInPolyTime (fun z =>
+        4 * ((w z + 1 + 1 + f z) + ((w z + 1 + 1 + (w z + 1 + (w z + 1))) + 1)) *
+          (49 * f z + 79) + 2) encIn encUnary :=
+    unary_add' (unary_mul' (unary_mul' (const 4)
+      (unary_add' (unary_add' hW1 hf) (unary_add' (unary_add' hW1 (unary_add' hW hW)) (const 1))))
+      (unary_add' (unary_mul' (const 49) hf) (const 79))) (const 2)
+  have hCo := unary_add' (unary_add' (const 1)
+    (unary_mul' hBorig (unary_add' (unary_mul' hpw (hCatc hdAdv)) (const 4)))) hCorig
+  have hCwChk := unary_add' (unary_mul' (unary_add' (const 2) hpw)
+    (unary_add' (unary_mul' (unary_add' (const 1) hpw) (hCatc hdW)) (const 2))) (const 2)
+  exact unary_add' (unary_add' (const 1)
+    (unary_mul' (unary_add' (unary_mul' hBorig (const 2)) hBw)
+      (unary_add' (unary_mul' (unary_add' (const 4) hpw) hCwChk) (const 4))))
+    (unary_add' (unary_add' hCo hCw) (const 2))
+
+end Bounds
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime

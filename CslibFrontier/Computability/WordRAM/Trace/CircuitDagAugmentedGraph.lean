@@ -41,10 +41,10 @@ the event circuitry are pure in the sense of `PureBuilder`.
 * `augmentedDagSlice_spec`: every `augmentedDagSlice` is well formed, has the node count above,
   and realizes `EventOutput.attachWriter` of the public clock checked against the advice slice.
 * `augmentedDag_realizes`: `augmentedDag` realizes `PublicCount.augmentedGraphCircuit`.
-* `PureBuilder.buildJoin`, `PureBuilder.buildPrepare`, `PureBuilder.buildFetchRowsRaw`,
-  `PureBuilder.buildJointRaw`, `PureBuilder.buildAfterFetch`, `PureBuilder.buildRowAux`,
-  `PureBuilder.buildEventCircuitryRaw`, `PureBuilder.buildAttachWriterInput`: these builders are
-  pure.
+* `PureBuilder.buildJoin`, `PureBuilder.buildPrepare`, `PureBuilder.buildFetchRaw`,
+  `PureBuilder.buildFetchRowsRaw`, `PureBuilder.buildJointRaw`, `PureBuilder.buildAfterFetch`,
+  `PureBuilder.buildRowAux`, `PureBuilder.buildEventCircuitryRaw`,
+  `PureBuilder.buildAttachWriterInput`: these builders are pure.
 -/
 
 @[expose] public section
@@ -125,14 +125,20 @@ theorem buildPrepare (r w k t : ℕ) :
     PureBuilder (fun s : DagState WireExpr S F => s.buildPrepare r w k t) :=
   of_eq fun _ => by simp [DagState.buildPrepare]
 
+/-- `DagState.buildFetchRaw` is pure. -/
+theorem buildFetchRaw (w ticks : ℕ) (L : ClockLeaves) :
+    PureBuilder (fun s : DagState WireExpr SubstExpr AugFamily => s.buildFetchRaw w ticks L) := by
+  choose _ _ hroute using @buildRouteValues SubstExpr
+  exact of_eq fun _ => by
+    simp [DagState.buildFetchRaw, DagState.buildCompactLookup, DagState.buildInstructionDecoder,
+      hroute]
+
 /-- `DagState.buildFetchRowsRaw` is pure. -/
 theorem buildFetchRowsRaw (w k ticks : ℕ) (L : ClockLeaves) :
     PureBuilder (fun s : DagState WireExpr SubstExpr AugFamily =>
       s.buildFetchRowsRaw w k ticks L) := by
-  choose _ _ hroute using @buildRouteValues SubstExpr
-  exact of_eq fun _ => by
-    simp [DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildCompactLookup,
-      DagState.buildInstructionDecoder, hroute]
+  choose _ _ hfetch using buildFetchRaw
+  exact of_eq fun _ => by simp [DagState.buildFetchRowsRaw, hfetch]
 
 /-- `DagState.buildJointRaw` is pure. -/
 theorem buildJointRaw (r w : ℕ) (L : ClockLeaves) :
