@@ -71,8 +71,10 @@ per external query and `1` per private sample) and `EmulatesDummyWithin`.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.Machine.closeTo_closeEval_runFrom_kernel`,
-  `Cslib.Crypto.Protocols.UC.Machine.closeTo_eval_run_kernel`: invariant-guarded approximate
-  `δ`-kernel intertwining bounds `N * δ` and `ε₀ + N * δ`.
+  `Cslib.Crypto.Protocols.UC.Machine.closeTo_eval_run_kernel`,
+  `Cslib.Crypto.Protocols.UC.Machine.mem_runFrom_map_fst`,
+  `Cslib.Crypto.Protocols.UC.Machine.comp_step_map`: invariant-guarded approximate `δ`-kernel
+  intertwining bounds (`N * δ`, `ε₀ + N * δ`) and `runFrom` output/state mapping lemmas.
 * `Cslib.Crypto.Protocols.UC.kernel_exact_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.kernel_indistinguishableWithin`: exact (`0`-error, arbitrary `Within`)
   and approximate (`ε₀ κ + q * δ κ`) machine `Game.IndistinguishableWithin` transfers.
@@ -177,6 +179,34 @@ theorem closeTo_eval_run_kernel (M₁ M₂ : Machine OracleSpec.empty E)
     exact hrun
   have h₂ := hinit.bind_left fun s₂ => (closeEval (M₂.runFrom prog s₂)).map Prod.fst
   exact h₁.trans h₂
+
+/-- Mapping the first component of a `ProbOracleComp` result preserves state trajectories in the
+closed support of `Machine.runFrom`. -/
+theorem mem_runFrom_map_fst {ι R1 R2 S : Type} {E : ι → Type}
+    (M : Machine OracleSpec.empty E) (g : R1 → R2) (p : ProbOracleComp E (R1 × S))
+    (sub : M.State) {r2 : R2} {s' : S} {sub' : M.State}
+    (h : ((r2, s'), sub') ∈
+      (closeEval (M.runFrom ((fun a => (g a.1, a.2)) <$> p) sub)).support) :
+    ∃ r1, ((r1, s'), sub') ∈ (closeEval (M.runFrom p sub)).support := by
+  rw [runFrom_map, closeEval_map, PMF.mem_support_map_iff] at h
+  obtain ⟨⟨⟨r1, s0⟩, sub0⟩, hm, heq⟩ := h
+  cases heq
+  exact ⟨r1, hm⟩
+
+/-- Post-composing a program's second output component with `f` commutes through `closeEval` and
+`Equiv.prodAssoc` via a single-state deterministic pushforward. -/
+theorem comp_step_map {ι R S1 S2 : Type} {E : ι → Type}
+    (M : Machine OracleSpec.empty E) (f : S1 → S2)
+    {p1 : ProbOracleComp E (R × S1)} {p2 : ProbOracleComp E (R × S2)}
+    (hp : p2 = Prod.map _root_.id f <$> p1) (sub : M.State) :
+    (closeEval (Equiv.prodAssoc R S1 M.State <$> M.runFrom p1 sub)).bind
+        (fun (r, s₁, sub') => (PMF.pure (f s₁, sub')).map (r, ·)) =
+      closeEval (Equiv.prodAssoc R S2 M.State <$> M.runFrom p2 sub) := by
+  rw [hp, runFrom_map, closeEval_map, closeEval_map, closeEval_map]
+  simp only [PMF.pure_map, PMF.map_comp]
+  change PMF.map _ (PMF.map _ _) = _
+  rw [PMF.map_comp]
+  rfl
 
 end Machine
 

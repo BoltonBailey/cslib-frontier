@@ -166,21 +166,6 @@ private theorem computable_jucStateCodec_decode (m : ℕ) [NeZero m] {γ : Type}
   realize_ppt [jucStateCodec]
 
 @[local fun_prop]
-private theorem computable_finFn_update {k : ℕ} {α γ : Type}
-    {enc : α ↪ List Bool} {encIn : γ ↪ List Bool}
-    {f : γ → Fin k → α} {j : γ → Fin k} {v : γ → α}
-    (hf : ComputableInPolyTime f encIn (encFinFn k enc))
-    (hj : ComputableInPolyTime j encIn (encFinEnum (Fin k)))
-    (hv : ComputableInPolyTime v encIn enc) :
-    ComputableInPolyTime (fun a => Function.update (f a) (j a) (v a)) encIn (encFinFn k enc) :=
-  hj.finite_cases (branch := fun j₀ a => Function.update (f a) j₀ (v a)) fun j₀ =>
-    ComputableInPolyTime.finFn fun i => by
-      by_cases h : i = j₀
-      · subst h; exact hv.of_enc_eq fun a => by simp
-      · exact ((ComputableInPolyTime.finFn_apply enc i).comp hf).of_enc_eq fun a => by
-          simp [Function.update_of_ne h]
-
-@[local fun_prop]
 private theorem computable_jucSide_slots_apply {m : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {d : γ → JucSide m} {j : γ → Fin m}
     (hd : ComputableInPolyTime d encIn (encJucSide m))
@@ -321,18 +306,6 @@ private theorem computable_jucState_fetchKey (m : ℕ) (j : Fin m) {γ : Type}
 
 /-! ### Length growth of `jucStateCodec m` -/
 
-private theorem length_encFinFn_update_add_le {k : ℕ} {α : Type} (enc : α ↪ List Bool)
-    (f : Fin k → α) (j : Fin k) (v : α) (δ : ℕ)
-    (h : (enc v).length ≤ (enc (f j)).length + δ) :
-    (encFinFn k enc (Function.update f j v)).length ≤ (encFinFn k enc f).length + 2 * δ := by
-  classical
-  rw [length_encFinFn, length_encFinFn, ← Finset.add_sum_erase _ _ (Finset.mem_univ j),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ j)]
-  have heq : ∑ i ∈ Finset.univ.erase j, (2 * (enc (Function.update f j v i)).length + 1) =
-      ∑ i ∈ Finset.univ.erase j, (2 * (enc (f i)).length + 1) :=
-    Finset.sum_congr rfl fun i hi => by simp [Function.update_of_ne (Finset.ne_of_mem_erase hi)]
-  rw [heq, Function.update_self]; omega
-
 private theorem length_encSigSlots (p : SigSlots) :
     (encSigSlots p).length =
       6 + 2 * (encOption encBits p.pendingSign).length +
@@ -358,8 +331,9 @@ private theorem length_encJucSide_collect_le {m : ℕ} (d : JucSide m) (r : Opti
   · cases ha : d.active with
     | none => simp [ha]; omega
     | some a =>
-      have h1 := length_encFinFn_update_add_le encSigSlots d.slots a ((d.slots a).deliver out)
-        (2 * (sigIOPort.reply out).length + 4) (length_encSigSlots_deliver_le (d.slots a) out)
+      have h1 := length_encFinFn_update_le encSigSlots d.slots a ((d.slots a).deliver out)
+        (growth := 2 * (sigIOPort.reply out).length + 4)
+        ((length_encSigSlots_deliver_le (d.slots a) out).trans (Nat.add_assoc _ _ _).le)
       enc_len [JucSide.collect_some ha, ha, juc_simps, encJucSide_apply, encJucSideFields,
         encOption_none]
 
@@ -388,7 +362,7 @@ private theorem length_encJucState_updateSide_le {m : ℕ} (s : JucState m) (i :
     (d : JucSide m) (δ : ℕ) (hd : (encJucSide m d).length ≤ (encJucSide m (s.side i)).length + δ) :
     (encJucState m { s with side := Function.update s.side i d }).length ≤
       (encJucState m s).length + 4 * δ := by
-  have h := length_encFinFn_update_add_le (encJucSide m) s.side i d δ hd
+  have h := length_encFinFn_update_le (encJucSide m) s.side i d hd
   enc_len [encJucState_apply, encJucStateFields]
 
 private theorem length_encJucSide_updateSlots_le {m : ℕ} (d : JucSide m)
@@ -405,9 +379,10 @@ private theorem length_encJucState_onParty_le {m : ℕ} [NeZero m] (s : JucState
   let d := (s.side i).collect r
   let res := (d.slots req.ssid).onInput (s.keys req.ssid) i req.input
   have h1 := length_encJucSide_collect_le (s.side i) r
-  have h2 := length_encFinFn_update_add_le encSigSlots d.slots req.ssid res.2
-    (2 * (sigIOPort.query req.input).length + 4)
-    (length_encSigSlots_onInput_le (d.slots req.ssid) (s.keys req.ssid) i req.input)
+  have h2 := length_encFinFn_update_le encSigSlots d.slots req.ssid res.2
+    (growth := 2 * (sigIOPort.query req.input).length + 4)
+    ((length_encSigSlots_onInput_le (d.slots req.ssid) (s.keys req.ssid) i req.input).trans
+      (Nat.add_assoc _ _ _).le)
   have hq : (sigIOPort.query req.input).length ≤ ((jucPartyPort m).query (i, req)).length := by
     enc_len [jucPartyPort, WordPort.party, jucIOPort, WordPort.ofDecoder, Decoder.mapEquiv,
       Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
@@ -443,15 +418,15 @@ private theorem length_encJucState_fetchKey_le {m : ℕ} (s : JucState m)
   | some pk =>
     have hpk := length_sigKeyOf_le hk
     let slot' : SigSlots := { d.slots j with keyGenPending := false }
-    have hupd := length_encFinFn_update_add_le encSigSlots d.slots j slot' 0
+    have hupd := length_encFinFn_update_le encSigSlots d.slots j slot' (growth := 0)
       (by simp [slot'])
     have hd : (encJucSide m { d with slots := Function.update d.slots j slot' }).length ≤
         (encJucSide m (s.side 0)).length + (8 * (sigPartyPort.reply r).length + 16) :=
       (length_encJucSide_updateSlots_le d _ _ hupd).trans (by omega)
-    have hside := length_encFinFn_update_add_le (encJucSide m) s.side 0
-      { d with slots := Function.update d.slots j slot' } _ hd
-    have hkeys := length_encFinFn_update_add_le (encOption encBits) s.keys j (some pk)
-      (pk.length + 1) (by enc_len [encOption_some])
+    have hside := length_encFinFn_update_le (encJucSide m) s.side 0
+      { d with slots := Function.update d.slots j slot' } hd
+    have hkeys := length_encFinFn_update_le (encOption encBits) s.keys j (some pk)
+      (growth := pk.length + 1) (by enc_len [encOption_some])
     enc_len [JucState.fetchKey, encJucState_apply, encJucStateFields, d, slot'] at hside ⊢
 
 private abbrev JucHybI (m : ℕ) [NeZero m] :=

@@ -30,13 +30,17 @@ definitional identity `encFinFn_apply`, and fixed or computed lookups reuse `Lis
 * `Turing.MultiTapeTM.ComputableInPolyTime.dpi`: construct a dependent finite table.
 * `Turing.MultiTapeTM.ComputableInPolyTime.dpi_apply`: read a fixed entry.
 * `Turing.MultiTapeTM.ComputableInPolyTime.dpi_update`: replace a fixed entry.
-* `Turing.MultiTapeTM.ComputableInPolyTime.finVal`: read `i.val` from `encFinEnum (Fin count)`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.finVal`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.finVal_bin`: read `i.val` from `encFinEnum (Fin count)`
+  into unary `encUnary` or binary `encNat`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.ofFn_finFn`,
   `Turing.MultiTapeTM.ComputableInPolyTime.finFn`: convert to `List.ofFn` and construct a
   canonical-order `Fin count` table via `ofFn`.
 * `Turing.MultiTapeTM.ComputableInPolyTime.finFn_apply`,
-  `Turing.MultiTapeTM.ComputableInPolyTime.finFn_apply'`: fixed and computed index access for
-  `encFinFn`.
+  `Turing.MultiTapeTM.ComputableInPolyTime.finFn_apply'`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.finFn_update`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.finFn_update'`: fixed and computed index access and
+  update for `encFinFn`.
 
 ## References
 
@@ -92,6 +96,14 @@ theorem finVal {count : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {g : γ → 
     ComputableInPolyTime (fun a => (g a).val) encIn encUnary :=
   hg.of_enc_eq fun a => (encFinEnum_fin_apply (g a)).symm
 
+/-- Reading the underlying natural number `i.val` of `i : Fin count` encoded with
+`encFinEnum (Fin count)` into binary `encNat` is polynomial-time. -/
+@[fun_prop]
+theorem finVal_bin {count : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {g : γ → Fin count}
+    (hg : ComputableInPolyTime g encIn (encFinEnum (Fin count))) :
+    ComputableInPolyTime (fun a => (g a).val) encIn encNat :=
+  unary_to_binary.comp (finVal hg)
+
 /-- Converting a canonical-order `Fin count → Value` table encoded with `encFinFn count enc` to
 `List.ofFn` is polynomial-time. -/
 @[fun_prop]
@@ -137,5 +149,36 @@ theorem finFn_apply' {count : ℕ} {Value γ : Type} {indexEncoding : Fin count 
     (hindex : ComputableInPolyTime index encIn indexEncoding) :
     ComputableInPolyTime (fun a => values a (index a)) encIn enc :=
   hindex.finite_cases fun i => (finFn_apply enc i).comp hvalues
+
+/-- Replace a computed entry of a canonical-order `Fin count → Value` table under an arbitrary
+finite index encoding `indexEncoding`, retaining the original input in each sub-computation. -/
+theorem finFn_update' {count : ℕ} {Value γ : Type}
+    {indexEncoding : Fin count ↪ List Bool} {enc : Value ↪ List Bool} {encIn : γ ↪ List Bool}
+    {values : γ → Fin count → Value} {index : γ → Fin count} {value : γ → Value}
+    (hvalues : ComputableInPolyTime values encIn (encFinFn count enc))
+    (hindex : ComputableInPolyTime index encIn indexEncoding)
+    (hvalue : ComputableInPolyTime value encIn enc) :
+    ComputableInPolyTime (fun a => Function.update (values a) (index a) (value a))
+      encIn (encFinFn count enc) :=
+  hindex.finite_cases (branch := fun i a => Function.update (values a) i (value a)) fun i =>
+    finFn fun j => by
+      by_cases h : j = i
+      · subst h
+        exact hvalue.of_enc_eq fun _ => by simp only [Function.update_self]
+      · exact ((finFn_apply enc j).comp hvalues).of_enc_eq fun _ => by
+          simp only [Function.comp_apply, Function.update_of_ne h]
+
+/-- Replace a computed entry of a canonical-order `Fin count → Value` table indexed via
+`encFinEnum (Fin count)`, retaining the original input in each sub-computation. -/
+@[fun_prop]
+theorem finFn_update {count : ℕ} {Value γ : Type}
+    {enc : Value ↪ List Bool} {encIn : γ ↪ List Bool}
+    {values : γ → Fin count → Value} {index : γ → Fin count} {value : γ → Value}
+    (hvalues : ComputableInPolyTime values encIn (encFinFn count enc))
+    (hindex : ComputableInPolyTime index encIn (encFinEnum (Fin count)))
+    (hvalue : ComputableInPolyTime value encIn enc) :
+    ComputableInPolyTime (fun a => Function.update (values a) (index a) (value a))
+      encIn (encFinFn count enc) :=
+  finFn_update' hvalues hindex hvalue
 
 end Turing.MultiTapeTM.ComputableInPolyTime

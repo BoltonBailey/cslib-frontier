@@ -34,8 +34,9 @@ noncomputable equivalence `Fintype.equivFin`.
 * `Turing.MultiTapeTM.length_encDPi_le`: bound the table from the encoded sizes of its entries.
 * `Turing.MultiTapeTM.length_encDPi`: the exact sum of the framed entry sizes.
 * `Turing.MultiTapeTM.length_encDPi_update_le`: changing one entry only charges its size growth.
-* `Turing.MultiTapeTM.length_encFinFn`, `Turing.MultiTapeTM.length_encFinFn_le`: exact and bounded
-  table lengths for `encFinFn`.
+* `Turing.MultiTapeTM.length_encFinFn`, `Turing.MultiTapeTM.length_encFinFn_le`,
+  `Turing.MultiTapeTM.length_encFinFn_update_le`: exact, bounded, and single-entry update lengths
+  for `encFinFn`.
 
 ## References
 
@@ -123,5 +124,20 @@ theorem length_encFinFn_le (count : ℕ) {Value : Type} (enc : Value ↪ List Bo
   simpa only [encFinFn_apply, List.length_ofFn] using length_encList_le enc
     (List.ofFn values)
     (fun value hvalue => by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hvalue; exact hbound _)
+
+/-- Updating one entry of a `Fin count` table encoded by `encFinFn` increases its encoded length by
+at most twice that entry's growth. -/
+theorem length_encFinFn_update_le {count : ℕ} {Value : Type} (enc : Value ↪ List Bool)
+    (values : Fin count → Value) (i : Fin count) (value : Value) {growth : ℕ}
+    (hgrowth : (enc value).length ≤ (enc (values i)).length + growth) :
+    (encFinFn count enc (Function.update values i value)).length ≤
+      (encFinFn count enc values).length + 2 * growth := by
+  rw [length_encFinFn, length_encFinFn,
+    Finset.sum_congr rfl (fun j _ =>
+      Function.apply_update (fun _ v => 2 * (enc v).length + 1) values i value j),
+    Finset.sum_update_of_mem (Finset.mem_univ i),
+    Finset.sum_eq_add_sum_sdiff_singleton_of_mem (Finset.mem_univ i)
+      (fun j => 2 * (enc (values j)).length + 1)]
+  omega
 
 end Turing.MultiTapeTM

@@ -15,7 +15,8 @@ import CslibFrontier.Tactic.RealizePPT
 
 The composed state delimits the caller's word and appends the callee's. Normalizing
 a malformed input re-encodes both decoded components. The activation keeps its outer
-reply and uses this same encoding for the two successor states.
+reply and uses this same encoding for the two successor states. Also provides
+polynomial-time field projections for `WordCodec.Call`.
 -/
 
 public section
@@ -65,6 +66,39 @@ theorem callEnc_of_handler (n : ℕ) :
         (⟨p, ⟨c, req⟩, sw⟩ : Call n ch))
       (encHandlerCall (encPPTParam n) (encFinite ch) encBits) (callEnc n) :=
   ComputableInPolyTime.of_eq fun _ => rfl
+
+/-- Converting a `WordCodec.Call n ch` record back to an uncurried handler call tuple is
+polynomial-time. -/
+theorem call_to_handler {n : ℕ} :
+    ComputableInPolyTime
+      (fun c : Call n ch =>
+        (c.param, (c.request.channel, c.request.payload), c.stateWord))
+      (callEnc n) (encHandlerCall (encPPTParam n) (encFinite ch) encBits) :=
+  ComputableInPolyTime.of_eq fun _ => rfl
+
+/-- Projecting `Call.param` from `callEnc n` is polynomial-time. -/
+theorem call_param_pt {n : ℕ} :
+    ComputableInPolyTime (Call.param (n := n) (ch := ch)) (callEnc n) (encPPTParam n) :=
+  (ComputableInPolyTime.fst _ _).comp call_to_handler
+
+/-- Projecting `CallRequest.channel` from `callEnc n` is polynomial-time. -/
+theorem call_ch_pt {n : ℕ} :
+    ComputableInPolyTime (fun c : Call n ch => c.request.channel)
+      (callEnc n) (encFinite ch) := by
+  have := call_to_handler (n := n) (ch := ch)
+  realize_ppt
+
+/-- Projecting `CallRequest.payload` from `callEnc n` is polynomial-time. -/
+theorem call_pay_pt {n : ℕ} :
+    ComputableInPolyTime (fun c : Call n ch => c.request.payload) (callEnc n) encBits := by
+  have := call_to_handler (n := n) (ch := ch)
+  realize_ppt
+
+/-- Projecting `Call.stateWord` from `callEnc n` is polynomial-time. -/
+theorem call_sw_pt {n : ℕ} :
+    ComputableInPolyTime (Call.stateWord (n := n) (ch := ch)) (callEnc n) encBits := by
+  have := call_to_handler (n := n) (ch := ch)
+  realize_ppt
 
 end
 

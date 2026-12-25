@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
@@ -70,6 +71,9 @@ sharing a global package (`globalWorld`).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.finPiCodec`,
+  `Cslib.Crypto.Protocols.UC.length_finPiCodec_update_le`: shared canonical-order `Fin m`
+  dependent table `WordCodec` and single-entry update growth bound.
 * `Cslib.Crypto.Protocols.SSP.isPPT_hybridReductionDep`,
   `Cslib.Crypto.Protocols.SSP.isReplyBounded_hybridReductionDep`,
   `Cslib.Crypto.Protocols.SSP.isPPT_hybridDistinguisherDep`,
@@ -106,6 +110,127 @@ sharing a global package (`globalWorld`).
 -/
 
 public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Cslib.Probability Turing.MultiTapeTM
+
+section FinPiCodec
+
+/-- Word codec for a dependent `Fin m`-indexed state family, storing each entry's bitstring in
+canonical index order via `encFinFn m encBits` and decoding via `Decoder.finFn m Decoder.bits`. -/
+@[expose] def finPiCodec {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j)) :
+    WordCodec ((j : Fin m) → S j) where
+  enc := ⟨fun s => encFinFn m encBits (fun j => (c j).enc (s j)), fun s₁ s₂ h => by
+    have hw := (encFinFn m encBits).injective h
+    funext j
+    exact (c j).enc.injective (congrFun hw j)⟩
+  decode w j := (c j).decode ((Decoder.finFn m Decoder.bits).decode w j)
+  decode_enc s := by
+    funext j
+    change (c j).decode ((Decoder.finFn m Decoder.bits).decode
+      (encFinFn m encBits fun i => (c i).enc (s i)) j) = s j
+    rw [(Decoder.finFn m Decoder.bits).decode_enc]
+    exact (c j).decode_enc (s j)
+
+private theorem finPiCodec_enc_update {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j))
+    (s : (j : Fin m) → S j) (j : Fin m) (v : S j) :
+    (finPiCodec c).enc (Function.update s j v) =
+      encFinFn m encBits (Function.update (fun i => (c i).enc (s i)) j ((c j).enc v)) := by
+  refine congrArg (encFinFn m encBits) (funext fun i => ?_)
+  by_cases h : i = j
+  · subst h; simp only [Function.update_self]
+  · simp only [Function.update_of_ne h]
+
+/-- Updating entry `j` of a `finPiCodec` table grows the encoded state by at most twice that
+entry's growth. -/
+theorem length_finPiCodec_update_le {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j))
+    (s : (j : Fin m) → S j) (j : Fin m) (v : S j) {k : ℕ}
+    (hk : ((c j).enc v).length ≤ ((c j).enc (s j)).length + k) :
+    ((finPiCodec c).enc (Function.update s j v)).length ≤
+      ((finPiCodec c).enc s).length + 2 * k := by
+  rw [finPiCodec_enc_update]
+  exact length_encFinFn_update_le encBits (fun i => (c i).enc (s i)) j ((c j).enc v) hk
+
+/-- Normalizing a `finPiCodec` state word (`enc ∘ decode`) is polynomial-time whenever each
+coordinate's normalization map is polynomial-time. -/
+theorem computable_finPiCodec_normalize {m : ℕ} {P : Type} {encP : P ↪ List Bool}
+    {S : Fin m → P → Type} (c : (j : Fin m) → (p : P) → WordCodec (S j p))
+    (hc : ∀ j, ComputableInPolyTime
+      (fun x : P × List Bool => (c j x.1).enc ((c j x.1).decode x.2))
+      (encProd encP encBits) encBits) :
+    ComputableInPolyTime
+      (fun x : P × List Bool =>
+        (finPiCodec fun j => c j x.1).enc ((finPiCodec fun j => c j x.1).decode x.2))
+      (encProd encP encBits) encBits := by
+  have _ := (Decoder.finFn m Decoder.bits).computableInPolyTime
+  refine (ComputableInPolyTime.finFn fun j => ?_).of_enc_eq fun _ => rfl
+  have hget : ComputableInPolyTime
+      (fun x : P × List Bool => (x.1, (Decoder.finFn m Decoder.bits).decode x.2 j))
+      (encProd encP encBits) (encProd encP encBits) := by
+    realize_ppt
+  exact (hc j).comp hget
+
+/-- Replace entry `j` of a `finPiCodec`-encoded state word `w` with `newW`, normalizing every
+other entry `k ≠ j` via `c k`. -/
+@[expose] def finPiUpdateWord {m : ℕ} {S : Fin m → Type} (c : (k : Fin m) → WordCodec (S k))
+    (j : Fin m) (w newW : List Bool) : List Bool :=
+  let ws := (Decoder.finFn m Decoder.bits).decode w
+  encFinFn m encBits (Function.update (fun k => (c k).enc ((c k).decode (ws k))) j newW)
+
+/-- Updating entry `j` via `finPiUpdateWord` equals encoding the updated decoded `finPiCodec`
+state table. -/
+theorem finPiUpdateWord_eq {m : ℕ} {S : Fin m → Type} (c : (k : Fin m) → WordCodec (S k))
+    (j : Fin m) (w : List Bool) (v : S j) :
+    finPiUpdateWord c j w ((c j).enc v) =
+      (finPiCodec c).enc (Function.update ((finPiCodec c).decode w) j v) :=
+  (finPiCodec_enc_update c ((finPiCodec c).decode w) j v).symm
+
+/-- Updating one entry of a `finPiCodec` state word via `finPiUpdateWord` is polynomial-time
+whenever each entry codec normalizes in polynomial time. -/
+theorem computable_finPiUpdateWord {m : ℕ} {P : Type} {encP : P ↪ List Bool}
+    {S : Fin m → P → Type} (c : (k : Fin m) → (p : P) → WordCodec (S k p))
+    (hc : ∀ k, ComputableInPolyTime
+      (fun x : P × List Bool => (c k x.1).enc ((c k x.1).decode x.2))
+      (encProd encP encBits) encBits) (j : Fin m) :
+    ComputableInPolyTime
+      (fun x : (P × List Bool) × List Bool => finPiUpdateWord (fun k => c k x.1.1) j x.1.2 x.2)
+      (encProd (encProd encP encBits) encBits) encBits := by
+  have _ := (Decoder.finFn m Decoder.bits).computableInPolyTime
+  refine (ComputableInPolyTime.finFn fun k => ?_).of_enc_eq fun _ => rfl
+  by_cases hk : k = j
+  · subst hk
+    simp only [Function.update_self]
+    realize_ppt
+  · simp only [Function.update_of_ne hk]
+    have hget : ComputableInPolyTime
+        (fun x : (P × List Bool) × List Bool =>
+          (x.1.1, (Decoder.finFn m Decoder.bits).decode x.1.2 k))
+        (encProd (encProd encP encBits) encBits) (encProd encP encBits) := by
+      realize_ppt
+    exact (hc k).comp hget
+
+/-- Sampling a `Fin m` product of independent initial states encoded via `finPiCodec` is uniform
+strict PPT whenever each coordinate's encoded initialization is uniform strict PPT. -/
+theorem isPPTOn_finPiCodec_init {m : ℕ} {P : Type} {encP : P ↪ List Bool}
+    {S : Fin m → P → Type} (initF : (j : Fin m) → (p : P) → ProbComp (S j p))
+    (c : (j : Fin m) → (p : P) → WordCodec (S j p))
+    (hinit : ∀ j, IsPPTOn encP encBits fun p => (c j p).enc <$> initF j p) :
+    IsPPTOn encP encBits fun p =>
+      (finPiCodec fun j => c j p).enc <$> OracleComp.pi fun j => initF j p := by
+  have hpi := IsPPTOn.pi (input := encP) (output := encBits)
+    (f := fun j p => (c j p).enc <$> initF j p) hinit
+  refine (isPPTOn_iff_encoded.mp hpi).congr fun p => ?_
+  rw [ProbComp.eval_map, ProbComp.eval_map]
+  change PMF.map (encFinFn m encBits) _ =
+    PMF.map (encFinFn m encBits ∘ fun (s : ∀ j, S j p) j => (c j p).enc (s j)) _
+  rw [← PMF.map_comp]
+  refine congrArg (PMF.map (encFinFn m encBits)) ?_
+  rw [← ProbComp.eval_pi_map (β := fun _ => List Bool) _ (fun j s => (c j p).enc s)]
+
+end FinPiCodec
+
+end Cslib.Crypto.Protocols.UC
 
 namespace Cslib.Crypto.Protocols.SSP
 
@@ -226,124 +351,68 @@ setup `G`) are reply-bounded (`Package.IsReplyBounded`) or guarded by `UC.Comput
 
 section ExceptState
 
-private def exceptStateWords {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
-    (codecs : (i : {j : Fin m // j ≠ j₀}) → WordCodec (S i))
-    (r : (j : Fin m) → (h : j ≠ j₀) → S ⟨j, h⟩) : Fin m → List Bool :=
-  fun j => if h : j = j₀ then [] else (codecs ⟨j, h⟩).enc (r j h)
+private def exceptEntryCodec {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
+    (codecs : (i : {j : Fin m // j ≠ j₀}) → WordCodec (S i)) (j : Fin m) :
+    WordCodec ((h : j ≠ j₀) → S ⟨j, h⟩) where
+  enc := ⟨fun s => if h : j = j₀ then [] else (codecs ⟨j, h⟩).enc (s h), fun a b hab => by
+    funext h
+    simp only [dite_eq_right h] at hab
+    exact (codecs ⟨j, h⟩).enc.injective hab⟩
+  decode w h := (codecs ⟨j, h⟩).decode w
+  decode_enc s := by
+    funext h
+    simp only [Function.Embedding.coeFn_mk, dite_eq_right h, (codecs ⟨j, h⟩).decode_enc]
 
-private def exceptStateCodec {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
+private abbrev exceptStateCodec {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
     (codecs : (i : {j : Fin m // j ≠ j₀}) → WordCodec (S i)) :
-    WordCodec ((j : Fin m) → (h : j ≠ j₀) → S ⟨j, h⟩) where
-  enc := ⟨fun r => encFinFn m encBits (exceptStateWords codecs r), by
-    intro r₁ r₂ h
-    have hwords := (encFinFn m encBits).injective h
-    funext j hj
-    have hjw := congrFun hwords j
-    simp only [exceptStateWords, dite_eq_right hj] at hjw
-    exact (codecs ⟨j, hj⟩).enc.injective hjw⟩
-  decode w j hj := (codecs ⟨j, hj⟩).decode (((Decoder.list Decoder.bits).decode w).getD j.val [])
-  decode_enc r := by
-    funext j hj
-    change (codecs ⟨j, hj⟩).decode
-      (((Decoder.list Decoder.bits).decode
-        (encList encBits (List.ofFn (exceptStateWords codecs r)))).getD j.val []) = r j hj
-    simp [(Decoder.list Decoder.bits).decode_enc, List.getD_eq_getElem?_getD, exceptStateWords,
-      dite_eq_right hj, (codecs ⟨j, hj⟩).decode_enc]
+    WordCodec ((j : Fin m) → (h : j ≠ j₀) → S ⟨j, h⟩) :=
+  finPiCodec (exceptEntryCodec codecs)
 
-private def codecNorm {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → ℕ → Type}
+private theorem computable_exceptEntryNormalize {m : ℕ} {j₀ : Fin m}
+    {S : {j : Fin m // j ≠ j₀} → ℕ → Type}
     (codecs : (i : {j : Fin m // j ≠ j₀}) → (κ : ℕ) → Finset (Fin 0) → WordCodec (S i κ))
-    (i : {j : Fin m // j ≠ j₀}) (p : PPTParam 0) (u : List Bool) : List Bool :=
-  (codecs i p.secParam p.corrupted).enc ((codecs i p.secParam p.corrupted).decode u)
-
-private def exceptNorm {m : ℕ} {j₀ : Fin m}
-    (norm : (i : {j : Fin m // j ≠ j₀}) → PPTParam 0 → List Bool → List Bool)
-    (p : PPTParam 0) (w : List Bool) : List Bool :=
-  let ws := (Decoder.list Decoder.bits).decode w
-  encFinFn m encBits fun j =>
-    if h : j = j₀ then [] else norm ⟨j, h⟩ p (ws.getD j.val [])
-
-private theorem computable_exceptNorm {m : ℕ} {j₀ : Fin m}
-    (norm : (i : {j : Fin m // j ≠ j₀}) → PPTParam 0 → List Bool → List Bool)
-    (hnorm : ∀ i, ComputableInPolyTime (fun x : PPTParam 0 × List Bool => norm i x.1 x.2)
-      (encProd (encPPTParam 0) encBits) encBits) :
-    ComputableInPolyTime (fun x : PPTParam 0 × List Bool => exceptNorm norm x.1 x.2)
-      (encProd (encPPTParam 0) encBits) encBits := by
-  have _ := (Decoder.list Decoder.bits).computableInPolyTime
-  refine (ComputableInPolyTime.finFn fun j => ?_).of_enc_eq fun _ => rfl
-  by_cases h : j = j₀
-  · simp only [dite_eq_left h]
-    realize_ppt
-  · simp only [dite_eq_right h]
-    have := hnorm ⟨j, h⟩
-    realize_ppt
-
-private def updateExceptWord {m : ℕ} {j₀ : Fin m}
-    (norm : (i : {j : Fin m // j ≠ j₀}) → PPTParam 0 → List Bool → List Bool)
-    (j : Fin m) (p : PPTParam 0) (w newW : List Bool) : List Bool :=
-  let ws := (Decoder.list Decoder.bits).decode w
-  encFinFn m encBits fun j' =>
-    if j' = j then newW
-    else if h' : j' = j₀ then []
-    else norm ⟨j', h'⟩ p (ws.getD j'.val [])
-
-private theorem computable_updateExceptWord {m : ℕ} {j₀ : Fin m}
-    (norm : (i : {j : Fin m // j ≠ j₀}) → PPTParam 0 → List Bool → List Bool)
-    (hnorm : ∀ i, ComputableInPolyTime (fun x : PPTParam 0 × List Bool => norm i x.1 x.2)
-      (encProd (encPPTParam 0) encBits) encBits) (j : Fin m) :
+    (hnorm : ∀ i, ComputableInPolyTime
+      (fun x : PPTParam 0 × List Bool =>
+        (codecs i x.1.secParam x.1.corrupted).enc
+          ((codecs i x.1.secParam x.1.corrupted).decode x.2))
+      (encProd (encPPTParam 0) encBits) encBits)
+    (j : Fin m) :
     ComputableInPolyTime
-      (fun x : (PPTParam 0 × List Bool) × List Bool => updateExceptWord norm j x.1.1 x.1.2 x.2)
-      (encProd (encProd (encPPTParam 0) encBits) encBits) encBits := by
-  have _ := (Decoder.list Decoder.bits).computableInPolyTime
-  refine (ComputableInPolyTime.finFn fun j' => ?_).of_enc_eq fun _ => rfl
-  by_cases hj' : j' = j
-  · simp only [ite_eq_left hj']
-    realize_ppt
-  · by_cases h' : j' = j₀
-    · simp only [ite_eq_right hj', dite_eq_left h']
-      realize_ppt
-    · simp only [ite_eq_right hj', dite_eq_right h']
-      have := hnorm ⟨j', h'⟩
-      realize_ppt
+      (fun x : PPTParam 0 × List Bool =>
+        (exceptEntryCodec (fun i => codecs i x.1.secParam x.1.corrupted) j).enc
+          ((exceptEntryCodec (fun i => codecs i x.1.secParam x.1.corrupted) j).decode x.2))
+      (encProd (encPPTParam 0) encBits) encBits := by
+  by_cases h : j = j₀
+  · subst h
+    exact (ComputableInPolyTime.const (encIn := encProd (encPPTParam 0) encBits)
+      (encOut := encBits) []).of_enc_eq fun _ => by simp [exceptEntryCodec]
+  · exact (hnorm ⟨j, h⟩).of_enc_eq fun _ => by simp [exceptEntryCodec, dite_eq_right h]
 
-private theorem updateExceptWord_eq {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
+private theorem computable_exceptNormalize {m : ℕ} {j₀ : Fin m}
+    {S : {j : Fin m // j ≠ j₀} → ℕ → Type}
+    (codecs : (i : {j : Fin m // j ≠ j₀}) → (κ : ℕ) → Finset (Fin 0) → WordCodec (S i κ))
+    (hnorm : ∀ i, ComputableInPolyTime
+      (fun x : PPTParam 0 × List Bool =>
+        (codecs i x.1.secParam x.1.corrupted).enc
+          ((codecs i x.1.secParam x.1.corrupted).decode x.2))
+      (encProd (encPPTParam 0) encBits) encBits) :
+    ComputableInPolyTime
+      (fun x : PPTParam 0 × List Bool =>
+        (exceptStateCodec fun i => codecs i x.1.secParam x.1.corrupted).enc
+          ((exceptStateCodec fun i => codecs i x.1.secParam x.1.corrupted).decode x.2))
+      (encProd (encPPTParam 0) encBits) encBits :=
+  computable_finPiCodec_normalize
+    (fun j (p : PPTParam 0) => exceptEntryCodec (fun i => codecs i p.secParam p.corrupted) j)
+    (computable_exceptEntryNormalize codecs hnorm)
+
+private theorem finPiUpdateWord_except_eq {m : ℕ} {j₀ : Fin m} {S : {j : Fin m // j ≠ j₀} → Type}
     (codecs : (i : {j : Fin m // j ≠ j₀}) → WordCodec (S i))
-    {j : Fin m} (hj : j ≠ j₀) (p : PPTParam 0) (w : List Bool) (s' : S ⟨j, hj⟩) :
-    updateExceptWord (fun i _ u => (codecs i).enc ((codecs i).decode u)) j p w
-        ((codecs ⟨j, hj⟩).enc s') =
+    {j : Fin m} (hj : j ≠ j₀) (w : List Bool) (s' : S ⟨j, hj⟩) :
+    finPiUpdateWord (exceptEntryCodec codecs) j w ((codecs ⟨j, hj⟩).enc s') =
       (exceptStateCodec codecs).enc
         (Function.update ((exceptStateCodec codecs).decode w) j fun _ => s') := by
-  dsimp only [updateExceptWord, exceptStateCodec, exceptStateWords, Function.Embedding.coeFn_mk]
-  refine congrArg (encFinFn m encBits) (funext fun j' => ?_)
-  by_cases hj' : j' = j
-  · subst hj'
-    simp only [exceptStateWords, ite_true, dite_eq_right hj, Function.update_self]
-  · by_cases h0 : j' = j₀
-    · simp only [exceptStateWords, ite_eq_right hj', dite_eq_left h0]
-    · simp only [exceptStateWords, ite_eq_right hj', dite_eq_right h0, Function.update_of_ne hj']
-
-private theorem length_exceptStateCodec_update_le {m : ℕ} {j₀ : Fin m}
-    {S : {j : Fin m // j ≠ j₀} → Type}
-    (codecs : (i : {j : Fin m // j ≠ j₀}) → WordCodec (S i))
-    (r : (j : Fin m) → (h : j ≠ j₀) → S ⟨j, h⟩) {j : Fin m} (hj : j ≠ j₀)
-    (s' : S ⟨j, hj⟩) {g : ℕ}
-    (hg : ((codecs ⟨j, hj⟩).enc s').length ≤ ((codecs ⟨j, hj⟩).enc (r j hj)).length + g) :
-    ((exceptStateCodec codecs).enc (Function.update r j fun _ => s')).length ≤
-      ((exceptStateCodec codecs).enc r).length + 2 * g := by
-  change (encFinFn m encBits _).length ≤ (encFinFn m encBits _).length + 2 * g
-  rw [length_encFinFn, length_encFinFn]
-  calc
-    _ ≤ ∑ j' : Fin m, ((2 * (exceptStateWords codecs r j').length + 1) +
-        if j' = j then 2 * g else 0) := by
-      refine Finset.sum_le_sum fun j' _ => ?_
-      by_cases hj' : j' = j
-      · subst hj'
-        simp only [exceptStateWords, dite_eq_right hj, Function.update_self, encBits_apply,
-          ite_true]
-        omega
-      · simp only [exceptStateWords, Function.update_of_ne hj', encBits_apply, ite_eq_right hj',
-          Nat.add_zero]
-        exact le_rfl
-    _ = _ := by simp [Finset.sum_add_distrib]
+  simpa only [exceptEntryCodec, Function.Embedding.coeFn_mk, dite_eq_right hj] using
+    finPiUpdateWord_eq (exceptEntryCodec codecs) j w (fun _ => s')
 
 private theorem isPPTOn_exceptInit {m : ℕ} {j₀ : Fin m}
     {S : {j : Fin m // j ≠ j₀} → ℕ → Type}
@@ -355,32 +424,22 @@ private theorem isPPTOn_exceptInit {m : ℕ} {j₀ : Fin m}
       (exceptStateCodec fun i => codecs i p.secParam p.corrupted).enc <$>
         OracleComp.pi fun j : Fin m =>
           if h : j = j₀ then pure fun h' => absurd h h'
-          else (fun s (_ : j ≠ j₀) => s) <$> initF ⟨j, h⟩ p.secParam := by
-  let wordInit (j : Fin m) (p : PPTParam 0) : ProbComp (List Bool) :=
-    if h : j = j₀ then pure []
-    else (codecs ⟨j, h⟩ p.secParam p.corrupted).enc <$> initF ⟨j, h⟩ p.secParam
-  have hpi : IsPPTOn (encPPTParam 0) (encFinFn m encBits)
-      (fun p => OracleComp.pi fun j => wordInit j p) :=
-    IsPPTOn.pi fun j => by
+          else (fun s (_ : j ≠ j₀) => s) <$> initF ⟨j, h⟩ p.secParam :=
+  isPPTOn_finPiCodec_init (P := PPTParam 0)
+    (S := fun j p => (h : j ≠ j₀) → S ⟨j, h⟩ p.secParam)
+    (fun j (p : PPTParam 0) =>
+      if h : j = j₀ then pure fun h' => absurd h h'
+      else (fun s (_ : j ≠ j₀) => s) <$> initF ⟨j, h⟩ p.secParam)
+    (fun j (p : PPTParam 0) => exceptEntryCodec (fun i => codecs i p.secParam p.corrupted) j)
+    fun j => by
       by_cases h : j = j₀
-      · simp only [wordInit, dite_eq_left h]
-        exact (ComputableInPolyTime.const (encIn := encPPTParam 0) (encOut := encBits) []).isPPTOn
-      · simp only [wordInit, dite_eq_right h]
-        exact hinit ⟨j, h⟩
-  refine (isPPTOn_iff_encoded.mp hpi).congr fun p => ?_
-  rw [ProbComp.eval_map, ProbComp.eval_map]
-  change PMF.map (encFinFn m encBits) _ =
-    PMF.map (encFinFn m encBits ∘ exceptStateWords fun i => codecs i p.secParam p.corrupted) _
-  rw [← PMF.map_comp]
-  refine congrArg (PMF.map (encFinFn m encBits)) ?_
-  unfold exceptStateWords
-  rw [← ProbComp.eval_pi_map (β := fun _ => List Bool) _
-    (fun (j : Fin m) (v : (h : j ≠ j₀) → S ⟨j, h⟩ p.secParam) =>
-      if h : j = j₀ then [] else (codecs ⟨j, h⟩ p.secParam p.corrupted).enc (v h))]
-  refine ProbComp.eval_pi_congr fun j => ?_
-  by_cases h : j = j₀ <;>
-    simp only [wordInit, dite_eq_left, dite_eq_right, h, not_false_eq_true, ProbComp.eval_map,
-      ProbComp.eval_pure, PMF.pure_map, PMF.map_comp, Function.comp_def]
+      · refine (ComputableInPolyTime.const (encIn := encPPTParam 0) (encOut := encBits)
+            []).isPPTOn.congr fun p => ?_
+        simp only [dite_eq_left h, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+          exceptEntryCodec, Function.Embedding.coeFn_mk]
+      · refine (hinit ⟨j, h⟩).congr fun p => ?_
+        simp only [dite_eq_right h, Functor.map_map, ProbComp.eval_map, exceptEntryCodec,
+          Function.Embedding.coeFn_mk]
 
 private def sumExceptGrowth {m : ℕ} {j₀ : Fin m}
     (g : {j : Fin m // j ≠ j₀} → PPTParam 0 → List Bool → ℕ)
@@ -482,13 +541,13 @@ private theorem isPPT_forward_branch {ιI ιE : Type} {I : ιI → Type} {E : ι
     (by unfold encHandlerCall; realize_ppt)
 
 private theorem computable_exceptCallPrep {ChOut ChIn : Type} [Finite ChOut] [Finite ChIn]
-    (cIn : ChIn) (idx : ℕ) :
+    {m : ℕ} (cIn : ChIn) (j : Fin m) :
     ComputableInPolyTime
       (fun x : PPTParam 0 × (ChOut × List Bool) × List Bool =>
-        (x.1, (cIn, x.2.1.2), ((Decoder.list Decoder.bits).decode x.2.2).getD idx []))
+        (x.1, (cIn, x.2.1.2), (Decoder.finFn m Decoder.bits).decode x.2.2 j))
       (encHandlerCall (encPPTParam 0) (encFinite ChOut) encBits)
       (encHandlerCall (encPPTParam 0) (encFinite ChIn) encBits) := by
-  have _ := (Decoder.list Decoder.bits).computableInPolyTime
+  have _ := (Decoder.finFn m Decoder.bits).computableInPolyTime
   unfold encHandlerCall
   realize_ppt
 
@@ -519,15 +578,21 @@ private theorem preserve_except_step {m : ℕ} {j₀ : Fin m}
     exact ⟨x, hx, rfl⟩
   have hstep := (certs ⟨j, hj⟩).preserve p (cE, req) (r j hj) _ hmem
   dsimp only at hstep
-  exact (length_exceptStateCodec_update_le
-    (fun i => (certs i).codec p.secParam p.corrupted) r hj x.2 hstep).trans
+  exact (length_finPiCodec_update_le
+    (exceptEntryCodec fun i => (certs i).codec p.secParam p.corrupted) r j (fun _ => x.2)
+    (by simpa only [exceptEntryCodec, Function.Embedding.coeFn_mk, dite_eq_right hj] using
+      hstep)).trans
     (Nat.add_le_add_left (Nat.mul_le_mul_left 2
       (single_le_exceptSum (fun i => (certs i).growth p req) ⟨j, hj⟩)) _)
 
 private theorem isPPT_except_update_step {m : ℕ} {j₀ : Fin m} {ChOut Op : Type}
     [Finite ChOut] [DecidableEq Op]
-    {norm : (i : {j : Fin m // j ≠ j₀}) → PPTParam 0 → List Bool → List Bool}
-    (hnorm : ∀ i, ComputableInPolyTime (fun x : PPTParam 0 × List Bool => norm i x.1 x.2)
+    {S : {j : Fin m // j ≠ j₀} → ℕ → Type}
+    (codecs : (i : {j : Fin m // j ≠ j₀}) → (κ : ℕ) → Finset (Fin 0) → WordCodec (S i κ))
+    (hnorm : ∀ i, ComputableInPolyTime
+      (fun x : PPTParam 0 × List Bool =>
+        (codecs i x.1.secParam x.1.corrupted).enc
+          ((codecs i x.1.secParam x.1.corrupted).decode x.2))
       (encProd (encPPTParam 0) encBits) encBits)
     (j : Fin m)
     {step : PPTParam 0 × (ChOut × List Bool) × List Bool →
@@ -536,9 +601,15 @@ private theorem isPPT_except_update_step {m : ℕ} {j₀ : Fin m} {ChOut Op : Ty
       (encHandlerCall (encPPTParam 0) (encFinite ChOut) encBits) (encProd encBits encBits) step) :
     IsOraclePPTOn (Operation := Op)
       (encHandlerCall (encPPTParam 0) (encFinite ChOut) encBits) (encProd encBits encBits)
-      (fun x => (fun res => (res.1, updateExceptWord norm j x.1 x.2.2 res.2)) <$> step x) :=
-  hstep.map_with (f := fun x res => (res.1, updateExceptWord norm j x.1 x.2.2 res.2)) (by
-    have _ := computable_updateExceptWord norm hnorm j
+      (fun x => (fun res => (res.1,
+        finPiUpdateWord (exceptEntryCodec fun i => codecs i x.1.secParam x.1.corrupted)
+          j x.2.2 res.2)) <$> step x) :=
+  hstep.map_with (f := fun x res => (res.1,
+      finPiUpdateWord (exceptEntryCodec fun i => codecs i x.1.secParam x.1.corrupted)
+        j x.2.2 res.2)) (by
+    have _ := computable_finPiUpdateWord
+      (fun k (p : PPTParam 0) => exceptEntryCodec (fun i => codecs i p.secParam p.corrupted) k)
+      (computable_exceptEntryNormalize codecs hnorm) j
     unfold encHandlerCall
     realize_ppt)
 
@@ -588,7 +659,7 @@ private theorem mkExceptPPTFamily {m : ℕ} {j₀ : Fin m}
     codec := fun κ C => exceptStateCodec fun i => (certs i).codec κ C
     init := isPPTOn_exceptInit (fun i κ => (F i κ).init) (fun i => (certs i).codec)
       fun i => (certs i).init
-    normalize := computable_exceptNorm (codecNorm fun i => (certs i).codec)
+    normalize := computable_exceptNormalize (fun i => (certs i).codec)
       fun i => (certs i).normalize
     growth := sumExceptGrowth fun i => (certs i).growth
     growth_poly := (PolyBounded.const 2).mul (PolyBounded.sum Finset.univ fun i _ =>
@@ -630,24 +701,23 @@ private theorem handle_hybridReductionDep_branch {m : ℕ}
       (fun x => wordHandle (fun κ _ => hybridReductionDep j₀ fun i => F i κ)
         (iE j₀) (depSessionInterface iE) codec x.1 (ch, x.2.1.2) x.2.2) := by
   intro codec
-  have hnorm : ∀ i, ComputableInPolyTime
-      (fun x : PPTParam 0 × List Bool => codecNorm (fun k => (certs k).codec) i x.1 x.2)
-      (encProd (encPPTParam 0) encBits) encBits := fun i => (certs i).normalize
+  have hnorm := computable_exceptNormalize (fun i => (certs i).codec) fun i => (certs i).normalize
   rcases ch with ⟨j, cE⟩
   by_cases hj : j = j₀
   · subst hj
     refine (isPPT_forward_branch (iE := depSessionInterface iE) cE
-      (exceptNorm (codecNorm fun k => (certs k).codec)) (computable_exceptNorm _ hnorm)).congr
-      fun x _ _ _ => ?_
-    simp only [wordHandle, depSessionInterface, hybridReductionDep, codec, exceptNorm, codecNorm,
-      StateT.run, ProbOracleComp.lowerWith, Functor.map_map]
+      (fun p w => (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode w))
+      hnorm).congr fun x _ _ _ => ?_
+    simp only [wordHandle, depSessionInterface, hybridReductionDep, codec, StateT.run,
+      ProbOracleComp.lowerWith, Functor.map_map]
     rfl
   · let i : {j : Fin m // j ≠ j₀} := ⟨j, hj⟩
     have hstep := ((certs i).handle.isPPTOn_runEmptyOracle.preprocess
       (computable_exceptCallPrep (ChOut := (depSessionInterface iE).Channel)
-        cE j.val)).isOraclePPTOn (Operation := (iE j₀).Channel)
+        cE j)).isOraclePPTOn (Operation := (iE j₀).Channel)
     refine (isPPT_except_update_step (ChOut := (depSessionInterface iE).Channel)
-      hnorm j hstep).congr fun x _ _ _ => ?_
+      (fun k => (certs k).codec) (fun k => (certs k).normalize) j hstep).congr
+      fun x _ _ _ => ?_
     refine congrArg (fun prog => ProbOracleComp.runWith _ prog _) ?_
     dsimp only [wordHandle]
     rw [ProbOracleComp.run_map, run_lowerWith_empty_eq_closeProgram, ProbOracleComp.sample_map,
@@ -657,7 +727,7 @@ private theorem handle_hybridReductionDep_branch {m : ℕ}
       rw [dite_eq_right hj, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
         ProbOracleComp.simulate_sample, Functor.map_map]
     exact congrArg (· <$> ProbOracleComp.sample _) (funext fun res => Prod.ext rfl
-      (updateExceptWord_eq (fun k => (certs k).codec x.1.secParam x.1.corrupted) hj x.1 x.2.2
+      (finPiUpdateWord_except_eq (fun k => (certs k).codec x.1.secParam x.1.corrupted) hj x.2.2
         res.2))
 
 /-- Library infrastructure (no cited result): `hybridReductionDep` is strict PPT whenever every
@@ -883,15 +953,16 @@ private theorem handle_globalReduction_branch {m : ℕ} {ιI ιE : Type}
       (fun x => wordHandle (fun κ _ => globalReduction j₀ fun i => F i κ)
         (iE.sum iI) ((sessionInterface m iE).sum iI) codec x.1 (ch, x.2.1.2) x.2.2) := by
   intro codec
-  have hnorm := computable_exceptNorm (codecNorm fun k => (certs k).codec)
-    fun i => (certs i).normalize
+  have hnorm := computable_exceptNormalize (fun i => (certs i).codec) fun i => (certs i).normalize
   rcases ch with ⟨j, cE⟩ | cI
   · by_cases hj : j = j₀
     · subst hj
       refine (isPPT_forward_branch (iI := iE.sum iI) (iE := (sessionInterface m iE).sum iI)
-        (.inl cE) _ hnorm).congr fun x _ _ _ => ?_
+        (.inl cE)
+        (fun p w => (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode w))
+        hnorm).congr fun x _ _ _ => ?_
       simp only [wordHandle, WordInterface.sum, sessionInterface, globalReduction, codec,
-        exceptNorm, codecNorm, StateT.run, ProbOracleComp.lowerWith]
+        StateT.run, ProbOracleComp.lowerWith]
       rfl
     · let i : {j : Fin m // j ≠ j₀} := ⟨j, hj⟩
       have hadapt := WordInterface.isOraclePPTOn_lowerWith_adapt
@@ -902,18 +973,18 @@ private theorem handle_globalReduction_branch {m : ℕ} {ιI ιE : Type}
           let cd := (certs i).codec x.1.secParam x.1.corrupted
           (fun res => (iE.reply q res.1, cd.enc res.2)) <$>
             (((F i x.1.secParam).handle q).run
-              (cd.decode (((Decoder.list Decoder.bits).decode x.2.2).getD j.val []))))
+              (cd.decode ((Decoder.finFn m Decoder.bits).decode x.2.2 j))))
         (((certs i).handle.preprocess
           (computable_exceptCallPrep (ChOut := ((sessionInterface m iE).sum iI).Channel)
-            cE j.val)).congr fun x _ _ _ => by
+            cE j)).congr fun x _ _ _ => by
           simp only [wordHandle, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map])
         (by
           unfold encHandlerCall
           realize_ppt)
         (fun x _ w => List.length_take_le x.1.replyBound w)
       refine (isPPT_except_update_step (ChOut := ((sessionInterface m iE).sum iI).Channel)
-        (norm := codecNorm fun k => (certs k).codec)
-        (fun k => (certs k).normalize) j hadapt).congr fun x _ _ _ => ?_
+        (fun k => (certs k).codec) (fun k => (certs k).normalize) j hadapt).congr
+        fun x _ _ _ => ?_
       refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
       dsimp only [wordHandle, globalReduction, StateT.run]
       rw [show ((sessionInterface m iE).sum iI).decodeQuery (.inl (j, cE)) x.2.1.2 =
@@ -923,12 +994,14 @@ private theorem handle_globalReduction_branch {m : ℕ} {ιI ιE : Type}
       simp only [WordInterface.PortMap.adapt, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
         Functor.map_map]
       exact congrArg (· <$> ProbOracleComp.simulate _ _) (funext fun res => Prod.ext rfl
-        (updateExceptWord_eq (fun k => (certs k).codec x.1.secParam x.1.corrupted) hj x.1 x.2.2
+        (finPiUpdateWord_except_eq (fun k => (certs k).codec x.1.secParam x.1.corrupted) hj x.2.2
           res.2))
   · refine (isPPT_forward_branch (iI := iE.sum iI) (iE := (sessionInterface m iE).sum iI)
-      (.inr cI) _ hnorm).congr fun x _ _ _ => ?_
+      (.inr cI)
+      (fun p w => (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode w))
+      hnorm).congr fun x _ _ _ => ?_
     simp only [wordHandle, WordInterface.sum, sessionInterface, globalReduction, codec,
-      exceptNorm, codecNorm, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map]
+      StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map]
     rfl
 
 /-- Library infrastructure (no cited result): `globalReduction` is strict PPT whenever every

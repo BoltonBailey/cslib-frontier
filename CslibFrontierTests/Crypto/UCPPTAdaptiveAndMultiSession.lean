@@ -7,9 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSession
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -1137,5 +1140,128 @@ theorem witness_dynamicMultiSession_isPPT :
             exact Game.advantage_self _
         rw [h0]
         exact negligible_zero)⟩
+
+/-! ### 5. Shared `encFinFn`, `WordCodec.Call`, `UC/PPT` multi-session, and kernel witnesses -/
+
+private theorem witness_finFn_helpers :
+    (Decoder.finFn 2 Decoder.bool).decode (encFinFn 2 encBool ![true, false]) =
+      ![true, false] ∧
+    (encFinFn 2 encBool (Function.update ![true, false] 1 true)).length ≤
+      (encFinFn 2 encBool ![true, false]).length + 2 * 0 :=
+  ⟨(Decoder.finFn 2 Decoder.bool).decode_enc _,
+    length_encFinFn_update_le encBool ![true, false] 1 true (by simp)⟩
+
+private theorem witness_polyTime_finFn_and_call :
+    ComputableInPolyTime
+      (fun x : (Fin 2 → Bool) × (Fin 2 × Bool) => Function.update x.1 x.2.1 x.2.2)
+      (encProd (encFinFn 2 encBool) (encProd (encFinEnum (Fin 2)) encBool))
+      (encFinFn 2 encBool) ∧
+    ComputableInPolyTime (fun i : Fin 3 => i.val) (encFinEnum (Fin 3)) encNat ∧
+    ComputableInPolyTime
+      (fun c : WordCodec.Call 2 Unit =>
+        (c.param, (c.request.channel, c.request.payload), c.stateWord))
+      (WordCodec.callEnc (ch := Unit) 2)
+      (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) ∧
+    ComputableInPolyTime (WordCodec.Call.param (n := 2) (ch := Unit))
+      (WordCodec.callEnc (ch := Unit) 2) (encPPTParam 2) ∧
+    ComputableInPolyTime (fun c : WordCodec.Call 2 Unit => c.request.channel)
+      (WordCodec.callEnc (ch := Unit) 2) (encFinite Unit) ∧
+    ComputableInPolyTime (fun c : WordCodec.Call 2 Unit => c.request.payload)
+      (WordCodec.callEnc (ch := Unit) 2) encBits ∧
+    ComputableInPolyTime (WordCodec.Call.stateWord (n := 2) (ch := Unit))
+      (WordCodec.callEnc (ch := Unit) 2) encBits :=
+  ⟨ComputableInPolyTime.finFn_update (.fst _ _)
+      ((ComputableInPolyTime.fst _ _).comp (.snd _ _))
+      ((ComputableInPolyTime.snd _ _).comp (.snd _ _)),
+    ComputableInPolyTime.finVal_bin .id',
+    WordCodec.call_to_handler, WordCodec.call_param_pt, WordCodec.call_ch_pt,
+    WordCodec.call_pay_pt, WordCodec.call_sw_pt⟩
+
+private noncomputable def homOuterNetPort2 : WordPort (MultiNetQ 2 Unit Bool) (Unit ⊕ Bool) :=
+  let qEquiv : MultiNetQ 2 Unit Bool ≃ Unit ⊕ (Fin 2 × Bool) :=
+    { toFun := fun | .outer q => .inl q | .sub j q => .inr (j, q)
+      invFun := fun | .inl q => .outer q | .inr (j, q) => .sub j q
+      left_inv := fun | .outer _ => rfl | .sub _ _ => rfl
+      right_inv := fun | .inl _ => rfl | .inr (_, _) => rfl }
+  WordPort.ofEquiv qEquiv ((Decoder.finite Unit).sum ((WordPort.finDecoder 2).pair Decoder.bool))
+    (Equiv.refl _) ((Decoder.finite Unit).sum Decoder.bool)
+
+private theorem witness_multiSession_wrappers (p : PPTParam 1) (w : List Bool) :
+    let certHet := Classical.choice queryHetHybrid_isPPT
+    let wrapHet := certHet.hetMultiHybridWrap hetSubNet
+    let homParty := partyPort 1 Bool Bool Decoder.bool Decoder.bool
+    let homSub := partyPort 1 Bool Bool Decoder.bool Decoder.bool
+    let homHybrid : MultiHybridProtocol 2 1 Bool Bool Unit Unit Bool Bool :=
+      fun _ _ =>
+        { State := Unit
+          init := pure ()
+          handle
+            | .inl (i, b) => fun _ =>
+                (fun r => (r, ())) <$>
+                  ProbOracleComp.query (spec := multiPartySpec 2 1 Bool Bool) ⟨0, i, b⟩
+            | .inr () => fun _ => pure ((), ()) }
+    ∀ (certHom : PPTCertificate homHybrid (hetMultiPartyInterface fun _ : Fin 2 => homSub)
+        (WordInterface.protocol homParty unitPort)),
+      wrapHet.growth p w = certHet.growth p w + certHet.growth p w.tail + certHet.growth p [] ∧
+      (multiHybridWrapCert boolPort homOuterNetPort2 certHom (fun _ => rfl) (fun _ => rfl)
+        (fun u => by
+          dsimp only [homOuterNetPort2, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv,
+            Decoder.map, Equiv.coe_fn_symm_mk, Decoder.sum, Decoder.pair, unitPort, boolPort]
+          cases u.headD false <;> rfl)).growth p w =
+          certHom.growth p w + certHom.growth p w.tail := by
+  intro certHet wrapHet homParty homSub homHybrid certHom
+  exact ⟨PPTCertificate.hetMultiHybridWrap_growth certHet hetSubNet p w,
+    multiHybridWrapCert_growth boolPort homOuterNetPort2 certHom
+      (fun _ => rfl) (fun _ => rfl) _ p w⟩
+
+private theorem witness_lift_and_parFin2 :
+    (OracleComp.IsCostBounded
+      (SSP.depSessionInterface fun j =>
+        WordInterface.exec (hetSubParty j) (hetSubNet j)).requestCost
+      (liftHetMultiParty (SubIn := hetSubTy) (SubOut := hetSubTy)
+        (NQ := hetNetTy) (NR := hetNetTy) (pure true)) 0) ∧
+    (OracleComp.IsCostBounded
+      (SSP.depSessionInterface fun _ : Fin 2 => WordInterface.exec
+        (partyPort 1 Bool Bool Decoder.bool Decoder.bool) boolPort).requestCost
+      (liftMultiParty (m := 2) (n := 1) (SubIn := Bool) (SubOut := Bool)
+        (NQ := Bool) (NR := Bool) (pure true)) 0) ∧
+    (let M := fun (j : Fin 2) κ C => corruptRouter C (hetProto j κ C)
+      let iE := fun j : Fin 2 =>
+        WordInterface.exec (hetSubParty j) (WordPort.sum (hetSubParty j) (hetSubNet j))
+      let d0 : PPTCertificate (M 0) WordInterface.empty (iE 0) :=
+        (Classical.choice (idleProto_isPPT (n := 1) Bool Bool Unit Unit ()
+          (hetSubParty 0) (hetSubNet 0))).routeCorrupt
+          (computable_partyPort_fst 1 Bool Bool Decoder.bool Decoder.bool)
+      let d1 : PPTCertificate (M 1) WordInterface.empty (iE 1) :=
+        (Classical.choice (idleProto_isPPT (n := 1) Unit Unit Bool Bool false
+          (hetSubParty 1) (hetSubNet 1))).routeCorrupt
+          (computable_partyPort_fst 1 Unit Unit (Decoder.finite Unit) (Decoder.finite Unit))
+      let d := parFin2Cert (M := M) (iE := iE) d0 d1
+      d.codec 0 ∅ = fin2PiCodec (S := fun j => (M j 0 ∅).State) (d0.codec 0 ∅) (d1.codec 0 ∅) ∧
+      d.growth ⟨0, 0, ∅⟩ [] = 2 * (d0.growth ⟨0, 0, ∅⟩ [] + d1.growth ⟨0, 0, ∅⟩ []) ∧
+      (∀ (c : (j : Fin 2) → WordCodec PUnit) (s : (j : Fin 2) → PUnit),
+        ((finPiCodec c).enc (Function.update s 0 PUnit.unit)).length ≤
+          ((finPiCodec c).enc s).length + 2 * 0)) := by
+  refine ⟨isCostBounded_liftHetMultiParty hetSubParty hetSubNet (.pure true 0),
+    isCostBounded_liftMultiParty _ _ (.pure true 0), ?_⟩
+  intro M iE d0 d1 d
+  exact ⟨parFin2Cert_codec d0 d1 0 ∅, parFin2Cert_growth d0 d1 ⟨0, 0, ∅⟩ [], fun c s =>
+    length_finPiCodec_update_le c s 0 PUnit.unit (by simp)⟩
+
+private theorem witness_kernel_step_maps :
+    let M : Machine OracleSpec.empty (fun _ : Unit => Bool) :=
+      { State := Unit, init := pure (), handle := fun _ _ => pure (true, ()) }
+    (∀ (r : Bool), ((r, ()), ()) ∈
+        (Machine.closeEval (M.runFrom ((fun a : Bool × Unit => (id a.1, a.2)) <$>
+          pure (true, ())) ())).support →
+      ∃ r1 : Bool, ((r1, ()), ()) ∈ (Machine.closeEval (M.runFrom (pure (true, ())) ())).support) ∧
+    ((Machine.closeEval (Equiv.prodAssoc Bool Unit M.State <$>
+          M.runFrom (pure (true, ())) ())).bind
+        (fun (r, s₁, sub') => (PMF.pure (id s₁, sub')).map (r, ·)) =
+      Machine.closeEval (Equiv.prodAssoc Bool Unit M.State <$>
+        M.runFrom (Prod.map id id <$> pure (true, ())) ())) := by
+  intro M
+  exact ⟨fun _ h => Machine.mem_runFrom_map_fst M id (pure (true, ())) () h,
+    Machine.comp_step_map M id rfl ()⟩
 
 end CslibFrontierTests.Crypto.UCPPTAdaptiveAndMultiSession

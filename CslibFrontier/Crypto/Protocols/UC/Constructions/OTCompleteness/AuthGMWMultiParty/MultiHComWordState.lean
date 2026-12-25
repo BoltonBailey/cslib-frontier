@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
@@ -345,10 +346,6 @@ private theorem computable_multiHComWord_allCommitted :
       (fun p : (MultiHComWordState × ℕ) × List ℕ => p.1.1.allCommitted p.1.2 p.2)
       (encProd (encProd encMultiHComWordState encNat) (encList encNat)) encBool := by
   realize_ppt [MultiHComWordState.allCommitted]
-
-@[local fun_prop]
-private theorem computable_finVal {n : ℕ} :
-    ComputableInPolyTime (fun i : Fin n => i.val) (encFinEnum (Fin n)) encNat := .of_finite _
 
 private theorem computable_multiHComWord_stepInput (n : ℕ) [NeZero n] :
     ComputableInPolyTime
