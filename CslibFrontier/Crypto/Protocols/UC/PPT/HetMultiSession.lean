@@ -53,8 +53,9 @@ strict-PPT word-model predicates and the call-budget predicates (`PolyBounded`) 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.isCostBounded_liftHetMultiParty`,
-  `Cslib.Crypto.Protocols.UC.isCostBounded_liftMultiParty`: transport `requestCost` bounds through
-  `liftHetMultiParty` and `liftMultiParty`.
+  `Cslib.Crypto.Protocols.UC.isCostBounded_liftMultiParty`,
+  `Cslib.Crypto.Protocols.UC.isCostBounded_multiHybridWrap_handle`: transport `requestCost`
+  bounds through `liftHetMultiParty`, `liftMultiParty`, and `multiHybridWrap`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.hetSessionHopEnv`: direct strict-PPT witness for
   `hetSessionHopEnv` (requiring strict-PPT and reply-bound certificates only for simulated sessions
   `j ≠ j₀`).
@@ -795,6 +796,53 @@ theorem isCostBounded_liftMultiParty {m n : ℕ} {SubIn SubOut NQ NR : Type} {α
       (liftMultiParty (NQ := NQ) (NR := NR) prog) B :=
   isCostBounded_liftHetMultiParty (fun _ => subParty) (fun _ => subNet) hp
 
+/-- Transport interface-`requestCost` bounds on a homogeneous multi-session hybrid machine `M`
+through `multiHybridWrap` onto `SSP.depSessionInterface fun _ => WordInterface.exec subParty
+subNet` and `WordInterface.protocol party outerNet`. -/
+theorem isCostBounded_multiHybridWrap_handle
+    {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+    (party : WordPort (Fin n × In) (Option Out))
+    (subParty : WordPort (Fin n × SubIn) (Option SubOut))
+    (subNet : WordPort NQ NR)
+    (outerNet : WordPort (MultiNetQ m NetQ NQ) (NetR ⊕ NR))
+    (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
+    (budget : ℕ)
+    (req : (WordInterface.protocol party outerNet).Channel × List Bool)
+    (s : M.State)
+    (hinl : req.1 = .inl () → OracleComp.IsCostBounded
+      (hetMultiPartyInterface fun _ : Fin m => subParty).requestCost
+      ((M.handle (.inl (party.queryDecoder.decode req.2))).run s) budget)
+    (houter : ∀ nq, req.1 = .inr () → outerNet.queryDecoder.decode req.2 = .outer nq →
+      OracleComp.IsCostBounded
+        (hetMultiPartyInterface fun _ : Fin m => subParty).requestCost
+        ((M.handle (.inr nq)).run s) budget)
+    (hsub : ∀ e sq, req.1 = .inr () → outerNet.queryDecoder.decode req.2 = .sub e sq →
+      (subNet.query sq).length + 1 ≤ budget) :
+    OracleComp.IsCostBounded
+      (SSP.depSessionInterface fun _ : Fin m => WordInterface.exec subParty subNet).requestCost
+      (((multiHybridWrap (NR := NR) M).handle
+        ((WordInterface.protocol party outerNet).decodeQuery req.1 req.2)).run s)
+      budget := by
+  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
+  · exact (multiHybridWrap_handle_inl (NQ := NQ) (NR := NR) M
+      (party.queryDecoder.decode w) s).symm ▸
+      isCostBounded_liftMultiParty subParty subNet (hinl rfl)
+  · change OracleComp.IsCostBounded _
+      (((multiHybridWrap M).handle (.inr (outerNet.queryDecoder.decode w))).run s) budget
+    cases hq : outerNet.queryDecoder.decode w with
+    | outer nq =>
+      exact (multiHybridWrap_handle_inr_outer (NQ := NQ) (NR := NR) M nq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (isCostBounded_liftMultiParty subParty subNet (houter nq rfl hq))
+    | sub e sq =>
+      refine (multiHybridWrap_handle_inr_sub (NR := NR) M e sq s).symm ▸
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((OracleComp.IsCostBounded.query
+            (cost := (SSP.depSessionInterface fun _ : Fin m =>
+              WordInterface.exec subParty subNet).requestCost)
+            (Sum.inr ⟨e, .inr sq⟩)).mono ?_)
+      exact hsub e sq rfl hq
+
 section FinPiCert
 
 /-- Two-session specialization of `finPiCodec`. -/
@@ -928,6 +976,16 @@ noncomputable def parFinDepCert {m n : ℕ} {ι : Fin m → Type} {E : (j : Fin 
   growth_poly := (PolyBounded.const 2).mul
     (PolyBounded.sum Finset.univ fun j _ => (d j).growth_poly)
   preserve := parFinDepCert_preserve d
+
+/-- Codec equation for `parFinDepCert`. -/
+@[simp]
+theorem parFinDepCert_codec {m n : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+    {M : (j : Fin m) → ℕ → Finset (Fin n) → Machine OracleSpec.empty (E j)}
+    {iE : (j : Fin m) → WordInterface (E j)}
+    (d : ∀ j : Fin m, PPTCertificate (M j) WordInterface.empty (iE j))
+    (κ : ℕ) (C : Finset (Fin n)) :
+    (parFinDepCert d).codec κ C = finPiCodec fun j => (d j).codec κ C := by
+  dsimp only [parFinDepCert]
 
 /-- Additive state-growth equation for `parFinDepCert`. -/
 @[simp]
