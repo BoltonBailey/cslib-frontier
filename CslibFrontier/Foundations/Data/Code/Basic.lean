@@ -103,6 +103,11 @@ theorem minDist_eq_top_iff : minDist C = ⊤ ↔ C.Subsingleton := by
   by_contra hxy
   exact ENat.natCast_ne_top _ (top_le_iff.1 (h x hx y hy hxy))
 
+/-- The minimum distance is never `0`: distinct codewords differ somewhere. -/
+theorem minDist_ne_zero (C : Set (∀ i, β i)) : minDist C ≠ 0 := by
+  refine (zero_lt_one.trans_le (le_minDist_iff.2 fun x _ y _ hxy => ?_)).ne'
+  exact_mod_cast hammingDist_pos.2 hxy
+
 /-- The empty code has minimum distance `⊤`. -/
 @[simp]
 theorem minDist_empty : minDist (∅ : Set (∀ i, β i)) = ⊤ :=
