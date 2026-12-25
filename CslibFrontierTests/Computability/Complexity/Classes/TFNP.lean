@@ -76,6 +76,28 @@ example :
       (by decide) (by decide) (by decide) (by decide) hJ hw
     exact ⟨w, d, hw, hd⟩
 
+/-- Boundary witnesses for `OrderMultipleOrFactor` and `FactorOrOrderWitness`:
+* `OrderMultipleOrFactor ⟨7, 2⟩ (encNat 6)` accepts the non-minimal order multiple `6` (the exact
+  order of `2` modulo `7` is `3`);
+* `FactorOrOrderWitness ⟨21, 5⟩ (encFactorOrderWitness ⟨false, 3⟩)` admits a non-factor exponent
+  witness (`5 ^ 3 ≡ -1 [MOD 21]`) even though both `-1` and `5` are quadratic nonresidues modulo
+  `21`, because `jacobiSym 5 21 = 1 = jacobiSym (-1) 21` violates the Jacobi-inequality hypothesis
+  of `FactorOrOrderWitness_factor_of_not_isSquare_neg_one`. -/
+example :
+    OrderMultipleOrFactor ⟨7, 2⟩ (encNat 6) ∧
+      powMod 7 2 3 = 1 ∧
+      FactorOrOrderWitness ⟨21, 5⟩ (encFactorOrderWitness ⟨false, 3⟩) ∧
+      ¬ IsSquare (-1 : ZMod 21) ∧
+      ¬ IsSquare (5 : ZMod 21) ∧
+      jacobiSym ((5 : ℕ) : ℤ) 21 = jacobiSym (-1 : ℤ) 21 := by
+  refine ⟨?_, by decide, ?_, by decide, by decide, ?_⟩
+  · refine ⟨6, rfl, .inr ⟨by decide, by decide, by decide⟩⟩
+  · refine ⟨⟨false, 3⟩, rfl, by decide, by decide, .inr (by decide)⟩
+  · rw [jacobiSym.quadratic_reciprocity_one_mod_four (by decide) (by decide),
+      jacobiSym.mod_left, show ((21 : ℕ) : ℤ) % (5 : ℕ) = 1 by decide, jacobiSym.one_left,
+      jacobiSym.at_neg_one (by decide)]
+    rfl
+
 end CslibFrontierTests.Computability.Complexity.Classes.TFNP.FactoringPPP
 
 end CslibFrontierTests.FactoringPPP

@@ -21,18 +21,19 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Multiplicative Order Witnesses and Special-Form Integer Factoring in `PPP`
 
-This module places modular exponentiation order-finding (or factoring) and its dyadic order-halving
-refinement in Papadimitriou's pigeonhole search class `PPP` ([Papadimitriou1994PPAD]), and derives
-deterministic `PPP` factoring witnesses for odd integers `N` where `-1` is a quadratic nonresidue
-modulo `N` (including all Blum semiprimes) following Buresh-Oppenheim ([BureshOppenheim2006]) and
-Jeřábek ([Jerabek2016]):
+This module places modular exponentiation order-multiple finding (or factoring) and its dyadic
+order-halving refinement in Papadimitriou's pigeonhole search class `PPP`
+([Papadimitriou1994PPAD]), and derives deterministic `PPP` factoring witnesses for odd integers `N`
+where `-1` is a quadratic nonresidue modulo `N` (including all Blum semiprimes) following
+Buresh-Oppenheim ([BureshOppenheim2006]) and Jeřábek ([Jerabek2016]):
 
 * **Order multiples or factoring in `PPP`** (`OrderMultipleOrFactor`,
   `OrderMultipleOrFactor_mem_FNP`,
   `OrderMultipleOrFactor_mem_PPP`): on input `⟨N, g⟩ : FactoringInstance` with `1 < N` and
-  `0 < g < N`, mapping `e ∈ {0, 1}^{|N|}` to `g ^ e mod N` yields either `g ^ e ≡ 1 [MOD N]`
-  (`e > 0`, hitting the zero codeword `g ^ 0 = 1`) or a collision `g ^ u ≡ g ^ v [MOD N]`
-  (`0 ≤ u < v`), from which `gcd(g ^ u, N)` extracts a proper factor or `g ^ (v - u) ≡ 1 [MOD N]`.
+  `0 < g < N`, if `gcd(g, N) ≠ 1` then `gcd(g, N)` is a proper factor; otherwise `gcd(g, N) = 1`
+  rules out hitting `zeroVertex` (`0 mod N`), so mapping `e ∈ {0, 1}^{|N|}` to `g ^ e mod N` yields
+  a collision `g ^ u ≡ g ^ v [MOD N]` (`u ≠ v`), whence `g ^ |v - u| ≡ 1 [MOD N]` gives a positive
+  multiple of the multiplicative order (not necessarily the least order).
 * **Dyadic order halving in `PPP`** (`FactorOrOrderWitness`, `FactorOrOrderWitness_mem_FNP`,
   `FactorOrOrderWitness_searchReducible_OrderMultipleOrFactor`, `FactorOrOrderWitness_mem_PPP`):
   writing `e = 2 ^ s * t` with `t` odd and repeatedly squaring `g ^ t mod N` reduces
@@ -98,8 +99,8 @@ namespace Cslib.Complexity
 
 open Cslib.BitString Turing.MultiTapeTM ComputableInPolyTime
 
-/-- An instance `(modulus, base)` for modular order-finding and special-form factoring search
-problems (`OrderMultipleOrFactor`, `FactorOrOrderWitness`). -/
+/-- An instance `(modulus, base)` for modular order-multiple finding and special-form factoring
+search problems (`OrderMultipleOrFactor`, `FactorOrOrderWitness`). -/
 @[ext]
 structure FactoringInstance where
   /-- The target modulus `N`. -/
@@ -114,8 +115,8 @@ enc_structure encFactoringInstance : FactoringInstance where
   base : encNat
 
 /-- A tagged witness for `FactorOrOrderWitness`: when `isFactor = true`, `value` is a proper
-divisor of the modulus; when `isFactor = false`, `value` is a positive exponent witnessing an odd
-order multiple or a modular square root of `-1`. -/
+divisor of the modulus; when `isFactor = false`, `value` is a positive exponent `r` witnessing
+either an odd order multiple (`g ^ r ≡ 1 [MOD N]`) or `g ^ r ≡ -1 [MOD N]`. -/
 @[ext]
 structure FactorOrderWitness where
   /-- Whether `value` is a proper factor (`true`) or an exponent witness (`false`). -/

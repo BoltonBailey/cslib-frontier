@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Complexity.Classes.TFNP.FactoringPPP
 -/
 
 register_result "factoring-order-witness-in-ppp" where
-  title := "Modular order-finding and deterministic special-form integer factoring (given a \
-    nonresidue base) in PPP"
+  title := "Modular order-multiple (or factor) witnesses and deterministic special-form integer \
+    factoring (given a nonresidue base with jacobiSym g N ≠ jacobiSym (-1) N) in PPP"
   topic := "search problems"
   sources := [
     { paper := Jerabek2016,
@@ -45,7 +45,9 @@ register_result "factoring-order-witness-in-ppp" where
   scope := "Uniform polynomial-time multi-tape PPP (rather than nonuniform circuits) \
     encFactoringInstance search problems over FactoringInstance \
     ⟨modulus, base⟩ and tagged FactorOrderWitness ⟨isFactor, value⟩ (encoded via enc_structure). \
-    Proves OrderMultipleOrFactor ∈ PPP via Pigeon on e ↦ g ^ e mod N, Levin-reduces \
+    Proves OrderMultipleOrFactor ∈ PPP via Pigeon on e ↦ g ^ e mod N (returning a positive \
+    order multiple 0 < x < 2 ^ N.bits.length with g ^ x ≡ 1 [MOD N], not necessarily the exact \
+    multiplicative order, or a proper factor of N), Levin-reduces \
     FactorOrOrderWitness to OrderMultipleOrFactor via dyadic order halving (placing \
     FactorOrOrderWitness ∈ PPP), and proves deterministic factor extraction whenever ¬ IsSquare \
     (-1 : ZMod N), ¬ IsSquare (g : ZMod N), and jacobiSym (g : ℤ) N ≠ jacobiSym (-1) N — \
