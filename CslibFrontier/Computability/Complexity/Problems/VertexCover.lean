@@ -58,6 +58,8 @@ first-order interpretations.
   `toVertexCover x ∈ VertexCover ↔ x ∈ IndependentSet`.
 * `Cslib.Complexity.Graph.vertexCoverNum_eq_card_sub_indepNum`: the vertex cover number is the
   number of distinct declared vertices minus the independence number.
+* `Cslib.Complexity.mem_VertexCover_iff_vertexCoverNum_le`: membership in `VertexCover` via
+  `Graph.induced.vertexCoverNum`.
 * `Cslib.Complexity.IndependentSet.computableInPolyTime_toVertexCover`: the reduction is
   polynomial-time, with targets in binary.
 * `Cslib.Complexity.VertexCover.isCover_eq_true_iff`,
@@ -418,5 +420,26 @@ theorem vertexCoverNum_eq_card_sub_indepNum (G : Graph) :
   omega
 
 end Graph
+
+/-- Membership in `VertexCover` in terms of `Graph.induced.vertexCoverNum` and the cardinality of
+distinct declared vertices. -/
+theorem mem_VertexCover_iff_vertexCoverNum_le {x : VertexCoverInstance} :
+    x ∈ VertexCover ↔
+      x.k ≤ x.graph.vertices.toFinset.card ∧ x.graph.induced.vertexCoverNum ≤ x.k := by
+  classical
+  constructor
+  · rintro ⟨S, hS, hcard⟩
+    refine ⟨?_, hcard ▸ Set.encard_coe_eq_coe_finsetCard S ▸ hS.vertexCoverNum_le⟩
+    rw [← x.graph.card_vertexSubtype, ← hcard]
+    exact Finset.card_le_univ S
+  · rintro ⟨hk, hτ⟩
+    have hcard : (x.k : ℕ∞) ≤ ENat.card {v // v ∈ x.graph.vertices} := by
+      rw [ENat.card_eq_coe_fintype_card, x.graph.card_vertexSubtype]
+      exact_mod_cast hk
+    obtain ⟨s, hs, hcov⟩ := SimpleGraph.exists_of_le_vertexCoverNum x.k hτ hcard
+    refine ⟨s.toFinset, by simpa using hcov, ?_⟩
+    have hs' : (s.toFinset.card : ℕ∞) = x.k := by
+      rw [← Set.encard_coe_eq_coe_finsetCard, Set.coe_toFinset, hs]
+    exact_mod_cast hs'
 
 end Cslib.Complexity

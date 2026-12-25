@@ -7,17 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BipartiteMatching
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
+public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.KernelCommon
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
-import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
@@ -44,7 +42,7 @@ Given an encoded graph `G : Graph` with `n` distinct declared vertices,
    `Cslib.Complexity.BipartitePerfectMatching.maximumMatching` on the padded square row-major
    adjacency matrix of side `s = max |I| |U|`.
 3. The set `C ⊆ I` of left vertices reachable from `M₁`-unmatched left vertices by
-   `M₁`-alternating paths (`Cslib.Complexity.VertexCover.Crown.reachLeft`), and its neighbourhood
+   `M₁`-alternating paths (`Cslib.Complexity.VertexCover.reachLeft`), and its neighbourhood
    `H ⊆ U`. Since `M₁` is maximum, the alternating layers stabilize after `s` steps without
    reaching a free right vertex, so `H` matches into `C` and `(C, H)` is a crown of `G.induced`
    (`Cslib.ForMathlib.SimpleGraph.IsCrown`).
@@ -73,8 +71,9 @@ encoded length at most `128 (k + 1) ^ 2 (Nat.log2 (k + 1) + 1)` bits under
 `encVertexCoverInstance`. Because `encGraph` encodes graphs as framed lists of binary vertex labels
 and binary edge pairs rather than adjacency matrices, each of the `O(k ^ 2)` listed edges carries
 `O(log k)`-bit endpoint labels, yielding `O(k ^ 2 log k)` bits (and hence `O(k ^ 3)` bits) rather
-than `O(k ^ 2)` bits. The LP-based `2k`-vertex Nemhauser–Trotter kernel and the expansion lemma are
-not formalized here.
+than `O(k ^ 2)` bits. For the LP-based `2k`-vertex Nemhauser–Trotter kernel, see
+`CslibFrontier.Computability.Complexity.Parameterized.VertexCover.NemhauserTrotter`.
+The expansion lemma (`q`-expansions) remains open.
 
 The executable algorithm definitions are marked `@[expose]` so small instances can be evaluated by
 `decide +kernel` in tests.
@@ -157,35 +156,6 @@ enc_structure encWitness : Witness where
 attribute [fun_prop] encWitness_crown_polyTime encWitness_head_polyTime
   encWitness_matching_polyTime encWitness_mk_polyTime
 
-/-- Row-major `s × s` Boolean matrix (`s = max I.length U.length`) whose `(i, j)` entry tests
-`G.adjBool (I.getD i 0) (U.getD j 0)` for positions `i < I.length` and `j < U.length`, padded with
-`false` outside `I` and `U`. When `I` and `U` are disjoint lists of distinct declared vertices,
-this is the bipartite adjacency matrix between `I` and `U` in `G.induced`. -/
-@[expose] def bipMatrix (G : Graph) (I U : List ℕ) : List Bool :=
-  let s := max I.length U.length
-  (List.range s).flatMap fun i =>
-    (List.range s).map fun j =>
-      decide (i < I.length) && decide (j < U.length) && G.adjBool (I.getD i 0) (U.getD j 0)
-
-/-- One synchronous alternating-reachability pass on left indices `0, …, s - 1`: keep every reached
-index `u` (`r.getD u false = true`), and add `u` whenever some pair `e ∈ M` has `e.1 = u` and
-`BipartitePerfectMatching.adj w s u' e.2 = true` for a reached left index `u' < s`. -/
-@[expose] def reachStep (w : List Bool) (s : ℕ) (M : List (ℕ × ℕ)) (r : List Bool) : List Bool :=
-  (List.range s).map fun u =>
-    r.getD u false ||
-      M.any fun e =>
-        decide (e.1 = u) &&
-          (List.range s).any fun u' =>
-            r.getD u' false && BipartitePerfectMatching.adj w s u' e.2
-
-/-- Iterate `reachStep w s M` for `s` steps from the left indices `u < s` with no pair `e ∈ M`
-having `e.1 = u`. When `w` is an `s × s` row-major matrix and every pair in `M` has coordinates
-below `s`, this gives the Boolean mask of left indices `u < s` reachable from an `M`-unmatched
-left index by an `M`-alternating path of at most `s` matched edges in `w`. -/
-@[expose] def reachLeft (w : List Bool) (s : ℕ) (M : List (ℕ × ℕ)) : List Bool :=
-  (reachStep w s M)^[s]
-    ((List.range s).map fun u => !(M.any fun e => decide (e.1 = u)))
-
 /-- Enumerate `(I.getD i 0, U.getD j 0)` over all in-range index pairs `(i, j) ∈ M` with
 `i < I.length` and `j < U.length`, in lexicographic index order. Each in-range index pair is
 visited once; the resulting vertex-label list is duplicate-free when `I.Nodup` and `U.Nodup`, and
@@ -214,18 +184,6 @@ private enc_structure encReduceState : ReduceState where
   k : encUnary,
   ok : encBool
 
-/-- Construct the position-indexed graph on vertices `0, …, vs.length - 1` whose edges are all
-ordered index pairs `(i, j)` with `i < j < vs.length` and `G.adjBool (vs.getD i 0) (vs.getD j 0)`
-(note that `G.adjBool` reads `G.edges` even for labels outside `G.vertices`, e.g.
-`relabelGraph ⟨[], [(10, 20)]⟩ [10, 20]` has edge `(0, 1)`). When `vs` is a list of distinct
-declared vertices (`vs.Nodup` and `∀ v ∈ vs, v ∈ G.vertices`), this is the induced subgraph of
-`G.induced` on `vs` relabeled to `0, …, vs.length - 1`, listing each undirected edge once as
-`(i, j)` with `i < j`. -/
-@[expose] def relabelGraph (G : Graph) (vs : List ℕ) : Graph :=
-  ⟨List.range vs.length,
-    (List.range vs.length).flatMap fun j =>
-      ((List.range j).filter fun i => G.adjBool (vs.getD i 0) (vs.getD j 0)).map fun i => (i, j)⟩
-
 end Crown
 
 /-- **Polynomial-time crown finder**: computes a crown `(crown, head)` of `G.induced` together with
@@ -237,9 +195,9 @@ collecting the `M₁`-alternating reachable subset of `I` and its neighbourhood 
   let U := approxCover G
   let I := G.distinctVertices.filter fun v => !decide (v ∈ U)
   let s := max I.length U.length
-  let w := Crown.bipMatrix G I U
+  let w := bipMatrix G I U
   let M := BipartitePerfectMatching.maximumMatching w s
-  let r := Crown.reachLeft w s M
+  let r := reachLeft w s M
   let C := ((List.range I.length).filter fun i => r.getD i false).map fun i => I.getD i 0
   let H := U.filter fun v => C.any fun c => G.adjBool c v
   let M₁ := Crown.bipEdges I U M
@@ -276,7 +234,7 @@ end Crown
     let st := Crown.reduce x
     if st.ok then
       if decide (st.verts.length ≤ st.k) then ⟨⟨[], []⟩, 0⟩
-      else ⟨Crown.relabelGraph x.graph st.verts, st.k⟩
+      else ⟨relabelGraph x.graph st.verts, st.k⟩
     else Buss.noInstance
   else Buss.noInstance
 
@@ -321,60 +279,11 @@ private theorem length_indepPart_add_approxCover (G : Graph) :
     ← List.toFinset_card_of_nodup (nodup_approxCover G), heq]
   finset_card
 
-private theorem adj_bipMatrix {G : Graph} {I U : List ℕ} {i j : ℕ}
-    (hi : i < max I.length U.length) (hj : j < max I.length U.length) :
-    adj (bipMatrix G I U) (max I.length U.length) i j = true ↔
-      i < I.length ∧ j < U.length ∧ G.toSimpleGraph.Adj (I.getD i 0) (U.getD j 0) := by
-  set s := max I.length U.length with hs
-  rw [adj, List.getD_eq_getElem?_getD, show j + s * i = i * s + j by ring, bipMatrix]
-  dsimp only
-  rw [← hs, List.getElem?_flatMap_mul_add (List.range s) _ s (fun _ _ => by simp)
-    (by simpa using hi) hj]
-  simp [List.getElem_range, hj, and_assoc]
-
-private theorem getD_reachStep_iterate (w : List Bool) {s : ℕ} {M : List (ℕ × ℕ)}
-    (hM : ∀ e ∈ M, e.1 < s ∧ e.2 < s) (t : ℕ) (u : Fin s) :
-    ((reachStep w s M)^[t]
-      ((List.range s).map fun i => !(M.any fun e => decide (e.1 = i)))).getD u false = true ↔
-      u ∈ altLeft (BipartitePerfectMatching.graph w s) (edgeSet s M) t := by
-  induction t generalizing u with
-  | zero =>
-    simp only [Function.iterate_zero, id_eq, List.getD_map_range _ _ u.isLt, Bool.not_eq_true',
-      Bool.eq_false_iff, ne_eq, List.any_eq_true, decide_eq_true_eq, mem_altLeft_zero,
-      mem_matchedLeft, mem_edgeSet]
-    exact not_congr ⟨fun ⟨⟨_, b⟩, he, h⟩ => ⟨⟨b, (hM _ he).2⟩, h ▸ he⟩,
-      fun ⟨v, hv⟩ => ⟨_, hv, rfl⟩⟩
-  | succ t ih =>
-    rw [Function.iterate_succ_apply', reachStep, List.getD_map_range _ _ u.isLt,
-      Bool.or_eq_true, ih u, mem_altLeft_succ]
-    refine or_congr_right ?_
-    simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.mem_range, mem_edgeSet,
-      mem_altRight, BipartitePerfectMatching.graph]
-    constructor
-    · rintro ⟨⟨a, b⟩, he, rfl, u', hu', hr, ha⟩
-      exact ⟨⟨b, (hM _ he).2⟩, he, ⟨u', hu'⟩, (ih ⟨u', hu'⟩).mp hr, ha⟩
-    · rintro ⟨v, huv, u', hu', ha⟩
-      exact ⟨(u.val, v.val), huv, rfl, u'.val, u'.isLt, (ih u').mpr hu', ha⟩
-
 private theorem getD_bipReach_iff (G : Graph) (u : Fin (bipSide G)) :
     (bipReach G).getD u false = true ↔
       u ∈ altLeft (BipartitePerfectMatching.graph (bipMat G) (bipSide G))
         (edgeSet (bipSide G) (bipMatch G)) (bipSide G) :=
-  getD_reachStep_iterate _ (fun _ => lt_of_mem_maximumMatching) _ u
-
-private theorem bip_stable_and_matched (G : Graph) :
-    let B := BipartitePerfectMatching.graph (bipMat G) (bipSide G)
-    let Ms := edgeSet (bipSide G) (bipMatch G)
-    IsMaxMatching B Ms ∧
-      altLeft B Ms (bipSide G + 1) = altLeft B Ms (bipSide G) ∧
-      altRight B Ms (bipSide G) ⊆ matchedRight Ms := by
-  have hmax := isMaxMatching_maximumMatching (bipMat G) (bipSide G)
-  refine ⟨hmax, ?_, ?_⟩
-  · simpa only [Fintype.card_fin] using
-      altLeft_stable_card (BipartitePerfectMatching.graph (bipMat G) (bipSide G))
-        (edgeSet (bipSide G) (bipMatch G))
-  · exact noShortAug_of_forall_not_isAugmentingPath hmax.1
-      (fun _ => hmax.not_isAugmentingPath) (bipSide G + 1) (bipSide G) (Nat.lt_succ_self _)
+  getD_reachLeft_iff _ (fun _ => lt_of_mem_maximumMatching) u
 
 /-! ### Correctness of `findCrown` -/
 
@@ -563,9 +472,10 @@ private theorem indep_add_head_le_edgeSet_add_crown (G : Graph) :
     (indepPart G).length + (findCrown G).head.length ≤
       (edgeSet (bipSide G) (bipMatch G)).card + (findCrown G).crown.length ∧
       (findCrown G).head.length ≤ (edgeSet (bipSide G) (bipMatch G)).card := by
-  obtain ⟨hmax, hstab, hno⟩ := bip_stable_and_matched G
+  obtain ⟨hmax, hstab, hno⟩ := stable_and_matched_maximumMatching (bipMat G) (bipSide G)
   have hsize := size_layerCover_of_stable hmax.1 hstab hno
   simp only [Cslib.Algorithms.Lean.MaxFlow.VertexCover.size, layerCover] at hsize
+  rw [show maximumMatching (bipMat G) (bipSide G) = bipMatch G from rfl] at hsize
   set Iidx : Finset (Fin (bipSide G)) :=
     Finset.univ.filter fun i => i.val < (indepPart G).length
   set Z := altLeft (BipartitePerfectMatching.graph (bipMat G) (bipSide G))
@@ -631,7 +541,8 @@ theorem isCrown_findCrown (G : Graph) :
       fun ⟨c, hc, hcv⟩ => ⟨?_, c.val, hc, hcv⟩⟩
     have hc' := (Crown.mem_indepPart.mp (Crown.mem_indepPart_of_mem_crown hc)).2
     exact (isCover_approxCover G c.val c.prop v.val v.prop hcv).resolve_left hc'
-  · obtain ⟨hmax, hstab, hno⟩ := Crown.bip_stable_and_matched G
+  · obtain ⟨hmax, hstab, hno⟩ :=
+      stable_and_matched_maximumMatching (Crown.bipMat G) (Crown.bipSide G)
     have hmate : ∀ v : {v // v ∈ G.vertices}, v.val ∈ (findCrown G).head →
         ∃ (u : Fin (Crown.bipSide G)) (hj : (approxCover G).idxOf v.val < Crown.bipSide G),
           (u, ⟨(approxCover G).idxOf v.val, hj⟩) ∈
@@ -648,7 +559,7 @@ theorem isCrown_findCrown (G : Graph) :
       have hR := (Crown.mem_altRight_bip_iff G ⟨_, hjs⟩).mpr ⟨hjU, hget.symm ▸ hv⟩
       obtain ⟨u, huM, hualt⟩ :=
         (Cslib.Algorithms.Lean.MaxFlow.mem_altRight_iff_of_stable hmax.1 hstab hno).mp hR
-      obtain ⟨huI, _, hadj⟩ := (Crown.adj_bipMatrix u.isLt hjs).mp (hmax.1.1 _ huM)
+      obtain ⟨huI, _, hadj⟩ := (adj_bipMatrix u.isLt hjs).mp (hmax.1.1 _ huM)
       exact ⟨u, hjs, huM, huI, Crown.mem_findCrown_crown_iff.mpr
         ⟨u.val, huI, (Crown.getD_bipReach_iff G u).mpr hualt, rfl⟩, hget ▸ hadj.symm⟩
     refine ⟨fun v => if hv : v.val ∈ (findCrown G).head then
@@ -696,7 +607,7 @@ theorem mem_findCrown_matching {G : Graph} {e : ℕ × ℕ} (he : e ∈ (findCro
     have ha := hM.1 (⟨i, his⟩, ⟨j, hjs⟩) (BipartitePerfectMatching.mem_edgeSet.mpr hm)
     exact ⟨(Crown.mem_indepPart.mp (List.getD_mem 0 hiI)).1,
       mem_vertices_of_mem_approxCover (List.getD_mem 0 hjU),
-      ((Crown.adj_bipMatrix his hjs).mp ha).2.2⟩
+      ((adj_bipMatrix his hjs).mp ha).2.2⟩
   · obtain ⟨hd, hne⟩ := mem_greedyMatching he
     obtain ⟨hE, h1, h2⟩ := mem_declaredEdges.mp hd
     exact ⟨h1, h2, Graph.toSimpleGraph_adj.mpr ⟨hne, Or.inl hE⟩⟩
@@ -768,25 +679,6 @@ theorem card_vertices_add_length_findCrown_head_le (G : Graph) :
 
 namespace Crown
 
-private theorem mem_VertexCover_iff_vertexCoverNum_le {x : VertexCoverInstance} :
-    x ∈ VertexCover ↔
-      x.k ≤ x.graph.vertices.toFinset.card ∧ x.graph.induced.vertexCoverNum ≤ x.k := by
-  classical
-  constructor
-  · rintro ⟨S, hS, hcard⟩
-    refine ⟨?_, hS.vertexCoverNum_le.trans_eq (by rw [Set.encard_coe_eq_coe_finsetCard, hcard])⟩
-    rw [← x.graph.card_vertexSubtype, ← hcard]
-    exact Finset.card_le_univ S
-  · rintro ⟨hk, hτ⟩
-    have hcard : (x.k : ℕ∞) ≤ ENat.card {v // v ∈ x.graph.vertices} := by
-      rw [ENat.card_eq_coe_fintype_card, x.graph.card_vertexSubtype]
-      exact_mod_cast hk
-    obtain ⟨s, hs, hcov⟩ := SimpleGraph.exists_of_le_vertexCoverNum x.k hτ hcard
-    refine ⟨s.toFinset, by simpa using hcov, ?_⟩
-    have hs' : (s.toFinset.card : ℕ∞) = x.k := by
-      rw [← Set.encard_coe_eq_coe_finsetCard, Set.coe_toFinset, hs]
-    exact_mod_cast hs'
-
 private theorem vertexCoverNum_filter_eq (G : Graph) (C H : List ℕ) :
     (G.induced.induce
       (↑(C.toFinset.subtype (· ∈ G.vertices)) ∪
@@ -817,44 +709,6 @@ private theorem vertexCoverNum_distinctVertices (G : Graph) :
       left_inv := fun _ => rfl
       right_inv := fun _ => rfl
       map_rel_iff' := Iff.rfl }
-
-private theorem mem_relabelGraph_edges {G : Graph} {vs : List ℕ} {i j : ℕ} :
-    (i, j) ∈ (relabelGraph G vs).edges ↔
-      i < j ∧ j < vs.length ∧ G.toSimpleGraph.Adj (vs.getD i 0) (vs.getD j 0) := by
-  simp only [relabelGraph, List.mem_flatMap, List.mem_range, List.mem_map, List.mem_filter,
-    Graph.adjBool_eq_true_iff, Prod.mk.injEq]
-  constructor
-  · rintro ⟨j', hj', i', ⟨hi', hadj⟩, rfl, rfl⟩
-    exact ⟨hi', hj', hadj⟩
-  · rintro ⟨hij, hj, hadj⟩
-    exact ⟨j, hj, i, ⟨hij, hadj⟩, rfl, rfl⟩
-
-private theorem vertexCoverNum_relabelGraph (G : Graph) {vs : List ℕ} (hvs : vs.Nodup) :
-    (relabelGraph G vs).induced.vertexCoverNum =
-      (⟨vs, G.edges⟩ : Graph).induced.vertexCoverNum := by
-  refine SimpleGraph.vertexCoverNum_congr
-    { toFun := fun i => ⟨vs.getD i.val 0, List.getD_mem 0 (List.mem_range.mp i.prop)⟩
-      invFun := fun v => ⟨vs.idxOf v.val, List.mem_range.mpr (List.idxOf_lt_length_iff.mpr v.prop)⟩
-      left_inv := fun i => Subtype.ext (by
-        have hi := List.mem_range.mp i.prop
-        simp [List.getD_eq_getElem?_getD, hi, hvs.idxOf_getElem])
-      right_inv := fun v => Subtype.ext (List.getD_idxOf v.prop 0)
-      map_rel_iff' := fun {i j} => ?_ }
-  have hi : i.val < vs.length := List.mem_range.mp i.prop
-  have hj : j.val < vs.length := List.mem_range.mp j.prop
-  change G.toSimpleGraph.Adj (vs.getD i.val 0) (vs.getD j.val 0) ↔
-    (relabelGraph G vs).toSimpleGraph.Adj i.val j.val
-  rw [Graph.toSimpleGraph_adj (G := relabelGraph G vs),
-    mem_relabelGraph_edges, mem_relabelGraph_edges]
-  constructor
-  · intro hadj
-    have hne : i.val ≠ j.val := fun h => hadj.ne (by rw [h])
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · exact ⟨hne, Or.inl ⟨hlt, hj, hadj⟩⟩
-    · exact ⟨hne, Or.inr ⟨hgt, hi, hadj.symm⟩⟩
-  · rintro ⟨_, ⟨_, _, hadj⟩ | ⟨_, _, hadj⟩⟩
-    · exact hadj
-    · exact hadj.symm
 
 /-- Loop invariant for `reduce`: tracks sublist containment, target bound, equivalence with the
 original vertex cover number, and termination progress. -/
@@ -936,24 +790,6 @@ private theorem reduceInv_reduce (x : VertexCoverInstance) :
       (fun _ ih => Function.iterate_succ_apply' .. ▸ reduceInv_step x ih) i
   exact aux _
 
-private theorem two_mul_length_relabelGraph_edges_le (G : Graph) (vs : List ℕ) :
-    2 * (relabelGraph G vs).edges.length ≤ vs.length * (vs.length - 1) := by
-  rw [← Finset.sum_range_id_mul_two vs.length, Nat.mul_comm _ 2,
-    ← List.sum_map_range_eq_sum_range vs.length (fun i => i), List.map_id']
-  refine Nat.mul_le_mul_left 2 ?_
-  rw [relabelGraph, List.length_flatMap]
-  have hle : ∀ l : List ℕ,
-      (l.map fun j =>
-        (((List.range j).filter fun i =>
-          G.adjBool (vs.getD i 0) (vs.getD j 0)).map fun i => (i, j)).length).sum ≤ l.sum := by
-    intro l
-    induction l with
-    | nil => simp
-    | cons j l ih =>
-      rw [List.map_cons, List.sum_cons, List.sum_cons, List.length_map]
-      exact Nat.add_le_add ((List.length_filter_le _ _).trans List.length_range.le) ih
-  exact hle (List.range vs.length)
-
 /-! ### Polynomial-time computability -/
 
 open ComputableInPolyTime
@@ -1021,13 +857,8 @@ private theorem computableInPolyTime_bipSide :
 @[local fun_prop]
 private theorem computableInPolyTime_bipMat :
     ComputableInPolyTime bipMat encGraph encBits := by
-  have heq : bipMat = fun G =>
-      (List.range (bipSide G)).flatMap fun i =>
-        (List.range (bipSide G)).map fun j =>
-          decide (i < (indepPart G).length) && decide (j < (approxCover G).length) &&
-            G.adjBool ((indepPart G).getD i 0) ((approxCover G).getD j 0) := rfl
-  rw [heq]
-  exact (bits_encList_polyTime encBool).2.comp (by polytime)
+  unfold bipMat
+  fun_prop
 
 @[local fun_prop]
 private theorem computableInPolyTime_bipMatch :
@@ -1045,34 +876,17 @@ private theorem computableInPolyTime_bipMatch :
 @[local fun_prop]
 private theorem computableInPolyTime_bipReach :
     ComputableInPolyTime bipReach encGraph (encList encBool) := by
-  refine (iterateWith_spec
-    (par := id) (count := bipSide)
-    (init := fun G => (List.range (bipSide G)).map fun u =>
-      !((bipMatch G).any fun e => decide (e.1 = u)))
-    (step := fun G r => reachStep (bipMat G) (bipSide G) (bipMatch G) r)
-    id' computableInPolyTime_bipSide (by polytime)
-    (by polytime [reachStep, BipartitePerfectMatching.adj])
-    (fun G _ r => r.length = bipSide G)
-    (fun _ => by simp)
-    (fun _ _ _ _ _ => by simp [reachStep])
-    (size := fun G => 3 * bipSide G)
-    (by have _ := computableInPolyTime_bipSide.polyBounded; growth_poly)
-    (fun G _ r _ hr => ?_)).1
-  exact (length_encList_le encBool r (b := 1) fun b _ => by simp).trans (by omega)
+  have heq : bipReach =
+      (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => reachLeft p.1.1 p.1.2 p.2) ∘
+        fun G => ((bipMat G, bipSide G), bipMatch G) := rfl
+  rw [heq]
+  exact computableInPolyTime_reachLeft.comp (by fun_prop)
 
 @[local fun_prop]
 private theorem computableInPolyTime_bipEdgesG :
     ComputableInPolyTime (fun G : Graph => bipEdges (indepPart G) (approxCover G) (bipMatch G))
       encGraph encEdgeList := by
   polytime [bipEdges]
-
-@[local fun_prop]
-private theorem computableInPolyTime_relabelGraph :
-    ComputableInPolyTime (fun p : Graph × List ℕ => relabelGraph p.1 p.2)
-      (encProd encGraph (encList encNat)) encGraph := by
-  have _ : ComputableInPolyTime List.range encUnary (encList encNat) :=
-    range.reencodeList unary_to_binary
-  polytime [relabelGraph]
 
 end Crown
 
@@ -1084,7 +898,6 @@ attribute [local fun_prop]
   Crown.computableInPolyTime_bipMatch
   Crown.computableInPolyTime_bipReach
   Crown.computableInPolyTime_bipEdgesG
-  Crown.computableInPolyTime_relabelGraph
   Crown.encReduceState_verts_polyTime
   Crown.encReduceState_k_polyTime
   Crown.encReduceState_ok_polyTime
@@ -1171,7 +984,7 @@ theorem crownKernel_mem_iff (x : VertexCoverInstance) :
       rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype,
         List.toFinset_card_of_nodup hnd]
       exact (tsub_le_self).trans (by exact_mod_cast of_decide_eq_true hsmall)
-    refine iff_of_true ?_ (Crown.mem_VertexCover_iff_vertexCoverNum_le.mpr
+    refine iff_of_true ?_ (mem_VertexCover_iff_vertexCoverNum_le.mpr
       ⟨hkn, hcap' ▸ hinv.equiv.mp ⟨hok, hτ⟩⟩)
     exact mem_VertexCover_iff_exists_card_le.mpr ⟨by simp, ∅, by simp, by simp, by simp⟩
   · have hcap' : cap x = x.k := of_decide_eq_true hcap
@@ -1181,17 +994,17 @@ theorem crownKernel_mem_iff (x : VertexCoverInstance) :
     have hnd : (Crown.reduce x).verts.Nodup := hinv.sublist.nodup x.graph.nodup_distinctVertices
     have hlt : (Crown.reduce x).k < (Crown.reduce x).verts.length :=
       not_le.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hsmall))
-    rw [Crown.mem_VertexCover_iff_vertexCoverNum_le, Crown.mem_VertexCover_iff_vertexCoverNum_le,
-      Crown.vertexCoverNum_relabelGraph x.graph hnd, ← hcap', ← hinv.equiv]
-    simp only [Crown.relabelGraph, List.toFinset_range, Finset.card_range, hlt.le, hok, true_and,
+    rw [mem_VertexCover_iff_vertexCoverNum_le, mem_VertexCover_iff_vertexCoverNum_le,
+      vertexCoverNum_relabelGraph x.graph hnd, ← hcap', ← hinv.equiv]
+    simp only [relabelGraph, List.toFinset_range, Finset.card_range, hlt.le, hok, true_and,
       show cap x ≤ x.graph.vertices.toFinset.card by omega]
   · refine iff_of_false Buss.noInstance_notMem fun hx => hok ?_
     have hcap' : cap x = x.k := of_decide_eq_true hcap
     exact ((Crown.reduceInv_reduce x).equiv.mpr
-      (hcap'.symm ▸ (Crown.mem_VertexCover_iff_vertexCoverNum_le.mp hx).2)).1
+      (hcap'.symm ▸ (mem_VertexCover_iff_vertexCoverNum_le.mp hx).2)).1
   · refine iff_of_false Buss.noInstance_notMem fun hx => hcap ?_
     exact decide_eq_true ((cap_eq x).trans
-      (min_eq_right (Crown.mem_VertexCover_iff_vertexCoverNum_le.mp hx).1))
+      (min_eq_right (mem_VertexCover_iff_vertexCoverNum_le.mp hx).1))
 
 /-- The crown kernel has at most `3 k'` vertices, where `k'` is the output target. -/
 theorem length_crownKernel_vertices_le_k (x : VertexCoverInstance) :
@@ -1201,7 +1014,7 @@ theorem length_crownKernel_vertices_le_k (x : VertexCoverInstance) :
   split_ifs with _ hok _
   · simp
   · have hinv := Crown.reduceInv_reduce x
-    simp only [Crown.relabelGraph, List.length_range]
+    simp only [relabelGraph, List.length_range]
     rcases hinv.progress with hf | hle | hprog
     · exact absurd hf (by simp [hok])
     · exact hle
@@ -1231,9 +1044,9 @@ theorem length_crownKernel_edges_le (x : VertexCoverInstance) :
   split_ifs at hV ⊢ with _ _ _
   · simp
   · dsimp only at hV ⊢
-    rw [show (Crown.relabelGraph x.graph (Crown.reduce x).verts).vertices =
+    rw [show (relabelGraph x.graph (Crown.reduce x).verts).vertices =
       List.range (Crown.reduce x).verts.length from rfl, List.length_range] at hV
-    have hE := Crown.two_mul_length_relabelGraph_edges_le x.graph (Crown.reduce x).verts
+    have hE := two_mul_length_relabelGraph_edges_le x.graph (Crown.reduce x).verts
     have hmono : (Crown.reduce x).verts.length * ((Crown.reduce x).verts.length - 1) ≤
         3 * x.k * (3 * x.k - 1) := by gcongr
     omega
@@ -1250,71 +1063,30 @@ theorem crownKernel_k_le (x : VertexCoverInstance) : (crownKernel x).k ≤ max x
   · exact le_max_right _ _
   · exact le_max_right _ _
 
-private theorem length_encode_relabel_le (G : Graph) (vs : List ℕ) {k' k : ℕ}
-    (hkpos : 1 ≤ k) (hkk : k' ≤ k) (hV : vs.length ≤ 3 * k) :
-    (encVertexCoverInstance ⟨Crown.relabelGraph G vs, k'⟩).length ≤
-      128 * (k + 1) ^ 2 * (Nat.log2 (k + 1) + 1) := by
-  set b₀ := Nat.log2 (k + 1) + 1
-  have hb₀ : 2 ≤ b₀ := Nat.succ_le_succ ((Nat.le_log2 (by omega)).mpr (by omega))
-  have hnat : ∀ a ≤ 3 * k, (encNat a).length ≤ b₀ + 2 := fun a ha =>
-    length_encNat_le_of_lt_two_pow <| by
-      have hpow : k + 1 < 2 ^ b₀ := Nat.lt_log2_self
-      rw [pow_add]
-      omega
-  have hvert : (encList encNat (List.range vs.length)).length ≤ vs.length * (2 * (b₀ + 2) + 1) :=
-    (length_encList_le encNat _ (b := b₀ + 2) fun i hi =>
-      hnat i ((List.mem_range.mp hi).le.trans hV)).trans_eq (by rw [List.length_range])
-  have hedge : (encList (encProd encNat encNat) (Crown.relabelGraph G vs).edges).length ≤
-      (Crown.relabelGraph G vs).edges.length * (2 * (3 * (b₀ + 2) + 1) + 1) :=
-    length_encList_le _ _ (b := 3 * (b₀ + 2) + 1) fun e he => by
-      obtain ⟨hij, hj, -⟩ := Crown.mem_relabelGraph_edges.mp he
-      have _ := hnat e.1 (by omega)
-      have _ := hnat e.2 (by omega)
-      enc_len
-  have hk' : (encNat k').length ≤ b₀ + 2 := hnat k' (by omega)
-  have hlin : (encVertexCoverInstance ⟨Crown.relabelGraph G vs, k'⟩).length ≤
-      2 * (2 * (vs.length * (2 * (b₀ + 2) + 1)) + 1 +
-        (Crown.relabelGraph G vs).edges.length * (2 * (3 * (b₀ + 2) + 1) + 1)) + 1 + (b₀ + 2) := by
-    have hv_eq : (Crown.relabelGraph G vs).vertices = List.range vs.length := rfl
-    enc_len [encVertexCoverInstance_apply, encVertexCoverInstanceFields, encGraph_apply, hv_eq]
-  have hE : 2 * (Crown.relabelGraph G vs).edges.length ≤ vs.length * vs.length :=
-    (Crown.two_mul_length_relabelGraph_edges_le G vs).trans
-      (Nat.mul_le_mul_left _ (Nat.sub_le _ 1))
-  refine hlin.trans ?_
-  clear hlin hvert hedge hk' hnat hkk k'
-  generalize vs.length = m at hV hE ⊢
-  generalize (Crown.relabelGraph G vs).edges.length = e at hE ⊢
-  clear G vs
-  clear_value b₀
-  have h1 : 4 * m * (2 * b₀ + 5) ≤ 12 * k * (2 * b₀ + 5) := Nat.mul_le_mul_right _ (by omega)
-  have h2 : 2 * e * (6 * b₀ + 15) ≤ 9 * (k * k) * (6 * b₀ + 15) :=
-    Nat.mul_le_mul_right _ (hE.trans (by nlinarith))
-  have h3 : 135 * (k * k) + 60 * k + 5 ≤ (68 * (k * k) + 30 * k + 3) * b₀ := by nlinarith
-  have h4 : (122 * (k * k) + 54 * k + 4) * b₀ ≤ 128 * (k + 1) ^ 2 * b₀ :=
-    Nat.mul_le_mul_right b₀ (by nlinarith)
-  linarith
-
 /-- **The crown kernel has encoded length at most `128 (k + 1) ^ 2 (Nat.log2 (k + 1) + 1)` bits**
 under the edge-list encoding `encVertexCoverInstance`. -/
 theorem length_encode_crownKernel_le (x : VertexCoverInstance) :
     (encVertexCoverInstance (crownKernel x)).length ≤
       128 * (x.k + 1) ^ 2 * (Nat.log2 (x.k + 1) + 1) := by
-  have hbase : 4 ≤ 128 * (x.k + 1) ^ 2 * (Nat.log2 (x.k + 1) + 1) := by
-    have hpos : 1 ≤ (x.k + 1) ^ 2 * (Nat.log2 (x.k + 1) + 1) :=
-      Nat.mul_pos (pow_pos (Nat.succ_pos _) 2) (Nat.succ_pos _)
-    rw [mul_assoc]
-    omega
-  have hV := length_crownKernel_vertices_le x
-  unfold crownKernel at hV ⊢
-  dsimp only at hV ⊢
-  split_ifs at hV ⊢ with _ _ hsmall
-  · exact (by decide : (encVertexCoverInstance ⟨⟨[], []⟩, 0⟩).length ≤ 4).trans hbase
-  · have hV' : (Crown.reduce x).verts.length ≤ 3 * x.k := by
-      simpa only [Crown.relabelGraph, List.length_range] using hV
-    have hlt := not_le.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hsmall))
-    exact length_encode_relabel_le _ _ (by omega)
-      ((Crown.reduceInv_reduce x).k_le.trans (cap_le_snd x)) hV'
-  all_goals exact (by decide : (encVertexCoverInstance Buss.noInstance).length ≤ 4).trans hbase
+  have hinv := Crown.reduceInv_reduce x
+  unfold crownKernel
+  dsimp only
+  by_cases hcap : decide (cap x = x.k) = true
+  · simp only [hcap, ↓reduceIte]
+    by_cases hok : (Crown.reduce x).ok = true
+    · simp only [hok, ↓reduceIte]
+      have hV : (Crown.reduce x).verts.length ≤ 3 * x.k := by
+        have hk := hinv.k_le.trans (cap_le_snd x)
+        rcases hinv.progress with hf | hle | hprog
+        · exact absurd hf (by simp [hok])
+        · omega
+        · omega
+      exact length_encode_kernel_branch_le x.graph (Crown.reduce x).verts
+        (hinv.k_le.trans (cap_le_snd x)) hV (by nlinarith only [hV]) (by decide)
+    · simp only [hok]
+      exact length_encode_noInstance_le (by decide)
+  · simp only [hcap]
+    exact length_encode_noInstance_le (by decide)
 
 /-- **The crown kernel is computable in polynomial time** on a multi-tape Turing machine. -/
 @[fun_prop]
@@ -1329,16 +1101,12 @@ with encoded-size bound `128 (k + 1) ^ 2 (Nat.log2 (k + 1) + 1)` (and at most `3
 `length_crownKernel_vertices_le`). -/
 theorem isKernelization_crownKernel :
     IsKernelization encVertexCoverInstance (fun x => x.k) VertexCover crownKernel
-      fun k => 128 * (k + 1) ^ 2 * (Nat.log2 (k + 1) + 1) where
-  polyTime := computableInPolyTime_crownKernel
-  mem_iff := crownKernel_mem_iff
-  length_le := length_encode_crownKernel_le
-  parameter_le x := by
-    have hk := crownKernel_k_le x
-    have h1 : x.k + 1 ≤ (x.k + 1) ^ 2 := Nat.le_self_pow (by norm_num) _
-    have h2 : (x.k + 1) ^ 2 ≤ (x.k + 1) ^ 2 * (Nat.log2 (x.k + 1) + 1) :=
-      Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-    rw [mul_assoc]
-    omega
+      fun k => 128 * (k + 1) ^ 2 * (Nat.log2 (k + 1) + 1) :=
+  isKernelization_of_encode_bound (by decide) computableInPolyTime_crownKernel
+    crownKernel_mem_iff length_encode_crownKernel_le crownKernel_k_le
+
+namespace Crown
+export Cslib.Complexity.VertexCover (bipMatrix reachStep reachLeft relabelGraph)
+end Crown
 
 end Cslib.Complexity.VertexCover
