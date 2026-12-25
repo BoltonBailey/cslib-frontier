@@ -373,15 +373,9 @@ theorem succProbability_rnsBGVEncryptErrorGame_shift_eq_one {k d t B_e : ℕ} [N
       (abs_sub _ _).trans (add_le_add h1 h2)
   have hdec := rnsDecrypt_correct B s _ w (m - ((B.Q % t : ℕ) : ZMod t) • 1) hph hm hw hQ
   have hne : m - ((B.Q % t : ℕ) : ZMod t) • (1 : Negacyclic (ZMod t) d) ≠ m := by
-    intro heq
-    have h0 : (((B.Q % t : ℕ) : ZMod t) • (1 : Negacyclic (ZMod t) d)).coeffs ⟨0, NeZero.pos d⟩ =
-        0 := by
-      rw [sub_eq_self.mp heq, Negacyclic.coeffs_zero, Pi.zero_apply]
-    simp only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, Negacyclic.coeffs_one,
-      ↓reduceIte, mul_one] at h0
-    exact hdvd (Nat.dvd_iff_mod_eq_zero.mpr
-      ((Nat.mod_mod B.Q t).symm.trans
-        (Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff (B.Q % t) t).mp h0))))
+    rw [ZMod.natCast_mod]
+    exact sub_natSmul_ne_self_of_not_dvd m 1 ⟨0, NeZero.pos d⟩
+      (by simp only [Negacyclic.coeffs_one, ↓reduceIte]) hdvd
   have hnot : decide (rnsDecrypt t B s (rnsEncrypt t B s a (e + e_shift) m) ≠ m) ∉
       ({false} : Set Bool) := by
     simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, not_not, hdec]

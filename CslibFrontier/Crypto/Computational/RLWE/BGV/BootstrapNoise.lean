@@ -438,41 +438,18 @@ theorem succProbability_bgvBootstrapDecodeErrorGame_shift_eq_one
             (encrypt (p ^ e) (castPoly s_in) a (e_in + e_shift) m)) ≠ m))
       fun s_in s_out rlk bk a e_in hs_in ⟨e_rlk, hrlk_ok, he_rlk⟩ ⟨e_bk, hbk_ok, he_bk⟩
           he_in => by
-        let w : Negacyclic ℤ d :=
-          centerLiftPoly m + ((p ^ e : ℕ) : ℤ) • e_in -
-            ((q_in % p ^ e : ℕ) : ℤ) • (1 : Negacyclic ℤ d)
-        let m' : Negacyclic (ZMod (p ^ e)) d := m - ((q_in % p ^ e : ℕ) : ZMod (p ^ e)) • 1
-        have hph : (encrypt (p ^ e) (castPoly s_in) a (e_in + e_shift) m).phase
-            (castPoly (q := q_in) s_in) = castPoly (q := q_in) w := by
-          have hadd : (((p ^ e : ℕ) : ZMod q_in) * ((q_in / p ^ e : ℕ) : ZMod q_in)) +
-              ((q_in % p ^ e : ℕ) : ZMod q_in) = 0 := by
-            rw [← Nat.cast_mul, ← Nat.cast_add, Nat.div_add_mod, ZMod.natCast_self]
-          rw [phase_encrypt, smul_add, ← add_assoc, map_add, castPoly_smul_nat, castPoly_smul_nat,
-            smul_smul, eq_neg_of_add_eq_zero_left hadd, neg_smul, map_sub, castPoly_smul_nat,
-            sub_eq_add_neg]
-        have hm' : castPoly (q := p ^ e) w = m' := by
-          rw [map_sub, map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero,
-            castPoly_smul_nat, map_one]
-        have hw (k : Fin d) :
-            |w.coeffs k| ≤ ((p ^ e / 2 + p ^ e * B_in + q_in % p ^ e : ℕ) : ℤ) := by
-          have h1' : ∀ k' : Fin d, |(1 : Negacyclic ℤ d).coeffs k'| ≤ (1 : ℕ) := fun k' => by
+        obtain ⟨hph, hm', hw⟩ := phase_encrypt_add_shift (castPoly (q := q_in) s_in) a e_in 1 he_in
+          (fun k' => by
             rw [Negacyclic.coeffs_one]
-            split_ifs <;> simp
-          have h2 := abs_natSmul_coeffs_le (t := q_in % p ^ e) h1' k
-          rw [mul_one] at h2
-          simpa only [w, Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add] using
-            (abs_sub _ _).trans (add_le_add (abs_encrypt_phase_le m he_in k) h2)
+            split_ifs <;> simp) m
+        rw [map_one] at hm'
         have hdec := bgvBootstrap_decrypt_eq (NeZero.pos q_in) hq₀ hp hmod hcop hQ_len s_in s_out
-          hs_in rlk e_rlk hrlk_ok he_rlk bk e_bk hbk_ok he_bk _ w m' hph hm' hw
-          (hmargin_of_linf hs_in hmargin) hQ
-        have hne : m' ≠ m := fun heq => by
-          have h0 : (((q_in % p ^ e : ℕ) : ZMod (p ^ e)) •
-              (1 : Negacyclic (ZMod (p ^ e)) d)).coeffs ⟨0, NeZero.pos d⟩ = 0 := by
-            rw [sub_eq_self.mp heq, Negacyclic.coeffs_zero, Pi.zero_apply]
-          simp only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, Negacyclic.coeffs_one,
-            ↓reduceIte, mul_one] at h0
-          exact hdvd (Nat.dvd_iff_mod_eq_zero.mpr ((Nat.mod_mod q_in (p ^ e)).symm.trans
-            (Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff (q_in % p ^ e) (p ^ e)).mp h0))))
+          hs_in rlk e_rlk hrlk_ok he_rlk bk e_bk hbk_ok he_bk
+          (encrypt (p ^ e) (castPoly s_in) a (e_in + e_shift) m) _
+          (m - (q_in : ZMod (p ^ e)) • 1) hph hm' hw (hmargin_of_linf hs_in hmargin) hQ
+        have hne : m - (q_in : ZMod (p ^ e)) • 1 ≠ m :=
+          sub_natSmul_ne_self_of_not_dvd m 1 ⟨0, NeZero.pos d⟩
+            (by simp only [Negacyclic.coeffs_one, ↓reduceIte]) hdvd
         simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, not_not, hdec]
         exact hne).trans (by simp)
   exact Game.succProbability_eq_one_of_toOuterMeasure_false_zero hle

@@ -389,35 +389,16 @@ theorem succProbability_shamirBgvDecryptErrorGame_shift_eq_one {d t q k n B_e B_
       PMF.map_eq_pure_iff.mpr fun e_sm hsm' => ?_
   obtain ⟨e, he_supp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he'
   let oneZ : Negacyclic ℤ d := Negacyclic.ofCoeffs fun _ => (1 : ℤ)
-  let v_eff : Negacyclic ℤ d := centerLiftPoly m + (t : ℤ) • (e + e_shift) - (q : ℤ) • oneZ
-  have hphase : (BGV.encrypt t s a (e + e_shift) m).phase s = castPoly v_eff := by
-    rw [BGV.phase_encrypt]
-    simp only [v_eff, map_sub, castPoly_smul_self, sub_zero]
-  have hv : ∀ j : Fin d, |v_eff.coeffs j| ≤ ((t / 2 + t * B_e + q % t : ℕ) : ℤ) := fun j => by
-    have hdmZ : (t : ℤ) * ((q / t : ℕ) : ℤ) + ((q % t : ℕ) : ℤ) = (q : ℤ) := by
-      exact_mod_cast Nat.div_add_mod q t
-    have hcoeff : v_eff.coeffs j =
-        (centerLiftPoly m).coeffs j + (t : ℤ) * e.coeffs j - ((q % t : ℕ) : ℤ) := by
-      simp only [v_eff, e_shift, oneZ, Negacyclic.coeffs_sub, Negacyclic.coeffs_add,
-        Negacyclic.coeffs_smul, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_one]
-      linarith
-    have h1 := abs_sub ((centerLiftPoly m).coeffs j + (t : ℤ) * e.coeffs j) ((q % t : ℕ) : ℤ)
-    have h2 := abs_add_le ((centerLiftPoly m).coeffs j) ((t : ℤ) * e.coeffs j)
-    rw [hcoeff, Nat.cast_add, Nat.cast_add, Nat.cast_mul]
-    rw [Int.abs_natCast] at h1
-    rw [abs_mul, Int.abs_natCast] at h2
-    exact h1.trans (add_le_add (h2.trans (add_le_add (abs_centerLiftPoly_le m j)
-      (mul_le_mul_of_nonneg_left (he e he_supp j) (Int.natCast_nonneg t)))) le_rfl)
+  have hshift : e_shift = ((q / t : ℕ) : ℤ) • oneZ := Negacyclic.ext (funext fun _ => by
+    simp only [e_shift, oneZ, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, mul_one])
+  obtain ⟨hphase, hmod, hv⟩ :=
+    BGV.phase_encrypt_add_shift s a e oneZ (he e he_supp) (fun _ => by simp [oneZ]) m
+  rw [← hshift] at hphase
   have hdec := shamirBgvDecrypt_correct hkn hnq hcop r s S hS
-    (BGV.encrypt t s a (e + e_shift) m) v_eff (castPoly (q := t) v_eff) e_sm
-    hphase rfl hv (hsm e_sm hsm') hq
-  have hne : castPoly (q := t) v_eff ≠ m := fun h => by
-    have h0 := congrArg (fun p : Negacyclic (ZMod t) d => p.coeffs ⟨0, NeZero.pos d⟩) h
-    simp only [v_eff, oneZ, map_sub, map_add, castPoly_centerLiftPoly, castPoly_smul_self,
-      add_zero, Negacyclic.coeffs_sub, Pi.sub_apply, sub_eq_self, castPoly, coeffs_mapPoly,
-      Int.coe_castRingHom, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, mul_one,
-      Int.cast_natCast, ZMod.natCast_eq_zero_iff] at h0
-    exact hdvd h0
+    (BGV.encrypt t s a (e + e_shift) m) _ _ e_sm hphase hmod hv (hsm e_sm hsm') hq
+  have hne : m - (q : ZMod t) • castPoly oneZ ≠ m :=
+    BGV.sub_natSmul_ne_self_of_not_dvd m (castPoly oneZ) ⟨0, NeZero.pos d⟩
+      (by simp only [oneZ, coeffs_mapPoly, Int.coe_castRingHom, Int.cast_one]) hdvd
   simp [hdec, hne]
 
 /-! ### Section 3: Non-Vacuous Witnesses (`k = 1, n = 3, S = {0, 2}, d = 2, t = 5, q = 7001`) -/
