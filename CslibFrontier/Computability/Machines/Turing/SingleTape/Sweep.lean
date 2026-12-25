@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSequence
 import CslibFrontier.Computability.Machines.Turing.SingleTape.PostTuringMachine
+import CslibFrontier.Foundations.Data.BiTape.Operations
 
 /-!
 # Absolute runs that produce outputs, and sweeps
@@ -41,22 +42,6 @@ open Cslib Cslib.Turing Relation
 
 namespace Cslib.Turing
 
-/-- A Mathlib tape is determined by its cells. -/
-private theorem tape_ext {Γ : Type*} [Inhabited Γ] {T₁ T₂ : _root_.Turing.Tape Γ}
-    (h : ∀ i, T₁.nth i = T₂.nth i) : T₁ = T₂ := by
-  obtain ⟨a, L, R⟩ := T₁
-  obtain ⟨b, L', R'⟩ := T₂
-  congr 1
-  · exact h 0
-  · exact _root_.Turing.ListBlank.ext fun n => h (Int.negSucc n)
-  · exact _root_.Turing.ListBlank.ext fun n => h ((n + 1 : ℕ) : ℤ)
-
-/-- A tape is determined by its contents relative to the head. -/
-private theorem biTape_read_injective {Symbol : Type*} :
-    Function.Injective (BiTape.read (Symbol := Symbol)) :=
-  fun _ _ h => BiTape.equivTape.injective (tape_ext fun i => by
-    simp only [BiTape.nth_equivTape, h])
-
 namespace SingleTapeTM
 
 variable {Γ : Type} [Inhabited Γ] [Fintype Γ] {tm : SingleTapeTM Γ}
@@ -86,7 +71,7 @@ theorem outputsWithinTime_of_absRun {l l' : List Γ} {t : ℕ}
     exists_relatesInSteps_of_agrees t _ _ (agrees_init l) (by rw [h])
   obtain ⟨hstate, hrep⟩ := (show _ ∧ _ from hag)
   rw [h] at hstate hrep
-  have htape : c'.BiTape = BiTape.mk₁ l' := biTape_read_injective (funext fun i => by
+  have htape : c'.BiTape = BiTape.mk₁ l' := BiTape.read_injective (funext fun i => by
     simpa using hrep i)
   obtain ⟨_ | q, tape⟩ := c'
   · simp only at htape

@@ -46,11 +46,14 @@ register_result "fortnow-pp-parityp-oracle" where
   scope := "The theorem says that some oracle A has a tally language in ⊕P^{PP^A} (a language \
     decided by the parity of the accepted certificates of a polynomial-time machine with an \
     oracle in PP^A) that is not in PP^{⊕P^A} (decided by majority of the certificates of a \
-    polynomial-time machine with an oracle in ⊕P^A). Not formalized: the containments \
-    PP^{⊕P^A} ⊆ PSPACE^A and ⊕P^{PP^A} ⊆ PSPACE^A, which give the paper's strict containment \
-    of PP^{⊕P} in PSPACE relative to A (the library has no relativized polynomial-space \
-    combinators), so what is proved is the separation ⊕P^{PP^A} ⊄ PP^{⊕P^A}, the remark of the \
-    paper. Departures from the paper: the oracle is obtained by choice from the stages of the \
+    polynomial-time machine with an oracle in ⊕P^A). The general relativized polynomial-space \
+    inclusions in CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACECounting \
+    (PSPACEWithOracle_subset_PSPACEWithOracle, PPWithOracle_subset_PSPACEWithOracle, \
+    ParityPWithOracle_subset_PSPACEWithOracle) now supply the PP^{⊕P^A} ⊆ PSPACE^A and \
+    ⊕P^{PP^A} ⊆ PSPACE^A combinators; what remains open is assembling the composed strict \
+    containment PP^{⊕P^A} ⊊ PSPACE^A of Theorem 4.2, so this entry proves the separation \
+    ⊕P^{PP^A} ⊄ PP^{⊕P^A}, the remark of the paper. Departures from the paper: the oracle is \
+    obtained by choice from the stages of the \
     paper, not constructed; a level has 2^(m+1)-1 blocks of as many cells, a cell being \
     delimit u ++ v for two words u, v of m+1 bits that are not all true, in place of the paper's \
     m-1 and m+1; a block has a majority when at least 2^m of its cells are in A, which a PP^A \

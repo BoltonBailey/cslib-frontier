@@ -9,19 +9,15 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Space
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACECounting
 
 /-!
 # Majority with a polynomial-space oracle
 
-A strict polynomial-time majority verifier is evaluated in polynomial space by simulating
-its oracle and streaming all polynomial-length certificates. The binary acceptance counter
-reuses the verifier workspace, and exact ties reject. The oracle's cost is included.
+Majority polynomial time relative to a `PSPACE` oracle is contained in `PSPACE`
+(`Cslib.Complexity.PPWithOracle_subset_PSPACE`), obtained by specializing
+`Cslib.Complexity.PPWithOracle_subset_PSPACEWithOracle` to the empty base oracle via
+`Cslib.Complexity.PSPACE_subset_PSPACEWithOracle` and `Cslib.Complexity.PSPACEWithOracle_empty`.
 
 ## Main results
 
@@ -35,18 +31,11 @@ open Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- Majority with a polynomial-space oracle is in polynomial space. The verifier's clock bounds
-query length; simulating each oracle answer charges its polynomial workspace. -/
+/-- Majority with a polynomial-space oracle is in polynomial space, obtained as the
+empty-base-oracle specialization of `Cslib.Complexity.PPWithOracle_subset_PSPACEWithOracle`. -/
 theorem PPWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits) :
     PPWithOracle A enc ⊆ PSPACE enc := by
-  rintro L ⟨p, V, hV, hL⟩
-  obtain ⟨T, S, hS, hV⟩ := hV.exists_computableInO hA
-  have hcount := computableInPolySpace_acceptCount (r := fun a => p.eval (enc a).length)
-    (ComputableInPolySpace.of_inSpace hS (ComputableInSpaceWithOutput.of_inO hV)) (by polytime)
-  have htest := (ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_lt).comp
-    ((ComputableInPolySpace.of_polyTime
-      (f := fun a => 2 ^ p.eval (enc a).length) (by polytime)).prod
-      ((ComputableInPolySpace.of_polyTime (f := fun n : ℕ => 2 * n) (by polytime)).comp hcount))
-  exact ⟨_, htest, fun a => by simpa using hL a⟩
+  rw [← PSPACEWithOracle_empty enc]
+  exact PPWithOracle_subset_PSPACEWithOracle (PSPACE_subset_PSPACEWithOracle ∅ encBits hA) enc
 
 end Cslib.Complexity
