@@ -53,7 +53,7 @@ namespace PhaseState
 
 /-- Build the alternating sub-blossom path along an odd-length slice of cycle slots, stepping
 between consecutive odd/even slots via `stepEdge`. -/
-private def expandWalk
+@[expose] def expandWalk
     (stepEdge : BlossomSlot (Blossom n) n → BlossomSlot (Blossom n) n → Fin n × Fin n)
     (u v : Fin n) : List (BlossomSlot (Blossom n) n) → List (ForestEntry n)
   | [] => []
@@ -65,7 +65,8 @@ private def expandWalk
       ⟨s₁.sub, .outer, some (s₀.sub.base, s₁.sub.base)⟩ ::
       expandWalk stepEdge e.1 e.2 (s₂ :: rest)
 
-private def expandOnPath (head : BlossomSlot (Blossom n) n)
+/-- On-path alternating sub-blossom entries produced when expanding a blossom at entry slot `j`. -/
+@[expose] def expandOnPath (head : BlossomSlot (Blossom n) n)
     (tail : List (BlossomSlot (Blossom n) n)) (u v : Fin n) (j : ℕ) : List (ForestEntry n) :=
   let ring := head :: tail
   if j % 2 = 0 then
@@ -73,7 +74,8 @@ private def expandOnPath (head : BlossomSlot (Blossom n) n)
   else
     expandWalk (fun s₁ _ => (s₁.edge.exitVert, s₁.edge.nextEntry)) u v (ring.drop j ++ [head])
 
-private def expandOffPath (tail : List (BlossomSlot (Blossom n) n)) (j : ℕ) :
+/-- Off-path `free` sub-blossom entries produced when expanding a blossom at entry slot `j`. -/
+@[expose] def expandOffPath (tail : List (BlossomSlot (Blossom n) n)) (j : ℕ) :
     List (ForestEntry n) :=
   if j % 2 = 0 then (tail.drop j).map fun s => ⟨s.sub, .free, none⟩
   else (tail.take (j - 1)).map fun s => ⟨s.sub, .free, none⟩
@@ -82,7 +84,7 @@ private def expandOffPath (tail : List (BlossomSlot (Blossom n) n)) (j : ℕ) :
 by parent edge `(u, v)`): replaces `st.entries[idx]` in-place by the odd-length alternating
 sub-blossom path from the entry slot to `head`, moves the remaining cycle slots to `free`, and
 adds `Blossom.oddSlotEdges tail` to `extMatch`. -/
-def expandStep (st : PhaseState n) (idx : ℕ) : PhaseState n :=
+@[expose] def expandStep (st : PhaseState n) (idx : ℕ) : PhaseState n :=
   match st.entries[idx]? with
   | some ⟨.node 0 head tail, .inner, some (u, v)⟩ =>
       let j := (head :: tail).findIdx fun s => decide (v ∈ s.sub.verts)

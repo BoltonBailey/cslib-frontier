@@ -56,7 +56,7 @@ namespace PhaseState
 
 /-- Build the forward half of a blossom ring starting at `curr` along suffix `rem`, closing with
 `endEdge` at the final slot. -/
-private def buildForwardSlots (entries : List (ForestEntry n)) (endEdge : CycleEdge n) :
+@[expose] def buildForwardSlots (entries : List (ForestEntry n)) (endEdge : CycleEdge n) :
     ℕ → List ℕ → List (BlossomSlot (Blossom n) n)
   | curr, [] =>
       match entries[curr]? with
@@ -73,7 +73,7 @@ private def buildForwardSlots (entries : List (ForestEntry n)) (endEdge : CycleE
 
 /-- Build the backward half of a blossom ring along a reversed suffix `remRev`, reversing each
 node's tree `parentEdge` so it points back toward its parent. -/
-private def buildBackwardSlots (entries : List (ForestEntry n)) (fallback : CycleEdge n) :
+@[expose] def buildBackwardSlots (entries : List (ForestEntry n)) (fallback : CycleEdge n) :
     List ℕ → List (BlossomSlot (Blossom n) n)
   | [] => []
   | curr :: rest =>
@@ -87,7 +87,7 @@ private def buildBackwardSlots (entries : List (ForestEntry n)) (fallback : Cycl
 
 /-- Contract the odd alternating cycle formed by two `outer` entries `i₁, i₂` sharing a root and a
 tight edge `(u, v)` between them into a new zero-weight `outer` blossom placed at their LCA. -/
-def contractStep (st : PhaseState n) (i₁ i₂ : ℕ) (u v : Fin n) : PhaseState n :=
+@[expose] def contractStep (st : PhaseState n) (i₁ i₂ : ℕ) (u v : Fin n) : PhaseState n :=
   let (common, rem₁, rem₂) := splitCommonPrefix (rootPath st.entries i₁) (rootPath st.entries i₂)
   match common.getLast? with
   | none => st
