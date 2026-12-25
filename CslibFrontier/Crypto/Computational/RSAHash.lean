@@ -10,10 +10,13 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.RSACommonRoot
+public import CslibFrontier.Crypto.Computational.RSAHash.ProbComp
 public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import Mathlib.Data.Nat.Dist
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -31,14 +34,17 @@ the RSA advantage.
 Here `rsaHash` is an instance of `Cslib.Crypto.collisionGameFor`, as
 `Cslib.Crypto.PrimeOrderGroupFamily.groupHash` in
 `CslibFrontier/Crypto/Computational/DiscreteLog/GroupHash.lean` is for the discrete-logarithm hash
-`H_dl`. The key is an `RSAHashKey`, drawn by `rsaHashSetup`. A message is a word, and
-`validRSAHashInput` accepts the words that encode a pair `(a, b)` with `a < N` coprime to `N` and
-`b < e`.
+`H_dl`. The key is an `RSAHashKey`, drawn by `rsaHashSetupProb` (or ideal `rsaHashSetup` in
+intermediate bounds). A message is a word, and `validRSAHashInput` accepts the words that encode a
+pair `(a, b)` with `a < N` coprime to `N` and `b < e`.
 
 ## Main definitions
 
 * `Cslib.Crypto.RSAHashKey`, `Cslib.Crypto.encRSAHashKey`: the key `(N, e, y)` and its encoding.
-* `Cslib.Crypto.rsaHashSetup`: draws an RSA key from a generator and a uniform unit `y`.
+* `Cslib.Crypto.rsaHashKeyGenProb`, `Cslib.Crypto.rsaHashSetupProb`: strict-PPT fair-coin key
+  completion and key setup law drawing `y` via `rsaHashSampleBase`.
+* `Cslib.Crypto.rsaHashSetup`: ideal-sampling key law drawing an exact uniform unit `y` at the
+  `PMF` level.
 * `Cslib.Crypto.rsaHash`, `Cslib.Crypto.validRSAHashInput`: the hash `H_rsa` on words and its
   domain.
 * `Cslib.Crypto.rsaHashRoot`: the `e`-th root of `y` that Shamir's trick computes from a collision.
@@ -49,20 +55,41 @@ Here `rsaHash` is an instance of `Cslib.Crypto.collisionGameFor`, as
 
 * `Cslib.Crypto.rsaEval_rsaHashRoot`: for `e` coprime to `b.dist b'`, `rsaHashRoot` turns
   pairs `(a, b)`, `(a', b')` with equal hashes into an `e`-th root of `y`.
-* `Cslib.Crypto.isPPT_rsaHashToRSA`, `Cslib.Crypto.computableInPolyTime_rsaHash`,
-  `Cslib.Crypto.computableInPolyTime_validRSAHashInput`: the reduction is PPT, and the hash and
-  its domain are computable in polynomial time.
+* `Cslib.Crypto.isPPT_rsaHashToRSA`, `Cslib.Crypto.isPPTOn_rsaHashKeyGenProb`,
+  `Cslib.Crypto.computableInPolyTime_rsaHash`,
+  `Cslib.Crypto.computableInPolyTime_validRSAHashInput`: the reduction and fair-coin key completion
+  are PPT, and the hash and its domain are computable in polynomial time.
+* `Cslib.Crypto.closeTo_rsaHashSetupProb`, `Cslib.Crypto.advantage_bind_rsaHashSetupProb_le`:
+  `(2 / 3) ^ n + n / 2 ^ n` statistical closeness between `rsaHashSetupProb` and ideal
+  `rsaHashSetup`.
+* `Cslib.Crypto.succProbability_collisionGameFor_rsaHashProb_le_rsaUnitInversionGame`,
+  `Cslib.Crypto.succProbability_collisionGameFor_rsaHashProb_le_rsaInversionGame`: per-parameter
+  collision bounds under fair-coin base sampling `rsaHashSetupProb`.
+* `Cslib.Crypto.RSAUnitOneWay.collisionResistantForOn_rsaHashProb`,
+  `Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHashProb`: Theorem 10.7 under fair-coin base
+  sampling `rsaHashSetupProb`, from either RSA assumption.
+
+## Ideal-sampling steps
+
+`rsaHashSetup` draws the base `y` exactly uniformly from `(ZMod desc.modulus)ˣ` at the `PMF` level
+(non-dyadic whenever an odd prime divides `φ(N)`, e.g. `N = 21` with `φ(21) = 12`). The bounds
+below under `rsaHashSetup` are intermediate ideal-sampling steps for exact bound (10.3) toward
+`RSAOneWay.collisionResistantForOn_rsaHashProb`, which samples `y` with the certified strict-PPT
+fair-coin sampler `rsaHashSampleBase` (`CslibFrontier/Crypto/Computational/RSAHash/ProbComp.lean`).
+
 * `Cslib.Crypto.succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame`: the success
-  probability of a collision finder is at most that of `rsaHashToRSA` in the RSA game with a
-  uniform unit preimage, at every security parameter where `e` is prime on the support.
-* `Cslib.Crypto.succProbability_collisionGameFor_rsaHash_le_rsaInversionGame`: the bound (10.3).
+  probability of a collision finder under ideal `rsaHashSetup` is at most that of `rsaHashToRSA`
+  in the RSA game with a uniform unit preimage, at every security parameter where `e` is prime on
+  the support.
+* `Cslib.Crypto.succProbability_collisionGameFor_rsaHash_le_rsaInversionGame`: exact bound (10.3)
+  under ideal `rsaHashSetup`.
 * `Cslib.Crypto.RSAUnitOneWay.collisionResistantForOn_rsaHash`,
-  `Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHash`: Theorem 10.7, from either RSA
-  assumption.
+  `Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHash`: Theorem 10.7 under ideal
+  `rsaHashSetup`, from either RSA assumption.
 
 ## Implementation notes
 
-The statements differ from the book's in four ways.
+The statements differ from the book's in five ways.
 
 * The bound is `≤`, where the proof shows `CRadv[A, H_rsa] = uRSAadv[B', ℓ, e]`. `rsaHashToRSA`
   does not test the pair it receives, so it also wins on some pairs that the collision game
@@ -78,6 +105,12 @@ The statements differ from the book's in four ways.
   `N = 15` and `e = 9`, the pairs `(1, 0)` and `(2, 3)` collide at `y = 2`, `9` is not coprime to
   their distance `3`, and the pair gives no ninth root of `2`. There is no condition on the length
   parameter `ℓ`.
+* The book samples the hash base `y` uniformly from `ℤₙ*`. Here `rsaHashSetup` isolates that exact
+  `PMF`-level sampling step (for exact bound (10.3)), while `rsaHashSampleBase`
+  (`CslibFrontier/Crypto/Computational/RSAHash/ProbComp.lean`) and `rsaHashSetupProb` provide a
+  certified strict-PPT fair-coin sampler within total-variation distance `(2 / 3) ^ n + n / 2 ^ n`
+  of uniform on `(ZMod N)ˣ`, transferring Theorem 10.7 to
+  `RSAOneWay.collisionResistantForOn_rsaHashProb`.
 
 The book's proof applies Theorem 10.6 with `f = b' - b`, which may be negative. `rsaHashRoot`
 orders the pair instead: it takes `f = b' - b` and `w = a * a'⁻¹` when `b < b'`, and
@@ -117,12 +150,25 @@ enc_structure encRSAHashKey : RSAHashKey where
 /-- Messages of the RSA hash are read as pairs of binary numbers. -/
 @[expose] def rsaHashDecoder : Decoder (encProd encNat encNat) := Decoder.nat.pair Decoder.nat
 
-/-- The key law of the RSA hash ([BonehShoup2023], §10.6.2, p. 415): draw `desc ← gen n` and a
-uniform unit `y` modulo `N`, and return the public key with base `y`. -/
+/-- Ideal-sampling key law of the RSA hash ([BonehShoup2023], §10.6.2, p. 415): draw
+`desc ← gen n` and an exact uniform unit `y` modulo `N` at the `PMF` level, and return the public
+key with base `y`. For the strict-PPT fair-coin base sampler, see `rsaHashSampleBase` and
+`rsaHashSetupProb`. -/
 @[expose] noncomputable def rsaHashSetup (gen : RSAGen) (n : ℕ) : PMF RSAHashKey := do
   let desc ← gen n
   let y ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
   return ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩
+
+/-- Strict-PPT fair-coin key completion for the RSA hash: given `(n, pk)`, sample the base
+`y ← rsaHashSampleBase n pk` and return `⟨pk, y⟩`. -/
+@[expose] noncomputable def rsaHashKeyGenProb (n : ℕ) (pk : RSAPublicKey) : ProbComp RSAHashKey :=
+  RSAHashKey.mk pk <$> rsaHashSampleBase n pk
+
+/-- Fair-coin key setup law of the RSA hash: draw `desc ← gen n` and run the strict-PPT fair-coin
+key completion `rsaHashKeyGenProb n desc.publicKey`. -/
+@[expose] noncomputable def rsaHashSetupProb (gen : RSAGen) (n : ℕ) : PMF RSAHashKey := do
+  let desc ← gen n
+  ProbComp.eval (rsaHashKeyGenProb n desc.publicKey)
 
 /-- The RSA hash `H_rsa(a, b) = a ^ e * y ^ b` ([BonehShoup2023], §10.6.2, p. 415), on the pair
 `(a, b)` that the word `m` decodes to, as a natural number below `N` (for `0 < N`). -/
@@ -314,10 +360,12 @@ theorem succProbability_collisionGameFor_rsaHash_le_rsaInversionGame (gen : RSAG
   (succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame gen A n hprime).trans
     (succProbability_rsaUnitInversionGame_le gen _ n)
 
-/-- **Theorem 10.7 from the unit-preimage RSA assumption** ([BonehShoup2023], §10.6.2,
-pp. 416–417): if `RSAUnitOneWay gen` holds and, for all sufficiently large `n`, `e` is prime for
-every key in the support of `gen n`, then the RSA hash is collision resistant on
-`validRSAHashInput` under `rsaHashSetup gen`. -/
+/-- **Ideal-sampling step for Theorem 10.7 from the unit-preimage RSA assumption**
+([BonehShoup2023], §10.6.2, pp. 416–417): if `RSAUnitOneWay gen` holds and, for all sufficiently
+large `n`, `e` is prime for every key in the support of `gen n`, then the RSA hash is collision
+resistant on `validRSAHashInput` under the ideal `PMF`-level unit-base setup `rsaHashSetup gen`.
+For the fair-coin strict-PPT base sampler `rsaHashSetupProb`, see
+`RSAUnitOneWay.collisionResistantForOn_rsaHashProb` below. -/
 theorem RSAUnitOneWay.collisionResistantForOn_rsaHash {gen : RSAGen} (h : RSAUnitOneWay gen)
     (hprime : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, desc.e.Prime) :
     CollisionResistantForOn (Param := RSAHashKey) (Digest := fun _ => ℕ)
@@ -327,13 +375,111 @@ theorem RSAUnitOneWay.collisionResistantForOn_rsaHash {gen : RSAGen} (h : RSAUni
   filter_upwards [hprime] with n hn
   exact succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame gen A n hn
 
-/-- **Theorem 10.7** ([BonehShoup2023], §10.6.2, pp. 416–417): if `RSAOneWay gen` holds and, for
-all sufficiently large `n`, `e` is prime for every key in the support of `gen n`, then the RSA
-hash is collision resistant on `validRSAHashInput` under `rsaHashSetup gen`. -/
+/-- **Ideal-sampling step for Theorem 10.7** ([BonehShoup2023], §10.6.2, pp. 416–417): if
+`RSAOneWay gen` holds and, for all sufficiently large `n`, `e` is prime for every key in the
+support of `gen n`, then the RSA hash is collision resistant on `validRSAHashInput` under the ideal
+`PMF`-level unit-base setup `rsaHashSetup gen`. For the fair-coin strict-PPT base sampler
+`rsaHashSetupProb`, see `RSAOneWay.collisionResistantForOn_rsaHashProb` below. -/
 theorem RSAOneWay.collisionResistantForOn_rsaHash {gen : RSAGen} (h : RSAOneWay gen)
     (hprime : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, desc.e.Prime) :
     CollisionResistantForOn (Param := RSAHashKey) (Digest := fun _ => ℕ)
       encRSAHashKey (rsaHashSetup gen) rsaHash validRSAHashInput :=
   h.rsaUnitOneWay.collisionResistantForOn_rsaHash hprime
+
+/-! ### Fair-coin base sampling setup and Theorem 10.7 -/
+
+/-- `rsaHashKeyGenProb` is uniformly strict PPT in `(1ⁿ, pk)` with output encoding
+`encRSAHashKey`. -/
+theorem isPPTOn_rsaHashKeyGenProb :
+    IsPPTOn (encProd encUnary encRSAPublicKey) encRSAHashKey
+      (fun p : ℕ × RSAPublicKey => rsaHashKeyGenProb p.1 p.2) :=
+  isPPTOn_rsaHashSampleBase.map_with (by realize_ppt)
+
+/-- `rsaHashSetupProb gen n` is within total-variation distance `(2 / 3) ^ n + n / 2 ^ n` of the
+ideal setup law `rsaHashSetup gen n`. -/
+theorem closeTo_rsaHashSetupProb (gen : RSAGen) (n : ℕ) :
+    CloseTo (rsaHashSetupProb gen n) (rsaHashSetup gen n)
+      ((2 / 3 : ℝ≥0) ^ n + (n : ℝ≥0) / 2 ^ n : ℝ≥0) := by
+  refine CloseTo.bind_right (gen n) fun desc _ => ?_
+  have h := (closeTo_rsaHashSampleBase desc n).map (RSAHashKey.mk desc.publicKey)
+  simpa only [rsaHashKeyGenProb, ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind,
+    Function.comp_def, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] using h
+
+/-- Replacing `rsaHashSetupProb gen n` by ideal `rsaHashSetup gen n` changes any Boolean game
+continuation by at most `(2 / 3) ^ n + n / 2 ^ n`. -/
+theorem advantage_bind_rsaHashSetupProb_le (gen : RSAGen) (n : ℕ)
+    (continuation : RSAHashKey → Game) :
+    Game.advantage ((rsaHashSetupProb gen n).bind continuation)
+      ((rsaHashSetup gen n).bind continuation) ≤
+      (2 / 3 : ℝ≥0) ^ n + (n : ℝ≥0) / 2 ^ n :=
+  Game.advantage_bind_le_of_closeTo (closeTo_rsaHashSetupProb gen n) continuation
+
+/-- **Fair-coin Theorem 10.7 unit-preimage reduction bound:** at every security parameter `n` where
+`e` is prime on `(gen n).support`, the collision probability under `rsaHashSetupProb gen` is at
+most the unit-preimage RSA success probability of `rsaHashToRSA A` plus `(2 / 3) ^ n + n / 2 ^ n`.
+-/
+theorem succProbability_collisionGameFor_rsaHashProb_le_rsaUnitInversionGame (gen : RSAGen)
+    (A : CollisionFinderFor RSAHashKey) (n : ℕ)
+    (hprime : ∀ desc ∈ (gen n).support, desc.e.Prime) :
+    Game.succProbability
+        (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+          (rsaHashSetupProb gen) rsaHash validRSAHashInput A n) ≤
+      Game.succProbability (rsaUnitInversionGame gen (rsaHashToRSA A) n) +
+        ((2 / 3 : ℝ≥0) ^ n + (n : ℝ≥0) / 2 ^ n) :=
+  (Game.succProbability_le_add_of_advantage_le
+    (advantage_bind_rsaHashSetupProb_le gen n _)).trans
+    (add_le_add (succProbability_collisionGameFor_rsaHash_le_rsaUnitInversionGame gen A n hprime)
+      le_rfl)
+
+/-- **Fair-coin bound (10.3)** ([BonehShoup2023], Theorem 10.7, p. 417): at every security
+parameter `n` where `e` is prime on `(gen n).support`, the collision probability under
+`rsaHashSetupProb gen` is at most the `rsaInversionGame` success probability of
+`unitRSAToRSA (rsaHashToRSA A)` plus `(2 / 3) ^ n + n / 2 ^ n`. -/
+theorem succProbability_collisionGameFor_rsaHashProb_le_rsaInversionGame (gen : RSAGen)
+    (A : CollisionFinderFor RSAHashKey) (n : ℕ)
+    (hprime : ∀ desc ∈ (gen n).support, desc.e.Prime) :
+    Game.succProbability
+        (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+          (rsaHashSetupProb gen) rsaHash validRSAHashInput A n) ≤
+      Game.succProbability (rsaInversionGame gen (unitRSAToRSA (rsaHashToRSA A)) n) +
+        ((2 / 3 : ℝ≥0) ^ n + (n : ℝ≥0) / 2 ^ n) :=
+  (succProbability_collisionGameFor_rsaHashProb_le_rsaUnitInversionGame gen A n hprime).trans
+    (add_le_add (succProbability_rsaUnitInversionGame_le gen _ n) le_rfl)
+
+/-- The sampling error `(2 / 3) ^ n + n / 2 ^ n` is negligible in `n`. -/
+private theorem negligible_rsaHashSampleBase_err :
+    Negligible (fun n : ℕ => (2 / 3 : ℝ≥0) ^ n + (n : ℝ≥0) / 2 ^ n) := by
+  have h1 : Negligible (fun n : ℕ => (2 / 3 : ℝ≥0) ^ n) :=
+    negligible_geometric (by norm_num : (2 / 3 : ℝ≥0) < 1)
+  have h2 : Negligible (fun n : ℕ => (n : ℝ≥0) / 2 ^ n) := by
+    have hpow : Negligible (fun n : ℕ => (1 / 2 : ℝ≥0) ^ n) :=
+      negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)
+    refine (hpow.mul_polynomiallyBounded (p := id) PolynomiallyBounded.id).congr ?_
+    intro n
+    simp [div_eq_mul_inv, inv_pow, mul_comm]
+  exact h1.add h2
+
+/-- **Theorem 10.7 under fair-coin base sampling from `RSAUnitOneWay`** ([BonehShoup2023], §10.6.2,
+pp. 416–417): if `RSAUnitOneWay gen` holds and `e` is eventually prime on `(gen n).support`, then
+`rsaHash` is collision resistant on `validRSAHashInput` under `rsaHashSetupProb gen`. -/
+theorem RSAUnitOneWay.collisionResistantForOn_rsaHashProb {gen : RSAGen} (h : RSAUnitOneWay gen)
+    (hprime : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, desc.e.Prime) :
+    CollisionResistantForOn (Param := RSAHashKey) (Digest := fun _ => ℕ)
+      encRSAHashKey (rsaHashSetupProb gen) rsaHash validRSAHashInput := by
+  refine CollisionResistantForOn.of_negligible fun A hA => ?_
+  refine negligible_of_eventually_le
+    ((h (rsaHashToRSA A) (isPPT_rsaHashToRSA hA)).add negligible_rsaHashSampleBase_err) ?_
+  filter_upwards [hprime] with n hn
+  exact succProbability_collisionGameFor_rsaHashProb_le_rsaUnitInversionGame gen A n hn
+
+/-- **Theorem 10.7 under fair-coin base sampling** ([BonehShoup2023], §10.6.2, pp. 416–417): if
+`RSAOneWay gen` holds and `e` is eventually prime on `(gen n).support`, then `rsaHash` is
+collision resistant on `validRSAHashInput` under `rsaHashSetupProb gen`, where the hash base `y` is
+drawn by the certified strict-PPT fair-coin sampler `rsaHashSampleBase`. -/
+theorem RSAOneWay.collisionResistantForOn_rsaHashProb {gen : RSAGen} (h : RSAOneWay gen)
+    (hprime : ∀ᶠ n in Filter.atTop, ∀ desc ∈ (gen n).support, desc.e.Prime) :
+    CollisionResistantForOn (Param := RSAHashKey) (Digest := fun _ => ℕ)
+      encRSAHashKey (rsaHashSetupProb gen) rsaHash validRSAHashInput :=
+  h.rsaUnitOneWay.collisionResistantForOn_rsaHashProb hprime
 
 end Cslib.Crypto

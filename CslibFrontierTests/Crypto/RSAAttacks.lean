@@ -30,9 +30,10 @@ Consolidates concrete witnesses for `RSATrapdoor`, `RSAAttacks`, `RSACRT`, `RSAC
 4. `RSACommonRoot`: Shamir's trick instances, `f = 1` / `f = 0` branches, and non-coprime /
    non-unit counterexamples.
 5. `RSAHash`: collision extraction via `rsaHashRoot`, non-canonical word rejection, composite
-   exponent `e = 9` coprime vs non-coprime distance boundary, and concrete finite-control bounds,
-   constant-pair guessing floors, bounded-modulus root search, and exponent sharpness witnesses
-   (`RSAHash.Concrete`).
+   exponent `e = 9` coprime vs non-coprime distance boundary, fair-coin base sampling support and
+   fixed-modulus refutation at `N = 21, e = 5` (`RSAHash.ProbComp`), and concrete finite-control
+   lifted `Game.SuccWithin` bounds, constant-pair guessing floors, bounded-modulus root search,
+   and exponent sharpness witnesses (`RSAUnitInversion.Concrete`, `RSAHash.Concrete`).
 -/
 
 namespace CslibFrontierTests.Crypto.RSAAttacks
@@ -291,5 +292,167 @@ example (A : CollisionFinderFor RSAHashKey) :
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
     rfl
+
+private def desc21 : RSADesc :=
+  { p := 3, q := 7, e := 5, d := 5, hp := by norm_num, hq := by norm_num, hpq := by decide,
+    he := by decide, hed := by decide }
+
+-- Positive support/coprimality witness at `N = 21, e = 5` (where `φ(21) = 12` is non-dyadic) and
+-- negative fixed-modulus refutation witness for `rsaHashSetupProb`.
+example :
+    (∀ y ∈ (ProbComp.eval (rsaHashSampleBase 1 desc21.publicKey)).support,
+      y < 21 ∧ Nat.Coprime y 21) ∧
+    2 ∈ (ProbComp.eval (rsaHashSampleBase 1 desc21.publicKey)).support ∧
+    3 ∉ (ProbComp.eval (rsaHashSampleBase 1 desc21.publicKey)).support ∧
+    rsaHashSampleBase 0 desc21.publicKey = pure 1 ∧
+    Game.succProbability
+      (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+        (rsaHashSetupProb (fun _ => PMF.pure desc21)) rsaHash validRSAHashInput
+        (rsaHashSmallModFinder 21) 1) = 1 ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin
+          (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+            (rsaHashSetupProb (fun _ => PMF.pure desc21)) rsaHash validRSAHashInput)
+          (WithinCollisionControl encRSAHashKey) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+    ¬ CollisionResistantForOn (Param := RSAHashKey) (Digest := fun _ => ℕ)
+        encRSAHashKey (rsaHashSetupProb (fun _ => PMF.pure desc21)) rsaHash validRSAHashInput := by
+  have h21 : ∀ desc ∈ (PMF.pure desc21).support, desc.modulus ≤ 21 ∧ 2 ≤ desc.e :=
+    fun desc hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      decide
+  obtain ⟨B, hB, _, hnot⟩ := not_rsaHashProbControlWithin_of_modulus_le 21
+  refine ⟨fun y hy => ⟨lt_of_mem_support_rsaHashSampleBase (by decide) hy,
+      coprime_of_mem_support_rsaHashSampleBase hy⟩,
+    mem_support_rsaHashSampleBase_of_coprime Nat.zero_lt_one (by decide) (by decide),
+    fun h3 => absurd (coprime_of_mem_support_rsaHashSampleBase h3) (by decide),
+    rsaHashSampleBase_zero desc21.publicKey,
+    succProbability_collisionGameFor_rsaHashProb_smallMod_eq_one
+      (fun _ => PMF.pure desc21) 21 1 h21,
+    ⟨B, hB, hnot (fun _ => PMF.pure desc21) (ε := fun _ _ => (1 / 2 : ℝ≥0)) 1 h21 (by norm_num)⟩,
+    not_collisionResistantForOn_rsaHashProb_of_modulus_le 21
+      (Filter.Eventually.of_forall fun _ => h21)⟩
+
+-- Positive lifted `Game.SuccWithin` transfer witness for
+-- `succWithin_collisionGameFor_rsaHash_of_rsaControlWithin`: universal overheads chosen ahead of
+-- `gen` and `εRSA` preserve polynomial bounds, apply non-vacuously on `desc21` (`e = 5` prime),
+-- and propagate the `(12 : ℝ≥0)⁻¹` blind-guessing floor to every valid RSA bound `εRSA`.
+example :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∃ B₀ : ControlProfile,
+        PolynomiallyBounded B₀.profile ∧
+        PolynomiallyBounded
+          (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+            (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B₀)).profile ∧
+        Game.SuccWithin
+          (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+            (rsaHashSetup (fun _ => PMF.pure desc21)) rsaHash validRSAHashInput)
+          (WithinCollisionControl encRSAHashKey) (fun _ _ => (1 : ℝ≥0)) ∧
+        (∀ εRSA : ℕ → ControlProfile → ℝ≥0,
+          Game.SuccWithin (rsaInversionGame (fun _ => PMF.pure desc21))
+            WithinRSAInversionControl εRSA →
+          (12 : ℝ≥0)⁻¹ ≤
+            εRSA 0 (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+              (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B₀))) := by
+  have hprime21 : ∀ _n : ℕ, ∀ desc ∈ (PMF.pure desc21).support, desc.e.Prime := fun _ desc hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    change Nat.Prime 5
+    norm_num
+  have htot21 : ∀ desc ∈ (PMF.pure desc21).support, 2 ≤ desc.e ∧ desc.totient ≤ 12 :=
+    fun desc hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      decide
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, htrans⟩ :=
+    succWithin_collisionGameFor_rsaHash_of_rsaControlWithin
+  obtain ⟨B₀, hB₀, hw₀⟩ := exists_withinControlProfile_of_isPPTOn isPPTOn_rsaHashConstOnePairFinder
+  have htriv : Game.SuccWithin (rsaInversionGame (fun _ => PMF.pure desc21))
+      WithinRSAInversionControl (fun _ _ => (1 : ℝ≥0)) :=
+    fun n _ A _ => Game.succProbability_le_one _
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, B₀, hB₀,
+    polynomiallyBounded_keepPrepPostSteps (polynomiallyBounded_keepPrepPostSteps hB₀),
+    htrans (fun _ => PMF.pure desc21) htriv hprime21, fun εRSA hRSA => ?_⟩
+  exact (succProbability_collisionGameFor_rsaHash_constOnePair_ge
+      (fun _ => PMF.pure desc21) 0 12 htot21).trans
+    (htrans (fun _ => PMF.pure desc21) hRSA hprime21 0 B₀ rsaHashConstOnePairFinder (hw₀ 0))
+
+-- Positive lifted `Game.SuccWithin` transfer witness for
+-- `succWithin_rsaUnitInversionGame_of_rsaControlWithin`: universal overheads chosen ahead of `gen`
+-- and `εRSA` preserve polynomial bounds, apply non-vacuously on `desc21`, and propagate the
+-- `(12 : ℝ≥0)⁻¹` unit-inversion floor of `rsaUnitTrivialOneInverter` to every valid `εRSA`.
+example :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∃ B₀ : ControlProfile,
+        PolynomiallyBounded B₀.profile ∧
+        PolynomiallyBounded (keepPrepPostControlProfile kGlue sGlue c d B₀).profile ∧
+        Game.SuccWithin (rsaUnitInversionGame (fun _ => PMF.pure desc21))
+          WithinRSAInversionControl (fun _ _ => (1 : ℝ≥0)) ∧
+        (∀ εRSA : ℕ → ControlProfile → ℝ≥0,
+          Game.SuccWithin (rsaInversionGame (fun _ => PMF.pure desc21))
+            WithinRSAInversionControl εRSA →
+          (12 : ℝ≥0)⁻¹ ≤ εRSA 0 (keepPrepPostControlProfile kGlue sGlue c d B₀)) := by
+  have htot21 : ∀ desc ∈ (PMF.pure desc21).support, desc.totient ≤ 12 := fun _ hd => by
+    rcases Set.mem_singleton_iff.mp (PMF.support_pure desc21 ▸ hd) with rfl
+    decide
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, htrans⟩ := succWithin_rsaUnitInversionGame_of_rsaControlWithin
+  obtain ⟨B₀, hB₀, hw₀⟩ := exists_withinControlProfile_of_isPPTOn isPPT_rsaUnitTrivialOneInverter
+  have htriv : Game.SuccWithin (rsaInversionGame (fun _ => PMF.pure desc21))
+      WithinRSAInversionControl (fun _ _ => (1 : ℝ≥0)) :=
+    fun _ _ _ _ => Game.succProbability_le_one _
+  refine ⟨kGlue, sGlue, c, d, hc, hd, B₀, hB₀, polynomiallyBounded_keepPrepPostSteps hB₀,
+    htrans (fun _ => PMF.pure desc21) htriv, fun εRSA hRSA => ?_⟩
+  exact (succProbability_rsaUnitInversionGame_trivialOne_ge
+      (fun _ => PMF.pure desc21) 0 12 htot21).trans
+    (htrans (fun _ => PMF.pure desc21) hRSA 0 B₀ rsaUnitTrivialOneInverter (hw₀ 0))
+
+-- Positive lifted `Game.SuccWithin` transfer witness for
+-- `succWithin_collisionGameFor_rsaHashProb_of_rsaControlWithin`: universal overheads chosen ahead
+-- of `gen` and `εRSA` transfer concrete RSA bounds to fair-coin `rsaHashSetupProb`, and at `n = 2`
+-- (where `(2 / 3) ^ 2 + 2 / 2 ^ 2 = 17 / 18 < 1`) the `= 1` break of `rsaHashSmallModFinder 21`
+-- forces a strictly positive `(1 / 18 : ℝ≥0)` lower bound on every valid `εRSA`.
+example :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∃ B₁ : ControlProfile,
+        PolynomiallyBounded B₁.profile ∧
+        PolynomiallyBounded
+          (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+            (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B₁)).profile ∧
+        Game.SuccWithin
+          (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+            (rsaHashSetupProb (fun _ => PMF.pure desc21)) rsaHash validRSAHashInput)
+          (WithinCollisionControl encRSAHashKey)
+          (fun n _ => (1 : ℝ≥0) + ((2 / 3 : ℝ≥0) ^ n + (n : ℝ≥0) / 2 ^ n)) ∧
+        (∀ εRSA : ℕ → ControlProfile → ℝ≥0,
+          Game.SuccWithin (rsaInversionGame (fun _ => PMF.pure desc21))
+            WithinRSAInversionControl εRSA →
+          (1 / 18 : ℝ≥0) ≤
+            εRSA 2 (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+              (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B₁))) := by
+  have hprime21 : ∀ _n : ℕ, ∀ desc ∈ (PMF.pure desc21).support, desc.e.Prime := fun _ _ hd => by
+    rcases Set.mem_singleton_iff.mp (PMF.support_pure desc21 ▸ hd) with rfl
+    change Nat.Prime 5
+    norm_num
+  have h21 : ∀ desc ∈ (PMF.pure desc21).support, desc.modulus ≤ 21 ∧ 2 ≤ desc.e := fun _ hd => by
+    rcases Set.mem_singleton_iff.mp (PMF.support_pure desc21 ▸ hd) with rfl
+    decide
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, htrans⟩ :=
+    succWithin_collisionGameFor_rsaHashProb_of_rsaControlWithin
+  obtain ⟨B₁, hB₁, hw₁⟩ := exists_withinControlProfile_of_isPPTOn (isPPTOn_rsaHashSmallModFinder 21)
+  have htriv : Game.SuccWithin (rsaInversionGame (fun _ => PMF.pure desc21))
+      WithinRSAInversionControl (fun _ _ => (1 : ℝ≥0)) :=
+    fun _ _ _ _ => Game.succProbability_le_one _
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, B₁, hB₁,
+    polynomiallyBounded_keepPrepPostSteps (polynomiallyBounded_keepPrepPostSteps hB₁),
+    htrans (fun _ => PMF.pure desc21) htriv hprime21, fun εRSA hRSA => ?_⟩
+  have hle :=
+    htrans (fun _ => PMF.pure desc21) hRSA hprime21 2 B₁ (rsaHashSmallModFinder 21) (hw₁ 2)
+  rw [succProbability_collisionGameFor_rsaHashProb_smallMod_eq_one
+    (fun _ => PMF.pure desc21) 21 2 h21] at hle
+  have h18 : (1 / 18 : ℝ≥0) + ((2 / 3 : ℝ≥0) ^ 2 + (2 : ℝ≥0) / 2 ^ 2) = 1 := by
+    rw [← NNReal.coe_inj]
+    push_cast
+    norm_num
+  exact le_of_add_le_add_right (h18.trans_le hle)
 
 end CslibFrontierTests.Crypto.RSAAttacks

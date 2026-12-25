@@ -8994,7 +8994,7 @@ register_result "rsa-hash-collision-resistance" where
       locator := "Section 10.6.2, pp. 416–417" }
   ]
   theorems := [
-    Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHash
+    Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHashProb
   ]
   scope := "Hypotheses: RSAOneWay gen, the RSA assumption (Attack Game 10.3 and Definition 10.5, \
     pp. 404–405) for a key law gen on RSADesc with a uniform challenge in Z_N, and that the \
@@ -9002,18 +9002,24 @@ register_result "rsa-hash-collision-resistance" where
     fixes one prime e and draws keys with RSAGen(ℓ, e); here gen is any law, which need not be \
     efficiently samplable, and the assumption is Boneh–Shoup's when gen is their RSAGen(ℓ, e) \
     for a prime e. Conclusion: H_rsa(a, b) = a^e y^b mod N (rsaHash, p. 415), keyed by (N, e, y) \
-    with y uniform among the units modulo N (rsaHashSetup), is collision resistant \
-    (CollisionResistantForOn: Attack Game 8.1 and Definitions 8.1–8.2, pp. 290–291) on its \
-    domain Z_N^* × I_e against uniform strict PPT finders given 1^n and the key. Messages are \
-    words: validRSAHashInput accepts the canonical encodings of pairs (a, b) with a < N coprime \
-    to N and b < e, so distinct valid words are distinct pairs; digests are natural numbers \
-    below N. The proof's B′ is rsaHashToRSA, certified strict PPT (isPPT_rsaHashToRSA), and \
-    Theorem 10.5 (RSAOneWay.rsaUnitOneWay) passes from the unit-preimage game to the RSA game; \
-    RSAUnitOneWay.collisionResistantForOn_rsaHash, in the same module, states the conclusion \
+    with y drawn by the certified strict-PPT fair-coin sampler rsaHashSampleBase \
+    (isPPTOn_rsaHashSampleBase, isPPTOn_rsaHashKeyGenProb; rsaHashSetupProb), which runs n \
+    independent trials of N.size + n fair bits reduced mod N and returns the first residue coprime \
+    to N (falling back to 1), is collision resistant (CollisionResistantForOn: Attack Game 8.1 and \
+    Definitions 8.1–8.2, pp. 290–291) on its domain Z_N^* × I_e against uniform strict PPT finders \
+    given 1^n and the key. Because φ(N)/N ≥ 1/3 for distinct primes p and q, rsaHashSampleBase is \
+    within total-variation distance (2/3)^n + n/2^n of exact uniform sampling on Z_N^* \
+    (closeTo_rsaHashSampleBase, closeTo_rsaHashSetupProb), where the source draws y exactly \
+    uniformly. Messages are words: validRSAHashInput accepts the canonical encodings of pairs \
+    (a, b) with a < N coprime to N and b < e, so distinct valid words are distinct pairs; digests \
+    are natural numbers below N. The proof's B′ is rsaHashToRSA, certified strict PPT \
+    (isPPT_rsaHashToRSA), and Theorem 10.5 (RSAOneWay.rsaUnitOneWay) passes from the unit-preimage \
+    game to the RSA game; RSAUnitOneWay.collisionResistantForOn_rsaHashProb states the conclusion \
     from that variant assumption. Hash evaluation and the domain test are polynomial time \
     (computableInPolyTime_rsaHash, computableInPolyTime_validRSAHashInput). Asymptotic; \
-    succProbability_collisionGameFor_rsaHash_le_rsaInversionGame, in the same module, is the \
-    bound (10.3), CRadv[A, H_rsa] ≤ RSAadv[B, ℓ, e]."
+    succProbability_collisionGameFor_rsaHashProb_le_rsaInversionGame adds (2/3)^n + n/2^n to the \
+    exact ideal-sampling bound (10.3) succProbability_collisionGameFor_rsaHash_le_rsaInversionGame \
+    in RSAHash.lean."
 
 register_result "rsa-crt-fault-attack" where
   title := "RSA-CRT inversion is correct for odd primes, and a fault in its mod-p half reveals \

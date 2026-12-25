@@ -37,6 +37,9 @@ pp. 404–405, 416).
 * `Cslib.Crypto.rsaUnitOneWay_of_controlWithin`, `Cslib.Crypto.rsaOneWay_of_controlWithin`:
   asymptotic recovery of `RSAUnitOneWay` and `RSAOneWay` from negligible finite-control
   `WithinRSAInversionControl` bounds.
+* `Cslib.Crypto.exists_withinRSAInversionControl_unitRSAToRSA`,
+  `Cslib.Crypto.succWithin_rsaUnitInversionGame_of_rsaControlWithin`: adversary-independent
+  finite-control lift for `unitRSAToRSA` and concrete Theorem 10.5 `Game.SuccWithin` transfer.
 * `Cslib.Crypto.isPPT_rsaUnitTrivialOneInverter`,
   `Cslib.Crypto.succProbability_rsaUnitInversionGame_trivialOne`,
   `Cslib.Crypto.succProbability_rsaUnitInversionGame_trivialOne_ge`,
@@ -85,6 +88,52 @@ theorem rsaOneWay_of_controlWithin {gen : RSAGen}
   intro inverter hinverter
   obtain ⟨B, hb, hw⟩ := exists_withinControlProfile_of_isPPTOn hinverter
   exact negligible_of_le (hneg B hb) fun n => hconc n B inverter (hw n)
+
+/-- **Adversary-independent finite-control lift for `unitRSAToRSA`:** universal machine overheads
+`(kGlue, sGlue, c, d)` (`1 ≤ c`, `1 ≤ d`) lift every `WithinRSAInversionControl n B A` inverter to
+`WithinRSAInversionControl n (keepPrepPostControlProfile kGlue sGlue c d B) (unitRSAToRSA A)`. -/
+theorem exists_withinRSAInversionControl_unitRSAToRSA :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (n : ℕ) (B : ControlProfile) (A : RSAInverter),
+        WithinRSAInversionControl n B A →
+        WithinRSAInversionControl n (keepPrepPostControlProfile kGlue sGlue c d B)
+          (unitRSAToRSA A) := by
+  let post : RSAInput × ℕ → ℕ := fun z =>
+    if Nat.Coprime z.1.challenge z.1.publicKey.N then z.2
+    else rsaNonUnitRoot z.1.publicKey.N z.1.publicKey.e z.1.challenge
+  have _ : ComputableInPolyTime
+      (fun z : RSAInput × ℕ => Nat.gcd z.1.challenge z.1.publicKey.N)
+      (encProd encRSAInput encNat) encNat :=
+    ComputableInPolyTime.binary_gcd' (by realize_ppt) (by realize_ppt)
+  have _ : ComputableInPolyTime
+      (fun z : RSAInput × ℕ => rsaNonUnitRoot z.1.publicKey.N z.1.publicKey.e z.1.challenge)
+      (encProd encRSAInput encNat) encNat :=
+    computableInPolyTime_rsaNonUnitRoot (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (fun z => z.1.challenge.pos)
+  have hpost : ComputableInPolyTime post (encProd encRSAInput encNat) encNat := by
+    realize_ppt [post, Nat.Coprime]
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ :=
+    exists_withinControlProfile_keepPrepPost (ComputableInPolyTime.id' (encIn := encRSAInput))
+      (ComputableInPolyTime.id' (encIn := encRSAInput)) hpost
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => (hpp n B _ hA).congr fun x => ?_⟩
+  by_cases hcop : Nat.Coprime x.challenge x.publicKey.N
+  · simp only [post, unitRSAToRSA, ite_eq_left hcop, pmf_norm, PMF.bind_pure]
+  · simp only [post, unitRSAToRSA, ite_eq_right hcop, pmf_norm, PMF.bind_const]
+
+/-- **Concrete finite-control Theorem 10.5 transfer** ([BonehShoup2023], §10.6.2, p. 416):
+universal machine overheads `(kGlue, sGlue, c, d)` (`1 ≤ c`, `1 ≤ d`), independent of `gen` and
+`εRSA`, transfer every finite-control `WithinRSAInversionControl` bound on `rsaInversionGame gen`
+to `rsaUnitInversionGame gen`. -/
+theorem succWithin_rsaUnitInversionGame_of_rsaControlWithin :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaInversionGame gen) WithinRSAInversionControl εRSA →
+        Game.SuccWithin (rsaUnitInversionGame gen) WithinRSAInversionControl
+          fun n B => εRSA n (keepPrepPostControlProfile kGlue sGlue c d B) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ := exists_withinRSAInversionControl_unitRSAToRSA
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun gen εRSA hRSA n B A hA =>
+    (succProbability_rsaUnitInversionGame_le gen A n).trans
+      (hRSA n _ (unitRSAToRSA A) (hlift n B A hA))⟩
 
 -- Checked input-reading non-vacuity witness for `WithinRSAInversionControl`: evaluating
 -- `pk.eval y` (`y ^ e % N`) reads `pk.N`, `pk.e`, and `y` across all `n`.
