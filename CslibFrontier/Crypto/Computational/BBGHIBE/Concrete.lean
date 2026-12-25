@@ -580,12 +580,17 @@ private theorem eval_bbgZeroQueryDLogAdversary (P : PairingGroupFamily)
   dsimp only [bbgWordMPKOf]
   simp only [hm₀ d hd, hm₁ d hd, Bool.and_self, ↓reduceIte]
   rw [bbgWordEncrypt, ProbComp.eval_bind]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
+  refine PMF.bind_eq_pure_of_forall_mem_support fun ctOpt hct => ?_
   rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hct
   obtain ⟨s, -, rfl⟩ := hct
+  have hvalid0 : bbgValidIDNat (P.G₀.order d)
+      (hs.map fun h => P.G₁.toFamily.smul (d, h, P.G₁.encode d (P.G₁.generator d))).length [] =
+      true :=
+    bbgValidIDNat_eq_true_iff.mpr ⟨Nat.zero_le _, fun _ h => nomatch h⟩
+  dsimp only [bbgWordEncryptDet]
+  simp only [hvalid0, ↓reduceIte, Option.elim_some]
   rw [bbgDLogGuess_apply P decodeDesc decodeG1Exp n d _ _ _ (hDesc d hd),
     ProbOracleComp.run_pure, ProbComp.eval_pure]
-  dsimp only [bbgWordEncryptDet]
   let pair := P.pair d ((β : ZMod (P.G₀.order d)) • P.G₀.generator d)
     ((α : ZMod (P.G₀.order d)) • P.G₁.generator d)
   let z := (s : ZMod (P.G₀.order d)) • pair
@@ -871,12 +876,16 @@ theorem advantage_bbgUnsoundElemAdversary_eq_one (P : PairingGroupFamily)
     simp only [hdecID, Option.elim_some, hmpk1, hDesc d hd,
       ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
       hm₀, hm₁, Bool.and_self, ↓reduceIte, bbgWordEncrypt]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
+    refine PMF.bind_eq_pure_of_forall_mem_support fun ctOpt hct => ?_
     rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hct
     obtain ⟨s, -, rfl⟩ := hct
+    have hvalid0 : bbgValidIDNat (P.G₀.order d)
+        (hs.map fun h => P.G₁.toFamily.smul (d, h, P.G₁.encode d (P.G₁.generator d))).length [] =
+        true :=
+      bbgValidIDNat_eq_true_iff.mpr ⟨Nat.zero_le _, fun _ h => nomatch h⟩
     dsimp only [bbgWordEncryptDet]
-    simp only [encBBGWordCT_apply,
-      (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc]
+    simp only [hvalid0, ↓reduceIte, Option.elim_some, ProbComp.eval_pure,
+      encBBGWordCT_apply, (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode_enc]
     have hpair : P.GT.toFamily.smul (d, s, P.pairEncoded (d,
         P.G₀.smul (d, β, P.G₀.encode d (P.G₀.generator d)),
         P.G₁.toFamily.smul (d, α, P.G₁.encode d (P.G₁.generator d)))) =

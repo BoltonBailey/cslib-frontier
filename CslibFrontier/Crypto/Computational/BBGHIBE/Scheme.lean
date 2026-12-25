@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.BBGHIBE
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable
@@ -22,9 +23,10 @@ import CslibFrontier.Tactic.RealizePPT
 # Word-level BBG '05 HIBE scheme, correctness, and efficiency
 
 This module equips the algebraic BBG '05 constant-size-ciphertext HIBE construction
-(`Cslib.Crypto.BBGHIBE`) with canonical hierarchical identity words (`decodeValidBBGID`),
-structured word-level keys and ciphertexts (`BBGWordMPK`, `BBGWordMSK`, `BBGWordSK`, `BBGWordCT`),
-word-level setup/key-generation/delegation/encryption/decryption algorithms built on
+(`Cslib.Crypto.BBGHIBE`) with canonical hierarchical identity validation (`bbgValidIDNat`,
+`decodeValidBBGID`), structured word-level keys and ciphertexts (`BBGWordMPK`, `BBGWordMSK`,
+`BBGWordSK`, `BBGWordCT`), word-level setup, key-generation, validated delegation and encryption,
+and `BiDecodablePairingGroupFamily` subgroup-validated decryption algorithms built on
 `PrimeOrderGroupFamily.dotProductNat` and `PrimeOrderGroupFamily.cappedAddFold`, exact decryption
 and delegation compatibility, and uniform strict-PPT certificates (`isPPTOn_bbgWordSetup`,
 `computableInPolyTime_bbgWordDecrypt`).
@@ -35,7 +37,8 @@ asymmetric `BGWBroadcastEnc.DecisionBDHEHard` assumption live in
 
 ## Main definitions
 
-* `Cslib.Crypto.BBGHIBE.decodeValidBBGID`: canonical hierarchical identity decoding.
+* `Cslib.Crypto.BBGHIBE.bbgValidIDNat`, `Cslib.Crypto.BBGHIBE.decodeValidBBGID`: canonical
+  hierarchical identity validation and decoding.
 * `Cslib.Crypto.BBGHIBE.BBGWordMPK`, `Cslib.Crypto.BBGHIBE.encBBGWordMPK`,
   `Cslib.Crypto.BBGHIBE.BBGWordMSK`, `Cslib.Crypto.BBGHIBE.encBBGWordMSK`,
   `Cslib.Crypto.BBGHIBE.BBGWordSK`, `Cslib.Crypto.BBGHIBE.encBBGWordSK`,
@@ -50,10 +53,16 @@ asymmetric `BGWBroadcastEnc.DecisionBDHEHard` assumption live in
 
 ## Main results
 
-* `Cslib.Crypto.BBGHIBE.decodeValidBBGID_eq_some_iff`: correctness of canonical identity decoding.
+* `Cslib.Crypto.BBGHIBE.bbgValidIDNat_eq_true_iff`,
+  `Cslib.Crypto.BBGHIBE.decodeValidBBGID_eq_some_iff`: correctness of canonical identity
+  validation and decoding.
 * `Cslib.Crypto.BBGHIBE.natCast_add_dotProductNat_eq_bbgIdSum`,
   `Cslib.Crypto.BBGHIBE.cappedAddFold_hash₀`, `Cslib.Crypto.BBGHIBE.cappedAddFold_hash₁`:
   algebraic bridge lemmas for modular dot-product and capped-fold identity hashes.
+* `Cslib.Crypto.BBGHIBE.bbgWordDelegateDet_eq_none_of_invalid`,
+  `Cslib.Crypto.BBGHIBE.bbgWordEncryptDet_eq_none_of_invalid`,
+  `Cslib.Crypto.BBGHIBE.bbgWordDecrypt_eq_none_of_invalid`: rejection of out-of-depth,
+  malformed-tail, non-canonical-identity, and non-subgroup inputs.
 * `Cslib.Crypto.BBGHIBE.bbgWordDecrypt_encryptDet`,
   `Cslib.Crypto.BBGHIBE.bbgWordDelegateDet_eq`: word-level decryption correctness and delegation
   compatibility with `bbgSecretKey`.
@@ -79,13 +88,21 @@ attribute [local fun_prop] PairingGroupFamily.computableInPolyTime_pairEncoded
 
 section WordHelpers
 
+/-- Boolean validity check for a natural-number BBG '05 hierarchical identity `ids`:
+depth `ids.length ≤ ℓ` and every component in `{1, ..., q - 1}`. -/
+@[expose] def bbgValidIDNat (q ℓ : ℕ) (ids : List ℕ) : Bool :=
+  decide (ids.length ≤ ℓ) && ids.all (fun x => decide (0 < x ∧ x < q))
+
+/-- Characterization of `bbgValidIDNat q ℓ ids = true`. -/
+theorem bbgValidIDNat_eq_true_iff {q ℓ : ℕ} {ids : List ℕ} :
+    bbgValidIDNat q ℓ ids = true ↔ ids.length ≤ ℓ ∧ ∀ x ∈ ids, 0 < x ∧ x < q := by
+  simp [bbgValidIDNat]
+
 /-- Decode a canonical valid BBG '05 hierarchical identity word: a canonical `encList encNat` word
-encoding `ids : List ℕ` of length `≤ ℓ` with every component in `{1, …, q - 1}`. -/
+encoding `ids : List ℕ` of length `≤ ℓ` with every component in `{1, ..., q - 1}`. -/
 @[expose] def decodeValidBBGID (q ℓ : ℕ) (w : List Bool) : Option (List ℕ) :=
   ((PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)).decode w).elim none fun ids =>
-    if decide (ids.length ≤ ℓ) && ids.all (fun x => decide (0 < x ∧ x < q)) then
-      some ids
-    else none
+    if bbgValidIDNat q ℓ ids then some ids else none
 
 /-- Characterization of `decodeValidBBGID q ℓ w = some ids`. -/
 theorem decodeValidBBGID_eq_some_iff {q ℓ : ℕ} {w : List Bool} {ids : List ℕ} :
@@ -94,9 +111,7 @@ theorem decodeValidBBGID_eq_some_iff {q ℓ : ℕ} {w : List Bool} {ids : List �
   let dec : PartialDecoder (encList encNat) :=
     PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat)
   change (dec.decode w).elim none (fun ids =>
-    if decide (ids.length ≤ ℓ) && ids.all (fun x => decide (0 < x ∧ x < q)) then
-      some ids
-    else none) = some ids ↔ _
+    if bbgValidIDNat q ℓ ids then some ids else none) = some ids ↔ _
   cases h : dec.decode w with
   | none =>
     simp only [Option.elim_none, reduceCtorEq, false_iff, not_and]
@@ -107,18 +122,18 @@ theorem decodeValidBBGID_eq_some_iff {q ℓ : ℕ} {w : List Bool} {ids : List �
     have hys : encList encNat ys = w := (dec.decode_eq_some_iff w ys).mp h
     simp only [Option.elim_some]
     split_ifs with hc
-    · simp only [Option.some.injEq, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hc ⊢
+    · obtain ⟨hlen, hall⟩ := bbgValidIDNat_eq_true_iff.mp hc
+      simp only [Option.some.injEq]
       constructor
       · rintro rfl
-        exact ⟨hys, hc.1, hc.2⟩
+        exact ⟨hys, hlen, hall⟩
       · rintro ⟨hw, _, _⟩
         exact (encList encNat).injective (hys.trans hw.symm)
     · simp only [false_iff]
       rintro ⟨hw, hlen, hall⟩
       have hyeq : ys = ids := (encList encNat).injective (hys.trans hw.symm)
       subst hyeq
-      exact hc (Bool.and_eq_true_iff.mpr ⟨decide_eq_true hlen,
-        List.all_eq_true.mpr fun x hx => decide_eq_true (hall x hx)⟩)
+      exact hc (bbgValidIDNat_eq_true_iff.mpr ⟨hlen, hall⟩)
 
 /-- `decodeValidBBGID` is computable in polynomial time (binary `q`, unary `ℓ`). -/
 @[fun_prop] theorem computableInPolyTime_decodeValidBBGID {γ : Type} {encIn : γ ↪ List Bool}
@@ -144,7 +159,7 @@ theorem decodeValidBBGID_eq_some_iff {q ℓ : ℕ} {w : List Bool} {ids : List �
         decide (p.2.length ≤ ℓ p.1) && p.2.all fun x => decide (0 < x ∧ x < q p.1))
       (encProd encIn (encList encNat)) encBool :=
     (ComputableInPolyTime.unary_le' (by fun_prop) (hℓ.comp (by fun_prop))).bool_and' hall
-  unfold decodeValidBBGID
+  unfold decodeValidBBGID bbgValidIDNat
   exact hdec.optionElimWithInput (.const none)
     (ComputableInPolyTime.ite hcond
       ((ComputableInPolyTime.optionSome (encList encNat)).comp (by fun_prop)) (.const none))
@@ -286,45 +301,98 @@ via `sampleExp n d`. -/
       P.G₀.smul (d, (r * msk.hNats.getD (ids.length + j) 0) % q, g₀) }
 
 /-- Deterministic word-level BBG '05 delegation from `ids` to `ids ++ [idNext]` with
-rerandomization `t`, using only `mpk` and `sk`. -/
+rerandomization `t`, using only `mpk` and `sk`. Enforces depth bounds
+(`ids.length < mpk.hsZero.length`), the exact tail-length invariant
+`sk.bs.length = mpk.hsZero.length - ids.length` (implying `sk.bs ≠ []`), and canonical nonzero
+identity components in `{1, ..., q - 1}` for both `ids` and `idNext`, returning `none`
+otherwise. -/
 @[expose] noncomputable def bbgWordDelegateDet (mpk : BBGWordMPK P) (ids : List ℕ) (sk : BBGWordSK)
-    (idNext t : ℕ) : BBGWordSK :=
+    (idNext t : ℕ) : Option BBGWordSK :=
   let d := mpk.desc
-  let zero₀ := P.G₀.encode d 0
-  let hash₀ := P.G₀.cappedAddFold (P.G₀.elemLenBound d) d mpk.h₀Zero
-    ((List.range ids.length).map fun i =>
-      P.G₀.smul (d, ids.getD i 0, mpk.hsZero.getD i zero₀))
-  let hNext := mpk.hsZero.getD ids.length zero₀
-  { a₀ := P.G₀.add (d,
-      P.G₀.add (d, sk.a₀, P.G₀.smul (d, idNext, sk.bs.getD 0 zero₀)),
-      P.G₀.smul (d, t, P.G₀.add (d, hash₀, P.G₀.smul (d, idNext, hNext))))
-    a₁ := P.G₀.add (d, sk.a₁, P.G₀.smul (d, t, P.G₀.encode d (P.G₀.generator d)))
-    bs := (List.range (mpk.hsZero.length - (ids.length + 1))).map fun j =>
-      P.G₀.add (d, sk.bs.tail.getD j zero₀,
-        P.G₀.smul (d, t, mpk.hsZero.getD (ids.length + 1 + j) zero₀)) }
+  let q := P.G₀.order d
+  if decide (ids.length < mpk.hsZero.length) &&
+      (sk.bs.length == mpk.hsZero.length - ids.length) &&
+      ids.all (fun x => decide (0 < x ∧ x < q)) &&
+      decide (0 < idNext ∧ idNext < q) then
+    let zero₀ := P.G₀.encode d 0
+    let hash₀ := P.G₀.cappedAddFold (P.G₀.elemLenBound d) d mpk.h₀Zero
+      ((List.range ids.length).map fun i =>
+        P.G₀.smul (d, ids.getD i 0, mpk.hsZero.getD i zero₀))
+    let hNext := mpk.hsZero.getD ids.length zero₀
+    some
+      { a₀ := P.G₀.add (d,
+          P.G₀.add (d, sk.a₀, P.G₀.smul (d, idNext, sk.bs.getD 0 zero₀)),
+          P.G₀.smul (d, t, P.G₀.add (d, hash₀, P.G₀.smul (d, idNext, hNext))))
+        a₁ := P.G₀.add (d, sk.a₁, P.G₀.smul (d, t, P.G₀.encode d (P.G₀.generator d)))
+        bs := (List.range (mpk.hsZero.length - (ids.length + 1))).map fun j =>
+          P.G₀.add (d, sk.bs.tail.getD j zero₀,
+            P.G₀.smul (d, t, mpk.hsZero.getD (ids.length + 1 + j) zero₀)) }
+  else none
 
-/-- Deterministic word-level BBG '05 constant-size encryption of `m` to `ids`
-with randomness `s`. -/
+/-- `bbgWordDelegateDet` rejects over-depth identities, malformed delegation tails
+(`sk.bs.length ≠ mpk.hsZero.length - ids.length`, in particular `sk.bs = []`), and non-canonical
+or zero components in `ids` or `idNext`. -/
+theorem bbgWordDelegateDet_eq_none_of_invalid (mpk : BBGWordMPK P) (ids : List ℕ) (sk : BBGWordSK)
+    (idNext t : ℕ)
+    (hbad : mpk.hsZero.length ≤ ids.length ∨
+      sk.bs.length ≠ mpk.hsZero.length - ids.length ∨
+      (∃ x ∈ ids, x = 0 ∨ P.G₀.order mpk.desc ≤ x) ∨
+      idNext = 0 ∨ P.G₀.order mpk.desc ≤ idNext) :
+    bbgWordDelegateDet P mpk ids sk idNext t = none := by
+  dsimp only [bbgWordDelegateDet]
+  split_ifs with h
+  · exfalso
+    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
+    rcases h with ⟨⟨⟨hlt, hlen⟩, hall⟩, hnext⟩
+    rcases hbad with hge | hne | ⟨x, hx, hxbad⟩ | h0 | hq
+    · omega
+    · exact hne hlen
+    · have := hall x hx
+      omega
+    · omega
+    · omega
+  · rfl
+
+/-- Deterministic word-level BBG '05 constant-size encryption of `m` to `ids` with randomness `s`.
+Enforces depth bounds (`ids.length ≤ mpk.hsOne.length`) and canonical nonzero identity components
+in `{1, ..., q - 1}` (`bbgValidIDNat`), returning `none` on any invalid identity. -/
 @[expose] noncomputable def bbgWordEncryptDet (mpk : BBGWordMPK P) (ids : List ℕ) (s : ℕ)
-    (m : List Bool) : BBGWordCT :=
+    (m : List Bool) : Option BBGWordCT :=
   let d := mpk.desc
-  let zero₁ := P.G₁.encode d 0
-  let hash₁ := P.G₁.toFamily.cappedAddFold (P.G₁.toFamily.elemLenBound d) d mpk.h₀One
-    ((List.range ids.length).map fun i =>
-      P.G₁.toFamily.smul (d, ids.getD i 0, mpk.hsOne.getD i zero₁))
-  { c₀ := P.G₁.toFamily.smul (d, s, P.G₁.encode d (P.G₁.generator d))
-    c₁ := P.G₁.toFamily.smul (d, s, hash₁)
-    c₂ := P.GT.toFamily.add (d, P.GT.toFamily.smul (d, s, P.pairEncoded (d, mpk.g₂, mpk.u₁)), m) }
+  if bbgValidIDNat (P.G₀.order d) mpk.hsOne.length ids then
+    let zero₁ := P.G₁.encode d 0
+    let hash₁ := P.G₁.toFamily.cappedAddFold (P.G₁.toFamily.elemLenBound d) d mpk.h₀One
+      ((List.range ids.length).map fun i =>
+        P.G₁.toFamily.smul (d, ids.getD i 0, mpk.hsOne.getD i zero₁))
+    some
+      { c₀ := P.G₁.toFamily.smul (d, s, P.G₁.encode d (P.G₁.generator d))
+        c₁ := P.G₁.toFamily.smul (d, s, hash₁)
+        c₂ := P.GT.toFamily.add (d,
+          P.GT.toFamily.smul (d, s, P.pairEncoded (d, mpk.g₂, mpk.u₁)), m) }
+  else none
 
-/-- Probabilistic word-level BBG '05 encryption drawing `s ← sampleExp n mpk.desc`. -/
+/-- `bbgWordEncryptDet` rejects over-depth identities (`mpk.hsOne.length < ids.length`) and
+identities containing zero or non-canonical (`≥ q`) components. -/
+theorem bbgWordEncryptDet_eq_none_of_invalid (mpk : BBGWordMPK P) (ids : List ℕ) (s : ℕ)
+    (m : List Bool)
+    (hbad : mpk.hsOne.length < ids.length ∨
+      ∃ x ∈ ids, x = 0 ∨ P.G₀.order mpk.desc ≤ x) :
+    bbgWordEncryptDet P mpk ids s m = none := by
+  dsimp only [bbgWordEncryptDet]
+  split_ifs with h
+  · exfalso
+    obtain ⟨hlen, hall⟩ := bbgValidIDNat_eq_true_iff.mp h
+    rcases hbad with hgt | ⟨x, hx, hxbad⟩
+    · omega
+    · have := hall x hx
+      omega
+  · rfl
+
+/-- Probabilistic word-level BBG '05 encryption drawing `s ← sampleExp n mpk.desc`, returning
+`none` whenever `ids` fails depth or canonical nonzero-component validation. -/
 @[expose] noncomputable def bbgWordEncrypt (n : ℕ) (mpk : BBGWordMPK P) (ids : List ℕ)
-    (m : List Bool) : ProbComp BBGWordCT :=
+    (m : List Bool) : ProbComp (Option BBGWordCT) :=
   (fun s => bbgWordEncryptDet P mpk ids s m) <$> P.G₀.sampleExp n mpk.desc
-
-/-- Deterministic word-level BBG '05 constant-time (2-pairing) decryption. -/
-@[expose] def bbgWordDecrypt (d : P.G₀.Desc) (sk : BBGWordSK) (ct : BBGWordCT) : List Bool :=
-  P.GT.toFamily.wordSub d ct.c₂
-    (P.GT.toFamily.wordSub d (P.pairEncoded (d, sk.a₀, ct.c₀)) (P.pairEncoded (d, sk.a₁, ct.c₁)))
 
 /-- Word-level setup runs in uniform strict PPT whenever `gen` and `depth` do. -/
 theorem isPPTOn_bbgWordSetup {depth : ℕ → ℕ} {gen : ℕ → ProbComp P.G₀.Desc}
@@ -339,13 +407,6 @@ theorem isPPTOn_bbgWordSetup {depth : ℕ → ℕ} {gen : ℕ → ProbComp P.G�
       (encBBGWordMPK P) := by
     realize_ppt [bbgWordMPKOf]
   realize_ppt [bbgWordSetup]
-
-/-- Word-level decryption runs in deterministic polynomial time. -/
-theorem computableInPolyTime_bbgWordDecrypt :
-    ComputableInPolyTime (fun p : P.G₀.Desc × BBGWordSK × BBGWordCT =>
-      bbgWordDecrypt P p.1 p.2.1 p.2.2)
-      (encProd P.G₀.encDesc (encProd encBBGWordSK encBBGWordCT)) encBits := by
-  realize_ppt [bbgWordDecrypt]
 
 /-! #### Algebraic bridge between word-level and typed BBG '05 objects -/
 
@@ -458,74 +519,73 @@ theorem cappedAddFold_hash₁ {d : P.G₀.Desc} {ℓ : ℕ} (mpk : BBGMPK P d �
   cappedAddFold_hash_ofFamily P.G₁.toFamily mpk.h₀One mpk.hsOne ids
 
 private theorem bbgWordEncryptDet_eq {d : P.G₀.Desc} {ℓ : ℕ} (mpk : BBGMPK P d ℓ) (ids : List ℕ)
-    (s : ℕ) (m : P.GT.Carrier d) :
+    (hids : bbgValidIDNat (P.G₀.order d) ℓ ids = true) (s : ℕ) (m : P.GT.Carrier d) :
     bbgWordEncryptDet P (bbgWordMPKOfTyped P mpk) ids s (P.GT.encode d m) =
-      bbgWordCTOfTyped P (bbgCiphertext P mpk (ids.map Nat.cast) (s : ZMod (P.G₀.order d)) m) := by
+      some (bbgWordCTOfTyped P
+        (bbgCiphertext P mpk (ids.map Nat.cast) (s : ZMod (P.G₀.order d)) m)) := by
+  have hlen : (bbgWordMPKOfTyped P mpk).hsOne.length = ℓ := by
+    simp [bbgWordMPKOfTyped]
+  dsimp only [bbgWordEncryptDet]
+  simp only [show (bbgWordMPKOfTyped P mpk).desc = d from rfl, hlen, hids, ↓reduceIte]
+  congr 1
   refine BBGWordCT.ext ?_ ?_ ?_
-  · simp [bbgWordEncryptDet, bbgWordMPKOfTyped, bbgWordCTOfTyped, bbgCiphertext, P.G₁.smul_encode]
-  · dsimp only [bbgWordEncryptDet, bbgWordCTOfTyped, bbgCiphertext]
+  · simp [bbgWordMPKOfTyped, bbgWordCTOfTyped, bbgCiphertext, P.G₁.smul_encode]
+  · dsimp only [bbgWordCTOfTyped, bbgCiphertext]
     rw [show (bbgWordMPKOfTyped P mpk).desc = d from rfl, cappedAddFold_hash₁]
     exact P.G₁.smul_encode d s _
-  · simp [bbgWordEncryptDet, bbgWordMPKOfTyped, bbgWordCTOfTyped, bbgCiphertext,
+  · simp [bbgWordMPKOfTyped, bbgWordCTOfTyped, bbgCiphertext,
       P.pairEncoded_encode, P.GT.smul_encode, P.GT.add_encode]
 
-private theorem bbgWordDecrypt_eq {d : P.G₀.Desc} (sk : BBGSK P d) (ct : BBGCT P d) :
-    bbgWordDecrypt P d (bbgWordSKOfTyped P sk) (bbgWordCTOfTyped P ct) =
-      P.GT.encode d (bbgDecrypt P sk ct) := by
-  simp only [bbgWordDecrypt, bbgWordSKOfTyped, bbgWordCTOfTyped, P.pairEncoded_encode, bbgDecrypt]
-  change P.GT.toFamily.wordSub d (P.GT.toFamily.encode d ct.c₂)
-    (P.GT.toFamily.wordSub d (P.GT.toFamily.encode d (P.pair d sk.a₀ ct.c₀))
-      (P.GT.toFamily.encode d (P.pair d sk.a₁ ct.c₁))) = _
-  rw [P.GT.toFamily.wordSub_encode, P.GT.toFamily.wordSub_encode]
-
-/-- **Word-level BBG '05 decryption correctness**: for any master key pair derived from
-`(d, α, β, δ, hs)`, any identity `ids`, exponents `r, s`, and target-group message `m`,
-word-level decryption recovers `P.GT.encode d m`. -/
-theorem bbgWordDecrypt_encryptDet (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List ℕ) (r s : ℕ)
-    (m : P.GT.Carrier d) :
-    bbgWordDecrypt P d (bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ ids r)
-        (bbgWordEncryptDet P (bbgWordMPKOf P d α β δ hs) ids s (P.GT.encode d m)) =
-      P.GT.encode d m := by
-  rw [bbgWordSecretKey_eq, bbgWordMPKOf_eq, bbgWordEncryptDet_eq, bbgWordDecrypt_eq,
-    bbgDecrypt_ciphertext]
-
-/-- **Word-level BBG '05 delegation compatibility**: delegating a word-level key for `ids`
-(with `ids.length < hs.length`) to `ids ++ [idNext]` with rerandomization `t` produces the exact
-word-level secret key with randomness `r + t`. -/
+/-- **Word-level BBG '05 delegation compatibility**: delegating a word-level key for a canonical
+valid identity `ids` (with `ids.length < hs.length`) to `ids ++ [idNext]` (with
+`0 < idNext < q`) using rerandomization `t` produces `some` of the exact word-level secret key
+with randomness `r + t`. -/
 theorem bbgWordDelegateDet_eq (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List ℕ)
-    (hids : ids.length < hs.length) (r idNext t : ℕ) :
+    (hids : ids.length < hs.length)
+    (hids_range : ∀ x ∈ ids, 0 < x ∧ x < P.G₀.order d)
+    (r idNext t : ℕ) (hnext : 0 < idNext ∧ idNext < P.G₀.order d) :
     bbgWordDelegateDet P (bbgWordMPKOf P d α β δ hs) ids
         (bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ ids r) idNext t =
-      bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ (ids ++ [idNext]) (r + t) := by
+      some (bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ (ids ++ [idNext]) (r + t)) := by
   let mskZ := bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩
   let mpkZ := bbgMPKOf P mskZ
   let skZ := bbgSecretKey P mskZ (ids.map Nat.cast) (r : ZMod (P.G₀.order d))
   rw [bbgWordMPKOf_eq, bbgWordSecretKey_eq, bbgWordSecretKey_eq]
+  have hlen_bs : skZ.bs.length = hs.length - ids.length := by simp [skZ, bbgSecretKey]
+  have hcond : (decide (ids.length < (bbgWordMPKOfTyped P mpkZ).hsZero.length) &&
+      ((bbgWordSKOfTyped P skZ).bs.length ==
+        (bbgWordMPKOfTyped P mpkZ).hsZero.length - ids.length) &&
+      ids.all (fun x => decide (0 < x ∧ x < P.G₀.order (bbgWordMPKOfTyped P mpkZ).desc)) &&
+      decide (0 < idNext ∧ idNext < P.G₀.order (bbgWordMPKOfTyped P mpkZ).desc)) = true := by
+    simp only [bbgWordMPKOfTyped, bbgWordSKOfTyped, List.length_ofFn, List.length_map, hlen_bs,
+      beq_self_eq_true, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+    exact ⟨⟨hids, fun x hx => decide_eq_true (hids_range x hx)⟩, decide_eq_true hnext⟩
   have hhead : (bbgWordSKOfTyped P skZ).bs.getD 0 (P.G₀.encode d 0) =
       P.G₀.encode d (skZ.bs.headD 0) := by
     cases h : skZ.bs <;> simp [bbgWordSKOfTyped, h]
   have hdel : bbgWordDelegateDet P (bbgWordMPKOfTyped P mpkZ) ids (bbgWordSKOfTyped P skZ)
-      idNext t = bbgWordSKOfTyped P (bbgDelegateDet P mpkZ (ids.map Nat.cast) skZ
-        (idNext : ZMod (P.G₀.order d)) (t : ZMod (P.G₀.order d))) := by
+      idNext t = some (bbgWordSKOfTyped P (bbgDelegateDet P mpkZ (ids.map Nat.cast) skZ
+        (idNext : ZMod (P.G₀.order d)) (t : ZMod (P.G₀.order d)))) := by
+    dsimp only [bbgWordDelegateDet]
+    simp only [hcond, ↓reduceIte]
+    congr 1
     refine BBGWordSK.ext ?_ ?_ ?_
-    · dsimp only [bbgWordDelegateDet, bbgDelegateDet]
+    · dsimp only [bbgDelegateDet]
       rw [show (bbgWordMPKOfTyped P mpkZ).desc = d from rfl, cappedAddFold_hash₀, hhead]
       simp only [bbgWordSKOfTyped, bbgWordMPKOfTyped,
         List.getD_eq_getElem?_getD, List.length_ofFn, List.length_map, hids, ↓reduceDIte,
         getElem?_pos, List.getElem_ofFn, Option.getD_some, P.G₀.smul_encode, P.G₀.add_encode]
-    · simp only [bbgWordDelegateDet, bbgWordSKOfTyped, bbgWordMPKOfTyped, bbgDelegateDet,
+    · simp only [bbgWordSKOfTyped, bbgWordMPKOfTyped, bbgDelegateDet,
         P.G₀.smul_encode, P.G₀.add_encode]
-    · have hlen_bs : skZ.bs.length = hs.length - ids.length := by simp [skZ, bbgSecretKey]
-      have hlen_tail : skZ.bs.tail.length = hs.length - (ids.length + 1) := by
+    · have hlen_tail : skZ.bs.tail.length = hs.length - (ids.length + 1) := by
         rw [List.length_tail, hlen_bs]
         omega
-      refine List.ext_getElem (by simp [bbgWordDelegateDet, bbgWordSKOfTyped, bbgDelegateDet,
+      refine List.ext_getElem (by simp [bbgWordSKOfTyped, bbgDelegateDet,
           bbgWordMPKOfTyped, hlen_tail]) fun j hj₁ _ => ?_
-      simp only [bbgWordDelegateDet, bbgWordMPKOfTyped, List.length_map, List.length_range,
-        List.length_ofFn] at hj₁
+      simp only [bbgWordMPKOfTyped, List.length_map, List.length_range, List.length_ofFn] at hj₁
       have hkj : ids.length + 1 + j < hs.length := by omega
       have hjt : j < skZ.bs.tail.length := by omega
-      simp only [bbgWordDelegateDet, bbgWordSKOfTyped, bbgDelegateDet, bbgWordMPKOfTyped,
+      simp only [bbgWordSKOfTyped, bbgDelegateDet, bbgWordMPKOfTyped,
         List.getElem_map, List.getElem_range, List.getElem_zipWith, ← List.map_tail,
         List.length_map, List.getD_eq_getElem?_getD, List.length_ofFn,
         hkj, ↓reduceDIte, hjt, getElem?_pos, List.getElem_ofFn, Option.getD_some,
@@ -535,5 +595,72 @@ theorem bbgWordDelegateDet_eq (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List 
   rfl
 
 end WordScheme
+
+section WordDecrypt
+
+variable (P : BiDecodablePairingGroupFamily)
+
+/-- Deterministic word-level BBG '05 2-pairing decryption over a `BiDecodablePairingGroupFamily`.
+Validates canonical `G₀` subgroup membership (`P.isElem₀`) on `(sk.a₀, sk.a₁)` and canonical `G₁`
+subgroup membership (`P.isElem₁`) on `(ct.c₀, ct.c₁)`, returning `none` if any check fails. -/
+@[expose] def bbgWordDecrypt (d : P.G₀.Desc) (sk : BBGWordSK) (ct : BBGWordCT) :
+    Option (List Bool) :=
+  if P.isElem₀ (d, sk.a₀) && P.isElem₀ (d, sk.a₁) &&
+      P.isElem₁ (d, ct.c₀) && P.isElem₁ (d, ct.c₁) then
+    some (P.GT.toFamily.wordSub d ct.c₂
+      (P.GT.toFamily.wordSub d (P.pairEncoded (d, sk.a₀, ct.c₀))
+        (P.pairEncoded (d, sk.a₁, ct.c₁))))
+  else none
+
+/-- Word-level decryption runs in deterministic polynomial time. -/
+theorem computableInPolyTime_bbgWordDecrypt :
+    ComputableInPolyTime (fun p : P.G₀.Desc × BBGWordSK × BBGWordCT =>
+      bbgWordDecrypt P p.1 p.2.1 p.2.2)
+      (encProd P.G₀.encDesc (encProd encBBGWordSK encBBGWordCT)) (encSilentOption encBits) := by
+  realize_ppt [bbgWordDecrypt]
+
+/-- `bbgWordDecrypt` returns `none` whenever any key component fails canonical `G₀` subgroup
+membership (`P.isElem₀`) or any ciphertext component fails canonical `G₁` subgroup membership
+(`P.isElem₁`). -/
+theorem bbgWordDecrypt_eq_none_of_invalid (d : P.G₀.Desc) (sk : BBGWordSK) (ct : BBGWordCT)
+    (hbad : P.isElem₀ (d, sk.a₀) = false ∨ P.isElem₀ (d, sk.a₁) = false ∨
+      P.isElem₁ (d, ct.c₀) = false ∨ P.isElem₁ (d, ct.c₁) = false) :
+    bbgWordDecrypt P d sk ct = none := by
+  rcases hbad with h | h | h | h <;> simp [bbgWordDecrypt, h]
+
+private theorem bbgWordDecrypt_eq {d : P.G₀.Desc} (sk : BBGSK P.toPairingGroupFamily d)
+    (ct : BBGCT P.toPairingGroupFamily d) :
+    bbgWordDecrypt P d (bbgWordSKOfTyped P.toPairingGroupFamily sk)
+        (bbgWordCTOfTyped P.toPairingGroupFamily ct) =
+      some (P.GT.encode d (bbgDecrypt P.toPairingGroupFamily sk ct)) := by
+  have ha0 : P.isElem₀ (d, P.G₀.encode d sk.a₀) = true := P.toDecodableG₀.isElem_encode d sk.a₀
+  have ha1 : P.isElem₀ (d, P.G₀.encode d sk.a₁) = true := P.toDecodableG₀.isElem_encode d sk.a₁
+  have hc0 : P.isElem₁ (d, P.G₁.encode d ct.c₀) = true := P.G₁Dec.isElem_encode d ct.c₀
+  have hc1 : P.isElem₁ (d, P.G₁.encode d ct.c₁) = true := P.G₁Dec.isElem_encode d ct.c₁
+  simp only [bbgWordDecrypt, bbgWordSKOfTyped, bbgWordCTOfTyped, ha0, ha1, hc0, hc1,
+    Bool.and_self, ↓reduceIte, P.pairEncoded_encode, bbgDecrypt]
+  congr 1
+  change P.GT.toFamily.wordSub d (P.GT.toFamily.encode d ct.c₂)
+    (P.GT.toFamily.wordSub d (P.GT.toFamily.encode d (P.pair d sk.a₀ ct.c₀))
+      (P.GT.toFamily.encode d (P.pair d sk.a₁ ct.c₁))) = _
+  rw [P.GT.toFamily.wordSub_encode, P.GT.toFamily.wordSub_encode]
+
+/-- **Word-level BBG '05 decryption correctness**: for any master key pair derived from
+`(d, α, β, δ, hs)` over a `BiDecodablePairingGroupFamily`, any canonical valid identity `ids`
+(`bbgValidIDNat (P.G₀.order d) hs.length ids = true`), exponents `r, s`, and target-group message
+`m`, encryption produces a ciphertext whose word-level decryption recovers
+`some (P.GT.encode d m)`. -/
+theorem bbgWordDecrypt_encryptDet (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List ℕ)
+    (hids : bbgValidIDNat (P.G₀.order d) hs.length ids = true) (r s : ℕ) (m : P.GT.Carrier d) :
+    (bbgWordEncryptDet P.toPairingGroupFamily
+        (bbgWordMPKOf P.toPairingGroupFamily d α β δ hs) ids s (P.GT.encode d m)).bind
+      (bbgWordDecrypt P d
+        (bbgWordSecretKey P.toPairingGroupFamily ⟨d, α, β, δ, hs⟩ ids r)) =
+      some (P.GT.encode d m) := by
+  rw [bbgWordSecretKey_eq, bbgWordMPKOf_eq,
+    bbgWordEncryptDet_eq P.toPairingGroupFamily _ _ hids, Option.bind_some,
+    bbgWordDecrypt_eq, bbgDecrypt_ciphertext]
+
+end WordDecrypt
 
 end Cslib.Crypto.BBGHIBE

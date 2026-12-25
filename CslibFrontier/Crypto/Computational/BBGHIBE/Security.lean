@@ -168,8 +168,9 @@ for `m_bit`, and rejects (`false`) on invalid target identities or messages fail
       let oracle := bbgWordRealKeyOracle P n msk targetID
       let out₁ ← (A.choose n st₀ (encBBGWordMPK P mpk)).run oracle
       if isElemT (mpk.desc, out₁.msg₀) && isElemT (mpk.desc, out₁.msg₁) then do
-        let ct ← bbgWordEncrypt P n mpk targetID (if bit then out₁.msg₁ else out₁.msg₀)
-        (A.guess n out₁.state (encBBGWordCT ct)).run oracle
+        let ctOpt ← bbgWordEncrypt P n mpk targetID (if bit then out₁.msg₁ else out₁.msg₀)
+        ctOpt.elim (return false) fun ct =>
+          (A.guess n out₁.state (encBBGWordCT ct)).run oracle
       else return false
 
 /-- Asymptotic word-level selective-ID IND-sID-CPA security of BBG '05 HIBE against uniform
@@ -1017,14 +1018,17 @@ private theorem eval_bbgWordSelectiveExperiment_eq {depth : ℕ → ℕ}
     PMF.bind_bind, PMF.pure_bind, show ∀ d α β δ hs, (bbgWordMPKOf P d α β δ hs).desc = d from
       fun _ _ _ _ _ => rfl]
   pmf_swap with d t
-  cases decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
+  cases hdec : decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
   | none => simp [ProbComp.eval_pure, PMF.bind_const]
   | some targetID =>
+    obtain ⟨_, htLen, htRange⟩ := decodeValidBBGID_eq_some_iff.mp hdec
     simp only [Option.elim_some, ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
-    generalize hℓ : depth n = ℓ
+    generalize hℓ : depth n = ℓ at htLen ⊢
     peel_binds α β δ hs
     have hlen : hs.length = ℓ := ((ProbComp.mem_support_replicate_iff _ _ _).mp hs_mem).1
     subst hlen
+    have htValid : bbgValidIDNat (P.G₀.order d) hs.length targetID = true :=
+      bbgValidIDNat_eq_true_iff.mpr ⟨htLen, htRange⟩
     let msk : BBGMSK P d hs.length := ⟨α, β, δ, fun i => (hs.getD i.val 0 : ZMod (P.G₀.order d))⟩
     have hmskEq : bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩ = msk :=
       congrArg (BBGMSK.mk _ _ _) (funext fun i => by simp [List.getD_eq_getElem?_getD, i.isLt])
@@ -1032,18 +1036,22 @@ private theorem eval_bbgWordSelectiveExperiment_eq {depth : ℕ → ℕ}
       hmskEq ▸ bbgWordMPKOf_eq P d α β δ hs
     have hctEq (m) : ProbComp.eval (bbgWordEncrypt P n (bbgWordMPKOf P d α β δ hs) targetID m) =
         (ProbComp.eval (P.G₀.sampleExp n d)).map fun s : ℕ =>
-          bbgWordCTOfScalar P msk targetID s m := by
+          some (bbgWordCTOfScalar P msk targetID s m) := by
       rw [hmpkEq]
       refine (ProbComp.eval_map _ _).trans (congrArg _ (funext fun s => ?_))
       dsimp only [bbgWordEncryptDet]
-      rw [show (bbgWordMPKOfTyped P (bbgMPKOf P msk)).desc = d from rfl, cappedAddFold_hash₁]
+      have hhs1 : (bbgWordMPKOfTyped P (bbgMPKOf P msk)).hsOne.length = hs.length := by
+        simp [bbgWordMPKOfTyped]
+      rw [show (bbgWordMPKOfTyped P (bbgMPKOf P msk)).desc = d from rfl, hhs1, htValid]
+      simp only [↓reduceIte]
+      rw [cappedAddFold_hash₁]
       simp [bbgWordMPKOfTyped, P.pairEncoded_encode, PrimeOrderGroupFamily.Companion.toFamily,
         P.G₁.smul_encode, P.GT.smul_encode, bbgWordCTOfScalar]
     have horEq : bbgWordRealKeyOracle P n ⟨d, α, β, δ, hs⟩ targetID =
         bbgRealOracleZ P n msk targetID :=
       funext fun req => by
         simp [bbgWordRealKeyOracle, bbgRealOracleZ, bbgWordSecretKey_eq, hmskEq, msk]
-    simp only [bbgExp, hctEq, horEq]
+    simp only [bbgExp, hctEq, horEq, PMF.bind_map, Function.comp_def, Option.elim_some]
     simp only [hmpkEq, msk]
 
 private theorem bdheRealGame_bbgWordSelectiveToBDHE_eq {depth : ℕ → ℕ}
