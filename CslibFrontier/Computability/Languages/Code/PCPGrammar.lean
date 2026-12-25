@@ -94,6 +94,8 @@ namespace Cslib.Language.PCPCode
 
 open Cslib.PostCorrespondence InformationTheory Cslib.ForMathlib
 open _root_.ContextFreeGrammar (derives_map_terminal_iff mem_language_iff)
+open ListGrammar (linRule termRule derives_linRule derives_termRule
+  primrec₂_linRule primrec_termRule)
 
 /-- The marker letters as `Fin 7`. -/
 def Mark.equivFin : Mark ≃ Fin 7 where
@@ -114,15 +116,6 @@ instance : Primcodable Mark := Primcodable.ofEquiv _ Mark.equivFin
 variable {α : Type*}
 
 /-! ### The grammars -/
-
-/-- The rule `A → u B v`. -/
-private def linRule (A : ℕ) (u : List (α ⊕ Mark)) (B : ℕ) (v : List (α ⊕ Mark)) :
-    ContextFreeRule (α ⊕ Mark) ℕ :=
-  ⟨A, u.map .terminal ++ .nonterminal B :: v.map .terminal⟩
-
-/-- The rule `A → w`. -/
-private def termRule (A : ℕ) (w : List (α ⊕ Mark)) : ContextFreeRule (α ⊕ Mark) ℕ :=
-  ⟨A, w.map .terminal⟩
 
 /-- The words `(a, b)` of the rules `k → a k b | a b` of the nonterminal `k ∈ {1, 2, 3, 4}` for
 the domino `d` with index `i`. -/
@@ -215,16 +208,6 @@ private theorem isLinear_termRule {A : ℕ} {u : List (α ⊕ Mark)} :
 section Language
 
 variable {G : ListGrammar (α ⊕ Mark)} {w : List (α ⊕ Mark)}
-
-private theorem derives_linRule {A B : ℕ} {u v : List (α ⊕ Mark)} :
-    G.toGrammar.Derives (linRule A u B v).output (w.map .terminal) ↔
-      ∃ x, w = u ++ x ++ v ∧ G.toGrammar.Derives [.nonterminal B] (x.map .terminal) :=
-  ContextFreeGrammar.derives_terminal_nonterminal_terminal_iff
-
-private theorem derives_termRule {A : ℕ} {u : List (α ⊕ Mark)} :
-    G.toGrammar.Derives (termRule A u).output (w.map .terminal) ↔ w = u := by
-  refine (derives_map_terminal_iff (w := u)).trans
-    ⟨fun h => (List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj) h), fun h => h ▸ rfl⟩
 
 /-- The words `a_{j_0} ⋯ a_{j_{m-1}} b_{j_{m-1}} ⋯ b_{j_0}` derived from a nonterminal with rules
 `k → a_j k b_j | a_j b_j`. -/
@@ -503,17 +486,6 @@ section Primrec
 
 variable [Primcodable α]
 
-private theorem primrec₂_linRule (A B : ℕ) :
-    Primrec₂ fun u v : List (α ⊕ Mark) => linRule A u B v :=
-  have ht := (Symbol.primrec_terminal (N := ℕ) (T := α ⊕ Mark)).comp Primrec.snd
-  ContextFreeRule.primrec₂_mk.comp (Primrec.const A)
-    (Primrec.list_append.comp (Primrec.list_map Primrec.fst ht.to₂)
-      (Primrec.list_cons.comp (Primrec.const _) (Primrec.list_map Primrec.snd ht.to₂)))
-
-private theorem primrec_termRule (A : ℕ) : Primrec fun u : List (α ⊕ Mark) => termRule A u :=
-  ContextFreeRule.primrec₂_mk.comp (Primrec.const A)
-    (Primrec.list_map Primrec.id ((Symbol.primrec_terminal (N := ℕ)).comp Primrec.snd).to₂)
-
 private theorem primrec_nestRules (k : ℕ) : Primrec (nestRules (α := α) k) :=
   Primrec.list_cons.comp ((primrec₂_linRule k k).comp Primrec.fst Primrec.snd)
     (Primrec.list_cons.comp ((primrec_termRule k).comp
@@ -594,7 +566,7 @@ theorem language_pcpWrapGrammar (a b c d : List (α ⊕ Mark)) (P : List (Domino
     (pcpWrapGrammar a b c d P).toGrammar.language =
       {w | (∃ is, is ≠ [] ∧ w = a ++ body P tops is ++ b) ∨
         ∃ is, is ≠ [] ∧ w = c ++ body P bottoms is ++ d} := by
-  have hst : ∀ r ∈ [linRule (α := α) 0 a 1 b, linRule 0 c 2 d], r.input = 0 := by
+  have hst : ∀ r ∈ [linRule 0 a 1 b, linRule 0 c 2 d], r.input = 0 := by
     simp [linRule]
   obtain ⟨h1, h2, -, -⟩ := derives_core_iff_body (P := P) hst
   ext w
