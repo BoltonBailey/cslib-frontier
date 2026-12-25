@@ -225,12 +225,6 @@ private theorem stepInput_toH (hm : HComMulWordState) (i : Fin 2) (x : HComMulIn
       ((hm.stepInput i x).1, (hm.stepInput i x).2.toHComMulState) :=
   (HComMulWordState.stepInput_toHComMulState i x hm).symm
 
-private theorem contains_cons_upd2 (l : List (ℕ × Fin 2)) (w : ℕ) (r : Fin 2) :
-    (fun w' r' => ((w, r) :: l).contains (w', r')) =
-      agmwUpd2 (fun w' r' => l.contains (w', r')) w r true := by
-  funext w' r'
-  by_cases he : w' = w <;> by_cases hr : r' = r <;> simp [agmwUpd2, he, hr]
-
 private theorem toAGMWPartyState_updates (p : AGMWPartyWordState) (w : ℕ) (op : AuthGMWWireOp 2)
     (r : Fin 2) (b : Bool) :
     ({ p with wireCmd := (w, op) :: p.wireCmd, started := w :: p.started } :
@@ -259,12 +253,13 @@ private theorem toAGMWPartyState_updates (p : AGMWPartyWordState) (w : ℕ) (op 
         opened := Function.update p.toAGMWPartyState.opened w (some b) } := by
   have hl := Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate (β := AuthGMWWireOp 2) w op
   have hc := Cslib.ForMathlib.List.contains_cons_eq_functionUpdate w
+  have hc2 := Cslib.ForMathlib.List.contains_pair_cons_eq_functionUpdate w r
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact agmwPartyState_eq (hl _) rfl rfl rfl (hc _) rfl rfl rfl rfl rfl rfl rfl
   · exact agmwPartyState_eq (hl _) rfl rfl rfl (hc _) (hc _) rfl rfl rfl rfl rfl rfl
   · exact agmwPartyState_eq rfl rfl rfl rfl rfl (hc _) rfl rfl rfl rfl rfl rfl
-  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl (contains_cons_upd2 _ _ _) rfl rfl rfl
-  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl (contains_cons_upd2 _ _ _) rfl rfl
+  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl (hc2 _) rfl rfl rfl
+  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl (hc2 _) rfl rfl
   · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate _ _ _) rfl
 

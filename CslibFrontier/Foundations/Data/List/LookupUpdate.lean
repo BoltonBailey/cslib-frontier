@@ -26,11 +26,17 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `Cslib.ForMathlib.List.lookup_isSome_cons_eq_functionUpdate`,
   `Cslib.ForMathlib.List.lookup_getD_cons_eq_functionUpdate`,
   `Cslib.ForMathlib.List.lookup_pair_cons`,
-  `Cslib.ForMathlib.List.lookup_pair_cons_eq_functionUpdate`: extending an association list
-  updates `List.lookup` (and its `isSome` / `getD` / curried pair projections) via
-  `Function.update` or curried pair lookup.
-* `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`: extending a list updates
-  `List.contains` via `Function.update`.
+  `Cslib.ForMathlib.List.lookup_pair_cons_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.lookup_pair_cons_map_eq_functionUpdate`: extending an association
+  list updates `List.lookup` (and its `isSome` / `getD` / curried pair and mapped projections)
+  via `Function.update` or curried pair lookup.
+* `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.contains_pair_cons_eq_functionUpdate`,
+  `Cslib.ForMathlib.List.contains_pair_cons_ite_eq_functionUpdate`: extending a list (or pair
+  list) updates `List.contains` (and curried pair containment / `ite` projections) via
+  `Function.update`.
+* `Cslib.ForMathlib.List.comp_functionUpdate_pair`: post-composing a function with a
+  two-coordinate curried `Function.update` distributes it into the updated value.
 * `Cslib.ForMathlib.List.lookup_upsertAssoc`: lookup law for `upsertAssoc`.
 * `Cslib.ForMathlib.List.lookup_map_pair`: key-dependent value projection commutes with
   `List.lookup`.
@@ -101,6 +107,55 @@ theorem Cslib.ForMathlib.List.lookup_pair_cons_eq_functionUpdate {α β γ : Typ
   (congrArg Function.curry
     (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate (a, b) v l)).trans
     (Function.curry_update (fun x => l.lookup x) (a, b) (some v))
+
+/-- Prepending `(a, b)` to a pair list updates curried containment via `Function.update`. -/
+theorem Cslib.ForMathlib.List.contains_pair_cons_eq_functionUpdate {α β : Type*}
+    [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β] [DecidableEq α] [DecidableEq β]
+    (a : α) (b : β) (l : List (α × β)) :
+    (fun a' b' => ((a, b) :: l).contains (a', b')) =
+      Function.update (fun a' b' => l.contains (a', b')) a
+        (Function.update (fun b' => l.contains (a, b')) b true) :=
+  (congrArg Function.curry
+    (Cslib.ForMathlib.List.contains_cons_eq_functionUpdate (a, b) l)).trans
+    (Function.curry_update (fun x => l.contains x) (a, b) true)
+
+/-- Post-composing `f` onto a two-coordinate curried `Function.update` distributes `f` into the
+updated value. -/
+theorem Cslib.ForMathlib.List.comp_functionUpdate_pair {α β γ δ : Type*}
+    [DecidableEq α] [DecidableEq β] (f : γ → δ) (g : α → β → γ)
+    (a : α) (b : β) (v : γ) :
+    (fun a' b' => f (Function.update g a (Function.update (g a) b v) a' b')) =
+      Function.update (fun a' b' => f (g a' b')) a
+        (Function.update (fun b' => f (g a b')) b (f v)) :=
+  (congrArg (fun k => Function.curry (f ∘ k)) (Function.uncurry_update_update g a b v)).trans
+    ((congrArg Function.curry (Function.comp_update f (Function.uncurry g) (a, b) v)).trans
+      (Function.curry_update (f ∘ Function.uncurry g) (a, b) (f v)))
+
+/-- Prepending `((a, b), v)` to a pair-keyed association list and mapping `f` over curried lookup
+updates via `Function.update`. -/
+theorem Cslib.ForMathlib.List.lookup_pair_cons_map_eq_functionUpdate {α β γ δ : Type*}
+    [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β] [DecidableEq α] [DecidableEq β]
+    (f : γ → δ) (a : α) (b : β) (v : γ) (l : List ((α × β) × γ)) :
+    (fun a' b' => ((((a, b), v) :: l).lookup (a', b')).map f) =
+      Function.update (fun a' b' => (l.lookup (a', b')).map f) a
+        (Function.update (fun b' => (l.lookup (a, b')).map f) b (some (f v))) :=
+  (congrArg (fun g a' b' => (g a' b').map f)
+    (Cslib.ForMathlib.List.lookup_pair_cons_eq_functionUpdate a b v l)).trans
+    (Cslib.ForMathlib.List.comp_functionUpdate_pair (Option.map f)
+      (fun a' b' => l.lookup (a', b')) a b (some v))
+
+/-- Branching on curried containment in a pair list extended by `(a, b)` updates via
+`Function.update`. -/
+theorem Cslib.ForMathlib.List.contains_pair_cons_ite_eq_functionUpdate {α β γ : Type*}
+    [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β] [DecidableEq α] [DecidableEq β]
+    (a : α) (b : β) (l : List (α × β)) (x y : γ) :
+    (fun a' b' => if ((a, b) :: l).contains (a', b') then x else y) =
+      Function.update (fun a' b' => if l.contains (a', b') then x else y) a
+        (Function.update (fun b' => if l.contains (a, b') then x else y) b x) :=
+  (congrArg (fun g a' b' => if g a' b' then x else y)
+    (Cslib.ForMathlib.List.contains_pair_cons_eq_functionUpdate a b l)).trans
+    (Cslib.ForMathlib.List.comp_functionUpdate_pair (fun c => if c then x else y)
+      (fun a' b' => l.contains (a', b')) a b true)
 
 /-- Upsert `(k, v)` into an association list in place: replaces the first entry with key `k`,
 or appends `(k, v)` at the end when `k` is absent, preserving insertion order without growing
