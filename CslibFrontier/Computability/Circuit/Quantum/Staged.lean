@@ -434,6 +434,12 @@ theorem take_drop_ofFn_readBit {V ℓ a c : ℕ} (h : a + c ≤ ℓ) (Y : Fin V 
   refine List.ext_getElem (by simp; omega) fun i h₁ _ => ?_
   simp
 
+/-- Reading `c` qubits from `a` on is a slice of the list of all qubits. -/
+theorem ofFn_readBit_add {V a c : ℕ} (h : a + c ≤ V) (Y : Fin V → Bool) :
+    (List.ofFn fun i : Fin c => readBit Y (a + i)) = ((List.ofFn Y).drop a).take c := by
+  rw [← take_drop_ofFn_readBit (V := V) h]
+  exact congrArg _ (congrArg _ (congrArg List.ofFn (funext fun i => readBit_of_lt Y i.isLt)))
+
 /-- A classical circuit reaches `E` at least as often as the state is in `G` when it maps every
 outcome of `G` in the support into `E`. -/
 theorem Circuit.measureProb_le_eval_ofCodes {V : ℕ} {T : List GateCode} (hT : IsClassical V T)

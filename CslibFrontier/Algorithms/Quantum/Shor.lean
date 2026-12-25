@@ -49,7 +49,9 @@ The circuit is an instance of the repeat-and-select circuit
 **Scope.** Step 5e of the Shor plan (issue 20506): factoring as a search problem, with an explicit
 input encoding and success probability, and with no gate-approximation cost. The `BQP` decision
 version is `Cslib.Complexity.FACTORING_mem_BQP`
-(`CslibFrontier/Algorithms/Quantum/ShorDecision.lean`); discrete logarithms are a follow-up.
+(`CslibFrontier/Algorithms/Quantum/ShorDecision.lean`); discrete logarithms are
+`Cslib.Quantum.exists_uniformCircuitFamily_discreteLog`
+(`CslibFrontier/Algorithms/Quantum/ShorDiscreteLog.lean`).
 Registered as `shor-factoring`.
 
 **Deviations from [Shor][Shor1997].** The circuit outputs one divisor other than `1` and `N`,
@@ -120,12 +122,6 @@ private abbrev ShorBlockFinds (n W N : ℕ) (l : List Bool) : Prop :=
     orderFactor N (lsbValue ((l.drop W).take n))
         (phaseDecodeBits (2 * n) (800 * (n + 3)) (l.take (2 * n * 2 * (800 * (n + 3))))) ∈
       N.properDivisors.erase 1
-
-/-- Reading `c` qubits from `a` on is a slice of the list of all qubits. -/
-private theorem ofFn_readBit_add {B a c : ℕ} (h : a + c ≤ B) (Z : Fin B → Bool) :
-    (List.ofFn fun i : Fin c => readBit Z (a + i)) = ((List.ofFn Z).drop a).take c := by
-  rw [← take_drop_ofFn_readBit (V := B) h]
-  exact congrArg _ (congrArg _ (congrArg List.ofFn (funext fun i => readBit_of_lt Z i.isLt)))
 
 /-- The start state of a block of Shor's circuit, with the modulus `N` given by its numeral `x`:
 the trailing zeros of `1` drop out. -/

@@ -56,7 +56,7 @@ register_result "shor-factoring" where
     classical post-processing (continued fractions, gcd, integer roots for prime powers) runs \
     inside the circuit via Bennett's reversible simulation; repetitions are 24 n parallel \
     blocks with constant success probability 2/3. The BQP decision version is the entry \
-    shor-factoring-bqp; discrete logarithms are not formalized here."
+    shor-factoring-bqp; discrete logarithms are the entry shor-discrete-log."
 
 register_result "shor-factoring-bqp" where
   title := "Factoring as a decision problem is in BQP"
@@ -110,4 +110,4 @@ register_result "shor-factoring-bqp" where
     (1/3)^(n + 2) each (mem_BQP_of_adaptiveSearch), measurements deferred and all classical \
     processing inside the circuit; numbers the search does not split are 1 or prime (or 0 when \
     N = 0), so no primality test is used. The polynomial bound on circuit size is existential. \
-    Discrete logarithms are not formalized here."
+    Discrete logarithms are the entry shor-discrete-log."

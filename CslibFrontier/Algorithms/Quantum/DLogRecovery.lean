@@ -43,6 +43,7 @@ never output, only a logarithm: a number below `N` congruent to `ℓ` modulo `r`
 
 * `Cslib.Quantum.pow_dlogCandidate`: the post-processing succeeds on close phase estimates.
 * `Cslib.Quantum.dlogCandidate_lt`: the output is below `N`.
+* `Cslib.Quantum.isLog_polyTime`: the check is polynomial-time.
 * `Cslib.Quantum.dlogCandidate_polyTime`: the post-processing is polynomial-time.
 
 ## References
@@ -225,6 +226,15 @@ private theorem cellLog_polyTime :
   have hlog := logOfFraction_polyTime
   unfold cellLog
   polytime
+
+/-- The check `g ^ ℓ ≡ h (mod N)` is polynomial-time, from `N`, `g`, `h` and `ℓ` in binary. -/
+@[fun_prop]
+theorem isLog_polyTime :
+    ComputableInPolyTime (fun p : (ℕ × ℕ × ℕ) × ℕ => isLog p.1.1 p.1.2.1 p.1.2.2 p.2)
+      (encProd (encProd encNat (encProd encNat encNat)) encNat) encBool := by
+  unfold isLog
+  exact .beq (computableInPolyTime_powMod (by polytime) (by polytime) (by polytime))
+    (.binary_mod' (by polytime) (by polytime))
 
 /-- **The post-processing is polynomial-time**, from `N`, `g` and `h` in binary and the two phase
 estimates as binary rationals. -/

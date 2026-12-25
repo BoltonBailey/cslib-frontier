@@ -150,43 +150,15 @@ theorem one_sub_pow_le_measureProb_repeatCodes {W o k M : ℕ} (hM : o + k * W �
 theorem two_thirds_le_kitaevRepeat_bound {n : ℕ} (hn : 0 < n) :
     2 / 3 ≤ 1 - (1 - 1 / (6 * (n : ℝ)) * (1 - 4 * ((2 * n : ℕ) : ℝ) *
       exp (-((800 * (n + 3) : ℕ) : ℝ) / 800))) ^ (24 * n) := by
-  have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have he : (2.7 : ℝ) < exp 1 := lt_trans (by norm_num) exp_one_gt_d9
-  have he3 : (16 : ℝ) * n ≤ exp ((n : ℝ) + 3) := by
-    rw [exp_add, show (3 : ℝ) = 1 + 1 + 1 by norm_num, exp_add, exp_add]
-    have h3 : (16 : ℝ) ≤ exp 1 * exp 1 * exp 1 := by nlinarith
-    calc (16 : ℝ) * n ≤ (n + 1) * 16 := by linarith
-      _ ≤ _ := mul_le_mul (add_one_le_exp _) h3 (by norm_num) (exp_pos _).le
-  have hq : (8 : ℝ) * n * exp (-((n : ℝ) + 3)) ≤ 1 / 2 := by
-    rw [exp_neg, ← div_eq_mul_inv, div_le_iff₀ (exp_pos _)]
-    linarith
-  set p := 1 / (6 * (n : ℝ)) * (1 - 4 * ((2 * n : ℕ) : ℝ) *
-    exp (-((800 * (n + 3) : ℕ) : ℝ) / 800))
-  have hp : 1 / (12 * (n : ℝ)) ≤ p := by
-    have : -((800 * (n + 3) : ℕ) : ℝ) / 800 = -((n : ℝ) + 3) := by
-      push_cast
-      ring
-    simp only [p, this]
-    push_cast
-    rw [show 1 / (12 * (n : ℝ)) = 1 / (6 * n) * (1 / 2) by field_simp; norm_num]
-    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-    linarith
-  have hp1 : p ≤ 1 := by
-    simp only [p]
-    have : 0 ≤ exp (-((800 * (n + 3) : ℕ) : ℝ) / 800) := (exp_pos _).le
-    have h6 : 1 / (6 * (n : ℝ)) ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      linarith
-    calc _ ≤ 1 / (6 * (n : ℝ)) * 1 := mul_le_mul_of_nonneg_left (by
-            have : (0 : ℝ) ≤ 4 * ((2 * n : ℕ) : ℝ) := by positivity
-            nlinarith) (by positivity)
-      _ ≤ 1 := by linarith
-  have h3 := Real.pow_le_one_third (δ := 1 / (12 * (n : ℝ))) (k := 24 * n) (sub_nonneg.mpr hp1)
-    (by linarith) (by
-      push_cast
-      rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
-      linarith)
-  linarith
+  have he3 : 2 * (8 : ℝ) ≤ exp 3 := by
+    rw [show (3 : ℝ) = 1 + 1 + 1 by norm_num, exp_add, exp_add]
+    nlinarith
+  rw [show -((800 * (n + 3) : ℕ) : ℝ) / 800 = -((n : ℝ) + 3) by push_cast; ring,
+    show 4 * ((2 * n : ℕ) : ℝ) = 8 * n by push_cast; ring]
+  exact ForMathlib.Real.two_thirds_le_one_sub_pow (b := 6) hn (by norm_num) (by push_cast; rfl)
+    ((div_le_one (by positivity)).mpr (by have : (1 : ℝ) ≤ n := mod_cast hn; linarith))
+    (by norm_num) he3 (by omega)
 
 open Turing.MultiTapeTM in
 /-- The repeated codes are computed in polynomial time. -/
