@@ -75,7 +75,7 @@ theorem multi_onInput_run (m : ℕ) (i : Fin 2) (req : SubSessionInput (Fin m) S
   cases t.sessions req.ssid <;> rfl
 
 /-- Backdoor-query handler reduction for `fsig.multiSession (Fin m)`. -/
-private theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m) SigBackQ)
+theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m) SigBackQ)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((fsig.multiSession (Fin m)).onBackdoor req).run t =
       pure ((fsigOnBackdoor req.query (jucCopy t req.ssid)).1,

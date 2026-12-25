@@ -10,6 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -66,6 +70,8 @@ Turing machines of [Canetti2020], Section 3.2.
 * `Cslib.Crypto.Protocols.UC.jucSig_admissible_witness`,
   `Cslib.Crypto.Protocols.UC.jucSig_emulatesOn_admissible`: the protocol emulates the
   multi-session functionality on admissible adversaries.
+* `Cslib.Crypto.Protocols.UC.fsig_multiSession_isPPT`: uniform strict-PPT certificate for
+  `fsig.multiSession (Fin m)`.
 
 ## References
 
@@ -209,5 +215,292 @@ theorem jucSig_emulatesOn_admissible (m : ℕ) [NeZero m] {Q R : Type} (control 
     Computational.EmulatesOn (jucPartyPort m) control (jucSigSource m control)
       (jucSigTarget m Q R) (jucSigProtocol m) (fsig.multiSession (Fin m)).toProtocol :=
   fun A hA => ⟨_, jucSig_admissible_witness m control A hA⟩
+
+/-! ### Uniform strict-PPT certificate for `fsig.multiSession (Fin m)` -/
+
+private theorem length_encSigState_init (b : Bool) :
+    (encSigState ({ signerCorrupt := b } : SigState)).length = 18 := by
+  cases b <;> rfl
+
+private def corruptToPair (C : Finset (Fin 2)) : Bool × Bool :=
+  (decide ((0 : Fin 2) ∈ C), decide ((1 : Fin 2) ∈ C))
+
+private def pairToCorrupt (p : Bool × Bool) : Finset (Fin 2) :=
+  (if p.1 then {(0 : Fin 2)} else ∅) ∪ (if p.2 then {(1 : Fin 2)} else ∅)
+
+private theorem pairToCorrupt_corruptToPair (C : Finset (Fin 2)) :
+    pairToCorrupt (corruptToPair C) = C := by
+  ext i
+  fin_cases i <;>
+    by_cases h0 : (0 : Fin 2) ∈ C <;> by_cases h1 : (1 : Fin 2) ∈ C <;>
+    simp [corruptToPair, pairToCorrupt, h0, h1]
+
+private theorem corruptToPair_pairToCorrupt (p : Bool × Bool) :
+    corruptToPair (pairToCorrupt p) = p := by
+  cases p with
+  | mk b0 b1 => cases b0 <;> cases b1 <;> decide
+
+private def multiSigEquiv (m : ℕ) :
+    MultiSessionState 2 (Fin m) SigState ≃ ℕ × (Bool × Bool) × (Fin m → Option SigState) where
+  toFun s := (s.secParam, corruptToPair s.corrupted, s.sessions)
+  invFun t := { secParam := t.1, corrupted := pairToCorrupt t.2.1, sessions := t.2.2 }
+  left_inv s := by
+    cases s
+    simp [pairToCorrupt_corruptToPair]
+  right_inv t := by
+    rcases t with ⟨sec, cor, sess⟩
+    simp [corruptToPair_pairToCorrupt]
+
+private def encMultiSigTuple (m : ℕ) :
+    (ℕ × (Bool × Bool) × (Fin m → Option SigState)) ↪ List Bool :=
+  encProd encUnary (encProd (encProd encBool encBool) (encFinFn m (encSilentOption encSigState)))
+
+private def multiSigDecoder (m : ℕ) :
+    Decoder ((multiSigEquiv m).toEmbedding.trans (encMultiSigTuple m)) :=
+  (Decoder.unary.pair
+    ((Decoder.bool.pair Decoder.bool).pair
+      (Decoder.finFn m (Decoder.option sigStateDecoder)))).mapEquiv (multiSigEquiv m)
+
+private def multiSigCodec (m : ℕ) : WordCodec (MultiSessionState 2 (Fin m) SigState) :=
+  .ofDecoder (multiSigDecoder m)
+
+private theorem length_encMultiSigState_update_le {m : ℕ}
+    (s : MultiSessionState 2 (Fin m) SigState) (j : Fin m) (st' : SigState) {d : ℕ}
+    (hd : (encSigState st').length ≤ (encSigState (jucCopy s j)).length + d) :
+    ((multiSigCodec m).enc { s with sessions := Function.update s.sessions j (some st') }).length ≤
+      ((multiSigCodec m).enc s).length + 2 * d + 38 := by
+  have hopt : (encSilentOption encSigState (some st')).length ≤
+      (encSilentOption encSigState (s.sessions j)).length + (d + 19) := by
+    cases h : s.sessions j with
+    | none =>
+      rw [jucCopy_of_none h, length_encSigState_init] at hd
+      enc_len at hd ⊢
+    | some st =>
+      rw [jucCopy_of_some h] at hd
+      enc_len at hd ⊢
+  have hu := Turing.MultiTapeTM.length_encFinFn_update_le (encSilentOption encSigState)
+    s.sessions j (some st') hopt
+  simp only [multiSigCodec, WordCodec.ofDecoder, multiSigEquiv, encMultiSigTuple,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk, length_encProd]
+  omega
+
+private theorem length_sigInput_le_jucParty (m : ℕ) [NeZero m]
+    (q : Fin 2 × SubSessionInput (Fin m) SigInput) :
+    sigInputWordSize q.2.input ≤ ((jucPartyPort m).query q).length := by
+  have h1 := sigInputWordSize_le_query q.2.input
+  change _ ≤ (encProd (encFinEnum (Fin 2))
+    (encProd (encFinEnum (Fin m)) sigIOPort.query) (q.1, (q.2.ssid, q.2.input))).length
+  enc_len
+
+private theorem length_sigBack_le_jucBack (m : ℕ) [NeZero m]
+    (q : SubSessionBackdoor (Fin m) SigBackQ) :
+    (sigBackPort.query q.query).length ≤ ((jucBackPort m).query q).length := by
+  change (sigBackPort.query q.query).length ≤
+    (encProd (encFinEnum (Fin m)) sigBackPort.query (q.ssid, q.query)).length
+  enc_len
+
+private theorem computable_multiSigEquiv (m : ℕ) :
+    ComputableInPolyTime (multiSigEquiv m) (multiSigCodec m).enc (encMultiSigTuple m) :=
+  ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
+
+private theorem computable_jucCopy (m : ℕ) :
+    ComputableInPolyTime
+      (fun p : MultiSessionState 2 (Fin m) SigState × Fin m => jucCopy p.1 p.2)
+      (encProd (multiSigCodec m).enc (encFinEnum (Fin m))) encSigState := by
+  have hT := computable_multiSigEquiv m
+  have hsess : ComputableInPolyTime
+      (fun s : MultiSessionState 2 (Fin m) SigState => s.sessions)
+      (multiSigCodec m).enc (encFinFn m (encSilentOption encSigState)) :=
+    ((ComputableInPolyTime.snd (encProd encBool encBool) _).comp
+      (ComputableInPolyTime.snd encUnary _)).comp hT
+  have hcor0 : ComputableInPolyTime
+      (fun s : MultiSessionState 2 (Fin m) SigState => decide ((0 : Fin 2) ∈ s.corrupted))
+      (multiSigCodec m).enc encBool :=
+    ((ComputableInPolyTime.fst encBool encBool).comp
+      ((ComputableInPolyTime.fst (encProd encBool encBool) _).comp
+        (ComputableInPolyTime.snd encUnary _))).comp hT
+  have hinit : ComputableInPolyTime
+      (fun s : MultiSessionState 2 (Fin m) SigState =>
+        ({ signerCorrupt := decide ((0 : Fin 2) ∈ s.corrupted) } : SigState))
+      (multiSigCodec m).enc encSigState :=
+    (ComputableInPolyTime.ite hcor0 (.const ({ signerCorrupt := true } : SigState))
+      (.const ({ signerCorrupt := false } : SigState))).of_enc_eq fun s => by
+      cases decide ((0 : Fin 2) ∈ s.corrupted) <;> rfl
+  have hlook := ComputableInPolyTime.finFn_apply'
+    (hsess.comp (ComputableInPolyTime.fst (multiSigCodec m).enc (encFinEnum (Fin m))))
+    (ComputableInPolyTime.snd (multiSigCodec m).enc (encFinEnum (Fin m)))
+  exact ((ComputableInPolyTime.optionGetD (enc := encSigState)).comp
+    (hlook.prod (hinit.comp
+      (ComputableInPolyTime.fst (multiSigCodec m).enc (encFinEnum (Fin m)))))).of_enc_eq
+    fun _ => rfl
+
+private theorem computable_multiUpdate (m : ℕ) :
+    ComputableInPolyTime
+      (fun p : (MultiSessionState 2 (Fin m) SigState × Fin m) × SigState =>
+        ({ p.1.1 with sessions := Function.update p.1.1.sessions p.1.2 (some p.2) } :
+          MultiSessionState 2 (Fin m) SigState))
+      (encProd (encProd (multiSigCodec m).enc (encFinEnum (Fin m))) encSigState)
+      (multiSigCodec m).enc := by
+  let E := encProd (encProd (multiSigCodec m).enc (encFinEnum (Fin m))) encSigState
+  have hT := (computable_multiSigEquiv m).comp
+    ((ComputableInPolyTime.fst (multiSigCodec m).enc (encFinEnum (Fin m))).comp
+      (ComputableInPolyTime.fst (encProd (multiSigCodec m).enc (encFinEnum (Fin m))) encSigState))
+  have hsess : ComputableInPolyTime
+      (fun p : (MultiSessionState 2 (Fin m) SigState × Fin m) × SigState => p.1.1.sessions)
+      E (encFinFn m (encSilentOption encSigState)) :=
+    ((ComputableInPolyTime.snd (encProd encBool encBool) _).comp
+      (ComputableInPolyTime.snd encUnary _)).comp hT
+  have hsec : ComputableInPolyTime
+      (fun p : (MultiSessionState 2 (Fin m) SigState × Fin m) × SigState => p.1.1.secParam)
+      E encUnary :=
+    (ComputableInPolyTime.fst encUnary _).comp hT
+  have hcor : ComputableInPolyTime
+      (fun p : (MultiSessionState 2 (Fin m) SigState × Fin m) × SigState =>
+        corruptToPair p.1.1.corrupted)
+      E (encProd encBool encBool) :=
+    ((ComputableInPolyTime.fst (encProd encBool encBool) _).comp
+      (ComputableInPolyTime.snd encUnary _)).comp hT
+  have hidx : ComputableInPolyTime
+      (fun p : (MultiSessionState 2 (Fin m) SigState × Fin m) × SigState => p.1.2)
+      E (encFinEnum (Fin m)) :=
+    (ComputableInPolyTime.snd (multiSigCodec m).enc (encFinEnum (Fin m))).comp
+      (ComputableInPolyTime.fst (encProd (multiSigCodec m).enc (encFinEnum (Fin m))) encSigState)
+  have hval : ComputableInPolyTime
+      (fun p : (MultiSessionState 2 (Fin m) SigState × Fin m) × SigState => some p.2)
+      E (encSilentOption encSigState) :=
+    (ComputableInPolyTime.optionSome encSigState).comp
+      (ComputableInPolyTime.snd (encProd (multiSigCodec m).enc (encFinEnum (Fin m))) encSigState)
+  have hupd := ComputableInPolyTime.finFn_update hsess hidx hval
+  exact (hsec.prod (hcor.prod hupd)).of_enc_eq fun _ => rfl
+
+private theorem computable_jucMultiOnInput (m : ℕ) [NeZero m] :
+    ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        let q := (jucPartyPort m).queryDecoder.decode p.1
+        let s := (multiSigCodec m).decode p.2
+        let r := jucMultiInput q.1 q.2 s
+        ((jucPartyPort m).reply r.1, (multiSigCodec m).enc r.2))
+      (encProd encBits encBits) (encProd encBits encBits) := by
+  have hq : ComputableInPolyTime (fun p : List Bool × List Bool =>
+      ((jucPartyPort m).queryDecoder.decode p.1 |>.1,
+        (jucPartyPort m).queryDecoder.decode p.1 |>.2.ssid,
+        (jucPartyPort m).queryDecoder.decode p.1 |>.2.input))
+      (encProd encBits encBits)
+      (encProd (encFinEnum (Fin 2)) (encProd (encFinEnum (Fin m)) sigIOPort.query)) :=
+    ((jucPartyPort m).queryDecoder.computableInPolyTime.comp (.fst _ _)).of_enc_eq fun _ => rfl
+  have hst := (multiSigDecoder m).computableInPolyTime.comp (.snd encBits encBits)
+  have h2 := (ComputableInPolyTime.snd (encFinEnum (Fin 2)) _).comp hq
+  have hssid := (ComputableInPolyTime.fst (encFinEnum (Fin m)) sigIOPort.query).comp h2
+  have hstep := computable_fsigOnInput.comp
+    ((((ComputableInPolyTime.fst _ _).comp hq).prod ((ComputableInPolyTime.snd _ _).comp h2)).prod
+      ((computable_jucCopy m).comp (hst.prod hssid)))
+  exact (((ComputableInPolyTime.fst _ _).comp hstep).encoding_comp.prod
+    ((computable_multiUpdate m).comp ((hst.prod hssid).prod
+      ((ComputableInPolyTime.snd sigPartyPort.reply encSigState).comp
+        hstep))).encoding_comp).of_enc_eq fun _ => rfl
+
+private theorem computable_jucMultiOnBackdoor (m : ℕ) [NeZero m] :
+    ComputableInPolyTime
+      (fun p : List Bool × List Bool =>
+        let q := (jucBackPort m).queryDecoder.decode p.1
+        let s := (multiSigCodec m).decode p.2
+        let r := fsigOnBackdoor q.query (jucCopy s q.ssid)
+        ((jucBackPort m).reply r.1,
+          (multiSigCodec m).enc
+            { s with sessions := Function.update s.sessions q.ssid (some r.2) }))
+      (encProd encBits encBits) (encProd encBits encBits) := by
+  have hq : ComputableInPolyTime (fun p : List Bool × List Bool =>
+      ((jucBackPort m).queryDecoder.decode p.1 |>.ssid,
+        (jucBackPort m).queryDecoder.decode p.1 |>.query))
+      (encProd encBits encBits) (encProd (encFinEnum (Fin m)) sigBackPort.query) :=
+    ((jucBackPort m).queryDecoder.computableInPolyTime.comp (.fst _ _)).of_enc_eq fun _ => rfl
+  have hst := (multiSigDecoder m).computableInPolyTime.comp (.snd encBits encBits)
+  have hssid := (ComputableInPolyTime.fst (encFinEnum (Fin m)) sigBackPort.query).comp hq
+  have hstep := computable_fsigOnBackdoor.comp
+    (((ComputableInPolyTime.snd (encFinEnum (Fin m)) sigBackPort.query).comp hq).prod
+      ((computable_jucCopy m).comp (hst.prod hssid)))
+  exact (((ComputableInPolyTime.fst sigBackPort.reply encSigState).comp hstep).encoding_comp.prod
+    ((computable_multiUpdate m).comp ((hst.prod hssid).prod
+      ((ComputableInPolyTime.snd sigBackPort.reply encSigState).comp
+        hstep))).encoding_comp).of_enc_eq fun _ => rfl
+
+private theorem multiSig_preserve_onInput (m : ℕ) [NeZero m] (req : List Bool)
+    (s : MultiSessionState 2 (Fin m) SigState)
+    (res : Option SigOutput × MultiSessionState 2 (Fin m) SigState)
+    (hres : res ∈ (ProbComp.eval (((fsig.multiSession (Fin m)).onInput
+      ((jucPartyPort m).queryDecoder.decode req).1
+      ((jucPartyPort m).queryDecoder.decode req).2).run s)).support) :
+    ((multiSigCodec m).enc res.2).length ≤ ((multiSigCodec m).enc s).length +
+      (24 * (((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode req)).length +
+        ((jucBackPort m).query ((jucBackPort m).queryDecoder.decode req)).length) + 64) := by
+  let q := (jucPartyPort m).queryDecoder.decode req
+  obtain rfl := (PMF.mem_support_pure_iff _ _).mp
+    (ProbComp.eval_pure _ ▸ congrArg ProbComp.eval (multi_onInput_run m q.1 q.2 s) ▸ hres)
+  have h2 := length_sigInput_le_jucParty m q
+  have h3 := length_encMultiSigState_update_le s q.2.ssid _
+    (Nat.add_assoc _ _ _ ▸ length_encSigState_fsigOnInput_le q.1 q.2.input (jucCopy s q.2.ssid))
+  dsimp only [jucMultiInput, q] at h2 h3 ⊢
+  omega
+
+private theorem multiSig_preserve_onBackdoor (m : ℕ) [NeZero m] (req : List Bool)
+    (s : MultiSessionState 2 (Fin m) SigState)
+    (res : SigBackR × MultiSessionState 2 (Fin m) SigState)
+    (hres : res ∈ (ProbComp.eval (((fsig.multiSession (Fin m)).onBackdoor
+      ((jucBackPort m).queryDecoder.decode req)).run s)).support) :
+    ((multiSigCodec m).enc res.2).length ≤ ((multiSigCodec m).enc s).length +
+      (24 * (((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode req)).length +
+        ((jucBackPort m).query ((jucBackPort m).queryDecoder.decode req)).length) + 64) := by
+  let q := (jucBackPort m).queryDecoder.decode req
+  obtain rfl := (PMF.mem_support_pure_iff _ _).mp
+    (ProbComp.eval_pure _ ▸ congrArg ProbComp.eval (multi_onBackdoor_run m q s) ▸ hres)
+  have h2 := length_sigBack_le_jucBack m q
+  have h3 := length_encMultiSigState_update_le s q.ssid _
+    (Nat.add_assoc _ _ _ ▸ length_encSigState_fsigOnBackdoor_le q.query (jucCopy s q.ssid))
+  dsimp only [q] at h2 h3 ⊢
+  omega
+
+/-- Library infrastructure (no cited result): for every fixed `m ≥ 1`, the multi-session signature
+functionality `fsig.multiSession (Fin m)` is uniform strict PPT in this library's word model over
+`jucPartyPort m` and `jucBackPort m` (yielding `(fsig.multiSession (Fin m)).toProtocol.IsPPT` via
+`IdealFunctionality.IsPPT.toProtocol`). -/
+theorem fsig_multiSession_isPPT (m : ℕ) [NeZero m] :
+    (fsig.multiSession (Fin m)).IsPPT (jucPartyPort m) (jucBackPort m) := by
+  refine ⟨{
+    stateCodec := multiSigCodec m
+    init := (show ComputableInPolyTime
+        (fun p : ℕ × Finset (Fin 2) =>
+          (multiSigCodec m).enc { secParam := p.1, corrupted := p.2, sessions := fun _ => none })
+        (encProd encUnary (encFinite (Finset (Fin 2)))) encBits from
+      (ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Finset (Fin 2)))
+        (tag := fun p : ℕ × Finset (Fin 2) => p.2)
+        (branch := fun C p => (p.1, corruptToPair C, fun _ : Fin m => (none : Option SigState)))
+        (by fun_prop) fun C =>
+          (ComputableInPolyTime.fst encUnary _).prod
+            ((ComputableInPolyTime.const (corruptToPair C)).prod
+              (ComputableInPolyTime.finFn fun _ => .const none))).of_enc_eq
+        fun _ => rfl).isPPTOn.congr fun _ => by
+      simp only [IdealFunctionality.multiSession, multiSigCodec, ProbComp.eval_map,
+        ProbComp.eval_pure, PMF.pure_map]
+      rfl
+    onInput := (computable_jucMultiOnInput m).isPPTOn.congr fun p => by
+      simp only [IdealFunctionality.wordStep, multiSigCodec, multi_onInput_run, ProbComp.eval_pure]
+      rfl
+    onBackdoor := (computable_jucMultiOnBackdoor m).isPPTOn.congr fun p => by
+      simp only [IdealFunctionality.wordStep, multiSigCodec, multi_onBackdoor_run,
+        ProbComp.eval_pure]
+      rfl
+    normalize := (multiSigDecoder m).computableInPolyTime.encoding_comp
+    growth := fun w =>
+      24 * (((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode w)).length +
+        ((jucBackPort m).query ((jucBackPort m).queryDecoder.decode w)).length) + 64
+    growth_poly := by
+      simpa only [encBits_apply, encUnary_apply, List.length_replicate] using
+        (by realize_ppt : ComputableInPolyTime
+          (fun w : List Bool =>
+            24 * (((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode w)).length +
+              ((jucBackPort m).query ((jucBackPort m).queryDecoder.decode w)).length) + 64)
+          encBits encUnary).polyBounded_length
+    preserve_onInput := multiSig_preserve_onInput m
+    preserve_onBackdoor := multiSig_preserve_onBackdoor m }⟩
 
 end Cslib.Crypto.Protocols.UC

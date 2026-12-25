@@ -8,10 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # End-to-end tests for plain-model joint-state UC signature composition
@@ -40,6 +37,10 @@ exercising `JointStateSignature.Composed`:
    on `toyConstSig`, derived `(dyadicBrokenSig S 1 0).EUFCMA` and `< 1` bound from `S.EUFCMA`,
    concrete `untaggedBypassSig` honest-verifier instantiation on `dropTickVerifyAdv`), and
    parameterizable `< 1` (`1/2`) and `= 1` UC separations for `dyadicBrokenSig`.
+6. Standalone `fsig_multiSession_isPPT` closed check on `fsig.multiSession (Fin 2)`:
+   registers a `(κ, z)`-dependent key `z ++ List.replicate κ true` in session `0`, verifies
+   session isolation against untouched session `1`, derives uniform strict-PPT closed execution
+   via `fsig_multiSession_isPPT 2`, and checks distinct `(κ, z)`-dependent output laws.
 -/
 
 namespace CslibFrontierTests.Crypto.UCJointStateComposed
@@ -912,5 +913,164 @@ example
       Φrun (fun _ _ => (1 : ℝ≥0) / 4) (bR 0) (hWinR 0) (hminR 0) (by norm_num)
 
 end
+
+/-! ### 6. Standalone `fsig_multiSession_isPPT` closed execution check -/
+
+section MultiSessionPPT
+
+private def fsigDeliverKeyPrefix : List Bool :=
+  (jucIdealNetPort 2).query (.inr ⟨(0 : Fin 2), .deliverKeyGen []⟩)
+
+private theorem query_fsigDeliverKey_eq (u : List Bool) :
+    (jucIdealNetPort 2).query (.inr ⟨(0 : Fin 2), .deliverKeyGen u⟩) =
+      fsigDeliverKeyPrefix ++ u := rfl
+
+/-- Two-session (`Fin 2`) environment directly querying `fsig.multiSession (Fin 2)` (via
+`dummyAdversary`): registers the `(κ, z)`-dependent key `z ++ List.replicate κ true` in session
+`0`, verifies session `0` outputs that key while untouched session `1` stays `none`, and outputs
+the key's leading bit. -/
+private def fsigMultiKeyIsoEnv :
+    Environment 2 (SubSessionInput (Fin 2) SigInput) SigOutput
+      (JucIdealQ 2) (RoutedNetR SigOutput SigBackR) :=
+  fun κ z =>
+    let key := z ++ List.replicate κ true
+    do
+      let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .keyGen⟩))
+      let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inr (.inr ⟨(0 : Fin 2), .deliverKeyGen key⟩))
+      let o0 ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .pollKey⟩))
+      let o1 ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), ⟨(1 : Fin 2), .pollKey⟩))
+      pure (decide (o0 = some (.key key)) && decide (o1 = none) && key.headD false)
+
+private theorem fsigMultiKeyIsoEnv_isPPT :
+    fsigMultiKeyIsoEnv.IsPPT (jucPartyPort 2) (jucIdealNetPort 2) := by
+  let iE := WordInterface.exec (jucPartyPort 2) (jucIdealNetPort 2)
+  let keyOf (e : EnvParam) := e.aux ++ List.replicate e.secParam true
+  let fin (e : EnvParam) (w0 w1 : List Bool) :=
+    decide ((jucPartyPort 2).replyDecoder.decode w0 = some (.key (keyOf e))) &&
+      decide ((jucPartyPort 2).replyDecoder.decode w1 = none) && (keyOf e).headD false
+  have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by fun_prop
+  have hdeliv : ComputableInPolyTime
+      (fun e : EnvParam => fsigDeliverKeyPrefix ++ keyOf e) encEnvParam encBits :=
+    ComputableInPolyTime.bitsAppend (.const fsigDeliverKeyPrefix)
+      (ComputableInPolyTime.bitsAppend (by fun_prop)
+        ((by fun_prop : ComputableInPolyTime EnvParam.secParam encEnvParam encUnary).of_enc_eq
+          fun _ => rfl))
+  let qProg (q : _) (e : EnvParam) := List.take e.replyBound <$>
+    ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool => List Bool)
+      (iE.channel q, iE.request q)
+  let qKey (e : EnvParam) := List.take e.replyBound <$>
+    ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool => List Bool)
+      (iE.channel (.inr (.inr ⟨(0 : Fin 2), .deliverKeyGen []⟩)), fsigDeliverKeyPrefix ++ keyOf e)
+  have hq : ∀ q, IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBits (qProg q) :=
+    fun q => IsOraclePPTOn.query_take (iE.channel q) (.const (iE.request q)) hlim
+  have _ : ComputableInPolyTime (fun k : List Bool => some (SigOutput.key k))
+      encBits (jucPartyPort 2).reply :=
+    (ComputableInPolyTime.bitsAppend (.const [true, false]) .id').of_enc_eq fun _ => rfl
+  have _ : ComputableInPolyTime (fun k : List Bool => k.headD false) encBits encBool :=
+    Decoder.bool.computableInPolyTime
+  have _ := (jucPartyPort 2).replyDecoder.computableInPolyTime
+  have hfin : ComputableInPolyTime (fun p : (EnvParam × List Bool) × List Bool =>
+      fin p.1.1 p.1.2 p.2) (encProd (encProd encEnvParam encBits) encBits) encBool := by
+    realize_ppt [fin]
+  let pTail (e : EnvParam) := qProg (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .pollKey⟩)) e >>= fun w0 =>
+    qProg (.inl ((0 : Fin 2), ⟨(1 : Fin 2), .pollKey⟩)) e >>= fun w1 => pure (fin e w0 w1)
+  have htail : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool pTail :=
+    (hq (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .pollKey⟩))).bind_with
+      (second := fun e w0 =>
+        qProg (.inl ((0 : Fin 2), ⟨(1 : Fin 2), .pollKey⟩)) e >>= fun w1 => pure (fin e w0 w1))
+      (((hq (.inl ((0 : Fin 2), ⟨(1 : Fin 2), .pollKey⟩))).preprocess (.fst _ _)).bind_with
+        (second := fun p w1 => pure (fin p.1 p.2 w1)) hfin.isOraclePPTOn)
+  have h2 := (IsOraclePPTOn.query_take (Operation := iE.Channel)
+    (iE.channel (.inr (.inr ⟨(0 : Fin 2), .deliverKeyGen []⟩))) hdeliv hlim).bind_with
+    (second := fun e _ => pTail e) (htail.preprocess (.fst _ _))
+  exact ((hq (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .keyGen⟩))).bind_with
+    (second := fun e _ => qKey e >>= fun _ => pTail e) (h2.preprocess (.fst _ _))).congr
+    fun e _ o t => by
+      apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
+      dsimp only [pTail, qProg, qKey, keyOf, fin]
+      simp only [fsigMultiKeyIsoEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
+        bind_map_left, iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
+        Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr, query_fsigDeliverKey_eq]
+      rfl
+
+private theorem fsigMultiKeyIsoEnv_replyCap :
+    Computational.ReplyCap
+      (fun κ C => corruptRouter C ((fsig.multiSession (Fin 2)).toProtocol κ C))
+      WordInterface.empty (jucPartyPort 2) (jucIdealNetPort 2) ∅ fsigMultiKeyIsoEnv := by
+  refine ⟨fun e => e.aux.length + e.secParam + 16, by realize_ppt,
+    fun e State oracle sO sInit hs0 => ?_⟩
+  let M := corruptRouter (∅ : Finset (Fin 2)) ((fsig.multiSession (Fin 2)).toProtocol e.secParam ∅)
+  let s0 : M.State := { secParam := e.secParam, corrupted := ∅, sessions := fun _ => none }
+  obtain rfl : sInit = s0 := (PMF.mem_support_pure_iff _ _).mp hs0
+  let iE := WordInterface.exec (jucPartyPort 2) (jucIdealNetPort 2)
+  let L := e.aux.length + e.secParam + 16
+  let key := e.aux ++ List.replicate e.secParam true
+  have hIn (x : SubSessionInput (Fin 2) SigInput) (s : M.State) :
+      (M.handle (.inl (0, x))).run s =
+        pure ((jucMultiInput 0 x s).1, (jucMultiInput 0 x s).2) := by
+    rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty (0 : Fin 2))]
+    change ProbOracleComp.sample (((fsig.multiSession (Fin 2)).onInput 0 x).run s) = _
+    rw [multi_onInput_run 2 0 x s]
+    rfl
+  let s1 : M.State := (jucMultiInput 0 ⟨0, .keyGen⟩ s0).2
+  let s2 : M.State := (jucMultiNet ∅ (.inr ⟨0, .deliverKeyGen key⟩) s1).2
+  let s3 : M.State := (jucMultiInput 0 ⟨0, .pollKey⟩ s2).2
+  have hNet : (M.handle (.inr (.inr ⟨0, .deliverKeyGen key⟩))).run s1 =
+      pure (.inr .ack, s2) :=
+    multi_router_net 2 e.secParam ∅ (.inr ⟨0, .deliverKeyGen key⟩) s1
+  have hl3 : (iE.reply (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .pollKey⟩))
+      (jucMultiInput 0 ⟨0, .pollKey⟩ s2).1).length = e.aux.length + e.secParam + 2 := by
+    change (e.aux ++ List.replicate e.secParam true).length + 2 = _
+    simp only [List.length_append, List.length_replicate]
+  change RepliesFitOn M WordInterface.empty iE e.replyBound L oracle _ s0 sO
+  refine RepliesFitOn.query_of_run_eq_pure _ s0 s1 (hIn ⟨0, .keyGen⟩ s0) (Nat.zero_le L) ?_
+  refine RepliesFitOn.query_of_run_eq_pure _ s1 s2 hNet ?_ ?_
+  · exact (by decide : ((jucIdealNetPort 2).reply (.inr .ack)).length ≤ 16).trans
+      (Nat.le_add_left 16 _)
+  refine RepliesFitOn.query_of_run_eq_pure _ s2 s3 (hIn ⟨0, .pollKey⟩ s2) (by omega) ?_
+  exact RepliesFitOn.query_of_run_eq_pure _ s3 _ (hIn ⟨1, .pollKey⟩ s3) (Nat.zero_le L)
+    (.pure _ _ _)
+
+-- Closed check exercising `fsig_multiSession_isPPT 2` directly on `fsig.multiSession (Fin 2)`:
+-- verifies uniform strict-PPT closed execution with `dummyAdversary`, session isolation between
+-- sessions `0` and `1`, and distinct `(κ, z)`-dependent output laws across distinct inputs.
+example :
+    IsPPT encBool (fun κ z => exec (fsig.multiSession (Fin 2)).toProtocol
+      (dummyAdversary 2 (JucIdealQ 2) (RoutedNetR SigOutput SigBackR)) ∅
+      fsigMultiKeyIsoEnv κ z) ∧
+    (exec (fsig.multiSession (Fin 2)).toProtocol
+      (dummyAdversary 2 (JucIdealQ 2) (RoutedNetR SigOutput SigBackR)) ∅
+      fsigMultiKeyIsoEnv 0 []).eval = PMF.pure false ∧
+    (exec (fsig.multiSession (Fin 2)).toProtocol
+      (dummyAdversary 2 (JucIdealQ 2) (RoutedNetR SigOutput SigBackR)) ∅
+      fsigMultiKeyIsoEnv 0 [true]).eval = PMF.pure true ∧
+    (exec (fsig.multiSession (Fin 2)).toProtocol
+      (dummyAdversary 2 (JucIdealQ 2) (RoutedNetR SigOutput SigBackR)) ∅
+      fsigMultiKeyIsoEnv 1 []).eval = PMF.pure true ∧
+    (exec (fsig.multiSession (Fin 2)).toProtocol
+      (dummyAdversary 2 (JucIdealQ 2) (RoutedNetR SigOutput SigBackR)) ∅
+      fsigMultiKeyIsoEnv 1 [false]).eval = PMF.pure false := by
+  have hEval (κ : ℕ) (z : List Bool) :
+      (exec (fsig.multiSession (Fin 2)).toProtocol
+        (dummyAdversary 2 (JucIdealQ 2) (RoutedNetR SigOutput SigBackR)) ∅
+        fsigMultiKeyIsoEnv κ z).eval = PMF.pure ((z ++ List.replicate κ true).headD false) := by
+    rw [exec_dummyAdversary]
+    change PMF.pure (decide (some (SigOutput.key (z ++ List.replicate κ true)) =
+        some (SigOutput.key (z ++ List.replicate κ true))) &&
+      decide ((none : Option SigOutput) = none) &&
+      (z ++ List.replicate κ true).headD false) = _
+    simp only [decide_true, Bool.true_and]
+  exact ⟨(fsigMultiKeyIsoEnv_isPPT.isPPT_run_of_reachable
+      ((fsig_multiSession_isPPT 2).toProtocol.corruptRouter
+        (WordPort.computable_partyIndex (jucIOPort 2))) ∅ fsigMultiKeyIsoEnv_replyCap).congr
+      fun κ z => by rw [exec_dummyAdversary],
+    hEval 0 [], hEval 0 [true], hEval 1 [], hEval 1 [false]⟩
+
+end MultiSessionPPT
 
 end CslibFrontierTests.Crypto.UCJointStateComposed
