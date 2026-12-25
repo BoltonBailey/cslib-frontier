@@ -34,9 +34,10 @@ static-corruption, pull-based UC execution model (`#6043`, `#8377`;
    share-opening broadcasts (`openBcast : Fin n → fbc`).
 3. **Feldman VSS protocol (`vssHybrid`, `vssProtocol := compose vssHybrid fvssNet.toProtocol`):**
    implements deal, verification/complaint, resolution, deal finalization, opening, and threshold
-   reconstruction (adapting Feldman's 1987 scheme as formalized in `[BonehShoup2023]`, Lemma 22.1,
-   Corollary 22.2, and Section 22.5.2), with constant call budgets `Polynomial.C (n + 2)` for
-   `vssHybrid` and `Polynomial.C (n + 3)` for `vssProtocol`.
+   reconstruction (using the Shamir interpolation-in-the-exponent and linearity identities of
+   [BonehShoup2023], Section 22.1.1, Lemma 22.1 and Corollary 22.2, pp. 928-929, and
+   Section 22.5.2, pp. 977-978, to adapt Feldman's VSS scheme [Feldman1987]), with constant call
+   budgets `Polynomial.C (n + 2)` for `vssHybrid` and `Polynomial.C (n + 3)` for `vssProtocol`.
 4. **Pure single-step counterparts and closed-evaluation equations (`closeEval_real_*`):** reduces
    single activations of `corruptRouter C (vssProtocol ...)` on party inputs, adversary-routed
    party inputs, scheduling queries, and direct `fvssNet` queries to pure transitions (and the
@@ -130,6 +131,8 @@ realization against `fvssCommitted` are left to follow-up modules (`#8377`).
   (pp. 977–978).
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: UC framework and hybrid
   composition.
+* [P. Feldman, *A Practical Scheme for Non-interactive Verifiable Secret Sharing*][Feldman1987],
+  pp. 427-438.
 -/
 
 public section

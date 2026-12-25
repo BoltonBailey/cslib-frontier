@@ -36,8 +36,8 @@ For certified asymptotic computational UHF reductions, see
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Sections 7.1 and 7.1.1 (pp. 253–254), Section 7.4 (pp. 268–269), and Exercises 7.3 (p. 277)
-  and 7.29 (p. 285).
+  Sections 7.1 and 7.1.1 (pp. 252-255), Section 7.4 (pp. 266-273; DUF definition and Lemma 7.8 on
+  pp. 268-269), and Exercises 7.3 (p. 277) and 7.29 (p. 285).
 -/
 
 public section

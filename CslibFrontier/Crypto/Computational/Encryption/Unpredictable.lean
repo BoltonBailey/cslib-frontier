@@ -57,7 +57,8 @@ The library has two other ciphertext-unpredictability notions:
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 12.6 (printed pp. 494–495) and Section 21.4.1 (p. 872).
+  Version 0.6][BonehShoup2023], Section 12.6 (printed pp. 494-501; default-message setup on
+  pp. 494-495; Attack Game 12.6 and Definitions 12.5-12.6 on p. 495) and Section 21.4.1 (p. 872).
 -/
 
 public section

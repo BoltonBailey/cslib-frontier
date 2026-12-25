@@ -19,7 +19,7 @@ A longer word takes its label from the child table for its parent at the old cut
 evaluates the remaining suffix. The label table for short words and the child tables
 are independent. This is the ideal-table step in the cascade argument of [BonehShoup2023],
 v0.6, Section 6.4.2 (printed pp. 229–230), using the hybrids of Section 4.6.1
-(printed pp. 152–153).
+(printed pp. 151-154).
 
 Valid queries after the old cut must contain a complete next block. The equality is a law
 of the ideal table, including for adaptive queries with repeats.

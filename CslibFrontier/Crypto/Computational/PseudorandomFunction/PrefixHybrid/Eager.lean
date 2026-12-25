@@ -20,7 +20,7 @@ including their lengths. This lets the fixed-width GGM expansion and the variabl
 cascade use the same argument with different finite index types.
 
 For the cascade this is the eager hybrid rule in [BonehShoup2023], v0.6, Section 4.6.1
-(printed pp. 152–153), applied at a whole-block cut as in Section 6.4.2 (printed pp. 229–230).
+(printed pp. 151-154), applied at a whole-block cut as in Section 6.4.2 (printed pp. 229-230).
 The equality includes adaptive queries and the client's private coins.
 -/
 

@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.PPT
 
 For a compression function `h`, `lengthStrengthenedMD h k msg` hashes `msg` by iterating
 `merkleDamgardChain` over the padded blocks `mdLengthBlocks k.length msg` starting from the
-all-zero `k.length`-bit initialization vector ([BonehShoup2023], Section 8.4, pp. 295–298).
+all-zero `k.length`-bit initialization vector ([BonehShoup2023], Section 8.4, pp. 295-299).
 Theorem 8.3 ([BonehShoup2023], p. 297; proof ending on p. 298) states that `H_MD` is collision
 resistant when `h` is, with `CRadv[A, H_MD] = CRadv[B, h]` for a wrapper `B` around `A`.
 `lengthStrengthenedWrapper` is that `B`: it succeeds with `adversary`'s exact probability whenever
@@ -80,7 +80,7 @@ polynomially bounded length, every `CompressionFamily h` yields unrestricted
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 8.4 (pp. 295–298).
+  Version 0.6][BonehShoup2023], Section 8.4 (pp. 295-299).
 -/
 
 public section

@@ -52,7 +52,7 @@ An encryption `(β • g, β • u + x)` determines its coins `β` through its f
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 12.6.2 (printed pp. 499–500) and Definition 12.6 (printed p. 495).
+  Section 12.6.2 (printed pp. 499-501) and Definition 12.6 (printed p. 495).
 -/
 
 public section

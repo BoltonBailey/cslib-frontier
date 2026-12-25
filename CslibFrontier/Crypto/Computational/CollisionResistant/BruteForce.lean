@@ -21,7 +21,7 @@ import CslibFrontier.Probability.PMF.Event
 
 `bruteForceFinder digest ms` computes the digest of each of `s` fixed messages `ms : Fin s → M` with
 the oracle program `digest` and returns the first pair of different messages with equal digests
-([BonehShoup2023], §8.3, printed pp. 293–294). Like `birthdayFinder` in
+([BonehShoup2023], §8.3, printed pp. 293-295). Like `birthdayFinder` in
 `CslibFrontier.Crypto.Computational.CollisionResistant.Birthday`, it reaches the function being
 attacked only through its oracle, so a bound on its oracle calls bounds evaluations of that
 function; `CslibFrontier.Crypto.Computational.CollisionResistant.GenericAttacks` instead gives the
@@ -76,12 +76,12 @@ polynomial-time Turing-machine refutation when `2 ^ ℓ(n)` is polynomial in `n`
 * `Cslib.Crypto.bruteForceFinder_success`,
   `Cslib.Crypto.bruteForceFinder_two_pow_succ_success`,
   `Cslib.Crypto.bruteForceHashFinder_success`: probability-`1` collision finding
-  ([BonehShoup2023], §8.3, printed pp. 293–294).
+  ([BonehShoup2023], §8.3, printed pp. 293-295).
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], §8.3 (printed pp. 293–294).
+  Version 0.6][BonehShoup2023], §8.3 (printed pp. 293-295).
 -/
 
 public section
@@ -148,7 +148,7 @@ section Finder
 
 variable {Query M T : Type} {spec : Query → Type} [DecidableEq M] [DecidableEq T]
 
-/-- The brute-force collision finder ([BonehShoup2023], §8.3, printed pp. 293–294): compute the
+/-- The brute-force collision finder ([BonehShoup2023], §8.3, printed pp. 293-295): compute the
 digest of each of `s` fixed messages `ms` with the oracle program `digest`, and return the first
 pair of different messages with equal digests, together with their common digest. -/
 def bruteForceFinder (digest : M → ProbOracleComp spec T) {s : ℕ} (ms : Fin s → M) :
@@ -208,7 +208,7 @@ end Finder
 section BitDigests
 
 /-- **Brute force on `2 ^ ℓ + 1` distinct messages with `ℓ`-bit digests**
-([BonehShoup2023], §8.3, printed pp. 293–294): for every digest length `ℓ : ℕ`, evaluating any
+([BonehShoup2023], §8.3, printed pp. 293-295): for every digest length `ℓ : ℕ`, evaluating any
 `2 ^ ℓ + 1` distinct messages whose digests have length `ℓ` finds a collision of `f` with
 probability `1`. With `isQueryBounded_bruteForceFinder`, this uses at most `(2 ^ ℓ + 1) * c` oracle
 calls when each digest makes at most `c`. -/
@@ -224,14 +224,14 @@ theorem bruteForceFinder_two_pow_succ_success {Query M : Type} {spec : Query →
     (by rw [BitString.card_wordsOfLength]; exact Nat.lt_succ_self _)
 
 /-- Single-query brute-force collision search for `ℓ`-bit digests ([BonehShoup2023], §8.3, printed
-pp. 293–294): query the hash oracle once on each of the first `2 ^ ℓ + 1` binary words of length
+pp. 293-295): query the hash oracle once on each of the first `2 ^ ℓ + 1` binary words of length
 `ℓ + 1` (`BitString.lowBits (ℓ + 1)`) and return the first colliding pair and its digest. -/
 @[expose] def bruteForceHashFinder (ℓ : ℕ) :
     ProbOracleComp (fun _ : List Bool => List Bool)
       (Option (List Bool × List Bool × List Bool)) :=
   bruteForceFinder ProbOracleComp.query fun i : Fin (2 ^ ℓ + 1) => BitString.lowBits (ℓ + 1) i
 
-/-- **Cost of `bruteForceHashFinder`** ([BonehShoup2023], §8.3, printed pp. 293–294): for every
+/-- **Cost of `bruteForceHashFinder`** ([BonehShoup2023], §8.3, printed pp. 293-295): for every
 digest length `ℓ : ℕ`, `bruteForceHashFinder ℓ` makes at most `2 ^ ℓ + 1` hash queries on every
 path. Generating the `(ℓ + 1)`-bit messages and comparing digests are not counted. -/
 theorem isQueryBounded_bruteForceHashFinder (ℓ : ℕ) :
@@ -241,7 +241,7 @@ theorem isQueryBounded_bruteForceHashFinder (ℓ : ℕ) :
       (ms := fun i : Fin (2 ^ ℓ + 1) => BitString.lowBits (ℓ + 1) i)
       fun _ => ProbOracleComp.IsQueryBounded.query _
 
-/-- **Success of `bruteForceHashFinder`** ([BonehShoup2023], §8.3, printed pp. 293–294): for every
+/-- **Success of `bruteForceHashFinder`** ([BonehShoup2023], §8.3, printed pp. 293-295): for every
 digest length `ℓ : ℕ` and every hash `H : List Bool → List Bool` mapping `(ℓ + 1)`-bit words to
 `ℓ`-bit digests, `bruteForceHashFinder ℓ` returns a collision of `H` with probability `1` using at
 most `2 ^ ℓ + 1` evaluations of `H` (`isQueryBounded_bruteForceHashFinder`). -/

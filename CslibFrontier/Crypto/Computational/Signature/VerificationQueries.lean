@@ -26,8 +26,9 @@ This module formalizes strong unforgeability without verification queries
 an unrestricted-message signature analogue with verification queries
 (`WordSignatureScheme.SUFCMAVq`) against uniform strict `IsOraclePPT` adversaries.
 
-In [BonehShoup2023] Version 0.6, Section 6.2 (Attack Game 6.2 and Theorem 6.1, pp. 220–223) is
-stated for secret-key MACs (registered for `MACScheme` in `MAC.VerificationQueries`). For
+In [BonehShoup2023] Version 0.6, Section 6.2 (pp. 220-223; Attack Game 6.2 and Theorem 6.1 on
+pp. 221-223) is stated for secret-key MACs (registered for `MACScheme` in
+`MAC.VerificationQueries`). For
 public-key signatures, verification `S.verify pk` is already public and polynomial-time, so a
 local-verification reduction is tight (`1×` loss, no `Q_v` factor or dyadic bias). Here
 `WordSignatureScheme.SUFCMAVq` instead exercises the shared secret-key planted-query reduction
@@ -67,7 +68,9 @@ asymptotic equivalence `S.SUFCMAVq ↔ S.SUFCMA`:
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 6.2 (Attack Game 6.2 and Theorem 6.1, pp. 220–223) and Section 13.1 (pp. 529–530).
+  Section 6.2 (pp. 220-223; Attack Game 6.2 and Theorem 6.1 on pp. 221-223) and Section 13.1
+  (pp. 528-532; Section 13.1.1 Attack Games 13.1-13.2, Definitions 13.2-13.3, and
+  verification-queries discussion on pp. 529-530).
 -/
 
 public section

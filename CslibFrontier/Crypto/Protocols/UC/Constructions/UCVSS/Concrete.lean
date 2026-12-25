@@ -27,10 +27,12 @@ call-bounded, static-corruption, pull-only UC execution model (`ConcreteCalls.le
 * **Originality:** The concrete `4`-call distinguisher against `fvssHiding` and the concrete
   `0`-error realization/composition theorems against `fvssCommitted` (via `vssSim` in
   `CslibFrontier/Crypto/Protocols/UC/Constructions/UCVSS/Realize.lean`) are new formalizations in
-  this library for the call-bounded UC framework (`ConcreteCalls`), complementing `[Canetti2020]`,
-  `[Shamir1979]`, and Feldman's VSS scheme in `[BonehShoup2023]` (Section 22.5.2). Call budgets
-  count external oracle queries and private random samples only; local computation and message
-  sizes remain unbounded.
+  this library for the call-bounded UC framework (`ConcreteCalls`), using the Shamir
+  interpolation-in-the-exponent and linearity identities of [BonehShoup2023] (Section 22.1.1,
+  Lemma 22.1 and Corollary 22.2, pp. 928-929, and Section 22.5.2, pp. 977-978) and complementing
+  [Canetti2020], Feldman's VSS scheme [Feldman1987], and [Shamir1979]. Call budgets count external
+  oracle queries and private random samples only; local computation and message sizes remain
+  unbounded.
 
 ## Model and scope
 
@@ -87,6 +89,16 @@ call-bounded, static-corruption, pull-only UC execution model (`ConcreteCalls.le
   `Cslib.Crypto.Protocols.UC.UCVSS.vssProtocol_threshold_indistinguishableWithin`:
   concrete `0`-error UC realization and single-session composition for `vssProtocol` against
   `fvssCommitted`.
+
+## References
+
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
+  Version 0.6][BonehShoup2023], Section 22.1.1, Lemma 22.1 and Corollary 22.2 (pp. 928-929), and
+  Section 22.5.2 (pp. 977-978).
+* [R. Canetti, *Universally Composable Security*][Canetti2020].
+* [P. Feldman, *A Practical Scheme for Non-interactive Verifiable Secret Sharing*][Feldman1987],
+  pp. 427-438.
+* [A. Shamir, *How to Share a Secret*][Shamir1979].
 -/
 
 public section
