@@ -163,7 +163,7 @@ private theorem length_guessInput_le (P : PairingGroupFamily) (n : ℕ) {LO LE�
 `bb1GuessInputLen` without existential schedule unpacking or a redundant halting certificate on
 `A.guess`. -/
 theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
-    (P : PairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
+    (P : BiDecodablePairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n : ℕ)
@@ -185,37 +185,43 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
     let LO := stepEnvelope t₁ I₁
     let Q₂ := stepEnvelope q₂ (bb1GuessInputLen n LO LE₁ LET)
     Game.advantage
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        A.toAdaptive.toPrivate false n))
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        A.toAdaptive.toPrivate true n)) ≤
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
+        (bb1WordIBE P gen) A.toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
+        (bb1WordIBE P gen) A.toAdaptive.toPrivate true n)) ≤
       Game.advantage
-          (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A false) n)
-          (P.dbdhRandomGame (fun n => ProbComp.eval (gen n))
-            (bb1SelectiveToDBDH P isElemT A false) n) +
+          (P.toPairingGroupFamily.dbdhRealGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A false) n)
+          (P.toPairingGroupFamily.dbdhRandomGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A false) n) +
         Game.advantage
-          (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A true) n)
-          (P.dbdhRandomGame (fun n => ProbComp.eval (gen n))
-            (bb1SelectiveToDBDH P isElemT A true) n) +
+          (P.toPairingGroupFamily.dbdhRealGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A true) n)
+          (P.toPairingGroupFamily.dbdhRandomGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A true) n) +
         bb1ConcreteSlack Q₁ Q₂ n := by
   intro I₁ Q₁ LO Q₂
   have hbound := advantage_bb1WordIBE_le_of_queryBounds P hTsound A n Q₁ Q₂
     (fun d hd t ht u₁ h₁ T => by
       obtain ⟨hdLen, hE₁, hET⟩ := hGroup d hd
-      have hlen := length_chooseInput_le P n (hTarget t ht) hdLen (hE₁ u₁) (hE₁ h₁) (hET T)
-      exact (hChoose.2 (n, t.2, encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁,
-        P.GT.encode d T))).mono (le_stepEnvelope q₁ hlen))
+      have hlen := length_chooseInput_le P.toPairingGroupFamily n (hTarget t ht) hdLen (hE₁ u₁)
+        (hE₁ h₁) (hET T)
+      exact (hChoose.2 (n, t.2, encBB1MPK P.toPairingGroupFamily (d, P.G₁.encode d u₁,
+        P.G₁.encode d h₁, P.GT.encode d T))).mono (le_stepEnvelope q₁ hlen))
     (fun d hd t ht u₁ h₁ T O out₁ hout _ _ c₀ c₁ c₂ => by
       obtain ⟨hdLen, hE₁, hET⟩ := hGroup d hd
-      have hlen₁ := length_chooseInput_le P n (hTarget t ht) hdLen (hE₁ u₁) (hE₁ h₁) (hET T)
+      have hlen₁ := length_chooseInput_le P.toPairingGroupFamily n (hTarget t ht) hdLen (hE₁ u₁)
+        (hE₁ h₁) (hET T)
       have houtLen : (Encryption.encChoiceOut encBits out₁.1).length ≤
           t₁ (encProd encUnary (encProd encBits encBits) (n, t.2,
-            encBB1MPK P (d, P.G₁.encode d u₁, P.G₁.encode d h₁, P.GT.encode d T))).length :=
+            encBB1MPK P.toPairingGroupFamily (d, P.G₁.encode d u₁, P.G₁.encode d h₁,
+              P.GT.encode d T))).length :=
         hChoose.1.length_le _ O [] out₁.2 (by simpa using hout)
       have hstLen : out₁.1.state.length ≤ LO :=
         (Encryption.encChoiceOut_state_length_le encBits out₁.1).trans
           (houtLen.trans (le_stepEnvelope t₁ hlen₁))
-      have hlen₂ := length_guessInput_le P n hstLen (hE₁ c₀) (hE₁ c₁) (hET c₂)
+      have hlen₂ := length_guessInput_le P.toPairingGroupFamily n hstLen (hE₁ c₀) (hE₁ c₁)
+        (hET c₂)
       exact (hGuess out₁.1.state
         (encBB1CT (P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂))).mono
         (le_stepEnvelope q₂ hlen₂))
@@ -225,7 +231,7 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn
 clocks alone**: derives the stage query caps directly from `ComputesOracleInTimeOn.isQueryBounded`
 and `ComputesInTimeOn.length_le`. -/
 theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
-    (P : PairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
+    (P : BiDecodablePairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n : ℕ)
@@ -247,18 +253,20 @@ theorem advantage_bb1WordIBE_le_of_computesOracleInTimeOn
     let Q₁ := stepEnvelope t₁ I₁
     let Q₂ := stepEnvelope t₂ (bb1GuessInputLen n Q₁ LE₁ LET)
     Game.advantage
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        A.toAdaptive.toPrivate false n))
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        A.toAdaptive.toPrivate true n)) ≤
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
+        (bb1WordIBE P gen) A.toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
+        (bb1WordIBE P gen) A.toAdaptive.toPrivate true n)) ≤
       Game.advantage
-          (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A false) n)
-          (P.dbdhRandomGame (fun n => ProbComp.eval (gen n))
-            (bb1SelectiveToDBDH P isElemT A false) n) +
+          (P.toPairingGroupFamily.dbdhRealGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A false) n)
+          (P.toPairingGroupFamily.dbdhRandomGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A false) n) +
         Game.advantage
-          (P.dbdhRealGame (fun n => ProbComp.eval (gen n)) (bb1SelectiveToDBDH P isElemT A true) n)
-          (P.dbdhRandomGame (fun n => ProbComp.eval (gen n))
-            (bb1SelectiveToDBDH P isElemT A true) n) +
+          (P.toPairingGroupFamily.dbdhRealGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A true) n)
+          (P.toPairingGroupFamily.dbdhRandomGame (fun n => ProbComp.eval (gen n))
+            (bb1SelectiveToDBDH P.toPairingGroupFamily isElemT A true) n) +
         bb1ConcreteSlack Q₁ Q₂ n := by
   refine advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn P hTsound A n
     (fun t ht => ?_) hGroup ⟨hChoose, fun _ => hChoose.isQueryBounded _⟩
@@ -295,19 +303,20 @@ against `PairingGroupFamily.WithinDBDHControl P` is negligible along every polyn
 `ControlProfile`, `PairingGroupFamily.dbdh_of_controlWithin` together with
 `ibeSelectiveOn_bb1WordIBE` recovers `Encryption.IBESelectiveOn`. -/
 theorem ibeSelectiveOn_bb1WordIBE_of_controlWithin
-    (P : PairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
+    (P : BiDecodablePairingGroupFamily) {gen : ℕ → ProbComp P.G₀.Desc}
     (hgen : IsPPTOn encUnary P.G₀.encDesc gen)
     {εDBDH : ℕ → ControlProfile → ℝ≥0}
     (hDBDH : Game.IndistinguishableWithin
-      (P.dbdhRealGame fun n => ProbComp.eval (gen n))
-      (P.dbdhRandomGame fun n => ProbComp.eval (gen n))
-      (PairingGroupFamily.WithinDBDHControl P) εDBDH)
+      (P.toPairingGroupFamily.dbdhRealGame fun n => ProbComp.eval (gen n))
+      (P.toPairingGroupFamily.dbdhRandomGame fun n => ProbComp.eval (gen n))
+      (PairingGroupFamily.WithinDBDHControl P.toPairingGroupFamily) εDBDH)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
       Negligible fun n => εDBDH n B)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d)) :
-    Encryption.IBESelectiveOn (bb1Valid P isElemT) encBits (bb1WordIBE P gen) :=
+    Encryption.IBESelectiveOn (bb1Valid P.toPairingGroupFamily isElemT) encBits
+      (bb1WordIBE P gen) :=
   ibeSelectiveOn_bb1WordIBE P hgen (PairingGroupFamily.dbdh_of_controlWithin hDBDH hneg) hT hTsound
 
 /-! ### `0`-query uniform strict-PPT sharpness and refutation witnesses -/
@@ -408,10 +417,11 @@ private theorem eval_bb1ZeroQueryDLogAdversary_ct
   · simp only [↓reduceIte, hx₁, P.GT.add_encode, beq_self_eq_true]
 
 private theorem eval_bb1ZeroQueryDLogAdversary
-    (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
-    (hMPK : ∀ d u₁ h₁ T, decodeMPK (encBB1MPK P (d, u₁, h₁, T)) = (d, u₁, h₁, T))
+    (hMPK : ∀ d u₁ h₁ T,
+      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
     {m₀ m₁ : P.G₀.Desc → List Bool}
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
@@ -421,8 +431,10 @@ private theorem eval_bb1ZeroQueryDLogAdversary
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁)
     (bit : Bool) :
-    ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp).toAdaptive.toPrivate bit n) =
+    ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
+        (bb1WordIBE P gen)
+        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁
+          decodeG1Exp).toAdaptive.toPrivate bit n) =
       PMF.pure bit := by
   rw [Encryption.eval_privateIBEGameOn_toAdaptive]
   simp only [bb1ZeroQueryDLogAdversary, ProbComp.eval_pure, PMF.pure_bind,
@@ -433,41 +445,47 @@ private theorem eval_bb1ZeroQueryDLogAdversary
     simp only [bb1WordIBE, ProbComp.eval_bind, ProbComp.eval_pure] at hkeys
     supp_cases hkeys with ⟨d', hd', a', -, b', -, δ', -, hEq⟩
     rw [hkeysEq] at hEq
-    cases congrArg Prod.fst ((encBB1MSK P).injective (congrArg Prod.snd hEq))
+    cases congrArg Prod.fst ((encBB1MSK P.toPairingGroupFamily).injective (congrArg Prod.snd hEq))
     exact hd'
   obtain ⟨hm₀v, hm₁v⟩ := hmValid d hd
   obtain ⟨x₀, x₁, hxne, hx₀, hx₁⟩ := hmGt d hd
-  have hdecMPK : decodeMPK (bb1MPKWord P d a b δ) =
-      (d, P.G₁.encode d (bb1MPKOf P ⟨(a : ZMod (P.G₀.order d)), (b : ZMod (P.G₀.order d)),
-        (δ : ZMod (P.G₀.order d))⟩).u₁,
-        P.G₁.encode d (bb1MPKOf P ⟨(a : ZMod (P.G₀.order d)), (b : ZMod (P.G₀.order d)),
-        (δ : ZMod (P.G₀.order d))⟩).h₁,
-        P.GT.encode d (bb1MPKOf P ⟨(a : ZMod (P.G₀.order d)), (b : ZMod (P.G₀.order d)),
-        (δ : ZMod (P.G₀.order d))⟩).targetT) :=
+  have hdecMPK : decodeMPK (bb1MPKWord P.toPairingGroupFamily d a b δ) =
+      (d, P.G₁.encode d (bb1MPKOf P.toPairingGroupFamily ⟨(a : ZMod (P.G₀.order d)),
+          (b : ZMod (P.G₀.order d)), (δ : ZMod (P.G₀.order d))⟩).u₁,
+        P.G₁.encode d (bb1MPKOf P.toPairingGroupFamily ⟨(a : ZMod (P.G₀.order d)),
+          (b : ZMod (P.G₀.order d)), (δ : ZMod (P.G₀.order d))⟩).h₁,
+        P.GT.encode d (bb1MPKOf P.toPairingGroupFamily ⟨(a : ZMod (P.G₀.order d)),
+          (b : ZMod (P.G₀.order d)), (δ : ZMod (P.G₀.order d))⟩).targetT) :=
     hMPK d _ _ _
-  have hvalid : bb1Valid P isElemT n (bb1MPKWord P d a b δ) (encNat 0, m₀ d) (encNat 0, m₁ d) =
+  have h0 : isCanonicalIdWord (P.G₀.order d) (encNat 0) = true := by
+    simpa only [ZMod.val_zero] using isCanonicalIdWord_encNat_val (q := P.G₀.order d) 0
+  have hvalid : bb1Valid P.toPairingGroupFamily isElemT n
+      (bb1MPKWord P.toPairingGroupFamily d a b δ) (encNat 0, m₀ d) (encNat 0, m₁ d) =
       true := by
-    have h0 : isCanonicalIdWord (P.G₀.order d) (encNat 0) = true := by
-      simpa only [ZMod.val_zero] using isCanonicalIdWord_encNat_val (q := P.G₀.order d) 0
-    simp only [bb1Valid, bb1MPKWord, Function.partialInv_left (encBB1MPK P).injective,
+    simp only [bb1Valid, bb1MPKWord,
+      Function.partialInv_left (encBB1MPK P.toPairingGroupFamily).injective,
       beq_self_eq_true, h0, hm₀v, hm₁v, Bool.and_self]
   rw [hkeysEq]
   dsimp only
   rw [hdecMPK, hvalid]
-  simp only [ite_true, bb1WordIBE, bb1MPKWord,
-    Function.partialInv_left (encBB1MPK P).injective, ProbComp.eval_map, ProbComp.eval_bind,
-    PMF.bind_map, bb1EncryptWord, P.G₁.smul_encode, P.G₁.add_encode, P.GT.smul_encode]
+  simp only [bb1WordIBE, bb1MPKWord,
+    Function.partialInv_left (encBB1MPK P.toPairingGroupFamily).injective, h0,
+    BiDecodablePairingGroupFamily.isElem₁, BiDecodablePairingGroupFamily.G₁Dec,
+    DecodablePrimeOrderGroupFamily.isElem, P.decode₁_encode, Option.isSome_some, Bool.and_self,
+    ↓reduceIte, ProbComp.eval_map, ProbComp.eval_bind, PMF.bind_map, bb1EncryptWord,
+    Option.getD_some, P.G₁.smul_encode, P.G₁.add_encode, P.GT.smul_encode]
   refine PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
   simp only [ProbComp.eval_pure, PMF.pure_bind, List.contains_nil, Bool.not_false,
     Bool.and_true, Function.comp_def]
-  rw [eval_bb1ZeroQueryDLogAdversary_ct P (hExp d hd) hxne hx₀ hx₁ bit s]
+  rw [eval_bb1ZeroQueryDLogAdversary_ct P.toPairingGroupFamily (hExp d hd) hxne hx₀ hx₁ bit s]
 
 /-- `bb1ZeroQueryDLogAdversary` achieves exact selective advantage `1`. -/
 theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
-    (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
-    (hMPK : ∀ d u₁ h₁ T, decodeMPK (encBB1MPK P (d, u₁, h₁, T)) = (d, u₁, h₁, T))
+    (hMPK : ∀ d u₁ h₁ T,
+      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
     {m₀ m₁ : P.G₀.Desc → List Bool}
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
@@ -477,10 +495,14 @@ theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁) :
     Game.advantage
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp).toAdaptive.toPrivate false n))
-      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
-        (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp).toAdaptive.toPrivate true n)) =
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
+        (bb1WordIBE P gen)
+        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁
+          decodeG1Exp).toAdaptive.toPrivate false n))
+      (ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P.toPairingGroupFamily isElemT)
+        (bb1WordIBE P gen)
+        (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁
+          decodeG1Exp).toAdaptive.toPrivate true n)) =
       1 := by
   rw [eval_bb1ZeroQueryDLogAdversary P gen hMPK n hExp hmValid hmGt false,
     eval_bb1ZeroQueryDLogAdversary P gen hMPK n hExp hmValid hmGt true]
@@ -489,16 +511,18 @@ theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
 /-- Any concrete resource predicate `Within` admitting `bb1ZeroQueryDLogAdversary` at `(n, r)`
 cannot satisfy `Game.IndistinguishableWithin` below `1`. -/
 theorem not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog
-    (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
-    (hMPK : ∀ d u₁ h₁ T, decodeMPK (encBB1MPK P (d, u₁, h₁, T)) = (d, u₁, h₁, T))
+    (hMPK : ∀ d u₁ h₁ T,
+      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
     {m₀ m₁ : P.G₀.Desc → List Bool}
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ}
     {Resource : Type*}
     {Within : ℕ → Resource → Encryption.SelectiveIBEAdversaryOf (List Bool) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
-    (hW : Within n r (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp))
+    (hW : Within n r
+      (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁ decodeG1Exp))
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
     (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
@@ -507,24 +531,27 @@ theorem not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁)
     (hε : ε n r < 1) :
     ¬ Game.IndistinguishableWithin
-      (fun A k => ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+      (fun A k => ProbComp.eval (Encryption.privateIBEGameOn
+        (bb1Valid P.toPairingGroupFamily isElemT) (bb1WordIBE P gen)
         A.toAdaptive.toPrivate false k))
-      (fun A k => ProbComp.eval (Encryption.privateIBEGameOn (bb1Valid P isElemT) (bb1WordIBE P gen)
+      (fun A k => ProbComp.eval (Encryption.privateIBEGameOn
+        (bb1Valid P.toPairingGroupFamily isElemT) (bb1WordIBE P gen)
         A.toAdaptive.toPrivate true k))
       Within ε :=
   Game.IndistinguishableWithin.not_of_lt n r
-    (bb1ZeroQueryDLogAdversary P decodeMPK m₀ m₁ decodeG1Exp) hW (by
+    (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁ decodeG1Exp) hW (by
       rwa [advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK n hExp hmValid hmGt])
 
 /-- Asymptotic selective-ID refutation via `advantage_bb1ZeroQueryDLogAdversary_eq_one`: any
 efficient `G₁` exponent decoder refutes `Encryption.IBESelectiveOn` for `bb1WordIBE`. -/
 theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
-    (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
+    (P : BiDecodablePairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
     {isElemT : P.G₀.Desc × List Bool → Bool}
     {decodeMPK : List Bool → P.G₀.Desc × List Bool × List Bool × List Bool}
     (hMPKpoly : ComputableInPolyTime decodeMPK encBits
       (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))))
-    (hMPK : ∀ d u₁ h₁ T, decodeMPK (encBB1MPK P (d, u₁, h₁, T)) = (d, u₁, h₁, T))
+    (hMPK : ∀ d u₁ h₁ T,
+      decodeMPK (encBB1MPK P.toPairingGroupFamily (d, u₁, h₁, T)) = (d, u₁, h₁, T))
     {m₀ m₁ : P.G₀.Desc → List Bool}
     (hm₀poly : ComputableInPolyTime m₀ P.G₀.encDesc encBits)
     (hm₁poly : ComputableInPolyTime m₁ P.G₀.encDesc encBits)
@@ -536,9 +563,11 @@ theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
       isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁) :
-    ¬ Encryption.IBESelectiveOn (bb1Valid P isElemT) encBits (bb1WordIBE P gen) := by
+    ¬ Encryption.IBESelectiveOn (bb1Valid P.toPairingGroupFamily isElemT) encBits
+        (bb1WordIBE P gen) := by
   intro hSel
-  have hAdvPPT := isPPT_bb1ZeroQueryDLogAdversary P hMPKpoly hm₀poly hm₁poly hExpPoly
+  have hAdvPPT :=
+    isPPT_bb1ZeroQueryDLogAdversary P.toPairingGroupFamily hMPKpoly hm₀poly hm₁poly hExpPoly
   refine not_negligible_const (c := 1) one_ne_zero ?_
   refine (hSel _ hAdvPPT).congr fun n => ?_
   exact advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hMPK n (hExp n) (hmValid n) (hmGt n)
