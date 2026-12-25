@@ -56,9 +56,11 @@ and the unfolded Frobenius-norm RS counterexample directly to `Cslib.Code.reedSo
   canonical correlated list `canonicalList P u t`, exact agreement-set-preserving mutual
   list-stability bijection, universal adaptive zero-loss weighted MCA, one-round capacity-regime
   IOPP batching soundness, and out-of-domain unique list-collapse bound.
-* `Counterexamples`: all-characteristic Frobenius-norm unfolded RS curve beyond the Johnson bound
-  (including `Cslib.Code.reedSolomon` bridges) and large-field degree-`ℓ` FRS false-witness lower
-  bound.
+* `Counterexamples`: all-characteristic Frobenius-norm unfolded RS curve past the rate-form
+  Johnson threshold `1 - √(k / n)` (and past the exact distance-form Johnson bound `1 - √(1 - δ)`
+  for `2 ≤ ℓ` and the `q^2`-ary Johnson bound `J_{q^2}(δ)` for `3 ≤ ℓ`, with `ℓ = 1` staying
+  inside `1 - √(1 - δ)` and `ℓ = 2` inside `J_{q^2}(δ)`, including `Cslib.Code.reedSolomon`
+  bridges) and large-field degree-`ℓ` FRS false-witness lower bound.
 
 ## References
 

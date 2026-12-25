@@ -22,8 +22,12 @@ Explicit counterexamples showing the sharpness of the proximity-gap and correlat
 barriers for Reed–Solomon and Folded Reed–Solomon codes:
 
 * An all-characteristic Frobenius-norm Reed–Solomon curve `w_z(x) = x^{ℓq} (x + z)^ℓ` over
-  `GF(q^2)` where every curve point `z` has many codewords agreeing beyond the Johnson bound,
-  yet simultaneous correlated agreement is bounded by `2 * ℓ`, together with direct bridges to
+  `GF(q^2)` where every curve point `z` has many codewords agreeing strictly past the rate-form
+  Johnson threshold `1 - √(k / n)` (`(q + 1)^2 < (ℓ + 1) * q^2`), strictly past the exact
+  distance-form Johnson bound `1 - √(1 - δ)` (`(q + 1)^2 < ℓ * q^2`) for `2 ≤ ℓ`, and strictly
+  past the `q^2`-ary Johnson bound `J_{q^2}(δ)` (`q^2 < (ℓ - 1) * (q^2 - 1)`) for `3 ≤ ℓ`
+  (whereas `ℓ = 1` stays inside `1 - √(1 - δ)` and `ℓ = 2` stays inside `J_{q^2}(δ)`), yet
+  simultaneous correlated agreement is bounded by `2 * ℓ`, together with direct bridges to
   canonical `Cslib.Code.reedSolomon`.
 * A large-field degree-`ℓ` Folded Reed–Solomon curve with empty canonical correlated-agreement list
   and at least `ℓ * (n - t + 1)` false witnesses.
@@ -32,7 +36,9 @@ barriers for Reed–Solomon and Folded Reed–Solomon codes:
 
 * `Cslib.Code.FoldedRSProximityGaps.rs_frobenius_norm_every_z_close`: over `GF(q^2)`, every point
   `z` on the Frobenius-norm RS curve has at least `(q - 1) / gcd(ℓ, q - 1)` degree-`< ℓ + 1`
-  polynomials agreeing on at least `q + 1` points, strictly beyond the Johnson bound.
+  polynomials agreeing on at least `q + 1` points, strictly past the rate-form Johnson threshold
+  `1 - √(k / n)` (`(q + 1)^2 < (ℓ + 1) * q^2`), the exact distance-form Johnson bound
+  `1 - √(1 - δ)` for `2 ≤ ℓ`, and the `q^2`-ary Johnson bound `J_{q^2}(δ)` for `3 ≤ ℓ`.
 * `Cslib.Code.FoldedRSProximityGaps.rs_frobenius_norm_low_corr_agr`: the Frobenius-norm RS curve
   coefficient words have simultaneous correlated agreement at most `2 * ℓ`.
 * `Cslib.Code.FoldedRSProximityGaps.rs_frobenius_norm_every_z_close_reedSolomon`: canonical
@@ -114,24 +120,43 @@ private lemma frob_norm_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableE
     (hsum_fibers ▸ (sum_le_sum hfiber_le).trans_eq (by simp)) (by omega)
   exact ⟨hFsub_eq, (sum_eq_sum_iff_of_le hfiber_le).1 (by simp [hsum_fibers, hFsub_eq])⟩
 
+/-- Rate-form, exact distance-form (`2 ≤ ℓ`), and `q^2`-ary (`3 ≤ ℓ`) Johnson threshold
+inequalities for agreement `q + 1` in `RS(GF(q^2), ℓ + 1)` (`n = q^2`, `d = q^2 - ℓ`). -/
+private lemma frob_johnson_thresholds {q ℓ : ℕ} (hℓ2 : ℓ < q)
+    (hJ : (ℓ = 1 ∧ 3 ≤ q) ∨ (2 ≤ ℓ ∧ 2 ≤ q)) :
+    (q + 1) ^ 2 < (ℓ + 1) * q ^ 2 ∧
+      (2 ≤ ℓ → (q + 1) ^ 2 < ℓ * q ^ 2) ∧
+      (3 ≤ ℓ → q ^ 2 < (ℓ - 1) * (q ^ 2 - 1)) := by
+  refine ⟨?_, fun hℓ => by nlinarith, fun hℓ => ?_⟩
+  · rcases hJ with ⟨rfl, hq3⟩ | ⟨_, hq2⟩ <;> nlinarith
+  · zify [show 1 ≤ ℓ by omega, show 1 ≤ q ^ 2 by nlinarith]
+    nlinarith
+
 end Helpers
 
-/-- All-characteristic Frobenius-norm RS curve: every point `z` has at least
-`(q - 1) / gcd(ℓ, q - 1)` degree-`< ℓ + 1` polynomials agreeing on at least `q + 1` points,
-strictly past the Johnson bound. -/
+/-- All-characteristic Frobenius-norm RS curve over `GF(q^2)` (`n = q^2`, `k = ℓ + 1`,
+`d = q^2 - ℓ`, `δ = d / n`): every point `z` has at least `(q - 1) / gcd(ℓ, q - 1)`
+degree-`< ℓ + 1` polynomials agreeing on at least `q + 1` points. The threshold
+`(q + 1)^2 < (ℓ + 1) * q^2` is the rate-form Johnson threshold `1 - √(k / n)`: `ℓ = 1` stays
+strictly inside the exact distance-form Johnson bound `1 - √(1 - δ)` of `Johnson.lean`
+(`ℓ * q^2 < (q + 1)^2`), while `2 ≤ ℓ` exceeds it (`(q + 1)^2 < ℓ * q^2`); likewise `ℓ = 2`
+stays strictly inside the `q^2`-ary Johnson bound `J_{q^2}(δ)`
+(`(q^2 - 1) * q^2 * ℓ < (q^2 - 1) * (q + 1)^2 + (q^2 - (q + 1))^2`), while `3 ≤ ℓ` exceeds it
+(`q^2 < (ℓ - 1) * (q^2 - 1)`). -/
 theorem rs_frobenius_norm_every_z_close {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {p a ℓ : ℕ} [Fact p.Prime] [CharP F p] (ha : 1 ≤ a)
     (hcard : Fintype.card F = (p ^ a) ^ 2) (hℓ1 : 1 ≤ ℓ) (hℓ2 : ℓ < p ^ a)
     (hJ : (ℓ = 1 ∧ 3 ≤ p ^ a) ∨ (2 ≤ ℓ ∧ 2 ≤ p ^ a)) (z : F) :
     let q := p ^ a
     (q + 1) ^ 2 < (ℓ + 1) * q ^ 2 ∧
+      (2 ≤ ℓ → (q + 1) ^ 2 < ℓ * q ^ 2) ∧
+      (3 ≤ ℓ → q ^ 2 < (ℓ - 1) * (q ^ 2 - 1)) ∧
       ∃ C : Finset F[X], (q - 1) / Nat.gcd ℓ (q - 1) ≤ C.card ∧
         ∀ f ∈ C, f ∈ Polynomial.degreeLT F (ℓ + 1) ∧
           q + 1 ≤ (Finset.univ.filter (fun x : F => f.eval x = frobNormWord q ℓ z x)).card := by
   intro q
-  refine ⟨by
-    dsimp only [q]
-    rcases hJ with ⟨rfl, hq3⟩ | ⟨_, hq2⟩ <;> nlinarith, ?_⟩
+  obtain ⟨hRate, hExact, hQary⟩ := frob_johnson_thresholds hℓ2 hJ
+  refine ⟨hRate, hExact, hQary, ?_⟩
   obtain ⟨hFsub_card, hfiber_card⟩ := frob_norm_fiber_card (F := F) ha hcard
   let Fsub : Finset F := univ.filter fun c : F => c ≠ 0 ∧ c ^ q = c
   let fzc (c : F) : F[X] := (C c - C (z ^ q) * (X + C z)) ^ ℓ
@@ -217,20 +242,25 @@ theorem rs_frobenius_norm_low_corr_agr {F : Type*} [Field F] [Fintype F] [Decida
 /-- Canonical `Cslib.Code.reedSolomon` bridge for `rs_frobenius_norm_every_z_close`: for every
 `z : F`, there exist at least `(q - 1) / gcd(ℓ, q - 1)` distinct codewords in
 `reedSolomon (id : F → F) (ℓ + 1)` agreeing with `frobNormWord q ℓ z` on at least `q + 1` points
-of `F`. -/
+of `F`, strictly past the rate-form Johnson threshold `1 - √(k / n)` (`(q + 1)^2 < (ℓ + 1) * q^2`),
+the exact distance-form Johnson bound `1 - √(1 - δ)` for `2 ≤ ℓ` (`(q + 1)^2 < ℓ * q^2`), and the
+`q^2`-ary Johnson bound `J_{q^2}(δ)` for `3 ≤ ℓ` (`q^2 < (ℓ - 1) * (q^2 - 1)`), while `ℓ = 1`
+stays inside `1 - √(1 - δ)` and `ℓ = 2` stays inside `J_{q^2}(δ)`. -/
 theorem rs_frobenius_norm_every_z_close_reedSolomon {F : Type*} [Field F] [Fintype F]
     [DecidableEq F] {p a ℓ : ℕ} [Fact p.Prime] [CharP F p] (ha : 1 ≤ a)
     (hcard : Fintype.card F = (p ^ a) ^ 2) (hℓ1 : 1 ≤ ℓ) (hℓ2 : ℓ < p ^ a)
     (hJ : (ℓ = 1 ∧ 3 ≤ p ^ a) ∨ (2 ≤ ℓ ∧ 2 ≤ p ^ a)) (z : F) :
     let q := p ^ a
     (q + 1) ^ 2 < (ℓ + 1) * q ^ 2 ∧
+      (2 ≤ ℓ → (q + 1) ^ 2 < ℓ * q ^ 2) ∧
+      (3 ≤ ℓ → q ^ 2 < (ℓ - 1) * (q ^ 2 - 1)) ∧
       ∃ C : Finset (F → F), (q - 1) / Nat.gcd ℓ (q - 1) ≤ C.card ∧
         ∀ c ∈ C, c ∈ reedSolomon (id : F → F) (ℓ + 1) ∧
           q + 1 ≤ (Finset.univ.filter (fun x : F => c x = frobNormWord q ℓ z x)).card := by
   intro q
-  obtain ⟨hJ_lt, C, hC_card, hC_prop⟩ :=
+  obtain ⟨hRate, hExact, hQary, C, hC_card, hC_prop⟩ :=
     rs_frobenius_norm_every_z_close (F := F) ha hcard hℓ1 hℓ2 hJ z
-  refine ⟨hJ_lt, C.image (fun f x => f.eval x), ?_, fun c hc => ?_⟩
+  refine ⟨hRate, hExact, hQary, C.image (fun f x => f.eval x), ?_, fun c hc => ?_⟩
   · rw [card_image_of_injOn fun f₁ hf₁ f₂ hf₂ heq => by_contra fun hne => by
       have hdeg : (f₁ - f₂).natDegree ≤ ℓ := natDegree_le_pred_of_degree_lt <|
         mem_degreeLT.1 ((degreeLT F (ℓ + 1)).sub_mem (hC_prop f₁ hf₁).1 (hC_prop f₂ hf₂).1)
@@ -332,5 +362,38 @@ theorem frs_curve_false_witness_lower_bound {F : Type*} [Field F] [Fintype F] [D
           exact prod_eq_zero (mem_univ i) (by simp)
         · simp [u, α.property, hj0]
       · simp [u, show β ∉ Scomp by simp [Scomp, hβS0]]
+
+/-! ### Johnson threshold boundary witnesses -/
+
+/-- Boundary witnesses separating rate-form (`1 - √(k / n)`), exact distance-form
+(`1 - √(1 - δ)`), and `q^2`-ary (`J_{q^2}(δ)`) Johnson thresholds for `RS(GF(q^2), ℓ + 1)` at
+agreement `q + 1`: `(q = 3, ℓ = 1)` passes rate-form (`16 < 18`) but stays strictly inside exact
+distance-form Johnson (`9 < 16`); `(q = 3, ℓ = 2)` passes exact distance-form (`16 < 18`) but stays
+strictly inside `q^2`-ary Johnson (`144 < 153`); `(q = 4, ℓ = 3)` strictly exceeds all three
+(`25 < 64`, `25 < 48`, `16 < 30`, equivalently `496 < 720`). -/
+private example :
+    ((3 + 1) ^ 2 < (1 + 1) * 3 ^ 2 ∧ ¬ ((3 + 1) ^ 2 < 1 * 3 ^ 2) ∧
+        ¬ (3 ^ 2 < (1 - 1) * (3 ^ 2 - 1))) ∧
+      ((3 + 1) ^ 2 < 2 * 3 ^ 2 ∧ ¬ (3 ^ 2 < (2 - 1) * (3 ^ 2 - 1)) ∧
+        (3 ^ 2 - 1) * 3 ^ 2 * 2 < (3 ^ 2 - 1) * (3 + 1) ^ 2 + (3 ^ 2 - (3 + 1)) ^ 2) ∧
+      ((4 + 1) ^ 2 < (3 + 1) * 4 ^ 2 ∧ (4 + 1) ^ 2 < 3 * 4 ^ 2 ∧
+        4 ^ 2 < (3 - 1) * (4 ^ 2 - 1) ∧
+        (4 ^ 2 - 1) * (4 + 1) ^ 2 + (4 ^ 2 - (4 + 1)) ^ 2 < (4 ^ 2 - 1) * 4 ^ 2 * 3) := by
+  decide
+
+/-- Positive instantiation of `rs_frobenius_norm_every_z_close_reedSolomon` at
+`(p = 2, a = 2, q = 4, ℓ = 3)` confirming both the exact distance-form (`(4 + 1)^2 < 3 * 4^2`)
+and `q^2`-ary (`4^2 < (3 - 1) * (4^2 - 1)`) Johnson threshold conjuncts hold simultaneously. -/
+private example {F : Type*} [Field F] [Fintype F] [DecidableEq F] [CharP F 2]
+    (hcard : Fintype.card F = (2 ^ 2) ^ 2) (z : F) :
+    (4 + 1) ^ 2 < 3 * 4 ^ 2 ∧ 4 ^ 2 < (3 - 1) * (4 ^ 2 - 1) ∧
+      ∃ C : Finset (F → F), 1 ≤ C.card ∧
+        ∀ c ∈ C, c ∈ reedSolomon (id : F → F) 4 ∧
+          5 ≤ (Finset.univ.filter (fun x : F => c x = frobNormWord 4 3 z x)).card := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  obtain ⟨_, hExact, hQary, C, hCard, hProp⟩ :=
+    rs_frobenius_norm_every_z_close_reedSolomon (F := F) (p := 2) (a := 2) (ℓ := 3)
+      (by decide) hcard (by decide) (by decide) (Or.inr ⟨by decide, by decide⟩) z
+  exact ⟨hExact (by decide), hQary (by decide), C, hCard, hProp⟩
 
 end Cslib.Code.FoldedRSProximityGaps
