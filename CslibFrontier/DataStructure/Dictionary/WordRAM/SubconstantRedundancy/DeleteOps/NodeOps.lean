@@ -64,6 +64,8 @@ Section 5.6 and workspace scratch reuse toward Section 5.5, Algorithm 4). Provid
 * `clientState_readWorkPathFieldGenProg`, `memoryCost_readWorkPathFieldGenProg`,
   `clientState_writeWorkPathFieldGenProg`: exact post-state equations for the `workPathOff` reader
   and writer, and the exact `2`-call memory cost of `readWorkPathFieldGenProg`.
+* `workPathFieldPre_arith`: word-fit arithmetic bounds (`4 < 2 ^ w`, slot index, and expanded
+  `workPathBitOff`) extracted from `WorkPathFieldPre`.
 * `realizes_readWorkPathFieldGen`, `realizes_writeWorkPathFieldGen`: exact Word-RAM realization
   certificates under `WorkPathFieldPre`.
 * `workPathBitOff_bounds`, `workPathBitOff_disjoint`: canonical containment inside
@@ -192,7 +194,9 @@ theorem clientState_writeWorkPathFieldGenProg (a : WorkPathFieldArgs) (val : ℕ
         frontier := s.frontier } :=
   clientState_writeBitsAtGenProg _ val s
 
-private theorem workPathFieldPre_arith {w : ℕ} {a : WorkPathFieldArgs} {s : Memory.State}
+/-- Word-fit arithmetic bounds extracted from `WorkPathFieldPre`: `4 < 2 ^ w`, the linear slot
+index `a.level * 4 + a.field < 2 ^ w`, and the expanded `workPathBitOff` sum `< 2 ^ w`. -/
+theorem workPathFieldPre_arith {w : ℕ} {a : WorkPathFieldArgs} {s : Memory.State}
     (h : WorkPathFieldPre w a s) :
     4 < 2 ^ w ∧
     a.level * 4 + a.field < 2 ^ w ∧

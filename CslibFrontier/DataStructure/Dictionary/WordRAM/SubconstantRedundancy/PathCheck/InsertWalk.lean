@@ -63,9 +63,13 @@ dispatching between normal insertion (Section 5.3) and rehashing (Section 5.5, A
 * `PathCheck.edgeCost_le_maxEdgeCost`, `PathCheck.sq_diff_le_nFloor`,
   `PathCheck.SameNodeId.mono_up`: per-edge bound against `maxEdgeCost`, quadratic walk budget
   `(depth - ℓ₀ + 1) ^ 2 ≤ nFloor ℓ₀`, and downward propagation of `SameNodeId`.
+* `PathCheck.readBitsAt_of_scratch_modifies`: preservation of `readBitsAt` on any pre-forest
+  bitstream slice (`off + width ≤ forestBitOffOf P`) across scratch-only modifications.
 * `PathCheck.InsPathOk.zero`, `PathCheck.InsPathOk.of_read_ge_workPath`,
   `PathCheck.InsPathOk.of_scratch_modifies`: base case and frame-preservation rules for
   `InsPathOk`.
+* `PathCheck.canonical_pathField_write`: canonical single-field `writeWorkPathFieldGenProg`
+  specification (`cost ≤ 4`) with `CanonicalCoordPost`, read-back, and disjoint-slot preservation.
 * `PathCheck.realizes_insWritePathPairGen`, `PathCheck.insWritePathPair_spec`: `Realizes .exact`
   (`work = 0`) certificate and canonical `Memory.FramedTriple` (`cost ≤ 8`) specification for
   `insWritePathPairGenProg`.
@@ -381,6 +385,22 @@ theorem InsPathOk.of_read_ge_workPath {U V n R p_min q_min p_max q_max w base m 
       (hread _ _ (workPathBitOff_bounds h w base hj (fld := 1) (by decide)).1).trans hi⟩
 
 /-- Any transition modifying only the trinomial scratch buffer
+`Set.Ico base (base + scratchWords P w)` preserves `readBitsAt` on every pre-forest bitstream slice
+with `off + width ≤ forestBitOffOf P` (in particular every slice inside
+`[workPathOffOf P, forestBitOffOf P)`). -/
+theorem readBitsAt_of_scratch_modifies {U V n R p_min q_min p_max q_max w base off width : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s t : Memory.State}
+    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hmod : Memory.Modifies (Set.Ico base (base + scratchWords (canonicalSchedule h) w)) s t)
+    (hhi : off + width ≤ forestBitOffOf (canonicalSchedule h)) :
+    readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w t.mem =
+      readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s.mem :=
+  let ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
+  readBitsAt_congr_of_add_le (hfb1.trans hfbw) hhi fun a ha1 ha2 =>
+    hmod.2 a (ha2.trans_le (canonical_forest_frontier hfr))
+      fun hc => Nat.not_lt.mpr ((Nat.le_add_right _ _).trans ha1) (Set.mem_Ico.mp hc).2
+
+/-- Any transition modifying only the trinomial scratch buffer
 `Set.Ico base (base + scratchWords P w)` preserves `InsPathOk`. -/
 theorem InsPathOk.of_scratch_modifies {U V n R p_min q_min p_max q_max w base m : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -388,26 +408,20 @@ theorem InsPathOk.of_scratch_modifies {U V n R p_min q_min p_max q_max w base m 
     {s t : Memory.State} (hpath : InsPathOk h w base seeds x m s.mem)
     (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
     (hmod : Memory.Modifies (Set.Ico base (base + scratchWords (canonicalSchedule h) w)) s t) :
-    InsPathOk h w base seeds x m t.mem := by
-  obtain ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
-  have hslot (j fld : ℕ) (hj : j ≤ (canonicalSchedule h).depth) (hf : fld < 4) :
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase
-        (workPathBitOff (nodeSubEnvOf (canonicalTreeLayout h w base)) j fld)
-        (descFieldBits (canonicalSchedule h)) w t.mem =
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase
-        (workPathBitOff (nodeSubEnvOf (canonicalTreeLayout h w base)) j fld)
-        (descFieldBits (canonicalSchedule h)) w s.mem := by
-    obtain ⟨_, hhi, hrf⟩ := workPathBitOff_bounds h w base hj hf
-    exact readBitsAt_congr (hfb1.trans hfbw)
-      (((Nat.le_add_right _ _).trans (hhi.trans hrf)).trans_lt (forestBitOff_lt_layoutTotalBits h))
-      fun a ha1 ha2 => hmod.2 a (ha2.trans_le ((canonical_streamBase_add_eq h).trans_le hfr))
-        fun hc => Nat.not_lt.mpr ((Nat.le_add_right _ _).trans ha1) (Set.mem_Ico.mp hc).2
-  intro j h1 hj hjm
-  obtain ⟨hu, hi⟩ := hpath j h1 hj hjm
-  exact ⟨(hslot j 0 hj (by decide)).trans hu, (hslot j 1 hj (by decide)).trans hi⟩
+    InsPathOk h w base seeds x m t.mem := fun j h1 hj hjm =>
+  let ⟨hu, hi⟩ := hpath j h1 hj hjm
+  let ⟨_, hhi0, hrf0⟩ := workPathBitOff_bounds h w base hj (fld := 0) (by decide)
+  let ⟨_, hhi1, hrf1⟩ := workPathBitOff_bounds h w base hj (fld := 1) (by decide)
+  ⟨(readBitsAt_of_scratch_modifies hU hfr hmod (hhi0.trans hrf0)).trans hu,
+    (readBitsAt_of_scratch_modifies hU hfr hmod (hhi1.trans hrf1)).trans hi⟩
 
-private theorem canonical_pathField_write
-    {U V n R p_min q_min p_max q_max w base padCard m fld : ℕ}
+/-- Canonical single-field write specification for `DeleteOps.writeWorkPathFieldGenProg`: writing
+`val < 2 ^ descFieldBits P` to field `fld < 4` at level `m ≤ P.depth` satisfies
+`WorkPathFieldPre`, runs in at most `4` memory calls inside the pre-forest bitstream slice with
+exact post-state `s'`, preserves `CanonicalCoordPost`, reads back `val` at `(m, fld)`, and
+preserves every other slot `(j, f)` with `f < 4` under `U ≤ 2 ^ w` (no upper bound on `V`). -/
+theorem canonical_pathField_write
+    {U V n R p_min q_min p_max q_max w base padCard m fld val : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {scheme : DynamicMatching.Scheme
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
@@ -417,7 +431,8 @@ private theorem canonical_pathField_write
     (hfr : (canonicalTreeLayout h w base).mm.streamBase +
       packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
     (hwf : Memory.WellFormed w s) (hrep : TreeMemRep h w base scheme st padCard s.mem)
-    (hm : m ≤ (canonicalSchedule h).depth) (hfld : fld < 4) (val : ℕ) :
+    (hm : m ≤ (canonicalSchedule h).depth) (hfld : fld < 4)
+    (hval : val < 2 ^ descFieldBits (canonicalSchedule h)) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
     let ns := nodeSubEnvOf tl
@@ -428,14 +443,21 @@ private theorem canonical_pathField_write
     Memory.FramedTriple w s (writeWorkPathFieldGenProg (⟨ns, m, fld⟩, val)) 4
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
       (fun r t => r = () ∧ t = s') ∧
-    CanonicalCoordPost h w base padCard scheme st s () () s' := by
-  obtain ⟨_, hfbw⟩ := canonical_descFieldBits_bounds h hU
+    CanonicalCoordPost h w base padCard scheme st s () () s' ∧
+    readBitsAt tl.mm.streamBase (workPathBitOff ns m fld) (descFieldBits P) w s'.mem = val ∧
+    ∀ j f, f < 4 → (m ≠ j ∨ fld ≠ f) →
+      readBitsAt tl.mm.streamBase (workPathBitOff ns j f) (descFieldBits P) w s'.mem =
+        readBitsAt tl.mm.streamBase (workPathBitOff ns j f) (descFieldBits P) w s.mem := by
+  obtain ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
   obtain ⟨hlo, hhi, hrf⟩ := workPathBitOff_bounds h w base hm hfld
   obtain ⟨hpre, hft⟩ := writeWorkPathField_spec hU hfr hwf hm hfld val
   obtain ⟨hrep', hpot'⟩ := treeMemRep_of_workPath_write (val := val) hU hrep
     ((Nat.le_add_right _ _).trans hlo) (hhi.trans hrf)
   exact ⟨hpre, hft.mono le_rfl fun _ _ ht => ⟨rfl, ht⟩,
-    ⟨rfl, rfl, hwf.writeBitsAt hfbw val, hrep', hpot'⟩⟩
+    ⟨rfl, rfl, hwf.writeBitsAt hfbw val, hrep', hpot'⟩,
+    readBitsAt_writeBitsAt_self _ _ _ _ _ hval,
+    fun _ _ hf hne => readBitsAt_writeBitsAt_of_disjoint (hfb1.trans hfbw)
+      (workPathBitOff_disjoint (nodeSubEnvOf (canonicalTreeLayout h w base)) hfld hf hne) _ _⟩
 
 /-- Canonical specification for `insWritePathPairGenProg`: stages `x`'s level-`m` `(node, id)` pair
 into `workPathOffOf P` fields `0` and `1`, extending `InsPathOk` from `m - 1` to `m` in at most `8`
@@ -465,12 +487,6 @@ theorem insWritePathPair_spec
         InsPathOk h w base st.seeds x m t.mem) := by
   intro P tl cm arg
   have hfr_st := canonical_forest_frontier hfr
-  obtain ⟨hwp0, hw0, hp0⟩ :=
-    canonical_pathField_write hU hfr_st hwf hrep hm (fld := 0) (by decide) cm.node.val
-  obtain ⟨hwp1, hw1, hp1⟩ :=
-    canonical_pathField_write hU (hfr_st.trans_eq hp0.frontier_eq.symm) hp0.wf hp0.rep hm
-      (fld := 1) (by decide) cm.id.val
-  have hw : 0 < w := Nat.zero_lt_of_lt hwp0.three_le_w
   have hu_lt : cm.node.val < 2 ^ descFieldBits P :=
     (cm.node.isLt.trans_le ((P.numNodes_le_cap hm).trans_eq (canonicalSchedule_cap h))).trans_le
       (((Nat.le_mul_of_pos_left n Nat.two_pos).trans h.two_mul_n_le_univ).trans
@@ -478,24 +494,23 @@ theorem insWritePathPair_spec
   have hid_lt : cm.id.val < 2 ^ descFieldBits P :=
     cm.id.isLt.trans_le
       (Nat.pow_le_pow_right Nat.two_pos (canonical_idBits_le_descFieldBits h h1 hm).2)
-  have hdisj (ℓ fld ℓ' fld' : ℕ) (hf : fld < 4) (hf' : fld' < 4)
-      (hne : ℓ ≠ ℓ' ∨ fld ≠ fld') (mem : ℕ → ℕ) (v : ℕ) :=
-    readBitsAt_writeBitsAt_of_disjoint (base := tl.mm.streamBase) hw
-      (workPathBitOff_disjoint (nodeSubEnvOf tl) hf hf' hne) mem v
+  obtain ⟨hwp0, hw0, hp0, hs0, hd0⟩ :=
+    canonical_pathField_write hU hfr_st hwf hrep hm (fld := 0) (by decide) hu_lt
+  obtain ⟨hwp1, hw1, hp1, hs1, hd1⟩ :=
+    canonical_pathField_write hU (hfr_st.trans_eq hp0.frontier_eq.symm) hp0.wf hp0.rep hm
+      (fld := 1) (by decide) hid_lt
   refine ⟨⟨hwp0, ⟨hwp1.three_le_w, hwp1.fieldBits_pos, hwp1.level_le_depth, hwp1.field_lt_four,
       hwp1.fit_off, hwp1.access⟩⟩,
     hw0.call_eq (c₂ := 4) subset_rfl (hw1.call_eq_tail subset_rfl
       ⟨hp0.trans hp1, fun j h1j hj hjm => ?_⟩)⟩
   rcases Nat.lt_or_eq_of_le hjm with hlt | rfl
   · obtain ⟨hu, hi⟩ := hpath j h1j hj (by omega)
-    exact ⟨(hdisj m 1 j 0 (by decide) (by decide) (Or.inl hlt.ne') _ _).trans
-        ((hdisj m 0 j 0 (by decide) (by decide) (Or.inl hlt.ne') _ _).trans hu),
-      (hdisj m 1 j 1 (by decide) (by decide) (Or.inl hlt.ne') _ _).trans
-        ((hdisj m 0 j 1 (by decide) (by decide) (Or.inl hlt.ne') _ _).trans hi)⟩
-  · exact ⟨(hdisj j 1 j 0 (by decide) (by decide) (Or.inr Nat.one_ne_zero) _ _).trans
-        ((readBitsAt_writeBitsAt_self _ _ _ _ _ hu_lt).trans
-          (congrArg Fin.val (st.seeds.levelCoordEquiv_node h1 hm x))),
-      readBitsAt_writeBitsAt_self _ _ _ _ _ hid_lt⟩
+    exact ⟨(hd1 j 0 (by decide) (Or.inl hlt.ne')).trans
+        ((hd0 j 0 (by decide) (Or.inl hlt.ne')).trans hu),
+      (hd1 j 1 (by decide) (Or.inl hlt.ne')).trans
+        ((hd0 j 1 (by decide) (Or.inl hlt.ne')).trans hi)⟩
+  · exact ⟨(hd1 j 0 (by decide) (Or.inr Nat.one_ne_zero)).trans
+        (hs0.trans (congrArg Fin.val (st.seeds.levelCoordEquiv_node h1 hm x))), hs1⟩
 
 /-! ## Section 4: Backward Collision-Walk Specification (`collWalk_spec`) -/
 
