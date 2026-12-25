@@ -525,6 +525,17 @@ theorem mem_verts_of_mem_allEdges :
 termination_by b => sizeOf b
 decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 
+private theorem card_verts_node (w : ℕ) (head : BlossomSlot (Blossom n) n)
+    (tail : List (BlossomSlot (Blossom n) n))
+    (hdisj : (head :: tail).Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts) :
+    (Blossom.node w head tail).verts.card =
+      ((head :: tail).map fun s => s.sub.verts.card).sum := by
+  rw [verts_node]
+  have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
+    List.pairwise_map.mpr hdisj
+  simpa only [List.map_map, Function.comp_def] using
+    Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
+
 /-- Every structurally valid blossom satisfies `2 * nonTrivialCount + 1 ≤ verts.card`. -/
 theorem two_mul_nonTrivialCount_le_card :
     ∀ {b : Blossom n}, b.StructValid → 2 * b.nonTrivialCount + 1 ≤ b.verts.card
@@ -534,13 +545,7 @@ theorem two_mul_nonTrivialCount_le_card :
   | .node w head tail, hb => by
     obtain ⟨htail, hsub, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
     have hnt := nonTrivialCount_node w head tail
-    have hcard : (Blossom.node w head tail).verts.card =
-        ((head :: tail).map fun s => s.sub.verts.card).sum := by
-      rw [verts_node]
-      have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
-        List.pairwise_map.mpr hdisj
-      simpa only [List.map_map, Function.comp_def] using
-        Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
+    have hcard := card_verts_node w head tail hdisj
     have hih : ∀ s ∈ head :: tail, 2 * s.sub.nonTrivialCount + 1 ≤ s.sub.verts.card :=
       fun s hs => by
       have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
@@ -564,15 +569,7 @@ private theorem treeSize_eq_card_add_nonTrivialCount :
     simp [treeSize, verts_leaf, nonTrivialCount_leaf]
   | .node w head tail, hb => by
     obtain ⟨_, hsub_val, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
-    rw [treeSize_node, nonTrivialCount_node]
-    have hcard : (Blossom.node w head tail).verts.card =
-        ((head :: tail).map fun s => s.sub.verts.card).sum := by
-      rw [verts_node]
-      have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
-        List.pairwise_map.mpr hdisj
-      simpa only [List.map_map, Function.comp_def] using
-        Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
-    rw [hcard]
+    rw [treeSize_node, nonTrivialCount_node, card_verts_node w head tail hdisj]
     have hcongr : ((head :: tail).map fun s => s.sub.treeSize) =
         ((head :: tail).map fun s => s.sub.verts.card + s.sub.nonTrivialCount) :=
       List.map_congr_left fun s hs => by
