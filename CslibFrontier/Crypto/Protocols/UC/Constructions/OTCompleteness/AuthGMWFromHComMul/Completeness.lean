@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimBothHonest
+import CslibFrontier.Crypto.Protocols.UC.Machine.RunsTo
 
 /-!
 # Honest-Run Completeness Witness for `authGMW2Protocol`
@@ -29,7 +30,8 @@ capacity with `6 ≤ cap κ`) exercising every operation of `authGMW2Protocol ca
 
 The proof transfers execution from `authGMW2Protocol cap` to `fAuthGMW 2 cap` paired with
 `authGMW2Sim cap` via `eval_exec_authGMW2_bothHonest`, then evaluates the ideal-world schedule by
-continuation-passing Hoare triples (`RunsTo`) over a compact freshness invariant (`HonestReady`).
+continuation-passing Hoare triples (`Machine.RunsTo`) over a compact freshness invariant
+(`HonestReady`).
 
 ## Main definitions
 
@@ -202,23 +204,6 @@ private abbrev envOpen (w : ℕ) (r : Fin 2) : ProbOracleComp EnvSpec Unit := do
 private abbrev idealM (cap : ℕ → ℕ) (κ : ℕ) :=
   execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ ∅
 
-private noncomputable def idealRun (cap : ℕ → ℕ) (κ : ℕ) {α : Type}
-    (p : ProbOracleComp EnvSpec α) (s : AGMWIdealState) : PMF (α × AGMWIdealState) :=
-  Machine.closeEval ((idealM cap κ).runFrom p s)
-
-private structure RunsTo (cap : ℕ → ℕ) (κ : ℕ) {α : Type} (sS : AGMWSimState)
-    (sF : AuthGMWState 2) (p : ProbOracleComp EnvSpec α)
-    (Q : α → AGMWSimState → AuthGMWState 2 → Prop) : Prop where
-  run : ∀ (f : α × AGMWIdealState → PMF Bool),
-    (∀ a sS' sF', Q a sS' sF' → f (a, (sS', sF')) = PMF.pure true) →
-    (idealRun cap κ p (sS, sF)).bind f = PMF.pure true
-
-private theorem idealRun_query {cap : ℕ → ℕ} {κ : ℕ}
-    (q : (Fin 2 × AuthGMWInput 2) ⊕ AGMWRealQ) (s : AGMWIdealState) :
-    idealRun cap κ (ProbOracleComp.query q) s =
-      Machine.closeEval (((idealM cap κ).handle q).run s) :=
-  congrArg Machine.closeEval (Machine.runFrom_query (idealM cap κ) q s)
-
 @[local simp]
 private theorem agmwSimRun_map (cap : ℕ → ℕ) (C : Finset (Fin 2)) {α β : Type} (f : α → β)
     (p : ProbOracleComp AGMWIdealNetSpec α) (sF : AuthGMWState 2) :
@@ -226,98 +211,63 @@ private theorem agmwSimRun_map (cap : ℕ → ℕ) (C : Finset (Fin 2)) {α β :
       (agmwSimRun cap C p sF).map (Prod.map f id) :=
   ProbOracleComp.runWith_map (idealNetOracle (fAuthGMW 2 cap) C) f p sF
 
-private theorem RunsTo.pure {cap : ℕ → ℕ} {κ : ℕ} {α : Type} {sS : AGMWSimState}
-    {sF : AuthGMWState 2} {a : α} {Q : α → AGMWSimState → AuthGMWState 2 → Prop}
-    (h : Q a sS sF) : RunsTo cap κ sS sF (Pure.pure a) Q :=
-  ⟨fun _ hf => (PMF.pure_bind _ _).trans (hf a sS sF h)⟩
-
-private theorem RunsTo.bind {cap : ℕ → ℕ} {κ : ℕ} {α β : Type} {sS : AGMWSimState}
-    {sF : AuthGMWState 2} {p : ProbOracleComp EnvSpec α} {k : α → ProbOracleComp EnvSpec β}
-    {Q : α → AGMWSimState → AuthGMWState 2 → Prop}
-    {R : β → AGMWSimState → AuthGMWState 2 → Prop}
-    (hp : RunsTo cap κ sS sF p Q)
-    (hk : ∀ a sS' sF', Q a sS' sF' → RunsTo cap κ sS' sF' (k a) R) :
-    RunsTo cap κ sS sF (p >>= k) R :=
-  ⟨fun f hf => by
-    rw [show idealRun cap κ (p >>= k) (sS, sF) =
-          (idealRun cap κ p (sS, sF)).bind fun y => idealRun cap κ (k y.1) y.2 from
-        (congrArg Machine.closeEval (Machine.runFrom_bind (idealM cap κ) p k (sS, sF))).trans
-          (Machine.closeEval_bind _ _), PMF.bind_bind]
-    exact hp.run (fun y => (idealRun cap κ (k y.1) y.2).bind f)
-      fun a sS' sF' h => (hk a sS' sF' h).run f hf⟩
-
-private theorem RunsTo.of_eq {cap : ℕ → ℕ} {κ : ℕ} {α : Type} {sS sS' : AGMWSimState}
-    {sF sF' : AuthGMWState 2} {a : α} {p : ProbOracleComp EnvSpec α}
-    {Q : α → AGMWSimState → AuthGMWState 2 → Prop}
-    (heq : idealRun cap κ p (sS, sF) = PMF.pure (a, (sS', sF'))) (hQ : Q a sS' sF') :
-    RunsTo cap κ sS sF p Q :=
-  ⟨fun f hf => by
-    rw [heq, PMF.pure_bind]
-    exact hf a sS' sF' hQ⟩
-
 private theorem step_P {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimState}
     {sF sF' : AuthGMWState 2} {i : Fin 2} {x : AuthGMWInput 2} {r : Option AuthGMWOutput}
     {k : Option AuthGMWOutput → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
-    (hx : sF.onInput i x = (r, sF')) (hk : RunsTo cap κ sS sF' (k r) Q) :
-    RunsTo cap κ sS sF (envP i x >>= k) Q :=
-  RunsTo.bind (Q := fun r' a b => r' = r ∧ a = sS ∧ b = sF')
-    (RunsTo.of_eq ((idealRun_query _ _).trans
-      ((closeEval_authGMW2Ideal_party ..).trans (by
-        simp only [Finset.notMem_empty, ↓reduceIte, hx]
-        rfl))) ⟨rfl, rfl, rfl⟩)
-    (fun _ _ _ ⟨h1, h2, h3⟩ => h1 ▸ h2 ▸ h3 ▸ hk)
+    {Q : β × AGMWIdealState → Prop}
+    (hx : sF.onInput i x = (r, sF')) (hk : (idealM cap κ).RunsTo (sS, sF') (k r) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envP i x >>= k) Q :=
+  Machine.RunsTo.query_bind_of_eq
+    ((closeEval_authGMW2Ideal_party ..).trans (by
+      simp only [Finset.notMem_empty, ↓reduceIte, hx]
+      rfl)) hk
 
 private theorem step_P' {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimState}
     {sF : AuthGMWState 2} {i : Fin 2} {x : AuthGMWInput 2}
     {k : Option AuthGMWOutput → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
-    (hk : RunsTo cap κ sS (sF.onInput i x).2 (k (sF.onInput i x).1) Q) :
-    RunsTo cap κ sS sF (envP i x >>= k) Q :=
+    {Q : β × AGMWIdealState → Prop}
+    (hk : (idealM cap κ).RunsTo (sS, (sF.onInput i x).2) (k (sF.onInput i x).1) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envP i x >>= k) Q :=
   step_P (Prod.eta _).symm hk
 
 private theorem step_B {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimState}
     {sF : AuthGMWState 2} {bq : HComMulBackdoor} {hm' : HComMulState}
     {k : AGMWRealR → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (hb : (agmwSimStepBackdoor bq sS.hm).2 = hm')
-    (hk : ∀ r, RunsTo cap κ { sS with hm := hm' } sF (k r) Q) :
-    RunsTo cap κ sS sF (envB bq >>= k) Q :=
-  RunsTo.bind (Q := fun _ a b => a = { sS with hm := hm' } ∧ b = sF)
-    (RunsTo.of_eq (a := .inr (.inr (.inr (agmwSimStepBackdoor bq sS.hm).1)))
-      ((idealRun_query _ _).trans ((closeEval_authGMW2Ideal_subNet ..).trans (by
-        dsimp only [routedPure_inr]
-        rw [hb]
-        rfl))) ⟨rfl, rfl⟩)
-    (fun r _ _ ⟨h1, h2⟩ => h1 ▸ h2 ▸ hk r)
+    (hk : ∀ r, (idealM cap κ).RunsTo ({ sS with hm := hm' }, sF) (k r) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envB bq >>= k) Q :=
+  Machine.RunsTo.query_bind_of_eq
+    ((closeEval_authGMW2Ideal_subNet ..).trans (by
+      dsimp only [routedPure_inr]
+      rw [hb]
+      rfl)) (hk _)
 
 private theorem step_N {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS sS' : AGMWSimState}
     {sF sF' : AuthGMWState 2} {q : AGMWNetQ}
     {k : AGMWRealR → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (hn : agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ q sS) sF = PMF.pure (sS', sF'))
-    (hk : RunsTo cap κ sS' sF' (k (.inr (.inl .ack))) Q) :
-    RunsTo cap κ sS sF (envN q >>= k) Q :=
-  RunsTo.bind (Q := fun r a b => r = .inr (.inl .ack) ∧ a = sS' ∧ b = sF')
-    (RunsTo.of_eq ((idealRun_query _ _).trans
-      ((closeEval_authGMW2Ideal_net ..).trans (by rw [hn, PMF.pure_map]))) ⟨rfl, rfl, rfl⟩)
-    (fun _ _ _ ⟨h1, h2, h3⟩ => h1 ▸ h2 ▸ h3 ▸ hk)
+    (hk : (idealM cap κ).RunsTo (sS', sF') (k (.inr (.inl .ack))) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envN q >>= k) Q :=
+  Machine.RunsTo.query_bind_of_eq
+    ((closeEval_authGMW2Ideal_net ..).trans (by
+      rw [hn, PMF.pure_map]
+      rfl)) hk
 
 private theorem step_N_sample {cap : ℕ → ℕ} {κ : ℕ} {β : Type} {sS : AGMWSimState}
     {sF : AuthGMWState 2} {q : AGMWNetQ} {g : Bool → AGMWSimState}
     {k : AGMWRealR → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (hn : agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ q sS) sF = unifBool.eval.map fun d => (g d, sF))
-    (hk : ∀ d, RunsTo cap κ (g d) sF (k (.inr (.inl .ack))) Q) :
-    RunsTo cap κ sS sF (envN q >>= k) Q := by
-  refine RunsTo.bind (Q := fun r a b => r = .inr (.inl .ack) ∧ b = sF ∧ ∃ d, a = g d)
-    ⟨fun f hf => ?_⟩ (fun _ _ _ ⟨hr, hf, d, ha⟩ => hr ▸ hf ▸ ha ▸ hk d)
-  have hq : idealRun cap κ (envN q) (sS, sF) =
-      (agmwSimRun cap ∅ (agmwSimNet (cap κ) ∅ q sS) sF).map fun y => (.inr (.inl .ack), y) :=
-    (idealRun_query _ _).trans (closeEval_authGMW2Ideal_net ..)
-  rw [hq, hn, PMF.map_comp, PMF.bind_map,
-    show (f ∘ _ ∘ _) = fun _ => PMF.pure true from funext fun d => hf _ _ _ ⟨rfl, rfl, d, rfl⟩,
-    PMF.bind_const]
+    (hk : ∀ d, (idealM cap κ).RunsTo (g d, sF) (k (.inr (.inl .ack))) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envN q >>= k) Q :=
+  Machine.RunsTo.query_bind_of_pmf_bind unifBool.eval
+    (fun d => (.inr (.inl .ack), (g d, sF)))
+    ((closeEval_authGMW2Ideal_net ..).trans (by
+      rw [hn, PMF.map_comp]
+      rfl))
+    fun d _ => hk d
 
 /-! ### Bank/query helpers and `HonestReady` invariant -/
 
@@ -476,7 +426,7 @@ private theorem runs_mul {cap : ℕ → ℕ} {κ : ℕ} {sS : AGMWSimState} {sF 
     (hb : (agmwBank sS.hm 1).bits sp.idB = some false)
     (hu : (agmwBank sS.hm 0).bits sp.idU = none)
     (hv : (agmwBank sS.hm 1).bits sp.idV = none) :
-    RunsTo cap κ sS sF (envMul mId) fun _ sS' sF' =>
+    (idealM cap κ).RunsTo (sS, sF) (envMul mId) fun ⟨_, sS', sF'⟩ =>
       sS' = { sS with hm := setMulDone mId sp sS.hm } ∧ sF' = sF := by
   have hc : sS.hm.cap = (agmwBank sS.hm 0).cap := rfl
   let sl1 : MulSlot := { req := fun _ => some sp, shares := some (false, false) }
@@ -496,7 +446,10 @@ private theorem runs_mul {cap : ℕ → ℕ} {κ : ℕ} {sS : AGMWSimState} {sF 
       (by
         simp [agmwSimStepBackdoor, hc, hlt, agmwBank_setBankBit, hm3, sl4, sl3, sl2, sl1,
           mulDone])
-    fun _ => RunsTo.pure (by simp [hm3, setMulDone, mulDone])
+    fun _ => Machine.RunsTo.pure ⟨by
+      simp only [hm3, setMulDone, mulDone, HComMulState.setMul, HComMulState.setBankBit,
+        Function.update_idem]
+      rfl, rfl⟩
 
 private structure HonestReady (c : ℕ) (sS : AGMWSimState) (sF : AuthGMWState 2) : Prop where
   f_cap : sF.cap = c
@@ -694,11 +647,11 @@ private theorem startLin_body_eq {c w : ℕ} {i : Fin 2} {op : AuthGMWWireOp 2} 
 private theorem step_delivLin {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {i : Fin 2}
     {op : AuthGMWWireOp 2} {sS : AGMWSimState} {sF : AuthGMWState 2} {bk : HComState}
     {k : AGMWRealR → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (hbk : agmwBank sS.hm i = linBank i w op bk) (hnab : bk.aborted = false)
-    (hk : ∀ r, RunsTo cap κ { sS with hm := updBank sS.hm i (linDelivBank i w op) } sF
+    (hk : ∀ r, (idealM cap κ).RunsTo ({ sS with hm := updBank sS.hm i (linDelivBank i w op) }, sF)
       (k r) Q) :
-    RunsTo cap κ sS sF (envDelivLin i w op >>= k) Q := by
+    (idealM cap κ).RunsTo (sS, sF) (envDelivLin i w op >>= k) Q := by
   dsimp only [envDelivLin]
   rcases hgo : agmwGateOpen i w op with _ | ⟨ids, exp⟩ <;>
     exact step_B (hm' := updBank sS.hm i (linDelivBank i w op))
@@ -750,13 +703,13 @@ private theorem runs_finalizeWire {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {o
       hm.hcomAnd.andSlots i id = sS.hm.hcomAnd.andSlots i id)
     (hmuls : ∀ m, m ≠ agmwMulAB w → m ≠ agmwMulBA w → hm.mulSlots m = sS.hm.mulSlots m)
     (hcheck : ∀ i, agmwCanFinalizePure (cap κ) i (pt i) hm w op = true) :
-    RunsTo cap κ ⟨pt, hm⟩ sF2 (envN (.finalizeWire w op) >>= fun _ => pure ())
-      fun _ sS' sF' =>
+    (idealM cap κ).RunsTo (⟨pt, hm⟩, sF2) (envN (.finalizeWire w op) >>= fun _ => pure ())
+      fun ⟨_, sS', sF'⟩ =>
         HonestReady (cap κ) sS' sF' ∧
         sF'.wires = (fun w' => if w' = w then some v else sF.wires w') ∧
         sF'.opened = sF.opened :=
   step_N (sim_finalizeWire_ok hw hf2c hib hf2ab (hf2w ▸ hwn) hf2cmd hf2ev hcheck)
-    (RunsTo.pure ⟨h.after_wire (v := v) hf2c hf2ab (by simp [hf2w]) hf2o hf2ne hbcap hcorr
+    (Machine.RunsTo.pure ⟨h.after_wire (v := v) hf2c hf2ab (by simp [hf2w]) hf2o hf2ne hbcap hcorr
       (fun i => by simp [agmwSetReady, (hpt_meta i).1]) hbnab
       (fun i => by simp [agmwSetReady, (hpt_meta i).2.1])
       (fun i w' => by simp [agmwSetReady, (hpt_meta i).2.2.1, Function.update_apply]) hshw
@@ -773,7 +726,7 @@ private theorem runs_lin {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {op : AuthG
       sF2.cap = cap κ ∧ sF2.aborted = false ∧ sF2.wires = sF.wires ∧ sF2.opened = sF.opened ∧
       (∀ i, sF2.wireCmd w i = some op) ∧ (∀ w' i, w' ≠ w → sF2.wireCmd w' i = sF.wireCmd w' i) ∧
       sF2.evalWireOp w op = some v) :
-    RunsTo cap κ sS sF (envLin w op x0 x1) fun _ sS' sF' =>
+    (idealM cap κ).RunsTo (sS, sF) (envLin w op x0 x1) fun ⟨_, sS', sF'⟩ =>
       HonestReady (cap κ) sS' sF' ∧
       sF'.wires = (fun w' => if w' = w then some v else sF.wires w') ∧
       sF'.opened = sF.opened := by
@@ -805,14 +758,14 @@ private theorem runs_lin {cap : ℕ → ℕ} {κ w : ℕ} {v : Bool} {op : AuthG
 
 private theorem runs_lin_input {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {owner : Fin 2} {b0 b1 : Bool}
     {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (hwn : sF.wires w = none)
     (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' →
       sF'.wires = (fun w' => if w' = w then some (if owner = 0 then b0 else b1) else sF.wires w') →
-      sF'.opened = sF.opened → RunsTo cap κ sS' sF' (k ()) Q) :
-    RunsTo cap κ sS sF
+      sF'.opened = sF.opened → (idealM cap κ).RunsTo (sS', sF') (k ()) Q) :
+    (idealM cap κ).RunsTo (sS, sF)
       (envLin w (.input owner) (.commitInput w owner b0) (.commitInput w owner b1) >>= k) Q :=
-  RunsTo.bind (runs_lin h hw rfl rfl hwn (by simp [AuthGMWWireOp.deps]) (by
+  Machine.RunsTo.bind (runs_lin h hw rfl rfl hwn (by simp [AuthGMWWireOp.deps]) (by
     have hc0 := ((h.fresh_wire w hwn).1 0).1
     have hc1 := ((h.fresh_wire w hwn).1 1).1
     fin_cases owner <;>
@@ -820,27 +773,27 @@ private theorem runs_lin_input {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {own
           ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, and_false, h.f_nab, true_and]
         exact ⟨fun i => by fin_cases i <;> simp, fun w' i hne => by simp [hne],
           by simp [AuthGMWState.evalWireOp]⟩))
-    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
+    (fun _ ⟨sS', sF'⟩ ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
 
 private theorem runs_lin_gate {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {v : Bool} {g : AuthGMWGateOp}
     {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (hno : agmwAsAnd (.gate g) = none)
     (hib : g.inBounds (cap κ) = true) (hwn : sF.wires w = none)
     (hdeps : ∀ u ∈ (AuthGMWWireOp.gate (n := 2) g).deps, (sF.wires u).isSome = true)
     (hev : sF.evalWireOp w (.gate g) = some v)
     (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' →
       sF'.wires = (fun w' => if w' = w then some v else sF.wires w') →
-      sF'.opened = sF.opened → RunsTo cap κ sS' sF' (k ()) Q) :
-    RunsTo cap κ sS sF (envLin w (.gate g) (.gate w g) (.gate w g) >>= k) Q :=
-  RunsTo.bind (runs_lin h hw hno hib hwn hdeps (by
+      sF'.opened = sF.opened → (idealM cap κ).RunsTo (sS', sF') (k ()) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envLin w (.gate g) (.gate w g) (.gate w g) >>= k) Q :=
+  Machine.RunsTo.bind (runs_lin h hw hno hib hwn hdeps (by
     have hc0 := ((h.fresh_wire w hwn).1 0).1
     have hc1 := ((h.fresh_wire w hwn).1 1).1
     simp only [AuthGMWState.onInput, h.f_cap, hw, hib, hc0, hc1, Option.isNone_none, and_self,
       ↓reduceIte, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, and_false, h.f_nab, true_and]
     exact ⟨fun i => by fin_cases i <;> simp, fun w' i hne => by simp [hne],
       by cases g <;> simpa [AuthGMWState.evalWireOp] using hev⟩))
-    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
+    (fun _ ⟨sS', sF'⟩ ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
 
 private def andStartHM (w w₁ w₂ : ℕ) (i : Fin 2) (hm : HComMulState) : HComMulState :=
   let hm1 := hm.setBankBit i (agmwSlotLocAnd w) false
@@ -927,7 +880,7 @@ private theorem agmwLinAnd_lt {c w : ℕ} (hw : w < c) :
 
 private theorem step_startAnd_ok {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {β : Type} {i : Fin 2}
     {pt : Fin 2 → AGMWPartyState} {hm : HComMulState} {sF : AuthGMWState 2}
-    {k : AGMWRealR → ProbOracleComp EnvSpec β} {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {k : AGMWRealR → ProbOracleComp EnvSpec β} {Q : β × AGMWIdealState → Prop}
     (hw : w < cap κ) (h₁ : w₁ < cap κ) (h₂ : w₂ < cap κ) (hfcap : sF.cap = cap κ)
     (hib : (AuthGMWWireOp.gate (n := 2) (.and w₁ w₂)).inBounds (cap κ) = true)
     (hnab : (pt i).aborted = false) (hns : (pt i).started w = false)
@@ -938,13 +891,13 @@ private theorem step_startAnd_ok {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {β 
     (hand : hm.hcomAnd.andSlots i (agmwSlotLocAnd w) = .idle)
     (hrAB : (hm.mulSlots (agmwMulAB w)).req i = none)
     (hrBA : (hm.mulSlots (agmwMulBA w)).req i = none)
-    (hk : RunsTo cap κ
-      ⟨Function.update pt i
+    (hk : (idealM cap κ).RunsTo
+      (⟨Function.update pt i
           { pt i with
             wireCmd := Function.update (pt i).wireCmd w (some (.gate (.and w₁ w₂)))
             started := Function.update (pt i).started w true },
-        andStartHM w w₁ w₂ i hm⟩ sF (k (.inr (.inl .ack))) Q) :
-    RunsTo cap κ ⟨pt, hm⟩ sF (envN (.startWire i w (.gate (.and w₁ w₂))) >>= k) Q :=
+        andStartHM w w₁ w₂ i hm⟩, sF) (k (.inr (.inl .ack))) Q) :
+    (idealM cap κ).RunsTo (⟨pt, hm⟩, sF) (envN (.startWire i w (.gate (.and w₁ w₂))) >>= k) Q :=
   step_N ((sim_startWire_ok hw hfcap hib hnab hns hdeps hcmd).trans
     (by rw [startAnd_body_eq hw h₁ h₂ hc0 hci hloc hand hrAB hrBA])) hk
 
@@ -972,7 +925,7 @@ private theorem runs_and_finish {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {v₁
     (hmAB : hmBA.mulSlots (agmwMulAB w) = mulDone (agmwSpecAB w w₁ w₂))
     (hmBA' : hmBA.mulSlots (agmwMulBA w) = mulDone (agmwSpecBA w w₁ w₂))
     (hmuls : ∀ m, m ≠ agmwMulAB w → m ≠ agmwMulBA w → hmBA.mulSlots m = sS.hm.mulSlots m) :
-    RunsTo cap κ ⟨ptS, hmBA⟩ sF2
+    (idealM cap κ).RunsTo (⟨ptS, hmBA⟩, sF2)
       (do
         let _ ← envN (.finishAndShare 0 w)
         let _ ← envN (.finishAndShare 1 w)
@@ -980,7 +933,7 @@ private theorem runs_and_finish {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {v₁
         let _ ← envB (.hcomAnd (.hcom ⟨1, .deliverOpen (agmwLinAnd w)⟩))
         let _ ← envN (.finalizeWire w (.gate (.and w₁ w₂)))
         pure ())
-      (fun _ sS' sF' =>
+      (fun ⟨_, sS', sF'⟩ =>
         HonestReady (cap κ) sS' sF' ∧
         sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') ∧
         sF'.opened = sF.opened) := by
@@ -1053,8 +1006,8 @@ private theorem runs_and_start {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {v₁ 
     {sS : AGMWSimState} {sF : AuthGMWState 2} (h : HonestReady (cap κ) sS sF)
     (hw : w < cap κ) (h₁ : w₁ < cap κ) (h₂ : w₂ < cap κ) (hwn : sF.wires w = none)
     (hv₁ : sF.wires w₁ = some v₁) (hv₂ : sF.wires w₂ = some v₂)
-    (hcont : RunsTo cap κ ⟨andMidParty sS.party w w₁ w₂, andMidHM w w₁ w₂ sS.hm⟩
-      (andState2 sF w w₁ w₂)
+    (hcont : (idealM cap κ).RunsTo (⟨andMidParty sS.party w w₁ w₂, andMidHM w w₁ w₂ sS.hm⟩,
+      andState2 sF w w₁ w₂)
       (do
         let _ ← envMul (agmwMulAB w)
         let _ ← envMul (agmwMulBA w)
@@ -1064,11 +1017,11 @@ private theorem runs_and_start {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {v₁ 
         let _ ← envB (.hcomAnd (.hcom ⟨1, .deliverOpen (agmwLinAnd w)⟩))
         let _ ← envN (.finalizeWire w (.gate (.and w₁ w₂)))
         pure ())
-      (fun _ sS' sF' =>
+      (fun ⟨_, sS', sF'⟩ =>
         HonestReady (cap κ) sS' sF' ∧
         sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') ∧
         sF'.opened = sF.opened)) :
-    RunsTo cap κ sS sF (envAnd w w₁ w₂) fun _ sS' sF' =>
+    (idealM cap κ).RunsTo (sS, sF) (envAnd w w₁ w₂) fun ⟨_, sS', sF'⟩ =>
       HonestReady (cap κ) sS' sF' ∧
       sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') ∧
       sF'.opened = sF.opened := by
@@ -1152,18 +1105,18 @@ private theorem andMidHM_corrupt (w w₁ w₂ : ℕ) (hm : HComMulState) :
 
 private theorem runs_and {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {β : Type} {v₁ v₂ : Bool}
     {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (h₁ : w₁ < cap κ) (h₂ : w₂ < cap κ)
     (hwn : sF.wires w = none) (hv₁ : sF.wires w₁ = some v₁) (hv₂ : sF.wires w₂ = some v₂)
     (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' →
       sF'.wires = (fun w' => if w' = w then some (v₁ && v₂) else sF.wires w') →
-      sF'.opened = sF.opened → RunsTo cap κ sS' sF' (k ()) Q) :
-    RunsTo cap κ sS sF (envAnd w w₁ w₂ >>= k) Q := by
-  refine RunsTo.bind (runs_and_start h hw h₁ h₂ hwn hv₁ hv₂ ?_)
-    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
+      sF'.opened = sF.opened → (idealM cap κ).RunsTo (sS', sF') (k ()) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envAnd w w₁ w₂ >>= k) Q := by
+  refine Machine.RunsTo.bind (runs_and_start h hw h₁ h₂ hwn hv₁ hv₂ ?_)
+    (fun _ ⟨sS', sF'⟩ ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
   obtain ⟨hfw, hmAB0, hmBA0⟩ := h.fresh_wire w hwn
   have hbt (u b) (hu : sF.wires u = some b) (i : Fin 2) := h.ready_bit i u (by simp [hu])
-  refine RunsTo.bind (runs_mul (sp := agmwSpecAB w w₁ w₂)
+  refine Machine.RunsTo.bind (runs_mul (sp := agmwSpecAB w w₁ w₂)
     (by simp [h.b_cap 0, agmwMulAB_lt hw]) (by simp [h.corrupt]) (by simp [hmAB0])
     (by simp [agmwSpecAB, show agmwSlotShare w₁ ≠ agmwSlotLocAnd w by grind, hbt w₁ v₁ hv₁])
     (by simp [agmwSpecAB, show agmwSlotShare w₂ ≠ agmwSlotLocAnd w by grind, hbt w₂ v₂ hv₂])
@@ -1171,8 +1124,8 @@ private theorem runs_and {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {β : Type} 
     (by
       simp [agmwSpecAB, show agmwSlotMulAB w ≠ agmwSlotLocAnd w by grind,
         (hfw 1).2.2.2.2.2.1])) ?_
-  rintro _ sSAB _ ⟨rfl, rfl⟩
-  refine RunsTo.bind (runs_mul (sp := agmwSpecBA w w₁ w₂)
+  rintro _ ⟨sSAB, _⟩ ⟨rfl, rfl⟩
+  refine Machine.RunsTo.bind (runs_mul (sp := agmwSpecBA w w₁ w₂)
     (by simp [h.b_cap 0, agmwMulBA_lt hw]) (by simp [h.corrupt])
     (by simp [show agmwMulBA w ≠ agmwMulAB w by grind, hmBA0])
     (by simp [agmwSpecBA, agmwSpecAB, hbt w₂ v₂ hv₂, Function.update_apply])
@@ -1183,7 +1136,7 @@ private theorem runs_and {cap : ℕ → ℕ} {κ w w₁ w₂ : ℕ} {β : Type} 
     (by
       simp [agmwSpecBA, agmwSpecAB, (hfw 1).2.2.2.2.2.2.1, Function.update_apply]
       grind)) ?_
-  rintro _ sSBA _ ⟨rfl, rfl⟩
+  rintro _ ⟨sSBA, _⟩ ⟨rfl, rfl⟩
   refine runs_and_finish h hw h₁ h₂ hwn rfl hv₁ hv₂
     (fun i => by fin_cases i <;> simp [andMidParty]) (fun i => (hfw i).2.2.1)
     (fun k => by simp [h.b_cap k]) (fun k => by simp [h.b_nab k]) (by simp [h.corrupt])
@@ -1238,19 +1191,19 @@ private theorem openFinParty_fields (pt : Fin 2 → AGMWPartyState) (hm : HComMu
 
 private theorem step_startOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {i r : Fin 2}
     {pt : Fin 2 → AGMWPartyState} {hm : HComMulState} {sF : AuthGMWState 2}
-    {k : AGMWRealR → ProbOracleComp EnvSpec β} {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {k : AGMWRealR → ProbOracleComp EnvSpec β} {Q : β × AGMWIdealState → Prop}
     (hw : w < cap κ) (hfcap : sF.cap = cap κ)
     (hnab : (pt i).aborted = false) (hrdy : (pt i).ready w = true)
     (hz : (pt i).zeroCommitted = true) (hns : (pt i).openStarted w r = false)
     (hov : sF.openVote w r i = true)
     (hc : hm.cap = 6 * cap κ + 1) (hrq : (hm.mulSlots (agmwMulPad w r)).req i = none)
-    (hk : RunsTo cap κ
-      ⟨Function.update pt i { pt i with openStarted := agmwUpd2 (pt i).openStarted w r true },
+    (hk : (idealM cap κ).RunsTo
+      (⟨Function.update pt i { pt i with openStarted := agmwUpd2 (pt i).openStarted w r true },
         hm.setMul (agmwMulPad w r)
           { hm.mulSlots (agmwMulPad w r) with
-            req := Function.update (hm.mulSlots (agmwMulPad w r)).req i (some (agmwSpecPad w r)) }⟩
-      sF (k (.inr (.inl .ack))) Q) :
-    RunsTo cap κ ⟨pt, hm⟩ sF (envN (.startOpen i w r) >>= k) Q :=
+            req := Function.update (hm.mulSlots (agmwMulPad w r)).req i (some (agmwSpecPad w r)) }⟩,
+      sF) (k (.inr (.inl .ack))) Q) :
+    (idealM cap κ).RunsTo (⟨pt, hm⟩, sF) (envN (.startOpen i w r) >>= k) Q :=
   step_N ((sim_startOpen_ok hw hfcap hnab hrdy hz hns hov).trans (by
     rw [agmw_stepInput_reqMul_eq (hm := hm) (hc ▸ agmwMulPad_lt hw r)
       (hc ▸ agmwSpecPad_inBounds hw r) hrq])) hk
@@ -1299,17 +1252,17 @@ private theorem sim_finalizeOpen_ok {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2}
 private theorem runs_open_start {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2} {v : Bool}
     {sS : AGMWSimState} {sF : AuthGMWState 2} (h : HonestReady (cap κ) sS sF)
     (hw : w < cap κ) (hv : sF.wires w = some v) (hno : sF.opened w r = false)
-    (hcont : RunsTo cap κ
-      ⟨openStartParty sS.party w r, setMulDone (agmwMulPad w r) (agmwSpecPad w r) sS.hm⟩
-      { sF with openVote := fun w' r' j => if w' = w ∧ r' = r then true else sF.openVote w' r' j }
+    (hcont : (idealM cap κ).RunsTo
+      (⟨openStartParty sS.party w r, setMulDone (agmwMulPad w r) (agmwSpecPad w r) sS.hm⟩,
+      { sF with openVote := fun w' r' j => if w' = w ∧ r' = r then true else sF.openVote w' r' j })
       (do
         let _ ← envN (.sendOpen w r)
         let _ ← envB (.hcomAnd (.hcom ⟨1 - r, .deliverOpen (agmwLinOpen w r)⟩))
         let _ ← envN (.finalizeOpen w r)
         pure ())
-      fun _ sS' sF' => HonestReady (cap κ) sS' sF' ∧ sF'.wires = sF.wires ∧
+      fun ⟨_, sS', sF'⟩ => HonestReady (cap κ) sS' sF' ∧ sF'.wires = sF.wires ∧
         sF'.opened = fun w' r' => if w' = w ∧ r' = r then true else sF.opened w' r') :
-    RunsTo cap κ sS sF (envOpen w r) fun _ sS' sF' =>
+    (idealM cap κ).RunsTo (sS, sF) (envOpen w r) fun ⟨_, sS', sF'⟩ =>
       HonestReady (cap κ) sS' sF' ∧ sF'.wires = sF.wires ∧
       sF'.opened = fun w' r' => if w' = w ∧ r' = r then true else sF.opened w' r' := by
   obtain ⟨hfo, _, hm0⟩ := h.fresh_open w r hno
@@ -1325,22 +1278,22 @@ private theorem runs_open_start {cap : ℕ → ℕ} {κ w : ℕ} {r : Fin 2} {v 
     (h.b_cap 0) (by simp [hm0])
     (step_startOpen_ok hw h.f_cap (by simp [h.p_nab 1]) (by simp [hrdy 1]) (by simp [(h.zero 1).1])
       (by simp [(hfo 1).1]) (by simp [sF2]) (h.b_cap 0) (by simp [hm0])
-      (RunsTo.bind (runs_mul (sp := agmwSpecPad w r) (h.b_cap 0 ▸ agmwMulPad_lt hw r)
+      (Machine.RunsTo.bind (runs_mul (sp := agmwSpecPad w r) (h.b_cap 0 ▸ agmwMulPad_lt hw r)
         h.corrupt (by simp [hm0]) (h.zero 0).2 (h.zero 1).2 (hfo 0).2.2 (hfo 1).2.2) ?_))
-  rintro _ _ _ ⟨rfl, rfl⟩
+  rintro _ ⟨_, _⟩ ⟨rfl, rfl⟩
   simpa [openStartParty, sF2] using hcont
 
 private theorem runs_open {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {r : Fin 2} {v : Bool}
     {sS : AGMWSimState} {sF : AuthGMWState 2} {k : Unit → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (h : HonestReady (cap κ) sS sF) (hw : w < cap κ) (hv : sF.wires w = some v)
     (hno : sF.opened w r = false)
     (hk : ∀ sS' sF', HonestReady (cap κ) sS' sF' → sF'.wires = sF.wires →
       sF'.opened = (fun w' r' => if w' = w ∧ r' = r then true else sF.opened w' r') →
-      RunsTo cap κ sS' sF' (k ()) Q) :
-    RunsTo cap κ sS sF (envOpen w r >>= k) Q := by
-  refine RunsTo.bind (runs_open_start h hw hv hno ?_)
-    (fun _ sS' sF' ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
+      (idealM cap κ).RunsTo (sS', sF') (k ()) Q) :
+    (idealM cap κ).RunsTo (sS, sF) (envOpen w r >>= k) Q := by
+  refine Machine.RunsTo.bind (runs_open_start h hw hv hno ?_)
+    (fun _ ⟨sS', sF'⟩ ⟨h', hw', ho'⟩ => hk sS' sF' h' hw' ho')
   obtain ⟨hfo, hro, _⟩ := h.fresh_open w r hno
   set hm3 := setMulDone (agmwMulPad w r) (agmwSpecPad w r) sS.hm
   have hbk3 k : agmwBank hm3 k = { agmwBank sS.hm k with
@@ -1362,7 +1315,7 @@ private theorem runs_open {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {r : Fin 
     (by fin_cases r <;> simp [agmwSimSendOpenState, openStartParty, agmwUpd2_self])
     (by fin_cases r <;> simpa [agmwSimSendOpenState, openStartParty] using hro)
     (hmuls5 (agmwMulPad w r) ▸ hms3) (by simp [openDelivHM])
-    (by simp [openDelivHM, setOpened_eq_upd])) (RunsTo.pure ⟨?_, rfl, rfl⟩)
+    (by simp [openDelivHM, setOpened_eq_upd])) (Machine.RunsTo.pure ⟨?_, rfl, rfl⟩)
   obtain ⟨hpf1, hpf2⟩ := openFinParty_fields sS.party hm3 w r d
   have hbits5 k id (hne : agmwSlotPad w r ≠ id) :
       (agmwBank (openDelivHM hm3 w r d) k).bits id = (agmwBank sS.hm k).bits id := by
@@ -1384,10 +1337,10 @@ private theorem runs_open {cap : ℕ → ℕ} {κ w : ℕ} {β : Type} {r : Fin 
 
 private theorem runs_initZero {cap : ℕ → ℕ} {κ : ℕ} {β : Type}
     {k : AGMWRealR → ProbOracleComp EnvSpec β}
-    {Q : β → AGMWSimState → AuthGMWState 2 → Prop}
+    {Q : β × AGMWIdealState → Prop}
     (hk : ∀ sS, HonestReady (cap κ) sS { cap := cap κ } →
-      RunsTo cap κ sS { cap := cap κ } (k (.inr (.inl .ack))) Q) :
-    RunsTo cap κ (AGMWSimState.init (cap κ) ∅) { cap := cap κ }
+      (idealM cap κ).RunsTo (sS, { cap := cap κ }) (k (.inr (.inl .ack))) Q) :
+    (idealM cap κ).RunsTo (AGMWSimState.init (cap κ) ∅, { cap := cap κ })
       (envN (.initZero 0) >>= fun _ => envN (.initZero 1) >>= k) Q := by
   let hm0 := HComMulState.init (6 * cap κ + 1) ∅
   let hm1 := hm0.setBankBit 0 agmwSlotZero false
@@ -1426,15 +1379,9 @@ theorem eval_exec_authGMW2HonestEnv (cap : ℕ → ℕ) (κ : ℕ) (hcap : 6 ≤
     (a b : Bool) (z : List Bool) :
     (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅
       (authGMW2HonestEnv a b) κ z).eval = PMF.pure true := by
-  rw [eval_exec_authGMW2_bothHonest cap κ (by simp) (by simp), exec,
-    Machine.eval_run_eq_bind_closeEval]
-  change (PMF.pure (AGMWSimState.init (cap κ) ∅, { cap := cap κ })).bind
-    (fun s => (idealRun cap κ (authGMW2HonestEnv a b κ z) s).bind fun y => PMF.pure y.1) =
-    PMF.pure true
-  rw [PMF.pure_bind]
-  refine RunsTo.run (?_ : RunsTo cap κ (AGMWSimState.init (cap κ) ∅) { cap := cap κ }
-      (authGMW2HonestEnv a b κ z) fun r _ _ => r = true)
-    (fun y => PMF.pure y.1) (fun _ _ _ hr => by rw [hr])
+  rw [eval_exec_authGMW2_bothHonest cap κ (by simp) (by simp), exec]
+  refine Machine.RunsTo.eval_run_of_init_pure
+    (s₀ := (AGMWSimState.init (cap κ) ∅, { cap := cap κ })) rfl ?_
   dsimp only [authGMW2HonestEnv]
   have hlt (m : ℕ) (hm : m ≤ 5 := by decide) : m < cap κ :=
     Nat.lt_of_lt_of_le (Nat.lt_succ_of_le hm) hcap
@@ -1465,7 +1412,7 @@ theorem eval_exec_authGMW2HonestEnv (cap : ℕ → ℕ) (κ : ℕ) (hcap : 6 ≤
     ↓reduceIte]
   refine step_N (sS' := sS8) (sF' := sF8)
     (by simp only [agmwSimNet, Finset.not_nonempty_empty, ↓reduceIte, agmwSimRun_pure])
-    (step_P' (step_P' (step_P' (step_P' (step_P' (step_P' (RunsTo.pure ?_)))))))
+    (step_P' (step_P' (step_P' (step_P' (step_P' (step_P' (Machine.RunsTo.pure ?_)))))))
   have hnoAb : sF8.aborted = false := h8.f_nab
   simp [AuthGMWState.onInput, h5lt, h5w, ho8, ho7, h6o, hnoAb]
 
