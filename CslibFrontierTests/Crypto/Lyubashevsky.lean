@@ -626,34 +626,55 @@ open Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 example : lyubashevskySigningParams 0 =
-    { n := 1, m := 7, k := 1, width := 1, q := 109, γ := 28, β := 1 } := by
+    { n := 1, m := 14, k := 1, width := 15, q := 223, γ := 56, β := 1 } := by
   decide +kernel
 
 example : lyubashevskySigningParams 1 =
-    { n := 2, m := 28, k := 2, width := 2, q := 887, γ := 224, β := 2 } := by
-  decide +kernel
+    { n := 2, m := 56, k := 2, width := 22, q := 7159, γ := 448, β := 2 } := by
+  have hq : bertrandPrime 3584 = 7159 := by
+    rw [bertrandPrime, show 2 * 3584 = 7168 from rfl, Nat.findGreatest_eq_iff]
+    refine ⟨by decide, fun _ => by norm_num, fun k hk1 hk2 => ?_⟩
+    interval_cases k <;> norm_num
+  dsimp only [lyubashevskySigningParams]
+  rw [show 2 * (4 * (14 * (1 + 1) * (Nat.log 2 (1 + 1) + 1)) * (1 + 1)) * (1 + 1) ^ 2 = 3584 by
+    decide, hq]
+  decide
 
-/-- Concrete primality, commitment-injectivity (`2 * γ < q`), and exponential `2^(λ+1) * q^n ≤ 3^m`
-witnesses at `λ = 0` and `λ = 1`. -/
+/-- Concrete primality, commitment-injectivity (`2 * γ < q`), quadratic extracted-SIS separation
+(`(2 * (γ - β) + k) * (λ + 1)^2 < q`), full single-coordinate box coverage
+(`2 * γ + 1 < 2 ^ width`), and exponential `2^(λ+1) * q^n ≤ 3^m` witnesses at `λ = 0` and
+`λ = 1`. -/
 example :
     (lyubashevskySigningParams 0).q.Prime ∧
     2 * (lyubashevskySigningParams 0).γ < (lyubashevskySigningParams 0).q ∧
+    (2 * ((lyubashevskySigningParams 0).γ - (lyubashevskySigningParams 0).β) +
+      (lyubashevskySigningParams 0).k) * (0 + 1) ^ 2 < (lyubashevskySigningParams 0).q ∧
+    2 * (lyubashevskySigningParams 0).γ + 1 < 2 ^ (lyubashevskySigningParams 0).width ∧
     2 ^ (0 + 1) * (lyubashevskySigningParams 0).q ^ (lyubashevskySigningParams 0).n ≤
       3 ^ (lyubashevskySigningParams 0).m ∧
     (lyubashevskySigningParams 1).q.Prime ∧
     2 * (lyubashevskySigningParams 1).γ < (lyubashevskySigningParams 1).q ∧
+    (2 * ((lyubashevskySigningParams 1).γ - (lyubashevskySigningParams 1).β) +
+      (lyubashevskySigningParams 1).k) * (1 + 1) ^ 2 < (lyubashevskySigningParams 1).q ∧
+    2 * (lyubashevskySigningParams 1).γ + 1 < 2 ^ (lyubashevskySigningParams 1).width ∧
     2 ^ (1 + 1) * (lyubashevskySigningParams 1).q ^ (lyubashevskySigningParams 1).n ≤
       3 ^ (lyubashevskySigningParams 1).m :=
   ⟨prime_q_lyubashevskySigningParams 0, two_mul_γ_lt_q_lyubashevskySigningParams 0,
+    extracted_sis_bound_mul_sq_lt_q_lyubashevskySigningParams 0,
+    box_card_lt_two_pow_width_lyubashevskySigningParams 0,
     two_pow_mul_q_pow_le_three_pow_m_lyubashevskySigningParams 0,
     prime_q_lyubashevskySigningParams 1, two_mul_γ_lt_q_lyubashevskySigningParams 1,
+    extracted_sis_bound_mul_sq_lt_q_lyubashevskySigningParams 1,
+    box_card_lt_two_pow_width_lyubashevskySigningParams 1,
     two_pow_mul_q_pow_le_three_pow_m_lyubashevskySigningParams 1⟩
 
 /-- A nonzero bounded secret and zero randomness yield a non-aborted response at `λ = 0`. -/
 example : lyubashevskySignPostprocess (fun _ => [true])
-    (⟨lyubashevskySigningParams 0, [[1], [-1], [0], [1], [0], [-1], [1]],
-      [[1, 2, 3, 4, 5, 6, 7]], []⟩, List.replicate 7 0) =
-    some (encList encIntBin [0], encList encIntBin [1, -1, 0, 1, 0, -1, 1]) := by
+    (⟨lyubashevskySigningParams 0,
+      [[1], [-1], [0], [1], [0], [-1], [1], [1], [-1], [0], [1], [0], [-1], [1]],
+      [[1, 2, 3, 4, 5, 6, 7, 1, 2, 3, 4, 5, 6, 7]], []⟩, List.replicate 14 0) =
+    some (encList encIntBin [0],
+      encList encIntBin [1, -1, 0, 1, 0, -1, 1, 1, -1, 0, 1, 0, -1, 1]) := by
   decide +kernel
 
 section
@@ -695,19 +716,19 @@ example :
     (two_mul_γ_lt_q_lyubashevskySigningParams 0) (fun _ => PMF.pure ())
     (fun _ => 0) (fun _ _ => 0) (fun _ => ()) (fun _ => []) (fun _ _ _ => Nat.zero_le _)).mono ?_
   have hn : (lyubashevskySigningParams 0).n = 1 := rfl
-  have hm : (lyubashevskySigningParams 0).m = 7 := by decide +kernel
-  have hγ : (lyubashevskySigningParams 0).γ = 28 := by decide +kernel
-  have hq : ((lyubashevskySigningParams 0).q : ℝ) ≤ 112 := by
-    have h4 := q_le_four_mul_γ_lyubashevskySigningParams 0
+  have hm : (lyubashevskySigningParams 0).m = 14 := by decide +kernel
+  have hγ : (lyubashevskySigningParams 0).γ = 56 := by decide +kernel
+  have hq : ((lyubashevskySigningParams 0).q : ℝ) ≤ 224 := by
+    have h4 := q_le_four_mul_γ_mul_sq_lyubashevskySigningParams 0
     rw [hγ] at h4
     exact_mod_cast h4
   simp only [Finset.sum_range_one, zero_add, Nat.cast_zero, ENNReal.zero_div, hn, hm, hγ,
     pow_one]
-  have hs : Real.sqrt (((lyubashevskySigningParams 0).q : ℝ) / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7) / 2 ≤
+  have hs : Real.sqrt (((lyubashevskySigningParams 0).q : ℝ) / ((2 * 56 + 1 : ℕ) : ℝ) ^ 14) / 2 ≤
       1 / 100 := by
-    have hle : ((lyubashevskySigningParams 0).q : ℝ) / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7 ≤
-        112 / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7 := div_le_div_of_nonneg_right hq (by positivity)
-    have ht : Real.sqrt (((lyubashevskySigningParams 0).q : ℝ) / ((2 * 28 + 1 : ℕ) : ℝ) ^ 7) ≤
+    have hle : ((lyubashevskySigningParams 0).q : ℝ) / ((2 * 56 + 1 : ℕ) : ℝ) ^ 14 ≤
+        224 / ((2 * 56 + 1 : ℕ) : ℝ) ^ 14 := div_le_div_of_nonneg_right hq (by positivity)
+    have ht : Real.sqrt (((lyubashevskySigningParams 0).q : ℝ) / ((2 * 56 + 1 : ℕ) : ℝ) ^ 14) ≤
         1 / 50 :=
       (Real.sqrt_le_sqrt hle).trans (Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩)
     linarith
@@ -717,20 +738,23 @@ example :
 end
 
 /-- Boundary witness: with zero sampling width (`width = 0`), secret `[[-1], ...]` and challenge one
-deterministically sample `[-28, ...]` and abort on one attempt. -/
+deterministically sample `[-56, ...]` and abort on one attempt. -/
 example : ProbComp.eval (lyubashevskySignBoundedNative (fun _ => [true])
     (⟨{ (lyubashevskySigningParams 0) with width := 0 },
-      [[-1], [-1], [-1], [-1], [-1], [-1], [-1]], [[1, 1, 1, 1, 1, 1, 1]], []⟩, 1)) =
+      List.replicate 14 [-1], [List.replicate 14 1], []⟩, 1)) =
     PMF.pure none := by
   have hp : lyubashevskySignPostprocess (fun _ => [true])
-      (⟨{ n := 1, m := 7, k := 1, width := 0, q := 109, γ := 28, β := 1 },
-        [[-1], [-1], [-1], [-1], [-1], [-1], [-1]], [[1, 1, 1, 1, 1, 1, 1]], []⟩,
-        [-28, -28, -28, -28, -28, -28, -28]) = none := by
+      (⟨{ n := 1, m := 14, k := 1, width := 0, q := 223, γ := 56, β := 1 },
+        List.replicate 14 [-1], [List.replicate 14 1], []⟩,
+        List.replicate 14 (-56)) = none := by
     decide +kernel
+  dsimp only [List.replicate] at hp
   have h0 : { (lyubashevskySigningParams 0) with width := 0 } =
-      ({ n := 1, m := 7, k := 1, width := 0, q := 109, γ := 28, β := 1 } : LyubashevskyParams) := by
+      ({ n := 1, m := 14, k := 1, width := 0, q := 223, γ := 56, β := 1 } :
+        LyubashevskyParams) := by
     decide +kernel
   rw [h0]
+  dsimp only [List.replicate]
   simp [lyubashevskySignBoundedNative, lyubashevskySignAttemptNative,
     sampleIntBoxList, sampleIntBox, ProbComp.sampleModNat, OracleComp.replicate, boxShift, hp]
 
@@ -826,14 +850,25 @@ example :
     (fun _ => Matrix.of fun _ _ => 1) (fun _ _ _ => by simp only [Matrix.of_apply]; norm_num)
     (fun _ => Matrix.of fun _ _ => 1) (fun _ => [true]) (fun _ => [])
 
-/-- At `λ = 47` (`t = 48`), the explicit native failure upper bound of `lyubashevskySigningParams`
-is below `1 / 100`. -/
-example : (1 / 2 : ℝ≥0) ^ (47 + 1) +
-    (47 + 1 : ℝ≥0) * (lyubashevskySigningParams 47).m *
-      (2 * (lyubashevskySigningParams 47).γ + 1) / 2 ^ (47 + 1) ≤ 1 / 100 := by
-  have hm : (lyubashevskySigningParams 47).m = 2016 := by decide +kernel
-  have hγ : (lyubashevskySigningParams 47).γ = 387072 := by decide +kernel
-  rw [hm, hγ]
+/-- At `λ = 0`, the explicit native failure upper bound is strictly below `1`, and by `λ = 6`
+(`t = 7`) it is already below `1 / 100`. -/
+example :
+    ((1 / 2 : ℝ≥0) ^ (0 + 1) +
+      (0 + 1 : ℝ≥0) * (lyubashevskySigningParams 0).m *
+        (2 * (lyubashevskySigningParams 0).γ + 1) /
+          2 ^ (lyubashevskySigningParams 0).width < 1) ∧
+    ((1 / 2 : ℝ≥0) ^ (6 + 1) +
+      (6 + 1 : ℝ≥0) * (lyubashevskySigningParams 6).m *
+        (2 * (lyubashevskySigningParams 6).γ + 1) /
+          2 ^ (lyubashevskySigningParams 6).width ≤ 1 / 100) := by
+  have hm0 : (lyubashevskySigningParams 0).m = 14 := by decide +kernel
+  have hγ0 : (lyubashevskySigningParams 0).γ = 56 := by decide +kernel
+  have hw0 : (lyubashevskySigningParams 0).width = 15 := by decide +kernel
+  have hm6 : (lyubashevskySigningParams 6).m = 294 := by decide +kernel
+  have hγ6 : (lyubashevskySigningParams 6).γ = 8232 := by decide +kernel
+  have hw6 : (lyubashevskySigningParams 6).width = 36 := by decide +kernel
+  rw [hm0, hγ0, hw0, hm6, hγ6, hw6]
+  refine ⟨by norm_num, ?_⟩
   norm_num
   rw [div_le_div_iff₀ (by norm_num) (by norm_num)]
   norm_num
