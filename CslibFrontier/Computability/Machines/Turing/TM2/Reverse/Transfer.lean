@@ -124,13 +124,13 @@ theorem ComputableInPolySpace.exists_tm2Computable
   exact h.exists_tm2Computable (by growth_poly) (by growth_poly)
 
 /-- Polynomial-time computability is the same for native multi-tape machines and Mathlib stack
-machines with finite working alphabets, under the original binary encodings. -/
+machines with finite working alphabets, under the original binary encodings. The finiteness of the
+working alphabets is needed only from left to right: every certificate over these encodings gives
+polynomial time (`Turing.TM2ComputableInPolyTime.computableInPolyTime`). -/
 theorem computableInPolyTime_iff_tm2 :
     ComputableInPolyTime f encIn encOut ↔
       ∃ h : TM2ComputableInPolyTime encIn encOut f, ∀ stack, Finite (h.tm.Γ stack) :=
-  ⟨ComputableInPolyTime.exists_tm2ComputableInPolyTime, fun ⟨h, hfinite⟩ => by
-    let := hfinite
-    exact h.computableInPolyTime⟩
+  ⟨ComputableInPolyTime.exists_tm2ComputableInPolyTime, fun ⟨h, _⟩ => h.computableInPolyTime⟩
 
 /-- Polynomial-space computability is equivalent to termination of a Mathlib stack machine with
 finite stack alphabets and polynomially bounded reachable stacks. This equivalence also applies

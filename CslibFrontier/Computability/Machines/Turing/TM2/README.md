@@ -4,7 +4,10 @@ Import `CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Transfer` for bo
 
 `Turing.MultiTapeTM.computableInPolyTime_iff_tm2` identifies polynomial-time computation
 with the existence of a Mathlib `TM2ComputableInPolyTime` certificate whose **every** stack
-alphabet is finite. `Cslib.Complexity.mem_PSPACE_iff_tm2` identifies `PSPACE` with terminating
+alphabet is finite. Finiteness matters only in the forward direction: the reverse direction
+accepts any certificate over the binary encodings, because
+`Turing.TM2ComputableInPolyTime.exists_finite` first restricts each work stack alphabet to the
+symbols the machine can push. `Cslib.Complexity.mem_PSPACE_iff_tm2` identifies `PSPACE` with terminating
 Boolean TM2 computation whose reachable stacks are polynomially bounded. The space result has
 no runtime assumption. Both use the original binary input/output encodings.
 

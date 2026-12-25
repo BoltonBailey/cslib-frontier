@@ -34,7 +34,6 @@ private noncomputable def prependComputer :
 -- An infinite input domain and order-sensitive output; this includes the empty word.
 example : ComputableInPolyTime (fun w : List Bool => false :: w)
     (encList (encFinEnum Bool)) (encList (encFinEnum Bool)) := by
-  let : ∀ k, Finite (prependComputer.tm.Γ k) := fun _ => inferInstanceAs (Finite Bool)
   exact prependComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 example : TM2.stepTotal prependMachine.m (initList prependMachine [true, true]) =
@@ -55,7 +54,6 @@ private noncomputable def flippedComputer :
 
 example : ComputableInPolyTime (fun w : List Bool => true :: w)
     (encList (encFinEnum Bool)) (encList (encFinEnum Bool)) := by
-  let : ∀ k, Finite (flippedComputer.tm.Γ k) := fun _ => inferInstanceAs (Finite Bool)
   exact flippedComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 -- Register changes, peeking without popping, and a jump to a different label.
@@ -152,17 +150,48 @@ private noncomputable def constantComputer :
 -- Independent input/output alphabets and a runtime that grows with the input length.
 example : ComputableInPolyTime (fun _ : List (Fin 4) => [(0 : Fin 1)])
     (encList (encFinEnum (Fin 4))) (encList (encFinEnum (Fin 1))) := by
-  let : ∀ k, Finite (constantComputer.tm.Γ k) := fun k => by
-    change Finite (constantMachine.Γ k)
-    cases k <;> infer_instance
   exact constantComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 -- Empty alphabets require no default symbol.
 example : ComputableInPolyTime (id : List Empty → List Empty)
     (encList (encFinEnum Empty)) (encList (encFinEnum Empty)) := by
   let computer := idComputableInPolyTime (id : List Empty → List Empty)
-  let : ∀ k, Finite (computer.tm.Γ k) := fun _ => inferInstanceAs (Finite Empty)
   exact computer.computableInPolyTime_encList Function.injective_id Function.injective_id
+
+/-- Push a natural number onto a work stack and pop it again, returning the input unchanged. -/
+private abbrev scratchMachine : FinTM2 where
+  K := Bool
+  k₀ := false
+  k₁ := false
+  Γ k := match k with
+    | false => Bool
+    | true => ℕ
+  Λ := Unit
+  main := ()
+  σ := Unit
+  initialState := ()
+  m _ := .push true (fun _ => 7) (.pop true (fun v _ => v) .halt)
+
+/-- A polynomial source certificate with an infinite work stack alphabet. -/
+private noncomputable def scratchComputer :
+    TM2ComputableInPolyTime id id (id : List Bool → List Bool) where
+  tm := scratchMachine
+  inputAlphabet := Equiv.refl _
+  outputAlphabet := Equiv.refl _
+  time := 1
+  outputsFun xs := by
+    refine ⟨⟨1, ?_⟩, by simp⟩
+    apply congrArg some
+    change TM2.Cfg.mk _ _ _ = TM2.Cfg.mk _ _ _
+    congr 1 with k : 1
+    cases k <;> rfl
+
+example : Infinite (scratchComputer.tm.Γ true) := inferInstanceAs (Infinite ℕ)
+
+-- An infinite work stack alphabet: the bridge restricts it to the symbols the machine pushes.
+example : ComputableInPolyTime (id : List Bool → List Bool)
+    (encList (encFinEnum Bool)) (encList (encFinEnum Bool)) :=
+  scratchComputer.computableInPolyTime_encList Function.injective_id Function.injective_id
 
 -- A structured infinite source type is retained, rather than replacing the function by a word map.
 private def naturalWord : ℕ ↪ List Bool :=
@@ -172,7 +201,6 @@ example : ComputableInPolyTime (id : ℕ → ℕ)
     (naturalWord.trans (encList (encFinEnum Bool)))
     (naturalWord.trans (encList (encFinEnum Bool))) := by
   let computer := idComputableInPolyTime Computability.encodeNat
-  let : ∀ k, Finite (computer.tm.Γ k) := fun _ => inferInstanceAs (Finite Bool)
   exact computer.computableInPolyTime_encList
     Computability.encodingNatBool.encode_injective Computability.encodingNatBool.encode_injective
 

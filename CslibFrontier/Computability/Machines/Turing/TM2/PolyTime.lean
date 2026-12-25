@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeTermination
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.VariableBase
+import CslibFrontier.Computability.Machines.Turing.TM2.FiniteAlphabet
 import CslibFrontier.Foundations.Computability.StateTransition
 import CslibFrontier.Tactic.PolyTime
 
@@ -25,8 +26,10 @@ clock. Encoded configurations have linear growth in source time. The resulting c
 an actual tidy binary multi-tape Turing machine, with polynomial time and space.
 
 Input and output words use `encList (encFinite _)`. Their alphabets may differ or be empty.
-Typed encoders must be injective, as required by CSLib. Every working alphabet must be finite;
-Mathlib's `FinTM2` alone only guarantees finiteness of the input alphabet.
+Typed encoders must be injective, as required by CSLib. Mathlib's `FinTM2` alone only guarantees
+finiteness of the input alphabet. The machine-level simulation needs every stack alphabet finite;
+the certificate-level bridge needs only a finite output alphabet, because
+`Turing.TM2ComputableInPolyTime.exists_finite` restricts the other stack alphabets first.
 
 ## Main results
 
@@ -255,16 +258,18 @@ namespace Turing.TM2ComputableInPolyTime
 
 open MultiTapeTM MultiTapeTM.ComputableInPolyTime
 
-/-- A finite-alphabet Mathlib certificate gives CSLib polynomial-time computation under
-the standard binary encodings of its input and output words. -/
-theorem computableInPolyTime_encList {α β αΓ βΓ : Type} [Finite αΓ]
+/-- A Mathlib certificate with finite input and output alphabets gives CSLib polynomial-time
+computation under the standard binary encodings of its input and output words. The work stacks
+need no finiteness hypothesis. -/
+theorem computableInPolyTime_encList {α β αΓ βΓ : Type} [Finite αΓ] [Finite βΓ]
     {encA : αΓ ↪ List Bool} {encB : βΓ ↪ List Bool}
     {ea : α → List αΓ} {eb : β → List βΓ} {f : α → β}
-    (h : TM2ComputableInPolyTime ea eb f) [∀ k, Finite (h.tm.Γ k)]
+    (h : TM2ComputableInPolyTime ea eb f)
     (ha : Function.Injective ea) (hb : Function.Injective eb) :
     ComputableInPolyTime f
       ((⟨ea, ha⟩ : α ↪ List αΓ).trans (encList encA))
       ((⟨eb, hb⟩ : β ↪ List βΓ).trans (encList encB)) := by
+  obtain ⟨h, -, _⟩ := h.exists_finite
   have : ComputableInPolyTime ea
       ((⟨ea, ha⟩ : α ↪ List αΓ).trans (encList encA)) (encList encA) := of_eq fun _ => rfl
   have := of_finite h.inputAlphabet.symm (encIn := encA) (encOut := encFinite (h.tm.Γ h.tm.k₀))

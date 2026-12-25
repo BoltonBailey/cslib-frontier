@@ -29,11 +29,9 @@ definition, a polynomial time bound alone suffices
 
 Mathlib's `Turing.TM2ComputableInPolyTime` is stated for Mathlib's stack machines; this file
 uses cslib's multi-tape machines, which carry the time and space measures the rest of the
-development is built on. For machines with finite stack alphabets,
-`Turing.TM2ComputableInPolyTime.computableInPolyTime` in
+development is built on. `Turing.TM2ComputableInPolyTime.computableInPolyTime` in
 `CslibFrontier.Computability.Machines.Turing.TM2.Recoding` transfers Mathlib certificates over
-binary
-encodings to this notion.
+binary encodings to this notion, with no finiteness hypothesis on the work stack alphabets.
 
 ## Main definitions
 

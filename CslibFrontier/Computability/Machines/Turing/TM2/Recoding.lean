@@ -42,7 +42,7 @@ open MultiTapeTM
 requiring either encoding to have a computable inverse. -/
 theorem computableInPolyTime {α β : Type}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {f : α → β}
-    (h : TM2ComputableInPolyTime encIn encOut f) [∀ stack, Finite (h.tm.Γ stack)] :
+    (h : TM2ComputableInPolyTime encIn encOut f) :
     ComputableInPolyTime f encIn encOut := by
   have hf := h.computableInPolyTime_encList (encA := encFinEnum Bool) (encB := encFinEnum Bool)
     encIn.injective encOut.injective
