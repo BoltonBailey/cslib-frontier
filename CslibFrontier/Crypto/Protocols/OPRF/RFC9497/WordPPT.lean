@@ -1030,7 +1030,7 @@ theorem wordDleqVerify_encode_eq_chaumPedersenVerifyWord
     (pk M Z t2 t3 : F.Carrier d) (c s : ℕ) :
     wordDleqVerify F d (F.encode d pk) ⟨F.encode d M, F.encode d Z⟩
         ⟨F.encode d t2, F.encode d t3⟩ c s =
-      F.toPrimeOrderGroupFamily.chaumPedersenVerifyWord
+      F.toPrimeOrderGroupFamily.chaumPedersenVerifyWord F.toCanonicalElemMembership
         ((n, d),
           F.toPrimeOrderGroupFamily.chaumPedersenEncoding.statement (n, d) (M, pk, Z),
           F.toPrimeOrderGroupFamily.chaumPedersenEncoding.commitment (n, d) (t2, t3),
@@ -1040,6 +1040,7 @@ theorem wordDleqVerify_encode_eq_chaumPedersenVerifyWord
             (s : ZMod (F.order d))) := by
   rw [Bool.eq_iff_iff, wordDleqVerify_encode_iff_chaumPedersen_accepts F n d pk M Z t2 t3 c s,
     F.toPrimeOrderGroupFamily.verifierRealizedBy_chaumPedersenVerifyWord
+      F.toCanonicalElemMembership
       (n, d) (M, pk, Z) (t2, t3) (-(c : ZMod (F.order d))) (s : ZMod (F.order d))]
   rfl
 

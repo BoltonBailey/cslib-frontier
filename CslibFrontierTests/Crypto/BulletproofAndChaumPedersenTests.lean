@@ -1056,7 +1056,7 @@ private theorem smul_bits_d23 (a : ℕ) :
 
 private theorem d23_chaumPedersenVerifyWord_eq (au av aw at1 at2 : ℕ)
     (c z : ZMod (schnorrGroups.order d23)) :
-    schnorrGroups.chaumPedersenVerifyWord
+    schnorrGroups.chaumPedersenVerifyWord BulletproofIPASecurity.d23CM
       ((0, d23), delimit (2 ^ au % 23).bits ++ (delimit (2 ^ av % 23).bits ++ (2 ^ aw % 23).bits),
         delimit (2 ^ at1 % 23).bits ++ (2 ^ at2 % 23).bits, c.val.bits, z.val.bits) =
       decide ((schnorrGroups.chaumPedersenFamily (0, d23)).Accepts
@@ -1082,36 +1082,35 @@ private theorem d23_chaumPedersenVerifyWord_eq (au av aw at1 at2 : ℕ)
     rw [smul_bits_d23 at1, smul_bits_d23 at2]
   have hc : schnorrGroups.chaumPedersenEncoding.challenge (0, d23) c = c.val.bits := rfl
   have hz : schnorrGroups.chaumPedersenEncoding.response (0, d23) z = z.val.bits := rfl
-  rw [← hs, ← ht, ← hc, ← hz, schnorrGroups.verifierRealizedBy_chaumPedersenVerifyWord]
+  rw [← hs, ← ht, ← hc, ← hz,
+    schnorrGroups.verifierRealizedBy_chaumPedersenVerifyWord BulletproofIPASecurity.d23CM]
   rfl
 
 /-- Concrete accepting Chaum–Pedersen transcript in `d23`: encoded statement
 `(4, 8, 18) = (2^2, 2^3, 2^6)`, commitment `(4, 16) = (2^2, 2^4)`, challenge `1`, response
 `5 = 2 + 1 * 3` (`2^5 = 9 = 4 * 8`, `4^5 = 12 = 16 * 18` mod `23`). -/
-example : schnorrGroups.chaumPedersenVerifyWord
+example : schnorrGroups.chaumPedersenVerifyWord BulletproofIPASecurity.d23CM
     ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 18),
       delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = true := by
-  change schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
-      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
-      ((1 : ZMod (schnorrGroups.order d23)).val).bits,
-      ((5 : ZMod (schnorrGroups.order d23)).val).bits) = true
-  rw [d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 5, decide_eq_true_iff,
+  rw [show Nat.bits 4 = (2 ^ 2 % 23).bits from rfl, show Nat.bits 8 = (2 ^ 3 % 23).bits from rfl,
+    show Nat.bits 18 = (2 ^ 6 % 23).bits from rfl, show Nat.bits 16 = (2 ^ 4 % 23).bits from rfl,
+    show Nat.bits 1 = ((1 : ZMod (schnorrGroups.order d23)).val).bits from rfl,
+    show Nat.bits 5 = ((5 : ZMod (schnorrGroups.order d23)).val).bits from rfl,
+    d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 5, decide_eq_true_iff,
     PrimeOrderGroupFamily.chaumPedersenFamily, chaumPedersen_accepts_iff]
   simp only [Function.Embedding.refl_apply, one_smul]
   refine ⟨?_, ?_⟩ <;> module
 
 /-- Changing the statement to the non-Diffie–Hellman triple `(4, 8, 2)` rejects the same
 conversation words. -/
-example : schnorrGroups.chaumPedersenVerifyWord
+example : schnorrGroups.chaumPedersenVerifyWord BulletproofIPASecurity.d23CM
     ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 2),
       delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 5) = false := by
-  change schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 1 % 23).bits),
-      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
-      ((1 : ZMod (schnorrGroups.order d23)).val).bits,
-      ((5 : ZMod (schnorrGroups.order d23)).val).bits) = false
-  rw [d23_chaumPedersenVerifyWord_eq 2 3 1 2 4 1 5, decide_eq_false_iff_not,
+  rw [show Nat.bits 4 = (2 ^ 2 % 23).bits from rfl, show Nat.bits 8 = (2 ^ 3 % 23).bits from rfl,
+    show Nat.bits 2 = (2 ^ 1 % 23).bits from rfl, show Nat.bits 16 = (2 ^ 4 % 23).bits from rfl,
+    show Nat.bits 1 = ((1 : ZMod (schnorrGroups.order d23)).val).bits from rfl,
+    show Nat.bits 5 = ((5 : ZMod (schnorrGroups.order d23)).val).bits from rfl,
+    d23_chaumPedersenVerifyWord_eq 2 3 1 2 4 1 5, decide_eq_false_iff_not,
     PrimeOrderGroupFamily.chaumPedersenFamily, chaumPedersen_accepts_iff]
   rintro ⟨-, h2⟩
   simp only [Function.Embedding.refl_apply, one_smul] at h2
@@ -1129,15 +1128,14 @@ example : schnorrGroups.chaumPedersenVerifyWord
   decide
 
 /-- Changing the response to `6` rejects the valid Diffie–Hellman statement `(4, 8, 18)`. -/
-example : schnorrGroups.chaumPedersenVerifyWord
+example : schnorrGroups.chaumPedersenVerifyWord BulletproofIPASecurity.d23CM
     ((0, d23), delimit (Nat.bits 4) ++ (delimit (Nat.bits 8) ++ Nat.bits 18),
       delimit (Nat.bits 4) ++ Nat.bits 16, Nat.bits 1, Nat.bits 6) = false := by
-  change schnorrGroups.chaumPedersenVerifyWord
-    ((0, d23), delimit (2 ^ 2 % 23).bits ++ (delimit (2 ^ 3 % 23).bits ++ (2 ^ 6 % 23).bits),
-      delimit (2 ^ 2 % 23).bits ++ (2 ^ 4 % 23).bits,
-      ((1 : ZMod (schnorrGroups.order d23)).val).bits,
-      ((6 : ZMod (schnorrGroups.order d23)).val).bits) = false
-  rw [d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 6, decide_eq_false_iff_not,
+  rw [show Nat.bits 4 = (2 ^ 2 % 23).bits from rfl, show Nat.bits 8 = (2 ^ 3 % 23).bits from rfl,
+    show Nat.bits 18 = (2 ^ 6 % 23).bits from rfl, show Nat.bits 16 = (2 ^ 4 % 23).bits from rfl,
+    show Nat.bits 1 = ((1 : ZMod (schnorrGroups.order d23)).val).bits from rfl,
+    show Nat.bits 6 = ((6 : ZMod (schnorrGroups.order d23)).val).bits from rfl,
+    d23_chaumPedersenVerifyWord_eq 2 3 6 2 4 1 6, decide_eq_false_iff_not,
     PrimeOrderGroupFamily.chaumPedersenFamily, chaumPedersen_accepts_iff]
   rintro ⟨h1, -⟩
   simp only [Function.Embedding.refl_apply, one_smul] at h1
@@ -1150,6 +1148,107 @@ example : schnorrGroups.chaumPedersenVerifyWord
         module
       _ = 0 := sub_eq_zero.mpr h1
   exact schnorrGroups.generator_ne_zero d23 ((smul_eq_zero.mp hzero).resolve_left one_ne_zero)
+
+/-- Malformed-word rejection witness on `d23`: `chaumPedersenVerifyWordUnchecked` accepts the
+non-canonical commitment residue `27 ≡ 4 mod 23` and non-canonical scalar `z = 16 ≡ 5 mod 11`,
+whereas `chaumPedersenVerifyWord d23CM` rejects non-subgroup elements (`Nat.bits 5`), non-canonical
+residues (`Nat.bits 27`), non-canonical scalars (`Nat.bits 16`, `[false]`), non-canonical binary
+elements (`[false]`), and malformed delimiter framings (`[true]`). -/
+example :
+    let yOk := encProd encBits (encProd encBits encBits) (Nat.bits 4, Nat.bits 8, Nat.bits 18)
+    let tOk := encProd encBits encBits (Nat.bits 4, Nat.bits 16)
+    let cm := BulletproofIPASecurity.d23CM
+    schnorrGroups.chaumPedersenVerifyWordUnchecked
+        ((0, d23), yOk, encProd encBits encBits (Nat.bits 27, Nat.bits 16),
+          Nat.bits 1, Nat.bits 16) = true ∧
+      schnorrGroups.chaumPedersenVerifyWord cm
+        ((0, d23), encProd encBits (encProd encBits encBits) (Nat.bits 5, Nat.bits 8, Nat.bits 18),
+          tOk, Nat.bits 1, Nat.bits 5) = false ∧
+      schnorrGroups.chaumPedersenVerifyWord cm
+        ((0, d23), yOk, encProd encBits encBits (Nat.bits 27, Nat.bits 16),
+          Nat.bits 1, Nat.bits 5) = false ∧
+      schnorrGroups.chaumPedersenVerifyWord cm
+        ((0, d23), yOk, tOk, Nat.bits 1, Nat.bits 16) = false ∧
+      schnorrGroups.chaumPedersenVerifyWord cm
+        ((0, d23), yOk, tOk, [false], [false]) = false ∧
+      schnorrGroups.chaumPedersenVerifyWord cm
+        ((0, d23), encProd encBits (encProd encBits encBits) ([false], Nat.bits 8, Nat.bits 18),
+          tOk, Nat.bits 1, Nat.bits 5) = false ∧
+      schnorrGroups.chaumPedersenVerifyWord cm
+        ((0, d23), yOk, [true], Nat.bits 1, Nat.bits 5) = false := by
+  have h5 : BulletproofIPASecurity.d23CM.isElem d23 (Nat.bits 5) = false := by
+    simp only [BulletproofIPASecurity.d23CM,
+      DecodablePrimeOrderGroupFamily.toCanonicalElemMembership, schnorrDecodableGroups_isElem]
+    decide
+  have h27 : BulletproofIPASecurity.d23CM.isElem d23 (Nat.bits 27) = false := by
+    simp only [BulletproofIPASecurity.d23CM,
+      DecodablePrimeOrderGroupFamily.toCanonicalElemMembership, schnorrDecodableGroups_isElem]
+    decide
+  have h0 : BulletproofIPASecurity.d23CM.isElem d23 [false] = false := by
+    simp only [BulletproofIPASecurity.d23CM,
+      DecodablePrimeOrderGroupFamily.toCanonicalElemMembership, schnorrDecodableGroups_isElem]
+    decide
+  have hgen : schnorrGroups.encode d23 (schnorrGroups.generator d23) = Nat.bits 2 :=
+    SchnorrGroup.encode_generator (d23 : SchnorrGroup.Desc)
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [PrimeOrderGroupFamily.chaumPedersenVerifyWordUnchecked, hgen, undelimit_encProd,
+      dropDelimited_encProd, encBits_apply]
+    decide
+  · simp [PrimeOrderGroupFamily.chaumPedersenVerifyWord, h5]
+  · simp [PrimeOrderGroupFamily.chaumPedersenVerifyWord, h27]
+  · simp [PrimeOrderGroupFamily.chaumPedersenVerifyWord, show schnorrGroups.order d23 = 11 from rfl,
+      show ofBits (Nat.bits 16) = 16 from rfl]
+  · simp [PrimeOrderGroupFamily.chaumPedersenVerifyWord, ofBits]
+  · simp [PrimeOrderGroupFamily.chaumPedersenVerifyWord, h0]
+  · simp [PrimeOrderGroupFamily.chaumPedersenVerifyWord, encProd_apply, undelimit, dropDelimited,
+      delimit]
+
+/-- Witness-free forgery against `chaumPedersenVerifyWordUnchecked` versus rejection by
+`chaumPedersenVerifyWord`: on `forgedGroupFamily F`, setting `t = encProd ([true], [true])` and
+`z = []` makes `chaumPedersenVerifyWordUnchecked` accept every canonically encoded statement
+(including non-Diffie–Hellman triples) and every challenge `c`, whereas `chaumPedersenVerifyWord`
+with `forgedCanonicalElemMembership cm` rejects unconditionally. -/
+example (F : PrimeOrderGroupFamily) (cm : CanonicalElemMembership F) (n : ℕ) (d : F.Desc)
+    (u v w : F.Carrier d) (c : List Bool) :
+    let F' := BulletproofIPASecurity.forgedGroupFamily F
+    let y := F'.chaumPedersenEncoding.statement (n, d) (u, v, w)
+    let t := encProd encBits encBits ([true], [true])
+    F'.chaumPedersenVerifyWordUnchecked ((n, d), y, t, c, []) = true ∧
+      F'.chaumPedersenVerifyWord (BulletproofIPASecurity.forgedCanonicalElemMembership cm)
+        ((n, d), y, t, c, []) = false := by
+  let F' := BulletproofIPASecurity.forgedGroupFamily F
+  refine ⟨?_, ?_⟩
+  · dsimp only [PrimeOrderGroupFamily.chaumPedersenVerifyWordUnchecked]
+    rw [show undelimit (encProd encBits encBits ([true], [true])) = [true] from
+        undelimit_encProd_encBits _ _ _,
+      show dropDelimited (encProd encBits encBits ([true], [true])) = [true] from
+        dropDelimited_encProd_encBits _ _ _,
+      show undelimit (F'.chaumPedersenEncoding.statement (n, d) (u, v, w)) = F'.encode d u from
+        undelimit_encProd _ _ _ _,
+      show ofBits [] = 0 from rfl]
+    simp [F', BulletproofIPASecurity.forgedGroupFamily, F.smul_encode]
+  · simp [PrimeOrderGroupFamily.chaumPedersenVerifyWord,
+      BulletproofIPASecurity.forgedCanonicalElemMembership]
+
+/-- Raw-word soundness witness: `chaumPedersenVerifyWord_eq_true_iff` rejects any transcript whose
+statement is not in the canonical range of `chaumPedersenEncoding`. -/
+example (F : PrimeOrderGroupFamily) (cm : CanonicalElemMembership F) (n : ℕ) (d : F.Desc)
+    (t c z : List Bool) :
+    (BulletproofIPASecurity.forgedGroupFamily F).chaumPedersenVerifyWord
+      (BulletproofIPASecurity.forgedCanonicalElemMembership cm)
+      ((n, d), encProd encBits (encProd encBits encBits) ([true], [true], [true]), t, c, z) =
+      false := by
+  let F' := BulletproofIPASecurity.forgedGroupFamily F
+  let cm' := BulletproofIPASecurity.forgedCanonicalElemMembership cm
+  let d' : F'.Desc := d
+  change F'.chaumPedersenVerifyWord cm'
+    ((n, d'), encProd encBits (encProd encBits encBits) ([true], [true], [true]), t, c, z) = false
+  rw [Bool.eq_false_iff, ne_eq, F'.chaumPedersenVerifyWord_eq_true_iff cm']
+  rintro ⟨u, v, w, -, -, -, -, hy, -⟩
+  have h1 := congrArg undelimit hy
+  simp only [PrimeOrderGroupFamily.chaumPedersenEncoding, undelimit_encProd, encBits_apply,
+    PrimeOrderGroupFamily.encodeEmbedding, F', BulletproofIPASecurity.forgedGroupFamily] at h1
+  cases h1
 
 /-- Concrete `chaumPedersenExtract` in `d23`: `(1 - 2)⁻¹ * (5 - 8) = (-1)⁻¹ * (-3) = 3` in
 `ZMod 11`. -/

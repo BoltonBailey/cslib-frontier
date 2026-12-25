@@ -55,6 +55,7 @@ Fiat–Shamir hash).
 * `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsTripleWord`,
   `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsCommit`,
   `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsCommitWord`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsVerifyWordUnchecked`,
   `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsVerifyWord`,
   `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsExtract`,
   `Cslib.Crypto.PrimeOrderGroupFamily.equalPlaintextsSimulator`,
@@ -388,34 +389,164 @@ theorem schnorrRespondBits_equalPlaintexts (i : ℕ × F.Desc) (β : ZMod (F.ord
       F.equalPlaintextsEncoding.response i ((F.equalPlaintextsProbFamily i).respond β y r c) :=
   F.schnorrRespondBits_chaumPedersen i β (equalPlaintextsTriple y) r c
 
-/-- Deterministic polynomial-time word verifier for `equalPlaintexts`. -/
-@[expose] def equalPlaintextsVerifyWord :
-    (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → Bool
-  | (i, stmtW, rest) => F.chaumPedersenVerifyWord (i, F.equalPlaintextsTripleWord (i, stmtW), rest)
+/-- Canonical-input-only deterministic polynomial-time word verifier for `equalPlaintexts`.
 
-/-- `equalPlaintextsVerifyWord` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_equalPlaintextsVerifyWord :
-    ComputableInPolyTime F.equalPlaintextsVerifyWord
+**Scope:** Assumes `stmtW` and the transcript words `(t, c, z)` are canonical encodings from
+`equalPlaintextsEncoding`. Does not check group-element membership (`CanonicalElemMembership`),
+canonical delimiter framing, or canonical scalar encodings; adversarial non-canonical words can
+forge acceptance on valid `PrimeOrderGroupFamily` instances. Use `equalPlaintextsVerifyWord` with
+a `CanonicalElemMembership F` for untrusted inputs. -/
+@[expose] def equalPlaintextsVerifyWordUnchecked :
+    (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → Bool
+  | (i, stmtW, rest) =>
+    F.chaumPedersenVerifyWordUnchecked (i, F.equalPlaintextsTripleWord (i, stmtW), rest)
+
+/-- `equalPlaintextsVerifyWordUnchecked` is computable in polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_equalPlaintextsVerifyWordUnchecked :
+    ComputableInPolyTime F.equalPlaintextsVerifyWordUnchecked
       (encProd F.equalPlaintextsEncoding.index
         (encProd encBits (encProd encBits (encProd encBits encBits)))) encBool := by
-  have _ := F.computableInPolyTime_chaumPedersenVerifyWord
-  realize_ppt [equalPlaintextsVerifyWord, equalPlaintextsEncoding, chaumPedersenEncoding]
+  have _ := F.computableInPolyTime_chaumPedersenVerifyWordUnchecked
+  realize_ppt [equalPlaintextsVerifyWordUnchecked, equalPlaintextsEncoding, chaumPedersenEncoding]
 
-/-- `equalPlaintextsVerifyWord` realizes verification for `equalPlaintextsProbFamily` on
-encodings. -/
-theorem verifierRealizedBy_equalPlaintextsVerifyWord :
+/-- `equalPlaintextsVerifyWordUnchecked` realizes verification for `equalPlaintextsProbFamily` on
+canonical encodings. -/
+theorem verifierRealizedBy_equalPlaintextsVerifyWordUnchecked :
     VerifierRealizedBy F.equalPlaintextsProbFamily F.equalPlaintextsEncoding
-      F.equalPlaintextsVerifyWord := by
+      F.equalPlaintextsVerifyWordUnchecked := by
   intro i y t c z
-  simp only [equalPlaintextsVerifyWord, equalPlaintextsTripleWord_realized]
-  exact F.verifierRealizedBy_chaumPedersenVerifyWord i (equalPlaintextsTriple y) t c z
+  simp only [equalPlaintextsVerifyWordUnchecked, equalPlaintextsTripleWord_realized]
+  exact F.verifierRealizedBy_chaumPedersenVerifyWordUnchecked i (equalPlaintextsTriple y) t c z
+
+/-- Membership- and framing-checked deterministic polynomial-time word verifier for
+`equalPlaintexts` over a `PrimeOrderGroupFamily` equipped with `cm : CanonicalElemMembership F`.
+
+Validates canonical `encWordEqualPlaintextsStatement` framing of `stmtW` and canonical
+group-element membership of `pk, v₀, e₀, v₁, e₁` via `cm.isElem d`, then delegates to
+`chaumPedersenVerifyWord cm` on the derived Chaum–Pedersen statement triple. -/
+@[expose] def equalPlaintextsVerifyWord (cm : CanonicalElemMembership F) :
+    (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool → Bool
+  | ((n, d), stmtW, rest) =>
+    let pkW := undelimit stmtW
+    let ct₀W := undelimit (dropDelimited stmtW)
+    let ct₁W := dropDelimited (dropDelimited stmtW)
+    let v₀ := undelimit ct₀W
+    let e₀ := dropDelimited ct₀W
+    let v₁ := undelimit ct₁W
+    let e₁ := dropDelimited ct₁W
+    decide (encWordEqualPlaintextsStatement ⟨pkW, ⟨v₀, e₀⟩, ⟨v₁, e₁⟩⟩ = stmtW) &&
+      cm.isElem d pkW && cm.isElem d v₀ && cm.isElem d e₀ &&
+      cm.isElem d v₁ && cm.isElem d e₁ &&
+      F.chaumPedersenVerifyWord cm ((n, d), F.equalPlaintextsTripleWord ((n, d), stmtW), rest)
+
+/-- `equalPlaintextsVerifyWord` is computable in polynomial time on arbitrary (possibly malformed)
+inputs. -/
+theorem computableInPolyTime_equalPlaintextsVerifyWord (cm : CanonicalElemMembership F) :
+    ComputableInPolyTime (F.equalPlaintextsVerifyWord cm)
+      (encProd F.equalPlaintextsEncoding.index
+        (encProd encBits (encProd encBits (encProd encBits encBits)))) encBool := by
+  let encIn := encProd F.equalPlaintextsEncoding.index
+    (encProd encBits (encProd encBits (encProd encBits encBits)))
+  have hstmt : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool =>
+        let stmtW := p.2.1
+        let ct₀W := undelimit (dropDelimited stmtW)
+        let ct₁W := dropDelimited (dropDelimited stmtW)
+        WordEqualPlaintextsStatement.mk (undelimit stmtW)
+          ⟨undelimit ct₀W, dropDelimited ct₀W⟩
+          ⟨undelimit ct₁W, dropDelimited ct₁W⟩)
+      encIn encWordEqualPlaintextsStatement := by
+    realize_ppt [encIn, equalPlaintextsEncoding, chaumPedersenEncoding]
+  have hframe : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool =>
+        let stmtW := p.2.1
+        let ct₀W := undelimit (dropDelimited stmtW)
+        let ct₁W := dropDelimited (dropDelimited stmtW)
+        decide (encWordEqualPlaintextsStatement
+          ⟨undelimit stmtW, ⟨undelimit ct₀W, dropDelimited ct₀W⟩,
+            ⟨undelimit ct₁W, dropDelimited ct₁W⟩⟩ = stmtW)) encIn encBool :=
+    hstmt.encoding_comp.decide_eq'
+      (by realize_ppt [encIn, equalPlaintextsEncoding, chaumPedersenEncoding])
+  have hmem : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool =>
+        let d := p.1.2
+        let stmtW := p.2.1
+        let ct₀W := undelimit (dropDelimited stmtW)
+        let ct₁W := dropDelimited (dropDelimited stmtW)
+        cm.isElem d (undelimit stmtW) && cm.isElem d (undelimit ct₀W) &&
+          cm.isElem d (dropDelimited ct₀W) && cm.isElem d (undelimit ct₁W) &&
+          cm.isElem d (dropDelimited ct₁W)) encIn encBool := by
+    realize_ppt [encIn, equalPlaintextsEncoding, chaumPedersenEncoding]
+  have hcp : ComputableInPolyTime
+      (fun p : (ℕ × F.Desc) × List Bool × List Bool × List Bool × List Bool =>
+        F.chaumPedersenVerifyWord cm (p.1, F.equalPlaintextsTripleWord (p.1, p.2.1), p.2.2))
+      encIn encBool := by
+    have _ := F.computableInPolyTime_chaumPedersenVerifyWord cm
+    realize_ppt [encIn, equalPlaintextsEncoding, chaumPedersenEncoding]
+  exact ((hframe.bool_and' hmem).bool_and' hcp).of_enc_eq fun p => by
+    simp [equalPlaintextsVerifyWord, Bool.and_assoc]
+
+/-- `equalPlaintextsVerifyWord` realizes verification for `equalPlaintextsProbFamily` on canonical
+encodings. -/
+theorem verifierRealizedBy_equalPlaintextsVerifyWord (cm : CanonicalElemMembership F) :
+    VerifierRealizedBy F.equalPlaintextsProbFamily F.equalPlaintextsEncoding
+      (F.equalPlaintextsVerifyWord cm) := by
+  rintro ⟨n, d⟩ ⟨pk, ⟨v₀, e₀⟩, ⟨v₁, e₁⟩⟩ t c z
+  have hreal := F.equalPlaintextsTripleWord_realized (n, d) (pk, (v₀, e₀), (v₁, e₁))
+  have hchk := F.verifierRealizedBy_chaumPedersenVerifyWord cm (n, d)
+    (equalPlaintextsTriple (pk, (v₀, e₀), (v₁, e₁))) t c z
+  dsimp only [equalPlaintextsVerifyWord]
+  rw [hreal]
+  simp only [equalPlaintextsEncoding, Encoding.withStatement, encEqualPlaintextsStatement,
+    Function.Embedding.coeFn_mk, encWordEqualPlaintextsStatement_apply,
+    encWordElGamalCiphertext_apply, undelimit_encProd, dropDelimited_encProd, encBits_apply,
+    cm.isElem_encode, decide_true, Bool.true_and]
+  exact hchk
+
+/-- Raw-word soundness and completeness of `equalPlaintextsVerifyWord`: on arbitrary candidate words
+`(stmtW, t, c, z)`, acceptance holds if and only if all four words are canonical
+`equalPlaintextsEncoding` encodings accepted by `equalPlaintextsProbFamily`. -/
+theorem equalPlaintextsVerifyWord_eq_true_iff (cm : CanonicalElemMembership F)
+    (n : ℕ) (d : F.Desc) (stmtW t c z : List Bool) :
+    F.equalPlaintextsVerifyWord cm ((n, d), stmtW, t, c, z) = true ↔
+      ∃ (y : F.Carrier d × (F.Carrier d × F.Carrier d) × (F.Carrier d × F.Carrier d))
+        (t' : F.Carrier d × F.Carrier d) (c' z' : ZMod (F.order d)),
+        stmtW = F.equalPlaintextsEncoding.statement (n, d) y ∧
+        t = F.equalPlaintextsEncoding.commitment (n, d) t' ∧
+        c = F.equalPlaintextsEncoding.challenge (n, d) c' ∧
+        z = F.equalPlaintextsEncoding.response (n, d) z' ∧
+        (F.equalPlaintextsProbFamily (n, d)).Accepts y t' c' z' := by
+  constructor
+  · intro h
+    simp only [equalPlaintextsVerifyWord, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨⟨⟨⟨⟨⟨hstmt, hpk⟩, hv₀⟩, he₀⟩, hv₁⟩, he₁⟩, hcp⟩ := h
+    obtain ⟨pk, hpk'⟩ := (cm.isElem_iff d _).mp hpk
+    obtain ⟨v₀, hv₀'⟩ := (cm.isElem_iff d _).mp hv₀
+    obtain ⟨e₀, he₀'⟩ := (cm.isElem_iff d _).mp he₀
+    obtain ⟨v₁, hv₁'⟩ := (cm.isElem_iff d _).mp hv₁
+    obtain ⟨e₁, he₁'⟩ := (cm.isElem_iff d _).mp he₁
+    let y : F.Carrier d × (F.Carrier d × F.Carrier d) × (F.Carrier d × F.Carrier d) :=
+      (pk, (v₀, e₀), (v₁, e₁))
+    have hstmt' : stmtW = F.equalPlaintextsEncoding.statement (n, d) y := by
+      rw [← hstmt, hpk', hv₀', he₀', hv₁', he₁']; rfl
+    rw [hstmt', F.equalPlaintextsTripleWord_realized,
+      F.chaumPedersenVerifyWord_eq_true_iff cm] at hcp
+    obtain ⟨u, v, w, t₁, t₂, c', z', htri, ht, hc, hz, hacc⟩ := hcp
+    have htri' : equalPlaintextsTriple y = (u, v, w) :=
+      (F.chaumPedersenEncoding.statement (n, d)).injective htri
+    refine ⟨y, (t₁, t₂), c', z', hstmt', ht, hc, hz, ?_⟩
+    change (F.chaumPedersenFamily (n, d)).Accepts (equalPlaintextsTriple y) (t₁, t₂) c' z'
+    rwa [htri']
+  · rintro ⟨y, t', c', z', rfl, rfl, rfl, rfl, hacc⟩
+    rw [F.verifierRealizedBy_equalPlaintextsVerifyWord cm]
+    exact hacc
 
 /-- **Efficient verifier for `equalPlaintextsProbFamily`**, certified by
-`equalPlaintextsVerifyWord`. -/
+`equalPlaintextsVerifyWordUnchecked`. -/
 theorem efficientVerifier_equalPlaintextsProb :
     EfficientVerifier F.equalPlaintextsProbFamily F.equalPlaintextsEncoding :=
-  ⟨F.equalPlaintextsVerifyWord, F.computableInPolyTime_equalPlaintextsVerifyWord,
-    F.verifierRealizedBy_equalPlaintextsVerifyWord⟩
+  ⟨F.equalPlaintextsVerifyWordUnchecked, F.computableInPolyTime_equalPlaintextsVerifyWordUnchecked,
+    F.verifierRealizedBy_equalPlaintextsVerifyWordUnchecked⟩
 
 /-- Witness extractor for `equalPlaintexts`, delegates to `chaumPedersenExtract` on
 `equalPlaintextsTriple`. -/

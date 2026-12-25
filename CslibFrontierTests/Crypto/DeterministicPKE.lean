@@ -477,8 +477,8 @@ example (F : DecodablePrimeOrderGroupFamily) (i : ℕ × F.Desc) (y stmtW cW : L
             F.wordSub i.2 (dropDelimited ct₀W) (dropDelimited ct₁W))) ∧
       (F.equalPlaintextsCommitWord (i, y) =
         F.chaumPedersenCommitWord (i, F.equalPlaintextsTripleWord (i, y))) ∧
-      (F.equalPlaintextsVerifyWord (i, stmtW, rest) =
-        F.chaumPedersenVerifyWord (i, F.equalPlaintextsTripleWord (i, stmtW), rest)) ∧
+      (F.equalPlaintextsVerifyWordUnchecked (i, stmtW, rest) =
+        F.chaumPedersenVerifyWordUnchecked (i, F.equalPlaintextsTripleWord (i, stmtW), rest)) ∧
       (F.equalPlaintextsSimulator i stmt c =
         F.chaumPedersenSimulator i (Protocols.SigmaProtocol.equalPlaintextsTriple stmt) c) ∧
       (F.equalPlaintextsSimulateWord (i, stmtW, cW) =
@@ -495,6 +495,62 @@ example (F : DecodablePrimeOrderGroupFamily) (i : ℕ × F.Desc) (y stmtW cW : L
           else
             return false)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Positive and negative raw-word verification witnesses for `equalPlaintextsVerifyWord` on `d23`:
+accepts a canonical accepting transcript `(g, (g, g), (0, 0))` with commitment `(g, g)`, challenge
+`1`, and response `2`, rejects malformed framing `[true]`, and rejects non-subgroup elements
+(`Nat.bits 5`) via `equalPlaintextsVerifyWord_eq_true_iff`. -/
+example :
+    let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+    let cm := schnorrDecodableGroups.toCanonicalElemMembership
+    let g := schnorrDecodableGroups.generator d23
+    let y : F.Carrier d23 × (F.Carrier d23 × F.Carrier d23) × (F.Carrier d23 × F.Carrier d23) :=
+      (g, (g, g), (0, 0))
+    let stmtOk := F.equalPlaintextsEncoding.statement (0, d23) y
+    let tOk := F.equalPlaintextsEncoding.commitment (0, d23) (g, g)
+    let cOk := F.equalPlaintextsEncoding.challenge (0, d23) 1
+    let zOk := F.equalPlaintextsEncoding.response (0, d23) 2
+    F.equalPlaintextsVerifyWord cm ((0, d23), stmtOk, tOk, cOk, zOk) = true ∧
+      F.equalPlaintextsVerifyWord cm ((0, d23), [true], tOk, cOk, zOk) = false ∧
+      F.equalPlaintextsVerifyWord cm
+        ((0, d23),
+          encWordEqualPlaintextsStatement ⟨Nat.bits 5, ⟨Nat.bits 2, Nat.bits 2⟩,
+            ⟨Nat.bits 1, Nat.bits 1⟩⟩,
+          tOk, cOk, zOk) = false := by
+  let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+  let cm := schnorrDecodableGroups.toCanonicalElemMembership
+  let g := schnorrDecodableGroups.generator d23
+  let y : F.Carrier d23 × (F.Carrier d23 × F.Carrier d23) × (F.Carrier d23 × F.Carrier d23) :=
+    (g, (g, g), (0, 0))
+  have _ := F.computableInPolyTime_equalPlaintextsVerifyWord cm
+  refine ⟨?_, ?_, ?_⟩
+  · rw [F.verifierRealizedBy_equalPlaintextsVerifyWord cm (0, d23) y (g, g) 1 2]
+    change decide ((F.equalPlaintextsProbFamily (0, d23)).Accepts y (g, g) 1 2) = true
+    rw [decide_eq_true_eq]
+    change (F.chaumPedersenFamily (0, d23)).Accepts (g, g - 0, g - 0) (g, g) 1 2
+    rw [PrimeOrderGroupFamily.chaumPedersenFamily,
+      Protocols.SigmaProtocol.chaumPedersen_accepts_iff]
+    simp only [sub_zero, Function.Embedding.refl_apply, one_smul]
+    refine ⟨?_, ?_⟩ <;> module
+  · rw [Bool.eq_false_iff, ne_eq,
+      schnorrDecodableGroups.toPrimeOrderGroupFamily.equalPlaintextsVerifyWord_eq_true_iff
+        schnorrDecodableGroups.toCanonicalElemMembership]
+    rintro ⟨⟨pk, ⟨v₀, e₀⟩, ⟨v₁, e₁⟩⟩, -, -, -, hstmt, -⟩
+    have hlen : 2 ≤ ([true] : List Bool).length := by
+      rw [hstmt]
+      simp only [PrimeOrderGroupFamily.equalPlaintextsEncoding,
+        Protocols.SigmaProtocol.Encoding.withStatement,
+        PrimeOrderGroupFamily.encEqualPlaintextsStatement, Function.Embedding.coeFn_mk,
+        encWordEqualPlaintextsStatement_apply, encWordElGamalCiphertext_apply,
+        encProd_apply, encBits_apply, List.length_append, Turing.MultiTapeTM.length_delimit]
+      omega
+    exact absurd hlen (by decide)
+  · have h5 : schnorrDecodableGroups.toCanonicalElemMembership.isElem d23 (Nat.bits 5) = false := by
+      simp only [DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+        schnorrDecodableGroups_isElem]
+      decide
+    simp [PrimeOrderGroupFamily.equalPlaintextsVerifyWord, encWordEqualPlaintextsStatement_apply,
+      encWordElGamalCiphertext_apply, h5]
 
 end CslibFrontierTests.Crypto.EqualPlaintextsSecurity
 
