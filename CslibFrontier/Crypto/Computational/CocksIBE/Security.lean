@@ -694,8 +694,10 @@ theorem exists_keyGen_support {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
   refine ⟨d, hd, usePos, rUnit, aUnit, rfl, hrSq, ?_⟩
   rw [← haVal, ← hrVal]
 
-/-- Over any key pair `(pk, sk)` in the support of `keyGen gen n` arising from `n`-bit moduli,
-`encrypt n pk m` fails decryption under `sk` with probability at most `9 / 2 ^ n`. -/
+/-- Over any key pair `(pk, sk)` in the support of `keyGen gen n` arising from moduli whose prime
+factors each have at least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least
+`2 * n - 1` bits for `n ≥ 1`), `encrypt n pk m` fails decryption under `sk` with probability at
+most `9 / 2 ^ n`. -/
 theorem toOuterMeasure_decrypt_encrypt_keyGen_ne_le {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support)
@@ -706,8 +708,10 @@ theorem toOuterMeasure_decrypt_encrypt_keyGen_ne_le {gen : ℕ → ProbComp Modu
   dsimp only
   exact toOuterMeasure_decrypt_encrypt_ne_le d usePos (r := rUnit.val) hrSq m n (hsize d hd)
 
-/-- Extracted-key decryption error bound: for any `n`-bit Blum modulus `d` and any residue
-`a ∈ jacobiPosSet d.p d.q`, encrypting under `publicKey (d.p * d.q) a.val.val` and decrypting with
+/-- Extracted-key decryption error bound: for any Blum modulus `d` whose prime factors each have at
+least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least `2 * n - 1` bits for
+`n ≥ 1`) and any residue `a ∈ jacobiPosSet d.p d.q`, encrypting under
+`publicKey (d.p * d.q) a.val.val` and decrypting with
 `extractKey (encProd encNat encNat (d.p, d.q)) a.val.val` fails with probability at most
 `9 / 2 ^ n`. -/
 theorem toOuterMeasure_decrypt_extractKey_encrypt_ne_le (d : ModulusDesc)
@@ -737,8 +741,10 @@ theorem toOuterMeasure_decrypt_extractKey_encrypt_ne_le (d : ModulusDesc)
   exact toOuterMeasure_decrypt_encrypt_ne_le d _ hrSq' m n hsize
 
 /-- Multi-bit decryption error bound for `keyGen gen`: over any key pair `(pk, sk)` in the
-support of `keyGen gen n` arising from `n`-bit moduli, encrypting `bits` with `encryptWord` and
-decrypting with `decryptWord` fails with probability at most `bits.length * (9 / 2 ^ n)`. -/
+support of `keyGen gen n` arising from moduli whose prime factors each have at least `n` bits
+(`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least `2 * n - 1` bits for `n ≥ 1`),
+encrypting `bits` with `encryptWord` and decrypting with `decryptWord` fails with probability at
+most `bits.length * (9 / 2 ^ n)`. -/
 theorem toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le {gen : ℕ → ProbComp ModulusDesc}
     {n : ℕ} (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (keyGen gen n)).support)
@@ -944,9 +950,11 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
 
 /-- **Quantitative single-identity public-key IND-CPA advantage bound** for probabilistic Cocks
 encryption (`keyGen gen`, `encrypt`) reducing to quadratic residuosity
-(`QuadraticResiduosityHard`): whenever `gen n` produces `n`-bit Blum moduli, every adversary
-`adversary` satisfies `Encryption.advantage ≤ 2 * QR_adv + 15 / 2 ^ n`, where `QR_adv` is the
-advantage of `qrDistinguisher adversary`. -/
+(`QuadraticResiduosityHard`): whenever `gen n` produces Blum moduli whose prime factors each have
+at least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least `2 * n - 1` bits
+for `n ≥ 1`), every adversary `adversary` satisfies
+`Encryption.advantage ≤ 2 * QR_adv + 15 / 2 ^ n`, where `QR_adv` is the advantage of
+`qrDistinguisher adversary`. -/
 theorem advantage_game_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     (hblum : ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -990,9 +998,10 @@ Cocks, *An Identity Based Encryption Scheme Based on Quadratic Residues*, IMA 20
 `references.bib`; this proves single-identity public-key security under `Encryption.INDCPA`, not
 full adaptive or selective multi-identity IBE security under `Encryption.IBESemanticOn` /
 `Encryption.IBESelectiveOn` with identity hashing or key-extraction queries, which remains open in
-`#5293`). Parameterized by a modulus generator `gen : ℕ → ProbComp ModulusDesc` returning `n`-bit
-Blum moduli, `(keyGen gen, encrypt)` satisfies `Encryption.INDCPA` from
-`QuadraticResiduosityHard` alone. -/
+`#5293`). Parameterized by a modulus generator `gen : ℕ → ProbComp ModulusDesc` returning Blum
+moduli whose prime factors each have at least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so
+`N = d.p * d.q` has at least `2 * n - 1` bits for `n ≥ 1`), `(keyGen gen, encrypt)` satisfies
+`Encryption.INDCPA` from `QuadraticResiduosityHard` alone. -/
 theorem indcpa_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
@@ -1017,9 +1026,11 @@ private theorem length_publicKey_le {p q a B : ℕ} (hp : p.size ≤ B) (hq : q.
 (after Clifford Cocks, *An Identity Based Encryption Scheme Based on Quadratic Residues*, IMA 2001;
 single-identity public-key encryption via `Encryption.WordINDCPA`, not full multi-identity IBE
 security under `Encryption.IBESemanticOn` / `Encryption.IBESelectiveOn`, which remains open in
-`#5293`). Whenever `gen n` draws `n`-bit Blum moduli whose prime bit lengths are bounded by
-`sizeBound n`, `(keyGen gen, encryptWord)` satisfies `Encryption.WordINDCPA` from
-`QuadraticResiduosityHard`. -/
+`#5293`). Whenever `sizeBound` is polynomially bounded (`PolynomiallyBounded sizeBound`) and
+`gen n` draws Blum moduli whose prime factors each have bit length between `n` and `sizeBound n`
+(`n ≤ d.p.size ∧ n ≤ d.q.size` and `d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n`, so
+`N = d.p * d.q` has at least `2 * n - 1` bits for `n ≥ 1`), `(keyGen gen, encryptWord)` satisfies
+`Encryption.WordINDCPA` from `QuadraticResiduosityHard`. -/
 theorem wordINDCPA_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
     {sizeBound : ℕ → ℕ} (hbound : PolynomiallyBounded sizeBound)
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)

@@ -124,7 +124,9 @@ choose `m ← chooseMsg n pk`, encrypt `m`, and succeed iff `decrypt sk ct ≠ m
     return decide (decryptWord keys.2 ct ≠ bits)
 
 /-- Concrete single-bit decryption-error bound (`9 / 2 ^ n`) for `keyGen gen` whenever `gen n`
-outputs `n`-bit moduli, holding uniformly over any resource predicate `Within`. -/
+outputs moduli whose prime factors each have at least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so
+`N = d.p * d.q` has at least `2 * n - 1` bits for `n ≥ 1`), holding uniformly over any resource
+predicate `Within`. -/
 theorem succWithin_cksDecryptErrorGame {gen : ℕ → ProbComp ModulusDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     {Resource : Type*} (Within : ℕ → Resource → (ℕ → List Bool → ProbComp Bool) → Prop) :
@@ -140,8 +142,9 @@ theorem succWithin_cksDecryptErrorGame {gen : ℕ → ProbComp ModulusDesc}
   simpa [bne_iff_ne] using toOuterMeasure_decrypt_encrypt_keyGen_ne_le (hsize n) hkeys m
 
 /-- Concrete multi-bit decryption-error bound (`maxLen n * (9 / 2 ^ n)`) for `keyGen gen` when
-`gen n` outputs `n`-bit moduli and admissible `chooseWord` runs return words of length at most
-`maxLen n`. -/
+`gen n` outputs moduli whose prime factors each have at least `n` bits
+(`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least `2 * n - 1` bits for `n ≥ 1`) and
+admissible `chooseWord` runs return words of length at most `maxLen n`. -/
 theorem succWithin_cksWordDecryptErrorGame {gen : ℕ → ProbComp ModulusDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     {Resource : Type*} (maxLen : ℕ → ℕ)
@@ -166,10 +169,12 @@ theorem succWithin_cksWordDecryptErrorGame {gen : ℕ → ProbComp ModulusDesc}
   exact mul_le_mul_of_nonneg_right
     (Nat.cast_le.mpr (hlen n r chooseWord hw keys hkeys bits hbits)) (by positivity)
 
-/-- **Concrete bounded-word QR reduction bound**: whenever `gen n` outputs `n`-bit Blum moduli and
-`valid` caps challenge word pairs at `maxLen n` equal-length bits on supported keys, the bitwise
-IND-CPA advantage of `adversary` is at most `dyadicSize (maxLen n)` times `2 * QR_adv + 15 / 2 ^ n`
-for `qrDistinguisher (Encryption.bitwiseToSingle valid encrypt maxLen adversary)`. -/
+/-- **Concrete bounded-word QR reduction bound**: whenever `gen n` outputs Blum moduli whose prime
+factors each have at least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least
+`2 * n - 1` bits for `n ≥ 1`) and `valid` caps challenge word pairs at `maxLen n` equal-length bits
+on supported keys, the bitwise IND-CPA advantage of `adversary` is at most
+`dyadicSize (maxLen n) * (2 * QR_adv + 15 / 2 ^ n)` for
+`qrDistinguisher (Encryption.bitwiseToSingle valid encrypt maxLen adversary)`. -/
 theorem advantage_wordGameOn_le_qr {gen : ℕ → ProbComp ModulusDesc}
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {maxLen : ℕ → ℕ} {n : ℕ}
     (hblum : ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
@@ -488,8 +493,9 @@ private theorem one_sub_le_advantage_factoringAdversary_of {gen : ℕ → ProbCo
   exact (one_le_succ_add_adv_add_fail g).trans (add_le_add (add_le_add hp0 le_rfl) hp1)
 
 /-- Concrete single-bit advantage lower bound (`1 - 18 / 2 ^ n`) for `factoringAdversary factorN`
-against `keyGen gen` whenever `gen n` outputs `n`-bit Blum moduli factored nontrivially by
-`factorN`. -/
+against `keyGen gen` whenever `gen n` outputs Blum moduli whose prime factors each have at least
+`n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least `2 * n - 1` bits for
+`n ≥ 1`) factored nontrivially by `factorN`. -/
 theorem advantage_factoringAdversary_ge {gen : ℕ → ProbComp ModulusDesc}
     {factorN : ℕ → ℕ × ℕ} {n : ℕ}
     (hblum : ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
