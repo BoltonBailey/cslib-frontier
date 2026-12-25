@@ -815,16 +815,21 @@ private theorem exists_mem_P_notMem_NC_zero :
 /-- **Williams's Theorem 3.2 witness-circuit hardness for `NCᵏ`** ([Williams2010],
 Theorem 3.2; [Williams2014], Theorem 3.2): if `circuitEvalLanguage ∈ NC k` and
 `HasSuperpolySavingsNCSAT k`, some `H ∈ NTIME(2 ^ n)` has a quasilinear succinct 3-CNF decoder
-whose witnesses require superpolynomial De Morgan circuits. -/
+(`2 ^ |x| * poly(|x|)` clauses and variables, i.e., `q x, r x ≤ |x| + c * log₂(|x| + 2) + c`, with
+decoder circuit size `(D x).size ≤ c * (|x| + 1) ^ c + c`) whose witnesses require superpolynomial
+De Morgan circuits. -/
 theorem exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT
     {k : ℕ} (hEval_NC : circuitEvalLanguage ∈ NC k)
     (hSAT : HasSuperpolySavingsNCSAT k) :
     ∃ (H : Set (List Bool)) (q r : List Bool → ℕ)
-      (D : ∀ x : List Bool, Circuit Boolean.signature (q x) (3 * (r x + 1))),
+      (D : ∀ x : List Bool, Circuit Boolean.signature (q x) (3 * (r x + 1))) (c : ℕ),
       H ∈ NTIME encBits (fun n => 2 ^ n) ∧
       ComputableInPolyTime q encBits encUnary ∧
       ComputableInPolyTime r encBits encUnary ∧
       ComputableInPolyTime (fun x => (D x).code) encBits Boolean.encCode ∧
+      (∀ x, q x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
+      (∀ x, r x ≤ x.length + c * Nat.log 2 (x.length + 2) + c) ∧
+      (∀ x, (D x).size ≤ c * (x.length + 1) ^ c + c) ∧
       (∀ x, x ∈ H ↔ (SuccinctVerifier.toCNF (D x)).Satisfiable) ∧
       ∀ s : Polynomial ℕ, ∃ x ∈ H,
         ∀ f : BitString (r x) → Bool, (SuccinctVerifier.toCNF (D x)).eval f = true →
@@ -835,7 +840,7 @@ theorem exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT
       mem_PPolyOn_encBits_iff.mp (P_subset_PPolyOn hLP)))
   obtain ⟨e, H, q, r, D, c, hH_mem, hH_not, hq, hr, hD, hq_le, hr_le, hD_sz, hred, -⟩ :=
     exists_hard_NTIME_quasilinear
-  refine ⟨H, q, r, D, hH_mem, hq, hr, hD, hred, fun s => ?_⟩
+  refine ⟨H, q, r, D, c, hH_mem, hq, hr, hD, hq_le, hr_le, hD_sz, hred, fun s => ?_⟩
   by_contra! hsmall
   refine hH_not (mem_NTIME_div_pow_of_poly_witness_of_fast_NC_SAT hk hEval_NC hSAT e D c hq hr hD
     hq_le hr_le hD_sz hred (s := fun n => s.eval n) (PolynomiallyBounded.polynomial_eval s)
@@ -844,6 +849,15 @@ theorem exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT
   obtain ⟨W, hW_comp, hW_sz⟩ := complexity_le_iff.mp hf_comp
   exact ⟨W, hW_sz, (congrArg (SuccinctVerifier.toCNF (D x)).eval
     (funext (Circuit.computes_single_iff.mp hW_comp))).trans hf_sat⟩
+
+private example {k : ℕ} (hEval_NC : circuitEvalLanguage ∈ NC k)
+    (hSAT : HasSuperpolySavingsNCSAT k) :
+    ∃ (q r : List Bool → ℕ)
+      (D : ∀ x : List Bool, Circuit Boolean.signature (q x) (3 * (r x + 1))),
+      (decoderWitnessLanguage D : Set (List Bool)) ∈ ENP encBits := by
+  obtain ⟨_, q, r, D, _, _, hq, hr, hD, hq_le, -, -, -, -⟩ :=
+    exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT hEval_NC hSAT
+  exact ⟨q, r, D, decoderWitnessLanguage_mem_ENP D hq hr hD (quasilinear_le_linear hq_le)⟩
 
 /-- **Williams's `E^NP ⊄ NCᵏ` from fast `NCᵏ`-`CircuitSAT`**. -/
 theorem exists_mem_ENP_notMem_NC_of_fast_NC_SAT {k : ℕ}
@@ -869,7 +883,7 @@ theorem exists_mem_NEXP_notMem_NC_of_fast_NC_SAT {k : ℕ}
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ NC k := by
   by_contra hAll; push Not at hAll
   have hEval_NC := hAll _ (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P)))
-  obtain ⟨H, q, r, D, _, hq, hr, hD, hred, hhard⟩ :=
+  obtain ⟨H, q, r, D, _, _, hq, hr, hD, _, _, _, hred, hhard⟩ :=
     exists_hard_deMorgan_witness_of_circuitEval_mem_NC_of_fast_NC_SAT hEval_NC hSAT
   obtain ⟨cW, hcW⟩ := EasyWitness.succinctDecoderWitness_of_NEXP_subset_PPoly
     (fun L hL => NC_subset_PPoly k (hAll L hL)) D hq hr hD
