@@ -1086,6 +1086,32 @@ theorem mem_altRight_iff_of_stable (hM : IsMatching G M) {j : ℕ}
       · rw [hM.2.1 _ _ _ hw hv']
         exact altRight_mono (by omega) hv'i
 
+/-- The alternating reachability layers stabilize by step `Fintype.card L`. -/
+theorem altLeft_stable_card (G : L × R → Bool) (M : Finset (L × R)) :
+    altLeft G M (Fintype.card L + 1) = altLeft G M (Fintype.card L) := by
+  have hstep : ∀ j, altLeft G M (j + 1) = altLeft G M j →
+      altLeft G M (j + 2) = altLeft G M (j + 1) := fun j h => by
+    ext u
+    rw [mem_altLeft_succ (j := j + 1), mem_altLeft_succ (j := j)]
+    simp only [mem_altRight, h, or_assoc, or_self]
+  have aux : ∀ t, altLeft G M (t + 1) = altLeft G M t ∨ t < (altLeft G M t).card := by
+    intro t
+    induction t with
+    | zero =>
+      rcases (altLeft G M 0).eq_empty_or_nonempty with h0 | h0
+      · exact Or.inl (by ext u; simp [mem_altLeft_succ, mem_altRight, h0])
+      · exact Or.inr h0.card_pos
+    | succ t ih =>
+      rcases ih with heq | hlt
+      · exact Or.inl (hstep t heq)
+      · by_cases heq : altLeft G M (t + 1) = altLeft G M t
+        · exact Or.inl (hstep t heq)
+        · have hss : altLeft G M t ⊂ altLeft G M (t + 1) :=
+            ssubset_iff_subset_ne.mpr ⟨altLeft_mono (Nat.le_succ t), Ne.symm heq⟩
+          exact Or.inr (by have := Finset.card_lt_card hss; omega)
+  exact (aux (Fintype.card L)).resolve_right
+    (not_lt.mpr (Finset.card_le_univ (altLeft G M (Fintype.card L))))
+
 end PhaseCount
 
 end Cslib.Algorithms.Lean.MaxFlow

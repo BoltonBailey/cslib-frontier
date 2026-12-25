@@ -106,6 +106,16 @@ theorem endpoints_append (M N : List (V × V)) :
     endpoints (M ++ N) = endpoints M ++ endpoints N := by
   simp only [endpoints_eq_flatMap, List.flatMap_append]
 
+/-- The endpoints of `M` are a permutation of its left endpoints followed by its right
+endpoints. -/
+theorem endpoints_perm_map_append (M : List (V × V)) :
+    (endpoints M).Perm (M.map Prod.fst ++ M.map Prod.snd) := by
+  induction M with
+  | nil => exact List.Perm.refl []
+  | cons e M ih =>
+    change (e.1 :: e.2 :: endpoints M).Perm (e.1 :: (M.map Prod.fst ++ e.2 :: M.map Prod.snd))
+    exact (ih.cons e.2 |>.trans List.perm_middle.symm).cons e.1
+
 /-- `endpoints` is monotone for list containment. -/
 theorem endpoints_subset_of_subset {M N : List (V × V)} (h : M ⊆ N) :
     endpoints M ⊆ endpoints N := fun v hv => by

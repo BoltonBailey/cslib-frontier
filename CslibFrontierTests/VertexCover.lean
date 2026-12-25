@@ -7,15 +7,12 @@ Authors: Olivia Daniels, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
+import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.CrownKernel
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.Locality
-import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership -- shake: keep
 
 /-! Worked Vertex Cover tests: maximal-matching 2-approximation, crown decompositions, Buss
-polynomial kernel, and local AC⁰ boundaries. -/
+polynomial kernel, crown `3k`-vertex kernel, and local AC⁰ boundaries. -/
 
 set_option linter.privateModule false
 
@@ -162,6 +159,76 @@ example {γ : Type} {enc : γ ↪ List Bool} {x : γ → VertexCoverInstance} {G
   refine ⟨?_, ?_⟩ <;> fun_prop
 
 end BussKernel
+
+section CrownKernel
+
+open Cslib.Complexity Cslib.Complexity.VertexCover
+open Turing.MultiTapeTM
+
+/-- Four-vertex path with the middle edge listed first, so the greedy matching has size `1` while
+the bipartite matching between unmatched and matched vertices has size `2`. -/
+private def path4Mid : Graph := ⟨[0, 1, 2, 3], [(1, 2), (0, 1), (2, 3)]⟩
+
+/-- Disjoint union of a triangle `{10, 20, 30}` and a 3-leaf star centered at `40` (`7 > 3 * 2`
+vertices). -/
+private def triPlusStar : Graph :=
+  ⟨[10, 20, 30, 40, 50, 60, 70],
+    [(10, 20), (20, 30), (10, 30), (40, 50), (40, 60), (40, 70)]⟩
+
+/-- One edge plus two isolated vertices, with a duplicate vertex, a self-loop, a reversed duplicate
+edge, and an edge to an undeclared vertex (`4 > 3 * 1` distinct declared vertices). -/
+private def messyEdge : Graph :=
+  ⟨[10, 10, 20, 30, 40], [(10, 10), (10, 99), (10, 20), (20, 10)]⟩
+
+example :
+    findCrown ⟨[], []⟩ = ⟨[], [], []⟩ ∧
+    findCrown ⟨[5, 9], []⟩ = ⟨[5, 9], [], []⟩ ∧
+    findCrown starGraph = ⟨[30, 40], [10], [(10, 20)]⟩ ∧
+    findCrown path4Mid = ⟨[], [], [(0, 1), (3, 2)]⟩ := by decide +kernel
+
+example :
+    crownKernel ⟨⟨[], []⟩, 0⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨⟨[], []⟩, 1⟩ = Buss.noInstance ∧
+    crownKernel ⟨⟨[5, 9], []⟩, 0⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨⟨[10, 20, 30, 40], []⟩, 1⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨⟨[0, 1], [(0, 1)]⟩, 0⟩ = Buss.noInstance ∧
+    crownKernel ⟨⟨[10, 20], [(10, 20)]⟩, 2⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨starGraph, 1⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨starGraph, 5⟩ = Buss.noInstance ∧
+    crownKernel ⟨path4Mid, 1⟩ = Buss.noInstance ∧
+    crownKernel ⟨messyEdge, 1⟩ = ⟨⟨[0, 1], [(0, 1)]⟩, 1⟩ := by decide +kernel
+
+example :
+    crownKernel ⟨triPlusStar, 2⟩ = ⟨⟨[0, 1, 2], [(0, 1), (0, 2), (1, 2)]⟩, 1⟩ ∧
+    crownKernel ⟨twoStars, 1⟩ = Buss.noInstance := by decide +kernel
+
+example :
+    (⟨starGraph, 1⟩ : VertexCoverInstance) ∈ VertexCover ∧
+    (⟨messyEdge, 1⟩ : VertexCoverInstance) ∈ VertexCover ∧
+    (⟨path4Mid, 1⟩ : VertexCoverInstance) ∉ VertexCover ∧
+    (⟨triPlusStar, 2⟩ : VertexCoverInstance) ∉ VertexCover ∧
+    (crownKernel ⟨triPlusStar, 2⟩).graph.vertices.length ≤ 3 * (crownKernel ⟨triPlusStar, 2⟩).k ∧
+    (encVertexCoverInstance (crownKernel ⟨triPlusStar, 2⟩)).length ≤
+      128 * (2 + 1) ^ 2 * (Nat.log2 (2 + 1) + 1) := by
+  refine ⟨(crownKernel_mem_iff _).mp ?_, (crownKernel_mem_iff _).mp ?_,
+    ?_, ?_, length_crownKernel_vertices_le_k _, length_encode_crownKernel_le _⟩
+  · exact (search_eq_true_iff _).mp (by decide +kernel)
+  · exact (search_eq_true_iff _).mp (by decide +kernel)
+  · rw [← crownKernel_mem_iff, show crownKernel ⟨path4Mid, 1⟩ = Buss.noInstance by decide +kernel]
+    exact Buss.noInstance_notMem
+  · rw [← crownKernel_mem_iff,
+      show crownKernel ⟨triPlusStar, 2⟩ = ⟨⟨[0, 1, 2], [(0, 1), (0, 2), (1, 2)]⟩, 1⟩ by
+        decide +kernel, ← search_eq_true_iff]
+    decide
+
+example {γ : Type} {enc : γ ↪ List Bool} {x : γ → VertexCoverInstance} {G : γ → Graph}
+    (hx : ComputableInPolyTime x enc encVertexCoverInstance)
+    (hG : ComputableInPolyTime G enc encGraph) :
+    ComputableInPolyTime (fun c => findCrown (G c)) enc Crown.encWitness ∧
+      ComputableInPolyTime (fun c => crownKernel (x c)) enc encVertexCoverInstance := by
+  refine ⟨?_, ?_⟩ <;> fun_prop
+
+end CrownKernel
 
 section Locality
 
