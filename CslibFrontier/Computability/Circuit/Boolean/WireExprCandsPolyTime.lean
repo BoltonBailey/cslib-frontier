@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.PrefixDrop
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -49,9 +50,14 @@ polynomial-time.
   for a non-degenerate `f` with `f.fanout ≤ cap`, they are `f.cands` and `f.preimages`.
 * `Cslib.Circuits.Boolean.mem_preimages_of_mem_wirePreimagesBounded`: for every `f` and `cap`,
   the capped preimages are preimages.
+* `Cslib.Circuits.Boolean.wirePreimagesBounded_cond_eq`: for a `cond` map that never reaches its
+  second branch below `m`, with a non-degenerate first branch, fanout at most `cap` and injective
+  below `m`, the capped preimages are the preimages, even when the second branch is degenerate.
 * `Cslib.Circuits.Boolean.wireCandsBounded_polyTime`,
   `Cslib.Circuits.Boolean.wirePreimagesBounded_polyTime`: both are polynomial-time under
   `eWireExpr`, a unary cap and binary `y` and `n`.
+* `Cslib.Circuits.Boolean.length_wirePreimagesBounded_le`: the capped preimages have at most
+  `cap` entries.
 * `Cslib.Circuits.Boolean.size_le_of_mem_wireCandsBounded`: the capped candidates have bit size at
   most `y`'s plus a term polynomial in the cap and the encoded length of `f`.
 -/
@@ -380,6 +386,12 @@ theorem length_wireCandsBounded_le (f : WireExpr) (cap y n : ℕ) :
     (wireCandsBounded f cap y n).length ≤ cap :=
   (wCandRun_capped (wireToFlat f) cap y n).1
 
+/-- The capped preimages have at most `cap` entries. -/
+theorem length_wirePreimagesBounded_le (f : WireExpr) (cap y n : ℕ) :
+    (wirePreimagesBounded f cap y n).length ≤ cap :=
+  (List.dedup_sublist _).length_le.trans
+    ((List.length_filter_le _ _).trans (length_wireCandsBounded_le f cap y n))
+
 /-- The capped candidates have bit size at most `y`'s plus
 `4 * |eWireExpr f| * (cap + 1) * (|eWireExpr f| + 7)`. -/
 theorem size_le_of_mem_wireCandsBounded {f : WireExpr} {cap y n v : ℕ}
@@ -420,99 +432,141 @@ private theorem getElem?_add_of_prefix_drop {α : Type*} {l₀ l : List α} {pos
     (h : l₀ <+: l.drop pos) (k : ℕ) (hk : k < l₀.length) : l[pos + k]? = l₀[k]? := by
   rw [← List.getElem?_drop, List.prefix_iff_getElem?.1 h k hk, List.getElem?_eq_getElem hk]
 
-/-- Started at token `pos` on the subtree `f`, the candidate machine lists `f.cands y n` within
-`4 * |wireToFlat f| * f.fanout` steps when `f` is non-degenerate and `f.fanout ≤ cap`. -/
+/-- The list the candidate machine computes: `WireExpr.cands`, except that an affine piece of slope
+zero lists nothing. -/
+private def wCandTarget : WireExpr → ℕ → ℕ → List ℕ
+  | .affine a b, y, _ => if a = 0 then [] else if b ≤ y ∧ (y - b) % a = 0 then [(y - b) / a] else []
+  | .digits R hi lo, y, n =>
+    if R = 0 then wCandTarget lo (y - hi.eval 0) n
+    else (List.range R).flatMap fun s => (wCandTarget hi (y - lo.eval s) n).map (· * R + s)
+  | .cond _ c lo hi, y, n => wCandTarget lo y n ++ (wCandTarget hi y n).map (· + c)
+  | .comp f g, y, n => (wCandTarget f y (g.rangeBound n)).flatMap fun z => wCandTarget g z n
+  | .table l, y, n => (WireExpr.table l).cands y n
+
+private theorem length_wCandTarget_le : ∀ (f : WireExpr) y n, (wCandTarget f y n).length ≤ f.fanout
+  | .affine a b, y, n => by simp only [wCandTarget, WireExpr.fanout]; split_ifs <;> simp
+  | .digits R hi lo, y, n => by
+    simp only [wCandTarget, WireExpr.fanout]
+    split_ifs
+    · exact length_wCandTarget_le lo _ _
+    · refine (List.length_flatMap_le (k := hi.fanout) fun s _ => ?_).trans (by simp)
+      rw [List.length_map]
+      exact length_wCandTarget_le hi _ _
+  | .cond R c lo hi, y, n => by
+    simp only [wCandTarget, WireExpr.fanout, List.length_append, List.length_map]
+    exact Nat.add_le_add (length_wCandTarget_le lo _ _) (length_wCandTarget_le hi _ _)
+  | .comp f g, y, n => (List.length_flatMap_le fun z _ => length_wCandTarget_le g z n).trans
+      (Nat.mul_le_mul_right _ (length_wCandTarget_le f _ _))
+  | .table l, y, n => (WireExpr.table l).length_cands_le trivial y n
+
+private theorem wCandTarget_eq_cands : ∀ (f : WireExpr), f.Nondeg → ∀ y n,
+    wCandTarget f y n = f.cands y n
+  | .affine a b, h, y, n => by
+    simp only [WireExpr.Nondeg] at h
+    simp [wCandTarget, WireExpr.cands, h.ne']
+  | .digits R hi lo, h, y, n => by
+    simp only [wCandTarget, WireExpr.cands]
+    split_ifs with hR
+    · exact wCandTarget_eq_cands lo (h.1 hR) _ _
+    · simp only [wCandTarget_eq_cands hi (h.2 hR)]
+  | .cond R c lo hi, h, y, n => by
+    simp only [wCandTarget, WireExpr.cands, wCandTarget_eq_cands lo h.1,
+      wCandTarget_eq_cands hi h.2]
+  | .comp f g, h, y, n => by
+    simp only [wCandTarget, WireExpr.cands, wCandTarget_eq_cands f h.1, wCandTarget_eq_cands g h.2]
+  | .table l, _, y, n => rfl
+
+/-- Started at token `pos` on the subtree `f`, the candidate machine lists `wCandTarget f y n`
+within `4 * |wireToFlat f| * f.fanout` steps when `f.fanout ≤ cap`. -/
 private def WCandRuns (toks : List WireTok) (cap : ℕ) (f : WireExpr) : Prop :=
-  ∀ pos, wireToFlat f <+: toks.drop pos → f.Nondeg → f.fanout ≤ cap →
+  ∀ pos, wireToFlat f <+: toks.drop pos → f.fanout ≤ cap →
     ∀ y n (cs : List WCandCmd) (vs : List (List ℕ)),
       ∃ steps ≤ 4 * (wireToFlat f).length * f.fanout,
-        (wCandStep toks cap)^[steps] (.inl (pos, y, n) :: cs, vs) = (cs, f.cands y n :: vs)
+        (wCandStep toks cap)^[steps] (.inl (pos, y, n) :: cs, vs) = (cs, wCandTarget f y n :: vs)
 
 open Cslib.ForMathlib.List in
 private theorem wCandRuns_affine (toks : List WireTok) (cap a b : ℕ) :
     WCandRuns toks cap (.affine a b) := by
-  intro pos hsub hnd hcap y n cs vs
+  intro pos hsub hcap y n cs vs
   have h0 := (prefix_drop_cons_append (l₁ := []) (l₂ := []) hsub).1
-  simp only [WireExpr.Nondeg] at hnd
   simp only [WireExpr.fanout] at hcap
   refine ⟨1, by simp [wireToFlat, WireExpr.fanout], ?_⟩
-  simp only [Function.iterate_one, wCandStep, h0, Option.elim, wCandTok, WireExpr.cands,
-    hnd.ne', ite_false]
+  simp only [Function.iterate_one, wCandStep, h0, Option.elim, wCandTok, wCandTarget]
   split_ifs <;> simp [List.take_of_length_le (show [(y - b) / a].length ≤ cap by simpa)]
 
 open Cslib.ForMathlib.List in
 private theorem wCandRuns_table (toks : List WireTok) (cap : ℕ) (l : List ℕ) :
     WCandRuns toks cap (.table l) := by
-  intro pos hsub _ hcap y n cs vs
+  intro pos hsub hcap y n cs vs
   have h0 := (prefix_drop_cons_append (l₁ := []) (l₂ := []) hsub).1
   refine ⟨1, ?_, ?_⟩
   · simp only [wireToFlat, List.length_singleton, WireExpr.fanout]
     omega
-  · simp only [Function.iterate_one, wCandStep, h0, Option.elim, wCandTok,
+  · simp only [Function.iterate_one, wCandStep, h0, Option.elim, wCandTok, wCandTarget,
       List.take_of_length_le (((WireExpr.table l).length_cands_le trivial y n).trans hcap)]
 
 open Cslib.ForMathlib.List in
 private theorem wCandRuns_digits {toks : List WireTok} {cap R : ℕ} {hi lo : WireExpr}
     (ihHi : WCandRuns toks cap hi) (ihLo : WCandRuns toks cap lo) :
     WCandRuns toks cap (.digits R hi lo) := by
-  intro pos hsub hnd hcap y n cs vs
+  intro pos hsub hcap y n cs vs
   obtain ⟨h0, hhi, hlo⟩ := prefix_drop_cons_append hsub
   have hhiEval (j : ℕ) := wEvalRun_eq toks (pos + 1) hi (getElem?_add_of_prefix_drop hhi) j
   have hloEval (j : ℕ) := wEvalRun_eq toks (pos + 1 + (wireToFlat hi).length) lo
     (getElem?_add_of_prefix_drop hlo) j
   by_cases hR : R = 0
   · subst hR
-    obtain ⟨s1, hs1, hr1⟩ := ihLo _ hlo (hnd.1 rfl) (by simpa [WireExpr.fanout] using hcap)
+    obtain ⟨s1, hs1, hr1⟩ := ihLo _ hlo (by simpa [WireExpr.fanout] using hcap)
       (y - hi.eval 0) n cs vs
     refine ⟨s1 + 1, ?_, ?_⟩
     · have := lo.fanout_pos
       simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout, ↓reduceIte]
       nlinarith
-    · simp [wCandStep, wCandTok, h0, hhiEval, hr1, WireExpr.cands]
+    · simp [wCandStep, wCandTok, h0, hhiEval, hr1, wCandTarget]
   have hfan : (WireExpr.digits R hi lo).fanout = R * hi.fanout := by simp [WireExpr.fanout, hR]
   rw [hfan] at hcap
   have hRle : R ≤ cap := (Nat.le_mul_of_pos_right R hi.fanout_pos).trans hcap
   obtain ⟨sL, hsL, hrL⟩ := stackRun_flatMap (wCandStep toks cap) cap (List.range R)
     (fun s => [.inl (pos + 1, y - wEvalRun toks (pos + 1 + (wireToFlat hi).length) s, n),
       .inr (.inl (R, s)), .inr (.inr (.inr ()))])
-    (fun s => (hi.cands (y - lo.eval s) n).map (· * R + s))
+    (fun s => (wCandTarget hi (y - lo.eval s) n).map (· * R + s))
     (4 * (wireToFlat hi).length * hi.fanout + 2)
     (fun s _ cs' acc vs' hacc => by
-      obtain ⟨s1, hs1, hr1⟩ := ihHi (pos + 1) hhi (hnd.2 hR)
+      obtain ⟨s1, hs1, hr1⟩ := ihHi (pos + 1) hhi
         ((Nat.le_mul_of_pos_left _ (Nat.pos_of_ne_zero hR)).trans hcap) (y - lo.eval s) n
         (.inr (.inl (R, s)) :: .inr (.inr (.inr ())) :: cs') (acc :: vs')
       refine ⟨1 + (1 + s1), by omega, ?_⟩
-      have hlen1 : ((hi.cands (y - lo.eval s) n).map (· * R + s)).length ≤ cap := by
+      have hlen1 : ((wCandTarget hi (y - lo.eval s) n).map (· * R + s)).length ≤ cap := by
         simp only [List.length_append] at hacc
         omega
       simp [Function.iterate_add_apply, hloEval, hr1, wCandStep, List.take_of_length_le hlen1,
         List.take_of_length_le hacc])
     cs [] vs (by
-      simpa [WireExpr.cands, hR] using
-        ((WireExpr.digits R hi lo).length_cands_le hnd y n).trans (hfan ▸ hcap))
+      simpa [wCandTarget, hR] using
+        (length_wCandTarget_le (.digits R hi lo) y n).trans (hfan ▸ hcap))
   refine ⟨sL + 1, ?_, ?_⟩
   · rw [List.length_range] at hsL
     have := hi.fanout_pos
     have := Nat.pos_of_ne_zero hR
     simp only [wireToFlat, List.length_cons, List.length_append, hfan]
     nlinarith
-  · simp [wCandStep, wCandTok, h0, hR, Nat.min_eq_right hRle, hrL, WireExpr.cands]
+  · simp [wCandStep, wCandTok, h0, hR, Nat.min_eq_right hRle, hrL, wCandTarget]
 
 open Cslib.ForMathlib.List in
 private theorem wCandRuns_cond {toks : List WireTok} {cap R c : ℕ} {lo hi : WireExpr}
     (ihLo : WCandRuns toks cap lo) (ihHi : WCandRuns toks cap hi) :
     WCandRuns toks cap (.cond R c lo hi) := by
-  intro pos hsub hnd hcap y n cs vs
+  intro pos hsub hcap y n cs vs
   obtain ⟨h0, hlo, hhi⟩ := prefix_drop_cons_append hsub
-  have hlenBoth : (lo.cands y n ++ (hi.cands y n).map (· + c)).length ≤ cap := by
-    simpa [WireExpr.cands] using ((WireExpr.cond R c lo hi).length_cands_le hnd y n).trans hcap
+  have hlenBoth : (wCandTarget lo y n ++ (wCandTarget hi y n).map (· + c)).length ≤ cap := by
+    simpa [wCandTarget] using (length_wCandTarget_le (.cond R c lo hi) y n).trans hcap
   have hlenHi := (List.sublist_append_right _ _).length_le.trans hlenBoth
   simp only [WireExpr.fanout] at hcap
-  obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) hlo hnd.1 (by omega) y n
+  obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) hlo (by omega) y n
     (.inl (pos + 1 + (wireToFlat lo).length, y, n) :: .inr (.inl (1, c)) ::
       .inr (.inr (.inr ())) :: cs) vs
-  obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat lo).length) hhi hnd.2 (by omega) y n
-    (.inr (.inl (1, c)) :: .inr (.inr (.inr ())) :: cs) (lo.cands y n :: vs)
+  obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (wireToFlat lo).length) hhi (by omega) y n
+    (.inr (.inl (1, c)) :: .inr (.inr (.inr ())) :: cs) (wCandTarget lo y n :: vs)
   refine ⟨1 + (1 + (s2 + (s1 + 1))), ?_, ?_⟩
   · have := lo.fanout_pos
     simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout]
@@ -521,34 +575,34 @@ private theorem wCandRuns_cond {toks : List WireTok} {cap R c : ℕ} {lo hi : Wi
       wCandTok]
     rw [hr1, hr2]
     simp only [Nat.mul_one, List.take_of_length_le hlenHi,
-      List.take_of_length_le hlenBoth, WireExpr.cands]
+      List.take_of_length_le hlenBoth, wCandTarget]
 
 open Cslib.ForMathlib.List in
 private theorem wCandRuns_comp {toks : List WireTok} {cap : ℕ} {f g : WireExpr}
     (ihF : WCandRuns toks cap f) (ihG : WCandRuns toks cap g) :
     WCandRuns toks cap (.comp f g) := by
-  intro pos hsub hnd hcap y n cs vs
+  intro pos hsub hcap y n cs vs
   obtain ⟨h0, hf, hg⟩ := prefix_drop_cons_append hsub
   simp only [WireExpr.fanout] at hcap
   have hfCap : f.fanout ≤ cap := (Nat.le_mul_of_pos_right _ g.fanout_pos).trans hcap
   have hgCap : g.fanout ≤ cap := (Nat.le_mul_of_pos_left _ f.fanout_pos).trans hcap
   have hrange := wRangeRun_eq toks (pos + 1 + (wireToFlat f).length) g
     (getElem?_add_of_prefix_drop hg) n
-  obtain ⟨s1, hs1, hr1⟩ := ihF (pos + 1) hf hnd.1 hfCap y (g.rangeBound n)
+  obtain ⟨s1, hs1, hr1⟩ := ihF (pos + 1) hf hfCap y (g.rangeBound n)
     (.inr (.inr (.inl (pos + 1 + (wireToFlat f).length, n))) :: cs) vs
-  set zs := f.cands y (g.rangeBound n)
-  have hzsLen : zs.length ≤ f.fanout := f.length_cands_le hnd.1 y (g.rangeBound n)
+  set zs := wCandTarget f y (g.rangeBound n)
+  have hzsLen : zs.length ≤ f.fanout := length_wCandTarget_le f y (g.rangeBound n)
   obtain ⟨s2, hs2, hr2⟩ := stackRun_flatMap (wCandStep toks cap) cap zs
     (fun z => [.inl (pos + 1 + (wireToFlat f).length, z, n), .inr (.inr (.inr ()))])
-    (fun z => g.cands z n) (4 * (wireToFlat g).length * g.fanout + 1)
+    (fun z => wCandTarget g z n) (4 * (wireToFlat g).length * g.fanout + 1)
     (fun z _ cs' acc vs' hacc => by
-      obtain ⟨sg, hsg, hrg⟩ := ihG (pos + 1 + (wireToFlat f).length) hg hnd.2 hgCap z n
+      obtain ⟨sg, hsg, hrg⟩ := ihG (pos + 1 + (wireToFlat f).length) hg hgCap z n
         (.inr (.inr (.inr ())) :: cs') (acc :: vs')
       refine ⟨1 + sg, by omega, ?_⟩
       simp [Function.iterate_add_apply, hrg, wCandStep, List.take_of_length_le hacc])
     cs [] vs (by
-      simpa [WireExpr.cands, zs] using
-        ((WireExpr.comp f g).length_cands_le hnd y n).trans (by simpa [WireExpr.fanout]))
+      simpa [wCandTarget, zs] using
+        (length_wCandTarget_le (.comp f g) y n).trans (by simpa [WireExpr.fanout]))
   refine ⟨s2 + (1 + (s1 + 1)), ?_, ?_⟩
   · have hs2' := hs2.trans (Nat.mul_le_mul_right _ hzsLen)
     simp only [wireToFlat, List.length_cons, List.length_append, WireExpr.fanout]
@@ -556,7 +610,7 @@ private theorem wCandRuns_comp {toks : List WireTok} {cap : ℕ} {f g : WireExpr
   · simp only [Function.iterate_add_apply, Function.iterate_one, wCandStep, h0, Option.elim,
       wCandTok, hrange]
     rw [hr1]
-    simpa [wCandStep, WireExpr.cands, zs, List.take_of_length_le (hzsLen.trans hfCap)] using hr2
+    simpa [wCandStep, wCandTarget, zs, List.take_of_length_le (hzsLen.trans hfCap)] using hr2
 
 private theorem wCandRuns_all (toks : List WireTok) (cap : ℕ) : ∀ f, WCandRuns toks cap f
   | .affine a b => wCandRuns_affine toks cap a b
@@ -565,12 +619,16 @@ private theorem wCandRuns_all (toks : List WireTok) (cap : ℕ) : ∀ f, WCandRu
   | .comp f g => wCandRuns_comp (wCandRuns_all toks cap f) (wCandRuns_all toks cap g)
   | .table l => wCandRuns_table toks cap l
 
+private theorem wireCandsBounded_eq_target {f : WireExpr} {cap : ℕ} (hcap : f.fanout ≤ cap)
+    (y n : ℕ) : wireCandsBounded f cap y n = wCandTarget f y n :=
+  headD_iterate_of_run (wCandStep (wireToFlat f) cap)
+    (wCandRuns_all (wireToFlat f) cap f 0 (by simp) hcap y n [] [])
+    (Nat.mul_le_mul_left _ (by omega)) rfl
+
 /-- For a non-degenerate `f` with `f.fanout ≤ cap`, the capped candidates are `f.cands`. -/
 theorem wireCandsBounded_eq {f : WireExpr} (hnd : f.Nondeg) {cap : ℕ} (hcap : f.fanout ≤ cap)
     (y n : ℕ) : wireCandsBounded f cap y n = f.cands y n :=
-  headD_iterate_of_run (wCandStep (wireToFlat f) cap)
-    (wCandRuns_all (wireToFlat f) cap f 0 (by simp) hnd hcap y n [] [])
-    (Nat.mul_le_mul_left _ (by omega)) rfl
+  (wireCandsBounded_eq_target hcap y n).trans (wCandTarget_eq_cands f hnd y n)
 
 /-- For a non-degenerate `f` with `f.fanout ≤ cap`, the capped preimages are `f.preimages`. -/
 theorem wirePreimagesBounded_eq {f : WireExpr} (hnd : f.Nondeg) {cap : ℕ} (hcap : f.fanout ≤ cap)
@@ -582,5 +640,29 @@ theorem mem_preimages_of_mem_wirePreimagesBounded {f : WireExpr} {cap y n j : �
     (h : j ∈ wirePreimagesBounded f cap y n) : j ∈ f.preimages y n := by
   simp only [wirePreimagesBounded, List.mem_dedup, List.mem_filter, decide_eq_true_eq] at h
   exact WireExpr.mem_preimages.2 h.2
+
+/-- A wire map `cond R c lo hi` with `j % R < c` for every `j < m` never reaches `hi` below `m`.
+If `lo` is non-degenerate, the map is injective below `m` and its fanout is at most `cap`, the
+capped preimages below `m` are the preimages, whatever `hi` is. -/
+theorem wirePreimagesBounded_cond_eq {R c m cap : ℕ} {lo hi : WireExpr}
+    (hlt : ∀ j < m, j % R < c) (hlo : lo.Nondeg) (hcap : (WireExpr.cond R c lo hi).fanout ≤ cap)
+    (hinj : ∀ a < m, ∀ b < m, (WireExpr.cond R c lo hi).eval a = (WireExpr.cond R c lo hi).eval b →
+      a = b) (y : ℕ) :
+    wirePreimagesBounded (.cond R c lo hi) cap y m = (WireExpr.cond R c lo hi).preimages y m := by
+  have hmem (j : ℕ) : j ∈ wirePreimagesBounded (.cond R c lo hi) cap y m ↔
+      j ∈ (WireExpr.cond R c lo hi).preimages y m := by
+    refine ⟨mem_preimages_of_mem_wirePreimagesBounded, fun h => ?_⟩
+    obtain ⟨hj, he⟩ := WireExpr.mem_preimages.1 h
+    simp only [WireExpr.eval, hlt j hj, ↓reduceIte] at he
+    simp only [wirePreimagesBounded, List.mem_dedup, List.mem_filter, decide_eq_true_eq,
+      wireCandsBounded_eq_target hcap, wCandTarget, wCandTarget_eq_cands lo hlo, List.mem_append]
+    exact ⟨Or.inl (lo.mem_cands hj he), hj, by simp only [WireExpr.eval, hlt j hj, ↓reduceIte, he]⟩
+  have hp := (List.perm_ext_iff_of_nodup (List.nodup_dedup _)
+    (WireExpr.nodup_preimages _ y m)).2 hmem
+  have hle := WireExpr.length_preimages_le_one hinj y
+  rcases hl : (WireExpr.cond R c lo hi).preimages y m with _ | ⟨a, _ | ⟨b, l⟩⟩
+  · rw [hl] at hp; exact List.perm_nil.1 hp
+  · rw [hl] at hp; exact hp.eq_singleton
+  · simp [hl] at hle
 
 end Cslib.Circuits.Boolean
