@@ -313,32 +313,6 @@ theorem succProbability_autPBSDecodeErrorGame_le {m q ℓ_g ℓ_ak ℓ_ks n p : 
     PMF.toOuterMeasure_pure_apply]
   simp
 
-/-- With `2 * 2 ^ m ∣ q`, the scaled phase `2 * 2 ^ m / q * μ` of slot `mSlot` shifted by `q / 2`
-equals the canonical residue of `mSlot + 2 ^ m` up to a multiple of `2 * 2 ^ m`. -/
-private theorem exists_halfModulus_scaled_eq {m q : ℕ} [NeZero q] (hdq : 2 * 2 ^ m ∣ q)
-    (mSlot : ZMod (2 * 2 ^ m)) :
-    ∃ k : ℤ,
-      |(2 * 2 ^ m : ℚ) / q * (((mSlot.val : ℤ) * (q / (2 * 2 ^ m) : ℕ) + (q / 2 : ℕ) : ℤ) : ℚ) -
-        (((mSlot + ((2 ^ m : ℕ) : ZMod (2 * 2 ^ m))).val : ℚ) + (k : ℚ) * (2 * 2 ^ m : ℚ))| ≤
-        0 := by
-  obtain ⟨c, hc⟩ := hdq
-  obtain ⟨K, hK⟩ : ∃ K : ℕ, (mSlot + ((2 ^ m : ℕ) : ZMod (2 * 2 ^ m))).val +
-      2 * 2 ^ m * K = mSlot.val + 2 ^ m := by
-    rw [ZMod.val_add, ZMod.val_natCast,
-      Nat.mod_eq_of_lt (lt_mul_of_one_lt_left (Nat.two_pow_pos m) one_lt_two)]
-    exact ⟨_, Nat.mod_add_div _ _⟩
-  refine ⟨K, ?_⟩
-  have hKq : ((mSlot + ((2 ^ m : ℕ) : ZMod (2 * 2 ^ m))).val : ℚ) + 2 * 2 ^ m * K =
-      mSlot.val + 2 ^ m := by exact_mod_cast hK
-  have hc0 : (c : ℚ) ≠ 0 :=
-    Nat.cast_ne_zero.mpr fun h => NeZero.ne q (by rw [hc, h, mul_zero])
-  subst hc
-  rw [Nat.mul_div_cancel_left _ (by positivity), show 2 * 2 ^ m * c / 2 = 2 ^ m * c by
-    rw [mul_assoc, Nat.mul_div_cancel_left _ two_pos], abs_nonpos_iff, sub_eq_zero]
-  push_cast at hKq ⊢
-  field_simp
-  linarith
-
 /-- Exact `= 1` decoding failure under the half-modulus input shift: when `1 ≤ m`,
 `2 * 2 ^ m ∣ q`, the gadget conditions (`hq_g`, `hq_ak`, `hq_ks`) hold, `f` is a negacyclic LUT
 (`IsNegacyclicLUT`) with `hfout : f mSlot = outMsg.val * (q / p)` and flatness `htol` on radius
@@ -388,7 +362,11 @@ theorem succProbability_autPBSDecodeErrorGame_halfModulus_eq_one {m q ℓ_g ℓ_
       rw [add_right_comm, hf, hf, htol δ (by linarith)]
     obtain ⟨e_out, hph, hbd⟩ := autPBS_correct hm b_g b_ak b_ks B_rgsw B_ak B_lweks hq_g hq_ak
       hq_ks S s_in ek.abk e₀ e₁ e₅ e_neg habk he₀ he₁ he₅ he_neg ek.ksk e_ksk hksk_ek he_ksk f hf
-      _ _ _ 0 (phase_lweEncrypt _ _ _) (exists_halfModulus_scaled_eq hdq mSlot) hflat
+      _ _ _ 0 (phase_lweEncrypt _ _ _)
+      (by
+        simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+          exists_halfModulus_scaled_eq (d := 2 ^ m) hdq mSlot)
+      hflat
     have hdec : ZMod.modulusSwitch p ((autPBS b_g b_ak b_ks ek.abk ek.ksk f
         (lweEncrypt (fun i => (s_in i : ZMod q)) a_in
           (((mSlot.val : ℤ) * (q / (2 * 2 ^ m) : ℕ) + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q))).phase
