@@ -522,22 +522,12 @@ theorem entry_structValid_of_isPartition {st : PhaseState n} (hp : st.toDualStat
     {fe : ForestEntry n} (hfe : fe ∈ st.entries) : fe.blossom.StructValid :=
   hp.1 ⟨fe.blossom, fe.label⟩ (List.mem_map_of_mem hfe)
 
-theorem pairwise_disjoint_of_isPartition {st : PhaseState n} (hp : st.toDualState.IsPartition) :
-    st.entries.Pairwise fun fe₁ fe₂ => Disjoint fe₁.blossom.verts fe₂.blossom.verts := by
-  have h := hp.2.1
-  simp only [toDualState, List.pairwise_map] at h
-  exact h
-
 theorem unique_entry_idx_of_isPartition {st : PhaseState n} (hp : st.toDualState.IsPartition)
     {i j : ℕ} (hi : i < st.entries.length) (hj : j < st.entries.length)
     {v : Fin n} (hv₁ : v ∈ st.entries[i].blossom.verts)
-    (hv₂ : v ∈ st.entries[j].blossom.verts) : i = j := by
-  by_contra hij
-  rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
-  · exact Finset.disjoint_left.mp
-      (List.pairwise_iff_getElem.mp (pairwise_disjoint_of_isPartition hp) i j hi hj hlt) hv₁ hv₂
-  · exact Finset.disjoint_left.mp
-      (List.pairwise_iff_getElem.mp (pairwise_disjoint_of_isPartition hp) j i hj hi hgt) hv₂ hv₁
+    (hv₂ : v ∈ st.entries[j].blossom.verts) : i = j :=
+  hp.unique_idx (by simpa [toDualState] using hi) (by simpa [toDualState] using hj)
+    (by simpa [toDualState] using hv₁) (by simpa [toDualState] using hv₂)
 
 theorem Valid.entry_structValid {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) {fe : ForestEntry n} (hfe : fe ∈ st.entries) : fe.blossom.StructValid :=
@@ -545,8 +535,10 @@ theorem Valid.entry_structValid {st : PhaseState n} {δ : Fin n → Fin n → �
 
 theorem Valid.pairwise_disjoint {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) :
-    st.entries.Pairwise fun fe₁ fe₂ => Disjoint fe₁.blossom.verts fe₂.blossom.verts :=
-  pairwise_disjoint_of_isPartition hv.isPart
+    st.entries.Pairwise fun fe₁ fe₂ => Disjoint fe₁.blossom.verts fe₂.blossom.verts := by
+  have h := hv.isPart.2.1
+  simp only [toDualState, List.pairwise_map] at h
+  exact h
 
 theorem Valid.nodup_entries {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
     (hv : st.Valid δ) : st.entries.Nodup := by
