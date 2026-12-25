@@ -11,12 +11,12 @@ public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrap
 public import CslibFrontier.Init
 public import Mathlib.Probability.Moments.SubGaussian
 
+import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.Noise
 import CslibFrontier.Crypto.Computational.RLWE.SubGaussian
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.Product.SubGaussian
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -201,93 +201,6 @@ theorem succProbability_ckksBootstrapErrorGame_zero (P : LeveledParams 0)
   simp only [ckksBootstrapErrorGame, Game.succProbability, hfalse, decide_false, pmf_norm,
     PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero]
 
-private theorem toOuterMeasure_kskLaw_bad_le {d q ℓ b B : ℕ} [NeZero q]
-    (errIntLaw : PMF (Negacyclic ℤ d)) (s s_in : Negacyclic (ZMod q) d)
-    {δ : ℝ≥0} (herr : errIntLaw.toOuterMeasure {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)} ≤ δ) :
-    (kskLaw ℓ b (errIntLaw.map (castPoly (q := q))) s s_in).toOuterMeasure
-      {ksk | ¬ ∃ e : Fin ℓ → Negacyclic ℤ d,
-        IsKSK b s s_in ksk e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)} ≤
-      (((ℓ : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
-  let bad (j : Fin ℓ) : Set (Negacyclic (ZMod q) d × Negacyclic (ZMod q) d) :=
-    {p | ¬ ∃ e : Negacyclic ℤ d,
-      (⟨p.1, p.2⟩ : Ciphertext d q).phase s = (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e ∧
-      ∀ i, |e.coeffs i| ≤ (B : ℤ)}
-  have hsub : (fun f : Fin ℓ → Negacyclic (ZMod q) d × Negacyclic (ZMod q) d =>
-        (⟨fun j => ⟨(f j).1, (f j).2⟩⟩ : KeySwitchKey d q ℓ)) ⁻¹'
-      {ksk | ¬ ∃ e : Fin ℓ → Negacyclic ℤ d,
-        IsKSK b s s_in ksk e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)} ⊆
-      {f | ∃ j, f j ∈ bad j} := fun f hf => by
-    by_contra hnot
-    have hcoord (j : Fin ℓ) : ∃ e : Negacyclic ℤ d,
-        (⟨(f j).1, (f j).2⟩ : Ciphertext d q).phase s =
-          (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e ∧
-        ∀ i, |e.coeffs i| ≤ (B : ℤ) := not_not.mp fun hj => hnot ⟨j, hj⟩
-    choose e he_ph he_bd using hcoord
-    exact hf ⟨e, he_ph, he_bd⟩
-  rw [kskLaw, PMF.toOuterMeasure_map_apply]
-  refine (MeasureTheory.OuterMeasure.mono _ hsub).trans
-    ((Probability.PMF.toOuterMeasure_pi_exists_le _ bad).trans ?_)
-  have hcoord (j : Fin ℓ) :
-      (do
-        let a ← PMF.uniformOfFintype (Negacyclic (ZMod q) d)
-        let e ← errIntLaw.map (castPoly (q := q))
-        return (a, a * s + (2 ^ (j.val * b) : ZMod q) • s_in + e)).toOuterMeasure (bad j) ≤
-        (δ : ℝ≥0∞) := by
-    simp only [pmf_norm, PMF.bind_map]
-    refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun a =>
-      (Probability.PMF.toOuterMeasure_bind_le_add errIntLaw _
-        {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)} (bad j) 0 fun e _ he => ?_).trans
-        (by simpa only [add_zero] using herr)
-    have hmem : (a, a * s + (2 ^ (j.val * b) : ZMod q) • s_in + castPoly e) ∉ bad j :=
-      not_not.mpr ⟨e, by
-        simp only [Ciphertext.phase]
-        ring, not_not.mp he⟩
-    simp only [PMF.toOuterMeasure_pure_apply, ite_eq_right hmem, le_rfl]
-  calc ∑ j : Fin ℓ, _ ≤ ∑ _j : Fin ℓ, (δ : ℝ≥0∞) := Finset.sum_le_sum fun j _ => hcoord j
-    _ = (((ℓ : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by simp
-
-private theorem toOuterMeasure_kskLaw_bind_le {d q ℓ b B : ℕ} [NeZero q]
-    (errIntLaw : PMF (Negacyclic ℤ d)) (s s_in : Negacyclic (ZMod q) d)
-    {δ : ℝ≥0} (herr : errIntLaw.toOuterMeasure {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)} ≤ δ)
-    (ev : Set Bool) (cont : KeySwitchKey d q ℓ → PMF Bool) {errRest : ℝ≥0∞}
-    (hgood : ∀ ksk, (∃ e : Fin ℓ → Negacyclic ℤ d,
-      IsKSK b s s_in ksk e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)) →
-      (cont ksk).toOuterMeasure ev ≤ errRest) :
-    ((kskLaw ℓ b (errIntLaw.map (castPoly (q := q))) s s_in).bind cont).toOuterMeasure ev ≤
-      (((ℓ : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) + errRest :=
-  (Probability.PMF.toOuterMeasure_bind_le_add _ _ _ ev errRest fun ksk _ hk =>
-    hgood ksk (not_not.mp hk)).trans
-    (add_le_add (toOuterMeasure_kskLaw_bad_le errIntLaw s s_in herr) le_rfl)
-
-private theorem toOuterMeasure_pi_kskLaw_bind_le {ι : Type*} [Fintype ι] {d : ℕ}
-    {q ℓ : ι → ℕ} [∀ k, NeZero (q k)] (b B : ℕ)
-    (errIntLaw : ι → PMF (Negacyclic ℤ d)) (s s_in : ∀ k, Negacyclic (ZMod (q k)) d)
-    (δ : ι → ℝ≥0)
-    (herr : ∀ k, (errIntLaw k).toOuterMeasure {e | ¬ ∀ i, |e.coeffs i| ≤ (B : ℤ)} ≤ δ k)
-    (ev : Set Bool) (cont : (∀ k, KeySwitchKey d (q k) (ℓ k)) → PMF Bool) {errRest : ℝ≥0∞}
-    (hgood : ∀ ks, (∀ k, ∃ e : Fin (ℓ k) → Negacyclic ℤ d,
-      IsKSK b (s k) (s_in k) (ks k) e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)) →
-      (cont ks).toOuterMeasure ev ≤ errRest) :
-    ((Probability.PMF.pi fun k =>
-      kskLaw (ℓ k) b ((errIntLaw k).map (castPoly (q := q k))) (s k) (s_in k)).bind
-        cont).toOuterMeasure ev ≤
-      ((∑ k : ι, (ℓ k : ℝ≥0) * δ k : ℝ≥0) : ℝ≥0∞) + errRest := by
-  refine (Probability.PMF.toOuterMeasure_bind_le_add _ _
-    {ks | ¬ ∀ k, ∃ e : Fin (ℓ k) → Negacyclic ℤ d,
-      IsKSK b (s k) (s_in k) (ks k) e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)} ev errRest
-    fun ks _ hks => hgood ks (not_not.mp hks)).trans (add_le_add ?_ le_rfl)
-  let bad (k : ι) : Set (KeySwitchKey d (q k) (ℓ k)) :=
-    {ksk | ¬ ∃ e : Fin (ℓ k) → Negacyclic ℤ d,
-      IsKSK b (s k) (s_in k) ksk e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)}
-  have hsub : {ks : ∀ k, KeySwitchKey d (q k) (ℓ k) | ¬ ∀ k, ∃ e : Fin (ℓ k) → Negacyclic ℤ d,
-      IsKSK b (s k) (s_in k) (ks k) e ∧ ∀ j i, |(e j).coeffs i| ≤ (B : ℤ)} ⊆
-    {ks | ∃ k, ks k ∈ bad k} := fun _ h => not_forall.mp h
-  refine (MeasureTheory.OuterMeasure.mono _ hsub).trans
-    ((Probability.PMF.toOuterMeasure_pi_exists_le _ bad).trans ?_)
-  push_cast
-  exact Finset.sum_le_sum fun k _ => toOuterMeasure_kskLaw_bad_le (errIntLaw k) (s k) (s_in k)
-    (herr k)
-
 private theorem toOuterMeasure_bootstrapGame_bind_le {m L_top ℓ_out q₀ : ℕ} [NeZero q₀]
     (P : LeveledParams m) {ksC2s ksS2c : KeySwitchSpec}
     (hq_c2s : P.q L_top ≤ 2 ^ (ksC2s.ℓ * ksC2s.b)) (hq_s2c : P.q ℓ_out ≤ 2 ^ (ksS2c.ℓ * ksS2c.b))
@@ -329,21 +242,24 @@ private theorem toOuterMeasure_bootstrapGame_bind_le {m L_top ℓ_out q₀ : ℕ
   let _ : ∀ k : ℕ, NeZero (P.q k) := fun k => ⟨(P.q_pos k).ne'⟩
   refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq rfl
   simp only [bootstrapKeysLaw, pmf_norm, ENNReal.coe_add]
-  set S_rlk : ℝ≥0∞ := ((∑ k : Fin (L_top + 1), (P.ksLen k.val : ℝ≥0) * δ_rlk k : ℝ≥0) : ℝ≥0∞)
-  set S_rotC2s : ℝ≥0∞ := ((∑ j : Fin (2 ^ m / 2), (ksC2s.ℓ : ℝ≥0) * δ_rotC2s j : ℝ≥0) : ℝ≥0∞)
-  set S_ck : ℝ≥0∞ := (((ksC2s.ℓ : ℝ≥0) * δ_ck : ℝ≥0) : ℝ≥0∞)
-  set S_rotS2c : ℝ≥0∞ := ((∑ j : Fin (2 ^ m / 2), (ksS2c.ℓ : ℝ≥0) * δ_rotS2c j : ℝ≥0) : ℝ≥0∞)
+  set S_rlk : ℝ≥0 := ∑ k : Fin (L_top + 1), (P.ksLen k.val : ℝ≥0) * δ_rlk k
+  set S_rotC2s : ℝ≥0 := ∑ j : Fin (2 ^ m / 2), (ksC2s.ℓ : ℝ≥0) * δ_rotC2s j
+  set S_ck : ℝ≥0 := (ksC2s.ℓ : ℝ≥0) * δ_ck
+  set S_rotS2c : ℝ≥0 := ∑ j : Fin (2 ^ m / 2), (ksS2c.ℓ : ℝ≥0) * δ_rotS2c j
   refine (Probability.PMF.toOuterMeasure_bind_le_add secretLaw _ _ ev
-    (S_rlk + (S_rotC2s + (S_ck + (S_rotS2c + (δ_in : ℝ≥0∞))))) fun s_key _ hs_ok => ?_).trans
-    ((add_le_add hs le_rfl).trans_eq (by ac_rfl))
-  refine toOuterMeasure_pi_kskLaw_bind_le P.b P.kskBound rlkErrLaw _ _ δ_rlk hrlk ev _
-    fun rlkFin hrlk_ok => ?_
-  refine toOuterMeasure_pi_kskLaw_bind_le ksC2s.b ksC2s.noiseBound rotC2sErrLaw _ _ δ_rotC2s
-    hrotC2s ev _ fun rotC2s hrotC2s_ok => ?_
-  refine toOuterMeasure_kskLaw_bind_le ckC2sErrLaw _ _ hck ev _
-    fun ckC2s hck_ok => ?_
-  refine toOuterMeasure_pi_kskLaw_bind_le ksS2c.b ksS2c.noiseBound rotS2cErrLaw _ _ δ_rotS2c
-    hrotS2c ev _ fun rotS2c hrotS2c_ok => ?_
+    (((S_rlk + (S_rotC2s + (S_ck + (S_rotS2c + δ_in))) : ℝ≥0) : ℝ≥0∞))
+    fun s_key _ hs_ok => ?_).trans
+    ((add_le_add hs le_rfl).trans_eq (by
+      push_cast
+      ac_rfl))
+  refine (toOuterMeasure_pi_kskLaw_bind_le P.b P.kskBound rlkErrLaw _ _ δ_rlk hrlk ev _
+    fun rlkFin hrlk_ok => ?_)
+  refine (toOuterMeasure_pi_kskLaw_bind_le ksC2s.b ksC2s.noiseBound rotC2sErrLaw _ _ δ_rotC2s
+    hrotC2s ev _ fun rotC2s hrotC2s_ok => ?_)
+  refine (toOuterMeasure_kskLaw_bind_le ckC2sErrLaw _ _ hck ev _
+    fun ckC2s hck_ok => ?_)
+  refine (toOuterMeasure_pi_kskLaw_bind_le ksS2c.b ksS2c.noiseBound rotS2cErrLaw _ _ δ_rotS2c
+    hrotS2c ev _ fun rotS2c hrotS2c_ok => ?_)
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun a =>
     (Probability.PMF.toOuterMeasure_bind_le_add inPhaseLaw _ badIn ev 0
       fun v_in _ hv_ok => ?_).trans (by simpa only [add_zero] using hin)
