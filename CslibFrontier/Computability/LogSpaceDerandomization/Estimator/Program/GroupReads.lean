@@ -33,7 +33,7 @@ so the updated entry procedure at the last group is an entry operand procedure
 * `encodedUpdatedEntry`: the entry after a group at a retained ordinal.
 * `GroupArgIdx`, `GroupArgIdx.At`, `groupNeed`: the argument registers, the registers of a call
   at a scheduled group, and the need of a group.
-* `UpdatedEntryProc`: the specification.
+* `UpdatedEntryAt`, `UpdatedEntryProc`: the specification at one group and at every group.
 
 ## Main results
 
@@ -151,15 +151,21 @@ theorem groupNeed_pred_add_le {α β c₀ M j : ℕ} (hβ : β ≤ α) (hj : 0 <
 @[expose] def GroupArgIdx.signalAt (E : GroupArgIdx) (g : List ℕ) : Fin 2 :=
   if g.getD E.signal 0 = 0 then 0 else 1
 
-/-- **The updated entry procedure.** At every budget `M` and scheduled group `j`, the procedure `d`
-answers the digits of the entry after the group at the retained ordinal in the index register
-(`encodedUpdatedEntry`). -/
-@[expose] def UpdatedEntryProc : Prop :=
-  ∀ M j, DigitProc Q w W G pl d (E.At A Ok M j)
+/-- **The updated entry procedure of a group.** At the budget `M` and the scheduled group `j`, the
+procedure `d` answers the digits of the entry after the group at the retained ordinal in the index
+register (`encodedUpdatedEntry`). -/
+@[expose] def UpdatedEntryAt (j : ℕ) : Prop :=
+  DigitProc Q w W G pl d (E.At A Ok M j)
     (fun g t => (RowCallData.taskRead P (A.call concreteParams.m Y g) (fun τ M' σ =>
       encodedUpdatedEntry read p N ζBits ηBits c margin τ M' σ (Y.curAt g : ZMod P) j
         (g.getD E.index 0)
         (E.signalAt g)) fun _ => zeroDig) t |>.val) J D (groupNeed α β c₀ M j)
+
+/-- **The updated entry procedure.** At every budget `M` and scheduled group `j`, the procedure `d`
+answers the digits of the entry after the group at the retained ordinal in the index register
+(`UpdatedEntryAt`). -/
+@[expose] def UpdatedEntryProc : Prop :=
+  ∀ M j, UpdatedEntryAt P read p N ζBits ηBits c margin M Q w W G pl d Ok Y A E J D α β c₀ j
 
 /-- **The updated entry procedure at the last group is an entry operand procedure**: at registers
 of the last group `groups M - 1` whose index is the port argument and whose signal is `0`, it
