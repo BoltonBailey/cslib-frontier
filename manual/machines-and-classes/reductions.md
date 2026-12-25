@@ -132,16 +132,22 @@ explicit; equivalence to serialized source transducer output is not proved. Word
 suffix length and well-founded descent are semantic results. Likewise the unary dependency
 and id/negation invariant from Lemma 3.3(1) have no oracle resource certificate.
 Import `CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.VirtualWord` for
-native one-bit access to a fixed original prefix and an already stored suffix.
-`LocalSelfReductionQuery.access_output` connects the actual machine output to the query word;
-`access_state_bound` charges only two binary counters, the literal suffix and a halting bit.
-The [accessor](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/ReadMachine/VirtualWord.lean) certifies
-all five query-machine components in space linear in that state and compiles each fixed-data
-accessor to a native multi-tape machine. With a suffix of at most $\lceil\log_2 n\rceil$ bits
-and an address at most $n$, the encoded state has length at most $16(\log_2 n+1)$.
-The prefix remains read-only input; no reconstructed query is placed in workspace.
-[Checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/VirtualWord.lean) execute empty, length-one,
-non-power-of-two, prefix/suffix boundary and default reads and instantiate native certificates.
+the data wrapper `localQueryAccessData` and fixed-data one-bit access to a fixed original prefix
+and an already stored suffix. `LocalSelfReductionQuery.access_output` connects the fixed-data
+machine output to the query word; `access_state_bound` charges only two binary counters, the
+literal suffix and a halting bit. The
+[accessor](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/ReadMachine/VirtualWord.lean)
+certifies all five query-machine components per fixed data record `d` (with machine and constants
+depending on `d`). With a suffix of at most $\lceil\log_2 n\rceil$ bits and an address at most $n$,
+the encoded state has length at most $16(\log_2 n+1)$. The prefix remains read-only input; no
+reconstructed query is placed in workspace. For the uniform single-machine logspace certificate
+over runtime parameters, use
+`CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeAccess` with
+`Turing.VirtualWord.Runtime.access_inOriginalLogSpace`; for the full Lemma 3.3 transfer, see
+`CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.Transfer`.
+[Checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/VirtualWord.lean)
+execute empty, length-one, non-power-of-two, prefix/suffix boundary, out-of-range, and invalid-cut
+checks alongside `runtime_admissible`, `runtime_output`, and uniform native certificates.
 For runtime parameters, import
 `CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeAccess`.
 The [runtime accessor](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/ReadMachine/VirtualWord/Runtime.lean)
@@ -282,9 +288,11 @@ yet a polynomial-count answer-stream generator; the existing `mapToBits_range_of
 handles a fixed constant bound. Oracle answers also require a native oracle computation contract,
 rather than an assumed ordinary logspace characteristic function for the target language.
 
-**The transfer lemma remains open**: native virtual-input/answer regeneration for the unbounded
-evaluator and the adaptive-to-tt conversion still need proofs. No desired autoreduction is
-assumed as a substitute. Complete NL/P instances, Theorem 3.5, and Sections 4–5 remain under
+Lemma 3.3 (logspace autoreducibility transfer for all four reduction families and the conjunctive
+duals of clauses 3 and 4) is proved in
+`CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.Transfer` by pre-querying
+the polynomial local suffix grid and running the decreasing suffix loop in logarithmic space.
+Complete NL/P instances, Lemma 3.4, Theorem 3.5, and Sections 4-5 remain open under
 [issue #2468](https://github.com/cslib-community/cslib-frontier/issues/2468).
 
 ## Selectivity

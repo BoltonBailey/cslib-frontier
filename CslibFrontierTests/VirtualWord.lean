@@ -7,10 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeAccess
 import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeEvaluator
 import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeGenerate
-import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.VirtualWord
 
 /-!
 # Virtual-word access, runtime accessor, evaluator, and live frame generation tests
@@ -93,6 +91,17 @@ example (i : ℕ) :
       (2 * (VirtualWord.encData d).length + 2) = [[false, false, true].getD i false] :=
   have hq : LocalSelfReductionQuery [false, true, false] [false, false, true] := by decide
   ⟨hq.access_output i, hq.runtime_output i⟩
+
+example :
+    (∀ i ≤ 3, Runtime.Admissible ⟨localQueryAccessData 3 [false, true] i, [false, true, false]⟩) ∧
+    ¬ Runtime.Admissible ⟨localQueryAccessData 3 [false, true] 4, [false, true, false]⟩ ∧
+    Runtime.machine.output
+      (Runtime.encInput ⟨localQueryAccessData 3 [false, true] 4, [false, true, false]⟩)
+      (2 * (VirtualWord.encData (localQueryAccessData 3 [false, true] 4)).length + 2) =
+      [false] := by
+  have hq : LocalSelfReductionQuery [false, true, false] [false, false, true] := by decide
+  refine ⟨fun i hi => hq.runtime_admissible hi, ?_, hq.runtime_output 4⟩
+  simp [Runtime.Admissible, localQueryAccessData]
 
 /-! ### Runtime evaluator -/
 

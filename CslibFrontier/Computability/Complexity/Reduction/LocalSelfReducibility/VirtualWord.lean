@@ -13,23 +13,30 @@ public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord
 /-!
 # Native access to local self-reduction queries
 
-Definitions 3.1–3.2 of [GlasserNguyenReitwiessnerSelmanWitek2013], expanded ECCC TR13-047,
+Definitions 3.1-3.2 of [GlasserNguyenReitwiessnerSelmanWitek2013], expanded ECCC TR13-047,
 printed page 6, fix the original prefix before the last $\lceil\log_2 n\rceil$ bits.
-`LocalSelfReductionQuery.access_output` connects that exact word reconstruction to an actual
-native one-bit accessor. Its state stores the suffix, not the reconstructed query word.
-`LocalSelfReductionQuery.access_state_bound` supplies a uniform logarithmic storage bound;
-`Turing.VirtualWord.access_inSpace` supplies the native multi-tape resource certificate.
+`localQueryAccessData` packages the cut position, stored suffix, and query address as
+`Turing.VirtualWord.Data`; `LocalSelfReductionQuery.access_output` connects exact word
+reconstruction to the fixed-data one-bit accessor `Turing.VirtualWord.machine`, whose state stores
+the suffix rather than the reconstructed query word; `LocalSelfReductionQuery.access_state_bound`
+supplies a uniform logarithmic storage bound.
 
-These are access and storage lemmas for the proof of Lemma 3.3, not its transfer conclusion.
-The suffix is supplied as already stored data. Producing it, consuming regenerated queries or
-answers in a certified evaluator, iterating suffixes and adaptive-to-tt conversion remain open.
+Because `Turing.VirtualWord.machine d` fixes the stored data `d` inside the machine control, this
+module provides only the data packaging, exact output/length identities, and state-size bound. For
+the uniform single-machine logspace certificate over runtime parameters, use
+`CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeAccess`
+(`LocalSelfReductionQuery.runtime_admissible`, `LocalSelfReductionQuery.runtime_output`) together
+with `Turing.VirtualWord.Runtime.access_inOriginalLogSpace`. Live evaluation, frame generation,
+and the Lemma 3.3 logspace autoreducibility transfer are proved in `RuntimeEvaluator`,
+`RuntimeGenerate`, and
+`CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.Transfer`.
 -/
 
 public section
 
 namespace Cslib.Complexity
 
-open Turing Turing.MultiTapeTM
+open Turing
 
 /-- Data stored for one address of a local query. No reconstructed word is stored. -/
 @[expose] def localQueryAccessData (n : ℕ) (suffix : List Bool) (i : ℕ) : VirtualWord.Data :=
@@ -63,18 +70,5 @@ theorem LocalSelfReductionQuery.access_state_bound {x y : List Bool}
       (y.drop (x.length - Nat.clog 2 x.length)) i, halt⟩).length ≤
       16 * (Nat.log2 x.length + 1) :=
   VirtualWord.length_encState_le_log halt (Nat.sub_le _ _) hi h.suffix_length
-
-/-- Actual native logspace access with a fixed stored suffix, on original words of length `n`.
-The suffix length and address bounds are data-size conditions, not machine-certificate premises. -/
-theorem localQueryAccess_inLogSpace (n i : ℕ) (suffix : List Bool)
-    (hi : i ≤ n) (hs : suffix.length ≤ Nat.clog 2 n) :
-    ComputableInLogSpace
-      (fun x : {x : List Bool // x.length = n} =>
-        VirtualWord.answer (localQueryAccessData n suffix i) (x.val.getD i false))
-      ((Function.Embedding.subtype (fun x : List Bool => x.length = n)).trans encBits) encBool :=
-  VirtualWord.access_inLogSpace _ _
-    (fun x hx => by dsimp only [localQueryAccessData]; omega)
-    (fun x hx => by dsimp only [localQueryAccessData]; omega)
-    (fun x hx => by dsimp only [localQueryAccessData]; simpa only [hx] using hs)
 
 end Cslib.Complexity
