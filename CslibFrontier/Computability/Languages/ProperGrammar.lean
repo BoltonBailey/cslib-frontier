@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Languages.ChomskyNormalForm
 
 import CslibFrontier.Computability.Languages.ControlledGrammar.Basic
 import CslibFrontier.Foundations.Order.FiniteFixedPoint
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Proper context-free grammars and Chomsky normal form without `ε`-rules
@@ -56,6 +57,10 @@ This module provides:
   generating `g.language \ {[]}`.
 * `Cslib.ForMathlib.ContextFreeGrammar.exists_proper_sdiff_nil`: every context-free grammar has a
   proper grammar generating its nonempty words.
+* `Cslib.ForMathlib.ContextFreeGrammar.card_elimNilRules_le`,
+  `Cslib.ForMathlib.ContextFreeGrammar.card_elimUnitRules_le`,
+  `Cslib.length_properRulesToCNFRules_le`: bounds on the number of rules after each step, combined
+  in `CslibFrontier.Computability.Languages.ChomskyNormalForm.Size`.
 * `Cslib.ForMathlib.ContextFreeGrammar.exists_cnf_of_isProper`: every proper context-free grammar
   has an equivalent `ChomskyNormalFormGrammar` with `nilRule = false`.
 
@@ -295,6 +300,40 @@ private theorem mem_elimNilRules [DecidableEq T] {g : ContextFreeGrammar T} [Dec
   · rintro ⟨hne, r', hr', hin, hd⟩
     exact ⟨r', hr', r.output, ⟨hd, hne⟩, by cases r; simpa using hin⟩
 
+private theorem length_dropNullableList_le {N : Type*} [DecidableEq N] (S : Finset N)
+    (u : List (Symbol T N)) : (dropNullableList S u).length ≤ 2 ^ u.length := by
+  induction u with
+  | nil => simp [dropNullableList]
+  | cons s rest ih =>
+    rw [List.length_cons, pow_succ]
+    cases s with
+    | terminal a => grind [dropNullableList]
+    | nonterminal B => grind [dropNullableList]
+
+/-- Eliminating `ε`-rules replaces a rule by at most one rule for each set of positions of its
+right-hand side. The number of rules can therefore grow exponentially in the length of the
+right-hand sides, but only linearly in the number of rules. -/
+theorem card_elimNilRules_le [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
+    (elimNilRules g).card ≤ ∑ r ∈ g.rules, 2 ^ r.output.length :=
+  Finset.card_biUnion_le.trans <| Finset.sum_le_sum fun _ _ =>
+    Finset.card_image_le.trans <| (List.toFinset_card_le _).trans <|
+      List.length_filter_le _ _ |>.trans <| length_dropNullableList_le _ _
+
+/-- Every rule of `elimNil g` comes from a rule of `g` with the same left-hand side by erasing
+symbols from the right-hand side. -/
+theorem exists_sublist_of_mem_elimNilRules [DecidableEq T] {g : ContextFreeGrammar T}
+    [DecidableEq g.NT] {r : ContextFreeRule T g.NT} (hr : r ∈ elimNilRules g) :
+    ∃ r' ∈ g.rules, r'.input = r.input ∧ r.output.Sublist r'.output := by
+  obtain ⟨-, r', hr', hin, hd⟩ := mem_elimNilRules.mp hr
+  refine ⟨r', hr', hin, ?_⟩
+  generalize r'.output = u at hd
+  generalize r.output = v at hd
+  clear hin hr' hr
+  induction hd with
+  | nil => exact .slnil
+  | keep _ _ ih => exact ih.cons_cons _
+  | drop _ _ ih => exact ih.cons _
+
 private theorem derives_of_elimNilRules [DecidableEq T] {g : ContextFreeGrammar T}
     [DecidableEq g.NT] {u v : List (Symbol T g.NT)}
     (h : (⟨g.NT, g.initial, elimNilRules g⟩ : ContextFreeGrammar T).Derives u v) :
@@ -501,6 +540,26 @@ private theorem mem_elimUnitRules [DecidableEq T] {g : ContextFreeGrammar T} [De
       | refl => exact ⟨⟨r.input, r.output⟩, hBr, rfl⟩
       | head hstep _ _ => exact ⟨_, hstep, rfl⟩
     exact ⟨r.input, hA, B, hAB, ⟨B, r.output⟩, ⟨hBr, rfl, hnu⟩, rfl⟩
+
+/-- Every rule of `elimUnit g` combines the left-hand side of a rule of `g` with the right-hand side
+of a rule of `g`. -/
+theorem exists_rules_of_mem_elimUnitRules [DecidableEq T] {g : ContextFreeGrammar T}
+    [DecidableEq g.NT] {r : ContextFreeRule T g.NT} (hr : r ∈ elimUnitRules g) :
+    (∃ r₁ ∈ g.rules, r₁.input = r.input) ∧ ∃ r₂ ∈ g.rules, r₂.output = r.output := by
+  obtain ⟨A, hA, hr⟩ := Finset.mem_biUnion.mp hr
+  obtain ⟨B, -, hr⟩ := Finset.mem_biUnion.mp hr
+  obtain ⟨r₂, hr₂, rfl⟩ := Finset.mem_image.mp hr
+  exact ⟨Finset.mem_image.mp hA, r₂, Finset.mem_of_mem_filter r₂ hr₂, rfl⟩
+
+/-- Eliminating unit rules gives at most one rule for each left-hand side and each rule. -/
+theorem card_elimUnitRules_le [DecidableEq T] (g : ContextFreeGrammar T) [DecidableEq g.NT] :
+    (elimUnitRules g).card ≤ (g.rules.image ContextFreeRule.input).card * g.rules.card := by
+  rw [← Finset.card_product]
+  refine (Finset.card_le_card (t := (g.rules.image ContextFreeRule.input ×ˢ g.rules).image
+    fun p => ⟨p.1, p.2.output⟩) fun r hr => ?_).trans Finset.card_image_le
+  obtain ⟨hin, r₂, hr₂, hout⟩ := exists_rules_of_mem_elimUnitRules hr
+  exact Finset.mem_image.mpr ⟨(r.input, r₂),
+    Finset.mem_product.mpr ⟨Finset.mem_image.mpr hin, hr₂⟩, by rw [hout]⟩
 
 private theorem derives_of_elimUnitRules [DecidableEq T] {g : ContextFreeGrammar T}
     [DecidableEq g.NT] {u v : List (Symbol T g.NT)}
@@ -718,6 +777,39 @@ private theorem mem_indexedProperRulesToCNF {N : Type} (rs : List (ContextFreeRu
         exact Or.inl (by simpa using hc)
       | succ k =>
         exact Or.inr ⟨k, r', hget, by simpa [Nat.add_assoc, Nat.add_comm 1 k] using hc⟩
+
+private theorem length_termLeafRules_le {N : Type} (i j : ℕ) (l : List (Symbol T N)) :
+    (termLeafRules i j l).length ≤ l.length := by
+  fun_induction termLeafRules i j l <;> grind
+
+private theorem length_binarizeChain {N : Type} (i : ℕ) (lhs : ProperCNFNT N) (j : ℕ)
+    (s₀ s₁ : Symbol T N) (rest : List (Symbol T N)) :
+    (binarizeChain i lhs j s₀ s₁ rest).length = rest.length + 1 := by
+  fun_induction binarizeChain i lhs j s₀ s₁ rest <;> grind
+
+private theorem length_properRuleToCNF_le {N : Type} (i : ℕ) (r : ContextFreeRule T N) :
+    (properRuleToCNF i r).length ≤ 2 * r.output.length - 1 := by
+  unfold properRuleToCNF
+  split <;> rename_i h <;> rw [h]
+  · simp
+  · simp
+  · simp
+  · rename_i s₀ s₁ rest
+    have := length_termLeafRules_le i 0 (s₀ :: s₁ :: rest)
+    simp only [List.length_append, List.length_cons, length_binarizeChain] at this ⊢
+    omega
+
+/-- A proper rule with a right-hand side of length `k` becomes at most `2 * k - 1` rules in Chomsky
+normal form: `k - 1` rules `A → B C` and one rule for each terminal. -/
+theorem length_properRulesToCNFRules_le {N : Type} (rules : List (ContextFreeRule T N)) :
+    (properRulesToCNFRules rules).length ≤ (rules.map fun r => 2 * r.output.length - 1).sum := by
+  unfold properRulesToCNFRules
+  generalize 0 = i
+  induction rules generalizing i with
+  | nil => simp [indexedProperRulesToCNF]
+  | cons r rs ih =>
+    rw [indexedProperRulesToCNF, List.length_append, List.map_cons, List.sum_cons]
+    exact Nat.add_le_add (length_properRuleToCNF_le i r) (ih (i + 1))
 
 private theorem mem_termLeafRules {N : Type} (i base : ℕ) (l : List (Symbol T N))
     (c : ChomskyNormalFormRule T (ProperCNFNT N)) :

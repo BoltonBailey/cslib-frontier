@@ -11,7 +11,13 @@ public import CslibFrontier.Algorithms.Lean.CYK.Basic
 public import CslibFrontier.Algorithms.Lean.Parsing.Earley
 public import CslibFrontier.Algorithms.WordRAM.CYK
 
+import CslibFrontier.Computability.Complexity.Classes.P.ContextFree
+import CslibFrontier.Computability.Languages.ContextFreeLanguage
+import CslibFrontier.Computability.Languages.ContextFreePumping
+import CslibFrontier.Computability.Languages.Dyck
+import CslibFrontier.Tactic.PolyTime
 meta import CslibFrontier.Algorithms.Lean.CYK.Basic
+meta import CslibFrontier.Computability.Languages.ChomskyNormalForm.Size
 
 /-!
 # The Cocke–Younger–Kasami algorithm: worked examples
@@ -24,7 +30,9 @@ the Word-RAM program `cykProgram` and its running-time certificates. The file al
 bundled `nilRule` invariant is not vacuous. Two grammars outside Chomsky normal form, one with an
 `ε`-rule and a unit cycle and one without `ε`, are recognized through `cykRecognize`, checked by
 `#guard`: the conversion to Chomsky normal form keeps its fixed-point computations unexposed, so
-the kernel does not unfold it.
+the kernel does not unfold it. For the same reason `#guard` checks the size of the converted
+grammars. The last examples place a context-free language of bit strings in `P` and show that
+`P` contains languages that are not context-free.
 -/
 
 set_option linter.hashCommand false
@@ -218,7 +226,8 @@ example : ∃ n ≤ 42 * 10 * 8,
   rw [hval] at hexec
   exact ⟨n, hle, hexec, run_mono hexec.run_eq hle⟩
 
--- Single-letter accepted witness (`S → 0` on `[0]`, exercising `|w| = 1` with `cykFinalRead = 1`)
+/-- Single-letter accepted witness: `S → 0` on `[0]`, exercising `|w| = 1` with
+`cykFinalRead = 1`. -/
 def singleLetterInst : CYKInstance where
   numNTs := 1
   initial := 0
@@ -275,7 +284,7 @@ example : Nonempty (ContextFreeGrammar.ParseTree anbn.toCFG (.nonterminal N.X)
 /-- Balanced parentheses with an `ε`-rule, a right-hand side of length three containing terminals,
 and the unit cycle `S → U → S`, writing `S = false` and `U = true`:
 `S → ε | ( S ) | S S | U`, `U → S`. -/
-private meta abbrev parens : ContextFreeGrammar Char where
+meta abbrev parens : ContextFreeGrammar Char where
   NT := Bool
   initial := false
   rules := {⟨false, []⟩, ⟨false, [.terminal '(', .nonterminal false, .terminal ')']⟩,
@@ -302,8 +311,72 @@ private meta abbrev anbnCFG : ContextFreeGrammar Char where
 #guard cykRecognize anbnCFG ['a', 'a', 'b', 'b']
 #guard !cykRecognize anbnCFG ['a', 'b', 'a', 'b']
 
+-- the same tests through the `Decidable` instance for membership in the language
+#guard decide (['a', 'a', 'b', 'b'] ∈ anbnCFG.language)
+#guard decide (['a', 'b', 'b'] ∉ anbnCFG.language)
+
+/-- The grammar without rules generates the empty language. -/
+private meta abbrev noRules : ContextFreeGrammar Char := ⟨Unit, (), ∅⟩
+
+#guard decide ([] ∉ noRules.language)
+#guard decide (['a'] ∉ noRules.language)
+
+/-! ### Size of the Chomsky normal form -/
+
+open Cslib.ForMathlib.ContextFreeGrammar
+
+/-- The rules of `toProper parens`: `S` and `U` both get `( S )`, `( )` and `S S`. -/
+meta abbrev parensProper : List (ContextFreeRule Char Bool) :=
+  [false, true].flatMap fun A => [⟨A, [.terminal '(', .nonterminal false, .terminal ')']⟩,
+    ⟨A, [.terminal '(', .terminal ')']⟩, ⟨A, [.nonterminal false, .nonterminal false]⟩]
+
+#guard (toProper parens).rules = parensProper.toFinset
+-- `2 * (n * (p * 2 ^ m) * (2 * m - 1)) = 800` bounds the number of rules, for `p = 5` rules with
+-- `n = 2` left-hand sides and right-hand sides of length at most `m = 3`
+#guard (parens.toChomskyNormalForm parensProper).rules.length = 19
+#guard (parens.toChomskyNormalForm parensProper).nilRule
+#guard (parens.toChomskyNormalForm parensProper).nonterminals.card = 13
+
+/-- `S → A₁ A₂ A₃ A₄` and `Aᵢ → aᵢ | ε`, writing `S = 0`, `Aᵢ = i` and `aᵢ = i`. -/
+meta abbrev optionalLetters : ContextFreeGrammar ℕ where
+  NT := ℕ
+  initial := 0
+  rules := {⟨0, [1, 2, 3, 4].map .nonterminal⟩} ∪
+    ({1, 2, 3, 4} : Finset ℕ).image (fun i => ⟨i, [.terminal i]⟩) ∪
+    ({1, 2, 3, 4} : Finset ℕ).image fun i => ⟨i, []⟩
+
+-- removing `ε`-rules turns the rule of length `4` into `2 ^ 4 - 1` rules
+#guard (elimNilRules optionalLetters).card = (2 ^ 4 - 1) + 4
+#guard decide ([1, 3, 4] ∈ optionalLetters.language)
+#guard decide ([3, 1] ∉ optionalLetters.language)
+
+/-! ### Context-free languages in `P` -/
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-- Balanced brackets as bit strings, with `true` for the opening bracket. -/
+example : (Language.map (fun s : Cslib.Language.DyckSymbol Unit => s matches .opening _)
+    (Cslib.Language.dyckLanguage Unit) : Set (List Bool)) ∈ P encBits :=
+  mem_P_encBits_of_isContextFree
+    (Cslib.Language.IsContextFree.map _ (Cslib.Language.isContextFree_dyckLanguage Unit))
+
+/-- The inclusion of the context-free languages in `P` is strict: `{0ⁿ1ⁿ0ⁿ | n ≥ 1}` is in `P`. -/
+example : ∃ L : Language Bool, (L : Set (List Bool)) ∈ P encBits ∧ ¬ L.IsContextFree := by
+  refine ⟨Cslib.Language.aba false true, ⟨fun w => decide (1 ≤ w.length / 3) &&
+    decide (w = List.replicate (w.length / 3) false ++ List.replicate (w.length / 3) true ++
+      List.replicate (w.length / 3) false), by polytime, fun w => ?_⟩,
+    Cslib.Language.not_isContextFree_aba (by decide)⟩
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  refine ⟨fun ⟨n, hn, hw⟩ => ?_, fun h => ⟨_, h⟩⟩
+  have hlen : w.length / 3 = n := by
+    rw [hw]
+    simp only [List.length_append, List.length_replicate]
+    omega
+  exact hlen ▸ ⟨hn, hw⟩
+
 /-! ### Executable cubic-time regression checks (`len = 7`, `len = 25`) -/
 
+/-- The ambiguous grammar `S → 0 | S S`. -/
 @[expose] meta def ambigBinary : ChomskyNormalFormGrammar ℕ where
   NT := ℕ
   initial := 0

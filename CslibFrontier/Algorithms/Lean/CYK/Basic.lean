@@ -44,6 +44,8 @@ conversion `ContextFreeGrammar.toChomskyNormalForm`. A Word-RAM implementation a
   Chomsky normal form is decidable.
 * `Cslib.Algorithms.Lean.CYK.cykRecognize_eq_true_iff`: CYK after conversion to Chomsky normal
   form accepts exactly the words of an arbitrary context-free grammar.
+* `Cslib.Algorithms.Lean.CYK.decidableMemLanguageOfContextFree`: membership in the language of an
+  arbitrary context-free grammar is decidable.
 * `Cslib.Algorithms.Lean.CYK.nodup_table_and_length_le`: every cell is a list without repetitions
   of at most `|R|` nonterminals.
 
@@ -481,6 +483,12 @@ def cykRecognizeImpl (w : List T) : Bool :=
 @[csimp] theorem cykRecognize_eq_cykRecognizeImpl : @cykRecognize = @cykRecognizeImpl := by
   funext T _ g _ w
   simp only [cykRecognize, cykRecognizeImpl, cyk_eq_cykImpl]
+
+/-- Membership in the language of an arbitrary context-free grammar is decidable, by conversion to
+Chomsky normal form and CYK. The priority is low so that a grammar already in Chomsky normal form
+uses `decidableMemLanguage`, which skips the conversion. -/
+instance (priority := low) decidableMemLanguageOfContextFree : DecidablePred (· ∈ g.language) :=
+  fun w => decidable_of_iff _ (cykRecognize_eq_true_iff g w)
 
 end FastContextFree
 

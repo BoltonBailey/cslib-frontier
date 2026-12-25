@@ -12744,8 +12744,8 @@ Motivated the original combinatorial conflict-coloring foundations and non-disjo
 Michael Sipser.
 *Introduction to the Theory of Computation*, third edition.
 Cengage Learning, 2013.
-Cited for Definition 2.8 (Chomsky normal form: rules `A → BC` and `A → a`, with `S → ε` permitted for the start variable `S`, and `S` forbidden on every right-hand side; the library's `ChomskyNormalFormGrammar` imposes the latter restriction only when `S → ε` is present) and Theorem 7.16 ("Every context-free language is a member of P", proved by the CYK dynamic program).
-Both locators were checked against secondary course material, not the printed book.
+Cited for Definition 2.8 and Theorem 2.9 (§2.1, pp. 109–110; Chomsky normal form: rules `A → BC` and `A → a`, with `S → ε` permitted for the start variable `S`, and `S` forbidden on every right-hand side; the library's `ChomskyNormalFormGrammar` imposes the latter restriction only when `S → ε` is present), Theorem 7.16 (§7.2, pp. 290–291; "Every context-free language is a member of P", proved by the CYK dynamic program), and Theorem 4.9 (§4.1, p. 200; "Every context-free language is decidable", cited in [P/ContextFree.lean](../CslibFrontier/Computability/Complexity/Classes/P/ContextFree.lean)).
+An independent non-author primary-source check in PR #22257 (`https://github.com/cslib-community/cslib-frontier/pull/22257#issuecomment-8055278419`) verified those third-edition locators against course PDF excerpts ([§7.2, pp. 290–291](https://www.cs.swarthmore.edu/courses/CS46/CS46website21/misc/CNF-alg.pdf#page=1) and [§4.1, p. 200](https://www.cs.swarthmore.edu/~fontes/cs46/20s/misc/Sipser-ch4.pdf#page=5)).
 Also cited for §5.2 and Theorem 5.15 (Post's correspondence problem is undecidable, proved through the modified problem MPCP by a reduction from `A_TM`).
 That locator was checked against secondary summaries, not the printed book.
 
