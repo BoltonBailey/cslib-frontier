@@ -238,6 +238,16 @@ theorem emitReg_gridCopies_pair {r₁ r₂ v₁ v₂ d : ℕ}
       (emitReg prog (.gridCopies [r₁, r₂] d)).1 (max v₁ v₂ / d + 1) :=
   of_emitReg (by rw [CompactReg.evalRaw_gridCopies_pair, h₁.2, h₂.2]) hle
 
+/-- An emitted grid copy count of a list of registers holds its value, if it is at most
+`bound`. -/
+theorem emitReg_gridCopies_map {α : Type*} {l : List α} {reg val : α → ℕ} {d : ℕ}
+    (h : ∀ a ∈ l, RegHolds bound input prog (reg a) (val a)) (hle : listMax val l / d + 1 ≤ bound) :
+    RegHolds bound input (emitReg prog (.gridCopies (l.map reg) d)).2
+      (emitReg prog (.gridCopies (l.map reg) d)).1 (listMax val l / d + 1) :=
+  of_emitReg (by
+    simp only [CompactReg.evalRaw, listMax, List.map_map, Function.comp_def]
+    rw [List.map_congr_left fun a ha => (h a ha).2]) hle
+
 end RegHolds
 
 /-- Extending a compact program preserves a register's index and value, and carries along a

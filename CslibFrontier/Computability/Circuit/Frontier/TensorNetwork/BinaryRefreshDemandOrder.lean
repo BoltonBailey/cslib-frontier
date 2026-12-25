@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshRegionMaximum
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshRegions
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegionAdmission
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshGraphWords
 import CslibFrontier.Foundations.Data.Fin.Prod
@@ -19,6 +20,9 @@ Every old arc contributes its width once at its departure and once at its arriva
 permutation visits each dense tie address exactly once.
 The width law is `demandOrder_width`. The address computation `demandPermutation_read`
 uses the dart word on the first pass and its stored route on the second.
+Read backwards, the numbering names the old dart `planTieArc` of each tie of a region. That dart
+leaves or enters the region (`demandOrder_symm_mem_incidentArcs`), and the tie has its width
+(`blockWidth_eq_planTieArc`).
 -/
 
 public section
@@ -68,6 +72,34 @@ theorem demandOrder_width {K : Type} (N : L.Network K) (t : Fin 2)
     simp only [BundlePlan.blockWidth, ite_eq_right side, plan, Prod.mk.eta, Equiv.symm_apply_apply]
     change N.width ((input L).edges.symm ((input L).edges e)) = _
     rw [Equiv.symm_apply_apply]
+
+/-- The old dart at either end of a tie of a region leaves or enters that region. -/
+theorem demandOrder_symm_mem_incidentArcs (y : Fin n × BitString r)
+    (a : RefreshTie (Fin (2 ^ p))) : ((demandOrder L).symm (y, a)).2 ∈ incidentArcs L {y} := by
+  obtain ⟨⟨t, e⟩, h⟩ := (demandOrder L).surjective (y, a)
+  obtain rfl : y = (demandOrder L (t, e)).1 := congrArg Prod.fst h.symm
+  rw [← h, Equiv.symm_apply_apply]
+  by_cases side : t = 0
+  · subst t
+    exact Or.inl (Set.mem_singleton_iff.mpr rfl)
+  · have mov : endDart L t e = L.route e := by simp [endDart, side]
+    change (oldSite ((input L).edges e)).1 ∈ {((input L).edges (endDart L t e)).1.1} ∨
+      (base L ((input L).edges e).1).1 ∈ {((input L).edges (endDart L t e)).1.1}
+    rw [mov, input_route]
+    exact Or.inr (Set.mem_singleton_iff.mpr rfl)
+
+/-- The old dart whose width the tie `a` of region `y` carries. -/
+@[expose] def planTieArc (y : Fin n × BitString r) (a : RefreshTie (Fin (2 ^ p))) :
+    Arc n (2 ^ p) (p + r) :=
+  ((demandOrder L).symm (y, a)).2
+
+/-- A tie of a region has the width of the old dart that it reads. -/
+theorem blockWidth_eq_planTieArc {K : Type} (N : L.Network K) (y : Fin n × BitString r)
+    (a : RefreshTie (Fin (2 ^ p))) :
+    (plan L N).blockWidth y a = N.width (planTieArc L y a) := by
+  have h := demandOrder_width L N ((demandOrder L).symm (y, a)).1 ((demandOrder L).symm (y, a)).2
+  simp only [Prod.mk.eta, Equiv.apply_symm_apply] at h
+  exact h
 
 /-- Dense row-major offset, computed from the departure or arrival dart word. -/
 @[expose] def demandCell (p r side dart : ℕ) : ℕ :=

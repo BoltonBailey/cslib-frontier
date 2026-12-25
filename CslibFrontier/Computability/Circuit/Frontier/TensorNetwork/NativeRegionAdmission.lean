@@ -29,6 +29,7 @@ on every candidate, including words outside the rectangle.
 * `code` runs both scans and then the energy comparison, leaving its answer in `verdict`.
 * `initial` places the two scan inputs and the four energy coefficients in the registers.
 * `arcOrder` and `tieOrder` are the memory orders of the proposed and old widths.
+* `tieEnum` lists the refresh ties in the order `tieOrder`.
 
 ## Main results
 
@@ -74,6 +75,14 @@ variable {D : Type} [Fintype D] {n : ℕ}
 /-- The physical incoming and outgoing demand fields have two port coordinates each. -/
 @[expose] def tieOrder (n : ℕ) : RefreshTie (Fin n) ≃ Fin (2 * (n * n)) :=
   ((Equiv.refl (Fin 2)).prodCongr finProdFinEquiv).trans finProdFinEquiv
+
+/-- All refresh ties in the order `tieOrder`, for a program that reads one value per tie. -/
+@[expose] def tieEnum (n : ℕ) : List (RefreshTie (Fin n)) :=
+  List.ofFn (tieOrder n).symm
+
+/-- `tieEnum n` lists every refresh tie. -/
+theorem mem_tieEnum (a : RefreshTie (Fin n)) : a ∈ tieEnum n :=
+  List.mem_ofFn.mpr ⟨tieOrder n a, (tieOrder n).symm_apply_apply a⟩
 
 /-- One guarded scan in the register bank `f`, matched to the widths read in the order `ord`. -/
 private theorem scan_exec {ι : Type} [Fintype ι] {w count base head limit : ℕ}
