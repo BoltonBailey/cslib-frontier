@@ -33,9 +33,10 @@ multiplication (`mulCiphertexts`) on top of the encryption and decryption algori
 * `Cslib.Crypto.OkamotoUchiyama.pkModulus`, `Cslib.Crypto.OkamotoUchiyama.skPrimeP`,
   `Cslib.Crypto.OkamotoUchiyama.publicKeyOf`, `Cslib.Crypto.OkamotoUchiyama.secretKeyOf`:
   key-format accessors and constructors matching `OkamotoUchiyama.Concrete`.
-* `Cslib.Crypto.OkamotoUchiyama.isValidBase`, `Cslib.Crypto.OkamotoUchiyama.validBaseUnits`,
+* `Cslib.Crypto.OkamotoUchiyama.validBaseUnits`,
   `Cslib.Crypto.OkamotoUchiyama.validBaseLeftHom`, `Cslib.Crypto.OkamotoUchiyama.sampleValidBase`:
-  valid-base predicate, unit finset, order-`p` projection, and capped rejection sampler.
+  unit finset (over `isValidBase` from `OkamotoUchiyama.Concrete`), order-`p` projection, and
+  capped rejection sampler.
 * `Cslib.Crypto.OkamotoUchiyama.publicKeyLaw`,
   `Cslib.Crypto.OkamotoUchiyama.keyGenFromModulus`,
   `Cslib.Crypto.OkamotoUchiyama.mulCiphertexts`: ideal public-key law, modulus-driven key
@@ -78,35 +79,24 @@ open Cslib.Crypto Cslib.ForMathlib.ZMod Cslib.Probability Turing.MultiTapeTM
 @[expose] def publicKeyOf (N g h : ℕ) : List Bool :=
   encProd encNat (encProd encNat encNat) (N, (g, h))
 
-/-- Encode `(p, g)` as an Okamoto–Uchiyama secret key bitstring. -/
-@[expose] def secretKeyOf (p g : ℕ) : List Bool :=
-  encProd encNat encNat (p, g)
+/-- Encode `(p, q, g)` as an Okamoto-Uchiyama secret key bitstring. -/
+@[expose] def secretKeyOf (p q g : ℕ) : List Bool :=
+  encProd encNat (encProd encNat encNat) (p, (q, g))
 
 @[simp] theorem pkModulus_publicKeyOf (N g h : ℕ) :
     pkModulus (publicKeyOf N g h) = N := by
   simp [pkModulus, publicKeyOf]
 
-@[simp] theorem skPrimeP_secretKeyOf (p g : ℕ) :
-    skPrimeP (secretKeyOf p g) = p := by
+@[simp] theorem skPrimeP_secretKeyOf (p q g : ℕ) :
+    skPrimeP (secretKeyOf p q g) = p := by
   simp [skPrimeP, secretKeyOf]
 
 /-! ### Valid bases, cardinality, and capped rejection sampling -/
-
-/-- Decidable check that `0 < g < p^2 * q` is coprime to `p^2 * q` and
-`powMod (p^2) g (p - 1) ≠ 1`. -/
-@[expose] def isValidBase (p q g : ℕ) : Bool :=
-  decide (0 < g) && decide (g < modulus p q) && decide (Nat.gcd g (modulus p q) = 1) &&
-    !(powMod (p ^ 2) g (p - 1) == 1)
 
 /-- The finite set of units `u ∈ (ZMod (p^2 * q))ˣ` whose projection modulo `p^2` satisfies
 `u^(p - 1) ≠ 1`. -/
 @[expose] def validBaseUnits (p q : ℕ) [NeZero (modulus p q)] : Finset (ZMod (modulus p q))ˣ :=
   Finset.univ.filter fun u => (reducePSq p q u.val) ^ (p - 1) ≠ 1
-
-private theorem isValidBase_iff {p q g : ℕ} :
-    isValidBase p q g = true ↔
-      0 < g ∧ g < modulus p q ∧ Nat.gcd g (modulus p q) = 1 ∧ powMod (p ^ 2) g (p - 1) ≠ 1 := by
-  simp [isValidBase, Bool.and_eq_true, and_assoc]
 
 /-- Arithmetic `powMod (p ^ 2) g (p - 1) = 1` agrees with `(g : ZMod (p ^ 2)) ^ (p - 1) = 1`. -/
 theorem powMod_psq_eq_one_iff {p : ℕ} (hp : 1 < p) (g : ℕ) :
@@ -558,7 +548,7 @@ noncomputable def keyGenFromModulus (gen : ℕ → ProbComp ModulusDesc) (n : �
   let g ← sampleValidBase n d.p d.q
   let N := modulus d.p d.q
   let h := powMod N g N
-  return (publicKeyOf N g h, secretKeyOf d.p g)
+  return (publicKeyOf N g h, secretKeyOf d.p d.q g)
 
 /-- Word-level homomorphic ciphertext multiplication modulo `pkModulus pk`. -/
 @[expose] def mulCiphertexts (pk ct₁ ct₂ : List Bool) : List Bool :=
@@ -567,15 +557,6 @@ noncomputable def keyGenFromModulus (gen : ℕ → ProbComp ModulusDesc) (n : �
 /-! ### Polynomial-time computability and PPT certificates -/
 
 attribute [local fun_prop] computableInPolyTime_powMod
-
-private theorem computableInPolyTime_isValidBase :
-    ComputableInPolyTime (fun ⟨p, q, g⟩ => isValidBase p q g)
-      (encProd encNat (encProd encNat encNat)) encBool := by
-  have _ : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.gcd p.1 p.2) (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_gcd' (.fst _ _) (.snd _ _)
-  have hsq : ∀ p : ℕ, p ^ 2 = p * p := sq
-  simp only [isValidBase, modulus, hsq]
-  realize_ppt
 
 private theorem computableInPolyTime_fallbackValidBase :
     ComputableInPolyTime (fun ⟨p, q⟩ => fallbackValidBase p q)
@@ -613,7 +594,9 @@ theorem isPPTOn_sampleValidBase {α : Type} {input : α ↪ List Bool} {n p q : 
       (encProd input encBits) (encOption encNat) := by
     have _ : ComputableInPolyTime (fun x => p x) input encNat := hp
     have _ : ComputableInPolyTime (fun x => q x) input encNat := hq
-    have _ := computableInPolyTime_isValidBase
+    have _ : ComputableInPolyTime (fun ⟨p', q', g'⟩ => isValidBase p' q' g')
+        (encProd encNat (encProd encNat encNat)) encBool :=
+      computableInPolyTime_isValidBase (by fun_prop) (by fun_prop) (by fun_prop)
     dsimp only [validBaseSpec]
     realize_ppt
   have hfb : ComputableInPolyTime (fun x => fallbackValidBase (p x) (q x)) input encNat :=
@@ -651,7 +634,7 @@ theorem exists_of_mem_support_keyGenFromModulus (gen : ℕ → ProbComp ModulusD
     ∃ d ∈ (ProbComp.eval (gen n)).support, ∃ g : ℕ,
       isValidBase d.p d.q g = true ∧
       keys = (publicKeyOf (modulus d.p d.q) g
-        (powMod (modulus d.p d.q) g (modulus d.p d.q)), secretKeyOf d.p g) := by
+        (powMod (modulus d.p d.q) g (modulus d.p d.q)), secretKeyOf d.p d.q g) := by
   rw [keyGenFromModulus, ProbComp.eval_bind, PMF.mem_support_bind_iff] at h
   obtain ⟨d, hd, hg_bind⟩ := h
   rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hg_bind
@@ -696,47 +679,59 @@ private theorem natCast_encryptNat_eq {p q : ℕ} [NeZero (modulus p q)] (g m r 
   rw [ZMod.natCast_mod, Nat.cast_mul, natCast_powMod hN, natCast_powMod hN,
     natCast_powMod hN, enc, publicH]
 
-private theorem decryptNat_validBase (d : ModulusDesc) {g : ℕ} (hg : isValidBase d.p d.q g = true)
-    (c : ℕ) :
-    decryptNat d.p g c = (dec d.p d.q (g : ZMod (modulus d.p d.q))
+private theorem decryptNat_validBase (d : ModulusDesc) {g c : ℕ}
+    (hg : isValidBase d.p d.q g = true) (hcN : c < modulus d.p d.q)
+    (hcop : Nat.Coprime c (modulus d.p d.q)) :
+    decryptNat d.p d.q g c = some (dec d.p d.q (g : ZMod (modulus d.p d.q))
       (c : ZMod (modulus d.p d.q))).val :=
-  decryptNat_eq d.prime_p (validKey_of_isValidBase d.prime_p hg) c
+  decryptNat_eq d.prime_p d.two_lt_p d.two_lt_q d.ne_pq hg hcN hcop
+
+private theorem coprime_encryptNat_of_isValidBase {p q g : ℕ}
+    (hg : isValidBase p q g = true) (m r : ℕ) :
+    Nat.Coprime (powMod (modulus p q) g m *
+      powMod (modulus p q) (powMod (modulus p q) g (modulus p q)) r % modulus p q)
+      (modulus p q) :=
+  have hgcop : Nat.Coprime g (modulus p q) := (isValidBase_iff.mp hg).2.2.1
+  (ZMod.coprime_mod_iff_coprime _ _).mpr
+    ((coprime_powMod hgcop m).mul_left (coprime_powMod (coprime_powMod hgcop _) r))
 
 /-- Every ciphertext in the support of `encrypt` under a `keyGenFromModulus` key decrypts exactly
-to `encNat m` whenever `m < skPrimeP keys.2`. -/
+to `some (encNat m)` whenever `m < skPrimeP keys.2`. -/
 theorem decrypt_encrypt_keyGenFromModulus (gen : ℕ → ProbComp ModulusDesc) (n m : ℕ)
     {keys : List Bool × List Bool} {ct : List Bool}
     (hkeys : keys ∈ (ProbComp.eval (keyGenFromModulus gen n)).support)
     (hct : ct ∈ (ProbComp.eval (encrypt n keys.1 m)).support)
     (hm : m < skPrimeP keys.2) :
-    decrypt keys.2 ct = encNat m := by
+    decrypt keys.2 ct = some (encNat m) := by
   obtain ⟨d, _, g, hg, rfl⟩ := exists_of_mem_support_keyGenFromModulus gen n hkeys
   dsimp only at hm hct ⊢
   rw [publicKeyOf] at hct
-  obtain ⟨r, rfl⟩ := exists_of_mem_support_encrypt hct
+  obtain ⟨r, _, _, rfl⟩ := exists_of_mem_support_encrypt hct
   simp only [skPrimeP_secretKeyOf] at hm
   have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
   have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
-  simp only [decrypt, secretKeyOf, undelimit_encProd, dropDelimited_encProd, ofBits_encNat]
-  apply congrArg encNat
-  rw [decryptNat_validBase d hg, natCast_encryptNat_eq,
+  have hNpos : 0 < modulus d.p d.q := modulus_pos d.prime_p.pos d.prime_q.pos
+  simp only [decrypt, secretKeyOf, undelimit_encProd, dropDelimited_encProd, ofBits_encNat,
+    beq_self_eq_true, Bool.and_self, ↓reduceIte]
+  rw [decryptNat_validBase d hg (Nat.mod_lt _ hNpos) (coprime_encryptNat_of_isValidBase hg m r),
+    Option.map_some, natCast_encryptNat_eq,
     dec_enc d.prime_q.pos (validKey_of_isValidBase d.prime_p hg) m r, ZMod.val_natCast_of_lt hm]
 
 /-- Exact probabilistic decryption correctness: encrypting and decrypting any message `m` smaller
-than every prime `d.p` in the support of `gen n` equals `PMF.pure (encNat m)`. -/
+than every prime `d.p` in the support of `gen n` equals `PMF.pure (some (encNat m))`. -/
 theorem eval_decrypt_encrypt_keyGenFromModulus (gen : ℕ → ProbComp ModulusDesc) (n m : ℕ)
     (hm : ∀ d ∈ (ProbComp.eval (gen n)).support, m < d.p) :
     ProbComp.eval (do
       let keys ← keyGenFromModulus gen n
       let ct ← encrypt n keys.1 m
-      return decrypt keys.2 ct) = PMF.pure (encNat m) := by
+      return decrypt keys.2 ct) = PMF.pure (some (encNat m)) := by
   rw [ProbComp.eval_bind, ← PMF.bind_const (ProbComp.eval (keyGenFromModulus gen n))
-    (PMF.pure (encNat m))]
+    (PMF.pure (some (encNat m)))]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
   obtain ⟨d, hd, _, _, hkeys_eq⟩ := exists_of_mem_support_keyGenFromModulus gen n hkeys
   have hm_sk : m < skPrimeP keys.2 := hkeys_eq ▸ by simpa using hm d hd
   rw [ProbComp.eval_bind, ← PMF.bind_const (ProbComp.eval (encrypt n keys.1 m))
-    (PMF.pure (encNat m))]
+    (PMF.pure (some (encNat m)))]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
   rw [ProbComp.eval_pure, decrypt_encrypt_keyGenFromModulus gen n m hkeys hct hm_sk]
 
@@ -747,19 +742,25 @@ theorem decrypt_mulCiphertexts (gen : ℕ → ProbComp ModulusDesc) (n : ℕ)
     (hkeys : keys ∈ (ProbComp.eval (keyGenFromModulus gen n)).support)
     (hct₁ : ct₁ ∈ (ProbComp.eval (encrypt n keys.1 m₁)).support)
     (hct₂ : ct₂ ∈ (ProbComp.eval (encrypt n keys.1 m₂)).support) :
-    decrypt keys.2 (mulCiphertexts keys.1 ct₁ ct₂) = encNat ((m₁ + m₂) % skPrimeP keys.2) := by
+    decrypt keys.2 (mulCiphertexts keys.1 ct₁ ct₂) =
+      some (encNat ((m₁ + m₂) % skPrimeP keys.2)) := by
   obtain ⟨d, _, g, hg, rfl⟩ := exists_of_mem_support_keyGenFromModulus gen n hkeys
   dsimp only at hct₁ hct₂ ⊢
   rw [publicKeyOf] at hct₁ hct₂
-  obtain ⟨r₁, rfl⟩ := exists_of_mem_support_encrypt hct₁
-  obtain ⟨r₂, rfl⟩ := exists_of_mem_support_encrypt hct₂
+  obtain ⟨r₁, _, _, rfl⟩ := exists_of_mem_support_encrypt hct₁
+  obtain ⟨r₂, _, _, rfl⟩ := exists_of_mem_support_encrypt hct₂
   have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
   have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
+  have hNpos : 0 < modulus d.p d.q := modulus_pos d.prime_p.pos d.prime_q.pos
+  have hcop := (ZMod.coprime_mod_iff_coprime _ _).mpr
+    ((coprime_encryptNat_of_isValidBase hg m₁ r₁).mul_left
+      (coprime_encryptNat_of_isValidBase hg m₂ r₂))
   simp only [decrypt, mulCiphertexts, secretKeyOf, publicKeyOf, pkModulus,
-    undelimit_encProd, dropDelimited_encProd, ofBits_encNat, skPrimeP]
-  apply congrArg encNat
-  rw [decryptNat_validBase d hg, ZMod.natCast_mod, Nat.cast_mul, natCast_encryptNat_eq,
-    natCast_encryptNat_eq, dec_mul_enc d.prime_q.pos (validKey_of_isValidBase d.prime_p hg)
-      m₁ m₂ r₁ r₂, ← Nat.cast_add, ZMod.val_natCast]
+    undelimit_encProd, dropDelimited_encProd, ofBits_encNat, skPrimeP,
+    beq_self_eq_true, Bool.and_self, ↓reduceIte]
+  rw [decryptNat_validBase d hg (Nat.mod_lt _ hNpos) hcop, Option.map_some, ZMod.natCast_mod,
+    Nat.cast_mul, natCast_encryptNat_eq, natCast_encryptNat_eq,
+    dec_mul_enc d.prime_q.pos (validKey_of_isValidBase d.prime_p hg) m₁ m₂ r₁ r₂,
+    ← Nat.cast_add, ZMod.val_natCast]
 
 end Cslib.Crypto.OkamotoUchiyama

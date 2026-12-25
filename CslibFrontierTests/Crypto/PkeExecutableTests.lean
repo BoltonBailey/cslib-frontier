@@ -1316,15 +1316,16 @@ private def bp35 : BalancedModulus.Desc :=
       (size_eq_three (by norm_num) (by norm_num)).symm⟩⟩
 
 private def d175 : OkamotoUchiyama.Desc :=
-  ⟨⟨bp35, 2⟩, ⟨by decide, ⟨by decide, by decide⟩⟩⟩
+  ⟨⟨bp35, 2⟩, ⟨by decide, by decide, ⟨by decide, by decide⟩⟩⟩
 
 private def pk175 : List Bool :=
   encProd encNat (encProd encNat encNat) (d175.modulus, d175.gVal, d175.publicH)
 
 private def sk175 : List Bool :=
-  encProd encNat encNat (d175.p, d175.gVal)
+  encProd encNat (encProd encNat encNat) (d175.p, d175.q, d175.gVal)
 
-example : decryptNat 5 2 (powMod 175 2 3 * powMod 175 (d175.publicH) 4 % 175) = 3 := by decide
+example : decryptNat 5 7 2 (powMod 175 2 3 * powMod 175 (d175.publicH) 4 % 175) = some 3 := by
+  decide
 
 example : validMessages 0 pk175 0 1 = true := by
   simp only [validMessages, pk175, undelimit_encProd, ofBits_encNat]
