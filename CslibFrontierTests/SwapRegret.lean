@@ -102,4 +102,44 @@ example (ℓ₃ : ℕ → Fin 3 → ℝ) (hℓ₃ : ∀ s < 1, ∀ i, ℓ₃ s i
   · simpa only [Fintype.card_unit, Nat.cast_one, log_one, mul_zero, sqrt_zero] using
       swapMasterMW_swap_regret_le_sqrt hℓ₁
 
+-- Causality of the Hedge-based `blumMansourProb` via `isOnlineAlgorithm_blumMansourProb`.
+example (η : ℝ) (ℓ : ℕ → Fin 2 → ℝ) (hℓ : ∀ s < 2, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
+    blumMansourProb η ℓ 2 = blumMansourProb η (fun s i => if s < 2 then ℓ s i else 99) 2 :=
+  (isOnlineAlgorithm_blumMansourProb (ι := Fin 2) η).congr hℓ fun s hs => by
+    funext i
+    simp only [hs, ↓reduceIte]
+
+-- Uniform black-box reduction witness via `swapMasterProb_swap_regret_le_card_mul`:
+-- plugging a constant uniform learner (with external regret at most `T` on `[0, 1]` losses)
+-- into `swapMasterProb` yields swap regret at most `2 * T` on `Fin 2`.
+example {T : ℕ} {ℓ : ℕ → Fin 2 → ℝ} (hℓ : ∀ s < T, ∀ i, ℓ s i ∈ Set.Icc (0 : ℝ) 1) :
+    let U : (ℕ → Fin 2 → ℝ) → ℕ → Fin 2 → ℝ := fun _ _ _ => (1 / 2 : ℝ)
+    modRegret Set.univ (swapMasterProb (fun _ => U) ℓ) ℓ T ≤ 2 * (T : ℝ) := by
+  intro U
+  have hU : IsOnlineAlgorithm U :=
+    { nonneg := fun _ _ => by norm_num [U]
+      sum_eq_one := fun _ => by norm_num [U, Fin.sum_univ_two]
+      congr := fun _ _ => rfl }
+  have hR : ∀ c : ℕ → Fin 2 → ℝ, (∀ s < T, ∀ i, c s i ∈ Set.Icc (0 : ℝ) 1) →
+      ∀ k : Fin 2, ∑ t ∈ range T, ∑ i, U c t i * c t i ≤ ∑ t ∈ range T, c t k + (T : ℝ) := by
+    intro c hc k
+    have h1 : ∑ t ∈ range T, ∑ i, U c t i * c t i ≤ (T : ℝ) :=
+      (sum_le_card_nsmul _ _ 1 fun t ht => by
+        have ht' := mem_range.mp ht
+        simp only [U, Fin.sum_univ_two]
+        linarith [(hc t ht' 0).2, (hc t ht' 1).2]).trans_eq (by simp)
+    have h2 : 0 ≤ ∑ t ∈ range T, c t k :=
+      sum_nonneg fun t ht => (hc t (mem_range.mp ht) k).1
+    linarith
+  simpa only [Fintype.card_fin, Nat.cast_ofNat] using
+    swapMasterProb_swap_regret_le_card_mul hU hR hℓ
+
+-- Negative witness showing the algebraic helper `swap_regret_le_sum_regret` alone accepts
+-- non-probability vectors (`p t i = -1`, `∑ i, p t i = -2`) as stationary inputs.
+example :
+    let p : ℕ → Fin 2 → ℝ := fun _ _ => -1
+    let q : ℕ → Matrix (Fin 2) (Fin 2) ℝ := fun _ => 1
+    (∀ t < 1, p t ᵥ* q t = p t) ∧ p 0 0 < 0 ∧ ∑ i : Fin 2, p 0 i ≠ 1 := by
+  refine ⟨fun _ _ => by simp, by norm_num, by norm_num [Fin.sum_univ_two]⟩
+
 end CslibFrontierTests.SwapRegret

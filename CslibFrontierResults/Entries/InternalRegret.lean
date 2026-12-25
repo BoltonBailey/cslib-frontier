@@ -8,10 +8,10 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.MachineLearning.OnlineLearning.ConstantSum
-import CslibFrontier.MachineLearning.OnlineLearning.InternalRegret
+import CslibFrontier.MachineLearning.OnlineLearning.SwapReduction
 
 /-!
-# Collected results: modification-rule regret, separations, and constant-sum games (NRTV Chapter 4)
+# Collected results: modification-rule regret, black-box swap reduction, and constant-sum games
 -/
 
 register_result "blum-mansour-constant-sum-average-loss" where
@@ -84,3 +84,37 @@ register_result "blum-mansour-dominated-action-weight-bounds" where
     pure-ε-dominated by k (with 0 ≤ ℓ s k) is at most 1 / (η ε). Conversely, on Fin 3 over 2 m \
     rounds with ε ∈ [0, 1 / 2], deterministic play can achieve nonpositive external regret while \
     placing cumulative weight m (time-average 1 / 2) on an ε-dominated action."
+
+register_result "blum-mansour-blackbox-swap-reduction" where
+  title := "Blum-Mansour black-box reduction from external regret to swap regret"
+  topic := "online learning"
+  sources := [
+    { paper := BlumMansour2007, theorem := "Theorem 5",
+      locator := "Section 3, pp. 1312-1313" },
+    { paper := BlumMansour2007AGT, theorem := "Theorem 4.15, Corollary 4.16, and Exercise 4.6",
+      locator := "Chapter 4, Section 4.5, pp. 92-94, and Exercises, p. 101" },
+    { paper := Roughgarden2013CS364A, theorem := "Theorem 2.1",
+      locator := "Lecture 18, Section 2, pp. 3-5" }
+  ]
+  theorems := [
+    Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_swapMasterProb,
+    Cslib.MachineLearning.OnlineLearning.Experts.swapMasterProb_swap_regret_le_sum,
+    Cslib.MachineLearning.OnlineLearning.Experts.swapMasterProb_swap_regret_le_card_mul,
+    Cslib.MachineLearning.OnlineLearning.Experts.swapMasterMW_swap_regret_le,
+    Cslib.MachineLearning.OnlineLearning.Experts.swapMasterMW_swap_regret_le_sqrt
+  ]
+  scope := "Full-information experts setting on a nonempty finite action type ι of cardinality N \
+    with [0, 1]-valued losses (matching BlumMansour2007 Theorem 5, BlumMansour2007AGT Section 4.5 \
+    Theorem 4.15, and Roughgarden2013CS364A Lecture 18 Theorem 2.1). Constructs the black-box \
+    master learner swapMasterProb A for any family of causal online algorithms \
+    (IsOnlineAlgorithm) via well-founded recursion and Matrix.stationaryVec, proves causality and \
+    [0, 1] scaled-loss preservation (isOnlineAlgorithm_swapMasterProb), bounds swap regret by \
+    ∑ j, R j (swapMasterProb_swap_regret_le_sum) and N * R \
+    (swapMasterProb_swap_regret_le_card_mul), and instantiates with Polynomial Weights for \
+    η T + N ln N / η (swapMasterMW_swap_regret_le) and the all-horizon 2 √(T N ln N) bound for \
+    every T : ℕ and N ≥ 1 (swapMasterMW_swap_regret_le_sqrt, BlumMansour2007AGT Corollary 4.16 \
+    and Exercise 4.6). For the direct coupled Hedge instantiation on [-1, 1] losses \
+    (BlumMansour2007 Corollary 7), see blum-mansour-swap-regret in \
+    CslibFrontierResults/Entries.lean (SwapRegret.lean); the algebraic fixed-point summation \
+    helper swap_regret_le_sum_regret is intentionally excluded from headline theorems. Stationary \
+    vectors are chosen classically; no running time is charged."

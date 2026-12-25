@@ -14,7 +14,7 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
 
 /-!
-# Swap regret and the Blum–Mansour reduction
+# Swap regret, algebraic fixed-point step, and Hedge instantiation
 
 A learner that plays the distribution `p t` against the losses `ℓ t` has *swap regret* at most `R`
 if, for every *swapping function* `δ : ι → ι`,
@@ -24,22 +24,32 @@ Definition 1.2). Constant swapping functions recover external regret, the benchm
 `hedge_regret_le`; swap regret is stronger, and it is the notion whose dynamics converge to
 correlated rather than coarse correlated equilibria ([BlumMansour2007], Theorem 3).
 
-Blum and Mansour reduce swap regret to external regret ([BlumMansour2007], §3;
-[Roughgarden2013CS364A], Lecture 18, Theorem 2.1). Run one external-regret algorithm per expert.
-In round `t`, copy `j` proposes a distribution, the row `q t j` of a matrix `q t`. The learner
-plays a stationary vector `p t ᵥ* q t = p t` and charges copy `j` the scaled losses
-`p t j * ℓ t`. Stationarity makes the learner's loss the sum of the losses the copies see, and
-copy `j`'s external regret against expert `δ j` covers the deviation `j ↦ δ j`. So the swap
-regret is at most the sum of the copies' regrets (`swap_regret_le_sum_regret`,
-[BlumMansour2007], Theorem 5). The theorem assumes only stationarity and the copies' regret
-bounds, so it applies to any external-regret algorithms.
+Blum and Mansour reduce swap regret to external regret ([BlumMansour2007], §3, Theorem 5;
+[BlumMansour2007AGT], §4.5, Theorem 4.15; [Roughgarden2013CS364A], Lecture 18, Theorem 2.1). Run
+one external-regret algorithm per expert. In round `t`, copy `j` proposes a distribution, the row
+`q t j` of a matrix `q t`. The learner plays a stationary vector `p t ᵥ* q t = p t` and charges
+copy `j` the scaled losses `p t j * ℓ t`. Stationarity makes the learner's loss the sum of the
+losses the copies see, and copy `j`'s external regret against expert `δ j` covers the deviation
+`j ↦ δ j`.
+
+Here `swap_regret_le_sum_regret` isolates only the **algebraic fixed-point summation step** of
+this argument: it takes caller-supplied pre-coupled sequences `p` and `q` satisfying
+`p t ᵥ* q t = p t` and per-copy regret inequalities on scaled losses, without constructing a
+coupled causal master learner, proving existence of a stationary probability distribution, or
+enforcing `0 ≤ p t j` and `∑ i, p t i = 1` (so scaled losses remain in the base learners' domain).
+For the full black-box external-to-swap reduction combining arbitrary causal online algorithms
+(`IsOnlineAlgorithm`) on `[0, 1]` losses, see
+`CslibFrontier/MachineLearning/OnlineLearning/SwapReduction.lean` (`swapMasterProb`,
+`isOnlineAlgorithm_swapMasterProb`, `swapMasterProb_swap_regret_le_sum`,
+`swapMasterProb_swap_regret_le_card_mul`, `swapMasterMW_swap_regret_le_sqrt`).
 
 With Hedge copies (`blumMansourWeight`) and the stationary vectors `Matrix.stationaryVec`, the
-learner (`blumMansourProb`) has swap regret at most `η T + n ln n / η` for losses in `[-1, 1]`
-(`blumMansour_swap_regret_le`). Copy `j`'s second-order term is at most `η ∑ t, p t j`, so the
-second-order terms of all copies sum to at most `η T`. The learning rate `η = √(n ln n / T)` gives
-swap regret at most `2 √(T n ln n)` once `T ≥ n ln n` (`blumMansour_swap_regret_le_sqrt`), the
-`O(√(T N log N))` bound of [BlumMansour2007], Corollary 7.
+direct coupled learner (`blumMansourProb`) is a causal online algorithm (`blumMansourProb_congr`,
+`isOnlineAlgorithm_blumMansourProb`) with swap regret at most `η T + n ln n / η` for losses in
+`[-1, 1]` (`blumMansour_swap_regret_le`). Copy `j`'s second-order term is at most `η ∑ t, p t j`,
+so the second-order terms of all copies sum to at most `η T`. The learning rate
+`η = √(n ln n / T)` gives swap regret at most `2 √(T n ln n)` once `T ≥ n ln n`
+(`blumMansour_swap_regret_le_sqrt`), the `O(√(T N log N))` bound of [BlumMansour2007], Corollary 7.
 
 ## Main definitions
 
@@ -54,17 +64,21 @@ swap regret at most `2 √(T n ln n)` once `T ≥ n ln n` (`blumMansour_swap_reg
 
 ## Main results
 
-* `Cslib.MachineLearning.OnlineLearning.Experts.swap_regret_le_sum_regret`: the Blum–Mansour
-  reduction for arbitrary copies ([BlumMansour2007], Theorem 5).
-* `Cslib.MachineLearning.OnlineLearning.Experts.blumMansourProb_congr`: the learner is online.
+* `Cslib.MachineLearning.OnlineLearning.Experts.swap_regret_le_sum_regret`: algebraic fixed-point
+  summation step (non-headline helper reused by `blumMansour_swap_regret_le` and
+  `CslibFrontier/MachineLearning/OnlineLearning/SwapReduction.lean`).
+* `Cslib.MachineLearning.OnlineLearning.Experts.blumMansourProb_congr`,
+  `Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_blumMansourProb`: the coupled
+  Hedge learner is a causal online algorithm.
 * `Cslib.MachineLearning.OnlineLearning.Experts.blumMansour_swap_regret_le`: swap regret with
-  Hedge copies.
+  Hedge copies on `[-1, 1]` losses.
 * `Cslib.MachineLearning.OnlineLearning.Experts.blumMansour_swap_regret_le_sqrt`: swap regret
   `2 √(T n ln n)` with the tuned learning rate ([BlumMansour2007], Corollary 7).
 
 ## References
 
 * [A. Blum, Y. Mansour, *From External to Internal Regret*][BlumMansour2007]
+* [A. Blum, Y. Mansour, *Learning, Regret Minimization, and Equilibria*][BlumMansour2007AGT]
 * [T. Roughgarden, *CS364A: Algorithmic Game Theory*][Roughgarden2013CS364A]
 -/
 
@@ -76,10 +90,17 @@ open Finset Matrix Real
 
 variable {ι : Type*} [Fintype ι]
 
-/-- **The Blum–Mansour reduction** [BlumMansour2007, Theorem 5]. Let the learner play `p t`, a
-stationary vector of the matrix `q t` whose row `j` is the distribution of copy `j`, and let copy
-`j` see the losses `p t j * ℓ t`. If copy `j` has regret at most `R j` against every expert, then
-the learner has swap regret at most `∑ j, R j`: for every swapping function `δ`,
+/-- **Algebraic fixed-point summation step** (a step of [BlumMansour2007, Theorem 5] and
+[Roughgarden2013CS364A, Lecture 18, Theorem 2.1]). This helper falls short of the full black-box
+reduction: it takes caller-supplied pre-coupled sequences `p t` and `q t` without constructing a
+coupled causal master learner, proving existence of a stationary probability distribution `p t`,
+or enforcing `0 ≤ p t j` and `∑ i, p t i = 1` (so scaled losses remain in the base learners'
+domain). For the full black-box external-to-swap reduction on `[0, 1]` losses, see
+`swapMasterProb`, `isOnlineAlgorithm_swapMasterProb`, `swapMasterProb_swap_regret_le_sum`, and
+`swapMasterProb_swap_regret_le_card_mul` in
+`CslibFrontier/MachineLearning/OnlineLearning/SwapReduction.lean`. Given `p t ᵥ* q t = p t` for
+every `t < T` and per-copy regret bounds `R j` on scaled losses `p t j * ℓ t`, the swap regret is
+at most `∑ j, R j`: for every swapping function `δ`,
 `∑ t, ⟨p t, ℓ t⟩ ≤ ∑ t, ∑ i, p t i * ℓ t (δ i) + ∑ j, R j`. -/
 theorem swap_regret_le_sum_regret {p : ℕ → ι → ℝ} {q : ℕ → Matrix ι ι ℝ} {ℓ : ℕ → ι → ℝ}
     {T : ℕ} {R : ι → ℝ} (hp : ∀ t < T, p t ᵥ* q t = p t)
@@ -204,6 +225,14 @@ theorem blumMansourProb_congr {ℓ' : ℕ → ι → ℝ} {t : ℕ} (h : ∀ s <
     blumMansourProb η ℓ t = blumMansourProb η ℓ' t := by
   rw [blumMansourProb, blumMansourProb, blumMansourMatrix, blumMansourMatrix,
     blumMansourWeight_congr h]
+
+/-- The Hedge-based Blum-Mansour learner `blumMansourProb η` is a causal online algorithm on
+`[0, 1]` loss sequences. -/
+theorem isOnlineAlgorithm_blumMansourProb [Nonempty ι] (η : ℝ) :
+    IsOnlineAlgorithm (blumMansourProb η : (ℕ → ι → ℝ) → ℕ → ι → ℝ) where
+  nonneg _ i := blumMansourProb_nonneg η _ _ i
+  sum_eq_one _ := sum_blumMansourProb η _ _
+  congr _ h := blumMansourProb_congr h
 
 /-- **Swap regret of the Blum–Mansour algorithm with Hedge copies**: for losses in `[-1, 1]`
 and `0 < η ≤ 1`, for every swapping function `δ`,
