@@ -533,6 +533,12 @@ theorem HComState.PubEq.stepBackdoor {b₁ b₂ : HComState} (h : b₁.PubEq b�
       (b₁.stepBackdoor q).2.PubEq (b₂.stepBackdoor q).2 :=
   HComState.BitsRel.stepBackdoor (fun hP => hP) h q
 
+/-- Sender input steps on `HComState` preserve `cap`. -/
+theorem HComState.stepSender_cap (s : HComState) (x : HComInput) :
+    (s.stepSender x).2.cap = s.cap := by
+  cases x <;> dsimp only [HComState.stepSender] <;> split_ifs
+  all_goals rfl
+
 private theorem HComState.stepBackdoor_fields (s : HComState) (q : HComBackdoor) :
     (s.stepBackdoor q).2.cap = s.cap ∧ (s.stepBackdoor q).2.bits = s.bits ∧
       (s.stepBackdoor q).2.opened = s.opened := by

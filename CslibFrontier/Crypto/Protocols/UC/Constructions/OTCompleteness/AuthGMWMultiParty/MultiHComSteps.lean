@@ -428,8 +428,9 @@ theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
       ∀ sl, bk'.comDelivered sl = true → (bk'.bits sl).isSome = true) ∧
     ((∀ ids, bk.openDelivered ids = true → (bk.opened ids).isSome = true) →
       ∀ ids, bk'.openDelivered ids = true → (bk'.opened ids).isSome = true) := by
+  refine ⟨HComState.stepSender_cap bk x, ?_⟩
   cases x with
-  | queryCommit _ | queryOpen _ => exact ⟨rfl, fun _ _ h => h, id, id, id⟩
+  | queryCommit _ | queryOpen _ => exact ⟨fun _ _ h => h, id, id, id⟩
   | commit sl b =>
     dsimp only [HComState.stepSender]
     split_ifs with hc
@@ -440,18 +441,18 @@ theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
         · subst he
           simp [hb] at hnb
         · simp [he, hb]
-      exact ⟨rfl, hmono, fun hop slots v hv =>
+      exact ⟨hmono, fun hop slots v hv =>
           have h0 := hop slots v hv
           ⟨allCommitted_update_of_allCommitted h0.1,
             by simpa [xorBits_update_of_allCommitted h0.1 hnb] using h0.2⟩,
         fun hcd sl' hc' => by
           rcases Option.isSome_iff_exists.mp (hcd sl' hc') with ⟨b', hb'⟩
           simp [hmono sl' b' hb'], id⟩
-    · exact ⟨rfl, fun _ _ h => h, id, id, id⟩
+    · exact ⟨fun _ _ h => h, id, id, id⟩
   | openLin ids0 =>
     dsimp only [HComState.stepSender]
     split_ifs with hc
-    · exact ⟨rfl, fun _ _ h => h,
+    · exact ⟨fun _ _ h => h,
         fun hop slots v hv => by
           by_cases h : slots = ids0
           · subst h
@@ -461,7 +462,7 @@ theorem stepSender_preserves_bank (bk : HComState) (x : HComInput) :
           by_cases h : ids' = ids0
           · simp [h]
           · simp [h, hod ids' ho']⟩
-    · exact ⟨rfl, fun _ _ h => h, id, id, id⟩
+    · exact ⟨fun _ _ h => h, id, id, id⟩
 
 private theorem stepBackdoor_preserves_del (bk : HComState) (cmd : HComBackdoor) :
     let bk' := (bk.stepBackdoor cmd).2
