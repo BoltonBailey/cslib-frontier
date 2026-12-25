@@ -255,44 +255,235 @@ example :
         (zeroPairing7.encrypt (zeroPairing7.mpk 2) 4 3 5) = 5 := by
   decide
 
-/-! ### 3. Word-level `Scheme` / `Security` Checks on `primePairing` -/
+/-! ### 3. Word-level `Scheme` / `Security` Checks -/
 
 open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.Pairing
 
-/-- Concrete word-level `skExtract` on `ZMod 7` (`(2 + 3)⁻¹ * 3 = 2`), zero identity-sum boundary
-(`skExtract` returns `0` when `4 + 3 ≡ 0`), and `skDecrypt`/`skEncryptWord` round-trip (`m = 5`). -/
+/-- Concrete word-level `skExtract`, `skEncryptWord`, and `skDecrypt` checks on
+`biDecodablePrimePairing` at `d7`: honest extraction `(2 + 3)⁻¹ * 3 = 2` and decryption round-trip
+(`m = 5`), plus rejection of forbidden identity `4 + 3 ≡ 0`, zero master key `s = 0` at `id = 0`,
+non-canonical `idTag = 10`, zero randomness `rNat = 0`, and identity `pk.g₁Word = 0`. -/
 example :
-    skExtract primePairing ⟨d7, 3, 2⟩ 3 = (2 : ℕ).bits ∧
-      skExtract primePairing ⟨d7, 3, 4⟩ 3 = (0 : ℕ).bits ∧
-      let pk := (skKeyGenPair primePairing d7 3 2).1
-      let skWord := skExtract primePairing ⟨d7, 3, 2⟩ 3
-      let ct := skEncryptWord primePairing pk 3 4 (primePairing.GT.encode d7 (5 : ZMod 7))
-      skDecrypt primePairing pk skWord ct = primePairing.GT.encode d7 (5 : ZMod 7) := by
-  have hex := skExtract_eq_encode primePairing ⟨d7, 3, 2⟩ 3
+    skExtract biDecodablePrimePairing.toPairingGroupFamily ⟨d7, 3, 2⟩ 3 = some (2 : ℕ).bits ∧
+      skExtract biDecodablePrimePairing.toPairingGroupFamily ⟨d7, 3, 4⟩ 3 = none ∧
+      skExtract biDecodablePrimePairing.toPairingGroupFamily ⟨d7, 3, 0⟩ 0 = none ∧
+      skExtract biDecodablePrimePairing.toPairingGroupFamily ⟨d7, 3, 2⟩ 10 = none ∧
+      let pk := (skKeyGenPair biDecodablePrimePairing.toPairingGroupFamily d7 3 2).1
+      let pkForb := (skKeyGenPair biDecodablePrimePairing.toPairingGroupFamily d7 3 4).1
+      let pkZeroG1 : PublicKey biDecodablePrimePairing.toPairingGroupFamily :=
+        ⟨d7, biDecodablePrimePairing.G₀.encode d7 (0 : ZMod 7), pk.pkWord⟩
+      let mWord := biDecodablePrimePairing.GT.encode d7 (5 : ZMod 7)
+      skEncryptWord biDecodablePrimePairing pkForb 3 4 mWord = none ∧
+      skEncryptWord biDecodablePrimePairing pk 10 4 mWord = none ∧
+      skEncryptWord biDecodablePrimePairing pk 3 0 mWord = none ∧
+      skEncryptWord biDecodablePrimePairing pkZeroG1 3 4 mWord = none ∧
+      (skExtract biDecodablePrimePairing.toPairingGroupFamily ⟨d7, 3, 2⟩ 3).bind
+        (fun skWord => (skEncryptWord biDecodablePrimePairing pk 3 4 mWord).bind
+          (skDecrypt biDecodablePrimePairing pk skWord)) = some mWord := by
+  have hex := skExtract_eq_encode biDecodablePrimePairing.toPairingGroupFamily ⟨d7, 3, 2⟩ 3
+    (by decide) (by decide) (by decide) (by decide) (by decide)
   have h1 : (3 : ZMod 7) * ((2 : ZMod 7) + 3) = 1 := by decide
   have hc : ((2 : ZMod 7) + 3) ≠ 0 := by decide
   have hinv : ((2 : ZMod 7) + 3)⁻¹ = 3 := by
     rw [← one_mul ((2 : ZMod 7) + 3)⁻¹, ← h1, mul_assoc, mul_inv_cancel₀ hc, mul_one]
-  refine ⟨?_, by decide, ?_⟩
-  · rw [hex]
+  have hexVal : skExtract biDecodablePrimePairing.toPairingGroupFamily ⟨d7, 3, 2⟩ 3 =
+      some (2 : ℕ).bits := by
+    rw [hex]
+    congr 1
     change PrimeFieldGroups.primeFields.encode d7
       (((2 : ZMod 7) + 3)⁻¹ * 3 • (1 : ZMod 7)) = (2 : ℕ).bits
     rw [smul_eq_mul, mul_one, mul_comm, hinv]
     decide
-  · have hpk : (skKeyGenPair primePairing d7 3 2).1 =
+  refine ⟨hexVal, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    apply h.2.2.2.2.2.2
+    change PrimeFieldGroups.primeFields.add (d7,
+        PrimeFieldGroups.primeFields.smul (d7, 4,
+          PrimeFieldGroups.primeFields.encode d7 (1 : ZMod 7)),
+        PrimeFieldGroups.primeFields.smul (d7, 3,
+          PrimeFieldGroups.primeFields.encode d7 (1 : ZMod 7))) =
+      PrimeFieldGroups.primeFields.encode d7 (0 : ZMod 7)
+    rw [PrimeFieldGroups.primeFields.smul_encode, PrimeFieldGroups.primeFields.smul_encode,
+      PrimeFieldGroups.primeFields.add_encode]
+    exact congrArg (PrimeFieldGroups.primeFields.encode d7) (by decide)
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact absurd h.2.2.2.1 (by decide)
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact absurd h.2.2.2.2.1 (by decide)
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact h.2.1 rfl
+  · have hpk : (skKeyGenPair biDecodablePrimePairing.toPairingGroupFamily d7 3 2).1 =
         { desc := d7,
-          g₁Word := primePairing.G₀.encode d7 ((3 : ZMod d7.val) • primePairing.G₀.generator d7),
-          pkWord :=
-            primePairing.G₁.encode d7 ((2 : ZMod d7.val) • primePairing.G₁.generator d7) } := by
+          g₁Word := biDecodablePrimePairing.G₀.encode d7
+            ((3 : ZMod d7.val) • biDecodablePrimePairing.G₀.generator d7),
+          pkWord := biDecodablePrimePairing.G₁.encode d7
+            ((2 : ZMod d7.val) • biDecodablePrimePairing.G₁.generator d7) } := by
       unfold skKeyGenPair
-      rw [primePairing.G₀.smul_encode, primePairing.G₁.smul_encode]
+      rw [biDecodablePrimePairing.G₀.smul_encode, biDecodablePrimePairing.G₁.smul_encode]
       simp only [Nat.cast_ofNat]
-    have hdec := skDecrypt_skEncryptWord primePairing d7 3 2 3 4 (5 : ZMod 7) hc
+    have hdec := skDecrypt_skEncryptWord biDecodablePrimePairing d7 (β := (3 : ZMod 7))
+      (by decide) (2 : ZMod 7) (idTag := 3) (rNat := 4)
+      (by decide) (by decide) (by decide) (5 : ZMod 7) hc
     simp only [Nat.cast_ofNat] at hdec hex
     dsimp only
-    rw [hpk, hex]
+    rw [hex, Option.bind_some, hpk]
     exact hdec
+
+/-- Cofactor-2 regression (decrypt): on the shared `cofactor2PairingFamily`, `skDecrypt` rejects
+order-2 torsion ciphertexts (`cofactor2TorsionWord`), zero-header ciphertexts, shifted non-subgroup
+ciphertexts (`cofactor2ShiftedWord`), and torsion or zero secret keys, while recovering the
+plaintext on honest keys and ciphertexts. -/
+example (d : Cofactor2OddPrime)
+    (pk : PublicKey cofactor2PairingFamily.toPairingGroupFamily)
+    (skWord vWord : List Bool) (u m : ZMod d.val) (mPk : ZMod pk.desc.val) :
+    let ctTorsion : CiphertextWord :=
+      ⟨cofactor2TorsionWord pk.desc, cofactor2PairingFamily.GT.encode pk.desc mPk⟩
+    let ctZero : CiphertextWord :=
+      ⟨cofactor2PairingFamily.G₁.encode pk.desc (0 : ZMod pk.desc.val), vWord⟩
+    let ctShifted : CiphertextWord := ⟨cofactor2ShiftedWord d u, vWord⟩
+    let pkHonest := (skKeyGenPair cofactor2PairingFamily.toPairingGroupFamily d 1 1).1
+    let ctHonest : CiphertextWord := ⟨cofactor2PairingFamily.G₁.encode d u, vWord⟩
+    skDecrypt cofactor2PairingFamily pk skWord ctTorsion = none ∧
+      skDecrypt cofactor2PairingFamily pk skWord ctZero = none ∧
+      skDecrypt cofactor2PairingFamily pkHonest skWord ctShifted = none ∧
+      ctShifted ≠ ctHonest ∧
+      skDecrypt cofactor2PairingFamily pkHonest (cofactor2TorsionWord d) ctHonest = none ∧
+      skDecrypt cofactor2PairingFamily pkHonest
+        (cofactor2PairingFamily.G₀.encode d (0 : ZMod d.val)) ctHonest = none ∧
+      (skExtract cofactor2PairingFamily.toPairingGroupFamily ⟨d, 1, 1⟩ 1).bind
+        (fun skH => (skEncryptWord cofactor2PairingFamily pkHonest 1 1
+          (cofactor2PairingFamily.GT.encode d m)).bind
+          (skDecrypt cofactor2PairingFamily pkHonest skH)) =
+        some (cofactor2PairingFamily.GT.encode d m) := by
+  have hgt2 := d.property.2
+  have htor := cofactor2TorsionWord_spec pk.desc
+  have htor0 : cofactor2PairingFamily.isElem₀ (d, cofactor2TorsionWord d) = false :=
+    (cofactor2TorsionWord_spec d).2
+  have hsh := cofactor2ShiftedWord_spec d u
+  have h1lt : 1 < cofactor2PairingFamily.G₀.order d := by
+    change 1 < d.val
+    omega
+  have h1ne : (1 : ZMod d.val) ≠ 0 := by
+    have : Fact d.val.Prime := ⟨d.property.1⟩
+    exact one_ne_zero
+  have h2ne : ((2 : ℕ) : ZMod d.val) ≠ 0 := by
+    intro h2
+    have hle := Nat.le_of_dvd (by decide) ((ZMod.natCast_eq_zero_iff 2 d.val).mp h2)
+    omega
+  have h11ne : (1 : ZMod d.val) + (1 : ZMod d.val) ≠ 0 := by
+    simpa [one_add_one_eq_two] using h2ne
+  refine ⟨?_, ?_, ?_, fun h => hsh.1 (congrArg CiphertextWord.uWord h), ?_, ?_, ?_⟩
+  · rw [skDecrypt_eq_none_iff]
+    intro h
+    exact Bool.noConfusion (h.2.2.1.symm.trans htor.2)
+  · rw [skDecrypt_eq_none_iff]
+    intro h
+    exact h.2.2.2 rfl
+  · rw [skDecrypt_eq_none_iff]
+    intro h
+    exact Bool.noConfusion (h.2.2.1.symm.trans hsh.2)
+  · rw [skDecrypt_eq_none_iff]
+    intro h
+    exact Bool.noConfusion (h.1.symm.trans htor0)
+  · rw [skDecrypt_eq_none_iff]
+    intro h
+    exact h.2.1 rfl
+  · have hex := skExtract_eq_encode cofactor2PairingFamily.toPairingGroupFamily ⟨d, 1, 1⟩ 1
+      Nat.zero_lt_one h1lt h1lt h1lt h2ne
+    have hpk : (skKeyGenPair cofactor2PairingFamily.toPairingGroupFamily d 1 1).1 =
+        { desc := d,
+          g₁Word := cofactor2PairingFamily.G₀.encode d
+            ((1 : ZMod d.val) • cofactor2PairingFamily.G₀.generator d),
+          pkWord := cofactor2PairingFamily.G₁.encode d
+            ((1 : ZMod d.val) • cofactor2PairingFamily.G₁.generator d) } := by
+      unfold skKeyGenPair
+      rw [cofactor2PairingFamily.G₀.smul_encode, cofactor2PairingFamily.G₁.smul_encode]
+      simp only [Nat.cast_one]
+    have hdec := skDecrypt_skEncryptWord cofactor2PairingFamily d h1ne (1 : ZMod d.val)
+      (idTag := 1) (rNat := 1) h1lt Nat.zero_lt_one h1lt m (by simpa using h11ne)
+    simp only [Nat.cast_one] at hex hdec
+    dsimp only
+    rw [hex, Option.bind_some, hpk]
+    exact hdec
+
+/-- Cofactor-2 regression (encrypt): on `cofactor2PairingFamily`, `skEncryptWord` rejects torsion
+`pk.g₁Word = cofactor2TorsionWord d`, identity `pk.g₁Word = 0`, torsion `pk.pkWord`, and shifted
+non-subgroup `pk.pkWord = cofactor2ShiftedWord d s`. -/
+example (d : Cofactor2OddPrime)
+    (pkWord mWord : List Bool) (s : ZMod d.val) (idTag rNat : ℕ) :
+    let pkTorsionG1 : PublicKey cofactor2PairingFamily.toPairingGroupFamily :=
+      ⟨d, cofactor2TorsionWord d, pkWord⟩
+    let pkZeroG1 : PublicKey cofactor2PairingFamily.toPairingGroupFamily :=
+      ⟨d, cofactor2PairingFamily.G₀.encode d (0 : ZMod d.val), pkWord⟩
+    let pkTorsionPK : PublicKey cofactor2PairingFamily.toPairingGroupFamily :=
+      ⟨d, cofactor2PairingFamily.G₀.encode d (1 : ZMod d.val), cofactor2TorsionWord d⟩
+    let pkShiftedPK : PublicKey cofactor2PairingFamily.toPairingGroupFamily :=
+      ⟨d, cofactor2PairingFamily.G₀.encode d (1 : ZMod d.val), cofactor2ShiftedWord d s⟩
+    skEncryptWord cofactor2PairingFamily pkTorsionG1 idTag rNat mWord = none ∧
+      skEncryptWord cofactor2PairingFamily pkZeroG1 idTag rNat mWord = none ∧
+      skEncryptWord cofactor2PairingFamily pkTorsionPK idTag rNat mWord = none ∧
+      skEncryptWord cofactor2PairingFamily pkShiftedPK idTag rNat mWord = none := by
+  have htor := cofactor2TorsionWord_spec d
+  have htor0 : cofactor2PairingFamily.isElem₀ (d, cofactor2TorsionWord d) = false := htor.2
+  have hsh := cofactor2ShiftedWord_spec d s
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact Bool.noConfusion (h.1.symm.trans htor0)
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact h.2.1 rfl
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact Bool.noConfusion (h.2.2.1.symm.trans htor.2)
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact Bool.noConfusion (h.2.2.1.symm.trans hsh.2)
+
+/-- Universal non-canonical `idTag` and degenerate-key regression across every
+`BiDecodablePairingGroupFamily`: `idTag + k * q` (`k ≥ 1`) is rejected by both `skExtract` and
+`skEncryptWord`, zero-key extraction at `(sNat = 0, idTag = 0)` and `βNat = 0` is rejected, and
+`rNat = 0` encryption is rejected. -/
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (βNat sNat idTag k rNat : ℕ)
+    (hk : 1 ≤ k) (mWord : List Bool) :
+    let q := P.G₀.order d
+    let pair := skKeyGenPair P.toPairingGroupFamily d βNat sNat
+    idTag + k * q ≠ idTag ∧
+      skExtract P.toPairingGroupFamily pair.2 (idTag + k * q) = none ∧
+      skEncryptWord P pair.1 (idTag + k * q) rNat mWord = none ∧
+      skExtract P.toPairingGroupFamily ⟨d, βNat, 0⟩ 0 = none ∧
+      skEncryptWord P (skKeyGenPair P.toPairingGroupFamily d βNat 0).1 0 rNat mWord = none ∧
+      skExtract P.toPairingGroupFamily ⟨d, 0, sNat⟩ idTag = none ∧
+      skEncryptWord P pair.1 idTag 0 mWord = none := by
+  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
+  have hge : P.G₀.order d ≤ idTag + k * P.G₀.order d := by nlinarith
+  refine ⟨by nlinarith, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [skExtract_eq_none_iff]
+    intro h
+    exact Nat.not_lt_of_ge hge h.2.2.2.1
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact Nat.not_lt_of_ge hge h.2.2.2.1
+  · rw [skExtract_eq_none_iff]
+    intro h
+    exact h.2.2.2.2 (by simp)
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    apply h.2.2.2.2.2.2
+    simp only [skKeyGenPair, P.G₁.smul_encode, P.G₁.add_encode, Nat.cast_zero, zero_smul,
+      add_zero]
+    rfl
+  · rw [skExtract_eq_none_iff]
+    intro h
+    exact Nat.lt_irrefl 0 h.1
+  · rw [skEncryptWord_eq_none_iff]
+    intro h
+    exact Nat.lt_irrefl 0 h.2.2.2.2.1
 
 /-- Non-trivial input-reading `SelectiveIBEAdversaryOf ℕ Bool` witness querying channel `false`
 in both `choose` and `guess`. -/
