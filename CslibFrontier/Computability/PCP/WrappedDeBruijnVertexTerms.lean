@@ -52,6 +52,24 @@ A missing layer produces the empty term list. -/
       (wrappedDeBruijnLocalQueryIndices clockTail.length order layer packed)
       (rejectingTernaryTuples alphabet.length (accepts layer (packed.drop clockTail.length)))
 
+/-- Every factor is an answer slot. The sum of the three indicator degrees bounds the
+number of factors in each emitted term. -/
+theorem factors_of_mem_wrappedDeBruijnVertexTerms {clockTail modulusTail packed : List Bool}
+    {order : ℕ} {alphabet : List (List Bool)} {accepts : ℕ → List Bool → (Fin 3 → ℕ) → Bool}
+    {term : PolynomialTerm}
+    (hterm : term ∈ wrappedDeBruijnVertexTerms clockTail modulusTail order alphabet packed
+      accepts) :
+    term.factors.length ≤ 3 * (alphabet.length - 1) ∧ ∀ j ∈ term.factors, j < 18 := by
+  unfold wrappedDeBruijnVertexTerms at hterm
+  cases hlayer : wrappedDeBruijnLayerIndex? clockTail order packed with
+  | none => simp [hlayer] at hterm
+  | some layer =>
+    simp only [hlayer, Option.elim_some] at hterm
+    obtain ⟨hlen, hslots⟩ := factors_of_mem_ternaryPredicateTerms hterm
+    refine ⟨hlen, fun j hj => ?_⟩
+    obtain ⟨slot, rfl⟩ := hslots j hj
+    exact wrappedDeBruijnLocalQueryIndices_lt _ _ _ _ slot
+
 /-- On a packed vertex, the compiled polynomial is zero on an accepted triple of decoded
 alphabet symbols and one on a rejected triple. The answers are taken from the identity
 and the two affine successor slots. -/

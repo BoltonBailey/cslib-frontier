@@ -151,6 +151,16 @@ The empty root list gives the residue of one. -/
 def rootFactor (p : BinaryEvaluationInput) : List Bool :=
   p.roots.foldl (productStep p) (p.residue [true])
 
+/-- The vanishing factor has the field width. -/
+theorem length_rootFactor (p : BinaryEvaluationInput) :
+    p.rootFactor.length = p.modulusTail.length := by
+  unfold rootFactor
+  apply List.foldlRecOn (motive := fun word : List Bool => word.length = p.modulusTail.length)
+  · exact length_modBits _ _
+  · intros
+    apply length_productStep
+    assumption
+
 /-- Computing the factor takes polynomial time in the supplied tape and root list. -/
 @[local fun_prop] theorem computableInPolyTime_rootFactor :
     ComputableInPolyTime rootFactor enc encBits := by
@@ -171,18 +181,33 @@ def rootFactor (p : BinaryEvaluationInput) : List Bool :=
   have h := enc_modulusTail_length_le p
   enc_len [hacc] at h ⊢
 
+/-- Test the product using a precomputed value of the vanishing polynomial. -/
+def productDecisionWithFactor (tail factor word quotient : List Bool) : Bool :=
+  modBits (tail ++ [true]) word == modMulBits (tail ++ [true]) factor quotient
+
+/-- The prepared product test takes polynomial time in the four supplied words. -/
+@[fun_prop]
+theorem computableInPolyTime_productDecisionWithFactor {I : Type} {input : I ↪ List Bool}
+    {tail factor word quotient : I → List Bool}
+    (htail : ComputableInPolyTime tail input encBits)
+    (hfactor : ComputableInPolyTime factor input encBits)
+    (hword : ComputableInPolyTime word input encBits)
+    (hquotient : ComputableInPolyTime quotient input encBits) :
+    ComputableInPolyTime (fun x => productDecisionWithFactor (tail x) (factor x) (word x)
+      (quotient x)) input encBool := by
+  realize_ppt [productDecisionWithFactor]
+
 /-- Compare the two supplied words using the vanishing polynomial at the tape's point.
 The oracle reader supplies words already truncated to the modulus width. -/
 def productDecision (p : BinaryEvaluationInput) (word quotient : List Bool) : Bool :=
-  p.residue word == modMulBits (p.modulusTail ++ [true]) p.rootFactor quotient
+  productDecisionWithFactor p.modulusTail p.rootFactor word quotient
 
 /-- After computing the factor from the tape, a product decision uses one modular
 multiplication of the quotient reply and one modular reduction of the comparison reply. -/
 theorem productDecision_eq_rootFactor (p : BinaryEvaluationInput) (word quotient : List Bool) :
     p.productDecision word quotient =
-      (modBits (p.modulusTail ++ [true]) word ==
-        modMulBits (p.modulusTail ++ [true]) p.rootFactor quotient) := by
-  rw [productDecision, residue]
+      productDecisionWithFactor p.modulusTail p.rootFactor word quotient := by
+  rw [productDecision]
 
 /-- Read the input and quotient symbols at the sampled point. Accept when the input symbol
 equals the quotient symbol multiplied by the product of all point-minus-root factors. -/
@@ -197,7 +222,7 @@ theorem isOraclePPTOn_productCheck {Op : Type} [DecidableEq Op] [Finite Op]
     (wordChannel quotientChannel : Op) :
     IsOraclePPTOn enc encBool (productCheck wordChannel quotientChannel) := by
   have _ := isOraclePPTOn_readSymbols wordChannel quotientChannel
-  realize_ppt [productCheck, productDecision]
+  realize_ppt [productCheck, productDecision, productDecisionWithFactor]
 
 /-- With fixed replies, the product check runs the Boolean comparison on the two reply
 prefixes. The law holds for arbitrary modulus, root and reply words. -/
@@ -279,7 +304,7 @@ theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
   change value result = AdjoinRoot.mk g (polyOfBits p.rootFactor * polyOfBits quot) at hprod
   rw [map_mul] at hprod
   change value result = value p.rootFactor * value quot at hprod
-  rw [run_productCheck_eq_pure, productDecision_eq_rootFactor]
+  rw [run_productCheck_eq_pure, productDecision_eq_rootFactor, productDecisionWithFactor]
   change pure (p.residue word == result) =
     pure (decide (value word = (Lagrange.nodal (p.roots.map value).toFinset id).eval point *
       value quot))

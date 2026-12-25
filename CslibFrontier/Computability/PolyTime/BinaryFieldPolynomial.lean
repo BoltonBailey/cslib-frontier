@@ -150,6 +150,14 @@ theorem PolynomialTerm.length_ofCoefficients (index : ℕ) (coefficients : List 
     (PolynomialTerm.ofCoefficients index coefficients).length = coefficients.length := by
   simp [PolynomialTerm.ofCoefficients]
 
+/-- Each emitted factor list repeats the designated index once per degree. -/
+theorem PolynomialTerm.factors_of_mem_ofCoefficients {index : ℕ}
+    {coefficients : List (List Bool)} {term : PolynomialTerm}
+    (hterm : term ∈ PolynomialTerm.ofCoefficients index coefficients) :
+    ∃ degree < coefficients.length, term.factors = List.replicate degree index := by
+  obtain ⟨⟨word, degree⟩, hdeg, rfl⟩ := List.mem_map.mp hterm
+  exact ⟨degree, List.snd_lt_of_mem_zipIdx hdeg, rfl⟩
+
 /-- The converted terms represent the coefficient-list polynomial in the chosen variable. -/
 theorem polynomialOfTerms_ofCoefficients {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
     (B : Basis (Fin n) (ZMod 2) F) (index : ℕ) (coefficients : List (List Bool)) :

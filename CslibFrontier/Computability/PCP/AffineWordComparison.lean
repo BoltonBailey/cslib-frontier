@@ -61,6 +61,14 @@ def agrees (p : AffineWordComparison) (labels : List (List Bool))
   evalPolynomialWords p.table p.terms (labels ++ [p.point]) ==
     listRow p.table.length 0 comparison
 
+/-- The equality tested by the affine comparison on the supplied words. -/
+theorem agrees_eq (p : AffineWordComparison) (labels : List (List Bool))
+    (comparison : List Bool) :
+    p.agrees labels comparison =
+      (evalPolynomialWords p.table p.terms (labels ++ [p.point]) ==
+        listRow p.table.length 0 comparison) := by
+  rw [agrees]
+
 /-- Run the affine consistency comparison using the supplied labeling and comparison channels.
 The comparison reply is read to the table width, with any missing bits filled by zero. -/
 def check {Op : Type} (labelChannel comparisonChannel : Op) (p : AffineWordComparison) :

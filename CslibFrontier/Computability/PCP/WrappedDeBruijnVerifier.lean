@@ -68,7 +68,9 @@ theorem isCostBounded_wrappedDeBruijnCompiledAffineVerifier {A : Type}
     isCostBounded_binaryAffineCanonicalPairedReedSolomonRandomCheck
       prepare (fun x => (alphabet x).length) a coinCost queryCost
 
-private theorem packedSize_selectedClock_le (layers k : ℕ) :
+/-- Padding to a full selected clock and including both vertex tags uses at most four
+times the requested vertex count with at least two layers. -/
+theorem packedSize_selectedClock_le (layers k : ℕ) :
     2 ^ ((wrappedDeBruijnClockTail layers).length + k + 2) ≤
       (2 ^ (k + 1) * max layers 2) * 4 := by
   let width := (wrappedDeBruijnClockTail layers).length

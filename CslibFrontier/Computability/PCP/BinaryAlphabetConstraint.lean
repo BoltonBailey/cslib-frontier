@@ -59,6 +59,16 @@ def alphabetMembershipTerms (tail : List Bool) (alphabet : List (List Bool))
     (index : ℕ) : List PolynomialTerm :=
   PolynomialTerm.ofCoefficients index (nodalWords tail alphabet)
 
+/-- Each term of the alphabet test is a power of the designated variable, of degree at most
+the alphabet length. -/
+theorem factors_of_mem_alphabetMembershipTerms {tail : List Bool} {alphabet : List (List Bool)}
+    {index : ℕ} {term : PolynomialTerm}
+    (hterm : term ∈ alphabetMembershipTerms tail alphabet index) :
+    ∃ degree ≤ alphabet.length, term.factors = List.replicate degree index := by
+  obtain ⟨d, hd, hfac⟩ := PolynomialTerm.factors_of_mem_ofCoefficients hterm
+  rw [length_nodalWords] at hd
+  exact ⟨d, Nat.le_of_lt_succ hd, hfac⟩
+
 /-- The compiled polynomial places one linear factor per alphabet entry in the chosen slot. -/
 theorem polynomialOfTerms_alphabetMembershipTerms (tail : List Bool)
     [Fact (Irreducible (polyOfBits (tail ++ [true])))] (alphabet : List (List Bool))

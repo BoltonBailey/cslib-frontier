@@ -200,21 +200,25 @@ theorem run_read_congr (p : ReedSolomonLeafRequestPlan)
   simp only [run_read, ← List.getD_map, hviews]
 
 open scoped ReedSolomonLeafRoutingRow in
+/-- Assembling the supplied word replies at their row positions takes polynomial time. -/
+theorem computableInPolyTime_assemble :
+    ComputableInPolyTime (Function.uncurry assemble)
+      (encProd enc (encList encBits)) (encList (encProd encBits encBits)) := by
+  have _ : ComputableInPolyTime
+      (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
+        BitString.listRow x.1.1.width 0 (([] :: x.1.2).getD x.2.replyIndex []))
+      (encProd (encProd enc (encList encBits)) ReedSolomonLeafRoutingRow.enc) encBits :=
+    ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime)
+      (ComputableInPolyTime.listGetDWithInput
+        ((ComputableInPolyTime.const (encOut := encBits) []).cons' (by polytime))
+        (by polytime) [])
+  polytime [Function.uncurry, assemble]
+
 /-- Collecting a supplied encoded plan's replies and assembling the leaf word is strict oracle
 PPT, including for arbitrary reply lengths. The unary width caps the prefix consumed. -/
 theorem isOraclePPTOn_read :
     IsOraclePPTOn enc (encList (encProd encBits encBits)) read := by
-  have _ : ComputableInPolyTime (Function.uncurry assemble)
-      (encProd enc (encList encBits)) (encList (encProd encBits encBits)) := by
-    have _ : ComputableInPolyTime
-        (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
-          BitString.listRow x.1.1.width 0 (([] :: x.1.2).getD x.2.replyIndex []))
-        (encProd (encProd enc (encList encBits)) ReedSolomonLeafRoutingRow.enc) encBits :=
-      ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime)
-        (ComputableInPolyTime.listGetDWithInput
-          ((ComputableInPolyTime.const (encOut := encBits) []).cons' (by polytime))
-          (by polytime) [])
-    polytime [Function.uncurry, assemble]
+  have _ := computableInPolyTime_assemble
   realize_oracle_ppt [read]
 
 private def sourceRequests (rows : List ReedSolomonLeafSourceRow) : List (Bool × List Bool) :=

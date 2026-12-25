@@ -77,7 +77,8 @@ theorem mk_polyOfBits_address (slot : AffineLabelSlot) (modulusTail point : List
   rw [address, polyOfBits_zipWith_xor (hwidth.trans (length_modBits _ _).symm),
     map_add, hproduct, map_mul, mk_polyOfBits_modBits, mk_polyOfBits_modBits, mul_comm]
 
-@[local fun_prop] private theorem polyTime_address {α : Type} {input : α ↪ List Bool}
+/-- Computing one affine address takes polynomial time in the supplied words. -/
+@[fun_prop] theorem computableInPolyTime_address {α : Type} {input : α ↪ List Bool}
     {slot : α → AffineLabelSlot} {tail point : α → List Bool}
     (hslot : ComputableInPolyTime slot input enc)
     (htail : ComputableInPolyTime tail input encBits)
@@ -131,7 +132,6 @@ theorem isOraclePPTOn_readAffineLabels {Op α : Type} [DecidableEq Op] [Finite O
     (hpoint : ComputableInPolyTime point input encBits) :
     IsOraclePPTOn input (encList encBits)
       (fun a => readAffineLabels channel (slots a) (modulusTail a) (point a)) := by
-  have _ := @AffineLabelSlot.polyTime_address
   exact IsOraclePPTOn.mapM_query_take channel (by polytime) (by polytime)
 
 /-- Against fixed replies the reader returns the bounded reply words in slot order. -/
