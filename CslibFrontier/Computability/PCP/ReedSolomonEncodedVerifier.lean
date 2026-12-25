@@ -56,6 +56,8 @@ above rank seven remains open in #10719.
   replies and a proof for the multiplied word.
 * `reedSolomonEncodedOracleCheckOnTapePaired`: test the original word and its multiple on
   one tape, with a separate proof channel for each.
+* `reedSolomonEncodedOnTapePlan`: precompute the terminal queries and reply routing.
+* `reedSolomonPairedLeafDecision`: decide both tests from a precomputed plan and fixed replies.
 
 ## Main results
 
@@ -67,8 +69,8 @@ above rank seven remains open in #10719.
 * `isOraclePPTOn_reedSolomonEncodedOracleCheckOnTapePaired`: strict oracle time for both tests.
 * `run_reedSolomonEncodedOracleCheckOnTapeShifted`: fixed-reply agreement with the verifier
   on the multiplied field word.
-* `exists_run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure`: each fixed tape and
-  reply function give a deterministic verdict.
+* `run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure`: the oracle run agrees with the
+  deterministic leaf decision on fixed replies.
 * `isCostBounded_reedSolomonEncodedOracleCheck`: separate charges for coins and external calls.
 * `isCostBounded_reedSolomonEncodedOracleCheckOnTapePaired`: the external calls of the two
   fixed-tape subchecks.
@@ -105,6 +107,22 @@ open scoped Polynomial
 private abbrev encodedPathPlan (width : ℕ) (table : List (List (List Bool)))
     (path : ReedSolomonEncodedPath) : ReedSolomonLeafRequestPlan :=
   ReedSolomonLeafRequestPlan.ofPathFrames width table path.frames path.basis
+
+/-- Compile the fixed tape's terminal query and routing plan without reading any replies. -/
+def reedSolomonEncodedOnTapePlan (width : ℕ) (table : List (List (List Bool)))
+    (parent : List (List Bool)) (tape : List Bool) : ReedSolomonLeafRequestPlan :=
+  encodedPathPlan width table ((replayReedSolomonEncodedPath width table parent).run tape).1
+
+private theorem width_reedSolomonEncodedOnTapePlan (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool) :
+    (reedSolomonEncodedOnTapePlan width table parent tape).width = width :=
+  ReedSolomonLeafRequestPlan.width_ofPathFrames width table _ _
+
+/-- The terminal predicate needs at most 64 evaluation rows for any tape. -/
+theorem length_rows_reedSolomonEncodedOnTapePlan_le (width : ℕ)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool) :
+    (reedSolomonEncodedOnTapePlan width table parent tape).rows.length ≤ 64 :=
+  ReedSolomonLeafRequestPlan.length_rows_ofPathFrames_le width table _ _
 
 private def checkEncodedPath (width : ℕ) (table : List (List (List Bool)))
     (path : ReedSolomonEncodedPath) : FunctionOracleComp Bool Bool :=
@@ -179,8 +197,7 @@ def reedSolomonEncodedPairedRequests {Op : Type}
     (inputChannel proofChannel shiftedProofChannel : Op)
     (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool) :
     List (Op × List Bool) :=
-  let path := ((replayReedSolomonEncodedPath width table parent).run tape).1
-  let plan := encodedPathPlan width table path
+  let plan := reedSolomonEncodedOnTapePlan width table parent tape
   routeLeafRequests inputChannel proofChannel plan ++
     routeLeafRequests inputChannel shiftedProofChannel plan
 
@@ -231,8 +248,8 @@ theorem length_reedSolomonEncodedPairedRequests_le {Op : Type}
   let path := ((replayReedSolomonEncodedPath width table parent).run tape).1
   have h := ReedSolomonLeafRequestPlan.length_requests_ofPathFrames_le
     width table path.frames path.basis
-  simpa only [reedSolomonEncodedPairedRequests, routeLeafRequests, List.length_append,
-    List.length_map] using Nat.add_le_add h h
+  simpa only [reedSolomonEncodedPairedRequests, reedSolomonEncodedOnTapePlan, routeLeafRequests,
+    List.length_append, List.length_map] using Nat.add_le_add h h
 
 private theorem run_checkEncodedOnTapeWithTransform {Op : Type} (inputChannel proofChannel : Op)
     (width : ℕ) (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
@@ -319,39 +336,61 @@ theorem run_reedSolomonEncodedOracleCheckOnTapeShifted {Op F : Type} [Field F] [
       BinaryField.fieldOfBits_take, BinaryField.fieldOfBits_fieldBits]
   · simp only [ite_true, BitString.ofList_take]
 
-private theorem exists_run_reedSolomonEncodedOracleCheckOnTape_eq_pure (width : ℕ)
+private def routedLeafDecision {Op : Type} (inputChannel proofChannel : Op)
+    (table : List (List (List Bool))) (plan : ReedSolomonLeafRequestPlan)
+    (transform : List Bool → List Bool → List Bool) (reply : Op × List Bool → List Bool) : Bool :=
+  reedSolomonLeafCheck table plan.width (plan.assemble (plan.requests.map fun q =>
+    if q.1 then (reply (proofChannel, q.2)).take plan.width
+    else transform q.2 ((reply (inputChannel, q.2)).take plan.width)))
+
+/-- Evaluate the original and shifted Reed–Solomon checks on fixed replies using only the
+precomputed leaf plan, multiplication table and shift exponent. -/
+def reedSolomonPairedLeafDecision {Op : Type}
+    (inputChannel proofChannel shiftedProofChannel : Op) (table : List (List (List Bool)))
+    (plan : ReedSolomonLeafRequestPlan) (exponent : ℕ)
+    (reply : Op × List Bool → List Bool) : Bool :=
+  routedLeafDecision inputChannel proofChannel table plan (fun _ word => word) reply &&
+    routedLeafDecision inputChannel shiftedProofChannel table plan
+      (powerShiftWord plan.width table exponent) reply
+
+private theorem run_reedSolomonEncodedOracleCheckOnTape_eq_assemble (width : ℕ)
     (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
     (reply : Bool × List Bool → List Bool) :
-    ∃ accept, (reedSolomonEncodedOracleCheckOnTape width table parent tape).run
-      (fun q => pure (reply q)) = pure accept := by
-  simp only [reedSolomonEncodedOracleCheckOnTape, checkEncodedPath]
-  exact exists_run_reedSolomonLeafOracleCheck_eq_pure _ _ _
+    let plan := reedSolomonEncodedOnTapePlan width table parent tape
+    (reedSolomonEncodedOracleCheckOnTape width table parent tape).run (fun q => pure (reply q)) =
+      pure (reedSolomonLeafCheck table plan.width (plan.assemble (plan.requests.map reply))) :=
+  run_reedSolomonLeafOracleCheck_eq_assemble table _ reply
 
-private theorem exists_run_checkEncodedOnTapeWithTransform_eq_pure {Op : Type}
+private theorem run_checkEncodedOnTapeWithTransform_eq_pure {Op : Type}
     (inputChannel proofChannel : Op) (width : ℕ) (table : List (List (List Bool)))
     (parent : List (List Bool)) (tape : List Bool) (transform : List Bool → List Bool → List Bool)
     (reply : Op × List Bool → List Bool) :
-    ∃ accept, (checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
-      transform).run (fun q => pure (reply q)) = pure accept := by
-  rw [run_checkEncodedOnTapeWithTransform]
-  exact exists_run_reedSolomonEncodedOracleCheckOnTape_eq_pure _ _ _ _ _
+    (checkEncodedOnTapeWithTransform inputChannel proofChannel width table parent tape
+      transform).run (fun q => pure (reply q)) =
+      pure (routedLeafDecision inputChannel proofChannel table
+        (reedSolomonEncodedOnTapePlan width table parent tape) transform reply) := by
+  simp only [run_checkEncodedOnTapeWithTransform,
+    run_reedSolomonEncodedOracleCheckOnTape_eq_assemble, routedLeafDecision,
+    width_reedSolomonEncodedOnTapePlan]
 
-/-- With a fixed tape and fixed oracle replies, the paired checker returns one Boolean.
-This holds for arbitrary tables, basis words and reply lengths. -/
-theorem exists_run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure {Op : Type}
+/-- With fixed oracle replies, the paired check returns the decision of the tape's
+precomputed leaf plan. This holds for arbitrary tables, tapes and reply lengths. -/
+theorem run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure {Op : Type}
     (inputChannel proofChannel shiftedProofChannel : Op) (width : ℕ)
     (table : List (List (List Bool))) (parent : List (List Bool)) (tape : List Bool)
     (exponent : ℕ) (reply : Op × List Bool → List Bool) :
-    ∃ accept, (reedSolomonEncodedOracleCheckOnTapePaired inputChannel proofChannel
+    (reedSolomonEncodedOracleCheckOnTapePaired inputChannel proofChannel
       shiftedProofChannel width table parent tape exponent).run (fun q => pure (reply q)) =
-        pure accept := by
-  obtain ⟨original, horiginal⟩ := exists_run_checkEncodedOnTapeWithTransform_eq_pure
-    inputChannel proofChannel width table parent tape (fun _ r => r) reply
+      pure (reedSolomonPairedLeafDecision inputChannel proofChannel shiftedProofChannel table
+        (reedSolomonEncodedOnTapePlan width table parent tape) exponent reply) := by
   simp only [reedSolomonEncodedOracleCheckOnTapePaired,
-    reedSolomonEncodedOracleCheckOnTapeWithChannels, ProbOracleComp.run_bind, horiginal, pure_bind]
-  cases original
-  · exact ⟨false, ProbOracleComp.run_pure _ _⟩
-  · exact exists_run_checkEncodedOnTapeWithTransform_eq_pure inputChannel shiftedProofChannel
+    reedSolomonEncodedOracleCheckOnTapeWithChannels, ProbOracleComp.run_bind,
+    run_checkEncodedOnTapeWithTransform_eq_pure, pure_bind, reedSolomonPairedLeafDecision,
+    width_reedSolomonEncodedOnTapePlan]
+  cases routedLeafDecision inputChannel proofChannel table
+    (reedSolomonEncodedOnTapePlan width table parent tape) (fun _ word => word) reply
+  · rfl
+  · exact run_checkEncodedOnTapeWithTransform_eq_pure inputChannel shiftedProofChannel
       width table parent tape (powerShiftWord width table exponent) reply
 
 /-- With fixed replies, sampling a tape of the coin budget for the fixed-tape verifier
@@ -999,11 +1038,11 @@ private theorem eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true (w : �
       (fun q => pure (reply q))) = PMF.pure true) :
     ProbComp.eval ((reedSolomonEncodedOracleCheckOnTape w table parent tape).run
       (fun q => pure (reply q))) = PMF.pure true := by
-  obtain ⟨accept, haccept⟩ := exists_run_reedSolomonEncodedOracleCheckOnTape_eq_pure
-    w table parent tape reply
+  let plan := reedSolomonEncodedOnTapePlan w table parent tape
+  let accept := reedSolomonLeafCheck table plan.width (plan.assemble (plan.requests.map reply))
   have hpoint : ProbComp.eval ((reedSolomonEncodedOracleCheckOnTape w table parent tape).run
-      (fun q => pure (reply q))) = PMF.pure accept := (congrArg ProbComp.eval haccept).trans
-    (ProbComp.eval_pure accept)
+      (fun q => pure (reply q))) = PMF.pure accept := by
+    rw [run_reedSolomonEncodedOracleCheckOnTape_eq_assemble, ProbComp.eval_pure]
   rw [eval_run_reedSolomonEncodedOracleCheck_eq_onTape] at h
   have hmem : accept ∈ (PMF.pure true).support := by
     rw [← h, PMF.mem_support_bind_iff]

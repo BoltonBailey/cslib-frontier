@@ -136,7 +136,9 @@ enc_structure enc : ReedSolomonLeafRequestPlan where
   width : encUnary, requests : (encList (encProd encBool encBits)),
   rows : (encList ReedSolomonLeafRoutingRow.enc)
 
-private def assemble (p : ReedSolomonLeafRequestPlan) (replies : List (List Bool)) :
+/-- Assemble the point/value pairs from replies in request order. Each value is padded
+or truncated to the field width. Index zero and missing replies supply zero. -/
+def assemble (p : ReedSolomonLeafRequestPlan) (replies : List (List Bool)) :
     List (List Bool × List Bool) :=
   p.rows.map fun row =>
     (row.point, BitString.listRow p.width 0 (([] :: replies).getD row.replyIndex []))
@@ -178,6 +180,13 @@ theorem run_read (p : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool →
   · rfl
   · simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_map]
     cases p.requests[index]? <;> simp [BitString.ofList_take]
+
+/-- Reading against fixed replies is equivalent to assembly from the collected reply list. -/
+theorem run_read_eq_assemble (p : ReedSolomonLeafRequestPlan)
+    (reply : Bool × List Bool → List Bool) :
+    p.read.run (fun request => pure (reply request)) =
+      pure (p.assemble (p.requests.map reply)) := by
+  simp only [run_read, assemble, BitString.listRow_zero]
 
 /-- Fixed replies with the same capped, zero-padded bits give the same assembled leaf word. -/
 theorem run_read_congr (p : ReedSolomonLeafRequestPlan)
@@ -277,6 +286,13 @@ theorem run_read_ofPathFrames_cons (width : ℕ) (table : List (List (List Bool)
 theorem width_ofPathFrames (width : ℕ) (table : List (List (List Bool)))
     (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
     (ofPathFrames width table frames terminal).width = width := by rfl
+
+/-- A compiled path checks at most 64 evaluation rows, even for arbitrary frame words. -/
+theorem length_rows_ofPathFrames_le (width : ℕ) (table : List (List (List Bool)))
+    (frames : List ReedSolomonPathFrame) (terminal : List (List Bool)) :
+    (ofPathFrames width table frames terminal).rows.length ≤ 64 := by
+  simpa only [ofPathFrames, ofSourceRows, List.length_map] using
+    length_reedSolomonLeafPointWords_le width terminal
 
 /-- The compiled path requests at most 64 oracle values, including for arbitrary frame words. -/
 theorem length_requests_ofPathFrames_le (width : ℕ) (table : List (List (List Bool)))

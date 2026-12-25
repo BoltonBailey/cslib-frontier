@@ -37,6 +37,7 @@ this check and a quotient verifier with prefixes of one sampled tape.
 * `Cslib.PCP.BinaryEvaluationInput`: the supplied modulus, prefix width, vanishing points,
   and tape.
 * `Cslib.PCP.BinaryEvaluationInput.productCheck`: the encoded fixed-tape product test.
+* `Cslib.PCP.BinaryEvaluationInput.rootFactor`: the reply-independent product at the tape's point.
 * `Cslib.PCP.binaryVanishingRandomCheck`: the quotient and product checks on one tape.
 
 ## Main results
@@ -145,31 +146,49 @@ private theorem length_productStep (p : BinaryEvaluationInput) {acc : List Bool}
     (productStep p acc root).length = p.modulusTail.length :=
   (modMulBits_spec p.modulusTail acc _ hacc).2.1
 
-private def product (p : BinaryEvaluationInput) (quotient : List Bool) : List Bool :=
-  p.roots.foldl (productStep p) (p.residue quotient)
+/-- Compute the product of the point-minus-root factors once for the supplied tape.
+The empty root list gives the residue of one. -/
+def rootFactor (p : BinaryEvaluationInput) : List Bool :=
+  p.roots.foldl (productStep p) (p.residue [true])
 
-@[local fun_prop] private theorem polyTime_product :
-    ComputableInPolyTime (fun p : BinaryEvaluationInput × List Bool => product p.1 p.2)
-      (encProd enc encBits) encBits := by
-  unfold product
+/-- Computing the factor takes polynomial time in the supplied tape and root list. -/
+@[local fun_prop] theorem computableInPolyTime_rootFactor :
+    ComputableInPolyTime rootFactor enc encBits := by
+  unfold rootFactor
+  have hinit : ComputableInPolyTime (fun p : BinaryEvaluationInput => p.residue [true])
+      enc encBits :=
+    polyTime_residue.comp (ComputableInPolyTime.id'.prod (const [true]))
   have hstep : ComputableInPolyTime
       (fun t : (BinaryEvaluationInput × List Bool) × List Bool => productStep t.1.1 t.1.2 t.2)
       (encProd (encProd enc encBits) encBits) encBits := by
     unfold productStep
     fun_prop
-  refine foldlWith_inv (fst _ _) (by fun_prop) polyTime_residue hstep
-    (fun p acc => acc.length = p.1.modulusTail.length)
-    (fun _ => length_modBits _ _) (fun p _ root _ hacc => length_productStep p.1 hacc root)
-    (size := fun p => (encProd enc encBits p).length) PolyBounded.self ?_
+  refine foldlWith_inv .id' (by fun_prop) hinit hstep
+    (fun p acc => acc.length = p.modulusTail.length)
+    (fun _ => length_modBits _ _) (fun p _ root _ hacc => length_productStep p hacc root)
+    (size := fun p => (enc p).length) PolyBounded.self ?_
   intro p acc hacc
-  have h := enc_modulusTail_length_le p.1
+  have h := enc_modulusTail_length_le p
   enc_len [hacc] at h ⊢
+
+/-- Compare the two supplied words using the vanishing polynomial at the tape's point.
+The oracle reader supplies words already truncated to the modulus width. -/
+def productDecision (p : BinaryEvaluationInput) (word quotient : List Bool) : Bool :=
+  p.residue word == modMulBits (p.modulusTail ++ [true]) p.rootFactor quotient
+
+/-- After computing the factor from the tape, a product decision uses one modular
+multiplication of the quotient reply and one modular reduction of the comparison reply. -/
+theorem productDecision_eq_rootFactor (p : BinaryEvaluationInput) (word quotient : List Bool) :
+    p.productDecision word quotient =
+      (modBits (p.modulusTail ++ [true]) word ==
+        modMulBits (p.modulusTail ++ [true]) p.rootFactor quotient) := by
+  rw [productDecision, residue]
 
 /-- Read the input and quotient symbols at the sampled point. Accept when the input symbol
 equals the quotient symbol multiplied by the product of all point-minus-root factors. -/
 def productCheck {Op : Type} (wordChannel quotientChannel : Op)
     (p : BinaryEvaluationInput) : FunctionOracleComp Op Bool :=
-  (fun (word, quotient) => p.residue word == product p quotient) <$>
+  (fun (word, quotient) => p.productDecision word quotient) <$>
     readSymbols wordChannel quotientChannel p
 
 /-- For a fixed tape, the encoded product check is strict multitape oracle polynomial time,
@@ -178,7 +197,17 @@ theorem isOraclePPTOn_productCheck {Op : Type} [DecidableEq Op] [Finite Op]
     (wordChannel quotientChannel : Op) :
     IsOraclePPTOn enc encBool (productCheck wordChannel quotientChannel) := by
   have _ := isOraclePPTOn_readSymbols wordChannel quotientChannel
-  realize_ppt [productCheck]
+  realize_ppt [productCheck, productDecision]
+
+/-- With fixed replies, the product check runs the Boolean comparison on the two reply
+prefixes. The law holds for arbitrary modulus, root and reply words. -/
+theorem run_productCheck_eq_pure {Op : Type} (wordChannel quotientChannel : Op)
+    (p : BinaryEvaluationInput) (reply : Op × List Bool → List Bool) :
+    (p.productCheck wordChannel quotientChannel).run (fun q => pure (reply q)) =
+      pure (p.productDecision ((reply (wordChannel, p.address)).take p.modulusTail.length)
+        ((reply (quotientChannel, p.address)).take p.modulusTail.length)) := by
+  simp only [productCheck, readSymbols, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure, pure_bind]
 
 /-- With fixed replies, the encoded check tests the nodal-product equation in the quotient
 by the supplied monic modulus. For an irreducible modulus this is the field equation of the
@@ -237,18 +266,29 @@ theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
     rfl
   let word := (reply (wordChannel, p.address)).take n
   let quot := (reply (quotientChannel, p.address)).take n
-  obtain ⟨hlen, hprod⟩ := hfold p.roots (p.residue quot) (length_modBits _ _)
-  simp only [productCheck, readSymbols, ProbOracleComp.run_bind, ProbOracleComp.run_map,
-    ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure, pure_bind]
-  change pure (p.residue word == product p quot) =
+  obtain ⟨hwidth, hfactorProd⟩ := hfold p.roots (p.residue [true]) (length_modBits _ _)
+  change p.rootFactor.length = n at hwidth
+  change value p.rootFactor = _ at hfactorProd
+  have hone : value (p.residue [true]) = 1 := by
+    rw [hresidue]
+    change AdjoinRoot.mk g (polyOfBits [true]) = 1
+    simp [polyOfBits_cons, polyOfBits_nil]
+  rw [hone, mul_one, ← hnodal] at hfactorProd
+  let result := modMulBits (p.modulusTail ++ [true]) p.rootFactor quot
+  obtain ⟨_, hlen, hprod⟩ := modMulBits_spec p.modulusTail p.rootFactor quot hwidth
+  change value result = AdjoinRoot.mk g (polyOfBits p.rootFactor * polyOfBits quot) at hprod
+  rw [map_mul] at hprod
+  change value result = value p.rootFactor * value quot at hprod
+  rw [run_productCheck_eq_pure, productDecision_eq_rootFactor]
+  change pure (p.residue word == result) =
     pure (decide (value word = (Lagrange.nodal (p.roots.map value).toFinset id).eval point *
       value quot))
   apply congrArg pure
   apply Bool.eq_iff_iff.mpr
   simp only [beq_iff_eq, decide_eq_true_eq]
-  rw [hnodal, ← hresidue quot, ← hprod, ← hresidue word]
+  rw [← hfactorProd, ← hprod, ← hresidue word]
   have hword : (p.residue word).length = n := length_modBits _ _
-  simpa only [product, value, Function.comp_apply, g,
+  simpa only [value, Function.comp_apply, g,
     BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ hword.le,
     BinaryField.fieldOfBits_modulusBasis_of_length_le _ _ hlen.le] using
     (BinaryField.fieldOfBits_eq_iff_of_length (BinaryField.modulusBasis p.modulusTail)
@@ -322,6 +362,22 @@ theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
   have _ := BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel
   realize_ppt [BinaryEvaluationInput.checkVanishing]
 
+/-- When the quotient check returns a fixed verdict, the vanishing check combines it
+with the product decision computed from the two reply prefixes. -/
+theorem BinaryEvaluationInput.run_checkVanishing_eq_pure {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    (quotient : FunctionOracleComp Op Bool) (reply : Op × List Bool → List Bool)
+    (acceptsQuotient : Bool) (hquotient : quotient.run (fun q => pure (reply q)) =
+      pure acceptsQuotient) :
+    (p.checkVanishing wordChannel quotientChannel quotient).run (fun q => pure (reply q)) =
+      pure (acceptsQuotient &&
+        p.productDecision ((reply (wordChannel, p.address)).take p.modulusTail.length)
+          ((reply (quotientChannel, p.address)).take p.modulusTail.length)) := by
+  simp only [checkVanishing, ProbOracleComp.run_bind, hquotient, pure_bind]
+  cases acceptsQuotient
+  · rfl
+  · exact p.run_productCheck_eq_pure wordChannel quotientChannel reply
+
 /-- Truncating replies at the modulus width preserves the vanishing check whenever it
 preserves the supplied quotient verifier. -/
 theorem BinaryEvaluationInput.run_checkVanishing_take {Op : Type}
@@ -337,9 +393,7 @@ theorem BinaryEvaluationInput.run_checkVanishing_take {Op : Type}
   funext accepts
   cases accepts
   · rfl
-  · simp only [ite_true, productCheck, readSymbols, ProbOracleComp.run_bind,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure, map_pure,
-      pure_bind, List.take_take, min_self]
+  · simp only [ite_true, run_productCheck_eq_pure, List.take_take, min_self]
 
 /-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
 theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}

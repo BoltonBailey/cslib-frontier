@@ -22,6 +22,12 @@ One sampled tape supplies prefixes to the labeling check, the quotient check, an
 field point decoder. The product and affine comparisons query the same comparison channel
 at that point. Each phase runs only when the preceding phase accepts.
 
+## Main definitions
+
+* `Cslib.PCP.binaryAffineCheckOnTape`: run the shared affine checks with a supplied tape.
+* `Cslib.PCP.BinaryAffineVerifierInput.decision`: combine the subcheck and comparison
+  decisions using fixed replies.
+
 ## Main results
 
 * `Cslib.PCP.isOraclePPTOn_binaryAffineRandomCheck`: strict oracle time for the shared-tape
@@ -90,6 +96,23 @@ theorem length_comparisonRequests {Op : Type} (p : BinaryAffineVerifierInput)
       p.slots.length + 2 := by
   simp only [comparisonRequests, List.length_cons, List.length_map]
 
+/-- Evaluate the affine and vanishing comparisons using fixed replies, gated by the supplied
+labeling and quotient verdicts. -/
+def decision {Op : Type} (p : BinaryAffineVerifierInput)
+    (labelChannel comparisonChannel quotientChannel : Op) (tape : List Bool)
+    (acceptsLabeling acceptsQuotient : Bool) (reply : Op × List Bool → List Bool) : Bool :=
+  let evalInput := p.evaluationInput tape
+  let comparison := p.comparisonInput tape
+  let word := reply (comparisonChannel, evalInput.address)
+  acceptsLabeling && acceptsQuotient &&
+    evalInput.productDecision (word.take evalInput.modulusTail.length)
+      ((reply (quotientChannel, evalInput.address)).take evalInput.modulusTail.length) &&
+    comparison.agrees
+      (comparison.slots.map fun slot =>
+        (reply (labelChannel, slot.address comparison.modulusTail comparison.point)).take
+          comparison.modulusTail.length)
+      (word.take comparison.table.length)
+
 end BinaryAffineVerifierInput
 
 section
@@ -111,6 +134,37 @@ def binaryAffineCheckOnTape (a : α) (tape : List Bool) : FunctionOracleComp Op 
       return false
   else
     return false
+
+/-- If the two supplied checks return fixed verdicts, the full affine check returns the
+Boolean decision computed from those verdicts and the fixed replies. -/
+theorem run_binaryAffineCheckOnTape_eq_pure (a : α) (tape : List Bool)
+    (reply : Op × List Bool → List Bool) (acceptsLabeling acceptsQuotient : Bool)
+    (hlabel : (checkLabeling (a, tape.take (prepare a).labelingWidth)).run
+      (fun q => pure (reply q)) = pure acceptsLabeling)
+    (hquotient : (checkQuotient (a, tape.take (prepare a).quotientWidth)).run
+      (fun q => pure (reply q)) = pure acceptsQuotient) :
+    (binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a tape).run (fun q => pure (reply q)) =
+      pure ((prepare a).decision labelChannel comparisonChannel quotientChannel tape
+        acceptsLabeling acceptsQuotient reply) := by
+  simp only [binaryAffineCheckOnTape, ProbOracleComp.run_bind, hlabel, pure_bind]
+  cases acceptsLabeling
+  · rfl
+  · have hvanishing :=
+      ((prepare a).evaluationInput tape).run_checkVanishing_eq_pure comparisonChannel
+        quotientChannel (checkQuotient (a, tape.take (prepare a).quotientWidth)) reply
+        acceptsQuotient hquotient
+    simp only [ite_true, ProbOracleComp.run_bind, hvanishing, pure_bind]
+    cases acceptsQuotient
+    · rfl
+    · simp only [Bool.true_and, BinaryAffineVerifierInput.decision]
+      split
+      · rename_i h
+        rw [h, Bool.true_and]
+        exact ((prepare a).comparisonInput tape).run_check_eq_pure labelChannel
+          comparisonChannel reply
+      · rename_i h
+        simp only [Bool.eq_false_iff.mpr h, Bool.false_and, ProbOracleComp.run_pure]
 
 /-- On a fixed tape the checker uses the supplied subcheck addresses and the comparison
 requests computed from that same tape. -/

@@ -219,6 +219,40 @@ def binaryAffineCanonicalPairedReedSolomonCheckOnTape {α : Type}
     (pairedQuotientCheck canonical basisWords
       (fun x => canonicalQuotientExponent (prepare x) (answerDegree x))) a tape
 
+private def canonicalPairedLeafDecision (p : BinaryAffineVerifierInput)
+    (data original shifted : PairedChannel) (tape : List Bool) (exponent : ℕ)
+    (reply : PairedChannel × List Bool → List Bool) : Bool :=
+  reedSolomonSubcheck canonicalPreparation canonicalBasisWords
+    (fun _ width table basis tape =>
+      reedSolomonPairedLeafDecision data original shifted table
+        (reedSolomonEncodedOnTapePlan width table basis tape) exponent reply) (p, tape)
+
+/-- Evaluate the canonical affine verifier as a Boolean function of the supplied tape
+and fixed oracle replies. -/
+def binaryAffineCanonicalPairedDecision (p : BinaryAffineVerifierInput) (answerDegree : ℕ)
+    (tape : List Bool) (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) : Bool :=
+  let canonical := canonicalPreparation p
+  canonical.decision (.inl (.inl ())) (.inr (.inl ())) (.inr (.inr (.inl ()))) tape
+    (canonicalPairedLeafDecision p (.inl (.inl ())) (.inl (.inr false)) (.inl (.inr true))
+      (tape.take canonical.labelingWidth) (canonicalLabelingExponent p) reply)
+    (canonicalPairedLeafDecision p (.inr (.inr (.inl ()))) (.inr (.inr (.inr false)))
+      (.inr (.inr (.inr true))) (tape.take canonical.quotientWidth)
+      (canonicalQuotientExponent p answerDegree) reply) reply
+
+/-- On fixed replies, the canonical verifier returns the explicit Boolean decision
+without drawing private coins. -/
+theorem run_binaryAffineCanonicalPairedReedSolomonCheckOnTape_eq_pure {α : Type}
+    (prepare : α → BinaryAffineVerifierInput) (answerDegree : α → ℕ) (a : α)
+    (tape : List Bool) (reply : AffineProximityWordOp Bool Bool × List Bool → List Bool) :
+    (binaryAffineCanonicalPairedReedSolomonCheckOnTape prepare answerDegree a tape).run
+      (fun q => pure (reply q)) =
+      pure (binaryAffineCanonicalPairedDecision (prepare a) (answerDegree a) tape reply) := by
+  unfold binaryAffineCanonicalPairedReedSolomonCheckOnTape binaryAffineCanonicalPairedDecision
+    canonicalPairedLeafDecision
+  exact run_binaryAffineCheckOnTape_eq_pure _ _ _ _ _ _ _ _ reply _ _
+    (run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure _ _ _ _ _ _ _ _ reply)
+    (run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure _ _ _ _ _ _ _ _ reply)
+
 /-- The canonical fixed-tape verdict is unchanged when replies are truncated to the
 field width. -/
 theorem run_binaryAffineCanonicalPairedReedSolomonCheckOnTape_take {α : Type}
@@ -398,16 +432,19 @@ private theorem exists_affinePairedSubcheck_accept {p : BinaryAffineVerifierInpu
         bound.toReal ≤ ((BitString.uniformList (reedSolomonTapeBudget w)).toOuterMeasure
           {seed | accept seed = false}).toReal) := by
   intro w F B n denominator subcheck verdict bound
-  have hdet (tape : List Bool) : ∃ b, verdict tape = PMF.pure b := by
-    obtain ⟨b, hb⟩ := exists_run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure
-      data original shifted w (BinaryField.powerMulTable (p.modulusTail ++ [true]))
-      (List.ofFn (BinaryField.fieldBits B ∘ B)) tape (n / 8 - cutoff) reply
-    exact ⟨b, (congrArg ProbComp.eval hb).trans (ProbComp.eval_pure _)⟩
-  refine ⟨fun tape => (hdet tape).choose, fun tape => (hdet tape).choose_spec, fun hfar => ?_⟩
-  rw [show {seed | (hdet seed).choose = false} =
-        (fun tape => (hdet tape).choose) ⁻¹' {false} from rfl,
-    ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map,
-    ← show verdict = PMF.pure ∘ _ from funext fun tape => (hdet tape).choose_spec]
+  let table := BinaryField.powerMulTable (p.modulusTail ++ [true])
+  let basis := List.ofFn (BinaryField.fieldBits B ∘ B)
+  let accept (tape : List Bool) :=
+    reedSolomonPairedLeafDecision data original shifted table
+      (reedSolomonEncodedOnTapePlan w table basis tape) (n / 8 - cutoff) reply
+  have haccept : verdict = PMF.pure ∘ accept := by
+    funext tape
+    have h := run_reedSolomonEncodedOracleCheckOnTapePaired_eq_pure
+      data original shifted w table basis tape (n / 8 - cutoff) reply
+    exact (congrArg ProbComp.eval h).trans (ProbComp.eval_pure _)
+  refine ⟨accept, congrFun haccept, fun hfar => ?_⟩
+  rw [show {seed | accept seed = false} = accept ⁻¹' ({false} : Set Bool) from rfl,
+    ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map, ← haccept]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   by_contra! hsmall
   obtain ⟨f, hf, herror⟩ := exists_polynomial_close_of_canonicalPairedRejection hw hmod

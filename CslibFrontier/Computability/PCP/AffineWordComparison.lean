@@ -54,7 +54,9 @@ enc_structure enc : AffineWordComparison where
   modulusTail : encBits, table : encTable, slots : (encList AffineLabelSlot.enc),
   terms : (encList PolynomialTerm.enc), point : encBits
 
-private def agrees (p : AffineWordComparison) (labels : List (List Bool))
+/-- Evaluate the constraint at the supplied labels and compare it with the supplied word.
+The labels follow slot order and the evaluation point is the final variable. -/
+def agrees (p : AffineWordComparison) (labels : List (List Bool))
     (comparison : List Bool) : Bool :=
   evalPolynomialWords p.table p.terms (labels ++ [p.point]) ==
     listRow p.table.length 0 comparison
@@ -90,6 +92,17 @@ theorem queriesSatisfy_check {Op : Type} (labelChannel comparisonChannel : Op)
   simp only [OracleComp.queriesSatisfy_map_iff]
   exact ProbOracleComp.QueriesSatisfy.query hpoint
 
+/-- With fixed replies the comparison evaluates the constraint on the capped labels
+and comparison word. This law needs no field or multiplication-table hypothesis. -/
+theorem run_check_eq_pure {Op : Type} (labelChannel comparisonChannel : Op)
+    (p : AffineWordComparison) (reply : Op × List Bool → List Bool) :
+    (p.check labelChannel comparisonChannel).run (fun q => pure (reply q)) =
+      pure (p.agrees (p.slots.map fun slot =>
+        (reply (labelChannel, slot.address p.modulusTail p.point)).take p.modulusTail.length)
+        ((reply (comparisonChannel, p.point)).take p.table.length)) := by
+  simp only [check, ProbOracleComp.run_bind, run_readAffineLabels, pure_bind,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
+
 /-- Truncating every reply at the modulus width preserves the comparison when the table is
 no wider than the modulus. -/
 theorem run_check_take {Op : Type} (labelChannel comparisonChannel : Op)
@@ -98,9 +111,7 @@ theorem run_check_take {Op : Type} (labelChannel comparisonChannel : Op)
     (p.check labelChannel comparisonChannel).run
       (fun q => pure ((reply q).take p.modulusTail.length)) =
     (p.check labelChannel comparisonChannel).run (fun q => pure (reply q)) := by
-  simp only [check, ProbOracleComp.run_bind, run_readAffineLabels, pure_bind,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure, List.take_take, min_self,
-    min_eq_left hwidth]
+  simp only [run_check_eq_pure, List.take_take, min_self, min_eq_left hwidth]
 
 /-- For fixed raw replies and a correct multiplication table, the check compares the decoded
 comparison symbol with the constraint evaluated on the decoded labeling replies and point.
@@ -117,8 +128,7 @@ theorem run_check {Op F : Type} [Field F] [DecidableEq F] [Algebra (ZMod 2) F] {
         MvPolynomial.eval (fun i => fieldOfBits B (values.getD i []))
           (polynomialOfTerms B p.terms))) := by
   dsimp only
-  simp only [check, ProbOracleComp.run_bind, run_readAffineLabels, pure_bind,
-    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
+  rw [run_check_eq_pure]
   apply congrArg pure
   apply Bool.eq_iff_iff.mpr
   have houtput (values : List (List Bool)) :

@@ -122,13 +122,13 @@ def reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
     (plan : ReedSolomonLeafRequestPlan) : FunctionOracleComp Bool Bool :=
   reedSolomonLeafCheck tab plan.width <$> plan.read
 
-/-- A fixed reply function determines the leaf decision without any random choices. -/
-theorem exists_run_reedSolomonLeafOracleCheck_eq_pure (tab : List (List (List Bool)))
+/-- With fixed replies the leaf oracle checker evaluates the explicitly assembled word. -/
+theorem run_reedSolomonLeafOracleCheck_eq_assemble (tab : List (List (List Bool)))
     (plan : ReedSolomonLeafRequestPlan) (reply : Bool × List Bool → List Bool) :
-    ∃ accept,
-      (reedSolomonLeafOracleCheck tab plan).run (fun q => pure (reply q)) = pure accept := by
-  simp only [reedSolomonLeafOracleCheck, ProbOracleComp.run_map, plan.run_read, map_pure]
-  exact ⟨_, rfl⟩
+    (reedSolomonLeafOracleCheck tab plan).run (fun q => pure (reply q)) =
+      pure (reedSolomonLeafCheck tab plan.width (plan.assemble (plan.requests.map reply))) := by
+  simp only [reedSolomonLeafOracleCheck, ProbOracleComp.run_map, plan.run_read_eq_assemble,
+    map_pure]
 
 /-- Leaf membership pays only the reader's charge for the listed external requests. -/
 theorem isCostBounded_reedSolomonLeafOracleCheck (tab : List (List (List Bool)))
