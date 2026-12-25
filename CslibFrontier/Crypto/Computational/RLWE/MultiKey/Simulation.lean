@@ -288,10 +288,9 @@ theorem mkMultiCombine_closeTo_of_ne_univ_lift {n d q Q B_sm : ℕ} (η : ℕ)
     refine map_congr_on_support _ _ _ fun e_sm hsupp => Prod.ext ?_ rfl
     rw [Function.comp_apply, ← map_sub]
     refine centerLiftPoly_castPoly_eq fun p => ?_
-    have hsm_i : ∀ i : Fin n, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B_sm : ℤ) := fun i k => by
-      rw [_root_.PMF.mem_support_iff, piFintype_apply, Finset.prod_ne_zero_iff] at hsupp
-      exact (ThresholdFHE.mem_support_polyUniformPMF d B_sm _).mp
-        (hsupp i (Finset.mem_univ i)) k
+    have hsm_i : ∀ i : Fin n, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B_sm : ℤ) := fun i k =>
+      (ThresholdFHE.mem_support_polyUniformPMF d B_sm _).mp
+        ((mem_support_piFintype_iff _ _).mp hsupp i) k
     have hsum : |(∑ i : Fin n, e_sm i).coeffs p| ≤ (n : ℤ) * B_sm := by
       have h := Negacyclic.abs_sum_coeffs_le Finset.univ e_sm p fun i _ => hsm_i i p
       simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] using h

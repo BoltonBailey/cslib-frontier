@@ -116,6 +116,11 @@ No `CslibFrontierResults/` entry is claimed.
   `ℓ_∞` noise bound `bfvRefreshNoiseBound t Q n B₁` for `bfvRefreshCombine`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.bfvRefresh_decrypt_eq`: exact `BFV.decrypt t s'` recovery for
   `bfvRefreshCombine` under `PhaseRel` and both the `q` and `Q` decryption thresholds.
+* `Cslib.Crypto.RLWE.ThresholdFHE.refreshModQRow_closeTo_of_inner`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.refreshModQPivot_closeTo_of_phase`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.bfvRefreshModQPivot_closeTo_of_phase`: fixed-non-pivot-share
+  single-query row lifting and honest-pivot `CloseTo` bounds shared by single-query and multi-query
+  mod-`q` refresh simulation.
 * `Cslib.Crypto.RLWE.ThresholdFHE.refreshModQView_closeTo_of_ne_univ`: step bounding the mod-`q`
   share view (without mod-`Q` shares) within `(d * B_v) / (2 * B_u + 1)` (in `ℝ≥0`) against
   any proper corrupt coalition `C ≠ Finset.univ`.
@@ -506,10 +511,91 @@ private theorem ct_mask_completeSharesErase_eq {d q n : ℕ} (hstar : Fin n)
   rw [← hphase, Ciphertext.phase]
   abel
 
+/-- Single-query row lifting for mod-`q` collective refresh at fixed non-pivot shares `s_rem`: if
+the honest pivot `hstar := canonicalHonest C hC` has `ε`-close real and simulated mod-`q` share
+distributions, then the full per-query view `(corrupt coins, all n mod-q shares)` is also
+`ε`-close. -/
+theorem refreshModQRow_closeTo_of_inner {d q n : ℕ}
+    (η : ℕ) {Mask : Type} (maskLaw : PMF Mask) (liftMask : Mask → Negacyclic ℤ d)
+    (B₀ : ℕ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ)
+    (s_rem : ↥(Finset.univ.erase (canonicalHonest C hC)) → Negacyclic (ZMod q) d)
+    {ε : ℝ≥0}
+    (hinner : CloseTo
+      (maskLaw.bind fun u_h => (polyUniformPMF d B₀).map fun e_h =>
+        refreshShare0 η ct (ProbComp.completeSharesErase (canonicalHonest C hC) s s_rem
+          (canonicalHonest C hC)) (liftMask u_h) e_h)
+      (maskLaw.bind fun u_h => (polyUniformPMF d B₀).map fun e_h =>
+        ct.body - (∑ j : ↥(Finset.univ.erase (canonicalHonest C hC)), ct.mask * s_rem j) +
+          castPoly ((η : ℤ) • e_h) - castPoly (liftMask u_h))
+      ε) :
+    let hstar := canonicalHonest C hC
+    CloseTo
+      ((piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => maskLaw).bind fun u =>
+        (piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => polyUniformPMF d B₀).map fun e₀ =>
+          (fun i : C => (u ⟨i.val, Finset.mem_univ _⟩, e₀ ⟨i.val, Finset.mem_univ _⟩),
+           fun i : Fin n => refreshShare0 η ct
+             (ProbComp.completeSharesErase hstar s s_rem i)
+             (liftMask (u ⟨i, Finset.mem_univ _⟩)) (e₀ ⟨i, Finset.mem_univ _⟩)))
+      ((piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => maskLaw).bind fun u =>
+        (piFintype fun _ : ↥(Finset.univ : Finset (Fin n)) => polyUniformPMF d B₀).map fun e₀ =>
+          (fun i : C => (u ⟨i.val, Finset.mem_univ _⟩, e₀ ⟨i.val, Finset.mem_univ _⟩),
+           fun i : Fin n =>
+             if hi : i = hstar then
+               ct.body - (∑ j : ↥(Finset.univ.erase hstar), ct.mask * s_rem j) +
+                 castPoly ((η : ℤ) • e₀ ⟨i, Finset.mem_univ _⟩) -
+                 castPoly (liftMask (u ⟨i, Finset.mem_univ _⟩))
+             else
+               refreshShare0 η ct
+                 (s_rem ⟨i, Finset.mem_erase.mpr ⟨hi, Finset.mem_univ _⟩⟩)
+                 (liftMask (u ⟨i, Finset.mem_univ _⟩)) (e₀ ⟨i, Finset.mem_univ _⟩)))
+      ε := by
+  intro hstar
+  have hnotC : hstar ∉ C := (Finset.mem_sdiff.mp (canonicalHonest_mem_sdiff C hC)).2
+  let mkE (i : Fin n) (hi : i ≠ hstar) : ↥(Finset.univ.erase hstar) :=
+    ⟨i, Finset.mem_erase.mpr ⟨hi, Finset.mem_univ _⟩⟩
+  let mkRow (u_rem : ↥((Finset.univ : Finset (Fin n)).erase hstar) → Mask)
+      (e_rem : ↥((Finset.univ : Finset (Fin n)).erase hstar) → Negacyclic ℤ d)
+      (z : Negacyclic (ZMod q) d) :
+      ((i : C) → Mask × Negacyclic ℤ d) × (Fin n → Negacyclic (ZMod q) d) :=
+    (fun i : C => let j := mkE i.val fun h => hnotC (h ▸ i.property); (u_rem j, e_rem j),
+     fun i : Fin n => if hi : i = hstar then z
+       else refreshShare0 η ct (s_rem (mkE i hi)) (liftMask (u_rem (mkE i hi))) (e_rem (mkE i hi)))
+  rw [piFintype_finset_eq_bind_erase ⟨hstar, Finset.mem_univ hstar⟩ (fun _ => maskLaw),
+    _root_.PMF.bind_bind, _root_.PMF.bind_bind]
+  refine CloseTo.bind_right _ fun u_rem _ => ?_
+  rw [_root_.PMF.bind_map, _root_.PMF.bind_map]
+  simp_rw [piFintype_finset_eq_bind_erase ⟨hstar, Finset.mem_univ hstar⟩
+      (fun _ => polyUniformPMF d B₀),
+    _root_.PMF.map_bind, _root_.PMF.map_comp]
+  dsimp only [Function.comp_def]
+  rw [_root_.PMF.bind_comm maskLaw]
+  conv => arg 2; rw [_root_.PMF.bind_comm maskLaw]
+  refine CloseTo.bind_right _ fun e_rem _ => ?_
+  convert hinner.map (mkRow u_rem e_rem) using 1
+  · rw [_root_.PMF.map_bind]
+    refine congrArg _ (funext fun u_h => ?_)
+    rw [_root_.PMF.map_comp]
+    refine congrArg (_root_.PMF.map · _) (funext fun e_h => Prod.ext (funext fun ⟨i, hiC⟩ => ?_)
+      (funext fun i => ?_))
+    · simp [combineFinsetElem, show i ≠ hstar from fun h => hnotC (h ▸ hiC), mkE, mkRow]
+    · by_cases hi : i = hstar <;>
+        simp [combineFinsetElem, ProbComp.completeSharesErase, hi, mkE, mkRow, hstar]
+  · rw [_root_.PMF.map_bind]
+    refine congrArg _ (funext fun u_h => ?_)
+    rw [_root_.PMF.map_comp]
+    refine congrArg (_root_.PMF.map · _) (funext fun e_h => Prod.ext (funext fun ⟨i, hiC⟩ => ?_)
+      (funext fun i => ?_))
+    · simp [combineFinsetElem, show i ≠ hstar from fun h => hnotC (h ▸ hiC), mkE, mkRow]
+    · by_cases hi : i = hstar
+      · subst hi
+        simp [combineFinsetElem, hstar, mkRow]
+      · simp [combineFinsetElem, hi, mkE, mkRow]
+
 private theorem refreshModQViewWith_closeTo_of_inner {d q n : ℕ} [NeZero q]
     (η : ℕ) {Mask : Type} (maskLaw : PMF Mask) (liftMask : Mask → Negacyclic ℤ d)
     (B₀ : ℕ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) {ε : ENNReal}
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) {ε : ℝ≥0}
     (hinner : ∀ s_rem : ↥(Finset.univ.erase (canonicalHonest C hC)) → Negacyclic (ZMod q) d,
       CloseTo
         (maskLaw.bind fun u_h => (polyUniformPMF d B₀).map fun e_h =>
@@ -524,91 +610,74 @@ private theorem refreshModQViewWith_closeTo_of_inner {d q n : ℕ} [NeZero q]
   have : NeZero n := ⟨fun hn => hC (Finset.eq_univ_of_forall fun i => Fin.elim0 (hn ▸ i))⟩
   let hstar := canonicalHonest C hC
   have hnotC : hstar ∉ C := (Finset.mem_sdiff.mp (canonicalHonest_mem_sdiff C hC)).2
-  let mkE (i : Fin n) (hi : i ≠ hstar) : ↥(Finset.univ.erase hstar) :=
-    ⟨i, Finset.mem_erase.mpr ⟨hi, Finset.mem_univ _⟩⟩
   rw [refreshModQRealViewWith, refreshModQSimViewWith,
     ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase hstar s, _root_.PMF.bind_map]
   refine CloseTo.bind_right _ fun s_rem _ => ?_
-  let mkView (u_rem : ↥((Finset.univ : Finset (Fin n)).erase hstar) → Mask)
-      (e_rem : ↥((Finset.univ : Finset (Fin n)).erase hstar) → Negacyclic ℤ d)
-      (z : Negacyclic (ZMod q) d) : RefreshModQView d q n Mask C :=
-    (fun i : C => let j := mkE i.val fun h => hnotC (h ▸ i.property); (s_rem j, u_rem j, e_rem j),
-     fun i : Fin n => if hi : i = hstar then z
-       else refreshShare0 η ct (s_rem (mkE i hi)) (liftMask (u_rem (mkE i hi))) (e_rem (mkE i hi)))
-  rw [piFintype_finset_eq_bind_erase ⟨hstar, Finset.mem_univ hstar⟩ (fun _ => maskLaw),
-    Function.comp_apply, _root_.PMF.bind_bind, _root_.PMF.bind_bind]
-  refine CloseTo.bind_right _ fun u_rem _ => ?_
-  rw [_root_.PMF.bind_map, _root_.PMF.bind_map]
-  simp_rw [piFintype_finset_eq_bind_erase ⟨hstar, Finset.mem_univ hstar⟩
-      (fun _ => polyUniformPMF d B₀),
-    _root_.PMF.map_bind, _root_.PMF.map_comp]
-  dsimp only [Function.comp_def]
-  rw [_root_.PMF.bind_comm maskLaw]
-  conv => arg 2; rw [_root_.PMF.bind_comm maskLaw]
-  refine CloseTo.bind_right _ fun e_rem _ => ?_
-  convert (hinner s_rem).map (mkView u_rem e_rem) using 1
-  · rw [_root_.PMF.map_bind]
-    refine congrArg _ (funext fun u_h => ?_)
+  let attach :
+      (((i : C) → Mask × Negacyclic ℤ d) × (Fin n → Negacyclic (ZMod q) d)) →
+        RefreshModQView d q n Mask C := fun p =>
+    (fun i : C =>
+      (s_rem ⟨i.val, Finset.mem_erase.mpr ⟨fun h => hnotC (h ▸ i.property), Finset.mem_univ _⟩⟩,
+        (p.1 i).1, (p.1 i).2),
+     p.2)
+  convert (refreshModQRow_closeTo_of_inner η maskLaw liftMask B₀ s ct C hC s_rem (hinner s_rem)).map
+      attach using 1
+  · dsimp only [Function.comp_apply]
+    rw [_root_.PMF.map_bind]
+    refine congrArg _ (funext fun u => ?_)
     rw [_root_.PMF.map_comp]
-    refine congrArg (_root_.PMF.map · _) (funext fun e_h => Prod.ext (funext fun ⟨i, hiC⟩ => ?_)
-      (funext fun i => ?_))
-    · simp [ProbComp.completeSharesErase, combineFinsetElem,
-        show i ≠ hstar from fun h => hnotC (h ▸ hiC), mkE, mkView]
-    · by_cases hi : i = hstar <;>
-        simp [combineFinsetElem, ProbComp.completeSharesErase, hi, mkE, mkView, hstar]
+    refine congrArg (_root_.PMF.map · _) (funext fun e₀ => Prod.ext (funext fun ⟨i, hiC⟩ => ?_) rfl)
+    simp [attach, ProbComp.completeSharesErase, show i ≠ hstar from fun h => hnotC (h ▸ hiC)]
   · rw [_root_.PMF.map_bind]
-    refine congrArg _ (funext fun u_h => ?_)
+    refine congrArg _ (funext fun u => ?_)
     rw [_root_.PMF.map_comp]
-    refine congrArg (_root_.PMF.map · _) (funext fun e_h => Prod.ext (funext fun ⟨i, hiC⟩ => ?_)
-      (funext fun i => ?_))
-    · simp [combineFinsetElem, show i ≠ hstar from fun h => hnotC (h ▸ hiC), mkE, mkView]
-    · by_cases hi : i = hstar
-      · subst hi
-        simp [combineFinsetElem, hstar, mkView]
-      · simp [combineFinsetElem, show i ≠ canonicalHonest C hC from hi, hi, mkE, mkView]
+    rfl
 
-/-- Step toward one-round transcript privacy covering only the mod-`q` share component (without
-the accompanying mod-`Q` shares) for `η`-scaled 1-round collective refresh: for any proper corrupt
-coalition `C ≠ Finset.univ`, `refreshModQRealView` is within
-`((d * B_v : ℕ) : ℝ≥0) / (2 * B_u + 1)` of `refreshModQSimView`, which sees only `ct`. -/
-theorem refreshModQView_closeTo_of_ne_univ {d q n B_v : ℕ} [NeZero q]
-    (η B_u B₀ : ℕ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
-    (v : Negacyclic ℤ d) (hphase : ct.phase s = castPoly v)
-    (hv : ∀ k : Fin d, |v.coeffs k| ≤ (B_v : ℤ))
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
-    CloseTo (refreshModQRealView η B_u B₀ s ct C) (refreshModQSimView η B_u B₀ ct C hC)
+/-- Honest-pivot `CloseTo` bound for `η`-scaled 1-round collective refresh at fixed non-pivot
+shares `s_rem`: smudging the integer phase `v` (`‖v‖_∞ ≤ B_v`) by `polyUniformPMF d B_u` gives
+distance at most `((d * B_v : ℕ) : ℝ≥0) / (2 * B_u + 1)`. -/
+theorem refreshModQPivot_closeTo_of_phase {d q n B_v : ℕ}
+    (η B_u B₀ : ℕ) (hstar : Fin n) (s : Negacyclic (ZMod q) d)
+    (s_rem : ↥(Finset.univ.erase hstar) → Negacyclic (ZMod q) d)
+    (ct : Ciphertext d q) (v : Negacyclic ℤ d) (hphase : ct.phase s = castPoly v)
+    (hv : ∀ k : Fin d, |v.coeffs k| ≤ (B_v : ℤ)) :
+    CloseTo
+      ((polyUniformPMF d B_u).bind fun u_h => (polyUniformPMF d B₀).map fun e_h =>
+        refreshShare0 η ct (ProbComp.completeSharesErase hstar s s_rem hstar) u_h e_h)
+      ((polyUniformPMF d B_u).bind fun u_h => (polyUniformPMF d B₀).map fun e_h =>
+        ct.body - (∑ j : ↥(Finset.univ.erase hstar), ct.mask * s_rem j) +
+          castPoly ((η : ℤ) • e_h) - castPoly u_h)
       ((((d * B_v : ℕ) : ℝ≥0) / (2 * B_u + 1 : ℝ≥0) : ℝ≥0)) := by
-  rw [refreshModQRealView, refreshModQSimView]
-  refine refreshModQViewWith_closeTo_of_inner η (polyUniformPMF d B_u) id B₀ s ct C hC
-    fun s_rem => ?_
-  dsimp only [id_eq]
   let F : Negacyclic ℤ d → PMF (Negacyclic (ZMod q) d) := fun z =>
     (polyUniformPMF d B₀).map fun e_h =>
-      ct.body - (∑ j : ↥(Finset.univ.erase (canonicalHonest C hC)), ct.mask * s_rem j) +
+      ct.body - (∑ j : ↥(Finset.univ.erase hstar), ct.mask * s_rem j) +
         castPoly ((η : ℤ) • e_h) - castPoly z
   convert ((polySmudging_closeTo (B_sm := B_u) v hv).bind_left F).symm using 1
   rw [_root_.PMF.bind_map]
   refine congrArg _ (funext fun u_h => congrArg (_root_.PMF.map · _) (funext fun e_h => ?_))
-  simp only [refreshShare0, partialScaled,
-    ct_mask_completeSharesErase_eq (canonicalHonest C hC) ct s s_rem _ hphase, map_add]
+  simp only [refreshShare0, partialScaled, ct_mask_completeSharesErase_eq hstar ct s s_rem _ hphase,
+    map_add]
   abel
 
-/-- Step toward one-round transcript privacy covering only the mod-`q` share component (without
-the accompanying mod-`Q` shares) for BFV 1-round collective refresh: for any proper corrupt
-coalition `C ≠ Finset.univ`, `bfvRefreshModQRealView` is within
-`((d * (B_e + q % t) : ℕ) : ℝ≥0) / (2 * B₀ + 1)` of `bfvRefreshModQSimView`, which sees only
-`ct`. -/
-theorem bfvRefreshModQView_closeTo_of_ne_univ {d q n t B_e : ℕ} [NeZero q] [NeZero t]
-    (B₀ : ℕ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
-    (m : Negacyclic (ZMod t) d) (e : Negacyclic ℤ d)
+/-- Honest-pivot `CloseTo` bound for BFV 1-round collective refresh at fixed non-pivot shares
+`s_rem`: shifting the uniform plaintext mask and smudging `e` plus the `q % t` carry by
+`polyUniformPMF d B₀` gives distance at most `((d * (B_e + q % t) : ℕ) : ℝ≥0) / (2 * B₀ + 1)`. -/
+theorem bfvRefreshModQPivot_closeTo_of_phase {d q n t B_e : ℕ} [NeZero t]
+    (B₀ : ℕ) (hstar : Fin n) (s : Negacyclic (ZMod q) d)
+    (s_rem : ↥(Finset.univ.erase hstar) → Negacyclic (ZMod q) d)
+    (ct : Ciphertext d q) (m : Negacyclic (ZMod t) d) (e : Negacyclic ℤ d)
     (hphase : BFV.PhaseRel t s ct (BFV.plainLift m) e)
-    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
-    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
-    CloseTo (bfvRefreshModQRealView t B₀ s ct C) (bfvRefreshModQSimView t B₀ ct C hC)
+    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ)) :
+    CloseTo
+      ((PMF.uniformOfFintype (Negacyclic (ZMod t) d)).bind fun u_h =>
+        (polyUniformPMF d B₀).map fun e_h =>
+          refreshShare0 1 ct (ProbComp.completeSharesErase hstar s s_rem hstar)
+            ((BFV.delta q t : ℤ) • BFV.plainLift u_h) e_h)
+      ((PMF.uniformOfFintype (Negacyclic (ZMod t) d)).bind fun u_h =>
+        (polyUniformPMF d B₀).map fun e_h =>
+          ct.body - (∑ j : ↥(Finset.univ.erase hstar), ct.mask * s_rem j) +
+            castPoly ((1 : ℤ) • e_h) - castPoly ((BFV.delta q t : ℤ) • BFV.plainLift u_h))
       ((((d * (B_e + q % t) : ℕ) : ℝ≥0) / (2 * B₀ + 1 : ℝ≥0) : ℝ≥0)) := by
-  rw [bfvRefreshModQRealView, bfvRefreshModQSimView]
-  refine refreshModQViewWith_closeTo_of_inner 1 (PMF.uniformOfFintype (Negacyclic (ZMod t) d))
-    (fun u => (BFV.delta q t : ℤ) • BFV.plainLift u) B₀ s ct C hC fun s_rem => ?_
   conv =>
     arg 1
     rw [← PMF.uniformOfFintype_map_equiv (Equiv.subRight m), _root_.PMF.bind_map]
@@ -624,7 +693,7 @@ theorem bfvRefreshModQView_closeTo_of_ne_univ {d q n t B_e : ℕ} [NeZero q] [Ne
     rw [abs_mul, Nat.abs_cast] at hsub
     linarith [hsub, hwk, he k]
   let G : Negacyclic ℤ d → Negacyclic (ZMod q) d := fun z =>
-    ct.body - (∑ j : ↥(Finset.univ.erase (canonicalHonest C hC)), ct.mask * s_rem j) +
+    ct.body - (∑ j : ↥(Finset.univ.erase hstar), ct.mask * s_rem j) +
       castPoly z - castPoly ((BFV.delta q t : ℤ) • BFV.plainLift u')
   convert ((polySmudging_sub_closeTo (B_sm := B₀) δ hδ).map G).symm using 1
   · rw [_root_.PMF.map_comp]
@@ -634,11 +703,44 @@ theorem bfvRefreshModQView_closeTo_of_ne_univ {d q n t B_e : ℕ} [NeZero q] [Ne
     have hlift := congrArg (castPoly (q := q) ∘ ((BFV.delta q t : ℤ) • ·)) hw_eq
     simp only [Function.comp_apply, smul_add, map_add, BFV.castPoly_delta_mul_t] at hlift
     simp only [refreshShare0, partialScaled, Nat.cast_one, one_smul, Equiv.subRight_apply,
-      ct_mask_completeSharesErase_eq (canonicalHonest C hC) ct s s_rem _ hphase, map_add, map_sub,
+      ct_mask_completeSharesErase_eq hstar ct s s_rem _ hphase, map_add, map_sub,
       Function.comp_apply, G, δ]
     linear_combination -hlift
   · refine congrArg (_root_.PMF.map · _) (funext fun e_h => ?_)
-    simp only [Nat.cast_one, one_smul, G]
+    simp only [one_smul, G]
+
+/-- Step toward one-round transcript privacy covering only the mod-`q` share component (without
+the accompanying mod-`Q` shares) for `η`-scaled 1-round collective refresh: for any proper corrupt
+coalition `C ≠ Finset.univ`, `refreshModQRealView` is within
+`((d * B_v : ℕ) : ℝ≥0) / (2 * B_u + 1)` of `refreshModQSimView`, which sees only `ct`. -/
+theorem refreshModQView_closeTo_of_ne_univ {d q n B_v : ℕ} [NeZero q]
+    (η B_u B₀ : ℕ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
+    (v : Negacyclic ℤ d) (hphase : ct.phase s = castPoly v)
+    (hv : ∀ k : Fin d, |v.coeffs k| ≤ (B_v : ℤ))
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
+    CloseTo (refreshModQRealView η B_u B₀ s ct C) (refreshModQSimView η B_u B₀ ct C hC)
+      ((((d * B_v : ℕ) : ℝ≥0) / (2 * B_u + 1 : ℝ≥0) : ℝ≥0)) := by
+  rw [refreshModQRealView, refreshModQSimView]
+  exact refreshModQViewWith_closeTo_of_inner η (polyUniformPMF d B_u) id B₀ s ct C hC fun s_rem =>
+    refreshModQPivot_closeTo_of_phase η B_u B₀ (canonicalHonest C hC) s s_rem ct v hphase hv
+
+/-- Step toward one-round transcript privacy covering only the mod-`q` share component (without
+the accompanying mod-`Q` shares) for BFV 1-round collective refresh: for any proper corrupt
+coalition `C ≠ Finset.univ`, `bfvRefreshModQRealView` is within
+`((d * (B_e + q % t) : ℕ) : ℝ≥0) / (2 * B₀ + 1)` of `bfvRefreshModQSimView`, which sees only
+`ct`. -/
+theorem bfvRefreshModQView_closeTo_of_ne_univ {d q n t B_e : ℕ} [NeZero q] [NeZero t]
+    (B₀ : ℕ) (s : Negacyclic (ZMod q) d) (ct : Ciphertext d q)
+    (m : Negacyclic (ZMod t) d) (e : Negacyclic ℤ d)
+    (hphase : BFV.PhaseRel t s ct (BFV.plainLift m) e)
+    (he : ∀ k : Fin d, |e.coeffs k| ≤ (B_e : ℤ))
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
+    CloseTo (bfvRefreshModQRealView t B₀ s ct C) (bfvRefreshModQSimView t B₀ ct C hC)
+      ((((d * (B_e + q % t) : ℕ) : ℝ≥0) / (2 * B₀ + 1 : ℝ≥0) : ℝ≥0)) := by
+  rw [bfvRefreshModQRealView, bfvRefreshModQSimView]
+  exact refreshModQViewWith_closeTo_of_inner 1 (PMF.uniformOfFintype (Negacyclic (ZMod t) d))
+    (fun u => (BFV.delta q t : ℤ) • BFV.plainLift u) B₀ s ct C hC fun s_rem =>
+    bfvRefreshModQPivot_closeTo_of_phase B₀ (canonicalHonest C hC) s s_rem ct m e hphase he
 
 /-! ### Concrete Witnesses -/
 

@@ -359,12 +359,8 @@ noncomputable def ckksThresholdIdealDecPMF {d M_max n : ℕ} (C : Finset (Fin n)
 private theorem mem_support_pi_polyUniformPMF {d B_sm n : ℕ}
     {e_sm : Fin n → Negacyclic ℤ d}
     (he : e_sm ∈ (piFintype fun _ : Fin n => polyUniformPMF d B_sm).support)
-    (i : Fin n) (r : Fin d) : |(e_sm i).coeffs r| ≤ (B_sm : ℤ) := by
-  have hi : e_sm i ∈ (polyUniformPMF d B_sm).support := by
-    rw [PMF.mem_support_iff] at he ⊢
-    rw [piFintype_apply] at he
-    exact (Finset.prod_ne_zero_iff.mp he) i (Finset.mem_univ i)
-  exact (mem_support_polyUniformPMF d B_sm (e_sm i)).mp hi r
+    (i : Fin n) (r : Fin d) : |(e_sm i).coeffs r| ≤ (B_sm : ℤ) :=
+  (mem_support_polyUniformPMF d B_sm (e_sm i)).mp ((mem_support_piFintype_iff _ _).mp he i) r
 
 private theorem centerLiftPoly_threshold_combine_eq {d q n M_max B_e B_sm : ℕ}
     (s : Negacyclic (ZMod q) d) (s_share : Fin n → Negacyclic (ZMod q) d)
@@ -734,11 +730,9 @@ private example :
   have herr : ∀ e' ∈ errorIntLaw.support, ∀ r : Fin 4, |e'.coeffs r| ≤ (1 : ℤ) :=
     fun e' he' => (mem_support_polyUniformPMF 4 1 e').mp he'
   have h0sm : (fun _ : Fin 3 => (0 : Negacyclic ℤ 4)) ∈
-      (piFintype fun _ : Fin 3 => polyUniformPMF 4 100).support := by
-    rw [PMF.mem_support_iff, piFintype_apply]
-    refine Finset.prod_ne_zero_iff.mpr fun _ _ => by
-      rw [← _root_.PMF.mem_support_iff]
-      exact (mem_support_polyUniformPMF 4 100 0).mpr fun r => by simp
+      (piFintype fun _ : Fin 3 => polyUniformPMF 4 100).support :=
+    (mem_support_piFintype_iff _ _).mpr fun _ =>
+      (mem_support_polyUniformPMF 4 100 0).mpr fun r => by simp
   have hct : ct ∈ ((ckksThresholdFreshScheme C hC 100 secretLaw errorIntLaw).enc
       (fun i : C => s_share i.val) s_share m).support := by
     simp only [ckksThresholdFreshScheme, Bind.bind, Pure.pure, _root_.PMF.mem_support_bind_iff,

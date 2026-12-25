@@ -177,11 +177,6 @@ and smudging polynomials `e_sm ← piFintype (polyUniformPMF d B_sm)` over coali
         (fun i => bgvPartial t (BGV.encrypt t s a e m) (s_share i)
           (if h : i ∈ S then e_sm ⟨i, h⟩ else 0)) ≠ m)
 
-private theorem mem_support_piFintype_coord {E α : Type*} [Fintype E] {μ : E → PMF α}
-    {w : E → α} (hw : w ∈ (piFintype μ).support) (x : E) : w x ∈ (μ x).support := by
-  rw [PMF.mem_support_iff, piFintype_apply, Finset.prod_ne_zero_iff] at hw
-  exact (PMF.mem_support_iff _ _).mpr (hw x (Finset.mem_univ x))
-
 private theorem succProbability_thresholdDecode_le_of_clean {d B_e B_sm : ℕ} {E : Type*}
     [Fintype E] {errLaw : PMF (Negacyclic ℤ d)}
     (fail : Negacyclic ℤ d → (E → Negacyclic ℤ d) → Bool)
@@ -203,7 +198,7 @@ private theorem succProbability_thresholdDecode_le_of_clean {d B_e B_sm : ℕ} {
       rw [← PMF.bind_pure_comp]
       refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun e_sm hsm => ?_
       have hsm' : ∀ i : E, ∀ k : Fin d, |(e_sm i).coeffs k| ≤ (B_sm : ℤ) := fun i k =>
-        (mem_support_polyUniformPMF d B_sm _).mp (mem_support_piFintype_coord hsm i) k
+        (mem_support_polyUniformPMF d B_sm _).mp ((mem_support_piFintype_iff _ _).mp hsm i) k
       simp [hclean e (not_not.mp he) e_sm hsm']
     rw [hfalse]
     simp
@@ -398,7 +393,8 @@ theorem succProbability_bfvThresholdDecodeErrorGame_shift_eq_one {d t q B_sm : �
     have hsm' : ∀ i ∈ S, ∀ k : Fin d,
         |(if h : i ∈ S then e_sm ⟨i, h⟩ else 0).coeffs k| ≤ (B_sm : ℤ) := fun i hi k => by
       simp only [hi, ↓reduceDIte]
-      exact (mem_support_polyUniformPMF d B_sm _).mp (mem_support_piFintype_coord hsm ⟨i, hi⟩) k
+      exact (mem_support_polyUniformPMF d B_sm _).mp
+        ((mem_support_piFintype_iff _ _).mp hsm ⟨i, hi⟩) k
     have hdec := bfv_decrypt_correct_of_sum (B_e := 0) S s s_share hs
       (BFV.encrypt t s a e_shift m) (m + oneT) 0 (fun i => if h : i ∈ S then e_sm ⟨i, h⟩ else 0)
       hphase (fun _ => by simp) hsm'
@@ -1120,7 +1116,7 @@ theorem advantage_zeroSmudgingWordDistinguisher_eq_one (d q n : ℕ → ℕ) [�
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun e_sm hsm =>
       congrArg PMF.pure (decide_eq_true_eq.mpr fun i k => ?_)
     have h0 : e_sm i = 0 := Negacyclic.ext (funext fun j => abs_nonpos_iff.mp
-      ((mem_support_polyUniformPMF (d κ) 0 _).mp (mem_support_piFintype_coord hsm i) j))
+      ((mem_support_polyUniformPMF (d κ) 0 _).mp ((mem_support_piFintype_iff _ _).mp hsm i) j))
     simp [cts, partialScaled, h0]
   have hsim : (multiAdditiveSim (scale κ) 0 (cts κ) (fun _ => target_pub κ) (C κ) (hC κ)).map
       pred = PMF.pure false := by
@@ -1133,7 +1129,7 @@ theorem advantage_zeroSmudgingWordDistinguisher_eq_one (d q n : ℕ → ℕ) [�
       congrArg PMF.pure (decide_eq_false fun hall => hne (Negacyclic.ext (funext fun k => ?_)))
     have h0 : e_sm ⟨canonicalHonest (C κ) (hC κ), canonicalHonest_mem_sdiff (C κ) (hC κ)⟩ = 0 :=
       Negacyclic.ext (funext fun j => abs_nonpos_iff.mp
-        ((mem_support_polyUniformPMF (d κ) 0 _).mp (mem_support_piFintype_coord hsm _) j))
+        ((mem_support_polyUniformPMF (d κ) 0 _).mp ((mem_support_piFintype_iff _ _).mp hsm _) j))
     simpa [cts, h0] using
       hall ⟨canonicalHonest (C κ) (hC κ), canonicalHonest_mem_sdiff (C κ) (hC κ)⟩ k
   dsimp only [multiAdditiveRealEnsemble, multiAdditiveSimEnsemble]

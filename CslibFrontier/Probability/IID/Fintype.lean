@@ -18,6 +18,8 @@ of distributions `μ : E → PMF α` without requiring `α` to be finite (liftin
 together with:
 
 * `Cslib.Probability.PMF.piFintype_apply`: pointwise mass formula `∏ x, μ x (w x)`.
+* `Cslib.Probability.PMF.mem_support_piFintype_iff`: support membership holds iff every coordinate
+  belongs to the support of its marginal.
 * `Cslib.Probability.PMF.piFintype_eq_map_piFin`: identification with pushing `PMF.piFin (μ ∘ σ)`
   along any arrival bijection `σ : Fin n ≃ E`.
 * `Cslib.Probability.PMF.iid_eq_piFintype`: identification of `iid μ k` with `piFintype` of a
@@ -60,6 +62,12 @@ private theorem map_piFin_apply (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E)
 @[simp] theorem piFintype_apply (μ : E → PMF α) (w : E → α) :
     piFintype μ w = ∏ x, μ x (w x) :=
   map_piFin_apply μ (Fintype.equivFin E).symm w
+
+/-- A vector belongs to the support of `piFintype μ` exactly when each coordinate belongs to the
+support of `μ x`. -/
+theorem mem_support_piFintype_iff (μ : E → PMF α) (w : E → α) :
+    w ∈ (piFintype μ).support ↔ ∀ x, w x ∈ (μ x).support := by
+  simp [PMF.mem_support_iff, Finset.prod_ne_zero_iff]
 
 /-- `piFintype μ` agrees with pushing `piFin (μ ∘ σ)` along any arrival bijection `σ`. -/
 theorem piFintype_eq_map_piFin (μ : E → PMF α) {n : ℕ} (σ : Fin n ≃ E) :
