@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
@@ -47,7 +48,11 @@ printed pp. 487–488):
   applying a key-derivation function `extract = H` (`kdEncapsProb`, `kdDecaps`), omitting the random
   hash key index for a target-collision-resistant hash family.
 * Decapsulation evaluates `(x₁ + t * y₁) • u₁ + (x₂ + t * y₂) • u₂` (`decaps`, via `projHash2`),
-  recovering `v` (`decaps_encaps`, `kdKEM_correct`, `kdDecaps_kdEncapsProb`).
+  recovering `v` (`decaps_encaps`, `kdKEM_correct`). At the word level over a
+  `DecodablePrimeOrderGroupFamily`, `encodeDecaps` checks canonical subgroup membership `F.isElem`
+  on both ciphertext components and `kdDecaps` additionally checks canonical `encCiphertextWords`
+  wire framing, returning `Option (List Bool)` (`none` on malformed ciphertexts, `some k` on
+  honest ciphertexts; `kdDecaps_eq_some_iff`, `kdDecaps_kdEncapsProb`).
 
 ## Certified PPT Reductions and Asymptotic IND-CPA Steps (`#5293`)
 
@@ -87,12 +92,13 @@ Remaining Kurosawa–Desmedt follow-ups tracked under `#5293`:
 
 ## Main results
 
-* `Cslib.Crypto.KurosawaDesmedt.kdKEM_correct`, `kdDecaps_kdEncapsProb`: algebraic and word-level
-  decapsulation correctness.
+* `Cslib.Crypto.KurosawaDesmedt.kdKEM_correct`, `kdDecaps_eq_some_iff`, `kdDecaps_kdEncapsProb`:
+  algebraic and word-level decapsulation correctness and canonical ciphertext validation.
 * `Cslib.Crypto.KurosawaDesmedt.isPPTOn_kdKeyGenProb`, `isPPTOn_kdEncapsProb`,
-  `computableInPolyTime_kdDecaps`, `isPPT_wordToChallengeAdv`, `isPPT_kdCPAToDDH`,
-  `isPPT_kdCPAToDDHRand`, `isPPT_kdRandToKDF`: uniform strict-PPT certificates for the scheme and
-  every reduction.
+  `computableInPolyTime_kdDecaps`, `computableInPolyTime_pk_of_ddh`,
+  `computableInPolyTime_ct_of_ddh`, `computableInPolyTime_key_of_ddh`,
+  `isPPT_wordToChallengeAdv`, `isPPT_kdCPAToDDH`, `isPPT_kdCPAToDDHRand`, `isPPT_kdRandToKDF`:
+  uniform strict-PPT certificates for the scheme and every reduction.
 * `Cslib.Crypto.KurosawaDesmedt.advantage_kdKEM_cpaExperiment_le`,
   `advantage_kdRawEncapsProb_le`, `advantage_kemGame_kdEncapsProb_le`: concrete CPA advantage
   bounds.
@@ -409,11 +415,19 @@ variable {d}
   let e := F.add (d, F.smul (d, sk.y₁, g), F.smul (d, sk.y₂, uWord))
   encPublicKeyWords ⟨uWord, c, e⟩
 
-/-- Word-level raw decapsulation of encoded ciphertext `(u₁, u₂)` under `sk : SecretKeyNat`. -/
-@[expose] def encodeDecaps (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
-    (sk : SecretKeyNat) (u₁ u₂ : List Bool) : List Bool :=
-  let t := tagNat (d, u₁, u₂)
-  F.add (d, F.smul (d, sk.x₁ + t * sk.y₁, u₁), F.smul (d, sk.x₂ + t * sk.y₂, u₂))
+/-- Word-level raw decapsulation of encoded ciphertext `(u₁, u₂)` under `sk : SecretKeyNat` over a
+`DecodablePrimeOrderGroupFamily`: validates canonical subgroup membership
+`F.isElem (d, u₁) && F.isElem (d, u₂)` before computing
+`(x₁ + t * y₁) • u₁ + (x₂ + t * y₂) • u₂`, returning `none` if either component fails `F.isElem`.
+Canonical identity encodings `F.encode d 0` lie in `F.Carrier d` and remain accepted. -/
+@[expose] def encodeDecaps (F : DecodablePrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
+    (sk : SecretKeyNat) (u₁ u₂ : List Bool) : Option (List Bool) :=
+  if F.isElem (d, u₁) && F.isElem (d, u₂) then
+    let t := tagNat (d, u₁, u₂)
+    some (F.add (d, F.smul (d, sk.x₁ + t * sk.y₁, u₁), F.smul (d, sk.x₂ + t * sk.y₂, u₂)))
+  else
+    none
 
 private theorem encodePublicKey_eq_encode (d : F.Desc) (u : F.Carrier d) (sk : SecretKeyNat) :
     encodePublicKey F d (F.encode d u) sk =
@@ -421,13 +435,15 @@ private theorem encodePublicKey_eq_encode (d : F.Desc) (u : F.Carrier d) (sk : S
   simp only [encodePublicKey, publicKey, PublicKey.toWords, SecretKeyNat.toSecretKey,
     projHashAux, projHash, F.smul_encode, F.add_encode]
 
-/-- `encodeDecaps` agrees with `F.encode d ∘ decaps` on encoded ciphertext elements. -/
-theorem encodeDecaps_eq_encode (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
+/-- `encodeDecaps` agrees with `some ∘ F.encode d ∘ decaps` on encoded ciphertext elements. -/
+theorem encodeDecaps_eq_encode (F : DecodablePrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ) (d : F.Desc)
     (sk : SecretKeyNat) (u₁ u₂ : F.Carrier d) :
     encodeDecaps F tagNat d sk (F.encode d u₁) (F.encode d u₂) =
-      F.encode d (decaps (tagOfNat F tagNat d) (sk.toSecretKey d) ⟨u₁, u₂⟩) := by
-  simp only [encodeDecaps, decaps, tagOfNat, SecretKeyNat.toSecretKey, projHash2,
-    F.smul_encode, F.add_encode, Nat.cast_add, Nat.cast_mul]
+      some (F.encode d (decaps (tagOfNat F.toPrimeOrderGroupFamily tagNat d)
+        (sk.toSecretKey d) ⟨u₁, u₂⟩)) := by
+  simp only [encodeDecaps, F.isElem_encode, Bool.and_self, ↓reduceIte, decaps, tagOfNat,
+    SecretKeyNat.toSecretKey, projHash2, F.smul_encode, F.add_encode, Nat.cast_add, Nat.cast_mul]
 
 /-- Uniform strict-PPT Kurosawa–Desmedt word-level key generation for a deterministic group
 schedule `d : ℕ → F.Desc`: draws `α` and `(x₁, x₂, y₁, y₂)` via `F.sampleExp n (d n)`. -/
@@ -451,14 +467,20 @@ map `extract` (`Prod.snd` for raw group-element keys, or a KDF `H` for bit-strin
   let v := F.smul (d n, r, F.add (d n, pk.c, F.smul (d n, t, pk.e)))
   return (extract (d n, v), encCiphertextWords ⟨u₁, u₂⟩)
 
-/-- Deterministic polynomial-time Kurosawa–Desmedt word-level decapsulation matching
-`kdEncapsProb`. -/
-@[expose] def kdDecaps (tagNat : F.Desc × List Bool × List Bool → ℕ)
+/-- Deterministic polynomial-time Kurosawa-Desmedt word-level decapsulation matching `kdEncapsProb`
+over a `DecodablePrimeOrderGroupFamily`: validates canonical `encCiphertextWords` wire framing and
+canonical subgroup membership (`F.isElem`) via `encodeDecaps`, returning `none` on any malformed
+ciphertext word. -/
+@[expose] def kdDecaps (F : DecodablePrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
-    (n : ℕ) (skWord ctWord : List Bool) : List Bool :=
-  let sk := decSecretKeyNat.decode skWord
+    (n : ℕ) (skWord ctWord : List Bool) : Option (List Bool) :=
   let ct := decCiphertextWords.decode ctWord
-  extract (d n, encodeDecaps F tagNat (d n) sk ct.u₁ ct.u₂)
+  if encCiphertextWords ct == ctWord then
+    let sk := decSecretKeyNat.decode skWord
+    (encodeDecaps F tagNat (d n) sk ct.u₁ ct.u₂).map fun v => extract (d n, v)
+  else
+    none
 
 /-- `kdKeyGenProb` is uniform strict PPT whenever `d` is computable in polynomial time. -/
 theorem isPPTOn_kdKeyGenProb {d : ℕ → F.Desc}
@@ -479,35 +501,101 @@ theorem isPPTOn_kdEncapsProb {tagNat : F.Desc × List Bool × List Bool → ℕ}
   realize_ppt [kdEncapsProb]
 
 /-- `kdDecaps` is computable in polynomial time whenever `tagNat`, `extract`, and `d` are. -/
-theorem computableInPolyTime_kdDecaps {tagNat : F.Desc × List Bool × List Bool → ℕ}
+theorem computableInPolyTime_kdDecaps (F : DecodablePrimeOrderGroupFamily)
+    {tagNat : F.Desc × List Bool × List Bool → ℕ}
     {extract : F.Desc × List Bool → List Bool} {d : ℕ → F.Desc}
-    (htag : ComputableInPolyTime tagNat (encTagInput F) encNat)
+    (htag : ComputableInPolyTime tagNat (encTagInput F.toPrimeOrderGroupFamily) encNat)
     (hextract : ComputableInPolyTime extract (encProd F.encDesc encBits) encBits)
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ComputableInPolyTime (fun ⟨n, sk, ct⟩ => kdDecaps F tagNat extract d n sk ct)
-      (encKeyedInput encBits) encBits := by
+      (encKeyedInput encBits) (encSilentOption encBits) := by
   have _ := decSecretKeyNat.computableInPolyTime
   have _ := decCiphertextWords.computableInPolyTime
-  realize_ppt [kdDecaps, encodeDecaps]
+  let raw : ℕ × List Bool × List Bool → Option (List Bool) := fun ⟨n, skWord, ctWord⟩ =>
+    let ct := decCiphertextWords.decode ctWord
+    if (encCiphertextWords ct == ctWord) &&
+        F.isElem (d n, ct.u₁) && F.isElem (d n, ct.u₂) then
+      let sk := decSecretKeyNat.decode skWord
+      let t := tagNat (d n, ct.u₁, ct.u₂)
+      some (extract (d n, F.add (d n, F.smul (d n, sk.x₁ + t * sk.y₁, ct.u₁),
+        F.smul (d n, sk.x₂ + t * sk.y₂, ct.u₂))))
+    else
+      none
+  have hraw : ComputableInPolyTime raw (encKeyedInput encBits) (encSilentOption encBits) := by
+    have _ : ComputableInPolyTime
+        (fun p : ℕ × List Bool × List Bool =>
+          encCiphertextWords (decCiphertextWords.decode p.2.2))
+        (encKeyedInput encBits) encBits :=
+      ComputableInPolyTime.encoding_comp (by realize_ppt)
+    realize_ppt [raw]
+  exact hraw.of_enc_eq fun ⟨n, skWord, ctWord⟩ => congrArg (encSilentOption encBits) (by
+    dsimp only [raw, kdDecaps, encodeDecaps]
+    cases (encCiphertextWords (decCiphertextWords.decode ctWord) == ctWord)
+    · rfl
+    · cases F.isElem (d n, (decCiphertextWords.decode ctWord).u₁) <;>
+      cases F.isElem (d n, (decCiphertextWords.decode ctWord).u₂) <;> rfl)
+
+/-- `kdDecaps` accepts `ctWord` iff `ctWord` is the canonical `encCiphertextWords` encoding of some
+typed ciphertext `ct : Ciphertext F.toPrimeOrderGroupFamily (d n)`, in which case it returns
+`extract (d n, F.encode (d n) (decaps ...))`. -/
+theorem kdDecaps_eq_some_iff (F : DecodablePrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
+    (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
+    (n : ℕ) (skWord ctWord key : List Bool) :
+    kdDecaps F tagNat extract d n skWord ctWord = some key ↔
+      ∃ ct : Ciphertext F.toPrimeOrderGroupFamily (d n),
+        ctWord = encCiphertextWords ct.toWords ∧
+        key = extract (d n, F.encode (d n)
+          (decaps (tagOfNat F.toPrimeOrderGroupFamily tagNat (d n))
+            ((decSecretKeyNat.decode skWord).toSecretKey (d n)) ct)) := by
+  constructor
+  · intro h
+    simp only [kdDecaps, encodeDecaps] at h
+    split_ifs at h with hframe helem
+    · simp only [Bool.and_eq_true] at helem
+      obtain ⟨u₁, -, hu₁⟩ := F.exists_decode_eq_some_of_isElem helem.1
+      obtain ⟨u₂, -, hu₂⟩ := F.exists_decode_eq_some_of_isElem helem.2
+      refine ⟨⟨u₁, u₂⟩, ?_, ?_⟩
+      · have hf := beq_iff_eq.mp hframe
+        rw [← hf]
+        cases hct : decCiphertextWords.decode ctWord
+        simp only [hct, Ciphertext.toWords, hu₁, hu₂] at *
+      · simp only [Option.map_some, Option.some.injEq] at h
+        rw [← h, ← hu₁, ← hu₂]
+        simp only [decaps, tagOfNat, SecretKeyNat.toSecretKey, projHash2,
+          F.smul_encode, F.add_encode, Nat.cast_add, Nat.cast_mul]
+    · simp at h
+  · rintro ⟨ct, rfl, rfl⟩
+    simp only [kdDecaps, decCiphertextWords.decode_enc, beq_self_eq_true, ↓reduceIte,
+      Ciphertext.toWords, encodeDecaps_eq_encode, Option.map_some]
 
 /-- **Word-level decapsulation correctness**: on every `(pk, sk)` in the support of
-`kdKeyGenProb F d n` and every `(k, ct)` in the support of `kdEncapsProb F tagNat extract d n pk`,
-`kdDecaps F tagNat extract d n sk ct = k`. -/
-theorem kdDecaps_kdEncapsProb (tagNat : F.Desc × List Bool × List Bool → ℕ)
+`kdKeyGenProb F.toPrimeOrderGroupFamily d n` and every `(k, ct)` in the support of
+`kdEncapsProb F.toPrimeOrderGroupFamily tagNat extract d n pk`,
+`kdDecaps F tagNat extract d n sk ct = some k`. -/
+theorem kdDecaps_kdEncapsProb (F : DecodablePrimeOrderGroupFamily)
+    (tagNat : F.Desc × List Bool × List Bool → ℕ)
     (extract : F.Desc × List Bool → List Bool) (d : ℕ → F.Desc) (n : ℕ)
-    {keys : List Bool × List Bool} (hkeys : keys ∈ (ProbComp.eval (kdKeyGenProb F d n)).support)
+    {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval (kdKeyGenProb F.toPrimeOrderGroupFamily d n)).support)
     {encapsulated : List Bool × List Bool}
-    (hencaps : encapsulated ∈ (ProbComp.eval (kdEncapsProb F tagNat extract d n keys.1)).support) :
-    kdDecaps F tagNat extract d n keys.2 encapsulated.2 = encapsulated.1 := by
+    (hencaps : encapsulated ∈
+      (ProbComp.eval (kdEncapsProb F.toPrimeOrderGroupFamily tagNat extract d n keys.1)).support) :
+    kdDecaps F tagNat extract d n keys.2 encapsulated.2 = some encapsulated.1 := by
   supp_cases hkeys [kdKeyGenProb] with ⟨α, _, sk, _, rfl⟩
   supp_cases hencaps [kdEncapsProb] with ⟨r, _, rfl⟩
-  simp only [kdDecaps, decSecretKeyNat.decode_enc, decCiphertextWords.decode_enc, F.smul_encode,
-    encodePublicKey_eq_encode, decPublicKeyWords.decode_enc, PublicKey.toWords, F.add_encode,
-    encodeDecaps_eq_encode]
-  congr 3
-  have hcor := decaps_encaps (tagOfNat F tagNat (d n)) (sk.toSecretKey (d n))
-    ((α : ZMod (F.order (d n))) • F.generator (d n)) (r : ZMod (F.order (d n)))
-  simpa only [encapsCt, encapsKey, tagOfNat] using hcor
+  rw [kdDecaps_eq_some_iff]
+  refine ⟨⟨(r : ZMod (F.order (d n))) • F.generator (d n),
+      (r : ZMod (F.order (d n))) • ((α : ZMod (F.order (d n))) • F.generator (d n))⟩, ?_, ?_⟩
+  · simp only [Ciphertext.toWords, F.smul_encode, encodePublicKey_eq_encode,
+      decPublicKeyWords.decode_enc, PublicKey.toWords, publicKey]
+  · simp only [decSecretKeyNat.decode_enc, F.smul_encode, encodePublicKey_eq_encode,
+      decPublicKeyWords.decode_enc, PublicKey.toWords, F.add_encode]
+    congr 3
+    have hcor := decaps_encaps (tagOfNat F.toPrimeOrderGroupFamily tagNat (d n))
+      (sk.toSecretKey (d n)) ((α : ZMod (F.order (d n))) • F.generator (d n))
+      (r : ZMod (F.order (d n)))
+    simpa only [encapsCt, encapsKey, tagOfNat, publicKey] using hcor.symm
 
 /-! ### Measure-preserving fiber reparametrization and approximate-sampling bounds -/
 
@@ -686,6 +774,34 @@ theorem computableInPolyTime_ct_of_ddh {γ : Type} {encIn : γ ↪ List Bool}
       encIn encBits := by
   realize_ppt [Ciphertext.toWords]
 
+/-- Word-level encoding of `decaps (tagOfNat F tagNat d) (sk.toSecretKey d) ⟨u₁, u₂⟩` from
+`DDHInput` and `SecretKeyNat` is polynomial-time computable. -/
+theorem computableInPolyTime_key_of_ddh {γ : Type} {encIn : γ ↪ List Bool}
+    {tagNat : F.Desc × List Bool × List Bool → ℕ}
+    (htag : ComputableInPolyTime tagNat (encTagInput F) encNat)
+    {x : γ → F.DDHInput} {sk : γ → SecretKeyNat}
+    (hx : ComputableInPolyTime x encIn F.encDDHInput)
+    (hsk : ComputableInPolyTime sk encIn encSecretKeyNat) :
+    ComputableInPolyTime
+      (fun a => F.encode (x a).groupParameters
+        (decaps (tagOfNat F tagNat (x a).groupParameters)
+          ((sk a).toSecretKey (x a).groupParameters)
+          ⟨(x a).rightPublic, (x a).candidateShared⟩))
+      encIn encBits :=
+  (by realize_ppt : ComputableInPolyTime
+    (fun a =>
+      let t := tagNat ((x a).groupParameters,
+        F.encode (x a).groupParameters (x a).rightPublic,
+        F.encode (x a).groupParameters (x a).candidateShared)
+      F.add ((x a).groupParameters,
+        F.smul ((x a).groupParameters, (sk a).x₁ + t * (sk a).y₁,
+          F.encode (x a).groupParameters (x a).rightPublic),
+        F.smul ((x a).groupParameters, (sk a).x₂ + t * (sk a).y₂,
+          F.encode (x a).groupParameters (x a).candidateShared)))
+    encIn encBits).of_enc_eq fun a => by
+    simp only [decaps, tagOfNat, SecretKeyNat.toSecretKey, projHash2,
+      F.smul_encode, F.add_encode, Nat.cast_add, Nat.cast_mul]
+
 /-- `kdCPAToDDH` is uniform strict PPT whenever `tagNat` is computable in polynomial time and `A` is
 uniform strict PPT. -/
 theorem isPPT_kdCPAToDDH {tagNat : F.Desc × List Bool × List Bool → ℕ}
@@ -701,22 +817,9 @@ theorem isPPT_kdCPAToDDH {tagNat : F.Desc × List Bool × List Bool → ℕ}
   have hstep : IsPPTOn (encProd F.encDDHInput encSecretKeyNat) encBool fun p => g p.1 p.2 := by
     have hx := ComputableInPolyTime.fst F.encDDHInput encSecretKeyNat
     have hsk := ComputableInPolyTime.snd F.encDDHInput encSecretKeyNat
-    have hpk := computableInPolyTime_pk_of_ddh F hx hsk
-    have hct := computableInPolyTime_ct_of_ddh F hx
-    have hkey : ComputableInPolyTime
-        (fun p : F.DDHInput × SecretKeyNat =>
-          F.encode p.1.groupParameters
-            (decaps (tagOfNat F tagNat p.1.groupParameters)
-              (p.2.toSecretKey p.1.groupParameters) ⟨p.1.rightPublic, p.1.candidateShared⟩))
-        (encProd F.encDDHInput encSecretKeyNat) encBits :=
-      (by realize_ppt [encodeDecaps] : ComputableInPolyTime
-        (fun p : F.DDHInput × SecretKeyNat =>
-          encodeDecaps F tagNat p.1.groupParameters p.2
-            (F.encode p.1.groupParameters p.1.rightPublic)
-            (F.encode p.1.groupParameters p.1.candidateShared))
-        (encProd F.encDDHInput encSecretKeyNat) encBits).of_enc_eq fun p =>
-        (encodeDecaps_eq_encode F tagNat _ _ _ _).symm
-    exact hA.preprocess (encChallengeInput_mk_polyTime F (by fun_prop) (by fun_prop) hpk hct hkey)
+    exact hA.preprocess (encChallengeInput_mk_polyTime F (by fun_prop) (by fun_prop)
+      (computableInPolyTime_pk_of_ddh F hx hsk) (computableInPolyTime_ct_of_ddh F hx)
+      (computableInPolyTime_key_of_ddh F htag hx hsk))
   exact ((isPPTOn_sampleSecretKeyNatProb_ddh F).bind_with (second := g) hstep).congr fun x => by
     simp only [kdCPAToDDH, sampleSecretKeyProb, g, pmf_norm]
 

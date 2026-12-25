@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
 public import CslibFrontier.Crypto.Computational.ElGamal.KDFControl
 public import CslibFrontier.Crypto.Computational.KurosawaDesmedt
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
@@ -165,21 +165,11 @@ theorem exists_withinControlProfile_kdCPAToDDH
         (p.2.toSecretKey p.1.groupParameters) ⟨p.1.rightPublic, p.1.candidateShared⟩ }
   have hx := ComputableInPolyTime.fst F.encDDHInput encSecretKeyNat
   have hsk := ComputableInPolyTime.snd F.encDDHInput encSecretKeyNat
-  have hkey : ComputableInPolyTime
-      (fun p : F.DDHInput × SecretKeyNat =>
-        F.encode p.1.groupParameters (prep p).key)
-      (encProd F.encDDHInput encSecretKeyNat) encBits :=
-    (by realize_ppt [encodeDecaps] : ComputableInPolyTime
-      (fun p : F.DDHInput × SecretKeyNat =>
-        encodeDecaps F tagNat p.1.groupParameters p.2
-          (F.encode p.1.groupParameters p.1.rightPublic)
-          (F.encode p.1.groupParameters p.1.candidateShared))
-      (encProd F.encDDHInput encSecretKeyNat) encBits).of_enc_eq fun p =>
-        (encodeDecaps_eq_encode F tagNat _ _ _ _).symm
   have hprep : ComputableInPolyTime prep
       (encProd F.encDDHInput encSecretKeyNat) (encChallengeInput F) :=
     encChallengeInput_mk_polyTime F (by fun_prop) (by fun_prop)
-      (computableInPolyTime_pk_of_ddh F hx hsk) (computableInPolyTime_ct_of_ddh F hx) hkey
+      (computableInPolyTime_pk_of_ddh F hx hsk) (computableInPolyTime_ct_of_ddh F hx)
+      (computableInPolyTime_key_of_ddh F htag hx hsk)
   obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ :=
     exists_withinControlProfile_samplePrepare (isPPTOn_sampleSecretKeyNatProb_ddh F) hprep
   exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA =>
