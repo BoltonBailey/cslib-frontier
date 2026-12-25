@@ -10,12 +10,11 @@ module
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.Basic
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.TwoPass
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.SingleLink
-public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.PathLowerBound
 
 /-!
-# Multicast Cost Sharing: Shapley (`SH`) vs. Marginal Cost (`MC`), Welfare Loss, and Communication
+# Multicast Cost Sharing: Shapley (`SH`) vs. Marginal Cost (`MC`), Two-Pass, and Welfare Loss
 
-Re-exports the four focused submodules formalizing the multicast cost-sharing problem
+Re-exports the three focused submodules formalizing the multicast cost-sharing problem
 ([MoulinShenker2001]; [FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007];
 [JainMahdian2007]):
 
@@ -48,9 +47,10 @@ Re-exports the four focused submodules formalizing the multicast cost-sharing pr
   Moulin–Shenker `(H_n - 1) C` minimax welfare-loss bound
   (`Cslib.GameTheory.netWelfare_sub_shMechanism_le_harmonic_sub_one`,
   `Cslib.GameTheory.exists_welfareLoss_gt_harmonic_sub_one`).
-* `MulticastCostSharing.PathLowerBound`: `(k + 2)`-node path instance
-  (`Cslib.GameTheory.pathMulticast`) and `(k + 1)`-bit deterministic cut communication lower bound
-  for `SH` (`Cslib.GameTheory.le_ecomplexityFun_pathMulticast_shServiced`).
+
+For the randomized and deterministic `Ω(|P|)` communication lower bounds for `SH` (Theorem 14.1)
+and the cut-link bid-dependence and synchronous `Ω(diam(T))` round lower bounds for `MC`
+(Theorem 14.2), see `CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean`.
 
 ## References
 
