@@ -72,9 +72,10 @@ private theorem mem_functionField_of_adjoin_eq_top [Algebra k K]
 variable {A : Type*} [CommRing A] [IsDomain A] [IsDiscreteValuationRing A]
   [Algebra A K] [IsFractionRing A K] [Algebra k K]
 
-/-- A place above t=0 on the coordinate field supplies the Laurent branch, its
-order-one uniformizer, residue lifts, and the boundary value of every regular element. -/
-theorem exists_branch_of_place (p : ℕ) [CharP A p] [PerfectRing (ResidueField A) p]
+/-- A place of equal prime characteristic `p` with perfect residue field above `t = 0` on the
+coordinate field supplies the Laurent branch, its order-one uniformizer, residue lifts, and the
+boundary value of every regular element. -/
+theorem exists_branch_of_place (p : ℕ) [Fact p.Prime] [CharP A p] [PerfectRing (ResidueField A) p]
     (t : A) (ht : t ≠ 0) (ht₀ : residue A t = 0) (x : ι → K)
     (hgen : IntermediateField.adjoin k (Set.range (Option.elim' (algebraMap A K t) x)) = ⊤) :
     ∃ (φ : K →+* LaurentSeries (ResidueField A))

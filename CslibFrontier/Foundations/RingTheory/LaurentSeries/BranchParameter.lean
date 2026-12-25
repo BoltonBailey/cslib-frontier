@@ -13,9 +13,9 @@ import CslibFrontier.Foundations.RingTheory.LaurentSeries.CartierParameter
 /-!
 # A separating parameter for a nonsingular branch
 
-If the parameter differential vanished, differentiating the equations would force
-every coordinate differential to vanish. This contradicts the order-one term of a
-uniformizer in the coordinate field, as required in Section 17 of
+Over a perfect field `k` of prime characteristic `p`, if the parameter differential vanished,
+differentiating the equations would force every coordinate differential to vanish. This contradicts
+the order-one term of a uniformizer in the coordinate field, as required in Section 17 of
 [OpenAI2026HamiltonianPermanent].
 -/
 
@@ -54,9 +54,11 @@ private theorem chain_of_parameter_zero
     rw [hP, hX, sum_mul, mul_sum, add_comm]
     congr 1 <;> apply sum_congr rfl <;> intro j hj <;> ring
 
-/-- The distinguished parameter has nonzero derivative if the coordinate field contains
-a uniformizer and the ordinary coordinate Jacobian is nonsingular at a common zero. -/
-theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [CharP k p] [PerfectRing k p]
+/-- Over a perfect field `k` of prime characteristic `p`, the distinguished parameter has nonzero
+derivative if the coordinate field contains a uniformizer and the ordinary coordinate Jacobian is
+nonsingular at a common zero. -/
+theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [Fact p.Prime] [CharP k p]
+    [PerfectRing k p]
     (g : ι → MvPolynomial (Option ι) k)
     (hz : ∀ i, eval₂Hom e.constants e.values (g i) = 0)
     (hJ : eval₂Hom e.constants e.values (Matrix.of (fun i j => pderiv (some j) (g i))).det ≠ 0)
@@ -65,14 +67,11 @@ theorem derivative_parameter_ne_zero [DecidableEq ι] {p : ℕ} [CharP k p] [Per
   classical
   let ev := eval₂Hom e.constants e.values
   intro ht
-  have hp0 : p ≠ 0 := by
-    rintro rfl
-    exact zero_ne_one ((PerfectRing.bijective_frobenius (R := k) (p := 0)).1 (by simp))
   have hc (a : k) : δ (e.constants a) = 0 := by
     obtain ⟨b, rfl⟩ := (PerfectRing.bijective_frobenius (R := k) (p := p)).2 a
     rw [map_pow]
     by_cases hb : e.constants b = 0
-    · simp [hb, hp0]
+    · simp [hb, (Fact.out : p.Prime).ne_zero]
     have h := Cslib.ForMathlib.LaurentSeries.derivative_zpow (e.constants b) hb (p : ℤ)
     rw [zpow_natCast, Int.cast_natCast] at h
     rw [h]
