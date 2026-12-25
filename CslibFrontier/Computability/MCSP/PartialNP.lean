@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.MCSP.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -184,16 +185,19 @@ theorem isVerifier_encBinary : ∀ a, a ∈ PartialMCSP ↔
 open ComputableInPolyTime
 
 /-- The verifier on a raw partial truth-table list, a threshold, and a certificate, with the number
-of inputs read from the length of the table. -/
+of inputs `n = Nat.log 2 T.length` read from the length of the table; truth-table lists whose
+length is not `2 ^ n` (including `[]`) are rejected. -/
 def tableVerifier : (List (Option Bool) × ℕ) × List Bool → Bool
   | ((T, s), w) =>
     let n := Nat.log 2 T.length
-    MCSP.checkCertificate (fun y out => (tableEntry T y).getD out == out) n
-      (MCSP.sampleBudget n T.length s) w
+    decide (T.length = 2 ^ n) &&
+      MCSP.checkCertificate (fun y out => (tableEntry T y).getD out == out) n
+        (MCSP.sampleBudget n T.length s) w
 
 theorem verifier_eq_tableVerifier (p : Instance × List Bool) :
     verifier p = tableVerifier ((List.ofFn p.1.table, p.1.threshold), p.2) := by
-  simp only [tableVerifier, verifier, List.length_ofFn, Nat.log_pow Nat.one_lt_two]
+  simp only [tableVerifier, verifier, List.length_ofFn, Nat.log_pow Nat.one_lt_two, decide_true,
+    Bool.true_and]
   rfl
 
 /-- Looking up an entry in a partial truth table is computable in polynomial time. -/
@@ -208,11 +212,13 @@ theorem computableInPolyTime_tableEntry :
 theorem computableInPolyTime_tableVerifier :
     ComputableInPolyTime tableVerifier
       (encProd (encProd encTable encNat) encBits) encBool :=
-  MCSP.computableInPolyTime_checkCertificate_table
-    (accept := fun T y out => (tableEntry T y).getD out == out)
-    (length_list (encSilentOption encBool))
-    (fun T => SizedListEncoding.length_le (encA := encSilentOption encBool) T)
-    (by polytime)
+  bool_and'
+    (decide_eq' (by polytime) (binary_two_pow.comp (by polytime)))
+    (MCSP.computableInPolyTime_checkCertificate_table
+      (accept := fun T y out => (tableEntry T y).getD out == out)
+      (length_list (encSilentOption encBool))
+      (fun T => SizedListEncoding.length_le (encA := encSilentOption encBool) T)
+      (by polytime))
 
 /-- The `PartialMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :

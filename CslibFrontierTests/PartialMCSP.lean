@@ -5,9 +5,8 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
-import CslibFrontier.Computability.Complexity.FineGrained.PermutationIndependentSet
+import CslibFrontier.Computability.MCSP.HardnessConsequences
 import CslibFrontier.Computability.MCSP.PartialETH
-import CslibFrontier.Computability.MCSP.PartialNP
 
 /-!
 # Tests: Partial-Function MCSP (`MCSP*`) and Bipartite Permutation Independent Set
@@ -145,6 +144,52 @@ example :
       PartialMCSP.verifier
         (⟨2, ![some false, some false, some false, some true], 1⟩,
           certificate 2 1 [(.and, [0, 1])] 2) = true := by decide
+
+/-- `PartialMCSP.tableVerifier` rejects every truth-table list whose length is not a power of
+two. -/
+theorem tableVerifier_eq_false_of_length_ne {T : List (Option Bool)}
+    (h : T.length ≠ 2 ^ Nat.log 2 T.length) (s : ℕ) (w : List Bool) :
+    PartialMCSP.tableVerifier ((T, s), w) = false := by
+  simp only [PartialMCSP.tableVerifier, decide_eq_false h, Bool.false_and]
+
+/-- `PartialMCSP.tableVerifier` rejects the empty truth table for every threshold and
+certificate. -/
+theorem tableVerifier_nil (s : ℕ) (w : List Bool) :
+    PartialMCSP.tableVerifier (([], s), w) = false :=
+  tableVerifier_eq_false_of_length_ne (by decide) s w
+
+/-- `MCSP.boundedMCSPSearch` rejects every truth-table list whose length is not a power of two. -/
+theorem boundedMCSPSearch_eq_false_of_length_ne {T : List Bool}
+    (h : T.length ≠ 2 ^ Nat.log 2 T.length) (S K : ℕ) :
+    MCSP.boundedMCSPSearch T S K = false := by
+  simp only [MCSP.boundedMCSPSearch, decide_eq_false h, Bool.false_and]
+
+/-- `MCSP.boundedMCSPSearch` rejects the empty truth table for all gate and enumeration budgets. -/
+theorem boundedMCSPSearch_nil (S K : ℕ) :
+    MCSP.boundedMCSPSearch [] S K = false :=
+  boundedMCSPSearch_eq_false_of_length_ne (by decide) S K
+
+-- Concrete positive and negative length-guard evaluations for `PartialMCSP.tableVerifier` and
+-- `MCSP.boundedMCSPSearch` on empty, non-power-of-two, and valid power-of-two tables, plus
+-- boundary checks showing neither `T.length = 2 ^ m` nor `certLength m S ≤ Nat.log 2 K` can be
+-- dropped from `MCSP.boundedMCSPSearch_eq_true_iff`.
+example :
+    PartialMCSP.tableVerifier (([], 1), certificate 0 1 [(.const false, [])] 0) = false ∧
+      PartialMCSP.tableVerifier
+        (([some false, some false, some true], 1), certificate 1 1 [(.const false, [])] 1) =
+        false ∧
+      PartialMCSP.tableVerifier (([none, none, none], 0), certificate 1 0 [] 0) = false ∧
+      PartialMCSP.tableVerifier
+        (([some false], 1), certificate 0 1 [(.const false, [])] 0) = true ∧
+      PartialMCSP.tableVerifier (([some false, some true], 0), certificate 1 0 [] 0) = true ∧
+      MCSP.boundedMCSPSearch [] 1 128 = false ∧
+      MCSP.boundedMCSPSearch [false, false, true] 1 1024 = false ∧
+      MCSP.boundedMCSPSearch [false, true, true] 0 2 = false ∧
+      MCSP.boundedMCSPSearch [false] 1 128 = true ∧
+      MCSP.boundedMCSPSearch [false, true] 0 2 = true ∧
+      certLength 0 1 ≤ Nat.log 2 128 ∧
+      ([true, false] : List Bool).length = 2 ^ 1 ∧
+      MCSP.boundedMCSPSearch [true, false] 1 1 = false := by decide
 
 /-! ### Bipartite Permutation Independent Set -/
 

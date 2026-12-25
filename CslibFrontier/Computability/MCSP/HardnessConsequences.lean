@@ -143,16 +143,17 @@ private theorem exists_polyBound_two_pow_mul {α : Type} {f g : α → ℕ} {c d
     _ = 2 * (f a + 1) ^ 2 := by ring
     _ ≤ 2 * (c * (g a + 1) ^ d + 1) ^ 2 := by gcongr
 
-/-- Check whether a truth table `T` (of arity `m = Nat.log 2 T.length`) has a circuit of size at
-most `S` by enumerating all certificates of length `min (certLength m S) (Nat.log 2 K)`. Because
-the certificate length is capped at `Nat.log 2 K`, at most `K + 1` certificates are enumerated, so
-the search runs in time polynomial in `T.length`, `S`, and `K` when `S` and `K` are given in
-unary. -/
+/-- Check whether a truth table `T` of power-of-two length `2 ^ m` (where `m = Nat.log 2 T.length`;
+lists whose length is not `2 ^ m`, including `[]`, are rejected) has a circuit of size at most `S`
+by enumerating all certificates of length `min (certLength m S) (Nat.log 2 K)`. Because the
+certificate length is capped at `Nat.log 2 K`, at most `K + 1` certificates are enumerated, so the
+search runs in time polynomial in `T.length`, `S`, and `K` when `S` and `K` are given in unary. -/
 def boundedMCSPSearch (T : List Bool) (S K : ℕ) : Bool :=
   let m := Nat.log 2 T.length
   let cLen := min (certLength m S) (Nat.log 2 K)
-  (BitString.enumList cLen).any fun u =>
-    checkCertificate (fun y out => out == tableValue T y) m S u
+  decide (T.length = 2 ^ m) &&
+    (BitString.enumList cLen).any fun u =>
+      checkCertificate (fun y out => out == tableValue T y) m S u
 
 /-- `boundedMCSPSearch` is computable in polynomial time when the truth table `T` is given as bits
 and the gate budget `S` and enumeration budget `K` are given in unary. -/
@@ -178,11 +179,13 @@ theorem computableInPolyTime_boundedMCSPSearch {γ : Type} {encIn : γ ↪ List 
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
         (Nat.add_le_add_right (length_le_encProd_left encIn encBits p) 1) d_T)
   have _ := computableInPolyTime_tableValue
-  exact ComputableInPolyTime.anyWithInput
-    (ComputableInPolyTime.bitsEnumList hcLen hsize_enum fun a =>
-      hbudget_enum a (cLen a) (Nat.min_le_right _ _))
-    (computableInPolyTime_checkCertificate (by polytime) (by polytime) (by polytime)
-      hsize_T (fun p => hbudget_T p (m p.1) le_rfl) (by polytime))
+  exact ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.decide_eq' (by polytime) (ComputableInPolyTime.binary_two_pow.comp hm))
+    (ComputableInPolyTime.anyWithInput
+      (ComputableInPolyTime.bitsEnumList hcLen hsize_enum fun a =>
+        hbudget_enum a (cLen a) (Nat.min_le_right _ _))
+      (computableInPolyTime_checkCertificate (by polytime) (by polytime) (by polytime)
+        hsize_T (fun p => hbudget_T p (m p.1) le_rfl) (by polytime)))
 
 /-- When `T` has length `2 ^ m` and the enumeration budget satisfies
 `certLength m S ≤ Nat.log 2 K`, `boundedMCSPSearch T S K` returns `true` if and only if the
@@ -191,18 +194,17 @@ theorem boundedMCSPSearch_eq_true_iff {m S K : ℕ} {T : List Bool} (hT : T.leng
     (hK : certLength m S ≤ Nat.log 2 K) :
     boundedMCSPSearch T S K = true ↔
       complexity interpretation (single (tableFunction m T)) ≤ S := by
-  simp only [boundedMCSPSearch, hT, Nat.log_pow Nat.one_lt_two, Nat.min_eq_left hK,
-    List.any_eq_true, BitString.mem_enumList]
+  simp only [boundedMCSPSearch, hT, Nat.log_pow Nat.one_lt_two, decide_true, Bool.true_and,
+    Nat.min_eq_left hK, List.any_eq_true, BitString.mem_enumList]
   constructor
   · rintro ⟨u, -, hu⟩
     obtain ⟨c, hcS, hall⟩ := exists_circuit_of_checkCertificate hu
     exact complexity_le_iff.2
       ⟨c, Circuit.computes_single_iff.2 fun y => beq_iff_eq.mp (hall y), hcS⟩
   · intro hcomp
-    obtain ⟨c, hc, hsize⟩ := exists_computes_size_eq_complexity (I := interpretation)
-      (f := single (tableFunction m T))
+    obtain ⟨c, hc, hsize⟩ := complexity_le_iff.1 hcomp
     obtain ⟨u, hu_len, hV⟩ := exists_checkCertificate_append
-      (accept := fun y out => out == tableValue T y) (hsize ▸ hcomp)
+      (accept := fun y out => out == tableValue T y) hsize
       fun y => by simp [Circuit.computes_single_iff.1 hc y, tableFunction]
     exact ⟨u, hu_len, by simpa using hV []⟩
 
