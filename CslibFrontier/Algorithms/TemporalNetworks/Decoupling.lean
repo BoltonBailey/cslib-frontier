@@ -288,6 +288,28 @@ theorem isDecoupling_iff_of_close_eq_inr [Nontrivial G] (hD : ∀ i, 0 ≤ D i i
       rw [add_assoc]
       exact add_le_add_right (h₂ i j hl) _
 
+/-- The shortest distances `c` of a decoupling are at most those of the network, `d`. For
+time-points of different agents this also holds for the distance through `z`. -/
+theorem dist_le_of_isDecoupling [Finite V] [Nontrivial G] {d c : V → V → WithTop G}
+    (hd : IsShortestDistanceMatrix D d) (hc : IsShortestDistanceMatrix C c)
+    (h : IsDecoupling z owner D C) :
+    (∀ i j, c i j ≤ d i j) ∧ ∀ i j, ¬ IsLocalPair z owner i j → c i z + c z j ≤ d i j := by
+  classical
+  have := Fintype.ofFinite V
+  have h' : IsDecoupling z owner d C :=
+    { h with isFeasiblePotential := fun s hs =>
+      hd.isFeasiblePotential_iff.mp (h.isFeasiblePotential s hs) }
+  refine ⟨hc.toIsDistanceMatrix.le_of_forall fun s hs =>
+    h'.isFeasiblePotential s (hc.isFeasiblePotential_iff.mpr hs), fun i j hij => ?_⟩
+  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
+  obtain ⟨C', hC'⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp h.consistent
+  obtain ⟨-, h₂⟩ := (isDecoupling_iff_of_close_eq_inr (fun i => (hd.self i).ge) h.isLocalPair hks
+    hC').mp h'
+  have := h₂ i j hij
+  simp only [IsLocalPair, not_or] at hij
+  rwa [hc.unique (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hC'),
+    zeroDiag_of_ne _ hij.1, zeroDiag_of_ne _ (Ne.symm hij.2.1)]
+
 section OwnPart
 
 variable {V ι G : Type*} [AddCommMonoid G] [LinearOrder G]

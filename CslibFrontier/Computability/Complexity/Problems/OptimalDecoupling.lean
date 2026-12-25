@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SmallestTemporalNe
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Algebra.Order.WithTop
 import CslibFrontier.Tactic.PolyTime
 
 /-! # Finding the best temporal decoupling is NP-hard
@@ -60,8 +60,8 @@ whether some decoupling reaches a given score, for two agents and quadratic scor
   The source has real numbers.
 
 In the first theorem the score can have any degree, so that problem may be much harder than NP. The
-second theorem says more about the difficulty. Membership in NP is not covered, and neither is the
-polynomial-time algorithm of the source for linear metrics.
+second theorem says more about the difficulty. Membership in NP is not covered. Linear
+metrics are treated in `Problems.OptimalDecoupling.Linear`.
 
 ## References
 
@@ -216,25 +216,6 @@ private theorem exists_independent (hL : ∀ e ∈ L, e.1 ≠ e.2 ∧ e.1 ∈ V 
     exact_mod_cast h₃
 
 end Rounding
-
-/-! ### The matrix of a network -/
-
-section Matrix
-
-variable {K : Type*} [CommRing K] [LinearOrder K] {N : TemporalNetwork}
-  {i j : {v // v ∈ N.points}}
-
-private theorem le_add_matrix {a b : K}
-    (h : ∀ c ∈ N.constraints, c.source = i.val → c.target = j.val → a ≤ b + c.bound) :
-    (a : WithTop K) ≤ b + N.matrix K i j := by
-  cases hm : N.matrix K i j with
-  | top => simp
-  | coe m =>
-    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp (List.minimum_mem hm)
-    simp only [List.mem_filter, decide_eq_true_eq] at hc
-    exact_mod_cast h c hc.1 hc.2.1 hc.2.2
-
-end Matrix
 
 /-! ### The reduction -/
 
@@ -480,9 +461,9 @@ private theorem hasDecouplingWithScore_of_mem {x : IndependentSetInstance}
       exact hij (by simpa [C, not_or] using ⟨hl.1, hl.2.1⟩)
     · have ht := hC.mp ht
       refine isFeasiblePotential_distanceGraph_iff.mpr fun ⟨i, hi'⟩ ⟨j, hj'⟩ =>
-        le_add_matrix fun e he hi hj => ?_
-      simp only at hi hj
-      subst hi hj
+        ForMathlib.WithTop.coe_le_coe_add_iff.mpr
+          (TemporalNetwork.coe_le_matrix_iff.mpr fun e he hi hj => sub_le_iff_le_add'.mpr ?_)
+      obtain ⟨rfl, rfl⟩ : e.source = i ∧ e.target = j := ⟨hi, hj⟩
       simp only [net, List.mem_append, List.mem_map] at he
       rcases he with ⟨v, -, rfl⟩ | ⟨v, -, rfl⟩ | ⟨v, -, rfl⟩
       · simpa [distOf, fst] using (ht ⟨_, hj'⟩).2

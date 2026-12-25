@@ -171,6 +171,16 @@ theorem matrix_le {c : TemporalConstraint} (hc : c ∈ N.constraints) (hi : c.so
     (hj : c.target = j.val) : N.matrix K i j ≤ ((c.bound : K) : WithTop K) :=
   List.minimum_le_of_mem' (List.mem_map_of_mem (List.mem_filter.mpr ⟨hc, by simp [hi, hj]⟩))
 
+/-- A number is at most an entry of the matrix exactly when it is at most the bound of each
+constraint for it. -/
+theorem coe_le_matrix_iff {a : K} : (a : WithTop K) ≤ N.matrix K i j ↔
+    ∀ c ∈ N.constraints, c.source = i.val → c.target = j.val → a ≤ c.bound := by
+  refine ⟨fun h c hc hi hj => WithTop.coe_le_coe.mp (h.trans (matrix_le hc hi hj)), fun h =>
+    List.le_minimum_of_forall_le ?_⟩
+  simp only [List.mem_map, List.mem_filter, decide_eq_true_eq]
+  rintro _ ⟨c, ⟨hc, hi, hj⟩, rfl⟩
+  exact WithTop.coe_le_coe.mpr (h c hc hi hj)
+
 /-- An entry without constraints is `⊤`. -/
 theorem matrix_eq_top (h : ∀ c ∈ N.constraints, ¬ (c.source = i.val ∧ c.target = j.val)) :
     N.matrix K i j = ⊤ := by

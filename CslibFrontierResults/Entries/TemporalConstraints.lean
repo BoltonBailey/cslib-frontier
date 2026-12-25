@@ -7,7 +7,8 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Complexity.Problems.OptimalDecoupling
+import CslibFrontier.Algorithms.TemporalNetworks.LinearDecoupling
+import CslibFrontier.Computability.Complexity.Problems.OptimalDecoupling.Linear
 import CslibFrontier.Computability.Complexity.Problems.SmallestTemporalNetwork.NPComplete
 import CslibFrontier.Computability.Complexity.Problems.TemporalConstraints
 
@@ -151,5 +152,49 @@ register_result "optimal-temporal-decoupling-np-hard" where
     polynomial-time reduction from independent set. The source reduces from vertex cover, \
     with a quadratic metric that has negative coefficients. \
     The second theorem, for degree at most two and no negative coefficients, is not in the \
-    source. Membership in NP is not covered, and neither is the source's polynomial-time \
-    algorithm for linear metrics (Theorem 5)."
+    source. Membership in NP is not covered. Linear metrics (Theorem 5) have a separate \
+    entry."
+
+register_result "optimal-temporal-decoupling-linear-scores" where
+  title := "For linear scores, deciding whether a good enough temporal decoupling exists \
+    reduces to linear programming in polynomial time (after Planken, de Weerdt and \
+    Witteveen 2010)"
+  topic := "combinatorial optimization"
+  sources := [
+    { paper := PlankenEtAl2010,
+      theorem := "The linear program of Section 7, and Theorem 5 under the hypothesis that the \
+        feasibility of linear programs is in P",
+      locator := "Section 7, pp. 793-794" }
+  ]
+  theorems := [
+    Cslib.Complexity.OptimalDecoupling.linearDecoupling_polyTimeReducible_lpFeasibility
+  ]
+  corollaries := [
+    Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_NP_inter_coNP,
+    Cslib.Complexity.OptimalDecoupling.linearDecoupling_mem_P_of_lpFeasibility_mem_P,
+    Cslib.Complexity.OptimalDecoupling.linearDecoupling_eq,
+    Cslib.Algorithms.TemporalNetworks.IsDecouplingDistance.exists_isDecoupling,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.exists_isDecouplingDistance
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit e7e23f99d290d1055b761f4e71fa70afbb77af6d, \
+    recorded on #22255 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22255#issuecomment-8054553586). \
+    It compared the statements and definitions with the published paper and followed \
+    the proofs in the new modules, but did not run a full build."
+  scope := "The instances are those of the entry on NP-hardness, with scores of degree at most \
+    one. Theorem 5 of the source says that the problem can be solved in polynomial time. That \
+    linear programs can is not proved here, so membership in P has it as a hypothesis. \
+    Membership in NP and coNP is unconditional and not discussed in the source. As in \
+    Definition 1 of the source, the question is whether a bound can be reached. Its linear \
+    program maximizes the score, and how to find the best decoupling is not covered. The \
+    reduction is for two agents, as in Definition 1, while Section 7 is for any number. The \
+    description by linear inequalities is for any number too. It has one inequality that the \
+    source does not have: the distance between time-points of different agents is at least \
+    that through the reference point. This makes no difference for scores that only use \
+    distances within the parts of the agents. Without it the linear program can exceed the \
+    score of every decoupling, if the score has a negative coefficient for a distance \
+    between time-points of different agents. Infinite distances are allowed where the score \
+    does not use them. Bounds and coefficients are integers, and the bounds of the \
+    decoupling lie in any linearly ordered field."

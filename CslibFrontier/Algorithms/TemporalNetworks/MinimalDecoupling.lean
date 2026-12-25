@@ -216,27 +216,6 @@ private theorem isFeasiblePotential_of_subsingleton [Subsingleton G] (E : V → 
 
 variable [Nontrivial G]
 
-omit [Fintype V] [DecidableEq V] [DecidableEq ι] in
-/-- Decouplings in terms of the shortest distances of both networks. -/
-private theorem dist_of_isDecoupling [Finite V] (hd : IsShortestDistanceMatrix D d)
-    (hc : IsShortestDistanceMatrix C c) (h : IsDecoupling z owner D C) :
-    (∀ i j, c i j ≤ d i j) ∧ ∀ i j, ¬ IsLocalPair z owner i j → c i z + c z j ≤ d i j := by
-  classical
-  have := Fintype.ofFinite V
-  have h' : IsDecoupling z owner d C :=
-    { h with isFeasiblePotential := fun s hs =>
-      hd.isFeasiblePotential_iff.mp (h.isFeasiblePotential s hs) }
-  refine ⟨hc.toIsDistanceMatrix.le_of_forall fun s hs =>
-    h'.isFeasiblePotential s (hc.isFeasiblePotential_iff.mpr hs), fun i j hij => ?_⟩
-  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
-  obtain ⟨C', hC'⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp h.consistent
-  obtain ⟨-, h₂⟩ := (isDecoupling_iff_of_close_eq_inr (fun i => (hd.self i).ge) h.isLocalPair hks
-    hC').mp h'
-  have := h₂ i j hij
-  simp only [IsLocalPair, not_or] at hij
-  rwa [hc.unique (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hC'),
-    zeroDiag_of_ne _ hij.1, zeroDiag_of_ne _ (Ne.symm hij.2.1)]
-
 section Loosen
 
 /-- The entries to `z` after loosening. -/
@@ -251,11 +230,11 @@ include hd hc h
 
 private theorem isMaxTo_f : IsMaxTo z owner d (c z) f₁ := fun i _ =>
   le_maxToRef_iff fun j hj hg => top_le_iff.mp <| by
-    simpa [hg] using (dist_of_isDecoupling hd hc h).2 i j hj
+    simpa [hg] using (dist_le_of_isDecoupling hd hc h).2 i j hj
 
 private theorem le_f (i : V) : c i z ≤ f₁ i :=
-  (isMaxTo_f hd hc h i _).mpr ⟨(dist_of_isDecoupling hd hc h).1 i z,
-    (dist_of_isDecoupling hd hc h).2 i⟩
+  (isMaxTo_f hd hc h i _).mpr ⟨(dist_le_of_isDecoupling hd hc h).1 i z,
+    (dist_le_of_isDecoupling hd hc h).2 i⟩
 
 private theorem isMaxTo_g : IsMaxTo z owner (fun i j => d j i) f₁ g₁ := fun j _ =>
   le_maxToRef_iff fun i hi hf => top_le_iff.mp <| by
@@ -263,7 +242,7 @@ private theorem isMaxTo_g : IsMaxTo z owner (fun i j => d j i) f₁ g₁ := fun 
     rwa [hf, top_add] at h₁
 
 private theorem le_g (j : V) : c z j ≤ g₁ j :=
-  (isMaxTo_g hd hc h j _).mpr ⟨(dist_of_isDecoupling hd hc h).1 z j, fun i hi => by
+  (isMaxTo_g hd hc h j _).mpr ⟨(dist_le_of_isDecoupling hd hc h).1 z j, fun i hi => by
     rw [add_comm]
     exact ((isMaxTo_f hd hc h i _).mp le_rfl).2 j (isLocalPair_comm.not.mp hi)⟩
 
@@ -272,7 +251,7 @@ private theorem isDistanceMatrix_new : IsDistanceMatrix (newDist d f₁ g₁) :=
     ((hc.self k).ge.trans (hc.tri k k z)).trans (add_le_add_left (le_f hd hc h k) _)
   have h0' := fun k => (h0 k).trans (add_le_add_right (le_g hd hc h k) _)
   refine isDistanceMatrix_newDist hd.toIsDistanceMatrix h0'
-    ((isMaxTo_f hd hc h).le_add hd.toIsDistanceMatrix ((dist_of_isDecoupling hd hc h).1 z) h0)
+    ((isMaxTo_f hd hc h).le_add hd.toIsDistanceMatrix ((dist_le_of_isDecoupling hd hc h).1 z) h0)
     fun k j => ?_
   rw [add_comm]
   exact (isMaxTo_g hd hc h).le_add hd.toIsDistanceMatrix.flip
@@ -330,7 +309,7 @@ theorem IsDecoupling.isFeasiblePotential_loosen {s : V → G}
   split_ifs with h₁ h₂
   · subst h₁; exact le_g hd hc h j
   · subst h₂; exact le_f hd hc h i
-  · exact (dist_of_isDecoupling hd hc h).1 i j
+  · exact (dist_le_of_isDecoupling hd hc h).1 i j
   · exact le_top
 
 omit [Nontrivial G] in
@@ -354,7 +333,7 @@ theorem IsDecoupling.isMinimalDecoupling_loosen :
     exact isFeasiblePotential_distanceGraph_iff.mpr fun i j =>
       (hs i j).trans (add_le_add_right (min_le_left _ _) _)
   · obtain ⟨c₂, hc₂⟩ := exists_isShortestDistanceMatrix_iff.mpr h₂.consistent
-    obtain ⟨h₃, h₄⟩ := dist_of_isDecoupling hd hc₂ h₂
+    obtain ⟨h₃, h₄⟩ := dist_le_of_isDecoupling hd hc₂ h₂
     have hcc : ∀ i j, c i j ≤ c₂ i j := hc.toIsDistanceMatrix.le_of_forall fun s hs =>
       hc₂.isFeasiblePotential_iff.mp (hle s (h.isFeasiblePotential_loosen hd hc
         (hc.isFeasiblePotential_iff.mpr hs)))
