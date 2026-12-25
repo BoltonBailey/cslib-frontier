@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.MonomialZeta
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.PartitionLimit
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Rules
@@ -21,9 +22,10 @@ import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 # Tests for the local learning coefficient and regular minima
 
 Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
-`LearningCoefficient.Submersion`, `LearningCoefficient.VolumeOrder` and
-`LearningCoefficient.PartitionLimit`:
-* tied and distinct monomial exponents give different multiplicities and partition constants;
+`LearningCoefficient.Submersion`, `LearningCoefficient.VolumeOrder`,
+`LearningCoefficient.MonomialZeta` and `LearningCoefficient.PartitionLimit`:
+* tied and distinct monomial exponents give different multiplicities, pole orders and
+  partition constants;
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
@@ -248,6 +250,40 @@ example : HasVolumeOrder (absMonomial ![(2 : ℝ), 1]) 0 (2⁻¹) 1 := by
 example {l : ℝ} {m : ℕ} (h : HasVolumeOrder (absMonomial (fun _ : Fin 2 => 2)) 0 l m) :
     l = 2⁻¹ ∧ m = 2 :=
   h.unique tied_order
+
+/-! ### Poles of the zeta integral on the same cubes -/
+
+example {ι : Type*} [Fintype ι] {a : ι → ℝ} {r : ℝ} {z : ℂ} (hr : 0 < r)
+    (hz : ∀ i, -1 < a i * z.re) :
+    (∫ x in Metric.ball (0 : ι → ℝ) r, (absMonomial a x : ℂ) ^ z) =
+      ∏ i, (2 * (r : ℂ) ^ (1 + (a i : ℂ) * z)) / (1 + (a i : ℂ) * z) := by
+  rw [(integral_absMonomial_cpow hr hz).2, absMonomialZeta_eq]
+
+example : meromorphicOrderAt (absMonomialZeta (fun _ : Fin 2 => 2) 1)
+    (-(2 : ℂ)⁻¹) = -2 := by
+  rw [meromorphicOrderAt_absMonomialZeta _ one_ne_zero]
+  norm_num
+
+example : meromorphicOrderAt (absMonomialZeta ![(2 : ℝ), 1] 1)
+    (-(2 : ℂ)⁻¹) = -1 := by
+  rw [meromorphicOrderAt_absMonomialZeta _ one_ne_zero]
+  have he : ({i : Fin 2 | 1 + ((![(2 : ℝ), 1] i : ℝ) : ℂ) * (-(2 : ℂ)⁻¹) = 0} :
+      Finset (Fin 2)) = {0} := by
+    ext i
+    fin_cases i <;> norm_num
+  rw [he]
+  norm_num
+
+open Finset in
+example {ι : Type*} [Fintype ι] {a : ι → ℝ} {r l : ℝ}
+    (ha : ∀ i, 0 < a i) (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) (hr : 0 < r) :
+    learningCoeff (absMonomial a) 0 = l ∧
+    meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) < 0 := by
+  have hv := hasVolumeOrder_absMonomial ha hl
+  refine ⟨hv.learningCoeff_eq, ?_⟩
+  rw [(absMonomialZeta_rightmost ha hl hr).2.1]
+  have hpos := hv.2.1
+  exact_mod_cast neg_lt_zero.mpr (show (0 : ℤ) < ↑(#{i | (a i)⁻¹ = l}) by exact_mod_cast hpos)
 
 open scoped Real
 
