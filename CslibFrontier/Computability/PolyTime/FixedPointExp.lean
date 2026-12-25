@@ -31,7 +31,8 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 # Polynomial-time fixed-point approximations of `π` and `exp(-z)`
 
 Deterministic pure-`ℕ` fixed-point arithmetic certified under multi-tape Turing machine polynomial
-time (`Turing.MultiTapeTM.ComputableInPolyTime`) in unary precision `qBits`:
+time (`Turing.MultiTapeTM.ComputableInPolyTime`) in unary precision `qBits` (with binary numerator
+`zFp` for `expNegSeries`, and additionally unary exponent `K` for `expNegPow`):
 
 1. `Cslib.FixedPointExp.piApprox` (defined with its error bound in
    `CslibFrontier.Computability.PolyTime.FixedPointExp.Pi`): Machin-formula fixed-point
@@ -44,22 +45,23 @@ time (`Turing.MultiTapeTM.ComputableInPolyTime`) in unary precision `qBits`:
 
 * `Cslib.FixedPointExp.piApprox`: `qBits`-bit fixed-point approximation of `π` (re-exported from
   `CslibFrontier.Computability.PolyTime.FixedPointExp.Pi`).
-* `Cslib.FixedPointExp.expNegSeries`: `qBits`-bit fixed-point approximation of `exp(-z)` for
-  `z ∈ [0, 1]`.
-* `Cslib.FixedPointExp.expNegPow`: `K`-fold range-reduced fixed-point approximation of
-  `exp(-K * z)`.
+* `Cslib.FixedPointExp.expNegSeries`: `qBits`-bit fixed-point approximation to
+  `2 ^ qBits * exp(-min zFp (2 ^ qBits) / 2 ^ qBits)` (clamping `zFp` to `2 ^ qBits`).
+* `Cslib.FixedPointExp.expNegPow`: `K`-fold range-reduced fixed-point approximation to
+  `2 ^ qBits * exp(-K * min zFp (2 ^ qBits) / 2 ^ qBits)` (clamping `zFp` to `2 ^ qBits`).
 
 ## Main results
 
 * `Cslib.FixedPointExp.abs_piApprox_div_sub_pi_le`,
   `Cslib.FixedPointExp.computableInPolyTime_piApprox`: error and polynomial-time certificates for
-  `piApprox`.
+  `piApprox` (unary `qBits`).
 * `Cslib.FixedPointExp.abs_expNegSeries_div_sub_exp_le`,
-  `Cslib.FixedPointExp.computableInPolyTime_expNegSeries`: error and polynomial-time certificates
-  for `expNegSeries`.
+  `Cslib.FixedPointExp.computableInPolyTime_expNegSeries`: error bound (for `zFp ≤ 2 ^ qBits`) and
+  polynomial-time certificate for `expNegSeries` (unary `qBits`, binary `zFp`).
 * `Cslib.FixedPointExp.abs_expNegPow_div_sub_exp_le`,
-  `Cslib.FixedPointExp.computableInPolyTime_expNegPow`: error and polynomial-time certificates for
-  `expNegPow`.
+  `Cslib.FixedPointExp.computableInPolyTime_expNegPow`: error bound (for `zFp ≤ 2 ^ qBits`) and
+  polynomial-time certificate for `expNegPow` (unary `qBits` and exponent `K`, binary `zFp`;
+  i.e., `poly(qBits, log zFp, K)` via `K`-fold repeated multiplication rather than `poly(log K)`).
 -/
 
 public section
@@ -161,15 +163,19 @@ private def expNegStep (par : ExpNegParam) (st : ExpNegState) : ExpNegState :=
   let term' := (st.term * par.zFp) / ((st.idx + 1) * par.scale)
   ⟨st.idx + 1, term', acc'⟩
 
-/-- Fixed-point approximation to `2 ^ qBits * exp(-zFp / 2 ^ qBits)`
-using `2 * (qBits + 2)` terms. -/
+/-- Fixed-point approximation to `2 ^ qBits * exp(-min zFp (2 ^ qBits) / 2 ^ qBits)` using
+`2 * (qBits + 2)` terms. Inputs with `zFp > 2 ^ qBits` are clamped to `min zFp (2 ^ qBits)`
+(matching `expNegSeries qBits (2 ^ qBits)`). -/
 def expNegSeries (qBits zFp : ℕ) : ℕ :=
   let S := 2 ^ qBits
   let zC := min zFp S
   ((expNegStep ⟨S, zC⟩)^[2 * (qBits + 2)] ⟨0, S, 0⟩).acc
 
-/-- Range-reduced fixed-point approximation of `exp(-K * zFp / 2 ^ qBits)` via `K`-fold
-fixed-point multiplication `(P_r * base) / 2 ^ qBits` starting from `2 ^ qBits`. -/
+/-- Range-reduced fixed-point approximation to
+`2 ^ qBits * exp(-K * min zFp (2 ^ qBits) / 2 ^ qBits)` via `K`-fold fixed-point multiplication
+`(P_r * base) / 2 ^ qBits` starting from `2 ^ qBits`. Because `base := expNegSeries qBits zFp`
+clamps `zFp` to `min zFp (2 ^ qBits)`, inputs with `zFp > 2 ^ qBits` evaluate identically to
+`zFp = 2 ^ qBits`. -/
 def expNegPow (qBits zFp K : ℕ) : ℕ :=
   let S := 2 ^ qBits
   let b := expNegSeries qBits zFp
@@ -217,7 +223,7 @@ theorem expNegPow_le (qBits zFp K : ℕ) : expNegPow qBits zFp K ≤ 2 ^ qBits :
     rw [Function.iterate_succ_apply']
     exact expNegPow_step_le _ _ hb _ ih
 
-/-- `expNegSeries` is computable in polynomial time. -/
+/-- `expNegSeries` is computable in polynomial time with `qBits` in unary and `zFp` in binary. -/
 @[fun_prop]
 theorem computableInPolyTime_expNegSeries :
     ComputableInPolyTime (fun p : ℕ × ℕ => expNegSeries p.1 p.2)
@@ -256,7 +262,11 @@ theorem computableInPolyTime_expNegSeries :
       omega)
   exact encExpNegState_acc_polyTime hiter
 
-/-- `expNegPow` is computable in polynomial time. -/
+/-- `expNegPow` is computable in polynomial time with `qBits` and `K` in unary and `zFp` in binary.
+
+Because `expNegPow` performs `K`-fold repeated fixed-point multiplication, this certifies
+`poly(qBits, log zFp, K)` (`encProd (encProd encUnary encNat) encUnary`) rather than
+`poly(qBits, log zFp, log K)`. -/
 @[fun_prop]
 theorem computableInPolyTime_expNegPow :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => expNegPow p.1.1 p.1.2 p.2)
