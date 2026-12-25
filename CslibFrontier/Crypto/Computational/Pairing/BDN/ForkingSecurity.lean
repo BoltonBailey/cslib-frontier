@@ -20,7 +20,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
@@ -1540,20 +1539,6 @@ private theorem closeTo_coCdhGame_bdnForkCoCDHAdversary_uniform
   simpa only [OracleComp.runWith_eq_run_interpret] using hrun.map Prod.fst
 
 /-! ### Asymptotic plain-public-key BDN unforgeability from co-CDH -/
-
-private theorem exists_descKeyLenBound_G₁ (P : PairingGroupFamily) (description : ℕ → P.G₀.Desc)
-    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
-    ∃ keyC keyD : ℕ, ∀ n (u : P.G₁.Carrier (description n)),
-      (encProd P.G₀.encDesc encBits (description n, P.G₁.encode (description n) u)).length ≤
-        keyC * (n + 1) ^ keyD := by
-  obtain ⟨c₁, d₁, hpk⟩ := exists_keyLenBound_G₁ P description hdescription
-  obtain ⟨c₀, d₀, hdesc⟩ := polynomiallyBounded_iff_le.mp hdescription
-  obtain ⟨keyC, keyD, hbound⟩ := polynomiallyBounded_iff_le.mp
-    (show PolynomiallyBounded fun n => 2 * (c₀ * (n + 1) ^ d₀) + 2 + c₁ * (n + 1) ^ d₁ by fun_prop)
-  exact ⟨keyC, keyD, fun n u =>
-    (by have := hdesc n; have := hpk n u; enc_len :
-      (encProd P.G₀.encDesc encBits (description n, P.G₁.encode (description n) u)).length ≤
-        2 * (c₀ * (n + 1) ^ d₀) + 2 + c₁ * (n + 1) ^ d₁).trans (hbound n)⟩
 
 /-- Intermediate asymptotic step toward plain-public-key BDN multi-signature unforgeability from
 co-CDH (unregistered step after [BonehDrijversNeven2018], Section 3.1, and [BonehShoup2023],

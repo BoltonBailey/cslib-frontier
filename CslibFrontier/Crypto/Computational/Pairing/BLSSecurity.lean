@@ -562,6 +562,22 @@ theorem exists_keyLenBound_G₁ (P : PairingGroupFamily) (description : ℕ → 
       ((Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.succ_le_succ (hlen₂ n)) k₁)).trans
         (hkeyBound n))⟩
 
+/-- Any group-description schedule with polynomially bounded encoding lengths induces a uniform
+polynomial upper bound on encoded `(d, pk)` words `encProd P.G₀.encDesc encBits (d, pk)`. -/
+theorem exists_descKeyLenBound_G₁ (P : PairingGroupFamily) (description : ℕ → P.G₀.Desc)
+    (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
+    ∃ keyC keyD : ℕ, ∀ n (u : P.G₁.Carrier (description n)),
+      (encProd P.G₀.encDesc encBits (description n, P.G₁.encode (description n) u)).length ≤
+        keyC * (n + 1) ^ keyD := by
+  obtain ⟨c₁, d₁, hpk⟩ := exists_keyLenBound_G₁ P description hdescription
+  obtain ⟨c₀, d₀, hdesc⟩ := polynomiallyBounded_iff_le.mp hdescription
+  obtain ⟨keyC, keyD, hbound⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded fun n => 2 * (c₀ * (n + 1) ^ d₀) + 2 + c₁ * (n + 1) ^ d₁ by fun_prop)
+  exact ⟨keyC, keyD, fun n u => by
+    have _ := hdesc n
+    have _ := hpk n u
+    exact (by enc_len : _ ≤ 2 * (c₀ * (n + 1) ^ d₀) + 2 + c₁ * (n + 1) ^ d₁).trans (hbound n)⟩
+
 /-- Route a word-level ROM forger through `encProd P.G₀.encDesc encBits (d, pk)` when
 `withDesc = true`, or pass `pk` unchanged when `withDesc = false`. -/
 @[expose] def blsWithDescForger (P : PairingGroupFamily) (d : P.G₀.Desc) (withDesc : Bool)
@@ -744,7 +760,11 @@ private theorem blsBankedReductionStep_wordQuery_eq
         PairingGroupFamily.coronSampleElem]
       cases sT.1 <;> simp [P.G₀.smul_encode, P.G₀.add_encode, hre]
 
-private theorem blsWordBankStep_eq_blsBankedReductionStep_word {α : Type}
+/-- Exact deterministic simulation between `blsBankWordStep` and
+`PairingGroupFamily.blsBankedReductionStep` for any caller `leftOneWord` word `pkWord` (such as
+`P.G₁.encode d u₁` or `encProd P.G₀.encDesc encBits (d, P.G₁.encode d u₁)`) and any raw
+function-oracle program `prog`. -/
+theorem blsWordBankStep_eq_blsBankedReductionStep_word {α : Type}
     (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (u₀ : P.G₀.Carrier d) (pkWord : List Bool) (v₀ : P.G₀.Carrier d)
     (forgerCoins : List Bool) (n : ℕ)
@@ -1193,7 +1213,7 @@ theorem inv_order_le_succProbability_blsSetupSufCmaGame_zeroSig
   rw [P.blsSetupSufCmaGame_eq_blsSetupEufCmaGame]
   exact P.inv_order_le_succProbability_blsSetupEufCmaGame_zeroSig d n
 
-private theorem exists_descKeyLenBound_G₁ (P : PairingGroupFamily)
+private theorem exists_setupDescKeyLenBound_G₁ (P : PairingGroupFamily)
     {setup : ℕ → PMF P.G₀.Desc}
     (hsetup : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
       ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n) :
@@ -1359,7 +1379,7 @@ theorem exists_blsSetupEufCmaGame_le_coCdh
               (P.G₀.coCdhGame P.G₁ setup
                 (P.blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true)) n) : ℝ) +
               ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
-  obtain ⟨keyC, keyD, hkeyBound⟩ := exists_descKeyLenBound_G₁ P.toPairingGroupFamily hsetup
+  obtain ⟨keyC, keyD, hkeyBound⟩ := exists_setupDescKeyLenBound_G₁ P.toPairingGroupFamily hsetup
   obtain ⟨k, Control, hfinite, machine, c, e, -, hrun⟩ := hforger.exists_savedCoins
   refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD, fun n => ?_⟩
   let budget := savedCoinBudget c e keyC keyD n
