@@ -67,12 +67,12 @@ private theorem haltsWithin_single_action
   have hi (i : Fin (machine.actions cfg).length) : i.val = 0 := by
     have := i.isLt
     omega
-  refine .step (by intro he; simp [he] at hlen) ?_ ?_
-  · intro i
-    simp only [hi i, hstep, Option.isSome_some]
-  · intro i out hout
-    simp only [hi i, hstep, Option.some.injEq] at hout
-    exact hout ▸ h
+  exact .step (List.ne_nil_of_length_pos (by omega))
+    (fun i => by simp only [hi i, hstep, Option.isSome_some])
+    fun i _ hout => by
+      have hstep' : (machine.actions cfg)[i.val].apply? cfg = some next := by
+        simpa only [hi i] using hstep
+      exact (Option.some.inj (hstep'.symm.trans hout)) ▸ h
 
 private theorem unique_complete_prefix
     (source : CountingAuxPDA k Symbol StackSym First)
@@ -88,33 +88,26 @@ private theorem unique_complete_prefix
       indices = before ++ after ∧ source.runBranch cfg before = some middle ∧ middle.Halted ∧
         target.runBranch (embed middle) after = some final := by
   induction indices generalizing cfg with
-  | nil =>
-    obtain rfl : embed cfg = final := Option.some.inj hr
-    exact (embed_live cfg hf).elim
+  | nil => exact (embed_live cfg (Option.some.inj hr ▸ hf)).elim
   | cons i rest ih =>
     by_cases hhalt : cfg.Halted
     · refine ⟨[], ⟨cfg, i :: rest, rfl, rfl, hhalt, hr⟩, ?_⟩
-      rintro before ⟨middle, after, _, hb, _, _⟩
-      by_contra hnonempty
-      simp [source.runBranch_of_halted hhalt, hnonempty] at hb
+      rintro before ⟨_, _, _, hb, _, _⟩
+      by_contra hne
+      simp [source.runBranch_of_halted hhalt, hne] at hb
     · simp only [runBranch_cons, step_eq cfg hhalt] at hr
       cases hs : source.step? cfg i with
       | none => simp [hs] at hr
       | some next =>
         obtain ⟨before, ⟨middle, after, ht, hb, hm, ha⟩, hu⟩ :=
           ih next (by simpa only [hs, Option.map_some, Option.bind_some] using hr)
-        refine ⟨i :: before, ⟨middle, after, congrArg (i :: ·) ht, ?_, hm, ha⟩, ?_⟩
-        · simp [runBranch_cons, hs, hb]
-        · rintro other ⟨out, suffix, he, hbefore, hout, hafter⟩
-          cases other with
-          | nil =>
-            have he' : cfg = out := Option.some.inj hbefore
-            exact (hhalt (he' ▸ hout)).elim
-          | cons j tail =>
-            obtain ⟨rfl, ht⟩ := List.cons.inj he
-            have hb' : source.runBranch next tail = some out := by
-              simpa only [runBranch_cons, hs, Option.bind_some] using hbefore
-            rw [hu tail ⟨out, suffix, ht, hb', hout, hafter⟩]
+        refine ⟨i :: before, ⟨middle, after, congrArg (i :: ·) ht,
+          by simp [runBranch_cons, hs, hb], hm, ha⟩, ?_⟩
+        rintro (_ | ⟨j, tail⟩) ⟨out, suffix, he, hbefore, hout, hafter⟩
+        · exact (hhalt (Option.some.inj hbefore ▸ hout)).elim
+        · obtain ⟨rfl, ht⟩ := List.cons.inj he
+          rw [hu tail ⟨out, suffix, ht,
+            by simpa only [runBranch_cons, hs, Option.bind_some] using hbefore, hout, hafter⟩]
 
 namespace Sequential
 
@@ -179,12 +172,10 @@ theorem seq_actions_length_le_one
     ((first.seq second).actions cfg).length ≤ 1 := by
   rcases hs : cfg.tapes.state with _ | (q | q)
   · simp [actions, hs]
-  · have h := hfirst ⟨cfg.tapes.withState (some q), cfg.stack⟩
-    simp only [actions, hs, seq, Cfg.withState, List.length_map] at h ⊢
-    exact h
-  · have h := hsecond ⟨cfg.tapes.withState (some q), cfg.stack⟩
-    simp only [actions, hs, seq, Cfg.withState, List.length_map] at h ⊢
-    exact h
+  · simp only [actions, hs, seq, List.length_map]
+    exact hfirst ⟨cfg.tapes.withState (some q), cfg.stack⟩
+  · simp only [actions, hs, seq, List.length_map]
+    exact hsecond ⟨cfg.tapes.withState (some q), cfg.stack⟩
 
 namespace Sequential
 
@@ -195,20 +186,21 @@ private theorem actions_left (cfg : AuxPDA.Cfg k Symbol StackSym First input)
   cases hs : cfg.tapes.state with
   | none => exact (h hs).elim
   | some q =>
-    have hl : (left second cfg).tapes.state = some (.inl q) := by simp [left, hs]
-    rw [actions, actions, hl, hs]
+    simp only [actions, left, seq, hs, Turing.Cfg.mapState, Option.elim_some]
     rfl
 
 private theorem actions_right (cfg : AuxPDA.Cfg k Symbol StackSym Second input) :
     (first.seq second).actions (right cfg) = (second.actions cfg).map
       (rightAction (First := First)) := by
   cases hs : cfg.tapes.state with
-  | none => simp [actions, right, AuxPDA.Cfg.mapState, hs]
+  | none => simp [actions, right, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, hs]
   | some q =>
-    have hr : (right (First := First) cfg).tapes.state = some (.inr q) := by
-      simp [right, AuxPDA.Cfg.mapState, hs]
-    rw [actions, actions, hr, hs]
+    simp only [actions, right, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, seq, hs, Option.map_some]
     rfl
+
+private theorem right_halted_iff (cfg : AuxPDA.Cfg k Symbol StackSym Second input) :
+    (right (First := First) cfg).Halted ↔ cfg.Halted :=
+  Option.map_eq_none_iff
 
 private theorem step_left (cfg : AuxPDA.Cfg k Symbol StackSym First input)
     (h : ¬ cfg.Halted) (i : ℕ) :
@@ -230,12 +222,9 @@ private theorem runBranch_left {cfg final : AuxPDA.Cfg k Symbol StackSym First i
 /-- A trace in the right phase has the same effect as running the second machine alone. -/
 theorem runBranch_right (cfg : AuxPDA.Cfg k Symbol StackSym Second input) (indices : List ℕ) :
     (first.seq second).runBranch (right cfg) indices =
-      (second.runBranch cfg indices).map right := by
-  induction indices generalizing cfg with
-  | nil => rfl
-  | cons i rest ih =>
-    simp only [runBranch_cons, step_right first second]
-    cases second.step? cfg i <;> simp [ih]
+      (second.runBranch cfg indices).map right :=
+  Cslib.LTS.foldlM_map_of_step_map second.step? (first.seq second).step? right
+    (step_right first second) cfg indices
 
 /-- A predicate on work-head positions holds through the sequence if it holds on
 every first-phase prefix and on every second-phase prefix from a completed first phase. -/
@@ -249,23 +238,18 @@ theorem runBranch_workTapePos
     (h : (first.seq second).runBranch (left second cfg) indices = some out) :
     P out.tapes.workTapePos := by
   induction indices generalizing cfg with
-  | nil =>
-    obtain rfl := Option.some.inj h
-    exact hfirst [] cfg rfl
+  | nil => exact Option.some.inj h ▸ hfirst [] cfg rfl
   | cons i rest ih =>
     by_cases hh : cfg.Halted
     · rw [left_halted second cfg hh, runBranch_right, Option.map_eq_some_iff] at h
       obtain ⟨final, hr, rfl⟩ := h
       exact hsecond [] cfg rfl hh (i :: rest) final hr
-    · obtain ⟨next, hstep, hrest⟩ := Option.bind_eq_some_iff.mp h
-      rw [step_left first second cfg hh, Option.map_eq_some_iff] at hstep
-      obtain ⟨mid, hi, rfl⟩ := hstep
-      exact ih mid (fun js final hr => hfirst (i :: js) final (by
-        rw [runBranch_cons, hi, Option.bind_some]
-        exact hr)) (fun js middle hr hm after final ht =>
-          hsecond (i :: js) middle (by
-            rw [runBranch_cons, hi, Option.bind_some]
-            exact hr) hm after final ht) hrest
+    · obtain ⟨_, hstep, hrest⟩ := Option.bind_eq_some_iff.mp h
+      obtain ⟨mid, hi, rfl⟩ :=
+        Option.map_eq_some_iff.mp ((step_left first second cfg hh i).symm.trans hstep)
+      exact ih mid (fun js final hr => hfirst (i :: js) final (by simp [runBranch_cons, hi, hr]))
+        (fun js m hr hm after final ht =>
+          hsecond (i :: js) m (by simp [runBranch_cons, hi, hr]) hm after final ht) hrest
 
 /-- A short deterministic first phase adds at most its clock to the entry head bound.
 The sequence stays within the larger of that bound and the second phase's head bound. -/
@@ -279,16 +263,14 @@ theorem abs_workTapePos_le_of_deterministic_first
     {indices out} (h : (first.seq second).runBranch (Sequential.left second start) indices =
       some out) : ∀ i, |out.tapes.workTapePos i| ≤ (max (r + n) q : ℕ) := by
   have hc := haltsWithin_of_runBranch_of_actions_length_le_one first hdet htrace hhalt
-  apply Sequential.runBranch_workTapePos first second start
-    (P := fun pos => ∀ i, |pos i| ≤ (max (r + n) q : ℕ)) _ _ h
-  · intro before middle hr i
-    exact (abs_workTapePos_le_of_length_le hr hstart ((hc.length_le hr).trans hlen) i).trans
-      (Int.ofNat_le.mpr (le_max_left _ _))
-  · intro before middle hr hh after final hf i
-    have he := runBranch_unique_of_actions_length_le_one first hdet hr htrace hh hhalt
-    rw [he, htrace, Option.some.injEq] at hr
-    subst middle
-    exact (hnext after final hf i).trans (Int.ofNat_le.mpr (le_max_right _ _))
+  refine Sequential.runBranch_workTapePos first second start
+    (P := fun pos => ∀ i, |pos i| ≤ (max (r + n) q : ℕ)) (fun _ _ hr i =>
+      (abs_workTapePos_le_of_length_le hr hstart ((hc.length_le hr).trans hlen) i).trans
+        (Int.ofNat_le.mpr (le_max_left _ _)))
+    (fun _ middle hr hh after final hf i => ?_) h
+  obtain rfl := runBranch_unique_of_actions_length_le_one first hdet hr htrace hh hhalt
+  obtain rfl := Option.some.inj (hr.symm.trans htrace)
+  exact (hnext after final hf i).trans (Int.ofNat_le.mpr (le_max_right _ _))
 
 /-- A bounded second phase adds at most its clock to a head bound that holds throughout
 a deterministic first phase. -/
@@ -301,15 +283,13 @@ theorem abs_workTapePos_le_of_short_second
     (hsecond : second.HaltsWithin n (Sequential.start second mid))
     {indices out} (h : (first.seq second).runBranch (left second start) indices = some out) :
     ∀ i, |out.tapes.workTapePos i| ≤ (r + n : ℕ) := by
-  apply runBranch_workTapePos first second start
-    (P := fun pos => ∀ i, |pos i| ≤ (r + n : ℕ)) _ _ h
-  · intro before middle hr i
-    exact (hfirst before middle hr i).trans (Int.ofNat_le.mpr (Nat.le_add_right _ _))
-  · intro before middle hr hh after final hf
-    have he := runBranch_unique_of_actions_length_le_one first hdet hr htrace hh hhalt
-    rw [he, htrace, Option.some.injEq] at hr
-    subst middle
-    exact abs_workTapePos_le_of_length_le hf (hfirst trace mid htrace) (hsecond.length_le hf)
+  refine runBranch_workTapePos first second start (P := fun pos => ∀ i, |pos i| ≤ (r + n : ℕ))
+    (fun before middle hr i =>
+      (hfirst before middle hr i).trans (Int.ofNat_le.mpr (Nat.le_add_right _ _)))
+    (fun before middle hr hh after final hf => ?_) h
+  obtain rfl := (runBranch_unique_of_actions_length_le_one first hdet hr htrace hh hhalt).symm
+  obtain rfl := (Option.some.inj (hr.symm.trans htrace)).symm
+  exact abs_workTapePos_le_of_length_le hf (hfirst trace mid htrace) (hsecond.length_le hf)
 
 /-- Once the first phase has halted along a trace, the remaining occurrences replay
 exactly in the second phase. -/
@@ -332,17 +312,11 @@ theorem runBranch_append {cfg middle : AuxPDA.Cfg k Symbol StackSym First input}
 private theorem right_injective :
     Function.Injective (right (k := k) (Symbol := Symbol) (StackSym := StackSym)
       (First := First) (Second := Second) (input := input)) := by
-  intro cfg next h
-  have ht := congrArg AuxPDA.Cfg.tapes h
-  have hs := congrArg Cfg.state ht
-  have hstate : cfg.tapes.state = next.tapes.state :=
-    Option.map_injective Sum.inr_injective hs
-  have hpos := congrArg Cfg.inputPos ht
-  have htapes := congrArg Cfg.workTapes ht
-  have hheads := congrArg Cfg.workTapePos ht
-  have hout := congrArg Cfg.output ht
-  have hstack := congrArg AuxPDA.Cfg.stack h
-  exact AuxPDA.Cfg.ext (Cfg.ext hstate hpos htapes hheads hout) hstack
+  rintro ⟨⟨s₁, p₁, wt₁, wp₁, o₁⟩, st₁⟩ ⟨⟨s₂, p₂, wt₂, wp₂, o₂⟩, st₂⟩ h
+  simp only [right, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, AuxPDA.Cfg.mk.injEq,
+    Turing.Cfg.mk.injEq, Option.map_inj_right (fun _ _ => Sum.inr.inj)] at h
+  obtain ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩ := h
+  rfl
 
 /-- A complete composite trace splits uniquely at the first phase's halting transition.
 The prefix determines the intermediate configuration, and removing it determines the suffix. -/
@@ -354,28 +328,15 @@ theorem runBranch_eq_some_iff_unique_prefix
       ∃! before : List ℕ, ∃ middle after,
         indices = before ++ after ∧ first.runBranch cfg before = some middle ∧ middle.Halted ∧
           second.runBranch (start second middle) after = some final := by
-  constructor
-  · intro h
-    have hlive (c : AuxPDA.Cfg k Symbol StackSym First input) : ¬ (left second c).Halted := by
-      intro hh
-      change some _ = none at hh
-      contradiction
-    have hs := unique_complete_prefix first (first.seq second) (left second)
-      hlive (step_left first second) cfg (right final)
-      (by
-        have hh : final.tapes.state = none := hfinal
-        change (right final).tapes.state = none
-        simp [right, AuxPDA.Cfg.mapState, hh]) indices h
-    refine (existsUnique_congr fun before => ?_).mp hs
-    apply exists_congr
-    intro middle
-    apply exists_congr
-    intro after
-    refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun hm => ?_
-    rw [left_halted second middle hm, runBranch_right first second, Option.map_eq_some_iff]
-    exact ⟨fun ⟨_, hr, he⟩ => right_injective he ▸ hr, fun hr => ⟨final, hr, rfl⟩⟩
-  · rintro ⟨before, ⟨middle, after, rfl, hfirst, hm, hsecond⟩, -⟩
-    exact runBranch_append first second hfirst hm hsecond
+  refine ⟨fun h => ?_, fun ⟨_, ⟨_, _, he, hf, hm, hs⟩, _⟩ =>
+    he ▸ runBranch_append first second hf hm hs⟩
+  have hs := unique_complete_prefix first (first.seq second) (left second)
+    (fun _ hh => by cases hh) (step_left first second) cfg (right final)
+    ((right_halted_iff final).mpr hfinal) indices h
+  refine (existsUnique_congr fun _ => exists_congr fun middle => exists_congr fun _ =>
+    and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun hm => ?_).mp hs
+  rw [left_halted second middle hm, runBranch_right first second, Option.map_eq_some_iff]
+  exact ⟨fun ⟨_, hr, he⟩ => right_injective he ▸ hr, fun hr => ⟨final, hr, rfl⟩⟩
 
 /-- Recover both completed phases and the occurrence split of a halted sequential run. -/
 theorem exists_runBranch_split
@@ -392,9 +353,8 @@ theorem exists_runBranch_split
   let final : AuxPDA.Cfg k Symbol StackSym Second input := ⟨out.tapes.withState none, out.stack⟩
   have hEnd : right (First := First) final = out :=
     AuxPDA.Cfg.ext (Cfg.ext (show out.tapes.state = none from hHalt).symm rfl rfl rfl rfl) rfl
-  rw [← hEnd] at hRun
   obtain ⟨before, ⟨middle, after, hSplit, hBefore, hDone, hAfter⟩, _⟩ :=
-    (runBranch_eq_some_iff_unique_prefix first second cfg final rfl trace).mp hRun
+    (runBranch_eq_some_iff_unique_prefix first second cfg final rfl trace).mp (hEnd.symm ▸ hRun)
   exact ⟨before, middle, after, final, hSplit, hBefore, hDone, hAfter, rfl, hEnd.symm⟩
 
 /-- A deterministic prefix with a complete trace reduces the composite run to a
@@ -407,16 +367,11 @@ theorem runBranch_eq_some_iff_after_deterministic_first
     (first.seq second).runBranch (left second cfg) indices = some (right final) ↔
       ∃ after, indices = before ++ after ∧
         second.runBranch (start second middle) after = some final := by
-  constructor
-  · intro hr
-    obtain ⟨before', ⟨mid, after, he, hb, hm, hf⟩, _⟩ :=
-      (runBranch_eq_some_iff_unique_prefix first second cfg final hfinal indices).mp hr
-    have hp := runBranch_unique_of_actions_length_le_one first hdet hb hbefore hm hmiddle
-    subst before'
-    have hd := Option.some.inj (hb.symm.trans hbefore)
-    exact ⟨after, he, hd ▸ hf⟩
-  · rintro ⟨after, rfl, hf⟩
-    exact runBranch_append first second hbefore hmiddle hf
+  refine ⟨fun hr => ?_, fun ⟨_, he, hf⟩ => he ▸ runBranch_append first second hbefore hmiddle hf⟩
+  obtain ⟨before', ⟨mid, after, he, hb, hm, hf⟩, _⟩ :=
+    (runBranch_eq_some_iff_unique_prefix first second cfg final hfinal indices).mp hr
+  obtain rfl := runBranch_unique_of_actions_length_le_one first hdet hb hbefore hm hmiddle
+  exact ⟨after, he, Option.some.inj (hb.symm.trans hbefore) ▸ hf⟩
 
 /-- When the first phase has a unique complete trace, sequencing prepends it to the
 complete traces of the continuation, with the continuation's own clock. -/
@@ -428,44 +383,35 @@ theorem branches_of_unique_first {cfg middle : AuxPDA.Cfg k Symbol StackSym Firs
       (second.branches fuel (start second middle)).image (before ++ ·) := by
   ext indices
   simp only [Finset.mem_image, mem_branches_iff]
-  constructor
-  · rintro ⟨hlen, out, hfull, hhalt⟩
-    obtain ⟨before', mid, after, final, rfl, hprefix, hmid, hafter, hfinal, _⟩ :=
-      exists_runBranch_split first second hfull hhalt
-    have hp := hunique before' mid hprefix hmid
-    subst before'
-    rw [hrun, Option.some.injEq] at hprefix
-    subst mid
-    have hafterLen : after.length ≤ fuel := by
-      simpa only [List.length_append, Nat.add_le_add_iff_left] using hlen
-    exact ⟨after, ⟨hafterLen, final, hafter, hfinal⟩, rfl⟩
-  · rintro ⟨after, ⟨hlen, out, hafter, hhalt⟩, rfl⟩
-    have hs : out.tapes.state = none := hhalt
-    exact ⟨by simpa only [List.length_append, Nat.add_le_add_iff_left] using hlen,
-      right out, runBranch_append first second hrun hh hafter, Option.map_eq_none_iff.mpr hs⟩
+  refine ⟨?_, fun ⟨after, ⟨hlen, out, hafter, hhalt⟩, he⟩ => he ▸
+    ⟨by simpa only [List.length_append, Nat.add_le_add_iff_left] using hlen, right out,
+      runBranch_append first second hrun hh hafter, (right_halted_iff out).mpr hhalt⟩⟩
+  rintro ⟨hlen, out, hfull, hhalt⟩
+  obtain ⟨before', mid, after, final, rfl, hprefix, hmid, hafter, hfinal, _⟩ :=
+    exists_runBranch_split first second hfull hhalt
+  obtain rfl := hunique before' mid hprefix hmid
+  obtain rfl := Option.some.inj (hprefix.symm.trans hrun)
+  exact ⟨after, ⟨by simpa only [List.length_append, Nat.add_le_add_iff_left] using hlen,
+    final, hafter, hfinal⟩, rfl⟩
 
 /-- The second phase keeps its original all-branches clock in the combined machine. -/
 theorem haltsWithin_right {cfg : AuxPDA.Cfg k Symbol StackSym Second input} {fuel : ℕ}
     (h : second.HaltsWithin fuel cfg) :
     (first.seq second).HaltsWithin fuel (right cfg) := by
-  suffices (first.seq second).HaltsWithin (fuel + 0) (right cfg) from this
-  refine haltsWithin_map_actions second (first.seq second) right rightAction
-    (fun c _ => actions_right first second c) (fun c act => act.apply?_mapState _ c) h ?_
-  intro _ out _ hh
-  have he : out.tapes.state = none := hh
-  exact .halt (by change (right out).tapes.state = none; simp [right, AuxPDA.Cfg.mapState, he])
+  simpa only [Nat.add_zero] using haltsWithin_map_actions second (first.seq second) right
+    rightAction (bound := 0) (fun c _ => actions_right first second c)
+    (fun c act => act.apply?_mapState _ c) h fun _ out _ hh => .halt ((right_halted_iff out).mpr hh)
 
 /-- A uniform bound on each reachable continuation gives the sum of the phase clocks. -/
 theorem haltsWithin_left {cfg : AuxPDA.Cfg k Symbol StackSym First input} {fuel bound : ℕ}
     (h : first.HaltsWithin fuel cfg)
     (hcontinuation : ∀ indices middle, first.runBranch cfg indices = some middle →
       middle.Halted → second.HaltsWithin bound (start second middle)) :
-    (first.seq second).HaltsWithin (fuel + bound) (left second cfg) := by
-  refine haltsWithin_map_actions first (first.seq second) (left second) (leftAction second.q₀)
-    (actions_left first second) (fun c act => act.apply?_mapState _ c) h ?_
-  intro indices middle hr hh
-  rw [left_halted second middle hh]
-  exact haltsWithin_right first second (hcontinuation indices middle hr hh)
+    (first.seq second).HaltsWithin (fuel + bound) (left second cfg) :=
+  haltsWithin_map_actions first (first.seq second) (left second) (leftAction second.q₀)
+    (actions_left first second) (fun c act => act.apply?_mapState _ c) h fun indices middle hr hh =>
+      left_halted second middle hh ▸
+        haltsWithin_right first second (hcontinuation indices middle hr hh)
 
 /-- Appending a deterministic continuation with a uniform halting clock preserves the
 multiplicity of completed first-phase traces. The correspondence appends the continuation
@@ -489,53 +435,34 @@ theorem branches_equiv_of_deterministic_second (cfg : AuxPDA.Cfg k Symbol StackS
     obtain ⟨hlen, mid, hrun, hhalt⟩ :=
       (mem_branches_iff first cfg fuel before.val).mp before.property
     obtain ⟨after, ha⟩ := (hsecond before.val mid hrun hhalt).branches_nonempty
-    obtain ⟨hlen', final, hr, hh⟩ :=
-      (mem_branches_iff second (start second mid) bound after).mp ha
+    obtain ⟨hlen', final, hr, hh⟩ := (mem_branches_iff second _ bound after).mp ha
     exact ⟨mid, after, final, hlen, hlen', hrun, hhalt, hr, hh⟩
   choose middle after final hlen hlen' hrun hhalt hafter hdone using next
-  let joined (before : ↥(first.branches fuel cfg)) :=
-    before.val ++ after before
-  have hcomplete (before : ↥(first.branches fuel cfg)) :
-      (first.seq second).runBranch (left second cfg) (joined before) =
-        some (right (final before)) :=
-    runBranch_append first second (hrun before) (hhalt before) (hafter before)
-  have hterminal (before : ↥(first.branches fuel cfg)) :
-      (right (First := First) (final before)).Halted :=
-    Option.map_eq_none_iff.mpr (hdone before)
-  let lift (before : ↥(first.branches fuel cfg)) :
+  have hcomplete (b) := runBranch_append first second (hrun b) (hhalt b) (hafter b)
+  let lift (b : ↥(first.branches fuel cfg)) :
       ↥((first.seq second).branches (fuel + bound) (left second cfg)) :=
-    ⟨joined before, (mem_branches_iff _ _ _ _).mpr
-      ⟨by simpa only [joined, List.length_append] using Nat.add_le_add (hlen before) (hlen' before),
-        _, hcomplete before, hterminal before⟩⟩
-  have hinjective : Function.Injective lift := by
-    intro a b he
-    have hs : joined a = joined b := congrArg Subtype.val he
-    have hf : final a = final b := by
-      have hu := hcomplete a
-      rw [hs, hcomplete b, Option.some.injEq] at hu
-      exact right_injective hu.symm
-    apply Subtype.ext
+    ⟨b.val ++ after b, (mem_branches_iff _ _ _ _).mpr
+      ⟨by simpa only [List.length_append] using Nat.add_le_add (hlen b) (hlen' b),
+        _, hcomplete b, (right_halted_iff (final b)).mpr (hdone b)⟩⟩
+  refine ⟨Equiv.ofBijective lift ⟨fun a b he => ?_, fun whole => ?_⟩, fun b =>
+    ⟨middle b, after b, final b, hrun b, hhalt b, hafter b, hdone b, rfl⟩⟩
+  · have hs : a.val ++ after a = b.val ++ after b := congrArg Subtype.val he
+    have hf : final a = final b :=
+      right_injective (Option.some.inj ((hcomplete a).symm.trans (hs ▸ hcomplete b)))
     obtain ⟨_, _, hu⟩ :=
-      (runBranch_eq_some_iff_unique_prefix first second cfg (final a) (hdone a)
-        (joined a)).mp (hcomplete a)
-    exact (hu a.val ⟨middle a, after a, rfl, hrun a, hhalt a, hafter a⟩).trans
+      (runBranch_eq_some_iff_unique_prefix first second cfg (final a) (hdone a) _).mp (hcomplete a)
+    exact Subtype.ext <| (hu a.val ⟨middle a, after a, rfl, hrun a, hhalt a, hafter a⟩).trans
       (hu b.val ⟨middle b, after b, hs, hrun b, hhalt b, hf.symm ▸ hafter b⟩).symm
-  have hsurjective : Function.Surjective lift := by
-    intro whole
-    obtain ⟨_, out, hr, hh⟩ := (mem_branches_iff _ _ _ _).mp whole.property
+  · obtain ⟨_, out, hr, hh⟩ := (mem_branches_iff _ _ _ _).mp whole.property
     obtain ⟨before, mid, suffix, dest, hs, ht, hm, hu, hhaltDest, _⟩ :=
       exists_runBranch_split first second hr hh
-    let original : ↥(first.branches fuel cfg) :=
+    let orig : ↥(first.branches fuel cfg) :=
       ⟨before, (mem_branches_iff _ _ _ _).mpr ⟨hfirst.length_le ht, mid, ht, hm⟩⟩
-    have he : mid = middle original := Option.some.inj (ht.symm.trans (hrun original))
-    have hu' : second.runBranch (start second (middle original)) suffix = some dest := he ▸ hu
-    have htrail := runBranch_unique_of_actions_length_le_one second hdet
-      (hafter original) hu' (hdone original) hhaltDest
-    refine ⟨original, Subtype.ext ?_⟩
-    exact (congrArg (before ++ ·) htrail).trans hs.symm
-  exact ⟨Equiv.ofBijective lift ⟨hinjective, hsurjective⟩, fun before =>
-    ⟨middle before, after before, final before, hrun before, hhalt before,
-      hafter before, hdone before, rfl⟩⟩
+    have hu' : second.runBranch (start second (middle orig)) suffix = some dest :=
+      Option.some.inj (ht.symm.trans (hrun orig)) ▸ hu
+    exact ⟨orig, Subtype.ext ((congrArg (before ++ ·)
+      (runBranch_unique_of_actions_length_le_one second hdet (hafter orig) hu' (hdone orig)
+        hhaltDest)).trans hs.symm)⟩
 
 end Sequential
 
@@ -605,11 +532,10 @@ private theorem actions_many_embed (tag : Tag)
     (dispatchMany phase choices).actions (embed tag cfg) =
       ((phase tag).actions cfg).map (action tag) := by
   cases hs : cfg.tapes.state with
-  | none => simp [actions, embed, AuxPDA.Cfg.mapState, hs]
+  | none => simp [actions, embed, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, hs]
   | some q =>
-    have he : (embed tag cfg).tapes.state = some (some ⟨tag, q⟩) := by
-      simp [embed, AuxPDA.Cfg.mapState, hs]
-    rw [actions, actions, he, hs]
+    simp only [actions, embed, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, dispatchMany, hs,
+      Option.map_some]
     rfl
 
 private theorem step_many_embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input)
@@ -656,12 +582,9 @@ theorem actions_length_le_one
 theorem runBranch_many_embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input)
     (indices : List ℕ) :
     (dispatchMany phase choices).runBranch (embed tag cfg) indices =
-      ((phase tag).runBranch cfg indices).map (embed tag) := by
-  induction indices generalizing cfg with
-  | nil => rfl
-  | cons index rest ih =>
-    simp only [runBranch_cons, step_many_embed phase choices]
-    cases (phase tag).step? cfg index <;> simp [ih]
+      ((phase tag).runBranch cfg indices).map (embed tag) :=
+  Cslib.LTS.foldlM_map_of_step_map (phase tag).step? (dispatchMany phase choices).step?
+    (embed tag) (step_many_embed phase choices tag) cfg indices
 
 /-- Replaying in a selected phase changes only the control encoding of its endpoint. -/
 theorem runBranch_embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State tag) input)
@@ -724,11 +647,9 @@ theorem branches_embed (tag : Tag) (cfg : AuxPDA.Cfg k Symbol StackSym (State ta
     (dispatch phase select).branches fuel (embed tag cfg) = (phase tag).branches fuel cfg := by
   ext indices
   simp only [mem_branches_iff, runBranch_embed, Option.map_eq_some_iff]
-  constructor
-  · rintro ⟨hlen, _, ⟨out, hr, rfl⟩, hh⟩
-    exact ⟨hlen, out, hr, (embed_halted_iff tag out).mp hh⟩
-  · rintro ⟨hlen, out, hr, hh⟩
-    exact ⟨hlen, embed tag out, ⟨out, hr, rfl⟩, (embed_halted_iff tag out).mpr hh⟩
+  exact ⟨fun ⟨hlen, _, ⟨out, hr, rfl⟩, hh⟩ => ⟨hlen, out, hr, (embed_halted_iff tag out).mp hh⟩,
+    fun ⟨hlen, out, hr, hh⟩ =>
+      ⟨hlen, embed tag out, ⟨out, hr, rfl⟩, (embed_halted_iff tag out).mpr hh⟩⟩
 
 /-- The selector adds the same initial occurrence to every complete trace, preserving
 branch multiplicity. -/
@@ -736,17 +657,10 @@ theorem branches_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input) (fuel : 
     let tag := selected select cfg
     (dispatch phase select).branches (fuel + 1) (entry State cfg) =
       ((phase tag).branches fuel (start phase tag cfg)).image (List.cons 0) := by
-  ext indices
-  cases indices with
-  | nil =>
-    simp [entry, Cfg.withState, AuxPDA.Cfg.Halted, Cfg.Halted]
-  | cons i rest =>
-    cases i with
-    | succ i =>
-      simp [cons_mem_branches, step?, actions_entry phase select]
-    | zero =>
-      simp only [cons_mem_branches, step_entry phase select, Option.some.injEq]
-      simp [branches_embed phase select]
+  ext (_ | ⟨_ | i, rest⟩)
+  · simp [entry, Cfg.withState, AuxPDA.Cfg.Halted, Cfg.Halted]
+  · simp [cons_mem_branches, step_entry phase select, branches_embed phase select]
+  · simp [cons_mem_branches, step?, actions_entry phase select]
 
 /-- A nonempty choice list with a common bound on the available phases gives an
 all-branches clock with one additional step for phase selection. -/
@@ -759,41 +673,28 @@ theorem haltsWithin_many_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input) 
   let machine := dispatchMany phase choices
   have hlen : (machine.actions (entry State cfg)).length = offered.length :=
     List.length_map (Dispatch.entryAction phase)
-  have hstep (index : Fin (machine.actions (entry State cfg)).length) :
-      let tag := offered[index.cast hlen]
-      ((machine.actions (entry State cfg))[index.val]).apply? (entry State cfg) =
-        some (embed tag (start phase tag cfg)) := by
-    intro tag
-    have he : machine.step? (entry State cfg) index.val =
-        some (embed tag (start phase tag cfg)) := by
+  have hstep (i : Fin (machine.actions (entry State cfg)).length) :
+      ((machine.actions (entry State cfg))[i.val]).apply? (entry State cfg) =
+        some (embed offered[i.cast hlen] (start phase offered[i.cast hlen] cfg)) :=
+    ((machine.step?_eq_some_iff _ _ _).mp (by
       rw [step_many_entry]
-      change offered[index.val]?.map (fun tag => embed tag (start phase tag cfg)) = _
-      rw [List.getElem?_eq_getElem (show index.val < offered.length from (index.cast hlen).isLt)]
-      rfl
-    exact ((machine.step?_eq_some_iff _ _ _).mp he).2
-  change machine.HaltsWithin (fuel + 1) (entry State cfg)
-  refine .step ?_ (fun i => by rw [hstep i]; rfl) ?_
-  · intro he
-    exact hne (List.length_eq_zero_iff.mp (by rw [← hlen, he, List.length_nil]))
-  · intro i out he
-    rw [hstep i, Option.some.injEq] at he
-    subst out
-    let tag := offered[i.cast hlen]
-    have ht := h tag (List.getElem_mem (i.cast hlen).isLt)
-    have hl := haltsWithin_map_actions (phase tag) machine (embed tag) (action tag) (bound := 0)
-      (fun c _ => actions_many_embed phase choices tag c) (fun c act => act.apply?_mapState _ c)
-      ht (fun _ out _ hh => .halt ((embed_halted_iff tag out).mpr hh))
-    simpa only [Nat.add_zero] using hl
+      change offered[i.val]?.map (fun tag => embed tag (start phase tag cfg)) = _
+      rw [List.getElem?_eq_getElem (hlen ▸ i.isLt)]
+      rfl)).2
+  refine .step (fun he => hne (List.length_eq_zero_iff.mp (by rw [← hlen, he, List.length_nil])))
+    (fun i => Option.isSome_iff_exists.mpr ⟨_, hstep i⟩) fun i _ he => ?_
+  obtain rfl := Option.some.inj ((hstep i).symm.trans he)
+  simpa only [Nat.add_zero] using haltsWithin_map_actions (phase offered[i.cast hlen]) machine
+    (embed _) (action _) (bound := 0) (fun c _ => actions_many_embed phase choices _ c)
+    (fun c act => act.apply?_mapState _ c) (h _ (List.getElem_mem (i.cast hlen).isLt))
+    fun _ out _ hh => .halt ((embed_halted_iff _ out).mpr hh)
 
 /-- If the selected phase obeys a clock, dispatch adds one transition to that clock. -/
 theorem haltsWithin_entry (cfg : AuxPDA.Cfg k Symbol StackSym First input) (fuel : ℕ)
     (h : (phase (selected select cfg)).HaltsWithin fuel (start phase (selected select cfg) cfg)) :
-    (dispatch phase select).HaltsWithin (fuel + 1) (entry State cfg) := by
-  refine haltsWithin_many_entry phase (fun inp work top => [select inp work top]) cfg fuel
-    (List.cons_ne_nil _ _) ?_
-  intro tag htag
-  rw [List.mem_singleton] at htag
-  exact htag.symm ▸ h
+    (dispatch phase select).HaltsWithin (fuel + 1) (entry State cfg) :=
+  haltsWithin_many_entry phase (fun inp work top => [select inp work top]) cfg fuel
+    (List.cons_ne_nil _ _) fun _ htag => (List.mem_singleton.mp htag).symm ▸ h
 
 end Dispatch
 
@@ -869,8 +770,7 @@ private theorem actions_embed (cfg : AuxPDA.Cfg k Symbol StackSym State input)
   cases hs : cfg.tapes.state with
   | none => exact (live hs).elim
   | some q =>
-    have he : (embed cfg).tapes.state = some (some q) := by simp [embed, AuxPDA.Cfg.mapState, hs]
-    rw [actions, actions, he, hs]
+    simp only [actions, embed, AuxPDA.Cfg.mapState, Turing.Cfg.mapState, repeatWhile, hs]
     rfl
 
 private theorem step_embed (cfg : AuxPDA.Cfg k Symbol StackSym State input)
@@ -919,6 +819,23 @@ private theorem step_check_succ (cfg : AuxPDA.Cfg k Symbol StackSym State input)
     (body.repeatWhile guard).step? (check cfg) (i + 1) = none := by
   simp [step?, actions_check]
 
+private theorem runBranch_check_eq_some_iff
+    (cfg : AuxPDA.Cfg k Symbol StackSym State input)
+    (final : AuxPDA.Cfg k Symbol StackSym (Option State) input) (hf : final.Halted)
+    (indices : List ℕ) :
+    (body.repeatWhile guard).runBranch (check cfg) indices = some final ↔
+      ∃ rest, indices = 0 :: rest ∧
+        (body.repeatWhile guard).runBranch
+          (if test guard cfg then embed (enter body cfg) else finish cfg) rest = some final := by
+  cases indices with
+  | nil => exact ⟨fun hr => (by cases (Option.some.inj hr ▸ hf)), fun ⟨_, h, _⟩ => (by cases h)⟩
+  | cons i rest =>
+    cases i with
+    | zero =>
+      simp [runBranch_cons, step_check body guard]
+    | succ i =>
+      simp [runBranch_cons, step_check_succ]
+
 /-- With a true guard, a halting loop trace starts with the guard occurrence and uniquely
 splits into a complete body trace followed by the remainder of the loop. -/
 theorem runBranch_eq_some_iff_of_test_true
@@ -930,34 +847,16 @@ theorem runBranch_eq_some_iff_of_test_true
         indices = 0 :: (before ++ after) ∧
           body.runBranch (enter body cfg) before = some middle ∧ middle.Halted ∧
           (body.repeatWhile guard).runBranch (check middle) after = some final := by
-  constructor
-  · intro hr
-    cases indices with
-    | nil =>
-      obtain rfl : check cfg = final := Option.some.inj hr
-      change some none = none at hf
-      contradiction
-    | cons i rest =>
-      cases i with
-      | succ i => simp [runBranch_cons, step_check_succ] at hr
-      | zero =>
-        simp only [runBranch_cons, step_check body guard, ht, ite_true, Option.bind_some] at hr
-        have hlive (c : AuxPDA.Cfg k Symbol StackSym State input) : ¬ (embed c).Halted := by
-          intro hh
-          change some _ = none at hh
-          contradiction
-        have hs := unique_complete_prefix body (body.repeatWhile guard) embed
-          hlive (step_embed body guard) (enter body cfg) final hf rest hr
-        simp only [List.cons.injEq, true_and]
-        refine (existsUnique_congr fun before => ?_).mp hs
-        apply exists_congr
-        intro middle
-        apply exists_congr
-        intro after
-        exact and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun hm => by
-          rw [embed_halted middle hm]
-  · rintro ⟨before, ⟨middle, after, rfl, hb, hm, ha⟩, -⟩
-    rw [runBranch_iteration body guard ht hb hm, ha]
+  refine ⟨fun hr => ?_, fun ⟨_, ⟨_, _, he, hb, hm, ha⟩, _⟩ =>
+    he ▸ (runBranch_iteration body guard ht hb hm _).trans ha⟩
+  obtain ⟨rest, rfl, hr'⟩ := (runBranch_check_eq_some_iff body guard cfg final hf indices).mp hr
+  simp only [ht, ↓reduceIte] at hr'
+  have hs := unique_complete_prefix body (body.repeatWhile guard) embed (fun _ hh => by cases hh)
+    (step_embed body guard) (enter body cfg) final hf rest hr'
+  simp only [List.cons.injEq, true_and]
+  exact (existsUnique_congr fun _ => exists_congr fun middle => exists_congr fun _ =>
+    and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun hm => by
+      rw [embed_halted middle hm]).mp hs
 
 /-- With a false guard, the unique complete trace is the closing zero-labelled test. -/
 theorem runBranch_eq_some_iff_of_test_false
@@ -966,46 +865,32 @@ theorem runBranch_eq_some_iff_of_test_false
     (indices : List ℕ) (ht : test guard cfg = false) :
     (body.repeatWhile guard).runBranch (check cfg) indices = some final ↔
       indices = [0] ∧ final = finish cfg := by
+  rw [runBranch_check_eq_some_iff body guard cfg final hf indices]
+  simp only [ht, Bool.false_eq_true, ↓reduceIte,
+    (body.repeatWhile guard).runBranch_of_halted (show (finish cfg).Halted from rfl)]
   constructor
-  · intro hr
-    cases indices with
-    | nil =>
-      obtain rfl : check cfg = final := Option.some.inj hr
-      change some none = none at hf
-      contradiction
-    | cons i rest =>
-      cases i with
-      | succ i => simp [runBranch_cons, step_check_succ] at hr
-      | zero =>
-        have hstop : (finish cfg).Halted := rfl
-        simp only [runBranch_cons, step_check body guard, ht, Bool.false_eq_true, ite_false,
-          Option.bind_some, (body.repeatWhile guard).runBranch_of_halted hstop] at hr
-        split at hr
-        · rename_i he
-          subst rest
-          exact ⟨rfl, (Option.some.inj hr).symm⟩
-        · contradiction
+  · rintro ⟨_ | _, rfl, h⟩
+    · exact ⟨rfl, (Option.some.inj h).symm⟩
+    · simp at h
   · rintro ⟨rfl, rfl⟩
-    exact runBranch_done body guard cfg ht
+    exact ⟨[], rfl, by simp⟩
 
 private theorem haltsWithin_check (cfg : AuxPDA.Cfg k Symbol StackSym State input)
     (fuel : ℕ)
     (h : (body.repeatWhile guard).HaltsWithin fuel
       (if test guard cfg then embed (enter body cfg) else finish cfg)) :
-    (body.repeatWhile guard).HaltsWithin (fuel + 1) (check cfg) := by
-  exact haltsWithin_single_action (body.repeatWhile guard) (by simp [actions_check])
+    (body.repeatWhile guard).HaltsWithin (fuel + 1) (check cfg) :=
+  haltsWithin_single_action (body.repeatWhile guard) (by simp [actions_check])
     (step_check body guard cfg) h
 
 private theorem haltsWithin_embed {cfg : AuxPDA.Cfg k Symbol StackSym State input}
     {fuel bound : ℕ} (h : body.HaltsWithin fuel cfg)
     (hcontinuation : ∀ indices middle, body.runBranch cfg indices = some middle →
       middle.Halted → (body.repeatWhile guard).HaltsWithin bound (check middle)) :
-    (body.repeatWhile guard).HaltsWithin (fuel + bound) (embed cfg) := by
-  refine haltsWithin_map_actions body (body.repeatWhile guard) embed liftAction
-    (actions_embed body guard) (fun c act => act.apply?_mapState _ c) h ?_
-  intro indices out hr hh
-  rw [embed_halted out hh]
-  exact hcontinuation indices out hr hh
+    (body.repeatWhile guard).HaltsWithin (fuel + bound) (embed cfg) :=
+  haltsWithin_map_actions body (body.repeatWhile guard) embed liftAction
+    (actions_embed body guard) (fun c act => act.apply?_mapState _ c) h fun indices out hr hh =>
+    embed_halted out hh ▸ hcontinuation indices out hr hh
 
 /-- A work-head invariant at each guard visit and throughout each body iteration
 holds for every finite occurrence prefix of the loop. -/
@@ -1020,49 +905,42 @@ theorem runBranch_workTapePos_of_invariant
     {indices : List ℕ} {out : AuxPDA.Cfg k Symbol StackSym (Option State) input}
     (hr : (body.repeatWhile guard).runBranch (check cfg) indices = some out) :
     ∀ i, P i (out.tapes.workTapePos i) := by
-  let invariant (c : AuxPDA.Cfg k Symbol StackSym (Option State) input) : Prop :=
-    (∃ entry, valid entry ∧ c = check entry) ∨
-    (∃ entry, valid entry ∧ c = finish entry) ∨
-    ∃ entry indices out, valid entry ∧ test guard entry = true ∧
-      body.runBranch (enter body entry) indices = some out ∧ ¬out.Halted ∧ c = embed out
-  have hinvariant {c d} {i : ℕ} (hc : invariant c)
-      (hs : (body.repeatWhile guard).step? c i = some d) : invariant d := by
-    rcases hc with ⟨entry, hv, rfl⟩ | ⟨entry, _, rfl⟩ |
-      ⟨entry, indices, out, hv, ht, hr, hnot, rfl⟩
+  let inv (c : AuxPDA.Cfg k Symbol StackSym (Option State) input) : Prop :=
+    (∃ e, valid e ∧ (c = check e ∨ c = finish e)) ∨
+    ∃ e js mid, valid e ∧ test guard e = true ∧
+      body.runBranch (enter body e) js = some mid ∧ ¬mid.Halted ∧ c = embed mid
+  have hstep {c d} {i : ℕ} (hc : inv c) (hs : (body.repeatWhile guard).step? c i = some d) :
+      inv d := by
+    rcases hc with ⟨e, hv, rfl | rfl⟩ | ⟨e, js, mid, hv, ht, hb, hnot, rfl⟩
     · cases i with
       | succ i => simp [step_check_succ] at hs
       | zero =>
-        rw [step_check] at hs
-        cases ht : test guard entry with
-        | false =>
-          simp only [ht, Bool.false_eq_true, ite_false, Option.some.injEq] at hs
-          exact Or.inr (Or.inl ⟨entry, hv, hs.symm⟩)
-        | true =>
-          simp only [ht, ite_true, Option.some.injEq] at hs
-          exact Or.inr (Or.inr ⟨entry, [], enter body entry, hv, ht, rfl,
-            (by simp [enter, Cfg.withState, AuxPDA.Cfg.Halted]), hs.symm⟩)
-    · rw [(body.repeatWhile guard).step?_of_halted (show (finish entry).Halted from rfl)] at hs
-      contradiction
-    · rw [step_embed body guard out hnot, Option.map_eq_some_iff] at hs
-      obtain ⟨next, hi, rfl⟩ := hs
-      have hn : body.runBranch (enter body entry) (indices ++ [i]) = some next := by
-        simp [runBranch_append, hr, runBranch_cons, hi]
+        rw [step_check, Option.some.injEq] at hs
+        cases ht : test guard e
+        · exact .inl ⟨e, hv, .inr (by simpa [ht] using hs.symm)⟩
+        · exact .inr ⟨e, [], enter body e, hv, ht, rfl,
+            by simp [enter, Cfg.withState, AuxPDA.Cfg.Halted], by simpa [ht] using hs.symm⟩
+    · simp [(body.repeatWhile guard).step?_of_halted (show (finish e).Halted from rfl)] at hs
+    · obtain ⟨next, hi, rfl⟩ :=
+        Option.map_eq_some_iff.mp ((step_embed body guard mid hnot i).symm.trans hs)
+      have hn : body.runBranch (enter body e) (js ++ [i]) = some next := by
+        simp [runBranch_append, hb, runBranch_cons, hi]
       by_cases hh : next.Halted
-      · exact Or.inl ⟨next, hnext entry hv ht _ _ hn hh, embed_halted next hh⟩
-      · exact Or.inr (Or.inr ⟨entry, indices ++ [i], next, hv, ht, hn, hh, rfl⟩)
-  have hreach {c out} {indices} (hc : invariant c)
-      (hr : (body.repeatWhile guard).runBranch c indices = some out) : invariant out := by
-    induction indices generalizing c with
-    | nil => exact (Option.some.inj hr) ▸ hc
+      · exact .inl ⟨next, hnext e hv ht _ _ hn hh, .inl (embed_halted next hh)⟩
+      · exact .inr ⟨e, js ++ [i], next, hv, ht, hn, hh, rfl⟩
+  have hreach {c out} {js} (hc : inv c) (hr : (body.repeatWhile guard).runBranch c js = some out) :
+      inv out := by
+    induction js generalizing c with
+    | nil => exact Option.some.inj hr ▸ hc
     | cons i rest ih =>
       obtain ⟨mid, hs, hr'⟩ := Option.bind_eq_some_iff.mp hr
-      exact ih (hinvariant hc hs) hr'
+      exact ih (hstep hc hs) hr'
   intro i
-  rcases hreach (Or.inl ⟨cfg, hcfg, rfl⟩) hr with ⟨entry, hv, rfl⟩ | ⟨entry, hv, rfl⟩ |
-    ⟨entry, indices', mid, hv, ht, hb, _, rfl⟩
-  · exact hvalid entry hv i
-  · exact hvalid entry hv i
-  · exact hprefix entry hv ht indices' mid hb i
+  rcases hreach (.inl ⟨cfg, hcfg, .inl rfl⟩) hr with
+    ⟨e, hv, rfl | rfl⟩ | ⟨e, js, mid, hv, ht, hb, _, rfl⟩
+  · exact hvalid e hv i
+  · exact hvalid e hv i
+  · exact hprefix e hv ht js mid hb i
 
 /-- Fixed work-tape cell sets bound the entire loop, including partial visits. The guard
 does not move work heads, so one bound for the body prefixes applies to every iteration. -/
@@ -1076,11 +954,9 @@ theorem space_le_of_invariant
       body.runBranch (enter body c) indices = some out → out.Halted → valid out)
     (cfg : AuxPDA.Cfg k Symbol StackSym State input) (hcfg : valid cfg)
     (p : (body.repeatWhile guard).toAuxPDA.RunPath input) (hhead : p.head = check cfg) :
-    p.space ≤ ∑ i, (cells i).card := by
-  apply (body.repeatWhile guard).space_le_of_runBranch p cells
-  intro indices out hr
-  rw [hhead] at hr
-  exact runBranch_workTapePos_of_invariant body guard valid hvalid hprefix hnext cfg hcfg hr
+    p.space ≤ ∑ i, (cells i).card :=
+  (body.repeatWhile guard).space_le_of_runBranch p cells fun _ _ hr =>
+    runBranch_workTapePos_of_invariant body guard valid hvalid hprefix hnext cfg hcfg (hhead ▸ hr)
 
 /-- If every complete iteration decreases a natural rank, the loop halts within
 `rank cfg * (bound + 1) + 1` steps. Each iteration is charged one guard transition,
@@ -1100,27 +976,27 @@ theorem haltsWithin_of_rank
   | ind n ih =>
     cases ht : test guard cfg with
     | false =>
-      have hh : (body.repeatWhile guard).HaltsWithin 0 (finish cfg) := .halt rfl
-      exact (haltsWithin_check body guard cfg 0 (by simpa only [ht, Bool.false_eq_true,
-        ite_false] using hh)).mono (Nat.le_add_left _ _)
+      exact (haltsWithin_check body guard cfg 0 (by simpa [ht] using .halt rfl)).mono
+        (Nat.le_add_left _ _)
     | true =>
       have hclock := hbody cfg hcfg ht
       obtain ⟨trace, hTrace⟩ := hclock.branches_nonempty
       obtain ⟨_, out, hRun, hHalt⟩ := (mem_branches_iff _ _ _ _).mp hTrace
-      have hDecrease := (hdecrease cfg hcfg ht trace out hRun hHalt).2
-      have hnonzero : 0 < n := hn ▸ (Nat.zero_le (rank out)).trans_lt hDecrease
-      have hnext (indices : List ℕ) (out : AuxPDA.Cfg k Symbol StackSym State input)
-          (hr : body.runBranch (enter body cfg) indices = some out) (hh : out.Halted) :
-          (body.repeatWhile guard).HaltsWithin ((n - 1) * (bound + 1) + 1) (check out) := by
-        obtain ⟨hout, hd⟩ := hdecrease cfg hcfg ht indices out hr hh
-        exact (ih _ (hn ▸ hd) out hout rfl).mono (Nat.add_le_add_right
-          (Nat.mul_le_mul_right _ (by omega)) _)
-      have hb := haltsWithin_embed body guard hclock hnext
-      have htotal := haltsWithin_check body guard cfg _ (by simpa only [ht, ite_true] using hb)
-      have hmul : n * (bound + 1) = (n - 1) * (bound + 1) + (bound + 1) := by
-        conv_lhs => rw [← Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.add_mul, Nat.one_mul]
-      convert htotal using 1
-      omega
+      have hpos : 0 < n :=
+        hn ▸ (Nat.zero_le _).trans_lt (hdecrease cfg hcfg ht trace out hRun hHalt).2
+      have hb := haltsWithin_embed body guard (bound := (n - 1) * (bound + 1) + 1) hclock
+        fun indices out hr hh => by
+          obtain ⟨hout, hd⟩ := hdecrease cfg hcfg ht indices out hr hh
+          have hd' : rank out < n := hn ▸ hd
+          exact (ih _ hd' out hout rfl).mono
+            (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by omega)) _)
+      have hmul : bound + ((n - 1) * (bound + 1) + 1) + 1 = n * (bound + 1) + 1 := by
+        cases n with
+        | zero => omega
+        | succ n =>
+          simp only [Nat.add_sub_cancel, Nat.succ_mul]
+          omega
+      exact hmul ▸ haltsWithin_check body guard cfg _ (by simpa only [ht, ↓reduceIte] using hb)
 
 /-- A halted loop reached the false guard at a configuration satisfying the iteration
 invariant. The halted configuration retains its tapes and stack. -/
@@ -1145,10 +1021,10 @@ theorem exists_finish_of_runBranch
     | true =>
       obtain ⟨before, ⟨next, after, hSplit, hBefore, hDone, hAfter⟩, _⟩ :=
         (runBranch_eq_some_iff_of_test_true body guard cfg out hHalt trace hGuard).mp hRun
-      have hShort : after.length < n := by
+      have hlt : after.length < n := by
         rw [← hLength, hSplit, List.length_cons, List.length_append]
         omega
-      exact ih after.length hShort (hNext cfg hValid hGuard before next hBefore hDone) hAfter rfl
+      exact ih after.length hlt (hNext cfg hValid hGuard before next hBefore hDone) hAfter rfl
 
 /-- A decreasing loop whose iterations have one trace that either continues or reaches a
 selected terminal configuration itself has a unique selected trace. Each selected endpoint
@@ -1182,24 +1058,19 @@ theorem existsUnique_selectedTrace
     have hEffect := hDecrease before mid hRun hHalt hProgress
     have hSuffix : (∃! trace, accepts mid trace) ∧
         ∀ trace out, (body.repeatWhile guard).runBranch (check mid) trace = some out →
-          out.Halted → selected out = true →
-          completed out := by
+          out.Halted → selected out = true → completed out := by
       cases hg : test guard mid with
       | true =>
-        rw [ite_eq_left hg] at hEffect
-        obtain ⟨r', hRank, hActive⟩ := hEffect
+        obtain ⟨r', hRank, hActive⟩ := by simpa only [hg, ↓reduceIte] using hEffect
         exact ih r' hRank mid hActive
       | false =>
-        have hFlag : selected (finish mid) = true := by
-          simpa only [hg, Bool.false_or] using hProgress
-        simp only [hg, Bool.false_eq_true, ite_false] at hEffect
-        refine ⟨⟨[0], ⟨finish mid, runBranch_done body guard mid hg, rfl, hFlag⟩, ?_⟩,
-          ?_⟩
-        · rintro suffix ⟨out, hr, hh, _⟩
-          exact ((runBranch_eq_some_iff_of_test_false body guard mid out hh suffix hg).mp hr).1
-        · intro suffix out hr hh _
-          rw [((runBranch_eq_some_iff_of_test_false body guard mid out hh suffix hg).mp hr).2]
-          exact hEffect
+        simp only [hg, Bool.false_eq_true, ↓reduceIte] at hEffect
+        exact ⟨⟨[0], ⟨finish mid, runBranch_done body guard mid hg, rfl,
+            by simpa only [hg, Bool.false_or] using hProgress⟩,
+          fun _ ⟨_, hr, hh, _⟩ =>
+            ((runBranch_eq_some_iff_of_test_false body guard mid _ hh _ hg).mp hr).1⟩,
+          fun _ _ hr hh _ =>
+            ((runBranch_eq_some_iff_of_test_false body guard mid _ hh _ hg).mp hr).2.symm ▸ hEffect⟩
     obtain ⟨⟨after, ⟨out, hTail, hOut, hFlag⟩, hAfter⟩, hResult⟩ := hSuffix
     have hWinner := (runBranch_iteration body guard hTrue hRun hHalt after).trans hTail
     have hUnique : ∀ trace, accepts cfg trace → trace = 0 :: (before ++ after) := by
@@ -1210,20 +1081,17 @@ theorem existsUnique_selectedTrace
         cases hg : test guard middle with
         | true => rfl
         | false =>
-          obtain ⟨_, hFinish⟩ :=
-            (runBranch_eq_some_iff_of_test_false body guard middle final hFinal last hg).mp hs
+          have hFinish :=
+            ((runBranch_eq_some_iff_of_test_false body guard middle final hFinal last hg).mp hs).2
           simpa only [hg, Bool.false_or, ← hFinish] using hTagged
-      have hEq : first = before := hBefore first ⟨middle, hr, hh, hChosen⟩
-      subst first
-      have hMid : middle = mid := Option.some.inj (hr.symm.trans hRun)
-      subst middle
+      obtain rfl := (hBefore first ⟨middle, hr, hh, hChosen⟩).symm
+      obtain rfl := (Option.some.inj (hr.symm.trans hRun)).symm
       exact hSplit.trans (congrArg (fun t => 0 :: (before ++ t))
         (hAfter last ⟨final, hs, hFinal, hTagged⟩))
-    refine ⟨⟨0 :: (before ++ after), ⟨out, hWinner, hOut, hFlag⟩, hUnique⟩, ?_⟩
-    intro trace final hRunFinal hHaltFinal hTagged
-    have ht := hUnique trace ⟨final, hRunFinal, hHaltFinal, hTagged⟩
-    rw [ht, hWinner, Option.some.injEq] at hRunFinal
-    exact hRunFinal ▸ hResult after out hTail hOut hFlag
+    exact ⟨⟨0 :: (before ++ after), ⟨out, hWinner, hOut, hFlag⟩, hUnique⟩,
+      fun trace final hRunF hHaltF hTag =>
+        Option.some.inj ((hUnique trace ⟨final, hRunF, hHaltF, hTag⟩ ▸ hRunF).symm.trans hWinner) ▸
+          hResult after out hTail hOut hFlag⟩
 
 end Loop
 
@@ -1245,21 +1113,19 @@ theorem branches_equiv_of_prefix {m : ℕ} {Symbol Stack S T : Type*}
     ∃ traces : ↥(source.branches fuel first) ≃ ↥(target.branches clock start),
       ∀ trace, (traces trace).val = fixed ++ trace.val := by
   classical
-  let extend (trace : ↥(source.branches fuel first)) : ↥(target.branches clock start) := by
-    refine ⟨fixed ++ trace.val, ?_⟩
-    obtain ⟨_, reached, hr, hh⟩ := (mem_branches_iff _ _ _ _).mp trace.property
-    have hd := (hHalted reached).mpr hh
-    have hRun := (hExact (fixed ++ trace.val) (lift reached) hd).mpr
-      ⟨trace.val, reached, rfl, hr, rfl⟩
-    exact (mem_branches_iff _ _ _ _).mpr ⟨hStart.length_le hRun, lift reached, hRun, hd⟩
-  refine ⟨Equiv.ofBijective extend ⟨?_, ?_⟩, fun _ => rfl⟩
-  · intro left right he
-    exact Subtype.ext (List.append_cancel_left (congrArg Subtype.val he))
-  · intro trace
-    obtain ⟨_, out, hr, hh⟩ := (mem_branches_iff _ _ _ _).mp trace.property
-    obtain ⟨after, reached, ht, ha, rfl⟩ := (hExact trace.val out hh).mp hr
-    have hm := (mem_branches_iff _ _ _ _).mpr
-      ⟨hFirst.length_le ha, reached, ha, (hHalted reached).mp hh⟩
-    exact ⟨⟨after, hm⟩, Subtype.ext ht.symm⟩
+  let extend (trace : ↥(source.branches fuel first)) : ↥(target.branches clock start) :=
+    ⟨fixed ++ trace.val, by
+      obtain ⟨_, reached, hr, hh⟩ := (mem_branches_iff _ _ _ _).mp trace.property
+      have hd := (hHalted reached).mpr hh
+      have hRun :=
+        (hExact (fixed ++ trace.val) (lift reached) hd).mpr ⟨trace.val, reached, rfl, hr, rfl⟩
+      exact (mem_branches_iff _ _ _ _).mpr ⟨hStart.length_le hRun, _, hRun, hd⟩⟩
+  refine ⟨Equiv.ofBijective extend ⟨fun _ _ he =>
+      Subtype.ext (List.append_cancel_left (congrArg Subtype.val he)), fun trace => ?_⟩,
+    fun _ => rfl⟩
+  obtain ⟨_, out, hr, hh⟩ := (mem_branches_iff _ _ _ _).mp trace.property
+  obtain ⟨after, reached, ht, ha, rfl⟩ := (hExact trace.val out hh).mp hr
+  exact ⟨⟨after, (mem_branches_iff _ _ _ _).mpr
+    ⟨hFirst.length_le ha, reached, ha, (hHalted reached).mp hh⟩⟩, Subtype.ext ht.symm⟩
 
 end Turing.CountingAuxPDA

@@ -91,7 +91,7 @@ private theorem recomputeStackAt_answer {σ : Type} (M : CountingStackMachine σ
   simp only [RecomputeStackState.answer, recomputeStackAt, hy]
   unfold NondeterministicQueryMachine.tick
   rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
-  simp only [show 0 < M.query m + 1 by omega, true_and, List.length_map, Nat.add_sub_cancel]
+  simp only [Nat.succ_pos, true_and, List.length_map, Nat.add_sub_cancel]
   by_cases hq : M.query m < y.length
   · rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hq]
     simp only [show M.query m + 1 - y.length = 0 by omega,
@@ -115,21 +115,21 @@ private theorem recomputeStack_step_lt {σ : Type} (M : CountingStackMachine σ)
     (recomputeStack M d).stepState x (recomputeStackAt M d x m r) stk b =
       recomputeStackAt M d x m (r + 1) ∧
     (recomputeStack M d).stackOp (recomputeStackAt M d x m (r + 1)) = .stay := by
-  have hrun : (Universal.run d (x.map eBit) r).state.isSome = true := by
-    rw [Option.isSome_iff_ne_none, ne_eq, hhalt]
-    omega
-  have htick : ∀ (p : ℕ × Bool) (o : Option ℕ),
+  have hrun : (Universal.run d (x.map eBit) r).state.isSome = true :=
+    Option.isSome_iff_ne_none.mpr fun h => by
+      have := (hhalt r).mp h
+      omega
+  have htick (p : ℕ × Bool) (o : Option ℕ) :
       o.toList.foldl NondeterministicQueryMachine.tick p =
-        NondeterministicQueryMachine.tickOpt p o := fun p o => by cases o <;> rfl
+        NondeterministicQueryMachine.tickOpt p o := by cases o <;> rfl
   refine ⟨by simp only [recomputeStack, recomputeStackAt, hrun, Bool.not_true, Bool.false_and], ?_,
     by simp only [recomputeStack, recomputeStackAt, Nat.add_eq_zero_iff, one_ne_zero, and_false,
       ↓reduceIte]⟩
   simp only [CountingStackMachine.stepState, recomputeStack, recomputeStackNext, recomputeStackAt,
-    hrun, ↓reduceIte, nuSym_readBit, ← step_eq_stepWith]
-  simp only [Universal.run_succ, NondeterministicQueryMachine.emitted, List.range_succ,
-    List.map_append, List.flatten_append, List.foldl_append, List.map_cons, List.map_nil,
-    List.flatten_cons, List.flatten_nil, List.append_nil, htick, Nat.add_eq_zero_iff, one_ne_zero,
-    and_false, ↓reduceIte]
+    hrun, ↓reduceIte, nuSym_readBit, ← step_eq_stepWith, Universal.run_succ,
+    NondeterministicQueryMachine.emitted, List.range_succ, List.map_append, List.flatten_append,
+    List.foldl_append, List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil,
+    List.append_nil, htick, Nat.add_eq_zero_iff, one_ne_zero, and_false]
 
 private theorem recomputeStack_step_halt {σ : Type} (M : CountingStackMachine σ) (d : Desc)
     {x y : List Bool} {u : ℕ}
@@ -141,15 +141,14 @@ private theorem recomputeStack_step_halt {σ : Type} (M : CountingStackMachine �
       recomputeStackAt M d x (M.stepState y m stk b) 0 ∧
     (recomputeStack M d).stackOp (recomputeStackAt M d x (M.stepState y m stk b) 0) =
       M.stackOp (M.stepState y m stk b) := by
-  have hrun : (Universal.run d (x.map eBit) u).state.isSome = false := by
-    rw [Bool.eq_false_iff, ne_eq, Option.isSome_iff_ne_none, not_not, hhalt]
+  have hrun : (Universal.run d (x.map eBit) u).state.isSome = false :=
+    Option.isSome_eq_false_iff.mpr (Option.isNone_iff_eq_none.mpr ((hhalt u).mpr le_rfl))
   refine ⟨by simp only [recomputeStack, recomputeStackAt, hrun, Bool.not_false, Bool.true_and], ?_,
     by simp only [recomputeStack, recomputeStackAt, ↓reduceIte]⟩
   simp only [CountingStackMachine.stepState, recomputeStack, recomputeStackNext, recomputeStackAt,
     hrun, Bool.false_eq_true, ↓reduceIte]
-  rw [show (⟨m, Universal.run d (x.map eBit) u, _, _, _⟩ : RecomputeStackState σ) =
-      recomputeStackAt M d x m u from rfl, recomputeStackAt_answer M d hy m]
-  rfl
+  exact congrArg (fun a => recomputeStackStart M d (M.next (m, ⟨a, stk.head?, b⟩)))
+    (recomputeStackAt_answer M d hy m)
 
 /-- Stepping deterministically through `u - r` recomputation steps from `r` to `u` preserves
 `HaltsIn` and exact `countAccept`. -/
@@ -164,26 +163,18 @@ private theorem recomputeStack_runTo_halt {σ : Type} (M : CountingStackMachine 
         (recomputeStack M d).countAccept x t (recomputeStackAt M d x m u) stk := by
   intro k
   induction k with
-  | zero =>
-    intro _
-    exact ⟨by simpa only [Nat.zero_add, Nat.sub_zero] using hEnd, by simp⟩
+  | zero => exact fun _ => ⟨by simpa only [Nat.zero_add, Nat.sub_zero] using hEnd, by simp⟩
   | succ k ih =>
     intro hk
-    have hlt : u - (k + 1) < u := by omega
-    have hsucc : u - (k + 1) + 1 = u - k := by omega
-    obtain ⟨hbr, hst, hop⟩ := recomputeStack_step_lt M d hhalt m stk hlt false
+    obtain ⟨hbr, hst, hop⟩ :=
+      recomputeStack_step_lt M d hhalt m stk (r := u - (k + 1)) (by omega) false
     obtain ⟨hh, hc⟩ := ih (by omega)
-    rw [hsucc] at hst hop
-    have hhlive : (recomputeStack M d).halted (recomputeStackAt M d x m (u - (k + 1))) = false :=
-      hlive
-    refine ⟨?_, ?_⟩
-    · rw [Nat.succ_add]
-      refine .det hhlive hbr ?_
-      simpa only [hst, hop, applySafeStackOp] using hh
-    · rw [Nat.succ_add]
-      simp only [CountingStackMachine.countAccept, hhlive, Bool.false_eq_true, ↓reduceIte, hbr,
-        hst, hop, applySafeStackOp]
-      exact hc
+    rw [show u - (k + 1) + 1 = u - k by omega] at hst hop
+    rw [Nat.succ_add]
+    refine ⟨.det hlive hbr (by simpa only [hst, hop, applySafeStackOp] using hh), ?_⟩
+    simpa only [CountingStackMachine.countAccept,
+      show (recomputeStack M d).halted (recomputeStackAt M d x m (u - (k + 1))) = false from hlive,
+      Bool.false_eq_true, ↓reduceIte, hbr, hst, hop, applySafeStackOp] using hc
 
 /-- Exact `HaltsIn` and `countAccept` preservation across on-demand recomputation. -/
 private theorem recomputeStack_haltsIn_and_countAccept {σ : Type} (M : CountingStackMachine σ)
@@ -195,62 +186,43 @@ private theorem recomputeStack_haltsIn_and_countAccept {σ : Type} (M : Counting
       (recomputeStack M d).countAccept x ((u + 1) * t) (recomputeStackAt M d x m 0) stk =
         M.countAccept y t m stk := by
   intro t m stk hH
+  have hlift {t : ℕ} {m : σ} {stk : List BitStackSym} (hlive : M.halted m = false)
+      (hAtU : (recomputeStack M d).HaltsIn x ((u + 1) * t + 1) (recomputeStackAt M d x m u) stk) :
+      (recomputeStack M d).HaltsIn x ((u + 1) * (t + 1)) (recomputeStackAt M d x m 0) stk ∧
+      (recomputeStack M d).countAccept x ((u + 1) * (t + 1)) (recomputeStackAt M d x m 0) stk =
+        (recomputeStack M d).countAccept x ((u + 1) * t + 1) (recomputeStackAt M d x m u) stk := by
+    simpa only [Nat.sub_self, show u + ((u + 1) * t + 1) = (u + 1) * (t + 1) by ring] using
+      recomputeStack_runTo_halt M d hhalt hlive stk hAtU u le_rfl
   induction hH with
   | @halt t m stk hh =>
     refine ⟨.halt hh, ?_⟩
     unfold CountingStackMachine.countAccept
     simp [recomputeStack, recomputeStackAt, hh]
   | @det t m stk hlive hdet _ ih =>
-    obtain ⟨hh', hc'⟩ := ih
     obtain ⟨hbr, hst, hop⟩ := recomputeStack_step_halt M d hhalt hy m stk false
     have hAtU : (recomputeStack M d).HaltsIn x ((u + 1) * t + 1)
-        (recomputeStackAt M d x m u) stk := by
-      refine .det hlive (hbr.trans hdet) ?_
-      simpa only [hst, hop] using hh'
-    obtain ⟨hfull, hcnt⟩ := recomputeStack_runTo_halt M d hhalt hlive stk hAtU u le_rfl
-    have hmul : u + ((u + 1) * t + 1) = (u + 1) * (t + 1) := by ring
-    rw [Nat.sub_self, hmul] at hfull hcnt
+        (recomputeStackAt M d x m u) stk :=
+      .det hlive (hbr.trans hdet) (by simpa only [hst, hop] using ih.1)
+    obtain ⟨hfull, hcnt⟩ := hlift hlive hAtU
     refine ⟨hfull, hcnt.trans ?_⟩
-    have hbrU := hbr.trans hdet
-    have hstepEq :
-        (recomputeStack M d).countAccept x ((u + 1) * t + 1) (recomputeStackAt M d x m u) stk =
-        (recomputeStack M d).countAccept x ((u + 1) * t)
-          (recomputeStackAt M d x (M.stepState y m stk false) 0)
-          (applySafeStackOp (M.stackOp (M.stepState y m stk false)) stk) := by
-      conv_lhs => unfold CountingStackMachine.countAccept
-      simp only [show (recomputeStack M d).halted (recomputeStackAt M d x m u) = false from hlive,
-        Bool.false_eq_true, ↓reduceIte, hbrU, hst, hop]
-    rw [hstepEq, hc']
+    conv_lhs => unfold CountingStackMachine.countAccept
     conv_rhs => unfold CountingStackMachine.countAccept
-    simp only [hlive, Bool.false_eq_true, ↓reduceIte, hdet]
+    simp only [show (recomputeStack M d).halted (recomputeStackAt M d x m u) = false from hlive,
+      hlive, Bool.false_eq_true, ↓reduceIte, hbr.trans hdet, hst, hop, hdet, ih.2]
   | @branch t m stk hlive hbrM _ ih =>
-    have hAtU : (recomputeStack M d).HaltsIn x ((u + 1) * t + 1)
-        (recomputeStackAt M d x m u) stk := by
-      refine .branch hlive ((recomputeStack_step_halt M d hhalt hy m stk false).1.trans hbrM)
-        fun b => ?_
-      obtain ⟨_, hst, hop⟩ := recomputeStack_step_halt M d hhalt hy m stk b
-      simpa only [hst, hop] using (ih b).1
-    obtain ⟨hfull, hcnt⟩ := recomputeStack_runTo_halt M d hhalt hlive stk hAtU u le_rfl
-    have hmul : u + ((u + 1) * t + 1) = (u + 1) * (t + 1) := by ring
-    rw [Nat.sub_self, hmul] at hfull hcnt
-    refine ⟨hfull, hcnt.trans ?_⟩
-    have hbrU := (recomputeStack_step_halt M d hhalt hy m stk false).1.trans hbrM
-    obtain ⟨_, hst0, hop0⟩ := recomputeStack_step_halt M d hhalt hy m stk false
+    obtain ⟨hbr0, hst0, hop0⟩ := recomputeStack_step_halt M d hhalt hy m stk false
     obtain ⟨_, hst1, hop1⟩ := recomputeStack_step_halt M d hhalt hy m stk true
-    have hstepEq :
-        (recomputeStack M d).countAccept x ((u + 1) * t + 1) (recomputeStackAt M d x m u) stk =
-        (recomputeStack M d).countAccept x ((u + 1) * t)
-          (recomputeStackAt M d x (M.stepState y m stk false) 0)
-          (applySafeStackOp (M.stackOp (M.stepState y m stk false)) stk) +
-        (recomputeStack M d).countAccept x ((u + 1) * t)
-          (recomputeStackAt M d x (M.stepState y m stk true) 0)
-          (applySafeStackOp (M.stackOp (M.stepState y m stk true)) stk) := by
-      conv_lhs => unfold CountingStackMachine.countAccept
-      simp only [show (recomputeStack M d).halted (recomputeStackAt M d x m u) = false from hlive,
-        Bool.false_eq_true, ↓reduceIte, hbrU, hst0, hop0, hst1, hop1]
-    rw [hstepEq, (ih false).2, (ih true).2]
+    have hAtU : (recomputeStack M d).HaltsIn x ((u + 1) * t + 1) (recomputeStackAt M d x m u) stk :=
+      .branch hlive (hbr0.trans hbrM) fun b => by
+        obtain ⟨_, hst, hop⟩ := recomputeStack_step_halt M d hhalt hy m stk b
+        simpa only [hst, hop] using (ih b).1
+    obtain ⟨hfull, hcnt⟩ := hlift hlive hAtU
+    refine ⟨hfull, hcnt.trans ?_⟩
+    conv_lhs => unfold CountingStackMachine.countAccept
     conv_rhs => unfold CountingStackMachine.countAccept
-    simp only [hlive, Bool.false_eq_true, ↓reduceIte, hbrM]
+    simp only [show (recomputeStack M d).halted (recomputeStackAt M d x m u) = false from hlive,
+      hlive, Bool.false_eq_true, ↓reduceIte, hbr0.trans hbrM, hst0, hop0, hst1, hop1, hbrM,
+      (ih false).2, (ih true).2]
 
 /-- Every state reachable by `recomputeStack M d` lies along a recomputation pass of a reachable
 configuration of `M`. -/
@@ -327,6 +299,7 @@ private theorem recomputeStack_size_le {α σ : Type} {enc : α ↪ List Bool} {
       (eRecomputeStack σ encS rs).length ≤ cR * (Nat.log2 (enc a).length + 1) := by
   set K := 12 * descLen d + 40
   refine ⟨2 * cS + 2 * K * (cf + 3) + 2 * cq * (cS + 1) + 24, fun a rs stk hreach => ?_⟩
+  let L := Nat.log2 (enc a).length + 1
   obtain ⟨m, r, hr, hmReach, rfl⟩ :=
     recomputeStack_reachable_mem M d (start a) (hhalt_d a) (hy a) hreach
   have hm := hS a m stk hmReach
@@ -335,28 +308,32 @@ private theorem recomputeStack_size_le {α σ : Type} {enc : α ↪ List Bool} {
     unfold NondeterministicQueryMachine.tick
     rw [foldl_countdown (fun n => decide (n ≠ 0)) _ _ _ 0]
     omega
-  have hcfg := hcfg_le a r hr
-  have hq := hcq m
-  have hq1 : (encNat (M.query m + 1)).length ≤ (encNat (M.query m)).length + 1 :=
-    length_encNat_add_le _ 1
-  have hn : (encNat ((enc a).length + 1)).length ≤ Nat.log2 (enc a).length + 2 :=
-    length_encNat_le_log2_add_two le_rfl
-  have hop : (encStackOp (if r = 0 then M.stackOp m else .stay)).length ≤ 3 :=
-    length_encStackOp_le _
-  have hL : 1 ≤ Nat.log2 (enc a).length + 1 := Nat.succ_pos _
-  have h1 : cf * (Nat.log2 (enc a).length + 1) + (encNat ((enc a).length + 1)).length + 1 ≤
-      (cf + 3) * (Nat.log2 (enc a).length + 1) := by nlinarith
-  have h2 : (eCfg (Universal.run d ((enc a).map eBit) r)).length ≤
-      K * ((cf + 3) * (Nat.log2 (enc a).length + 1)) := hcfg.trans (Nat.mul_le_mul_left K h1)
-  have h3 : cq * ((encS m).length + 1) ≤
-      cq * (cS * (Nat.log2 (enc a).length + 1) + (Nat.log2 (enc a).length + 1)) :=
-    Nat.mul_le_mul_left cq (by omega)
+  have h1 : cf * L + (encNat ((enc a).length + 1)).length + 1 ≤ (cf + 3) * L := by
+    have := length_encNat_le_log2_add_two (j := (enc a).length + 1) (N := (enc a).length) le_rfl
+    rw [Nat.add_mul]
+    omega
+  have h2 : 2 * (eCfg (Universal.run d ((enc a).map eBit) r)).length ≤ 2 * K * (cf + 3) * L := by
+    simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left 2 ((hcfg_le a r hr).trans
+      (Nat.mul_le_mul_left K h1))
+  have h3 : 2 * (encNat (M.query m + 1)).length ≤ 2 * cq * (cS + 1) * L + 2 := by
+    have hq1 := length_encNat_add_le (M.query m) 1
+    have hq2 := Nat.mul_le_mul_left 2 (hcq m)
+    have hq3 : 2 * (cq * ((encS m).length + 1)) ≤ 2 * cq * (cS + 1) * L := by
+      simpa only [Nat.add_mul, Nat.one_mul, Nat.mul_assoc] using
+        Nat.mul_le_mul_left (2 * cq) (Nat.add_le_add hm (Nat.succ_pos (Nat.log2 (enc a).length)))
+    omega
   have hlen_rec : (eRecomputeStack σ encS (recomputeStackAt M d (enc a) m r)).length ≤
       2 * (encS m).length + 2 * (eCfg (Universal.run d ((enc a).map eBit) r)).length +
         2 * (encNat (M.query m + 1)).length + 12 := by
-    have hcnt_len := length_encNat_mono hc_le
+    have := length_encNat_mono hc_le
+    have := length_encStackOp_le (if r = 0 then M.stackOp m else .stay)
     enc_len [eRecomputeStack_apply, eRecomputeStackFields, recomputeStackAt]
-  nlinarith
+  have h14 : 14 ≤ 24 * L := by omega
+  have hm2 : 2 * (encS m).length ≤ 2 * cS * L := by
+    simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left 2 hm
+  dsimp only [L] at *
+  simp only [Nat.add_mul]
+  omega
 
 /-- **End-to-end `CountingStackMachine` compilation with logspace input recomputation:** if `f` is
 computable in logspace and `M` halts on `encB (f a)` in polynomial abstract time and logarithmic
@@ -390,38 +367,30 @@ public theorem exists_countingAuxPDA_logSpace_recompute {α β σ : Type}
   let := Fintype.ofFinite Sf
   obtain ⟨ef, hef⟩ := Countable.exists_injective_nat Sf
   set d := desc ⟨ef, hef⟩ eBit tm
-  choose u _ hu using fun a => exists_haltsAt_of_runsInTime (let ⟨_, hTime, _⟩ := htm a; hTime)
+  have hrun (a : α) := htm a
+  choose u _ hu using fun a => exists_haltsAt_of_runsInTime (match hrun a with | ⟨_, ht, _⟩ => ht)
   have hhalt_d (a : α) := run_desc_halted ⟨ef, hef⟩ tm (enc a) (hu a)
   have hy (a : α) :
       NondeterministicQueryMachine.emitted d (enc a) (u a) = (encB (f a)).map eBit :=
     (congrArg Prod.fst (simulate_eq d _ (u a))).symm.trans
-      (simulate_desc_output ⟨ef, hef⟩ tm (enc a) (let ⟨hOut, _, _⟩ := htm a; hOut) (hu a))
+      (simulate_desc_output ⟨ef, hef⟩ tm (enc a) (match hrun a with | ⟨ho, _, _⟩ => ho) (hu a))
   obtain ⟨d_u, hd_u⟩ :=
     MultiTapeNTM.exists_runsInTime_polynomial_of_runsInSpace_log tm.toMultiTapeNTM cf
   have hu_poly (a : α) : u a ≤ polyClock d_u (enc a).length := by
     obtain ⟨_, hTime, hSpace⟩ := htm a
-    have hrt : tm.toMultiTapeNTM.RunsInTime (enc a) (polyClock d_u (enc a).length) :=
-      hd_u hSpace hTime
     by_contra hgt
-    have hrun := (hu a).not_halted (show polyClock d_u (enc a).length < u a by omega)
     let p : tm.toMultiTapeNTM.ComputationPath (enc a) :=
       ⟨⟨polyClock d_u (enc a).length, fun i => tm.runFrom (tm.initCfg (enc a)) i.val,
         fun i => by simp [MultiTapeTM.step_iff, MultiTapeTM.runFrom_succ]⟩, rfl⟩
-    exact hrun (hrt p (by simp [p, MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time]))
+    exact (hu a).not_halted (by omega)
+      (hd_u hSpace hTime p
+        (by simp [p, MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time]))
   obtain ⟨cS, hS⟩ := hsize
   obtain ⟨cq, hcq⟩ := hquery.length_le
-  have hrec_size := recomputeStack_size_le (enc := enc) M d start hhalt_d hy
-    (fun a r hr => (length_eCfg_le_cfgSpace d _ hr).trans
-      (cfgSpace_desc_le ⟨ef, hef⟩ tm (enc a)
-        (by
-          obtain ⟨_, _, hSpace⟩ := htm a
-          exact hSpace)
-        (u a))) hS hcq
   have hpolyClock :
       PolyBounded (fun a : α => (enc a).length) (fun a => polyClock d_u (enc a).length) :=
     PolyBounded.of_forall_le (2 * 2 ^ d_u) d_u fun _ => by
-      simp only [polyClock, mul_pow]
-      rw [← mul_assoc]
+      simp only [polyClock, mul_pow, ← mul_assoc, le_rfl]
   let timeRec (a : α) : ℕ := (polyClock d_u (enc a).length + 1) * T_abs a
   have hrec_spec (a : α) :
       (recomputeStack M d).HaltsIn (enc a) (timeRec a) (recomputeStackStart M d (start a)) [] ∧
@@ -430,25 +399,22 @@ public theorem exists_countingAuxPDA_logSpace_recompute {α β σ : Type}
     obtain ⟨hh, hc⟩ := recomputeStack_haltsIn_and_countAccept M d (hhalt_d a) (hy a) (hhalt_abs a)
     have hle : (u a + 1) * T_abs a ≤ timeRec a :=
       Nat.mul_le_mul_right _ (Nat.add_le_add_right (hu_poly a) 1)
-    exact ⟨CountingStackMachine.HaltsIn.mono _ _ hh hle,
-      (CountingStackMachine.HaltsIn.countAccept_eq _ _ hh hle).trans hc⟩
-  have hstartRec : ComputableInSpaceWithOutput (fun a => recomputeStackStart M d (start a))
-      enc (eRecomputeStack σ encS) fun a => Nat.log2 (enc a).length + 1 :=
-    eRecomputeStack_mk_budget σ encS hstart (budget_const (Universal.init d))
-      (budget_natSucc (budget_comp_linear hquery hstart)) (budget_const false)
-      (budget_comp_linear hstackOp hstart)
+    exact ⟨hh.mono _ _ hle, (hh.countAccept_eq _ _ hle).trans hc⟩
   obtain ⟨k, State, hfinState, A, cA, tNat, hpolyNat, hcounts⟩ :=
     exists_countingAuxPDA_logSpace (enc := enc) (encS := eRecomputeStack σ encS)
       (recomputeStack M d) (by space [recomputeStack]) (by space [recomputeStack])
       (by space [recomputeStack]) (by space [recomputeStack]) (by space [recomputeStack])
       (recomputeStack_next_inSpace M d hquery hstackOp hnext)
-      (fun a => recomputeStackStart M d (start a)) hstartRec hrec_size
+      (fun a => recomputeStackStart M d (start a))
+      (eRecomputeStack_mk_budget σ encS hstart (budget_const (Universal.init d))
+        (budget_natSucc (budget_comp_linear hquery hstart)) (budget_const false)
+        (budget_comp_linear hstackOp hstart))
+      (recomputeStack_size_le (enc := enc) M d start hhalt_d hy
+        (fun a r hr => (length_eCfg_le_cfgSpace d _ hr).trans
+          (cfgSpace_desc_le ⟨ef, hef⟩ tm (enc a) (match hrun a with | ⟨_, _, hs⟩ => hs) (u a)))
+        hS hcq)
       timeRec (by growth_poly) (fun a => (hrec_spec a).1)
-  have hcntEq :
-      (fun a => (recomputeStack M d).countAccept (enc a) (timeRec a)
-        (recomputeStackStart M d (start a)) []) =
-      (fun a => M.countAccept (encB (f a)) (T_abs a) (start a) []) :=
-    funext fun a => (hrec_spec a).2
-  exact ⟨k, State, hfinState, A, cA, tNat, hpolyNat, hcntEq ▸ hcounts⟩
+  exact ⟨k, State, hfinState, A, cA, tNat, hpolyNat,
+    (funext fun a => (hrec_spec a).2) ▸ hcounts⟩
 
 end Turing.CountingStackMachine

@@ -76,27 +76,15 @@ theorem pushWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
           (cfg.tapes.workTapePos tape + (word.length : ℤ))}, word.reverse ++ cfg.stack⟩ := by
   induction word generalizing cfg with
   | nil =>
-    have hs : cfg.tapes.workTapeSymbols tape = none := by
-      simpa [Turing.Cfg.workTapeSymbols] using hword 0 (Nat.zero_le _)
-    simp [runBranch_cons, pushWorkWord_step_blank tape cfg hstate hs]
+    simp [runBranch_cons, pushWorkWord_step_blank tape cfg hstate
+      (by simpa [Turing.Cfg.workTapeSymbols] using hword 0 (Nat.zero_le _))]
   | cons bit rest ih =>
     have hs : cfg.tapes.workTapeSymbols tape = some bit := by
       simpa [Turing.Cfg.workTapeSymbols] using hword 0 (Nat.zero_le _)
-    let next : AuxPDA.Cfg k Bool Bool Unit wordIn := ⟨{cfg.tapes with
-        state := some ()
-        workTapePos := Function.update cfg.tapes.workTapePos tape (cfg.tapes.workTapePos tape + 1)},
-      bit :: cfg.stack⟩
-    have hsuffix : ∀ j ≤ rest.length,
-        next.tapes.workTapes tape (next.tapes.workTapePos tape + (j : ℤ)) = rest[j]? := by
-      intro j hj
-      have h := hword (j + 1) (by simpa using Nat.succ_le_succ hj)
-      simpa [next, Int.add_assoc, Int.add_comm (1 : ℤ)] using h
-    have hrun := ih next rfl hsuffix
     rw [List.length_cons, List.replicate_succ, runBranch_cons,
-      pushWorkWord_step_bit tape bit cfg hstate hs]
-    change (pushWorkWord tape).runBranch next _ = _
-    rw [hrun]
-    simp [next, Function.update, List.reverse_cons, List.append_assoc, Int.add_assoc,
+      pushWorkWord_step_bit tape bit cfg hstate hs, Option.bind_some, ih _ rfl (fun j hj => by
+        simpa [Int.add_assoc, Int.add_comm (1 : ℤ)] using hword (j + 1) (Nat.succ_le_succ hj))]
+    simp [Function.update, List.reverse_cons, List.append_assoc, Int.add_assoc,
       Int.add_comm (1 : ℤ)]
 
 /-- A native push offers at most one transition occurrence. -/
@@ -142,12 +130,12 @@ private def writeWorkBit {wordIn : List Bool} (tape : Fin k) (bit : Bool)
 
 private theorem writeWorkBitAction_apply {wordIn : List Bool} (tape : Fin k) (bit : Bool)
     (cfg : Turing.Cfg k Bool Unit wordIn) :
-    (writeWorkBitAction tape bit).apply cfg = writeWorkBit tape bit cfg := by
-  refine Cfg.ext rfl (moveInputPos_zero _) ?_ ?_ (List.append_nil _)
-  · funext i
-    by_cases hi : i = tape <;> simp [Turing.Action.apply, writeWorkBitAction, writeWorkBit, hi]
-  · funext i
-    by_cases hi : i = tape <;> simp [Turing.Action.apply, writeWorkBitAction, writeWorkBit, hi]
+    (writeWorkBitAction tape bit).apply cfg = writeWorkBit tape bit cfg :=
+  Cfg.ext rfl (moveInputPos_zero _)
+    (funext fun i => by by_cases hi : i = tape <;> simp [Turing.Action.apply, writeWorkBitAction,
+      writeWorkBit, hi])
+    (funext fun i => by by_cases hi : i = tape <;> simp [Turing.Action.apply, writeWorkBitAction,
+      writeWorkBit, hi]) (List.append_nil _)
 
 private theorem writeWorkBit_read_ahead {wordIn : List Bool} (tape : Fin k) (bit : Bool)
     (cfg : Turing.Cfg k Bool Unit wordIn) (j : ℕ) :
@@ -155,12 +143,9 @@ private theorem writeWorkBit_read_ahead {wordIn : List Bool} (tape : Fin k) (bit
     (writeWorkBit tape bit cfg).workTapes tape
         ((writeWorkBit tape bit cfg).workTapePos tape + (j : ℤ)) =
       cfg.workTapes tape (pos + ((j + 1 : ℕ) : ℤ)) := by
-  dsimp only
-  have hne : cfg.workTapePos tape + 1 + (j : ℤ) ≠ cfg.workTapePos tape := by omega
-  simp only [writeWorkBit, Function.update_self]
-  rw [Function.update_of_ne hne]
+  simp only [writeWorkBit, Function.update_self, Function.update_of_ne (by omega :
+    cfg.workTapePos tape + 1 + (j : ℤ) ≠ cfg.workTapePos tape)]
   congr 1
-  push_cast
   omega
 
 private theorem writeWorkBit_marked_suffix {wordIn : List Bool} {n : ℕ} (tape : Fin k)
@@ -170,9 +155,9 @@ private theorem writeWorkBit_marked_suffix {wordIn : List Bool} {n : ℕ} (tape 
     (hblank : cfg.workTapes tape (cfg.workTapePos tape + ((n + 1 : ℕ) : ℤ)) = none) :
     let next := writeWorkBit tape bit cfg
     (∀ j < n, (next.workTapes tape (next.workTapePos tape + (j : ℤ))).isSome) ∧
-      next.workTapes tape (next.workTapePos tape + (n : ℤ)) = none := by
-  exact ⟨fun j hj => by rw [writeWorkBit_read_ahead]; exact hmarks (j + 1) (Nat.succ_lt_succ hj),
-    by rw [writeWorkBit_read_ahead]; exact hblank⟩
+      next.workTapes tape (next.workTapePos tape + (n : ℤ)) = none :=
+  ⟨fun j hj => (writeWorkBit_read_ahead tape bit cfg j).symm ▸ hmarks (j + 1) (Nat.succ_lt_succ hj),
+    (writeWorkBit_read_ahead tape bit cfg n).trans hblank⟩
 
 private theorem popWorkWord_step_bit {wordIn : List Bool} (tape : Fin k) (bit : Bool)
     (cfg : AuxPDA.Cfg k Bool Bool Unit wordIn) (stack : List Bool)
@@ -204,14 +189,10 @@ private theorem writeWordBlock_cons (initial : ℤ → Option Bool) (pos : ℤ) 
   by_cases hz : z = pos
   · subst z
     simp [writeBlock, Function.update]
-  · rw [writeBlock, writeBlock]
-    have hinterval : pos + 1 ≤ z ∧ z < pos + 1 + (word.length : ℤ) ↔
-        pos ≤ z ∧ z < pos + ((word.length + 1 : ℕ) : ℤ) := by omega
-    simp only [hinterval]
+  · simp only [writeBlock, show pos + 1 ≤ z ∧ z < pos + 1 + (word.length : ℤ) ↔
+        pos ≤ z ∧ z < pos + ((word.length + 1 : ℕ) : ℤ) by omega]
     split
-    · rename_i hin
-      have hoff : (z - pos).toNat = (z - (pos + 1)).toNat + 1 := by omega
-      rw [hoff, List.getElem?_cons_succ]
+    · rw [show (z - pos).toNat = (z - (pos + 1)).toNat + 1 by omega, List.getElem?_cons_succ]
     · exact Function.update_of_ne hz _ _
 
 open MultiTapeTM.CopyBlock in
@@ -359,6 +340,45 @@ private theorem guessWorkWord_actions_length {wordIn : List Bool} (tape : Fin k)
   cases hs : cfg.tapes.workTapeSymbols tape <;>
     simp [actions, guessWorkWord, ofMultiTapeCTM, hstate, hs]
 
+private theorem guessWorkWord_step?_blank_iff {wordIn : List Bool} (tape : Fin k)
+    (cfg : AuxPDA.Cfg k Bool StackSym Unit wordIn) (hstate : cfg.tapes.state = some ())
+    (hs : cfg.tapes.workTapeSymbols tape = none) (idx : ℕ)
+    (next : AuxPDA.Cfg k Bool StackSym Unit wordIn) :
+    (guessWorkWord tape).step? cfg idx = some next ↔
+      idx = 0 ∧ next = ⟨{cfg.tapes with state := none}, cfg.stack⟩ := by
+  constructor
+  · intro h
+    have hlt := ((guessWorkWord tape).step?_eq_some_iff _ _ _).mp h
+    simp only [guessWorkWord_actions_length tape cfg hstate, hs, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte] at hlt
+    have h0 : idx = 0 := by
+      have := hlt.1
+      omega
+    exact ⟨h0, Option.some.inj ((h0 ▸ h).symm.trans (guessWorkWord_step_blank tape cfg hstate hs))⟩
+  · rintro ⟨rfl, rfl⟩
+    exact guessWorkWord_step_blank tape cfg hstate hs
+
+private theorem guessWorkWord_step?_bit_iff {wordIn : List Bool} (tape : Fin k)
+    (cfg : AuxPDA.Cfg k Bool StackSym Unit wordIn) (hstate : cfg.tapes.state = some ())
+    (hmark : (cfg.tapes.workTapeSymbols tape).isSome) (idx : ℕ)
+    (next : AuxPDA.Cfg k Bool StackSym Unit wordIn) :
+    (guessWorkWord tape).step? cfg idx = some next ↔
+      idx < 2 ∧ next = ⟨writeWorkBit tape (idx == 1) cfg.tapes, cfg.stack⟩ := by
+  have hbit (hlt : idx < 2) : (idx == 1).toNat = idx := by
+    rcases (by omega : idx = 0 ∨ idx = 1) with rfl | rfl <;> rfl
+  have hstep (hlt : idx < 2) :
+      (guessWorkWord tape).step? cfg idx =
+        some ⟨writeWorkBit tape (idx == 1) cfg.tapes, cfg.stack⟩ := by
+    have h := guessWorkWord_step_bit tape (idx == 1) cfg hstate hmark
+    rwa [hbit hlt] at h
+  constructor
+  · intro h
+    have hlt := ((guessWorkWord tape).step?_eq_some_iff _ _ _).mp h
+    simp only [guessWorkWord_actions_length tape cfg hstate, hmark, ↓reduceIte] at hlt
+    exact ⟨hlt.1, Option.some.inj (h.symm.trans (hstep hlt.1))⟩
+  · rintro ⟨hlt, rfl⟩
+    exact hstep hlt
+
 /-- Guessing on a marked interval of length `n` has an all-branches clock of `n + 1`. -/
 theorem guessWorkWord_haltsWithin {wordIn : List Bool} (tape : Fin k)
     (cfg : AuxPDA.Cfg k Bool StackSym Unit wordIn) (n : ℕ)
@@ -372,40 +392,29 @@ theorem guessWorkWord_haltsWithin {wordIn : List Bool} (tape : Fin k)
       simpa [Turing.Cfg.workTapeSymbols] using hblank
     have hlen : ((guessWorkWord tape).actions cfg).length = 1 := by
       simp [guessWorkWord_actions_length tape cfg hstate, hs]
-    have hstep := guessWorkWord_step_blank tape cfg hstate hs
-    obtain ⟨_, happly⟩ := ((guessWorkWord tape).step?_eq_some_iff _ _ _).mp hstep
-    have hzero (i : Fin ((guessWorkWord tape).actions cfg).length) : i.val = 0 := by
-      have := i.isLt
-      omega
-    refine .step (by intro he; simp [he] at hlen) ?_ ?_
-    · intro i
-      simp only [hzero i, happly, Option.isSome_some]
-    · intro i target htarget
-      simp only [hzero i, happly, Option.some.injEq] at htarget
-      exact htarget ▸ .halt rfl
-  | succ n ih =>
-    have hm : (cfg.tapes.workTapeSymbols tape).isSome := by
-      simpa [Turing.Cfg.workTapeSymbols] using hmarks 0 (by omega)
-    have hlen : ((guessWorkWord tape).actions cfg).length = 2 := by
-      simp [guessWorkWord_actions_length tape cfg hstate, hm]
-    have hbit (i : Fin ((guessWorkWord tape).actions cfg).length) :
-        (i.val == 1).toNat = i.val := by
-      have := i.isLt
-      rcases (by omega : i.val = 0 ∨ i.val = 1) with hi | hi <;> simp [hi]
     have happly (i : Fin ((guessWorkWord tape).actions cfg).length) :
         ((guessWorkWord tape).actions cfg)[i.val].apply? cfg =
-          some ⟨writeWorkBit tape (i.val == 1) cfg.tapes, cfg.stack⟩ := by
-      obtain ⟨_, he⟩ := ((guessWorkWord tape).step?_eq_some_iff _ _ _).mp
-        (guessWorkWord_step_bit tape (i.val == 1) cfg hstate hm)
-      simpa only [hbit i] using he
-    refine .step (by intro he; simp [he] at hlen) ?_ ?_
-    · intro i
-      simp only [happly i, Option.isSome_some]
-    · intro i target htarget
-      rw [happly i, Option.some.injEq] at htarget
-      subst target
-      obtain ⟨hm', hb'⟩ := writeWorkBit_marked_suffix tape cfg.tapes (i.val == 1) hmarks hblank
-      exact ih _ rfl hm' hb'
+          some ⟨{cfg.tapes with state := none}, cfg.stack⟩ :=
+      (((guessWorkWord tape).step?_eq_some_iff _ _ _).mp
+        ((guessWorkWord_step?_blank_iff tape cfg hstate hs i.val _).mpr
+          ⟨Nat.lt_one_iff.mp (hlen ▸ i.isLt), rfl⟩)).2
+    exact .step (List.ne_nil_of_length_pos (by omega)) (fun i => by simp [happly i]) fun i _ ht =>
+      (Option.some.inj ((happly i).symm.trans ht)) ▸ .halt rfl
+  | succ n ih =>
+    have hm : (cfg.tapes.workTapeSymbols tape).isSome := by
+      simpa [Turing.Cfg.workTapeSymbols] using hmarks 0 (Nat.succ_pos _)
+    have hlen : ((guessWorkWord tape).actions cfg).length = 2 := by
+      simp [guessWorkWord_actions_length tape cfg hstate, hm]
+    have happly (i : Fin ((guessWorkWord tape).actions cfg).length) :
+        ((guessWorkWord tape).actions cfg)[i.val].apply? cfg =
+          some ⟨writeWorkBit tape (i.val == 1) cfg.tapes, cfg.stack⟩ :=
+      (((guessWorkWord tape).step?_eq_some_iff _ _ _).mp
+        ((guessWorkWord_step?_bit_iff tape cfg hstate hm i.val _).mpr ⟨hlen ▸ i.isLt, rfl⟩)).2
+    refine .step (List.ne_nil_of_length_pos (by omega)) (fun i => by simp [happly i])
+      fun i target ht => ?_
+    obtain rfl := Option.some.inj ((happly i).symm.trans ht)
+    obtain ⟨hm', hb'⟩ := writeWorkBit_marked_suffix tape cfg.tapes (i.val == 1) hmarks hblank
+    exact ih _ rfl hm' hb'
 
 open MultiTapeCTM.GuessMachine in
 /-- The halting branches of a marked guess are exactly the canonical traces of the words
@@ -424,48 +433,30 @@ theorem guessWorkWord_mem_branches {wordIn : List Bool} (tape : Fin k)
     | zero =>
       cases indices with
       | nil =>
-        have halted := (nil_mem_branches _ _ _).mp hm
-        change cfg.tapes.state = none at halted
-        rw [hstate] at halted
-        contradiction
+        have := (nil_mem_branches _ _ _).mp hm
+        simp [AuxPDA.Cfg.Halted, Cfg.Halted, hstate] at this
       | cons idx rest =>
         obtain ⟨next, hstep, hrest⟩ := (cons_mem_branches _ _ _ _ _).mp hm
         have hs : cfg.tapes.workTapeSymbols tape = none := by
           simpa [Turing.Cfg.workTapeSymbols] using hblank
-        obtain ⟨hidx, _⟩ := ((guessWorkWord tape).step?_eq_some_iff _ _ _).mp hstep
-        simp only [guessWorkWord_actions_length tape cfg hstate, hs, Option.isSome_none,
-          Bool.false_eq_true, ite_false] at hidx
-        have hzero : idx = 0 := by omega
-        subst idx
-        have he := guessWorkWord_step_blank tape cfg hstate hs
-        rw [he, Option.some.injEq] at hstep
-        subst next
-        have hh : (⟨{cfg.tapes with state := none}, cfg.stack⟩ :
-            AuxPDA.Cfg k Bool StackSym Unit wordIn).Halted := rfl
-        rw [branches_of_halted _ hh] at hrest
+        obtain ⟨rfl, rfl⟩ := (guessWorkWord_step?_blank_iff tape cfg hstate hs idx next).mp hstep
+        rw [branches_of_halted _ rfl] at hrest
         exact ⟨[], rfl, by simpa using hrest⟩
     | succ n ih =>
       cases indices with
       | nil =>
-        have halted := (nil_mem_branches _ _ _).mp hm
-        change cfg.tapes.state = none at halted
-        rw [hstate] at halted
-        contradiction
+        have := (nil_mem_branches _ _ _).mp hm
+        simp [AuxPDA.Cfg.Halted, Cfg.Halted, hstate] at this
       | cons idx rest =>
         obtain ⟨next, hstep, hrest⟩ := (cons_mem_branches _ _ _ _ _).mp hm
-        have hmark : (cfg.tapes.workTapeSymbols tape).isSome := by
-          simpa [Turing.Cfg.workTapeSymbols] using hmarks 0 (by omega)
-        obtain ⟨hidx, _⟩ := ((guessWorkWord tape).step?_eq_some_iff _ _ _).mp hstep
-        simp only [guessWorkWord_actions_length tape cfg hstate, hmark, ite_true] at hidx
-        let bit := idx == 1
-        have hbit : bit.toNat = idx := by
-          rcases (by omega : idx = 0 ∨ idx = 1) with hi | hi <;> simp [bit, hi]
-        have he := guessWorkWord_step_bit tape bit cfg hstate hmark
-        rw [hbit, hstep, Option.some.injEq] at he
-        subst next
-        obtain ⟨hm', hb'⟩ := writeWorkBit_marked_suffix tape cfg.tapes bit hmarks hblank
+        have hm0 : (cfg.tapes.workTapeSymbols tape).isSome := by
+          simpa [Turing.Cfg.workTapeSymbols] using hmarks 0 (Nat.succ_pos _)
+        obtain ⟨hidx, rfl⟩ := (guessWorkWord_step?_bit_iff tape cfg hstate hm0 idx next).mp hstep
+        obtain ⟨hm', hb'⟩ := writeWorkBit_marked_suffix tape cfg.tapes (idx == 1) hmarks hblank
         obtain ⟨word, hword, hr⟩ := ih _ rfl hm' hb' _ hrest
-        exact ⟨bit :: word, by simp [hword], by rw [trace_cons, hbit, ← hr]⟩
+        have hbit : (idx == 1).toNat = idx := by
+          rcases (by omega : idx = 0 ∨ idx = 1) with rfl | rfl <;> rfl
+        exact ⟨(idx == 1) :: word, by simp [hword], by rw [trace_cons, hbit, ← hr]⟩
   · rintro ⟨word, rfl, rfl⟩
     exact (mem_branches_iff _ _ _ _).mpr
       ⟨by simp, _, guessWorkWord_runBranch tape cfg word hstate hmarks hblank, rfl⟩

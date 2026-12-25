@@ -187,8 +187,8 @@ theorem Action.apply?_mapState {k : ℕ} {Symbol StackSym State State' : Type*} 
     (f : Option State → Option State') (act : Action k Symbol StackSym State)
     (cfg : Cfg k Symbol StackSym State input) :
     (act.mapState f).apply? (cfg.mapState f) = (act.apply? cfg).map (Cfg.mapState f) := by
-  simp only [Action.apply?, Option.map_map]
-  rfl
+  cases h : act.stackOp.apply? cfg.stack <;>
+    simp [Action.apply?, Action.mapState, Cfg.mapState, h, Turing.Action.apply, Turing.Cfg.mapState]
 
 lemma Action.apply?_eq_some_iff {k : ℕ} {Symbol StackSym State : Type*} {input : List Symbol}
     {act : Action k Symbol StackSym State} {cfg cfg' : Cfg k Symbol StackSym State input} :
@@ -249,11 +249,9 @@ private lemma Step.forgetStack {c c' : Cfg k Symbol StackSym State input} (h : M
     M.forgetStack.Step c.tapes c'.tapes := by
   cases hs : c.tapes.state with
   | none =>
-    rw [Step, hs] at h
-    exact (MultiTapeNTM.step_of_halt hs).2 (congrArg Cfg.tapes h)
+    exact (MultiTapeNTM.step_of_halt hs).2 (congrArg Cfg.tapes ((step_of_halt hs).mp h))
   | some q =>
-    rw [Step, hs] at h
-    obtain ⟨act, htr, happly⟩ := h
+    obtain ⟨act, htr, happly⟩ := by simpa only [Step, hs] using h
     obtain ⟨_, -, rfl⟩ := Action.apply?_eq_some_iff.mp happly
     rw [MultiTapeNTM.Step, hs]
     exact ⟨act.tape, ⟨c.topSym, act.stackOp, htr⟩, rfl⟩
@@ -269,25 +267,25 @@ lemma Step.workTapes_eq_of_ne {c c' : Cfg k Symbol StackSym State input} (h : M.
     c'.tapes.workTapes i z = c.tapes.workTapes i z :=
   MultiTapeNTM.Step.workTapes_eq_of_ne h.forgetStack hz
 
+private lemma Step.stack_eq_or_apply? {c c' : Cfg k Symbol StackSym State input} (h : M.Step c c') :
+    c'.stack = c.stack ∨ ∃ op : StackOp StackSym, op.apply? c.stack = some c'.stack := by
+  cases hs : c.tapes.state with
+  | none => exact .inl ((step_of_halt hs).mp h ▸ rfl)
+  | some q =>
+    obtain ⟨act, -, hact⟩ := by simpa only [Step, hs] using h
+    obtain ⟨_, hstack, rfl⟩ := Action.apply?_eq_some_iff.mp hact
+    exact .inr ⟨act.stackOp, hstack⟩
+
 /-- A single step increases the stack height by at most one. -/
 lemma Step.stackHeight_le {c c' : Cfg k Symbol StackSym State input} (h : M.Step c c') :
-    c'.stack.length ≤ c.stack.length + 1 := by
-  unfold Step at h
-  split at h
-  · exact h ▸ Nat.le_succ _
-  · obtain ⟨_, -, hact⟩ := h
-    obtain ⟨_, hstack, rfl⟩ := Action.apply?_eq_some_iff.mp hact
-    exact StackOp.length_le_of_apply? hstack
+    c'.stack.length ≤ c.stack.length + 1 :=
+  h.stack_eq_or_apply?.elim (· ▸ Nat.le_succ _) fun ⟨_, hs⟩ => StackOp.length_le_of_apply? hs
 
 /-- A single step decreases the stack height by at most one. -/
 lemma Step.le_stackHeight_add_one {c c' : Cfg k Symbol StackSym State input} (h : M.Step c c') :
-    c.stack.length ≤ c'.stack.length + 1 := by
-  unfold Step at h
-  split at h
-  · exact h ▸ Nat.le_succ _
-  · obtain ⟨_, -, hact⟩ := h
-    obtain ⟨_, hstack, rfl⟩ := Action.apply?_eq_some_iff.mp hact
-    exact StackOp.le_length_add_one_of_apply? hstack
+    c.stack.length ≤ c'.stack.length + 1 :=
+  h.stack_eq_or_apply?.elim (· ▸ Nat.le_succ _) fun ⟨_, hs⟩ =>
+    StackOp.le_length_add_one_of_apply? hs
 
 /-- The one-step relation as a `SetRel`. -/
 abbrev stepRel (M : AuxPDA k Symbol StackSym State) (input : List Symbol) :
@@ -316,9 +314,9 @@ lemma last_eq_of_head_halted (p : M.RunPath input) (h : p.head.Halted) : p.last 
   induction p using RelSeries.inductionOn' with
   | singleton c => rfl
   | snoc p c hc ih =>
-    have hp : p.last = p.head := ih (by simpa using h)
-    have hh : p.last.Halted := hp ▸ (show p.head.Halted by simpa using h)
-    simpa using ((step_of_halt hh).mp hc).trans hp
+    have hp := ih (by simpa using h)
+    simpa only [RelSeries.last_snoc, RelSeries.head_snoc] using
+      ((step_of_halt (hp ▸ (by simpa using h))).mp hc).trans hp
 
 /-- The last configuration equals any earlier halted configuration. -/
 lemma last_eq_of_halted (p : M.RunPath input) (i : Fin (p.length + 1)) (h : (p i).Halted) :
@@ -341,11 +339,10 @@ lemma exists_running (p : M.RunPath input) (h : p.last.Halted) :
 theorem stackHeight_le (p : M.RunPath input) :
     p.last.stack.length ≤ p.head.stack.length + p.time := by
   induction p using RelSeries.inductionOn' with
-  | singleton c => simp [time]
-  | snoc p c hc ih =>
-    have hstep := Step.stackHeight_le hc
-    simp only [time, RelSeries.last_snoc, RelSeries.head_snoc, RelSeries.snoc_length] at ih ⊢
-    omega
+  | singleton _ => exact Nat.le_refl _
+  | snoc _ _ hc ih =>
+    simpa only [time, RelSeries.last_snoc, RelSeries.head_snoc, RelSeries.snoc_length,
+      Nat.add_assoc] using (Step.stackHeight_le hc).trans (Nat.add_le_add_right ih 1)
 
 /-- The positions visited by work-tape head `i` along a run path. The pushdown stack is not
 counted in space. -/
@@ -449,8 +446,7 @@ lemma RunsInSpace.mono {s s' : ℕ} (h : M.RunsInSpace input s) (hs : s ≤ s') 
 /-- A machine without work tapes satisfies every space bound regardless of stack usage. -/
 @[simp]
 lemma runsInSpace_zero_tapes (M : AuxPDA 0 Symbol StackSym State) (input : List Symbol) (s : ℕ) :
-    M.RunsInSpace input s := by
-  intro p
+    M.RunsInSpace input s := fun _ => by
   simp [ComputationPath.space, RunPath.space]
 
 /-- A binary `AuxPDA` accepts `input` when some computation path ends halted with output
@@ -492,9 +488,9 @@ lemma ofMultiTapeNTM_step_iff {ntm : MultiTapeNTM k Symbol State}
     simp only [Step, MultiTapeNTM.Step, ofMultiTapeNTM, hs, Action.apply?_eq_some_iff]
     refine ⟨?_, fun ⟨⟨tAct, htr, htapes⟩, hstack⟩ =>
       ⟨⟨tAct, .stay⟩, ⟨rfl, htr⟩, c₁.stack, rfl, Cfg.ext htapes hstack⟩⟩
-    rintro ⟨act, ⟨hstay, htr⟩, stack', hstack, rfl⟩
-    rw [hstay, StackOp.apply?_stay, Option.some.injEq] at hstack
-    exact ⟨⟨act.tape, htr, rfl⟩, hstack.symm⟩
+    rintro ⟨act, ⟨hstay, htr⟩, _, hstack, rfl⟩
+    exact ⟨⟨act.tape, htr, rfl⟩,
+      (Option.some.inj (by simpa only [hstay, StackOp.apply?_stay] using hstack)).symm⟩
 
 /-- Projecting an `ofMultiTapeNTM` configuration to its `Turing.Cfg` preserves steps. -/
 private def ofMultiTapeNTMTapesHom (ntm : MultiTapeNTM k Symbol State) (input : List Symbol) :
@@ -505,16 +501,6 @@ private def ofMultiTapeNTMTapesHom (ntm : MultiTapeNTM k Symbol State) (input : 
 private def ofMultiTapeNTMLiftHom (ntm : MultiTapeNTM k Symbol State) (input : List Symbol) :
     (ntm.stepRel input).Hom ((ofMultiTapeNTM ntm).stepRel input) :=
   ⟨fun c => ⟨c, []⟩, fun h => ofMultiTapeNTM_step_iff.mpr ⟨h, rfl⟩⟩
-
-private lemma ofMultiTapeNTM_space_map_tapes (ntm : MultiTapeNTM k Symbol State)
-    (p : (ofMultiTapeNTM ntm).RunPath input) :
-    MultiTapeNTM.RunPath.space (RelSeries.map p (ofMultiTapeNTMTapesHom ntm input)) = p.space :=
-  Finset.sum_congr rfl fun _ _ => congrArg Finset.card (Finset.image_congr fun _ _ => rfl)
-
-private lemma ofMultiTapeNTM_space_map_lift (ntm : MultiTapeNTM k Symbol State)
-    (p : ntm.RunPath input) :
-    RunPath.space (RelSeries.map p (ofMultiTapeNTMLiftHom ntm input)) = p.space :=
-  Finset.sum_congr rfl fun _ _ => congrArg Finset.card (Finset.image_congr fun _ _ => rfl)
 
 private lemma head_map_lift {ntm : MultiTapeNTM k Symbol State}
     (p : ntm.ComputationPath input) :
@@ -531,22 +517,14 @@ private lemma head_map_tapes {ntm : MultiTapeNTM k Symbol State}
 /-- `ofMultiTapeNTM` preserves work-tape space bounds exactly. -/
 theorem ofMultiTapeNTM_runsInSpace_iff {ntm : MultiTapeNTM k Symbol State} {s : ℕ} :
     (ofMultiTapeNTM ntm).RunsInSpace input s ↔ ntm.RunsInSpace input s :=
-  ⟨fun h p => (ofMultiTapeNTM_space_map_lift ntm p.toRunPath).symm.trans_le
-    (h ⟨RelSeries.map p.toRunPath (ofMultiTapeNTMLiftHom ntm input), head_map_lift p⟩),
-   fun h p => (ofMultiTapeNTM_space_map_tapes ntm p.toRunPath).symm.trans_le
-    (h ⟨RelSeries.map p.toRunPath (ofMultiTapeNTMTapesHom ntm input), head_map_tapes p⟩)⟩
+  ⟨fun h p => h ⟨p.toRunPath.map (ofMultiTapeNTMLiftHom ntm input), head_map_lift p⟩,
+   fun h p => h ⟨p.toRunPath.map (ofMultiTapeNTMTapesHom ntm input), head_map_tapes p⟩⟩
 
 /-- `ofMultiTapeNTM` preserves all-branches time bounds exactly. -/
 theorem ofMultiTapeNTM_runsInTime_iff {ntm : MultiTapeNTM k Symbol State} {t : ℕ} :
     (ofMultiTapeNTM ntm).RunsInTime input t ↔ ntm.RunsInTime input t :=
-  ⟨fun h p hp =>
-    h ⟨RelSeries.map p.toRunPath (ofMultiTapeNTMLiftHom ntm input), head_map_lift p⟩
-      (by simpa [ComputationPath.time, RunPath.time,
-        MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time] using hp),
-   fun h p hp =>
-    h ⟨RelSeries.map p.toRunPath (ofMultiTapeNTMTapesHom ntm input), head_map_tapes p⟩
-      (by simpa [ComputationPath.time, RunPath.time,
-        MultiTapeNTM.ComputationPath.time, MultiTapeNTM.RunPath.time] using hp)⟩
+  ⟨fun h p hp => h ⟨p.toRunPath.map (ofMultiTapeNTMLiftHom ntm input), head_map_lift p⟩ hp,
+   fun h p hp => h ⟨p.toRunPath.map (ofMultiTapeNTMTapesHom ntm input), head_map_tapes p⟩ hp⟩
 
 /-- `ofMultiTapeNTM` preserves acceptance exactly. -/
 theorem ofMultiTapeNTM_accepts_iff {ntm : MultiTapeNTM k Bool State} {input : List Bool} :
