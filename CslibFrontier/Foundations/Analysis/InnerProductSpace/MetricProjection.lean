@@ -42,6 +42,8 @@ hypotheses.
 * `Cslib.norm_metricProjection_sub_le`: the Pythagorean inequality `‖Π y - z‖ ≤ ‖y - z‖` for
   `z ∈ K`, [Hazan2022] Theorem 2.1.
 * `Cslib.lipschitzWith_metricProjection`: the projection is nonexpansive.
+* `Cslib.convexOn_univ_distToSet`, `Cslib.convexOn_distToSet`: Euclidean distance to a complete
+  convex set is convex.
 * `Cslib.exists_strict_sep_compact_complete`: strict separating hyperplane between disjoint compact
   convex and complete convex sets.
 * `Cslib.metricProjection_nonposOrthant`, `Cslib.sub_metricProjection_nonposOrthant`,
@@ -196,6 +198,28 @@ theorem distToSet_pos_of_not_mem {S : Set E} (hne : S.Nonempty) (hc : IsComplete
 theorem continuous_distToSet {S : Set E} (hne : S.Nonempty) (hc : IsComplete S)
     (hS : Convex ℝ S) : Continuous (distToSet S) :=
   (continuous_id.sub (lipschitzWith_metricProjection hne hc hS).continuous).norm
+
+/-- Euclidean distance `distToSet S` to a nonempty complete convex set `S` is convex on the ambient
+space. -/
+theorem convexOn_univ_distToSet {S : Set E} (hne : S.Nonempty) (hc : IsComplete S)
+    (hS : Convex ℝ S) : ConvexOn ℝ Set.univ (distToSet S) := by
+  refine ⟨convex_univ, fun x _ y _ a b ha hb hab => ?_⟩
+  calc distToSet S (a • x + b • y)
+      ≤ ‖(a • x + b • y) - (a • metricProjection S x + b • metricProjection S y)‖ :=
+        distToSet_le_norm_sub hc hS
+          (hS (metricProjection_mem hne hc hS x) (metricProjection_mem hne hc hS y) ha hb hab) _
+    _ = ‖a • (x - metricProjection S x) + b • (y - metricProjection S y)‖ := by
+        rw [smul_sub, smul_sub, add_sub_add_comm]
+    _ ≤ ‖a • (x - metricProjection S x)‖ + ‖b • (y - metricProjection S y)‖ :=
+        norm_add_le _ _
+    _ = a • distToSet S x + b • distToSet S y := by
+        simp only [norm_smul_of_nonneg ha, norm_smul_of_nonneg hb, distToSet, smul_eq_mul]
+
+/-- Euclidean distance `distToSet S` to a nonempty complete convex set `S` is convex on every
+convex subset `K`. -/
+theorem convexOn_distToSet {K S : Set E} (hK : Convex ℝ K) (hne : S.Nonempty)
+    (hc : IsComplete S) (hS : Convex ℝ S) : ConvexOn ℝ K (distToSet S) :=
+  (convexOn_univ_distToSet hne hc hS).subset (Set.subset_univ K) hK
 
 /-- Separating-hyperplane lemma: if `C` is nonempty, compact, convex and `S` is nonempty, complete,
 convex, and `Disjoint C S`, then a nearest point `c₀ ∈ C` to `S` gives `δ = distToSet S c₀ > 0`

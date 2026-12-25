@@ -1219,8 +1219,9 @@ example :
     (satisfiesResponseCondition_iff_halfspace ⟨0, le_rfl⟩ isClosed_Iic.isComplete
       (convex_Iic 0)).not.mp unapproachablePayoff_not_response⟩
 
-/-- Applying the necessity converse (`exists_nonapproachable_dist_ge`) to the game above gives a
-stationary adversary `q` and positive gap `δ > 0` holding uniformly for all horizons `T ≥ 1`. -/
+/-- Applying the open-loop necessity converse (`exists_nonapproachable_dist_ge`) to the game above
+gives a stationary adversary `q` and positive gap `δ > 0` holding uniformly for all horizons
+`T ≥ 1`. -/
 example :
     ∃ (q : Bool → ℝ) (δ : ℝ),
       (∀ j, 0 ≤ q j) ∧ ∑ j, q j = 1 ∧ 0 < δ ∧
@@ -1230,6 +1231,23 @@ example :
             (vecAvg (fun t => bilinearPayoff unapproachablePayoff (p t) q) T) :=
   exists_nonapproachable_dist_ge ⟨0, le_rfl⟩ isClosed_Iic.isComplete (convex_Iic 0)
     unapproachablePayoff_not_response
+
+/-- Adaptive `FeedbackRule` non-approachability check on `unapproachablePayoff` via
+`exists_adaptive_nonapproachable_expect_dist_ge`: a single stationary mixed adversary `q ∈ Δ(Bool)`
+and gap `δ > 0` force `δ ≤ 𝔼[distToSet (Iic 0) (T⁻¹ • sumJointPayoff)]` across all horizons
+`T ≥ 1` and every adaptive `rule : FeedbackRule Bool ℝ`. -/
+example :
+    ∃ (q : Bool → ℝ) (δ : ℝ),
+      (∀ j, 0 ≤ q j) ∧ ∑ j, q j = 1 ∧ 0 < δ ∧
+      ∀ (T : ℕ), 0 < T →
+        ∀ (rule : FeedbackRule Bool ℝ),
+          δ ≤ expectJointHistory (rule.toJointStrategy unapproachablePayoff) q T []
+            (fun h => distToSet (Set.Iic (0 : ℝ))
+              ((T : ℝ)⁻¹ • sumJointPayoff unapproachablePayoff h)) := by
+  obtain ⟨q, δ, hq0, hq1, hδ, hadapt⟩ :=
+    exists_adaptive_nonapproachable_expect_dist_ge ⟨0, le_rfl⟩ isClosed_Iic.isComplete
+      (convex_Iic 0) unapproachablePayoff_not_response
+  exact ⟨q, δ, hq0, hq1, hδ, fun T hT rule => hadapt T hT (rule.toJointStrategy _)⟩
 
 /-! ### Calibrated forecasting (`Calibration`) -/
 
