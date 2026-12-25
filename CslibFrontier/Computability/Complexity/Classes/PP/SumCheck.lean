@@ -37,9 +37,10 @@ arguments [LundFortnowKarloffNisan1992], [Vinodchandran2005]:
   `φ` to the product over clauses. Summing over `{0, 1} ^ φ.numVars` yields `SharpSAT φ`, while
   Boolean suffixes keep every univariate round polynomial of degree at most `φ.vars.length`.
 * **Represented-field Lagrange sum-check** (`Cslib.FieldOps.evalCNF`, `Cslib.FieldOps.verify`):
-  executable CNF evaluation and the `m`-round verifier over any `Cslib.FieldOps` representation,
-  together with generic completeness, soundness (at most `2 * m * D / q` of the `(m * W)`-bit
-  challenge strings), and polynomial-time certificates.
+  executable CNF evaluation and the `m`-round verifier over any `Cslib.FieldOps` representation
+  (rejecting challenge lists with `zs.length ≠ φ.numVars`), together with generic completeness,
+  soundness (at most `2 * m * D / q` of the `(m * W)`-bit challenge strings), and polynomial-time
+  certificates.
 * **Fixed-prime instantiation** (`evalMod`, `lagrangeEvalMod`, `sumCheckVerify`): specialization to
   `Cslib.FieldOps.zmodOps p`, agreeing with `cnfPoly` and `Lagrange.interpolate` in `ZMod p` for
   prime `p > D`.
@@ -445,12 +446,14 @@ private enc_structure encState (α : Type) (encα : α ↪ List Bool) : SumCheck
     else
       ⟨st.prefixVals, ops.zero, false⟩
 
-/-- Run the `m`-round sum-check verifier over the challenge list `zs` and perform the final
-evaluation check against `ops.evalCNF φ`. -/
+/-- Run the `φ.numVars`-round sum-check verifier over the challenge list `zs` (rejecting
+challenge lists with `zs.length ≠ φ.numVars`) and perform the final evaluation check against
+`ops.evalCNF φ`. -/
 @[expose] def verify [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (c₀ : α)
     (oracle : List α → ℕ → α) (zs : List α) : Bool :=
-  let final := zs.foldl (ops.sumCheckStep φ oracle) ⟨[], ops.norm c₀, true⟩
-  final.passed && decide (ops.norm final.claim = ops.norm (ops.evalCNF φ final.prefixVals))
+  decide (zs.length = φ.numVars) &&
+    let final := zs.foldl (ops.sumCheckStep φ oracle) ⟨[], ops.norm c₀, true⟩
+    final.passed && decide (ops.norm final.claim = ops.norm (ops.evalCNF φ final.prefixVals))
 
 /-- Any predicate satisfied by `ops.one` and every output of `ops.mul` holds on `ops.evalCNF`. -/
 theorem evalCNF_closed (ops : FieldOps α) {P : α → Prop}
@@ -545,7 +548,7 @@ theorem verify_complete [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF �
     ops.verify φ c₀ oracle zs = true := by
   obtain ⟨hpass, hlen, hclaim⟩ := h.foldl_step_complete φ hD oracle honest zs [] (ops.norm c₀)
     (by simp [hzs]) (by simp) (by rw [h.toRing_norm, hc₀, List.map_nil, partialSum_nil])
-  simp only [verify, Bool.and_eq_true, decide_eq_true_eq, hpass, true_and, h.norm_eq_iff]
+  simp only [verify, Bool.and_eq_true, decide_eq_true_eq, hzs, hpass, true_and, h.norm_eq_iff]
   rw [hclaim, partialSum_of_length_eq φ (by simp [hlen]), h.toRing_evalCNF]
   exact cnfPoly_congr fun v _ => by rw [← h.toRing_zero, List.getD_map]
 
@@ -697,8 +700,8 @@ theorem verify_sound [DecidableEq α] (h : ops.Lawful toField q) (φ : CNF ℕ) 
   rw [← pow_mul, Nat.mul_comm W] at hmain
   refine (Nat.mul_le_mul_left q
     (le_of_eq (Finset.card_equiv BitString.blocksEquiv fun v => ?_))).trans hmain
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, verify,
-    BitString.listRows_eq_ofFn, BitString.ofList_ofFn, List.map_ofFn]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, verify, BitString.listRows_eq_ofFn,
+    BitString.ofList_ofFn, List.map_ofFn, List.length_ofFn, decide_true, Bool.true_and]
   rfl
 
 end Lawful
@@ -783,8 +786,9 @@ open Cslib.Logic.PL Finset Polynomial Turing.MultiTapeTM
 @[expose] def lagrangeEvalMod (p D z : ℕ) (ys : List ℕ) : ℕ :=
   (FieldOps.zmodOps p).lagrangeEval D z ys
 
-/-- Run the `m`-round sum-check verifier over the challenge list `zs` and perform the final
-evaluation check against `evalMod p φ`. -/
+/-- Run the `φ.numVars`-round sum-check verifier over the challenge list `zs` (rejecting
+challenge lists with `zs.length ≠ φ.numVars`) and perform the final evaluation check against
+`evalMod p φ`. -/
 @[expose] def sumCheckVerify (φ : CNF ℕ) (p c₀ : ℕ) (oracle : List ℕ → ℕ → ℕ)
     (zs : List ℕ) : Bool :=
   (FieldOps.zmodOps p).verify φ c₀ oracle zs

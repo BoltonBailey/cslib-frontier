@@ -169,6 +169,27 @@ example :
     SumCheck.lagrangeEvalMod_lt (by omega) 2 3 [1, 2, 3],
     rfl, rfl, rfl⟩
 
+/-- Challenge-length validation: truncated (`zs.length < φ.numVars`) and oversized
+(`zs.length > φ.numVars`) challenge lists are rejected, while full `φ.numVars`-round honest
+transcripts are accepted. -/
+example :
+    let impCNF : CNF ℕ := [[(0, false), (1, true)]]
+    let impOracle : List ℕ → ℕ → ℕ := fun r u =>
+      ∑ b : Fin (impCNF.numVars - (r ++ [u]).length) → Bool,
+        SumCheck.evalMod 11 impCNF ((r ++ [u]) ++ (List.ofFn b).map Bool.toNat)
+    SumCheck.sumCheckVerify impCNF 11 1 (fun _ _ => 0) [] = false ∧
+    SumCheck.sumCheckVerify impCNF 11 3 impOracle [4] = false ∧
+    SumCheck.sumCheckVerify impCNF 11 3 impOracle [4, 5, 6] = false ∧
+    SumCheck.sumCheckVerify emptyCNF 7 1 (fun _ _ => 0) [0] = false ∧
+    SumCheck.sumCheckVerify impCNF 11 3 impOracle [4, 5] = true := by
+  decide
+
+/-- Generic challenge-length rejection across arbitrary `FieldOps` and `sumCheckVerify`. -/
+example {α : Type} [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (c₀ : α)
+    (oracle : List α → ℕ → α) {zs : List α} (hzs : zs.length ≠ φ.numVars) :
+    ops.verify φ c₀ oracle zs = false := by
+  simp [FieldOps.verify, hzs]
+
 /-- Polynomial-time certificate instantiation for `sumCheckVerify` with a constant zero oracle. -/
 example :
     ComputableInPolyTime
