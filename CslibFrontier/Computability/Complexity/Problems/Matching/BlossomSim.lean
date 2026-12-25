@@ -11,8 +11,9 @@ public import CslibFrontier.Algorithms.Lean.Matching.Blossom.Algorithm
 public import CslibFrontier.Computability.Complexity.Problems.Matching.BlossomFlatSteps
 public import CslibFrontier.Computability.Complexity.Problems.TSP.Approximation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Foundations.Data.List.Finset
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.List.Range
 
 /-!
 # Simulation Between Flat Arena Operations and Edmonds' Weighted Blossom Algorithm
@@ -286,49 +287,7 @@ theorem append {nodes extra : List FlatNode} {n id : ℕ} {b : Blossom n}
 
 /-! ### Exact simulation of `flatBase`, `flatAllSubNodes`, `flatVerts`, `flatInternalMatching` -/
 
-private theorem treeSize_eq_card_add_nonTrivialCount {n : ℕ} :
-    ∀ (b : Blossom n), b.StructValid → b.treeSize = b.verts.card + b.nonTrivialCount
-  | .leaf v, _ => by
-    simp [Blossom.treeSize, Blossom.verts_leaf, Blossom.nonTrivialCount]
-  | .node w head tail, hb => by
-    obtain ⟨_, hsub_val, hdisj, _, _⟩ := (Blossom.structValid_node_iff w head tail).mp hb
-    have hnt : (Blossom.node w head tail).nonTrivialCount =
-        1 + ((head :: tail).map fun s => s.sub.nonTrivialCount).sum := by
-      rw [Blossom.nonTrivialCount]
-      congr 2
-      rw [List.map_attach_eq_pmap, List.pmap_eq_map]
-    rw [Blossom.treeSize_node, hnt]
-    have hcard : (Blossom.node w head tail).verts.card =
-        ((head :: tail).map fun s => s.sub.verts.card).sum := by
-      rw [Blossom.verts_node]
-      have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
-        List.pairwise_map.mpr hdisj
-      simpa only [List.map_map, Function.comp_def] using
-        Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
-    rw [hcard]
-    have hsum : ((head :: tail).map fun s => s.sub.treeSize).sum =
-        ((head :: tail).map fun s => s.sub.verts.card).sum +
-        ((head :: tail).map fun s => s.sub.nonTrivialCount).sum := by
-      have hcongr : ((head :: tail).map fun s => s.sub.treeSize) =
-          ((head :: tail).map fun s => s.sub.verts.card + s.sub.nonTrivialCount) :=
-        List.map_congr_left fun s hs => by
-          have hsz := Blossom.sizeOf_sub_lt_node_of_mem w head tail hs
-          exact treeSize_eq_card_add_nonTrivialCount s.sub (hsub_val s hs)
-      rw [hcongr]
-      induction (head :: tail) with
-      | nil => simp
-      | cons s ls ihs => simp only [List.map_cons, List.sum_cons]; omega
-    omega
-termination_by b => sizeOf b
-decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
-
-theorem treeSize_le_two_mul_card {n : ℕ} {b : Blossom n} (hb : b.StructValid) :
-    b.treeSize ≤ 2 * b.verts.card := by
-  have hnt := Blossom.two_mul_nonTrivialCount_le_card hb
-  have hts := treeSize_eq_card_add_nonTrivialCount b hb
-  omega
-
-theorem flatBaseStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Blossom n}
+private theorem flatBaseStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Blossom n}
     (ht : TreeNode nodes n id b) :
     ∀ k, b.nonTrivialCount ≤ k →
       ∃ lid, (flatBaseStep nodes)^[k] id = lid ∧ lid < nodes.length ∧
@@ -352,11 +311,7 @@ theorem flatBaseStep_iter_eq {nodes : List FlatNode} {n id : ℕ} {b : Blossom n
       simp only [flatBaseStep, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hid,
         Option.getD_some, hnd, Bool.false_eq_true, ↓reduceIte, List.headD_eq_head?,
         List.head?_eq_getElem?, List.getElem?_eq_getElem hsz0, Option.getD_some]
-    have hnt : (Blossom.node w head tail).nonTrivialCount =
-        1 + ((head :: tail).map fun s => s.sub.nonTrivialCount).sum := by
-      rw [Blossom.nonTrivialCount]
-      congr 2
-      rw [List.map_attach_eq_pmap, List.pmap_eq_map]
+    have hnt := Blossom.nonTrivialCount_node w head tail
     cases k with
     | zero =>
       rw [hnt] at hk
@@ -496,7 +451,7 @@ theorem flatAllSubNodes_eq_subIds {nodes : List FlatNode} {n id : ℕ} {b : Blos
     flatAllSubNodes nodes n id = subIds nodes id := by
   have hlen : (subIds nodes id).length ≤ 2 * n := by
     rw [ht.length_subIds_eq_treeSize]
-    have h1 := treeSize_le_two_mul_card hb
+    have h1 := Blossom.treeSize_le_two_mul_card hb
     have h2 : b.verts.card ≤ n := by simpa using Finset.card_le_univ b.verts
     omega
   simp only [flatAllSubNodes, ht.id_lt, ↓reduceIte]
@@ -583,12 +538,6 @@ theorem flatOddSlotEdges_eq {n : ℕ} :
   | [_], _ :: _ :: _, hlen, _ => by simp at hlen
   | _ :: _ :: _, [_], hlen, _ => by simp at hlen
 
-private theorem sum_flatMap_int {α : Type*} (l : List α) (f : α → List ℤ) :
-    (l.flatMap f).sum = (l.map fun x => (f x).sum).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp [List.flatMap_cons, List.sum_append, ih]
-
 theorem flatInternalMatching_eq {nodes : List FlatNode} {n id : ℕ} {b : Blossom n}
     (ht : TreeNode nodes n id b) (hb : b.StructValid) :
     flatInternalMatching nodes n id = b.internalMatching.map fun e => (e.1.val, e.2.val) := by
@@ -603,31 +552,12 @@ theorem flatInternalMatching_eq {nodes : List FlatNode} {n id : ℕ} {b : Blosso
       List.reverse_cons, List.flatMap_append, List.reverse_flatMap, List.reverse_reverse,
       List.map_append, List.map_flatMap]
     congr 1
-    · rw [List.flatMap_assoc]
-      have hcongr : ∀ (l₁ : List FlatSlot) (l₂ : List (BlossomSlot (Blossom n) n)),
-          l₁.length = l₂.length →
-          (∀ (i : ℕ) (h₁ : i < l₁.length) (h₂ : i < l₂.length),
-            ((subIds nodes (l₁[i]'h₁).child).reverse.flatMap fun k =>
-              let nd := nodes.getD k defaultFlatNode
-              if nd.isLeaf then [] else flatOddSlotEdges nd.slots.tail) =
-            (l₂[i]'h₂).sub.internalMatching.map fun e => (e.1.val, e.2.val)) →
-          (l₁.flatMap fun s => (subIds nodes s.child).reverse.flatMap fun k =>
-              let nd := nodes.getD k defaultFlatNode
-              if nd.isLeaf then [] else flatOddSlotEdges nd.slots.tail) =
-          (l₂.flatMap fun s => s.sub.internalMatching.map fun e => (e.1.val, e.2.val)) := by
-        intro l₁
-        induction l₁ with
-        | nil => intro l₂ hl _; cases l₂ with | nil => rfl | cons _ _ => simp at hl
-        | cons a l₁ ihl =>
-          intro l₂ hl hmatch
-          cases l₂ with
-          | nil => simp at hl
-          | cons b l₂ =>
-            simp only [List.flatMap_cons]
-            exact congrArg₂ (· ++ ·) (hmatch 0 (by simp) (by simp))
-              (ihl l₂ (by simpa using hl) fun i h₁ h₂ =>
-                hmatch (i + 1) (by simp; omega) (by simp; omega))
-      simpa only [Function.comp_def] using hcongr fslots (head :: tail) hlen ih
+    · rw [List.flatMap_assoc, List.flatMap_def, List.flatMap_def]
+      congr 1
+      apply List.ext_getElem (by simp [hlen])
+      intro i hi _
+      simp only [List.length_map] at hi
+      simpa only [List.getElem_map, Function.comp_def] using ih i hi (hlen ▸ hi)
     · simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil,
         List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hid, Option.getD_some, hnd,
         Bool.false_eq_true, ↓reduceIte]
@@ -681,14 +611,15 @@ theorem flatOddContrib_eq {nodes : List FlatNode} {n id : ℕ} {b : Blossom n}
         fun p => (p.2 : ℤ)).sum := by
       have h1 : (head.sub.oddSetEntries ++ tail.flatMap fun s => s.sub.oddSetEntries) =
           (head :: tail).flatMap fun s => s.sub.oddSetEntries := rfl
-      rw [h1, List.flatMap_assoc, sum_flatMap_int, List.map_reverse, List.sum_reverse,
-        List.filter_flatMap, List.map_flatMap, sum_flatMap_int]
+      rw [h1, List.flatMap_assoc, List.flatMap_def, List.sum_flatten, List.map_map,
+        List.map_reverse, List.sum_reverse, List.filter_flatMap, List.map_flatMap,
+        List.flatMap_def, List.sum_flatten, List.map_map]
       congr 1
       apply List.ext_getElem (by simp [hlen])
       intro i hi _
       simp only [List.length_map] at hi
       simp only [List.getElem_map]
-      simpa only [List.getD_eq_getElem?_getD] using
+      simpa only [List.getD_eq_getElem?_getD, Function.comp_def] using
         ih i hi (hlen ▸ hi) (hsub_val _ (List.getElem_mem (hlen ▸ hi)))
     by_cases hcr : SimpleGraph.crossesCut (Blossom.node w head tail).verts s(u, v) = true
     · simp only [hcr, decide_true, ↓reduceIte, List.sum_cons, List.sum_nil, add_zero,
@@ -764,36 +695,23 @@ theorem flatFullMatching_eq {D : List (List ℕ)} {st : PhaseState D.length} {fs
     (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D))) :
     flatFullMatching D.length fst = st.fullMatching.map fun e => (e.1.val, e.2.val) := by
   rw [flatFullMatching, PhaseState.fullMatching, List.map_append, hrep.extMatch_eq,
-    List.map_flatMap]
-  congr 1
-  have hcongr : ∀ (l₁ : List FlatEntry) (l₂ : List (ForestEntry D.length)),
-      l₁.length = l₂.length →
-      (∀ (i : ℕ) (h₁ : i < l₁.length) (h₂ : i < l₂.length),
-        flatInternalMatching fst.nodes D.length (l₁[i]'h₁).nodeId =
-          (l₂[i]'h₂).blossom.internalMatching.map fun e => (e.1.val, e.2.val)) →
-      (l₁.flatMap fun fe => flatInternalMatching fst.nodes D.length fe.nodeId) =
-      (l₂.flatMap fun fe => fe.blossom.internalMatching.map fun e => (e.1.val, e.2.val)) := by
-    intro l₁
-    induction l₁ with
-    | nil => intro l₂ hl _; cases l₂ with | nil => rfl | cons _ _ => simp at hl
-    | cons a l₁ ih =>
-      intro l₂ hl hm
-      cases l₂ with
-      | nil => simp at hl
-      | cons b l₂ =>
-        simp only [List.flatMap_cons]
-        exact congrArg₂ (· ++ ·) (hm 0 (by simp) (by simp))
-          (ih l₂ (by simpa using hl) fun i h₁ h₂ => hm (i + 1) (by simp; omega) (by simp; omega))
-  exact hcongr fst.entries st.entries hrep.entries_len fun i h₁ h₂ =>
-    (hrep.entries_rep i h₂ h₁).1.flatInternalMatching_eq
-      (hv.entry_structValid (List.getElem_mem h₂))
+    List.map_flatMap, List.flatMap_def, List.flatMap_def]
+  congr 2
+  apply List.ext_getElem (by simp [hrep.entries_len])
+  intro i hi _
+  simp only [List.length_map] at hi
+  have hi' : i < st.entries.length := hrep.entries_len ▸ hi
+  simpa only [List.getElem_map, Function.comp_def] using
+    (hrep.entries_rep i hi' hi).1.flatInternalMatching_eq
+      (hv.entry_structValid (List.getElem_mem hi'))
 
 theorem flatRawEdgeDual_eq {D : List (List ℕ)} {st : PhaseState D.length} {fst : FlatPhaseState}
     (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D))) (u v : Fin D.length) :
     flatRawEdgeDual D.length fst u.val v.val = st.rawEdgeDual (u, v) := by
   simp only [flatRawEdgeDual, PhaseState.rawEdgeDual, hrep.vertexPot_eq u, hrep.vertexPot_eq v]
   congr 1
-  rw [List.filter_flatMap, List.map_flatMap, TreeNode.sum_flatMap_int, TreeNode.sum_flatMap_int]
+  rw [List.filter_flatMap, List.map_flatMap, List.flatMap_def, List.sum_flatten,
+    List.map_map, List.flatMap_def, List.sum_flatten, List.map_map]
   congr 1
   apply List.ext_getElem (by simp [hrep.entries_len])
   intro i hi _
@@ -862,70 +780,45 @@ theorem flatFindExpandIdx_eq {D : List (List ℕ)} {st : PhaseState D.length} {f
   simpa using hfind 0 fst.entries st.entries hrep.entries_len fun i h₁ h₂ =>
     hrep.entries_rep i h₂ h₁
 
-private theorem range_eq_map_val_finRange (n : ℕ) :
-    List.range n = (List.finRange n).map Fin.val := by
-  apply List.ext_getElem (by simp)
-  intro i hi _
-  simp
-
-private theorem filter_range_eq_map_val {n : ℕ} (p : ℕ → Bool) (q : Fin n → Bool)
-    (hpq : ∀ v : Fin n, p v.val = q v) :
-    (List.range n).filter p = ((List.finRange n).filter q).map Fin.val := by
-  rw [range_eq_map_val_finRange, List.filter_map]
-  congr 1
-  exact List.filter_congr fun v _ => hpq v
-
-private theorem zipIdx_flatMap_eq {α β γ : Type*} (l₁ : List α) (l₂ : List β)
-    (f₁ : α × ℕ → List γ) (f₂ : β × ℕ → List γ) (hlen : l₁.length = l₂.length)
-    (heq : ∀ (i : ℕ) (h₁ : i < l₁.length) (h₂ : i < l₂.length),
-      f₁ (l₁[i]'h₁, i) = f₂ (l₂[i]'h₂, i)) :
-    l₁.zipIdx.flatMap f₁ = l₂.zipIdx.flatMap f₂ := by
-  have haux : ∀ (k : ℕ) (a : List α) (b : List β), a.length = b.length →
-      (∀ (i : ℕ) (h₁ : i < a.length) (h₂ : i < b.length),
-        f₁ (a[i]'h₁, k + i) = f₂ (b[i]'h₂, k + i)) →
-      (a.zipIdx k).flatMap f₁ = (b.zipIdx k).flatMap f₂ := by
-    intro k a
-    induction a generalizing k with
-    | nil => intro b hl _; cases b with | nil => rfl | cons _ _ => simp at hl
-    | cons x a ih =>
-      intro b hl hm
-      cases b with
-      | nil => simp at hl
-      | cons y b =>
-        simp only [List.zipIdx_cons, List.flatMap_cons]
-        have h0 := hm 0 (by simp) (by simp)
-        simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-        refine congrArg₂ (· ++ ·) h0 (ih (k + 1) b (by simpa using hl) fun i h₁ h₂ => ?_)
-        have hi := hm (i + 1) (by simp; omega) (by simp; omega)
-        simpa only [List.getElem_cons_succ, show k + (i + 1) = k + 1 + i by omega] using hi
-  exact haux 0 l₁ l₂ hlen fun i h₁ h₂ => by simpa using heq i h₁ h₂
-
 theorem flatOuterOuterCandidates_eq {D : List (List ℕ)} {st : PhaseState D.length}
     {fst : FlatPhaseState} (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D))) :
     flatOuterOuterCandidates D.length fst =
       st.outerOuterCandidates.map fun c => ⟨c.i₁, c.i₂, c.u.val, c.v.val⟩ := by
-  rw [flatOuterOuterCandidates, PhaseState.outerOuterCandidates, List.map_flatMap]
-  refine zipIdx_flatMap_eq fst.entries st.entries _ _ hrep.entries_len fun i₁ h₁ h₁' => ?_
+  rw [flatOuterOuterCandidates, PhaseState.outerOuterCandidates, List.map_flatMap,
+    List.flatMap_def, List.flatMap_def]
+  congr 1
+  apply List.ext_getElem (by simp [hrep.entries_len])
+  intro i₁ h₁ _
+  simp only [List.length_map, List.length_zipIdx] at h₁
+  have h₁' : i₁ < st.entries.length := hrep.entries_len ▸ h₁
+  simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
   obtain ⟨ht₁, hlbl₁, _⟩ := hrep.entries_rep i₁ h₁' h₁
   have ho₁ : (fst.entries[i₁].label == 0) = (st.entries[i₁].label == .outer) := by
     rw [hlbl₁]; cases st.entries[i₁].label <;> rfl
   rw [ho₁]
   cases st.entries[i₁].label == .outer
   · simp
-  · simp only [↓reduceIte, List.map_flatMap]
-    refine zipIdx_flatMap_eq fst.entries st.entries _ _ hrep.entries_len fun i₂ h₂ h₂' => ?_
+  · simp only [↓reduceIte]
+    rw [List.map_flatMap, List.flatMap_def, List.flatMap_def]
+    congr 1
+    apply List.ext_getElem (by simp [hrep.entries_len])
+    intro i₂ h₂ _
+    simp only [List.length_map, List.length_zipIdx] at h₂
+    have h₂' : i₂ < st.entries.length := hrep.entries_len ▸ h₂
+    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
     obtain ⟨ht₂, hlbl₂, _⟩ := hrep.entries_rep i₂ h₂' h₂
     have ho₂ : (fst.entries[i₂].label == 0) = (st.entries[i₂].label == .outer) := by
       rw [hlbl₂]; cases st.entries[i₂].label <;> rfl
     rw [ho₂]
     cases (st.entries[i₂].label == .outer && i₁ != i₂)
     · simp
-    · simp only [↓reduceIte, List.map_flatMap, List.map_map, Function.comp_def]
-      rw [filter_range_eq_map_val _ _ (ht₁.flatVerts_contains_fin
-          (hv.entry_structValid (List.getElem_mem h₁'))),
-        filter_range_eq_map_val _ _ (ht₂.flatVerts_contains_fin
-          (hv.entry_structValid (List.getElem_mem h₂')))]
-      simp [List.flatMap_map, List.map_map, Function.comp_def]
+    · simp only [↓reduceIte, List.map_flatMap, List.map_map, Function.comp_def,
+        Cslib.ForMathlib.List.range_eq_map_val_finRange, List.filter_map]
+      rw [List.filter_congr fun v _ => ht₁.flatVerts_contains_fin
+          (hv.entry_structValid (List.getElem_mem h₁')) v,
+        List.filter_congr fun v _ => ht₂.flatVerts_contains_fin
+          (hv.entry_structValid (List.getElem_mem h₂')) v]
+      simp [List.flatMap_map]
 
 theorem flatFindTightOuterOuter_eq {D : List (List ℕ)} {st : PhaseState D.length}
     {fst : FlatPhaseState} (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D))) :
@@ -962,24 +855,6 @@ private theorem findMatchedPartner_map_val {n : ℕ} (M : List (Fin n × Fin n))
     st.entries[iy]'h₁ = c.y ∧ fst.entries[iy]'h₂ = fc.y) ∧
   (∃ (iz : ℕ) (h₁ : iz < st.entries.length) (h₂ : iz < fst.entries.length),
     st.entries[iz]'h₁ = c.z ∧ fst.entries[iz]'h₂ = fc.z)
-
-private theorem find?_forall₂ {α β : Type*} {R : α → β → Prop} (p₁ : α → Bool) (p₂ : β → Bool)
-    {l₁ : List α} {l₂ : List β} (h : List.Forall₂ R l₁ l₂) (hp : ∀ a b, R a b → p₁ a = p₂ b) :
-    Option.Rel R (l₁.find? p₁) (l₂.find? p₂) := by
-  induction h with
-  | nil => exact .none
-  | cons hr _ ih =>
-    simp only [List.find?_cons, hp _ _ hr]
-    cases p₂ _
-    · exact ih
-    · exact .some hr
-
-private theorem map_eq_of_forall₂ {α β γ : Type*} {R : α → β → Prop} {g₁ : α → γ} {g₂ : β → γ}
-    {l₁ : List α} {l₂ : List β} (h : List.Forall₂ R l₁ l₂) (hg : ∀ a b, R a b → g₁ a = g₂ b) :
-    l₁.map g₁ = l₂.map g₂ := by
-  induction h with
-  | nil => rfl
-  | cons hr _ ih => exact congrArg₂ List.cons (hg _ _ hr) ih
 
 private theorem entries_forall₂ {D : List (List ℕ)} {st : PhaseState D.length}
     {fst : FlatPhaseState} (hrep : RepState D st fst) :
@@ -1021,40 +896,40 @@ theorem flatOuterFreeCandidates_forall₂ {D : List (List ℕ)} {st : PhaseState
       | none => exact .nil
       | some zb =>
         simp only [Option.map_some, Option.elim_some]
-        have hfind := find?_forall₂
-          (fun z : ForestEntry D.length => z.blossom.base == zb)
-          (fun fz : FlatEntry => flatBase fst.nodes D.length fz.nodeId == zb.val)
-          (entries_forall₂ hrep)
-          fun z fz ⟨iz, hz₁, hz₂, hzeq, hfzeq⟩ => by
-            have htz := (hzeq ▸ hfzeq ▸ hrep.entries_rep iz hz₁ hz₂).1
-            rw [htz.flatBase_eq_base (hv.entry_structValid (hzeq ▸ List.getElem_mem hz₁))]
-            simp [Fin.ext_iff]
-        cases h1 : st.entries.find? (fun z => z.blossom.base == zb) <;>
-          cases h2 : fst.entries.find? (fun fz => flatBase fst.nodes D.length fz.nodeId == zb.val)
-        · exact .nil
-        · rw [h1, h2] at hfind; cases hfind
-        · rw [h1, h2] at hfind; cases hfind
-        · rw [h1, h2] at hfind
-          cases hfind with
-          | some hfz =>
-            simp only [Option.elim_some]
-            rw [filter_range_eq_map_val _ _ (htx.flatVerts_contains_fin hx_val),
-              filter_range_eq_map_val _ _ (hty.flatVerts_contains_fin hy_val),
-              List.flatMap_map]
-            refine List.rel_flatMap (List.forall₂_same.mpr fun _ _ => rfl) fun u u' hu => ?_
-            subst hu
-            rw [List.map_map]
-            refine List.forall₂_of_length_eq_of_get (by simp) fun i hi₁ hi₂ => ?_
-            simp only [List.get_eq_getElem, List.getElem_map, Function.comp_def]
-            exact ⟨rfl, rfl, ⟨iy, hy₁, hy₂, hyeq, hfyeq⟩, hfz⟩
+        rcases (entries_forall₂ hrep).find? (p := fun z => z.blossom.base == zb)
+            (q := fun fz => flatBase fst.nodes D.length fz.nodeId == zb.val)
+            (fun z fz ⟨iz, hz₁, hz₂, hzeq, hfzeq⟩ => by
+              have htz := (hzeq ▸ hfzeq ▸ hrep.entries_rep iz hz₁ hz₂).1
+              rw [htz.flatBase_eq_base (hv.entry_structValid (hzeq ▸ List.getElem_mem hz₁))]
+              simp [Fin.ext_iff]) with
+          ⟨h1, h2⟩ | ⟨z, fz, h1, h2, hfz⟩
+        · simp only [h1, h2, Option.elim_none]; exact .nil
+        · simp only [h1, h2, Option.elim_some, Cslib.ForMathlib.List.range_eq_map_val_finRange,
+            List.filter_map, Function.comp_def]
+          rw [List.filter_congr fun v _ => htx.flatVerts_contains_fin hx_val v,
+            List.filter_congr fun v _ => hty.flatVerts_contains_fin hy_val v,
+            List.flatMap_map]
+          refine List.rel_flatMap (List.forall₂_same.mpr fun _ _ => rfl) fun u u' hu => ?_
+          subst hu
+          rw [List.map_map]
+          refine List.forall₂_of_length_eq_of_get (by simp) fun i hi₁ hi₂ => ?_
+          simp only [List.get_eq_getElem, List.getElem_map, Function.comp_def]
+          exact ⟨rfl, rfl, ⟨iy, hy₁, hy₂, hyeq, hfyeq⟩, hfz⟩
 
 theorem flatFindTightOuterFree_spec {D : List (List ℕ)} {st : PhaseState D.length}
     {fst : FlatPhaseState} (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D))) :
     Option.Rel (RepOuterFreeCand st fst)
       (st.findTightOuterFree (symmCost (finDist D))) (flatFindTightOuterFree D fst) := by
   rw [PhaseState.findTightOuterFree, flatFindTightOuterFree]
-  refine find?_forall₂ _ _ (flatOuterFreeCandidates_forall₂ hrep hv) fun c fc ⟨hu, hv', _, _⟩ => ?_
-  rw [hu, hv', flatRawEdgeDual_eq hrep hv c.u c.v, flatSymmDist_eq_symmCost D c.u c.v]
+  rcases (flatOuterFreeCandidates_forall₂ hrep hv).find?
+      (p := fun c => decide (st.rawEdgeDual (c.u, c.v) = 2 * (symmCost (finDist D) c.u c.v : ℤ)))
+      (q := fun c =>
+        decide (flatRawEdgeDual D.length fst c.u c.v = 2 * (flatSymmDist D c.u c.v : ℤ)))
+      (fun c fc ⟨hu, hv', _, _⟩ => by
+        rw [hu, hv', flatRawEdgeDual_eq hrep hv c.u c.v, flatSymmDist_eq_symmCost D c.u c.v]) with
+    ⟨h1, h2⟩ | ⟨c, fc, h1, h2, hr⟩
+  · rw [h1, h2]; exact .none
+  · rw [h1, h2]; exact .some hr
 
 private theorem halfSlack_eq_of_mem_outerOuter {D : List (List ℕ)} {st : PhaseState D.length}
     (hv : st.Valid (symmCost (finDist D))) {c : PhaseState.OuterOuterCandidate D.length}
@@ -1127,9 +1002,9 @@ theorem flatComputeDualDelta_eq {D : List (List ℕ)} {st : PhaseState D.length}
       (2 * (flatSymmDist D c.u c.v : ℤ) - flatRawEdgeDual D.length fst c.u c.v).toNat) =
       (st.outerFreeCandidates.map fun c =>
         (2 * (symmCost (finDist D) c.u c.v : ℤ) - st.rawEdgeDual (c.u, c.v)).toNat) := by
-    refine (map_eq_of_forall₂ (flatOuterFreeCandidates_forall₂ hrep hv)
-      fun c fc ⟨hu, hv', _, _⟩ => ?_).symm
-    rw [hu, hv', flatSymmDist_eq_symmCost D c.u c.v, flatRawEdgeDual_eq hrep hv c.u c.v]
+    rw [← List.forall₂_eq_eq_eq, List.forall₂_map_left_iff, List.forall₂_map_right_iff]
+    exact (flatOuterFreeCandidates_forall₂ hrep hv).flip.imp fun fc c ⟨hu, hv', _, _⟩ => by
+      rw [hu, hv', flatSymmDist_eq_symmCost D c.u c.v, flatRawEdgeDual_eq hrep hv c.u c.v]
   have h3 : ((flatOuterOuterCandidates D.length fst).map fun c =>
       flatHalfSlack (flatSymmDist D c.u c.v) (flatRawEdgeDual D.length fst c.u c.v)) =
       (st.outerOuterCandidates.map fun c =>
@@ -1188,11 +1063,10 @@ private theorem find?_zipIdx_take_unique {D : List (List ℕ)} {st : PhaseState 
 
 private theorem flatAncestorsStep_iter_eq {D : List (List ℕ)} {st : PhaseState D.length}
     {fst : FlatPhaseState} (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D))) :
-    ∀ (i : ℕ) (hi : i < st.entries.length), st.entries[i].label ≠ .free →
-      ∀ (tail : List ℕ) (k : ℕ), i ≤ k →
-        (flatAncestorsStep fst.nodes fst.entries D.length)^[k] (i :: tail) =
-          PhaseState.rootPath st.entries i ++ tail
-  | i, hi, hnf, tail, k, hk => by
+    ∀ (i : ℕ), i < st.entries.length → ∀ (tail : List ℕ) (k : ℕ), i ≤ k →
+      (flatAncestorsStep fst.nodes fst.entries D.length)^[k] (i :: tail) =
+        PhaseState.rootPath st.entries i ++ tail
+  | i, hi, tail, k, hk => by
     have hi_f : i < fst.entries.length := hrep.entries_len.symm ▸ hi
     obtain ⟨_, _, hpar_eq⟩ := hrep.entries_rep i hi hi_f
     have hget_f : fst.entries.getD i defaultFlatEntry = fst.entries[i]'hi_f := by
@@ -1214,21 +1088,22 @@ private theorem flatAncestorsStep_iter_eq {D : List (List ℕ)} {st : PhaseState
     | some e =>
       rcases e with ⟨pu, pv⟩
       have hparent : ∃ (j : ℕ) (hj : j < i),
-          st.entries[j].label ≠ .free ∧ pu ∈ (st.entries[j]'(by omega)).blossom.verts := by
+          pu ∈ (st.entries[j]'(by omega)).blossom.verts := by
         cases hlbl : st.entries[i].label with
-        | free => exact absurd hlbl hnf
+        | free =>
+          have hnone := (hv.freeSpec _ (List.getElem_mem hi) hlbl).1
+          rw [hpar] at hnone
+          cases hnone
         | outer =>
-          obtain ⟨j, hj, hj_in, hp_eq, _⟩ := hv.outerChildSpec i hi hlbl (pu, pv) hpar
+          obtain ⟨j, hj, _, hp_eq, _⟩ := hv.outerChildSpec i hi hlbl (pu, pv) hpar
           have hpu : pu = (st.entries[j]'(by omega)).blossom.base := (Prod.mk.inj hp_eq).1
-          refine ⟨j, hj, by simp [hj_in], ?_⟩
-          rw [hpu]
-          exact Blossom.base_mem_verts _
+          exact ⟨j, hj, hpu ▸ Blossom.base_mem_verts _⟩
         | inner =>
-          obtain ⟨⟨p, hpar', j, hj, hj_out, hp1, _, _⟩, _⟩ := hv.innerSpec i hi hlbl
+          obtain ⟨⟨p, hpar', j, hj, _, hp1, _, _⟩, _⟩ := hv.innerSpec i hi hlbl
           have hpeq : p = (pu, pv) := Option.some.inj (hpar'.symm.trans hpar)
           rw [hpeq] at hp1
-          exact ⟨j, hj, by simp [hj_out], hp1⟩
-      obtain ⟨j, hj, hj_nf, hpu_j⟩ := hparent
+          exact ⟨j, hj, hp1⟩
+      obtain ⟨j, hj, hpu_j⟩ := hparent
       have hj_st : j < st.entries.length := by omega
       cases k with
       | zero => omega
@@ -1240,20 +1115,20 @@ private theorem flatAncestorsStep_iter_eq {D : List (List ℕ)} {st : PhaseState
             List.headD_cons, hget_f, hpar_eq, hpar, Option.map_some, Option.elim_some,
             find?_zipIdx_take_unique hrep hv hi hj hpu_j, hj]
         rw [Function.iterate_succ_apply, hstep]
-        have ih := flatAncestorsStep_iter_eq hrep hv j hj_st hj_nf (i :: tail) k (by omega)
+        have ih := flatAncestorsStep_iter_eq hrep hv j hj_st (i :: tail) k (by omega)
         have hrp := PhaseState.rootPath_eq_append_singleton_of_parent hv hi hj hpar hpu_j
         rw [ih, hrp, List.append_assoc, List.singleton_append]
 termination_by i => i
 
 theorem flatRootPath_eq {D : List (List ℕ)} {st : PhaseState D.length} {fst : FlatPhaseState}
     (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D)))
-    {i : ℕ} (hi : i < st.entries.length) (hnf : st.entries[i].label ≠ .free) :
+    {i : ℕ} (hi : i < st.entries.length) :
     flatRootPath fst.nodes fst.entries D.length i = PhaseState.rootPath st.entries i := by
   have hlen : i ≤ fst.entries.length := by
     have := hrep.entries_len
     omega
   simpa only [flatRootPath, List.append_nil] using
-    flatAncestorsStep_iter_eq hrep hv i hi hnf [] fst.entries.length hlen
+    flatAncestorsStep_iter_eq hrep hv i hi [] fst.entries.length hlen
 
 /-- `removeMatchingEdges` commutes with projecting `Fin n` endpoints to `ℕ`. -/
 theorem removeMatchingEdges_map_val {n : ℕ} (M es : List (Fin n × Fin n)) :
@@ -1284,17 +1159,6 @@ theorem RepState.entries_disj_of_ne {D : List (List ℕ)} {st : PhaseState D.len
       simpa only [List.getElem_map] using h
     exact h'.symm
 
-private theorem forall₂_filter {α β : Type*} {R : α → β → Prop} {p₁ : α → Bool} {p₂ : β → Bool}
-    {l₁ : List α} {l₂ : List β} (h : List.Forall₂ R l₁ l₂) (hp : ∀ a b, R a b → p₁ a = p₂ b) :
-    List.Forall₂ R (l₁.filter p₁) (l₂.filter p₂) := by
-  induction h with
-  | nil => exact .nil
-  | cons hr _ ih =>
-    simp only [List.filter_cons, hp _ _ hr]
-    cases p₂ _
-    · exact ih
-    · exact .cons hr ih
-
 theorem repState_growStep {D : List (List ℕ)} {st : PhaseState D.length} {fst : FlatPhaseState}
     (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D)))
     {u v : Fin D.length} {y z : ForestEntry D.length} {fy fz : FlatEntry}
@@ -1313,23 +1177,16 @@ theorem repState_growStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
   have hzb : flatBase fst.nodes D.length fz.nodeId = z.blossom.base.val :=
     htz.flatBase_eq_base hz_val
   have hiyz : iy ≠ iz := fun h => by subst h; exact hyz (hyeq.symm.trans hzeq)
-  have hfilt := forall₂_filter (entries_forall₂ hrep)
-    (p₁ := fun fe => fe.blossom.base != y.blossom.base && fe.blossom.base != z.blossom.base)
-    (p₂ := fun fe =>
+  have hfilt := List.rel_filter
+    (p := fun fe => fe.blossom.base != y.blossom.base && fe.blossom.base != z.blossom.base)
+    (q := fun fe =>
       let b := flatBase fst.nodes D.length fe.nodeId
       b != flatBase fst.nodes D.length fy.nodeId && b != flatBase fst.nodes D.length fz.nodeId)
-    fun fe ffe ⟨i, h₁, h₂, hfeq, hffeq⟩ => by
+    (fun fe ffe ⟨i, h₁, h₂, hfeq, hffeq⟩ => by
       have hti := (hfeq ▸ hffeq ▸ hrep.entries_rep i h₁ h₂).1
       have hbi := hti.flatBase_eq_base (hv.entry_structValid (hfeq ▸ List.getElem_mem h₁))
-      dsimp only
-      rw [hbi, hyb, hzb]
-      by_cases h1 : fe.blossom.base = y.blossom.base
-      · simp [h1]
-      · have h1v : fe.blossom.base.val ≠ y.blossom.base.val := fun h => h1 (Fin.ext h)
-        by_cases h2 : fe.blossom.base = z.blossom.base
-        · simp [h2]
-        · have h2v : fe.blossom.base.val ≠ z.blossom.base.val := fun h => h2 (Fin.ext h)
-          rw [bne_iff_ne.mpr h1, bne_iff_ne.mpr h2, bne_iff_ne.mpr h1v, bne_iff_ne.mpr h2v]
+      simp [hbi, hyb, hzb, Fin.ext_iff])
+    (entries_forall₂ hrep)
   have hkept_rep : List.Forall₂ (RepEntry fst.nodes D.length)
       (st.entries.filter fun fe =>
         fe.blossom.base != y.blossom.base && fe.blossom.base != z.blossom.base)
@@ -1379,25 +1236,34 @@ theorem repState_growStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
 
 /-- Finding the top-level entry whose vertex set contains `v` uniquely returns `fst.entries[i]`. -/
 theorem RepState.find?_entries_verts {D : List (List ℕ)} {st : PhaseState D.length}
-    {fst : FlatPhaseState} (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D)))
+    {fst : FlatPhaseState} (hrep : RepState D st fst) (hpart : st.toDualState.IsPartition)
     {i : ℕ} (hi₁ : i < st.entries.length) (hi₂ : i < fst.entries.length) {v : Fin D.length}
     (hv_in : v ∈ (st.entries[i]'hi₁).blossom.verts) :
     (fst.entries.find? fun fe => (flatVerts fst.nodes D.length fe.nodeId).contains v.val) =
       some (fst.entries[i]'hi₂) := by
+  have hsv : ∀ (k : ℕ) (hk : k < st.entries.length), (st.entries[k]'hk).blossom.StructValid :=
+    fun k hk => hpart.1 ⟨(st.entries[k]'hk).blossom, (st.entries[k]'hk).label⟩
+      (List.mem_map_of_mem (List.getElem_mem hk))
   cases hf :
       fst.entries.find? fun fe => (flatVerts fst.nodes D.length fe.nodeId).contains v.val with
   | none =>
     have hnone := List.find?_eq_none.mp hf _ (List.getElem_mem hi₂)
-    rw [(hrep.entries_rep i hi₁ hi₂).1.flatVerts_contains_fin
-      (hv.entry_structValid (List.getElem_mem hi₁))] at hnone
+    rw [(hrep.entries_rep i hi₁ hi₂).1.flatVerts_contains_fin (hsv i hi₁)] at hnone
     exact absurd (decide_eq_true hv_in) hnone
   | some ffe =>
     obtain ⟨k, hk₂, hget⟩ := List.mem_iff_getElem.mp (List.mem_of_find?_eq_some hf)
     have hk₁ : k < st.entries.length := hrep.entries_len ▸ hk₂
     have hp := List.find?_some hf
-    rw [← hget, (hrep.entries_rep k hk₁ hk₂).1.flatVerts_contains_fin
-      (hv.entry_structValid (List.getElem_mem hk₁))] at hp
-    have hki : k = i := hv.unique_entry_idx hk₁ hi₁ (of_decide_eq_true hp) hv_in
+    rw [← hget, (hrep.entries_rep k hk₁ hk₂).1.flatVerts_contains_fin (hsv k hk₁)] at hp
+    have hpw : st.entries.Pairwise fun a b => Disjoint a.blossom.verts b.blossom.verts := by
+      simpa only [PhaseState.toDualState, List.pairwise_map] using hpart.2.1
+    have hki : k = i := by
+      by_contra hne
+      rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
+      · exact Finset.disjoint_left.mp (List.pairwise_iff_getElem.mp hpw k i hk₁ hi₁ hlt)
+          (of_decide_eq_true hp) hv_in
+      · exact Finset.disjoint_left.mp (List.pairwise_iff_getElem.mp hpw i k hi₁ hk₁ hgt)
+          hv_in (of_decide_eq_true hp)
     exact congrArg some (hki ▸ hget.symm)
 
 /-- Finding a top-level entry by its `nodeId` uniquely returns `fst.entries[i]`. -/
@@ -1489,16 +1355,17 @@ theorem RepState.dualStep_treeNode {D : List (List ℕ)} {st : PhaseState D.leng
       exact (hch_upd j hj (hlen ▸ hj)).2
 
 theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst : FlatPhaseState}
-    (hrep : RepState D st fst) (hv : st.Valid (symmCost (finDist D)))
-    (hexp : 0 < st.exposedCount) {Δ : ℕ}
+    (hrep : RepState D st fst) {Δ : ℕ}
     (hv' : (st.dualStep Δ).Valid (symmCost (finDist D))) :
     RepState D (st.dualStep Δ) (flatDualStep D.length fst Δ) := by
+  have hpart : st.toDualState.IsPartition :=
+    DualState.isPartition_of_update (st.toDualState_dualStep Δ ▸ hv'.isPart)
   set nodes' := (flatDualStep D.length fst Δ).nodes
   have hnodes_len : nodes'.length = fst.nodes.length := by simp [nodes', flatDualStep]
   refine ⟨by simp [flatDualStep], ?_, by simp [flatDualStep, PhaseState.dualStep, hrep.entries_len],
     ?_, ?_, hrep.extMatch_eq, ?_⟩
   · intro v
-    obtain ⟨lb, hlb, hv_lb⟩ := hv.isPart.2.2 v
+    obtain ⟨lb, hlb, hv_lb⟩ := hpart.2.2 v
     obtain ⟨fe, hfe, hlb_eq⟩ := List.mem_map.mp hlb
     obtain ⟨i, hi₁, rfl⟩ := List.mem_iff_getElem.mp hfe
     have hi₂ : i < fst.entries.length := hrep.entries_len.symm ▸ hi₁
@@ -1510,8 +1377,8 @@ theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
       simpa only [List.getD_eq_getElem?_getD] using hrep.vertexPot_eq v
     simp only [flatDualStep, PhaseState.dualStep, DualState.update, List.getD_eq_getElem?_getD,
       List.getElem?_map, List.getElem?_range v.isLt, Option.map_some, Option.getD_some,
-      hrep.find?_entries_verts hv hi₁ hi₂ hv_in, Option.elim_some, hvp,
-      DualState.findTop_eq_some_of_mem hv.isPart hlb hv_lb, ← hlb_eq]
+      hrep.find?_entries_verts hpart hi₁ hi₂ hv_in, Option.elim_some, hvp,
+      DualState.findTop_eq_some_of_mem hpart hlb hv_lb, ← hlb_eq]
     rcases hst_i : st.entries[i]'hi₁ with ⟨b, lbl, par⟩
     rw [hst_i] at ht_i hlbl_i
     cases ht_i with
@@ -1578,7 +1445,10 @@ theorem repState_dualStep {D : List (List ℕ)} {st : PhaseState D.length} {fst 
                 List.mem_attach, true_and, Subtype.exists]
               exact ⟨_, hlb_mem, _, hodd_mem, rfl⟩
             simp only [encodeLabel, beq_self_eq_true, ↓reduceIte]
-            exact ⟨Nat.zero_le _, hv'.oddSet_weight_le (by rwa [PhaseState.exposedCount_dualStep])
+            have hexp' : 0 < (st.dualStep Δ).exposedCount :=
+              hv'.exposedCount_pos_of_outer (by simpa [PhaseState.dualStep] using hi₁)
+                (by simp [PhaseState.dualStep, hfe_eq])
+            exact ⟨Nat.zero_le _, hv'.oddSet_weight_le hexp'
               (symmCost_finDist_le_listMax D) hB_mem, hsl_b, hs_b'⟩
           | inner =>
             exact ⟨Nat.zero_le _, (Nat.sub_le w Δ).trans hw_b, hsl_b, hs_b'⟩

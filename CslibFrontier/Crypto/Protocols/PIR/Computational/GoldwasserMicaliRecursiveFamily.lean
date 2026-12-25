@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.N
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -95,10 +96,6 @@ namespace Cslib.Crypto.Protocols.PIR.Computational
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-private theorem listRange_eq_map_finRange (n : ℕ) :
-    List.range n = (List.finRange n).map Fin.val :=
-  List.ext_getElem (by simp) (by simp)
-
 /-- The growing recursive Goldwasser–Micali family over flat indices `Fin (s n ^ d)`. -/
 @[expose] noncomputable def gmRecursiveFamily (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (d : ℕ) (s : ℕ → ℕ) : SingleServerCPIRFamily (fun n => Fin (s n ^ d)) :=
@@ -114,7 +111,8 @@ private theorem multiOneHotBits_finFunctionFinEquiv_symm (d : ℕ) (s : ℕ → 
     multiOneHotBits (finFunctionFinEquiv.symm i) =
       gmRecursiveEncodeWord d s n (encFinNat (s n ^ d) i) := by
   simp only [multiOneHotBits, gmRecursiveEncodeWord, encFinNat_apply, ofBits_encNat,
-    oneHotBits_eq_oneHotNat, finFunctionFinEquiv_symm_apply_val, listRange_eq_map_finRange,
+    oneHotBits_eq_oneHotNat, finFunctionFinEquiv_symm_apply_val,
+    Cslib.ForMathlib.List.range_eq_map_val_finRange,
     List.flatMap_map]
 
 private theorem length_gmRecursiveEncodeWord (d : ℕ) (s : ℕ → ℕ) (n : ℕ) (w : List Bool) :
@@ -296,7 +294,7 @@ theorem gmRecReconstruct_unflattenAnswer (p q L : ℕ) :
   | 0, bs => rfl
   | d + 1, bs => by
     simp only [gmRecReconstruct, gmRecReconstructWord, ← ofBits_eq_lsbValue,
-      listRange_eq_map_finRange, List.map_map, List.ofFn_eq_map]
+      Cslib.ForMathlib.List.range_eq_map_val_finRange, List.map_map, List.ofFn_eq_map]
     congr 3
     funext ℓ
     rw [Function.comp_apply, ← gmRecReconstruct_unflattenAnswer p q L d]
@@ -402,7 +400,8 @@ theorem flattenAnswer_gmRecAnswer (N L s : ℕ) :
     simp only [flattenAnswer, gmRecAnswer, gmRecAnswerWord, hx, h0]
     cases db <;> rfl
   | d + 1, x, db, cts, q, hlen, hx, hq => by
-    simp only [flattenAnswer, gmRecAnswerWord, listRange_eq_map_finRange L, List.flatMap_map]
+    simp only [flattenAnswer, gmRecAnswerWord,
+      Cslib.ForMathlib.List.range_eq_map_val_finRange L, List.flatMap_map]
     congr 1
     funext ℓ
     have hrec : (fun g => gmRecAnswer N L s (d + 1) x q (Fin.cons ℓ g)) =
