@@ -353,7 +353,10 @@ section Rules
 variable (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
 include hD hB hK
 
-private theorem all_le_wireCap_of_outPre {fuel i w wireCap : ℕ} {os : List ℕ}
+/-- On a `Dag` whose children precede their parents, with bounded wires and a valid cache, every
+output that `Dag.outPreimagesDesc` lists at node `i < fuel` is at most any wire cap
+`wireCap ≥ dagWireCap D K`. -/
+theorem all_le_wireCap_of_outPre {fuel i w wireCap : ℕ} {os : List ℕ}
     (hi : i < fuel) (hwc : dagWireCap D K ≤ wireCap)
     (hres : D.outPreimagesDesc K D.allGates fuel i w = some os) :
     (os.all fun v => decide (v ≤ wireCap)) = true := by

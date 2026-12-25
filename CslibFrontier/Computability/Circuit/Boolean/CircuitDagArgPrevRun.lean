@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPreRun
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPredRun
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevSearch
+import CslibFrontier.Foundations.Logic.Function.Iterate
 
 /-!
 # A frame-stack machine for the previous argument slot reading a wire
@@ -27,7 +28,8 @@ step-bounded machines: the output preimages and the predicate search (at fallbac
 composition from `outPreimagesBounded` and `argPrevPredBounded`, and the outputs of a balanced
 node from `dagBalOutBounded`. At an appended family it lists the members that may read an input
 wire with a query `members`, in place of `DagCodeFamilyPrev.inputMembers`, as `preCallStep` does.
-A list of at most `2 * cap` operator outputs costs at most `4 * cap + 5` steps.
+A list of at most `2 * cap` operator outputs costs at most `4 * cap + 5` steps, so
+`argPrevBounded` runs the machine for `4 * cap + 5` steps per unit of budget.
 
 ## Main definitions
 
@@ -35,6 +37,9 @@ A list of at most `2 * cap` operator outputs costs at most `4 * cap + 5` steps.
 * `argPrevRetStep`, `argPrevCallStep`, `argPrevBalStep`, `argPrevStep`: a return step, a call
   step on a node, a call step on an interval of a balanced node, and one step of the machine.
 * `ArgPrevReturns`: a run returns a given answer within a step budget.
+* `argPrevBounded`: the search by the machine, with a step budget linear in the search budget.
+* `ArgPrevRunOk`: the conditions on the `Dag`, its cache and the parameters under which the machine
+  agrees with `Dag.argPrevDesc`.
 
 ## Main results
 
@@ -42,6 +47,10 @@ A list of at most `2 * cap` operator outputs costs at most `4 * cap + 5` steps.
   wires and a valid cache, at a balanced node whose output descents fit in `outSteps` steps and
   whose operator has at most `cap` outputs, a call on an interval of members returns the answer
   of `dagBalArgPrev`, if every call on the operator returns the answer of a search `opPrev`.
+* `argPrevStep_call_exact`: under `ArgPrevRunOk`, a call on a node returns the answer of
+  `Dag.argPrevDesc` at fallback budget `4`, within `S ≥ 4 * cap + 5` steps per unit of budget spent.
+* `argPrevBounded_eq`: under `ArgPrevRunOk`, `argPrevBounded` gives the answer of
+  `Dag.argPrevDesc` at fallback budget `4`.
 -/
 
 @[expose] public section
@@ -726,5 +735,203 @@ theorem argPrevStep_balCall_exact (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
       exact argPrevStep_balCall_succ hD hB hK hbal hOS hcap hS hOp hk0 hlen1 hlo hpow hbf ih
 
 end Balanced
+
+/-- The search for the last argument slot below `k` of node `i` that reads wire `w`, run by the
+machine with node fuel `fuel` and budget `rem` for `(4 * cap + 5) * rem + 1` steps. It answers
+`unknown` if the run has not returned to an empty stack. -/
+def argPrevBounded (members : F → ℕ → ℕ → ℕ → List ℕ) (D : Dag WireExpr SubstExpr F)
+    (K : DagCache) (AG : List Bool) (outSteps cap preSteps fuel rem i w k : ℕ) : PrevResult :=
+  match (argPrevStep members ⟨D, K, AG, outSteps, cap, preSteps⟩)^[(4 * cap + 5) * rem + 1]
+      (.call fuel rem i w k []) with
+  | .ret val _ [] => val
+  | _ => .unknown
+
+/-! ### Calls on a node -/
+
+section Calls
+
+variable [DagCodeFamilyPrev F]
+
+/-- The conditions under which a call of the machine returns the answer of `Dag.argPrevDesc`:
+every output descent fits in `outSteps` steps, `PreExecBound` holds with `preSteps` steps at the
+earlier part of every composition, at an appended family and at a balanced node with `m` members
+the query `members` lists the same members below `m` as `DagCodeFamilyPrev.inputMembers` for every
+input wire, and the operator of a balanced node with at least two members has at most `cap`
+outputs. Unlike `Dag.ArgPrevOk`, which bounds the budget the search needs, it concerns the machine.
+-/
+structure ArgPrevRunOk (members : F → ℕ → ℕ → ℕ → List ℕ) (D : Dag WireExpr SubstExpr F)
+    (K : DagCache) (outSteps cap preSteps : ℕ) : Prop where
+  /-- Every output descent fits in `outSteps` steps. -/
+  outSteps_le : ∀ j < D.nodes.length, dagOutSteps D j ≤ outSteps
+  /-- `PreExecBound` holds at the earlier part of a composition. -/
+  comp : ∀ {i n d c : ℕ}, D.nodes[i]? = some (.comp n d c) →
+    PreExecBound members D K outSteps cap c preSteps
+  /-- `members` lists the members of an appended family that may read an input wire. -/
+  pi : ∀ {i n m : ℕ} {fam : F}, D.nodes[i]? = some (.pi n m fam) → ∀ w < n,
+    (members fam n m w).filter (· < m) = (DagCodeFamilyPrev.inputMembers fam n m w).filter (· < m)
+  /-- `members` lists the members of a balanced node that may read an input wire. -/
+  balanced : ∀ {i n op unit m : ℕ} {fam : F}, D.nodes[i]? = some (.balanced n op unit m fam) →
+    ∀ w < n, (members fam n m w).filter (· < m) =
+      (DagCodeFamilyPrev.inputMembers fam n m w).filter (· < m)
+  /-- The operator of a balanced node with at least two members has at most `cap` outputs. -/
+  opCap : ∀ {i n op unit m : ℕ} {fam : F}, D.nodes[i]? = some (.balanced n op unit m fam) →
+    2 ≤ m → K.outputCount op ≤ cap
+
+variable {members : F → ℕ → ℕ → ℕ → List ℕ} {D : Dag WireExpr SubstExpr F} {K : DagCache}
+  {outSteps cap preSteps S : ℕ}
+
+/-- The step of `argPrevStep_call_exact` at a composition, from the runs of the calls on its two
+parts with node fuel `f`. -/
+private theorem argPrevStep_call_comp (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) (hok : ArgPrevRunOk members D K outSteps cap preSteps)
+    (hS : 4 * cap + 5 ≤ S) {f r i w k n d c : ℕ} {ks : List ArgPrevCont} (hk0 : k ≠ 0)
+    (hx : D.nodes[i]? = some (.comp n d c)) (hf : f < D.nodes.length) (hc : c < f) (hd : d < f)
+    (ih : ∀ j < f, ∀ rem u lim ks,
+      ArgPrevReturns members ⟨D, K, D.allGates, outSteps, cap, preSteps⟩ S rem ks
+        (.call f rem j u lim ks) (D.argPrevDesc K D.allGates D.nodes.length 4 f rem j u lim)) :
+    ArgPrevReturns members ⟨D, K, D.allGates, outSteps, cap, preSteps⟩ S (r + 1) ks
+      (.call (f + 1) (r + 1) i w k ks)
+      (D.argPrevDesc K D.allGates D.nodes.length 4 (f + 1) (r + 1) i w k) := by
+  set par : ArgPrevPar F := ⟨D, K, D.allGates, outSteps, cap, preSteps⟩
+  generalize hnext : argPrevStep members par (.call (f + 1) (r + 1) i w k ks) = next
+  have step := hnext.symm
+  simp only [Dag.argPrevDesc, dagCompPrev, argPrevStep, argPrevCallStep, par, ite_eq_right hk0,
+    hx] at step ⊢
+  split_ifs at step ⊢
+  · exact ArgPrevReturns.done (hnext.trans step)
+  · exact (ih d hd r _ _ _).pop_shift.call (by omega) (hnext.trans step)
+  · exact (ih c hc r _ _ ks).call (by omega) (hnext.trans step)
+  rw [outPreimagesBounded_eq (hok.comp hx) hc (by omega)] at step
+  cases hpre : D.outPreimagesDesc K D.allGates f c w with
+  | none =>
+    simp only [hpre, argPrevPredBounded_eq (fuel := f) (i := d) (steps := [.out c none]) hD hB
+      hK hok.outSteps_le (by omega) (by simp; omega)] at step
+    cases hpd : D.argPrevPredDesc K D.allGates D.nodes.length f 4 d [.out c none] w
+        (D.outSupportDesc K f c w).1 (D.outSupportDesc K f c w).2 (k - K.arity c) <;>
+      rw [hpd] at step <;> first
+      | exact ArgPrevReturns.done (hnext.trans step)
+      | exact (ih c hc r _ _ ks).call (by omega) (hnext.trans step)
+  | some os =>
+    have hguard : os.length ≤ cap ∧ os.all (fun o => decide (o ≤ preWireCap D K f w)) := by
+      have h := hok.comp hx f w (preWireCap D K f w) [] hc (by omega)
+        (by unfold preWireCap; omega) (by unfold preWireCap; omega)
+      rw [hpre] at h
+      exact ⟨h.1, all_le_wireCap_of_outPre hD hB hK hc (by unfold preWireCap; omega) hpre⟩
+    let frame := ArgPrevCont.compList f c d w (K.arity c) (k - K.arity c)
+    have run := ArgPrevReturns.candidates (off := K.arity c) frame (by intros; rfl)
+      (by intros; rfl) (fun r1 o stk => ih d hd r1 o (k - K.arity c) stk)
+      (fun rem stk => (ih c hc rem w (K.arity c) stk).weaken (by decide)) os .miss .miss r ks
+    have hfirst : argPrevStep members par (.call (f + 1) (r + 1) i w k ks) =
+        argPrevStep members par (.ret .miss r (frame .miss os :: ks)) := by
+      refine hnext.trans (step.trans ?_)
+      simp only [hpre, argPrevStep, argPrevRetStep]
+      cases os <;> simp only [frame, ArgPrevState.resume, PrevResult.miss_max,
+        ite_eq_left hguard]
+    have search := ArgPrevReturns.search (frame := frame) run (by omega) (Or.inr hfirst)
+    cases os <;> exact search
+
+/-- The step of `argPrevStep_call_exact` at a node `i` with node fuel `f + 1`, from the runs of
+the calls on its children with node fuel `f`. -/
+private theorem argPrevStep_call_node (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) (hok : ArgPrevRunOk members D K outSteps cap preSteps)
+    (hS : 4 * cap + 5 ≤ S) {f r i w k : ℕ} {ks : List ArgPrevCont}
+    {node : DagNode WireExpr SubstExpr F} (hk0 : k ≠ 0) (hx : D.nodes[i]? = some node)
+    (hf : f < D.nodes.length) (hch : ∀ j ∈ node.children, j < f)
+    (ih : ∀ j < f, ∀ rem u lim ks,
+      ArgPrevReturns members ⟨D, K, D.allGates, outSteps, cap, preSteps⟩ S rem ks
+        (.call f rem j u lim ks) (D.argPrevDesc K D.allGates D.nodes.length 4 f rem j u lim)) :
+    ArgPrevReturns members ⟨D, K, D.allGates, outSteps, cap, preSteps⟩ S (r + 1) ks
+      (.call (f + 1) (r + 1) i w k ks)
+      (D.argPrevDesc K D.allGates D.nodes.length 4 (f + 1) (r + 1) i w k) := by
+  set par : ArgPrevPar F := ⟨D, K, D.allGates, outSteps, cap, preSteps⟩
+  generalize hnext : argPrevStep members par (.call (f + 1) (r + 1) i w k ks) = next
+  have step := hnext.symm
+  cases node
+  case comp n d c =>
+    exact argPrevStep_call_comp hD hB hK hok hS hk0 hx hf (hch c (by simp [DagNode.children]))
+      (hch d (by simp [DagNode.children])) ih
+  all_goals simp only [Dag.argPrevDesc, dagParallelPrev, dagReplicatePrev, dagPiPrev,
+    argPrevStep, argPrevCallStep, par, ite_eq_right hk0, hx] at step ⊢
+  case wire | subst | leaf | gen | propagate => exact ArgPrevReturns.done (hnext.trans step)
+  case pi n m fam =>
+    split_ifs at step ⊢ <;> first
+      | exact ArgPrevReturns.done (hnext.trans step)
+      | (rw [hok.pi hx w (by omega)] at step; exact ArgPrevReturns.done (hnext.trans step))
+  case parallel | replicate =>
+    split_ifs at step ⊢ <;> first
+      | exact ArgPrevReturns.done (hnext.trans step)
+      | exact (ih _ (hch _ (by simp [DagNode.children])) r _ _ ks).call (by omega)
+          (hnext.trans step)
+      | exact (ih _ (hch _ (by simp [DagNode.children])) r _ _ _).pop_shift.call (by omega)
+          (hnext.trans step)
+  case append n c d =>
+    have hc := hch c (by simp [DagNode.children])
+    have hd := hch d (by simp [DagNode.children])
+    split_ifs at step ⊢
+    · exact (ih c hc r _ _ ks).call (by omega) (hnext.trans step)
+    · exact ArgPrevReturns.done (hnext.trans step)
+    · exact (ih d hd r _ _ _).pop_shift.call (by omega) (hnext.trans step)
+    · exact (ih c hc r _ _ ks).call (by omega) (hnext.trans step)
+    · exact ArgPrevReturns.call (ArgPrevReturns.fallback (off := K.arity c) (ih d hd r w _ _)
+        (fun rem => ih c hc rem w _ ks) (by intros; rfl)) (by omega) (hnext.trans step)
+  case balanced n op unit m fam =>
+    by_cases hm0 : m = 0 <;> simp only [hm0, ↓reduceIte] at step ⊢
+    · exact (ih _ (hch _ (by simp [DagNode.children])) r _ _ ks).call (by omega)
+        (hnext.trans step)
+    split_ifs at step ⊢ with hw <;> [rw [hok.balanced hx w hw] at step; skip] <;>
+    exact ArgPrevReturns.call
+      (argPrevStep_balCall_exact hD hB hK hx (hok.outSteps_le i (List.getElem?_eq_some_iff.1 hx).1)
+        (hok.opCap hx) hS (fun r1 u lim ks1 => ih op (hch op (by simp [DagNode.children])) r1 u lim
+          ks1) (dagBalFuel m) r 0 m w k ks (Nat.zero_add m).le (two_mul_le_two_pow_dagBalFuel m)
+        le_rfl)
+      (by omega) (hnext.trans step)
+
+/-- Under `ArgPrevRunOk`, on a `Dag` whose children precede their parents, with bounded wires and
+a valid cache `K`, let `S ≥ 4 * cap + 5`. A call on node `i` with node fuel `fuel ≤ D.nodes.length`,
+where `i < fuel` if `fuel ≠ 0` and `i < D.nodes.length`, returns the answer and the remaining budget
+of `Dag.argPrevDesc` with the `Dag.allGates` table, output fuel `D.nodes.length` and fallback budget
+`4`, within `S` steps per unit of budget spent, plus one. -/
+theorem argPrevStep_call_exact (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    (hok : ArgPrevRunOk members D K outSteps cap preSteps) (hS : 4 * cap + 5 ≤ S) :
+    ∀ fuel rem i w k ks, fuel ≤ D.nodes.length → (fuel ≠ 0 → i < D.nodes.length → i < fuel) →
+      ArgPrevReturns members ⟨D, K, D.allGates, outSteps, cap, preSteps⟩ S rem ks
+        (.call fuel rem i w k ks) (D.argPrevDesc K D.allGates D.nodes.length 4 fuel rem i w k) := by
+  intro fuel
+  induction fuel with
+  | zero => exact fun rem i w k ks _ _ => ⟨le_rfl, 1, by omega, rfl⟩
+  | succ f ih =>
+    intro rem i w k ks hfLen hif
+    cases rem with
+    | zero => exact ⟨le_rfl, 1, by omega, rfl⟩
+    | succ r =>
+      by_cases hk0 : k = 0
+      · simp only [Dag.argPrevDesc, ite_eq_left hk0]
+        exact ArgPrevReturns.done (by simp [argPrevStep, argPrevCallStep, hk0])
+      cases hx : D.nodes[i]? with
+      | none =>
+        simp only [Dag.argPrevDesc, ite_eq_right hk0, hx]
+        exact ArgPrevReturns.done (by simp [argPrevStep, argPrevCallStep, hk0, hx])
+      | some node =>
+        have hi := hif f.succ_ne_zero (List.getElem?_eq_some_iff.1 hx).1
+        exact argPrevStep_call_node hD hB hK hok hS hk0 hx (by omega)
+          (fun j hj => (hD.lt hx hj).trans_le (by omega))
+          (fun j hj rem u lim ks => ih rem j u lim ks (by omega) fun _ _ => hj)
+
+/-- Under `ArgPrevRunOk`, on a `Dag` whose children precede their parents, with bounded wires and
+a valid cache, `argPrevBounded` with the `Dag.allGates` table and node fuel
+`fuel ≤ D.nodes.length`, where `i < fuel` if `fuel ≠ 0` and `i < D.nodes.length`, gives the answer
+of `Dag.argPrevDesc` with output fuel `D.nodes.length` and fallback budget `4`. -/
+theorem argPrevBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    (hok : ArgPrevRunOk members D K outSteps cap preSteps) {fuel rem i w k : ℕ}
+    (hfLen : fuel ≤ D.nodes.length) (hif : fuel ≠ 0 → i < D.nodes.length → i < fuel) :
+    argPrevBounded members D K D.allGates outSteps cap preSteps fuel rem i w k =
+      (D.argPrevDesc K D.allGates D.nodes.length 4 fuel rem i w k).1 := by
+  obtain ⟨-, s, hs, hrun⟩ := argPrevStep_call_exact hD hB hK hok le_rfl fuel rem i w k [] hfLen hif
+  have hsteps : s ≤ (4 * cap + 5) * rem + 1 :=
+    hs.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.sub_le _ _)) _)
+  unfold argPrevBounded
+  rw [← Nat.sub_add_cancel hsteps, Function.iterate_trans hrun (Function.iterate_fixed rfl _)]
+
+end Calls
 
 end Cslib.Circuits.Boolean
