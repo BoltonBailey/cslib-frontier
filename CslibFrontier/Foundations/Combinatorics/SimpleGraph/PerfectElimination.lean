@@ -232,6 +232,12 @@ theorem IsPerfectEliminationOrder.of_cons {v : V} {σ : List V}
         (Nat.succ_lt_succ k.isLt) (Nat.succ_lt_succ hij) (Nat.succ_lt_succ hik)
         (Nat.succ_ne_succ_iff.mpr (Fin.val_ne_of_ne hjk))⟩
 
+/-- A suffix of a perfect elimination order is a perfect elimination order. -/
+theorem IsPerfectEliminationOrder.of_suffix {τ : List V} :
+    ∀ {σ : List V}, IsPerfectEliminationOrder G σ → τ <:+ σ → IsPerfectEliminationOrder G τ
+  | [], h, hs => List.suffix_nil.mp hs ▸ h
+  | _ :: _, h, hs => (List.suffix_cons_iff.mp hs).elim (fun e => e ▸ h) h.of_cons.of_suffix
+
 /-- The later listed neighbors of the first vertex of a perfect elimination order are pairwise
 adjacent. -/
 theorem IsPerfectEliminationOrder.adj_of_cons {v : V} {σ : List V}

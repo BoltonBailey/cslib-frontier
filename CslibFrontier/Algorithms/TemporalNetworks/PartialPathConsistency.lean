@@ -34,6 +34,7 @@ distance in the whole network.
   distances, and they agree with `D` on the edges of `Γ`. In particular `D` has a schedule.
 * `isPartiallyPathConsistent_of_isDistanceMatrix`, `isPartiallyPathConsistent_iff`: this
   characterizes partial path consistency.
+* `IsPartiallyPathConsistent.eq_of_adj`: the entries on the edges are the shortest distances.
 * `IsPartiallyPathConsistent.exists_adj_eq_add`: along a perfect elimination order that ends in `a`,
   a shortest path to `a` can start with an arc to a later vertex.
 
@@ -235,6 +236,28 @@ theorem IsPartiallyPathConsistent.exists_isShortestDistanceMatrix [Finite V] (h�
   choose f hf using fun a => h.exists_isColumn a (T a) (hT a)
   have hd := isShortestDistanceMatrix_of_isColumn h hmem hf
   exact ⟨_, hd, fun i j hij => (hd.le i j).antisymm ((hf j).le i (hmem j i) hij)⟩
+
+/-- The entries on the edges are the shortest distances. -/
+theorem IsPartiallyPathConsistent.eq_of_adj (h : IsPartiallyPathConsistent Γ D)
+    (hΓ : IsChordal Γ) (hd : IsShortestDistanceMatrix D d) {i j : V} (hij : Γ.Adj i j) :
+    d i j = D i j := by
+  refine (hd.le i j).antisymm ?_
+  cases hw : d i j with
+  | top => exact le_top
+  | coe w =>
+    -- a walk of this weight stays in a finite set of vertices
+    obtain ⟨p, hp, rfl⟩ := hd.walk i j w hw
+    let S : Set V := {v | v ∈ i :: j :: p.map fun a => a.val.2}
+    have : Finite S := (List.finite_toSet _).to_subtype
+    have hS : IsPartiallyPathConsistent (Γ.induce S) fun u v => D u v :=
+      { self := fun u => h.self u
+        eq_top := fun u v huv => h.eq_top u v (Subtype.coe_ne_coe.mpr huv)
+        nonneg := fun u v => h.nonneg u v
+        tri := fun u v k => h.tri u v k }
+    obtain ⟨e, he, heD⟩ := hS.exists_isShortestDistanceMatrix (hΓ.induce S)
+    rw [← heD ⟨i, by simp [S]⟩ ⟨j, by simp [S]⟩ hij]
+    exact he.toIsDistanceMatrix.le_walkWeight_of_mem he.le
+      (fun a ha => by simpa [S] using .inr (.inr ⟨a.val.1, a.property, ha⟩)) hp
 
 /-- **The first arc of a shortest path.** Along a perfect elimination order of all vertices that
 ends in `a`, every vertex `v ≠ a` is at distance `⊤` from `a`, or it has a shortest path to `a`

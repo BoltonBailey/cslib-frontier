@@ -39,6 +39,8 @@ the two distances on to the unvisited neighbors of `v`.
 
 For a chordal graph `Γ`, a partially path-consistent `D` and an edge from `a` to `b`:
 
+* `IncrementalPathConsistency.tighten_eq_some`: unless `c + D b a < 0`, every entry on an edge from
+  `i` to `j` becomes the least of `D i j` and `d i a + c + d b j`, for the shortest distances `d`.
 * `IncrementalPathConsistency.tighten_eq_none_iff`: the algorithm returns `none` exactly when no
   schedule of `D` has `s b ≤ s a + c`.
 * `IncrementalPathConsistency.isPartiallyPathConsistent_of_tighten_eq_some`: otherwise the output is
@@ -54,7 +56,8 @@ These results are the correctness part of [PlankenDeWeerdtYorkeSmith2010], Theor
 
 * **Running time.** The source bounds the time and space by the number of edges. Nothing is claimed
   about this here, and the search used here is not the linear-time implementation. The variant of
-  Theorem 5, which only passes on distances from ends of changed entries, is not covered.
+  Theorem 5, which only passes on distances from ends of changed entries, is in
+  `LocalIncrementalPathConsistency`.
 * **Lemma 2.** The source says that when a vertex other than `a` is visited, its two stored values
   are its distance to `a` and its distance from `b`. This is true for the distance to `a`. The
   stored distance from `b` can be too large, or `⊤`, if every shortest path from `b` leads through
@@ -293,6 +296,41 @@ private theorem suffix_cases {v : V} {vis : List V} : ∀ {T : List V}, v :: vis
     · exact (suffix_cases h).imp_right (.imp_right fun ⟨W, hW, h⟩ =>
         ⟨W, hW, h.trans (List.suffix_cons _ _)⟩)
 
+omit [DecidableEq V] [DecidableRel Γ.Adj] in
+/-- Along a perfect elimination order that ends with `b` and `a`, a shortest path from `v` to `a`
+starts with an arc to a later vertex, unless `v = a` or there is no path. -/
+theorem exists_first_arc (hD : IsPartiallyPathConsistent Γ D) (hd : IsShortestDistanceMatrix D d)
+    {T : List V} (hT : IsPerfectEliminationOrder Γ (T ++ [b, a])) (hmem : ∀ v, v ∈ T ++ [b, a])
+    {v : V} {vis : List V} (hs : v :: vis <:+ T ++ [b, a]) :
+    v = a ∨ d v a = ⊤ ∨ ∃ x ∈ vis, Γ.Adj v x ∧ d v a = D v x + d x a := by
+  have key {W : List V} (hW : v :: W <:+ T ++ [b]) :=
+    hD.exists_adj_eq_add hd (T := T ++ [b]) (a := a) (by simpa using hT) (by simpa using hmem) hW
+  rcases suffix_cases hs with ⟨h, -⟩ | ⟨rfl, rfl⟩ | ⟨W, rfl, hW⟩
+  · exact .inl h
+  · exact .inr (key (W := []) (List.suffix_append _ _))
+  · refine .inr ((key (W := W ++ [b]) ?_).imp_right (by simp))
+    obtain ⟨p, rfl⟩ := hW
+    exact ⟨p, by simp⟩
+
+omit [DecidableEq V] [DecidableRel Γ.Adj] in
+/-- Along a perfect elimination order that ends with `b` and `a`, a shortest path from `b` to `v`
+ends with an arc from a later vertex, unless `v = b`, there is no path, or `v = a`. The last case is
+left out because `a` comes after `b`. -/
+theorem exists_last_arc (hD : IsPartiallyPathConsistent Γ D) (hd : IsShortestDistanceMatrix D d)
+    {T : List V} (hT : IsPerfectEliminationOrder Γ (T ++ [b, a])) (hmem : ∀ v, v ∈ T ++ [b, a])
+    {v : V} {vis : List V} (hs : v :: vis <:+ T ++ [b, a]) :
+    v = a ∨ v = b ∨ d b v = ⊤ ∨ ∃ x ∈ vis, Γ.Adj v x ∧ d b v = d b x + D x v := by
+  rcases suffix_cases hs with ⟨h, -⟩ | ⟨h, -⟩ | ⟨W, rfl, hW⟩
+  · exact .inl h
+  · exact .inr (.inl h)
+  · refine .inr (.inr ((hD.flip.exists_adj_eq_add hd.flip (T := T ++ [a]) (a := b)
+      (by simpa using isPerfectEliminationOrder_swap hT)
+      (fun v => by simpa [or_comm] using hmem v) (v := v) (T' := W ++ [a]) ?_).imp_right ?_))
+    · obtain ⟨p, rfl⟩ := hW
+      exact ⟨p, by simp⟩
+    · rintro ⟨x, hx, hvx, h⟩
+      exact ⟨x, by simp at hx ⊢; tauto, hvx, h.trans (add_comm _ _)⟩
+
 /-- The invariant holds throughout. -/
 private theorem invariant_propagate
     (hD : IsPartiallyPathConsistent Γ D) (hd : IsShortestDistanceMatrix D d)
@@ -300,29 +338,42 @@ private theorem invariant_propagate
     (hT : IsPerfectEliminationOrder Γ (T ++ [b, a])) (hmem : ∀ v, v ∈ T ++ [b, a]) :
     ∀ vis, vis <:+ T ++ [b, a] → Invariant Γ D d a b c vis (propagate Γ D a b c vis)
   | [], _ => invariant_nil hd.toIsDistanceMatrix Γ
-  | v :: vis, hs => by
-    have hv : v ∉ vis := (List.nodup_cons.mp (hT.nodup.sublist hs.sublist)).1
-    refine (invariant_propagate hD hd hdD hc hT hmem vis
-      ((List.suffix_cons _ _).trans hs)).tag hd.toIsDistanceMatrix hdD hc hv ?_ ?_
-    · have key {W : List V} (hW : v :: W <:+ T ++ [b]) :=
-        hD.exists_adj_eq_add hd (T := T ++ [b]) (a := a) (by simpa using hT)
-          (by simpa using hmem) hW
-      rcases suffix_cases hs with ⟨h, -⟩ | ⟨rfl, rfl⟩ | ⟨W, rfl, hW⟩
-      · exact .inl h
-      · exact .inr (key (W := []) (List.suffix_append _ _))
-      · refine .inr ((key (W := W ++ [b]) ?_).imp_right (by simp))
-        obtain ⟨p, rfl⟩ := hW
-        exact ⟨p, by simp⟩
-    · rcases suffix_cases hs with ⟨h, -⟩ | ⟨h, -⟩ | ⟨W, rfl, hW⟩
-      · exact .inl h
-      · exact .inr (.inl h)
-      · refine .inr (.inr ((hD.flip.exists_adj_eq_add hd.flip (T := T ++ [a]) (a := b)
-          (by simpa using isPerfectEliminationOrder_swap hT)
-          (fun v => by simpa [or_comm] using hmem v) (v := v) (T' := W ++ [a]) ?_).imp_right ?_))
-        · obtain ⟨p, rfl⟩ := hW
-          exact ⟨p, by simp⟩
-        · rintro ⟨x, hx, hvx, h⟩
-          exact ⟨x, by simp at hx ⊢; tauto, hvx, h.trans (add_comm _ _)⟩
+  | _ :: vis, hs =>
+    (invariant_propagate hD hd hdD hc hT hmem vis ((List.suffix_cons _ _).trans hs)).tag
+      hd.toIsDistanceMatrix hdD hc (List.nodup_cons.mp (hT.nodup.sublist hs.sublist)).1
+      (exists_first_arc hD hd hT hmem hs) (exists_last_arc hD hd hT hmem hs)
+
+/-- The entries after the visits `vis`, for the distances `d` of `D`: those between two visited
+vertices are up to date, and the others are unchanged. -/
+theorem propagate_weight (hD : IsPartiallyPathConsistent Γ D) (hd : IsShortestDistanceMatrix D d)
+    (hc : 0 ≤ c + d b a) {T : List V}
+    (hT : IsPerfectEliminationOrder Γ (T ++ [b, a])) (hmem : ∀ v, v ∈ T ++ [b, a]) {vis : List V}
+    (hs : vis <:+ T ++ [b, a]) (i j : V) :
+    (propagate Γ D a b c vis).weight i j =
+      if Γ.Adj i j ∧ i ∈ vis ∧ j ∈ vis then min (D i j) (d i a + c + d b j) else D i j :=
+  (invariant_propagate hD hd (fun _ _ => hD.eq_of_adj (hT.isChordal hmem) hd) hc hT hmem vis
+    hs).weight_eq i j
+
+/-- **The output of the algorithm**, for the distances `d` of `D`. -/
+theorem tighten_eq_some {vs : List V} (hΓ : IsChordal Γ) (hD : IsPartiallyPathConsistent Γ D)
+    (hd : IsShortestDistanceMatrix D d) (hc : 0 ≤ c + D b a) (hab : Γ.Adj a b)
+    (hvs : ∀ v, v ∈ vs) : tighten Γ vs D a b c = some fun i j =>
+      if Γ.Adj i j then min (D i j) (d i a + c + d b j) else D i j := by
+  have hdD {i j : V} : Γ.Adj i j → d i j = D i j := hD.eq_of_adj hΓ hd
+  rw [tighten, ite_eq_right hc.not_gt]
+  split_ifs with hlt
+  · congr! 3 with i j
+    split_ifs with hij
+    · rw [← hdD hij, min_eq_left (hd.le_add_add ((hdD hab).trans_le hlt.le) i j)]
+    · rfl
+  obtain ⟨hsearch, ⟨T, hT⟩, hmem⟩ := MaximumCardinalitySearch.isSearchOrder_search (G := Γ) [b, a]
+    (vs.filter fun v => v ≠ a ∧ v ≠ b) (MaximumCardinalitySearch.isSearchOrder_pair hab.symm)
+    fun v => by simp [hvs, and_comm]
+  congr 1
+  funext i j
+  rw [propagate_weight hD hd (by rwa [hdD hab.symm]) (hT ▸ hsearch.isPerfectEliminationOrder hΓ)
+    (hT ▸ hmem) (hT ▸ List.suffix_rfl)]
+  simp only [hmem, and_true]
 
 omit [DecidableEq V] in
 /-- The distances after tightening one arc. -/
@@ -359,21 +410,10 @@ private theorem tighten_spec (hΓ : IsChordal Γ) (hD : IsPartiallyPathConsisten
         ∀ i j, e i j ≤ D' i j := by
   have := Finite.of_finite_univ (vs.finite_toSet.subset fun v _ => hvs v)
   obtain ⟨d, hd, hdD⟩ := hD.exists_isShortestDistanceMatrix hΓ
-  simp only [tighten] at h
-  split_ifs at h with hc hlt
-  · obtain rfl := Option.some.inj h
-    exact ⟨hD, le_tightenArc_iff.mpr ⟨fun _ _ => le_rfl, hlt.le⟩,
-      fun e _ he i j => (he i j).trans (tightenArc_le _ _ _ _ i j)⟩
-  rw [not_lt, ← hdD b a hab.symm] at hc
-  obtain ⟨hsearch, ⟨T, hT⟩, hmem⟩ := MaximumCardinalitySearch.isSearchOrder_search [b, a]
-    (vs.filter fun v => v ≠ a ∧ v ≠ b) (MaximumCardinalitySearch.isSearchOrder_pair hab.symm)
-    fun v => by simp [hvs, and_comm]
-  have hinv := invariant_propagate hD hd hdD hc (hT ▸ hsearch.isPerfectEliminationOrder hΓ)
-    (hT ▸ hmem) _ List.suffix_rfl
-  rw [hT] at hinv
-  have hw (i j : V) := hinv.weight_eq i j
-  simp only [Option.some.inj h, hmem, and_true] at hw
-  have hd' := isDistanceMatrix_min hd.toIsDistanceMatrix hc
+  have hc : 0 ≤ c + D b a := not_lt.mp fun hc => by simp [tighten, hc] at h
+  rw [tighten_eq_some hΓ hD hd hc hab hvs, Option.some.injEq] at h
+  have hw (i j : V) := (congrFun₂ h i j).symm
+  have hd' := isDistanceMatrix_min hd.toIsDistanceMatrix (hdD b a hab.symm ▸ hc)
   have hw' {i j : V} (hij : Γ.Adj i j) : D' i j = min (d i j) (d i a + c + d b j) := by
     rw [hw, ite_eq_left hij, hdD i j hij]
   refine ⟨isPartiallyPathConsistent_of_isDistanceMatrix (fun i => by simp [hw, hD.self])
