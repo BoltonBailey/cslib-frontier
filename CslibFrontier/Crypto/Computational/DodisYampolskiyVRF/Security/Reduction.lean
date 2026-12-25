@@ -68,8 +68,9 @@ private noncomputable def dyVrfCoreGame (P : PairingGroupFamily) (B : ℕ → �
 
 private noncomputable def dyVrfCoreMid (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool)
-    (δ₀ s : ZMod (P.G₀.order d)) : Game :=
-  dyVrfCoreBody P B A n d isReal true none false (if δ₀ = 0 then 1 else δ₀) s
+    (δ₀ s₀ : ZMod (P.G₀.order d)) : Game :=
+  dyVrfCoreBody P B A n d isReal true none false
+    (if δ₀ = 0 then 1 else δ₀) (if s₀ = 0 then 1 else s₀)
 
 private noncomputable def dyVrfCoreUnif (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool)
@@ -89,6 +90,24 @@ private noncomputable def dyVrfExperimentAt (P : PairingGroupFamily) (B n : ℕ)
     (A : VRFAdversary P) (isReal : Bool) (d : P.G₀.Desc) : Experiment :=
   if isReal then dyVrfRealExperiment P B n A d else dyVrfIdealExperiment P B n A d
 
+private lemma clamp_zmod_cast_and_val {q raw : ℕ} (hq : 1 < q) (hlt : raw < q) :
+    (((if raw = 0 then 1 else raw : ℕ) : ZMod q) =
+      if (raw : ZMod q) = 0 then 1 else (raw : ZMod q)) ∧
+    (if (raw : ZMod q) = 0 then (1 : ZMod q) else (raw : ZMod q)).val =
+      if raw = 0 then 1 else raw := by
+  have hz : ((if raw = 0 then 1 else raw : ℕ) : ZMod q) =
+      if (raw : ZMod q) = 0 then 1 else (raw : ZMod q) := by
+    by_cases h0 : raw = 0
+    · simp [h0]
+    · have h0z : (raw : ZMod q) ≠ 0 := fun hzero =>
+        h0 (Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hzero) hlt)
+      simp [h0, h0z]
+  refine ⟨hz, ?_⟩
+  rw [← hz, ZMod.val_natCast, Nat.mod_eq_of_lt]
+  split_ifs
+  · exact hq
+  · exact hlt
+
 private lemma eval_dyVrfExperimentAt_eq_sampleExp_mid (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) :
     ProbComp.eval (dyVrfExperimentAt P (B n) n A isReal d) =
@@ -105,32 +124,20 @@ private lemma eval_dyVrfExperimentAt_eq_sampleExp_mid (P : PairingGroupFamily) (
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, ite_bind]
   peel_binds δRaw sRaw
   -- Phase 2: convert supported `Nat` draws `< order d` into `ZMod (order d)` casts.
-  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp δRaw_mem
-  have hslt := P.G₀.lt_order_of_mem_support_sampleExp sRaw_mem
-  have hδz : ((if δRaw = 0 then 1 else δRaw : ℕ) : ZMod (P.G₀.order d)) =
-      if (δRaw : ZMod (P.G₀.order d)) = 0 then 1 else (δRaw : ZMod (P.G₀.order d)) := by
-    by_cases h0 : δRaw = 0
-    · simp [h0]
-    · have h0z : (δRaw : ZMod (P.G₀.order d)) ≠ 0 := fun hzero =>
-        h0 (Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hzero) hδlt)
-      simp [h0, h0z]
-  have hval1 :
-      (if (δRaw : ZMod (P.G₀.order d)) = 0 then (1 : ZMod (P.G₀.order d))
-       else (δRaw : ZMod (P.G₀.order d))).val =
-      if δRaw = 0 then 1 else δRaw := by
-    rw [← hδz, ZMod.val_natCast, Nat.mod_eq_of_lt]
-    split_ifs
-    · exact (P.G₀.prime_order d).one_lt
-    · exact hδlt
-  have hval2 : (sRaw : ZMod (P.G₀.order d)).val = sRaw := by
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt hslt]
+  have h1q : 1 < P.G₀.order d := (P.G₀.prime_order d).one_lt
+  obtain ⟨hδz, hval1⟩ :=
+    clamp_zmod_cast_and_val h1q (P.G₀.lt_order_of_mem_support_sampleExp δRaw_mem)
+  obtain ⟨hsz, hval2⟩ :=
+    clamp_zmod_cast_and_val h1q (P.G₀.lt_order_of_mem_support_sampleExp sRaw_mem)
   -- Phase 3: align the post-choose real/ideal branching with `dyVrfCoreMid`.
   dsimp only [dyVrfCoreMid, dyVrfCoreBody]
-  rw [hval1, hval2, P.G₀.smul_encode, P.G₁.smul_encode, hδz]
+  rw [hval1, hval2, P.G₀.smul_encode, P.G₁.smul_encode, hδz, hsz]
   simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_false]
   congr 1
   funext ⟨choice, queried⟩
-  by_cases hbad : (!decide (choice.xStar < B n) || decide (choice.xStar ∈ queried)) = true
+  by_cases hbad :
+      (!(decide (choice.xStar < B n) && decide (choice.xStar < P.G₀.order d)) ||
+        decide (choice.xStar ∈ queried)) = true
   · cases isReal <;> simp only [↓reduceIte, Bool.false_eq_true, hbad, ProbComp.eval_pure]
   · cases isReal
     · simp only [Bool.false_eq_true, ↓reduceIte, hbad]
@@ -153,40 +160,58 @@ private lemma dyVrfMid_core_advantage_le (P : PairingGroupFamily) (B : ℕ → �
           dyVrfCoreGame P B A n d isReal δ₀ s) ≤
       (B n : ℝ≥0) / P.G₀.order d := by
   let q := P.G₀.order d
-  let bad : Finset (ZMod q) := (Finset.range (B n)).image fun j : ℕ => -(j : ZMod q)
-  have hbad_card : bad.card ≤ B n := Finset.card_image_le.trans (by simp)
   peel_binds δ₀
-  -- Outside `bad`, `s + xStar ≠ 0` for every in-range challenge, so word and algebraic eval match.
-  have hagree : ∀ s, s ∉ bad →
-      dyVrfCoreMid P B A n d isReal δ₀ s = dyVrfCoreGame P B A n d isReal δ₀ s := by
-    intro s hs
-    have hnobad : ¬ ∃ j ∈ Finset.range (B n), s + (j : ZMod q) = 0 := by
-      rintro ⟨j, hj, hzero⟩
-      exact hs (Finset.mem_image.mpr ⟨j, hj, (eq_neg_of_add_eq_zero_left hzero).symm⟩)
-    dsimp only [dyVrfCoreMid, dyVrfCoreGame, dyVrfCoreBody]
-    simp only [hnobad, decide_false, Bool.false_eq_true, ↓reduceIte]
-    congr 1
-    funext ⟨choice, queried⟩
-    by_cases hres : !(choice.xStar < B n) || decide (choice.xStar ∈ queried)
-    · simp [hres]
-    · have hlt : choice.xStar < B n := by
-        by_contra hnot
-        simp [hnot] at hres
-      have hne : s + (choice.xStar : ZMod q) ≠ 0 :=
-        fun h => hnobad ⟨choice.xStar, Finset.mem_range.mpr hlt, h⟩
-      have hev := dyWordEvalWithProof_eq_evalWithProof P d
-        ⟨(if δ₀ = 0 then (1 : ZMod q) else δ₀).val, s.val⟩
-        ((if δ₀ = 0 then (1 : ZMod q) else δ₀) • P.G₀.generator d)
-        (P.G₁.encode d (s • P.G₁.generator d)) choice.xStar
-      rw [ZMod.natCast_zmod_val] at hev
-      simp only [hres, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-      rw [hev]
-      dsimp only [Params.evalWithProof]
-      simp only [hne, ↓reduceIte, Option.map_some]
-  refine (Game.advantage_bind_uniformOfFintype_of_notMem_le bad _ _ hagree).trans ?_
-  rw [ZMod.card]
-  exact NNReal.coe_le_coe.mp (div_le_div_of_nonneg_right (Nat.cast_le.mpr hbad_card)
-    (Nat.cast_nonneg _))
+  rcases Nat.eq_zero_or_pos (B n) with hB0 | hBpos
+  · have hL : ∀ s : ZMod q, dyVrfCoreMid P B A n d isReal δ₀ s = PMF.pure false := fun s => by
+      dsimp only [dyVrfCoreMid, dyVrfCoreBody]
+      simp [hB0, PMF.bind_const]
+    have hR : ∀ s : ZMod q, dyVrfCoreGame P B A n d isReal δ₀ s = PMF.pure false := fun s => by
+      dsimp only [dyVrfCoreGame, dyVrfCoreBody]
+      simp [hB0, PMF.bind_const]
+    simp_rw [hL, hR]
+    rw [Game.advantage_self]
+    exact zero_le
+  · let bad : Finset (ZMod q) := (Finset.range (B n)).image fun j : ℕ => -(j : ZMod q)
+    have hbad_card : bad.card ≤ B n := Finset.card_image_le.trans (by simp)
+    -- Outside `bad`, `s ≠ 0` and `s + xStar ≠ 0` for every in-range challenge.
+    have hagree : ∀ s, s ∉ bad →
+        dyVrfCoreMid P B A n d isReal δ₀ s = dyVrfCoreGame P B A n d isReal δ₀ s := by
+      intro s hs
+      have hnobad : ¬ ∃ j ∈ Finset.range (B n), s + (j : ZMod q) = 0 := by
+        rintro ⟨j, hj, hzero⟩
+        exact hs (Finset.mem_image.mpr ⟨j, hj, (eq_neg_of_add_eq_zero_left hzero).symm⟩)
+      have hs0 : s ≠ 0 := fun h0 =>
+        hnobad ⟨0, Finset.mem_range.mpr hBpos, by simp [h0]⟩
+      dsimp only [dyVrfCoreMid, dyVrfCoreGame, dyVrfCoreBody]
+      simp only [hs0, hnobad, decide_false, Bool.false_eq_true, ↓reduceIte]
+      congr 1
+      funext ⟨choice, queried⟩
+      by_cases hres :
+          !(choice.xStar < B n && choice.xStar < P.G₀.order d) ||
+            decide (choice.xStar ∈ queried)
+      · simp only [Bool.or_false, hres, ↓reduceIte]
+      · have hbounds : choice.xStar < B n ∧ choice.xStar < P.G₀.order d := by
+          by_contra hnot
+          have hb :
+              (decide (choice.xStar < B n) && decide (choice.xStar < P.G₀.order d)) = false := by
+            rw [Bool.and_eq_false_iff]
+            simpa [decide_eq_false_iff_not] using not_and_or.mp hnot
+          simp [hb] at hres
+        have hne : s + (choice.xStar : ZMod q) ≠ 0 :=
+          fun h => hnobad ⟨choice.xStar, Finset.mem_range.mpr hbounds.1, h⟩
+        have hev := dyWordEvalWithProof_eq_evalWithProof P d
+          ⟨(if δ₀ = 0 then (1 : ZMod q) else δ₀).val, s.val⟩
+          ((if δ₀ = 0 then (1 : ZMod q) else δ₀) • P.G₀.generator d)
+          (P.G₁.encode d (s • P.G₁.generator d)) choice.xStar
+        rw [ZMod.natCast_zmod_val] at hev
+        simp only [hres, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hev]
+        simp only [hbounds.2, ne_eq, hs0, not_false_eq_true, and_self, ↓reduceIte,
+          Params.evalWithProof, hne, Option.map_some]
+    refine (Game.advantage_bind_uniformOfFintype_of_notMem_le bad _ _ hagree).trans ?_
+    rw [ZMod.card]
+    exact NNReal.coe_le_coe.mp (div_le_div_of_nonneg_right (Nat.cast_le.mpr hbad_card)
+      (Nat.cast_nonneg _))
 
 private lemma dyVrfInner_core_advantage_le (P : PairingGroupFamily) (B : ℕ → ℕ)
     (A : VRFAdversary P) (n : ℕ) (d : P.G₀.Desc) (isReal : Bool) :
@@ -432,11 +457,16 @@ private lemma dyVrfGuessDesc_apply_true_eq (P : PairingGroupFamily) (B : ℕ →
     dyVrfGuessDesc P B A n d isReal true =
       (dyadicSize (B n - 1) : ℝ≥0∞)⁻¹ * dyVrfCoreUnifDesc P B A n d isReal true := by
   by_cases hcond : (0 < B n && B n ≤ P.G₀.order d) = true
-  · obtain ⟨hpos, _⟩ : 0 < B n ∧ B n ≤ P.G₀.order d := by
+  · obtain ⟨hpos, hBq⟩ : 0 < B n ∧ B n ≤ P.G₀.order d := by
       simpa [Bool.and_eq_true] using hcond
     have hBM : B n ≤ dyadicSize (B n - 1) := by
       have hlt := lt_dyadicSize (B n - 1)
       omega
+    have hlt_eq : ∀ x : ℕ,
+        (decide (x < B n) && decide (x < P.G₀.order d)) = decide (x < B n) := fun x => by
+      by_cases hx : x < B n
+      · simp [hx, lt_of_lt_of_le hx hBq]
+      · simp [hx]
     -- Phase 1: push the guess guard under the `(δ, s)` draws and commute `i` past both.
     dsimp only [dyVrfGuessDesc, dyVrfCoreUnifDesc]
     rw [hcond]
@@ -460,7 +490,7 @@ private lemma dyVrfGuessDesc_apply_true_eq (P : PairingGroupFamily) (B : ℕ →
       simp [PMF.bind_const]
     · simp only [Bool.not_eq_true] at houter
       dsimp only [dyVrfCoreUnifAtGuess, dyVrfCoreUnif, dyVrfCoreBody]
-      simp only [houter, Bool.false_eq_true, ↓reduceIte, Bool.or_false]
+      simp only [houter, Bool.false_eq_true, ↓reduceIte, Bool.or_false, hlt_eq]
       exact dyVrfGuess_sum_fin_eq (B n) (dyadicSize (B n - 1)) hBM _ _
   · have hcond' : ¬ (0 < B n ∧ B n ≤ P.G₀.order d) := by
       simpa [Bool.and_eq_true] using hcond
@@ -520,7 +550,7 @@ private lemma dyVrfGame_eq_pure_false_of_zero (P : PairingGroupFamily) (B : ℕ 
       ProbComp.eval (dyVrfExperimentAt P (B n) n A isReal d) = PMF.pure false := by
     cases isReal <;>
     · dsimp only [dyVrfExperimentAt, dyVrfRealExperiment, dyVrfIdealExperiment]
-      simp only [hB0, Nat.not_lt_zero, decide_false, Bool.not_false, Bool.true_or]
+      simp only [hB0, Nat.not_lt_zero, decide_false, Bool.false_and, Bool.not_false, Bool.true_or]
       simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure,
         PMF.bind_const]
   cases isReal <;>
@@ -619,10 +649,11 @@ This is an original formalization inspired by Dodis and Yampolskiy (PKC 2005, De
 Definition 5, Section 4.2, and Theorem 2), with three material deviations:
 1. **No post-challenge oracle queries:** `VRFAdversary.guess` receives `yStarWord` and `stateWord`
    only, with no evaluation oracle (unlike Definition 1(3) and Theorem 2's Guess stage).
-2. **Randomized base in `pk`:** `dyWordKeyGen` puts a fresh random nonzero base `δ • g₀` in
-   `pk.baseWord` (`sk = ⟨δ, s⟩`) instead of a fixed global generator `g₀`, with `dyWordVerify`
-   (over a `BiDecodablePairingGroupFamily`) checking canonical `G₀`/`G₁` membership and rejecting
-   `pk.baseWord = encode d 0`.
+2. **Randomized base in `pk`:** `dyWordKeyGen` puts fresh random nonzero scalars `δ • g₀` in
+   `pk.baseWord` and `s • g₁` in `pk.pkWord` (`sk = ⟨δ, s⟩`) instead of a fixed global generator
+   `g₀`, with `dyWordVerify` (over a `BiDecodablePairingGroupFamily`) checking canonical input
+   range `x < order d`, canonical `G₀`/`G₁` membership, and rejecting `pk.baseWord = encode₀ d 0`
+   and `pk.pkWord = encode₁ d 0`.
 3. **Asymmetric / zero-inclusive `QDBDHI`:** `PairingGroupFamily.QDBDHI` exposes `α • g₁` in `G₁`,
    draws `α` from `ZMod q` (using `0⁻¹ = 0`) rather than `(ZMod q)ˣ`, and takes arbitrary `setup`.
 -/

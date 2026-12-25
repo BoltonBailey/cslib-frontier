@@ -14,7 +14,9 @@ public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Randomized-Base Word-Level Dodis–Yampolskiy VRF and Security Games
@@ -59,6 +61,7 @@ post-challenge oracle queries (`dyVrfRealGame`, `dyVrfIdealGame`).
 
 - `Cslib.Crypto.DodisYampolskiyVRF.dyParams_target_ne_zero`,
   `Cslib.Crypto.DodisYampolskiyVRF.dyParams_leftNondegenerate`
+- `Cslib.Crypto.DodisYampolskiyVRF.of_mem_support_dyWordKeyGen`
 - `Cslib.Crypto.DodisYampolskiyVRF.isPPTOn_dyWordKeyGen`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordEvalWithProof`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordVerify`
@@ -70,14 +73,16 @@ post-challenge oracle queries (`dyVrfRealGame`, `dyVrfIdealGame`).
 
 ## Implementation notes
 
-- **Randomized base, canonical membership, and unconditional bit-string uniqueness:**
-  `dyWordKeyGen` samples a nonzero base scalar `δ` and places `δ • g₀` in `pk.baseWord`. Over a
-  `BiDecodablePairingGroupFamily`, `dyWordVerify` validates canonical group membership
-  (`P.isElem₀ (d, pk.baseWord)`, `P.isElem₁ (d, pk.pkWord)`, and `P.isElem₀ (d, out.proofWord)`)
-  together with `pk.baseWord != P.G₀.encode d 0` and the two pairing equations; the second pairing
-  equation forces `out.valueWord` to be the canonical `GT` encoding of `pair π g₁`, so
-  `dyWordVerify_unique` holds unconditionally for arbitrary raw bit strings `pk`, `out₁`, `out₂`
-  without external key-validity or decodability side conditions.
+- **Randomized base, nonzero secret key, canonical membership, and unconditional bit-string
+  uniqueness:** `dyWordKeyGen` samples nonzero scalars `δ, s ∈ {1, ..., q - 1}` and places
+  `δ • g₀` in `pk.baseWord` and `s • g₁` in `pk.pkWord` (`of_mem_support_dyWordKeyGen`). Over a
+  `BiDecodablePairingGroupFamily`, `dyWordVerify` validates canonical input range
+  (`x < P.G₀.order d`), canonical group membership (`P.isElem₀ (d, pk.baseWord)`,
+  `P.isElem₁ (d, pk.pkWord)`, and `P.isElem₀ (d, out.proofWord)`), non-identity of both public-key
+  components (`pk.baseWord != P.G₀.encode d 0` and `pk.pkWord != P.G₁.encode d 0`), and the two
+  pairing equations; the second pairing equation forces `out.valueWord` to be the canonical `GT`
+  encoding of `pair π g₁`, so `dyWordVerify_unique` holds unconditionally for arbitrary raw bit
+  strings `pk`, `out₁`, `out₂` without external key-validity or decodability side conditions.
 - **Word-to-algebra correspondence:** `dyWordEvalWithProof_eq_evalWithProof`,
   `dyWordVerify_eq_true_iff`, and `dyWordVerify_iff_verify` translate bit-string operations
   directly into `Cslib.Crypto.DodisYampolskiyVRF.Params` over `dyParams P d g₀'`, keeping
@@ -99,8 +104,8 @@ open PairingGroupFamily
 /-! ### Word-level records and encodings -/
 
 /-- Word-level secret key `(baseExp, secretExp)` for the randomized-base Dodis–Yampolskiy VRF:
-`baseExp` is the nonzero base scalar `δ ∈ {1, ..., q - 1}` and `secretExp` is the secret VRF
-exponent `s ∈ {0, ..., q - 1}`. -/
+`baseExp` is the nonzero base scalar `δ ∈ {1, ..., q - 1}` and `secretExp` is the nonzero secret
+VRF exponent `s ∈ {1, ..., q - 1}`. -/
 @[ext] structure WordSecretKey where
   /-- Nonzero scalar `δ` defining the randomized public base `δ • g₀`. -/
   baseExp : ℕ
@@ -182,24 +187,61 @@ theorem dyParams_leftNondegenerate (P : PairingGroupFamily) (d : P.G₀.Desc)
     simpa only [dyParams, map_zero, LinearMap.zero_apply] using ha
 
 /-- Word-level key generation for the randomized-base Dodis–Yampolskiy VRF: samples
-`δ ∈ {1, ..., q - 1}` and `s ∈ {0, ..., q - 1}` via `sampleExp`, outputting
+`δ ∈ {1, ..., q - 1}` and `s ∈ {1, ..., q - 1}` via `sampleExp` (mapping `0 ↦ 1`), outputting
 `⟨⟨δ, s⟩, ⟨δ • g₀, s • g₁⟩⟩`. -/
 @[expose] noncomputable def dyWordKeyGen (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
     ProbComp WordKeyPair := do
   let δRaw ← P.G₀.sampleExp n d
   let δ := if δRaw = 0 then 1 else δRaw
-  let s ← P.G₀.sampleExp n d
+  let sRaw ← P.G₀.sampleExp n d
+  let s := if sRaw = 0 then 1 else sRaw
   let baseWord := P.G₀.smul (d, δ, P.G₀.encode d (P.G₀.generator d))
   let pkWord := P.G₁.smul (d, s, P.G₁.encode d (P.G₁.generator d))
   return ⟨⟨δ, s⟩, ⟨baseWord, pkWord⟩⟩
 
-/-- Word-level VRF evaluation with proof: returns `none` when `sk.secretExp + x ≡ 0 (mod q)` and
-otherwise computes `(sk.secretExp + x)⁻¹ mod q` via Fermat's little theorem
-`powMod q ((sk.secretExp + x) % q) (q - 2)` to output `some ⟨yWord, piWord⟩`. -/
+private lemma clampNonzero_spec {q raw : ℕ} (hq : 2 ≤ q) (hlt : raw < q) :
+    let c := if raw = 0 then 1 else raw
+    (1 ≤ c ∧ c < q) ∧ (c : ZMod q) ≠ 0 := by
+  have hbnd : 1 ≤ (if raw = 0 then 1 else raw) ∧ (if raw = 0 then 1 else raw) < q := by
+    split_ifs <;> omega
+  refine ⟨hbnd, ?_⟩
+  rw [ne_eq, ZMod.natCast_eq_zero_iff]
+  exact Nat.not_dvd_of_pos_of_lt hbnd.1 hbnd.2
+
+/-- Every key pair in the support of `dyWordKeyGen P n d` has canonical nonzero exponents
+`1 ≤ sk.baseExp < order d` and `1 ≤ sk.secretExp < order d` and non-identity canonical public-key
+encodings `pk.baseWord ≠ encode₀ d 0` and `pk.pkWord ≠ encode₁ d 0`. -/
+theorem of_mem_support_dyWordKeyGen (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    {kp : WordKeyPair} (hkp : kp ∈ (ProbComp.eval (dyWordKeyGen P n d)).support) :
+    (1 ≤ kp.sk.baseExp ∧ kp.sk.baseExp < P.G₀.order d) ∧
+    (1 ≤ kp.sk.secretExp ∧ kp.sk.secretExp < P.G₀.order d) ∧
+    kp.pk = ⟨P.G₀.encode d ((kp.sk.baseExp : ZMod (P.G₀.order d)) • P.G₀.generator d),
+      P.G₁.encode d ((kp.sk.secretExp : ZMod (P.G₀.order d)) • P.G₁.generator d)⟩ ∧
+    kp.pk.baseWord ≠ P.G₀.encode d 0 ∧
+    kp.pk.pkWord ≠ P.G₁.encode d 0 := by
+  have hprime : (P.G₀.order d).Prime := P.G₀.prime_order d
+  have : Fact (P.G₀.order d).Prime := ⟨hprime⟩
+  unfold dyWordKeyGen at hkp
+  supp_cases hkp with ⟨δRaw, hδRaw, sRaw, hsRaw, rfl⟩
+  obtain ⟨hδBnd, hδNe⟩ :=
+    clampNonzero_spec hprime.two_le (P.G₀.lt_order_of_mem_support_sampleExp hδRaw)
+  obtain ⟨hsBnd, hsNe⟩ :=
+    clampNonzero_spec hprime.two_le (P.G₀.lt_order_of_mem_support_sampleExp hsRaw)
+  have hbase := P.G₀.smul_encode d (if δRaw = 0 then 1 else δRaw) (P.G₀.generator d)
+  have hpk := P.G₁.smul_encode d (if sRaw = 0 then 1 else sRaw) (P.G₁.generator d)
+  refine ⟨hδBnd, hsBnd, WordPublicKey.ext hbase hpk, ?_, ?_⟩
+  · rw [hbase, ne_eq, (P.G₀.encode_injective d).eq_iff]
+    exact smul_ne_zero hδNe (P.G₀.generator_ne_zero d)
+  · rw [hpk, ne_eq, (P.G₁.encode_injective d).eq_iff]
+    exact smul_ne_zero hsNe (P.G₁.generator_ne_zero d)
+
+/-- Word-level VRF evaluation with proof: returns `none` when `x ≥ q`, `sk.secretExp ≡ 0 (mod q)`,
+or `sk.secretExp + x ≡ 0 (mod q)` and otherwise computes `(sk.secretExp + x)⁻¹ mod q` via Fermat's
+little theorem `powMod q ((sk.secretExp + x) % q) (q - 2)` to output `some ⟨yWord, piWord⟩`. -/
 @[expose] def dyWordEvalWithProof (P : PairingGroupFamily) (d : P.G₀.Desc) (sk : WordSecretKey)
     (pk : WordPublicKey) (x : ℕ) : Option WordEvalOutput :=
   let q := P.G₀.order d
-  if (sk.secretExp + x) % q = 0 then
+  if !(x < q) || (sk.secretExp % q == 0) || ((sk.secretExp + x) % q == 0) then
     none
   else
     let inv := powMod q ((sk.secretExp + x) % q) (q - 2)
@@ -207,19 +249,22 @@ otherwise computes `(sk.secretExp + x)⁻¹ mod q` via Fermat's little theorem
     let yWord := P.pairEncoded (d, piWord, P.G₁.encode d (P.G₁.generator d))
     some ⟨yWord, piWord⟩
 
-/-- Word-level VRF verification over a `BiDecodablePairingGroupFamily`, checking canonical group
-membership in `G₀` (`pk.baseWord`, `out.proofWord`) and `G₁` (`pk.pkWord`), non-identity of
-`pk.baseWord` (`pk.baseWord != P.G₀.encode d 0`), `pair π (pk₁ + x • g₁) = pair g₀' g₁`, and
+/-- Word-level VRF verification over a `BiDecodablePairingGroupFamily`, checking canonical input
+range `x < P.G₀.order d`, canonical group membership in `G₀` (`pk.baseWord`, `out.proofWord`) and
+`G₁` (`pk.pkWord`), non-identity of both public-key components (`pk.baseWord != P.G₀.encode d 0`
+and `pk.pkWord != P.G₁.encode d 0`), `pair π (pk₁ + x • g₁) = pair g₀' g₁`, and
 `pair π g₁ = y`. -/
 @[expose] def dyWordVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (pk : WordPublicKey)
     (x : ℕ) (out : WordEvalOutput) : Bool :=
   let g₁Word := P.G₁.encode d (P.G₁.generator d)
   let pkPlusX := P.G₁.add (d, pk.pkWord, P.G₁.smul (d, x, g₁Word))
   let targetWord := P.pairEncoded (d, pk.baseWord, g₁Word)
-  P.isElem₀ (d, pk.baseWord) &&
+  decide (x < P.G₀.order d) &&
+    P.isElem₀ (d, pk.baseWord) &&
     P.isElem₁ (d, pk.pkWord) &&
     P.isElem₀ (d, out.proofWord) &&
     (pk.baseWord != P.G₀.encode d 0) &&
+    (pk.pkWord != P.G₁.encode d 0) &&
     (P.pairEncoded (d, out.proofWord, pkPlusX) == targetWord) &&
     (P.pairEncoded (d, out.proofWord, g₁Word) == out.valueWord)
 
@@ -266,66 +311,84 @@ membership in `G₀` (`pk.baseWord`, `out.proofWord`) and `G₁` (`pk.pkWord`), 
   have _ := P.computableInPolyTime_pairEncoded
   realize_ppt [dyWordVerify, bne]
 
-private lemma mod_eq_zero_iff_zmod_add_eq_zero {q : ℕ} (a b : ℕ) :
-    (a + b) % q = 0 ↔ ((a : ZMod q) + (b : ZMod q)) = 0 := by
-  rw [← Nat.cast_add, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
+private lemma mod_eq_zero_iff_natCast_eq_zero {q : ℕ} (a : ℕ) :
+    a % q = 0 ↔ (a : ZMod q) = 0 := by
+  rw [← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
 
 /-- Exact equivalence between word-level `dyWordEvalWithProof` and algebraic
-`Params.evalWithProof`. -/
+`Params.evalWithProof` guarded by canonical input range `x < order d` and nonzero secret key
+`(sk.secretExp : ZMod (order d)) ≠ 0`. -/
 theorem dyWordEvalWithProof_eq_evalWithProof (P : PairingGroupFamily) (d : P.G₀.Desc)
     (sk : WordSecretKey) (g₀' : P.G₀.Carrier d) (pk₁Word : List Bool) (x : ℕ) :
     dyWordEvalWithProof P d sk ⟨P.G₀.encode d g₀', pk₁Word⟩ x =
-      ((dyParams P d g₀').evalWithProof (sk.secretExp : ZMod (P.G₀.order d))
-        (x : ZMod (P.G₀.order d))).map fun out =>
-        ⟨P.GT.encode d out.value, P.G₀.encode d out.proof⟩ := by
+      if x < P.G₀.order d ∧ (sk.secretExp : ZMod (P.G₀.order d)) ≠ 0 then
+        ((dyParams P d g₀').evalWithProof (sk.secretExp : ZMod (P.G₀.order d))
+          (x : ZMod (P.G₀.order d))).map fun out =>
+          ⟨P.GT.encode d out.value, P.G₀.encode d out.proof⟩
+      else none := by
   dsimp only [dyWordEvalWithProof, Params.evalWithProof]
-  by_cases hadd : ((sk.secretExp : ZMod (P.G₀.order d)) + (x : ZMod (P.G₀.order d))) = 0
-  · have hmod : (sk.secretExp + x) % P.G₀.order d = 0 :=
-      (mod_eq_zero_iff_zmod_add_eq_zero (q := P.G₀.order d) sk.secretExp x).mpr hadd
-    simp [hadd, hmod]
-  · -- Non-singular input: match Fermat inversion in `ZMod q` against `Params.proof` and `eval`.
-    have hmod : (sk.secretExp + x) % P.G₀.order d ≠ 0 := fun h0 =>
-      hadd ((mod_eq_zero_iff_zmod_add_eq_zero (q := P.G₀.order d) sk.secretExp x).mp h0)
-    rw [ite_eq_right hmod, ite_eq_right hadd]
-    simp only [Option.map_some, Option.some.injEq, WordEvalOutput.mk.injEq]
-    have hinv :
-        (powMod (P.G₀.order d) ((sk.secretExp + x) % P.G₀.order d) (P.G₀.order d - 2) :
-          ZMod (P.G₀.order d)) =
-          ((sk.secretExp : ZMod (P.G₀.order d)) + (x : ZMod (P.G₀.order d)))⁻¹ := by
-      have hval : (((sk.secretExp : ZMod (P.G₀.order d)) + (x : ZMod (P.G₀.order d)))).val =
-          (sk.secretExp + x) % P.G₀.order d := by
-        rw [← Nat.cast_add, ZMod.val_natCast]
-      rw [← hval]
-      exact powMod_sub_two_zmod _ hadd
-    have hpi : P.G₀.smul (d,
-        powMod (P.G₀.order d) ((sk.secretExp + x) % P.G₀.order d) (P.G₀.order d - 2),
-        P.G₀.encode d g₀') =
-        P.G₀.encode d ((dyParams P d g₀').proof (sk.secretExp : ZMod (P.G₀.order d))
-          (x : ZMod (P.G₀.order d))) := by
-      rw [P.G₀.smul_encode, hinv]
-      rfl
-    refine ⟨?_, hpi⟩
-    rw [hpi, P.pairEncoded_encode]
-    dsimp only [dyParams, Params.proof, Params.eval, Params.target]
-    rw [LinearMap.map_smul, LinearMap.smul_apply]
+  by_cases hx : x < P.G₀.order d
+  · by_cases hs : (sk.secretExp : ZMod (P.G₀.order d)) = 0
+    · have hsmod : sk.secretExp % P.G₀.order d = 0 :=
+        (mod_eq_zero_iff_natCast_eq_zero (q := P.G₀.order d) sk.secretExp).mpr hs
+      simp [hx, hs, hsmod]
+    · have hsmod : sk.secretExp % P.G₀.order d ≠ 0 := fun h0 =>
+        hs ((mod_eq_zero_iff_natCast_eq_zero (q := P.G₀.order d) sk.secretExp).mp h0)
+      by_cases hadd : ((sk.secretExp : ZMod (P.G₀.order d)) + (x : ZMod (P.G₀.order d))) = 0
+      · have hmod : (sk.secretExp + x) % P.G₀.order d = 0 := by
+          rw [mod_eq_zero_iff_natCast_eq_zero, Nat.cast_add]
+          exact hadd
+        simp [hx, hs, hadd, hmod]
+      · -- Non-singular input: match Fermat inversion in `ZMod q` against `Params.proof` and `eval`.
+        have hmod : (sk.secretExp + x) % P.G₀.order d ≠ 0 := fun h0 => hadd <| by
+          rw [← Nat.cast_add]
+          exact (mod_eq_zero_iff_natCast_eq_zero (q := P.G₀.order d) _).mp h0
+        simp only [hx, decide_true, Bool.not_true, beq_iff_eq.not.mpr hsmod,
+          beq_iff_eq.not.mpr hmod, Bool.or_self, Bool.false_eq_true, ↓reduceIte, ne_eq, hs,
+          not_false_eq_true, and_self, hadd, Option.map_some, Option.some.injEq,
+          WordEvalOutput.mk.injEq]
+        have hinv :
+            (powMod (P.G₀.order d) ((sk.secretExp + x) % P.G₀.order d) (P.G₀.order d - 2) :
+              ZMod (P.G₀.order d)) =
+              ((sk.secretExp : ZMod (P.G₀.order d)) + (x : ZMod (P.G₀.order d)))⁻¹ := by
+          have hval : (((sk.secretExp : ZMod (P.G₀.order d)) + (x : ZMod (P.G₀.order d)))).val =
+              (sk.secretExp + x) % P.G₀.order d := by
+            rw [← Nat.cast_add, ZMod.val_natCast]
+          rw [← hval]
+          exact powMod_sub_two_zmod _ hadd
+        have hpi : P.G₀.smul (d,
+            powMod (P.G₀.order d) ((sk.secretExp + x) % P.G₀.order d) (P.G₀.order d - 2),
+            P.G₀.encode d g₀') =
+            P.G₀.encode d ((dyParams P d g₀').proof (sk.secretExp : ZMod (P.G₀.order d))
+              (x : ZMod (P.G₀.order d))) := by
+          rw [P.G₀.smul_encode, hinv]
+          rfl
+        refine ⟨?_, hpi⟩
+        rw [hpi, P.pairEncoded_encode]
+        dsimp only [dyParams, Params.proof, Params.eval, Params.target]
+        rw [LinearMap.map_smul, LinearMap.smul_apply]
+  · simp [hx]
 
 /-- Raw bit-string characterization of `dyWordVerify`: verification succeeds on arbitrary bit
-strings `(pk, out)` if and only if `pk` and `out` are canonical encodings of group elements
-`g₀' ∈ G₀`, `pk₁ ∈ G₁`, `y ∈ GT`, `π ∈ G₀` with `g₀' ≠ 0` satisfying algebraic `Params.verify`. -/
+strings `(pk, out)` at input `x` if and only if `x < order d` and `pk`, `out` are canonical
+encodings of group elements `g₀' ∈ G₀`, `pk₁ ∈ G₁`, `y ∈ GT`, `π ∈ G₀` with `g₀' ≠ 0` and
+`pk₁ ≠ 0` satisfying algebraic `Params.verify`. -/
 theorem dyWordVerify_eq_true_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (pk : WordPublicKey) (x : ℕ) (out : WordEvalOutput) :
     dyWordVerify P d pk x out = true ↔
-      ∃ (g₀' : P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d)
-        (y : P.GT.Carrier d) (π : P.G₀.Carrier d),
-        pk = ⟨P.G₀.encode d g₀', P.G₁.encode d pk₁⟩ ∧
-        out = ⟨P.GT.encode d y, P.G₀.encode d π⟩ ∧
-        g₀' ≠ 0 ∧
-        (dyParams P.toPairingGroupFamily d g₀').verify pk₁ (x : ZMod (P.G₀.order d)) y π := by
+      x < P.G₀.order d ∧
+        ∃ (g₀' : P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d)
+          (y : P.GT.Carrier d) (π : P.G₀.Carrier d),
+          pk = ⟨P.G₀.encode d g₀', P.G₁.encode d pk₁⟩ ∧
+          out = ⟨P.GT.encode d y, P.G₀.encode d π⟩ ∧
+          g₀' ≠ 0 ∧
+          pk₁ ≠ 0 ∧
+          (dyParams P.toPairingGroupFamily d g₀').verify pk₁ (x : ZMod (P.G₀.order d)) y π := by
   constructor
   · intro hv
     dsimp only [dyWordVerify] at hv
-    simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hv
-    obtain ⟨⟨⟨⟨⟨hBase, hPk⟩, hProof⟩, hNeZero⟩, hEq1⟩, hEq2⟩ := hv
+    simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, beq_iff_eq] at hv
+    obtain ⟨⟨⟨⟨⟨⟨⟨hx, hBase⟩, hPk⟩, hProof⟩, hNeZero₀⟩, hNeZero₁⟩, hEq1⟩, hEq2⟩ := hv
     obtain ⟨g₀', _, hg₀'⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hBase
     obtain ⟨pk₁, _, hpk₁⟩ := P.G₁Dec.exists_decode_eq_some_of_isElem hPk
     obtain ⟨π, _, hπ⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem hProof
@@ -337,39 +400,43 @@ theorem dyWordVerify_eq_true_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀
     rw [← hg₀', ← hpk₁, ← hπ, P.G₁.smul_encode, P.G₁.add_encode, P.pairEncoded_encode,
       P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff] at hEq1
     rw [← hπ, P.pairEncoded_encode] at hEq2
-    rw [← hg₀', (P.G₀.encode_injective d).ne_iff] at hNeZero
-    exact ⟨g₀', pk₁, P.pair d π (P.G₁.generator d), π,
+    rw [← hg₀', (P.G₀.encode_injective d).ne_iff] at hNeZero₀
+    rw [← hpk₁, (P.G₁.encode_injective d).ne_iff] at hNeZero₁
+    exact ⟨hx, g₀', pk₁, P.pair d π (P.G₁.generator d), π,
       WordPublicKey.ext hg₀'.symm hpk₁.symm, WordEvalOutput.ext hEq2.symm hπ.symm,
-      hNeZero, hEq1, rfl⟩
-  · rintro ⟨g₀', pk₁, y, π, rfl, rfl, hg₀', hEq1, hEq2⟩
+      hNeZero₀, hNeZero₁, hEq1, rfl⟩
+  · rintro ⟨hx, g₀', pk₁, y, π, rfl, rfl, hg₀', hpk₁, hEq1, hEq2⟩
     have hBase : P.isElem₀ (d, P.G₀.encode d g₀') = true := P.toDecodableG₀.isElem_encode d g₀'
     have hPk : P.isElem₁ (d, P.G₁.encode d pk₁) = true := P.G₁Dec.isElem_encode d pk₁
     have hProof : P.isElem₀ (d, P.G₀.encode d π) = true := P.toDecodableG₀.isElem_encode d π
     dsimp only [dyWordVerify]
-    simp only [hBase, hPk, hProof, Bool.true_and, P.G₁.smul_encode, P.G₁.add_encode,
-      P.pairEncoded_encode, Bool.and_eq_true, bne_iff_ne, beq_iff_eq,
-      (P.G₀.encode_injective d).ne_iff, (P.GT.encode_injective d).eq_iff]
-    exact ⟨⟨hg₀', hEq1⟩, hEq2⟩
+    simp only [decide_eq_true hx, hBase, hPk, hProof, Bool.true_and, P.G₁.smul_encode,
+      P.G₁.add_encode, P.pairEncoded_encode, Bool.and_eq_true, bne_iff_ne, beq_iff_eq,
+      (P.G₀.encode_injective d).ne_iff, (P.G₁.encode_injective d).ne_iff,
+      (P.GT.encode_injective d).eq_iff]
+    exact ⟨⟨⟨hg₀', hpk₁⟩, hEq1⟩, hEq2⟩
 
 /-- Exact equivalence between word-level `dyWordVerify` on canonical encodings and algebraic
-`Params.verify` together with non-identity of the base element `g₀'`. -/
+`Params.verify` together with `x < order d`, `g₀' ≠ 0`, and `pk₁ ≠ 0`. -/
 theorem dyWordVerify_iff_verify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (g₀' : P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d) (x : ℕ)
     (y : P.GT.Carrier d) (π : P.G₀.Carrier d) :
     dyWordVerify P d ⟨P.G₀.encode d g₀', P.G₁.encode d pk₁⟩ x
       ⟨P.GT.encode d y, P.G₀.encode d π⟩ = true ↔
-      g₀' ≠ 0 ∧
+      x < P.G₀.order d ∧
+        g₀' ≠ 0 ∧
+        pk₁ ≠ 0 ∧
         (dyParams P.toPairingGroupFamily d g₀').verify pk₁ (x : ZMod (P.G₀.order d)) y π := by
   rw [dyWordVerify_eq_true_iff]
   constructor
-  · rintro ⟨g₀'', pk₁', y', π', hpk, hout, hg₀'', hv⟩
+  · rintro ⟨hx, g₀'', pk₁', y', π', hpk, hout, hg₀'', hpk₁', hv⟩
     cases P.G₀.encode_injective d (WordPublicKey.mk.inj hpk).1
     cases P.G₁.encode_injective d (WordPublicKey.mk.inj hpk).2
     cases P.GT.encode_injective d (WordEvalOutput.mk.inj hout).1
     cases P.G₀.encode_injective d (WordEvalOutput.mk.inj hout).2
-    exact ⟨hg₀'', hv⟩
-  · rintro ⟨hg₀', hv⟩
-    exact ⟨g₀', pk₁, y, π, rfl, rfl, hg₀', hv⟩
+    exact ⟨hx, hg₀'', hpk₁', hv⟩
+  · rintro ⟨hx, hg₀', hpk₁, hv⟩
+    exact ⟨hx, g₀', pk₁, y, π, rfl, rfl, hg₀', hpk₁, hv⟩
 
 /-- Word-level completeness: any output of `dyWordEvalWithProof` under a nonzero base `g₀'` passes
 `dyWordVerify`. -/
@@ -384,12 +451,15 @@ theorem dyWordVerify_dyWordEvalWithProof (P : BiDecodablePairingGroupFamily) (d 
       ⟨P.G₀.encode d g₀',
        P.G₁.encode d ((sk.secretExp : ZMod (P.G₀.order d)) • P.G₁.generator d)⟩
       x out = true := by
-  rw [dyWordEvalWithProof_eq_evalWithProof, Option.map_eq_some_iff] at heval
-  obtain ⟨algOut, hout, rfl⟩ := heval
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  rw [dyWordEvalWithProof_eq_evalWithProof] at heval
+  split_ifs at heval with hvalid
+  obtain ⟨algOut, hout, rfl⟩ := Option.map_eq_some_iff.mp heval
   obtain ⟨hadd, rfl⟩ :=
     ((dyParams P.toPairingGroupFamily d g₀').evalWithProof_eq_some_iff _ _ algOut).mp hout
   exact (dyWordVerify_iff_verify P d g₀' _ x _ _).mpr
-    ⟨hg₀', (dyParams P.toPairingGroupFamily d g₀').verify_eval_proof hadd⟩
+    ⟨hvalid.1, hg₀', smul_ne_zero hvalid.2 (P.G₁.generator_ne_zero d),
+      (dyParams P.toPairingGroupFamily d g₀').verify_eval_proof hadd⟩
 
 /-- Unconditional word-level VRF uniqueness on arbitrary raw bit strings: for every public key
 `pk : WordPublicKey` (even malicious or non-canonical) and every input `x : ℕ`, at most one
@@ -399,9 +469,9 @@ theorem dyWordVerify_unique (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc
     (hv₁ : dyWordVerify P d pk x out₁ = true)
     (hv₂ : dyWordVerify P d pk x out₂ = true) :
     out₁ = out₂ := by
-  obtain ⟨g₀', pk₁, y₁, π₁, rfl, rfl, hg₀', hv₁'⟩ :=
+  obtain ⟨_, g₀', pk₁, y₁, π₁, rfl, rfl, hg₀', _, hv₁'⟩ :=
     (dyWordVerify_eq_true_iff P d pk x out₁).mp hv₁
-  obtain ⟨g₀'', pk₁', y₂, π₂, hpk, rfl, _, hv₂'⟩ :=
+  obtain ⟨_, g₀'', pk₁', y₂, π₂, hpk, rfl, _, _, hv₂'⟩ :=
     (dyWordVerify_eq_true_iff P d _ x out₂).mp hv₂
   cases P.G₀.encode_injective d (WordPublicKey.mk.inj hpk).1
   cases P.G₁.encode_injective d (WordPublicKey.mk.inj hpk).2
@@ -485,44 +555,44 @@ structure VRFAdversary.IsPPT {P : PairingGroupFamily} (A : VRFAdversary P) : Pro
   guess : IsPPTOn encWordGuessInput encBool
     (fun x => A.guess x.secParam x.yStarWord x.stateWord)
 
-/-- Stateful VRF evaluation oracle recording queried inputs `xq < B` and rejecting out-of-domain
-or undefined queries with `[]`. -/
+/-- Stateful VRF evaluation oracle recording canonical in-domain queried inputs
+`xq < B` with `xq < P.G₀.order d` and rejecting out-of-domain or undefined queries with `[]`. -/
 @[expose] def dyVrfOracle (P : PairingGroupFamily) (B : ℕ) (d : P.G₀.Desc)
     (sk : WordSecretKey) (pk : WordPublicKey) :
     Unit × List Bool → StateT (List ℕ) ProbComp (List Bool)
   | (_, reqBits), queried =>
     let xq := ofBits reqBits
-    if xq < B then
+    if xq < B && xq < P.G₀.order d then
       match dyWordEvalWithProof P d sk pk xq with
       | some out => pure (encWordEvalOutput out, xq :: queried)
       | none => pure ([], xq :: queried)
     else
       pure ([], queried)
 
-/-- Fixed-group real adaptive VRF pseudorandomness experiment on `{0, ..., B - 1}` (no
+/-- Fixed-group real adaptive VRF pseudorandomness experiment on `{0, ..., min B q - 1}` (no
 post-challenge oracle queries): `yStarWord` is the genuine VRF evaluation `out.valueWord` at
-`choice.xStar` whenever `choice.xStar < B`, `choice.xStar ∉ queried`, and `dyWordEvalWithProof` is
-defined at `choice.xStar`. -/
+`choice.xStar` whenever `choice.xStar < B`, `choice.xStar < P.G₀.order d`,
+`choice.xStar ∉ queried`, and `dyWordEvalWithProof` is defined at `choice.xStar`. -/
 @[expose] noncomputable def dyVrfRealExperiment (P : PairingGroupFamily) (B n : ℕ)
     (A : VRFAdversary P) (d : P.G₀.Desc) : Experiment := do
   let kp ← dyWordKeyGen P n d
   let (choice, queried) ← ((A.choose n d kp.pk).runState (dyVrfOracle P B d kp.sk kp.pk)).run []
-  if !(choice.xStar < B) || decide (choice.xStar ∈ queried) then
+  if !(choice.xStar < B && choice.xStar < P.G₀.order d) || decide (choice.xStar ∈ queried) then
     return false
   else
     match dyWordEvalWithProof P d kp.sk kp.pk choice.xStar with
     | none => return false
     | some out => A.guess n out.valueWord choice.stateWord
 
-/-- Fixed-group ideal adaptive VRF pseudorandomness experiment on `{0, ..., B - 1}` (no
+/-- Fixed-group ideal adaptive VRF pseudorandomness experiment on `{0, ..., min B q - 1}` (no
 post-challenge oracle queries): the challenge passed to `A.guess` is a fresh uniform target-group
-element `β • gT` whenever `choice.xStar < B`, `choice.xStar ∉ queried`, and `dyWordEvalWithProof`
-is defined at `choice.xStar`. -/
+element `β • gT` whenever `choice.xStar < B`, `choice.xStar < P.G₀.order d`,
+`choice.xStar ∉ queried`, and `dyWordEvalWithProof` is defined at `choice.xStar`. -/
 @[expose] noncomputable def dyVrfIdealExperiment (P : PairingGroupFamily) (B n : ℕ)
     (A : VRFAdversary P) (d : P.G₀.Desc) : Experiment := do
   let kp ← dyWordKeyGen P n d
   let (choice, queried) ← ((A.choose n d kp.pk).runState (dyVrfOracle P B d kp.sk kp.pk)).run []
-  if !(choice.xStar < B) || decide (choice.xStar ∈ queried) then
+  if !(choice.xStar < B && choice.xStar < P.G₀.order d) || decide (choice.xStar ∈ queried) then
     return false
   else
     match dyWordEvalWithProof P d kp.sk kp.pk choice.xStar with

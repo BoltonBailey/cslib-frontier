@@ -18,7 +18,6 @@ import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Conditional intermediate reduction steps, `< 1` regimes, and separations for Dodis–Yampolskiy VRF
@@ -59,11 +58,13 @@ verbatim [DodisYampolskiy2005].
   adversary runtime and query budget.
 * **Concrete `0`-query VRF sharpness witnesses (`dyVrfZeroOutputDistinguisher`,
   `dyWordSelectiveZeroOutputDistinguisher`, `dyWordAdaptiveZeroOutputDistinguisher`):** Because
-  `dyWordKeyGen` always selects a nonzero base exponent `δ ∈ {1, ..., q - 1}` mod `q`, every real
-  VRF challenge output `y*` lies in `GT \ {0}`, whereas ideal challenges hit `0` with probability
+  `dyWordKeyGen` always selects nonzero exponents `δ, s ∈ {1, ..., q - 1}` mod `q`, every real VRF
+  challenge output `y*` lies in `GT \ {0}`, whereas ideal challenges hit `0` with probability
   `q⁻¹`. Testing `y* = 0` achieves `0` acceptance in the real experiment and advantage at least
-  `(q - 1) / q ^ 2 - 2⁻ⁿ` against the ideal game with `0` oracle queries, while witnessing
-  non-vacuity of `WithinVRFControl`, `WithinWordSelectiveControl`, and `WithinWordAdaptiveControl`.
+  `(q - 1) / q ^ 2 - 2⁻ⁿ` at `x = 0` (and `(q - if (1 + xStar n) % q = 0 then 2 else 1) / q ^ 2 -
+  2⁻ⁿ` for selective targets `xStar n < min (B n) q`) against the ideal game with `0` oracle
+  queries, while witnessing non-vacuity of `WithinVRFControl`, `WithinWordSelectiveControl`, and
+  `WithinWordAdaptiveControl`.
 
 ## Main definitions
 
@@ -455,25 +456,11 @@ private lemma dyWordEvalWithProof_valueWord_ne_encode_zero (P : PairingGroupFami
     (hout : dyWordEvalWithProof P d kp.sk kp.pk x = some out) :
     out.valueWord ≠ P.GT.encode d 0 := by
   let _ : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
-  unfold dyWordKeyGen at hkp
-  supp_cases hkp with ⟨δRaw, hδRaw, _, _, rfl⟩
-  have hδLt : δRaw < P.G₀.order d :=
-    P.G₀.lt_order_of_mem_support_sampleExp hδRaw
-  have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
-  set δ := if δRaw = 0 then 1 else δRaw
-  have hδPos : 0 < δ := by
-    dsimp only [δ]; split_ifs <;> omega
-  have hδBnd : δ < P.G₀.order d := by
-    dsimp only [δ]; split_ifs <;> omega
-  have hδNe : (δ : ZMod (P.G₀.order d)) ≠ 0 := by
-    rw [ne_eq, ZMod.natCast_eq_zero_iff]
-    exact Nat.not_dvd_of_pos_of_lt hδPos hδBnd
-  have hg₀' : (δ : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0 :=
-    smul_ne_zero hδNe (P.G₀.generator_ne_zero d)
-  have hbase : P.G₀.smul (d, δ, P.G₀.encode d (P.G₀.generator d)) =
-      P.G₀.encode d ((δ : ZMod (P.G₀.order d)) • P.G₀.generator d) :=
-    P.G₀.smul_encode d δ (P.G₀.generator d)
-  rw [hbase, dyWordEvalWithProof_eq_evalWithProof] at hout
+  obtain ⟨_, _, hpkEq, hbaseNe, _⟩ := of_mem_support_dyWordKeyGen P n d hkp
+  have hg₀' : (kp.sk.baseExp : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0 := fun h0 =>
+    hbaseNe (by rw [hpkEq, h0])
+  rw [hpkEq, dyWordEvalWithProof_eq_evalWithProof] at hout
+  split_ifs at hout with hvalid
   simp only [Params.evalWithProof] at hout
   split_ifs at hout with hadd
   · cases hout
@@ -484,62 +471,105 @@ private lemma dyWordEvalWithProof_valueWord_ne_encode_zero (P : PairingGroupFami
 
 private noncomputable def idealZeroCheck (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (x : ℕ) : Game :=
-  (ProbComp.eval (P.G₀.sampleExp n d)).bind fun s =>
-    if (s + x) % P.G₀.order d = 0 then PMF.pure false
+  (ProbComp.eval (P.G₀.sampleExp n d)).bind fun sRaw =>
+    let s := if sRaw = 0 then 1 else sRaw
+    if (s + x) % P.G₀.order d == 0 then PMF.pure false
     else (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun β =>
       (P.GT.encode d (β • P.GT.generator d) == P.GT.encode d 0)
 
+private lemma card_surviving_clamped_add (q : ℕ) [Fact q.Prime] (x : ℕ) :
+    q - (if (1 + x) % q = 0 then 2 else 1) ≤
+      ((Finset.univ : Finset (ZMod q)).filter fun s₀ =>
+        (if s₀ = 0 then (1 : ZMod q) else s₀) + (x : ZMod q) ≠ 0).card := by
+  have hiff1 : (1 + x) % q = 0 ↔ (1 : ZMod q) + (x : ZMod q) = 0 := by
+    rw [← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff, Nat.cast_add, Nat.cast_one]
+  let bad : Finset (ZMod q) := if (1 + x) % q = 0 then {0, 1} else {-(x : ZMod q)}
+  have hsub : (Finset.univ : Finset (ZMod q)) \ bad ⊆
+      (Finset.univ : Finset (ZMod q)).filter fun s₀ =>
+        (if s₀ = 0 then (1 : ZMod q) else s₀) + (x : ZMod q) ≠ 0 := fun s₀ hs₀ => by
+    have hnot : s₀ ∉ bad := (Finset.mem_sdiff.mp hs₀).2
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun hz => hnot ?_⟩
+    by_cases h1 : (1 + x) % q = 0 <;> by_cases h0 : s₀ = 0
+    · simp [bad, h1, h0]
+    · rw [ite_eq_right h0] at hz
+      simp [bad, h1, add_right_cancel (hz.trans (hiff1.mp h1).symm)]
+    · rw [ite_eq_left h0] at hz
+      exact (h1 (hiff1.mpr hz)).elim
+    · rw [ite_eq_right h0] at hz
+      simp [bad, h1, eq_neg_of_add_eq_zero_left hz]
+  have hbad : bad.card = if (1 + x) % q = 0 then 2 else 1 := by
+    dsimp only [bad]; split_ifs <;> simp
+  simpa only [Finset.card_sdiff_of_subset (Finset.subset_univ bad), Finset.card_univ, ZMod.card,
+    hbad] using Finset.card_le_card hsub
+
 private lemma advantage_idealZeroCheck_ge (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (x : ℕ) :
-    ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 - 1 / 2 ^ n ≤
+    ((P.G₀.order d - if (1 + x) % P.G₀.order d = 0 then 2 else 1 : ℕ) : ℝ≥0) /
+        (P.G₀.order d : ℝ≥0) ^ 2 - 1 / 2 ^ n ≤
       Game.advantage (PMF.pure false) (idealZeroCheck P n d x) := by
-  let _ : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
-  let g : ZMod (P.G₀.order d) → Game := fun u =>
-    if u = 0 then PMF.pure false
-    else (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun β => decide (β = 0)
-  let k : ZMod (P.G₀.order d) → Game := fun s => g (s + (x : ZMod (P.G₀.order d)))
-  have hcast : idealZeroCheck P n d x = (ProbComp.eval (P.G₀.sampleExp n d)).bind fun s => k s := by
-    refine congrArg (PMF.bind (ProbComp.eval (P.G₀.sampleExp n d))) (funext fun s => ?_)
-    have hiff : (s + x) % P.G₀.order d = 0 ↔
-        (s : ZMod (P.G₀.order d)) + (x : ZMod (P.G₀.order d)) = 0 := by
-      rw [← Nat.cast_add, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
-    simp only [k, g, hiff, Bool.beq_eq_decide_eq, (P.GT.encode_injective d).eq_iff, smul_eq_zero,
-      P.GT.generator_ne_zero, or_false]
+  let q := P.G₀.order d
+  let _ : Fact (Nat.Prime q) := ⟨P.G₀.prime_order d⟩
+  let k : ZMod q → Game := fun s₀ =>
+    if (if s₀ = 0 then (1 : ZMod q) else s₀) + (x : ZMod q) = 0 then PMF.pure false
+    else (PMF.uniformOfFintype (ZMod q)).map fun β => decide (β = 0)
+  have hcast :
+      idealZeroCheck P n d x =
+        (ProbComp.eval (P.G₀.sampleExp n d)).bind fun sRaw => k (sRaw : ZMod q) := by
+    refine PMF.bind_congr_on_support _ _ _ fun sRaw hsRaw => ?_
+    have hslt : sRaw < q := P.G₀.lt_order_of_mem_support_sampleExp hsRaw
+    have hz : ((if sRaw = 0 then 1 else sRaw : ℕ) : ZMod q) =
+        if (sRaw : ZMod q) = 0 then 1 else (sRaw : ZMod q) := by
+      by_cases h0 : sRaw = 0
+      · simp [h0]
+      · have h0z : (sRaw : ZMod q) ≠ 0 := fun hz =>
+          h0 (Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz) hslt)
+        simp [h0, h0z]
+    have hiff : ((if sRaw = 0 then 1 else sRaw) + x) % P.G₀.order d = 0 ↔
+        (if (sRaw : ZMod q) = 0 then (1 : ZMod q) else (sRaw : ZMod q)) + (x : ZMod q) = 0 := by
+      change _ % q = 0 ↔ _
+      rw [← hz, ← Nat.cast_add, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
+    simp only [k, Bool.beq_eq_decide_eq, hiff, decide_eq_true_eq,
+      (P.GT.encode_injective d).eq_iff, smul_eq_zero, P.GT.generator_ne_zero, or_false]
+    rfl
   have htri :
-      Game.advantage (PMF.pure false) ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind k) ≤
+      Game.advantage (PMF.pure false) ((PMF.uniformOfFintype (ZMod q)).bind k) ≤
         Game.advantage (PMF.pure false) (idealZeroCheck P n d x) + 1 / 2 ^ n := by
     rw [hcast]
     exact (Game.advantage_triangle _ _ _).trans
       (add_le_add le_rfl (P.G₀.advantage_bind_sampleExp_le n d k))
-  have hunif : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind k) true =
-      ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞) / (P.G₀.order d : ℝ≥0∞) ^ 2 := by
-    rw [show (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind k =
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind g from
-      Cslib.Probability.PMF.uniformOfFintype_bind_equiv
-        (Equiv.addRight (x : ZMod (P.G₀.order d))) g, PMF.bind_apply, tsum_fintype]
-    have hg0 : ∀ u : ZMod (P.G₀.order d), (PMF.uniformOfFintype (ZMod (P.G₀.order d))) u *
-        g u true = if u = 0 then 0 else (P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-      intro u
-      by_cases hu : u = 0
-      · simp [g, hu]
-      · simp only [g, hu, ↓reduceIte, PMF.uniformOfFintype_apply, ZMod.card, PMF.map_apply]
-        congr 1
-        rw [tsum_eq_single (0 : ZMod (P.G₀.order d)) (fun β hβ => by simp [hβ])]
-        simp
-    simp_rw [hg0, Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const,
-      Finset.filter_ne', Finset.card_erase_of_mem (Finset.mem_univ (0 : ZMod (P.G₀.order d))),
-      Finset.card_univ, ZMod.card, nsmul_eq_mul, div_eq_mul_inv, sq,
-      ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
-        (Or.inl (ENNReal.natCast_ne_top _))]
-  have hadvU : Game.advantage (PMF.pure false)
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind k) =
-      ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 := by
-    rw [Game.advantage_pure_false_left, Game.succProbability, hunif]
+  have hunif_ge :
+      ((q - if (1 + x) % q = 0 then 2 else 1 : ℕ) : ℝ≥0) / (q : ℝ≥0) ^ 2 ≤
+        Game.advantage (PMF.pure false) ((PMF.uniformOfFintype (ZMod q)).bind k) := by
+    have hunif_eq :
+        ((PMF.uniformOfFintype (ZMod q)).bind k) true =
+          (((Finset.univ : Finset (ZMod q)).filter fun s₀ =>
+              (if s₀ = 0 then (1 : ZMod q) else s₀) + (x : ZMod q) ≠ 0).card : ℝ≥0∞) /
+            (q : ℝ≥0∞) ^ 2 := by
+      rw [PMF.bind_apply, tsum_fintype]
+      have hk0 : ∀ s₀ : ZMod q, (PMF.uniformOfFintype (ZMod q)) s₀ * k s₀ true =
+          if (if s₀ = 0 then (1 : ZMod q) else s₀) + (x : ZMod q) ≠ 0 then
+            (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹
+          else 0 := by
+        intro s₀
+        by_cases hu : (if s₀ = 0 then (1 : ZMod q) else s₀) + (x : ZMod q) = 0
+        · simp [k, hu]
+        · simp only [k, hu, ne_eq, not_false_eq_true, ↓reduceIte, PMF.uniformOfFintype_apply,
+            ZMod.card, PMF.map_apply]
+          congr 1
+          rw [tsum_eq_single (0 : ZMod q) (fun β hβ => by simp [hβ])]
+          simp
+      simp_rw [hk0, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
+        nsmul_eq_mul, div_eq_mul_inv, sq,
+        ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero))
+          (Or.inl (ENNReal.natCast_ne_top q))]
+    rw [Game.advantage_pure_false_left, Game.succProbability, hunif_eq]
+    have hcard := card_surviving_clamped_add q x
     ennreal_to_nnreal
-  rw [hadvU] at htri
-  exact tsub_le_iff_right.mpr htri
+    exact div_le_div_of_nonneg_right (Nat.cast_le.mpr hcard) (by positivity)
+  exact tsub_le_iff_right.mpr (hunif_ge.trans htri)
 
-private lemma eval_idealZeroCheck (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (x : ℕ) :
+private lemma eval_idealZeroCheck (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) {x : ℕ}
+    (hxq : x < P.G₀.order d) :
     (ProbComp.eval (dyWordKeyGen P n d)).bind (fun kp =>
       ProbComp.eval (match dyWordEvalWithProof P d kp.sk kp.pk x with
         | none => return false
@@ -547,10 +577,18 @@ private lemma eval_idealZeroCheck (P : PairingGroupFamily) (n : ℕ) (d : P.G₀
           let β ← $ᵗ ZMod (P.G₀.order d)
           pure (P.GT.encode d (β • P.GT.generator d) == P.GT.encode d 0))) =
       idealZeroCheck P n d x := by
-  simp only [idealZeroCheck, dyWordKeyGen, dyWordEvalWithProof, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
+  have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
+  simp only [idealZeroCheck, dyWordKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.pure_bind, PMF.bind_bind]
   pmf_hoist (occ := 2) (ProbComp.eval (P.G₀.sampleExp n d))
-  refine congrArg (PMF.bind (ProbComp.eval (P.G₀.sampleExp n d))) (funext fun s => ?_)
+  refine PMF.bind_congr_on_support _ _ _ fun sRaw hsRaw => ?_
+  have hslt : sRaw < P.G₀.order d := P.G₀.lt_order_of_mem_support_sampleExp hsRaw
+  have hspos : 0 < (if sRaw = 0 then 1 else sRaw) := by split_ifs <;> omega
+  have hsbnd : (if sRaw = 0 then 1 else sRaw) < P.G₀.order d := by split_ifs <;> omega
+  have hsmod : ((if sRaw = 0 then 1 else sRaw) % P.G₀.order d == 0) = false := by
+    rw [Nat.mod_eq_of_lt hsbnd, beq_eq_false_iff_ne]
+    exact hspos.ne'
+  simp only [dyWordEvalWithProof, hxq, decide_true, Bool.not_true, hsmod, Bool.false_or]
   split_ifs <;> simp [PMF.bind_const]
 
 /-- `0`-query adaptive VRF distinguisher checking whether the challenge output `yStarWord` equals
@@ -581,9 +619,10 @@ private lemma eval_dyVrfZeroOutputDistinguisher_real (P : PairingGroupFamily) (B
     (d : P.G₀.Desc) (n : ℕ) :
     dyVrfRealGame P B (fun _ => PMF.pure d) (dyVrfZeroOutputDistinguisher P) n =
       PMF.pure false := by
+  have hqpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
   simp only [dyVrfRealGame, Game.withSetup, dyVrfRealExperiment, dyVrfZeroOutputDistinguisher,
     ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.pure_bind]
+    PMF.pure_bind, hqpos, decide_true, Bool.and_true]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun kp hkp => ?_).trans
     (PMF.bind_const _ _)
   by_cases hB : 0 < B n
@@ -603,17 +642,22 @@ theorem advantage_dyVrfZeroOutputDistinguisher_ge (P : PairingGroupFamily) (B : 
       Game.advantage
         (dyVrfRealGame P B (fun _ => PMF.pure d) (dyVrfZeroOutputDistinguisher P) n)
         (dyVrfIdealGame P B (fun _ => PMF.pure d) (dyVrfZeroOutputDistinguisher P) n) := by
+  have hqpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
+  have h1mod : (1 + 0) % P.G₀.order d ≠ 0 := by
+    rw [add_zero, Nat.mod_eq_of_lt (P.G₀.prime_order d).one_lt]
+    exact one_ne_zero
   rw [eval_dyVrfZeroOutputDistinguisher_real]
   have hideal : dyVrfIdealGame P B (fun _ => PMF.pure d) (dyVrfZeroOutputDistinguisher P) n =
       idealZeroCheck P n d 0 := by
     have hBpos : 0 < B n := hB
     simp only [dyVrfIdealGame, Game.withSetup, dyVrfIdealExperiment,
       dyVrfZeroOutputDistinguisher, ProbOracleComp.runState_pure, StateT.run_pure,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hBpos, decide_true,
-      Bool.not_true, List.not_mem_nil, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-    exact eval_idealZeroCheck P n d 0
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hBpos, hqpos, decide_true,
+      Bool.and_self, Bool.not_true, List.not_mem_nil, decide_false, Bool.or_self,
+      Bool.false_eq_true, ↓reduceIte]
+    exact eval_idealZeroCheck P n d hqpos
   rw [hideal]
-  exact advantage_idealZeroCheck_ge P n d 0
+  simpa only [h1mod, ↓reduceIte] using advantage_idealZeroCheck_ge P n d 0
 
 /-- Concrete refutation over arbitrary `Within` for adaptive pre-challenge Dodis–Yampolskiy VRF
 whenever `Within n r (dyVrfZeroOutputDistinguisher P)` and
@@ -657,10 +701,12 @@ theorem exists_withinWordSelectiveControl_dyWordSelectiveZeroOutput (P : Pairing
       (isPPT_dyWordSelectiveZeroOutputDistinguisher P))
 
 /-- Concrete `0`-query selective VRF advantage lower bound for
-`dyWordSelectiveZeroOutputDistinguisher` whenever `xStar n < B n`. -/
+`dyWordSelectiveZeroOutputDistinguisher` whenever `xStar n < B n` and `xStar n < P.G₀.order d`. -/
 theorem advantage_dyWordSelectiveZeroOutputDistinguisher_ge (P : PairingGroupFamily)
-    (B xStar : ℕ → ℕ) (d : P.G₀.Desc) (n : ℕ) (hx : xStar n < B n) :
-    ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 - 1 / 2 ^ n ≤
+    (B xStar : ℕ → ℕ) (d : P.G₀.Desc) (n : ℕ) (hx : xStar n < B n)
+    (hxq : xStar n < P.G₀.order d) :
+    ((P.G₀.order d - if (1 + xStar n) % P.G₀.order d = 0 then 2 else 1 : ℕ) : ℝ≥0) /
+        (P.G₀.order d : ℝ≥0) ^ 2 - 1 / 2 ^ n ≤
       Game.advantage
         (dyWordSelectiveGame P B xStar false (fun _ => PMF.pure d)
           (dyWordSelectiveZeroOutputDistinguisher P) n)
@@ -683,23 +729,26 @@ theorem advantage_dyWordSelectiveZeroOutputDistinguisher_ge (P : PairingGroupFam
       decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind, ProbComp.eval_bind,
       dyWordSelectiveZeroOutputDistinguisher, ProbOracleComp.runState_pure, StateT.run_pure,
       pure_bind, List.not_mem_nil, not_false_eq_true, Bool.and_true]
-    exact eval_idealZeroCheck P n d (xStar n)
+    exact eval_idealZeroCheck P n d hxq
   rw [hreal, hideal]
   exact advantage_idealZeroCheck_ge P n d (xStar n)
 
 /-- Concrete refutation over arbitrary `Within` for selective word-level Dodis–Yampolskiy VRF
-whenever `xStar n < B n` and `ε n r < (q - 1) / q ^ 2 - 1 / 2 ^ n`. -/
+whenever `xStar n < B n`, `xStar n < P.G₀.order d`, and
+`ε n r < (q - if (1 + xStar n) % q = 0 then 2 else 1) / q ^ 2 - 1 / 2 ^ n`. -/
 theorem not_dyWordSelective_indistinguishableWithin_of_zeroOutput
     (P : PairingGroupFamily) (B xStar : ℕ → ℕ) (d : P.G₀.Desc) {Resource : Type*}
     {Within : ℕ → Resource → SelectiveWordVRFAdversary P → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {n : ℕ} {r : Resource} (hx : xStar n < B n)
+    {n : ℕ} {r : Resource} (hx : xStar n < B n) (hxq : xStar n < P.G₀.order d)
     (hW : Within n r (dyWordSelectiveZeroOutputDistinguisher P))
-    (hlt : ε n r < ((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2 - 1 / 2 ^ n) :
+    (hlt : ε n r <
+      ((P.G₀.order d - if (1 + xStar n) % P.G₀.order d = 0 then 2 else 1 : ℕ) : ℝ≥0) /
+        (P.G₀.order d : ℝ≥0) ^ 2 - 1 / 2 ^ n) :
     ¬ Game.IndistinguishableWithin
         (dyWordSelectiveGame P B xStar false fun _ => PMF.pure d)
         (dyWordSelectiveGame P B xStar true fun _ => PMF.pure d) Within ε :=
   Game.IndistinguishableWithin.not_of_lt n r (dyWordSelectiveZeroOutputDistinguisher P) hW
-    (lt_of_lt_of_le hlt (advantage_dyWordSelectiveZeroOutputDistinguisher_ge P B xStar d n hx))
+    (lt_of_lt_of_le hlt (advantage_dyWordSelectiveZeroOutputDistinguisher_ge P B xStar d n hx hxq))
 
 /-- `0`-query full two-stage adaptive word VRF distinguisher checking whether `yStarWord =
 P.GT.encode d 0`. -/
@@ -756,9 +805,12 @@ theorem advantage_dyWordAdaptiveZeroOutputDistinguisher_ge (P : PairingGroupFami
       dyWordAdaptiveZeroOutputDistinguisher, ProbOracleComp.runState_pure, StateT.run_pure,
       ProbComp.eval_bind, PMF.pure_bind, hBpos, decide_true, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte, pure_bind, List.not_mem_nil, not_false_eq_true, Bool.and_true]
-    exact eval_idealZeroCheck P n d 0
+    exact eval_idealZeroCheck P n d (P.G₀.prime_order d).pos
+  have h1mod : (1 + 0) % P.G₀.order d ≠ 0 := by
+    rw [add_zero, Nat.mod_eq_of_lt (P.G₀.prime_order d).one_lt]
+    exact one_ne_zero
   rw [hreal, hideal]
-  exact advantage_idealZeroCheck_ge P n d 0
+  simpa only [h1mod, ↓reduceIte] using advantage_idealZeroCheck_ge P n d 0
 
 /-- Concrete refutation over arbitrary `Within` for full two-stage adaptive word-level
 Dodis–Yampolskiy VRF whenever `1 ≤ B n` and `ε n r < (q - 1) / q ^ 2 - 1 / 2 ^ n`. -/

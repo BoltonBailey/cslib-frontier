@@ -522,7 +522,7 @@ descriptor `d` and key exponents `(δ, s)`. -/
     (ProbComp.eval
       (((A.choose n d pk).runState (dyVrfOracle P (B n) d ⟨δ.val, s.val⟩ pk)).run [])).bind
       fun res =>
-        let badRes := !(res.1.xStar < B n) || decide (res.1.xStar ∈ res.2) ||
+        let badRes := !(res.1.xStar < B n && res.1.xStar < q) || decide (res.1.xStar ∈ res.2) ||
           match xGuess? with
           | none => false
           | some xGuess => !(res.1.xStar == xGuess)
@@ -584,7 +584,7 @@ theorem eval_dyVrfToQDBDHIDistinguisher (P : PairingGroupFamily) (degree B : ℕ
   simp only [apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure]
 
 private lemma runState_dyVrfOracle_bisim {α : Type} (P : PairingGroupFamily) (B : ℕ)
-    (d : P.G₀.Desc) (sk : WordSecretKey) (pk : WordPublicKey)
+    (d : P.G₀.Desc) (hBq : B ≤ P.G₀.order d) (sk : WordSecretKey) (pk : WordPublicKey)
     (xGuess r : ℕ) (powersWords : List (List Bool))
     (hreply : ∀ xq < B, xq ≠ xGuess →
       (match dyWordEvalWithProof P d sk pk xq with
@@ -618,10 +618,12 @@ private lemma runState_dyVrfOracle_bisim {α : Type} (P : PairingGroupFamily) (B
       ProbOracleComp.runWith_map_state oReal oFlag (fun q => decide (xGuess ∈ q))
         (fun ⟨_, reqBits⟩ queried => by
           dsimp only [oReal, oFlag, dyVrfOracle]
-          split_ifs with hlt
-          · cases dyWordEvalWithProof P d sk pk (ofBits reqBits) <;>
+          by_cases hlt : ofBits reqBits < B
+          · have hltq : ofBits reqBits < P.G₀.order d := lt_of_lt_of_le hlt hBq
+            simp only [hlt, hltq, decide_true, Bool.and_self, ↓reduceIte]
+            cases dyWordEvalWithProof P d sk pk (ofBits reqBits) <;>
               simp [List.mem_cons, Bool.decide_or]
-          · simp)
+          · simp [hlt])
         prog []
   -- Phase 2: couple the flag-tracking oracle with `dyVrfSimOracle` up to the abort event.
   have hiub : ProbOracleComp.IdenticalUntilBad oFlag oSim (· = true) := by
@@ -786,8 +788,9 @@ private lemma dyVrfSimPublicKey_eq (n : ℕ) (d : P.G₀.Desc) (hdeg : B n ≤ d
     dyVrfSimPublicKey_ofFn P n (degree n) d hx (hdeg.trans (Nat.le_succ _))
       (s + (xGuess : ZMod (P.G₀.order d))) z
 
-private lemma dyVrfSimReply_eq_wordEval (n : ℕ) (d : P.G₀.Desc) (hdeg : B n ≤ degree n)
-    {xGuess xq r : ℕ} (hxq : xq < B n) (hne : xq ≠ xGuess) (s : ZMod (P.G₀.order d))
+private lemma dyVrfSimReply_eq_wordEval (n : ℕ) (d : P.G₀.Desc) (hBq : B n ≤ P.G₀.order d)
+    (hdeg : B n ≤ degree n) {xGuess xq r : ℕ} (hxq : xq < B n) (hne : xq ≠ xGuess)
+    (s : ZMod (P.G₀.order d))
     (hnobad : ¬ ∃ j ∈ Finset.range (B n), s + (j : ZMod (P.G₀.order d)) = 0) :
     (match dyWordEvalWithProof P d
         ⟨((r : ZMod (P.G₀.order d)) *
@@ -808,14 +811,16 @@ private lemma dyVrfSimReply_eq_wordEval (n : ℕ) (d : P.G₀.Desc) (hdeg : B n 
   let δ : ZMod q := (r : ZMod q) * fα
   have : Fact q.Prime := ⟨P.G₀.prime_order d⟩
   -- Phase 1: rewrite `dyWordEvalWithProof` to its algebraic form at the non-singular point `xq`.
+  have hxq_ord : xq < P.G₀.order d := lt_of_lt_of_le hxq hBq
+  have hs0 : s ≠ 0 := fun h =>
+    hnobad ⟨0, Finset.mem_range.mpr (Nat.zero_lt_of_lt hxq), by simp [h]⟩
   have hne0 : s + (xq : ZMod q) ≠ 0 :=
     fun h => hnobad ⟨xq, Finset.mem_range.mpr hxq, h⟩
   have hev := dyWordEvalWithProof_eq_evalWithProof P d ⟨δ.val, s.val⟩
     (δ • P.G₀.generator d) (P.G₁.encode d (s • P.G₁.generator d)) xq
   rw [ZMod.natCast_zmod_val] at hev
-  dsimp only [Params.evalWithProof] at hev
-  rw [ite_eq_right hne0] at hev
-  simp only [Option.map_some] at hev
+  simp only [hxq_ord, ne_eq, hs0, not_false_eq_true, and_self, ↓reduceIte,
+    Params.evalWithProof, hne0, Option.map_some] at hev
   rw [hev]
   -- Phase 2: evaluate the quotient shifted polynomial via `dyVrfSimReply_ofFn` and match proofs.
   have hqα : (s + (xq : ZMod q)) *
@@ -933,7 +938,8 @@ private lemma qDbdhiCore_postChoose_bisim_eq (A : VRFAdversary P) (n : ℕ) (d :
            (qDbdhiInput P degree n d (s + (xGuess : ZMod (P.G₀.order d)))
              (qDbdhiTarget P d isReal (s + (xGuess : ZMod (P.G₀.order d))) β)) xGuess r)
          choice.stateWord)) =
-    (if !(choice.xStar < B n) || decide (choice.xStar ∈ queried) || !(choice.xStar == xGuess) then
+    (if !(choice.xStar < B n && choice.xStar < P.G₀.order d) || decide (choice.xStar ∈ queried) ||
+        !(choice.xStar == xGuess) then
       PMF.pure false
      else if isReal then
        ProbComp.eval (A.guess n
@@ -950,9 +956,10 @@ private lemma qDbdhiCore_postChoose_bisim_eq (A : VRFAdversary P) (n : ℕ) (d :
            (A.guess n (P.GT.encode d (β • P.GT.generator d)) choice.stateWord)) := by
   rcases eq_or_ne choice.xStar xGuess with hxEq | hxNe
   · rw [hxEq]
+    have hxq : xGuess < P.G₀.order d := lt_of_lt_of_le hx hBq
     by_cases hmem : xGuess ∈ queried
-    · simp [hx, hmem]
-    · simp only [hx, hmem, decide_true, decide_false, beq_self_eq_true]
+    · simp [hx, hxq, hmem]
+    · simp only [hx, hxq, hmem, decide_true, decide_false, beq_self_eq_true, Bool.and_self]
       simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
       cases isReal
       · simp only [Bool.false_eq_true, ↓reduceIte, qDbdhiTarget]
@@ -1073,9 +1080,9 @@ private lemma qDbdhiCore_eq_dyVrfCoreUnifAtGuess (A : VRFAdversary P) (n : ℕ) 
     dsimp only [dyVrfCoreUnifAtGuess, dyVrfCoreBody]
     rw [hcondF]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    have hbisim := (runState_dyVrfOracle_bisim P (B n) d ⟨δ.val, s.val⟩ (dyWordPK P d δ s)
+    have hbisim := (runState_dyVrfOracle_bisim P (B n) d hBq ⟨δ.val, s.val⟩ (dyWordPK P d δ s)
       xGuess r ((qDbdhiPowers P degree n d α).map (P.G₀.encode d))
-      (fun xq hxq hne => dyVrfSimReply_eq_wordEval P n d hdeg hxq hne s hbad)
+      (fun xq hxq hne => dyVrfSimReply_eq_wordEval P n d hBq hdeg hxq hne s hbad)
       (fun (choice, aborted) =>
         if aborted || !(choice.xStar < B n) || !(choice.xStar == xGuess) then PMF.pure false
         else (PMF.uniformOfFintype (ZMod q)).bind fun β =>

@@ -42,12 +42,14 @@ theorem of that paper):
 1. **No post-challenge oracle queries:** `VRFAdversary.guess` receives only `yStarWord` and
    `stateWord` and has no access to a post-challenge evaluation oracle (unlike
    [DodisYampolskiy2005], Definition 1(3) and Theorem 2's Guess stage).
-2. **Randomized base in `pk`:** `dyWordKeyGen` generates a fresh random nonzero base `δ • g₀` in
-   `pk.baseWord` (`sk = ⟨δ, s⟩`), whereas [DodisYampolskiy2005] fixes a single generator `g` in the
-   public parameters (`PK = g^s`, `SK = s`). Over a `BiDecodablePairingGroupFamily`, verification
-   `dyWordVerify` checks canonical group membership (`isElem₀` on `pk.baseWord` and `out.proofWord`,
-   `isElem₁` on `pk.pkWord`) together with `pk.baseWord != encode d 0`, so uniqueness holds
-   unconditionally for arbitrary raw bit strings `pk`, `out₁`, `out₂` without decodability premises.
+2. **Randomized base in `pk`:** `dyWordKeyGen` generates fresh random nonzero scalars `δ, s` putting
+   `δ • g₀` in `pk.baseWord` and `s • g₁` in `pk.pkWord` (`sk = ⟨δ, s⟩`), whereas
+   [DodisYampolskiy2005] fixes a single generator `g` in the public parameters (`PK = g^s`,
+   `SK = s`). Over a `BiDecodablePairingGroupFamily`, verification `dyWordVerify` checks canonical
+   input range (`x < order d`), canonical group membership (`isElem₀` on `pk.baseWord` and
+   `out.proofWord`, `isElem₁` on `pk.pkWord`), and non-identity (`pk.baseWord != encode₀ d 0` and
+   `pk.pkWord != encode₁ d 0`), so uniqueness holds unconditionally for arbitrary raw bit strings
+   `pk`, `out₁`, `out₂` without decodability premises.
 3. **Asymmetric / zero-inclusive novel `QDBDHI`:** `PairingGroupFamily.QDBDHI` exposes `α • g₁` in
    `G₁`, draws `α` uniformly from `ZMod q` (with `0⁻¹ = 0`) rather than `(ZMod q)ˣ`, and permits
    arbitrary `setup`.
@@ -84,6 +86,7 @@ theorem of that paper):
 
 ## Main results
 
+- `Cslib.Crypto.DodisYampolskiyVRF.of_mem_support_dyWordKeyGen`
 - `Cslib.Crypto.DodisYampolskiyVRF.isPPTOn_dyWordKeyGen`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordEvalWithProof`
 - `Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordVerify`

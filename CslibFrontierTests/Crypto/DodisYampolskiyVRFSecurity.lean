@@ -209,7 +209,9 @@ namespace CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DodisYampolskiyVRF Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups
-open CslibFrontierTests.Crypto.Pairing (biDecodablePrimePairing primePairEncoded)
+open CslibFrontierTests.Crypto.Pairing (Cofactor2OddPrime biDecodablePrimePairing
+  cofactor2PairingFamily cofactor2ShiftedWord cofactor2ShiftedWord_spec cofactor2TorsionWord
+  cofactor2TorsionWord_spec primePairEncoded)
 open scoped ENNReal NNReal
 
 /- ### Checked encoding-layout equalities and `fun_prop` composition -/
@@ -278,6 +280,9 @@ example :
   rw [show (⟨Nat.bits 2, Nat.bits 3⟩ : WordPublicKey) =
         ⟨primePairing.G₀.encode d7 (2 : ZMod 7), Nat.bits 3⟩ from rfl,
     dyWordEvalWithProof_eq_evalWithProof]
+  have hv : 1 < primePairing.G₀.order d7 ∧
+      ((3 : ℕ) : ZMod (primePairing.G₀.order d7)) ≠ 0 := by decide
+  rw [ite_eq_left hv]
   dsimp only [dyParams, Params.evalWithProof, Params.eval, Params.proof, Params.target,
     primePairing, primeFields, self]
   split_ifs with h
@@ -343,6 +348,9 @@ example :
          primePairing.G₁.encode d5 ((1 : ZMod 5) • primePairing.G₁.generator d5)⟩ 2 =
         some ⟨Nat.bits 4, Nat.bits 4⟩ := by
     rw [dyWordEvalWithProof_eq_evalWithProof]
+    have hv : 2 < primePairing.G₀.order d5 ∧
+        ((1 : ℕ) : ZMod (primePairing.G₀.order d5)) ≠ 0 := by decide
+    rw [ite_eq_left hv]
     dsimp only [dyParams, Params.evalWithProof, Params.eval, Params.proof, Params.target,
       primePairing, biDecodablePrimePairing, primeFields, self]
     split_ifs with h
@@ -370,9 +378,11 @@ example :
          biDecodablePrimePairing.G₀.encode d5 0⟩ =
       false :=
   ⟨Bool.eq_false_iff.mpr <|
-    (dyWordVerify_iff_verify biDecodablePrimePairing d5 0 _ 2 _ _).not.mpr (fun ⟨h0, _⟩ => h0 rfl),
+    (dyWordVerify_iff_verify biDecodablePrimePairing d5 0 _ 2 _ _).not.mpr
+      (fun ⟨_, h0, _⟩ => h0 rfl),
     Bool.eq_false_iff.mpr <|
-    (dyWordVerify_iff_verify biDecodablePrimePairing d5 0 _ 2 _ _).not.mpr (fun ⟨h0, _⟩ => h0 rfl)⟩
+    (dyWordVerify_iff_verify biDecodablePrimePairing d5 0 _ 2 _ _).not.mpr
+      (fun ⟨_, h0, _⟩ => h0 rfl)⟩
 
 -- Non-canonical malicious key boundary on `d5`: `[false]` and `Nat.bits 5` both reduce to `0 mod 5`
 -- while differing from `encode 0 = []`; canonical membership (`isElem₀`) rejects all five outputs
@@ -1118,13 +1128,13 @@ private theorem dyWordSelectiveZeroOutput_d5 :
     (ComputableInPolyTime.const 4) (ComputableInPolyTime.const 1)
   have hord : primePairing.G₀.order d5 = 5 := rfl
   have hge := advantage_dyWordSelectiveZeroOutputDistinguisher_ge
-    primePairing (fun _ => 4) (fun _ => 1) d5 8 (by omega)
+    primePairing (fun _ => 4) (fun _ => 1) d5 8 (by omega) (by rw [hord]; omega)
   rw [hord] at hge
   norm_num at hge
   refine ⟨b₀, hb₀, isPPT_dyWordSelectiveZeroOutputDistinguisher primePairing, hw,
     tsub_le_iff_right.mpr hge,
     not_dyWordSelective_indistinguishableWithin_of_zeroOutput
-      primePairing (fun _ => 4) (fun _ => 1) d5 (n := 8) (by omega) (hw 8)
+      primePairing (fun _ => 4) (fun _ => 1) d5 (n := 8) (by omega) (by rw [hord]; omega) (hw 8)
       (lt_tsub_iff_right.mpr (by rw [hord]; norm_num))⟩
 
 private theorem dyWordAdaptiveZeroOutput_d5 :
@@ -1183,6 +1193,212 @@ private theorem dyVrf_reductionTransfers_and_qdbdhi_recovery
       dyWordSelective_indistinguishableWithin_of_reduction_le (fun _ => by omega) hQ hb₀,
       dyWordAdaptive_indistinguishableWithin_of_reduction_le (fun _ => by omega) hQ hb₀⟩,
     PairingGroupFamily.qdbdhi_of_controlWithin hQ hneg⟩
+
+/- ### Input-range, nonzero-key, domain-aliasing, and cofactor-2 subgroup regressions -/
+
+-- Universal input-range & modular-aliasing rejection: every `x ≥ order d` (in particular every
+-- shifted input `x + k * order d` with `1 ≤ k`) is rejected by both `dyWordVerify` and
+-- `dyWordEvalWithProof`.
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (sk : WordSecretKey)
+    (pk : WordPublicKey) (x : ℕ) (out : WordEvalOutput) :
+    (P.G₀.order d ≤ x →
+      dyWordVerify P d pk x out = false ∧
+        dyWordEvalWithProof P.toPairingGroupFamily d sk pk x = none) ∧
+    (∀ k : ℕ, 1 ≤ k →
+      dyWordVerify P d pk (x + k * P.G₀.order d) out = false ∧
+        dyWordEvalWithProof P.toPairingGroupFamily d sk pk (x + k * P.G₀.order d) = none) := by
+  have hge : ∀ z : ℕ, P.G₀.order d ≤ z →
+      dyWordVerify P d pk z out = false ∧
+        dyWordEvalWithProof P.toPairingGroupFamily d sk pk z = none := fun z hz => by
+    have hnot : ¬ (z < P.G₀.order d) := Nat.not_lt.mpr hz
+    exact ⟨Bool.eq_false_iff.mpr fun hv => hnot ((dyWordVerify_eq_true_iff P d pk z out).mp hv).1,
+      by simp [dyWordEvalWithProof, hnot]⟩
+  refine ⟨hge x, fun k hk => hge (x + k * P.G₀.order d) ?_⟩
+  calc P.G₀.order d = 1 * P.G₀.order d := (one_mul _).symm
+    _ ≤ k * P.G₀.order d := Nat.mul_le_mul_right _ hk
+    _ ≤ x + k * P.G₀.order d := Nat.le_add_left _ _
+
+/-- Zero-query public forgery candidate under a malformed zero-secret key `pkWord = encode₁ d 0`. -/
+private def publicForgeZeroKey (P : PairingGroupFamily) (d : P.G₀.Desc) (pk : WordPublicKey)
+    (x : ℕ) : WordEvalOutput :=
+  let q := P.G₀.order d
+  let inv := powMod q (x % q) (q - 2)
+  let piWord := P.G₀.smul (d, inv, pk.baseWord)
+  let yWord := P.pairEncoded (d, piWord, P.G₁.encode d (P.G₁.generator d))
+  ⟨yWord, piWord⟩
+
+-- Universal zero-secret-key exclusion in `dyWordKeyGen`, completeness at `x = 0` on every
+-- generated key pair, and universal rejection of `pk.pkWord = encode₁ d 0` (including
+-- `publicForgeZeroKey`) and `sk.secretExp % order d = 0`.
+example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
+    let kp0 : WordKeyPair :=
+      ⟨⟨1, 0⟩, ⟨P.G₀.encode d (P.G₀.generator d), P.G₁.encode d 0⟩⟩
+    kp0 ∉ (ProbComp.eval (dyWordKeyGen P.toPairingGroupFamily n d)).support ∧
+    (∀ kp ∈ (ProbComp.eval (dyWordKeyGen P.toPairingGroupFamily n d)).support,
+      kp.pk.pkWord ≠ P.G₁.encode d 0 ∧
+      ∃ out, dyWordEvalWithProof P.toPairingGroupFamily d kp.sk kp.pk 0 = some out ∧
+        dyWordVerify P d kp.pk 0 out = true) ∧
+    (∀ (pk : WordPublicKey) (x : ℕ) (out : WordEvalOutput),
+      pk.pkWord = P.G₁.encode d 0 → dyWordVerify P d pk x out = false) ∧
+    (∀ x : ℕ,
+      dyWordVerify P d kp0.pk x (publicForgeZeroKey P.toPairingGroupFamily d kp0.pk x) = false) ∧
+    (∀ (sk : WordSecretKey) (pk : WordPublicKey) (x : ℕ),
+      sk.secretExp % P.G₀.order d = 0 →
+      dyWordEvalWithProof P.toPairingGroupFamily d sk pk x = none) := by
+  intro kp0
+  have hrej_pk0 : ∀ (pk : WordPublicKey) (x : ℕ) (out : WordEvalOutput),
+      pk.pkWord = P.G₁.encode d 0 → dyWordVerify P d pk x out = false := by
+    intro pk x out hpk0
+    simp [dyWordVerify, hpk0]
+  refine ⟨fun hmem => Nat.not_succ_le_zero 0 (of_mem_support_dyWordKeyGen _ n d hmem).2.1.1,
+    ?_, hrej_pk0, fun x => hrej_pk0 kp0.pk x _ rfl, fun sk pk x hs => ?_⟩
+  · intro kp hkp
+    obtain ⟨_, hsBnd, hpkEq, hbaseNe, hpkNe⟩ := of_mem_support_dyWordKeyGen _ n d hkp
+    refine ⟨hpkNe, ?_⟩
+    have hsNe : (kp.sk.secretExp : ZMod (P.G₀.order d)) ≠ 0 := by
+      rw [ne_eq, ZMod.natCast_eq_zero_iff]
+      exact Nat.not_dvd_of_pos_of_lt hsBnd.1 hsBnd.2
+    have hg₀' : (kp.sk.baseExp : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0 :=
+      fun h0 => hbaseNe (by rw [hpkEq, h0])
+    have hev := dyWordEvalWithProof_eq_evalWithProof P.toPairingGroupFamily d kp.sk
+      ((kp.sk.baseExp : ZMod (P.G₀.order d)) • P.G₀.generator d)
+      (P.G₁.encode d ((kp.sk.secretExp : ZMod (P.G₀.order d)) • P.G₁.generator d)) 0
+    simp only [(P.G₀.prime_order d).pos, ne_eq, hsNe, not_false_eq_true, and_self, ↓reduceIte,
+      Params.evalWithProof, Nat.cast_zero, add_zero, Option.map_some] at hev
+    rw [← hpkEq] at hev
+    refine ⟨_, hev, ?_⟩
+    rw [hpkEq] at hev ⊢
+    exact dyWordVerify_dyWordEvalWithProof P d kp.sk _ hg₀' 0 hev
+  · simp [dyWordEvalWithProof, hs]
+
+/-- Domain-aliasing distinguisher querying `0` and challenging `xStar = P.G₀.order d` (or `1` if
+`pk.pkWord == P.G₁.encode d 0`). -/
+private def aliasDistinguisher (P : PairingGroupFamily) : VRFAdversary P where
+  choose _ d pk :=
+    if pk.pkWord == P.G₁.encode d 0 then
+      pure ⟨1, P.pairEncoded (d, pk.baseWord, P.G₁.encode d (P.G₁.generator d))⟩
+    else do
+      let reply ← ProbOracleComp.query ((), encNat 0)
+      pure ⟨P.G₀.order d, undelimit reply⟩
+  guess _ yStarWord stateWord := pure (yStarWord == stateWord)
+
+-- Universal domain-aliasing rejection across every `PairingGroupFamily P`, `n`, `d`, and `B`
+-- (including `P.G₀.order d < B`): `aliasDistinguisher` is rejected in both real and ideal
+-- experiments with exact advantage `0`, and `dyVrfOracle` rejects every query `xq ≥ order d`.
+example (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (B : ℕ) :
+    ProbComp.eval (dyVrfRealExperiment P B n (aliasDistinguisher P) d) = PMF.pure false ∧
+    ProbComp.eval (dyVrfIdealExperiment P B n (aliasDistinguisher P) d) = PMF.pure false ∧
+    Game.advantage (ProbComp.eval (dyVrfRealExperiment P B n (aliasDistinguisher P) d))
+      (ProbComp.eval (dyVrfIdealExperiment P B n (aliasDistinguisher P) d)) = 0 ∧
+    ∀ (sk : WordSecretKey) (pk : WordPublicKey) (reqBits : List Bool) (queried : List ℕ),
+      P.G₀.order d ≤ ofBits reqBits →
+      dyVrfOracle P B d sk pk ((), reqBits) queried = pure ([], queried) := by
+  have hreal :
+      ProbComp.eval (dyVrfRealExperiment P B n (aliasDistinguisher P) d) = PMF.pure false := by
+    rw [dyVrfRealExperiment, ProbComp.eval_bind]
+    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun kp hkp => ?_).trans
+      (PMF.bind_const _ _)
+    have hpkNe := (of_mem_support_dyWordKeyGen P n d hkp).2.2.2.2
+    simp only [aliasDistinguisher, beq_eq_false_iff_ne.mpr hpkNe, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, lt_irrefl, decide_false, Bool.and_false, Bool.not_false, Bool.true_or,
+      PMF.bind_const]
+  have hideal :
+      ProbComp.eval (dyVrfIdealExperiment P B n (aliasDistinguisher P) d) = PMF.pure false := by
+    rw [dyVrfIdealExperiment, ProbComp.eval_bind]
+    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun kp hkp => ?_).trans
+      (PMF.bind_const _ _)
+    have hpkNe := (of_mem_support_dyWordKeyGen P n d hkp).2.2.2.2
+    simp only [aliasDistinguisher, beq_eq_false_iff_ne.mpr hpkNe, Bool.false_eq_true, ↓reduceIte,
+      ProbOracleComp.runState_bind, ProbOracleComp.runState_query, ProbOracleComp.runState_pure,
+      StateT.run_bind, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, lt_irrefl, decide_false, Bool.and_false, Bool.not_false, Bool.true_or,
+      PMF.bind_const]
+  refine ⟨hreal, hideal, by rw [hreal, hideal, Game.advantage_self], ?_⟩
+  intro sk pk reqBits queried hge
+  have hnot : ¬ (ofBits reqBits < P.G₀.order d) := Nat.not_lt.mpr hge
+  simp [dyVrfOracle, hnot]
+
+-- Shared cofactor-2 pairing subgroup completeness and non-subgroup rejection across every odd
+-- prime `d : Cofactor2OddPrime` (`cofactor2PairingFamily`, `cofactor2TorsionWord`,
+-- `cofactor2ShiftedWord` from `CslibFrontierTests.Crypto.Pairing`).
+example (d : Cofactor2OddPrime) (u : ZMod d.val) (x : ℕ) (out : WordEvalOutput) :
+    let P := cofactor2PairingFamily
+    let g₀Word := P.G₀.encode d (P.G₀.generator d)
+    let g₁Word := P.G₁.encode d (P.G₁.generator d)
+    (∃ honestOut,
+      dyWordEvalWithProof P.toPairingGroupFamily d ⟨1, 1⟩ ⟨g₀Word, g₁Word⟩ 1 = some honestOut ∧
+      dyWordVerify P d ⟨g₀Word, g₁Word⟩ 1 honestOut = true) ∧
+    dyWordVerify P d ⟨cofactor2TorsionWord d, g₁Word⟩ x out = false ∧
+    dyWordVerify P d ⟨g₀Word, cofactor2TorsionWord d⟩ x out = false ∧
+    dyWordVerify P d ⟨g₀Word, g₁Word⟩ x ⟨out.valueWord, cofactor2TorsionWord d⟩ = false ∧
+    dyWordVerify P d ⟨cofactor2ShiftedWord d u, g₁Word⟩ x out = false ∧
+    dyWordVerify P d ⟨g₀Word, cofactor2ShiftedWord d u⟩ x out = false ∧
+    dyWordVerify P d ⟨g₀Word, g₁Word⟩ x ⟨out.valueWord, cofactor2ShiftedWord d u⟩ = false := by
+  intro P g₀Word g₁Word
+  have hTors1 : P.isElem₁ (d, cofactor2TorsionWord d) = false := (cofactor2TorsionWord_spec d).2
+  have hTors0 : P.isElem₀ (d, cofactor2TorsionWord d) = false := hTors1
+  have hShift1 : P.isElem₁ (d, cofactor2ShiftedWord d u) = false :=
+    (cofactor2ShiftedWord_spec d u).2
+  have hShift0 : P.isElem₀ (d, cofactor2ShiftedWord d u) = false := hShift1
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have hq2 : 2 < d.val := d.property.2
+    have h1ne : ((1 : ℕ) : ZMod d.val) ≠ 0 := by
+      have : Fact d.val.Prime := ⟨d.property.1⟩
+      rw [Nat.cast_one]
+      exact (one_ne_zero : (1 : ZMod d.val) ≠ 0)
+    have h2ne : ((1 : ℕ) : ZMod d.val) + ((1 : ℕ) : ZMod d.val) ≠ 0 := by
+      rw [← Nat.cast_add, ne_eq, ZMod.natCast_eq_zero_iff]
+      exact Nat.not_dvd_of_pos_of_lt (by decide) hq2
+    have hg1 : g₁Word = P.G₁.encode d (((1 : ℕ) : ZMod d.val) • P.G₁.generator d) := by
+      simp [g₁Word]
+    have hev := dyWordEvalWithProof_eq_evalWithProof P.toPairingGroupFamily d ⟨1, 1⟩
+      (P.G₀.generator d) g₁Word 1
+    change _ = if 1 < d.val ∧ ((1 : ℕ) : ZMod d.val) ≠ 0 then _ else none at hev
+    simp only [show 1 < d.val by omega, ne_eq, h1ne, not_false_eq_true, and_self, ↓reduceIte,
+      Params.evalWithProof, h2ne, Option.map_some] at hev
+    refine ⟨_, hev, ?_⟩
+    rw [hg1] at hev ⊢
+    exact dyWordVerify_dyWordEvalWithProof P d ⟨1, 1⟩ (P.G₀.generator d)
+      (P.G₀.generator_ne_zero d) 1 hev
+  · simp [dyWordVerify, hTors0]
+  · simp [dyWordVerify, hTors1]
+  · simp [dyWordVerify, hTors0]
+  · simp [dyWordVerify, hShift0]
+  · simp [dyWordVerify, hShift1]
+  · simp [dyWordVerify, hShift0]
+
+private abbrev d5Cof2 : Cofactor2OddPrime := ⟨5, by norm_num, by decide⟩
+
+-- Concrete kernel-checked positive and negative checks on `biDecodablePrimePairing` (`d7`) and
+-- `cofactor2PairingFamily` (`d5Cof2`): accepts honest evaluation while rejecting aliased inputs
+-- `x = q`, `x + q`, `x + 2 * q`, zero-secret public keys, and cofactor-2 torsion/shifted words.
+example :
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 1
+      ⟨Nat.bits 4, Nat.bits 4⟩ = true ∧
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 7
+      ⟨Nat.bits 4, Nat.bits 4⟩ = false ∧
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 8
+      ⟨Nat.bits 4, Nat.bits 4⟩ = false ∧
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, Nat.bits 3⟩ 15
+      ⟨Nat.bits 4, Nat.bits 4⟩ = false ∧
+    dyWordVerify biDecodablePrimePairing d7 ⟨Nat.bits 2, []⟩ 1
+      ⟨Nat.bits 2, Nat.bits 2⟩ = false ∧
+    dyWordEvalWithProof primePairing d7 ⟨2, 3⟩ ⟨Nat.bits 2, Nat.bits 3⟩ 8 = none ∧
+    dyWordEvalWithProof primePairing d7 ⟨2, 0⟩ ⟨Nat.bits 2, []⟩ 1 = none ∧
+    dyWordVerify cofactor2PairingFamily d5Cof2 ⟨Nat.bits 2, Nat.bits 2⟩ 1
+      ⟨Nat.bits 2, Nat.bits 6⟩ = true ∧
+    dyWordVerify cofactor2PairingFamily d5Cof2 ⟨Nat.bits 2, Nat.bits 2⟩ 6
+      ⟨Nat.bits 2, Nat.bits 6⟩ = false ∧
+    dyWordVerify cofactor2PairingFamily d5Cof2 ⟨Nat.bits 2, []⟩ 1
+      ⟨Nat.bits 4, Nat.bits 2⟩ = false ∧
+    dyWordVerify cofactor2PairingFamily d5Cof2 ⟨Nat.bits 2, cofactor2TorsionWord d5Cof2⟩ 1
+      ⟨Nat.bits 2, Nat.bits 6⟩ = false ∧
+    dyWordVerify cofactor2PairingFamily d5Cof2
+      ⟨Nat.bits 2, cofactor2ShiftedWord d5Cof2 (1 : ZMod 5)⟩ 1
+      ⟨Nat.bits 2, Nat.bits 6⟩ = false :=
+  ⟨dyWordVerify_d7_honest, by decide +kernel⟩
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
 
