@@ -31,8 +31,9 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
   `fastCommitShadowProg`: word-encoded argument record and `O(1)` bucket shadow-slice commit
   program (`cost ≤ 42`, `S = fl.mp.bktMetaReg`, `¬ReadsWidth`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.BktSlotsPres`, `BtAllPres`,
-  `BtOtherPres`, `ShadowScalarsPres`, `TrySaltMemBound`, `setBktLaneMeta`: shared packed-metadata,
-  B+-tree slice, scalar-frame, and address-bound predicates and single-lane metadata update helper.
+  `BtOtherPres`, `ShadowScalarsPres`, `TrySaltMemBound`, `TryBoundProps`, `setBktLaneMeta`: shared
+  packed-metadata, B+-tree slice, scalar-frame, and address-bound predicates and single-lane
+  metadata update helper.
 
 ## Main results
 
@@ -45,7 +46,8 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastEpochInvGen.of_commitShadow`:
   `FastEpochInvGen` preservation bridge for committing a completed shadow B+-tree slice.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fpHash_congr_salt`,
-  `shadow_tiers_preserve`, `shadow_owned_mem_bounds`, `shadow_owned_mem_tryBound`,
+  `shadow_tiers_preserve`, `shadow_owned_mem_bounds`, `TrySaltMemBound.props`,
+  `shadow_owned_mem_tryBound`,
   `extractFastMeta_congr_bt`, `bktMeta_mod_preserves_btree`, `shadow_bp_congr`,
   `shadow_trie_congr`, `shadow_frame_preserves`, `shadow_cur_old_preserves`,
   `shadow_bt_sound_entry`, `shadow_bt_complete_preserves`, `readBktLane_ft`, `writeBktLane_step`,
@@ -196,9 +198,7 @@ theorem writeBktLane_step {fl : FastEpochLayout} {w b lane val : ℕ}
             slot =
             readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s.mem
               slot) ∧
-        (∀ b' < numBucketsWhp fl.N, ∀ role' < 3, ∀ sl₂,
-          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ s.mem →
-          (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ t.mem) ∧
+        BtAllPres fl s.mem t.mem ∧
         extractFastMeta fl t.mem = setBktLaneMeta (extractFastMeta fl s.mem) b lane val := by
   have hw : 0 < fl.w := hr.1.w_eq ▸ hr.1.io_valid.hw
   have h32 : 32 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
@@ -310,6 +310,25 @@ metaBase + 10)`, bucket-metadata `[offBktMeta, offSlabDir)`, or B+-tree storage
   (fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ a ∧ a < fl.metaBase + offSlabDir fl.c fl.w fl.N) ∨
   (fl.metaBase + offBTreeMeta fl.c fl.w fl.N ≤ a ∧
     a < fl.metaBase + offTrieChild fl.c fl.w fl.N 0)
+
+/-- Address-bound consequences of `TrySaltMemBound`: at or above `fl.metaBase + 2`, disjoint from
+`fl.io.ownedSet`, and owned by `fl.OwnsFastAddr`. -/
+structure TryBoundProps (fl : FastEpochLayout) (a : ℕ) : Prop where
+  /-- Address lies at or above `fl.metaBase + 2`, leaving header words `0` and `1` untouched. -/
+  ge_two : fl.metaBase + 2 ≤ a
+  /-- Address is disjoint from backing slot-I/O storage `fl.io.ownedSet`. -/
+  not_io : a ∉ fl.io.ownedSet
+  /-- Address lies inside the fast-epoch owned footprint `fl.OwnsFastAddr`. -/
+  owns : fl.OwnsFastAddr a
+
+/-- Every address satisfying `TrySaltMemBound fl` lies at or above `fl.metaBase + 2`, avoids
+`fl.io.ownedSet`, and satisfies `fl.OwnsFastAddr`. -/
+theorem TrySaltMemBound.props {fl : FastEpochLayout} {w fr a : ℕ}
+    (h : TrySaltMemBound fl a) (hv : fl.Valid w fr) : TryBoundProps fl a := by
+  rcases h with h | h | h
+  · exact ⟨h.1, hv.disj_fast_io a (Or.inl (by omega)), Or.inl (by omega)⟩
+  all_goals exact ⟨by wram_omega, hv.disj_fast_io a (Or.inr ⟨by wram_omega, by wram_omega⟩),
+    Or.inr (Or.inr (Or.inl ⟨by first | omega | wram_omega, by wram_omega⟩))⟩
 
 /-- Every address in `(fl.btL.toSliceRef b shRole).ownedSet ∪ fl.mp.bktMetaReg` satisfies
 `TrySaltMemBound fl`. -/
@@ -481,24 +500,12 @@ theorem shadow_trie_congr {fl : FastEpochLayout} {w : ℕ}
     {S : Set ℕ} {s t : Memory.State} (hv : fl.Valid w s.frontier)
     (hS : ∀ a ∈ S, TrySaltMemBound fl a) (hmod : Memory.Modifies S s t) :
     ∀ (r : ℕ) (tr : BufTrie), (fl.trieL.toBufRt r).MemRep tr s.mem →
-      (fl.trieL.toBufRt r).MemRep tr t.mem := fun r tr hrep =>
-  BufRt.MemRep.congr (by
-      dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
-      rw [← hv.w_eq]
-      exact hv.io_valid.hw : 0 < (fl.trieL.toBufRt r).w)
-    (fun a ha => by
-      have ht_bds := fl.trie_owned_bounds r a ha
-      have hord : 36 ≤ offBktMeta fl.c fl.w fl.N ∧
-          offBktMeta fl.c fl.w fl.N ≤ offSlabDir fl.c fl.w fl.N ∧
-          offSlabDir fl.c fl.w fl.N ≤ offBTreeMeta fl.c fl.w fl.N ∧
-          offBTreeMeta fl.c fl.w fl.N ≤ offPageDir fl.c fl.w fl.N ∧
-          offSlabDir fl.c fl.w fl.N ≤ offTrieChild fl.c fl.w fl.N 0 ∧
-          offTrieChild fl.c fl.w fl.N 0 ≤ offPageDir fl.c fl.w fl.N ∧
-          offPageDir fl.c fl.w fl.N ≤ offEpochEnd fl.c fl.w fl.N := by wram_omega
-      have := offEpochEnd_eq_epochMetaWordsWhp (c := fl.c) (w := fl.w) hv.thresh_le
-      have := hv.meta_frontier
-      exact hmod.2 a (by rcases ht_bds with h32 | hch <;> omega) fun haS => by
-        rcases hS a haS with hsc | hbm | hbt <;> rcases ht_bds with h32 | hch <;> omega) hrep
+      (fl.trieL.toBufRt r).MemRep tr t.mem := fun r _ hrep =>
+  BufRt.MemRep.congr (show 0 < fl.w from hv.w_eq ▸ hv.io_valid.hw)
+    (fun a ha => hmod.2 a (((hv.trie_valid_w r).owned_lt_end a ha).trans_le (trie_inFrontier hv r))
+      fun haS => by
+        rcases hS a haS with _ | _ | _ <;> rcases fl.trie_owned_bounds r a ha with _ | _ <;>
+          first | omega | wram_omega) hrep
 
 /-- Shared cross-region frame bridge preserving `ParamTable`, `sysL.StateInv`, hash seeds,
 `PoolItemsRefines`, epoch header words `0..1`, both `BufTrie`s, and `fastKeyAt` across any
@@ -511,17 +518,11 @@ theorem shadow_frame_preserves {fl : FastEpochLayout} {w slack : ℕ}
     (hS : ∀ a ∈ S, TrySaltMemBound fl a) (hmod : Memory.Modifies S s t)
     (hslots : BktSlotsPres fl 5 s.mem t.mem) (hpt : fl.ParamTable s.mem)
     (hsys : fl.sysL.StateInv bp slack s.mem)
-    (hsb : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U) (cTabWhp fl.c)
-      (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt s.mem)
-    (hsf : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U) (cTabWhp fl.c)
-      (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s.mem)
+    (hsb : FastBktSeedRep fl θ_bkt s.mem) (hsf : FastFpSeedRep fl θ_fp s.mem)
     (href : PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt)
       bp.nSide (fun p => (bp.ownerOf p).1) (slotIoPairAt fl.io s.mem) s_abs) :
     fl.ParamTable t.mem ∧ fl.sysL.StateInv bp slack t.mem ∧
-    BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U) (cTabWhp fl.c)
-      (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt t.mem ∧
-    BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U) (cTabWhp fl.c)
-      (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp t.mem ∧
+    FastBktSeedRep fl θ_bkt t.mem ∧ FastFpSeedRep fl θ_fp t.mem ∧
     PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt)
       bp.nSide (fun p => (bp.ownerOf p).1) (slotIoPairAt fl.io t.mem) s_abs ∧
     t.mem fl.metaBase = s.mem fl.metaBase ∧ t.mem (fl.metaBase + 1) = s.mem (fl.metaBase + 1) ∧
@@ -536,10 +537,7 @@ theorem shadow_frame_preserves {fl : FastEpochLayout} {w slack : ℕ}
         fl.metaBase + offPageDir fl.c fl.w fl.N ≤ a) : t.mem a = s.mem a :=
     hmod.2 a hfr fun ha => by rcases hS a ha with hsc | hbm | hbt <;> wram_omega
   obtain ⟨hio', hpair'⟩ := fl.io.congr_of_outside (hv.w_eq_io ▸ hw) hsys.2.2 fun a ha =>
-    hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun haS => by
-      rcases hS a haS with hsc | hbm | hbt
-      · exact hv.disj_fast_io a (Or.inl ⟨by omega, by omega⟩) ha
-      all_goals exact hv.disj_fast_io a (Or.inr ⟨by wram_omega, by wram_omega⟩) ha
+    hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun haS => ((hS a haS).props hv).not_io ha
   have hhdr_k (k : ℕ) (hk : k < 2) : t.mem (fl.metaBase + k) = s.mem (fl.metaBase + k) :=
     hout _ (lt_of_lt_of_le (by omega) (meta_add_le_frontier hv (by omega : 2 ≤ 36)).1)
       (Or.inl (by omega))

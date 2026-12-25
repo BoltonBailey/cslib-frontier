@@ -513,22 +513,13 @@ private theorem TailStepOut.of_mod {s₀ t : Memory.State}
       rw [Set.mem_singleton_iff.mp h]
       exact Or.inl ⟨by omega, by omega⟩
   have hio (a) (ha : a ∈ fl.io.ownedSet) : t.mem a = s₀.mem a :=
-    hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun hs => by
-      rcases hS a hs with h | h | h
-      · exact hv.disj_fast_io a (Or.inl ⟨by omega, by omega⟩) ha
-      all_goals exact hv.disj_fast_io a (Or.inr ⟨by wram_omega, by wram_omega⟩) ha
+    hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun hs => ((hS a hs).props hv).not_io ha
   have hout (a) (hf : a < s₀.frontier) (hn : ¬fl.OwnsFastAddr a) : t.mem a = s₀.mem a :=
-    hmod.2 a hf fun hs => hn (hs.elim (fun h => hv.sys_owns (Or.inl (bktMeta_sub_fp h)))
-      fun h => by
-        rw [Set.mem_singleton_iff.mp h]
-        exact Or.inl ⟨by omega, by omega⟩)
+    hmod.2 a hf fun hs => hn ((hS a hs).props hv).owns
   have hlow (k) (hk : k < 2) : t.mem (fl.metaBase + k) = s₀.mem (fl.metaBase + k) :=
     hmod.2 (fl.metaBase + k)
       (lt_of_lt_of_le (by omega) (meta_add_le_frontier hv (by omega : 2 ≤ 36)).1)
-      fun hs => by
-        rcases hS _ hs with h | h | h
-        · omega
-        all_goals wram_omega
+      fun hs => absurd ((hS _ hs).props hv).ge_two (by omega)
   obtain ⟨hsys', hsb', hsf', hpair', hkey'⟩ := reloc_fixed_pool_of_io_out hv hsys
     (fun hcv => shadow_bp_congr hv hcv hS hmod hsl) hsb hsf hio hout
   obtain ⟨_, _, hio₀⟩ := hsys
@@ -891,25 +882,19 @@ private theorem fastPromoteShadowIfDone_ft {s₀ : Memory.State}
         extractFastMeta fl t.mem = promoteMeta (extractFastMeta fl s₀.mem) b (bp.bktCount b) ∧
         (extractFastMeta fl t.mem).shadowCode b ≠ bp.bktCount b ∧
         TierInvHole slackCur fl bp θ_bkt θ_fp t.mem b (bp.bktCount b - 1) true := by
-  have hl15 := fastReadBktLaneProg_framedTriple hr hb (by decide : 15 < 16)
-  have hlanes :
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-        s₀.mem (16 * b + 15) = (extractFastMeta fl s₀.mem).shadowCode b ∧
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-        s₀.mem (16 * b + 14) = (extractFastMeta fl s₀.mem).shadowIns b := by
-    simp only [extractFastMeta, hb, ↓reduceIte, and_self]
+  have hl15 := readBktLane_ft hr rfl hb (v := (extractFastMeta fl s₀.mem).shadowCode b)
+    (by decide : 15 < 16) (by simp only [extractFastMeta, hb, ↓reduceIte])
   unfold fastPromoteShadowIfDoneProg
   dsimp only
   refine Memory.FramedTriple.mono (c := 7 + (7 + (7 + (0 + 42)))) ?_ (by decide) fun _ _ => id
   framed_triple_step
-  rw [hlanes.1]
   by_cases hd : (extractFastMeta fl s₀.mem).shadowCode b = bp.bktCount b
   · rw [ite_eq_left hd]
     obtain ⟨ct, ot, mc, mo, mb, htw⟩ := ht
-    have hl12 := fastReadBktLaneProg_framedTriple hr hb (by decide : 12 < 16)
-    have hl14 := fastReadBktLaneProg_framedTriple hr hb (by decide : 14 < 16)
+    have hl12 := readBktLane_ft hr rfl hb (by decide : 12 < 16) (readPacked_curRole_eq hb)
+    have hl14 := readBktLane_ft hr rfl hb (v := (extractFastMeta fl s₀.mem).shadowIns b)
+      (by decide : 14 < 16) (by simp only [extractFastMeta, hb, ↓reduceIte])
     iterate 2 framed_triple_step
-    rw [readPacked_curRole_eq hb, hlanes.2]
     have hsrp := shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s₀.mem).curRole b) (s := s₀)
     framed_triple_step
     obtain ⟨_, _, _, h8, _⟩ := large_bounds_lt_n_max hr.1.thresh_le

@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBTreeOpsProg
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTierProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochBpOpsProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochDrainTryOpsProg
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochShadowCommitProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltCommitProg
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Large-Epoch Candidate Salt-Search Step (`LargeEpochDrainTryStepProg`)
@@ -196,10 +194,7 @@ structure DrainTryStepCommit (fl : FastEpochLayout) (bp : BlockPoolState)
               fpHash fl.c fl.U fl.N θ_fp
                 ⟨(extractFastMeta fl s₀.mem).trySalt, hs_t⟩ u_dp⟩) = (0, 0)
   /-- All 3-role B+-tree slice memory representations are preserved across commit. -/
-  bt_pres :
-    ∀ b' < numBucketsWhp fl.N, ∀ role' < 3, ∀ sl₂,
-      (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ s₀.mem →
-      (fl.btL.toSliceRef b' role').MemRep fl.btL.nSlice sl₂ t.mem
+  bt_pres : BtAllPres fl s₀.mem t.mem
   /-- Winning candidate salt installed in `bktSalt tryBkt`. -/
   bktSalt_eq :
     (extractFastMeta fl t.mem).bktSalt =
@@ -265,21 +260,16 @@ theorem realizesBounded_drainTryStep :
     RealizesBounded .exact drainTryStepProg
       (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := Unit))
       FastEpochInvPre (fun _ _ => 0) := by
-  have hrm := realizesBounded_fastReadMeta
-  have hrc := realizesBounded_fastReadBktCnt
-  have hsc := realizesBounded_drainTryScanSlot
-  have hdp := realizesBounded_drainTryCheckDp
-  have hcm := realizesBounded_commitTrySalt
-  have had := realizesBounded_advanceTrySalt
   unfold drainTryStepProg
-  realize
+  realize [realizesBounded_fastReadMeta, realizesBounded_fastReadBktCnt,
+    realizesBounded_drainTryScanSlot, realizesBounded_drainTryCheckDp,
+    realizesBounded_commitTrySalt, realizesBounded_advanceTrySalt]
   all_goals
     obtain ⟨slackCur, fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩ := h
     have hr := hinv.ready hv rfl
     have h11 : s.mem (fl.pBase + 11) = numBucketsWhp fl.N := hinv.param_table 11 (by decide)
     have hrm6 := client_of_load_framedTriple (fastReadMetaProg_framedTriple hr (by decide : 6 < 18))
     have hrm7 := client_of_load_framedTriple (fastReadMetaProg_framedTriple hr (by decide : 7 < 18))
-    simp only [StateTransitionSpec.clientResult] at hrm6 hrm7
     simp only [StateTransitionSpec.clientResult, hrm6.1, hrm6.2, hrm7.1, hrm7.2, h11] at *
     first
     | exact hv.fits_of_lt_2048 (by decide)
@@ -296,7 +286,6 @@ theorem realizesBounded_drainTryStep :
          (drainTryCheckDpProg_framedTriple hv hinv hta).exists_eq
        have hdp_st : (Memory.spec 0).clientState s (drainTryCheckDpProg fl.pBase) = s :=
          hdp_s.trans hdp_eq
-       simp only [StateTransitionSpec.clientResult] at hcnt hrm9
        simp only [StateTransitionSpec.clientResult, hcnt.1, hcnt.2, hrm9.1, hrm9.2, hdp_st] at *
        first
        | exact ⟨fl, rfl, hr⟩
@@ -319,14 +308,8 @@ private theorem drainTryStep_frame_pres {fl : FastEpochLayout} {w : ℕ} {s₀ t
     · exact shadow_owned_mem_tryBound (b := 0) (shRole := 0) hv (Or.inl ha)
     all_goals exact Or.inl ⟨by omega, by omega⟩
   exact ⟨shadow_trie_congr hv hS hmod,
-    fun a ha => hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun haS => by
-      rcases hS a haS with hsc | hbm | hbt
-      · exact hv.disj_fast_io a (Or.inl ⟨by omega, by omega⟩) ha
-      all_goals exact hv.disj_fast_io a (Or.inr ⟨by wram_omega, by wram_omega⟩) ha,
-    fun a hfr hnot => hmod.2 a hfr fun haS => hnot (by
-      rcases hS a haS with hsc | hbm | hbt
-      · exact Or.inl ⟨by omega, by omega⟩
-      all_goals exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩)))⟩
+    fun a ha => hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun hs => ((hS a hs).props hv).not_io ha,
+    fun a hfr hnot => hmod.2 a hfr fun haS => hnot ((hS a haS).props hv).owns⟩
 
 private theorem drainTryStepFrame_sub {fl : FastEpochLayout} {A : Set ℕ} {k : ℕ}
     (hA : A ⊆ fl.btL.OwnsAddr) (hk : k = 6 ∨ k = 8) :
@@ -363,40 +346,36 @@ private theorem drainTryStep_end_ft {slackCur : ℕ} {fl : FastEpochLayout} {bp 
   refine Memory.FramedTriple.bind_same (c₂ := 51)
     (hdp.mono le_rfl fun coll s₁ ⟨hs₁, hdp_out⟩ => ?_)
   rw [hs₁]
-  by_cases hc0 : coll = 0
-  · rw [ite_eq_left hc0]
-    rcases hdp_out with ⟨_, hdp_ok⟩ | ⟨h1, _⟩
-    · obtain ⟨_, _, _, _, _, htiers⟩ := hinv.tiers
-      have ht_inv := htiers.try_inv hta1
-      obtain ⟨_, _, _, h8L_N, hsmax_N, _⟩ := large_bounds_lt_n_max hv.thresh_le
-      have hti_N : (extractFastMeta fl s₀.mem).tryIns ≤ fl.N := by
-        have := ht_inv.work_le
-        omega
-      have hci := commitTrySaltProg_inv hwf hv hinv hta1 htp_cnt
-      have hcf := commitTrySaltProg_framedTriple hwf (hinv.ready hv rfl) ht_inv.tryBkt_lt
-        (ht_inv.trySalt_lt.le.trans hsmax_N.le) hti_N
-      have hmod := hci.modifies.mono (drainTryStepFrame_sub Set.subset_union_left (Or.inl rfl))
-      obtain ⟨hwt, hfrt, hinvt, hfmt⟩ := hci.post
-      obtain ⟨htr, hio, hout⟩ := drainTryStep_frame_pres hv hmod
-      exact Memory.framedTriple_iff.mpr ⟨hci.validHistory, hci.cost_le, hmod,
-        ⟨hwt, hfrt, hinvt, htr, hio, hout, by rw [hfmt], by rw [hfmt], by rw [hfmt],
-          by rw [hfmt], by rw [hfmt], fun h0 => absurd (h0.symm.trans hta1) Nat.zero_ne_one,
-          fun _ => Or.inr (Or.inr ⟨htp_cnt, by rw [hfmt], by rw [hfmt], by rw [hfmt], hdp_ok,
-            hcf.post.2.2.2.2.2, by rw [hfmt], by rw [hfmt], by rw [hfmt]⟩)⟩⟩
-    · exact absurd (hc0.symm.trans h1) Nat.zero_ne_one
-  · rw [ite_eq_right hc0]
-    rcases hdp_out with ⟨h0, _⟩ | ⟨_, hs_t, u, v, huv, hsu, hsv, hbu, hbv, hfp, -⟩
-    · exact absurd h0 hc0
-    · have hadv := advanceTrySaltProg_inv hwf hv hinv hta1
-      have hmod := hadv.modifies.mono (drainTryStepFrame_sub Set.subset_union_left (Or.inr rfl))
-      obtain ⟨hwt, hfrt, hinvt, hfmt⟩ := hadv.post
-      obtain ⟨htr, hio, hout⟩ := drainTryStep_frame_pres hv hmod
-      exact Memory.framedTriple_iff.mpr ⟨hadv.validHistory, hadv.cost_le.trans (by decide), hmod,
-        ⟨hwt, hfrt, hinvt, htr, hio, hout, by rw [hfmt], by rw [hfmt], by rw [hfmt],
-          by rw [hfmt], by rw [hfmt], fun h0 => absurd (h0.symm.trans hta1) Nat.zero_ne_one,
-          fun _ => Or.inr (Or.inl ⟨(congrArg FastEpochMeta.tryAct hfmt).trans hta1,
-            by rw [hfmt], by rw [hfmt], by rw [hfmt], by rw [hfmt], by rw [hfmt], by rw [hfmt],
-            by rw [hfmt], hs_t, u, v, huv, hsu, hsv, hbu, hbv, hfp⟩)⟩⟩
+  rcases hdp_out with ⟨rfl, hdp_ok⟩ | ⟨rfl, hs_t, u, v, huv, hsu, hsv, hbu, hbv, hfp, -⟩
+  · rw [ite_eq_left rfl]
+    obtain ⟨_, _, _, _, _, htiers⟩ := hinv.tiers
+    have ht_inv := htiers.try_inv hta1
+    obtain ⟨_, _, _, h8L_N, hsmax_N, _⟩ := large_bounds_lt_n_max hv.thresh_le
+    have hti_N : (extractFastMeta fl s₀.mem).tryIns ≤ fl.N := by
+      have := ht_inv.work_le
+      omega
+    have hci := commitTrySaltProg_inv hwf hv hinv hta1 htp_cnt
+    obtain ⟨-, -, -, -, -, hbt_c⟩ := (commitTrySaltProg_framedTriple hwf (hinv.ready hv rfl)
+      ht_inv.tryBkt_lt (ht_inv.trySalt_lt.le.trans hsmax_N.le) hti_N).post
+    have hmod := hci.modifies.mono (drainTryStepFrame_sub Set.subset_union_left (Or.inl rfl))
+    obtain ⟨hwt, hfrt, hinvt, hfmt⟩ := hci.post
+    obtain ⟨htr, hio, hout⟩ := drainTryStep_frame_pres hv hmod
+    exact Memory.framedTriple_iff.mpr ⟨hci.validHistory, hci.cost_le, hmod,
+      ⟨hwt, hfrt, hinvt, htr, hio, hout, by rw [hfmt], by rw [hfmt], by rw [hfmt],
+        by rw [hfmt], by rw [hfmt], fun h0 => absurd (h0.symm.trans hta1) Nat.zero_ne_one,
+        fun _ => Or.inr (Or.inr ⟨htp_cnt, by rw [hfmt], by rw [hfmt], by rw [hfmt], hdp_ok,
+          hbt_c, by rw [hfmt], by rw [hfmt], by rw [hfmt]⟩)⟩⟩
+  · rw [ite_eq_right Nat.one_ne_zero]
+    have hadv := advanceTrySaltProg_inv hwf hv hinv hta1
+    have hmod := hadv.modifies.mono (drainTryStepFrame_sub Set.subset_union_left (Or.inr rfl))
+    obtain ⟨hwt, hfrt, hinvt, hfmt⟩ := hadv.post
+    obtain ⟨htr, hio, hout⟩ := drainTryStep_frame_pres hv hmod
+    exact Memory.framedTriple_iff.mpr ⟨hadv.validHistory, hadv.cost_le.trans (by decide), hmod,
+      ⟨hwt, hfrt, hinvt, htr, hio, hout, by rw [hfmt], by rw [hfmt], by rw [hfmt],
+        by rw [hfmt], by rw [hfmt], fun h0 => absurd (h0.symm.trans hta1) Nat.zero_ne_one,
+        fun _ => Or.inr (Or.inl ⟨(congrArg FastEpochMeta.tryAct hfmt).trans hta1,
+          by rw [hfmt], by rw [hfmt], by rw [hfmt], by rw [hfmt], by rw [hfmt], by rw [hfmt],
+          by rw [hfmt], hs_t, u, v, huv, hsu, hsv, hbu, hbv, hfp⟩)⟩⟩
 
 /-- `Memory.FramedTriple` specification for `drainTryStepProg`
 (`cost ≤ 3147 + 6 * dTabWhp fl.c * (cTabWhp fl.c + 2)`, `S = drainTryStepFrame fl`): preserves
@@ -488,9 +467,9 @@ private example :
   obtain ⟨w, fl, bp₁, θ_bkt, θ_fp, s₀, u₀, v₀, hv₀, hwf₀, _, hinv₀, hb₀, hbc1, hm4, hm6, hsc0⟩ :=
     FastEpochInv.exists_one_slot_witness
   set b₀ := feistelBucket (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt) u₀.val
-  have hq_half : 0 < qEpochWhp fl.N / 2 :=
-    Nat.div_pos ((by decide : 2 ≤ 2 ^ 18).trans (Nat.pow_le_pow_left (two_le_slabScale fl.N) 18))
-      (by decide)
+  have hq2 := two_mul_rIndepWhp_lt_qEpochWhp hv₀.thresh_le
+  have hs_pos := sMaxWhp_pos fl.c fl.N
+  have hq_half : 0 < qEpochWhp fl.N / 2 := by omega
   obtain ⟨_, s₁, -, _, -, -, hwf₁, hfr₁, hinv₁, hfm₁⟩ := (startTrySaltProg_inv hwf₀ hv₀ hinv₀
     (show s₀.mem (fl.metaBase + 4) < qEpochWhp fl.N / 2 from hm4.symm ▸ hq_half)
     hm6 hb₀ hsc0).exists_eq

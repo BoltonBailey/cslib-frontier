@@ -15,7 +15,6 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Large
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochDrainBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.CheckSlot
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Large-Epoch Slot Unindexing (`LargeEpochRemUnindexProg`)
@@ -384,11 +383,9 @@ structure FastUnindexOut (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPool
   /-- Epoch fallback-mode word `fl.metaBase + 1` stays `0`. -/
   mode_zero : t.mem (fl.metaBase + 1) = 0
   /-- Bucket Feistel hash seed representation is preserved. -/
-  seed_bkt : BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt t.mem
+  seed_bkt : FastBktSeedRep fl θ_bkt t.mem
   /-- Fingerprint hash seed representation is preserved. -/
-  seed_fp : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp t.mem
+  seed_fp : FastFpSeedRep fl θ_fp t.mem
   /-- Abstract dictionary refinement is preserved verbatim. -/
   refines : PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt)
     bp.nSide (fun p => (bp.ownerOf p).1) (slotIoPairAt fl.io t.mem) s_abs
@@ -470,11 +467,6 @@ private theorem update_none_pres_of_hit {α β : Type*} [DecidableEq α] {f : α
   have hk : k' ≠ k := fun he => hne (Option.some.inj ((he ▸ h).symm.trans hhit))
   exact (Function.update_of_ne hk ..).trans h
 
-private theorem runClient_of_load {β : Type} {w c : ℕ} {s : Memory.State} {p : Memory.Prog β}
-    {v : β} (h : Memory.FramedTriple w s p c ∅ fun r t => r = v ∧ t = s) :
-    ((Memory.spec 0).runClient s p).1 = v ∧ (Memory.spec 0).clientState s p = s :=
-  client_of_load_framedTriple h
-
 private theorem fastBufLookup_ft {fl : FastEpochLayout} {w role rk : ℕ} {tr : BufTrie}
     {mapFn : ℕ → Option (ℕ × ℕ)} {s : Memory.State} (hr : FastLayoutReady w fl s)
     (hrole : role < 2) (hrep : (fl.trieL.toBufRt role).MemRep tr s.mem)
@@ -492,7 +484,7 @@ private theorem fastBufLookup_client {fl : FastEpochLayout} {w role rk : ℕ} {t
     ((Memory.spec 0).runClient s (fastBufLookupProg ⟨fl.pBase, role, rk⟩)).1 =
       (bufLookup (cTabWhp fl.c) (bCharWhp fl.N) tr rk).elim ⟨0, 0, 0⟩ (fun p => ⟨1, p.1, p.2⟩) ∧
     (Memory.spec 0).clientState s (fastBufLookupProg ⟨fl.pBase, role, rk⟩) = s :=
-  runClient_of_load (fastBufLookup_ft hr hrole hrep hvb)
+  client_of_load_framedTriple (fastBufLookup_ft hr hrole hrep hvb)
 
 private theorem readPacked_shadowCode_eq {fl : FastEpochLayout} {b : ℕ} {mem : ℕ → ℕ}
     (hb : b < numBucketsWhp fl.N) :
@@ -562,9 +554,7 @@ private theorem fastBTreeDelete_step_frame {fl : FastEpochLayout} {w insCount b 
         Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
         (fl.btL.toSliceRef b role).MemRep fl.btL.nSlice sl' t.mem ∧
         ValidWhpSlice fl.N insCount sl' (Function.update mapFn fp none) ∧
-        (∀ b' < numBucketsWhp fl.N, ∀ r' < 3, (b' ≠ b ∨ r' ≠ role) → ∀ sl₂,
-          (fl.btL.toSliceRef b' r').MemRep fl.btL.nSlice sl₂ s₀.mem →
-          (fl.btL.toSliceRef b' r').MemRep fl.btL.nSlice sl₂ t.mem) ∧
+        BtOtherPres fl b role s₀.mem t.mem ∧
         extractFastMeta fl t.mem = extractFastMeta fl s₀.mem ∧
         BktSlotsPres fl 5 s₀.mem t.mem := by
   have hft := fastBTreeDeleteProg_framedTriple (args := ⟨fl.pBase, b, role, fp⟩)
@@ -580,11 +570,7 @@ private theorem bt_owns_frame_core {slackCur : ℕ} {fl : FastEpochLayout} {bp :
     (hv : fl.Valid w s₀.frontier)
     (hinv : FastEpochInvGen slackCur fl bp slack θ_bkt θ_fp s₀.mem s_abs)
     (hmod : Memory.Modifies fl.btL.OwnsAddr s₀ t) (hslots : BktSlotsPres fl 5 s₀.mem t.mem) :
-    fl.sysL.StateInv bp slack t.mem ∧
-    BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt t.mem ∧
-    BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp t.mem ∧
+    fl.sysL.StateInv bp slack t.mem ∧ FastBktSeedRep fl θ_bkt t.mem ∧ FastFpSeedRep fl θ_fp t.mem ∧
     PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt)
       bp.nSide (fun p => (bp.ownerOf p).1) (slotIoPairAt fl.io t.mem) s_abs ∧
     t.mem fl.metaBase = fl.N ∧ t.mem (fl.metaBase + 1) = 0 ∧
@@ -598,13 +584,9 @@ private theorem bt_owns_frame_core {slackCur : ℕ} {fl : FastEpochLayout} {bp :
     shadow_owned_mem_tryBound (b := 0) (shRole := 0) hv (Or.inl ha)
   obtain ⟨_, hsys', hsb', hsf', href', hN', hm1', htr', hkey'⟩ := shadow_frame_preserves hv hS hmod
     hslots hinv.param_table hinv.bp_inv hinv.seed_bkt hinv.seed_fp hinv.refines
-  refine ⟨hsys', hsb', hsf', href', hN'.trans hinv.hdr_N, hm1'.trans hinv.mode_zero, htr',
-    fun a ha => hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun haS => ?_,
-    fun a hfr hnot => hmod.2 a hfr fun haS => hnot ?_, hkey'⟩
-  · rcases shadow_owned_mem_bounds (b := 0) (shRole := 0) hv (Or.inl haS) with hbm | hbt
-    all_goals exact hv.disj_fast_io a (Or.inr ⟨by wram_omega, by wram_omega⟩) ha
-  · rcases shadow_owned_mem_bounds (b := 0) (shRole := 0) hv (Or.inl haS) with hbm | hbt
-    all_goals exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
+  exact ⟨hsys', hsb', hsf', href', hN'.trans hinv.hdr_N, hm1'.trans hinv.mode_zero, htr',
+    fun a ha => hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun hs => ((hS a hs).props hv).not_io ha,
+    fun a hfr hnot => hmod.2 a hfr fun haS => hnot ((hS a haS).props hv).owns, hkey'⟩
 
 private theorem fast_pBase_lt {fl : FastEpochLayout} {w k : ℕ} {s : Memory.State}
     (hr : FastLayoutReady w fl s) (hk : k < 64) : fl.pBase + k < s.frontier :=
@@ -647,8 +629,7 @@ private theorem fastDelCurShadow_of_tiers {slackCur : ℕ} {fl : FastEpochLayout
         Memory.Modifies fl.btL.OwnsAddr s₀ t ∧
         Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
         extractFastMeta fl t.mem = fm ∧ BktSlotsPres fl 5 s₀.mem t.mem ∧
-        BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-          (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp t.mem ∧
+        FastFpSeedRep fl θ_fp t.mem ∧
         (∃ sl₁, (fl.btL.toSliceRef b (fm.curRole b)).MemRep fl.btL.nSlice sl₁ t.mem ∧
           ValidWhpSlice fl.N (fm.curIns b) sl₁ (Function.update (mapBTree b) fp none)) ∧
         (∀ b' < numBucketsWhp fl.N, ∀ r' < 3,
@@ -713,10 +694,8 @@ private theorem realizesBounded_fastDelCurShadow :
     RealizesBounded .exact fastDelCurShadowProg
       (WordEncoding.encode (α := FastBTreeKeyArgs)) (WordEncoding.encode (α := Unit))
       FastDelCurShadowPre (fun _ _ => 0) := by
-  have hbd := realizesBounded_fastBTreeDelete
-  have hrl := realizesBounded_fastReadBktLane
-  have hsr := realizesBounded_shadowRole
-  realize
+  realize [realizesBounded_fastBTreeDelete, realizesBounded_fastReadBktLane,
+    realizesBounded_shadowRole]
   all_goals
     rcases d with ⟨pBase, b, role, fp⟩
     obtain ⟨slackCur, fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv, hb, rfl, hfp⟩ := h
@@ -732,9 +711,9 @@ private theorem realizesBounded_fastDelCurShadow :
        first
        | exact hr₁.1.fits_of_lt_2048 (by decide)
        | exact ⟨fl, rfl, hr₁⟩
-       | (have hl := runClient_of_load
+       | (have hl := client_of_load_framedTriple
             (fastReadBktLaneProg_framedTriple hr₁ hb (by decide : 15 < 16))
-          have hs (s₁) := runClient_of_load
+          have hs (s₁) := client_of_load_framedTriple
             (shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s.mem).curRole b) (s := s₁))
           simp only [StateTransitionSpec.clientResult, hl.1, hl.2, (hs _).1, (hs _).2] at *
           have hsc : (extractFastMeta fl s.mem).shadowCode b ≠ 0 :=
@@ -749,9 +728,7 @@ private theorem realizesBounded_fastDelCurShadow :
 private def FastDelTryPre (w : ℕ) : FastDelTryArgs → Memory.State → Prop
   | ⟨pBase, b, role, _, uVal⟩, s =>
     ∃ (fl : FastEpochLayout) (θ_fp : FpSeed fl.c fl.U fl.N),
-      fl.pBase = pBase ∧ FastLayoutReady w fl s ∧
-      BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-        (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s.mem ∧
+      fl.pBase = pBase ∧ FastLayoutReady w fl s ∧ FastFpSeedRep fl θ_fp s.mem ∧
       b < numBucketsWhp fl.N ∧ role < 3 ∧ uVal < fl.U ∧
       ((extractFastMeta fl s.mem).tryAct = 1 → (extractFastMeta fl s.mem).tryBkt = b →
         ∃ (tryIns : ℕ) (sl : BTreeSlice) (tryMap : ℕ → Option ℕ),
@@ -764,27 +741,25 @@ private theorem realizesBounded_fastDelTryStep :
     RealizesBounded .exact fastDelTryStepProg
       (WordEncoding.encode (α := FastDelTryArgs)) (WordEncoding.encode (α := Unit))
       FastDelTryPre (fun _ _ => 0) := by
-  have hrm := realizesBounded_fastReadMeta
-  have hfp := realizesBounded_fastFpHash
-  have htr := realizesBounded_tryRole
-  have hbd := realizesBounded_fastBTreeDelete
-  realize
+  realize [realizesBounded_fastReadMeta, realizesBounded_fastFpHash,
+    realizesBounded_tryRole, realizesBounded_fastBTreeDelete]
   all_goals
     rcases d with ⟨pBase, b, role, delLoc, uVal⟩
     obtain ⟨fl, θ_fp, rfl, hr, hfp_rep, hb, hrole, hu, htry⟩ := h
     first
     | exact hr.1.fits_of_lt_2048 (by decide)
     | exact ⟨fl, rfl, hr⟩
-    | (have hm (i : ℕ) (hi : i < 18) := runClient_of_load (fastReadMetaProg_framedTriple hr hi)
+    | (have hm (i : ℕ) (hi : i < 18) :=
+         client_of_load_framedTriple (fastReadMetaProg_framedTriple hr hi)
        simp only [StateTransitionSpec.clientResult, (hm 6 (by decide)).1, (hm 6 (by decide)).2,
          (hm 7 (by decide)).1, (hm 7 (by decide)).2, (hm 8 (by decide)).1, (hm 8 (by decide)).2,
          (hm 9 (by decide)).1, (hm 9 (by decide)).2] at *
        first
        | exact ⟨fl, rfl, hr⟩
        | (obtain ⟨_, sl, tm, hts, hins, hrep, hvs⟩ := htry (by assumption) (by assumption)
-          have hfp' := runClient_of_load
+          have hfp' := client_of_load_framedTriple
             (fastFpHashProg_framedTriple hr hfp_rep ⟨s.mem (fl.metaBase + 8), hts⟩ ⟨_, hu⟩)
-          have htr' := runClient_of_load (tryRoleProg_ft (w := w) (r := role) (s := s))
+          have htr' := client_of_load_framedTriple (tryRoleProg_ft (w := w) (r := role) (s := s))
           simp only [hfp'.1, hfp'.2, htr'.1, htr'.2] at *
           exact ⟨fl, _, sl, tm, rfl, hr, hb, (tryRoleOf_lt_and_ne role).1, hins, hrep, hvs,
             fpHash_lt fl.c fl.U fl.N θ_fp ⟨_, hts⟩ ⟨uVal, hu⟩⟩))
@@ -795,12 +770,9 @@ theorem realizesBounded_fastDeleteFromBTrees :
     RealizesBounded .exact fastDeleteFromBTreesProg
       (WordEncoding.encode (α := FastUnindexArgs)) (WordEncoding.encode (α := Unit))
       (fun w args s => FastEpochInvPre w args.pBase s) (fun _ _ => 0) := by
-  have hrl := realizesBounded_fastReadBktLane
-  have hfp := realizesBounded_fastFpHash
-  have hcs := realizesBounded_fastDelCurShadow
-  have hdt := realizesBounded_fastDelTryStep
   unfold fastDeleteFromBTreesProg
-  realize
+  realize [realizesBounded_fastReadBktLane, realizesBounded_fastFpHash,
+    realizesBounded_fastDelCurShadow, realizesBounded_fastDelTryStep]
   all_goals
     rcases d with ⟨pBase, b, delLoc, uVal⟩
     obtain ⟨slackCur, fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩ := h
@@ -813,8 +785,9 @@ theorem realizesBounded_fastDeleteFromBTrees :
        have hb : b < numBucketsWhp fl.N := by omega
        have hu : uVal < fl.U := fastEpoch_u_lt hv (by omega)
        have hmb := hinv.bkt_meta_bounds b hb
-       have hl (k) (hk : k < 16) := runClient_of_load (fastReadBktLaneProg_framedTriple hr hb hk)
-       have hfp' := runClient_of_load
+       have hl (k) (hk : k < 16) :=
+         client_of_load_framedTriple (fastReadBktLaneProg_framedTriple hr hb hk)
+       have hfp' := client_of_load_framedTriple
          (fastFpHashProg_framedTriple hr hinv.seed_fp ⟨_, hmb.bktSalt_lt⟩ ⟨uVal, hu⟩)
        obtain ⟨_, _, _, _, _, htiers⟩ := hinv.tiers
        simp only [StateTransitionSpec.clientResult, (hl 5 (by decide)).1, (hl 5 (by decide)).2,
@@ -839,13 +812,9 @@ theorem realizesBounded_fastUnindexAt :
     RealizesBounded .exact fastUnindexAtProg
       (WordEncoding.encode (α := FastUnindexArgs)) (WordEncoding.encode (α := Unit))
       (fun w args s => FastEpochInvPre w args.pBase s) (fun _ _ => 0) := by
-  have hrk := realizesBounded_fastRKey
-  have hrm := realizesBounded_fastReadMeta
-  have hbl := realizesBounded_fastBufLookup
-  have hbd := realizesBounded_fastBufDelete
-  have hdt := realizesBounded_fastDeleteFromBTrees
   unfold fastUnindexAtProg
-  realize
+  realize [realizesBounded_fastRKey, realizesBounded_fastReadMeta, realizesBounded_fastBufLookup,
+    realizesBounded_fastBufDelete, realizesBounded_fastDeleteFromBTrees]
   all_goals
     rcases d with ⟨pBase, b, delLoc, uVal⟩
     obtain ⟨slackCur, fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩ := h
@@ -857,8 +826,10 @@ theorem realizesBounded_fastUnindexAt :
     | (simp only [(fast_param_words hinv).2.2] at *
        have hu : uVal < fl.U := fastEpoch_u_lt hv (by omega)
        obtain ⟨curTr, oldTr, mapCur, mapOld, _, htiers⟩ := hinv.tiers
-       have hrk' := runClient_of_load (fastRKeyProg_framedTriple hr hinv.seed_fp ⟨uVal, hu⟩)
-       have hm (i : ℕ) (hi : i < 18) := runClient_of_load (fastReadMetaProg_framedTriple hr hi)
+       have hrk' :=
+         client_of_load_framedTriple (fastRKeyProg_framedTriple hr hinv.seed_fp ⟨uVal, hu⟩)
+       have hm (i : ℕ) (hi : i < 18) :=
+         client_of_load_framedTriple (fastReadMetaProg_framedTriple hr hi)
        have hlc := fastBufLookup_client (role := s.mem (fl.metaBase + 3))
          (rk := fpReducedKey fl.c fl.U fl.N θ_fp ⟨uVal, hu⟩) hr hinv.role_lt
          htiers.cur_tier.mem_rep htiers.cur_tier.valid
@@ -1191,8 +1162,7 @@ private theorem fastDelTryStep_of_tiers {slackCur : ℕ} {fl : FastEpochLayout} 
       ⟨(extractFastMeta fl s₀.mem).bktSalt b, (hinv.bkt_meta_bounds b hb).bktSalt_lt⟩ u) =
       some delLoc)
     (hwf₂ : Memory.WellFormed w s₂) (hr₂ : FastLayoutReady w fl s₂)
-    (hsf₂ : BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-      (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp s₂.mem)
+    (hsf₂ : FastFpSeedRep fl θ_fp s₂.mem)
     (hfm₁₂ : extractFastMeta fl s₂.mem = extractFastMeta fl s₀.mem)
     (hoth₁₂ : ∀ b' < numBucketsWhp fl.N, ∀ r' < 3,
       (b' ≠ b ∨ (r' ≠ (extractFastMeta fl s₀.mem).curRole b ∧
@@ -1208,9 +1178,7 @@ private theorem fastDelTryStep_of_tiers {slackCur : ℕ} {fl : FastEpochLayout} 
         Memory.Modifies fl.btL.OwnsAddr s₂ t ∧
         Memory.WellFormed w t ∧ t.frontier = s₂.frontier ∧ FastLayoutReady w fl t ∧
         extractFastMeta fl t.mem = fm ∧ BktSlotsPres fl 5 s₂.mem t.mem ∧
-        (∀ b' < numBucketsWhp fl.N, ∀ r' < 3, (b' ≠ b ∨ r' ≠ tryRoleOf (fm.curRole b)) → ∀ sl₂,
-          (fl.btL.toSliceRef b' r').MemRep fl.btL.nSlice sl₂ s₂.mem →
-          (fl.btL.toSliceRef b' r').MemRep fl.btL.nSlice sl₂ t.mem) ∧
+        BtOtherPres fl b (tryRoleOf (fm.curRole b)) s₂.mem t.mem ∧
         (∀ hta : fm.tryAct = 1,
           let hti := htiers.try_inv hta
           ∃ (slTry : BTreeSlice) (tryMap : ℕ → Option ℕ),
@@ -1349,15 +1317,10 @@ private theorem fastBufDelete_frame {slackCur : ℕ} {fl : FastEpochLayout} {bp 
         fl.sysL.StateInv bp slack t.mem ∧
         extractFastMeta fl t.mem = extractFastMeta fl s₀.mem ∧
         t.mem fl.metaBase = fl.N ∧ t.mem (fl.metaBase + 1) = 0 ∧
-        BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-          (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt t.mem ∧
-        BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-          (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp t.mem ∧
+        FastBktSeedRep fl θ_bkt t.mem ∧ FastFpSeedRep fl θ_fp t.mem ∧
         PoolItemsRefines fl.U fl.V (bWhp fl.N) (bktHash fl.c fl.U fl.N θ_bkt)
           bp.nSide (fun p => (bp.ownerOf p).1) (slotIoPairAt fl.io t.mem) s_abs ∧
-        (∀ b' < numBucketsWhp fl.N, ∀ r < 3, ∀ sl,
-          (fl.btL.toSliceRef b' r).MemRep fl.btL.nSlice sl s₀.mem →
-          (fl.btL.toSliceRef b' r).MemRep fl.btL.nSlice sl t.mem) ∧
+        BtAllPres fl s₀.mem t.mem ∧
         (∀ tr', (fl.trieL.toBufRt (1 - role)).MemRep tr' s₀.mem →
           (fl.trieL.toBufRt (1 - role)).MemRep tr' t.mem) ∧
         (∀ a ∈ fl.io.ownedSet, t.mem a = s₀.mem a) ∧
@@ -1427,9 +1390,7 @@ private theorem tierInvHole_btPres {slackCur : ℕ} {fl : FastEpochLayout} {bp :
     (hk_u : fastKeyAt fl bp θ_bkt m₀ b delLoc = u.val)
     (hhit : mapCur (fpReducedKey fl.c fl.U fl.N θ_fp u) = some (b, delLoc) ∨
       mapOld (fpReducedKey fl.c fl.U fl.N θ_fp u) = some (b, delLoc))
-    (hbt_pres : ∀ b' < numBucketsWhp fl.N, ∀ r < 3, ∀ sl,
-      (fl.btL.toSliceRef b' r).MemRep fl.btL.nSlice sl m₀ →
-      (fl.btL.toSliceRef b' r).MemRep fl.btL.nSlice sl m₁) :
+    (hbt_pres : BtAllPres fl m₀ m₁) :
     (∀ b' < numBucketsWhp fl.N, ∃ sl : BTreeSlice,
       (fl.btL.toSliceRef b' ((extractFastMeta fl m₀).curRole b')).MemRep fl.btL.nSlice sl m₁ ∧
       ValidWhpSlice fl.N ((extractFastMeta fl m₀).curIns b') sl (mapBTree b')) ∧
@@ -1682,8 +1643,9 @@ private example :
     rw [hout.fast_meta]
     dsimp only [extractFastMeta]
     rw [hm4]
-    exact Nat.div_pos
-      ((by decide : 2 ≤ 2 ^ 18).trans (Nat.pow_le_pow_left (two_le_slabScale fl.N) 18)) (by decide)
+    have hq2 := two_mul_rIndepWhp_lt_qEpochWhp hv₀.thresh_le
+    have hs_pos := sMaxWhp_pos fl.c fl.N
+    omega
   exact ⟨w, fl, bp₁, θ_bkt, θ_fp, u₀, b₀, s₀, t, curTr, oldTr, mapCur, mapOld, mapBTree,
     ⟨0, fl, bp₁, 0, θ_bkt, θ_fp, _, rfl, hv₀, hinv₀⟩, hb₀, hs_t.symm, htw,
     fun hm => (htw.cur_sound _ b₀ 0 hm).2.2.1 ⟨rfl, rfl⟩,
