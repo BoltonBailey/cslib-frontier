@@ -14,9 +14,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 
 Provides concise frame lemmas for single-party `AuthGMWHybridState.updParty` transitions,
 `mkRealParty` field projections, `PartyWF` contrapositives and preservation, per-edge write-once
-monotonicity `HMEdgeMono`, `mhOpenLin_eq`, `applyPairPeers` / `updPair` helpers (including
-`hmCommit_bank_of_ne` and `applyPairPeers_commit_props`), `simRun` / `step_net_noop` shortcuts,
-single-party invariant frames (`IdealWF.of_updParty`, `HonestOcc.of_updParty`,
+monotonicity `HMEdgeMono`, `mhOpenLin_eq`, `hmOpenLin_eq`, `applyPairPeers` / `updPair` helpers
+(including `hmCommit_bank_of_ne` and `applyPairPeers_commit_props`), `simRun` / `step_net_noop`
+shortcuts, single-party invariant frames (`IdealWF.of_updParty`, `HonestOcc.of_updParty`,
 `NonPivotBits.of_updParty`, `syncSac_and_budget_of_updParty`, `PivotStable.of_updParty_no_reveal`),
 function-level pivot equality lemmas, and `mkRealSt_updParty_*` snapshots.
 
@@ -28,6 +28,9 @@ function-level pivot equality lemmas, and `mkRealSt_updParty_*` snapshots.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.mhOpenLin_eq`, `hmOpenLin_eq`: linear-opening step
+  equalities for `MultiHComState` and `HComMulState` when all linear-combination slots are
+  committed.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.IdealWF.of_updParty`, `HonestOcc.of_updParty`,
   `NonPivotBits.of_updParty`, `syncSac_and_budget_of_updParty`,
   `PivotStable.of_updParty_no_reveal`: single-party invariant-preservation frame lemmas.
@@ -499,6 +502,14 @@ theorem mhOpenLin_eq {mh : MultiHComState n} {i : Fin n} {ids : List ℕ} {v : B
     (mh.stepInput i (.openLin ids)).2 = mhSetOpened mh i ids v := by
   subst hv
   exact congrArg Prod.snd (MultiHComState.stepInput_openLin_eq hall)
+
+/-- Linear opening step on `HComMulState` equals `hmSetOpened` when `ids` are committed. -/
+theorem hmOpenLin_eq {hs : HComMulState} {role : Fin 2} {ids : List ℕ} {v : Bool}
+    (hall : (hs.hcomAnd.hcom.bank role).allCommitted ids = true)
+    (hv : xorBits (hs.hcomAnd.hcom.bank role).bits ids = v) :
+    hmStep role (.openLin ids) hs = hmSetOpened hs role ids v := by
+  subst hv
+  exact congrArg Prod.snd (HComMulState.stepInput_openLin_eq hall)
 
 /-- `hmSetOpened` preserves `bank r`'s `cap`. -/
 theorem hmSetOpened_bank_cap (hs : HComMulState) (role : Fin 2) (ids : List ℕ) (v : Bool)
@@ -1398,8 +1409,8 @@ end InvFrame
 section Witnesses
 
 /-- Concrete `n = 2`, `C = {1}` witness instantiating `HMEdgeMono`, `hmCommit_bank_of_ne`,
-`applyPairPeers_commit_props`, `RealPartyFlags`, `IdealWF.mkRealParty_*`, `of_updParty`,
-`syncSac_and_budget_of_updParty`, and `PivotStable.of_updParty_no_reveal`. -/
+`hmOpenLin_eq`, `applyPairPeers_commit_props`, `RealPartyFlags`, `IdealWF.mkRealParty_*`,
+`of_updParty`, `syncSac_and_budget_of_updParty`, and `PivotStable.of_updParty_no_reveal`. -/
 private example :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
@@ -1416,6 +1427,8 @@ private example :
     HMEdgeMono hs (hmStep 0 (.commit 0 true) hs) ∧
     (hmStep 0 (.commit 0 true) hs).hcomAnd.hcom.bank 1 = hs.hcomAnd.hcom.bank 1 ∧
     ((hmStep 0 (.commit 0 true) hs).hcomAnd.hcom.bank 0).bits 0 = some true ∧
+    hmStep 0 (.openLin [0]) (hmStep 0 (.commit 0 true) hs) =
+      hmSetOpened (hmStep 0 (.commit 0 true) hs) 0 [0] true ∧
     HMEdgeMono (s.hm e) (hm' e) ∧
     (hm' e).mulSlots = (s.hm e).mulSlots ∧
     (mkRealParty 0 1 C (pivot C hH) s sF ω 0).wireCmd = (fun w => sF.wireCmd w 0) ∧
@@ -1441,10 +1454,12 @@ private example :
     (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl) (fun _ _ _ h => h) (fun _ _ _ h => h)
     (fun _ _ _ h => h) (fun _ => rfl) (fun _ _ _ h => by cases h) (fun _ => rfl)
     (fun _ _ _ h => by cases h) (fun _ => rfl) (fun _ _ h => h) ω
-  refine ⟨HMEdgeMono.commit hs 0 0 true, hmCommit_bank_of_ne hs (by decide) 0 true, ?_,
+  have hbit0 : ((hmStep 0 (.commit 0 true) hs).hcomAnd.hcom.bank 0).bits 0 = some true := by
+    simp [hstep, HComMulState.setBankBit]
+  refine ⟨HMEdgeMono.commit hs 0 0 true, hmCommit_bank_of_ne hs (by decide) 0 true, hbit0,
+    hmOpenLin_eq (by simp [HComState.allCommitted, hbit0]) (by simp [xorBits, hbit0]),
     hprops.1 e, hprops.2.1 e, hflags.wireCmd, ?_,
     hI.ideal.of_updParty_same rfl rfl rfl rfl rfl rfl rfl, hss, hps⟩
-  · simp [hstep, HComMulState.setBankBit]
   · rw [hI.ideal.mkRealParty_opened_isNone (by decide) ω 0]
     rfl
 

@@ -1085,13 +1085,6 @@ private theorem syncSlotReady_occ {c : ℕ} (hI : Inv κ c C hH s sF)
     · simp_all [honMHOcc, honPairOcc, AuthGMWSyncKind.multiSlot, AuthGMWSyncKind.pairSlot, isAndCmd]
     · cases hsr
 
-private theorem hmOpenLin_eq {hs : HComMulState} {role : Fin 2} {ids : List ℕ} {v : Bool}
-    (hall : (hs.hcomAnd.hcom.bank role).allCommitted ids = true)
-    (hv : xorBits (hs.hcomAnd.hcom.bank role).bits ids = v) :
-    hmStep role (.openLin ids) hs = hmSetOpened hs role ids v := by
-  subst hv
-  exact congrArg Prod.snd (HComMulState.stepInput_openLin_eq hall)
-
 private theorem syncRespond_real_step {c : ℕ} (hI : Inv κ c C hH s sF)
     {sk : AuthGMWSyncKey n} (zCorrupt : Bool) (hne : sk.sender ≠ sk.verifier)
     (hg : (sk.valid κ c && (s.st.pub.syncResponse sk).isNone) = true)
