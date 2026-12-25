@@ -5,11 +5,12 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Reduction.Autoreducibility
+import CslibFrontier.Computability.Complexity.Reduction.Mitoticity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
-/-! Tests for resource-bounded autoreducibility and mitoticity: singleton and co-singleton
-obstructions, concrete autoreducible language instances, hierarchy projections, and mitoticity
-implications. -/
+/-! Tests for resource-bounded autoreducibility and mitoticity: singleton, co-singleton, and
+universal obstructions, concrete autoreducible and mitotic language instances, and hierarchy
+projections. -/
 
 namespace CslibFrontierTests.Autoreducibility
 
@@ -23,10 +24,29 @@ private def headTrueSet : Set (List Bool) :=
 private theorem headTrueSet_mem_P : headTrueSet ∈ P encBits :=
   ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩
 
-example : PolyTimeManyOneAutoreducible encBits headTrueSet :=
+private theorem headTrueSet_polyTimeManyOneAutoreducible :
+    PolyTimeManyOneAutoreducible encBits headTrueSet :=
   PolyTimeManyOneAutoreducible.of_two_mem_two_notMem headTrueSet_mem_P
     (y₀ := [true]) (y₁ := [true, false]) rfl rfl (by decide)
     (n₀ := []) (n₁ := [false]) (fun h => by cases h) (fun h => by cases h) (by decide)
+
+example : PolyTimeManyOneAutoreducible encBits headTrueSet :=
+  headTrueSet_polyTimeManyOneAutoreducible
+
+example : PolyTimeManyOneMitotic encBits headTrueSet :=
+  (polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic
+    (n₀ := []) (n₁ := [false]) (fun h => by cases h) (fun h => by cases h) (by decide)).mp
+    headTrueSet_polyTimeManyOneAutoreducible
+
+-- `Set.univ` over `List Bool` is polynomial-time many-one autoreducible yet not mitotic, showing
+-- sharpness of the nonempty-complement hypothesis.
+example :
+    PolyTimeManyOneAutoreducible encBits (Set.univ : Set (List Bool)) ∧
+    ¬ PolyTimeManyOneMitotic encBits (Set.univ : Set (List Bool)) := by
+  refine ⟨⟨fun w => false :: w, ⟨by fun_prop, fun w h => ?_⟩, fun _ => Iff.rfl⟩,
+    not_polyTimeManyOneMitotic_univ⟩
+  have := congrArg List.length h
+  simp at this
 
 /-! ### Concrete polynomial-time many-one mitotic set and separations -/
 
@@ -82,5 +102,11 @@ example :
         coSingleton_mitotic.polyTimeDTTAutoreducible,
     not_polyTimeManyOneAutoreducible_singleton [],
     not_logSpaceManyOneAutoreducible_singleton []⟩
+
+-- `{[]}` is neither polynomial-time many-one autoreducible nor polynomial-time many-one mitotic.
+example :
+    ¬ PolyTimeManyOneAutoreducible encBits ({[]} : Set (List Bool)) ∧
+    ¬ PolyTimeManyOneMitotic encBits ({[]} : Set (List Bool)) :=
+  ⟨not_polyTimeManyOneAutoreducible_singleton [], not_polyTimeManyOneMitotic_singleton []⟩
 
 end CslibFrontierTests.Autoreducibility
