@@ -191,10 +191,8 @@ theorem succProbability_gateCircuitErrorGame_le_of_subgaussian {d q ℓ ℓ_ks n
     ((bkErrLawOfCoeff_tail_subgaussian_le val_bk μ σ_bk B_rgsw hsub_bk).trans_eq <| by
       rw [← Nat.cast_ofNat (n := 2), ← Nat.cast_mul, ← Nat.cast_mul, ← Nat.cast_mul,
         Real.toNNReal_mul (Nat.cast_nonneg _), Real.toNNReal_natCast])
-    ((PMF.toOuterMeasure_map_pi_le_of_subgaussian ν val_ks σ_ks B_lweks hsub_ks _ _
-        fun ω hω hall => absurd (fun j r => hall (j, r)) hω).trans_eq <| by
-      simp only [Fintype.card_prod, Fintype.card_fin,
-        Real.toNNReal_mul (Nat.cast_nonneg _), Real.toNNReal_natCast])
+    ((kskErrLaw_tail_subgaussian_le val_ks ν σ_ks B_lweks hsub_ks).trans_eq <| by
+      rw [← Nat.cast_mul, Real.toNNReal_mul (Nat.cast_nonneg _), Real.toNNReal_natCast])
 
 /-! ### 2. Single-Gate Sub-Gaussian Failure Game -/
 

@@ -48,17 +48,23 @@ No computational hardness assumptions or primary-source locators are claimed.
 
 * `Cslib.Crypto.RLWE.TFHE.pbs_decode_correct_of_scaled`: post-PBS `ZMod.modulusSwitch` recovery
   under `pbsNoiseMarginOK`.
+* `Cslib.Crypto.RLWE.TFHE.exists_abs_scaled_div_sub_le`: `k_wrap = 0` existential corollary of
+  `abs_scaled_div_sub_le` for bounded integer input error.
 * `Cslib.Crypto.RLWE.TFHE.pbs_iter_correct`: depth-independent `pbsNoiseBound` refresh invariant.
 * `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_lweKskLaw_bind_le`: tail union bound for sampling an
   LWE key-switching key from `lweKskLaw`.
 * `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_rgswVec_bind_le`: tail union bound for sampling a vector
   of `RGSWCiphertext`s from `rgswVecLaw`.
-* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_tfheEvalKey_bind_le`: three-tail union bound over
-  `(s_in, S, mask, inErr, ek)` sampling via `tfheEvalKeyLaw`.
+* `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_tfheEvalKey_secret_bind_le`,
+  `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_tfheEvalKey_bind_le`: four-tail and three-tail union bounds
+  over `(s_in, S, mask, inErr, ek)` sampling via `tfheEvalKeyLaw`.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_le`: `δ_in + δ_bk + δ_ksk` tail
   union bound.
-* `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_halfModulus_eq_one`: exact `= 1`
-  half-modulus input-overflow failure.
+* `Cslib.Crypto.RLWE.TFHE.halfModulus_lwe_phase`,
+  `Cslib.Crypto.RLWE.TFHE.modulusSwitch_neg_scaled_add_eq`,
+  `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_halfModulus_eq_one`: half-modulus
+  phase-shift identity, negated scaled-message recovery, and exact `= 1` half-modulus
+  input-overflow failure.
 -/
 
 public section
@@ -219,6 +225,61 @@ theorem toOuterMeasure_rgswVec_bind_le {d q ℓ n : ℕ} [NeZero q]
       fun k j i => (not_not.mp hbkErr k j i).1,
       fun k j i => (not_not.mp hbkErr k j i).2⟩).trans (add_le_add hbk le_rfl)
 
+/-- Four-tail union bound for experiments that sample `(s_in, S)`, a uniform mask `a_in`, an input
+error `e_in`, and a TFHE evaluation key `ek` from `tfheEvalKeyLaw`: if the bad secret, bad input,
+and two key-error tail events have probabilities at most `δ_s`, `δ_in`, `δ_bk`, and `δ_ksk`, and the
+continuation avoids `ev` whenever `s_in ∉ badS`, `e_in ∉ badIn`, and `ek` admits bounded-error
+bootstrapping and key-switching witnesses, then the probability of `ev` is at most
+`δ_s + δ_in + δ_bk + δ_ksk`. -/
+theorem toOuterMeasure_tfheEvalKey_secret_bind_le {d q ℓ ℓ_ks n : ℕ} [NeZero q]
+    {α_mask α_in : Type} [Fintype α_mask] [Nonempty α_mask]
+    (b_g b_ks B_rgsw B_lweks : ℕ)
+    (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic (ZMod q) d))
+    (inErrLaw : PMF α_in)
+    (bkErrLaw : PMF ((Fin n → Fin ℓ → Negacyclic ℤ d) × (Fin n → Fin ℓ → Negacyclic ℤ d)))
+    (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ))
+    (badS : Set (Fin n → Bool)) (badIn : Set α_in) (δ_s δ_in δ_bk δ_ksk : ℝ≥0) (ev : Set Bool)
+    (cont : (Fin n → Bool) → Negacyclic (ZMod q) d → α_mask → α_in →
+      TFHEEvalKey d n q ℓ ℓ_ks → PMF Bool)
+    (hs : sInLaw.toOuterMeasure badS ≤ δ_s)
+    (hin : inErrLaw.toOuterMeasure badIn ≤ δ_in)
+    (hbk : bkErrLaw.toOuterMeasure
+      {err | ¬ ∀ k j i,
+        |(err.1 k j).coeffs i| ≤ B_rgsw ∧ |(err.2 k j).coeffs i| ≤ B_rgsw} ≤ δ_bk)
+    (hksk : kskErrLaw.toOuterMeasure {err | ¬ ∀ j r, |err j r| ≤ (B_lweks : ℤ)} ≤ δ_ksk)
+    (hgood : ∀ s_in S a_in e_in ek, s_in ∉ badS → e_in ∉ badIn →
+      (∃ e₀ e₁ : Fin n → Fin ℓ → Negacyclic ℤ d,
+        IsBootstrappingKey b_g S s_in ek.bk e₀ e₁ ∧
+        (∀ k j i, |(e₀ k j).coeffs i| ≤ B_rgsw) ∧
+        (∀ k j i, |(e₁ k j).coeffs i| ≤ B_rgsw)) →
+      (∃ e_ksk : Fin d → Fin ℓ_ks → ℤ,
+        IsLWEKeySwitchKey b_ks (binarySecret q s_in) S.coeffs ek.ksk e_ksk ∧
+        ∀ j r, |e_ksk j r| ≤ B_lweks) →
+      (cont s_in S a_in e_in ek).toOuterMeasure ev ≤ 0) :
+    ((do
+      let s_in ← sInLaw
+      let S ← sRLWELaw
+      let a_in ← PMF.uniformOfFintype α_mask
+      let e_in ← inErrLaw
+      let ek ← tfheEvalKeyLaw b_g b_ks S s_in bkErrLaw kskErrLaw
+      cont s_in S a_in e_in ek).toOuterMeasure ev).toNNReal ≤
+      δ_s + δ_in + δ_bk + δ_ksk := by
+  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq (ENNReal.toNNReal_coe _)
+  rw [ENNReal.coe_add, ENNReal.coe_add, ENNReal.coe_add]
+  simp only [tfheEvalKeyLaw, bkLaw, pmf_norm]
+  refine (PMF.toOuterMeasure_bind_le_add sInLaw _ badS ev
+      ((δ_in : ℝ≥0∞) + δ_bk + δ_ksk) fun s_in _ hs_in =>
+    PMF.toOuterMeasure_bind_le sRLWELaw _ _ fun S =>
+    PMF.toOuterMeasure_bind_le _ _ _ fun a_in =>
+    (PMF.toOuterMeasure_bind_le_add inErrLaw _ badIn ev ((δ_bk : ℝ≥0∞) + δ_ksk) fun e_in _ he_in =>
+      toOuterMeasure_rgswVec_bind_le b_g B_rgsw S (fun i => if s_in i then 1 else 0) bkErrLaw
+        δ_bk δ_ksk ev _ hbk fun bk hbk_ek =>
+      toOuterMeasure_lweKskLaw_bind_le b_ks B_lweks (binarySecret q s_in) S.coeffs kskErrLaw
+        δ_ksk ev _ hksk fun ksk hksk_ek =>
+      hgood s_in S a_in e_in ⟨bk, ksk⟩ hs_in he_in hbk_ek hksk_ek).trans
+      ((add_le_add hin le_rfl).trans_eq (add_assoc _ _ _).symm)).trans
+    ((add_le_add hs le_rfl).trans_eq (by rw [← add_assoc, ← add_assoc]))
+
 /-- Three-tail union bound for experiments that sample `(s_in, S)`, a uniform mask `a_in`, an
 input error `e_in`, and a TFHE evaluation key `ek` from `tfheEvalKeyLaw`: if the bad input event
 and the two key-error tail events have probabilities at most `δ_in`, `δ_bk`, and `δ_ksk`, and the
@@ -255,19 +316,10 @@ theorem toOuterMeasure_tfheEvalKey_bind_le {d q ℓ ℓ_ks n : ℕ} [NeZero q]
       let e_in ← inErrLaw
       let ek ← tfheEvalKeyLaw b_g b_ks S s_in bkErrLaw kskErrLaw
       cont s_in S a_in e_in ek).toOuterMeasure ev).toNNReal ≤ δ_in + δ_bk + δ_ksk := by
-  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq (ENNReal.toNNReal_coe _)
-  rw [ENNReal.coe_add, ENNReal.coe_add]
-  simp only [tfheEvalKeyLaw, bkLaw, pmf_norm]
-  refine PMF.toOuterMeasure_bind_le sInLaw _ _ fun s_in =>
-    PMF.toOuterMeasure_bind_le sRLWELaw _ _ fun S =>
-    PMF.toOuterMeasure_bind_le _ _ _ fun a_in =>
-    (PMF.toOuterMeasure_bind_le_add inErrLaw _ badIn ev ((δ_bk : ℝ≥0∞) + δ_ksk) fun e_in _ he_in =>
-      toOuterMeasure_rgswVec_bind_le b_g B_rgsw S (fun i => if s_in i then 1 else 0) bkErrLaw
-        δ_bk δ_ksk ev _ hbk fun bk hbk_ek =>
-      toOuterMeasure_lweKskLaw_bind_le b_ks B_lweks (binarySecret q s_in) S.coeffs kskErrLaw
-        δ_ksk ev _ hksk fun ksk hksk_ek =>
-      hgood s_in S a_in e_in ⟨bk, ksk⟩ he_in hbk_ek hksk_ek).trans
-      ((add_le_add hin le_rfl).trans_eq (add_assoc _ _ _).symm)
+  simpa only [zero_add] using
+    toOuterMeasure_tfheEvalKey_secret_bind_le b_g b_ks B_rgsw B_lweks sInLaw sRLWELaw inErrLaw
+      bkErrLaw kskErrLaw ∅ badIn 0 δ_in δ_bk δ_ksk ev cont (by simp) hin hbk hksk
+      fun s_in S a_in e_in ek _ => hgood s_in S a_in e_in ek
 
 private theorem pbsDecodeErrorGame_toOuterMeasure_le {d q ℓ ℓ_ks n p : ℕ} [NeZero d] [NeZero q]
     [NeZero p] {b_g b_ks B_rgsw B_lweks : ℕ}
@@ -339,7 +391,9 @@ theorem succProbability_pbsDecodeErrorGame_le {d q ℓ ℓ_ks n p : ℕ} [NeZero
   have h2 : (BitString.weight s_in : ℚ) ≤ n := by exact_mod_cast BitString.weight_le_length s_in
   exact hδ.trans (by gcongr)
 
-private theorem halfModulus_lwe_phase {d q n : ℕ} [NeZero d] (hdq : 2 * d ∣ q)
+/-- Half-modulus shift identity for an LWE ciphertext phase: when `2 * d ∣ q`, adding `q / 2` to
+the scaled message `m * (q / (2 * d))` produces the noiseless scaled phase of `m + d`. -/
+theorem halfModulus_lwe_phase {d q n : ℕ} [NeZero d] (hdq : 2 * d ∣ q)
     (m : ZMod (2 * d)) (a : Fin n → ZMod q) (s_in : Fin n → Bool) :
     (lweEncrypt (binarySecret q s_in) a ↑(↑m.val * ↑(q / (2 * d)) + ((q / 2 : ℕ) : ℤ))).phase
       (binarySecret q s_in) = ↑(↑(m + d).val * ↑(q / (2 * d)) + (0 : ℤ)) := by
@@ -350,6 +404,40 @@ private theorem halfModulus_lwe_phase {d q n : ℕ} [NeZero d] (hdq : 2 * d ∣ 
   rw [phase_lweEncrypt, Nat.mul_div_cancel_left _ (Nat.mul_pos two_pos (NeZero.pos d)),
     show 2 * d * k / 2 = d * k by rw [mul_assoc, Nat.mul_div_cancel_left _ two_pos], add_zero]
   simpa [add_mul] using hmod.symm
+
+/-- Negated scaled-message recovery under `ZMod.modulusSwitch`: if `|e| ≤ B` and
+`2 * p * B + 2 * (p - 1) * (q % p) < q`, then switching `-((outMsg.val : ℤ) * (q / p : ℕ)) + e`
+from modulus `q` to modulus `p` recovers `-outMsg`. -/
+theorem modulusSwitch_neg_scaled_add_eq {q p B : ℕ} [NeZero p] {e : ℤ}
+    (outMsg : ZMod p) (he : |e| ≤ B) (hmargin : 2 * p * B + 2 * (p - 1) * (q % p) < q) :
+    ZMod.modulusSwitch p (-((((outMsg.val : ℤ) * (q / p : ℕ) : ℤ) : ZMod q)) + (e : ZMod q)) =
+      -outMsg := by
+  have hM : |-(outMsg.val : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) :=
+    (abs_neg _).trans_le ((abs_of_nonneg (Int.natCast_nonneg _)).trans_le
+      (Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (ZMod.val_lt outMsg))))
+  have hcast : -((((outMsg.val : ℤ) * (q / p : ℕ) : ℤ) : ZMod q)) + (e : ZMod q) =
+      ((((q / p : ℕ) : ℤ) * -(outMsg.val : ℤ) + e : ℤ) : ZMod q) := by
+    simp only [Int.cast_add, Int.cast_mul, Int.cast_neg, mul_neg, mul_comm]
+  have hnoise : 2 * (p * B + (q % p) * (p - 1)) < q := by
+    simpa only [mul_add, ← mul_assoc, mul_comm (q % p) (p - 1)] using hmargin
+  rw [hcast, ZMod.modulusSwitch_scale_add_eq hM he hnoise, Int.cast_neg, Int.cast_natCast,
+    ZMod.natCast_zmod_val]
+
+/-- Existential `k_wrap = 0` corollary of `abs_scaled_div_sub_le`: when `|(e_in : ℚ)| ≤ B_in`,
+the scaled phase `(2 * d / q) * (m.val * (q / (2 * d)) + e_in)` lies within
+`2 * d / q * B_in + m.val * (q % (2 * d)) / q` of `m.val + k_wrap * (2 * d)` for `k_wrap = 0`. -/
+theorem exists_abs_scaled_div_sub_le {d q : ℕ} [NeZero q] (m : ZMod (2 * d)) {e_in : ℤ} {B_in : ℚ}
+    (hE : |(e_in : ℚ)| ≤ B_in) :
+    ∃ k_wrap : ℤ,
+      |(2 * d : ℚ) / q * (((m.val : ℤ) * (q / (2 * d) : ℕ) + e_in : ℤ) : ℚ) -
+        ((m.val : ℚ) + (k_wrap : ℚ) * (2 * d : ℚ))| ≤
+      2 * (d : ℚ) / q * B_in + (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ) / q := by
+  refine ⟨0, ?_⟩
+  have h := abs_scaled_div_sub_le (q := q) (p := 2 * d) m.val e_in
+  push_cast at h ⊢
+  rw [zero_mul, add_zero]
+  refine h.trans ?_
+  gcongr
 
 private theorem neg_mul_div_zmod {d q p : ℕ} [NeZero p] (hpq : p ∣ q)
     (f : ZMod (2 * d) → ZMod q) (hf : IsNegacyclicLUT d q f) (m : ZMod (2 * d))

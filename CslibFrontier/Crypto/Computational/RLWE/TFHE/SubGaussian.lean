@@ -68,8 +68,9 @@ gives the additive proxy, which feeds `succProbability_pbsDecodeErrorGame_le_of_
   has variance proxy `blindRotateVarianceBound n d b_g ℓ σ`, with its exponential tails.
 * `Cslib.Crypto.RLWE.TFHE.hasSubgaussianMGF_lweKSNoise`,
   `Cslib.Crypto.RLWE.TFHE.lweKSNoise_subgaussian_tail_le`: key-switching proxy and tail.
-* `Cslib.Crypto.RLWE.TFHE.bkErrLawOfCoeff_tail_subgaussian_le`: exponential `ℓ_∞` tail bound for
-  `bkErrLawOfCoeff` under sub-Gaussian coordinate errors.
+* `Cslib.Crypto.RLWE.TFHE.bkErrLawOfCoeff_tail_subgaussian_le`,
+  `Cslib.Crypto.RLWE.TFHE.kskErrLaw_tail_subgaussian_le`: exponential `ℓ_∞` tail bounds for
+  `bkErrLawOfCoeff` and independent key-switching error laws under sub-Gaussian coordinate errors.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_le_of_subgaussian`: exponential
   bound on the PBS decoding-error probability.
 
@@ -288,6 +289,21 @@ theorem bkErrLawOfCoeff_tail_subgaussian_le {d ℓ n : ℕ} {Ω : Type*} [Fintyp
     simpa only [NNReal.coe_pow] using
       Probability.PMF.toOuterMeasure_abs_ge_toReal_le (μ k idx) (fun x => (val x : ℝ)) (σ ^ 2)
         (Nat.cast_nonneg (B_rgsw + 1)) (hsub k idx)
+
+/-- Sub-Gaussian `ℓ_∞` union bound for an independent coordinate-product key-switching error law
+on `Fin d × Fin ℓ_ks`: any coordinate exceeds `B_lweks` with probability at most
+`d * ℓ_ks * (2 * exp (-(B_lweks + 1)² / (2 * σ²)))`. -/
+theorem kskErrLaw_tail_subgaussian_le {d ℓ_ks : ℕ} {Ω : Type*} [Finite Ω]
+    [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
+    (val : Ω → ℤ) (μ : Fin d × Fin ℓ_ks → PMF Ω) (σ : ℝ≥0) (B_lweks : ℕ)
+    (hsub : ∀ jr, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ jr).toMeasure) :
+    ((Probability.PMF.pi μ).map fun ω j r => val (ω (j, r))).toOuterMeasure
+        {err | ¬ ∀ j r, |err j r| ≤ (B_lweks : ℤ)} ≤
+      Real.toNNReal ((d * ℓ_ks : ℝ) *
+        (2 * Real.exp (-((B_lweks + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
+  refine (Probability.PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B_lweks hsub _ _
+    fun ω hω hall => absurd (fun j r => hall (j, r)) hω).trans_eq ?_
+  simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul]
 
 /-- **Exponential PBS decoding-error bound**: under independent bootstrapping-key error
 coefficients that are sub-Gaussian with variance proxy `σ ^ 2`, and the decoding margin
