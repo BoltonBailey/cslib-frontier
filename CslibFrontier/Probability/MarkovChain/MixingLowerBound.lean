@@ -33,8 +33,8 @@ with `0 < π(A) ≤ 1 / 2` yields `1 / 2 - t · Φ_* ≤ d(t)` whenever `π.supp
 (`IsStationary.mixingTime_eq_top_of_conductance_eq_zero`).
 
 For distinguishing-statistic total-variation lower bounds ([LevinPeres2017], Section 7.3,
-Proposition 7.12*, printed pp. 93–94 / PDF pp. 109–110), see
-`CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic`.
+Proposition 7.12*, statement printed p. 94 / PDF p. 110, proof printed pp. 94-95 / PDF
+pp. 110-111), see `CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic`.
 
 ## Main results
 

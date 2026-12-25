@@ -100,7 +100,7 @@ the remark after Exercise 10.24) is proved here only in the fixed-group form
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Attack Game 10.6 (p. 410), Exercise 10.24 (p. 431), Section
-  16.1.3 (p. 687) and Exercise 16.2(a) (p. 707).
+  16.1.3 (pp. 686-687) and Exercise 16.2(a) (p. 707).
 -/
 
 public section

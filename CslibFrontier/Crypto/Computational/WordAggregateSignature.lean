@@ -26,10 +26,11 @@ strong binding (Attack Game 15.3 and Definition 15.6, pp. 632–633).
 Differences from the book:
 
 * The scheme carries a system parameter `setup n`, as every algorithm of the book's formal
-  framework does (Definition 2.9, p. 30; for hash functions, Section 8.1.1, p. 290). Definition 15.4
-  leaves it implicit, but the collision-resistant hash of Exercise 15.11(c) has no meaning without
-  it. The aggregation algorithms and both adversaries receive it; the algorithms of the underlying
-  `WordSignatureScheme` do not. With `setup = fun _ => pure []` both games are the book's.
+  framework does (Definition 2.9, p. 30; for hash functions, Section 8.1.1, pp. 290-291).
+  Definition 15.4 leaves it implicit, but the collision-resistant hash of Exercise 15.11(c) has no
+  meaning without it. The aggregation algorithms and both adversaries receive it; the algorithms of
+  the underlying `WordSignatureScheme` do not. With `setup = fun _ => pure []` both games are the
+  book's.
 * The aggregation algorithm also receives the message vector, as the algorithm `A'` of
   Exercise 15.11(c), p. 675, does. A scheme whose aggregation ignores the messages is the book's.
 * Both winning conditions require vectors of equal lengths, the domain of the aggregate
@@ -53,7 +54,7 @@ Differences from the book:
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Definition 2.9 (p. 30), Section 8.1.1 (p. 290), Section 15.5.2 (pp. 629-633) and
+  Definition 2.9 (p. 30), Section 8.1.1 (pp. 290-291), Section 15.5.2 (pp. 629-633) and
   Exercise 15.11(c) (p. 675).
 -/
 
@@ -69,7 +70,7 @@ aggregate verification algorithm, each with its efficiency certificate. Short ag
 are not required. -/
 structure WordAggregateSignatureScheme where
   /-- The system parameter generator on the unary security parameter (Definition 2.9, p. 30; for
-  hash functions, Section 8.1.1, p. 290). -/
+  hash functions, Section 8.1.1, pp. 290-291). -/
   setup : ℕ → ProbComp (List Bool)
   /-- `setup` is uniform strict PPT. -/
   setup_ppt : IsPPTOn encUnary encBits setup

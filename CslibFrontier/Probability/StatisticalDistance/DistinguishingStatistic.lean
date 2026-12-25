@@ -19,7 +19,8 @@ import Mathlib.Tactic.Ring
 # Distinguishing-statistic total-variation lower bounds
 
 This module proves the distinguishing-statistic lower bound on total-variation distance from
-[LevinPeres2017], Chapter 7, Section 7.3 (printed pp. 93–94 / PDF pp. 109–110):
+[LevinPeres2017], Chapter 7, Section 7.3 (printed pp. 92-96 / PDF pp. 108-112; Proposition 7.9 to
+Proposition 7.12*, printed pp. 93-95 / PDF pp. 109-111):
 
 * For distributions `μ, ν` on a finite type and any real observable `f`, Cauchy–Schwarz yields
   `(1 - dist μ ν) (E_μ[f] - E_ν[f])² ≤ 2 (Var_μ(f) + Var_ν(f)) · dist μ ν`
@@ -43,8 +44,9 @@ This module proves the distinguishing-statistic lower bound on total-variation d
 ## References
 
 * [D. A. Levin and Y. Peres, *Markov Chains and Mixing Times*][LevinPeres2017], 2nd ed.,
-  Section 7.3 (Proposition 7.9, Lemma 7.10, Remark 7.11, and Proposition 7.12*,
-  printed pp. 93–94 / PDF pp. 109–110).
+  Section 7.3 (printed pp. 92-96 / PDF pp. 108-112; Proposition 7.9, Lemma 7.10, and Remark 7.11
+  on printed p. 93 / PDF p. 109; Proposition 7.12* statement printed p. 94 / PDF p. 110, proof
+  printed pp. 94-95 / PDF pp. 110-111).
 -/
 
 public section
@@ -92,8 +94,9 @@ theorem one_sub_dist_mul_sq_sub_expect_le {α : Type*} [Fintype α] (μ ν : PMF
   linarith
 
 /-- **Sharpened distinguishing-statistic bound** ([LevinPeres2017], Section 7.3, Proposition 7.12*,
-printed p. 94 / PDF p. 110): if `r σ ≤ |E_μ[f] - E_ν[f]|` with `0 < σ`, `0 ≤ r`, and
-`(Var_μ(f) + Var_ν(f)) / 2 ≤ σ²`, then `1 - 4 / (4 + r²) ≤ dist μ ν`.
+statement printed p. 94 / PDF p. 110, proof printed pp. 94-95 / PDF pp. 110-111): if
+`r σ ≤ |E_μ[f] - E_ν[f]|` with `0 < σ`, `0 ≤ r`, and `(Var_μ(f) + Var_ν(f)) / 2 ≤ σ²`, then
+`1 - 4 / (4 + r²) ≤ dist μ ν`.
 
 Because `(Var_μ(f) + Var_ν(f)) / 2 ≤ max (Var_μ(f)) (Var_ν(f))` and
 `1 - 8 / r² ≤ 1 - 4 / (4 + r²)` for `r > 0`, this strictly subsumes Proposition 7.9

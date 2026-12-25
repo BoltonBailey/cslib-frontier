@@ -47,11 +47,11 @@ field `F` and `F`-module `G` (written additively):
 
 ## Remaining gaps and source verification status (tracked under #5684)
 
-* **Source verification status:** Attributions to `[BonehShoup2023]` Section 22.4 (printed
-  pp. 959–969) and Theorem 22.12 (printed p. 969) follow the Chapter 22 index in `#5684` rather
-  than direct PDF verification (matching `Threshold.DKG`); GJKR (EUROCRYPT '99 / J. Cryptology
-  2007) is cited for historical provenance without direct PDF verification of internal theorem
-  numbers. No `CslibFrontierResults/` registration is claimed here.
+* **Source verification status:** `[BonehShoup2023]` Section 22.4 spans printed pp. 959-975 / PDF
+  pp. 973-989, with Theorem 22.12 stated on printed p. 969 / PDF p. 983 and its proof sketch on
+  printed pp. 969-972 / PDF pp. 983-986 (verified directly against Version 0.6); GJKR (EUROCRYPT
+  '99 / J. Cryptology 2007) is cited for historical provenance without direct PDF verification of
+  internal theorem numbers. No `CslibFrontierResults/` registration is claimed here.
 * **Abstracted Phase-1 extraction (`KeepsHonest` premise):** a rushing `Adversary` directly outputs
   `out.qual` together with clean degree-`≤ t` corrupt polynomials `(out.secret, out.tail)`,
   `phase2Commit` hardcodes `Feldman.commit`, and every security theorem assumes the type-(iv)
@@ -90,7 +90,8 @@ field `F` and `F`-module `G` (written additively):
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 22.4 (Chapter 22 index in `#5684`: printed pp. 959–969; Theorem 22.12, p. 969).
+  Section 22.4 (printed pp. 959-975 / PDF pp. 973-989; Theorem 22.12 statement printed p. 969 /
+  PDF p. 983, proof sketch printed pp. 969-972 / PDF pp. 983-986).
 * [T. P. Pedersen, *Non-Interactive and Information-Theoretic Secure Verifiable Secret
   Sharing*][Pedersen1991].
 * R. Gennaro, S. Jarecki, H. Krawczyk, and T. Rabin, *Secure Distributed Key Generation for

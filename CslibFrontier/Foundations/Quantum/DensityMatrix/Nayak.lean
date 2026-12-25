@@ -22,8 +22,9 @@ import CslibFrontier.Probability.PMF.Pointwise
 
 This module formalizes **Nayak's theorem** and **Nayak's bound for quantum random access codes**
 from [Watrous][Watrous2018], Chapter 5, Section 5.3.3 (*Encoding classical information into
-quantum states*, printed p. 302), Theorem 5.53 (printed pp. 303–304, eqs. (5.290)–(5.299)) and
-Corollary 5.55 (printed pp. 305–306, eqs. (5.306)–(5.312)).
+quantum states*, printed pp. 294-306 / PDF pp. 302-314; QRAC model printed pp. 301-302),
+Theorem 5.53 (printed pp. 303-304, eqs. (5.290)-(5.299)) and Corollary 5.55 (printed pp. 305-306,
+eqs. (5.306)-(5.312)).
 
 * **Theorem 5.53 (`Cslib.Quantum.sum_mutualInfo_measureDensity_le_holevoInformation`,
   `Cslib.Quantum.sum_mutualInfo_measureDensity_le_logb_card`):** given finite coordinate alphabets
@@ -74,8 +75,9 @@ The Corollary 5.55 bounds are stated under the per-coordinate uniform-average su
 ## References
 
 * [J. Watrous, *The Theory of Quantum Information*][Watrous2018], Chapter 5, Section 5.3.3
-  (printed p. 302), Theorem 5.53 (printed pp. 303–304, eqs. (5.290)–(5.299); dimension form
-  using eq. (5.277)), and Corollary 5.55 (printed pp. 305–306, eqs. (5.306)–(5.312)).
+  (printed pp. 294-306 / PDF pp. 302-314; QRAC model printed pp. 301-302), Theorem 5.53 (printed
+  pp. 303-304, eqs. (5.290)-(5.299); dimension form using eq. (5.277) on printed p. 300), and
+  Corollary 5.55 (printed pp. 305-306, eqs. (5.306)-(5.312)).
 -/
 
 public section
