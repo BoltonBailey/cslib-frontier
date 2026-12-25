@@ -329,11 +329,6 @@ private theorem abs_sum_galois_le {m k B : ℕ} {p : Negacyclic ℤ (2 ^ m)}
       (fun r _ => abs_galoisAutomorph_le (Odd.pow odd_five)
         (coprime_odd_two_pow (Odd.pow odd_five)) hp i)
 
-private theorem abs_mul_coeffs_le {d α β : ℕ} {a b : Negacyclic ℤ d}
-    (ha : ∀ i, |a.coeffs i| ≤ α) (hb : ∀ i, |b.coeffs i| ≤ β) (i : Fin d) :
-    |(a * b).coeffs i| ≤ ((d * α * β : ℕ) : ℤ) := by
-  simpa only [Negacyclic.coeffs_mul, Nat.cast_mul] using abs_negacyclicMul_le ha hb i
-
 private theorem abs_add_swap_le {m B : ℕ} {p : Negacyclic ℤ (2 ^ m)} (hp : ∀ i, |p.coeffs i| ≤ B)
     (i : Fin (2 ^ m)) :
     |(p + galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) p).coeffs i| ≤
@@ -406,7 +401,7 @@ private theorem abs_bsgsPoly_le {m n₁ n₂ B_d B_p : ℕ}
           (fun j : Fin n₁ => galoisAutomorph (5 ^ (i.val * n₁)) (Odd.pow odd_five) (d i j) *
             galoisAutomorph (5 ^ (i.val * n₁ + j.val)) (Odd.pow odd_five) p)
           (B := fun _ => ((2 ^ m * B_d * B_p : ℕ) : ℤ)) idx
-          (fun j _ => abs_mul_coeffs_le
+          (fun j _ => Negacyclic.abs_mul_coeffs_le
             (abs_galoisAutomorph_le (Odd.pow odd_five)
               (coprime_odd_two_pow (Odd.pow odd_five)) (hd i j))
             (abs_galoisAutomorph_le (Odd.pow odd_five)
@@ -645,7 +640,7 @@ theorem bsgsDiag_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ n₁ n₂ η B
   have herrIn_bd (i : Fin n₂) (l : Fin (2 ^ m)) :
       |(errIn i).coeffs l| ≤ (((n₁ - 1) * 2 ^ m * B_d * K : ℕ) : ℤ) := by
     refine (Negacyclic.abs_sum_coeffs_le Finset.univ (fun j => diagPt i j * eb j) l
-      (fun j _ => abs_mul_coeffs_le (hdiag i j) (heb_bd j) l)).trans_eq ?_
+      (fun j _ => Negacyclic.abs_mul_coeffs_le (hdiag i j) (heb_bd j) l)).trans_eq ?_
     rw [← Nat.cast_sum]
     congr 1
     have hmul : ∑ j : Fin n₁, 2 ^ m * B_d * (if j.val = 0 then 0 else K) =

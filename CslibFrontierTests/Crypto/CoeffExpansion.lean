@@ -183,12 +183,6 @@ theorem not_circularSecure_zeroNoise :
     have hpmf : distinguishingGame (circularRealEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 2)
         (fun _ => 1) (fun _ => 1) (fun _ => le_rfl) (fun _ => zeroLaw) (fun _ => zeroLaw) κ)
         (firstKskBodyZero κ) = PMF.pure true := by
-      let : Finite (KeySwitchKey (2 ^ 1) 2 1) :=
-        Finite.of_injective
-          (fun k : KeySwitchKey (2 ^ 1) 2 1 => fun j => ((k.entries j).mask, (k.entries j).body))
-          fun ⟨_⟩ ⟨_⟩ h => by
-            congr; funext j
-            exact Ciphertext.ext (congrArg (fun f => (f j).1) h) (congrArg (fun f => (f j).2) h)
       have hbind_pi {α β : Type} [Finite α] (q : Fin 1 → PMF α) (f : α → PMF β) :
           (PMF.pi q).bind (fun a => f (a 0)) = (q 0).bind f := by
         rw [← PMF.pi_map_eval q 0, PMF.bind_map]

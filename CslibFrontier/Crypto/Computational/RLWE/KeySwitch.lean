@@ -234,6 +234,9 @@ structure KeySwitchKey (d q ℓ : ℕ) where
   /-- The `ℓ` key-switching ciphertexts, indexed by gadget digit position `j : Fin ℓ`. -/
   entries : Fin ℓ → Ciphertext d q
 
+instance {d q ℓ : ℕ} [NeZero q] : Finite (KeySwitchKey d q ℓ) :=
+  Finite.of_injective KeySwitchKey.entries fun ⟨_⟩ ⟨_⟩ h => congrArg KeySwitchKey.mk h
+
 /-- `ksk` is a base-`2^b` key-switching key from `s_in` to `s` with integer error polynomials
 `e_int`: `(ksk.entries j).phase s = 2^(j * b) • s_in + castPoly (e_int j)` for every digit `j`.
 Keys whose errors carry a scale (such as `t • e`) use the scaled polynomials as `e_int`. -/

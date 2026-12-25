@@ -765,12 +765,6 @@ key-switching keys for `τ_{2^{m'} / 2^r + 1}(z) → z` across `r : Fin m`. -/
 @[expose] noncomputable def expandKSKLaw {m m' Q : ℕ} (hm : m ≤ m') (ℓ b : ℕ) [NeZero Q]
     (errorLaw : PMF (Negacyclic (ZMod Q) (2 ^ m')))
     (z : Negacyclic (ZMod Q) (2 ^ m')) : PMF (ExpandKey m m' Q ℓ) :=
-  letI : Finite (KeySwitchKey (2 ^ m') Q ℓ) :=
-    Finite.of_injective
-      (fun k : KeySwitchKey (2 ^ m') Q ℓ => fun j => ((k.entries j).mask, (k.entries j).body))
-      fun ⟨_⟩ ⟨_⟩ h => by
-        congr; funext j
-        exact Ciphertext.ext (congrArg (fun f => (f j).1) h) (congrArg (fun f => (f j).2) h)
   (PMF.pi fun r : Fin m => kskLaw ℓ b errorLaw z (stepAutomorph hm r z)).map ExpandKey.mk
 
 /-- Joint law `(ct_s, ksks)` of a compressed query ciphertext `(a, a * z + e + m_scaled)` paired
