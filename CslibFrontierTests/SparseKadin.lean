@@ -3,11 +3,19 @@ Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
+
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Kadin
+import CslibFrontier.Computability.Complexity.CookLevin.Completeness
+import CslibFrontier.Tactic.PolyTime
 
 /-! # Kadin's theorem: census, binary search and the collapse -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.SparseKadin
 
@@ -96,5 +104,39 @@ example (h : SAT ∈ P encCNF) : PH encBits ⊆ PNPLog encBits :=
 example (h : SAT ∈ P encCNF) : PH encBits = PNPLog encBits :=
   PH_eq_PNPLog_of_sparse Set.finite_empty.mem_SPARSE empty_mem_NP
     (P_subset_PWithOracle ∅ encCNF h) encBits
+
+private theorem unary_mem_SPARSE : unary ∈ SPARSE encBits :=
+  mem_SPARSE_of_unary fun _ hw => hw
+
+private theorem unary_mem_NP : unary ∈ NP encBits :=
+  mem_NP.2 ⟨0, fun x => x.1.all id, by polytime, fun w => by
+    simp [unary, List.all_eq_true]⟩
+
+-- Concrete non-empty sparse NP oracle witness: `unary ∈ SPARSE ∩ NP`, so `NP^unary ⊆ PNPLog`
+-- and `unary` itself lies in `PNPLog`.
+example : NPWithOracle unary encBits ⊆ PNPLog encBits ∧ unary ∈ PNPLog encBits :=
+  ⟨NPWithOracle_subset_PNPLog_of_sparse unary_mem_SPARSE unary_mem_NP encBits,
+    NPWithOracle_subset_PNPLog_of_sparse unary_mem_SPARSE unary_mem_NP encBits
+      (PWithOracle_subset_NPWithOracle unary encBits (mem_PWithOracle_self unary))⟩
+
+-- Stronger Kadin collapse from `SATᶜ ∈ NP^unary` (using definitional equality `SATᶜ = UNSAT`),
+-- and from `coNP encCNF ⊆ NP^unary`.
+example (h : SATᶜ ∈ NPWithOracle unary encCNF) :
+    PH encBits = PNPLog encBits ∧ coNP encBits ⊆ NPWithOracle unary encBits :=
+  ⟨PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle unary_mem_SPARSE unary_mem_NP h encBits,
+    coNP_encBits_subset_NPWithOracle_iff_UNSAT.2 h⟩
+
+example (h : coNP encCNF ⊆ NPWithOracle unary encCNF) :
+    PH encBits = PNPLog encBits ∧ SigmaP 2 encBits ⊆ NPWithOracle unary encBits := by
+  have hUNSAT : UNSAT ∈ NPWithOracle unary encCNF := h CookLevin.UNSAT_coNPComplete.1
+  exact ⟨PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle unary_mem_SPARSE unary_mem_NP
+      hUNSAT encBits,
+    SigmaP_two_subset_NPWithOracle_of_coNP_subset
+      (UNSAT_mem_NPWithOracle_iff_forall_coNP_subset.1 hUNSAT _)⟩
+
+-- Stronger Kadin collapse from `coNP ⊆ NP^∅` (witnessed by `coNP encBits ⊆ NP encBits`).
+example (h : coNP encBits ⊆ NP encBits) : PH encBits = PNPLog encBits :=
+  PH_eq_PNPLog_of_sparse_of_coNP_subset_NPWithOracle Set.finite_empty.mem_SPARSE empty_mem_NP
+    (h.trans (NP_subset_NPWithOracle ∅ encBits)) encBits
 
 end CslibFrontierTests.SparseKadin

@@ -90,4 +90,25 @@ example (h : SATUNSAT ∈ coDP (encProd encCNF encCNF)) :
     PH encBits = SigmaP 3 encBits :=
   PH_eq_SigmaP_three_of_SATUNSAT_mem_coDP h
 
+/-- Concrete level-2 (`coDP ⊆ DP`) witness for Kadin's `UNSAT ∈ NP/poly` and sparse-oracle
+constructions (`∃ S ∈ SPARSE, coNP ⊆ NP^S`), deriving `UNSAT ∈ NP^S` directly. -/
+example (h : coDP encBits ⊆ DP encBits) :
+    UNSAT ∈ NPPoly encCNF ∧
+      ∃ S ∈ SPARSE encBits, UNSAT ∈ NPWithOracle S encCNF := by
+  have hBH : coBH encBits 2 ⊆ BH encBits 2 := by simpa [coBH_two, BH_two] using h
+  obtain ⟨S, hS, hcoNP⟩ := exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH hBH
+  exact ⟨UNSAT_mem_NPPoly_of_coBH_subset_BH hBH, S, hS, hcoNP encCNF (by
+    rw [← compl_SAT, mem_coNP, compl_compl]
+    exact SAT.mem_NP)⟩
+
+/-- Boundary witness at `k = 0` (`coBH 0 ⊆ BH 0`) and `k = 1` (`coNP ⊆ NP`): both yield
+`∃ S ∈ SPARSE, coNP ⊆ NP^S`. -/
+example (h0 : coBH encBits 0 ⊆ BH encBits 0) (h1 : coNP encBits ⊆ NP encBits) :
+    (∃ S ∈ SPARSE encBits, coNP encBits ⊆ NPWithOracle S encBits) ∧
+      (∃ S ∈ SPARSE encBits, coNP encBits ⊆ NPWithOracle S encBits) := by
+  obtain ⟨S₀, hS₀, h₀⟩ := exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH h0
+  have hBH1 : coBH encBits 1 ⊆ BH encBits 1 := by simpa [coBH_one, BH_one] using h1
+  obtain ⟨S₁, hS₁, h₁⟩ := exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH hBH1
+  exact ⟨⟨S₀, hS₀, h₀ encBits⟩, ⟨S₁, hS₁, h₁ encBits⟩⟩
+
 end CslibFrontierTests.Kadin

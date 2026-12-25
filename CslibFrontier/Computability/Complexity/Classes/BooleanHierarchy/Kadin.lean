@@ -8,35 +8,45 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.PH
+public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
+public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.Sparse
 public import CslibFrontier.Computability.Complexity.Problems.SATUNSAT
-import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
+import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
 import CslibFrontier.Computability.Complexity.Reduction.Word
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Kadin's Theorem
 
 If the Boolean hierarchy over `NP` collapses at any finite level `k` (`coBH k ⊆ BH k`, or
-equivalently `BH (k + 1) = BH k`), then the polynomial hierarchy collapses to its third level
-`Σ₃ᴾ ∩ Π₃ᴾ` (`PH = Σ₃ᴾ`) [Kadin][Kadin1988]. In particular, if `DP = coDP` (or `SATUNSAT ∈ coDP`),
-then `PH = Σ₃ᴾ`.
+equivalently `BH (k + 1) = BH k`), then:
 
-Kadin's argument shows that a Boolean-hierarchy collapse gives a sparse set `S` with
-`coNP ⊆ NP^S`, from which Yap's theorem [Yap][Yap1983] gives `PH ⊆ Σ₃ᴾ` [Kadin][Kadin1988]. The
-1988 abstract also claims the stronger collapse `PH ⊆ P^{NP^{NP}[O(log n)]}`, a subclass of
-`Δ₃ᴾ`, but that derivation rests on a proof that `S ∈ NP^{NP}` which contains an error, as
-recorded in Kadin's erratum [Kadin][Kadin1991] and by [Chang and Kadin][ChangKadin1996]. The
+* `UNSAT ∈ NP/poly` (`Cslib.Complexity.UNSAT_mem_NPPoly_of_coBH_subset_BH`) and there exists a
+  sparse oracle `S ∈ SPARSE encBits` with `coNP ⊆ NP^S`
+  (`Cslib.Complexity.exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH`)
+  [Kadin, §6.1, Theorem 6.3, p. 74][Kadin1988Thesis] (see also
+  [Kadin, §3, Theorem 4, p. 8][Kadin1987] and [Kadin][Kadin1988]).
+* The polynomial hierarchy collapses to its third level `Σ₃ᴾ ∩ Π₃ᴾ` (`PH = Σ₃ᴾ`)
+  [Kadin][Kadin1988]. In particular, if `DP = coDP` (or `SATUNSAT ∈ coDP`), then `PH = Σ₃ᴾ`.
+
+Kadin's argument produces a sparse set `S` with `coNP ⊆ NP^S`, from which Yap's theorem
+[Yap][Yap1983] gives `PH ⊆ Σ₃ᴾ` [Kadin][Kadin1988]; this module proves both the sparse-oracle
+consequence (via `UNSAT ∈ NP/poly` and `NP/poly = NP^TALLY ⊆ NP^SPARSE`) and the direct `Σ₃ᴾ`
+collapse. The 1988 abstract also claims the stronger collapse `PH ⊆ P^{NP^{NP}[O(log n)]}`, a
+subclass of `Δ₃ᴾ`, but that derivation rests on a proof that `S ∈ NP^{NP}` which contains an error,
+as recorded in Kadin's erratum [Kadin, p. 404][Kadin1991] (which preserves the sparse-oracle
+conclusion while withdrawing `S ∈ Σ₂ᴾ` and the deeper collapse) and by
+[Chang and Kadin][ChangKadin1996]. The
 stronger collapse holds by other arguments (survey: [Hemaspaandra, Hemaspaandra and
 Hempel][HemaspaandraHemaspaandraHempel1999], Section 3). Wagner showed that `PH` then collapses
 to the Boolean closure of `Σ₂ᴾ`, and Chang and Kadin to level `k` of the Boolean hierarchy over
-`Σ₂ᴾ` [ChangKadin1996]; both classes lie in `P^{NP^{NP}[O(log n)]}`. Neither the sparse-set
-statement nor these deeper collapses are formalized here; the library has no class of
-bounded-query `Σ₂ᴾ`-oracle machines.
+`Σ₂ᴾ` [ChangKadin1996]; both classes lie in `P^{NP^{NP}[O(log n)]}`. Those deeper collapses into
+`Δ₃ᴾ` are not formalized here; the library has no class of bounded-query `Σ₂ᴾ`-oracle machines.
 
 ## Proof overview
 
@@ -56,6 +66,14 @@ either a hard prefix `s` of length `r * m(n)` that reduces `(a, y) ∉ E` on wor
 to an existential check over `NP`, or completeness for the next level down. Taking the union of
 these `k` hard-prefix branches places `A` in `Σ₃ᴾ`.
 
+Instantiating the same downward induction with unary length `n : ℕ` (`encUnary`), word length
+`m = X`, and `E = {(n, w) | cnfDecoder.decode w ∈ SAT}` supplies, for each length `n`, a single
+tagged hard prefix of length `O(n)` acting as polynomial advice deciding `UNSAT` in `NP/poly`
+(`Cslib.Complexity.UNSAT_mem_NPPoly_of_coBH_subset_BH`). Encoding that advice into `adviceTally`
+(`Cslib.Complexity.exists_mem_TALLY_mem_NPWithOracle_of_mem_NPPoly`) yields a sparse (in fact
+tally) oracle `S` with `coNP ⊆ NP^S`
+(`Cslib.Complexity.exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH`).
+
 ## Main definitions
 
 * `Cslib.Complexity.kadinChain`: the canonical `BH r` language on concatenated `r`-tuples of fixed
@@ -70,6 +88,10 @@ these `k` hard-prefix branches places `A` in `Σ₃ᴾ`.
 * `Cslib.Complexity.coBH_subset_BH_of_coBH_encBits_subset_BH_encBits` and
   `Cslib.Complexity.BH_succ_eq_of_BH_encBits_succ_eq`: Boolean-hierarchy collapse on the canonical
   bit-string encoding `encBits` transfers to every instance encoding `enc`.
+* `Cslib.Complexity.UNSAT_mem_NPPoly_of_coBH_subset_BH` and
+  `Cslib.Complexity.exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH`: Kadin's
+  `UNSAT ∈ NP/poly` and sparse oracle `S ∈ SPARSE encBits` with `coNP ⊆ NP^S` from a
+  Boolean-hierarchy collapse.
 * `Cslib.Complexity.PiP_three_subset_SigmaP_three_of_coBH_subset_BH`:
   `coBH (encProd enc encBits) k ⊆ BH (encProd enc encBits) k → PiP 3 enc ⊆ SigmaP 3 enc`.
 * `Cslib.Complexity.SigmaP_three_eq_PiP_three_of_coBH_subset_BH`:
@@ -86,6 +108,10 @@ these `k` hard-prefix branches places `A` in `Σ₃ᴾ`.
 
 ## References
 
+* [J. Kadin, *Restricted Turing Reducibilities and the Structure of the Polynomial Time Hierarchy*,
+  Cornell CS Technical Report TR88-900 (March 1988), §6.1, Theorem 6.3, p. 74][Kadin1988Thesis]
+* [J. Kadin, *The Polynomial Time Hierarchy Collapses if the Boolean Hierarchy Collapses*,
+  Cornell CS Technical Report TR87-843 (June 1987), §3, Theorem 4, p. 8][Kadin1987]
 * [J. Kadin, *The Polynomial Time Hierarchy Collapses if the Boolean Hierarchy
   Collapses*][Kadin1988]
 * [J. Kadin, *Erratum: The Polynomial Time Hierarchy Collapses if the Boolean Hierarchy
@@ -96,6 +122,7 @@ these `k` hard-prefix branches places `A` in `Σ₃ᴾ`.
   the Easy-Hard Technique to Link Boolean and Polynomial Hierarchy
   Collapses*][HemaspaandraHemaspaandraHempel1999]
 * [J.-Y. Cai et al., *The Boolean Hierarchy I: Structural Properties*][CaiEtAl1988]
+* [C.-K. Yap, *Some consequences of non-uniform conditions on uniform classes*][Yap1983]
 -/
 
 @[expose] public section
@@ -443,6 +470,114 @@ private theorem exists_kadin_sigmaP_three (hm : m = p₁ + p₂)
 
 end KadinInduction
 
+/-! ### Nonuniform advice and sparse oracle from Boolean-hierarchy collapse -/
+
+section KadinSparse
+
+open Cslib.Logic.PL
+
+private def kadinAdviceBranch (E : Set (ℕ × List Bool)) (d : ℕ) (B : Set (ℕ × List Bool)) :
+    Set (List Bool × CNF ℕ) :=
+  {x | ∃ z : List Bool, z.length = (d • Polynomial.X).eval (encCNF x.2).length ∧
+    ((encCNF x.2).length, z) ∈ allWordsIn encUnary Polynomial.X E d ∧
+    ((encCNF x.2).length, x.1 ++ encCNF x.2 ++ z) ∈ B}
+
+private theorem kadinAdviceBranch_mem_NP {E B : Set (ℕ × List Bool)}
+    (hE : E ∈ NP (encProd encUnary encBits)) (d : ℕ) (hB : B ∈ NP (encProd encUnary encBits)) :
+    kadinAdviceBranch E d B ∈ NP (encProd encBits encCNF) := by
+  let encP := encProd (encProd encBits encCNF) encBits
+  have henc : ComputableInPolyTime (fun y : (List Bool × CNF ℕ) × List Bool => encCNF y.1.2)
+      encP encBits := ((snd encBits encCNF).comp (fst _ _)).encoding_comp
+  have hP₁ : {y : (List Bool × CNF ℕ) × List Bool |
+      ((encCNF y.1.2).length, y.2) ∈ allWordsIn encUnary Polynomial.X E d} ∈ NP encP :=
+    PolyTimeReducible.mem_NP ⟨fun y => ((encCNF y.1.2).length, y.2), by polytime, fun _ => Iff.rfl⟩
+      (allWordsIn_mem_NP (m := Polynomial.X) hE d)
+  have hP₂ : {y : (List Bool × CNF ℕ) × List Bool |
+      ((encCNF y.1.2).length, y.1.1 ++ encCNF y.1.2 ++ y.2) ∈ B} ∈ NP encP :=
+    PolyTimeReducible.mem_NP ⟨fun y => ((encCNF y.1.2).length, y.1.1 ++ encCNF y.1.2 ++ y.2),
+      by polytime, fun _ => Iff.rfl⟩ hB
+  exact SigmaP_one ▸
+    mem_SigmaP_of_exists_length le_rfl (by polytime) (SigmaP_one ▸ inter_mem_NP hP₁ hP₂)
+
+private theorem mem_kadinAdviceBranch_iff {E D B D₁ : Set (ℕ × List Bool)} {r d : ℕ}
+    (hDB : D = B \ D₁) (hSoundD : kadinSoundD encUnary Polynomial.X E (r + 1) d D)
+    {n : ℕ} (hComp : kadinComp encUnary Polynomial.X E (r + 1) d D n)
+    {s : List Bool} (hs : s.length = (r • Polynomial.X).eval (encUnary n).length)
+    (hHard : kadinIsHard encUnary Polynomial.X E r d D₁ n s)
+    {φ : CNF ℕ} (hφ : (encCNF φ).length = n) :
+    (n, encCNF φ) ∉ E ↔ (s, φ) ∈ kadinAdviceBranch E d B := by
+  have hy : (encCNF φ).length = Polynomial.X.eval (encUnary n).length := by simp [hφ]
+  have hsy : (s ++ encCNF φ).length = ((r + 1) • Polynomial.X).eval (encUnary n).length := by
+    simp [hs, hy, add_smul, one_smul]
+  constructor
+  · intro hnotE
+    obtain ⟨z, hz, hzE, hmemD⟩ := hComp (s ++ encCNF φ) hsy
+      (by rw [mem_kadinChain_succ_append hs]; exact fun ⟨hyE, _⟩ => hnotE hyE)
+    rw [hDB] at hmemD
+    exact ⟨z, by simpa [hφ] using hz, by simpa [hφ] using hzE,
+      by simpa [hφ, List.append_assoc] using hmemD.1⟩
+  · rintro ⟨z, hz, hzE, hBz⟩
+    have hz' : z.length = (d • Polynomial.X).eval (encUnary n).length := by simpa [hφ] using hz
+    have hzE' : (n, z) ∈ allWordsIn encUnary Polynomial.X E d := by simpa [hφ] using hzE
+    have hnotD₁ : (n, s ++ (encCNF φ ++ z)) ∉ D₁ :=
+      hHard.2 (encCNF φ ++ z) (by simp [hy, hz', add_smul, one_smul])
+        (by simpa [List.drop_left' hφ] using hzE')
+    have hnotL := hSoundD n (s ++ encCNF φ) z hsy hz' hzE'
+      (hDB ▸ ⟨by simpa [hφ, List.append_assoc] using hBz,
+        by simpa [List.append_assoc] using hnotD₁⟩)
+    rw [mem_kadinChain_succ_append hs] at hnotL
+    exact fun hyE => hnotL ⟨hyE, hHard.1⟩
+
+private theorem exists_kadin_advice {E : Set (ℕ × List Bool)}
+    (hE : E ∈ NP (encProd encUnary encBits)) :
+    ∀ (r d : ℕ) {U D : Set (ℕ × List Bool)},
+      U ∈ NP (encProd encUnary encBits) →
+      D ∈ BH (encProd encUnary encBits) r →
+      D ⊆ U →
+      kadinSoundD encUnary Polynomial.X E r d D →
+      kadinSoundDiff encUnary Polynomial.X E r d U D →
+      ∃ (C : ℕ) (B : Set (List Bool × CNF ℕ)),
+        B ∈ NP (encProd encBits encCNF) ∧
+        ∀ n : ℕ, kadinComp encUnary Polynomial.X E r d D n →
+          ∃ u : List Bool, u.length ≤ C * (n + 1) ∧
+            ∀ φ : CNF ℕ, (encCNF φ).length = n → ((n, encCNF φ) ∉ E ↔ (u, φ) ∈ B)
+  | 0, _, _, D, _, hD, _, _, _ => by
+    have hD0 : D = ∅ := hD
+    subst hD0
+    exact ⟨0, ∅, empty_mem_NP, fun n hComp =>
+      let ⟨_, _, _, hz⟩ := hComp [] (by simp) (by simp [kadinChain])
+      hz.elim⟩
+  | r + 1, d, U, D, hU, hD, hDU, hSoundD, hSoundDiff => by
+    obtain ⟨B₀, hB₀, D₁, hD₁, _, hD₁B, hDB, hD₁UD⟩ := mem_BH_succ_subset hU hD hDU
+    obtain ⟨C_r, H_r, hH_r, hspec_r⟩ := exists_kadin_advice hE r (d + 1) hB₀ hD₁ hD₁B
+      (kadinSoundD_succ encUnary Polynomial.X E hD₁UD hSoundDiff)
+      (kadinSoundDiff_succ encUnary Polynomial.X E hDB hSoundD)
+    let G : Set (List Bool × CNF ℕ) := {x | x.1.headD false = false}
+    have hG : G ∈ P (encProd encBits encCNF) :=
+      ⟨fun x => !x.1.headD false, by polytime, fun x => by simp [G]⟩
+    have htail (L : Set (List Bool × CNF ℕ)) (hL : L ∈ NP (encProd encBits encCNF)) :
+        {x : List Bool × CNF ℕ | (x.1.tail, x.2) ∈ L} ∈ NP (encProd encBits encCNF) :=
+      PolyTimeReducible.mem_NP ⟨fun x => (x.1.tail, x.2), by polytime, fun _ => Iff.rfl⟩ hL
+    let B := G.ite {x | (x.1.tail, x.2) ∈ kadinAdviceBranch E d B₀} {x | (x.1.tail, x.2) ∈ H_r}
+    refine ⟨max r C_r + 1, B,
+      ite_mem_NP hG (htail _ (kadinAdviceBranch_mem_NP hE d hB₀)) (htail H_r hH_r),
+      fun n hComp => ?_⟩
+    by_cases hEx : ∃ s : List Bool, s.length = (r • Polynomial.X).eval (encUnary n).length ∧
+        kadinIsHard encUnary Polynomial.X E r d D₁ n s
+    · obtain ⟨s, hs, hHard_s⟩ := hEx
+      have hs' : s.length = r * n := by simpa using hs
+      refine ⟨false :: s, ?_, fun φ hφ => by
+        simpa [B, Set.ite, G] using mem_kadinAdviceBranch_iff hDB hSoundD hComp hs hHard_s hφ⟩
+      simp only [List.length_cons, hs']
+      nlinarith [le_max_left r C_r]
+    · obtain ⟨u, hu, hu_iff⟩ := hspec_r n
+        (kadinComp_of_not_exists_kadinIsHard encUnary Polynomial.X E hD₁UD hSoundDiff hEx)
+      refine ⟨true :: u, ?_, fun φ hφ => by simpa [B, Set.ite, G] using hu_iff φ hφ⟩
+      simp only [List.length_cons]
+      nlinarith [le_max_right r C_r]
+
+end KadinSparse
+
 /-! ### Reduction to the canonical bit-string Boolean hierarchy -/
 
 /-- Every language in `BH enc r` polynomial-time many-one reduces to a language in the canonical
@@ -494,6 +629,60 @@ theorem BH_succ_eq_of_BH_encBits_succ_eq {k : ℕ}
     BH enc (k + 1) = BH enc k :=
   BH_succ_eq_iff_coBH_subset.mpr
     (coBH_subset_BH_of_coBH_encBits_subset_BH_encBits (BH_succ_eq_iff_coBH_subset.mp h))
+
+/-! ### Kadin's sparse oracle from Boolean-hierarchy collapse -/
+
+/-- **Kadin's advice construction** [Kadin, §6.1, Theorem 6.3, p. 74][Kadin1988Thesis]
+([Kadin, §3, Theorem 4, p. 8][Kadin1987]; [Kadin][Kadin1988]): if the Boolean hierarchy collapses at
+level `k` (`coBH encBits k ⊆ BH encBits k`), then `UNSAT ∈ NP/poly` (with linear-length advice). -/
+theorem UNSAT_mem_NPPoly_of_coBH_subset_BH {k : ℕ} (h : coBH encBits k ⊆ BH encBits k) :
+    UNSAT ∈ NPPoly encCNF := by
+  classical
+  let E : Set (ℕ × List Bool) := {x | cnfDecoder.decode x.2 ∈ SAT}
+  have hE : E ∈ NP (encProd encUnary encBits) :=
+    PolyTimeReducible.mem_NP
+      ⟨fun x => cnfDecoder.decode x.2, cnfDecoder.computableInPolyTime.comp (snd _ _),
+        fun _ => Iff.rfl⟩ SAT.mem_NP
+  have hLk_compl : (kadinChain encUnary Polynomial.X E k)ᶜ ∈ BH (encProd encUnary encBits) k :=
+    coBH_subset_BH_of_coBH_encBits_subset_BH_encBits h
+      (compl_mem_coBH_iff.mpr (kadinChain_mem_BH hE k))
+  have hU : (Set.univ : Set (ℕ × List Bool)) ∈ NP (encProd encUnary encBits) := univ_mem_NP
+  have hSoundD : kadinSoundD encUnary Polynomial.X E k 0
+      (kadinChain encUnary Polynomial.X E k)ᶜ := by
+    rintro n s z _ hz _ hmem
+    obtain rfl := List.length_eq_zero_iff.1 (by simpa using hz)
+    simpa using hmem
+  have hSoundDiff : kadinSoundDiff encUnary Polynomial.X E k 0 Set.univ
+      (kadinChain encUnary Polynomial.X E k)ᶜ := by
+    rintro n s z _ hz _ hmem
+    obtain rfl := List.length_eq_zero_iff.1 (by simpa using hz)
+    simpa using hmem
+  obtain ⟨C, B, hB, hspec⟩ :=
+    exists_kadin_advice hE k 0 hU hLk_compl (Set.subset_univ _) hSoundD hSoundDiff
+  have hAdv (n : ℕ) : ∃ u : List Bool, u.length ≤ C * (n + 1) ∧
+      ∀ φ : Cslib.Logic.PL.CNF ℕ, (encCNF φ).length = n → ((n, encCNF φ) ∉ E ↔ (u, φ) ∈ B) :=
+    hspec n fun s _ hs => ⟨[], by simp, trivial, by simpa using hs⟩
+  refine ⟨fun n => (hAdv n).choose,
+    PolynomiallyBounded.mono_of_le (g := fun n => C * (n + 1)) (by fun_prop)
+      fun n => (hAdv n).choose_spec.1,
+    B, hB, fun φ => ?_⟩
+  simpa only [E, Set.mem_ofPred_eq, cnfDecoder.decode_enc, ← compl_SAT, Set.mem_compl_iff] using
+    (hAdv (encCNF φ).length).choose_spec.2 φ rfl
+
+/-- **Kadin's sparse oracle** [Kadin, §6.1, Theorem 6.3, p. 74][Kadin1988Thesis]
+([Kadin, §3, Theorem 4, p. 8][Kadin1987]; erratum [Kadin, p. 404][Kadin1991]; historically
+[Kadin][Kadin1988]): if the Boolean hierarchy collapses at level `k`
+(`coBH encBits k ⊆ BH encBits k`), then there exists a sparse oracle `S ∈ SPARSE encBits` such
+that `coNP ⊆ NP^S` for every instance encoding (with no `NP` or `Σ₂ᴾ` membership claim for `S`,
+matching the 1991 erratum). -/
+theorem exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH {k : ℕ}
+    (h : coBH encBits k ⊆ BH encBits k) :
+    ∃ S ∈ SPARSE encBits,
+      ∀ {β : Type} (encB : β ↪ List Bool), coNP encB ⊆ NPWithOracle S encB := by
+  obtain ⟨T, hT, hUNSAT⟩ :=
+    exists_mem_TALLY_mem_NPWithOracle_of_mem_NPPoly (UNSAT_mem_NPPoly_of_coBH_subset_BH h)
+  exact ⟨T, TALLY_subset_SPARSE hT, fun encB _ hA =>
+    (CookLevin.UNSAT_coNPComplete.2 encB _ hA).mem_NPWithOracle hUNSAT⟩
 
 /-! ### Kadin's collapse theorems -/
 

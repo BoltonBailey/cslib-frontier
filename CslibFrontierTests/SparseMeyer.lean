@@ -67,4 +67,21 @@ example {α : Type} (enc : α ↪ List Bool) :
     ⋃ S ∈ SPARSE encBits, PWithOracle S enc = ⋃ T ∈ TALLY, PWithOracle T enc := by
   rw [← PPolyOn_eq_iUnion_PWithOracle_SPARSE, PPolyOn_eq_iUnion_PWithOracle_TALLY]
 
+-- Nonvacuity for `NP/poly ⊆ NP^TALLY`: every length language `lengthIn K` (decidable or not) lies
+-- in `NP/poly` and hence in `NP^T` for a tally oracle `T`.
+example (K : Set ℕ) : ∃ T ∈ TALLY, {w : List Bool | w.length ∈ K} ∈ NPWithOracle T encBits :=
+  exists_mem_TALLY_mem_NPWithOracle_of_mem_NPPoly
+    (PPolyOn_subset_NPPoly (mem_PPolyOn_encBits_iff.mpr (lengthIn_mem_PPoly K)))
+
+-- A sparse oracle in `NP^S` can be traded for a tally oracle through `NP/poly`, and the class
+-- unions coincide for every instance encoding.
+example {S A : Set (List Bool)} (hS : S ∈ SPARSE encBits) (hA : A ∈ NPWithOracle S encBits) :
+    ∃ T ∈ TALLY, A ∈ NPWithOracle T encBits :=
+  mem_NPPoly_iff_exists_mem_TALLY_mem_NPWithOracle.mp
+    (mem_NPPoly_iff_exists_mem_SPARSE_mem_NPWithOracle.mpr ⟨S, hS, hA⟩)
+
+example {α : Type} (enc : α ↪ List Bool) :
+    ⋃ S ∈ SPARSE encBits, NPWithOracle S enc = ⋃ T ∈ TALLY, NPWithOracle T enc := by
+  rw [← NPPoly_eq_iUnion_NPWithOracle_SPARSE, NPPoly_eq_iUnion_NPWithOracle_TALLY]
+
 end CslibFrontierTests.SparseMeyer

@@ -14,46 +14,66 @@ public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ListOracle
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
-# Kadin's theorem: sparse Turing-complete sets for `NP`
+# Kadin's theorem: sparse `NP` oracles and `PH = P^{NP[O(log n)]}`
 
-If `NP` has a sparse polynomial-time Turing-complete set, that is a sparse `S ∈ NP` to which
-`SAT` is polynomial-time Turing reducible, then the polynomial hierarchy collapses to
-`P^{NP[O(log n)]}` (`Cslib.Complexity.PH_subset_PNPLog_of_sparse`) [Kadin][Kadin1989]
-[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002].
+If `S` is a sparse set in `NP` (`S ∈ SPARSE encBits`, `S ∈ NP encBits`) and `coNP ⊆ NP^S`
+(equivalently `UNSAT ∈ NP^S`, where `UNSAT = SATᶜ`), then the polynomial hierarchy collapses to
+`P^{NP[O(log n)]}` (`Cslib.Complexity.PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle`,
+`Cslib.Complexity.PH_eq_PNPLog_of_sparse_of_coNP_subset_NPWithOracle`) [Kadin, §5.4, Theorem 5.12,
+pp. 56–57][Kadin1988Thesis] (see also [Kadin][Kadin1989]). In particular, if `NP` has a sparse
+polynomial-time Turing-complete set (`SAT ∈ P^S`), then `PH = P^{NP[O(log n)]}`
+(`Cslib.Complexity.PH_subset_PNPLog_of_sparse`, `Cslib.Complexity.PH_eq_PNPLog_of_sparse`)
+[Kadin, §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis] ([Kadin][Kadin1989];
+[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]).
 
-The proof follows the census argument of [Hemaspaandra and Ogihara, Theorem 1.14]
-[HemaspaandraOgihara2002]. The census of `S` up to length `m` is the number of members of `S` of
-length at most `m`; it is polynomial in `m` because `S` is sparse.
+The proof factors cleanly into two modular inclusions via the census argument of
+[Kadin, §5.4, pp. 56–57][Kadin1988Thesis] (and historically [Kadin][Kadin1989] and
+[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]). The
+census of `S` up to length `m` is the number of members of `S` of length at most `m`; it is
+polynomial in `m` because `S` is sparse.
 
-* With `S ∈ NP`, "the census is at least `k`" is a problem in `NP`: guess `k` distinct members,
-  each with its certificate. Binary search finds the exact census with `O(log n)` such requests.
-* Given the exact census `k`, a list of `k` distinct short members of `S` lists them all
+* **`NP^S ⊆ P^{NP[O(log n)]}` for every sparse `S ∈ NP`**
+  (`Cslib.Complexity.NPWithOracle_subset_PNPLog_of_sparse`): with `S ∈ NP`, "the census is at
+  least `k`" is a problem in `NP` (guess `k` distinct short members with their certificates).
+  Binary search finds the exact census with `O(log n)` requests. Given the exact census `k`, any
+  list of `k` distinct short members of `S` lists them all
   (`Cslib.BitString.mem_iff_of_length_eq_length_shortMembers`), so it can replace the oracle `S`
-  (`Cslib.Complexity.ComputableInPolyTimeWithOracle.exists_listOracle_bool`). Hence one more
-  request in `NP`, which guesses the list and a first certificate, decides a problem in `Σ₂`.
+  in an `NP^S` verifier (`Cslib.Complexity.ComputableInPolyTimeWithOracle.exists_listOracle_bool`).
+  One more `NP` request guesses the list together with the `NP^S` witness and simulates the
+  verifier offline.
+* **`Σ₂ ⊆ NP^S` whenever `coNP ⊆ NP^S`**
+  (`Cslib.Complexity.SigmaP_two_subset_NPWithOracle_of_coNP_subset`): a `Σ₂` language projects a
+  `Π₁ = coNP ⊆ NP^S` predicate along a first witness `w` of polynomial length, which merges with
+  the `NP^S` certificate into a single witness block.
 
-So `Σ₂ ⊆ P^{NP[O(log n)]}`. The Companion completes the proof with `Θ₂ ⊆ Σ₂` and closure of `Θ₂`
-under complement, which give `Σ₂ = Π₂`; here `PH = Σ₂` comes instead from the sparse form of the
-Karp–Lipton theorem (`Cslib.Complexity.PH_eq_SigmaP_two_of_SAT_mem_PWithOracle`). The reverse
-inclusion `P^{NP[O(log n)]} ⊆ Σ₂ ∩ Π₂ ⊆ PH` holds unconditionally
-(`Cslib.Complexity.PNPLog_subset_PH`), and with it this gives the Companion's `PH = Θ₂`
-(`Cslib.Complexity.PH_eq_PNPLog_of_sparse`).
+Combining the two inclusions yields `Σ₂ ⊆ P^{NP[O(log n)]}` for every instance encoding. Because
+`P^{NP[O(log n)]}` is closed under complement (`Cslib.Complexity.compl_mem_PNPLog`) and lies in
+`Σ₂ ∩ Π₂` (`Cslib.Complexity.PNPLog_subset_SigmaP_two_inter_PiP_two`), this immediately forces
+`Π₂ ⊆ P^{NP[O(log n)]} ⊆ Σ₂`, whence `PH = Σ₂ = P^{NP[O(log n)]}`
+(`Cslib.Complexity.PH_eq_SigmaP_of_PiP_subset_SigmaP`), without needing Karp–Lipton. The sparse
+Turing-complete case (`SAT ∈ P^S`) follows as a corollary since `P^S` is closed under complement
+and contained in `NP^S`, giving `UNSAT = SATᶜ ∈ NP^S`.
 
-The hypothesis is the Turing-complete case. Kadin's abstract states the result for a sparse
-`S ∈ NP` with `coNP ⊆ NP^S`, of which the Turing-complete case is a consequence; that form is not
-formalized here.
+Through `Cslib.Complexity.CookLevin.UNSAT_coNPComplete` and `Cslib.Complexity.cnfDecoder`, the
+hypotheses `UNSAT ∈ NPWithOracle S encCNF`, `coNP encBits ⊆ NPWithOracle S encBits`, and
+`∀ encB, coNP encB ⊆ NPWithOracle S encB` are all equivalent
+(`Cslib.Complexity.UNSAT_mem_NPWithOracle_iff_forall_coNP_subset`,
+`Cslib.Complexity.coNP_encBits_subset_NPWithOracle_iff_UNSAT`).
 
 The algorithm (`Cslib.Complexity.KadinCensus.program`) runs `⌈log₂ (N + 1)⌉` rounds of binary
 search (`Cslib.Complexity.KadinCensus.searchStepProgram`) on an interval containing the census,
@@ -66,7 +86,7 @@ in `[0, N]`.
 
 * `Cslib.Complexity.KadinCensus.language`: the `NP` problem asked by the algorithm, on triples
   `(a, k, finalQuery)`: `k` distinct short members of `S` exist, and if `finalQuery`, they also
-  witness the first quantifier of a `Σ₂` problem.
+  witness a `false` evaluation of `G` on some word `w` of length `p |enc a|`.
 * `Cslib.Complexity.KadinCensus.searchStep`: one round of binary search for a threshold.
 * `Cslib.Complexity.KadinCensus.searchStepProgram`, `Cslib.Complexity.KadinCensus.program`: the
   oracle programs.
@@ -80,12 +100,26 @@ in `[0, N]`.
 * `Cslib.Complexity.KadinCensus.length_queriesWith_program_le`,
   `Cslib.Complexity.KadinCensus.isOraclePPTOn_program`: the algorithm makes one request per round
   plus one, and is strict oracle PPT.
-* `Cslib.Complexity.SigmaP_two_subset_PNPLog_of_sparse`: `Σ₂ ⊆ P^{NP[O(log n)]}`.
+* `Cslib.Complexity.UNSAT_mem_NPWithOracle_iff_forall_coNP_subset`,
+  `Cslib.Complexity.coNP_encBits_subset_NPWithOracle_iff_UNSAT`: equivalence of `coNP ⊆ NP^S`
+  forms.
+* `Cslib.Complexity.NPWithOracle_subset_PNPLog_of_sparse`: `NP^S ⊆ P^{NP[O(log n)]}` for every
+  sparse `S ∈ NP`.
+* `Cslib.Complexity.SigmaP_two_subset_NPWithOracle_of_coNP_subset`: `Σ₂ ⊆ NP^S` whenever
+  `coNP ⊆ NP^S`.
+* `Cslib.Complexity.PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle`,
+  `Cslib.Complexity.PH_eq_PNPLog_of_sparse_of_coNP_subset_NPWithOracle`: **Kadin's stronger
+  theorem**, `PH = P^{NP[O(log n)]}` for sparse `S ∈ NP` with `coNP ⊆ NP^S` (or `UNSAT = SATᶜ ∈
+  NP^S`).
+* `Cslib.Complexity.SigmaP_two_subset_PNPLog_of_sparse`: `Σ₂ ⊆ P^{NP[O(log n)]}` for a sparse
+  Turing-complete set.
 * `Cslib.Complexity.PH_subset_PNPLog_of_sparse`: **Kadin's theorem**, `PH ⊆ P^{NP[O(log n)]}`.
 * `Cslib.Complexity.PH_eq_PNPLog_of_sparse`: Kadin's theorem as `PH = P^{NP[O(log n)]}`.
 
 ## References
 
+* [J. Kadin, *Restricted Turing Reducibilities and the Structure of the Polynomial Time Hierarchy*,
+  Cornell CS Technical Report TR88-900 (March 1988), §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis]
 * [J. Kadin, *P^{NP[O(log n)]} and sparse Turing-complete sets for NP*][Kadin1989]
 * [L. A. Hemaspaandra, M. Ogihara, *The Complexity Theory Companion*][HemaspaandraOgihara2002]
 -/
@@ -400,19 +434,42 @@ end KadinCensus
 
 /-! ### Kadin's theorem -/
 
-open Classical in
-/-- **`Σ₂ ⊆ P^{NP[O(log n)]}` under a sparse Turing-complete set for `NP`.** Binary search with
-requests to `SAT` finds the census of `S` up to the length of the oracle words, and one more
-request, at the exact census, guesses the short members of `S` together with the first certificate
-of the `Σ₂` problem [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]. -/
-theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
-    (hSAT : SAT ∈ PWithOracle S encCNF) (enc : α ↪ List Bool) :
-    SigmaP 2 enc ⊆ PNPLog enc := by
+/-- **`UNSAT ∈ NP^S` is equivalent to `coNP ⊆ NP^S` across all encodings**, through
+`Cslib.Complexity.CookLevin.UNSAT_coNPComplete`. Since `SATᶜ = UNSAT`
+(`Cslib.Complexity.compl_SAT`), this also covers `SATᶜ ∈ NPWithOracle S encCNF`. -/
+theorem UNSAT_mem_NPWithOracle_iff_forall_coNP_subset :
+    UNSAT ∈ NPWithOracle S encCNF ↔
+      ∀ {β : Type} (encB : β ↪ List Bool), coNP encB ⊆ NPWithOracle S encB :=
+  ⟨fun h _ encB _ hL => (CookLevin.UNSAT_coNPComplete.2 encB _ hL).mem_NPWithOracle h,
+    fun h => h encCNF CookLevin.UNSAT_coNPComplete.1⟩
+
+/-- **`coNP ⊆ NP^S` over bit strings is equivalent to `UNSAT ∈ NP^S`**, via
+`Cslib.Complexity.cnfDecoder` and `Cslib.Complexity.CookLevin.UNSAT_coNPComplete`. -/
+theorem coNP_encBits_subset_NPWithOracle_iff_UNSAT :
+    coNP encBits ⊆ NPWithOracle S encBits ↔ UNSAT ∈ NPWithOracle S encCNF := by
+  refine ⟨fun h => ?_, fun h => UNSAT_mem_NPWithOracle_iff_forall_coNP_subset.1 h encBits⟩
+  let U : Set (List Bool) := {w | cnfDecoder.decode w ∈ UNSAT}
+  have hU : U ∈ coNP encBits :=
+    PolyTimeReducible.mem_coNP
+      ⟨cnfDecoder.decode, cnfDecoder.computableInPolyTime, fun _ => Iff.rfl⟩
+      CookLevin.UNSAT_coNPComplete.1
+  exact PolyTimeReducible.mem_NPWithOracle
+    ⟨encCNF, (ComputableInPolyTime.id' (encIn := encCNF)).encoding_comp,
+      fun φ => by simp [U, cnfDecoder.decode_enc]⟩ (h hU)
+
+/-- **`NP^S ⊆ P^{NP[O(log n)]}` for every sparse `S ∈ NP`.** Binary search with requests to `SAT`
+finds the census of `S` up to the length of the oracle words asked by an `NP^S` verifier, and one
+more request at the exact census guesses the short members of `S` together with the `NP^S` witness
+and simulates the verifier offline [Kadin, §5.4, pp. 56–57][Kadin1988Thesis]
+([Kadin][Kadin1989]; [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]). -/
+theorem NPWithOracle_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
+    (enc : α ↪ List Bool) : NPWithOracle S enc ⊆ PNPLog enc := by
+  classical
   intro L hL
-  -- `a ∈ L ↔ ∃ w, (a, w) ∈ B` with `B ∈ coNP`, and `Bᶜ ∈ NP ⊆ P^S`
-  obtain ⟨p, B, hB, hLB⟩ := exists_mem_PiP_of_mem_SigmaP_succ (k := 1) hL
-  rw [PiP_one_eq_coNP] at hB
-  obtain ⟨g, hg, hgB⟩ := (CookLevin.SAT_npHard _ _ hB).mem_PWithOracle hSAT
+  obtain ⟨p, V, hV, hLV⟩ := mem_NPWithOracle.1 hL
+  let g : α × List Bool → Bool := fun x => !V x
+  have hg : ComputableInPolyTimeWithOracle S g (encProd enc encBits) encBool :=
+    hV.map (by fun_prop)
   obtain ⟨G, q, hG, hGg⟩ := hg.exists_listOracle_bool
   -- the oracle words asked on `(a, w)` with `|w| = p |enc a|` have length at most `m |enc a|`
   let m : Polynomial ℕ := q.comp (2 * Polynomial.X + 1 + p)
@@ -453,27 +510,101 @@ theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS 
     (G := G) (a := a) (g := g) fun w ℓ hw hℓ => hGg (a, w) ℓ fun s hs =>
       hℓ s (by simpa [m, length_encProd, hw] using hs)
   simp only [prog, KadinCensus.interpret_program, decide_eq_true_iff, hmemA,
-    KadinCensus.mem_language_false_iff, KadinCensus.fst_iterate_searchStep hcen hlt, hlast, hLB a]
-  exact exists_congr fun w => and_congr_right fun _ => by
-    rw [← Bool.not_eq_true, ← hgB, Set.mem_compl_iff, not_not]
+    KadinCensus.mem_language_false_iff, KadinCensus.fst_iterate_searchStep hcen hlt, hlast, hLV a]
+  exact exists_congr fun w => and_congr_right fun _ => by simp [g]
 
-/-- **Kadin's theorem** [Kadin][Kadin1989] [Hemaspaandra and Ogihara, Theorem 1.14]
-[HemaspaandraOgihara2002]: if `NP` has a sparse polynomial-time Turing-complete set, that is a
+/-- **`coNP ⊆ NP^S` implies `Σ₂ ⊆ NP^S`**: a `Σ₂` problem projects a `Π₁ = coNP ⊆ NP^S` problem
+along words `w` of polynomial length, which merges with the `NP^S` certificate into a single
+witness block. Holds for every oracle `S`, without sparsity or `NP` assumptions. -/
+theorem SigmaP_two_subset_NPWithOracle_of_coNP_subset {enc : α ↪ List Bool}
+    (h : coNP (encProd enc encBits) ⊆ NPWithOracle S (encProd enc encBits)) :
+    SigmaP 2 enc ⊆ NPWithOracle S enc := by
+  intro L hL
+  obtain ⟨p, B, hB, hLB⟩ := exists_mem_PiP_of_mem_SigmaP_succ (k := 1) hL
+  rw [PiP_one_eq_coNP] at hB
+  obtain ⟨pB, V, hV, hBV⟩ := mem_NPWithOracle.1 (h hB)
+  let M : Polynomial ℕ := 2 * Polynomial.X + 1 + p
+  let r : Polynomial ℕ := pB.comp M
+  have hlen (a : α) (w : List Bool) (hw : w.length = p.eval (enc a).length) :
+      (encProd enc encBits (a, w)).length = M.eval (enc a).length := by
+    simp only [length_encProd, encBits_apply, hw, M, Polynomial.eval_add, Polynomial.eval_mul,
+      Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
+  refine mem_NPWithOracle.2 ⟨p + r,
+    fun x => V ((x.1, x.2.take (p.eval (enc x.1).length)), x.2.drop (p.eval (enc x.1).length)),
+    hV.preprocess (by polytime), fun a => ?_⟩
+  rw [hLB a]
+  constructor
+  · rintro ⟨w, hw, hBw⟩
+    obtain ⟨u, hu, hVu⟩ := (hBV (a, w)).1 hBw
+    rw [hlen a w hw] at hu
+    refine ⟨w ++ u, by simp [hw, hu, r], ?_⟩
+    simpa [List.take_left' hw, List.drop_left' hw] using hVu
+  · rintro ⟨z, hz, hVz⟩
+    rw [Polynomial.eval_add] at hz
+    refine ⟨z.take (p.eval (enc a).length), by simp [hz],
+      (hBV _).2 ⟨z.drop (p.eval (enc a).length), ?_, hVz⟩⟩
+    rw [hlen a _ (by simp [hz])]
+    simp [hz, r]
+
+/-- **Kadin's stronger theorem (`UNSAT = SATᶜ ∈ NP^S`)** [Kadin, §5.4, Theorem 5.12,
+pp. 56–57][Kadin1988Thesis] (see also [Kadin][Kadin1989]): if `S ∈ NP` is sparse
+and `UNSAT ∈ NPWithOracle S encCNF` (definitionally `SATᶜ ∈ NPWithOracle S encCNF`), then the
+polynomial hierarchy collapses to `P^{NP[O(log n)]}`. -/
+theorem PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle (hsparse : S ∈ SPARSE encBits)
+    (hS : S ∈ NP encBits) (hUNSAT : UNSAT ∈ NPWithOracle S encCNF) (enc : α ↪ List Bool) :
+    PH enc = PNPLog enc := by
+  have hSigma {β : Type} (encB : β ↪ List Bool) : SigmaP 2 encB ⊆ PNPLog encB :=
+    (SigmaP_two_subset_NPWithOracle_of_coNP_subset
+      (UNSAT_mem_NPWithOracle_iff_forall_coNP_subset.1 hUNSAT (encProd encB encBits))).trans
+      (NPWithOracle_subset_PNPLog_of_sparse hsparse hS encB)
+  have hPH : PH enc = SigmaP 2 enc :=
+    PH_eq_SigmaP_of_PiP_subset_SigmaP (by decide) fun encB A hA =>
+      (PNPLog_subset_SigmaP_two_inter_PiP_two encB
+        (compl_compl A ▸ compl_mem_PNPLog (hSigma encB (compl_mem_SigmaP_iff.mpr hA)))).1
+  rw [hPH]
+  exact (hSigma enc).antisymm fun _ hA => (PNPLog_subset_SigmaP_two_inter_PiP_two enc hA).1
+
+/-- **Kadin's stronger theorem (`coNP ⊆ NP^S`)** [Kadin, §5.4, Theorem 5.12,
+pp. 56–57][Kadin1988Thesis] (see also [Kadin][Kadin1989]): if `S ∈ NP` is sparse and
+`coNP encBits ⊆ NPWithOracle S encBits`, then `PH = P^{NP[O(log n)]}` for every instance
+encoding. -/
+theorem PH_eq_PNPLog_of_sparse_of_coNP_subset_NPWithOracle (hsparse : S ∈ SPARSE encBits)
+    (hS : S ∈ NP encBits) (hcoNP : coNP encBits ⊆ NPWithOracle S encBits)
+    (enc : α ↪ List Bool) : PH enc = PNPLog enc :=
+  PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle hsparse hS
+    (coNP_encBits_subset_NPWithOracle_iff_UNSAT.1 hcoNP) enc
+
+/-- **`Σ₂ ⊆ P^{NP[O(log n)]}` under a sparse Turing-complete set for `NP`.** Corollary of
+`Cslib.Complexity.SigmaP_two_subset_NPWithOracle_of_coNP_subset` and
+`Cslib.Complexity.NPWithOracle_subset_PNPLog_of_sparse`
+[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]. -/
+theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
+    (hSAT : SAT ∈ PWithOracle S encCNF) (enc : α ↪ List Bool) :
+    SigmaP 2 enc ⊆ PNPLog enc :=
+  (SigmaP_two_subset_NPWithOracle_of_coNP_subset
+    (UNSAT_mem_NPWithOracle_iff_forall_coNP_subset.1
+      (PWithOracle_subset_NPWithOracle S encCNF (compl_mem_PWithOracle hSAT)) _)).trans
+    (NPWithOracle_subset_PNPLog_of_sparse hsparse hS enc)
+
+/-- **Kadin's theorem** [Kadin, §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis]
+([Kadin][Kadin1989]; [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]): if `NP`
+has a sparse polynomial-time Turing-complete set, that is a
 sparse `S ∈ NP` with `SAT` decided in polynomial time relative to `S`, then the polynomial
 hierarchy is contained in `P^{NP[O(log n)]}`. -/
 theorem PH_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
     (hSAT : SAT ∈ PWithOracle S encCNF) (enc : α ↪ List Bool) :
-    PH enc ⊆ PNPLog enc := by
-  rw [PH_eq_SigmaP_two_of_SAT_mem_PWithOracle hsparse hSAT enc]
-  exact SigmaP_two_subset_PNPLog_of_sparse hsparse hS hSAT enc
+    PH enc ⊆ PNPLog enc :=
+  (PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle hsparse hS
+    (PWithOracle_subset_NPWithOracle S encCNF (compl_mem_PWithOracle hSAT)) enc).subset
 
-/-- **Kadin's theorem, `PH = Θ₂ᵖ`** [Kadin][Kadin1989] [Hemaspaandra and Ogihara, Theorem 1.14]
-[HemaspaandraOgihara2002]: if `NP` has a sparse polynomial-time Turing-complete set, then the
-polynomial hierarchy equals `P^{NP[O(log n)]}`. The reverse inclusion holds unconditionally
-(`Cslib.Complexity.PNPLog_subset_PH`). -/
+/-- **Kadin's theorem, `PH = Θ₂ᵖ`** [Kadin, §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis]
+([Kadin][Kadin1989]; [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]): if `NP`
+has a sparse polynomial-time Turing-complete set, then the
+polynomial hierarchy equals `P^{NP[O(log n)]}`. -/
 theorem PH_eq_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
     (hSAT : SAT ∈ PWithOracle S encCNF) (enc : α ↪ List Bool) :
     PH enc = PNPLog enc :=
-  (PH_subset_PNPLog_of_sparse hsparse hS hSAT enc).antisymm (PNPLog_subset_PH enc)
+  PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle hsparse hS
+    (PWithOracle_subset_NPWithOracle S encCNF (compl_mem_PWithOracle hSAT)) enc
 
 end Cslib.Complexity
