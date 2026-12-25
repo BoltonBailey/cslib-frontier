@@ -833,8 +833,8 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
       by rw [h1]; exact hdist_le, by enc_len [st, h1], ?_⟩
     have hst_len : (encHKState st).length ≤
         2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 6 * ((encTSP x).length + 1) := by
-      enc_len [encHKState_apply, encHKStateFields, encHKParam_apply, encHKParamFields, st, h1]
-        at htab_len ⊢
+      enc_len [encHKState_apply, encHKStateFields, encHKParam_apply, encHKParamFields,
+        encDistMatrix, st, h1] at htab_len hdist_le ⊢
     simp only [expPoly, hx, Nat.add_sub_cancel]
     nlinarith only [hst_len, Nat.le_self_pow two_ne_zero ((encTSP x).length + 1),
       Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _), @Nat.one_le_two_pow n]

@@ -35,8 +35,8 @@ threshold.
 
 An instance (`Cslib.Complexity.KCenterInstance`) is a matrix `dist` of natural distances, given as
 a list of rows, and a number `k` of centers, both in binary: `KCenter.encKCenter` encodes
-`⟨dist, k⟩` as the framed matrix encoding `KCenter.encDistMatrix` (a framed list of framed lists of
-binary entries) followed by `encNat`. The points are the row indices. The metric
+`⟨dist, k⟩` as the framed matrix encoding `Cslib.Complexity.encDistMatrix` (a framed list of framed
+lists of binary entries) followed by `encNat`. The points are the row indices. The metric
 instances (`KCenter.IsInstance`) are the square matrices with zero diagonal, symmetric and
 satisfying the triangle inequality: the model of Section 2.2 of [WilliamsonShmoys2011], with
 natural distances. The algorithm `A : KCenterInstance → List ℕ` returns a list of point indices;
@@ -64,8 +64,7 @@ Shmoys take it from the literature.
 ## Main definitions
 
 * `Cslib.Complexity.KCenterInstance`: an instance `(dist, k)` of k-center.
-* `Cslib.Complexity.KCenter.encDistMatrix`, `Cslib.Complexity.KCenter.encKCenter`: binary encodings
-  of distance matrices and k-center instances.
+* `Cslib.Complexity.KCenter.encKCenter`: binary encoding of k-center instances.
 * `Cslib.Complexity.KCenter.IsInstance`: metric k-center instances.
 * `Cslib.Complexity.KCenter.centers`: the centers named by a list of indices.
 * `Cslib.Complexity.KCenter.domMatrix`: the `{0, 1, 2}` distance matrix of a graph.
@@ -112,9 +111,6 @@ structure KCenterInstance where
 end
 
 namespace KCenter
-
-/-- A distance matrix: a framed list of rows, each a framed list of binary natural entries. -/
-abbrev encDistMatrix : List (List ℕ) ↪ List Bool := encList (encList encNat)
 
 /-- A k-center instance `⟨dist, k⟩`: the distance matrix (`encDistMatrix`), framed, followed by the
 binary number `k` of centers. -/

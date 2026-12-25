@@ -89,7 +89,7 @@ attribute [fun_prop] encBinPacking_items_polyTime encBinPacking_capacity_polyTim
 /-- A list of bins, such as the packing an algorithm returns: the concatenation of the framed bins,
 each the concatenation of its framed item sizes in binary. This is the layout
 `encList (encList encNat)` that other modules name by their own roles, such as
-`Cslib.Complexity.KCenter.encDistMatrix`; the name records the role. -/
+`Cslib.Complexity.encDistMatrix`; the name records the role. -/
 abbrev encBins : List (List ℕ) ↪ List Bool := encList (encList encNat)
 
 /-- The decider for `Partition` built from a bin-packing algorithm `A`: accept lists summing to

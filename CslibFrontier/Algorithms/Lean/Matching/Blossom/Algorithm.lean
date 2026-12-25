@@ -598,6 +598,38 @@ theorem phaseStep_spec {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
           Bool.false_eq_true, ↓reduceIte, potential_dualStep]
         omega
 
+/-- A valid phase state has at most `n` external matching edges. -/
+theorem Valid.extMatch_length_le {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) : st.extMatch.length ≤ n := by
+  have hcard : (endpoints st.extMatch).length ≤ Fintype.card (Fin n) := hv.extNodup.length_le_card
+  rw [length_endpoints, Fintype.card_fin] at hcard
+  omega
+
+/-- A valid phase state has phase measure strictly below `4 * n + 2`. -/
+theorem Valid.phaseMeasure_lt {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) : st.phaseMeasure δ < 4 * n + 2 := by
+  have hple := hv.potential_le
+  simp only [phaseMeasure]
+  split_ifs <;> omega
+
+/-- Two runs of `runPhase` with sufficient fuel return the same phase state. -/
+theorem runPhase_eq_of_lt {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
+    (hv : st.Valid δ) (hsym : ∀ a b, δ a b = δ b a) (hexp : 0 < st.exposedCount)
+    {f₁ f₂ : ℕ} (h₁ : st.phaseMeasure δ < f₁) (h₂ : st.phaseMeasure δ < f₂) :
+    runPhase f₁ st δ = runPhase f₂ st δ := by
+  induction f₁ generalizing f₂ st with
+  | zero => omega
+  | succ f₁ ih =>
+    cases f₂ with
+    | zero => omega
+    | succ f₂ =>
+      simp only [runPhase]
+      obtain ⟨hv', hcase⟩ := phaseStep_spec hv hsym hexp
+      rcases hcase with ⟨hdone, _⟩ | ⟨hnot, hsame_exp, hlt⟩
+      · simp only [hdone, ↓reduceIte]
+      · simp only [hnot, Bool.false_eq_true, ↓reduceIte]
+        exact ih hv' (hsame_exp ▸ hexp) (by omega) (by omega)
+
 /-- Within `fuel > st.phaseMeasure δ` steps, `runPhase` finds an augmenting path and reduces
 `exposedCount` by `2` while preserving `PhaseState.Valid δ`. -/
 theorem runPhase_spec (fuel : ℕ) {st : PhaseState n} {δ : Fin n → Fin n → ℕ}
@@ -628,11 +660,7 @@ theorem edmondsLoop_spec (phases : ℕ) {st : PhaseState n} {δ : Fin n → Fin 
     exact ⟨hv, hexp⟩
   | succ phases ih =>
     simp only [edmondsLoop]
-    have hfuel : st.phaseMeasure δ < 4 * n + 2 := by
-      have hple := hv.potential_le
-      simp only [phaseMeasure]
-      split_ifs <;> omega
-    obtain ⟨hv₁, hdec₁⟩ := runPhase_spec (4 * n + 2) hv hsym (by omega) hfuel
+    obtain ⟨hv₁, hdec₁⟩ := runPhase_spec (4 * n + 2) hv hsym (by omega) hv.phaseMeasure_lt
     exact ih hv₁ (by omega)
 
 /-! ### Dual magnitude bounds for polynomial-time bit-length certification -/
@@ -894,6 +922,16 @@ theorem sum_edmondsMinPerfectMatchingOn_le {α : Type*} {δ : α → α → ℕ}
   sum_liftEdges_le
     (fun _ hM₀ => sum_edmondsMinPerfectMatching_le (δ := inducedCost O δ)
       (fun i j => hsym O[i] O[j]) hM₀) hM'
+
+/-- Cast congruence for `edmondsMinPerfectMatching` projected to natural-number endpoint pairs. -/
+theorem edmondsMinPerfectMatching_congr {n m : ℕ} (h : n = m)
+    {δ₁ : Fin n → Fin n → ℕ} {δ₂ : Fin m → Fin m → ℕ}
+    (hδ : ∀ (i j : Fin n), δ₁ i j = δ₂ (i.cast h) (j.cast h)) :
+    (edmondsMinPerfectMatching δ₁).map (fun e => (e.1.val, e.2.val)) =
+      (edmondsMinPerfectMatching δ₂).map (fun e => (e.1.val, e.2.val)) := by
+  subst h
+  have hfeq : δ₁ = δ₂ := funext fun i => funext fun j => hδ i j
+  rw [hfeq]
 
 /-! ### Non-vacuity and boundary witnesses -/
 
