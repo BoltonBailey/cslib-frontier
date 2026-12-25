@@ -87,6 +87,8 @@ No `CslibFrontierResults/` entry is claimed.
 
 * `Cslib.Crypto.RLWE.TFHE.FloatRealModel`: relative-error model for real floating-point addition,
   subtraction, and multiplication with unit roundoff `u`.
+* `Cslib.Crypto.RLWE.TFHE.FloatRealModel.mulOneAdd`: canonical `FloatRealModel u` scaling
+  every operation by `1 + u`.
 * `Cslib.Crypto.RLWE.TFHE.FloatRealModel.complexOracle`: complex `ArithQuery ℂ` oracle induced by
   a `FloatRealModel` via 4-multiplication, 2-addition complex arithmetic.
 * `Cslib.Crypto.RLWE.TFHE.IsBoundedComplexOracle`: normwise `(δ_a, δ_m)`-accuracy predicate on an
@@ -113,6 +115,9 @@ No `CslibFrontierResults/` entry is claimed.
   zero-padded coefficient vectors.
 * `Cslib.Crypto.RLWE.TFHE.isApproxNegacyclicMul_floatNegacyclicMul`: discharges
   `IsApproxNegacyclicMul (2 ^ m) B_x B_y B_err` for `floatNegacyclicMul`.
+* `Cslib.Crypto.RLWE.TFHE.fftNegacyclicErrorBound_le_linear`: linear-in-`u` upper bound on
+  `fftNegacyclicErrorBound m u u 0 B_x B_y` under `0 ≤ u` and
+  `(3 * (m + 1) + 2) * (5 * u) ≤ 1 / 16`.
 * `Cslib.Crypto.RLWE.TFHE.floatNegacyclicMul_approxPBS_correct`: end-to-end `approxPBS` phase and
   noise bound driven by `floatNegacyclicMul`.
 * `Cslib.Crypto.RLWE.TFHE.floatNegacyclicMul_approxPBS_decode_correct`: end-to-end `approxPBS`
@@ -161,6 +166,19 @@ structure FloatRealModel (u : ℝ) where
   hsub : ∀ x y : ℝ, |fsub x y - (x - y)| ≤ u * |x - y|
   /-- Relative error bound for `fmul`. -/
   hmul : ∀ x y : ℝ, |fmul x y - (x * y)| ≤ u * |x * y|
+
+/-- Canonical `FloatRealModel u` scaling every addition, subtraction, and multiplication by
+`1 + u`, witnessing non-vacuity and sharpness for any `0 ≤ u`. -/
+@[expose] def FloatRealModel.mulOneAdd (u : ℝ) (hu : 0 ≤ u) : FloatRealModel u where
+  fadd x y := (1 + u) * (x + y)
+  fsub x y := (1 + u) * (x - y)
+  fmul x y := (1 + u) * (x * y)
+  hadd x y := by
+    rw [show (1 + u) * (x + y) - (x + y) = u * (x + y) by ring, abs_mul, abs_of_nonneg hu]
+  hsub x y := by
+    rw [show (1 + u) * (x - y) - (x - y) = u * (x - y) by ring, abs_mul, abs_of_nonneg hu]
+  hmul x y := by
+    rw [show (1 + u) * (x * y) - x * y = u * (x * y) by ring, abs_mul, abs_of_nonneg hu]
 
 /-- Complex `ArithQuery ℂ` oracle built from a `FloatRealModel` via standard 4-multiplication,
 2-addition complex arithmetic. -/
@@ -1167,9 +1185,9 @@ theorem floatNegacyclicMul_approxPBS_decode_correct {m q ℓ ℓ_ks n p : ℕ} [
     S hS s_in bk e₀ e₁ hbk he₀ he₁ ksk e_ksk hksk he_ksk f hf ct msg μ_q tol outMsg hct htol
     hflat hfm hbudget
 
-/-! ### 4. Concrete IEEE-754 Parameter and End-to-End PBS Witnesses -/
+/-! ### 4. Linear Error Bound and Concrete IEEE-754 Witnesses -/
 
-private theorem wit_pow_one_add_le {x : ℝ} (hx : 0 ≤ x) (k : ℕ) (hk : (k : ℝ) * x ≤ 1 / 16) :
+private theorem pow_one_add_sub_one_le {x : ℝ} (hx : 0 ≤ x) (k : ℕ) (hk : (k : ℝ) * x ≤ 1 / 16) :
     (1 + x) ^ k ≤ 1 + (16 / 15 : ℝ) * (k : ℝ) * x := by
   have h1 : (1 + x) ^ k ≤ Real.exp ((k : ℝ) * x) := Real.one_add_pow_le_exp (by linarith) k
   have h2 : 1 - (k : ℝ) * x ≤ Real.exp (-((k : ℝ) * x)) := by
@@ -1184,11 +1202,16 @@ private theorem wit_pow_one_add_le {x : ℝ} (hx : 0 ≤ x) (k : ℕ) (hk : (k :
     nlinarith
   exact h1.trans (h3.trans h4)
 
-private theorem wit_fft_bound_le {m B_x B_y : ℕ} {u : ℝ} (hu : 0 ≤ u) (hu1 : u ≤ 1 / 1000)
+/-- Linear-in-`u` upper bound on `fftNegacyclicErrorBound m u u 0 B_x B_y` for small unit roundoff
+`0 ≤ u` satisfying `(3 * (m + 1) + 2) * (5 * u) ≤ 1 / 16`. -/
+theorem fftNegacyclicErrorBound_le_linear {m B_x B_y : ℕ} {u : ℝ} (hu : 0 ≤ u)
     (hk : (3 * (m + 1) + 2 : ℝ) * (5 * u) ≤ 1 / 16) :
     fftNegacyclicErrorBound m u u 0 B_x B_y ≤
       (2 * (1 + u) * ((16 / 15 : ℝ) * (3 * (m + 1) + 2 : ℝ) * (5 * u)) * Real.sqrt (2 ^ m) + u) *
         ((2 ^ m : ℕ) : ℝ) * (B_x : ℝ) * (B_y : ℝ) := by
+  have hu400 : u ≤ 1 / 400 := by
+    have hm : (0 : ℝ) ≤ m := Nat.cast_nonneg m
+    nlinarith
   have hsq2 : Real.sqrt 2 ≤ 142 / 100 := by
     rw [Real.sqrt_le_iff]
     constructor <;> norm_num
@@ -1198,7 +1221,7 @@ private theorem wit_fft_bound_le {m B_x B_y : ℕ} {u : ℝ} (hu : 0 ≤ u) (hu1
     nlinarith
   set ρ := (1 + u) * (1 + u) * (1 + δ_m)
   have hρ_le : ρ ≤ 1 + 5 * u := by
-    have h1 : (1 + u) * (1 + u) ≤ 1 + 2001 / 1000 * u := by nlinarith
+    have h1 : (1 + u) * (1 + u) ≤ 1 + 801 / 400 * u := by nlinarith
     have h2 := mul_le_mul h1 (show 1 + δ_m ≤ 1 + 29 / 10 * u by linarith)
       (by positivity) (by positivity)
     nlinarith
@@ -1215,7 +1238,7 @@ private theorem wit_fft_bound_le {m B_x B_y : ℕ} {u : ℝ} (hu : 0 ≤ u) (hu1
     have hcast : ((3 * (m + 1) + 2 : ℕ) : ℝ) = 3 * (m + 1) + 2 := by
       push_cast
       rfl
-    have h := wit_pow_one_add_le (by positivity : 0 ≤ 5 * u) (3 * (m + 1) + 2)
+    have h := pow_one_add_sub_one_le (by positivity : 0 ≤ 5 * u) (3 * (m + 1) + 2)
       (hcast.symm ▸ hk)
     rw [hcast] at h
     linarith
@@ -1285,14 +1308,14 @@ private example {u : ℝ} (hu : u = (2 : ℝ) ^ (-53 : ℤ)) (M : FloatRealModel
   have hsq : Real.sqrt (2 ^ 10) = 32 := by
     rw [show (2 : ℝ) ^ 10 = 32 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   have hb0 : fftNegacyclicErrorBound 10 u u 0 63 (2 ^ 20) + 1 / 2 < ((0 : ℕ) : ℝ) + 1 := by
-    have h := wit_fft_bound_le (m := 10) (B_x := 63) (B_y := 2 ^ 20) (u := u)
-      (hu ▸ by positivity) (hu ▸ by norm_num) (hu ▸ by norm_num)
+    have h := fftNegacyclicErrorBound_le_linear (m := 10) (B_x := 63) (B_y := 2 ^ 20) (u := u)
+      (hu ▸ by positivity) (hu ▸ by norm_num)
     rw [hsq] at h
     rw [hu] at h ⊢
     linarith [h.trans_lt (by norm_num : _ < (1 / 2 : ℝ))]
   have hb184 : fftNegacyclicErrorBound 10 u u 0 63 (2 ^ 31) + 1 / 2 < (184 : ℝ) + 1 := by
-    have h := wit_fft_bound_le (m := 10) (B_x := 63) (B_y := 2 ^ 31) (u := u)
-      (hu ▸ by positivity) (hu ▸ by norm_num) (hu ▸ by norm_num)
+    have h := fftNegacyclicErrorBound_le_linear (m := 10) (B_x := 63) (B_y := 2 ^ 31) (u := u)
+      (hu ▸ by positivity) (hu ▸ by norm_num)
     rw [hsq] at h
     rw [hu] at h ⊢
     linarith [h.trans_lt (by norm_num : _ < (184 + 1 / 2 : ℝ))]
@@ -1306,19 +1329,7 @@ private example {u : ℝ} (hu : u = (2 : ℝ) ^ (-53 : ℤ)) (M : FloatRealModel
 -- `FloatRealModel u` attaining the relative error `u` and `Cslib.Query.complexRootPowTwo`).
 private example :
     let u : ℝ := (2 : ℝ) ^ (-24 : ℤ)
-    let M : FloatRealModel u :=
-      ⟨fun x y => (1 + u) * (x + y),
-        fun x y => (1 + u) * (x - y),
-        fun x y => (1 + u) * (x * y),
-        fun x y => by
-          rw [show (1 + u) * (x + y) - (x + y) = u * (x + y) by ring, abs_mul,
-            abs_of_nonneg (by positivity : 0 ≤ u)],
-        fun x y => by
-          rw [show (1 + u) * (x - y) - (x - y) = u * (x - y) by ring, abs_mul,
-            abs_of_nonneg (by positivity : 0 ≤ u)],
-        fun x y => by
-          rw [show (1 + u) * (x * y) - x * y = u * (x * y) by ring, abs_mul,
-            abs_of_nonneg (by positivity : 0 ≤ u)]⟩
+    let M : FloatRealModel u := FloatRealModel.mulOneAdd u (by positivity)
     ∃ ω₀ : ℂ, ω₀ ^ 2 ^ 4 = -1 ∧
       IsApproxNegacyclicMul (2 ^ 4) 3 512 2
         (floatNegacyclicMul M (fun j => ω₀ ^ j) (2 ^ 5 : ℂ)⁻¹) := by
@@ -1328,8 +1339,8 @@ private example :
   have hsq : Real.sqrt (2 ^ 4) = 4 := by
     rw [show (2 : ℝ) ^ 4 = 4 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   have hb : fftNegacyclicErrorBound 4 u u 0 3 512 + 1 / 2 < (2 : ℝ) + 1 := by
-    have h := wit_fft_bound_le (m := 4) (B_x := 3) (B_y := 512) (u := u)
-      (by positivity) (by norm_num [u]) (by norm_num [u])
+    have h := fftNegacyclicErrorBound_le_linear (m := 4) (B_x := 3) (B_y := 512) (u := u)
+      (by positivity) (by norm_num [u])
     rw [hsq] at h
     linarith [h.trans_lt (by norm_num [u] : _ < (2 + 1 / 2 : ℝ))]
   exact ⟨Cslib.Query.complexRootPowTwo 4, hω₀,
@@ -1376,15 +1387,17 @@ private example {u64 u32 : ℝ} (hu64 : u64 = (2 : ℝ) ^ (-53 : ℤ))
     rw [show (2 : ℝ) ^ 2 = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
   have hb64 : fftNegacyclicErrorBound 2 u64 u64 0 (2 ^ 4 - 1) (16384 / 2) + 1 / 2 <
       ((0 : ℕ) : ℝ) + 1 := by
-    have h := wit_fft_bound_le (m := 2) (B_x := 2 ^ 4 - 1) (B_y := 16384 / 2) (u := u64)
-      (hu64 ▸ by positivity) (hu64 ▸ by norm_num) (hu64 ▸ by norm_num)
+    have h := fftNegacyclicErrorBound_le_linear (m := 2) (B_x := 2 ^ 4 - 1) (B_y := 16384 / 2)
+      (u := u64)
+      (hu64 ▸ by positivity) (hu64 ▸ by norm_num)
     rw [hsq] at h
     rw [hu64] at h ⊢
     linarith [h.trans_lt (by norm_num : _ < (1 / 2 : ℝ))]
   have hb32 : fftNegacyclicErrorBound 2 u32 u32 0 (2 ^ 4 - 1) (16384 / 2) + 1 / 2 <
       (7 : ℝ) + 1 := by
-    have h := wit_fft_bound_le (m := 2) (B_x := 2 ^ 4 - 1) (B_y := 16384 / 2) (u := u32)
-      (hu32 ▸ by positivity) (hu32 ▸ by norm_num) (hu32 ▸ by norm_num)
+    have h := fftNegacyclicErrorBound_le_linear (m := 2) (B_x := 2 ^ 4 - 1) (B_y := 16384 / 2)
+      (u := u32)
+      (hu32 ▸ by positivity) (hu32 ▸ by norm_num)
     rw [hsq] at h
     rw [hu32] at h ⊢
     linarith [h.trans_lt (by norm_num : _ < (7 + 1 / 2 : ℝ))]
